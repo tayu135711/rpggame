@@ -721,6 +721,204 @@ function buildMushroomBossEvolved() {
   return g;
 }
 
+/* =========================================================
+   しま広場 用シーナリー (2026/07/25 追加)
+   ガチャ/パーティ機能の建物・噴水・街灯・ベンチなど、
+   参考画像のような「広場に建物が並ぶ」構図を再現するためのモデル群
+========================================================= */
+
+/** 看板 (canvasテクスチャで文字を描画したプレート) */
+function buildSignboard(text, plateColor = '#fff8ec') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = plateColor;
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = '#2b1810';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 88);
+  ctx.fillStyle = '#3a2a1a';
+  ctx.font = 'bold 44px "M PLUS Rounded 1c", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 50);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.43),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true })
+  );
+  return mesh;
+}
+
+/** 広場中央の噴水 */
+function buildIslandFountain() {
+  const g = new THREE.Group();
+
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe8d9b8, flatShading: true, roughness: 1 });
+  const trimMat  = new THREE.MeshStandardMaterial({ color: 0xc9a568, flatShading: true, roughness: 0.9 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x6fc8e0, transparent: true, opacity: 0.88, roughness: 0.15 });
+
+  const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.85, 0.35, 20), stoneMat);
+  baseRing.position.y = 0.17;
+  baseRing.castShadow = true;
+  g.add(baseRing);
+
+  const water1 = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.12, 20), waterMat);
+  water1.position.y = 0.38;
+  g.add(water1);
+
+  const midPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.55, 12), trimMat);
+  midPillar.position.y = 0.7;
+  g.add(midPillar);
+
+  const midRing = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.22, 16), stoneMat);
+  midRing.position.y = 1.05;
+  g.add(midRing);
+
+  const water2 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.08, 16), waterMat);
+  water2.position.y = 1.17;
+  g.add(water2);
+
+  const topPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.5, 10), trimMat);
+  topPillar.position.y = 1.42;
+  g.add(topPillar);
+
+  const spout = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshBasicMaterial({ color: 0xdff5ff }));
+  spout.position.y = 1.7;
+  g.add(spout);
+
+  // 水しぶき粒子(装飾)
+  const dropMat = new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 6; i++) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 5), dropMat);
+    const a = (i / 6) * Math.PI * 2;
+    drop.position.set(Math.cos(a) * 0.25, 1.55 + Math.random() * 0.1, Math.sin(a) * 0.25);
+    g.add(drop);
+  }
+
+  return g;
+}
+
+/** ガチャの建物 (青い屋根、ダイヤの看板) */
+function buildShopBuilding() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x3f6fb0, flatShading: true, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x2a4f85, flatShading: true, roughness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf0d89a, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x2b3a52, flatShading: true });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 2.0), wallMat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.05, 1.15, 4), roofMat);
+  roof.position.y = 2.25;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.08), doorMat);
+  door.position.set(0, 0.48, 1.02);
+  g.add(door);
+
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.5), trimMat);
+  awning.position.set(0, 1.05, 1.15);
+  awning.rotation.x = -0.15;
+  g.add(awning);
+
+  const diamondMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+  const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), diamondMat);
+  diamond.position.set(0, 1.35, 1.05);
+  g.add(diamond);
+
+  const sign = buildSignboard('ガチャ', '#eaf3ff');
+  sign.position.set(0, 1.85, 1.02);
+  g.add(sign);
+
+  return g;
+}
+
+/** パーティ編成の建物 (赤い屋根、丸窓) */
+function buildHouseBuilding() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6714a, flatShading: true, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x9c3a2e, flatShading: true, roughness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf0d89a, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x5a3320, flatShading: true });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 2.0), wallMat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.05, 1.15, 4), roofMat);
+  roof.position.y = 2.25;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.08), doorMat);
+  door.position.set(0, 0.48, 1.02);
+  g.add(door);
+
+  [-0.75, 0.75].forEach(x => {
+    const windowPane = new THREE.Mesh(new THREE.CircleGeometry(0.24, 16), trimMat);
+    windowPane.position.set(x, 1.1, 1.01);
+    g.add(windowPane);
+  });
+
+  const sign = buildSignboard('どうぐや', '#fff1ea');
+  sign.position.set(0, 1.85, 1.02);
+  g.add(sign);
+
+  return g;
+}
+
+/** 街灯 */
+function buildLamppost() {
+  const g = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3226, flatShading: true });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.8, 8), poleMat);
+  pole.position.y = 0.9;
+  g.add(pole);
+
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x3a3226, flatShading: true });
+  const arm = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), armMat);
+  arm.position.y = 1.82;
+  g.add(arm);
+
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfff2c0 }));
+  glow.position.y = 1.82;
+  g.add(glow);
+
+  const light = new THREE.PointLight(0xfff0c0, 0.5, 3.5, 2);
+  light.position.y = 1.82;
+  g.add(light);
+
+  return g;
+}
+
+/** ベンチ */
+function buildBench() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x9c6a3e, flatShading: true });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.35), woodMat);
+  seat.position.y = 0.35;
+  g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.06), woodMat);
+  back.position.set(0, 0.55, -0.15);
+  g.add(back);
+  [-0.35, 0.35].forEach(x => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.35, 0.3), woodMat);
+    leg.position.set(x, 0.17, 0);
+    g.add(leg);
+  });
+  return g;
+}
+
 const ENEMY_TYPES = [
   { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 28, atk: 4, catchMod: 1.3, element: 'dark',
     fleeResistance: 0.12,

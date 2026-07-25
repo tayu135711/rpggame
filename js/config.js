@@ -14,8 +14,17 @@ const WALL_THICKNESS = 0.5;
 const PLAYER_SPEED   = 6.5;
 const ENCOUNTER_DIST = 1.6;
 
+/**
+ * 戦闘離脱後のエンカウント猶予 (2026/07/24 追加)
+ * 「にげる」成功直後にすぐ同じ敵とまたエンカウントしてしまう問題への対応。
+ * 戦闘終了直後は一定時間、新規エンカウントを起こさない。
+ */
+const ENCOUNTER_GRACE_MS   = 1400; // 戦闘終了後、このミリ秒だけ新規エンカウント無効
+const FLEE_PUSHBACK_DIST   = 3.5;  // にげる成功時、その敵をプレイヤーから引き離す距離
+let   encounterGraceUntil  = 0;    // performance.now()がこの値を超えるまでエンカウント無効
+
 /* ---- 島 ---- */
-const ISLAND_RADIUS       = 3.0;
+const ISLAND_RADIUS       = 6.4;
 const ISLAND_PLAYER_SPEED = 4.5;
 
 /* ---- パーティ ---- */
@@ -190,6 +199,13 @@ const WIPE_PENALTY_COIN_RATIO = 0.3;
  * 自分が狙われたときの被ダメージが軽減される
  */
 const DEFEND_DAMAGE_REDUCTION = 0.5; // 被ダメージを50%に軽減
+
+/**
+ * ボスの捕獲難易度 (2026/07/25 追加)
+ * 以前はボスを一切つかまえられなかったバグを修正し、
+ * 通常より低い成功率で捕獲を試せるようにする倍率
+ */
+const BOSS_CATCH_PENALTY = 0.55;
 
 /**
  * セーブデータ (2026/07/24 追加)

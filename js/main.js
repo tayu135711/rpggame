@@ -132,6 +132,9 @@ function animate() {
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
     window.islandRenderer?.render(window.islandScene, window.islandCamera);
 
+  } else if (gateConfirmOpen || chestConfirmOpen) {
+    // ゲート/宝箱の確認ダイアログ表示中は操作を止める(演出・カメラはそのまま)
+
   } else if (!battleState) {
     // フィールド探索
     let dx = 0, dz = 0;
@@ -159,14 +162,12 @@ function animate() {
     updateHealSpotTrigger();
     updateExploration();
 
-    if (currentMapMode === 'stage' && bossGate && !bossGate.triggered) {
+    if (currentMapMode === 'stage' && bossGate && !bossGate.triggered && !bossGate.promptOpen) {
       const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
-      if (gateDist < 2.0) {
-        bossGate.triggered = true;
-        showToast('この先に入ると前のエリアに戻りません。');
-        setTimeout(() => {
-          if (!battleState && currentMapMode === 'stage') setupBossArena();
-        }, 1200);
+      if (gateDist < 2.0 && !bossGate.promptAnswered) {
+        showGateConfirm();
+      } else if (gateDist > 3.2 && bossGate.promptAnswered) {
+        bossGate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
       }
     }
 
@@ -274,18 +275,25 @@ function animate() {
       // 敷波浮遊 (Y軍バウンス)
       e.mesh.position.y = Math.sin(performance.now() / 400 + e.mesh.id) * 0.08;
 
-      // エンカウント判定
-      if (distToPlayer < ENCOUNTER_DIST) triggerEncounter(e);
+      // エンカウント判定 (戦闘終了直後の猶予中は発生しない)
+      if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil) triggerEncounter(e);
     }
 
-    // 宝箱の自動開封
-    for (const chest of chests) {
-      if (chest.opened) continue;
-      const cd = Math.hypot(
-        player.position.x - chest.mesh.position.x,
-        player.position.z - chest.mesh.position.z
-      );
-      if (cd < 1.2) openChest(chest);
+    // 宝箱: 近づいたら自動で開けず、「あけますか？」を確認する (2026/07/25 修正)
+    if (!chestConfirmOpen) {
+      for (const chest of chests) {
+        if (chest.opened) continue;
+        const cd = Math.hypot(
+          player.position.x - chest.mesh.position.x,
+          player.position.z - chest.mesh.position.z
+        );
+        if (cd < 1.4 && !chest.promptAnswered) {
+          showChestConfirm(chest);
+          break;
+        } else if (cd > 2.2 && chest.promptAnswered) {
+          chest.promptAnswered = false; // 十分離れたら再度たずねられるようにする
+        }
+      }
     }
 
   } else {
@@ -319,6 +327,111 @@ function triggerEncounter(e) {
     startBattle(e);
     encounterLocked = false;
   }, 120);
+}
+
+/**
+ * 「にげる」成功時に、その敵をプレイヤーから引き離す (2026/07/24 追加)
+ * 戦闘終了直後にすぐ同じ敵とまたエンカウントしてしまう問題への対応。
+ * 追跡状態もリセットするので、しばらくは追ってこない。
+ */
+function pushEnemyAway(enemy) {
+  if (!enemy || !enemy.mesh) return;
+  const dx  = enemy.mesh.position.x - player.position.x;
+  const dz  = enemy.mesh.position.z - player.position.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const nx  = enemy.mesh.position.x + (dx / len) * FLEE_PUSHBACK_DIST;
+  const nz  = enemy.mesh.position.z + (dz / len) * FLEE_PUSHBACK_DIST;
+  if (!collidesWithWalls(nx, nz, 0.65)) {
+    enemy.mesh.position.x = nx;
+    enemy.mesh.position.z = nz;
+  }
+  enemy.wasChasing  = false;
+  enemy.wanderTimer = 1.5 + Math.random(); // すぐには新しい徘徊行動を始めない
+  if (enemy.mesh.userData.chaseMarker) {
+    enemy.mesh.userData.chaseMarker.visible = false;
+  }
+}
+
+/* ---------------------------------------------------------
+   ボスの間ゲート確認ダイアログ (2026/07/24 追加)
+   以前は門に近づくと自動でボスの間に遷移していたが、
+   「戻れません」という重要な選択を無警告で確定させてしまうのは
+   親切でないため、はい/いいえを選べるようにした。
+--------------------------------------------------------- */
+let gateConfirmOpen = false;
+const gateConfirmPanel = document.getElementById('gate-confirm-panel');
+const btnGateYes = document.getElementById('btn-gate-yes');
+const btnGateNo  = document.getElementById('btn-gate-no');
+
+function showGateConfirm() {
+  if (!bossGate) return;
+  bossGate.promptOpen = true;
+  gateConfirmOpen = true;
+  if (gateConfirmPanel) gateConfirmPanel.style.display = 'block';
+}
+
+function hideGateConfirm() {
+  gateConfirmOpen = false;
+  if (bossGate) bossGate.promptOpen = false;
+  if (gateConfirmPanel) gateConfirmPanel.style.display = 'none';
+}
+
+if (btnGateYes) {
+  btnGateYes.addEventListener('click', () => {
+    if (!bossGate) return;
+    bossGate.triggered = true;
+    hideGateConfirm();
+    setTimeout(() => {
+      if (!battleState && currentMapMode === 'stage') setupBossArena();
+    }, 300);
+  });
+}
+
+if (btnGateNo) {
+  btnGateNo.addEventListener('click', () => {
+    if (bossGate) bossGate.promptAnswered = true; // 離れるまでは再度たずねない
+    hideGateConfirm();
+  });
+}
+
+/* ---------------------------------------------------------
+   宝箱を開けるか確認するダイアログ (2026/07/25 追加)
+   以前は近づくだけで自動的に開封していたが、「あけますか？」を
+   選べるようにして誤操作を防ぐ。
+--------------------------------------------------------- */
+let chestConfirmOpen = false;
+let pendingChest = null;
+const chestConfirmPanel = document.getElementById('chest-confirm-panel');
+const btnChestYes = document.getElementById('btn-chest-yes');
+const btnChestNo  = document.getElementById('btn-chest-no');
+
+function showChestConfirm(chest) {
+  pendingChest = chest;
+  chest.promptOpen = true;
+  chestConfirmOpen = true;
+  if (chestConfirmPanel) chestConfirmPanel.style.display = 'block';
+}
+
+function hideChestConfirm() {
+  chestConfirmOpen = false;
+  if (pendingChest) pendingChest.promptOpen = false;
+  if (chestConfirmPanel) chestConfirmPanel.style.display = 'none';
+  pendingChest = null;
+}
+
+if (btnChestYes) {
+  btnChestYes.addEventListener('click', () => {
+    const chest = pendingChest;
+    hideChestConfirm();
+    if (chest && !chest.opened) openChest(chest);
+  });
+}
+
+if (btnChestNo) {
+  btnChestNo.addEventListener('click', () => {
+    if (pendingChest) pendingChest.promptAnswered = true; // 離れるまでは再度たずねない
+    hideChestConfirm();
+  });
 }
 
 /* ---------------------------------------------------------

@@ -463,6 +463,13 @@ function openChest(chest) {
   }
   updateCurrencyUI();
   showToast(msg); // showToastはtextContent表示のため装備名もプレーンテキストで追記する
+
+  // ボス撃破後の金の宝箱を開けたら、少し間を置いてから島へ戻る
+  // (2026/07/25 修正: 以前はボスを倒すとチェストを取りに行く前に
+  //  1.8秒で強制送還されてしまい、金の宝箱が実質受け取れないバグがあった)
+  if (chest.isGolden && typeof scheduleBossReturn === 'function') {
+    scheduleBossReturn(1600);
+  }
 }
 
 function buildBossGate() {
@@ -494,7 +501,7 @@ function spawnBossGate(x, z) {
   mesh.position.set(x, 0, z);
   scene.add(mesh);
   stageDecorations.push(mesh);
-  bossGate = { mesh, x, z, triggered: false };
+  bossGate = { mesh, x, z, triggered: false, promptOpen: false, promptAnswered: false };
 }
 
 function setupBossArena() {

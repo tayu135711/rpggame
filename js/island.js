@@ -23,45 +23,114 @@ const islandScene    = new THREE.Scene();
 const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
 const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
 
-islandScene.add(new THREE.HemisphereLight(0xffffff, 0x2f6fae, 1.1));
-const islandSun = new THREE.DirectionalLight(0xfff3d0, 0.55);
+islandScene.add(new THREE.HemisphereLight(0xeaf6ff, 0x2f6fae, 0.8));
+const islandSun = new THREE.DirectionalLight(0xfff3d0, 0.5);
 islandSun.position.set(5, 8, 4);
 islandScene.add(islandSun);
 
-// 水面
+// 水面 (広場の外周を囲む)
 const water = new THREE.Mesh(
   new THREE.CircleGeometry(20, 32),
   new THREE.MeshStandardMaterial({ color: 0x3fa8e0, roughness: 1 })
 );
 water.rotation.x = -Math.PI / 2;
-water.position.y = -0.05;
+water.position.y = -0.08;
 islandScene.add(water);
 
 // 砂浜
 const sand = new THREE.Mesh(
-  new THREE.CylinderGeometry(3.2, 3.4, 0.3, 24),
+  new THREE.CylinderGeometry(9.2, 9.5, 0.3, 32),
   new THREE.MeshStandardMaterial({ color: 0xf0d89a, roughness: 1 })
 );
-sand.position.y = -0.15; // 表面がy=0になる高さ
+sand.position.y = -0.16; // 表面がy=0になる高さ
 islandScene.add(sand);
 
 // 草地
 const islandGrass = new THREE.Mesh(
-  new THREE.CylinderGeometry(2.4, 2.7, 0.28, 24),
+  new THREE.CylinderGeometry(8.4, 8.7, 0.28, 32),
   new THREE.MeshStandardMaterial({ color: 0x6bc96b, roughness: 1 })
 );
 islandGrass.position.y = -0.11; // 砂浜よりわずかに高くZファイティング回避
 islandScene.add(islandGrass);
 
-// ヤシの木
-[[1.3, 0.6], [-1.5, 0.8], [0.2, -1.6], [-0.9, -1.1]].forEach(([x, z]) => {
+// 広場 (石畳。ガチャ/パーティの建物と噴水を囲む中央エリア)
+// ※ 以前は草地の表面(y=0.03)とぴったり同じ高さでZファイティング(ちらつき)していたため、
+//    明確に浮かせて重なりを解消 (2026/07/25 修正)
+const islandPlaza = new THREE.Mesh(
+  new THREE.CylinderGeometry(4.6, 4.7, 0.06, 28),
+  new THREE.MeshStandardMaterial({ color: 0xdcd0b4, roughness: 0.95 })
+);
+islandPlaza.position.y = 0.02;
+islandScene.add(islandPlaza);
+
+// 噴水 (広場中央)
+islandScene.add(buildIslandFountain());
+
+// ガチャの建物 (向かって左)
+const islandShop = buildShopBuilding();
+islandShop.position.set(-4.3, 0, -1.6);
+islandShop.rotation.y = 0.35;
+islandScene.add(islandShop);
+
+// アイテムショップの建物 (向かって右。2026/07/25 修正: 以前は使われていない
+// 「パーティの建物」だったが、実際の入店はステージ2クリアで解放される
+// どうぐや(きずぐすり販売)として使うことにした)
+const islandHouse = buildHouseBuilding();
+islandHouse.position.set(4.3, 0, -1.6);
+islandHouse.rotation.y = -0.35;
+islandScene.add(islandHouse);
+// ロック演出用に元のマテリアル色を保持しておく
+const islandHouseOriginalColors = [];
+islandHouse.traverse(child => {
+  if (child.material && child.material.color) {
+    islandHouseOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
+  }
+});
+
+/** ステージ2をクリア済みか (どうぐやの解放条件) */
+function isItemShopUnlocked() {
+  const st = STAGES.find(s => s.no === 2);
+  return !!(st && st.unlocked);
+}
+
+/** どうぐやの見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
+function refreshItemShopLockVisual() {
+  const unlocked = isItemShopUnlocked();
+  islandHouseOriginalColors.forEach(({ mat, hex }) => {
+    mat.color.setHex(unlocked ? hex : 0x8a8378);
+  });
+}
+refreshItemShopLockVisual();
+
+// 街灯 (広場の四隅)
+[[-2.6, 2.2], [2.6, 2.2], [-2.6, -3.4], [2.6, -3.4]].forEach(([x, z]) => {
+  const lamp = buildLamppost();
+  lamp.position.set(x, 0, z);
+  islandScene.add(lamp);
+});
+
+// ベンチ
+[[-1.8, 3.0, 0.15], [1.8, 3.0, -0.15]].forEach(([x, z, rot]) => {
+  const bench = buildBench();
+  bench.position.set(x, 0, z);
+  bench.rotation.y = rot;
+  islandScene.add(bench);
+});
+
+// ヤシの木 (草地の外周に散らす)
+const islandTreeSpots = [
+  [5.6, 2.4], [-5.9, 2.0], [6.4, -2.8], [-6.6, -2.4],
+  [3.4, 5.4], [-3.6, 5.6], [0.4, 6.6], [-1.4, -6.4], [2.6, -6.0],
+];
+islandTreeSpots.forEach(([x, z]) => {
   islandScene.add(buildPalmTree(x, z, 0.9 + Math.random() * 0.3));
 });
 
-// 島プレイヤー
+// 島プレイヤー (広場を向いてスタート)
 const islandPlayer = buildTrainerModel();
 islandPlayer.scale.set(0.42, 0.42, 0.42);
-islandPlayer.position.set(0, 0, 1.6);
+islandPlayer.position.set(0, 0, 3.6);
+islandPlayer.rotation.y = Math.PI;
 islandScene.add(islandPlayer);
 
 /* ---------------------------------------------------------
@@ -73,6 +142,16 @@ function resizeIslandCanvas() {
   islandRenderer.setSize(w, h, false);
   islandCamera.aspect = w / h;
   islandCamera.updateProjectionMatrix();
+}
+
+// 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
+const islandObstacles = [
+  { x: 0,    z: 0,    r: 2.05 }, // 噴水
+  { x: -4.3, z: -1.6, r: 1.55 }, // ガチャの建物
+  { x: 4.3,  z: -1.6, r: 1.55 }, // パーティの建物
+];
+function collidesWithIslandObstacles(x, z, margin = 0.42) {
+  return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
 }
 
 /* ---------------------------------------------------------
@@ -95,14 +174,17 @@ function updateIslandPlayer(dt) {
       nx *= ISLAND_RADIUS / dist;
       nz *= ISLAND_RADIUS / dist;
     }
-    islandPlayer.position.x = nx;
-    islandPlayer.position.z = nz;
+    if (!collidesWithIslandObstacles(nx, nz)) {
+      islandPlayer.position.x = nx;
+      islandPlayer.position.z = nz;
+    }
     islandPlayer.rotation.y = Math.atan2(dx, dz);
   }
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
+  updateItemShopProximity();
 
-  // カメラ追従
-  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.5, 3.1));
+  // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
+  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.3, 4.3));
   islandCamera.position.lerp(targetPos, 0.1);
   islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.35, 0)));
 }
@@ -130,9 +212,13 @@ function openIslandOverlay() {
   document.getElementById('minimap-zoom-overlay').style.display = 'none';
   minimapZoomOpen = false;
   resizeIslandCanvas();
-  islandPlayer.position.set(0, 0, 1.6);
-  islandPlayer.rotation.y = 0;
+  // 修正: 以前は (0,0,1.6) が噴水の当たり判定(半径2.05+余白0.42)の内側だったため、
+  // ステージクリアで島に戻るたびに噴水にめり込んで動けなくなっていた。
+  // 初期スポーン地点と同じ (0,0,3.6) に統一して解消する (2026/07/25 修正)
+  islandPlayer.position.set(0, 0, 3.6);
+  islandPlayer.rotation.y = Math.PI;
   resetFieldAtmosphere();
+  refreshItemShopLockVisual();
   const healed = healPartyFully();
   if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
 }
@@ -226,6 +312,66 @@ document.getElementById('btn-open-gacha').addEventListener('click', () => {
   currentGachaTab = 'equip';
   gachaResultEl.textContent = 'そうびガチャ: コインを30消費して、装備を1つひくよ';
   gachaModal.style.display = 'flex';
+});
+
+/* ---------------------------------------------------------
+   アイテムショップ (どうぐや) — 2026/07/25 追加
+   ステージ2クリアで解放。歩いて近づくと自動で入店する。
+--------------------------------------------------------- */
+const itemShopModal  = document.getElementById('item-shop-modal');
+const itemShopListEl = document.getElementById('item-shop-list');
+const ITEM_SHOP_POS  = { x: 4.3, z: -1.6 };
+const POTION_PRICE   = 15;
+let itemShopCooldownUntil = 0;
+
+function updateItemShopProximity() {
+  if (itemShopModal.style.display === 'flex') return;
+  if (performance.now() < itemShopCooldownUntil) return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - ITEM_SHOP_POS.x,
+    islandPlayer.position.z - ITEM_SHOP_POS.z
+  );
+  if (dist > 2.3) return;
+
+  if (isItemShopUnlocked()) {
+    openItemShop();
+  } else {
+    itemShopCooldownUntil = performance.now() + 4000;
+    showToast('どうぐやは ステージ2をクリアすると 開放されるよ！');
+  }
+}
+
+function renderItemShopList() {
+  const potionCount = (typeof consumables !== 'undefined') ? consumables.potion : 0;
+  itemShopListEl.innerHTML = `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">きずぐすり</div>
+        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 40} かいふく (のこり ${potionCount}こ)</div>
+      </div>
+      <button class="btn" id="btn-buy-potion" style="font-size:12px; padding:8px 14px;">${POTION_PRICE}コインで買う</button>
+    </div>`;
+  const buyBtn = document.getElementById('btn-buy-potion');
+  if (buyBtn) buyBtn.addEventListener('click', buyPotion);
+}
+
+function buyPotion() {
+  if (coins < POTION_PRICE) { showToast('コインが たりないよ！'); return; }
+  coins -= POTION_PRICE;
+  if (typeof consumables !== 'undefined') consumables.potion++;
+  updateCurrencyUI();
+  showToast('きずぐすりを 買った！');
+  renderItemShopList();
+}
+
+function openItemShop() {
+  renderItemShopList();
+  itemShopModal.style.display = 'flex';
+}
+
+document.getElementById('btn-item-shop-close').addEventListener('click', () => {
+  itemShopModal.style.display = 'none';
+  itemShopCooldownUntil = performance.now() + 1500; // 閉じた直後に再入店しないように
 });
 
 document.getElementById('btn-gacha-close').addEventListener('click', () => {

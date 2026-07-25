@@ -176,6 +176,7 @@ function placeBattleModels() {
     m.userData.baseScale = scale;
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
+    m.visible            = false; // 待機中は敵だけを映す。行動時に showAllyModel() で表示する
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -257,6 +258,33 @@ function triggerShockwave() {
    演出: カメラシェイク & 画面フラッシュ
 --------------------------------------------------------- */
 const battleFlashEl = document.getElementById('battle-flash');
+/* ---------------------------------------------------------
+   バトルカメラ: 「敵に注目」モードと「行動を映す」モードを行き来する
+   コマンド選択中は敵だけがアップで映り、誰かが行動する瞬間だけ
+   カメラが引いて味方も画面に入ってくる。
+--------------------------------------------------------- */
+const BATTLE_CAM_IDLE_POS    = new THREE.Vector3(0, 1.75, 0.6);
+const BATTLE_CAM_IDLE_LOOK   = new THREE.Vector3(0, 1.05, -1.6);
+const BATTLE_CAM_ACTION_POS  = battleCameraBase.clone();
+const BATTLE_CAM_ACTION_LOOK = battleCameraLookAt.clone();
+
+let battleCameraMode = 'idle'; // 'idle' | 'action'
+const battleCameraCurrentPos  = BATTLE_CAM_IDLE_POS.clone();
+const battleCameraCurrentLook = BATTLE_CAM_IDLE_LOOK.clone();
+
+function setBattleCameraMode(mode) {
+  battleCameraMode = mode;
+}
+
+/** 行動中のキャラだけをその場に表示し、それ以外は隠す (敵は常に表示) */
+function showAllyModel(fighter, show) {
+  const m = findModelFor(fighter);
+  if (m) m.visible = show;
+}
+function hideAllAllyModels() {
+  allyModels.forEach(m => { m.visible = false; });
+}
+
 let camShakeUntil = 0;
 let camShakeMag   = 0;
 const CAM_SHAKE_DURATION = 220;
@@ -267,19 +295,24 @@ function triggerCameraShake(mag = 0.10) {
 }
 
 function updateCameraShake() {
+  const targetPos  = battleCameraMode === 'action' ? BATTLE_CAM_ACTION_POS  : BATTLE_CAM_IDLE_POS;
+  const targetLook = battleCameraMode === 'action' ? BATTLE_CAM_ACTION_LOOK : BATTLE_CAM_IDLE_LOOK;
+  battleCameraCurrentPos.lerp(targetPos, 0.09);
+  battleCameraCurrentLook.lerp(targetLook, 0.09);
+
   const now = performance.now();
   if (now < camShakeUntil) {
     const t   = (camShakeUntil - now) / CAM_SHAKE_DURATION;
     const mag = camShakeMag * t;
     battleCamera.position.set(
-      battleCameraBase.x + (Math.random() - 0.5) * mag,
-      battleCameraBase.y + (Math.random() - 0.5) * mag,
-      battleCameraBase.z + (Math.random() - 0.5) * mag * 0.5
+      battleCameraCurrentPos.x + (Math.random() - 0.5) * mag,
+      battleCameraCurrentPos.y + (Math.random() - 0.5) * mag,
+      battleCameraCurrentPos.z + (Math.random() - 0.5) * mag * 0.5
     );
   } else {
-    battleCamera.position.copy(battleCameraBase);
+    battleCamera.position.copy(battleCameraCurrentPos);
   }
-  battleCamera.lookAt(battleCameraLookAt);
+  battleCamera.lookAt(battleCameraCurrentLook);
 }
 
 /** 被弾フラッシュ (白=通常ヒット、金=こうかばつぐん) */
@@ -506,6 +539,10 @@ const btnSkill        = document.getElementById('btn-skill');
 const btnCapture      = document.getElementById('btn-capture');
 const btnDefend       = document.getElementById('btn-defend');
 const btnRun          = document.getElementById('btn-run');
+const btnItem         = document.getElementById('btn-item');
+const itemPanel       = document.getElementById('item-panel');
+const itemPanelList   = document.getElementById('item-panel-list');
+const btnItemClose    = document.getElementById('btn-item-close');
 const queueListEl     = document.getElementById('battle-queue-list');
 const activeActorLabel = document.getElementById('active-actor-label');
 
@@ -515,9 +552,14 @@ let turnQueue     = [];
 let activeFighter = null;
 let bossReturnScheduled = false;
 
+let battleLogHideTimer = null;
 function log(msg) {
-  battleLog.innerHTML += `<div>${msg}</div>`;
-  battleLog.scrollTop  = battleLog.scrollHeight;
+  battleLog.innerHTML = msg;
+  battleLog.classList.add('visible');
+  clearTimeout(battleLogHideTimer);
+  battleLogHideTimer = setTimeout(() => {
+    battleLog.classList.remove('visible');
+  }, 2200);
 }
 
 function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
@@ -529,6 +571,7 @@ function setActionButtons(enabled) {
   btnCapture.disabled    = !enabled;
   btnDefend.disabled     = !enabled;
   btnRun.disabled        = !enabled;
+  btnItem.disabled       = !enabled;
 }
 
 /** 行動中キャラのコマンドボタン・行動キュー表示を更新する */
@@ -632,7 +675,7 @@ function startBattle(enemy) {
     : `やせいの ${enemy.type.name} があらわれた！`;
   document.getElementById('enemy-name').textContent =
     enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
-  battleLog.innerHTML = '戦闘開始！';
+  log('戦闘開始！');
   overlay.style.display = 'flex';
   resizeBattleCanvas();
   
@@ -640,6 +683,7 @@ function startBattle(enemy) {
   updateBattleBackground();
   
   placeBattleModels();
+  setBattleCameraMode('idle');
   // 入場ズームイン演出
   triggerEnemyEnterAnimation();
   updateHpBar();
@@ -673,30 +717,46 @@ function nextActor() {
     return;
   }
   activeFighter = f;
+  hideAllAllyModels();
+  setBattleCameraMode('idle');
+  itemPanel.style.display = 'none';
   updateCommandUI();
   setActionButtons(true);
 }
 
 function endBattle() {
   overlay.style.display = 'none';
+  itemPanel.style.display = 'none';
   clearBattleModels();
   battleState = null;
   updatePartyPanel();
+  // 戦闘終了直後にすぐ再エンカウントしないよう猶予を設ける
+  encounterGraceUntil = performance.now() + ENCOUNTER_GRACE_MS;
 }
 
-function scheduleBossReturn() {
-  if (bossReturnScheduled) return;
+let bossReturnTimeoutId = null;
+
+/**
+ * ボス撃破後、しばらくしてから島へ戻る。
+ * ※ このタイマーは「島へ戻る」処理のみを行う。戦闘画面を閉じてボスの間を
+ *   歩けるようにする処理(endBattle)は呼び出し側で別途すぐに行うこと。
+ *   (2026/07/25 修正: 以前はendBattleもこのタイマー任せだったため、
+ *    金の宝箱を取りに行く前にボスの間へすら出られないバグがあった)
+ * 金の宝箱を開けると短い遅延で上書き予約されるので、
+ * 通常は「宝箱を取ってからすぐ戻る」形になる。
+ * 宝箱を無視して放置した場合の保険として、既定では長めの猶予(15秒)を確保する。
+ * @param {number} delayMs
+ */
+function scheduleBossReturn(delayMs = 15000) {
   bossReturnScheduled = true;
-  setTimeout(() => {
-    // 報酬・セーブ処理に影響されず、ボス撃破後は必ず島へ戻す。
-    try { endBattle(); } finally {
-      try { openIslandOverlay(); } catch (err) {
-        const island = document.getElementById('island-overlay');
-        if (island) island.style.display = 'flex';
-      }
+  if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
+  bossReturnTimeoutId = setTimeout(() => {
+    try { openIslandOverlay(); } catch (err) {
+      const island = document.getElementById('island-overlay');
+      if (island) island.style.display = 'flex';
     }
-    showToast('ボスを倒した！ しまに戻ってきた！');
-  }, 1800);
+    showToast('しまに戻ってきた！');
+  }, delayMs);
 }
 
 /* ---------------------------------------------------------
@@ -719,6 +779,8 @@ function enemyCounterattack() {
 
   const target      = alive[Math.floor(Math.random() * alive.length)];
   const targetModel = findModelFor(target);
+  showAllyModel(target, true);
+  setBattleCameraMode('action');
   triggerAttackMotion(enemyBattleModel, { x: 0, z: 1 });
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
@@ -731,7 +793,6 @@ function enemyCounterattack() {
       // 水: 攻撃せず自己回復
       const healAmt = Math.round(e.maxHp * skill.healPct);
       e.hp = Math.min(e.maxHp, e.hp + healAmt);
-      log(`${e.type.name} の ${skill.name}！ じぶんのHPを ${healAmt} かいふくした！`);
       showDamagePopup(healAmt, false, true, 'enemy');
       updateHpBar();
       finishEnemyTurn();
@@ -746,7 +807,6 @@ function enemyCounterattack() {
     const useBodySlam = e.type.bodySlam && Math.random() < 0.45;
     if (useBodySlam) {
       triggerAttackMotion(enemyBattleModel, { x: 0, z: 1 }, 'bodyslam');
-      log(`${e.type.name} の のしかかり！どどどどっ！！`);
       dmg = Math.round(dmg * 1.4); // のしかかりは強力
     } else {
       // ランダムにモーションを切り替え
@@ -763,7 +823,6 @@ function enemyCounterattack() {
     }
 
     target.hp = Math.max(0, target.hp - dmg);
-    log(`${e.type.name} の ${skill ? skill.name : useBodySlam ? 'のしかかり' : 'こうげき'}！ ${target.name} に ${dmg} のダメージ！`);
     if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
     triggerHitReaction(targetModel, { element: e.type.element });
     showDamagePopup(dmg, useBodySlam, false, 'ally');
@@ -856,9 +915,10 @@ btnDefend.addEventListener('click', async () => {
 /** ぼうぎょの実行 (誰でも選べる。このラウンドの敵の攻撃で狙われた際の被ダメージを軽減する) */
 async function executeDefend(fighter) {
   const model = findModelFor(fighter);
+  showAllyModel(fighter, true);
+  setBattleCameraMode('action');
   triggerDefendMotion(model);
   fighter.defending = true;
-  log(`${fighter.name} は みをまもっている！`);
   await wait(320);
   if (!battleState) return;
   nextActor();
@@ -879,24 +939,24 @@ async function executeSkillAttack(fighter) {
   const affinity = ELEMENT_AFFINITY[fighter.element]?.[enemyElement] || 1.0;
 
   const model = findModelFor(fighter);
+  showAllyModel(fighter, true);
+  setBattleCameraMode('action');
   triggerAttackMotion(model, { x: 0, z: -1 });
   await wait(220);
   if (!battleState) return;
-
-  log(`${fighter.name} の とくぎ「${skill.name}」！`);
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
   dmg = Math.round(dmg * affinity * skill.dmgMult);
 
   e.hp -= dmg;
-  log(`${e.type.name} に ${dmg} のダメージ！`);
   if (affinity > 1.0) {
     log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   } else if (affinity < 1.0) {
     log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   }
   triggerHitReaction(enemyBattleModel, { big: true });
+  showDamagePopup(dmg, true, false, 'enemy');
   updateHpBar();
 
   if (skill.healPct) {
@@ -944,6 +1004,8 @@ async function executeSingleAttack(fighter, element) {
   const affinity = element ? (ELEMENT_AFFINITY[element]?.[enemyElement] || 1.0) : 1.0;
 
   const model = findModelFor(fighter);
+  showAllyModel(fighter, true);
+  setBattleCameraMode('action');
   triggerAttackMotion(model, { x: 0, z: -1 });
   await wait(200);
   if (!battleState) return;
@@ -953,20 +1015,15 @@ async function executeSingleAttack(fighter, element) {
   // 属性こうげきには自属性ボーナス(STAB)がかかる。通常こうげきは常に等倍のまま
   dmg = Math.round(dmg * affinity * (element ? ELEMENT_ATK_STAB : 1));
 
-  if (element) {
-    log(`${fighter.name} の ${ELEMENT_NAMES[element]}こうげき！`);
-    if (affinity > 1.0) {
-      log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
-    } else if (affinity < 1.0) {
-      log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
-    }
-  } else {
-    log(`${fighter.name} の こうげき！`);
+  if (affinity > 1.0) {
+    log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
+  } else if (affinity < 1.0) {
+    log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   }
 
   e.hp -= dmg;
-  log(`${e.type.name} に ${dmg} のダメージ！`);
   triggerHitReaction(enemyBattleModel, { big: affinity > 1.0 });
+  showDamagePopup(dmg, affinity > 1.0, false, 'enemy');
   updateHpBar();
 
   if (e.hp <= 0) {
@@ -976,6 +1033,18 @@ async function executeSingleAttack(fighter, element) {
 
   await wait(180);
   nextActor();
+}
+
+/** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
+function unlockNextStageAndSave() {
+  const nextStage = STAGES.find(st => st.no === currentStageNo + 1);
+  if (nextStage && !nextStage.unlocked) {
+    nextStage.unlocked = true;
+    const dots = document.querySelectorAll('.stage-dot');
+    const dot  = dots[nextStage.no - 1];
+    if (dot) dot.classList.remove('locked');
+  }
+  if (typeof saveGame === 'function') saveGame(false);
 }
 
 /** 敵を倒したときの共通処理 (経験値・コイン獲得・ステージクリア判定) */
@@ -1002,32 +1071,19 @@ function handleEnemyDefeated() {
   });
 
   if (e.isBoss) {
+    let chestSpawned = false;
     if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
       spawnChest(0, -3.8, true);
-      showToast('ボスを倒した！ 金の宝箱が出現した！');
+      chestSpawned = true;
+      showToast('ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
     }
-    scheduleBossReturn();
+    // まず戦闘画面を閉じてボスの間を歩けるようにする (これをしないと宝箱を取りに行けない)
+    setTimeout(endBattle, 900);
+    // 金の宝箱があるときは、開けるまで長めに猶予をとる(取り忘れ防止)。
+    // 宝箱がない場合は従来どおりすぐ戻る。
+    scheduleBossReturn(chestSpawned ? 15000 : 1800);
     log('ステージクリア！');
-
-    // 次のステージのロック解除 (currentStageNoを基準に汎用化。2026/07/24修正: 旧実装はステージ2決め打ちだった)
-    const nextStage = STAGES.find(st => st.no === currentStageNo + 1);
-    if (nextStage && !nextStage.unlocked) {
-      nextStage.unlocked = true;
-      const dots = document.querySelectorAll('.stage-dot');
-      const dot  = dots[nextStage.no - 1];
-      if (dot) dot.classList.remove('locked');
-    }
-
-    // ステージクリアは進行の節目なので自動セーブしておく
-    if (typeof saveGame === 'function') saveGame(false);
-
-    /* return is handled by scheduleBossReturn() above
-    setTimeout(() => {
-      endBattle();
-      showToast('ステージクリア！ しまにもどってきた');
-      openIslandOverlay();
-    }, 1800);
-    */
+    unlockNextStageAndSave();
   } else {
     setTimeout(endBattle, 900);
   }
@@ -1037,18 +1093,12 @@ function handleEnemyDefeated() {
 function executeCapture() {
   const e = battleState.enemy;
 
-  if (e.isBoss) {
-    log('ボスはステージクリアしないとつかまえられないよ！');
-    showToast('ボスはステージクリアしないとつかまえられないよ！');
-    setTimeout(() => {
-      if (battleState) nextActor();
-    }, 700);
-    return;
-  }
-
   const hpPct    = Math.max(0, e.hp / e.maxHp);
   const baseChance = 0.15 + (1 - hpPct) * 0.65;
-  const chance   = Math.min(0.95, baseChance * e.type.catchMod);
+  let chance = Math.min(0.95, baseChance * e.type.catchMod);
+  // ボスは通常のモンスターよりずっとつかまえにくい (2026/07/25 修正:
+  // 以前はボスを一切つかまえられず、必ず「たおす」しかできなかったバグを修正)
+  if (e.isBoss) chance = Math.min(0.5, chance * BOSS_CATCH_PENALTY);
   log(`ボールをなげた！ (成功率 約${Math.round(chance * 100)}%)`);
 
   const flash = document.getElementById('catch-flash');
@@ -1101,13 +1151,84 @@ function executeCapture() {
       e.alive = false;
       scene.remove(e.mesh);
       if (typeof saveGame === 'function') saveGame(false);
-      setTimeout(endBattle, 900);
+
+      if (e.isBoss) {
+        // ボスを捕獲した場合も「たおした」場合と同様にステージクリア扱いにする
+        let chestSpawned = false;
+        if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
+          spawnChest(0, -3.8, true);
+          chestSpawned = true;
+          showToast('ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう');
+        }
+        log('ステージクリア！');
+        unlockNextStageAndSave();
+        setTimeout(endBattle, 900);
+        scheduleBossReturn(chestSpawned ? 15000 : 1800);
+      } else {
+        setTimeout(endBattle, 900);
+      }
     } else {
       log(`あ！ボールから ${e.type.name} が でてしまった…`);
       nextActor();
     }
   }, 500);
 }
+
+/* ---------------------------------------------------------
+   アイテム (きずぐすり) — シンプルな回復アイテム。所持数はセッション内のみ保持。
+--------------------------------------------------------- */
+let consumables = { potion: 3 };
+const POTION_HEAL = 40;
+
+function renderItemPanel() {
+  const canUse = consumables.potion > 0 && !!battleState;
+  itemPanelList.innerHTML = `
+    <div class="item-row">
+      <span>きずぐすり (のこり${consumables.potion}) HP+${POTION_HEAL}</span>
+      <button class="btn" id="btn-use-potion" ${canUse ? '' : 'disabled'}>つかう</button>
+    </div>`;
+  const useBtn = document.getElementById('btn-use-potion');
+  if (useBtn) useBtn.addEventListener('click', usePotion);
+}
+
+function usePotion() {
+  if (consumables.potion <= 0 || !battleState || !activeFighter) return;
+  const alive = getAllFighters().filter(f => f.hp > 0);
+  if (alive.length === 0) return;
+
+  consumables.potion--;
+  itemPanel.style.display = 'none';
+  setActionButtons(false);
+
+  // いちばんHPが減っている味方を対象にする
+  const target = alive.reduce((a, b) => (a.hp / a.maxHp <= b.hp / b.maxHp ? a : b));
+  target.hp = Math.min(target.maxHp, target.hp + POTION_HEAL);
+
+  showAllyModel(target, true);
+  setBattleCameraMode('action');
+  showDamagePopup(POTION_HEAL, false, true, 'ally');
+  updateAllyHpList();
+
+  setTimeout(() => {
+    if (!battleState) return;
+    nextActor();
+  }, 500);
+}
+
+btnItem.addEventListener('click', () => {
+  if (!battleState || btnItem.disabled || !activeFighter) return;
+  const showing = itemPanel.style.display === 'block';
+  if (showing) {
+    itemPanel.style.display = 'none';
+  } else {
+    renderItemPanel();
+    itemPanel.style.display = 'block';
+  }
+});
+
+btnItemClose.addEventListener('click', () => {
+  itemPanel.style.display = 'none';
+});
 
 /* ---------------------------------------------------------
    にげる コマンド
@@ -1142,7 +1263,12 @@ btnRun.addEventListener('click', async () => {
 
   if (Math.random() < runChance) {
     log('うまく にげきれた！');
-    setTimeout(endBattle, 800);
+    const fledEnemy = e;
+    setTimeout(() => {
+      // その場にいる敵からすぐ再エンカウントしないよう、引き離してから戦闘を終える
+      if (typeof pushEnemyAway === 'function') pushEnemyAway(fledEnemy);
+      endBattle();
+    }, 800);
   } else {
     log('にげられなかった！');
     await wait(1000);

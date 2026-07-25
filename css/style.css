@@ -19,6 +19,7 @@
   --light: #b07800;
   --capture: #6b3a5c;
   --defend: #2f7d78;
+  --item: #3f6fb0;
 }
 
 /* =========================================================
@@ -199,40 +200,21 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: linear-gradient(180deg, #6b8fae 0%, #a8c8dc 55%, #cfe0c4 100%);
   display: none;
-  align-items: center;
-  justify-content: center;
   flex-direction: column;
   color: var(--ink);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  overflow: hidden; /* 画面内に収まらない要素があってもスクロールさせない */
 }
 
-#battle-box {
-  width: min(760px, 97vw);
-  max-height: 96vh;
-  overflow-y: auto;
-  padding: 16px 20px;
-}
-
-#battle-title {
-  font-size: 17px;
-  font-weight: 400;
-  margin-bottom: 8px;
-  text-align: center;
-  color: var(--red);
-}
-
-/* 戦闘時の3Dビュー比率を大幅拡大 — 画面の72%を3Dビューに割り当てインパクト重視 */
+/* 戦闘の3Dビュー = 画面いっぱいの背景。この上にHUDをフロート表示する */
 #battle-stage-wrap {
   position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  height: min(520px, 72vh);
   overflow: hidden;
-  margin-bottom: 6px;
-  border: 2.5px solid var(--ink);
   background: radial-gradient(circle at 50% 30%, rgba(255,148,58,.18), transparent 28%), linear-gradient(180deg, #17111d 0%, #241925 52%, #3a2d3a 100%);
-  box-shadow: 0 0 0 3px var(--ink), 0 6px 0 3px rgba(0,0,0,0.4);
 }
 
 #battle-canvas {
@@ -250,11 +232,46 @@ html, body {
   pointer-events: none;
 }
 
+#battle-title {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 0 6px rgba(0,0,0,.8), 0 2px 2px rgba(0,0,0,.6);
+  background: rgba(20,15,20,0.45);
+  padding: 5px 16px;
+  border-radius: 999px;
+  max-width: 90vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* 敵HP: 背景の上にフロート表示 (画面上部) */
+#enemy-hp-float {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(320px, 78vw);
+  background: rgba(255,250,240,0.92);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 5px 10px;
+  z-index: 3;
+}
+
 /* =========================================================
    HPバー
 ========================================================= */
 .hpbar-wrap {
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .hpbar-label {
@@ -283,19 +300,20 @@ html, body {
 .hpbar-inner.critical { background: var(--red);  }
 
 /* =========================================================
-   味方HPカードリスト (バトル下部)
+   味方HPカードリスト (バトル下部バーの上段)
 ========================================================= */
 #ally-hp-list {
   display: flex;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
   overflow-x: auto;
-  margin-bottom: 5px;
-  padding-bottom: 2px;
+  padding: 6px 6px 2px;
+  flex-wrap: nowrap;
 }
 
 .ally-card {
   flex: 0 0 auto;
-  width: 80px;
+  width: 74px;
   background: var(--paper);
   border: 2px solid var(--ink);
   padding: 4px 4px;
@@ -337,30 +355,51 @@ html, body {
 }
 
 /* =========================================================
-   バトルログ
+   バトルログ (最新の1件だけを表示するフロート表示。スクロールなし)
 ========================================================= */
 #battle-log {
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  padding: 5px 10px;
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  max-width: min(520px, 92vw);
+  background: rgba(20,15,20,0.72);
+  border-radius: 999px;
+  padding: 6px 16px;
   font-size: 12px;
   font-weight: 700;
-  height: 34px;
-  overflow-y: auto;
-  color: var(--ink);
-  opacity: 0.85;
-  margin-bottom: 5px;
+  color: #fff;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+#battle-log.visible { opacity: 1; }
+
+/* =========================================================
+   下部バー (味方HPカード + コマンド) — 常に画面内に収まる固定エリア
+========================================================= */
+#battle-bottom-bar {
+  flex: 0 0 auto;
+  background: linear-gradient(180deg, rgba(20,15,20,0) 0%, rgba(20,15,20,0.28) 35%, rgba(20,15,20,0.4) 100%);
+  padding: 4px 8px 10px;
 }
 
 /* =========================================================
    ボタン共通スタイル & 属性コマンド
 ========================================================= */
-/* コマンドエリア — コンパクトな横並びグリッドレイアウト */
+/* コマンドエリア — 丸ボタンを横並びにして敵に注目させる */
 #battle-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 5px;
-  margin-bottom: 6px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 2px 0;
 }
 
 .btn {
@@ -376,17 +415,25 @@ html, body {
   box-shadow: 3px 3px 0 var(--ink);
 }
 
-/* コマンドボタン: コンパクト横並び */
+/* コマンドボタン: 丸型 */
 .btn.cmd {
-  width: 100%;
   display: flex;
   align-items: center;
   gap: 6px;
   justify-content: center;
-  padding: 7px 6px;
   font-size: 11px;
   flex-direction: column;
   box-shadow: 2px 2px 0 var(--ink);
+}
+
+.btn.cmd.round {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  padding: 0;
+  gap: 1px;
+  font-size: 9px;
+  line-height: 1.1;
 }
 
 .btn.cmd .cmd-icon {
@@ -401,22 +448,28 @@ html, body {
 .btn.light-btn   { background: var(--light); }
 .btn.capture-btn { background: var(--capture); }
 .btn.defend-btn  { background: var(--defend); }
+.btn.item-btn    { background: var(--item); }
+.btn.run-btn     { background: #5a5a68; }
 
 .btn.capture { background: var(--plum); }
 .btn:hover   { filter: brightness(1.08); }
 .btn:active  { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
-/* コマンドキュー UI */
+/* コマンドキュー UI (画面右上にフロート表示) */
 #battle-queue-wrap {
+  position: absolute;
+  top: 46px;
+  right: 10px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-  background: var(--paper);
+  gap: 8px;
+  background: rgba(255,250,240,0.92);
   border: 2px solid var(--ink);
-  padding: 6px 12px;
   box-shadow: 2px 2px 0 var(--ink);
+  padding: 5px 10px;
+  z-index: 3;
+  max-width: 46vw;
 }
 .queue-label {
   font-size: 11px;
@@ -448,11 +501,12 @@ html, body {
 }
 
 #active-actor-label {
-  text-align: center;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--ink);
-  margin-bottom: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* EXPバー & 属性表示 */
@@ -546,6 +600,24 @@ html, body {
   clip-path: polygon(50% 0%, 100% 22%, 100% 55%, 50% 100%, 0% 55%, 0% 22%);
 }
 
+.icon-item {
+  width: 12px;
+  height: 15px;
+  background: #fff;
+  border-radius: 3px 3px 5px 5px;
+  position: relative;
+}
+.icon-item::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 3px;
+  width: 6px;
+  height: 5px;
+  background: #fff;
+  border-radius: 2px 2px 0 0;
+}
+
 /* HUD・パーティパネルはフィールドのみ表示 */
 #hud, #party-panel { display: none; }
 
@@ -557,15 +629,23 @@ html, body {
   inset: 0;
   z-index: 20;
   background: radial-gradient(circle at 50% 42%, rgba(255,255,255,.2), transparent 32%), linear-gradient(180deg, #6fa8c8 0%, #a8d0dc 55%, #dceecc 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
 }
 
+/* 2026/07/25 修正: 以前は中央に固定サイズの箱で表示していて周りに余白(枠外の背景)が
+   見えてしまっていたため、3Dビューを画面いっぱいに広げ、UIはその上に重ねる形にした */
 #island-canvas-wrap {
-  width: min(520px, 80vw);
-  height: min(520px, 58vh);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+/* 3Dビューの上に重なるUI群は常に手前に表示する */
+#island-title, #island-hint, #island-currency, #island-menu-buttons,
+#stage-dots, #stage-card {
+  z-index: 1;
 }
 
 #island-canvas {
@@ -669,10 +749,9 @@ html, body {
   #hud { left: 8px; top: 8px; padding: 7px 10px; font-size: 11px; }
   #minimap-wrap { top: 8px; right: 8px; transform: scale(.82); transform-origin: top right; }
   #party-panel { right: 8px; bottom: 8px; width: min(210px, 48vw); max-height: 30vh; padding: 8px 10px; }
-  #battle-box { width: min(94vw, 760px); padding: 8px 10px; }
-  #battle-stage-wrap { height: min(42vh, 360px); }
-  #battle-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .btn.cmd { font-size: 10px; padding: 6px 3px; }
+  .btn.cmd.round { width: 50px; height: 50px; font-size: 8px; }
+  #enemy-hp-float { top: 42px; }
+  #battle-queue-wrap { top: 42px; max-width: 60vw; }
   #island-menu-buttons { top: 8px; right: 8px; gap: 5px; }
   #stage-dots { right: 92px; top: 150px; bottom: 118px; }
   #island-currency { top: 8px; left: 8px; gap: 5px; }
@@ -681,11 +760,6 @@ html, body {
 
 /* デスクトップ表示を見やすく拡大 */
 @media (min-width: 701px) {
-  #island-canvas-wrap {
-    width: min(860px, 66vw);
-    height: min(700px, 68vh);
-  }
-
   #island-title { font-size: 24px; padding: 12px 30px; }
   #island-hint { top: 82px; font-size: 15px; padding: 6px 18px; }
   #island-menu-buttons { gap: 11px; }
@@ -704,14 +778,13 @@ html, body {
   .roster-name { width: 150px; font-size: 16px; }
   .roster-stats { font-size: 14px; }
 
-  #battle-box { width: min(1080px, 94vw); padding: 24px 30px; }
-  #battle-title { font-size: 24px; margin-bottom: 12px; }
-  #battle-stage-wrap { height: min(660px, 66vh); }
+  #battle-title { font-size: 18px; }
+  #enemy-hp-float { width: min(380px, 70vw); }
   .hpbar-label { font-size: 16px; }
   .ally-card { width: 104px; padding: 7px 6px; }
   .ally-card-icon { width: 42px; height: 42px; }
   .ally-card-name { font-size: 12px; }
-  .btn.cmd { font-size: 15px; padding: 13px 8px; }
+  .btn.cmd.round { width: 72px; height: 72px; font-size: 11px; }
 }
 
 /* =========================================================
@@ -775,7 +848,7 @@ html, body {
 /* =========================================================
    モーダル (ガチャ・パーティ)
 ========================================================= */
-#gacha-modal, #party-modal {
+#gacha-modal, #party-modal, #item-shop-modal {
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -786,11 +859,25 @@ html, body {
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
 }
 
-#gacha-box, #party-box {
+#gacha-box, #party-box, #item-shop-box {
   width: min(360px, 88vw);
   padding: 20px;
   text-align: center;
 }
+
+.shop-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+}
+
+.shop-item-row .shop-item-name { font-weight: 700; font-size: 13px; text-align: left; }
+.shop-item-row .shop-item-desc { font-size: 11px; opacity: 0.75; }
 
 .modal-title {
   font-size: 17px;
@@ -1008,45 +1095,66 @@ html, body {
 }
 
 /* =========================================================
-   バトルボックス: コンパクト化
+   アイテムミニウィンドウ (バトル下部の丸ボタン群の上にフロート表示)
 ========================================================= */
-#battle-box {
-  width: min(760px, 97vw);
-  max-height: 98vh;
+#item-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 128px;
+  transform: translateX(-50%);
+  width: min(300px, 84vw);
+  max-height: 40vh;
   overflow-y: auto;
-  padding: 10px 14px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  padding: 10px 12px;
+  z-index: 5;
+  display: none;
 }
 
-#battle-title {
-  font-size: 15px;
-  font-weight: 400;
-  margin-bottom: 4px;
+#item-panel-title {
+  font-size: 13px;
+  color: var(--plum);
   text-align: center;
-  color: var(--red);
+  margin-bottom: 8px;
 }
 
-#battle-queue-wrap {
+#item-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.item-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 5px;
-  background: var(--paper);
+  gap: 8px;
+  background: #fff;
   border: 2px solid var(--ink);
-  padding: 4px 10px;
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-#active-actor-label {
-  text-align: center;
+  padding: 6px 8px;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--ink);
-  margin-bottom: 5px;
 }
 
-/* =========================================================
-   ハウス風ボックス (グリッド)
-========================================================= */
+.item-row .btn {
+  font-size: 11px;
+  padding: 5px 10px;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+  background: var(--item);
+}
+
+.item-row .btn:disabled { opacity: 0.4; }
+
+#btn-item-close {
+  width: 100%;
+  font-size: 12px;
+  padding: 6px;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
 .box-house-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1150,19 +1258,18 @@ html, body {
   #island-menu-buttons .btn { font-size: 16px; padding: 12px 20px; }
   .currency-badge { padding: 9px 18px; font-size: 16px; }
   .stage-dot { width: 46px; height: 46px; font-size: 17px; }
-  #gacha-box, #party-box { width: min(680px, 76vw); padding: 30px; }
+  #gacha-box, #party-box, #item-shop-box { width: min(680px, 76vw); padding: 30px; }
   .modal-title { font-size: 23px; margin-bottom: 18px; }
   #party-roster { max-height: min(520px, 62vh); }
   .roster-row { gap: 14px; padding: 12px 8px; }
   .roster-icon { width: 54px; height: 54px; }
   .roster-name { width: 150px; font-size: 16px; }
   .roster-stats { font-size: 14px; }
-  #battle-box { width: min(1080px, 94vw); padding: 24px 30px; }
-  #battle-title { font-size: 24px; margin-bottom: 12px; }
-  #battle-stage-wrap { height: min(660px, 66vh); }
+  #battle-title { font-size: 18px; }
+  #enemy-hp-float { width: min(380px, 70vw); }
   .hpbar-label { font-size: 16px; }
   .ally-card { width: 104px; padding: 7px 6px; }
   .ally-card-icon { width: 42px; height: 42px; }
   .ally-card-name { font-size: 12px; }
-  .btn.cmd { font-size: 15px; padding: 13px 8px; }
+  .btn.cmd.round { width: 72px; height: 72px; font-size: 11px; }
 }

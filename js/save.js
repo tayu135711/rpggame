@@ -82,6 +82,8 @@ function buildSaveData() {
       hpBonus: it.hpBonus, atkBonus: it.atkBonus,
     })),
     stages: STAGES.map(st => ({ no: st.no, unlocked: st.unlocked })),
+    // 2026/07/25 追加: 開封済みの宝箱は再訪しても二度と出現しないようにする
+    openedChests: Array.from(openedChestIds),
   };
 }
 
@@ -183,6 +185,11 @@ function loadGame(showMsg = true) {
     const st = STAGES[i];
     if (st) dot.classList.toggle('locked', !st.unlocked);
   });
+
+  // --- 開封済み宝箱 (2026/07/25 追加) ---
+  if (typeof openedChestIds !== 'undefined') {
+    openedChestIds = new Set(data.openedChests || []);
+  }
 
   updateCurrencyUI();
   updatePartyPanel();

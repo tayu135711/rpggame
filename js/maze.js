@@ -89,6 +89,43 @@ let   bossGate        = null;
 let   currentMapMode  = 'stage'; // stage / bossArena
 const enemies         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
+/**
+ * 開封済みの宝箱ID一覧 (2026/07/25 追加)
+ * 「一度開けたら二度と開けられない」を実現するため、開封済みの宝箱idを
+ * ここに記録しておく。同じ階に再入場してもこのidの宝箱は出現しなくなる。
+ * save.js でセーブデータにも含めて永続化する。
+ */
+let openedChestIds = new Set();
+
+/**
+ * シード付き疑似乱数生成器 (mulberry32)。同じseedなら毎回同じ数列を返す。
+ * 2026/07/25 追加: ステージのマップ・敵の初期配置・宝箱の位置を、
+ * 再訪問しても毎回同じ「作り込まれたレベル」として固定するために使う。
+ */
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * fn()の実行中だけ Math.random を指定seedの疑似乱数に差し替える。
+ * 既存のgenerateMaze()や配置ループを一切書き換えずに、
+ * そのステージ/階だけを毎回同じレイアウトにできる。
+ */
+function withSeededRandom(seed, fn) {
+  const original = Math.random;
+  Math.random = mulberry32(seed);
+  try {
+    return fn();
+  } finally {
+    Math.random = original;
+  }
+}
+
 /* ---------------------------------------------------------
    松明 (迷路の暗がりを照らす明かり)
 --------------------------------------------------------- */
@@ -389,6 +426,46 @@ function findFarthestCell(grid, cols, rows) {
   return farthest;
 }
 
+/** グリッド全体のBFS距離を返す (2026/07/25 追加: 2番目に遠いセルの特定などに使う) */
+function bfsDistances(grid, cols, rows, startR = 0, startC = 0) {
+  const dist = grid.map(row => row.map(() => -1));
+  const queue = [{ r: startR, c: startC }];
+  dist[startR][startC] = 0;
+  while (queue.length) {
+    const cur  = queue.shift();
+    const d    = dist[cur.r][cur.c];
+    const cell = grid[cur.r][cur.c];
+    const moves = [];
+    if (!cell.walls.N) moves.push({ r: cur.r - 1, c: cur.c });
+    if (!cell.walls.S) moves.push({ r: cur.r + 1, c: cur.c });
+    if (!cell.walls.E) moves.push({ r: cur.r,     c: cur.c + 1 });
+    if (!cell.walls.W) moves.push({ r: cur.r,     c: cur.c - 1 });
+    for (const m of moves) {
+      if (dist[m.r][m.c] === -1) {
+        dist[m.r][m.c] = d + 1;
+        queue.push(m);
+      }
+    }
+  }
+  return dist;
+}
+
+/**
+ * スタートから2番目に遠いセルを探す (2026/07/25 追加)
+ * 固定の宝箱を「奥のほう」に置くために使う。ボスセルは除外する。
+ */
+function findSecondFarthestCell(grid, cols, rows, excludeR, excludeC) {
+  const dist = bfsDistances(grid, cols, rows);
+  let best = { r: 0, c: 0, d: -1 };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (r === excludeR && c === excludeC) continue;
+      if (dist[r][c] > best.d) best = { r, c, d: dist[r][c] };
+    }
+  }
+  return best;
+}
+
 /* ---------------------------------------------------------
    壁セグメントの生成・当たり判定
 --------------------------------------------------------- */
@@ -419,7 +496,10 @@ function collidesWithWalls(x, z, radius) {
 /* ---------------------------------------------------------
    宝箱
 --------------------------------------------------------- */
-function spawnChest(x, z, isGolden = false) {
+function spawnChest(x, z, isGolden = false, id = null) {
+  // 2026/07/25 追加: idが指定されていて、既に開封済みなら二度と出現させない
+  if (id && openedChestIds.has(id)) return;
+
   const mesh   = buildChest();
   if (isGolden) {
     mesh.traverse(child => {
@@ -440,12 +520,17 @@ function spawnChest(x, z, isGolden = false) {
   mesh.add(marker);
   // 宝笱自体に少し左右えている感じを出す
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
-  chests.push({ mesh, opened: false, isGolden });
+  chests.push({ mesh, opened: false, isGolden, id });
 }
 
 function openChest(chest) {
   if (chest.opened) return;
   chest.opened = true;
+  // 2026/07/25 追加: idを持つ宝箱は開封済みとして記録し、二度と出現しないようにする
+  if (chest.id) {
+    openedChestIds.add(chest.id);
+    if (typeof saveGame === 'function') saveGame(false);
+  }
   scene.remove(chest.mesh);
   const gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
   coins += gotCoins;
@@ -472,10 +557,12 @@ function openChest(chest) {
   }
 }
 
-function buildBossGate() {
+function buildBossGate(kind = 'boss') {
   const gate = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: 0x4a3028, flatShading: true });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd49b38, emissive: 0x3a2100, emissiveIntensity: 0.25, flatShading: true });
+  const stone  = new THREE.MeshStandardMaterial({ color: 0x4a3028, flatShading: true });
+  // 2026/07/25 修正: 階段(次の階へ)は青系、ボスの間へは金色系で見分けられるようにする
+  const accentColor = kind === 'stairs' ? 0x3fa0c8 : 0xd49b38;
+  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: 0x102a3a, emissiveIntensity: 0.2, flatShading: true });
   [-1.25, 1.25].forEach(x => {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.3, 0.7), stone);
     pillar.position.set(x, 1.65, 0);
@@ -490,18 +577,25 @@ function buildBossGate() {
   door.position.set(0, 1.25, 0.12);
   door.castShadow = true;
   gate.add(door);
-  const sign = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffe45e }));
+  const sign = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : 0xffe45e }));
   sign.position.set(0, 3.55, 0);
   gate.add(sign);
   return gate;
 }
 
-function spawnBossGate(x, z) {
-  const mesh = buildBossGate();
+function spawnBossGate(x, z, opts = {}) {
+  const kind = opts.kind || 'boss';
+  const mesh = buildBossGate(kind);
   mesh.position.set(x, 0, z);
   scene.add(mesh);
   stageDecorations.push(mesh);
-  bossGate = { mesh, x, z, triggered: false, promptOpen: false, promptAnswered: false };
+  bossGate = {
+    mesh, x, z, triggered: false, promptOpen: false, promptAnswered: false,
+    kind,
+    label: opts.label || 'ボスの間へ すすみますか？',
+    desc:  opts.desc  || 'この先に入ると、たおすまで もどれません',
+    nextAction: opts.nextAction || (() => { if (typeof setupBossArena === 'function') setupBossArena(); }),
+  };
 }
 
 function setupBossArena() {
@@ -525,7 +619,7 @@ function setupBossArena() {
     const angle = (i / 8) * Math.PI * 2;
     spawnTorch(Math.cos(angle) * 10, Math.sin(angle) * 10);
   }
-  spawnBoss(0, -6, currentStageNo === 2 ? 4 : 1);
+  spawnBoss(0, -6, currentStageNo === 2 ? 9 : 1);
 }
 
 /* ---------------------------------------------------------
@@ -705,111 +799,246 @@ function setDungeonAtmosphere() {
 }
 
 /* ---------------------------------------------------------
-   ステージ1: ケーキのしま
+   ステージ1: ケーキのしま (2026/07/25 修正: 1階/2階の2フロア構成に)
+   同じseedで毎回同じレイアウトになるので、宝箱の位置を「奥に固定」できる。
 --------------------------------------------------------- */
+const STAGE1_F1_SEED = 190401;
+const STAGE1_F2_SEED = 190402;
+let   stage1Floor     = 1;
+
+/** ステージ1の入り口 (島から選ぶと必ず1階から始まる) */
 function setupStage1() {
+  setupStage1Floor1();
+}
+
+function setupStage1Floor1() {
   currentStageNo = 1;
   currentMapMode = 'stage';
-  clearStageObjects();
-  setupMazeFloor();
-  setDungeonAtmosphere();
-  
-  // 壁のテクスチャ色をケーキ島用に戻す
-  wallMat.color.setHex(0x8a7863);
-  
-  const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
-  const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
-  resetExploration(grid, 'ステージ1');
+  stage1Floor = 1;
 
-  // 壁を配置
-  for (let r = 0; r < MAZE_ROWS; r++) {
-    for (let c = 0; c < MAZE_COLS; c++) {
-      const cell = grid[r][c];
-      const cx   = cellToWorldX(c);
-      const cz   = cellToWorldZ(r);
-      if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
-      if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
-      if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
-      if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+  withSeededRandom(STAGE1_F1_SEED, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    setDungeonAtmosphere();
+
+    // 壁のテクスチャ色をケーキ島用に戻す
+    wallMat.color.setHex(0x8a7863);
+
+    const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
+    const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    resetExploration(grid, 'ステージ1 (1かい)');
+
+    // 壁を配置
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      for (let c = 0; c < MAZE_COLS; c++) {
+        const cell = grid[r][c];
+        const cx   = cellToWorldX(c);
+        const cz   = cellToWorldZ(r);
+        if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
+        if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+      }
     }
-  }
 
-  // プレイヤーをスタート位置へ
-  const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
-  player.position.set(startX, 0, startZ);
-  player.rotation.y = 0;
-  fieldPartyModels.forEach((m, i) => {
-    m.position.set(startX, 0, startZ - 1.3 * (i + 1));
-  });
+    // プレイヤーをスタート位置へ
+    const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = 0;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+    });
 
-  // 雑魚敵 10体 (ケーキ島: チョコおばけ, ドーナツリング, いちごタルト姫, もりのぬし)
-  const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
-  let spawned = 0, guard = 0;
-  while (spawned < 10 && guard < 500) {
-    guard++;
-    const r = Math.floor(Math.random() * MAZE_ROWS);
-    const c = Math.floor(Math.random() * MAZE_COLS);
-    const key = `${r},${c}`;
-    if (usedCells.has(key)) continue;
-    usedCells.add(key);
-    spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 3, 5]);
-    spawned++;
-  }
+    // 雑魚敵 8体 (1階はやや控えめに。チョコおばけ, ドーナツリング, いちごタルト姫)
+    const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    let spawned = 0, guard = 0;
+    while (spawned < 8 && guard < 500) {
+      guard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (usedCells.has(key)) continue;
+      usedCells.add(key);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 3]);
+      spawned++;
+    }
 
-  // ボス (ホールケーキ王)
-  spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
+    // 2階への階段 (2026/07/25 追加: 1階の奥がボスの間ではなく2階へつながる)
+    spawnBossGate(cellToWorldX(stairCell.c), cellToWorldZ(stairCell.r), {
+      kind: 'stairs',
+      label: '2かいへ すすみますか？',
+      desc:  'ケーキのしま 2かいへの かいだんだ',
+      nextAction: () => setupStage1Floor2(),
+    });
 
-  // 宝箱3個
-  const chestUsed = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
-  let chestSpawned = 0, chestGuard = 0;
-  while (chestSpawned < 3 && chestGuard < 500) {
-    chestGuard++;
-    const r = Math.floor(Math.random() * MAZE_ROWS);
-    const c = Math.floor(Math.random() * MAZE_COLS);
-    const key = `${r},${c}`;
-    if (chestUsed.has(key)) continue;
-    chestUsed.add(key);
-    spawnChest(cellToWorldX(c), cellToWorldZ(r));
-    chestSpawned++;
-  }
-
-  // 回復地点(いやしのいずみ)を1箇所配置(2026/07/24 追加)
-  {
-    let healGuard = 0;
-    while (healGuard < 500) {
-      healGuard++;
+    // 宝箱2個 (idを付けて開封済みなら二度と出現しないようにする)
+    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    let chestSpawned = 0, chestGuard = 0;
+    while (chestSpawned < 2 && chestGuard < 500) {
+      chestGuard++;
       const r = Math.floor(Math.random() * MAZE_ROWS);
       const c = Math.floor(Math.random() * MAZE_COLS);
       const key = `${r},${c}`;
       if (chestUsed.has(key)) continue;
       chestUsed.add(key);
-      spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
-      break;
+      spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage1-f1-chest-${r}-${c}`);
+      chestSpawned++;
     }
-  }
 
-  // 装飾岩 (当たり判定なし)
-  for (let i = 0; i < 10; i++) {
-    const r    = Math.floor(Math.random() * MAZE_ROWS);
-    const c    = Math.floor(Math.random() * MAZE_COLS);
-    const rock = makeRock(
-      cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-      cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
-    );
-    rock.scale.setScalar(0.6);
-    scene.add(rock);
-    stageDecorations.push(rock);
-  }
+    // 回復地点(いやしのいずみ)を1箇所配置
+    {
+      let healGuard = 0;
+      while (healGuard < 500) {
+        healGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
+        break;
+      }
+    }
 
-  // 松明 (通路を照らす明かり)
-  for (let i = 0; i < 9; i++) {
-    const r = Math.floor(Math.random() * MAZE_ROWS);
-    const c = Math.floor(Math.random() * MAZE_COLS);
-    spawnTorch(
-      cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-      cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
-    );
-  }
+    // 装飾岩 (当たり判定なし)
+    for (let i = 0; i < 10; i++) {
+      const r    = Math.floor(Math.random() * MAZE_ROWS);
+      const c    = Math.floor(Math.random() * MAZE_COLS);
+      const rock = makeRock(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+      );
+      rock.scale.setScalar(0.6);
+      scene.add(rock);
+      stageDecorations.push(rock);
+    }
+
+    // 松明 (通路を照らす明かり)
+    for (let i = 0; i < 9; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      spawnTorch(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+      );
+    }
+  });
+}
+
+/** ステージ1・2階 (2026/07/25 追加: 奥に固定の宝箱と、ホールケーキ王への本当のボスゲート) */
+function setupStage1Floor2() {
+  currentStageNo = 1;
+  currentMapMode = 'stage';
+  stage1Floor = 2;
+
+  withSeededRandom(STAGE1_F2_SEED, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    setDungeonAtmosphere();
+
+    // 2階は1階よりも少し不穏な色合いの壁にして視覚的に区別する
+    wallMat.color.setHex(0x6a5648);
+
+    const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
+    const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    resetExploration(grid, 'ステージ1 (2かい)');
+
+    // 壁を配置
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      for (let c = 0; c < MAZE_COLS; c++) {
+        const cell = grid[r][c];
+        const cx   = cellToWorldX(c);
+        const cz   = cellToWorldZ(r);
+        if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
+        if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+      }
+    }
+
+    // プレイヤーは階段を上がってきた位置からスタート
+    const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = 0;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+    });
+
+    // 雑魚敵 10体 (2階は1階より手強い布陣。もりのぬしも混ざる)
+    const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    let spawned = 0, guard = 0;
+    while (spawned < 10 && guard < 500) {
+      guard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (usedCells.has(key)) continue;
+      usedCells.add(key);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 3, 5]);
+      spawned++;
+    }
+
+    // ボスの間へのゲート (ホールケーキ王)
+    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
+
+    // 固定の宝箱 (2026/07/25 追加: 奥のいちばん深いセルに固定配置。一度開けたら二度と出現しない)
+    spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage1-f2-fixed-chest');
+
+    // 追加の宝箱1個 (seedが固定なので毎回同じ位置に出る)
+    const chestUsed = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    {
+      let chestGuard = 0;
+      while (chestGuard < 500) {
+        chestGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage1-f2-chest-${r}-${c}`);
+        break;
+      }
+    }
+
+    // 回復地点(いやしのいずみ)を1箇所配置
+    {
+      let healGuard = 0;
+      while (healGuard < 500) {
+        healGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
+        break;
+      }
+    }
+
+    // 装飾岩 (当たり判定なし)
+    for (let i = 0; i < 10; i++) {
+      const r    = Math.floor(Math.random() * MAZE_ROWS);
+      const c    = Math.floor(Math.random() * MAZE_COLS);
+      const rock = makeRock(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+      );
+      rock.scale.setScalar(0.6);
+      scene.add(rock);
+      stageDecorations.push(rock);
+    }
+
+    // 松明 (通路を照らす明かり)
+    for (let i = 0; i < 9; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      spawnTorch(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+      );
+    }
+  });
 }
 
 /* ---------------------------------------------------------
@@ -850,7 +1079,7 @@ function setupStage2() {
     m.position.set(startX, 0, startZ - 1.3 * (i + 1));
   });
 
-  // 雑魚敵 10体 (和菓子島: チョコおばけ[閒], 抹茶ロール[自然])
+  // 雑魚敵 10体 (わがしのしま専用: 大福おばけ, たい焼き忍者, みたらし団子三兄弟)
   const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
   let spawned = 0, guard = 0;
   while (spawned < 10 && guard < 500) {
@@ -860,11 +1089,11 @@ function setupStage2() {
     const key = `${r},${c}`;
     if (usedCells.has(key)) continue;
     usedCells.add(key);
-    spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 4, 5]);
+    spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [6, 7, 8]);
     spawned++;
   }
 
-  // ボス (抹茶ロール)
+  // ボス (羊羹将軍)
   spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
 
   // 宝箱3個

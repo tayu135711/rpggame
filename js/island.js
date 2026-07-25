@@ -483,7 +483,7 @@ function renderBoxRoster() {
         <button class="btn" style="font-size:10px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
       </div>
       <div class="box-house-grid">
-        ${rooms || '<div style="grid-column: span 4; text-align:center; padding:35px 0; font-size:11px; opacity:0.6; font-weight:700; color:#5a3c20;">だれも いないよ</div>'}
+        ${rooms || '<div style="grid-column: span 5; text-align:center; padding:35px 0; font-size:11px; opacity:0.6; font-weight:700; color:#5a3c20;">だれも いないよ</div>'}
       </div>
     </div>
   `;

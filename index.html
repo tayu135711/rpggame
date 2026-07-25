@@ -81,6 +81,9 @@
       </div>
     </div>
 
+    <!-- 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) -->
+    <div id="enemy-target-row"></div>
+
     <!-- 行動キュー (このラウンドでこれから行動するメンバー) -->
     <div id="battle-queue-wrap">
       <span class="queue-label display">こうどうじゅん</span>
@@ -231,8 +234,8 @@
 
 <!-- ボスの間へ進むか確認するダイアログ (2026/07/24 追加) -->
 <div id="gate-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
-  <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">ボスの間へ すすみますか？</div>
-  <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">この先に入ると、たおすまで もどれません</div>
+  <div id="gate-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">ボスの間へ すすみますか？</div>
+  <div id="gate-confirm-desc" style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">この先に入ると、たおすまで もどれません</div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-gate-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
     <button class="btn" id="btn-gate-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>

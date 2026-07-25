@@ -295,6 +295,34 @@ function buildChocoGhost() {
   stem.position.set(0, 1.38, 0);
   g.add(stem);
 
+  // 口 (にやりと笑うチョコおばけの表情, 2026/07/25 デザイン強化)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.09, 0.025, 6, 10, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0x1a1008 })
+  );
+  mouth.position.set(0, 0.5, 0.58);
+  mouth.rotation.z = Math.PI;
+  g.add(mouth);
+
+  // ゆらゆら揺れる腕 (おばけらしい丸みのある小さな腕)
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x4a2c17, flatShading: true });
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), armMat);
+    arm.scale.set(1, 1.3, 0.8);
+    arm.position.set(side * 0.62, 0.42, 0.1);
+    arm.rotation.z = side * -0.5;
+    arm.castShadow = true;
+    g.add(arm);
+  });
+
+  // てかり (つやつやしたチョコらしいハイライト)
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
+  );
+  shine.position.set(-0.25, 0.85, 0.48);
+  g.add(shine);
+
   return g;
 }
 
@@ -360,6 +388,24 @@ function buildCakeKing() {
     g.add(eye);
   });
 
+  // 口 (王らしい威厳のある「への字口」, 2026/07/25 デザイン強化)
+  const mouth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.03, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0x7a3a2a })
+  );
+  mouth.position.set(0, 0.56, 0.6);
+  g.add(mouth);
+
+  // アイシングの垂れ (層と層の間からとろけるクリーム, 2026/07/25 追加)
+  const icingMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const drip  = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6), icingMat);
+    drip.position.set(Math.cos(angle) * 0.56, 0.4, Math.sin(angle) * 0.56);
+    drip.rotation.x = Math.PI;
+    g.add(drip);
+  }
+
   return g;
 }
 
@@ -397,6 +443,25 @@ function buildDonutRing() {
     eye.position.set(ex, 0.5, 0.75);
     g.add(eye);
   });
+
+  // 口 (ぱくっと開けた元気な口, 2026/07/25 デザイン強化)
+  const mouth = new THREE.Mesh(
+    new THREE.CircleGeometry(0.07, 12),
+    new THREE.MeshStandardMaterial({ color: 0x7a2030 })
+  );
+  mouth.position.set(0, 0.35, 0.77);
+  g.add(mouth);
+
+  // 焼き目のグラデーション風の焦げ目 (ドーナツらしい質感の強化)
+  const glazeSpotMat = new THREE.MeshStandardMaterial({ color: 0xb8557a, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 0.35 + Math.random() * 0.35;
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.05 + Math.random() * 0.03, 8), glazeSpotMat);
+    spot.position.set(Math.cos(angle) * radius, 0.72 + Math.random() * 0.06, Math.sin(angle) * radius);
+    spot.lookAt(spot.position.x * 2, 3, spot.position.z * 2);
+    g.add(spot);
+  }
 
   return g;
 }
@@ -438,6 +503,23 @@ function buildTartPrincess() {
     eye.position.set(ex, 0.32, 0.66);
     g.add(eye);
   });
+
+  // 口 (お姫様らしい小さな笑顔, 2026/07/25 デザイン強化)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.055, 0.018, 6, 10, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xa8384a })
+  );
+  mouth.position.set(0, 0.24, 0.68);
+  mouth.rotation.z = Math.PI;
+  g.add(mouth);
+
+  // クリームのツヤ (瑞々しさを出すハイライト)
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.1, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })
+  );
+  shine.position.set(-0.18, 0.42, 0.32);
+  g.add(shine);
 
   return g;
 }
@@ -919,23 +1001,311 @@ function buildBench() {
   return g;
 }
 
+/* ---------------------------------------------------------
+   ステージ2専用モンスター (わがしのしま) — 2026/07/25 追加
+   これまでステージ1のチョコおばけ/抹茶ロールを使い回していたのを、
+   和菓子テーマの専用モンスターに一新する。
+--------------------------------------------------------- */
+
+/** 大福おばけ (闇属性) */
+function buildDaifukuGhost() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xfaf3e6, flatShading: true, roughness: 0.9 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 14, 10), bodyMat);
+  body.scale.set(1.05, 0.95, 1.05);
+  body.position.y = 0.55;
+  body.castShadow = true;
+  g.add(body);
+
+  // てっぺんのつまみ (大福らしいひねり)
+  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 6), bodyMat);
+  knot.position.set(0, 1.05, 0);
+  g.add(knot);
+
+  // きなこ粉 (小さな点々)
+  const kinakoMat = new THREE.MeshStandardMaterial({ color: 0xe0c078, flatShading: true });
+  for (let i = 0; i < 10; i++) {
+    const angle  = Math.random() * Math.PI * 2;
+    const radius = Math.random() * 0.45;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.02 + Math.random() * 0.015, 5, 5), kinakoMat);
+    dot.position.set(Math.cos(angle) * radius, 0.6 + Math.random() * 0.4, Math.sin(angle) * radius * 0.6 + 0.4);
+    g.add(dot);
+  }
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  [-0.15, 0.15].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.58, 0.52);
+    g.add(eye);
+  });
+
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.06, 0.016, 6, 10, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xc8a878 })
+  );
+  mouth.position.set(0, 0.44, 0.54);
+  mouth.rotation.z = Math.PI;
+  g.add(mouth);
+
+  // ゆらゆら揺れる腕
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), bodyMat);
+    arm.scale.set(1, 1.2, 0.75);
+    arm.position.set(side * 0.55, 0.42, 0.05);
+    arm.rotation.z = side * -0.5;
+    arm.castShadow = true;
+    g.add(arm);
+  });
+
+  return g;
+}
+
+function buildDaifukuGhostEvolved() {
+  const g = buildDaifukuGhost();
+  addAuraRing(g, 0x8a3fe0, 0.02, 0.75);
+  // 黒蜜のつや (進化で贅沢な見た目に)
+  const syrup = new THREE.Mesh(
+    new THREE.SphereGeometry(0.6, 12, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2a1810, flatShading: true, transparent: true, opacity: 0.55 })
+  );
+  syrup.scale.set(1.08, 0.5, 1.08);
+  syrup.position.y = 0.85;
+  g.add(syrup);
+  return g;
+}
+
+/** たい焼き忍者 (炎属性) */
+function buildTaiyakiNinja() {
+  const g = new THREE.Group();
+  const batterMat = new THREE.MeshStandardMaterial({ color: 0xc98a3e, flatShading: true, roughness: 0.7 });
+
+  // 魚型のボディ
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), batterMat);
+  body.scale.set(1.35, 0.85, 0.9);
+  body.position.y = 0.55;
+  body.castShadow = true;
+  g.add(body);
+
+  // しっぽ (尾びれ)
+  const finMat = new THREE.MeshStandardMaterial({ color: 0xa8702e, flatShading: true });
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.4, 4), finMat);
+  tail.rotation.z = Math.PI / 2;
+  tail.position.set(-0.8, 0.55, 0);
+  tail.scale.set(1, 1, 0.35);
+  tail.castShadow = true;
+  g.add(tail);
+
+  // 背びれ
+  const finTop = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.22, 4), finMat);
+  finTop.position.set(0.05, 0.95, 0);
+  finTop.rotation.x = Math.PI;
+  finTop.scale.set(1, 1, 0.3);
+  g.add(finTop);
+
+  // 焼き目の縁
+  const edge = new THREE.Mesh(
+    new THREE.TorusGeometry(0.5, 0.05, 6, 20),
+    new THREE.MeshStandardMaterial({ color: 0x7a4a20, flatShading: true })
+  );
+  edge.position.set(0.05, 0.55, 0);
+  edge.scale.set(1.3, 0.85, 1);
+  g.add(edge);
+
+  // 忍者の鉢巻
+  const band = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.08, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, flatShading: true })
+  );
+  band.position.set(0.32, 0.66, 0.6);
+  g.add(band);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a0a });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex + 0.32, 0.55, 0.66);
+    g.add(eye);
+  });
+
+  return g;
+}
+
+function buildTaiyakiNinjaEvolved() {
+  const g = buildTaiyakiNinja();
+  addAuraRing(g, 0xff5522, 0.02, 0.85);
+  // 二尾化(特上の証)
+  const tail2 = new THREE.Mesh(
+    new THREE.ConeGeometry(0.22, 0.3, 4),
+    new THREE.MeshStandardMaterial({ color: 0xa8702e, flatShading: true })
+  );
+  tail2.rotation.z = Math.PI / 2;
+  tail2.position.set(-0.85, 0.7, 0.18);
+  tail2.scale.set(1, 1, 0.35);
+  g.add(tail2);
+  return g;
+}
+
+/** みたらし団子三兄弟 (自然属性) */
+function buildMitarashiDangoTrio() {
+  const g = new THREE.Group();
+  const dangoMat = new THREE.MeshStandardMaterial({ color: 0xf0e0c0, flatShading: true });
+  const glazeMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, transparent: true, opacity: 0.5 });
+  const eyeMat   = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+
+  [0.32, 0.72, 1.12].forEach(y => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), dangoMat);
+    ball.position.y = y;
+    ball.castShadow = true;
+    g.add(ball);
+
+    const glaze = new THREE.Mesh(new THREE.SphereGeometry(0.335, 12, 10), glazeMat);
+    glaze.position.y = y;
+    g.add(glaze);
+
+    [-0.1, 0.1].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat);
+      eye.position.set(ex, y + 0.02, 0.3);
+      g.add(eye);
+    });
+    const mouth = new THREE.Mesh(
+      new THREE.TorusGeometry(0.035, 0.01, 5, 8, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x6a3a18 })
+    );
+    mouth.position.set(0, y - 0.08, 0.31);
+    mouth.rotation.z = Math.PI;
+    g.add(mouth);
+  });
+
+  // 竹串
+  const skewer = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 1.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0xc8a878, flatShading: true })
+  );
+  skewer.position.y = 0.7;
+  g.add(skewer);
+
+  return g;
+}
+
+function buildMitarashiDangoTrioEvolved() {
+  const g = buildMitarashiDangoTrio();
+  addAuraRing(g, 0x4fae4f, 0.02, 0.6);
+  const sesameMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  [0.32, 0.72, 1.12].forEach(y => {
+    for (let i = 0; i < 4; i++) {
+      const angle  = Math.random() * Math.PI * 2;
+      const sesame = new THREE.Mesh(new THREE.SphereGeometry(0.018, 4, 4), sesameMat);
+      sesame.position.set(Math.cos(angle) * 0.28, y + (Math.random() - 0.5) * 0.2, Math.sin(angle) * 0.28);
+      g.add(sesame);
+    }
+  });
+  return g;
+}
+
+/** 羊羹将軍 (ステージ2ボス。闇属性) */
+function buildYokanGeneral() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4a1a20, flatShading: true, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 0.7), bodyMat);
+  body.position.y = 0.65;
+  body.castShadow = true;
+  g.add(body);
+
+  // つや (羊羹らしい照り)
+  const shine = new THREE.Mesh(
+    new THREE.BoxGeometry(1.01, 1.11, 0.02),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16 })
+  );
+  shine.position.set(0, 0.65, 0.36);
+  g.add(shine);
+
+  // 兜
+  const kabutoMat = new THREE.MeshStandardMaterial({ color: 0x3a2a18, flatShading: true, metalness: 0.3, roughness: 0.5 });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), kabutoMat);
+  dome.position.y = 1.28;
+  dome.castShadow = true;
+  g.add(dome);
+
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a838, metalness: 0.4, roughness: 0.4, flatShading: true });
+  const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 6, 12, Math.PI), goldMat);
+  crescent.position.set(0, 1.55, 0.05);
+  crescent.rotation.x = Math.PI / 2;
+  g.add(crescent);
+
+  // 眉
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x1a0a08 });
+  [-0.16, 0.16].forEach((ex, idx) => {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.05), browMat);
+    brow.position.set(ex, 1.08, 0.37);
+    brow.rotation.z = idx === 0 ? 0.3 : -0.3;
+    g.add(brow);
+  });
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3020 });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
+    eye.position.set(ex, 0.98, 0.37);
+    g.add(eye);
+  });
+
+  // 背中の軍旗
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 1.0, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5a4028 })
+  );
+  pole.position.set(0, 1.3, -0.4);
+  g.add(pole);
+  const flag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.4, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0x8a2020, flatShading: true })
+  );
+  flag.position.set(0.16, 1.55, -0.4);
+  g.add(flag);
+
+  return g;
+}
+
+function buildYokanGeneralEvolved() {
+  const g = buildYokanGeneral();
+  addAuraRing(g, 0x8a3fe0, 0.02, 1.0);
+  const shoulder = new THREE.Mesh(
+    new THREE.BoxGeometry(0.25, 0.12, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0xd4a838, metalness: 0.4, roughness: 0.4, flatShading: true })
+  );
+  shoulder.position.set(0, 1.05, 0);
+  g.add(shoulder);
+  return g;
+}
+
 const ENEMY_TYPES = [
   { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 28, atk: 4, catchMod: 1.3, element: 'dark',
-    fleeResistance: 0.12,
+    fleeResistance: 0.12, moveName: 'ダークボール',
     evolvedName: 'ビターチョコおばけ',    evolvedBuild: buildChocoGhostEvolved },
   { name: 'ホールケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 60, atk: 8, catchMod: 0.6, element: 'light',
-    fleeResistance: 0.82,
+    fleeResistance: 0.82, moveName: 'ホーリークリーム',
     evolvedName: 'ホールケーキ大王',      evolvedBuild: buildCakeKingEvolved },
   { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 32, atk: 5, catchMod: 1.2, element: 'fire',
-    fleeResistance: 0.24,
+    fleeResistance: 0.24, moveName: 'ブレイズドーナツ',
     evolvedName: 'アツアツドーナツリング', evolvedBuild: buildDonutRingEvolved },
   { name: 'いちごタルト姫', color: 0xd6304a, build: buildTartPrincess,  baseHp: 38, atk: 6, catchMod: 1.0, element: 'water',
-    fleeResistance: 0.38,
+    fleeResistance: 0.38, moveName: 'アクアベリー',
     evolvedName: 'ダブルいちごタルト姫',  evolvedBuild: buildTartPrincessEvolved },
   { name: '抹茶ロール',     color: 0x4a7c3f, build: buildMatchaRoll,    baseHp: 35, atk: 5, catchMod: 1.1, element: 'nature',
-    fleeResistance: 0.5,
+    fleeResistance: 0.5, moveName: 'リーフ抹茶',
     evolvedName: '特濃抹茶ロール',        evolvedBuild: buildMatchaRollEvolved },
   { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 55, atk: 7, catchMod: 0.7, element: 'nature',
-    fleeResistance: 0.9, bodySlam: true,
+    fleeResistance: 0.9, bodySlam: true, moveName: 'アースクラッシュ',
     evolvedName: '大樹のぬし',            evolvedBuild: buildMushroomBossEvolved },
+  // 2026/07/25 追加: ステージ2(わがしのしま)専用モンスター
+  { name: '大福おばけ',     color: 0xfaf3e6, build: buildDaifukuGhost,        baseHp: 30, atk: 4, catchMod: 1.25, element: 'dark',
+    fleeResistance: 0.15, moveName: 'もちパンチ',
+    evolvedName: '黒蜜大福おばけ',        evolvedBuild: buildDaifukuGhostEvolved },
+  { name: 'たい焼き忍者',   color: 0xc98a3e, build: buildTaiyakiNinja,        baseHp: 34, atk: 6, catchMod: 1.15, element: 'fire',
+    fleeResistance: 0.2, moveName: 'あんこしゅりけん',
+    evolvedName: '特上たい焼き忍者',      evolvedBuild: buildTaiyakiNinjaEvolved },
+  { name: 'みたらし団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 36, atk: 5, catchMod: 1.1, element: 'nature',
+    fleeResistance: 0.3, moveName: 'だんごスピン',
+    evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
+  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 58, atk: 8, catchMod: 0.65, element: 'dark',
+    fleeResistance: 0.88, bodySlam: true, moveName: '漆黒ようかんぎり',
+    evolvedName: '大将軍羊羹',            evolvedBuild: buildYokanGeneralEvolved },
 ];

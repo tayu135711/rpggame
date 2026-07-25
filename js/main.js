@@ -367,6 +367,10 @@ function showGateConfirm() {
   if (!bossGate) return;
   bossGate.promptOpen = true;
   gateConfirmOpen = true;
+  const titleEl = document.getElementById('gate-confirm-title');
+  const descEl  = document.getElementById('gate-confirm-desc');
+  if (titleEl) titleEl.textContent = bossGate.label || 'ボスの間へ すすみますか？';
+  if (descEl)  descEl.textContent  = bossGate.desc  || 'この先に入ると、たおすまで もどれません';
   if (gateConfirmPanel) gateConfirmPanel.style.display = 'block';
 }
 
@@ -379,10 +383,12 @@ function hideGateConfirm() {
 if (btnGateYes) {
   btnGateYes.addEventListener('click', () => {
     if (!bossGate) return;
+    const action = bossGate.nextAction;
     bossGate.triggered = true;
     hideGateConfirm();
     setTimeout(() => {
-      if (!battleState && currentMapMode === 'stage') setupBossArena();
+      if (battleState) return;
+      if (typeof action === 'function') action();
     }, 300);
   });
 }

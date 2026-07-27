@@ -238,6 +238,83 @@ html, body {
   background: radial-gradient(circle at 50% 30%, rgba(255,148,58,.18), transparent 28%), linear-gradient(180deg, #17111d 0%, #241925 52%, #3a2d3a 100%);
 }
 
+#battle-top-row {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: min(94vw, 780px);
+  background: rgba(255,250,240,0.9);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  border-radius: 16px;
+  padding: 8px 12px;
+  z-index: 3;
+}
+
+#battle-top-bonus {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.battle-bonus-chip {
+  background: rgba(20,15,20,0.96);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.12);
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.battle-menu-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-width: 72px;
+  height: 44px;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.battle-menu-btn .menu-icon {
+  display: grid;
+  gap: 4px;
+}
+
+.battle-menu-btn .menu-icon span {
+  width: 14px;
+  height: 2px;
+  background: var(--ink);
+  border-radius: 2px;
+}
+
+.battle-menu-btn .menu-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 999px;
+}
+
 #battle-canvas {
   width: 100%;
   height: 100%;
@@ -255,7 +332,7 @@ html, body {
 
 #battle-title {
   position: absolute;
-  top: 10px;
+  top: 70px;
   left: 50%;
   transform: translateX(-50%);
   font-size: 14px;
@@ -277,7 +354,7 @@ html, body {
 /* 敵HP: 背景の上にフロート表示 (画面上部) */
 #enemy-hp-float {
   position: absolute;
-  top: 46px;
+  top: 112px;
   left: 50%;
   transform: translateX(-50%);
   width: min(320px, 78vw);
@@ -291,7 +368,7 @@ html, body {
 /* 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) */
 #enemy-target-row {
   position: absolute;
-  top: 92px;
+  top: 160px;
   left: 50%;
   transform: translateX(-50%);
   display: none;

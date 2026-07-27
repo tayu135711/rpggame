@@ -88,6 +88,21 @@
     <div id="damage-popup-container"></div>
 
     <!-- 上部: タイトル -->
+    <div id="battle-top-row">
+      <button id="battle-menu-button" class="btn battle-menu-btn" type="button">
+        <span class="menu-icon">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="menu-label">L</span>
+      </button>
+      <div id="battle-top-bonus">
+        <div class="battle-bonus-chip">けいけんち +0%</div>
+        <div class="battle-bonus-chip">ゴールド +0%</div>
+        <div class="battle-bonus-chip">ドロップ +0%</div>
+      </div>
+    </div>
     <div id="battle-title" class="display">やせいの ??? があらわれた！</div>
 
     <!-- 敵HPバー (背景の上にフロート表示) -->
@@ -123,31 +138,31 @@
 
     <!-- コマンドボタン (丸型・行動中のキャラによって出し分け) -->
     <div id="battle-actions">
-      <button class="btn cmd round" id="btn-normal-atk">
+      <button class="btn cmd" id="btn-normal-atk">
         <span class="cmd-icon icon-attack"></span>
         <span>こうげき</span>
       </button>
-      <button class="btn cmd round" id="btn-element-atk">
+      <button class="btn cmd" id="btn-element-atk">
         <span class="cmd-icon icon-attack" id="element-atk-icon"></span>
         <span id="element-atk-text">属性</span>
       </button>
-      <button class="btn cmd round" id="btn-skill">
+      <button class="btn cmd" id="btn-skill">
         <span class="cmd-icon icon-attack" id="skill-icon"></span>
         <span id="skill-text">とくぎ</span>
       </button>
-      <button class="btn cmd round item-btn" id="btn-item">
+      <button class="btn cmd item-btn" id="btn-item">
         <span class="cmd-icon icon-item"></span>
         <span>アイテム</span>
       </button>
-      <button class="btn cmd round defend-btn" id="btn-defend">
+      <button class="btn cmd defend-btn" id="btn-defend">
         <span class="cmd-icon icon-shield"></span>
         <span>ぼうぎょ</span>
       </button>
-      <button class="btn cmd round capture-btn" id="btn-capture">
+      <button class="btn cmd capture-btn" id="btn-capture">
         <span class="cmd-icon icon-capture"></span>
         <span>つかまえる</span>
       </button>
-      <button class="btn cmd round run-btn" id="btn-run">
+      <button class="btn cmd run-btn" id="btn-run">
         <span class="cmd-icon icon-run"></span>
         <span>にげる</span>
       </button>

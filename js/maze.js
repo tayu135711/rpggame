@@ -86,6 +86,7 @@ let   torches          = [];
 let   chests          = [];
 let   healSpots       = []; // { mesh, active } — active=trueの間は発動済み(再度離れるとfalseに戻る)
 let   bossGate        = null;
+let   stageSecrets    = [];
 let   currentMapMode  = 'stage'; // stage / bossArena
 const enemies         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
@@ -834,7 +835,68 @@ function clearStageObjects() {
   chests = [];
   healSpots.forEach(s => { if (s.mesh) scene.remove(s.mesh); });
   healSpots = [];
+  stageSecrets.forEach(s => { if (s.mesh) scene.remove(s.mesh); });
+  stageSecrets = [];
   bossGate = null;
+}
+
+let stageSecretHintUntil       = 0;
+let stageSecretInteractionUntil = 0;
+
+function createHiddenSecretMarker(x, z) {
+  const marker = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 10, 10),
+    new THREE.MeshStandardMaterial({ color: 0x86c67f, flatShading: true, roughness: 0.85 })
+  );
+  marker.position.set(x, 0.24, z);
+  marker.castShadow = true;
+  return marker;
+}
+
+function placeHiddenStageSecret(x, z, opts = {}) {
+  const mesh = createHiddenSecretMarker(x, z);
+  mesh.userData.hidden = true;
+  scene.add(mesh);
+  stageDecorations.push(mesh);
+  stageSecrets.push(Object.assign({ x, z, mesh, resolved: false }, opts));
+}
+
+function revealStageSecret(secret) {
+  secret.resolved = true;
+  if (secret.mesh) {
+    scene.remove(secret.mesh);
+    stageDecorations = stageDecorations.filter(d => d !== secret.mesh);
+  }
+  if (secret.kind === 'chest') {
+    spawnChest(secret.x, secret.z, false, secret.id);
+    showToast('ひみつの たからばこを みつけた！');
+  } else if (secret.kind === 'enemy') {
+    spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
+    showToast('どこからか かくれたモンスターが あらわれた！');
+  }
+}
+
+function updateStageInteractables() {
+  if (currentMapMode !== 'stage' || !stageSecrets.length) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof chestConfirmOpen !== 'undefined' && chestConfirmOpen) return;
+  if (typeof gateConfirmOpen !== 'undefined' && gateConfirmOpen) return;
+  if (battleState) return;
+
+  for (const secret of stageSecrets) {
+    if (secret.resolved) continue;
+    const dist = Math.hypot(player.position.x - secret.x, player.position.z - secret.z);
+    if (dist > 1.7) continue;
+    if ((keys['z'] || keys['enter']) && performance.now() > stageSecretInteractionUntil) {
+      stageSecretInteractionUntil = performance.now() + 900;
+      revealStageSecret(secret);
+      return;
+    }
+    if (performance.now() > stageSecretHintUntil) {
+      stageSecretHintUntil = performance.now() + 2200;
+      showToast('Zをおして しらべる');
+    }
+  }
 }
 
 /** 迷路突入時、屋外の明るいフォグ/ライティングから暗い洞窟風の雰囲気に切り替える */
@@ -909,7 +971,7 @@ function setupStage1Floor1() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    // 雑魚敵 8体 (1階はやや控えめに。チョコおばけ, ドーナツリング, いちごタルト姫)
+    // 雑魚敵 8体 (1階はやや控えめに。チョコおばけとドーナツリング中心)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
     let spawned = 0, guard = 0;
     while (spawned < 8 && guard < 500) {
@@ -919,7 +981,7 @@ function setupStage1Floor1() {
       const key = `${r},${c}`;
       if (usedCells.has(key)) continue;
       usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 3]);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2]);
       spawned++;
     }
 
@@ -1036,7 +1098,7 @@ function setupStage1Floor2() {
       const key = `${r},${c}`;
       if (usedCells.has(key)) continue;
       usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 3, 5]);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 5]);
       spawned++;
     }
 

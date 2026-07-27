@@ -1027,6 +1027,22 @@ function updateAllyHpList() {
   }).join('');
 }
 
+function updateBattleHeader() {
+  const topBonus = document.getElementById('battle-top-bonus');
+  if (!topBonus) return;
+  const stage = (typeof STAGES !== 'undefined' && typeof currentStageNo === 'number')
+    ? STAGES.find(s => s.no === currentStageNo)
+    : null;
+  const stageName = stage ? stage.name : 'ステージ';
+  const chips = [
+    `${stageName}`,
+    'けいけんち +0%',
+    'ゴールド +0%',
+    'ドロップ +0%'
+  ];
+  topBonus.innerHTML = chips.map(text => `<div class="battle-bonus-chip">${escapeHtml(text)}</div>`).join('');
+}
+
 // small helper: escape simple HTML in names
 function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
@@ -1085,6 +1101,7 @@ function actuallyStartBattle(enemy) {
   triggerEnemyEnterAnimation();
   updateHpBar();
   updateAllyHpList();
+  updateBattleHeader();
   startRound();
 }
 

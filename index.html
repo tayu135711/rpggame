@@ -43,6 +43,12 @@
   敵シンボルに近づくとエンカウント
 </div>
 
+<!-- スタミナ表示 (2026/07/26 追加) -->
+<div id="stamina-badge" class="tag-panel">
+  <span class="icon-stamina">⚡</span>
+  <span id="stamina-count">3/3</span>
+</div>
+
 <!-- ========================================================
      ミニマップ (フィールド右上・迷路探索時のみ表示)
 ======================================================== -->
@@ -185,6 +191,10 @@
   <!-- 通貨表示 -->
   <div id="island-currency">
     <div class="currency-badge">
+      <span class="icon-stamina">⚡</span>
+      <span id="stamina-count-island">3/3</span>
+    </div>
+    <div class="currency-badge">
       <span class="icon-diamond"></span>
       <span id="diamond-count">0</span>
     </div>
@@ -295,6 +305,19 @@
   </div>
 </div>
 <div id="toast"></div>
+
+<!-- ========================================================
+     スマホ向け移動ボタン (2026/07/26 追加)
+     タッチ端末(pointer:coarse)でのみ表示。フィールド探索中のみ有効。
+======================================================== -->
+<div id="mobile-controls">
+  <div id="dpad">
+    <button class="dpad-btn dpad-up"    data-key="w">▲</button>
+    <button class="dpad-btn dpad-left"  data-key="a">◀</button>
+    <button class="dpad-btn dpad-right" data-key="d">▶</button>
+    <button class="dpad-btn dpad-down"  data-key="s">▼</button>
+  </div>
+</div>
 
 <!-- ========================================================
      JavaScript (読み込み順に注意)

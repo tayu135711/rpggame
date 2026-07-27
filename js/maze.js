@@ -527,35 +527,82 @@ function openChest(chest) {
   if (chest.opened) return;
   chest.opened = true;
   if (typeof SFX !== 'undefined') SFX.chest();
+  if (typeof triggerChestOpenAnimation === 'function') triggerChestOpenAnimation(chest);
   // 2026/07/25 追加: idを持つ宝箱は開封済みとして記録し、二度と出現しないようにする
   if (chest.id) {
     openedChestIds.add(chest.id);
     if (typeof saveGame === 'function') saveGame(false);
   }
-  scene.remove(chest.mesh);
-  const gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
-  coins += gotCoins;
-  let msg = `たからばこを あけた！ コイン+${gotCoins}`;
-  if (Math.random() < 0.3) {
-    const gotDia = 2 + Math.floor(Math.random() * 4);
-    diamonds += gotDia;
-    msg += ` ダイヤ+${gotDia}`;
-  }
-  // 一定確率で装備もドロップする(2026/07/24 追加)
-  if (chest.isGolden || Math.random() < CHEST_EQUIP_DROP_CHANCE) {
-    const newEquip = createEquipItem(rollRarity());
-    playerEquipInventory.push(newEquip);
-    msg += ` 「${newEquip.name}」も みつけた！`;
-  }
-  updateCurrencyUI();
-  showToast(msg); // showToastはtextContent表示のため装備名もプレーンテキストで追記する
 
-  // ボス撃破後の金の宝箱を開けたら、少し間を置いてから島へ戻る
-  // (2026/07/25 修正: 以前はボスを倒すとチェストを取りに行く前に
-  //  1.8秒で強制送還されてしまい、金の宝箱が実質受け取れないバグがあった)
-  if (chest.isGolden && typeof scheduleBossReturn === 'function') {
-    scheduleBossReturn(1600);
+  // ふたが開ききったタイミングで中身を見せる (2026/07/26 追加)
+  setTimeout(() => {
+    scene.remove(chest.mesh);
+    const gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
+    coins += gotCoins;
+    let msg = `たからばこを あけた！ コイン+${gotCoins}`;
+    if (Math.random() < 0.3) {
+      const gotDia = 2 + Math.floor(Math.random() * 4);
+      diamonds += gotDia;
+      msg += ` ダイヤ+${gotDia}`;
+    }
+    // 一定確率で装備もドロップする(2026/07/24 追加)
+    if (chest.isGolden || Math.random() < CHEST_EQUIP_DROP_CHANCE) {
+      const newEquip = createEquipItem(rollRarity());
+      playerEquipInventory.push(newEquip);
+      msg += ` 「${newEquip.name}」も みつけた！`;
+    }
+    updateCurrencyUI();
+    showToast(msg); // showToastはtextContent表示のため装備名もプレーンテキストで追記する
+
+    // ボス撃破後の金の宝箱を開けたら、少し間を置いてから島へ戻る
+    // (2026/07/25 修正: 以前はボスを倒すとチェストを取りに行く前に
+    //  1.8秒で強制送還されてしまい、金の宝箱が実質受け取れないバグがあった)
+    if (chest.isGolden && typeof scheduleBossReturn === 'function') {
+      scheduleBossReturn(1600);
+    }
+  }, 550);
+}
+
+/* ---------------------------------------------------------
+   宝箱を開けるモーション (2026/07/26 追加)
+   ふたが奥のちょうつがいを軸にパカッと開き、同時にキラッと光る。
+--------------------------------------------------------- */
+let openingChestAnims = [];
+
+function triggerChestOpenAnimation(chest) {
+  const hinge = chest.mesh.userData.lidHinge;
+  if (hinge) {
+    openingChestAnims.push({ hinge, start: performance.now(), duration: 550 });
   }
+
+  // キラッと光るスパークル演出
+  const sparkle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 })
+  );
+  sparkle.position.copy(chest.mesh.position);
+  sparkle.position.y += 1.3;
+  scene.add(sparkle);
+  const sparkleStart = performance.now();
+  (function animateSparkle() {
+    const t = (performance.now() - sparkleStart) / 500;
+    if (t >= 1) { scene.remove(sparkle); return; }
+    sparkle.scale.setScalar(1 + t * 3.2);
+    sparkle.material.opacity = 1 - t;
+    requestAnimationFrame(animateSparkle);
+  })();
+}
+
+/** 毎フレーム呼び出して、開封中の宝箱のふたアニメを進める */
+function updateChestAnimations() {
+  if (openingChestAnims.length === 0) return;
+  const now = performance.now();
+  openingChestAnims = openingChestAnims.filter(a => {
+    const t = Math.min(1, (now - a.start) / a.duration);
+    const eased = 1 - Math.pow(1 - t, 3); // イーズアウトで勢いよく開く
+    a.hinge.rotation.x = -eased * 2.05;
+    return t < 1;
+  });
 }
 
 function buildBossGate(kind = 'boss') {

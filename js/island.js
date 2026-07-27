@@ -243,10 +243,63 @@ const islandOverlayEl = document.getElementById('island-overlay');
 const hudEl           = document.getElementById('hud');
 const partyPanelEl    = document.getElementById('party-panel');
 
+/* ---------------------------------------------------------
+   スタミナ制度 (2026/07/26 追加)
+   戦闘のたびに1消費し、0になると新しい戦闘に挑めなくなる。
+   島にもどると全回復するほか、時間経過でも少しずつ回復する。
+--------------------------------------------------------- */
+let stamina         = MAX_STAMINA;
+let lastStaminaTick = Date.now();
+
+/** 経過時間ぶんスタミナを回復させる (呼ぶたびに計算するだけなのでどこからでも安全に呼べる) */
+function regenStamina() {
+  if (stamina >= MAX_STAMINA) { lastStaminaTick = Date.now(); return; }
+  const now     = Date.now();
+  const elapsed = now - lastStaminaTick;
+  const gained  = Math.floor(elapsed / STAMINA_REGEN_MS);
+  if (gained > 0) {
+    stamina = Math.min(MAX_STAMINA, stamina + gained);
+    lastStaminaTick += gained * STAMINA_REGEN_MS;
+    updateStaminaUI();
+  }
+}
+
+/** スタミナを消費する (戦闘開始時に呼ぶ) */
+function consumeStamina(amount) {
+  stamina = Math.max(0, stamina - amount);
+  updateStaminaUI();
+}
+
+/** 島で休んで全回復する */
+function restoreStaminaFully() {
+  stamina = MAX_STAMINA;
+  lastStaminaTick = Date.now();
+  updateStaminaUI();
+}
+
+/** スタミナ表示を更新する (フィールドHUD・島画面の両方) */
+function updateStaminaUI() {
+  const text = `${stamina}/${MAX_STAMINA}`;
+  const fieldEl  = document.getElementById('stamina-count');
+  const islandEl = document.getElementById('stamina-count-island');
+  if (fieldEl)  fieldEl.textContent  = text;
+  if (islandEl) islandEl.textContent = text;
+  const badge = document.getElementById('stamina-badge');
+  if (badge) badge.classList.toggle('low', stamina <= 3);
+}
+updateStaminaUI();
+
+// 他のファイルからも参照できるよう公開
+window.regenStamina        = regenStamina;
+window.consumeStamina      = consumeStamina;
+window.restoreStaminaFully = restoreStaminaFully;
+
 function openIslandOverlay() {
   islandOverlayOpen = true;
   islandOverlayEl.style.display = 'flex';
   hudEl.style.display       = 'none';
+  document.getElementById('stamina-badge').style.display = 'none';
+  const mc1 = document.getElementById('mobile-controls'); if (mc1) mc1.style.display = 'none';
   partyPanelEl.style.display = 'none';
   document.getElementById('minimap-wrap').style.display = 'none';
   document.getElementById('minimap-zoom-overlay').style.display = 'none';
@@ -261,6 +314,7 @@ function openIslandOverlay() {
   refreshItemShopLockVisual();
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
   const healed = healPartyFully();
+  if (typeof regenStamina === 'function') regenStamina();
   if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
 }
 
@@ -268,6 +322,8 @@ function closeIslandOverlay() {
   islandOverlayOpen = false;
   islandOverlayEl.style.display = 'none';
   hudEl.style.display       = 'block';
+  document.getElementById('stamina-badge').style.display = 'flex';
+  const mc2 = document.getElementById('mobile-controls'); if (mc2) mc2.style.removeProperty('display');
   partyPanelEl.style.display = 'block';
 }
 
@@ -301,6 +357,13 @@ function selectStage(st, dotEl) {
 
 btnDepart.addEventListener('click', () => {
   if (!selectedStage || !selectedStage.unlocked) return;
+  if (typeof regenStamina === 'function') regenStamina();
+  if (typeof stamina !== 'undefined' && stamina <= 0) {
+    showToast('スタミナが たりない…1時間で1回復するよ');
+    if (typeof SFX !== 'undefined') SFX.cancel();
+    return;
+  }
+  if (typeof consumeStamina === 'function') consumeStamina(STAMINA_COST_STAGE);
   closeIslandOverlay();
   if (selectedStage.no === 1) setupStage1();
   else if (selectedStage.no === 2) setupStage2();

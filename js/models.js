@@ -58,34 +58,43 @@ function buildChest() {
   base.position.y = 0.4; base.castShadow = true;
   g.add(base);
 
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.44, 0.96), woodMat);
-  lid.position.y = 1.02; lid.castShadow = true;
-  g.add(lid);
-
   const band1 = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.12, 1.0), trimMat);
   band1.position.y = 0.4;
   g.add(band1);
 
+  // ふた: 奥側(-z)のちょうつがいを軸に開閉できるよう、専用のヒンジグループでラップする
+  // (2026/07/26 追加: 開封モーション用。g.userData.lidHingeを回転させると蓋が開く)
+  const lidHinge = new THREE.Group();
+  lidHinge.position.set(0, 0.8, -0.48);
+  g.add(lidHinge);
+
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.44, 0.96), woodMat);
+  lid.position.set(0, 0.22, 0.48);
+  lid.castShadow = true;
+  lidHinge.add(lid);
+
   const band2 = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.12, 1.0), trimMat);
-  band2.position.y = 1.02;
-  g.add(band2);
+  band2.position.set(0, 0.22, 0.48);
+  lidHinge.add(band2);
 
   const lock = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.12), trimMat);
-  lock.position.set(0, 0.7, 0.5);
-  g.add(lock);
+  lock.position.set(0, -0.1, 0.98);
+  lidHinge.add(lock);
 
-  // 金色の角鉄
+  // 宝石飾り
+  const gemMat = new THREE.MeshBasicMaterial({ color: 0x4adfff });
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), gemMat);
+  gem.position.set(0, -0.1, 1.0);
+  lidHinge.add(gem);
+
+  // 金色の角鉄 (本体側)
   [[-0.68, -0.45], [0.68, -0.45], [-0.68, 0.45], [0.68, 0.45]].forEach(([bx, bz]) => {
     const corner = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, 0.14), trimMat);
     corner.position.set(bx, 0.44, bz);
     g.add(corner);
   });
 
-  // 宝石飾り
-  const gemMat = new THREE.MeshBasicMaterial({ color: 0x4adfff });
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), gemMat);
-  gem.position.set(0, 0.7, 0.52);
-  g.add(gem);
+  g.userData.lidHinge = lidHinge;
 
   return g;
 }

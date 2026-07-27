@@ -78,6 +78,24 @@ html, body {
   pointer-events: none;
 }
 
+/* スタミナ表示 (2026/07/26 追加) */
+#stamina-badge {
+  position: fixed;
+  top: 14px;
+  left: 200px;
+  color: var(--ink);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+#stamina-badge.low { color: var(--red); }
+.icon-stamina { font-size: 14px; }
+
 /* =========================================================
    ミニマップ (フィールド右上・迷路探索時のみ表示)
 ========================================================= */
@@ -960,6 +978,51 @@ html, body {
   font-size: 13px;
   padding: 9px 16px;
   background: var(--plum);
+}
+
+/* =========================================================
+   スマホ向け移動ボタン (2026/07/26 追加)
+========================================================= */
+#mobile-controls {
+  display: none; /* タッチ端末でのみ表示(下のmedia queryで上書き) */
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 15;
+}
+
+#dpad {
+  display: grid;
+  grid-template-columns: 56px 56px 56px;
+  grid-template-rows: 56px 56px 56px;
+  gap: 4px;
+}
+
+.dpad-btn {
+  background: rgba(255, 250, 240, 0.85);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  padding: 0;
+}
+.dpad-btn:active { background: var(--gold); }
+
+.dpad-up    { grid-column: 2; grid-row: 1; }
+.dpad-left  { grid-column: 1; grid-row: 2; }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down  { grid-column: 2; grid-row: 3; }
+
+/* タッチ操作が主体の端末(スマホ・タブレット)でのみ表示する */
+@media (hover: none) and (pointer: coarse) {
+  #mobile-controls { display: block; }
 }
 
 /* =========================================================

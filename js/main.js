@@ -85,6 +85,23 @@ window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;  });
 window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
 
 /* ---------------------------------------------------------
+   スマホ向け仮想十字キー (2026/07/26 追加)
+   タッチ/マウスどちらでも同じkeysオブジェクトを操作するので、
+   移動ロジック側は一切変更しなくて済む。
+--------------------------------------------------------- */
+document.querySelectorAll('.dpad-btn').forEach(btn => {
+  const key = btn.dataset.key;
+  const press   = (e) => { e.preventDefault(); keys[key] = true; };
+  const release = (e) => { e.preventDefault(); keys[key] = false; };
+  btn.addEventListener('touchstart', press,   { passive: false });
+  btn.addEventListener('touchend',   release, { passive: false });
+  btn.addEventListener('touchcancel', release, { passive: false });
+  btn.addEventListener('mousedown', press);
+  btn.addEventListener('mouseup',   release);
+  btn.addEventListener('mouseleave', release);
+});
+
+/* ---------------------------------------------------------
    ウィンドウリサイズ
 --------------------------------------------------------- */
 window.addEventListener('resize', () => {
@@ -143,6 +160,8 @@ function animate() {
 
   } else if (!battleState) {
     // フィールド探索
+    if (typeof regenStamina === 'function') regenStamina();
+    if (typeof updateChestAnimations === 'function') updateChestAnimations();
     let dx = 0, dz = 0;
     if (keys['w'] || keys['arrowup'])    dz -= 1;
     if (keys['s'] || keys['arrowdown'])  dz += 1;

@@ -86,6 +86,9 @@ function buildSaveData() {
     openedChests: Array.from(openedChestIds),
     // 2026/07/26 追加: 見た会話(ストーリー)の記録
     storyFlags: (typeof storyFlags !== 'undefined') ? storyFlags : {},
+    // 2026/07/26 追加: スタミナ
+    stamina: (typeof stamina !== 'undefined') ? stamina : MAX_STAMINA,
+    lastStaminaTick: (typeof lastStaminaTick !== 'undefined') ? lastStaminaTick : Date.now(),
   };
 }
 
@@ -196,6 +199,14 @@ function loadGame(showMsg = true) {
   // --- 見た会話の記録 (2026/07/26 追加) ---
   if (typeof storyFlags !== 'undefined') {
     storyFlags = data.storyFlags || {};
+  }
+
+  // --- スタミナ (2026/07/26 追加) ---
+  if (typeof stamina !== 'undefined') {
+    stamina = (typeof data.stamina === 'number') ? data.stamina : MAX_STAMINA;
+    lastStaminaTick = data.lastStaminaTick || Date.now();
+    if (typeof regenStamina === 'function') regenStamina();
+    if (typeof updateStaminaUI === 'function') updateStaminaUI();
   }
 
   updateCurrencyUI();

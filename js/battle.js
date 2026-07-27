@@ -111,8 +111,8 @@ function getSpeed(entity) {
 /** 敵の人数に応じた配置(2026/07/25 追加: モンスターを奥に下げて複数体並べられるように) */
 function getEnemyLayout(count) {
   if (count <= 1) return [{ x: 0, z: -2.2 }];
-  if (count === 2) return [{ x: -1.5, z: -2.1 }, { x: 1.5, z: -2.1 }];
-  return [{ x: -2.1, z: -1.9 }, { x: 0, z: -2.5 }, { x: 2.1, z: -1.9 }];
+  if (count === 2) return [{ x: -1.3, z: -2.4 }, { x: 1.3, z: -2.4 }];
+  return [{ x: -1.9, z: -2.3 }, { x: 0, z: -2.9 }, { x: 1.9, z: -2.3 }];
 }
 
 /**
@@ -265,6 +265,21 @@ const BATTLE_CAM_IDLE_POS    = new THREE.Vector3(0, 1.75, 0.6);
 const BATTLE_CAM_IDLE_LOOK   = new THREE.Vector3(0, 1.05, -1.6);
 const BATTLE_CAM_ACTION_POS  = battleCameraBase.clone();
 const BATTLE_CAM_ACTION_LOOK = battleCameraLookAt.clone();
+
+/**
+ * 敵の人数に応じてIDLEカメラの位置を調整する (2026/07/26 修正)
+ * 以前は敵が1体のときの近距離(z:0.6)のまま固定されていたため、
+ * 2〜3体並んだときに画面の端が切れるほど近すぎる問題があった。
+ */
+function updateIdleCameraForEnemyCount(count) {
+  if (count > 1) {
+    BATTLE_CAM_IDLE_POS.set(0, 2.15, 2.1);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.1, -2.3);
+  } else {
+    BATTLE_CAM_IDLE_POS.set(0, 1.75, 0.6);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.05, -1.6);
+  }
+}
 
 let battleCameraMode = 'idle'; // 'idle' | 'action'
 const battleCameraCurrentPos  = BATTLE_CAM_IDLE_POS.clone();
@@ -791,6 +806,7 @@ function actuallyStartBattle(enemy) {
   // 背景更新
   updateBattleBackground();
   
+  updateIdleCameraForEnemyCount(battleState.enemies.length);
   placeBattleModels();
   setBattleCameraMode('idle');
   // 入場ズームイン演出
@@ -1076,12 +1092,18 @@ function finishRoundBookkeeping() {
 --------------------------------------------------------- */
 btnNormalAtk.addEventListener('click', () => {
   if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
-  queueAction(activeFighter, () => executeSingleAttack(activeFighter, null));
+  // 2026/07/26 修正: activeFighterは後で(ラウンド実行時に)別のキャラや
+  // nullに変わってしまう共有変数なので、クロージャの中でそのまま参照すると
+  // 実行タイミングによってはnullを読んでクラッシュする。ローカル変数に
+  // 値を退避してから使うことで、選んだ瞬間のキャラを確実に保持する。
+  const fighter = activeFighter;
+  queueAction(fighter, () => executeSingleAttack(fighter, null));
 });
 
 btnElementAtk.addEventListener('click', () => {
   if (!battleState || btnElementAtk.disabled || !activeFighter || activeFighter.isTrainer) return;
-  queueAction(activeFighter, () => executeSingleAttack(activeFighter, activeFighter.element));
+  const fighter = activeFighter;
+  queueAction(fighter, () => executeSingleAttack(fighter, fighter.element));
 });
 
 btnCapture.addEventListener('click', () => {
@@ -1091,7 +1113,8 @@ btnCapture.addEventListener('click', () => {
 
 btnDefend.addEventListener('click', () => {
   if (!battleState || btnDefend.disabled || !activeFighter) return;
-  queueAction(activeFighter, () => executeDefend(activeFighter));
+  const fighter = activeFighter;
+  queueAction(fighter, () => executeDefend(fighter));
 });
 
 /** ぼうぎょの実行 (誰でも選べる。このラウンドの敵の攻撃で狙われた際の被ダメージを軽減する) */
@@ -1108,7 +1131,8 @@ async function executeDefend(fighter) {
 btnSkill.addEventListener('click', () => {
   if (!battleState || btnSkill.disabled || !activeFighter) return;
   if ((activeFighter.level || 1) < SKILL_UNLOCK_LEVEL) return;
-  queueAction(activeFighter, () => executeSkillAttack(activeFighter));
+  const fighter = activeFighter;
+  queueAction(fighter, () => executeSkillAttack(fighter));
 });
 
 /** とくぎの実行 (Lv.10で解放。属性ごとに固有の追加効果を持つ) */

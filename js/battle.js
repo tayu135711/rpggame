@@ -15,6 +15,45 @@ const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
 const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas, antialias: true, alpha: true });
+// クリックで敵をロックオンできるようにする（3D上から直感的にターゲット選択）
+function projectToCanvasPos(vec3) {
+  const v = vec3.clone();
+  v.project(battleCamera);
+  const w = battleCanvas.clientWidth || battleCanvas.width;
+  const h = battleCanvas.clientHeight || battleCanvas.height;
+  return { x: (v.x * 0.5 + 0.5) * w, y: ( -v.y * 0.5 + 0.5) * h };
+}
+
+function pickEnemyAtCanvas(px, py) {
+  if (!battleState || !enemyBattleModels) return null;
+  let best = null;
+  let bestDist = Infinity;
+  enemyBattleModels.forEach((m, i) => {
+    if (!m || !battleState.enemies[i] || battleState.enemies[i].hp <= 0) return;
+    const p = projectToCanvasPos(m.position);
+    const d = Math.hypot(p.x - px, p.y - py);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  // クリックは近ければターゲット、閾値はキャンバスの最小辺の6%程度
+  const minSide = Math.min(battleCanvas.clientWidth || battleCanvas.width, battleCanvas.clientHeight || battleCanvas.height);
+  if (best !== null && bestDist < Math.max(24, minSide * 0.06)) return best;
+  return null;
+}
+
+if (battleCanvas) {
+  battleCanvas.addEventListener('click', (ev) => {
+    const rect = battleCanvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+    const idx = pickEnemyAtCanvas(x, y);
+    if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
+      battleState.targetIdx = idx;
+      updateHpBar();
+      // 小さなフィードバック音
+      if (typeof SFX !== 'undefined') SFX.menu();
+    }
+  });
+}
 
 // ライティング
 battleScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.0));
@@ -36,6 +75,8 @@ battleScene.add(battleFloor);
 --------------------------------------------------------- */
 let battleBgGroup = null;
 let battleState = null; // 背景初期化より前に参照されるため先に宣言
+// バトル開始直後のフラグ: 最初のコマンド選択時だけカメラを引いて全体を見せるために使う
+let battleJustStarted = false;
 
 function updateBattleBackground() {
   if (battleBgGroup) {
@@ -265,14 +306,32 @@ const BATTLE_CAM_IDLE_POS    = new THREE.Vector3(0, 1.75, 0.6);
 const BATTLE_CAM_IDLE_LOOK   = new THREE.Vector3(0, 1.05, -1.6);
 const BATTLE_CAM_ACTION_POS  = battleCameraBase.clone();
 const BATTLE_CAM_ACTION_LOOK = battleCameraLookAt.clone();
+// 追加: 技ごとに異なる行動用カメラポジション（wide/close/medium）
+const BATTLE_CAM_ACTION_POS_WIDE  = battleCameraBase.clone().add(new THREE.Vector3(0, 0, 2.4));
+const BATTLE_CAM_ACTION_LOOK_WIDE = battleCameraLookAt.clone().add(new THREE.Vector3(0, 0, 0.2));
+const BATTLE_CAM_ACTION_POS_CLOSE = battleCameraBase.clone().add(new THREE.Vector3(0, -0.2, -1.6));
+const BATTLE_CAM_ACTION_LOOK_CLOSE= battleCameraLookAt.clone().add(new THREE.Vector3(0, 0, 0.9));
+const BATTLE_CAM_ACTION_POS_MED   = battleCameraBase.clone().add(new THREE.Vector3(0, 0.1, 0.6));
+const BATTLE_CAM_ACTION_LOOK_MED  = battleCameraLookAt.clone().add(new THREE.Vector3(0, 0, 0.1));
+let battleActionVariant = 'default'; // 'default' | 'wide' | 'close' | 'medium' — 更新時に参照される
 
 /**
  * 敵の人数に応じてIDLEカメラの位置を調整する (2026/07/26 修正)
  * 以前は敵が1体のときの近距離(z:0.6)のまま固定されていたため、
  * 2〜3体並んだときに画面の端が切れるほど近すぎる問題があった。
  */
-function updateIdleCameraForEnemyCount(count) {
-  if (count > 1) {
+function updateIdleCameraForEnemyCount(enemyCount, allyCount = null) {
+  // allyCount を省略した場合は現在のパーティから取得
+  if (allyCount === null) allyCount = (typeof getAllFighters === 'function') ? getAllFighters().length : 1;
+
+  // 両側に表示する必要がある幅を見積もる (おおよその基準)
+  const totalSpread = Math.max(enemyCount, allyCount);
+
+  // 敵・味方の数に応じてZを後退させ、Yを少し高めにする
+  if (totalSpread >= 3) {
+    BATTLE_CAM_IDLE_POS.set(0, 2.4, 3.2);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.15, -2.6);
+  } else if (totalSpread === 2) {
     BATTLE_CAM_IDLE_POS.set(0, 2.15, 2.1);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.1, -2.3);
   } else {
@@ -308,8 +367,27 @@ function triggerCameraShake(mag = 0.10) {
 }
 
 function updateCameraShake() {
-  const targetPos  = battleCameraMode === 'action' ? BATTLE_CAM_ACTION_POS  : BATTLE_CAM_IDLE_POS;
-  const targetLook = battleCameraMode === 'action' ? BATTLE_CAM_ACTION_LOOK : BATTLE_CAM_IDLE_LOOK;
+  // カメラターゲットはモードとアクションのバリアントで切り替える
+  let targetPos, targetLook;
+  if (battleCameraMode === 'action') {
+    if (battleActionVariant === 'wide') {
+      targetPos = BATTLE_CAM_ACTION_POS_WIDE;
+      targetLook = BATTLE_CAM_ACTION_LOOK_WIDE;
+    } else if (battleActionVariant === 'close') {
+      targetPos = BATTLE_CAM_ACTION_POS_CLOSE;
+      targetLook = BATTLE_CAM_ACTION_LOOK_CLOSE;
+    } else if (battleActionVariant === 'medium') {
+      targetPos = BATTLE_CAM_ACTION_POS_MED;
+      targetLook = BATTLE_CAM_ACTION_LOOK_MED;
+    } else {
+      targetPos = BATTLE_CAM_ACTION_POS;
+      targetLook = BATTLE_CAM_ACTION_LOOK;
+    }
+  } else {
+    targetPos = BATTLE_CAM_IDLE_POS;
+    targetLook = BATTLE_CAM_IDLE_LOOK;
+  }
+
   battleCameraCurrentPos.lerp(targetPos, 0.09);
   battleCameraCurrentLook.lerp(targetLook, 0.09);
 
@@ -477,6 +555,35 @@ function updateAttackMotions() {
       const a = mesh.userData.atkAnim;
       const t = Math.min(1, (performance.now() - a.start) / a.duration);
 
+      // 手足があるモデルなら腕の演出も少し入れる（振りかぶる・振り下ろすなど）
+      if (mesh.userData.armL) {
+        try {
+          // 基本的なスイング量
+          const swing = Math.sin(t * Math.PI);
+          if (a.type === 'spin') {
+            mesh.userData.armL.rotation.x = -swing * 1.1;
+            mesh.userData.armR.rotation.x =  swing * 1.1;
+          } else if (a.type === 'jump') {
+            mesh.userData.armR.rotation.x = -swing * 1.0;
+            mesh.userData.armL.rotation.x = -swing * 0.5;
+          } else if (a.type === 'bodyslam') {
+            // のしかかりは両腕を突き出すように
+            const phase = Math.min(1, t / 0.35);
+            mesh.userData.armL.rotation.x = -0.6 * phase;
+            mesh.userData.armR.rotation.x = -0.6 * phase;
+            // 少し外側にも広げる
+            mesh.userData.armL.rotation.z = -0.25 * phase;
+            mesh.userData.armR.rotation.z =  0.25 * phase;
+          } else {
+            // normal / default
+            mesh.userData.armR.rotation.x = -swing * 0.9;
+            mesh.userData.armL.rotation.x = -swing * 0.45;
+          }
+        } catch (e) {
+          // 何かのモデルでarmノードが違う構成でも落ちないよう防御
+        }
+      }
+
       if (a.type === 'bodyslam') {
         const phase1End = 0.35;
         const phase2End = 0.70;
@@ -592,6 +699,14 @@ function updateAttackMotions() {
                       + Math.sin(breathPhase * 2.3 + mesh.id * 0.5) * 0.02;
       const breathScale = 1 + Math.sin(breathPhase * 1.2 + mesh.id) * 0.015;
       mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
+
+      // 腕があれば徐々にニュートラルに戻す（攻撃モーション後の戻り）
+      if (mesh.userData.armL) {
+        mesh.userData.armL.rotation.x *= 0.78;
+        mesh.userData.armR.rotation.x *= 0.78;
+        mesh.userData.armL.rotation.z *= 0.78;
+        mesh.userData.armR.rotation.z *= 0.78;
+      }
     }
   });
   updateCameraShake();
@@ -614,6 +729,7 @@ const itemPanelList   = document.getElementById('item-panel-list');
 const btnItemClose    = document.getElementById('btn-item-close');
 const queueListEl     = document.getElementById('battle-queue-list');
 const activeActorLabel = document.getElementById('active-actor-label');
+const btnCmdBack      = document.getElementById('btn-cmd-back');
 
 /** このラウンドでまだ行動していないメンバー(行動中のキャラは含まない) */
 let turnQueue     = [];
@@ -641,6 +757,7 @@ function setActionButtons(enabled) {
   btnDefend.disabled     = !enabled;
   btnRun.disabled        = !enabled;
   btnItem.disabled       = !enabled;
+  if (btnCmdBack) btnCmdBack.disabled = !enabled || queuedFighters.length === 0;
 }
 
 /** 行動中キャラのコマンドボタン・行動キュー表示を更新する */
@@ -648,6 +765,8 @@ function updateCommandUI() {
   if (!activeFighter) return;
 
   activeActorLabel.textContent = `▶ ${activeFighter.name} の ばん`;
+  // 戻るボタンは現在の状態で有効かどうか（既に何かをキューに入れている場合に有効）
+  if (btnCmdBack) btnCmdBack.disabled = queuedFighters.length === 0;
 
   const isTrainer = !!activeFighter.isTrainer;
 
@@ -693,6 +812,11 @@ function updateCommandUI() {
     item.style.backgroundColor = '#' + f.color.toString(16).padStart(6, '0');
     queueListEl.appendChild(item);
   });
+  // queuedFighters を視覚的に示す（小さいスタック表示）
+  const queuedStackEl = document.getElementById('queued-stack');
+  if (queuedStackEl) {
+    queuedStackEl.innerHTML = queuedFighters.map(f => `<div class="queued-chips">${f.name.substring(0,1)}</div>`).join('');
+  }
 }
 
 function updateHpBar() {
@@ -707,6 +831,15 @@ function updateHpBar() {
   document.getElementById('enemy-name').textContent =
     e.type.name + (e.isBoss ? '(ボス)' : '');
   updateEnemyTargetRow();
+
+  // 敵モデルのターゲット表示が残っている場合、HPが尽きたら解除する
+  enemyBattleModels.forEach((m, i) => {
+    if (!m) return;
+    if (battleState && battleState.enemies[i]) return;
+    // その敵がいなくなったらリセット
+    m.userData.isTargeted = false;
+    m.scale.set(m.userData.baseScale || 1, m.userData.baseScale || 1, m.userData.baseScale || 1);
+  });
 }
 
 /** 敵が複数いるときに、狙う相手を選べる小さなターゲット行を表示する (2026/07/25 追加) */
@@ -733,6 +866,18 @@ function updateEnemyTargetRow() {
       if (battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
         battleState.targetIdx = idx;
         updateHpBar();
+        // 強調用のターゲットリング（もしモデルがあれば）
+        enemyBattleModels.forEach((m, mi) => {
+          if (!m) return;
+          if (mi === idx) {
+            m.userData.isTargeted = true;
+            // 小さなスケール強調
+            m.scale.set((m.userData.baseScale || 1) * 1.06, (m.userData.baseScale || 1) * 1.06, (m.userData.baseScale || 1) * 1.06);
+          } else {
+            m.userData.isTargeted = false;
+            m.scale.set(m.userData.baseScale || 1, m.userData.baseScale || 1, m.userData.baseScale || 1);
+          }
+        });
       }
     });
   });
@@ -806,9 +951,11 @@ function actuallyStartBattle(enemy) {
   // 背景更新
   updateBattleBackground();
   
-  updateIdleCameraForEnemyCount(battleState.enemies.length);
+  updateIdleCameraForEnemyCount(battleState.enemies.length, getAllFighters().length);
   placeBattleModels();
-  setBattleCameraMode('idle');
+  // 最初のコマンド選択時は全員が映るようにカメラを引いて表示する
+  battleJustStarted = true;
+  setBattleCameraMode('action');
   // 入場ズームイン演出
   triggerEnemyEnterAnimation();
   updateHpBar();
@@ -818,6 +965,7 @@ function actuallyStartBattle(enemy) {
 
 /** このラウンドで全員が選んだ行動 (実行はまだ) — 2026/07/25 追加: 全員選択後に素早さ順で一斉実行するため */
 let pendingActions = [];
+let queuedFighters = []; // プレイヤーがコマンドを選んだ順に積むスタック（戻る操作で使う）;
 
 /**
  * コマンドを1つキューに積んで、次のなかまのコマンド選択に進む。
@@ -825,8 +973,33 @@ let pendingActions = [];
  */
 function queueAction(fighter, run) {
   setActionButtons(false);
-  pendingActions.push({ speed: getSpeed(fighter), run });
+  // pendingActions に行動を保存する際に fighter 参照も保持しておく
+  pendingActions.push({ fighter, speed: getSpeed(fighter), run });
+  queuedFighters.push(fighter);
   nextActor();
+}
+
+/** 直前にキューに入れた行動を取り消して、前のキャラへ戻す (UIの「もどる」ボタン用) */
+function undoLastQueuedAction() {
+  if (queuedFighters.length === 0) return;
+  // pendingActionsは同順で積まれているはずなので末尾を取り除く
+  const lastAction = pendingActions.pop();
+  const lastFighter = queuedFighters.pop();
+  // 前のキャラをアクティブに戻す
+  activeFighter = lastFighter;
+  // そのキャラをターンキューの先頭に戻す（次に操作可能にする）
+  turnQueue.unshift(lastFighter);
+  hideAllAllyModels();
+  showAllyModel(activeFighter, true);
+  setBattleCameraMode('action');
+  setActionButtons(true);
+  updateCommandUI();
+}
+
+if (btnCmdBack) {
+  btnCmdBack.addEventListener('click', () => {
+    undoLastQueuedAction();
+  });
 }
 
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */
@@ -837,6 +1010,8 @@ function startRound() {
   //  防御の効果が実際に使われた"後"にリセットされる)
   getAllFighters().forEach(f => { f.defending = false; });
   turnQueue = getAllFighters().filter(f => f.hp > 0);
+  // ラウンド開始時は queuedFighters をクリアしておく
+  queuedFighters = [];
   nextActor();
 }
 
@@ -856,7 +1031,13 @@ function nextActor() {
   }
   activeFighter = f;
   hideAllAllyModels();
-  setBattleCameraMode('idle');
+  // バトル開始直後の最初の選択ではカメラを引いたままにする
+  if (battleJustStarted) {
+    setBattleCameraMode('action');
+    battleJustStarted = false;
+  } else {
+    setBattleCameraMode('idle');
+  }
   itemPanel.style.display = 'none';
   updateCommandUI();
   setActionButtons(true);
@@ -928,6 +1109,8 @@ async function resolveRound() {
   const enemyActions = buildEnemyActions();
   const allActions = [...pendingActions, ...enemyActions].sort((a, b) => b.speed - a.speed);
   pendingActions = [];
+  // 戻る操作のための queuedFighters スタックをリセットする（ラウンド実行後は不要）
+  queuedFighters = [];
 
   for (const action of allActions) {
     if (!battleState) return;
@@ -1146,12 +1329,19 @@ async function executeSkillAttack(fighter) {
   const model = findModelFor(fighter);
   const targetMesh = enemyMeshFor(e);
   showAllyModel(fighter, true);
+
+  // スキル種類ごとのカメラ演出とモーションタイプ割当
+  const SKILL_CAMERA_VARIANT = { fire: 'wide', water: 'close', nature: 'medium', dark: 'close', light: 'wide' };
+  const SKILL_MOTION_MAP = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+  battleActionVariant = SKILL_CAMERA_VARIANT[fighter.element] || 'default';
+
   setBattleCameraMode('action');
   await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
-  if (!battleState) return;
-  triggerAttackMotion(model, { x: 0, z: -1 });
+  if (!battleState) { battleActionVariant = 'default'; return; }
+  const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
+  triggerAttackMotion(model, { x: 0, z: -1 }, motionType);
   await wait(220);
-  if (!battleState) return;
+  if (!battleState) { battleActionVariant = 'default'; return; }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
@@ -1182,6 +1372,7 @@ async function executeSkillAttack(fighter) {
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
     await wait(200);
+    battleActionVariant = 'default';
     return;
   }
 
@@ -1200,6 +1391,7 @@ async function executeSkillAttack(fighter) {
   }
 
   await wait(180);
+  battleActionVariant = 'default';
 }
 
 /**
@@ -1216,16 +1408,22 @@ async function executeSingleAttack(fighter, element) {
   const model = findModelFor(fighter);
   const targetMesh = enemyMeshFor(e);
   showAllyModel(fighter, true);
+  // 通常攻撃でも属性がある場合は少しだけカメラバリアントを変える（属性に合わせた見せ方）
+  const SKILL_CAMERA_VARIANT = { fire: 'wide', water: 'close', nature: 'medium', dark: 'close', light: 'wide' };
+  const SKILL_MOTION_MAP = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+  if (element) battleActionVariant = SKILL_CAMERA_VARIANT[element] || 'default';
+
   setBattleCameraMode('action');
   if (element) {
     const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${ELEMENT_NAMES[element]}こうげき`;
     log(`${fighter.name}の 「${moveName}」！`);
   }
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(「間」を持たせる)
-  if (!battleState) return;
-  triggerAttackMotion(model, { x: 0, z: -1 });
+  if (!battleState) { battleActionVariant = 'default'; return; }
+  const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
+  triggerAttackMotion(model, { x: 0, z: -1 }, motionType);
   await wait(200);
-  if (!battleState) return;
+  if (!battleState) { battleActionVariant = 'default'; return; }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
@@ -1247,10 +1445,12 @@ async function executeSingleAttack(fighter, element) {
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
     await wait(200);
+    battleActionVariant = 'default';
     return;
   }
 
   await wait(180);
+  battleActionVariant = 'default';
 }
 
 /** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */

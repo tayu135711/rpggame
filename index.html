@@ -108,6 +108,7 @@
     <div id="battle-queue-wrap">
       <span class="queue-label display">こうどうじゅん</span>
       <div id="battle-queue-list" class="queue-list"></div>
+      <div id="queued-stack" style="display:flex; gap:4px; margin-top:6px;"></div>
       <span id="active-actor-label"></span>
     </div>
 
@@ -149,6 +150,10 @@
       <button class="btn cmd round run-btn" id="btn-run">
         <span class="cmd-icon icon-run"></span>
         <span>にげる</span>
+      </button>
+      <button class="btn cmd round" id="btn-cmd-back" style="background:var(--ink); color:#fff;">
+        <span class="cmd-icon">◀</span>
+        <span>もどる</span>
       </button>
     </div>
   </div>

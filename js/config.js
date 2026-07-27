@@ -138,17 +138,16 @@ const ELEMENT_ATK_STAB = 1.25;
 ========================================================= */
 
 /* =========================================================
-   とくぎ・しんか システム (2026/07/24 修正)
+   とくぎ・しんか システム (2026/07/25 修正)
    全キャラ共通の固定レベルで、3つ目のコマンド「とくぎ」が解放される。
    仲間(捕獲したモンスター)は別途しんかレベルで見た目とステータスが強化される。
-   旧仕様(しんかLv20 / とくぎ解放Lv30)では、見た目だけ強くなって
-   コマンドが増えない「停滞期間」が10レベル分あったため、
-   しんかととくぎ解放を同じレベルに統一し、レベルアップの節目として
-   見た目・コマンド両方が同時に強化されるよう変更した。
+   とくぎ解放(Lv20)を先に、しんか(Lv30)を後にすることで、
+   「とくぎで手札が増える → その後しんかでさらに強くなる」という
+   段階的な伸びを感じられるようにしている。
    数値はすべて暫定値(たたき台) — バランス調整の余地あり
 ========================================================= */
-const SKILL_UNLOCK_LEVEL = 20; // とくぎ解放レベル(全キャラ共通。しんかと同時に解放)
-const EVOLVE_LEVEL       = 20; // モンスターしんかレベル(仲間のみ。プレイヤーはレアリティ成長で対応)
+const SKILL_UNLOCK_LEVEL = 20; // とくぎ解放レベル(全キャラ共通)
+const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ。プレイヤーはレアリティ成長で対応)
 
 /**
  * 属性ごとの「とくぎ」定義。
@@ -199,6 +198,45 @@ const WIPE_PENALTY_COIN_RATIO = 0.3;
  * 自分が狙われたときの被ダメージが軽減される
  */
 const DEFEND_DAMAGE_REDUCTION = 0.5; // 被ダメージを50%に軽減
+
+/**
+ * BGMファイルのパス設定 (2026/07/26 追加、2026/07/26 音源反映)
+ * audio/ フォルダに実際の音源ファイルを配置済み。
+ * ファイル名を変えたい場合はここのパスを差し替えるだけで全シーンに反映される。
+ */
+const BGM_PATHS = {
+  // --- 現在使用中 ---
+  title:      'audio/title.mp3',         // タイトル画面
+  island:     'audio/island.mp3',        // 島マップ(ハブ)
+  shop:       'audio/shop.mp3',          // どうぐや
+  gachaBox:   'audio/gacha_box.mp3',     // ガチャ/パーティ(ボックス)画面
+  stage1:     'audio/stage1.mp3',        // ステージ1 (ケーキのしま) 1F/2F探索中
+  stage2:     'audio/stage2_forest.mp3', // ステージ2 (わがしのしま) 1F/2F探索中
+  battle:     'audio/battle.mp3',        // 通常戦闘 (ボス以外)
+  boss1:      'audio/boss1.mp3',         // ステージ1ボス(ホールケーキ王)
+  boss2:      'audio/boss2_wagashi.mp3', // ステージ2ボス(羊羹将軍)
+  stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
+
+  // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
+  chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
+  strongEnemy:   'audio/strong_enemy.mp3',    // 強敵/レア個体との戦闘用(未実装)
+  midBoss:       'audio/mid_boss.mp3',        // 中ボス用(未実装)
+  bossAlt2:      'audio/boss_alt2.mp3',       // 予備のボス曲2
+  bossAlt3:      'audio/boss_alt3.mp3',       // 予備のボス曲3
+  desert:        'audio/desert.mp3',          // 砂漠ステージ用(未実装)
+  desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン
+  snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用(未実装)
+  dragonStage:   'audio/dragon_stage.mp3',    // 龍ステージ用(未実装)
+  mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン
+  autumnForest:  'audio/autumn_forest.mp3',   // 森ステージの別バージョン(秋)
+  sea:           'audio/sea.mp3',             // 海ステージ用(未実装)
+  hauntedHouse:  'audio/haunted_house.mp3',   // お化け屋敷風ステージ用(未実装)
+  peacefulStage: 'audio/peaceful_stage.mp3',  // のどかなステージ用 予備
+  peacefulBeach: 'audio/peaceful_beach.mp3',  // 浜辺ステージ用(未実装)
+  upbeatArea:    'audio/upbeat_area.mp3',     // にぎやかなエリア用 予備
+  stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
+  stageGeneric2: 'audio/stage_generic2.mp3',  // 汎用ステージBGM 予備2
+};
 
 /**
  * ボスの捕獲難易度 (2026/07/25 追加)

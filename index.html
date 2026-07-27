@@ -2,9 +2,23 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <title>捕獲RPGデモ</title>
 <meta name="description" content="Three.js製の捕獲RPGデモ。フィールドを探索して電波人間を捕まえよう！">
+
+<!-- ========================================================
+     PWA (スマホでホーム画面に追加してアプリのように起動できるようにする)
+     2026/07/26 追加
+======================================================== -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#fbecc8">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<!-- iOS向け (Android/ChromeはWeb App Manifestだけで足りるが、iOS SafariはPWAへの対応が独自仕様のため個別に指定する) -->
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="捕獲RPG">
 
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -142,6 +156,26 @@
 </div>
 
 <!-- ========================================================
+     タイトル画面 (2026/07/26 追加)
+     起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
+     ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
+======================================================== -->
+<div id="title-screen">
+  <div id="title-logo-wrap">
+    <div id="title-logo" class="display">捕獲RPG</div>
+    <div id="title-sub">〜 ケーキとわがしの しま 〜</div>
+  </div>
+  <div id="title-menu">
+    <button class="btn title-btn" id="btn-title-continue" style="background:var(--green);">つづきから</button>
+    <button class="btn title-btn" id="btn-title-new" style="background:var(--red);">はじめから</button>
+  </div>
+  <button id="btn-mute-toggle" title="サウンドON/OFF">🔊</button>
+</div>
+
+<!-- BGM再生用 (音源ファイルは別途 audio/ フォルダなどに追加して js/audio.js の playBgm() から鳴らす想定) -->
+<audio id="bgm-player" loop></audio>
+
+<!-- ========================================================
      島オーバーレイ (ステージ選択ハブ)
 ======================================================== -->
 <div id="island-overlay">
@@ -233,6 +267,16 @@
 <div id="encounter-flash"></div>
 
 <!-- ボスの間へ進むか確認するダイアログ (2026/07/24 追加) -->
+<!-- ========================================================
+     会話ウィンドウ (2026/07/26 追加: ストーリー演出用)
+     タップ/クリックで次の行に進む。名前が無いナレーション行にも対応。
+======================================================== -->
+<div id="dialogue-box" class="tag-panel">
+  <div id="dialogue-name"></div>
+  <div id="dialogue-text"></div>
+  <div id="dialogue-next-indicator">▼</div>
+</div>
+
 <div id="gate-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div id="gate-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">ボスの間へ すすみますか？</div>
   <div id="gate-confirm-desc" style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">この先に入ると、たおすまで もどれません</div>
@@ -256,13 +300,15 @@
      JavaScript (読み込み順に注意)
      1. Three.js (外部ライブラリ)
      2. config.js     … 定数・ステージ定義
+     2.5 audio.js     … 効果音/BGM (依存なしなのでどこでも良いが早めに)
+     2.6 story.js     … 会話エンジン・ストーリーテキスト
      3. models.js     … 3Dモデル生成 + ENEMY_TYPES
      4. maze.js       … 迷路生成・ステージセットアップ
      5. party.js      … パーティ管理・追従
      6. island.js     … 島シーン・ガチャ・通貨 (scene は main.js より先に必要なためDOMは参照するが、sceneはmain.jsで初期化後に使用)
      7. save.js       … セーブ/ロード (localStorage)
      8. battle.js     … バトルシステム
-     9. main.js       … メインシーン初期化・プレイヤー・ループ
+     9. main.js       … メインシーン初期化・プレイヤー・ループ・タイトル画面
 ======================================================== -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <!-- ポストプロセス(ブルーム)用アドオン -->
@@ -273,6 +319,8 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="js/config.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/story.js"></script>
 <script src="js/models.js"></script>
 <script src="js/maze.js"></script>
 <script src="js/party.js"></script>
@@ -280,6 +328,17 @@
 <script src="js/save.js"></script>
 <script src="js/battle.js"></script>
 <script src="js/main.js"></script>
+
+<!-- PWA: Service Worker登録 (2026/07/26 追加。file://で直接開いた場合は登録できないので握りつぶす) -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {
+        // file:// で開いている、またはhttps以外の場合はここに来る。ゲーム自体は問題なく遊べる。
+      });
+    });
+  }
+</script>
 
 </body>
 </html>

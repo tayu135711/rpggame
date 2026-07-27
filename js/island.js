@@ -134,6 +134,43 @@ islandPlayer.rotation.y = Math.PI;
 islandScene.add(islandPlayer);
 
 /* ---------------------------------------------------------
+   タケオさん (島の案内役NPC。2026/07/26 追加。将来ボスになる予定)
+--------------------------------------------------------- */
+const takeoNPC = buildTakeoNPC();
+takeoNPC.scale.set(0.42, 0.42, 0.42);
+const TAKEO_POS = { x: -2.2, z: 4.8 };
+takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
+takeoNPC.rotation.y = Math.PI * 0.3;
+islandScene.add(takeoNPC);
+
+let takeoIdleTime = 0;
+/** タケオさんの待機アニメ (ゆらゆら+たまに会釈するような動き) */
+function updateTakeoIdle(dt) {
+  takeoIdleTime += dt;
+  takeoNPC.position.y = Math.max(0, Math.sin(takeoIdleTime * 1.6)) * 0.05;
+  takeoNPC.rotation.y = Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.5) * 0.06;
+  if (takeoNPC.userData.armR) {
+    takeoNPC.userData.armR.rotation.x = Math.sin(takeoIdleTime * 1.6) * 0.08;
+  }
+}
+
+let takeoCooldownUntil = 0;
+/** 近づいたら話しかけられるようにする */
+function updateTakeoProximity() {
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (performance.now() < takeoCooldownUntil) return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - TAKEO_POS.x,
+    islandPlayer.position.z - TAKEO_POS.z
+  );
+  if (dist > 1.7) return;
+  takeoCooldownUntil = performance.now() + 3000;
+  if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
+    showDialogue(getTakeoLines());
+  }
+}
+
+/* ---------------------------------------------------------
    島のリサイズ対応
 --------------------------------------------------------- */
 function resizeIslandCanvas() {
@@ -149,6 +186,7 @@ const islandObstacles = [
   { x: 0,    z: 0,    r: 2.05 }, // 噴水
   { x: -4.3, z: -1.6, r: 1.55 }, // ガチャの建物
   { x: 4.3,  z: -1.6, r: 1.55 }, // パーティの建物
+  { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
   return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
@@ -182,6 +220,8 @@ function updateIslandPlayer(dt) {
   }
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
   updateItemShopProximity();
+  updateTakeoIdle(dt);
+  updateTakeoProximity();
 
   // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.3, 4.3));
@@ -219,6 +259,7 @@ function openIslandOverlay() {
   islandPlayer.rotation.y = Math.PI;
   resetFieldAtmosphere();
   refreshItemShopLockVisual();
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
   const healed = healPartyFully();
   if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
 }
@@ -312,6 +353,7 @@ document.getElementById('btn-open-gacha').addEventListener('click', () => {
   currentGachaTab = 'equip';
   gachaResultEl.textContent = 'そうびガチャ: コインを30消費して、装備を1つひくよ';
   gachaModal.style.display = 'flex';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
 });
 
 /* ---------------------------------------------------------
@@ -367,15 +409,18 @@ function buyPotion() {
 function openItemShop() {
   renderItemShopList();
   itemShopModal.style.display = 'flex';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
 }
 
 document.getElementById('btn-item-shop-close').addEventListener('click', () => {
   itemShopModal.style.display = 'none';
   itemShopCooldownUntil = performance.now() + 1500; // 閉じた直後に再入店しないように
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
 });
 
 document.getElementById('btn-gacha-close').addEventListener('click', () => {
   gachaModal.style.display = 'none';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
 });
 
 document.getElementById('tab-equip').addEventListener('click', () => {
@@ -409,6 +454,7 @@ document.getElementById('btn-gacha-pull').addEventListener('click', () => {
   if (isPremium) diamonds -= GACHA_COST_PREMIUM_EQUIP;
   else coins -= GACHA_COST_EQUIP;
   updateCurrencyUI();
+  if (typeof SFX !== 'undefined') SFX.gacha();
   const rolledRarity = isPremium ? rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY) : rollRarity();
   const newEquip = createEquipItem(rolledRarity);
   playerEquipInventory.push(newEquip);
@@ -591,10 +637,12 @@ window.actionEquip = function(fighterIdx, itemId) {
 document.getElementById('btn-open-party').addEventListener('click', () => {
   renderPartyRoster();
   partyModal.style.display = 'flex';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
 });
 
 document.getElementById('btn-party-close').addEventListener('click', () => {
   partyModal.style.display = 'none';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
 });
 
 /* ---------------------------------------------------------

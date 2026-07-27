@@ -106,6 +106,7 @@ function gainExp(fighter, amount) {
   
   if (leveledUp) {
     showToast(`${fighter.name} は レベル ${fighter.level} にあがった！`);
+    if (typeof SFX !== 'undefined') SFX.levelUp();
     if (typeof log === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
       log(`<span style="color:var(--gold); font-weight:bold;">${fighter.name} は レベル ${fighter.level} にあがった！</span>`);
     }
@@ -118,7 +119,7 @@ function gainExp(fighter, amount) {
       }
     }
 
-    // モンスターのしんか (仲間のみ・Lv.20到達で見た目とステータスが強化される)
+    // モンスターのしんか (仲間のみ・Lv.30到達で見た目とステータスが強化される)
     if (!fighter.isTrainer && !fighter.evolved && fighter.level >= EVOLVE_LEVEL &&
         fighter.typeRef && fighter.typeRef.evolvedBuild) {
       fighter.evolved = true;
@@ -132,6 +133,7 @@ function gainExp(fighter, amount) {
       refreshFieldFollowerModel(fighter);
 
       showToast(`✨ ${fighter.name} に しんかした！`);
+      if (typeof SFX !== 'undefined') SFX.evolve();
       if (typeof log === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
         log(`<span style="color:var(--gold); font-weight:bold;">✨ ${fighter.name} に しんかした！</span>`);
       }

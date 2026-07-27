@@ -126,14 +126,20 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
+  if (titleScreenOpen) {
+    // タイトル画面表示中は入力を受け付けず、島マップを背景として映すだけにする
+    window.islandRenderer?.render(window.islandScene, window.islandCamera);
+    return;
+  }
+
   const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
   if (islandVisible) {
     // 島マップ
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
     window.islandRenderer?.render(window.islandScene, window.islandCamera);
 
-  } else if (gateConfirmOpen || chestConfirmOpen) {
-    // ゲート/宝箱の確認ダイアログ表示中は操作を止める(演出・カメラはそのまま)
+  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen) {
+    // ゲート/宝箱/会話の確認ダイアログ表示中は操作を止める(演出・カメラはそのまま)
 
   } else if (!battleState) {
     // フィールド探索
@@ -437,6 +443,55 @@ if (btnChestNo) {
   btnChestNo.addEventListener('click', () => {
     if (pendingChest) pendingChest.promptAnswered = true; // 離れるまでは再度たずねない
     hideChestConfirm();
+  });
+}
+
+/* ---------------------------------------------------------
+   タイトル画面 (2026/07/26 追加)
+   「はじめから」「つづきから」を選ぶまでゲームを開始しない。
+   セーブデータが無い場合は「つづきから」を押せないようにする。
+--------------------------------------------------------- */
+let titleScreenOpen = true;
+const titleScreenEl   = document.getElementById('title-screen');
+const btnTitleNew      = document.getElementById('btn-title-new');
+const btnTitleContinue = document.getElementById('btn-title-continue');
+
+if (typeof playBgm === 'function') playBgm(BGM_PATHS.title);
+
+if (btnTitleContinue) {
+  btnTitleContinue.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
+}
+
+function closeTitleScreen() {
+  titleScreenOpen = false;
+  if (titleScreenEl) titleScreenEl.style.display = 'none';
+}
+
+if (btnTitleNew) {
+  btnTitleNew.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined') SFX.menu();
+    const proceed = (!btnTitleContinue || btnTitleContinue.disabled)
+      ? true
+      : confirm('セーブデータを けして、はじめから あそびますか？');
+    if (!proceed) return;
+    if (typeof deleteSave === 'function') deleteSave();
+    if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
+    closeTitleScreen();
+    if (typeof openIslandOverlay === 'function') openIslandOverlay();
+    // オープニングの会話 (2026/07/26 追加)
+    if (typeof showDialogue === 'function' && STORY.opening) {
+      setTimeout(() => showDialogue(STORY.opening), 400);
+    }
+  });
+}
+
+if (btnTitleContinue) {
+  btnTitleContinue.addEventListener('click', () => {
+    if (btnTitleContinue.disabled) return;
+    if (typeof SFX !== 'undefined') SFX.menu();
+    if (typeof loadGame === 'function') loadGame(false);
+    closeTitleScreen();
+    if (typeof openIslandOverlay === 'function') openIslandOverlay();
   });
 }
 

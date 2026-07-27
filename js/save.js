@@ -84,6 +84,8 @@ function buildSaveData() {
     stages: STAGES.map(st => ({ no: st.no, unlocked: st.unlocked })),
     // 2026/07/25 追加: 開封済みの宝箱は再訪しても二度と出現しないようにする
     openedChests: Array.from(openedChestIds),
+    // 2026/07/26 追加: 見た会話(ストーリー)の記録
+    storyFlags: (typeof storyFlags !== 'undefined') ? storyFlags : {},
   };
 }
 
@@ -95,7 +97,7 @@ function buildSaveData() {
 function saveGame(showMsg = true) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(buildSaveData()));
-    if (showMsg) showToast('セーブしました！');
+    if (showMsg) { showToast('セーブしました！'); if (typeof SFX !== 'undefined') SFX.save(); }
     return true;
   } catch (err) {
     console.error('セーブに失敗しました', err);
@@ -191,6 +193,11 @@ function loadGame(showMsg = true) {
     openedChestIds = new Set(data.openedChests || []);
   }
 
+  // --- 見た会話の記録 (2026/07/26 追加) ---
+  if (typeof storyFlags !== 'undefined') {
+    storyFlags = data.storyFlags || {};
+  }
+
   updateCurrencyUI();
   updatePartyPanel();
   if (showMsg) showToast('セーブデータを よみこみました！');
@@ -211,17 +218,10 @@ if (btnSaveGame) {
 }
 
 /* ---------------------------------------------------------
-   起動時オートロード & 離脱時オートセーブ
-   (全スクリプト実行後の window 'load' イベントで行うことで、
-    scene・player など main.js の初期化完了を待つ)
+   離脱時オートセーブ
+   (起動時の自動ロードは 2026/07/26 追加のタイトル画面が
+    「つづきから」ボタンで明示的に行うようになったため、ここでは行わない)
 --------------------------------------------------------- */
-window.addEventListener('load', () => {
-  if (hasSaveData()) {
-    loadGame(false);
-    showToast('前回の つづきから はじめます！');
-  }
-});
-
 window.addEventListener('beforeunload', () => {
   saveGame(false);
 });

@@ -427,6 +427,7 @@ function triggerHitReaction(mesh, opts) {
       }[opts.element] || '#ffffff')
     : (big ? '#ffe36b' : '#ffffff');
   triggerBattleFlash(flashColor, big ? 0.7 : 0.42);
+  if (typeof SFX !== 'undefined') (big ? SFX.hitBig() : SFX.hit());
 }
 
 function triggerDefendMotion(mesh) {
@@ -753,6 +754,18 @@ function findModelFor(fighter) {
    バトル開始・終了
 --------------------------------------------------------- */
 function startBattle(enemy) {
+  // ボス戦は開始前に一言、会話を挟む (初回のみ。2026/07/26 追加)
+  if (enemy.isBoss && typeof getBossIntroLines === 'function') {
+    const lines = getBossIntroLines(currentStageNo);
+    if (lines && typeof showDialogueOnce === 'function') {
+      showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => actuallyStartBattle(enemy));
+      return;
+    }
+  }
+  actuallyStartBattle(enemy);
+}
+
+function actuallyStartBattle(enemy) {
   const group = buildEncounterGroup(enemy);
   battleState = { enemies: group, targetIdx: 0 };
   pendingActions = [];
@@ -769,6 +782,9 @@ function startBattle(enemy) {
   document.getElementById('enemy-name').textContent =
     enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
   log('戦闘開始！');
+  if (typeof SFX !== 'undefined') (enemy.isBoss ? SFX.bossAppear() : SFX.menu());
+  // 通常戦闘は専用BGMに切り替える(ボス戦は既にボスの間でボスBGMが鳴っているのでそのまま)
+  if (!enemy.isBoss && typeof playBgm === 'function') playBgm(BGM_PATHS.battle);
   overlay.style.display = 'flex';
   resizeBattleCanvas();
   
@@ -838,6 +854,19 @@ function endBattle() {
   updatePartyPanel();
   // 戦闘終了直後にすぐ再エンカウントしないよう猶予を設ける
   encounterGraceUntil = performance.now() + ENCOUNTER_GRACE_MS;
+  resumeExplorationBgm();
+}
+
+/** 戦闘が終わったとき、探索していた場所のBGMに戻す (2026/07/26 追加) */
+function resumeExplorationBgm() {
+  if (typeof playBgm !== 'function') return;
+  if (currentMapMode === 'bossArena') {
+    playBgm(currentStageNo === 2 ? BGM_PATHS.boss2 : BGM_PATHS.boss1);
+  } else if (currentStageNo === 2) {
+    playBgm(BGM_PATHS.stage2);
+  } else {
+    playBgm(BGM_PATHS.stage1);
+  }
 }
 
 let bossReturnTimeoutId = null;
@@ -999,6 +1028,7 @@ function finishRoundBookkeeping() {
   if (!battleState) return;
   const stillAlive = getAllFighters().some(f => f.hp > 0);
   if (!stillAlive) {
+    if (typeof SFX !== 'undefined') SFX.wipe();
     const lostCoins = Math.min(coins, Math.round(coins * WIPE_PENALTY_COIN_RATIO));
     coins -= lostCoins;
     updateCurrencyUI();
@@ -1028,6 +1058,15 @@ function finishRoundBookkeeping() {
       if (e.atkDebuffTurns <= 0) e.atkDebuffMult = 1;
     }
   });
+
+  // 2026/07/26 修正: ラウンドの途中(まだ全員の行動が終わる前)に敵を全滅させていた場合、
+  // handleEnemyDefeated側で既に勝利処理(endBattle/scheduleBossReturnの予約)が
+  // 走っているので、ここで新しいラウンドを始めてはいけない。
+  // これを怠ると、勝利アニメーションを待っている間に無意味な「おまけラウンド」の
+  // コマンド選択が始まってしまい、何を押しても反応が無いように見える(フリーズしたように見える)
+  // バグがあった。
+  const enemiesStillAlive = battleState.enemies.some(e => e.hp > 0);
+  if (!enemiesStillAlive) return;
 
   startRound();
 }
@@ -1062,6 +1101,7 @@ async function executeDefend(fighter) {
   setBattleCameraMode('action');
   triggerDefendMotion(model);
   fighter.defending = true;
+  if (typeof SFX !== 'undefined') SFX.defend();
   await wait(320);
 }
 
@@ -1191,6 +1231,7 @@ async function executeSingleAttack(fighter, element) {
 
 /** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
 function unlockNextStageAndSave() {
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.stageClear, false);
   const nextStage = STAGES.find(st => st.no === currentStageNo + 1);
   if (nextStage && !nextStage.unlocked) {
     nextStage.unlocked = true;
@@ -1228,6 +1269,38 @@ function removeEnemyFromBattle(e) {
   return true;
 }
 
+/**
+ * ボスを倒した/つかまえた直後の共通シーケンス。
+ * 会話があれば先に見せてから、宝箱・ステージクリア処理に進む。
+ * (2026/07/26 追加)
+ */
+function runBossVictorySequence(captured) {
+  const lines = (typeof getBossVictoryLines === 'function') ? getBossVictoryLines(currentStageNo) : null;
+
+  const proceed = () => {
+    let chestSpawned = false;
+    if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
+      spawnChest(0, -3.8, true);
+      chestSpawned = true;
+      showToast(captured
+        ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
+        : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
+    }
+    // まず戦闘画面を閉じてボスの間を歩けるようにする (これをしないと宝箱を取りに行けない)
+    setTimeout(endBattle, 900);
+    // 金の宝箱があるときは、開けるまで長めに猶予をとる(取り忘れ防止)。
+    scheduleBossReturn(chestSpawned ? 15000 : 1800);
+    log('ステージクリア！');
+    unlockNextStageAndSave();
+  };
+
+  if (lines && typeof showDialogueOnce === 'function') {
+    setTimeout(() => showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, proceed), 500);
+  } else {
+    proceed();
+  }
+}
+
 /** 敵を倒したときの共通処理 (経験値・コイン獲得・ステージクリア判定) */
 function handleEnemyDefeated(e) {
   log(`${e.type.name} をたおした！`);
@@ -1250,21 +1323,10 @@ function handleEnemyDefeated(e) {
 
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return; // まだ他の敵が残っている→そのまま戦闘継続
+  if (typeof SFX !== 'undefined') SFX.victory();
 
   if (e.isBoss) {
-    let chestSpawned = false;
-    if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
-      spawnChest(0, -3.8, true);
-      chestSpawned = true;
-      showToast('ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
-    }
-    // まず戦闘画面を閉じてボスの間を歩けるようにする (これをしないと宝箱を取りに行けない)
-    setTimeout(endBattle, 900);
-    // 金の宝箱があるときは、開けるまで長めに猶予をとる(取り忘れ防止)。
-    // 宝箱がない場合は従来どおりすぐ戻る。
-    scheduleBossReturn(chestSpawned ? 15000 : 1800);
-    log('ステージクリア！');
-    unlockNextStageAndSave();
+    runBossVictorySequence(false);
   } else {
     setTimeout(endBattle, 900);
   }
@@ -1282,6 +1344,7 @@ async function executeCapture() {
   // 以前はボスを一切つかまえられず、必ず「たおす」しかできなかったバグを修正)
   if (e.isBoss) chance = Math.min(0.5, chance * BOSS_CATCH_PENALTY);
   log(`ボールをなげた！ (成功率 約${Math.round(chance * 100)}%)`);
+  if (typeof SFX !== 'undefined') SFX.captureThrow();
 
   const flash = document.getElementById('catch-flash');
   flash.style.opacity = '0.6';
@@ -1292,6 +1355,7 @@ async function executeCapture() {
 
   if (Math.random() < chance) {
     log(`やった！ ${e.type.name} をつかまえた！`);
+    if (typeof SFX !== 'undefined') SFX.captureSuccess();
 
     const rolledRarity = rollRarity();
     const captured = {
@@ -1335,24 +1399,17 @@ async function executeCapture() {
 
     const allDefeated = removeEnemyFromBattle(e);
     if (!allDefeated) { await wait(200); return; } // まだ他の敵が残っている→戦闘継続
+    if (typeof SFX !== 'undefined') SFX.victory();
 
     if (e.isBoss) {
       // ボスを捕獲した場合も「たおした」場合と同様にステージクリア扱いにする
-      let chestSpawned = false;
-      if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
-        spawnChest(0, -3.8, true);
-        chestSpawned = true;
-        showToast('ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう');
-      }
-      log('ステージクリア！');
-      unlockNextStageAndSave();
-      setTimeout(endBattle, 900);
-      scheduleBossReturn(chestSpawned ? 15000 : 1800);
+      runBossVictorySequence(true);
     } else {
       setTimeout(endBattle, 900);
     }
   } else {
     log(`あ！ボールから ${e.type.name} が でてしまった…`);
+    if (typeof SFX !== 'undefined') SFX.captureFail();
     await wait(300);
   }
 }

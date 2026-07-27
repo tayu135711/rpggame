@@ -19,6 +19,35 @@ function makeRock(x, z) {
   return rock;
 }
 
+/** 装飾用の木を生成して返す (2026/07/25 追加: ステージ2「森」テーマ用) */
+function makeTree(x, z) {
+  const g = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, flatShading: true, roughness: 0.9 });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 1.1, 7), trunkMat);
+  trunk.position.y = 0.55;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2f, flatShading: true, roughness: 0.85 });
+  const leafColors = [0x2f6b2f, 0x387a38, 0x275c27];
+  for (let i = 0; i < 3; i++) {
+    const s = 0.55 - i * 0.1;
+    const leaf = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55 - i * 0.12, 0.7, 8),
+      new THREE.MeshStandardMaterial({ color: leafColors[i % leafColors.length], flatShading: true, roughness: 0.85 })
+    );
+    leaf.position.y = 1.15 + i * 0.45;
+    leaf.castShadow = true;
+    g.add(leaf);
+  }
+
+  g.position.set(x, 0, z);
+  const scale = 0.9 + Math.random() * 0.4;
+  g.scale.set(scale, scale, scale);
+  g.rotation.y = Math.random() * Math.PI * 2;
+  return g;
+}
+
 /** 宝箱メッシュを生成して返す (大型化: 約二倍サイズ) */
 function buildChest() {
   const g       = new THREE.Group();
@@ -214,6 +243,129 @@ function buildTrainerModel() {
   g.add(brim);
 
   // ウォークアニメ用に参照を保存
+  g.userData.legL      = legL;
+  g.userData.legR      = legR;
+  g.userData.armL      = armL;
+  g.userData.armR      = armR;
+  g.userData.walkPhase = 0;
+
+  return g;
+}
+
+/**
+ * タケオさん (島の案内役NPC。2026/07/26 追加)
+ * 将来ボスになる予定なので、釣り竿と細めの目でさりげなく伏線を仕込んでいる。
+ */
+function buildTakeoNPC() {
+  const g = new THREE.Group();
+  const skin  = new THREE.MeshStandardMaterial({ color: 0xc9895a, flatShading: true });
+  const vest  = new THREE.MeshStandardMaterial({ color: 0xd9722c, flatShading: true });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, flatShading: true });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true });
+
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.5, 8), pants);
+  legL.position.set(-0.17, 0.25, 0); legL.castShadow = true;
+  g.add(legL);
+  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.5, 8), pants);
+  legR.position.set(0.17, 0.25, 0); legR.castShadow = true;
+  g.add(legR);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.5, 0.7, 10), skin);
+  torso.position.y = 0.88; torso.castShadow = true;
+  g.add(torso);
+
+  // はっぴ風のベスト
+  const vestMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.52, 0.72, 10, 1, true, -Math.PI * 0.35, Math.PI * 1.7),
+    vest
+  );
+  vestMesh.position.y = 0.88;
+  g.add(vestMesh);
+
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.58, 8), skin);
+  armL.position.set(-0.52, 0.88, 0); armL.rotation.z = 0.2; armL.castShadow = true;
+  g.add(armL);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), skin);
+  handL.position.set(0, -0.33, 0);
+  armL.add(handL);
+
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.58, 8), skin);
+  armR.position.set(0.52, 0.88, 0); armR.rotation.z = -0.2; armR.castShadow = true;
+  g.add(armR);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), skin);
+  handR.position.set(0, -0.33, 0);
+  armR.add(handR);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.37, 14, 12), skin);
+  head.position.y = 1.5; head.castShadow = true;
+  g.add(head);
+
+  // 太い眉 (意志の強そうな表情)
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a });
+  [-0.14, 0.14].forEach((ex, i) => {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.04), browMat);
+    brow.position.set(ex, 1.6, 0.32);
+    brow.rotation.z = i === 0 ? 0.15 : -0.15;
+    g.add(brow);
+  });
+
+  // 目 (少し細め = どこか含みのある表情。伏線)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.scale.set(1, 0.65, 1);
+    eye.position.set(ex, 1.53, 0.34);
+    g.add(eye);
+  });
+
+  // 口ひげ
+  const mustache = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.045, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x3a2a1a })
+  );
+  mustache.position.set(0, 1.42, 0.35);
+  g.add(mustache);
+
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.06, 0.014, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
+  );
+  mouth.position.set(0, 1.37, 0.34);
+  mouth.rotation.x = Math.PI;
+  g.add(mouth);
+
+  // 麦わら帽子
+  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), hatMat);
+  hatBrim.position.y = 1.78;
+  g.add(hatBrim);
+  const hatTop = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 12), hatMat);
+  hatTop.position.y = 1.94;
+  g.add(hatTop);
+  const hatBand = new THREE.Mesh(
+    new THREE.TorusGeometry(0.32, 0.025, 6, 16),
+    new THREE.MeshStandardMaterial({ color: 0x8a2020 })
+  );
+  hatBand.rotation.x = Math.PI / 2;
+  hatBand.position.y = 1.82;
+  g.add(hatBand);
+
+  // 釣り竿 (さりげない伏線。後にボス化したときの武器モチーフにする想定)
+  const rod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.03, 1.6, 6),
+    new THREE.MeshStandardMaterial({ color: 0x6a4a2a })
+  );
+  rod.position.set(-0.3, 1.3, -0.35);
+  rod.rotation.set(-0.15, 0, 0.5);
+  g.add(rod);
+  const rodLine = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4),
+    new THREE.MeshBasicMaterial({ color: 0xd8d8d8 })
+  );
+  rodLine.position.set(-0.7, 0.9, -0.55);
+  rodLine.rotation.z = 0.5;
+  g.add(rodLine);
+
+  // ウォークアニメ用に参照を保存 (今は待機のみだが、将来歩かせる場合にも使えるように)
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
@@ -569,7 +721,7 @@ function buildMatchaRoll() {
 }
 
 /* ---------------------------------------------------------
-   進化後モデル (Lv.20到達で見た目が強化される)
+   進化後モデル (Lv.30到達で見た目が強化される)
 --------------------------------------------------------- */
 /** 進化演出共通パーツ: 足元に属性カラーの光る輪をつける */
 function addAuraRing(g, color, y, radius) {

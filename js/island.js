@@ -66,16 +66,18 @@ islandScene.add(islandPlaza);
 // 噴水 (広場中央)
 islandScene.add(buildIslandFountain());
 
-// ガチャの建物 (向かって左)
+// ガチャの建物 (向かって左。2026/07/27 修正: 大きすぎたので縮小)
 const islandShop = buildShopBuilding();
+islandShop.scale.set(0.72, 0.72, 0.72);
 islandShop.position.set(-4.3, 0, -1.6);
 islandShop.rotation.y = 0.35;
 islandScene.add(islandShop);
 
 // アイテムショップの建物 (向かって右。2026/07/25 修正: 以前は使われていない
 // 「パーティの建物」だったが、実際の入店はステージ2クリアで解放される
-// どうぐや(きずぐすり販売)として使うことにした)
+// どうぐや(きずぐすり販売)として使うことにした。2026/07/27 修正: こちらも縮小)
 const islandHouse = buildHouseBuilding();
+islandHouse.scale.set(0.72, 0.72, 0.72);
 islandHouse.position.set(4.3, 0, -1.6);
 islandHouse.rotation.y = -0.35;
 islandScene.add(islandHouse);
@@ -155,7 +157,12 @@ function updateTakeoIdle(dt) {
 }
 
 let takeoCooldownUntil = 0;
-/** 近づいたら話しかけられるようにする */
+let takeoHintUntil = 0;
+/**
+ * 近づいたときに自動で話しかけるのではなく、Z/Enterキー(スマホは「はなす」ボタン)を
+ * 押したタイミングで会話を開始する。範囲内にいる間は「Zをおして はなす」ヒントを表示する。
+ * (2026/07/27 変更: 自動発話 → 決定キー起動)
+ */
 function updateTakeoProximity() {
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (performance.now() < takeoCooldownUntil) return;
@@ -164,9 +171,17 @@ function updateTakeoProximity() {
     islandPlayer.position.z - TAKEO_POS.z
   );
   if (dist > 1.7) return;
-  takeoCooldownUntil = performance.now() + 3000;
-  if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
-    showDialogue(getTakeoLines());
+
+  if (keys['z'] || keys['enter']) {
+    takeoCooldownUntil = performance.now() + 900;
+    if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
+      showDialogue(getTakeoLines());
+    }
+    return;
+  }
+  if (performance.now() > takeoHintUntil) {
+    takeoHintUntil = performance.now() + 2200;
+    if (typeof showToast === 'function') showToast('Zをおして はなす');
   }
 }
 
@@ -184,8 +199,8 @@ function resizeIslandCanvas() {
 // 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
 const islandObstacles = [
   { x: 0,    z: 0,    r: 2.05 }, // 噴水
-  { x: -4.3, z: -1.6, r: 1.55 }, // ガチャの建物
-  { x: 4.3,  z: -1.6, r: 1.55 }, // パーティの建物
+  { x: -4.3, z: -1.6, r: 1.15 }, // ガチャの建物 (2026/07/27 修正: 建物縮小に合わせて半径も縮小)
+  { x: 4.3,  z: -1.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
@@ -422,21 +437,104 @@ document.getElementById('btn-open-gacha').addEventListener('click', () => {
 /* ---------------------------------------------------------
    アイテムショップ (どうぐや) — 2026/07/25 追加
    ステージ2クリアで解放。歩いて近づくと自動で入店する。
+   (2026/07/27 変更: モーダルポップアップから専用の画面遷移に変更。
+    新キャラ「スイートポテト」が売り子として立つ)
 --------------------------------------------------------- */
-const itemShopModal  = document.getElementById('item-shop-modal');
-const itemShopListEl = document.getElementById('item-shop-list');
 const ITEM_SHOP_POS  = { x: 4.3, z: -1.6 };
 const POTION_PRICE   = 15;
 let itemShopCooldownUntil = 0;
+const itemShopListEl = document.getElementById('item-shop-list');
+
+/* --- どうぐや専用の3Dシーン (カウンターとスイートポテトNPC) --- */
+const shopCanvas   = document.getElementById('shop-canvas');
+const shopScene    = new THREE.Scene();
+const shopCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
+const shopRenderer = new THREE.WebGLRenderer({ canvas: shopCanvas, antialias: true, alpha: true });
+
+shopScene.add(new THREE.HemisphereLight(0xfff3d8, 0x8a5a3a, 0.9));
+const shopSun = new THREE.DirectionalLight(0xfff0c8, 0.55);
+shopSun.position.set(3, 6, 4);
+shopScene.add(shopSun);
+
+// 床
+const shopFloor = new THREE.Mesh(
+  new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
+  new THREE.MeshStandardMaterial({ color: 0xd8b478, roughness: 1 })
+);
+shopFloor.position.y = -0.1;
+shopScene.add(shopFloor);
+
+// 奥の壁
+const shopBackWall = new THREE.Mesh(
+  new THREE.BoxGeometry(9, 4, 0.3),
+  new THREE.MeshStandardMaterial({ color: 0xf0dcae, roughness: 1 })
+);
+shopBackWall.position.set(0, 1.9, -2.6);
+shopScene.add(shopBackWall);
+
+// 棚に並んだ商品風の箱 (雰囲気づくり)
+[[-3.0, -2.35, 0xe89858], [3.0, -2.35, 0x8ac06a], [-3.4, -2.4, 0xd85a5a]].forEach(([x, z, hex]) => {
+  const crate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.5, 0.5),
+    new THREE.MeshStandardMaterial({ color: hex, roughness: 0.9 })
+  );
+  crate.position.set(x, 0.25, z);
+  shopScene.add(crate);
+});
+
+// カウンター (2026/07/27 修正: スイートポテトをちびキャラ化したのに合わせて低めにし、
+// 顔がしっかり見えるようにした)
+const shopCounter = new THREE.Mesh(
+  new THREE.BoxGeometry(3.4, 0.55, 0.7),
+  new THREE.MeshStandardMaterial({ color: 0xb98452, roughness: 0.9 })
+);
+shopCounter.position.set(0, 0.275, -1.1);
+shopScene.add(shopCounter);
+
+// スイートポテト (売り子NPC。カウンターの奥に立つ)
+const sweetPotatoNPC = buildSweetPotatoNPC();
+sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
+sweetPotatoNPC.position.set(0, 0, -1.75);
+shopScene.add(sweetPotatoNPC);
+
+shopCamera.position.set(0, 1.15, 2.2);
+shopCamera.lookAt(0, 0.78, -1.3);
+
+let sweetPotatoIdleTime = 0;
+/** スイートポテトの待機アニメ (ゆらゆら+たまに手を振るような動き) */
+function updateSweetPotatoIdle(dt) {
+  sweetPotatoIdleTime += dt;
+  sweetPotatoNPC.position.y = Math.max(0, Math.sin(sweetPotatoIdleTime * 1.4)) * 0.04;
+  if (sweetPotatoNPC.userData.armR) {
+    sweetPotatoNPC.userData.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.1) * 0.12;
+  }
+}
+
+function resizeShopCanvas() {
+  const w = shopCanvas.clientWidth  || 400;
+  const h = shopCanvas.clientHeight || 400;
+  shopRenderer.setSize(w, h, false);
+  shopCamera.aspect = w / h;
+  shopCamera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizeShopCanvas);
+
+const shopScreenEl   = document.getElementById('shop-screen');
+const shopDialogueEl = document.getElementById('shop-dialogue');
+const SWEET_POTATO_LINES = [
+  'いらっしゃい！ここは なんでも屋の スイートポテトの お店だよ！',
+  'きずぐすり、いる？たびの おともに どうぞ！',
+  'また きてね〜！',
+];
 
 function updateItemShopProximity() {
-  if (itemShopModal.style.display === 'flex') return;
+  if (shopScreenEl.style.display === 'block') return;
   if (performance.now() < itemShopCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - ITEM_SHOP_POS.x,
     islandPlayer.position.z - ITEM_SHOP_POS.z
   );
-  if (dist > 2.3) return;
+  if (dist > 1.9) return;
 
   if (isItemShopUnlocked()) {
     openItemShop();
@@ -461,25 +559,40 @@ function renderItemShopList() {
 }
 
 function buyPotion() {
-  if (coins < POTION_PRICE) { showToast('コインが たりないよ！'); return; }
+  if (coins < POTION_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
   coins -= POTION_PRICE;
   if (typeof consumables !== 'undefined') consumables.potion++;
   updateCurrencyUI();
   showToast('きずぐすりを 買った！');
+  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！だいじに つかってね！';
   renderItemShopList();
 }
 
 function openItemShop() {
+  document.getElementById('island-overlay').style.display = 'none';
+  shopScreenEl.style.display = 'block';
+  resizeShopCanvas();
   renderItemShopList();
-  itemShopModal.style.display = 'flex';
+  shopDialogueEl.textContent = SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)];
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
 }
 
-document.getElementById('btn-item-shop-close').addEventListener('click', () => {
-  itemShopModal.style.display = 'none';
+function closeItemShop() {
+  shopScreenEl.style.display = 'none';
+  document.getElementById('island-overlay').style.display = 'block';
   itemShopCooldownUntil = performance.now() + 1500; // 閉じた直後に再入店しないように
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
-});
+}
+document.getElementById('btn-shop-exit').addEventListener('click', closeItemShop);
+
+window.shopRenderer = shopRenderer;
+window.shopScene    = shopScene;
+window.shopCamera   = shopCamera;
+window.updateSweetPotatoIdle = updateSweetPotatoIdle;
 
 document.getElementById('btn-gacha-close').addEventListener('click', () => {
   gachaModal.style.display = 'none';

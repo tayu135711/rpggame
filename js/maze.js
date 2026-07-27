@@ -793,13 +793,17 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
 
 function spawnBoss(x, z, enemyTypeIdx = 1) {
   const baseType = ENEMY_TYPES[enemyTypeIdx];
+  // 2026/07/27 修正: 「ボスがでかすぎず、弱すぎる」との声を受けて強化。
+  // HP 3倍→4.5倍、攻撃力1.8倍→2.4倍、battleScale 1.4→1.9、フィールド上の見た目も1.6→2.1に拡大。
+  // battleScale を上げると、battle.js側の updateIdleCameraForEnemyCount() が
+  // 自動でカメラを追加で引いてくれるので、画面からはみ出す心配はない。
   const bossType = Object.assign({}, baseType, {
-    baseHp:      baseType.baseHp * 3,
-    atk:         Math.round(baseType.atk * 1.8),
-    battleScale: 1.4,
+    baseHp:      Math.round(baseType.baseHp * 4.5),
+    atk:         Math.round(baseType.atk * 2.4),
+    battleScale: 1.9,
   });
   const mesh = baseType.build();
-  mesh.scale.set(1.6, 1.6, 1.6);
+  mesh.scale.set(2.1, 2.1, 2.1);
   mesh.position.set(x, 0, z);
   scene.add(mesh);
 

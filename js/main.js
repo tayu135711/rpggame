@@ -150,10 +150,16 @@ function animate() {
   }
 
   const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
+  const shopVisible   = document.getElementById('shop-screen')?.style.display === 'block';
   if (islandVisible) {
     // 島マップ
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
     window.islandRenderer?.render(window.islandScene, window.islandCamera);
+
+  } else if (shopVisible) {
+    // どうぐや (2026/07/27 追加: 画面遷移した専用シーン)
+    if (typeof window.updateSweetPotatoIdle === 'function') window.updateSweetPotatoIdle(dt);
+    window.shopRenderer?.render(window.shopScene, window.shopCamera);
 
   } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen) {
     // ゲート/宝箱/会話の確認ダイアログ表示中は操作を止める(演出・カメラはそのまま)

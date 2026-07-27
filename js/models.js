@@ -385,6 +385,127 @@ function buildTakeoNPC() {
 }
 
 /**
+ * スイートポテト (どうぐやの売り子NPC。2026/07/27 追加。今後の重要人物候補なので
+ * 最上級にかわいいデザインにしている: 頭でっかちのちび体型・大きなキラキラ目・
+ * 赤いほっぺ・リボン付き)
+ * さつまいもモチーフ: 紫の丸っこい胴体+葉っぱの髪+前掛け。
+ * どうぐや画面遷移でカウンターの奥に立たせて使う。
+ */
+function buildSweetPotatoNPC() {
+  const g = new THREE.Group();
+  const skin   = new THREE.MeshStandardMaterial({ color: 0x9a5cae, flatShading: true }); // さつまいもの皮 (少し明るめの紫)
+  const belly  = new THREE.MeshStandardMaterial({ color: 0xffe3ae, flatShading: true }); // 中の黄色い部分(お腹)
+  const blush  = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 }); // ほっぺの赤み
+  const leaf   = new THREE.MeshStandardMaterial({ color: 0x6fc95a, flatShading: true }); // 葉っぱ
+  const apron  = new THREE.MeshStandardMaterial({ color: 0xfff6e6, flatShading: true });
+  const ribbon = new THREE.MeshStandardMaterial({ color: 0xe8506a, flatShading: true });
+
+  // 胴体 (ちび体型: 頭でっかちにするため小さめの丸い胴体にする)
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), skin);
+  torso.scale.set(1, 0.92, 0.95);
+  torso.position.y = 0.42; torso.castShadow = true;
+  g.add(torso);
+
+  // 前掛け (売り子らしさ)
+  const apronMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.27, 0.4, 10, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
+    apron
+  );
+  apronMesh.position.set(0, 0.36, 0.03);
+  g.add(apronMesh);
+
+  // お腹の黄色いのぞき (さつまいもを切った断面のイメージ)
+  const bellyPatch = new THREE.Mesh(new THREE.CircleGeometry(0.1, 12), belly);
+  bellyPatch.position.set(0, 0.5, 0.29);
+  g.add(bellyPatch);
+
+  // 短い手足 (ちびキャラなのでごく短く)
+  const legL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  legL.position.set(-0.15, 0.1, 0.04); g.add(legL);
+  const legR = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  legR.position.set(0.15, 0.1, 0.04); g.add(legR);
+
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), skin);
+  armL.position.set(-0.33, 0.46, 0); armL.rotation.z = 0.4; armL.castShadow = true;
+  g.add(armL);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  handL.position.set(0, -0.17, 0);
+  armL.add(handL);
+
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), skin);
+  armR.position.set(0.33, 0.46, 0); armR.rotation.z = -0.4; armR.castShadow = true;
+  g.add(armR);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  handR.position.set(0, -0.17, 0);
+  armR.add(handR);
+
+  // 頭 (ちび体型の主役。胴体よりひとまわり以上大きくして「頭でっかち」に)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 14), skin);
+  head.position.y = 1.02; head.castShadow = true;
+  g.add(head);
+
+  // ほっぺの赤み (かわいさの決め手。半透明のピンクを頬に重ねる)
+  [-0.3, 0.3].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), blush);
+    cheek.position.set(ex, 0.95, 0.375);
+    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+    g.add(cheek);
+  });
+
+  // 目 (大きくまん丸のキラキラ目 + ハイライトで一番かわいいレベルに)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.17, 0.17].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
+    eye.position.set(ex, 1.0, 0.4);
+    g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.025, 1.03, 0.46);
+    g.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 6), highlightMat);
+    hl2.position.set(ex - 0.02, 0.97, 0.46);
+    g.add(hl2);
+  });
+
+  // 口 (小さくにっこり)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.04, 0.011, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
+  );
+  mouth.position.set(0, 0.89, 0.42);
+  mouth.rotation.x = Math.PI;
+  g.add(mouth);
+
+  // 葉っぱの髪 (頭のてっぺんから3枚。かわいく小さめに)
+  [-0.16, 0, 0.16].forEach((ex, i) => {
+    const leafMesh = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), leaf);
+    leafMesh.position.set(ex, 1.36 + (i === 1 ? 0.03 : 0), 0.05);
+    leafMesh.rotation.z = ex * -1.0;
+    leafMesh.rotation.x = -0.2;
+    g.add(leafMesh);
+  });
+
+  // リボン (葉っぱの根元。重要キャラらしいワンポイント)
+  const ribbonCenter = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), ribbon);
+  ribbonCenter.position.set(-0.22, 1.28, 0.16);
+  g.add(ribbonCenter);
+  [-1, 1].forEach(side => {
+    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.1, 6), ribbon);
+    wing.position.set(-0.22 + side * 0.08, 1.28, 0.16);
+    wing.rotation.z = side * 1.0;
+    g.add(wing);
+  });
+
+  g.userData.legL      = legL;
+  g.userData.legR      = legR;
+  g.userData.armL      = armL;
+  g.userData.armR      = armR;
+  g.userData.walkPhase = 0;
+
+  return g;
+}
+
+/**
  * 歩行アニメーション更新 (毎フレーム呼び出す)
  * @param {THREE.Group} group
  * @param {number} dt - デルタ秒

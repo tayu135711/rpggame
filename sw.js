@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -21,6 +21,8 @@ const PRECACHE_URLS = [
   './manifest.json',
   './css/style.css',
   './js/config.js',
+  './js/audio.js',
+  './js/story.js',
   './js/models.js',
   './js/maze.js',
   './js/party.js',
@@ -32,6 +34,7 @@ const PRECACHE_URLS = [
   './icons/icon-512.png',
   './icons/icon-192-maskable.png',
   './icons/icon-512-maskable.png',
+  './icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {

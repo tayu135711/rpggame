@@ -182,10 +182,29 @@ function buildEncounterGroup(seedEnemy) {
 /* ---------------------------------------------------------
    バトルモデル配置
 --------------------------------------------------------- */
+/**
+ * バトル用の3Dモデルをシーンから取り除く。
+ * (2026/07/27 修正: 以前はscene.removeするだけでジオメトリ/マテリアルを
+ *  disposeしておらず、戦闘のたびにGPUメモリが解放されずに増え続けていた。
+ *  長時間プレイすると徐々に重くなる/クラッシュする原因になり得るため修正)
+ */
+function disposeModel(m) {
+  if (!m) return;
+  m.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(mat => {
+        if (mat.map) mat.map.dispose();
+        mat.dispose();
+      });
+    }
+  });
+}
+
 function clearBattleModels() {
-  allyModels.forEach(m => battleScene.remove(m));
+  allyModels.forEach(m => { battleScene.remove(m); disposeModel(m); });
   allyModels = [];
-  enemyBattleModels.forEach(m => { if (m) battleScene.remove(m); });
+  enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
   enemyBattleModels = [];
 }
 
@@ -224,7 +243,7 @@ function placeBattleModels() {
     m.userData.baseScale = scale;
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
-    m.visible            = false; // 待機中は敵だけを映す。行動時に showAllyModel() で表示する
+    m.visible            = true; // 2026/07/27 変更: 常に全員表示。行動中の子は showAllyModel() で強調表示する
     ensureModelArmNodes(m);
     battleScene.add(m);
     allyModels.push(m);
@@ -349,24 +368,31 @@ function variantForMotion(motionType) {
  * 敵の人数に応じてIDLEカメラの位置を調整する (2026/07/26 修正)
  * 以前は敵が1体のときの近距離(z:0.6)のまま固定されていたため、
  * 2〜3体並んだときに画面の端が切れるほど近すぎる問題があった。
+ * (2026/07/27 修正: ボスなど battleScale が大きい敵は、1体でも
+ *  近距離カメラだと画面からはみ出るほど大きく映ってしまっていたため、
+ *  敵の大きさ分だけ追加でカメラを引くようにした)
  */
-function updateIdleCameraForEnemyCount(enemyCount, allyCount = null) {
+function updateIdleCameraForEnemyCount(enemyCount, allyCount = null, maxEnemyScale = 1) {
   // allyCount を省略した場合は現在のパーティから取得
   if (allyCount === null) allyCount = (typeof getAllFighters === 'function') ? getAllFighters().length : 1;
 
   // 両側に表示する必要がある幅を見積もる (おおよその基準)
   const totalSpread = Math.max(enemyCount, allyCount);
 
+  // 敵の大きさ(battleScale)による追加の引き量。等倍(1.0)なら0、ボス(1.4)なら+0.8前後、
+  // それ以上の巨大な敵にも比例して対応できるようにしておく。
+  const sizePullback = Math.max(0, maxEnemyScale - 1) * 2.0;
+
   // 敵・味方の数に応じてZを後退させ、Yを少し高めにする
   if (totalSpread >= 3) {
-    BATTLE_CAM_IDLE_POS.set(0, 2.4, 3.2);
+    BATTLE_CAM_IDLE_POS.set(0, 2.4 + sizePullback * 0.3, 3.2 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.15, -2.6);
   } else if (totalSpread === 2) {
-    BATTLE_CAM_IDLE_POS.set(0, 2.15, 2.1);
+    BATTLE_CAM_IDLE_POS.set(0, 2.15 + sizePullback * 0.3, 2.1 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.1, -2.3);
   } else {
-    BATTLE_CAM_IDLE_POS.set(0, 1.75, 0.6);
-    BATTLE_CAM_IDLE_LOOK.set(0, 1.05, -1.6);
+    BATTLE_CAM_IDLE_POS.set(0, 1.75 + sizePullback * 0.4, 0.6 + sizePullback);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.05 + sizePullback * 0.15, -1.6 - sizePullback * 0.3);
   }
 }
 
@@ -378,13 +404,39 @@ function setBattleCameraMode(mode) {
   battleCameraMode = mode;
 }
 
-/** 行動中のキャラだけをその場に表示し、それ以外は隠す (敵は常に表示) */
-function showAllyModel(fighter, show) {
+/**
+ * 味方は常時表示のまま、指定したキャラだけ手前に踏み出して強調表示する。
+ * それ以外は待機ポーズ(定位置・等身大)に戻す。
+ * (2026/07/27 変更: 以前は行動中の子だけ表示/他は非表示だったが、
+ *  常にパーティ全員が見えるようにしてほしいという要望を受けて変更)
+ * @param {object}  fighter
+ * @param {boolean} show - falseの場合は誰も強調せず全員を待機ポーズに戻す
+ */
+function showAllyModel(fighter, show = true) {
+  resetAllAllyPoses();
+  if (!show || !fighter) return;
   const m = findModelFor(fighter);
-  if (m) m.visible = show;
+  if (!m) return;
+  const base = m.userData.baseScale || 0.6;
+  const highlightScale = base * 1.18;
+  m.scale.set(highlightScale, highlightScale, highlightScale);
+  m.position.z = (m.userData.baseZ ?? 1.4) + 0.55; // 手前に踏み出す
+  m.userData.highlighted = true;
+}
+
+/** 全員を待機ポーズ(等身大・定位置)に戻す。表示状態そのものは変えない(常時表示) */
+function resetAllAllyPoses() {
+  allyModels.forEach(m => {
+    const s = m.userData.baseScale || 0.6;
+    m.scale.set(s, s, s);
+    if (m.userData.baseX !== undefined) m.position.x = m.userData.baseX;
+    if (m.userData.baseZ !== undefined) m.position.z = m.userData.baseZ;
+    m.visible = true;
+    m.userData.highlighted = false;
+  });
 }
 function hideAllAllyModels() {
-  allyModels.forEach(m => { m.visible = false; });
+  resetAllAllyPoses();
 }
 
 let camShakeUntil = 0;
@@ -1092,7 +1144,8 @@ function actuallyStartBattle(enemy) {
   // 背景更新
   updateBattleBackground();
   
-  updateIdleCameraForEnemyCount(battleState.enemies.length, getAllFighters().length);
+  const maxEnemyScale = Math.max(1, ...battleState.enemies.map(e => e.type.battleScale || 1));
+  updateIdleCameraForEnemyCount(battleState.enemies.length, getAllFighters().length, maxEnemyScale);
   placeBattleModels();
   // 最初のコマンド選択時は全員が映るようにカメラを引いて表示する
   battleJustStarted = true;
@@ -1616,13 +1669,13 @@ function unlockNextStageAndSave() {
  */
 function removeEnemyFromBattle(e) {
   e.alive = false;
-  if (e.mesh) { try { scene.remove(e.mesh); } catch (err) { /* noop */ } }
+  if (e.mesh) { try { scene.remove(e.mesh); disposeModel(e.mesh); } catch (err) { /* noop */ } }
 
   const idx = battleState.enemies.indexOf(e);
   if (idx !== -1) {
     battleState.enemies.splice(idx, 1);
     const m = enemyBattleModels[idx];
-    if (m) battleScene.remove(m);
+    if (m) { battleScene.remove(m); disposeModel(m); }
     enemyBattleModels.splice(idx, 1);
   }
   if (battleState.targetIdx >= battleState.enemies.length) {
@@ -1647,7 +1700,10 @@ function runBossVictorySequence(captured) {
   const proceed = () => {
     let chestSpawned = false;
     if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
-      spawnChest(0, -3.8, true);
+      // 2026/07/27 修正: 以前は (0, -3.8) 固定で、戦闘開始位置(プレイヤーの目の前)に
+      // かなり近く、出現と同時に「あけますか？」が出てすぐ開いてしまっていた。
+      // ボスがいた場所(0, -6)のさらに奥に出すことで、歩いて取りに行く距離を確保する。
+      spawnChest(0, -8, true);
       chestSpawned = true;
       showToast(captured
         ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
@@ -1855,6 +1911,16 @@ btnRun.addEventListener('click', async () => {
     return;
   }
 
+  // にげるはパーティ全体の決断として扱う。まだ選んでいない仲間の選択はスキップし、
+  // すでに選ばれていた仲間の行動もキャンセルして、1回のロールで全員の運命を決める。
+  // (2026/07/27 修正: 以前は選んだ本人だけの判定になっていて、失敗しても他の
+  //  仲間はそのまま行動を選び続けられ、「一人だけ勝手ににげようとした」ように
+  //  見えてしまっていた)
+  turnQueue      = [];
+  pendingActions = [];
+  queuedFighters = [];
+  activeFighter  = null;
+
   // 逃走成功確率の計算。敵の強さ(HP/攻撃力/逃走耐性)を反映し、
   // 弱い敵は逃げやすく、強い敵はほぼ逃げられないようにする。
   const partyLevels = getAllFighters().map(f => f.level || 1);
@@ -1864,7 +1930,7 @@ btnRun.addEventListener('click', async () => {
   let runChance = 0.82 - resistance * 0.78 + (maxPartyLevel - enemyLevel) * 0.018;
   runChance = Math.max(0.04, Math.min(0.88, runChance));
 
-  log(`にげだそうと している… (成功率: 約${Math.round(runChance * 100)}%)`);
+  log(`パーティ全員で にげだそうと している… (成功率: 約${Math.round(runChance * 100)}%)`);
   await wait(800);
   if (!battleState) return;
 
@@ -1877,10 +1943,11 @@ btnRun.addEventListener('click', async () => {
       endBattle();
     }, 800);
   } else {
-    log('にげられなかった！');
+    log('にげられなかった！ このラウンドは なにもできない…');
     await wait(1000);
     if (!battleState) return;
-    // 逃走失敗時はそのキャラのターン行動を消費し、次のアクターへ
-    nextActor();
+    // 逃走失敗: パーティの行動はすべて無駄になり、敵だけがこのラウンド行動する
+    // (pendingActionsは既に空にしてあるので、resolveRound()は敵の行動だけを実行する)
+    await resolveRound();
   }
 });

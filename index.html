@@ -282,12 +282,16 @@
      アイテムショップモーダル (2026/07/25 追加)
      もうひとつの家: ステージ2クリアで解放され、コインできずぐすりを買える
 ======================================================== -->
-<div id="item-shop-modal">
-  <div id="item-shop-box" class="tag-panel">
-    <div class="modal-title display">どうぐや</div>
-    <div id="item-shop-list"></div>
-    <button class="btn" id="btn-item-shop-close">とじる</button>
+<div id="shop-screen">
+  <div id="shop-canvas-wrap">
+    <canvas id="shop-canvas"></canvas>
   </div>
+  <div id="shop-title" class="tag-panel display">どうぐや</div>
+  <div id="shop-dialogue" class="tag-panel"></div>
+  <div id="shop-list-panel" class="tag-panel">
+    <div id="item-shop-list"></div>
+  </div>
+  <button class="btn" id="btn-shop-exit">でる</button>
 </div>
 
 <!-- ========================================================
@@ -337,6 +341,10 @@
     <button class="dpad-btn dpad-right" data-key="d">▶</button>
     <button class="dpad-btn dpad-down"  data-key="s">▼</button>
   </div>
+</div>
+<!-- スマホ向け「はなす/しらべる」ボタン (2026/07/27 追加。NPC会話・迷路の隠し要素の決定キー(z)に相当) -->
+<div id="mobile-action">
+  <button class="dpad-btn action-btn" data-key="z">はなす</button>
 </div>
 
 <!-- ========================================================

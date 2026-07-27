@@ -476,17 +476,25 @@ html, body {
   box-shadow: 3px 3px 0 var(--ink);
 }
 
-/* コマンドボタン: 丸型 */
+/* コマンドボタン: 丸型 / 主ボタンは横長ピル型に見せる */
 .btn.cmd {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   justify-content: center;
-  font-size: 11px;
-  flex-direction: column;
+  font-size: 14px;
+  flex-direction: row;
   box-shadow: 2px 2px 0 var(--ink);
+  padding: 12px 18px;
+  border-radius: 14px;
+  min-width: 140px;
+  height: 56px;
+  background: linear-gradient(180deg, #dff4fb, #bfeefb);
+  color: #11506b;
+  font-weight: 900;
 }
 
+/* 小さな丸いボタン (例: アイテム / キャプチャ等) は例外で .round を維持 */
 .btn.cmd.round {
   width: 60px;
   height: 60px;
@@ -498,8 +506,10 @@ html, body {
 }
 
 .btn.cmd .cmd-icon {
-  margin-bottom: 1px;
+  margin-bottom: 0;
+  font-size: 18px;
 }
+
 
 /* 属性攻撃ボタンの個別背景 */
 .btn.fire-btn    { background: var(--fire); }
@@ -518,6 +528,29 @@ html, body {
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
 /* コマンドキュー UI (画面右上にフロート表示) */
+
+/* 戻るボタンの調整 */
+#btn-cmd-back {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+#btn-cmd-back .cmd-icon { font-size: 12px; }
+
+/* コマンドキューの積み重ね表示（queued-stack） */
+#queued-stack { display:flex; gap:6px; align-items:center; }
+.queued-chips {
+  width: 30px; height:30px; border-radius:6px; display:flex; align-items:center; justify-content:center;
+  font-weight:800; color:#fff; box-shadow: 2px 2px 0 var(--ink); border:2px solid var(--ink);
+  background: rgba(20,15,20,0.85);
+}
+
 #battle-queue-wrap {
   position: absolute;
   top: 46px;
@@ -569,6 +602,53 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Ally card / battle bottom UI */
+#ally-hp-list { display:flex; gap:8px; justify-content:center; align-items:flex-end; padding:6px 10px; }
+.ally-card {
+  background: linear-gradient(180deg, rgba(12,10,12,0.92), rgba(36,26,26,0.92));
+  color: #fff;
+  border: 2px solid rgba(20,15,20,0.9);
+  width: 120px;
+  min-width: 120px;
+  border-radius: 10px;
+  padding: 6px 8px;
+  display:flex;
+  gap:8px;
+  align-items:center;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.ally-card.fainted { opacity: 0.45; }
+.ally-card.active { background: linear-gradient(180deg,#fff8d9,#fff2b2); color: var(--ink); border-color: #d8b34a; transform: translateY(-6px); position: relative; }
+/* little red arrow indicator like the reference image */
+.ally-card.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  bottom: -8px;
+  width: 0; height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 8px solid #d84a3a; /* red arrow */
+  filter: drop-shadow(0 1px 0 rgba(0,0,0,0.25));
+}
+
+.ally-card-left { display:flex; flex-direction:column; align-items:center; gap:4px; }
+.ally-card-icon-wrap { width:44px; height:44px; background: #fff; border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:2px solid var(--ink); }
+.ally-card-icon { width:36px; height:36px; object-fit:contain; }
+.ally-card-body { flex:1; display:flex; flex-direction:column; gap:4px; }
+.ally-card-name { font-weight:900; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hp-row { display:flex; gap:6px; align-items:center; }
+.hp-num { font-size:11px; font-weight:800; min-width:56px; text-align:right; }
+.hpbar-outer.small { height:8px; background:#1b1b1b; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); flex:1; }
+.hpbar-inner { height:100%; background:#4fd05c; transition:width 0.25s; }
+.hpbar-inner.low { background: var(--gold); }
+.hpbar-inner.critical { background: var(--red); }
+.ap-row { display:flex; gap:6px; align-items:center; }
+.ap-label { font-size:11px; font-weight:800; opacity:0.85; }
+.ap-bar-outer { width:70px; height:8px; background:#111; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); }
+.ap-inner { height:100%; background:#3fb8ff; transition:width 0.25s; }
+.ap-val { font-weight:900; font-size:12px; min-width:20px; text-align:right; }
 
 /* EXPバー & 属性表示 */
 .expbar-outer {

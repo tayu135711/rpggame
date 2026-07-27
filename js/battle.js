@@ -189,6 +189,21 @@ function clearBattleModels() {
   enemyBattleModels = [];
 }
 
+function ensureModelArmNodes(m) {
+  if (!m) return;
+  if (!m.userData) m.userData = {};
+  try {
+    if (!m.userData.armL) {
+      const aL = new THREE.Object3D(); aL.name = 'armL'; aL.position.set(0, 0.5, 0);
+      m.add(aL); m.userData.armL = aL;
+    }
+    if (!m.userData.armR) {
+      const aR = new THREE.Object3D(); aR.name = 'armR'; aR.position.set(0, 0.5, 0);
+      m.add(aR); m.userData.armR = aR;
+    }
+  } catch (e) { /* noop */ }
+}
+
 function placeBattleModels() {
   clearBattleModels();
   const fighters = getAllFighters();
@@ -210,6 +225,7 @@ function placeBattleModels() {
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
     m.visible            = false; // 待機中は敵だけを映す。行動時に showAllyModel() で表示する
+    ensureModelArmNodes(m);
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -227,6 +243,7 @@ function placeBattleModels() {
     m.userData.baseScale = bScale;
     m.userData.baseX     = pos.x;
     m.userData.baseZ     = pos.z;
+    ensureModelArmNodes(m);
     battleScene.add(m);
     enemyBattleModels.push(m);
   });
@@ -314,6 +331,19 @@ const BATTLE_CAM_ACTION_LOOK_CLOSE= battleCameraLookAt.clone().add(new THREE.Vec
 const BATTLE_CAM_ACTION_POS_MED   = battleCameraBase.clone().add(new THREE.Vector3(0, 0.1, 0.6));
 const BATTLE_CAM_ACTION_LOOK_MED  = battleCameraLookAt.clone().add(new THREE.Vector3(0, 0, 0.1));
 let battleActionVariant = 'default'; // 'default' | 'wide' | 'close' | 'medium' — 更新時に参照される
+
+/**
+ * モーションタイプからカメラバリアントを決めるユーティリティ
+ * @param {string} motionType - 'normal'|'spin'|'jump'|'bodyslam' など
+ */
+function variantForMotion(motionType) {
+  switch (motionType) {
+    case 'spin': return 'wide';
+    case 'bodyslam': return 'close';
+    case 'jump': return 'medium';
+    default: return 'default';
+  }
+}
 
 /**
  * 敵の人数に応じてIDLEカメラの位置を調整する (2026/07/26 修正)
@@ -427,47 +457,87 @@ const ELEMENT_EFFECT_COLORS = {
   fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066,
 };
 
-function spawnElementEffect(targetMesh, element) {
+function spawnElementEffect(targetMesh, element, opts = {}) {
   if (!targetMesh || !element) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
   const group = new THREE.Group();
-  const count = element === 'nature' ? 9 : element === 'water' ? 12 : 10;
+  const skillBoost = opts.skill ? 1.8 : 1.0;
+  const count = opts.skill ? (element === 'nature' ? 18 : element === 'water' ? 22 : 18)
+                          : (element === 'nature' ? 9 : element === 'water' ? 12 : 10);
 
   for (let i = 0; i < count; i++) {
     let geo;
-    if (element === 'fire')        geo = new THREE.ConeGeometry(0.05 + Math.random() * 0.04, 0.2 + Math.random() * 0.14, 6);
-    else if (element === 'water')  geo = new THREE.SphereGeometry(0.045 + Math.random() * 0.035, 6, 6);
-    else if (element === 'nature') geo = new THREE.BoxGeometry(0.09, 0.09, 0.015);
-    else if (element === 'dark')   geo = new THREE.OctahedronGeometry(0.07);
-    else                           geo = new THREE.SphereGeometry(0.045, 6, 6); // light
+    if (element === 'fire')        geo = new THREE.ConeGeometry((0.05 + Math.random() * 0.04) * skillBoost, (0.2 + Math.random() * 0.14) * skillBoost, 6);
+    else if (element === 'water')  geo = new THREE.SphereGeometry((0.045 + Math.random() * 0.035) * skillBoost, 6, 6);
+    else if (element === 'nature') geo = new THREE.BoxGeometry(0.09 * skillBoost, 0.09 * skillBoost, 0.015 * skillBoost);
+    else if (element === 'dark')   geo = new THREE.OctahedronGeometry(0.07 * skillBoost);
+    else                           geo = new THREE.SphereGeometry(0.045 * skillBoost, 6, 6); // light
 
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
     const p = new THREE.Mesh(geo, mat);
     const angle  = Math.random() * Math.PI * 2;
-    const radius = Math.random() * 0.45;
-    p.position.set(Math.cos(angle) * radius, Math.random() * 0.4, Math.sin(angle) * radius * 0.4);
+    const radius = Math.random() * (0.45 * skillBoost);
+    p.position.set(Math.cos(angle) * radius, Math.random() * (0.4 * skillBoost), Math.sin(angle) * radius * 0.4);
     p.userData.vel = {
-      x: Math.cos(angle) * (0.3 + Math.random() * 0.3),
-      y: 1.1 + Math.random() * 0.9,
-      z: Math.sin(angle) * (0.2 + Math.random() * 0.2),
+      x: Math.cos(angle) * (0.3 + Math.random() * 0.3) * (0.9 + 0.4 * skillBoost),
+      y: (1.1 + Math.random() * 0.9) * (0.9 + 0.4 * skillBoost),
+      z: Math.sin(angle) * (0.2 + Math.random() * 0.2) * (0.9 + 0.4 * skillBoost),
     };
     group.add(p);
   }
 
   group.position.copy(targetMesh.position);
-  group.position.y += 0.15;
+  group.position.y += opts.offsetY || 0.15;
   battleScene.add(group);
 
+  // スキル演出用の追加エフェクト: 火なら火球の余韻、海なら波のリング
+  if (opts.skill) {
+    if (element === 'fire') {
+      const ringGeo = new THREE.RingGeometry(0.2, 0.4, 32);
+      const ringMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.copy(targetMesh.position);
+      ring.position.y += 0.06;
+      battleScene.add(ring);
+      // ringアニメ
+      const ringStart = performance.now();
+      (function animateRing() {
+        const rt = (performance.now() - ringStart) / 420;
+        if (rt >= 1) { try { battleScene.remove(ring); } catch (e) {} ; return; }
+        ring.scale.set(1 + rt * 1.6, 1 + rt * 1.6, 1);
+        ring.material.opacity = 0.45 * (1 - rt);
+        requestAnimationFrame(animateRing);
+      })();
+    } else if (element === 'water') {
+      const rippleGeo = new THREE.RingGeometry(0.08, 0.2, 32);
+      const rippleMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
+      const ripple = new THREE.Mesh(rippleGeo, rippleMat);
+      ripple.rotation.x = -Math.PI / 2;
+      ripple.position.copy(targetMesh.position);
+      ripple.position.y += 0.02;
+      battleScene.add(ripple);
+      const rStart = performance.now();
+      (function animateRipple() {
+        const rt = (performance.now() - rStart) / 520;
+        if (rt >= 1) { try { battleScene.remove(ripple); } catch (e) {} ; return; }
+        ripple.scale.set(1 + rt * 2.4, 1 + rt * 2.4, 1);
+        ripple.material.opacity = 0.42 * (1 - rt);
+        requestAnimationFrame(animateRipple);
+      })();
+    }
+  }
+
   const start    = performance.now();
-  const duration = 550;
+  const duration = opts.skill ? 720 : 550;
   (function animateEffect() {
     const t = (performance.now() - start) / duration;
-    if (t >= 1) { battleScene.remove(group); return; }
+    if (t >= 1) { try { battleScene.remove(group); } catch (e) {} ; return; }
     group.children.forEach(p => {
       p.position.x += p.userData.vel.x * 0.016;
       p.position.y += p.userData.vel.y * 0.016;
       p.position.z += p.userData.vel.z * 0.016;
-      p.userData.vel.y -= 0.045; // 重力
+      p.userData.vel.y -= 0.05; // 重力
       p.rotation.x += 0.2; p.rotation.y += 0.15;
       p.material.opacity = 0.95 * (1 - t);
     });
@@ -493,19 +563,25 @@ function triggerEnemyEnterAnimation() {
 /* ---------------------------------------------------------
    アタックモーション
 --------------------------------------------------------- */
-function triggerAttackMotion(mesh, dir, type = 'normal') {
+function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
   if (!mesh) return;
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
+  const duration = type === 'bodyslam' ? 1800 : type === 'spin' ? 1450 : type === 'jump' ? 1350 : 1150;
   mesh.userData.atkAnim = {
     start:    performance.now(),
-    duration: type === 'bodyslam' ? 1800 : type === 'spin' ? 1450 : type === 'jump' ? 1350 : 1150,
+    duration,
     dir,
     type,
     baseX: bx,
     baseZ: bz,
     baseY: mesh.position.y,
+    meta: meta || {},
   };
+
+  // モーションに合わせてカメラバリアントを変更（演出用）
+  battleActionVariant = variantForMotion(type);
+  // 他のアニメが終わるまで action モードを維持（呼び出し側で setBattleCameraMode('action') すること）
 }
 
 function triggerHitReaction(mesh, opts) {
@@ -579,10 +655,35 @@ function updateAttackMotions() {
             mesh.userData.armR.rotation.x = -swing * 0.9;
             mesh.userData.armL.rotation.x = -swing * 0.45;
           }
+
+          // 属性ごとの追加ポーズ (例: 火はより大きく振りかぶる、水はためて跳ぶ)
+          if (a.meta && a.meta.element) {
+            const el = a.meta.element;
+            if (el === 'fire') {
+              // 火属性は腕をより大きく振りかぶらせる
+              mesh.userData.armR.rotation.x *= 1.25;
+              mesh.userData.armL.rotation.x *= 1.15;
+            } else if (el === 'water') {
+              // 水属性は両腕を抱えるようにためてから跳ぶ
+              mesh.userData.armL.rotation.x -= Math.sin(t * Math.PI) * 0.12;
+              mesh.userData.armR.rotation.x -= Math.sin(t * Math.PI) * 0.12;
+            } else if (el === 'nature') {
+              mesh.userData.armL.rotation.z += Math.sin(t * Math.PI) * 0.06;
+              mesh.userData.armR.rotation.z -= Math.sin(t * Math.PI) * 0.06;
+            }
+          }
         } catch (e) {
           // 何かのモデルでarmノードが違う構成でも落ちないよう防御
         }
       }
+
+      // 属性のため演出エフェクトを攻撃者の身体で発生させる(一度だけ)
+      try {
+        if (a.meta && a.meta.element && !a.elementFxTriggered && t > 0.32) {
+          a.elementFxTriggered = true;
+          spawnElementEffect(mesh, a.meta.element, { skill: true, offsetY: 0.25 });
+        }
+      } catch (e) { /* noop */ }
 
       if (a.type === 'bodyslam') {
         const phase1End = 0.35;
@@ -709,6 +810,13 @@ function updateAttackMotions() {
       }
     }
   });
+
+  // 全メッシュの更新が終わったあと、攻撃アニメがまだ残っているか調べる
+  const anyAtkLeft = [...allyModels, ...enemyBattleModels.filter(Boolean)].some(m => m && m.userData && m.userData.atkAnim);
+  if (!anyAtkLeft) {
+    // すべての攻撃アニメが終わったらカメラのアクションバリアントをリセット
+    battleActionVariant = 'default';
+  }
   updateCameraShake();
 }
 
@@ -885,26 +993,43 @@ function updateEnemyTargetRow() {
 
 function updateAllyHpList() {
   const el = document.getElementById('ally-hp-list');
-  el.innerHTML = getAllFighters().map(f => {
+  const fighters = getAllFighters();
+  el.innerHTML = fighters.map(f => {
     const pct = Math.max(0, f.hp / f.maxHp);
-    const cls = pct < 0.25 ? 'critical' : pct < 0.5 ? 'low' : '';
-    const elemBadge = f.element ? `<span class="ally-card-element" style="background:${ELEMENT_COLORS[f.element]}">${ELEMENT_NAMES[f.element]}</span>` : '';
-    const expPct = f.level ? (f.exp / calcNextExp(f.level)) * 100 : 0;
-    
+    const hpPct = Math.round(pct * 100);
+    const hpNum = Math.max(0, Math.ceil(f.hp));
+    const apVal = (typeof f.ap === 'number') ? f.ap : ((typeof f.sp === 'number') ? f.sp : 0);
+    // Detect AP max from data if available (apMax or maxAp), otherwise fallback to 10
+    const apMax = (typeof f.apMax === 'number') ? f.apMax : ((typeof f.maxAp === 'number') ? f.maxAp : 10);
+    const apPct = Math.min(100, Math.round((apMax > 0 ? (apVal / apMax) : 0) * 100));
+    const faintedCls = f.hp <= 0 ? ' fainted' : '';
+    const activeCls = (activeFighter && activeFighter === f) ? ' active' : '';
+    const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
     return `
-      <div class="ally-card${f.hp <= 0 ? ' fainted' : ''}">
-        <img class="ally-card-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
-        <div class="ally-card-name">${f.name}</div>
-        ${f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : ''}
-        ${elemBadge}
-        <div class="hpbar-outer"><div class="hpbar-inner ${cls}" style="width:${pct * 100}%"></div></div>
-        ${f.level ? `
-        <div class="expbar-outer"><div class="expbar-inner" style="width:${expPct}%"></div></div>
-        ` : ''}
-        <div class="ally-card-atk">HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</div>
+      <div class="ally-card${faintedCls}${activeCls}" data-name="${escapeHtml(f.name)}">
+        <div class="ally-card-left">
+          <div class="ally-card-icon-wrap"><img class="ally-card-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}"></div>
+          ${levelHtml}
+        </div>
+        <div class="ally-card-body">
+          <div class="ally-card-name">${escapeHtml(f.name)}</div>
+          <div class="hp-row">
+            <div class="hpbar-outer small"><div class="hpbar-inner ${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : ''}" style="width:${hpPct}%"></div></div>
+            <div class="hp-num">${hpNum}</div>
+          </div>
+          <div class="ap-row">
+            <div class="ap-label">AP</div>
+            <div class="ap-bar-outer"><div class="ap-inner" style="width:${apPct}%"></div></div>
+            <div class="ap-val">${apVal}</div>
+          </div>
+        </div>
       </div>`;
   }).join('');
 }
+
+// small helper: escape simple HTML in names
+function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
 
 function findModelFor(fighter) {
   return allyModels.find(m => m.userData.fighter === fighter);
@@ -1154,7 +1279,7 @@ async function performEnemyAction(e) {
   setBattleCameraMode('action');
   await wait(400); // 敵の行動も一拍おいてから繰り出す(のちのち「近づいてくる」モーションを挟む余地を作っておく)
   if (!battleState) return;
-  triggerAttackMotion(mesh, { x: 0, z: 1 });
+  triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
   const skill = Math.random() < 0.3 ? ELEMENT_SKILLS[e.type.element] : null;
@@ -1166,7 +1291,7 @@ async function performEnemyAction(e) {
     // 水: 攻撃せず自己回復
     const healAmt = Math.round(e.maxHp * skill.healPct);
     e.hp = Math.min(e.maxHp, e.hp + healAmt);
-    spawnElementEffect(mesh, e.type.element);
+    spawnElementEffect(mesh, e.type.element, { skill: true });
     showDamagePopup(healAmt, false, true, 'enemy');
     updateHpBar();
     await wait(400);
@@ -1180,14 +1305,14 @@ async function performEnemyAction(e) {
   // のしかかり専用モーション (bodySlamフラグがある敵タイプの時)
   const useBodySlam = e.type.bodySlam && Math.random() < 0.45;
   if (useBodySlam) {
-    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam');
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type ? e.type.element : null });
     dmg = Math.round(dmg * 1.4); // のしかかりは強力
   } else {
     // ランダムにモーションを切り替え
     const motionType = Math.random() < 0.35 ? 'spin'
                       : Math.random() < 0.5  ? 'jump'
                       : 'normal';
-    triggerAttackMotion(mesh, { x: 0, z: 1 }, motionType);
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, motionType, { element: e.type ? e.type.element : null });
   }
 
   let defended = false;
@@ -1199,7 +1324,7 @@ async function performEnemyAction(e) {
   target.hp = Math.max(0, target.hp - dmg);
   if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
   triggerHitReaction(targetModel, { element: e.type.element });
-  if (skill) spawnElementEffect(targetModel, e.type.element);
+  if (skill) spawnElementEffect(targetModel, e.type.element, { skill: true });
   showDamagePopup(dmg, useBodySlam, false, 'ally');
   updateAllyHpList();
 
@@ -1339,7 +1464,8 @@ async function executeSkillAttack(fighter) {
   await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
   if (!battleState) { battleActionVariant = 'default'; return; }
   const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
-  triggerAttackMotion(model, { x: 0, z: -1 }, motionType);
+  // 技は属性情報を meta として渡して、モーション側で要素別の追加表現ができるようにする
+  triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element });
   await wait(220);
   if (!battleState) { battleActionVariant = 'default'; return; }
 
@@ -1354,7 +1480,7 @@ async function executeSkillAttack(fighter) {
     log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   }
   triggerHitReaction(targetMesh, { big: true });
-  spawnElementEffect(targetMesh, fighter.element);
+  spawnElementEffect(targetMesh, fighter.element, { skill: true });
   showDamagePopup(dmg, true, false, 'enemy');
   updateHpBar();
 
@@ -1421,7 +1547,7 @@ async function executeSingleAttack(fighter, element) {
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(「間」を持たせる)
   if (!battleState) { battleActionVariant = 'default'; return; }
   const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
-  triggerAttackMotion(model, { x: 0, z: -1 }, motionType);
+  triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
   await wait(200);
   if (!battleState) { battleActionVariant = 'default'; return; }
 
@@ -1438,7 +1564,7 @@ async function executeSingleAttack(fighter, element) {
 
   e.hp -= dmg;
   triggerHitReaction(targetMesh, { big: affinity > 1.0 });
-  if (element) spawnElementEffect(targetMesh, element);
+  if (element) spawnElementEffect(targetMesh, element); // 通常の属性攻撃は skill:false のまま
   showDamagePopup(dmg, affinity > 1.0, false, 'enemy');
   updateHpBar();
 

@@ -269,6 +269,72 @@ function placeBattleModels() {
 }
 
 /* ---------------------------------------------------------
+   ロックオン演出 (2026/07/28 追加)
+   狙っている敵の頭上に、くるくる回る照準ブラケットを表示して
+   「今ここを狙っている」感をわかりやすくする。
+   (今までは敵チップの色が変わる+モデルが少し大きくなるだけで、
+    3D画面上でパッと見て「どれを狙っているか」が分かりづらかった)
+--------------------------------------------------------- */
+let lockOnReticle = null;
+
+function buildLockOnReticleSprite() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+  const cx = 64, cy = 64, r = 46, bracket = 22;
+
+  // 4隅の「かぎかっこ」ブラケット (カメラのフォーカス枠のイメージ)
+  ctx.strokeStyle = '#ff3b3b';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+    const bx = cx + sx * r, by = cy + sy * r;
+    ctx.beginPath();
+    ctx.moveTo(bx - sx * bracket, by);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(bx, by - sy * bracket);
+    ctx.stroke();
+  });
+
+  // 中心の小さな照準ひし形
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 10); ctx.lineTo(cx + 10, cy); ctx.lineTo(cx, cy + 10); ctx.lineTo(cx - 10, cy);
+  ctx.closePath();
+  ctx.stroke();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.85, 0.85, 0.85);
+  sprite.renderOrder = 999;
+  return sprite;
+}
+
+/** 現在ターゲット中の敵の頭上にロックオン枠を表示・追従・回転させる */
+function updateLockOnReticle() {
+  const targetMesh = battleState ? enemyBattleModels[battleState.targetIdx] : null;
+  if (!targetMesh) {
+    if (lockOnReticle) lockOnReticle.visible = false;
+    return;
+  }
+  if (!lockOnReticle) {
+    lockOnReticle = buildLockOnReticleSprite();
+    battleScene.add(lockOnReticle);
+  }
+  lockOnReticle.visible = true;
+  const headY = 1.5 * (targetMesh.userData.baseScale || 1) + 0.3;
+  lockOnReticle.position.set(targetMesh.position.x, targetMesh.position.y + headY, targetMesh.position.z);
+
+  const t = performance.now() / 1000;
+  lockOnReticle.material.rotation = t * 1.6; // くるくる回転してロックオン感を出す
+  const pulse = 1 + Math.sin(t * 4) * 0.07;
+  lockOnReticle.scale.set(0.85 * pulse, 0.85 * pulse, 0.85 * pulse);
+}
+
+/* ---------------------------------------------------------
    演出: ダメージポップアップ
 --------------------------------------------------------- */
 const damagePopupContainer = document.getElementById('damage-popup-container');
@@ -327,6 +393,23 @@ function triggerShockwave() {
   // reflow
   void shockwaveEl.offsetWidth;
   shockwaveEl.style.animation = 'shockwave-burst 0.55s ease-out forwards';
+}
+
+/* ---------------------------------------------------------
+   演出: とくぎ技名バナー (2026/07/28 追加)
+--------------------------------------------------------- */
+const skillBannerEl     = document.getElementById('skill-banner');
+const skillBannerTextEl = document.getElementById('skill-banner-text');
+
+function showSkillBanner(name, element) {
+  if (!skillBannerEl || !skillBannerTextEl) return;
+  const color = '#' + (ELEMENT_EFFECT_COLORS[element] || 0xffe066).toString(16).padStart(6, '0');
+  skillBannerEl.style.setProperty('--skill-color', color);
+  skillBannerTextEl.textContent = name;
+  skillBannerEl.classList.remove('show');
+  void skillBannerEl.offsetWidth; // reflow でアニメーションを再スタートさせる
+  skillBannerEl.classList.add('show');
+  if (typeof SFX !== 'undefined') SFX.skillReady();
 }
 
 /* ---------------------------------------------------------
@@ -577,6 +660,69 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
         ripple.material.opacity = 0.42 * (1 - rt);
         requestAnimationFrame(animateRipple);
       })();
+    } else if (element === 'nature') {
+      // 自然: 2本のツタの輪が逆回転しながら締め付けるように回る
+      const vineGroup = new THREE.Group();
+      for (let i = 0; i < 2; i++) {
+        const ringGeo = new THREE.TorusGeometry(0.28, 0.018, 6, 24);
+        const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2 + (i === 0 ? 0.35 : -0.35);
+        vineGroup.add(ring);
+      }
+      vineGroup.position.copy(targetMesh.position);
+      vineGroup.position.y += 0.35;
+      battleScene.add(vineGroup);
+      const vStart = performance.now();
+      (function animateVine() {
+        const vt = (performance.now() - vStart) / 620;
+        if (vt >= 1) { try { battleScene.remove(vineGroup); } catch (e) {} ; return; }
+        vineGroup.children[0].rotation.z += 0.22;
+        vineGroup.children[1].rotation.z -= 0.22;
+        vineGroup.scale.setScalar(1 + vt * 0.5);
+        vineGroup.children.forEach(r => { r.material.opacity = 0.75 * (1 - vt); });
+        requestAnimationFrame(animateVine);
+      })();
+    } else if (element === 'dark') {
+      // 闇: 中心に収縮していく紫の"のみこむ"球体オーラ
+      const voidGeo = new THREE.SphereGeometry(0.5, 12, 12);
+      const voidMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, wireframe: true });
+      const voidOrb = new THREE.Mesh(voidGeo, voidMat);
+      voidOrb.position.copy(targetMesh.position);
+      voidOrb.position.y += 0.3;
+      battleScene.add(voidOrb);
+      const dStart = performance.now();
+      (function animateVoid() {
+        const dt = (performance.now() - dStart) / 560;
+        if (dt >= 1) { try { battleScene.remove(voidOrb); } catch (e) {} ; return; }
+        const s = 1.4 - dt * 1.1; // だんだん縮んで吸い込まれる
+        voidOrb.scale.setScalar(Math.max(0.05, s));
+        voidOrb.rotation.y += 0.25;
+        voidOrb.material.opacity = 0.32 * (1 - dt);
+        requestAnimationFrame(animateVoid);
+      })();
+    } else if (element === 'light') {
+      // 光: 十字に伸びる光の筋 + 拡大する輪
+      const rayGroup = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        const rayGeo = new THREE.PlaneGeometry(0.06, 0.9);
+        const rayMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+        const ray = new THREE.Mesh(rayGeo, rayMat);
+        ray.rotation.z = (Math.PI / 4) * i;
+        rayGroup.add(ray);
+      }
+      rayGroup.position.copy(targetMesh.position);
+      rayGroup.position.y += 0.3;
+      battleScene.add(rayGroup);
+      const lStart = performance.now();
+      (function animateRay() {
+        const lt = (performance.now() - lStart) / 460;
+        if (lt >= 1) { try { battleScene.remove(rayGroup); } catch (e) {} ; return; }
+        rayGroup.rotation.z += 0.05;
+        rayGroup.scale.setScalar(1 + lt * 0.8);
+        rayGroup.children.forEach(r => { r.material.opacity = 0.55 * (1 - lt); });
+        requestAnimationFrame(animateRay);
+      })();
     }
   }
 
@@ -594,6 +740,54 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
       p.material.opacity = 0.95 * (1 - t);
     });
     requestAnimationFrame(animateEffect);
+  })();
+}
+
+/**
+ * とくぎ発動前の「ため」演出: 使い手の足元から属性色の粒子が
+ * 渦を巻きながら立ちのぼる。攻撃が飛んでいく前の一瞬に再生する。
+ * (2026/07/28 追加)
+ */
+function spawnSkillChargeEffect(model, element) {
+  if (!model) return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
+  const count = 16;
+  const group = new THREE.Group();
+
+  for (let i = 0; i < count; i++) {
+    const geo = new THREE.SphereGeometry(0.035 + Math.random() * 0.025, 6, 6);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    const p = new THREE.Mesh(geo, mat);
+    const angle  = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+    const radius = 0.35 + Math.random() * 0.15;
+    p.userData.angle  = angle;
+    p.userData.radius = radius;
+    p.userData.speed  = 4.2 + Math.random() * 2.2;
+    p.userData.riseY  = 0.02 + Math.random() * 0.02;
+    p.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    group.add(p);
+  }
+
+  group.position.copy(model.position);
+  battleScene.add(group);
+
+  const start    = performance.now();
+  const duration = 560;
+  (function animateCharge() {
+    const t = (performance.now() - start) / duration;
+    if (t >= 1 || !battleScene.children.includes(group)) {
+      try { battleScene.remove(group); } catch (e) {}
+      return;
+    }
+    group.children.forEach(p => {
+      p.userData.angle  += p.userData.speed * 0.016;
+      p.userData.radius *= 0.965; // だんだん中心に寄っていく
+      p.position.x = Math.cos(p.userData.angle) * p.userData.radius;
+      p.position.z = Math.sin(p.userData.angle) * p.userData.radius;
+      p.position.y += p.userData.riseY;
+      p.material.opacity = 0.9 * (1 - t);
+    });
+    requestAnimationFrame(animateCharge);
   })();
 }
 
@@ -703,9 +897,22 @@ function updateAttackMotions() {
             mesh.userData.armL.rotation.z = -0.25 * phase;
             mesh.userData.armR.rotation.z =  0.25 * phase;
           } else {
-            // normal / default
-            mesh.userData.armR.rotation.x = -swing * 0.9;
-            mesh.userData.armL.rotation.x = -swing * 0.45;
+            // normal / default: 新しい「溜め→リリース」のタイミングに合わせて
+            // 振りかぶってから一気に振り下ろす動きにする (2026/07/27 修正)
+            const windupEnd  = 0.28;
+            const releaseEnd = 0.55;
+            let armSwing;
+            if (t < windupEnd) {
+              armSwing = -(t / windupEnd) * 0.5; // 振りかぶる(後ろに引く)
+            } else if (t < releaseEnd) {
+              const tp = (t - windupEnd) / (releaseEnd - windupEnd);
+              armSwing = -0.5 + (1 - Math.pow(1 - tp, 2)) * 1.4; // 一気に振り下ろす
+            } else {
+              const tp = (t - releaseEnd) / (1 - releaseEnd);
+              armSwing = 0.9 * (1 - tp); // ゆっくり戻す
+            }
+            mesh.userData.armR.rotation.x = -armSwing * 0.9;
+            mesh.userData.armL.rotation.x = -armSwing * 0.45;
           }
 
           // 属性ごとの追加ポーズ (例: 火はより大きく振りかぶる、水はためて跳ぶ)
@@ -729,11 +936,16 @@ function updateAttackMotions() {
         }
       }
 
-      // 属性のため演出エフェクトを攻撃者の身体で発生させる(一度だけ)
+      // 攻撃の演出エフェクトを攻撃者の身体で発生させる(一度だけ)。
+      // (2026/07/27 修正: 今まで属性つきの技にしか出ていなかったが、
+      //  無属性の通常攻撃も「技を出してる感」が薄かったので、控えめな白い衝撃波を追加した)
       try {
         if (a.meta && a.meta.element && !a.elementFxTriggered && t > 0.32) {
           a.elementFxTriggered = true;
           spawnElementEffect(mesh, a.meta.element, { skill: true, offsetY: 0.25 });
+        } else if ((!a.meta || !a.meta.element) && !a.elementFxTriggered && t > 0.32) {
+          a.elementFxTriggered = true;
+          spawnElementEffect(mesh, 'light', { offsetY: 0.25 });
         }
       } catch (e) { /* noop */ }
 
@@ -779,12 +991,31 @@ function updateAttackMotions() {
         }
 
       } else if (a.type === 'spin') {
-        const lunge = Math.sin(t * Math.PI) * 0.8;
-        mesh.position.z = a.baseZ + a.dir.z * lunge;
-        mesh.position.x = a.baseX + a.dir.x * lunge;
-        mesh.rotation.y = t * Math.PI * 4;
-        const s = baseScale * (1 + Math.sin(t * Math.PI) * 0.18);
-        mesh.scale.set(s, s, s);
+        // 2026/07/28 修正: 溜め→加速する回転→着地、の3段階にしてメリハリを出す。
+        // ピーク(回転が最速になる瞬間)で軽いカメラシェイク+フラッシュを追加し、
+        // 「技が当たった」感を出す(今までは単調なsinカーブの往復回転だけだった)
+        const windupEnd = 0.2;
+        if (t < windupEnd) {
+          const tp = t / windupEnd;
+          const s = baseScale * (1 - tp * 0.08); // 少し縮んで溜める
+          mesh.scale.set(s, s, s);
+          mesh.rotation.y = -tp * 0.5; // 逆方向に少しひねって溜める
+          mesh.position.x = a.baseX;
+          mesh.position.z = a.baseZ;
+        } else {
+          const tp = (t - windupEnd) / (1 - windupEnd);
+          const lunge = Math.sin(tp * Math.PI) * 0.85;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.rotation.y = -0.5 + tp * Math.PI * 4.5; // 勢いよく回転
+          const s = baseScale * (1 + Math.sin(tp * Math.PI) * 0.2);
+          mesh.scale.set(s, s, s);
+          if (tp > 0.45 && tp < 0.6 && !a.shockwaveTriggered) {
+            a.shockwaveTriggered = true;
+            triggerCameraShake(0.16);
+            triggerBattleFlash('#ffffff', 0.35);
+          }
+        }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
           mesh.scale.set(baseScale, baseScale, baseScale);
@@ -793,13 +1024,33 @@ function updateAttackMotions() {
         }
 
       } else if (a.type === 'jump') {
-        const lunge  = Math.sin(t * Math.PI) * 0.7;
-        const height = Math.sin(t * Math.PI) * 0.8;
-        mesh.position.x = a.baseX + a.dir.x * lunge;
-        mesh.position.z = a.baseZ + a.dir.z * lunge;
-        mesh.position.y = height;
-        const s = baseScale * (1 + Math.sin(t * Math.PI) * 0.08);
-        mesh.scale.set(s, s, s);
+        // 2026/07/28 修正: ジャンプ前にしゃがむ溜めと、着地の瞬間の軽い衝撃を追加。
+        // 今までは滑らかなsinカーブの放物線だけで「跳んで戻る」だけに見えがちだった。
+        const crouchEnd = 0.16;
+        if (t < crouchEnd) {
+          const tp = t / crouchEnd;
+          const s = baseScale * (1 - tp * 0.12);
+          mesh.scale.set(s * 1.08, s * 0.85, s * 1.08); // 少し潰れてしゃがむ
+          mesh.position.x = a.baseX;
+          mesh.position.z = a.baseZ;
+          mesh.position.y = 0;
+        } else {
+          const tp     = (t - crouchEnd) / (1 - crouchEnd);
+          const lunge  = Math.sin(tp * Math.PI) * 0.7;
+          const height = Math.sin(tp * Math.PI) * 0.85;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.y = height;
+          // 空中では少し縦に伸びる、着地直前は潰れる
+          const airStretch = height > 0.15 ? 1 + height * 0.12 : 1;
+          const landSquash = tp > 0.85 ? 1 - (tp - 0.85) * 1.2 : 1;
+          const s = baseScale * airStretch * landSquash;
+          mesh.scale.set(s * (2 - airStretch), s * airStretch, s * (2 - airStretch));
+          if (tp > 0.82 && !a.shockwaveTriggered) {
+            a.shockwaveTriggered = true;
+            triggerCameraShake(0.14);
+          }
+        }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
           mesh.scale.set(baseScale, baseScale, baseScale);
@@ -807,14 +1058,43 @@ function updateAttackMotions() {
         }
 
       } else {
-        const lunge = Math.sin(t * Math.PI) * 0.6;
-        mesh.position.x = a.baseX + a.dir.x * lunge;
-        mesh.position.z = a.baseZ + a.dir.z * lunge;
-        const s = baseScale * (1 + Math.sin(t * Math.PI) * 0.1);
-        mesh.scale.set(s, s, s);
+        // 通常攻撃: 溜め(振りかぶり)→ 一気に繰り出す → 戻る、の3段階モーションに変更
+        // (2026/07/27 修正: 以前は単調な往復の突進(sinカーブ1本)だけで、
+        //  「前に出て突進してるだけ」に見えがちだったため、技を繰り出している
+        //  感じが出るよう、溜めと加速感のあるリリースを追加した)
+        const windupEnd  = 0.28;
+        const releaseEnd = 0.55;
+        if (t < windupEnd) {
+          const tp   = t / windupEnd;
+          const pull = Math.sin(tp * Math.PI * 0.5) * 0.18; // ほんの少し後ろに溜める
+          mesh.position.x = a.baseX - a.dir.x * pull;
+          mesh.position.z = a.baseZ - a.dir.z * pull;
+          const s = baseScale * (1 - tp * 0.06); // わずかに縮んで「溜め」を表現
+          mesh.scale.set(s, s, s);
+          mesh.rotation.x = -tp * 0.12;
+        } else if (t < releaseEnd) {
+          const tp    = (t - windupEnd) / (releaseEnd - windupEnd);
+          const eased = 1 - Math.pow(1 - tp, 2); // 一気に加速して繰り出す
+          const lunge = -0.18 + eased * 0.98;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          const s = baseScale * (0.94 + eased * 0.22); // 繰り出す瞬間に少し膨らむ
+          mesh.scale.set(s, s, s);
+          mesh.rotation.x = -0.12 + eased * 0.22;
+        } else {
+          const tp        = (t - releaseEnd) / (1 - releaseEnd);
+          const easedBack = 1 - Math.pow(1 - tp, 3);
+          const lunge      = 0.8 * (1 - easedBack);
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          const s = baseScale * (1.16 - easedBack * 0.16);
+          mesh.scale.set(s, s, s);
+          mesh.rotation.x = 0.1 * (1 - easedBack);
+        }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
           mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0;
           delete mesh.userData.atkAnim;
         }
       }
@@ -913,7 +1193,8 @@ function setActionButtons(enabled) {
   btnNormalAtk.disabled  = !enabled;
   btnElementAtk.disabled = !enabled;
   btnSkill.disabled      = !enabled;
-  btnCapture.disabled    = !enabled;
+  // つかまえるは全体の有効/無効に加えて、残り回数が尽きていたら常にグレーアウト(2026/07/28 追加)
+  btnCapture.disabled    = !enabled || captureUsesLeft <= 0;
   btnDefend.disabled     = !enabled;
   btnRun.disabled        = !enabled;
   btnItem.disabled       = !enabled;
@@ -939,6 +1220,10 @@ function updateCommandUI() {
     // プレイヤー: 通常こうげき + つかまえる (+ Lv.10でとくぎ)
     btnElementAtk.style.display = 'none';
     btnCapture.style.display    = 'flex';
+    // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
+    const captureTextEl = document.getElementById('capture-text');
+    if (captureTextEl) captureTextEl.textContent = `つかまえる×${captureUsesLeft}`;
+    btnCapture.classList.toggle('mp-short', captureUsesLeft <= 0);
   } else {
     // 仲間: 通常こうげき + 固有属性こうげき (+ Lv.10でとくぎ)
     btnCapture.style.display    = 'none';
@@ -951,12 +1236,14 @@ function updateCommandUI() {
     document.getElementById('element-atk-text').textContent = moveName;
   }
 
-  // とくぎ (全キャラ共通レベルで解放)
+  // とくぎ (全キャラ共通レベルで解放。2026/07/27 修正: MPコスト表示とMP不足時のグレーアウトを追加)
   if ((activeFighter.level || 1) >= SKILL_UNLOCK_LEVEL) {
     const skill = ELEMENT_SKILLS[activeFighter.element];
+    const mpCost = (skill && skill.mpCost) || 0;
+    const notEnoughMp = (activeFighter.mp || 0) < mpCost;
     btnSkill.style.display = 'flex';
-    btnSkill.className = 'btn cmd ' + activeFighter.element + '-btn';
-    document.getElementById('skill-text').textContent = skill.name;
+    btnSkill.className = 'btn cmd ' + activeFighter.element + '-btn' + (notEnoughMp ? ' mp-short' : '');
+    document.getElementById('skill-text').textContent = `${skill.name} (MP${mpCost})`;
   } else {
     btnSkill.style.display = 'none';
   }
@@ -1050,9 +1337,11 @@ function updateAllyHpList() {
     const pct = Math.max(0, f.hp / f.maxHp);
     const hpPct = Math.round(pct * 100);
     const hpNum = Math.max(0, Math.ceil(f.hp));
-    const apVal = (typeof f.ap === 'number') ? f.ap : ((typeof f.sp === 'number') ? f.sp : 0);
-    // Detect AP max from data if available (apMax or maxAp), otherwise fallback to 10
-    const apMax = (typeof f.apMax === 'number') ? f.apMax : ((typeof f.maxAp === 'number') ? f.maxAp : 10);
+    // 2026/07/27 修正: 元々「AP」というプレースホルダー表示だったが、
+    // とくぎ用のMP制を追加したのでそのまま流用する形にした
+    const apVal = (typeof f.mp === 'number') ? f.mp : ((typeof f.ap === 'number') ? f.ap : ((typeof f.sp === 'number') ? f.sp : 0));
+    // Detect MP max from data if available (maxMp/apMax/maxAp), otherwise fallback to 10
+    const apMax = (typeof f.maxMp === 'number') ? f.maxMp : ((typeof f.apMax === 'number') ? f.apMax : ((typeof f.maxAp === 'number') ? f.maxAp : 10));
     const apPct = Math.min(100, Math.round((apMax > 0 ? (apVal / apMax) : 0) * 100));
     const faintedCls = f.hp <= 0 ? ' fainted' : '';
     const activeCls = (activeFighter && activeFighter === f) ? ' active' : '';
@@ -1070,9 +1359,9 @@ function updateAllyHpList() {
             <div class="hp-num">${hpNum}</div>
           </div>
           <div class="ap-row">
-            <div class="ap-label">AP</div>
+            <div class="ap-label">MP</div>
             <div class="ap-bar-outer"><div class="ap-inner" style="width:${apPct}%"></div></div>
-            <div class="ap-val">${apVal}</div>
+            <div class="ap-val">${Math.floor(apVal)}</div>
           </div>
         </div>
       </div>`;
@@ -1140,6 +1429,10 @@ function actuallyStartBattle(enemy) {
   if (!enemy.isBoss && typeof playBgm === 'function') playBgm(BGM_PATHS.battle);
   overlay.style.display = 'flex';
   resizeBattleCanvas();
+  // 2026/07/28 修正(重大バグ): フィールド探索用の「パーティ早見パネル」(#party-panel)が
+  // 戦闘開始時に隠されておらず、バトル画面の右側にずっと重なって表示され続けていた。
+  const fieldPartyPanel = document.getElementById('party-panel');
+  if (fieldPartyPanel) fieldPartyPanel.style.display = 'none';
   
   // 背景更新
   updateBattleBackground();
@@ -1180,10 +1473,22 @@ function undoLastQueuedAction() {
   // pendingActionsは同順で積まれているはずなので末尾を取り除く
   const lastAction = pendingActions.pop();
   const lastFighter = queuedFighters.pop();
-  // 前のキャラをアクティブに戻す
+
+  // 2026/07/28 修正(重大バグ): 今まではここで lastFighter を turnQueue の先頭に
+  // 戻した上で activeFighter にも設定していたため、その後 queueAction() → nextActor()
+  // で turnQueue からもう一度 lastFighter が取り出されてしまい、同じキャラが
+  // 2回連続で行動できてしまっていた。さらに、「もどる」を押した時点で選択中だった
+  // (まだ行動を確定していない)キャラが turnQueue のどこにも戻されず、
+  // そのラウンドから完全に消えてしまう問題もあった。
+  //
+  // 正しくは: 選択中だったキャラ(あれば)を turnQueue の先頭に戻し、
+  // 直前に確定したキャラ(lastFighter)は turnQueue には入れず activeFighter にだけ
+  // 設定して再選択させる(再選択後は queueAction() が改めて次のキャラへ進めてくれる)。
+  if (activeFighter && activeFighter !== lastFighter) {
+    turnQueue.unshift(activeFighter);
+  }
   activeFighter = lastFighter;
-  // そのキャラをターンキューの先頭に戻す（次に操作可能にする）
-  turnQueue.unshift(lastFighter);
+
   hideAllAllyModels();
   showAllyModel(activeFighter, true);
   setBattleCameraMode('action');
@@ -1244,6 +1549,11 @@ function endBattle() {
   clearBattleModels();
   battleState = null;
   updatePartyPanel();
+  // 2026/07/28 修正: 戦闘開始時に隠したparty-panelをフィールドに戻すタイミングで再表示する。
+  // ただし島にいる場合(通常は無いが念のため)は表示しない。
+  const fieldPartyPanel = document.getElementById('party-panel');
+  const islandOpen = document.getElementById('island-overlay')?.style.display !== 'none';
+  if (fieldPartyPanel && !islandOpen) fieldPartyPanel.style.display = 'block';
   // 戦闘終了直後にすぐ再エンカウントしないよう猶予を設ける
   encounterGraceUntil = performance.now() + ENCOUNTER_GRACE_MS;
   resumeExplorationBgm();
@@ -1502,6 +1812,9 @@ async function executeDefend(fighter) {
   setBattleCameraMode('action');
   triggerDefendMotion(model);
   fighter.defending = true;
+  // MP回復 (2026/07/27 追加: 守りに徹すると攻撃より多くMPが溜まる)
+  fighter.mp = Math.min(fighter.maxMp || SKILL_MP_MAX, (fighter.mp || 0) + SKILL_MP_REGEN_DEFEND);
+  updateAllyHpList();
   if (typeof SFX !== 'undefined') SFX.defend();
   await wait(320);
 }
@@ -1510,6 +1823,12 @@ btnSkill.addEventListener('click', () => {
   if (!battleState || btnSkill.disabled || !activeFighter) return;
   if ((activeFighter.level || 1) < SKILL_UNLOCK_LEVEL) return;
   const fighter = activeFighter;
+  const skill = ELEMENT_SKILLS[fighter.element];
+  const mpCost = (skill && skill.mpCost) || 0;
+  if ((fighter.mp || 0) < mpCost) {
+    log(`<span style="color:var(--red);">MPが たりない！ (のこり${Math.floor(fighter.mp || 0)}/ひつよう${mpCost})</span>`);
+    return;
+  }
   queueAction(fighter, () => executeSkillAttack(fighter));
 });
 
@@ -1518,6 +1837,9 @@ async function executeSkillAttack(fighter) {
   const skill = ELEMENT_SKILLS[fighter.element];
   const e = currentEnemy();
   if (!e) return;
+  // MP消費 (2026/07/27 追加)
+  fighter.mp = Math.max(0, (fighter.mp || 0) - ((skill && skill.mpCost) || 0));
+  updateAllyHpList();
   const enemyElement = e.type.element;
   const affinity = ELEMENT_AFFINITY[fighter.element]?.[enemyElement] || 1.0;
 
@@ -1531,6 +1853,8 @@ async function executeSkillAttack(fighter) {
   battleActionVariant = SKILL_CAMERA_VARIANT[fighter.element] || 'default';
 
   setBattleCameraMode('action');
+  showSkillBanner(skill.name, fighter.element);
+  spawnSkillChargeEffect(model, fighter.element);
   await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
   if (!battleState) { battleActionVariant = 'default'; return; }
   const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
@@ -1598,6 +1922,9 @@ async function executeSkillAttack(fighter) {
 async function executeSingleAttack(fighter, element) {
   const e = currentEnemy();
   if (!e) return;
+  // MP回復 (2026/07/27 追加: こうげきをするたびに少しずつ溜まり、とくぎを連発できないようにする)
+  fighter.mp = Math.min(fighter.maxMp || SKILL_MP_MAX, (fighter.mp || 0) + SKILL_MP_REGEN_ATTACK);
+  updateAllyHpList();
   const enemyElement = e.type.element;
   const affinity = element ? (ELEMENT_AFFINITY[element]?.[enemyElement] || 1.0) : 1.0;
 
@@ -1760,6 +2087,10 @@ async function executeCapture() {
   const e = currentEnemy();
   if (!e) return;
 
+  // つかまえる回数を消費 (成功・失敗にかかわらず1回分減る。2026/07/28 追加)
+  captureUsesLeft = Math.max(0, captureUsesLeft - 1);
+  updateCommandUI();
+
   const hpPct    = Math.max(0, e.hp / e.maxHp);
   const baseChance = 0.15 + (1 - hpPct) * 0.65;
   let chance = Math.min(0.95, baseChance * e.type.catchMod);
@@ -1792,6 +2123,9 @@ async function executeCapture() {
       level:   calcCaptureLevel(rolledRarity, e.isBoss),
       exp:     0,
       rarity:  rolledRarity,
+      // MP (2026/07/27 追加: とくぎ使用に必要)
+      mp:      (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+      maxMp:   (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
     };
 
     // パーティに空きがあればそのまま加入、満員ならボックスへ预ける

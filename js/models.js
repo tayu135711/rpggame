@@ -181,74 +181,100 @@ function buildPalmTree(x, z, scale) {
 /* ---------------------------------------------------------
    トレーナー (プレイヤー・島プレイヤー共用)
 --------------------------------------------------------- */
+/**
+ * 主人公(トレーナー)モデル。
+ * (2026/07/28 修正: 「もっとかわいく」との要望を受けて、頭でっかちの
+ *  ちび体型+大きなキラキラ目+ほっぺの赤みに全面リデザイン。
+ *  帽子・ジャケット・リュックの色は変えず、シルエットの見分けは維持した)
+ */
 function buildTrainerModel() {
   const g      = new THREE.Group();
   const skin   = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: true });
   const jacket = new THREE.MeshStandardMaterial({ color: 0x2f6fd0, flatShading: true });
   const pants  = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, flatShading: true });
   const capMat = new THREE.MeshStandardMaterial({ color: 0xd03030, flatShading: true });
+  const blush  = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.8 });
 
-  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.55, 8), pants);
-  legL.position.set(-0.16, 0.28, 0); legL.castShadow = true;
+  // 短い脚 (ちび体型)
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 8), pants);
+  legL.position.set(-0.15, 0.17, 0); legL.castShadow = true;
   g.add(legL);
 
-  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.55, 8), pants);
-  legR.position.set(0.16, 0.28, 0); legR.castShadow = true;
+  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 8), pants);
+  legR.position.set(0.15, 0.17, 0); legR.castShadow = true;
   g.add(legR);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.75, 10), jacket);
-  torso.position.y = 0.93; torso.castShadow = true;
+  // 胴体 (頭でっかちにするため一回り小さく)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 10), jacket);
+  torso.position.y = 0.62; torso.castShadow = true;
   g.add(torso);
 
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 8), jacket);
-  armL.position.set(-0.5, 0.92, 0); armL.rotation.z = 0.15; armL.castShadow = true;
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), jacket);
+  armL.position.set(-0.42, 0.66, 0); armL.rotation.z = 0.18; armL.castShadow = true;
   g.add(armL);
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), skin);
-  handL.position.set(0, -0.34, 0); // 腕ローカル座標
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
+  handL.position.set(0, -0.24, 0); // 腕ローカル座標
   armL.add(handL);
 
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 8), jacket);
-  armR.position.set(0.5, 0.92, 0); armR.rotation.z = -0.15; armR.castShadow = true;
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), jacket);
+  armR.position.set(0.42, 0.66, 0); armR.rotation.z = -0.18; armR.castShadow = true;
   g.add(armR);
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), skin);
-  handR.position.set(0, -0.34, 0); // 腕ローカル座標
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
+  handR.position.set(0, -0.24, 0); // 腕ローカル座標
   armR.add(handR);
 
   const pack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.4, 0.5, 0.22),
+    new THREE.BoxGeometry(0.34, 0.36, 0.2),
     new THREE.MeshStandardMaterial({ color: 0xffcd3c, flatShading: true })
   );
-  pack.position.set(0, 0.95, -0.34); pack.castShadow = true;
+  pack.position.set(0, 0.64, -0.28); pack.castShadow = true;
   g.add(pack);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), skin);
-  head.position.y = 1.55; head.castShadow = true;
+  // 頭 (主役。胴体よりひとまわり大きくして頭でっかちに)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 14), skin);
+  head.position.y = 1.14; head.castShadow = true;
   g.add(head);
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
-  [-0.13, 0.13].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
-    eye.position.set(ex, 1.58, 0.33);
+  // ほっぺの赤み
+  [-0.29, 0.29].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.085, 12), blush);
+    cheek.position.set(ex, 1.08, 0.355);
+    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+    g.add(cheek);
+  });
+
+  // 目 (大きなキラキラ目+ハイライト2つ)
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
+    eye.position.set(ex, 1.12, 0.42);
     g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.024, 1.15, 0.48);
+    g.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), highlightMat);
+    hl2.position.set(ex - 0.02, 1.09, 0.48);
+    g.add(hl2);
   });
 
   const mouth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.06, 0.014, 6, 10, Math.PI),
+    new THREE.TorusGeometry(0.05, 0.013, 6, 10, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
   );
-  mouth.position.set(0, 1.47, 0.34);
+  mouth.position.set(0, 1.0, 0.44);
   mouth.rotation.x = Math.PI;
   g.add(mouth);
 
   const capTop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.SphereGeometry(0.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
     capMat
   );
-  capTop.position.y = 1.78; capTop.castShadow = true;
+  capTop.position.y = 1.42; capTop.castShadow = true;
   g.add(capTop);
 
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 16), capMat);
-  brim.position.set(0, 1.8, 0.12); brim.castShadow = true;
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), capMat);
+  brim.position.set(0, 1.44, 0.14); brim.castShadow = true;
   g.add(brim);
 
   // ウォークアニメ用に参照を保存
@@ -554,6 +580,7 @@ function buildChocoGhost() {
 
   const eyeMat   = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  const hlMat    = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.18, 0.18].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.CircleGeometry(0.11, 10), eyeMat);
     eye.position.set(ex, 0.66, 0.57);
@@ -561,6 +588,19 @@ function buildChocoGhost() {
     const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.05, 10), pupilMat);
     pupil.position.set(ex, 0.64, 0.585);
     g.add(pupil);
+    // 2026/07/28 追加: 瞳にキラッとしたハイライトを乗せてかわいさアップ
+    const hl = new THREE.Mesh(new THREE.CircleGeometry(0.018, 8), hlMat);
+    hl.position.set(ex + 0.025, 0.665, 0.588);
+    g.add(hl);
+  });
+
+  // ほっぺの赤み (2026/07/28 追加)
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.55 });
+  [-0.34, 0.34].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), blush);
+    cheek.position.set(ex, 0.55, 0.55);
+    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+    g.add(cheek);
   });
 
   const cherry = new THREE.Mesh(
@@ -663,11 +703,29 @@ function buildCakeKing() {
     g.add(flame);
   }
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
-  [-0.18, 0.18].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.68, 0.58);
+  // 目 (2026/07/28 修正: 大きなキラキラ目+ハイライトに変更してかわいさアップ。
+  // 「への字口」の威厳のある表情はそのまま残した)
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.19, 0.19].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
+    eye.position.set(ex, 0.7, 0.62);
     g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.025, 0.73, 0.68);
+    g.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), highlightMat);
+    hl2.position.set(ex - 0.02, 0.67, 0.68);
+    g.add(hl2);
+  });
+
+  // ほっぺの赤み (2026/07/28 追加)
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.55 });
+  [-0.36, 0.36].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), blush);
+    cheek.position.set(ex, 0.6, 0.58);
+    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+    g.add(cheek);
   });
 
   // 口 (王らしい威厳のある「への字口」, 2026/07/25 デザイン強化)
@@ -719,11 +777,28 @@ function buildDonutRing() {
     g.add(spr);
   }
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
-  [-0.15, 0.15].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.5, 0.75);
+  // 目 (2026/07/28 修正: 大きなキラキラ目+ハイライトに変更)
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
+    eye.position.set(ex, 0.52, 0.79);
     g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.02, 0.55, 0.85);
+    g.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), highlightMat);
+    hl2.position.set(ex - 0.018, 0.49, 0.85);
+    g.add(hl2);
+  });
+
+  // ほっぺの赤み (2026/07/28 追加)
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.55 });
+  [-0.32, 0.32].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), blush);
+    cheek.position.set(ex, 0.42, 0.72);
+    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+    g.add(cheek);
   });
 
   // 口 (ぱくっと開けた元気な口, 2026/07/25 デザイン強化)
@@ -749,6 +824,12 @@ function buildDonutRing() {
 }
 
 /** いちごタルト姫 */
+/**
+ * いちごタルト姫
+ * (2026/07/28 修正: 「もっとかわいく」との要望を受けて、目を大きなキラキラ目+
+ *  ハイライトに変更し、ほっぺの赤みを追加。クラウンベリーは変えず、
+ *  お姫様らしいシルエットは維持した)
+ */
 function buildTartPrincess() {
   const g     = new THREE.Group();
   const crust = new THREE.Mesh(
@@ -779,11 +860,28 @@ function buildTartPrincess() {
   crownBerry.rotation.x = Math.PI;
   g.add(crownBerry);
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
-  [-0.16, 0.16].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.32, 0.66);
+  // ほっぺの赤み (2026/07/28 追加)
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff8aa0, transparent: true, opacity: 0.8 });
+  [-0.34, 0.34].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), blush);
+    cheek.position.set(ex, 0.28, 0.62);
+    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+    g.add(cheek);
+  });
+
+  // 目 (2026/07/28 修正: 大きなキラキラ目+ハイライト2つに変更)
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.17, 0.17].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
+    eye.position.set(ex, 0.33, 0.68);
     g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.022, 0.36, 0.735);
+    g.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), highlightMat);
+    hl2.position.set(ex - 0.018, 0.30, 0.735);
+    g.add(hl2);
   });
 
   // 口 (お姫様らしい小さな笑顔, 2026/07/25 デザイン強化)
@@ -840,11 +938,37 @@ function buildMatchaRoll() {
   spiral.position.set(0.1, 0.6, 0);
   g.add(spiral);
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
-  [-0.15, 0.15].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.6, 0.22);
+  // 目 (2026/07/28 修正: 大きなキラキラ目+ハイライトに変更)
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), eyeMat);
+    eye.position.set(ex, 0.61, 0.24);
     g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.02, 0.64, 0.29);
+    g.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), highlightMat);
+    hl2.position.set(ex - 0.016, 0.58, 0.29);
+    g.add(hl2);
+  });
+
+  // 口 (2026/07/28 追加: 今まで無かったのでにっこり口を追加)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.045, 0.012, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x2f5a28 })
+  );
+  mouth.position.set(0, 0.5, 0.27);
+  mouth.rotation.x = Math.PI;
+  g.add(mouth);
+
+  // ほっぺの赤み (2026/07/28 追加)
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.55 });
+  [-0.32, 0.32].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), blush);
+    cheek.position.set(ex, 0.55, 0.2);
+    cheek.rotation.y = ex < 0 ? -0.6 : 0.6;
+    g.add(cheek);
   });
 
   return g;

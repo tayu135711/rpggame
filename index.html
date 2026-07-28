@@ -86,6 +86,7 @@
     <div id="battle-flash"></div>
     <div id="battle-shockwave"></div>
     <div id="damage-popup-container"></div>
+    <div id="skill-banner"><span id="skill-banner-text"></span></div>
 
     <!-- 上部: タイトル -->
     <div id="battle-top-row">
@@ -160,7 +161,7 @@
       </button>
       <button class="btn cmd capture-btn" id="btn-capture">
         <span class="cmd-icon icon-capture"></span>
-        <span>つかまえる</span>
+        <span id="capture-text">つかまえる</span>
       </button>
       <button class="btn cmd run-btn" id="btn-run">
         <span class="cmd-icon icon-run"></span>
@@ -207,6 +208,7 @@
 <div id="island-overlay">
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
+  <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
 
   <!-- 通貨表示 -->
   <div id="island-currency">

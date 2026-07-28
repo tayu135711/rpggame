@@ -98,6 +98,23 @@ const enemies         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTar
  */
 let openedChestIds = new Set();
 
+// ものがたりアイテム (2026/07/27 追加。金の宝箱から手に入る、ステージクリアの証)
+let storyItems = new Set();
+
+/**
+ * ものがたりアイテムを1つ手に入れる。既に持っていれば何も起きない(2重取得防止)。
+ * ボスの間を何度でも訪れられる場合でも、コイン/装備は毎回もらえるが
+ * ものがたりアイテムは最初の1回だけ手に入る設計。
+ * @param {number} stageNo
+ * @returns {{id:string,name:string,desc:string}|null} 新しく手に入れたアイテム(無ければnull)
+ */
+function collectStoryItem(stageNo) {
+  const item = (typeof STORY_ITEMS !== 'undefined') ? STORY_ITEMS[stageNo] : null;
+  if (!item || storyItems.has(item.id)) return null;
+  storyItems.add(item.id);
+  return item;
+}
+
 /**
  * シード付き疑似乱数生成器 (mulberry32)。同じseedなら毎回同じ数列を返す。
  * 2026/07/25 追加: ステージのマップ・敵の初期配置・宝箱の位置を、
@@ -224,6 +241,8 @@ let exploredCells   = [];     // [r][c] = true/false (訪れたことがある�
 let minimapZoomOpen  = false;
 /** 現在挑戦中のステージ番号 (2026/07/24 追加: ボス撃破時の次ステージ解放を汎用化するため) */
 let currentStageNo   = null;
+/** つかまえるの残り回数 (2026/07/28 追加: ステージ出発のたびにMAX_CAPTURE_USESへリセット) */
+let captureUsesLeft  = MAX_CAPTURE_USES;
 
 document.getElementById('btn-minimap-zoom').addEventListener('click', () => {
   minimapZoomOpen = true;
@@ -552,6 +571,11 @@ function openChest(chest) {
       playerEquipInventory.push(newEquip);
       msg += ` 「${newEquip.name}」も みつけた！`;
     }
+    // ものがたりアイテム (2026/07/27 追加: 金の宝箱限定。ステージごとに1つ、最初の1回だけ)
+    if (chest.isGolden && typeof collectStoryItem === 'function') {
+      const gotItem = collectStoryItem(currentStageNo);
+      if (gotItem) msg += ` 「${gotItem.name}」を てにいれた！`;
+    }
     updateCurrencyUI();
     showToast(msg); // showToastはtextContent表示のため装備名もプレーンテキストで追記する
 
@@ -746,26 +770,6 @@ function buildEnemyAlertMarker(isBoss = false) {
   return marker;
 }
 
-function spawnEnemy(x, z) {
-  const type  = ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
-  const mesh  = type.build();
-  mesh.scale.set(1.3, 1.3, 1.3);
-  mesh.position.set(x, 0, z);
-  scene.add(mesh);
-
-  const marker = buildEnemyAlertMarker();
-  marker.position.y = 2.1;
-  mesh.add(marker);
-
-  enemies.push({
-    mesh, type,
-    hp: type.baseHp, maxHp: type.baseHp,
-    alive: true,
-    wanderTarget: new THREE.Vector3(x, 0, z),
-    wanderTimer: 0,
-  });
-}
-
 function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
   const randIdx = allowedIndices[Math.floor(Math.random() * allowedIndices.length)];
   const type  = ENEMY_TYPES[randIdx];
@@ -800,10 +804,10 @@ function spawnBoss(x, z, enemyTypeIdx = 1) {
   const bossType = Object.assign({}, baseType, {
     baseHp:      Math.round(baseType.baseHp * 4.5),
     atk:         Math.round(baseType.atk * 2.4),
-    battleScale: 1.9,
+    battleScale: BOSS_SCALE_MULT,
   });
   const mesh = baseType.build();
-  mesh.scale.set(2.1, 2.1, 2.1);
+  mesh.scale.set(BOSS_SCALE_MULT + 0.25, BOSS_SCALE_MULT + 0.25, BOSS_SCALE_MULT + 0.25); // フィールド上ではさらに目立つよう少し大きめに
   mesh.position.set(x, 0, z);
   scene.add(mesh);
 
@@ -847,14 +851,44 @@ function clearStageObjects() {
 let stageSecretHintUntil       = 0;
 let stageSecretInteractionUntil = 0;
 
+/**
+ * 隠し要素(宝箱/モンスター)の目印。
+ * (2026/07/27 修正: 「もう少しわかりやすく」との要望を受けて、ただの緑の球体だけでなく、
+ *  ふわふわ浮かぶ淡い光の粒を追加。近づく前から遠目に「なにか光ってる」と気づけるようにした。
+ *  ただし宝箱/モンスターどちらかまでは分からないよう、演出自体は控えめにしてある)
+ */
 function createHiddenSecretMarker(x, z) {
+  const group = new THREE.Group();
+
   const marker = new THREE.Mesh(
-    new THREE.SphereGeometry(0.28, 10, 10),
-    new THREE.MeshStandardMaterial({ color: 0x86c67f, flatShading: true, roughness: 0.85 })
+    new THREE.SphereGeometry(0.24, 10, 10),
+    new THREE.MeshStandardMaterial({
+      color: 0x86c67f, flatShading: true, roughness: 0.85,
+      emissive: 0xffe27a, emissiveIntensity: 0.2,
+    })
   );
-  marker.position.set(x, 0.24, z);
+  marker.position.y = 0.22;
   marker.castShadow = true;
-  return marker;
+  group.add(marker);
+
+  // ふわふわ浮かぶ光の粒
+  const sparkle = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.09, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.85 })
+  );
+  sparkle.position.y = 0.72;
+  group.add(sparkle);
+
+  const glowLight = new THREE.PointLight(0xffe6a0, 0.55, 2.6);
+  glowLight.position.y = 0.5;
+  group.add(glowLight);
+
+  group.position.set(x, 0, z);
+  group.userData.sparkle  = sparkle;
+  group.userData.marker   = marker;
+  group.userData.glowLight = glowLight;
+  group.userData.bobTime  = Math.random() * Math.PI * 2;
+  return group;
 }
 
 function placeHiddenStageSecret(x, z, opts = {}) {
@@ -880,8 +914,21 @@ function revealStageSecret(secret) {
   }
 }
 
-function updateStageInteractables() {
+function updateStageInteractables(dt = 0.016) {
   if (currentMapMode !== 'stage' || !stageSecrets.length) return;
+
+  // マーカーのふわふわ演出は、会話中や戦闘中でも見た目だけは動かし続けてOK
+  for (const secret of stageSecrets) {
+    if (secret.resolved || !secret.mesh || !secret.mesh.userData.sparkle) continue;
+    const u = secret.mesh.userData;
+    u.bobTime += dt;
+    u.sparkle.position.y = 0.72 + Math.sin(u.bobTime * 1.8) * 0.08;
+    u.sparkle.rotation.y += dt * 1.4;
+    const pulse = 0.55 + Math.sin(u.bobTime * 2.2) * 0.35;
+    if (u.glowLight) u.glowLight.intensity = 0.35 + pulse * 0.4;
+    if (u.marker)    u.marker.material.emissiveIntensity = 0.12 + pulse * 0.18;
+  }
+
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof chestConfirmOpen !== 'undefined' && chestConfirmOpen) return;
   if (typeof gateConfirmOpen !== 'undefined' && gateConfirmOpen) return;
@@ -933,6 +980,7 @@ let   stage1Floor     = 1;
 
 /** ステージ1の入り口 (島から選ぶと必ず1階から始まる) */
 function setupStage1() {
+  captureUsesLeft = MAX_CAPTURE_USES;
   setupStage1Floor1();
 }
 
@@ -1022,6 +1070,21 @@ function setupStage1Floor1() {
         if (chestUsed.has(key)) continue;
         chestUsed.add(key);
         spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
+        break;
+      }
+    }
+
+    // 隠しモンスター (2026/07/27 追加: Zキー/決定で調べると出現。1階と同じ敵プールを使う)
+    {
+      let secretGuard = 0;
+      while (secretGuard < 500) {
+        secretGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'enemy', allowedIndices: [0, 2] });
         break;
       }
     }
@@ -1180,6 +1243,7 @@ let   stage2Floor     = 1;
 
 /** ステージ2の入り口 (島から選ぶと必ず1階から始まる) */
 function setupStage2() {
+  captureUsesLeft = MAX_CAPTURE_USES;
   setupStage2Floor1();
 }
 
@@ -1269,6 +1333,21 @@ function setupStage2Floor1() {
         if (chestUsed.has(key)) continue;
         chestUsed.add(key);
         spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
+        break;
+      }
+    }
+
+    // 隠し宝箱 (2026/07/27 追加: Zキー/決定で調べると出現)
+    {
+      let secretGuard = 0;
+      while (secretGuard < 500) {
+        secretGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage2-f1-secret-${r}-${c}` });
         break;
       }
     }

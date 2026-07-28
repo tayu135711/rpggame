@@ -157,31 +157,42 @@ function updateTakeoIdle(dt) {
 }
 
 let takeoCooldownUntil = 0;
-let takeoHintUntil = 0;
+let takeoInteractKeyWasDown = false;
+const takeoTalkHintEl = document.getElementById('takeo-talk-hint');
+
 /**
- * 近づいたときに自動で話しかけるのではなく、Z/Enterキー(スマホは「はなす」ボタン)を
- * 押したタイミングで会話を開始する。範囲内にいる間は「Zをおして はなす」ヒントを表示する。
- * (2026/07/27 変更: 自動発話 → 決定キー起動)
+ * 近づいたら「Z / Enter / Space で話す」ヒントを表示し、キーを押した瞬間だけ話しかける。
+ * (2026/07/27 修正: 以前は近づくだけで自動的に話しかけてしまい、通り過ぎるだけで
+ *  何度も会話が始まってしまっていたため、決定キー入力式に変更した。
+ *  さらに、押しっぱなしで連続発火しないようエッジ検出にし、ヒントもトースト連打ではなく
+ *  常設のヒント表示に変更した)
  */
 function updateTakeoProximity() {
-  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-  if (performance.now() < takeoCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - TAKEO_POS.x,
     islandPlayer.position.z - TAKEO_POS.z
   );
-  if (dist > 1.7) return;
+  const near = dist <= 1.7;
+  // スマホの「はなす」ボタンは data-key="z" を送るので、z/Enter/Spaceのどれでも反応するようにする
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
-  if (keys['z'] || keys['enter']) {
-    takeoCooldownUntil = performance.now() + 900;
-    if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
-      showDialogue(getTakeoLines());
-    }
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    if (takeoTalkHintEl) takeoTalkHintEl.style.display = 'none';
+    takeoInteractKeyWasDown = keyDown; // 会話中の入力は「押しっぱなし」として無視する
     return;
   }
-  if (performance.now() > takeoHintUntil) {
-    takeoHintUntil = performance.now() + 2200;
-    if (typeof showToast === 'function') showToast('Zをおして はなす');
+
+  if (takeoTalkHintEl) takeoTalkHintEl.style.display = near ? 'block' : 'none';
+
+  const justPressed = keyDown && !takeoInteractKeyWasDown;
+  takeoInteractKeyWasDown = keyDown;
+
+  if (!near || !justPressed) return;
+  if (performance.now() < takeoCooldownUntil) return;
+  takeoCooldownUntil = performance.now() + 800;
+
+  if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
+    showDialogue(getTakeoLines());
   }
 }
 
@@ -199,7 +210,7 @@ function resizeIslandCanvas() {
 // 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
 const islandObstacles = [
   { x: 0,    z: 0,    r: 2.05 }, // 噴水
-  { x: -4.3, z: -1.6, r: 1.15 }, // ガチャの建物 (2026/07/27 修正: 建物縮小に合わせて半径も縮小)
+  { x: -4.3, z: -1.6, r: 1.15 }, // ガチャの建物 (2026/07/27: 建物を0.72倍に縮小したのに合わせて調整)
   { x: 4.3,  z: -1.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
 ];

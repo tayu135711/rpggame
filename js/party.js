@@ -16,6 +16,9 @@ const TRAINER = {
   exp: 0,
   rarity: 1, // レア度成長
   equips: { 頭: null, 服: null, 足: null },
+  // MP (2026/07/27 追加: とくぎ使用に必要)
+  mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+  maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
 };
 
 /** 捕獲した仲間のリスト (最大 MAX_PARTY 体) */
@@ -301,8 +304,12 @@ function updateFieldFollowers(dt) {
 --------------------------------------------------------- */
 function healPartyFully() {
   const fighters  = getAllFighters();
-  const needsHeal = fighters.some(f => f.hp < f.maxHp);
-  fighters.forEach(f => { f.hp = f.maxHp; });
+  const needsHeal = fighters.some(f => f.hp < f.maxHp || (typeof f.mp === 'number' && f.mp < f.maxMp));
+  fighters.forEach(f => {
+    f.hp = f.maxHp;
+    // MPも一緒に全回復する (2026/07/27 追加)
+    if (typeof f.mp === 'number') f.mp = f.maxMp;
+  });
   updatePartyPanel();
   return needsHeal;
 }

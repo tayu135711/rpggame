@@ -19,6 +19,9 @@ function serializeFighterCommon(f) {
   return {
     hp: f.hp, maxHp: f.maxHp, atk: f.atk,
     level: f.level || 1, exp: f.exp || 0, rarity: f.rarity || 1,
+    // MP (2026/07/27 追加: とくぎ使用に必要)
+    mp: (typeof f.mp === 'number') ? f.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
+    maxMp: (typeof f.maxMp === 'number') ? f.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     equips: {
       頭: equipIdOf(f.equips && f.equips.頭),
       服: equipIdOf(f.equips && f.equips.服),
@@ -57,6 +60,9 @@ function deserializeMonster(data, findEquip) {
     exp:     data.exp,
     rarity:  data.rarity,
     evolved: !!data.evolved,
+    // MP (2026/07/27 追加。旧セーブデータには無いのでフォールバックする)
+    mp:      (typeof data.mp === 'number') ? data.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
+    maxMp:   (typeof data.maxMp === 'number') ? data.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     equips:  { 頭: null, 服: null, 足: null },
   };
 
@@ -84,6 +90,8 @@ function buildSaveData() {
     stages: STAGES.map(st => ({ no: st.no, unlocked: st.unlocked })),
     // 2026/07/25 追加: 開封済みの宝箱は再訪しても二度と出現しないようにする
     openedChests: Array.from(openedChestIds),
+    // 2026/07/27 追加: 集めたものがたりアイテム
+    storyItems: (typeof storyItems !== 'undefined') ? Array.from(storyItems) : [],
     // 2026/07/26 追加: 見た会話(ストーリー)の記録
     storyFlags: (typeof storyFlags !== 'undefined') ? storyFlags : {},
     // 2026/07/26 追加: スタミナ
@@ -149,6 +157,9 @@ function loadGame(showMsg = true) {
     TRAINER.level  = data.trainer.level;
     TRAINER.exp    = data.trainer.exp;
     TRAINER.rarity = data.trainer.rarity;
+    // MP (2026/07/27 追加。旧セーブデータには無いのでフォールバックする)
+    TRAINER.mp     = (typeof data.trainer.mp === 'number') ? data.trainer.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
+    TRAINER.maxMp  = (typeof data.trainer.maxMp === 'number') ? data.trainer.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
     TRAINER.equips = { 頭: null, 服: null, 足: null };
     ['頭', '服', '足'].forEach(part => {
       const item = findEquip(data.trainer.equips && data.trainer.equips[part]);
@@ -194,6 +205,11 @@ function loadGame(showMsg = true) {
   // --- 開封済み宝箱 (2026/07/25 追加) ---
   if (typeof openedChestIds !== 'undefined') {
     openedChestIds = new Set(data.openedChests || []);
+  }
+
+  // --- ものがたりアイテム (2026/07/27 追加) ---
+  if (typeof storyItems !== 'undefined') {
+    storyItems = new Set(data.storyItems || []);
   }
 
   // --- 見た会話の記録 (2026/07/26 追加) ---

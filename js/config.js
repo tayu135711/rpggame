@@ -150,20 +150,31 @@ const SKILL_UNLOCK_LEVEL = 20; // とくぎ解放レベル(全キャラ共通)
 const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ。プレイヤーはレアリティ成長で対応)
 
 /**
+ * とくぎのMP制 (2026/07/27 追加)
+ * 「何度でも技が打てると通常こうげきの意味が薄れる」との要望を受けて追加。
+ * MPは戦闘中の通常こうげき/ぼうぎょのたびに少しずつ回復し、とくぎを使うとまとめて消費する。
+ * いやしのいずみ(回復地点)でHPと一緒にMPも全回復する。
+ */
+const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベルで伸ばす余地あり)
+const SKILL_MP_REGEN_ATTACK = 7;  // 通常/属性こうげきをするたびに回復するMP
+const SKILL_MP_REGEN_DEFEND = 9;  // ぼうぎょをするたびに回復するMP(攻めずに溜める戦法)
+
+/**
  * 属性ごとの「とくぎ」定義。
  * プレイヤー側が使うときは「相手(敵)」に、敵側が使うときは「対象(味方1体)」に効果が向く。
  *   dmgMult      : 通常こうげきに対するダメージ倍率
+ *   mpCost       : とくぎ使用に必要なMP (2026/07/27 追加)
  *   healPct      : 自分の陣営を最大HPの割合で回復する(水属性)
  *   bindTarget   : 相手を1ターン行動不能にする(自然属性)
  *   atkDebuffMult / debuffTurns : 相手の攻撃力を一定ターン下げる(闇属性)
  *   cleanseSelf  : 自分の陣営にかかった状態変化(束縛・攻撃力低下)をすべて解除する(光属性)
  */
 const ELEMENT_SKILLS = {
-  fire:   { name: 'だいばくはつ',   dmgMult: 1.7 },
-  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18 },
-  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true },
-  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2 },
-  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true },
+  fire:   { name: 'だいばくはつ',   dmgMult: 1.7, mpCost: 18 },
+  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 14 },
+  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 16 },
+  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 16 },
+  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, mpCost: 16 },
 };
 
 /* =========================================================
@@ -208,6 +219,13 @@ const DEFEND_DAMAGE_REDUCTION = 0.5; // 被ダメージを50%に軽減
 const MAX_STAMINA        = 3;
 const STAMINA_COST_STAGE = 1;
 const STAMINA_REGEN_MS   = 60 * 60 * 1000; // 1時間ごとに1回復
+
+/**
+ * つかまえる回数制限 (2026/07/28 追加)
+ * ステージに出発するたびにリセットされ、成功・失敗を問わず1回使うごとに1減る。
+ * 0になると「つかまえる」コマンドはグレーアウトして選べなくなる。
+ */
+const MAX_CAPTURE_USES = 10;
 
 /**
  * BGMファイルのパス設定 (2026/07/26 追加、2026/07/26 音源反映)
@@ -328,3 +346,16 @@ const STAGES = [
   { no:9,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
   { no:10, name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
 ];
+
+/** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用) */
+const BOSS_SCALE_MULT = 1.9;
+
+/**
+ * 金の宝箱(ボス撃破報酬)から手に入る、ステージ固有の「ものがたりアイテム」
+ * (2026/07/27 追加)。今のところ収集のみで、使い道は今後のストーリー進行で実装予定。
+ * ステージ番号 → { id, name, desc }
+ */
+const STORY_ITEMS = {
+  1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },
+  2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
+};

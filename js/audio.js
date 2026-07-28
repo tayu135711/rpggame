@@ -89,6 +89,7 @@ const SFX = {
   captureFail() { sweep(320, 120, 0.28, 'sawtooth', 0.2); },
 
   levelUp()     { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.13, 'square', 0.2, i * 0.08)); },
+  skillReady()  { sweep(220, 880, 0.32, 'sawtooth', 0.16); },
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
   coin()        { beep(988, 0.06, 'square', 0.16); beep(1318, 0.08, 'square', 0.14, 0.05); },

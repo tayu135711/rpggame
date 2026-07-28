@@ -191,6 +191,9 @@ function animate() {
     updateTorches();
     updateHealSpots();
     updateHealSpotTrigger();
+    // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
+    // 更新関数がどこからも呼ばれておらず、機能していなかった。ここで呼び出す。
+    if (typeof updateStageInteractables === 'function') updateStageInteractables(dt);
     updateExploration();
 
     if (currentMapMode === 'stage' && bossGate && !bossGate.triggered && !bossGate.promptOpen) {
@@ -330,6 +333,7 @@ function animate() {
   } else {
     // バトル中
     updateAttackMotions();
+    if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
     battleRenderer.render(battleScene, battleCamera);
   }
 

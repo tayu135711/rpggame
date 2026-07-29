@@ -156,8 +156,8 @@ const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ
  * いやしのいずみ(回復地点)でHPと一緒にMPも全回復する。
  */
 const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベルで伸ばす余地あり)
-const SKILL_MP_REGEN_ATTACK = 7;  // 通常/属性こうげきをするたびに回復するMP
-const SKILL_MP_REGEN_DEFEND = 9;  // ぼうぎょをするたびに回復するMP(攻めずに溜める戦法)
+// 2026/07/28 変更: こうげき/ぼうぎょでのMP自動回復は廃止。MPは使うたびに減る一方で、
+// 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
 
 /**
  * 属性ごとの「とくぎ」定義。
@@ -240,31 +240,50 @@ const BGM_PATHS = {
   gachaBox:   'audio/gacha_box.mp3',     // ガチャ/パーティ(ボックス)画面
   stage1:     'audio/stage1.mp3',        // ステージ1 (ケーキのしま) 1F/2F探索中
   stage2:     'audio/stage2_forest.mp3', // ステージ2 (わがしのしま) 1F/2F探索中
+  stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
   battle:     'audio/battle.mp3',        // 通常戦闘 (ボス以外)
   boss1:      'audio/boss1.mp3',         // ステージ1ボス(ホールケーキ王)
   boss2:      'audio/boss2_wagashi.mp3', // ステージ2ボス(羊羹将軍)
+  boss3:      'audio/boss_alt2.mp3',     // ステージ3ボス(マスクメロン将軍)
+  boss4:      'audio/boss_alt3.mp3',     // ステージ4ボス(ケガ二マン)
+  stage4:     'audio/sea.mp3',           // ステージ4 (カニ軍団のしま) イカダ探索中
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
   strongEnemy:   'audio/strong_enemy.mp3',    // 強敵/レア個体との戦闘用(未実装)
   midBoss:       'audio/mid_boss.mp3',        // 中ボス用(未実装)
-  bossAlt2:      'audio/boss_alt2.mp3',       // 予備のボス曲2
-  bossAlt3:      'audio/boss_alt3.mp3',       // 予備のボス曲3
   desert:        'audio/desert.mp3',          // 砂漠ステージ用(未実装)
   desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン
   snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用(未実装)
   dragonStage:   'audio/dragon_stage.mp3',    // 龍ステージ用(未実装)
   mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン
   autumnForest:  'audio/autumn_forest.mp3',   // 森ステージの別バージョン(秋)
-  sea:           'audio/sea.mp3',             // 海ステージ用(未実装)
   hauntedHouse:  'audio/haunted_house.mp3',   // お化け屋敷風ステージ用(未実装)
   peacefulStage: 'audio/peaceful_stage.mp3',  // のどかなステージ用 予備
-  peacefulBeach: 'audio/peaceful_beach.mp3',  // 浜辺ステージ用(未実装)
   upbeatArea:    'audio/upbeat_area.mp3',     // にぎやかなエリア用 予備
   stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
   stageGeneric2: 'audio/stage_generic2.mp3',  // 汎用ステージBGM 予備2
 };
+
+/**
+ * ステージ番号から探索中BGMを取得する (2026/07/28 追加)
+ * ステージが増えるたびに if/三項演算子を継ぎ足していたのをやめて、一箇所にまとめた。
+ * @param {number} stageNo
+ * @returns {string}
+ */
+function getStageBgm(stageNo) {
+  return BGM_PATHS[`stage${stageNo}`] || BGM_PATHS.stage1;
+}
+
+/**
+ * ステージ番号からボス戦BGMを取得する (2026/07/28 追加)
+ * @param {number} stageNo
+ * @returns {string}
+ */
+function getBossBgm(stageNo) {
+  return BGM_PATHS[`boss${stageNo}`] || BGM_PATHS.boss1;
+}
 
 /**
  * ボスの捕獲難易度 (2026/07/25 追加)
@@ -337,8 +356,8 @@ function calcCaptureLevel(rarity, isBoss) {
 const STAGES = [
   { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ' },
   { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'じゅんびちゅう…' },
-  { no:3,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
-  { no:4,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま' },
+  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
   { no:5,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
   { no:6,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
   { no:7,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
@@ -355,7 +374,15 @@ const BOSS_SCALE_MULT = 1.9;
  * (2026/07/27 追加)。今のところ収集のみで、使い道は今後のストーリー進行で実装予定。
  * ステージ番号 → { id, name, desc }
  */
+/**
+ * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
+ * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
+ */
+const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15 };
+
 const STORY_ITEMS = {
   1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },
   2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
+  3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
+  4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない…」その言葉とともに残された、硬いハサミの欠片。' },
 };

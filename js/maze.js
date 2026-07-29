@@ -673,11 +673,17 @@ function spawnBossGate(x, z, opts = {}) {
 
 function setupBossArena() {
   currentMapMode = 'bossArena';
-  if (typeof playBgm === 'function') playBgm(currentStageNo === 2 ? BGM_PATHS.boss2 : BGM_PATHS.boss1);
+  if (typeof playBgm === 'function') playBgm(getBossBgm(currentStageNo));
   clearStageObjects();
   setupMazeFloor();
-  setDungeonAtmosphere();
-  wallMat.color.setHex(0x241a24);
+  if (currentStageNo === 4) {
+    setSeaAtmosphere();
+    wallMat.color.setHex(0x1a3a4a);
+    mazeFloorMat.color.setHex(0x1f6a8a);
+  } else {
+    setDungeonAtmosphere();
+    wallMat.color.setHex(0x241a24);
+  }
   if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
   const arenaHalf = 14;
@@ -693,7 +699,7 @@ function setupBossArena() {
     const angle = (i / 8) * Math.PI * 2;
     spawnTorch(Math.cos(angle) * 10, Math.sin(angle) * 10);
   }
-  spawnBoss(0, -6, currentStageNo === 2 ? 9 : 1);
+  spawnBoss(0, -6, STAGE_BOSS_TYPE_IDX[currentStageNo] || 1);
 }
 
 /* ---------------------------------------------------------
@@ -704,6 +710,32 @@ function spawnHealSpot(x, z) {
   mesh.position.set(x, 0, z);
   scene.add(mesh);
   healSpots.push({ mesh, active: false });
+}
+
+/**
+ * 指定セルの近く(隣接優先、無ければ徐々に範囲を広げる)で、
+ * まだ使われていない空きセルを1つ探して返す。見つからなければnull。
+ * (2026/07/28 追加: 回復地点を「ボスのすぐ手前」に固定配置するために使う。
+ *  道中に置くとヌルゲー化するため、ボス戦直前の1箇所だけにする方針。)
+ */
+function findNearbyFreeCell(centerR, centerC, usedSet) {
+  for (let radius = 1; radius <= Math.max(MAZE_ROWS, MAZE_COLS); radius++) {
+    const candidates = [];
+    for (let dr = -radius; dr <= radius; dr++) {
+      for (let dc = -radius; dc <= radius; dc++) {
+        if (Math.max(Math.abs(dr), Math.abs(dc)) !== radius) continue; // このradiusの外周だけ
+        const r = centerR + dr, c = centerC + dc;
+        if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS) continue;
+        const key = `${r},${c}`;
+        if (usedSet.has(key)) continue;
+        candidates.push({ r, c });
+      }
+    }
+    if (candidates.length > 0) {
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    }
+  }
+  return null;
 }
 
 /** 回復地点のふわふわアニメーション(毎フレーム呼び出す) */
@@ -846,6 +878,7 @@ function clearStageObjects() {
   stageSecrets.forEach(s => { if (s.mesh) scene.remove(s.mesh); });
   stageSecrets = [];
   bossGate = null;
+  obstacles.length = 0; // 丸型障害物(2026/07/28 追加: ステージ4の浮き岩などで使用)
 }
 
 let stageSecretHintUntil       = 0;
@@ -970,6 +1003,47 @@ function setForestAtmosphere() {
   sun.intensity  = 0.3;
 }
 
+/** 南国の明るい雰囲気に切り替える (2026/07/28 追加: ステージ3「フルーツパーラーのしま」用) */
+function setBeachAtmosphere() {
+  scene.fog.color.setHex(0x8fd8e0);
+  scene.fog.near = 9;
+  scene.fog.far  = 30;
+  scene.background.setHex(0x6cc7d8);
+  hemi.intensity = 0.85;
+  sun.intensity  = 0.55;
+}
+
+/** 荒波の海の雰囲気に切り替える (2026/07/28 追加: ステージ4「カニ軍団のしま」用) */
+function setSeaAtmosphere() {
+  scene.fog.color.setHex(0x1c4a5e);
+  scene.fog.near = 8;
+  scene.fog.far  = 27;
+  scene.background.setHex(0x143848);
+  hemi.intensity = 0.6;
+  sun.intensity  = 0.35;
+}
+
+/**
+ * プレイヤー/パーティの足元にイカダを表示するかどうかを切り替える (2026/07/28 追加)
+ * ステージ4「カニ軍団のしま」限定。他のステージに移動する際は必ずfalseで呼び出すこと。
+ */
+function setRaftVisual(enabled) {
+  const targets = [player, ...fieldPartyModels];
+  targets.forEach(m => {
+    if (!m) return;
+    if (enabled) {
+      if (m.userData.raftMesh) return; // 既についていれば何もしない
+      const raft = buildRaft();
+      raft.position.y = -0.05;
+      m.add(raft);
+      m.userData.raftMesh = raft;
+    } else if (m.userData.raftMesh) {
+      m.remove(m.userData.raftMesh);
+      m.userData.raftMesh = null;
+    }
+  });
+}
+
 /* ---------------------------------------------------------
    ステージ1: ケーキのしま (2026/07/25 修正: 1階/2階の2フロア構成に)
    同じseedで毎回同じレイアウトになるので、宝箱の位置を「奥に固定」できる。
@@ -981,6 +1055,7 @@ let   stage1Floor     = 1;
 /** ステージ1の入り口 (島から選ぶと必ず1階から始まる) */
 function setupStage1() {
   captureUsesLeft = MAX_CAPTURE_USES;
+  setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
   setupStage1Floor1();
 }
 
@@ -1057,21 +1132,6 @@ function setupStage1Floor1() {
       chestUsed.add(key);
       spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage1-f1-chest-${r}-${c}`);
       chestSpawned++;
-    }
-
-    // 回復地点(いやしのいずみ)を1箇所配置
-    {
-      let healGuard = 0;
-      while (healGuard < 500) {
-        healGuard++;
-        const r = Math.floor(Math.random() * MAZE_ROWS);
-        const c = Math.floor(Math.random() * MAZE_COLS);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
-        spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
-        break;
-      }
     }
 
     // 隠しモンスター (2026/07/27 追加: Zキー/決定で調べると出現。1階と同じ敵プールを使う)
@@ -1191,22 +1251,15 @@ function setupStage1Floor2() {
       }
     }
 
-    // 回復地点(いやしのいずみ)を1箇所配置
+    // 回復地点(いやしのいずみ)をボスの手前に1箇所だけ配置
+    // (2026/07/28 変更: 道中に置くとヌルゲー化するため、ボス直前限定にした)
     {
-      let healGuard = 0;
-      while (healGuard < 500) {
-        healGuard++;
-        const r = Math.floor(Math.random() * MAZE_ROWS);
-        const c = Math.floor(Math.random() * MAZE_COLS);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
-        spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
-        break;
+      const spot = findNearbyFreeCell(bossCell.r, bossCell.c, chestUsed);
+      if (spot) {
+        chestUsed.add(`${spot.r},${spot.c}`);
+        spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
       }
     }
-
-    // 装飾岩 (当たり判定なし)
     for (let i = 0; i < 10; i++) {
       const r    = Math.floor(Math.random() * MAZE_ROWS);
       const c    = Math.floor(Math.random() * MAZE_COLS);
@@ -1244,6 +1297,7 @@ let   stage2Floor     = 1;
 /** ステージ2の入り口 (島から選ぶと必ず1階から始まる) */
 function setupStage2() {
   captureUsesLeft = MAX_CAPTURE_USES;
+  setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
   setupStage2Floor1();
 }
 
@@ -1320,21 +1374,6 @@ function setupStage2Floor1() {
       chestUsed.add(key);
       spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage2-f1-chest-${r}-${c}`);
       chestSpawned++;
-    }
-
-    // 回復地点(いやしのいずみ)を1箇所配置
-    {
-      let healGuard = 0;
-      while (healGuard < 500) {
-        healGuard++;
-        const r = Math.floor(Math.random() * MAZE_ROWS);
-        const c = Math.floor(Math.random() * MAZE_COLS);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
-        spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
-        break;
-      }
     }
 
     // 隠し宝箱 (2026/07/27 追加: Zキー/決定で調べると出現)
@@ -1453,22 +1492,15 @@ function setupStage2Floor2() {
       }
     }
 
-    // 回復地点(いやしのいずみ)を1箇所配置
+    // 回復地点(いやしのいずみ)をボスの手前に1箇所だけ配置
+    // (2026/07/28 変更: 道中に置くとヌルゲー化するため、ボス直前限定にした)
     {
-      let healGuard = 0;
-      while (healGuard < 500) {
-        healGuard++;
-        const r = Math.floor(Math.random() * MAZE_ROWS);
-        const c = Math.floor(Math.random() * MAZE_COLS);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
-        spawnHealSpot(cellToWorldX(c), cellToWorldZ(r));
-        break;
+      const spot = findNearbyFreeCell(bossCell.r, bossCell.c, chestUsed);
+      if (spot) {
+        chestUsed.add(`${spot.r},${spot.c}`);
+        spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
       }
     }
-
-    // 装飾木
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * MAZE_ROWS);
       const c = Math.floor(Math.random() * MAZE_COLS);
@@ -1489,6 +1521,344 @@ function setupStage2Floor2() {
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
     }
+  });
+}
+
+/* ---------------------------------------------------------
+   ステージ3: フルーツパーラーのしま (2026/07/28 追加)
+   南国リゾート風。1階/2階の2フロア構成で、わがしのしまと同じ骨組み。
+--------------------------------------------------------- */
+const STAGE3_F1_SEED = 370401;
+const STAGE3_F2_SEED = 370402;
+let   stage3Floor     = 1;
+
+/** ステージ3の入り口 (島から選ぶと必ず1階から始まる) */
+function setupStage3() {
+  captureUsesLeft = MAX_CAPTURE_USES;
+  setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
+  setupStage3Floor1();
+}
+
+function setupStage3Floor1() {
+  currentStageNo = 3;
+  currentMapMode = 'stage';
+  stage3Floor = 1;
+
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.stage3);
+  withSeededRandom(STAGE3_F1_SEED, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    setBeachAtmosphere();
+
+    // 壁は明るい砂浜色に
+    wallMat.color.setHex(0xe8c878);
+
+    const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
+    const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    resetExploration(grid, 'ステージ3 (1かい)');
+
+    // 壁を配置
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      for (let c = 0; c < MAZE_COLS; c++) {
+        const cell = grid[r][c];
+        const cx   = cellToWorldX(c);
+        const cz   = cellToWorldZ(r);
+        if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
+        if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+      }
+    }
+
+    // プレイヤーをスタート位置へ
+    const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = 0;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+    });
+
+    // 雑魚敵 8体 (1階はやや控えめに。フルーツパーラーのしま専用の3種)
+    const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    let spawned = 0, guard = 0;
+    while (spawned < 8 && guard < 500) {
+      guard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (usedCells.has(key)) continue;
+      usedCells.add(key);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [10, 11, 12]);
+      spawned++;
+    }
+
+    // 2階への階段
+    spawnBossGate(cellToWorldX(stairCell.c), cellToWorldZ(stairCell.r), {
+      kind: 'stairs',
+      label: '2かいへ すすみますか？',
+      desc:  'フルーツパーラーのしま 2かいへの かいだんだ',
+      nextAction: () => setupStage3Floor2(),
+    });
+
+    // 宝箱2個 (idを付けて開封済みなら二度と出現しないようにする)
+    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    let chestSpawned = 0, chestGuard = 0;
+    while (chestSpawned < 2 && chestGuard < 500) {
+      chestGuard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (chestUsed.has(key)) continue;
+      chestUsed.add(key);
+      spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage3-f1-chest-${r}-${c}`);
+      chestSpawned++;
+    }
+
+    // 隠し宝箱 (Zキー/決定で調べると出現)
+    {
+      let secretGuard = 0;
+      while (secretGuard < 500) {
+        secretGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage3-f1-secret-${r}-${c}` });
+        break;
+      }
+    }
+
+    // 装飾ヤシの木
+    for (let i = 0; i < 12; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const tree = makePalmTree(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+      );
+      scene.add(tree);
+      stageDecorations.push(tree);
+    }
+
+    // 松明 (通路を照らす明かり)
+    for (let i = 0; i < 9; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      spawnTorch(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+      );
+    }
+  });
+}
+
+/** ステージ3・2階 (奥に固定の宝箱と、マスクメロン将軍への本当のボスゲート) */
+function setupStage3Floor2() {
+  currentStageNo = 3;
+  currentMapMode = 'stage';
+  stage3Floor = 2;
+
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.stage3);
+  withSeededRandom(STAGE3_F2_SEED, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    setBeachAtmosphere();
+
+    // 2階はより濃い夕焼けリゾートの色合いに
+    wallMat.color.setHex(0xd89a4a);
+
+    const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
+    const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    resetExploration(grid, 'ステージ3 (2かい)');
+
+    // 壁を配置
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      for (let c = 0; c < MAZE_COLS; c++) {
+        const cell = grid[r][c];
+        const cx   = cellToWorldX(c);
+        const cz   = cellToWorldZ(r);
+        if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
+        if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+      }
+    }
+
+    // プレイヤーは階段を上がってきた位置からスタート
+    const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = 0;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+    });
+
+    // 雑魚敵 10体 (2階は1階より手強い布陣)
+    const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    let spawned = 0, guard = 0;
+    while (spawned < 10 && guard < 500) {
+      guard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (usedCells.has(key)) continue;
+      usedCells.add(key);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [10, 11, 12]);
+      spawned++;
+    }
+
+    // ボスの間へのゲート (マスクメロン将軍)
+    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
+
+    // 固定の宝箱 (奥のいちばん深いセルに固定配置。一度開けたら二度と出現しない)
+    spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage3-f2-fixed-chest');
+
+    // 追加の宝箱1個 (seedが固定なので毎回同じ位置に出る)
+    const chestUsed = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    {
+      let chestGuard = 0;
+      while (chestGuard < 500) {
+        chestGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage3-f2-chest-${r}-${c}`);
+        break;
+      }
+    }
+
+    // 回復地点(いやしのいずみ)をボスの手前に1箇所だけ配置
+    // (2026/07/28 変更: 道中に置くとヌルゲー化するため、ボス直前限定にした)
+    {
+      const spot = findNearbyFreeCell(bossCell.r, bossCell.c, chestUsed);
+      if (spot) {
+        chestUsed.add(`${spot.r},${spot.c}`);
+        spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
+      }
+    }
+
+    // 装飾ヤシの木
+    for (let i = 0; i < 12; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const tree = makePalmTree(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+      );
+      scene.add(tree);
+      stageDecorations.push(tree);
+    }
+
+    // 松明 (通路を照らす明かり)
+    for (let i = 0; i < 9; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      spawnTorch(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+      );
+    }
+  });
+}
+
+/* ---------------------------------------------------------
+   ステージ4: カニ軍団のしま (2026/07/28 追加)
+   これまでの「壁だらけの迷路」ではなく、開けた海面をイカダで自由に進む構成。
+   浮き岩(obstacles配列に登録した丸型障害物)だけを避けながら進む。
+--------------------------------------------------------- */
+const STAGE4_SEED = 470401;
+const STAGE4_HALF  = 19; // 移動できる範囲(原点からの最大距離、正方形の半分)
+
+/** ステージ4の入り口 */
+function setupStage4() {
+  captureUsesLeft = MAX_CAPTURE_USES;
+  currentStageNo  = 4;
+  currentMapMode  = 'stage';
+
+  if (typeof playBgm === 'function') playBgm(getStageBgm(4));
+  withSeededRandom(STAGE4_SEED, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    setSeaAtmosphere();
+    setRaftVisual(true);
+
+    // 床(このステージだけ海面として青くする)
+    mazeFloorMat.color.setHex(0x2a7ab0);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none'; // 壁のない開けた海なのでミニマップは非表示
+
+    // プレイヤーをスタート位置(手前の岸)へ。奥(-Z方向)がボスのいる沖合
+    const startX = 0, startZ = STAGE4_HALF - 2;
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = Math.PI;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ + 1.6 * (i + 1));
+    });
+
+    const placed = [{ x: startX, z: startZ, r: 3.5 }];
+    const bossX = 0, bossZ = -(STAGE4_HALF - 2);
+    placed.push({ x: bossX, z: bossZ, r: 4 });
+
+    function isFarEnough(x, z, minDist) {
+      return placed.every(p => Math.hypot(p.x - x, p.z - z) >= (minDist + (p.r || 0)));
+    }
+    function randomOpenSpot(minDist) {
+      let guard = 0;
+      while (guard < 800) {
+        guard++;
+        const x = (Math.random() * 2 - 1) * STAGE4_HALF;
+        const z = (Math.random() * 2 - 1) * STAGE4_HALF;
+        if (isFarEnough(x, z, minDist)) return { x, z };
+      }
+      return null;
+    }
+
+    // 浮き岩(当たり判定つき障害物)を配置
+    for (let i = 0; i < 16; i++) {
+      const spot = randomOpenSpot(3.2);
+      if (!spot) break;
+      placed.push({ x: spot.x, z: spot.z, r: 1.1 });
+      const rock = makeReefRock(spot.x, spot.z);
+      scene.add(rock);
+      stageDecorations.push(rock);
+      obstacles.push({ x: spot.x, z: spot.z, r: 1.1 });
+    }
+
+    // 雑魚敵(カニマンのみ) 12体
+    for (let i = 0; i < 12; i++) {
+      const spot = randomOpenSpot(2.6);
+      if (!spot) break;
+      placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+      spawnEnemy(spot.x, spot.z, [14]);
+    }
+
+    // 宝箱3個
+    for (let i = 0; i < 3; i++) {
+      const spot = randomOpenSpot(2.6);
+      if (!spot) break;
+      placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+      spawnChest(spot.x, spot.z, false, `stage4-chest-${i}`);
+    }
+
+    // 隠し宝箱 (Zキー/決定で調べると出現)
+    {
+      const spot = randomOpenSpot(2.6);
+      if (spot) {
+        placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+        placeHiddenStageSecret(spot.x, spot.z, { kind: 'chest', id: 'stage4-secret-chest' });
+      }
+    }
+
+    // 回復地点(いやしのいずみ)をボスの手前に1箇所だけ配置
+    spawnHealSpot(bossX, bossZ + 3.5);
+
+    // ボスの間へのゲート(ケガ二マン)
+    spawnBossGate(bossX, bossZ, {
+      label: 'ケガ二マンが 待ちうけている…！ すすみますか？',
+      desc:  'この先に入ると、たおすまで もどれません',
+    });
   });
 }
 

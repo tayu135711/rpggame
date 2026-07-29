@@ -86,6 +86,7 @@
     <div id="battle-flash"></div>
     <div id="battle-shockwave"></div>
     <div id="damage-popup-container"></div>
+    <div id="skill-burst"></div>
     <div id="skill-banner"><span id="skill-banner-text"></span></div>
 
     <!-- 上部: タイトル -->
@@ -328,6 +329,15 @@
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-chest-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">あける</button>
     <button class="btn" id="btn-chest-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  </div>
+</div>
+
+<!-- どうぐやに入るか確認するダイアログ (2026/07/28 追加) -->
+<div id="shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">どうぐやに 行きますか？</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    <button class="btn" id="btn-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
   </div>
 </div>
 <div id="toast"></div>

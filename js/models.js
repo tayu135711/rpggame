@@ -48,7 +48,94 @@ function makeTree(x, z) {
   return g;
 }
 
-/** 宝箱メッシュを生成して返す (大型化: 約二倍サイズ) */
+/** 装飾用のヤシの木を生成して返す (2026/07/28 追加: ステージ3「フルーツパーラーのしま」用) */
+function makePalmTree(x, z) {
+  const g = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa88450, flatShading: true, roughness: 0.85 });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 1.7, 6), trunkMat);
+  trunk.position.y = 0.85;
+  trunk.rotation.z = 0.08;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f8a4a, flatShading: true, roughness: 0.8, side: THREE.DoubleSide });
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const leaf  = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.95, 4), leafMat);
+    leaf.position.set(Math.cos(angle) * 0.15, 1.75, Math.sin(angle) * 0.15);
+    leaf.rotation.x = Math.PI / 2 - 0.5;
+    leaf.rotation.z = -angle;
+    g.add(leaf);
+  }
+
+  // ココナッツの実
+  const coconutMat = new THREE.MeshStandardMaterial({ color: 0x5a3c1e, flatShading: true });
+  for (let i = 0; i < 3; i++) {
+    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), coconutMat);
+    const angle = (i / 3) * Math.PI * 2;
+    nut.position.set(Math.cos(angle) * 0.16, 1.6, Math.sin(angle) * 0.16);
+    g.add(nut);
+  }
+
+  g.position.set(x, 0, z);
+  const scale = 0.9 + Math.random() * 0.4;
+  g.scale.set(scale, scale, scale);
+  g.rotation.y = Math.random() * Math.PI * 2;
+  return g;
+}
+
+/**
+ * 海面に浮かぶ岩礁を生成して返す (2026/07/28 追加: ステージ4「カニ軍団のしま」用)
+ * 当たり判定つきの障害物として obstacles 配列に登録して使うことを想定。
+ */
+function makeReefRock(x, z) {
+  const g = new THREE.Group();
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x5a6a68, flatShading: true, roughness: 0.9 });
+  const rockCount = 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < rockCount; i++) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35 + Math.random() * 0.35, 0), rockMat);
+    rock.position.set((Math.random() - 0.5) * 0.6, 0.15 + Math.random() * 0.15, (Math.random() - 0.5) * 0.6);
+    rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    rock.castShadow = true;
+    g.add(rock);
+  }
+  // 海藻(緑のとげとげ)を少し生やす
+  const seaweedMat = new THREE.MeshStandardMaterial({ color: 0x3f8a5a, flatShading: true });
+  for (let i = 0; i < 3; i++) {
+    const weed = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 4), seaweedMat);
+    const angle = Math.random() * Math.PI * 2;
+    weed.position.set(Math.cos(angle) * 0.4, 0.1, Math.sin(angle) * 0.4);
+    weed.rotation.z = (Math.random() - 0.5) * 0.6;
+    g.add(weed);
+  }
+  g.position.set(x, 0, z);
+  return g;
+}
+
+/**
+ * イカダの見た目モデルを生成して返す (2026/07/28 追加: ステージ4「カニ軍団のしま」用)
+ * プレイヤー/パーティの足元に重ねて表示し、海の上を移動している見た目にする。
+ */
+function buildRaft() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true, roughness: 0.8 });
+  for (let i = 0; i < 5; i++) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.3, 8), woodMat);
+    log.rotation.z = Math.PI / 2;
+    log.position.set(0, 0.02, -0.5 + i * 0.25);
+    log.castShadow = true;
+    g.add(log);
+  }
+  // 縛っているロープ(前後2本)
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true });
+  [-0.5, 0.5].forEach(zOff => {
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 6), ropeMat);
+    rope.rotation.x = Math.PI / 2;
+    rope.position.set(0, 0.09, zOff);
+    g.add(rope);
+  });
+  return g;
+}
 function buildChest() {
   const g       = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2a, flatShading: true });
@@ -1682,36 +1769,566 @@ function buildYokanGeneralEvolved() {
   return g;
 }
 
+/* ---------------------------------------------------------
+   ステージ3(フルーツパーラーのしま)専用モンスター (2026/07/28 追加)
+--------------------------------------------------------- */
+
+/** いちごスライム (水属性) */
+function buildStrawberrySlime() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xff3f5f, flatShading: true });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), bodyMat);
+  body.scale.set(1, 0.85, 1);
+  body.position.y = 0.42;
+  body.castShadow = true;
+  g.add(body);
+
+  // つや
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })
+  );
+  shine.position.set(-0.2, 0.62, 0.32);
+  g.add(shine);
+
+  // 種つぶ
+  const seedMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+  for (let i = 0; i < 10; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi   = Math.random() * Math.PI * 0.6 + 0.15;
+    const seed  = new THREE.Mesh(new THREE.SphereGeometry(0.028, 5, 5), seedMat);
+    seed.position.set(
+      Math.sin(phi) * Math.cos(theta) * 0.49,
+      0.42 + Math.cos(phi) * 0.41,
+      Math.sin(phi) * Math.sin(theta) * 0.49
+    );
+    g.add(seed);
+  }
+
+  // ヘタ (葉っぱ5枚)
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4a9c4a, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const leaf  = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 4), leafMat);
+    leaf.position.set(Math.cos(angle) * 0.13, 0.85, Math.sin(angle) * 0.13);
+    leaf.rotation.x = 0.5 * Math.cos(angle + Math.PI / 2);
+    leaf.rotation.z = 0.5 * Math.sin(angle + Math.PI / 2);
+    g.add(leaf);
+  }
+
+  // 目・ハイライト
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const hlMat  = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), eyeMat);
+    eye.position.set(ex, 0.46, 0.44);
+    g.add(eye);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), hlMat);
+    hl.position.set(ex + 0.02, 0.49, 0.48);
+    g.add(hl);
+  });
+
+  // 口
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.04, 0.011, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x9c1a30 })
+  );
+  mouth.position.set(0, 0.34, 0.47);
+  mouth.rotation.x = Math.PI;
+  g.add(mouth);
+
+  // ほっぺ
+  const blush = new THREE.MeshBasicMaterial({ color: 0xffb0c0, transparent: true, opacity: 0.55 });
+  [-0.34, 0.34].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), blush);
+    cheek.position.set(ex, 0.4, 0.4);
+    cheek.rotation.y = ex < 0 ? -0.7 : 0.7;
+    g.add(cheek);
+  });
+
+  return g;
+}
+
+function buildStrawberrySlimeEvolved() {
+  const g = buildStrawberrySlime();
+  addAuraRing(g, 0x3fa8ff, 0.02, 0.55);
+  // つぶつぶがきらめく大粒の種を追加
+  const bigSeedMat = new THREE.MeshBasicMaterial({ color: 0xfff2a0 });
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    const seed  = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), bigSeedMat);
+    seed.position.set(Math.cos(angle) * 0.5, 0.5, Math.sin(angle) * 0.5);
+    g.add(seed);
+  }
+  return g;
+}
+
+/** パイナップル鎧武者 (火属性) */
+function buildPineappleWarrior() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd9a52c, flatShading: true, roughness: 0.5 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, 0.95, 12), bodyMat);
+  body.position.y = 0.68;
+  body.castShadow = true;
+  g.add(body);
+
+  // 鎧の菱形模様 (斜めの帯を2方向に交差させる)
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0xb9821c, flatShading: true, roughness: 0.5 });
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      [0.5, -0.5].forEach(dir => {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.32, 0.05), plateMat);
+        const r = 0.41;
+        strip.position.set(Math.cos(angle) * r, 0.35 + row * 0.3, Math.sin(angle) * r);
+        strip.rotation.y = -angle;
+        strip.rotation.z = dir * 0.9;
+        g.add(strip);
+      });
+    }
+  }
+
+  // 葉の冠 (トゲトゲの葉っぱが上に広がる)
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8a3f, flatShading: true });
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2;
+    const leaf  = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.5, 4), leafMat);
+    const outward = i % 2 === 0 ? 0.55 : 0.3;
+    leaf.position.set(Math.cos(angle) * outward * 0.3, 1.28, Math.sin(angle) * outward * 0.3);
+    leaf.rotation.x = Math.cos(angle) * outward;
+    leaf.rotation.z = Math.sin(angle) * outward;
+    g.add(leaf);
+  }
+
+  // 脚
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x8a5a1c, flatShading: true });
+  [-0.16, 0.16].forEach(ex => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.24, 8), legMat);
+    leg.position.set(ex, 0.12, 0);
+    g.add(leg);
+  });
+
+  // りりしい眉+目
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2408 });
+  [-0.14, 0.14].forEach((ex, idx) => {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.04), browMat);
+    brow.position.set(ex, 0.86, 0.36);
+    brow.rotation.z = idx === 0 ? 0.35 : -0.35;
+    g.add(brow);
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a08 });
+  [-0.14, 0.14].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(ex, 0.78, 0.37);
+    g.add(eye);
+  });
+
+  // 葉の剣 (右手側に構える)
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x3f8a3f, flatShading: true });
+  const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.65, 4), bladeMat);
+  blade.position.set(0.46, 0.55, 0.1);
+  blade.rotation.z = -0.7;
+  g.add(blade);
+
+  return g;
+}
+
+function buildPineappleWarriorEvolved() {
+  const g = buildPineappleWarrior();
+  addAuraRing(g, 0xff5522, 0.02, 0.55);
+  const shoulder = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.1, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xffd24a, metalness: 0.3, roughness: 0.4, flatShading: true })
+  );
+  shoulder.position.y = 1.02;
+  g.add(shoulder);
+  return g;
+}
+
+/** ぶどう妖精トリオ (闇属性) */
+function buildGrapeFairyTrio() {
+  const g = new THREE.Group();
+  const berryMat = new THREE.MeshStandardMaterial({ color: 0x7c4fae, flatShading: true });
+  const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+  const eyeMat   = new THREE.MeshBasicMaterial({ color: 0x1a1a2a });
+  const wingMat  = new THREE.MeshStandardMaterial({ color: 0xd8c8f0, flatShading: true, transparent: true, opacity: 0.75 });
+
+  const positions = [
+    { x: -0.3, z: 0.15, y: 0.42, s: 1.0 },
+    { x: 0.3,  z: 0.15, y: 0.42, s: 1.0 },
+    { x: 0,    z: -0.2, y: 0.68, s: 0.85 },
+  ];
+  positions.forEach(p => {
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.26 * p.s, 12, 10), berryMat);
+    berry.position.set(p.x, p.y, p.z);
+    berry.castShadow = true;
+    g.add(berry);
+
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.06 * p.s, 6, 6), shineMat);
+    shine.position.set(p.x - 0.1 * p.s, p.y + 0.1 * p.s, p.z + 0.2 * p.s);
+    g.add(shine);
+
+    [-0.09, 0.09].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035 * p.s, 6, 6), eyeMat);
+      eye.position.set(p.x + ex * p.s, p.y, p.z + 0.24 * p.s);
+      g.add(eye);
+    });
+
+    // 羽
+    [-1, 1].forEach(dir => {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.09 * p.s, 0.22 * p.s, 3), wingMat);
+      wing.position.set(p.x + dir * 0.24 * p.s, p.y + 0.08 * p.s, p.z);
+      wing.rotation.z = dir * 1.1;
+      wing.rotation.x = 0.3;
+      g.add(wing);
+    });
+  });
+
+  // つるとリーフ (3粒をつなぐ)
+  const vineMat = new THREE.MeshStandardMaterial({ color: 0x4a7c3f, flatShading: true });
+  const vine = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 6, 12, Math.PI * 1.3), vineMat);
+  vine.position.set(0, 0.78, -0.05);
+  vine.rotation.x = Math.PI / 2.2;
+  g.add(vine);
+  const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.2, 4), vineMat);
+  leaf.position.set(0, 0.95, -0.15);
+  leaf.rotation.x = -0.6;
+  g.add(leaf);
+
+  return g;
+}
+
+function buildGrapeFairyTrioEvolved() {
+  const g = buildGrapeFairyTrio();
+  addAuraRing(g, 0x8a3fe0, 0.02, 0.6);
+  const sparkleMat = new THREE.MeshBasicMaterial({ color: 0xffe9ff });
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const sparkle = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), sparkleMat);
+    sparkle.position.set(Math.cos(angle) * 0.5, 0.55 + Math.random() * 0.3, Math.sin(angle) * 0.5);
+    g.add(sparkle);
+  }
+  return g;
+}
+
+/** マスクメロン将軍 (ステージ3ボス。自然属性) */
+function buildMelonGeneral() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8fbf5a, flatShading: true, roughness: 0.5 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 14), bodyMat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  // 網目模様 (トーラスを何本も交差させる)
+  const netMat = new THREE.MeshStandardMaterial({ color: 0xe8f0c8, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.02, 6, 20), netMat);
+    ring.position.y = 0.85;
+    ring.rotation.x = Math.PI / 2;
+    ring.rotation.z = (i / 5) * Math.PI;
+    g.add(ring);
+  }
+  for (let i = 0; i < 3; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5 - i * 0.15, 0.02, 6, 20), netMat);
+    ring.position.y = 0.35 + i * 0.5;
+    g.add(ring);
+  }
+
+  // へた(将軍の兜がわり)
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true });
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.3, 8), stemMat);
+  stem.position.y = 1.55;
+  g.add(stem);
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a838, metalness: 0.4, roughness: 0.4, flatShading: true });
+  const crown = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 6, 14, Math.PI), goldMat);
+  crown.position.set(0, 1.42, 0.02);
+  crown.rotation.x = Math.PI / 2;
+  g.add(crown);
+
+  // 肩あて
+  [-0.6, 0.6].forEach(ex => {
+    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.15, 0.3), goldMat);
+    shoulder.position.set(ex, 1.05, 0);
+    g.add(shoulder);
+  });
+
+  // 眉+目 (いかつい表情)
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x2a3a18 });
+  [-0.2, 0.2].forEach((ex, idx) => {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), browMat);
+    brow.position.set(ex, 1.05, 0.58);
+    brow.rotation.z = idx === 0 ? 0.35 : -0.35;
+    g.add(brow);
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5020 });
+  [-0.2, 0.2].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat);
+    eye.position.set(ex, 0.92, 0.6);
+    g.add(eye);
+  });
+  const mouth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.05, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x2a3a18 })
+  );
+  mouth.position.set(0, 0.72, 0.62);
+  g.add(mouth);
+
+  // 脚
+  [-0.28, 0.28].forEach(ex => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.3, 8), stemMat);
+    leg.position.set(ex, 0.15, 0);
+    g.add(leg);
+  });
+
+  return g;
+}
+
+function buildMelonGeneralEvolved() {
+  const g = buildMelonGeneral();
+  addAuraRing(g, 0x4fae4f, 0.02, 1.0);
+  const cape = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 0.9, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x3f6a2f, flatShading: true, side: THREE.DoubleSide })
+  );
+  cape.position.set(0, 0.85, -0.6);
+  g.add(cape);
+  return g;
+}
+
+/* ---------------------------------------------------------
+   ステージ4(カニ軍団のしま)専用モンスター (2026/07/28 追加)
+--------------------------------------------------------- */
+
+/** カニマン (水属性・雑魚専用。ステージ4は雑魚をこの1種に絞る方針) */
+function buildCrabMan() {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xd94a2a, flatShading: true, roughness: 0.55 });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), shellMat);
+  shell.rotation.x = Math.PI;
+  shell.position.y = 0.62;
+  shell.castShadow = true;
+  g.add(shell);
+
+  // おなか(下側の淡い色)
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xf0c8a0, flatShading: true });
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), bellyMat);
+  belly.position.y = 0.42;
+  g.add(belly);
+
+  // 脚 (左右3本ずつ、横に張り出す)
+  const legMat = new THREE.MeshStandardMaterial({ color: 0xb93a1e, flatShading: true });
+  for (let i = 0; i < 3; i++) {
+    [-1, 1].forEach(side => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.4, 5), legMat);
+      const z = -0.15 + i * 0.16;
+      leg.position.set(side * 0.42, 0.28, z);
+      leg.rotation.z = side * 1.0;
+      leg.rotation.x = 0.3;
+      g.add(leg);
+    });
+  }
+
+  // 大きなハサミ (左右)
+  const clawMat = new THREE.MeshStandardMaterial({ color: 0xe85838, flatShading: true });
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.3, 8), clawMat);
+    arm.position.set(side * 0.56, 0.55, 0.28);
+    arm.rotation.z = side * 0.6;
+    g.add(arm);
+
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), clawMat);
+    palm.position.set(side * 0.72, 0.42, 0.44);
+    g.add(palm);
+
+    for (let p = 0; p < 2; p++) {
+      const pincer = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 5), clawMat);
+      pincer.position.set(side * 0.72 + (p === 0 ? side * 0.05 : side * -0.02), 0.42 + (p === 0 ? 0.09 : -0.09), 0.6);
+      pincer.rotation.x = Math.PI / 2 + (p === 0 ? -0.25 : 0.25);
+      g.add(pincer);
+    }
+  });
+
+  // 目 (にょきっと伸びた目玉)
+  const eyeStalkMat = new THREE.MeshStandardMaterial({ color: 0xd94a2a, flatShading: true });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a10 });
+  [-0.13, 0.13].forEach(ex => {
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.22, 6), eyeStalkMat);
+    stalk.position.set(ex, 0.94, 0.32);
+    stalk.rotation.x = -0.35;
+    g.add(stalk);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    eye.position.set(ex, 1.03, 0.42);
+    g.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat);
+    pupil.position.set(ex, 1.03, 0.46);
+    g.add(pupil);
+  });
+
+  // 口の泡
+  const bubble = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 })
+  );
+  bubble.position.set(0, 0.5, 0.5);
+  g.add(bubble);
+
+  return g;
+}
+
+function buildCrabManEvolved() {
+  const g = buildCrabMan();
+  addAuraRing(g, 0x2f8ac0, 0.02, 0.55);
+  const shineMat = new THREE.MeshBasicMaterial({ color: 0xffe8a0, transparent: true, opacity: 0.7 });
+  const shine = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), shineMat);
+  shine.position.set(-0.15, 0.85, 0.35);
+  g.add(shine);
+  return g;
+}
+
+/** ケガ二マン (水属性・ステージ4ボス。「毛ガニ」をもじった、より大きく毛深いカニ) */
+function buildKeganiMan() {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x8a4a2a, flatShading: true, roughness: 0.7 });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.78, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), shellMat);
+  shell.rotation.x = Math.PI;
+  shell.position.y = 0.92;
+  shell.castShadow = true;
+  g.add(shell);
+
+  // 甲羅の毛(細いトゲトゲを無数に生やして「毛ガニ」感を出す)
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x5a2c14, flatShading: true });
+  for (let i = 0; i < 40; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi   = Math.random() * Math.PI * 0.55;
+    const hair  = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.13, 4), hairMat);
+    const px = Math.sin(phi) * Math.cos(theta) * 0.78;
+    const pz = Math.sin(phi) * Math.sin(theta) * 0.78;
+    const py = 0.92 + Math.cos(phi) * 0.78;
+    hair.position.set(px, py, pz);
+    hair.lookAt(px * 2, py + 0.9, pz * 2);
+    hair.rotateX(Math.PI / 2);
+    g.add(hair);
+  }
+
+  // おなか
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xd8a878, flatShading: true });
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.66, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), bellyMat);
+  belly.position.y = 0.62;
+  g.add(belly);
+
+  // 脚 (左右4本ずつ、太くたくましい)
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x6a3218, flatShading: true });
+  for (let i = 0; i < 4; i++) {
+    [-1, 1].forEach(side => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.55, 6), legMat);
+      const z = -0.28 + i * 0.19;
+      leg.position.set(side * 0.62, 0.35, z);
+      leg.rotation.z = side * 1.0;
+      leg.rotation.x = 0.3;
+      g.add(leg);
+    });
+  }
+
+  // 巨大なハサミ (左右。武者風に構える)
+  const clawMat = new THREE.MeshStandardMaterial({ color: 0xb9542e, flatShading: true, roughness: 0.5 });
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.5, 8), clawMat);
+    arm.position.set(side * 0.88, 0.85, 0.4);
+    arm.rotation.z = side * 0.7;
+    g.add(arm);
+
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), clawMat);
+    palm.position.set(side * 1.14, 0.62, 0.68);
+    g.add(palm);
+
+    for (let p = 0; p < 2; p++) {
+      const pincer = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.4, 5), clawMat);
+      pincer.position.set(side * 1.14 + (p === 0 ? side * 0.08 : side * -0.03), 0.62 + (p === 0 ? 0.16 : -0.16), 0.98);
+      pincer.rotation.x = Math.PI / 2 + (p === 0 ? -0.3 : 0.3);
+      g.add(pincer);
+    }
+  });
+
+  // 目 (赤く光る、いかつい目)
+  const eyeStalkMat = new THREE.MeshStandardMaterial({ color: 0x8a4a2a, flatShading: true });
+  [-0.2, 0.2].forEach(ex => {
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.32, 6), eyeStalkMat);
+    stalk.position.set(ex, 1.42, 0.46);
+    stalk.rotation.x = -0.35;
+    g.add(stalk);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
+    eye.position.set(ex, 1.56, 0.6);
+    g.add(eye);
+  });
+
+  return g;
+}
+
+function buildKeganiManEvolved() {
+  const g = buildKeganiMan();
+  addAuraRing(g, 0x2f8ac0, 0.02, 1.1);
+  const crown = new THREE.Mesh(
+    new THREE.TorusGeometry(0.35, 0.05, 6, 14, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xd4a838, metalness: 0.4, roughness: 0.4, flatShading: true })
+  );
+  crown.position.set(0, 1.6, 0.05);
+  crown.rotation.x = Math.PI / 2;
+  g.add(crown);
+  return g;
+}
+
 const ENEMY_TYPES = [
-  { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 28, atk: 4, catchMod: 1.3, element: 'dark',
+  { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
+
     fleeResistance: 0.12, moveName: 'ダークボール',
     evolvedName: 'ビターチョコおばけ',    evolvedBuild: buildChocoGhostEvolved },
-  { name: 'ホールケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 60, atk: 8, catchMod: 0.6, element: 'light',
+  { name: 'ホールケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 70, atk: 11, catchMod: 0.6, element: 'light',
     fleeResistance: 0.82, moveName: 'ホーリークリーム',
     evolvedName: 'ホールケーキ大王',      evolvedBuild: buildCakeKingEvolved },
-  { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 32, atk: 5, catchMod: 1.2, element: 'fire',
+  { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 36, atk: 6, catchMod: 1.2, element: 'fire',
     fleeResistance: 0.24, moveName: 'ブレイズドーナツ',
     evolvedName: 'アツアツドーナツリング', evolvedBuild: buildDonutRingEvolved },
-  { name: 'いちごタルト姫', color: 0xd6304a, build: buildTartPrincess,  baseHp: 38, atk: 6, catchMod: 1.0, element: 'water',
+  { name: 'いちごタルト姫', color: 0xd6304a, build: buildTartPrincess,  baseHp: 42, atk: 7, catchMod: 1.0, element: 'water',
     fleeResistance: 0.38, moveName: 'アクアベリー',
     evolvedName: 'ダブルいちごタルト姫',  evolvedBuild: buildTartPrincessEvolved },
-  { name: '抹茶ロール',     color: 0x4a7c3f, build: buildMatchaRoll,    baseHp: 35, atk: 5, catchMod: 1.1, element: 'nature',
+  { name: '抹茶ロール',     color: 0x4a7c3f, build: buildMatchaRoll,    baseHp: 40, atk: 6, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.5, moveName: 'リーフ抹茶',
     evolvedName: '特濃抹茶ロール',        evolvedBuild: buildMatchaRollEvolved },
-  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 55, atk: 7, catchMod: 0.7, element: 'nature',
+  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, atk: 10, catchMod: 0.7, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, moveName: 'アースクラッシュ',
     evolvedName: '大樹のぬし',            evolvedBuild: buildMushroomBossEvolved },
   // 2026/07/25 追加: ステージ2(わがしのしま)専用モンスター
-  { name: '大福おばけ',     color: 0xfaf3e6, build: buildDaifukuGhost,        baseHp: 30, atk: 4, catchMod: 1.25, element: 'dark',
+  { name: '大福おばけ',     color: 0xfaf3e6, build: buildDaifukuGhost,        baseHp: 50, atk: 9, catchMod: 1.25, element: 'dark',
     fleeResistance: 0.15, moveName: 'もちパンチ',
     evolvedName: '黒蜜大福おばけ',        evolvedBuild: buildDaifukuGhostEvolved },
-  { name: 'たい焼き忍者',   color: 0xc98a3e, build: buildTaiyakiNinja,        baseHp: 34, atk: 6, catchMod: 1.15, element: 'fire',
+  { name: 'たい焼き忍者',   color: 0xc98a3e, build: buildTaiyakiNinja,        baseHp: 56, atk: 11, catchMod: 1.15, element: 'fire',
     fleeResistance: 0.2, moveName: 'あんこしゅりけん',
     evolvedName: '特上たい焼き忍者',      evolvedBuild: buildTaiyakiNinjaEvolved },
-  { name: 'みたらし団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 36, atk: 5, catchMod: 1.1, element: 'nature',
+  { name: 'みたらし団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 58, atk: 10, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.3, moveName: 'だんごスピン',
     evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
-  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 58, atk: 8, catchMod: 0.65, element: 'dark',
+  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, atk: 16, catchMod: 0.65, element: 'dark',
     fleeResistance: 0.88, bodySlam: true, moveName: '漆黒ようかんぎり',
     evolvedName: '大将軍羊羹',            evolvedBuild: buildYokanGeneralEvolved },
+  // 2026/07/28 追加: ステージ3(フルーツパーラーのしま)専用モンスター
+  { name: 'いちごスライム', color: 0xff3f5f, build: buildStrawberrySlime,     baseHp: 65, atk: 12, catchMod: 1.2, element: 'water',
+    fleeResistance: 0.22, moveName: 'ベリーウェイブ',
+    evolvedName: '完熟いちごスライム',    evolvedBuild: buildStrawberrySlimeEvolved },
+  { name: 'パイナップル鎧武者', color: 0xd9a52c, build: buildPineappleWarrior, baseHp: 74, atk: 15, catchMod: 0.95, element: 'fire',
+    fleeResistance: 0.35, moveName: 'とげとげスラッシュ',
+    evolvedName: '黄金パイナップル武者', evolvedBuild: buildPineappleWarriorEvolved },
+  { name: 'ぶどう妖精トリオ', color: 0x7c4fae, build: buildGrapeFairyTrio,    baseHp: 70, atk: 14, catchMod: 1.1, element: 'dark',
+    fleeResistance: 0.4, moveName: 'パープルミスト',
+    evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
+  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, atk: 19, catchMod: 0.6, element: 'nature',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'あみめディバイド',
+    evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
+  // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
+  { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 68, atk: 13, catchMod: 1.15, element: 'water',
+    fleeResistance: 0.25, moveName: 'バブルカッター',
+    evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
+  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 1300, atk: 21, catchMod: 0.55, element: 'water',
+    fleeResistance: 0.92, bodySlam: true, moveName: 'ごうもうクラッシュ',
+    evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
 ];

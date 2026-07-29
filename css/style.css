@@ -1537,6 +1537,35 @@ html, body {
 }
 
 /* =========================================================
+   演出: とくぎ光条バースト (2026/07/28 追加)
+   カメラがキャラ単独クローズアップにカットする瞬間、背後に
+   属性色の光の筋が放射状に広がって一瞬で消える。
+========================================================= */
+#skill-burst {
+  --skill-color: #ffe066;
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  z-index: 35;
+  opacity: 0;
+  background: repeating-conic-gradient(
+    from 0deg,
+    var(--skill-color) 0deg 4deg,
+    transparent 4deg 16deg
+  );
+  mix-blend-mode: screen;
+}
+#skill-burst.show {
+  animation: skill-burst-flash 0.6s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+@keyframes skill-burst-flash {
+  0%   { opacity: 0;    transform: scale(0.3) rotate(0deg); }
+  12%  { opacity: 0.85; transform: scale(1.05) rotate(6deg); }
+  30%  { opacity: 0.55; transform: scale(1.15) rotate(10deg); }
+  100% { opacity: 0;    transform: scale(1.4) rotate(22deg); }
+}
+
+/* =========================================================
    演出: とくぎ技名バナー (2026/07/28 追加)
    使用属性の色をアクセントにした斜体の技名テロップが
    画面を横切るように出て、少し止まってから抜けていく。

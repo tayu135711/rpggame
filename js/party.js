@@ -25,6 +25,36 @@ const TRAINER = {
 const party = [];
 
 /**
+ * ステージ4のボス戦限定で、タケオが一時的にゲスト参戦する (2026/07/28 追加)
+ * プレイヤーは操作せず、毎ターン自動で通常こうげきを行う。
+ * 強さは戦闘開始時点のパーティ平均に合わせて都度計算するため、
+ * 「タケオ=主人公パーティと同等」の力関係がどのタイミングでも保たれる。
+ */
+let takeoGuestActive = false;
+let takeoFighter     = null;
+
+function buildTakeoGuestFighter() {
+  const fighters = [TRAINER, ...party];
+  const avgLevel = Math.max(1, Math.round(fighters.reduce((s, f) => s + (f.level || 1), 0) / fighters.length));
+  const avgMaxHp = Math.max(20, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));
+  const avgAtk   = Math.max(3, Math.round(fighters.reduce((s, f) => s + f.atk, 0) / fighters.length));
+  return {
+    name: 'タケオ',
+    isTrainer: false,
+    isGuestNPC: true, // このフラグが立っているとバトル中はAIが自動で通常こうげきを選ぶ
+    element: 'light',
+    typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },
+    level: avgLevel,
+    exp: 0,
+    hp: avgMaxHp, maxHp: avgMaxHp,
+    atk: avgAtk,
+    mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    equips: { 頭: null, 服: null, 足: null },
+  };
+}
+
+/**
  * ボックス (2026/07/24 追加)
  * パーティ上限(MAX_PARTY)を超えて捕獲した仲間や、任意に预けた仲間を保管する場所。
  * ボックス内の仲間はフィールド追従モデルを持たず、経験値も獲得しない。
@@ -85,6 +115,19 @@ const fieldPartyModels = [];
 
 /** トレーナー + パーティ全員をまとめて返す */
 function getAllFighters() {
+  const fighters = [TRAINER, ...party];
+  if (typeof takeoGuestActive !== 'undefined' && takeoGuestActive && takeoFighter) {
+    fighters.push(takeoFighter);
+  }
+  return fighters;
+}
+
+/**
+ * 全滅判定に使う「本来のパーティ」だけを返す (2026/07/28 追加)
+ * タケオのようなゲストNPCは、本人が生きているだけでは全滅を防げないようにするため、
+ * getAllFighters()とは別に用意している。
+ */
+function getPlayerFighters() {
   return [TRAINER, ...party];
 }
 

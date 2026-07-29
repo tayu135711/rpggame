@@ -400,6 +400,17 @@ function triggerShockwave() {
 --------------------------------------------------------- */
 const skillBannerEl     = document.getElementById('skill-banner');
 const skillBannerTextEl = document.getElementById('skill-banner-text');
+const skillBurstEl      = document.getElementById('skill-burst');
+
+/** カメラがキャラ単独クローズアップにカットする瞬間の光条バースト (2026/07/28 追加) */
+function triggerSkillBurst(element) {
+  if (!skillBurstEl) return;
+  const color = '#' + (ELEMENT_EFFECT_COLORS[element] || 0xffe066).toString(16).padStart(6, '0');
+  skillBurstEl.style.setProperty('--skill-color', color);
+  skillBurstEl.classList.remove('show');
+  void skillBurstEl.offsetWidth; // reflow
+  skillBurstEl.classList.add('show');
+}
 
 function showSkillBanner(name, element) {
   if (!skillBannerEl || !skillBannerTextEl) return;
@@ -432,7 +443,35 @@ const BATTLE_CAM_ACTION_POS_CLOSE = battleCameraBase.clone().add(new THREE.Vecto
 const BATTLE_CAM_ACTION_LOOK_CLOSE= battleCameraLookAt.clone().add(new THREE.Vector3(0, 0, 0.9));
 const BATTLE_CAM_ACTION_POS_MED   = battleCameraBase.clone().add(new THREE.Vector3(0, 0.1, 0.6));
 const BATTLE_CAM_ACTION_LOOK_MED  = battleCameraLookAt.clone().add(new THREE.Vector3(0, 0, 0.1));
-let battleActionVariant = 'default'; // 'default' | 'wide' | 'close' | 'medium' — 更新時に参照される
+let battleActionVariant = 'default'; // 'default' | 'wide' | 'close' | 'medium' | 'skillFocus' — 更新時に参照される
+// とくぎ発動時、キャラ単独にカメラを寄せる「技演出カメラ」用 (2026/07/28 追加)
+// 常に画面全体が映っていた旧演出と違い、使い手だけにカメラを寄せて演出にメリハリを付ける
+let skillFocusCasterModel   = null;
+const BATTLE_CAM_SKILLFOCUS_POS  = new THREE.Vector3();
+const BATTLE_CAM_SKILLFOCUS_LOOK = new THREE.Vector3();
+
+/** skillFocusCasterModel の現在位置から、単独クローズアップ用のカメラ目標を計算する */
+function updateSkillFocusCameraTarget() {
+  if (!skillFocusCasterModel) return;
+  const p = skillFocusCasterModel.position;
+  BATTLE_CAM_SKILLFOCUS_POS.set(p.x + 0.55, 1.35, p.z + 0.85);
+  BATTLE_CAM_SKILLFOCUS_LOOK.set(p.x - 0.05, 1.05, p.z - 0.15);
+}
+
+/**
+ * とくぎ発動の瞬間、キャラ単独クローズアップへ「スナップカット」する。
+ * (2026/07/28 追加: 参考動画のような、じわっと寄るのではなく
+ *  一瞬でパッと切り替わる小気味よいカット演出にするため)
+ */
+function snapCameraToSkillFocus(fighter) {
+  const model = findModelFor(fighter);
+  if (!model) return;
+  skillFocusCasterModel = model;
+  battleActionVariant   = 'skillFocus';
+  updateSkillFocusCameraTarget();
+  battleCameraCurrentPos.copy(BATTLE_CAM_SKILLFOCUS_POS);
+  battleCameraCurrentLook.copy(BATTLE_CAM_SKILLFOCUS_LOOK);
+}
 
 /**
  * モーションタイプからカメラバリアントを決めるユーティリティ
@@ -535,7 +574,11 @@ function updateCameraShake() {
   // カメラターゲットはモードとアクションのバリアントで切り替える
   let targetPos, targetLook;
   if (battleCameraMode === 'action') {
-    if (battleActionVariant === 'wide') {
+    if (battleActionVariant === 'skillFocus') {
+      updateSkillFocusCameraTarget();
+      targetPos = BATTLE_CAM_SKILLFOCUS_POS;
+      targetLook = BATTLE_CAM_SKILLFOCUS_LOOK;
+    } else if (battleActionVariant === 'wide') {
       targetPos = BATTLE_CAM_ACTION_POS_WIDE;
       targetLook = BATTLE_CAM_ACTION_LOOK_WIDE;
     } else if (battleActionVariant === 'close') {
@@ -1408,6 +1451,13 @@ function startBattle(enemy) {
 }
 
 function actuallyStartBattle(enemy) {
+  // ステージ4のボス戦だけ、タケオが一時的にゲスト参戦する (2026/07/28 追加)
+  if (enemy.isBoss && currentStageNo === 4 && typeof buildTakeoGuestFighter === 'function') {
+    takeoGuestActive = true;
+    takeoFighter = buildTakeoGuestFighter();
+  } else {
+    takeoGuestActive = false;
+  }
   const group = buildEncounterGroup(enemy);
   battleState = { enemies: group, targetIdx: 0 };
   pendingActions = [];
@@ -1531,6 +1581,16 @@ function nextActor() {
   }
   activeFighter = f;
   hideAllAllyModels();
+
+  // タケオ(ゲストNPC)は操作させず、自動で通常こうげきを行う (2026/07/28 追加)
+  if (f.isGuestNPC) {
+    setBattleCameraMode('idle');
+    itemPanel.style.display = 'none';
+    setActionButtons(false);
+    queueAction(f, () => executeSingleAttack(f, null));
+    return;
+  }
+
   // バトル開始直後の最初の選択ではカメラを引いたままにする
   if (battleJustStarted) {
     setBattleCameraMode('action');
@@ -1548,6 +1608,7 @@ function endBattle() {
   itemPanel.style.display = 'none';
   clearBattleModels();
   battleState = null;
+  takeoGuestActive = false; // タケオはボス戦限定のゲストなので、戦闘が終わったら外れる (2026/07/28 追加)
   updatePartyPanel();
   // 2026/07/28 修正: 戦闘開始時に隠したparty-panelをフィールドに戻すタイミングで再表示する。
   // ただし島にいる場合(通常は無いが念のため)は表示しない。
@@ -1563,11 +1624,9 @@ function endBattle() {
 function resumeExplorationBgm() {
   if (typeof playBgm !== 'function') return;
   if (currentMapMode === 'bossArena') {
-    playBgm(currentStageNo === 2 ? BGM_PATHS.boss2 : BGM_PATHS.boss1);
-  } else if (currentStageNo === 2) {
-    playBgm(BGM_PATHS.stage2);
+    playBgm(getBossBgm(currentStageNo));
   } else {
-    playBgm(BGM_PATHS.stage1);
+    playBgm(getStageBgm(currentStageNo));
   }
 }
 
@@ -1620,7 +1679,7 @@ async function resolveRound() {
   for (const action of allActions) {
     if (!battleState) return;
     const enemiesLeft = battleState.enemies.some(e => e.hp > 0);
-    const alliesLeft  = getAllFighters().some(f => f.hp > 0);
+    const alliesLeft  = getPlayerFighters().some(f => f.hp > 0);
     if (!enemiesLeft || !alliesLeft) break;
     await action.run();
     await wait(500);
@@ -1730,7 +1789,7 @@ async function performEnemyAction(e) {
 /** ラウンド終了後の共通後処理 (勝敗判定・デバフのターン経過・次ラウンドへ) */
 function finishRoundBookkeeping() {
   if (!battleState) return;
-  const stillAlive = getAllFighters().some(f => f.hp > 0);
+  const stillAlive = getPlayerFighters().some(f => f.hp > 0);
   if (!stillAlive) {
     if (typeof SFX !== 'undefined') SFX.wipe();
     const lostCoins = Math.min(coins, Math.round(coins * WIPE_PENALTY_COIN_RATIO));
@@ -1812,8 +1871,6 @@ async function executeDefend(fighter) {
   setBattleCameraMode('action');
   triggerDefendMotion(model);
   fighter.defending = true;
-  // MP回復 (2026/07/27 追加: 守りに徹すると攻撃より多くMPが溜まる)
-  fighter.mp = Math.min(fighter.maxMp || SKILL_MP_MAX, (fighter.mp || 0) + SKILL_MP_REGEN_DEFEND);
   updateAllyHpList();
   if (typeof SFX !== 'undefined') SFX.defend();
   await wait(320);
@@ -1847,12 +1904,12 @@ async function executeSkillAttack(fighter) {
   const targetMesh = enemyMeshFor(e);
   showAllyModel(fighter, true);
 
-  // スキル種類ごとのカメラ演出とモーションタイプ割当
-  const SKILL_CAMERA_VARIANT = { fire: 'wide', water: 'close', nature: 'medium', dark: 'close', light: 'wide' };
+  // とくぎは「使い手だけを大きく映す」演出に統一(2026/07/28 変更:
+  // 以前は wide/close/medium いずれも画面全体が映ってしまっていたため)
   const SKILL_MOTION_MAP = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
-  battleActionVariant = SKILL_CAMERA_VARIANT[fighter.element] || 'default';
-
   setBattleCameraMode('action');
+  snapCameraToSkillFocus(fighter); // じわっと寄るのではなく一瞬でパッと切り替える
+  triggerSkillBurst(fighter.element);
   showSkillBanner(skill.name, fighter.element);
   spawnSkillChargeEffect(model, fighter.element);
   await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
@@ -1862,6 +1919,11 @@ async function executeSkillAttack(fighter) {
   triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element });
   await wait(220);
   if (!battleState) { battleActionVariant = 'default'; return; }
+
+  // 着弾の瞬間だけ敵側のクローズアップにスナップカットして「当たった」感を出す
+  battleActionVariant = 'close';
+  battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
+  battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
@@ -1922,8 +1984,6 @@ async function executeSkillAttack(fighter) {
 async function executeSingleAttack(fighter, element) {
   const e = currentEnemy();
   if (!e) return;
-  // MP回復 (2026/07/27 追加: こうげきをするたびに少しずつ溜まり、とくぎを連発できないようにする)
-  fighter.mp = Math.min(fighter.maxMp || SKILL_MP_MAX, (fighter.mp || 0) + SKILL_MP_REGEN_ATTACK);
   updateAllyHpList();
   const enemyElement = e.type.element;
   const affinity = element ? (ELEMENT_AFFINITY[element]?.[enemyElement] || 1.0) : 1.0;
@@ -2174,18 +2234,27 @@ async function executeCapture() {
 /* ---------------------------------------------------------
    アイテム (きずぐすり) — シンプルな回復アイテム。所持数はセッション内のみ保持。
 --------------------------------------------------------- */
-let consumables = { potion: 3 };
-const POTION_HEAL = 40;
+let consumables = { potion: 3, revive: 1 };
+const POTION_HEAL      = 40;
+const REVIVE_HEAL_PCT  = 0.5; // ふっかつのくすりで戻るHPの割合(最大HPの50%)
 
 function renderItemPanel() {
-  const canUse = consumables.potion > 0 && !!battleState;
+  const canUsePotion = consumables.potion > 0 && !!battleState;
+  const hasFainted   = !!battleState && getAllFighters().some(f => f.hp <= 0);
+  const canUseRevive = consumables.revive > 0 && !!battleState && hasFainted;
   itemPanelList.innerHTML = `
     <div class="item-row">
       <span>きずぐすり (のこり${consumables.potion}) HP+${POTION_HEAL}</span>
-      <button class="btn" id="btn-use-potion" ${canUse ? '' : 'disabled'}>つかう</button>
+      <button class="btn" id="btn-use-potion" ${canUsePotion ? '' : 'disabled'}>つかう</button>
+    </div>
+    <div class="item-row">
+      <span>ふっかつのくすり (のこり${consumables.revive}) HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活</span>
+      <button class="btn" id="btn-use-revive" ${canUseRevive ? '' : 'disabled'}>つかう</button>
     </div>`;
   const useBtn = document.getElementById('btn-use-potion');
   if (useBtn) useBtn.addEventListener('click', usePotion);
+  const reviveBtn = document.getElementById('btn-use-revive');
+  if (reviveBtn) reviveBtn.addEventListener('click', useRevive);
 }
 
 function usePotion() {
@@ -2209,6 +2278,30 @@ async function performPotionHeal() {
   updateAllyHpList();
 
   await wait(500);
+}
+
+function useRevive() {
+  if (consumables.revive <= 0 || !battleState || !activeFighter) return;
+  if (!getAllFighters().some(f => f.hp <= 0)) return; // 倒れている仲間がいない時は使えない
+  consumables.revive--;
+  itemPanel.style.display = 'none';
+  queueAction(activeFighter, () => performReviveHeal());
+}
+
+/** ふっかつのくすりの効果を実行する (対象は倒れている仲間のうち先頭の1人) */
+async function performReviveHeal() {
+  const fainted = getAllFighters().find(f => f.hp <= 0);
+  if (!fainted) return;
+
+  fainted.hp = Math.max(1, Math.round(fainted.maxHp * REVIVE_HEAL_PCT));
+
+  showAllyModel(fainted, true);
+  setBattleCameraMode('action');
+  showDamagePopup(fainted.hp, false, true, 'ally');
+  updateAllyHpList();
+
+  if (typeof SFX !== 'undefined') SFX.levelUp(); // 復活の華やかさを既存のレベルアップ音で代用
+  await wait(600);
 }
 
 btnItem.addEventListener('click', () => {

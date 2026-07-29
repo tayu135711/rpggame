@@ -148,6 +148,7 @@ islandScene.add(takeoNPC);
 let takeoIdleTime = 0;
 /** タケオさんの待機アニメ (ゆらゆら+たまに会釈するような動き) */
 function updateTakeoIdle(dt) {
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) return; // 出かけていて島にいない
   takeoIdleTime += dt;
   takeoNPC.position.y = Math.max(0, Math.sin(takeoIdleTime * 1.6)) * 0.05;
   takeoNPC.rotation.y = Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.5) * 0.06;
@@ -168,6 +169,10 @@ const takeoTalkHintEl = document.getElementById('takeo-talk-hint');
  *  常設のヒント表示に変更した)
  */
 function updateTakeoProximity() {
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) {
+    if (takeoTalkHintEl) takeoTalkHintEl.style.display = 'none';
+    return; // 出かけていて島にいない
+  }
   const dist = Math.hypot(
     islandPlayer.position.x - TAKEO_POS.x,
     islandPlayer.position.z - TAKEO_POS.z
@@ -342,6 +347,22 @@ function openIslandOverlay() {
   const healed = healPartyFully();
   if (typeof regenStamina === 'function') regenStamina();
   if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
+  takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
+  checkStage4AftermathEvent();
+}
+
+/**
+ * ステージ4クリア後、島に戻ってきた時に一度だけ再生される演出 (2026/07/28 追加)。
+ * タケオが姿を消し、その後 残影のカニロードに惨敗、スイートポテトが海の精霊を提案するまでの一連の流れ。
+ * ステージ5(次のステージ)が解放済み = ステージ4クリア済みの目印として使う。
+ */
+function checkStage4AftermathEvent() {
+  const stage5 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 5) : null;
+  if (!stage5 || !stage5.unlocked) return;
+  if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
+  showDialogueOnce('seenTakeoCurseAftermath', STORY.takeoCurseAftermath, () => {
+    takeoNPC.visible = false;
+  });
 }
 
 function closeIslandOverlay() {
@@ -393,6 +414,8 @@ btnDepart.addEventListener('click', () => {
   closeIslandOverlay();
   if (selectedStage.no === 1) setupStage1();
   else if (selectedStage.no === 2) setupStage2();
+  else if (selectedStage.no === 3) setupStage3();
+  else if (selectedStage.no === 4) setupStage4();
 });
 
 /* ---------------------------------------------------------
@@ -453,7 +476,13 @@ document.getElementById('btn-open-gacha').addEventListener('click', () => {
 --------------------------------------------------------- */
 const ITEM_SHOP_POS  = { x: 4.3, z: -1.6 };
 const POTION_PRICE   = 15;
+const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
 let itemShopCooldownUntil = 0;
+let shopConfirmOpen     = false;
+let shopPromptAnswered  = false; // 一度「いいえ」を選んだら、離れるまで再度たずねない
+const shopConfirmPanel  = document.getElementById('shop-confirm-panel');
+const btnShopYes = document.getElementById('btn-shop-yes');
+const btnShopNo  = document.getElementById('btn-shop-no');
 const itemShopListEl = document.getElementById('item-shop-list');
 
 /* --- どうぐや専用の3Dシーン (カウンターとスイートポテトNPC) --- */
@@ -538,6 +567,29 @@ const SWEET_POTATO_LINES = [
   'また きてね〜！',
 ];
 
+function showShopConfirm() {
+  shopConfirmOpen = true;
+  if (shopConfirmPanel) shopConfirmPanel.style.display = 'block';
+}
+
+function hideShopConfirm() {
+  shopConfirmOpen = false;
+  if (shopConfirmPanel) shopConfirmPanel.style.display = 'none';
+}
+
+if (btnShopYes) {
+  btnShopYes.addEventListener('click', () => {
+    hideShopConfirm();
+    openItemShop();
+  });
+}
+if (btnShopNo) {
+  btnShopNo.addEventListener('click', () => {
+    shopPromptAnswered = true; // 離れるまでは再度たずねない
+    hideShopConfirm();
+  });
+}
+
 function updateItemShopProximity() {
   if (shopScreenEl.style.display === 'block') return;
   if (performance.now() < itemShopCooldownUntil) return;
@@ -545,10 +597,14 @@ function updateItemShopProximity() {
     islandPlayer.position.x - ITEM_SHOP_POS.x,
     islandPlayer.position.z - ITEM_SHOP_POS.z
   );
-  if (dist > 1.9) return;
+  if (dist > 1.9) {
+    shopPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
+    if (shopConfirmOpen) hideShopConfirm();
+    return;
+  }
 
   if (isItemShopUnlocked()) {
-    openItemShop();
+    if (!shopConfirmOpen && !shopPromptAnswered) showShopConfirm();
   } else {
     itemShopCooldownUntil = performance.now() + 4000;
     showToast('どうぐやは ステージ2をクリアすると 開放されるよ！');
@@ -557,6 +613,7 @@ function updateItemShopProximity() {
 
 function renderItemShopList() {
   const potionCount = (typeof consumables !== 'undefined') ? consumables.potion : 0;
+  const reviveCount = (typeof consumables !== 'undefined') ? consumables.revive : 0;
   itemShopListEl.innerHTML = `
     <div class="shop-item-row">
       <div>
@@ -564,9 +621,18 @@ function renderItemShopList() {
         <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 40} かいふく (のこり ${potionCount}こ)</div>
       </div>
       <button class="btn" id="btn-buy-potion" style="font-size:12px; padding:8px 14px;">${POTION_PRICE}コインで買う</button>
+    </div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">ふっかつのくすり</div>
+        <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
+      </div>
+      <button class="btn" id="btn-buy-revive" style="font-size:12px; padding:8px 14px;">${REVIVE_PRICE}コインで買う</button>
     </div>`;
   const buyBtn = document.getElementById('btn-buy-potion');
   if (buyBtn) buyBtn.addEventListener('click', buyPotion);
+  const reviveBtn = document.getElementById('btn-buy-revive');
+  if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
 }
 
 function buyPotion() {
@@ -580,6 +646,20 @@ function buyPotion() {
   updateCurrencyUI();
   showToast('きずぐすりを 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！だいじに つかってね！';
+  renderItemShopList();
+}
+
+function buyRevive() {
+  if (coins < REVIVE_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= REVIVE_PRICE;
+  if (typeof consumables !== 'undefined') consumables.revive++;
+  updateCurrencyUI();
+  showToast('ふっかつのくすりを 買った！');
+  if (shopDialogueEl) shopDialogueEl.textContent = 'いざという時のお守りだよ。持っておいて損はないさ！';
   renderItemShopList();
 }
 

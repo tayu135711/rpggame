@@ -238,17 +238,6 @@
   <div id="island-canvas-wrap">
     <canvas id="island-canvas"></canvas>
   </div>
-
-  <!-- ステージドット (右サイド) -->
-  <div id="stage-dots"></div>
-
-  <!-- ステージ選択カード (下部) -->
-  <div id="stage-card" class="tag-panel">
-    <div id="stage-card-icon">?</div>
-    <div id="stage-card-name" class="display">ステージ1</div>
-    <div id="stage-card-desc"></div>
-    <button class="btn" id="btn-depart">出発する</button>
-  </div>
 </div>
 
 <!-- ========================================================
@@ -298,6 +287,27 @@
 </div>
 
 <!-- ========================================================
+     ステージ選択画面 (2026/07/30 追加)
+     港から船に乗るとここに遷移する。ステージごとの絵札+説明を並べたグリッド。
+======================================================== -->
+<div id="stage-select-screen">
+  <div id="stage-select-title" class="tag-panel display">ステージを えらぼう</div>
+  <div id="stage-select-grid"></div>
+
+  <div id="stage-detail-bar" class="tag-panel">
+    <div id="stage-detail-icon">?</div>
+    <div id="stage-detail-info">
+      <div id="stage-detail-name" class="display">ステージ1</div>
+      <div id="stage-detail-desc"></div>
+    </div>
+    <button class="btn" id="btn-depart">出発する</button>
+  </div>
+
+  <button class="btn" id="btn-stage-select-exit">島にもどる</button>
+</div>
+
+
+<!-- ========================================================
      演出要素
 ======================================================== -->
 <div id="catch-flash"></div>
@@ -340,6 +350,16 @@
     <button class="btn" id="btn-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
   </div>
 </div>
+
+<!-- 港で船に乗るか確認するダイアログ (2026/07/30 追加) -->
+<div id="port-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">船で ステージへ むかいますか？</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-port-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">のる</button>
+    <button class="btn" id="btn-port-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <!-- ========================================================

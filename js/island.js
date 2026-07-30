@@ -128,6 +128,15 @@ islandTreeSpots.forEach(([x, z]) => {
   islandScene.add(buildPalmTree(x, z, 0.9 + Math.random() * 0.3));
 });
 
+/* ---------------------------------------------------------
+   港 (桟橋+船) — 2026/07/30 追加。ここに近づくとステージ選択画面へ。
+--------------------------------------------------------- */
+const PORT_POS = { x: 5.8, z: -5.6 };
+const islandPort = buildPortDock();
+islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
+islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
+islandScene.add(islandPort);
+
 // 島プレイヤー (広場を向いてスタート)
 const islandPlayer = buildTrainerModel();
 islandPlayer.scale.set(0.42, 0.42, 0.42);
@@ -201,6 +210,16 @@ function updateTakeoProximity() {
   }
 }
 
+let portIdleTime = 0;
+/** 船がゆらゆら浮かぶ待機アニメ */
+function updatePortIdle(dt) {
+  portIdleTime += dt;
+  const boat = islandPort.userData.boat;
+  if (!boat) return;
+  boat.position.y = Math.sin(portIdleTime * 1.3 + boat.userData.bobPhase) * 0.06;
+  boat.rotation.z = Math.sin(portIdleTime * 0.9 + boat.userData.bobPhase) * 0.035;
+}
+
 /* ---------------------------------------------------------
    島のリサイズ対応
 --------------------------------------------------------- */
@@ -218,6 +237,7 @@ const islandObstacles = [
   { x: -4.3, z: -1.6, r: 1.15 }, // ガチャの建物 (2026/07/27: 建物を0.72倍に縮小したのに合わせて調整)
   { x: 4.3,  z: -1.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
+  { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
   return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
@@ -253,6 +273,8 @@ function updateIslandPlayer(dt) {
   updateItemShopProximity();
   updateTakeoIdle(dt);
   updateTakeoProximity();
+  updatePortIdle(dt);
+  updatePortProximity();
 
   // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.3, 4.3));
@@ -375,31 +397,57 @@ function closeIslandOverlay() {
 }
 
 /* ---------------------------------------------------------
-   ステージドット UI
+   ステージ選択画面 (2026/07/30 追加)
+   港の船から入る、専用のフルスクリーン画面。ステージごとの絵札を
+   グリッドで並べ、選ぶと下部に説明+出発ボタンが出る。
 --------------------------------------------------------- */
-const stageDotsEl = document.getElementById('stage-dots');
-const stageCardEl = document.getElementById('stage-card');
-const btnDepart   = document.getElementById('btn-depart');
+let stageSelectOpen = false;
+const stageSelectScreenEl = document.getElementById('stage-select-screen');
+const stageSelectGridEl   = document.getElementById('stage-select-grid');
+const stageDetailBarEl    = document.getElementById('stage-detail-bar');
+const btnDepart           = document.getElementById('btn-depart');
+const btnStageSelectExit  = document.getElementById('btn-stage-select-exit');
 let selectedStage = null;
 
-STAGES.forEach(st => {
-  const dot = document.createElement('div');
-  dot.className = 'stage-dot' + (st.unlocked ? '' : ' locked');
-  dot.textContent = st.no;
-  dot.addEventListener('click', () => selectStage(st, dot));
-  stageDotsEl.appendChild(dot);
-});
+// ステージごとのテーマカラー (絵札の背景グラデーションに使う。しまテーマに合わせた配色)
+const STAGE_THEME_COLORS = {
+  1: ['#ff9fc6', '#ff5f9e'], // ケーキのしま
+  2: ['#c98a5a', '#8a5a2e'], // わがしのしま
+  3: ['#ffd166', '#ff9f3f'], // フルーツパーラーのしま
+  4: ['#ff7a5c', '#d9432a'], // カニ軍団のしま
+  5: ['#b28cf0', '#6b3ab0'], // 海の精霊の修行の場
+};
+const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
-function selectStage(st, dotEl) {
-  document.querySelectorAll('.stage-dot').forEach(d => d.classList.remove('selected'));
-  dotEl.classList.add('selected');
+function renderStageSelectGrid() {
+  stageSelectGridEl.innerHTML = '';
+  STAGES.forEach(st => {
+    const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
+    const tile = document.createElement('div');
+    tile.className = 'stage-tile' + (st.unlocked ? '' : ' locked');
+    tile.innerHTML = `
+      <div class="stage-tile-art" style="background:linear-gradient(150deg, ${c1}, ${c2});">
+        <span class="stage-tile-letter">${st.unlocked ? st.letter : '🔒'}</span>
+        <span class="stage-tile-no">STAGE ${st.no}</span>
+      </div>
+      <div class="stage-tile-name">${st.unlocked ? st.name : '？？？'}</div>`;
+    tile.addEventListener('click', () => selectStage(st, tile));
+    stageSelectGridEl.appendChild(tile);
+  });
+}
+
+function selectStage(st, tileEl) {
+  document.querySelectorAll('.stage-tile').forEach(d => d.classList.remove('selected'));
+  if (tileEl) tileEl.classList.add('selected');
   selectedStage = st;
-  document.getElementById('stage-card-icon').textContent = st.letter;
-  document.getElementById('stage-card-name').textContent = `ステージ${st.no}: ${st.name}`;
-  document.getElementById('stage-card-desc').textContent = st.desc;
+  const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
+  document.getElementById('stage-detail-icon').textContent = st.unlocked ? st.letter : '🔒';
+  document.getElementById('stage-detail-icon').style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+  document.getElementById('stage-detail-name').textContent = st.unlocked ? `ステージ${st.no}: ${st.name}` : `ステージ${st.no}`;
+  document.getElementById('stage-detail-desc').textContent = st.desc;
   btnDepart.textContent = st.unlocked ? '出発する' : 'じゅんびちゅう';
   btnDepart.disabled    = !st.unlocked;
-  stageCardEl.style.display = 'block';
+  stageDetailBarEl.classList.add('show');
 }
 
 btnDepart.addEventListener('click', () => {
@@ -411,12 +459,81 @@ btnDepart.addEventListener('click', () => {
     return;
   }
   if (typeof consumeStamina === 'function') consumeStamina(STAMINA_COST_STAGE);
+  closeStageSelectScreen();
   closeIslandOverlay();
   if (selectedStage.no === 1) setupStage1();
   else if (selectedStage.no === 2) setupStage2();
   else if (selectedStage.no === 3) setupStage3();
   else if (selectedStage.no === 4) setupStage4();
+  else if (selectedStage.no === 5) setupStage5();
 });
+
+function openStageSelectScreen() {
+  selectedStage = null;
+  stageDetailBarEl.classList.remove('show');
+  renderStageSelectGrid();
+  document.getElementById('island-overlay').style.display = 'none';
+  stageSelectScreenEl.style.display = 'block';
+  stageSelectOpen = true;
+}
+
+function closeStageSelectScreen() {
+  stageSelectScreenEl.style.display = 'none';
+  stageSelectOpen = false;
+}
+
+if (btnStageSelectExit) {
+  btnStageSelectExit.addEventListener('click', () => {
+    closeStageSelectScreen();
+    document.getElementById('island-overlay').style.display = 'block';
+  });
+}
+
+/* ---------------------------------------------------------
+   港 (船) との会話トリガー — 近づいて「はなす」でステージ選択画面へ
+--------------------------------------------------------- */
+let portConfirmOpen     = false;
+let portPromptAnswered  = false;
+let portCooldownUntil   = 0;
+const portConfirmPanel  = document.getElementById('port-confirm-panel');
+const btnPortYes = document.getElementById('btn-port-yes');
+const btnPortNo  = document.getElementById('btn-port-no');
+
+function showPortConfirm() {
+  portConfirmOpen = true;
+  if (portConfirmPanel) portConfirmPanel.style.display = 'block';
+}
+function hidePortConfirm() {
+  portConfirmOpen = false;
+  if (portConfirmPanel) portConfirmPanel.style.display = 'none';
+}
+if (btnPortYes) {
+  btnPortYes.addEventListener('click', () => {
+    hidePortConfirm();
+    openStageSelectScreen();
+  });
+}
+if (btnPortNo) {
+  btnPortNo.addEventListener('click', () => {
+    portPromptAnswered = true; // 離れるまでは再度たずねない
+    hidePortConfirm();
+  });
+}
+
+function updatePortProximity() {
+  if (stageSelectOpen) return;
+  if (performance.now() < portCooldownUntil) return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - PORT_POS.x,
+    islandPlayer.position.z - PORT_POS.z
+  );
+  if (dist > 2.2) {
+    portPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
+    if (portConfirmOpen) hidePortConfirm();
+    return;
+  }
+  if (!portConfirmOpen && !portPromptAnswered) showPortConfirm();
+}
 
 /* ---------------------------------------------------------
    ガチャモーダル & 装備インベントリ

@@ -161,8 +161,8 @@ function animate() {
     if (typeof window.updateSweetPotatoIdle === 'function') window.updateSweetPotatoIdle(dt);
     window.shopRenderer?.render(window.shopScene, window.shopCamera);
 
-  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen) {
-    // ゲート/宝箱/会話の確認ダイアログ表示中は操作を止める(演出・カメラはそのまま)
+  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)) {
+    // ゲート/宝箱/会話/ステージ選択画面の表示中は操作を止める(演出・カメラはそのまま)
 
   } else if (!battleState) {
     // フィールド探索

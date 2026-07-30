@@ -1023,6 +1023,16 @@ function setSeaAtmosphere() {
   sun.intensity  = 0.35;
 }
 
+/** 幻想的な修行の場の雰囲気に切り替える (2026/07/28 追加: ステージ5「海の精霊の修行の場」用) */
+function setSpiritAtmosphere() {
+  scene.fog.color.setHex(0xdff4f8);
+  scene.fog.near = 7;
+  scene.fog.far  = 24;
+  scene.background.setHex(0xcdeef5);
+  hemi.intensity = 1.0;
+  sun.intensity  = 0.5;
+}
+
 /**
  * プレイヤー/パーティの足元にイカダを表示するかどうかを切り替える (2026/07/28 追加)
  * ステージ4「カニ軍団のしま」限定。他のステージに移動する際は必ずfalseで呼び出すこと。
@@ -1859,6 +1869,245 @@ function setupStage4() {
       label: 'ケガ二マンが 待ちうけている…！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
+  });
+}
+
+/* ---------------------------------------------------------
+   ステージ5: 海の精霊の修行の場 (2026/07/28 追加)
+   雑魚は精霊の分身、ボスは精霊本人。どちらも幻なのでつかまえられない(uncatchable)。
+--------------------------------------------------------- */
+const STAGE5_F1_SEED = 570401;
+const STAGE5_F2_SEED = 570402;
+let   stage5Floor     = 1;
+
+function setupStage5() {
+  captureUsesLeft = MAX_CAPTURE_USES;
+  setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
+  setupStage5Floor1();
+}
+
+function setupStage5Floor1() {
+  currentStageNo = 5;
+  currentMapMode = 'stage';
+  stage5Floor = 1;
+
+  if (typeof playBgm === 'function') playBgm(getStageBgm(5));
+  withSeededRandom(STAGE5_F1_SEED, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    setSpiritAtmosphere();
+
+    // 壁は幻想的な水色に
+    wallMat.color.setHex(0xcfe8f0);
+
+    const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
+    const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    resetExploration(grid, 'ステージ5 (1かい)');
+
+    // 壁を配置
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      for (let c = 0; c < MAZE_COLS; c++) {
+        const cell = grid[r][c];
+        const cx   = cellToWorldX(c);
+        const cz   = cellToWorldZ(r);
+        if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
+        if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+      }
+    }
+
+    // プレイヤーをスタート位置へ
+    const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = 0;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+    });
+
+    // 雑魚敵 8体 (1階はやや控えめに。水しぶきの分身のみ)
+    const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    let spawned = 0, guard = 0;
+    while (spawned < 8 && guard < 500) {
+      guard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (usedCells.has(key)) continue;
+      usedCells.add(key);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [16]);
+      spawned++;
+    }
+
+    // 2階への階段
+    spawnBossGate(cellToWorldX(stairCell.c), cellToWorldZ(stairCell.r), {
+      kind: 'stairs',
+      label: '2かいへ すすみますか？',
+      desc:  '海の精霊の修行の場 2かいへの かいだんだ',
+      nextAction: () => setupStage5Floor2(),
+    });
+
+    // 宝箱2個 (idを付けて開封済みなら二度と出現しないようにする)
+    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    let chestSpawned = 0, chestGuard = 0;
+    while (chestSpawned < 2 && chestGuard < 500) {
+      chestGuard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (chestUsed.has(key)) continue;
+      chestUsed.add(key);
+      spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage5-f1-chest-${r}-${c}`);
+      chestSpawned++;
+    }
+
+    // 隠し宝箱 (Zキー/決定で調べると出現)
+    {
+      let secretGuard = 0;
+      while (secretGuard < 500) {
+        secretGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage5-f1-secret-${r}-${c}` });
+        break;
+      }
+    }
+
+    // 装飾岩(浮き岩を修行の場の装飾として流用)
+    for (let i = 0; i < 12; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const tree = makeReefRock(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+      );
+      scene.add(tree);
+      stageDecorations.push(tree);
+    }
+
+    // 松明 (通路を照らす明かり)
+    for (let i = 0; i < 9; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      spawnTorch(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+      );
+    }
+  });
+}
+
+/** ステージ5・2階 (奥に固定の宝箱と、海の精霊への本当のボスゲート) */
+function setupStage5Floor2() {
+  currentStageNo = 5;
+  currentMapMode = 'stage';
+  stage5Floor = 2;
+
+  if (typeof playBgm === 'function') playBgm(getStageBgm(5));
+  withSeededRandom(STAGE5_F2_SEED, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    setSpiritAtmosphere();
+
+    // 2階はより深く澄んだ色合いに
+    wallMat.color.setHex(0xa8d8e8);
+
+    const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
+    const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    resetExploration(grid, 'ステージ5 (2かい)');
+
+    // 壁を配置
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      for (let c = 0; c < MAZE_COLS; c++) {
+        const cell = grid[r][c];
+        const cx   = cellToWorldX(c);
+        const cz   = cellToWorldZ(r);
+        if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
+        if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+      }
+    }
+
+    // プレイヤーは階段を上がってきた位置からスタート
+    const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = 0;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+    });
+
+    // 雑魚敵 10体 (2階は1階より手強い布陣)
+    const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    let spawned = 0, guard = 0;
+    while (spawned < 10 && guard < 500) {
+      guard++;
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (usedCells.has(key)) continue;
+      usedCells.add(key);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [16]);
+      spawned++;
+    }
+
+    // ボスの間へのゲート (海の精霊)
+    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
+
+    // 固定の宝箱 (奥のいちばん深いセルに固定配置。一度開けたら二度と出現しない)
+    spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage5-f2-fixed-chest');
+
+    // 追加の宝箱1個 (seedが固定なので毎回同じ位置に出る)
+    const chestUsed = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    {
+      let chestGuard = 0;
+      while (chestGuard < 500) {
+        chestGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage5-f2-chest-${r}-${c}`);
+        break;
+      }
+    }
+
+    // 回復地点(いやしのいずみ)をボスの手前に1箇所だけ配置
+    // (2026/07/28 変更: 道中に置くとヌルゲー化するため、ボス直前限定にした)
+    {
+      const spot = findNearbyFreeCell(bossCell.r, bossCell.c, chestUsed);
+      if (spot) {
+        chestUsed.add(`${spot.r},${spot.c}`);
+        spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
+      }
+    }
+
+    // 装飾岩(浮き岩を修行の場の装飾として流用)
+    for (let i = 0; i < 12; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const tree = makeReefRock(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+      );
+      scene.add(tree);
+      stageDecorations.push(tree);
+    }
+
+    // 松明 (通路を照らす明かり)
+    for (let i = 0; i < 9; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      spawnTorch(
+        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+      );
+    }
   });
 }
 

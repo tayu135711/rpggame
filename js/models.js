@@ -1416,6 +1416,80 @@ function buildShopBuilding() {
   return g;
 }
 
+/**
+ * 港 (桟橋+船)。2026/07/30 追加。
+ * ここに近づいて話しかけると、ステージ選択画面(専用フルスクリーン)に移動する。
+ */
+function buildPortDock() {
+  const g = new THREE.Group();
+  const woodMat  = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true, roughness: 0.85 });
+  const postMat  = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  const hullMat  = new THREE.MeshStandardMaterial({ color: 0xc85a3a, flatShading: true, roughness: 0.8 });
+  const deckMat  = new THREE.MeshStandardMaterial({ color: 0xe8c99a, flatShading: true, roughness: 0.85 });
+  const mastMat  = new THREE.MeshStandardMaterial({ color: 0x7a5230, flatShading: true, roughness: 0.9 });
+  const sailMat  = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.95, side: THREE.DoubleSide });
+  const flagMat  = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, side: THREE.DoubleSide });
+
+  // 桟橋 (板を並べて水上に伸ばす)
+  const pier = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.42), woodMat);
+    plank.position.set(0, 0.02, -0.9 - i * 0.42);
+    plank.castShadow = true;
+    pier.add(plank);
+  }
+  // 支柱
+  [[-0.6, -1.1], [0.6, -1.1], [-0.6, -3.0], [0.6, -3.0]].forEach(([x, z]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.6, 6), postMat);
+    post.position.set(x, -0.28, z);
+    pier.add(post);
+  });
+  g.add(pier);
+
+  // 船本体 (桟橋の先に浮かぶ)
+  const boat = new THREE.Group();
+  boat.position.set(0, 0, -3.7);
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 0.55, 6, 1, false), hullMat);
+  hull.scale.set(1, 1, 1.9);
+  hull.rotation.z = Math.PI / 2;
+  hull.position.y = 0.05;
+  hull.castShadow = true;
+  boat.add(hull);
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 1.9), deckMat);
+  deck.position.y = 0.34;
+  boat.add(deck);
+
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6), mastMat);
+  mast.position.set(0, 1.2, 0.1);
+  boat.add(mast);
+
+  const sailShape = new THREE.Shape();
+  sailShape.moveTo(0, 0.7);
+  sailShape.lineTo(0, -0.7);
+  sailShape.lineTo(0.62, -0.5);
+  sailShape.closePath();
+  const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), sailMat);
+  sail.position.set(0.03, 1.55, 0.1);
+  sail.rotation.y = Math.PI / 2;
+  boat.add(sail);
+
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.18), flagMat);
+  flag.position.set(0, 2.15, 0.1);
+  boat.add(flag);
+
+  boat.userData.bobPhase = Math.random() * Math.PI * 2;
+  g.userData.boat = boat;
+  g.add(boat);
+
+  const sign = buildSignboard('しゅっぱつ', '#eaf6ff');
+  sign.position.set(0, 1.05, -0.6);
+  sign.rotation.x = -0.25;
+  g.add(sign);
+
+  return g;
+}
+
 /** パーティ編成の建物 (赤い屋根、丸窓) */
 function buildHouseBuilding() {
   const g = new THREE.Group();
@@ -2278,6 +2352,95 @@ function buildKeganiManEvolved() {
   return g;
 }
 
+/* ---------------------------------------------------------
+   ステージ5(海の精霊の修行の場)専用モンスター (2026/07/28 追加)
+   どちらも精霊が生み出した幻/分身なので、つかまえることはできない(uncatchable)。
+--------------------------------------------------------- */
+
+/** 水しぶきの分身 (水属性・雑魚専用。半透明の水でできた修行相手) */
+function buildWaterEcho() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x6fd0e8, transparent: true, opacity: 0.62, flatShading: true, roughness: 0.2,
+  });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.1, 10), bodyMat);
+  body.position.y = 0.6;
+  body.castShadow = true;
+  g.add(body);
+
+  // 水面のような波打つ縁を裾に
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x9fe6f5, transparent: true, opacity: 0.5, flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), rimMat);
+    drop.position.set(Math.cos(angle) * 0.38, 0.12, Math.sin(angle) * 0.38);
+    g.add(drop);
+  }
+
+  // 顔(ぼんやり光る目だけ)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+  [-0.1, 0.1].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMat);
+    eye.position.set(ex, 0.72, 0.32);
+    g.add(eye);
+  });
+
+  return g;
+}
+
+function buildWaterEchoEvolved() {
+  const g = buildWaterEcho();
+  addAuraRing(g, 0xffffff, 0.02, 0.5);
+  return g;
+}
+
+/** 海の精霊 (水属性・ステージ5ボス。修行をつける精霊そのもの) */
+function buildSeaSpirit() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x2ea8c8, transparent: true, opacity: 0.72, flatShading: true, roughness: 0.15,
+  });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.7, 12), bodyMat);
+  body.position.y = 0.95;
+  body.castShadow = true;
+  g.add(body);
+
+  // まとう水のリング(3枚、高さを変えて浮かせる)
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0x9fe6f5, transparent: true, opacity: 0.55, flatShading: true });
+  [0.5, 0.95, 1.4].forEach((y, i) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5 - i * 0.08, 0.035, 6, 20), ringMat);
+    ring.position.y = y;
+    ring.rotation.x = Math.PI / 2;
+    g.add(ring);
+  });
+
+  // 髪のように伸びる水の筋
+  const streamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const stream = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.5, 4), streamMat);
+    stream.position.set(Math.cos(angle) * 0.15, 1.75, Math.sin(angle) * 0.15);
+    stream.rotation.x = -0.5;
+    g.add(stream);
+  }
+
+  // 顔(光る目、静かな表情)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat);
+    eye.position.set(ex, 1.15, 0.42);
+    g.add(eye);
+  });
+
+  return g;
+}
+
+function buildSeaSpiritEvolved() {
+  const g = buildSeaSpirit();
+  addAuraRing(g, 0xffffff, 0.02, 1.0);
+  return g;
+}
+
 const ENEMY_TYPES = [
   { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
 
@@ -2331,4 +2494,11 @@ const ENEMY_TYPES = [
   { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 1300, atk: 21, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, moveName: 'ごうもうクラッシュ',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
+  // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
+  { name: '水しぶきの分身', color: 0x6fd0e8, build: buildWaterEcho, baseHp: 80, atk: 15, catchMod: 1.0, element: 'water',
+    uncatchable: true, fleeResistance: 0.3, moveName: 'みずびたし',
+    evolvedName: '波紋の分身',    evolvedBuild: buildWaterEchoEvolved },
+  { name: '海の精霊',   color: 0x2ea8c8, build: buildSeaSpirit, baseHp: 140, atk: 23, catchMod: 0.5, element: 'water',
+    uncatchable: true, fleeResistance: 0.95, moveName: 'しおのことわり',
+    evolvedName: '深海の精霊',    evolvedBuild: buildSeaSpiritEvolved },
 ];

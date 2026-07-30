@@ -246,13 +246,14 @@ const BGM_PATHS = {
   boss2:      'audio/boss2_wagashi.mp3', // ステージ2ボス(羊羹将軍)
   boss3:      'audio/boss_alt2.mp3',     // ステージ3ボス(マスクメロン将軍)
   boss4:      'audio/boss_alt3.mp3',     // ステージ4ボス(ケガ二マン)
+  boss5:      'audio/mid_boss.mp3',      // ステージ5ボス(海の精霊)
   stage4:     'audio/sea.mp3',           // ステージ4 (カニ軍団のしま) イカダ探索中
+  stage5:     'audio/peaceful_stage.mp3',// ステージ5 (海の精霊の修行の場) 探索中
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
   strongEnemy:   'audio/strong_enemy.mp3',    // 強敵/レア個体との戦闘用(未実装)
-  midBoss:       'audio/mid_boss.mp3',        // 中ボス用(未実装)
   desert:        'audio/desert.mp3',          // 砂漠ステージ用(未実装)
   desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン
   snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用(未実装)
@@ -260,7 +261,6 @@ const BGM_PATHS = {
   mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン
   autumnForest:  'audio/autumn_forest.mp3',   // 森ステージの別バージョン(秋)
   hauntedHouse:  'audio/haunted_house.mp3',   // お化け屋敷風ステージ用(未実装)
-  peacefulStage: 'audio/peaceful_stage.mp3',  // のどかなステージ用 予備
   upbeatArea:    'audio/upbeat_area.mp3',     // にぎやかなエリア用 予備
   stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
   stageGeneric2: 'audio/stage_generic2.mp3',  // 汎用ステージBGM 予備2
@@ -358,7 +358,7 @@ const STAGES = [
   { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'じゅんびちゅう…' },
   { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま' },
   { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
-  { no:5,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
+  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
   { no:6,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
   { no:7,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
   { no:8,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
@@ -378,11 +378,12 @@ const BOSS_SCALE_MULT = 1.9;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15 };
+const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17 };
 
 const STORY_ITEMS = {
   1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },
   2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない…」その言葉とともに残された、硬いハサミの欠片。' },
+  5: { id: 'spirit-droplet',    name: '精霊の加護のしずく', desc: '修行を終えたあなたに、海の精霊がそっと分けてくれたひとしずく。' },
 };

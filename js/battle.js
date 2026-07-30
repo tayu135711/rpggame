@@ -1230,14 +1230,23 @@ function log(msg) {
   }, 2200);
 }
 
-function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+// 2026/07/30 追加: 「戦闘のテンポが速すぎる」との声を受けて、演出の「間」を
+// 全体的に伸ばすための倍率。個別のwait(ms)呼び出し側は変更せず、ここ一箇所で調整する。
+const BATTLE_PACE_MULT = 1.6;
+function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms * BATTLE_PACE_MULT)); }
+
+/** 現在ターゲット中の敵が「つかまえられない」相手(精霊の幻など)かどうか (2026/07/28 追加) */
+function isCurrentEnemyUncatchable() {
+  const e = (typeof currentEnemy === 'function') ? currentEnemy() : null;
+  return !!(e && e.type && e.type.uncatchable);
+}
 
 function setActionButtons(enabled) {
   btnNormalAtk.disabled  = !enabled;
   btnElementAtk.disabled = !enabled;
   btnSkill.disabled      = !enabled;
-  // つかまえるは全体の有効/無効に加えて、残り回数が尽きていたら常にグレーアウト(2026/07/28 追加)
-  btnCapture.disabled    = !enabled || captureUsesLeft <= 0;
+  // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
+  btnCapture.disabled    = !enabled || captureUsesLeft <= 0 || isCurrentEnemyUncatchable();
   btnDefend.disabled     = !enabled;
   btnRun.disabled        = !enabled;
   btnItem.disabled       = !enabled;
@@ -1263,10 +1272,16 @@ function updateCommandUI() {
     // プレイヤー: 通常こうげき + つかまえる (+ Lv.10でとくぎ)
     btnElementAtk.style.display = 'none';
     btnCapture.style.display    = 'flex';
-    // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
     const captureTextEl = document.getElementById('capture-text');
-    if (captureTextEl) captureTextEl.textContent = `つかまえる×${captureUsesLeft}`;
-    btnCapture.classList.toggle('mp-short', captureUsesLeft <= 0);
+    const uncatchable = isCurrentEnemyUncatchable();
+    if (uncatchable) {
+      // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
+      if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
+    } else if (captureTextEl) {
+      // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
+      captureTextEl.textContent = `つかまえる×${captureUsesLeft}`;
+    }
+    btnCapture.classList.toggle('mp-short', uncatchable || captureUsesLeft <= 0);
   } else {
     // 仲間: 通常こうげき + 固有属性こうげき (+ Lv.10でとくぎ)
     btnCapture.style.display    = 'none';
@@ -2042,9 +2057,6 @@ function unlockNextStageAndSave() {
   const nextStage = STAGES.find(st => st.no === currentStageNo + 1);
   if (nextStage && !nextStage.unlocked) {
     nextStage.unlocked = true;
-    const dots = document.querySelectorAll('.stage-dot');
-    const dot  = dots[nextStage.no - 1];
-    if (dot) dot.classList.remove('locked');
   }
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -2085,6 +2097,13 @@ function runBossVictorySequence(captured) {
   const lines = (typeof getBossVictoryLines === 'function') ? getBossVictoryLines(currentStageNo) : null;
 
   const proceed = () => {
+    // ステージ5(修行の場)クリア時は、修行の成果として追加の経験値ボーナスを与える (2026/07/28 追加)
+    if (currentStageNo === 5 && typeof gainExp === 'function' && typeof getPlayerFighters === 'function') {
+      const TRAINING_BONUS_EXP = 200;
+      getPlayerFighters().forEach(f => { if (f.hp > 0) gainExp(f, TRAINING_BONUS_EXP); });
+      log(`しゅぎょうの せいかで、けいけんち+${TRAINING_BONUS_EXP}を みんなが えた！`);
+      showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
+    }
     let chestSpawned = false;
     if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
       // 2026/07/27 修正: 以前は (0, -3.8) 固定で、戦闘開始位置(プレイヤーの目の前)に
@@ -2146,6 +2165,7 @@ function handleEnemyDefeated(e) {
 async function executeCapture() {
   const e = currentEnemy();
   if (!e) return;
+  if (e.type && e.type.uncatchable) return; // 精霊の幻などはそもそもつかまえられない(2026/07/28 追加)
 
   // つかまえる回数を消費 (成功・失敗にかかわらず1回分減る。2026/07/28 追加)
   captureUsesLeft = Math.max(0, captureUsesLeft - 1);

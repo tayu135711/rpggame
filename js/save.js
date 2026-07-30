@@ -197,10 +197,6 @@ function loadGame(showMsg = true) {
     const st = STAGES.find(s => s.no === sd.no);
     if (st) st.unlocked = !!sd.unlocked;
   });
-  document.querySelectorAll('.stage-dot').forEach((dot, i) => {
-    const st = STAGES[i];
-    if (st) dot.classList.toggle('locked', !st.unlocked);
-  });
 
   // --- 開封済み宝箱 (2026/07/25 追加) ---
   if (typeof openedChestIds !== 'undefined') {

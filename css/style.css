@@ -510,34 +510,49 @@ html, body {
 .btn.cmd {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   justify-content: center;
-  font-size: 14px;
+  font-size: 12px;
   flex-direction: row;
   box-shadow: 2px 2px 0 var(--ink);
-  padding: 12px 18px;
-  border-radius: 14px;
-  min-width: 140px;
-  height: 56px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  width: 108px;
+  min-width: 108px;
+  max-width: 108px;
+  height: 44px;
   background: linear-gradient(180deg, #dff4fb, #bfeefb);
   color: #11506b;
   font-weight: 900;
 }
 
+/* ボタン内のラベルは文字数が変わっても幅が変化しないよう、1行に固定して省略する
+   (2026/07/30 追加: とくぎ名+MP消費など文字数が長い時にコマンド配置全体が
+   ガタガタ動いてしまっていたのを解消) */
+.btn.cmd span:not(.cmd-icon) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 /* 小さな丸いボタン (例: アイテム / キャプチャ等) は例外で .round を維持 */
 .btn.cmd.round {
-  width: 60px;
-  height: 60px;
+  width: 50px;
+  min-width: 50px;
+  max-width: 50px;
+  height: 50px;
   border-radius: 50%;
   padding: 0;
   gap: 1px;
-  font-size: 9px;
+  font-size: 8px;
   line-height: 1.1;
 }
 
 .btn.cmd .cmd-icon {
   margin-bottom: 0;
-  font-size: 18px;
+  font-size: 15px;
+  flex: 0 0 auto;
 }
 
 /* MP不足でとくぎが使えないときの見た目 (2026/07/27 追加) */
@@ -895,8 +910,7 @@ html, body {
 }
 
 /* 3Dビューの上に重なるUI群は常に手前に表示する */
-#island-title, #island-hint, #island-currency, #island-menu-buttons,
-#stage-dots, #stage-card {
+#island-title, #island-hint, #island-currency, #island-menu-buttons {
   z-index: 1;
 }
 
@@ -952,71 +966,124 @@ html, body {
 }
 
 /* =========================================================
-   ステージドット (島右側)
+   ステージ選択画面 (2026/07/30 追加)
+   港の船から遷移するフルスクリーン画面。絵札グリッド+下部の詳細バー。
 ========================================================= */
-#stage-dots {
-  position: absolute;
-  right: 130px;
-  top: 130px;
-  bottom: 140px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding-right: 2px;
+#stage-select-screen {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: radial-gradient(circle at 50% 15%, rgba(255,255,255,.22), transparent 40%), linear-gradient(180deg, #1a5f8a 0%, #2f8ab0 45%, #bfeefb 100%);
+  padding-top: env(safe-area-inset-top);
 }
 
-.stage-dot {
-  width: 38px;
-  height: 38px;
-  border: 2.5px solid var(--ink);
-  background: var(--gold);
-  color: #fff;
-  font-weight: 800;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 3px 3px 0 var(--ink);
-  transition: transform 0.08s;
-}
-
-.stage-dot.locked   { background: #9a9086; }
-.stage-dot.selected { outline: 3px solid var(--red); outline-offset: 1px; }
-.stage-dot:hover    { transform: translate(-2px, -2px); }
-
-/* =========================================================
-   ステージカード (島下部)
-========================================================= */
-#stage-card {
+#stage-select-title {
   position: absolute;
-  bottom: 24px;
+  top: 20px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 14px 22px;
-  text-align: center;
-  width: min(300px, 80vw);
-  display: none;
+  font-size: 19px;
+  font-weight: 400;
+  color: var(--ink);
+  padding: 9px 24px;
+  z-index: 1;
 }
 
-#stage-card-icon {
-  width: 44px;
-  height: 44px;
-  margin: 0 auto 6px;
-  border: 2.5px solid var(--ink);
-  background: var(--red);
+#stage-select-grid {
+  position: absolute;
+  top: 78px;
+  left: 0;
+  right: 0;
+  bottom: max(190px, calc(160px + env(safe-area-inset-bottom)));
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  padding: 6px 20px 20px;
+}
+
+.stage-tile {
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 0.08s;
+  overflow: hidden;
+}
+.stage-tile:hover  { transform: translate(-2px, -2px); }
+.stage-tile:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.stage-tile.selected { outline: 3px solid var(--red); outline-offset: 2px; }
+.stage-tile.locked { cursor: not-allowed; filter: saturate(0.5); opacity: 0.8; }
+
+.stage-tile-art {
+  height: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   color: #fff;
-  font-size: 18px;
-  font-weight: 400;
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.25);
+}
+.stage-tile-letter { font-size: 30px; font-weight: 900; line-height: 1; }
+.stage-tile-no { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; margin-top: 3px; opacity: 0.9; }
+.stage-tile-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  text-align: center;
+  padding: 8px 6px;
+  line-height: 1.3;
+}
+
+#stage-detail-bar {
+  position: absolute;
+  left: 50%;
+  bottom: max(78px, calc(58px + env(safe-area-inset-bottom)));
+  transform: translateX(-50%) translateY(12px);
+  width: min(460px, 92vw);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+#stage-detail-bar.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+#stage-detail-icon {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border: 2.5px solid var(--ink);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--red);
 }
+#stage-detail-info { flex: 1 1 auto; text-align: left; min-width: 0; }
+#stage-detail-name { font-size: 14px; color: var(--ink); margin-bottom: 3px; }
+#stage-detail-desc { font-size: 11px; color: var(--ink); opacity: 0.7; }
+#stage-detail-bar .btn { flex: 0 0 auto; font-size: 12px; padding: 10px 16px; }
 
-#stage-card-name { font-weight: 400; font-size: 15px; color: var(--ink); margin: 4px 0; }
-#stage-card-desc { font-size: 12px; color: var(--ink); opacity: 0.65; margin-bottom: 10px; }
+#btn-stage-select-exit {
+  position: absolute;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  font-size: 13px;
+  padding: 9px 28px;
+  z-index: 1;
+  background: #5a5a68;
+}
 
 @media (max-width: 700px) {
   #hud { left: 8px; top: 8px; padding: 7px 10px; font-size: 11px; }
@@ -1026,7 +1093,6 @@ html, body {
   #enemy-hp-float { top: 42px; }
   #battle-queue-wrap { top: 42px; max-width: 60vw; }
   #island-menu-buttons { top: 8px; right: 8px; gap: 5px; }
-  #stage-dots { right: 92px; top: 150px; bottom: 118px; }
   #island-currency { top: 8px; left: 8px; gap: 5px; }
   .currency-badge { padding: 5px 9px; }
 
@@ -1044,7 +1110,7 @@ html, body {
   .ally-card-level { font-size: 8px; }
   .ally-card-element { font-size: 7px; padding: 0 3px; }
   #battle-actions { gap: 5px; }
-  .btn.cmd { min-width: 0; padding: 9px 12px; font-size: 12px; height: 46px; }
+  .btn.cmd { width: 84px; min-width: 84px; max-width: 84px; padding: 6px 8px; font-size: 11px; height: 40px; }
 }
 
 /* デスクトップ表示を見やすく拡大 */
@@ -1054,7 +1120,6 @@ html, body {
   #island-menu-buttons { gap: 11px; }
   #island-menu-buttons .btn { font-size: 16px; padding: 12px 20px; }
   .currency-badge { padding: 9px 18px; font-size: 16px; }
-  .stage-dot { width: 46px; height: 46px; font-size: 17px; }
 
   #gacha-box, #party-box {
     width: min(680px, 76vw);
@@ -1070,7 +1135,7 @@ html, body {
   #battle-title { font-size: 18px; }
   #enemy-hp-float { width: min(380px, 70vw); }
   .hpbar-label { font-size: 16px; }
-  .btn.cmd.round { width: 72px; height: 72px; font-size: 11px; }
+  .btn.cmd.round { width: 58px; height: 58px; font-size: 10px; }
 }
 
 /* =========================================================
@@ -1751,37 +1816,10 @@ html, body {
 }
 
 /* =========================================================
-   島マップのステージドット配置スリム化 (重なり・はみ出し解消)
+   (2026/07/30: 旧ステージドットUIはステージ選択画面に置き換えたため削除)
 ========================================================= */
-#stage-dots {
-  position: absolute;
-  right: 130px;
-  top: 120px;
-  bottom: 130px;
-  width: 48px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-right: 4px;
-}
-
-.stage-dot {
-  width: 32px;
-  height: 32px;
-  font-size: 12px;
-  border: 2px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-.stage-dot:active {
-  transform: translate(2px, 2px);
-  box-shadow: 0px 0px 0 var(--ink);
-}
 
 @media (max-width: 700px) {
-  #stage-dots { right: 92px; top: 150px; bottom: 118px; }
 }
 
 /* 最終表示倍率: 大きな画面でもゲーム画面を小さく見せない */
@@ -1792,7 +1830,6 @@ html, body {
   #island-menu-buttons { gap: 11px; }
   #island-menu-buttons .btn { font-size: 16px; padding: 12px 20px; }
   .currency-badge { padding: 9px 18px; font-size: 16px; }
-  .stage-dot { width: 46px; height: 46px; font-size: 17px; }
   #gacha-box, #party-box { width: min(680px, 76vw); padding: 30px; }
   .modal-title { font-size: 23px; margin-bottom: 18px; }
   #party-roster { max-height: min(520px, 62vh); }
@@ -1803,5 +1840,5 @@ html, body {
   #battle-title { font-size: 18px; }
   #enemy-hp-float { width: min(380px, 70vw); }
   .hpbar-label { font-size: 16px; }
-  .btn.cmd.round { width: 72px; height: 72px; font-size: 11px; }
+  .btn.cmd.round { width: 58px; height: 58px; font-size: 10px; }
 }

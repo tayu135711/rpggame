@@ -231,6 +231,18 @@ function resizeIslandCanvas() {
   islandCamera.updateProjectionMatrix();
 }
 
+// 2026/07/30 追加: 「全画面にしてほしい」との指摘への対応。
+// window の resize イベントだけに頼っていると、ウィンドウ自体は動かさずに
+// レイアウトだけが変わるケース(フォント読み込み後の再計算やDPI/ズームの違いなど)で
+// キャンバスのサイズが正しく再計算されないことがあったため、コンテナの実サイズを
+// 直接監視するResizeObserverで確実に追従させる。
+if (typeof ResizeObserver !== 'undefined') {
+  const islandCanvasWrapEl = document.getElementById('island-canvas-wrap');
+  if (islandCanvasWrapEl) {
+    new ResizeObserver(() => resizeIslandCanvas()).observe(islandCanvasWrapEl);
+  }
+}
+
 // 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
 const islandObstacles = [
   { x: 0,    z: 0,    r: 2.05 }, // 噴水

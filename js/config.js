@@ -146,7 +146,7 @@ const ELEMENT_ATK_STAB = 1.25;
    段階的な伸びを感じられるようにしている。
    数値はすべて暫定値(たたき台) — バランス調整の余地あり
 ========================================================= */
-const SKILL_UNLOCK_LEVEL = 20; // とくぎ解放レベル(全キャラ共通)
+const SKILL_UNLOCK_LEVEL = 10; // とくぎ解放レベル(全キャラ共通) — 2026/07/30 修正: 各所のコメントは元々Lv.10だったが定数だけ20になっており、とくぎがほぼ検証できない状態になっていたのを修正
 const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ。プレイヤーはレアリティ成長で対応)
 
 /**
@@ -170,11 +170,11 @@ const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベ�
  *   cleanseSelf  : 自分の陣営にかかった状態変化(束縛・攻撃力低下)をすべて解除する(光属性)
  */
 const ELEMENT_SKILLS = {
-  fire:   { name: 'だいばくはつ',   dmgMult: 1.7, mpCost: 18 },
-  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 14 },
-  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 16 },
-  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 16 },
-  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, mpCost: 16 },
+  fire:   { name: 'だいばくはつ',   dmgMult: 1.7, mpCost: 26 },
+  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 22 },
+  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 24 },
+  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 24 },
+  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, mpCost: 24 },
 };
 
 /* =========================================================

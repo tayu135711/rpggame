@@ -116,6 +116,14 @@ function resizeBattleCanvas() {
   battleCamera.updateProjectionMatrix();
 }
 
+// 2026/07/30 追加: 島マップと同様、コンテナの実サイズをResizeObserverで直接監視する
+if (typeof ResizeObserver !== 'undefined') {
+  const battleCanvasWrapEl = document.getElementById('battle-stage-wrap');
+  if (battleCanvasWrapEl) {
+    new ResizeObserver(() => resizeBattleCanvas()).observe(battleCanvasWrapEl);
+  }
+}
+
 /* ---------------------------------------------------------
    バトル状態
 --------------------------------------------------------- */
@@ -444,6 +452,12 @@ const BATTLE_CAM_ACTION_LOOK_CLOSE= battleCameraLookAt.clone().add(new THREE.Vec
 const BATTLE_CAM_ACTION_POS_MED   = battleCameraBase.clone().add(new THREE.Vector3(0, 0.1, 0.6));
 const BATTLE_CAM_ACTION_LOOK_MED  = battleCameraLookAt.clone().add(new THREE.Vector3(0, 0, 0.1));
 let battleActionVariant = 'default'; // 'default' | 'wide' | 'close' | 'medium' | 'skillFocus' — 更新時に参照される
+// 2026/07/30 追加(重大バグ修正): 「攻撃モーションが1つも無ければカメラをdefaultに戻す」
+// という毎フレームのリセットが、とくぎ/属性攻撃の「ため」演出中(まだ攻撃モーションの
+// フラグが立っていない数百msの間)にも毎フレーム発火してしまい、キャラ単独クローズアップ
+// (skillFocus)へスナップした直後に即座にdefaultへ戻されて、ズームがほぼ一瞬で
+// 消えてしまっていた。演出シーケンス中はこのロックを立てて自動リセットを止める。
+let battleCameraActionLocked = false;
 // とくぎ発動時、キャラ単独にカメラを寄せる「技演出カメラ」用 (2026/07/28 追加)
 // 常に画面全体が映っていた旧演出と違い、使い手だけにカメラを寄せて演出にメリハリを付ける
 let skillFocusCasterModel   = null;
@@ -1188,8 +1202,9 @@ function updateAttackMotions() {
 
   // 全メッシュの更新が終わったあと、攻撃アニメがまだ残っているか調べる
   const anyAtkLeft = [...allyModels, ...enemyBattleModels.filter(Boolean)].some(m => m && m.userData && m.userData.atkAnim);
-  if (!anyAtkLeft) {
+  if (!anyAtkLeft && !battleCameraActionLocked) {
     // すべての攻撃アニメが終わったらカメラのアクションバリアントをリセット
+    // (演出シーケンス中はbattleCameraActionLockedが立っているのでここでは戻さない)
     battleActionVariant = 'default';
   }
   updateCameraShake();
@@ -1268,9 +1283,13 @@ function updateCommandUI() {
   // ぼうぎょも誰でも共通で選べる
   btnDefend.style.display = 'flex';
 
+  // 2026/07/30 修正: 「属性攻撃」コマンドは、とくぎ(スキル)と役割が重複していて
+  // コマンドが多すぎるとの指摘を受けて廃止。今後は「こうげき」→(Lv.10で)「とくぎ」の
+  // 2段階だけのシンプルな構成にする。
+  btnElementAtk.style.display = 'none';
+
   if (isTrainer) {
     // プレイヤー: 通常こうげき + つかまえる (+ Lv.10でとくぎ)
-    btnElementAtk.style.display = 'none';
     btnCapture.style.display    = 'flex';
     const captureTextEl = document.getElementById('capture-text');
     const uncatchable = isCurrentEnemyUncatchable();
@@ -1283,15 +1302,8 @@ function updateCommandUI() {
     }
     btnCapture.classList.toggle('mp-short', uncatchable || captureUsesLeft <= 0);
   } else {
-    // 仲間: 通常こうげき + 固有属性こうげき (+ Lv.10でとくぎ)
+    // 仲間: 通常こうげき (+ Lv.10でとくぎ)
     btnCapture.style.display    = 'none';
-    btnElementAtk.style.display = 'flex';
-    btnElementAtk.className = 'btn cmd ' + activeFighter.element + '-btn';
-    // 2026/07/25 修正: 「闇こうげき」のような属性名そのままの表示から、
-    // モンスターごとの固有名(例: チョコおばけ→ダークボール)に変更
-    const moveName = (activeFighter.typeRef && activeFighter.typeRef.moveName)
-      || `${ELEMENT_NAMES[activeFighter.element]}こうげき`;
-    document.getElementById('element-atk-text').textContent = moveName;
   }
 
   // とくぎ (全キャラ共通レベルで解放。2026/07/27 修正: MPコスト表示とMP不足時のグレーアウトを追加)
@@ -1335,6 +1347,13 @@ function updateHpBar() {
     `${Math.max(0, Math.ceil(e.hp))}/${e.maxHp}`;
   document.getElementById('enemy-name').textContent =
     e.type.name + (e.isBoss ? '(ボス)' : '');
+  // 敵が2体以上のときは、下の「こうどうじゅん」横のミニHP行(enemy-target-row)と
+  // 情報が重複してしまうため、上の大きなHPバーは敵が1体のときだけ表示する
+  // (2026/07/30 追加: HPバーが2つ表示されて見づらいとの指摘を受けて修正)
+  const enemyHpFloatEl = document.getElementById('enemy-hp-float');
+  if (enemyHpFloatEl) {
+    enemyHpFloatEl.style.display = (battleState && battleState.enemies.length > 1) ? 'none' : 'block';
+  }
   updateEnemyTargetRow();
 
   // 敵モデルのターゲット表示が残っている場合、HPが尽きたら解除する
@@ -1458,11 +1477,36 @@ function startBattle(enemy) {
   if (enemy.isBoss && typeof getBossIntroLines === 'function') {
     const lines = getBossIntroLines(currentStageNo);
     if (lines && typeof showDialogueOnce === 'function') {
+      pushPlayerAwayFromEnemy(enemy, 3.0); // 2026/07/30 追加: 会話中にモデルと重ならないよう距離を取る
       showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => actuallyStartBattle(enemy));
       return;
     }
   }
   actuallyStartBattle(enemy);
+}
+
+/**
+ * ボスとの会話演出の前に、プレイヤーをボスから一定距離だけ引き離す。
+ * (2026/07/30 追加: エンカウント距離が近いままだと、会話ウィンドウ表示中に
+ *  カメラとボスモデルが重なって見づらくなるため)
+ * 壁にぶつからない範囲でだけ後退させ、無理な場合はその場にとどまる。
+ */
+function pushPlayerAwayFromEnemy(enemy, distance) {
+  if (typeof player === 'undefined' || !enemy || !enemy.mesh) return;
+  const dx = player.position.x - enemy.mesh.position.x;
+  const dz = player.position.z - enemy.mesh.position.z;
+  const dist = Math.hypot(dx, dz) || 0.001;
+  const dirX = dx / dist;
+  const dirZ = dz / dist;
+  const targetX = enemy.mesh.position.x + dirX * distance;
+  const targetZ = enemy.mesh.position.z + dirZ * distance;
+  if (typeof collidesWithWalls !== 'function' || !collidesWithWalls(targetX, targetZ, 0.4)) {
+    player.position.x = targetX;
+    player.position.z = targetZ;
+    if (typeof player.rotation !== 'undefined') {
+      player.rotation.y = Math.atan2(-dirX, -dirZ); // ボスの方を向かせる
+    }
+  }
 }
 
 function actuallyStartBattle(enemy) {
@@ -1923,17 +1967,18 @@ async function executeSkillAttack(fighter) {
   // 以前は wide/close/medium いずれも画面全体が映ってしまっていたため)
   const SKILL_MOTION_MAP = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
   setBattleCameraMode('action');
+  battleCameraActionLocked = true; // 演出シーケンス中は自動リセットを止める
   snapCameraToSkillFocus(fighter); // じわっと寄るのではなく一瞬でパッと切り替える
   triggerSkillBurst(fighter.element);
   showSkillBanner(skill.name, fighter.element);
   spawnSkillChargeEffect(model, fighter.element);
   await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
-  if (!battleState) { battleActionVariant = 'default'; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
   // 技は属性情報を meta として渡して、モーション側で要素別の追加表現ができるようにする
   triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element });
   await wait(220);
-  if (!battleState) { battleActionVariant = 'default'; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   // 着弾の瞬間だけ敵側のクローズアップにスナップカットして「当たった」感を出す
   battleActionVariant = 'close';
@@ -1970,6 +2015,7 @@ async function executeSkillAttack(fighter) {
     handleEnemyDefeated(e);
     await wait(200);
     battleActionVariant = 'default';
+    battleCameraActionLocked = false;
     return;
   }
 
@@ -1989,6 +2035,7 @@ async function executeSkillAttack(fighter) {
 
   await wait(180);
   battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /**
@@ -2006,22 +2053,32 @@ async function executeSingleAttack(fighter, element) {
   const model = findModelFor(fighter);
   const targetMesh = enemyMeshFor(e);
   showAllyModel(fighter, true);
-  // 通常攻撃でも属性がある場合は少しだけカメラバリアントを変える（属性に合わせた見せ方）
-  const SKILL_CAMERA_VARIANT = { fire: 'wide', water: 'close', nature: 'medium', dark: 'close', light: 'wide' };
+  // 2026/07/30 修正: 属性攻撃(=各モンスター固有の「スキル」)は、画面全体が映る
+  // wide/close/medium ではなく、そのモンスターだけを大きく映す単独クローズアップに統一。
+  // 通常こうげき(elementなし)は今まで通りのカメラのまま変更しない。
   const SKILL_MOTION_MAP = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
-  if (element) battleActionVariant = SKILL_CAMERA_VARIANT[element] || 'default';
 
   setBattleCameraMode('action');
   if (element) {
     const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${ELEMENT_NAMES[element]}こうげき`;
     log(`${fighter.name}の 「${moveName}」！`);
+    battleCameraActionLocked = true; // 演出シーケンス中は自動リセットを止める
+    snapCameraToSkillFocus(fighter); // 一瞬でそのキャラだけにカメラを切り替える
+    triggerSkillBurst(element);
   }
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(「間」を持たせる)
-  if (!battleState) { battleActionVariant = 'default'; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
   triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
   await wait(200);
-  if (!battleState) { battleActionVariant = 'default'; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  if (element) {
+    // 着弾の瞬間だけ敵側のクローズアップにスナップカットして「当たった」感を出す(とくぎと統一)
+    battleActionVariant = 'close';
+    battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
+    battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
+  }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
@@ -2044,11 +2101,13 @@ async function executeSingleAttack(fighter, element) {
     handleEnemyDefeated(e);
     await wait(200);
     battleActionVariant = 'default';
+    battleCameraActionLocked = false;
     return;
   }
 
   await wait(180);
   battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */

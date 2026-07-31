@@ -114,6 +114,24 @@ window.addEventListener('resize', () => {
 });
 
 /* ---------------------------------------------------------
+   全画面切替 (2026/07/30 追加)
+--------------------------------------------------------- */
+const btnFullscreenToggle = document.getElementById('btn-fullscreen-toggle');
+if (btnFullscreenToggle) {
+  btnFullscreenToggle.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    btnFullscreenToggle.textContent = document.fullscreenElement ? '⛶' : '⛶';
+    btnFullscreenToggle.title = document.fullscreenElement ? '全画面をやめる' : '全画面表示';
+  });
+}
+
+/* ---------------------------------------------------------
    カメラ追従 (フィールド見下ろし)
 --------------------------------------------------------- */
 function updateCamera() {

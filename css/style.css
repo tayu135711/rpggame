@@ -532,15 +532,15 @@ html, body {
 .btn.cmd {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11px;
   flex-direction: row;
   box-shadow: 2px 2px 0 var(--ink);
-  padding: 8px 6px;
-  border-radius: 12px;
+  padding: 4px 6px;
+  border-radius: 19px;
   width: 100%;
-  height: 44px;
+  height: 38px;
   background: linear-gradient(180deg, #dff4fb, #bfeefb);
   color: #11506b;
   font-weight: 900;
@@ -571,7 +571,7 @@ html, body {
 
 .btn.cmd .cmd-icon {
   margin-bottom: 0;
-  font-size: 15px;
+  font-size: 14px;
   flex: 0 0 auto;
 }
 
@@ -610,20 +610,6 @@ html, body {
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
 /* コマンドキュー UI (画面右上にフロート表示) */
-
-/* 戻るボタンの調整 */
-#btn-cmd-back {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-}
-#btn-cmd-back .cmd-icon { font-size: 12px; }
 
 /* コマンドキューの積み重ね表示（queued-stack） */
 #queued-stack { display:flex; gap:6px; align-items:center; }

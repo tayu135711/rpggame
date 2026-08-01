@@ -696,7 +696,7 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
       const ringStart = performance.now();
       (function animateRing() {
         const rt = (performance.now() - ringStart) / 420;
-        if (rt >= 1) { try { battleScene.remove(ring); } catch (e) {} ; return; }
+        if (rt >= 1) { try { battleScene.remove(ring); disposeModel(ring); } catch (e) {} ; return; }
         ring.scale.set(1 + rt * 1.6, 1 + rt * 1.6, 1);
         ring.material.opacity = 0.45 * (1 - rt);
         requestAnimationFrame(animateRing);
@@ -712,7 +712,7 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
       const rStart = performance.now();
       (function animateRipple() {
         const rt = (performance.now() - rStart) / 520;
-        if (rt >= 1) { try { battleScene.remove(ripple); } catch (e) {} ; return; }
+        if (rt >= 1) { try { battleScene.remove(ripple); disposeModel(ripple); } catch (e) {} ; return; }
         ripple.scale.set(1 + rt * 2.4, 1 + rt * 2.4, 1);
         ripple.material.opacity = 0.42 * (1 - rt);
         requestAnimationFrame(animateRipple);
@@ -733,7 +733,7 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
       const vStart = performance.now();
       (function animateVine() {
         const vt = (performance.now() - vStart) / 620;
-        if (vt >= 1) { try { battleScene.remove(vineGroup); } catch (e) {} ; return; }
+        if (vt >= 1) { try { battleScene.remove(vineGroup); disposeModel(vineGroup); } catch (e) {} ; return; }
         vineGroup.children[0].rotation.z += 0.22;
         vineGroup.children[1].rotation.z -= 0.22;
         vineGroup.scale.setScalar(1 + vt * 0.5);
@@ -751,7 +751,7 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
       const dStart = performance.now();
       (function animateVoid() {
         const dt = (performance.now() - dStart) / 560;
-        if (dt >= 1) { try { battleScene.remove(voidOrb); } catch (e) {} ; return; }
+        if (dt >= 1) { try { battleScene.remove(voidOrb); disposeModel(voidOrb); } catch (e) {} ; return; }
         const s = 1.4 - dt * 1.1; // だんだん縮んで吸い込まれる
         voidOrb.scale.setScalar(Math.max(0.05, s));
         voidOrb.rotation.y += 0.25;
@@ -774,7 +774,7 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
       const lStart = performance.now();
       (function animateRay() {
         const lt = (performance.now() - lStart) / 460;
-        if (lt >= 1) { try { battleScene.remove(rayGroup); } catch (e) {} ; return; }
+        if (lt >= 1) { try { battleScene.remove(rayGroup); disposeModel(rayGroup); } catch (e) {} ; return; }
         rayGroup.rotation.z += 0.05;
         rayGroup.scale.setScalar(1 + lt * 0.8);
         rayGroup.children.forEach(r => { r.material.opacity = 0.55 * (1 - lt); });
@@ -787,7 +787,7 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
   const duration = opts.skill ? 720 : 550;
   (function animateEffect() {
     const t = (performance.now() - start) / duration;
-    if (t >= 1) { try { battleScene.remove(group); } catch (e) {} ; return; }
+    if (t >= 1) { try { battleScene.remove(group); disposeModel(group); } catch (e) {} ; return; }
     group.children.forEach(p => {
       p.position.x += p.userData.vel.x * 0.016;
       p.position.y += p.userData.vel.y * 0.016;
@@ -833,7 +833,7 @@ function spawnSkillChargeEffect(model, element) {
   (function animateCharge() {
     const t = (performance.now() - start) / duration;
     if (t >= 1 || !battleScene.children.includes(group)) {
-      try { battleScene.remove(group); } catch (e) {}
+      try { battleScene.remove(group); disposeModel(group); } catch (e) {}
       return;
     }
     group.children.forEach(p => {

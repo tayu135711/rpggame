@@ -611,7 +611,7 @@ function triggerChestOpenAnimation(chest) {
   const sparkleStart = performance.now();
   (function animateSparkle() {
     const t = (performance.now() - sparkleStart) / 500;
-    if (t >= 1) { scene.remove(sparkle); return; }
+    if (t >= 1) { scene.remove(sparkle); if (typeof disposeModel === 'function') disposeModel(sparkle); return; }
     sparkle.scale.setScalar(1 + t * 3.2);
     sparkle.material.opacity = 1 - t;
     requestAnimationFrame(animateSparkle);

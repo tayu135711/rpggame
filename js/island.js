@@ -131,7 +131,8 @@ islandTreeSpots.forEach(([x, z]) => {
 /* ---------------------------------------------------------
    港 (桟橋+船) — 2026/07/30 追加。ここに近づくとステージ選択画面へ。
 --------------------------------------------------------- */
-const PORT_POS = { x: 5.8, z: -5.6 };
+// 2026/07/31 修正: 「船を下側(南側)に設置してほしい」との要望で北東寄りから南側へ移動
+const PORT_POS = { x: 1.6, z: 7.8 };
 const islandPort = buildPortDock();
 islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
 islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
@@ -589,6 +590,36 @@ function createEquipItem(rarity) {
     equippedTo: null, // 誰にも装備されていない
   };
 }
+
+/* 2026/07/31 追加: 「ガチャ」「パーティ」をまとめたプルダウンメニューの開閉 */
+(() => {
+  const toggleBtn = document.getElementById('btn-island-menu-toggle');
+  const panel     = document.getElementById('island-menu-dropdown-panel');
+  if (!toggleBtn || !panel) return;
+
+  function closeMenu() {
+    panel.classList.remove('open');
+    toggleBtn.classList.remove('open');
+  }
+  function toggleMenu() {
+    const willOpen = !panel.classList.contains('open');
+    panel.classList.toggle('open', willOpen);
+    toggleBtn.classList.toggle('open', willOpen);
+  }
+
+  toggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMenu();
+  });
+  // メニュー内のボタンを押したら(ガチャ/パーティが開くので)閉じておく
+  panel.addEventListener('click', () => closeMenu());
+  // メニュー外をタップ/クリックしたら閉じる
+  document.addEventListener('click', (e) => {
+    if (!panel.classList.contains('open')) return;
+    if (e.target === toggleBtn || panel.contains(e.target)) return;
+    closeMenu();
+  });
+})();
 
 document.getElementById('btn-open-gacha').addEventListener('click', () => {
   currentGachaTab = 'equip';

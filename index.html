@@ -231,9 +231,16 @@
   </div>
 
   <!-- メニューボタン -->
+  <!-- 2026/07/31 修正: 「ガチャ」「パーティ」ボタンが他のUIと被っていたため、
+       右上の「メニュー」ボタン1つにまとめ、開くとプルダウンで選べるようにした -->
   <div id="island-menu-buttons">
-    <button class="btn" id="btn-open-gacha">ガチャ</button>
-    <button class="btn" id="btn-open-party">パーティ</button>
+    <div id="island-menu-dropdown">
+      <button class="btn" id="btn-island-menu-toggle">メニュー ▾</button>
+      <div id="island-menu-dropdown-panel">
+        <button class="btn" id="btn-open-gacha">ガチャ</button>
+        <button class="btn" id="btn-open-party">パーティ</button>
+      </div>
+    </div>
     <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
   </div>
 

@@ -680,14 +680,15 @@ html, body {
   background: linear-gradient(180deg, rgba(12,10,12,0.92), rgba(36,26,26,0.92));
   color: #fff;
   border: 2px solid rgba(20,15,20,0.9);
-  width: 120px;
-  min-width: 120px;
+  width: 156px;
+  min-width: 156px;
   border-radius: 10px;
   padding: 6px 8px;
   display:flex;
   gap:8px;
   align-items:center;
   box-shadow: 3px 3px 0 var(--ink);
+  overflow: hidden; /* 2026/07/31 修正: 中身が幅に収まらない場合でもカードの外へ数字がはみ出さないようにする保険 */
 }
 .ally-card.fainted { opacity: 0.45; }
 .ally-card.active { background: linear-gradient(180deg,#fff8d9,#fff2b2); color: var(--ink); border-color: #d8b34a; transform: translateY(-6px); position: relative; }
@@ -707,19 +708,23 @@ html, body {
 .ally-card-left { display:flex; flex-direction:column; align-items:center; gap:4px; }
 .ally-card-icon-wrap { width:44px; height:44px; background: #fff; border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:2px solid var(--ink); }
 .ally-card-icon { width:36px; height:36px; object-fit:contain; }
-.ally-card-body { flex:1; display:flex; flex-direction:column; gap:4px; }
+.ally-card-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .ally-card-name { font-weight:900; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hp-row { display:flex; gap:6px; align-items:center; }
-.hp-num { font-size:11px; font-weight:800; min-width:56px; text-align:right; }
-.hpbar-outer.small { height:8px; background:#1b1b1b; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); flex:1; }
+.hp-num { font-size:11px; font-weight:800; min-width:30px; text-align:right; }
+.hpbar-outer.small { height:8px; background:#1b1b1b; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); flex:1; min-width:0; }
 .hpbar-inner { height:100%; background:#4fd05c; transition:width 0.25s; }
 .hpbar-inner.low { background: var(--gold); }
 .hpbar-inner.critical { background: var(--red); }
 .ap-row { display:flex; gap:6px; align-items:center; }
 .ap-label { font-size:11px; font-weight:800; opacity:0.85; }
-.ap-bar-outer { width:70px; height:8px; background:#111; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); }
+/* 2026/07/31 修正(バグ): 固定70pxだったため、カード幅(120px)に対して
+   アイコン列や他の要素と合わせると収まりきらず、MPバーが極端に押し縮められたり
+   数値がカードの外にはみ出て表示されていた。HPバーと同じくflex:1で可変にする */
+.ap-bar-outer { flex:1; min-width:0; height:8px; background:#111; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); }
 .ap-inner { height:100%; background:#3fb8ff; transition:width 0.25s; }
-.ap-val { font-weight:900; font-size:12px; min-width:20px; text-align:right; }
+.ap-val { font-weight:900; font-size:12px; min-width:22px; text-align:right; }
+
 
 /* EXPバー & 属性表示 */
 .expbar-outer {
@@ -1119,12 +1124,14 @@ html, body {
      メディアクエリに入っており、スマホでは等倍(120px)のまま折り返しも無く、
      4枚並べるとUIが画面からはみ出て崩れていた。ここに正しく移動し、
      さらに小さめのサイズに調整した */
-  .ally-card { width: 92px; min-width: 92px; padding: 5px 6px; gap: 5px; }
+  .ally-card { width: 116px; min-width: 116px; padding: 5px 6px; gap: 5px; }
   .ally-card-icon-wrap { width: 34px; height: 34px; }
   .ally-card-icon { width: 26px; height: 26px; }
   .ally-card-name { font-size: 10px; }
-  .hp-num { font-size: 9px; min-width: 40px; }
-  .ap-bar-outer { width: 40px; }
+  .hp-num { font-size: 9px; min-width: 24px; }
+  /* 2026/07/31 修正(バグ): ここも固定40pxでMP行がカード幅に収まらず、
+     バーが押し縮められたり数値がはみ出したりしていた。HPバーと同じ可変幅にする */
+  .ap-bar-outer { flex: 1; min-width: 0; }
   .ap-label, .ap-val { font-size: 9px; }
   .ally-card-level { font-size: 8px; }
   .ally-card-element { font-size: 7px; padding: 0 3px; }

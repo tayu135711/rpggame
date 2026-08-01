@@ -1510,6 +1510,18 @@ function pushPlayerAwayFromEnemy(enemy, distance) {
 }
 
 function actuallyStartBattle(enemy) {
+  // 2026/07/31 修正(バグ): 技を発動中に戦闘が終了すると、まれに演出のカメラロックや
+  // バナー表示がリセットされないまま残ってしまい、次の戦闘に入った瞬間に
+  // 前の技の演出(カメラの寄り・バナー・光条バースト)が一瞬映ってしまうことがあった。
+  // 原因を1つずつ潰すより、戦闘開始時に演出系の状態を必ずクリーンな状態へ戻す方が確実なため、
+  // ここでまとめてリセットする。
+  battleActionVariant      = 'default';
+  battleCameraActionLocked = false;
+  skillFocusCasterModel    = null;
+  if (skillBannerEl) skillBannerEl.classList.remove('show');
+  if (skillBurstEl)  skillBurstEl.classList.remove('show');
+  if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
+
   // ステージ4のボス戦だけ、タケオが一時的にゲスト参戦する (2026/07/28 追加)
   if (enemy.isBoss && currentStageNo === 4 && typeof buildTakeoGuestFighter === 'function') {
     takeoGuestActive = true;

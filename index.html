@@ -136,24 +136,31 @@
     <div id="battle-log"></div>
   </div>
 
-  <!-- 下部UI: 味方HPカード + コマンド (常に画面内におさまる固定エリア) -->
+  <!-- 下部UI: コマンド + 味方HPカード (常に画面内におさまる固定エリア)
+       2026/08/01 修正: 以前はHPカードが上・コマンドが下だったが、コマンドを上にして
+       HPカードを一番下(黒い帯の中)に置くよう並び順を変更した -->
   <div id="battle-bottom-bar">
-    <!-- 味方HPカードリスト -->
-    <div id="ally-hp-list"></div>
-
-    <!-- コマンドボタン (丸型・行動中のキャラによって出し分け) -->
+    <!-- コマンドボタン (固定グリッド。行動中のキャラによって使えない物はグレーアウトするだけで、
+         位置そのものは絶対に動かさない。2026/08/01 修正: 以前はボタンごとにdisplay:none/flexを
+         切り替えていたため、行動中のキャラが変わるたびにボタンの並びがガタガタ動いてしまっていた) -->
     <div id="battle-actions">
       <button class="btn cmd" id="btn-normal-atk">
         <span class="cmd-icon icon-attack"></span>
         <span>こうげき</span>
       </button>
-      <button class="btn cmd" id="btn-element-atk">
-        <span class="cmd-icon icon-attack" id="element-atk-icon"></span>
-        <span id="element-atk-text">属性</span>
-      </button>
       <button class="btn cmd" id="btn-skill">
         <span class="cmd-icon icon-attack" id="skill-icon"></span>
         <span id="skill-text">とくぎ</span>
+      </button>
+      <!-- 総攻撃: パーティにまだ行動していない仲間が2人以上いる時だけ有効(2026/08/01 追加) -->
+      <button class="btn cmd all-out-btn" id="btn-all-out">
+        <span class="cmd-icon icon-attack"></span>
+        <span>総攻撃</span>
+      </button>
+      <!-- おまかせ: 行動中のキャラの行動を自動で決めてくれるコマンド(2026/08/01 追加) -->
+      <button class="btn cmd auto-btn" id="btn-auto">
+        <span class="cmd-icon icon-attack"></span>
+        <span>おまかせ</span>
       </button>
       <button class="btn cmd item-btn" id="btn-item">
         <span class="cmd-icon icon-item"></span>
@@ -171,11 +178,15 @@
         <span class="cmd-icon icon-run"></span>
         <span>にげる</span>
       </button>
-      <button class="btn cmd round" id="btn-cmd-back" style="background:var(--ink); color:#fff;">
+      <button class="btn cmd back-btn" id="btn-cmd-back">
         <span class="cmd-icon">◀</span>
         <span>もどる</span>
       </button>
+      <!-- 2026/08/01 削除: 属性攻撃ボタンは完全に廃止(とくぎと重複のため) -->
     </div>
+
+    <!-- 味方HPカードリスト -->
+    <div id="ally-hp-list"></div>
   </div>
 
   <!-- アイテム選択ミニウィンドウ -->

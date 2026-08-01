@@ -468,8 +468,9 @@ const BATTLE_CAM_SKILLFOCUS_LOOK = new THREE.Vector3();
 function updateSkillFocusCameraTarget() {
   if (!skillFocusCasterModel) return;
   const p = skillFocusCasterModel.position;
-  BATTLE_CAM_SKILLFOCUS_POS.set(p.x + 0.55, 1.35, p.z + 0.85);
-  BATTLE_CAM_SKILLFOCUS_LOOK.set(p.x - 0.05, 1.05, p.z - 0.15);
+  // 2026/08/01 修正: 斜め横アングル→キャラの真正面に変更
+  BATTLE_CAM_SKILLFOCUS_POS.set(p.x, 1.35, p.z + 1.2);
+  BATTLE_CAM_SKILLFOCUS_LOOK.set(p.x, 1.05, p.z);
 }
 
 /**
@@ -1216,7 +1217,9 @@ function updateAttackMotions() {
 const overlay        = document.getElementById('battle-overlay');
 const battleLog       = document.getElementById('battle-log');
 const btnNormalAtk    = document.getElementById('btn-normal-atk');
-const btnElementAtk   = document.getElementById('btn-element-atk');
+const btnAllOut       = document.getElementById('btn-all-out');
+const btnAuto         = document.getElementById('btn-auto');
+// 2026/08/01 削除: btnElementAtk は属性攻撃コマンド廃止に伴い完全撤去
 const btnSkill        = document.getElementById('btn-skill');
 const btnCapture      = document.getElementById('btn-capture');
 const btnDefend       = document.getElementById('btn-defend');
@@ -1258,7 +1261,8 @@ function isCurrentEnemyUncatchable() {
 
 function setActionButtons(enabled) {
   btnNormalAtk.disabled  = !enabled;
-  btnElementAtk.disabled = !enabled;
+  if (btnAllOut) btnAllOut.disabled = !enabled;
+  if (btnAuto) btnAuto.disabled = !enabled;
   btnSkill.disabled      = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   btnCapture.disabled    = !enabled || captureUsesLeft <= 0 || isCurrentEnemyUncatchable();
@@ -1278,45 +1282,68 @@ function updateCommandUI() {
 
   const isTrainer = !!activeFighter.isTrainer;
 
-  // 通常こうげきは誰でも共通
-  btnNormalAtk.style.display = 'flex';
-  // ぼうぎょも誰でも共通で選べる
-  btnDefend.style.display = 'flex';
+  // 2026/08/01 修正(UX改善): 以前はコマンドごとにstyle.display='none'/'flex'を切り替えていたため、
+  // 行動中のキャラが変わるたびにボタンの並びがガタガタ動いて操作しづらいという指摘があった。
+  // 今後は全ボタンを常にdisplay:flexのまま固定位置に置き、「今は選べない」を disabled(グレーアウト)
+  // だけで表現する。表示/非表示の切り替えは一切しない。
 
-  // 2026/07/30 修正: 「属性攻撃」コマンドは、とくぎ(スキル)と役割が重複していて
-  // コマンドが多すぎるとの指摘を受けて廃止。今後は「こうげき」→(Lv.10で)「とくぎ」の
-  // 2段階だけのシンプルな構成にする。
-  btnElementAtk.style.display = 'none';
+  // 総攻撃: 自分を含めて、このラウンドでまだ行動していない仲間が2人以上いる時だけ選べる
+  // (2026/08/01 追加)
+  if (btnAllOut) {
+    const remainingActors = 1 + turnQueue.length; // activeFighter自身 + まだ行動していない仲間
+    const canAllOut = remainingActors >= 2;
+    btnAllOut.disabled = !canAllOut;
+    btnAllOut.title = canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
+  }
 
-  if (isTrainer) {
-    // プレイヤー: 通常こうげき + つかまえる (+ Lv.10でとくぎ)
-    btnCapture.style.display    = 'flex';
-    const captureTextEl = document.getElementById('capture-text');
-    const uncatchable = isCurrentEnemyUncatchable();
-    if (uncatchable) {
-      // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
-      if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
-    } else if (captureTextEl) {
-      // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
-      captureTextEl.textContent = `つかまえる×${captureUsesLeft}`;
-    }
-    btnCapture.classList.toggle('mp-short', uncatchable || captureUsesLeft <= 0);
+
+
+  // つかまえる: プレイヤー(トレーナー)専用。仲間の番の時は常にグレーアウトして表示だけ残す
+  const captureTextEl = document.getElementById('capture-text');
+  const uncatchable = isCurrentEnemyUncatchable();
+  if (!isTrainer) {
+    if (captureTextEl) captureTextEl.textContent = 'つかまえる';
+    btnCapture.title = 'なかまは つかまえられないよ';
+    btnCapture.classList.add('mp-short');
+    btnCapture.disabled = true;
+  } else if (uncatchable) {
+    // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
+    if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
+    btnCapture.title = 'まぼろしの相手は つかまえられない';
+    btnCapture.classList.add('mp-short');
+    btnCapture.disabled = true;
   } else {
-    // 仲間: 通常こうげき (+ Lv.10でとくぎ)
-    btnCapture.style.display    = 'none';
+    // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
+    if (captureTextEl) captureTextEl.textContent = `つかまえる×${captureUsesLeft}`;
+    btnCapture.title = '';
+    btnCapture.classList.toggle('mp-short', captureUsesLeft <= 0);
+    btnCapture.disabled = captureUsesLeft <= 0;
   }
 
   // とくぎ (全キャラ共通レベルで解放。2026/07/27 修正: MPコスト表示とMP不足時のグレーアウトを追加)
-  if ((activeFighter.level || 1) >= SKILL_UNLOCK_LEVEL) {
+  const skillReady = (activeFighter.level || 1) >= SKILL_UNLOCK_LEVEL;
+  if (skillReady) {
     const skill = ELEMENT_SKILLS[activeFighter.element];
     const mpCost = (skill && skill.mpCost) || 0;
     const notEnoughMp = (activeFighter.mp || 0) < mpCost;
-    btnSkill.style.display = 'flex';
-    btnSkill.className = 'btn cmd ' + activeFighter.element + '-btn' + (notEnoughMp ? ' mp-short' : '');
-    document.getElementById('skill-text').textContent = `${skill.name} (MP${mpCost})`;
+    // 2026/08/01 修正: 属性ごとに色が変わるのをやめて全キャラ共通の skill-btn に統一
+    btnSkill.className = 'btn cmd skill-btn' + (notEnoughMp ? ' mp-short' : '');
+    // 2026/08/01 修正: 「アースクラッシュ (MP24)」のように長いスキル名+コストだと
+    // 108px幅のボタンでは読めない形にはみ出していたため、本文は「とくぎ」固定にする。
+    // スキルの正式名・MPコストはホバー時のtitleと、使用時のバナー表示(showSkillBanner)で分かる
+    document.getElementById('skill-text').textContent = 'とくぎ';
+    btnSkill.title = skill ? `${skill.name} (MP${mpCost})` : '';
+    btnSkill.disabled = notEnoughMp;
   } else {
-    btnSkill.style.display = 'none';
+    // Lv未到達で まだとくぎが使えない (2026/08/01 修正: 消すのではなくグレーアウトのみにする)
+    btnSkill.className = 'btn cmd skill-btn mp-short';
+    document.getElementById('skill-text').textContent = 'とくぎ';
+    btnSkill.title = `Lv.${SKILL_UNLOCK_LEVEL}で 使えるようになるよ`;
+    btnSkill.disabled = true;
   }
+
+  // おまかせ: 誰の番でも常に選べる(2026/08/01 追加)
+  if (btnAuto) btnAuto.title = 'このキャラの行動を おまかせで決めるよ';
 
   // キューリストの更新 (行動中キャラ → これから行動するキャラの順)
   queueListEl.innerHTML = '';
@@ -1670,8 +1697,8 @@ function nextActor() {
     setBattleCameraMode('idle');
   }
   itemPanel.style.display = 'none';
-  updateCommandUI();
   setActionButtons(true);
+  updateCommandUI();
 }
 
 function endBattle() {
@@ -1918,11 +1945,43 @@ btnNormalAtk.addEventListener('click', () => {
   queueAction(fighter, () => executeSingleAttack(fighter, null));
 });
 
-btnElementAtk.addEventListener('click', () => {
-  if (!battleState || btnElementAtk.disabled || !activeFighter || activeFighter.isTrainer) return;
-  const fighter = activeFighter;
-  queueAction(fighter, () => executeSingleAttack(fighter, fighter.element));
-});
+// 総攻撃: 自分 + まだ行動していない仲間全員を、まとめて通常こうげきで行動キューに積む
+// (2026/08/01 追加)。個別にqueueAction()を呼ぶと1人分積むたびにnextActor()が動いて
+// しまい、turnQueueが空になった瞬間に(残りを積む前に)ラウンドが解決されてしまうため、
+// ここではqueueActionの中身を直接まとめて積んでから、最後に1回だけnextActor()を呼ぶ。
+if (btnAllOut) {
+  btnAllOut.addEventListener('click', () => {
+    if (!battleState || btnAllOut.disabled || !activeFighter) return;
+    const fightersToAct = [activeFighter, ...turnQueue];
+    turnQueue = [];
+    setActionButtons(false);
+    fightersToAct.forEach(f => {
+      pendingActions.push({ fighter: f, speed: getSpeed(f), run: () => executeSingleAttack(f, null) });
+      queuedFighters.push(f);
+    });
+    log('パーティ そうこうげき！');
+    nextActor();
+  });
+}
+
+// おまかせ: 行動中のキャラの行動を自動で決める(2026/08/01 追加)。
+// とくぎが使えて(Lvもmpも足りている)、かつ運が良ければとくぎ、そうでなければ通常こうげきを選ぶ。
+if (btnAuto) {
+  btnAuto.addEventListener('click', () => {
+    if (!battleState || btnAuto.disabled || !activeFighter) return;
+    const fighter = activeFighter;
+    const skill = ELEMENT_SKILLS[fighter.element];
+    const mpCost = (skill && skill.mpCost) || 0;
+    const skillReady = (fighter.level || 1) >= SKILL_UNLOCK_LEVEL && (fighter.mp || 0) >= mpCost;
+    if (skillReady && Math.random() < 0.6) {
+      queueAction(fighter, () => executeSkillAttack(fighter));
+    } else {
+      queueAction(fighter, () => executeSingleAttack(fighter, null));
+    }
+  });
+}
+
+// 2026/08/01 削除: 属性攻撃ボタンのクリックリスナーは廃止済みコマンドのため完全撤去
 
 btnCapture.addEventListener('click', () => {
   if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;

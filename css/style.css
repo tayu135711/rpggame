@@ -503,13 +503,16 @@ html, body {
    ボタン共通スタイル & 属性コマンド
 ========================================================= */
 /* コマンドエリア — 丸ボタンを横並びにして敵に注目させる */
+/* 2026/08/01 修正: 以前はflex-wrapで、ボタンの表示/非表示によって並びがガタガタ動いていた。
+   常に5列×2行の固定グリッドにして、使えないコマンドは「消える」のではなく「グレーアウトする」
+   だけにすることで、行動中のキャラが変わっても位置が動かないようにする */
 #battle-actions {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
-  padding: 2px 2px calc(env(safe-area-inset-bottom));
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 2px 2px 6px;
 }
 
 .btn {
@@ -525,7 +528,7 @@ html, body {
   box-shadow: 3px 3px 0 var(--ink);
 }
 
-/* コマンドボタン: 丸型 / 主ボタンは横長ピル型に見せる */
+/* コマンドボタン: グリッドの1マスにきっちり収まる横長ピル型 (2026/08/01 修正: 固定px幅→グリッド追従) */
 .btn.cmd {
   display: flex;
   align-items: center;
@@ -534,11 +537,9 @@ html, body {
   font-size: 12px;
   flex-direction: row;
   box-shadow: 2px 2px 0 var(--ink);
-  padding: 8px 10px;
+  padding: 8px 6px;
   border-radius: 12px;
-  width: 108px;
-  min-width: 108px;
-  max-width: 108px;
+  width: 100%;
   height: 44px;
   background: linear-gradient(180deg, #dff4fb, #bfeefb);
   color: #11506b;
@@ -581,17 +582,27 @@ html, body {
 }
 .btn.cmd.mp-short:active { transform: none; }
 
-
-/* 属性攻撃ボタンの個別背景 */
-.btn.fire-btn    { background: var(--fire); }
-.btn.water-btn   { background: var(--water); }
-.btn.nature-btn  { background: var(--nature); }
-.btn.dark-btn    { background: var(--dark); }
-.btn.light-btn   { background: var(--light); }
-.btn.capture-btn { background: var(--capture); }
-.btn.defend-btn  { background: var(--defend); }
-.btn.item-btn    { background: var(--item); }
-.btn.run-btn     { background: #5a5a68; }
+/* 属性ボタンの個別背景 (属性エフェクト等で引き続き使用) */
+.btn.fire-btn    { background: var(--fire); color: #fff; }
+.btn.water-btn   { background: var(--water); color: #fff; }
+.btn.nature-btn  { background: var(--nature); color: #fff; }
+.btn.dark-btn    { background: var(--dark); color: #fff; }
+.btn.light-btn   { background: var(--light); color: #fff; }
+/* 2026/08/01 追加: とくぎボタンを全キャラ共通の統一スタイルにする(属性色を廃止) */
+.btn.skill-btn   { background: linear-gradient(135deg, #2a8f8f, #1a6b6b); color: #fff; }
+/* 2026/08/01 修正(重大バグ): 背景色だけ変えて文字色(#11506bの濃紺)を変え忘れていたため、
+   暗い背景の上で文字がほぼ見えなくなっていた(にげる・つかまえる・アイテム・ぼうぎょが該当)。
+   全て文字色を白に統一する */
+.btn.capture-btn { background: var(--capture); color: #fff; }
+.btn.defend-btn  { background: var(--defend); color: #fff; }
+.btn.item-btn    { background: var(--item); color: #fff; }
+/* 総攻撃: パーティ全員でまとめて攻撃する特別なコマンドなので目立つ色にする(2026/08/01 追加) */
+.btn.all-out-btn { background: var(--gold); color: #fff; }
+/* おまかせ: AIにおまかせする特別なコマンド(2026/08/01 追加) */
+.btn.auto-btn    { background: #7a5fb0; color: #fff; }
+.btn.run-btn     { background: #5a5a68; color: #fff; }
+/* もどる: 以前は小さな丸ボタンだったが、他のコマンドと同じグリッドサイズに統一(2026/08/01 修正) */
+.btn.back-btn    { background: var(--ink); color: #fff; }
 
 .btn.capture { background: var(--plum); }
 .btn:hover   { filter: brightness(1.08); }
@@ -1135,8 +1146,8 @@ html, body {
   .ap-label, .ap-val { font-size: 9px; }
   .ally-card-level { font-size: 8px; }
   .ally-card-element { font-size: 7px; padding: 0 3px; }
-  #battle-actions { gap: 5px; }
-  .btn.cmd { width: 84px; min-width: 84px; max-width: 84px; padding: 6px 8px; font-size: 11px; height: 40px; }
+  #battle-actions { grid-template-columns: repeat(3, 1fr); gap: 5px; max-width: 340px; }
+  .btn.cmd { width: 100%; padding: 6px 4px; font-size: 10px; height: 40px; }
 }
 
 /* デスクトップ表示を見やすく拡大 */

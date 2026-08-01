@@ -438,9 +438,21 @@ if (btnGateYes) {
     if (!bossGate) return;
     const action = bossGate.nextAction;
     bossGate.triggered = true;
+    // 2026/08/01 修正(バグ): ゲート遷移の待機中(300ms)にモンスターに接触されると
+    // battleState が立ってしまい action() がスキップされ、かつ triggered=true が
+    // 残るため二度とダイアログが出ず詰み状態になっていた。
+    // 遷移が完了するまでエンカウントを一時的にロックして競合を防ぐ。
+    encounterLocked = true;
     hideGateConfirm();
     setTimeout(() => {
-      if (battleState) return;
+      if (battleState) {
+        // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
+        bossGate.triggered = false;
+        bossGate.promptAnswered = false;
+        encounterLocked = false;
+        return;
+      }
+      encounterLocked = false;
       if (typeof action === 'function') action();
     }, 300);
   });

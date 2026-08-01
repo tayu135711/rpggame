@@ -10,10 +10,8 @@
 const battleCanvas   = document.getElementById('battle-canvas');
 const battleScene    = new THREE.Scene();
 const battleCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
-// 2026/07/31 修正: 「もっとカメラの距離を取ってほしい」との要望で全体的にカメラを後方へ引いた
-// (以前: (0, 2.5, 4.6) / lookAt (0, 1.0, -1.2))
-const battleCameraBase = new THREE.Vector3(0, 2.9, 5.8);
-const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.5);
+const battleCameraBase = new THREE.Vector3(0, 2.5, 4.6);
+const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
 const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas, antialias: true, alpha: true });
@@ -131,10 +129,6 @@ if (typeof ResizeObserver !== 'undefined') {
 --------------------------------------------------------- */
 let allyModels        = [];   // 各要素.userData.fighter で対応するfighterを参照
 let enemyBattleModels = [];   // battleState.enemies と同じ並び順(複数体対応。2026/07/25 追加)
-// 2026/07/31 追加: 倒された敵は即座に消すのではなく「崩れ落ちる」演出を再生してから消す。
-// battleState.enemies/enemyBattleModels からは既に取り除かれているキャラを、
-// 演出が終わるまでの間だけこの配列で保持しておく。
-let faintingEnemyModels = [];
 
 /** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
 function currentEnemy() {
@@ -220,9 +214,6 @@ function clearBattleModels() {
   allyModels = [];
   enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
   enemyBattleModels = [];
-  // 倒れる演出の途中で戦闘が終了した場合の後始末 (2026/07/31 追加: 取りこぼすとGPUメモリリークになるため)
-  faintingEnemyModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
-  faintingEnemyModels = [];
 }
 
 function ensureModelArmNodes(m) {
@@ -470,23 +461,15 @@ let battleCameraActionLocked = false;
 // とくぎ発動時、キャラ単独にカメラを寄せる「技演出カメラ」用 (2026/07/28 追加)
 // 常に画面全体が映っていた旧演出と違い、使い手だけにカメラを寄せて演出にメリハリを付ける
 let skillFocusCasterModel   = null;
-// 2026/07/31 追加: 寄り方(オフセット)を使い手ごとに変えられるようにする。
-// null のときは仲間用の標準オフセット(DEFAULT_SKILLFOCUS_OFFSET)を使う。
-let skillFocusOffset        = null;
 const BATTLE_CAM_SKILLFOCUS_POS  = new THREE.Vector3();
 const BATTLE_CAM_SKILLFOCUS_LOOK = new THREE.Vector3();
-const DEFAULT_SKILLFOCUS_OFFSET = {
-  pos:  { x: 0.55, y: 1.35, z: 0.85 },
-  look: { x: -0.05, y: 1.05, z: -0.15 },
-};
 
 /** skillFocusCasterModel の現在位置から、単独クローズアップ用のカメラ目標を計算する */
 function updateSkillFocusCameraTarget() {
   if (!skillFocusCasterModel) return;
-  const p   = skillFocusCasterModel.position;
-  const off = skillFocusOffset || DEFAULT_SKILLFOCUS_OFFSET;
-  BATTLE_CAM_SKILLFOCUS_POS.set(p.x + off.pos.x, off.pos.y, p.z + off.pos.z);
-  BATTLE_CAM_SKILLFOCUS_LOOK.set(p.x + off.look.x, off.look.y, p.z + off.look.z);
+  const p = skillFocusCasterModel.position;
+  BATTLE_CAM_SKILLFOCUS_POS.set(p.x + 0.55, 1.35, p.z + 0.85);
+  BATTLE_CAM_SKILLFOCUS_LOOK.set(p.x - 0.05, 1.05, p.z - 0.15);
 }
 
 /**
@@ -498,114 +481,10 @@ function snapCameraToSkillFocus(fighter) {
   const model = findModelFor(fighter);
   if (!model) return;
   skillFocusCasterModel = model;
-  skillFocusOffset      = null; // 仲間は標準オフセット固定
   battleActionVariant   = 'skillFocus';
   updateSkillFocusCameraTarget();
   battleCameraCurrentPos.copy(BATTLE_CAM_SKILLFOCUS_POS);
   battleCameraCurrentLook.copy(BATTLE_CAM_SKILLFOCUS_LOOK);
-}
-
-/* ---------------------------------------------------------
-   ボス専用: とくぎ演出 (2026/07/31 追加)
-   「そのボスだけを大きく映して技を出している感じ」を出すため、
-   ボスごとにカメラの寄りアングルと構えモーションを個別に用意する。
-   雑魚敵の反撃は従来どおり画面全体を映したままにする(過剰演出を避ける)。
---------------------------------------------------------- */
-const BOSS_SKILL_SCENES = {
-  // ステージ1: ホールケーキ王 — 見上げるような低いアングルで「王の貫禄」を出す
-  'ホールケーキ王': {
-    cam:   { pos: { x: 0.1, y: 0.55, z: 1.15 }, look: { x: 0, y: 1.25, z: -0.15 } },
-    cast:  'regal',
-    motion:'jump',
-  },
-  // ステージ2: 羊羹将軍 — 斜め下から迫る、構えて突進してくるアングル
-  '羊羹将軍': {
-    cam:   { pos: { x: 0.7, y: 1.5, z: 0.55 }, look: { x: -0.15, y: 1.05, z: -0.35 } },
-    cast:  'blade',
-    motion:'bodyslam',
-  },
-  // ステージ3: マスクメロン将軍 — 正面から蔦のうねりを大写しにする
-  'マスクメロン将軍': {
-    cam:   { pos: { x: 0, y: 1.1, z: 1.35 }, look: { x: 0, y: 1.05, z: -0.2 } },
-    cast:  'vine',
-    motion:'spin',
-  },
-  // ステージ4: ケガ二マン — 横からハサミの構えを見せるアングル
-  'ケガ二マン': {
-    cam:   { pos: { x: -0.75, y: 0.95, z: 0.9 }, look: { x: 0.2, y: 0.95, z: -0.2 } },
-    cast:  'claw',
-    motion:'spin',
-  },
-  // ステージ5: 海の精霊 — 高い位置から見下ろす、舞うようなアングル
-  '海の精霊': {
-    cam:   { pos: { x: 0.35, y: 1.9, z: 0.7 }, look: { x: 0, y: 1.1, z: -0.15 } },
-    cast:  'flow',
-    motion:'jump',
-  },
-};
-
-/** ボスのとくぎ発動時、そのボス単体クローズアップへスナップカットする */
-function snapCameraToBossSkillFocus(mesh, bossName) {
-  if (!mesh) return;
-  const scene = BOSS_SKILL_SCENES[bossName];
-  skillFocusCasterModel = mesh;
-  skillFocusOffset      = scene ? scene.cam : DEFAULT_SKILLFOCUS_OFFSET;
-  battleActionVariant   = 'skillFocus';
-  updateSkillFocusCameraTarget();
-  battleCameraCurrentPos.copy(BATTLE_CAM_SKILLFOCUS_POS);
-  battleCameraCurrentLook.copy(BATTLE_CAM_SKILLFOCUS_LOOK);
-}
-
-/**
- * ボスごとに違う「構え」ポーズを、とくぎの「ため」の間だけ再生する。
- * 既存の攻撃モーション(atkAnim)とは別レイヤーとして持たせ、
- * ため終わり(=triggerAttackMotionの発火)で自然に上書きされる。
- */
-function triggerBossCastPose(mesh, style, duration = 480) {
-  if (!mesh) return;
-  mesh.userData.castAnim = { start: performance.now(), duration, style };
-}
-
-/** castAnim の見た目をボスの「構えスタイル」ごとに計算して適用する */
-function applyBossCastPose(mesh, style, t, baseScale, bx, bz) {
-  mesh.position.x = bx;
-  mesh.position.z = bz;
-  switch (style) {
-    case 'regal': // ホールケーキ王: すっと背筋を伸ばして浮き上がる、威厳の構え
-      mesh.position.y = t * 0.2;
-      mesh.rotation.z = Math.sin(t * Math.PI * 2) * 0.035;
-      { const s = baseScale * (1 + t * 0.08); mesh.scale.set(s, s, s); }
-      break;
-    case 'blade': // 羊羹将軍: 低く沈み込んでから前のめりに構える
-      if (t < 0.5) {
-        const tp = t / 0.5;
-        const s  = baseScale * (1 - tp * 0.12);
-        mesh.scale.set(s, s * (1 - tp * 0.08), s);
-        mesh.position.y = -tp * 0.1;
-      } else {
-        const tp = (t - 0.5) / 0.5;
-        mesh.rotation.x  = -0.18 * tp;
-        mesh.position.z  = bz - 0.12 * tp;
-        const s = baseScale * (0.88 + tp * 0.12);
-        mesh.scale.set(s, s, s);
-      }
-      break;
-    case 'vine': // マスクメロン将軍: 蔦が脈打つようにうねる
-      mesh.rotation.y = Math.sin(t * Math.PI * 4) * 0.14;
-      { const s = baseScale * (1 + Math.sin(t * Math.PI * 3) * 0.06); mesh.scale.set(s, s, s); }
-      break;
-    case 'claw': // ケガ二マン: ハサミを構えて左右に揺れる
-      mesh.rotation.z = Math.sin(t * Math.PI * 3) * 0.2;
-      mesh.position.x = bx + Math.sin(t * Math.PI * 3) * 0.09;
-      break;
-    case 'flow': // 海の精霊: ふわりと舞い上がる優雅な構え
-      mesh.rotation.y  = t * Math.PI * 0.7;
-      mesh.position.y  = Math.sin(t * Math.PI) * 0.28;
-      { const s = baseScale * (1 + Math.sin(t * Math.PI) * 0.05); mesh.scale.set(s, s, s); }
-      break;
-    default:
-      mesh.position.y = Math.sin(t * Math.PI) * 0.1;
-  }
 }
 
 /**
@@ -641,15 +520,14 @@ function updateIdleCameraForEnemyCount(enemyCount, allyCount = null, maxEnemySca
   const sizePullback = Math.max(0, maxEnemyScale - 1) * 2.0;
 
   // 敵・味方の数に応じてZを後退させ、Yを少し高めにする
-  // (2026/07/31 修正: 「もっとカメラの距離を取ってほしい」との要望で各段階とも後方へ引いた)
   if (totalSpread >= 3) {
-    BATTLE_CAM_IDLE_POS.set(0, 2.8 + sizePullback * 0.3, 4.3 + sizePullback);
+    BATTLE_CAM_IDLE_POS.set(0, 2.4 + sizePullback * 0.3, 3.2 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.15, -2.6);
   } else if (totalSpread === 2) {
-    BATTLE_CAM_IDLE_POS.set(0, 2.55 + sizePullback * 0.3, 3.1 + sizePullback);
+    BATTLE_CAM_IDLE_POS.set(0, 2.15 + sizePullback * 0.3, 2.1 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.1, -2.3);
   } else {
-    BATTLE_CAM_IDLE_POS.set(0, 2.1 + sizePullback * 0.4, 1.5 + sizePullback);
+    BATTLE_CAM_IDLE_POS.set(0, 1.75 + sizePullback * 0.4, 0.6 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.05 + sizePullback * 0.15, -1.6 - sizePullback * 0.3);
   }
 }
@@ -1029,64 +907,6 @@ function triggerDefendMotion(mesh) {
   mesh.userData.defendAnim = { start: performance.now(), duration: 700 };
 }
 
-/**
- * 敵が倒された瞬間、その場で崩れ落ちて消えていく演出を再生する。
- * (2026/07/31 追加: 今まではHPが0になった瞬間にモデルが即座に消えており、
- *  「倒した」実感が薄かったため)
- * battleState.enemies / enemyBattleModels からは既に取り除かれた後のモデルを
- * 受け取る想定で、演出用の faintingEnemyModels 配列に積んで毎フレーム更新する。
- */
-function triggerEnemyFaintAnim(mesh) {
-  if (!mesh) return;
-  const baseScale = mesh.userData.baseScale || 1;
-  mesh.userData.faintAnim = {
-    start: performance.now(),
-    duration: 850,
-    baseScale,
-    baseX: mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x,
-    baseZ: mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z,
-    // 倒れる方向を毎回少し変えて単調にならないようにする
-    tiltDir: Math.random() < 0.5 ? -1 : 1,
-  };
-  faintingEnemyModels.push(mesh);
-}
-
-/** faintingEnemyModels に積まれたモデルの「崩れ落ち」演出を毎フレーム更新する */
-function updateFaintingEnemyModels() {
-  if (faintingEnemyModels.length === 0) return;
-  faintingEnemyModels = faintingEnemyModels.filter(mesh => {
-    const f = mesh.userData.faintAnim;
-    if (!f) return false;
-    const t = Math.min(1, (performance.now() - f.start) / f.duration);
-
-    if (t < 0.22) {
-      // よろけ(短く仰け反ってから力が抜ける)
-      const tp = t / 0.22;
-      mesh.position.y = Math.sin(tp * Math.PI) * 0.12;
-      mesh.rotation.z = f.tiltDir * tp * 0.15;
-      mesh.position.x = f.baseX;
-      mesh.position.z = f.baseZ;
-    } else {
-      // 横に倒れ込みながら地面に沈み、小さくなって消えていく
-      const tp = (t - 0.22) / 0.78;
-      const eased = 1 - Math.pow(1 - tp, 2);
-      mesh.rotation.z = f.tiltDir * (0.15 + eased * 1.35); // 横倒しに
-      mesh.rotation.x = eased * 0.25;
-      mesh.position.y = 0.12 * (1 - eased) - eased * 0.55;  // 沈んでいく
-      const s = f.baseScale * (1 - eased * 0.85);
-      mesh.scale.set(Math.max(0.001, s), Math.max(0.001, s), Math.max(0.001, s));
-      mesh.position.x = f.baseX;
-      mesh.position.z = f.baseZ;
-    }
-
-    if (t >= 1) {
-      try { battleScene.remove(mesh); disposeModel(mesh); } catch (err) { /* noop */ }
-      return false; // 配列から取り除く
-    }
-    return true;
-  });
-}
-
 /** 毎フレーム呼び出してバトルモデルのアニメを更新 */
 function updateAttackMotions() {
   const all = [...allyModels, ...enemyBattleModels.filter(Boolean)];
@@ -1241,7 +1061,7 @@ function updateAttackMotions() {
           mesh.position.z = a.baseZ;
         } else {
           const tp = (t - windupEnd) / (1 - windupEnd);
-          const lunge = Math.sin(tp * Math.PI) * 1.9; // 2026/07/31: もっと相手へ踏み込む距離を拡大
+          const lunge = Math.sin(tp * Math.PI) * 0.85;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.rotation.y = -0.5 + tp * Math.PI * 4.5; // 勢いよく回転
@@ -1273,8 +1093,8 @@ function updateAttackMotions() {
           mesh.position.y = 0;
         } else {
           const tp     = (t - crouchEnd) / (1 - crouchEnd);
-          const lunge  = Math.sin(tp * Math.PI) * 1.7; // 2026/07/31: もっと相手へ踏み込む距離を拡大
-          const height = Math.sin(tp * Math.PI) * 0.9;
+          const lunge  = Math.sin(tp * Math.PI) * 0.7;
+          const height = Math.sin(tp * Math.PI) * 0.85;
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           mesh.position.y = height;
@@ -1312,7 +1132,7 @@ function updateAttackMotions() {
         } else if (t < releaseEnd) {
           const tp    = (t - windupEnd) / (releaseEnd - windupEnd);
           const eased = 1 - Math.pow(1 - tp, 2); // 一気に加速して繰り出す
-          const lunge = -0.2 + eased * 2.5; // 2026/07/31: 相手にしっかり近づいて攻撃してる感じを出すため踏み込み距離を拡大
+          const lunge = -0.18 + eased * 0.98;
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           const s = baseScale * (0.94 + eased * 0.22); // 繰り出す瞬間に少し膨らむ
@@ -1321,7 +1141,7 @@ function updateAttackMotions() {
         } else {
           const tp        = (t - releaseEnd) / (1 - releaseEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
-          const lunge      = 2.3 * (1 - easedBack); // release終了時点(2.3)と揃えて滑らかに戻す
+          const lunge      = 0.8 * (1 - easedBack);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           const s = baseScale * (1.16 - easedBack * 0.16);
@@ -1362,17 +1182,6 @@ function updateAttackMotions() {
         mesh.position.set(bx, 0, bz);
         delete mesh.userData.defendAnim;
       }
-    } else if (mesh.userData.castAnim) {
-      // ボス専用: とくぎの「ため」中に再生する個別の構えポーズ (2026/07/31 追加)
-      const c = mesh.userData.castAnim;
-      const t = Math.min(1, (performance.now() - c.start) / c.duration);
-      applyBossCastPose(mesh, c.style, t, baseScale, bx, bz);
-      if (t >= 1) {
-        mesh.scale.set(baseScale, baseScale, baseScale);
-        mesh.rotation.set(0, 0, 0);
-        mesh.position.set(bx, 0, bz);
-        delete mesh.userData.castAnim;
-      }
     } else {
       // 待機中のブレスアニメーション (弦波ブリング)
       const breathPhase = performance.now() / 1000;
@@ -1398,7 +1207,6 @@ function updateAttackMotions() {
     // (演出シーケンス中はbattleCameraActionLockedが立っているのでここでは戻さない)
     battleActionVariant = 'default';
   }
-  updateFaintingEnemyModels(); // 倒れて消えていく演出中のモデルを更新 (2026/07/31 追加)
   updateCameraShake();
 }
 
@@ -1763,7 +1571,7 @@ let queuedFighters = []; // プレイヤーがコマンドを選んだ順に積�
 function queueAction(fighter, run) {
   setActionButtons(false);
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, name: fighter.name, speed: getSpeed(fighter), run });
+  pendingActions.push({ fighter, speed: getSpeed(fighter), run });
   queuedFighters.push(fighter);
   nextActor();
 }
@@ -1914,13 +1722,6 @@ function scheduleBossReturn(delayMs = 15000) {
  * (2026/07/25 追加: 以前は1人選ぶ→即実行の繰り返しだったが、
  *  全員のコマンドを選び終えてから一斉に行動する方式に変更)
  */
-// 2026/07/31 追加: 素早さがこの差以内なら「ほぼ同時」とみなし、まとめて連続演出にする
-const SIMULTANEOUS_SPEED_EPSILON = 0.35;
-// 2026/07/31 変更: 1つ1つのモーションをしっかり見せたいという要望に合わせ、
-// 行動と行動の間の「間」を広げた(旧: 500ms固定)
-const ACTION_GAP_MS            = 950; // 別々の行動どうしの間の「間」
-const SIMULTANEOUS_GAP_MS      = 260; // 同時こうげきグループ内、次の行動までの短い間
-
 async function resolveRound() {
   if (!battleState) return;
   itemPanel.style.display = 'none';
@@ -1934,40 +1735,13 @@ async function resolveRound() {
   // 戻る操作のための queuedFighters スタックをリセットする（ラウンド実行後は不要）
   queuedFighters = [];
 
-  // 素早さがほぼ同じ行動どうしは1つのグループにまとめ、「同時こうげき」として
-  // 短い間隔で連続再生する(2026/07/31 追加: たまたま僅差で順番が決まる違和感を減らすため)
-  const groups = [];
-  allActions.forEach(action => {
-    const last = groups[groups.length - 1];
-    if (last && Math.abs(last[0].speed - action.speed) <= SIMULTANEOUS_SPEED_EPSILON) {
-      last.push(action);
-    } else {
-      groups.push([action]);
-    }
-  });
-
-  for (const group of groups) {
+  for (const action of allActions) {
     if (!battleState) return;
-    let enemiesLeft = battleState.enemies.some(e => e.hp > 0);
-    let alliesLeft  = getPlayerFighters().some(f => f.hp > 0);
+    const enemiesLeft = battleState.enemies.some(e => e.hp > 0);
+    const alliesLeft  = getPlayerFighters().some(f => f.hp > 0);
     if (!enemiesLeft || !alliesLeft) break;
-
-    if (group.length >= 2) {
-      const names = group.map(a => a.name).filter(Boolean).join('と');
-      if (names) log(`<span style="color:var(--gold);">${names}の こうげきが ほぼ同時に しかけられた！</span>`);
-      await wait(260); // 「せーの」の合図として一拍おく
-    }
-
-    for (let i = 0; i < group.length; i++) {
-      if (!battleState) return;
-      enemiesLeft = battleState.enemies.some(e => e.hp > 0);
-      alliesLeft  = getPlayerFighters().some(f => f.hp > 0);
-      if (!enemiesLeft || !alliesLeft) break;
-      await group[i].run();
-      // グループ内はテンポよく連続で、グループの最後だけしっかり「間」を取る
-      const isLastInGroup = i === group.length - 1;
-      await wait(isLastInGroup ? ACTION_GAP_MS : SIMULTANEOUS_GAP_MS);
-    }
+    await action.run();
+    await wait(500);
   }
   if (!battleState) return;
   finishRoundBookkeeping();
@@ -1978,7 +1752,7 @@ function buildEnemyActions() {
   if (!battleState) return [];
   return battleState.enemies
     .filter(e => e.hp > 0)
-    .map(e => ({ name: e.type.name, speed: getSpeed(e), run: () => performEnemyAction(e) }));
+    .map(e => ({ speed: getSpeed(e), run: () => performEnemyAction(e) }));
 }
 
 /** 敵1体分の行動を実行する (旧enemyCounterattackを複数体対応にしたもの) */
@@ -1999,25 +1773,16 @@ async function performEnemyAction(e) {
   const target      = alive[Math.floor(Math.random() * alive.length)];
   const targetModel = findModelFor(target);
   const mesh         = enemyMeshFor(e);
+  showAllyModel(target, true);
+  setBattleCameraMode('action');
+  await wait(400); // 敵の行動も一拍おいてから繰り出す(のちのち「近づいてくる」モーションを挟む余地を作っておく)
+  if (!battleState) return;
+  triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
   const skill = Math.random() < 0.3 ? ELEMENT_SKILLS[e.type.element] : null;
 
-  // 2026/07/31 追加: ボスがとくぎを使う瞬間だけ、そのボス単体を大きく映す
-  // 専用のクローズアップ演出(カメラアングル+構えモーションを個別に用意)にする。
-  // 雑魚敵は従来どおり画面全体が映ったままの演出に留める。
-  const bossScene = (e.isBoss && skill) ? BOSS_SKILL_SCENES[e.type.name] : null;
-  if (bossScene) {
-    return performBossSkillAction(e, mesh, target, targetModel, skill, bossScene);
-  }
-
-  showAllyModel(target, true);
-  setBattleCameraMode('action');
-  await wait(500); // 敵の行動も一拍おいてから繰り出す(2026/07/31: 各攻撃をじっくり見せたいとの要望で延長)
-  if (!battleState) return;
-  triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
-
-  await wait(360);
+  await wait(280);
   if (!battleState) return;
 
   if (skill && skill.healPct) {
@@ -2027,7 +1792,7 @@ async function performEnemyAction(e) {
     spawnElementEffect(mesh, e.type.element, { skill: true });
     showDamagePopup(healAmt, false, true, 'enemy');
     updateHpBar();
-    await wait(480);
+    await wait(400);
     return;
   }
 
@@ -2077,86 +1842,7 @@ async function performEnemyAction(e) {
     log(`${e.type.name} は ちからを とりもどした！`);
   }
 
-  await wait(useBodySlam ? 1400 : 560);
-}
-
-/**
- * ボスがとくぎを発動するときの専用シーケンス。 (2026/07/31 追加)
- * 仲間のとくぎ演出(executeSkillAttack)と対になる形で、
- * 「ボス単体クローズアップ → そのボスだけの構えポーズ → 個別アングルでの一撃」
- * という流れにして、そのキャラが技を出している感じを強調する。
- */
-async function performBossSkillAction(e, mesh, target, targetModel, skill, bossScene) {
-  showAllyModel(target, true);
-  setBattleCameraMode('action');
-  battleCameraActionLocked = true; // 演出シーケンス中は自動リセットを止める
-  snapCameraToBossSkillFocus(mesh, e.type.name); // ボス単体へ一瞬でスナップカット
-  triggerSkillBurst(e.type.element);
-  showSkillBanner(skill.name, e.type.element);
-  triggerBossCastPose(mesh, bossScene.cast);       // そのボスだけの構えモーション
-  spawnSkillChargeEffect(mesh, e.type.element);
-  if (typeof SFX !== 'undefined') SFX.bossAppear();
-  await wait(650); // 構えをじっくり見せる「ため」(2026/07/31: よりゆとりを持たせたいとの要望で延長)
-  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-
-  triggerAttackMotion(mesh, { x: 0, z: 1 }, bossScene.motion, { element: e.type.element });
-  await wait(340);
-  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-
-  if (skill.healPct) {
-    // 水属性など: 自己回復のとくぎはボス自身にエフェクトを出して締める
-    const healAmt = Math.round(e.maxHp * skill.healPct);
-    e.hp = Math.min(e.maxHp, e.hp + healAmt);
-    spawnElementEffect(mesh, e.type.element, { skill: true });
-    showDamagePopup(healAmt, false, true, 'enemy');
-    updateHpBar();
-    await wait(600);
-    battleActionVariant = 'default';
-    battleCameraActionLocked = false;
-    return;
-  }
-
-  // 着弾の瞬間だけ味方側のクローズアップにスナップカットして「当たった」感を出す
-  battleActionVariant = 'close';
-  battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
-  battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
-
-  let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.8 + Math.random() * 0.4)));
-  if (e.atkDebuffTurns > 0) dmg = Math.round(dmg * e.atkDebuffMult);
-  dmg = Math.round(dmg * skill.dmgMult);
-
-  let defended = false;
-  if (target.defending) {
-    dmg = Math.max(1, Math.round(dmg * DEFEND_DAMAGE_REDUCTION));
-    defended = true;
-  }
-
-  target.hp = Math.max(0, target.hp - dmg);
-  if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
-  triggerHitReaction(targetModel, { element: e.type.element, big: true });
-  spawnElementEffect(targetModel, e.type.element, { skill: true });
-  showDamagePopup(dmg, true, false, 'ally');
-  updateAllyHpList();
-
-  if (target.hp <= 0) log(`${target.name} は たおれた！`);
-
-  if (skill.bindTarget && target.hp > 0) {
-    target.bound = true;
-    log(`${target.name} は からみつかれて うごけなくなった！`);
-  }
-  if (skill.atkDebuffMult && target.hp > 0) {
-    target.atkDebuffMult = skill.atkDebuffMult;
-    target.atkDebuffTurns = skill.debuffTurns;
-    log(`${target.name} の こうげきりょくが さがった！`);
-  }
-  if (skill.cleanseSelf) {
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
-    log(`${e.type.name} は ちからを とりもどした！`);
-  }
-
-  await wait(650);
-  battleActionVariant = 'default';
-  battleCameraActionLocked = false;
+  await wait(useBodySlam ? 1300 : 450);
 }
 
 /** ラウンド終了後の共通後処理 (勝敗判定・デバフのターン経過・次ラウンドへ) */
@@ -2286,12 +1972,12 @@ async function executeSkillAttack(fighter) {
   triggerSkillBurst(fighter.element);
   showSkillBanner(skill.name, fighter.element);
   spawnSkillChargeEffect(model, fighter.element);
-  await wait(560); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す(2026/07/31: 各技をじっくり見せたいとの要望で延長)
+  await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
   // 技は属性情報を meta として渡して、モーション側で要素別の追加表現ができるようにする
   triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element });
-  await wait(320);
+  await wait(220);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   // 着弾の瞬間だけ敵側のクローズアップにスナップカットして「当たった」感を出す
@@ -2347,7 +2033,7 @@ async function executeSkillAttack(fighter) {
     log('なかま全員の からだの へんかが もとにもどった！');
   }
 
-  await wait(280);
+  await wait(180);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -2380,11 +2066,11 @@ async function executeSingleAttack(fighter, element) {
     snapCameraToSkillFocus(fighter); // 一瞬でそのキャラだけにカメラを切り替える
     triggerSkillBurst(element);
   }
-  await wait(480); // カメラが切り替わってから一拍おいて攻撃を始める(「間」を持たせる。2026/07/31: よりじっくり見せたいとの要望で延長)
+  await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(「間」を持たせる)
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
   triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
-  await wait(300);
+  await wait(200);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   if (element) {
@@ -2419,7 +2105,7 @@ async function executeSingleAttack(fighter, element) {
     return;
   }
 
-  await wait(260);
+  await wait(180);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -2439,14 +2125,7 @@ function unlockNextStageAndSave() {
  * まだ他の敵が生きていれば戦闘継続(false)、全滅していれば戦闘終了(true)を返す。
  * 2026/07/25 追加: 複数体バトル対応
  */
-/**
- * @param {object} e
- * @param {object} [opts]
- * @param {boolean} [opts.silent] - trueの場合は倒れ演出を挟まず即座にモデルを消す
- *   (2026/07/31 追加: 捕獲成功時はボールに吸い込まれるフラッシュ演出が既にあるため、
- *    「崩れ落ちる」演出は不要 → silent:true で呼び出す)
- */
-function removeEnemyFromBattle(e, opts = {}) {
+function removeEnemyFromBattle(e) {
   e.alive = false;
   if (e.mesh) { try { scene.remove(e.mesh); disposeModel(e.mesh); } catch (err) { /* noop */ } }
 
@@ -2454,13 +2133,7 @@ function removeEnemyFromBattle(e, opts = {}) {
   if (idx !== -1) {
     battleState.enemies.splice(idx, 1);
     const m = enemyBattleModels[idx];
-    if (m) {
-      if (opts.silent) {
-        battleScene.remove(m); disposeModel(m);
-      } else {
-        triggerEnemyFaintAnim(m); // 崩れ落ちながら消えていく演出 (2026/07/31 追加)
-      }
-    }
+    if (m) { battleScene.remove(m); disposeModel(m); }
     enemyBattleModels.splice(idx, 1);
   }
   if (battleState.targetIdx >= battleState.enemies.length) {
@@ -2620,7 +2293,7 @@ async function executeCapture() {
 
     if (typeof saveGame === 'function') saveGame(false);
 
-    const allDefeated = removeEnemyFromBattle(e, { silent: true });
+    const allDefeated = removeEnemyFromBattle(e);
     if (!allDefeated) { await wait(200); return; } // まだ他の敵が残っている→戦闘継続
     if (typeof SFX !== 'undefined') SFX.victory();
 

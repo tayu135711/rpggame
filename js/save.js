@@ -104,6 +104,14 @@ function buildSaveData() {
     // 2026/07/26 追加: スタミナ
     stamina: (typeof stamina !== 'undefined') ? stamina : MAX_STAMINA,
     lastStaminaTick: (typeof lastStaminaTick !== 'undefined') ? lastStaminaTick : Date.now(),
+    // 2026/08/02 追加: 食中毒の発動待ちキュー。
+    // ここを保存しないと「食べた直後にリロードすれば食中毒を確実に回避できる」という
+    // 抜け穴になってしまい、理不尽版のコンセプト(食べたら運任せ)が骨抜きになるため保存する。
+    // なお activeFoodPoison(進行中の効果)はステージ限定の一時状態なので、
+    // clearActiveFoodPoison() と同じ仕様に揃えてあえて保存しない(リロード=ステージ離脱扱い)。
+    pendingFoodPoisons: (typeof pendingFoodPoisons !== 'undefined')
+      ? pendingFoodPoisons.map(p => ({ severityKey: p.severityKey, delayRemaining: p.delayRemaining, name: p.name || null }))
+      : [],
   };
 }
 
@@ -226,6 +234,15 @@ function loadGame(showMsg = true) {
     lastStaminaTick = data.lastStaminaTick || Date.now();
     if (typeof regenStamina === 'function') regenStamina();
     if (typeof updateStaminaUI === 'function') updateStaminaUI();
+  }
+
+  // --- 食中毒の発動待ちキュー (2026/08/02 追加) ---
+  if (typeof pendingFoodPoisons !== 'undefined') {
+    pendingFoodPoisons = (data.pendingFoodPoisons || []).map(p => ({
+      severityKey: p.severityKey,
+      delayRemaining: p.delayRemaining || 0,
+      name: p.name || null,
+    }));
   }
 
   updateCurrencyUI();

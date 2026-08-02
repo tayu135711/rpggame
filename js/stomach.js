@@ -54,6 +54,14 @@ let eatConfirmIndex = -1;
 function requestEatFromBox(index) {
   const fighter = box[index];
   if (!fighter) return;
+
+  // 2026/08/02 修正: 胃袋がMAX(3)の時にも食べられてしまっていた問題。
+  // 満腹の時点で弾き、確認ダイアログにも進ませない。
+  if (typeof stamina !== 'undefined' && stamina >= MAX_STAMINA) {
+    showToast('もう おなかいっぱいで これ以上は 食べられないよ');
+    return;
+  }
+
   const status = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
 
   // 消費期限切れは安全弁: 「今日はもう表示しない」を無視して必ず確認する
@@ -119,6 +127,12 @@ function performEat(index) {
   const fighter = box[index];
   if (!fighter) return;
 
+  // 2026/08/02 追加: 食中毒に「当たったかどうか」とは無関係に、鮮度が落ちた個体を
+  // 食べた瞬間は一律で不穏な前兆トーストを出す。結果が見えないまま少しドキドキさせるための演出で、
+  // 実際に食中毒が発動するかどうかの抽選(rollFoodPoisonSecretly)には一切影響しない。
+  const freshnessStatus = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
+  const isSuspicious = freshnessStatus !== FRESHNESS_STATUS.FRESH;
+
   // 食中毒判定は「食べた瞬間」に内部で確定させる(結果は見せない)
   rollFoodPoisonSecretly(fighter);
 
@@ -132,7 +146,18 @@ function performEat(index) {
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
 
   if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
-  showToast(`${fighter.name}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
+
+  if (isSuspicious) {
+    // showToast() は1件しか表示できない(キューなし)ので、先に前兆トーストを見せてから
+    // 少し間を置いて通常の「食べた」トーストに差し替える。
+    showToast('……なんだか ちょっと へんな においが した きがする……');
+    clearTimeout(performEat._toastTimer);
+    performEat._toastTimer = setTimeout(() => {
+      showToast(`${fighter.name}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
+    }, 900);
+  } else {
+    showToast(`${fighter.name}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
+  }
 
   if (typeof renderBoxRoster === 'function') renderBoxRoster();
   if (typeof saveGame === 'function') saveGame(false);
@@ -159,6 +184,9 @@ function rollFoodPoisonSecretly(fighter) {
 
   pendingFoodPoisons.push({
     severityKey,
+    // 2026/08/02 追加: 発動時に「何を食べたせいか」を名指しできるように、食べた個体の名前も控えておく
+    // (原因と罰の結びつきが、潜伏期間のせいで弱くなりすぎるのを防ぐための対応)
+    name: fighter.name,
     // 「発動が遅い」個体(賞味期限切れ)は50%の確率でさらに1回、出発を先送りする
     delayRemaining: (cfg.slowOnset && Math.random() < 0.5) ? 1 : 0,
   });
@@ -175,7 +203,7 @@ function onDepartForFoodPoison() {
     const idx = pendingFoodPoisons.findIndex(p => p.delayRemaining <= 0);
     if (idx >= 0) {
       const picked = pendingFoodPoisons.splice(idx, 1)[0];
-      activateFoodPoison(picked.severityKey);
+      activateFoodPoison(picked.severityKey, picked.name);
     }
   }
 
@@ -184,13 +212,19 @@ function onDepartForFoodPoison() {
 }
 window.onDepartForFoodPoison = onDepartForFoodPoison;
 
-function activateFoodPoison(severityKey) {
+function activateFoodPoison(severityKey, causeName) {
   const cfg = FOOD_POISON_CONFIG[severityKey];
+  // 2026/08/02 修正: 固定ダメージだとレベルが上がるほど相対的に軽くなってしまうため、
+  // 発動時点のmaxHpに対する割合から実際のダメージ量を算出する(最低1は保証)
+  const maxHp = (typeof TRAINER !== 'undefined' && typeof TRAINER.maxHp === 'number') ? TRAINER.maxHp : 40;
+  const hpDamagePerTick = Math.max(1, Math.round(maxHp * cfg.hpDamagePercentPerTick));
+
   activeFoodPoison = {
     severityKey,
+    causeName: causeName || null,
     ticksLeft: cfg.tickCount,
     intervalMs: cfg.tickIntervalMs,
-    hpDamagePerTick: cfg.hpDamagePerTick,
+    hpDamagePerTick,
     screenShake: cfg.screenShake,
     rewardMult: cfg.rewardMult,
   };
@@ -198,7 +232,10 @@ function activateFoodPoison(severityKey) {
   window.foodPoisonRewardMult = cfg.rewardMult;
 
   if (typeof SFX !== 'undefined' && typeof SFX.poisonHit === 'function') SFX.poisonHit();
-  showToast(`……なんだか おなかの ようすが おかしい……！(${cfg.label}の 食中毒かも)`);
+  // 2026/08/02 修正: 原因(食べた個体名)を名指しすることで、潜伏期間があっても
+  // 「なぜ今このデバフが来たのか」をプレイヤーが追えるようにする
+  const causeText = causeName ? `${causeName}を 食べたときの` : '';
+  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも)`);
 }
 
 /** ステージを出て島に戻った時に呼ぶ。効果はそのステージ限定なので打ち切る */

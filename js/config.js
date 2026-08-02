@@ -272,12 +272,17 @@ const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で�
  * 発生確率・デバフの重さは仕様書では未設計のため、以下はたたき台として設定した具体値。
  * 「賞味期限切れ→軽い/確率低い/発動が遅い」「消費期限切れ→重い/確率高い/そのステージで即」の
  * 方向性(仕様書に明記)だけは厳密に守っている。
+ *
+ * 2026/08/02 修正: hpDamagePerTick(固定値)だと、レベルが上がってmaxHpが伸びるほど
+ * 相対的にどんどん軽くなり、終盤には「理不尽さ」がほぼ消えてしまう問題があった。
+ * hpDamagePercentPerTick(発動時点のmaxHpに対する割合)に変更し、序盤〜終盤まで
+ * 一貫した脅威度を保つようにした(実際のダメージ量は activateFoodPoison() 側で算出)。
  */
 const FOOD_POISON_CONFIG = {
   EXPIRED: { // 賞味期限切れ個体を食べた場合
     chance:        0.15,  // 発動確率 低め
     slowOnset:     true,  // 「発動が遅い」= 50%の確率でもう1回分、発動を先送りする
-    hpDamagePerTick: 2,
+    hpDamagePercentPerTick: 0.05, // maxHpの5% × 3回 = 合計およそ15%
     tickCount:       3,
     tickIntervalMs:  4000,
     screenShake:     false,
@@ -287,7 +292,7 @@ const FOOD_POISON_CONFIG = {
   SPOILED: { // 消費期限切れ個体を食べた場合
     chance:        0.45,  // 発動確率 高め
     slowOnset:     false, // 発動が早い(先送りしない=次の出発で即)
-    hpDamagePerTick: 5,
+    hpDamagePercentPerTick: 0.10, // maxHpの10% × 5回 = 合計およそ50%
     tickCount:       5,
     tickIntervalMs:  3000,
     screenShake:     true, // 操作が乱れる演出(画面が揺れる)

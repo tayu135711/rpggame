@@ -971,6 +971,10 @@ function renderBoxRoster() {
   const rooms = box.length > 0 ? box.map((f, index) => {
     const stars = f.rarity ? '★'.repeat(f.rarity) : '';
     const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(f) : '';
+    // 2026/08/02 追加: 「冷蔵庫に入れている間は劣化が止まっている」ことを実際に見て確認できるように、
+    // 鮮度対象の子にだけ保存中バッジを出す(見た目だけでなく機能していることの可視化)
+    const isFreshTarget = (typeof isFreshnessTarget === 'function') && isFreshnessTarget(f);
+    const frozenBadge = isFreshTarget ? '<div style="font-size:6.5px; color:#2f8aa8; font-weight:800; line-height:1.3; margin-top:1px;">❄️保存中</div>' : '';
     return `
       <div class="box-room" onclick="actionCallFromBox(${index})">
         <span style="position:relative; display:inline-block;">
@@ -980,6 +984,7 @@ function renderBoxRoster() {
         <div class="box-room-name">${f.name}</div>
         <div class="box-room-lvl">Lv.${f.level}</div>
         <div style="font-size:7px; color:#e0a83a; line-height:1; transform:scale(0.9);">${stars}</div>
+        ${frozenBadge}
         <button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">🍽</button>
       </div>
     `;
@@ -988,11 +993,12 @@ function renderBoxRoster() {
   el.innerHTML = `
     <div style="text-align:left;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:13px; color:var(--plum);">🏠 なかまのおうち (${box.length}体)</span>
+        <span class="display" style="font-size:13px; color:var(--plum);">🧊 なかまの れいぞうこ (${box.length}体)</span>
         <button class="btn" style="font-size:10px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
       </div>
+      <div style="font-size:9px; opacity:0.7; font-weight:700; margin-bottom:6px; color:#3d6b7a;">❄️ ここに入れている間は 鮮度が劣化しないよ</div>
       <div class="box-house-grid">
-        ${rooms || '<div style="grid-column: span 5; text-align:center; padding:35px 0; font-size:11px; opacity:0.6; font-weight:700; color:#5a3c20;">だれも いないよ</div>'}
+        ${rooms || '<div style="grid-column: span 5; text-align:center; padding:35px 0; font-size:11px; opacity:0.6; font-weight:700; color:#3d6b7a;">なにも 入っていないよ</div>'}
       </div>
     </div>
   `;

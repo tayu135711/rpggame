@@ -509,26 +509,69 @@ function variantForMotion(motionType) {
  *  近距離カメラだと画面からはみ出るほど大きく映ってしまっていたため、
  *  敵の大きさ分だけ追加でカメラを引くようにした)
  */
-function updateIdleCameraForEnemyCount(enemyCount, allyCount = null, maxEnemyScale = 1) {
+/**
+ * ボスが画面上部で見切れる問題の修正 (2026/08/02)。
+ * 「大きい敵はカメラを引く」という仕組み自体は updateIdleCameraForEnemyCount() として
+ * コード上にあり、コマンド選択中のidleカメラでは正しく機能していた。
+ * だが実際に攻撃モーションが再生されるactionカメラ(BATTLE_CAM_ACTION_POS/_WIDE等)は
+ * モジュール読み込み時に一度だけ計算される固定値で、敵のbattleScaleを一切見ていなかった
+ * ため、攻撃演出のたびにボスが画面上部で見切れていた。ボス戦の時だけ、idleカメラと同じ
+ * 計算式でactionカメラ側にも追加のひき量を適用する。
+ */
+/**
+ * 敵モデルの実測サイズ(THREE.Box3)から、カメラの追加引き量(sizePullback)を計算する。
+ * (2026/08/02 追加: 全身表示のBox3実測化)
+ *
+ * 以前は type.battleScale という「倍率の数値」だけを見てカメラを引いていたが、これだと
+ * ・同じ倍率でも縦長/横長のモデルでは実際の見え方が変わる
+ * ・今後モンスターが増えるたびに、都度カメラ側の係数を手動で調整する必要がある
+ * という弱点があった。placeBattleModels()でシーンに実際に配置された後のメッシュを
+ * THREE.Box3で測り、「等倍の標準的な敵の高さ」との差分から引き量を逆算することで、
+ * モデル形状が変わっても自動的に適切な引き量になるようにする。
+ */
+const NORMAL_ENEMY_HEIGHT_BASELINE = 1.6; // 等倍(battleScale未指定)の敵のだいたいの高さの目安
+const SIZE_PULLBACK_PER_HEIGHT     = 1.0; // 基準よりどれだけ高いかに対する引き量の係数(要調整ならここだけ変える)
+
+function computeSizePullbackFromEnemyBounds() {
+  let maxHeight = NORMAL_ENEMY_HEIGHT_BASELINE;
+  enemyBattleModels.forEach(m => {
+    const box = new THREE.Box3().setFromObject(m);
+    if (box.isEmpty()) return;
+    const h = box.max.y - box.min.y;
+    if (h > maxHeight) maxHeight = h;
+  });
+  return Math.max(0, maxHeight - NORMAL_ENEMY_HEIGHT_BASELINE) * SIZE_PULLBACK_PER_HEIGHT;
+}
+
+function updateActionCameraForEnemyScale(sizePullback = 0) {
+  // 2026/08/02 修正: 単純に後ろへ引くだけだと、手前の味方モデルとボスの脚が
+  // 画面上でほぼ同じ高さに重なってしまい、ボスの下半身が味方の頭で隠れて見えなくなる。
+  // カメラのY(高さ)側の引き量係数を0.3→0.85へ強化し、見下ろし角度を強めることで
+  // 味方の頭とボスの脚の間に画面上の隙間を作り、全身が見えるようにする。
+  BATTLE_CAM_ACTION_POS.copy(battleCameraBase).add(new THREE.Vector3(0, sizePullback * 0.85, sizePullback));
+  BATTLE_CAM_ACTION_LOOK.copy(battleCameraLookAt).add(new THREE.Vector3(0, sizePullback * 0.15, -sizePullback * 0.3));
+  BATTLE_CAM_ACTION_POS_WIDE.copy(battleCameraBase).add(new THREE.Vector3(0, sizePullback * 0.85, 2.4 + sizePullback));
+  BATTLE_CAM_ACTION_LOOK_WIDE.copy(battleCameraLookAt).add(new THREE.Vector3(0, sizePullback * 0.15, 0.2 - sizePullback * 0.3));
+}
+
+function updateIdleCameraForEnemyCount(enemyCount, allyCount = null, sizePullback = 0) {
   // allyCount を省略した場合は現在のパーティから取得
   if (allyCount === null) allyCount = (typeof getAllFighters === 'function') ? getAllFighters().length : 1;
 
   // 両側に表示する必要がある幅を見積もる (おおよその基準)
   const totalSpread = Math.max(enemyCount, allyCount);
 
-  // 敵の大きさ(battleScale)による追加の引き量。等倍(1.0)なら0、ボス(1.4)なら+0.8前後、
-  // それ以上の巨大な敵にも比例して対応できるようにしておく。
-  const sizePullback = Math.max(0, maxEnemyScale - 1) * 2.0;
-
   // 敵・味方の数に応じてZを後退させ、Yを少し高めにする
+  // 2026/08/02 修正: Y側の引き量係数を強化(0.3→0.55など)。ボス(sizePullbackが大きい)の時に
+  // 見下ろし角度を強めて、手前の味方の頭とボスの脚が画面上で重ならないようにする。
   if (totalSpread >= 3) {
-    BATTLE_CAM_IDLE_POS.set(0, 2.4 + sizePullback * 0.3, 3.2 + sizePullback);
+    BATTLE_CAM_IDLE_POS.set(0, 2.4 + sizePullback * 0.55, 3.2 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.15, -2.6);
   } else if (totalSpread === 2) {
-    BATTLE_CAM_IDLE_POS.set(0, 2.15 + sizePullback * 0.3, 2.1 + sizePullback);
+    BATTLE_CAM_IDLE_POS.set(0, 2.15 + sizePullback * 0.55, 2.1 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.1, -2.3);
   } else {
-    BATTLE_CAM_IDLE_POS.set(0, 1.75 + sizePullback * 0.4, 0.6 + sizePullback);
+    BATTLE_CAM_IDLE_POS.set(0, 1.75 + sizePullback * 0.6, 0.6 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.05 + sizePullback * 0.15, -1.6 - sizePullback * 0.3);
   }
 }
@@ -559,6 +602,25 @@ function showAllyModel(fighter, show = true) {
   m.scale.set(highlightScale, highlightScale, highlightScale);
   m.position.z = (m.userData.baseZ ?? 1.4) + 0.55; // 手前に踏み出す
   m.userData.highlighted = true;
+}
+
+/**
+ * そうこうげき専用: 参加する味方全員を同時に強調表示する。
+ * showAllyModel()は1人だけを強調する前提のため、複数人を同時に踏み出させたい
+ * そうこうげきでは使えない。中身は同じロジックを全員分まとめて適用するだけ。
+ * (2026/08/02 追加)
+ */
+function highlightAllyModelsForAllOut(fighters) {
+  resetAllAllyPoses();
+  fighters.forEach(f => {
+    const m = findModelFor(f);
+    if (!m) return;
+    const base = m.userData.baseScale || 0.6;
+    const highlightScale = base * 1.18;
+    m.scale.set(highlightScale, highlightScale, highlightScale);
+    m.position.z = (m.userData.baseZ ?? 1.4) + 0.55;
+    m.userData.highlighted = true;
+  });
 }
 
 /** 全員を待機ポーズ(等身大・定位置)に戻す。表示状態そのものは変えない(常時表示) */
@@ -1586,9 +1648,14 @@ function actuallyStartBattle(enemy) {
   // 背景更新
   updateBattleBackground();
   
-  const maxEnemyScale = Math.max(1, ...battleState.enemies.map(e => e.type.battleScale || 1));
-  updateIdleCameraForEnemyCount(battleState.enemies.length, getAllFighters().length, maxEnemyScale);
+  // 2026/08/02 修正: 「battleScaleの数値」からカメラ引き量を逆算する方式は、
+  // モデルの実際の縦横比までは考慮できず、今後追加される敵の形状次第では
+  // 同じ問題(全身が見切れる)が再発しかねない。placeBattleModels()を先に呼んで
+  // 実際にシーンへ置いたメッシュのTHREE.Box3から高さを実測し、その値からカメラを引く。
   placeBattleModels();
+  const sizePullback = computeSizePullbackFromEnemyBounds();
+  updateIdleCameraForEnemyCount(battleState.enemies.length, getAllFighters().length, sizePullback);
+  updateActionCameraForEnemyScale(sizePullback); // ボス戦の時だけ、攻撃演出用カメラも追加で引く
   // 最初のコマンド選択時は全員が映るようにカメラを引いて表示する
   battleJustStarted = true;
   setBattleCameraMode('action');
@@ -1946,23 +2013,84 @@ btnNormalAtk.addEventListener('click', () => {
   queueAction(fighter, () => executeSingleAttack(fighter, null));
 });
 
-// 総攻撃: 自分 + まだ行動していない仲間全員を、まとめて通常こうげきで行動キューに積む
-// (2026/08/01 追加)。個別にqueueAction()を呼ぶと1人分積むたびにnextActor()が動いて
-// しまい、turnQueueが空になった瞬間に(残りを積む前に)ラウンドが解決されてしまうため、
-// ここではqueueActionの中身を直接まとめて積んでから、最後に1回だけnextActor()を呼ぶ。
+// 総攻撃: 自分 + まだ行動していない仲間全員をまとめて1回の行動として行動キューに積む
+// (2026/08/01 追加、2026/08/02 修正)。
+// 修正前は「全員ぶんの通常こうげきを1人ずつ順番に」pendingActionsへ積んでいたため、
+// resolveRound()側の素早さ順ソートで他の行動(敵の反撃など)と混ざり合ってしまい、
+// 見た目上バラバラに攻撃しているように見えていた。executeAllOutAttack()という
+// 専用関数を新設し、全員のモーションを同時発火・ダメージも合算して「1回のヒット」
+// として演出するpendingActionsのエントリを1つだけ積むように変更した。
 if (btnAllOut) {
   btnAllOut.addEventListener('click', () => {
     if (!battleState || btnAllOut.disabled || !activeFighter) return;
     const fightersToAct = [activeFighter, ...turnQueue];
     turnQueue = [];
     setActionButtons(false);
-    fightersToAct.forEach(f => {
-      pendingActions.push({ fighter: f, speed: getSpeed(f), run: () => executeSingleAttack(f, null) });
-      queuedFighters.push(f);
+    pendingActions.push({
+      fighter: fightersToAct[0],
+      speed: Math.max(...fightersToAct.map(f => getSpeed(f))),
+      run: () => executeAllOutAttack(fightersToAct),
     });
+    queuedFighters.push(fightersToAct[0]);
     log('パーティ そうこうげき！');
     nextActor();
   });
+}
+
+/**
+ * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
+ * ダメージも合算して1回のヒットとして演出する。
+ * カメラは1人ずつ寄る演出をやめ、パーティ全体が見えるワイド画面(BATTLE_CAM_ACTION_POS_WIDE)
+ * に演出中ずっと固定する。(2026/08/02 追加)
+ */
+async function executeAllOutAttack(fighters) {
+  const e = currentEnemy();
+  if (!e) return;
+  updateAllyHpList();
+  const targetMesh = enemyMeshFor(e);
+
+  highlightAllyModelsForAllOut(fighters);
+  setBattleCameraMode('action');
+  battleActionVariant = 'wide';
+  battleCameraActionLocked = true; // ワイド画面に固定する演出中は自動リセットを止める
+  log('パーティ ぜんいんの こうげき！');
+  await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(他の行動と同じ「間」)
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  // 全員のモーションをawaitを挟まず連続で発火する = 見た目上ぴったり同時に始まる
+  fighters.forEach(f => {
+    const model = findModelFor(f);
+    if (model) triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
+  });
+  battleActionVariant = 'wide'; // triggerAttackMotion内でdefaultに戻されるため、ワイドに固定し直す
+  await wait(200);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  // ダメージは個別に計算してから合算し、着弾演出は1回だけにまとめる
+  let totalDmg = 0;
+  fighters.forEach(f => {
+    let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
+    if (f.atkDebuffTurns > 0) dmg = Math.round(dmg * f.atkDebuffMult);
+    if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(f));
+    totalDmg += dmg;
+  });
+
+  e.hp -= totalDmg;
+  triggerHitReaction(targetMesh, { big: fighters.length >= 3 });
+  showDamagePopup(totalDmg, fighters.length >= 3, false, 'enemy');
+  updateHpBar();
+
+  if (e.hp <= 0) {
+    handleEnemyDefeated(e);
+    await wait(200);
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
+  }
+
+  await wait(180);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 // おまかせ: 行動中のキャラの行動を自動で決める(2026/08/01 追加)。

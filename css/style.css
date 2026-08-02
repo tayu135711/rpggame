@@ -1847,6 +1847,21 @@ html, body {
   background-color: #ffeec8;
   border-color: #c98a2b;
 }
+.box-room-eat-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: #fff6e0;
+  cursor: pointer;
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.box-room-eat-btn:hover { background: #ffe4a0; }
+
 
 .box-room .roster-icon {
   width: 32px;

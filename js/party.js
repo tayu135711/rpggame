@@ -70,6 +70,9 @@ function moveToBox(fighter) {
   const idx = party.indexOf(fighter);
   if (idx === -1 || fighter.isTrainer) return false;
 
+  // 冷蔵庫(ボックス)に预ける瞬間に鮮度を確定させ、以後は経過時間を加算しない(=劣化停止)
+  if (typeof tickFreshness === 'function') tickFreshness(fighter);
+
   party.splice(idx, 1);
   box.push(fighter);
 
@@ -101,6 +104,8 @@ function moveToParty(fighter) {
 
   box.splice(idx, 1);
   party.push(fighter);
+  // ボックスから呼び出した瞬間に鮮度タイマーを再開する(预けていた間は劣化していないため)
+  if (typeof fighter.freshnessElapsedMs === 'number') fighter.lastFreshnessTick = Date.now();
   if (fighter.typeRef) addFieldFollower(fighter.typeRef);
 
   updatePartyPanel();
@@ -134,6 +139,8 @@ function getPlayerFighters() {
 /** 経験値獲得とレベルアップ処理 */
 function gainExp(fighter, amount) {
   if (!fighter.level || fighter.level >= MAX_LEVEL) return;
+  // 食中毒システム (2026/08/01 追加): 発動中のステージはコイン・経験値が減る
+  if (typeof window.foodPoisonRewardMult === 'number') amount = Math.round(amount * window.foodPoisonRewardMult);
   fighter.exp += amount;
   
   let leveledUp = false;
@@ -255,9 +262,13 @@ function updatePartyPanel() {
     const elemBadge = p.element ? `<span style="background:${ELEMENT_COLORS[p.element]}; color:#fff; font-size:9px; padding:1px 3px; border:1.5px solid var(--ink); margin-left:4px; font-weight:800; border-radius:2px;">${ELEMENT_NAMES[p.element]}</span>` : '';
     const lvText = p.level ? ` <span style="color:var(--red); font-size:10px; font-weight:800;">Lv.${p.level}</span>` : '';
     const stars = p.rarity ? '★'.repeat(p.rarity) : '';
+    const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(p) : '';
     return `
       <div class="party-member" style="border-bottom:1px dashed var(--ink); padding-bottom:4px; align-items: flex-start; gap: 8px;">
-        <img class="party-icon" src="${getFighterIconUrl(p)}" alt="${p.name}">
+        <span style="position:relative; display:inline-block;">
+          <img class="party-icon" src="${getFighterIconUrl(p)}" alt="${p.name}">
+          ${freshDot}
+        </span>
         <div style="display:flex; flex-direction:column; gap:2px;">
           <div style="display:flex; align-items:center; flex-wrap: wrap; gap:2px;">
             <span style="font-size:12px; font-weight:800;">${p.name}</span>

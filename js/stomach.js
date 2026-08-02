@@ -1,0 +1,298 @@
+/* =========================================================
+   stomach.js — 胃袋システム & 食中毒システム (2026/08/01 追加)
+   依存: config.js (STOMACH_EAT_RESTORE, FOOD_POISON_CONFIG, FRESHNESS_STATUS等),
+        party.js (box/party/showToast), freshness.js (getFreshnessStatus)
+   読み込み順: config.js → ... → party.js → freshness.js → stomach.js → island.js → ...
+
+   仕様まとめ:
+   【胃袋システム】(仕様書「11_胃袋システム」より)
+   - 既存のスタミナ(stamina/consumeStamina)を「胃袋」と呼び替えて流用
+   - 壁時計での自動回復は廃止(island.jsのregenStaminaを無効化済み)
+   - ボックスの子を「食べる」と、その子は消滅して胃袋が回復する
+   - 食べる前に確認ダイアログを出す(「今日はもう表示しない」で以降スキップ可)
+   - 箱もからっぽ・胃袋もからっぽの時だけ、スイートポテトが非常食をくれる(1日1回)
+
+   【食中毒システム】(仕様書「12_食中毒システム(理不尽版)」より、確定仕様)
+   - 食べた瞬間に安全/食中毒を内部で確定させるが、結果はプレイヤーには見せない
+   - 実際に効果が出るのは、次に胃袋を消費してステージへ出発したタイミング
+   - 消費期限切れ(SPOILED)の個体だけは、「今日はもう表示しない」を無視して
+     必ず確認ダイアログを出す(安全弁)
+   - 発動タイミングが戦闘中と重なった場合は、その場では発動させず
+     フィールド探索に戻ったタイミングだけで進行させる(tickの呼び出し場所を
+     フィールド探索ループだけに限定することで自然に実現している)
+========================================================= */
+
+/* ---------------------------------------------------------
+   「今日はもう表示しない」判定 (実際のカレンダー日付ベース)
+--------------------------------------------------------- */
+function getTodayKey() {
+  return new Date().toDateString();
+}
+
+function isEatConfirmSkippedToday() {
+  return localStorage.getItem('eatConfirmSkipDate') === getTodayKey();
+}
+function setEatConfirmSkippedToday() {
+  localStorage.setItem('eatConfirmSkipDate', getTodayKey());
+}
+
+/* ---------------------------------------------------------
+   確認ダイアログ (ゲート/宝箱の確認パネルと同じ見た目のパターンを流用)
+--------------------------------------------------------- */
+const eatConfirmPanelEl  = document.getElementById('eat-confirm-panel');
+const eatConfirmTitleEl  = document.getElementById('eat-confirm-title');
+const eatConfirmDescEl   = document.getElementById('eat-confirm-desc');
+const eatConfirmSkipRow  = document.getElementById('eat-confirm-skip-label');
+const eatConfirmSkipBox  = document.getElementById('eat-confirm-skip-today');
+const btnEatYes = document.getElementById('btn-eat-yes');
+const btnEatNo  = document.getElementById('btn-eat-no');
+
+let eatConfirmOpen  = false;
+let eatConfirmIndex = -1;
+
+/** ボックスの「🍽」ボタンから呼ばれるエントリーポイント */
+function requestEatFromBox(index) {
+  const fighter = box[index];
+  if (!fighter) return;
+  const status = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
+
+  // 消費期限切れは安全弁: 「今日はもう表示しない」を無視して必ず確認する
+  const forceConfirm = (status === FRESHNESS_STATUS.SPOILED);
+
+  if (!forceConfirm && isEatConfirmSkippedToday()) {
+    performEat(index);
+    return;
+  }
+  openEatConfirm(index, status, forceConfirm);
+}
+window.requestEatFromBox = requestEatFromBox;
+
+function openEatConfirm(index, status, forceConfirm) {
+  const fighter = box[index];
+  if (!fighter) return;
+  eatConfirmOpen  = true;
+  eatConfirmIndex = index;
+
+  eatConfirmTitleEl.textContent = `${fighter.name} を 食べますか？`;
+  if (status === FRESHNESS_STATUS.SPOILED) {
+    eatConfirmDescEl.textContent = 'あれ、なんだか においが……ほんとうに 食べて だいじょうぶ？';
+  } else if (status === FRESHNESS_STATUS.EXPIRED) {
+    eatConfirmDescEl.textContent = 'すこし 時間が たっているみたい……一度食べると もとにはもどせません';
+  } else {
+    eatConfirmDescEl.textContent = '一度食べると、もとにはもどせません';
+  }
+
+  // 消費期限切れの時だけ「今日はもう表示しない」を隠す(=毎回必ず聞く安全弁)
+  if (eatConfirmSkipRow) eatConfirmSkipRow.style.display = forceConfirm ? 'none' : 'flex';
+  if (eatConfirmSkipBox) eatConfirmSkipBox.checked = false;
+
+  eatConfirmPanelEl.style.display = 'block';
+}
+
+function closeEatConfirm() {
+  eatConfirmOpen  = false;
+  eatConfirmIndex = -1;
+  eatConfirmPanelEl.style.display = 'none';
+}
+
+if (btnEatYes) {
+  btnEatYes.addEventListener('click', () => {
+    const index = eatConfirmIndex;
+    if (eatConfirmSkipRow && eatConfirmSkipRow.style.display !== 'none' && eatConfirmSkipBox && eatConfirmSkipBox.checked) {
+      setEatConfirmSkippedToday();
+    }
+    closeEatConfirm();
+    if (index >= 0) performEat(index);
+  });
+}
+if (btnEatNo) {
+  btnEatNo.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined') SFX.cancel();
+    closeEatConfirm();
+  });
+}
+
+/* ---------------------------------------------------------
+   実際に食べる処理
+--------------------------------------------------------- */
+function performEat(index) {
+  const fighter = box[index];
+  if (!fighter) return;
+
+  // 食中毒判定は「食べた瞬間」に内部で確定させる(結果は見せない)
+  rollFoodPoisonSecretly(fighter);
+
+  // ボックスから消滅させる
+  box.splice(index, 1);
+
+  // 胃袋(スタミナ)を回復
+  if (typeof stamina !== 'undefined') {
+    stamina = Math.min(MAX_STAMINA, stamina + STOMACH_EAT_RESTORE);
+  }
+  if (typeof updateStaminaUI === 'function') updateStaminaUI();
+
+  if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
+  showToast(`${fighter.name}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
+
+  if (typeof renderBoxRoster === 'function') renderBoxRoster();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/* ---------------------------------------------------------
+   食中毒: 判定 (食べた瞬間) と 発動 (次の出発タイミング)
+--------------------------------------------------------- */
+// 発動待ちの食中毒キュー。{ severityKey, delayRemaining } の配列
+let pendingFoodPoisons = [];
+// 現在フィールドで進行中の食中毒(1件だけ。探索ステージをまたいで残らない)
+let activeFoodPoison = null;
+let foodPoisonTickAccumMs = 0;
+let foodPoisonShakeUntil  = 0;
+
+/** 食べた瞬間に呼ぶ。安全/食中毒を内部でこっそり決めてキューに積む(プレイヤーには見せない) */
+function rollFoodPoisonSecretly(fighter) {
+  const status = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
+  if (status === FRESHNESS_STATUS.FRESH) return; // 新鮮なものを食べた場合は安全
+
+  const severityKey = (status === FRESHNESS_STATUS.SPOILED) ? 'SPOILED' : 'EXPIRED';
+  const cfg = FOOD_POISON_CONFIG[severityKey];
+  if (Math.random() >= cfg.chance) return; // 抽選の結果セーフ
+
+  pendingFoodPoisons.push({
+    severityKey,
+    // 「発動が遅い」個体(賞味期限切れ)は50%の確率でさらに1回、出発を先送りする
+    delayRemaining: (cfg.slowOnset && Math.random() < 0.5) ? 1 : 0,
+  });
+}
+
+/** 出発ボタンを押した瞬間(=consumeStaminaの直後)に呼ぶ */
+function onDepartForFoodPoison() {
+  if (pendingFoodPoisons.length === 0) return;
+
+  // まず、前回までの出発で先送りカウンタが0になっている物があれば1件だけ発動させる
+  // (「賞味期限切れ→発動が遅い」を、今回の出発ではなく次の出発まで持ち越すため、
+  //  発動判定 → 先送りカウンタ減算 の順にしている点が重要)
+  if (!activeFoodPoison) {
+    const idx = pendingFoodPoisons.findIndex(p => p.delayRemaining <= 0);
+    if (idx >= 0) {
+      const picked = pendingFoodPoisons.splice(idx, 1)[0];
+      activateFoodPoison(picked.severityKey);
+    }
+  }
+
+  // その上で、まだ先送り中のものは1回分だけカウンタを減らす(次の出発で発動候補になる)
+  pendingFoodPoisons.forEach(p => { if (p.delayRemaining > 0) p.delayRemaining--; });
+}
+window.onDepartForFoodPoison = onDepartForFoodPoison;
+
+function activateFoodPoison(severityKey) {
+  const cfg = FOOD_POISON_CONFIG[severityKey];
+  activeFoodPoison = {
+    severityKey,
+    ticksLeft: cfg.tickCount,
+    intervalMs: cfg.tickIntervalMs,
+    hpDamagePerTick: cfg.hpDamagePerTick,
+    screenShake: cfg.screenShake,
+    rewardMult: cfg.rewardMult,
+  };
+  foodPoisonTickAccumMs = 0;
+  window.foodPoisonRewardMult = cfg.rewardMult;
+
+  if (typeof SFX !== 'undefined' && typeof SFX.poisonHit === 'function') SFX.poisonHit();
+  showToast(`……なんだか おなかの ようすが おかしい……！(${cfg.label}の 食中毒かも)`);
+}
+
+/** ステージを出て島に戻った時に呼ぶ。効果はそのステージ限定なので打ち切る */
+function clearActiveFoodPoison() {
+  activeFoodPoison = null;
+  foodPoisonTickAccumMs = 0;
+  window.foodPoisonRewardMult = 1;
+}
+window.clearActiveFoodPoison = clearActiveFoodPoison;
+
+/**
+ * フィールド探索ループ(戦闘中は除く)からだけ呼ぶ。
+ * これを戦闘中は呼ばないようにするだけで、「戦闘中に発動タイミングが重なったら
+ * 持ち越す」という仕様(12_食中毒システム item6)を自然に満たせる。
+ */
+function tickFoodPoisonEffect(dtMs) {
+  if (!activeFoodPoison) return;
+  foodPoisonTickAccumMs += dtMs;
+  if (foodPoisonTickAccumMs < activeFoodPoison.intervalMs) return;
+  foodPoisonTickAccumMs = 0;
+
+  const dmg = activeFoodPoison.hpDamagePerTick;
+  if (typeof TRAINER !== 'undefined') {
+    TRAINER.hp = Math.max(1, TRAINER.hp - dmg); // フィールド上では戦闘外死亡を起こさないよう1で下げ止め
+  }
+  showToast(`おなかが いたい……食中毒で HPが ${dmg} へった`);
+
+  if (activeFoodPoison.screenShake) {
+    foodPoisonShakeUntil = performance.now() + 500;
+  }
+
+  activeFoodPoison.ticksLeft--;
+  if (activeFoodPoison.ticksLeft <= 0) {
+    showToast('……ようやく おなかが おちついてきた');
+    clearActiveFoodPoison();
+  }
+}
+window.tickFoodPoisonEffect = tickFoodPoisonEffect;
+
+/** main.jsのフィールド操作(dx/dz)に、食中毒中の「操作が乱れる」演出を軽くかける */
+function applyFoodPoisonMovementJitter(dx, dz) {
+  if (performance.now() >= foodPoisonShakeUntil) return { dx, dz };
+  const jitter = 0.6;
+  return {
+    dx: dx + (Math.random() - 0.5) * jitter,
+    dz: dz + (Math.random() - 0.5) * jitter,
+  };
+}
+window.applyFoodPoisonMovementJitter = applyFoodPoisonMovementJitter;
+
+/** カメラ/画面ゆれ量(main.jsのカメラ更新箇所から参照する用) */
+function getFoodPoisonShakeOffset() {
+  if (performance.now() >= foodPoisonShakeUntil) return { x: 0, y: 0 };
+  const t = 0.35;
+  return { x: (Math.random() - 0.5) * t, y: (Math.random() - 0.5) * t };
+}
+window.getFoodPoisonShakeOffset = getFoodPoisonShakeOffset;
+
+// 報酬減少の初期値(食中毒が発動していない間は1倍=減少なし)
+window.foodPoisonRewardMult = 1;
+
+/* ---------------------------------------------------------
+   非常食(スイートポテトの救済措置): ボックス・胃袋の両方が空の時だけ
+--------------------------------------------------------- */
+function isEmergencyFoodAvailableToday() {
+  return localStorage.getItem('emergencyFoodDate') !== getTodayKey();
+}
+
+/**
+ * 出発しようとしたが胃袋もボックスも空だった時に呼ぶ。
+ * 1日1回だけ、スイートポテトが非常食をくれて胃袋を回復する。
+ * @returns {boolean} 非常食を渡した(=会話を表示した)ならtrue
+ */
+function tryGrantEmergencyFood() {
+  if (box.length > 0) return false; // ボックスに食べられる子がいるなら対象外
+  if (!isEmergencyFoodAvailableToday()) return false;
+
+  localStorage.setItem('emergencyFoodDate', getTodayKey());
+  if (typeof stamina !== 'undefined') {
+    stamina = Math.min(MAX_STAMINA, stamina + EMERGENCY_FOOD_RESTORE);
+  }
+  if (typeof updateStaminaUI === 'function') updateStaminaUI();
+  if (typeof saveGame === 'function') saveGame(false);
+
+  const lines = [
+    { name: 'スイートポテト', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
+    { name: 'スイートポテト', text: 'しょうがないなあ、今日のところは これ、非常食をあげる！' },
+    { name: 'スイートポテト', text: '……でも 毎日は あげられないから、次はちゃんと 食べ物を確保してね？' },
+  ];
+  if (typeof showDialogue === 'function') {
+    showDialogue(lines, () => showToast('非常食で 胃袋がすこし回復した！'));
+  } else {
+    showToast('スイートポテトが 非常食をくれた！胃袋がすこし回復した');
+  }
+  return true;
+}
+window.tryGrantEmergencyFood = tryGrantEmergencyFood;

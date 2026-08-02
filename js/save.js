@@ -33,7 +33,11 @@ function serializeFighterCommon(f) {
 /** 捕獲した仲間(party/box)をシリアライズする。ENEMY_TYPESのnameで種族を特定する */
 function serializeMonster(f) {
   return Object.assign(
-    { typeName: f.typeRef ? f.typeRef.name : f.name, evolved: !!f.evolved },
+    {
+      typeName: f.typeRef ? f.typeRef.name : f.name, evolved: !!f.evolved,
+      // 鮮度システム (2026/08/01 追加): 未捕獲時代のセーブには無いのでフォールバックは読み込み側で行う
+      freshnessElapsedMs: (typeof f.freshnessElapsedMs === 'number') ? f.freshnessElapsedMs : 0,
+    },
     serializeFighterCommon(f)
   );
 }
@@ -64,6 +68,9 @@ function deserializeMonster(data, findEquip) {
     mp:      (typeof data.mp === 'number') ? data.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     maxMp:   (typeof data.maxMp === 'number') ? data.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     equips:  { 頭: null, 服: null, 足: null },
+    // 鮮度システム (2026/08/01 追加): 旧セーブには無いので 0(=新鮮) にフォールバック
+    freshnessElapsedMs: (typeof data.freshnessElapsedMs === 'number') ? data.freshnessElapsedMs : 0,
+    lastFreshnessTick: Date.now(),
   };
 
   ['頭', '服', '足'].forEach(part => {

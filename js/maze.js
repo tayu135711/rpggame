@@ -557,7 +557,9 @@ function openChest(chest) {
   // ふたが開ききったタイミングで中身を見せる (2026/07/26 追加)
   setTimeout(() => {
     scene.remove(chest.mesh);
-    const gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
+    let gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
+    // 食中毒システム (2026/08/01 追加): 発動中のステージはコイン・経験値が減る
+    if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
     coins += gotCoins;
     let msg = `たからばこを あけた！ コイン+${gotCoins}`;
     if (Math.random() < 0.3) {

@@ -137,6 +137,12 @@ if (btnFullscreenToggle) {
 function updateCamera() {
   const camOffset = new THREE.Vector3(0, 9, 7);
   const targetPos = player.position.clone().add(camOffset);
+  // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
+  if (typeof getFoodPoisonShakeOffset === 'function') {
+    const shake = getFoodPoisonShakeOffset();
+    targetPos.x += shake.x;
+    targetPos.y += shake.y;
+  }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
   camera.position.copy(targetPos);
   camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 0.6, 0)));
@@ -186,6 +192,9 @@ function animate() {
     // フィールド探索
     if (typeof regenStamina === 'function') regenStamina();
     if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    // 食中毒システム (2026/08/01 追加): このelse-if節自体が「戦闘中でない」場合にしか
+    // 実行されないので、戦闘中は自然にtickが呼ばれず、発動が持ち越される
+    if (typeof tickFoodPoisonEffect === 'function') tickFoodPoisonEffect(dt * 1000);
     let dx = 0, dz = 0;
     if (keys['w'] || keys['arrowup'])    dz -= 1;
     if (keys['s'] || keys['arrowdown'])  dz += 1;
@@ -193,6 +202,10 @@ function animate() {
     if (keys['d'] || keys['arrowright']) dx += 1;
 
     if (dx !== 0 || dz !== 0) {
+      if (typeof applyFoodPoisonMovementJitter === 'function') {
+        const jittered = applyFoodPoisonMovementJitter(dx, dz);
+        dx = jittered.dx; dz = jittered.dz;
+      }
       const len = Math.hypot(dx, dz);
       dx /= len; dz /= len;
       const nx = player.position.x + dx * PLAYER_SPEED * dt;

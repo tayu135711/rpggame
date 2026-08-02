@@ -337,17 +337,14 @@ const partyPanelEl    = document.getElementById('party-panel');
 let stamina         = MAX_STAMINA;
 let lastStaminaTick = Date.now();
 
-/** 経過時間ぶんスタミナを回復させる (呼ぶたびに計算するだけなのでどこからでも安全に呼べる) */
+/**
+ * (2026/08/01 廃止: 胃袋システム導入により、壁時計での自動回復は行わない)
+ * 「食べなくても待てば解決する」を防ぐための確定仕様(11_胃袋システム シート item7)。
+ * 関数自体は既存の呼び出し箇所を壊さないよう残すが、中身は何もしない。
+ * 回復は performEatFromBox() / grantEmergencyFood() (js/stomach.js) からのみ行う。
+ */
 function regenStamina() {
-  if (stamina >= MAX_STAMINA) { lastStaminaTick = Date.now(); return; }
-  const now     = Date.now();
-  const elapsed = now - lastStaminaTick;
-  const gained  = Math.floor(elapsed / STAMINA_REGEN_MS);
-  if (gained > 0) {
-    stamina = Math.min(MAX_STAMINA, stamina + gained);
-    lastStaminaTick += gained * STAMINA_REGEN_MS;
-    updateStaminaUI();
-  }
+  lastStaminaTick = Date.now();
 }
 
 /** スタミナを消費する (戦闘開始時に呼ぶ) */
@@ -401,6 +398,8 @@ function openIslandOverlay() {
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
   const healed = healPartyFully();
   if (typeof regenStamina === 'function') regenStamina();
+  if (typeof tickAllFreshness === 'function') tickAllFreshness();
+  if (typeof clearActiveFoodPoison === 'function') clearActiveFoodPoison();
   if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
@@ -486,12 +485,19 @@ function selectStage(st, tileEl) {
 btnDepart.addEventListener('click', () => {
   if (!selectedStage || !selectedStage.unlocked) return;
   if (typeof regenStamina === 'function') regenStamina();
+  if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof stamina !== 'undefined' && stamina <= 0) {
-    showToast('スタミナが たりない…1時間で1回復するよ');
+    if (typeof tryGrantEmergencyFood === 'function' && tryGrantEmergencyFood()) {
+      return; // 非常食の会話を表示。もう一度「出発する」を押してもらう
+    }
+    showToast('胃袋が空っぽ…ボックスの子を食べるか、非常食で満たそう');
     if (typeof SFX !== 'undefined') SFX.cancel();
     return;
   }
   if (typeof consumeStamina === 'function') consumeStamina(STAMINA_COST_STAGE);
+  // 食中毒システム (2026/08/01 追加): ステージへの出発タイミングで、食べたときに
+  // 内部で確定させておいた食中毒の発動判定を行う (12_食中毒システム シート item2)
+  if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
   closeStageSelectScreen();
   closeIslandOverlay();
   if (selectedStage.no === 1) setupStage1();
@@ -937,6 +943,7 @@ function renderPartyRoster() {
               <div style="font-size:10px; color:var(--red); font-weight:800;">Lv.${f.level || 1}</div>
             </div>
             ${f.element ? `<span style="background:${ELEMENT_COLORS[f.element]}; color:#fff; font-size:8px; padding:1px 2px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px; flex-shrink:0;">${ELEMENT_NAMES[f.element]}</span>` : ''}
+            ${(typeof getFreshnessBadgeHtml === 'function') ? getFreshnessBadgeHtml(f) : ''}
           </div>
           <div style="display:flex; gap:4px; flex-shrink:0;">
             ${!f.isTrainer ? `<button class="btn" style="font-size:9px; padding:4px 6px; background:var(--red); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="actionSendToBox(${index})">ボックスへ</button>` : ''}
@@ -963,12 +970,17 @@ function renderBoxRoster() {
   
   const rooms = box.length > 0 ? box.map((f, index) => {
     const stars = f.rarity ? '★'.repeat(f.rarity) : '';
+    const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(f) : '';
     return `
       <div class="box-room" onclick="actionCallFromBox(${index})">
-        <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
+        <span style="position:relative; display:inline-block;">
+          <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
+          ${freshDot}
+        </span>
         <div class="box-room-name">${f.name}</div>
         <div class="box-room-lvl">Lv.${f.level}</div>
         <div style="font-size:7px; color:#e0a83a; line-height:1; transform:scale(0.9);">${stars}</div>
+        <button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">🍽</button>
       </div>
     `;
   }).join('') : '';

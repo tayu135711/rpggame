@@ -1450,10 +1450,11 @@ function updateAllyHpList() {
     const faintedCls = f.hp <= 0 ? ' fainted' : '';
     const activeCls = (activeFighter && activeFighter === f) ? ' active' : '';
     const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
+    const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(f) : '';
     return `
       <div class="ally-card${faintedCls}${activeCls}" data-name="${escapeHtml(f.name)}">
         <div class="ally-card-left">
-          <div class="ally-card-icon-wrap"><img class="ally-card-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}"></div>
+          <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
         </div>
         <div class="ally-card-body">
@@ -2058,6 +2059,7 @@ async function executeSkillAttack(fighter) {
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
+  if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
   dmg = Math.round(dmg * affinity * skill.dmgMult);
 
   e.hp -= dmg;
@@ -2153,6 +2155,7 @@ async function executeSingleAttack(fighter, element) {
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
+  if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
   // 属性こうげきには自属性ボーナス(STAB)がかかる。通常こうげきは常に等倍のまま
   dmg = Math.round(dmg * affinity * (element ? ELEMENT_ATK_STAB : 1));
 
@@ -2269,7 +2272,8 @@ function handleEnemyDefeated(e) {
 
   // 経験値とコイン獲得
   const gainedExp = Math.round(e.type.baseHp * 0.5);
-  const gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+  let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+  if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
   log(`コイン+${gainedCoins} を手に入れた！`);
   coins += gainedCoins;
@@ -2337,6 +2341,8 @@ async function executeCapture() {
       mp:      (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
       maxMp:   (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
     };
+    // 鮮度 (2026/08/01 追加: 捕獲した瞬間から劣化がはじまる)
+    if (typeof initFreshness === 'function') initFreshness(captured);
 
     // パーティに空きがあればそのまま加入、満員ならボックスへ预ける
     if (party.length < MAX_PARTY) {
@@ -2352,7 +2358,8 @@ async function executeCapture() {
 
     // 捕獲成功時も経験値とコイン獲得
     const gainedExp = Math.round(e.type.baseHp * 0.5);
-    const gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+    let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+  if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
     log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
     log(`コイン+${gainedCoins} を手に入れた！`);
     coins += gainedCoins;

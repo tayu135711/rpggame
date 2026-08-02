@@ -48,7 +48,7 @@
 
 <!-- スタミナ表示 (2026/07/26 追加) -->
 <div id="stamina-badge" class="tag-panel">
-  <span class="icon-stamina">⚡</span>
+  <span class="icon-stamina" title="胃袋">🍚</span>
   <span id="stamina-count">3/3</span>
 </div>
 
@@ -228,7 +228,7 @@
   <!-- 通貨表示 -->
   <div id="island-currency">
     <div class="currency-badge">
-      <span class="icon-stamina">⚡</span>
+      <span class="icon-stamina" title="胃袋">🍚</span>
       <span id="stamina-count-island">3/3</span>
     </div>
     <div class="currency-badge">
@@ -363,6 +363,20 @@
   </div>
 </div>
 
+<!-- ボックスの子を食べるか確認するダイアログ (2026/08/01 追加。11_胃袋システム item8 / 12_食中毒システム item5) -->
+<div id="eat-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
+  <div id="eat-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">この子を 食べますか？</div>
+  <div id="eat-confirm-desc" style="font-size:11px; opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
+  <label id="eat-confirm-skip-label" style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:10px; font-weight:700; margin-bottom:14px; cursor:pointer;">
+    <input type="checkbox" id="eat-confirm-skip-today">
+    今日はもう表示しない
+  </label>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-eat-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">食べる</button>
+    <button class="btn" id="btn-eat-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  </div>
+</div>
+
 <!-- どうぐやに入るか確認するダイアログ (2026/07/28 追加) -->
 <div id="shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">どうぐやに 行きますか？</div>
@@ -428,6 +442,8 @@
 <script src="js/models.js"></script>
 <script src="js/maze.js"></script>
 <script src="js/party.js"></script>
+<script src="js/freshness.js"></script>
+<script src="js/stomach.js"></script>
 <script src="js/island.js"></script>
 <script src="js/save.js"></script>
 <script src="js/battle.js"></script>

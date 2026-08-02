@@ -218,7 +218,83 @@ const DEFEND_DAMAGE_REDUCTION = 0.5; // 被ダメージを50%に軽減
  */
 const MAX_STAMINA        = 3;
 const STAMINA_COST_STAGE = 1;
-const STAMINA_REGEN_MS   = 60 * 60 * 1000; // 1時間ごとに1回復
+const STAMINA_REGEN_MS   = 60 * 60 * 1000; // (2026/08/01: 胃袋システム導入により未使用化。定数自体は参考として残す)
+
+/**
+ * 鮮度システム (2026/08/01 追加, 仕様書「8_鮮度システム」「9_食材別鮮度表」より)
+ * NOTE: js/freshness.js は既に実装済みだったが、この定数群が未定義だったため
+ * (かつ index.html に <script src="js/freshness.js"> 自体が無かったため)、
+ * 実際には一度も動いていなかった。今回まとめて配線した。
+ */
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS  = 24 * HOUR_MS;
+
+const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' };
+
+// 案の数値をそのまま採用 (8_鮮度システム item3/4「案: ATK-10% / ATK-25%」)
+const FRESHNESS_EXPIRED_ATK_MULT = 0.9;
+const FRESHNESS_SPOILED_ATK_MULT = 0.75;
+
+// 9_食材別鮮度表 シートの「賞味期限の目安」「消費期限の目安」をそのままms換算
+const FRESHNESS_TABLE = {
+  'チョコおばけ':         { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
+  'ホールケーキ王':       { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
+  'ドーナツリング':       { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  'いちごタルト姫':       { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
+  '抹茶ロール':           { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
+  'もりのぬし':           { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
+  '大福おばけ':           { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  'たい焼き忍者':         { bestBeforeMs: 1 * DAY_MS,  useByMs: 3 * DAY_MS },
+  'みたらし団子三兄弟':   { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  '羊羹将軍':             { bestBeforeMs: 7 * DAY_MS,  useByMs: 21 * DAY_MS },
+  'いちごスライム':       { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
+  'パイナップル鎧武者':   { bestBeforeMs: 1 * DAY_MS,  useByMs: 3 * DAY_MS },
+  'ぶどう妖精トリオ':     { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  'マスクメロン将軍':     { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
+  'カニマン':             { bestBeforeMs: 1 * DAY_MS,  useByMs: 3 * DAY_MS },
+  'ケガ二マン':           { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
+  // 水しぶきの分身・海の精霊(ステージ5)はそもそも捕獲不可のため未掲載(=鮮度対象外のまま)
+};
+
+/**
+ * 胃袋システム (2026/08/01 追加, 仕様書「11_胃袋システム」より)
+ * 既存のスタミナ制度(MAX_STAMINA/STAMINA_COST_STAGE)を「胃袋」と呼び替えて流用する。
+ * 【確定】壁時計による自動回復(STAMINA_REGEN_MS)は廃止。回復手段は
+ * 「ボックス(冷蔵庫)の子を食べる」か「スイートポテトの非常食」のみになる。
+ */
+const STOMACH_EAT_RESTORE      = 1; // ボックスの子を1体食べるごとに胃袋+1 (回復量は未決定パラメータ。たたき台として採用)
+const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)
+
+/**
+ * 食中毒システム (2026/08/01 追加, 仕様書「12_食中毒システム(理不尽版)」より)
+ * ボックスの子を食べた瞬間に安全/食中毒を内部で確定させるが、結果はプレイヤーに見せない。
+ * 実際に効果が出るのは、次に胃袋を消費してステージへ出発したタイミング(=consumeStamina呼び出し)。
+ * 発生確率・デバフの重さは仕様書では未設計のため、以下はたたき台として設定した具体値。
+ * 「賞味期限切れ→軽い/確率低い/発動が遅い」「消費期限切れ→重い/確率高い/そのステージで即」の
+ * 方向性(仕様書に明記)だけは厳密に守っている。
+ */
+const FOOD_POISON_CONFIG = {
+  EXPIRED: { // 賞味期限切れ個体を食べた場合
+    chance:        0.15,  // 発動確率 低め
+    slowOnset:     true,  // 「発動が遅い」= 50%の確率でもう1回分、発動を先送りする
+    hpDamagePerTick: 2,
+    tickCount:       3,
+    tickIntervalMs:  4000,
+    screenShake:     false,
+    rewardMult:      0.8, // そのステージのコイン・経験値を20%減
+    label: '賞味期限切れ',
+  },
+  SPOILED: { // 消費期限切れ個体を食べた場合
+    chance:        0.45,  // 発動確率 高め
+    slowOnset:     false, // 発動が早い(先送りしない=次の出発で即)
+    hpDamagePerTick: 5,
+    tickCount:       5,
+    tickIntervalMs:  3000,
+    screenShake:     true, // 操作が乱れる演出(画面が揺れる)
+    rewardMult:      0.5, // そのステージのコイン・経験値を50%減
+    label: '消費期限切れ',
+  },
+};
 
 /**
  * つかまえる回数制限 (2026/07/28 追加)

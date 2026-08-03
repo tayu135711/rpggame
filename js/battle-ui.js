@@ -142,20 +142,28 @@ function updateCommandUI() {
   if (btnAuto) btnAuto.title = 'このキャラの行動を おまかせで決めるよ';
 
   // キューリストの更新 (行動中キャラ → これから行動するキャラの順)
+  // 2026/08/03 修正: イニシャル文字表示 → キャラアイコン画像表示に変更
   queueListEl.innerHTML = '';
   const upcoming = [activeFighter, ...turnQueue];
   upcoming.forEach((f, i) => {
     const item = document.createElement('div');
     item.className = 'queue-item';
     if (i === 0) item.classList.add('active');
-    item.textContent = f.name.substring(0, 1);
     item.style.backgroundColor = '#' + f.color.toString(16).padStart(6, '0');
+    item.title = f.name;
+    const img = document.createElement('img');
+    img.className = 'queue-item-icon';
+    img.src = getFighterIconUrl(f);
+    img.alt = f.name;
+    item.appendChild(img);
     queueListEl.appendChild(item);
   });
   // queuedFighters を視覚的に示す（小さいスタック表示）
   const queuedStackEl = document.getElementById('queued-stack');
   if (queuedStackEl) {
-    queuedStackEl.innerHTML = queuedFighters.map(f => `<div class="queued-chips">${f.name.substring(0,1)}</div>`).join('');
+    queuedStackEl.innerHTML = queuedFighters.map(f =>
+      `<div class="queued-chips" title="${escapeHtml(f.name)}"><img class="queued-chips-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}"></div>`
+    ).join('');
   }
 }
 
@@ -357,6 +365,8 @@ function actuallyStartBattle(enemy) {
   battleState = { enemies: group, targetIdx: 0 };
   pendingActions = [];
   bossReturnScheduled = false;
+  // 「つよくなった！」演出画面用の集計を、新しい戦闘のたびにリセットする (2026/08/03 追加)
+  if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
   // 状態異常のリセット (前回のバトルの束縛・攻撃力低下を持ち越さない)
   getAllFighters().forEach(f => { f.atkDebuffMult = 1; f.atkDebuffTurns = 0; f.bound = false; });
   group.forEach(e => { e.atkDebuffMult = 1; e.atkDebuffTurns = 0; e.bound = false; });
@@ -553,6 +563,60 @@ function endBattle() {
   // 戦闘終了直後にすぐ再エンカウントしないよう猶予を設ける
   encounterGraceUntil = performance.now() + ENCOUNTER_GRACE_MS;
   resumeExplorationBgm();
+}
+
+/**
+ * 戦闘に勝利したとき、レベルアップしたキャラがいれば「つよくなった！」演出画面を
+ * 挟んでから onDone (通常は endBattle) を呼ぶ。誰もレベルアップしていなければ
+ * 画面は出さずそのまま onDone を呼ぶ。(2026/08/03 追加)
+ */
+function showLevelUpResultsIfAny(onDone) {
+  const results = (typeof levelUpResultsQueue !== 'undefined') ? levelUpResultsQueue : [];
+  if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
+
+  const modal   = document.getElementById('levelup-modal');
+  const cardsEl = document.getElementById('levelup-cards');
+  if (!results.length || !modal || !cardsEl) { onDone(); return; }
+
+  if (typeof SFX !== 'undefined') SFX.levelUp();
+
+  cardsEl.innerHTML = results.map(r => {
+    const f = r.fighter;
+    const nextExp = (typeof calcNextExp === 'function') ? calcNextExp(f.level) : 0;
+    const pct = (f.level >= MAX_LEVEL || !nextExp) ? 100 : Math.max(2, Math.min(100, Math.round((f.exp / nextExp) * 100)));
+    const evolvedBadge = r.evolved  ? `<div class="levelup-badge evolve-badge">✨ しんか！</div>` : '';
+    const rarityBadge  = r.rarityUp ? `<div class="levelup-badge rarity-badge">★ レアリティ上昇！</div>` : '';
+    return `
+      <div class="levelup-card">
+        <img class="levelup-card-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}">
+        <div class="levelup-card-body">
+          <div class="levelup-card-name">${escapeHtml(f.name)}</div>
+          <div class="levelup-card-lv">Lv.${r.startLevel} <span class="levelup-arrow">→</span> <span class="levelup-lv-new">Lv.${f.level}</span></div>
+          <div class="levelup-card-stats">HP +${r.hpGrow}　こうげき +${r.atkGrow}</div>
+          <div class="levelup-expbar-outer"><div class="levelup-expbar-inner" data-pct="${pct}"></div></div>
+          ${evolvedBadge}${rarityBadge}
+        </div>
+      </div>`;
+  }).join('');
+
+  modal.style.display = 'flex';
+
+  // EXPバーを少し遅らせてアニメーションで伸ばす
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      cardsEl.querySelectorAll('.levelup-expbar-inner').forEach(el => {
+        el.style.width = el.dataset.pct + '%';
+      });
+    }, 100);
+  });
+
+  const closeBtn = document.getElementById('btn-levelup-close');
+  const onClose = () => {
+    modal.style.display = 'none';
+    closeBtn.removeEventListener('click', onClose);
+    onDone();
+  };
+  closeBtn.addEventListener('click', onClose);
 }
 
 /** 戦闘が終わったとき、探索していた場所のBGMに戻す (2026/07/26 追加) */

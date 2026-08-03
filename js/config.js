@@ -242,7 +242,8 @@ const STAMINA_REGEN_MS   = 60 * 60 * 1000; // (2026/08/01: 胃袋システム導
  * (かつ index.html に <script src="js/freshness.js"> 自体が無かったため)、
  * 実際には一度も動いていなかった。今回まとめて配線した。
  */
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS  = 24 * HOUR_MS;
 
 const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' };
@@ -252,25 +253,33 @@ const FRESHNESS_EXPIRED_ATK_MULT = 0.9;
 const FRESHNESS_SPOILED_ATK_MULT = 0.75;
 
 // 9_食材別鮮度表 シートの「賞味期限の目安」「消費期限の目安」をそのままms換算
+// 2026/08/03 修正: 実測すると全クリアまで約5日ペースなのに対し、賞味期限が
+// 最短8時間〜最長7日と長すぎて、ほとんどの個体が腐る前にゲームが終わってしまう
+// (=食中毒システムの出番がほぼ無い)という問題があったため、時間軸を圧縮した。
+// 「現実の1日 ぶんの賞味期限 → ゲーム内では1時間」という統一倍率(24倍速)で
+// 変換しており、食品ごとの相対的な足の速さ(=現実の比率)はそのまま保っている。
 const FRESHNESS_TABLE = {
-  'チョコおばけ':         { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
-  'ホールケーキ王':       { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
-  'ドーナツリング':       { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
-  'いちごタルト姫':       { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
-  '抹茶ロール':           { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
-  'もりのぬし':           { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
-  '大福おばけ':           { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
-  'たい焼き忍者':         { bestBeforeMs: 1 * DAY_MS,  useByMs: 3 * DAY_MS },
-  'みたらし団子三兄弟':   { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
-  '羊羹将軍':             { bestBeforeMs: 7 * DAY_MS,  useByMs: 21 * DAY_MS },
-  'いちごスライム':       { bestBeforeMs: 8 * HOUR_MS, useByMs: 20 * HOUR_MS },
-  'パイナップル鎧武者':   { bestBeforeMs: 1 * DAY_MS,  useByMs: 3 * DAY_MS },
-  'ぶどう妖精トリオ':     { bestBeforeMs: 16 * HOUR_MS, useByMs: 36 * HOUR_MS },
-  'マスクメロン将軍':     { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
-  'カニマン':             { bestBeforeMs: 1 * DAY_MS,  useByMs: 3 * DAY_MS },
-  'ケガ二マン':           { bestBeforeMs: 4 * DAY_MS,  useByMs: 10 * DAY_MS },
+  'チョコおばけ':         { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'ホールケーキ王':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'ドーナツリング':       { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'いちごタルト姫':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  '抹茶ロール':           { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'もりのぬし':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  '大福おばけ':           { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'たい焼き忍者':         { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'みたらし団子三兄弟':   { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  '羊羹将軍':             { bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS }, // 元: 7日/21日
+  'いちごスライム':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'パイナップル鎧武者':   { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'ぶどう妖精トリオ':     { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'マスクメロン将軍':     { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'カニマン':             { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'ケガ二マン':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   // 水しぶきの分身・海の精霊(ステージ5)はそもそも捕獲不可のため未掲載(=鮮度対象外のまま)
 };
+
+/**
+ * 胃袋システム (2026/08/01 追加, 仕様書「11_胃袋システム」より)
 
 /**
  * 胃袋システム (2026/08/01 追加, 仕様書「11_胃袋システム」より)

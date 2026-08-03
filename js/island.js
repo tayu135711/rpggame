@@ -332,6 +332,7 @@ function updateIslandPlayer(dt) {
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
   updateItemShopProximity();
   updateDiamondShopProximity();
+  updateTakeoIdle(dt); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(タケオが待機アニメしなくなっていたバグの原因)
   updateTakeoProximity();
   updatePortIdle(dt);
   updatePortProximity();
@@ -576,6 +577,7 @@ function openIslandOverlay() {
   resetFieldAtmosphere();
   refreshItemShopLockVisual();
   refreshDiamondShopLockVisual();
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(音楽が切り替わらないバグの原因)
   const healed = healPartyFully();
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();

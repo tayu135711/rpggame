@@ -136,13 +136,23 @@ function getPlayerFighters() {
   return [TRAINER, ...party];
 }
 
+/**
+ * 戦闘中のレベルアップ演出用: このバトル中に発生したレベルアップをキャラごとに
+ * 集計しておくキュー (2026/08/03 追加)。同じキャラが1戦闘中に複数回レベルアップ・
+ * 経験値を得ても、キャラ1人につき1枚のカードにまとめて表示するための下準備。
+ * actuallyStartBattle() でバトル開始のたびにリセットする。
+ */
+let levelUpResultsQueue = [];
+
 /** 経験値獲得とレベルアップ処理 */
 function gainExp(fighter, amount) {
   if (!fighter.level || fighter.level >= MAX_LEVEL) return;
   // 食中毒システム (2026/08/01 追加): 発動中のステージはコイン・経験値が減る
   if (typeof window.foodPoisonRewardMult === 'number') amount = Math.round(amount * window.foodPoisonRewardMult);
   fighter.exp += amount;
-  
+
+  const startLevel = fighter.level;
+  let hpGrowTotal = 0, atkGrowTotal = 0;
   let leveledUp = false;
   while (fighter.exp >= calcNextExp(fighter.level) && fighter.level < MAX_LEVEL) {
     fighter.exp -= calcNextExp(fighter.level);
@@ -155,6 +165,8 @@ function gainExp(fighter, amount) {
     fighter.maxHp += hpGrow;
     fighter.atk += atkGrow;
     fighter.hp = fighter.maxHp; // レベルアップで全回復
+    hpGrowTotal += hpGrow;
+    atkGrowTotal += atkGrow;
   }
   
   if (leveledUp) {
@@ -163,11 +175,22 @@ function gainExp(fighter, amount) {
     if (typeof log === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
       log(`<span style="color:var(--gold); font-weight:bold;">${fighter.name} は レベル ${fighter.level} にあがった！</span>`);
     }
+    // レベルアップ演出画面に載せる集計エントリ (キャラ1人につき1件、無ければ新規作成)
+    let luEntry = levelUpResultsQueue.find(r => r.fighter === fighter);
+    if (!luEntry) {
+      luEntry = { fighter, startLevel, hpGrow: 0, atkGrow: 0, evolved: false, rarityUp: false, newRarity: null };
+      levelUpResultsQueue.push(luEntry);
+    }
+    luEntry.hpGrow += hpGrowTotal;
+    luEntry.atkGrow += atkGrowTotal;
+
     // 主人公のレアリティ成長
     if (fighter.isTrainer) {
       const targetRarity = Math.min(5, Math.floor(fighter.level / 20) + 1);
       if (targetRarity > fighter.rarity) {
         fighter.rarity = targetRarity;
+        luEntry.rarityUp = true;
+        luEntry.newRarity = fighter.rarity;
         showToast(`主人公のレアリティが星 ${fighter.rarity} にあがった！`);
       }
     }
@@ -184,6 +207,9 @@ function gainExp(fighter, amount) {
       fighter.hp     = fighter.maxHp;
       fighter._iconUrl = null; // 進化後の見た目でアイコンを作り直す
       refreshFieldFollowerModel(fighter);
+      luEntry.hpGrow  += hpBoost;
+      luEntry.atkGrow += atkBoost;
+      luEntry.evolved  = true;
 
       showToast(`✨ ${fighter.name} に しんかした！`);
       if (typeof SFX !== 'undefined') SFX.evolve();

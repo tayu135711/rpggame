@@ -616,8 +616,9 @@ html, body {
 .queued-chips {
   width: 30px; height:30px; border-radius:6px; display:flex; align-items:center; justify-content:center;
   font-weight:800; color:#fff; box-shadow: 2px 2px 0 var(--ink); border:2px solid var(--ink);
-  background: rgba(20,15,20,0.85);
+  background: rgba(20,15,20,0.85); overflow:hidden;
 }
+.queued-chips-icon { width: 26px; height: 26px; object-fit: contain; }
 
 #battle-queue-wrap {
   position: absolute;
@@ -644,9 +645,10 @@ html, body {
   align-items: center;
 }
 .queue-item {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   border: 2px solid var(--ink);
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -654,6 +656,12 @@ html, body {
   font-weight: 800;
   color: #fff;
   box-shadow: 1px 1px 0 var(--ink);
+  overflow: hidden;
+}
+.queue-item-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .queue-item.active {
   transform: scale(1.2);
@@ -1369,7 +1377,7 @@ html, body {
 /* =========================================================
    モーダル (ガチャ・パーティ)
 ========================================================= */
-#gacha-modal, #party-modal {
+#gacha-modal, #party-modal, #levelup-modal {
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -1380,11 +1388,68 @@ html, body {
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
 }
 
-#gacha-box, #party-box {
+#gacha-box, #party-box, #levelup-box {
   width: min(360px, 88vw);
   padding: 20px;
   text-align: center;
 }
+
+/* レベルアップ結果画面 (2026/08/03 追加) */
+#levelup-modal { z-index: 46; } /* バトル画面(z-index:30)より上に出す */
+#levelup-box { width: min(400px, 90vw); max-height: 82vh; display: flex; flex-direction: column; }
+#levelup-cards { overflow-y: auto; max-height: 56vh; margin-bottom: 14px; }
+.levelup-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.levelup-card-icon {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.levelup-card-body { flex: 1; min-width: 0; }
+.levelup-card-name { font-weight: 800; font-size: 13px; margin-bottom: 2px; }
+.levelup-card-lv { font-size: 13px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+.levelup-arrow { color: var(--plum); }
+.levelup-lv-new { color: var(--red); font-size: 15px; }
+.levelup-card-stats { font-size: 11px; opacity: 0.85; margin-bottom: 6px; }
+.levelup-expbar-outer {
+  width: 100%;
+  height: 8px;
+  background: rgba(0,0,0,0.12);
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.levelup-expbar-inner {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #e0a94a, var(--gold));
+  transition: width 0.9s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.levelup-badge {
+  display: inline-block;
+  margin-top: 6px;
+  margin-right: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 10px;
+  color: #fff;
+}
+.evolve-badge { background: var(--plum); }
+.rarity-badge { background: var(--gold); color: var(--ink); }
 
 .shop-item-row {
   display: flex;
@@ -1920,6 +1985,28 @@ html, body {
 }
 
 .item-row .btn:disabled { opacity: 0.4; }
+
+/* アイテムの対象(味方)選択リスト (2026/08/03 追加) */
+.item-target-row { justify-content: flex-start; }
+.item-target-icon {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.item-target-name { flex: 1; font-size: 11px; line-height: 1.4; }
+.item-target-hp { font-weight: 400; opacity: 0.75; font-size: 10px; }
+#btn-item-target-back {
+  width: 100%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  padding: 6px 10px;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
 
 #btn-item-close {
   width: 100%;

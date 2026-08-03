@@ -619,6 +619,96 @@ function buildSweetPotatoNPC() {
 }
 
 /**
+ * イカ商人 (2026/08/02 追加。ダイヤショップの売り子NPC)
+ * buildSweetPotatoNPC()と同じ「ちび体型」の作り方を踏襲しつつ、イカらしい縦長の外套膜(マント)と
+ * ヒレ・触腕で構成する。island.jsのupdateSquidMerchantIdle()がuserData.legL/legRを揺らして使う。
+ */
+function buildSquidMerchantNPC() {
+  const g = new THREE.Group();
+  const skin    = new THREE.MeshStandardMaterial({ color: 0xd87fd0, flatShading: true }); // 外套膜(桃紫)
+  const skinDk  = new THREE.MeshStandardMaterial({ color: 0xb85fc0, flatShading: true }); // 触腕(少し濃いめ)
+  const blush   = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 });
+  const bandana = new THREE.MeshStandardMaterial({ color: 0x3a6ab8, flatShading: true }); // 売り子らしいバンダナ
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  // 外套膜(イカの胴体+頭を兼ねる、縦長の卵型)
+  const mantle = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 14), skin);
+  mantle.scale.set(1, 1.25, 0.95);
+  mantle.position.y = 0.95;
+  mantle.castShadow = true;
+  g.add(mantle);
+
+  // 三角のヒレ(左右)
+  [-1, 1].forEach(side => {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), skin);
+    fin.position.set(side * 0.4, 1.15, 0);
+    fin.rotation.z = side * 1.1;
+    fin.rotation.y = Math.PI / 4;
+    g.add(fin);
+  });
+
+  // バンダナ(売り子らしさのワンポイント)
+  const bandanaMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.43, 0.43, 0.14, 14, 1, true, -Math.PI * 0.15, Math.PI * 1.3),
+    bandana
+  );
+  bandanaMesh.position.set(0, 1.28, 0);
+  g.add(bandanaMesh);
+
+  // 目 (大きくまん丸のキラキラ目)
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), eyeMat);
+    eye.position.set(ex, 1.0, 0.36);
+    g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.03, 1.03, 0.44);
+    g.add(hl1);
+  });
+
+  // ほっぺの赤み
+  [-0.28, 0.28].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), blush);
+    cheek.position.set(ex, 0.9, 0.36);
+    cheek.rotation.y = ex < 0 ? -0.5 : 0.5;
+    g.add(cheek);
+  });
+
+  // 口 (小さくにっこり)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.045, 0.012, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x6a3a5a })
+  );
+  mouth.position.set(0, 0.83, 0.4);
+  mouth.rotation.x = Math.PI;
+  g.add(mouth);
+
+  // 触腕(8本のうち代表6本。正面2本(legL/legR)はアイドルアニメで揺らす用に少し太めに)
+  const legL2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.5, 6), skinDk);
+  legL2.position.set(-0.18, 0.35, 0.08);
+  legL2.rotation.z = 0.15;
+  g.add(legL2);
+  const legR2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.5, 6), skinDk);
+  legR2.position.set(0.18, 0.35, 0.08);
+  legR2.rotation.z = -0.15;
+  g.add(legR2);
+
+  [[-0.3, 0.06], [0.3, 0.06], [-0.08, -0.15], [0.08, -0.15]].forEach(([x, z]) => {
+    const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.42, 6), skinDk);
+    tentacle.position.set(x, 0.32, z);
+    tentacle.rotation.z = x * 0.4;
+    g.add(tentacle);
+  });
+
+  g.userData.legL = legL2;
+  g.userData.legR = legR2;
+  g.userData.isSquidMerchant = true;
+  g.userData.walkPhase = 0;
+
+  return g;
+}
+
+/**
  * 歩行アニメーション更新 (毎フレーム呼び出す)
  * @param {THREE.Group} group
  * @param {number} dt - デルタ秒

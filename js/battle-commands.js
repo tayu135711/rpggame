@@ -392,7 +392,7 @@ function runBossVictorySequence(captured) {
         : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
     }
     // まず戦闘画面を閉じてボスの間を歩けるようにする (これをしないと宝箱を取りに行けない)
-    setTimeout(endBattle, 900);
+    setTimeout(() => showLevelUpResultsIfAny(endBattle), 900);
     // 金の宝箱があるときは、開けるまで長めに猶予をとる(取り忘れ防止)。
     scheduleBossReturn(chestSpawned ? 15000 : 1800);
     log('ステージクリア！');
@@ -434,7 +434,7 @@ function handleEnemyDefeated(e) {
   if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
-    setTimeout(endBattle, 900);
+    setTimeout(() => showLevelUpResultsIfAny(endBattle), 900);
   }
 }
 
@@ -534,7 +534,7 @@ async function executeCapture() {
       // ボスを捕獲した場合も「たおした」場合と同様にステージクリア扱いにする
       runBossVictorySequence(true);
     } else {
-      setTimeout(endBattle, 900);
+      setTimeout(() => showLevelUpResultsIfAny(endBattle), 900);
     }
   } else {
     log(`あ！ボールから ${e.type.name} が でてしまった…`);
@@ -573,6 +573,7 @@ function renderItemPanel() {
   const canUsePotion = consumables.potion > 0 && !!battleState;
   const hasFainted   = !!battleState && getAllFighters().some(f => f.hp <= 0);
   const canUseRevive = consumables.revive > 0 && !!battleState && hasFainted;
+  document.getElementById('item-panel-title').textContent = 'アイテム';
   itemPanelList.innerHTML = `
     <div class="item-row">
       <span>きずぐすり (のこり${consumables.potion}) HP+${POTION_HEAL}</span>
@@ -583,24 +584,65 @@ function renderItemPanel() {
       <button class="btn" id="btn-use-revive" ${canUseRevive ? '' : 'disabled'}>つかう</button>
     </div>`;
   const useBtn = document.getElementById('btn-use-potion');
-  if (useBtn) useBtn.addEventListener('click', usePotion);
+  if (useBtn) useBtn.addEventListener('click', () => openItemTargetSelect('potion'));
   const reviveBtn = document.getElementById('btn-use-revive');
-  if (reviveBtn) reviveBtn.addEventListener('click', useRevive);
+  if (reviveBtn) reviveBtn.addEventListener('click', () => openItemTargetSelect('revive'));
 }
 
-function usePotion() {
-  if (consumables.potion <= 0 || !battleState || !activeFighter) return;
-  consumables.potion--;
+/**
+ * アイテムを使う相手(味方)を選ばせる画面に切り替える。
+ * (2026/08/03 追加: これまでは「いちばんHPが減っている味方」「倒れている先頭の1人」に
+ *  自動選択されていたが、プレイヤーが任意の味方を指定できるようにした)
+ * きずぐすり(potion)は生きている味方、ふっかつのくすり(revive)は倒れている味方だけを候補にする。
+ */
+function openItemTargetSelect(kind) {
+  if (!battleState || !activeFighter) return;
+  const candidates = getAllFighters().filter(f => kind === 'revive' ? f.hp <= 0 : f.hp > 0);
+  if (candidates.length === 0) return;
+
+  document.getElementById('item-panel-title').textContent =
+    kind === 'revive' ? 'だれを ふっかつさせる？' : 'だれに つかう？';
+
+  itemPanelList.innerHTML = candidates.map((f, i) => {
+    const pct = Math.max(0, Math.round((f.hp / f.maxHp) * 100));
+    return `
+      <div class="item-row item-target-row">
+        <img class="item-target-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}">
+        <span class="item-target-name">${escapeHtml(f.name)}<br><span class="item-target-hp">HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)</span></span>
+        <button class="btn" data-idx="${i}">えらぶ</button>
+      </div>`;
+  }).join('') + `<button class="btn" id="btn-item-target-back">もどる</button>`;
+
+  itemPanelList.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => confirmItemTarget(kind, candidates[Number(btn.dataset.idx)]));
+  });
+  const backBtn = document.getElementById('btn-item-target-back');
+  if (backBtn) backBtn.addEventListener('click', renderItemPanel);
+}
+
+/** 対象の味方が決まったら、実際にアイテムを消費して行動をキューに入れる */
+function confirmItemTarget(kind, target) {
+  if (!target || !battleState || !activeFighter) return;
   itemPanel.style.display = 'none';
-  queueAction(activeFighter, () => performPotionHeal());
+  if (kind === 'potion') {
+    if (consumables.potion <= 0) return;
+    consumables.potion--;
+    queueAction(activeFighter, () => performPotionHeal(target));
+  } else {
+    if (consumables.revive <= 0) return;
+    consumables.revive--;
+    queueAction(activeFighter, () => performReviveHeal(target));
+  }
 }
 
-/** きずぐすりの効果を実行する (対象は実行時点でいちばんHPが減っている味方) */
-async function performPotionHeal() {
-  const alive = getAllFighters().filter(f => f.hp > 0);
-  if (alive.length === 0) return;
-
-  const target = alive.reduce((a, b) => (a.hp / a.maxHp <= b.hp / b.maxHp ? a : b));
+/** きずぐすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
+async function performPotionHeal(target) {
+  // 念のためのフォールバック: 対象が渡されなかった/既に戦闘不能になっていた場合は自動選択する
+  if (!target || target.hp <= 0) {
+    const alive = getAllFighters().filter(f => f.hp > 0);
+    if (alive.length === 0) return;
+    target = alive.reduce((a, b) => (a.hp / a.maxHp <= b.hp / b.maxHp ? a : b));
+  }
   target.hp = Math.min(target.maxHp, target.hp + POTION_HEAL);
 
   showAllyModel(target, true);
@@ -611,24 +653,19 @@ async function performPotionHeal() {
   await wait(500);
 }
 
-function useRevive() {
-  if (consumables.revive <= 0 || !battleState || !activeFighter) return;
-  if (!getAllFighters().some(f => f.hp <= 0)) return; // 倒れている仲間がいない時は使えない
-  consumables.revive--;
-  itemPanel.style.display = 'none';
-  queueAction(activeFighter, () => performReviveHeal());
-}
+/** ふっかつのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
+async function performReviveHeal(target) {
+  // 念のためのフォールバック: 対象が渡されなかった/既に他の手段で復活していた場合は自動選択する
+  if (!target || target.hp > 0) {
+    target = getAllFighters().find(f => f.hp <= 0);
+  }
+  if (!target) return;
 
-/** ふっかつのくすりの効果を実行する (対象は倒れている仲間のうち先頭の1人) */
-async function performReviveHeal() {
-  const fainted = getAllFighters().find(f => f.hp <= 0);
-  if (!fainted) return;
+  target.hp = Math.max(1, Math.round(target.maxHp * REVIVE_HEAL_PCT));
 
-  fainted.hp = Math.max(1, Math.round(fainted.maxHp * REVIVE_HEAL_PCT));
-
-  showAllyModel(fainted, true);
+  showAllyModel(target, true);
   setBattleCameraMode('action');
-  showDamagePopup(fainted.hp, false, true, 'ally');
+  showDamagePopup(target.hp, false, true, 'ally');
   updateAllyHpList();
 
   if (typeof SFX !== 'undefined') SFX.levelUp(); // 復活の華やかさを既存のレベルアップ音で代用

@@ -176,6 +176,9 @@ function animate() {
 
   const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
   const shopVisible   = document.getElementById('shop-screen')?.style.display === 'block';
+  // 2026/08/02 修正: ダイヤショップ画面がこの分岐に登録されておらず、開いても何も描画されない
+  // (真っ暗な画面になる)バグがあったため追加。
+  const diamondShopVisible = document.getElementById('diamond-shop-screen')?.style.display === 'block';
   if (islandVisible) {
     // 島マップ
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
@@ -185,6 +188,11 @@ function animate() {
     // どうぐや (2026/07/27 追加: 画面遷移した専用シーン)
     if (typeof window.updateSweetPotatoIdle === 'function') window.updateSweetPotatoIdle(dt);
     window.shopRenderer?.render(window.shopScene, window.shopCamera);
+
+  } else if (diamondShopVisible) {
+    // ダイヤショップ (2026/08/02 追加: どうぐやと同じ構造の専用シーン)
+    if (typeof window.updateSquidMerchantIdle === 'function') window.updateSquidMerchantIdle(dt);
+    window.diamondShopRenderer?.render(window.diamondShopScene, window.diamondShopCamera);
 
   } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)) {
     // ゲート/宝箱/会話/ステージ選択画面の表示中は操作を止める(演出・カメラはそのまま)

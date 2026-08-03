@@ -246,6 +246,28 @@ function updateTakeoProximity() {
   if (performance.now() < takeoCooldownUntil) return;
   takeoCooldownUntil = performance.now() + 800;
 
+  // 2026/08/02 追加(2026/08/03 復元): 魚を持っている場合は、話しかけると自動的に1匹渡す(好感度が貯まる)
+  if (typeof fishCount !== 'undefined' && fishCount > 0 && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
+    fishCount -= 1;
+    takeoAffinity = (typeof takeoAffinity === 'number' ? takeoAffinity : 0) + 1;
+    window.fishCount = fishCount;
+
+    if (takeoAffinity >= TAKEO_RECRUIT_FISH_THRESHOLD) {
+      takeoRecruited = true;
+      if (typeof recruitTakeoPermanently === 'function') recruitTakeoPermanently();
+      if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.takeoRecruited) {
+        showDialogue(STORY.takeoRecruited);
+      }
+      if (typeof saveGame === 'function') saveGame(false);
+      return;
+    }
+    if (typeof showDialogue === 'function' && typeof getTakeoFishGiftLines === 'function') {
+      showDialogue(getTakeoFishGiftLines(takeoAffinity));
+    }
+    if (typeof saveGame === 'function') saveGame(false);
+    return;
+  }
+
   if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
     showDialogue(getTakeoLines());
   }
@@ -259,6 +281,122 @@ function updatePortIdle(dt) {
   if (!boat) return;
   boat.position.y = Math.sin(portIdleTime * 1.3 + boat.userData.bobPhase) * 0.06;
   boat.rotation.z = Math.sin(portIdleTime * 0.9 + boat.userData.bobPhase) * 0.035;
+}
+
+/* ---------------------------------------------------------
+   釣り場 (2026/08/02 追加、2026/08/03 復元。15シート/6シート ステージ6関連の先行実装)
+   釣った魚はタケオに渡すと好感度が貯まり、しきい値でタケオが恒久的な仲間になる。
+   魚は捕獲した仲間モンスターとは別物として扱う(FRESHNESS_TABLE対象外=腐らない)ため、
+   「焼けば安全」のような食中毒システムの回避ルートにはならない。
+--------------------------------------------------------- */
+let fishCount     = 0;
+let takeoAffinity = 0;
+let takeoRecruited = false;
+window.fishCount = fishCount; // (デバッグ確認用。実体はlet変数を直接参照する)
+
+/** 釣り場の目印(常時表示のビルボード。値引きシールと同じCanvasテクスチャ方式) */
+function buildFishingSpotMarker() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '96px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🎣', 64, 68);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  marker.scale.set(1.0, 1.0, 1);
+  return marker;
+}
+
+const FISHING_POS = { x: -6.0, z: 5.5 }; // ダイヤショップ(-4.3,-4.2)・タケオ(-2.2,4.8)から十分離した位置
+const fishingSpotMarker = buildFishingSpotMarker();
+fishingSpotMarker.position.set(FISHING_POS.x, 1.4, FISHING_POS.z);
+islandScene.add(fishingSpotMarker);
+
+let fishingIdleTime = 0;
+/** 釣り場マーカーのぷかぷか浮くアニメ */
+function updateFishingIdle(dt) {
+  fishingIdleTime += dt;
+  fishingSpotMarker.position.y = 1.4 + Math.sin(fishingIdleTime * 1.4) * 0.08;
+}
+
+// 'idle' (何もしていない) → 'waiting' (竿を投げて待機中) → 'bite' (食いついた、合わせ待ち)
+let fishingState        = 'idle';
+let fishingCooldownUntil = 0;
+let fishingInteractKeyWasDown = false;
+const fishingTalkHintEl = document.getElementById('fishing-talk-hint');
+
+function startFishing() {
+  if (fishingState !== 'idle') return;
+  fishingState = 'waiting';
+  showToast('つりざおを なげた……');
+  const waitMs = 1200 + Math.random() * 1800; // アタリが来るまでの時間(ランダム)
+  setTimeout(() => {
+    if (fishingState !== 'waiting') return; // 途中でリセットされていたら何もしない
+    fishingState = 'bite';
+    showToast('！！ なにか かかった！ Zで あわせろ！', { suspense: true, duration: 900 });
+    setTimeout(() => {
+      if (fishingState === 'bite') {
+        fishingState = 'idle';
+        showToast('……にげられた');
+      }
+    }, 750); // 合わせ猶予(この間にZを押さないと逃げられる)
+  }, waitMs);
+}
+
+/** 釣り成功時: 魚を1匹獲得する */
+function landFish() {
+  fishingState = 'idle';
+  fishCount += 1;
+  window.fishCount = fishCount;
+  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  showToast(`<span style="color:var(--green);">魚を つった！(のこり ${fishCount}ひき たずさえている)</span>`);
+  fishingCooldownUntil = performance.now() + 900;
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/**
+ * 釣り場の近接判定+入力処理。updateTakeoProximity()と同じ設計(距離+向き+エッジ検出)。
+ * 「あわせ」の瞬間は逃げられたタイミングとシビアに競合するため、必ず釣り場の近くにいる時だけ反応する。
+ */
+function updateFishingProximity() {
+  const dist = Math.hypot(
+    islandPlayer.position.x - FISHING_POS.x,
+    islandPlayer.position.z - FISHING_POS.z
+  );
+  const near = dist <= 1.9 && isFacingTarget(FISHING_POS);
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    if (fishingTalkHintEl) fishingTalkHintEl.style.display = 'none';
+    fishingInteractKeyWasDown = keyDown;
+    return;
+  }
+
+  const justPressed = keyDown && !fishingInteractKeyWasDown;
+  fishingInteractKeyWasDown = keyDown;
+
+  // ヒント表示: 「あわせ」待ち中(bite)は"!"を強調、それ以外は通常のヒント
+  if (fishingTalkHintEl) {
+    fishingTalkHintEl.style.display = (near && fishingState !== 'waiting') ? 'block' : 'none';
+    fishingTalkHintEl.textContent = (fishingState === 'bite') ? '！ Zで あわせろ！' : 'Z / Enter / Space で つりを する';
+  }
+
+  if (!near || !justPressed) return;
+
+  if (fishingState === 'bite') {
+    landFish();
+    return;
+  }
+  if (fishingState === 'idle') {
+    if (performance.now() < fishingCooldownUntil) return;
+    startFishing();
+  }
 }
 
 /* ---------------------------------------------------------
@@ -334,6 +472,8 @@ function updateIslandPlayer(dt) {
   updateDiamondShopProximity();
   updateTakeoIdle(dt); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(タケオが待機アニメしなくなっていたバグの原因)
   updateTakeoProximity();
+  updateFishingIdle(dt);
+  updateFishingProximity();
   updatePortIdle(dt);
   updatePortProximity();
 

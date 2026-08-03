@@ -185,7 +185,7 @@ function setupStage1Floor2() {
       const key = `${r},${c}`;
       if (usedCells.has(key)) continue;
       usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 5]);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 4]); // 2026/08/03 修正: [0,2,5]だと自然属性の「もりのぬし」がケーキ島に混ざってしまう誤りだったため、ケーキ系の「抹茶ロール」(4)に修正
       spawned++;
     }
 

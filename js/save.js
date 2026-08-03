@@ -49,7 +49,14 @@ function serializeMonster(f) {
  * @returns {object|null}
  */
 function deserializeMonster(data, findEquip) {
-  const type = ENEMY_TYPES.find(t => t.name === data.typeName);
+  // 2026/08/02 追加、2026/08/03 復元: タケオ(恒久仲間化した場合)はENEMY_TYPESに登録されていない
+  // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
+  // 状態でセーブ→リロードすると型が見つからず消えてしまう。
+  const isTakeo = data.typeName === 'タケオ';
+  const type = isTakeo
+    ? { name: 'タケオ', evolvedName: 'タケオ', color: 0xffffff, element: 'light',
+        build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel }
+    : ENEMY_TYPES.find(t => t.name === data.typeName);
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
 
   const f = {
@@ -64,11 +71,13 @@ function deserializeMonster(data, findEquip) {
     exp:     data.exp,
     rarity:  data.rarity,
     evolved: !!data.evolved,
+    isTakeoAlly: isTakeo, // 識別用フラグ
     // MP (2026/07/27 追加。旧セーブデータには無いのでフォールバックする)
     mp:      (typeof data.mp === 'number') ? data.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     maxMp:   (typeof data.maxMp === 'number') ? data.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     equips:  { 頭: null, 服: null, 足: null },
     // 鮮度システム (2026/08/01 追加): 旧セーブには無いので 0(=新鮮) にフォールバック
+    // タケオはFRESHNESS_TABLE未登録なのでどのみち鮮度の対象外になる(腐らない)
     freshnessElapsedMs: (typeof data.freshnessElapsedMs === 'number') ? data.freshnessElapsedMs : 0,
     lastFreshnessTick: Date.now(),
   };
@@ -112,6 +121,11 @@ function buildSaveData() {
     pendingFoodPoisons: (typeof pendingFoodPoisons !== 'undefined')
       ? pendingFoodPoisons.map(p => ({ severityKey: p.severityKey, delayRemaining: p.delayRemaining, name: p.name || null }))
       : [],
+
+    // 2026/08/02 追加、2026/08/03 復元: 釣り→タケオ好感度システム
+    fishCount:      (typeof fishCount === 'number') ? fishCount : 0,
+    takeoAffinity:  (typeof takeoAffinity === 'number') ? takeoAffinity : 0,
+    takeoRecruited: (typeof takeoRecruited === 'boolean') ? takeoRecruited : false,
   };
 }
 
@@ -244,6 +258,12 @@ function loadGame(showMsg = true) {
       name: p.name || null,
     }));
   }
+
+  // --- 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元) ---
+  if (typeof fishCount !== 'undefined') fishCount = (typeof data.fishCount === 'number') ? data.fishCount : 0;
+  if (typeof takeoAffinity !== 'undefined') takeoAffinity = (typeof data.takeoAffinity === 'number') ? data.takeoAffinity : 0;
+  if (typeof takeoRecruited !== 'undefined') takeoRecruited = !!data.takeoRecruited;
+  window.fishCount = (typeof fishCount !== 'undefined') ? fishCount : 0;
 
   updateCurrencyUI();
   updatePartyPanel();

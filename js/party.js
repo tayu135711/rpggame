@@ -21,6 +21,43 @@ const TRAINER = {
   maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
 };
 
+/**
+ * タケオを恒久的な仲間として party に加える (2026/08/02 追加、2026/08/03 復元)
+ * buildTakeoGuestFighter()(ステージ4ゲスト参戦用の一時メンバー)と同じ、パーティ平均に
+ * 合わせたステータス計算を流用するが、isGuestNPCは付けない(自動攻撃ではなく普通に操作できるように)。
+ * タケオはFRESHNESS_TABLEに登録されていないため、この時点でも鮮度・食中毒システムの対象外のまま
+ * = 「腐らない」がそのまま彼の個性として活きる。
+ */
+function recruitTakeoPermanently() {
+  const fighters = [TRAINER, ...party];
+  const avgLevel = Math.max(1, Math.round(fighters.reduce((s, f) => s + (f.level || 1), 0) / fighters.length));
+  const avgMaxHp = Math.max(20, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));
+  const avgAtk   = Math.max(3, Math.round(fighters.reduce((s, f) => s + f.atk, 0) / fighters.length));
+  const fighter = {
+    name: 'タケオ',
+    isTrainer: false,
+    isTakeoAlly: true, // 識別用フラグ(セーブ/表示などで区別したい時のため)
+    element: 'light',
+    typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },
+    level: avgLevel,
+    exp: 0,
+    hp: avgMaxHp, maxHp: avgMaxHp,
+    atk: avgAtk,
+    rarity: 1,
+    equips: { 頭: null, 服: null, 足: null },
+    mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+  };
+  if (party.length < MAX_PARTY) {
+    party.push(fighter);
+  } else if (typeof box !== 'undefined') {
+    // パーティが満員なら、いったんボックス(冷蔵庫)へ。タケオは腐らないので保管しておいても問題ない
+    box.push(fighter);
+  }
+  return fighter;
+}
+window.recruitTakeoPermanently = recruitTakeoPermanently;
+
 /** 捕獲した仲間のリスト (最大 MAX_PARTY 体) */
 const party = [];
 

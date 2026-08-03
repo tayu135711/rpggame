@@ -348,7 +348,31 @@ const STORY = {
     [{ name: 'タケオ', text: '……お前になら、話してもいいかもしれんな。いや……まだ早いか。' }],
     [{ name: 'タケオ', text: '海の底には、まだ誰も知らんことが 眠っておるものだ。' }],
   ],
+
+  // 2026/08/02 追加、2026/08/03 復元: 釣った魚をタケオに渡した時の反応(好感度が上がるほどセリフが変わる)
+  takeoFishGiftEarly: [
+    { name: 'タケオ', text: 'お、魚か！ありがとよ。……お前、なかなか見所あるな。' },
+  ],
+  takeoFishGiftMid: [
+    { name: 'タケオ', text: 'また持ってきてくれたのか。……わしも、あげ甲斐があるってもんよ。' },
+  ],
+  takeoFishGiftLate: [
+    { name: 'タケオ', text: '……何度も何度も、律儀なやつだ。悪い気はせんな。' },
+  ],
+  // タケオが恒久的な仲間になる瞬間の会話
+  takeoRecruited: [
+    { name: 'タケオ', text: '……決めた。お前についていくとするか。' },
+    { name: 'タケオ', text: '海のことなら わしに任せろ。荒れた海の読み方も、腐った魚の見分け方もな。' },
+    { name: 'システム', text: 'タケオが なかまに くわわった！' },
+  ],
 };
+
+/** 魚をタケオに渡した時の会話行を、好感度(渡した回数)に応じて返す (2026/08/02 追加、2026/08/03 復元) */
+function getTakeoFishGiftLines(affinity) {
+  if (affinity <= 2) return STORY.takeoFishGiftEarly;
+  if (affinity <= 4) return STORY.takeoFishGiftMid;
+  return STORY.takeoFishGiftLate;
+}
 
 /** 配列からランダムに1つ選ぶ */
 function pickRandomStoryLine(arr) {

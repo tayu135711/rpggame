@@ -1769,6 +1769,41 @@ function nextActor() {
   updateCommandUI();
 }
 
+/* ---------------------------------------------------------
+   ダイヤショップの在庫アイテムをその場で使うか確認するダイアログ
+   (2026/08/02 追加。捕獲保険・敗北救済の両方で共用する汎用パーツ)
+--------------------------------------------------------- */
+const diamondConfirmPanelEl = document.getElementById('diamond-confirm-panel');
+const diamondConfirmTitleEl = document.getElementById('diamond-confirm-title');
+const diamondConfirmDescEl  = document.getElementById('diamond-confirm-desc');
+const btnDiamondConfirmYes  = document.getElementById('btn-diamond-confirm-yes');
+const btnDiamondConfirmNo   = document.getElementById('btn-diamond-confirm-no');
+let diamondConfirmResolve = null;
+
+function confirmDiamondPrompt(title, desc) {
+  return new Promise(resolve => {
+    diamondConfirmResolve = resolve;
+    if (diamondConfirmTitleEl) diamondConfirmTitleEl.textContent = title;
+    if (diamondConfirmDescEl)  diamondConfirmDescEl.textContent  = desc;
+    if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'block';
+  });
+}
+if (btnDiamondConfirmYes) {
+  btnDiamondConfirmYes.addEventListener('click', () => {
+    if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'none';
+    const r = diamondConfirmResolve; diamondConfirmResolve = null;
+    if (r) r(true);
+  });
+}
+if (btnDiamondConfirmNo) {
+  btnDiamondConfirmNo.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined') SFX.cancel();
+    if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'none';
+    const r = diamondConfirmResolve; diamondConfirmResolve = null;
+    if (r) r(false);
+  });
+}
+
 function endBattle() {
   overlay.style.display = 'none';
   itemPanel.style.display = 'none';
@@ -2318,6 +2353,14 @@ function unlockNextStageAndSave() {
   const nextStage = STAGES.find(st => st.no === currentStageNo + 1);
   if (nextStage && !nextStage.unlocked) {
     nextStage.unlocked = true;
+    // 2026/08/02 追加: ダイヤは「1ステージにつき1個、初回クリア時のみ」入手できる方式に変更。
+    // このif内は「そのステージを初めてクリアした瞬間」にしか通らないため、ここで付与すれば
+    // 周回プレイでダイヤを無限に稼げてしまう問題を避けられる
+    if (typeof diamonds !== 'undefined') {
+      diamonds += 1;
+      if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+      showToast('はじめてクリア！ ダイヤ+1');
+    }
   }
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -2453,7 +2496,14 @@ async function executeCapture() {
     log(`やった！ ${e.type.name} をつかまえた！`);
     if (typeof SFX !== 'undefined') SFX.captureSuccess();
 
-    const rolledRarity = rollRarity();
+    // 2026/08/02 追加: フィールドで「値引きシール」がついていた個体は、
+    // 捕獲成功時にレアリティが星5(最高)で確定する(通常のrollRarity()を使わない)
+    const rolledRarity = e.isDiscountSticker
+      ? rollRarityWithFloor(5)
+      : rollRarity();
+    if (e.isDiscountSticker) {
+      log(`値引きシールの個体だった……！ まさかの掘り出し物、星5確定だ！`);
+    }
     const captured = {
       name:    e.type.name,
       color:   e.type.color,
@@ -2513,13 +2563,32 @@ async function executeCapture() {
     log(`あ！ボールから ${e.type.name} が でてしまった…`);
     if (typeof SFX !== 'undefined') SFX.captureFail();
     await wait(300);
+
+    // ダイヤショップ枠2「もういっかい!」(捕獲保険。2026/08/02 追加): 所持していれば、
+    // 捕獲失敗の直後に確認したうえで、ダイヤ1個分の在庫を消費してその場で成功に変えられる
+    if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
+      const useInsurance = await confirmDiamondPrompt(
+        'もういっかい！を つかいますか？',
+        `捕獲を成功あつかいにできます (のこり${consumables.catchInsurance}こ)`
+      );
+      if (useInsurance && battleState) {
+        consumables.catchInsurance--;
+        log('「もういっかい！」を つかった！もう一度 なげなおす…');
+        captureUsesLeft = Math.min(
+          (typeof MAX_CAPTURE_USES !== 'undefined' ? MAX_CAPTURE_USES : captureUsesLeft + 1),
+          captureUsesLeft + 1
+        ); // 保険を使った分は「つかまえる」の残り回数を消費しなかったことにする
+        updateCommandUI();
+        await executeCapture();
+      }
+    }
   }
 }
 
 /* ---------------------------------------------------------
    アイテム (きずぐすり) — シンプルな回復アイテム。所持数はセッション内のみ保持。
 --------------------------------------------------------- */
-let consumables = { potion: 3, revive: 1 };
+let consumables = { potion: 3, revive: 1, catchInsurance: 0 };
 const POTION_HEAL      = 40;
 const REVIVE_HEAL_PCT  = 0.5; // ふっかつのくすりで戻るHPの割合(最大HPの50%)
 

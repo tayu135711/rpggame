@@ -132,6 +132,7 @@ function performEat(index) {
   // 実際に食中毒が発動するかどうかの抽選(rollFoodPoisonSecretly)には一切影響しない。
   const freshnessStatus = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
   const isSuspicious = freshnessStatus !== FRESHNESS_STATUS.FRESH;
+  const fighterName = fighter.name;
 
   // 食中毒判定は「食べた瞬間」に内部で確定させる(結果は見せない)
   rollFoodPoisonSecretly(fighter);
@@ -147,17 +148,26 @@ function performEat(index) {
 
   if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
 
-  if (isSuspicious) {
-    // showToast() は1件しか表示できない(キューなし)ので、先に前兆トーストを見せてから
-    // 少し間を置いて通常の「食べた」トーストに差し替える。
-    showToast('……なんだか ちょっと へんな においが した きがする……');
-    clearTimeout(performEat._toastTimer);
-    performEat._toastTimer = setTimeout(() => {
-      showToast(`${fighter.name}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
-    }, 900);
-  } else {
-    showToast(`${fighter.name}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
-  }
+  // 2026/08/02 追加(仕様書11シート item13): そうびガチャの「溜めてから結果表示」を「食べる」にも流用。
+  // 「むしゃむしゃ……」で一拍(溜め)を作ってから、そうびガチャのレアリティ色分けと同じ発想で
+  // 安全(緑)/不穏(黄・赤)を色で出し分ける。抽選そのものへの影響は一切ない、見た目だけの演出。
+  showToast('むしゃむしゃ……', { suspense: true, duration: 700 });
+
+  clearTimeout(performEat._revealTimer);
+  performEat._revealTimer = setTimeout(() => {
+    if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+
+    if (isSuspicious) {
+      const warnColor = (freshnessStatus === FRESHNESS_STATUS.SPOILED) ? 'var(--red)' : '#e0a83a';
+      showToast(`<span style="color:${warnColor};">……なんだか ちょっと へんな においが した きがする……</span>`);
+      clearTimeout(performEat._toastTimer);
+      performEat._toastTimer = setTimeout(() => {
+        showToast(`${fighterName}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
+      }, 900);
+    } else {
+      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>`);
+    }
+  }, 700);
 
   if (typeof renderBoxRoster === 'function') renderBoxRoster();
   if (typeof saveGame === 'function') saveGame(false);

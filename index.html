@@ -397,6 +397,9 @@
 
 <div id="toast"></div>
 
+<!-- 2026/08/02 追加: 漂着オープニング演出用の黒フェード (15シート No.4) -->
+<div id="opening-fade" class="hidden"></div>
+
 <!-- ========================================================
      スマホ向け移動ボタン (2026/07/26 追加)
      タッチ端末(pointer:coarse)でのみ表示。フィールド探索中のみ有効。
@@ -417,16 +420,22 @@
 <!-- ========================================================
      JavaScript (読み込み順に注意)
      1. Three.js (外部ライブラリ)
-     2. config.js     … 定数・ステージ定義
-     2.5 audio.js     … 効果音/BGM (依存なしなのでどこでも良いが早めに)
-     2.6 story.js     … 会話エンジン・ストーリーテキスト
-     3. models.js     … 3Dモデル生成 + ENEMY_TYPES
-     4. maze.js       … 迷路生成・ステージセットアップ
-     5. party.js      … パーティ管理・追従
-     6. island.js     … 島シーン・ガチャ・通貨 (scene は main.js より先に必要なためDOMは参照するが、sceneはmain.jsで初期化後に使用)
-     7. save.js       … セーブ/ロード (localStorage)
-     8. battle.js     … バトルシステム
-     9. main.js       … メインシーン初期化・プレイヤー・ループ・タイトル画面
+     2. config.js         … 定数・ステージ定義
+     2.5 audio.js         … 効果音/BGM (依存なしなのでどこでも良いが早めに)
+     2.6 story.js         … 会話エンジン・ストーリーテキスト
+     3. models.js         … 3Dモデル生成 + ENEMY_TYPES
+     4. maze-render.js    … 迷路: テクスチャ・松明・座標変換・ミニマップ         ┐
+     4. maze-generate.js  … 迷路: 生成アルゴリズム・壁・宝箱・回復地点・敵スポーン │ 旧 maze.js
+     4. maze-stage1.js〜5.js … ステージ1〜5個別レイアウト                        ┘ (2026/08/03 分割)
+     5. party.js          … パーティ管理・追従
+     6. island.js         … 島シーン・ガチャ・通貨 (scene は main.js より先に必要なためDOMは参照するが、sceneはmain.jsで初期化後に使用)
+     7. save.js           … セーブ/ロード (localStorage)
+     8. battle-scene.js   … バトル: 3Dシーン初期化・敵配置・基本エフェクト        ┐
+     8. battle-camera.js  … バトル: カメラワーク                                  │
+     8. battle-effects.js … バトル: 属性エフェクト・入場演出・攻撃モーション       │ 旧 battle.js
+     8. battle-ui.js      … バトル: UIヘルパー・開始/終了・敵の反撃              │ (2026/08/03 分割)
+     8. battle-commands.js… バトル: コマンド実行(こうげき/つかまえる/アイテム/にげる) ┘
+     9. main.js           … メインシーン初期化・プレイヤー・ループ・タイトル画面
 ======================================================== -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <!-- ポストプロセス(ブルーム)用アドオン -->
@@ -440,13 +449,23 @@
 <script src="js/audio.js"></script>
 <script src="js/story.js"></script>
 <script src="js/models.js"></script>
-<script src="js/maze.js"></script>
+<script src="js/maze-render.js"></script>
+<script src="js/maze-generate.js"></script>
+<script src="js/maze-stage1.js"></script>
+<script src="js/maze-stage2.js"></script>
+<script src="js/maze-stage3.js"></script>
+<script src="js/maze-stage4.js"></script>
+<script src="js/maze-stage5.js"></script>
 <script src="js/party.js"></script>
 <script src="js/freshness.js"></script>
 <script src="js/stomach.js"></script>
 <script src="js/island.js"></script>
 <script src="js/save.js"></script>
-<script src="js/battle.js"></script>
+<script src="js/battle-scene.js"></script>
+<script src="js/battle-camera.js"></script>
+<script src="js/battle-effects.js"></script>
+<script src="js/battle-ui.js"></script>
+<script src="js/battle-commands.js"></script>
 <script src="js/main.js"></script>
 
 <!-- PWA: Service Worker登録 (2026/07/26 追加。file://で直接開いた場合は登録できないので握りつぶす) -->

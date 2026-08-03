@@ -1572,6 +1572,27 @@ html, body {
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.3);
 }
 
+/* 2026/08/02 追加: 「食べる」ガチャ演出の「溜め」中に使う軽いパルス */
+@keyframes toast-suspense-pulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50%      { transform: translateX(-50%) scale(1.07); }
+}
+#toast.suspense {
+  animation: toast-suspense-pulse 0.35s ease-in-out infinite;
+}
+
+/* 2026/08/02 追加: 漂着オープニング演出用の黒フェード(15シート No.4) */
+#opening-fade {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: 9999;
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 1.4s ease;
+}
+#opening-fade.hidden { opacity: 0; }
+
 /* =========================================================
    演出: ダメージポップアップ
 ========================================================= */

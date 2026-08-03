@@ -1,7 +1,7 @@
 /* =========================================================
    main.js — メインシーン初期化・プレイヤー制御・メインループ
    依存: 全JSファイル
-   読み込み順: config.js → models.js → maze.js → party.js → island.js → battle.js → main.js
+   読み込み順: config.js → models.js → maze-*.js → party.js → island.js → battle-*.js → main.js
 ========================================================= */
 
 /* ---------------------------------------------------------
@@ -549,10 +549,16 @@ if (btnTitleNew) {
     if (typeof deleteSave === 'function') deleteSave();
     if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
     closeTitleScreen();
-    if (typeof openIslandOverlay === 'function') openIslandOverlay();
-    // オープニングの会話 (2026/07/26 追加)
-    if (typeof showDialogue === 'function' && STORY.opening) {
-      setTimeout(() => showDialogue(STORY.opening), 400);
+    // 2026/08/02 修正: 以前は島のフルUIが先に表示されてから会話が後からかぶる順序になっており、
+    // 「なぜもう島にいるのか」の文脈がないまま拠点画面を見せてしまっていた。
+    // 漂着カットシーン(黒画面→嵐→パン→会話→UIフェードイン)を経由するように変更。
+    if (typeof playArrivalCutscene === 'function') {
+      playArrivalCutscene();
+    } else if (typeof openIslandOverlay === 'function') {
+      openIslandOverlay();
+      if (typeof showDialogue === 'function' && STORY.opening) {
+        setTimeout(() => showDialogue(STORY.opening), 400);
+      }
     }
   });
 }

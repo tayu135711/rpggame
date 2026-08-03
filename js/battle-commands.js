@@ -1,0 +1,706 @@
+/* =========================================================
+   battle-commands.js — バトル: コマンド実行(通常こうげき/属性こうげき/つかまえる/アイテム/にげる)
+   (旧 battle.js を分割 / 2026/08/03 リファクタ)
+   内容: ラウンド進行・ターンキュー, 各コマンドの実行処理, 捕獲処理,
+        アイテム(きずぐすり等), にげるコマンド
+   依存: battle-scene.js, battle-camera.js, battle-effects.js, battle-ui.js
+   読み込み順: ... → battle-ui.js → battle-commands.js → main.js
+========================================================= */
+
+/* ---------------------------------------------------------
+   コマンドの実行 (通常こうげき / 属性こうげき / つかまえる)
+--------------------------------------------------------- */
+btnNormalAtk.addEventListener('click', () => {
+  if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
+  // 2026/07/26 修正: activeFighterは後で(ラウンド実行時に)別のキャラや
+  // nullに変わってしまう共有変数なので、クロージャの中でそのまま参照すると
+  // 実行タイミングによってはnullを読んでクラッシュする。ローカル変数に
+  // 値を退避してから使うことで、選んだ瞬間のキャラを確実に保持する。
+  const fighter = activeFighter;
+  queueAction(fighter, () => executeSingleAttack(fighter, null));
+});
+
+// 総攻撃: 自分 + まだ行動していない仲間全員をまとめて1回の行動として行動キューに積む
+// (2026/08/01 追加、2026/08/02 修正)。
+// 修正前は「全員ぶんの通常こうげきを1人ずつ順番に」pendingActionsへ積んでいたため、
+// resolveRound()側の素早さ順ソートで他の行動(敵の反撃など)と混ざり合ってしまい、
+// 見た目上バラバラに攻撃しているように見えていた。executeAllOutAttack()という
+// 専用関数を新設し、全員のモーションを同時発火・ダメージも合算して「1回のヒット」
+// として演出するpendingActionsのエントリを1つだけ積むように変更した。
+if (btnAllOut) {
+  btnAllOut.addEventListener('click', () => {
+    if (!battleState || btnAllOut.disabled || !activeFighter) return;
+    const fightersToAct = [activeFighter, ...turnQueue];
+    turnQueue = [];
+    setActionButtons(false);
+    pendingActions.push({
+      fighter: fightersToAct[0],
+      speed: Math.max(...fightersToAct.map(f => getSpeed(f))),
+      run: () => executeAllOutAttack(fightersToAct),
+    });
+    queuedFighters.push(fightersToAct[0]);
+    log('パーティ そうこうげき！');
+    nextActor();
+  });
+}
+
+/**
+ * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
+ * ダメージも合算して1回のヒットとして演出する。
+ * カメラは1人ずつ寄る演出をやめ、パーティ全体が見えるワイド画面(BATTLE_CAM_ACTION_POS_WIDE)
+ * に演出中ずっと固定する。(2026/08/02 追加)
+ */
+async function executeAllOutAttack(fighters) {
+  const e = currentEnemy();
+  if (!e) return;
+  updateAllyHpList();
+  const targetMesh = enemyMeshFor(e);
+
+  highlightAllyModelsForAllOut(fighters);
+  setBattleCameraMode('action');
+  battleActionVariant = 'wide';
+  battleCameraActionLocked = true; // ワイド画面に固定する演出中は自動リセットを止める
+  log('パーティ ぜんいんの こうげき！');
+  await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(他の行動と同じ「間」)
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  // 全員のモーションをawaitを挟まず連続で発火する = 見た目上ぴったり同時に始まる
+  fighters.forEach(f => {
+    const model = findModelFor(f);
+    if (model) triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
+  });
+  battleActionVariant = 'wide'; // triggerAttackMotion内でdefaultに戻されるため、ワイドに固定し直す
+  await wait(200);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  // ダメージは個別に計算してから合算し、着弾演出は1回だけにまとめる
+  let totalDmg = 0;
+  fighters.forEach(f => {
+    let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
+    if (f.atkDebuffTurns > 0) dmg = Math.round(dmg * f.atkDebuffMult);
+    if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(f));
+    totalDmg += dmg;
+  });
+
+  e.hp -= totalDmg;
+  triggerHitReaction(targetMesh, { big: fighters.length >= 3 });
+  showDamagePopup(totalDmg, fighters.length >= 3, false, 'enemy');
+  updateHpBar();
+
+  if (e.hp <= 0) {
+    handleEnemyDefeated(e);
+    await wait(200);
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
+  }
+
+  await wait(180);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
+}
+
+// おまかせ: 行動中のキャラの行動を自動で決める(2026/08/01 追加)。
+// とくぎが使えて(Lvもmpも足りている)、かつ運が良ければとくぎ、そうでなければ通常こうげきを選ぶ。
+if (btnAuto) {
+  btnAuto.addEventListener('click', () => {
+    if (!battleState || btnAuto.disabled || !activeFighter) return;
+    const fighter = activeFighter;
+    const skill = ELEMENT_SKILLS[fighter.element];
+    const mpCost = (skill && skill.mpCost) || 0;
+    const skillReady = (fighter.level || 1) >= SKILL_UNLOCK_LEVEL && (fighter.mp || 0) >= mpCost;
+    if (skillReady && Math.random() < 0.6) {
+      queueAction(fighter, () => executeSkillAttack(fighter));
+    } else {
+      queueAction(fighter, () => executeSingleAttack(fighter, null));
+    }
+  });
+}
+
+// 2026/08/01 削除: 属性攻撃ボタンのクリックリスナーは廃止済みコマンドのため完全撤去
+
+btnCapture.addEventListener('click', () => {
+  if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;
+  queueAction(activeFighter, () => executeCapture());
+});
+
+btnDefend.addEventListener('click', () => {
+  if (!battleState || btnDefend.disabled || !activeFighter) return;
+  const fighter = activeFighter;
+  queueAction(fighter, () => executeDefend(fighter));
+});
+
+/** ぼうぎょの実行 (誰でも選べる。このラウンドの敵の攻撃で狙われた際の被ダメージを軽減する) */
+async function executeDefend(fighter) {
+  const model = findModelFor(fighter);
+  showAllyModel(fighter, true);
+  setBattleCameraMode('action');
+  triggerDefendMotion(model);
+  fighter.defending = true;
+  updateAllyHpList();
+  if (typeof SFX !== 'undefined') SFX.defend();
+  await wait(320);
+}
+
+btnSkill.addEventListener('click', () => {
+  if (!battleState || btnSkill.disabled || !activeFighter) return;
+  if ((activeFighter.level || 1) < SKILL_UNLOCK_LEVEL) return;
+  const fighter = activeFighter;
+  const skill = ELEMENT_SKILLS[fighter.element];
+  const mpCost = (skill && skill.mpCost) || 0;
+  if ((fighter.mp || 0) < mpCost) {
+    log(`<span style="color:var(--red);">MPが たりない！ (のこり${Math.floor(fighter.mp || 0)}/ひつよう${mpCost})</span>`);
+    return;
+  }
+  queueAction(fighter, () => executeSkillAttack(fighter));
+});
+
+/** とくぎの実行 (Lv.10で解放。属性ごとに固有の追加効果を持つ) */
+async function executeSkillAttack(fighter) {
+  const skill = ELEMENT_SKILLS[fighter.element];
+  const e = currentEnemy();
+  if (!e) return;
+  // MP消費 (2026/07/27 追加)
+  fighter.mp = Math.max(0, (fighter.mp || 0) - ((skill && skill.mpCost) || 0));
+  updateAllyHpList();
+  const enemyElement = e.type.element;
+  const affinity = ELEMENT_AFFINITY[fighter.element]?.[enemyElement] || 1.0;
+
+  const model = findModelFor(fighter);
+  const targetMesh = enemyMeshFor(e);
+  showAllyModel(fighter, true);
+
+  // とくぎは「使い手だけを大きく映す」演出に統一(2026/07/28 変更:
+  // 以前は wide/close/medium いずれも画面全体が映ってしまっていたため)
+  const SKILL_MOTION_MAP = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+  setBattleCameraMode('action');
+  battleCameraActionLocked = true; // 演出シーケンス中は自動リセットを止める
+  snapCameraToSkillFocus(fighter); // じわっと寄るのではなく一瞬でパッと切り替える
+  triggerSkillBurst(fighter.element);
+  showSkillBanner(skill.name, fighter.element);
+  spawnSkillChargeEffect(model, fighter.element);
+  await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
+  // 技は属性情報を meta として渡して、モーション側で要素別の追加表現ができるようにする
+  triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element });
+  await wait(220);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  // 着弾の瞬間だけ敵側のクローズアップにスナップカットして「当たった」感を出す
+  battleActionVariant = 'close';
+  battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
+  battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
+
+  let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
+  if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
+  if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
+  dmg = Math.round(dmg * affinity * skill.dmgMult);
+
+  e.hp -= dmg;
+  if (affinity > 1.0) {
+    log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
+  } else if (affinity < 1.0) {
+    log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
+  }
+  triggerHitReaction(targetMesh, { big: true });
+  spawnElementEffect(targetMesh, fighter.element, { skill: true });
+  showDamagePopup(dmg, true, false, 'enemy');
+  updateHpBar();
+
+  if (skill.healPct) {
+    let healedAny = false;
+    getAllFighters().forEach(f => {
+      if (f.hp > 0 && f.hp < f.maxHp) {
+        f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * skill.healPct));
+        healedAny = true;
+      }
+    });
+    if (healedAny) { log('なかま全員が すこし かいふくした！'); updateAllyHpList(); }
+  }
+
+  if (e.hp <= 0) {
+    handleEnemyDefeated(e);
+    await wait(200);
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
+  }
+
+  if (skill.bindTarget) {
+    e.bound = true;
+    log(`${e.type.name} は からみつかれて うごけなくなった！`);
+  }
+  if (skill.atkDebuffMult) {
+    e.atkDebuffMult = skill.atkDebuffMult;
+    e.atkDebuffTurns = skill.debuffTurns;
+    log(`${e.type.name} の こうげきりょくが さがった！`);
+  }
+  if (skill.cleanseSelf) {
+    getAllFighters().forEach(f => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
+    log('なかま全員の からだの へんかが もとにもどった！');
+  }
+
+  await wait(180);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
+}
+
+/**
+ * 1体のキャラでこうげきを実行する。
+ * @param {object} fighter - 行動するキャラ
+ * @param {string|null} element - 属性こうげきなら固有属性キー、通常こうげきなら null(無属性・等倍)
+ */
+async function executeSingleAttack(fighter, element) {
+  const e = currentEnemy();
+  if (!e) return;
+  updateAllyHpList();
+  const enemyElement = e.type.element;
+  const affinity = element ? (ELEMENT_AFFINITY[element]?.[enemyElement] || 1.0) : 1.0;
+
+  const model = findModelFor(fighter);
+  const targetMesh = enemyMeshFor(e);
+  showAllyModel(fighter, true);
+  // 2026/07/30 修正: 属性攻撃(=各モンスター固有の「スキル」)は、画面全体が映る
+  // wide/close/medium ではなく、そのモンスターだけを大きく映す単独クローズアップに統一。
+  // 通常こうげき(elementなし)は今まで通りのカメラのまま変更しない。
+  const SKILL_MOTION_MAP = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+
+  setBattleCameraMode('action');
+  if (element) {
+    const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${ELEMENT_NAMES[element]}こうげき`;
+    log(`${fighter.name}の 「${moveName}」！`);
+    battleCameraActionLocked = true; // 演出シーケンス中は自動リセットを止める
+    snapCameraToSkillFocus(fighter); // 一瞬でそのキャラだけにカメラを切り替える
+    triggerSkillBurst(element);
+  }
+  await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(「間」を持たせる)
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
+  triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
+  await wait(200);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  if (element) {
+    // 着弾の瞬間だけ敵側のクローズアップにスナップカットして「当たった」感を出す(とくぎと統一)
+    battleActionVariant = 'close';
+    battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
+    battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
+  }
+
+  let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
+  if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
+  if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
+  // 属性こうげきには自属性ボーナス(STAB)がかかる。通常こうげきは常に等倍のまま
+  dmg = Math.round(dmg * affinity * (element ? ELEMENT_ATK_STAB : 1));
+
+  if (affinity > 1.0) {
+    log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
+  } else if (affinity < 1.0) {
+    log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
+  }
+
+  e.hp -= dmg;
+  triggerHitReaction(targetMesh, { big: affinity > 1.0 });
+  if (element) spawnElementEffect(targetMesh, element); // 通常の属性攻撃は skill:false のまま
+  showDamagePopup(dmg, affinity > 1.0, false, 'enemy');
+  updateHpBar();
+
+  if (e.hp <= 0) {
+    handleEnemyDefeated(e);
+    await wait(200);
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
+  }
+
+  await wait(180);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
+}
+
+/** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
+function unlockNextStageAndSave() {
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.stageClear, false);
+  const nextStage = STAGES.find(st => st.no === currentStageNo + 1);
+  if (nextStage && !nextStage.unlocked) {
+    nextStage.unlocked = true;
+    // 2026/08/02 追加: ダイヤは「1ステージにつき1個、初回クリア時のみ」入手できる方式に変更。
+    // このif内は「そのステージを初めてクリアした瞬間」にしか通らないため、ここで付与すれば
+    // 周回プレイでダイヤを無限に稼げてしまう問題を避けられる
+    if (typeof diamonds !== 'undefined') {
+      diamonds += 1;
+      if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+      showToast('はじめてクリア！ ダイヤ+1');
+    }
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/**
+ * 敵を1体、戦闘から取り除く共通処理 (倒された/捕獲された 両方から呼ばれる)。
+ * まだ他の敵が生きていれば戦闘継続(false)、全滅していれば戦闘終了(true)を返す。
+ * 2026/07/25 追加: 複数体バトル対応
+ */
+function removeEnemyFromBattle(e) {
+  e.alive = false;
+  if (e.mesh) { try { scene.remove(e.mesh); disposeModel(e.mesh); } catch (err) { /* noop */ } }
+
+  const idx = battleState.enemies.indexOf(e);
+  if (idx !== -1) {
+    battleState.enemies.splice(idx, 1);
+    const m = enemyBattleModels[idx];
+    if (m) { battleScene.remove(m); disposeModel(m); }
+    enemyBattleModels.splice(idx, 1);
+  }
+  if (battleState.targetIdx >= battleState.enemies.length) {
+    battleState.targetIdx = Math.max(0, battleState.enemies.length - 1);
+  }
+
+  if (battleState.enemies.length > 0) {
+    updateHpBar();
+    return false;
+  }
+  return true;
+}
+
+/**
+ * ボスを倒した/つかまえた直後の共通シーケンス。
+ * 会話があれば先に見せてから、宝箱・ステージクリア処理に進む。
+ * (2026/07/26 追加)
+ */
+function runBossVictorySequence(captured) {
+  const lines = (typeof getBossVictoryLines === 'function') ? getBossVictoryLines(currentStageNo) : null;
+
+  const proceed = () => {
+    // ステージ5(修行の場)クリア時は、修行の成果として追加の経験値ボーナスを与える (2026/07/28 追加)
+    if (currentStageNo === 5 && typeof gainExp === 'function' && typeof getPlayerFighters === 'function') {
+      const TRAINING_BONUS_EXP = 200;
+      getPlayerFighters().forEach(f => { if (f.hp > 0) gainExp(f, TRAINING_BONUS_EXP); });
+      log(`しゅぎょうの せいかで、けいけんち+${TRAINING_BONUS_EXP}を みんなが えた！`);
+      showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
+    }
+    let chestSpawned = false;
+    if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
+      // 2026/07/27 修正: 以前は (0, -3.8) 固定で、戦闘開始位置(プレイヤーの目の前)に
+      // かなり近く、出現と同時に「あけますか？」が出てすぐ開いてしまっていた。
+      // ボスがいた場所(0, -6)のさらに奥に出すことで、歩いて取りに行く距離を確保する。
+      spawnChest(0, -8, true);
+      chestSpawned = true;
+      showToast(captured
+        ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
+        : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
+    }
+    // まず戦闘画面を閉じてボスの間を歩けるようにする (これをしないと宝箱を取りに行けない)
+    setTimeout(endBattle, 900);
+    // 金の宝箱があるときは、開けるまで長めに猶予をとる(取り忘れ防止)。
+    scheduleBossReturn(chestSpawned ? 15000 : 1800);
+    log('ステージクリア！');
+    unlockNextStageAndSave();
+  };
+
+  if (lines && typeof showDialogueOnce === 'function') {
+    setTimeout(() => showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, proceed), 500);
+  } else {
+    proceed();
+  }
+}
+
+/** 敵を倒したときの共通処理 (経験値・コイン獲得・ステージクリア判定) */
+function handleEnemyDefeated(e) {
+  log(`${e.type.name} をたおした！`);
+
+  // 勝利パーティクル
+  spawnVictoryParticles();
+
+  // 経験値とコイン獲得
+  const gainedExp = Math.round(e.type.baseHp * 0.5);
+  let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+  if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
+  log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
+  log(`コイン+${gainedCoins} を手に入れた！`);
+  coins += gainedCoins;
+  updateCurrencyUI();
+
+  // 全味方に経験値を分配
+  getAllFighters().forEach(f => {
+    if (f.hp > 0) gainExp(f, gainedExp);
+  });
+
+  const allDefeated = removeEnemyFromBattle(e);
+  if (!allDefeated) return; // まだ他の敵が残っている→そのまま戦闘継続
+  if (typeof SFX !== 'undefined') SFX.victory();
+
+  if (e.isBoss) {
+    runBossVictorySequence(false);
+  } else {
+    setTimeout(endBattle, 900);
+  }
+}
+
+/** 捕獲処理 (プレイヤーの自分のターンにのみ選択可能) */
+async function executeCapture() {
+  const e = currentEnemy();
+  if (!e) return;
+  if (e.type && e.type.uncatchable) return; // 精霊の幻などはそもそもつかまえられない(2026/07/28 追加)
+
+  // つかまえる回数を消費 (成功・失敗にかかわらず1回分減る。2026/07/28 追加)
+  captureUsesLeft = Math.max(0, captureUsesLeft - 1);
+  updateCommandUI();
+
+  const hpPct    = Math.max(0, e.hp / e.maxHp);
+  const baseChance = 0.15 + (1 - hpPct) * 0.65;
+  let chance = Math.min(0.95, baseChance * e.type.catchMod);
+  // ボスは通常のモンスターよりずっとつかまえにくい (2026/07/25 修正:
+  // 以前はボスを一切つかまえられず、必ず「たおす」しかできなかったバグを修正)
+  if (e.isBoss) chance = Math.min(0.5, chance * BOSS_CATCH_PENALTY);
+  log(`ボールをなげた！ (成功率 約${Math.round(chance * 100)}%)`);
+  if (typeof SFX !== 'undefined') SFX.captureThrow();
+
+  const flash = document.getElementById('catch-flash');
+  flash.style.opacity = '0.6';
+  await wait(150);
+  flash.style.opacity = '0';
+  await wait(350);
+  if (!battleState) return;
+
+  if (Math.random() < chance) {
+    log(`やった！ ${e.type.name} をつかまえた！`);
+    if (typeof SFX !== 'undefined') SFX.captureSuccess();
+
+    // 2026/08/02 追加: フィールドで「値引きシール」がついていた個体は、
+    // 捕獲成功時にレアリティが星5(最高)で確定する(通常のrollRarity()を使わない)
+    const rolledRarity = e.isDiscountSticker
+      ? rollRarityWithFloor(5)
+      : rollRarity();
+    if (e.isDiscountSticker) {
+      log(`値引きシールの個体だった……！ まさかの掘り出し物、星5確定だ！`);
+    }
+    const captured = {
+      name:    e.type.name,
+      color:   e.type.color,
+      hp:      Math.round(e.type.baseHp * 0.8),
+      maxHp:   e.type.baseHp,
+      atk:     Math.round(4 + e.type.baseHp / 10),
+      typeRef: e.type,
+      element: e.type.element,
+      level:   calcCaptureLevel(rolledRarity, e.isBoss),
+      exp:     0,
+      rarity:  rolledRarity,
+      // MP (2026/07/27 追加: とくぎ使用に必要)
+      mp:      (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+      maxMp:   (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    };
+    // 鮮度 (2026/08/01 追加: 捕獲した瞬間から劣化がはじまる)
+    if (typeof initFreshness === 'function') initFreshness(captured);
+
+    // パーティに空きがあればそのまま加入、満員ならボックスへ预ける
+    if (party.length < MAX_PARTY) {
+      party.push(captured);
+      addFieldFollower(e.type);
+      updatePartyPanel();
+      showToast(`${e.type.name} が なかまになった！`);
+    } else {
+      box.push(captured);
+      updatePartyPanel();
+      showToast(`${e.type.name} が なかまになった！(パーティがいっぱいなので ボックスへ)`);
+    }
+
+    // 捕獲成功時も経験値とコイン獲得
+    const gainedExp = Math.round(e.type.baseHp * 0.5);
+    let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+  if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
+    log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
+    log(`コイン+${gainedCoins} を手に入れた！`);
+    coins += gainedCoins;
+    updateCurrencyUI();
+    
+    getAllFighters().forEach(f => {
+      if (f.hp > 0) gainExp(f, gainedExp);
+    });
+
+    if (typeof saveGame === 'function') saveGame(false);
+
+    const allDefeated = removeEnemyFromBattle(e);
+    if (!allDefeated) { await wait(200); return; } // まだ他の敵が残っている→戦闘継続
+    if (typeof SFX !== 'undefined') SFX.victory();
+
+    if (e.isBoss) {
+      // ボスを捕獲した場合も「たおした」場合と同様にステージクリア扱いにする
+      runBossVictorySequence(true);
+    } else {
+      setTimeout(endBattle, 900);
+    }
+  } else {
+    log(`あ！ボールから ${e.type.name} が でてしまった…`);
+    if (typeof SFX !== 'undefined') SFX.captureFail();
+    await wait(300);
+
+    // ダイヤショップ枠2「もういっかい!」(捕獲保険。2026/08/02 追加): 所持していれば、
+    // 捕獲失敗の直後に確認したうえで、ダイヤ1個分の在庫を消費してその場で成功に変えられる
+    if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
+      const useInsurance = await confirmDiamondPrompt(
+        'もういっかい！を つかいますか？',
+        `捕獲を成功あつかいにできます (のこり${consumables.catchInsurance}こ)`
+      );
+      if (useInsurance && battleState) {
+        consumables.catchInsurance--;
+        log('「もういっかい！」を つかった！もう一度 なげなおす…');
+        captureUsesLeft = Math.min(
+          (typeof MAX_CAPTURE_USES !== 'undefined' ? MAX_CAPTURE_USES : captureUsesLeft + 1),
+          captureUsesLeft + 1
+        ); // 保険を使った分は「つかまえる」の残り回数を消費しなかったことにする
+        updateCommandUI();
+        await executeCapture();
+      }
+    }
+  }
+}
+
+/* ---------------------------------------------------------
+   アイテム (きずぐすり) — シンプルな回復アイテム。所持数はセッション内のみ保持。
+--------------------------------------------------------- */
+let consumables = { potion: 3, revive: 1, catchInsurance: 0 };
+const POTION_HEAL      = 40;
+const REVIVE_HEAL_PCT  = 0.5; // ふっかつのくすりで戻るHPの割合(最大HPの50%)
+
+function renderItemPanel() {
+  const canUsePotion = consumables.potion > 0 && !!battleState;
+  const hasFainted   = !!battleState && getAllFighters().some(f => f.hp <= 0);
+  const canUseRevive = consumables.revive > 0 && !!battleState && hasFainted;
+  itemPanelList.innerHTML = `
+    <div class="item-row">
+      <span>きずぐすり (のこり${consumables.potion}) HP+${POTION_HEAL}</span>
+      <button class="btn" id="btn-use-potion" ${canUsePotion ? '' : 'disabled'}>つかう</button>
+    </div>
+    <div class="item-row">
+      <span>ふっかつのくすり (のこり${consumables.revive}) HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活</span>
+      <button class="btn" id="btn-use-revive" ${canUseRevive ? '' : 'disabled'}>つかう</button>
+    </div>`;
+  const useBtn = document.getElementById('btn-use-potion');
+  if (useBtn) useBtn.addEventListener('click', usePotion);
+  const reviveBtn = document.getElementById('btn-use-revive');
+  if (reviveBtn) reviveBtn.addEventListener('click', useRevive);
+}
+
+function usePotion() {
+  if (consumables.potion <= 0 || !battleState || !activeFighter) return;
+  consumables.potion--;
+  itemPanel.style.display = 'none';
+  queueAction(activeFighter, () => performPotionHeal());
+}
+
+/** きずぐすりの効果を実行する (対象は実行時点でいちばんHPが減っている味方) */
+async function performPotionHeal() {
+  const alive = getAllFighters().filter(f => f.hp > 0);
+  if (alive.length === 0) return;
+
+  const target = alive.reduce((a, b) => (a.hp / a.maxHp <= b.hp / b.maxHp ? a : b));
+  target.hp = Math.min(target.maxHp, target.hp + POTION_HEAL);
+
+  showAllyModel(target, true);
+  setBattleCameraMode('action');
+  showDamagePopup(POTION_HEAL, false, true, 'ally');
+  updateAllyHpList();
+
+  await wait(500);
+}
+
+function useRevive() {
+  if (consumables.revive <= 0 || !battleState || !activeFighter) return;
+  if (!getAllFighters().some(f => f.hp <= 0)) return; // 倒れている仲間がいない時は使えない
+  consumables.revive--;
+  itemPanel.style.display = 'none';
+  queueAction(activeFighter, () => performReviveHeal());
+}
+
+/** ふっかつのくすりの効果を実行する (対象は倒れている仲間のうち先頭の1人) */
+async function performReviveHeal() {
+  const fainted = getAllFighters().find(f => f.hp <= 0);
+  if (!fainted) return;
+
+  fainted.hp = Math.max(1, Math.round(fainted.maxHp * REVIVE_HEAL_PCT));
+
+  showAllyModel(fainted, true);
+  setBattleCameraMode('action');
+  showDamagePopup(fainted.hp, false, true, 'ally');
+  updateAllyHpList();
+
+  if (typeof SFX !== 'undefined') SFX.levelUp(); // 復活の華やかさを既存のレベルアップ音で代用
+  await wait(600);
+}
+
+btnItem.addEventListener('click', () => {
+  if (!battleState || btnItem.disabled || !activeFighter) return;
+  const showing = itemPanel.style.display === 'block';
+  if (showing) {
+    itemPanel.style.display = 'none';
+  } else {
+    renderItemPanel();
+    itemPanel.style.display = 'block';
+  }
+});
+
+btnItemClose.addEventListener('click', () => {
+  itemPanel.style.display = 'none';
+});
+
+/* ---------------------------------------------------------
+   にげる コマンド
+--------------------------------------------------------- */
+btnRun.addEventListener('click', async () => {
+  if (!battleState || btnRun.disabled || !activeFighter) return;
+  setActionButtons(false);
+
+  const e = currentEnemy();
+  if (!e) { nextActor(); return; }
+
+  // ボスからは絶対に逃げられない
+  if (e.isBoss) {
+    log('ボスからは にげられない！');
+    await wait(1000);
+    if (!battleState) return;
+    nextActor();
+    return;
+  }
+
+  // にげるはパーティ全体の決断として扱う。まだ選んでいない仲間の選択はスキップし、
+  // すでに選ばれていた仲間の行動もキャンセルして、1回のロールで全員の運命を決める。
+  // (2026/07/27 修正: 以前は選んだ本人だけの判定になっていて、失敗しても他の
+  //  仲間はそのまま行動を選び続けられ、「一人だけ勝手ににげようとした」ように
+  //  見えてしまっていた)
+  turnQueue      = [];
+  pendingActions = [];
+  queuedFighters = [];
+  activeFighter  = null;
+
+  // 逃走成功確率の計算。敵の強さ(HP/攻撃力/逃走耐性)を反映し、
+  // 弱い敵は逃げやすく、強い敵はほぼ逃げられないようにする。
+  const partyLevels = getAllFighters().map(f => f.level || 1);
+  const maxPartyLevel = Math.max(...partyLevels);
+  const enemyLevel = Math.max(1, Math.round(e.maxHp / 6 + e.type.atk / 2));
+  const resistance = Math.min(0.95, e.type.fleeResistance ?? 0.35);
+  let runChance = 0.82 - resistance * 0.78 + (maxPartyLevel - enemyLevel) * 0.018;
+  runChance = Math.max(0.04, Math.min(0.88, runChance));
+
+  log(`パーティ全員で にげだそうと している… (成功率: 約${Math.round(runChance * 100)}%)`);
+  await wait(800);
+  if (!battleState) return;
+
+  if (Math.random() < runChance) {
+    log('うまく にげきれた！');
+    const fledEnemy = e;
+    setTimeout(() => {
+      // その場にいる敵からすぐ再エンカウントしないよう、引き離してから戦闘を終える
+      if (typeof pushEnemyAway === 'function') pushEnemyAway(fledEnemy);
+      endBattle();
+    }, 800);
+  } else {
+    log('にげられなかった！ このラウンドは なにもできない…');
+    await wait(1000);
+    if (!battleState) return;
+    // 逃走失敗: パーティの行動はすべて無駄になり、敵だけがこのラウンド行動する
+    // (pendingActionsは既に空にしてあるので、resolveRound()は敵の行動だけを実行する)
+    await resolveRound();
+  }
+});

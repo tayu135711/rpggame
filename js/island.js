@@ -1,7 +1,7 @@
 /* =========================================================
    island.js — 島シーン・ガチャ・パーティ編成 UI
    依存: THREE, config.js, models.js, party.js
-   読み込み順: config.js → models.js → maze.js → party.js → island.js
+   読み込み順: config.js → models.js → maze-*.js → party.js → island.js
 ========================================================= */
 
 /* ---------------------------------------------------------
@@ -23,7 +23,9 @@ const islandScene    = new THREE.Scene();
 const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
 const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
 
-islandScene.add(new THREE.HemisphereLight(0xeaf6ff, 0x2f6fae, 0.8));
+// 2026/08/02 修正: オープニング演出(嵐→晴れ)で明暗を操作できるよう変数に格納
+const islandHemi = new THREE.HemisphereLight(0xeaf6ff, 0x2f6fae, 0.8);
+islandScene.add(islandHemi);
 const islandSun = new THREE.DirectionalLight(0xfff3d0, 0.5);
 islandSun.position.set(5, 8, 4);
 islandScene.add(islandSun);
@@ -88,6 +90,44 @@ islandHouse.traverse(child => {
     islandHouseOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
   }
 });
+
+// ダイヤショップの建物 (2026/08/02 追加・同日改訂。スイートポテトのどうぐやと同じ「家」モデルを
+// 使い、左側(ガチャの建物のさらに奥)に配置。紫〜水色に染めて「特別な店」の見た目にする)
+const islandDiamondShop = buildHouseBuilding();
+islandDiamondShop.scale.set(0.68, 0.68, 0.68);
+islandDiamondShop.position.set(-4.3, 0, -4.2);
+islandDiamondShop.rotation.y = 0.35;
+islandDiamondShop.traverse(child => {
+  if (child.material && child.material.color) {
+    // 元の色の明るさ(輝度)を保ったまま、色味だけ紫系に寄せる
+    const hsl = { h: 0, s: 0, l: 0 };
+    child.material.color.getHSL(hsl);
+    child.material = child.material.clone();
+    child.material.color.setHSL(0.72, Math.max(0.35, hsl.s), hsl.l);
+  }
+});
+islandScene.add(islandDiamondShop);
+const islandDiamondShopOriginalColors = [];
+islandDiamondShop.traverse(child => {
+  if (child.material && child.material.color) {
+    islandDiamondShopOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
+  }
+});
+
+/** ステージ4をクリア済みか (ダイヤショップの解放条件) */
+function isDiamondShopUnlocked() {
+  const st = STAGES.find(s => s.no === DIAMOND_SHOP_UNLOCK_STAGE + 1);
+  return !!(st && st.unlocked);
+}
+
+/** ダイヤショップの見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
+function refreshDiamondShopLockVisual() {
+  const unlocked = isDiamondShopUnlocked();
+  islandDiamondShopOriginalColors.forEach(({ mat, hex }) => {
+    mat.color.setHex(unlocked ? hex : 0x8a8378);
+  });
+}
+refreshDiamondShopLockVisual();
 
 /** ステージ2をクリア済みか (どうぐやの解放条件) */
 function isItemShopUnlocked() {
@@ -271,6 +311,7 @@ const islandObstacles = [
   { x: 4.3,  z: -1.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
+  { x: -4.3, z: -4.2, r: 1.05 }, // ダイヤショップの建物 (DIAMOND_SHOP_POSと同じ座標。宣言順の都合でリテラル指定)
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
   return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
@@ -279,7 +320,13 @@ function collidesWithIslandObstacles(x, z, margin = 0.42) {
 /* ---------------------------------------------------------
    島プレイヤー移動 (毎フレーム)
 --------------------------------------------------------- */
+// 2026/08/02 追加: 漂着オープニング演出中は、通常の移動入力・カメラ追従を止めて
+// カットシーン側(playArrivalCutscene)がカメラ・トレーナーの姿勢を専有できるようにする
+let openingCutscenePlaying = false;
+
 function updateIslandPlayer(dt) {
+  if (openingCutscenePlaying) return;
+
   let dx = 0, dz = 0;
   if (keys['w'] || keys['arrowup'])    dz -= 1;
   if (keys['s'] || keys['arrowdown'])  dz += 1;
@@ -304,7 +351,7 @@ function updateIslandPlayer(dt) {
   }
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
   updateItemShopProximity();
-  updateTakeoIdle(dt);
+  updateDiamondShopProximity();
   updateTakeoProximity();
   updatePortIdle(dt);
   updatePortProximity();
@@ -319,6 +366,129 @@ window.updateIslandPlayer = updateIslandPlayer;
 window.islandRenderer = islandRenderer;
 window.islandScene = islandScene;
 window.islandCamera = islandCamera;
+
+/* ---------------------------------------------------------
+   漂着オープニング演出 (2026/08/02 追加, 15シート No.4/No.5)
+   新規プレイ開始時に、既存の島シーンだけで「嵐の海から浜辺に流れ着く」を演出する。
+   新規3Dアセットは使わず、islandCamera/islandHemi/islandSun/islandPlayer/waterの
+   演出だけで構成している。
+--------------------------------------------------------- */
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function playArrivalCutscene() {
+  const fadeEl = document.getElementById('opening-fade');
+  const uiEls = [
+    document.getElementById('island-title'),
+    document.getElementById('island-hint'),
+    document.getElementById('island-currency'),
+    document.getElementById('island-menu-buttons'),
+  ].filter(Boolean);
+
+  openingCutscenePlaying = true;
+
+  // 島シーン自体のセットアップは先にやってしまうが、黒画面の裏なのでまだ見えない
+  openIslandOverlay();
+
+  // 会話が終わるまでは拠点UI(通貨・メニュー等)を隠しておく
+  uiEls.forEach(el => {
+    el.style.transition = 'opacity 1s ease';
+    el.style.opacity = '0';
+  });
+
+  // トレーナーを波打ちぎわ寄りに、うつぶせ風の姿勢で配置
+  islandPlayer.position.set(0, 0, 6.4);
+  islandPlayer.rotation.y = Math.PI;
+  islandPlayer.rotation.x = Math.PI / 2.4; // 簡易的な「倒れている」表現
+
+  // 嵐直後を思わせる、暗く青みがかった照明から開始
+  const STORM_HEMI_SKY = new THREE.Color(0x223244);
+  const STORM_HEMI_GND = new THREE.Color(0x0f1620);
+  const CLEAR_HEMI_SKY = new THREE.Color(0xeaf6ff);
+  const CLEAR_HEMI_GND = new THREE.Color(0x2f6fae);
+  const STORM_SUN_COL  = new THREE.Color(0x3a4a66);
+  const CLEAR_SUN_COL  = new THREE.Color(0xfff3d0);
+  const STORM_HEMI_I = 0.35, CLEAR_HEMI_I = 0.8;
+  const STORM_SUN_I  = 0.12, CLEAR_SUN_I  = 0.5;
+
+  islandHemi.color.copy(STORM_HEMI_SKY);
+  islandHemi.groundColor.copy(STORM_HEMI_GND);
+  islandHemi.intensity = STORM_HEMI_I;
+  islandSun.color.copy(STORM_SUN_COL);
+  islandSun.intensity = STORM_SUN_I;
+
+  // カメラは海側の少し高い位置から開始し、砂浜のトレーナーへゆっくり寄っていく
+  const CAM_START = new THREE.Vector3(0, 3.6, 13.5);
+  const CAM_END   = new THREE.Vector3(0, 1.6, 8.6);
+  const LOOK_START = new THREE.Vector3(0, 0.4, 2.5);
+  const LOOK_END   = new THREE.Vector3(0, 0.7, 6.4);
+  islandCamera.position.copy(CAM_START);
+  islandCamera.lookAt(LOOK_START);
+
+  const PAN_MS   = 3400; // カメラが寄り切るまでの時間
+  const CLEAR_MS = 2000; // 照明が晴れていく時間(パン後半に重ねる)
+  const t0 = performance.now();
+  const lookNow = new THREE.Vector3();
+
+  function frame(now) {
+    if (!openingCutscenePlaying) return; // 万一途中でスキップされた場合の保険
+    const elapsed = now - t0;
+    const panT  = Math.min(1, elapsed / PAN_MS);
+    const eased = 1 - Math.pow(1 - panT, 3); // ease-out
+
+    islandCamera.position.lerpVectors(CAM_START, CAM_END, eased);
+    lookNow.lerpVectors(LOOK_START, LOOK_END, eased);
+    islandCamera.lookAt(lookNow);
+
+    // パンの後半で嵐が晴れていく
+    const clearStart = Math.max(0, PAN_MS - CLEAR_MS);
+    if (elapsed > clearStart) {
+      const ct = Math.min(1, (elapsed - clearStart) / CLEAR_MS);
+      islandHemi.intensity = lerp(STORM_HEMI_I, CLEAR_HEMI_I, ct);
+      islandSun.intensity  = lerp(STORM_SUN_I, CLEAR_SUN_I, ct);
+      islandHemi.color.copy(STORM_HEMI_SKY).lerp(CLEAR_HEMI_SKY, ct);
+      islandHemi.groundColor.copy(STORM_HEMI_GND).lerp(CLEAR_HEMI_GND, ct);
+      islandSun.color.copy(STORM_SUN_COL).lerp(CLEAR_SUN_COL, ct);
+    }
+
+    if (panT < 1) {
+      requestAnimationFrame(frame);
+    } else {
+      // トレーナーを起こして通常の待機ポーズに戻す
+      islandPlayer.rotation.x = 0;
+      islandPlayer.position.set(0, 0, 3.6);
+      islandCamera.position.copy(CAM_END);
+
+      openingCutscenePlaying = false; // ここから先は通常のカメラ追従・移動入力を許可
+
+      if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
+        showDialogue(STORY.opening, () => {
+          uiEls.forEach(el => { el.style.opacity = '1'; });
+        });
+      } else {
+        uiEls.forEach(el => { el.style.opacity = '1'; });
+      }
+    }
+  }
+
+  // 黒画面を数百ms見せてから、その裏でパン演出を開始しつつフェードアウトする
+  // 2026/08/02 修正: 以前は style.opacity='1' というインライン指定を残したまま
+  // classList.add('hidden')(CSS側のopacity:0)を後から効かせようとしていたが、
+  // インラインスタイルはCSSクラスより優先度が高いため永久に不透明のまま(=真っ黒画面が消えない)
+  // というバグがあった。opacityの制御をクラスだけに一本化し、最初の1コマだけtransitionを
+  // 切って瞬時に真っ黒にしてから、改めてフェードアウトのtransitionをかけ直す。
+  if (fadeEl) {
+    fadeEl.style.display = 'block';
+    fadeEl.style.transition = 'none';
+    fadeEl.classList.remove('hidden'); // クラスのみでopacity:1(瞬時に真っ黒)
+    void fadeEl.offsetHeight; // 強制リフロー: 上の「transition無し」を確実に一度反映させる
+    fadeEl.style.transition = ''; // 以後はCSS本来のtransitionに戻す
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => { fadeEl.classList.add('hidden'); }); // ここで1.4sかけて滑らかにフェードアウト
+    });
+  }
+  setTimeout(() => requestAnimationFrame(frame), 300);
+}
+window.playArrivalCutscene = playArrivalCutscene;
 
 /* ---------------------------------------------------------
    島オーバーレイの開閉
@@ -395,7 +565,7 @@ function openIslandOverlay() {
   islandPlayer.rotation.y = Math.PI;
   resetFieldAtmosphere();
   refreshItemShopLockVisual();
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+  refreshDiamondShopLockVisual();
   const healed = healPartyFully();
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
@@ -874,6 +1044,194 @@ window.shopRenderer = shopRenderer;
 window.shopScene    = shopScene;
 window.shopCamera   = shopCamera;
 window.updateSweetPotatoIdle = updateSweetPotatoIdle;
+
+/* ---------------------------------------------------------
+   ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
+   イカ商人が、ダイヤ限定の特別なアイテムを2種類だけ売っている)
+--------------------------------------------------------- */
+const DIAMOND_SHOP_POS = { x: -4.3, z: -4.2 };
+let diamondShopCooldownUntil   = 0;
+let diamondShopConfirmOpen     = false;
+let diamondShopPromptAnswered  = false;
+const diamondShopConfirmPanel  = document.getElementById('diamond-shop-confirm-panel');
+const btnDiamondShopYes = document.getElementById('btn-diamond-shop-yes');
+const btnDiamondShopNo  = document.getElementById('btn-diamond-shop-no');
+const diamondShopListEl = document.getElementById('diamond-shop-list');
+
+/* --- ダイヤショップ専用の3Dシーン (どうぐやと同じ構造。カウンター+イカ商人) --- */
+const diamondShopCanvas   = document.getElementById('diamond-shop-canvas');
+const diamondShopScene    = new THREE.Scene();
+const diamondShopCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
+const diamondShopRenderer = new THREE.WebGLRenderer({ canvas: diamondShopCanvas, antialias: true, alpha: true });
+
+diamondShopScene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3a2a6a, 0.9));
+const diamondShopSun = new THREE.DirectionalLight(0xd8c8ff, 0.55);
+diamondShopSun.position.set(3, 6, 4);
+diamondShopScene.add(diamondShopSun);
+
+const diamondShopFloor = new THREE.Mesh(
+  new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
+  new THREE.MeshStandardMaterial({ color: 0x6b53b8, roughness: 1 })
+);
+diamondShopFloor.position.y = -0.1;
+diamondShopScene.add(diamondShopFloor);
+
+const diamondShopBackWall = new THREE.Mesh(
+  new THREE.BoxGeometry(9, 4, 0.3),
+  new THREE.MeshStandardMaterial({ color: 0xa99be0, roughness: 1 })
+);
+diamondShopBackWall.position.set(0, 1.9, -2.6);
+diamondShopScene.add(diamondShopBackWall);
+
+// 棚に並んだ宝石風の小さな飾り(雰囲気づくり)
+[[-3.0, -2.35, 0x7fe3ff], [3.0, -2.35, 0xffb3e6], [-3.4, -2.4, 0xb3ffcf]].forEach(([x, z, hex]) => {
+  const gemDeco = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.28),
+    new THREE.MeshStandardMaterial({ color: hex, flatShading: true, emissive: hex, emissiveIntensity: 0.25 })
+  );
+  gemDeco.position.set(x, 0.3, z);
+  diamondShopScene.add(gemDeco);
+});
+
+const diamondShopCounter = new THREE.Mesh(
+  new THREE.BoxGeometry(3.4, 0.55, 0.7),
+  new THREE.MeshStandardMaterial({ color: 0x4a3a8a, roughness: 0.9 })
+);
+diamondShopCounter.position.set(0, 0.275, -1.1);
+diamondShopScene.add(diamondShopCounter);
+
+// イカ商人 (売り子NPC。カウンターの奥に立つ)
+const squidMerchantNPC = buildSquidMerchantNPC();
+squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
+squidMerchantNPC.position.set(0, 0, -1.75);
+diamondShopScene.add(squidMerchantNPC);
+
+diamondShopCamera.position.set(0, 1.15, 2.2);
+diamondShopCamera.lookAt(0, 0.78, -1.3);
+
+let squidMerchantIdleTime = 0;
+/** イカ商人の待機アニメ (ぷかぷか浮くように上下+触腕をゆらす) */
+function updateSquidMerchantIdle(dt) {
+  squidMerchantIdleTime += dt;
+  squidMerchantNPC.position.y = Math.max(0, Math.sin(squidMerchantIdleTime * 1.2)) * 0.06;
+  if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
+  if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
+}
+
+function resizeDiamondShopCanvas() {
+  const w = diamondShopCanvas.clientWidth  || 400;
+  const h = diamondShopCanvas.clientHeight || 400;
+  diamondShopRenderer.setSize(w, h, false);
+  diamondShopCamera.aspect = w / h;
+  diamondShopCamera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizeDiamondShopCanvas);
+
+const diamondShopScreenEl   = document.getElementById('diamond-shop-screen');
+const diamondShopDialogueEl = document.getElementById('diamond-shop-dialogue');
+// イカ商人のセリフ (ダジャレ気味のキャラ付け。2026/08/02 追加)
+const SQUID_MERCHANT_LINES = [
+  'いらっしゃい〜！ここは ダイヤ専門の ちょっと特別な お店だよ！',
+  'youの買い物、イカしてるねぇ〜！',
+  'ダイヤは なかなか手に入らない から、ここぞという時に つかってね！',
+  'また きてね〜、イカ商人でした！',
+];
+
+function showDiamondShopConfirm() {
+  diamondShopConfirmOpen = true;
+  if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'block';
+}
+
+function hideDiamondShopConfirm() {
+  diamondShopConfirmOpen = false;
+  if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'none';
+}
+
+if (btnDiamondShopYes) {
+  btnDiamondShopYes.addEventListener('click', () => {
+    hideDiamondShopConfirm();
+    openDiamondShop();
+  });
+}
+if (btnDiamondShopNo) {
+  btnDiamondShopNo.addEventListener('click', () => {
+    diamondShopPromptAnswered = true;
+    hideDiamondShopConfirm();
+  });
+}
+
+function updateDiamondShopProximity() {
+  if (diamondShopScreenEl.style.display === 'block') return;
+  if (performance.now() < diamondShopCooldownUntil) return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - DIAMOND_SHOP_POS.x,
+    islandPlayer.position.z - DIAMOND_SHOP_POS.z
+  );
+  if (dist > 1.9) {
+    diamondShopPromptAnswered = false;
+    if (diamondShopConfirmOpen) hideDiamondShopConfirm();
+    return;
+  }
+
+  if (!isFacingTarget(DIAMOND_SHOP_POS) && !diamondShopConfirmOpen) return;
+
+  if (isDiamondShopUnlocked()) {
+    if (!diamondShopConfirmOpen && !diamondShopPromptAnswered) showDiamondShopConfirm();
+  } else {
+    diamondShopCooldownUntil = performance.now() + 4000;
+    showToast(`ダイヤショップは ステージ${DIAMOND_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);
+  }
+}
+
+function renderDiamondShopList() {
+  const insuranceCount = (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0;
+  diamondShopListEl.innerHTML = `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">もういっかい！</div>
+        <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる(のこり ${insuranceCount}こ)</div>
+      </div>
+      <button class="btn" id="btn-buy-catch-insurance" style="font-size:12px; padding:8px 14px;">ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う</button>
+    </div>`;
+  const insuranceBtn = document.getElementById('btn-buy-catch-insurance');
+  if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);
+}
+
+function buyCatchInsurance() {
+  if (diamonds < DIAMOND_CATCH_INSURANCE_PRICE) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  diamonds -= DIAMOND_CATCH_INSURANCE_PRICE;
+  if (typeof consumables !== 'undefined') consumables.catchInsurance++;
+  updateCurrencyUI();
+  showToast('「もういっかい！」を 買った！');
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'レアな子を逃したくない時にどうぞ！';
+  renderDiamondShopList();
+}
+
+function openDiamondShop() {
+  document.getElementById('island-overlay').style.display = 'none';
+  diamondShopScreenEl.style.display = 'block';
+  resizeDiamondShopCanvas();
+  renderDiamondShopList();
+  diamondShopDialogueEl.textContent = SQUID_MERCHANT_LINES[Math.floor(Math.random() * SQUID_MERCHANT_LINES.length)];
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
+}
+
+function closeDiamondShop() {
+  diamondShopScreenEl.style.display = 'none';
+  document.getElementById('island-overlay').style.display = 'block';
+  diamondShopCooldownUntil = performance.now() + 1500;
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+}
+document.getElementById('btn-diamond-shop-exit').addEventListener('click', closeDiamondShop);
+
+window.diamondShopRenderer = diamondShopRenderer;
+window.diamondShopScene    = diamondShopScene;
+window.diamondShopCamera   = diamondShopCamera;
+window.updateSquidMerchantIdle = updateSquidMerchantIdle;
 
 document.getElementById('btn-gacha-close').addEventListener('click', () => {
   gachaModal.style.display = 'none';

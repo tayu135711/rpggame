@@ -1,7 +1,7 @@
 /* =========================================================
    freshness.js — 鮮度システム (賞味期限・消費期限) (2026/08/01 追加)
    依存: config.js (FRESHNESS_TABLE, FRESHNESS_STATUS, HOUR_MS/DAY_MS等), party.js (party/box)
-   読み込み順: config.js → ... → party.js → freshness.js → island.js → save.js → battle.js → main.js
+   読み込み順: config.js → ... → party.js → freshness.js → island.js → save.js → battle-*.js → main.js
 
    仕様まとめ (仕様書「8_鮮度システム」「9_食材別鮮度表」より):
    - 仲間モンスターは捕獲した瞬間から劣化がはじまる (freshnessElapsedMs = 0)

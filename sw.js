@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v3'; // 2026/08/02: freshness.js/stomach.jsのプリキャッシュ漏れ修正のためv2→v3
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -24,13 +24,23 @@ const PRECACHE_URLS = [
   './js/audio.js',
   './js/story.js',
   './js/models.js',
-  './js/maze.js',
+  './js/maze-render.js',
+  './js/maze-generate.js',
+  './js/maze-stage1.js',
+  './js/maze-stage2.js',
+  './js/maze-stage3.js',
+  './js/maze-stage4.js',
+  './js/maze-stage5.js',
   './js/party.js',
   './js/freshness.js',
   './js/stomach.js',
   './js/island.js',
   './js/save.js',
-  './js/battle.js',
+  './js/battle-scene.js',
+  './js/battle-camera.js',
+  './js/battle-effects.js',
+  './js/battle-ui.js',
+  './js/battle-commands.js',
   './js/main.js',
   './icons/icon-192.png',
   './icons/icon-512.png',

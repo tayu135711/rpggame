@@ -562,11 +562,8 @@ function openChest(chest) {
     if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
     coins += gotCoins;
     let msg = `たからばこを あけた！ コイン+${gotCoins}`;
-    if (Math.random() < 0.3) {
-      const gotDia = 2 + Math.floor(Math.random() * 4);
-      diamonds += gotDia;
-      msg += ` ダイヤ+${gotDia}`;
-    }
+    // 2026/08/02 修正: ダイヤの入手経路を「宝箱からのランダムドロップ」から
+    // 「ステージ初回クリア時に1個だけ」に一本化したため、宝箱からのダイヤ抽選は廃止
     // 一定確率で装備もドロップする(2026/07/24 追加)
     if (chest.isGolden || Math.random() < CHEST_EQUIP_DROP_CHANCE) {
       const newEquip = createEquipItem(rollRarity());
@@ -804,6 +801,45 @@ function buildEnemyAlertMarker(isBoss = false) {
   return marker;
 }
 
+/**
+ * 値引きシールのビルボードマーカー (2026/08/02 追加)
+ * 追跡マーカー(!)とは違って、常時表示にしておく(遠くからでも「あ、値引き個体だ」と
+ * 気づいて狙いに行けるようにするため。追いかけっこの緊張感ではなく、宝探しの楽しさを狙う演出)
+ */
+function buildDiscountStickerMarker() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // 黄色い丸(値引きシールの台紙)
+  ctx.beginPath();
+  ctx.arc(64, 64, 58, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffe14d';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#c8362a';
+  ctx.stroke();
+  // 「得」の一文字
+  ctx.font = 'bold 68px "Noto Sans CJK JP", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#c8362a';
+  ctx.fillText('得', 64, 70);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const marker = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+  }));
+  marker.scale.set(0.7, 0.7, 1);
+  marker.position.set(0.55, 1.15, 0.4); // 追跡マーカーとは別位置、体の脇に「貼りついてる」感じの高さに
+  marker.visible = true; // こちらは常時表示
+  return marker;
+}
+
 function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
   const randIdx = allowedIndices[Math.floor(Math.random() * allowedIndices.length)];
   const type  = ENEMY_TYPES[randIdx];
@@ -817,6 +853,13 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
   mesh.add(marker);
   mesh.userData.chaseMarker = marker; // main.jsから参照できるよう保存
 
+  // 値引きシール個体の抽選 (2026/08/02 追加)
+  const isDiscountSticker = Math.random() < DISCOUNT_STICKER_CHANCE;
+  if (isDiscountSticker) {
+    const stickerMarker = buildDiscountStickerMarker();
+    mesh.add(stickerMarker);
+  }
+
   enemies.push({
     mesh, type,
     hp: type.baseHp, maxHp: type.baseHp,
@@ -826,6 +869,7 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
     visionAngle: Math.cos(Math.PI * 0.34),
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
+    isDiscountSticker, // 捕獲時にレアリティを底上げするために使う(battle.js側で参照)
   });
 }
 

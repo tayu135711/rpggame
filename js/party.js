@@ -1,7 +1,7 @@
 /* =========================================================
    party.js — パーティ管理・フィールド追従・トースト通知
    依存: config.js, models.js (buildTrainerModel, ENEMY_TYPES)
-   読み込み順: config.js → models.js → maze.js → party.js
+   読み込み順: config.js → models.js → maze-*.js → party.js
 ========================================================= */
 
 /* ---- トレーナー (プレイヤー本体のステータス) ---- */
@@ -371,12 +371,18 @@ function healPartyFully() {
 /* ---------------------------------------------------------
    トースト通知
 --------------------------------------------------------- */
-function showToast(msg) {
+// 2026/08/02 拡張: 「食べる」ガチャ演出用に、色付きHTML表示と「溜め」中の見た目(pulse)に対応。
+// 第2引数は省略可能なので、既存の呼び出し元(プレーンテキストのみ)は今まで通り動く。
+function showToast(msg, opts = {}) {
   const t = document.getElementById('toast');
-  t.textContent  = msg;
+  t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
   t.style.opacity = '1';
+  t.classList.toggle('suspense', !!opts.suspense);
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => { t.style.opacity = '0'; }, 2200);
+  showToast._timer = setTimeout(() => {
+    t.style.opacity = '0';
+    t.classList.remove('suspense');
+  }, opts.duration || 2200);
 }
 
 /* ---------------------------------------------------------

@@ -1,0 +1,578 @@
+/* =========================================================
+   battle-effects.js — バトル: 属性エフェクト・入場演出・攻撃モーション
+   (旧 battle.js を分割 / 2026/08/03 リファクタ)
+   内容: 属性ごとの攻撃エフェクト, 入場ズームイン演出, 各キャラの攻撃モーション定義
+   依存: battle-scene.js, battle-camera.js
+   読み込み順: battle-scene.js → battle-camera.js → battle-effects.js → ...
+========================================================= */
+
+/* ---------------------------------------------------------
+   属性エフェクト (2026/07/25 追加)
+   炎=火柱状のコーン、水=水しぶきの球、自然=舞う葉っぱ、
+   闇=紫の結晶、光=金色の粒子。命中したモデルの位置に一瞬だけ噴き出す。
+--------------------------------------------------------- */
+const ELEMENT_EFFECT_COLORS = {
+  fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066,
+};
+
+function spawnElementEffect(targetMesh, element, opts = {}) {
+  if (!targetMesh || !element) return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
+  const group = new THREE.Group();
+  const skillBoost = opts.skill ? 1.8 : 1.0;
+  const count = opts.skill ? (element === 'nature' ? 18 : element === 'water' ? 22 : 18)
+                          : (element === 'nature' ? 9 : element === 'water' ? 12 : 10);
+
+  for (let i = 0; i < count; i++) {
+    let geo;
+    if (element === 'fire')        geo = new THREE.ConeGeometry((0.05 + Math.random() * 0.04) * skillBoost, (0.2 + Math.random() * 0.14) * skillBoost, 6);
+    else if (element === 'water')  geo = new THREE.SphereGeometry((0.045 + Math.random() * 0.035) * skillBoost, 6, 6);
+    else if (element === 'nature') geo = new THREE.BoxGeometry(0.09 * skillBoost, 0.09 * skillBoost, 0.015 * skillBoost);
+    else if (element === 'dark')   geo = new THREE.OctahedronGeometry(0.07 * skillBoost);
+    else                           geo = new THREE.SphereGeometry(0.045 * skillBoost, 6, 6); // light
+
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+    const p = new THREE.Mesh(geo, mat);
+    const angle  = Math.random() * Math.PI * 2;
+    const radius = Math.random() * (0.45 * skillBoost);
+    p.position.set(Math.cos(angle) * radius, Math.random() * (0.4 * skillBoost), Math.sin(angle) * radius * 0.4);
+    p.userData.vel = {
+      x: Math.cos(angle) * (0.3 + Math.random() * 0.3) * (0.9 + 0.4 * skillBoost),
+      y: (1.1 + Math.random() * 0.9) * (0.9 + 0.4 * skillBoost),
+      z: Math.sin(angle) * (0.2 + Math.random() * 0.2) * (0.9 + 0.4 * skillBoost),
+    };
+    group.add(p);
+  }
+
+  group.position.copy(targetMesh.position);
+  group.position.y += opts.offsetY || 0.15;
+  battleScene.add(group);
+
+  // スキル演出用の追加エフェクト: 火なら火球の余韻、海なら波のリング
+  if (opts.skill) {
+    if (element === 'fire') {
+      const ringGeo = new THREE.RingGeometry(0.2, 0.4, 32);
+      const ringMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.copy(targetMesh.position);
+      ring.position.y += 0.06;
+      battleScene.add(ring);
+      // ringアニメ
+      const ringStart = performance.now();
+      (function animateRing() {
+        const rt = (performance.now() - ringStart) / 420;
+        if (rt >= 1) { try { battleScene.remove(ring); disposeModel(ring); } catch (e) {} ; return; }
+        ring.scale.set(1 + rt * 1.6, 1 + rt * 1.6, 1);
+        ring.material.opacity = 0.45 * (1 - rt);
+        requestAnimationFrame(animateRing);
+      })();
+    } else if (element === 'water') {
+      const rippleGeo = new THREE.RingGeometry(0.08, 0.2, 32);
+      const rippleMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
+      const ripple = new THREE.Mesh(rippleGeo, rippleMat);
+      ripple.rotation.x = -Math.PI / 2;
+      ripple.position.copy(targetMesh.position);
+      ripple.position.y += 0.02;
+      battleScene.add(ripple);
+      const rStart = performance.now();
+      (function animateRipple() {
+        const rt = (performance.now() - rStart) / 520;
+        if (rt >= 1) { try { battleScene.remove(ripple); disposeModel(ripple); } catch (e) {} ; return; }
+        ripple.scale.set(1 + rt * 2.4, 1 + rt * 2.4, 1);
+        ripple.material.opacity = 0.42 * (1 - rt);
+        requestAnimationFrame(animateRipple);
+      })();
+    } else if (element === 'nature') {
+      // 自然: 2本のツタの輪が逆回転しながら締め付けるように回る
+      const vineGroup = new THREE.Group();
+      for (let i = 0; i < 2; i++) {
+        const ringGeo = new THREE.TorusGeometry(0.28, 0.018, 6, 24);
+        const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2 + (i === 0 ? 0.35 : -0.35);
+        vineGroup.add(ring);
+      }
+      vineGroup.position.copy(targetMesh.position);
+      vineGroup.position.y += 0.35;
+      battleScene.add(vineGroup);
+      const vStart = performance.now();
+      (function animateVine() {
+        const vt = (performance.now() - vStart) / 620;
+        if (vt >= 1) { try { battleScene.remove(vineGroup); disposeModel(vineGroup); } catch (e) {} ; return; }
+        vineGroup.children[0].rotation.z += 0.22;
+        vineGroup.children[1].rotation.z -= 0.22;
+        vineGroup.scale.setScalar(1 + vt * 0.5);
+        vineGroup.children.forEach(r => { r.material.opacity = 0.75 * (1 - vt); });
+        requestAnimationFrame(animateVine);
+      })();
+    } else if (element === 'dark') {
+      // 闇: 中心に収縮していく紫の"のみこむ"球体オーラ
+      const voidGeo = new THREE.SphereGeometry(0.5, 12, 12);
+      const voidMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, wireframe: true });
+      const voidOrb = new THREE.Mesh(voidGeo, voidMat);
+      voidOrb.position.copy(targetMesh.position);
+      voidOrb.position.y += 0.3;
+      battleScene.add(voidOrb);
+      const dStart = performance.now();
+      (function animateVoid() {
+        const dt = (performance.now() - dStart) / 560;
+        if (dt >= 1) { try { battleScene.remove(voidOrb); disposeModel(voidOrb); } catch (e) {} ; return; }
+        const s = 1.4 - dt * 1.1; // だんだん縮んで吸い込まれる
+        voidOrb.scale.setScalar(Math.max(0.05, s));
+        voidOrb.rotation.y += 0.25;
+        voidOrb.material.opacity = 0.32 * (1 - dt);
+        requestAnimationFrame(animateVoid);
+      })();
+    } else if (element === 'light') {
+      // 光: 十字に伸びる光の筋 + 拡大する輪
+      const rayGroup = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        const rayGeo = new THREE.PlaneGeometry(0.06, 0.9);
+        const rayMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+        const ray = new THREE.Mesh(rayGeo, rayMat);
+        ray.rotation.z = (Math.PI / 4) * i;
+        rayGroup.add(ray);
+      }
+      rayGroup.position.copy(targetMesh.position);
+      rayGroup.position.y += 0.3;
+      battleScene.add(rayGroup);
+      const lStart = performance.now();
+      (function animateRay() {
+        const lt = (performance.now() - lStart) / 460;
+        if (lt >= 1) { try { battleScene.remove(rayGroup); disposeModel(rayGroup); } catch (e) {} ; return; }
+        rayGroup.rotation.z += 0.05;
+        rayGroup.scale.setScalar(1 + lt * 0.8);
+        rayGroup.children.forEach(r => { r.material.opacity = 0.55 * (1 - lt); });
+        requestAnimationFrame(animateRay);
+      })();
+    }
+  }
+
+  const start    = performance.now();
+  const duration = opts.skill ? 720 : 550;
+  (function animateEffect() {
+    const t = (performance.now() - start) / duration;
+    if (t >= 1) { try { battleScene.remove(group); disposeModel(group); } catch (e) {} ; return; }
+    group.children.forEach(p => {
+      p.position.x += p.userData.vel.x * 0.016;
+      p.position.y += p.userData.vel.y * 0.016;
+      p.position.z += p.userData.vel.z * 0.016;
+      p.userData.vel.y -= 0.05; // 重力
+      p.rotation.x += 0.2; p.rotation.y += 0.15;
+      p.material.opacity = 0.95 * (1 - t);
+    });
+    requestAnimationFrame(animateEffect);
+  })();
+}
+
+/**
+ * とくぎ発動前の「ため」演出: 使い手の足元から属性色の粒子が
+ * 渦を巻きながら立ちのぼる。攻撃が飛んでいく前の一瞬に再生する。
+ * (2026/07/28 追加)
+ */
+function spawnSkillChargeEffect(model, element) {
+  if (!model) return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
+  const count = 16;
+  const group = new THREE.Group();
+
+  for (let i = 0; i < count; i++) {
+    const geo = new THREE.SphereGeometry(0.035 + Math.random() * 0.025, 6, 6);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    const p = new THREE.Mesh(geo, mat);
+    const angle  = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+    const radius = 0.35 + Math.random() * 0.15;
+    p.userData.angle  = angle;
+    p.userData.radius = radius;
+    p.userData.speed  = 4.2 + Math.random() * 2.2;
+    p.userData.riseY  = 0.02 + Math.random() * 0.02;
+    p.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    group.add(p);
+  }
+
+  group.position.copy(model.position);
+  battleScene.add(group);
+
+  const start    = performance.now();
+  const duration = 560;
+  (function animateCharge() {
+    const t = (performance.now() - start) / duration;
+    if (t >= 1 || !battleScene.children.includes(group)) {
+      try { battleScene.remove(group); disposeModel(group); } catch (e) {}
+      return;
+    }
+    group.children.forEach(p => {
+      p.userData.angle  += p.userData.speed * 0.016;
+      p.userData.radius *= 0.965; // だんだん中心に寄っていく
+      p.position.x = Math.cos(p.userData.angle) * p.userData.radius;
+      p.position.z = Math.sin(p.userData.angle) * p.userData.radius;
+      p.position.y += p.userData.riseY;
+      p.material.opacity = 0.9 * (1 - t);
+    });
+    requestAnimationFrame(animateCharge);
+  })();
+}
+
+/* ---------------------------------------------------------
+   演出: 入場ズームイン (バトル開始時に敵が飛び込んでくる演出)
+--------------------------------------------------------- */
+function triggerEnemyEnterAnimation() {
+  enemyBattleModels.forEach(m => {
+    if (!m) return;
+    const startScale = m.userData.baseScale || 1;
+    m.scale.set(startScale * 3.5, startScale * 3.5, startScale * 3.5);
+    m.userData.enterAnim = {
+      start: performance.now(), duration: 650,
+      from: startScale * 3.5, to: startScale,
+    };
+  });
+}
+
+/* ---------------------------------------------------------
+   アタックモーション
+--------------------------------------------------------- */
+function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
+  if (!mesh) return;
+  const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
+  const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
+  const duration = type === 'bodyslam' ? 1800 : type === 'spin' ? 1450 : type === 'jump' ? 1350 : 1150;
+  mesh.userData.atkAnim = {
+    start:    performance.now(),
+    duration,
+    dir,
+    type,
+    baseX: bx,
+    baseZ: bz,
+    baseY: mesh.position.y,
+    meta: meta || {},
+  };
+
+  // モーションに合わせてカメラバリアントを変更（演出用）
+  battleActionVariant = variantForMotion(type);
+  // 他のアニメが終わるまで action モードを維持（呼び出し側で setBattleCameraMode('action') すること）
+}
+
+function triggerHitReaction(mesh, opts) {
+  if (!mesh) return;
+  mesh.userData.hitAnim = { start: performance.now(), duration: 400 };
+  const big = opts && opts.big;
+  triggerCameraShake(big ? 0.28 : 0.13);
+  const flashColor = opts && opts.element
+    ? ({
+        fire: '#ff6b30', water: '#30a8ff', nature: '#50d050',
+        dark: '#a050ff', light: '#ffe050',
+      }[opts.element] || '#ffffff')
+    : (big ? '#ffe36b' : '#ffffff');
+  triggerBattleFlash(flashColor, big ? 0.7 : 0.42);
+  if (typeof SFX !== 'undefined') (big ? SFX.hitBig() : SFX.hit());
+}
+
+function triggerDefendMotion(mesh) {
+  if (!mesh) return;
+  mesh.userData.defendAnim = { start: performance.now(), duration: 700 };
+}
+
+/** 毎フレーム呼び出してバトルモデルのアニメを更新 */
+function updateAttackMotions() {
+  const all = [...allyModels, ...enemyBattleModels.filter(Boolean)];
+  all.forEach(mesh => {
+    if (!mesh) return;
+    const baseScale = mesh.userData.baseScale || 1;
+    const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
+    const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
+
+    // Entrance animation
+    if (mesh.userData.enterAnim) {
+      const ea = mesh.userData.enterAnim;
+      const t  = Math.min(1, (performance.now() - ea.start) / ea.duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const s = ea.from + (ea.to - ea.from) * ease;
+      mesh.scale.set(s, s, s);
+      if (t >= 1) {
+        mesh.scale.set(ea.to, ea.to, ea.to);
+        delete mesh.userData.enterAnim;
+      }
+      return;
+    }
+
+    if (mesh.userData.atkAnim) {
+      const a = mesh.userData.atkAnim;
+      const t = Math.min(1, (performance.now() - a.start) / a.duration);
+
+      // 手足があるモデルなら腕の演出も少し入れる（振りかぶる・振り下ろすなど）
+      if (mesh.userData.armL) {
+        try {
+          // 基本的なスイング量
+          const swing = Math.sin(t * Math.PI);
+          if (a.type === 'spin') {
+            mesh.userData.armL.rotation.x = -swing * 1.1;
+            mesh.userData.armR.rotation.x =  swing * 1.1;
+          } else if (a.type === 'jump') {
+            mesh.userData.armR.rotation.x = -swing * 1.0;
+            mesh.userData.armL.rotation.x = -swing * 0.5;
+          } else if (a.type === 'bodyslam') {
+            // のしかかりは両腕を突き出すように
+            const phase = Math.min(1, t / 0.35);
+            mesh.userData.armL.rotation.x = -0.6 * phase;
+            mesh.userData.armR.rotation.x = -0.6 * phase;
+            // 少し外側にも広げる
+            mesh.userData.armL.rotation.z = -0.25 * phase;
+            mesh.userData.armR.rotation.z =  0.25 * phase;
+          } else {
+            // normal / default: 新しい「溜め→リリース」のタイミングに合わせて
+            // 振りかぶってから一気に振り下ろす動きにする (2026/07/27 修正)
+            const windupEnd  = 0.28;
+            const releaseEnd = 0.55;
+            let armSwing;
+            if (t < windupEnd) {
+              armSwing = -(t / windupEnd) * 0.5; // 振りかぶる(後ろに引く)
+            } else if (t < releaseEnd) {
+              const tp = (t - windupEnd) / (releaseEnd - windupEnd);
+              armSwing = -0.5 + (1 - Math.pow(1 - tp, 2)) * 1.4; // 一気に振り下ろす
+            } else {
+              const tp = (t - releaseEnd) / (1 - releaseEnd);
+              armSwing = 0.9 * (1 - tp); // ゆっくり戻す
+            }
+            mesh.userData.armR.rotation.x = -armSwing * 0.9;
+            mesh.userData.armL.rotation.x = -armSwing * 0.45;
+          }
+
+          // 属性ごとの追加ポーズ (例: 火はより大きく振りかぶる、水はためて跳ぶ)
+          if (a.meta && a.meta.element) {
+            const el = a.meta.element;
+            if (el === 'fire') {
+              // 火属性は腕をより大きく振りかぶらせる
+              mesh.userData.armR.rotation.x *= 1.25;
+              mesh.userData.armL.rotation.x *= 1.15;
+            } else if (el === 'water') {
+              // 水属性は両腕を抱えるようにためてから跳ぶ
+              mesh.userData.armL.rotation.x -= Math.sin(t * Math.PI) * 0.12;
+              mesh.userData.armR.rotation.x -= Math.sin(t * Math.PI) * 0.12;
+            } else if (el === 'nature') {
+              mesh.userData.armL.rotation.z += Math.sin(t * Math.PI) * 0.06;
+              mesh.userData.armR.rotation.z -= Math.sin(t * Math.PI) * 0.06;
+            }
+          }
+        } catch (e) {
+          // 何かのモデルでarmノードが違う構成でも落ちないよう防御
+        }
+      }
+
+      // 攻撃の演出エフェクトを攻撃者の身体で発生させる(一度だけ)。
+      // (2026/07/27 修正: 今まで属性つきの技にしか出ていなかったが、
+      //  無属性の通常攻撃も「技を出してる感」が薄かったので、控えめな白い衝撃波を追加した)
+      try {
+        if (a.meta && a.meta.element && !a.elementFxTriggered && t > 0.32) {
+          a.elementFxTriggered = true;
+          spawnElementEffect(mesh, a.meta.element, { skill: true, offsetY: 0.25 });
+        } else if ((!a.meta || !a.meta.element) && !a.elementFxTriggered && t > 0.32) {
+          a.elementFxTriggered = true;
+          spawnElementEffect(mesh, 'light', { offsetY: 0.25 });
+        }
+      } catch (e) { /* noop */ }
+
+      if (a.type === 'bodyslam') {
+        const phase1End = 0.35;
+        const phase2End = 0.70;
+        if (t < phase1End) {
+          const tp = t / phase1End;
+          const s = baseScale * (1 + tp * 0.45);
+          mesh.scale.set(s, s * (1 + tp * 0.25), s);
+          mesh.position.z = a.baseZ - tp * 0.8;
+          mesh.rotation.x = tp * 0.3;
+          mesh.position.x = a.baseX;
+        } else if (t < phase2End) {
+          const tp = (t - phase1End) / (phase2End - phase1End);
+          const squash = 1 - tp * 0.55;
+          const s = baseScale * 1.45;
+          mesh.scale.set(s * (1 + tp * 0.4), s * squash, s * (1 + tp * 0.4));
+          mesh.position.z = a.baseZ - 0.8 + tp * 3.5;
+          mesh.position.y = -tp * 0.25;
+          mesh.rotation.x = 0.3 - tp * 0.6;
+          mesh.position.x = a.baseX;
+          if (tp > 0.85 && !a.shockwaveTriggered) {
+            a.shockwaveTriggered = true;
+            triggerShockwave();
+            triggerCameraShake(0.35);
+            triggerBattleFlash('#ff8830', 0.7);
+          }
+        } else {
+          const tp = (t - phase2End) / (1 - phase2End);
+          const bounce = Math.sin(tp * Math.PI) * 0.15;
+          mesh.scale.set(baseScale * (1 + bounce * 0.1), baseScale * (1 - bounce * 0.05), baseScale * (1 + bounce * 0.1));
+          mesh.position.z = a.baseZ + (1 - tp) * 2.7;
+          mesh.position.y = Math.sin(tp * Math.PI) * 0.08;
+          mesh.rotation.x = -(1 - tp) * 0.3;
+          mesh.position.x = a.baseX;
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0;
+          delete mesh.userData.atkAnim;
+        }
+
+      } else if (a.type === 'spin') {
+        // 2026/07/28 修正: 溜め→加速する回転→着地、の3段階にしてメリハリを出す。
+        // ピーク(回転が最速になる瞬間)で軽いカメラシェイク+フラッシュを追加し、
+        // 「技が当たった」感を出す(今までは単調なsinカーブの往復回転だけだった)
+        const windupEnd = 0.2;
+        if (t < windupEnd) {
+          const tp = t / windupEnd;
+          const s = baseScale * (1 - tp * 0.08); // 少し縮んで溜める
+          mesh.scale.set(s, s, s);
+          mesh.rotation.y = -tp * 0.5; // 逆方向に少しひねって溜める
+          mesh.position.x = a.baseX;
+          mesh.position.z = a.baseZ;
+        } else {
+          const tp = (t - windupEnd) / (1 - windupEnd);
+          const lunge = Math.sin(tp * Math.PI) * 0.85;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.rotation.y = -0.5 + tp * Math.PI * 4.5; // 勢いよく回転
+          const s = baseScale * (1 + Math.sin(tp * Math.PI) * 0.2);
+          mesh.scale.set(s, s, s);
+          if (tp > 0.45 && tp < 0.6 && !a.shockwaveTriggered) {
+            a.shockwaveTriggered = true;
+            triggerCameraShake(0.16);
+            triggerBattleFlash('#ffffff', 0.35);
+          }
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.y = enemyBattleModels.includes(mesh) ? 0 : Math.PI;
+          delete mesh.userData.atkAnim;
+        }
+
+      } else if (a.type === 'jump') {
+        // 2026/07/28 修正: ジャンプ前にしゃがむ溜めと、着地の瞬間の軽い衝撃を追加。
+        // 今までは滑らかなsinカーブの放物線だけで「跳んで戻る」だけに見えがちだった。
+        const crouchEnd = 0.16;
+        if (t < crouchEnd) {
+          const tp = t / crouchEnd;
+          const s = baseScale * (1 - tp * 0.12);
+          mesh.scale.set(s * 1.08, s * 0.85, s * 1.08); // 少し潰れてしゃがむ
+          mesh.position.x = a.baseX;
+          mesh.position.z = a.baseZ;
+          mesh.position.y = 0;
+        } else {
+          const tp     = (t - crouchEnd) / (1 - crouchEnd);
+          const lunge  = Math.sin(tp * Math.PI) * 0.7;
+          const height = Math.sin(tp * Math.PI) * 0.85;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.y = height;
+          // 空中では少し縦に伸びる、着地直前は潰れる
+          const airStretch = height > 0.15 ? 1 + height * 0.12 : 1;
+          const landSquash = tp > 0.85 ? 1 - (tp - 0.85) * 1.2 : 1;
+          const s = baseScale * airStretch * landSquash;
+          mesh.scale.set(s * (2 - airStretch), s * airStretch, s * (2 - airStretch));
+          if (tp > 0.82 && !a.shockwaveTriggered) {
+            a.shockwaveTriggered = true;
+            triggerCameraShake(0.14);
+          }
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          delete mesh.userData.atkAnim;
+        }
+
+      } else {
+        // 通常攻撃: 溜め(振りかぶり)→ 一気に繰り出す → 戻る、の3段階モーションに変更
+        // (2026/07/27 修正: 以前は単調な往復の突進(sinカーブ1本)だけで、
+        //  「前に出て突進してるだけ」に見えがちだったため、技を繰り出している
+        //  感じが出るよう、溜めと加速感のあるリリースを追加した)
+        const windupEnd  = 0.28;
+        const releaseEnd = 0.55;
+        if (t < windupEnd) {
+          const tp   = t / windupEnd;
+          const pull = Math.sin(tp * Math.PI * 0.5) * 0.18; // ほんの少し後ろに溜める
+          mesh.position.x = a.baseX - a.dir.x * pull;
+          mesh.position.z = a.baseZ - a.dir.z * pull;
+          const s = baseScale * (1 - tp * 0.06); // わずかに縮んで「溜め」を表現
+          mesh.scale.set(s, s, s);
+          mesh.rotation.x = -tp * 0.12;
+        } else if (t < releaseEnd) {
+          const tp    = (t - windupEnd) / (releaseEnd - windupEnd);
+          const eased = 1 - Math.pow(1 - tp, 2); // 一気に加速して繰り出す
+          const lunge = -0.18 + eased * 0.98;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          const s = baseScale * (0.94 + eased * 0.22); // 繰り出す瞬間に少し膨らむ
+          mesh.scale.set(s, s, s);
+          mesh.rotation.x = -0.12 + eased * 0.22;
+        } else {
+          const tp        = (t - releaseEnd) / (1 - releaseEnd);
+          const easedBack = 1 - Math.pow(1 - tp, 3);
+          const lunge      = 0.8 * (1 - easedBack);
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          const s = baseScale * (1.16 - easedBack * 0.16);
+          mesh.scale.set(s, s, s);
+          mesh.rotation.x = 0.1 * (1 - easedBack);
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0;
+          delete mesh.userData.atkAnim;
+        }
+      }
+    } else if (mesh.userData.hitAnim) {
+      const h = mesh.userData.hitAnim;
+      const t = Math.min(1, (performance.now() - h.start) / h.duration);
+      const s = baseScale * (1 - Math.sin(t * Math.PI) * 0.15);
+      mesh.scale.set(s, s, s);
+      const shake = Math.sin(t * Math.PI * 6) * 0.06 * (1 - t);
+      mesh.position.x = bx + shake;
+      mesh.position.z = bz;
+      if (t >= 1) {
+        mesh.scale.set(baseScale, baseScale, baseScale);
+        mesh.position.set(bx, 0, bz);
+        delete mesh.userData.hitAnim;
+      }
+    } else if (mesh.userData.defendAnim) {
+      const d = mesh.userData.defendAnim;
+      const t = Math.min(1, (performance.now() - d.start) / d.duration);
+      const dip = Math.sin(t * Math.PI) * 0.14;
+      const s   = baseScale * (1 + dip * 0.4);
+      mesh.scale.set(s, s * (1 - dip * 0.5), s);
+      mesh.position.y = -dip * 0.5;
+      mesh.position.x = bx;
+      mesh.position.z = bz;
+      if (t >= 1) {
+        mesh.scale.set(baseScale, baseScale, baseScale);
+        mesh.position.set(bx, 0, bz);
+        delete mesh.userData.defendAnim;
+      }
+    } else {
+      // 待機中のブレスアニメーション (弦波ブリング)
+      const breathPhase = performance.now() / 1000;
+      mesh.position.y = Math.sin(breathPhase * 1.4 + mesh.id) * 0.04
+                      + Math.sin(breathPhase * 2.3 + mesh.id * 0.5) * 0.02;
+      const breathScale = 1 + Math.sin(breathPhase * 1.2 + mesh.id) * 0.015;
+      mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
+
+      // 腕があれば徐々にニュートラルに戻す（攻撃モーション後の戻り）
+      if (mesh.userData.armL) {
+        mesh.userData.armL.rotation.x *= 0.78;
+        mesh.userData.armR.rotation.x *= 0.78;
+        mesh.userData.armL.rotation.z *= 0.78;
+        mesh.userData.armR.rotation.z *= 0.78;
+      }
+    }
+  });
+
+  // 全メッシュの更新が終わったあと、攻撃アニメがまだ残っているか調べる
+  const anyAtkLeft = [...allyModels, ...enemyBattleModels.filter(Boolean)].some(m => m && m.userData && m.userData.atkAnim);
+  if (!anyAtkLeft && !battleCameraActionLocked) {
+    // すべての攻撃アニメが終わったらカメラのアクションバリアントをリセット
+    // (演出シーケンス中はbattleCameraActionLockedが立っているのでここでは戻さない)
+    battleActionVariant = 'default';
+  }
+  updateCameraShake();
+}
+

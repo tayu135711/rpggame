@@ -1,0 +1,443 @@
+/* =========================================================
+   battle-scene.js — バトル: 3Dシーン初期化・敵配置・基本エフェクト
+   (旧 battle.js を分割 / 2026/08/03 リファクタ)
+   内容: バトル用ミニ3Dシーン, キャンバスリサイズ, バトル状態(battleState)の
+        中心的な変数群, モデル配置, ロックオン演出, ダメージポップアップ,
+        衝撃波, とくぎ技名バナー
+   依存: THREE, config.js, models.js, party.js, island.js
+   読み込み順: config.js → ... → island.js →
+        battle-scene.js → battle-camera.js → battle-effects.js →
+        battle-ui.js → battle-commands.js → main.js
+========================================================= */
+
+/* ---------------------------------------------------------
+   バトル用ミニ3Dシーン (敵が正面奥、味方が手前)
+--------------------------------------------------------- */
+const battleCanvas   = document.getElementById('battle-canvas');
+const battleScene    = new THREE.Scene();
+const battleCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
+const battleCameraBase = new THREE.Vector3(0, 2.5, 4.6);
+const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
+battleCamera.position.copy(battleCameraBase);
+battleCamera.lookAt(battleCameraLookAt);
+const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas, antialias: true, alpha: true });
+// クリックで敵をロックオンできるようにする（3D上から直感的にターゲット選択）
+function projectToCanvasPos(vec3) {
+  const v = vec3.clone();
+  v.project(battleCamera);
+  const w = battleCanvas.clientWidth || battleCanvas.width;
+  const h = battleCanvas.clientHeight || battleCanvas.height;
+  return { x: (v.x * 0.5 + 0.5) * w, y: ( -v.y * 0.5 + 0.5) * h };
+}
+
+function pickEnemyAtCanvas(px, py) {
+  if (!battleState || !enemyBattleModels) return null;
+  let best = null;
+  let bestDist = Infinity;
+  enemyBattleModels.forEach((m, i) => {
+    if (!m || !battleState.enemies[i] || battleState.enemies[i].hp <= 0) return;
+    const p = projectToCanvasPos(m.position);
+    const d = Math.hypot(p.x - px, p.y - py);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  // クリックは近ければターゲット、閾値はキャンバスの最小辺の6%程度
+  const minSide = Math.min(battleCanvas.clientWidth || battleCanvas.width, battleCanvas.clientHeight || battleCanvas.height);
+  if (best !== null && bestDist < Math.max(24, minSide * 0.06)) return best;
+  return null;
+}
+
+if (battleCanvas) {
+  battleCanvas.addEventListener('click', (ev) => {
+    const rect = battleCanvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+    const idx = pickEnemyAtCanvas(x, y);
+    if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
+      battleState.targetIdx = idx;
+      updateHpBar();
+      // 小さなフィードバック音
+      if (typeof SFX !== 'undefined') SFX.menu();
+    }
+  });
+}
+
+// ライティング
+battleScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.0));
+const battleSun = new THREE.DirectionalLight(0xffffff, 0.8);
+battleSun.position.set(3, 5, 4);
+battleScene.add(battleSun);
+
+// バトルフロア(半透明)
+const battleFloor = new THREE.Mesh(
+  new THREE.CircleGeometry(3.6, 24),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
+);
+battleFloor.rotation.x = -Math.PI / 2;
+battleFloor.position.z = -0.5;
+battleScene.add(battleFloor);
+
+/* ---------------------------------------------------------
+   戦闘背景の動的生成 (ステージに応じた背景)
+--------------------------------------------------------- */
+let battleBgGroup = null;
+let battleState = null; // 背景初期化より前に参照されるため先に宣言
+// バトル開始直後のフラグ: 最初のコマンド選択時だけカメラを引いて全体を見せるために使う
+let battleJustStarted = false;
+
+function updateBattleBackground() {
+  if (battleBgGroup) {
+    battleScene.remove(battleBgGroup);
+  }
+  battleBgGroup = new THREE.Group();
+  battleScene.add(battleBgGroup);
+
+  // 2026/07/25 修正: 背景の岩・壁・丘・雲などの3Dオブジェクトは全廃し、
+  // 単色背景のみにしてキャラクターとエフェクトが際立つようにした(臨場感重視)
+  const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
+  if (battleState && !islandVisible) {
+    // ダンジョン内: 濃い紫がかった単色
+    battleScene.background = new THREE.Color(0x241a2e);
+    battleScene.fog = new THREE.Fog(0x241a2e, 6, 14);
+    battleFloor.material.color.setHex(0x3a2d3a);
+    battleFloor.material.opacity = 0.85;
+  } else {
+    // 屋外: 明るい単色の空
+    battleScene.background = new THREE.Color(0x8fd0e8);
+    battleScene.fog = new THREE.Fog(0x8fd0e8, 7, 15);
+    battleFloor.material.color.setHex(0xffffff);
+    battleFloor.material.opacity = 0.35;
+  }
+}
+updateBattleBackground();
+
+
+/* ---------------------------------------------------------
+   バトルキャンバスのリサイズ
+--------------------------------------------------------- */
+function resizeBattleCanvas() {
+  const w = battleCanvas.clientWidth  || 460;
+  const h = battleCanvas.clientHeight || 210;
+  battleRenderer.setSize(w, h, false);
+  battleCamera.aspect = w / h;
+  battleCamera.updateProjectionMatrix();
+}
+
+// 2026/07/30 追加: 島マップと同様、コンテナの実サイズをResizeObserverで直接監視する
+if (typeof ResizeObserver !== 'undefined') {
+  const battleCanvasWrapEl = document.getElementById('battle-stage-wrap');
+  if (battleCanvasWrapEl) {
+    new ResizeObserver(() => resizeBattleCanvas()).observe(battleCanvasWrapEl);
+  }
+}
+
+/* ---------------------------------------------------------
+   バトル状態
+--------------------------------------------------------- */
+let allyModels        = [];   // 各要素.userData.fighter で対応するfighterを参照
+let enemyBattleModels = [];   // battleState.enemies と同じ並び順(複数体対応。2026/07/25 追加)
+
+/** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
+function currentEnemy() {
+  if (!battleState || !battleState.enemies) return null;
+  return battleState.enemies[battleState.targetIdx] || battleState.enemies[0] || null;
+}
+
+/** 敵1体に対応する3Dモデルを返す */
+function enemyMeshFor(e) {
+  if (!battleState) return null;
+  const idx = battleState.enemies.indexOf(e);
+  return idx !== -1 ? enemyBattleModels[idx] : null;
+}
+
+/**
+ * 素早さを返す(専用のステータス値は持たず、こうげき力から簡易的に算出する。
+ * トレーナーは常にやや速め。同速のばらつきを出すため若干の乱数を加える)
+ * 2026/07/25 追加: 「全員のコマンドを選んでから素早さ順に一斉行動」用
+ */
+function getSpeed(entity) {
+  if (!entity) return 10;
+  if (entity.isTrainer) return 14 + Math.random() * 2;
+  const atk = typeof entity.atk === 'number'
+    ? entity.atk
+    : ((entity.type && entity.type.atk) || (entity.typeRef && entity.typeRef.atk) || 5);
+  return 6 + atk * 0.9 + Math.random() * 2;
+}
+
+/** 敵の人数に応じた配置(2026/07/25 追加: モンスターを奥に下げて複数体並べられるように) */
+function getEnemyLayout(count) {
+  if (count <= 1) return [{ x: 0, z: -2.2 }];
+  if (count === 2) return [{ x: -1.3, z: -2.4 }, { x: 1.3, z: -2.4 }];
+  return [{ x: -1.9, z: -2.3 }, { x: 0, z: -2.9 }, { x: 1.9, z: -2.3 }];
+}
+
+/**
+ * 遭遇時に一緒に出す敵グループを作る。ボスは単体のまま。
+ * ボス以外は一定確率で2〜3体の群れで出現する(2026/07/25 追加)。
+ * フィールド上に実体を持たない「増援」はmesh:nullとして扱う。
+ */
+function buildEncounterGroup(seedEnemy) {
+  if (seedEnemy.isBoss) return [seedEnemy];
+  const roll = Math.random();
+  const extraCount = roll < 0.45 ? 0 : (roll < 0.8 ? 1 : 2); // 45%単体 / 35%2体 / 20%3体
+  const group = [seedEnemy];
+  for (let i = 0; i < extraCount; i++) {
+    const type = Math.random() < 0.6
+      ? seedEnemy.type
+      : ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
+    group.push({
+      type, hp: type.baseHp, maxHp: type.baseHp,
+      alive: true, isBoss: false, mesh: null,
+      atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+    });
+  }
+  return group;
+}
+
+/* ---------------------------------------------------------
+   バトルモデル配置
+--------------------------------------------------------- */
+/**
+ * バトル用の3Dモデルをシーンから取り除く。
+ * (2026/07/27 修正: 以前はscene.removeするだけでジオメトリ/マテリアルを
+ *  disposeしておらず、戦闘のたびにGPUメモリが解放されずに増え続けていた。
+ *  長時間プレイすると徐々に重くなる/クラッシュする原因になり得るため修正)
+ */
+function disposeModel(m) {
+  if (!m) return;
+  m.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(mat => {
+        if (mat.map) mat.map.dispose();
+        mat.dispose();
+      });
+    }
+  });
+}
+
+function clearBattleModels() {
+  allyModels.forEach(m => { battleScene.remove(m); disposeModel(m); });
+  allyModels = [];
+  enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
+  enemyBattleModels = [];
+}
+
+function ensureModelArmNodes(m) {
+  if (!m) return;
+  if (!m.userData) m.userData = {};
+  try {
+    if (!m.userData.armL) {
+      const aL = new THREE.Object3D(); aL.name = 'armL'; aL.position.set(0, 0.5, 0);
+      m.add(aL); m.userData.armL = aL;
+    }
+    if (!m.userData.armR) {
+      const aR = new THREE.Object3D(); aR.name = 'armR'; aR.position.set(0, 0.5, 0);
+      m.add(aR); m.userData.armR = aR;
+    }
+  } catch (e) { /* noop */ }
+}
+
+function placeBattleModels() {
+  clearBattleModels();
+  const fighters = getAllFighters();
+  const n        = fighters.length;
+  const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
+  const scale    = 0.6;
+
+  fighters.forEach((f, i) => {
+    const m = f.isTrainer
+      ? buildTrainerModel()
+      : (f.evolved && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild() : f.typeRef.build());
+    m.scale.set(scale, scale, scale);
+    const px = (i - (n - 1) / 2) * spacing;
+    const pz = 1.4;
+    m.position.set(px, 0, pz);
+    m.rotation.y        = Math.PI; // 敵の方向を向く
+    m.userData.fighter   = f;
+    m.userData.baseScale = scale;
+    m.userData.baseX     = px;
+    m.userData.baseZ     = pz;
+    m.visible            = true; // 2026/07/27 変更: 常に全員表示。行動中の子は showAllyModel() で強調表示する
+    ensureModelArmNodes(m);
+    battleScene.add(m);
+    allyModels.push(m);
+  });
+
+  // 敵モデル (2026/07/25 修正: 複数体を奥に下げて並べて表示できるようにした)
+  const layout     = getEnemyLayout(battleState.enemies.length);
+  const groupScale = battleState.enemies.length > 1 ? 0.86 : 1;
+  battleState.enemies.forEach((e, i) => {
+    const pos = layout[i] || { x: 0, z: -2.2 };
+    const m = e.type.build();
+    m.position.set(pos.x, 0, pos.z);
+    m.rotation.y = 0;
+    const bScale = (e.type.battleScale || 1) * groupScale;
+    m.scale.set(bScale, bScale, bScale);
+    m.userData.baseScale = bScale;
+    m.userData.baseX     = pos.x;
+    m.userData.baseZ     = pos.z;
+    ensureModelArmNodes(m);
+    battleScene.add(m);
+    enemyBattleModels.push(m);
+  });
+}
+
+/* ---------------------------------------------------------
+   ロックオン演出 (2026/07/28 追加)
+   狙っている敵の頭上に、くるくる回る照準ブラケットを表示して
+   「今ここを狙っている」感をわかりやすくする。
+   (今までは敵チップの色が変わる+モデルが少し大きくなるだけで、
+    3D画面上でパッと見て「どれを狙っているか」が分かりづらかった)
+--------------------------------------------------------- */
+let lockOnReticle = null;
+
+function buildLockOnReticleSprite() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+  const cx = 64, cy = 64, r = 46, bracket = 22;
+
+  // 4隅の「かぎかっこ」ブラケット (カメラのフォーカス枠のイメージ)
+  ctx.strokeStyle = '#ff3b3b';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+    const bx = cx + sx * r, by = cy + sy * r;
+    ctx.beginPath();
+    ctx.moveTo(bx - sx * bracket, by);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(bx, by - sy * bracket);
+    ctx.stroke();
+  });
+
+  // 中心の小さな照準ひし形
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 10); ctx.lineTo(cx + 10, cy); ctx.lineTo(cx, cy + 10); ctx.lineTo(cx - 10, cy);
+  ctx.closePath();
+  ctx.stroke();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.85, 0.85, 0.85);
+  sprite.renderOrder = 999;
+  return sprite;
+}
+
+/** 現在ターゲット中の敵の頭上にロックオン枠を表示・追従・回転させる */
+function updateLockOnReticle() {
+  const targetMesh = battleState ? enemyBattleModels[battleState.targetIdx] : null;
+  if (!targetMesh) {
+    if (lockOnReticle) lockOnReticle.visible = false;
+    return;
+  }
+  if (!lockOnReticle) {
+    lockOnReticle = buildLockOnReticleSprite();
+    battleScene.add(lockOnReticle);
+  }
+  lockOnReticle.visible = true;
+  const headY = 1.5 * (targetMesh.userData.baseScale || 1) + 0.3;
+  lockOnReticle.position.set(targetMesh.position.x, targetMesh.position.y + headY, targetMesh.position.z);
+
+  const t = performance.now() / 1000;
+  lockOnReticle.material.rotation = t * 1.6; // くるくる回転してロックオン感を出す
+  const pulse = 1 + Math.sin(t * 4) * 0.07;
+  lockOnReticle.scale.set(0.85 * pulse, 0.85 * pulse, 0.85 * pulse);
+}
+
+/* ---------------------------------------------------------
+   演出: ダメージポップアップ
+--------------------------------------------------------- */
+const damagePopupContainer = document.getElementById('damage-popup-container');
+
+/**
+ * バトル3D画面上にダメージ数値を浮かぶ
+ * @param {number} dmg   - ダメージ数値
+ * @param {boolean} big  - こうかはばつぐん時に大きく
+ * @param {boolean} heal - 回復なら緑色
+ * @param {string} side  - 'enemy'|’ally'
+ */
+function showDamagePopup(dmg, big = false, heal = false, side = 'enemy') {
+  if (!damagePopupContainer) return;
+  const el = document.createElement('div');
+  el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '');
+  // 攻撃側によって左右を分ける
+  const x = side === 'enemy'
+    ? 35 + Math.random() * 30
+    : 60 + Math.random() * 30;
+  const y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
+  el.style.left = x + '%';
+  el.style.top  = y + '%';
+  el.textContent = heal ? '+' + dmg : dmg;
+  damagePopupContainer.appendChild(el);
+  setTimeout(() => el.remove(), 1200);
+}
+
+/** コンボヒットパーティクル (敢を倒した時のきらきら) */
+function spawnVictoryParticles() {
+  const container = damagePopupContainer;
+  if (!container) return;
+  const colors = ['#ffd700','#ff6b6b','#6bffb8','#6bb8ff','#ff6bff'];
+  for (let i = 0; i < 18; i++) {
+    const p = document.createElement('div');
+    p.className = 'battle-particle';
+    const size = 6 + Math.random() * 10;
+    p.style.width  = size + 'px';
+    p.style.height = size + 'px';
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.left = (20 + Math.random() * 60) + '%';
+    p.style.top  = (30 + Math.random() * 30) + '%';
+    p.style.animationDelay = (Math.random() * 0.4) + 's';
+    container.appendChild(p);
+    setTimeout(() => p.remove(), 1400);
+  }
+}
+
+/* ---------------------------------------------------------
+   演出: 衰撃波 (のしかかり専用)
+--------------------------------------------------------- */
+const shockwaveEl = document.getElementById('battle-shockwave');
+
+function triggerShockwave() {
+  if (!shockwaveEl) return;
+  shockwaveEl.style.animation = 'none';
+  // reflow
+  void shockwaveEl.offsetWidth;
+  shockwaveEl.style.animation = 'shockwave-burst 0.55s ease-out forwards';
+}
+
+/* ---------------------------------------------------------
+   演出: とくぎ技名バナー (2026/07/28 追加)
+--------------------------------------------------------- */
+const skillBannerEl     = document.getElementById('skill-banner');
+const skillBannerTextEl = document.getElementById('skill-banner-text');
+const skillBurstEl      = document.getElementById('skill-burst');
+
+/** カメラがキャラ単独クローズアップにカットする瞬間の光条バースト (2026/07/28 追加) */
+function triggerSkillBurst(element) {
+  if (!skillBurstEl) return;
+  const color = '#' + (ELEMENT_EFFECT_COLORS[element] || 0xffe066).toString(16).padStart(6, '0');
+  skillBurstEl.style.setProperty('--skill-color', color);
+  skillBurstEl.classList.remove('show');
+  void skillBurstEl.offsetWidth; // reflow
+  skillBurstEl.classList.add('show');
+}
+
+function showSkillBanner(name, element) {
+  if (!skillBannerEl || !skillBannerTextEl) return;
+  const color = '#' + (ELEMENT_EFFECT_COLORS[element] || 0xffe066).toString(16).padStart(6, '0');
+  skillBannerEl.style.setProperty('--skill-color', color);
+  skillBannerTextEl.textContent = name;
+  skillBannerEl.classList.remove('show');
+  void skillBannerEl.offsetWidth; // reflow でアニメーションを再スタートさせる
+  skillBannerEl.classList.add('show');
+  if (typeof SFX !== 'undefined') SFX.skillReady();
+}
+
+/* ---------------------------------------------------------
+   演出: カメラシェイク & 画面フラッシュ
+--------------------------------------------------------- */
+const battleFlashEl = document.getElementById('battle-flash');

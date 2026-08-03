@@ -211,15 +211,8 @@ function setupStage1Floor2() {
       }
     }
 
-    // 回復地点(いやしのいずみ)をボスの手前に1箇所だけ配置
-    // (2026/07/28 変更: 道中に置くとヌルゲー化するため、ボス直前限定にした)
-    {
-      const spot = findNearbyFreeCell(bossCell.r, bossCell.c, chestUsed);
-      if (spot) {
-        chestUsed.add(`${spot.r},${spot.c}`);
-        spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
-      }
-    }
+    // いやしのいずみ (2026/08/03 修正: 道中/ボス手前ではなく、ゲートを抜けてボスの間に
+    // 入ってすぐの場所(setupBossArena側)に1箇所だけ置くよう変更したため、ここでは配置しない
     for (let i = 0; i < 10; i++) {
       const r    = Math.floor(Math.random() * MAZE_ROWS);
       const c    = Math.floor(Math.random() * MAZE_COLS);

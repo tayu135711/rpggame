@@ -175,7 +175,7 @@ function updateHpBar() {
   bar.style.width = (pct * 100) + '%';
   bar.className   = 'hpbar-inner' + (pct < 0.25 ? ' critical' : pct < 0.5 ? ' low' : '');
   document.getElementById('enemy-hp-text').textContent =
-    `${Math.max(0, Math.ceil(e.hp))}/${e.maxHp}`;
+    `HP ${Math.max(0, Math.ceil(e.hp))}/${e.maxHp}`;
   document.getElementById('enemy-name').textContent =
     e.type.name + (e.isBoss ? '(ボス)' : '');
   // 敵が2体以上のときは、下の「こうどうじゅん」横のミニHP行(enemy-target-row)と
@@ -419,10 +419,10 @@ let queuedFighters = []; // プレイヤーがコマンドを選んだ順に積�
  * コマンドを1つキューに積んで、次のなかまのコマンド選択に進む。
  * 全員選び終わったら resolveRound() が呼ばれて一斉に実行される。
  */
-function queueAction(fighter, run) {
+function queueAction(fighter, run, opts = {}) {
   setActionButtons(false);
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, speed: getSpeed(fighter), run });
+  pendingActions.push({ fighter, speed: getSpeed(fighter), run, isDefend: !!opts.isDefend });
   queuedFighters.push(fighter);
   nextActor();
 }
@@ -670,16 +670,33 @@ async function resolveRound() {
   queueListEl.innerHTML = '';
 
   const enemyActions = buildEnemyActions();
-  const allActions = [...pendingActions, ...enemyActions].sort((a, b) => b.speed - a.speed);
+  // 2026/08/03 修正: 防御はスピードに関係なく必ず先行して効果を発揮させ、かつ
+  // 複数人が防御を選んでいた場合は「そうこうげき」と同じように全員同時に
+  // 防御の構えを取る演出にする(以前は防御も他の行動と同様スピード順の自分の
+  // 番が来るまでポーズが取られず、バラバラのタイミングで1人ずつ構えていた)。
+  const defendActions    = pendingActions.filter(a => a.isDefend);
+  const nonDefendActions = pendingActions.filter(a => !a.isDefend);
+  defendActions.forEach(a => { a.fighter.defending = true; });
+
+  const allActions = [...nonDefendActions, ...enemyActions].sort((a, b) => b.speed - a.speed);
   pendingActions = [];
   // 戻る操作のための queuedFighters スタックをリセットする（ラウンド実行後は不要）
   queuedFighters = [];
+
+  if (defendActions.length > 0) {
+    await executeGroupDefend(defendActions.map(a => a.fighter));
+    if (!battleState) return;
+  }
 
   for (const action of allActions) {
     if (!battleState) return;
     const enemiesLeft = battleState.enemies.some(e => e.hp > 0);
     const alliesLeft  = getPlayerFighters().some(f => f.hp > 0);
     if (!enemiesLeft || !alliesLeft) break;
+    // 2026/08/03 修正(バグ): 味方がラウンド中(例:先に行動した敵の攻撃)で戦闘不能になった場合、
+    // すでに選んでいたコマンドを実行しないようにする。敵側は元々performEnemyAction内で自己チェック
+    // していたが、味方側にはガードが無く、HP0のキャラが攻撃/防御/とくぎを行えてしまうバグがあった。
+    if (action.fighter && action.fighter.hp <= 0) continue;
     await action.run();
     await wait(500);
   }

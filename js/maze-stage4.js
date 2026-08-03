@@ -91,8 +91,8 @@ function setupStage4() {
       }
     }
 
-    // 回復地点(いやしのいずみ)をボスの手前に1箇所だけ配置
-    spawnHealSpot(bossX, bossZ + 3.5);
+    // いやしのいずみ (2026/08/03 修正: ゲート前ではなく、ゲートを抜けてボスの間に
+    // 入ってすぐの場所(setupBossArena側)に1箇所だけ置くよう変更したため、ここでは配置しない
 
     // ボスの間へのゲート(ケガ二マン)
     spawnBossGate(bossX, bossZ, {

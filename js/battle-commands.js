@@ -64,13 +64,16 @@ async function executeAllOutAttack(fighters) {
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(他の行動と同じ「間」)
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
-  // 全員のモーションをawaitを挟まず連続で発火する = 見た目上ぴったり同時に始まる
-  fighters.forEach(f => {
+  // 2026/08/03 修正: 以前は全員ぴったり同時に攻撃モーションを発火していたが、
+  // 1人ずつ敵に近づいて攻撃するようにテンポを少しずつずらしてほしいという
+  // プレイテストの要望を反映。ダメージの合算・着弾演出は従来通り1回にまとめており、
+  // 「まとまって一斉攻撃している」という一体感自体は変えていない。
+  for (const f of fighters) {
     const model = findModelFor(f);
     if (model) triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
-  });
-  battleActionVariant = 'wide'; // triggerAttackMotion内でdefaultに戻されるため、ワイドに固定し直す
-  await wait(200);
+    battleActionVariant = 'wide'; // triggerAttackMotion内でdefaultに戻されるため、都度ワイドに固定し直す
+    await wait(160);
+  }
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   // ダメージは個別に計算してから合算し、着弾演出は1回だけにまとめる
@@ -127,7 +130,7 @@ btnCapture.addEventListener('click', () => {
 btnDefend.addEventListener('click', () => {
   if (!battleState || btnDefend.disabled || !activeFighter) return;
   const fighter = activeFighter;
-  queueAction(fighter, () => executeDefend(fighter));
+  queueAction(fighter, () => executeDefend(fighter), { isDefend: true });
 });
 
 /** ぼうぎょの実行 (誰でも選べる。このラウンドの敵の攻撃で狙われた際の被ダメージを軽減する) */
@@ -139,6 +142,23 @@ async function executeDefend(fighter) {
   fighter.defending = true;
   updateAllyHpList();
   if (typeof SFX !== 'undefined') SFX.defend();
+  await wait(320);
+}
+
+/**
+ * ぼうぎょ(複数人): そうこうげきと同じ要領で、選んだ全員が同時に防御の構えを取る演出。
+ * (2026/08/03 追加) resolveRound() からラウンドの最初に必ず呼ばれる。
+ */
+async function executeGroupDefend(fighters) {
+  highlightAllyModelsForAllOut(fighters);
+  setBattleCameraMode('action');
+  fighters.forEach(f => {
+    const model = findModelFor(f);
+    if (model) triggerDefendMotion(model);
+  });
+  updateAllyHpList();
+  if (typeof SFX !== 'undefined') SFX.defend();
+  log(fighters.length > 1 ? 'みんなで ぼうぎょの かまえ！' : `${fighters[0].name} は ぼうぎょの かまえ！`);
   await wait(320);
 }
 
@@ -163,11 +183,8 @@ async function executeSkillAttack(fighter) {
   // MP消費 (2026/07/27 追加)
   fighter.mp = Math.max(0, (fighter.mp || 0) - ((skill && skill.mpCost) || 0));
   updateAllyHpList();
-  const enemyElement = e.type.element;
-  const affinity = ELEMENT_AFFINITY[fighter.element]?.[enemyElement] || 1.0;
 
   const model = findModelFor(fighter);
-  const targetMesh = enemyMeshFor(e);
   showAllyModel(fighter, true);
 
   // とくぎは「使い手だけを大きく映す」演出に統一(2026/07/28 変更:
@@ -195,17 +212,30 @@ async function executeSkillAttack(fighter) {
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
   if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
-  dmg = Math.round(dmg * affinity * skill.dmgMult);
 
-  e.hp -= dmg;
-  if (affinity > 1.0) {
+  // とくぎが全体攻撃(aoe)の場合は、生きている敵全員にダメージを与える。
+  // (2026/08/03 追加: 「全体攻撃を持つキャラもほしい」という要望を受け、
+  //  だいばくはつ[fire]を全体攻撃技にした。単体のときより効果を少し抑えている)
+  const targets = skill.aoe ? battleState.enemies.filter(en => en.hp > 0) : [e];
+  let anyCritEffective = false, anyCritWeak = false;
+
+  targets.forEach(target => {
+    const targetElement = target.type.element;
+    const targetAffinity = ELEMENT_AFFINITY[fighter.element]?.[targetElement] || 1.0;
+    const targetDmg = Math.round(dmg * targetAffinity * skill.dmgMult);
+    target.hp -= targetDmg;
+    if (targetAffinity > 1.0) anyCritEffective = true;
+    else if (targetAffinity < 1.0) anyCritWeak = true;
+    triggerHitReaction(enemyMeshFor(target), { big: !skill.aoe });
+    spawnElementEffect(enemyMeshFor(target), fighter.element, { skill: true });
+    showDamagePopup(targetDmg, true, false, 'enemy');
+  });
+
+  if (anyCritEffective) {
     log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
-  } else if (affinity < 1.0) {
+  } else if (anyCritWeak) {
     log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   }
-  triggerHitReaction(targetMesh, { big: true });
-  spawnElementEffect(targetMesh, fighter.element, { skill: true });
-  showDamagePopup(dmg, true, false, 'enemy');
   updateHpBar();
 
   if (skill.healPct) {
@@ -219,8 +249,26 @@ async function executeSkillAttack(fighter) {
     if (healedAny) { log('なかま全員が すこし かいふくした！'); updateAllyHpList(); }
   }
 
-  if (e.hp <= 0) {
-    handleEnemyDefeated(e);
+  // 復活(revive): 倒れている仲間がいれば、最初の1人を一定割合のHPで復活させる。
+  // (2026/08/03 追加: 「特技で復活できるキャラもほしい」という要望を受け、
+  //  せいなるひかり[light]に復活効果を追加した)
+  if (skill.revivePct) {
+    const fainted = getAllFighters().find(f => f.hp <= 0);
+    if (fainted) {
+      fainted.hp = Math.max(1, Math.round(fainted.maxHp * skill.revivePct));
+      log(`<span style="color:var(--gold); font-weight:bold;">✨ ${fainted.name} が ふっかつした！</span>`);
+      const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(fainted) : null;
+      if (reviveMesh && typeof spawnReviveEffect === 'function') spawnReviveEffect(reviveMesh);
+      updateAllyHpList();
+    }
+  }
+
+  const defeatedTargets = targets.filter(t => t.hp <= 0);
+  if (defeatedTargets.length > 0) {
+    defeatedTargets.forEach(t => handleEnemyDefeated(t));
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  }
+  if (!e || e.hp <= 0) {
     await wait(200);
     battleActionVariant = 'default';
     battleCameraActionLocked = false;

@@ -186,11 +186,15 @@ const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベ�
  *   cleanseSelf  : 自分の陣営にかかった状態変化(束縛・攻撃力低下)をすべて解除する(光属性)
  */
 const ELEMENT_SKILLS = {
-  fire:   { name: 'だいばくはつ',   dmgMult: 1.7, mpCost: 26 },
+  // 2026/08/03 修正: 「全体攻撃を持つキャラもほしい」という要望を受け、だいばくはつを
+  // 全体攻撃(aoe)にした。全員に当たる分、単体特化だった頃よりdmgMultは少し抑えている
+  fire:   { name: 'だいばくはつ',   dmgMult: 1.15, aoe: true, mpCost: 28 },
   water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 22 },
   nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 24 },
   dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 24 },
-  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, mpCost: 24 },
+  // 2026/08/03 修正: 「特技で復活できるキャラもほしい」という要望を受け、
+  // せいなるひかりに復活効果(revivePct)を追加。倒れている仲間がいれば最優先で復活させる
+  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, revivePct: 0.5, mpCost: 30 },
 };
 
 /* =========================================================

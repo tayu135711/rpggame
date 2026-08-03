@@ -1519,6 +1519,11 @@ function closeGachaQuiz() {
 const partyModal = document.getElementById('party-modal');
 
 function renderPartyRoster() {
+  // 2026/08/03 修正: 自動そうびボタンは装備変更画面(openEquipManager)でだけ表示したいので、
+  // 一覧画面に戻ってきたタイミングでは隠す
+  const autoEquipBtnEl = document.getElementById('btn-auto-equip');
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
+
   const el = document.getElementById('party-roster');
   el.innerHTML = getAllFighters().map((f, index) => {
     const headText = f.equips?.頭 ? f.equips.頭.name : 'なし';
@@ -1623,6 +1628,10 @@ window.actionSendToBox = function(fighterIdx) {
  * まとめて確認できるようにする。
  */
 window.openStatusView = function(fighterIdx) {
+  // 自動そうびボタンは装備変更画面だけで見せたいので、ステータス画面では隠す (2026/08/03 追加)
+  const autoEquipBtnEl = document.getElementById('btn-auto-equip');
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
+
   const fighter = getAllFighters()[fighterIdx];
   const el = document.getElementById('party-roster');
   if (!fighter) return;
@@ -1662,6 +1671,12 @@ window.openStatusView = function(fighterIdx) {
 };
 
 window.openEquipManager = function(fighterIdx) {
+  // 自動そうびボタンは、この装備変更画面でだけ表示する (2026/08/03 修正:
+  // 以前はパーティ一覧・ステータス画面でも常に出しっぱなしだったのを、
+  // 「装備変更のときだけ表示してほしい」という要望を受けて限定した)
+  const autoEquipBtnEl = document.getElementById('btn-auto-equip');
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = '';
+
   const fighter = getAllFighters()[fighterIdx];
   const el = document.getElementById('party-roster');
   
@@ -1701,6 +1716,10 @@ window.actionUnequip = function(fighterIdx, part) {
 };
 
 window.showEquipOptions = function(fighterIdx, part) {
+  // アイテムを1つ選ぶだけの画面なので、自動そうびボタンはここでは隠す (2026/08/03 追加)
+  const autoEquipBtnEl = document.getElementById('btn-auto-equip');
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
+
   const fighter = getAllFighters()[fighterIdx];
   const el = document.getElementById('party-roster');
   

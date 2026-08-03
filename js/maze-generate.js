@@ -332,6 +332,10 @@ function setupBossArena() {
     const angle = (i / 8) * Math.PI * 2;
     spawnTorch(Math.cos(angle) * 10, Math.sin(angle) * 10);
   }
+  // いやしのいずみ (2026/08/03 修正: ボスの手前(ゲート前)ではなく、
+  // ゲートを抜けてボスの間に入ってすぐの場所に置くよう変更。全ステージ共通の
+  // このsetupBossArena()に1箇所だけ配置することで、道中には一切出現しないようにした)
+  spawnHealSpot(0, 5);
   spawnBoss(0, -6, STAGE_BOSS_TYPE_IDX[currentStageNo] || 1);
 }
 

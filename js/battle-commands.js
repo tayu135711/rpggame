@@ -484,7 +484,7 @@ async function executeCapture() {
       atk:     Math.round(4 + e.type.baseHp / 10),
       typeRef: e.type,
       element: e.type.element,
-      level:   calcCaptureLevel(rolledRarity, e.isBoss),
+      level:   calcCaptureLevel(rolledRarity, e.isBoss, currentStageNo),
       exp:     0,
       rarity:  rolledRarity,
       // MP (2026/07/27 追加: とくぎ使用に必要)
@@ -647,6 +647,8 @@ async function performPotionHeal(target) {
 
   showAllyModel(target, true);
   setBattleCameraMode('action');
+  const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
+  if (potionMesh && typeof spawnHealEffect === 'function') spawnHealEffect(potionMesh);
   showDamagePopup(POTION_HEAL, false, true, 'ally');
   updateAllyHpList();
 
@@ -665,6 +667,8 @@ async function performReviveHeal(target) {
 
   showAllyModel(target, true);
   setBattleCameraMode('action');
+  const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
+  if (reviveMesh && typeof spawnReviveEffect === 'function') spawnReviveEffect(reviveMesh);
   showDamagePopup(target.hp, false, true, 'ally');
   updateAllyHpList();
 

@@ -115,6 +115,24 @@ html, body {
 #stamina-badge.low { color: var(--red); }
 .icon-stamina { font-size: 14px; }
 
+/* 探索中メニュー(パーティ・リタイア) (2026/08/03 追加) */
+#explore-menu-buttons {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  margin-top: 62px;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 5;
+}
+#explore-menu-buttons .btn {
+  font-size: 11px;
+  padding: 6px 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+  width: auto;
+}
+
 /* =========================================================
    ミニマップ (フィールド右上・迷路探索時のみ表示)
 ========================================================= */
@@ -438,6 +456,20 @@ html, body {
   font-weight: 800;
   margin-bottom: 4px;
   color: var(--ink);
+}
+
+/* 2026/08/03 追加: HPバー横の「HP」ラベル文字 */
+.hp-label-tag {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--red);
+  margin-right: 3px;
+  letter-spacing: 0.5px;
+}
+.hp-num .hp-label-tag {
+  color: var(--ink);
+  opacity: 0.65;
+  margin-right: 2px;
 }
 
 .hpbar-outer {
@@ -1466,6 +1498,36 @@ html, body {
 }
 .evolve-badge { background: var(--plum); }
 .rarity-badge { background: var(--gold); color: var(--ink); }
+
+/* 豆知識の門 (そうびガチャのクイズゲート、2026/08/03 追加) */
+#gacha-quiz-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--plum);
+  margin-bottom: 8px;
+}
+#gacha-quiz-question {
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  padding: 10px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+#gacha-quiz-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.quiz-option-btn {
+  font-size: 12px;
+  padding: 8px 6px;
+  background: var(--item);
+  white-space: normal;
+  word-break: break-word;
+}
 
 .shop-item-row {
   display: flex;

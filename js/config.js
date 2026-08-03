@@ -401,7 +401,7 @@ function getBossBgm(stageNo) {
  * 以前はボスを一切つかまえられなかったバグを修正し、
  * 通常より低い成功率で捕獲を試せるようにする倍率
  */
-const BOSS_CATCH_PENALTY = 0.55;
+const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎるとの指摘により0.55→0.4に引き下げ
 
 /**
  * セーブデータ (2026/07/24 追加)
@@ -449,14 +449,20 @@ const CAPTURE_LEVEL_BASE_BOSS       = 15; // ボス個体の基準レベル(★1
 const CAPTURE_LEVEL_BONUS_PER_STAR  = 2;  // 通常個体: レア度1つにつき+2レベル
 const CAPTURE_LEVEL_BONUS_PER_STAR_BOSS = 3; // ボス個体: レア度1つにつき+3レベル
 
+// 2026/08/03 追加: ステージ1は一番はじめのステージなので、雑魚を捕まえたときの
+// 初期レベルは星の数に関わらずLv.1からにする(基準値5だと最初から強すぎるため)
+const CAPTURE_LEVEL_BASE_STAGE1 = 1;
+
 /**
  * 捕獲したモンスターの初期レベルをレア度に応じて算出する
  * @param {number} rarity - 1〜5
  * @param {boolean} isBoss - ボス個体を捕獲した場合はtrue
+ * @param {number} [stageNo] - 捕獲時のステージ番号(2026/08/03 追加: ステージ1のみ基準レベルを下げるため)
  * @returns {number}
  */
-function calcCaptureLevel(rarity, isBoss) {
-  const base  = isBoss ? CAPTURE_LEVEL_BASE_BOSS : CAPTURE_LEVEL_BASE;
+function calcCaptureLevel(rarity, isBoss, stageNo) {
+  let base = isBoss ? CAPTURE_LEVEL_BASE_BOSS : CAPTURE_LEVEL_BASE;
+  if (!isBoss && stageNo === 1) base = CAPTURE_LEVEL_BASE_STAGE1;
   const perStar = isBoss ? CAPTURE_LEVEL_BONUS_PER_STAR_BOSS : CAPTURE_LEVEL_BONUS_PER_STAR;
   return Math.min(MAX_LEVEL, base + perStar * (rarity - 1));
 }
@@ -490,6 +496,20 @@ const BOSS_SCALE_MULT = 1.9;
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
 const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17 };
+
+/**
+ * ステージ番号→そのステージに出現する「雑魚」のENEMY_TYPESインデックス一覧 (2026/08/03 追加)
+ * バトル中の増援(buildEncounterGroup)が全ステージ共通のENEMY_TYPESから完全ランダムに
+ * 選ばれていたため、ステージ3で海の精霊やマスクメロン将軍(自分のステージのボス)が
+ * 雑魚として紛れ込むバグがあった。増援も必ず「今いるステージの雑魚」から選ぶようにする。
+ */
+const STAGE_MOB_TYPE_IDX = {
+  1: [0, 2, 3, 4, 5],
+  2: [6, 7, 8],
+  3: [10, 11, 12],
+  4: [14],
+  5: [16],
+};
 
 const STORY_ITEMS = {
   1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },

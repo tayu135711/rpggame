@@ -46,6 +46,22 @@
   敵シンボルに近づくとエンカウント
 </div>
 
+<!-- 探索中メニュー(パーティ確認・リタイア) (2026/08/03 追加) -->
+<div id="explore-menu-buttons">
+  <button class="btn" id="btn-explore-party">パーティ</button>
+  <button class="btn" id="btn-retire" style="background:var(--red);">リタイア</button>
+</div>
+
+<!-- リタイア確認パネル -->
+<div id="retire-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="modal-title display" style="margin-bottom:12px;">たんさくを やめて しまに もどる？</div>
+  <div style="font-size:11px; opacity:0.8; margin-bottom:14px;">ここまでの たんさくじょうきょうは うしなわれるよ</div>
+  <div style="display:flex; gap:8px; justify-content:center;">
+    <button class="btn" id="btn-retire-cancel">やめる</button>
+    <button class="btn" id="btn-retire-confirm" style="background:var(--red);">もどる</button>
+  </div>
+</div>
+
 <!-- スタミナ表示 (2026/07/26 追加) -->
 <div id="stamina-badge" class="tag-panel">
   <span class="icon-stamina" title="胃袋">🍚</span>
@@ -114,6 +130,7 @@
     <div id="enemy-hp-float">
       <div class="hpbar-label">
         <span id="enemy-name">敵</span>
+        <span class="hp-label-tag">HP</span>
         <span id="enemy-hp-text">0/0</span>
       </div>
       <div class="hpbar-outer">
@@ -286,6 +303,15 @@
       <button class="btn" id="tab-premium">プレミアム (ダイヤ8)</button>
     </div>
     <div id="gacha-result">そうびガチャ: コインを30消費して、装備を1つひくよ</div>
+
+    <!-- 豆知識の門 (2026/08/03 追加): そうびガチャ(コイン)だけ、引く前に豆知識クイズに正解する必要がある。
+         プレミアムガチャ(ダイヤ)はダイヤが希少なため対象外で、これまで通りそのまま引ける。 -->
+    <div id="gacha-quiz-panel" style="display:none;">
+      <div id="gacha-quiz-title">🚪 豆知識の門</div>
+      <div id="gacha-quiz-question"></div>
+      <div id="gacha-quiz-options"></div>
+    </div>
+
     <button class="btn capture" id="btn-gacha-pull">ひく</button>
     <button class="btn" id="btn-gacha-close">とじる</button>
   </div>
@@ -298,7 +324,10 @@
   <div id="party-box" class="tag-panel">
     <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center;">
       <span>パーティへんせい</span>
-      <button class="btn" id="btn-open-box" style="font-size:11px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックス</button>
+      <div style="display:flex; gap:4px;">
+        <button class="btn" id="btn-auto-equip" style="font-size:11px; padding:4px 8px; background:var(--green); box-shadow:1.5px 1.5px 0 var(--ink);">自動そうび</button>
+        <button class="btn" id="btn-open-box" style="font-size:11px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックス</button>
+      </div>
     </div>
     <div id="party-roster"></div>
     <button class="btn" id="btn-party-close">とじる</button>

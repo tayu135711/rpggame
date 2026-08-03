@@ -476,6 +476,10 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
     applyColorVariantToMesh(mesh, 0xffcf4d, 0xff8a3d);
   }
 
+  // 2026/08/03 追加: 敵によって追いかけるスピードに差をつける(今までは全員一律のCHASE_SPEEDだった)。
+  // 体力(baseHp)が高い=大柄でどっしりしたキャラほど遅く、身軽なキャラほど速くする。
+  const chaseSpeedMult = Math.max(0.7, Math.min(1.35, 1.5 - type.baseHp / 150));
+
   enemies.push({
     mesh, type,
     hp: type.baseHp, maxHp: type.baseHp,
@@ -486,6 +490,7 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
     isDiscountSticker, // 捕獲時にレアリティを底上げするために使う(battle-commands.js側で参照)
+    chaseSpeedMult,
   });
 }
 

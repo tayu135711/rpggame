@@ -319,9 +319,44 @@ function getLoadingTip() {
   return pickKnowledgeEntry({ usage: 'ロード画面tips' });
 }
 
+/**
+ * 豆知識の門(そうびガチャのクイズゲート)用に、ランダムな4択クイズを1問作る。
+ * (2026/08/03 追加) 「この説明は何についての話？」形式:
+ * 既存の豆知識バンクのcontentを問題文として見せ、targetを4択で当ててもらう。
+ * 新しいクイズ専用データを別途用意しなくても、既存の豆知識バンクだけで成立する。
+ */
+function getRandomQuizQuestion() {
+  const pool = KNOWLEDGE_BANK.filter(e => e.target && e.content);
+  if (pool.length < 4) return null;
+
+  const correct = pool[Math.floor(Math.random() * pool.length)];
+  const otherTargets = [...new Set(pool.filter(e => e.target !== correct.target).map(e => e.target))];
+  // シャッフルして先頭3つをまちがい選択肢にする
+  for (let i = otherTargets.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [otherTargets[i], otherTargets[j]] = [otherTargets[j], otherTargets[i]];
+  }
+  const distractors = otherTargets.slice(0, 3);
+  if (distractors.length < 3) return null; // 候補が足りない場合はクイズなし(呼び出し側でフォールバック)
+
+  const options = [correct.target, ...distractors];
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+
+  return {
+    question: correct.content,
+    correctAnswer: correct.target,
+    correctTitle: correct.title,
+    options,
+  };
+}
+
 window.KNOWLEDGE_BANK = KNOWLEDGE_BANK;
 window.getKnowledgeEntries = getKnowledgeEntries;
 window.pickKnowledgeEntry = pickKnowledgeEntry;
 window.getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
 window.getMonsterKnowledgeLine = getMonsterKnowledgeLine;
 window.getLoadingTip = getLoadingTip;
+window.getRandomQuizQuestion = getRandomQuizQuestion;

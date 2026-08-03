@@ -489,3 +489,40 @@ function unequipItem(fighter, part) {
     updateAllyHpList();
   }
 }
+
+/**
+ * 装備の自動装着 (2026/08/03 追加)
+ * パーティ全員(トレーナー含む)について、各部位(頭/服/足)ごとに
+ * 持っている中で一番強い(HP+ATKボーナス合計が高い)未装備のそうびを付ける。
+ * すでに何か装備していても、より強いものがあれば付け替える。
+ * @returns {number} 実際に装着(付け替え含む)した回数
+ */
+function autoEquipAll() {
+  if (typeof playerEquipInventory === 'undefined') return 0;
+  const score = it => (it.hpBonus || 0) + (it.atkBonus || 0);
+  const parts = ['頭', '服', '足'];
+  const fighters = getAllFighters();
+  let changedCount = 0;
+
+  parts.forEach(part => {
+    fighters.forEach(fighter => {
+      fighter.equips = fighter.equips || { 頭: null, 服: null, 足: null };
+      const current = fighter.equips[part];
+      const currentScore = current ? score(current) : -1;
+
+      // まだ誰にも装備されていない、この部位のそうびの中で一番強いものを探す
+      const best = playerEquipInventory
+        .filter(it => it.part === part && !it.equippedTo)
+        .sort((a, b) => score(b) - score(a))[0];
+
+      if (best && score(best) > currentScore) {
+        equipItem(fighter, best); // 内部で現在の装備は自動的に外れる
+        changedCount++;
+      }
+    });
+  });
+
+  return changedCount;
+}
+window.autoEquipAll = autoEquipAll;
+

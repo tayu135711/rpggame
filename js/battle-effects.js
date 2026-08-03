@@ -167,6 +167,94 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
 }
 
 /**
+ * きずぐすり使用時の専用モーション (2026/08/03 追加)
+ * 足元から緑色の光の粒が螺旋を描きながら立ちのぼり、やわらかい輪が広がる。
+ * 属性攻撃エフェクト(spawnElementEffect)とは別に、回復専用の演出として用意した。
+ */
+function spawnHealEffect(mesh, opts = {}) {
+  if (!mesh || !battleScene) return;
+  const color = 0x5be07a;
+  const group = new THREE.Group();
+  const count = 16;
+  for (let i = 0; i < count; i++) {
+    const p = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035 + Math.random() * 0.02, 6, 6),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
+    );
+    const angle  = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+    const radius = 0.25 + Math.random() * 0.25;
+    p.position.set(Math.cos(angle) * radius, Math.random() * 0.2, Math.sin(angle) * radius * 0.6);
+    p.userData.angle  = angle;
+    p.userData.radius = radius;
+    p.userData.riseSpeed = 0.9 + Math.random() * 0.6;
+    group.add(p);
+  }
+  group.position.copy(mesh.position);
+  battleScene.add(group);
+
+  // 足元に広がる淡いリング
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.1, 0.3, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.copy(mesh.position);
+  ring.position.y += 0.03;
+  battleScene.add(ring);
+
+  const start    = performance.now();
+  const duration = 750;
+  (function animateHeal() {
+    const t = (performance.now() - start) / duration;
+    if (t >= 1) {
+      try { battleScene.remove(group); disposeModel(group); } catch (e) {}
+      try { battleScene.remove(ring); disposeModel(ring); } catch (e) {}
+      return;
+    }
+    group.children.forEach(p => {
+      p.userData.angle += 0.06;
+      p.position.x = Math.cos(p.userData.angle) * p.userData.radius * (1 - t * 0.3);
+      p.position.z = Math.sin(p.userData.angle) * p.userData.radius * 0.6 * (1 - t * 0.3);
+      p.position.y += p.userData.riseSpeed * 0.016;
+      p.material.opacity = 0.9 * (1 - t);
+    });
+    ring.scale.setScalar(1 + t * 1.8);
+    ring.material.opacity = 0.5 * (1 - t);
+    requestAnimationFrame(animateHeal);
+  })();
+}
+
+/**
+ * ふっかつのくすり使用時の専用モーション (2026/08/03 追加)
+ * きずぐすりより派手に: 金色の光の柱が上から降りてきて、粒子も多め・長め。
+ */
+function spawnReviveEffect(mesh, opts = {}) {
+  if (!mesh || !battleScene) return;
+  spawnHealEffect(mesh, opts); // 足元の粒子演出は共通で使う
+
+  const color = 0xffd24a;
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.35, 1.8, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+  );
+  beam.position.copy(mesh.position);
+  beam.position.y += 0.9;
+  battleScene.add(beam);
+
+  const start    = performance.now();
+  const duration = 800;
+  (function animateBeam() {
+    const t = (performance.now() - start) / duration;
+    if (t >= 1) { try { battleScene.remove(beam); disposeModel(beam); } catch (e) {} ; return; }
+    beam.rotation.y += 0.1;
+    beam.material.opacity = 0.5 * (1 - t);
+    beam.scale.x = beam.scale.z = 1 + t * 0.4;
+    requestAnimationFrame(animateBeam);
+  })();
+}
+
+
+/**
  * とくぎ発動前の「ため」演出: 使い手の足元から属性色の粒子が
  * 渦を巻きながら立ちのぼる。攻撃が飛んでいく前の一瞬に再生する。
  * (2026/07/28 追加)

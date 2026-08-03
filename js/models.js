@@ -1166,6 +1166,22 @@ function addAuraRing(g, color, y, radius) {
   return ring;
 }
 
+/**
+ * 白っぽいキャラ用の縁取り(アウトライン) (2026/08/03 追加)
+ * 大福おばけが背景に溶け込んで見えづらいという指摘への対応。
+ * 対象メッシュを少しだけ拡大した「裏面だけ表示する」ダークな複製を重ねることで、
+ * トゥーンアウトライン風に輪郭を強調する。色を暗くしすぎず視認性だけ上げたい場合に使う。
+ * 白系キャラを今後追加する際(例: ホールケーキ王)も同様の手法で視認性を確保すること。
+ */
+function addOutline(mesh, color = 0x3a2e1a, scale = 1.06) {
+  const outlineMat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  const outline = new THREE.Mesh(mesh.geometry, outlineMat);
+  outline.scale.copy(mesh.scale).multiplyScalar(scale);
+  outline.position.copy(mesh.position);
+  outline.rotation.copy(mesh.rotation);
+  return outline;
+}
+
 /** チョコおばけ 進化形態: チョコキング (闇) */
 function buildChocoGhostEvolved() {
   const g = buildChocoGhost();
@@ -1667,12 +1683,16 @@ function buildBench() {
 /** 大福おばけ (闇属性) */
 function buildDaifukuGhost() {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xfaf3e6, flatShading: true, roughness: 0.9 });
+  // 2026/08/03 修正: 元の色(0xfaf3e6)が白すぎて背景に溶け込み見えづらかったため、
+  // 大福らしい白さは残しつつ少しだけ影を落として視認性を上げる
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xede0c8, flatShading: true, roughness: 0.9 });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 14, 10), bodyMat);
   body.scale.set(1.05, 0.95, 1.05);
   body.position.y = 0.55;
   body.castShadow = true;
   g.add(body);
+  // 視認性確保のための縁取り(アウトライン)
+  g.add(addOutline(body));
 
   // てっぺんのつまみ (大福らしいひねり)
   const knot = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 6), bodyMat);

@@ -180,10 +180,14 @@ function buildEncounterGroup(seedEnemy) {
   const roll = Math.random();
   const extraCount = roll < 0.45 ? 0 : (roll < 0.8 ? 1 : 2); // 45%単体 / 35%2体 / 20%3体
   const group = [seedEnemy];
+  // 2026/08/03 修正: 増援を全ステージ共通のENEMY_TYPESから完全ランダムに選んでいたため、
+  // ステージ3の戦闘に海の精霊やマスクメロン将軍(自ステージのボス)が雑魚として混ざるバグがあった。
+  // 必ず「今いるステージの雑魚プール」から選ぶようにする。
+  const mobPool = STAGE_MOB_TYPE_IDX[currentStageNo] || [0, 2, 3, 4, 5];
   for (let i = 0; i < extraCount; i++) {
     const type = Math.random() < 0.6
       ? seedEnemy.type
-      : ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
+      : ENEMY_TYPES[mobPool[Math.floor(Math.random() * mobPool.length)]];
     group.push({
       type, hp: type.baseHp, maxHp: type.baseHp,
       alive: true, isBoss: false, mesh: null,

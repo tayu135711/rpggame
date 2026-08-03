@@ -707,6 +707,7 @@ function openIslandOverlay() {
   partyPanelEl.style.display = 'none';
   document.getElementById('minimap-wrap').style.display = 'none';
   document.getElementById('minimap-zoom-overlay').style.display = 'none';
+  const exploreMenu1 = document.getElementById('explore-menu-buttons'); if (exploreMenu1) exploreMenu1.style.display = 'none';
   minimapZoomOpen = false;
   resizeIslandCanvas();
   // 修正: 以前は (0,0,1.6) が噴水の当たり判定(半径2.05+余白0.42)の内側だったため、
@@ -748,6 +749,7 @@ function closeIslandOverlay() {
   document.getElementById('stamina-badge').style.display = 'flex';
   const mc2 = document.getElementById('mobile-controls'); if (mc2) mc2.style.removeProperty('display');
   partyPanelEl.style.display = 'block';
+  const exploreMenu2 = document.getElementById('explore-menu-buttons'); if (exploreMenu2) exploreMenu2.style.display = 'flex';
 }
 
 /* ---------------------------------------------------------
@@ -1430,13 +1432,21 @@ document.getElementById('btn-gacha-pull').addEventListener('click', () => {
       gachaResultEl.textContent = 'ダイヤが たりない…';
       return;
     }
-  } else {
-    if (coins < GACHA_COST_EQUIP) {
-      gachaResultEl.textContent = 'コインが たりない…';
-      return;
-    }
+    // ダイヤは希少資源のため、プレミアムガチャは門(クイズ)を挟まずこれまで通りそのまま引ける
+    executeEquipGachaPull(true);
+    return;
   }
 
+  // そうびガチャ(コイン)は「豆知識の門」を通ってから引く (2026/08/03 追加)
+  if (coins < GACHA_COST_EQUIP) {
+    gachaResultEl.textContent = 'コインが たりない…';
+    return;
+  }
+  openGachaQuiz();
+});
+
+/** 実際にガチャを1回引く処理 (プレミアムはそのまま、通常はクイズ正解後に呼ばれる) */
+function executeEquipGachaPull(isPremium) {
   if (isPremium) diamonds -= GACHA_COST_PREMIUM_EQUIP;
   else coins -= GACHA_COST_EQUIP;
   updateCurrencyUI();
@@ -1447,7 +1457,61 @@ document.getElementById('btn-gacha-pull').addEventListener('click', () => {
   const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
   gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / ATK+${newEquip.atkBonus}`;
   showToast(`${newEquip.name} を てにいれた！`);
-});
+}
+
+/**
+ * 豆知識の門 (2026/08/03 追加): そうびガチャ(コイン)を引く前に、豆知識クイズに
+ * 正解してもらう。ダイヤのプレミアムガチャは対象外(ダイヤは希少資源のため、
+ * これ以上入手のハードルを上げないよう手を付けない)。
+ * 不正解でもコインは減らず、正解を見せたうえで「ひく」から引き直せる
+ * (ペナルティ無しのゲートにすることで、豆知識を覚えるほど遊びやすくなる形にした)。
+ */
+function openGachaQuiz() {
+  const quiz = (typeof getRandomQuizQuestion === 'function') ? getRandomQuizQuestion() : null;
+  if (!quiz) {
+    // 万一クイズが作れない場合は、門を素通りしてそのまま引けるようにする(遊びを止めない保険)
+    executeEquipGachaPull(false);
+    return;
+  }
+
+  document.getElementById('gacha-tabs').style.display = 'none';
+  gachaResultEl.style.display = 'none';
+  document.getElementById('btn-gacha-pull').style.display = 'none';
+
+  const quizPanel = document.getElementById('gacha-quiz-panel');
+  quizPanel.style.display = 'block';
+  document.getElementById('gacha-quiz-question').textContent = quiz.question;
+  const optionsEl = document.getElementById('gacha-quiz-options');
+  optionsEl.innerHTML = quiz.options.map((opt, i) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
+  ).join('');
+
+  optionsEl.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const chosen = quiz.options[Number(btn.dataset.idx)];
+      closeGachaQuiz();
+      if (chosen === quiz.correctAnswer) {
+        if (typeof SFX !== 'undefined') SFX.levelUp();
+        showToast(`せいかい！「${quiz.correctTitle}」`);
+        executeEquipGachaPull(false);
+      } else {
+        if (typeof SFX !== 'undefined') SFX.captureFail();
+        gachaResultEl.innerHTML =
+          `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
+          `<span style="font-size:11px; opacity:0.8;">${escapeHtml(quiz.correctTitle)}: ${escapeHtml(quiz.question)}</span><br>` +
+          `もういちど「ひく」を おしてね`;
+      }
+    });
+  });
+}
+
+/** 豆知識クイズ画面を閉じて、通常のガチャ画面表示に戻す */
+function closeGachaQuiz() {
+  document.getElementById('gacha-quiz-panel').style.display = 'none';
+  document.getElementById('gacha-tabs').style.display = '';
+  gachaResultEl.style.display = '';
+  document.getElementById('btn-gacha-pull').style.display = '';
+}
 
 /* ---------------------------------------------------------
    パーティ編成モーダル & 装備変更UI
@@ -1476,6 +1540,7 @@ function renderPartyRoster() {
           </div>
           <div style="display:flex; gap:4px; flex-shrink:0;">
             ${!f.isTrainer ? `<button class="btn" style="font-size:9px; padding:4px 6px; background:var(--red); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="actionSendToBox(${index})">ボックスへ</button>` : ''}
+            <button class="btn" style="font-size:9px; padding:4px 6px; background:var(--blue, #4a90d9); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="openStatusView(${index})">ステータス</button>
             <button class="btn" style="font-size:9px; padding:4px 6px; background:var(--plum); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="openEquipManager(${index})">そうび変更</button>
           </div>
         </div>
@@ -1550,6 +1615,50 @@ window.actionSendToBox = function(fighterIdx) {
   if (!fighter || fighter.isTrainer) return;
   moveToBox(fighter);
   renderPartyRoster();
+};
+
+/**
+ * ステータス詳細画面 (2026/08/03 追加)
+ * パーティ画面では出していなかったMP・つぎのレベルまでの経験値・属性・レア度などを
+ * まとめて確認できるようにする。
+ */
+window.openStatusView = function(fighterIdx) {
+  const fighter = getAllFighters()[fighterIdx];
+  const el = document.getElementById('party-roster');
+  if (!fighter) return;
+
+  const level   = fighter.level || 1;
+  const mp      = (typeof fighter.mp === 'number') ? fighter.mp : 0;
+  const maxMp   = (typeof fighter.maxMp === 'number') ? fighter.maxMp : 0;
+  const exp     = fighter.exp || 0;
+  const nextExp = (typeof calcNextExp === 'function' && level < MAX_LEVEL) ? calcNextExp(level) : null;
+  const expPct  = nextExp ? Math.min(100, Math.round((exp / nextExp) * 100)) : 100;
+  const stars   = fighter.rarity ? '★'.repeat(fighter.rarity) + '☆'.repeat(5 - fighter.rarity) : '';
+  const skillReady = level >= (typeof SKILL_UNLOCK_LEVEL !== 'undefined' ? SKILL_UNLOCK_LEVEL : 10);
+
+  el.innerHTML = `
+    <div style="text-align:left;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
+        <span class="display" style="font-size:14px; color:var(--plum);">${fighter.name} の ステータス</span>
+        <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+        <img class="roster-icon" src="${getFighterIconUrl(fighter)}" alt="${fighter.name}">
+        <div>
+          <div style="font-weight:800; font-size:13px;">${fighter.name}</div>
+          <div style="font-size:10px; color:var(--red); font-weight:800;">Lv.${level} ${fighter.element ? `／ ${ELEMENT_NAMES[fighter.element]}属性` : ''}</div>
+          <div style="font-size:10px; color:#e0a83a; font-weight:800;">${stars}</div>
+        </div>
+      </div>
+      <div style="font-size:12px; line-height:2;">
+        HP: ${Math.max(0, Math.ceil(fighter.hp))} / ${fighter.maxHp}<br>
+        ATK: ${fighter.atk}<br>
+        MP: ${mp} / ${maxMp}<br>
+        ${nextExp ? `つぎのLvまで: ${Math.max(0, nextExp - exp)} (EXP ${exp}/${nextExp}・${expPct}%)` : 'さいだいレベル に とうたつ！'}<br>
+        とくぎ: ${skillReady ? '解放ずみ' : `Lv.${SKILL_UNLOCK_LEVEL}で 解放`}
+      </div>
+    </div>
+  `;
 };
 
 window.openEquipManager = function(fighterIdx) {
@@ -1640,8 +1749,58 @@ document.getElementById('btn-open-party').addEventListener('click', () => {
 
 document.getElementById('btn-party-close').addEventListener('click', () => {
   partyModal.style.display = 'none';
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+  // 2026/08/03 修正: 探索中に開いた場合は島のBGMに切り替えず、そのステージのBGMに戻す
+  if (typeof playBgm === 'function') {
+    if (islandOverlayOpen) {
+      playBgm(BGM_PATHS.island);
+    } else if (typeof getStageBgm === 'function' && typeof currentStageNo !== 'undefined') {
+      playBgm(getStageBgm(currentStageNo));
+    }
+  }
 });
+
+/* ---------------------------------------------------------
+   探索中メニュー: パーティ確認・リタイア (2026/08/03 追加)
+--------------------------------------------------------- */
+const exploreMenuPartyBtn = document.getElementById('btn-explore-party');
+if (exploreMenuPartyBtn) {
+  exploreMenuPartyBtn.addEventListener('click', () => {
+    renderPartyRoster();
+    partyModal.style.display = 'flex';
+  });
+}
+
+const autoEquipBtn = document.getElementById('btn-auto-equip');
+if (autoEquipBtn) {
+  autoEquipBtn.addEventListener('click', () => {
+    const count = (typeof autoEquipAll === 'function') ? autoEquipAll() : 0;
+    renderPartyRoster();
+    showToast(count > 0 ? `${count}件、いちばん強いそうびに 付け替えたよ！` : 'これ以上 強くできる そうびは ないみたい');
+  });
+}
+
+const retireBtn         = document.getElementById('btn-retire');
+const retireConfirmEl   = document.getElementById('retire-confirm-panel');
+const retireCancelBtn   = document.getElementById('btn-retire-cancel');
+const retireConfirmBtn  = document.getElementById('btn-retire-confirm');
+
+if (retireBtn) {
+  retireBtn.addEventListener('click', () => {
+    retireConfirmEl.style.display = 'block';
+  });
+}
+if (retireCancelBtn) {
+  retireCancelBtn.addEventListener('click', () => {
+    retireConfirmEl.style.display = 'none';
+  });
+}
+if (retireConfirmBtn) {
+  retireConfirmBtn.addEventListener('click', () => {
+    retireConfirmEl.style.display = 'none';
+    openIslandOverlay();
+    showToast('しまに もどったよ');
+  });
+}
 
 /* ---------------------------------------------------------
    初期化

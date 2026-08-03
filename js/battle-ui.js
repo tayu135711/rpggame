@@ -265,7 +265,7 @@ function updateAllyHpList() {
           <div class="ally-card-name">${escapeHtml(f.name)}</div>
           <div class="hp-row">
             <div class="hpbar-outer small"><div class="hpbar-inner ${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : ''}" style="width:${hpPct}%"></div></div>
-            <div class="hp-num">${hpNum}</div>
+            <div class="hp-num"><span class="hp-label-tag">HP</span>${hpNum}</div>
           </div>
           <div class="ap-row">
             <div class="ap-label">MP</div>
@@ -720,7 +720,11 @@ async function performEnemyAction(e) {
   triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
-  const skill = Math.random() < 0.3 ? ELEMENT_SKILLS[e.type.element] : null;
+  // 2026/08/03 修正: ケガ二マン(水属性・HP880)が回復技(いやしのしずく=最大HPの18%回復)を
+  // 通常と同じ30%で使うと、体力が多い分1回の回復量も大きくテンポが悪かったため、
+  // HPが多いボス個体は回復の発動確率を下げる
+  const skillChance = (e.isBoss && e.maxHp >= 300) ? 0.12 : 0.3;
+  const skill = Math.random() < skillChance ? ELEMENT_SKILLS[e.type.element] : null;
 
   await wait(280);
   if (!battleState) return;

@@ -288,6 +288,8 @@ function animate() {
       if (isChasing) {
         // === 追跡モード: プレイヤーに向かって突進 ===
         e.wanderTimer = 0; // 彺徨タイマーリセット
+        // 2026/08/03 追加: 敵ごとのスピード差(chaseSpeedMult)を反映
+        const speedMult = e.chaseSpeedMult || 1;
         const dir = new THREE.Vector3(
           player.position.x - e.mesh.position.x,
           0,
@@ -295,8 +297,8 @@ function animate() {
         );
         if (dir.length() > 0.1) {
           dir.normalize();
-          const enx = e.mesh.position.x + dir.x * CHASE_SPEED * dt;
-          const enz = e.mesh.position.z + dir.z * CHASE_SPEED * dt;
+          const enx = e.mesh.position.x + dir.x * CHASE_SPEED * speedMult * dt;
+          const enz = e.mesh.position.z + dir.z * CHASE_SPEED * speedMult * dt;
           if (!collidesWithWalls(enx, enz, 0.65) && isLineOfSightClear(
             enx, enz, player.position.x, player.position.z
           )) {
@@ -306,8 +308,8 @@ function animate() {
             // 壁に当たったとき: 少し横に逃げて持って再追跡
             const perp = new THREE.Vector3(-dir.z, 0, dir.x);
             const side = Math.random() < 0.5 ? 1 : -1;
-            const ex2  = e.mesh.position.x + perp.x * side * CHASE_SPEED * dt;
-            const ez2  = e.mesh.position.z + perp.z * side * CHASE_SPEED * dt;
+            const ex2  = e.mesh.position.x + perp.x * side * CHASE_SPEED * speedMult * dt;
+            const ez2  = e.mesh.position.z + perp.z * side * CHASE_SPEED * speedMult * dt;
           if (!collidesWithWalls(ex2, ez2, 0.65) && isLineOfSightClear(
             ex2, ez2, player.position.x, player.position.z
           )) {

@@ -352,6 +352,19 @@ function drawMinimapOn(ctx, size) {
     ctx.fill();
   });
 
+  // 2026/08/03 追加: 通常の敵も赤い点で表示する(今まではボスしか出ておらず、
+  // 「マップに敵がいることが分からない」という指摘があったため)
+  enemies.forEach(e => {
+    if (e.isBoss || !e.alive) return;
+    const { r, c } = worldToCell(e.mesh.position.x, e.mesh.position.z);
+    if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS || !exploredCells[r][c]) return;
+    const x = c * cell + cell / 2, y = r * cell + cell / 2;
+    ctx.fillStyle = '#ff5050';
+    ctx.beginPath();
+    ctx.arc(x, y, cell * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
   // プレイヤー(現在地は常に表示)
   const { r: pr, c: pc } = worldToCell(player.position.x, player.position.z);
   const px = pc * cell + cell / 2, py = pr * cell + cell / 2;

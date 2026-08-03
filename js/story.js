@@ -33,10 +33,92 @@
 let dialogueQueue      = [];
 let dialogueOnComplete = null;
 let dialogueOpen       = false;
+let dialogueTypingTimer = null;
+let dialogueTypingActive = false;
+let dialogueCurrentLineText = '';
+let dialogueCurrentVisibleLength = 0;
+let dialogueSpeechUtterance = null;
 
 const dialogueBoxEl  = document.getElementById('dialogue-box');
 const dialogueNameEl = document.getElementById('dialogue-name');
 const dialogueTextEl = document.getElementById('dialogue-text');
+
+function isProtagonistSpeaker(speaker) {
+  return ['あなた', '主人公', 'あなた（主人公）'].includes(speaker);
+}
+
+function getDialogueTypingDelay(char, prevChar) {
+  if (!char) return 0;
+  if (/[。．！？…]/.test(char)) return 110;
+  if (prevChar && /[、，]/.test(prevChar)) return 28;
+  return 24;
+}
+
+function stopDialogueTyping() {
+  if (dialogueTypingTimer !== null) {
+    clearTimeout(dialogueTypingTimer);
+    dialogueTypingTimer = null;
+  }
+  dialogueTypingActive = false;
+}
+
+function stopDialogueSpeech() {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  dialogueSpeechUtterance = null;
+}
+
+function speakDialogueLine(text, speaker) {
+  if (!text || !isProtagonistSpeaker(speaker)) return;
+  if (typeof audioMuted !== 'undefined' && audioMuted) return;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  stopDialogueSpeech();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'ja-JP';
+  utterance.rate = 1.2;
+  utterance.pitch = 1.08;
+  utterance.volume = 0.9;
+  dialogueSpeechUtterance = utterance;
+  window.speechSynthesis.speak(utterance);
+}
+
+function finishDialogueLine() {
+  stopDialogueTyping();
+  stopDialogueSpeech();
+  if (dialogueTextEl) dialogueTextEl.textContent = dialogueCurrentLineText;
+}
+
+function renderDialogueLineText(text, speaker) {
+  if (!dialogueTextEl) return;
+  const shouldType = isProtagonistSpeaker(speaker) && !!text;
+  stopDialogueTyping();
+  dialogueCurrentLineText = text || '';
+  dialogueCurrentVisibleLength = 0;
+  if (!shouldType) {
+    stopDialogueSpeech();
+    dialogueTextEl.textContent = dialogueCurrentLineText;
+    return;
+  }
+  dialogueTypingActive = true;
+  speakDialogueLine(dialogueCurrentLineText, speaker);
+  dialogueTextEl.textContent = '';
+  const revealNextChar = () => {
+    if (!dialogueTypingActive) return;
+    if (dialogueCurrentVisibleLength >= dialogueCurrentLineText.length) {
+      dialogueTypingActive = false;
+      dialogueTypingTimer = null;
+      return;
+    }
+    const nextChar = dialogueCurrentLineText[dialogueCurrentVisibleLength];
+    dialogueCurrentVisibleLength += 1;
+    dialogueTextEl.textContent = dialogueCurrentLineText.slice(0, dialogueCurrentVisibleLength);
+    const prevChar = dialogueCurrentLineText[dialogueCurrentVisibleLength - 2] || '';
+    const delay = getDialogueTypingDelay(nextChar, prevChar);
+    dialogueTypingTimer = window.setTimeout(revealNextChar, delay);
+  };
+  revealNextChar();
+}
 
 /**
  * 会話を表示する
@@ -48,6 +130,7 @@ function showDialogue(lines, onComplete) {
     if (onComplete) onComplete();
     return;
   }
+  stopDialogueTyping();
   dialogueQueue      = lines.slice();
   dialogueOnComplete = onComplete || null;
   dialogueOpen       = true;
@@ -58,6 +141,7 @@ function showDialogue(lines, onComplete) {
 /** 次の行へ進む。もう無ければ会話を終了してコールバックを呼ぶ */
 function advanceDialogue() {
   if (dialogueQueue.length === 0) {
+    stopDialogueTyping();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
     dialogueOpen = false;
     const cb = dialogueOnComplete;
@@ -72,12 +156,19 @@ function advanceDialogue() {
     dialogueNameEl.textContent = speaker;
     dialogueNameEl.style.display = speaker ? 'block' : 'none';
   }
-  if (dialogueTextEl) dialogueTextEl.textContent = text;
+  renderDialogueLineText(text, speaker);
   if (typeof SFX !== 'undefined') SFX.cursor();
 }
 
 if (dialogueBoxEl) {
-  dialogueBoxEl.addEventListener('click', () => { if (dialogueOpen) advanceDialogue(); });
+  dialogueBoxEl.addEventListener('click', () => {
+    if (!dialogueOpen) return;
+    if (dialogueTypingActive) {
+      finishDialogueLine();
+      return;
+    }
+    advanceDialogue();
+  });
 }
 
 /* ---------------------------------------------------------
@@ -101,13 +192,15 @@ function showDialogueOnce(flagKey, lines, onComplete) {
 --------------------------------------------------------- */
 const STORY = {
   opening: [
-    '……ここは、どこだろう。',
-    '嵐で船が沈み、気づけば見知らぬ浜辺に打ち上げられていた。',
-    'おなかが すいた……なにか 食べるものは ないだろうか……',
-    '甘い香りが、風に乗って ただよってくる。',
+    { name: 'あなた', text: '……ここは、どこだろう……。' },
+    { name: 'あなた', text: '波に さらわれ、海の上を ただよっていたはずなのに……浜辺に ひきずり上げられている。' },
+    { name: 'あなた', text: '頭が くらくらする……。海の匂いが、まだ 体に しみている……。' },
+    { name: 'あなた', text: 'おなかが すいた……なにか 食べるものは ないだろうか……。' },
+    { name: 'あなた', text: '……甘い香りが、風に乗って ただよってくる。' },
     { name: '？？？', text: '……ようこそ。おかしの島へ。' },
-    'ふり返っても、そこには誰もいなかった。',
-    'こうして、あなたの「おかしの島」でのぼうけんが はじまる。',
+    { name: 'あなた', text: '……誰だ……？' },
+    { name: 'あなた', text: 'でも、今は その香りのほうが ずっと 気になる……。' },
+    { name: 'あなた', text: 'こうして、あなたの「おかしの島」でのぼうけんが はじまる。' },
   ],
 
   stage1BossIntro: [

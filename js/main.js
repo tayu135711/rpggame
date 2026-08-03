@@ -73,6 +73,7 @@ scene.add(ground);
 --------------------------------------------------------- */
 const player = buildTrainerModel();
 player.position.set(0, 0, 0);
+player.scale.set(0.82, 0.82, 0.82);
 scene.add(player);
 
 let playerAngle = 0;
@@ -220,6 +221,7 @@ function animate() {
     updateWalkAnimation(player, dt, dx !== 0 || dz !== 0);
     updateFieldFollowers(dt);
     updateTorches();
+    updateSeaStageFloor();
     updateHealSpots();
     updateHealSpotTrigger();
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
@@ -524,14 +526,44 @@ if (btnChestNo) {
    セーブデータが無い場合は「つづきから」を押せないようにする。
 --------------------------------------------------------- */
 let titleScreenOpen = true;
+let openingSequenceStarted = false;
 const titleScreenEl   = document.getElementById('title-screen');
 const btnTitleNew      = document.getElementById('btn-title-new');
 const btnTitleContinue = document.getElementById('btn-title-continue');
+const titleTipEl       = document.getElementById('title-sub');
+
+function refreshTitleTip() {
+  if (!titleTipEl || typeof getLoadingTip !== 'function') return;
+  const tip = getLoadingTip();
+  if (!tip) return;
+  titleTipEl.textContent = `豆知識: ${tip.title} — ${tip.content}`;
+}
 
 if (typeof playBgm === 'function') playBgm(BGM_PATHS.title);
+refreshTitleTip();
+
+function startOpeningSequence(force = false) {
+  if (openingSequenceStarted && !force) return;
+  openingSequenceStarted = true;
+  if (!titleScreenOpen) return;
+  if (btnTitleContinue && !btnTitleContinue.disabled) return;
+  closeTitleScreen();
+  if (typeof playArrivalCutscene === 'function') {
+    playArrivalCutscene();
+  } else if (typeof openIslandOverlay === 'function') {
+    openIslandOverlay();
+    if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
+      setTimeout(() => showDialogue(STORY.opening), 400);
+    }
+  }
+}
 
 if (btnTitleContinue) {
   btnTitleContinue.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
+}
+
+if (typeof hasSaveData === 'function' && !hasSaveData()) {
+  setTimeout(() => startOpeningSequence(), 700);
 }
 
 function closeTitleScreen() {

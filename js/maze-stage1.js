@@ -58,10 +58,10 @@ function setupStage1Floor1() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    // 雑魚敵 8体 (1階はやや控えめに。チョコおばけとドーナツリング中心)
+    // 雑魚敵 6体 (1階は少しだけ控えめに)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
     let spawned = 0, guard = 0;
-    while (spawned < 8 && guard < 500) {
+    while (spawned < 6 && guard < 500) {
       guard++;
       const r = Math.floor(Math.random() * MAZE_ROWS);
       const c = Math.floor(Math.random() * MAZE_COLS);
@@ -175,10 +175,10 @@ function setupStage1Floor2() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    // 雑魚敵 10体 (2階は1階より手強い布陣。もりのぬしも混ざる)
+    // 雑魚敵 8体 (2階は少しだけ控えめに)
     const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     let spawned = 0, guard = 0;
-    while (spawned < 10 && guard < 500) {
+    while (spawned < 8 && guard < 500) {
       guard++;
       const r = Math.floor(Math.random() * MAZE_ROWS);
       const c = Math.floor(Math.random() * MAZE_COLS);

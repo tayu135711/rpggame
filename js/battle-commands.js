@@ -506,6 +506,11 @@ async function executeCapture() {
       showToast(`${e.type.name} が なかまになった！(パーティがいっぱいなので ボックスへ)`);
     }
 
+    const knowledgeLine = getMonsterKnowledgeLine(e.type.name, 'capture');
+    if (knowledgeLine) {
+      setTimeout(() => showToast(knowledgeLine), 850);
+    }
+
     // 捕獲成功時も経験値とコイン獲得
     const gainedExp = Math.round(e.type.baseHp * 0.5);
     let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;

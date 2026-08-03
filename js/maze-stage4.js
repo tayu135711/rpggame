@@ -56,7 +56,7 @@ function setupStage4() {
     }
 
     // 浮き岩(当たり判定つき障害物)を配置
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 18; i++) {
       const spot = randomOpenSpot(3.2);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.1 });
@@ -66,8 +66,8 @@ function setupStage4() {
       obstacles.push({ x: spot.x, z: spot.z, r: 1.1 });
     }
 
-    // 雑魚敵(カニマンのみ) 12体
-    for (let i = 0; i < 12; i++) {
+    // 雑魚敵(カニマンのみ) 10体
+    for (let i = 0; i < 10; i++) {
       const spot = randomOpenSpot(2.6);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.2 });

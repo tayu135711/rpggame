@@ -440,38 +440,21 @@ function buildEnemyAlertMarker(isBoss = false) {
  * 追跡マーカー(!)とは違って、常時表示にしておく(遠くからでも「あ、値引き個体だ」と
  * 気づいて狙いに行けるようにするため。追いかけっこの緊張感ではなく、宝探しの楽しさを狙う演出)
  */
-function buildDiscountStickerMarker() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  // 黄色い丸(値引きシールの台紙)
-  ctx.beginPath();
-  ctx.arc(64, 64, 58, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffe14d';
-  ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#c8362a';
-  ctx.stroke();
-  // 「得」の一文字
-  ctx.font = 'bold 68px "Noto Sans CJK JP", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#c8362a';
-  ctx.fillText('得', 64, 70);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  const marker = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  }));
-  marker.scale.set(0.7, 0.7, 1);
-  marker.position.set(0.55, 1.15, 0.4); // 追跡マーカーとは別位置、体の脇に「貼りついてる」感じの高さに
-  marker.visible = true; // こちらは常時表示
-  return marker;
+function applyColorVariantToMesh(mesh, colorHex = 0xffcf4d, emissiveHex = 0xff8a3d) {
+  const tint = new THREE.Color(colorHex);
+  const emissive = new THREE.Color(emissiveHex);
+  mesh.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    mats.forEach((mat) => {
+      if (mat.color) mat.color.lerp(tint, 0.28);
+      if (mat.emissive) {
+        mat.emissive.copy(emissive);
+        mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0.15, 0.35);
+      }
+      if (mat.opacity !== undefined) mat.opacity = Math.min(1, (mat.opacity || 1) + 0.02);
+    });
+  });
 }
 
 function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
@@ -490,8 +473,7 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
   // 値引きシール個体の抽選 (2026/08/02 追加)
   const isDiscountSticker = Math.random() < DISCOUNT_STICKER_CHANCE;
   if (isDiscountSticker) {
-    const stickerMarker = buildDiscountStickerMarker();
-    mesh.add(stickerMarker);
+    applyColorVariantToMesh(mesh, 0xffcf4d, 0xff8a3d);
   }
 
   enemies.push({
@@ -509,13 +491,10 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
 
 function spawnBoss(x, z, enemyTypeIdx = 1) {
   const baseType = ENEMY_TYPES[enemyTypeIdx];
-  // 2026/07/27 修正: 「ボスがでかすぎず、弱すぎる」との声を受けて強化。
-  // HP 3倍→4.5倍、攻撃力1.8倍→2.4倍、battleScale 1.4→1.9、フィールド上の見た目も1.6→2.1に拡大。
-  // battleScale を上げると、battle-camera.js側の updateIdleCameraForEnemyCount() が
-  // 自動でカメラを追加で引いてくれるので、画面からはみ出す心配はない。
+  // 2026/08/03 修正: ステージ4のボスがやや重いので、見た目は維持しつつ数値だけ落とす。
   const bossType = Object.assign({}, baseType, {
-    baseHp:      Math.round(baseType.baseHp * 4.5),
-    atk:         Math.round(baseType.atk * 2.4),
+    baseHp:      Math.round(baseType.baseHp * 2.8),
+    atk:         Math.round(baseType.atk * 1.6),
     battleScale: BOSS_SCALE_MULT,
   });
   const mesh = baseType.build();
@@ -701,6 +680,15 @@ function setSeaAtmosphere() {
   scene.background.setHex(0x143848);
   hemi.intensity = 0.6;
   sun.intensity  = 0.35;
+}
+
+/** ステージ4用: 地面をゆらゆら揺れる海面風に見せるための小さな変形を与える */
+function updateSeaStageFloor() {
+  if (currentStageNo !== 4 || !mazeFloorMesh) return;
+  const t = performance.now() * 0.001;
+  mazeFloorMesh.position.y = 0.01 + Math.sin(t * 1.7) * 0.008;
+  mazeFloorMesh.rotation.z = Math.sin(t * 0.8) * 0.012;
+  mazeFloorMesh.material && (mazeFloorMesh.material.map && (mazeFloorMesh.material.map.offset.x = (t * 0.03) % 1));
 }
 
 /** 幻想的な修行の場の雰囲気に切り替える (2026/07/28 追加: ステージ5「海の精霊の修行の場」用) */

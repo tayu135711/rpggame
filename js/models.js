@@ -2488,10 +2488,10 @@ const ENEMY_TYPES = [
     fleeResistance: 0.9, bodySlam: true, moveName: 'あみめディバイド',
     evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
   // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
-  { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 68, atk: 13, catchMod: 1.15, element: 'water',
+  { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 56, atk: 10, catchMod: 1.15, element: 'water',
     fleeResistance: 0.25, moveName: 'バブルカッター',
     evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
-  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 1300, atk: 21, catchMod: 0.55, element: 'water',
+  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 880, atk: 16, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, moveName: 'ごうもうクラッシュ',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない

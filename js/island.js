@@ -33,7 +33,7 @@ islandScene.add(islandSun);
 // 水面 (広場の外周を囲む)
 const water = new THREE.Mesh(
   new THREE.CircleGeometry(20, 32),
-  new THREE.MeshStandardMaterial({ color: 0x3fa8e0, roughness: 1 })
+  new THREE.MeshStandardMaterial({ color: 0x3fa8e0, roughness: 1, transparent: true, opacity: 0.92 })
 );
 water.rotation.x = -Math.PI / 2;
 water.position.y = -0.08;
@@ -75,9 +75,7 @@ islandShop.position.set(-4.3, 0, -1.6);
 islandShop.rotation.y = 0.35;
 islandScene.add(islandShop);
 
-// アイテムショップの建物 (向かって右。2026/07/25 修正: 以前は使われていない
-// 「パーティの建物」だったが、実際の入店はステージ2クリアで解放される
-// どうぐや(きずぐすり販売)として使うことにした。2026/07/27 修正: こちらも縮小)
+// アイテムショップの建物 (向かって右。スイートポテトの店として復活させる)
 const islandHouse = buildHouseBuilding();
 islandHouse.scale.set(0.72, 0.72, 0.72);
 islandHouse.position.set(4.3, 0, -1.6);
@@ -91,28 +89,8 @@ islandHouse.traverse(child => {
   }
 });
 
-// ダイヤショップの建物 (2026/08/02 追加・同日改訂。スイートポテトのどうぐやと同じ「家」モデルを
-// 使い、左側(ガチャの建物のさらに奥)に配置。紫〜水色に染めて「特別な店」の見た目にする)
-const islandDiamondShop = buildHouseBuilding();
-islandDiamondShop.scale.set(0.68, 0.68, 0.68);
-islandDiamondShop.position.set(-4.3, 0, -4.2);
-islandDiamondShop.rotation.y = 0.35;
-islandDiamondShop.traverse(child => {
-  if (child.material && child.material.color) {
-    // 元の色の明るさ(輝度)を保ったまま、色味だけ紫系に寄せる
-    const hsl = { h: 0, s: 0, l: 0 };
-    child.material.color.getHSL(hsl);
-    child.material = child.material.clone();
-    child.material.color.setHSL(0.72, Math.max(0.35, hsl.s), hsl.l);
-  }
-});
-islandScene.add(islandDiamondShop);
+// 左側の家は取り除き、イカ商人のダイヤショップは別画面で表示する。
 const islandDiamondShopOriginalColors = [];
-islandDiamondShop.traverse(child => {
-  if (child.material && child.material.color) {
-    islandDiamondShopOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
-  }
-});
 
 /** ステージ4をクリア済みか (ダイヤショップの解放条件) */
 function isDiamondShopUnlocked() {
@@ -122,6 +100,7 @@ function isDiamondShopUnlocked() {
 
 /** ダイヤショップの見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
 function refreshDiamondShopLockVisual() {
+  if (!islandDiamondShopOriginalColors.length) return;
   const unlocked = isDiamondShopUnlocked();
   islandDiamondShopOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
@@ -137,6 +116,7 @@ function isItemShopUnlocked() {
 
 /** どうぐやの見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
 function refreshItemShopLockVisual() {
+  if (!islandHouseOriginalColors.length) return;
   const unlocked = isItemShopUnlocked();
   islandHouseOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
@@ -377,6 +357,7 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 
 function playArrivalCutscene() {
   const fadeEl = document.getElementById('opening-fade');
+  const seaOverlayEl = document.getElementById('opening-sea-overlay');
   const uiEls = [
     document.getElementById('island-title'),
     document.getElementById('island-hint'),
@@ -385,6 +366,8 @@ function playArrivalCutscene() {
   ].filter(Boolean);
 
   openingCutscenePlaying = true;
+  if (seaOverlayEl) seaOverlayEl.classList.add('active');
+  if (typeof SFX !== 'undefined') SFX.bossAppear();
 
   // 島シーン自体のセットアップは先にやってしまうが、黒画面の裏なのでまだ見えない
   openIslandOverlay();
@@ -396,9 +379,11 @@ function playArrivalCutscene() {
   });
 
   // トレーナーを波打ちぎわ寄りに、うつぶせ風の姿勢で配置
-  islandPlayer.position.set(0, 0, 6.4);
+  islandPlayer.position.set(0, 0.22, 11.2);
   islandPlayer.rotation.y = Math.PI;
-  islandPlayer.rotation.x = Math.PI / 2.4; // 簡易的な「倒れている」表現
+  islandPlayer.rotation.x = Math.PI / 2.2; // 簡易的な「倒れている」表現
+  islandPlayer.rotation.z = 0.12;
+  islandPlayer.scale.set(0.42, 0.42, 0.42);
 
   // 嵐直後を思わせる、暗く青みがかった照明から開始
   const STORM_HEMI_SKY = new THREE.Color(0x223244);
@@ -417,15 +402,15 @@ function playArrivalCutscene() {
   islandSun.intensity = STORM_SUN_I;
 
   // カメラは海側の少し高い位置から開始し、砂浜のトレーナーへゆっくり寄っていく
-  const CAM_START = new THREE.Vector3(0, 3.6, 13.5);
-  const CAM_END   = new THREE.Vector3(0, 1.6, 8.6);
-  const LOOK_START = new THREE.Vector3(0, 0.4, 2.5);
-  const LOOK_END   = new THREE.Vector3(0, 0.7, 6.4);
+  const CAM_START = new THREE.Vector3(0, 5.6, 15.2);
+  const CAM_END   = new THREE.Vector3(0, 2.3, 8.6);
+  const LOOK_START = new THREE.Vector3(0, 0.2, 1.8);
+  const LOOK_END   = new THREE.Vector3(0, 0.6, 6.1);
   islandCamera.position.copy(CAM_START);
   islandCamera.lookAt(LOOK_START);
 
-  const PAN_MS   = 3400; // カメラが寄り切るまでの時間
-  const CLEAR_MS = 2000; // 照明が晴れていく時間(パン後半に重ねる)
+  const PAN_MS   = 3600; // カメラが寄り切るまでの時間
+  const CLEAR_MS = 2200; // 照明が晴れていく時間(パン後半に重ねる)
   const t0 = performance.now();
   const lookNow = new THREE.Vector3();
 
@@ -450,15 +435,40 @@ function playArrivalCutscene() {
       islandSun.color.copy(STORM_SUN_COL).lerp(CLEAR_SUN_COL, ct);
     }
 
+    // ひとつ前のフレームから少しだけ揺れて、流れ着いた感じを強める
+    const drift = Math.sin(elapsed * 0.0038) * 0.12;
+    const seaT = Math.min(1, panT * 0.9);
+    const washT = Math.max(0, Math.min(1, (panT - 0.72) / 0.28));
+    const washLift = (1 - Math.cos(Math.PI * washT)) * 0.22;
+    const cameraSway = Math.sin(elapsed * 0.0045) * 0.14 * (1 - washT) + Math.sin(elapsed * 0.0014) * 0.04 * washT;
+
+    islandPlayer.position.x = lerp(0, drift, seaT) + Math.sin(elapsed * 0.006) * 0.02 * (1 - washT);
+    islandPlayer.position.z = lerp(11.2, 6.4, seaT) - washLift * 0.9;
+    islandPlayer.position.y = 0.22 + Math.sin(elapsed * 0.0044) * 0.08 + washLift * 0.08;
+    islandPlayer.rotation.z = lerp(0.12, 0.02, seaT) + washLift * 0.12;
+    islandPlayer.rotation.y = Math.PI + drift * 0.55 + Math.sin(elapsed * 0.002) * 0.03 * (1 - washT);
+    water.position.y = -0.08 + Math.sin(elapsed * 0.0022) * 0.04;
+    water.material.opacity = 0.72 + Math.sin(elapsed * 0.0018) * 0.08 + washLift * 0.12;
+    water.material.color.setHex(washT > 0 ? 0x5aa9e6 : 0x3fa8e0);
+
+    const baseCameraPos = new THREE.Vector3();
+    baseCameraPos.lerpVectors(CAM_START, CAM_END, eased);
+    baseCameraPos.x += cameraSway;
+    baseCameraPos.y += Math.sin(elapsed * 0.0017) * 0.008;
+    islandCamera.position.copy(baseCameraPos);
+
     if (panT < 1) {
       requestAnimationFrame(frame);
     } else {
       // トレーナーを起こして通常の待機ポーズに戻す
       islandPlayer.rotation.x = 0;
+      islandPlayer.rotation.z = 0;
       islandPlayer.position.set(0, 0, 3.6);
+      islandPlayer.scale.set(0.42, 0.42, 0.42);
       islandCamera.position.copy(CAM_END);
 
       openingCutscenePlaying = false; // ここから先は通常のカメラ追従・移動入力を許可
+      if (seaOverlayEl) seaOverlayEl.classList.remove('active');
 
       if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
         showDialogue(STORY.opening, () => {
@@ -1057,68 +1067,82 @@ const diamondShopConfirmPanel  = document.getElementById('diamond-shop-confirm-p
 const btnDiamondShopYes = document.getElementById('btn-diamond-shop-yes');
 const btnDiamondShopNo  = document.getElementById('btn-diamond-shop-no');
 const diamondShopListEl = document.getElementById('diamond-shop-list');
+const diamondShopScreenEl   = document.getElementById('diamond-shop-screen');
+const diamondShopDialogueEl = document.getElementById('diamond-shop-dialogue');
+const btnDiamondShopExit = document.getElementById('btn-diamond-shop-exit');
+const diamondShopCanvas   = document.getElementById('diamond-shop-canvas');
+const diamondShopUiReady = !!(diamondShopCanvas && diamondShopConfirmPanel && diamondShopListEl && btnDiamondShopYes && btnDiamondShopNo && diamondShopScreenEl && diamondShopDialogueEl && btnDiamondShopExit);
+
+let diamondShopScene = null;
+let diamondShopCamera = null;
+let diamondShopRenderer = null;
 
 /* --- ダイヤショップ専用の3Dシーン (どうぐやと同じ構造。カウンター+イカ商人) --- */
-const diamondShopCanvas   = document.getElementById('diamond-shop-canvas');
-const diamondShopScene    = new THREE.Scene();
-const diamondShopCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
-const diamondShopRenderer = new THREE.WebGLRenderer({ canvas: diamondShopCanvas, antialias: true, alpha: true });
+if (diamondShopCanvas) {
+  diamondShopScene  = new THREE.Scene();
+  diamondShopCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
+  diamondShopRenderer = new THREE.WebGLRenderer({ canvas: diamondShopCanvas, antialias: true, alpha: true });
 
-diamondShopScene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3a2a6a, 0.9));
-const diamondShopSun = new THREE.DirectionalLight(0xd8c8ff, 0.55);
-diamondShopSun.position.set(3, 6, 4);
-diamondShopScene.add(diamondShopSun);
+  diamondShopScene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3a2a6a, 0.9));
+  const diamondShopSun = new THREE.DirectionalLight(0xd8c8ff, 0.55);
+  diamondShopSun.position.set(3, 6, 4);
+  diamondShopScene.add(diamondShopSun);
 
-const diamondShopFloor = new THREE.Mesh(
-  new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
-  new THREE.MeshStandardMaterial({ color: 0x6b53b8, roughness: 1 })
-);
-diamondShopFloor.position.y = -0.1;
-diamondShopScene.add(diamondShopFloor);
-
-const diamondShopBackWall = new THREE.Mesh(
-  new THREE.BoxGeometry(9, 4, 0.3),
-  new THREE.MeshStandardMaterial({ color: 0xa99be0, roughness: 1 })
-);
-diamondShopBackWall.position.set(0, 1.9, -2.6);
-diamondShopScene.add(diamondShopBackWall);
-
-// 棚に並んだ宝石風の小さな飾り(雰囲気づくり)
-[[-3.0, -2.35, 0x7fe3ff], [3.0, -2.35, 0xffb3e6], [-3.4, -2.4, 0xb3ffcf]].forEach(([x, z, hex]) => {
-  const gemDeco = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.28),
-    new THREE.MeshStandardMaterial({ color: hex, flatShading: true, emissive: hex, emissiveIntensity: 0.25 })
+  const diamondShopFloor = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
+    new THREE.MeshStandardMaterial({ color: 0x6b53b8, roughness: 1 })
   );
-  gemDeco.position.set(x, 0.3, z);
-  diamondShopScene.add(gemDeco);
-});
+  diamondShopFloor.position.y = -0.1;
+  diamondShopScene.add(diamondShopFloor);
 
-const diamondShopCounter = new THREE.Mesh(
-  new THREE.BoxGeometry(3.4, 0.55, 0.7),
-  new THREE.MeshStandardMaterial({ color: 0x4a3a8a, roughness: 0.9 })
-);
-diamondShopCounter.position.set(0, 0.275, -1.1);
-diamondShopScene.add(diamondShopCounter);
+  const diamondShopBackWall = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 4, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0xa99be0, roughness: 1 })
+  );
+  diamondShopBackWall.position.set(0, 1.9, -2.6);
+  diamondShopScene.add(diamondShopBackWall);
 
-// イカ商人 (売り子NPC。カウンターの奥に立つ)
-const squidMerchantNPC = buildSquidMerchantNPC();
-squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
-squidMerchantNPC.position.set(0, 0, -1.75);
-diamondShopScene.add(squidMerchantNPC);
+  // 棚に並んだ宝石風の小さな飾り(雰囲気づくり)
+  [[-3.0, -2.35, 0x7fe3ff], [3.0, -2.35, 0xffb3e6], [-3.4, -2.4, 0xb3ffcf]].forEach(([x, z, hex]) => {
+    const gemDeco = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.28),
+      new THREE.MeshStandardMaterial({ color: hex, flatShading: true, emissive: hex, emissiveIntensity: 0.25 })
+    );
+    gemDeco.position.set(x, 0.3, z);
+    diamondShopScene.add(gemDeco);
+  });
 
-diamondShopCamera.position.set(0, 1.15, 2.2);
-diamondShopCamera.lookAt(0, 0.78, -1.3);
+  const diamondShopCounter = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 0.55, 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x4a3a8a, roughness: 0.9 })
+  );
+  diamondShopCounter.position.set(0, 0.275, -1.1);
+  diamondShopScene.add(diamondShopCounter);
+
+  // イカ商人 (売り子NPC。カウンターの奥に立つ)
+  const squidMerchantNPC = buildSquidMerchantNPC();
+  squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
+  squidMerchantNPC.position.set(0, 0, -1.75);
+  diamondShopScene.add(squidMerchantNPC);
+
+  diamondShopCamera.position.set(0, 1.15, 2.2);
+  diamondShopCamera.lookAt(0, 0.78, -1.3);
+}
 
 let squidMerchantIdleTime = 0;
 /** イカ商人の待機アニメ (ぷかぷか浮くように上下+触腕をゆらす) */
 function updateSquidMerchantIdle(dt) {
+  if (!diamondShopScene || !diamondShopUiReady) return;
   squidMerchantIdleTime += dt;
+  const squidMerchantNPC = diamondShopScene.children.find(child => child.userData && child.userData.isSquidMerchant);
+  if (!squidMerchantNPC) return;
   squidMerchantNPC.position.y = Math.max(0, Math.sin(squidMerchantIdleTime * 1.2)) * 0.06;
   if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
   if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
 }
 
 function resizeDiamondShopCanvas() {
+  if (!diamondShopCanvas || !diamondShopRenderer || !diamondShopCamera) return;
   const w = diamondShopCanvas.clientWidth  || 400;
   const h = diamondShopCanvas.clientHeight || 400;
   diamondShopRenderer.setSize(w, h, false);
@@ -1127,8 +1151,6 @@ function resizeDiamondShopCanvas() {
 }
 window.addEventListener('resize', resizeDiamondShopCanvas);
 
-const diamondShopScreenEl   = document.getElementById('diamond-shop-screen');
-const diamondShopDialogueEl = document.getElementById('diamond-shop-dialogue');
 // イカ商人のセリフ (ダジャレ気味のキャラ付け。2026/08/02 追加)
 const SQUID_MERCHANT_LINES = [
   'いらっしゃい〜！ここは ダイヤ専門の ちょっと特別な お店だよ！',
@@ -1138,22 +1160,22 @@ const SQUID_MERCHANT_LINES = [
 ];
 
 function showDiamondShopConfirm() {
+  if (!diamondShopUiReady) return;
   diamondShopConfirmOpen = true;
   if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'block';
 }
 
 function hideDiamondShopConfirm() {
+  if (!diamondShopUiReady) return;
   diamondShopConfirmOpen = false;
   if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'none';
 }
 
-if (btnDiamondShopYes) {
+if (diamondShopUiReady) {
   btnDiamondShopYes.addEventListener('click', () => {
     hideDiamondShopConfirm();
     openDiamondShop();
   });
-}
-if (btnDiamondShopNo) {
   btnDiamondShopNo.addEventListener('click', () => {
     diamondShopPromptAnswered = true;
     hideDiamondShopConfirm();
@@ -1161,6 +1183,7 @@ if (btnDiamondShopNo) {
 }
 
 function updateDiamondShopProximity() {
+  if (!diamondShopUiReady) return;
   if (diamondShopScreenEl.style.display === 'block') return;
   if (performance.now() < diamondShopCooldownUntil) return;
   const dist = Math.hypot(
@@ -1184,6 +1207,7 @@ function updateDiamondShopProximity() {
 }
 
 function renderDiamondShopList() {
+  if (!diamondShopUiReady) return;
   const insuranceCount = (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0;
   diamondShopListEl.innerHTML = `
     <div class="shop-item-row">
@@ -1198,6 +1222,7 @@ function renderDiamondShopList() {
 }
 
 function buyCatchInsurance() {
+  if (!diamondShopUiReady) return;
   if (diamonds < DIAMOND_CATCH_INSURANCE_PRICE) {
     showToast('ダイヤが たりないよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
@@ -1212,6 +1237,7 @@ function buyCatchInsurance() {
 }
 
 function openDiamondShop() {
+  if (!diamondShopUiReady) return;
   document.getElementById('island-overlay').style.display = 'none';
   diamondShopScreenEl.style.display = 'block';
   resizeDiamondShopCanvas();
@@ -1221,12 +1247,15 @@ function openDiamondShop() {
 }
 
 function closeDiamondShop() {
+  if (!diamondShopUiReady) return;
   diamondShopScreenEl.style.display = 'none';
   document.getElementById('island-overlay').style.display = 'block';
   diamondShopCooldownUntil = performance.now() + 1500;
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
 }
-document.getElementById('btn-diamond-shop-exit').addEventListener('click', closeDiamondShop);
+if (btnDiamondShopExit) {
+  btnDiamondShopExit.addEventListener('click', closeDiamondShop);
+}
 
 window.diamondShopRenderer = diamondShopRenderer;
 window.diamondShopScene    = diamondShopScene;

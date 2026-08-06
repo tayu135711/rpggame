@@ -278,39 +278,36 @@ html, body {
 #battle-top-row {
   position: absolute;
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 10px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  width: min(94vw, 780px);
-  background: rgba(255,250,240,0.9);
-  border: 2px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  border-radius: 16px;
-  padding: 8px 12px;
   z-index: 3;
 }
 
+/* 2026/08/04 修正: 横長の中央バーから、左上に縦積みのコンパクトな表示へ変更。
+   ボス(特に縦に大きいモンスター)の頭が隠れないようにするため */
 #battle-top-bonus {
+  position: absolute;
+  top: 58px;
+  left: 10px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 3;
 }
 
 .battle-bonus-chip {
   background: rgba(20,15,20,0.96);
   color: #fff;
   border: 1px solid rgba(255,255,255,0.12);
-  padding: 6px 10px;
-  border-radius: 12px;
-  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 10px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  box-shadow: 1.5px 1.5px 0 rgba(0,0,0,0.3);
 }
 
 .battle-menu-btn {
@@ -754,7 +751,8 @@ html, body {
 .hpbar-inner.low { background: var(--gold); }
 .hpbar-inner.critical { background: var(--red); }
 .ap-row { display:flex; gap:6px; align-items:center; }
-.ap-label { font-size:11px; font-weight:800; opacity:0.85; }
+.hp-label { font-size:11px; font-weight:800; color:var(--red); opacity:0.85; margin-right:4px; }
+.ap-label { font-size:11px; font-weight:800; color:#50b0ff; opacity:0.85; margin-right:4px; }
 /* 2026/07/31 修正(バグ): 固定70pxだったため、カード幅(120px)に対して
    アイコン列や他の要素と合わせると収まりきらず、MPバーが極端に押し縮められたり
    数値がカードの外にはみ出て表示されていた。HPバーと同じくflex:1で可変にする */
@@ -1041,6 +1039,86 @@ html, body {
   0%, 100% { transform: translateX(-50%) translateY(0); }
   50%      { transform: translateX(-50%) translateY(-4px); }
 }
+/* 2026/08/04 追加: 学びの回廊入口のヒント(タケオヒントと同じ見た目、色は門っぽい朱色に) */
+#corridor-talk-hint {
+  position: absolute;
+  bottom: 130px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(120, 40, 20, 0.88);
+  border: 1.5px solid var(--ink);
+  border-radius: 20px;
+  padding: 6px 18px;
+  animation: takeoHintBob 1.1s ease-in-out infinite;
+  z-index: 12;
+}
+
+/* 2026/08/05 追加: 村人NPCのヒント(タケオヒントと同じ見た目、色は落ち着いた緑に) */
+#villager-talk-hint {
+  position: absolute;
+  bottom: 130px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(58, 74, 42, 0.88);
+  border: 1.5px solid var(--ink);
+  border-radius: 20px;
+  padding: 6px 18px;
+  animation: takeoHintBob 1.1s ease-in-out infinite;
+  z-index: 12;
+}
+
+/* 学びの回廊モーダル (2026/08/04 追加。16シート) */
+#corridor-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(40, 18, 10, 0.68);
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+#corridor-box {
+  width: min(420px, 90vw);
+  max-height: 84vh;
+  overflow-y: auto;
+  padding: 22px;
+  text-align: center;
+}
+#corridor-gate-progress {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--cream);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  padding: 3px 10px;
+  display: inline-block;
+  margin-bottom: 10px;
+}
+.corridor-gate-icon { font-size: 40px; margin: 6px 0; }
+.corridor-knowledge-body {
+  text-align: left;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 10px 0;
+}
+.corridor-chest-reward {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--plum);
+  margin: 8px 0;
+}
 
 /* =========================================================
    ステージ選択画面 (2026/07/30 追加)
@@ -1185,7 +1263,7 @@ html, body {
   /* 2026/07/31 修正(バグ): ここも固定40pxでMP行がカード幅に収まらず、
      バーが押し縮められたり数値がはみ出したりしていた。HPバーと同じ可変幅にする */
   .ap-bar-outer { flex: 1; min-width: 0; }
-  .ap-label, .ap-val { font-size: 9px; }
+  .hp-label, .ap-label, .ap-val { font-size: 9px; }
   .ally-card-level { font-size: 8px; }
   .ally-card-element { font-size: 7px; padding: 0 3px; }
   #battle-actions { grid-template-columns: repeat(3, 1fr); gap: 5px; max-width: 340px; }
@@ -1425,7 +1503,7 @@ html, body {
 /* =========================================================
    モーダル (ガチャ・パーティ)
 ========================================================= */
-#gacha-modal, #party-modal, #levelup-modal {
+#gacha-modal, #party-modal, #levelup-modal, #shop-quiz-modal {
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -1436,10 +1514,185 @@ html, body {
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
 }
 
-#gacha-box, #party-box, #levelup-box {
+#gacha-box, #party-box, #levelup-box, #shop-quiz-box {
   width: min(360px, 88vw);
   padding: 20px;
   text-align: center;
+}
+
+/* モンスターずかん (2026/08/04 追加) */
+#dex-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(43, 24, 16, 0.55);
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+#dex-box {
+  width: min(560px, 92vw);
+  max-height: 82vh;
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+}
+#dex-progress-count {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--cream);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  padding: 3px 10px;
+}
+#dex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 56vh;
+  padding: 10px 4px;
+  margin-bottom: 10px;
+}
+.dex-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+  padding: 6px 4px;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+.dex-cell:active { transform: scale(0.94); }
+.dex-cell.dex-unknown { opacity: 0.6; cursor: default; }
+.dex-cell.dex-unknown:active { transform: none; }
+.dex-cell-icon {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.dex-cell.dex-seen-only .dex-cell-icon {
+  filter: brightness(0);
+  opacity: 0.55;
+}
+.dex-cell-num {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--ink);
+  opacity: 0.6;
+}
+.dex-cell-name {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--ink);
+  text-align: center;
+  line-height: 1.2;
+}
+
+#dex-detail-box {
+  width: min(400px, 90vw);
+  max-height: 82vh;
+  padding: 20px;
+  text-align: center;
+  overflow-y: auto;
+}
+.dex-detail-icon {
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+  margin: 6px auto;
+}
+.dex-detail-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.dex-detail-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.dex-detail-tab {
+  font-size: 11px;
+  padding: 4px 12px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  cursor: pointer;
+  font-weight: 800;
+}
+.dex-detail-tab.active { background: var(--plum); color: #fff; }
+.dex-detail-body {
+  text-align: left;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 8px;
+}
+.dex-detail-catch-tip {
+  font-weight: 800;
+  color: var(--plum);
+  font-size: 10px;
+  margin-bottom: 4px;
+}
+
+/* 図鑑「新登録」演出画面 */
+#dex-new-registration {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 10, 5, 0.72);
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  animation: dexRegistrationFadeIn 0.35s ease;
+}
+@keyframes dexRegistrationFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+#dex-new-registration-box {
+  width: min(340px, 88vw);
+  padding: 22px;
+  text-align: center;
+}
+#dex-new-registration-icon {
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+  margin: 8px auto;
+  filter: drop-shadow(0 0 14px rgba(255, 216, 100, 0.85));
+}
+#dex-new-registration-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-top: 4px;
+}
+#dex-new-registration-element {
+  font-size: 10px;
+  font-weight: 800;
+  margin: 4px 0 8px;
+}
+#dex-new-registration-trivia {
+  text-align: left;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 10px;
+  font-size: 11px;
+  line-height: 1.6;
+  margin-bottom: 12px;
 }
 
 /* レベルアップ結果画面 (2026/08/03 追加) */
@@ -1497,16 +1750,63 @@ html, body {
   color: #fff;
 }
 .evolve-badge { background: var(--plum); }
+.skill-badge  { background: var(--water); }
 .rarity-badge { background: var(--gold); color: var(--ink); }
 
-/* 豆知識の門 (そうびガチャのクイズゲート、2026/08/03 追加) */
-#gacha-quiz-title {
+/* 釣り: あわせタイミング(円形ゲージ)ポップアップ (2026/08/05 追加) */
+#fishing-ring-modal {
+  display: none;
+  position: fixed;
+  top: 14%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 48; /* 3Dの世界(島/迷路)より上、他のモーダルより下にならないよう高めに */
+  pointer-events: none; /* 背景の3Dビューへの操作は妨げない(タップ判定はbox側だけで受ける) */
+}
+#fishing-ring-box {
+  width: min(220px, 70vw);
+  padding: 16px 18px;
+  text-align: center;
+  pointer-events: auto;
+}
+#fishing-ring-prompt {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 10px;
+  letter-spacing: 0.01em;
+}
+#fishing-ring-wrap {
+  justify-content: center;
+  margin-bottom: 10px;
+}
+#fishing-ring-action {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--item);
+  border: 2px solid var(--ink);
+  border-radius: 20px;
+  padding: 7px 14px;
+  box-shadow: 2px 2px 0 var(--ink);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.timing-ring-svg { display: block; margin: 0 auto; }
+.timing-ring-pointer { transform-origin: center; }
+.timing-ring-zone { opacity: 0.95; transition: opacity 0.15s; }
+.timing-ring-zone-hit  { stroke: #4a9c4a !important; filter: drop-shadow(0 0 5px rgba(74,156,74,0.7)); }
+.timing-ring-zone-miss { stroke: #c8362a !important; opacity: 0.6; }
+
+/* どうぐやの豆知識クイズ (2026/08/05 修正: 元は「豆知識の門」というガチャの必須ゲートだったが、
+   学びの回廊が同じ役割を担うようになったため、どうぐやの任意ミニゲームとして転用した) */
+#shop-quiz-title {
   font-size: 13px;
   font-weight: 800;
   color: var(--plum);
   margin-bottom: 8px;
 }
-#gacha-quiz-question {
+#shop-quiz-question {
   font-size: 12px;
   line-height: 1.6;
   background: var(--cream);
@@ -1515,7 +1815,7 @@ html, body {
   margin-bottom: 10px;
   text-align: left;
 }
-#gacha-quiz-options {
+#shop-quiz-options {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;

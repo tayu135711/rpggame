@@ -126,6 +126,24 @@ function buildSaveData() {
     fishCount:      (typeof fishCount === 'number') ? fishCount : 0,
     takeoAffinity:  (typeof takeoAffinity === 'number') ? takeoAffinity : 0,
     takeoRecruited: (typeof takeoRecruited === 'boolean') ? takeoRecruited : false,
+    // 2026/08/04 追加: つりざお(3段階)・えさ
+    fishingRodTier: (typeof fishingRodTier === 'number') ? fishingRodTier : 0,
+    baitCount:      (typeof baitCount === 'number') ? baitCount : 0,
+    // 2026/08/05 追加: 1日3回までの食事回数制限
+    dailyEatCount:      (typeof dailyEatCount === 'number') ? dailyEatCount : 0,
+    dailyEatWindowStart: (typeof dailyEatWindowStart === 'number') ? dailyEatWindowStart : Date.now(),
+    // 2026/08/05 追加: どうぐやの豆知識クイズ(1日の挑戦回数制限)
+    dailyQuizCount:   (typeof dailyQuizCount === 'number') ? dailyQuizCount : 0,
+    dailyQuizResetAt: (typeof dailyQuizResetAt === 'number') ? dailyQuizResetAt : Date.now(),
+
+    // 2026/08/04 追加: モンスター図鑑(17シート参照)
+    // SetはそのままJSONにできないので配列化する
+    discoveredMonsters: (typeof discoveredMonsters !== 'undefined') ? Array.from(discoveredMonsters) : [],
+    caughtMonsters:     (typeof caughtMonsters !== 'undefined') ? Array.from(caughtMonsters) : [],
+    seenEvolvedMonsters: (typeof seenEvolvedMonsters !== 'undefined') ? Array.from(seenEvolvedMonsters) : [],
+    caughtCounts:       (typeof caughtCounts !== 'undefined') ? caughtCounts : {},
+    // 2026/08/04 追加: 学びの回廊(16シート)。知識の門パートをクリア済みのステージ番号
+    clearedCorridors:  (typeof clearedCorridors !== 'undefined') ? Array.from(clearedCorridors) : [],
   };
 }
 
@@ -264,6 +282,26 @@ function loadGame(showMsg = true) {
   if (typeof takeoAffinity !== 'undefined') takeoAffinity = (typeof data.takeoAffinity === 'number') ? data.takeoAffinity : 0;
   if (typeof takeoRecruited !== 'undefined') takeoRecruited = !!data.takeoRecruited;
   window.fishCount = (typeof fishCount !== 'undefined') ? fishCount : 0;
+
+  // --- つりざお(3段階)・えさ (2026/08/04 追加) ---
+  if (typeof fishingRodTier !== 'undefined') fishingRodTier = (typeof data.fishingRodTier === 'number') ? data.fishingRodTier : 0;
+  if (typeof baitCount !== 'undefined') baitCount = (typeof data.baitCount === 'number') ? data.baitCount : 0;
+  window.fishingRodTier = (typeof fishingRodTier !== 'undefined') ? fishingRodTier : 0;
+  window.baitCount      = (typeof baitCount !== 'undefined') ? baitCount : 0;
+  // --- 1日3回までの食事回数制限 (2026/08/05 追加) ---
+  if (typeof dailyEatCount !== 'undefined') dailyEatCount = (typeof data.dailyEatCount === 'number') ? data.dailyEatCount : 0;
+  if (typeof dailyEatWindowStart !== 'undefined') dailyEatWindowStart = (typeof data.dailyEatWindowStart === 'number') ? data.dailyEatWindowStart : Date.now();
+  // --- どうぐやの豆知識クイズ (2026/08/05 追加) ---
+  if (typeof dailyQuizCount !== 'undefined') dailyQuizCount = (typeof data.dailyQuizCount === 'number') ? data.dailyQuizCount : 0;
+  if (typeof dailyQuizResetAt !== 'undefined') dailyQuizResetAt = (typeof data.dailyQuizResetAt === 'number') ? data.dailyQuizResetAt : Date.now();
+
+  // 2026/08/04 追加: モンスター図鑑(17シート参照)
+  if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = new Set(Array.isArray(data.discoveredMonsters) ? data.discoveredMonsters : []);
+  if (typeof caughtMonsters !== 'undefined') caughtMonsters = new Set(Array.isArray(data.caughtMonsters) ? data.caughtMonsters : []);
+  if (typeof seenEvolvedMonsters !== 'undefined') seenEvolvedMonsters = new Set(Array.isArray(data.seenEvolvedMonsters) ? data.seenEvolvedMonsters : []);
+  if (typeof caughtCounts !== 'undefined') caughtCounts = (data.caughtCounts && typeof data.caughtCounts === 'object') ? data.caughtCounts : {};
+  // 2026/08/04 追加: 学びの回廊クリア済みステージ
+  if (typeof clearedCorridors !== 'undefined') clearedCorridors = new Set(Array.isArray(data.clearedCorridors) ? data.clearedCorridors : []);
 
   updateCurrencyUI();
   updatePartyPanel();

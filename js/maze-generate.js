@@ -136,6 +136,33 @@ function addWallSegment(cx, cz, width, depth) {
   });
 }
 
+/**
+ * 取り外し可能な壁セグメント (2026/08/04 追加: ステージ6の「釣りゲート」用)。
+ * 通常のaddWallSegment()は共有配列に積むだけで後から個別に消せないため、
+ * 返り値のハンドルでこの壁だけを後から removeRemovableWallSegment() で消せるようにする。
+ */
+function addRemovableWallSegment(cx, cz, width, depth) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, WALL_HEIGHT, depth), wallMat);
+  mesh.position.set(cx, WALL_HEIGHT / 2, cz);
+  mesh.castShadow    = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  mazeWallMeshes.push(mesh);
+  const collider = {
+    minX: cx - width / 2, maxX: cx + width / 2,
+    minZ: cz - depth / 2, maxZ: cz + depth / 2,
+  };
+  mazeWallColliders.push(collider);
+  return { mesh, collider };
+}
+
+function removeRemovableWallSegment(handle) {
+  if (!handle) return;
+  scene.remove(handle.mesh);
+  mazeWallMeshes    = mazeWallMeshes.filter(m => m !== handle.mesh);
+  mazeWallColliders = mazeWallColliders.filter(c => c !== handle.collider);
+}
+
 /** 指定座標(x,z)が壁コライダーと衝突しているか判定 */
 function collidesWithWalls(x, z, radius) {
   for (const w of mazeWallColliders) {
@@ -200,7 +227,9 @@ function openChest(chest) {
     // 「ステージ初回クリア時に1個だけ」に一本化したため、宝箱からのダイヤ抽選は廃止
     // 一定確率で装備もドロップする(2026/07/24 追加)
     if (chest.isGolden || Math.random() < CHEST_EQUIP_DROP_CHANCE) {
-      const newEquip = createEquipItem(rollRarity());
+      // 2026/08/04修正: ガチャ=星3以上、通常の宝箱=星1・2のみ、黄金の宝箱=フルレンジ、で役割分担。
+      // 黄金の宝箱(ボス撃破後の特別な宝箱)は据え置きでrollRarity()のまま
+      const newEquip = createEquipItem(chest.isGolden ? rollRarity() : rollRarityCapped(2));
       playerEquipInventory.push(newEquip);
       msg += ` 「${newEquip.name}」も みつけた！`;
     }
@@ -313,6 +342,29 @@ function setupBossArena() {
     setSeaAtmosphere();
     wallMat.color.setHex(0x1a3a4a);
     mazeFloorMat.color.setHex(0x1f6a8a);
+  } else if (currentStageNo === 6) {
+    // うに大王(ステージ6ボス)は深海のイメージなので、暗く沈んだ海底風の配色にする (2026/08/04 追加)
+    if (typeof setHarborAtmosphere === 'function') setHarborAtmosphere();
+    scene.fog.color.setHex(0x122a2e);
+    scene.fog.near = 6;
+    scene.fog.far  = 22;
+    scene.background.setHex(0x0e2024);
+    hemi.intensity = 0.3;
+    sun.intensity  = 0.12;
+    wallMat.color.setHex(0x1a2e2a);
+    mazeFloorMat.color.setHex(0x143038);
+  } else if (currentStageNo === 7) {
+    // 溶岩ステーキ王(ステージ7ボス)は灼熱のグリル炉心のイメージなので、
+    // 赤く発光したような明るめの配色にする (2026/08/05 追加)
+    if (typeof setGrillAtmosphere === 'function') setGrillAtmosphere();
+    scene.fog.color.setHex(0x3a1208);
+    scene.fog.near = 5;
+    scene.fog.far  = 20;
+    scene.background.setHex(0x240a04);
+    hemi.intensity = 0.55;
+    sun.intensity  = 0.5;
+    wallMat.color.setHex(0x2a1008);
+    mazeFloorMat.color.setHex(0x1c0a06);
   } else {
     setDungeonAtmosphere();
     wallMat.color.setHex(0x241a24);
@@ -409,6 +461,135 @@ function updateHealSpotTrigger() {
     }
   }
 }
+
+/* ---------------------------------------------------------
+   学びの回廊 入口 (2026/08/04 追加。16シート参照)
+   常時表示のビルボードマーカー(値引きシール・釣り場マーカーと同じCanvasテクスチャ方式)。
+   宝探し感覚で見つけられるよう、隠しはせず遠くからでも見えるようにする。
+--------------------------------------------------------- */
+const CORRIDOR_TRIGGER_DIST = 1.9;
+
+function buildCorridorEntranceMarker() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '92px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⛩️', 64, 70);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  marker.scale.set(1.15, 1.15, 1);
+  marker.position.y = 1.3;
+  return marker;
+}
+
+/** 迷路内に「学びの回廊」の入口を1つ設置する */
+function spawnCorridorEntrance(x, z, stageNo) {
+  const marker = buildCorridorEntranceMarker();
+  marker.position.x = x;
+  marker.position.z = z;
+  scene.add(marker);
+  corridorEntrances.push({ mesh: marker, stageNo, spawnY: marker.position.y });
+}
+
+/** 入口のふわふわアニメーション(毎フレーム呼び出す) */
+function updateCorridorEntrances() {
+  if (corridorEntrances.length === 0) return;
+  const t0 = performance.now() / 1000;
+  corridorEntrances.forEach(c => {
+    c.mesh.position.y = c.spawnY + Math.sin(t0 * 1.4) * 0.12;
+  });
+}
+
+let corridorInteractKeyWasDown = false;
+
+/** 入口への近接判定+入力処理(毎フレーム呼び出す) */
+function updateCorridorEntranceProximity() {
+  if (corridorEntrances.length === 0) return;
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const justPressed = keyDown && !corridorInteractKeyWasDown;
+  corridorInteractKeyWasDown = keyDown;
+
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof corridorModalOpen !== 'undefined' && corridorModalOpen) return;
+
+  for (const c of corridorEntrances) {
+    const dist = Math.hypot(player.position.x - c.mesh.position.x, player.position.z - c.mesh.position.z);
+    const near = dist < CORRIDOR_TRIGGER_DIST;
+    if (near && typeof updateCorridorHint === 'function') updateCorridorHint(true);
+    if (near && justPressed && typeof openKnowledgeCorridor === 'function') {
+      openKnowledgeCorridor(c.stageNo);
+      return;
+    }
+    if (near) return; // 1体だけヒントを出せば十分
+  }
+  if (typeof updateCorridorHint === 'function') updateCorridorHint(false);
+}
+
+/* ---------------------------------------------------------
+   村人NPC (2026/08/05 追加、試作。各ステージ入口付近に配置し、
+   そのステージの背景ストーリーを話す。学びの回廊入口と同じ設計を踏襲。
+   まずステージ1のみ試作し、手応えを見てから他ステージへ展開する。
+--------------------------------------------------------- */
+const VILLAGER_TRIGGER_DIST = 1.9;
+let villagerInteractKeyWasDown = false;
+let villagerTalkHintUntilCheck = false;
+
+/**
+ * 迷路内に村人NPCを1体配置する。
+ * @param {number} x, {number} z - 配置座標
+ * @param {Array} dialogueLines - showDialogue()にそのまま渡せる会話データ(story.jsのSTAGE_VILLAGE_DIALOGUES参照)
+ */
+function spawnVillagerNPC(x, z, dialogueLines) {
+  const mesh = (typeof buildVillagerNPC === 'function') ? buildVillagerNPC() : buildTrainerModel();
+  mesh.position.set(x, 0, z);
+  scene.add(mesh);
+  villagerNPCs.push({ mesh, dialogueLines, cooldownUntil: 0 });
+}
+
+/** 村人の待機アニメーション(毎フレーム呼び出す)。軽く左右に揺れて「その場に佇んでいる」感を出す */
+function updateVillagerIdle(dt) {
+  if (villagerNPCs.length === 0) return;
+  const t0 = performance.now() / 1000;
+  villagerNPCs.forEach(v => {
+    v.mesh.rotation.z = Math.sin(t0 * 1.1) * 0.03;
+  });
+}
+
+/** 村人への近接判定+入力処理(毎フレーム呼び出す) */
+function updateVillagerProximity() {
+  if (villagerNPCs.length === 0) return;
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const justPressed = keyDown && !villagerInteractKeyWasDown;
+  villagerInteractKeyWasDown = keyDown;
+
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof corridorModalOpen !== 'undefined' && corridorModalOpen) return;
+
+  for (const v of villagerNPCs) {
+    const dist = Math.hypot(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
+    const near = dist < VILLAGER_TRIGGER_DIST;
+    if (near && typeof updateVillagerHint === 'function') updateVillagerHint(true);
+    if (near && justPressed && performance.now() >= v.cooldownUntil) {
+      v.cooldownUntil = performance.now() + 800;
+      if (typeof showDialogue === 'function' && v.dialogueLines) showDialogue(v.dialogueLines);
+      return;
+    }
+    if (near) return;
+  }
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
+}
+
+function updateVillagerHint(visible) {
+  const el = document.getElementById('villager-talk-hint');
+  if (el) el.style.display = visible ? 'block' : 'none';
+}
+window.updateVillagerHint = updateVillagerHint;
 
 /* ---------------------------------------------------------
    敵スポーン
@@ -545,8 +726,21 @@ function clearStageObjects() {
   healSpots = [];
   stageSecrets.forEach(s => { if (s.mesh) scene.remove(s.mesh); });
   stageSecrets = [];
+  // 学びの回廊の入口 (2026/08/04 追加)
+  corridorEntrances.forEach(c => { if (c.mesh) scene.remove(c.mesh); });
+  corridorEntrances = [];
+  // 村人NPC (2026/08/05 追加、試作)
+  villagerNPCs.forEach(v => { if (v.mesh) scene.remove(v.mesh); });
+  villagerNPCs = [];
   bossGate = null;
   obstacles.length = 0; // 丸型障害物(2026/07/28 追加: ステージ4の浮き岩などで使用)
+  // 釣りゲート (2026/08/04 追加): フロア切り替え・ステージ移動のたびに必ずリセットする
+  if (mazeFishingGate && mazeFishingGate.marker) scene.remove(mazeFishingGate.marker);
+  mazeFishingGate = null;
+  mazeFishingState = 'idle';
+  // 円形ゲージのポップアップが開いたままだと迷子になるため、念のため片付ける (2026/08/05 追加)
+  if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) { fishingRingCtrl.destroy(); fishingRingCtrl = null; }
+  { const m = document.getElementById('fishing-ring-modal'); if (m) m.style.display = 'none'; }
 }
 
 let stageSecretHintUntil       = 0;
@@ -659,6 +853,126 @@ function setDungeonAtmosphere() {
   scene.background.setHex(0x140f18);
   hemi.intensity = 0.35;
   sun.intensity  = 0.15;
+}
+
+/* ---------------------------------------------------------
+   釣りゲート (2026/08/04 追加: ステージ6「魚介のしま」専用)
+   マップの最初の通路を、つりざお・えさで魚を釣るまでふさぐ「関門」。
+   島の釣りシステム(FISHING_ROD_TIERS等)を流用しつつ、迷路内で完結する
+   簡易版のあたり判定・状態管理として別途実装している。
+--------------------------------------------------------- */
+let mazeFishingGate  = null; // { x, z, marker, wallHandle, resolved }
+let mazeFishingState = 'idle'; // idle / waiting / bite
+let mazeFishingCooldownUntil = 0;
+let mazeFishingInteractKeyWasDown = false;
+let mazeFishingHintUntil = 0;
+
+/**
+ * 迷路内に釣りゲートを設置する。
+ * @param {number} spotX,spotZ - 釣り場(マーカー)の座標
+ * @param {Array<{cx:number,cz:number,w:number,d:number}>} wallSpecs - ふさぐ壁(複数可)。
+ *   スタートセルの出口が2つ以上ある場合、1つだけふさいでも別の出口から迂回できてしまうため、
+ *   開いている出口はすべてふさぐ必要がある。
+ */
+function placeMazeFishingGate(spotX, spotZ, wallSpecs) {
+  const marker = (typeof buildFishingSpotMarker === 'function') ? buildFishingSpotMarker() : null;
+  if (marker) {
+    marker.position.set(spotX, 1.4, spotZ);
+    scene.add(marker);
+    stageDecorations.push(marker);
+  }
+  const wallHandles = wallSpecs.map(w => addRemovableWallSegment(w.cx, w.cz, w.w, w.d));
+  mazeFishingGate  = { x: spotX, z: spotZ, marker, wallHandles, resolved: false };
+  mazeFishingState = 'idle';
+}
+
+function updateMazeFishingGate() {
+  if (!mazeFishingGate || mazeFishingGate.resolved) return;
+  if (mazeFishingGate.marker) {
+    mazeFishingGate.marker.position.y = 1.4 + Math.sin(performance.now() * 0.0014) * 0.08;
+  }
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof chestConfirmOpen !== 'undefined' && chestConfirmOpen) return;
+  if (typeof gateConfirmOpen !== 'undefined' && gateConfirmOpen) return;
+  if (battleState) return;
+
+  const dist = Math.hypot(player.position.x - mazeFishingGate.x, player.position.z - mazeFishingGate.z);
+  const near = dist <= 1.9;
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const justPressed = keyDown && !mazeFishingInteractKeyWasDown;
+  mazeFishingInteractKeyWasDown = keyDown;
+
+  if (near && mazeFishingState === 'idle' && performance.now() > mazeFishingHintUntil) {
+    mazeFishingHintUntil = performance.now() + 2200;
+    if (typeof fishingRodTier === 'undefined' || fishingRodTier <= 0) {
+      showToast('つりざおが無い…どうぐや(スイートポテト)で買ってこよう');
+    } else if (typeof baitCount === 'undefined' || baitCount <= 0) {
+      showToast('えさが無い…どうぐやで買ってこよう');
+    } else {
+      showToast('Zで つりを する(魚を釣らないと この先へ進めない)');
+    }
+  }
+
+  if (!near || !justPressed) return;
+
+  if (mazeFishingState === 'bite') {
+    if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
+    return;
+  }
+  if (mazeFishingState === 'idle') {
+    if (performance.now() < mazeFishingCooldownUntil) return;
+    startMazeFishing();
+  }
+}
+
+function startMazeFishing() {
+  if (mazeFishingState !== 'idle') return;
+  if (typeof fishingRodTier === 'undefined' || fishingRodTier <= 0) {
+    showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    return;
+  }
+  if (typeof baitCount === 'undefined' || baitCount <= 0) {
+    showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    return;
+  }
+  baitCount--;
+  window.baitCount = baitCount;
+  if (typeof saveGame === 'function') saveGame(false);
+
+  const rod = FISHING_ROD_TIERS[fishingRodTier];
+  mazeFishingState = 'waiting';
+  showToast('つりざおを なげた……');
+  const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
+  setTimeout(() => {
+    if (mazeFishingState !== 'waiting') return; // 途中でリセットされていたら何もしない
+    mazeFishingState = 'bite';
+    showToast('！！ なにか かかった！ Zで あわせろ！');
+    if (typeof openFishingRingUI === 'function') {
+      openFishingRingUI(rod, (success) => landMazeFish(success));
+    } else {
+      landMazeFish(true); // 保険: 円形ゲージが無ければそのまま釣れたことにする
+    }
+  }, waitMs);
+}
+
+function landMazeFish(success) {
+  mazeFishingState = 'idle';
+  mazeFishingCooldownUntil = performance.now() + 900;
+  if (!success) {
+    showToast('……にげられた');
+    return;
+  }
+  if (!mazeFishingGate) return;
+  mazeFishingGate.resolved = true;
+  (mazeFishingGate.wallHandles || []).forEach(h => removeRemovableWallSegment(h));
+  if (mazeFishingGate.marker) {
+    scene.remove(mazeFishingGate.marker);
+    stageDecorations = stageDecorations.filter(d => d !== mazeFishingGate.marker);
+  }
+  if (typeof fishCount !== 'undefined') { fishCount++; window.fishCount = fishCount; }
+  if (typeof saveGame === 'function') saveGame(false);
+  showToast('魚が つれた！ 道が ひらけた！');
+  if (typeof SFX !== 'undefined' && SFX.levelUp) SFX.levelUp();
 }
 
 /** 森の中の雰囲気に切り替える (2026/07/25 追加: ステージ2「わがしのしま」用) */

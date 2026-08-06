@@ -91,6 +91,15 @@ function setupStage4() {
       }
     }
 
+    // 学びの回廊 入口 (2026/08/04 追加。16シート参照)
+    {
+      const spot = randomOpenSpot(2.6);
+      if (spot) {
+        placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+        spawnCorridorEntrance(spot.x, spot.z, 4);
+      }
+    }
+
     // いやしのいずみ (2026/08/03 修正: ゲート前ではなく、ゲートを抜けてボスの間に
     // 入ってすぐの場所(setupBossArena側)に1箇所だけ置くよう変更したため、ここでは配置しない
 

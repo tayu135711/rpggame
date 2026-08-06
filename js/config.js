@@ -24,8 +24,8 @@ const FLEE_PUSHBACK_DIST   = 3.5;  // にげる成功時、その敵をプレイ
 let   encounterGraceUntil  = 0;    // performance.now()がこの値を超えるまでエンカウント無効
 
 /* ---- 島 ---- */
-const ISLAND_RADIUS       = 6.4;
-const ISLAND_PLAYER_SPEED = 4.5;
+const ISLAND_RADIUS       = 11.0;
+const ISLAND_PLAYER_SPEED = 5.0;
 
 /* ---- パーティ ---- */
 // 主人公を除く仲間のパーティ上限。超過分はボックスへ送る。
@@ -34,7 +34,7 @@ const FOLLOW_GAP   = 1.3;
 const FOLLOW_SPEED = PLAYER_SPEED * 1.15;
 
 /* ---- ガチャコスト ---- */
-const GACHA_COST_PREMIUM_EQUIP = 8;   // ダイヤ消費(プレミアムそうびガチャ)
+const GACHA_COST_PREMIUM_EQUIP = 3;   // ダイヤ消費(プレミアムそうびガチャ) 2026/08/04修正: 8→3(ダイヤは課金要素として位置づけるため、1回あたりの必要数は少なめに)
 
 /* ---------------------------------------------------------
    ダイヤの希少化 & ダイヤショップ (2026/08/02 追加・同日改訂。仕様書15シート)
@@ -43,9 +43,9 @@ const GACHA_COST_PREMIUM_EQUIP = 8;   // ダイヤ消費(プレミアムそう�
 --------------------------------------------------------- */
 const DIAMOND_SHOP_UNLOCK_STAGE   = 4;    // ステージ4クリアで解放(イカ商人が現れる、というストーリー上の理由付け)
 const DIAMOND_CATCH_INSURANCE_PRICE  = 2; // 「もういっかい!」(捕獲保険)の価格(ダイヤ)
-const GACHA_COST_EQUIP         = 30;  // コイン消費(通常そうびガチャ)
+const GACHA_COST_EQUIP         = 300; // コイン消費(通常そうびガチャ) 2026/08/04修正: 30→300(星3以上確定に変更したためコストを引き上げ)
 /** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
-const PREMIUM_GACHA_MIN_RARITY = 3;
+const PREMIUM_GACHA_MIN_RARITY = 4; // 2026/08/04修正: 3→4(通常ガチャ=星3以上、プレミアム=星4以上、で差別化)
 
 /* =========================================================
    レアリティ共通テーブル
@@ -90,6 +90,24 @@ function rollRarityWithFloor(minRarity) {
     if (r <= 0) return minRarity + i;
   }
   return minRarity;
+}
+
+/**
+ * 上限つきの重み付きランダムでレアリティを返す (2026/08/04 追加。通常の宝箱用)
+ * rollRarityWithFloor()の逆で、maxRarity以下だけの範囲から抽選する。
+ * ガチャ=星3以上確定、通常の宝箱=星1・2のみ、黄金の宝箱=フルレンジ、と役割を分けるために追加した。
+ * @param {number} maxRarity - この値以下のレアリティのみ出る(1〜5)
+ * @returns {number} 1〜maxRarity
+ */
+function rollRarityCapped(maxRarity) {
+  const weights = RARITY_WEIGHTS.slice(0, maxRarity);
+  const total   = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return i + 1;
+  }
+  return maxRarity;
 }
 
 /* =========================================================
@@ -248,6 +266,9 @@ const STAMINA_REGEN_MS   = 60 * 60 * 1000; // (2026/08/01: 胃袋システム導
  */
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
+// 2026/08/05 追加: ステージ7(焼肉の島)は溶岩グリルの熱で「真夏の暑さ」のような環境になっており、
+// パーティの仲間の鮮度劣化が通常の1.6倍速く進む(freshness.jsのtickFreshnessで参照)
+const STAGE7_HEAT_DECAY_MULT = 1.6;
 const DAY_MS  = 24 * HOUR_MS;
 
 const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' };
@@ -280,6 +301,23 @@ const FRESHNESS_TABLE = {
   'カニマン':             { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
   'ケガ二マン':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   // 水しぶきの分身・海の精霊(ステージ5)はそもそも捕獲不可のため未掲載(=鮮度対象外のまま)
+
+  // ステージ6(魚介のしま) — 2026/08/05 追加(モデル追加時に登録し忘れていたぶんをまとめて追加)
+  'さけにぎり坊や':         { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
+  'たこやきボンバー':       { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'まぐろ一太刀':           { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
+  'えびフライ兵士':         { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'いくらの大群':           { bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
+  'うに大王':               { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
+
+  // ステージ7(焼肉のしま) — 2026/08/05 追加。溶岩グリルの熱で劣化がSTAGE7_HEAT_DECAY_MULT倍
+  // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
+  'ハンバーグ小僧':         { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'ぎょうざ忍者':           { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'からあげ番長':           { bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
+  'うでぐるぐるソーセージ': { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS },     // 元: 1日/3日(加工肉なので長持ち)
+  'しゃぶしゃぶゆらり':     { bestBeforeMs: 15 * MINUTE_MS, useByMs: 35 * MINUTE_MS },  // 元: 6時間/14時間(薄切り生肉、全モンスター中もっとも足が早い)
+  '溶岩ステーキ王':         { bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },      // 元: 7日/21日(ボス格、厚切りでよく焼けているぶん長持ち)
 };
 
 /**
@@ -364,6 +402,10 @@ const BGM_PATHS = {
   boss5:      'audio/mid_boss.mp3',      // ステージ5ボス(海の精霊)
   stage4:     'audio/sea.mp3',           // ステージ4 (カニ軍団のしま) イカダ探索中
   stage5:     'audio/peaceful_stage.mp3',// ステージ5 (海の精霊の修行の場) 探索中
+  stage6:     'audio/upbeat_area.mp3',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
+  boss6:      'audio/strong_enemy.mp3',  // ステージ6ボス(うに大王) (2026/08/04 追加)
+  stage7:     'audio/desert.mp3',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
+  boss7:      'audio/dragon_stage.mp3',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
@@ -376,7 +418,6 @@ const BGM_PATHS = {
   mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン
   autumnForest:  'audio/autumn_forest.mp3',   // 森ステージの別バージョン(秋)
   hauntedHouse:  'audio/haunted_house.mp3',   // お化け屋敷風ステージ用(未実装)
-  upbeatArea:    'audio/upbeat_area.mp3',     // にぎやかなエリア用 予備
   stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
   stageGeneric2: 'audio/stage_generic2.mp3',  // 汎用ステージBGM 予備2
 };
@@ -480,8 +521,8 @@ const STAGES = [
   { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま' },
   { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
   { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
-  { no:6,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
-  { no:7,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
+  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。まずは つりを しよう' },
+  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま' },
   { no:8,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
   { no:9,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
   { no:10, name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
@@ -499,7 +540,7 @@ const BOSS_SCALE_MULT = 1.9;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17 };
+const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29 };
 
 /**
  * ステージ番号→そのステージに出現する「雑魚」のENEMY_TYPESインデックス一覧 (2026/08/03 追加)
@@ -513,6 +554,8 @@ const STAGE_MOB_TYPE_IDX = {
   3: [10, 11, 12],
   4: [14],
   5: [16],
+  6: [18, 19, 20, 21, 22],
+  7: [24, 25, 26, 27, 28],
 };
 
 const STORY_ITEMS = {
@@ -521,4 +564,44 @@ const STORY_ITEMS = {
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない…」その言葉とともに残された、硬いハサミの欠片。' },
   5: { id: 'spirit-droplet',    name: '精霊の加護のしずく', desc: '修行を終えたあなたに、海の精霊がそっと分けてくれたひとしずく。' },
+  6: { id: 'uni-crown-spike',   name: 'うに大王の王冠のとげ', desc: '「よくぞ このとげを くぐり抜けたな…」と唸った、うに大王の金色のとげ。' },
+  7: { id: 'lava-steak-fat',    name: '溶岩ステーキ王の脂身のかけら', desc: '「この暑さの中、よく最後まで もつな……」と唸った、まだほんのり熱いままの脂身。' },
 };
+
+/* ---------------------------------------------------------
+   モンスター図鑑 (2026/08/04 追加。17シート参照)
+   discoveredMonsters: 戦闘で遭遇した名前(シルエット解放)
+   caughtMonsters:     捕獲に成功した名前(全開放)
+   seenEvolvedMonsters: 進化後の姿を見たことがある名前(詳細パネルのタブ表示用)
+   caughtCounts:       名前 → これまでの累計捕獲数
+--------------------------------------------------------- */
+let discoveredMonsters  = new Set();
+let caughtMonsters      = new Set();
+let seenEvolvedMonsters = new Set();
+let caughtCounts        = {};
+
+/** そのモンスターを新しく「発見」扱いにする(戦闘で出会った時に呼ぶ) */
+function markMonsterDiscovered(name) {
+  if (!name) return;
+  discoveredMonsters.add(name);
+}
+
+/* ---------------------------------------------------------
+   学びの回廊 (2026/08/04 追加。16シート参照)
+   clearedCorridors: 知識の門パートを既にクリアしたステージ番号のSet。
+   クリア済みのステージでは、以後は門を歩かずガチャ機に直接アクセスできる
+--------------------------------------------------------- */
+let clearedCorridors = new Set();
+
+/**
+ * そのモンスターを「捕獲済み」にする。
+ * @returns {boolean} 今回が種族として初めての捕獲(=新規図鑑登録)ならtrue
+ */
+function markMonsterCaught(name) {
+  if (!name) return false;
+  discoveredMonsters.add(name);
+  const isFirstTime = !caughtMonsters.has(name);
+  caughtMonsters.add(name);
+  caughtCounts[name] = (caughtCounts[name] || 0) + 1;
+  return isFirstTime;
+}

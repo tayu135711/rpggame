@@ -32,7 +32,7 @@ islandScene.add(islandSun);
 
 // 水面 (広場の外周を囲む)
 const water = new THREE.Mesh(
-  new THREE.CircleGeometry(20, 32),
+  new THREE.CircleGeometry(26, 32),
   new THREE.MeshStandardMaterial({ color: 0x3fa8e0, roughness: 1, transparent: true, opacity: 0.92 })
 );
 water.rotation.x = -Math.PI / 2;
@@ -41,7 +41,7 @@ islandScene.add(water);
 
 // 砂浜
 const sand = new THREE.Mesh(
-  new THREE.CylinderGeometry(9.2, 9.5, 0.3, 32),
+  new THREE.CylinderGeometry(14.2, 14.5, 0.3, 32),
   new THREE.MeshStandardMaterial({ color: 0xf0d89a, roughness: 1 })
 );
 sand.position.y = -0.16; // 表面がy=0になる高さ
@@ -49,7 +49,7 @@ islandScene.add(sand);
 
 // 草地
 const islandGrass = new THREE.Mesh(
-  new THREE.CylinderGeometry(8.4, 8.7, 0.28, 32),
+  new THREE.CylinderGeometry(13.4, 13.7, 0.28, 32),
   new THREE.MeshStandardMaterial({ color: 0x6bc96b, roughness: 1 })
 );
 islandGrass.position.y = -0.11; // 砂浜よりわずかに高くZファイティング回避
@@ -59,7 +59,7 @@ islandScene.add(islandGrass);
 // ※ 以前は草地の表面(y=0.03)とぴったり同じ高さでZファイティング(ちらつき)していたため、
 //    明確に浮かせて重なりを解消 (2026/07/25 修正)
 const islandPlaza = new THREE.Mesh(
-  new THREE.CylinderGeometry(4.6, 4.7, 0.06, 28),
+  new THREE.CylinderGeometry(6.6, 6.7, 0.06, 28),
   new THREE.MeshStandardMaterial({ color: 0xdcd0b4, roughness: 0.95 })
 );
 islandPlaza.position.y = 0.02;
@@ -71,14 +71,14 @@ islandScene.add(buildIslandFountain());
 // ガチャの建物 (向かって左。2026/07/27 修正: 大きすぎたので縮小)
 const islandShop = buildShopBuilding();
 islandShop.scale.set(0.72, 0.72, 0.72);
-islandShop.position.set(-4.3, 0, -1.6);
+islandShop.position.set(-6.5, 0, -2.6);
 islandShop.rotation.y = 0.35;
 islandScene.add(islandShop);
 
 // アイテムショップの建物 (向かって右。スイートポテトの店として復活させる)
 const islandHouse = buildHouseBuilding();
 islandHouse.scale.set(0.72, 0.72, 0.72);
-islandHouse.position.set(4.3, 0, -1.6);
+islandHouse.position.set(6.5, 0, -2.6);
 islandHouse.rotation.y = -0.35;
 islandScene.add(islandHouse);
 // ロック演出用に元のマテリアル色を保持しておく
@@ -89,8 +89,21 @@ islandHouse.traverse(child => {
   }
 });
 
-// 左側の家は取り除き、イカ商人のダイヤショップは別画面で表示する。
+// 2026/08/05 修正: 以前は「左側の家は取り除き、別画面で表示する」方針だったが、
+// 入口が完全に見えない状態(判定範囲だけの透明な入口)になっており分かりにくいとの指摘を受け、
+// 建物モデルを追加することにした。あわせて、ガチャ(-4.3,-1.6)の真下(-4.3,-4.2)に詰まって
+// 配置されていたのを、噴水の裏(0,-4.6)へ移動。ガチャ・どうぐや・ダイヤショップが噴水を囲む
+// 三角形の配置になり、左側だけ建物が密集して見える問題も解消される。
+const islandDiamondShop = buildDiamondShopBuilding();
+islandDiamondShop.scale.set(0.72, 0.72, 0.72);
+islandDiamondShop.position.set(0, 0, -6.6); // DIAMOND_SHOP_POSと同じ座標(宣言順の都合でリテラル指定。変更時は両方直すこと)
+islandScene.add(islandDiamondShop);
 const islandDiamondShopOriginalColors = [];
+islandDiamondShop.traverse(child => {
+  if (child.material && child.material.color) {
+    islandDiamondShopOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
+  }
+});
 
 /** ステージ4をクリア済みか (ダイヤショップの解放条件) */
 function isDiamondShopUnlocked() {
@@ -125,14 +138,14 @@ function refreshItemShopLockVisual() {
 refreshItemShopLockVisual();
 
 // 街灯 (広場の四隅)
-[[-2.6, 2.2], [2.6, 2.2], [-2.6, -3.4], [2.6, -3.4]].forEach(([x, z]) => {
+[[-3.8, 3.4], [3.8, 3.4], [-3.8, -4.6], [3.8, -4.6]].forEach(([x, z]) => {
   const lamp = buildLamppost();
   lamp.position.set(x, 0, z);
   islandScene.add(lamp);
 });
 
 // ベンチ
-[[-1.8, 3.0, 0.15], [1.8, 3.0, -0.15]].forEach(([x, z, rot]) => {
+[[-2.6, 4.2, 0.15], [2.6, 4.2, -0.15]].forEach(([x, z, rot]) => {
   const bench = buildBench();
   bench.position.set(x, 0, z);
   bench.rotation.y = rot;
@@ -152,7 +165,7 @@ islandTreeSpots.forEach(([x, z]) => {
    港 (桟橋+船) — 2026/07/30 追加。ここに近づくとステージ選択画面へ。
 --------------------------------------------------------- */
 // 2026/07/31 修正: 「船を下側(南側)に設置してほしい」との要望で北東寄りから南側へ移動
-const PORT_POS = { x: 1.6, z: 7.8 };
+const PORT_POS = { x: 2.6, z: 12.0 };
 const islandPort = buildPortDock();
 islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
 islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
@@ -170,7 +183,7 @@ islandScene.add(islandPlayer);
 --------------------------------------------------------- */
 const takeoNPC = buildTakeoNPC();
 takeoNPC.scale.set(0.42, 0.42, 0.42);
-const TAKEO_POS = { x: -2.2, z: 4.8 };
+const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;
 islandScene.add(takeoNPC);
@@ -294,69 +307,185 @@ let takeoAffinity = 0;
 let takeoRecruited = false;
 window.fishCount = fishCount; // (デバッグ確認用。実体はlet変数を直接参照する)
 
+/**
+ * つりざお(3段階)とえさ (2026/08/04 追加)。
+ * スイートポテトのお店で購入するまでは釣りができない(つりざお未所持=Lv0)。
+ * えさは1回のキャストにつき1個消費する消費アイテム。
+ */
+let fishingRodTier = 0; // 0=未所持, 1〜3=所持している最高段階のつりざお
+let baitCount       = 0;
+window.fishingRodTier = fishingRodTier;
+window.baitCount      = baitCount;
+
+/**
+ * つりざおの段階ごとの性能 (2026/08/05 修正: 円形タイミングゲージ方式に合わせて変更)。
+ * 上位ロッドほど、ゲージの針がゆっくり回り(ringSpinMs↑)、成功ゾーンが広くなる(zoneSizeDeg↑)ため、
+ * 「あわせ」が簡単になる。hitDurationMsはringSpinMsの約1.3倍(針が1周と少し回るぶんの猶予)。
+ */
+const FISHING_ROD_TIERS = [
+  null, // index0は「未所持」用のダミー
+  { name: 'つりざお(はじめての)',    price: 20,  bundledBait: 5, waitMin: 1200, waitMax: 3000, ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70  },
+  { name: 'つりざお(じょうきゅうの)', price: 60,  bundledBait: 5, waitMin: 900,  waitMax: 2000, ringSpinMs: 1600, hitDurationMs: 2100, zoneSizeDeg: 85  },
+  { name: 'つりざお(でんせつの)',    price: 150, bundledBait: 8, waitMin: 600,  waitMax: 1400, ringSpinMs: 1900, hitDurationMs: 2500, zoneSizeDeg: 100 },
+];
+const BAIT_REFILL_PRICE  = 10;
+const BAIT_REFILL_AMOUNT = 5;
+
 /** 釣り場の目印(常時表示のビルボード。値引きシールと同じCanvasテクスチャ方式) */
 function buildFishingSpotMarker() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.font = '96px Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('🎣', 64, 68);
+  const group = new THREE.Group();
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
-  marker.scale.set(1.0, 1.0, 1);
-  return marker;
+  // ウキ(赤と白の球体)
+  const bobberGeom = new THREE.SphereGeometry(0.18, 16, 16);
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xee3333, roughness: 0.4 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  
+  const topHalf = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2), redMat);
+  topHalf.position.y = 0;
+  
+  const bottomHalf = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), whiteMat);
+  bottomHalf.position.y = 0;
+
+  // 上の棒
+  const stickMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8 });
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.25, 8), stickMat);
+  stick.position.y = 0.25;
+
+  group.add(topHalf);
+  group.add(bottomHalf);
+  group.add(stick);
+
+  // 波紋 (水面近くのリング)
+  const rippleGeom = new THREE.RingGeometry(0.3, 0.35, 32);
+  const rippleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+  const ripple = new THREE.Mesh(rippleGeom, rippleMat);
+  ripple.rotation.x = -Math.PI / 2;
+  ripple.position.y = -0.1;
+  group.add(ripple);
+
+  return group;
 }
 
-const FISHING_POS = { x: -6.0, z: 5.5 }; // ダイヤショップ(-4.3,-4.2)・タケオ(-2.2,4.8)から十分離した位置
+// 釣り桟橋 (2026/08/05 追加): これまで砂浜にマーカーが1つ浮いているだけだったのを、
+// 水面へ張り出す木製の桟橋+柵+木箱+ランタンのある「ちゃんとした釣り場」に作り替えた。
+const FISHING_DOCK_START = { x: -9.5, z: 8.5 }; // 砂浜側の付け根
+const FISHING_DOCK_END   = { x: -13.5, z: 12.0 }; // 水面に張り出す先端
+{
+  const dx = FISHING_DOCK_END.x - FISHING_DOCK_START.x;
+  const dz = FISHING_DOCK_END.z - FISHING_DOCK_START.z;
+  const dock = buildFishingDock(Math.hypot(dx, dz));
+  dock.position.set(FISHING_DOCK_START.x, 0, FISHING_DOCK_START.z);
+  dock.rotation.y = Math.atan2(dx, dz);
+  islandScene.add(dock);
+}
+
+const FISHING_POS = {
+  x: FISHING_DOCK_START.x + (FISHING_DOCK_END.x - FISHING_DOCK_START.x) * 0.78,
+  z: FISHING_DOCK_START.z + (FISHING_DOCK_END.z - FISHING_DOCK_START.z) * 0.78,
+}; // 桟橋の先寄りに立って釣る(ダイヤショップ(-4.3,-4.2)・タケオ(-2.2,4.8)から十分離れている)
 const fishingSpotMarker = buildFishingSpotMarker();
-fishingSpotMarker.position.set(FISHING_POS.x, 1.4, FISHING_POS.z);
+fishingSpotMarker.position.set(FISHING_POS.x, 0.1, FISHING_POS.z);
 islandScene.add(fishingSpotMarker);
 
 let fishingIdleTime = 0;
+
+// スマホ操作対応 (2026/08/05 追加): 円形ゲージのポップアップ自体をタップしても
+// Zキーと同じ「あわせ」操作になるようにする(押せるボタンが画面上にないと詰む対策)
+{
+  const ringBoxEl = document.getElementById('fishing-ring-box');
+  if (ringBoxEl) {
+    ringBoxEl.addEventListener('click', () => {
+      if (fishingState === 'bite' && fishingRingCtrl) fishingRingCtrl.press();
+    });
+  }
+}
 /** 釣り場マーカーのぷかぷか浮くアニメ */
 function updateFishingIdle(dt) {
   fishingIdleTime += dt;
-  fishingSpotMarker.position.y = 1.4 + Math.sin(fishingIdleTime * 1.4) * 0.08;
+  fishingSpotMarker.position.y = 0.1 + Math.sin(fishingIdleTime * 2.0) * 0.05;
 }
 
-// 'idle' (何もしていない) → 'waiting' (竿を投げて待機中) → 'bite' (食いついた、合わせ待ち)
+// 'idle' (何もしていない) → 'waiting' (竿を投げて待機中) → 'bite' (食いついた、あわせ中)
 let fishingState        = 'idle';
 let fishingCooldownUntil = 0;
 let fishingInteractKeyWasDown = false;
+let fishingRingCtrl = null; // 円形タイミングゲージの制御オブジェクト (2026/08/05 追加)
 const fishingTalkHintEl = document.getElementById('fishing-talk-hint');
 
 function startFishing() {
   if (fishingState !== 'idle') return;
+  // 2026/08/04 追加: つりざお・えさが無いと釣りができないようにする
+  if (fishingRodTier <= 0) {
+    showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    return;
+  }
+  if (baitCount <= 0) {
+    showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    return;
+  }
+  baitCount--;
+  window.baitCount = baitCount;
+  if (typeof saveGame === 'function') saveGame(false);
+
+  const rod = FISHING_ROD_TIERS[fishingRodTier];
   fishingState = 'waiting';
   showToast('つりざおを なげた……');
-  const waitMs = 1200 + Math.random() * 1800; // アタリが来るまでの時間(ランダム)
+  const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin); // アタリが来るまでの時間(ランダム、つりざおの段階で短縮)
   setTimeout(() => {
     if (fishingState !== 'waiting') return; // 途中でリセットされていたら何もしない
     fishingState = 'bite';
     showToast('！！ なにか かかった！ Zで あわせろ！', { suspense: true, duration: 900 });
-    setTimeout(() => {
-      if (fishingState === 'bite') {
-        fishingState = 'idle';
-        showToast('……にげられた');
-      }
-    }, 750); // 合わせ猶予(この間にZを押さないと逃げられる)
+    openFishingRingUI(rod, (success) => landFish(success));
   }, waitMs);
 }
 
-/** 釣り成功時: 魚を1匹獲得する */
-function landFish() {
+/**
+ * 円形タイミングゲージのポップアップを開く (2026/08/05 追加)。
+ * 針が成功ゾーンに重なった瞬間にZであわせる。判定確定後にonResult(success)を呼ぶ。
+ * 島の釣り場・迷路内の釣りゲート(ステージ6)で共通利用する。
+ */
+function openFishingRingUI(rod, onResult) {
+  const modal   = document.getElementById('fishing-ring-modal');
+  const promptEl = document.getElementById('fishing-ring-prompt');
+  const wrapEl   = document.getElementById('fishing-ring-wrap');
+  const ringEl   = document.getElementById('fishing-ring-el');
+  const actionEl = document.getElementById('fishing-ring-action');
+  if (!modal || !ringEl || typeof createTimingRing !== 'function') { onResult(true); return; } // 保険: UI/部品が無ければ即成功にして遊びを止めない
+
+  if (promptEl) promptEl.textContent = '…きた！ 今だ！';
+  if (wrapEl) wrapEl.style.display = 'flex';
+  if (actionEl) actionEl.style.opacity = '1';
+  modal.style.display = 'block';
+
+  let hitTimer = null;
+  fishingRingCtrl = createTimingRing(ringEl, {
+    durationMs: rod.ringSpinMs,
+    zoneSizeDeg: rod.zoneSizeDeg,
+    ringColor: '#c98a2b',
+    onResult: (success) => {
+      clearTimeout(hitTimer);
+      modal.style.display = 'none';
+      fishingRingCtrl = null;
+      onResult(success);
+    },
+  });
+  hitTimer = setTimeout(() => {
+    if (fishingRingCtrl) fishingRingCtrl.timeout();
+  }, rod.hitDurationMs);
+}
+
+/** 釣り成功/失敗時: 成功なら魚を1匹獲得する (2026/08/05 修正: 円形ゲージの判定結果を受け取る形に変更) */
+function landFish(success) {
   fishingState = 'idle';
+  fishingCooldownUntil = performance.now() + 900;
+  if (!success) {
+    showToast('……にげられた');
+    return;
+  }
   fishCount += 1;
   window.fishCount = fishCount;
   if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
   showToast(`<span style="color:var(--green);">魚を つった！(のこり ${fishCount}ひき たずさえている)</span>`);
-  fishingCooldownUntil = performance.now() + 900;
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -381,16 +510,24 @@ function updateFishingProximity() {
   const justPressed = keyDown && !fishingInteractKeyWasDown;
   fishingInteractKeyWasDown = keyDown;
 
-  // ヒント表示: 「あわせ」待ち中(bite)は"!"を強調、それ以外は通常のヒント
+  // ヒント表示: 「あわせ」待ち中(bite)は円形ゲージのポップアップ自体が案内を出すので、
+  // 吹き出しヒントは重ならないよう隠す。それ以外は通常のヒントを出す。
+  // 2026/08/04 追加: つりざお未所持・えさ切れの時もひと目で分かるようにする
   if (fishingTalkHintEl) {
-    fishingTalkHintEl.style.display = (near && fishingState !== 'waiting') ? 'block' : 'none';
-    fishingTalkHintEl.textContent = (fishingState === 'bite') ? '！ Zで あわせろ！' : 'Z / Enter / Space で つりを する';
+    fishingTalkHintEl.style.display = (near && fishingState === 'idle') ? 'block' : 'none';
+    if (fishingRodTier <= 0) {
+      fishingTalkHintEl.textContent = 'つりざおが 無い(どうぐやで 買えるよ)';
+    } else if (baitCount <= 0) {
+      fishingTalkHintEl.textContent = 'えさが 無い(どうぐやで 買えるよ)';
+    } else {
+      fishingTalkHintEl.textContent = 'Z / Enter / Space で つりを する';
+    }
   }
 
   if (!near || !justPressed) return;
 
   if (fishingState === 'bite') {
-    landFish();
+    if (fishingRingCtrl) fishingRingCtrl.press();
     return;
   }
   if (fishingState === 'idle') {
@@ -425,11 +562,11 @@ if (typeof ResizeObserver !== 'undefined') {
 // 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
 const islandObstacles = [
   { x: 0,    z: 0,    r: 2.05 }, // 噴水
-  { x: -4.3, z: -1.6, r: 1.15 }, // ガチャの建物 (2026/07/27: 建物を0.72倍に縮小したのに合わせて調整)
-  { x: 4.3,  z: -1.6, r: 1.15 }, // どうぐやの建物
+  { x: -6.5, z: -2.6, r: 1.15 }, // ガチャの建物
+  { x: 6.5,  z: -2.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
-  { x: -4.3, z: -4.2, r: 1.05 }, // ダイヤショップの建物 (DIAMOND_SHOP_POSと同じ座標。宣言順の都合でリテラル指定)
+  { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
   return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
@@ -772,6 +909,8 @@ const STAGE_THEME_COLORS = {
   3: ['#ffd166', '#ff9f3f'], // フルーツパーラーのしま
   4: ['#ff7a5c', '#d9432a'], // カニ軍団のしま
   5: ['#b28cf0', '#6b3ab0'], // 海の精霊の修行の場
+  6: ['#5ac8d8', '#2a7a94'], // 魚介のしま
+  7: ['#e8623a', '#7a2010'], // 焼肉のしま
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
@@ -829,6 +968,8 @@ btnDepart.addEventListener('click', () => {
   else if (selectedStage.no === 3) setupStage3();
   else if (selectedStage.no === 4) setupStage4();
   else if (selectedStage.no === 5) setupStage5();
+  else if (selectedStage.no === 6) setupStage6();
+  else if (selectedStage.no === 7) setupStage7();
 });
 
 function openStageSelectScreen() {
@@ -972,12 +1113,20 @@ function createEquipItem(rarity) {
   });
 })();
 
-document.getElementById('btn-open-gacha').addEventListener('click', () => {
+// 2026/08/04 修正(16シートNo.1): 島メニューからの「ガチャ」ボタンは廃止し、
+// 学びの回廊(各ステージの入口)経由でのみアクセスできるようにした。
+// ここは元は島メニューのガチャボタンのクリック処理だったが、コードを関数化して
+// 学びの回廊側からも同じ処理を呼べるようにする。
+function openGachaModal() {
   currentGachaTab = 'equip';
-  gachaResultEl.textContent = 'そうびガチャ: コインを30消費して、装備を1つひくよ';
+  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費して、星${REGULAR_GACHA_MIN_RARITY}以上確定の装備を1つひくよ`;
   gachaModal.style.display = 'flex';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
-});
+}
+window.openGachaModal = openGachaModal;
+
+const openGachaBtnLegacy = document.getElementById('btn-open-gacha'); // 2026/08/04時点でHTML側からは削除済み(廃止方針)
+if (openGachaBtnLegacy) openGachaBtnLegacy.addEventListener('click', openGachaModal);
 
 /* ---------------------------------------------------------
    アイテムショップ (どうぐや) — 2026/07/25 追加
@@ -985,7 +1134,7 @@ document.getElementById('btn-open-gacha').addEventListener('click', () => {
    (2026/07/27 変更: モーダルポップアップから専用の画面遷移に変更。
     新キャラ「スイートポテト」が売り子として立つ)
 --------------------------------------------------------- */
-const ITEM_SHOP_POS  = { x: 4.3, z: -1.6 };
+const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
 const POTION_PRICE   = 15;
 const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
 let itemShopCooldownUntil = 0;
@@ -1142,11 +1291,199 @@ function renderItemShopList() {
         <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
       </div>
       <button class="btn" id="btn-buy-revive" style="font-size:12px; padding:8px 14px;">${REVIVE_PRICE}コインで買う</button>
-    </div>`;
+    </div>
+    ${renderFishingGearShopRows()}
+    ${renderShopQuizRow()}`;
   const buyBtn = document.getElementById('btn-buy-potion');
   if (buyBtn) buyBtn.addEventListener('click', buyPotion);
   const reviveBtn = document.getElementById('btn-buy-revive');
   if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
+  bindFishingGearShopButtons();
+  const quizBtn = document.getElementById('btn-shop-quiz-start');
+  if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
+}
+
+/**
+ * どうぐやの豆知識クイズ (2026/08/05 追加)。
+ * 元は「豆知識の門」というそうびガチャの必須ゲートだったが、学びの回廊(各ステージ入口)が
+ * 同じ役割を果たすようになったため、こちらは任意のミニゲームとして再利用している。
+ * 正解するとコイン少量 or えさ1個をランダムでもらえる(ペナルティ無し)。
+ * 1日(ゲーム内時間。鮮度システムと同じHOUR_MS=1ゲーム内日の換算)に数回までの制限あり。
+ */
+const QUIZ_DAILY_LIMIT = 3;
+let dailyQuizCount    = 0;
+let dailyQuizResetAt  = Date.now();
+
+/** 挑戦できる残り回数を返す。ゲーム内で1日経っていたら自動でリセットする */
+function getRemainingQuizAttempts() {
+  const dayMs = (typeof HOUR_MS !== 'undefined') ? HOUR_MS : 3600000; // 鮮度システムと同じ「現実1時間=ゲーム内1日」換算
+  if (Date.now() - dailyQuizResetAt >= dayMs) {
+    dailyQuizCount   = 0;
+    dailyQuizResetAt = Date.now();
+  }
+  return Math.max(0, QUIZ_DAILY_LIMIT - dailyQuizCount);
+}
+
+function renderShopQuizRow() {
+  const remaining = getRemainingQuizAttempts();
+  return `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">🐟 豆知識クイズ</div>
+        <div class="shop-item-desc">正解すると コインかえさを もらえるよ (きょうの のこり ${remaining}かい)</div>
+      </div>
+      <button class="btn" id="btn-shop-quiz-start" style="font-size:12px; padding:8px 14px;" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
+    </div>`;
+}
+
+/** クイズを開始する。問題は既存の豆知識バンクから自動生成(getRandomQuizQuestion)をそのまま使う */
+function openShopQuiz() {
+  if (getRemainingQuizAttempts() <= 0) {
+    showToast('きょうは もう挑戦したよ。また 明日ためそう！');
+    return;
+  }
+  const quiz = (typeof getRandomQuizQuestion === 'function') ? getRandomQuizQuestion() : null;
+  if (!quiz) return;
+
+  dailyQuizCount++;
+  if (typeof saveGame === 'function') saveGame(false);
+
+  const modal    = document.getElementById('shop-quiz-modal');
+  const titleEl  = document.getElementById('shop-quiz-title');
+  const qEl      = document.getElementById('shop-quiz-question');
+  const optsEl   = document.getElementById('shop-quiz-options');
+  const resultEl = document.getElementById('shop-quiz-result');
+  const closeBtn = document.getElementById('btn-shop-quiz-close');
+  if (!modal || !qEl || !optsEl) return;
+
+  titleEl.textContent  = '🐟 豆知識クイズ';
+  qEl.textContent      = quiz.question;
+  resultEl.style.display  = 'none';
+  closeBtn.style.display  = 'none';
+  optsEl.style.display    = 'grid';
+  optsEl.innerHTML = quiz.options.map((opt, i) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
+
+  optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const chosen = quiz.options[Number(btn.dataset.idx)];
+      optsEl.style.display = 'none';
+      resultEl.style.display = 'block';
+      closeBtn.style.display = 'inline-block';
+
+      if (chosen === quiz.correctAnswer) {
+        // ランダムでコイン少量 or えさ1個 (2026/08/05: 本人の希望で「ランダムでどちらか」に決定)
+        if (Math.random() < 0.5) {
+          const coinReward = 15;
+          coins += coinReward;
+          if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">コイン +${coinReward}</span>`;
+        } else {
+          baitCount += 1;
+          window.baitCount = baitCount;
+          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">えさ +1</span>`;
+        }
+        if (typeof SFX !== 'undefined') SFX.levelUp();
+      } else {
+        resultEl.innerHTML =
+          `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
+          `<span style="font-size:11px; opacity:0.8;">${escapeHtml(quiz.correctTitle)}: ${escapeHtml(quiz.question)}</span>`;
+        if (typeof SFX !== 'undefined') SFX.captureFail();
+      }
+      if (typeof saveGame === 'function') saveGame(false);
+    }, { once: true });
+  });
+
+  closeBtn.onclick = () => {
+    modal.style.display = 'none';
+    renderItemShopList(); // 残り回数の表示を更新
+  };
+}
+
+/**
+ * つりざお(3段階)・えさの購入欄を組み立てる (2026/08/04 追加)。
+ * つりざおは持っている最高段階の1つ上だけを「つぎの段階」として表示し、
+ * 買うと今の段階を置き換える(下位互換のえさ・釣果はそのまま)。
+ */
+function renderFishingGearShopRows() {
+  let rows = '';
+  const nextTier = fishingRodTier + 1;
+  if (nextTier < FISHING_ROD_TIERS.length) {
+    const rod = FISHING_ROD_TIERS[nextTier];
+    rows += `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">${rod.name}</div>
+          <div class="shop-item-desc">えさ${rod.bundledBait}こ 付属。アタリが早く来て、あわせの猶予も長くなるよ</div>
+        </div>
+        <button class="btn" id="btn-buy-rod" style="font-size:12px; padding:8px 14px;">${rod.price}コインで買う</button>
+      </div>`;
+  } else {
+    rows += `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">つりざお</div>
+          <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！</div>
+        </div>
+      </div>`;
+  }
+  if (fishingRodTier > 0) {
+    rows += `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">えさ (${BAIT_REFILL_AMOUNT}こ入り)</div>
+          <div class="shop-item-desc">釣りに使うえさ (のこり ${baitCount}こ)</div>
+        </div>
+        <button class="btn" id="btn-buy-bait" style="font-size:12px; padding:8px 14px;">${BAIT_REFILL_PRICE}コインで買う</button>
+      </div>`;
+  }
+  return rows;
+}
+
+function bindFishingGearShopButtons() {
+  const rodBtn = document.getElementById('btn-buy-rod');
+  if (rodBtn) rodBtn.addEventListener('click', buyFishingRod);
+  const baitBtn = document.getElementById('btn-buy-bait');
+  if (baitBtn) baitBtn.addEventListener('click', buyBait);
+}
+
+function buyFishingRod() {
+  const nextTier = fishingRodTier + 1;
+  const rod = FISHING_ROD_TIERS[nextTier];
+  if (!rod) return;
+  if (coins < rod.price) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= rod.price;
+  fishingRodTier = nextTier;
+  baitCount += rod.bundledBait;
+  window.fishingRodTier = fishingRodTier;
+  window.baitCount = baitCount;
+  updateCurrencyUI();
+  showToast(`${rod.name} を 手に入れた！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = 'その竿なら いい魚が つれそうだね！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+function buyBait() {
+  if (coins < BAIT_REFILL_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= BAIT_REFILL_PRICE;
+  baitCount += BAIT_REFILL_AMOUNT;
+  window.baitCount = baitCount;
+  updateCurrencyUI();
+  showToast(`えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = '新鮮なえさだよ、釣れるといいね！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
 }
 
 function buyPotion() {
@@ -1203,7 +1540,7 @@ window.updateSweetPotatoIdle = updateSweetPotatoIdle;
    ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
    イカ商人が、ダイヤ限定の特別なアイテムを2種類だけ売っている)
 --------------------------------------------------------- */
-const DIAMOND_SHOP_POS = { x: -4.3, z: -4.2 };
+const DIAMOND_SHOP_POS = { x: 0, z: -6.6 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
 let diamondShopCooldownUntil   = 0;
 let diamondShopConfirmOpen     = false;
 let diamondShopPromptAnswered  = false;
@@ -1413,7 +1750,7 @@ document.getElementById('btn-gacha-close').addEventListener('click', () => {
 
 document.getElementById('tab-equip').addEventListener('click', () => {
   currentGachaTab = 'equip';
-  gachaResultEl.textContent = 'そうびガチャ: コインを30消費して、装備を1つひくよ';
+  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費して、星${REGULAR_GACHA_MIN_RARITY}以上確定の装備を1つひくよ`;
 });
 
 document.getElementById('tab-premium').addEventListener('click', () => {
@@ -1432,85 +1769,34 @@ document.getElementById('btn-gacha-pull').addEventListener('click', () => {
       gachaResultEl.textContent = 'ダイヤが たりない…';
       return;
     }
-    // ダイヤは希少資源のため、プレミアムガチャは門(クイズ)を挟まずこれまで通りそのまま引ける
     executeEquipGachaPull(true);
     return;
   }
 
-  // そうびガチャ(コイン)は「豆知識の門」を通ってから引く (2026/08/03 追加)
   if (coins < GACHA_COST_EQUIP) {
     gachaResultEl.textContent = 'コインが たりない…';
     return;
   }
-  openGachaQuiz();
+  // 2026/08/05 修正: 「豆知識の門」(引く前のクイズ)は撤去した。学びの回廊(各ステージ入口)が
+  // 既に「学んでからガチャにたどり着く」役割を果たしているため、ここで二重に足止めしていた。
+  // クイズの仕組み自体はどうぐや(スイートポテトの店)の任意ミニゲームとして再利用している。
+  executeEquipGachaPull(false);
 });
 
-/** 実際にガチャを1回引く処理 (プレミアムはそのまま、通常はクイズ正解後に呼ばれる) */
+/** 実際にガチャを1回引く処理 */
 function executeEquipGachaPull(isPremium) {
   if (isPremium) diamonds -= GACHA_COST_PREMIUM_EQUIP;
   else coins -= GACHA_COST_EQUIP;
   updateCurrencyUI();
   if (typeof SFX !== 'undefined') SFX.gacha();
-  const rolledRarity = isPremium ? rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY) : rollRarity();
+  // 2026/08/04修正: 通常ガチャもrollRarity()(星1〜5フルレンジ)からrollRarityWithFloor(3)に変更。
+  // 星1・2は宝箱専用にする方針のため、ガチャ(通常・プレミアムとも)からは出さない
+  const rolledRarity = isPremium ? rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY) : rollRarityWithFloor(3);
   const newEquip = createEquipItem(rolledRarity);
   playerEquipInventory.push(newEquip);
   const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
   gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / ATK+${newEquip.atkBonus}`;
   showToast(`${newEquip.name} を てにいれた！`);
-}
-
-/**
- * 豆知識の門 (2026/08/03 追加): そうびガチャ(コイン)を引く前に、豆知識クイズに
- * 正解してもらう。ダイヤのプレミアムガチャは対象外(ダイヤは希少資源のため、
- * これ以上入手のハードルを上げないよう手を付けない)。
- * 不正解でもコインは減らず、正解を見せたうえで「ひく」から引き直せる
- * (ペナルティ無しのゲートにすることで、豆知識を覚えるほど遊びやすくなる形にした)。
- */
-function openGachaQuiz() {
-  const quiz = (typeof getRandomQuizQuestion === 'function') ? getRandomQuizQuestion() : null;
-  if (!quiz) {
-    // 万一クイズが作れない場合は、門を素通りしてそのまま引けるようにする(遊びを止めない保険)
-    executeEquipGachaPull(false);
-    return;
-  }
-
-  document.getElementById('gacha-tabs').style.display = 'none';
-  gachaResultEl.style.display = 'none';
-  document.getElementById('btn-gacha-pull').style.display = 'none';
-
-  const quizPanel = document.getElementById('gacha-quiz-panel');
-  quizPanel.style.display = 'block';
-  document.getElementById('gacha-quiz-question').textContent = quiz.question;
-  const optionsEl = document.getElementById('gacha-quiz-options');
-  optionsEl.innerHTML = quiz.options.map((opt, i) =>
-    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
-  ).join('');
-
-  optionsEl.querySelectorAll('button[data-idx]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const chosen = quiz.options[Number(btn.dataset.idx)];
-      closeGachaQuiz();
-      if (chosen === quiz.correctAnswer) {
-        if (typeof SFX !== 'undefined') SFX.levelUp();
-        showToast(`せいかい！「${quiz.correctTitle}」`);
-        executeEquipGachaPull(false);
-      } else {
-        if (typeof SFX !== 'undefined') SFX.captureFail();
-        gachaResultEl.innerHTML =
-          `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
-          `<span style="font-size:11px; opacity:0.8;">${escapeHtml(quiz.correctTitle)}: ${escapeHtml(quiz.question)}</span><br>` +
-          `もういちど「ひく」を おしてね`;
-      }
-    });
-  });
-}
-
-/** 豆知識クイズ画面を閉じて、通常のガチャ画面表示に戻す */
-function closeGachaQuiz() {
-  document.getElementById('gacha-quiz-panel').style.display = 'none';
-  document.getElementById('gacha-tabs').style.display = '';
-  gachaResultEl.style.display = '';
-  document.getElementById('btn-gacha-pull').style.display = '';
 }
 
 /* ---------------------------------------------------------
@@ -1819,6 +2105,308 @@ if (retireConfirmBtn) {
     openIslandOverlay();
     showToast('しまに もどったよ');
   });
+}
+
+/* ---------------------------------------------------------
+   モンスターずかん (2026/08/04 追加。17シート参照)
+--------------------------------------------------------- */
+const dexModalEl        = document.getElementById('dex-modal');
+const dexBoxEl          = document.getElementById('dex-box');
+const dexDetailBoxEl    = document.getElementById('dex-detail-box');
+const dexGridEl         = document.getElementById('dex-grid');
+const dexProgressEl     = document.getElementById('dex-progress-count');
+const dexDetailContentEl = document.getElementById('dex-detail-content');
+
+// 17シート No.12: 「図鑑説明(ギャップ演出)」に該当する子だけの一言キャッチ
+const DEX_GAP_CATCHPHRASES = {
+  'ホールケーキ王': '見た目:こわい／中身:とてもデリケート',
+  '羊羹将軍':       '見た目:地味／中身:圧倒的サバイバル力',
+};
+
+/** ずかん一覧画面を描画して開く */
+function openDexModal() {
+  renderDexGrid();
+  dexBoxEl.style.display = 'flex';
+  dexDetailBoxEl.style.display = 'none';
+  dexModalEl.style.display = 'flex';
+}
+
+function closeDexModal() {
+  dexModalEl.style.display = 'none';
+}
+
+function renderDexGrid() {
+  const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
+  const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
+
+  dexProgressEl.textContent = `${discovered.size}/${ENEMY_TYPES.length} はっけん`;
+
+  dexGridEl.innerHTML = ENEMY_TYPES.map((type, idx) => {
+    const isCaught = caught.has(type.name);
+    const isSeen   = discovered.has(type.name);
+    if (!isSeen) {
+      return `
+        <div class="dex-cell dex-unknown">
+          <div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>
+          <div class="dex-cell-num">No.${idx + 1}</div>
+          <div class="dex-cell-name">？？？</div>
+        </div>`;
+    }
+    const iconUrl = getMonsterTypeIconUrl(type, false);
+    const seenOnlyClass = isCaught ? '' : 'dex-seen-only';
+    return `
+      <div class="dex-cell ${seenOnlyClass}" onclick="openDexDetail(${idx})">
+        <img class="dex-cell-icon" src="${iconUrl}" alt="${type.name}">
+        <div class="dex-cell-num">No.${idx + 1}</div>
+        <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
+      </div>`;
+  }).join('');
+}
+
+/** ずかん詳細画面を開く(indexはENEMY_TYPES上の番号) */
+window.openDexDetail = function(idx, showEvolved) {
+  const type = ENEMY_TYPES[idx];
+  if (!type) return;
+  const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
+  if (!discovered.has(type.name)) return; // 未発見は開けない
+
+  dexBoxEl.style.display = 'none';
+  dexDetailBoxEl.style.display = 'block';
+  renderDexDetailContent(type, idx, !!showEvolved);
+};
+
+function renderDexDetailContent(type, idx, showEvolved) {
+  const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
+  const evolvedSeen  = (typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : new Set();
+  const isCaught     = caught.has(type.name);
+  const canShowEvolved = isCaught && evolvedSeen.has(type.name) && !!type.evolvedBuild;
+  const useEvolved   = canShowEvolved && showEvolved;
+
+  const displayName = isCaught ? (useEvolved ? type.evolvedName : type.name) : '？？？';
+  const iconUrl = isCaught ? getMonsterTypeIconUrl(type, useEvolved) : getMonsterTypeIconUrl(type, false);
+  const elemColor = ELEMENT_COLORS[type.element] || '#888';
+  const elemName  = ELEMENT_NAMES[type.element] || '';
+
+  let bodyHtml;
+  if (!isCaught) {
+    bodyHtml = type.uncatchable
+      ? `<div class="dex-detail-catch-tip">このモンスターは つかまえられない</div>すがたを見たことはあるけど、くわしい情報は まだ わからない……`
+      : `まだ つかまえていない……つかまえると、くわしい情報が わかるようになるよ`;
+  } else {
+    const knowledgeLine = (typeof getMonsterKnowledgeLine === 'function')
+      ? getMonsterKnowledgeLine(type.name, 'dex')
+      : null;
+    const gapCatch = DEX_GAP_CATCHPHRASES[type.name];
+    const count = (typeof caughtCounts !== 'undefined' && caughtCounts[type.name]) ? caughtCounts[type.name] : 1;
+    bodyHtml = `
+      ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
+      ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
+      <div style="margin-top:8px; font-size:10px; opacity:0.7;">これまでに ${count}匹 つかまえた</div>
+    `;
+  }
+
+  const tabsHtml = canShowEvolved ? `
+    <div class="dex-detail-tabs">
+      <div class="dex-detail-tab ${!useEvolved ? 'active' : ''}" onclick="openDexDetail(${idx}, false)">進化前</div>
+      <div class="dex-detail-tab ${useEvolved ? 'active' : ''}" onclick="openDexDetail(${idx}, true)">進化後</div>
+    </div>` : '';
+
+  dexDetailContentEl.innerHTML = `
+    <div style="font-size:11px; opacity:0.6; font-weight:800;">No.${idx + 1}</div>
+    <img class="dex-detail-icon" src="${iconUrl}" alt="${displayName}">
+    <div class="dex-detail-name">${displayName}</div>
+    ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}
+    ${tabsHtml}
+    <div class="dex-detail-body">${bodyHtml}</div>
+  `;
+}
+
+/** 捕獲成功時、種族として初めての捕獲なら呼ばれる「新登録」演出 */
+function showDexNewRegistration(type) {
+  const iconUrl = getMonsterTypeIconUrl(type, false);
+  const elemColor = ELEMENT_COLORS[type.element] || '#888';
+  const elemName  = ELEMENT_NAMES[type.element] || '';
+  const knowledgeLine = (typeof getMonsterKnowledgeLine === 'function')
+    ? getMonsterKnowledgeLine(type.name, 'dex')
+    : null;
+  const gapCatch = DEX_GAP_CATCHPHRASES[type.name];
+
+  document.getElementById('dex-new-registration-icon').src = iconUrl;
+  document.getElementById('dex-new-registration-name').textContent = type.name;
+  document.getElementById('dex-new-registration-element').innerHTML = type.element
+    ? `<span style="background:${elemColor}; color:#fff; padding:2px 8px; border:1.5px solid var(--ink); border-radius:10px;">${elemName}属性</span>`
+    : '';
+  document.getElementById('dex-new-registration-trivia').innerHTML = `
+    ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
+    ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
+  `;
+  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  document.getElementById('dex-new-registration').style.display = 'flex';
+}
+
+const openDexBtn = document.getElementById('btn-open-dex');
+if (openDexBtn) openDexBtn.addEventListener('click', openDexModal);
+
+const exploreDexBtn = document.getElementById('btn-explore-dex');
+if (exploreDexBtn) exploreDexBtn.addEventListener('click', openDexModal);
+
+const dexCloseBtn = document.getElementById('btn-dex-close');
+if (dexCloseBtn) dexCloseBtn.addEventListener('click', closeDexModal);
+
+const dexDetailBackBtn = document.getElementById('btn-dex-detail-back');
+if (dexDetailBackBtn) {
+  dexDetailBackBtn.addEventListener('click', () => {
+    renderDexGrid();
+    dexBoxEl.style.display = 'flex';
+    dexDetailBoxEl.style.display = 'none';
+  });
+}
+
+const dexNewRegCloseBtn = document.getElementById('btn-dex-new-registration-close');
+if (dexNewRegCloseBtn) {
+  dexNewRegCloseBtn.addEventListener('click', () => {
+    document.getElementById('dex-new-registration').style.display = 'none';
+  });
+}
+
+/* ---------------------------------------------------------
+   学びの回廊 (2026/08/04 追加。16シート参照)
+   4つの門を1つずつくぐる(奇数=食の安全知識、偶数=そのステージのモンスター知識)。
+   門をくぐるたびに宝箱(星1・2固定の装備)が出現し、4つ目を終えるとその場に
+   ガチャ機が常設される。一度クリアしたステージは、以後は門を省いてガチャ機に直行できる。
+--------------------------------------------------------- */
+let corridorModalOpen = false;
+let corridorState = null; // { stageNo, gateIdx, usedTitles }
+
+function updateCorridorHint(visible) {
+  const el = document.getElementById('corridor-talk-hint');
+  if (el) el.style.display = visible ? 'block' : 'none';
+}
+window.updateCorridorHint = updateCorridorHint;
+
+/** そのステージの雑魚+ボスの名前一覧から、モンスター別の豆知識をすべて集める */
+function getStageMonsterKnowledgePool(stageNo) {
+  const idxList = (STAGE_MOB_TYPE_IDX[stageNo] || []).slice();
+  if (typeof STAGE_BOSS_TYPE_IDX !== 'undefined' && STAGE_BOSS_TYPE_IDX[stageNo] != null) {
+    idxList.push(STAGE_BOSS_TYPE_IDX[stageNo]);
+  }
+  let pool = [];
+  idxList.forEach(i => {
+    const type = ENEMY_TYPES[i];
+    if (!type) return;
+    pool = pool.concat(getMonsterKnowledgeEntries(type.name));
+  });
+  return pool;
+}
+
+/**
+ * 門1つ分の豆知識エントリを選ぶ。奇数番目=食の安全カテゴリ、偶数番目=そのステージのモンスター知識。
+ * モンスター知識が1件も無いステージ(現状ステージ4〜6)では、食の安全カテゴリにフォールバックする。
+ */
+function pickCorridorKnowledgeEntry(stageNo, gateIdx, usedTitles) {
+  const isMonsterGate = (gateIdx % 2 === 0);
+  let pool = isMonsterGate ? getStageMonsterKnowledgePool(stageNo) : [];
+  if (pool.length === 0) pool = (typeof getFoodSafetyKnowledgeEntries === 'function') ? getFoodSafetyKnowledgeEntries() : [];
+  if (pool.length === 0) return null;
+  const unused = pool.filter(e => !usedTitles.has(e.title));
+  const candidates = unused.length > 0 ? unused : pool; // 全部使い切ったら重複を許可
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+/** 回廊の入口に到達した時の入り口処理(maze-generate.jsのupdateCorridorEntranceProximityから呼ばれる) */
+function openKnowledgeCorridor(stageNo) {
+  updateCorridorHint(false);
+  corridorModalOpen = true;
+  document.getElementById('corridor-modal').style.display = 'flex';
+
+  if (typeof clearedCorridors !== 'undefined' && clearedCorridors.has(stageNo)) {
+    renderCorridorGachaAccess(stageNo);
+  } else {
+    corridorState = { stageNo, gateIdx: 1, usedTitles: new Set() };
+    renderCorridorGate();
+  }
+}
+window.openKnowledgeCorridor = openKnowledgeCorridor;
+
+function closeCorridorModal() {
+  corridorModalOpen = false;
+  document.getElementById('corridor-modal').style.display = 'none';
+}
+
+function renderCorridorGate() {
+  const { stageNo, gateIdx, usedTitles } = corridorState;
+  const entry = pickCorridorKnowledgeEntry(stageNo, gateIdx, usedTitles);
+  if (entry) usedTitles.add(entry.title);
+
+  const content = document.getElementById('corridor-content');
+  content.innerHTML = `
+    <div id="corridor-gate-progress">門 ${gateIdx}/4</div>
+    <div class="corridor-gate-icon">⛩️</div>
+    <div class="modal-title display">まなびの もん</div>
+    <div class="corridor-knowledge-body">
+      ${entry ? `<b>${entry.title}</b><br>${entry.content}` : 'ここには まだ 知識が ないみたい…'}
+    </div>
+    <button class="btn" id="btn-corridor-next">先へ すすむ</button>
+  `;
+  document.getElementById('btn-corridor-next').addEventListener('click', revealCorridorChest);
+}
+
+function revealCorridorChest() {
+  const equip = createEquipItem(rollRarityCapped(2));
+  playerEquipInventory.push(equip);
+  updateCurrencyUI();
+  if (typeof saveGame === 'function') saveGame(false);
+
+  const content = document.getElementById('corridor-content');
+  content.innerHTML = `
+    <div id="corridor-gate-progress">門 ${corridorState.gateIdx}/4</div>
+    <div class="corridor-gate-icon">🎁</div>
+    <div class="modal-title display">たからばこを みつけた！</div>
+    <div class="corridor-chest-reward">「${equip.name}」を てにいれた！</div>
+    <button class="btn" id="btn-corridor-continue">つぎへ</button>
+  `;
+  document.getElementById('btn-corridor-continue').addEventListener('click', () => {
+    if (corridorState.gateIdx >= 4) {
+      finishCorridor();
+    } else {
+      corridorState.gateIdx++;
+      renderCorridorGate();
+    }
+  });
+}
+
+function finishCorridor() {
+  clearedCorridors.add(corridorState.stageNo);
+  if (typeof saveGame === 'function') saveGame(false);
+  const content = document.getElementById('corridor-content');
+  content.innerHTML = `
+    <div class="corridor-gate-icon">✨</div>
+    <div class="modal-title display">学びの回廊を クリアした！</div>
+    <div class="corridor-knowledge-body">回廊の奥に、ガチャ機が あらわれた！次からは この入口から すぐに ガチャへ アクセスできるよ</div>
+    <button class="btn" id="btn-corridor-to-gacha">ガチャ機を つかう</button>
+    <button class="btn" id="btn-corridor-close-final" style="margin-top:6px;">とじる</button>
+  `;
+  document.getElementById('btn-corridor-to-gacha').addEventListener('click', () => {
+    closeCorridorModal();
+    openGachaModal();
+  });
+  document.getElementById('btn-corridor-close-final').addEventListener('click', closeCorridorModal);
+}
+
+function renderCorridorGachaAccess() {
+  const content = document.getElementById('corridor-content');
+  content.innerHTML = `
+    <div class="corridor-gate-icon">⛩️✨</div>
+    <div class="modal-title display">学びの回廊のガチャ機</div>
+    <div class="corridor-knowledge-body">回廊の知識は もう ぜんぶ学んだね。ここから いつでも ガチャに アクセスできるよ</div>
+    <button class="btn" id="btn-corridor-to-gacha">ガチャ機を つかう</button>
+    <button class="btn" id="btn-corridor-close-final" style="margin-top:6px;">とじる</button>
+  `;
+  document.getElementById('btn-corridor-to-gacha').addEventListener('click', () => {
+    closeCorridorModal();
+    openGachaModal();
+  });
+  document.getElementById('btn-corridor-close-final').addEventListener('click', closeCorridorModal);
 }
 
 /* ---------------------------------------------------------

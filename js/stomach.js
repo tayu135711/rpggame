@@ -51,9 +51,31 @@ let eatConfirmOpen  = false;
 let eatConfirmIndex = -1;
 
 /** ボックスの「🍽」ボタンから呼ばれるエントリーポイント */
+// 2026/08/05 追加: 「1日3回まで」の食事回数制限。胃袋(スタミナ)の残量とは別に、
+// 現実1時間(=ゲーム内1日、HOUR_MS)ごとにリセットされる独立したカウンタ。
+// 胃袋に余裕があっても、3回食べたらそれ以上は食べられない(現実の食事回数に寄せた仕様)。
+let dailyEatCount = 0;
+let dailyEatWindowStart = Date.now();
+const DAILY_EAT_LIMIT = 3;
+
+/** 1時間(=ゲーム内1日)経過していたら食事回数カウンタをリセットする */
+function checkDailyEatReset() {
+  if (Date.now() - dailyEatWindowStart >= HOUR_MS) {
+    dailyEatCount = 0;
+    dailyEatWindowStart = Date.now();
+  }
+}
+
 function requestEatFromBox(index) {
   const fighter = box[index];
   if (!fighter) return;
+
+  // 2026/08/05 追加: 1日3回の食事回数制限。胃袋に余裕があっても、これ以上は食べさせない
+  checkDailyEatReset();
+  if (dailyEatCount >= DAILY_EAT_LIMIT) {
+    showToast('もう おなかいっぱい……また明日 食べよう');
+    return;
+  }
 
   // 2026/08/02 修正: 胃袋がMAX(3)の時にも食べられてしまっていた問題。
   // 満腹の時点で弾き、確認ダイアログにも進ませない。
@@ -136,6 +158,10 @@ function performEat(index) {
 
   // 食中毒判定は「食べた瞬間」に内部で確定させる(結果は見せない)
   rollFoodPoisonSecretly(fighter);
+
+  // 2026/08/05 追加: 1日の食事回数カウンタを進める
+  checkDailyEatReset();
+  dailyEatCount++;
 
   // ボックスから消滅させる
   box.splice(index, 1);

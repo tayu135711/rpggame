@@ -111,6 +111,21 @@ function setupStage2Floor1() {
       }
     }
 
+    // 学びの回廊 入口 (2026/08/04 追加。16シート参照。ステージごとに1箇所)
+    {
+      let corridorGuard = 0;
+      while (corridorGuard < 500) {
+        corridorGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnCorridorEntrance(cellToWorldX(c), cellToWorldZ(r), 2);
+        break;
+      }
+    }
+
     // 装飾木 (2026/07/25 修正: 岩→木に変更して森らしく)
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * MAZE_ROWS);

@@ -58,6 +58,21 @@ function setupStage1Floor1() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
+    // 村人NPC (2026/08/05 追加、試作)。開始地点のすぐ近くに配置し、島の背景ストーリーを話す
+    if (typeof spawnVillagerNPC === 'function' && typeof getVillageDialogueLines === 'function') {
+      spawnVillagerNPC(startX + 1.1, startZ - 0.9, getVillageDialogueLines(1));
+    }
+    // 村人の隣に小屋を1軒(2026/08/05 追加。既存のbuildHouseBuildingを流用し「村」らしさを補強)
+    if (typeof buildHouseBuilding === 'function') {
+      const villageHouse = buildHouseBuilding();
+      villageHouse.scale.set(0.6, 0.6, 0.6);
+      villageHouse.position.set(startX + 1.7, 0, startZ - 0.4);
+      villageHouse.rotation.y = -0.6; // 村人・プレイヤーの方を向くように
+      scene.add(villageHouse);
+      stageDecorations.push(villageHouse);
+      obstacles.push({ x: startX + 1.7, z: startZ - 0.4, r: 1.0 });
+    }
+
     // 雑魚敵 6体 (1階は少しだけ控えめに)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
     let spawned = 0, guard = 0;
@@ -105,6 +120,21 @@ function setupStage1Floor1() {
         if (chestUsed.has(key)) continue;
         chestUsed.add(key);
         placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'enemy', allowedIndices: [0, 2] });
+        break;
+      }
+    }
+
+    // 学びの回廊 入口 (2026/08/04 追加。16シート参照。ステージごとに1箇所)
+    {
+      let corridorGuard = 0;
+      while (corridorGuard < 500) {
+        corridorGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnCorridorEntrance(cellToWorldX(c), cellToWorldZ(r), 1);
         break;
       }
     }

@@ -276,51 +276,157 @@ function buildPalmTree(x, z, scale) {
  */
 function buildTrainerModel() {
   const g      = new THREE.Group();
-  const skin   = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: true });
-  const jacket = new THREE.MeshStandardMaterial({ color: 0x2f6fd0, flatShading: true });
-  const pants  = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, flatShading: true });
-  const capMat = new THREE.MeshStandardMaterial({ color: 0xd03030, flatShading: true });
-  const blush  = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.8 });
+  const skin      = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: true, roughness: 0.75 });
+  const jacket    = new THREE.MeshStandardMaterial({ color: 0x2f6fd0, flatShading: true, roughness: 0.55 });
+  const jacketAlt = new THREE.MeshStandardMaterial({ color: 0x1e4f9c, flatShading: true, roughness: 0.6 }); // 濃色の切り替え(袖口・裾)
+  const cuffMat   = new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true, roughness: 0.5 }); // 袖口・襟の差し色
+  const pants     = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, flatShading: true, roughness: 0.7 });
+  const shoeMat   = new THREE.MeshStandardMaterial({ color: 0xe8622c, flatShading: true, roughness: 0.5 });
+  const soleMat   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true, roughness: 0.9 });
+  const capMat    = new THREE.MeshStandardMaterial({ color: 0xd03030, flatShading: true, roughness: 0.5 });
+  const capBrimMat= new THREE.MeshStandardMaterial({ color: 0x9c1f1f, flatShading: true, roughness: 0.55 });
+  const hairMat   = new THREE.MeshStandardMaterial({ color: 0x5a3a26, flatShading: true, roughness: 0.7 });
+  const beltMat   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true, roughness: 0.6 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.35, roughness: 0.35 });
+  const blush     = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.8 });
 
   // 短い脚 (ちび体型)
-  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 8), pants);
-  legL.position.set(-0.15, 0.17, 0); legL.castShadow = true;
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8), pants);
+  legL.position.set(-0.15, 0.2, 0); legL.castShadow = true;
   g.add(legL);
-
-  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 8), pants);
-  legR.position.set(0.15, 0.17, 0); legR.castShadow = true;
+  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8), pants);
+  legR.position.set(0.15, 0.2, 0); legR.castShadow = true;
   g.add(legR);
+
+  // 靴 (パンツと色を分けて足元にメリハりをつける)
+  [legL, legR].forEach(leg => {
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.22), shoeMat);
+    shoe.position.set(0, -0.18, 0.04); shoe.castShadow = true;
+    leg.add(shoe);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.035, 0.23), soleMat);
+    sole.position.set(0, -0.24, 0.04);
+    leg.add(sole);
+  });
 
   // 胴体 (頭でっかちにするため一回り小さく)
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 10), jacket);
   torso.position.y = 0.62; torso.castShadow = true;
   g.add(torso);
 
+  // 肩まわりの切り替え(濃色ヨーク) — 背面から見たときに一番目立つ場所なので、
+  // 単色の胴体にならないようここで色を割る (2026/08/06 追加: 背面がのっぺりする問題への対応)
+  const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.375, 0.365, 0.08, 10), jacketAlt);
+  yoke.position.y = 0.84; yoke.castShadow = true;
+  g.add(yoke);
+
+  // 裾の切り替え(濃色バンド)でジャケットに厚みを出す
+  const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.425, 0.44, 0.09, 10), jacketAlt);
+  hem.position.y = 0.4; hem.castShadow = true;
+  g.add(hem);
+
+  // ベルト
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.05, 10), beltMat);
+  belt.position.y = 0.37;
+  g.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.03), buckleMat);
+  buckle.position.set(0, 0.37, 0.43);
+  g.add(buckle);
+
+  // ジッパー(中央の縦ライン)
+  const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.42, 0.02), jacketAlt);
+  zipper.position.set(0, 0.62, 0.395);
+  g.add(zipper);
+
+  // 襟 (前後どちらから見ても途切れて見えないよう全周リングにする)
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.032, 6, 16), cuffMat);
+  collar.position.set(0, 0.87, 0);
+  collar.rotation.x = Math.PI / 2;
+  g.add(collar);
+
   const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), jacket);
   armL.position.set(-0.42, 0.66, 0); armL.rotation.z = 0.18; armL.castShadow = true;
   g.add(armL);
+  const cuffL = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
+  cuffL.position.set(0, -0.19, 0); cuffL.rotation.x = Math.PI / 2;
+  armL.add(cuffL);
   const handL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
   handL.position.set(0, -0.24, 0); // 腕ローカル座標
   armL.add(handL);
+  const thumbL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), skin);
+  thumbL.position.set(0.09, 0.02, 0.05);
+  handL.add(thumbL);
 
   const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), jacket);
   armR.position.set(0.42, 0.66, 0); armR.rotation.z = -0.18; armR.castShadow = true;
   g.add(armR);
+  const cuffR = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
+  cuffR.position.set(0, -0.19, 0); cuffR.rotation.x = Math.PI / 2;
+  armR.add(cuffR);
   const handR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
   handR.position.set(0, -0.24, 0); // 腕ローカル座標
   armR.add(handR);
+  const thumbR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), skin);
+  thumbR.position.set(-0.09, 0.02, 0.05);
+  handR.add(thumbR);
 
+  // リュック(ベルトとハイライトで立体感アップ)
   const pack = new THREE.Mesh(
     new THREE.BoxGeometry(0.34, 0.36, 0.2),
-    new THREE.MeshStandardMaterial({ color: 0xffcd3c, flatShading: true })
+    new THREE.MeshStandardMaterial({ color: 0xffcd3c, flatShading: true, roughness: 0.55 })
   );
   pack.position.set(0, 0.64, -0.28); pack.castShadow = true;
   g.add(pack);
+  const packPocket = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.14, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: true, roughness: 0.6 })
+  );
+  packPocket.position.set(0, 0.56, -0.39);
+  g.add(packPocket);
+  [-0.11, 0.11].forEach(sx => {
+    const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 6), jacketAlt);
+    strap.position.set(sx, 0.72, -0.06); strap.rotation.x = 0.35;
+    g.add(strap);
+  });
 
   // 頭 (主役。胴体よりひとまわり大きくして頭でっかちに)
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 14), skin);
   head.position.y = 1.14; head.castShadow = true;
   g.add(head);
+
+  // 後頭部〜サイドの髪 (2026/08/06 追加: バトルでは味方は背中向きで表示されるため、
+  // 顔の正面だけ作り込んでも背面が肌色の丸のままで「のっぺり」して見えていた。
+  // 顔の部分(正面フチ)だけ避けて、側面〜後頭部をまるごと髪でおおう)
+  const hairShell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.445, 16, 10, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, 0.82, 1.35),
+    hairMat
+  );
+  hairShell.position.y = 1.14; hairShell.castShadow = true;
+  g.add(hairShell);
+
+  // 襟足の房(輪郭にギザギザを足して髪の毛らしさを出す)
+  for (let i = -2; i <= 2; i++) {
+    const ang = Math.PI / 2 + 1.0 + (i + 2) * ((Math.PI * 2 - 2.0) / 4);
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 6), hairMat);
+    tuft.position.set(Math.cos(ang) * 0.43, 0.87, Math.sin(ang) * 0.43);
+    tuft.rotation.x = Math.PI;
+    g.add(tuft);
+  }
+
+  // つむじの跳ねっ毛(帽子の後ろから覗く一本、後ろ姿のアクセントに)
+  const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.24, 6), hairMat);
+  ahoge.position.set(0, 1.84, -0.1);
+  ahoge.rotation.x = -0.4;
+  g.add(ahoge);
+
+  // 前髪(帽子の下からのぞかせて、頭の丸さだけで終わらせない)
+  const bangMat = hairMat;
+  for (let i = -2; i <= 2; i++) {
+    const bang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 6), bangMat);
+    bang.position.set(i * 0.075, 1.3 - Math.abs(i) * 0.02, 0.36 + Math.abs(i) * 0.008);
+    bang.rotation.x = 0.5;
+    bang.rotation.z = i * -0.08;
+    g.add(bang);
+  }
 
   // ほっぺの赤み
   [-0.29, 0.29].forEach(ex => {
@@ -360,7 +466,19 @@ function buildTrainerModel() {
   capTop.position.y = 1.42; capTop.castShadow = true;
   g.add(capTop);
 
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), capMat);
+  // 帽子の切り替えパネル(単色の丸みだけでなく面の分割感を出す)
+  const capPanel = new THREE.Mesh(
+    new THREE.SphereGeometry(0.405, 10, 6, -0.5, 1.0, 0, Math.PI * 0.4),
+    capBrimMat
+  );
+  capPanel.position.y = 1.42;
+  g.add(capPanel);
+
+  const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), capBrimMat);
+  capButton.position.set(0, 1.72, 0);
+  g.add(capButton);
+
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), capBrimMat);
   brim.position.set(0, 1.44, 0.14); brim.castShadow = true;
   g.add(brim);
 
@@ -378,6 +496,92 @@ function buildTrainerModel() {
  * タケオさん (島の案内役NPC。2026/07/26 追加)
  * 将来ボスになる予定なので、釣り竿と細めの目でさりげなく伏線を仕込んでいる。
  */
+/**
+ * 村人NPC (2026/08/05 追加、試作)
+ * buildTakeoNPC()と同じ作り方を踏襲した、心配顔の老人。
+ * ステージ1(ケーキのしま)の入口付近に配置し、そのステージの背景ストーリーを語らせる。
+ */
+function buildVillagerNPC() {
+  const g = new THREE.Group();
+  const skin  = new THREE.MeshStandardMaterial({ color: 0xd8b088, flatShading: true });
+  const robe  = new THREE.MeshStandardMaterial({ color: 0x7a8f6a, flatShading: true }); // 落ち着いた緑の衣
+  const trim  = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true });
+
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.42, 8), robe);
+  legL.position.set(-0.15, 0.21, 0); legL.castShadow = true;
+  g.add(legL);
+  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.42, 8), robe);
+  legR.position.set(0.15, 0.21, 0); legR.castShadow = true;
+  g.add(legR);
+
+  // 少し前かがみの衣(裾広がりのローブ)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.55, 0.75, 10), robe);
+  torso.position.y = 0.82; torso.rotation.x = 0.08; torso.castShadow = true;
+  g.add(torso);
+
+  const trimBand = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.03, 6, 16), trim);
+  trimBand.position.y = 1.15;
+  trimBand.rotation.x = Math.PI / 2;
+  g.add(trimBand);
+
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8), skin);
+  armL.position.set(-0.46, 0.85, 0.05); armL.rotation.z = 0.35; armL.castShadow = true;
+  g.add(armL);
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8), skin);
+  armR.position.set(0.46, 0.85, 0.05); armR.rotation.z = -0.35; armR.castShadow = true;
+  g.add(armR);
+
+  // 杖(不安げに支えにしている)
+  const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6),
+    new THREE.MeshStandardMaterial({ color: 0x6a4a2a, flatShading: true }));
+  cane.position.set(0.55, 0.45, 0.15);
+  g.add(cane);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), skin);
+  head.position.y = 1.42; head.castShadow = true;
+  g.add(head);
+
+  // ハの字眉(心配顔)
+  const browMat = new THREE.MeshStandardMaterial({ color: 0xd8d8d8 }); // 白髪の眉
+  [-0.13, 0.13].forEach((ex, i) => {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.04), browMat);
+    brow.position.set(ex, 1.52, 0.28);
+    brow.rotation.z = i === 0 ? -0.3 : 0.3; // ハの字
+    g.add(brow);
+  });
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  [-0.12, 0.12].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
+    eye.position.set(ex, 1.44, 0.31);
+    g.add(eye);
+  });
+
+  // 白いひげ
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.28, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf0f0f0, flatShading: true }));
+  beard.position.set(0, 1.22, 0.2);
+  beard.rotation.x = 0.3;
+  g.add(beard);
+
+  // への字口(心配顔)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.05, 0.012, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x8a5a4a })
+  );
+  mouth.position.set(0, 1.33, 0.3);
+  g.add(mouth);
+
+  // 頭巾
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.37, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), robe);
+  hood.position.y = 1.48;
+  g.add(hood);
+
+  g.userData.legL = legL;
+  g.userData.legR = legR;
+  return g;
+}
+
 function buildTakeoNPC() {
   const g = new THREE.Group();
   const skin  = new THREE.MeshStandardMaterial({ color: 0xc9895a, flatShading: true });
@@ -1155,6 +1359,285 @@ function buildMatchaRoll() {
    進化後モデル (Lv.30到達で見た目が強化される)
 --------------------------------------------------------- */
 /** 進化演出共通パーツ: 足元に属性カラーの光る輪をつける */
+/**
+ * 装備の見た目反映: 頭(帽子)・服(マフラー) (2026/08/04 追加、7シートNo.10)
+ * 全モンスターモデルに個別で「頭アンカー」を追加するのは大工事になるため、
+ * 代わりに「モデル全体のバウンディングボックスの上端」を頭の位置とみなす汎用方式にした。
+ * どの低ポリちびキャラも頭部が体の比率の大部分を占めるため、この近似で十分に見栄えする。
+ */
+
+/** レア度が高いほど付与するきらめきパーティクル(小さな八面体を数個ちりばめる) */
+function addSparkles(g, count, color, radius, yBase) {
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + i * 0.7;
+    const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.018 + (i % 2) * 0.008), mat);
+    s.position.set(Math.cos(ang) * radius, yBase + Math.sin(i * 1.7) * 0.04, Math.sin(ang) * radius);
+    g.add(s);
+  }
+}
+
+/** 星1〜5の帽子メッシュを生成 */
+function createHatMesh(rarity) {
+  const g = new THREE.Group();
+  switch (rarity) {
+    case 1: { // 麦わら帽子
+      const brimMat = new THREE.MeshStandardMaterial({ color: 0xe8cf7a, flatShading: true, roughness: 0.8 });
+      const brimUnder = new THREE.MeshStandardMaterial({ color: 0xc9a854, flatShading: true, roughness: 0.85 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.025, 16), brimMat);
+      g.add(brim);
+      const brimEdge = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 6, 16), brimUnder);
+      brimEdge.rotation.x = Math.PI / 2;
+      g.add(brimEdge);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.13, 12), brimMat);
+      crown.position.y = 0.075;
+      g.add(crown);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 6, 16),
+        new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, roughness: 0.6 }));
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.025;
+      g.add(band);
+      break;
+    }
+    case 2: { // ニット帽
+      const knitMat = new THREE.MeshStandardMaterial({ color: 0x4a7c9e, flatShading: true, roughness: 0.85 });
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), knitMat);
+      g.add(cap);
+      // 編み目の畝(横方向のリブ2本)で単色球のノッペリ感を消す
+      [0.03, 0.08].forEach(ry => {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.148 - ry * 0.4, 0.012, 6, 16),
+          new THREE.MeshStandardMaterial({ color: 0x3a6280, flatShading: true, roughness: 0.85 }));
+        rib.rotation.x = Math.PI / 2; rib.position.y = ry;
+        g.add(rib);
+      });
+      const brimBand = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.02, 6, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.8 }));
+      brimBand.rotation.x = Math.PI / 2; brimBand.position.y = -0.01;
+      g.add(brimBand);
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.9 }));
+      pom.position.y = 0.14;
+      g.add(pom);
+      break;
+    }
+    case 3: { // リボン付き帽子
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0xfbecc8, flatShading: true, roughness: 0.55 });
+      const hatShade = new THREE.MeshStandardMaterial({ color: 0xe8d2a0, flatShading: true, roughness: 0.6 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.018, 16), hatMat);
+      g.add(brim);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.1, 12), hatMat);
+      crown.position.y = 0.06;
+      g.add(crown);
+      const crownTop = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 12), hatShade);
+      crownTop.position.y = 0.11;
+      g.add(crownTop);
+      const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x6b3a5c, flatShading: true, roughness: 0.45 });
+      [-0.08, 0.08].forEach(sx => {
+        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.08, 6), ribbonMat);
+        wing.position.set(sx, 0.03, 0.14);
+        wing.rotation.z = sx > 0 ? -1.0 : 1.0;
+        g.add(wing);
+      });
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), ribbonMat);
+      knot.position.set(0, 0.03, 0.14);
+      g.add(knot);
+      const knotHl = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      knotHl.position.set(0.012, 0.038, 0.155);
+      g.add(knotHl);
+      break;
+    }
+    case 4: { // 羽根飾りの帽子
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0x3a2e6b, flatShading: true, roughness: 0.4 });
+      const hatMatLight = new THREE.MeshStandardMaterial({ color: 0x5646a0, flatShading: true, roughness: 0.45 });
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
+      g.add(crown);
+      const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.018, 6, 16), hatMatLight);
+      crownBand.rotation.x = Math.PI / 2; crownBand.position.y = 0.05;
+      g.add(crownBand);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.21, 0.02, 16), hatMat);
+      brim.position.y = -0.01;
+      g.add(brim);
+      const featherMat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: true, roughness: 0.5 });
+      const featherMat2 = new THREE.MeshStandardMaterial({ color: 0xf0d090, flatShading: true, roughness: 0.5 });
+      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.22, 6), featherMat);
+      feather.position.set(0.1, 0.16, 0);
+      feather.rotation.z = -0.5;
+      g.add(feather);
+      const feather2 = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.13, 6), featherMat2);
+      feather2.position.set(0.13, 0.09, 0.02);
+      feather2.rotation.z = -0.75;
+      g.add(feather2);
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0x2fb0d8, flatShading: true, metalness: 0.25, roughness: 0.3 });
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), gemMat);
+      gem.position.set(0, 0.02, 0.19);
+      g.add(gem);
+      addSparkles(g, 3, 0xc8b0ff, 0.19, 0.05);
+      break;
+    }
+    default: { // 王冠 (星5)
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.4, roughness: 0.3 });
+      const goldMatLight = new THREE.MeshStandardMaterial({ color: 0xf5d878, flatShading: true, metalness: 0.4, roughness: 0.3 });
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.09, 12), goldMat);
+      g.add(band);
+      const bandTrim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.012, 6, 16), goldMatLight);
+      bandTrim.rotation.x = Math.PI / 2; bandTrim.position.y = 0.05;
+      g.add(bandTrim);
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.09, 6), i % 2 === 0 ? goldMat : goldMatLight);
+        spike.position.set(Math.cos(ang) * 0.14, 0.09, Math.sin(ang) * 0.14);
+        g.add(spike);
+        // 尖端の小さな飾り玉
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), gemMatForCrown());
+        tip.position.set(Math.cos(ang) * 0.14, 0.14, Math.sin(ang) * 0.14);
+        g.add(tip);
+      }
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, metalness: 0.25, roughness: 0.25 });
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.038), gemMat);
+      gem.position.set(0, 0.03, 0.165);
+      g.add(gem);
+      addSparkles(g, 5, 0xfff2b8, 0.2, 0.08);
+      break;
+    }
+  }
+  return g;
+}
+
+function gemMatForCrown() {
+  return new THREE.MeshStandardMaterial({ color: 0x5fd0e8, flatShading: true, metalness: 0.2, roughness: 0.3 });
+}
+
+/** 星1〜5のマフラーメッシュを生成 (「服」スロットの見た目) */
+function createScarfMesh(rarity) {
+  const g = new THREE.Group();
+  switch (rarity) {
+    case 1: { // 布切れ
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd8c8a0, flatShading: true, roughness: 0.85 });
+      const matShade = new THREE.MeshStandardMaterial({ color: 0xc0aa80, flatShading: true, roughness: 0.9 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 16), mat);
+      g.add(ring);
+      // ほつれた端切れを1枚垂らして「巻いてる感」を出す
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.015), matShade);
+      flap.position.set(0.04, -0.11, 0.12); flap.rotation.z = 0.2;
+      g.add(flap);
+      break;
+    }
+    case 2: { // リボン結び
+      const mat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, roughness: 0.55 });
+      const matDark = new THREE.MeshStandardMaterial({ color: 0x9c1f1f, flatShading: true, roughness: 0.6 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.02, 6, 16), mat);
+      g.add(ring);
+      [-0.06, 0.06].forEach(sx => {
+        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.07, 6), mat);
+        wing.position.set(sx, 0, 0.15);
+        wing.rotation.z = sx > 0 ? -1.1 : 1.1;
+        g.add(wing);
+      });
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), matDark);
+      knot.position.set(0, 0, 0.15);
+      g.add(knot);
+      break;
+    }
+    case 3: { // 毛糸マフラー
+      const mat = new THREE.MeshStandardMaterial({ color: 0x4a7c3f, flatShading: true, roughness: 0.85 });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true, roughness: 0.85 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 16), mat);
+      g.add(ring);
+      // 編み目のボーダー柄
+      [-0.09, 0.09].forEach(sy => {
+        const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 6, 16), stripeMat);
+        stripe.position.y = sy;
+        g.add(stripe);
+      });
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.02), mat);
+      tail.position.set(0, -0.12, 0.15);
+      g.add(tail);
+      const fringe = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.03, 0.022), stripeMat);
+      fringe.position.set(0, -0.2, 0.15);
+      g.add(fringe);
+      break;
+    }
+    case 4: { // 毛皮マフラー
+      const mat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.75 });
+      const matShade = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, flatShading: true, roughness: 0.8 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.05, 8, 16), mat);
+      g.add(ring);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), i % 2 === 0 ? mat : matShade);
+        tuft.position.set(Math.cos(ang) * 0.17, Math.sin(ang) * 0.17 * 0.3, 0);
+        g.add(tuft);
+      }
+      const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.03),
+        new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.3, roughness: 0.4 }));
+      clasp.position.set(0, -0.15, 0.11);
+      g.add(clasp);
+      break;
+    }
+    default: { // 宝石つきマフラー (星5)
+      const mat = new THREE.MeshStandardMaterial({ color: 0x6b3a5c, flatShading: true, roughness: 0.45 });
+      const matLight = new THREE.MeshStandardMaterial({ color: 0x8a5678, flatShading: true, roughness: 0.5 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 16), mat);
+      g.add(ring);
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.008, 6, 16),
+        new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.35, roughness: 0.3 }));
+      trim.position.y = 0.028;
+      g.add(trim);
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0x2fb0d8, flatShading: true, metalness: 0.25, roughness: 0.25 });
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), gemMat);
+      gem.position.set(0, -0.14, 0.1);
+      g.add(gem);
+      const gemSmall1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.02), matLight);
+      gemSmall1.position.set(-0.09, -0.11, 0.11);
+      g.add(gemSmall1);
+      const gemSmall2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.02), matLight);
+      gemSmall2.position.set(0.09, -0.11, 0.11);
+      g.add(gemSmall2);
+      addSparkles(g, 4, 0xc8f0ff, 0.17, -0.02);
+      break;
+    }
+  }
+  return g;
+}
+
+/**
+ * fighterの装備(頭・服)をmodelに反映する。モデルのバウンディングボックス上端を頭位置とみなす。
+ * party.js / battle-scene.js から、モデル生成直後に呼ぶ想定。
+ * @param {THREE.Object3D} model
+ * @param {object} fighter - equips.頭 / equips.服 を参照する
+ */
+function attachEquipmentVisuals(model, fighter) {
+  if (!fighter || !fighter.equips) return;
+  const headItem  = fighter.equips['頭'];
+  const scarfItem = fighter.equips['服'];
+  if (!headItem && !scarfItem) return;
+
+  const box = new THREE.Box3().setFromObject(model);
+  const topY    = box.max.y;
+  const centerX = (box.min.x + box.max.x) / 2;
+  const centerZ = (box.min.z + box.max.z) / 2;
+  const headHeight = box.max.y - box.min.y;
+
+  // 帽子/マフラーはトレーナー(身長約1.85)基準で作ってあるため、
+  // モンスターなど体格が違うモデルに着けても違和感が出ないようスケールを合わせる。
+  const REF_HEIGHT = 1.85;
+  const fitScale = THREE.MathUtils.clamp(headHeight / REF_HEIGHT, 0.45, 1.6);
+
+  if (headItem) {
+    const hat = createHatMesh(headItem.rarity);
+    hat.scale.setScalar(fitScale);
+    hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
+    model.add(hat);
+  }
+  if (scarfItem) {
+    const scarf = createScarfMesh(scarfItem.rarity);
+    scarf.scale.setScalar(fitScale);
+    scarf.position.set(centerX, box.min.y + headHeight * 0.78, centerZ);
+    model.add(scarf);
+  }
+}
+
 function addAuraRing(g, color, y, radius) {
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(radius, 0.04, 8, 24),
@@ -1419,7 +1902,14 @@ function buildSignboard(text, plateColor = '#fff8ec') {
   ctx.lineWidth = 8;
   ctx.strokeRect(4, 4, 248, 88);
   ctx.fillStyle = '#3a2a1a';
-  ctx.font = 'bold 44px "M PLUS Rounded 1c", sans-serif';
+  // 2026/08/05 修正: 文字数が多い看板(例:「ダイヤショップ」)がはみ出していたため、
+  // 横幅(240px程度)に収まるようフォントサイズを自動的に縮小する
+  let fontSize = 44;
+  ctx.font = `bold ${fontSize}px "M PLUS Rounded 1c", sans-serif`;
+  while (ctx.measureText(text).width > 236 && fontSize > 20) {
+    fontSize -= 2;
+    ctx.font = `bold ${fontSize}px "M PLUS Rounded 1c", sans-serif`;
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 128, 50);
@@ -1516,6 +2006,58 @@ function buildShopBuilding() {
   g.add(diamond);
 
   const sign = buildSignboard('ガチャ', '#eaf3ff');
+  sign.position.set(0, 1.85, 1.02);
+  g.add(sign);
+
+  return g;
+}
+
+/**
+ * ダイヤショップの建物 (2026/08/05 追加)
+ * buildShopBuilding()と同じ構造を踏襲しつつ、紫・銀を基調にした「プレミアム感」のある配色にして
+ * ガチャの建物(青)・どうぐや(buildHouseBuilding)と見分けがつくようにした。
+ * イカ商人のテーマカラー(桃紫)とも合わせている。
+ */
+function buildDiamondShopBuilding() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x6b3a8c, flatShading: true, roughness: 0.85 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x3a2560, flatShading: true, roughness: 0.85 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd8c8f0, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x2a1840, flatShading: true });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 2.0), wallMat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.05, 1.15, 4), roofMat);
+  roof.position.y = 2.25;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.08), doorMat);
+  door.position.set(0, 0.48, 1.02);
+  g.add(door);
+
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.5), trimMat);
+  awning.position.set(0, 1.05, 1.15);
+  awning.rotation.x = -0.15;
+  g.add(awning);
+
+  // ガチャ建物より一回り大きい宝石飾り(プレミアム感を強調)
+  const diamondMat = new THREE.MeshStandardMaterial({ color: 0x7fd8f0, flatShading: true, metalness: 0.2, roughness: 0.25 });
+  const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), diamondMat);
+  diamond.position.set(0, 1.4, 1.05);
+  g.add(diamond);
+  // 小さい飾りダイヤを左右にも
+  [-0.55, 0.55].forEach(sx => {
+    const small = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), diamondMat);
+    small.position.set(sx, 1.1, 1.05);
+    g.add(small);
+  });
+
+  const sign = buildSignboard('ダイヤショップ', '#f3e8ff');
   sign.position.set(0, 1.85, 1.02);
   g.add(sign);
 
@@ -1657,6 +2199,86 @@ function buildLamppost() {
 }
 
 /** ベンチ */
+/**
+ * 釣り桟橋 (2026/08/05 追加)。
+ * これまで釣り場は砂浜の上にマーカーが1つ浮いているだけだったのを、
+ * 「しっかり釣れる場所」として、水面へ張り出す木製の桟橋+柵+木箱に作り替えた。
+ * ローカル座標で+Z方向へlengthぶん伸びる形で作り、呼び出し側でposition/rotation.yを設定して使う。
+ */
+function buildFishingDock(length = 3.6) {
+  const g = new THREE.Group();
+  const woodMat  = new THREE.MeshStandardMaterial({ color: 0x9c6a3e, flatShading: true, roughness: 0.9 });
+  const darkMat  = new THREE.MeshStandardMaterial({ color: 0x6b4426, flatShading: true, roughness: 0.9 });
+  const postMat  = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
+
+  // 板張りの通路 (何枚かの板をすこしずつ色違いで並べて、木の板感を出す)
+  const plankCount = Math.max(4, Math.round(length / 0.42));
+  for (let i = 0; i < plankCount; i++) {
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.1, 0.4),
+      i % 2 === 0 ? woodMat : darkMat
+    );
+    plank.position.set(0, 0.02, 0.25 + i * 0.42);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    g.add(plank);
+  }
+
+  // 支柱 (水中に立つ杭)
+  for (let i = 0; i < plankCount; i += 2) {
+    [-0.5, 0.5].forEach(sx => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.55, 6), postMat);
+      post.position.set(sx, -0.25, 0.25 + i * 0.42);
+      g.add(post);
+    });
+  }
+
+  // 手すり (両側、桟橋の途中から先だけ)
+  [-0.52, 0.52].forEach(sx => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, length * 0.7), woodMat);
+    rail.position.set(sx, 0.42, length * 0.5 + length * 0.1);
+    g.add(rail);
+    for (let i = 0; i < 4; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.05), woodMat);
+      post.position.set(sx, 0.22, length * 0.25 + i * (length * 0.5 / 3));
+      g.add(post);
+    }
+  });
+
+  // 先端の木箱 (釣った魚を入れるイメージ)
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.3), darkMat);
+  crate.position.set(0.35, 0.15, length - 0.35);
+  crate.rotation.y = 0.3;
+  crate.castShadow = true;
+  g.add(crate);
+  const crateBandMat = new THREE.MeshStandardMaterial({ color: 0x3a2a18, flatShading: true });
+  [-0.08, 0.08].forEach(oy => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.03, 0.31), crateBandMat);
+    band.position.set(0.35, 0.06 + oy + 0.1, length - 0.35);
+    band.rotation.y = 0.3;
+    g.add(band);
+  });
+
+  // 先端のランタン(棒+灯り)
+  const lanternPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), postMat);
+  lanternPole.position.set(-0.4, 0.35, length - 0.3);
+  g.add(lanternPole);
+  const lanternGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffd88a, emissive: 0xffb84a, emissiveIntensity: 0.6, flatShading: true })
+  );
+  lanternGlow.position.set(-0.4, 0.68, length - 0.3);
+  g.add(lanternGlow);
+
+  // ロープでまとめた小さな網(装飾)
+  const netMat = new THREE.MeshStandardMaterial({ color: 0xd8c8a0, flatShading: true, wireframe: true });
+  const net = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), netMat);
+  net.position.set(0.42, 0.5, length * 0.4);
+  g.add(net);
+
+  return g;
+}
+
 function buildBench() {
   const g = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x9c6a3e, flatShading: true });
@@ -1879,7 +2501,7 @@ function buildMitarashiDangoTrioEvolved() {
 }
 
 /** 羊羹将軍 (ステージ2ボス。闇属性) */
-function buildYokanGeneral() {
+function buildYokanGeneral(opts = {}) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4a1a20, flatShading: true, roughness: 0.4 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 0.7), bodyMat);
@@ -1917,7 +2539,9 @@ function buildYokanGeneral() {
     g.add(brow);
   });
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3020 });
+  // 2026/08/04 修正: 敵として出会う時は赤くこわい目、なかまになった後は赤い目のままだと
+  // 怖がられてしまうという指摘があったため、味方表示のとき(opts.ally)は落ち着いた色にする
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xff3020 });
   [-0.16, 0.16].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
     eye.position.set(ex, 0.98, 0.37);
@@ -1941,8 +2565,8 @@ function buildYokanGeneral() {
   return g;
 }
 
-function buildYokanGeneralEvolved() {
-  const g = buildYokanGeneral();
+function buildYokanGeneralEvolved(opts = {}) {
+  const g = buildYokanGeneral(opts);
   addAuraRing(g, 0x8a3fe0, 0.02, 1.0);
   const shoulder = new THREE.Mesh(
     new THREE.BoxGeometry(0.25, 0.12, 0.4),
@@ -2196,7 +2820,7 @@ function buildGrapeFairyTrioEvolved() {
 }
 
 /** マスクメロン将軍 (ステージ3ボス。自然属性) */
-function buildMelonGeneral() {
+function buildMelonGeneral(opts = {}) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8fbf5a, flatShading: true, roughness: 0.5 });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 14), bodyMat);
@@ -2245,7 +2869,9 @@ function buildMelonGeneral() {
     brow.rotation.z = idx === 0 ? 0.35 : -0.35;
     g.add(brow);
   });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5020 });
+  // 2026/08/04 修正: なかまになった後も赤い目のままだと怖い印象になるため、
+  // 味方表示のとき(opts.ally)は落ち着いた色にする
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a3a18 : 0xff5020 });
   [-0.2, 0.2].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat);
     eye.position.set(ex, 0.92, 0.6);
@@ -2268,8 +2894,8 @@ function buildMelonGeneral() {
   return g;
 }
 
-function buildMelonGeneralEvolved() {
-  const g = buildMelonGeneral();
+function buildMelonGeneralEvolved(opts = {}) {
+  const g = buildMelonGeneral(opts);
   addAuraRing(g, 0x4fae4f, 0.02, 1.0);
   const cape = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 0.9, 0.04),
@@ -2551,6 +3177,644 @@ function buildSeaSpiritEvolved() {
   return g;
 }
 
+/* ===========================================================
+   ステージ6(魚介のしま)専用モンスター (2026/08/04 追加)
+   雑魚5種+ボス1種。テーマは「お寿司・海の幸」。
+=========================================================== */
+
+/** さけにぎり坊や (水属性) */
+function buildSakeNigiriKid() {
+  const g = new THREE.Group();
+  // しゃり(ごはん)
+  const riceMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true, roughness: 0.9 });
+  const rice = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.4), riceMat);
+  rice.position.y = 0.3;
+  rice.castShadow = true;
+  g.add(rice);
+  // 米つぶ感(小さい球を散らす)
+  const grainMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
+  for (let i = 0; i < 8; i++) {
+    const grain = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 5), grainMat);
+    grain.position.set((Math.random() - 0.5) * 0.5, 0.14 + Math.random() * 0.3, (Math.random() - 0.5) * 0.32);
+    g.add(grain);
+  }
+  // サーモン(切り身)
+  const salmonMat = new THREE.MeshStandardMaterial({ color: 0xff8f6a, flatShading: true, roughness: 0.6 });
+  const salmon = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.42), salmonMat);
+  salmon.position.y = 0.55;
+  salmon.castShadow = true;
+  g.add(salmon);
+  // 脂のすじ
+  const fatMat = new THREE.MeshBasicMaterial({ color: 0xffe0d0 });
+  for (let i = 0; i < 3; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.03), fatMat);
+    stripe.position.set(0, 0.6, -0.14 + i * 0.13);
+    stripe.rotation.y = 0.3;
+    g.add(stripe);
+  }
+  // のり(帯)
+  const noriMat = new THREE.MeshStandardMaterial({ color: 0x1a2a1a, flatShading: true });
+  const nori = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.46), noriMat);
+  nori.position.y = 0.42;
+  g.add(nori);
+  // 目
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  [-0.15, 0.15].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.58, 0.22);
+    g.add(eye);
+  });
+  // ほっぺ
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9090, transparent: true, opacity: 0.6 });
+  [-0.26, 0.26].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.05, 10), blush);
+    cheek.position.set(ex, 0.52, 0.21);
+    cheek.rotation.y = ex < 0 ? -0.6 : 0.6;
+    g.add(cheek);
+  });
+  return g;
+}
+function buildSakeNigiriKidEvolved() {
+  const g = buildSakeNigiriKid();
+  addAuraRing(g, 0x3fa8ff, 0.02, 0.45);
+  const crown = new THREE.Mesh(
+    new THREE.ConeGeometry(0.08, 0.14, 5),
+    new THREE.MeshStandardMaterial({ color: 0xffcf5a, flatShading: true })
+  );
+  crown.position.set(0, 0.74, 0);
+  g.add(crown);
+  return g;
+}
+
+/** たこやきボンバー (火属性) */
+function buildTakoyakiBomber() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc98a3e, flatShading: true, roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), bodyMat);
+  body.position.y = 0.42;
+  body.castShadow = true;
+  g.add(body);
+  // ソースのつや
+  const sauceMat = new THREE.MeshStandardMaterial({ color: 0x5a2a10, flatShading: true, roughness: 0.3 });
+  const sauceCap = new THREE.Mesh(new THREE.SphereGeometry(0.43, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), sauceMat);
+  sauceCap.position.y = 0.5;
+  g.add(sauceCap);
+  // マヨのジグザグ
+  const mayoMat = new THREE.MeshBasicMaterial({ color: 0xfff2d8 });
+  for (let i = 0; i < 4; i++) {
+    const drip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.28), mayoMat);
+    drip.position.set(-0.24 + i * 0.16, 0.68, 0);
+    drip.rotation.y = Math.PI / 2;
+    g.add(drip);
+  }
+  // かつおぶし(ゆらゆら揺れる小片)
+  const flakeMat = new THREE.MeshStandardMaterial({ color: 0xe8c890, flatShading: true, side: THREE.DoubleSide });
+  const flakes = [];
+  for (let i = 0; i < 5; i++) {
+    const flake = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.14), flakeMat);
+    const angle = (i / 5) * Math.PI * 2;
+    flake.position.set(Math.cos(angle) * 0.12, 0.78, Math.sin(angle) * 0.12);
+    flake.rotation.x = -0.3;
+    flakes.push(flake);
+    g.add(flake);
+  }
+  g.userData.flakes = flakes;
+  // 導火線(ボンバーらしさ)
+  const fuseMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, flatShading: true });
+  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 6), fuseMat);
+  fuse.position.set(0, 0.88, 0);
+  g.add(fuse);
+  const spark = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffd040 })
+  );
+  spark.position.set(0, 0.97, 0);
+  g.add(spark);
+  // 目
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1008 });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(ex, 0.44, 0.38);
+    g.add(eye);
+  });
+  return g;
+}
+function buildTakoyakiBomberEvolved() {
+  const g = buildTakoyakiBomber();
+  addAuraRing(g, 0xff8020, 0.02, 0.5);
+  return g;
+}
+
+/** まぐろ一太刀 (闇属性) */
+function buildMaguroIttachi() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd6304a, flatShading: true, roughness: 0.55 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.34), bodyMat);
+  body.position.y = 0.5;
+  body.castShadow = true;
+  g.add(body);
+  // 大トロの霜降り模様
+  const fatMat = new THREE.MeshBasicMaterial({ color: 0xffb0b8 });
+  for (let i = 0; i < 5; i++) {
+    const marble = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.02, 0.02), fatMat);
+    marble.position.set(0, 0.28 + i * 0.11, 0.175);
+    marble.rotation.z = (Math.random() - 0.5) * 0.5;
+    g.add(marble);
+  }
+  // はちまき
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0xf0f0f0, flatShading: true });
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.36), bandMat);
+  band.position.y = 0.86;
+  g.add(band);
+  const bandDot = new THREE.Mesh(
+    new THREE.CircleGeometry(0.05, 10),
+    new THREE.MeshBasicMaterial({ color: 0xc8362a })
+  );
+  bandDot.position.set(0, 0.86, 0.185);
+  g.add(bandDot);
+  // 刀(一太刀の名の通り、小さな刃を構える)
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e8, flatShading: true, metalness: 0.3, roughness: 0.3 });
+  const blade = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.55, 4), bladeMat);
+  blade.position.set(0.42, 0.55, 0.1);
+  blade.rotation.z = -0.9;
+  g.add(blade);
+  const hilt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 0.16, 6),
+    new THREE.MeshStandardMaterial({ color: 0x3a2418, flatShading: true })
+  );
+  hilt.position.set(0.24, 0.32, 0.1);
+  hilt.rotation.z = -0.9;
+  g.add(hilt);
+  // 目(鋭い三角)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.14, 0.14].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.03, 3), eyeMat);
+    eye.position.set(ex, 0.62, 0.175);
+    eye.rotation.x = Math.PI / 2;
+    eye.rotation.z = ex < 0 ? 0.4 : -0.4;
+    g.add(eye);
+  });
+  return g;
+}
+function buildMaguroIttachiEvolved() {
+  const g = buildMaguroIttachi();
+  addAuraRing(g, 0x8a3fe0, 0.02, 0.6);
+  return g;
+}
+
+/** えびフライ兵士 (火属性) */
+function buildEbiFrySoldier() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe8b860, flatShading: true, roughness: 0.85 });
+  // えびの丸まった体をトーラスの一部で表現
+  const body = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.19, 10, 16, Math.PI * 1.3), bodyMat);
+  body.rotation.x = Math.PI / 2;
+  body.rotation.z = 0.3;
+  body.position.y = 0.5;
+  body.castShadow = true;
+  g.add(body);
+  // 衣のツブツブ
+  const crumbMat = new THREE.MeshStandardMaterial({ color: 0xf0d090, flatShading: true });
+  for (let i = 0; i < 10; i++) {
+    const crumb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 5), crumbMat);
+    const t = Math.random() * Math.PI * 1.3;
+    crumb.position.set(
+      Math.cos(t) * 0.34,
+      0.5 + Math.sin(t) * 0.34,
+      (Math.random() - 0.5) * 0.3
+    );
+    g.add(crumb);
+  }
+  // しっぽ(尾びれ)
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xd8443a, flatShading: true });
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.2, 4), tailMat);
+  tail.position.set(0.36, 0.18, 0);
+  tail.rotation.z = 1.6;
+  g.add(tail);
+  // 兵士のかぶと
+  const helmMat = new THREE.MeshStandardMaterial({ color: 0x8a8a90, flatShading: true, metalness: 0.4, roughness: 0.4 });
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8, 0, Math.PI * 2, 0, Math.PI / 1.8), helmMat);
+  helm.position.set(-0.3, 0.78, 0);
+  g.add(helm);
+  const spike = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 5), helmMat);
+  spike.position.set(-0.3, 0.95, 0);
+  g.add(spike);
+  // 目
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1008 });
+  [-0.05, 0.05].forEach(ez => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.position.set(-0.3, 0.68, ez + 0.1);
+    g.add(eye);
+  });
+  return g;
+}
+function buildEbiFrySoldierEvolved() {
+  const g = buildEbiFrySoldier();
+  addAuraRing(g, 0xff8020, 0.02, 0.5);
+  return g;
+}
+
+/** いくらの大群 (自然属性、複数の粒が群れているタイプ) */
+function buildIkuraSwarm() {
+  const g = new THREE.Group();
+  const eggMat = new THREE.MeshStandardMaterial({ color: 0xff7a2a, flatShading: true, roughness: 0.25, transparent: true, opacity: 0.92 });
+  const positions = [
+    [0, 0.32, 0, 0.22], [-0.26, 0.42, 0.1, 0.16], [0.26, 0.4, -0.08, 0.17],
+    [-0.15, 0.6, -0.15, 0.14], [0.18, 0.62, 0.12, 0.15], [0, 0.78, 0, 0.12],
+  ];
+  positions.forEach(([x, y, z, r]) => {
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), eggMat);
+    egg.position.set(x, y, z);
+    egg.castShadow = true;
+    g.add(egg);
+    // ハイライト(つや)
+    const hl = new THREE.Mesh(
+      new THREE.SphereGeometry(r * 0.28, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.8 })
+    );
+    hl.position.set(x - r * 0.35, y + r * 0.35, z + r * 0.6);
+    g.add(hl);
+  });
+  // リーダー格の一番大きな粒に顔をつける
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x6a2a10 });
+  [-0.07, 0.07].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), eyeMat);
+    eye.position.set(ex, 0.35, 0.2);
+    g.add(eye);
+  });
+  return g;
+}
+function buildIkuraSwarmEvolved() {
+  const g = buildIkuraSwarm();
+  addAuraRing(g, 0x4a9c4a, 0.02, 0.55);
+  return g;
+}
+
+/** うに大王 (ステージ6ボス。水属性) */
+function buildUniKing(opts = {}) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x241830, flatShading: true, roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 14), bodyMat);
+  body.position.y = 0.72;
+  body.castShadow = true;
+  g.add(body);
+  // とげ(スパイク)を全方位に生やす
+  const spikeMat = new THREE.MeshStandardMaterial({ color: 0x120a18, flatShading: true });
+  for (let i = 0; i < 26; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi   = Math.acos(2 * Math.random() - 1);
+    const len   = 0.28 + Math.random() * 0.18;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, len, 5), spikeMat);
+    const dir = new THREE.Vector3(
+      Math.sin(phi) * Math.cos(theta),
+      Math.cos(phi),
+      Math.sin(phi) * Math.sin(theta)
+    );
+    spike.position.copy(dir.clone().multiplyScalar(0.6));
+    spike.position.y += 0.72;
+    spike.lookAt(dir.clone().multiplyScalar(2).add(new THREE.Vector3(0, 0.72, 0)));
+    spike.rotateX(Math.PI / 2);
+    g.add(spike);
+  }
+  // 王冠のとげ(頭頂に大きめ5本)
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffcf3a, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const cSpike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 5), crownMat);
+    cSpike.position.set(Math.cos(angle) * 0.18, 1.28, Math.sin(angle) * 0.18);
+    g.add(cSpike);
+  }
+  // 目 (2026/08/04: なかまになった後は落ち着いた色にする)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a3a : 0xff2050 });
+  [-0.2, 0.2].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
+    eye.position.set(ex, 0.78, 0.56);
+    g.add(eye);
+    const hl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.025, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    hl.position.set(ex + 0.025, 0.81, 0.6);
+    g.add(hl);
+  });
+  // 口
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.09, 0.02, 6, 12, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x5a1030 })
+  );
+  mouth.position.set(0, 0.58, 0.58);
+  mouth.rotation.x = Math.PI;
+  g.add(mouth);
+  return g;
+}
+function buildUniKingEvolved(opts = {}) {
+  const g = buildUniKing(opts);
+  addAuraRing(g, 0xff2050, 0.02, 1.1);
+  return g;
+}
+
+/* ===========================================================
+   ステージ7(焼肉の島)専用モンスター (2026/08/05 追加)
+   雑魚5種+ボス1種。テーマは「お肉・焼肉」。溶岩グリルの演出で、
+   これまでのパステル系のステージから一転、焦げ茶・赤・黒主体の
+   引き締まった配色にしている。
+=========================================================== */
+
+/** ハンバーグ小僧 (火属性) */
+function buildHambaguKid() {
+  const g = new THREE.Group();
+  const pattyMat = new THREE.MeshStandardMaterial({ color: 0x4a2a18, flatShading: true, roughness: 0.7 });
+  const patty = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), pattyMat);
+  patty.scale.set(1, 0.6, 1);
+  patty.position.y = 0.32;
+  patty.castShadow = true;
+  g.add(patty);
+  // グリル網目模様
+  const grillMat = new THREE.MeshBasicMaterial({ color: 0x2a1610 });
+  for (let i = -1; i <= 1; i++) {
+    const line1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.03), grillMat);
+    line1.position.set(0, 0.5, i * 0.18);
+    line1.rotation.y = 0.5;
+    g.add(line1);
+    const line2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.03), grillMat);
+    line2.position.set(0, 0.5, i * 0.18);
+    line2.rotation.y = -0.5;
+    g.add(line2);
+  }
+  // デミグラスソース(照りの水たまり)
+  const sauceMat = new THREE.MeshStandardMaterial({ color: 0x3a1a10, flatShading: true, roughness: 0.15 });
+  const sauce = new THREE.Mesh(new THREE.CircleGeometry(0.46, 16), sauceMat);
+  sauce.rotation.x = -Math.PI / 2;
+  sauce.position.y = 0.03;
+  g.add(sauce);
+  // 湯気
+  const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 });
+  for (let i = 0; i < 3; i++) {
+    const steam = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), steamMat);
+    steam.position.set((i - 1) * 0.15, 0.68 + i * 0.05, 0);
+    g.add(steam);
+  }
+  // 目・ほっぺ
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0a05 });
+  [-0.14, 0.14].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.44, 0.32);
+    g.add(eye);
+  });
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff8060, transparent: true, opacity: 0.55 });
+  [-0.24, 0.24].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), blush);
+    cheek.position.set(ex, 0.38, 0.3);
+    cheek.rotation.y = ex < 0 ? -0.6 : 0.6;
+    g.add(cheek);
+  });
+  return g;
+}
+function buildHambaguKidEvolved() {
+  const g = buildHambaguKid();
+  addAuraRing(g, 0xff6a2a, 0.02, 0.5);
+  return g;
+}
+
+/** ぎょうざ忍者 (火属性) */
+function buildGyozaNinja() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf0d8a8, flatShading: true, roughness: 0.7 });
+  // 半月型(トーラスの半分)で餃子の形を表現
+  const body = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.22, 10, 16, Math.PI), bodyMat);
+  body.rotation.x = Math.PI / 2;
+  body.position.y = 0.38;
+  body.castShadow = true;
+  g.add(body);
+  // ひだ(ひだひだの縁)
+  const pleatMat = new THREE.MeshStandardMaterial({ color: 0xe0c090, flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    const angle = t * Math.PI;
+    const pleat = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), pleatMat);
+    pleat.position.set(Math.cos(angle) * 0.34, 0.38 + Math.sin(angle) * 0.34, 0.14);
+    g.add(pleat);
+  }
+  // 焼き目のついた底
+  const searMat = new THREE.MeshStandardMaterial({ color: 0x3a2210, flatShading: true, roughness: 0.5 });
+  const sear = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.3), searMat);
+  sear.position.y = 0.13;
+  g.add(sear);
+  // 忍者はちまき
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x2a1a1a, flatShading: true });
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.08), bandMat);
+  band.position.set(0, 0.52, 0.2);
+  g.add(band);
+  // 目(鋭い忍者の目)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.12, 0.12].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.02, 3), eyeMat);
+    eye.position.set(ex, 0.44, 0.24);
+    eye.rotation.x = Math.PI / 2;
+    g.add(eye);
+  });
+  return g;
+}
+function buildGyozaNinjaEvolved() {
+  const g = buildGyozaNinja();
+  addAuraRing(g, 0xff6a2a, 0.02, 0.5);
+  return g;
+}
+
+/** からあげ番長 (火属性) */
+function buildKaraageBoss() {
+  const g = new THREE.Group();
+  const coatMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, roughness: 0.95 });
+  // ゴツゴツの衣を、複数の球を寄せ集めて表現
+  const bumps = [
+    [0, 0.4, 0, 0.32], [-0.22, 0.5, 0.14, 0.16], [0.22, 0.5, -0.1, 0.17],
+    [-0.14, 0.6, -0.14, 0.15], [0.16, 0.62, 0.1, 0.14], [0, 0.24, 0.2, 0.15],
+  ];
+  bumps.forEach(([x, y, z, r]) => {
+    const bump = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), coatMat);
+    bump.position.set(x, y, z);
+    bump.castShadow = true;
+    g.add(bump);
+  });
+  // 学ラン風の襟(番長らしさ)
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, flatShading: true });
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.12), collarMat);
+  collar.position.set(0, 0.72, 0.2);
+  collar.rotation.x = -0.3;
+  g.add(collar);
+  // 目(にらみつける、番長らしい吊り目)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0a00 });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.03, 3), eyeMat);
+    eye.position.set(ex, 0.46, 0.28);
+    eye.rotation.x = Math.PI / 2;
+    eye.rotation.z = ex < 0 ? -0.3 : 0.3;
+    g.add(eye);
+  });
+  return g;
+}
+function buildKaraageBossEvolved() {
+  const g = buildKaraageBoss();
+  addAuraRing(g, 0xff6a2a, 0.02, 0.55);
+  return g;
+}
+
+/** うでぐるぐるソーセージ (火属性) */
+function buildSausageCoil() {
+  const g = new THREE.Group();
+  const meatMat = new THREE.MeshStandardMaterial({ color: 0xc84a3a, flatShading: true, roughness: 0.6 });
+  // らせん状に小さな筒を並べてソーセージのとぐろを表現
+  const segCount = 14;
+  for (let i = 0; i < segCount; i++) {
+    const t = i / segCount;
+    const angle = t * Math.PI * 2.4;
+    const radius = 0.32 - t * 0.14;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 6), meatMat);
+    seg.position.set(Math.cos(angle) * radius, 0.16 + t * 0.5, Math.sin(angle) * radius);
+    seg.rotation.z = angle + Math.PI / 2;
+    seg.rotation.x = 0.3;
+    seg.castShadow = true;
+    g.add(seg);
+  }
+  // 焼き目
+  const grillMat = new THREE.MeshBasicMaterial({ color: 0x3a1208 });
+  for (let i = 0; i < 6; i++) {
+    const t = i / 6;
+    const angle = t * Math.PI * 2.4;
+    const radius = 0.32 - t * 0.14;
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.03), grillMat);
+    mark.position.set(Math.cos(angle) * radius, 0.16 + t * 0.5 + 0.09, Math.sin(angle) * radius);
+    mark.rotation.y = angle;
+    g.add(mark);
+  }
+  // 目(渦の先端にちょこんと)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0805 });
+  [-0.06, 0.06].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.position.set(ex, 0.72, 0.14);
+    g.add(eye);
+  });
+  return g;
+}
+function buildSausageCoilEvolved() {
+  const g = buildSausageCoil();
+  addAuraRing(g, 0xff6a2a, 0.02, 0.5);
+  return g;
+}
+
+/** しゃぶしゃぶゆらり (水属性・箸休め枠) */
+function buildShabuShabuYurari() {
+  const g = new THREE.Group();
+  const meatMat = new THREE.MeshStandardMaterial({
+    color: 0xffb0b8, flatShading: true, roughness: 0.4, transparent: true, opacity: 0.75, side: THREE.DoubleSide,
+  });
+  // 薄切り肉を、少しずつ波打つ平面を重ねて表現(ゆらゆら揺れる幽霊のようなシルエット)
+  const sheets = [];
+  for (let i = 0; i < 4; i++) {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.55, 6, 8), meatMat);
+    sheet.position.set((i - 1.5) * 0.16, 0.4, 0);
+    sheet.userData.baseX = sheet.position.x;
+    sheets.push(sheet);
+    g.add(sheet);
+  }
+  g.userData.shabuSheets = sheets;
+  // 霜降りの模様
+  const fatMat = new THREE.MeshBasicMaterial({ color: 0xffe0e0, transparent: true, opacity: 0.7 });
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 3; j++) {
+      const marble = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.015), fatMat);
+      marble.position.set((i - 1.5) * 0.16, 0.2 + j * 0.16, 0.001);
+      marble.rotation.z = (Math.random() - 0.5) * 0.6;
+      g.add(marble);
+    }
+  }
+  // 目(うっすら、幽霊っぽく)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x6a3030, transparent: true, opacity: 0.8 });
+  [-0.05, 0.05].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), eyeMat);
+    eye.position.set(ex, 0.58, 0.02);
+    g.add(eye);
+  });
+  return g;
+}
+function buildShabuShabuYurariEvolved() {
+  const g = buildShabuShabuYurari();
+  addAuraRing(g, 0x3fa8ff, 0.02, 0.5);
+  return g;
+}
+
+/** 溶岩ステーキ王 (ステージ7ボス。火属性) */
+function buildLavaSteakKing(opts = {}) {
+  const g = new THREE.Group();
+  const meatMat = new THREE.MeshStandardMaterial({ color: 0x5a2818, flatShading: true, roughness: 0.75 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.9), meatMat);
+  body.position.y = 0.55;
+  body.castShadow = true;
+  g.add(body);
+  // 分厚い脂身の縁
+  const fatMat = new THREE.MeshStandardMaterial({ color: 0xe0c8a0, flatShading: true, roughness: 0.4 });
+  const fatRim = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.1, 0.96), fatMat);
+  fatRim.position.y = 0.32;
+  g.add(fatRim);
+  // グリルの焦げ目(格子)
+  const grillMat = new THREE.MeshBasicMaterial({ color: 0x1a0a05 });
+  for (let i = -2; i <= 2; i++) {
+    const line1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.02, 1.0), grillMat);
+    line1.position.set(i * 0.2, 0.81, 0);
+    g.add(line1);
+  }
+  for (let i = -1; i <= 1; i++) {
+    const line2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 0.04), grillMat);
+    line2.position.set(0, 0.81, i * 0.3);
+    g.add(line2);
+  }
+  // 溶岩のひび割れ(発光)
+  const lavaMat = new THREE.MeshStandardMaterial({
+    color: 0xff5a1a, emissive: 0xff3a0a, emissiveIntensity: 0.9, flatShading: true,
+  });
+  for (let i = 0; i < 6; i++) {
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.05 + Math.random() * 0.1, 0.03, 0.25 + Math.random() * 0.3), lavaMat);
+    crack.position.set((Math.random() - 0.5) * 0.9, 0.815, (Math.random() - 0.5) * 0.7);
+    crack.rotation.y = Math.random() * Math.PI;
+    g.add(crack);
+  }
+  // シェフ帽(王冠がわり)
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true });
+  const hatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.18, 10), hatMat);
+  hatBase.position.y = 1.0;
+  g.add(hatBase);
+  const hatPuff = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), hatMat);
+  hatPuff.position.y = 1.2;
+  hatPuff.scale.y = 0.85;
+  g.add(hatPuff);
+  // 湯気
+  const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 });
+  for (let i = 0; i < 4; i++) {
+    const steam = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), steamMat);
+    steam.position.set((i - 1.5) * 0.25, 0.95, (Math.random() - 0.5) * 0.5);
+    g.add(steam);
+  }
+  // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a1a10 : 0xffe030 });
+  [-0.28, 0.28].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
+    eye.position.set(ex, 0.62, 0.46);
+    g.add(eye);
+    const hl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.025, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    hl.position.set(ex + 0.025, 0.65, 0.5);
+    g.add(hl);
+  });
+  return g;
+}
+function buildLavaSteakKingEvolved(opts = {}) {
+  const g = buildLavaSteakKing(opts);
+  addAuraRing(g, 0xff5a1a, 0.02, 1.15);
+  return g;
+}
+
 const ENEMY_TYPES = [
   { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
 
@@ -2611,4 +3875,42 @@ const ENEMY_TYPES = [
   { name: '海の精霊',   color: 0x2ea8c8, build: buildSeaSpirit, baseHp: 140, atk: 23, catchMod: 0.5, element: 'water',
     uncatchable: true, fleeResistance: 0.95, moveName: 'しおのことわり',
     evolvedName: '深海の精霊',    evolvedBuild: buildSeaSpiritEvolved },
+  // 2026/08/04 追加: ステージ6(魚介のしま)専用モンスター。テーマは「お寿司・海の幸」
+  { name: 'さけにぎり坊や', color: 0xff8f6a, build: buildSakeNigiriKid,   baseHp: 92, atk: 17, catchMod: 1.2, element: 'water',
+    fleeResistance: 0.28, moveName: 'あぶりサーモン',
+    evolvedName: '大とろにぎり坊や',   evolvedBuild: buildSakeNigiriKidEvolved },
+  { name: 'たこやきボンバー', color: 0xc98a3e, build: buildTakoyakiBomber, baseHp: 100, atk: 18, catchMod: 1.1, element: 'fire',
+    fleeResistance: 0.3, moveName: 'アツアツばくはつ',
+    evolvedName: '特製たこやきボンバー', evolvedBuild: buildTakoyakiBomberEvolved },
+  { name: 'まぐろ一太刀',   color: 0xd6304a, build: buildMaguroIttachi,  baseHp: 108, atk: 20, catchMod: 0.9, element: 'dark',
+    fleeResistance: 0.4, moveName: '大トロいっせん',
+    evolvedName: '本まぐろ一太刀',     evolvedBuild: buildMaguroIttachiEvolved },
+  { name: 'えびフライ兵士', color: 0xe8b860, build: buildEbiFrySoldier, baseHp: 104, atk: 19, catchMod: 1.0, element: 'fire',
+    fleeResistance: 0.32, moveName: 'カラアゲタックル',
+    evolvedName: 'ジャンボえびフライ兵士', evolvedBuild: buildEbiFrySoldierEvolved },
+  { name: 'いくらの大群',   color: 0xff7a2a, build: buildIkuraSwarm,    baseHp: 96, atk: 16, catchMod: 1.15, element: 'nature',
+    fleeResistance: 0.34, moveName: 'つぶつぶラッシュ',
+    evolvedName: '金いくらの大群',     evolvedBuild: buildIkuraSwarmEvolved },
+  { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, atk: 27, catchMod: 0.5, element: 'water',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'とげとげインパクト',
+    evolvedName: '深海のうに大王',     evolvedBuild: buildUniKingEvolved },
+  // 2026/08/05 追加: ステージ7(焼肉の島)専用モンスター。テーマは「お肉・焼肉」
+  { name: 'ハンバーグ小僧',       color: 0x4a2a18, build: buildHambaguKid,    baseHp: 118, atk: 21, catchMod: 1.1, element: 'fire',
+    fleeResistance: 0.3, moveName: 'あつあつデミグラス',
+    evolvedName: 'チーズインハンバーグ小僧', evolvedBuild: buildHambaguKidEvolved },
+  { name: 'ぎょうざ忍者',         color: 0xf0d8a8, build: buildGyozaNinja,    baseHp: 112, atk: 20, catchMod: 1.05, element: 'fire',
+    fleeResistance: 0.42, moveName: 'ぱりぱりしゅりけん',
+    evolvedName: '一口サイズぎょうざ忍者',   evolvedBuild: buildGyozaNinjaEvolved },
+  { name: 'からあげ番長',         color: 0x8a5a28, build: buildKaraageBoss,   baseHp: 126, atk: 22, catchMod: 0.95, element: 'fire',
+    fleeResistance: 0.34, moveName: 'にんにくパンチ',
+    evolvedName: '骨付きからあげ番長',       evolvedBuild: buildKaraageBossEvolved },
+  { name: 'うでぐるぐるソーセージ', color: 0xc84a3a, build: buildSausageCoil,  baseHp: 108, atk: 19, catchMod: 1.1, element: 'fire',
+    fleeResistance: 0.36, moveName: 'ぐるぐるロースト',
+    evolvedName: 'とぐろジャンボソーセージ', evolvedBuild: buildSausageCoilEvolved },
+  { name: 'しゃぶしゃぶゆらり',   color: 0xffb0b8, build: buildShabuShabuYurari, baseHp: 100, atk: 17, catchMod: 1.2, element: 'water',
+    fleeResistance: 0.5, moveName: 'ゆらゆらポン酢',
+    evolvedName: '極上しゃぶしゃぶゆらり',   evolvedBuild: buildShabuShabuYurariEvolved },
+  { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, atk: 30, catchMod: 0.45, element: 'fire',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'ようがんフレア',
+    evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
 ];

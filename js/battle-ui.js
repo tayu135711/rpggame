@@ -264,8 +264,9 @@ function updateAllyHpList() {
         <div class="ally-card-body">
           <div class="ally-card-name">${escapeHtml(f.name)}</div>
           <div class="hp-row">
+            <div class="hp-label">HP</div>
             <div class="hpbar-outer small"><div class="hpbar-inner ${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : ''}" style="width:${hpPct}%"></div></div>
-            <div class="hp-num"><span class="hp-label-tag">HP</span>${hpNum}</div>
+            <div class="hp-num">${hpNum}</div>
           </div>
           <div class="ap-row">
             <div class="ap-label">MP</div>
@@ -362,6 +363,10 @@ function actuallyStartBattle(enemy) {
     takeoGuestActive = false;
   }
   const group = buildEncounterGroup(enemy);
+  // 2026/08/04 追加: 出会っただけでも図鑑にシルエット登録する(17シート No.2)
+  if (typeof markMonsterDiscovered === 'function') {
+    group.forEach(e => markMonsterDiscovered(e.type.name));
+  }
   battleState = { enemies: group, targetIdx: 0 };
   pendingActions = [];
   bossReturnScheduled = false;
@@ -579,6 +584,10 @@ function showLevelUpResultsIfAny(onDone) {
   if (!results.length || !modal || !cardsEl) { onDone(); return; }
 
   if (typeof SFX !== 'undefined') SFX.levelUp();
+  // 2026/08/03追加、2026/08/04再復元: とくぎ解放があれば、レベルアップ音の少し後に専用の効果音を重ねる
+  if (typeof SFX !== 'undefined' && results.some(r => r.skillUnlocked)) {
+    setTimeout(() => SFX.skillReady(), 260);
+  }
 
   cardsEl.innerHTML = results.map(r => {
     const f = r.fighter;
@@ -586,6 +595,7 @@ function showLevelUpResultsIfAny(onDone) {
     const pct = (f.level >= MAX_LEVEL || !nextExp) ? 100 : Math.max(2, Math.min(100, Math.round((f.exp / nextExp) * 100)));
     const evolvedBadge = r.evolved  ? `<div class="levelup-badge evolve-badge">✨ しんか！</div>` : '';
     const rarityBadge  = r.rarityUp ? `<div class="levelup-badge rarity-badge">★ レアリティ上昇！</div>` : '';
+    const skillBadge   = r.skillUnlocked ? `<div class="levelup-badge skill-badge">🌟 とくぎ かいほう！</div>` : '';
     return `
       <div class="levelup-card">
         <img class="levelup-card-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}">
@@ -594,7 +604,7 @@ function showLevelUpResultsIfAny(onDone) {
           <div class="levelup-card-lv">Lv.${r.startLevel} <span class="levelup-arrow">→</span> <span class="levelup-lv-new">Lv.${f.level}</span></div>
           <div class="levelup-card-stats">HP +${r.hpGrow}　こうげき +${r.atkGrow}</div>
           <div class="levelup-expbar-outer"><div class="levelup-expbar-inner" data-pct="${pct}"></div></div>
-          ${evolvedBadge}${rarityBadge}
+          ${evolvedBadge}${rarityBadge}${skillBadge}
         </div>
       </div>`;
   }).join('');
@@ -677,6 +687,16 @@ async function resolveRound() {
   const defendActions    = pendingActions.filter(a => a.isDefend);
   const nonDefendActions = pendingActions.filter(a => !a.isDefend);
   defendActions.forEach(a => { a.fighter.defending = true; });
+
+  // ★5足装備の特殊能力: 行動順決定時に15%の確率で先制(そのターン最速)
+  // speed を 9999 に上書きするだけで sort 後に自動的に先頭に来る
+  nonDefendActions.forEach(a => {
+    if (a.fighter && a.fighter.equips && a.fighter.equips['足']
+        && a.fighter.equips['足'].rarity === 5 && Math.random() < 0.15) {
+      a.speed = 9999;
+      log(`<span style="color:var(--gold);">✦ ${a.fighter.name}の 足装備が光った！ 先制こうどう！</span>`);
+    }
+  });
 
   const allActions = [...nonDefendActions, ...enemyActions].sort((a, b) => b.speed - a.speed);
   pendingActions = [];
@@ -768,9 +788,13 @@ async function performEnemyAction(e) {
     dmg = Math.round(dmg * 1.4); // のしかかりは強力
   } else {
     // ランダムにモーションを切り替え
-    const motionType = Math.random() < 0.35 ? 'spin'
-                      : Math.random() < 0.5  ? 'jump'
-                      : 'normal';
+        // ランダムにモーションを切り替え (2026/08/06: 新規モーション wobble/roll を追加)
+    const rand = Math.random();
+    const motionType = rand < 0.2 ? 'spin'
+                     : rand < 0.4 ? 'jump'
+                     : rand < 0.6 ? 'wobble'
+                     : rand < 0.8 ? 'roll'
+                     : 'normal';
     triggerAttackMotion(mesh, { x: 0, z: 1 }, motionType, { element: e.type ? e.type.element : null });
   }
 
@@ -780,8 +804,17 @@ async function performEnemyAction(e) {
     defended = true;
   }
 
+  // ★5服装備の特殊能力: 被ダメージ時に15%の確率でダメージ半減
+  let clothesGuard = false;
+  if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
+      && Math.random() < 0.15) {
+    dmg = Math.max(1, Math.round(dmg * 0.5));
+    clothesGuard = true;
+  }
+
   target.hp = Math.max(0, target.hp - dmg);
   if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
+  if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
   triggerHitReaction(targetModel, { element: e.type.element });
   if (skill) spawnElementEffect(targetModel, e.type.element, { skill: true });
   showDamagePopup(dmg, useBodySlam, false, 'ally');

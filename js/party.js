@@ -215,11 +215,16 @@ function gainExp(fighter, amount) {
     // レベルアップ演出画面に載せる集計エントリ (キャラ1人につき1件、無ければ新規作成)
     let luEntry = levelUpResultsQueue.find(r => r.fighter === fighter);
     if (!luEntry) {
-      luEntry = { fighter, startLevel, hpGrow: 0, atkGrow: 0, evolved: false, rarityUp: false, newRarity: null };
+      luEntry = { fighter, startLevel, hpGrow: 0, atkGrow: 0, evolved: false, rarityUp: false, newRarity: null, skillUnlocked: false };
       levelUpResultsQueue.push(luEntry);
     }
     luEntry.hpGrow += hpGrowTotal;
     luEntry.atkGrow += atkGrowTotal;
+
+    // 2026/08/03 追加(2026/08/04 再復元): とくぎ解放(Lv到達)の検出。レベルアップ演出画面に専用バッジを出す
+    if (typeof SKILL_UNLOCK_LEVEL === 'number' && startLevel < SKILL_UNLOCK_LEVEL && fighter.level >= SKILL_UNLOCK_LEVEL) {
+      luEntry.skillUnlocked = true;
+    }
 
     // 主人公のレアリティ成長
     if (fighter.isTrainer) {
@@ -243,6 +248,10 @@ function gainExp(fighter, amount) {
       fighter.atk   += atkBoost;
       fighter.hp     = fighter.maxHp;
       fighter._iconUrl = null; // 進化後の見た目でアイコンを作り直す
+      // 2026/08/04 追加: 進化後の姿を見たら図鑑の進化後タブが解放される(17シート No.3)
+      if (typeof seenEvolvedMonsters !== 'undefined' && fighter.typeRef) {
+        seenEvolvedMonsters.add(fighter.typeRef.name);
+      }
       refreshFieldFollowerModel(fighter);
       luEntry.hpGrow  += hpBoost;
       luEntry.atkGrow += atkBoost;
@@ -285,7 +294,8 @@ function getFighterIconUrl(fighter) {
 
   const model = fighter.isTrainer
     ? buildTrainerModel()
-    : (fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild() : fighter.typeRef.build());
+    : (fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef.build({ ally: true }));
+  if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
 
   // モデル全体のバウンディングボックスに合わせてカメラを自動フレーミング
@@ -313,6 +323,46 @@ function getFighterIconUrl(fighter) {
   });
 
   return fighter._iconUrl;
+}
+
+/**
+ * ENEMY_TYPESの要素(type)から直接アイコン画像(dataURL)を作る。図鑑用。
+ * getFighterIconUrl()はfighterインスタンス(捕獲後のステータス持ち)が必要だが、
+ * 図鑑は「まだ捕まえていない種族」も表示するため、typeだけから作れるようにする。
+ * @param {object} type - ENEMY_TYPESの要素
+ * @param {boolean} evolved - 進化後の見た目を使うか
+ * @returns {string} dataURL
+ */
+function getMonsterTypeIconUrl(type, evolved = false) {
+  const cacheKey = evolved ? '_dexIconUrlEvolved' : '_dexIconUrl';
+  if (type[cacheKey]) return type[cacheKey];
+
+  const model = (evolved && type.evolvedBuild) ? type.evolvedBuild({ ally: true }) : type.build({ ally: true });
+  _iconScene.add(model);
+
+  const box    = new THREE.Box3().setFromObject(model);
+  const size   = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const radius = Math.max(size.x, size.y, size.z, 0.4) * 0.7;
+
+  _iconCamera.position.set(center.x, center.y + size.y * 0.08, center.z + radius * 2.3);
+  _iconCamera.lookAt(center.x, center.y, center.z);
+  _iconCamera.updateProjectionMatrix();
+
+  _iconRenderer.setClearColor(0x000000, 0);
+  _iconRenderer.clear();
+  _iconRenderer.render(_iconScene, _iconCamera);
+  type[cacheKey] = _iconCanvas.toDataURL('image/png');
+
+  _iconScene.remove(model);
+  model.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    }
+  });
+
+  return type[cacheKey];
 }
 
 /* ---------------------------------------------------------
@@ -355,7 +405,7 @@ function updatePartyPanel() {
  * @param {object} type - ENEMY_TYPES の要素 (または { build, color } を持つオブジェクト)
  */
 function addFieldFollower(type) {
-  const m         = type.build();
+  const m         = type.build({ ally: true });
   const behindDist = FOLLOW_GAP * (fieldPartyModels.length + 1);
   const angle      = player.rotation.y;
   m.scale.set(0.65, 0.65, 0.65);
@@ -378,7 +428,7 @@ function refreshFieldFollowerModel(fighter) {
   const oldModel = fieldPartyModels[idx];
   if (!oldModel || !fighter.typeRef || !fighter.typeRef.evolvedBuild) return;
 
-  const newModel = fighter.typeRef.evolvedBuild();
+  const newModel = fighter.typeRef.evolvedBuild({ ally: true });
   newModel.scale.set(0.65, 0.65, 0.65);
   newModel.position.copy(oldModel.position);
   newModel.rotation.y = oldModel.rotation.y;
@@ -465,7 +515,10 @@ function equipItem(fighter, item) {
   fighter.maxHp += item.hpBonus;
   fighter.atk += item.atkBonus;
   fighter.hp = Math.min(fighter.maxHp, fighter.hp + item.hpBonus);
-  
+
+  // 2026/08/04 追加: 頭・服は見た目に反映されるため、装備し直したらアイコンを作り直す
+  if (part === '頭' || part === '服') fighter._iconUrl = null;
+
   updatePartyPanel();
   if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
     updateAllyHpList();
@@ -483,7 +536,10 @@ function unequipItem(fighter, part) {
   
   item.equippedTo = null;
   fighter.equips[part] = null;
-  
+
+  // 2026/08/04 追加: 頭・服は見た目に反映されるため、外したらアイコンを作り直す
+  if (part === '頭' || part === '服') fighter._iconUrl = null;
+
   updatePartyPanel();
   if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
     updateAllyHpList();

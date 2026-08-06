@@ -568,6 +568,50 @@ function updateAttackMotions() {
           delete mesh.userData.atkAnim;
         }
 
+      } else if (a.type === 'wobble') {
+        const windupEnd = 0.25;
+        if (t < windupEnd) {
+          const tp = t / windupEnd;
+          mesh.rotation.z = Math.sin(tp * Math.PI * 8) * 0.15;
+          mesh.scale.set(baseScale * (1 + tp * 0.1), baseScale * (1 - tp * 0.2), baseScale * (1 + tp * 0.1));
+          mesh.position.z = a.baseZ - a.dir.z * 0.1;
+          mesh.position.x = a.baseX;
+        } else {
+          const tp = (t - windupEnd) / (1 - windupEnd);
+          const lunge = Math.sin(tp * Math.PI) * 0.85;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.rotation.z = Math.sin(tp * Math.PI * 12) * 0.2;
+          mesh.position.y = Math.max(0, Math.sin(tp * Math.PI * 4) * 0.15);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.position.y = 0;
+          mesh.rotation.z = 0;
+          delete mesh.userData.atkAnim;
+        }
+      } else if (a.type === 'roll') {
+        const windupEnd = 0.2;
+        if (t < windupEnd) {
+          const tp = t / windupEnd;
+          mesh.rotation.x = -tp * 0.3;
+          mesh.position.z = a.baseZ - a.dir.z * 0.2;
+          mesh.position.x = a.baseX;
+        } else {
+          const tp = (t - windupEnd) / (1 - windupEnd);
+          const lunge = Math.sin(tp * Math.PI) * 0.85;
+          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.rotation.x = tp * Math.PI * 4;
+          mesh.position.y = -0.05 * Math.sin(tp * Math.PI);
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.position.y = 0;
+          mesh.rotation.x = 0;
+          delete mesh.userData.atkAnim;
+        }
       } else {
         // 通常攻撃: 溜め(振りかぶり)→ 一気に繰り出す → 戻る、の3段階モーションに変更
         // (2026/07/27 修正: 以前は単調な往復の突進(sinカーブ1本)だけで、

@@ -320,6 +320,15 @@ function getLoadingTip() {
 }
 
 /**
+ * 「モンスター別」以外の食の安全カテゴリ(期限の仕組み/発酵と腐敗/保存技術/冷蔵庫/食品ロス)の
+ * 知識だけを集めたプール。学びの回廊の奇数番目の門(1,3番目)で使う。(2026/08/04 追加。16シートNo.4)
+ * @returns {object[]}
+ */
+function getFoodSafetyKnowledgeEntries() {
+  return KNOWLEDGE_BANK.filter(entry => entry.category !== 'モンスター別');
+}
+
+/**
  * 豆知識の門(そうびガチャのクイズゲート)用に、ランダムな4択クイズを1問作る。
  * (2026/08/03 追加) 「この説明は何についての話？」形式:
  * 既存の豆知識バンクのcontentを問題文として見せ、targetを4択で当ててもらう。

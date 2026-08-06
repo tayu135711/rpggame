@@ -89,6 +89,8 @@ let   chests          = [];
 let   healSpots       = []; // { mesh, active } — active=trueの間は発動済み(再度離れるとfalseに戻る)
 let   bossGate        = null;
 let   stageSecrets    = [];
+let   corridorEntrances = []; // 学びの回廊の入口 (2026/08/04 追加。16シート) { mesh, stageNo, opened }
+let   villagerNPCs    = []; // ステージの村人NPC (2026/08/05 追加、試作) { mesh, dialogueLines, cooldownUntil }
 let   currentMapMode  = 'stage'; // stage / bossArena
 const enemies         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
@@ -274,8 +276,11 @@ function updateExploration() {
   if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS) return;
   if (!exploredCells[r][c]) {
     exploredCells[r][c] = true;
-    renderMinimap();
   }
+  // 2026/08/04 修正(バグ): 以前は「新しいマスを見つけた時だけ」ミニマップを再描画していたため、
+  // 既に解放済みのエリアを歩いているとプレイヤーのピンが古い位置のまま固まって見えるバグがあった。
+  // プレイヤーの現在地は毎フレーム動くので、探索済みかどうかに関わらず常に再描画する。
+  renderMinimap();
 }
 
 /** 1つのcanvasにミニマップを描画する共通処理 */

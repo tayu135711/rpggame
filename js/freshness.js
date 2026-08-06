@@ -46,7 +46,12 @@ function tickFreshness(fighter) {
   const inParty = (typeof party !== 'undefined') && party.indexOf(fighter) !== -1;
   if (inParty) {
     const elapsed = Math.max(0, now - last);
-    fighter.freshnessElapsedMs += elapsed;
+    // 2026/08/05 追加: ステージ7(焼肉の島)は溶岩グリルの熱で「真夏の暑さ」状態になっており、
+    // その最中(島に戻っていない間)だけ鮮度劣化がSTAGE7_HEAT_DECAY_MULT倍で進む
+    const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
+    const inStage7Heat = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
+    const heatMult = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
+    fighter.freshnessElapsedMs += elapsed * heatMult;
   }
   fighter.lastFreshnessTick = now;
 }

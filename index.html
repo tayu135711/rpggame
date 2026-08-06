@@ -49,6 +49,7 @@
 <!-- 探索中メニュー(パーティ確認・リタイア) (2026/08/03 追加) -->
 <div id="explore-menu-buttons">
   <button class="btn" id="btn-explore-party">パーティ</button>
+  <button class="btn" id="btn-explore-dex">ずかん</button>
   <button class="btn" id="btn-retire" style="background:var(--red);">リタイア</button>
 </div>
 
@@ -109,6 +110,10 @@
     <div id="skill-banner"><span id="skill-banner-text"></span></div>
 
     <!-- 上部: タイトル -->
+    <!-- 2026/08/04 修正: 以前はメニューボタン+ボーナス表示を1本の横長バーにまとめて画面上部中央に
+         固定していたため、ボス(特に縦に大きいモンスター)の頭が隠れてしまっていた。
+         メニューボタンは左上に小さく残し、けいけんち/ゴールド/ドロップのボーナス表示は
+         その下に縦積みのコンパクトな表示にして、画面中央〜上部を空けるようにした。 -->
     <div id="battle-top-row">
       <button id="battle-menu-button" class="btn battle-menu-btn" type="button">
         <span class="menu-icon">
@@ -118,11 +123,11 @@
         </span>
         <span class="menu-label">L</span>
       </button>
-      <div id="battle-top-bonus">
-        <div class="battle-bonus-chip">けいけんち +0%</div>
-        <div class="battle-bonus-chip">ゴールド +0%</div>
-        <div class="battle-bonus-chip">ドロップ +0%</div>
-      </div>
+    </div>
+    <div id="battle-top-bonus">
+      <div class="battle-bonus-chip">けいけんち +0%</div>
+      <div class="battle-bonus-chip">ゴールド +0%</div>
+      <div class="battle-bonus-chip">ドロップ +0%</div>
     </div>
     <div id="battle-title" class="display">やせいの ??? があらわれた！</div>
 
@@ -242,6 +247,8 @@
   <div id="island-hint">WASD / 矢印キー で あるける</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
   <div id="fishing-talk-hint" style="display:none;">Z / Enter / Space で つりを する</div>
+  <div id="corridor-talk-hint" style="display:none;">Z / Enter / Space で 学びの回廊へ すすむ</div>
+  <div id="villager-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
 
   <!-- 通貨表示 -->
   <div id="island-currency">
@@ -266,8 +273,8 @@
     <div id="island-menu-dropdown">
       <button class="btn" id="btn-island-menu-toggle">メニュー ▾</button>
       <div id="island-menu-dropdown-panel">
-        <button class="btn" id="btn-open-gacha">ガチャ</button>
         <button class="btn" id="btn-open-party">パーティ</button>
+        <button class="btn" id="btn-open-dex">ずかん</button>
       </div>
     </div>
     <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
@@ -276,6 +283,21 @@
   <!-- 島3Dビュー -->
   <div id="island-canvas-wrap">
     <canvas id="island-canvas"></canvas>
+  </div>
+</div>
+
+<!-- ========================================================
+     釣り: あわせタイミング(円形ゲージ)ポップアップ (2026/08/05 追加)
+     島の釣り場・迷路内の釣りゲート(ステージ6)から共通で使う。
+     画面全体を覆わない小さなパネルにして、3Dの世界を隠さないようにしている。
+======================================================== -->
+<div id="fishing-ring-modal">
+  <div id="fishing-ring-box" class="tag-panel">
+    <div id="fishing-ring-prompt">静かな水面を見つめる…</div>
+    <div id="fishing-ring-wrap" style="display:none;">
+      <div id="fishing-ring-el"></div>
+    </div>
+    <div id="fishing-ring-action">Zで そっと あわせる</div>
   </div>
 </div>
 
@@ -302,15 +324,7 @@
       <button class="btn" id="tab-equip">そうびガチャ (コイン30)</button>
       <button class="btn" id="tab-premium">プレミアム (ダイヤ8)</button>
     </div>
-    <div id="gacha-result">そうびガチャ: コインを30消費して、装備を1つひくよ</div>
-
-    <!-- 豆知識の門 (2026/08/03 追加): そうびガチャ(コイン)だけ、引く前に豆知識クイズに正解する必要がある。
-         プレミアムガチャ(ダイヤ)はダイヤが希少なため対象外で、これまで通りそのまま引ける。 -->
-    <div id="gacha-quiz-panel" style="display:none;">
-      <div id="gacha-quiz-title">🚪 豆知識の門</div>
-      <div id="gacha-quiz-question"></div>
-      <div id="gacha-quiz-options"></div>
-    </div>
+    <div id="gacha-result">そうびガチャ: コインを300消費して、星3以上確定の装備を1つひくよ</div>
 
     <button class="btn capture" id="btn-gacha-pull">ひく</button>
     <button class="btn" id="btn-gacha-close">とじる</button>
@@ -335,6 +349,45 @@
 </div>
 
 <!-- ========================================================
+     モンスター図鑑 (2026/08/04 追加。17シート参照)
+======================================================== -->
+<div id="dex-modal">
+  <div id="dex-box" class="tag-panel">
+    <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>モンスターずかん</span>
+      <span id="dex-progress-count">0/0 はっけん</span>
+    </div>
+    <div id="dex-grid"></div>
+    <button class="btn" id="btn-dex-close">とじる</button>
+  </div>
+  <div id="dex-detail-box" class="tag-panel" style="display:none;">
+    <div id="dex-detail-content"></div>
+    <button class="btn" id="btn-dex-detail-back">← いちらんに もどる</button>
+  </div>
+</div>
+
+<!-- 図鑑「新登録」演出画面 -->
+<div id="dex-new-registration">
+  <div id="dex-new-registration-box" class="tag-panel">
+    <div class="modal-title display">ずかんに とうろくされました！</div>
+    <img id="dex-new-registration-icon" src="" alt="">
+    <div id="dex-new-registration-name"></div>
+    <div id="dex-new-registration-element"></div>
+    <div id="dex-new-registration-trivia"></div>
+    <button class="btn" id="btn-dex-new-registration-close">とじる</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     学びの回廊 (2026/08/04 追加。16シート参照)
+======================================================== -->
+<div id="corridor-modal">
+  <div id="corridor-box" class="tag-panel">
+    <div id="corridor-content"></div>
+  </div>
+</div>
+
+<!-- ========================================================
      アイテムショップモーダル (2026/07/25 追加)
      もうひとつの家: ステージ2クリアで解放され、コインできずぐすりを買える
 ======================================================== -->
@@ -348,6 +401,22 @@
     <div id="item-shop-list"></div>
   </div>
   <button class="btn" id="btn-shop-exit">でる</button>
+</div>
+
+<!-- ========================================================
+     どうぐや: 豆知識クイズ (2026/08/05 追加)
+     元は「豆知識の門」というガチャの必須ゲートだったが、学びの回廊が同じ役割を
+     果たすようになったため撤去し、こちらの任意ミニゲームとして転用した。
+     正解するとコインかえさをランダムでもらえる。1日(ゲーム内時間)数回までの制限あり。
+======================================================== -->
+<div id="shop-quiz-modal">
+  <div id="shop-quiz-box" class="tag-panel">
+    <div id="shop-quiz-title">🐟 豆知識クイズ</div>
+    <div id="shop-quiz-question"></div>
+    <div id="shop-quiz-options"></div>
+    <div id="shop-quiz-result" style="display:none;"></div>
+    <button class="btn" id="btn-shop-quiz-close" style="display:none;">とじる</button>
+  </div>
 </div>
 
 <!-- ========================================================
@@ -513,6 +582,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="js/timing-ring.js"></script>
 <script src="js/config.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/story.js"></script>
@@ -525,6 +595,8 @@
 <script src="js/maze-stage3.js"></script>
 <script src="js/maze-stage4.js"></script>
 <script src="js/maze-stage5.js"></script>
+<script src="js/maze-stage6.js"></script>
+<script src="js/maze-stage7.js"></script>
 <script src="js/party.js"></script>
 <script src="js/freshness.js"></script>
 <script src="js/stomach.js"></script>

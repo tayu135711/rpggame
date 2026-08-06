@@ -232,9 +232,15 @@ function animate() {
     updateSeaStageFloor();
     updateHealSpots();
     updateHealSpotTrigger();
+    // 学びの回廊の入口(2026/08/04 追加)
+    if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
+    if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
+    if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
+    if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
     // 更新関数がどこからも呼ばれておらず、機能していなかった。ここで呼び出す。
     if (typeof updateStageInteractables === 'function') updateStageInteractables(dt);
+    if (typeof updateMazeFishingGate === 'function') updateMazeFishingGate();
     updateExploration();
 
     if (currentMapMode === 'stage' && bossGate && !bossGate.triggered && !bossGate.promptOpen) {
@@ -401,9 +407,19 @@ function triggerEncounter(e) {
     }, 160);
   }
   // 少し遅らせてバトル開始
+  // 2026/08/04 修正(バグ): startBattle(e)の中で例外が起きると、直後の
+  // encounterLocked = false が実行されずロックされたままになり、以降ずっと
+  // モンスターにぶつかっても戦闘が始まらなくなる不具合があった。
+  // (賞味期限切れの個体を食べた後など、特定の状態と絡んで発生していた可能性がある)
+  // try/finally で「何が起きても必ずロックを解除する」ようにして再発を防ぐ。
   setTimeout(() => {
-    startBattle(e);
-    encounterLocked = false;
+    try {
+      startBattle(e);
+    } catch (err) {
+      console.error('startBattle失敗:', err);
+    } finally {
+      encounterLocked = false;
+    }
   }, 120);
 }
 

@@ -49,9 +49,10 @@ function isProtagonistSpeaker(speaker) {
 
 function getDialogueTypingDelay(char, prevChar) {
   if (!char) return 0;
-  if (/[。．！？…]/.test(char)) return 110;
-  if (prevChar && /[、，]/.test(prevChar)) return 28;
-  return 24;
+  // 2026/08/03 修正、2026/08/04 再復元: 音声を速く・はきはきにしたのに合わせて、文字送りも少し速める
+  if (/[。．！？…]/.test(char)) return 90; // 元: 110
+  if (prevChar && /[、，]/.test(prevChar)) return 20; // 元: 28
+  return 17; // 元: 24
 }
 
 function stopDialogueTyping() {
@@ -69,16 +70,39 @@ function stopDialogueSpeech() {
   dialogueSpeechUtterance = null;
 }
 
+/**
+ * 2026/08/03 修正、2026/08/04 再復元: rate 1.2 / pitch 1.08 (標準からわずかにしか変えていない)だと、
+ * ブラウザ標準の日本語音声がそのまま「ねっとり」聞こえてしまっていた。
+ * はきはきした印象にするため、速度・高さをもっとはっきり上げる。
+ */
+let dialogueVoiceCache = null;
+function pickDialogueVoice() {
+  if (dialogueVoiceCache) return dialogueVoiceCache;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices || voices.length === 0) return null;
+  const jaVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
+  if (jaVoices.length === 0) return null;
+  const preferred = jaVoices.find(v => !/male|男性/i.test(v.name)) || jaVoices[0];
+  dialogueVoiceCache = preferred;
+  return preferred;
+}
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  window.speechSynthesis.addEventListener?.('voiceschanged', () => { dialogueVoiceCache = null; });
+}
+
 function speakDialogueLine(text, speaker) {
   if (!text || !isProtagonistSpeaker(speaker)) return;
   if (typeof audioMuted !== 'undefined' && audioMuted) return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   stopDialogueSpeech();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = 'ja-JP';
-  utterance.rate = 1.2;
-  utterance.pitch = 1.08;
+  utterance.lang   = 'ja-JP';
+  utterance.rate   = 1.45; // 2026/08/03修正、2026/08/04再復元: 1.2→1.45(はきはき感アップ)
+  utterance.pitch  = 1.25; // 2026/08/03修正、2026/08/04再復元: 1.08→1.25(声のトーンを明るく)
   utterance.volume = 0.9;
+  const voice = pickDialogueVoice();
+  if (voice) utterance.voice = voice;
   dialogueSpeechUtterance = utterance;
   window.speechSynthesis.speak(utterance);
 }
@@ -403,4 +427,23 @@ function getBossIntroLines(stageNo) {
 /** ステージ番号からボス撃破後の会話行を取得する。無ければnull */
 function getBossVictoryLines(stageNo) {
   return STORY[`stage${stageNo}BossVictory`] || null;
+}
+
+/**
+ * 各ステージの村人セリフ (2026/08/05 追加、試作)
+ * ステージ入口付近に立つ村人が、そのステージの背景ストーリーを語る。
+ * まずステージ1のみ作成し、手応えを見てから他ステージへ展開する予定(たたき台の内容)。
+ */
+const STAGE_VILLAGE_DIALOGUES = {
+  1: [
+    { name: '村の老人', text: 'ああ……よそから来たお客さんかい。すまんが、あまり良い時に来てしまったな。' },
+    { name: '村の老人', text: '島の奥で、ホールケーキ王とかいう大きなケーキの怪物が幅を利かせておってな。' },
+    { name: '村の老人', text: '甘いものを片っ端から独り占めしてしまって、わしらの分がまるで残らんのじゃ。' },
+    { name: '村の老人', text: 'すまんが、若いの。奥を見てきてくれんか。……くれぐれも、気をつけてな。' },
+  ],
+};
+
+/** そのステージの村人セリフを返す。無ければnull */
+function getVillageDialogueLines(stageNo) {
+  return STAGE_VILLAGE_DIALOGUES[stageNo] || null;
 }

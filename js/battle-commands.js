@@ -46,15 +46,16 @@ if (btnAllOut) {
 
 /**
  * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
- * ダメージも合算して1回のヒットとして演出する。
  * カメラは1人ずつ寄る演出をやめ、パーティ全体が見えるワイド画面(BATTLE_CAM_ACTION_POS_WIDE)
  * に演出中ずっと固定する。(2026/08/02 追加)
+ * 2026/08/04 修正: 以前は全員が同じ1体にダメージを集中させ、合算した数値を1回だけ表示していたが、
+ *   - 敵が複数いる場合は順番に振り分けて攻撃するようにした(全員が同じ敵に集中しない)
+ *   - 攻撃対象の敵のHPが0になったら、その敵への割り振りをやめて残りの生きている敵に振り分け直す
+ *   - 1人ずつの実際のダメージをログに出し、最後に合計ダメージもログに出すようにした
  */
 async function executeAllOutAttack(fighters) {
-  const e = currentEnemy();
-  if (!e) return;
+  if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
   updateAllyHpList();
-  const targetMesh = enemyMeshFor(e);
 
   highlightAllyModelsForAllOut(fighters);
   setBattleCameraMode('action');
@@ -64,34 +65,49 @@ async function executeAllOutAttack(fighters) {
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める(他の行動と同じ「間」)
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
+  let totalDmg = 0;
+  const perFighterLines = [];
+  let enemyRotation = 0;
+
   // 2026/08/03 修正: 以前は全員ぴったり同時に攻撃モーションを発火していたが、
   // 1人ずつ敵に近づいて攻撃するようにテンポを少しずつずらしてほしいという
-  // プレイテストの要望を反映。ダメージの合算・着弾演出は従来通り1回にまとめており、
-  // 「まとまって一斉攻撃している」という一体感自体は変えていない。
+  // プレイテストの要望を反映。今回さらに、1人ずつ違う敵を狙えるようにした。
   for (const f of fighters) {
+    const aliveEnemies = battleState.enemies.filter(en => en.hp > 0);
+    if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
+
+    const target = aliveEnemies[enemyRotation % aliveEnemies.length];
+    enemyRotation++;
+
     const model = findModelFor(f);
     if (model) triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
     battleActionVariant = 'wide'; // triggerAttackMotion内でdefaultに戻されるため、都度ワイドに固定し直す
     await wait(160);
-  }
-  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
-  // ダメージは個別に計算してから合算し、着弾演出は1回だけにまとめる
-  let totalDmg = 0;
-  fighters.forEach(f => {
     let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
     if (f.atkDebuffTurns > 0) dmg = Math.round(dmg * f.atkDebuffMult);
     if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(f));
+
+    target.hp -= dmg;
     totalDmg += dmg;
-  });
+    perFighterLines.push(`${f.name} ${dmg}`);
 
-  e.hp -= totalDmg;
-  triggerHitReaction(targetMesh, { big: fighters.length >= 3 });
-  showDamagePopup(totalDmg, fighters.length >= 3, false, 'enemy');
-  updateHpBar();
+    const tMesh = enemyMeshFor(target);
+    triggerHitReaction(tMesh, { big: false });
+    showDamagePopup(dmg, false, false, 'enemy');
+    updateHpBar();
 
-  if (e.hp <= 0) {
-    handleEnemyDefeated(e);
+    if (target.hp <= 0) {
+      handleEnemyDefeated(target);
+      if (!battleState || battleState.enemies.length === 0) break; // 全滅したらそこで終了
+    }
+  }
+
+  log(perFighterLines.join('　/　'));
+  log(`<b>ごうけいダメージ: ${totalDmg}</b>`);
+
+  if (!battleState || battleState.enemies.length === 0) {
     await wait(200);
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
@@ -362,6 +378,29 @@ async function executeSingleAttack(fighter, element) {
     return;
   }
 
+  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に15%の確率で2回攻撃
+  // 属性こうげき(スキル)は対象外 — element が null の時(通常攻撃)のみ発動
+  if (!element && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
+      && Math.random() < 0.15) {
+    await wait(180);
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    log(`<span style="color:var(--gold);">✦ ${fighter.name}の 王冠が輝いた！ もう1回こうげき！</span>`);
+    triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
+    await wait(200);
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    e.hp -= dmg;
+    triggerHitReaction(targetMesh, {});
+    showDamagePopup(dmg, false, false, 'enemy');
+    updateHpBar();
+    if (e.hp <= 0) {
+      handleEnemyDefeated(e);
+      await wait(200);
+      battleActionVariant = 'default';
+      battleCameraActionLocked = false;
+      return;
+    }
+  }
+
   await wait(180);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
@@ -557,6 +596,14 @@ async function executeCapture() {
     const knowledgeLine = getMonsterKnowledgeLine(e.type.name, 'capture');
     if (knowledgeLine) {
       setTimeout(() => showToast(knowledgeLine), 850);
+    }
+
+    // 2026/08/04 追加: 図鑑登録(17シート No.6)。種族として初めての捕獲なら「新登録」画面を出す
+    if (typeof markMonsterCaught === 'function') {
+      const isFirstCatch = markMonsterCaught(e.type.name);
+      if (isFirstCatch && typeof showDexNewRegistration === 'function') {
+        setTimeout(() => showDexNewRegistration(e.type), 1300);
+      }
     }
 
     // 捕獲成功時も経験値とコイン獲得

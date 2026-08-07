@@ -70,11 +70,24 @@ scene.add(ground);
 
 /* ---------------------------------------------------------
    プレイヤー (トレーナーモデル)
+   2026/08/06 修正: 「服」を装備していなければ裸で表示する。頭・服の
+   見た目(帽子・マフラー)もフィールド上にちゃんと反映する。
 --------------------------------------------------------- */
-const player = buildTrainerModel();
+const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'] });
+if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player, TRAINER);
 player.position.set(0, 0, 0);
 player.scale.set(0.82, 0.82, 0.82);
 scene.add(player);
+
+/**
+ * 「服」の装備/解除をフィールド上の見た目にすぐ反映する (2026/08/06 追加)。
+ * party.js の equipItem/unequipItem から window.refreshPlayerFieldModel() として呼ばれる。
+ */
+window.refreshPlayerFieldModel = function refreshPlayerFieldModel() {
+  if (typeof rebuildTrainerVisual !== 'function') return;
+  rebuildTrainerVisual(player, TRAINER);
+  if (typeof islandPlayer !== 'undefined') rebuildTrainerVisual(islandPlayer, TRAINER);
+};
 
 let playerAngle = 0;
 
@@ -160,6 +173,25 @@ function checkCollision(x, z, radius) {
 }
 
 /* ---------------------------------------------------------
+   探索中メニュー(パーティ・ずかん・リタイア確認・ミニマップ拡大など)が
+   開いているかどうかの判定 (2026/08/06 追加)。
+   開いている間はプレイヤー移動・敵AI・彷徨/追跡などフィールドの時間を止める。
+--------------------------------------------------------- */
+function isFieldMenuOpen() {
+  const flexOpen = (id) => document.getElementById(id)?.style.display === 'flex';
+  return (
+    flexOpen('party-modal') ||
+    flexOpen('dex-modal') ||
+    flexOpen('dex-new-registration') ||
+    flexOpen('levelup-modal') ||
+    document.getElementById('retire-confirm-panel')?.style.display === 'block' ||
+    (typeof minimapZoomOpen      !== 'undefined' && minimapZoomOpen) ||
+    (typeof corridorModalOpen    !== 'undefined' && corridorModalOpen) ||
+    (typeof eatConfirmOpen       !== 'undefined' && eatConfirmOpen)
+  );
+}
+
+/* ---------------------------------------------------------
    メインアニメーションループ
 --------------------------------------------------------- */
 const clock = new THREE.Clock();
@@ -194,8 +226,8 @@ function animate() {
     if (typeof window.updateSquidMerchantIdle === 'function') window.updateSquidMerchantIdle(dt);
     window.diamondShopRenderer?.render(window.diamondShopScene, window.diamondShopCamera);
 
-  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)) {
-    // ゲート/宝箱/会話/ステージ選択画面の表示中は操作を止める(演出・カメラはそのまま)
+  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
+    // ゲート/宝箱/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
 
   } else if (!battleState) {
     // フィールド探索

@@ -181,6 +181,16 @@ function getPlayerFighters() {
  */
 let levelUpResultsQueue = [];
 
+/**
+ * 捕獲で「はじめて捕まえた」種族が出たときの図鑑新規登録演出キュー (2026/08/06 追加)。
+ * 以前は捕獲直後に即タイマーでポップアップしていたため、同じタイミングで
+ * レベルアップ演出画面とかぶって同時に表示されてしまうことがあった。
+ * いったんここに溜めておき、バトル終了シーケンスで「図鑑登録→レベルアップ」の
+ * 順に1つずつ出すようにする (showPostBattlePopups 参照)。
+ */
+let pendingDexNewRegistrations = [];
+
+
 /** 経験値獲得とレベルアップ処理 */
 function gainExp(fighter, amount) {
   if (!fighter.level || fighter.level >= MAX_LEVEL) return;
@@ -293,7 +303,7 @@ function getFighterIconUrl(fighter) {
   if (fighter._iconUrl) return fighter._iconUrl;
 
   const model = fighter.isTrainer
-    ? buildTrainerModel()
+    ? buildTrainerModel({ clothed: !!fighter.equips['服'] })
     : (fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef.build({ ally: true }));
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
@@ -518,6 +528,10 @@ function equipItem(fighter, item) {
 
   // 2026/08/04 追加: 頭・服は見た目に反映されるため、装備し直したらアイコンを作り直す
   if (part === '頭' || part === '服') fighter._iconUrl = null;
+  // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
+  if (fighter.isTrainer && part === '服' && typeof window.refreshPlayerFieldModel === 'function') {
+    window.refreshPlayerFieldModel();
+  }
 
   updatePartyPanel();
   if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
@@ -539,6 +553,10 @@ function unequipItem(fighter, part) {
 
   // 2026/08/04 追加: 頭・服は見た目に反映されるため、外したらアイコンを作り直す
   if (part === '頭' || part === '服') fighter._iconUrl = null;
+  // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
+  if (fighter.isTrainer && part === '服' && typeof window.refreshPlayerFieldModel === 'function') {
+    window.refreshPlayerFieldModel();
+  }
 
   updatePartyPanel();
   if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {

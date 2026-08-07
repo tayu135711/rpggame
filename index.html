@@ -309,7 +309,17 @@
 <div id="levelup-modal">
   <div id="levelup-box" class="tag-panel">
     <div class="modal-title display">つよくなった！</div>
-    <div id="levelup-cards"></div>
+    <div id="levelup-canvas-wrap">
+      <canvas id="levelup-canvas"></canvas>
+      <div id="levelup-badges"></div>
+    </div>
+    <div id="levelup-info">
+      <div id="levelup-name"></div>
+      <div id="levelup-lv"></div>
+      <div id="levelup-stats"></div>
+      <div class="levelup-expbar-outer"><div id="levelup-expbar-inner" class="levelup-expbar-inner"></div></div>
+    </div>
+    <div id="levelup-pager"></div>
     <button class="btn capture" id="btn-levelup-close">つづける</button>
   </div>
 </div>

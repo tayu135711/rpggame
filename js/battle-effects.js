@@ -325,10 +325,18 @@ function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
   const duration = type === 'bodyslam' ? 1800 : type === 'spin' ? 1450 : type === 'jump' ? 1350 : 1150;
+
+  // 2026/08/06 追加: 「敵が攻撃してくるときにもっと近づける」との要望を受け、
+  // 敵モデルが攻撃する時だけ踏み込み距離を大きくする。
+  // 各モーション種別は dir の大きさに比例して踏み込み量を計算しているため、
+  // ここで dir を伸ばすだけで全モーション共通で「敵がより深く踏み込む」ようになる。
+  const isEnemyAttacker = (typeof enemyBattleModels !== 'undefined') && enemyBattleModels.includes(mesh);
+  const atkDir = isEnemyAttacker ? { x: dir.x * 1.45, z: dir.z * 1.45 } : dir;
+
   mesh.userData.atkAnim = {
     start:    performance.now(),
     duration,
-    dir,
+    dir: atkDir,
     type,
     baseX: bx,
     baseZ: bz,

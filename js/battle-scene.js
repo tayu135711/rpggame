@@ -250,7 +250,7 @@ function placeBattleModels() {
 
   fighters.forEach((f, i) => {
     const m = f.isTrainer
-      ? buildTrainerModel()
+      ? buildTrainerModel({ clothed: !!f.equips['服'] })
       : (f.evolved && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : f.typeRef.build({ ally: true }));
     if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(m, f); // 2026/08/04追加: 頭・服の見た目反映
     m.scale.set(scale, scale, scale);

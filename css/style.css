@@ -1695,10 +1695,46 @@ html, body {
   margin-bottom: 12px;
 }
 
-/* レベルアップ結果画面 (2026/08/03 追加) */
+/* レベルアップ結果画面 (2026/08/03 追加、2026/08/06 3Dお披露目カメラに刷新) */
 #levelup-modal { z-index: 46; } /* バトル画面(z-index:30)より上に出す */
 #levelup-box { width: min(400px, 90vw); max-height: 82vh; display: flex; flex-direction: column; }
-#levelup-cards { overflow-y: auto; max-height: 56vh; margin-bottom: 14px; }
+#levelup-canvas-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 46vh;
+  background: radial-gradient(circle at 50% 38%, rgba(255,235,180,0.9), rgba(255,214,120,0.25) 60%, transparent 75%), var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+#levelup-canvas { width: 100%; height: 100%; display: block; }
+#levelup-badges {
+  position: absolute;
+  left: 0; right: 0; bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+#levelup-info { text-align: center; margin-bottom: 6px; }
+#levelup-name { font-weight: 800; font-size: 15px; }
+#levelup-lv   { font-size: 15px; font-weight: 800; color: var(--ink); margin: 2px 0 6px; }
+#levelup-stats{ font-size: 12px; opacity: 0.85; margin-bottom: 8px; }
+#levelup-pager {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+#levelup-pager .levelup-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(0,0,0,0.18);
+  border: 1.5px solid var(--ink);
+}
+#levelup-pager .levelup-dot.active { background: var(--gold); }
 .levelup-card {
   display: flex;
   align-items: center;

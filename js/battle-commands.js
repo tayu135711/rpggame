@@ -67,7 +67,19 @@ async function executeAllOutAttack(fighters) {
 
   let totalDmg = 0;
   const perFighterLines = [];
+
+  // 2026/08/06 修正: 以前は必ずインデックス0の敵から順番に狙っていたため、
+  // 3Dシーン上でロックオン枠(◆)が付いている敵を無視してバラバラの敵を
+  // 攻撃しているように見えていた(「ロックオンが機能していない」)。
+  // 最初の1人目は必ずロックオン中の敵(currentEnemy())を狙い、
+  // そこから順番に他の敵へ振り分けていくようにする。
   let enemyRotation = 0;
+  const lockedOnEnemy = (typeof currentEnemy === 'function') ? currentEnemy() : null;
+  if (lockedOnEnemy) {
+    const initialAlive = battleState.enemies.filter(en => en.hp > 0);
+    const lockedIdx = initialAlive.indexOf(lockedOnEnemy);
+    if (lockedIdx >= 0) enemyRotation = lockedIdx;
+  }
 
   // 2026/08/03 修正: 以前は全員ぴったり同時に攻撃モーションを発火していたが、
   // 1人ずつ敵に近づいて攻撃するようにテンポを少しずつずらしてほしいという
@@ -479,7 +491,7 @@ function runBossVictorySequence(captured) {
         : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
     }
     // まず戦闘画面を閉じてボスの間を歩けるようにする (これをしないと宝箱を取りに行けない)
-    setTimeout(() => showLevelUpResultsIfAny(endBattle), 900);
+    setTimeout(() => showPostBattlePopups(endBattle), 900);
     // 金の宝箱があるときは、開けるまで長めに猶予をとる(取り忘れ防止)。
     scheduleBossReturn(chestSpawned ? 15000 : 1800);
     log('ステージクリア！');
@@ -521,7 +533,7 @@ function handleEnemyDefeated(e) {
   if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
-    setTimeout(() => showLevelUpResultsIfAny(endBattle), 900);
+    setTimeout(() => showPostBattlePopups(endBattle), 900);
   }
 }
 
@@ -601,8 +613,10 @@ async function executeCapture() {
     // 2026/08/04 追加: 図鑑登録(17シート No.6)。種族として初めての捕獲なら「新登録」画面を出す
     if (typeof markMonsterCaught === 'function') {
       const isFirstCatch = markMonsterCaught(e.type.name);
-      if (isFirstCatch && typeof showDexNewRegistration === 'function') {
-        setTimeout(() => showDexNewRegistration(e.type), 1300);
+      if (isFirstCatch) {
+        // 2026/08/06 修正: 即ポップアップせず、いったんキューに溜めておく。
+        // 戦闘終了後、レベルアップ演出より先に1つずつ出す (showPostBattlePopups 参照)。
+        if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(e.type);
       }
     }
 
@@ -629,7 +643,7 @@ async function executeCapture() {
       // ボスを捕獲した場合も「たおした」場合と同様にステージクリア扱いにする
       runBossVictorySequence(true);
     } else {
-      setTimeout(() => showLevelUpResultsIfAny(endBattle), 900);
+      setTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
     log(`あ！ボールから ${e.type.name} が でてしまった…`);

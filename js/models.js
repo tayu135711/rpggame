@@ -274,12 +274,42 @@ function buildPalmTree(x, z, scale) {
  *  ちび体型+大きなキラキラ目+ほっぺの赤みに全面リデザイン。
  *  帽子・ジャケット・リュックの色は変えず、シルエットの見分けは維持した)
  */
-function buildTrainerModel() {
+
+/**
+ * 既存のグループ(player本体などpositionを保ちたいオブジェクト)の中身を、
+ * 新しく組み立てたトレーナーモデルの見た目に丸ごと差し替える。
+ * (2026/08/06 追加: 服の装備/解除でフィールド上の裸⇔着用を即時反映するため)
+ * @param {THREE.Group} targetGroup 位置・回転・スケールを保ったまま中身だけ入れ替えたいグループ
+ * @param {object} fighter TRAINERフィギュア(equipsを参照する)
+ */
+function rebuildTrainerVisual(targetGroup, fighter) {
+  while (targetGroup.children.length) {
+    const child = targetGroup.children.pop();
+    targetGroup.remove(child);
+    child.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    });
+  }
+  const fresh = buildTrainerModel({ clothed: !!(fighter && fighter.equips && fighter.equips['服']) });
+  if (typeof attachEquipmentVisuals === 'function' && fighter) attachEquipmentVisuals(fresh, fighter);
+  while (fresh.children.length) {
+    targetGroup.add(fresh.children[0]);
+  }
+  targetGroup.userData = fresh.userData;
+}
+
+/**
+ * @param {{ clothed?: boolean }} [opts] clothed=false で「服(スキン)」未装備の裸(上半身裸)状態にする
+ *        (2026/08/06 追加: プレイヤーは服スロットが空のときは裸で表示する)
+ */
+function buildTrainerModel(opts) {
+  const clothed   = !opts || opts.clothed !== false;
   const g      = new THREE.Group();
   const skin      = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: true, roughness: 0.75 });
-  const jacket    = new THREE.MeshStandardMaterial({ color: 0x2f6fd0, flatShading: true, roughness: 0.55 });
-  const jacketAlt = new THREE.MeshStandardMaterial({ color: 0x1e4f9c, flatShading: true, roughness: 0.6 }); // 濃色の切り替え(袖口・裾)
-  const cuffMat   = new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true, roughness: 0.5 }); // 袖口・襟の差し色
+  const jacket    = clothed ? new THREE.MeshStandardMaterial({ color: 0x2f6fd0, flatShading: true, roughness: 0.55 }) : skin;
+  const jacketAlt = clothed ? new THREE.MeshStandardMaterial({ color: 0x1e4f9c, flatShading: true, roughness: 0.6 }) : skin; // 濃色の切り替え(袖口・裾)
+  const cuffMat   = clothed ? new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true, roughness: 0.5 }) : skin; // 袖口・襟の差し色
   const pants     = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, flatShading: true, roughness: 0.7 });
   const shoeMat   = new THREE.MeshStandardMaterial({ color: 0xe8622c, flatShading: true, roughness: 0.5 });
   const soleMat   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true, roughness: 0.9 });
@@ -309,46 +339,55 @@ function buildTrainerModel() {
   });
 
   // 胴体 (頭でっかちにするため一回り小さく)
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 10), jacket);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 10), clothed ? jacket : skin);
   torso.position.y = 0.62; torso.castShadow = true;
   g.add(torso);
 
-  // 肩まわりの切り替え(濃色ヨーク) — 背面から見たときに一番目立つ場所なので、
-  // 単色の胴体にならないようここで色を割る (2026/08/06 追加: 背面がのっぺりする問題への対応)
-  const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.375, 0.365, 0.08, 10), jacketAlt);
-  yoke.position.y = 0.84; yoke.castShadow = true;
-  g.add(yoke);
+  // ジャケットの付帯パーツ(ヨーク・裾バンド・ジッパー・襟)は「服」を
+  // 装備しているときだけ足す。未装備なら上半身は裸のシルエットのままにする。
+  // (2026/08/06 追加: 服スロットが空のときは裸で表示する)
+  if (clothed) {
+    // 肩まわりの切り替え(濃色ヨーク) — 背面から見たときに一番目立つ場所なので、
+    // 単色の胴体にならないようここで色を割る (2026/08/06 追加: 背面がのっぺりする問題への対応)
+    const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.375, 0.365, 0.08, 10), jacketAlt);
+    yoke.position.y = 0.84; yoke.castShadow = true;
+    g.add(yoke);
 
-  // 裾の切り替え(濃色バンド)でジャケットに厚みを出す
-  const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.425, 0.44, 0.09, 10), jacketAlt);
-  hem.position.y = 0.4; hem.castShadow = true;
-  g.add(hem);
+    // 裾の切り替え(濃色バンド)でジャケットに厚みを出す
+    const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.425, 0.44, 0.09, 10), jacketAlt);
+    hem.position.y = 0.4; hem.castShadow = true;
+    g.add(hem);
 
-  // ベルト
+    // ジッパー(中央の縦ライン)
+    const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.42, 0.02), jacketAlt);
+    zipper.position.set(0, 0.62, 0.395);
+    g.add(zipper);
+
+    // 襟 (前後どちらから見ても途切れて見えないよう全周リングにする)
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.032, 6, 16), cuffMat);
+    collar.position.set(0, 0.87, 0);
+    collar.rotation.x = Math.PI / 2;
+    g.add(collar);
+  }
+
+  // ベルト (裸のときも下着代わりのウエストバンドとして残す。最低限の装いは維持する)
   const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.05, 10), beltMat);
   belt.position.y = 0.37;
   g.add(belt);
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.03), buckleMat);
-  buckle.position.set(0, 0.37, 0.43);
-  g.add(buckle);
+  if (clothed) {
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.03), buckleMat);
+    buckle.position.set(0, 0.37, 0.43);
+    g.add(buckle);
+  }
 
-  // ジッパー(中央の縦ライン)
-  const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.42, 0.02), jacketAlt);
-  zipper.position.set(0, 0.62, 0.395);
-  g.add(zipper);
-
-  // 襟 (前後どちらから見ても途切れて見えないよう全周リングにする)
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.032, 6, 16), cuffMat);
-  collar.position.set(0, 0.87, 0);
-  collar.rotation.x = Math.PI / 2;
-  g.add(collar);
-
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), jacket);
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), clothed ? jacket : skin);
   armL.position.set(-0.42, 0.66, 0); armL.rotation.z = 0.18; armL.castShadow = true;
   g.add(armL);
-  const cuffL = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
-  cuffL.position.set(0, -0.19, 0); cuffL.rotation.x = Math.PI / 2;
-  armL.add(cuffL);
+  if (clothed) {
+    const cuffL = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
+    cuffL.position.set(0, -0.19, 0); cuffL.rotation.x = Math.PI / 2;
+    armL.add(cuffL);
+  }
   const handL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
   handL.position.set(0, -0.24, 0); // 腕ローカル座標
   armL.add(handL);
@@ -356,12 +395,14 @@ function buildTrainerModel() {
   thumbL.position.set(0.09, 0.02, 0.05);
   handL.add(thumbL);
 
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), jacket);
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), clothed ? jacket : skin);
   armR.position.set(0.42, 0.66, 0); armR.rotation.z = -0.18; armR.castShadow = true;
   g.add(armR);
-  const cuffR = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
-  cuffR.position.set(0, -0.19, 0); cuffR.rotation.x = Math.PI / 2;
-  armR.add(cuffR);
+  if (clothed) {
+    const cuffR = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
+    cuffR.position.set(0, -0.19, 0); cuffR.rotation.x = Math.PI / 2;
+    armR.add(cuffR);
+  }
   const handR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
   handR.position.set(0, -0.24, 0); // 腕ローカル座標
   armR.add(handR);

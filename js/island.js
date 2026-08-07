@@ -172,7 +172,9 @@ islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟�
 islandScene.add(islandPort);
 
 // 島プレイヤー (広場を向いてスタート)
-const islandPlayer = buildTrainerModel();
+// 2026/08/06 修正: 「服」を装備していなければ裸で表示し、帽子・マフラーも反映する。
+const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'] });
+if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
 islandPlayer.scale.set(0.42, 0.42, 0.42);
 islandPlayer.position.set(0, 0, 3.6);
 islandPlayer.rotation.y = Math.PI;
@@ -2221,8 +2223,12 @@ function renderDexDetailContent(type, idx, showEvolved) {
   `;
 }
 
-/** 捕獲成功時、種族として初めての捕獲なら呼ばれる「新登録」演出 */
-function showDexNewRegistration(type) {
+/**
+ * 捕獲成功時、種族として初めての捕獲なら呼ばれる「新登録」演出。
+ * onClose を渡すと、閉じるボタンを押したタイミングで呼び出す
+ * (2026/08/06 追加: レベルアップ演出との表示順を制御するため)。
+ */
+function showDexNewRegistration(type, onClose) {
   const iconUrl = getMonsterTypeIconUrl(type, false);
   const elemColor = ELEMENT_COLORS[type.element] || '#888';
   const elemName  = ELEMENT_NAMES[type.element] || '';
@@ -2241,7 +2247,28 @@ function showDexNewRegistration(type) {
     ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
   `;
   if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
-  document.getElementById('dex-new-registration').style.display = 'flex';
+
+  const el = document.getElementById('dex-new-registration');
+  el.style.display = 'flex';
+  el._pendingOnClose = (typeof onClose === 'function') ? onClose : null;
+}
+
+/**
+ * pendingDexNewRegistrations に溜まった「新規登録」演出を1つずつ順番に表示し、
+ * すべて表示し終えたら onDone を呼ぶ (2026/08/06 追加)。
+ * 捕獲直後に即ポップアップしていたのをやめ、「戦闘が終わってから」
+ * かつ「レベルアップ演出より先に」1画面ずつ出すようにする (showPostBattlePopups 参照)。
+ */
+function showDexRegistrationQueueThen(onDone) {
+  const queue = (typeof pendingDexNewRegistrations !== 'undefined') ? pendingDexNewRegistrations.slice() : [];
+  if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
+
+  const showNext = () => {
+    if (!queue.length) { onDone(); return; }
+    const type = queue.shift();
+    showDexNewRegistration(type, showNext);
+  };
+  showNext();
 }
 
 const openDexBtn = document.getElementById('btn-open-dex');
@@ -2265,7 +2292,11 @@ if (dexDetailBackBtn) {
 const dexNewRegCloseBtn = document.getElementById('btn-dex-new-registration-close');
 if (dexNewRegCloseBtn) {
   dexNewRegCloseBtn.addEventListener('click', () => {
-    document.getElementById('dex-new-registration').style.display = 'none';
+    const el = document.getElementById('dex-new-registration');
+    el.style.display = 'none';
+    const cb = el._pendingOnClose;
+    el._pendingOnClose = null;
+    if (cb) cb();
   });
 }
 

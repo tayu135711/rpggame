@@ -305,6 +305,8 @@ function loadGame(showMsg = true) {
 
   updateCurrencyUI();
   updatePartyPanel();
+  // 2026/08/06 追加: 「服」の装備状態(裸⇔着用)をフィールド上のプレイヤーモデルにも反映する
+  if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
   if (showMsg) showToast('セーブデータを よみこみました！');
   return true;
 }

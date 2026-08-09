@@ -10,7 +10,8 @@
    - 壁時計での自動回復は廃止(island.jsのregenStaminaを無効化済み)
    - ボックスの子を「食べる」と、その子は消滅して胃袋が回復する
    - 食べる前に確認ダイアログを出す(「今日はもう表示しない」で以降スキップ可)
-   - 箱もからっぽ・胃袋もからっぽの時だけ、スイートポテトが非常食をくれる(1日1回)
+   - 箱もからっぽ・胃袋もからっぽの時だけ、スイートポテトが非常食をくれる
+     (2026/08/09修正: 現実カレンダーの1日1回ではなく、EMERGENCY_FOOD_COOLDOWN_MSごとの実時間クールダウン制)
 
    【食中毒システム】(仕様書「12_食中毒システム(理不尽版)」より、確定仕様)
    - 食べた瞬間に安全/食中毒を内部で確定させるが、結果はプレイヤーには見せない
@@ -336,20 +337,26 @@ window.foodPoisonRewardMult = 1;
 /* ---------------------------------------------------------
    非常食(スイートポテトの救済措置): ボックス・胃袋の両方が空の時だけ
 --------------------------------------------------------- */
+// 2026/08/09 修正: 「現実のカレンダー日付が変わるまで再取得不可」だと、日付境界を
+// またぐタイミング次第で「胃袋0・ボックス0・非常食も使用済み」から一切抜け出せない
+// 詰み事故が起こり得た。DAILY_EAT_LIMITのリセットと同じ考え方で、実時間クールダウン
+// (EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん)に統一する。
 function isEmergencyFoodAvailableToday() {
-  return localStorage.getItem('emergencyFoodDate') !== getTodayKey();
+  const lastAt = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
+  const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
+  return (Date.now() - lastAt) >= cooldown;
 }
 
 /**
  * 出発しようとしたが胃袋もボックスも空だった時に呼ぶ。
- * 1日1回だけ、スイートポテトが非常食をくれて胃袋を回復する。
+ * クールダウン(EMERGENCY_FOOD_COOLDOWN_MS)ごとに1回だけ、スイートポテトが非常食をくれて胃袋を回復する。
  * @returns {boolean} 非常食を渡した(=会話を表示した)ならtrue
  */
 function tryGrantEmergencyFood() {
   if (box.length > 0) return false; // ボックスに食べられる子がいるなら対象外
   if (!isEmergencyFoodAvailableToday()) return false;
 
-  localStorage.setItem('emergencyFoodDate', getTodayKey());
+  localStorage.setItem('emergencyFoodLastAt', String(Date.now()));
   if (typeof stamina !== 'undefined') {
     stamina = Math.min(MAX_STAMINA, stamina + EMERGENCY_FOOD_RESTORE);
   }
@@ -358,8 +365,8 @@ function tryGrantEmergencyFood() {
 
   const lines = [
     { name: 'スイートポテト', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
-    { name: 'スイートポテト', text: 'しょうがないなあ、今日のところは これ、非常食をあげる！' },
-    { name: 'スイートポテト', text: '……でも 毎日は あげられないから、次はちゃんと 食べ物を確保してね？' },
+    { name: 'スイートポテト', text: 'しょうがないなあ、今回は これ、非常食をあげる！' },
+    { name: 'スイートポテト', text: '……でも しょっちゅうは あげられないから、次はちゃんと 食べ物を確保してね？' },
   ];
   if (typeof showDialogue === 'function') {
     showDialogue(lines, () => showToast('非常食で 胃袋がすこし回復した！'));

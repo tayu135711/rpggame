@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    island.js — 島シーン・ガチャ・パーティ編成 UI
    依存: THREE, config.js, models.js, party.js
    読み込み順: config.js → models.js → maze-*.js → party.js → island.js
@@ -32,7 +32,7 @@ islandScene.add(islandSun);
 
 // 水面 (広場の外周を囲む)
 const water = new THREE.Mesh(
-  new THREE.CircleGeometry(26, 32),
+  new THREE.CircleGeometry(20, 32),
   new THREE.MeshStandardMaterial({ color: 0x3fa8e0, roughness: 1, transparent: true, opacity: 0.92 })
 );
 water.rotation.x = -Math.PI / 2;
@@ -41,7 +41,7 @@ islandScene.add(water);
 
 // 砂浜
 const sand = new THREE.Mesh(
-  new THREE.CylinderGeometry(14.2, 14.5, 0.3, 32),
+  new THREE.CylinderGeometry(12.0, 12.3, 0.3, 32),
   new THREE.MeshStandardMaterial({ color: 0xf0d89a, roughness: 1 })
 );
 sand.position.y = -0.16; // 表面がy=0になる高さ
@@ -49,7 +49,7 @@ islandScene.add(sand);
 
 // 草地
 const islandGrass = new THREE.Mesh(
-  new THREE.CylinderGeometry(13.4, 13.7, 0.28, 32),
+  new THREE.CylinderGeometry(11.2, 11.5, 0.28, 32),
   new THREE.MeshStandardMaterial({ color: 0x6bc96b, roughness: 1 })
 );
 islandGrass.position.y = -0.11; // 砂浜よりわずかに高くZファイティング回避
@@ -59,7 +59,7 @@ islandScene.add(islandGrass);
 // ※ 以前は草地の表面(y=0.03)とぴったり同じ高さでZファイティング(ちらつき)していたため、
 //    明確に浮かせて重なりを解消 (2026/07/25 修正)
 const islandPlaza = new THREE.Mesh(
-  new THREE.CylinderGeometry(6.6, 6.7, 0.06, 28),
+  new THREE.CylinderGeometry(5.5, 5.6, 0.06, 28),
   new THREE.MeshStandardMaterial({ color: 0xdcd0b4, roughness: 0.95 })
 );
 islandPlaza.position.y = 0.02;
@@ -71,14 +71,14 @@ islandScene.add(buildIslandFountain());
 // ガチャの建物 (向かって左。2026/07/27 修正: 大きすぎたので縮小)
 const islandShop = buildShopBuilding();
 islandShop.scale.set(0.72, 0.72, 0.72);
-islandShop.position.set(-6.5, 0, -2.6);
+islandShop.position.set(-4.8, 0, -2.2);
 islandShop.rotation.y = 0.35;
 islandScene.add(islandShop);
 
 // アイテムショップの建物 (向かって右。スイートポテトの店として復活させる)
 const islandHouse = buildHouseBuilding();
 islandHouse.scale.set(0.72, 0.72, 0.72);
-islandHouse.position.set(6.5, 0, -2.6);
+islandHouse.position.set(4.8, 0, -2.2);
 islandHouse.rotation.y = -0.35;
 islandScene.add(islandHouse);
 // ロック演出用に元のマテリアル色を保持しておく
@@ -96,7 +96,7 @@ islandHouse.traverse(child => {
 // 三角形の配置になり、左側だけ建物が密集して見える問題も解消される。
 const islandDiamondShop = buildDiamondShopBuilding();
 islandDiamondShop.scale.set(0.72, 0.72, 0.72);
-islandDiamondShop.position.set(0, 0, -6.6); // DIAMOND_SHOP_POSと同じ座標(宣言順の都合でリテラル指定。変更時は両方直すこと)
+islandDiamondShop.position.set(0, 0, -5.2); // DIAMOND_SHOP_POSと同じ座標(宣言順の都合でリテラル指定。変更時は両方直すこと)
 islandScene.add(islandDiamondShop);
 const islandDiamondShopOriginalColors = [];
 islandDiamondShop.traverse(child => {
@@ -138,14 +138,14 @@ function refreshItemShopLockVisual() {
 refreshItemShopLockVisual();
 
 // 街灯 (広場の四隅)
-[[-3.8, 3.4], [3.8, 3.4], [-3.8, -4.6], [3.8, -4.6]].forEach(([x, z]) => {
+[[-3.0, 2.6], [3.0, 2.6], [-3.0, -3.8], [3.0, -3.8]].forEach(([x, z]) => {
   const lamp = buildLamppost();
   lamp.position.set(x, 0, z);
   islandScene.add(lamp);
 });
 
 // ベンチ
-[[-2.6, 4.2, 0.15], [2.6, 4.2, -0.15]].forEach(([x, z, rot]) => {
+[[-2.0, 3.2, 0.15], [2.0, 3.2, -0.15]].forEach(([x, z, rot]) => {
   const bench = buildBench();
   bench.position.set(x, 0, z);
   bench.rotation.y = rot;
@@ -165,7 +165,7 @@ islandTreeSpots.forEach(([x, z]) => {
    港 (桟橋+船) — 2026/07/30 追加。ここに近づくとステージ選択画面へ。
 --------------------------------------------------------- */
 // 2026/07/31 修正: 「船を下側(南側)に設置してほしい」との要望で北東寄りから南側へ移動
-const PORT_POS = { x: 2.6, z: 12.0 };
+const PORT_POS = { x: 2.0, z: 9.0 };
 const islandPort = buildPortDock();
 islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
 islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
@@ -185,7 +185,7 @@ islandScene.add(islandPlayer);
 --------------------------------------------------------- */
 const takeoNPC = buildTakeoNPC();
 takeoNPC.scale.set(0.42, 0.42, 0.42);
-const TAKEO_POS = { x: -3.6, z: 7.2 };
+const TAKEO_POS = { x: -2.8, z: 5.5 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;
 islandScene.add(takeoNPC);
@@ -370,8 +370,8 @@ function buildFishingSpotMarker() {
 
 // 釣り桟橋 (2026/08/05 追加): これまで砂浜にマーカーが1つ浮いているだけだったのを、
 // 水面へ張り出す木製の桟橋+柵+木箱+ランタンのある「ちゃんとした釣り場」に作り替えた。
-const FISHING_DOCK_START = { x: -9.5, z: 8.5 }; // 砂浜側の付け根
-const FISHING_DOCK_END   = { x: -13.5, z: 12.0 }; // 水面に張り出す先端
+const FISHING_DOCK_START = { x: -6.5, z: 6.0 }; // 砂浜側の付け根
+const FISHING_DOCK_END   = { x: -9.5, z: 9.5 }; // 水面に張り出す先端
 {
   const dx = FISHING_DOCK_END.x - FISHING_DOCK_START.x;
   const dz = FISHING_DOCK_END.z - FISHING_DOCK_START.z;
@@ -564,11 +564,11 @@ if (typeof ResizeObserver !== 'undefined') {
 // 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
 const islandObstacles = [
   { x: 0,    z: 0,    r: 2.05 }, // 噴水
-  { x: -6.5, z: -2.6, r: 1.15 }, // ガチャの建物
-  { x: 6.5,  z: -2.6, r: 1.15 }, // どうぐやの建物
+  { x: -4.8, z: -2.2, r: 1.0 }, // ガチャの建物
+  { x: 4.8,  z: -2.2, r: 1.0 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
-  { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
+  { x: 0, z: -5.2, r: 0.9 }, // ダイヤショップの建物
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
   return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
@@ -790,9 +790,10 @@ const hudEl           = document.getElementById('hud');
 const partyPanelEl    = document.getElementById('party-panel');
 
 /* ---------------------------------------------------------
-   スタミナ制度 (2026/07/26 追加)
+   スタミナ制度 (2026/07/26 追加, 2026/08/01 胃袋システムへ移行)
    戦闘のたびに1消費し、0になると新しい戦闘に挑めなくなる。
-   島にもどると全回復するほか、時間経過でも少しずつ回復する。
+   2026/08/01以降: 壁時計での自動回復・島にもどるだけでの全回復は廃止。
+   回復手段は「ボックスの子を食べる」「非常食」のみ(下記 regenStamina は現在は no-op)。
 --------------------------------------------------------- */
 let stamina         = MAX_STAMINA;
 let lastStaminaTick = Date.now();
@@ -813,7 +814,11 @@ function consumeStamina(amount) {
   updateStaminaUI();
 }
 
-/** 島で休んで全回復する */
+/**
+ * 島で全回復する (現在はどこからも呼ばれていない未使用関数)
+ * 【注意】胃袋システム(11_胃袋システム item7)は「島に戻るだけで回復できてしまう」ことを
+ * 明示的に禁止する仕様なので、今後この関数を安易に呼び出し箇所に繋いでしまわないよう注意。
+ */
 function restoreStaminaFully() {
   stamina = MAX_STAMINA;
   lastStaminaTick = Date.now();
@@ -913,6 +918,8 @@ const STAGE_THEME_COLORS = {
   5: ['#b28cf0', '#6b3ab0'], // 海の精霊の修行の場
   6: ['#5ac8d8', '#2a7a94'], // 魚介のしま
   7: ['#e8623a', '#7a2010'], // 焼肉のしま
+  8: ['#e0a850', '#8a5a2e'], // パン屋さんの島
+  9: ['#8a5aa8', '#2a1830'], // カニロードの城
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
@@ -972,6 +979,8 @@ btnDepart.addEventListener('click', () => {
   else if (selectedStage.no === 5) setupStage5();
   else if (selectedStage.no === 6) setupStage6();
   else if (selectedStage.no === 7) setupStage7();
+  else if (selectedStage.no === 8) setupStage8();
+  else if (selectedStage.no === 9) setupStage9();
 });
 
 function openStageSelectScreen() {
@@ -1136,7 +1145,7 @@ if (openGachaBtnLegacy) openGachaBtnLegacy.addEventListener('click', openGachaMo
    (2026/07/27 変更: モーダルポップアップから専用の画面遷移に変更。
     新キャラ「スイートポテト」が売り子として立つ)
 --------------------------------------------------------- */
-const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
+const ITEM_SHOP_POS  = { x: 4.8, z: -2.2 };
 const POTION_PRICE   = 15;
 const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
 let itemShopCooldownUntil = 0;
@@ -1542,7 +1551,7 @@ window.updateSweetPotatoIdle = updateSweetPotatoIdle;
    ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
    イカ商人が、ダイヤ限定の特別なアイテムを2種類だけ売っている)
 --------------------------------------------------------- */
-const DIAMOND_SHOP_POS = { x: 0, z: -6.6 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
+const DIAMOND_SHOP_POS = { x: 0, z: -5.2 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
 let diamondShopCooldownUntil   = 0;
 let diamondShopConfirmOpen     = false;
 let diamondShopPromptAnswered  = false;
@@ -1858,8 +1867,8 @@ function renderBoxRoster() {
   const rooms = box.length > 0 ? box.map((f, index) => {
     const stars = f.rarity ? '★'.repeat(f.rarity) : '';
     const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(f) : '';
-    // 2026/08/02 追加: 「冷蔵庫に入れている間は劣化が止まっている」ことを実際に見て確認できるように、
-    // 鮮度対象の子にだけ保存中バッジを出す(見た目だけでなく機能していることの可視化)
+    // 2026/08/02 追加、2026/08/09 更新: 「冷蔵庫に入れている間は劣化がゆっくりになっている」ことを
+    // 実際に見て確認できるように、鮮度対象の子にだけ保存中バッジを出す(見た目だけでなく機能していることの可視化)
     const isFreshTarget = (typeof isFreshnessTarget === 'function') && isFreshnessTarget(f);
     const frozenBadge = isFreshTarget ? '<div style="font-size:6.5px; color:#2f8aa8; font-weight:800; line-height:1.3; margin-top:1px;">❄️保存中</div>' : '';
     return `
@@ -1883,7 +1892,7 @@ function renderBoxRoster() {
         <span class="display" style="font-size:13px; color:var(--plum);">🧊 なかまの れいぞうこ (${box.length}体)</span>
         <button class="btn" style="font-size:10px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
       </div>
-      <div style="font-size:9px; opacity:0.7; font-weight:700; margin-bottom:6px; color:#3d6b7a;">❄️ ここに入れている間は 鮮度が劣化しないよ</div>
+      <div style="font-size:9px; opacity:0.7; font-weight:700; margin-bottom:6px; color:#3d6b7a;">❄️ ここに入れている間は 鮮度の劣化がゆっくりになるよ</div>
       <div class="box-house-grid">
         ${rooms || '<div style="grid-column: span 5; text-align:center; padding:35px 0; font-size:11px; opacity:0.6; font-weight:700; color:#3d6b7a;">なにも 入っていないよ</div>'}
       </div>
@@ -2047,6 +2056,168 @@ window.actionEquip = function(fighterIdx, itemId) {
   }
   openEquipManager(fighterIdx);
 };
+
+let shrineQuizzes   = [];
+let shrineAnswers   = [];
+let shrineStageNo   = null;
+
+/** 門1つ分の豆知識を選ぶ（フォールバック用として残すか、未使用になるが安全のため維持） */
+function pickCorridorKnowledgeEntry(stageNo, gateIdx, usedTitles) {
+  const isMonsterGate = (gateIdx % 2 === 0);
+  let pool = isMonsterGate ? getStageMonsterKnowledgePool(stageNo) : [];
+  if (pool.length === 0) pool = (typeof getFoodSafetyKnowledgeEntries === 'function') ? getFoodSafetyKnowledgeEntries() : [];
+  if (pool.length === 0) return null;
+  const unused = pool.filter(e => !usedTitles.has(e.title));
+  const candidates = unused.length > 0 ? unused : pool;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+/**
+ * 3問のクイズを重複なしで生成して shrineQuizzes に格納する
+ */
+function initShrineQuizzes(stageNo) {
+  shrineStageNo = stageNo;
+  shrineAnswers = [];
+  const usedTitles = new Set();
+  shrineQuizzes = [];
+  if (typeof getRandomQuizQuestion === 'function') {
+    for (let i = 0; i < 3; i++) {
+      const q = getRandomQuizQuestion(usedTitles);
+      if (q) {
+        shrineQuizzes.push(q);
+        usedTitles.add(q.correctTitle);
+      }
+    }
+  }
+}
+window.initShrineQuizzes = initShrineQuizzes;
+
+/** 鳥居に近づいてクイズを開く */
+function openShrineQuiz(questionIdx) {
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true; // 他の入力をブロック
+  const quiz = shrineQuizzes[questionIdx];
+  if (!quiz) { finishShrineQuiz(); return; }
+
+  const modal    = document.getElementById('shrine-quiz-modal');
+  const titleEl  = document.getElementById('shrine-quiz-title');
+  const qEl      = document.getElementById('shrine-quiz-question');
+  const optsEl   = document.getElementById('shrine-quiz-options');
+  const resultEl = document.getElementById('shrine-quiz-result');
+  const nextBtn  = document.getElementById('btn-shrine-quiz-next');
+  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
+
+  const dots = ['〇', '〇', '〇'];
+  for (let i = 0; i < 3; i++) {
+    if (i < questionIdx) dots[i] = shrineAnswers[i] ? '🟢' : '🔴';
+    else if (i === questionIdx) dots[i] = '🟡';
+  }
+  gateNoEl.textContent = dots.join(' ');
+
+  titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
+  qEl.textContent      = quiz.question;
+  resultEl.style.display  = 'none';
+  nextBtn.style.display   = 'none';
+  optsEl.style.display    = 'grid';
+  optsEl.innerHTML = quiz.options.map((opt, i) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
+
+  optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const chosen = quiz.options[Number(btn.dataset.idx)];
+      optsEl.style.display = 'none';
+      resultEl.style.display = 'block';
+      nextBtn.style.display = 'inline-block';
+
+      const isCorrect = (chosen === quiz.correctAnswer);
+      shrineAnswers[questionIdx] = isCorrect;
+
+      if (isCorrect) {
+        resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(quiz.correctTitle)}</span>`;
+        if (typeof SFX !== 'undefined') SFX.levelUp();
+      } else {
+        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:11px;">${escapeHtml(quiz.correctTitle)}</span>`;
+        if (typeof SFX !== 'undefined') SFX.captureFail();
+      }
+    }, { once: true });
+  });
+
+  nextBtn.onclick = () => {
+    modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    if (questionIdx === 2) {
+      finishShrineQuiz();
+    } else {
+      if (typeof shrineGates !== 'undefined' && shrineGates[questionIdx]) {
+        shrineGates[questionIdx].answered = true;
+      }
+    }
+  };
+}
+window.openShrineQuiz = openShrineQuiz;
+
+function finishShrineQuiz() {
+  const correctCount = shrineAnswers.filter(Boolean).length;
+  // 統計用に記録
+  if (typeof clearedCorridors !== 'undefined') clearedCorridors.add(shrineStageNo);
+  if (typeof saveGame === 'function') saveGame(false);
+
+  if (correctCount === 3) {
+    if (typeof shineShrineHonden === 'function') shineShrineHonden();
+    showShrineResult(true, () => {
+      exitShrineArena();
+      if (typeof openGachaModal === 'function') openGachaModal();
+    }, null, correctCount);
+  } else {
+    const equip = createEquipItem(rollRarityCapped(2));
+    playerEquipInventory.push(equip);
+    updateCurrencyUI();
+    if (typeof saveGame === 'function') saveGame(false);
+    showShrineResult(false, () => {
+      exitShrineArena();
+    }, equip.name, correctCount);
+  }
+}
+window.finishShrineQuiz = finishShrineQuiz;
+
+function showShrineResult(isFullClear, onClose, equipName, correctCount) {
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  const modal = document.getElementById('shrine-result-modal');
+  const icon = document.getElementById('shrine-result-icon');
+  const title = document.getElementById('shrine-result-title');
+  const body = document.getElementById('shrine-result-body');
+  const closeBtn = document.getElementById('btn-shrine-result-close');
+
+  if (isFullClear) {
+    icon.textContent = '✨';
+    title.textContent = '全問正解！';
+    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>本殿への道が 開かれた！';
+    if (typeof SFX !== 'undefined') SFX.chest();
+  } else {
+    icon.textContent = '🎁';
+    title.textContent = `${correctCount}問 正解！`;
+    body.innerHTML = `たからばこを みつけた！<br>「${equipName}」を てにいれた！`;
+    if (typeof SFX !== 'undefined') SFX.chest();
+  }
+
+  modal.style.display = 'flex';
+  closeBtn.onclick = () => {
+    modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    if (onClose) onClose();
+  };
+}
+window.showShrineResult = showShrineResult;
+
+function exitShrineArena() {
+  shrineQuizzes = [];
+  shrineAnswers = [];
+  const el = document.getElementById('minimap-wrap');
+  if (el) el.style.display = '';
+  if (typeof reloadCurrentStage === 'function') reloadCurrentStage(shrineStageNo);
+}
+window.exitShrineArena = exitShrineArena;
 
 document.getElementById('btn-open-party').addEventListener('click', () => {
   renderPartyRoster();

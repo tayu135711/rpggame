@@ -95,6 +95,8 @@ function buildTakeoGuestFighter() {
  * ボックス (2026/07/24 追加)
  * パーティ上限(MAX_PARTY)を超えて捕獲した仲間や、任意に预けた仲間を保管する場所。
  * ボックス内の仲間はフィールド追従モデルを持たず、経験値も獲得しない。
+ * 2026/08/09 修正: 「冷蔵庫だから完全に劣化しない」ではなく、FRIDGE_DECAY_MULT倍の
+ * スロー劣化が進む(freshness.jsのtickFreshness参照)。完全停止ではない点に注意。
  */
 const box = [];
 
@@ -107,7 +109,8 @@ function moveToBox(fighter) {
   const idx = party.indexOf(fighter);
   if (idx === -1 || fighter.isTrainer) return false;
 
-  // 冷蔵庫(ボックス)に预ける瞬間に鮮度を確定させ、以後は経過時間を加算しない(=劣化停止)
+  // 冷蔵庫(ボックス)に预ける瞬間までのパーティ内劣化ぶんを確定させる。
+  // 2026/08/09 修正: 预けた後も止まるわけではなく、以後はFRIDGE_DECAY_MULT倍のスロー劣化に切り替わる
   if (typeof tickFreshness === 'function') tickFreshness(fighter);
 
   party.splice(idx, 1);
@@ -139,9 +142,12 @@ function moveToParty(fighter) {
   const idx = box.indexOf(fighter);
   if (idx === -1) return false;
 
+  // 冷蔵庫内でのスロー劣化ぶんを、パーティへ戻す直前に確定させる (2026/08/09 修正)
+  if (typeof tickFreshness === 'function') tickFreshness(fighter);
+
   box.splice(idx, 1);
   party.push(fighter);
-  // ボックスから呼び出した瞬間に鮮度タイマーを再開する(预けていた間は劣化していないため)
+  // パーティに戻した瞬間から通常速度(ステージ7ならさらに加速)の劣化が始まる
   if (typeof fighter.freshnessElapsedMs === 'number') fighter.lastFreshnessTick = Date.now();
   if (fighter.typeRef) addFieldFollower(fighter.typeRef);
 

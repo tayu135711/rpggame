@@ -2567,3 +2567,48 @@ html, body {
   .hpbar-label { font-size: 16px; }
   .btn.cmd.round { width: 58px; height: 58px; font-size: 10px; }
 }
+
+/* ========================================================
+   神社クイズ UI (学びの回廊 リニューアル版)
+======================================================== */
+#shrine-quiz-modal {
+  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 8000;
+  background: rgba(10, 10, 26, 0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #fff;
+}
+#shrine-quiz-box {
+  background: linear-gradient(160deg, #1f0d0d 0%, #1a0a0a 100%);
+  border: 2px solid #8b2020;
+  border-radius: 12px;
+  box-shadow: 0 0 32px rgba(192, 57, 43, 0.4);
+  padding: 24px;
+  max-width: 480px; width: 90%;
+  text-align: center;
+}
+#shrine-quiz-options {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+}
+#shrine-quiz-options .quiz-option-btn {
+  background: rgba(139, 32, 32, 0.3);
+  border: 1px solid #c0392b;
+  color: #f5deb3;
+  padding: 12px; font-size: 14px; border-radius: 8px; cursor: pointer;
+}
+#shrine-quiz-options .quiz-option-btn:hover {
+  background: rgba(192, 57, 43, 0.6);
+  box-shadow: 0 0 12px rgba(192, 57, 43, 0.8);
+}
+#shrine-result-modal {
+  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 8000;
+  background: rgba(10, 10, 26, 0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #fff;
+}
+#shrine-result-box {
+  background: linear-gradient(160deg, #1f0d0d 0%, #1a0a0a 100%);
+  border: 2px solid #8b2020; border-radius: 12px;
+  box-shadow: 0 0 32px rgba(192, 57, 43, 0.4);
+  padding: 24px; max-width: 400px; width: 90%; text-align: center;
+}
+

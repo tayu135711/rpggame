@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    main.js — メインシーン初期化・プレイヤー制御・メインループ
    依存: 全JSファイル
    読み込み順: config.js → models.js → maze-*.js → party.js → island.js → battle-*.js → main.js
@@ -267,6 +267,7 @@ function animate() {
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
+    if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の

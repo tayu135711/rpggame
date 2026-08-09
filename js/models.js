@@ -3856,6 +3856,512 @@ function buildLavaSteakKingEvolved(opts = {}) {
   return g;
 }
 
+/* ===========================================================
+   ステージ8(パン屋さんの島)専用モンスター (2026/08/06 追加)
+   雑魚5種+ボス1種。テーマは「パン」。きつね色〜黄金色主体の、
+   これまでにない柔らかい配色でシリーズにアクセントをつける。
+=========================================================== */
+
+/** くるくるクロワッサン (火属性) */
+function buildCroissantSwirl() {
+  const g = new THREE.Group();
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0xe0a850, flatShading: true, roughness: 0.75 });
+  // 三日月型(トーラスの一部)を少しひねって重ね、層になったクロワッサンを表現
+  const layers = [0, 0.08, 0.16];
+  layers.forEach((yOff, i) => {
+    const layer = new THREE.Mesh(new THREE.TorusGeometry(0.3 - i * 0.03, 0.13 - i * 0.01, 8, 14, Math.PI * 1.5), doughMat);
+    layer.rotation.x = Math.PI / 2;
+    layer.rotation.z = i * 0.4;
+    layer.position.y = 0.32 + yOff;
+    layer.castShadow = true;
+    g.add(layer);
+  });
+  // 焼き色の筋(層の切れ目)
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0x8a5220, flatShading: true, roughness: 0.5 });
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4;
+    const angle = t * Math.PI * 1.5;
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.16), lineMat);
+    line.position.set(Math.cos(angle) * 0.3, 0.5, Math.sin(angle) * 0.3);
+    line.rotation.y = angle;
+    g.add(line);
+  }
+  // 目・ほっぺ
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x3a2010 });
+  [-0.1, 0.14].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.position.set(ex, 0.42, 0.28);
+    g.add(eye);
+  });
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9070, transparent: true, opacity: 0.5 });
+  const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), blush);
+  cheek.position.set(0.02, 0.36, 0.29);
+  g.add(cheek);
+  return g;
+}
+function buildCroissantSwirlEvolved() {
+  const g = buildCroissantSwirl();
+  addAuraRing(g, 0xff8a2a, 0.02, 0.5);
+  return g;
+}
+
+/** メロンパンぼうや (光属性) */
+function buildMelonPanBoy() {
+  const g = new THREE.Group();
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0xf0d888, flatShading: true, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), doughMat);
+  body.position.y = 0.38;
+  body.castShadow = true;
+  g.add(body);
+  // クッキー生地の網目模様
+  const gridMat = new THREE.MeshStandardMaterial({ color: 0xc89a50, flatShading: true, roughness: 0.6 });
+  for (let i = -2; i <= 2; i++) {
+    const line1 = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.012, 4, 12, Math.PI * 0.7), gridMat);
+    line1.rotation.set(Math.PI / 2, 0, i * 0.35);
+    line1.position.y = 0.38;
+    g.add(line1);
+  }
+  // 目・ほっぺ(かわいい坊やの顔)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x3a2a10 });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.42, 0.32);
+    g.add(eye);
+  });
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.6 });
+  [-0.22, 0.22].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.05, 10), blush);
+    cheek.position.set(ex, 0.35, 0.3);
+    cheek.rotation.y = ex < 0 ? -0.6 : 0.6;
+    g.add(cheek);
+  });
+  return g;
+}
+function buildMelonPanBoyEvolved() {
+  const g = buildMelonPanBoy();
+  addAuraRing(g, 0xffe060, 0.02, 0.45);
+  return g;
+}
+
+/** あんぱん地蔵 (闇属性) */
+function buildAnpanJizo() {
+  const g = new THREE.Group();
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.75 });
+  // どっしり構えた丸型(お地蔵さんの座り姿をイメージし、少し縦につぶれた球)
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 12), doughMat);
+  body.scale.set(1, 0.85, 1);
+  body.position.y = 0.34;
+  body.castShadow = true;
+  g.add(body);
+  // へそのごま(黒ごま)
+  const sesameMat = new THREE.MeshBasicMaterial({ color: 0x1a1208 });
+  const sesame = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), sesameMat);
+  sesame.position.set(0, 0.58, 0.32);
+  g.add(sesame);
+  // 手を合わせているような小さな前脚(地蔵らしい静かな佇まい)
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.75 });
+  const arms = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), armMat);
+  arms.position.set(0, 0.22, 0.3);
+  g.add(arms);
+  // 目(伏し目がちで穏やかな表情)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0e05 });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.02), eyeMat);
+    eye.position.set(ex, 0.4, 0.35);
+    g.add(eye);
+  });
+  return g;
+}
+function buildAnpanJizoEvolved() {
+  const g = buildAnpanJizo();
+  addAuraRing(g, 0x8a3fe0, 0.02, 0.5);
+  return g;
+}
+
+/** くいしんぼうバゲット (自然属性) */
+function buildGluttonBaguette() {
+  const g = new THREE.Group();
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0xd8a858, flatShading: true, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.85, 10), doughMat);
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 0.4;
+  body.castShadow = true;
+  g.add(body);
+  // 丸めた先端
+  [-0.42, 0.42].forEach(x => {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), doughMat);
+    cap.position.set(x, 0.4, 0);
+    g.add(cap);
+  });
+  // クープ(斜めの切れ込み)
+  const cutMat = new THREE.MeshStandardMaterial({ color: 0x6a3a18, flatShading: true, roughness: 0.5 });
+  for (let i = -1; i <= 1; i++) {
+    const cut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.2), cutMat);
+    cut.position.set(i * 0.24, 0.52, 0);
+    cut.rotation.y = 0.5;
+    cut.rotation.x = -0.2;
+    g.add(cut);
+  }
+  // 大きく開けた口(食いしんぼう感)
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x4a1a10 });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), mouthMat);
+  mouth.scale.set(1, 0.8, 0.6);
+  mouth.position.set(0.35, 0.32, 0.1);
+  g.add(mouth);
+  // 目(ぎらぎら食い意地の張った目)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0e05 });
+  [0.28, 0.42].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.position.set(ex, 0.5, 0.1);
+    g.add(eye);
+  });
+  return g;
+}
+function buildGluttonBaguetteEvolved() {
+  const g = buildGluttonBaguette();
+  addAuraRing(g, 0x4a9c4a, 0.02, 0.55);
+  return g;
+}
+
+/** プレッツェルの騎士 (水属性) */
+function buildPretzelKnight() {
+  const g = new THREE.Group();
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0x8a5228, flatShading: true, roughness: 0.7 });
+  // プレッツェルの結び目を、2つの輪が交差する形で表現(鎧の胴体として使う)
+  const loopL = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.075, 8, 14), doughMat);
+  loopL.position.set(-0.13, 0.42, 0);
+  loopL.rotation.y = 0.5;
+  loopL.castShadow = true;
+  g.add(loopL);
+  const loopR = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.075, 8, 14), doughMat);
+  loopR.position.set(0.13, 0.42, 0);
+  loopR.rotation.y = -0.5;
+  loopR.castShadow = true;
+  g.add(loopR);
+  // 交差部分の結び目
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), doughMat);
+  knot.position.set(0, 0.6, 0.05);
+  g.add(knot);
+  // 岩塩の粒(鎧の装飾のように散らす)
+  const saltMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, flatShading: true, roughness: 0.3 });
+  for (let i = 0; i < 10; i++) {
+    const salt = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.025), saltMat);
+    const angle = Math.random() * Math.PI * 2;
+    const r = 0.15 + Math.random() * 0.15;
+    salt.position.set(Math.cos(angle) * r, 0.35 + Math.random() * 0.3, Math.sin(angle) * r * 0.6 + 0.1);
+    salt.rotation.set(Math.random(), Math.random(), Math.random());
+    g.add(salt);
+  }
+  // 目(結び目の上、騎士らしく凛々しい)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.06, 0.06].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.02, 3), eyeMat);
+    eye.position.set(ex, 0.62, 0.15);
+    eye.rotation.x = Math.PI / 2;
+    g.add(eye);
+  });
+  return g;
+}
+function buildPretzelKnightEvolved() {
+  const g = buildPretzelKnight();
+  addAuraRing(g, 0x3fa8ff, 0.02, 0.55);
+  return g;
+}
+
+/** 大あくびフランスパン将軍 (ステージ8ボス。火属性) */
+function buildYawningBaguetteGeneral(opts = {}) {
+  const g = new THREE.Group();
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0xc8944a, flatShading: true, roughness: 0.78 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.5, 12), doughMat);
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 0.65;
+  body.castShadow = true;
+  g.add(body);
+  [-0.75, 0.75].forEach(x => {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), doughMat);
+    cap.position.set(x, 0.65, 0);
+    g.add(cap);
+  });
+  // 編み込みのクープ模様
+  const cutMat = new THREE.MeshStandardMaterial({ color: 0x7a4a20, flatShading: true, roughness: 0.5 });
+  for (let i = -3; i <= 3; i++) {
+    const cut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.4), cutMat);
+    cut.position.set(i * 0.18, 0.94, 0);
+    cut.rotation.y = 0.5;
+    cut.rotation.x = -0.15;
+    g.add(cut);
+  }
+  // 肩章(将軍の格。クープ模様の房飾りをイメージ)
+  const epauletMat = new THREE.MeshStandardMaterial({ color: 0xffd85a, flatShading: true, roughness: 0.4 });
+  [-0.7, 0.7].forEach(x => {
+    const epaulet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), epauletMat);
+    epaulet.position.set(x, 0.94, 0);
+    g.add(epaulet);
+  });
+  // 大あくびの口(名前の通り、大きく開いた口)
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x3a1408 });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), mouthMat);
+  mouth.scale.set(1, 1.3, 0.7);
+  mouth.position.set(0.6, 0.55, 0.25);
+  g.add(mouth);
+  const tongueMat = new THREE.MeshStandardMaterial({ color: 0xd85a6a, flatShading: true });
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), tongueMat);
+  tongue.scale.set(1, 0.5, 0.8);
+  tongue.position.set(0.6, 0.42, 0.3);
+  g.add(tongue);
+  // 湯気
+  const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 });
+  for (let i = 0; i < 3; i++) {
+    const steam = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), steamMat);
+    steam.position.set(0.55 + i * 0.05, 0.85 + i * 0.08, 0.2);
+    g.add(steam);
+  }
+  // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする。あくび中でうっすら閉じ気味)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x5a3a18 : 0xffe030 });
+  [0.35, 0.5].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.02), eyeMat);
+    eye.position.set(ex, 0.85, 0.28);
+    g.add(eye);
+  });
+  return g;
+}
+function buildYawningBaguetteGeneralEvolved(opts = {}) {
+  const g = buildYawningBaguetteGeneral(opts);
+  addAuraRing(g, 0xffa030, 0.02, 1.2);
+  return g;
+}
+
+/* ===========================================================
+   ステージ9(カニロードの城)専用モンスター (2026/08/06 追加)
+   食べ物テーマから離れ、城・玉座の重々しい雰囲気に合わせて
+   甲冑をまとった衛兵風のデザインにしている。ゲート連続の
+   ボスラッシュ構成(カニ衛兵隊長×3→タケオ→カニロード)。
+=========================================================== */
+
+/** カニ衛兵隊長・壱 (闇属性、盾のような大きなハサミを構える) */
+function buildCrabGuardOne() {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x3a2848, flatShading: true, roughness: 0.6 });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), shellMat);
+  shell.rotation.x = Math.PI;
+  shell.position.y = 0.68;
+  shell.castShadow = true;
+  g.add(shell);
+  // 甲冑の縁取り
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x8a6a2a, flatShading: true, metalness: 0.3, roughness: 0.4 });
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 6, 16), trimMat);
+  trim.rotation.x = Math.PI / 2;
+  trim.position.y = 0.42;
+  g.add(trim);
+  // 盾のようなハサミ(左)
+  const shieldClawMat = new THREE.MeshStandardMaterial({ color: 0x5a3868, flatShading: true, roughness: 0.5 });
+  const shieldClaw = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.1, 8, 1, false, 0, Math.PI * 1.4), shieldClawMat);
+  shieldClaw.rotation.x = Math.PI / 2;
+  shieldClaw.position.set(-0.55, 0.55, 0.15);
+  shieldClaw.rotation.z = 0.3;
+  g.add(shieldClaw);
+  // 槍のようなハサミ(右)
+  const spearClaw = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.55, 6), shieldClawMat);
+  spearClaw.position.set(0.5, 0.6, 0.25);
+  spearClaw.rotation.z = -0.6;
+  g.add(spearClaw);
+  // 脚
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x2a1c38, flatShading: true });
+  for (let i = 0; i < 4; i++) {
+    const side = i < 2 ? -1 : 1;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 5), legMat);
+    leg.position.set(side * 0.4, 0.28, (i % 2 === 0 ? -0.15 : 0.15));
+    leg.rotation.z = side * 0.6;
+    g.add(leg);
+  }
+  // 目(闇属性らしく、赤く鋭い)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3040 });
+  [-0.12, 0.12].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(ex, 0.72, 0.42);
+    g.add(eye);
+  });
+  return g;
+}
+function buildCrabGuardOneEvolved() {
+  const g = buildCrabGuardOne();
+  addAuraRing(g, 0x8a3fe0, 0.02, 0.5);
+  return g;
+}
+
+/** カニ衛兵隊長・弐 (水属性、双子の槍ハサミ) */
+function buildCrabGuardTwo() {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5a, flatShading: true, roughness: 0.55 });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), shellMat);
+  shell.rotation.x = Math.PI;
+  shell.position.y = 0.68;
+  shell.castShadow = true;
+  g.add(shell);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x8a6a2a, flatShading: true, metalness: 0.3, roughness: 0.4 });
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 6, 16), trimMat);
+  trim.rotation.x = Math.PI / 2;
+  trim.position.y = 0.42;
+  g.add(trim);
+  // 双子の槍ハサミ
+  const clawMat = new THREE.MeshStandardMaterial({ color: 0x2a5a88, flatShading: true, roughness: 0.5 });
+  [-0.55, 0.55].forEach(x => {
+    const spear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.6, 6), clawMat);
+    spear.position.set(x, 0.62, 0.28);
+    spear.rotation.z = x < 0 ? 0.5 : -0.5;
+    g.add(spear);
+  });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x142a44, flatShading: true });
+  for (let i = 0; i < 4; i++) {
+    const side = i < 2 ? -1 : 1;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 5), legMat);
+    leg.position.set(side * 0.4, 0.28, (i % 2 === 0 ? -0.15 : 0.15));
+    leg.rotation.z = side * 0.6;
+    g.add(leg);
+  }
+  // 目(水属性らしく、静かな青)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x50c8ff });
+  [-0.12, 0.12].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(ex, 0.72, 0.42);
+    g.add(eye);
+  });
+  return g;
+}
+function buildCrabGuardTwoEvolved() {
+  const g = buildCrabGuardTwo();
+  addAuraRing(g, 0x3fa8ff, 0.02, 0.5);
+  return g;
+}
+
+/** カニ衛兵隊長・参 (自然属性、背中に旗指物を掲げる伝令兼衛兵) */
+function buildCrabGuardThree() {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x1e4a2c, flatShading: true, roughness: 0.6 });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), shellMat);
+  shell.rotation.x = Math.PI;
+  shell.position.y = 0.68;
+  shell.castShadow = true;
+  g.add(shell);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x8a6a2a, flatShading: true, metalness: 0.3, roughness: 0.4 });
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 6, 16), trimMat);
+  trim.rotation.x = Math.PI / 2;
+  trim.position.y = 0.42;
+  g.add(trim);
+  // 旗指物(背中の柱+旗布)
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x4a3018, flatShading: true });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 6), poleMat);
+  pole.position.set(0, 1.0, -0.2);
+  g.add(pole);
+  const flagMat = new THREE.MeshStandardMaterial({ color: 0x2a7a3a, flatShading: true, side: THREE.DoubleSide });
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.4), flagMat);
+  flag.position.set(0.16, 1.12, -0.2);
+  g.add(flag);
+  // 通常のハサミ
+  const clawMat = new THREE.MeshStandardMaterial({ color: 0x2a5a3a, flatShading: true, roughness: 0.5 });
+  [-0.5, 0.5].forEach(x => {
+    const claw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), clawMat);
+    claw.position.set(x, 0.55, 0.3);
+    g.add(claw);
+  });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x143a20, flatShading: true });
+  for (let i = 0; i < 4; i++) {
+    const side = i < 2 ? -1 : 1;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 5), legMat);
+    leg.position.set(side * 0.4, 0.28, (i % 2 === 0 ? -0.15 : 0.15));
+    leg.rotation.z = side * 0.6;
+    g.add(leg);
+  }
+  // 目(自然属性らしく、穏やかな黄緑)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xa0e050 });
+  [-0.12, 0.12].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(ex, 0.72, 0.42);
+    g.add(eye);
+  });
+  return g;
+}
+function buildCrabGuardThreeEvolved() {
+  const g = buildCrabGuardThree();
+  addAuraRing(g, 0x4a9c4a, 0.02, 0.5);
+  return g;
+}
+
+/** カニロード (ステージ9ボス。闇属性。城の玉座に君臨する王) */
+function buildCrabLord(opts = {}) {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x4a1030, flatShading: true, roughness: 0.55 });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.82, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), shellMat);
+  shell.rotation.x = Math.PI;
+  shell.position.y = 0.98;
+  shell.castShadow = true;
+  g.add(shell);
+  // 甲羅の金の縁取り(王らしい豪華さ)
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.4, roughness: 0.3 });
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.05, 8, 20), goldMat);
+  trim.rotation.x = Math.PI / 2;
+  trim.position.y = 0.58;
+  g.add(trim);
+  // マント(背後に垂れる布)
+  const capeMat = new THREE.MeshStandardMaterial({ color: 0x2a0a1a, flatShading: true, side: THREE.DoubleSide });
+  const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), capeMat);
+  cape.position.set(0, 0.5, -0.5);
+  cape.rotation.x = 0.25;
+  g.add(cape);
+  // 王冠
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.4, roughness: 0.3 });
+  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.16, 10), crownMat);
+  crownBase.position.y = 1.5;
+  g.add(crownBase);
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 5), crownMat);
+    spike.position.set(Math.cos(angle) * 0.3, 1.68, Math.sin(angle) * 0.3);
+    g.add(spike);
+  }
+  // 巨大な両ハサミ
+  const clawMat = new THREE.MeshStandardMaterial({ color: 0x6a1838, flatShading: true, roughness: 0.5 });
+  [-0.9, 0.9].forEach(x => {
+    const claw = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), clawMat);
+    claw.position.set(x, 0.85, 0.3);
+    claw.scale.set(1.2, 0.8, 1);
+    g.add(claw);
+    const pincer = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.4, 6), clawMat);
+    pincer.position.set(x * 1.15, 0.85, 0.65);
+    pincer.rotation.x = Math.PI / 2;
+    g.add(pincer);
+  });
+  // 脚(太く重厚に)
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x3a0c22, flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const side = i < 3 ? -1 : 1;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.6, 6), legMat);
+    leg.position.set(side * 0.62, 0.35, (i % 3 - 1) * 0.28);
+    leg.rotation.z = side * 0.55;
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x4a1830 : 0xff2040 });
+  [-0.2, 0.2].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeMat);
+    eye.position.set(ex, 1.05, 0.58);
+    g.add(eye);
+    const hl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    hl.position.set(ex + 0.028, 1.08, 0.62);
+    g.add(hl);
+  });
+  return g;
+}
+function buildCrabLordEvolved(opts = {}) {
+  const g = buildCrabLord(opts);
+  addAuraRing(g, 0xff2040, 0.02, 1.3);
+  return g;
+}
+
 const ENEMY_TYPES = [
   { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
 
@@ -3954,4 +4460,36 @@ const ENEMY_TYPES = [
   { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, atk: 30, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, moveName: 'ようがんフレア',
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
+  // 2026/08/06 追加: ステージ8(パン屋さんの島)専用モンスター。テーマは「パン」
+  { name: 'くるくるクロワッサン', color: 0xe0a850, build: buildCroissantSwirl, baseHp: 130, atk: 22, catchMod: 1.0, element: 'fire',
+    fleeResistance: 0.32, moveName: 'バターしぶき',
+    evolvedName: '発酵バターくるくるクロワッサン', evolvedBuild: buildCroissantSwirlEvolved },
+  { name: 'メロンパンぼうや',     color: 0xf0d888, build: buildMelonPanBoy,   baseHp: 122, atk: 21, catchMod: 1.1, element: 'light',
+    fleeResistance: 0.36, moveName: 'さくさくクラッシュ',
+    evolvedName: 'ジャンボメロンパンぼうや',     evolvedBuild: buildMelonPanBoyEvolved },
+  { name: 'あんぱん地蔵',         color: 0x8a5a2e, build: buildAnpanJizo,     baseHp: 140, atk: 20, catchMod: 0.9, element: 'dark',
+    fleeResistance: 0.6, moveName: 'しずかなる怒り',
+    evolvedName: '大あんぱん地蔵',               evolvedBuild: buildAnpanJizoEvolved },
+  { name: 'くいしんぼうバゲット', color: 0xd8a858, build: buildGluttonBaguette, baseHp: 124, atk: 23, catchMod: 1.0, element: 'nature',
+    fleeResistance: 0.34, moveName: 'ばくばくバイト',
+    evolvedName: '大食いくいしんぼうバゲット',   evolvedBuild: buildGluttonBaguetteEvolved },
+  { name: 'プレッツェルの騎士',   color: 0x8a5228, build: buildPretzelKnight, baseHp: 132, atk: 22, catchMod: 0.95, element: 'water',
+    fleeResistance: 0.4, moveName: 'ソルティランス',
+    evolvedName: '岩塩の聖騎士プレッツェル',     evolvedBuild: buildPretzelKnightEvolved },
+  { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, atk: 31, catchMod: 0.45, element: 'fire',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'だいばくはつあくび',
+    evolvedName: '目覚めのフランスパン将軍',     evolvedBuild: buildYawningBaguetteGeneralEvolved },
+  // 2026/08/06 追加: ステージ9(カニロードの城)専用モンスター。ゲート連続のボスラッシュ構成
+  { name: 'カニ衛兵隊長・壱', color: 0x3a2848, build: buildCrabGuardOne, baseHp: 220, atk: 28, catchMod: 0.6, element: 'dark',
+    fleeResistance: 0.7, moveName: 'シールドプレス',
+    evolvedName: '精鋭カニ衛兵隊長・壱',   evolvedBuild: buildCrabGuardOneEvolved },
+  { name: 'カニ衛兵隊長・弐', color: 0x1e3a5a, build: buildCrabGuardTwo, baseHp: 215, atk: 29, catchMod: 0.6, element: 'water',
+    fleeResistance: 0.7, moveName: 'ダブルスピア',
+    evolvedName: '精鋭カニ衛兵隊長・弐',   evolvedBuild: buildCrabGuardTwoEvolved },
+  { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, atk: 27, catchMod: 0.6, element: 'nature',
+    fleeResistance: 0.7, moveName: 'ぐんきしんげき',
+    evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
+  { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, atk: 34, catchMod: 0.35, element: 'dark',
+    fleeResistance: 0.95, bodySlam: true, moveName: 'おうごんのハサミ',
+    evolvedName: '真紅のカニロード',       evolvedBuild: buildCrabLordEvolved },
 ];

@@ -222,21 +222,43 @@ function loadGame(showMsg = true) {
   });
   fieldPartyModels.length = 0;
 
+  // 2026/08/09 追加: 「アプリを閉じていた間」の現実時間も鮮度に反映する。
+  // ただし長時間放置による事故(起動したら全滅していた等)を避けるため OFFLINE_DECAY_CAP_MS で頭打ちにする。
+  // savedAt が無い旧セーブは 0 扱い(=オフライン劣化なし)にフォールバックする。
+  const loadNow = Date.now();
+  const savedAt = (typeof data.savedAt === 'number') ? data.savedAt : loadNow;
+  const offlineRawMs = Math.max(0, loadNow - savedAt);
+  const offlineCappedMs = Math.min(offlineRawMs, (typeof OFFLINE_DECAY_CAP_MS === 'number') ? OFFLINE_DECAY_CAP_MS : offlineRawMs);
+
+  // オフライン中は「パーティにいたなら通常速度」「ボックスにいたならFRIDGE_DECAY_MULT倍」で
+  // 劣化させたかった、という体で反映する(パーティ/ボックスどちら行きかが確定してから加算する)
+  const applyOfflineDecay = (f, wasInParty) => {
+    if (!f || (typeof isFreshnessTarget === 'function' && !isFreshnessTarget(f))) return;
+    const mult = wasInParty ? 1 : ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0);
+    f.freshnessElapsedMs = (typeof f.freshnessElapsedMs === 'number' ? f.freshnessElapsedMs : 0) + offlineCappedMs * mult;
+    f.lastFreshnessTick = loadNow;
+  };
+
   (data.party || []).forEach(d => {
     const f = deserializeMonster(d, findEquip);
     if (f) {
       if (party.length < MAX_PARTY) {
+        applyOfflineDecay(f, true);
         party.push(f);
         if (typeof addFieldFollower === 'function') addFieldFollower(f.typeRef);
       } else {
         // 上限変更前のセーブデータも、余剰分はボックスへ保管する。
+        applyOfflineDecay(f, false);
         box.push(f);
       }
     }
   });
   (data.box || []).forEach(d => {
     const f = deserializeMonster(d, findEquip);
-    if (f) box.push(f);
+    if (f) {
+      applyOfflineDecay(f, false);
+      box.push(f);
+    }
   });
 
   // --- ステージ解放状況 ---

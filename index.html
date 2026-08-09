@@ -389,11 +389,28 @@
 </div>
 
 <!-- ========================================================
-     学びの回廊 (2026/08/04 追加。16シート参照)
+     学びの回廊 神社クイズ (リニューアル版)
 ======================================================== -->
-<div id="corridor-modal">
-  <div id="corridor-box" class="tag-panel">
-    <div id="corridor-content"></div>
+<div id="shrine-quiz-modal" style="display:none;" role="dialog">
+  <div id="shrine-quiz-box" class="tag-panel">
+    <div id="shrine-quiz-header">
+      <div id="shrine-quiz-gate-no" style="font-size:12px; opacity:0.8;">🔴 🔴 🔴</div>
+      <div id="shrine-quiz-torii" style="font-size:32px; margin: 8px 0;">⛩️</div>
+      <div id="shrine-quiz-title" class="modal-title display">まなびの 鳥居</div>
+    </div>
+    <div id="shrine-quiz-question" style="margin-bottom:16px;"></div>
+    <div id="shrine-quiz-options"></div>
+    <div id="shrine-quiz-result" style="display:none; margin-top:12px; font-weight:bold;"></div>
+    <button class="btn" id="btn-shrine-quiz-next" style="display:none; margin-top:16px;">つぎへ</button>
+  </div>
+</div>
+
+<div id="shrine-result-modal" style="display:none;" role="dialog">
+  <div id="shrine-result-box" class="tag-panel">
+    <div id="shrine-result-icon" style="font-size:48px;"></div>
+    <div id="shrine-result-title" class="modal-title display"></div>
+    <div id="shrine-result-body" style="margin: 16px 0;"></div>
+    <button class="btn" id="btn-shrine-result-close">もどる</button>
   </div>
 </div>
 

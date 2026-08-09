@@ -334,12 +334,15 @@ function getFoodSafetyKnowledgeEntries() {
  * 既存の豆知識バンクのcontentを問題文として見せ、targetを4択で当ててもらう。
  * 新しいクイズ専用データを別途用意しなくても、既存の豆知識バンクだけで成立する。
  */
-function getRandomQuizQuestion() {
+function getRandomQuizQuestion(excludeTitles = null) {
   const pool = KNOWLEDGE_BANK.filter(e => e.target && e.content);
-  if (pool.length < 4) return null;
+  const filteredPool = excludeTitles && excludeTitles.size > 0
+    ? pool.filter(e => !excludeTitles.has(e.title))
+    : pool;
+  if (filteredPool.length < 4) return null;
 
-  const correct = pool[Math.floor(Math.random() * pool.length)];
-  const otherTargets = [...new Set(pool.filter(e => e.target !== correct.target).map(e => e.target))];
+  const correct = filteredPool[Math.floor(Math.random() * filteredPool.length)];
+  const otherTargets = [...new Set(filteredPool.filter(e => e.target !== correct.target).map(e => e.target))];
   // シャッフルして先頭3つをまちがい選択肢にする
   for (let i = otherTargets.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

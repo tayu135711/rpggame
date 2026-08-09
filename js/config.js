@@ -24,7 +24,7 @@ const FLEE_PUSHBACK_DIST   = 3.5;  // にげる成功時、その敵をプレイ
 let   encounterGraceUntil  = 0;    // performance.now()がこの値を超えるまでエンカウント無効
 
 /* ---- 島 ---- */
-const ISLAND_RADIUS       = 11.0;
+const ISLAND_RADIUS       = 8.5;
 const ISLAND_PLAYER_SPEED = 5.0;
 
 /* ---- パーティ ---- */
@@ -407,6 +407,7 @@ const BGM_PATHS = {
   stage7:     'audio/desert.mp3',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
   boss7:      'audio/dragon_stage.mp3',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
+  shrine:     'audio/boss2_wagashi.mp3', // 学びの回廊: 神社用BGM
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)

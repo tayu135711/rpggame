@@ -5,7 +5,8 @@
 
    仕様まとめ (仕様書「8_鮮度システム」「9_食材別鮮度表」より):
    - 仲間モンスターは捕獲した瞬間から劣化がはじまる (freshnessElapsedMs = 0)
-   - パーティ在籍中だけ壁時計時間で劣化が進む。ボックス(冷蔵庫)预け中は完全停止する
+   - パーティ在籍中は壁時計時間でそのまま劣化が進む。ボックス(冷蔵庫)预け中は
+     完全停止ではなく FRIDGE_DECAY_MULT 倍のスロー劣化になる (2026/08/09 修正)
    - bestBeforeMs を超えると「賞味期限切れ」(EXPIRED)、useByMs を超えると「消費期限切れ」(SPOILED)
    - トレーナー本体・ゲストNPC(タケオ)には適用しない(typeRefがFRESHNESS_TABLEに無いので自動的に対象外)
 ========================================================= */
@@ -29,36 +30,41 @@ function initFreshness(fighter) {
 
 /**
  * 経過した壁時計時間ぶんだけ freshnessElapsedMs を進める。
- * パーティ在籍中のfighterに対してのみ呼ぶこと(ボックス中は呼ばない=停止)。
- */
-/**
- * 経過した壁時計時間ぶんだけ freshnessElapsedMs を進める。
- * 【重要】パーティ在籍中のみ進行させる。ボックス(冷蔵庫)预け中は完全停止する仕様
- * (8_鮮度システム item2)のため、party配列に実際に入っているかをここで確認する。
- * lastFreshnessTickは、ボックス中でも「次にパーティへ戻した瞬間からまた劣化が始まる」
- * ように、呼ばれるたびに常に現在時刻へ更新しておく(=経過時間を溜め込ませない)。
+ * 【2026/08/09 修正】「ボックス(冷蔵庫)预け中は完全停止」だった仕様を、
+ * 「冷蔵庫の中でも現実は少しずつ傷む」に合わせて FRIDGE_DECAY_MULT 倍のスロー劣化へ変更。
+ * これにより「とりあえず全部冷蔵庫に避難させればノーリスク」という抜け道を弱めつつ、
+ * パーティ在籍中(通常速度、ステージ7では加速)との差は保っている。
+ * lastFreshnessTickは、呼ばれるたびに常に現在時刻へ更新しておく(=経過時間を溜め込ませない)。
  */
 function tickFreshness(fighter) {
   if (!isFreshnessTarget(fighter)) return;
   if (typeof fighter.freshnessElapsedMs !== 'number') initFreshness(fighter);
   const now = Date.now();
   const last = fighter.lastFreshnessTick || now;
+  const elapsed = Math.max(0, now - last);
+
   const inParty = (typeof party !== 'undefined') && party.indexOf(fighter) !== -1;
+  const inBox   = (typeof box   !== 'undefined') && box.indexOf(fighter)   !== -1;
+
+  let mult = 0; // パーティにもボックスにもいない(戦闘中の一時ゲスト等)場合は進めない
   if (inParty) {
-    const elapsed = Math.max(0, now - last);
     // 2026/08/05 追加: ステージ7(焼肉の島)は溶岩グリルの熱で「真夏の暑さ」状態になっており、
     // その最中(島に戻っていない間)だけ鮮度劣化がSTAGE7_HEAT_DECAY_MULT倍で進む
     const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
     const inStage7Heat = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
-    const heatMult = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
-    fighter.freshnessElapsedMs += elapsed * heatMult;
+    mult = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
+  } else if (inBox) {
+    mult = (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
   }
+
+  fighter.freshnessElapsedMs += elapsed * mult;
   fighter.lastFreshnessTick = now;
 }
 
-/** パーティ全員ぶんの鮮度をまとめて進める(スタミナのregenStaminaと同じタイミングで呼べばOK) */
+/** パーティ・ボックス全員ぶんの鮮度をまとめて進める(スタミナのregenStaminaと同じタイミングで呼べばOK) */
 function tickAllFreshness() {
   party.forEach(tickFreshness);
+  if (typeof box !== 'undefined') box.forEach(tickFreshness);
 }
 
 /**

@@ -355,8 +355,9 @@ function actuallyStartBattle(enemy) {
   if (skillBurstEl)  skillBurstEl.classList.remove('show');
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
 
-  // ステージ4のボス戦だけ、タケオが一時的にゲスト参戦する (2026/07/28 追加)
-  if (enemy.isBoss && currentStageNo === 4 && typeof buildTakeoGuestFighter === 'function') {
+  // ステージ4・9のボス戦だけ、タケオが一時的にゲスト参戦する
+  // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)
+  if (enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && typeof buildTakeoGuestFighter === 'function') {
     takeoGuestActive = true;
     takeoFighter = buildTakeoGuestFighter();
   } else {
@@ -583,6 +584,13 @@ function showPostBattlePopups(onDone) {
   const afterBattleEnds = () => {
     onDone(); // 戦闘画面を閉じてフィールド/島に戻す
     if (typeof showDexRegistrationQueueThen === 'function') showDexRegistrationQueueThen(() => {});
+    // 2026/08/06 追加: ステージ9のような「小さな決戦アリーナ」で、通常戦(isBoss:false)の
+    // 勝利後に次のゲートを出す等の処理をしたい場合の汎用フック。普段はnullなので何も起きない。
+    if (typeof window.onArenaEnemyCleared === 'function') {
+      const cb = window.onArenaEnemyCleared;
+      window.onArenaEnemyCleared = null;
+      cb();
+    }
   };
   showLevelUpResultsIfAny(afterBattleEnds);
 }

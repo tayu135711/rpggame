@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    maze-generate.js — 迷路: 生成アルゴリズム・壁・宝箱・回復地点・敵スポーン・後片付け
    (旧 maze.js を分割 / 2026/08/03 リファクタ)
    内容: 再帰バックトラッカーによる迷路生成, 壁セグメント/当たり判定,
@@ -365,6 +365,30 @@ function setupBossArena() {
     sun.intensity  = 0.5;
     wallMat.color.setHex(0x2a1008);
     mazeFloorMat.color.setHex(0x1c0a06);
+  } else if (currentStageNo === 8) {
+    // 大あくびフランスパン将軍(ステージ8ボス)は焼きたてのオーブンの中のイメージなので、
+    // これまでのステージより明るく、きつね色にあたたかい配色にする (2026/08/06 追加)
+    if (typeof setBakeryAtmosphere === 'function') setBakeryAtmosphere();
+    scene.fog.color.setHex(0x4a3018);
+    scene.fog.near = 7;
+    scene.fog.far  = 26;
+    scene.background.setHex(0x3a2410);
+    hemi.intensity = 0.75;
+    sun.intensity  = 0.55;
+    wallMat.color.setHex(0x5a3e20);
+    mazeFloorMat.color.setHex(0x3a2814);
+  } else if (currentStageNo === 9) {
+    // カニロード(ステージ9ボス)は玉座の間のイメージなので、石造りの重厚な
+    // 配色にする(食べ物テーマから離れた唯一のステージ。2026/08/06 追加)
+    if (typeof setCastleAtmosphere === 'function') setCastleAtmosphere();
+    scene.fog.color.setHex(0x201828);
+    scene.fog.near = 6;
+    scene.fog.far  = 24;
+    scene.background.setHex(0x140e18);
+    hemi.intensity = 0.45;
+    sun.intensity  = 0.25;
+    wallMat.color.setHex(0x4a4854);
+    mazeFloorMat.color.setHex(0x3a1420);
   } else {
     setDungeonAtmosphere();
     wallMat.color.setHex(0x241a24);
@@ -490,20 +514,22 @@ function buildCorridorEntranceMarker() {
 
 /** 迷路内に「学びの回廊」の入口を1つ設置する */
 function spawnCorridorEntrance(x, z, stageNo) {
-  const marker = buildCorridorEntranceMarker();
-  marker.position.x = x;
-  marker.position.z = z;
-  scene.add(marker);
-  corridorEntrances.push({ mesh: marker, stageNo, spawnY: marker.position.y });
+  const torii = typeof buildShrineTorii === 'function' ? buildShrineTorii(0xe74c3c) : buildCorridorEntranceMarker();
+  torii.position.x = x;
+  torii.position.z = z;
+  if (typeof buildShrineTorii === 'function') {
+    torii.position.y = 0;
+    torii.scale.set(0.6, 0.6, 0.6);
+  } else {
+    torii.position.y = 1.3;
+  }
+  scene.add(torii);
+  corridorEntrances.push({ mesh: torii, stageNo, spawnY: torii.position.y });
 }
 
 /** 入口のふわふわアニメーション(毎フレーム呼び出す) */
 function updateCorridorEntrances() {
   if (corridorEntrances.length === 0) return;
-  const t0 = performance.now() / 1000;
-  corridorEntrances.forEach(c => {
-    c.mesh.position.y = c.spawnY + Math.sin(t0 * 1.4) * 0.12;
-  });
 }
 
 let corridorInteractKeyWasDown = false;
@@ -679,6 +705,43 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
   });
 }
 
+/**
+ * タケオを「敵」として配置する (2026/08/06 追加: ステージ9・ゲート4専用)。
+ * ENEMY_TYPESに属さない特別な出現なので、spawnEnemy()とは別に用意している。
+ * つかまえることはできない(uncatchable)。
+ */
+function spawnTakeoEnemy(x, z) {
+  const takeoType = {
+    name: 'タケオ',
+    color: 0x2f6fd0,
+    build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel,
+    baseHp: 260, atk: 27, catchMod: 0, element: 'light',
+    uncatchable: true, fleeResistance: 1,
+    moveName: 'せいなるひかり',
+  };
+  const mesh = takeoType.build();
+  mesh.scale.set(1.3, 1.3, 1.3);
+  mesh.position.set(x, 0, z);
+  scene.add(mesh);
+
+  const marker = buildEnemyAlertMarker();
+  mesh.add(marker);
+  mesh.userData.chaseMarker = marker;
+
+  enemies.push({
+    mesh, type: takeoType,
+    hp: takeoType.baseHp, maxHp: takeoType.baseHp,
+    alive: true,
+    wasChasing: false,
+    visionRange: 8.5,
+    visionAngle: Math.cos(Math.PI * 0.34),
+    wanderTarget: new THREE.Vector3(x, 0, z),
+    wanderTimer: 0,
+    isDiscountSticker: false,
+    chaseSpeedMult: 1,
+  });
+}
+
 function spawnBoss(x, z, enemyTypeIdx = 1) {
   const baseType = ENEMY_TYPES[enemyTypeIdx];
   // 2026/08/03 修正: ステージ4のボスがやや重いので、見た目は維持しつつ数値だけ落とす。
@@ -741,6 +804,14 @@ function clearStageObjects() {
   // 円形ゲージのポップアップが開いたままだと迷子になるため、念のため片付ける (2026/08/05 追加)
   if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) { fishingRingCtrl.destroy(); fishingRingCtrl = null; }
   { const m = document.getElementById('fishing-ring-modal'); if (m) m.style.display = 'none'; }
+  if (typeof shrineGates !== 'undefined') {
+    shrineGates.forEach(g => { if (g.mesh) scene.remove(g.mesh); });
+    shrineGates = [];
+  }
+  if (window.shrineHonden) {
+    scene.remove(window.shrineHonden);
+    window.shrineHonden = null;
+  }
 }
 
 let stageSecretHintUntil       = 0;
@@ -1045,3 +1116,173 @@ function setRaftVisual(enabled) {
   });
 }
 
+
+/* =========================================================
+   学びの回廊 神社空間リニューアル
+========================================================= */
+let shrineGates = [];
+
+function buildShrineTorii(accentColor = 0xc0392b) {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.9, flatShading: true });
+  const darkWood = new THREE.MeshStandardMaterial({ color: 0x3d1c04, roughness: 0.9, flatShading: true });
+
+  [-1.8, 1.8].forEach(x => {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 4.5, 8), woodMat);
+    pillar.position.set(x, 2.25, 0);
+    pillar.castShadow = true;
+    group.add(pillar);
+  });
+  const kasagi = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 0.4), darkWood);
+  kasagi.position.set(0, 4.5, 0);
+  kasagi.castShadow = true;
+  group.add(kasagi);
+  const shimaki = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.25, 0.35), woodMat);
+  shimaki.position.set(0, 4.2, 0);
+  shimaki.castShadow = true;
+  group.add(shimaki);
+  const nuki = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.2, 0.15), woodMat);
+  nuki.position.set(0, 3.2, 0);
+  nuki.castShadow = true;
+  group.add(nuki);
+
+  return group;
+}
+
+function buildShrineHonden() {
+  const group = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x3d1c04, roughness: 0.9 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b7355, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x1a251a, roughness: 0.9 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x8b0000, roughness: 0.5 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(6, 0.5, 5), baseMat);
+  base.position.set(0, 0.25, 0);
+  base.castShadow = true; base.receiveShadow = true;
+  group.add(base);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 4), wallMat);
+  body.position.set(0, 2, 0);
+  body.castShadow = true; body.receiveShadow = true;
+  group.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.5, 2, 4), roofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.set(0, 4.5, 0);
+  roof.castShadow = true;
+  group.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.2), doorMat);
+  door.position.set(0, 1.6, 2.0);
+  group.add(door);
+  group.userData.door = door;
+
+  return group;
+}
+
+function setShrineAtmosphere() {
+  if (typeof scene === 'undefined') return;
+  scene.background = new THREE.Color(0x080811);
+  scene.fog = new THREE.FogExp2(0x080811, 0.055);
+  if (typeof wallMat !== 'undefined')      wallMat.color.setHex(0x1a1a24);
+  if (typeof mazeFloorMat !== 'undefined') mazeFloorMat.color.setHex(0x111118);
+  if (typeof hemi !== 'undefined') hemi.intensity = 0.2;
+  if (typeof sun !== 'undefined') sun.intensity = 0.1;
+}
+
+function setupShrineArena(stageNo) {
+  currentMapMode = 'corridor';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.shrine || BGM_PATHS.boss2 || getBossBgm(stageNo));
+  clearStageObjects();
+  setupMazeFloor();
+  setShrineAtmosphere();
+
+  if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';
+
+  const pathLen = 30;
+  addWallSegment( 4, 0, WALL_THICKNESS, pathLen);
+  addWallSegment(-4, 0, WALL_THICKNESS, pathLen);
+  addWallSegment(0, -pathLen / 2, 8, WALL_THICKNESS);
+  addWallSegment(0,  pathLen / 2, 8, WALL_THICKNESS);
+
+  for (let z = 10; z >= -10; z -= 5) {
+    spawnTorch( 3, z);
+    spawnTorch(-3, z);
+  }
+
+  const honden = buildShrineHonden();
+  honden.position.set(0, 0, -11);
+  scene.add(honden);
+  stageDecorations.push(honden);
+  window.shrineHonden = honden;
+
+  const gateZPositions = [6, 0, -6];
+  shrineGates = [];
+  gateZPositions.forEach((z, i) => {
+    const torii = buildShrineTorii(0xe74c3c);
+    torii.position.set(0, 0, z);
+    scene.add(torii);
+    stageDecorations.push(torii);
+    shrineGates.push({ mesh: torii, z, questionIdx: i, answered: false });
+  });
+
+  player.position.set(0, 0, 13);
+  player.rotation.y = Math.PI;
+  if (typeof fieldPartyModels !== 'undefined') {
+    fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 13 + 1.2 * (i + 1)));
+  }
+
+  if (typeof initShrineQuizzes === 'function') {
+    initShrineQuizzes(stageNo);
+  }
+}
+window.setupShrineArena = setupShrineArena;
+
+function shineShrineHonden() {
+  if (!window.shrineHonden) return;
+  const door = window.shrineHonden.userData.door;
+  if (door) {
+    door.material.emissive.setHex(0xffaa00);
+    door.material.emissiveIntensity = 0.8;
+  }
+  const light = new THREE.PointLight(0xffaa00, 1.5, 10);
+  light.position.set(0, 2, 3);
+  window.shrineHonden.add(light);
+}
+window.shineShrineHonden = shineShrineHonden;
+
+function updateShrineGateProximity() {
+  if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const justPressed = keyDown && !corridorInteractKeyWasDown;
+  if (currentMapMode === 'corridor') corridorInteractKeyWasDown = keyDown;
+
+  let hinted = false;
+  for (const gate of shrineGates) {
+    if (gate.answered) continue;
+    const dist = Math.abs(player.position.z - gate.z);
+    if (dist < 2.0 && Math.abs(player.position.x) < 3.0) {
+      if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
+      hinted = true;
+      if (justPressed && typeof openShrineQuiz === 'function') {
+        openShrineQuiz(gate.questionIdx);
+        return;
+      }
+      break;
+    }
+  }
+  if (!hinted && typeof updateCorridorHint === 'function') updateCorridorHint(false);
+}
+
+function reloadCurrentStage(stageNo) {
+  currentMapMode = 'stage';
+  clearStageObjects();
+  
+  const setupFn = window['setupStage' + stageNo];
+  if (typeof setupFn === 'function') {
+    setupFn();
+  }
+}
+window.reloadCurrentStage = reloadCurrentStage;

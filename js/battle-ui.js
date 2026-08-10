@@ -220,6 +220,7 @@ function updateEnemyTargetRow() {
       const idx = parseInt(chip.dataset.idx, 10);
       if (battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
         battleState.targetIdx = idx;
+        battleState.isLockedOn = true; // 2026/08/06 追加: 明示的にロックオンした状態にする(総攻撃でも固定される)
         updateHpBar();
         // 強調用のターゲットリング（もしモデルがあれば）
         enemyBattleModels.forEach((m, mi) => {
@@ -368,7 +369,7 @@ function actuallyStartBattle(enemy) {
   if (typeof markMonsterDiscovered === 'function') {
     group.forEach(e => markMonsterDiscovered(e.type.name));
   }
-  battleState = { enemies: group, targetIdx: 0 };
+  battleState = { enemies: group, targetIdx: 0, isLockedOn: false }; // 2026/08/06: 初期状態はロックオンなし
   pendingActions = [];
   bossReturnScheduled = false;
   // 「つよくなった！」演出画面用の集計を、新しい戦闘のたびにリセットする (2026/08/03 追加)

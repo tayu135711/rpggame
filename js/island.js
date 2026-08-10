@@ -9,6 +9,13 @@
 --------------------------------------------------------- */
 var diamonds = 20;
 var coins    = 50;
+// 2026/08/06 追加: EXステージ解放用の「証」。ステージ初回クリアで1個ずつ手に入る(交換制でEXステージを解放する)
+var stageProofs = 0;
+// 2026/08/10 追加: EXステージ(ステージ2〜8のボスの色違い強敵)の解放/クリア状況。
+// EX_STAGES(config.js)と同じ並び順。一度解放/クリアしたら以後ずっとそのまま(セーブ対象)。
+var exStageState = (typeof EX_STAGES !== 'undefined')
+  ? EX_STAGES.map(() => ({ unlocked: false, cleared: false }))
+  : [];
 
 function updateCurrencyUI() {
   document.getElementById('diamond-count').textContent = diamonds;
@@ -32,7 +39,7 @@ islandScene.add(islandSun);
 
 // 水面 (広場の外周を囲む)
 const water = new THREE.Mesh(
-  new THREE.CircleGeometry(20, 32),
+  new THREE.CircleGeometry(26, 32),
   new THREE.MeshStandardMaterial({ color: 0x3fa8e0, roughness: 1, transparent: true, opacity: 0.92 })
 );
 water.rotation.x = -Math.PI / 2;
@@ -41,7 +48,7 @@ islandScene.add(water);
 
 // 砂浜
 const sand = new THREE.Mesh(
-  new THREE.CylinderGeometry(12.0, 12.3, 0.3, 32),
+  new THREE.CylinderGeometry(14.2, 14.5, 0.3, 32),
   new THREE.MeshStandardMaterial({ color: 0xf0d89a, roughness: 1 })
 );
 sand.position.y = -0.16; // 表面がy=0になる高さ
@@ -49,7 +56,7 @@ islandScene.add(sand);
 
 // 草地
 const islandGrass = new THREE.Mesh(
-  new THREE.CylinderGeometry(11.2, 11.5, 0.28, 32),
+  new THREE.CylinderGeometry(13.4, 13.7, 0.28, 32),
   new THREE.MeshStandardMaterial({ color: 0x6bc96b, roughness: 1 })
 );
 islandGrass.position.y = -0.11; // 砂浜よりわずかに高くZファイティング回避
@@ -59,7 +66,7 @@ islandScene.add(islandGrass);
 // ※ 以前は草地の表面(y=0.03)とぴったり同じ高さでZファイティング(ちらつき)していたため、
 //    明確に浮かせて重なりを解消 (2026/07/25 修正)
 const islandPlaza = new THREE.Mesh(
-  new THREE.CylinderGeometry(5.5, 5.6, 0.06, 28),
+  new THREE.CylinderGeometry(6.6, 6.7, 0.06, 28),
   new THREE.MeshStandardMaterial({ color: 0xdcd0b4, roughness: 0.95 })
 );
 islandPlaza.position.y = 0.02;
@@ -71,14 +78,14 @@ islandScene.add(buildIslandFountain());
 // ガチャの建物 (向かって左。2026/07/27 修正: 大きすぎたので縮小)
 const islandShop = buildShopBuilding();
 islandShop.scale.set(0.72, 0.72, 0.72);
-islandShop.position.set(-4.8, 0, -2.2);
+islandShop.position.set(-6.5, 0, -2.6);
 islandShop.rotation.y = 0.35;
 islandScene.add(islandShop);
 
 // アイテムショップの建物 (向かって右。スイートポテトの店として復活させる)
 const islandHouse = buildHouseBuilding();
 islandHouse.scale.set(0.72, 0.72, 0.72);
-islandHouse.position.set(4.8, 0, -2.2);
+islandHouse.position.set(6.5, 0, -2.6);
 islandHouse.rotation.y = -0.35;
 islandScene.add(islandHouse);
 // ロック演出用に元のマテリアル色を保持しておく
@@ -96,7 +103,7 @@ islandHouse.traverse(child => {
 // 三角形の配置になり、左側だけ建物が密集して見える問題も解消される。
 const islandDiamondShop = buildDiamondShopBuilding();
 islandDiamondShop.scale.set(0.72, 0.72, 0.72);
-islandDiamondShop.position.set(0, 0, -5.2); // DIAMOND_SHOP_POSと同じ座標(宣言順の都合でリテラル指定。変更時は両方直すこと)
+islandDiamondShop.position.set(0, 0, -6.6); // DIAMOND_SHOP_POSと同じ座標(宣言順の都合でリテラル指定。変更時は両方直すこと)
 islandScene.add(islandDiamondShop);
 const islandDiamondShopOriginalColors = [];
 islandDiamondShop.traverse(child => {
@@ -138,14 +145,14 @@ function refreshItemShopLockVisual() {
 refreshItemShopLockVisual();
 
 // 街灯 (広場の四隅)
-[[-3.0, 2.6], [3.0, 2.6], [-3.0, -3.8], [3.0, -3.8]].forEach(([x, z]) => {
+[[-3.8, 3.4], [3.8, 3.4], [-3.8, -4.6], [3.8, -4.6]].forEach(([x, z]) => {
   const lamp = buildLamppost();
   lamp.position.set(x, 0, z);
   islandScene.add(lamp);
 });
 
 // ベンチ
-[[-2.0, 3.2, 0.15], [2.0, 3.2, -0.15]].forEach(([x, z, rot]) => {
+[[-2.6, 4.2, 0.15], [2.6, 4.2, -0.15]].forEach(([x, z, rot]) => {
   const bench = buildBench();
   bench.position.set(x, 0, z);
   bench.rotation.y = rot;
@@ -165,7 +172,7 @@ islandTreeSpots.forEach(([x, z]) => {
    港 (桟橋+船) — 2026/07/30 追加。ここに近づくとステージ選択画面へ。
 --------------------------------------------------------- */
 // 2026/07/31 修正: 「船を下側(南側)に設置してほしい」との要望で北東寄りから南側へ移動
-const PORT_POS = { x: 2.0, z: 9.0 };
+const PORT_POS = { x: 2.6, z: 12.0 };
 const islandPort = buildPortDock();
 islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
 islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
@@ -185,7 +192,7 @@ islandScene.add(islandPlayer);
 --------------------------------------------------------- */
 const takeoNPC = buildTakeoNPC();
 takeoNPC.scale.set(0.42, 0.42, 0.42);
-const TAKEO_POS = { x: -2.8, z: 5.5 };
+const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;
 islandScene.add(takeoNPC);
@@ -370,8 +377,8 @@ function buildFishingSpotMarker() {
 
 // 釣り桟橋 (2026/08/05 追加): これまで砂浜にマーカーが1つ浮いているだけだったのを、
 // 水面へ張り出す木製の桟橋+柵+木箱+ランタンのある「ちゃんとした釣り場」に作り替えた。
-const FISHING_DOCK_START = { x: -6.5, z: 6.0 }; // 砂浜側の付け根
-const FISHING_DOCK_END   = { x: -9.5, z: 9.5 }; // 水面に張り出す先端
+const FISHING_DOCK_START = { x: -9.5, z: 8.5 }; // 砂浜側の付け根
+const FISHING_DOCK_END   = { x: -13.5, z: 12.0 }; // 水面に張り出す先端
 {
   const dx = FISHING_DOCK_END.x - FISHING_DOCK_START.x;
   const dz = FISHING_DOCK_END.z - FISHING_DOCK_START.z;
@@ -564,11 +571,11 @@ if (typeof ResizeObserver !== 'undefined') {
 // 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
 const islandObstacles = [
   { x: 0,    z: 0,    r: 2.05 }, // 噴水
-  { x: -4.8, z: -2.2, r: 1.0 }, // ガチャの建物
-  { x: 4.8,  z: -2.2, r: 1.0 }, // どうぐやの建物
+  { x: -6.5, z: -2.6, r: 1.15 }, // ガチャの建物
+  { x: 6.5,  z: -2.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
-  { x: 0, z: -5.2, r: 0.9 }, // ダイヤショップの建物
+  { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
   return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
@@ -843,6 +850,32 @@ window.consumeStamina      = consumeStamina;
 window.restoreStaminaFully = restoreStaminaFully;
 
 function openIslandOverlay() {
+  // 2026/08/10 修正(重要バグ): 学びの回廊(神社アリーナ)の途中でリタイアやボス撃破などにより
+  // reloadCurrentStage() を経由せずに島へ戻るケースがあり、その場合 currentMapMode が
+  // 'corridor' のまま残ってしまっていた。main.js のボスの間ゲート判定は
+  // currentMapMode === 'stage' の時しか動かないため、これが原因で「次のステージに入っても
+  // ボスの間のゲートが一切反応しない」という致命的なバグが起きていた。
+  // 島に戻るタイミングで必ずリセットし、道半ばの回廊状態も片付ける。
+  if (typeof currentMapMode !== 'undefined' && currentMapMode === 'corridor') {
+    currentMapMode = 'stage';
+    if (typeof shrineGates !== 'undefined') shrineGates = [];
+    if (typeof shrineQuizzes !== 'undefined') shrineQuizzes = [];
+    if (typeof shrineAnswers !== 'undefined') shrineAnswers = [];
+    const sq = document.getElementById('shrine-quiz-modal');   if (sq) sq.style.display = 'none';
+    const sr = document.getElementById('shrine-result-modal'); if (sr) sr.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+  }
+  // 2026/08/10 追加: 証の祭壇(ステージ10)やEXステージの戦闘中にリタイアした場合も、
+  // 同じ理由(corridorの時と同様)でcurrentMapModeを必ず'stage'に戻し、道半ばの状態を片付ける。
+  if (typeof currentMapMode !== 'undefined' && (currentMapMode === 'altar' || currentMapMode === 'bossArena')) {
+    currentMapMode = 'stage';
+    if (typeof altarGates !== 'undefined') altarGates = [];
+    if (typeof altarReturnTimeoutId !== 'undefined' && altarReturnTimeoutId) {
+      clearTimeout(altarReturnTimeoutId);
+      altarReturnTimeoutId = null;
+    }
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+  }
   islandOverlayOpen = true;
   islandOverlayEl.style.display = 'flex';
   hudEl.style.display       = 'none';
@@ -972,15 +1005,18 @@ btnDepart.addEventListener('click', () => {
   if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
   closeStageSelectScreen();
   closeIslandOverlay();
-  if (selectedStage.no === 1) setupStage1();
-  else if (selectedStage.no === 2) setupStage2();
-  else if (selectedStage.no === 3) setupStage3();
-  else if (selectedStage.no === 4) setupStage4();
-  else if (selectedStage.no === 5) setupStage5();
-  else if (selectedStage.no === 6) setupStage6();
-  else if (selectedStage.no === 7) setupStage7();
-  else if (selectedStage.no === 8) setupStage8();
-  else if (selectedStage.no === 9) setupStage9();
+  // 2026/08/10 修正(バグ): 以前はここが if/else if の決め打ちの羅列で、対応するsetupStageN()が
+  // 無いステージ番号(解放だけされて中身が未実装なステージ、例:このあとステージ10が
+  // 解放された瞬間)を選ぶと、島画面を閉じたのに何も始まらず操作不能になっていた。
+  // reloadCurrentStage()と同じ「関数名をステージ番号から動的に探す」方式に統一し、
+  // 該当関数が無い場合は安全に島へ戻すフォールバックを用意する。
+  const setupFn = window['setupStage' + selectedStage.no];
+  if (typeof setupFn === 'function') {
+    setupFn();
+  } else {
+    showToast('この先は まだ じゅんびちゅう……');
+    openIslandOverlay();
+  }
 });
 
 function openStageSelectScreen() {
@@ -1145,7 +1181,7 @@ if (openGachaBtnLegacy) openGachaBtnLegacy.addEventListener('click', openGachaMo
    (2026/07/27 変更: モーダルポップアップから専用の画面遷移に変更。
     新キャラ「スイートポテト」が売り子として立つ)
 --------------------------------------------------------- */
-const ITEM_SHOP_POS  = { x: 4.8, z: -2.2 };
+const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
 const POTION_PRICE   = 15;
 const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
 let itemShopCooldownUntil = 0;
@@ -1551,7 +1587,7 @@ window.updateSweetPotatoIdle = updateSweetPotatoIdle;
    ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
    イカ商人が、ダイヤ限定の特別なアイテムを2種類だけ売っている)
 --------------------------------------------------------- */
-const DIAMOND_SHOP_POS = { x: 0, z: -5.2 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
+const DIAMOND_SHOP_POS = { x: 0, z: -6.6 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
 let diamondShopCooldownUntil   = 0;
 let diamondShopConfirmOpen     = false;
 let diamondShopPromptAnswered  = false;
@@ -2057,167 +2093,6 @@ window.actionEquip = function(fighterIdx, itemId) {
   openEquipManager(fighterIdx);
 };
 
-let shrineQuizzes   = [];
-let shrineAnswers   = [];
-let shrineStageNo   = null;
-
-/** 門1つ分の豆知識を選ぶ（フォールバック用として残すか、未使用になるが安全のため維持） */
-function pickCorridorKnowledgeEntry(stageNo, gateIdx, usedTitles) {
-  const isMonsterGate = (gateIdx % 2 === 0);
-  let pool = isMonsterGate ? getStageMonsterKnowledgePool(stageNo) : [];
-  if (pool.length === 0) pool = (typeof getFoodSafetyKnowledgeEntries === 'function') ? getFoodSafetyKnowledgeEntries() : [];
-  if (pool.length === 0) return null;
-  const unused = pool.filter(e => !usedTitles.has(e.title));
-  const candidates = unused.length > 0 ? unused : pool;
-  return candidates[Math.floor(Math.random() * candidates.length)];
-}
-
-/**
- * 3問のクイズを重複なしで生成して shrineQuizzes に格納する
- */
-function initShrineQuizzes(stageNo) {
-  shrineStageNo = stageNo;
-  shrineAnswers = [];
-  const usedTitles = new Set();
-  shrineQuizzes = [];
-  if (typeof getRandomQuizQuestion === 'function') {
-    for (let i = 0; i < 3; i++) {
-      const q = getRandomQuizQuestion(usedTitles);
-      if (q) {
-        shrineQuizzes.push(q);
-        usedTitles.add(q.correctTitle);
-      }
-    }
-  }
-}
-window.initShrineQuizzes = initShrineQuizzes;
-
-/** 鳥居に近づいてクイズを開く */
-function openShrineQuiz(questionIdx) {
-  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true; // 他の入力をブロック
-  const quiz = shrineQuizzes[questionIdx];
-  if (!quiz) { finishShrineQuiz(); return; }
-
-  const modal    = document.getElementById('shrine-quiz-modal');
-  const titleEl  = document.getElementById('shrine-quiz-title');
-  const qEl      = document.getElementById('shrine-quiz-question');
-  const optsEl   = document.getElementById('shrine-quiz-options');
-  const resultEl = document.getElementById('shrine-quiz-result');
-  const nextBtn  = document.getElementById('btn-shrine-quiz-next');
-  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
-
-  const dots = ['〇', '〇', '〇'];
-  for (let i = 0; i < 3; i++) {
-    if (i < questionIdx) dots[i] = shrineAnswers[i] ? '🟢' : '🔴';
-    else if (i === questionIdx) dots[i] = '🟡';
-  }
-  gateNoEl.textContent = dots.join(' ');
-
-  titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
-  qEl.textContent      = quiz.question;
-  resultEl.style.display  = 'none';
-  nextBtn.style.display   = 'none';
-  optsEl.style.display    = 'grid';
-  optsEl.innerHTML = quiz.options.map((opt, i) =>
-    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
-  ).join('');
-  modal.style.display = 'flex';
-
-  optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const chosen = quiz.options[Number(btn.dataset.idx)];
-      optsEl.style.display = 'none';
-      resultEl.style.display = 'block';
-      nextBtn.style.display = 'inline-block';
-
-      const isCorrect = (chosen === quiz.correctAnswer);
-      shrineAnswers[questionIdx] = isCorrect;
-
-      if (isCorrect) {
-        resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(quiz.correctTitle)}</span>`;
-        if (typeof SFX !== 'undefined') SFX.levelUp();
-      } else {
-        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:11px;">${escapeHtml(quiz.correctTitle)}</span>`;
-        if (typeof SFX !== 'undefined') SFX.captureFail();
-      }
-    }, { once: true });
-  });
-
-  nextBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
-    if (questionIdx === 2) {
-      finishShrineQuiz();
-    } else {
-      if (typeof shrineGates !== 'undefined' && shrineGates[questionIdx]) {
-        shrineGates[questionIdx].answered = true;
-      }
-    }
-  };
-}
-window.openShrineQuiz = openShrineQuiz;
-
-function finishShrineQuiz() {
-  const correctCount = shrineAnswers.filter(Boolean).length;
-  // 統計用に記録
-  if (typeof clearedCorridors !== 'undefined') clearedCorridors.add(shrineStageNo);
-  if (typeof saveGame === 'function') saveGame(false);
-
-  if (correctCount === 3) {
-    if (typeof shineShrineHonden === 'function') shineShrineHonden();
-    showShrineResult(true, () => {
-      exitShrineArena();
-      if (typeof openGachaModal === 'function') openGachaModal();
-    }, null, correctCount);
-  } else {
-    const equip = createEquipItem(rollRarityCapped(2));
-    playerEquipInventory.push(equip);
-    updateCurrencyUI();
-    if (typeof saveGame === 'function') saveGame(false);
-    showShrineResult(false, () => {
-      exitShrineArena();
-    }, equip.name, correctCount);
-  }
-}
-window.finishShrineQuiz = finishShrineQuiz;
-
-function showShrineResult(isFullClear, onClose, equipName, correctCount) {
-  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
-  const modal = document.getElementById('shrine-result-modal');
-  const icon = document.getElementById('shrine-result-icon');
-  const title = document.getElementById('shrine-result-title');
-  const body = document.getElementById('shrine-result-body');
-  const closeBtn = document.getElementById('btn-shrine-result-close');
-
-  if (isFullClear) {
-    icon.textContent = '✨';
-    title.textContent = '全問正解！';
-    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>本殿への道が 開かれた！';
-    if (typeof SFX !== 'undefined') SFX.chest();
-  } else {
-    icon.textContent = '🎁';
-    title.textContent = `${correctCount}問 正解！`;
-    body.innerHTML = `たからばこを みつけた！<br>「${equipName}」を てにいれた！`;
-    if (typeof SFX !== 'undefined') SFX.chest();
-  }
-
-  modal.style.display = 'flex';
-  closeBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
-    if (onClose) onClose();
-  };
-}
-window.showShrineResult = showShrineResult;
-
-function exitShrineArena() {
-  shrineQuizzes = [];
-  shrineAnswers = [];
-  const el = document.getElementById('minimap-wrap');
-  if (el) el.style.display = '';
-  if (typeof reloadCurrentStage === 'function') reloadCurrentStage(shrineStageNo);
-}
-window.exitShrineArena = exitShrineArena;
 
 document.getElementById('btn-open-party').addEventListener('click', () => {
   renderPartyRoster();
@@ -2445,6 +2320,45 @@ function showDexRegistrationQueueThen(onDone) {
 const openDexBtn = document.getElementById('btn-open-dex');
 if (openDexBtn) openDexBtn.addEventListener('click', openDexModal);
 
+/**
+ * もちものメニュー (2026/08/06 追加)
+ * コイン・ダイヤ・証・釣り関連(つりざお段階・えさ)をまとめて一覧表示する。
+ * マップ探索中に表示している間は他のモーダルと同様、main.js側の一時停止判定の対象にする。
+ */
+const FISHING_ROD_NAMES = ['なし', 'いっぽん目', 'にほん目', 'さんぼん目'];
+function updateInventoryUI() {
+  const list = document.getElementById('inventory-list');
+  if (!list) return;
+  const rows = [
+    { icon: '🪙', label: 'コイン', value: (typeof coins === 'number') ? coins : 0 },
+    { icon: '💎', label: 'ダイヤ', value: (typeof diamonds === 'number') ? diamonds : 0 },
+    { icon: '📜', label: '証', value: (typeof stageProofs === 'number') ? stageProofs : 0 },
+    { icon: '🎣', label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] },
+    { icon: '🪱', label: 'えさ', value: (typeof baitCount === 'number') ? baitCount : 0 },
+  ];
+  list.innerHTML = rows.map(r => `
+    <div class="inventory-row">
+      <div class="inventory-row-label"><span class="inventory-row-icon">${r.icon}</span>${r.label}</div>
+      <div class="inventory-row-value">${r.value}</div>
+    </div>
+  `).join('');
+}
+window.updateInventoryUI = updateInventoryUI;
+
+function openInventoryModal() {
+  updateInventoryUI();
+  const modal = document.getElementById('inventory-modal');
+  if (modal) modal.style.display = 'flex';
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+}
+const openInventoryBtn = document.getElementById('btn-open-inventory');
+if (openInventoryBtn) openInventoryBtn.addEventListener('click', openInventoryModal);
+const closeInventoryBtn = document.getElementById('btn-inventory-close');
+if (closeInventoryBtn) closeInventoryBtn.addEventListener('click', () => {
+  const modal = document.getElementById('inventory-modal');
+  if (modal) modal.style.display = 'none';
+});
+
 const exploreDexBtn = document.getElementById('btn-explore-dex');
 if (exploreDexBtn) exploreDexBtn.addEventListener('click', openDexModal);
 
@@ -2472,14 +2386,11 @@ if (dexNewRegCloseBtn) {
 }
 
 /* ---------------------------------------------------------
-   学びの回廊 (2026/08/04 追加。16シート参照)
-   4つの門を1つずつくぐる(奇数=食の安全知識、偶数=そのステージのモンスター知識)。
-   門をくぐるたびに宝箱(星1・2固定の装備)が出現し、4つ目を終えるとその場に
-   ガチャ機が常設される。一度クリアしたステージは、以後は門を省いてガチャ機に直行できる。
+   学びの回廊 (2026/08/04 追加。16シート参照 / 2026/08/10 3Dアリーナ版に差し替え)
+   神社アリーナ(setupShrineArena)を3体分歩いてくぐり、鳥居ごとに3択クイズに挑戦する。
+   3問とも正解すると本殿が輝いてガチャ機が解放され、正解数が足りなくても
+   参加賞としてそうびが手に入る。
 --------------------------------------------------------- */
-let corridorModalOpen = false;
-let corridorState = null; // { stageNo, gateIdx, usedTitles }
-
 function updateCorridorHint(visible) {
   const el = document.getElementById('corridor-talk-hint');
   if (el) el.style.display = visible ? 'block' : 'none';
@@ -2501,117 +2412,184 @@ function getStageMonsterKnowledgePool(stageNo) {
   return pool;
 }
 
-/**
- * 門1つ分の豆知識エントリを選ぶ。奇数番目=食の安全カテゴリ、偶数番目=そのステージのモンスター知識。
- * モンスター知識が1件も無いステージ(現状ステージ4〜6)では、食の安全カテゴリにフォールバックする。
- */
+/** 門1つ分の豆知識を選ぶ（フォールバック用として残すか、未使用になるが安全のため維持） */
 function pickCorridorKnowledgeEntry(stageNo, gateIdx, usedTitles) {
   const isMonsterGate = (gateIdx % 2 === 0);
   let pool = isMonsterGate ? getStageMonsterKnowledgePool(stageNo) : [];
   if (pool.length === 0) pool = (typeof getFoodSafetyKnowledgeEntries === 'function') ? getFoodSafetyKnowledgeEntries() : [];
   if (pool.length === 0) return null;
   const unused = pool.filter(e => !usedTitles.has(e.title));
-  const candidates = unused.length > 0 ? unused : pool; // 全部使い切ったら重複を許可
+  const candidates = unused.length > 0 ? unused : pool;
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-/** 回廊の入口に到達した時の入り口処理(maze-generate.jsのupdateCorridorEntranceProximityから呼ばれる) */
-function openKnowledgeCorridor(stageNo) {
-  updateCorridorHint(false);
-  corridorModalOpen = true;
-  document.getElementById('corridor-modal').style.display = 'flex';
+let shrineQuizzes   = [];
+let shrineAnswers   = [];
+let shrineStageNo   = null;
 
-  if (typeof clearedCorridors !== 'undefined' && clearedCorridors.has(stageNo)) {
-    renderCorridorGachaAccess(stageNo);
-  } else {
-    corridorState = { stageNo, gateIdx: 1, usedTitles: new Set() };
-    renderCorridorGate();
+/**
+ * 3問のクイズを重複なしで生成して shrineQuizzes に格納する
+ * 2026/08/10 修正: KNOWLEDGE_BANKの残数が少ないステージだとgetRandomQuizQuestionが
+ * nullを返すことがあり、3問そろわないまま最後の鳥居で無言終了するバグがあったため、
+ * 3問そろうまで(最大10回まで)重複除外を緩めながらリトライするようにした。
+ */
+function initShrineQuizzes(stageNo) {
+  shrineStageNo = stageNo;
+  shrineAnswers = [];
+  const usedTitles = new Set();
+  shrineQuizzes = [];
+  if (typeof getRandomQuizQuestion === 'function') {
+    let attempts = 0;
+    while (shrineQuizzes.length < 3 && attempts < 10) {
+      attempts++;
+      const q = getRandomQuizQuestion(usedTitles);
+      if (q) {
+        shrineQuizzes.push(q);
+        usedTitles.add(q.correctTitle);
+      } else if (usedTitles.size > 0) {
+        // 除外条件が厳しすぎて候補切れになった場合は、重複を許可して再挑戦する
+        usedTitles.clear();
+      } else {
+        break; // 豆知識バンク自体が4件未満などクイズが成立しない場合は諦める
+      }
+    }
   }
 }
-window.openKnowledgeCorridor = openKnowledgeCorridor;
+window.initShrineQuizzes = initShrineQuizzes;
 
-function closeCorridorModal() {
-  corridorModalOpen = false;
-  document.getElementById('corridor-modal').style.display = 'none';
-}
+/** 鳥居に近づいてクイズを開く */
+function openShrineQuiz(questionIdx) {
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true; // 他の入力をブロック
+  const quiz = shrineQuizzes[questionIdx];
+  if (!quiz) { finishShrineQuiz(); return; }
 
-function renderCorridorGate() {
-  const { stageNo, gateIdx, usedTitles } = corridorState;
-  const entry = pickCorridorKnowledgeEntry(stageNo, gateIdx, usedTitles);
-  if (entry) usedTitles.add(entry.title);
+  const modal    = document.getElementById('shrine-quiz-modal');
+  const titleEl  = document.getElementById('shrine-quiz-title');
+  const qEl      = document.getElementById('shrine-quiz-question');
+  const optsEl   = document.getElementById('shrine-quiz-options');
+  const resultEl = document.getElementById('shrine-quiz-result');
+  const nextBtn  = document.getElementById('btn-shrine-quiz-next');
+  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
 
-  const content = document.getElementById('corridor-content');
-  content.innerHTML = `
-    <div id="corridor-gate-progress">門 ${gateIdx}/4</div>
-    <div class="corridor-gate-icon">⛩️</div>
-    <div class="modal-title display">まなびの もん</div>
-    <div class="corridor-knowledge-body">
-      ${entry ? `<b>${entry.title}</b><br>${entry.content}` : 'ここには まだ 知識が ないみたい…'}
-    </div>
-    <button class="btn" id="btn-corridor-next">先へ すすむ</button>
-  `;
-  document.getElementById('btn-corridor-next').addEventListener('click', revealCorridorChest);
-}
+  const dots = ['〇', '〇', '〇'];
+  for (let i = 0; i < 3; i++) {
+    if (i < questionIdx) dots[i] = shrineAnswers[i] ? '🟢' : '🔴';
+    else if (i === questionIdx) dots[i] = '🟡';
+  }
+  gateNoEl.textContent = dots.join(' ');
 
-function revealCorridorChest() {
-  const equip = createEquipItem(rollRarityCapped(2));
-  playerEquipInventory.push(equip);
-  updateCurrencyUI();
-  if (typeof saveGame === 'function') saveGame(false);
+  titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
+  qEl.textContent      = quiz.question;
+  resultEl.style.display  = 'none';
+  nextBtn.style.display   = 'none';
+  optsEl.style.display    = 'grid';
+  optsEl.innerHTML = quiz.options.map((opt, i) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
 
-  const content = document.getElementById('corridor-content');
-  content.innerHTML = `
-    <div id="corridor-gate-progress">門 ${corridorState.gateIdx}/4</div>
-    <div class="corridor-gate-icon">🎁</div>
-    <div class="modal-title display">たからばこを みつけた！</div>
-    <div class="corridor-chest-reward">「${equip.name}」を てにいれた！</div>
-    <button class="btn" id="btn-corridor-continue">つぎへ</button>
-  `;
-  document.getElementById('btn-corridor-continue').addEventListener('click', () => {
-    if (corridorState.gateIdx >= 4) {
-      finishCorridor();
+  optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const chosen = quiz.options[Number(btn.dataset.idx)];
+      optsEl.style.display = 'none';
+      resultEl.style.display = 'block';
+      nextBtn.style.display = 'inline-block';
+
+      const isCorrect = (chosen === quiz.correctAnswer);
+      shrineAnswers[questionIdx] = isCorrect;
+
+      if (isCorrect) {
+        resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(quiz.correctTitle)}</span>`;
+        if (typeof SFX !== 'undefined') SFX.levelUp();
+      } else {
+        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:11px;">${escapeHtml(quiz.correctTitle)}</span>`;
+        if (typeof SFX !== 'undefined') SFX.captureFail();
+      }
+    }, { once: true });
+  });
+
+  nextBtn.onclick = () => {
+    modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    if (questionIdx === 2) {
+      finishShrineQuiz();
     } else {
-      corridorState.gateIdx++;
-      renderCorridorGate();
+      if (typeof shrineGates !== 'undefined' && shrineGates[questionIdx]) {
+        shrineGates[questionIdx].answered = true;
+      }
     }
-  });
+  };
 }
+window.openShrineQuiz = openShrineQuiz;
 
-function finishCorridor() {
-  clearedCorridors.add(corridorState.stageNo);
+function finishShrineQuiz() {
+  const correctCount = shrineAnswers.filter(Boolean).length;
+  // 統計用に記録
+  if (typeof clearedCorridors !== 'undefined') clearedCorridors.add(shrineStageNo);
   if (typeof saveGame === 'function') saveGame(false);
-  const content = document.getElementById('corridor-content');
-  content.innerHTML = `
-    <div class="corridor-gate-icon">✨</div>
-    <div class="modal-title display">学びの回廊を クリアした！</div>
-    <div class="corridor-knowledge-body">回廊の奥に、ガチャ機が あらわれた！次からは この入口から すぐに ガチャへ アクセスできるよ</div>
-    <button class="btn" id="btn-corridor-to-gacha">ガチャ機を つかう</button>
-    <button class="btn" id="btn-corridor-close-final" style="margin-top:6px;">とじる</button>
-  `;
-  document.getElementById('btn-corridor-to-gacha').addEventListener('click', () => {
-    closeCorridorModal();
-    openGachaModal();
-  });
-  document.getElementById('btn-corridor-close-final').addEventListener('click', closeCorridorModal);
-}
 
-function renderCorridorGachaAccess() {
-  const content = document.getElementById('corridor-content');
-  content.innerHTML = `
-    <div class="corridor-gate-icon">⛩️✨</div>
-    <div class="modal-title display">学びの回廊のガチャ機</div>
-    <div class="corridor-knowledge-body">回廊の知識は もう ぜんぶ学んだね。ここから いつでも ガチャに アクセスできるよ</div>
-    <button class="btn" id="btn-corridor-to-gacha">ガチャ機を つかう</button>
-    <button class="btn" id="btn-corridor-close-final" style="margin-top:6px;">とじる</button>
-  `;
-  document.getElementById('btn-corridor-to-gacha').addEventListener('click', () => {
-    closeCorridorModal();
-    openGachaModal();
-  });
-  document.getElementById('btn-corridor-close-final').addEventListener('click', closeCorridorModal);
+  if (correctCount === 3) {
+    if (typeof shineShrineHonden === 'function') shineShrineHonden();
+    showShrineResult(true, () => {
+      exitShrineArena();
+      if (typeof openGachaModal === 'function') openGachaModal();
+    }, null, correctCount);
+  } else {
+    const equip = createEquipItem(rollRarityCapped(2));
+    playerEquipInventory.push(equip);
+    updateCurrencyUI();
+    if (typeof saveGame === 'function') saveGame(false);
+    showShrineResult(false, () => {
+      exitShrineArena();
+    }, equip.name, correctCount);
+  }
 }
+window.finishShrineQuiz = finishShrineQuiz;
 
-/* ---------------------------------------------------------
+function showShrineResult(isFullClear, onClose, equipName, correctCount) {
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  const modal = document.getElementById('shrine-result-modal');
+  const icon = document.getElementById('shrine-result-icon');
+  const title = document.getElementById('shrine-result-title');
+  const body = document.getElementById('shrine-result-body');
+  const closeBtn = document.getElementById('btn-shrine-result-close');
+
+  if (isFullClear) {
+    icon.textContent = '✨';
+    title.textContent = '全問正解！';
+    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>本殿への道が 開かれた！';
+    if (typeof SFX !== 'undefined') SFX.chest();
+  } else {
+    icon.textContent = '🎁';
+    title.textContent = `${correctCount}問 正解！`;
+    body.innerHTML = `たからばこを みつけた！<br>「${equipName}」を てにいれた！`;
+    if (typeof SFX !== 'undefined') SFX.chest();
+  }
+
+  modal.style.display = 'flex';
+  closeBtn.onclick = () => {
+    modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    if (onClose) onClose();
+  };
+}
+window.showShrineResult = showShrineResult;
+
+/**
+ * 2026/08/10 修正(重要バグ): 回廊アリーナの途中でリタイア/戦闘離脱などにより
+ * reloadCurrentStage を経由せず島に戻ってしまうケースがあり、その場合ここが
+ * 呼ばれないまま currentMapMode が 'corridor' に残り続け、以後どのステージでも
+ * ボスの間のゲートが反応しなくなる致命的なバグの原因になっていた。
+ * → 対策として openIslandOverlay() 側にも安全装置を追加済み(island.js参照)。
+ */
+function exitShrineArena() {
+  shrineQuizzes = [];
+  shrineAnswers = [];
+  const el = document.getElementById('minimap-wrap');
+  if (el) el.style.display = '';
+  if (typeof reloadCurrentStage === 'function') reloadCurrentStage(shrineStageNo);
+}
+window.exitShrineArena = exitShrineArena;/* ---------------------------------------------------------
    初期化
 --------------------------------------------------------- */
 updateCurrencyUI();

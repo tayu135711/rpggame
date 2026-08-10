@@ -10,15 +10,22 @@
 /* ---------------------------------------------------------
    ステージ2: わがしのしま (2026/07/25 修正: 森テーマの1階/2階構成に)
 --------------------------------------------------------- */
+const STAGE2_VILLAGE_SEED = 280400;
 const STAGE2_F1_SEED = 280401;
 const STAGE2_F2_SEED = 280402;
 let   stage2Floor     = 1;
 
-/** ステージ2の入り口 (島から選ぶと必ず1階から始まる) */
+/** ステージ2の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage2() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
-  setupStage2Floor1();
+  setupStageVillage(2, {
+    seed: STAGE2_VILLAGE_SEED,
+    atmosphereFn: setForestAtmosphere,
+    wallColor: 0x3a4a28,
+    bgm: getStageBgm(2),
+    enterDungeon: setupStage2Floor1,
+  });
 }
 
 function setupStage2Floor1() {
@@ -59,6 +66,8 @@ function setupStage2Floor1() {
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
+
+    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
 
     // 雑魚敵 8体 (1階はやや控えめに。わがしのしま専用の3種)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);

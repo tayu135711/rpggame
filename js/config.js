@@ -24,7 +24,7 @@ const FLEE_PUSHBACK_DIST   = 3.5;  // にげる成功時、その敵をプレイ
 let   encounterGraceUntil  = 0;    // performance.now()がこの値を超えるまでエンカウント無効
 
 /* ---- 島 ---- */
-const ISLAND_RADIUS       = 8.5;
+const ISLAND_RADIUS       = 11.0;
 const ISLAND_PLAYER_SPEED = 5.0;
 
 /* ---- パーティ ---- */
@@ -269,6 +269,10 @@ const HOUR_MS = 60 * MINUTE_MS;
 // 2026/08/05 追加: ステージ7(焼肉の島)は溶岩グリルの熱で「真夏の暑さ」のような環境になっており、
 // パーティの仲間の鮮度劣化が通常の1.6倍速く進む(freshness.jsのtickFreshnessで参照)
 const STAGE7_HEAT_DECAY_MULT = 1.6;
+// 2026/08/09 追加分のマージで復元: 冷蔵庫(ボックス)内でも完全停止ではなくスロー劣化させるための倍率。
+// コード側(freshness.js/save.js/party.js)は既に参照していたが、この定数の定義がマージ元に
+// 存在しなかった(未定義のため実質0倍=完全停止のまま動いてしまうバグ)。1/10のスロー劣化として定義。
+const FRIDGE_DECAY_MULT = 0.1;
 const DAY_MS  = 24 * HOUR_MS;
 
 const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' };
@@ -408,6 +412,7 @@ const BGM_PATHS = {
   boss7:      'audio/dragon_stage.mp3',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
   shrine:     'audio/boss2_wagashi.mp3', // 学びの回廊: 神社用BGM
+  boss10:     'audio/strong_enemy.mp3',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
@@ -524,9 +529,11 @@ const STAGES = [
   { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
   { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。まずは つりを しよう' },
   { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま' },
-  { no:8,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
-  { no:9,  name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
-  { no:10, name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
+  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま' },
+  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城' },
+  { no:10, name:'証の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、EXステージを かいほうしよう' },
+  // 2026/08/10 追加: EXステージを5つクリアすると解放される最終エリア。中身は未実装のため、しばらくは「？？？」のまま
+  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
 ];
 
 /** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用) */
@@ -541,7 +548,27 @@ const BOSS_SCALE_MULT = 1.9;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29 };
+const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39 };
+
+/**
+ * EXステージ (2026/08/10 追加)
+ * ステージ10「証の祭壇」から挑める、ステージ2〜8のボスの色違い強化個体。
+ * 証を1つささげると解放され(以後ずっと解放されたまま)、クリアすると金の宝箱がもらえる。
+ * bossTypeIdx は ENEMY_TYPES 内のインデックス(STAGE_BOSS_TYPE_IDXと同じ値を再利用)。
+ */
+const EX_STAGES = [
+  { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
+  { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
+  { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
+  { baseStage: 5, bossTypeIdx: 17, name: '怒りの海の精霊' },
+  { baseStage: 6, bossTypeIdx: 23, name: '怒りのうに大王' },
+  { baseStage: 7, bossTypeIdx: 29, name: '怒りの溶岩ステーキ王' },
+  { baseStage: 8, bossTypeIdx: 35, name: '怒りの大あくびフランスパン将軍' },
+];
+/** EXステージ1つの解放に必要な証の数 */
+const EX_STAGE_PROOF_COST = 1;
+/** ステージ11の解放に必要なEXステージクリア数 */
+const EX_STAGES_NEEDED_FOR_STAGE11 = 5;
 
 /**
  * ステージ番号→そのステージに出現する「雑魚」のENEMY_TYPESインデックス一覧 (2026/08/03 追加)
@@ -557,6 +584,7 @@ const STAGE_MOB_TYPE_IDX = {
   5: [16],
   6: [18, 19, 20, 21, 22],
   7: [24, 25, 26, 27, 28],
+  8: [30, 31, 32, 33, 34],
 };
 
 const STORY_ITEMS = {

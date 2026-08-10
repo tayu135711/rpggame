@@ -10,6 +10,7 @@
    ステージ7: 焼肉のしま
    雑魚は肉料理系5種、ボスは「溶岩ステーキ王」。
 --------------------------------------------------------- */
+const STAGE7_VILLAGE_SEED = 780400;
 const STAGE7_F1_SEED = 780401;
 const STAGE7_F2_SEED = 780402;
 let   stage7Floor     = 1;
@@ -24,11 +25,17 @@ function setGrillAtmosphere() {
   sun.intensity  = 0.3;
 }
 
-/** ステージ7の入り口 (島から選ぶと必ず1階から始まる) */
+/** ステージ7の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage7() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
-  setupStage7Floor1();
+  setupStageVillage(7, {
+    seed: STAGE7_VILLAGE_SEED,
+    atmosphereFn: setGrillAtmosphere,
+    wallColor: 0x3a2018,
+    bgm: getStageBgm(7),
+    enterDungeon: setupStage7Floor1,
+  });
 }
 
 function setupStage7Floor1() {
@@ -69,6 +76,8 @@ function setupStage7Floor1() {
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
+
+    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
 
     // 雑魚敵 9体 (1階。焼肉のしま専用の5種からランダム)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);

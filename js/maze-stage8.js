@@ -10,6 +10,7 @@
    ステージ8: パン屋さんの島
    雑魚はパン料理系5種、ボスは「大あくびフランスパン将軍」。
 --------------------------------------------------------- */
+const STAGE8_VILLAGE_SEED = 880400;
 const STAGE8_F1_SEED = 880401;
 const STAGE8_F2_SEED = 880402;
 let   stage8Floor     = 1;
@@ -24,11 +25,17 @@ function setBakeryAtmosphere() {
   sun.intensity  = 0.5;
 }
 
-/** ステージ8の入り口 (島から選ぶと必ず1階から始まる) */
+/** ステージ8の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage8() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
-  setupStage8Floor1();
+  setupStageVillage(8, {
+    seed: STAGE8_VILLAGE_SEED,
+    atmosphereFn: setBakeryAtmosphere,
+    wallColor: 0xa87840,
+    bgm: getStageBgm(8),
+    enterDungeon: setupStage8Floor1,
+  });
 }
 
 function setupStage8Floor1() {
@@ -69,6 +76,8 @@ function setupStage8Floor1() {
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
+
+    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
 
     // 雑魚敵 9体 (1階。パン屋さんの島専用の5種からランダム)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);

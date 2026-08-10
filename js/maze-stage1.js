@@ -8,15 +8,22 @@
    ステージ1: ケーキのしま (2026/07/25 修正: 1階/2階の2フロア構成に)
    同じseedで毎回同じレイアウトになるので、宝箱の位置を「奥に固定」できる。
 --------------------------------------------------------- */
+const STAGE1_VILLAGE_SEED = 190400;
 const STAGE1_F1_SEED = 190401;
 const STAGE1_F2_SEED = 190402;
 let   stage1Floor     = 1;
 
-/** ステージ1の入り口 (島から選ぶと必ず1階から始まる) */
+/** ステージ1の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage1() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
-  setupStage1Floor1();
+  setupStageVillage(1, {
+    seed: STAGE1_VILLAGE_SEED,
+    atmosphereFn: setDungeonAtmosphere,
+    wallColor: 0x8a7863,
+    bgm: BGM_PATHS.stage1,
+    enterDungeon: setupStage1Floor1,
+  });
 }
 
 function setupStage1Floor1() {
@@ -58,20 +65,7 @@ function setupStage1Floor1() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    // 村人NPC (2026/08/05 追加、試作)。開始地点のすぐ近くに配置し、島の背景ストーリーを話す
-    if (typeof spawnVillagerNPC === 'function' && typeof getVillageDialogueLines === 'function') {
-      spawnVillagerNPC(startX + 1.1, startZ - 0.9, getVillageDialogueLines(1));
-    }
-    // 村人の隣に小屋を1軒(2026/08/05 追加。既存のbuildHouseBuildingを流用し「村」らしさを補強)
-    if (typeof buildHouseBuilding === 'function') {
-      const villageHouse = buildHouseBuilding();
-      villageHouse.scale.set(0.6, 0.6, 0.6);
-      villageHouse.position.set(startX + 1.7, 0, startZ - 0.4);
-      villageHouse.rotation.y = -0.6; // 村人・プレイヤーの方を向くように
-      scene.add(villageHouse);
-      stageDecorations.push(villageHouse);
-      obstacles.push({ x: startX + 1.7, z: startZ - 0.4, r: 1.0 });
-    }
+    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
 
     // 雑魚敵 6体 (1階は少しだけ控えめに)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);

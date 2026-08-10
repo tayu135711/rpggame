@@ -54,6 +54,7 @@ if (battleCanvas) {
     const idx = pickEnemyAtCanvas(x, y);
     if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
       battleState.targetIdx = idx;
+      battleState.isLockedOn = true; // 2026/08/06 追加: 明示的にロックオンした状態にする(総攻撃でも固定される)
       updateHpBar();
       // 小さなフィードバック音
       if (typeof SFX !== 'undefined') SFX.menu();

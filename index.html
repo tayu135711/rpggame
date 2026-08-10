@@ -275,6 +275,7 @@
       <div id="island-menu-dropdown-panel">
         <button class="btn" id="btn-open-party">パーティ</button>
         <button class="btn" id="btn-open-dex">ずかん</button>
+        <button class="btn" id="btn-open-inventory">もちもの</button>
       </div>
     </div>
     <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
@@ -321,6 +322,17 @@
     </div>
     <div id="levelup-pager"></div>
     <button class="btn capture" id="btn-levelup-close">つづける</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     もちものメニュー (2026/08/06 追加)
+======================================================== -->
+<div id="inventory-modal">
+  <div id="inventory-box" class="tag-panel">
+    <div class="modal-title display">もちもの</div>
+    <div id="inventory-list"></div>
+    <button class="btn capture" id="btn-inventory-close">とじる</button>
   </div>
 </div>
 
@@ -389,7 +401,7 @@
 </div>
 
 <!-- ========================================================
-     学びの回廊 神社クイズ (リニューアル版)
+     学びの回廊 神社クイズ (3Dアリーナ版・2026/08/10 採用)
 ======================================================== -->
 <div id="shrine-quiz-modal" style="display:none;" role="dialog">
   <div id="shrine-quiz-box" class="tag-panel">
@@ -624,6 +636,9 @@
 <script src="js/maze-stage5.js"></script>
 <script src="js/maze-stage6.js"></script>
 <script src="js/maze-stage7.js"></script>
+<script src="js/maze-stage8.js"></script>
+<script src="js/maze-stage9.js"></script>
+<script src="js/maze-stage10.js"></script>
 <script src="js/party.js"></script>
 <script src="js/freshness.js"></script>
 <script src="js/stomach.js"></script>

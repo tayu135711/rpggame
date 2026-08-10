@@ -333,6 +333,73 @@ function spawnBossGate(x, z, opts = {}) {
   };
 }
 
+/**
+ * 各ステージの「村マップ」共通処理 (2026/08/10 追加)
+ * 村人NPC・小屋を置いた小さな安全エリアを独立した部屋として用意し、
+ * 奥のゲートをくぐるとそのステージ本来のダンジョン(迷路)へ入る導線にする。
+ * それまでは迷路の入口セルに村人・小屋を同居させていたが、手狭で見た目も窮屈だったため分離した。
+ * @param {number} stageNo
+ * @param {object} opts
+ *   atmosphereFn: そのステージの雰囲気切り替え関数 (例: setForestAtmosphere)
+ *   wallColor:  村エリアの壁色 (0x......、省略可)
+ *   floorColor: 村エリアの床色 (0x......、省略可)
+ *   bgm:        村エリアで流すBGMパス (省略時は無音のまま継続)
+ *   seed:       withSeededRandom用のシード(ステージごとに固有の値を渡す)
+ *   withHouse:  falseを渡すと小屋を置かない(海上など小屋が似合わないステージ用)
+ *   enterDungeon: ゲートを抜けた時に呼ぶ関数(そのステージのFloor1セットアップ)
+ */
+function setupStageVillage(stageNo, opts) {
+  currentStageNo = stageNo;
+  currentMapMode = 'stage';
+  if (typeof playBgm === 'function' && opts.bgm) playBgm(opts.bgm);
+
+  withSeededRandom(opts.seed, () => {
+    clearStageObjects();
+    setupMazeFloor();
+    if (typeof opts.atmosphereFn === 'function') opts.atmosphereFn();
+    if (opts.wallColor  != null) wallMat.color.setHex(opts.wallColor);
+    if (opts.floorColor != null) mazeFloorMat.color.setHex(opts.floorColor);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none'; // 迷路グリッドではないのでミニマップは非表示
+
+    // 村エリアを囲う四方の壁 (迷路ではなく正方形の1部屋として構成)
+    const half = 6.5;
+    addWallSegment(0, -half, half * 2, WALL_THICKNESS);
+    addWallSegment(0, half,  half * 2, WALL_THICKNESS);
+    addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
+    addWallSegment(half, 0,  WALL_THICKNESS, half * 2);
+
+    // プレイヤーは手前(南側)からスタート。奥(北側、-Z方向)にダンジョンへのゲートを置く
+    const startX = 0, startZ = half - 2;
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = Math.PI;
+    fieldPartyModels.forEach((m, i) => {
+      m.position.set(startX, 0, startZ + 1.3 * (i + 1));
+    });
+
+    // 村人NPC (背景ストーリーを話す) + 小屋
+    if (typeof spawnVillagerNPC === 'function' && typeof getVillageDialogueLines === 'function') {
+      spawnVillagerNPC(startX - 2.2, startZ - 1.0, getVillageDialogueLines(stageNo));
+    }
+    if (opts.withHouse !== false && typeof buildHouseBuilding === 'function') {
+      const house = buildHouseBuilding();
+      house.scale.set(0.7, 0.7, 0.7);
+      house.position.set(startX - 3.2, 0, startZ - 0.2);
+      house.rotation.y = 0.5;
+      scene.add(house);
+      stageDecorations.push(house);
+      obstacles.push({ x: startX - 3.2, z: startZ - 0.2, r: 1.1 });
+    }
+
+    // ダンジョンへのゲート。くぐる(近づいて「はい」)とそのステージの迷路本編が始まる
+    spawnBossGate(0, -(half - 1.5), {
+      kind:  'stairs',
+      label: 'ダンジョンへ すすみますか？',
+      desc:  'この先が本来の探索エリアです',
+      nextAction: opts.enterDungeon,
+    });
+  });
+}
+
 function setupBossArena() {
   currentMapMode = 'bossArena';
   if (typeof playBgm === 'function') playBgm(getBossBgm(currentStageNo));
@@ -542,14 +609,13 @@ function updateCorridorEntranceProximity() {
   corridorInteractKeyWasDown = keyDown;
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-  if (typeof corridorModalOpen !== 'undefined' && corridorModalOpen) return;
 
   for (const c of corridorEntrances) {
     const dist = Math.hypot(player.position.x - c.mesh.position.x, player.position.z - c.mesh.position.z);
     const near = dist < CORRIDOR_TRIGGER_DIST;
     if (near && typeof updateCorridorHint === 'function') updateCorridorHint(true);
-    if (near && justPressed && typeof openKnowledgeCorridor === 'function') {
-      openKnowledgeCorridor(c.stageNo);
+    if (near && justPressed && typeof setupShrineArena === 'function') {
+      setupShrineArena(c.stageNo);
       return;
     }
     if (near) return; // 1体だけヒントを出せば十分
@@ -595,7 +661,6 @@ function updateVillagerProximity() {
   villagerInteractKeyWasDown = keyDown;
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-  if (typeof corridorModalOpen !== 'undefined' && corridorModalOpen) return;
 
   for (const v of villagerNPCs) {
     const dist = Math.hypot(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
@@ -811,6 +876,11 @@ function clearStageObjects() {
   if (window.shrineHonden) {
     scene.remove(window.shrineHonden);
     window.shrineHonden = null;
+  }
+  // 証の祭壇のEXステージ入口ゲート (2026/08/10 追加)
+  if (typeof altarGates !== 'undefined') {
+    altarGates.forEach(g => { if (g.mesh) scene.remove(g.mesh); });
+    altarGates = [];
   }
 }
 
@@ -1118,10 +1188,11 @@ function setRaftVisual(enabled) {
 
 
 /* =========================================================
-   学びの回廊 神社空間リニューアル
+   学びの回廊 入口用の鳥居モデル・神社アリーナ
+   (2026/08/10: 3D で歩き回れる神社アリーナ版を採用。以前マージ時に誤って
+   「モーダルで進行する設計」を採用してしまっていたが、こちらの3D版の方が
+   質が良いとのことで差し替えた)
 ========================================================= */
-let shrineGates = [];
-
 function buildShrineTorii(accentColor = 0xc0392b) {
   const group = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.9, flatShading: true });
@@ -1190,6 +1261,8 @@ function setShrineAtmosphere() {
   if (typeof sun !== 'undefined') sun.intensity = 0.1;
 }
 
+let shrineGates = [];
+
 function setupShrineArena(stageNo) {
   currentMapMode = 'corridor';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shrine || BGM_PATHS.boss2 || getBossBgm(stageNo));
@@ -1254,7 +1327,7 @@ window.shineShrineHonden = shineShrineHonden;
 function updateShrineGateProximity() {
   if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-  
+
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
   const justPressed = keyDown && !corridorInteractKeyWasDown;
   if (currentMapMode === 'corridor') corridorInteractKeyWasDown = keyDown;
@@ -1279,10 +1352,15 @@ function updateShrineGateProximity() {
 function reloadCurrentStage(stageNo) {
   currentMapMode = 'stage';
   clearStageObjects();
-  
-  const setupFn = window['setupStage' + stageNo];
+
+  // 2026/08/10 修正: setupStageN() は村マップ入り口に変わったため、回廊クリア後などの
+  // リロードでは村マップを経由せず、そのステージの迷路本編(Floor1)へ直接戻す。
+  // 迷路本編の入口関数(setupStageNFloor1)が無いステージ(4・9など)は従来通りsetupStageNへ
+  const floorFn = window['setupStage' + stageNo + 'Floor1'];
+  const setupFn = (typeof floorFn === 'function') ? floorFn : window['setupStage' + stageNo];
   if (typeof setupFn === 'function') {
     setupFn();
   }
 }
 window.reloadCurrentStage = reloadCurrentStage;
+

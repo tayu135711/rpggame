@@ -95,7 +95,7 @@ function buildSaveData() {
   return {
     version: 1,
     savedAt: Date.now(),
-    coins, diamonds,
+    coins, diamonds, stageProofs,
     trainer: serializeFighterCommon(TRAINER),
     party:   party.map(serializeMonster),
     box:     box.map(serializeMonster),
@@ -144,6 +144,8 @@ function buildSaveData() {
     caughtCounts:       (typeof caughtCounts !== 'undefined') ? caughtCounts : {},
     // 2026/08/04 追加: 学びの回廊(16シート)。知識の門パートをクリア済みのステージ番号
     clearedCorridors:  (typeof clearedCorridors !== 'undefined') ? Array.from(clearedCorridors) : [],
+    // 2026/08/10 追加: EXステージ(証の祭壇)の解放/クリア状況
+    exStageState: (typeof exStageState !== 'undefined') ? exStageState.map(s => ({ unlocked: !!s.unlocked, cleared: !!s.cleared })) : [],
   };
 }
 
@@ -188,6 +190,7 @@ function loadGame(showMsg = true) {
   // --- 通貨 ---
   if (typeof data.coins === 'number')    coins    = data.coins;
   if (typeof data.diamonds === 'number') diamonds = data.diamonds;
+  if (typeof data.stageProofs === 'number') stageProofs = data.stageProofs;
 
   // --- 装備インベントリを先に復元 (パーティ/トレーナーの装備リンクに必要) ---
   playerEquipInventory.length = 0;
@@ -324,6 +327,16 @@ function loadGame(showMsg = true) {
   if (typeof caughtCounts !== 'undefined') caughtCounts = (data.caughtCounts && typeof data.caughtCounts === 'object') ? data.caughtCounts : {};
   // 2026/08/04 追加: 学びの回廊クリア済みステージ
   if (typeof clearedCorridors !== 'undefined') clearedCorridors = new Set(Array.isArray(data.clearedCorridors) ? data.clearedCorridors : []);
+
+  // --- EXステージ(証の祭壇)の解放/クリア状況 (2026/08/10 追加) ---
+  // 旧セーブデータ(このデータが無い)や、EX_STAGESの数が増減した場合にも安全なように、
+  // 常にEX_STAGESの長さぶんだけ生成し、保存データがあればその分だけ上書きする形にする。
+  if (typeof EX_STAGES !== 'undefined') {
+    exStageState = EX_STAGES.map((_, i) => {
+      const saved = Array.isArray(data.exStageState) ? data.exStageState[i] : null;
+      return { unlocked: !!(saved && saved.unlocked), cleared: !!(saved && saved.cleared) };
+    });
+  }
 
   updateCurrencyUI();
   updatePartyPanel();

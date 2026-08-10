@@ -68,27 +68,37 @@ async function executeAllOutAttack(fighters) {
   let totalDmg = 0;
   const perFighterLines = [];
 
-  // 2026/08/06 修正: 以前は必ずインデックス0の敵から順番に狙っていたため、
-  // 3Dシーン上でロックオン枠(◆)が付いている敵を無視してバラバラの敵を
-  // 攻撃しているように見えていた(「ロックオンが機能していない」)。
-  // 最初の1人目は必ずロックオン中の敵(currentEnemy())を狙い、
-  // そこから順番に他の敵へ振り分けていくようにする。
+  // 2026/08/06 修正: ロックオン状態(battleState.isLockedOn)の時は、全員が同じ敵だけを狙うようにする。
+  // 以前は「1人目だけロック中の敵を狙い、以降はローテーションで散らばる」実装だったが、
+  // 「ロックオン中は総攻撃でもその敵に固定する(HPが0になったら別の敵に切り替える)」という
+  // 仕様のため、ロック中は毎回 currentEnemy() を狙い直す形に変更した。
+  // ロックオンしていない(isLockedOnがfalse)時だけ、従来通りローテーションで分散させる。
   let enemyRotation = 0;
-  const lockedOnEnemy = (typeof currentEnemy === 'function') ? currentEnemy() : null;
-  if (lockedOnEnemy) {
-    const initialAlive = battleState.enemies.filter(en => en.hp > 0);
-    const lockedIdx = initialAlive.indexOf(lockedOnEnemy);
-    if (lockedIdx >= 0) enemyRotation = lockedIdx;
+  if (!battleState.isLockedOn) {
+    const lockedOnEnemy = (typeof currentEnemy === 'function') ? currentEnemy() : null;
+    if (lockedOnEnemy) {
+      const initialAlive = battleState.enemies.filter(en => en.hp > 0);
+      const lockedIdx = initialAlive.indexOf(lockedOnEnemy);
+      if (lockedIdx >= 0) enemyRotation = lockedIdx;
+    }
   }
 
   // 2026/08/03 修正: 以前は全員ぴったり同時に攻撃モーションを発火していたが、
   // 1人ずつ敵に近づいて攻撃するようにテンポを少しずつずらしてほしいという
-  // プレイテストの要望を反映。今回さらに、1人ずつ違う敵を狙えるようにした。
+  // プレイテストの要望を反映。今回さらに、1人ずつ違う敵を狙えるようにした
+  // (ただしロックオン中は全員が同じ敵を狙う。上記コメント参照)。
   for (const f of fighters) {
     const aliveEnemies = battleState.enemies.filter(en => en.hp > 0);
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
-    const target = aliveEnemies[enemyRotation % aliveEnemies.length];
+    let target;
+    if (battleState.isLockedOn) {
+      // ロック中の敵がまだ生きていればそれを最優先で狙う。倒れていたら通常の分散に切り替える
+      const lockedNow = (typeof currentEnemy === 'function') ? currentEnemy() : null;
+      target = (lockedNow && lockedNow.hp > 0) ? lockedNow : aliveEnemies[enemyRotation % aliveEnemies.length];
+    } else {
+      target = aliveEnemies[enemyRotation % aliveEnemies.length];
+    }
     enemyRotation++;
 
     const model = findModelFor(f);
@@ -432,6 +442,11 @@ function unlockNextStageAndSave() {
       if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
       showToast('はじめてクリア！ ダイヤ+1');
     }
+    // 2026/08/06 追加: 初回クリアで「証」も1個手に入る(EXステージ解放の交換用)
+    if (typeof stageProofs !== 'undefined') {
+      stageProofs += 1;
+      if (typeof updateInventoryUI === 'function') updateInventoryUI();
+    }
   }
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -447,6 +462,8 @@ function removeEnemyFromBattle(e) {
 
   const idx = battleState.enemies.indexOf(e);
   if (idx !== -1) {
+    // 2026/08/06 追加: ロック中の敵が倒れたら、ロック状態を解除する(以後は別の敵を自由に狙えるように)
+    if (idx === battleState.targetIdx) battleState.isLockedOn = false;
     battleState.enemies.splice(idx, 1);
     const m = enemyBattleModels[idx];
     if (m) { battleScene.remove(m); disposeModel(m); }
@@ -530,7 +547,9 @@ function handleEnemyDefeated(e) {
   if (!allDefeated) return; // まだ他の敵が残っている→そのまま戦闘継続
   if (typeof SFX !== 'undefined') SFX.victory();
 
-  if (e.isBoss) {
+  if (e.isExBoss) {
+    runExBossVictorySequence(false, e.exIdx);
+  } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
     setTimeout(() => showPostBattlePopups(endBattle), 900);
@@ -639,7 +658,9 @@ async function executeCapture() {
     if (!allDefeated) { await wait(200); return; } // まだ他の敵が残っている→戦闘継続
     if (typeof SFX !== 'undefined') SFX.victory();
 
-    if (e.isBoss) {
+    if (e.isExBoss) {
+      runExBossVictorySequence(true, e.exIdx);
+    } else if (e.isBoss) {
       // ボスを捕獲した場合も「たおした」場合と同様にステージクリア扱いにする
       runBossVictorySequence(true);
     } else {

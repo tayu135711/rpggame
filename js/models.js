@@ -4131,6 +4131,7 @@ function buildYawningBaguetteGeneralEvolved(opts = {}) {
   return g;
 }
 
+
 /* ===========================================================
    ステージ9(カニロードの城)専用モンスター (2026/08/06 追加)
    食べ物テーマから離れ、城・玉座の重々しい雰囲気に合わせて
@@ -4361,6 +4362,7 @@ function buildCrabLordEvolved(opts = {}) {
   addAuraRing(g, 0xff2040, 0.02, 1.3);
   return g;
 }
+
 
 const ENEMY_TYPES = [
   { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',

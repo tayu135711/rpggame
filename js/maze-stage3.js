@@ -8,15 +8,22 @@
    ステージ3: フルーツパーラーのしま (2026/07/28 追加)
    南国リゾート風。1階/2階の2フロア構成で、わがしのしまと同じ骨組み。
 --------------------------------------------------------- */
+const STAGE3_VILLAGE_SEED = 370400;
 const STAGE3_F1_SEED = 370401;
 const STAGE3_F2_SEED = 370402;
 let   stage3Floor     = 1;
 
-/** ステージ3の入り口 (島から選ぶと必ず1階から始まる) */
+/** ステージ3の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage3() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
-  setupStage3Floor1();
+  setupStageVillage(3, {
+    seed: STAGE3_VILLAGE_SEED,
+    atmosphereFn: setBeachAtmosphere,
+    wallColor: 0xe8c878,
+    bgm: getStageBgm(3),
+    enterDungeon: setupStage3Floor1,
+  });
 }
 
 function setupStage3Floor1() {
@@ -57,6 +64,8 @@ function setupStage3Floor1() {
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
+
+    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
 
     // 雑魚敵 8体 (1階はやや控えめに。フルーツパーラーのしま専用の3種)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);

@@ -8,6 +8,7 @@
    ステージ5: 海の精霊の修行の場 (2026/07/28 追加)
    雑魚は精霊の分身、ボスは精霊本人。どちらも幻なのでつかまえられない(uncatchable)。
 --------------------------------------------------------- */
+const STAGE5_VILLAGE_SEED = 570400;
 const STAGE5_F1_SEED = 570401;
 const STAGE5_F2_SEED = 570402;
 let   stage5Floor     = 1;
@@ -15,7 +16,14 @@ let   stage5Floor     = 1;
 function setupStage5() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
-  setupStage5Floor1();
+  setupStageVillage(5, {
+    seed: STAGE5_VILLAGE_SEED,
+    atmosphereFn: setSpiritAtmosphere,
+    wallColor: 0xcfe8f0,
+    bgm: getStageBgm(5),
+    withHouse: false, // 幻想的な修行場の雰囲気を保つため小屋は置かない
+    enterDungeon: setupStage5Floor1,
+  });
 }
 
 function setupStage5Floor1() {
@@ -56,6 +64,8 @@ function setupStage5Floor1() {
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
+
+    // (2026/08/10: 村人NPCは村マップ側 setupStageVillage() に移設済み)
 
     // 雑魚敵 8体 (1階はやや控えめに。水しぶきの分身のみ)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);

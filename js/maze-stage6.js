@@ -10,6 +10,7 @@
    ステージ6: 魚介のしま
    雑魚はお寿司・揚げ物系5種、ボスは「うに大王」。
 --------------------------------------------------------- */
+const STAGE6_VILLAGE_SEED = 680400;
 const STAGE6_F1_SEED = 680401;
 const STAGE6_F2_SEED = 680402;
 let   stage6Floor     = 1;
@@ -24,11 +25,17 @@ function setHarborAtmosphere() {
   sun.intensity  = 0.4;
 }
 
-/** ステージ6の入り口 (島から選ぶと必ず1階から始まる) */
+/** ステージ6の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage6() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // ステージ4から戻ってきた場合に備えてイカダを外す
-  setupStage6Floor1();
+  setupStageVillage(6, {
+    seed: STAGE6_VILLAGE_SEED,
+    atmosphereFn: setHarborAtmosphere,
+    wallColor: 0x5a4a36,
+    bgm: getStageBgm(6),
+    enterDungeon: setupStage6Floor1,
+  });
 }
 
 function setupStage6Floor1() {
@@ -69,6 +76,8 @@ function setupStage6Floor1() {
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
+
+    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
 
     // 釣りゲート (2026/08/04 追加): スタート地点(0,0)の開いている出口をすべて調べて、
     // その通路をまとめて塞ぐ形で釣り場+関門を設置する。魚を釣るまでこの先へ進めない。

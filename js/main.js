@@ -184,9 +184,9 @@ function isFieldMenuOpen() {
     flexOpen('dex-modal') ||
     flexOpen('dex-new-registration') ||
     flexOpen('levelup-modal') ||
+    flexOpen('inventory-modal') ||
     document.getElementById('retire-confirm-panel')?.style.display === 'block' ||
     (typeof minimapZoomOpen      !== 'undefined' && minimapZoomOpen) ||
-    (typeof corridorModalOpen    !== 'undefined' && corridorModalOpen) ||
     (typeof eatConfirmOpen       !== 'undefined' && eatConfirmOpen)
   );
 }
@@ -268,6 +268,7 @@ function animate() {
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
     if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
+    if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の

@@ -1544,6 +1544,7 @@ function buyPotion() {
   updateCurrencyUI();
   showToast('きずぐすりを 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！だいじに つかってね！';
+  if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
 }
 
@@ -1558,6 +1559,7 @@ function buyRevive() {
   updateCurrencyUI();
   showToast('ふっかつのくすりを 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'いざという時のお守りだよ。持っておいて損はないさ！';
+  if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
 }
 
@@ -1761,6 +1763,7 @@ function buyCatchInsurance() {
   updateCurrencyUI();
   showToast('「もういっかい！」を 買った！');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'レアな子を逃したくない時にどうぞ！';
+  if (typeof saveGame === 'function') saveGame(false);
   renderDiamondShopList();
 }
 
@@ -1844,6 +1847,7 @@ function executeEquipGachaPull(isPremium) {
   const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
   gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / ATK+${newEquip.atkBonus}`;
   showToast(`${newEquip.name} を てにいれた！`);
+  if (typeof saveGame === 'function') saveGame(false);
 }
 
 /* ---------------------------------------------------------

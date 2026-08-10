@@ -146,6 +146,11 @@ function buildSaveData() {
     clearedCorridors:  (typeof clearedCorridors !== 'undefined') ? Array.from(clearedCorridors) : [],
     // 2026/08/10 追加: EXステージ(証の祭壇)の解放/クリア状況
     exStageState: (typeof exStageState !== 'undefined') ? exStageState.map(s => ({ unlocked: !!s.unlocked, cleared: !!s.cleared })) : [],
+
+    // 2026/08/10 追加: どうぐ屋で買う消費アイテム(きずぐすり/ふっかつのくすり/捕獲保険)の所持数
+    consumables: (typeof consumables !== 'undefined')
+      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance }
+      : { potion: 3, revive: 1, catchInsurance: 0 },
   };
 }
 
@@ -336,6 +341,13 @@ function loadGame(showMsg = true) {
       const saved = Array.isArray(data.exStageState) ? data.exStageState[i] : null;
       return { unlocked: !!(saved && saved.unlocked), cleared: !!(saved && saved.cleared) };
     });
+  }
+
+  // --- どうぐ屋の消費アイテム所持数 (2026/08/10 追加) ---
+  if (typeof consumables !== 'undefined') {
+    consumables.potion = (data.consumables && typeof data.consumables.potion === 'number') ? data.consumables.potion : consumables.potion;
+    consumables.revive = (data.consumables && typeof data.consumables.revive === 'number') ? data.consumables.revive : consumables.revive;
+    consumables.catchInsurance = (data.consumables && typeof data.consumables.catchInsurance === 'number') ? data.consumables.catchInsurance : consumables.catchInsurance;
   }
 
   updateCurrencyUI();

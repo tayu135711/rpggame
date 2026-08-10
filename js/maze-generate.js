@@ -240,6 +240,11 @@ function openChest(chest) {
     }
     updateCurrencyUI();
     showToast(msg); // showToastはtextContent表示のため装備名もプレーンテキストで追記する
+    // 2026/08/10 修正(重要バグ): 上の「開封済み」記録は開封直後に即セーブされるが、
+    // 実際の中身(コイン・装備・ものがたりアイテム)はこの550ms後のタイムアウト内でしか付与されず、
+    // ここでセーブしていなかったため、開封直後にアプリを閉じると「開封済みなのに中身だけ消える」
+    // (=もう二度と受け取れない)という状態になり得た。中身付与の直後に改めてセーブする。
+    if (typeof saveGame === 'function') saveGame(false);
 
     // ボス撃破後の金の宝箱を開けたら、少し間を置いてから島へ戻る
     // (2026/07/25 修正: 以前はボスを倒すとチェストを取りに行く前に
@@ -1324,6 +1329,15 @@ function shineShrineHonden() {
 }
 window.shineShrineHonden = shineShrineHonden;
 
+/**
+ * 2026/08/10 修正(重要バグ): 鳥居には当たり判定が無く歩いてすり抜けられるため、
+ * 手前の鳥居に答えないまま奥の鳥居だけ調べて答えることができてしまっていた。
+ * その場合 shrineAnswers に歯抜け(undefined)ができ、3問とも実際は答えていても
+ * shrineAnswers.filter(Boolean).length が3にならず、「全問正解」判定(→ガチャ)に
+ * 入れずに「一部正解」判定(→装備1つ+いつもの探索マップへ帰還)に落ちてしまい、
+ * 「正解したのにガチャではなく違うマップが出てくる」ように見えるバグの原因だった。
+ * → 手前から順番に、答えていない鳥居のうち一番手前の1つだけを反応対象にする。
+ */
 function updateShrineGateProximity() {
   if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
@@ -1332,21 +1346,22 @@ function updateShrineGateProximity() {
   const justPressed = keyDown && !corridorInteractKeyWasDown;
   if (currentMapMode === 'corridor') corridorInteractKeyWasDown = keyDown;
 
-  let hinted = false;
-  for (const gate of shrineGates) {
-    if (gate.answered) continue;
-    const dist = Math.abs(player.position.z - gate.z);
-    if (dist < 2.0 && Math.abs(player.position.x) < 3.0) {
-      if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
-      hinted = true;
-      if (justPressed && typeof openShrineQuiz === 'function') {
-        openShrineQuiz(gate.questionIdx);
-        return;
-      }
-      break;
-    }
+  // 未回答のうち、questionIdxが一番小さい(=一番手前の)鳥居だけを対象にする
+  const gate = shrineGates
+    .filter(g => !g.answered)
+    .sort((a, b) => a.questionIdx - b.questionIdx)[0];
+
+  if (!gate) {
+    if (typeof updateCorridorHint === 'function') updateCorridorHint(false);
+    return;
   }
-  if (!hinted && typeof updateCorridorHint === 'function') updateCorridorHint(false);
+
+  const dist = Math.abs(player.position.z - gate.z);
+  const inRange = dist < 2.0 && Math.abs(player.position.x) < 3.0;
+  if (typeof updateCorridorHint === 'function') updateCorridorHint(inRange);
+  if (inRange && justPressed && typeof openShrineQuiz === 'function') {
+    openShrineQuiz(gate.questionIdx);
+  }
 }
 
 function reloadCurrentStage(stageNo) {

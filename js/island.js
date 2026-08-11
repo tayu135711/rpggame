@@ -160,8 +160,11 @@ refreshItemShopLockVisual();
 });
 
 // ヤシの木 (草地の外周に散らす)
+// 2026/08/11 修正: [6.4,-2.8]と[-6.6,-2.4]が、それぞれどうぐや(6.5,-2.6)と
+// ガチャの建物(-6.5,-2.6)からの距離が約0.22しかなく、建物モデルに木がめり込んで
+// 表示されていたため、建物と重ならない位置まで外側へ離した。
 const islandTreeSpots = [
-  [5.6, 2.4], [-5.9, 2.0], [6.4, -2.8], [-6.6, -2.4],
+  [5.6, 2.4], [-5.9, 2.0], [8.2, -1.0], [-8.2, -1.0],
   [3.4, 5.4], [-3.6, 5.6], [0.4, 6.6], [-1.4, -6.4], [2.6, -6.0],
 ];
 islandTreeSpots.forEach(([x, z]) => {
@@ -265,6 +268,7 @@ function updateTakeoProximity() {
   takeoInteractKeyWasDown = keyDown;
 
   if (!near || !justPressed) return;
+  if (isAnyIslandConfirmOpen()) return; // 2026/08/11 追加: 他の確認ダイアログと重ねて出さない
   if (performance.now() < takeoCooldownUntil) return;
   takeoCooldownUntil = performance.now() + 800;
 
@@ -396,6 +400,42 @@ const fishingSpotMarker = buildFishingSpotMarker();
 fishingSpotMarker.position.set(FISHING_POS.x, 0.1, FISHING_POS.z);
 islandScene.add(fishingSpotMarker);
 
+/**
+ * 2026/08/11 修正(重要バグ): 桟橋の先端(FISHING_DOCK_END, FISHING_POS)が
+ * ISLAND_RADIUS(=11.0)の外側にあり、通常の境界判定(原点からの距離で強制的に
+ * 押し戻す処理)にひっかかって、プレイヤーが桟橋の途中までしか歩けず釣り場に
+ * 一生たどり着けない「見えない壁」状態になっていた。
+ * 桟橋の上にいる時だけはISLAND_RADIUSの外に出ることを許可し、桟橋という
+ * 一本道の上だけ島の外(海上)へ張り出せるようにする。
+ * 判定用の線分は、桟橋の付け根(FISHING_DOCK_START)そのものだと既にISLAND_RADIUSの
+ * 外側にあり(浜からの距離12.7 > 半径11)、島の内側から桟橋への切り替わり地点に
+ * 隙間ができて結局そこで止まってしまうため、島の内側へ少し伸ばした地点を
+ * 判定の起点にして、通常の可動範囲と桟橋の可動範囲が確実につながるようにする。
+ */
+const FISHING_DOCK_APPROACH_START = (() => {
+  const toOriginX = -FISHING_DOCK_START.x, toOriginZ = -FISHING_DOCK_START.z;
+  const len = Math.hypot(toOriginX, toOriginZ) || 1;
+  return {
+    x: FISHING_DOCK_START.x + (toOriginX / len) * 3,
+    z: FISHING_DOCK_START.z + (toOriginZ / len) * 3,
+  };
+})();
+function distanceToSegment(px, pz, ax, az, bx, bz) {
+  const abx = bx - ax, abz = bz - az;
+  const abLenSq = abx * abx + abz * abz;
+  let t = abLenSq > 0 ? ((px - ax) * abx + (pz - az) * abz) / abLenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax + abx * t, cz = az + abz * t;
+  return Math.hypot(px - cx, pz - cz);
+}
+function isOnFishingDock(x, z) {
+  return distanceToSegment(
+    x, z,
+    FISHING_DOCK_APPROACH_START.x, FISHING_DOCK_APPROACH_START.z,
+    FISHING_DOCK_END.x, FISHING_DOCK_END.z
+  ) <= 0.9;
+}
+
 let fishingIdleTime = 0;
 
 // スマホ操作対応 (2026/08/05 追加): 円形ゲージのポップアップ自体をタップしても
@@ -420,6 +460,60 @@ let fishingCooldownUntil = 0;
 let fishingInteractKeyWasDown = false;
 let fishingRingCtrl = null; // 円形タイミングゲージの制御オブジェクト (2026/08/05 追加)
 const fishingTalkHintEl = document.getElementById('fishing-talk-hint');
+
+/**
+ * 釣りざおを投げるか確認するダイアログ (2026/08/11 追加)
+ * 以前はZキーを押した瞬間、無警告でえさを1個消費して釣りを開始していた。
+ * 限りある「えさ」を無警告で消費するのはプレイヤーに不親切なので、
+ * 他の島の確認ダイアログ(港/どうぐや等)と同じ はい/いいえ 方式にした。
+ * つりざお未所持・えさ切れの場合はそもそも確認するまでもないので、
+ * 従来どおりトーストで案内するだけにする(確認ダイアログは出さない)。
+ * 島の桟橋・迷路内の釣りゲート(ステージ6)の両方から共用できるよう、
+ * 「はい」を押した時に実行する処理を pendingFishingStartAction に預ける方式にした。
+ */
+let fishingStartConfirmOpen = false;
+let pendingFishingStartAction = null;
+const fishingStartConfirmPanel = document.getElementById('fishing-start-confirm-panel');
+const btnFishingStartYes = document.getElementById('btn-fishing-start-yes');
+const btnFishingStartNo  = document.getElementById('btn-fishing-start-no');
+
+function showFishingStartConfirm(action) {
+  pendingFishingStartAction = action;
+  fishingStartConfirmOpen = true;
+  if (fishingStartConfirmPanel) fishingStartConfirmPanel.style.display = 'block';
+}
+function hideFishingStartConfirm() {
+  fishingStartConfirmOpen = false;
+  pendingFishingStartAction = null;
+  if (fishingStartConfirmPanel) fishingStartConfirmPanel.style.display = 'none';
+}
+if (btnFishingStartYes) {
+  btnFishingStartYes.addEventListener('click', () => {
+    const action = pendingFishingStartAction;
+    hideFishingStartConfirm();
+    if (typeof action === 'function') action();
+  });
+}
+if (btnFishingStartNo) {
+  btnFishingStartNo.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined') SFX.cancel();
+    hideFishingStartConfirm();
+  });
+}
+
+/** 島の桟橋で釣りを始めてよいか確認する(つりざお/えさが無ければ確認せずトースト案内のみ) */
+function requestStartFishing() {
+  if (fishingState !== 'idle') return;
+  if (fishingRodTier <= 0) {
+    showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    return;
+  }
+  if (baitCount <= 0) {
+    showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    return;
+  }
+  showFishingStartConfirm(startFishing);
+}
 
 function startFishing() {
   if (fishingState !== 'idle') return;
@@ -540,8 +634,9 @@ function updateFishingProximity() {
     return;
   }
   if (fishingState === 'idle') {
+    if (isAnyIslandConfirmOpen()) return; // 2026/08/11 追加: 他の確認ダイアログと重ねて出さない
     if (performance.now() < fishingCooldownUntil) return;
-    startFishing();
+    requestStartFishing();
   }
 }
 
@@ -588,8 +683,32 @@ function collidesWithIslandObstacles(x, z, margin = 0.42) {
 // カットシーン側(playArrivalCutscene)がカメラ・トレーナーの姿勢を専有できるようにする
 let openingCutscenePlaying = false;
 
+/**
+ * 島マップ上の各種モーダル/メニュー(もちもの・ずかん・パーティ・ガチャ・新規図鑑登録・
+ * プルダウンメニュー・食事確認)のどれかが開いているかどうか。
+ * (2026/08/11 追加: これまでどのメニューも判定しておらず、例えば「もちもの」画面を
+ *  開いたままでもプレイヤーが裏で動けてしまい、港や釣り場の確認ダイアログが
+ *  開いているメニューの上に無関係に飛び出してきて邪魔になっていたバグを修正)
+ */
+function isIslandMenuOpen() {
+  const flexOpen = (id) => document.getElementById(id)?.style.display === 'flex';
+  return (
+    flexOpen('party-modal') ||
+    flexOpen('dex-modal') ||
+    flexOpen('dex-new-registration') ||
+    flexOpen('gacha-modal') ||
+    flexOpen('inventory-modal') ||
+    !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open') ||
+    (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
+  );
+}
+
 function updateIslandPlayer(dt) {
   if (openingCutscenePlaying) return;
+  // 2026/08/11 追加: メニューが開いている間はプレイヤー移動・港や釣り場などの
+  // 近接確認ダイアログの判定を止める(メニューの裏で移動してしまい、確認ダイアログが
+  // メニューの上に脈絡なく飛び出すのを防ぐ)
+  if (isIslandMenuOpen()) return;
 
   let dx = 0, dz = 0;
   if (keys['w'] || keys['arrowup'])    dz -= 1;
@@ -603,9 +722,21 @@ function updateIslandPlayer(dt) {
     let nx = islandPlayer.position.x + dx * ISLAND_PLAYER_SPEED * dt;
     let nz = islandPlayer.position.z + dz * ISLAND_PLAYER_SPEED * dt;
     const dist = Math.hypot(nx, nz);
-    if (dist > ISLAND_RADIUS) {
-      nx *= ISLAND_RADIUS / dist;
-      nz *= ISLAND_RADIUS / dist;
+    // 2026/08/11 修正(重要バグ): 桟橋の上(島の外周ISLAND_RADIUSより遠い場所)にいる状態から
+    // 横に少しそれて桟橋の判定(isOnFishingDock)を外れた瞬間、この直後の
+    // 「ISLAND_RADIUSまで一気に縮める」処理が、遠く沖に出ていたぶんだけ一瞬で
+    // 原点方向へ引き戻してしまい、プレイヤーには「ワープした」ように見えていた。
+    // → 現在すでに桟橋の上に立っている場合だけは、原点方向へ縮めるのではなく
+    // 単にその一歩を無効にして足止めする(=普通の壁と同じ扱いにする)。
+    // 桟橋以外の通常の海岸線ではこれまでどおり緩やかに押し戻す。
+    if (dist > ISLAND_RADIUS && !isOnFishingDock(nx, nz)) {
+      if (isOnFishingDock(islandPlayer.position.x, islandPlayer.position.z)) {
+        nx = islandPlayer.position.x;
+        nz = islandPlayer.position.z;
+      } else {
+        nx *= ISLAND_RADIUS / dist;
+        nz *= ISLAND_RADIUS / dist;
+      }
     }
     if (!collidesWithIslandObstacles(nx, nz)) {
       islandPlayer.position.x = nx;
@@ -861,6 +992,7 @@ function openIslandOverlay() {
     if (typeof shrineGates !== 'undefined') shrineGates = [];
     if (typeof shrineQuizzes !== 'undefined') shrineQuizzes = [];
     if (typeof shrineAnswers !== 'undefined') shrineAnswers = [];
+    if (typeof corridorReturnState !== 'undefined') corridorReturnState = null;
     const sq = document.getElementById('shrine-quiz-modal');   if (sq) sq.style.display = 'none';
     const sr = document.getElementById('shrine-result-modal'); if (sr) sr.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
@@ -880,7 +1012,9 @@ function openIslandOverlay() {
   islandOverlayEl.style.display = 'flex';
   hudEl.style.display       = 'none';
   document.getElementById('stamina-badge').style.display = 'none';
-  const mc1 = document.getElementById('mobile-controls'); if (mc1) mc1.style.display = 'none';
+  // 2026/08/11 修正(重大バグ): 島の移動もフィールドと同じ keys[] を見ているため
+  // スマホの十字キーで動けるはずなのに、ここでdpadごと非表示にしていたため
+  // スマホ実機だと島の上で一切操作できなくなっていた。島でも表示したままにする。
   partyPanelEl.style.display = 'none';
   document.getElementById('minimap-wrap').style.display = 'none';
   document.getElementById('minimap-zoom-overlay').style.display = 'none';
@@ -1005,6 +1139,10 @@ btnDepart.addEventListener('click', () => {
   if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
   closeStageSelectScreen();
   closeIslandOverlay();
+  // 2026/08/11 追加: 島から改めてこのステージへ出発するたびに「学びの回廊、挑戦済みフラグ」を
+  // リセットする。これにより、1階に再入場すれば回廊の鳥居がまた出るようになる
+  // (逆に言うと、同じ1階に居続ける間は一度挑戦したら鳥居は消えたまま=無限周回防止)
+  if (typeof corridorUsedForStage !== 'undefined') corridorUsedForStage[selectedStage.no] = false;
   // 2026/08/10 修正(バグ): 以前はここが if/else if の決め打ちの羅列で、対応するsetupStageN()が
   // 無いステージ番号(解放だけされて中身が未実装なステージ、例:このあとステージ10が
   // 解放された瞬間)を選ぶと、島画面を閉じたのに何も始まらず操作不能になっていた。
@@ -1026,11 +1164,17 @@ function openStageSelectScreen() {
   document.getElementById('island-overlay').style.display = 'none';
   stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
+  // 2026/08/11 追加: dpad/はなすボタンはz-indexを引き上げた影響で、島以外の
+  // この手のフルスクリーンメニューの上にも浮いて出てきてしまうため明示的に隠す
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
 }
 
 function closeStageSelectScreen() {
   stageSelectScreenEl.style.display = 'none';
   stageSelectOpen = false;
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.removeProperty('display');
 }
 
 if (btnStageSelectExit) {
@@ -1043,6 +1187,25 @@ if (btnStageSelectExit) {
 /* ---------------------------------------------------------
    港 (船) との会話トリガー — 近づいて「はなす」でステージ選択画面へ
 --------------------------------------------------------- */
+/**
+ * 2026/08/11 追加: 島マップの近接確認ダイアログ(港/どうぐや/ダイヤショップ/タケオさんとの会話/
+ * 食事確認)のうち、どれか1つでも既に開いているかどうか。
+ * どうぐやとダイヤショップの建物が近い、タケオさんの立ち位置と釣り場がそう遠くない、など
+ * 立ち位置と向き次第では複数の対象に同時に反応できてしまう場面があり、既にダイアログが
+ * 出ている最中に別のダイアログが上から重なって出てしまうことがあった。
+ * 各ダイアログを新しく開く前に必ずこの判定を通すことで、常に1つだけしか出ないようにする。
+ */
+function isAnyIslandConfirmOpen() {
+  return (
+    portConfirmOpen ||
+    shopConfirmOpen ||
+    diamondShopConfirmOpen ||
+    fishingStartConfirmOpen ||
+    (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
+    (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
+  );
+}
+
 let portConfirmOpen     = false;
 let portPromptAnswered  = false;
 let portCooldownUntil   = 0;
@@ -1084,8 +1247,10 @@ function updatePortProximity() {
     return;
   }
   // 2026/08/01 修正: 港(船)の方を向いている時だけ反応するようにする
-  if (!portConfirmOpen && !portPromptAnswered && isFacingTarget(PORT_POS)) showPortConfirm();
+  // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
+  if (!portConfirmOpen && !portPromptAnswered && isFacingTarget(PORT_POS) && !isAnyIslandConfirmOpen()) showPortConfirm();
 }
+
 
 /* ---------------------------------------------------------
    ガチャモーダル & 装備インベントリ
@@ -1314,7 +1479,8 @@ function updateItemShopProximity() {
   if (!isFacingTarget(ITEM_SHOP_POS) && !shopConfirmOpen) return;
 
   if (isItemShopUnlocked()) {
-    if (!shopConfirmOpen && !shopPromptAnswered) showShopConfirm();
+    // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
+    if (!shopConfirmOpen && !shopPromptAnswered && !isAnyIslandConfirmOpen()) showShopConfirm();
   } else {
     itemShopCooldownUntil = performance.now() + 4000;
     showToast('どうぐやは ステージ2をクリアすると 開放されるよ！');
@@ -1570,6 +1736,9 @@ function openItemShop() {
   renderItemShopList();
   shopDialogueEl.textContent = SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)];
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
+  // 2026/08/11 追加: dpad/はなすボタンがショップ画面の上にも浮いて出てしまうため隠す
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
 }
 
 function closeItemShop() {
@@ -1577,6 +1746,8 @@ function closeItemShop() {
   document.getElementById('island-overlay').style.display = 'block';
   itemShopCooldownUntil = performance.now() + 1500; // 閉じた直後に再入店しないように
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.removeProperty('display');
 }
 document.getElementById('btn-shop-exit').addEventListener('click', closeItemShop);
 
@@ -1729,7 +1900,8 @@ function updateDiamondShopProximity() {
   if (!isFacingTarget(DIAMOND_SHOP_POS) && !diamondShopConfirmOpen) return;
 
   if (isDiamondShopUnlocked()) {
-    if (!diamondShopConfirmOpen && !diamondShopPromptAnswered) showDiamondShopConfirm();
+    // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
+    if (!diamondShopConfirmOpen && !diamondShopPromptAnswered && !isAnyIslandConfirmOpen()) showDiamondShopConfirm();
   } else {
     diamondShopCooldownUntil = performance.now() + 4000;
     showToast(`ダイヤショップは ステージ${DIAMOND_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);
@@ -1775,6 +1947,9 @@ function openDiamondShop() {
   renderDiamondShopList();
   diamondShopDialogueEl.textContent = SQUID_MERCHANT_LINES[Math.floor(Math.random() * SQUID_MERCHANT_LINES.length)];
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
+  // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
 }
 
 function closeDiamondShop() {
@@ -1783,6 +1958,8 @@ function closeDiamondShop() {
   document.getElementById('island-overlay').style.display = 'block';
   diamondShopCooldownUntil = performance.now() + 1500;
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.removeProperty('display');
 }
 if (btnDiamondShopExit) {
   btnDiamondShopExit.addEventListener('click', closeDiamondShop);
@@ -2333,12 +2510,17 @@ const FISHING_ROD_NAMES = ['なし', 'いっぽん目', 'にほん目', 'さん�
 function updateInventoryUI() {
   const list = document.getElementById('inventory-list');
   if (!list) return;
+  // 2026/08/11 修正: どうぐやで買える消費アイテム(きずぐすり/ふっかつのくすり/もういっかい)が
+  // セーブデータには持っているのに、この「もちもの」一覧には表示されていなかったため追加。
   const rows = [
     { icon: '🪙', label: 'コイン', value: (typeof coins === 'number') ? coins : 0 },
     { icon: '💎', label: 'ダイヤ', value: (typeof diamonds === 'number') ? diamonds : 0 },
     { icon: '📜', label: '証', value: (typeof stageProofs === 'number') ? stageProofs : 0 },
     { icon: '🎣', label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] },
     { icon: '🪱', label: 'えさ', value: (typeof baitCount === 'number') ? baitCount : 0 },
+    { icon: '💊', label: 'きずぐすり', value: (typeof consumables !== 'undefined') ? consumables.potion : 0 },
+    { icon: '✨', label: 'ふっかつのくすり', value: (typeof consumables !== 'undefined') ? consumables.revive : 0 },
+    { icon: '🔁', label: 'もういっかい！', value: (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0 },
   ];
   list.innerHTML = rows.map(r => `
     <div class="inventory-row">
@@ -2592,6 +2774,19 @@ function exitShrineArena() {
   const el = document.getElementById('minimap-wrap');
   if (el) el.style.display = '';
   if (typeof reloadCurrentStage === 'function') reloadCurrentStage(shrineStageNo);
+
+  // 2026/08/11 追加: 迷路そのものは同じシードで再生成される(=見た目・宝箱の
+  // 開封状況・敵配置は変わらない)ので、あとはプレイヤー座標とミニマップの
+  // 探索状況だけを回廊に入る前の状態に戻せば、体感として「そのまま続きから」になる。
+  if (typeof corridorReturnState !== 'undefined' && corridorReturnState && corridorReturnState.stageNo === shrineStageNo) {
+    player.position.set(corridorReturnState.x, corridorReturnState.y, corridorReturnState.z);
+    player.rotation.y = corridorReturnState.rotY;
+    if (corridorReturnState.exploredCells && typeof exploredCells !== 'undefined') {
+      exploredCells = corridorReturnState.exploredCells.map(row => row.slice());
+      if (typeof renderMinimap === 'function') renderMinimap();
+    }
+    corridorReturnState = null;
+  }
 }
 window.exitShrineArena = exitShrineArena;/* ---------------------------------------------------------
    初期化

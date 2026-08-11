@@ -72,9 +72,13 @@ function requestEatFromBox(index) {
   if (!fighter) return;
 
   // 2026/08/05 追加: 1日3回の食事回数制限。胃袋に余裕があっても、これ以上は食べさせない
+  // 2026/08/11 修正: 「また明日」という表現が、実際のリセット条件(現実1時間経過)と
+  // 食い違っていて分かりにくかったため、実際に何分待てば良いかを表示するようにした。
   checkDailyEatReset();
   if (dailyEatCount >= DAILY_EAT_LIMIT) {
-    showToast('もう おなかいっぱい……また明日 食べよう');
+    const remainMs  = Math.max(0, HOUR_MS - (Date.now() - dailyEatWindowStart));
+    const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
+    showToast(`きょうの ごはんは もう${DAILY_EAT_LIMIT}回 食べたよ。あと約${remainMin}分で また食べられるようになるよ`);
     return;
   }
 

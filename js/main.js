@@ -116,6 +116,22 @@ document.querySelectorAll('.dpad-btn').forEach(btn => {
 });
 
 /* ---------------------------------------------------------
+   スマホ向け操作ヒント文言の差し替え (2026/08/11 追加)
+   タッチ端末では「WASD / 矢印キー」という表記自体が誤りで紛らわしいため、
+   画面下の十字キー(dpad)を使う旨に差し替える。対象: フィールドのHUDと島のヒント。
+--------------------------------------------------------- */
+if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+  const fieldHud = document.getElementById('hud');
+  if (fieldHud) {
+    fieldHud.innerHTML = '画面下の十字キーで いどう<br>敵シンボルに近づくとエンカウント';
+  }
+  const islandHintEl = document.getElementById('island-hint');
+  if (islandHintEl) {
+    islandHintEl.textContent = '画面下の十字キーで あるける';
+  }
+}
+
+/* ---------------------------------------------------------
    ウィンドウリサイズ
 --------------------------------------------------------- */
 window.addEventListener('resize', () => {
@@ -226,7 +242,7 @@ function animate() {
     if (typeof window.updateSquidMerchantIdle === 'function') window.updateSquidMerchantIdle(dt);
     window.diamondShopRenderer?.render(window.diamondShopScene, window.diamondShopCamera);
 
-  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
+  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
     // ゲート/宝箱/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
 
   } else if (!battleState) {

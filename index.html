@@ -63,6 +63,16 @@
   </div>
 </div>
 
+<!-- ダイヤショップアイテム確認パネル (捕獲保険「もういっかい!」など) -->
+<div id="diamond-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div id="diamond-confirm-title" class="modal-title display" style="margin-bottom:12px;"></div>
+  <div id="diamond-confirm-desc" style="font-size:11px; opacity:0.8; margin-bottom:14px;"></div>
+  <div style="display:flex; gap:8px; justify-content:center;">
+    <button class="btn" id="btn-diamond-confirm-no">やめる</button>
+    <button class="btn" id="btn-diamond-confirm-yes" style="background:var(--red);">つかう</button>
+  </div>
+</div>
+
 <!-- スタミナ表示 (2026/07/26 追加) -->
 <div id="stamina-badge" class="tag-panel">
   <span class="icon-stamina" title="胃袋">🍚</span>
@@ -247,7 +257,7 @@
   <div id="island-hint">WASD / 矢印キー で あるける</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
   <div id="fishing-talk-hint" style="display:none;">Z / Enter / Space で つりを する</div>
-  <div id="corridor-talk-hint" style="display:none;">Z / Enter / Space で 学びの回廊へ すすむ</div>
+  <div id="corridor-talk-hint" style="display:none;">近づくと 学びの回廊への 入場を たずねられます</div>
   <div id="villager-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
 
   <!-- 通貨表示 -->
@@ -405,23 +415,20 @@
 ======================================================== -->
 <div id="shrine-quiz-modal" style="display:none;" role="dialog">
   <div id="shrine-quiz-box" class="tag-panel">
-    <div id="shrine-quiz-header">
-      <div id="shrine-quiz-gate-no" style="font-size:12px; opacity:0.8;">🔴 🔴 🔴</div>
-      <div id="shrine-quiz-torii" style="font-size:32px; margin: 8px 0;">⛩️</div>
-      <div id="shrine-quiz-title" class="modal-title display">まなびの 鳥居</div>
-    </div>
-    <div id="shrine-quiz-question" style="margin-bottom:16px;"></div>
+    <div id="shrine-quiz-gate-no">🔴 🔴 🔴</div>
+    <div id="shrine-quiz-title">⛩️ まなびの鳥居</div>
+    <div id="shrine-quiz-question"></div>
     <div id="shrine-quiz-options"></div>
-    <div id="shrine-quiz-result" style="display:none; margin-top:12px; font-weight:bold;"></div>
-    <button class="btn" id="btn-shrine-quiz-next" style="display:none; margin-top:16px;">つぎへ</button>
+    <div id="shrine-quiz-result" style="display:none;"></div>
+    <button class="btn" id="btn-shrine-quiz-next" style="display:none;">つぎへ</button>
   </div>
 </div>
 
 <div id="shrine-result-modal" style="display:none;" role="dialog">
   <div id="shrine-result-box" class="tag-panel">
-    <div id="shrine-result-icon" style="font-size:48px;"></div>
+    <div id="shrine-result-icon"></div>
     <div id="shrine-result-title" class="modal-title display"></div>
-    <div id="shrine-result-body" style="margin: 16px 0;"></div>
+    <div id="shrine-result-body"></div>
     <button class="btn" id="btn-shrine-result-close">もどる</button>
   </div>
 </div>
@@ -502,6 +509,26 @@
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-gate-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
     <button class="btn" id="btn-gate-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+  </div>
+</div>
+
+<!-- 学びの回廊 入口の確認ダイアログ (2026/08/11 追加) -->
+<div id="corridor-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">学びの回廊に 入場しますか？</div>
+  <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">鳥居をくぐって 3つの クイズに 挑戦しよう</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-corridor-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    <button class="btn" id="btn-corridor-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+  </div>
+</div>
+
+<!-- 釣りざおを投げるか確認するダイアログ (2026/08/11 追加) -->
+<div id="fishing-start-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">つりざおを なげますか？</div>
+  <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">えさを 1こ つかいます</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-fishing-start-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">なげる</button>
+    <button class="btn" id="btn-fishing-start-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
   </div>
 </div>
 

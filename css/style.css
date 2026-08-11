@@ -210,17 +210,20 @@ html, body {
 
 /* =========================================================
    パーティパネル (フィールド右上)
+   2026/08/11 修正: 縦積みリストから、メンバーを横並びカードにするレイアウトへ変更。
+   PC/スマホどちらも同じ横並びカード構成にし、画面幅が足りない時だけカード側で折り返す。
 ========================================================= */
 #party-panel {
   position: fixed;
   /* ミニマップと上下に分離して固定。画面高さが変わっても重ならない */
   bottom: 14px;
   right: 14px;
-  width: 220px;
+  width: auto;
+  max-width: min(420px, 92vw);
   max-height: 34vh;
   overflow-y: auto;
   color: var(--ink);
-  padding: 12px 16px;
+  padding: 10px 14px;
   font-size: 13px;
   z-index: 6;
 }
@@ -234,13 +237,65 @@ html, body {
   padding-bottom: 6px;
 }
 
+#party-list {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .party-member {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  margin: 5px 0;
+  text-align: center;
+  gap: 3px;
+  width: 74px;
+  padding: 5px 4px 6px;
   font-weight: 700;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: rgba(255, 250, 240, 0.55);
 }
+
+.party-member-icon-wrap { position: relative; display: inline-block; }
+
+.party-member-body { display: flex; flex-direction: column; gap: 1px; width: 100%; }
+
+/* 2026/08/11 修正: 名前の長さでカードの高さがバラつく問題への対応。
+   名前欄は常に2行ぶんの高さを確保し、2行に収まらない名前は末尾を省略する。
+   Lv表記は名前と同じ行を奪い合わないよう、常に専用の1行に固定して表示する。 */
+.party-member-nameline {
+  display: block;
+  text-align: center;
+}
+
+.party-member-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.2;
+  min-height: calc(1.2em * 2);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.party-member-level {
+  min-height: 1.2em;
+  line-height: 1.2;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--red);
+}
+
+.party-member-badges { min-height: 14px; }
+.party-member-badges:empty { visibility: hidden; }
+
+.party-member-stars { font-size: 9px; color: #e0a83a; font-weight: 800; line-height: 1; min-height: 9px; }
+
+.party-member-hp { font-size: 9px; font-weight: 700; opacity: 0.8; }
 
 .party-icon {
   width: 34px;
@@ -1073,46 +1128,47 @@ html, body {
   z-index: 12;
 }
 
-/* 学びの回廊 神社クイズ UI (歩いて回る鳥居版・2026/08/10 採用) */
-#shrine-quiz-modal {
-  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 8000;
-  background: rgba(10, 10, 26, 0.85);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: #fff;
+/* 学びの回廊 神社クイズ UI (歩いて回る鳥居版・2026/08/11 島のダイアログ等と統一したデザインに変更) */
+#shrine-quiz-gate-no {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-bottom: 4px;
 }
-#shrine-quiz-box {
-  background: linear-gradient(160deg, #1f0d0d 0%, #1a0a0a 100%);
-  border: 2px solid #8b2020;
-  border-radius: 12px;
-  box-shadow: 0 0 32px rgba(192, 57, 43, 0.4);
-  padding: 24px;
-  max-width: 480px; width: 90%;
-  text-align: center;
+#shrine-quiz-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--plum);
+  margin-bottom: 10px;
+}
+#shrine-quiz-question {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  text-align: left;
 }
 #shrine-quiz-options {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
 }
-#shrine-quiz-options .quiz-option-btn {
-  background: rgba(139, 32, 32, 0.3);
-  border: 1px solid #c0392b;
-  color: #f5deb3;
-  padding: 12px; font-size: 14px; border-radius: 8px; cursor: pointer;
+#shrine-quiz-result {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 10px;
+  margin-bottom: 4px;
 }
-#shrine-quiz-options .quiz-option-btn:hover {
-  background: rgba(192, 57, 43, 0.6);
-  box-shadow: 0 0 12px rgba(192, 57, 43, 0.8);
-}
-#shrine-result-modal {
-  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 8000;
-  background: rgba(10, 10, 26, 0.85);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: #fff;
-}
-#shrine-result-box {
-  background: linear-gradient(160deg, #1f0d0d 0%, #1a0a0a 100%);
-  border: 2px solid #8b2020; border-radius: 12px;
-  box-shadow: 0 0 32px rgba(192, 57, 43, 0.4);
-  padding: 24px; max-width: 400px; width: 90%; text-align: center;
+#shrine-result-icon { font-size: 44px; margin-bottom: 4px; }
+#shrine-result-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  margin: 12px 0 16px;
 }
 
 /* =========================================================
@@ -1238,13 +1294,19 @@ html, body {
 @media (max-width: 700px) {
   #hud { left: 8px; top: 8px; padding: 7px 10px; font-size: 11px; }
   #minimap-wrap { top: 8px; right: 8px; transform: scale(.82); transform-origin: top right; }
-  #party-panel { right: 8px; bottom: 8px; width: min(210px, 48vw); max-height: 30vh; padding: 8px 10px; }
+  #party-panel { right: 8px; bottom: 8px; max-width: 94vw; max-height: 24vh; padding: 6px 8px; }
+  .party-member { width: 62px; padding: 4px 3px 5px; }
+  .party-member-icon-wrap .party-icon { width: 26px; height: 26px; }
+  .party-member-name { font-size: 9px; }
+  .party-member-hp { font-size: 8px; }
+  .party-member-stars { font-size: 8px; }
   .btn.cmd.round { width: 50px; height: 50px; font-size: 8px; }
   #enemy-hp-float { top: 42px; }
   #battle-queue-wrap { top: 42px; max-width: 60vw; }
-  #island-menu-buttons { top: 8px; right: 8px; gap: 5px; }
-  #island-currency { top: 8px; left: 8px; gap: 5px; }
-  .currency-badge { padding: 5px 9px; }
+  /* 2026/08/11 修正: PC用の「WASD / 矢印キー」表記のままだとスマホでは操作方法として誤り。
+     JS側(island.js)でタッチ端末向けの文言に差し替える前提で、位置も currency バッジの
+     折り返し分だけ下にずらして重なりを解消 */
+  #island-hint { top: 96px; font-size: 10px; padding: 4px 10px; max-width: calc(100vw - 16px); }
 
   /* 2026/07/27 修正(重大バグ): 味方HPカード縮小ルールが誤ってデスクトップ用の
      メディアクエリに入っており、スマホでは等倍(120px)のまま折り返しも無く、
@@ -1348,6 +1410,26 @@ html, body {
   background: var(--plum);
 }
 
+/* 2026/08/11 修正(重大バグ): このファイル内では #island-menu-buttons / #island-currency /
+   .currency-badge の無条件ルールが、700px以下向けのメディアクエリより後ろに書かれていたため、
+   CSSの詳細度が同じ場合は「後に書かれた方が勝つ」というカスケードのルールにより、
+   スマホ用の縮小・折り返し指定が常に無視されていた(=定義したのに一切効いていなかった)。
+   ここ(無条件ルールの直後)に同じ内容を再度書くことで、確実にスマホ側の指定が勝つようにする。 */
+@media (max-width: 700px) {
+  /* 全画面切替ボタン(⛶, top:14px/40px円)とメニュー/セーブボタンの座標が重なり、
+     スマホではボタン同士が完全に被って見えない・押せない状態になっていた。
+     全画面ボタンの下に十分な余白を空けて配置する */
+  #island-menu-buttons { top: 62px; right: 8px; gap: 5px; }
+  /* 満腹度/ダイヤ/コインの3バッジが横一列のまま折り返さず、画面幅からはみ出して
+     右上のメニューボタンの裏に隠れていた。折り返しと縮小で必ず画面内に収まるようにする */
+  #island-currency {
+    top: 8px; left: 8px; gap: 5px;
+    flex-wrap: wrap;
+    max-width: calc(100vw - 96px);
+  }
+  .currency-badge { padding: 4px 8px; font-size: 11px; gap: 4px; }
+}
+
 /* 2026/07/31 追加: ガチャ/パーティをまとめたプルダウンメニュー */
 #island-menu-dropdown {
   position: relative;
@@ -1393,7 +1475,10 @@ html, body {
   position: fixed;
   left: max(18px, env(safe-area-inset-left));
   bottom: max(18px, env(safe-area-inset-bottom));
-  z-index: 15;
+  /* 2026/08/11 修正(重大バグ): #island-overlay 等の全画面UI(z-index:20)より
+     dpadのz-indexが低かったため、表示はされていても常にその下に隠れて
+     見えない・押せない状態だった。それらより手前になるよう引き上げる */
+  z-index: 25;
 }
 
 #dpad {
@@ -1432,7 +1517,8 @@ html, body {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
   bottom: max(28px, env(safe-area-inset-bottom));
-  z-index: 15;
+  /* 2026/08/11 修正: #mobile-controls と同じ理由でz-indexを引き上げる */
+  z-index: 25;
 }
 .action-btn {
   width: 72px;
@@ -1447,6 +1533,14 @@ html, body {
 @media (hover: none) and (pointer: coarse) {
   #mobile-controls { display: block; }
   #mobile-action   { display: block; }
+}
+
+/* 2026/08/11 修正(重大バグ): #party-panel を横並びカード化した際、タッチ端末では
+   画面左下のdpad(高さ約176px)・右下のはなすボタンとフィールドの#party-panelが
+   同じ下端に重なり、パーティ1枚目のカードがdpadに、4枚目がはなすボタンに
+   埋もれて見えない/押せない状態になっていた。タッチ端末の時だけ十分な余白を確保する */
+@media (max-width: 700px) and (hover: none) and (pointer: coarse) {
+  #party-panel { bottom: 206px; max-width: min(320px, 90vw); right: 8px; max-height: 26vh; }
 }
 
 /* =========================================================
@@ -1498,7 +1592,7 @@ html, body {
 /* =========================================================
    モーダル (ガチャ・パーティ)
 ========================================================= */
-#gacha-modal, #party-modal, #levelup-modal, #shop-quiz-modal, #inventory-modal {
+#gacha-modal, #party-modal, #levelup-modal, #shop-quiz-modal, #inventory-modal, #shrine-quiz-modal, #shrine-result-modal {
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -1509,7 +1603,7 @@ html, body {
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
 }
 
-#gacha-box, #party-box, #levelup-box, #shop-quiz-box, #inventory-box {
+#gacha-box, #party-box, #levelup-box, #shop-quiz-box, #inventory-box, #shrine-quiz-box, #shrine-result-box {
   width: min(360px, 88vw);
   padding: 20px;
   text-align: center;

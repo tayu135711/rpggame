@@ -532,18 +532,57 @@ const diamondConfirmDescEl  = document.getElementById('diamond-confirm-desc');
 const btnDiamondConfirmYes  = document.getElementById('btn-diamond-confirm-yes');
 const btnDiamondConfirmNo   = document.getElementById('btn-diamond-confirm-no');
 let diamondConfirmResolve = null;
+let diamondConfirmWatchdog = null; // 2026/08/11 追加(重大バグ修正): 下記参照
 
+/**
+ * 2026/08/11 修正(重大バグ): 「つかまえる」失敗時に「もういっかい！」の確認ダイアログを
+ * 開いたまま何らかの理由(パネル要素が見つからない・ボタンのクリックが何らかの事情で
+ * 届かない等)でユーザーの回答を受け取れなかった場合、executeCapture() が
+ * `await confirmDiamondPrompt(...)` の行で永遠に停止し、以後ラウンドの残りの行動は
+ * おろか次のコマンド選択にも進めず、ボタンが全てグレーアウトしたまま何を押しても
+ * 反応が無い「フリーズ」状態になってしまうバグがあった。
+ *
+ * 対策:
+ *  1) 確認要素が見つからない場合は Promise を作らずその場で false を返す
+ *     (ダイアログを出せないなら「使わない」扱いにして進行を止めない)
+ *  2) 前回の確認がまだ残っていた場合は、新しいダイアログを出す前にそれを
+ *     false で解決してから上書きする(解決されないPromiseを作って
+ *     取り残す=フリーズの原因になっていた)
+ *  3) 万一ボタンのクリックが何らかの理由で処理系に届かなくても、
+ *     一定時間(20秒)で自動的に「使わない」を選んだことにして進行を止めない
+ *     セーフティ用のwatchdogタイマーを追加
+ */
 function confirmDiamondPrompt(title, desc) {
+  if (!diamondConfirmPanelEl || !btnDiamondConfirmYes || !btnDiamondConfirmNo) {
+    // ダイアログ自体が出せない環境なら「使わない」扱いにして、ここで止まらないようにする
+    return Promise.resolve(false);
+  }
+  // 前の確認が未解決のまま残っていたら、フリーズの元になる前にここで片付ける
+  if (diamondConfirmResolve) {
+    const prev = diamondConfirmResolve;
+    diamondConfirmResolve = null;
+    if (diamondConfirmWatchdog) { clearTimeout(diamondConfirmWatchdog); diamondConfirmWatchdog = null; }
+    prev(false);
+  }
   return new Promise(resolve => {
     diamondConfirmResolve = resolve;
-    if (diamondConfirmTitleEl) diamondConfirmTitleEl.textContent = title;
-    if (diamondConfirmDescEl)  diamondConfirmDescEl.textContent  = desc;
-    if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'block';
+    diamondConfirmTitleEl.textContent = title;
+    diamondConfirmDescEl.textContent  = desc;
+    diamondConfirmPanelEl.style.display = 'block';
+    // セーフティネット: 何らかの理由でクリックが処理されなくても、20秒後には
+    // 自動的に「使わない」を選んだことにして、ゲームが永久に止まらないようにする
+    diamondConfirmWatchdog = setTimeout(() => {
+      diamondConfirmWatchdog = null;
+      if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'none';
+      const r = diamondConfirmResolve; diamondConfirmResolve = null;
+      if (r) r(false);
+    }, 20000);
   });
 }
 if (btnDiamondConfirmYes) {
   btnDiamondConfirmYes.addEventListener('click', () => {
     if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'none';
+    if (diamondConfirmWatchdog) { clearTimeout(diamondConfirmWatchdog); diamondConfirmWatchdog = null; }
     const r = diamondConfirmResolve; diamondConfirmResolve = null;
     if (r) r(true);
   });
@@ -552,6 +591,7 @@ if (btnDiamondConfirmNo) {
   btnDiamondConfirmNo.addEventListener('click', () => {
     if (typeof SFX !== 'undefined') SFX.cancel();
     if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'none';
+    if (diamondConfirmWatchdog) { clearTimeout(diamondConfirmWatchdog); diamondConfirmWatchdog = null; }
     const r = diamondConfirmResolve; diamondConfirmResolve = null;
     if (r) r(false);
   });

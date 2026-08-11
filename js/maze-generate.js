@@ -565,6 +565,14 @@ function updateHealSpotTrigger() {
 --------------------------------------------------------- */
 const CORRIDOR_TRIGGER_DIST = 1.9;
 
+/**
+ * 2026/08/11 追加: 1階に入ってから一度でも学びの回廊に挑戦したステージ番号を記録する。
+ * これが立っている間は spawnCorridorEntrance() が鳥居を出さないようにし、
+ * 「同じ1階滞在中に何度でも回廊に挑戦してガチャを回せてしまう」のを防ぐ。
+ * 島から改めてそのステージへ「出発する」を押すたびにリセットされ、また挑戦できるようになる。
+ */
+let corridorUsedForStage = {};
+
 function buildCorridorEntranceMarker() {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -586,6 +594,8 @@ function buildCorridorEntranceMarker() {
 
 /** 迷路内に「学びの回廊」の入口を1つ設置する */
 function spawnCorridorEntrance(x, z, stageNo) {
+  // 2026/08/11 追加: このステージの1階滞在中に既に回廊へ挑戦済みなら、鳥居はもう出さない
+  if (corridorUsedForStage[stageNo]) return;
   const torii = typeof buildShrineTorii === 'function' ? buildShrineTorii(0xe74c3c) : buildCorridorEntranceMarker();
   torii.position.x = x;
   torii.position.z = z;
@@ -604,29 +614,85 @@ function updateCorridorEntrances() {
   if (corridorEntrances.length === 0) return;
 }
 
-let corridorInteractKeyWasDown = false;
+/**
+ * 2026/08/11 追加: 回廊に入る直前のプレイヤー座標・向き・ミニマップ探索状況を
+ * ここに保存しておき、回廊から戻ってきた時にそのまま復元する(迷路自体は同じ
+ * シードで再生成されるだけなので見た目は変わらないが、以前は復元していなかった
+ * ため「クリアしたら入口までワープする」ように見えるバグがあった)。
+ */
+let corridorReturnState = null;
 
-/** 入口への近接判定+入力処理(毎フレーム呼び出す) */
+/**
+ * 学びの回廊 入口の確認ダイアログ (2026/08/11 追加)
+ * 以前はZ/Enter/Spaceを押した瞬間に無警告で回廊へ突入していたが、ボスの間ゲートと
+ * 同様に「近づいたら はい/いいえ を確認する」方式に統一した。
+ */
+let corridorGateConfirmOpen = false;
+let corridorGateConfirmTarget = null;
+const corridorConfirmPanel = document.getElementById('corridor-confirm-panel');
+const btnCorridorYes = document.getElementById('btn-corridor-yes');
+const btnCorridorNo  = document.getElementById('btn-corridor-no');
+
+function showCorridorGateConfirm(c) {
+  c.promptOpen = true;
+  corridorGateConfirmOpen = true;
+  corridorGateConfirmTarget = c;
+  if (corridorConfirmPanel) corridorConfirmPanel.style.display = 'block';
+}
+function hideCorridorGateConfirm() {
+  corridorGateConfirmOpen = false;
+  if (corridorGateConfirmTarget) corridorGateConfirmTarget.promptOpen = false;
+  corridorGateConfirmTarget = null;
+  if (corridorConfirmPanel) corridorConfirmPanel.style.display = 'none';
+}
+if (btnCorridorYes) {
+  btnCorridorYes.addEventListener('click', () => {
+    const c = corridorGateConfirmTarget;
+    hideCorridorGateConfirm();
+    if (!c || typeof setupShrineArena !== 'function') return;
+    corridorReturnState = {
+      stageNo: c.stageNo,
+      x: player.position.x,
+      y: player.position.y,
+      z: player.position.z,
+      rotY: player.rotation.y,
+      exploredCells: (typeof exploredCells !== 'undefined')
+        ? exploredCells.map(row => row.slice())
+        : null,
+    };
+    corridorUsedForStage[c.stageNo] = true; // この1階滞在中はもう再挑戦できないようにする
+    setupShrineArena(c.stageNo);
+  });
+}
+if (btnCorridorNo) {
+  btnCorridorNo.addEventListener('click', () => {
+    if (corridorGateConfirmTarget) corridorGateConfirmTarget.promptAnswered = true; // 離れるまでは再度たずねない
+    hideCorridorGateConfirm();
+  });
+}
+
+/** 入口への近接判定(毎フレーム呼び出す)。近づくと自動的に確認ダイアログを出す */
 function updateCorridorEntranceProximity() {
   if (corridorEntrances.length === 0) return;
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !corridorInteractKeyWasDown;
-  corridorInteractKeyWasDown = keyDown;
-
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (corridorGateConfirmOpen) return;
 
   for (const c of corridorEntrances) {
     const dist = Math.hypot(player.position.x - c.mesh.position.x, player.position.z - c.mesh.position.z);
     const near = dist < CORRIDOR_TRIGGER_DIST;
     if (near && typeof updateCorridorHint === 'function') updateCorridorHint(true);
-    if (near && justPressed && typeof setupShrineArena === 'function') {
-      setupShrineArena(c.stageNo);
+    if (near && !c.promptAnswered) {
+      showCorridorGateConfirm(c);
       return;
+    }
+    if (!near && c.promptAnswered && dist > CORRIDOR_TRIGGER_DIST + 1.3) {
+      c.promptAnswered = false; // 十分離れたら再度たずねられるようにする
     }
     if (near) return; // 1体だけヒントを出せば十分
   }
   if (typeof updateCorridorHint === 'function') updateCorridorHint(false);
 }
+
 
 /* ---------------------------------------------------------
    村人NPC (2026/08/05 追加、試作。各ステージ入口付近に配置し、
@@ -1040,6 +1106,7 @@ function updateMazeFishingGate() {
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof chestConfirmOpen !== 'undefined' && chestConfirmOpen) return;
   if (typeof gateConfirmOpen !== 'undefined' && gateConfirmOpen) return;
+  if (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) return; // 2026/08/11 追加
   if (battleState) return;
 
   const dist = Math.hypot(player.position.x - mazeFishingGate.x, player.position.z - mazeFishingGate.z);
@@ -1067,8 +1134,23 @@ function updateMazeFishingGate() {
   }
   if (mazeFishingState === 'idle') {
     if (performance.now() < mazeFishingCooldownUntil) return;
-    startMazeFishing();
+    requestStartMazeFishing();
   }
+}
+
+/** 迷路内の釣りゲートで釣りを始めてよいか確認する(2026/08/11 追加。島の桟橋と同じ確認方式に統一) */
+function requestStartMazeFishing() {
+  if (mazeFishingState !== 'idle') return;
+  if (typeof fishingRodTier === 'undefined' || fishingRodTier <= 0) {
+    showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    return;
+  }
+  if (typeof baitCount === 'undefined' || baitCount <= 0) {
+    showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    return;
+  }
+  if (typeof showFishingStartConfirm !== 'function') { startMazeFishing(); return; } // 保険
+  showFishingStartConfirm(startMazeFishing);
 }
 
 function startMazeFishing() {
@@ -1258,18 +1340,21 @@ function buildShrineHonden() {
 
 function setShrineAtmosphere() {
   if (typeof scene === 'undefined') return;
-  scene.background = new THREE.Color(0x080811);
-  scene.fog = new THREE.FogExp2(0x080811, 0.055);
-  if (typeof wallMat !== 'undefined')      wallMat.color.setHex(0x1a1a24);
-  if (typeof mazeFloorMat !== 'undefined') mazeFloorMat.color.setHex(0x111118);
-  if (typeof hemi !== 'undefined') hemi.intensity = 0.2;
-  if (typeof sun !== 'undefined') sun.intensity = 0.1;
+  // 2026/08/11 調整: 暗すぎるとの要望を受け、背景・霧・環境光を全体的に明るめに変更
+  scene.background = new THREE.Color(0x1c1930);
+  scene.fog = new THREE.FogExp2(0x1c1930, 0.032);
+  if (typeof wallMat !== 'undefined')      wallMat.color.setHex(0x2b2b3d);
+  if (typeof mazeFloorMat !== 'undefined') mazeFloorMat.color.setHex(0x1e1e2a);
+  if (typeof hemi !== 'undefined') hemi.intensity = 0.5;
+  if (typeof sun !== 'undefined') sun.intensity = 0.32;
 }
 
 let shrineGates = [];
+let shrineGateWasNear = false; // 2026/08/11 追加: ボタン不要で「前に進んだら自動でクイズ」にするための立ち上がり検出用
 
 function setupShrineArena(stageNo) {
   currentMapMode = 'corridor';
+  shrineGateWasNear = false;
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shrine || BGM_PATHS.boss2 || getBossBgm(stageNo));
   clearStageObjects();
   setupMazeFloor();
@@ -1338,13 +1423,15 @@ window.shineShrineHonden = shineShrineHonden;
  * 「正解したのにガチャではなく違うマップが出てくる」ように見えるバグの原因だった。
  * → 手前から順番に、答えていない鳥居のうち一番手前の1つだけを反応対象にする。
  */
+/**
+ * 2026/08/11 修正: ボタン(Z/Enter/Space)を押す方式をやめ、鳥居の前まで歩いて
+ * 進んだら自動でクイズが始まるようにした。inRangeがfalse→trueに変わった
+ * 瞬間(=鳥居に向かって歩き込んだ瞬間)だけ開くようにして、クイズを閉じた直後に
+ * その場に立ち続けているだけで連続で開き直してしまわないようにしている。
+ */
 function updateShrineGateProximity() {
   if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !corridorInteractKeyWasDown;
-  if (currentMapMode === 'corridor') corridorInteractKeyWasDown = keyDown;
 
   // 未回答のうち、questionIdxが一番小さい(=一番手前の)鳥居だけを対象にする
   const gate = shrineGates
@@ -1352,16 +1439,16 @@ function updateShrineGateProximity() {
     .sort((a, b) => a.questionIdx - b.questionIdx)[0];
 
   if (!gate) {
-    if (typeof updateCorridorHint === 'function') updateCorridorHint(false);
+    shrineGateWasNear = false;
     return;
   }
 
   const dist = Math.abs(player.position.z - gate.z);
   const inRange = dist < 2.0 && Math.abs(player.position.x) < 3.0;
-  if (typeof updateCorridorHint === 'function') updateCorridorHint(inRange);
-  if (inRange && justPressed && typeof openShrineQuiz === 'function') {
+  if (inRange && !shrineGateWasNear && typeof openShrineQuiz === 'function') {
     openShrineQuiz(gate.questionIdx);
   }
+  shrineGateWasNear = inRange;
 }
 
 function reloadCurrentStage(stageNo) {

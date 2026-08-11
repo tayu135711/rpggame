@@ -389,23 +389,23 @@ function updatePartyPanel() {
   const list = document.getElementById('party-list');
   const rows = getAllFighters().map(p => {
     const elemBadge = p.element ? `<span style="background:${ELEMENT_COLORS[p.element]}; color:#fff; font-size:9px; padding:1px 3px; border:1.5px solid var(--ink); margin-left:4px; font-weight:800; border-radius:2px;">${ELEMENT_NAMES[p.element]}</span>` : '';
-    const lvText = p.level ? ` <span style="color:var(--red); font-size:10px; font-weight:800;">Lv.${p.level}</span>` : '';
+    const lvText = p.level ? `Lv.${p.level}` : '';
     const stars = p.rarity ? '★'.repeat(p.rarity) : '';
     const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(p) : '';
     return `
-      <div class="party-member" style="border-bottom:1px dashed var(--ink); padding-bottom:4px; align-items: flex-start; gap: 8px;">
-        <span style="position:relative; display:inline-block;">
+      <div class="party-member">
+        <span class="party-member-icon-wrap">
           <img class="party-icon" src="${getFighterIconUrl(p)}" alt="${p.name}">
           ${freshDot}
         </span>
-        <div style="display:flex; flex-direction:column; gap:2px;">
-          <div style="display:flex; align-items:center; flex-wrap: wrap; gap:2px;">
-            <span style="font-size:12px; font-weight:800;">${p.name}</span>
-            ${lvText}
-            ${elemBadge}
+        <div class="party-member-body">
+          <div class="party-member-nameline">
+            <span class="party-member-name">${p.name}</span>
           </div>
-          <div style="font-size:9px; color:#e0a83a; font-weight:800; line-height:1;">${stars}</div>
-          <div style="font-size:9px; font-weight:700; opacity:0.8;">HP ${Math.max(0, Math.ceil(p.hp))}/${p.maxHp}</div>
+          <div class="party-member-level">${lvText}</div>
+          <div class="party-member-badges">${elemBadge}</div>
+          <div class="party-member-stars">${stars}</div>
+          <div class="party-member-hp">HP ${Math.max(0, Math.ceil(p.hp))}/${p.maxHp}</div>
         </div>
       </div>
     `;

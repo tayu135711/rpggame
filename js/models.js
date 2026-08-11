@@ -2136,8 +2136,10 @@ function buildPortDock() {
   g.add(pier);
 
   // 船本体 (桟橋の先に浮かぶ)
+  // 2026/08/11 修正: 桟橋の中央に船が置かれていて出港サインと重なって見えていたため、
+  // 桟橋の左側(-x方向)へ寄せて設置した。
   const boat = new THREE.Group();
-  boat.position.set(0, 0, -3.7);
+  boat.position.set(-0.45, 0, -3.7);
   const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 0.55, 6, 1, false), hullMat);
   hull.scale.set(1, 1, 1.9);
   hull.rotation.z = Math.PI / 2;

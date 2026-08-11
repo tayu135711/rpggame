@@ -46,6 +46,7 @@ const DIAMOND_CATCH_INSURANCE_PRICE  = 2; // 「もういっかい!」(捕獲保
 const GACHA_COST_EQUIP         = 300; // コイン消費(通常そうびガチャ) 2026/08/04修正: 30→300(星3以上確定に変更したためコストを引き上げ)
 /** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
 const PREMIUM_GACHA_MIN_RARITY = 4; // 2026/08/04修正: 3→4(通常ガチャ=星3以上、プレミアム=星4以上、で差別化)
+const REGULAR_GACHA_MIN_RARITY = 3; // 2026/08/12 追加: island.js側で参照していたが定義漏れでReferenceErrorになっていたバグを修正(通常そうびガチャ=星3以上確定)
 
 /* =========================================================
    レアリティ共通テーブル
@@ -206,13 +207,19 @@ const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベ�
 const ELEMENT_SKILLS = {
   // 2026/08/03 修正: 「全体攻撃を持つキャラもほしい」という要望を受け、だいばくはつを
   // 全体攻撃(aoe)にした。全員に当たる分、単体特化だった頃よりdmgMultは少し抑えている
-  fire:   { name: 'だいばくはつ',   dmgMult: 1.15, aoe: true, mpCost: 28 },
-  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 22 },
-  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 24 },
-  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 24 },
+  // 2026/08/12 追加: desc = とくぎ選択パネルに表示する効果説明(初見でも何をする技か分かるように)
+  fire:   { name: 'だいばくはつ',   dmgMult: 1.15, aoe: true, mpCost: 28,
+            desc: 'てきぜんいんに ばくはつこうげき！ ふつうこうげきより 強い' },
+  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 22,
+            desc: 'こうげきしながら みかたぜんいんのHPを 少し回復する' },
+  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 24,
+            desc: 'こうげきしつつ、てきを 1ターン うごけなくする' },
+  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 24,
+            desc: 'こうげきしつつ、てきの こうげき力を 2ターン下げる' },
   // 2026/08/03 修正: 「特技で復活できるキャラもほしい」という要望を受け、
   // せいなるひかりに復活効果(revivePct)を追加。倒れている仲間がいれば最優先で復活させる
-  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, revivePct: 0.5, mpCost: 30 },
+  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, revivePct: 0.5, mpCost: 30,
+            desc: '強力なこうげき。たおれた みかたがいれば HP半分で復活させる' },
 };
 
 /* =========================================================
@@ -547,6 +554,17 @@ const BOSS_SCALE_MULT = 1.9;
  * 両方に一律で反映される。
  */
 const BOSS_HP_MULT = 28;
+
+/**
+ * ステージ1のボスだけの専用HP倍率 (2026/08/12 追加)。
+ * 「ステージ1のボスHPが高すぎる」との指摘を受けて追加。BOSS_HP_MULTは
+ * ステージ2以降・EXステージのボスにも一律で使われる値なので、そちらを
+ * 下げると他のボスまで簡単になってしまう。初めての戦闘であるステージ1
+ * だけ、専用の低めの倍率(半分)を使うようにした。
+ * (EXステージの「怒りのホールケーキ王」はステージ10側から挑む扱いになる
+ *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
+ */
+const BOSS_HP_MULT_STAGE1 = 14;
 
 /**
  * 金の宝箱(ボス撃破報酬)から手に入る、ステージ固有の「ものがたりアイテム」

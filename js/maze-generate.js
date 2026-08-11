@@ -883,8 +883,14 @@ function spawnBoss(x, z, enemyTypeIdx = 1) {
   // 2026/08/11 修正: HP倍率は一箇所にまとめたBOSS_HP_MULT(config.js)を参照する形にした。
   // (以前は2.8をここに直書きしていたが、「ボスのHPを10倍に」との要望を受けて
   //  config.js側の定数を変えるだけで全ボス・EXボスに一律反映できるようにした)
+  // 2026/08/12 修正: 「ステージ1のボスHPが高すぎる」との指摘を受け、ステージ1の
+  // 通常ボス戦(currentStageNo===1)だけ専用の低めの倍率(BOSS_HP_MULT_STAGE1)を使う。
+  // EXステージの同ボスはステージ10側から呼ばれる(currentStageNo===10)ため対象外。
+  const hpMult = (currentStageNo === 1 && typeof BOSS_HP_MULT_STAGE1 !== 'undefined')
+    ? BOSS_HP_MULT_STAGE1
+    : BOSS_HP_MULT;
   const bossType = Object.assign({}, baseType, {
-    baseHp:      Math.round(baseType.baseHp * BOSS_HP_MULT),
+    baseHp:      Math.round(baseType.baseHp * hpMult),
     atk:         Math.round(baseType.atk * 1.6),
     battleScale: BOSS_SCALE_MULT,
   });

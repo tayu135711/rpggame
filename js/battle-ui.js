@@ -24,6 +24,13 @@ const btnItem         = document.getElementById('btn-item');
 const itemPanel       = document.getElementById('item-panel');
 const itemPanelList   = document.getElementById('item-panel-list');
 const btnItemClose    = document.getElementById('btn-item-close');
+// 2026/08/12 追加: とくぎ説明ミニウィンドウ
+const skillPanel       = document.getElementById('skill-panel');
+const skillPanelNameEl = document.getElementById('skill-panel-name');
+const skillPanelDescEl = document.getElementById('skill-panel-desc');
+const skillPanelMpEl   = document.getElementById('skill-panel-mp');
+const btnSkillUse      = document.getElementById('btn-skill-use');
+const btnSkillClose    = document.getElementById('btn-skill-close');
 const queueListEl     = document.getElementById('battle-queue-list');
 const activeActorLabel = document.getElementById('active-actor-label');
 const btnCmdBack      = document.getElementById('btn-cmd-back');
@@ -406,6 +413,15 @@ function actuallyStartBattle(enemy) {
   // 戦闘開始時に隠されておらず、バトル画面の右側にずっと重なって表示され続けていた。
   const fieldPartyPanel = document.getElementById('party-panel');
   if (fieldPartyPanel) fieldPartyPanel.style.display = 'none';
+
+  // 2026/08/12 追加(バグ): スマホ探索用のdpad・「はなす」ボタン(#mobile-controls/#mobile-action)が
+  // 戦闘開始時に隠されておらず、バトルのコマンドボタン列の裏に重なったまま表示・タップ判定が
+  // 残っていた(「戦闘画面のスマホ版もできているか確認して」との指摘で発見)。他の画面
+  // (ショップ・ステージ選択等)と同様、戦闘中も隠す。
+  const battleMobileControls = document.getElementById('mobile-controls');
+  const battleMobileAction   = document.getElementById('mobile-action');
+  if (battleMobileControls) battleMobileControls.style.display = 'none';
+  if (battleMobileAction)   battleMobileAction.style.display = 'none';
   
   // 背景更新
   updateBattleBackground();
@@ -514,6 +530,7 @@ function nextActor() {
   if (f.isGuestNPC) {
     setBattleCameraMode('idle');
     itemPanel.style.display = 'none';
+    if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
     setActionButtons(false);
     queueAction(f, () => executeSingleAttack(f, null));
     return;
@@ -527,6 +544,7 @@ function nextActor() {
     setBattleCameraMode('idle');
   }
   itemPanel.style.display = 'none';
+    if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   setActionButtons(true);
   updateCommandUI();
 }
@@ -609,6 +627,7 @@ if (btnDiamondConfirmNo) {
 function endBattle() {
   overlay.style.display = 'none';
   itemPanel.style.display = 'none';
+    if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   clearBattleModels();
   battleState = null;
   takeoGuestActive = false; // タケオはボス戦限定のゲストなので、戦闘が終わったら外れる (2026/07/28 追加)
@@ -618,6 +637,14 @@ function endBattle() {
   const fieldPartyPanel = document.getElementById('party-panel');
   const islandOpen = document.getElementById('island-overlay')?.style.display !== 'none';
   if (fieldPartyPanel && !islandOpen) fieldPartyPanel.style.display = 'block';
+  // 2026/08/12 追加: 戦闘開始時に隠したdpad・「はなす」ボタンを、フィールドに戻すタイミングで
+  // 再表示する。島にいる場合は島側の入退場処理が別途表示/非表示を管理しているので触らない。
+  const battleMobileControls = document.getElementById('mobile-controls');
+  const battleMobileAction   = document.getElementById('mobile-action');
+  if (!islandOpen) {
+    if (battleMobileControls) battleMobileControls.style.removeProperty('display');
+    if (battleMobileAction)   battleMobileAction.style.removeProperty('display');
+  }
   // 戦闘終了直後にすぐ再エンカウントしないよう猶予を設ける
   encounterGraceUntil = performance.now() + ENCOUNTER_GRACE_MS;
   resumeExplorationBgm();
@@ -873,6 +900,7 @@ function scheduleBossReturn(delayMs = 15000) {
 async function resolveRound() {
   if (!battleState) return;
   itemPanel.style.display = 'none';
+    if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   activeFighter = null;
   activeActorLabel.textContent = '';
   queueListEl.innerHTML = '';

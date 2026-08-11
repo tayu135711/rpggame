@@ -200,9 +200,39 @@ async function executeGroupDefend(fighters) {
   await wait(320);
 }
 
+/**
+ * とくぎ説明ミニウィンドウの中身を今の activeFighter に合わせて描画する。
+ * (2026/08/12 追加: 「特技の説明欄がほしい」との要望を受けて、以前は
+ *  ボタンを押した瞬間に即実行していたのをやめ、アイテムと同じように
+ *  「効果を見てから つかう」の2段階にした)
+ */
+function renderSkillPanel() {
+  if (!activeFighter) return;
+  const skill = ELEMENT_SKILLS[activeFighter.element];
+  if (!skill) return;
+  const mpCost = skill.mpCost || 0;
+  const notEnoughMp = (activeFighter.mp || 0) < mpCost;
+  skillPanelNameEl.textContent = skill.name;
+  skillPanelDescEl.textContent = skill.desc || '';
+  skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
+  btnSkillUse.disabled = notEnoughMp;
+}
+
 btnSkill.addEventListener('click', () => {
   if (!battleState || btnSkill.disabled || !activeFighter) return;
   if ((activeFighter.level || 1) < SKILL_UNLOCK_LEVEL) return;
+  const showing = skillPanel.style.display === 'block';
+  if (showing) {
+    skillPanel.style.display = 'none';
+  } else {
+    itemPanel.style.display = 'none'; // アイテムパネルが開いていたら閉じておく
+    renderSkillPanel();
+    skillPanel.style.display = 'block';
+  }
+});
+
+btnSkillUse.addEventListener('click', () => {
+  if (!battleState || !activeFighter || btnSkillUse.disabled) return;
   const fighter = activeFighter;
   const skill = ELEMENT_SKILLS[fighter.element];
   const mpCost = (skill && skill.mpCost) || 0;
@@ -210,7 +240,12 @@ btnSkill.addEventListener('click', () => {
     log(`<span style="color:var(--red);">MPが たりない！ (のこり${Math.floor(fighter.mp || 0)}/ひつよう${mpCost})</span>`);
     return;
   }
+  skillPanel.style.display = 'none';
   queueAction(fighter, () => executeSkillAttack(fighter));
+});
+
+btnSkillClose.addEventListener('click', () => {
+  skillPanel.style.display = 'none';
 });
 
 /** とくぎの実行 (Lv.10で解放。属性ごとに固有の追加効果を持つ) */
@@ -239,13 +274,25 @@ async function executeSkillAttack(fighter) {
   const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
   // 技は属性情報を meta として渡して、モーション側で要素別の追加表現ができるようにする
   triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element });
+  // 2026/08/12 修正: 「属性エフェクトと相手の被弾モーションもちゃんと見えるようにしたい」
+  // との要望を受けて追加。triggerAttackMotion内でbattleActionVariantはwide/mediumに
+  // 切り替わるが、そのままだとカメラがじわっと寄っていく途中でエフェクトが出てしまい
+  // 見えづらかったため、こうげきモーションと同時に使い手+相手が両方映るフレームへ
+  // 一気にスナップする(ためのskillFocusから一気に切り替わる小気味よさも兼ねる)。
+  if (battleActionVariant === 'wide') {
+    battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_WIDE);
+    battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_WIDE);
+  } else if (battleActionVariant === 'medium') {
+    battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_MED);
+    battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_MED);
+  }
   await wait(220);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
-  // 着弾の瞬間だけ敵側のクローズアップにスナップカットして「当たった」感を出す
-  battleActionVariant = 'close';
-  battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
-  battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
+  // 2026/08/12 修正: 上でカメラをすでにwide/mediumへスナップ済みなので、ここで改めて
+  // 敵クローズアップへカットする必要はなくなった。属性エフェクト(spawnElementEffect)と
+  // 被弾モーション(triggerHitReaction)は、この時点で使い手・相手の両方が画面に
+  // 映っている状態のまま自然に発生する。
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
@@ -755,6 +802,7 @@ function openItemTargetSelect(kind) {
 function confirmItemTarget(kind, target) {
   if (!target || !battleState || !activeFighter) return;
   itemPanel.style.display = 'none';
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   if (kind === 'potion') {
     if (consumables.potion <= 0) return;
     consumables.potion--;
@@ -812,7 +860,9 @@ btnItem.addEventListener('click', () => {
   const showing = itemPanel.style.display === 'block';
   if (showing) {
     itemPanel.style.display = 'none';
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   } else {
+    if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none'; // とくぎパネルが開いていたら閉じておく
     renderItemPanel();
     itemPanel.style.display = 'block';
   }
@@ -820,6 +870,7 @@ btnItem.addEventListener('click', () => {
 
 btnItemClose.addEventListener('click', () => {
   itemPanel.style.display = 'none';
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
 });
 
 /* ---------------------------------------------------------

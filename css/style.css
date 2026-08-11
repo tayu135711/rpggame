@@ -235,7 +235,29 @@ html, body {
   color: var(--red);
   border-bottom: 2px dashed var(--ink);
   padding-bottom: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
 }
+
+/* 2026/08/12 追加: #party-panelの折りたたみ機能。
+   スマホでは探索中、常に全開のパーティカード列がフィールドの視界を大きく塞いでいた
+   (「パーティなどじゃま」との指摘)。見出しをタップして開閉できるようにし、
+   タッチ端末では初期状態を折りたたみにして、探索の邪魔にならないようにする
+   (js/island.js側でタッチ端末判定して.collapsedを初期付与する) */
+#party-panel-toggle-icon {
+  display: inline-block;
+  transition: transform 0.15s ease;
+  margin-right: 2px;
+}
+#party-panel.collapsed #party-list { display: none; }
+#party-panel.collapsed h3 {
+  margin-bottom: 0;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+#party-panel.collapsed #party-panel-toggle-icon { transform: rotate(-90deg); }
 
 #party-list {
   display: flex;
@@ -1375,6 +1397,54 @@ body.title-screen-active #mobile-action {
   #island-title { top: 46px; font-size: 15px; padding: 6px 16px; }
   #stage-select-title { font-size: 15px; padding: 7px 16px; }
 
+  /* 2026/08/12 追加: ステージ選択画面のスマホ対応
+     (「ステージの選択画面も対応されていない」との指摘。従来はタイトルの折り返し対策のみで、
+     タイル一覧・詳細バー・出発ボタンはPC向けサイズのまま出していた) */
+  #stage-select-grid {
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 10px;
+    padding: 4px 12px 16px;
+    bottom: max(182px, calc(154px + env(safe-area-inset-bottom)));
+  }
+  .stage-tile-art { height: 66px; }
+  .stage-tile-letter { font-size: 24px; }
+  .stage-tile-no { font-size: 9px; margin-top: 2px; }
+  .stage-tile-name { font-size: 11px; padding: 6px 4px; }
+
+  /* 詳細バー: PCではアイコン+説明文+ボタンが横一列だが、スマホ幅だと詰まって
+     読みにくい/押しにくいので、ボタンだけ2段目にfull-widthで折り返す
+     (flex-basis:100%はコンテナに空きがあっても常に改行させるテクニック) */
+  #stage-detail-bar {
+    flex-wrap: wrap;
+    width: min(320px, 92vw);
+    padding: 10px 14px;
+    gap: 6px 10px;
+    bottom: max(66px, calc(46px + env(safe-area-inset-bottom)));
+  }
+  #stage-detail-icon { width: 40px; height: 40px; font-size: 17px; }
+  #stage-detail-name { font-size: 12px; margin-bottom: 1px; }
+  #stage-detail-desc { font-size: 10px; }
+  #stage-detail-bar .btn { flex: 1 1 100%; padding: 9px 0; text-align: center; }
+
+  #btn-stage-select-exit { font-size: 11px; padding: 7px 20px; }
+
+  /* 2026/08/12 追加: どうぐや/ダイヤショップ画面のスマホ対応。
+     これまで#shop-title(折り返し対策)以外はPCサイズのままで、品数が増えるほど
+     #shop-list-panelの残りスペースが窮屈になっていた。文字・余白を少し縮小し、
+     一覧の高さも(操作方法の説明文が無い分)スマホでは少し広めに確保する */
+  #shop-title, #diamond-shop-title { font-size: 15px; padding: 7px 16px; }
+  #shop-dialogue, #diamond-shop-dialogue { top: 60px; font-size: 11px; padding: 10px 14px; }
+  #shop-list-panel, #diamond-shop-list-panel {
+    max-height: 46vh;
+    padding: 12px;
+    bottom: max(78px, calc(16px + env(safe-area-inset-bottom)));
+  }
+  .shop-item-row { padding: 8px 10px; gap: 5px 8px; }
+  .shop-item-row .shop-item-name { font-size: 12px; }
+  .shop-item-row .shop-item-desc { font-size: 10px; }
+  .shop-buy-btn { font-size: 11px; padding: 7px 12px; }
+  #btn-shop-exit, #btn-diamond-shop-exit { font-size: 12px; padding: 9px 28px; }
+
   /* 2026/07/27 修正(重大バグ): 味方HPカード縮小ルールが誤ってデスクトップ用の
      メディアクエリに入っており、スマホでは等倍(120px)のまま折り返しも無く、
      4枚並べるとUIが画面からはみ出て崩れていた。ここに正しく移動し、
@@ -1608,6 +1678,9 @@ body.title-screen-active #mobile-action {
    埋もれて見えない/押せない状態になっていた。タッチ端末の時だけ十分な余白を確保する */
 @media (max-width: 700px) and (hover: none) and (pointer: coarse) {
   #party-panel { bottom: 206px; max-width: min(320px, 90vw); right: 8px; max-height: 26vh; }
+  /* 2026/08/12 追加: 折りたたみ時は見出し1行分だけの小さなバッジになるようにする */
+  #party-panel.collapsed { padding: 6px 10px; max-height: none; }
+  #party-panel.collapsed h3 { font-size: 12px; }
 }
 
 /* =========================================================
@@ -2039,19 +2112,41 @@ body.title-screen-active #mobile-action {
   word-break: break-word;
 }
 
+/* 2026/08/12 修正: どうぐや/ダイヤショップの中身は今後も増えていく前提のため、
+   1行の情報量(品名・説明文の長さ)が増えても崩れないようにする。
+   以前はflex-wrap無し・情報側にmin-width:0も無かったため、長い品名や説明文が
+   追加されるとボタンが画面外に押し出されたり、行がコンテナ幅からはみ出す
+   リスクがあった。折り返し+縮小を許可して、行の内容量に依存しない作りにする */
 .shop-item-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   padding: 10px 12px;
   margin-bottom: 10px;
   background: var(--cream);
   border: 2px solid var(--ink);
 }
 
-.shop-item-row .shop-item-name { font-weight: 700; font-size: 13px; text-align: left; }
-.shop-item-row .shop-item-desc { font-size: 11px; opacity: 0.75; }
+.shop-item-row > div:first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.shop-item-row .shop-item-name { font-weight: 700; font-size: 13px; text-align: left; word-break: break-word; }
+.shop-item-row .shop-item-desc { font-size: 11px; opacity: 0.75; word-break: break-word; }
+
+/* ショップの購入ボタン共通スタイル。以前は行を追加するたびに
+   style="font-size:12px; padding:8px 14px;" を個別にコピペしていて、
+   新しいアイテムを足すたびにモバイル対応やサイズ統一を忘れるリスクがあった。
+   このクラスを付けるだけで統一の見た目・レスポンシブ対応になるようにする */
+.shop-buy-btn {
+  font-size: 12px;
+  padding: 8px 14px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 
 /* =========================================================
    どうぐや画面 (2026/07/27 追加: モーダルポップアップから
@@ -2589,6 +2684,80 @@ body.title-screen-active #mobile-action {
 }
 
 .item-row .btn:disabled { opacity: 0.4; }
+
+/* =========================================================
+   とくぎ 説明ミニウィンドウ (2026/08/12 追加)
+   #item-panel と同じ見た目の枠だが、技名・効果説明・MP消費を
+   縦に並べてから「つかう/とじる」を選ばせる構成にしている。
+========================================================= */
+#skill-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 128px;
+  transform: translateX(-50%);
+  width: min(300px, 84vw);
+  max-height: 40vh;
+  overflow-y: auto;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  padding: 10px 12px;
+  z-index: 5;
+  display: none;
+}
+
+#skill-panel-title {
+  font-size: 13px;
+  color: var(--plum);
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+#skill-panel-body {
+  background: #fff;
+  border: 2px solid var(--ink);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+#skill-panel-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+#skill-panel-desc {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.5;
+  margin-bottom: 4px;
+}
+
+#skill-panel-mp {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+#skill-panel-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+#skill-panel-buttons .btn {
+  flex: 1;
+  font-size: 12px;
+  padding: 6px 10px;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+
+#btn-skill-use {
+  background: var(--item);
+}
+
+#btn-skill-use:disabled { opacity: 0.4; }
 
 /* アイテムの対象(味方)選択リスト (2026/08/03 追加) */
 .item-target-row { justify-content: flex-start; }

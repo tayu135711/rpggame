@@ -101,7 +101,7 @@
      パーティパネル (フィールド右上)
 ======================================================== -->
 <div id="party-panel" class="tag-panel">
-  <h3 class="display">パーティ (<span id="party-count">0</span>/3)</h3>
+  <h3 class="display" id="party-panel-header"><span id="party-panel-toggle-icon">▾</span> パーティ (<span id="party-count">0</span>/3)</h3>
   <div id="party-list" style="color:#999;">まだ誰もいない…</div>
 </div>
 
@@ -226,6 +226,20 @@
     <div id="item-panel-title" class="display">アイテム</div>
     <div id="item-panel-list"></div>
     <button class="btn" id="btn-item-close">とじる</button>
+  </div>
+
+  <!-- とくぎ 説明ミニウィンドウ (2026/08/12 追加: 使う前に効果が分かるように) -->
+  <div id="skill-panel">
+    <div id="skill-panel-title" class="display">とくぎ</div>
+    <div id="skill-panel-body">
+      <div id="skill-panel-name"></div>
+      <div id="skill-panel-desc"></div>
+      <div id="skill-panel-mp"></div>
+    </div>
+    <div id="skill-panel-buttons">
+      <button class="btn" id="btn-skill-use">つかう</button>
+      <button class="btn" id="btn-skill-close">とじる</button>
+    </div>
   </div>
 </div>
 

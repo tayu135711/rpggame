@@ -56,7 +56,9 @@ const ENEMY_TYPES = [
   { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 56, atk: 10, catchMod: 1.15, element: 'water',
     fleeResistance: 0.25, moveName: 'バブルカッター',
     evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
-  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 880, atk: 16, catchMod: 0.55, element: 'water',
+  // 2026/08/12 修正: baseHp:880 は前後ステージ(115→140)から見て明らかな入力ミスだったため、
+  // 自然に収まる130へ修正(880×BOSS_HP_MULT=24,640という異常なHPになっていた)
+  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, atk: 16, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, moveName: 'ごうもうクラッシュ',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない

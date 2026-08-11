@@ -719,8 +719,25 @@ function updateIslandPlayer(dt) {
   if (dx !== 0 || dz !== 0) {
     const len = Math.hypot(dx, dz);
     dx /= len; dz /= len;
-    let nx = islandPlayer.position.x + dx * ISLAND_PLAYER_SPEED * dt;
-    let nz = islandPlayer.position.z + dz * ISLAND_PLAYER_SPEED * dt;
+    const moveX = dx * ISLAND_PLAYER_SPEED * dt;
+    const moveZ = dz * ISLAND_PLAYER_SPEED * dt;
+
+    // 2026/08/12 修正: 従来はX/Zをまとめて1回だけ判定していたため、噴水や建物の
+    // 縁に斜めに接触すると移動そのものが完全にキャンセルされ、壁沿いにすべる
+    // ことができず操作性が悪かった(「オブジェクト周りにぶつかると操作性が悪くなる」)。
+    // X軸・Z軸を別々に判定し、片方だけでも進めるならその分だけ進めることで、
+    // 障害物の角に沿ってすべるように移動できるようにする。
+    let nx = islandPlayer.position.x;
+    let nz = islandPlayer.position.z;
+    const tryX = nx + moveX;
+    if (!collidesWithIslandObstacles(tryX, nz)) {
+      nx = tryX;
+    }
+    const tryZ = nz + moveZ;
+    if (!collidesWithIslandObstacles(nx, tryZ)) {
+      nz = tryZ;
+    }
+
     const dist = Math.hypot(nx, nz);
     // 2026/08/11 修正(重要バグ): 桟橋の上(島の外周ISLAND_RADIUSより遠い場所)にいる状態から
     // 横に少しそれて桟橋の判定(isOnFishingDock)を外れた瞬間、この直後の
@@ -738,10 +755,8 @@ function updateIslandPlayer(dt) {
         nz *= ISLAND_RADIUS / dist;
       }
     }
-    if (!collidesWithIslandObstacles(nx, nz)) {
-      islandPlayer.position.x = nx;
-      islandPlayer.position.z = nz;
-    }
+    islandPlayer.position.x = nx;
+    islandPlayer.position.z = nz;
     islandPlayer.rotation.y = Math.atan2(dx, dz);
   }
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
@@ -926,6 +941,23 @@ let islandOverlayOpen = true;
 const islandOverlayEl = document.getElementById('island-overlay');
 const hudEl           = document.getElementById('hud');
 const partyPanelEl    = document.getElementById('party-panel');
+
+/* ---------------------------------------------------------
+   #party-panel の折りたたみ (2026/08/12 追加)
+   探索中、常に全開のパーティカード列がフィールドの視界を塞いでいたとの指摘を受け、
+   見出しタップで開閉できるようにした。タッチ端末(スマホ・タブレット)では
+   初期状態を折りたたみにして、最初から視界の邪魔にならないようにする。
+   PC(マウス操作)では従来通り最初から展開した状態にする。
+--------------------------------------------------------- */
+const partyPanelHeaderEl = document.getElementById('party-panel-header');
+if (partyPanelHeaderEl && partyPanelEl) {
+  partyPanelHeaderEl.addEventListener('click', () => {
+    partyPanelEl.classList.toggle('collapsed');
+  });
+  if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+    partyPanelEl.classList.add('collapsed');
+  }
+}
 
 /* ---------------------------------------------------------
    スタミナ制度 (2026/07/26 追加, 2026/08/01 胃袋システムへ移行)
@@ -1496,14 +1528,14 @@ function renderItemShopList() {
         <div class="shop-item-name">きずぐすり</div>
         <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 40} かいふく (のこり ${potionCount}こ)</div>
       </div>
-      <button class="btn" id="btn-buy-potion" style="font-size:12px; padding:8px 14px;">${POTION_PRICE}コインで買う</button>
+      <button class="btn shop-buy-btn" id="btn-buy-potion">${POTION_PRICE}コインで買う</button>
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">ふっかつのくすり</div>
         <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
       </div>
-      <button class="btn" id="btn-buy-revive" style="font-size:12px; padding:8px 14px;">${REVIVE_PRICE}コインで買う</button>
+      <button class="btn shop-buy-btn" id="btn-buy-revive">${REVIVE_PRICE}コインで買う</button>
     </div>
     ${renderFishingGearShopRows()}
     ${renderShopQuizRow()}`;
@@ -1545,7 +1577,7 @@ function renderShopQuizRow() {
         <div class="shop-item-name">🐟 豆知識クイズ</div>
         <div class="shop-item-desc">正解すると コインかえさを もらえるよ (きょうの のこり ${remaining}かい)</div>
       </div>
-      <button class="btn" id="btn-shop-quiz-start" style="font-size:12px; padding:8px 14px;" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
+      <button class="btn shop-buy-btn" id="btn-shop-quiz-start" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
     </div>`;
 }
 
@@ -1631,7 +1663,7 @@ function renderFishingGearShopRows() {
           <div class="shop-item-name">${rod.name}</div>
           <div class="shop-item-desc">えさ${rod.bundledBait}こ 付属。アタリが早く来て、あわせの猶予も長くなるよ</div>
         </div>
-        <button class="btn" id="btn-buy-rod" style="font-size:12px; padding:8px 14px;">${rod.price}コインで買う</button>
+        <button class="btn shop-buy-btn" id="btn-buy-rod">${rod.price}コインで買う</button>
       </div>`;
   } else {
     rows += `
@@ -1649,7 +1681,7 @@ function renderFishingGearShopRows() {
           <div class="shop-item-name">えさ (${BAIT_REFILL_AMOUNT}こ入り)</div>
           <div class="shop-item-desc">釣りに使うえさ (のこり ${baitCount}こ)</div>
         </div>
-        <button class="btn" id="btn-buy-bait" style="font-size:12px; padding:8px 14px;">${BAIT_REFILL_PRICE}コインで買う</button>
+        <button class="btn shop-buy-btn" id="btn-buy-bait">${BAIT_REFILL_PRICE}コインで買う</button>
       </div>`;
   }
   return rows;
@@ -1917,7 +1949,7 @@ function renderDiamondShopList() {
         <div class="shop-item-name">もういっかい！</div>
         <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる(のこり ${insuranceCount}こ)</div>
       </div>
-      <button class="btn" id="btn-buy-catch-insurance" style="font-size:12px; padding:8px 14px;">ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う</button>
+      <button class="btn shop-buy-btn" id="btn-buy-catch-insurance">ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う</button>
     </div>`;
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance');
   if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);

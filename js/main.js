@@ -265,12 +265,24 @@ function animate() {
       }
       const len = Math.hypot(dx, dz);
       dx /= len; dz /= len;
-      const nx = player.position.x + dx * PLAYER_SPEED * dt;
-      const nz = player.position.z + dz * PLAYER_SPEED * dt;
-      if (!checkCollision(nx, nz, 0.5) && !collidesWithWalls(nx, nz, 0.4)) {
-        player.position.x = nx;
-        player.position.z = nz;
+      const moveX = dx * PLAYER_SPEED * dt;
+      const moveZ = dz * PLAYER_SPEED * dt;
+      // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
+      // 岩やコンテナ・壁の角に斜めに接触すると移動が完全にキャンセルされ、
+      // すべるように避けられず操作性が悪かった。X軸・Z軸を別々に判定し、
+      // 片方だけでも進めるならその分だけ進めるようにする。
+      let nx = player.position.x;
+      let nz = player.position.z;
+      const tryX = nx + moveX;
+      if (!checkCollision(tryX, nz, 0.5) && !collidesWithWalls(tryX, nz, 0.4)) {
+        nx = tryX;
       }
+      const tryZ = nz + moveZ;
+      if (!checkCollision(nx, tryZ, 0.5) && !collidesWithWalls(nx, tryZ, 0.4)) {
+        nz = tryZ;
+      }
+      player.position.x = nx;
+      player.position.z = nz;
       playerAngle      = Math.atan2(dx, dz);
       player.rotation.y = playerAngle;
     }

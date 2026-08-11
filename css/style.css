@@ -524,6 +524,13 @@ html, body {
   margin-right: 2px;
 }
 
+/* 2026/08/11 追加: 敵の残りHPを数字で見せず、緑のバーだけで判断させたいとの要望により、
+   敵HPの数字テキスト(#enemy-hp-text)は常に非表示にする。
+   ("HP"というラベル文字自体(.hp-label-tag)は引き続き表示し、バーの意味はわかるようにする) */
+#enemy-hp-text {
+  display: none;
+}
+
 .hpbar-outer {
   background: #e6d8b8;
   height: 13px;
@@ -955,6 +962,16 @@ html, body {
   backdrop-filter: blur(1.5px);
 }
 
+/* 2026/08/11 修正: タイトル画面(#title-screen)は背景が半透明+ぼかしのため、
+   #island-overlay(メニュー/セーブボタン等)やスマホ用dpad/はなすボタンが
+   ゲーム開始前から透けて見えてしまっていた。ゲーム開始(closeTitleScreen)
+   まではbody.title-screen-activeでこれらを完全に隠す */
+body.title-screen-active #island-overlay,
+body.title-screen-active #mobile-controls,
+body.title-screen-active #mobile-action {
+  display: none !important;
+}
+
 #title-logo-wrap {
   text-align: center;
   color: #fffaf0;
@@ -1043,6 +1060,11 @@ html, body {
   font-weight: 400;
   color: var(--ink);
   padding: 9px 24px;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策を一括適用(現状は固定文言だが将来の文言変更に備えて) */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 
 #island-hint {
@@ -1056,6 +1078,11 @@ html, body {
   background: rgba(255, 250, 240, 0.85);
   border: 1.5px solid var(--ink);
   padding: 4px 14px;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策(スマホ幅で半分の横幅扱いになり2行に折り返される)を一括適用 */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 
 /* タケオさんへの会話ヒント (2026/07/27 追加) */
@@ -1073,6 +1100,11 @@ html, body {
   padding: 6px 18px;
   animation: takeoHintBob 1.1s ease-in-out infinite;
   z-index: 12;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策(スマホ幅で半分の横幅扱いになり2行に折り返される)を一括適用 */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 /* 2026/08/02 追加、2026/08/03 復元: 釣り場のヒント(タケオヒントと同じ見た目、色だけ海っぽく) */
 #fishing-talk-hint {
@@ -1089,6 +1121,11 @@ html, body {
   padding: 6px 18px;
   animation: takeoHintBob 1.1s ease-in-out infinite;
   z-index: 12;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策(スマホ幅で半分の横幅扱いになり2行に折り返される)を一括適用 */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 @keyframes takeoHintBob {
   0%, 100% { transform: translateX(-50%) translateY(0); }
@@ -1109,6 +1146,11 @@ html, body {
   padding: 6px 18px;
   animation: takeoHintBob 1.1s ease-in-out infinite;
   z-index: 12;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策(スマホ幅で半分の横幅扱いになり2行に折り返される)を一括適用 */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 
 /* 2026/08/05 追加: 村人NPCのヒント(タケオヒントと同じ見た目、色は落ち着いた緑に) */
@@ -1126,6 +1168,11 @@ html, body {
   padding: 6px 18px;
   animation: takeoHintBob 1.1s ease-in-out infinite;
   z-index: 12;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策(スマホ幅で半分の横幅扱いになり2行に折り返される)を一括適用 */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 
 /* 学びの回廊 神社クイズ UI (歩いて回る鳥居版・2026/08/11 島のダイアログ等と統一したデザインに変更) */
@@ -1194,6 +1241,14 @@ html, body {
   color: var(--ink);
   padding: 9px 24px;
   z-index: 1;
+  /* 2026/08/11 修正(重大バグ): left:50%+transformで中央寄せする要素はwidth未指定だと、
+     ブラウザが「左端から画面端までの残り幅」を基準に縮小計算してしまうため、
+     スマホ幅では実際の見た目の半分程度しか横幅が無い扱いになり、文章が2行に折り返されて
+     いた。折り返された分だけ縦に伸び、下のステージ一覧タイルに被っていた(スクショで確認)。
+     width: max-content で常に文章の実際の幅にサイズを合わせ、折り返しを防ぐ */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 
 #stage-select-grid {
@@ -1292,7 +1347,14 @@ html, body {
 }
 
 @media (max-width: 700px) {
-  #hud { left: 8px; top: 8px; padding: 7px 10px; font-size: 11px; }
+  #hud { left: 8px; top: 8px; padding: 7px 10px; font-size: 11px; max-width: calc(100vw - 16px); }
+  /* 2026/08/11 修正(重大バグ): #stamina-badge が left:200px 固定のままだったため、
+     スマホでは#hudの折り返しテキストと横並びで重なり合っていた(スクショで確認)。
+     #hudの下に単独の行として配置し、横幅に依存せず必ず重ならないようにする */
+  #stamina-badge { left: 8px; top: 66px; padding: 5px 10px; font-size: 11px; }
+  /* 上でstamina-badgeを#hudの下に移動した分、さらにその下に来るパーティ/ずかん/
+     リタイアのボタン列も重ならない位置まで下げる */
+  #explore-menu-buttons { top: 8px; left: 8px; margin-top: 100px; }
   #minimap-wrap { top: 8px; right: 8px; transform: scale(.82); transform-origin: top right; }
   #party-panel { right: 8px; bottom: 8px; max-width: 94vw; max-height: 24vh; padding: 6px 8px; }
   .party-member { width: 62px; padding: 4px 3px 5px; }
@@ -1307,6 +1369,11 @@ html, body {
      JS側(island.js)でタッチ端末向けの文言に差し替える前提で、位置も currency バッジの
      折り返し分だけ下にずらして重なりを解消 */
   #island-hint { top: 96px; font-size: 10px; padding: 4px 10px; max-width: calc(100vw - 16px); }
+  /* 2026/08/11 修正(重大バグ): #island-title が top:20px 固定のままで、スマホでは
+     同じくtop:8px付近にある#island-currencyの満腹度/ダイヤ/コインバッジと縦に重なっていた
+     (スクショで確認)。バッジ列の下まで下げ、文字サイズも合わせて少し縮小する */
+  #island-title { top: 46px; font-size: 15px; padding: 6px 16px; }
+  #stage-select-title { font-size: 15px; padding: 7px 16px; }
 
   /* 2026/07/27 修正(重大バグ): 味方HPカード縮小ルールが誤ってデスクトップ用の
      メディアクエリに入っており、スマホでは等倍(120px)のまま折り返しも無く、
@@ -2019,6 +2086,11 @@ html, body {
   color: var(--ink);
   padding: 9px 24px;
   z-index: 1;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策を一括適用(現状は固定文言だが将来の文言変更に備えて) */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 
 #shop-dialogue {
@@ -2090,6 +2162,11 @@ html, body {
   color: var(--ink);
   padding: 9px 24px;
   z-index: 1;
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策を一括適用(現状は固定文言だが将来の文言変更に備えて) */
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
 }
 
 #diamond-shop-dialogue {
@@ -2227,6 +2304,12 @@ html, body {
   pointer-events: none;
   border: 2px solid var(--paper);
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.3);
+  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
+     折り返しバグ対策。トーストはモンスター名など可変長の文言が入るため、
+     nowrapにはせず(長文は普通に複数行へ)幅の計算だけを正しくする */
+  width: max-content;
+  max-width: min(560px, 90vw);
+  text-align: center;
 }
 
 /* 2026/08/02 追加: 「食べる」ガチャ演出の「溜め」中に使う軽いパルス */

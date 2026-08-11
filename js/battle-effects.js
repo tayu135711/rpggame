@@ -716,3 +716,38 @@ function updateAttackMotions() {
   updateCameraShake();
 }
 
+/* ---------------------------------------------------------
+   ボスの第2形態(フォームチェンジ) (2026/08/11 追加)
+   HPが一定割合を下回った瞬間に一度だけ発動し、見た目(色・大きさ)と
+   攻撃力を変化させる。対象ボスの設定は config.js の BOSS_PHASE2_CONFIGS を参照。
+--------------------------------------------------------- */
+function maybeTriggerBossPhase2(e) {
+  if (!e || !e.isBoss || e.isPhase2 || e.hp <= 0) return;
+  if (typeof BOSS_PHASE2_CONFIGS === 'undefined') return;
+  const cfg = BOSS_PHASE2_CONFIGS[e.enemyTypeIdx];
+  if (!cfg) return;
+  if (e.hp / e.maxHp > cfg.triggerHpPct) return;
+
+  e.isPhase2 = true;
+  e.type = Object.assign({}, e.type, {
+    atk: Math.round(e.type.atk * (cfg.atkMult || 1)),
+  });
+
+  // 見た目の変化: バトル用モデルを再着色 + 一回り大きくする
+  const mesh = (typeof enemyMeshFor === 'function') ? enemyMeshFor(e) : null;
+  if (mesh) {
+    applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity || 0.5);
+    const newScale = (mesh.userData.baseScale || 1) * (cfg.scaleMult || 1);
+    mesh.scale.set(newScale, newScale, newScale);
+    mesh.userData.baseScale = newScale;
+  }
+
+  // 演出: 画面フラッシュ + カメラシェイク + バナー + ログ
+  if (typeof triggerBattleFlash === 'function') triggerBattleFlash('#ff2222', 0.55);
+  if (typeof triggerCameraShake === 'function') triggerCameraShake(0.24);
+  if (typeof showSkillBanner === 'function') showSkillBanner(cfg.bannerText || `${e.type.name} 形態変化！`, 'fire');
+  if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
+  if (typeof log === 'function') log(cfg.logText || `<b>${e.type.name}の 様子が おかしい…！</b>`);
+  if (typeof updateHpBar === 'function') updateHpBar();
+}
+

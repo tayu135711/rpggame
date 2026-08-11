@@ -2,11 +2,11 @@
    maze-stage10.js — ステージ10: 証の祭壇 (2026/08/10 新規追加)
    依存: maze-render.js, maze-generate.js, config.js(EX_STAGES), island.js(stageProofs/exStageState)
 
-   探索なしの祭壇ハブ画面。奥に本殿(祭壇)、手前に7つの鳥居(EXステージ1〜7の入口)が並ぶ。
+   探索なしの祭壇ハブ画面。奥に本殿(祭壇)、手前に9つの鳥居(EXステージ1〜9の入口)が並ぶ。
    鳥居に近づいて調べる(Z/Enter/Space)と、
      ・未解放 かつ 証を持っている → 証を1つささげて解放するか確認
      ・解放済み(未クリア/クリア済み問わず) → EXステージに挑むか確認
-   EXステージはステージ2〜8のボスの色違い強化個体(spawnBoss+色変え+さらに強化)との1体勝負。
+   EXステージはステージ1〜9のボスの色違い強化個体(spawnBoss+色変え+さらに強化)との1体勝負。
    倒す/つかまえると金の宝箱がもらえ、5つクリアするとステージ11が解放される。
 ========================================================= */
 
@@ -77,7 +77,9 @@ function setupStage10() {
     wallMat.color.setHex(0x2c2038);
     mazeFloorMat.color.setHex(0x1c1526);
 
-    const half = 12;
+    // 2026/08/11 修正: EXステージが7→9つに増え、鳥居も9本並ぶようになったため、
+    // 元の spacing(3) のまま余裕を持って収まるよう部屋を少し広げた(12→14)。
+    const half = 14;
     addWallSegment(0, -half, half * 2, WALL_THICKNESS);
     addWallSegment(0, half,  half * 2, WALL_THICKNESS);
     addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
@@ -115,7 +117,7 @@ function setupStage10() {
 
     if (typeof showDialogueOnce === 'function') {
       showDialogueOnce('stage10-intro', [
-        { name: '', text: '静かな祭壇。7つの鳥居が並び、奥には古い本殿がある。' },
+        { name: '', text: '静かな祭壇。9つの鳥居が並び、奥には古い本殿がある。' },
         { name: '', text: 'これまでのステージクリアで手に入れた「証」を ささげると、鳥居の先が開くようだ。' },
       ]);
     }
@@ -227,10 +229,10 @@ function enterExArena(exIdx) {
   });
 }
 
-/** ステージ2〜8のボスと同じ土台を使い、さらに強化+色違いにしたEX専用ボスを配置する */
+/** ステージ1〜9のボスと同じ土台を使い、さらに強化+色違いにしたEX専用ボスを配置する */
 function spawnExBoss(x, z, exIdx) {
   const ex = EX_STAGES[exIdx];
-  spawnBoss(x, z, ex.bossTypeIdx); // 通常ボスと同じ土台(HP2.8倍・攻撃1.6倍)でひとまず生成
+  spawnBoss(x, z, ex.bossTypeIdx); // 通常ボスと同じ土台(HP BOSS_HP_MULT倍・攻撃1.6倍)でひとまず生成
   const e = enemies[enemies.length - 1];
   if (!e) return;
   // EXステージはさらに一回り強くする(通常のこのボスの1.4倍)
@@ -239,8 +241,16 @@ function spawnExBoss(x, z, exIdx) {
   e.type = Object.assign({}, e.type, { name: ex.name });
   e.isExBoss = true;
   e.exIdx = exIdx;
+  // 2026/08/11 修正: 以前はEXステージごとの色が全て同じ紫〜赤固定だったのを、
+  // ステージごとに異なる色テーマ(EX_STAGE_COLOR_THEMES)を使うようにした。
+  // また色情報をenemyオブジェクトにも保存し、バトル開始時に生成される
+  // 「バトル用の別モデル」にも同じ色違いが反映されるようにする(以前はフィールド上の
+  // モデルにしか色違いがかかっておらず、実際のバトル画面では素の色に戻ってしまっていた)。
+  const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[exIdx])
+    ? EX_STAGE_COLOR_THEMES[exIdx] : [0x9b1fd6, 0xff2d6b];
+  e.colorVariant = { colorHex: theme[0], emissiveHex: theme[1] };
   if (typeof applyColorVariantToMesh === 'function') {
-    applyColorVariantToMesh(e.mesh, 0x9b1fd6, 0xff2d6b); // 紫〜赤の禍々しい色違い
+    applyColorVariantToMesh(e.mesh, theme[0], theme[1]);
   }
 }
 

@@ -1,7 +1,7 @@
 ﻿/* =========================================================
    main.js — メインシーン初期化・プレイヤー制御・メインループ
    依存: 全JSファイル
-   読み込み順: config.js → models.js → maze-*.js → party.js → island.js → battle-*.js → main.js
+   読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js → battle-*.js → main.js
 ========================================================= */
 
 /* ---------------------------------------------------------
@@ -645,6 +645,10 @@ if (typeof hasSaveData === 'function' && !hasSaveData()) {
 function closeTitleScreen() {
   titleScreenOpen = false;
   if (titleScreenEl) titleScreenEl.style.display = 'none';
+  // 2026/08/11 修正: タイトル画面の半透明背景から島メニュー/dpad等が
+  // 透けて見えていたバグ対応。ゲーム開始まではbodyにこのクラスを付けて
+  // 該当UIを完全に隠す(display:none)。
+  document.body.classList.remove('title-screen-active');
 }
 
 if (btnTitleNew) {

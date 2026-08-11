@@ -1,7 +1,7 @@
 ﻿/* =========================================================
    island.js — 島シーン・ガチャ・パーティ編成 UI
-   依存: THREE, config.js, models.js, party.js
-   読み込み順: config.js → models.js → maze-*.js → party.js → island.js
+   依存: THREE, config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types), party.js
+   読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js
 ========================================================= */
 
 /* ---------------------------------------------------------
@@ -11,7 +11,7 @@ var diamonds = 20;
 var coins    = 50;
 // 2026/08/06 追加: EXステージ解放用の「証」。ステージ初回クリアで1個ずつ手に入る(交換制でEXステージを解放する)
 var stageProofs = 0;
-// 2026/08/10 追加: EXステージ(ステージ2〜8のボスの色違い強敵)の解放/クリア状況。
+// 2026/08/10 追加: EXステージ(ステージ1〜9のボスの色違い強敵)の解放/クリア状況。
 // EX_STAGES(config.js)と同じ並び順。一度解放/クリアしたら以後ずっとそのまま(セーブ対象)。
 var exStageState = (typeof EX_STAGES !== 'undefined')
   ? EX_STAGES.map(() => ({ unlocked: false, cleared: false }))

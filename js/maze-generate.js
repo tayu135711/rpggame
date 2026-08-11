@@ -787,14 +787,14 @@ function buildEnemyAlertMarker(isBoss = false) {
  * 追跡マーカー(!)とは違って、常時表示にしておく(遠くからでも「あ、値引き個体だ」と
  * 気づいて狙いに行けるようにするため。追いかけっこの緊張感ではなく、宝探しの楽しさを狙う演出)
  */
-function applyColorVariantToMesh(mesh, colorHex = 0xffcf4d, emissiveHex = 0xff8a3d) {
+function applyColorVariantToMesh(mesh, colorHex = 0xffcf4d, emissiveHex = 0xff8a3d, intensity = 0.28) {
   const tint = new THREE.Color(colorHex);
   const emissive = new THREE.Color(emissiveHex);
   mesh.traverse((child) => {
     if (!child.isMesh || !child.material) return;
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     mats.forEach((mat) => {
-      if (mat.color) mat.color.lerp(tint, 0.28);
+      if (mat.color) mat.color.lerp(tint, intensity);
       if (mat.emissive) {
         mat.emissive.copy(emissive);
         mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0.15, 0.35);
@@ -880,9 +880,11 @@ function spawnTakeoEnemy(x, z) {
 
 function spawnBoss(x, z, enemyTypeIdx = 1) {
   const baseType = ENEMY_TYPES[enemyTypeIdx];
-  // 2026/08/03 修正: ステージ4のボスがやや重いので、見た目は維持しつつ数値だけ落とす。
+  // 2026/08/11 修正: HP倍率は一箇所にまとめたBOSS_HP_MULT(config.js)を参照する形にした。
+  // (以前は2.8をここに直書きしていたが、「ボスのHPを10倍に」との要望を受けて
+  //  config.js側の定数を変えるだけで全ボス・EXボスに一律反映できるようにした)
   const bossType = Object.assign({}, baseType, {
-    baseHp:      Math.round(baseType.baseHp * 2.8),
+    baseHp:      Math.round(baseType.baseHp * BOSS_HP_MULT),
     atk:         Math.round(baseType.atk * 1.6),
     battleScale: BOSS_SCALE_MULT,
   });
@@ -898,6 +900,7 @@ function spawnBoss(x, z, enemyTypeIdx = 1) {
     mesh, type: bossType,
     hp: bossType.baseHp, maxHp: bossType.baseHp,
     alive: true, isBoss: true, isGuardBoss: true,
+    enemyTypeIdx, // 2026/08/11 追加: ENEMY_TYPES内の元インデックス(第2形態の設定参照などに使う)
     wasChasing: false,
     visionRange: 10.5,
     visionAngle: Math.cos(Math.PI * 0.42),

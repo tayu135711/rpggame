@@ -2,7 +2,7 @@
    maze-render.js — 迷路: プロシージャルテクスチャ・松明・座標変換・ミニマップ
    (旧 maze.js を分割 / 2026/08/03 リファクタ)
    依存: THREE, config.js
-   読み込み順: config.js → ... → models.js →
+   読み込み順: config.js → ... → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) →
         maze-render.js → maze-generate.js → maze-stage1〜5.js → party.js → ...
 ========================================================= */
 

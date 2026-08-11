@@ -4,7 +4,7 @@
    内容: バトル用ミニ3Dシーン, キャンバスリサイズ, バトル状態(battleState)の
         中心的な変数群, モデル配置, ロックオン演出, ダメージポップアップ,
         衝撃波, とくぎ技名バナー
-   依存: THREE, config.js, models.js, party.js, island.js
+   依存: THREE, config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types), party.js, island.js
    読み込み順: config.js → ... → island.js →
         battle-scene.js → battle-camera.js → battle-effects.js →
         battle-ui.js → battle-commands.js → main.js
@@ -283,6 +283,12 @@ function placeBattleModels() {
     m.userData.baseX     = pos.x;
     m.userData.baseZ     = pos.z;
     ensureModelArmNodes(m);
+    // 2026/08/11 追加: EXボスなどフィールド上で色違いにしていた敵は、バトル用に
+    // 新しく作り直されるこのモデルにも同じ色を反映する(以前はフィールドのモデルにしか
+    // 色がかかっておらず、バトル画面では素の色に戻って見えてしまっていた)。
+    if (e.colorVariant && typeof applyColorVariantToMesh === 'function') {
+      applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex);
+    }
     battleScene.add(m);
     enemyBattleModels.push(m);
   });

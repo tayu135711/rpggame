@@ -540,6 +540,15 @@ const STAGES = [
 const BOSS_SCALE_MULT = 1.9;
 
 /**
+ * ボスのHP倍率 (spawnBossでbaseHpに掛ける値)。
+ * 2026/08/11 修正: 「ボス戦がすぐ終わってしまう」との要望を受けて、
+ * 従来値(2.8)からちょうど10倍の28に引き上げた。EXステージのボスも
+ * spawnBoss()を土台にしているため、この値を変えるだけで通常ボス・EXボスの
+ * 両方に一律で反映される。
+ */
+const BOSS_HP_MULT = 28;
+
+/**
  * 金の宝箱(ボス撃破報酬)から手に入る、ステージ固有の「ものがたりアイテム」
  * (2026/07/27 追加)。今のところ収集のみで、使い道は今後のストーリー進行で実装予定。
  * ステージ番号 → { id, name, desc }
@@ -551,12 +560,13 @@ const BOSS_SCALE_MULT = 1.9;
 const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39 };
 
 /**
- * EXステージ (2026/08/10 追加)
- * ステージ10「証の祭壇」から挑める、ステージ2〜8のボスの色違い強化個体。
+ * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
+ * ステージ10「証の祭壇」から挑める、ステージ1〜9のボスの色違い強化個体。
  * 証を1つささげると解放され(以後ずっと解放されたまま)、クリアすると金の宝箱がもらえる。
  * bossTypeIdx は ENEMY_TYPES 内のインデックス(STAGE_BOSS_TYPE_IDXと同じ値を再利用)。
  */
 const EX_STAGES = [
+  { baseStage: 1, bossTypeIdx: 1,  name: '怒りのホールケーキ王' },
   { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
   { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
@@ -564,11 +574,50 @@ const EX_STAGES = [
   { baseStage: 6, bossTypeIdx: 23, name: '怒りのうに大王' },
   { baseStage: 7, bossTypeIdx: 29, name: '怒りの溶岩ステーキ王' },
   { baseStage: 8, bossTypeIdx: 35, name: '怒りの大あくびフランスパン将軍' },
+  { baseStage: 9, bossTypeIdx: 39, name: '怒りのカニロード' },
+];
+/**
+ * EXステージごとの色違いテーマ (2026/08/11 追加)。
+ * 以前は全EXボスが同じ紫〜赤の色違いで見分けがつきにくかったため、
+ * ステージごとに異なる色味の[本体色, 発光色]ペアを割り当てる。
+ * EX_STAGESと同じ並び順・同じ要素数で対応させること。
+ */
+const EX_STAGE_COLOR_THEMES = [
+  [0x8a1f1f, 0xff5a3d], // 1: ホールケーキ王 → 燃えるような赤
+  [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
+  [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
+  [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
+  [0x0d3fb3, 0x6bd0ff], // 5: 海の精霊 → 深い青
+  [0x7a1f5a, 0xff6bd6], // 6: うに大王 → マゼンタ
+  [0xb3260d, 0xff8a3d], // 7: 溶岩ステーキ王 → 溶岩のような赤橙
+  [0x8a7a1f, 0xffe66b], // 8: 大あくびフランスパン将軍 → 濁った金
+  [0x1a0d0d, 0xff1a1a], // 9: カニロード → 黒に近い赤黒
 ];
 /** EXステージ1つの解放に必要な証の数 */
 const EX_STAGE_PROOF_COST = 1;
-/** ステージ11の解放に必要なEXステージクリア数 */
-const EX_STAGES_NEEDED_FOR_STAGE11 = 5;
+/** ステージ11の解放に必要なEXステージクリア数 (2026/08/11 修正: EXステージが9つに増えたため5→7に引き上げ) */
+const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
+
+/**
+ * ボスの第2形態(フォームチェンジ)設定 (2026/08/11 追加)。
+ * ENEMY_TYPESのインデックス → 設定。HPが triggerHpPct を下回った瞬間に一度だけ発動し、
+ * 見た目(色・大きさ)と攻撃力が変化する。EXステージのボスも同じbossTypeIdxを
+ * 再利用しているため、対応するEXボスにも自動的に適用される。
+ * まずはステージ9の最終ボス「カニロード」に実装。
+ */
+const BOSS_PHASE2_CONFIGS = {
+  39: { // カニロード
+    triggerHpPct: 0.5,
+    colorHex: 0x1a0805,
+    emissiveHex: 0xff1a1a,
+    colorIntensity: 0.6,
+    scaleMult: 1.18,
+    atkMult: 1.45,
+    displaySuffix: '(真の姿)',
+    bannerText: 'カニロード 真の姿を あらわした！',
+    logText: '<b>カニロードの こうらが ひび割れ、内側から まっ赤な いかりが あふれ出す…！</b>',
+  },
+};
 
 /**
  * ステージ番号→そのステージに出現する「雑魚」のENEMY_TYPESインデックス一覧 (2026/08/03 追加)

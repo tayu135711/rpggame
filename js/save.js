@@ -1,8 +1,8 @@
 /* =========================================================
    save.js — セーブ / ロード (localStorage)
-   依存: config.js, models.js(ENEMY_TYPES), maze-*.js(STAGES DOMは island.js で構築済み),
+   依存: config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types)(ENEMY_TYPES), maze-*.js(STAGES DOMは island.js で構築済み),
         party.js(TRAINER/party/box/fieldPartyModels), island.js(coins/diamonds/playerEquipInventory)
-   読み込み順: config.js → models.js → maze-*.js → party.js → island.js → save.js → battle-*.js → main.js
+   読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js → save.js → battle-*.js → main.js
 ========================================================= */
 
 /**

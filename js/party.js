@@ -1,7 +1,7 @@
 /* =========================================================
    party.js — パーティ管理・フィールド追従・トースト通知
-   依存: config.js, models.js (buildTrainerModel, ENEMY_TYPES)
-   読み込み順: config.js → models.js → maze-*.js → party.js
+   依存: config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) (buildTrainerModel, ENEMY_TYPES)
+   読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js
 ========================================================= */
 
 /* ---- トレーナー (プレイヤー本体のステータス) ---- */

@@ -1,7 +1,7 @@
 /* =========================================================
    story.js — 会話システム & ストーリーテキスト (2026/07/26 追加)
    依存: config.js, audio.js (SFX)
-   読み込み順: config.js → audio.js → story.js → models.js → ...
+   読み込み順: config.js → audio.js → story.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → ...
 
    ------------------------------------------------------------
    物語のたたき台 (2026/07/26 時点。まだ考え中とのことなので下書き)

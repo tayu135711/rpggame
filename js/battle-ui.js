@@ -170,14 +170,23 @@ function updateCommandUI() {
 function updateHpBar() {
   const e = currentEnemy();
   if (!e) return;
+  // 2026/08/11 修正: 「敵のHPは数字で見せず、緑のバーだけ見えるようにしてほしい」という
+  // 要望を受けて、数字テキスト(#enemy-hp-text)の更新をやめた。要素自体はCSS側で非表示にしている
+  // (もし将来また数字を出したくなった場合に備え、要素・DOM構造は残したまま中身だけ空にする)。
+  const hpTextEl = document.getElementById('enemy-hp-text');
+  if (hpTextEl) hpTextEl.textContent = '';
   const pct = Math.max(0, e.hp / e.maxHp);
   const bar = document.getElementById('enemy-hpbar');
   bar.style.width = (pct * 100) + '%';
   bar.className   = 'hpbar-inner' + (pct < 0.25 ? ' critical' : pct < 0.5 ? ' low' : '');
-  document.getElementById('enemy-hp-text').textContent =
-    `HP ${Math.max(0, Math.ceil(e.hp))}/${e.maxHp}`;
   document.getElementById('enemy-name').textContent =
-    e.type.name + (e.isBoss ? '(ボス)' : '');
+    e.type.name + (e.isBoss ? '(ボス)' : '') + (e.isPhase2 ? '(真の姿)' : '');
+
+  // 2026/08/11 追加: ボスの第2形態(フォームチェンジ)の発動チェック。
+  // battleStateにいる全ての敵について、HPが設定しきい値を下回った瞬間に一度だけ発動する。
+  if (battleState && battleState.enemies) {
+    battleState.enemies.forEach(en => { if (en.alive !== false) maybeTriggerBossPhase2(en); });
+  }
   // 敵が2体以上のときは、下の「こうどうじゅん」横のミニHP行(enemy-target-row)と
   // 情報が重複してしまうため、上の大きなHPバーは敵が1体のときだけ表示する
   // (2026/07/30 追加: HPバーが2つ表示されて見づらいとの指摘を受けて修正)
@@ -941,6 +950,14 @@ async function performEnemyAction(e) {
   const alive = getAllFighters().filter(f => f.hp > 0);
   if (alive.length === 0) return;
 
+  // ボスの全体攻撃必殺技 (2026/08/11 追加)
+  // bodySlamフラグ(=ボス級モンスター)を持つ敵だけが、一定確率でパーティ全員を
+  // 巻き込む必殺技を繰り出す。専用の演出はperformBossUltimate()を参照。
+  if (e.type.bodySlam && Math.random() < 0.25) {
+    await performBossUltimate(e);
+    return;
+  }
+
   const target      = alive[Math.floor(Math.random() * alive.length)];
   const targetModel = findModelFor(target);
   const mesh         = enemyMeshFor(e);
@@ -1031,6 +1048,96 @@ async function performEnemyAction(e) {
   }
 
   await wait(useBodySlam ? 1300 : 450);
+}
+
+/**
+ * ボス専用: 全体攻撃の必殺技 (2026/08/11 追加、同日「シーンをしっかり入れる」要望で拡張)
+ * 新しいアニメーションは作らず、既存の演出パーツを組み合わせて実装している
+ * (優先: 実装のしやすさ)。流れは2幕構成:
+ *   1幕(ため): カメラをボスへスナップカット(既存のBATTLE_CAM_ACTION_POS_CLOSE =
+ *      プレイヤーの属性攻撃が命中する瞬間に敵をクローズアップする、既に実戦で
+ *      使われているカメラ位置を流用)。技名バナー・光条バースト・チャージ
+ *      パーティクルを重ねて「必殺技を溜めている」間をしっかり見せる。
+ *   2幕(着弾): カメラをパーティ全体が入るワイド画面(そうこうげきと同じ手法)へ
+ *      切り替え、既存の「のしかかり」(bodyslam)モーションで攻撃。跳躍→つぶれる
+ *      着地→衝撃波・カメラシェイクまで一式そろっており、全体攻撃の
+ *      「地面ごと揺らす一撃」の演出としてそのまま使い回せる。
+ *  対象: e.type.moveName を持つボス(=bodySlam:trueの8体)全員。
+ *  ダメージは単体のしかかり(1.4倍)より控えめな0.9〜1.2倍を、生存する
+ *  パーティ全員に個別に適用する。
+ */
+async function performBossUltimate(e) {
+  const mesh    = enemyMeshFor(e);
+  const targets = getAllFighters().filter(f => f.hp > 0);
+  if (targets.length === 0) return;
+
+  setBattleCameraMode('action');
+  battleCameraActionLocked = true; // 演出中はカメラの自動リセットを止める(そうこうげきと同じ仕組み)
+
+  /* ---------- 1幕: ボスへスナップカットして「ため」をしっかり見せる ---------- */
+  // プレイヤーの属性攻撃が命中する瞬間と同じ、実戦で調整済みのクローズアップ位置を流用する
+  battleActionVariant = 'close';
+  battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
+  battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
+
+  const moveName = e.type.moveName || `${e.type.name}の とくぎ`;
+  log(`<span style="color:var(--red);">${e.type.name}の 「${moveName}」！</span>`);
+  showSkillBanner(moveName, e.type.element);
+  triggerSkillBurst(e.type.element);
+  spawnElementEffect(mesh, e.type.element, { skill: true, offsetY: 0.3 }); // ボスの足元でチャージするパーティクル
+
+  await wait(900); // クローズアップ・バナー・バーストをしっかり見せる「ため」の間
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  /* ---------- 2幕: ワイドへ切り替えて全体攻撃を着弾させる ---------- */
+  battleActionVariant = 'wide'; // パーティ全員入りのワイド画面(そうこうげきと同じ)へ切り替え
+  await wait(250); // クローズアップからワイドへのカット替わりを一拍見せる
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type.element });
+  battleActionVariant = 'wide'; // triggerAttackMotion内で'close'に戻されるため、ワイドに固定し直す
+
+  await wait(650); // のしかかりモーションの着地(衝撃波)タイミングに合わせて一拍おく
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  let totalDmg = 0;
+  for (const target of targets) {
+    if (target.hp <= 0) continue; // 演出中に既に倒れていたら飛ばす
+    const targetModel = findModelFor(target);
+
+    let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.9 + Math.random() * 0.3)));
+    if (e.atkDebuffTurns > 0) dmg = Math.round(dmg * e.atkDebuffMult);
+
+    let defended = false;
+    if (target.defending) {
+      dmg = Math.max(1, Math.round(dmg * DEFEND_DAMAGE_REDUCTION));
+      defended = true;
+    }
+
+    // ★5服装備の特殊能力: 被ダメージ時に15%の確率でダメージ半減(通常攻撃と同じ仕様)
+    let clothesGuard = false;
+    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
+        && Math.random() < 0.15) {
+      dmg = Math.max(1, Math.round(dmg * 0.5));
+      clothesGuard = true;
+    }
+
+    target.hp = Math.max(0, target.hp - dmg);
+    totalDmg += dmg;
+    if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
+    if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
+    triggerHitReaction(targetModel, { element: e.type.element, big: true });
+    showDamagePopup(dmg, true, false, 'ally');
+    if (target.hp <= 0) log(`${target.name} は たおれた！`);
+    await wait(70); // 衝撃波がパーティ全員を順に飲み込んでいくように、ごく短い間を置く
+  }
+
+  updateAllyHpList();
+  log(`パーティ ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
+
+  await wait(700);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /** ラウンド終了後の共通後処理 (勝敗判定・デバフのターン経過・次ラウンドへ) */

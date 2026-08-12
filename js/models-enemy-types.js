@@ -138,4 +138,9 @@ const ENEMY_TYPES = [
   { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, moveName: 'おうごんのハサミ',
     evolvedName: '真紅のカニロード',       evolvedBuild: buildCrabLordEvolved },
+  // 2026/08/12 追加: ステージ11(？？？)専用。真の最終ボス。
+  // baseHp/atkはここでは仮値(spawnStage11Boss側でSTAGE11_BOSS_HP/ATKに上書きされる)
+  { name: 'おにぎりロード', color: 0xfdf8ec, build: buildOnigiriLord, baseHp: 50, atk: 10, catchMod: 0.3, element: 'dark',
+    fleeResistance: 0.97, bodySlam: true, moveName: 'だいしゃもじの一撃',
+    evolvedName: '黄金おにぎりロード',     evolvedBuild: buildOnigiriLordEvolved },
 ];

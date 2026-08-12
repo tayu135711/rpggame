@@ -420,6 +420,8 @@ const BGM_PATHS = {
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
   shrine:     'audio/boss2_wagashi.mp3', // 学びの回廊: 神社用BGM
   boss10:     'audio/strong_enemy.mp3',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
+  stage11:    'audio/haunted_house.mp3', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
+  boss11:     'audio/stage_generic2.mp3',// ステージ11ボス戦 (2026/08/12 追加・仮。専用トラックが用意でき次第差し替え予定)
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
@@ -430,9 +432,7 @@ const BGM_PATHS = {
   dragonStage:   'audio/dragon_stage.mp3',    // 龍ステージ用(未実装)
   mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン
   autumnForest:  'audio/autumn_forest.mp3',   // 森ステージの別バージョン(秋)
-  hauntedHouse:  'audio/haunted_house.mp3',   // お化け屋敷風ステージ用(未実装)
   stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
-  stageGeneric2: 'audio/stage_generic2.mp3',  // 汎用ステージBGM 予備2
 };
 
 /**
@@ -539,9 +539,28 @@ const STAGES = [
   { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま' },
   { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城' },
   { no:10, name:'証の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、EXステージを かいほうしよう' },
-  // 2026/08/10 追加: EXステージを5つクリアすると解放される最終エリア。中身は未実装のため、しばらくは「？？？」のまま
-  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'じゅんびちゅう…' },
+  // 2026/08/10 追加: EXステージを7つクリアすると解放される最終エリア。
+  // 2026/08/12 実装: 名前はクリアするまで伏せておきたいので、あえて「？？？」のままにしてある。
+  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。なにかの気配がする……' },
 ];
+
+/**
+ * ステージ11(？？？) — 深淵の最終決戦。「灯りが消えていく」探索ギミック用の定数群
+ * (2026/08/12 追加)
+ * fog.far(見える距離)を時間経過でじわじわ縮め、マップ内の「あかりの捧げもの」を
+ * 拾うと回復する。切らしきると軽いペナルティで入口付近まで押し戻される。
+ */
+const STAGE11_FOG_FAR_START     = 24;   // 探索開始時の見える距離(通常の松明ステージと同程度)
+const STAGE11_FOG_FAR_MIN       = 7;    // 灯りを切らした時にここまで縮む(完全な暗闇の一歩手前)
+const STAGE11_FOG_DECAY_PER_SEC = 0.28; // 1秒ごとに見える距離が縮む量(補給しないと約60秒で最小値に到達)
+const STAGE11_LIGHT_RESTORE     = 9;    // 「あかりの捧げもの」を1つ拾うごとの回復量(STAGE11_FOG_FAR_STARTを超えない)
+const STAGE11_DARK_WARNING_AT   = 12;   // 見える距離がこの値を下回ったら警告トーストを出す
+const STAGE11_LIGHT_OFFERINGS   = 6;    // マップに配置する「あかりの捧げもの」の数
+// 真の最終ボスのステータス。大福おばけ(idx6)の土台を流用するが、baseHpが低い雑魚系のため
+// spawnBoss()側の自動計算(baseHp×BOSS_HP_MULT)には頼らず、ここで直接、歴代最強の
+// カニロード(340×28=9520)を上回る値を明示する。
+const STAGE11_BOSS_HP  = 13000;
+const STAGE11_BOSS_ATK = 58;
 
 /** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用) */
 const BOSS_SCALE_MULT = 1.9;

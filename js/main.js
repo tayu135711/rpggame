@@ -303,6 +303,10 @@ function animate() {
     // 更新関数がどこからも呼ばれておらず、機能していなかった。ここで呼び出す。
     if (typeof updateStageInteractables === 'function') updateStageInteractables(dt);
     if (typeof updateMazeFishingGate === 'function') updateMazeFishingGate();
+    if (typeof updateSwitchButtons === 'function') updateSwitchButtons();
+    // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
+    if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
+    if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
     updateExploration();
 
     if (currentMapMode === 'stage' && bossGate && !bossGate.triggered && !bossGate.promptOpen) {

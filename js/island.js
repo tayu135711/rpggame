@@ -954,7 +954,13 @@ if (partyPanelHeaderEl && partyPanelEl) {
   partyPanelHeaderEl.addEventListener('click', () => {
     partyPanelEl.classList.toggle('collapsed');
   });
-  if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+  // 2026/08/12 修正: (hover:none)+(pointer:coarse)だけの判定だと、端末/ブラウザに
+  // よっては正しく検出できず、スマホなのに展開状態のまま(dpad等と重なって邪魔)になる
+  // 報告があったため、画面幅(700px以下)も合わせて判定するようにした。
+  const looksLikeTouchDevice =
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches ||
+    window.matchMedia('(max-width: 700px)').matches;
+  if (looksLikeTouchDevice) {
     partyPanelEl.classList.add('collapsed');
   }
 }
@@ -1119,6 +1125,7 @@ const STAGE_THEME_COLORS = {
   7: ['#e8623a', '#7a2010'], // 焼肉のしま
   8: ['#e0a850', '#8a5a2e'], // パン屋さんの島
   9: ['#8a5aa8', '#2a1830'], // カニロードの城
+  11: ['#3a1a52', '#0a0612'], // ？？？(深淵) — 2026/08/12 追加。灯りが消えていく世界観に合わせた暗い紫〜黒
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 

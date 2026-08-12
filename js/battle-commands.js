@@ -641,12 +641,16 @@ async function executeCapture() {
     if (e.isDiscountSticker) {
       log(`値引きシールの個体だった……！ まさかの掘り出し物、星5確定だ！`);
     }
+    // 2026/08/12 追加: 通常は野生時のステータス(e.type.baseHp)がそのまま仲間HPの
+    // 基準になるが、ステージ11ボス「おにぎりロード」のように野生HPが極端に高い
+    // 個体は、仲間にした時だけ専用の控えめな基準値(captureBaseHp)を使う。
+    const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
     const captured = {
       name:    e.type.name,
       color:   e.type.color,
-      hp:      Math.round(e.type.baseHp * 0.8),
-      maxHp:   e.type.baseHp,
-      atk:     Math.round(4 + e.type.baseHp / 10),
+      hp:      Math.round(captureBaseHp * 0.8),
+      maxHp:   captureBaseHp,
+      atk:     Math.round(4 + captureBaseHp / 10),
       typeRef: e.type,
       element: e.type.element,
       level:   calcCaptureLevel(rolledRarity, e.isBoss, currentStageNo),

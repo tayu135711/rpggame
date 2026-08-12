@@ -47,6 +47,8 @@ function setupStage2Floor1() {
     resetExploration(grid, 'ステージ2 (1かい)');
 
     // 壁を配置
+    // 2026/08/12 追加: (0,0)の西壁だけは「ボタンギミック」の宝物庫ゲートにする
+    let stage2SwitchGateHandle = null;
     for (let r = 0; r < MAZE_ROWS; r++) {
       for (let c = 0; c < MAZE_COLS; c++) {
         const cell = grid[r][c];
@@ -55,8 +57,27 @@ function setupStage2Floor1() {
         if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
         if (cell.walls.S) addWallSegment(cx, cz + CELL / 2, CELL, WALL_THICKNESS);
         if (cell.walls.E) addWallSegment(cx + CELL / 2, cz, WALL_THICKNESS, CELL);
-        if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+        if (cell.walls.W) {
+          if (r === 0 && c === 0) {
+            stage2SwitchGateHandle = addRemovableWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+          } else {
+            addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
+          }
+        }
       }
+    }
+
+    // ボタンギミック: マップ最西端の外側に宝物庫の小部屋を作り、(0,0)の西壁を
+    // ゲート化する。3つのボタンを全部押すと開いて金の宝箱にたどり着ける。
+    {
+      const roomCx = cellToWorldX(0) - CELL;
+      const roomCz = cellToWorldZ(0);
+      addWallSegment(roomCx, roomCz - CELL / 2, CELL, WALL_THICKNESS); // 北
+      addWallSegment(roomCx, roomCz + CELL / 2, CELL, WALL_THICKNESS); // 南
+      addWallSegment(roomCx - CELL / 2, roomCz, WALL_THICKNESS, CELL); // 西(奥の壁、東側はゲートなので壁なし)
+      spawnChest(roomCx, roomCz, true, 'stage2-f1-switch-treasure');
+      spawnTorch(roomCx, roomCz - 1.6);
+      registerSwitchGate(stage2SwitchGateHandle, 'stage2-f1-switches', 3);
     }
 
     // プレイヤーをスタート位置へ
@@ -120,6 +141,21 @@ function setupStage2Floor1() {
       }
     }
 
+    // ボタンギミックの「ボタン」3つ (2026/08/12 追加。全部押すと西の宝物庫が開く)
+    {
+      let buttonSpawned = 0, buttonGuard = 0;
+      while (buttonSpawned < 3 && buttonGuard < 500) {
+        buttonGuard++;
+        const r = Math.floor(Math.random() * MAZE_ROWS);
+        const c = Math.floor(Math.random() * MAZE_COLS);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key)) continue;
+        chestUsed.add(key);
+        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage2-f1-switches');
+        buttonSpawned++;
+      }
+    }
+
     // 学びの回廊 入口 (2026/08/04 追加。16シート参照。ステージごとに1箇所)
     {
       let corridorGuard = 0;
@@ -155,6 +191,13 @@ function setupStage2Floor1() {
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+    }
+
+    if (typeof showDialogueOnce === 'function') {
+      showDialogueOnce('stage2-f1-switch-hint', [
+        { name: '', text: '森のどこかに、光るボタンが3つ かくれているようだ。' },
+        { name: '', text: '全部おすと、なにかが起こるかも……？' },
+      ]);
     }
   });
 }

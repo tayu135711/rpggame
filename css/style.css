@@ -1675,8 +1675,11 @@ body.title-screen-active #mobile-action {
 /* 2026/08/11 修正(重大バグ): #party-panel を横並びカード化した際、タッチ端末では
    画面左下のdpad(高さ約176px)・右下のはなすボタンとフィールドの#party-panelが
    同じ下端に重なり、パーティ1枚目のカードがdpadに、4枚目がはなすボタンに
-   埋もれて見えない/押せない状態になっていた。タッチ端末の時だけ十分な余白を確保する */
-@media (max-width: 700px) and (hover: none) and (pointer: coarse) {
+   埋もれて見えない/押せない状態になっていた。
+   2026/08/12 修正: 当初は (hover:none)+(pointer:coarse) の端末だけに絞っていたが、
+   端末/ブラウザによってはこの判定が正しく効かず、スマホなのに重なったままになる
+   報告があったため、画面幅(700px以下)だけで確実に適用されるようにした。 */
+@media (max-width: 700px) {
   #party-panel { bottom: 206px; max-width: min(320px, 90vw); right: 8px; max-height: 26vh; }
   /* 2026/08/12 追加: 折りたたみ時は見出し1行分だけの小さなバッジになるようにする */
   #party-panel.collapsed { padding: 6px 10px; max-height: none; }

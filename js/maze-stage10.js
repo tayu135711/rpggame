@@ -236,9 +236,13 @@ function spawnExBoss(x, z, exIdx) {
   const e = enemies[enemies.length - 1];
   if (!e) return;
   // EXステージはさらに一回り強くする(通常のこのボスの1.4倍)
-  e.maxHp = Math.round(e.maxHp * 1.4);
+  const exMaxHp = Math.round(e.maxHp * 1.4);
+  e.maxHp = exMaxHp;
   e.hp = e.maxHp;
-  e.type = Object.assign({}, e.type, { name: ex.name });
+  // 2026/08/12 修正(バグ): baseHpを更新せずmaxHp/hpだけ上書きしていたため、
+  // 撃破時の経験値/コイン報酬や、捕獲成功時の仲間ステータス計算(どちらもe.type.baseHpを
+  // 参照する)が、実際の戦闘での強さ(maxHp)より低い値のまま計算されてしまっていた。
+  e.type = Object.assign({}, e.type, { name: ex.name, baseHp: exMaxHp });
   e.isExBoss = true;
   e.exIdx = exIdx;
   // 2026/08/11 修正: 以前はEXステージごとの色が全て同じ紫〜赤固定だったのを、

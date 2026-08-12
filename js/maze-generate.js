@@ -163,6 +163,110 @@ function removeRemovableWallSegment(handle) {
   mazeWallColliders = mazeWallColliders.filter(c => c !== handle.collider);
 }
 
+/* ---------------------------------------------------------
+   ボタン(スイッチ)ギミック (2026/08/12 追加)
+   同じgroupIdのボタンを指定数ぶん押すと、対応するswitchGateの
+   取り外し可能な壁が開く。宝物庫や近道など、任意のオマケ要素の
+   解放条件として汎用的に使える。
+--------------------------------------------------------- */
+let switchButtons = []; // { mesh, x, z, groupId, pressed }
+let switchGates    = []; // { handle, groupId, requiredCount, opened }
+let switchHintUntil        = 0;
+let switchInteractionUntil = 0;
+
+/** ボタンの見た目 (押されるとへこんで色が変わる、餅の的をイメージ) */
+function buildSwitchButton() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.6, 0.22, 12),
+    new THREE.MeshStandardMaterial({ color: 0x5a4a3a, flatShading: true, roughness: 0.8 })
+  );
+  base.position.y = 0.11;
+  base.castShadow = true;
+  g.add(base);
+
+  const padMat = new THREE.MeshStandardMaterial({
+    color: 0xd8a850, emissive: 0x5a3010, emissiveIntensity: 0.25, flatShading: true,
+  });
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 12), padMat);
+  pad.position.y = 0.29;
+  pad.castShadow = true;
+  g.add(pad);
+
+  const light = new THREE.PointLight(0xffcf80, 0, 3.2, 2); // 初期は消灯
+  light.position.y = 0.5;
+  g.add(light);
+
+  g.userData.pad    = pad;
+  g.userData.padMat = padMat;
+  g.userData.light  = light;
+  return g;
+}
+
+/** ボタンを1つ配置する。同じgroupIdのボタン全てが押されると対応するゲートが開く */
+function spawnSwitchButton(x, z, groupId) {
+  const mesh = buildSwitchButton();
+  mesh.position.set(x, 0, z);
+  scene.add(mesh);
+  switchButtons.push({ mesh, x, z, groupId, pressed: false });
+}
+
+/**
+ * 取り外し可能な壁を「ゲート」として登録する。あらかじめ
+ * addRemovableWallSegment() で作った壁のハンドルを渡す。
+ * 同じgroupIdのボタンがrequiredCount個押されると自動で開く。
+ */
+function registerSwitchGate(handle, groupId, requiredCount) {
+  switchGates.push({ handle, groupId, requiredCount, opened: false });
+}
+
+function pressSwitchButton(btn) {
+  btn.pressed = true;
+  btn.mesh.userData.pad.position.y = 0.20;
+  btn.mesh.userData.padMat.color.setHex(0x7ad06a);
+  btn.mesh.userData.padMat.emissive.setHex(0x1a4a10);
+  btn.mesh.userData.light.intensity = 1.1;
+  if (typeof SFX !== 'undefined' && SFX.pickup) SFX.pickup();
+
+  const pressedCount = switchButtons.filter(b => b.groupId === btn.groupId && b.pressed).length;
+  for (const gate of switchGates) {
+    if (gate.opened || gate.groupId !== btn.groupId) continue;
+    if (pressedCount >= gate.requiredCount) {
+      gate.opened = true;
+      removeRemovableWallSegment(gate.handle);
+      showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
+    }
+  }
+  if (!switchGates.some(g => g.groupId === btn.groupId && g.opened)) {
+    const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
+    if (need > 0) showToast(`ボタンを押した！ (のこり ${need}こ)`);
+  }
+}
+
+/** ボタン演出とZキー押下判定(毎フレーム呼び出す) */
+function updateSwitchButtons() {
+  if (currentMapMode !== 'stage' || !switchButtons.length) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof chestConfirmOpen !== 'undefined' && chestConfirmOpen) return;
+  if (typeof gateConfirmOpen !== 'undefined' && gateConfirmOpen) return;
+  if (battleState) return;
+
+  for (const btn of switchButtons) {
+    if (btn.pressed) continue;
+    const dist = Math.hypot(player.position.x - btn.x, player.position.z - btn.z);
+    if (dist > 1.6) continue;
+    if ((keys['z'] || keys['enter']) && performance.now() > switchInteractionUntil) {
+      switchInteractionUntil = performance.now() + 900;
+      pressSwitchButton(btn);
+      return;
+    }
+    if (performance.now() > switchHintUntil) {
+      switchHintUntil = performance.now() + 2200;
+      showToast('Zをおして ボタンをおす');
+    }
+  }
+}
+
 /** 指定座標(x,z)が壁コライダーと衝突しているか判定 */
 function collidesWithWalls(x, z, radius) {
   for (const w of mazeWallColliders) {
@@ -961,6 +1065,19 @@ function clearStageObjects() {
   if (typeof altarGates !== 'undefined') {
     altarGates.forEach(g => { if (g.mesh) scene.remove(g.mesh); });
     altarGates = [];
+  }
+  // ステージ11「あかりの捧げもの」ピックアップ (2026/08/12 追加)
+  if (typeof stage11LightOfferings !== 'undefined') {
+    stage11LightOfferings.forEach(o => { if (o.mesh) scene.remove(o.mesh); });
+    stage11LightOfferings = [];
+  }
+  // ボタン(スイッチ)ギミック (2026/08/12 追加)
+  if (typeof switchButtons !== 'undefined') {
+    switchButtons.forEach(b => { if (b.mesh) scene.remove(b.mesh); });
+    switchButtons = [];
+  }
+  if (typeof switchGates !== 'undefined') {
+    switchGates = [];
   }
 }
 

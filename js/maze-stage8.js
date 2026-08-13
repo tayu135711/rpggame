@@ -54,6 +54,7 @@ function setupStage8Floor1() {
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ8 (1かい)');
 
     // 壁を配置
@@ -77,7 +78,7 @@ function setupStage8Floor1() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
+    // (2026/08/13: 村人NPC・小屋は廃止。このステージの村エリアには何も置かない方針)
 
     // 雑魚敵 9体 (1階。パン屋さんの島専用の5種からランダム)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
@@ -145,6 +146,19 @@ function setupStage8Floor1() {
       }
     }
 
+    // 装飾: 焼きたてパンのかご・小麦粉の袋 (2026/08/13 追加)
+    for (let i = 0; i < 10; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (chestUsed.has(key)) continue;
+      const decor = (Math.random() < 0.6)
+        ? buildBreadBasketDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5)
+        : buildFlourSackDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5);
+      scene.add(decor);
+      stageDecorations.push(decor);
+    }
+
     // 松明 (通路を照らす明かり。焼きたてのあたたかさを出すため多めに配置)
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * MAZE_ROWS);
@@ -175,6 +189,7 @@ function setupStage8Floor2() {
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
     const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ8 (2かい)');
 
     // 壁を配置
@@ -238,6 +253,19 @@ function setupStage8Floor2() {
     }
 
     // いやしのいずみ (ボスアリーナ入場直後(ゲート後)に1箇所だけ置く方式のため、ここでは配置しない)
+
+    // 装飾: 厨房の奥らしく、小麦粉の袋を中心に配置 (2026/08/13 追加)
+    for (let i = 0; i < 8; i++) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (chestUsed.has(key)) continue;
+      const decor = (Math.random() < 0.4)
+        ? buildBreadBasketDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5)
+        : buildFlourSackDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5);
+      scene.add(decor);
+      stageDecorations.push(decor);
+    }
 
     // 松明 (通路を照らす明かり)
     for (let i = 0; i < 12; i++) {

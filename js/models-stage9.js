@@ -235,3 +235,54 @@ function buildCrabLordEvolved(opts = {}) {
   addAuraRing(g, 0xff2040, 0.02, 1.3);
   return g;
 }
+
+/* ---------------------------------------------------------
+   ステージ9 マップ装飾: 玉座の間の石柱・垂れ幕 (2026/08/13 追加)
+   「各ステージの風景をもっと生かしてほしい」との要望を受け、これまで
+   壁と松明だけで何も装飾がなかったカニロードの城アリーナに、重厚な
+   玉座の間らしい柱と旗を追加。当たり判定なしの純粋な見た目オブジェクト
+--------------------------------------------------------- */
+function buildThroneRoomPillar() {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x484252, flatShading: true, roughness: 0.85 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 3.2, 8), stoneMat);
+  shaft.position.y = 1.6;
+  shaft.castShadow = true;
+  g.add(shaft);
+  const capMat = new THREE.MeshStandardMaterial({ color: 0x5a5468, flatShading: true, roughness: 0.8 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 0.8), capMat);
+  base.position.y = 0.15;
+  g.add(base);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.25, 0.7), capMat);
+  cap.position.y = 3.3;
+  g.add(cap);
+
+  // 深紅の垂れ幕(カニロードの色)
+  const bannerMat = new THREE.MeshStandardMaterial({ color: 0x8b0e1e, flatShading: true, roughness: 0.7, side: THREE.DoubleSide });
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.6), bannerMat);
+  banner.position.set(0, 2.0, 0.38);
+  g.add(banner);
+  // 垂れ幕の縁の金の房飾り
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9962b, flatShading: true });
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), goldMat);
+  trim.position.set(0, 1.22, 0.39);
+  g.add(trim);
+
+  return g;
+}
+
+/** アリーナの四隅寄りに石柱+垂れ幕を配置する(壁際、通路の中心は空けたまま) */
+function scatterThroneRoomPillars(half) {
+  const inset = half * 0.72;
+  const positions = [
+    [ inset,  inset], [-inset,  inset],
+    [ inset, -inset], [-inset, -inset],
+  ];
+  positions.forEach(([x, z]) => {
+    const pillar = buildThroneRoomPillar();
+    pillar.position.set(x, 0, z);
+    pillar.lookAt(0, 0, 0);
+    scene.add(pillar);
+    stageDecorations.push(pillar);
+  });
+}

@@ -416,3 +416,243 @@ function buildBench() {
   });
   return g;
 }
+
+/**
+ * ビーチパラソル付きの丸テーブル+スツール (2026/08/13 追加)
+ * ステージ3(フルーツパーラーのしま)の村エリア用。南国リゾートのカフェをイメージし、
+ * 丸テーブル+パラソル+スツール2脚をひとまとめにしたグループとして返す。
+ * @param {number} [parasolHex] - パラソルの色(省略時はいちご寄りの赤)
+ */
+function buildParasolTable(parasolHex = 0xe85a5a) {
+  const g = new THREE.Group();
+  const poleMat   = new THREE.MeshStandardMaterial({ color: 0xd8d0c0, flatShading: true }); // テーブル脚・パラソルの柄(白っぽい)
+  const topMat    = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true }); // テーブル天板
+  const stoolMat  = new THREE.MeshStandardMaterial({ color: 0xc98a3e, flatShading: true }); // スツール(木製)
+  const parasolMat = new THREE.MeshStandardMaterial({ color: parasolHex, flatShading: true });
+  const parasolMatB = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true }); // パラソルの縞(白)
+
+  // テーブル脚+天板
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.62, 8), poleMat);
+  leg.position.y = 0.31;
+  g.add(leg);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), topMat);
+  top.position.y = 0.63;
+  top.castShadow = true;
+  g.add(top);
+
+  // パラソル(天板の穴を貫通するイメージで、8枚の傘布を三角錐で表現)
+  const canopy = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const panel = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.32, 3, 1, true), i % 2 === 0 ? parasolMat : parasolMatB);
+    panel.rotation.y = (Math.PI * 2 / 8) * i;
+    canopy.add(panel);
+  }
+  canopy.position.y = 1.55;
+  canopy.castShadow = true;
+  g.add(canopy);
+  const parasolPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.35, 8), poleMat);
+  parasolPole.position.y = 1.0;
+  g.add(parasolPole);
+  const parasolKnob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), parasolMat);
+  parasolKnob.position.y = 1.72;
+  g.add(parasolKnob);
+
+  // スツール2脚(テーブルを挟むように配置)
+  [-0.75, 0.75].forEach(sx => {
+    const stool = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12), stoolMat);
+    seat.position.y = 0.4;
+    seat.castShadow = true;
+    stool.add(seat);
+    for (let i = 0; i < 3; i++) {
+      const a = (Math.PI * 2 / 3) * i;
+      const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 6), stoolMat);
+      stoolLeg.position.set(Math.cos(a) * 0.13, 0.2, Math.sin(a) * 0.13);
+      stool.add(stoolLeg);
+    }
+    stool.position.set(sx, 0, 0);
+    g.add(stool);
+  });
+
+  return g;
+}
+
+/**
+ * 花壇 (2026/08/13 追加)。円形の縁石+土+丸い花の集合体。
+ * ステージ3の村エリアで、いちご/みかん/レモン寄りの色をpetalHexに渡して使い分ける。
+ * @param {number} [petalHex] - 花びらの色
+ */
+function buildFlowerBed(petalHex = 0xe85a5a) {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcfc6b0, flatShading: true }); // 縁石
+  const soilMat  = new THREE.MeshStandardMaterial({ color: 0x5a4028, flatShading: true }); // 土
+  const leafMat  = new THREE.MeshStandardMaterial({ color: 0x5a9a3e, flatShading: true }); // 葉
+  const petalMat = new THREE.MeshStandardMaterial({ color: petalHex, flatShading: true });
+  const centerMat = new THREE.MeshStandardMaterial({ color: 0xfff2a0, flatShading: true }); // 花の中心(黄色)
+
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.7, 0.22, 14), stoneMat);
+  rim.position.y = 0.11;
+  rim.castShadow = true;
+  g.add(rim);
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.06, 14), soilMat);
+  soil.position.y = 0.23;
+  g.add(soil);
+
+  // 花7〜8輪をランダムに散らす(この関数はwithSeededRandom内で呼ばれる想定なのでMath.randomでOK)
+  const flowerCount = 7;
+  for (let i = 0; i < flowerCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * 0.42;
+    const fx = Math.cos(a) * r, fz = Math.sin(a) * r;
+
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 5), leafMat);
+    stem.position.set(fx, 0.32, fz);
+    g.add(stem);
+
+    const flower = new THREE.Group();
+    for (let p = 0; p < 5; p++) {
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), petalMat);
+      const pa = (Math.PI * 2 / 5) * p;
+      petal.position.set(Math.cos(pa) * 0.045, 0, Math.sin(pa) * 0.045);
+      petal.scale.set(1, 0.6, 1);
+      flower.add(petal);
+    }
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), centerMat);
+    flower.add(center);
+    flower.position.set(fx, 0.4, fz);
+    g.add(flower);
+  }
+  return g;
+}
+
+/**
+ * 石灯籠 (2026/08/13 追加)。ステージ6(漁村)の村エリア四隅に置く和風の灯籠。
+ * 台座+竿+火袋(あたたかい灯り入り)+笠、の4段構成。
+ */
+function buildStoneLantern() {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8a8a82, flatShading: true, roughness: 0.95 });
+  const mossMat  = new THREE.MeshStandardMaterial({ color: 0x6a8a5a, flatShading: true, roughness: 0.95 });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.14, 8), stoneMat);
+  base.position.y = 0.07; base.castShadow = true;
+  g.add(base);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.7, 8), stoneMat);
+  shaft.position.y = 0.49; shaft.castShadow = true;
+  g.add(shaft);
+  const firebox = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 8), stoneMat);
+  firebox.position.y = 1.0; firebox.castShadow = true;
+  g.add(firebox);
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffd88a, emissive: 0xffb84a, emissiveIntensity: 0.7, flatShading: true })
+  );
+  glow.position.y = 1.0;
+  g.add(glow);
+  const light = new THREE.PointLight(0xffd08a, 0.6, 4, 2);
+  light.position.y = 1.0;
+  g.add(light);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.24, 8), mossMat);
+  roof.position.y = 1.28; roof.castShadow = true;
+  g.add(roof);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), stoneMat);
+  knob.position.y = 1.44;
+  g.add(knob);
+
+  return g;
+}
+
+/**
+ * 木箱+浮き球の山 (2026/08/13 追加)。ステージ6(漁村)の村エリア用、働く漁港らしい小物。
+ * 木箱を2〜3段積み、そのそばにガラス浮き球(緑・水色)を数個まとめて置く。
+ */
+function buildCrateBuoyStack() {
+  const g = new THREE.Group();
+  const crateMat  = new THREE.MeshStandardMaterial({ color: 0x8a5a34, flatShading: true, roughness: 0.9 });
+  const bandMat   = new THREE.MeshStandardMaterial({ color: 0x4a3220, flatShading: true });
+  const buoyMats  = [
+    new THREE.MeshStandardMaterial({ color: 0x4a9a7a, flatShading: true, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: 0x3f8ab0, flatShading: true, roughness: 0.3 }),
+  ];
+
+  // 木箱を積む(下段2つ+上段1つ、少しずらして乱雑な積み方に)
+  const cratePositions = [[-0.22, 0.19, 0], [0.2, 0.19, 0.05], [0, 0.55, 0.02]];
+  cratePositions.forEach(([x, y, z], i) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), crateMat);
+    crate.position.set(x, y, z);
+    crate.rotation.y = (i * 0.35) - 0.2;
+    crate.castShadow = true;
+    g.add(crate);
+    [-0.1, 0.1].forEach(oy => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.03, 0.37), bandMat);
+      band.position.set(x, y + oy, z);
+      band.rotation.y = crate.rotation.y;
+      g.add(band);
+    });
+  });
+
+  // ガラス浮き球を根元にまとめて配置
+  [[-0.45, 0.42, 0x0], [-0.55, 0.4, 0x1], [0.5, 0.42, 0x1], [0.42, 0.5, 0x0]].forEach(([x, z, matIdx]) => {
+    const buoy = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), buoyMats[matIdx]);
+    buoy.position.set(x, 0.13, z);
+    buoy.castShadow = true;
+    g.add(buoy);
+    // 浮き球を包む網目(縄目模様、ワイヤーフレームで簡易表現)
+    const netWrap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.145, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xd8c8a0, flatShading: true, wireframe: true })
+    );
+    netWrap.position.copy(buoy.position);
+    g.add(netWrap);
+  });
+
+  return g;
+}
+
+/**
+ * 干した漁網 (2026/08/13 追加)。ステージ6(漁村)の村エリア用。
+ * 2本の支柱の間にロープを渡し、そこへワイヤーフレームの網をたるませてかけたイメージ。
+ * ローカル座標で+X方向に渡る形で作り、呼び出し側でrotation.yを設定して使う。
+ */
+function buildDryingNet(width = 2.4) {
+  const g = new THREE.Group();
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
+  const netMat  = new THREE.MeshStandardMaterial({ color: 0xcfc09a, flatShading: true, wireframe: true });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x8a7452, flatShading: true });
+
+  [-width / 2, width / 2].forEach(x => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.5, 6), postMat);
+    post.position.set(x, 0.75, 0);
+    post.castShadow = true;
+    g.add(post);
+  });
+
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, width, 6), ropeMat);
+  rope.rotation.z = Math.PI / 2;
+  rope.position.y = 1.42;
+  g.add(rope);
+
+  // 網本体(たるみを出すため、少し下にたわませた大きめの平面をワイヤーフレームで)
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.94, 1.0, 8, 5), netMat);
+  net.position.set(0, 0.95, 0);
+  // 中央だけ少し垂らして「干してかけてある」感を出す
+  const posAttr = net.geometry.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const px = posAttr.getX(i);
+    const sag = (1 - Math.pow(px / (width * 0.47), 2)) * 0.12;
+    posAttr.setZ(i, posAttr.getZ(i) - sag);
+  }
+  posAttr.needsUpdate = true;
+  net.castShadow = true;
+  g.add(net);
+
+  // 上端の吊り具(数か所、ロープに引っかけたイメージの小さな輪)
+  for (let i = 0; i < 5; i++) {
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 8), ropeMat);
+    hook.position.set(-width * 0.4 + (width * 0.8 / 4) * i, 1.42, 0);
+    hook.rotation.y = Math.PI / 2;
+    g.add(hook);
+  }
+
+  return g;
+}

@@ -32,6 +32,8 @@ function buildStage9Arena(half) {
     const angle = (i / 6) * Math.PI * 2;
     spawnTorch(Math.cos(angle) * half * 0.75, Math.sin(angle) * half * 0.75);
   }
+  // 装飾: 石柱・垂れ幕 (2026/08/13 追加。玉座の間らしい重厚さを出す)
+  if (typeof scatterThroneRoomPillars === 'function') scatterThroneRoomPillars(half);
 }
 
 /** ステージ9の入り口 (島から選ぶと必ずここから始まる) */

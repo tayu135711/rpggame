@@ -41,13 +41,6 @@ function setupStage4() {
     const bossX = 0, bossZ = -(STAGE4_HALF - 2);
     placed.push({ x: bossX, z: bossZ, r: 4 });
 
-    // 村人NPC (2026/08/10 追加、ステージ1試作の展開)。開けた海なので小屋は置かず、岸辺に漁師だけ立たせる
-    if (typeof spawnVillagerNPC === 'function' && typeof getVillageDialogueLines === 'function') {
-      const villagerX = startX + 2.2, villagerZ = startZ;
-      spawnVillagerNPC(villagerX, villagerZ, getVillageDialogueLines(4));
-      placed.push({ x: villagerX, z: villagerZ, r: 1.0 });
-    }
-
     function isFarEnough(x, z, minDist) {
       return placed.every(p => Math.hypot(p.x - x, p.z - z) >= (minDist + (p.r || 0)));
     }

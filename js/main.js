@@ -99,11 +99,95 @@ window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;  });
 window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
 
 /* ---------------------------------------------------------
-   スマホ向け仮想十字キー (2026/07/26 追加)
-   タッチ/マウスどちらでも同じkeysオブジェクトを操作するので、
-   移動ロジック側は一切変更しなくて済む。
+   スマホ向け仮想ジョイスティック
+   (2026/07/26 十字キーとして追加 / 2026/08/13 アナログジョイスティックに変更)
+   ベース円の中心からのドラッグ角度・距離を8方向に量子化し、
+   従来と同じkeys['w'/'a'/'s'/'d']へ変換する。移動ロジック側(main.js/island.js)は
+   このkeysオブジェクトしか見ていないので、一切変更しなくて済む。
 --------------------------------------------------------- */
-document.querySelectorAll('.dpad-btn').forEach(btn => {
+(function setupVirtualJoystick() {
+  const base  = document.getElementById('joystick-base');
+  const stick = document.getElementById('joystick-stick');
+  if (!base || !stick) return;
+
+  const DIRS = ['w', 'a', 's', 'd'];
+  const MAX_RADIUS  = 42;  // ベース半分弱までスティックが動ける範囲(px)
+  const DEAD_ZONE   = 10;  // これより中心に近い間はどの方向にも倒していない扱い
+  let activeTouchId = null;
+
+  function clearDirs() { DIRS.forEach(k => { keys[k] = false; }); }
+
+  function applyVector(dx, dy) {
+    const dist = Math.hypot(dx, dy);
+    if (dist < DEAD_ZONE) { clearDirs(); return; }
+    // 8方向に量子化: 角度からw/a/s/dの組み合わせ(斜めは2つ同時にtrue)を決める
+    const angle = Math.atan2(dy, dx); // -PI..PI, 0=右, 下方向がプラス
+    const dir8  = Math.round(angle / (Math.PI / 4)) & 7; // 0..7, 45度刻み
+    const map = [
+      ['d'],           // 0:  右
+      ['d', 's'],      // 1:  右下
+      ['s'],           // 2:  下
+      ['a', 's'],      // 3:  左下
+      ['a'],           // 4:  左
+      ['a', 'w'],      // 5:  左上
+      ['w'],           // 6:  上
+      ['w', 'd'],      // 7:  右上
+    ][dir8];
+    clearDirs();
+    map.forEach(k => { keys[k] = true; });
+  }
+
+  function moveStick(clientX, clientY) {
+    const rect = base.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top  + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > MAX_RADIUS) { dx = dx / dist * MAX_RADIUS; dy = dy / dist * MAX_RADIUS; }
+    stick.style.transform = `translate(${dx}px, ${dy}px)`;
+    applyVector(dx, dy);
+  }
+
+  function resetStick() {
+    stick.style.transform = 'translate(0px, 0px)';
+    clearDirs();
+    base.classList.remove('active');
+    activeTouchId = null;
+  }
+
+  base.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    activeTouchId = t.identifier;
+    base.classList.add('active');
+    moveStick(t.clientX, t.clientY);
+  }, { passive: false });
+
+  base.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === activeTouchId) moveStick(t.clientX, t.clientY);
+    }
+  }, { passive: false });
+
+  const endTouch = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === activeTouchId) resetStick();
+    }
+  };
+  base.addEventListener('touchend',    endTouch, { passive: false });
+  base.addEventListener('touchcancel', endTouch, { passive: false });
+
+  // マウス操作(デスクトップでの動作確認用)にも対応
+  let mouseDown = false;
+  base.addEventListener('mousedown', (e) => { mouseDown = true; base.classList.add('active'); moveStick(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', (e) => { if (mouseDown) moveStick(e.clientX, e.clientY); });
+  window.addEventListener('mouseup',   () => { if (mouseDown) { mouseDown = false; resetStick(); } });
+})();
+
+/* スマホ向け「はなす」ボタン: タッチ/マウスどちらでもkeys['z']を操作する */
+document.querySelectorAll('.action-btn').forEach(btn => {
   const key = btn.dataset.key;
   const press   = (e) => { e.preventDefault(); keys[key] = true; };
   const release = (e) => { e.preventDefault(); keys[key] = false; };
@@ -116,18 +200,18 @@ document.querySelectorAll('.dpad-btn').forEach(btn => {
 });
 
 /* ---------------------------------------------------------
-   スマホ向け操作ヒント文言の差し替え (2026/08/11 追加)
+   スマホ向け操作ヒント文言の差し替え (2026/08/11 追加 / 2026/08/13 ジョイスティック表記に更新)
    タッチ端末では「WASD / 矢印キー」という表記自体が誤りで紛らわしいため、
-   画面下の十字キー(dpad)を使う旨に差し替える。対象: フィールドのHUDと島のヒント。
+   画面下のジョイスティックを使う旨に差し替える。対象: フィールドのHUDと島のヒント。
 --------------------------------------------------------- */
 if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
   const fieldHud = document.getElementById('hud');
   if (fieldHud) {
-    fieldHud.innerHTML = '画面下の十字キーで いどう<br>敵シンボルに近づくとエンカウント';
+    fieldHud.innerHTML = '画面下のスティックで いどう<br>敵シンボルに近づくとエンカウント';
   }
   const islandHintEl = document.getElementById('island-hint');
   if (islandHintEl) {
-    islandHintEl.textContent = '画面下の十字キーで あるける';
+    islandHintEl.textContent = '画面下のスティックで あるける';
   }
 }
 
@@ -227,6 +311,8 @@ function animate() {
   // 2026/08/02 修正: ダイヤショップ画面がこの分岐に登録されておらず、開いても何も描画されない
   // (真っ暗な画面になる)バグがあったため追加。
   const diamondShopVisible = document.getElementById('diamond-shop-screen')?.style.display === 'block';
+  // 2026/08/13 追加: 食材合成屋画面もここに登録しないと開いても真っ暗になる
+  const fusionShopVisible = document.getElementById('fusion-shop-screen')?.style.display === 'block';
   if (islandVisible) {
     // 島マップ
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
@@ -241,6 +327,11 @@ function animate() {
     // ダイヤショップ (2026/08/02 追加: どうぐやと同じ構造の専用シーン)
     if (typeof window.updateSquidMerchantIdle === 'function') window.updateSquidMerchantIdle(dt);
     window.diamondShopRenderer?.render(window.diamondShopScene, window.diamondShopCamera);
+
+  } else if (fusionShopVisible) {
+    // 食材合成屋 (2026/08/13 追加: どうぐや/ダイヤショップと同じ構造の専用シーン)
+    if (typeof window.updateFusionMerchantIdle === 'function') window.updateFusionMerchantIdle(dt);
+    window.fusionShopRenderer?.render(window.fusionShopScene, window.fusionShopCamera);
 
   } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
     // ゲート/宝箱/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)

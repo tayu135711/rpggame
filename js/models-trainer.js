@@ -1,5 +1,5 @@
 /* =========================================================
-   models-trainer.js — プレイヤー(主人公)モデル + NPC(村人/タケオ/スイートポテト/イカ商人)モデル
+   models-trainer.js — プレイヤー(主人公)モデル + NPC(村人/タケオ/スイートポテト/イカ商人/シャッフルさん)モデル
    2026/08/11: models.js(4499行)から分割
 ========================================================= */
 
@@ -687,6 +687,132 @@ function buildSquidMerchantNPC() {
   g.userData.legL = legL2;
   g.userData.legR = legR2;
   g.userData.isSquidMerchant = true;
+  g.userData.walkPhase = 0;
+
+  return g;
+}
+
+/**
+ * シャッフルさん (2026/08/13 追加。食材合成屋の売り子NPC)
+ * buildSweetPotatoNPC()/buildSquidMerchantNPC()と同じ「ちび体型」の作り方を踏襲しつつ、
+ * 胴体をずんどう鍋(合成釜)に見立てた円柱にし、大きな木べらを右手に持たせている。
+ * 鍋のふちに浮かせた3色の小球は「食材を合成中」のイメージ演出。
+ * island.jsのupdateFusionMerchantIdle()がuserData.armR/potLidを揺らして使う。
+ */
+function buildFusionMerchantNPC() {
+  const g = new THREE.Group();
+  const pot     = new THREE.MeshStandardMaterial({ color: 0xb8c0c8, flatShading: true, metalness: 0.3, roughness: 0.6 }); // 鍋の胴(銀色)
+  const potRim  = new THREE.MeshStandardMaterial({ color: 0x8a94a0, flatShading: true }); // 鍋のふち(少し濃いめ)
+  const skin    = new THREE.MeshStandardMaterial({ color: 0xf5c98a, flatShading: true }); // 顔・腕(生成り色)
+  const blush   = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 });
+  const apron   = new THREE.MeshStandardMaterial({ color: 0xe86a4a, flatShading: true }); // 前掛け(食欲そそる赤オレンジ)
+  const spoon   = new THREE.MeshStandardMaterial({ color: 0xc9924e, flatShading: true }); // 木べら
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  // 胴体 (ずんどう鍋。ちび体型なので低めの円柱)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.46, 14), pot);
+  torso.position.y = 0.35; torso.castShadow = true;
+  g.add(torso);
+
+  // 鍋のふち(上部の帯)
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 16), potRim);
+  rim.position.y = 0.57; rim.rotation.x = Math.PI / 2;
+  g.add(rim);
+
+  // 前掛け
+  const apronMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.29, 0.4, 10, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
+    apron
+  );
+  apronMesh.position.set(0, 0.32, 0.04);
+  g.add(apronMesh);
+
+  // 合成中の食材イメージ(鍋のふちに浮かせた3色の小球)
+  [[0.9, 0xff6f6f], [2.6, 0xffd35a], [4.6, 0x7fd0ff]].forEach(([angle, hex]) => {
+    const bit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 8, 8),
+      new THREE.MeshStandardMaterial({ color: hex, flatShading: true })
+    );
+    bit.position.set(Math.cos(angle) * 0.3, 0.6, Math.sin(angle) * 0.3);
+    g.add(bit);
+  });
+
+  // 短い手足
+  const legL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), skin);
+  legL.position.set(-0.14, 0.06, 0.04); g.add(legL);
+  const legR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), skin);
+  legR.position.set(0.14, 0.06, 0.04); g.add(legR);
+
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.28, 8), skin);
+  armL.position.set(-0.33, 0.4, 0); armL.rotation.z = 0.35; armL.castShadow = true;
+  g.add(armL);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), skin);
+  handL.position.set(0, -0.16, 0);
+  armL.add(handL);
+
+  // 右手に木べら(合成屋らしい持ち物)
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.28, 8), skin);
+  armR.position.set(0.33, 0.4, 0); armR.rotation.z = -0.5; armR.castShadow = true;
+  g.add(armR);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), skin);
+  handR.position.set(0, -0.16, 0);
+  armR.add(handR);
+  const spoonHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 6), spoon);
+  spoonHandle.position.set(0, -0.32, 0.02);
+  spoonHandle.rotation.x = -0.25;
+  armR.add(spoonHandle);
+  const spoonHead = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), spoon);
+  spoonHead.scale.set(1, 0.55, 0.7);
+  spoonHead.position.set(0, -0.47, 0.09);
+  armR.add(spoonHead);
+
+  // 頭 (ちび体型の主役)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 14), skin);
+  head.position.y = 0.94; head.castShadow = true;
+  g.add(head);
+
+  // コック帽風のふた(鍋のふた+湯気に見立てたポンポン)
+  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), potRim);
+  lid.position.y = 1.28;
+  g.add(lid);
+  const lidKnob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), pot);
+  lidKnob.position.y = 1.5;
+  g.add(lidKnob);
+
+  // ほっぺの赤み
+  [-0.28, 0.28].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.085, 12), blush);
+    cheek.position.set(ex, 0.87, 0.36);
+    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+    g.add(cheek);
+  });
+
+  // 目 (大きくまん丸のキラキラ目)
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
+    eye.position.set(ex, 0.92, 0.38);
+    g.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.024, 0.95, 0.44);
+    g.add(hl1);
+  });
+
+  // 口 (元気ににっこり)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.045, 0.011, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
+  );
+  mouth.position.set(0, 0.81, 0.4);
+  mouth.rotation.x = Math.PI;
+  g.add(mouth);
+
+  g.userData.legL      = legL;
+  g.userData.legR      = legR;
+  g.userData.armL      = armL;
+  g.userData.armR      = armR;
+  g.userData.potLid    = lid;
+  g.userData.isFusionMerchant = true;
   g.userData.walkPhase = 0;
 
   return g;

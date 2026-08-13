@@ -42,6 +42,7 @@ function setupStage1Floor1() {
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ1 (1かい)');
 
     // 壁を配置
@@ -65,7 +66,7 @@ function setupStage1Floor1() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
+    // (2026/08/13: 村人NPC・小屋は廃止。このステージの村エリアには何も置かない方針)
 
     // 雑魚敵 6体 (1階は少しだけ控えめに)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
@@ -156,6 +157,11 @@ function setupStage1Floor1() {
       );
     }
   });
+
+  // 2026/08/13 追加: 洞窟に入って最初に感じる甘い香りの会話 (初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage1FloorOneSmell) {
+    setTimeout(() => showDialogueOnce('seenStage1FloorOneSmell', STORY.stage1FloorOneSmell), 400);
+  }
 }
 
 /** ステージ1・2階 (2026/07/25 追加: 奥に固定の宝箱と、ホールケーキ王への本当のボスゲート) */
@@ -176,6 +182,7 @@ function setupStage1Floor2() {
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
     const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ1 (2かい)');
 
     // 壁を配置
@@ -259,5 +266,10 @@ function setupStage1Floor2() {
       );
     }
   });
+
+  // 2026/08/13 追加: 2階に上がってすぐの「もっと甘い匂いがする」会話 (初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage1FloorTwoSmell) {
+    setTimeout(() => showDialogueOnce('seenStage1FloorTwoSmell', STORY.stage1FloorTwoSmell), 400);
+  }
 }
 

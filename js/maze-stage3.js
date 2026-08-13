@@ -23,6 +23,46 @@ function setupStage3() {
     wallColor: 0xe8c878,
     bgm: getStageBgm(3),
     enterDungeon: setupStage3Floor1,
+    decorateFn: decorateStage3Village,
+  });
+}
+
+/**
+ * ステージ3の村エリア専用の小物配置 (2026/08/13 追加)
+ * 南国フルーツパーラーらしく、ビーチパラソル付きテーブル3卓 + いちご/みかん/レモン寄りの
+ * 色違いの花壇5つを置く。startX/startZ(プレイヤー開始位置)とhalf(部屋の半径)を避けて配置。
+ */
+function decorateStage3Village(startX, startZ, half) {
+  // パラソルテーブル3卓(色を少しずつ変えて南国らしい賑わいを出す)
+  const tableSpots = [
+    { x: -3.6, z: 1.4,  color: 0xe85a5a }, // いちご寄りの赤
+    { x: 3.6,  z: 1.2,  color: 0xf0a03a }, // みかん寄りのオレンジ
+    { x: 0,    z: -1.8, color: 0xf5d94a }, // レモン寄りの黄色
+  ];
+  tableSpots.forEach(spot => {
+    const table = buildParasolTable(spot.color);
+    table.position.set(spot.x, 0, spot.z);
+    table.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(table);
+    stageDecorations.push(table);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.9 });
+  });
+
+  // 花壇5つ(いちご/みかん/レモン寄りの色をローテーション)
+  const petalColors = [0xe85a5a, 0xf0a03a, 0xf5d94a];
+  const bedSpots = [
+    { x: -5.3, z: 3.6 },
+    { x: 5.3,  z: 3.6 },
+    { x: -5.3, z: -2.4 },
+    { x: 5.3,  z: -2.4 },
+    { x: -1.8, z: 4.8 },
+  ];
+  bedSpots.forEach((spot, i) => {
+    const bed = buildFlowerBed(petalColors[i % petalColors.length]);
+    bed.position.set(spot.x, 0, spot.z);
+    scene.add(bed);
+    stageDecorations.push(bed);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.75 });
   });
 }
 
@@ -42,6 +82,7 @@ function setupStage3Floor1() {
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ3 (1かい)');
 
     // 壁を配置
@@ -175,6 +216,7 @@ function setupStage3Floor2() {
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
     const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ3 (2かい)');
 
     // 壁を配置

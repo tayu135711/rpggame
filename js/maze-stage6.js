@@ -35,6 +35,54 @@ function setupStage6() {
     wallColor: 0x5a4a36,
     bgm: getStageBgm(6),
     enterDungeon: setupStage6Floor1,
+    decorateFn: decorateStage6Village,
+  });
+}
+
+/**
+ * ステージ6の村エリア専用の小物配置 (2026/08/13 追加)
+ * 花やパラソルは置かず、働く漁港らしい小物だけで構成する方針。
+ * 石灯籠を四隅、木箱+浮き球の山を3箇所、干した漁網を2箇所。
+ */
+function decorateStage6Village(startX, startZ, half) {
+  // 石灯籠を四隅に(壁からは少し離す)
+  const cornerInset = half - 1.5;
+  [[-cornerInset, -cornerInset], [cornerInset, -cornerInset], [-cornerInset, cornerInset], [cornerInset, cornerInset]]
+    .forEach(([x, z]) => {
+      const lantern = buildStoneLantern();
+      lantern.position.set(x, 0, z);
+      scene.add(lantern);
+      stageDecorations.push(lantern);
+      obstacles.push({ x, z, r: 0.45 });
+    });
+
+  // 木箱+浮き球の山を3箇所
+  const crateSpots = [
+    { x: -3.8, z: 0.4 },
+    { x: 4.0,  z: -1.8 },
+    { x: 1.8,  z: 2.6 },
+  ];
+  crateSpots.forEach(spot => {
+    const stack = buildCrateBuoyStack();
+    stack.position.set(spot.x, 0, spot.z);
+    stack.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(stack);
+    stageDecorations.push(stack);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.85 });
+  });
+
+  // 干した漁網を2箇所(支柱の並ぶ向きに合わせてrotation.yを振る)
+  const netSpots = [
+    { x: -2.0, z: -3.6, rot: 0.15 },
+    { x: 3.6,  z: 3.2,  rot: Math.PI / 2 + 0.1 },
+  ];
+  netSpots.forEach(spot => {
+    const net = buildDryingNet();
+    net.position.set(spot.x, 0, spot.z);
+    net.rotation.y = spot.rot;
+    scene.add(net);
+    stageDecorations.push(net);
+    obstacles.push({ x: spot.x, z: spot.z, r: 1.3 });
   });
 }
 
@@ -54,6 +102,7 @@ function setupStage6Floor1() {
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ6 (1かい)');
 
     // 壁を配置
@@ -204,6 +253,7 @@ function setupStage6Floor2() {
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
     const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ6 (2かい)');
 
     // 壁を配置

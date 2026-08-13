@@ -424,6 +424,25 @@
   </div>
 </div>
 
+<!-- ステージクリア演出 (2026/08/13 追加): 金の宝箱を開けた時に使う -->
+<div id="loot-reveal-modal">
+  <div id="loot-reveal-box" class="tag-panel">
+    <div class="modal-title display">アイテムを げっと！</div>
+    <div id="loot-reveal-icon"></div>
+    <div id="loot-reveal-name"></div>
+    <button class="btn" id="btn-loot-reveal-next">つぎへ</button>
+  </div>
+</div>
+
+<div id="stage-clear-modal">
+  <div id="stage-clear-box" class="tag-panel">
+    <div class="modal-title display">ステージクリア！</div>
+    <div id="stage-clear-stagename"></div>
+    <div id="stage-clear-loot-list"></div>
+    <button class="btn" id="btn-stage-clear-close">しまへ もどる</button>
+  </div>
+</div>
+
 <!-- ========================================================
      学びの回廊 神社クイズ (3Dアリーナ版・2026/08/10 採用)
 ======================================================== -->
@@ -464,10 +483,14 @@
 </div>
 
 <!-- ========================================================
-     どうぐや: 豆知識クイズ (2026/08/05 追加)
+     豆知識クイズ (2026/08/05 追加 / 2026/08/13 ダイヤショップ(イカ商人)へ移設)
      元は「豆知識の門」というガチャの必須ゲートだったが、学びの回廊が同じ役割を
-     果たすようになったため撤去し、こちらの任意ミニゲームとして転用した。
+     果たすようになったため撤去し、任意のミニゲームとして転用した。
+     どうぐや(スイートポテト)に置いていたが、クイズ出題役はキャラクター性に
+     合っていなかったため、物知り系の売り文句を持つイカ商人(ダイヤショップ)に変更。
      正解するとコインかえさをランダムでもらえる。1日(ゲーム内時間)数回までの制限あり。
+     モーダル自体はどうぐや・ダイヤショップどちらの画面の上にも独立して重ねられる
+     グローバルなポップアップなので、id(shop-quiz-*)は変更せずそのまま流用している。
 ======================================================== -->
 <div id="shop-quiz-modal">
   <div id="shop-quiz-box" class="tag-panel">
@@ -512,7 +535,10 @@
      タップ/クリックで次の行に進む。名前が無いナレーション行にも対応。
 ======================================================== -->
 <div id="dialogue-box" class="tag-panel">
-  <div id="dialogue-name"></div>
+  <div id="dialogue-name-row">
+    <img id="dialogue-portrait" alt="">
+    <div id="dialogue-name"></div>
+  </div>
   <div id="dialogue-text"></div>
   <div id="dialogue-next-indicator">▼</div>
 </div>
@@ -602,6 +628,32 @@
   <button class="btn" id="btn-diamond-shop-exit">でる</button>
 </div>
 
+<!-- 食材合成屋に入るか確認するダイアログ (2026/08/13 追加) -->
+<div id="fusion-shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">食材合成屋に 行きますか？</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-fusion-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    <button class="btn" id="btn-fusion-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     食材合成屋画面 (2026/08/13 追加)
+     「ガチャの建物」に誰も入れなかった問題への対応として新設。
+     手持ちの仲間2体をかけあわせて、ランダムな新しい仲間1体を生み出すミニゲーム。
+======================================================== -->
+<div id="fusion-shop-screen">
+  <div id="fusion-shop-canvas-wrap">
+    <canvas id="fusion-shop-canvas"></canvas>
+  </div>
+  <div id="fusion-shop-title" class="tag-panel display">食材合成屋</div>
+  <div id="fusion-shop-dialogue" class="tag-panel"></div>
+  <div id="fusion-shop-list-panel" class="tag-panel">
+    <div id="fusion-shop-list"></div>
+  </div>
+  <button class="btn" id="btn-fusion-shop-exit">でる</button>
+</div>
+
 <!-- 港で船に乗るか確認するダイアログ (2026/07/30 追加) -->
 <div id="port-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">船で ステージへ むかいますか？</div>
@@ -618,20 +670,17 @@
 <div id="opening-sea-overlay"></div>
 
 <!-- ========================================================
-     スマホ向け移動ボタン (2026/07/26 追加)
+     スマホ向け移動操作 (2026/07/26 追加 / 2026/08/13 十字キー→アナログジョイスティックに変更)
      タッチ端末(pointer:coarse)でのみ表示。フィールド探索中のみ有効。
 ======================================================== -->
 <div id="mobile-controls">
-  <div id="dpad">
-    <button class="dpad-btn dpad-up"    data-key="w">▲</button>
-    <button class="dpad-btn dpad-left"  data-key="a">◀</button>
-    <button class="dpad-btn dpad-right" data-key="d">▶</button>
-    <button class="dpad-btn dpad-down"  data-key="s">▼</button>
+  <div id="joystick-base">
+    <div id="joystick-stick"></div>
   </div>
 </div>
 <!-- スマホ向け「はなす/しらべる」ボタン (2026/07/27 追加。NPC会話・迷路の隠し要素の決定キー(z)に相当) -->
 <div id="mobile-action">
-  <button class="dpad-btn action-btn" data-key="z">はなす</button>
+  <button class="action-btn" data-key="z">はなす</button>
 </div>
 
 <!-- ========================================================

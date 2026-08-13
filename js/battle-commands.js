@@ -494,6 +494,22 @@ function unlockNextStageAndSave() {
       stageProofs += 1;
       if (typeof updateInventoryUI === 'function') updateInventoryUI();
     }
+    // 2026/08/13 追加: このクリアで新しく解放された建物があれば、島に戻る前に知らせる。
+    // 各ショップは「nextStage.no」がそれぞれの解放しきい値(unlockStage+1)と一致した瞬間だけ解放される。
+    setTimeout(() => {
+      if (nextStage.no === 2 && typeof isItemShopUnlocked === 'function' && isItemShopUnlocked()) {
+        showToast('どうぐやが 解放されました！');
+        if (typeof refreshItemShopLockVisual === 'function') refreshItemShopLockVisual();
+      }
+      if (typeof DIAMOND_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === DIAMOND_SHOP_UNLOCK_STAGE + 1) {
+        showToast('ダイヤショップが 解放されました！');
+        if (typeof refreshDiamondShopLockVisual === 'function') refreshDiamondShopLockVisual();
+      }
+      if (typeof FUSION_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === FUSION_SHOP_UNLOCK_STAGE + 1) {
+        showToast('食材合成屋が 解放されました！');
+        if (typeof refreshFusionShopLockVisual === 'function') refreshFusionShopLockVisual();
+      }
+    }, 1400); // 「はじめてクリア！ ダイヤ+1」のトーストと重ならないよう少し遅らせる
   }
   if (typeof saveGame === 'function') saveGame(false);
 }

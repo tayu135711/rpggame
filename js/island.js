@@ -76,11 +76,19 @@ islandScene.add(islandPlaza);
 islandScene.add(buildIslandFountain());
 
 // ガチャの建物 (向かって左。2026/07/27 修正: 大きすぎたので縮小)
+// 2026/08/13 修正: 誰も入れない書き割りだった問題への対応で「食材合成屋」として再利用する。
 const islandShop = buildShopBuilding();
 islandShop.scale.set(0.72, 0.72, 0.72);
 islandShop.position.set(-6.5, 0, -2.6);
 islandShop.rotation.y = 0.35;
 islandScene.add(islandShop);
+// ロック演出用に元のマテリアル色を保持しておく (2026/08/13 追加: 他の建物と同様に解放前は灰色にくすませる)
+const islandShopOriginalColors = [];
+islandShop.traverse(child => {
+  if (child.material && child.material.color) {
+    islandShopOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
+  }
+});
 
 // アイテムショップの建物 (向かって右。スイートポテトの店として復活させる)
 const islandHouse = buildHouseBuilding();
@@ -127,6 +135,22 @@ function refreshDiamondShopLockVisual() {
   });
 }
 refreshDiamondShopLockVisual();
+
+/** ステージ7をクリア済みか (食材合成屋の解放条件。2026/08/13 追加) */
+function isFusionShopUnlocked() {
+  const st = STAGES.find(s => s.no === FUSION_SHOP_UNLOCK_STAGE + 1);
+  return !!(st && st.unlocked);
+}
+
+/** 食材合成屋の見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
+function refreshFusionShopLockVisual() {
+  if (!islandShopOriginalColors.length) return;
+  const unlocked = isFusionShopUnlocked();
+  islandShopOriginalColors.forEach(({ mat, hex }) => {
+    mat.color.setHex(unlocked ? hex : 0x8a8378);
+  });
+}
+refreshFusionShopLockVisual();
 
 /** ステージ2をクリア済みか (どうぐやの解放条件) */
 function isItemShopUnlocked() {
@@ -762,6 +786,7 @@ function updateIslandPlayer(dt) {
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
   updateItemShopProximity();
   updateDiamondShopProximity();
+  updateFusionShopProximity();
   updateTakeoIdle(dt); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(タケオが待機アニメしなくなっていたバグの原因)
   updateTakeoProximity();
   updateFishingIdle(dt);
@@ -1067,6 +1092,7 @@ function openIslandOverlay() {
   resetFieldAtmosphere();
   refreshItemShopLockVisual();
   refreshDiamondShopLockVisual();
+  refreshFusionShopLockVisual();
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(音楽が切り替わらないバグの原因)
   const healed = healPartyFully();
   if (typeof regenStamina === 'function') regenStamina();
@@ -1239,6 +1265,7 @@ function isAnyIslandConfirmOpen() {
     portConfirmOpen ||
     shopConfirmOpen ||
     diamondShopConfirmOpen ||
+    fusionShopConfirmOpen ||
     fishingStartConfirmOpen ||
     (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
     (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
@@ -1287,7 +1314,17 @@ function updatePortProximity() {
   }
   // 2026/08/01 修正: 港(船)の方を向いている時だけ反応するようにする
   // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-  if (!portConfirmOpen && !portPromptAnswered && isFacingTarget(PORT_POS) && !isAnyIslandConfirmOpen()) showPortConfirm();
+  if (!portConfirmOpen && !portPromptAnswered && isFacingTarget(PORT_POS) && !isAnyIslandConfirmOpen()) {
+    // 2026/08/13 追加: タケオにまだ会っていない(オープニング直後)なら、船には乗せず引き止める
+    if (typeof storyFlags !== 'undefined' && !storyFlags.metTakeo) {
+      portPromptAnswered = true; // 離れるまでは連呼しない
+      if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.takeoBoatBlock) {
+        showDialogue(STORY.takeoBoatBlock);
+      }
+      return;
+    }
+    showPortConfirm();
+  }
 }
 
 
@@ -1526,10 +1563,40 @@ function updateItemShopProximity() {
   }
 }
 
+/** どうぐや画面の現在のタブ('buy'=購入する / 'sell'=売却する。2026/08/13 追加) */
+let itemShopTab = 'buy';
+
 function renderItemShopList() {
+  const tabsHtml = `
+    <div class="shop-tab-bar">
+      <button class="shop-tab-btn ${itemShopTab === 'buy'  ? 'active' : ''}" id="btn-item-shop-tab-buy">購入する</button>
+      <button class="shop-tab-btn ${itemShopTab === 'sell' ? 'active' : ''}" id="btn-item-shop-tab-sell">売却する</button>
+    </div>`;
+  itemShopListEl.innerHTML = tabsHtml + (itemShopTab === 'sell' ? renderItemShopSellRows() : renderItemShopBuyRows());
+
+  const tabBuyBtn  = document.getElementById('btn-item-shop-tab-buy');
+  const tabSellBtn = document.getElementById('btn-item-shop-tab-sell');
+  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { itemShopTab = 'buy';  renderItemShopList(); });
+  if (tabSellBtn) tabSellBtn.addEventListener('click', () => { itemShopTab = 'sell'; renderItemShopList(); });
+
+  if (itemShopTab === 'sell') {
+    itemShopListEl.querySelectorAll('.btn-sell-equip').forEach(btn => {
+      btn.addEventListener('click', () => sellEquipItem(btn.dataset.equipId));
+    });
+    return;
+  }
+
+  const buyBtn = document.getElementById('btn-buy-potion');
+  if (buyBtn) buyBtn.addEventListener('click', buyPotion);
+  const reviveBtn = document.getElementById('btn-buy-revive');
+  if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
+  bindFishingGearShopButtons();
+}
+
+function renderItemShopBuyRows() {
   const potionCount = (typeof consumables !== 'undefined') ? consumables.potion : 0;
   const reviveCount = (typeof consumables !== 'undefined') ? consumables.revive : 0;
-  itemShopListEl.innerHTML = `
+  return `
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
@@ -1544,23 +1611,68 @@ function renderItemShopList() {
       </div>
       <button class="btn shop-buy-btn" id="btn-buy-revive">${REVIVE_PRICE}コインで買う</button>
     </div>
-    ${renderFishingGearShopRows()}
-    ${renderShopQuizRow()}`;
-  const buyBtn = document.getElementById('btn-buy-potion');
-  if (buyBtn) buyBtn.addEventListener('click', buyPotion);
-  const reviveBtn = document.getElementById('btn-buy-revive');
-  if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
-  bindFishingGearShopButtons();
-  const quizBtn = document.getElementById('btn-shop-quiz-start');
-  if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
+    ${renderFishingGearShopRows()}`;
 }
 
 /**
- * どうぐやの豆知識クイズ (2026/08/05 追加)。
+ * 売却するタブの中身 (2026/08/13 追加)
+ * 手持ち装備(playerEquipInventory)のうち、誰にも装備されていないものだけを売却対象にする。
+ * 装備中のものは先にパーティ編成画面で外してから来てね、という案内を出す。
+ */
+function renderItemShopSellRows() {
+  const sellable = playerEquipInventory.filter(eq => !eq.equippedTo);
+  const equippedCount = playerEquipInventory.length - sellable.length;
+
+  if (sellable.length === 0) {
+    return `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">売れる そうびが 無いよ</div>
+          <div class="shop-item-desc">${equippedCount > 0 ? 'いま持っているそうびは 全部だれかに装備されてるみたい。パーティ編成画面で外してから来てね' : 'ガチャや食材合成でそうびを手に入れると、ここで売れるようになるよ'}</div>
+        </div>
+      </div>`;
+  }
+
+  return sellable.map(eq => {
+    const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity] || 5;
+    const stars = '★'.repeat(eq.rarity);
+    return `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">${eq.name}</div>
+          <div class="shop-item-desc">${stars} HP+${eq.hpBonus} ATK+${eq.atkBonus}</div>
+        </div>
+        <button class="btn shop-buy-btn btn-sell-equip" data-equip-id="${eq.id}">${price}コインで売る</button>
+      </div>`;
+  }).join('');
+}
+
+/** 装備1個を売却してコインに変える */
+function sellEquipItem(equipId) {
+  const idx = playerEquipInventory.findIndex(eq => String(eq.id) === String(equipId));
+  if (idx === -1) return;
+  const eq = playerEquipInventory[idx];
+  if (eq.equippedTo) return; // 装備中は売れない(念のための二重チェック)
+
+  const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity] || 5;
+  playerEquipInventory.splice(idx, 1);
+  coins += price;
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  showToast(`${eq.name} を 売って ${price}コイン手に入れた！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ また 何か持ってきてね';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+/**
+ * 豆知識クイズ (2026/08/05 追加 / 2026/08/13 移設)。
  * 元は「豆知識の門」というそうびガチャの必須ゲートだったが、学びの回廊(各ステージ入口)が
- * 同じ役割を果たすようになったため、こちらは任意のミニゲームとして再利用している。
+ * 同じ役割を果たすようになったため、任意のミニゲームとして再利用している。
  * 正解するとコイン少量 or えさ1個をランダムでもらえる(ペナルティ無し)。
  * 1日(ゲーム内時間。鮮度システムと同じHOUR_MS=1ゲーム内日の換算)に数回までの制限あり。
+ * 2026/08/13: どうぐや(スイートポテト)に置いていたが、「情報屋」っぽいクイズ出題が
+ * スイートポテトのキャラクター性に合っていなかったため、ダイヤショップのイカ商人に移設。
+ * 雑学・小ネタを振ってくる物知りキャラという方が「イカしてるねぇ」のノリとも噛み合う。
  */
 const QUIZ_DAILY_LIMIT = 3;
 let dailyQuizCount    = 0;
@@ -1581,7 +1693,7 @@ function renderShopQuizRow() {
   return `
     <div class="shop-item-row">
       <div>
-        <div class="shop-item-name">🐟 豆知識クイズ</div>
+        <div class="shop-item-name">🦑 豆知識クイズ</div>
         <div class="shop-item-desc">正解すると コインかえさを もらえるよ (きょうの のこり ${remaining}かい)</div>
       </div>
       <button class="btn shop-buy-btn" id="btn-shop-quiz-start" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
@@ -1608,7 +1720,7 @@ function openShopQuiz() {
   const closeBtn = document.getElementById('btn-shop-quiz-close');
   if (!modal || !qEl || !optsEl) return;
 
-  titleEl.textContent  = '🐟 豆知識クイズ';
+  titleEl.textContent  = '🦑 豆知識クイズ';
   qEl.textContent      = quiz.question;
   resultEl.style.display  = 'none';
   closeBtn.style.display  = 'none';
@@ -1650,7 +1762,7 @@ function openShopQuiz() {
 
   closeBtn.onclick = () => {
     modal.style.display = 'none';
-    renderItemShopList(); // 残り回数の表示を更新
+    renderDiamondShopList(); // 残り回数の表示を更新
   };
 }
 
@@ -1772,6 +1884,7 @@ function openItemShop() {
   document.getElementById('island-overlay').style.display = 'none';
   shopScreenEl.style.display = 'block';
   resizeShopCanvas();
+  itemShopTab = 'buy'; // 2026/08/13 追加: 入店するたびに購入タブから開始
   renderItemShopList();
   shopDialogueEl.textContent = SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)];
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
@@ -1896,6 +2009,7 @@ const SQUID_MERCHANT_LINES = [
   'いらっしゃい〜！ここは ダイヤ専門の ちょっと特別な お店だよ！',
   'youの買い物、イカしてるねぇ〜！',
   'ダイヤは なかなか手に入らない から、ここぞという時に つかってね！',
+  '暇な時は 豆知識クイズにでも 挑戦してって！イカした 雑学、仕入れてあるよ〜！',
   'また きてね〜、イカ商人でした！',
 ];
 
@@ -1957,9 +2071,12 @@ function renderDiamondShopList() {
         <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる(のこり ${insuranceCount}こ)</div>
       </div>
       <button class="btn shop-buy-btn" id="btn-buy-catch-insurance">ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う</button>
-    </div>`;
+    </div>
+    ${renderShopQuizRow()}`;
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance');
   if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);
+  const quizBtn = document.getElementById('btn-shop-quiz-start');
+  if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
 }
 
 function buyCatchInsurance() {
@@ -2008,6 +2125,333 @@ window.diamondShopRenderer = diamondShopRenderer;
 window.diamondShopScene    = diamondShopScene;
 window.diamondShopCamera   = diamondShopCamera;
 window.updateSquidMerchantIdle = updateSquidMerchantIdle;
+
+/* ---------------------------------------------------------
+   食材合成屋 (2026/08/13 追加)
+   「ガチャの建物」が誰も入れない書き割りだった問題への対応として新設。
+   手持ちの仲間2体をかけあわせて、ランダムな新しい仲間1体を生み出すミニゲーム。
+   学びの回廊のガチャは「無料のボーナスルート」として残し、こちらはコインでいつでも
+   遊べる通常入口という役割分担。どうぐや/ダイヤショップと同じ構造を踏襲している。
+--------------------------------------------------------- */
+const FUSION_SHOP_POS = { x: -6.5, z: -2.6 }; // 既存の「ガチャの建物」と同じ座標をそのまま流用
+let fusionShopCooldownUntil  = 0;
+let fusionShopConfirmOpen    = false;
+let fusionShopPromptAnswered = false;
+const fusionShopConfirmPanel = document.getElementById('fusion-shop-confirm-panel');
+const btnFusionShopYes  = document.getElementById('btn-fusion-shop-yes');
+const btnFusionShopNo   = document.getElementById('btn-fusion-shop-no');
+const fusionShopListEl  = document.getElementById('fusion-shop-list');
+const fusionShopScreenEl    = document.getElementById('fusion-shop-screen');
+const fusionShopDialogueEl  = document.getElementById('fusion-shop-dialogue');
+const btnFusionShopExit = document.getElementById('btn-fusion-shop-exit');
+const fusionShopCanvas  = document.getElementById('fusion-shop-canvas');
+const fusionShopUiReady = !!(fusionShopCanvas && fusionShopConfirmPanel && fusionShopListEl && btnFusionShopYes && btnFusionShopNo && fusionShopScreenEl && fusionShopDialogueEl && btnFusionShopExit);
+
+let fusionShopScene = null;
+let fusionShopCamera = null;
+let fusionShopRenderer = null;
+
+/* --- 食材合成屋専用の3Dシーン (どうぐや/ダイヤショップと同じ構造。合成釜のカウンター+シャッフルさん) --- */
+if (fusionShopCanvas) {
+  fusionShopScene  = new THREE.Scene();
+  fusionShopCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
+  fusionShopRenderer = new THREE.WebGLRenderer({ canvas: fusionShopCanvas, antialias: true, alpha: true });
+
+  fusionShopScene.add(new THREE.HemisphereLight(0xffe8c8, 0x5a2a18, 0.9));
+  const fusionShopSun = new THREE.DirectionalLight(0xffd8a8, 0.6);
+  fusionShopSun.position.set(3, 6, 4);
+  fusionShopScene.add(fusionShopSun);
+
+  const fusionShopFloor = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
+    new THREE.MeshStandardMaterial({ color: 0xb87a48, roughness: 1 })
+  );
+  fusionShopFloor.position.y = -0.1;
+  fusionShopScene.add(fusionShopFloor);
+
+  const fusionShopBackWall = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 4, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0xd9a56c, roughness: 1 })
+  );
+  fusionShopBackWall.position.set(0, 1.9, -2.6);
+  fusionShopScene.add(fusionShopBackWall);
+
+  // 棚に並んだ食材風の小さな飾り(雰囲気づくり)
+  [[-3.0, -2.35, 0xff6f6f], [3.0, -2.35, 0xffd35a], [-3.4, -2.4, 0x7fd0ff]].forEach(([x, z, hex]) => {
+    const ingredientDeco = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 10, 10),
+      new THREE.MeshStandardMaterial({ color: hex, flatShading: true })
+    );
+    ingredientDeco.position.set(x, 0.3, z);
+    fusionShopScene.add(ingredientDeco);
+  });
+
+  const fusionShopCounter = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 0.55, 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.9 })
+  );
+  fusionShopCounter.position.set(0, 0.275, -1.1);
+  fusionShopScene.add(fusionShopCounter);
+
+  // シャッフルさん (売り子NPC。カウンターの奥に立つ)
+  const fusionMerchantNPC = buildFusionMerchantNPC();
+  fusionMerchantNPC.scale.set(0.85, 0.85, 0.85);
+  fusionMerchantNPC.position.set(0, 0, -1.75);
+  fusionShopScene.add(fusionMerchantNPC);
+
+  fusionShopCamera.position.set(0, 1.15, 2.2);
+  fusionShopCamera.lookAt(0, 0.78, -1.3);
+}
+
+let fusionMerchantIdleTime = 0;
+/** シャッフルさんの待機アニメ (鍋のふたがふわふわ上下+腕を軽く揺らす) */
+function updateFusionMerchantIdle(dt) {
+  if (!fusionShopScene || !fusionShopUiReady) return;
+  fusionMerchantIdleTime += dt;
+  const npc = fusionShopScene.children.find(child => child.userData && child.userData.isFusionMerchant);
+  if (!npc) return;
+  npc.position.y = Math.max(0, Math.sin(fusionMerchantIdleTime * 1.2)) * 0.06;
+  if (npc.userData.potLid) npc.userData.potLid.position.y = 1.28 + Math.sin(fusionMerchantIdleTime * 2.2) * 0.02;
+  if (npc.userData.armR) npc.userData.armR.rotation.x = Math.sin(fusionMerchantIdleTime * 1.8) * 0.12 - 0.1;
+}
+
+function resizeFusionShopCanvas() {
+  if (!fusionShopCanvas || !fusionShopRenderer || !fusionShopCamera) return;
+  const w = fusionShopCanvas.clientWidth  || 400;
+  const h = fusionShopCanvas.clientHeight || 400;
+  fusionShopRenderer.setSize(w, h, false);
+  fusionShopCamera.aspect = w / h;
+  fusionShopCamera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizeFusionShopCanvas);
+
+// シャッフルさんのセリフ
+const FUSION_MERCHANT_LINES = [
+  'いらっしゃい〜！ここは 食材合成のお店だよ！',
+  'なかま2体を かけあわせると、あたらしい なかまが うまれるよ！',
+  'かけあわせた 2体は いなくなっちゃうから、よく考えて選んでね',
+  'どんな子が うまれるかは、まぜてみるまで お楽しみ！',
+  'また きてね〜、シャッフルさんでした！',
+];
+
+function showFusionShopConfirm() {
+  if (!fusionShopUiReady) return;
+  fusionShopConfirmOpen = true;
+  if (fusionShopConfirmPanel) fusionShopConfirmPanel.style.display = 'block';
+}
+
+function hideFusionShopConfirm() {
+  if (!fusionShopUiReady) return;
+  fusionShopConfirmOpen = false;
+  if (fusionShopConfirmPanel) fusionShopConfirmPanel.style.display = 'none';
+}
+
+if (fusionShopUiReady) {
+  btnFusionShopYes.addEventListener('click', () => {
+    hideFusionShopConfirm();
+    openFusionShop();
+  });
+  btnFusionShopNo.addEventListener('click', () => {
+    fusionShopPromptAnswered = true;
+    hideFusionShopConfirm();
+  });
+}
+
+function updateFusionShopProximity() {
+  if (!fusionShopUiReady) return;
+  if (fusionShopScreenEl.style.display === 'block') return;
+  if (performance.now() < fusionShopCooldownUntil) return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - FUSION_SHOP_POS.x,
+    islandPlayer.position.z - FUSION_SHOP_POS.z
+  );
+  if (dist > 1.9) {
+    fusionShopPromptAnswered = false;
+    if (fusionShopConfirmOpen) hideFusionShopConfirm();
+    return;
+  }
+
+  if (!isFacingTarget(FUSION_SHOP_POS) && !fusionShopConfirmOpen) return;
+
+  if (isFusionShopUnlocked()) {
+    if (!fusionShopConfirmOpen && !fusionShopPromptAnswered && !isAnyIslandConfirmOpen()) showFusionShopConfirm();
+  } else {
+    fusionShopCooldownUntil = performance.now() + 4000;
+    showToast(`食材合成屋は ステージ${FUSION_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);
+  }
+}
+
+/** パーティ+ボックスの中から、合成に選べる仲間の一覧を返す(トレーナー本体は対象外) */
+function getFusionCandidates() {
+  return [...party, ...box];
+}
+
+let fusionCandidates = [];
+
+function renderFusionShopList() {
+  if (!fusionShopUiReady) return;
+  fusionCandidates = getFusionCandidates();
+  const optionsHtml = fusionCandidates.length > 0
+    ? fusionCandidates.map((f, i) => {
+        const stars = '★'.repeat(f.rarity || 1);
+        return `<option value="${i}">${f.name} Lv.${f.level || 1} ${stars}</option>`;
+      }).join('')
+    : `<option value="">(なかまが いないよ)</option>`;
+
+  fusionShopListEl.innerHTML = `
+    <div class="shop-item-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+      <div class="shop-item-name">🍲 食材合成</div>
+      <div class="shop-item-desc">なかま2体を かけあわせて、あたらしい なかまを 1体 うみだすよ(コイン${FUSION_COST_COINS}・かけあわせた2体は いなくなるよ)</div>
+      <select id="fusion-select-a" class="fusion-select">${optionsHtml}</select>
+      <select id="fusion-select-b" class="fusion-select">${optionsHtml}</select>
+      <button class="btn shop-buy-btn" id="btn-fusion-execute" ${fusionCandidates.length < 2 ? 'disabled' : ''}>がっせいする</button>
+      <div id="fusion-shop-result" style="font-size:11px; font-weight:700; min-height:14px;"></div>
+    </div>`;
+  const execBtn = document.getElementById('btn-fusion-execute');
+  if (execBtn) execBtn.addEventListener('click', executeFusion);
+}
+
+/** 仲間1体をパーティ/ボックスのどちらからでも取り除く(合成の消費用。フィールド追従モデルの後始末も行う) */
+function consumeFighterForFusion(fighter) {
+  const partyIdx = party.indexOf(fighter);
+  if (partyIdx !== -1) {
+    party.splice(partyIdx, 1);
+    const model = fieldPartyModels[partyIdx];
+    if (model) {
+      scene.remove(model);
+      model.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+      });
+    }
+    fieldPartyModels.splice(partyIdx, 1);
+    return true;
+  }
+  const boxIdx = box.indexOf(fighter);
+  if (boxIdx !== -1) {
+    box.splice(boxIdx, 1);
+    return true;
+  }
+  return false;
+}
+
+/** 合成結果のモンスター種族を、解放済みステージのモンスターからランダムに選ぶ(先の展開のネタバレ防止) */
+function pickFusionResultType() {
+  const unlockedStageNos = STAGES.filter(s => s.unlocked).map(s => s.no);
+  let idxPool = [];
+  unlockedStageNos.forEach(no => {
+    (STAGE_MOB_TYPE_IDX[no] || []).forEach(i => idxPool.push(i));
+    if (typeof STAGE_BOSS_TYPE_IDX !== 'undefined' && STAGE_BOSS_TYPE_IDX[no] != null) idxPool.push(STAGE_BOSS_TYPE_IDX[no]);
+  });
+  idxPool = idxPool.filter(i => ENEMY_TYPES[i] && !ENEMY_TYPES[i].uncatchable);
+  if (idxPool.length === 0) idxPool = ENEMY_TYPES.map((_, i) => i).filter(i => !ENEMY_TYPES[i].uncatchable);
+  const chosenIdx = idxPool[Math.floor(Math.random() * idxPool.length)];
+  return ENEMY_TYPES[chosenIdx];
+}
+
+function executeFusion() {
+  if (!fusionShopUiReady) return;
+  const selA = document.getElementById('fusion-select-a');
+  const selB = document.getElementById('fusion-select-b');
+  const resultEl = document.getElementById('fusion-shop-result');
+  if (!selA || !selB) return;
+
+  if (selA.value === '' || selB.value === '') {
+    if (resultEl) resultEl.textContent = 'なかまを 2体えらんでね！';
+    return;
+  }
+  const idxA = Number(selA.value);
+  const idxB = Number(selB.value);
+  if (idxA === idxB) {
+    if (resultEl) resultEl.textContent = 'ちがう なかまを 2体えらんでね！';
+    return;
+  }
+  const fighterA = fusionCandidates[idxA];
+  const fighterB = fusionCandidates[idxB];
+  if (!fighterA || !fighterB) return;
+  if (coins < FUSION_COST_COINS) {
+    if (resultEl) resultEl.textContent = 'コインが たりないよ…';
+    if (fusionShopDialogueEl) fusionShopDialogueEl.textContent = 'おっと、コインが たりないみたいだね…';
+    return;
+  }
+
+  coins -= FUSION_COST_COINS;
+  consumeFighterForFusion(fighterA);
+  consumeFighterForFusion(fighterB);
+
+  const rarityA = fighterA.rarity || 1;
+  const rarityB = fighterB.rarity || 1;
+  const variance = Math.floor(Math.random() * 3) - 1; // -1, 0, +1
+  const rarity = Math.max(1, Math.min(5, Math.round((rarityA + rarityB) / 2) + variance));
+
+  const type = pickFusionResultType();
+  const captureBaseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : type.baseHp;
+  const fused = {
+    name:    type.name,
+    color:   type.color,
+    hp:      Math.round(captureBaseHp * 0.8),
+    maxHp:   captureBaseHp,
+    atk:     Math.round(4 + captureBaseHp / 10),
+    typeRef: type,
+    element: type.element,
+    level:   calcCaptureLevel(rarity, false, (typeof currentStageNo !== 'undefined' ? currentStageNo : 1)),
+    exp:     0,
+    rarity,
+    mp:      (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    maxMp:   (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+  };
+  if (typeof initFreshness === 'function') initFreshness(fused);
+
+  let placedIn = 'party';
+  if (party.length < MAX_PARTY) {
+    party.push(fused);
+    if (typeof addFieldFollower === 'function') addFieldFollower(type);
+  } else {
+    box.push(fused);
+    placedIn = 'box';
+  }
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+
+  const starsFilled = '★'.repeat(rarity) + '☆'.repeat(5 - rarity);
+  if (resultEl) {
+    resultEl.innerHTML = `${fused.name} が うまれた！<br><span style="color:#e0a83a;">${starsFilled}</span>${placedIn === 'box' ? '(パーティがいっぱいなので ボックスへ)' : ''}`;
+  }
+  showToast(`${fused.name} が うまれた！`);
+  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+  if (typeof saveGame === 'function') saveGame(false);
+  renderFusionShopList();
+}
+
+function openFusionShop() {
+  if (!fusionShopUiReady) return;
+  document.getElementById('island-overlay').style.display = 'none';
+  fusionShopScreenEl.style.display = 'block';
+  resizeFusionShopCanvas();
+  renderFusionShopList();
+  fusionShopDialogueEl.textContent = FUSION_MERCHANT_LINES[Math.floor(Math.random() * FUSION_MERCHANT_LINES.length)];
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+}
+
+function closeFusionShop() {
+  if (!fusionShopUiReady) return;
+  fusionShopScreenEl.style.display = 'none';
+  document.getElementById('island-overlay').style.display = 'block';
+  fusionShopCooldownUntil = performance.now() + 1500;
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.removeProperty('display');
+}
+if (btnFusionShopExit) {
+  btnFusionShopExit.addEventListener('click', closeFusionShop);
+}
+
+window.fusionShopRenderer = fusionShopRenderer;
+window.fusionShopScene    = fusionShopScene;
+window.fusionShopCamera   = fusionShopCamera;
+window.updateFusionMerchantIdle = updateFusionMerchantIdle;
 
 document.getElementById('btn-gacha-close').addEventListener('click', () => {
   gachaModal.style.display = 'none';

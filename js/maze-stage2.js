@@ -44,6 +44,7 @@ function setupStage2Floor1() {
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ2 (1かい)');
 
     // 壁を配置
@@ -88,7 +89,7 @@ function setupStage2Floor1() {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    // (2026/08/10: 村人NPC・小屋は村マップ側 setupStageVillage() に移設済み)
+    // (2026/08/13: 村人NPC・小屋は廃止。このステージの村エリアには何も置かない方針)
 
     // 雑魚敵 8体 (1階はやや控えめに。わがしのしま専用の3種)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
@@ -220,6 +221,7 @@ function setupStage2Floor2() {
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
     const deepCell = findSecondFarthestCell(grid, MAZE_COLS, MAZE_ROWS, bossCell.r, bossCell.c);
+    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
     resetExploration(grid, 'ステージ2 (2かい)');
 
     // 壁を配置

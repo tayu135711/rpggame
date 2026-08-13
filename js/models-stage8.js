@@ -278,3 +278,69 @@ function buildYawningBaguetteGeneralEvolved(opts = {}) {
   addAuraRing(g, 0xffa030, 0.02, 1.2);
   return g;
 }
+
+/* ---------------------------------------------------------
+   ステージ8 マップ装飾: 焼きたてパンのかご (2026/08/13 追加)
+   「各ステージの風景をもっと生かしてほしい」との要望を受け、これまで
+   松明以外に何も装飾がなかったパン屋さんの島の迷路に、テーマに合わせた
+   小道具を追加。当たり判定なしの純粋な見た目オブジェクト
+   (装飾岩/装飾木/岩礁と同じ「非衝突の飾り」という扱い)
+--------------------------------------------------------- */
+function buildBreadBasketDecor(x, z) {
+  const g = new THREE.Group();
+  const basketMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, roughness: 0.9 });
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.28, 10), basketMat);
+  basket.position.y = 0.14;
+  basket.castShadow = true;
+  g.add(basket);
+
+  // かごの中のパン(丸パン数個+バゲット1本を無作為に盛る)
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0xe0a850, flatShading: true, roughness: 0.7 });
+  const rollCount = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < rollCount; i++) {
+    const roll = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), doughMat);
+    const angle = (i / rollCount) * Math.PI * 2 + Math.random() * 0.4;
+    roll.position.set(Math.cos(angle) * 0.14, 0.32, Math.sin(angle) * 0.14);
+    roll.scale.y = 0.8;
+    roll.castShadow = true;
+    g.add(roll);
+  }
+  if (Math.random() < 0.6) {
+    const baguetteMat = new THREE.MeshStandardMaterial({ color: 0xc88838, flatShading: true, roughness: 0.7 });
+    const baguette = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 8), baguetteMat);
+    baguette.rotation.z = Math.PI / 2;
+    baguette.rotation.y = Math.random() * Math.PI;
+    baguette.position.y = 0.34;
+    baguette.castShadow = true;
+    g.add(baguette);
+  }
+  g.position.set(x, 0, z);
+  g.rotation.y = Math.random() * Math.PI * 2;
+  return g;
+}
+
+/** 積まれた小麦粉の袋(かごとは別配置で使う、地面に置いた雰囲気を出す) */
+function buildFlourSackDecor(x, z) {
+  const g = new THREE.Group();
+  const sackMat = new THREE.MeshStandardMaterial({ color: 0xf0e4c8, flatShading: true, roughness: 0.95 });
+  const sizes = [0.34, 0.28];
+  let y = 0;
+  sizes.forEach((s, i) => {
+    const sack = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), sackMat);
+    sack.scale.set(1, 0.7, 1);
+    y += s * 0.6;
+    sack.position.y = y;
+    sack.castShadow = true;
+    g.add(sack);
+    y += s * 0.5;
+  });
+  // 袋の口を結んだ紐
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true });
+  const rope = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.02, 6, 10), ropeMat);
+  rope.position.y = y - sizes[sizes.length - 1] * 0.3;
+  rope.rotation.x = Math.PI / 2;
+  g.add(rope);
+  g.position.set(x, 0, z);
+  g.rotation.y = Math.random() * Math.PI * 2;
+  return g;
+}

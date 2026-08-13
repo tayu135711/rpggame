@@ -372,9 +372,10 @@ function actuallyStartBattle(enemy) {
   if (skillBurstEl)  skillBurstEl.classList.remove('show');
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
 
-  // ステージ4・9のボス戦だけ、タケオが一時的にゲスト参戦する
-  // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)
-  if (enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && typeof buildTakeoGuestFighter === 'function') {
+  // ステージ1・4・9のボス戦だけ、タケオが一時的にゲスト参戦する
+  // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応、
+  //  2026/08/13 追加: ストーリー全面改訂で最初に一時同行するステージ1のホールケーキ王戦にも対応)
+  if (enemy.isBoss && (currentStageNo === 1 || currentStageNo === 4 || currentStageNo === 9) && typeof buildTakeoGuestFighter === 'function') {
     takeoGuestActive = true;
     takeoFighter = buildTakeoGuestFighter();
   } else {

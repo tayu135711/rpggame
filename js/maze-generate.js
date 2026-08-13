@@ -120,6 +120,52 @@ function findSecondFarthestCell(grid, cols, rows, excludeR, excludeC) {
   return best;
 }
 
+/**
+ * 迷路を「ブレイド化」する (2026/08/13 追加)。
+ * generateMaze()は再帰バックトラッカーなので、出来上がる迷路は必ず
+ * 「行き止まりだらけの一本道ツリー」になる(セル間の経路が常に1通りしかない)。
+ * これが全ステージで同じ手触りになってしまう最大の原因だったため、
+ * 行き止まりセルを一定確率で見つけて隣の壁を1枚壊し、ループ(周回できる経路)を作る。
+ *
+ * 呼び出しタイミングは generateMaze() の直後、findFarthestCell() などで
+ * ボス/宝箱位置を決めた「後」がおすすめ(先に純粋な木構造でBFS距離を出してから、
+ * 見た目上のバリエーションとしてループを足す、という役割分担にするため)。
+ *
+ * @param {object[][]} grid
+ * @param {number} cols
+ * @param {number} rows
+ * @param {number} loopChance 0〜1。行き止まり1つあたりループ化する確率
+ */
+function braidMaze(grid, cols, rows, loopChance = MAZE_BRAID_CHANCE) {
+  const dirs = [
+    { name: 'N', dr: -1, dc:  0, opp: 'S' },
+    { name: 'S', dr:  1, dc:  0, opp: 'N' },
+    { name: 'E', dr:  0, dc:  1, opp: 'W' },
+    { name: 'W', dr:  0, dc: -1, opp: 'E' },
+  ];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r][c];
+      const openCount = dirs.reduce((n, d) => n + (cell.walls[d.name] ? 0 : 1), 0);
+      if (openCount !== 1) continue;           // 行き止まり(開いている方向が1つ)だけが対象
+      if (Math.random() > loopChance) continue; // 確率で「あえて」行き止まりのまま残す
+
+      // まだ壁が残っている方向のうち、盤面内に収まるものを候補にする
+      const candidates = dirs.filter(d => {
+        if (!cell.walls[d.name]) return false;
+        const nr = r + d.dr, nc = c + d.dc;
+        return nr >= 0 && nr < rows && nc >= 0 && nc < cols;
+      });
+      if (candidates.length === 0) continue;
+
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      cell.walls[chosen.name] = false;
+      grid[r + chosen.dr][c + chosen.dc].walls[chosen.opp] = false;
+    }
+  }
+}
+
 /* ---------------------------------------------------------
    壁セグメントの生成・当たり判定
 --------------------------------------------------------- */
@@ -326,6 +372,9 @@ function openChest(chest) {
     // 食中毒システム (2026/08/01 追加): 発動中のステージはコイン・経験値が減る
     if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
     coins += gotCoins;
+    // 2026/08/13 変更: 金の宝箱は「アイテムのロゴを1つずつ表示→ステージクリア画面」で見せる。
+    // 通常の宝箱は従来どおりトーストのみ。
+    const lootItems = [{ icon: '🪙', label: `コイン +${gotCoins}` }];
     let msg = `たからばこを あけた！ コイン+${gotCoins}`;
     // 2026/08/02 修正: ダイヤの入手経路を「宝箱からのランダムドロップ」から
     // 「ステージ初回クリア時に1個だけ」に一本化したため、宝箱からのダイヤ抽選は廃止
@@ -336,27 +385,101 @@ function openChest(chest) {
       const newEquip = createEquipItem(chest.isGolden ? rollRarity() : rollRarityCapped(2));
       playerEquipInventory.push(newEquip);
       msg += ` 「${newEquip.name}」も みつけた！`;
+      const EQUIP_PART_ICON = { '頭': '🎩', '服': '👕', '足': '👢' };
+      lootItems.push({ icon: EQUIP_PART_ICON[newEquip.part] || '⭐', label: newEquip.name });
     }
     // ものがたりアイテム (2026/07/27 追加: 金の宝箱限定。ステージごとに1つ、最初の1回だけ)
     if (chest.isGolden && typeof collectStoryItem === 'function') {
       const gotItem = collectStoryItem(currentStageNo);
-      if (gotItem) msg += ` 「${gotItem.name}」を てにいれた！`;
+      if (gotItem) {
+        msg += ` 「${gotItem.name}」を てにいれた！`;
+        lootItems.push({ icon: '📜', label: gotItem.name });
+      }
     }
     updateCurrencyUI();
-    showToast(msg); // showToastはtextContent表示のため装備名もプレーンテキストで追記する
     // 2026/08/10 修正(重要バグ): 上の「開封済み」記録は開封直後に即セーブされるが、
     // 実際の中身(コイン・装備・ものがたりアイテム)はこの550ms後のタイムアウト内でしか付与されず、
     // ここでセーブしていなかったため、開封直後にアプリを閉じると「開封済みなのに中身だけ消える」
     // (=もう二度と受け取れない)という状態になり得た。中身付与の直後に改めてセーブする。
     if (typeof saveGame === 'function') saveGame(false);
 
-    // ボス撃破後の金の宝箱を開けたら、少し間を置いてから島へ戻る
-    // (2026/07/25 修正: 以前はボスを倒すとチェストを取りに行く前に
-    //  1.8秒で強制送還されてしまい、金の宝箱が実質受け取れないバグがあった)
-    if (chest.isGolden && typeof scheduleBossReturn === 'function') {
-      scheduleBossReturn(1600);
+    if (chest.isGolden && currentMapMode === 'bossArena' && typeof showStageClearScreen === 'function') {
+      // ステージクリア画面を見ている間に、ボス撃破時に仕込まれた強制送還タイマーが
+      // 割り込んで島へ引き戻されないよう、いったん長めに延長しておく
+      if (typeof scheduleBossReturn === 'function') scheduleBossReturn(120000);
+      showStageClearScreen(lootItems, () => {
+        if (typeof scheduleBossReturn === 'function') scheduleBossReturn(300);
+      });
+    } else {
+      showToast(msg); // showToastはtextContent表示のため装備名もプレーンテキストで追記する
+      // ボス撃破後の金の宝箱を開けたら、少し間を置いてから島へ戻る
+      // (2026/07/25 修正: 以前はボスを倒すとチェストを取りに行く前に
+      //  1.8秒で強制送還されてしまい、金の宝箱が実質受け取れないバグがあった)
+      if (chest.isGolden && typeof scheduleBossReturn === 'function') {
+        scheduleBossReturn(1600);
+      }
     }
   }, 550);
+}
+
+/* ---------------------------------------------------------
+   ステージクリア演出 (2026/08/13 追加)
+   金の宝箱の中身を1つずつ「アイテムげっと！」画面で見せたあと、
+   最後に「ステージクリア！」で入手品をまとめて振り返る画面を出す。
+--------------------------------------------------------- */
+function showLootRevealQueueThen(lootQueue, onDone) {
+  const box    = document.getElementById('loot-reveal-modal');
+  const iconEl = document.getElementById('loot-reveal-icon');
+  const nameEl = document.getElementById('loot-reveal-name');
+  const btn    = document.getElementById('btn-loot-reveal-next');
+  if (!box || !lootQueue || !lootQueue.length) { onDone(); return; }
+
+  const queue = lootQueue.slice();
+  const showNext = () => {
+    if (!queue.length) {
+      box.style.display = 'none';
+      onDone();
+      return;
+    }
+    const item = queue.shift();
+    if (iconEl) iconEl.textContent = item.icon;
+    if (nameEl) nameEl.textContent = item.label;
+    box.style.display = 'flex';
+    if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  };
+
+  if (btn && !btn._lootRevealBound) {
+    btn._lootRevealBound = true;
+    btn.addEventListener('click', showNext);
+  }
+  showNext();
+}
+
+function showStageClearScreen(lootQueue, onClose) {
+  showLootRevealQueueThen(lootQueue, () => {
+    const modal        = document.getElementById('stage-clear-modal');
+    const listEl        = document.getElementById('stage-clear-loot-list');
+    const stageNameEl   = document.getElementById('stage-clear-stagename');
+    if (!modal) { if (onClose) onClose(); return; }
+
+    const stage = (typeof STAGES !== 'undefined' && typeof currentStageNo === 'number')
+      ? STAGES.find(s => s.no === currentStageNo) : null;
+    if (stageNameEl) stageNameEl.textContent = stage ? stage.name : '';
+    if (listEl) {
+      listEl.innerHTML = lootQueue.map(item =>
+        `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.icon}</span><span>${item.label}</span></div>`
+      ).join('');
+    }
+    modal.style.display = 'flex';
+
+    const btn = document.getElementById('btn-stage-clear-close');
+    if (btn) {
+      btn.onclick = () => {
+        modal.style.display = 'none';
+        if (onClose) onClose();
+      };
+    }
+  });
 }
 
 /* ---------------------------------------------------------
@@ -447,6 +570,11 @@ function spawnBossGate(x, z, opts = {}) {
  * 村人NPC・小屋を置いた小さな安全エリアを独立した部屋として用意し、
  * 奥のゲートをくぐるとそのステージ本来のダンジョン(迷路)へ入る導線にする。
  * それまでは迷路の入口セルに村人・小屋を同居させていたが、手狭で見た目も窮屈だったため分離した。
+ *
+ * 2026/08/13 修正: 「全ステージに同じ村人NPC+小屋がいる」のは不自然、との指摘を受けて
+ * 自動での村人NPC・小屋の設置をやめ、ステージごとの装飾はopts.decorateFnに委ねる方式に変更。
+ * 何も渡さなければ、ただの何もない安全な待機部屋になる。
+ *
  * @param {number} stageNo
  * @param {object} opts
  *   atmosphereFn: そのステージの雰囲気切り替え関数 (例: setForestAtmosphere)
@@ -454,7 +582,8 @@ function spawnBossGate(x, z, opts = {}) {
  *   floorColor: 村エリアの床色 (0x......、省略可)
  *   bgm:        村エリアで流すBGMパス (省略時は無音のまま継続)
  *   seed:       withSeededRandom用のシード(ステージごとに固有の値を渡す)
- *   withHouse:  falseを渡すと小屋を置かない(海上など小屋が似合わないステージ用)
+ *   decorateFn: (startX, startZ, half) => void。このステージ独自の小物を配置したい時に渡す。
+ *               stageDecorations/obstaclesへの登録は呼び出し側の責任で行うこと。
  *   enterDungeon: ゲートを抜けた時に呼ぶ関数(そのステージのFloor1セットアップ)
  */
 function setupStageVillage(stageNo, opts) {
@@ -485,19 +614,8 @@ function setupStageVillage(stageNo, opts) {
       m.position.set(startX, 0, startZ + 1.3 * (i + 1));
     });
 
-    // 村人NPC (背景ストーリーを話す) + 小屋
-    if (typeof spawnVillagerNPC === 'function' && typeof getVillageDialogueLines === 'function') {
-      spawnVillagerNPC(startX - 2.2, startZ - 1.0, getVillageDialogueLines(stageNo));
-    }
-    if (opts.withHouse !== false && typeof buildHouseBuilding === 'function') {
-      const house = buildHouseBuilding();
-      house.scale.set(0.7, 0.7, 0.7);
-      house.position.set(startX - 3.2, 0, startZ - 0.2);
-      house.rotation.y = 0.5;
-      scene.add(house);
-      stageDecorations.push(house);
-      obstacles.push({ x: startX - 3.2, z: startZ - 0.2, r: 1.1 });
-    }
+    // ステージ独自の小物 (2026/08/13 追加: 村人NPC+小屋の自動設置に代わる仕組み)
+    if (typeof opts.decorateFn === 'function') opts.decorateFn(startX, startZ, half);
 
     // ダンジョンへのゲート。くぐる(近づいて「はい」)とそのステージの迷路本編が始まる
     spawnBossGate(0, -(half - 1.5), {
@@ -1467,8 +1585,19 @@ function buildShrineHonden() {
 function setShrineAtmosphere() {
   if (typeof scene === 'undefined') return;
   // 2026/08/11 調整: 暗すぎるとの要望を受け、背景・霧・環境光を全体的に明るめに変更
-  scene.background = new THREE.Color(0x1c1930);
-  scene.fog = new THREE.FogExp2(0x1c1930, 0.032);
+  // 2026/08/13 修正(重大バグ): ここで scene.fog を THREE.Fog から THREE.FogExp2 に
+  // 差し替えていたため、回廊クリア後にワープで元のステージへ戻った際、他の場所の
+  // 復元コードが軒並み「scene.fog.near / scene.fog.far」を書き換える前提(通常のFog)
+  // なのに対し、FogExp2にはその2つのプロパティが存在せず(density依存)、指定しても
+  // 見た目に反映されない。結果、密度0.032の暗い霧が戻ってこず、マップが暗くなった
+  // ままになるバグの原因になっていた。fogのオブジェクト自体は差し替えず、既存の
+  // THREE.Fog のプロパティ(color/near/far)だけを書き換えるように変更し、他の全ての
+  // 復元処理(reloadCurrentStage経由の各ステージ雰囲気関数・resetFieldAtmosphere等)と
+  // 型を揃えて正しく戻せるようにした
+  scene.background.setHex(0x1c1930);
+  scene.fog.color.setHex(0x1c1930);
+  scene.fog.near = 6;
+  scene.fog.far  = 22;
   if (typeof wallMat !== 'undefined')      wallMat.color.setHex(0x2b2b3d);
   if (typeof mazeFloorMat !== 'undefined') mazeFloorMat.color.setHex(0x1e1e2a);
   if (typeof hemi !== 'undefined') hemi.intensity = 0.5;

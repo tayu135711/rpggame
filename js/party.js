@@ -301,6 +301,50 @@ _iconScene.add(_iconSun);
 const _iconCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
 
 /**
+ * 【2026/08/13 追加】会話ウィンドウの顔アイコン用。fighter(捕獲対象)に紐づかない
+ * 任意のモデル(村人NPC・タケオ・スイートポテト等)も同じレンダリングパイプラインで
+ * サムネイル化できるよう、cacheKeyで結果を使い回す汎用版。
+ * @param {string} cacheKey - 同じ見た目なら同じキーを渡すことでキャッシュを効かせる
+ * @param {function} buildModelFn - 呼ぶと THREE.Group 等のモデルを返す関数
+ * @returns {string} dataURL
+ */
+const _portraitIconCache = {};
+function getPortraitIconUrl(cacheKey, buildModelFn) {
+  if (_portraitIconCache[cacheKey]) return _portraitIconCache[cacheKey];
+  if (typeof buildModelFn !== 'function') return null;
+
+  const model = buildModelFn();
+  if (!model) return null;
+  _iconScene.add(model);
+
+  const box    = new THREE.Box3().setFromObject(model);
+  const size   = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const radius = Math.max(size.x, size.y, size.z, 0.4) * 0.7;
+
+  _iconCamera.position.set(center.x, center.y + size.y * 0.08, center.z + radius * 2.3);
+  _iconCamera.lookAt(center.x, center.y, center.z);
+  _iconCamera.updateProjectionMatrix();
+
+  _iconRenderer.setClearColor(0x000000, 0);
+  _iconRenderer.clear();
+  _iconRenderer.render(_iconScene, _iconCamera);
+  const url = _iconCanvas.toDataURL('image/png');
+  _portraitIconCache[cacheKey] = url;
+
+  _iconScene.remove(model);
+  model.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    }
+  });
+
+  return url;
+}
+window.getPortraitIconUrl = getPortraitIconUrl;
+
+/**
  * fighter (TRAINER または party の要素) の顔アイコン画像(dataURL)を返す。
  * @param {object} fighter
  * @returns {string} dataURL

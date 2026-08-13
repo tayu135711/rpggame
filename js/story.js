@@ -42,9 +42,56 @@ let dialogueSpeechUtterance = null;
 const dialogueBoxEl  = document.getElementById('dialogue-box');
 const dialogueNameEl = document.getElementById('dialogue-name');
 const dialogueTextEl = document.getElementById('dialogue-text');
+const dialoguePortraitEl = document.getElementById('dialogue-portrait');
+const dialogueNameRowEl  = document.getElementById('dialogue-name-row');
 
 function isProtagonistSpeaker(speaker) {
   return ['あなた', '主人公', 'あなた（主人公）'].includes(speaker);
+}
+
+/**
+ * 【2026/08/13 追加】誰が喋っているか一目でわかるよう、会話ウィンドウの名前の横に
+ * そのキャラの顔アイコンを出す。ENEMY_TYPESに載っているモンスター(ボスキャラ)は
+ * 実際の3Dモデルからサムネイルを生成し、それ以外の主要NPC(タケオ/スイートポテト)は
+ * 専用モデルから、村の名もなきNPC(村の老人・パン屋のおじいさん等、実体はどれも
+ * 同じ buildVillagerNPC() 共通モデル)は共通の村人アイコンにフォールバックする。
+ * 「システム」「そこ知れぬ飢え」「？？？」等、姿の無い/明かされていない話者には
+ * 何も出さず、従来通り名前のみ表示する。
+ */
+function getDialoguePortraitUrl(speaker) {
+  if (!speaker) return null;
+  if (typeof getPortraitIconUrl !== 'function') return null;
+
+  if (isProtagonistSpeaker(speaker)) {
+    return getPortraitIconUrl('trainer', () =>
+      buildTrainerModel({ clothed: !!(TRAINER.equips && TRAINER.equips['服']) }));
+  }
+
+  if (speaker === 'タケオ' && typeof buildTakeoNPC === 'function') {
+    return getPortraitIconUrl('takeo', buildTakeoNPC);
+  }
+  if (speaker === 'スイートポテト' && typeof buildSweetPotatoNPC === 'function') {
+    return getPortraitIconUrl('sweetpotato', buildSweetPotatoNPC);
+  }
+
+  if (typeof ENEMY_TYPES !== 'undefined') {
+    const type = ENEMY_TYPES.find(t => t.name === speaker);
+    if (type && typeof type.build === 'function') {
+      return getPortraitIconUrl('enemy:' + speaker, () => type.build({ ally: true }));
+    }
+  }
+
+  // 名もなき村人NPC群(村の老人・パン屋のおじいさん・南国のおばあ等)は
+  // 実体がすべて同じモデルなので、共通の村人アイコンにフォールバックする
+  const genericVillagers = [
+    '村の老人', 'パン屋のおじいさん', '南国のおばあ', '年老いた漁師',
+    '港のおかみさん', '炭焼き職人', 'わがし屋の女将', '先代の修行者',
+  ];
+  if (genericVillagers.includes(speaker) && typeof buildVillagerNPC === 'function') {
+    return getPortraitIconUrl('villager', buildVillagerNPC);
+  }
+
+  return null; // システム/そこ知れぬ飢え/？？？ 等は姿を出さない
 }
 
 function getDialogueTypingDelay(char, prevChar) {
@@ -180,6 +227,18 @@ function advanceDialogue() {
     dialogueNameEl.textContent = speaker;
     dialogueNameEl.style.display = speaker ? 'block' : 'none';
   }
+  if (dialoguePortraitEl && dialogueNameRowEl) {
+    let portraitUrl = null;
+    try { portraitUrl = getDialoguePortraitUrl(speaker); }
+    catch (e) { portraitUrl = null; } // モデル生成に失敗しても会話自体は止めない
+    if (portraitUrl) {
+      dialoguePortraitEl.src = portraitUrl;
+      dialoguePortraitEl.style.display = 'block';
+    } else {
+      dialoguePortraitEl.style.display = 'none';
+    }
+    dialogueNameRowEl.style.display = speaker ? 'flex' : 'none';
+  }
   renderDialogueLineText(text, speaker);
   if (typeof SFX !== 'undefined') SFX.cursor();
 }
@@ -215,32 +274,63 @@ function showDialogueOnce(flagKey, lines, onComplete) {
    ストーリーテキスト本体 (たたき台。ステージ3以降は同じ形式で追記していく)
 --------------------------------------------------------- */
 const STORY = {
+  // 2026/08/13 全面改訂: タケオが最初から一時的に同行し、ステージ1クリア後に離脱する構成に変更。
   opening: [
-    { name: 'あなた', text: '……ここは、どこだろう……。' },
-    { name: 'あなた', text: '波に さらわれ、海の上を ただよっていたはずなのに……浜辺に ひきずり上げられている。' },
-    { name: 'あなた', text: '頭が くらくらする……。海の匂いが、まだ 体に しみている……。' },
-    { name: 'あなた', text: 'おなかが すいた……なにか 食べるものは ないだろうか……。' },
-    { name: 'あなた', text: '……甘い香りが、風に乗って ただよってくる。' },
-    { name: '？？？', text: '……ようこそ。おかしの島へ。' },
-    { name: 'あなた', text: '……誰だ……？' },
-    { name: 'あなた', text: 'でも、今は その香りのほうが ずっと 気になる……。' },
-    { name: 'あなた', text: 'こうして、あなたの「おかしの島」でのぼうけんが はじまる。' },
+    { name: 'あなた', text: 'いてて……。' },
+    { name: '？？？', text: 'おぉ？ なんだなんだ？' },
+    { name: 'あなた', text: 'ここは どこ……？ ぼくは……だれ……？' },
+    { name: '？？？', text: 'ここは おかしな島だが……まぁ よくこんな辺鄙な場所に来たな〜。まぁ ゆっくりしてな。' },
+    'こうして、あなたの「おかしな島」でのぼうけんが はじまる。',
   ],
 
+  /** 記憶がないまま船に向かおうとした時に割りこむ引き止め (2026/08/13 追加) */
+  takeoBoatBlock: [
+    { name: 'あなた', text: '待って！ まだ あのおじさんに 話を聞いてないよ。まずは あの人の話を 聞こう！' },
+  ],
+
+  // 2026/08/13 追加: ステージ1 1階/2階に入った直後の「甘い匂い」会話
+  stage1FloorOneSmell: [
+    { name: 'あなた', text: 'わあ、この洞窟、甘い香りがする！ 奥でスイーツパーティでもしているのかな？' },
+    { name: 'あなた', text: 'おいしそうな香りだな〜。くんくん……あれ？ なにしにきたんだっけ？' },
+    { name: 'タケオ', text: 'めしを さがしにきたんだろ！ しっかりしろ！' },
+    { name: 'あなた', text: 'あ、そうだった！ 船に乗せる食べ物を 探すんだった！' },
+    { name: 'タケオ', text: 'そうだ！ ……でも 確かに、奥から めちゃくちゃ甘くて おいしそうな匂いがするな。あの匂いの正体を 確かめに行こうぜ！' },
+  ],
+  stage1FloorTwoSmell: [
+    { name: 'あなた', text: 'くんくん！ いい香り、甘い匂いがしてくるよ！' },
+    { name: 'タケオ', text: 'お、おお……！ ほんとだ、鼻が曲がりそうなくらい 甘ぇ匂いがするな！' },
+    { name: 'あなた', text: 'ケーキかな？ ドーナツかな？ おなか すいてきちゃったな〜！' },
+    { name: 'タケオ', text: 'おいおい、よだれ垂れてるぞ！ ……よし、匂いのする方に 気をつけながら 進んでみようぜ。どんな甘いやつが 潜んでるか 楽しみだな！' },
+  ],
+
+  // 2026/08/13 全面改訂: ボス部屋に着くと自動でケーキに駆け寄り→踏みつぶされる、の一幕を挟んでから本編の会話へ
   stage1BossIntro: [
-    { name: 'ホールケーキ王', text: 'この島に まよいこんだ よそ者よ。' },
-    { name: 'ホールケーキ王', text: 'わが島の あまさを うばいに来たのか。' },
-    { name: 'あなた', text: 'ちがう……ただ、おなかが すいてただけだよ。' },
-    { name: 'ホールケーキ王', text: 'たわごとを……もう 話は終わりだ！' },
-    'ホールケーキ王の目には、怒りと— わずかな怯えが うかんでいた。',
+    'ボスの間に たどりつくと、大きなお宝が目に入った。',
+    { name: 'あなた', text: 'わーーーーい！ 巨大なケーキだ！' },
+    '(あなたは 迷わず ケーキへと 走りだした)',
+    { name: 'ホールケーキ王', text: '誰だ、余の眠りを妨げる奴はー！' },
+    { name: 'あなた', text: 'ぎゃん！' },
+    '(あなたは ホールケーキ王に 踏みつぶされた)',
+    { name: 'タケオ', text: 'おい！！ 大丈夫か！？' },
+    { name: 'ホールケーキ王', text: 'フフフッ♪ 余をただのお菓子だと思って近づいたな？ 甘いのは味だけじゃない、お前たちの考えだー！' },
+    { name: 'あなた', text: 'ふ、踏まれた……。でも 小悪魔みたいで生意気だけど、すっごく美味しそう……！' },
+    { name: 'タケオ', text: '気をつけろ！ あいつをやっつけて、船に乗せる ごちそうを 手に入れるぞ！' },
   ],
   stage1BossVictory: [
-    { name: 'ホールケーキ王', text: '……くっ。まさか この我が……' },
-    { name: 'ホールケーキ王', text: '待て……お前に 伝えねばならぬ ことがある。' },
-    { name: 'ホールケーキ王', text: 'この島の「あまみ」が…… どこかへ 吸い取られておるのだ……' },
+    { name: 'ホールケーキ王', text: '……くっ。まさか この余が……' },
+    { name: 'ホールケーキ王', text: '待て……お前に 伝えねばならぬ ことがある。この島の「あまみ」が…… どこかへ 吸い取られておるのだ……' },
     { name: 'あなた', text: '吸い取られてる……？ 誰かに？' },
     { name: 'ホールケーキ王', text: '……分からぬ。だが 深い海の底から、そんな 気配がする。' },
     'ホールケーキ王は それ以上語らず、静かに座りこんだ。',
+    'こうして、船に乗せる食料と、ボスからの手がかりを手に入れ、あなたたちは 島へ戻った。',
+    { name: 'あなた', text: 'ふぅ〜！ 無事に島に戻ってきたね！ 船に食料もたくさん積めたぞ〜！' },
+    { name: 'タケオ', text: 'おう！ 洞窟のデカいケーキも食えたし、宝箱もゲットできたし、大成功だったな！' },
+    { name: 'あなた', text: 'タケオさん、一緒についてきてくれてありがとう！ すっごく心強かったよ！' },
+    { name: 'タケオ', text: 'ヘヘッ、礼には及ばねぇよ。ガッツもあるし、戦い方も バッチリ覚えたみたいだな。' },
+    { name: 'タケオ', text: '……よし！ これだけの食料と腕前があれば、あとは お前ひとりで 大丈夫だな。' },
+    { name: 'あなた', text: 'ええっ！？ タケオさんは 一緒に行かないの！？' },
+    { name: 'タケオ', text: '俺は この島が 気楽で気に入ってんだよ。それに、世界を見るのは お前自身の 冒険だろ？ 記憶を探す旅、気をつけて行ってこいよ！' },
+    { name: 'あなた', text: 'タケオさん……うん！ ぼく、頑張って 自分の記憶を探してくるよ！ 本当にありがとう！' },
   ],
 
   stage2BossIntro: [
@@ -372,11 +462,20 @@ const STORY = {
      見た目は気のいい漁師のおじさんだが、将来ボスになる予定なので
      ヒントの端々に「何か知っていそうな」含みを少しずつ混ぜてある。
   ------------------------------------------------------- */
+  // 2026/08/13 全面改訂: オープニングの「？？？」と初対面する場面。船が出せない理由と、
+  // ステージ1限定でタケオが一時的に同行することを、ここでまとめて説明する。
   takeoFirstMeeting: [
-    { name: 'タケオ', text: 'おお、めずらしい顔だな。難破船の生き残りか？' },
-    { name: 'タケオ', text: 'わしはタケオ。この島で長いこと漁をしとる者だ。' },
-    { name: 'タケオ', text: 'ここらのモンスターは 見た目に反して 気性が荒い。気をつけるんだぞ。' },
-    { name: 'タケオ', text: '困ったことがあれば、いつでも ここに来るといい。' },
+    { name: '？？？', text: 'そういえば あんたに 自己紹介してなかったな。おれは タケオ！' },
+    { name: 'あなた', text: 'はじめまして！ ぼくは……えっと……名前、思い出せないや。' },
+    { name: 'タケオ', text: 'ま、いいさ。……で、さっき 船に行こうとしてただろ？ あの船は ちゃんと動くんだが……いま 出発するのは ムリだ！' },
+    { name: 'あなた', text: 'えっ！？ 動くのに、どうしてですか？' },
+    { name: 'タケオ', text: 'この島、食べ物がぜんぜん無いんだよ！ 腹がへっては 戦ができぬ、ってな。' },
+    { name: 'あなた', text: 'そ、それは大変だ……！' },
+    { name: 'タケオ', text: '……ただ、記憶のない お前を 一人でいかせるのは 心配だな。' },
+    { name: 'タケオ', text: 'よし！ 最初は 俺もついていこう！' },
+    { name: 'あなた', text: '本当ですか！？' },
+    { name: 'タケオ', text: 'おう！ 大丈夫だ！ 食べ物を つかまえて仲間にもできるからな！' },
+    { name: 'タケオ', text: 'まずは そこらの森か海で、食べ物になる生き物を つかまえてみようぜ！' },
   ],
   takeoHintsEarly: [
     [{ name: 'タケオ', text: 'ケーキのしまの奥に、なにやら気の立った主(ぬし)がおるらしいのう。' }],

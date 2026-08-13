@@ -10,6 +10,15 @@ const CELL           = 5;
 const WALL_HEIGHT    = 3.2;
 const WALL_THICKNESS = 0.5;
 
+/**
+ * 迷路の「ブレイド化」確率 (2026/08/13 追加)。
+ * generateMaze()の再帰バックトラッカーは行き止まりだらけの一本道ツリーになるため、
+ * 全ステージが同じ手触りに感じられていた問題への対策。
+ * 各行き止まりセルについてこの確率で追加の壁を1枚壊し、ループ(周回可能な経路)を作る。
+ * 0なら従来通りの一本道迷路、1に近いほど開けた迷路になる。braidMaze()参照。
+ */
+const MAZE_BRAID_CHANCE = 0.18;
+
 /* ---- プレイヤー / フィールド ---- */
 const PLAYER_SPEED   = 6.5;
 const ENCOUNTER_DIST = 1.6;
@@ -42,6 +51,15 @@ const GACHA_COST_PREMIUM_EQUIP = 3;   // ダイヤ消費(プレミアムそう�
    宝箱ドロップから「ステージ初回クリア時に1個だけ」に変更(unlockNextStageAndSaveで付与)
 --------------------------------------------------------- */
 const DIAMOND_SHOP_UNLOCK_STAGE   = 4;    // ステージ4クリアで解放(イカ商人が現れる、というストーリー上の理由付け)
+
+/**
+ * 食材合成屋の解放条件・コスト (2026/08/13 追加)
+ * 島の「ガチャの建物」に誰も入れなかった問題への対応として新設。
+ * 手持ちの仲間2体を掛け合わせて、ランダムな新しい仲間1体を生み出すミニゲーム。
+ * 「ステージ後半くらいに登場させたい」との方針で、9ステージ中7(焼肉のしま)クリアを解放条件にした。
+ */
+const FUSION_SHOP_UNLOCK_STAGE = 7;   // このステージをクリアすると解放
+const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
 const DIAMOND_CATCH_INSURANCE_PRICE  = 2; // 「もういっかい!」(捕獲保険)の価格(ダイヤ)
 const GACHA_COST_EQUIP         = 300; // コイン消費(通常そうびガチャ) 2026/08/04修正: 30→300(星3以上確定に変更したためコストを引き上げ)
 /** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
@@ -208,17 +226,20 @@ const ELEMENT_SKILLS = {
   // 2026/08/03 修正: 「全体攻撃を持つキャラもほしい」という要望を受け、だいばくはつを
   // 全体攻撃(aoe)にした。全員に当たる分、単体特化だった頃よりdmgMultは少し抑えている
   // 2026/08/12 追加: desc = とくぎ選択パネルに表示する効果説明(初見でも何をする技か分かるように)
-  fire:   { name: 'だいばくはつ',   dmgMult: 1.15, aoe: true, mpCost: 28,
+  // 2026/08/13 調整: 「特技消費量を減らしてほしい」との要望を受け、mpCostを全体的に引き下げ。
+  // 従来はMP最大30に対しコストが22〜30と、回復地点を経ないと実質1回しか使えなかったため、
+  // 最大MP1本で2回前後は使える水準(おおむね40〜45%減)に調整した
+  fire:   { name: 'だいばくはつ',   dmgMult: 1.15, aoe: true, mpCost: 16,
             desc: 'てきぜんいんに ばくはつこうげき！ ふつうこうげきより 強い' },
-  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 22,
+  water:  { name: 'いやしのしずく', dmgMult: 1.0, healPct: 0.18, mpCost: 12,
             desc: 'こうげきしながら みかたぜんいんのHPを 少し回復する' },
-  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 24,
+  nature: { name: 'からみつくツタ', dmgMult: 1.1, bindTarget: true, mpCost: 13,
             desc: 'こうげきしつつ、てきを 1ターン うごけなくする' },
-  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 24,
+  dark:   { name: 'のろいのことば', dmgMult: 1.1, atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 13,
             desc: 'こうげきしつつ、てきの こうげき力を 2ターン下げる' },
   // 2026/08/03 修正: 「特技で復活できるキャラもほしい」という要望を受け、
   // せいなるひかりに復活効果(revivePct)を追加。倒れている仲間がいれば最優先で復活させる
-  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, revivePct: 0.5, mpCost: 30,
+  light:  { name: 'せいなるひかり', dmgMult: 1.3, cleanseSelf: true, revivePct: 0.5, mpCost: 18,
             desc: '強力なこうげき。たおれた みかたがいれば HP半分で復活させる' },
 };
 
@@ -477,6 +498,20 @@ const EQUIP_STAT_BY_RARITY = {
   3: { hp:  7, atk: 3 },
   4: { hp: 12, atk: 5 },
   5: { hp: 20, atk: 8 },
+};
+
+/**
+ * レア度別 装備の売却価格(コイン) (2026/08/13 追加)
+ * どうぐやの「売却する」タブで使用。ガチャで再び引き直すより明確に割安になるよう、
+ * GACHA_COST_EQUIP(星3以上確定300コイン)より十分低く設定し、
+ * 「ガチャ→即売却」を繰り返して稼ぐ抜け道にならないようにしている。
+ */
+const EQUIP_SELL_PRICE_BY_RARITY = {
+  1: 8,
+  2: 15,
+  3: 30,
+  4: 60,
+  5: 120,
 };
 
 /* =========================================================

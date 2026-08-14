@@ -981,6 +981,15 @@ function buildEnemyActions() {
 async function performEnemyAction(e) {
   if (!battleState || e.hp <= 0) return;
 
+  // 2026/08/15 追加: 必殺技「おにぎりシャイニングバード」に耐えられた反動で、
+  // 1ターン動けなくなる(stunOnSurvive)。ボスの通常攻撃・必殺技どちらも封じる
+  if (e.stunTurns > 0) {
+    e.stunTurns--;
+    log(`${e.type.name} は ひっさつわざの はんどうで うごけない！`);
+    await wait(500);
+    return;
+  }
+
   // 束縛されていたら反撃できない (からみつくツタ の効果)
   if (e.bound) {
     e.bound = false;
@@ -1127,6 +1136,17 @@ async function performBossUltimate(e) {
   battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
 
   const moveName = e.type.moveName || `${e.type.name}の とくぎ`;
+  const isOnigiriUltimate = e.type.ultimateEffect === 'onigiriRain';
+
+  // 2026/08/15 追加: おにぎりロード専用の「ためる→解放」演出。
+  // 他のボスの必殺技バナーより前に、専用のセリフをひと呼吸おいて挟む。
+  if (isOnigiriUltimate) {
+    log(`<span style="color:var(--red);">${e.type.name}は ちからを ためている……</span>`);
+    await wait(700);
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    log(`<span style="color:var(--red);">ちからを かいほうした！</span>`);
+  }
+
   log(`<span style="color:var(--red);">${e.type.name}の 「${moveName}」！</span>`);
   showSkillBanner(moveName, e.type.element);
   triggerSkillBurst(e.type.element);
@@ -1140,10 +1160,15 @@ async function performBossUltimate(e) {
   await wait(250); // クローズアップからワイドへのカット替わりを一拍見せる
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
-  triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type.element });
+  // 2026/08/14 追加: ボスごとに専用武器(剣・ハサミ・つち等)を召喚して振るう演出。
+  // e.type.ultimateMotion が無い(=未設定の)ボスは従来通りのしかかり(bodyslam)のまま
+  const ultimateMotion = e.type.ultimateMotion;
+  const bodyMotionType = ultimateMotion ? ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam';
+  triggerAttackMotion(mesh, { x: 0, z: 1 }, bodyMotionType, { element: e.type.element });
+  if (ultimateMotion) spawnUltimateWeaponFX(mesh, ultimateMotion, { x: 0, z: 1 });
   battleActionVariant = 'wide'; // triggerAttackMotion内で'close'に戻されるため、ワイドに固定し直す
 
-  await wait(650); // のしかかりモーションの着地(衝撃波)タイミングに合わせて一拍おく
+  await wait(650); // 武器がヒットする瞬間(のしかかりの場合は着地の衝撃波)のタイミングに合わせて一拍おく
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   let totalDmg = 0;
@@ -1153,6 +1178,20 @@ async function performBossUltimate(e) {
 
     let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.9 + Math.random() * 0.3)));
     if (e.atkDebuffTurns > 0) dmg = Math.round(dmg * e.atkDebuffMult);
+
+    // 2026/08/14 追加: ボスごとの必殺技効果(会心の一撃)。ultimateEffect:'crit'を持つボスだけ抽選する
+    let isCrit = false;
+    if (e.type.ultimateEffect === 'crit' && Math.random() < (e.type.critChance || 0.4)) {
+      isCrit = true;
+      dmg = Math.round(dmg * (e.type.critMult || 1.7));
+    }
+
+    // 2026/08/15 追加: おにぎりロード専用「おにぎりシャイニングバード」。かなりのダメージ倍率+
+    // 上から降り注ぐおにぎりの専用FXを、通常のヒット演出に重ねて出す
+    if (isOnigiriUltimate) {
+      dmg = Math.round(dmg * (e.type.ultimateDmgMult || 1.7));
+      if (typeof spawnOnigiriRainFX === 'function') spawnOnigiriRainFX(targetModel);
+    }
 
     let defended = false;
     if (target.defending) {
@@ -1172,12 +1211,45 @@ async function performBossUltimate(e) {
 
     target.hp = Math.max(0, target.hp - dmg);
     totalDmg += dmg;
+    if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.name}に 大ダメージ！</span>`);
     if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
     if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
     triggerHitReaction(targetModel, { element: e.type.element, big: true });
-    showDamagePopup(dmg, true, false, 'ally');
+    showDamagePopup(dmg, true, false, 'ally', isCrit);
     if (target.hp <= 0) log(`${target.name} は たおれた！`);
     await wait(70); // 衝撃波がパーティ全員を順に飲み込んでいくように、ごく短い間を置く
+  }
+
+  // 2026/08/14 追加、2026/08/15 拡張: ボスごとの必殺技デバフ効果。
+  // ultimateEffect の種類に応じて、パーティ全体にかかる弱体化を出し分ける
+  //   'debuff'  : こうげきりょくダウン(既存)
+  //   'defDown' : ぼうぎょダウン(被ダメージが増える)
+  //   'spdDown' : すばやさダウン(行動順が遅くなる)
+  const survivors = targets.filter(t => t.hp > 0);
+  if (e.type.ultimateEffect === 'debuff') {
+    survivors.forEach(t => {
+      t.atkDebuffMult  = e.type.debuffAtkMult || 0.7;
+      t.atkDebuffTurns = e.type.debuffTurns || 2;
+    });
+    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの こうげきりょくが さがった！</span>`);
+  } else if (e.type.ultimateEffect === 'defDown') {
+    survivors.forEach(t => {
+      t.defBuffMult  = e.type.debuffDefMult || 1.4; // 1より大きい=被ダメージ増加
+      t.defBuffTurns = e.type.debuffTurns || 2;
+    });
+    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの ぼうぎょりょくが さがった！</span>`);
+  } else if (e.type.ultimateEffect === 'spdDown') {
+    survivors.forEach(t => {
+      t.spdBuffMult  = e.type.debuffSpdMult || 0.6; // 1より小さい=行動が遅くなる
+      t.spdBuffTurns = e.type.debuffTurns || 2;
+    });
+    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの すばやさが さがった！</span>`);
+  } else if (isOnigiriUltimate && e.type.stunOnSurvive) {
+    // 2026/08/15 追加: 必殺技に耐えられると、驚いて1ターン動けなくなる
+    if (survivors.length > 0) {
+      log(`<span style="color:var(--gold);">${e.type.name}「おれの ひっさつわざを たえるだと!!？？」</span>`);
+      e.stunTurns = (e.stunTurns || 0) + 1;
+    }
   }
 
   updateAllyHpList();

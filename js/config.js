@@ -33,7 +33,10 @@ const FLEE_PUSHBACK_DIST   = 3.5;  // にげる成功時、その敵をプレイ
 let   encounterGraceUntil  = 0;    // performance.now()がこの値を超えるまでエンカウント無効
 
 /* ---- 島 ---- */
-const ISLAND_RADIUS       = 11.0;
+// 2026/08/15 修正: 「島が広すぎる」との要望を受けて11.0→8.5に縮小。
+// 建物の最遠距離(ダイヤショップ-6.6/どうぐや・宿-7.0)より外側の余白は保ったまま、
+// 何もない移動距離だけを詰めている(釣り桟橋はisOnFishingDock()で別途許可されるため影響なし)。
+const ISLAND_RADIUS       = 8.5;
 const ISLAND_PLAYER_SPEED = 5.0;
 
 /* ---- パーティ ---- */

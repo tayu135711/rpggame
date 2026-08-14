@@ -1377,12 +1377,15 @@ function updateMazeFishingGate() {
     }
   }
 
-  if (!near || !justPressed) return;
-
+  // 2026/08/15 修正(重要バグ): 島の桟橋と同じ原因で、あわせ待ち(bite)中は
+  // near判定より先にZキーを処理する(モーダルが出ている間は位置に関係なく反応させる)
   if (mazeFishingState === 'bite') {
-    if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
+    if (justPressed && typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
     return;
   }
+
+  if (!near || !justPressed) return;
+
   if (mazeFishingState === 'idle') {
     if (performance.now() < mazeFishingCooldownUntil) return;
     requestStartMazeFishing();
@@ -1421,6 +1424,10 @@ function startMazeFishing() {
   const rod = FISHING_ROD_TIERS[fishingRodTier];
   mazeFishingState = 'waiting';
   showToast('つりざおを なげた……');
+  // 2026/08/15 追加: 竿を投げる見た目の演出(島の桟橋と同じ共通関数を流用)
+  if (mazeFishingGate && mazeFishingGate.marker && typeof animateFishingCastArc === 'function') {
+    animateFishingCastArc(mazeFishingGate.marker, player.position.x, player.position.z, mazeFishingGate.x, mazeFishingGate.z);
+  }
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
   setTimeout(() => {
     if (mazeFishingState !== 'waiting') return; // 途中でリセットされていたら何もしない

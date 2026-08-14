@@ -196,6 +196,11 @@ function setupStage3Floor1() {
       );
     }
   });
+
+  // 2026/08/14 追加: フルーツパーラーのしま 1階に入って最初の一幕
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage3FloorOneMood) {
+    setTimeout(() => showDialogueOnce('seenStage3FloorOneMood', STORY.stage3FloorOneMood), 400);
+  }
 }
 
 /** ステージ3・2階 (奥に固定の宝箱と、マスクメロン将軍への本当のボスゲート) */
@@ -301,5 +306,10 @@ function setupStage3Floor2() {
       );
     }
   });
+
+  // 2026/08/14 追加: フルーツパーラーのしま 2階に入って最初の一幕
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage3FloorTwoMood) {
+    setTimeout(() => showDialogueOnce('seenStage3FloorTwoMood', STORY.stage3FloorTwoMood), 400);
+  }
 }
 

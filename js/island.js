@@ -460,6 +460,31 @@ function isOnFishingDock(x, z) {
   ) <= 0.9;
 }
 
+/**
+ * 釣り竿を投げるアニメーション (2026/08/15 追加)。
+ * 「投げるところが見た目でわからない」との要望を受け、ウキ(マーカー)が
+ * プレイヤー側から釣りポイントへ放物線を描いて飛んでいくようすを表現する。
+ * 見た目だけの演出で、待ち時間やあたり判定などのゲームロジックには影響しない。
+ * 島の桟橋・迷路内の釣りゲート(ステージ6・7)の両方から共通で呼び出せる。
+ */
+function animateFishingCastArc(marker, fromX, fromZ, toX, toZ, durationMs = 550) {
+  if (!marker) return;
+  const baseY = marker.position.y;
+  const start = performance.now();
+  (function step() {
+    const t = Math.min(1, (performance.now() - start) / durationMs);
+    const ease = 1 - (1 - t) * (1 - t); // ease-out
+    marker.position.x = fromX + (toX - fromX) * ease;
+    marker.position.z = fromZ + (toZ - fromZ) * ease;
+    marker.position.y = baseY + Math.sin(Math.PI * t) * 0.9; // 山なりに飛んで着水
+    if (t < 1) {
+      requestAnimationFrame(step);
+    } else {
+      marker.position.set(toX, baseY, toZ);
+    }
+  })();
+}
+
 let fishingIdleTime = 0;
 
 // スマホ操作対応 (2026/08/05 追加): 円形ゲージのポップアップ自体をタップしても
@@ -557,6 +582,8 @@ function startFishing() {
   const rod = FISHING_ROD_TIERS[fishingRodTier];
   fishingState = 'waiting';
   showToast('つりざおを なげた……');
+  // 2026/08/15 追加: 竿を投げる見た目の演出(ウキがプレイヤー側から釣りポイントへ飛ぶ)
+  animateFishingCastArc(fishingSpotMarker, islandPlayer.position.x, islandPlayer.position.z, FISHING_POS.x, FISHING_POS.z);
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin); // アタリが来るまでの時間(ランダム、つりざおの段階で短縮)
   setTimeout(() => {
     if (fishingState !== 'waiting') return; // 途中でリセットされていたら何もしない
@@ -651,12 +678,17 @@ function updateFishingProximity() {
     }
   }
 
-  if (!near || !justPressed) return;
-
+  // 2026/08/15 修正(重要バグ): 「あわせ」待ち中(bite)は円形ゲージのモーダルが
+  // 画面に出ている間、プレイヤーが釣り場から少し離れたり向きが変わったりしただけで
+  // 上のnear判定にひっかかり、Zキーを押しても「あわせ」が反応しなくなっていた。
+  // あわせの間はモーダルが唯一の入力先なので、near判定より先にここで処理してしまう。
   if (fishingState === 'bite') {
-    if (fishingRingCtrl) fishingRingCtrl.press();
+    if (justPressed && fishingRingCtrl) fishingRingCtrl.press();
     return;
   }
+
+  if (!near || !justPressed) return;
+
   if (fishingState === 'idle') {
     if (isAnyIslandConfirmOpen()) return; // 2026/08/11 追加: 他の確認ダイアログと重ねて出さない
     if (performance.now() < fishingCooldownUntil) return;
@@ -1155,7 +1187,10 @@ function closeIslandOverlay() {
   hudEl.style.display       = 'block';
   document.getElementById('stamina-badge').style.display = 'flex';
   const mc2 = document.getElementById('mobile-controls'); if (mc2) mc2.style.removeProperty('display');
-  partyPanelEl.style.display = 'block';
+  // 2026/08/15 修正: 「探索時にパーティ画面が出るのはいらない」との要望を受け、
+  // 迷路探索中は常時表示しないようにした(以前はここで'block'にして毎回開いていた)。
+  // パーティの様子は探索メニュー(explore-menu-buttons)からいつでも確認できる。
+  partyPanelEl.style.display = 'none';
   const exploreMenu2 = document.getElementById('explore-menu-buttons'); if (exploreMenu2) exploreMenu2.style.display = 'flex';
 }
 

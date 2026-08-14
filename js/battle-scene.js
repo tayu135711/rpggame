@@ -374,10 +374,10 @@ const damagePopupContainer = document.getElementById('damage-popup-container');
  * @param {boolean} heal - 回復なら緑色
  * @param {string} side  - 'enemy'|’ally'
  */
-function showDamagePopup(dmg, big = false, heal = false, side = 'enemy') {
+function showDamagePopup(dmg, big = false, heal = false, side = 'enemy', crit = false) {
   if (!damagePopupContainer) return;
   const el = document.createElement('div');
-  el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '');
+  el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '') + (crit ? ' crit' : '');
   // 攻撃側によって左右を分ける
   const x = side === 'enemy'
     ? 35 + Math.random() * 30

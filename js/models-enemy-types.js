@@ -27,7 +27,9 @@ const ENEMY_TYPES = [
   // 仲間にした後だけ同ステージの雑魚と同程度になるよう captureBaseHp を追加。
   // (捕獲時のステータス計算は type.captureBaseHp があればそちらを優先する仕様)
   { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 38, atk: 10, catchMod: 0.7, element: 'nature',
-    fleeResistance: 0.9, bodySlam: true, moveName: 'アースクラッシュ',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'アースクラッシュ', ultimateMotion: 'fist',
+    ultimateEffect: 'debuff', debuffAtkMult: 0.7, debuffTurns: 2,
+    ultimateDesc: '地面ごと ゆるがす だいちの一撃。てき ぜんいんの こうげきりょくを さげる',
     evolvedName: '大樹のぬし',            evolvedBuild: buildMushroomBossEvolved },
   // 2026/07/25 追加: ステージ2(わがしのしま)専用モンスター
   { name: '大福おばけ',     color: 0xfaf3e6, build: buildDaifukuGhost,        baseHp: 50, atk: 9, catchMod: 1.25, element: 'dark',
@@ -40,7 +42,9 @@ const ENEMY_TYPES = [
     fleeResistance: 0.3, moveName: 'だんごスピン',
     evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
   { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 60, atk: 16, catchMod: 0.65, element: 'dark',
-    fleeResistance: 0.88, bodySlam: true, moveName: '漆黒ようかんぎり',
+    fleeResistance: 0.88, bodySlam: true, moveName: '漆黒ようかんぎり', ultimateMotion: 'sword',
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateDesc: '闇に とぎすまされた 一閃。ときおり てきに 会心の一撃を たたきこむ',
     evolvedName: '大将軍羊羹',            evolvedBuild: buildYokanGeneralEvolved },
   // 2026/07/28 追加: ステージ3(フルーツパーラーのしま)専用モンスター
   { name: 'いちごスライム', color: 0xff3f5f, build: buildStrawberrySlime,     baseHp: 65, atk: 12, catchMod: 1.2, element: 'water',
@@ -53,7 +57,9 @@ const ENEMY_TYPES = [
     fleeResistance: 0.4, moveName: 'パープルミスト',
     evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
   { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 65, atk: 19, catchMod: 0.6, element: 'nature',
-    fleeResistance: 0.9, bodySlam: true, moveName: 'あみめディバイド',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'あみめディバイド', ultimateMotion: 'dualblade',
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateDesc: 'あみめもようの 双剣が きらめく。ときおり 急所を とらえ 会心の一撃に',
     evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
   // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
   { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 56, atk: 10, catchMod: 1.15, element: 'water',
@@ -62,7 +68,9 @@ const ENEMY_TYPES = [
   // 2026/08/12 修正: baseHp:880 は前後ステージ(115→140)から見て明らかな入力ミスだったため、
   // 自然に収まる130へ修正(880×BOSS_HP_MULT=24,640という異常なHPになっていた)
   { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 56, atk: 16, catchMod: 0.55, element: 'water',
-    fleeResistance: 0.92, bodySlam: true, moveName: 'ごうもうクラッシュ',
+    fleeResistance: 0.92, bodySlam: true, moveName: 'ごうもうクラッシュ', ultimateMotion: 'pincer',
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateDesc: 'ごうもうの ハサミで てき ぜんいんを はさみこむ。急所をとらえ 会心の一撃になることも',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
   { name: '水しぶきの分身', color: 0x6fd0e8, build: buildWaterEcho, baseHp: 80, atk: 15, catchMod: 1.0, element: 'water',
@@ -87,8 +95,12 @@ const ENEMY_TYPES = [
   { name: 'いくらの大群',   color: 0xff7a2a, build: buildIkuraSwarm,    baseHp: 96, atk: 16, catchMod: 1.15, element: 'nature',
     fleeResistance: 0.34, moveName: 'つぶつぶラッシュ',
     evolvedName: '金いくらの大群',     evolvedBuild: buildIkuraSwarmEvolved },
+  // 2026/08/15 修正: デバフのバリエーションを増やす一環で、とげが「つらぬく」演出に
+  // 合わせて こうげきダウン→ぼうぎょダウン(defDown) に変更
   { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, captureBaseHp: 100, atk: 27, catchMod: 0.5, element: 'water',
-    fleeResistance: 0.9, bodySlam: true, moveName: 'とげとげインパクト',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'とげとげインパクト', ultimateMotion: 'spikes',
+    ultimateEffect: 'defDown', debuffDefMult: 1.4, debuffTurns: 2,
+    ultimateDesc: 'するどい とげの束で つらぬく。てき ぜんいんの ぼうぎょりょくを さげる',
     evolvedName: '深海のうに大王',     evolvedBuild: buildUniKingEvolved },
   // 2026/08/05 追加: ステージ7(焼肉の島)専用モンスター。テーマは「お肉・焼肉」
   { name: 'ハンバーグ小僧',       color: 0x4a2a18, build: buildHambaguKid,    baseHp: 118, atk: 21, catchMod: 1.1, element: 'fire',
@@ -107,7 +119,9 @@ const ENEMY_TYPES = [
     fleeResistance: 0.5, moveName: 'ゆらゆらポン酢',
     evolvedName: '極上しゃぶしゃぶゆらり',   evolvedBuild: buildShabuShabuYurariEvolved },
   { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 113, atk: 30, catchMod: 0.45, element: 'fire',
-    fleeResistance: 0.9, bodySlam: true, moveName: 'ようがんフレア',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'ようがんフレア', ultimateMotion: 'lavasword',
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateDesc: '灼熱の 溶岩の剣を ふるう。ときおり 会心の一撃で てきを こがす',
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
   // 2026/08/06 追加: ステージ8(パン屋さんの島)専用モンスター。テーマは「パン」
   { name: 'くるくるクロワッサン', color: 0xe0a850, build: buildCroissantSwirl, baseHp: 130, atk: 22, catchMod: 1.0, element: 'fire',
@@ -125,8 +139,11 @@ const ENEMY_TYPES = [
   { name: 'プレッツェルの騎士',   color: 0x8a5228, build: buildPretzelKnight, baseHp: 132, atk: 22, catchMod: 0.95, element: 'water',
     fleeResistance: 0.4, moveName: 'ソルティランス',
     evolvedName: '岩塩の聖騎士プレッツェル',     evolvedBuild: buildPretzelKnightEvolved },
+  // 2026/08/15 修正: 「大あくび」の名前どおり、あくびで眠気を誘う→すばやさダウン(spdDown)に変更
   { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, captureBaseHp: 130, atk: 31, catchMod: 0.45, element: 'fire',
-    fleeResistance: 0.9, bodySlam: true, moveName: 'だいばくはつあくび',
+    fleeResistance: 0.9, bodySlam: true, moveName: 'だいばくはつあくび', ultimateMotion: 'breadclub',
+    ultimateEffect: 'spdDown', debuffSpdMult: 0.6, debuffTurns: 2,
+    ultimateDesc: '大きなあくびで 眠気を まき散らす。てき ぜんいんの すばやさを さげる',
     evolvedName: '目覚めのフランスパン将軍',     evolvedBuild: buildYawningBaguetteGeneralEvolved },
   // 2026/08/06 追加: ステージ9(カニロードの城)専用モンスター。ゲート連続のボスラッシュ構成
   { name: 'カニ衛兵隊長・壱', color: 0x3a2848, build: buildCrabGuardOne, baseHp: 220, atk: 28, catchMod: 0.6, element: 'dark',
@@ -139,11 +156,18 @@ const ENEMY_TYPES = [
     fleeResistance: 0.7, moveName: 'ぐんきしんげき',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
   { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 230, atk: 34, catchMod: 0.35, element: 'dark',
-    fleeResistance: 0.95, bodySlam: true, moveName: 'おうごんのハサミ',
+    fleeResistance: 0.95, bodySlam: true, moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateDesc: '黄金の大バサミで てき ぜんいんを 挟みこむ。急所を狙い 会心の一撃になることも',
     evolvedName: '真紅のカニロード',       evolvedBuild: buildCrabLordEvolved },
   // 2026/08/12 追加: ステージ11(？？？)専用。真の最終ボス。
   // baseHp/atkはここでは仮値(spawnStage11Boss側でSTAGE11_BOSS_HP/ATKに上書きされる)
+  // 2026/08/15 修正: 必殺技を「おにぎりシャイニングバード」に強化。ちからをためて解放し、
+  // 頭上から おにぎりの雨を降らせる特大ダメージ技。耐えたパーティは動揺したロードが
+  // 1ターン動けなくなる(stunOnSurvive)。ultimateEffect:'onigiriRain'は performBossUltimate() 側で専用処理。
   { name: 'おにぎりロード', color: 0xfdf8ec, build: buildOnigiriLord, baseHp: 50, atk: 10, catchMod: 0.3, element: 'dark',
-    fleeResistance: 0.97, bodySlam: true, moveName: 'だいしゃもじの一撃',
+    fleeResistance: 0.97, bodySlam: true, moveName: 'おにぎりシャイニングバード', ultimateMotion: 'paddle',
+    ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.7, stunOnSurvive: true,
+    ultimateDesc: '武器を高々とかかげ、力を解放して 無数のおにぎりを 降らせる。耐えられると、動揺して 1ターン うごけなくなる',
     evolvedName: '黄金おにぎりロード',     evolvedBuild: buildOnigiriLordEvolved },
 ];

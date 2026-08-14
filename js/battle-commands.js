@@ -202,7 +202,7 @@ function getFighterSkillInfo(fighter) {
   if (isCapturedBoss) {
     return {
       name: fighter.typeRef.moveName || `${fighter.name}の とくぎ`,
-      desc: `てき ぜんいんに、野生時と おなじ 必殺の 全体こうげき！`,
+      desc: fighter.typeRef.ultimateDesc || `てき ぜんいんに、野生時と おなじ 必殺の 全体こうげき！`,
       mpCost: (baseSkill && baseSkill.mpCost) || 12,
     };
   }
@@ -459,12 +459,17 @@ async function executeBossUltimateSkill(fighter) {
   await wait(250);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
-  triggerAttackMotion(model, { x: 0, z: -1 }, 'bodyslam', { element: fighter.element });
+  // 2026/08/14 追加: 野生時と同じ専用武器モーションを、仲間側からも再現する
+  const ultimateMotion = fighter.typeRef && fighter.typeRef.ultimateMotion;
+  const bodyMotionType = ultimateMotion ? ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam';
+  triggerAttackMotion(model, { x: 0, z: -1 }, bodyMotionType, { element: fighter.element });
+  if (ultimateMotion) spawnUltimateWeaponFX(model, ultimateMotion, { x: 0, z: -1 });
   battleActionVariant = 'wide'; // triggerAttackMotion内で'close'に戻されるため、ワイドに固定し直す
 
-  await wait(650); // のしかかりモーションの着地(衝撃波)タイミングに合わせて一拍おく
+  await wait(650); // 武器がヒットする瞬間(のしかかりの場合は着地の衝撃波)のタイミングに合わせて一拍おく
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
+  const typeRef = fighter.typeRef || {};
   const targets = battleState.enemies.filter(en => en.hp > 0);
   let totalDmg = 0;
   for (const target of targets) {
@@ -474,13 +479,32 @@ async function executeBossUltimateSkill(fighter) {
     if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult);
     if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
 
+    // 2026/08/14 追加: 野生時と同じ必殺技効果(会心の一撃)を、仲間側からも再現する
+    let isCrit = false;
+    if (typeRef.ultimateEffect === 'crit' && Math.random() < (typeRef.critChance || 0.4)) {
+      isCrit = true;
+      dmg = Math.round(dmg * (typeRef.critMult || 1.7));
+    }
+
     target.hp -= dmg;
     totalDmg += dmg;
+    if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.type.name}に 大ダメージ！</span>`);
     triggerHitReaction(enemyMeshFor(target), { big: true });
     spawnElementEffect(enemyMeshFor(target), fighter.element, { skill: true });
-    showDamagePopup(dmg, true, false, 'enemy');
+    showDamagePopup(dmg, true, false, 'enemy', isCrit);
     await wait(70); // 衝撃波が敵全員を順に飲み込んでいくように、ごく短い間を置く
   }
+
+  // 2026/08/14 追加: 野生時と同じ必殺技効果(攻撃力ダウン)を、仲間側からも再現する
+  if (typeRef.ultimateEffect === 'debuff') {
+    const survivors = targets.filter(t => t.hp > 0);
+    survivors.forEach(t => {
+      t.atkDebuffMult  = typeRef.debuffAtkMult || 0.7;
+      t.atkDebuffTurns = typeRef.debuffTurns || 2;
+    });
+    if (survivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの こうげきりょくが さがった！</span>`);
+  }
+
   updateHpBar();
   log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
 

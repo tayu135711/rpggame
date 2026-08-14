@@ -80,6 +80,23 @@ function setupStage7Floor1() {
 
     // (2026/08/13: 村人NPC・小屋は廃止。このステージの村エリアには何も置かない方針)
 
+    // 釣りゲート (2026/08/15 追加): ステージ6と同じ仕組みを流用し、スタート地点(0,0)の
+    // 開いている出口をすべて塞ぐ形で釣り場+関門を設置する。魚を釣るまでこの先へ進めない。
+    // (スイートポテトがステージ6→7の解放時に「次は竿がないとクリアできない」と予告している)
+    {
+      const startCell = grid[0][0];
+      const dirs = [
+        { key: 'N', open: !startCell.walls.N, cx: startX,          cz: startZ - CELL / 2, w: CELL,           d: WALL_THICKNESS, spotX: startX,        spotZ: startZ - CELL * 0.7 },
+        { key: 'S', open: !startCell.walls.S, cx: startX,          cz: startZ + CELL / 2, w: CELL,           d: WALL_THICKNESS, spotX: startX,        spotZ: startZ + CELL * 0.7 },
+        { key: 'E', open: !startCell.walls.E, cx: startX + CELL/2, cz: startZ,            w: WALL_THICKNESS, d: CELL,           spotX: startX + CELL * 0.7, spotZ: startZ },
+        { key: 'W', open: !startCell.walls.W, cx: startX - CELL/2, cz: startZ,            w: WALL_THICKNESS, d: CELL,           spotX: startX - CELL * 0.7, spotZ: startZ },
+      ];
+      const openDirs = dirs.filter(d => d.open);
+      if (openDirs.length > 0) {
+        placeMazeFishingGate(openDirs[0].spotX, openDirs[0].spotZ, openDirs.map(d => ({ cx: d.cx, cz: d.cz, w: d.w, d: d.d })));
+      }
+    }
+
     // 雑魚敵 9体 (1階。焼肉のしま専用の5種からランダム)
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
     let spawned = 0, guard = 0;

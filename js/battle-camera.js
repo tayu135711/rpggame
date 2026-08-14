@@ -68,6 +68,7 @@ function variantForMotion(motionType) {
     case 'spin': return 'wide';
     case 'bodyslam': return 'close';
     case 'jump': return 'medium';
+    case 'slash': case 'thrust': case 'clamp': case 'smash': return 'close';
     default: return 'default';
   }
 }

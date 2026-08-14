@@ -324,7 +324,11 @@ function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
   if (!mesh) return;
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
-  const duration = type === 'bodyslam' ? 1800 : type === 'spin' ? 1450 : type === 'jump' ? 1350 : 1150;
+  // 2026/08/14 追加: ボス専用武器モーション(slash/thrust/clamp/smash)の尺。
+  // 武器プロップ側(spawnUltimateWeaponFX)のduration(1500ms)と合わせている
+  const WEAPON_MOTION_DURATIONS = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600 };
+  const duration = type === 'bodyslam' ? 1800 : type === 'spin' ? 1450 : type === 'jump' ? 1350
+    : WEAPON_MOTION_DURATIONS[type] || 1150;
 
   // 2026/08/06 追加: 「敵が攻撃してくるときにもっと近づける」との要望を受け、
   // 敵モデルが攻撃する時だけ踏み込み距離を大きくする。
@@ -347,6 +351,287 @@ function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
   // モーションに合わせてカメラバリアントを変更（演出用）
   battleActionVariant = variantForMotion(type);
   // 他のアニメが終わるまで action モードを維持（呼び出し側で setBattleCameraMode('action') すること）
+}
+
+/* ---------------------------------------------------------
+   ボス必殺技: 専用武器の召喚モーション (2026/08/14 追加)
+   「ボスごとに違う武器(刀・ハサミ・つち等)を実際に呼び出して振るう演出に
+   したい」との要望を受けて追加。既存のspawnElementEffectと同じ「使い捨て
+   THREE.Groupを自前のrAFループでアニメして最後に破棄する」方式で、ボス本体
+   のモーション(triggerAttackMotion側の slash/thrust/clamp/smash)とは独立
+   して並行再生する。
+   対応キーはmodels-enemy-types.jsの各ボスのultimateMotionで指定する。
+--------------------------------------------------------- */
+const ULTIMATE_WEAPON_CONFIGS = {
+  fist:         { style: 'smash',  color: 0x6a4a2a },
+  sword:        { style: 'slash',  color: 0x1a1a2a },
+  dualblade:    { style: 'slash',  color: 0xc8e0a0 },
+  pincer:       { style: 'clamp',  color: 0xc98a5a },
+  spikes:       { style: 'thrust', color: 0x2a1830 },
+  lavasword:    { style: 'slash',  color: 0xff5a1a },
+  breadclub:    { style: 'smash',  color: 0xd8a860 },
+  goldscissors: { style: 'clamp',  color: 0xe8c840 },
+  paddle:       { style: 'smash',  color: 0xf0ead8 },
+};
+
+/** style:'slash'/'thrust'/'smash' 用の一体型武器メッシュを組み立てる */
+function buildUltimateWeaponMesh(weaponKey, color) {
+  const g = new THREE.Group();
+  const mat = (c, opts = {}) => new THREE.MeshStandardMaterial({
+    color: c, flatShading: true, metalness: opts.metalness ?? 0.35, roughness: opts.roughness ?? 0.5,
+  });
+  const glowMat = c => new THREE.MeshBasicMaterial({ color: c });
+
+  if (weaponKey === 'sword' || weaponKey === 'lavasword') {
+    const glow = weaponKey === 'lavasword';
+    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.32, 8), mat(0x3a281a, { roughness: 0.7, metalness: 0.05 }));
+    hilt.position.y = 0.16;
+    g.add(hilt);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.07), mat(0xd4a838, { metalness: 0.6, roughness: 0.35 }));
+    guard.position.y = 0.33;
+    g.add(guard);
+    const bladeLen = glow ? 1.0 : 0.85;
+    const bladeMat = glow ? glowMat(color) : mat(color, { metalness: 0.75, roughness: 0.2 });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(glow ? 0.16 : 0.09, bladeLen, 0.025), bladeMat);
+    blade.position.y = 0.33 + bladeLen / 2;
+    g.add(blade);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(glow ? 0.08 : 0.05, 0.16, 4), bladeMat);
+    tip.position.y = 0.33 + bladeLen + 0.08;
+    tip.rotation.y = Math.PI / 4;
+    g.add(tip);
+    if (glow) {
+      const aura = new THREE.Mesh(new THREE.BoxGeometry(0.24, bladeLen + 0.2, 0.06),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 }));
+      aura.position.y = blade.position.y;
+      g.add(aura);
+    }
+  } else if (weaponKey === 'dualblade') {
+    [-1, 1].forEach(side => {
+      const sub = new THREE.Group();
+      const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), mat(0x3a281a, { roughness: 0.7, metalness: 0.05 }));
+      hilt.position.y = 0.1;
+      sub.add(hilt);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.02), mat(color, { metalness: 0.55, roughness: 0.3 }));
+      blade.position.y = 0.1 + 0.28;
+      sub.add(blade);
+      sub.position.x = side * 0.06;
+      sub.rotation.z = side * 0.35;
+      g.add(sub);
+    });
+  } else if (weaponKey === 'fist') {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.4, 8), mat(0x5a3a20, { roughness: 0.75, metalness: 0.05 }));
+    arm.position.y = 0.2;
+    g.add(arm);
+    const knuckle = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), mat(color, { roughness: 0.8, metalness: 0.05 }));
+    knuckle.position.y = 0.5;
+    g.add(knuckle);
+    [[-0.13, 0.6, 0.1], [0.13, 0.6, 0.1], [0, 0.66, -0.05]].forEach(([x, y, z]) => {
+      const bump = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), mat(color, { roughness: 0.8, metalness: 0.05 }));
+      bump.position.set(x, y, z);
+      g.add(bump);
+    });
+  } else if (weaponKey === 'spikes') {
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), mat(color, { roughness: 0.6, metalness: 0.15 }));
+    core.position.y = 0.3;
+    g.add(core);
+    const spikeMat = mat(color, { roughness: 0.5, metalness: 0.2 });
+    const spikeCount = 7;
+    for (let i = 0; i < spikeCount; i++) {
+      const ang = (i / spikeCount) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.34, 5), spikeMat);
+      spike.position.set(Math.cos(ang) * 0.14, 0.3 + Math.sin(ang) * 0.1, Math.sin(ang) * 0.14);
+      spike.rotation.x = Math.PI / 2 + Math.sin(ang) * 0.4;
+      spike.rotation.z = Math.cos(ang);
+      g.add(spike);
+    }
+    const mainSpike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 6), spikeMat);
+    mainSpike.position.set(0, 0.3, 0.2);
+    mainSpike.rotation.x = Math.PI / 2;
+    g.add(mainSpike);
+  } else if (weaponKey === 'breadclub') {
+    const club = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 0.75, 10), mat(color, { roughness: 0.85, metalness: 0 }));
+    club.position.y = 0.5;
+    g.add(club);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), mat(0xe8c890, { roughness: 0.85, metalness: 0 }));
+    tip.position.y = 0.88;
+    g.add(tip);
+    for (let i = 0; i < 4; i++) {
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.01), mat(0x8a5a30, { roughness: 0.9, metalness: 0 }));
+      slit.position.set(0, 0.28 + i * 0.14, 0.13);
+      slit.rotation.z = 0.5;
+      g.add(slit);
+    }
+  } else if (weaponKey === 'paddle') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.4, 8), mat(0xc8a878, { roughness: 0.7, metalness: 0 }));
+    handle.position.y = 0.2;
+    g.add(handle);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), mat(color, { roughness: 0.6, metalness: 0 }));
+    head.scale.set(1, 1.15, 0.35);
+    head.position.y = 0.62;
+    g.add(head);
+  } else {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.1), mat(color));
+    box.position.y = 0.3;
+    g.add(box);
+  }
+  return g;
+}
+
+/** style:'clamp' 用の左右2パーツ武器(ハサミ・ツメ)を組み立てる */
+function buildUltimateClampParts(weaponKey, color) {
+  const gold = weaponKey === 'goldscissors';
+  const group = new THREE.Group();
+  const arm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.08, 0.28, 8),
+    new THREE.MeshStandardMaterial({ color: gold ? 0x8a6a18 : 0x6a4020, flatShading: true, roughness: gold ? 0.3 : 0.7, metalness: gold ? 0.6 : 0.05 })
+  );
+  arm.position.y = 0.14;
+  group.add(arm);
+
+  const bladeMat = new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: gold ? 0.3 : 0.55, metalness: gold ? 0.7 : 0.15 });
+  function buildHalf(sign) {
+    const pivot = new THREE.Group();
+    pivot.position.y = 0.26;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.04), bladeMat);
+    blade.position.y = 0.2;
+    pivot.add(blade);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), bladeMat);
+    tip.position.y = 0.42;
+    pivot.add(tip);
+    pivot.rotation.z = sign * 0.55;
+    return pivot;
+  }
+  const left = buildHalf(1);
+  const right = buildHalf(-1);
+  group.add(left, right);
+  return { group, left, right };
+}
+
+/**
+ * ボスの必殺技演出: 専用武器を召喚して振るう。
+ * mesh側のボディモーション(triggerAttackMotionのslash/thrust/clamp/smash)と
+ * 同時に呼び出す想定(演出のタイミングを合わせるため、duration=1500msで統一)。
+ * @param {THREE.Object3D} mesh - 武器を振るうボスの3Dモデル
+ * @param {string} weaponKey - ULTIMATE_WEAPON_CONFIGSのキー(ボスのtype.ultimateMotion)
+ * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
+ */
+function spawnUltimateWeaponFX(mesh, weaponKey, dir) {
+  const cfg = ULTIMATE_WEAPON_CONFIGS[weaponKey];
+  if (!mesh || !cfg) return;
+  const style = cfg.style;
+  const color = cfg.color;
+
+  const anchorX = (mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x) + (dir.x || 0) * 0.3;
+  const anchorZ = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z) + (dir.z || 0) * 0.35;
+  const anchorY = 0.75;
+
+  let group, left, right;
+  if (style === 'clamp') {
+    const parts = buildUltimateClampParts(weaponKey, color);
+    group = parts.group; left = parts.left; right = parts.right;
+  } else {
+    group = buildUltimateWeaponMesh(weaponKey, color);
+  }
+  group.position.set(anchorX, anchorY, anchorZ);
+  group.scale.set(0.001, 0.001, 0.001);
+  if (style === 'slash') group.rotation.z = -0.9;
+  battleScene.add(group);
+
+  // 召喚のきらめき
+  spawnElementEffect(mesh, 'light', { offsetY: 0.5 });
+
+  const duration = 1500;
+  const start = performance.now();
+  (function animate() {
+    const t = Math.min(1, (performance.now() - start) / duration);
+
+    if (t < 0.28) {
+      const tp = t / 0.28;
+      group.scale.set(tp, tp, tp);
+      group.position.y = anchorY + (1 - tp) * 0.4;
+    } else if (style === 'slash') {
+      group.scale.set(1, 1, 1);
+      const strikeEnd = 0.55;
+      if (t < strikeEnd) {
+        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        group.rotation.z = -0.9 + tp * 2.1;
+        group.position.z = anchorZ + tp * 0.4;
+        if (tp > 0.75 && !group.userData.hit) {
+          group.userData.hit = true;
+          triggerCameraShake(0.2);
+          triggerBattleFlash('#ffffff', 0.4);
+        }
+      } else {
+        const tp = (t - strikeEnd) / (1 - strikeEnd);
+        group.rotation.z = 1.2 - tp * 0.4;
+        group.position.z = anchorZ + 0.4 - tp * 0.4;
+        group.scale.set(1 - tp * 0.4, 1 - tp * 0.4, 1 - tp * 0.4);
+      }
+    } else if (style === 'thrust') {
+      group.scale.set(1, 1, 1);
+      const strikeEnd = 0.5;
+      if (t < strikeEnd) {
+        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        group.position.z = anchorZ + tp * 0.7;
+        if (tp > 0.8 && !group.userData.hit) {
+          group.userData.hit = true;
+          triggerCameraShake(0.2);
+          triggerBattleFlash('#ffffff', 0.4);
+        }
+      } else {
+        const tp = (t - strikeEnd) / (1 - strikeEnd);
+        group.position.z = anchorZ + 0.7 - tp * 0.7;
+        group.scale.set(1 - tp * 0.4, 1 - tp * 0.4, 1 - tp * 0.4);
+      }
+    } else if (style === 'smash') {
+      group.scale.set(1, 1, 1);
+      const strikeEnd = 0.5;
+      if (t < strikeEnd) {
+        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        group.position.y = anchorY + tp * 0.5;
+        group.rotation.x = -tp * 0.8;
+      } else {
+        const tp = (t - strikeEnd) / (1 - strikeEnd);
+        const drop = Math.pow(tp, 0.5);
+        group.position.y = anchorY + 0.5 - drop * 0.9;
+        group.rotation.x = -0.8 + drop * 1.0;
+        if (drop > 0.85 && !group.userData.hit) {
+          group.userData.hit = true;
+          triggerShockwave();
+          triggerCameraShake(0.3);
+          triggerBattleFlash('#ffffff', 0.4);
+        }
+        if (tp > 0.85) {
+          const fp = (tp - 0.85) / 0.15;
+          group.scale.set(1 - fp, 1 - fp, 1 - fp);
+        }
+      }
+    } else if (style === 'clamp') {
+      const openAngle = 0.55;
+      const strikeEnd = 0.55;
+      if (t < strikeEnd) {
+        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        left.rotation.z = openAngle * (1 - tp) + 0.05 * tp;
+        right.rotation.z = -openAngle * (1 - tp) - 0.05 * tp;
+        if (tp > 0.85 && !group.userData.hit) {
+          group.userData.hit = true;
+          triggerCameraShake(0.22);
+          triggerBattleFlash('#ffffff', 0.4);
+        }
+      } else {
+        const tp = (t - strikeEnd) / (1 - strikeEnd);
+        left.rotation.z = 0.05 + tp * 0.3;
+        right.rotation.z = -0.05 - tp * 0.3;
+        group.scale.set(1 - tp * 0.4, 1 - tp * 0.4, 1 - tp * 0.4);
+      }
+    }
+
+    if (t >= 1) {
+      try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
+      return;
+    }
+    requestAnimationFrame(animate);
+  })();
 }
 
 function triggerHitReaction(mesh, opts) {
@@ -468,7 +753,47 @@ function updateAttackMotions() {
         }
       } catch (e) { /* noop */ }
 
-      if (a.type === 'bodyslam') {
+      if (a.type === 'slash' || a.type === 'thrust' || a.type === 'clamp' || a.type === 'smash') {
+        // 2026/08/14 追加: ボス専用武器モーション(剣・つち等)。
+        // 実際の武器プロップの見た目/振り方はspawnUltimateWeaponFX側が担当し、
+        // ここではボス本体の「構え→踏み込み→戻り」のシンプルな身体動作だけを付ける。
+        const windupEnd = 0.28;
+        const strikeEnd = a.type === 'clamp' ? 0.55 : 0.5;
+        if (t < windupEnd) {
+          const tp = t / windupEnd;
+          mesh.position.x = a.baseX;
+          mesh.position.z = a.baseZ - tp * 0.12; // わずかに引いて構える
+          const s = baseScale * (1 - tp * 0.05);
+          mesh.scale.set(s, s, s);
+          if (a.type === 'smash') mesh.rotation.x = -tp * 0.15;
+        } else if (t < strikeEnd) {
+          const tp = (t - windupEnd) / (strikeEnd - windupEnd);
+          const eased = 1 - Math.pow(1 - tp, 2);
+          mesh.position.x = a.baseX;
+          mesh.position.z = a.baseZ - 0.12 + eased * (a.type === 'clamp' ? 0.15 : 0.35);
+          const s = baseScale * (1 + eased * (a.type === 'clamp' ? 0.06 : 0.12));
+          mesh.scale.set(s, s, s);
+          if (a.type === 'smash') mesh.rotation.x = -0.15 + eased * 0.35;
+          if (a.type === 'slash') mesh.rotation.y = eased * (mesh.rotation.y < 0 ? -0.3 : 0.3);
+        } else {
+          const tp = (t - strikeEnd) / (1 - strikeEnd);
+          const easedBack = 1 - Math.pow(1 - tp, 3);
+          mesh.position.x = a.baseX;
+          const peak = a.type === 'clamp' ? 0.03 : 0.23;
+          mesh.position.z = a.baseZ + peak * (1 - easedBack);
+          const s = baseScale * (1 + (a.type === 'clamp' ? 0.06 : 0.12) * (1 - easedBack));
+          mesh.scale.set(s, s, s);
+          mesh.rotation.x *= (1 - easedBack);
+          mesh.rotation.y *= (1 - easedBack);
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0; mesh.rotation.y = enemyBattleModels.includes(mesh) ? 0 : Math.PI;
+          delete mesh.userData.atkAnim;
+        }
+
+      } else if (a.type === 'bodyslam') {
         const phase1End = 0.35;
         const phase2End = 0.70;
         if (t < phase1End) {
@@ -749,5 +1074,74 @@ function maybeTriggerBossPhase2(e) {
   if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
   if (typeof log === 'function') log(cfg.logText || `<b>${e.type.name}の 様子が おかしい…！</b>`);
   if (typeof updateHpBar === 'function') updateHpBar();
+}
+
+/* ---------------------------------------------------------
+   おにぎりロード専用必殺技「おにぎりシャイニングバード」演出 (2026/08/15 追加)
+   武器(だいしゃもじ→大槌)を振り上げたのに合わせて、対象の頭上から
+   複数のおにぎりが降ってくるようすを表現する。spawnElementEffect等と
+   同じ「使い捨てGroupを自前のrAFループでアニメして最後に破棄する」方式。
+--------------------------------------------------------- */
+function spawnOnigiriRainFX(targetMesh) {
+  if (!targetMesh) return;
+  const group = new THREE.Group();
+  const riceMat = new THREE.MeshStandardMaterial({ color: 0xf5efe0, flatShading: true, roughness: 0.8 });
+  const noriMat = new THREE.MeshStandardMaterial({ color: 0x14190f, flatShading: true, roughness: 0.9 });
+
+  const count = 6 + Math.floor(Math.random() * 3); // 6〜8個
+  const items = [];
+  for (let i = 0; i < count; i++) {
+    const onigiri = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.2, 3, 1), riceMat);
+    body.rotation.y = Math.random() * Math.PI;
+    onigiri.add(body);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.08, 3, 1), noriMat);
+    band.position.y = -0.02;
+    band.rotation.y = body.rotation.y;
+    onigiri.add(band);
+
+    onigiri.position.set(
+      (Math.random() - 0.5) * 1.0,
+      2.6 + Math.random() * 0.9 + i * 0.12, // 少しずつ高さをずらして連続落下に見せる
+      (Math.random() - 0.5) * 0.5
+    );
+    onigiri.userData.fallSpeed = 5.5 + Math.random() * 1.8;
+    onigiri.userData.spin = (Math.random() - 0.5) * 9;
+    onigiri.userData.landed = false;
+    group.add(onigiri);
+    items.push(onigiri);
+  }
+
+  group.position.set(targetMesh.position.x, 0, targetMesh.position.z);
+  battleScene.add(group);
+
+  const start = performance.now();
+  let shookOnce = false;
+  (function animateOnigiriRain() {
+    const elapsed = performance.now() - start;
+    let allLanded = true;
+    items.forEach(it => {
+      if (!it.userData.landed) {
+        it.position.y -= it.userData.fallSpeed * 0.016;
+        it.rotation.z += it.userData.spin * 0.016;
+        if (it.position.y <= 0.1) {
+          it.position.y = 0.1;
+          it.userData.landed = true;
+        } else {
+          allLanded = false;
+        }
+      }
+    });
+    if (!shookOnce && elapsed > 250) {
+      // 最初の一粒が着弾したタイミングで軽くカメラを揺らす
+      if (typeof triggerCameraShake === 'function') triggerCameraShake(0.16);
+      shookOnce = true;
+    }
+    if (!allLanded && elapsed < 1400) {
+      requestAnimationFrame(animateOnigiriRain);
+    } else {
+      setTimeout(() => { try { battleScene.remove(group); disposeModel(group); } catch (err) { /* noop */ } }, 260);
+    }
+  })();
 }
 

@@ -109,6 +109,7 @@ async function executeAllOutAttack(fighters) {
 
     let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
     if (f.atkDebuffTurns > 0) dmg = Math.round(dmg * f.atkDebuffMult);
+    if (f.atkBuffTurns > 0) dmg = Math.round(dmg * f.atkBuffMult); // 2026/08/14 追加: とくぎの全体こうげき力アップ
     if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(f));
 
     target.hp -= dmg;
@@ -141,23 +142,7 @@ async function executeAllOutAttack(fighters) {
   battleCameraActionLocked = false;
 }
 
-// おまかせ: 行動中のキャラの行動を自動で決める(2026/08/01 追加)。
-// とくぎが使えて(Lvもmpも足りている)、かつ運が良ければとくぎ、そうでなければ通常こうげきを選ぶ。
-if (btnAuto) {
-  btnAuto.addEventListener('click', () => {
-    if (!battleState || btnAuto.disabled || !activeFighter) return;
-    const fighter = activeFighter;
-    const skill = ELEMENT_SKILLS[fighter.element];
-    const mpCost = (skill && skill.mpCost) || 0;
-    const skillReady = (fighter.level || 1) >= SKILL_UNLOCK_LEVEL && (fighter.mp || 0) >= mpCost;
-    if (skillReady && Math.random() < 0.6) {
-      queueAction(fighter, () => executeSkillAttack(fighter));
-    } else {
-      queueAction(fighter, () => executeSingleAttack(fighter, null));
-    }
-  });
-}
-
+// 2026/08/14 削除: 「おまかせ」コマンドはUIごと廃止したため、クリックリスナーも撤去
 // 2026/08/01 削除: 属性攻撃ボタンのクリックリスナーは廃止済みコマンドのため完全撤去
 
 btnCapture.addEventListener('click', () => {
@@ -206,9 +191,27 @@ async function executeGroupDefend(fighters) {
  *  ボタンを押した瞬間に即実行していたのをやめ、アイテムと同じように
  *  「効果を見てから つかう」の2段階にした)
  */
+/**
+ * 行動キャラの「とくぎ」情報(名前・説明・MPコスト)を取得する。
+ * 仲間になったボス(typeRef.bodySlam)は、属性共通のとくぎではなく、
+ * そのボス自身の必殺技(野生時と同じ全体攻撃)の情報を返す。(2026/08/14 追加)
+ */
+function getFighterSkillInfo(fighter) {
+  const baseSkill = ELEMENT_SKILLS[fighter.element];
+  const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
+  if (isCapturedBoss) {
+    return {
+      name: fighter.typeRef.moveName || `${fighter.name}の とくぎ`,
+      desc: `てき ぜんいんに、野生時と おなじ 必殺の 全体こうげき！`,
+      mpCost: (baseSkill && baseSkill.mpCost) || 12,
+    };
+  }
+  return baseSkill;
+}
+
 function renderSkillPanel() {
   if (!activeFighter) return;
-  const skill = ELEMENT_SKILLS[activeFighter.element];
+  const skill = getFighterSkillInfo(activeFighter);
   if (!skill) return;
   const mpCost = skill.mpCost || 0;
   const notEnoughMp = (activeFighter.mp || 0) < mpCost;
@@ -234,7 +237,7 @@ btnSkill.addEventListener('click', () => {
 btnSkillUse.addEventListener('click', () => {
   if (!battleState || !activeFighter || btnSkillUse.disabled) return;
   const fighter = activeFighter;
-  const skill = ELEMENT_SKILLS[fighter.element];
+  const skill = getFighterSkillInfo(fighter);
   const mpCost = (skill && skill.mpCost) || 0;
   if ((fighter.mp || 0) < mpCost) {
     log(`<span style="color:var(--red);">MPが たりない！ (のこり${Math.floor(fighter.mp || 0)}/ひつよう${mpCost})</span>`);
@@ -250,6 +253,16 @@ btnSkillClose.addEventListener('click', () => {
 
 /** とくぎの実行 (Lv.10で解放。属性ごとに固有の追加効果を持つ) */
 async function executeSkillAttack(fighter) {
+  // 2026/08/14 修正: 「仲間になったボスのとくぎは、野生時にそのボスが使っているのと
+  // 同じ効果(名前だけでなく、全体攻撃+専用モーション)にしてほしい」との要望を受け、
+  // 属性共通のとくぎを名前だけ差し替えるのではなく、専用の必殺技演出(executeBossUltimateSkill)
+  // へ完全に分岐させるようにした。対象は typeRef.bodySlam を持つボス(=8体)全員。
+  const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
+  if (isCapturedBoss) {
+    await executeBossUltimateSkill(fighter);
+    return;
+  }
+
   const skill = ELEMENT_SKILLS[fighter.element];
   const e = currentEnemy();
   if (!e) return;
@@ -296,6 +309,7 @@ async function executeSkillAttack(fighter) {
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
+  if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult); // 2026/08/14 追加: とくぎの全体こうげき力アップ
   if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
 
   // とくぎが全体攻撃(aoe)の場合は、生きている敵全員にダメージを与える。
@@ -334,18 +348,45 @@ async function executeSkillAttack(fighter) {
     if (healedAny) { log('なかま全員が すこし かいふくした！'); updateAllyHpList(); }
   }
 
-  // 復活(revive): 倒れている仲間がいれば、最初の1人を一定割合のHPで復活させる。
+  // 復活(revive): たおれている仲間を一定割合のHPで復活させる。
   // (2026/08/03 追加: 「特技で復活できるキャラもほしい」という要望を受け、
   //  せいなるひかり[light]に復活効果を追加した)
+  // (2026/08/14 修正: 「みんなふっかつがほしい」との要望を受け、reviveAllが立っている
+  //  場合は最初の1人だけでなく、たおれている仲間全員を復活させるように拡張した)
   if (skill.revivePct) {
-    const fainted = getAllFighters().find(f => f.hp <= 0);
-    if (fainted) {
+    const faintedAll = getAllFighters().filter(f => f.hp <= 0);
+    const targetsToRevive = skill.reviveAll ? faintedAll : faintedAll.slice(0, 1);
+    targetsToRevive.forEach(fainted => {
       fainted.hp = Math.max(1, Math.round(fainted.maxHp * skill.revivePct));
       log(`<span style="color:var(--gold); font-weight:bold;">✨ ${fainted.name} が ふっかつした！</span>`);
       const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(fainted) : null;
       if (reviveMesh && typeof spawnReviveEffect === 'function') spawnReviveEffect(reviveMesh);
-      updateAllyHpList();
-    }
+    });
+    if (targetsToRevive.length > 0) updateAllyHpList();
+  }
+
+  // 全体バフ(2026/08/14 追加): こうげき力アップ(火)・防御アップ(自然)・すばやさアップ(闇)。
+  // いずれも生きているみかた全員に一定ターンだけ効果を掛ける。
+  if (skill.atkBuffMult) {
+    getAllFighters().filter(f => f.hp > 0).forEach(f => {
+      f.atkBuffMult = skill.atkBuffMult;
+      f.atkBuffTurns = skill.buffTurns;
+    });
+    log('<span style="color:var(--red);">なかま全員の こうげき力が 上がった！</span>');
+  }
+  if (skill.defBuffMult) {
+    getAllFighters().filter(f => f.hp > 0).forEach(f => {
+      f.defBuffMult = skill.defBuffMult;
+      f.defBuffTurns = skill.buffTurns;
+    });
+    log('<span style="color:var(--blue);">なかま全員が かたくなった！</span>');
+  }
+  if (skill.spdBuffMult) {
+    getAllFighters().filter(f => f.hp > 0).forEach(f => {
+      f.spdBuffMult = skill.spdBuffMult;
+      f.spdBuffTurns = skill.buffTurns;
+    });
+    log('<span style="color:var(--purple);">なかま全員が すばやくなった！</span>');
   }
 
   const defeatedTargets = targets.filter(t => t.hp <= 0);
@@ -375,6 +416,81 @@ async function executeSkillAttack(fighter) {
   }
 
   await wait(180);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
+}
+
+/**
+ * 仲間になったボス専用のとくぎ。(2026/08/14 追加)
+ * 「仲間になったボスのとくぎは、野生時にそのボスが使っている必殺技と同じ効果
+ * (全体攻撃+専用のしかかりモーション+技名バナー)にしてほしい」との要望を受け、
+ * 敵側の必殺技 performBossUltimate() と同じ構成(クローズアップでため→ワイドで
+ * のしかかり→敵全員に順番にヒット)を、仲間側から敵全員に向けて再現する。
+ * 属性バフ等の追加効果は持たせず、野生時の必殺技と同じ「シンプルな全体攻撃」のまま。
+ * @param {object} fighter - 使い手(typeRef.bodySlamを持つ、仲間になったボス)
+ */
+async function executeBossUltimateSkill(fighter) {
+  const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${fighter.name}の とくぎ`;
+  const baseSkill = ELEMENT_SKILLS[fighter.element];
+  const mpCost = (baseSkill && baseSkill.mpCost) || 12;
+  fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
+  updateAllyHpList();
+
+  const model = findModelFor(fighter);
+  showAllyModel(fighter, true);
+
+  setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+
+  /* ---------- 1幕: 使い手へスナップカットして「ため」をしっかり見せる ---------- */
+  snapCameraToSkillFocus(fighter);
+  log(`<span style="color:var(--red);">${fighter.name}の 「${moveName}」！</span>`);
+  showSkillBanner(moveName, fighter.element);
+  triggerSkillBurst(fighter.element);
+  spawnSkillChargeEffect(model, fighter.element);
+
+  await wait(900);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  /* ---------- 2幕: ワイドへ切り替えて全体攻撃を着弾させる ---------- */
+  battleActionVariant = 'wide';
+  battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_WIDE);
+  battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_WIDE);
+  await wait(250);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  triggerAttackMotion(model, { x: 0, z: -1 }, 'bodyslam', { element: fighter.element });
+  battleActionVariant = 'wide'; // triggerAttackMotion内で'close'に戻されるため、ワイドに固定し直す
+
+  await wait(650); // のしかかりモーションの着地(衝撃波)タイミングに合わせて一拍おく
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  const targets = battleState.enemies.filter(en => en.hp > 0);
+  let totalDmg = 0;
+  for (const target of targets) {
+    if (target.hp <= 0) continue; // 演出中に既に倒れていたら飛ばす
+    let dmg = Math.max(1, Math.round(fighter.atk * (0.9 + Math.random() * 0.3)));
+    if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
+    if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult);
+    if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
+
+    target.hp -= dmg;
+    totalDmg += dmg;
+    triggerHitReaction(enemyMeshFor(target), { big: true });
+    spawnElementEffect(enemyMeshFor(target), fighter.element, { skill: true });
+    showDamagePopup(dmg, true, false, 'enemy');
+    await wait(70); // 衝撃波が敵全員を順に飲み込んでいくように、ごく短い間を置く
+  }
+  updateHpBar();
+  log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
+
+  const defeatedTargets = targets.filter(t => t.hp <= 0);
+  if (defeatedTargets.length > 0) {
+    defeatedTargets.forEach(t => handleEnemyDefeated(t));
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  }
+
+  await wait(700);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -423,6 +539,7 @@ async function executeSingleAttack(fighter, element) {
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
+  if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult); // 2026/08/14 追加: とくぎの全体こうげき力アップ
   if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
   // 属性こうげきには自属性ボーナス(STAB)がかかる。通常こうげきは常に等倍のまま
   dmg = Math.round(dmg * affinity * (element ? ELEMENT_ATK_STAB : 1));
@@ -763,14 +880,21 @@ async function executeCapture() {
    アイテム (きずぐすり) — シンプルな回復アイテム。
    2026/08/10 追加: 所持数はセーブデータに永続化される(save.js参照)。
 --------------------------------------------------------- */
-let consumables = { potion: 3, revive: 1, catchInsurance: 0 };
+let consumables = { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2 };
 const POTION_HEAL      = 40;
 const REVIVE_HEAL_PCT  = 0.5; // ふっかつのくすりで戻るHPの割合(最大HPの50%)
+// 2026/08/14 追加: 「みんなMP回復もほしい」との要望を受けたMP回復アイテム。
+// きずぐすり(HP)と対になる存在として、対象1体のMPを最大まで全回復する
+const MP_POTION_RESTORE = 'full'; // 数値ではなく「全回復」扱い(下のperformMpPotionHealで対象.maxMpまで戻す)
 
 function renderItemPanel() {
-  const canUsePotion = consumables.potion > 0 && !!battleState;
-  const hasFainted   = !!battleState && getAllFighters().some(f => f.hp <= 0);
-  const canUseRevive = consumables.revive > 0 && !!battleState && hasFainted;
+  const canUsePotion   = consumables.potion > 0 && !!battleState;
+  const hasFainted     = !!battleState && getAllFighters().some(f => f.hp <= 0);
+  const canUseRevive   = consumables.revive > 0 && !!battleState && hasFainted;
+  // 2026/08/14 追加: 「みんなMP回復もほしい」との要望を受けたMPのくすり。
+  // 対象がMP満タンの時は無意味なので、MPが減っている味方が1人でもいる時だけ使える
+  const hasMpToRestore = !!battleState && getAllFighters().some(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
+  const canUseMpPotion = consumables.mpPotion > 0 && !!battleState && hasMpToRestore;
   document.getElementById('item-panel-title').textContent = 'アイテム';
   itemPanelList.innerHTML = `
     <div class="item-row">
@@ -780,18 +904,25 @@ function renderItemPanel() {
     <div class="item-row">
       <span>ふっかつのくすり (のこり${consumables.revive}) HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活</span>
       <button class="btn" id="btn-use-revive" ${canUseRevive ? '' : 'disabled'}>つかう</button>
+    </div>
+    <div class="item-row">
+      <span>MPのくすり (のこり${consumables.mpPotion}) MP全回復</span>
+      <button class="btn" id="btn-use-mp-potion" ${canUseMpPotion ? '' : 'disabled'}>つかう</button>
     </div>`;
   const useBtn = document.getElementById('btn-use-potion');
   if (useBtn) useBtn.addEventListener('click', () => openItemTargetSelect('potion'));
   const reviveBtn = document.getElementById('btn-use-revive');
   if (reviveBtn) reviveBtn.addEventListener('click', () => openItemTargetSelect('revive'));
+  const mpBtn = document.getElementById('btn-use-mp-potion');
+  if (mpBtn) mpBtn.addEventListener('click', () => openItemTargetSelect('mpPotion'));
 }
 
 /**
  * アイテムを使う相手(味方)を選ばせる画面に切り替える。
  * (2026/08/03 追加: これまでは「いちばんHPが減っている味方」「倒れている先頭の1人」に
  *  自動選択されていたが、プレイヤーが任意の味方を指定できるようにした)
- * きずぐすり(potion)は生きている味方、ふっかつのくすり(revive)は倒れている味方だけを候補にする。
+ * きずぐすり(potion)は生きている味方、ふっかつのくすり(revive)は倒れている味方、
+ * MPのくすり(mpPotion)は生きている味方が候補になる。(2026/08/14 追加)
  */
 function openItemTargetSelect(kind) {
   if (!battleState || !activeFighter) return;
@@ -803,10 +934,13 @@ function openItemTargetSelect(kind) {
 
   itemPanelList.innerHTML = candidates.map((f, i) => {
     const pct = Math.max(0, Math.round((f.hp / f.maxHp) * 100));
+    const statLine = kind === 'mpPotion'
+      ? `MP ${Math.floor(f.mp || 0)}/${f.maxMp || 0}`
+      : `HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)`;
     return `
       <div class="item-row item-target-row">
         <img class="item-target-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(f.name)}">
-        <span class="item-target-name">${escapeHtml(f.name)}<br><span class="item-target-hp">HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)</span></span>
+        <span class="item-target-name">${escapeHtml(f.name)}<br><span class="item-target-hp">${statLine}</span></span>
         <button class="btn" data-idx="${i}">えらぶ</button>
       </div>`;
   }).join('') + `<button class="btn" id="btn-item-target-back">もどる</button>`;
@@ -827,6 +961,10 @@ function confirmItemTarget(kind, target) {
     if (consumables.potion <= 0) return;
     consumables.potion--;
     queueAction(activeFighter, () => performPotionHeal(target));
+  } else if (kind === 'mpPotion') {
+    if (consumables.mpPotion <= 0) return;
+    consumables.mpPotion--;
+    queueAction(activeFighter, () => performMpPotionHeal(target));
   } else {
     if (consumables.revive <= 0) return;
     consumables.revive--;
@@ -873,6 +1011,30 @@ async function performReviveHeal(target) {
 
   if (typeof SFX !== 'undefined') SFX.levelUp(); // 復活の華やかさを既存のレベルアップ音で代用
   await wait(600);
+}
+
+/**
+ * MPのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方)。(2026/08/14 追加)
+ * きずぐすり(HP)と対になるアイテム。数値でHP同様のポップアップを出すと紛らわしいので、
+ * ログとエフェクトだけで「MPが全回復した」ことを伝える。
+ */
+async function performMpPotionHeal(target) {
+  // 念のためのフォールバック: 対象が渡されなかった/既に戦闘不能になっていた場合は自動選択する
+  if (!target || target.hp <= 0) {
+    const alive = getAllFighters().filter(f => f.hp > 0);
+    if (alive.length === 0) return;
+    target = alive.reduce((a, b) => (a.mp / a.maxMp <= b.mp / b.maxMp ? a : b));
+  }
+  target.mp = target.maxMp || 0;
+
+  showAllyModel(target, true);
+  setBattleCameraMode('action');
+  const mpMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
+  if (mpMesh && typeof spawnHealEffect === 'function') spawnHealEffect(mpMesh, { color: 0x5a8cff });
+  log(`<span style="color:var(--blue);">${target.name}の MPが 全回復した！</span>`);
+  updateAllyHpList();
+
+  await wait(500);
 }
 
 btnItem.addEventListener('click', () => {

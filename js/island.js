@@ -722,6 +722,9 @@ function isIslandMenuOpen() {
     flexOpen('dex-new-registration') ||
     flexOpen('gacha-modal') ||
     flexOpen('inventory-modal') ||
+    // 2026/08/14 追加: 桟橋の釣りでも「あわせ」リング中に歩いて離れられてしまっていたため、
+    // main.js側のisFieldMenuOpen()と合わせてこちらにも入れる(fishing-ring-modalはblock表示)
+    document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
     !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open') ||
     (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
   );
@@ -982,9 +985,13 @@ if (partyPanelHeaderEl && partyPanelEl) {
   // 2026/08/12 修正: (hover:none)+(pointer:coarse)だけの判定だと、端末/ブラウザに
   // よっては正しく検出できず、スマホなのに展開状態のまま(dpad等と重なって邪魔)になる
   // 報告があったため、画面幅(700px以下)も合わせて判定するようにした。
+  // 2026/08/13 修正: main.js で付与される .is-touch-device (ontouchstart/
+  // maxTouchPoints による直接判定)もOR条件に加え、メディアクエリが効かない
+  // 端末でも確実に初期状態を折りたたみにする
   const looksLikeTouchDevice =
     window.matchMedia('(hover: none) and (pointer: coarse)').matches ||
-    window.matchMedia('(max-width: 700px)').matches;
+    window.matchMedia('(max-width: 700px)').matches ||
+    document.documentElement.classList.contains('is-touch-device');
   if (looksLikeTouchDevice) {
     partyPanelEl.classList.add('collapsed');
   }
@@ -1007,6 +1014,9 @@ let lastStaminaTick = Date.now();
  */
 function regenStamina() {
   lastStaminaTick = Date.now();
+  // 2026/08/14 追加: 現実1時間経過によるリセットを、次に食べようとした瞬間だけでなく
+  // 毎フレームのバッジ表示にも反映させる(こまめに呼ばれても中身は軽い判定のみ)
+  if (typeof updateMealCountBadge === 'function') updateMealCountBadge();
 }
 
 /** スタミナを消費する (戦闘開始時に呼ぶ) */
@@ -1044,6 +1054,28 @@ window.consumeStamina      = consumeStamina;
 window.restoreStaminaFully = restoreStaminaFully;
 
 function openIslandOverlay() {
+  // 2026/08/14 追加(防御): ボスの間・回廊入口・宝箱・いやしのいずみ・つり開始など
+  // フィールド上の「はい/いいえ」確認ダイアログ(z-index:60)は、状態変数の片付けに
+  // 漏れがあると display:block のまま残ることがあり、その場合 #island-overlay(z-index:20)
+  // より手前に浮いたまま出てしまう「変なポップ」の原因になる。島に戻るタイミングでは
+  // 常にこれらを閉じ、どの経路で島に戻っても迷子のダイアログが残らないようにする。
+  ['gate-confirm-panel', 'corridor-confirm-panel', 'chest-confirm-panel',
+   'heal-spot-confirm-panel', 'fishing-start-confirm-panel'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  // 2026/08/14 追加(防御): 学びの回廊の鳥居ヒント(corridor-talk-hint)は
+  // updateCorridorEntranceProximity()が「近づいた/離れた」でしか出し分けておらず、
+  // 回廊クリア直後(入口のすぐ近く)に島へ戻ると display:block が残ったまま
+  // 島マップ上に「はなしかける」ヒントが浮いてしまうバグがあったため、
+  // 他の確認パネルと同様ここで必ず閉じる。
+  if (typeof updateCorridorHint === 'function') updateCorridorHint(false);
+  if (typeof gateConfirmOpen !== 'undefined') gateConfirmOpen = false;
+  if (typeof corridorGateConfirmOpen !== 'undefined') corridorGateConfirmOpen = false;
+  if (typeof chestConfirmOpen !== 'undefined') chestConfirmOpen = false;
+  if (typeof healSpotConfirmOpen !== 'undefined') healSpotConfirmOpen = false;
+  if (typeof fishingStartConfirmOpen !== 'undefined') fishingStartConfirmOpen = false;
+
   // 2026/08/10 修正(重要バグ): 学びの回廊(神社アリーナ)の途中でリタイアやボス撃破などにより
   // reloadCurrentStage() を経由せずに島へ戻るケースがあり、その場合 currentMapMode が
   // 'corridor' のまま残ってしまっていた。main.js のボスの間ゲート判定は
@@ -1229,6 +1261,11 @@ function openStageSelectScreen() {
   document.getElementById('island-overlay').style.display = 'none';
   stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
+  // 2026/08/14 追加: 証の祭壇(ステージ10)が解放済みのときだけ、EXステージへの近道ボタンを出す
+  if (typeof btnOpenExStageSelect !== 'undefined' && btnOpenExStageSelect) {
+    const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
+    btnOpenExStageSelect.style.display = (st10 && st10.unlocked) ? 'block' : 'none';
+  }
   // 2026/08/11 追加: dpad/はなすボタンはz-indexを引き上げた影響で、島以外の
   // この手のフルスクリーンメニューの上にも浮いて出てきてしまうため明示的に隠す
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
@@ -1247,6 +1284,158 @@ if (btnStageSelectExit) {
     closeStageSelectScreen();
     document.getElementById('island-overlay').style.display = 'block';
   });
+}
+
+/* ---------------------------------------------------------
+   EXステージ選択画面 (2026/08/14 追加)
+   証の祭壇(ステージ10)まで毎回歩いて鳥居を選び直さなくても、通常の
+   ステージ選択画面から「⛩️ EXステージに いどむ」ボタンで直接、
+   解放/挑戦ができるようにするための専用画面。
+--------------------------------------------------------- */
+let exStageSelectOpen = false;
+const exStageSelectScreenEl = document.getElementById('ex-stage-select-screen');
+const exStageSelectGridEl   = document.getElementById('ex-stage-select-grid');
+const exStageDetailBarEl    = document.getElementById('ex-stage-detail-bar');
+const btnExStageAction      = document.getElementById('btn-ex-stage-action');
+const btnExStageSelectExit  = document.getElementById('btn-ex-stage-select-exit');
+const btnOpenExStageSelect  = document.getElementById('btn-open-ex-stage-select');
+let selectedExIdx = null;
+
+function renderExStageSelectGrid() {
+  if (!exStageSelectGridEl || typeof EX_STAGES === 'undefined') return;
+  exStageSelectGridEl.innerHTML = '';
+  EX_STAGES.forEach((ex, i) => {
+    const st = exStageState[i];
+    const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[i])
+      ? EX_STAGE_COLOR_THEMES[i] : [0x9b1fd6, 0xff2d6b];
+    const c1 = '#' + theme[0].toString(16).padStart(6, '0');
+    const c2 = '#' + theme[1].toString(16).padStart(6, '0');
+    const statusIcon = st.cleared ? '🏆' : (st.unlocked ? '⛩️' : '🔒');
+    const tile = document.createElement('div');
+    tile.className = 'stage-tile' + (st.unlocked ? '' : ' locked');
+    tile.style.position = 'relative';
+    tile.innerHTML = `
+      <span class="ex-stage-tile-status">${statusIcon}</span>
+      <div class="stage-tile-art" style="background:linear-gradient(150deg, ${c1}, ${c2});">
+        <span class="stage-tile-letter">誓</span>
+        <span class="stage-tile-no">EX ${i + 1}</span>
+      </div>
+      <div class="stage-tile-name">${st.unlocked ? ex.name : '？？？'}</div>`;
+    tile.addEventListener('click', () => selectExStage(i, tile));
+    exStageSelectGridEl.appendChild(tile);
+  });
+}
+
+function selectExStage(exIdx, tileEl) {
+  document.querySelectorAll('#ex-stage-select-grid .stage-tile').forEach(d => d.classList.remove('selected'));
+  if (tileEl) tileEl.classList.add('selected');
+  selectedExIdx = exIdx;
+  const ex = EX_STAGES[exIdx];
+  const st = exStageState[exIdx];
+  const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[exIdx])
+    ? EX_STAGE_COLOR_THEMES[exIdx] : [0x9b1fd6, 0xff2d6b];
+  const c1 = '#' + theme[0].toString(16).padStart(6, '0');
+  const c2 = '#' + theme[1].toString(16).padStart(6, '0');
+
+  document.getElementById('ex-stage-detail-icon').textContent = st.unlocked ? '誓' : '🔒';
+  document.getElementById('ex-stage-detail-icon').style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+  document.getElementById('ex-stage-detail-name').textContent = st.unlocked ? ex.name : `EXステージ ${exIdx + 1}`;
+
+  if (st.unlocked) {
+    document.getElementById('ex-stage-detail-desc').textContent = st.cleared
+      ? 'クリア済み。もう一度いどんで、金の宝箱をねらおう'
+      : 'かてば きんの たからばこが てにはいる';
+    btnExStageAction.textContent = st.cleared ? 'もう一度いどむ' : 'いどむ';
+    btnExStageAction.disabled = false;
+  } else {
+    document.getElementById('ex-stage-detail-desc').textContent =
+      `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ(のこり: ${stageProofs}こ)`;
+    btnExStageAction.textContent = '証をささげて解放する';
+    btnExStageAction.disabled = stageProofs < EX_STAGE_PROOF_COST;
+  }
+  exStageDetailBarEl.classList.add('show');
+}
+
+if (btnExStageAction) {
+  btnExStageAction.addEventListener('click', () => {
+    if (selectedExIdx === null) return;
+    const st = exStageState[selectedExIdx];
+    if (st.unlocked) {
+      // 「出発する」と同じ手順(ステージ選択・島オーバーレイを閉じてから遷移)で祭壇の決戦アリーナへ
+      closeExStageSelectScreen();
+      closeStageSelectScreen();
+      closeIslandOverlay();
+      if (typeof enterExArena === 'function') enterExArena(selectedExIdx);
+    } else {
+      if (typeof unlockExStage === 'function') unlockExStage(selectedExIdx);
+      // 解放した直後、その場で表示を更新して続けて挑めるようにする
+      renderExStageSelectGrid();
+      const tiles = document.querySelectorAll('#ex-stage-select-grid .stage-tile');
+      selectExStage(selectedExIdx, tiles[selectedExIdx]);
+      updateExStageSelectProofUI();
+      updateExStageSelectProgressUI();
+    }
+  });
+}
+
+function updateExStageSelectProofUI() {
+  const el = document.getElementById('ex-stage-select-proof-count');
+  if (el) el.textContent = (typeof stageProofs !== 'undefined') ? stageProofs : 0;
+}
+
+/**
+ * EXステージ全体の進捗(解放数/クリア数/ステージ11まであと何体か)をまとめて表示する (2026/08/14 追加)。
+ * これまでは鳥居1本ずつ現地で確認しないと全体の状況が分からなかったが、
+ * この画面を開けば一目で分かるようにする。
+ */
+function updateExStageSelectProgressUI() {
+  const el = document.getElementById('ex-stage-select-progress');
+  if (!el || typeof exStageState === 'undefined' || typeof EX_STAGES === 'undefined') return;
+  const unlockedCount = exStageState.filter(s => s.unlocked).length;
+  const clearedCount  = exStageState.filter(s => s.cleared).length;
+  const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+  const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
+
+  let stage11Text;
+  if (st11 && st11.unlocked) {
+    stage11Text = 'ステージ11 解放ずみ！';
+  } else {
+    const remain = Math.max(0, needed - clearedCount);
+    stage11Text = remain > 0
+      ? `ステージ11まで あと${remain}体`
+      : 'ステージ11が まもなく解放されます';
+  }
+  el.textContent = `解放: ${unlockedCount}/${EX_STAGES.length}　クリア: ${clearedCount}/${EX_STAGES.length}　${stage11Text}`;
+}
+
+function openExStageSelectScreen() {
+  if (!exStageSelectScreenEl) return;
+  selectedExIdx = null;
+  if (exStageDetailBarEl) exStageDetailBarEl.classList.remove('show');
+  renderExStageSelectGrid();
+  updateExStageSelectProofUI();
+  updateExStageSelectProgressUI();
+  stageSelectScreenEl.style.display = 'none';
+  exStageSelectScreenEl.style.display = 'block';
+  exStageSelectOpen = true;
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+}
+
+function closeExStageSelectScreen() {
+  if (!exStageSelectScreenEl) return;
+  exStageSelectScreenEl.style.display = 'none';
+  exStageSelectOpen = false;
+  // 呼び出し元(通常のステージ選択画面)に戻す。実際に出発する場合はこの直後に
+  // closeStageSelectScreen()が呼ばれて上書きされるので問題ない
+  if (stageSelectOpen) stageSelectScreenEl.style.display = 'block';
+}
+
+if (btnOpenExStageSelect) {
+  btnOpenExStageSelect.addEventListener('click', openExStageSelectScreen);
+}
+if (btnExStageSelectExit) {
+  btnExStageSelectExit.addEventListener('click', closeExStageSelectScreen);
 }
 
 /* ---------------------------------------------------------
@@ -1425,6 +1614,7 @@ if (openGachaBtnLegacy) openGachaBtnLegacy.addEventListener('click', openGachaMo
 const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
 const POTION_PRICE   = 15;
 const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
+const MP_POTION_PRICE = 20; // MPのくすり(2026/08/14 追加: 「みんなMP回復もほしい」との要望から)
 let itemShopCooldownUntil = 0;
 let shopConfirmOpen     = false;
 let shopPromptAnswered  = false; // 一度「いいえ」を選んだら、離れるまで再度たずねない
@@ -1485,6 +1675,12 @@ sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
 sweetPotatoNPC.position.set(0, 0, -1.75);
 shopScene.add(sweetPotatoNPC);
 
+// 2026/08/14 修正: 直前の修正(寄りのカメラ+lookAt y:0.98)でもまだ顔が商品パネルと
+// 被る報告があったため見直した。目の高さはローカルy=1.0(スケール0.85適用で実際はy≈0.85)なのに
+// lookAtはy=0.98を狙っていたため、顔がわずかに画面中央より下にレンダリングされていた。
+// さらにカメラの奥行きが浅く(2.8)寄りすぎていたぶん、そのズレが画面内で拡大されていたのも一因。
+// 同じ売り子NPC(目の高さが同条件)で顔が正しく見えているダイヤ商人・シャッフルさんの店と
+// 全く同じカメラ配置(奥行き3.95・lookAt y:0.78)に統一する。
 shopCamera.position.set(0, 1.15, 2.2);
 shopCamera.lookAt(0, 0.78, -1.3);
 
@@ -1590,12 +1786,15 @@ function renderItemShopList() {
   if (buyBtn) buyBtn.addEventListener('click', buyPotion);
   const reviveBtn = document.getElementById('btn-buy-revive');
   if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
+  const mpPotionBtn = document.getElementById('btn-buy-mp-potion');
+  if (mpPotionBtn) mpPotionBtn.addEventListener('click', buyMpPotion);
   bindFishingGearShopButtons();
 }
 
 function renderItemShopBuyRows() {
   const potionCount = (typeof consumables !== 'undefined') ? consumables.potion : 0;
   const reviveCount = (typeof consumables !== 'undefined') ? consumables.revive : 0;
+  const mpPotionCount = (typeof consumables !== 'undefined') ? consumables.mpPotion : 0;
   return `
     <div class="shop-item-row">
       <div>
@@ -1603,6 +1802,13 @@ function renderItemShopBuyRows() {
         <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 40} かいふく (のこり ${potionCount}こ)</div>
       </div>
       <button class="btn shop-buy-btn" id="btn-buy-potion">${POTION_PRICE}コインで買う</button>
+    </div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">MPのくすり</div>
+        <div class="shop-item-desc">なかま1体の MPを 全回復 (のこり ${mpPotionCount}こ)</div>
+      </div>
+      <button class="btn shop-buy-btn" id="btn-buy-mp-potion">${MP_POTION_PRICE}コインで買う</button>
     </div>
     <div class="shop-item-row">
       <div>
@@ -1880,6 +2086,22 @@ function buyRevive() {
   renderItemShopList();
 }
 
+/** MPのくすりを購入する (2026/08/14 追加: 「みんなMP回復もほしい」との要望から) */
+function buyMpPotion() {
+  if (coins < MP_POTION_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= MP_POTION_PRICE;
+  if (typeof consumables !== 'undefined') consumables.mpPotion++;
+  updateCurrencyUI();
+  showToast('MPのくすりを 買った！');
+  if (shopDialogueEl) shopDialogueEl.textContent = 'とくぎを たくさん つかいたい時に どうぞ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
 function openItemShop() {
   document.getElementById('island-overlay').style.display = 'none';
   shopScreenEl.style.display = 'block';
@@ -1891,6 +2113,12 @@ function openItemShop() {
   // 2026/08/11 追加: dpad/はなすボタンがショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+
+  // 2026/08/14 追加: どうぐやに初めて入ったときだけ、スイートポテトが自己紹介+お店の説明をしてくれる
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenItemShopMerchantIntro
+      && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
+    showDialogueOnce('seenItemShopMerchantIntro', STORY.itemShopMerchantIntro);
+  }
 }
 
 function closeItemShop() {
@@ -2106,6 +2334,12 @@ function openDiamondShop() {
   // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+
+  // 2026/08/14 追加: ダイヤショップに初めて入ったときだけ、イカ商人が自己紹介+お店の説明をしてくれる
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenDiamondShopMerchantIntro
+      && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
+    showDialogueOnce('seenDiamondShopMerchantIntro', STORY.diamondShopMerchantIntro);
+  }
 }
 
 function closeDiamondShop() {
@@ -2274,7 +2508,18 @@ function updateFusionShopProximity() {
   if (!isFacingTarget(FUSION_SHOP_POS) && !fusionShopConfirmOpen) return;
 
   if (isFusionShopUnlocked()) {
-    if (!fusionShopConfirmOpen && !fusionShopPromptAnswered && !isAnyIslandConfirmOpen()) showFusionShopConfirm();
+    if (!fusionShopConfirmOpen && !fusionShopPromptAnswered && !isAnyIslandConfirmOpen()) {
+      // 2026/08/14 追加: 解放後、初めて近づいたときだけ先に説明会話をはさむ
+      // (タケオが島にいればタケオ、離脱済みならスイートポテトが代わりに説明する)
+      if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopExplain
+          && typeof showDialogueOnce === 'function' && typeof getFusionShopExplainLines === 'function') {
+        showDialogueOnce('seenFusionShopExplain', getFusionShopExplainLines(), () => {
+          if (!fusionShopConfirmOpen && !fusionShopPromptAnswered) showFusionShopConfirm();
+        });
+      } else {
+        showFusionShopConfirm();
+      }
+    }
   } else {
     fusionShopCooldownUntil = performance.now() + 4000;
     showToast(`食材合成屋は ステージ${FUSION_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);
@@ -2287,26 +2532,91 @@ function getFusionCandidates() {
 }
 
 let fusionCandidates = [];
+// 2026/08/14 修正: 素の<select>2つだけだと候補の見た目が一切わからなかったため、
+// アイコン付きのグリッドからタップして選ぶ方式に変更。選択中の仲間はオブジェクト参照で保持する。
+let fusionSelectedA = null;
+let fusionSelectedB = null;
+
+/** 選択スロット(A/B)1枠分のHTMLを作る */
+function renderFusionSlotHtml(fighter, label) {
+  if (!fighter) {
+    return `
+      <div class="fusion-slot fusion-slot-empty">
+        <div class="fusion-slot-label">${label}</div>
+        <div class="fusion-slot-empty-text">タップして選択</div>
+      </div>`;
+  }
+  const iconUrl = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fighter) : '';
+  const stars = '★'.repeat(fighter.rarity || 1);
+  return `
+    <div class="fusion-slot fusion-slot-filled">
+      <div class="fusion-slot-label">${label}</div>
+      <img class="fusion-slot-icon" src="${iconUrl}" alt="${fighter.name}">
+      <div class="fusion-slot-name">${fighter.name}</div>
+      <div class="fusion-slot-sub">Lv.${fighter.level || 1} ${stars}</div>
+    </div>`;
+}
 
 function renderFusionShopList() {
   if (!fusionShopUiReady) return;
   fusionCandidates = getFusionCandidates();
-  const optionsHtml = fusionCandidates.length > 0
+
+  // 合成成立などで選択中の仲間が候補から消えていたら選択を解除する
+  if (fusionSelectedA && !fusionCandidates.includes(fusionSelectedA)) fusionSelectedA = null;
+  if (fusionSelectedB && !fusionCandidates.includes(fusionSelectedB)) fusionSelectedB = null;
+
+  const gridHtml = fusionCandidates.length > 0
     ? fusionCandidates.map((f, i) => {
+        const iconUrl = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(f) : '';
         const stars = '★'.repeat(f.rarity || 1);
-        return `<option value="${i}">${f.name} Lv.${f.level || 1} ${stars}</option>`;
+        const isSelected = (f === fusionSelectedA || f === fusionSelectedB);
+        return `
+          <div class="fusion-cell${isSelected ? ' fusion-cell-selected' : ''}" data-idx="${i}">
+            <img class="fusion-cell-icon" src="${iconUrl}" alt="${f.name}">
+            <div class="fusion-cell-name">${f.name}</div>
+            <div class="fusion-cell-sub">Lv.${f.level || 1} ${stars}</div>
+          </div>`;
       }).join('')
-    : `<option value="">(なかまが いないよ)</option>`;
+    : `<div class="fusion-empty-msg">(なかまが いないよ)</div>`;
+
+  const canExecute = !!(fusionSelectedA && fusionSelectedB && fusionSelectedA !== fusionSelectedB);
 
   fusionShopListEl.innerHTML = `
-    <div class="shop-item-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+    <div class="shop-item-row" style="flex-direction:column; align-items:stretch; gap:10px;">
       <div class="shop-item-name">🍲 食材合成</div>
       <div class="shop-item-desc">なかま2体を かけあわせて、あたらしい なかまを 1体 うみだすよ(コイン${FUSION_COST_COINS}・かけあわせた2体は いなくなるよ)</div>
-      <select id="fusion-select-a" class="fusion-select">${optionsHtml}</select>
-      <select id="fusion-select-b" class="fusion-select">${optionsHtml}</select>
-      <button class="btn shop-buy-btn" id="btn-fusion-execute" ${fusionCandidates.length < 2 ? 'disabled' : ''}>がっせいする</button>
-      <div id="fusion-shop-result" style="font-size:11px; font-weight:700; min-height:14px;"></div>
+      <div class="fusion-slots-row">
+        ${renderFusionSlotHtml(fusionSelectedA, 'A')}
+        <div class="fusion-slots-plus">＋</div>
+        ${renderFusionSlotHtml(fusionSelectedB, 'B')}
+      </div>
+      <div class="fusion-grid">${gridHtml}</div>
+      <button class="btn shop-buy-btn" id="btn-fusion-execute" ${canExecute ? '' : 'disabled'}>がっせいする</button>
+      <div id="fusion-shop-result" style="font-size:11px; font-weight:700; min-height:14px; text-align:center;"></div>
     </div>`;
+
+  fusionShopListEl.querySelectorAll('.fusion-cell').forEach(cell => {
+    cell.addEventListener('click', () => {
+      const idx = Number(cell.dataset.idx);
+      const fighter = fusionCandidates[idx];
+      if (!fighter) return;
+      if (fighter === fusionSelectedA) {
+        fusionSelectedA = null;
+      } else if (fighter === fusionSelectedB) {
+        fusionSelectedB = null;
+      } else if (!fusionSelectedA) {
+        fusionSelectedA = fighter;
+      } else if (!fusionSelectedB) {
+        fusionSelectedB = fighter;
+      } else {
+        // 既に2体選択済みなら、Aを新しい選択で差し替える
+        fusionSelectedA = fighter;
+      }
+      if (typeof SFX !== 'undefined' && SFX.cursor) SFX.cursor();
+      renderFusionShopList();
+    });
+  });
+
   const execBtn = document.getElementById('btn-fusion-execute');
   if (execBtn) execBtn.addEventListener('click', executeFusion);
 }
@@ -2351,23 +2661,18 @@ function pickFusionResultType() {
 
 function executeFusion() {
   if (!fusionShopUiReady) return;
-  const selA = document.getElementById('fusion-select-a');
-  const selB = document.getElementById('fusion-select-b');
   const resultEl = document.getElementById('fusion-shop-result');
-  if (!selA || !selB) return;
 
-  if (selA.value === '' || selB.value === '') {
+  if (!fusionSelectedA || !fusionSelectedB) {
     if (resultEl) resultEl.textContent = 'なかまを 2体えらんでね！';
     return;
   }
-  const idxA = Number(selA.value);
-  const idxB = Number(selB.value);
-  if (idxA === idxB) {
+  if (fusionSelectedA === fusionSelectedB) {
     if (resultEl) resultEl.textContent = 'ちがう なかまを 2体えらんでね！';
     return;
   }
-  const fighterA = fusionCandidates[idxA];
-  const fighterB = fusionCandidates[idxB];
+  const fighterA = fusionSelectedA;
+  const fighterB = fusionSelectedB;
   if (!fighterA || !fighterB) return;
   if (coins < FUSION_COST_COINS) {
     if (resultEl) resultEl.textContent = 'コインが たりないよ…';
@@ -2378,6 +2683,8 @@ function executeFusion() {
   coins -= FUSION_COST_COINS;
   consumeFighterForFusion(fighterA);
   consumeFighterForFusion(fighterB);
+  fusionSelectedA = null;
+  fusionSelectedB = null;
 
   const rarityA = fighterA.rarity || 1;
   const rarityB = fighterB.rarity || 1;
@@ -2402,6 +2709,13 @@ function executeFusion() {
   };
   if (typeof initFreshness === 'function') initFreshness(fused);
 
+  // 2026/08/14 修正: 合成で生まれた仲間も、捕獲時(executeCapture)と同じく図鑑に登録する。
+  // 今まではここが抜けていたため、合成だけで初めて出会った種族が図鑑に永遠に「？？？」のままになるバグがあった。
+  let isFirstFusionCatch = false;
+  if (typeof markMonsterCaught === 'function') {
+    isFirstFusionCatch = markMonsterCaught(type.name);
+  }
+
   let placedIn = 'party';
   if (party.length < MAX_PARTY) {
     party.push(fused);
@@ -2413,26 +2727,165 @@ function executeFusion() {
   if (typeof updatePartyPanel === 'function') updatePartyPanel();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
 
+  // 選択枠をリセットした状態で、まず背景のリストだけ先に更新しておく
+  // (演出モーダルが閉じたあとに再描画すると、その時点の選択状態を巻き戻してしまうため)
+  renderFusionShopList();
+
+  // 2026/08/14 追加: 「A+Bが鍋でまざる→バーストで一瞬フラッシュ→レア度で色分けされた結果発表」の
+  // 豪華な演出を挟む。モーダル要素が無い場合は、演出をスキップして即座に結果を確定する。
+  if (typeof showFusionRevealAnimation === 'function' && document.getElementById('fusion-reveal-modal')) {
+    showFusionRevealAnimation(fighterA, fighterB, fused, rarity, placedIn, isFirstFusionCatch, type);
+  } else {
+    finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type);
+  }
+}
+
+/** レア度ごとの結果アイコンの光彩色(演出用) */
+const FUSION_RARITY_GLOW = {
+  1: 'rgba(154, 154, 154, 0.85)',
+  2: 'rgba(74, 124, 63, 0.85)',
+  3: 'rgba(47, 111, 208, 0.85)',
+  4: 'rgba(138, 63, 208, 0.85)',
+  5: 'rgba(224, 168, 58, 0.95)',
+};
+
+/**
+ * 合成の「混ぜ合わせ→バースト→結果発表」演出を再生する。
+ * (2026/08/14 追加) 演出が終わって「とじる」が押されたら finalizeFusionResult() を呼ぶ。
+ */
+function showFusionRevealAnimation(fighterA, fighterB, fused, rarity, placedIn, isFirstFusionCatch, type) {
+  const modal       = document.getElementById('fusion-reveal-modal');
+  const iconA        = document.getElementById('fusion-reveal-icon-a');
+  const iconB        = document.getElementById('fusion-reveal-icon-b');
+  const mixStage     = document.getElementById('fusion-reveal-mix-stage');
+  const suspenseText = document.getElementById('fusion-reveal-suspense-text');
+  const burst        = document.getElementById('fusion-reveal-burst');
+  const resultBox    = document.getElementById('fusion-reveal-result-box');
+  const resultIcon   = document.getElementById('fusion-reveal-result-icon');
+  const resultName   = document.getElementById('fusion-reveal-result-name');
+  const resultStars  = document.getElementById('fusion-reveal-result-stars');
+  const resultNote   = document.getElementById('fusion-reveal-result-note');
+  const closeBtn     = document.getElementById('btn-fusion-reveal-close');
+  if (!modal) { finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type); return; }
+
+  // 毎回アニメーションを最初から再生させるため、いったんクラスを外して状態をリセットする
+  [iconA, iconB, burst, resultBox].forEach(el => { if (el) el.classList.remove('show'); });
+  if (resultBox) resultBox.style.display = 'none';
+  if (burst) burst.style.opacity = '0';
+  if (mixStage) mixStage.style.display = 'flex';
+  if (suspenseText) suspenseText.style.display = 'block';
+
+  if (iconA) iconA.src = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fighterA) : '';
+  if (iconB) iconB.src = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fighterB) : '';
+
+  // converge系のkeyframeアニメーションを強制的に頭から再生させる(CSSアニメのリスタート)
+  [iconA, iconB].forEach(el => {
+    if (!el) return;
+    el.style.animation = 'none';
+    void el.offsetWidth; // 強制リフロー
+    el.style.animation = '';
+  });
+
+  modal.classList.add('show');
+  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+
+  clearTimeout(showFusionRevealAnimation._burstTimer);
+  clearTimeout(showFusionRevealAnimation._revealTimer);
+
+  // ① まぜまぜアニメーションが終わったタイミングでバーストフラッシュ
+  showFusionRevealAnimation._burstTimer = setTimeout(() => {
+    if (mixStage) mixStage.style.display = 'none';
+    if (suspenseText) suspenseText.style.display = 'none';
+    if (burst) {
+      burst.style.opacity = '';
+      burst.classList.add('show');
+    }
+  }, 1050);
+
+  // ② バーストの少し後に結果発表(レア度で光彩色を変え、星は1つずつポップイン)
+  showFusionRevealAnimation._revealTimer = setTimeout(() => {
+    if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+    const glow = FUSION_RARITY_GLOW[rarity] || FUSION_RARITY_GLOW[1];
+    if (resultBox) resultBox.style.setProperty('--fusion-glow-color', glow);
+    if (resultIcon) resultIcon.src = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fused) : '';
+    if (resultName) resultName.textContent = `${fused.name} が うまれた！`;
+    if (resultStars) {
+      resultStars.innerHTML = '';
+      for (let i = 0; i < 5; i++) {
+        const span = document.createElement('span');
+        span.className = 'fusion-star';
+        span.textContent = i < rarity ? '★' : '☆';
+        span.style.color = i < rarity ? '#e0a83a' : '#c9c0af';
+        span.style.animationDelay = `${i * 0.08}s`;
+        resultStars.appendChild(span);
+      }
+    }
+    if (resultNote) {
+      resultNote.textContent = isFirstFusionCatch
+        ? 'はじめての なかま……！ あとで図鑑を チェックしよう'
+        : (placedIn === 'box' ? '(パーティがいっぱいなので ボックスへ)' : '');
+    }
+    if (resultBox) {
+      resultBox.style.display = 'flex';
+      resultBox.classList.add('show');
+    }
+  }, 1400);
+
+  if (closeBtn && !closeBtn._fusionRevealBound) {
+    closeBtn._fusionRevealBound = true;
+    closeBtn.addEventListener('click', () => {
+      const m  = document.getElementById('fusion-reveal-modal');
+      const rb = document.getElementById('fusion-reveal-result-box');
+      if (m) m.classList.remove('show');
+      if (rb) rb.classList.remove('show');
+      // クリックした瞬間に結び付いていた結果を確定させる(クロージャで保持)
+      closeBtn._onFusionRevealClose();
+    });
+  }
+  // 今回分の確定処理を、押された時点のclosure値で呼べるようにセットしておく
+  if (closeBtn) {
+    closeBtn._onFusionRevealClose = () => finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type);
+  }
+}
+
+/** 演出モーダルを閉じたあとの後処理(トースト・図鑑新規登録・セーブ)をまとめる (2026/08/14 追加) */
+function finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type) {
   const starsFilled = '★'.repeat(rarity) + '☆'.repeat(5 - rarity);
+  const resultEl = document.getElementById('fusion-shop-result');
   if (resultEl) {
-    resultEl.innerHTML = `${fused.name} が うまれた！<br><span style="color:#e0a83a;">${starsFilled}</span>${placedIn === 'box' ? '(パーティがいっぱいなので ボックスへ)' : ''}`;
+    const fusedIconUrl = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fused) : '';
+    resultEl.innerHTML = `
+      <img src="${fusedIconUrl}" alt="${fused.name}" class="fusion-result-icon">
+      ${fused.name} が うまれた！<br><span style="color:#e0a83a;">${starsFilled}</span>${placedIn === 'box' ? '(パーティがいっぱいなので ボックスへ)' : ''}`;
   }
   showToast(`${fused.name} が うまれた！`);
-  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+
+  // 種族として初めての合成なら、図鑑の「新規登録」演出を出す(捕獲時の演出と揃える)
+  if (isFirstFusionCatch && typeof showDexNewRegistration === 'function') {
+    setTimeout(() => showDexNewRegistration(type), 300);
+  }
+
   if (typeof saveGame === 'function') saveGame(false);
-  renderFusionShopList();
 }
 
 function openFusionShop() {
   if (!fusionShopUiReady) return;
   document.getElementById('island-overlay').style.display = 'none';
   fusionShopScreenEl.style.display = 'block';
+  fusionSelectedA = null;
+  fusionSelectedB = null;
   resizeFusionShopCanvas();
   renderFusionShopList();
   fusionShopDialogueEl.textContent = FUSION_MERCHANT_LINES[Math.floor(Math.random() * FUSION_MERCHANT_LINES.length)];
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+
+  // 2026/08/14 追加: お店に初めて入ったときだけ、シャッフルさんが自己紹介+お店の説明をしてくれる
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopMerchantIntro
+      && typeof showDialogueOnce === 'function' && typeof getFusionShopMerchantIntroLines === 'function') {
+    showDialogueOnce('seenFusionShopMerchantIntro', getFusionShopMerchantIntroLines());
+  }
 }
 
 function closeFusionShop() {
@@ -2996,18 +3449,25 @@ function updateInventoryUI() {
   // 2026/08/11 修正: どうぐやで買える消費アイテム(きずぐすり/ふっかつのくすり/もういっかい)が
   // セーブデータには持っているのに、この「もちもの」一覧には表示されていなかったため追加。
   const rows = [
-    { icon: '🪙', label: 'コイン', value: (typeof coins === 'number') ? coins : 0 },
-    { icon: '💎', label: 'ダイヤ', value: (typeof diamonds === 'number') ? diamonds : 0 },
-    { icon: '📜', label: '証', value: (typeof stageProofs === 'number') ? stageProofs : 0 },
-    { icon: '🎣', label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] },
-    { icon: '🪱', label: 'えさ', value: (typeof baitCount === 'number') ? baitCount : 0 },
-    { icon: '💊', label: 'きずぐすり', value: (typeof consumables !== 'undefined') ? consumables.potion : 0 },
-    { icon: '✨', label: 'ふっかつのくすり', value: (typeof consumables !== 'undefined') ? consumables.revive : 0 },
-    { icon: '🔁', label: 'もういっかい！', value: (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0 },
+    { label: 'きょうのごはん', value: (() => {
+        if (typeof checkDailyEatReset === 'function') checkDailyEatReset();
+        const cnt = (typeof dailyEatCount === 'number') ? dailyEatCount : 0;
+        const limit = (typeof DAILY_EAT_LIMIT === 'number') ? DAILY_EAT_LIMIT : 3;
+        return `${Math.max(0, limit - cnt)}/${limit}`;
+      })() },
+    { label: 'コイン', value: (typeof coins === 'number') ? coins : 0 },
+    { label: 'ダイヤ', value: (typeof diamonds === 'number') ? diamonds : 0 },
+    { label: '証', value: (typeof stageProofs === 'number') ? stageProofs : 0 },
+    { label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] },
+    { label: 'えさ', value: (typeof baitCount === 'number') ? baitCount : 0 },
+    { label: 'きずぐすり', value: (typeof consumables !== 'undefined') ? consumables.potion : 0 },
+    { label: 'MPのくすり', value: (typeof consumables !== 'undefined') ? consumables.mpPotion : 0 },
+    { label: 'ふっかつのくすり', value: (typeof consumables !== 'undefined') ? consumables.revive : 0 },
+    { label: 'もういっかい！', value: (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0 },
   ];
   list.innerHTML = rows.map(r => `
     <div class="inventory-row">
-      <div class="inventory-row-label"><span class="inventory-row-icon">${r.icon}</span>${r.label}</div>
+      <div class="inventory-row-label">${r.label}</div>
       <div class="inventory-row-value">${r.value}</div>
     </div>
   `).join('');

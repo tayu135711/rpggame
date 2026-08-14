@@ -23,7 +23,10 @@ const ENEMY_TYPES = [
   { name: '抹茶ロール',     color: 0x4a7c3f, build: buildMatchaRoll,    baseHp: 40, atk: 6, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.5, moveName: 'リーフ抹茶',
     evolvedName: '特濃抹茶ロール',        evolvedBuild: buildMatchaRollEvolved },
-  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, atk: 10, catchMod: 0.7, element: 'nature',
+  // 2026/08/14 修正: 野生時は雑魚より強いボスらしいHP(baseHp)のままにしつつ、
+  // 仲間にした後だけ同ステージの雑魚と同程度になるよう captureBaseHp を追加。
+  // (捕獲時のステータス計算は type.captureBaseHp があればそちらを優先する仕様)
+  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 38, atk: 10, catchMod: 0.7, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, moveName: 'アースクラッシュ',
     evolvedName: '大樹のぬし',            evolvedBuild: buildMushroomBossEvolved },
   // 2026/07/25 追加: ステージ2(わがしのしま)専用モンスター
@@ -36,7 +39,7 @@ const ENEMY_TYPES = [
   { name: 'みたらし団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 58, atk: 10, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.3, moveName: 'だんごスピン',
     evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
-  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, atk: 16, catchMod: 0.65, element: 'dark',
+  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 60, atk: 16, catchMod: 0.65, element: 'dark',
     fleeResistance: 0.88, bodySlam: true, moveName: '漆黒ようかんぎり',
     evolvedName: '大将軍羊羹',            evolvedBuild: buildYokanGeneralEvolved },
   // 2026/07/28 追加: ステージ3(フルーツパーラーのしま)専用モンスター
@@ -49,7 +52,7 @@ const ENEMY_TYPES = [
   { name: 'ぶどう妖精トリオ', color: 0x7c4fae, build: buildGrapeFairyTrio,    baseHp: 70, atk: 14, catchMod: 1.1, element: 'dark',
     fleeResistance: 0.4, moveName: 'パープルミスト',
     evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
-  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, atk: 19, catchMod: 0.6, element: 'nature',
+  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 65, atk: 19, catchMod: 0.6, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, moveName: 'あみめディバイド',
     evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
   // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
@@ -58,7 +61,7 @@ const ENEMY_TYPES = [
     evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
   // 2026/08/12 修正: baseHp:880 は前後ステージ(115→140)から見て明らかな入力ミスだったため、
   // 自然に収まる130へ修正(880×BOSS_HP_MULT=24,640という異常なHPになっていた)
-  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, atk: 16, catchMod: 0.55, element: 'water',
+  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 56, atk: 16, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, moveName: 'ごうもうクラッシュ',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
@@ -84,7 +87,7 @@ const ENEMY_TYPES = [
   { name: 'いくらの大群',   color: 0xff7a2a, build: buildIkuraSwarm,    baseHp: 96, atk: 16, catchMod: 1.15, element: 'nature',
     fleeResistance: 0.34, moveName: 'つぶつぶラッシュ',
     evolvedName: '金いくらの大群',     evolvedBuild: buildIkuraSwarmEvolved },
-  { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, atk: 27, catchMod: 0.5, element: 'water',
+  { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, captureBaseHp: 100, atk: 27, catchMod: 0.5, element: 'water',
     fleeResistance: 0.9, bodySlam: true, moveName: 'とげとげインパクト',
     evolvedName: '深海のうに大王',     evolvedBuild: buildUniKingEvolved },
   // 2026/08/05 追加: ステージ7(焼肉の島)専用モンスター。テーマは「お肉・焼肉」
@@ -103,7 +106,7 @@ const ENEMY_TYPES = [
   { name: 'しゃぶしゃぶゆらり',   color: 0xffb0b8, build: buildShabuShabuYurari, baseHp: 100, atk: 17, catchMod: 1.2, element: 'water',
     fleeResistance: 0.5, moveName: 'ゆらゆらポン酢',
     evolvedName: '極上しゃぶしゃぶゆらり',   evolvedBuild: buildShabuShabuYurariEvolved },
-  { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, atk: 30, catchMod: 0.45, element: 'fire',
+  { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 113, atk: 30, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, moveName: 'ようがんフレア',
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
   // 2026/08/06 追加: ステージ8(パン屋さんの島)専用モンスター。テーマは「パン」
@@ -122,7 +125,7 @@ const ENEMY_TYPES = [
   { name: 'プレッツェルの騎士',   color: 0x8a5228, build: buildPretzelKnight, baseHp: 132, atk: 22, catchMod: 0.95, element: 'water',
     fleeResistance: 0.4, moveName: 'ソルティランス',
     evolvedName: '岩塩の聖騎士プレッツェル',     evolvedBuild: buildPretzelKnightEvolved },
-  { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, atk: 31, catchMod: 0.45, element: 'fire',
+  { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, captureBaseHp: 130, atk: 31, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, moveName: 'だいばくはつあくび',
     evolvedName: '目覚めのフランスパン将軍',     evolvedBuild: buildYawningBaguetteGeneralEvolved },
   // 2026/08/06 追加: ステージ9(カニロードの城)専用モンスター。ゲート連続のボスラッシュ構成
@@ -135,7 +138,7 @@ const ENEMY_TYPES = [
   { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, atk: 27, catchMod: 0.6, element: 'nature',
     fleeResistance: 0.7, moveName: 'ぐんきしんげき',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
-  { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, atk: 34, catchMod: 0.35, element: 'dark',
+  { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 230, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, moveName: 'おうごんのハサミ',
     evolvedName: '真紅のカニロード',       evolvedBuild: buildCrabLordEvolved },
   // 2026/08/12 追加: ステージ11(？？？)専用。真の最終ボス。

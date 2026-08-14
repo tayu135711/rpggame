@@ -63,8 +63,9 @@ function getDialoguePortraitUrl(speaker) {
   if (typeof getPortraitIconUrl !== 'function') return null;
 
   if (isProtagonistSpeaker(speaker)) {
-    return getPortraitIconUrl('trainer', () =>
-      buildTrainerModel({ clothed: !!(TRAINER.equips && TRAINER.equips['服']) }));
+    const clothed = !!(TRAINER.equips && TRAINER.equips['服']);
+    return getPortraitIconUrl('trainer-' + (clothed ? 'clothed' : 'bare'), () =>
+      buildTrainerModel({ clothed }));
   }
 
   if (speaker === 'タケオ' && typeof buildTakeoNPC === 'function') {
@@ -72,6 +73,12 @@ function getDialoguePortraitUrl(speaker) {
   }
   if (speaker === 'スイートポテト' && typeof buildSweetPotatoNPC === 'function') {
     return getPortraitIconUrl('sweetpotato', buildSweetPotatoNPC);
+  }
+  if (speaker === 'イカ商人' && typeof buildSquidMerchantNPC === 'function') {
+    return getPortraitIconUrl('squidmerchant', buildSquidMerchantNPC);
+  }
+  if (speaker === 'シャッフルさん' && typeof buildFusionMerchantNPC === 'function') {
+    return getPortraitIconUrl('fusionmerchant', buildFusionMerchantNPC);
   }
 
   if (typeof ENEMY_TYPES !== 'undefined') {
@@ -288,6 +295,15 @@ const STORY = {
     { name: 'あなた', text: '待って！ まだ あのおじさんに 話を聞いてないよ。まずは あの人の話を 聞こう！' },
   ],
 
+  // 2026/08/14 追加: 初めての通常戦闘に入る直前、タケオが操作方法をざっくり教えてくれる(初回のみ)
+  takeoFirstBattleAdvice: [
+    { name: 'タケオ', text: 'おっと、さっそく敵さんだ！ 急に戦闘になって びっくりしただろ？ ちょっとだけ教えとくぞ！' },
+    { name: 'タケオ', text: '「こうげき」で ふつうに攻撃、「とくぎ」で属性わざだ。MPを使うぶん、こっちのほうが強い一撃になるぞ。' },
+    { name: 'タケオ', text: '「ぼうぎょ」を使えば その番のダメージを軽くできる。ピンチのときは頼りになるぞ。' },
+    { name: 'タケオ', text: '「つかまえる」で 相手を仲間にできる……かもしれん。弱らせてから 狙うと成功しやすいぞ。' },
+    { name: 'タケオ', text: 'よし、こんなもんだろ！ あとは 体で覚えていけ。行くぞ！' },
+  ],
+
   // 2026/08/13 追加: ステージ1 1階/2階に入った直後の「甘い匂い」会話
   stage1FloorOneSmell: [
     { name: 'あなた', text: 'わあ、この洞窟、甘い香りがする！ 奥でスイーツパーティでもしているのかな？' },
@@ -334,11 +350,27 @@ const STORY = {
   ],
 
   stage2BossIntro: [
+    '奥の広間には、几帳面に積まれた羊羹の山と、その頂に座す将軍の姿があった。',
     { name: '羊羹将軍', text: 'ふむ……そなたが うわさの旅人か。' },
     { name: 'あなた', text: 'うわさ？ ぼくの こと知ってるの？' },
     { name: '羊羹将軍', text: '風の噂でな。ケーキのしまの主を たおしたとか。' },
     { name: '羊羹将軍', text: 'わがしのしまの ほこりにかけて、退くわけには いかぬ。' },
   ],
+  // 2026/08/14 追加: ステージ2 森1階に入った直後。タケオがもういないことに、ふとしたはずみで気づく一幕。
+  stage2FloorOneMood: [
+    { name: 'あなた', text: 'あ、タケオさん、この森けっこう蒸し暑くな……' },
+    { name: 'あなた', text: '……あ、そうだった。タケオさんはもう、島に残ったんだった。' },
+    'くせで、つい話しかけてしまった。',
+    { name: 'あなた', text: 'よし……ひとりでも、ちゃんとやっていくぞ。' },
+  ],
+  // 2026/08/14 追加: ステージ2 森2階に入った直後。羊羹将軍配下の「もち兵隊」に足止めされる一幕。
+  stage2FloorTwoMood: [
+    '行く手に、四角い体を直立させた「もち兵隊」が並んでいる。',
+    { name: 'もち兵隊', text: 'そこ止まれー！ 将軍のお許しなくば、この先は通行禁止であーる！' },
+    { name: 'あなた', text: 'でも、通してもらわないと……' },
+    '気合いを入れなおして、あなたは もち兵隊たちの間を 進んだ。',
+  ],
+
   stage2BossVictory: [
     { name: '羊羹将軍', text: '見事……しかし これで わかったであろう。' },
     { name: '羊羹将軍', text: 'この島々の 味が、何かに 奪われておる…… 深い海の底から……' },
@@ -510,6 +542,67 @@ const STORY = {
     { name: 'タケオ', text: '海のことなら わしに任せろ。荒れた海の読み方も、腐った魚の見分け方もな。' },
     { name: 'システム', text: 'タケオが なかまに くわわった！' },
   ],
+
+  /* -------------------------------------------------------
+     スイートポテト ステージ2村での初登場 (2026/08/14 追加)
+     どうぐや開店前、行商人として一度だけ挨拶し、きずぐすりを1つ渡す。
+     2回目以降は短いヒント行をランダムに返す(タケオのヒント行と同じ形式)。
+  ------------------------------------------------------- */
+  stage2MeetSweetPotato: [
+    { name: 'スイートポテト', text: '……あなた、タケオの言ってた子だ。' },
+    { name: 'あなた', text: 'え、タケオさんの知り合いですか？' },
+    { name: 'スイートポテト', text: '……うん。行商で島々まわってるの。今度、道具屋でも開こうかと思ってて。' },
+    { name: 'スイートポテト', text: '……はい、これ。おまけ。' },
+    { name: 'システム', text: 'きずぐすりを 1つ もらった！' },
+    'スイートポテトは そう言うと、道具箱を しまいなおして 立ち去っていった。',
+  ],
+  stage2SweetPotatoHints: [
+    [{ name: 'スイートポテト', text: '……この先の森、羊羹将軍の手下が うろついてるみたい。気をつけて。' }],
+    [{ name: 'スイートポテト', text: '……道具屋、ここに開けたら いいなって、ちょっと思ってる。' }],
+    [{ name: 'スイートポテト', text: '……タケオ、元気にしてる？ ……なんでもない。' }],
+  ],
+
+  // 2026/08/14 追加: 食材合成屋が解放されて初めて近づいたときの説明会話
+  fusionShopExplainTakeo: [
+    { name: 'タケオ', text: 'お前がここまで ずいぶん探検して回ったからな……その頑張りが、こんな新しい店まで 呼び込んだのかもな。' },
+    { name: 'タケオ', text: 'おっ、ここが新しくできた「食材合成屋」だ！ シャッフルさんって子が 仕切ってるお店だぜ。' },
+    { name: 'タケオ', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだと。' },
+    { name: 'タケオ', text: 'ただし、かけあわせた2体は そのまま いなくなっちまう。よく考えて選べよ！' },
+    { name: 'タケオ', text: '運が良けりゃ レア度の高いやつも うまれてくるらしいぜ。一回 試してみるといい！' },
+  ],
+  fusionShopExplainSweetPotato: [
+    { name: 'スイートポテト', text: 'お前……じゃなくて、あなたが ここまで がんばって探検したから、こんな店まで できたのかもね。' },
+    { name: 'スイートポテト', text: '……ここが 新しくできた「食材合成屋」だよ。シャッフルさんが お店番をしてるみたい。' },
+    { name: 'スイートポテト', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが うまれるんだって。' },
+    { name: 'スイートポテト', text: 'かけあわせた 2体は いなくなっちゃうから……よく考えて えらんでね。' },
+    { name: 'スイートポテト', text: 'たまに、すごく強い子が うまれることも あるんだって。ふふ、たのしみだね。' },
+  ],
+
+  // 2026/08/14 追加: 食材合成屋に初めて入ったとき、シャッフルさん本人による自己紹介+お店の説明
+  // (コイン消費量はFUSION_COST_COINSを直接埋め込みたいので、実際の行はgetFusionShopMerchantIntroLines()で組み立てる)
+  fusionShopMerchantIntro: [
+    { name: 'シャッフルさん', text: 'いらっしゃい〜！ わたし この食材合成屋の店番、シャッフルさんだよ！' },
+    { name: 'シャッフルさん', text: 'なんでも かきまぜて 新しいものを うみだすのが とくいなの。なかまだって、その通り！' },
+    { name: 'シャッフルさん', text: 'カウンターで なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだ。' },
+    { name: 'シャッフルさん', text: '__FUSION_COST_LINE__' },
+    { name: 'シャッフルさん', text: 'さあさあ、どんな子が うまれるか、いっしょに ためしてみよっか！' },
+  ],
+
+  // 2026/08/14 追加: どうぐやに初めて入ったとき、スイートポテト本人による自己紹介+お店の説明
+  itemShopMerchantIntro: [
+    { name: 'スイートポテト', text: '……いらっしゃい。ここの お店番をしてる、スイートポテトです。' },
+    { name: 'スイートポテト', text: 'きずぐすりや 蘇生アイテム、MPのポーション、つりざおなんかを 置いてるよ。' },
+    { name: 'スイートポテト', text: '装備してる頭防具や 服も、いらなくなったら ここで売れるからね。' },
+    { name: 'スイートポテト', text: '旅の途中で こまったことがあったら、いつでも のぞいてね。' },
+  ],
+
+  // 2026/08/14 追加: ダイヤショップに初めて入ったとき、イカ商人本人による自己紹介+お店の説明
+  diamondShopMerchantIntro: [
+    { name: 'イカ商人', text: 'いらっしゃい〜！ ここは ダイヤ専門の ちょっと特別なお店、イカ商人だよ！' },
+    { name: 'イカ商人', text: 'ここでは 「もういっかい！」っていう、捕獲を その場で成功あつかいにできる特別なアイテムを 売ってるんだ。' },
+    { name: 'イカ商人', text: 'ダイヤは なかなか手に入らないから、ここぞという時に つかってね。' },
+    { name: 'イカ商人', text: '暇な時は 豆知識クイズにも 挑戦してってね、イカした 雑学ばっかり 仕入れてあるよ〜！' },
+  ],
 };
 
 /** 魚をタケオに渡した時の会話行を、好感度(渡した回数)に応じて返す (2026/08/02 追加、2026/08/03 復元) */
@@ -538,6 +631,48 @@ function getTakeoLines() {
   if (!stage3Unlocked) return pickRandomStoryLine(STORY.takeoHintsMid);
 
   return pickRandomStoryLine(STORY.takeoHintsLate);
+}
+
+/**
+ * ステージ2村でスイートポテトに話しかけたときの会話行を返す (2026/08/14 追加)。
+ * 初対面時のみ自己紹介+きずぐすり贈呈、2回目以降はランダムなヒント行を返す。
+ */
+function getStage2SweetPotatoLines() {
+  if (!storyFlags.metSweetPotatoStage2) {
+    storyFlags.metSweetPotatoStage2 = true;
+    if (typeof consumables !== 'undefined') consumables.potion++;
+    if (typeof updateInventoryUI === 'function') updateInventoryUI();
+    if (typeof saveGame === 'function') saveGame(false);
+    return STORY.stage2MeetSweetPotato;
+  }
+  return pickRandomStoryLine(STORY.stage2SweetPotatoHints);
+}
+
+/**
+ * 食材合成屋が解放されたとき、初めて近づいたタイミングで1度だけ表示する説明会話。
+ * (2026/08/14 追加) 基本はタケオが説明するが、タケオがすでに島を離れている
+ * (storyFlags.seenTakeoCurseAftermath === true) 場合は、代わりにスイートポテトが説明する。
+ */
+function getFusionShopExplainLines() {
+  const takeoAway = typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath;
+  if (takeoAway) {
+    return STORY.fusionShopExplainSweetPotato;
+  }
+  return STORY.fusionShopExplainTakeo;
+}
+
+/**
+ * 食材合成屋に初めて入ったときの、シャッフルさんの自己紹介+お店の説明会話を返す。
+ * (2026/08/14 追加) コイン消費量(FUSION_COST_COINS)を実際の値に差し込んで返す。
+ */
+function getFusionShopMerchantIntroLines() {
+  const cost = (typeof FUSION_COST_COINS !== 'undefined') ? FUSION_COST_COINS : 80;
+  return STORY.fusionShopMerchantIntro.map(line => {
+    if (line.text === '__FUSION_COST_LINE__') {
+      return { name: line.name, text: `コインを ${cost}枚もらうかわりに、かけあわせた2体は いなくなっちゃうから……そこだけ 注意してね！` };
+    }
+    return line;
+  });
 }
 
 /** ステージ番号からボス戦前の会話行を取得する。無ければnull */

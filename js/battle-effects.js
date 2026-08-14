@@ -173,7 +173,7 @@ function spawnElementEffect(targetMesh, element, opts = {}) {
  */
 function spawnHealEffect(mesh, opts = {}) {
   if (!mesh || !battleScene) return;
-  const color = 0x5be07a;
+  const color = (typeof opts.color === 'number') ? opts.color : 0x5be07a; // 2026/08/14 修正: MPのくすり等で色を指定できるように
   const group = new THREE.Group();
   const count = 16;
   for (let i = 0; i < count; i++) {

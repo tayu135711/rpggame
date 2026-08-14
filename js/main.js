@@ -5,6 +5,20 @@
 ========================================================= */
 
 /* ---------------------------------------------------------
+   タッチデバイス判定 (2026/08/13 追加・重大バグ対応)
+   #mobile-controls(ジョイスティック)の表示条件が従来
+   `(hover:none) and (pointer:coarse)` のCSSメディアクエリだけに頼っていたため、
+   端末/ブラウザによってはこの判定が正しく効かず、スマホなのにジョイスティックが
+   display:none のままで一切操作できない不具合があった。
+   ここで ontouchstart / maxTouchPoints から直接タッチ対応を判定し、<html>に
+   .is-touch-device クラスを付与する。CSS側(style.css)はこのクラスと
+   従来のメディアクエリの両方をORで見るので、どちらか一方が真であれば
+   確実にジョイスティックが表示されるようになる。 */
+if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) {
+  document.documentElement.classList.add('is-touch-device');
+}
+
+/* ---------------------------------------------------------
    メインシーン (フィールド)
 --------------------------------------------------------- */
 const container = document.getElementById('canvas-container');
@@ -204,7 +218,8 @@ document.querySelectorAll('.action-btn').forEach(btn => {
    タッチ端末では「WASD / 矢印キー」という表記自体が誤りで紛らわしいため、
    画面下のジョイスティックを使う旨に差し替える。対象: フィールドのHUDと島のヒント。
 --------------------------------------------------------- */
-if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+if (document.documentElement.classList.contains('is-touch-device') ||
+    (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)) {
   const fieldHud = document.getElementById('hud');
   if (fieldHud) {
     fieldHud.innerHTML = '画面下のスティックで いどう<br>敵シンボルに近づくとエンカウント';
@@ -285,6 +300,19 @@ function isFieldMenuOpen() {
     flexOpen('dex-new-registration') ||
     flexOpen('levelup-modal') ||
     flexOpen('inventory-modal') ||
+    // 2026/08/14 追加(重要バグ): 学びの回廊(神社アリーナ)を全問正解でクリアすると
+    // showShrineResult→exitShrineArena→openGachaModal の流れでフィールド(迷路)側に
+    // 居ながら gacha-modal を開くが、openGachaModal() は dialogueOpen を立てないため
+    // ここに gacha-modal が抜けていると時間が止まらず、ガチャ画面の裏で敵が動き続けて
+    // 戦闘に入ってしまっていた。島側の isIslandMenuOpen() には元々入っており、
+    // フィールド側だけ判定漏れだった。
+    flexOpen('gacha-modal') ||
+    // 2026/08/14 追加(重要バグ): 迷路内の釣りゲート(ステージ6)で「あわせ」の
+    // タイミングリング(fishing-ring-modal)が出ている間もここに入れ忘れていたため、
+    // 敵の徘徊・エンカウント判定が止まらず、リング操作中に敵とぶつかって強制的に
+    // 戦闘へ突入し釣りが中断される、gacha-modalと同種のバグがあった。
+    // (fishing-ring-modalはflex表示ではなくblock表示のため個別に判定する)
+    document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
     document.getElementById('retire-confirm-panel')?.style.display === 'block' ||
     (typeof minimapZoomOpen      !== 'undefined' && minimapZoomOpen) ||
     (typeof eatConfirmOpen       !== 'undefined' && eatConfirmOpen)
@@ -333,7 +361,7 @@ function animate() {
     if (typeof window.updateFusionMerchantIdle === 'function') window.updateFusionMerchantIdle(dt);
     window.fusionShopRenderer?.render(window.fusionShopScene, window.fusionShopCamera);
 
-  } else if (gateConfirmOpen || chestConfirmOpen || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
+  } else if (gateConfirmOpen || chestConfirmOpen || (typeof healSpotConfirmOpen !== 'undefined' && healSpotConfirmOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
     // ゲート/宝箱/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
 
   } else if (!battleState) {
@@ -390,6 +418,8 @@ function animate() {
     if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
+    // 会話キャラクターの歩み寄り/退場演出 (2026/08/14 追加)
+    if (typeof updateDialogueEntrance === 'function') updateDialogueEntrance(dt);
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
     // 更新関数がどこからも呼ばれておらず、機能していなかった。ここで呼び出す。
     if (typeof updateStageInteractables === 'function') updateStageInteractables(dt);
@@ -700,6 +730,50 @@ if (btnChestNo) {
   btnChestNo.addEventListener('click', () => {
     if (pendingChest) pendingChest.promptAnswered = true; // 離れるまでは再度たずねない
     hideChestConfirm();
+  });
+}
+
+/* ---------------------------------------------------------
+   いやしのいずみで回復するか確認するダイアログ (2026/08/14 追加)
+   これまでは近づくだけで自動的に全回復していたが、宝箱と同じパターンで
+   「回復しますか？」を選べるようにする。
+--------------------------------------------------------- */
+let healSpotConfirmOpen = false;
+let pendingHealSpot = null;
+const healSpotConfirmPanel = document.getElementById('heal-spot-confirm-panel');
+const btnHealSpotYes = document.getElementById('btn-heal-spot-yes');
+const btnHealSpotNo  = document.getElementById('btn-heal-spot-no');
+
+function showHealSpotConfirm(spot) {
+  pendingHealSpot = spot;
+  spot.promptOpen = true;
+  healSpotConfirmOpen = true;
+  if (healSpotConfirmPanel) healSpotConfirmPanel.style.display = 'block';
+}
+
+function hideHealSpotConfirm() {
+  healSpotConfirmOpen = false;
+  if (pendingHealSpot) pendingHealSpot.promptOpen = false;
+  if (healSpotConfirmPanel) healSpotConfirmPanel.style.display = 'none';
+  pendingHealSpot = null;
+}
+
+if (btnHealSpotYes) {
+  btnHealSpotYes.addEventListener('click', () => {
+    const spot = pendingHealSpot;
+    hideHealSpotConfirm();
+    if (spot) {
+      spot.promptAnswered = true;
+      const healed = healPartyFully();
+      showToast(healed ? 'いやしのいずみで やすんだ！なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
+    }
+  });
+}
+
+if (btnHealSpotNo) {
+  btnHealSpotNo.addEventListener('click', () => {
+    if (pendingHealSpot) pendingHealSpot.promptAnswered = true; // 離れるまでは再度たずねない
+    hideHealSpotConfirm();
   });
 }
 

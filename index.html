@@ -79,6 +79,12 @@
   <span id="stamina-count">3/3</span>
 </div>
 
+<!-- きょうのごはん回数バッジ (2026/08/14 追加) -->
+<div id="meal-count-badge" class="tag-panel">
+  <span class="icon-stamina" title="きょうのごはん">🍽</span>
+  <span id="meal-count">3/3</span>
+</div>
+
 <!-- ========================================================
      ミニマップ (フィールド右上・迷路探索時のみ表示)
 ======================================================== -->
@@ -189,11 +195,6 @@
         <span class="cmd-icon icon-attack"></span>
         <span>総攻撃</span>
       </button>
-      <!-- おまかせ: 行動中のキャラの行動を自動で決めてくれるコマンド(2026/08/01 追加) -->
-      <button class="btn cmd auto-btn" id="btn-auto">
-        <span class="cmd-icon icon-attack"></span>
-        <span>おまかせ</span>
-      </button>
       <button class="btn cmd item-btn" id="btn-item">
         <span class="cmd-icon icon-item"></span>
         <span>アイテム</span>
@@ -279,6 +280,10 @@
     <div class="currency-badge">
       <span class="icon-stamina" title="胃袋">🍚</span>
       <span id="stamina-count-island">3/3</span>
+    </div>
+    <div class="currency-badge">
+      <span class="icon-stamina" title="きょうのごはん">🍽</span>
+      <span id="meal-count-island">3/3</span>
     </div>
     <div class="currency-badge">
       <span class="icon-diamond"></span>
@@ -519,7 +524,34 @@
     <button class="btn" id="btn-depart">出発する</button>
   </div>
 
+  <!-- 2026/08/14 追加: 証の祭壇(ステージ10)に一度でも足を踏み入れたら、
+       毎回鳥居を歩いて選び直さなくても、ここから直接EXステージを選べるように -->
+  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">⛩️ EXステージに いどむ</button>
+
   <button class="btn" id="btn-stage-select-exit">島にもどる</button>
+</div>
+
+<!-- ========================================================
+     EXステージ選択画面 (2026/08/14 追加)
+     証の祭壇(ステージ10)まで毎回歩いて行かなくても、ここから
+     直接EXステージの解放/挑戦ができるようにするための専用画面。
+======================================================== -->
+<div id="ex-stage-select-screen">
+  <div id="ex-stage-select-title" class="tag-panel display">EXステージを えらぼう</div>
+  <div id="ex-stage-select-proof" class="tag-panel">証: <span id="ex-stage-select-proof-count">0</span>こ</div>
+  <div id="ex-stage-select-progress" class="tag-panel"></div>
+  <div id="ex-stage-select-grid"></div>
+
+  <div id="ex-stage-detail-bar" class="tag-panel">
+    <div id="ex-stage-detail-icon">?</div>
+    <div id="ex-stage-detail-info">
+      <div id="ex-stage-detail-name" class="display">EXステージ</div>
+      <div id="ex-stage-detail-desc"></div>
+    </div>
+    <button class="btn" id="btn-ex-stage-action">えらんでね</button>
+  </div>
+
+  <button class="btn" id="btn-ex-stage-select-exit">もどる</button>
 </div>
 
 
@@ -581,10 +613,23 @@
   </div>
 </div>
 
+<!-- いやしのいずみで回復するか確認するダイアログ (2026/08/14 追加: 近づくと自動で全回復していたが、
+     宝箱と同じく「回復しますか？」を選べるようにして、通りすがりに気づかず消費(?)されるのを防ぐ) -->
+<div id="heal-spot-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">いやしのいずみ</div>
+  <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">やすんで なかま全員のHP/MPを 回復しますか？</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-heal-spot-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">やすむ</button>
+    <button class="btn" id="btn-heal-spot-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  </div>
+</div>
+
+
 <!-- ボックスの子を食べるか確認するダイアログ (2026/08/01 追加。11_胃袋システム item8 / 12_食中毒システム item5) -->
 <div id="eat-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
   <div id="eat-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">この子を 食べますか？</div>
   <div id="eat-confirm-desc" style="font-size:11px; opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
+  <div id="eat-confirm-meal-count" style="font-size:11px; opacity:0.75; margin-bottom:10px;">きょうのごはん: 0/3</div>
   <label id="eat-confirm-skip-label" style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:10px; font-weight:700; margin-bottom:14px; cursor:pointer;">
     <input type="checkbox" id="eat-confirm-skip-today">
     今日はもう表示しない
@@ -652,6 +697,24 @@
     <div id="fusion-shop-list"></div>
   </div>
   <button class="btn" id="btn-fusion-shop-exit">でる</button>
+</div>
+
+<!-- 2026/08/14 追加: 合成演出モーダル(混ぜ合わせ→バースト→結果発表) -->
+<div id="fusion-reveal-modal">
+  <div id="fusion-reveal-mix-stage">
+    <img id="fusion-reveal-icon-a" class="fusion-reveal-mix-icon" src="" alt="">
+    <div id="fusion-reveal-pot">🍲</div>
+    <img id="fusion-reveal-icon-b" class="fusion-reveal-mix-icon" src="" alt="">
+  </div>
+  <div id="fusion-reveal-suspense-text">まぜまぜ中……</div>
+  <div id="fusion-reveal-burst"></div>
+  <div id="fusion-reveal-result-box">
+    <img id="fusion-reveal-result-icon" src="" alt="">
+    <div id="fusion-reveal-result-name"></div>
+    <div id="fusion-reveal-result-stars"></div>
+    <div id="fusion-reveal-result-note"></div>
+    <button class="btn" id="btn-fusion-reveal-close">とじる</button>
+  </div>
 </div>
 
 <!-- 港で船に乗るか確認するダイアログ (2026/07/30 追加) -->
@@ -731,6 +794,7 @@
 <script src="js/models-stage9.js"></script>
 <script src="js/models-stage11.js"></script>
 <script src="js/models-enemy-types.js"></script>
+<script src="js/story-entrance.js"></script>
 <script src="js/knowledge.js"></script>
 <script src="js/maze-render.js"></script>
 <script src="js/maze-generate.js"></script>

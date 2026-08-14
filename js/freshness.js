@@ -128,16 +128,6 @@ function getFreshnessBadgeHtml(fighter) {
   return `<span style="background:${color}; color:#fff; font-size:8px; padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:3px; white-space:nowrap;">${label}</span>`;
 }
 
-/**
- * フレッシュシロップ使用時に呼ぶ。対象1体の鮮度を全回復する。
- * (どうぐや実装時に呼び出す想定。フェーズ4で配線予定)
- */
-function restoreFreshnessFully(fighter) {
-  if (!isFreshnessTarget(fighter)) return;
-  fighter.freshnessElapsedMs = 0;
-  fighter.lastFreshnessTick  = Date.now();
-}
-
 // 他のファイルからも参照できるよう公開
 window.isFreshnessTarget       = isFreshnessTarget;
 window.initFreshness           = initFreshness;
@@ -149,4 +139,3 @@ window.getFreshnessBadgeColor  = getFreshnessBadgeColor;
 window.getFreshnessLabel       = getFreshnessLabel;
 window.getFreshnessDotHtml     = getFreshnessDotHtml;
 window.getFreshnessBadgeHtml   = getFreshnessBadgeHtml;
-window.restoreFreshnessFully   = restoreFreshnessFully;

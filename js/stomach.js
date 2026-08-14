@@ -67,6 +67,27 @@ function checkDailyEatReset() {
   }
 }
 
+/**
+ * 「きょうのごはん」回数バッジを更新する (2026/08/14 追加)。
+ * 上限に達するまでユーザーに何も知らせていなかった不親切さを解消するため、
+ * フィールド・島マップそれぞれの常設バッジに残り回数を表示する。
+ */
+function updateMealCountBadge() {
+  checkDailyEatReset();
+  const remaining = Math.max(0, DAILY_EAT_LIMIT - dailyEatCount);
+  const text = `${remaining}/${DAILY_EAT_LIMIT}`;
+  const fieldEl  = document.getElementById('meal-count');
+  const islandEl = document.getElementById('meal-count-island');
+  if (fieldEl)  fieldEl.textContent  = text;
+  if (islandEl) islandEl.textContent = text;
+  const fieldBadge  = document.getElementById('meal-count-badge');
+  const islandBadge = document.getElementById('meal-count-island')?.closest('.currency-badge');
+  if (fieldBadge)  fieldBadge.classList.toggle('low', remaining <= 0);
+  if (islandBadge) islandBadge.classList.toggle('low', remaining <= 0);
+}
+window.updateMealCountBadge = updateMealCountBadge;
+updateMealCountBadge();
+
 function requestEatFromBox(index) {
   const fighter = box[index];
   if (!fighter) return;
@@ -74,6 +95,8 @@ function requestEatFromBox(index) {
   // 2026/08/05 追加: 1日3回の食事回数制限。胃袋に余裕があっても、これ以上は食べさせない
   // 2026/08/11 修正: 「また明日」という表現が、実際のリセット条件(現実1時間経過)と
   // 食い違っていて分かりにくかったため、実際に何分待てば良いかを表示するようにした。
+  // 2026/08/14 再有効化: 上限に達するまで何も知らせない不親切さを、常設バッジ+確認
+  // ダイアログの残り回数表示(updateMealCountBadge/openEatConfirm)で解消した上で復活。
   checkDailyEatReset();
   if (dailyEatCount >= DAILY_EAT_LIMIT) {
     const remainMs  = Math.max(0, HOUR_MS - (Date.now() - dailyEatWindowStart));
@@ -121,6 +144,14 @@ function openEatConfirm(index, status, forceConfirm) {
   if (eatConfirmSkipRow) eatConfirmSkipRow.style.display = forceConfirm ? 'none' : 'flex';
   if (eatConfirmSkipBox) eatConfirmSkipBox.checked = false;
 
+  // 2026/08/14 追加: 食べる前に「きょうのごはん残り回数」がひと目でわかるようにする
+  checkDailyEatReset();
+  const mealCountEl = document.getElementById('eat-confirm-meal-count');
+  if (mealCountEl) {
+    const remaining = Math.max(0, DAILY_EAT_LIMIT - dailyEatCount);
+    mealCountEl.textContent = `きょうのごはん: 残り ${remaining}/${DAILY_EAT_LIMIT}回`;
+  }
+
   eatConfirmPanelEl.style.display = 'block';
 }
 
@@ -167,6 +198,7 @@ function performEat(index) {
   // 2026/08/05 追加: 1日の食事回数カウンタを進める
   checkDailyEatReset();
   dailyEatCount++;
+  updateMealCountBadge();
 
   // ボックスから消滅させる
   box.splice(index, 1);

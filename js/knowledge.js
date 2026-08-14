@@ -186,15 +186,6 @@ const KNOWLEDGE_BANK = [
     format: 'クイズ',
   },
   {
-    id: 'fresh-syrup',
-    category: '保存技術',
-    target: 'フレッシュシロップ(砂糖漬け)',
-    title: '糖度で水分活性を下げる',
-    content: 'ジャムやシロップ漬けが長持ちするのは、糖度を上げて微生物が使える水分を奪うため。',
-    usageIdeas: ['アイテム説明文'],
-    format: '図鑑・セリフのみ',
-  },
-  {
     id: 'salt-pickling',
     category: '保存技術',
     target: '塩漬け',

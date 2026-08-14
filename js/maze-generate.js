@@ -716,7 +716,9 @@ function spawnHealSpot(x, z) {
   const mesh = buildHealSpring();
   mesh.position.set(x, 0, z);
   scene.add(mesh);
-  healSpots.push({ mesh, active: false });
+  // 2026/08/14 修正: 自動発動(active)をやめ、宝箱と同じ「確認ダイアログ」方式にしたため、
+  // promptOpen(確認中か)/promptAnswered(答えて離れるまで再度たずねないか)を持たせる
+  healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 
 /**
@@ -763,19 +765,22 @@ function updateHealSpots() {
   }
 }
 
-/** プレイヤーが回復地点に近づいたときの判定・発動(毎フレーム呼び出す) */
+/** プレイヤーが回復地点に近づいたときの判定・発動(毎フレーム呼び出す)。
+ * (2026/08/14 修正: これまでは近づくだけで自動的に全回復していたが、宝箱と同じく
+ *  「回復しますか？」を選べるようにした) */
 function updateHealSpotTrigger() {
+  if (typeof healSpotConfirmOpen !== 'undefined' && healSpotConfirmOpen) return;
   for (const spot of healSpots) {
+    if (spot.promptOpen) continue;
     const dist = Math.hypot(
       player.position.x - spot.mesh.position.x,
       player.position.z - spot.mesh.position.z
     );
-    if (dist < HEAL_SPOT_TRIGGER_DIST && !spot.active) {
-      spot.active = true;
-      const healed = healPartyFully();
-      if (healed) showToast('いやしのいずみで やすんだ！なかまが ぜんかいふくした！');
-    } else if (dist > HEAL_SPOT_RESET_DIST && spot.active) {
-      spot.active = false;
+    if (dist < HEAL_SPOT_TRIGGER_DIST && !spot.promptAnswered) {
+      if (typeof showHealSpotConfirm === 'function') showHealSpotConfirm(spot);
+      break;
+    } else if (dist > HEAL_SPOT_RESET_DIST && spot.promptAnswered) {
+      spot.promptAnswered = false; // 十分離れたら再度たずねられるようにする
     }
   }
 }
@@ -961,7 +966,9 @@ function updateVillagerProximity() {
     if (near && typeof updateVillagerHint === 'function') updateVillagerHint(true);
     if (near && justPressed && performance.now() >= v.cooldownUntil) {
       v.cooldownUntil = performance.now() + 800;
-      if (typeof showDialogue === 'function' && v.dialogueLines) showDialogue(v.dialogueLines);
+      // 2026/08/14 修正: dialogueLinesを固定配列だけでなく関数(初対面/2回目以降で内容を変える等)も渡せるようにした
+      const lines = (typeof v.dialogueLines === 'function') ? v.dialogueLines() : v.dialogueLines;
+      if (typeof showDialogue === 'function' && lines) showDialogue(lines);
       return;
     }
     if (near) return;
@@ -1717,6 +1724,13 @@ function reloadCurrentStage(stageNo) {
   const setupFn = (typeof floorFn === 'function') ? floorFn : window['setupStage' + stageNo];
   if (typeof setupFn === 'function') {
     setupFn();
+  } else {
+    // 2026/08/14 追加(防御): stageNoが不正/未設定などで対応するセットアップ関数が
+    // 見つからない場合、以前はここで何もせず終わっていたため、回廊の暗い霧の設定
+    // (setShrineAtmosphere)がそのまま残り続け、マップが真っ暗になったまま復旧しない
+    // バグの原因になりえた。最低限、明るいフィールドの雰囲気には戻しておく。
+    console.warn('[reloadCurrentStage] setupStage' + stageNo + '(Floor1) が見つかりません。フィールドの雰囲気だけ復元します。');
+    if (typeof resetFieldAtmosphere === 'function') resetFieldAtmosphere();
   }
 }
 window.reloadCurrentStage = reloadCurrentStage;

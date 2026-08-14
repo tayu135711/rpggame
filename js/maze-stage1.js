@@ -23,7 +23,19 @@ function setupStage1() {
     wallColor: 0x8a7863,
     bgm: BGM_PATHS.stage1,
     enterDungeon: setupStage1Floor1,
+    decorateFn: decorateStage1Village,
   });
+}
+
+/**
+ * ステージ1の村エリアに村人NPC(村の老人)を配置する (2026/08/14 追加、バグ修正)。
+ * STAGE_VILLAGE_DIALOGUES自体は2026/08/05から存在していたが、
+ * spawnVillagerNPC()を呼ぶ箇所がどのステージにも無く、実際には一度も表示されていなかった。
+ */
+function decorateStage1Village(startX, startZ, half) {
+  if (typeof spawnVillagerNPC === 'function' && typeof getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, getVillageDialogueLines(1));
+  }
 }
 
 function setupStage1Floor1() {

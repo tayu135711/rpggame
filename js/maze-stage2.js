@@ -25,7 +25,42 @@ function setupStage2() {
     wallColor: 0x3a4a28,
     bgm: getStageBgm(2),
     enterDungeon: setupStage2Floor1,
+    decorateFn: decorateStage2Village,
   });
+}
+
+/**
+ * ステージ2の村エリアに村人NPCを配置する (2026/08/14 追加)。
+ * わがし屋の女将(ステージ1の村の老人と同じ固定ヒント)は常設NPCとして配置する。
+ * スイートポテトは初対面のみ「歩いて話しかけてくる」演出付きで自動発生させ(2026/08/14 追加)、
+ * 一度会った後は通常の待機NPCとしてヒントをくれる形に切り替える。
+ */
+function decorateStage2Village(startX, startZ, half) {
+  if (typeof spawnVillagerNPC !== 'function') return;
+  if (typeof getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, getVillageDialogueLines(2));
+  }
+
+  const metSweetPotato = typeof storyFlags !== 'undefined' && storyFlags.metSweetPotatoStage2;
+  if (metSweetPotato) {
+    if (typeof getStage2SweetPotatoLines === 'function') {
+      spawnVillagerNPC(3, 1.5, getStage2SweetPotatoLines);
+    }
+    return;
+  }
+
+  // 初対面: 少し間を置いてから、スイートポテトが歩いて話しかけてくる
+  if (typeof showDialogueWithEntrance === 'function' && typeof STORY !== 'undefined') {
+    setTimeout(() => {
+      if (typeof storyFlags !== 'undefined' && storyFlags.metSweetPotatoStage2) return; // 二重発生防止
+      showDialogueWithEntrance('スイートポテト', STORY.stage2MeetSweetPotato, () => {
+        storyFlags.metSweetPotatoStage2 = true;
+        if (typeof consumables !== 'undefined') consumables.potion++;
+        if (typeof updateInventoryUI === 'function') updateInventoryUI();
+        if (typeof saveGame === 'function') saveGame(false);
+      });
+    }, 900);
+  }
 }
 
 function setupStage2Floor1() {
@@ -201,6 +236,11 @@ function setupStage2Floor1() {
       ]);
     }
   });
+
+  // 2026/08/14 追加: 森1階に入って最初の一幕(タケオがもういないことに、ふと気づく)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage2FloorOneMood) {
+    setTimeout(() => showDialogueOnce('seenStage2FloorOneMood', STORY.stage2FloorOneMood), 400);
+  }
 }
 
 /** ステージ2・2階 (2026/07/25 追加: 奥に固定の宝箱と、羊羹将軍への本当のボスゲート) */
@@ -304,5 +344,10 @@ function setupStage2Floor2() {
       );
     }
   });
+
+  // 2026/08/14 追加: 森2階に入って最初の一幕(もち兵隊に足止めされる)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage2FloorTwoMood) {
+    setTimeout(() => showDialogueOnce('seenStage2FloorTwoMood', STORY.stage2FloorTwoMood), 400);
+  }
 }
 

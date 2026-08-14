@@ -14,7 +14,7 @@ const overlay        = document.getElementById('battle-overlay');
 const battleLog       = document.getElementById('battle-log');
 const btnNormalAtk    = document.getElementById('btn-normal-atk');
 const btnAllOut       = document.getElementById('btn-all-out');
-const btnAuto         = document.getElementById('btn-auto');
+// 2026/08/14 削除: 「おまかせ」コマンドをUIごと廃止したため btnAuto も撤去
 // 2026/08/01 削除: btnElementAtk は属性攻撃コマンド廃止に伴い完全撤去
 const btnSkill        = document.getElementById('btn-skill');
 const btnCapture      = document.getElementById('btn-capture');
@@ -65,7 +65,6 @@ function isCurrentEnemyUncatchable() {
 function setActionButtons(enabled) {
   btnNormalAtk.disabled  = !enabled;
   if (btnAllOut) btnAllOut.disabled = !enabled;
-  if (btnAuto) btnAuto.disabled = !enabled;
   btnSkill.disabled      = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   btnCapture.disabled    = !enabled || captureUsesLeft <= 0 || isCurrentEnemyUncatchable();
@@ -126,7 +125,7 @@ function updateCommandUI() {
   // とくぎ (全キャラ共通レベルで解放。2026/07/27 修正: MPコスト表示とMP不足時のグレーアウトを追加)
   const skillReady = (activeFighter.level || 1) >= SKILL_UNLOCK_LEVEL;
   if (skillReady) {
-    const skill = ELEMENT_SKILLS[activeFighter.element];
+    const skill = (typeof getFighterSkillInfo === 'function') ? getFighterSkillInfo(activeFighter) : ELEMENT_SKILLS[activeFighter.element];
     const mpCost = (skill && skill.mpCost) || 0;
     const notEnoughMp = (activeFighter.mp || 0) < mpCost;
     // 2026/08/01 修正: 属性ごとに色が変わるのをやめて全キャラ共通の skill-btn に統一
@@ -144,9 +143,6 @@ function updateCommandUI() {
     btnSkill.title = `Lv.${SKILL_UNLOCK_LEVEL}で 使えるようになるよ`;
     btnSkill.disabled = true;
   }
-
-  // おまかせ: 誰の番でも常に選べる(2026/08/01 追加)
-  if (btnAuto) btnAuto.title = 'このキャラの行動を おまかせで決めるよ';
 
   // キューリストの更新 (行動中キャラ → これから行動するキャラの順)
   // 2026/08/03 修正: イニシャル文字表示 → キャラアイコン画像表示に変更
@@ -332,6 +328,15 @@ function startBattle(enemy) {
       return;
     }
   }
+  // 2026/08/14 追加: 初めての通常戦闘だけ、タケオが操作方法をざっくり教えてくれる
+  // (急に戦闘に入って分かりにくいという声を受けて追加。ボス戦は上のボスイントロと役割が被るので対象外。
+  //  2回目以降は毎回この分岐に入らないよう、事前にフラグを見てから会話を挟む)
+  const seenFirstBattleAdvice = typeof storyFlags !== 'undefined' && storyFlags.seenTakeoFirstBattleAdvice;
+  if (!enemy.isBoss && !seenFirstBattleAdvice && typeof STORY !== 'undefined' && STORY.takeoFirstBattleAdvice && typeof showDialogueOnce === 'function') {
+    pushPlayerAwayFromEnemy(enemy, 3.0);
+    showDialogueOnce('seenTakeoFirstBattleAdvice', STORY.takeoFirstBattleAdvice, () => actuallyStartBattle(enemy));
+    return;
+  }
   actuallyStartBattle(enemy);
 }
 
@@ -372,10 +377,18 @@ function actuallyStartBattle(enemy) {
   if (skillBurstEl)  skillBurstEl.classList.remove('show');
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
 
-  // ステージ1・4・9のボス戦だけ、タケオが一時的にゲスト参戦する
-  // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応、
-  //  2026/08/13 追加: ストーリー全面改訂で最初に一時同行するステージ1のホールケーキ王戦にも対応)
-  if (enemy.isBoss && (currentStageNo === 1 || currentStageNo === 4 || currentStageNo === 9) && typeof buildTakeoGuestFighter === 'function') {
+  // ステージ4・9はボス戦だけ、タケオが一時的にゲスト参戦する
+  // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)
+  // ステージ1は「クリアするまでずっと同行している」設定のため、ボス戦に限らず全戦闘に参戦させる
+  // (2026/08/14 修正: 以前はステージ1もボス戦限定になっていて、道中の雑魚戦にタケオが
+  //  いないのは同行設定と矛盾していた。stage1BossVictoryで離脱するので、そのフラグが立つまでを対象にする)
+  // 2026/08/14 追加: 既に(釣りで)恒久的な仲間になっている場合は、party側に本人がいるので
+  // ゲスト枠には出さない(二重に出てしまうのを防止)
+  const takeoAlreadyPermanent = typeof takeoRecruited !== 'undefined' && takeoRecruited;
+  const takeoStillTaggingAlongStage1 = currentStageNo === 1 && !takeoAlreadyPermanent &&
+    !(typeof storyFlags !== 'undefined' && storyFlags.seenBossVictory_stage1);
+  if (typeof buildTakeoGuestFighter === 'function' &&
+      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent) || takeoStillTaggingAlongStage1)) {
     takeoGuestActive = true;
     takeoFighter = buildTakeoGuestFighter();
   } else {
@@ -631,7 +644,7 @@ function endBattle() {
     if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   clearBattleModels();
   battleState = null;
-  takeoGuestActive = false; // タケオはボス戦限定のゲストなので、戦闘が終わったら外れる (2026/07/28 追加)
+  takeoGuestActive = false; // タケオはあくまでゲスト参戦なので、戦闘が終わるたびに毎回外れる (2026/07/28 追加、2026/08/14 コメント更新)
   updatePartyPanel();
   // 2026/07/28 修正: 戦闘開始時に隠したparty-panelをフィールドに戻すタイミングで再表示する。
   // ただし島にいる場合(通常は無いが念のため)は表示しない。
@@ -987,6 +1000,8 @@ async function performEnemyAction(e) {
     return;
   }
 
+  // 2026/08/14 修正: ヘイト(重み付き抽選)は「とくぎ」の話であって、敵の通常攻撃の
+  // ターゲット選択はランダムのままでよいとのことだったため、元の完全ランダムに戻す
   const target      = alive[Math.floor(Math.random() * alive.length)];
   const targetModel = findModelFor(target);
   const mesh         = enemyMeshFor(e);
@@ -1043,6 +1058,8 @@ async function performEnemyAction(e) {
     dmg = Math.max(1, Math.round(dmg * DEFEND_DAMAGE_REDUCTION));
     defended = true;
   }
+  // 2026/08/14 追加: とくぎ「からみつくツタ」の全体かたくなる効果
+  if (target.defBuffTurns > 0) dmg = Math.max(1, Math.round(dmg * target.defBuffMult));
 
   // ★5服装備の特殊能力: 被ダメージ時に15%の確率でダメージ半減
   let clothesGuard = false;
@@ -1142,6 +1159,8 @@ async function performBossUltimate(e) {
       dmg = Math.max(1, Math.round(dmg * DEFEND_DAMAGE_REDUCTION));
       defended = true;
     }
+    // 2026/08/14 追加: とくぎ「からみつくツタ」の全体かたくなる効果
+    if (target.defBuffTurns > 0) dmg = Math.max(1, Math.round(dmg * target.defBuffMult));
 
     // ★5服装備の特殊能力: 被ダメージ時に15%の確率でダメージ半減(通常攻撃と同じ仕様)
     let clothesGuard = false;
@@ -1202,6 +1221,23 @@ function finishRoundBookkeeping() {
     if (e.atkDebuffTurns > 0) {
       e.atkDebuffTurns--;
       if (e.atkDebuffTurns <= 0) e.atkDebuffMult = 1;
+    }
+  });
+
+  // 2026/08/14 追加: 味方にかかった全体バフ(こうげき力アップ/防御アップ/すばやさアップ)の
+  // ターン経過。とくぎのbuffTurnsぶんだけ持続し、0になったら効果(倍率)を1に戻す
+  getAllFighters().forEach(f => {
+    if (f.atkBuffTurns > 0) {
+      f.atkBuffTurns--;
+      if (f.atkBuffTurns <= 0) f.atkBuffMult = 1;
+    }
+    if (f.defBuffTurns > 0) {
+      f.defBuffTurns--;
+      if (f.defBuffTurns <= 0) f.defBuffMult = 1;
+    }
+    if (f.spdBuffTurns > 0) {
+      f.spdBuffTurns--;
+      if (f.spdBuffTurns <= 0) f.spdBuffMult = 1;
     }
   });
 

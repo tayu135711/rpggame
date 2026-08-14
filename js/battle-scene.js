@@ -157,11 +157,13 @@ function enemyMeshFor(e) {
  */
 function getSpeed(entity) {
   if (!entity) return 10;
-  if (entity.isTrainer) return 14 + Math.random() * 2;
+  // 2026/08/14 追加: とくぎ「のろいのことば」の全体すばやさアップ効果
+  const spdMult = (entity.spdBuffTurns > 0 && entity.spdBuffMult) ? entity.spdBuffMult : 1;
+  if (entity.isTrainer) return (14 + Math.random() * 2) * spdMult;
   const atk = typeof entity.atk === 'number'
     ? entity.atk
     : ((entity.type && entity.type.atk) || (entity.typeRef && entity.typeRef.atk) || 5);
-  return 6 + atk * 0.9 + Math.random() * 2;
+  return (6 + atk * 0.9 + Math.random() * 2) * spdMult;
 }
 
 /** 敵の人数に応じた配置(2026/07/25 追加: モンスターを奥に下げて複数体並べられるように) */

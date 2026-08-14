@@ -148,9 +148,10 @@ function buildSaveData() {
     exStageState: (typeof exStageState !== 'undefined') ? exStageState.map(s => ({ unlocked: !!s.unlocked, cleared: !!s.cleared })) : [],
 
     // 2026/08/10 追加: どうぐ屋で買う消費アイテム(きずぐすり/ふっかつのくすり/捕獲保険)の所持数
+    // 2026/08/14 追加: MPのくすりもここに含める
     consumables: (typeof consumables !== 'undefined')
-      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance }
-      : { potion: 3, revive: 1, catchInsurance: 0 },
+      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion }
+      : { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2 },
   };
 }
 
@@ -321,6 +322,9 @@ function loadGame(showMsg = true) {
   // --- 1日3回までの食事回数制限 (2026/08/05 追加) ---
   if (typeof dailyEatCount !== 'undefined') dailyEatCount = (typeof data.dailyEatCount === 'number') ? data.dailyEatCount : 0;
   if (typeof dailyEatWindowStart !== 'undefined') dailyEatWindowStart = (typeof data.dailyEatWindowStart === 'number') ? data.dailyEatWindowStart : Date.now();
+  // 2026/08/14 追加: ロード直後にバッジへ反映する(これが無いとセーブデータの回数が
+  // 画面に反映されず、リセットされるまで直前のプレイの表示が残ってしまう)
+  if (typeof updateMealCountBadge === 'function') updateMealCountBadge();
   // --- どうぐやの豆知識クイズ (2026/08/05 追加) ---
   if (typeof dailyQuizCount !== 'undefined') dailyQuizCount = (typeof data.dailyQuizCount === 'number') ? data.dailyQuizCount : 0;
   if (typeof dailyQuizResetAt !== 'undefined') dailyQuizResetAt = (typeof data.dailyQuizResetAt === 'number') ? data.dailyQuizResetAt : Date.now();
@@ -348,6 +352,8 @@ function loadGame(showMsg = true) {
     consumables.potion = (data.consumables && typeof data.consumables.potion === 'number') ? data.consumables.potion : consumables.potion;
     consumables.revive = (data.consumables && typeof data.consumables.revive === 'number') ? data.consumables.revive : consumables.revive;
     consumables.catchInsurance = (data.consumables && typeof data.consumables.catchInsurance === 'number') ? data.consumables.catchInsurance : consumables.catchInsurance;
+    // 2026/08/14 追加: MPのくすり。旧セーブデータには存在しないため、その場合は初期値(2個)のまま
+    consumables.mpPotion = (data.consumables && typeof data.consumables.mpPotion === 'number') ? data.consumables.mpPotion : consumables.mpPotion;
   }
 
   updateCurrencyUI();

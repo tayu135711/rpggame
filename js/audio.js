@@ -95,12 +95,31 @@ const SFX = {
   coin()        { beep(988, 0.06, 'square', 0.16); beep(1318, 0.08, 'square', 0.14, 0.05); },
   chest()       { [523, 784, 1047].forEach((f, i) => beep(f, 0.12, 'triangle', 0.18, i * 0.08)); },
   gacha()       { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
+  // ガチャの「タメ」演出用(2026/08/15追加・仕様会議⑩): ★の数が多いほど、駆け上がる音の
+  // ステップ数と最終到達音の高さが上がり、盛り上がりが伝わるようにしている
+  gachaCharge(rarity = 1) {
+    const steps = 4 + rarity * 2;
+    const topFreq = 300 + rarity * 140;
+    for (let i = 0; i < steps; i++) {
+      const f = 260 + (topFreq - 260) * (i / (steps - 1));
+      beep(f, 0.09, 'sine', 0.09, i * (0.32 / steps));
+    }
+  },
   save()        { beep(700, 0.05, 'sine', 0.14); beep(900, 0.08, 'sine', 0.14, 0.06); },
 
   bossAppear()  { [110, 110, 146, 110].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.24, i * 0.24)); },
   victory()     { [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, 0.16, 'square', 0.18, i * 0.1)); },
   wipe()        { [400, 340, 280, 220].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.18, i * 0.18)); },
   flee()        { sweep(440, 900, 0.2, 'sine', 0.14); },
+
+  // エンカウント演出 (2026/08/15追加・仕様会議④): 「てれてれてれ…ジャジャーン」
+  encounterJingle() {
+    // てれてれてれ: 軽快な連続ブリップ
+    [700, 740, 700, 760, 820].forEach((f, i) => beep(f, 0.05, 'square', 0.13, i * 0.075));
+    // ジャジャーン: ブリップの後に低めの和音でズドンと締める
+    const stab = 5 * 0.075 + 0.06;
+    [130, 164, 196].forEach(f => beep(f, 0.4, 'sawtooth', 0.22, stab));
+  },
 
   // 胃袋・食中毒システム (2026/08/01 追加)
   eat()         { [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); }, // もぐもぐ

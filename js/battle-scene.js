@@ -85,6 +85,46 @@ let battleState = null; // 背景初期化より前に参照されるため先�
 // バトル開始直後のフラグ: 最初のコマンド選択時だけカメラを引いて全体を見せるために使う
 let battleJustStarted = false;
 
+/**
+ * ステージごとの戦闘背景プロップ (2026/08/15 追加)。
+ * 「単色背景+3Dオブジェクト全廃」の方針を少しだけ緩め、遠景に薄く木・岩を置くことで、
+ * 単色だけでは出せない「森・岩場らしさ」を足す。キャラクターより十分奥(z=-8〜-13)に
+ * 置き、影も付けない軽量描画にして、過去の「演出重視の単色化」の意図(視認性優先)は壊さない。
+ * nullを返すステージ(海上・城内・祭壇・深淵など)は装飾なしのまま。
+ */
+function getBattleBiomeBuilder(stageNo) {
+  switch (stageNo) {
+    case 1: return () => Math.random() < 0.5 ? buildBerryBushProp(0x6a5a34, 0xff8fa8) : buildRockClusterProp(0xc9a878);
+    case 2: return () => Math.random() < 0.6 ? buildPineTreeProp(0x3a6a2e, 0x4a3624) : buildLeafyTreeProp(0x4a8a3a, 0x5a4028);
+    case 3: return () => Math.random() < 0.6 ? buildBerryBushProp(0x5a7a2a, 0xffa83a) : buildLeafyTreeProp(0x8fbf4a, 0x8a5a2e);
+    case 5: return () => Math.random() < 0.5 ? buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : buildRockClusterProp(0x9fc4d4);
+    case 6: return () => buildRockClusterProp(0x7a7266);
+    case 7: return () => buildRockClusterProp(0x4a2a22);
+    case 8: return () => Math.random() < 0.5 ? buildLeafyTreeProp(0xd8a850, 0x6a4a28) : buildBerryBushProp(0x7a8a3a, 0xf0d888);
+    case 12: return () => buildPineTreeProp(0x223a24, 0x2a2018);
+    default: return null; // 海上(4)・城内(9)・祭壇(10)・深淵(11)などは今まで通り無地
+  }
+}
+
+/** 遠景プロップを弧状に並べる(2026/08/15 追加、上のgetBattleBiomeBuilderと対) */
+function populateBattleBgDecorations(stageNo) {
+  const builder = (typeof getBattleBiomeBuilder === 'function') ? getBattleBiomeBuilder(stageNo) : null;
+  if (!builder) return;
+  const count = 6;
+  for (let i = 0; i < count; i++) {
+    const t     = i / (count - 1); // 0〜1
+    const angle = (t - 0.5) * 2.0; // -1.0〜1.0 rad、カメラ正面に扇状に広げる
+    const dist  = 9 + Math.random() * 4;
+    const obj = builder();
+    obj.position.set(Math.sin(angle) * dist, 0, -1.5 - Math.cos(angle) * dist);
+    const s = 1.1 + Math.random() * 0.6; // 遠景なので少し大きめにして存在感を出す
+    obj.scale.set(s, s, s);
+    obj.rotation.y = Math.random() * Math.PI * 2;
+    obj.traverse(o => { o.castShadow = false; o.receiveShadow = false; }); // 遠景は影を落とさず軽量に
+    battleBgGroup.add(obj);
+  }
+}
+
 function updateBattleBackground() {
   if (battleBgGroup) {
     battleScene.remove(battleBgGroup);
@@ -94,20 +134,30 @@ function updateBattleBackground() {
 
   // 2026/07/25 修正: 背景の岩・壁・丘・雲などの3Dオブジェクトは全廃し、
   // 単色背景のみにしてキャラクターとエフェクトが際立つようにした(臨場感重視)
+  // 2026/08/15 修正: 単色路線は維持しつつ、「ダンジョン内=紫固定/屋外=水色固定」だった
+  // 2パターンをやめ、currentStageNoに応じてSTAGE_THEME_COLORS(ステージ選択タイルと
+  // 同じ配色)を反映するようにした。ステージごとに戦闘の雰囲気が変わる。
+  // さらに、森・岩場などステージによっては遠景に木・岩を薄く配置し、「単色なだけ」から
+  // 一歩進んだ質感を出す(populateBattleBgDecorations、キャラクターより十分奥に配置)。
   const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
+  const [themeC1, themeC2] = (typeof STAGE_THEME_COLORS !== 'undefined' && STAGE_THEME_COLORS[currentStageNo])
+    || (typeof STAGE_THEME_DEFAULT !== 'undefined' ? STAGE_THEME_DEFAULT : ['#9aa3ad', '#5f6870']);
   if (battleState && !islandVisible) {
-    // ダンジョン内: 濃い紫がかった単色
-    battleScene.background = new THREE.Color(0x241a2e);
-    battleScene.fog = new THREE.Fog(0x241a2e, 6, 14);
-    battleFloor.material.color.setHex(0x3a2d3a);
+    // ダンジョン内: そのステージのテーマカラー(暗いほう)を単色背景に反映
+    const dark = new THREE.Color(themeC2);
+    battleScene.background = dark;
+    battleScene.fog = new THREE.Fog(dark.getHex(), 6, 14);
+    battleFloor.material.color.copy(dark).lerp(new THREE.Color(0xffffff), 0.3); // 床はキャラが見やすいよう少し明るめに
     battleFloor.material.opacity = 0.85;
   } else {
-    // 屋外: 明るい単色の空
-    battleScene.background = new THREE.Color(0x8fd0e8);
-    battleScene.fog = new THREE.Fog(0x8fd0e8, 7, 15);
+    // 屋外: そのステージのテーマカラー(明るいほう)を、空らしく見えるよう水色寄りにブレンド
+    const sky = new THREE.Color(themeC1).lerp(new THREE.Color(0x8fd0e8), 0.5);
+    battleScene.background = sky;
+    battleScene.fog = new THREE.Fog(sky.getHex(), 7, 15);
     battleFloor.material.color.setHex(0xffffff);
     battleFloor.material.opacity = 0.35;
   }
+  populateBattleBgDecorations(currentStageNo);
 }
 updateBattleBackground();
 
@@ -159,11 +209,13 @@ function getSpeed(entity) {
   if (!entity) return 10;
   // 2026/08/14 追加: とくぎ「のろいのことば」の全体すばやさアップ効果
   const spdMult = (entity.spdBuffTurns > 0 && entity.spdBuffMult) ? entity.spdBuffMult : 1;
+  // 2026/08/15追加(仕様会議⑪): 鮮度切れ(フルーツ系=下痢中心/パン系=カビ毒)によるすばやさ低下
+  const freshnessSpdMult = (typeof getFreshnessEffects === 'function') ? getFreshnessEffects(entity).spdMult : 1;
   if (entity.isTrainer) return (14 + Math.random() * 2) * spdMult;
   const atk = typeof entity.atk === 'number'
     ? entity.atk
     : ((entity.type && entity.type.atk) || (entity.typeRef && entity.typeRef.atk) || 5);
-  return (6 + atk * 0.9 + Math.random() * 2) * spdMult;
+  return (6 + atk * 0.9 + Math.random() * 2) * spdMult * freshnessSpdMult;
 }
 
 /** 敵の人数に応じた配置(2026/07/25 追加: モンスターを奥に下げて複数体並べられるように) */
@@ -256,6 +308,13 @@ function placeBattleModels() {
       ? buildTrainerModel({ clothed: !!f.equips['服'] })
       : (f.evolved && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : f.typeRef.build({ ally: true }));
     if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(m, f); // 2026/08/04追加: 頭・服の見た目反映
+    // 2026/08/15追加(仕様会議⑪): 鮮度が落ちている仲間は、モデルの色をグレー/まだらに変える
+    if (typeof getFreshnessTintHex === 'function') {
+      const tint = getFreshnessTintHex(f);
+      if (tint && typeof applyColorVariantToMesh === 'function') {
+        applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
+      }
+    }
     m.scale.set(scale, scale, scale);
     const px = (i - (n - 1) / 2) * spacing;
     const pz = 1.4;

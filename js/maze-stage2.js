@@ -76,6 +76,7 @@ function setupStage2Floor1() {
 
     // 壁は苔むした木の柵をイメージした深緑色
     wallMat.color.setHex(0x3a4a28);
+    mazeFloorMat.color.setHex(0x1d2514); // 2026/08/15 追加: 未設定だった地面色を壁色から統一的に補完
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -102,6 +103,11 @@ function setupStage2Floor1() {
         }
       }
     }
+
+    // 木々を壁際に散らして森らしい質感を出す(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.5 ? buildPineTreeProp(0x3a6a2e, 0x4a3624) : buildLeafyTreeProp(0x4a8a3a, 0x5a4028),
+      { density: 0.34, excludeCells: [{ r: 0, c: 0 }] });
 
     // ボタンギミック: マップ最西端の外側に宝物庫の小部屋を作り、(0,0)の西壁を
     // ゲート化する。3つのボタンを全部押すと開いて金の宝箱にたどり着ける。
@@ -257,6 +263,7 @@ function setupStage2Floor2() {
 
     // 2階はより深い森の色合いに
     wallMat.color.setHex(0x24331a);
+    mazeFloorMat.color.setHex(0x121a0d); // 2026/08/15 追加
 
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -276,6 +283,11 @@ function setupStage2Floor2() {
         if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
       }
     }
+
+    // 2階はより深く、針葉樹を多めに(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.7 ? buildPineTreeProp(0x28481f, 0x3a2a1c) : buildLeafyTreeProp(0x38621f, 0x4a3624),
+      { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }] });
 
     // プレイヤーは階段を上がってきた位置からスタート
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);

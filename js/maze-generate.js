@@ -8,6 +8,48 @@
    読み込み順: maze-render.js → maze-generate.js → maze-stage1〜5.js → ...
 ========================================================= */
 
+/**
+ * 迷路の壁際に、雰囲気づくり用の装飾(木・岩など、当たり判定なし)を散らして配置する。
+ * (2026/08/15 追加: 「単色の壁だけで質感が無い」との指摘を受けた第一弾対応)
+ * 壁が閉じている方向にだけ寄せて置くことで、通路の真ん中を塞いで邪魔にならないようにしている。
+ * @param {object[][]} grid  generateMaze()が返すグリッド
+ * @param {number} cols, rows
+ * @param {function():THREE.Object3D} buildFn  装飾を1つ作るビルダー関数(呼ぶたびに新規メッシュを返すこと)
+ * @param {object} opts
+ *   density: 0〜1。壁際があるセルのうち実際に置く割合(既定0.32)
+ *   scaleRange: [min,max] 見た目にばらつきを出すスケール範囲(既定[0.85,1.25])
+ *   excludeCells: 置きたくないセル配列 [{r,c}, ...] (スタート地点や階段セルなど)
+ */
+function scatterMazeDecorations(grid, cols, rows, buildFn, opts = {}) {
+  const density  = opts.density ?? 0.32;
+  const [minS, maxS] = opts.scaleRange || [0.85, 1.25];
+  const exclude  = new Set((opts.excludeCells || []).map(p => `${p.r},${p.c}`));
+  const edgeOffset = CELL * 0.32;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (exclude.has(`${r},${c}`)) continue;
+      const cell = grid[r][c];
+      const closedDirs = [];
+      if (cell.walls.N) closedDirs.push({ dx: 0, dz: -edgeOffset });
+      if (cell.walls.S) closedDirs.push({ dx: 0, dz:  edgeOffset });
+      if (cell.walls.E) closedDirs.push({ dx:  edgeOffset, dz: 0 });
+      if (cell.walls.W) closedDirs.push({ dx: -edgeOffset, dz: 0 });
+      if (!closedDirs.length) continue;
+      if (Math.random() > density) continue;
+
+      const pick = closedDirs[Math.floor(Math.random() * closedDirs.length)];
+      const obj  = buildFn();
+      const s    = minS + Math.random() * (maxS - minS);
+      obj.scale.set(s, s, s);
+      obj.rotation.y = Math.random() * Math.PI * 2;
+      obj.position.set(cellToWorldX(c) + pick.dx, 0, cellToWorldZ(r) + pick.dz);
+      scene.add(obj);
+      stageDecorations.push(obj);
+    }
+  }
+}
+
 /* ---------------------------------------------------------
    迷路生成 (再帰バックトラッカー)
 --------------------------------------------------------- */
@@ -1033,7 +1075,7 @@ function applyColorVariantToMesh(mesh, colorHex = 0xffcf4d, emissiveHex = 0xff8a
   });
 }
 
-function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
+function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4], opts = {}) {
   const randIdx = allowedIndices[Math.floor(Math.random() * allowedIndices.length)];
   const type  = ENEMY_TYPES[randIdx];
   const mesh  = type.build();
@@ -1041,13 +1083,22 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
   mesh.position.set(x, 0, z);
   scene.add(mesh);
 
-  // 追跡マーカー: 通常は黄色、追跡中は赤に変わる
-  const marker = buildEnemyAlertMarker();
+  // 2026/08/15追加(仕様会議⑧): 「構えて待ち受ける」タイプの雑魚(カニ衛兵隊長など)は
+  // 通常のマーカーではなく、spawnBoss()と同じ目立つ炎マーカーを使い、その場に立ったまま
+  // プレイヤーを待ち受ける(徘徊しない・視界チェックで追ってこない)。
+  const standGuard = !!opts.standGuard;
+
+  // 追跡マーカー: 通常は黄色、追跡中は赤に変わる(構え待ちタイプは最初から目立つ表示に)
+  const marker = buildEnemyAlertMarker(standGuard);
   mesh.add(marker);
   mesh.userData.chaseMarker = marker; // main.jsから参照できるよう保存
+  if (standGuard) {
+    marker.visible = true;
+    marker.material.color.setHex(0xff2020);
+  }
 
-  // 値引きシール個体の抽選 (2026/08/02 追加)
-  const isDiscountSticker = Math.random() < DISCOUNT_STICKER_CHANCE;
+  // 値引きシール個体の抽選 (2026/08/02 追加。構え待ちタイプには付けない)
+  const isDiscountSticker = !standGuard && Math.random() < DISCOUNT_STICKER_CHANCE;
   if (isDiscountSticker) {
     applyColorVariantToMesh(mesh, 0xffcf4d, 0xff8a3d);
   }
@@ -1060,6 +1111,9 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
     mesh, type,
     hp: type.baseHp, maxHp: type.baseHp,
     alive: true,
+    // standGuardタイプはisGuardBossを流用(main.jsの徘徊/視界チェックを両方スキップし、
+    // プレイヤーが近づいた瞬間のエンカウント判定だけで戦闘に入る=「立ちふさがる番人」の挙動)
+    isGuardBoss: standGuard,
     wasChasing: false,
     visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34),
@@ -1067,7 +1121,25 @@ function spawnEnemy(x, z, allowedIndices = [0, 1, 2, 3, 4]) {
     wanderTimer: 0,
     isDiscountSticker, // 捕獲時にレアリティを底上げするために使う(battle-commands.js側で参照)
     chaseSpeedMult,
+    // 2026/08/15追加(仕様会議④): マップ探索中に頭上表示するLv。厳密な計算式は不要
+    // ("敵モンスターのLvは常識的な範囲で適当でOK"の指示)なので、ステージ基準値
+    // (calcCaptureLevelと同じ考え方)に±15%程度のばらつきを持たせるだけの簡易値。
+    displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
   });
+}
+
+/**
+ * マップ探索中に敵の頭上へ表示する、見た目用の目安レベルを算出する。
+ * (2026/08/15追加。calcCaptureLevelと同じ「ステージ基準値」の考え方を流用しつつ、
+ * ランダムなばらつきを加えただけの簡易版。厳密なバランス計算には使わない)
+ */
+function rollDisplayLevelForStage(stageNo, isBoss) {
+  const stage = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
+  let base = (typeof CAPTURE_LEVEL_BASE_STAGE1 !== 'undefined' ? CAPTURE_LEVEL_BASE_STAGE1 : 1)
+    + (typeof CAPTURE_LEVEL_PER_STAGE !== 'undefined' ? CAPTURE_LEVEL_PER_STAGE : 5) * (stage - 1);
+  if (isBoss) base += (typeof CAPTURE_LEVEL_BOSS_BONUS !== 'undefined' ? CAPTURE_LEVEL_BOSS_BONUS : 8);
+  const variance = 0.85 + Math.random() * 0.3; // ±15%
+  return Math.max(1, Math.round(base * variance));
 }
 
 /**
@@ -1141,6 +1213,7 @@ function spawnBoss(x, z, enemyTypeIdx = 1) {
     visionAngle: Math.cos(Math.PI * 0.42),
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
+    displayLevel: rollDisplayLevelForStage(currentStageNo, true), // 2026/08/15追加(仕様会議④)
   });
 }
 

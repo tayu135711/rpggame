@@ -211,10 +211,18 @@ function performEat(index) {
 
   if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
 
+  // 2026/08/15追加(仕様会議⑪): 「食べる」演出に「いただきます」の儀式を追加。
+  // 元々「捕獲したモンスターを、最終的には食べないといけない」という切なさをテーマとして
+  // あえて残す方針なので、演出を茶化さず、きちんと手を合わせる間を作ってから食べ始める。
+  showToast('……いただきます。', { suspense: true, duration: 500 });
+
   // 2026/08/02 追加(仕様書11シート item13): そうびガチャの「溜めてから結果表示」を「食べる」にも流用。
   // 「むしゃむしゃ……」で一拍(溜め)を作ってから、そうびガチャのレアリティ色分けと同じ発想で
   // 安全(緑)/不穏(黄・赤)を色で出し分ける。抽選そのものへの影響は一切ない、見た目だけの演出。
-  showToast('むしゃむしゃ……', { suspense: true, duration: 700 });
+  clearTimeout(performEat._mushaTimer);
+  performEat._mushaTimer = setTimeout(() => {
+    showToast('むしゃむしゃ……', { suspense: true, duration: 700 });
+  }, 500);
 
   clearTimeout(performEat._revealTimer);
   performEat._revealTimer = setTimeout(() => {
@@ -230,7 +238,7 @@ function performEat(index) {
     } else {
       showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>`);
     }
-  }, 700);
+  }, 1200);
 
   if (typeof renderBoxRoster === 'function') renderBoxRoster();
   if (typeof saveGame === 'function') saveGame(false);
@@ -296,6 +304,7 @@ function activateFoodPoison(severityKey, causeName) {
     severityKey,
     causeName: causeName || null,
     ticksLeft: cfg.tickCount,
+    totalTicks: cfg.tickCount,
     intervalMs: cfg.tickIntervalMs,
     hpDamagePerTick,
     screenShake: cfg.screenShake,
@@ -309,13 +318,36 @@ function activateFoodPoison(severityKey, causeName) {
   // 「なぜ今このデバフが来たのか」をプレイヤーが追えるようにする
   const causeText = causeName ? `${causeName}を 食べたときの` : '';
   showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも)`);
+  updateFoodPoisonBadge();
 }
+
+/** 2026/08/16 追加: 食中毒バッジ(#food-poison-badge)の表示内容を、現在のactiveFoodPoisonに合わせて更新する */
+function updateFoodPoisonBadge() {
+  const badgeEl = (typeof document !== 'undefined') ? document.getElementById('food-poison-badge') : null;
+  if (!badgeEl) return;
+  if (!activeFoodPoison) {
+    badgeEl.style.display = 'none';
+    return;
+  }
+  const isSpoiled = activeFoodPoison.severityKey === 'SPOILED';
+  badgeEl.style.display = 'flex';
+  badgeEl.classList.toggle('severity-spoiled', isSpoiled);
+  const labelEl = document.getElementById('food-poison-label');
+  const iconEl  = document.getElementById('food-poison-icon');
+  if (iconEl) iconEl.textContent = isSpoiled ? '🤮' : '🤢';
+  if (labelEl) {
+    const causeText = activeFoodPoison.causeName ? `${activeFoodPoison.causeName}で ` : '';
+    labelEl.textContent = `${causeText}食中毒中… のこり${activeFoodPoison.ticksLeft}回`;
+  }
+}
+window.updateFoodPoisonBadge = updateFoodPoisonBadge;
 
 /** ステージを出て島に戻った時に呼ぶ。効果はそのステージ限定なので打ち切る */
 function clearActiveFoodPoison() {
   activeFoodPoison = null;
   foodPoisonTickAccumMs = 0;
   window.foodPoisonRewardMult = 1;
+  updateFoodPoisonBadge();
 }
 window.clearActiveFoodPoison = clearActiveFoodPoison;
 
@@ -341,6 +373,7 @@ function tickFoodPoisonEffect(dtMs) {
   }
 
   activeFoodPoison.ticksLeft--;
+  updateFoodPoisonBadge();
   if (activeFoodPoison.ticksLeft <= 0) {
     showToast('……ようやく おなかが おちついてきた');
     clearActiveFoodPoison();

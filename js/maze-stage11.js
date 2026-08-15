@@ -8,29 +8,42 @@
    最終エリア。他ステージのような2階建て迷路ではなく、緊張感を優先して
    1フロア構成にしている(ステージ9がボスラッシュで村を省いたのと同じ考え方)。
 
-   ギミック:「祭壇最奥の消えゆく灯り」
-   入場時からscene.fog.far(見える距離)が時間経過でじわじわ縮んでいく。
-   マップ内に浮かぶ「あかりの捧げもの」を拾うと視界が回復する。
-   灯りを完全に切らすと、恐怖で入口付近まで押し戻されてしまう
-   (ダメージ等のペナルティにはせず、探索のやり直しのみにとどめている)。
+   ギミック:「祭壇最奥の消えゆく灯り」(2026/08/15 タイマー制に作り替え)
+   画面は#stage11-vignette(CSSのradial-gradient)で常時「中央だけが見える」
+   スポットライト状態になる。入場時から3分の制限時間が減っていき、0になると
+   恐怖で島(拠点)まで強制送還されてしまう。マップ内に浮かぶ「あかりの捧げもの」
+   を拾うと残り時間が30秒回復する。
 ========================================================= */
 
 const STAGE11_SEED = 1100100;
-let   stage11FogFar        = STAGE11_FOG_FAR_START; // 現在の見える距離
-let   stage11DarkWarned     = false; // 警告トーストの多重発火防止
-let   stage11LastPenaltyAt  = 0;     // ペナルティのクールダウン(演出が終わるまで再発火させない)
+let   stage11TimeLeftMs     = STAGE11_TIME_LIMIT_MS; // 残り制限時間(ms)
+let   stage11TimeWarned     = false; // 警告トーストの多重発火防止
 let   stage11EntranceX      = 0;
 let   stage11EntranceZ      = 0;
 let   stage11LightOfferings = []; // [{ mesh, x, z, collected }]
 
-/** 深淵の底をイメージした、光の乏しい暗紫〜黒の雰囲気に切り替える */
+/** 深淵の底をイメージした、光の乏しい暗紫〜黒の雰囲気に切り替える
+ *  (見える距離自体は#stage11-vignetteの中央スポットライトが担うため、
+ *   fogは固定値で「奥行きの暗さ」の演出だけに使う) */
 function setVoidAtmosphere() {
   scene.fog.color.setHex(0x0a0612);
   scene.fog.near = 3;
-  scene.fog.far  = stage11FogFar;
+  scene.fog.far  = 16;
   scene.background.setHex(0x05030a);
   hemi.intensity = 0.28;
   sun.intensity  = 0.12;
+}
+
+/** ステージ11の残り時間バッジ表示を更新する */
+function updateStage11TimerBadge() {
+  const badge = document.getElementById('stage11-timer-badge');
+  const countEl = document.getElementById('stage11-timer-count');
+  if (!badge || !countEl) return;
+  const totalSec = Math.max(0, Math.ceil(stage11TimeLeftMs / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  countEl.textContent = `${m}:${String(s).padStart(2, '0')}`;
+  badge.classList.toggle('low', stage11TimeLeftMs <= STAGE11_TIME_WARNING_AT_MS);
 }
 
 /** ステージ11の入り口 (証の祭壇からEXステージを全てクリアすると選べるようになる) */
@@ -39,9 +52,15 @@ function setupStage11() {
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
   currentStageNo = 11;
   currentMapMode = 'stage';
-  stage11FogFar       = STAGE11_FOG_FAR_START;
-  stage11DarkWarned    = false;
-  stage11LastPenaltyAt = 0;
+  stage11TimeLeftMs = STAGE11_TIME_LIMIT_MS;
+  stage11TimeWarned = false;
+
+  // 画面中央だけが見えるスポットライト演出と、残り時間バッジを表示する
+  const vignetteEl = document.getElementById('stage11-vignette');
+  if (vignetteEl) vignetteEl.style.display = 'block';
+  const timerBadgeEl = document.getElementById('stage11-timer-badge');
+  if (timerBadgeEl) timerBadgeEl.style.display = 'flex';
+  updateStage11TimerBadge();
 
   if (typeof playBgm === 'function') playBgm(getStageBgm(11));
 
@@ -159,7 +178,7 @@ function setupStage11() {
     if (typeof showDialogueOnce === 'function') {
       showDialogueOnce('stage11-intro', [
         { name: '', text: 'あかりが……とても とおい。' },
-        { name: '', text: '足もとを照らす、わずかな灯りだけが たよりだ。' },
+        { name: '', text: '見えるのは、すぐそばだけ。長くはいられない気がする。' },
         { name: '', text: '「あかりの捧げもの」を見つけたら、忘れずに拾っておこう。' },
       ]);
     }
@@ -191,39 +210,37 @@ function updateStage11LightOfferings(dt) {
     if (dist < 1.4) {
       offer.collected = true;
       scene.remove(offer.mesh);
-      stage11FogFar = Math.min(STAGE11_FOG_FAR_START, stage11FogFar + STAGE11_LIGHT_RESTORE);
-      stage11DarkWarned = false; // 十分回復したので、また閾値を下回ったら再警告できるようにする
+      stage11TimeLeftMs = Math.min(STAGE11_TIME_LIMIT_MS, stage11TimeLeftMs + STAGE11_LIGHT_TIME_BONUS_MS);
+      stage11TimeWarned = false; // 十分回復したので、また閾値を下回ったら再警告できるようにする
+      updateStage11TimerBadge();
       if (typeof SFX !== 'undefined' && SFX.pickup) SFX.pickup();
-      showToast('あかりの捧げものを 拾った……視界が すこし もどった。');
+      showToast('あかりの捧げものを 拾った……のこり時間が 30びょう ふえた！');
     }
   }
 }
 
 /**
  * ステージ11「消えゆく灯り」ギミックの時間経過処理(毎フレーム呼び出す)。
- * 探索中(currentMapMode==='stage')の間だけ縮み、ボス戦中や会話中は進行しない。
+ * 探索中(currentMapMode==='stage')の間だけ減り、ボス戦中や会話中は進行しない。
+ * 0になると、恐怖で島(拠点)まで強制送還される。
  */
 function updateStage11Darkness(dt) {
   if (currentStageNo !== 11 || currentMapMode !== 'stage') return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
 
-  stage11FogFar = Math.max(STAGE11_FOG_FAR_MIN, stage11FogFar - STAGE11_FOG_DECAY_PER_SEC * dt);
-  if (scene.fog) scene.fog.far = stage11FogFar;
+  stage11TimeLeftMs = Math.max(0, stage11TimeLeftMs - dt * 1000);
+  updateStage11TimerBadge();
 
-  if (stage11FogFar <= STAGE11_DARK_WARNING_AT && !stage11DarkWarned) {
-    stage11DarkWarned = true;
+  if (stage11TimeLeftMs <= STAGE11_TIME_WARNING_AT_MS && stage11TimeLeftMs > 0 && !stage11TimeWarned) {
+    stage11TimeWarned = true;
     showToast('暗闇が せまっている……「あかりの捧げもの」を さがそう');
   }
 
-  if (stage11FogFar <= STAGE11_FOG_FAR_MIN && performance.now() - stage11LastPenaltyAt > 4000) {
-    stage11LastPenaltyAt = performance.now();
-    // 完全に暗闇に飲まれる → 恐怖で入口付近まで押し戻される(ダメージ等は与えない)
-    player.position.set(stage11EntranceX, 0, stage11EntranceZ);
-    player.rotation.y = 0;
-    stage11FogFar = STAGE11_FOG_FAR_MIN + STAGE11_LIGHT_RESTORE; // 少しだけ猶予を持たせて再スタート
-    stage11DarkWarned = false;
-    showToast('……なにも 見えない。こわくなって、もと来た道まで もどってしまった。');
+  if (stage11TimeLeftMs <= 0) {
+    // 制限時間切れ → 恐怖に飲まれて島(拠点)まで強制送還される
+    showToast('……なにも 見えない。こわくなって、しまへ もどされてしまった。');
+    openIslandOverlay();
   }
 }
 

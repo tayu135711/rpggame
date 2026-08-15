@@ -51,6 +51,7 @@ function setupStage8Floor1() {
 
     // 壁は焼きたてパンの生地をイメージしたきつね色に
     wallMat.color.setHex(0xa87840);
+    mazeFloorMat.color.setHex(0x543c20); // 2026/08/15 追加: 未設定だった地面色を壁色から統一的に補完
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -69,6 +70,11 @@ function setupStage8Floor1() {
         if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
       }
     }
+
+    // 壁際に装飾を散らして雰囲気を出す(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.5 ? buildLeafyTreeProp(0xd8a850, 0x6a4a28) : buildBerryBushProp(0x7a8a3a, 0xf0d888),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     // プレイヤーをスタート位置へ
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -185,6 +191,7 @@ function setupStage8Floor2() {
 
     // 2階は厨房の奥、オーブンに近づくイメージで壁色をより濃く
     wallMat.color.setHex(0x7a5228);
+    mazeFloorMat.color.setHex(0x3d2914); // 2026/08/15 追加
 
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -204,6 +211,11 @@ function setupStage8Floor2() {
         if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
       }
     }
+
+    // 壁際に装飾を散らして雰囲気を出す(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.5 ? buildLeafyTreeProp(0xd8a850, 0x6a4a28) : buildBerryBushProp(0x7a8a3a, 0xf0d888),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     // プレイヤーは階段を上がってきた位置からスタート
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);

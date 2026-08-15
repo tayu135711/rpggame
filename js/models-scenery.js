@@ -5,6 +5,87 @@
 
 
 /* =========================================================
+   汎用ネイチャー装飾 (2026/08/15 追加)
+   迷路の壁際に散らして「ただの単色壁」から一歩進んだ雰囲気を出すための、
+   当たり判定なしの軽量プロップ群。ステージごとに色だけ変えて使い回す。
+========================================================= */
+
+/** 針葉樹(円錐を重ねたシルエット)。深い森・不気味な森など向け */
+function buildPineTreeProp(leafHex = 0x223a24, trunkHex = 0x2a2018) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.22, 1.4, 6),
+    new THREE.MeshStandardMaterial({ color: trunkHex, flatShading: true, roughness: 1 })
+  );
+  trunk.position.y = 0.7;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const leafMat = new THREE.MeshStandardMaterial({ color: leafHex, flatShading: true, roughness: 1 });
+  for (let i = 0; i < 3; i++) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9 - i * 0.2, 1.1, 7), leafMat);
+    cone.position.y = 1.5 + i * 0.75;
+    cone.castShadow = true;
+    g.add(cone);
+  }
+  return g;
+}
+
+/** 広葉樹(丸い樹冠1〜2玉)。里山・果樹園っぽい雰囲気向け */
+function buildLeafyTreeProp(leafHex = 0x4a8a3a, trunkHex = 0x5a4028) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.2, 1.1, 6),
+    new THREE.MeshStandardMaterial({ color: trunkHex, flatShading: true, roughness: 1 })
+  );
+  trunk.position.y = 0.55;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const leafMat = new THREE.MeshStandardMaterial({ color: leafHex, flatShading: true, roughness: 0.9 });
+  const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 0), leafMat);
+  top.position.y = 1.5;
+  top.castShadow = true;
+  g.add(top);
+  const sub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), leafMat);
+  sub.position.set(0.45, 1.25, 0.15);
+  sub.castShadow = true;
+  g.add(sub);
+  return g;
+}
+
+/** ごろっとした岩のかたまり。港・洞窟・グリル台っぽい無機質な雰囲気向け */
+function buildRockClusterProp(colorHex = 0x8a8a86) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, flatShading: true, roughness: 1 });
+  const sizes = [[0.5, 0, 0, 0], [0.32, 0.35, 0.1, 0.5], [0.26, -0.3, 0.08, -0.4]];
+  sizes.forEach(([r, dx, dy, dz]) => {
+    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat);
+    rock.position.set(dx, r * 0.6 + dy, dz);
+    rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+    rock.castShadow = true;
+    g.add(rock);
+  });
+  return g;
+}
+
+/** 実のなる茂み。果樹園・お菓子っぽい甘い雰囲気向け(実の色を変えて使い回す) */
+function buildBerryBushProp(leafHex = 0x3a7a34, berryHex = 0xe85a5a) {
+  const g = new THREE.Group();
+  const leafMat = new THREE.MeshStandardMaterial({ color: leafHex, flatShading: true, roughness: 0.9 });
+  const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), leafMat);
+  bush.position.y = 0.4;
+  bush.castShadow = true;
+  g.add(bush);
+  const berryMat = new THREE.MeshStandardMaterial({ color: berryHex, flatShading: true, roughness: 0.5 });
+  for (let i = 0; i < 5; i++) {
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), berryMat);
+    const angle = (i / 5) * Math.PI * 2;
+    berry.position.set(Math.cos(angle) * 0.32, 0.4 + Math.sin(i) * 0.15, Math.sin(angle) * 0.32);
+    g.add(berry);
+  }
+  return g;
+}
+
+/* =========================================================
    しま広場 用シーナリー (2026/07/25 追加)
    ガチャ/パーティ機能の建物・噴水・街灯・ベンチなど、
    参考画像のような「広場に建物が並ぶ」構図を再現するためのモデル群

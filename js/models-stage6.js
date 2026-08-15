@@ -286,17 +286,25 @@ function buildUniKing(opts = {}) {
   body.castShadow = true;
   g.add(body);
   // とげ(スパイク)を全方位に生やす
+  // 2026/08/16 修正(たくあんたく報告): 「ふぐみたいに全身からもっと出して」との要望で、
+  // 本数を26→52本に倍増。さらに完全ランダム配置だと偏り・すき間ができやすいため、
+  // フィボナッチ球面分布(黄金角で均等に点を散らす手法)に変更し、密度ムラなく
+  // ぎっしり生えているように見せる。
   const spikeMat = new THREE.MeshStandardMaterial({ color: 0x120a18, flatShading: true });
-  for (let i = 0; i < 26; i++) {
-    const theta = Math.random() * Math.PI * 2;
-    const phi   = Math.acos(2 * Math.random() - 1);
-    const len   = 0.28 + Math.random() * 0.18;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, len, 5), spikeMat);
+  const SPIKE_COUNT = 52;
+  const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < SPIKE_COUNT; i++) {
+    const t = (i + 0.5) / SPIKE_COUNT;
+    const yFrac = 1 - 2 * t;               // 1 → -1 に均等分布
+    const radiusAtY = Math.sqrt(1 - yFrac * yFrac);
+    const theta = GOLDEN_ANGLE * i;
     const dir = new THREE.Vector3(
-      Math.sin(phi) * Math.cos(theta),
-      Math.cos(phi),
-      Math.sin(phi) * Math.sin(theta)
+      Math.cos(theta) * radiusAtY,
+      yFrac,
+      Math.sin(theta) * radiusAtY
     );
+    const len   = 0.24 + Math.random() * 0.16; // 長さはランダムのまま残し、単調にならないようにする
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.04, len, 5), spikeMat);
     spike.position.copy(dir.clone().multiplyScalar(0.6));
     spike.position.y += 0.72;
     spike.lookAt(dir.clone().multiplyScalar(2).add(new THREE.Vector3(0, 0.72, 0)));

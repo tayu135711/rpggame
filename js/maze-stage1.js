@@ -51,6 +51,7 @@ function setupStage1Floor1() {
 
     // 壁のテクスチャ色をケーキ島用に戻す
     wallMat.color.setHex(0x8a7863);
+    mazeFloorMat.color.setHex(0x453c32); // 2026/08/15 追加: 未設定だった地面色を壁色から統一的に補完
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -69,6 +70,11 @@ function setupStage1Floor1() {
         if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
       }
     }
+
+    // 壁際に装飾を散らして雰囲気を出す(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.55 ? buildBerryBushProp(0x6a5a34, 0xff8fa8) : buildRockClusterProp(0xc9a878),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     // プレイヤーをスタート位置へ
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -190,6 +196,7 @@ function setupStage1Floor2() {
 
     // 2階は1階よりも少し不穏な色合いの壁にして視覚的に区別する
     wallMat.color.setHex(0x6a5648);
+    mazeFloorMat.color.setHex(0x352b24); // 2026/08/15 追加
 
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -209,6 +216,11 @@ function setupStage1Floor2() {
         if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
       }
     }
+
+    // 壁際に装飾を散らして雰囲気を出す(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.55 ? buildBerryBushProp(0x6a5a34, 0xff8fa8) : buildRockClusterProp(0xc9a878),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     // プレイヤーは階段を上がってきた位置からスタート
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);

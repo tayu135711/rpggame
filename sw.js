@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v4';
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -20,10 +20,31 @@ const PRECACHE_URLS = [
   './index.html',
   './manifest.json',
   './css/style.css',
+  './js/vendor/three.min.js',
+  './js/vendor/EffectComposer.js',
+  './js/vendor/RenderPass.js',
+  './js/vendor/ShaderPass.js',
+  './js/vendor/CopyShader.js',
+  './js/vendor/LuminosityHighPassShader.js',
+  './js/vendor/UnrealBloomPass.js',
+  './js/timing-ring.js',
   './js/config.js',
   './js/audio.js',
   './js/story.js',
-  './js/models.js',
+  './js/models-common.js',
+  './js/models-trainer.js',
+  './js/models-scenery.js',
+  './js/models-stage1.js',
+  './js/models-stage2-3.js',
+  './js/models-stage4-5.js',
+  './js/models-stage6.js',
+  './js/models-stage7.js',
+  './js/models-stage8.js',
+  './js/models-stage9.js',
+  './js/models-stage11.js',
+  './js/models-enemy-types.js',
+  './js/story-entrance.js',
+  './js/knowledge.js',
   './js/maze-render.js',
   './js/maze-generate.js',
   './js/maze-stage1.js',
@@ -31,6 +52,13 @@ const PRECACHE_URLS = [
   './js/maze-stage3.js',
   './js/maze-stage4.js',
   './js/maze-stage5.js',
+  './js/maze-stage6.js',
+  './js/maze-stage7.js',
+  './js/maze-stage8.js',
+  './js/maze-stage9.js',
+  './js/maze-stage10.js',
+  './js/maze-stage11.js',
+  './js/maze-stage12.js',
   './js/party.js',
   './js/freshness.js',
   './js/stomach.js',

@@ -55,6 +55,11 @@ function tickFreshness(fighter) {
     mult = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
   } else if (inBox) {
     mult = (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
+    // 2026/08/15追加(仕様会議⑪): 腸炎ビブリオは低温に弱い実際の性質を反映して、
+    // 魚介系だけ冷蔵庫での劣化軽減効果を特に強くする(通常のさらに半分の速さでしか傷まない)
+    if (typeof getFoodCategory === 'function' && getFoodCategory(fighter) === (typeof FOOD_CATEGORY !== 'undefined' ? FOOD_CATEGORY.SEAFOOD : 'seafood')) {
+      mult *= 0.5;
+    }
   }
 
   fighter.freshnessElapsedMs += elapsed * mult;
@@ -84,10 +89,123 @@ function getFreshnessStatus(fighter) {
 
 /** 現在の鮮度状態に応じたATK倍率を返す(通常攻撃・とくぎのダメージ計算に掛ける) */
 function getFreshnessAtkMult(fighter) {
+  return getFreshnessEffects(fighter).atkMult;
+}
+
+/* =========================================================
+   鮮度切れの「質的な」弱体化 (2026/08/15 仕様会議⑪で全面改修)
+   旧仕様はATK倍率(-10%/-25%)がサイレントに乗算されるだけで、ログ・通知・演出が
+   一切無く、プレイヤーが気づける仕組みがなかった。探索パートの食中毒(stomach.js)は
+   トースト+画面揺れ+HPダメージとしっかり恐怖が伝わる作りなのに対し、戦闘の鮮度切れは
+   何も起きた感じがしない、という「恐怖表現の質」の差を埋めるための改修。
+   数値の強化ではなく、実際の食中毒症状に基づいた質的な弱体化に変更した:
+     吐き気・腹痛(肉類)         → 低確率で行動失敗(1ターン棒に振る)
+     発熱・視界ぼやけ(魚介)     → 命中率低下(こうげきが それる)
+     下痢・脱水(フルーツ)       → すばやさ低下
+     じわじわ効くだるさ(乳製品・菓子。カテゴリ不明の個体もこの扱い) → ATK低下(従来路線)
+     カビ毒(パン)               → 冷蔵・加熱どちらでも防げない特殊枠。今のところ該当する
+                                    捕獲可能モンスターは存在しない(将来の「ステージ16」用に予約)
+   賞味期限切れ(EXPIRED)=軽度、消費期限切れ(SPOILED)=重度で症状の強さを段階分けする。
+========================================================= */
+const FOOD_CATEGORY = { DAIRY: 'dairy', FRUIT: 'fruit', SEAFOOD: 'seafood', MEAT: 'meat', BREAD: 'bread' };
+
+// 食べた食材(モチーフ)によって症状の傾向を変えるための対応表。FRESHNESS_TABLEに
+// 登録済みの個体のみが鮮度・食中毒システムの対象なので、それと同じ名前をキーにする。
+const FOOD_CATEGORY_TABLE = {
+  // ステージ1・2: ケーキ・わがし(乳製品) — リステリア菌イメージ、じわじわ効くATK低下
+  'チョコおばけ': FOOD_CATEGORY.DAIRY, 'ホールケーキ王': FOOD_CATEGORY.DAIRY, 'ドーナツリング': FOOD_CATEGORY.DAIRY,
+  'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, 'もりのぬし': FOOD_CATEGORY.DAIRY,
+  '大福おばけ': FOOD_CATEGORY.DAIRY, 'たい焼き忍者': FOOD_CATEGORY.DAIRY, 'みたらし団子三兄弟': FOOD_CATEGORY.DAIRY,
+  '羊羹将軍': FOOD_CATEGORY.DAIRY,
+  // ステージ3: フルーツ — 赤痢菌イメージ、下痢中心ですばやさ低下
+  'いちごスライム': FOOD_CATEGORY.FRUIT, 'パイナップル鎧武者': FOOD_CATEGORY.FRUIT,
+  'ぶどう妖精トリオ': FOOD_CATEGORY.FRUIT, 'マスクメロン将軍': FOOD_CATEGORY.FRUIT,
+  // ステージ4・6: カニ・魚介 — 腸炎ビブリオイメージ、発症が早い(命中率低下)。
+  // 実際に低温に弱い菌のため、冷蔵庫保存の劣化軽減効果を魚介だけ特に強くする(tickFreshness側で対応)
+  'カニマン': FOOD_CATEGORY.SEAFOOD, 'ケガ二マン': FOOD_CATEGORY.SEAFOOD,
+  'さけにぎり坊や': FOOD_CATEGORY.SEAFOOD, 'たこやきボンバー': FOOD_CATEGORY.SEAFOOD,
+  'まぐろ一太刀': FOOD_CATEGORY.SEAFOOD, 'えびフライ兵士': FOOD_CATEGORY.SEAFOOD,
+  'いくらの大群': FOOD_CATEGORY.SEAFOOD, 'うに大王': FOOD_CATEGORY.SEAFOOD,
+  // ステージ7: 焼肉(肉類) — カンピロバクター/大腸菌イメージ、長引く・低確率で行動不能もあり
+  'ハンバーグ小僧': FOOD_CATEGORY.MEAT, 'ぎょうざ忍者': FOOD_CATEGORY.MEAT, 'からあげ番長': FOOD_CATEGORY.MEAT,
+  'うでぐるぐるソーセージ': FOOD_CATEGORY.MEAT, 'しゃぶしゃぶゆらり': FOOD_CATEGORY.MEAT, '溶岩ステーキ王': FOOD_CATEGORY.MEAT,
+  // パン(カビ毒)系は該当モンスターが今のところ存在しない(未実装)。対応表の仕組みだけ用意してある
+};
+
+/** このfighterが食べた食材のジャンル(dairy/fruit/seafood/meat/bread)を返す。未登録ならnull */
+function getFoodCategory(fighter) {
+  if (!fighter) return null;
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  return FOOD_CATEGORY_TABLE[name] || null;
+}
+
+/**
+ * 現在の鮮度状態に応じた、質的な弱体化一式を返す。
+ * { atkMult, spdMult, missChance(命中率低下=攻撃がそれる確率), turnFailChance(行動失敗確率) }
+ */
+function getFreshnessEffects(fighter) {
+  const base = { atkMult: 1, spdMult: 1, missChance: 0, turnFailChance: 0 };
   const status = getFreshnessStatus(fighter);
-  if (status === FRESHNESS_STATUS.SPOILED) return FRESHNESS_SPOILED_ATK_MULT;
-  if (status === FRESHNESS_STATUS.EXPIRED) return FRESHNESS_EXPIRED_ATK_MULT;
-  return 1;
+  if (status === FRESHNESS_STATUS.FRESH) return base;
+  const severe   = status === FRESHNESS_STATUS.SPOILED; // 消費期限切れ=重度症状
+  const category = getFoodCategory(fighter);
+
+  switch (category) {
+    case FOOD_CATEGORY.MEAT: // カンピロバクター/大腸菌: 長引く・行動不能もあり
+      return { atkMult: severe ? 0.85 : 0.94, spdMult: 1, missChance: 0, turnFailChance: severe ? 0.28 : 0.10 };
+    case FOOD_CATEGORY.SEAFOOD: // 腸炎ビブリオ: 発症が早い(発熱・視界ぼやけ)
+      return { atkMult: severe ? 0.85 : 0.94, spdMult: 1, missChance: severe ? 0.32 : 0.14, turnFailChance: 0 };
+    case FOOD_CATEGORY.FRUIT: // 赤痢菌: 下痢中心ですばやさ低下
+      return { atkMult: severe ? 0.9  : 0.97, spdMult: severe ? 0.6 : 0.85, missChance: 0, turnFailChance: 0 };
+    case FOOD_CATEGORY.BREAD: // カビ毒(マイコトキシン): 全身に効く「全部乗せ」の弱体化(現状は該当モンスターなし)
+      return { atkMult: severe ? 0.7 : 0.85, spdMult: severe ? 0.7 : 0.85, missChance: severe ? 0.2 : 0.1, turnFailChance: severe ? 0.15 : 0.06 };
+    case FOOD_CATEGORY.DAIRY:
+    default:
+      // カテゴリ未設定の個体も含め、従来通り「じわじわ効くATK低下」を基本にする
+      return { atkMult: severe ? FRESHNESS_SPOILED_ATK_MULT : FRESHNESS_EXPIRED_ATK_MULT, spdMult: 1, missChance: 0, turnFailChance: 0 };
+  }
+}
+
+/**
+ * 戦闘中、行動の直前に呼ぶ。鮮度切れの症状で行動が乱れたかどうかを判定して返す。
+ * { failed: 行動そのものが失敗(1ターン棒に振る), missed: 攻撃はしたがそれた(ダメージ0),
+ *   reasonText, flavorText: 上記どちらでもないが鮮度が落ちている場合の一言(ATK/すばやさ低下の自覚用) }
+ * 2026/08/16 修正: 以前はATK低下(乳製品・菓子)とすばやさ低下(フルーツ)のケースだけ
+ * 何もログに出ず、数値がサイレントに下がるだけだった(仕様会議⑪の「気づける仕組みがない」
+ * 問題が実質再発していた)。flavorTextを追加し、呼び出し側で毎回表示するようにする。
+ */
+function checkFreshnessImpairment(fighter) {
+  const eff = getFreshnessEffects(fighter);
+  const status = getFreshnessStatus(fighter);
+  if (status === FRESHNESS_STATUS.FRESH) return { failed: false, missed: false, flavorText: null };
+  if (eff.turnFailChance > 0 && Math.random() < eff.turnFailChance) {
+    return { failed: true, missed: false, reasonText: '食あたりの はきけと はらいたで、うごけない……' };
+  }
+  if (eff.missChance > 0 && Math.random() < eff.missChance) {
+    return { failed: false, missed: true, reasonText: '熱で 目が かすんで、こうげきが それてしまった……' };
+  }
+  // ここまで来たら、行動自体は成功する(=攻撃・とくぎは通常通り出す)が、
+  // ATK低下・すばやさ低下がサイレントに乗っているケース。一言だけ添えて自覚できるようにする。
+  const category = (typeof getFoodCategory === 'function') ? getFoodCategory(fighter) : null;
+  let flavorText = null;
+  if (category === FOOD_CATEGORY.FRUIT) {
+    flavorText = '体が だるくて、うごきが にぶい……';
+  } else if (eff.atkMult < 1) {
+    flavorText = '体が だるそうで、いつもより ちからが 入らない……';
+  }
+  return { failed: false, missed: false, flavorText };
+}
+
+/**
+ * 鮮度が落ちている個体を、バトル用モデルに反映する「見た目の変化」の色を返す。
+ * (2026/08/15追加・仕様会議⑪「見た目変化:モデルの色がグレー/まだらになる」)
+ * 対象外・新鮮ならnullを返す(=通常の色のまま)。
+ */
+function getFreshnessTintHex(fighter) {
+  const status = getFreshnessStatus(fighter);
+  if (status === FRESHNESS_STATUS.SPOILED) return { colorHex: 0x6a6a6a, emissiveHex: 0x2a2a2a, intensity: 0.55 }; // 重度: 濃いグレー
+  if (status === FRESHNESS_STATUS.EXPIRED) return { colorHex: 0x9a9a8a, emissiveHex: 0x3a3a30, intensity: 0.3 };  // 軽度: くすんだまだら
+  return null;
 }
 
 /** バッジ表示用の色を返す(緑=新鮮/黄=賞味期限切れ/赤=消費期限切れ) */
@@ -135,6 +253,10 @@ window.tickFreshness           = tickFreshness;
 window.tickAllFreshness        = tickAllFreshness;
 window.getFreshnessStatus      = getFreshnessStatus;
 window.getFreshnessAtkMult     = getFreshnessAtkMult;
+window.getFreshnessEffects     = getFreshnessEffects;
+window.checkFreshnessImpairment = checkFreshnessImpairment;
+window.getFoodCategory         = getFoodCategory;
+window.getFreshnessTintHex     = getFreshnessTintHex;
 window.getFreshnessBadgeColor  = getFreshnessBadgeColor;
 window.getFreshnessLabel       = getFreshnessLabel;
 window.getFreshnessDotHtml     = getFreshnessDotHtml;

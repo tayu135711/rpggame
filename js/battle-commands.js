@@ -101,6 +101,14 @@ async function executeAllOutAttack(fighters) {
     }
     enemyRotation++;
 
+    // 2026/08/16修正(仕様会議⑪続き): 食あたり判定はモーションを見せる前に行う
+    const impairment = (typeof checkFreshnessImpairment === 'function') ? checkFreshnessImpairment(f) : null;
+    if (impairment && (impairment.failed || impairment.missed)) {
+      perFighterLines.push(`${f.name}: ${impairment.reasonText}`);
+      await wait(120);
+      continue;
+    }
+
     const model = findModelFor(f);
     if (model) triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
     battleActionVariant = 'wide'; // triggerAttackMotion内でdefaultに戻されるため、都度ワイドに固定し直す
@@ -114,7 +122,7 @@ async function executeAllOutAttack(fighters) {
 
     target.hp -= dmg;
     totalDmg += dmg;
-    perFighterLines.push(`${f.name} ${dmg}`);
+    perFighterLines.push(impairment && impairment.flavorText ? `${f.name} ${dmg}(${impairment.flavorText}）` : `${f.name} ${dmg}`);
 
     const tMesh = enemyMeshFor(target);
     triggerHitReaction(tMesh, { big: false });
@@ -266,6 +274,21 @@ async function executeSkillAttack(fighter) {
   const skill = ELEMENT_SKILLS[fighter.element];
   const e = currentEnemy();
   if (!e) return;
+
+  // 2026/08/16修正(仕様会議⑪続き): 食あたり判定は演出・MP消費より前(先頭)で行う。
+  // 以前はMP消費→カメラ演出をひととおり見せた後、ダメージ計算の直前で判定していたため、
+  // 「MPだけ減って、演出も最後まで見せられた後に実は不発でした」という理不尽な体験になっていた。
+  const preSkillImpairment = (typeof checkFreshnessImpairment === 'function') ? checkFreshnessImpairment(fighter) : null;
+  if (preSkillImpairment && (preSkillImpairment.failed || preSkillImpairment.missed)) {
+    showAllyModel(fighter, true);
+    log(`<span style="color:var(--dark);">${fighter.name}は ${preSkillImpairment.reasonText}</span>`);
+    await wait(500);
+    return;
+  }
+  if (preSkillImpairment && preSkillImpairment.flavorText) {
+    log(`<span style="color:#a08a3a;">${fighter.name}は ${preSkillImpairment.flavorText}</span>`);
+  }
+
   // MP消費 (2026/07/27 追加)
   fighter.mp = Math.max(0, (fighter.mp || 0) - ((skill && skill.mpCost) || 0));
   updateAllyHpList();
@@ -430,6 +453,21 @@ async function executeSkillAttack(fighter) {
  * @param {object} fighter - 使い手(typeRef.bodySlamを持つ、仲間になったボス)
  */
 async function executeBossUltimateSkill(fighter) {
+  // 2026/08/16修正(仕様会議⑪続き): 食あたり判定はMP消費・ため演出より前(先頭)で行う。
+  // ボス必殺技は「ため」の演出が特に長い(0.9秒+0.25秒+0.65秒)ため、演出をフルで
+  // 見せた後に不発と言われると特にモヤっとする。先頭で判定して、失敗ならそもそも
+  // ため演出に入らないようにする。
+  const preUltImpairment = (typeof checkFreshnessImpairment === 'function') ? checkFreshnessImpairment(fighter) : null;
+  if (preUltImpairment && (preUltImpairment.failed || preUltImpairment.missed)) {
+    showAllyModel(fighter, true);
+    log(`<span style="color:var(--dark);">${fighter.name}は ${preUltImpairment.reasonText}</span>`);
+    await wait(500);
+    return;
+  }
+  if (preUltImpairment && preUltImpairment.flavorText) {
+    log(`<span style="color:#a08a3a;">${fighter.name}は ${preUltImpairment.flavorText}</span>`);
+  }
+
   const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${fighter.name}の とくぎ`;
   const baseSkill = ELEMENT_SKILLS[fighter.element];
   const mpCost = (baseSkill && baseSkill.mpCost) || 12;
@@ -527,6 +565,21 @@ async function executeBossUltimateSkill(fighter) {
 async function executeSingleAttack(fighter, element) {
   const e = currentEnemy();
   if (!e) return;
+
+  // 2026/08/16修正(仕様会議⑪続き): 食あたり判定は演出が始まる前(先頭)で行う。
+  // 以前はモーション・カメラ演出をフルで見せた後にダメージ計算の直前で判定していたため、
+  // 「演出を見せられた後に実は不発でした」という体験になってしまっていた。
+  const preImpairment = (typeof checkFreshnessImpairment === 'function') ? checkFreshnessImpairment(fighter) : null;
+  if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
+    showAllyModel(fighter, true);
+    log(`<span style="color:var(--dark);">${fighter.name}は ${preImpairment.reasonText}</span>`);
+    await wait(500);
+    return;
+  }
+  if (preImpairment && preImpairment.flavorText) {
+    log(`<span style="color:#a08a3a;">${fighter.name}は ${preImpairment.flavorText}</span>`);
+  }
+
   updateAllyHpList();
   const enemyElement = e.type.element;
   const affinity = element ? (ELEMENT_AFFINITY[element]?.[enemyElement] || 1.0) : 1.0;
@@ -791,10 +844,12 @@ async function executeCapture() {
     if (typeof SFX !== 'undefined') SFX.captureSuccess();
 
     // 2026/08/02 追加: フィールドで「値引きシール」がついていた個体は、
-    // 捕獲成功時にレアリティが星5(最高)で確定する(通常のrollRarity()を使わない)
+    // 捕獲成功時にレアリティが星5(最高)で確定する(通常の抽選を使わない)
+    // 2026/08/15 修正(仕様会議⑥): 通常時のレアリティは敵の強さと無関係な
+    // rollRarity()ではなく、敵の種類/ボスかどうかで決まるrollMonsterCaptureRarity()に変更
     const rolledRarity = e.isDiscountSticker
       ? rollRarityWithFloor(5)
-      : rollRarity();
+      : rollMonsterCaptureRarity(e.type);
     if (e.isDiscountSticker) {
       log(`値引きシールの個体だった……！ まさかの掘り出し物、星5確定だ！`);
     }

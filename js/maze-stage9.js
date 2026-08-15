@@ -105,9 +105,9 @@ function setupStage9Arena(n) {
     if (n > 1) spawnHealSpot(0, startZ - 2);
 
     const enemyZ = -(STAGE9_ARENA_HALF - 2);
-    if (n === 1) spawnEnemy(0, enemyZ, [36]);      // カニ衛兵隊長・壱
-    else if (n === 2) spawnEnemy(0, enemyZ, [37]); // カニ衛兵隊長・弐
-    else if (n === 3) spawnEnemy(0, enemyZ, [38]); // カニ衛兵隊長・参
+    if (n === 1) spawnEnemy(0, enemyZ, [36], { standGuard: true });      // カニ衛兵隊長・壱
+    else if (n === 2) spawnEnemy(0, enemyZ, [37], { standGuard: true }); // カニ衛兵隊長・弐
+    else if (n === 3) spawnEnemy(0, enemyZ, [38], { standGuard: true }); // カニ衛兵隊長・参
     else if (n === 4) {
       spawnTakeoEnemy(0, enemyZ);
       if (typeof showDialogueOnce === 'function') {

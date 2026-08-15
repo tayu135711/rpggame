@@ -39,6 +39,7 @@ function setupStage5Floor1() {
 
     // 壁は幻想的な水色に
     wallMat.color.setHex(0xcfe8f0);
+    mazeFloorMat.color.setHex(0x687478); // 2026/08/15 追加: 未設定だった地面色を壁色から統一的に補完
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const stairCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -57,6 +58,11 @@ function setupStage5Floor1() {
         if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
       }
     }
+
+    // 壁際に装飾を散らして雰囲気を出す(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.5 ? buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : buildRockClusterProp(0x9fc4d4),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     // プレイヤーをスタート位置へ
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -172,6 +178,7 @@ function setupStage5Floor2() {
 
     // 2階はより深く澄んだ色合いに
     wallMat.color.setHex(0xa8d8e8);
+    mazeFloorMat.color.setHex(0x546c74); // 2026/08/15 追加
 
     const grid     = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
@@ -191,6 +198,11 @@ function setupStage5Floor2() {
         if (cell.walls.W) addWallSegment(cx - CELL / 2, cz, WALL_THICKNESS, CELL);
       }
     }
+
+    // 壁際に装飾を散らして雰囲気を出す(2026/08/15 追加)
+    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+      () => Math.random() < 0.5 ? buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : buildRockClusterProp(0x9fc4d4),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     // プレイヤーは階段を上がってきた位置からスタート
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);

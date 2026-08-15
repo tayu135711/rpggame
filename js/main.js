@@ -428,6 +428,9 @@ function animate() {
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
+    // ステージ12「不気味な森」ギミック (2026/08/15 追加。手作りダンジョンの部屋固有処理)
+    if (typeof updateStage12TorchPuzzle === 'function') updateStage12TorchPuzzle();
+    if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall();
     updateExploration();
 
     if (currentMapMode === 'stage' && bossGate && !bossGate.triggered && !bossGate.promptOpen) {
@@ -549,6 +552,9 @@ function animate() {
       if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil) triggerEncounter(e);
     }
 
+    // マップ探索中のモンスターLv表示 (2026/08/15追加・仕様会議④)
+    if (typeof updateEnemyLevelLabels === 'function') updateEnemyLevelLabels();
+
     // 宝箱: 近づいたら自動で開けず、「あけますか？」を確認する (2026/07/25 修正)
     if (!chestConfirmOpen) {
       for (const chest of chests) {
@@ -567,7 +573,8 @@ function animate() {
     }
 
   } else {
-    // バトル中
+    // バトル中: 探索中のLvラベルは全て隠す
+    for (const label of mapEnemyLabelPool) label.style.display = 'none';
     updateAttackMotions();
     if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
     battleRenderer.render(battleScene, battleCamera);
@@ -578,36 +585,128 @@ function animate() {
 }
 
 /* ---------------------------------------------------------
-   エンカウント演出: 暗転フラッシュ + 「！」
+   エンカウント演出: 「！」ポップ → 黒フェードアウト → バトル開始 → フェードイン
+   (2026/08/15修正・仕様会議④: 旧仕様は0.12秒フラッシュ+0.12秒後に即切り替えで
+   ほぼ一瞬だった。「てれてれてれ…ジャジャーン」のような溜めのある演出にしたい、
+   との要望を受けて、「！」ポップ→ゆっくり暗転→バトル開始(暗転中に裏で切り替え)
+   →フェードインの4段階に作り直した)
 --------------------------------------------------------- */
-const encounterFlashEl = document.getElementById('encounter-flash');
+const encounterFlashEl   = document.getElementById('encounter-flash');
+const encounterExclaimEl = document.getElementById('encounter-exclaim');
 let encounterLocked = false; // エンカウント連発防止フラグ
 
 function triggerEncounter(e) {
   if (encounterLocked) return;
   encounterLocked = true;
-  // 暗転フラッシュ
-  if (encounterFlashEl) {
-    encounterFlashEl.style.opacity = '0.85';
-    setTimeout(() => {
-      encounterFlashEl.style.opacity = '0';
-    }, 160);
+
+  if (typeof SFX !== 'undefined' && SFX.encounterJingle) SFX.encounterJingle();
+
+  // ① 「てれてれてれ…」に相当する予備動作:「！」を弾ませてポップ
+  if (encounterExclaimEl) {
+    encounterExclaimEl.classList.remove('show');
+    // リフローを挟んでアニメーションを再トリガー
+    void encounterExclaimEl.offsetWidth;
+    encounterExclaimEl.classList.add('show');
   }
-  // 少し遅らせてバトル開始
-  // 2026/08/04 修正(バグ): startBattle(e)の中で例外が起きると、直後の
-  // encounterLocked = false が実行されずロックされたままになり、以降ずっと
-  // モンスターにぶつかっても戦闘が始まらなくなる不具合があった。
-  // (賞味期限切れの個体を食べた後など、特定の状態と絡んで発生していた可能性がある)
-  // try/finally で「何が起きても必ずロックを解除する」ようにして再発を防ぐ。
+
+  // ② 少し間を置いてから、ゆっくり黒フェードアウト(「ジャジャーン」)
   setTimeout(() => {
-    try {
-      startBattle(e);
-    } catch (err) {
-      console.error('startBattle失敗:', err);
-    } finally {
-      encounterLocked = false;
+    if (encounterFlashEl) {
+      encounterFlashEl.style.transition = 'opacity 0.42s ease-in';
+      encounterFlashEl.style.opacity = '1';
     }
-  }, 120);
+
+    // ③ 画面が黒い間にバトルへ切り替え
+    setTimeout(() => {
+      // 2026/08/04 修正(バグ): startBattle(e)の中で例外が起きると、直後の
+      // encounterLocked = false が実行されずロックされたままになり、以降ずっと
+      // モンスターにぶつかっても戦闘が始まらなくなる不具合があった。
+      // try/finally で「何が起きても必ずロックを解除する」ようにして再発を防ぐ。
+      try {
+        startBattle(e);
+      } catch (err) {
+        console.error('startBattle失敗:', err);
+      } finally {
+        // ④ 黒い状態を少し保ってから、バトル画面へフェードイン
+        setTimeout(() => {
+          if (encounterFlashEl) {
+            encounterFlashEl.style.transition = 'opacity 0.5s ease-out';
+            encounterFlashEl.style.opacity = '0';
+          }
+          encounterLocked = false;
+        }, 160);
+      }
+    }, 460);
+  }, 260);
+}
+
+/* ---------------------------------------------------------
+   マップ探索中: モンスター頭上のLv表示ラベル (2026/08/15追加・仕様会議④)
+   3D座標をスクリーン座標へ投影し、DOMラベルを敵の数だけプールして使い回す。
+   色分け: プレイヤーより高Lv=赤文字、低Lv=青文字、同Lv=無色
+--------------------------------------------------------- */
+const mapEnemyLabelsEl = document.getElementById('map-enemy-labels');
+const mapEnemyLabelPool = []; // 使い回し用のDOM要素プール
+
+/**
+ * 汎用の画面フラッシュ(2026/08/15追加・仕様会議⑩)
+ * バトル中専用のtriggerBattleFlash()と違い、島の各種モーダル(ガチャなど)からも
+ * 呼べる、戦闘に依存しない軽量なフラッシュ演出。
+ */
+const screenFlashGlobalEl = document.getElementById('screen-flash-global');
+function triggerScreenFlashGlobal(color = '#ffffff', peak = 0.45) {
+  if (!screenFlashGlobalEl) return;
+  screenFlashGlobalEl.style.background = color;
+  screenFlashGlobalEl.style.transition = 'none';
+  screenFlashGlobalEl.style.opacity = String(peak);
+  requestAnimationFrame(() => {
+    screenFlashGlobalEl.style.transition = 'opacity 0.5s ease-out';
+    screenFlashGlobalEl.style.opacity = '0';
+  });
+}
+
+function getPlayerReferenceLevel() {
+  // 現在のパーティの平均Lvを「プレイヤーのLv」の目安として使う
+  if (!party || party.length === 0) return 1;
+  const total = party.reduce((sum, f) => sum + (f.level || 1), 0);
+  return total / party.length;
+}
+
+function updateEnemyLevelLabels() {
+  if (!mapEnemyLabelsEl) return;
+  const w = renderer.domElement.clientWidth  || window.innerWidth;
+  const h = renderer.domElement.clientHeight || window.innerHeight;
+  const playerLv = getPlayerReferenceLevel();
+
+  let shown = 0;
+  for (const e of enemies) {
+    if (!e.alive || typeof e.displayLevel !== 'number') continue;
+
+    // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
+    const v = new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z);
+    v.project(camera);
+    if (v.z > 1) continue;
+
+    let label = mapEnemyLabelPool[shown];
+    if (!label) {
+      label = document.createElement('div');
+      label.className = 'map-enemy-lv-label';
+      mapEnemyLabelsEl.appendChild(label);
+      mapEnemyLabelPool.push(label);
+    }
+    label.style.display = 'block';
+    label.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
+    label.style.top  = `${(-v.y * 0.5 + 0.5) * h}px`;
+    label.textContent = `Lv.${e.displayLevel}`;
+    label.classList.remove('lv-higher', 'lv-lower');
+    if (e.displayLevel > playerLv + 0.4)      label.classList.add('lv-higher');
+    else if (e.displayLevel < playerLv - 0.4) label.classList.add('lv-lower');
+    shown++;
+  }
+  // 余ったプール要素は非表示に
+  for (let i = shown; i < mapEnemyLabelPool.length; i++) {
+    mapEnemyLabelPool[i].style.display = 'none';
+  }
 }
 
 /**

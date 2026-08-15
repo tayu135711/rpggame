@@ -195,15 +195,24 @@ islandTreeSpots.forEach(([x, z]) => {
   islandScene.add(buildPalmTree(x, z, 0.9 + Math.random() * 0.3));
 });
 
+// 2026/08/16 修正(たくあんたく報告): 「島にものが多い」との要望を受け、
+// 上記の花壇・岩・茂みの追加装飾は一旦すべて削除。将来デコレーションシステムを
+// 導入する予定のため、それまでは装飾なしのシンプルな状態に戻す。
+
 /* ---------------------------------------------------------
    港 (桟橋+船) — 2026/07/30 追加。ここに近づくとステージ選択画面へ。
 --------------------------------------------------------- */
 // 2026/07/31 修正: 「船を下側(南側)に設置してほしい」との要望で北東寄りから南側へ移動
-const PORT_POS = { x: 2.6, z: 12.0 };
+// 2026/08/16 修正: 「ステージ選択の船を左に置いてほしい」との要望で、南側は保ったまま
+// 島の左側(-x方向)へ移動。タケオさん(-3.6,7.2)・釣り桟橋(-9.5〜-13.5,8.5〜12.0)とは
+// 十分距離を取れる位置(x=-2.8)にした。
+const PORT_POS = { x: -2.8, z: 12.0 };
 const islandPort = buildPortDock();
 islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
 islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
 islandScene.add(islandPort);
+
+// 2026/08/16 修正: 上記と同じ理由で港の石灯籠も削除(デコレーションシステム導入まで保留)。
 
 // 島プレイヤー (広場を向いてスタート)
 // 2026/08/06 修正: 「服」を装備していなければ裸で表示し、帽子・マフラーも反映する。
@@ -416,6 +425,18 @@ const FISHING_DOCK_END   = { x: -13.5, z: 12.0 }; // 水面に張り出す先端
   islandScene.add(dock);
 }
 
+/**
+ * 釣り場まわりの追加装飾 (2026/08/16 追加)。
+ * 「釣り堀のところをもっと工夫してほしい」との要望を受け、桟橋1本だけだった
+ * 釣り場の付け根に、働く漁港らしい木箱+浮き球や干し網、釣り待ちのあいだ
+ * ひと休みできるパラソル席、彩りの花壇を足して雰囲気を厚くした。
+ * ステージ6(漁村)用に作ったプロップ(models-scenery.js)を再利用している。
+ */
+// 2026/08/16 修正(たくあんたく報告): 「島にものが多い」との要望を受け、上記の
+// 木箱・浮き球・干し網・パラソル席・花壇の追加装飾は一旦すべて削除。将来
+// デコレーションシステムを導入する予定のため、それまでは保留とする。
+// (釣り場のマーカー自体は機能に必要なため残す)
+
 const FISHING_POS = {
   x: FISHING_DOCK_START.x + (FISHING_DOCK_END.x - FISHING_DOCK_START.x) * 0.78,
   z: FISHING_DOCK_START.z + (FISHING_DOCK_END.z - FISHING_DOCK_START.z) * 0.78,
@@ -424,26 +445,6 @@ const fishingSpotMarker = buildFishingSpotMarker();
 fishingSpotMarker.position.set(FISHING_POS.x, 0.1, FISHING_POS.z);
 islandScene.add(fishingSpotMarker);
 
-/**
- * 2026/08/11 修正(重要バグ): 桟橋の先端(FISHING_DOCK_END, FISHING_POS)が
- * ISLAND_RADIUS(=11.0)の外側にあり、通常の境界判定(原点からの距離で強制的に
- * 押し戻す処理)にひっかかって、プレイヤーが桟橋の途中までしか歩けず釣り場に
- * 一生たどり着けない「見えない壁」状態になっていた。
- * 桟橋の上にいる時だけはISLAND_RADIUSの外に出ることを許可し、桟橋という
- * 一本道の上だけ島の外(海上)へ張り出せるようにする。
- * 判定用の線分は、桟橋の付け根(FISHING_DOCK_START)そのものだと既にISLAND_RADIUSの
- * 外側にあり(浜からの距離12.7 > 半径11)、島の内側から桟橋への切り替わり地点に
- * 隙間ができて結局そこで止まってしまうため、島の内側へ少し伸ばした地点を
- * 判定の起点にして、通常の可動範囲と桟橋の可動範囲が確実につながるようにする。
- */
-const FISHING_DOCK_APPROACH_START = (() => {
-  const toOriginX = -FISHING_DOCK_START.x, toOriginZ = -FISHING_DOCK_START.z;
-  const len = Math.hypot(toOriginX, toOriginZ) || 1;
-  return {
-    x: FISHING_DOCK_START.x + (toOriginX / len) * 3,
-    z: FISHING_DOCK_START.z + (toOriginZ / len) * 3,
-  };
-})();
 function distanceToSegment(px, pz, ax, az, bx, bz) {
   const abx = bx - ax, abz = bz - az;
   const abLenSq = abx * abx + abz * abz;
@@ -452,11 +453,62 @@ function distanceToSegment(px, pz, ax, az, bx, bz) {
   const cx = ax + abx * t, cz = az + abz * t;
   return Math.hypot(px - cx, pz - cz);
 }
+
+/**
+ * 2026/08/11 修正(重要バグ): 桟橋の先端(FISHING_DOCK_END, FISHING_POS)が
+ * ISLAND_RADIUSの外側にあり、通常の境界判定(原点からの距離で強制的に
+ * 押し戻す処理)にひっかかって、プレイヤーが桟橋の途中までしか歩けず釣り場に
+ * 一生たどり着けない「見えない壁」状態になっていた。
+ * 桟橋の上にいる時だけはISLAND_RADIUSの外に出ることを許可し、桟橋という
+ * 一本道の上だけ島の外(海上)へ張り出せるようにする。
+ * 判定用の線分の起点は、桟橋の付け根(FISHING_DOCK_START)そのものだと
+ * ISLAND_RADIUSの外側になってしまい、島の内側から桟橋への切り替わり地点に
+ * 隙間ができて結局そこで止まってしまうため、確実にISLAND_RADIUSの内側まで
+ * 食い込む地点を起点にする。
+ * 2026/08/16 修正(重要バグ・再発): この「島の内側へ少し伸ばした地点」が
+ * 固定で3ユニット分しか内側に伸びておらず、当時(ISLAND_RADIUS=11.0)は
+ * 十分だったが、08/15に「島が広すぎる」との理由でISLAND_RADIUSを8.5へ
+ * 縮小した際にこの値を見直していなかったため、島の可動域(半径8.5)と
+ * 桟橋の可動域(起点が半径9.75)の間に再び隙間ができ、釣り場だけでなく
+ * 同じしくみで作った港の桟橋(船)にも同種の「見えない壁」が生じていた。
+ * ISLAND_RADIUSを基準に動的に計算し、常に可動域へ確実に食い込むようにする。
+ */
+function computeDockApproachStart(dockRootPos) {
+  const len = Math.hypot(dockRootPos.x, dockRootPos.z) || 1;
+  const targetDist = Math.max(0, ISLAND_RADIUS - 1.0); // 通常可動域へ1ユニット食い込ませて隙間をなくす
+  return {
+    x: dockRootPos.x / len * targetDist,
+    z: dockRootPos.z / len * targetDist,
+  };
+}
+
+const FISHING_DOCK_APPROACH_START = computeDockApproachStart(FISHING_DOCK_START);
 function isOnFishingDock(x, z) {
   return distanceToSegment(
     x, z,
     FISHING_DOCK_APPROACH_START.x, FISHING_DOCK_APPROACH_START.z,
     FISHING_DOCK_END.x, FISHING_DOCK_END.z
+  ) <= 0.9;
+}
+
+/**
+ * 港の桟橋(船・ステージ選択への入口)も、船の位置(PORT_POS)がISLAND_RADIUSの
+ * 外側にあり釣り場とまったく同じ原因で「船まで歩いて行けない」状態になっていた
+ * (2026/08/16 修正・重要バグ)。釣り桟橋と同じ考え方で専用の許可レーンを作る。
+ */
+const PORT_DOCK_END = (() => {
+  const len = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  return {
+    x: PORT_POS.x / len * (len + 3.5), // 船本体まで確実にカバーするよう沖側へ少し伸ばす
+    z: PORT_POS.z / len * (len + 3.5),
+  };
+})();
+const PORT_DOCK_APPROACH_START = computeDockApproachStart(PORT_POS);
+function isOnPortDock(x, z) {
+  return distanceToSegment(
+    x, z,
+    PORT_DOCK_APPROACH_START.x, PORT_DOCK_APPROACH_START.z,
+    PORT_DOCK_END.x, PORT_DOCK_END.z
   ) <= 0.9;
 }
 
@@ -805,8 +857,9 @@ function updateIslandPlayer(dt) {
     // → 現在すでに桟橋の上に立っている場合だけは、原点方向へ縮めるのではなく
     // 単にその一歩を無効にして足止めする(=普通の壁と同じ扱いにする)。
     // 桟橋以外の通常の海岸線ではこれまでどおり緩やかに押し戻す。
-    if (dist > ISLAND_RADIUS && !isOnFishingDock(nx, nz)) {
-      if (isOnFishingDock(islandPlayer.position.x, islandPlayer.position.z)) {
+    // 2026/08/16 追加: 港の桟橋(isOnPortDock)も釣り桟橋とまったく同じ扱いにする。
+    if (dist > ISLAND_RADIUS && !isOnFishingDock(nx, nz) && !isOnPortDock(nx, nz)) {
+      if (isOnFishingDock(islandPlayer.position.x, islandPlayer.position.z) || isOnPortDock(islandPlayer.position.x, islandPlayer.position.z)) {
         nx = islandPlayer.position.x;
         nz = islandPlayer.position.z;
       } else {
@@ -1139,6 +1192,14 @@ function openIslandOverlay() {
   islandOverlayEl.style.display = 'flex';
   hudEl.style.display       = 'none';
   document.getElementById('stamina-badge').style.display = 'none';
+  // 2026/08/15 追加: ステージ11の「消えゆく灯り」演出(中央だけ見えるスポットライトと
+  // 残り時間バッジ)は、どの経路(タイムアウト送還・リタイア・ボス撃破)で島に
+  // 戻っても必ず消しておく。ここで片付けないと他ステージ・島の上でも画面が
+  // 暗いままになってしまう。
+  const stage11VignetteEl = document.getElementById('stage11-vignette');
+  if (stage11VignetteEl) stage11VignetteEl.style.display = 'none';
+  const stage11TimerBadgeEl = document.getElementById('stage11-timer-badge');
+  if (stage11TimerBadgeEl) stage11TimerBadgeEl.style.display = 'none';
   // 2026/08/11 修正(重大バグ): 島の移動もフィールドと同じ keys[] を見ているため
   // スマホの十字キーで動けるはずなのに、ここでdpadごと非表示にしていたため
   // スマホ実機だと島の上で一切操作できなくなっていた。島でも表示したままにする。
@@ -1219,6 +1280,7 @@ const STAGE_THEME_COLORS = {
   8: ['#e0a850', '#8a5a2e'], // パン屋さんの島
   9: ['#8a5aa8', '#2a1830'], // カニロードの城
   11: ['#3a1a52', '#0a0612'], // ？？？(深淵) — 2026/08/12 追加。灯りが消えていく世界観に合わせた暗い紫〜黒
+  12: ['#3a5a34', '#14241a'], // 不気味な森 — 2026/08/15 追加。苔むした深緑〜黒に近い暗がり
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
@@ -1716,8 +1778,14 @@ shopScene.add(sweetPotatoNPC);
 // さらにカメラの奥行きが浅く(2.8)寄りすぎていたぶん、そのズレが画面内で拡大されていたのも一因。
 // 同じ売り子NPC(目の高さが同条件)で顔が正しく見えているダイヤ商人・シャッフルさんの店と
 // 全く同じカメラ配置(奥行き3.95・lookAt y:0.78)に統一する。
-shopCamera.position.set(0, 1.15, 2.2);
-shopCamera.lookAt(0, 0.78, -1.3);
+// 2026/08/16 修正(たくあんたく報告): 「顔が見えない」問題への対応。
+// 従来のカメラ(奥行き3.95・lookAt y:0.78)だと、頭のあご〜口のあたりが画面下側の
+// 商品パネル(#shop-list-panel, max-height:40vh)の境界とほぼ重なるギリギリの
+// フレーミングだったため、環境差で簡単に顔が隠れてしまっていた。
+// カメラを少し引いて頭を一回り小さく映しつつ、lookAt先を頭の中心(y≈0.95)寄りに
+// 上げることで、パネルとの間に余白を確保する。
+shopCamera.position.set(0, 1.35, 2.9);
+shopCamera.lookAt(0, 0.95, -1.55);
 
 let sweetPotatoIdleTime = 0;
 /** スイートポテトの待機アニメ (ゆらゆら+たまに手を振るような動き) */
@@ -2241,8 +2309,11 @@ if (diamondShopCanvas) {
   squidMerchantNPC.position.set(0, 0, -1.75);
   diamondShopScene.add(squidMerchantNPC);
 
-  diamondShopCamera.position.set(0, 1.15, 2.2);
-  diamondShopCamera.lookAt(0, 0.78, -1.3);
+  // 2026/08/16 修正: どうぐや・シャッフルさんの店で発覚した「顔が見えない」問題と、
+  // カメラ設定(奥行き2.2・lookAt y:0.78)も目の高さ(y≈1.0)もほぼ同一だったため、
+  // まだ報告はないが同じ原因で顔が隠れている可能性が高いと判断し、同じ修正を先回りで適用する。
+  diamondShopCamera.position.set(0, 1.35, 2.9);
+  diamondShopCamera.lookAt(0, 0.95, -1.55);
 }
 
 let squidMerchantIdleTime = 0;
@@ -2468,8 +2539,10 @@ if (fusionShopCanvas) {
   fusionMerchantNPC.position.set(0, 0, -1.75);
   fusionShopScene.add(fusionMerchantNPC);
 
-  fusionShopCamera.position.set(0, 1.15, 2.2);
-  fusionShopCamera.lookAt(0, 0.78, -1.3);
+  // 2026/08/16 修正(たくあんたく報告): どうぐやと同じ「顔が見えない」問題のため、
+  // 同じ考え方でカメラを引いて頭を上寄りにフレーミングし直す。
+  fusionShopCamera.position.set(0, 1.35, 2.9);
+  fusionShopCamera.lookAt(0, 0.95, -1.55);
 }
 
 let fusionMerchantIdleTime = 0;
@@ -2981,21 +3054,56 @@ document.getElementById('btn-gacha-pull').addEventListener('click', () => {
   executeEquipGachaPull(false);
 });
 
-/** 実際にガチャを1回引く処理 */
-function executeEquipGachaPull(isPremium) {
+/** 実際にガチャを1回引く処理 (2026/08/15修正・仕様会議⑩: タメ→結果ポップインの演出を追加) */
+async function executeEquipGachaPull(isPremium) {
   if (isPremium) diamonds -= GACHA_COST_PREMIUM_EQUIP;
   else coins -= GACHA_COST_EQUIP;
   updateCurrencyUI();
-  if (typeof SFX !== 'undefined') SFX.gacha();
+
+  // 連打で多重に演出が走らないよう、タメ〜結果表示の間はボタンを封じる
+  const pullBtn  = document.getElementById('btn-gacha-pull');
+  const closeBtn = document.getElementById('btn-gacha-close');
+  if (pullBtn)  pullBtn.disabled  = true;
+  if (closeBtn) closeBtn.disabled = true;
+
   // 2026/08/04修正: 通常ガチャもrollRarity()(星1〜5フルレンジ)からrollRarityWithFloor(3)に変更。
   // 星1・2は宝箱専用にする方針のため、ガチャ(通常・プレミアムとも)からは出さない
   const rolledRarity = isPremium ? rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY) : rollRarityWithFloor(3);
   const newEquip = createEquipItem(rolledRarity);
+
+  // ① タメ演出: ★の数が多いほど、光る玉の演出が激しく・長く続く
+  const chargeEl = document.getElementById('gacha-charge');
+  gachaResultEl.style.display = 'none';
+  if (chargeEl) {
+    chargeEl.className = `tier${rolledRarity}`;
+    chargeEl.style.display = 'flex';
+  }
+  if (typeof SFX !== 'undefined' && SFX.gachaCharge) SFX.gachaCharge(rolledRarity);
+  const chargeDuration = 350 + rolledRarity * 220; // ★1=570ms 〜 ★5=1450ms
+  await new Promise(resolve => setTimeout(resolve, chargeDuration));
+
+  if (chargeEl) chargeEl.style.display = 'none';
+
+  // ② 結果ポップイン。★4以上は画面フラッシュも添える
   playerEquipInventory.push(newEquip);
   const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
   gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / ATK+${newEquip.atkBonus}`;
+  gachaResultEl.style.display = 'flex';
+  gachaResultEl.classList.remove('reveal-pop');
+  void gachaResultEl.offsetWidth; // アニメーション再トリガー
+  gachaResultEl.classList.add('reveal-pop');
+
+  if (typeof SFX !== 'undefined') SFX.gacha();
+  if (rolledRarity >= 4 && typeof SFX !== 'undefined' && SFX.evolve) SFX.evolve(); // 高レア追加の華やかな音を重ねる
+  if (rolledRarity >= 4 && typeof triggerScreenFlashGlobal === 'function') {
+    triggerScreenFlashGlobal(rolledRarity === 5 ? '#fff54a' : '#d888ff', rolledRarity === 5 ? 0.5 : 0.35);
+  }
+
   showToast(`${newEquip.name} を てにいれた！`);
   if (typeof saveGame === 'function') saveGame(false);
+
+  if (pullBtn)  pullBtn.disabled  = false;
+  if (closeBtn) closeBtn.disabled = false;
 }
 
 /* ---------------------------------------------------------

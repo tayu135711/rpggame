@@ -1004,6 +1004,13 @@ async function performEnemyAction(e) {
   // ボスの全体攻撃必殺技 (2026/08/11 追加)
   // bodySlamフラグ(=ボス級モンスター)を持つ敵だけが、一定確率でパーティ全員を
   // 巻き込む必殺技を繰り出す。専用の演出はperformBossUltimate()を参照。
+  // 2026/08/15追加(仕様会議⑧): カニロードだけは、必殺技より先に戦闘中1回だけ
+  // 「仲間を呼ぶ」(summonAllyIndices持ち)を優先的に抽選する。第2形態(真の姿)に
+  // なった後は、もう応援を待たず自分の全力で戦う方針のため呼ばない。
+  if (e.type.summonAllyIndices && !e.summonUsed && !e.isPhase2 && Math.random() < 0.22) {
+    await performBossSummonAlly(e);
+    return;
+  }
   if (e.type.bodySlam && Math.random() < 0.25) {
     await performBossUltimate(e);
     return;
@@ -1018,7 +1025,16 @@ async function performEnemyAction(e) {
   setBattleCameraMode('action');
   await wait(400); // 敵の行動も一拍おいてから繰り出す(のちのち「近づいてくる」モーションを挟む余地を作っておく)
   if (!battleState) return;
-  triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
+  // 2026/08/16 追加(たくあんたく報告): うに大王は必殺技(25%)以外の通常攻撃(残り75%)だと
+  // 今まで他の敵と同じ汎用「normal」モーションで、とげが一切見えず地味だった。
+  // spikeAttackフラグを持つ敵は、通常攻撃でも spikes の武器演出(thrustモーション)を
+  // 使うことで、常に「とげで突く」攻撃に統一する。
+  if (e.type && e.type.spikeAttack) {
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: e.type ? e.type.element : null });
+    spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
+  } else {
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
+  }
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
   // 2026/08/03 修正: ケガ二マン(水属性・HP880)が回復技(いやしのしずく=最大HPの18%回復)を
@@ -1106,6 +1122,51 @@ async function performEnemyAction(e) {
 }
 
 /**
+ * カニロード専用: 「仲間を呼ぶ」(2026/08/15追加・仕様会議⑧)
+ * 戦闘中1回だけ、配下のカニ衛兵隊長(壱/弐/参からランダムで1体)を呼び寄せて加勢させる。
+ * 呼ばれた衛兵隊長は既に本編で疲弊している設定のため、控えめなHPで参戦する。
+ * 新しい敵をbattleState.enemiesへ追加してモデルを再配置するだけの、比較的軽量な演出。
+ */
+async function performBossSummonAlly(e) {
+  if (!battleState) return;
+  e.summonUsed = true;
+
+  const mesh = enemyMeshFor(e);
+  setBattleCameraMode('action');
+  log(`<span style="color:var(--dark);">${e.type.name}の 「${e.type.summonMoveName || 'てかを よぶ'}」！</span>`);
+  showSkillBanner(e.type.summonMoveName || 'てかを よぶ', e.type.element);
+  triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: e.type.element });
+  await wait(500);
+  if (!battleState) return;
+
+  const idxPool = e.type.summonAllyIndices || [];
+  if (idxPool.length === 0) return;
+  const allyIdx  = idxPool[Math.floor(Math.random() * idxPool.length)];
+  const allyType = ENEMY_TYPES[allyIdx];
+  if (!allyType) return;
+
+  // 呼ばれた衛兵隊長は本編で既に疲弊している想定で、控えめなHPで参戦させる
+  const summonedHp = Math.max(1, Math.round(allyType.baseHp * 0.45));
+  const summoned = {
+    type: allyType, hp: summonedHp, maxHp: summonedHp,
+    alive: true, isBoss: false, mesh: null,
+    atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+  };
+  battleState.enemies.push(summoned);
+  if (typeof markMonsterDiscovered === 'function') markMonsterDiscovered(allyType.name);
+
+  log(`<span style="color:var(--dark);">${allyType.name}が かけつけた！</span>`);
+  if (typeof triggerBattleFlash === 'function') triggerBattleFlash('#3a2848', 0.35);
+  if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
+
+  // モデルを再配置(既存の敵味方をすべて作り直す。多少コストはあるが戦闘中に数回程度なので許容)
+  if (typeof placeBattleModels === 'function') placeBattleModels();
+  updateHpBar();
+  updateAllyHpList();
+  await wait(500);
+}
+
+/**
  * ボス専用: 全体攻撃の必殺技 (2026/08/11 追加、同日「シーンをしっかり入れる」要望で拡張)
  * 新しいアニメーションは作らず、既存の演出パーツを組み合わせて実装している
  * (優先: 実装のしやすさ)。流れは2幕構成:
@@ -1135,7 +1196,7 @@ async function performBossUltimate(e) {
   battleCameraCurrentPos.copy(BATTLE_CAM_ACTION_POS_CLOSE);
   battleCameraCurrentLook.copy(BATTLE_CAM_ACTION_LOOK_CLOSE);
 
-  const moveName = e.type.moveName || `${e.type.name}の とくぎ`;
+  const moveName = (e.isPhase2 && e.type.phase2MoveName) ? e.type.phase2MoveName : (e.type.moveName || `${e.type.name}の とくぎ`);
   const isOnigiriUltimate = e.type.ultimateEffect === 'onigiriRain';
 
   // 2026/08/15 追加: おにぎりロード専用の「ためる→解放」演出。
@@ -1145,6 +1206,16 @@ async function performBossUltimate(e) {
     await wait(700);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--red);">ちからを かいほうした！</span>`);
+  }
+
+  // 2026/08/15追加(仕様会議⑧): カニロードの第2形態(真の姿)専用必殺技には、
+  // 「これでもくらえ！我が最強技ッ！」のようなセリフ付きの派手な演出を挟む
+  if (e.isPhase2 && e.type.phase2Dialogue) {
+    for (const line of e.type.phase2Dialogue) {
+      log(`<span style="color:var(--red);">${line}</span>`);
+      await wait(550);
+      if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    }
   }
 
   log(`<span style="color:var(--red);">${e.type.name}の 「${moveName}」！</span>`);
@@ -1178,6 +1249,10 @@ async function performBossUltimate(e) {
 
     let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.9 + Math.random() * 0.3)));
     if (e.atkDebuffTurns > 0) dmg = Math.round(dmg * e.atkDebuffMult);
+
+    // 2026/08/15追加(仕様会議⑧): 第2形態専用必殺技は「我が最強技」を名乗るからには
+    // 通常の必殺技より一段と強くしたい、ということで少しダメージを上乗せする
+    if (e.isPhase2 && e.type.phase2MoveName) dmg = Math.round(dmg * 1.25);
 
     // 2026/08/14 追加: ボスごとの必殺技効果(会心の一撃)。ultimateEffect:'crit'を持つボスだけ抽選する
     let isCrit = false;

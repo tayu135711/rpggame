@@ -74,6 +74,35 @@ function setActionButtons(enabled) {
   if (btnCmdBack) btnCmdBack.disabled = !enabled || queuedFighters.length === 0;
 }
 
+let battleTutorialPracticeActive = false;
+
+/** ステージ1の最初の戦闘で、説明後に「こうげき」を実際に押してもらう。 */
+function startBattleTutorialPractice() {
+  battleTutorialPracticeActive = true;
+  const hint = document.getElementById('battle-tutorial-hint');
+  if (hint) {
+    hint.textContent = '実習：指マークの「こうげき」を押してみよう';
+    hint.style.display = 'block';
+  }
+  setActionButtons(false);
+  btnNormalAtk.disabled = false;
+  if (typeof updateTakeoTutorialCursor === 'function') {
+    updateTakeoTutorialCursor({ tutorialTarget: '#btn-normal-atk', tutorialCursorLabel: 'ここを押してみよう' });
+  }
+}
+
+function finishBattleTutorialPractice() {
+  if (!battleTutorialPracticeActive) return;
+  battleTutorialPracticeActive = false;
+  const hint = document.getElementById('battle-tutorial-hint');
+  if (hint) hint.style.display = 'none';
+  if (typeof hideTakeoTutorialCursor === 'function') hideTakeoTutorialCursor();
+  if (typeof storyFlags !== 'undefined') storyFlags.seenTakeoBattlePractice = true;
+  if (typeof saveGame === 'function') saveGame(false);
+  showToast('いいぞ！ いまの操作が、戦闘の基本だ！');
+}
+window.startBattleTutorialPractice = startBattleTutorialPractice;
+
 /** 行動中キャラのコマンドボタン・行動キュー表示を更新する */
 function updateCommandUI() {
   if (!activeFighter) return;
@@ -323,6 +352,7 @@ function startBattle(enemy) {
   if (enemy.isBoss && typeof getBossIntroLines === 'function') {
     const lines = getBossIntroLines(currentStageNo);
     if (lines && typeof showDialogueOnce === 'function') {
+      triggerStoryBattleCutscene(currentStageNo, 'intro');
       pushPlayerAwayFromEnemy(enemy, 3.0); // 2026/07/30 追加: 会話中にモデルと重ならないよう距離を取る
       showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => actuallyStartBattle(enemy));
       return;
@@ -338,6 +368,28 @@ function startBattle(enemy) {
     return;
   }
   actuallyStartBattle(enemy);
+}
+
+/**
+ * ボス前後の短いインゲームカットシーン演出。
+ * 長い動画を挟まず、画面フラッシュとカメラの揺れだけで「場面が切り替わった」感を出す。
+ */
+function triggerStoryBattleCutscene(stageNo, phase = 'intro') {
+  const colors = {
+    4: '#142b45', 5: '#54c9ff', 9: '#24101b',
+    11: '#332516', 12: '#1b2b1d', 13: '#6f3047',
+  };
+  const color = colors[stageNo] || '#252033';
+  if (typeof triggerBattleFlash === 'function') {
+    triggerBattleFlash(color, phase === 'victory' ? 0.5 : 0.32);
+  }
+  if (typeof triggerCameraShake === 'function') {
+    triggerCameraShake(phase === 'victory' ? 0.18 : 0.08);
+  }
+  if (typeof showToast === 'function' && phase === 'intro') {
+    const labels = { 4: '荒波の向こうから、カニ軍団が現れた…', 5: '海の精霊が試練を始める…', 9: '深海の王が、玉座から立ち上がる…', 11: 'おにぎりロードが挑戦状を掲げた…', 12: '森の奥で、タケオの記憶がざわめく…', 13: '夕焼けの祭壇で、記憶の影が目を覚ます…' };
+    if (labels[stageNo]) showToast(labels[stageNo]);
+  }
 }
 
 /**
@@ -394,6 +446,17 @@ function actuallyStartBattle(enemy) {
   } else {
     takeoGuestActive = false;
   }
+  // ステージ13ではスイートポテト本人を操作可能なゲストとして必ず戦闘に参加させる。
+  // ボス撃破後に正式加入させるため、パーティ満員でもこの章では一時枠を使う。
+  const sweetPotatoAlreadyPermanent = typeof party !== 'undefined' && party.some(f => f.isSweetPotatoAlly);
+  if (currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof buildSweetPotatoGuestFighter === 'function') {
+    sweetPotatoGuestActive = true;
+    sweetPotatoFighter = buildSweetPotatoGuestFighter();
+    if (typeof markMonsterDiscovered === 'function') markMonsterDiscovered('スイートポテト');
+  } else {
+    sweetPotatoGuestActive = false;
+    sweetPotatoFighter = null;
+  }
   const group = buildEncounterGroup(enemy);
   // 2026/08/04 追加: 出会っただけでも図鑑にシルエット登録する(17シート No.2)
   if (typeof markMonsterDiscovered === 'function') {
@@ -407,7 +470,10 @@ function actuallyStartBattle(enemy) {
   // 図鑑新規登録演出のキューも同様に新しい戦闘のたびリセットする (2026/08/06 追加)
   if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
   // 状態異常のリセット (前回のバトルの束縛・攻撃力低下を持ち越さない)
-  getAllFighters().forEach(f => { f.atkDebuffMult = 1; f.atkDebuffTurns = 0; f.bound = false; });
+  getAllFighters().forEach(f => {
+    f.atkDebuffMult = 1; f.atkDebuffTurns = 0; f.bound = false;
+    f.critBuffPct = 0; f.critBuffTurns = 0;
+  });
   group.forEach(e => { e.atkDebuffMult = 1; e.atkDebuffTurns = 0; e.bound = false; });
 
   document.getElementById('battle-title').textContent = enemy.isBoss
@@ -457,6 +523,9 @@ function actuallyStartBattle(enemy) {
   updateAllyHpList();
   updateBattleHeader();
   startRound();
+  if (currentStageNo === 1 && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoFirstBattleAdvice && !storyFlags.seenTakeoBattlePractice) {
+    startBattleTutorialPractice();
+  }
 }
 
 /** このラウンドで全員が選んだ行動 (実行はまだ) — 2026/07/25 追加: 全員選択後に素早さ順で一斉実行するため */
@@ -639,12 +708,18 @@ if (btnDiamondConfirmNo) {
 }
 
 function endBattle() {
+  battleTutorialPracticeActive = false;
+  const battleTutorialHint = document.getElementById('battle-tutorial-hint');
+  if (battleTutorialHint) battleTutorialHint.style.display = 'none';
+  if (typeof hideTakeoTutorialCursor === 'function') hideTakeoTutorialCursor();
   overlay.style.display = 'none';
   itemPanel.style.display = 'none';
     if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   clearBattleModels();
   battleState = null;
   takeoGuestActive = false; // タケオはあくまでゲスト参戦なので、戦闘が終わるたびに毎回外れる (2026/07/28 追加、2026/08/14 コメント更新)
+  sweetPotatoGuestActive = false;
+  sweetPotatoFighter = null;
   updatePartyPanel();
   // 2026/07/28 修正: 戦闘開始時に隠したparty-panelをフィールドに戻すタイミングで再表示する。
   // ただし島にいる場合(通常は無いが念のため)は表示しない。
@@ -845,7 +920,7 @@ function showLevelUpResultsIfAny(onDone) {
       setTimeout(() => { expInner.style.width = pct + '%'; }, 100);
     });
 
-    const evolvedBadge = r.evolved  ? `<div class="levelup-badge evolve-badge">✨ しんか！</div>` : '';
+    const evolvedBadge = r.evolved  ? `<div class="levelup-badge evolve-badge">しんか！</div>` : '';
     const rarityBadge  = r.rarityUp ? `<div class="levelup-badge rarity-badge">★ レアリティ上昇！</div>` : '';
     const skillBadge   = r.skillUnlocked ? `<div class="levelup-badge skill-badge">🌟 とくぎ かいほう！</div>` : '';
     badgesEl.innerHTML = evolvedBadge + rarityBadge + skillBadge;
@@ -860,13 +935,117 @@ function showLevelUpResultsIfAny(onDone) {
     _levelupCleanupModel();
     modal.style.display = 'none';
     closeBtn.removeEventListener('click', onClose);
-    onDone();
+
+    // 2026/08/17 追加: 進化した仲間がいる場合、レベルアップ画面の後に専用進化演出を順次再生
+    const evolvedEntries = results.filter(r => r.evolved);
+    if (evolvedEntries.length > 0) {
+      showEvolutionSequence(evolvedEntries, 0, onDone);
+    } else {
+      onDone();
+    }
   };
   closeBtn.addEventListener('click', onClose);
 
   showCard(0);
   if (!levelupAnimFrameId) _levelupAnimate();
 }
+
+/**
+ * 進化した仲間たちのシネマティック変身演出を順次再生する (2026/08/17 追加)
+ * @param {Array} entries - 進化した levelupEntries の配列
+ * @param {number} index - 現在再生中のインデックス
+ * @param {function} onDone - すべて完了したときのコールバック
+ */
+function showEvolutionSequence(entries, index, onDone) {
+  if (index >= entries.length) {
+    if (onDone) onDone();
+    return;
+  }
+  showEvolutionModal(entries[index], () => {
+    showEvolutionSequence(entries, index + 1, onDone);
+  });
+}
+
+/**
+ * 1体のモンスターの進化演出モーダルを表示する (2026/08/17 追加)
+ */
+function showEvolutionModal(entry, onComplete) {
+  const modal      = document.getElementById('evolution-modal');
+  const promptEl   = document.getElementById('evolution-stage-prompt');
+  const auraEl     = document.getElementById('evolution-light-aura');
+  const iconEl     = document.getElementById('evolution-monster-icon');
+  const titleEl    = document.getElementById('evolution-main-title');
+  const textEl     = document.getElementById('evolution-congrats-text');
+  const statsEl    = document.getElementById('evolution-stats-boost');
+  const skillEl    = document.getElementById('evolution-skill-unlock');
+  const closeBtn   = document.getElementById('btn-evolution-close');
+
+  if (!modal || !iconEl) {
+    if (onComplete) onComplete();
+    return;
+  }
+
+  // 初期化: 進化前の姿でパルス発光を開始
+  promptEl.textContent = 'おや……？ ようすが……！';
+  iconEl.src = entry.preEvoIconUrl || (typeof getFighterIconUrl === 'function' ? getFighterIconUrl(entry.fighter) : '');
+  iconEl.className = 'pulsing';
+  auraEl.className = 'active';
+  titleEl.textContent = `${entry.preEvoName || entry.fighter.name}`;
+  textEl.textContent = 'からだじゅうが まぶしい光につつまれている……！';
+  statsEl.innerHTML = '';
+  skillEl.style.display = 'none';
+  closeBtn.style.display = 'none';
+  modal.style.display = 'flex';
+
+  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+
+  // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
+  setTimeout(() => {
+    if (typeof triggerScreenFlashGlobal === 'function') triggerScreenFlashGlobal('#ffffff', 0.95);
+    if (typeof triggerCameraShake === 'function') triggerCameraShake(0.18);
+    if (typeof SFX !== 'undefined' && SFX.evolve) SFX.evolve();
+
+    const postName = entry.postEvoName || entry.fighter.name;
+    iconEl.src = entry.postEvoIconUrl || (typeof getFighterIconUrl === 'function' ? getFighterIconUrl(entry.fighter) : '');
+    iconEl.className = 'flash-evolve';
+
+    promptEl.textContent = 'おめでとう！ しんかした！';
+    titleEl.textContent = `【${postName}】`;
+    textEl.innerHTML = `<strong>${entry.preEvoName || 'モンスター'}</strong> は <strong>${postName}</strong> に進化した！`;
+
+    // ステータス上昇バッジ
+    statsEl.innerHTML = `
+      <div class="evo-stat-badge">HP <span class="grow">+${entry.hpBoost || Math.round(entry.fighter.maxHp * 0.3)}</span></div>
+      <div class="evo-stat-badge">こうげき <span class="grow">+${entry.atkBoost || Math.round(entry.fighter.atk * 0.3)}</span></div>
+    `;
+
+    // 専用強化技の習得案内
+    if (entry.learnedSkill) {
+      skillEl.innerHTML = `
+        <div class="skill-title">専用とくぎ習得！「${entry.learnedSkill.name}」</div>
+        <div>${entry.learnedSkill.desc || ''} (消費MP: ${entry.learnedSkill.mpCost})</div>
+      `;
+      skillEl.style.display = 'block';
+    } else {
+      skillEl.style.display = 'none';
+    }
+
+    // 閉じるボタンを表示
+    setTimeout(() => {
+      closeBtn.style.display = 'inline-block';
+    }, 400);
+  }, 1800);
+
+  const onCloseClick = () => {
+    closeBtn.removeEventListener('click', onCloseClick);
+    modal.style.display = 'none';
+    auraEl.className = '';
+    iconEl.className = '';
+    if (onComplete) onComplete();
+  };
+  closeBtn.addEventListener('click', onCloseClick);
+}
+window.showEvolutionModal = showEvolutionModal;
 
 /** 戦闘が終わったとき、探索していた場所のBGMに戻す (2026/07/26 追加) */
 function resumeExplorationBgm() {
@@ -1025,16 +1204,6 @@ async function performEnemyAction(e) {
   setBattleCameraMode('action');
   await wait(400); // 敵の行動も一拍おいてから繰り出す(のちのち「近づいてくる」モーションを挟む余地を作っておく)
   if (!battleState) return;
-  // 2026/08/16 追加(たくあんたく報告): うに大王は必殺技(25%)以外の通常攻撃(残り75%)だと
-  // 今まで他の敵と同じ汎用「normal」モーションで、とげが一切見えず地味だった。
-  // spikeAttackフラグを持つ敵は、通常攻撃でも spikes の武器演出(thrustモーション)を
-  // 使うことで、常に「とげで突く」攻撃に統一する。
-  if (e.type && e.type.spikeAttack) {
-    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: e.type ? e.type.element : null });
-    spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
-  } else {
-    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
-  }
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
   // 2026/08/03 修正: ケガ二マン(水属性・HP880)が回復技(いやしのしずく=最大HPの18%回復)を
@@ -1043,11 +1212,20 @@ async function performEnemyAction(e) {
   const skillChance = (e.isBoss && e.maxHp >= 300) ? 0.12 : 0.3;
   const skill = Math.random() < skillChance ? ELEMENT_SKILLS[e.type.element] : null;
 
-  await wait(280);
-  if (!battleState) return;
-
+  // 2026/08/16 修正(重なりバグ): 以前はここで一度「spikeAttackならthrust、
+  // それ以外はnormal」のモーションを発火→280ms後に、回復スキルでなければ
+  // さらに別のモーション(bodyslam/spin/jump/wobble/roll/normal)を発火し直して
+  // いた。triggerAttackMotionは呼ぶたびmesh.userData.atkAnimを丸ごと上書きする
+  // ため、1つ目のモーションは毎回大写しの途中(進行17%前後)で強制打ち切られ、
+  // 元の立ち位置へ一瞬でワープしてから2つ目が始まる、という表示になっていた。
+  // 通常攻撃(2026/08/16の「歩いて近づく」演出化)で特に目立つ上、うに大王用に
+  // 追加したspikeAttackのthrust演出も、この2回目の上書きで実質発動していなかった。
+  // → モーションは「どれを出すか」を先に1回だけ決めて、実際に発火するのも1回だけにする。
   if (skill && skill.healPct) {
-    // 水: 攻撃せず自己回復
+    // 水: 攻撃せず自己回復。専用モーションは無いため、従来どおりnormalモーションで代用する。
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
+    await wait(280);
+    if (!battleState) return;
     const healAmt = Math.round(e.maxHp * skill.healPct);
     e.hp = Math.min(e.maxHp, e.hp + healAmt);
     spawnElementEffect(mesh, e.type.element, { skill: true });
@@ -1056,27 +1234,55 @@ async function performEnemyAction(e) {
     await wait(400);
     return;
   }
+  if (!battleState) return;
 
   let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.8 + Math.random() * 0.4)));
   if (e.atkDebuffTurns > 0) dmg = Math.round(dmg * e.atkDebuffMult);
   if (skill) dmg = Math.round(dmg * skill.dmgMult);
 
-  // のしかかり専用モーション (bodySlamフラグがある敵タイプの時)
+  // 2026/08/16 追加(たくあんたく報告→再修正): うに大王のような spikeAttack フラグ持ちは、
+  // 通常攻撃で必ず spikes の武器演出(thrustモーション)を使う。以前はこことは別に
+  // もう一度モーションを発火していて実質発動していなかったため、このモーション選択に統合した。
   const useBodySlam = e.type.bodySlam && Math.random() < 0.45;
-  if (useBodySlam) {
+  let motionUsed;
+  if (e.type && e.type.spikeAttack) {
+    motionUsed = 'thrust';
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: e.type ? e.type.element : null });
+    spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
+  } else if (e.type && e.type.ultimateMotion && e.type.ultimateMotion !== 'breath') {
+    // 2026/08/17追加(⑨個別モーション): ボディだけの汎用モーション(spin/jump/wobble/roll)
+    // に頼らず、必殺技と同じ「そのボスに合った武器」を通常攻撃でも毎回振るう。
+    // 気合が乗った時(useBodySlamの抽選に成功した時)は同じ武器でダメージだけ上乗せする
+    // ことで、以前のbodyslam(1.4倍)の強弱リズムはそのまま維持する。
+    const wcfg = ULTIMATE_WEAPON_CONFIGS[e.type.ultimateMotion];
+    motionUsed = wcfg.style;
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, wcfg.style, { element: e.type ? e.type.element : null });
+    spawnUltimateWeaponFX(mesh, e.type.ultimateMotion, { x: 0, z: 1 });
+    if (useBodySlam) dmg = Math.round(dmg * 1.4);
+  } else if (useBodySlam) {
+    // のしかかり専用モーション (bodySlamフラグがある敵タイプの時)
+    motionUsed = 'bodyslam';
     triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type ? e.type.element : null });
     dmg = Math.round(dmg * 1.4); // のしかかりは強力
   } else {
-    // ランダムにモーションを切り替え
-        // ランダムにモーションを切り替え (2026/08/06: 新規モーション wobble/roll を追加)
+    // ランダムにモーションを切り替え (2026/08/06: 新規モーション wobble/roll を追加)
     const rand = Math.random();
-    const motionType = rand < 0.2 ? 'spin'
-                     : rand < 0.4 ? 'jump'
-                     : rand < 0.6 ? 'wobble'
-                     : rand < 0.8 ? 'roll'
-                     : 'normal';
-    triggerAttackMotion(mesh, { x: 0, z: 1 }, motionType, { element: e.type ? e.type.element : null });
+    motionUsed = rand < 0.2 ? 'spin'
+               : rand < 0.4 ? 'jump'
+               : rand < 0.6 ? 'wobble'
+               : rand < 0.8 ? 'roll'
+               : 'normal';
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: e.type ? e.type.element : null });
   }
+
+  // 2026/08/16 追加(たくあんたく報告): 以前はモーション発火直後に即ダメージが反映されて
+  // いたため、「歩いて近づく→踏み込む」演出だと見た目より数値が先行してしまっていた。
+  // → モーションごとの「当たった瞬間」の目安(getAttackMotionStrikeDelay)までwaitしてから
+  // ダメージ・被弾リアクションを適用するようにする。
+  const totalMotionMs = (typeof getAttackMotionDuration === 'function') ? getAttackMotionDuration(motionUsed, true) : 1150;
+  const strikeDelayMs = (typeof getAttackMotionStrikeDelay === 'function') ? getAttackMotionStrikeDelay(motionUsed, true) : Math.round(totalMotionMs * 0.5);
+  await wait(strikeDelayMs);
+  if (!battleState) return;
 
   let defended = false;
   if (target.defending) {
@@ -1118,7 +1324,12 @@ async function performEnemyAction(e) {
     log(`${e.type.name} は ちからを とりもどした！`);
   }
 
-  await wait(useBodySlam ? 1300 : 450);
+  // 2026/08/16 修正: 以前はモーション種別に関わらず「useBodySlamなら1300ms、それ以外は
+  // 一律450ms」という固定waitで、特にenemyNormalDuration(1650ms)延長後は実際のモーション尺
+  // より大幅に短く、次の行動がモーション再生中に始まってしまっていた。
+  // → 実際のモーション尺(totalMotionMs)から、すでにwait済みのstrikeDelayMs分を差し引いた
+  // 残り時間ぶんだけ待つことで、必ずモーションが終わり切ってから次の行動に進むようにする。
+  await wait(Math.max(0, totalMotionMs - strikeDelayMs));
 }
 
 /**
@@ -1136,7 +1347,11 @@ async function performBossSummonAlly(e) {
   log(`<span style="color:var(--dark);">${e.type.name}の 「${e.type.summonMoveName || 'てかを よぶ'}」！</span>`);
   showSkillBanner(e.type.summonMoveName || 'てかを よぶ', e.type.element);
   triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: e.type.element });
-  await wait(500);
+  // 2026/08/16 修正: rollモーションの尺(1150ms)に対して固定500msしか待っておらず、
+  // 演出中に召喚後の再配置(placeBattleModels)が割り込む余地があったため、
+  // 実際のモーション尺に合わせてwaitするようにする。
+  const summonMotionMs = (typeof getAttackMotionDuration === 'function') ? getAttackMotionDuration('roll', true) : 1150;
+  await wait(summonMotionMs);
   if (!battleState) return;
 
   const idxPool = e.type.summonAllyIndices || [];
@@ -1233,13 +1448,27 @@ async function performBossUltimate(e) {
 
   // 2026/08/14 追加: ボスごとに専用武器(剣・ハサミ・つち等)を召喚して振るう演出。
   // e.type.ultimateMotion が無い(=未設定の)ボスは従来通りのしかかり(bodyslam)のまま
+  // 2026/08/16 追加: 'breath'(マロンライダーの吐息攻撃)は武器を振るう系ではないため、
+  // ULTIMATE_WEAPON_CONFIGS のルックアップ自体をバイパスし、専用のbreathモーション+
+  // spawnBreathBeamFX()の光線FXを使う。
   const ultimateMotion = e.type.ultimateMotion;
-  const bodyMotionType = ultimateMotion ? ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam';
+  const bodyMotionType = ultimateMotion === 'breath' ? 'breath'
+    : ultimateMotion ? ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam';
   triggerAttackMotion(mesh, { x: 0, z: 1 }, bodyMotionType, { element: e.type.element });
-  if (ultimateMotion) spawnUltimateWeaponFX(mesh, ultimateMotion, { x: 0, z: 1 });
+  if (ultimateMotion === 'breath') {
+    if (typeof spawnBreathBeamFX === 'function') spawnBreathBeamFX(mesh, e.type.element, { x: 0, z: 1 });
+  } else if (ultimateMotion) {
+    spawnUltimateWeaponFX(mesh, ultimateMotion, { x: 0, z: 1 });
+  }
   battleActionVariant = 'wide'; // triggerAttackMotion内で'close'に戻されるため、ワイドに固定し直す
 
-  await wait(650); // 武器がヒットする瞬間(のしかかりの場合は着地の衝撃波)のタイミングに合わせて一拍おく
+  // 2026/08/16 修正(たくあんたく報告の派生): ここも通常攻撃と同じく「モーションが実際に
+  // 当たる瞬間」と合わせるべき箇所だったので、固定650msをやめてgetAttackMotionStrikeDelay()
+  // から計算する。以前はthrust(650ms)だけたまたま近い値で、bodyslam(実際は1170ms前後)・
+  // slash/smash(750〜800ms)・clamp(770ms)はいずれもダメージ反映が早すぎていた。
+  const ultimateTotalMs  = (typeof getAttackMotionDuration === 'function') ? getAttackMotionDuration(bodyMotionType, true) : 1800;
+  const ultimateStrikeMs = (typeof getAttackMotionStrikeDelay === 'function') ? getAttackMotionStrikeDelay(bodyMotionType, true) : 650;
+  await wait(ultimateStrikeMs); // 武器がヒットする瞬間(のしかかりの場合は着地の衝撃波)のタイミングに合わせて一拍おく
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   let totalDmg = 0;
@@ -1330,7 +1559,13 @@ async function performBossUltimate(e) {
   updateAllyHpList();
   log(`パーティ ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
 
-  await wait(700);
+  // 2026/08/16 修正: 上のダメージ演出ループ(1体あたりwait(70))を差し引いても、
+  // モーションの残り尺(ultimateTotalMs - ultimateStrikeMs)を必ず使い切ってから
+  // カメラ・variantを戻すようにする(以前は固定700msだけで、ボスやパーティ人数の
+  // 組み合わせ次第ではモーション再生中にカメラが戻ってしまう余地があった)。
+  const perTargetWaitMs = 70 * targets.length;
+  const remainingMotionMs = Math.max(0, (ultimateTotalMs - ultimateStrikeMs) - perTargetWaitMs);
+  await wait(700 + remainingMotionMs);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -1386,6 +1621,10 @@ function finishRoundBookkeeping() {
       f.spdBuffTurns--;
       if (f.spdBuffTurns <= 0) f.spdBuffMult = 1;
     }
+    if (f.critBuffTurns > 0) {
+      f.critBuffTurns--;
+      if (f.critBuffTurns <= 0) f.critBuffPct = 0;
+    }
   });
 
   // 2026/07/26 修正: ラウンドの途中(まだ全員の行動が終わる前)に敵を全滅させていた場合、
@@ -1399,4 +1638,3 @@ function finishRoundBookkeeping() {
 
   startRound();
 }
-

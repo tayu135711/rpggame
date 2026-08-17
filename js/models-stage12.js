@@ -1,0 +1,217 @@
+/* =========================================================
+   models-stage12.js — ステージ12(不気味な森)専用モンスター
+   2026/08/16 新規追加。
+   仮ボス「もりのぬし」(idx5、models-enemy-types.js内の共通モンスター)からの
+   差し替え用。マウント(獣)+ライダー(栗の妖精)の2パーツ構成にし、
+   参考動画(エンゼルライダーの「光のブレス」)と同じ、しゃがんで溜めてから
+   頭をもたげて全体攻撃を放つ大技を再現する(モーション自体はbattle-effects.js
+   のtriggerAttackMotion 'breath'型、ビームFXはspawnBreathBeamFX)。
+========================================================= */
+
+
+
+/** マロンライダーの毛並み・甲冑パーツで使う共通マテリアル生成ヘルパー */
+function _mrMat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: opts.roughness ?? 0.6, metalness: opts.metalness ?? 0.05 });
+}
+
+/**
+ * マロンライダー (ステージ12ボス。闇属性。エンゼルライダー(参考動画)の
+ * 「しゃがみ→頭をもたげてブレスを放つ」大技モーションに合わせて、獣+ライダーの
+ * 2パーツ構成にしている。獣は栗のイガをイメージした金茶色のたてがみを持つ
+ * 白獅子、ライダーは栗の妖精。
+ */
+function buildChestnutRiderBoss(opts = {}) {
+  const g = new THREE.Group();
+  const ally = !!opts.ally;
+
+  /* ---------- 獣本体(マウント) ---------- */
+  const furMat   = _mrMat(0xefe4c8, { roughness: 0.75 });
+  const furDkMat = _mrMat(0xd8c8a0, { roughness: 0.75 });
+  const maneMat  = _mrMat(0xcf8a2a, { roughness: 0.55 });
+  const clawMat  = _mrMat(0x3a2c1e, { roughness: 0.5 });
+
+  // 胴体
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.62, 4, 8), furMat);
+  body.rotation.z = Math.PI / 2;
+  body.position.set(0, 0.62, 0);
+  body.castShadow = true;
+  g.add(body);
+
+  // 脚(4本、爪先はやや暗い色)
+  [[-0.32, 0.32], [0.32, 0.32], [-0.32, -0.28], [0.32, -0.28]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.46, 7), furDkMat);
+    leg.position.set(x, 0.28, z);
+    g.add(leg);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), furDkMat);
+    paw.scale.set(1.15, 0.7, 1.25);
+    paw.position.set(x, 0.07, z + 0.05);
+    g.add(paw);
+    for (let c = 0; c < 3; c++) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 4), clawMat);
+      claw.position.set(x - 0.06 + c * 0.06, 0.03, z + 0.16);
+      claw.rotation.x = Math.PI / 2 + 0.3;
+      g.add(claw);
+    }
+  });
+
+  // 頭・マズル
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), furMat);
+  head.position.set(0, 0.92, 0.48);
+  g.add(head);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), furMat);
+  muzzle.scale.set(1, 0.85, 1.2);
+  muzzle.position.set(0, 0.84, 0.72);
+  g.add(muzzle);
+  // 口(ブレス発射口。閉じた状態でも分かるよう、少し濃い色で影をつける)
+  const mouthMat = _mrMat(0x8a3a2a, { roughness: 0.8 });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), mouthMat);
+  mouth.rotation.x = Math.PI;
+  mouth.position.set(0, 0.79, 0.86);
+  g.add(mouth);
+
+  // 目(なかまになったら落ち着いた色に。2026/08/04パターン踏襲)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: ally ? 0x2a5aa0 : 0x2f7fd8 });
+  [-0.12, 0.12].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
+    eye.position.set(ex, 0.98, 0.68);
+    g.add(eye);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    hl.position.set(ex + 0.02, 1.0, 0.71);
+    g.add(hl);
+  });
+
+  // たてがみ(栗のイガをイメージした、頭〜首まわりに広がる金茶色のトゲ)
+  const maneSpikeCount = 13;
+  for (let i = 0; i < maneSpikeCount; i++) {
+    const ang = (i / maneSpikeCount) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.32 + Math.random() * 0.1, 5), maneMat);
+    const rx = Math.cos(ang) * 0.3, rz = Math.sin(ang) * 0.24;
+    spike.position.set(rx, 0.94 + Math.sin(ang) * 0.08, 0.32 + rz * 0.4);
+    spike.rotation.z = -rx * 1.6;
+    spike.rotation.x = Math.PI / 2 - 0.3 - rz;
+    g.add(spike);
+  }
+
+  // 翼(2枚、風切り羽根を重ねたイメージ)
+  [-1, 1].forEach(side => {
+    const wing = new THREE.Group();
+    const wingMat = _mrMat(0xd9a23a, { roughness: 0.6 });
+    for (let f = 0; f < 4; f++) {
+      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.06 - f * 0.006, 0.34 - f * 0.05, 4), f === 0 ? wingMat : furMat);
+      feather.rotation.z = Math.PI / 2 + f * 0.14;
+      feather.position.set(side * (0.12 + f * 0.11), 0.08 - f * 0.03, 0);
+      wing.add(feather);
+    }
+    wing.position.set(side * 0.34, 0.78, 0.02);
+    wing.rotation.y = side * 0.3;
+    g.add(wing);
+  });
+
+  // しっぽ(先端がとげ状にふくらむ)
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.62, 7), furDkMat);
+  tail.position.set(0, 0.58, -0.62);
+  tail.rotation.x = 0.5;
+  g.add(tail);
+  const tailTip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), maneMat);
+  tailTip.position.set(0, 0.42, -0.92);
+  g.add(tailTip);
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.1, 4), maneMat);
+    spike.position.set(Math.cos(ang) * 0.1, 0.42 + Math.sin(ang) * 0.08, -0.92);
+    spike.rotation.x = Math.PI / 2;
+    g.add(spike);
+  }
+
+  /* ---------- ライダー(栗の妖精) ---------- */
+  const rider = new THREE.Group();
+  const shellMat = _mrMat(0x6b3a1e, { roughness: 0.4, metalness: 0.15 });
+  const bellyMat = _mrMat(0xe8d2a0, { roughness: 0.6 });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.72), shellMat);
+  shell.position.y = 0.16;
+  rider.add(shell);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), bellyMat);
+  belly.position.set(0, 0.1, 0.05);
+  belly.rotation.x = -0.1;
+  rider.add(belly);
+  // 葉っぱの芽(このゲーム内の食べ物モンスターに共通の「頭の芽」モチーフ)
+  const leafMat = _mrMat(0x4a8a3a, { roughness: 0.7 });
+  [[-0.05, 0.15], [0.05, 0.1]].forEach(([rz, ry], i) => {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 4), leafMat);
+    leaf.position.set(0, 0.32 + ry, rz);
+    leaf.rotation.z = i === 0 ? -0.3 : 0.35;
+    rider.add(leaf);
+  });
+  // 小さな腕(たてがみを掴む)
+  const armMat = _mrMat(0x6b3a1e, { roughness: 0.5 });
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.16, 6), armMat);
+    arm.position.set(side * 0.15, 0.14, 0.06);
+    arm.rotation.z = side * 0.6;
+    rider.add(arm);
+  });
+  // 目
+  [-0.06, 0.06].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), new THREE.MeshBasicMaterial({ color: 0x1a1410 }));
+    eye.position.set(ex, 0.19, 0.17);
+    rider.add(eye);
+  });
+
+  rider.position.set(0, 0.78, 0.12); // 獣の背(たてがみの少し後ろ)にまたがる
+  g.add(rider);
+
+  return g;
+}
+
+/** マロンライダー(なかま/evolved扱い)。オーラリングを追加するだけの簡易差分 */
+function buildChestnutRiderBossEvolved(opts = {}) {
+  const g = buildChestnutRiderBoss(opts);
+  addAuraRing(g, 0xcf8a2a, 0.02, 1.15);
+  return g;
+}
+
+/** ステージ12の偽宝箱から現れるミミック。宝箱の姿を残しつつ、口と目で正体を分かりやすくする。 */
+function buildStage12Mimic() {
+  const g = buildChest();
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x170d18 });
+  const toothMat = new THREE.MeshStandardMaterial({ color: 0xffe8c4, flatShading: true });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3e62 });
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.28, 0.08), mouthMat);
+  mouth.position.set(0, 0.52, 0.5);
+  g.add(mouth);
+  for (let i = 0; i < 7; i++) {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 5), toothMat);
+    tooth.position.set(-0.36 + i * 0.12, 0.66, 0.54);
+    tooth.rotation.x = Math.PI;
+    g.add(tooth);
+  }
+  [-0.28, 0.28].forEach(x => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), eyeMat);
+    eye.position.set(x, 1.02, 0.18);
+    g.add(eye);
+  });
+  return g;
+}
+
+/** ステージ12の沼地。踏むと足が取られて移動速度が落ちる。 */
+function buildStage12BogPool() {
+  const g = new THREE.Group();
+  const mud = new THREE.MeshStandardMaterial({ color: 0x263b25, roughness: 1, flatShading: true });
+  const water = new THREE.MeshStandardMaterial({ color: 0x4d8268, transparent: true, opacity: 0.78, roughness: 0.3 });
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.05, 0.08, 12), mud);
+  rim.position.y = 0.04;
+  g.add(rim);
+  const surface = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.82, 0.035, 12), water);
+  surface.position.y = 0.105;
+  g.add(surface);
+  const bubbles = [];
+  for (let i = 0; i < 4; i++) {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.035 + (i % 2) * 0.018, 6, 6), new THREE.MeshBasicMaterial({ color: 0xa6e0a5, transparent: true, opacity: 0.7 }));
+    bubble.position.set(Math.cos(i * 1.7) * 0.45, 0.16, Math.sin(i * 1.7) * 0.45);
+    g.add(bubble);
+    bubbles.push(bubble);
+  }
+  g.userData.bogBubbles = bubbles;
+  return g;
+}

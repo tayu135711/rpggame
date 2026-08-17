@@ -175,6 +175,11 @@ function setupStage8Floor1() {
       );
     }
   });
+
+  // 2026/08/16 追加: のんびりした空気に触れる一幕(初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage8FloorOneMood) {
+    setTimeout(() => showDialogueOnce('seenStage8FloorOneMood', STORY.stage8FloorOneMood), 400);
+  }
 }
 
 /** ステージ8・2階 (奥に固定の宝箱と、大あくびフランスパン将軍への本当のボスゲート) */
@@ -289,4 +294,9 @@ function setupStage8Floor2() {
       );
     }
   });
+
+  // 2026/08/16 追加: 寝息に気づく一幕(初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage8FloorTwoMood) {
+    setTimeout(() => showDialogueOnce('seenStage8FloorTwoMood', STORY.stage8FloorTwoMood), 400);
+  }
 }

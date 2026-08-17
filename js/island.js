@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    island.js — 島シーン・ガチャ・パーティ編成 UI
    依存: THREE, config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types), party.js
    読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js
@@ -20,6 +20,7 @@ var exStageState = (typeof EX_STAGES !== 'undefined')
 function updateCurrencyUI() {
   document.getElementById('diamond-count').textContent = diamonds;
   document.getElementById('coin-count').textContent    = coins;
+  if (typeof updateFishUI === 'function') updateFishUI();
 }
 
 /* ---------------------------------------------------------
@@ -233,6 +234,102 @@ takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;
 islandScene.add(takeoNPC);
 
+/* ---------------------------------------------------------
+   チュートリアル導線 (2026/08/17 追加)
+   初心者が「次にどこへ行けばよいか」を見失わないよう、タケオと船への
+   足元の道しるべを表示する。ゲーム進行を止めるものではなく、既存の建物や
+   NPCを隠さない低い位置のマーカーだけで構成する。
+--------------------------------------------------------- */
+const islandGuideGroup = new THREE.Group();
+islandScene.add(islandGuideGroup);
+const islandGuideMaterials = {
+  takeo: new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.82 }),
+  port:  new THREE.MeshBasicMaterial({ color: 0x82e6c0, transparent: true, opacity: 0.82 }),
+};
+const islandGuidePaths = { takeo: new THREE.Group(), port: new THREE.Group() };
+const islandGuideTargets = { takeo: new THREE.Group(), port: new THREE.Group() };
+islandGuideGroup.add(islandGuidePaths.takeo, islandGuidePaths.port, islandGuideTargets.takeo, islandGuideTargets.port);
+
+function addIslandGuidePath(group, from, to, material) {
+  const distance = Math.hypot(to.x - from.x, to.z - from.z);
+  const count = Math.max(2, Math.floor(distance / 1.15));
+  for (let i = 1; i <= count; i++) {
+    const t = i / count;
+    const tile = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.035, 8), material);
+    tile.position.set(from.x + (to.x - from.x) * t, 0.055, from.z + (to.z - from.z) * t);
+    group.add(tile);
+  }
+}
+
+function addIslandGuideTarget(group, pos, material) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.82, 24), material);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(pos.x, 0.07, pos.z);
+  group.add(ring);
+  const beacon = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 6), material);
+  beacon.position.set(pos.x, 0.38, pos.z);
+  group.add(beacon);
+}
+
+addIslandGuidePath(islandGuidePaths.takeo, { x: 0, z: 3.6 }, TAKEO_POS, islandGuideMaterials.takeo);
+addIslandGuidePath(islandGuidePaths.port, TAKEO_POS, PORT_POS, islandGuideMaterials.port);
+addIslandGuideTarget(islandGuideTargets.takeo, TAKEO_POS, islandGuideMaterials.takeo);
+addIslandGuideTarget(islandGuideTargets.port, PORT_POS, islandGuideMaterials.port);
+
+const islandGuideHintEl = document.getElementById('island-guide-hint');
+let islandTutorialPracticeStep = 'none';
+
+/** 島チュートリアルの実習を開始する。説明を読んだ後、船まで実際に歩かせる。 */
+function startIslandTutorialPractice() {
+  if (typeof storyFlags === 'undefined' || !storyFlags.seenTakeoIslandTutorial) return;
+  islandTutorialPracticeStep = 'walkToPort';
+  if (islandGuideHintEl) islandGuideHintEl.textContent = '実習：黄色い道しるべをたどって 船まで歩こう';
+  showToast('実習スタート！ まずは 船まで歩いてみよう');
+}
+window.startIslandTutorialPractice = startIslandTutorialPractice;
+
+function updateIslandTutorialPractice() {
+  if (islandTutorialPracticeStep !== 'walkToPort') return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - PORT_POS.x,
+    islandPlayer.position.z - PORT_POS.z
+  );
+  if (dist > 2.8) return;
+  islandTutorialPracticeStep = 'portExplained';
+  portPromptAnswered = true;
+  if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.takeoTutorialPortReached) {
+    showDialogue(STORY.takeoTutorialPortReached, () => {
+      islandTutorialPracticeStep = 'awaitPortInput';
+      portPromptAnswered = false;
+      if (islandGuideHintEl) islandGuideHintEl.textContent = '船の前で Z / Enter / Space を押してみよう';
+    });
+  } else {
+    islandTutorialPracticeStep = 'awaitPortInput';
+    portPromptAnswered = false;
+  }
+}
+
+function refreshIslandTutorialGuide() {
+  const tutorialFinished = typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoIslandTutorial;
+  const takeoGuideVisible = !tutorialFinished;
+  islandGuidePaths.takeo.visible = takeoGuideVisible;
+  islandGuideTargets.takeo.visible = takeoGuideVisible;
+  islandGuidePaths.port.visible = tutorialFinished;
+  islandGuideTargets.port.visible = tutorialFinished;
+  if (islandGuideHintEl) {
+    if (islandTutorialPracticeStep === 'walkToPort') {
+      islandGuideHintEl.textContent = '実習：黄色い道しるべをたどって 船まで歩こう';
+    } else if (islandTutorialPracticeStep === 'awaitPortInput') {
+      islandGuideHintEl.textContent = '船の前で Z / Enter / Space を押してみよう';
+    } else {
+      islandGuideHintEl.textContent = tutorialFinished
+        ? 'つぎの目的地：左奥の 船（ステージ選択）'
+        : 'まずは 黄色い道しるべをたどって タケオへ';
+    }
+  }
+}
+refreshIslandTutorialGuide();
+
 let takeoIdleTime = 0;
 /** タケオさんの待機アニメ (ゆらゆら+たまに会釈するような動き) */
 function updateTakeoIdle(dt) {
@@ -305,21 +402,17 @@ function updateTakeoProximity() {
   if (performance.now() < takeoCooldownUntil) return;
   takeoCooldownUntil = performance.now() + 800;
 
-  // 2026/08/02 追加(2026/08/03 復元): 魚を持っている場合は、話しかけると自動的に1匹渡す(好感度が貯まる)
-  if (typeof fishCount !== 'undefined' && fishCount > 0 && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
-    fishCount -= 1;
-    takeoAffinity = (typeof takeoAffinity === 'number' ? takeoAffinity : 0) + 1;
-    window.fishCount = fishCount;
+  // 初回は既存の魚渡し・通常ヒントより先に、島と戦闘の操作チュートリアルを案内する。
+  // showDialogue() 中はメインループ側で島の移動が止まり、ロック幕が他UIへのクリックも遮断する。
+  if (typeof showTakeoIslandTutorial === 'function' && showTakeoIslandTutorial()) return;
 
-    if (takeoAffinity >= TAKEO_RECRUIT_FISH_THRESHOLD) {
-      takeoRecruited = true;
-      if (typeof recruitTakeoPermanently === 'function') recruitTakeoPermanently();
-      if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.takeoRecruited) {
-        showDialogue(STORY.takeoRecruited);
-      }
-      if (typeof saveGame === 'function') saveGame(false);
-      return;
-    }
+  // 魚を持っている場合は、話しかけると自動的に1匹渡す(好感度が貯まる)。
+  // タケオの正式加入はステージ12クリア報酬に変更したため、魚渡しだけでは加入しない。
+  if (typeof fishFoodCount !== 'undefined' && fishFoodCount > 0 && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
+    fishFoodCount -= 1;
+    takeoAffinity = (typeof takeoAffinity === 'number' ? takeoAffinity : 0) + 1;
+    window.fishFoodCount = fishFoodCount;
+    if (typeof updateFishUI === 'function') updateFishUI();
     if (typeof showDialogue === 'function' && typeof getTakeoFishGiftLines === 'function') {
       showDialogue(getTakeoFishGiftLines(takeoAffinity));
     }
@@ -349,9 +442,31 @@ function updatePortIdle(dt) {
    「焼けば安全」のような食中毒システムの回避ルートにはならない。
 --------------------------------------------------------- */
 let fishCount     = 0;
+let fishFoodCount = 0;
 let takeoAffinity = 0;
 let takeoRecruited = false;
 window.fishCount = fishCount; // (デバッグ確認用。実体はlet変数を直接参照する)
+window.fishFoodCount = fishFoodCount;
+
+function updateFishUI() {
+  const food = Math.max(0, Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0));
+  const total = Math.max(0, Number(typeof fishCount !== 'undefined' ? fishCount : 0));
+  ['fish-food-count', 'fish-food-count-inventory'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = food;
+  });
+  const confirmEl = document.getElementById('fish-food-count-confirm');
+  if (confirmEl) confirmEl.textContent = food;
+  const ringStatusEl = document.getElementById('fishing-ring-status');
+  if (ringStatusEl) ringStatusEl.textContent = `🐟 食べられる魚: ${food}　🎣 えさ: ${Math.max(0, Number(baitCount || 0))}こ`;
+  const totalEl = document.getElementById('fish-catch-total');
+  if (totalEl) totalEl.textContent = total;
+  const baitEl = document.getElementById('fishing-bait-status');
+  if (baitEl) baitEl.textContent = `えさ ${Math.max(0, Number(baitCount || 0))}こ`;
+  const rodEl = document.getElementById('fishing-rod-status');
+  if (rodEl) rodEl.textContent = (typeof FISHING_ROD_NAMES !== 'undefined' && FISHING_ROD_NAMES[fishingRodTier || 0]) || 'つりざお なし';
+}
+window.updateFishUI = updateFishUI;
 
 /**
  * つりざお(3段階)とえさ (2026/08/04 追加)。
@@ -610,9 +725,19 @@ function requestStartFishing() {
     return;
   }
   if (baitCount <= 0) {
-    showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    // 2026/08/17 強化: どうぐやが未解放の場合は「ステージを進めれば開く」と案内する
+    const shopStage = typeof STAGES !== 'undefined'
+      ? STAGES.find(s => s.no === 2)
+      : null;
+    const shopUnlocked = !shopStage || shopStage.unlocked;
+    if (shopUnlocked) {
+      showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    } else {
+      showToast('えさが ない！ステージを 進めると どうぐやが開くよ。まずは船で ステージに挑戦してみよう！');
+    }
     return;
   }
+  updateFishUI();
   showFishingStartConfirm(startFishing);
 }
 
@@ -629,6 +754,7 @@ function startFishing() {
   }
   baitCount--;
   window.baitCount = baitCount;
+  updateFishUI();
   if (typeof saveGame === 'function') saveGame(false);
 
   const rod = FISHING_ROD_TIERS[fishingRodTier];
@@ -656,6 +782,7 @@ function openFishingRingUI(rod, onResult) {
   const wrapEl   = document.getElementById('fishing-ring-wrap');
   const ringEl   = document.getElementById('fishing-ring-el');
   const actionEl = document.getElementById('fishing-ring-action');
+  updateFishUI();
   if (!modal || !ringEl || typeof createTimingRing !== 'function') { onResult(true); return; } // 保険: UI/部品が無ければ即成功にして遊びを止めない
 
   if (promptEl) promptEl.textContent = '…きた！ 今だ！';
@@ -689,9 +816,12 @@ function landFish(success) {
     return;
   }
   fishCount += 1;
+  fishFoodCount += 1;
   window.fishCount = fishCount;
+  window.fishFoodCount = fishFoodCount;
   if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
-  showToast(`<span style="color:var(--green);">魚を つった！(のこり ${fishCount}ひき たずさえている)</span>`);
+  updateFishUI();
+  showToast(`<span style="color:var(--green);">魚を つった！ 食べられる魚 ${fishFoodCount}ひき</span>`);
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -726,7 +856,7 @@ function updateFishingProximity() {
     } else if (baitCount <= 0) {
       fishingTalkHintEl.textContent = 'えさが 無い(どうぐやで 買えるよ)';
     } else {
-      fishingTalkHintEl.textContent = 'Z / Enter / Space で つりを する';
+      fishingTalkHintEl.textContent = `Z / Enter / Space で つりを する（えさ ${baitCount}こ・食べられる魚 ${fishFoodCount}ひき）`;
     }
   }
 
@@ -781,7 +911,13 @@ const islandObstacles = [
   { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
 ];
 function collidesWithIslandObstacles(x, z, margin = 0.42) {
-  return islandObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
+  return islandObstacles.some(o => {
+    // 港の円形コリジョンは桟橋の上にもかかっていたため、見た目では通れる
+    // 桟橋の入口〜船の手前で止まることがあった。桟橋レーン上では港の
+    // オブジェクト衝突だけを無効にし、海へ出られる範囲は既存の桟橋判定に任せる。
+    if (o.x === PORT_POS.x && o.z === PORT_POS.z && isOnPortDock(x, z)) return false;
+    return Math.hypot(x - o.x, z - o.z) < o.r + margin;
+  });
 }
 
 /* ---------------------------------------------------------
@@ -816,6 +952,7 @@ function isIslandMenuOpen() {
 
 function updateIslandPlayer(dt) {
   if (openingCutscenePlaying) return;
+  refreshIslandTutorialGuide();
   // 2026/08/11 追加: メニューが開いている間はプレイヤー移動・港や釣り場などの
   // 近接確認ダイアログの判定を止める(メニューの裏で移動してしまい、確認ダイアログが
   // メニューの上に脈絡なく飛び出すのを防ぐ)
@@ -880,6 +1017,7 @@ function updateIslandPlayer(dt) {
   updateFishingIdle(dt);
   updateFishingProximity();
   updatePortIdle(dt);
+  updateIslandTutorialPractice();
   updatePortProximity();
 
   // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
@@ -900,6 +1038,40 @@ window.islandCamera = islandCamera;
    演出だけで構成している。
 --------------------------------------------------------- */
 function lerp(a, b, t) { return a + (b - a) * t; }
+
+/**
+ * 現在島マップが表示中の時のみ fn を実行する (2026/08/17 追加).
+ * setTimeout のコールバックを島限定にガードするためのラッパー。
+ * タイマー起動後に画面が切り替わると（ステージへ出発するなど）ダイアログが
+ * 迷路中で発火される事故を防ぐ。
+ */
+function runIfOnIsland(fn) {
+  const el = document.getElementById('island-overlay');
+  if (el && el.style.display !== 'none') fn();
+}
+
+function checkStage9EndingEvent() {
+  const stage10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
+  if (!stage10 || !stage10.unlocked) return;
+  if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
+  showDialogueOnce('seenStage9Ending', STORY.stage9HomecomingEnding, () => {
+    // 2026/08/17 修正(バグ): タイマー発火前にステージへ出発すると迷路内で
+    // ダイアログが開いてしまう問題を runIfOnIsland() ガードで防ぐ
+    setTimeout(() => runIfOnIsland(runStage9PostCredits), 2200); // 「少し間を置いて」の余韻
+  });
+}
+
+/** checkStage9EndingEvent() から呼ばれるポストクレジット本体。地鳴り+フラッシュ演出つき。 */
+function runStage9PostCredits() {
+  if (typeof triggerFieldRumble === 'function') triggerFieldRumble();
+  // 2026/08/17 修正: 同様に、フラッシュ演出も島画面でのみ発火させる
+  setTimeout(() => runIfOnIsland(() => {
+    if (typeof triggerScreenFlashGlobal === 'function') triggerScreenFlashGlobal('#2a1830', 0.5);
+  }), 900); // 「祭壇が浮かび上がる」あたりのセリフに合わせて、少し遅らせて発火
+  showDialogueOnce('seenStage9PostCredits', STORY.stage9PostCredits, () => {
+    showToast('海辺に、見知らぬ祭壇が 姿を現した……');
+  });
+}
 
 function playArrivalCutscene() {
   const fadeEl = document.getElementById('opening-fade');
@@ -1189,6 +1361,8 @@ function openIslandOverlay() {
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
   }
   islandOverlayOpen = true;
+  const stageGuideHintEl = document.getElementById('stage-guide-hint');
+  if (stageGuideHintEl) stageGuideHintEl.style.display = 'none';
   islandOverlayEl.style.display = 'flex';
   hudEl.style.display       = 'none';
   document.getElementById('stamina-badge').style.display = 'none';
@@ -1226,6 +1400,7 @@ function openIslandOverlay() {
   if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
+  checkStage9EndingEvent();
 }
 
 /**
@@ -1241,6 +1416,9 @@ function checkStage4AftermathEvent() {
     takeoNPC.visible = false;
   });
 }
+
+
+
 
 function closeIslandOverlay() {
   islandOverlayOpen = false;
@@ -1281,21 +1459,23 @@ const STAGE_THEME_COLORS = {
   9: ['#8a5aa8', '#2a1830'], // カニロードの城
   11: ['#3a1a52', '#0a0612'], // ？？？(深淵) — 2026/08/12 追加。灯りが消えていく世界観に合わせた暗い紫〜黒
   12: ['#3a5a34', '#14241a'], // 不気味な森 — 2026/08/15 追加。苔むした深緑〜黒に近い暗がり
+  13: ['#c87954', '#5a2432'], // スイートポテトの記憶 — あまい夕焼けとほろ苦い紫
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
 function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
-  STAGES.forEach(st => {
+  // 未解放ステージは番号・名前・テーマも表示しない。
+  STAGES.filter(st => st.unlocked).forEach(st => {
     const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
     const tile = document.createElement('div');
-    tile.className = 'stage-tile' + (st.unlocked ? '' : ' locked');
+    tile.className = 'stage-tile';
     tile.innerHTML = `
       <div class="stage-tile-art" style="background:linear-gradient(150deg, ${c1}, ${c2});">
-        <span class="stage-tile-letter">${st.unlocked ? st.letter : '🔒'}</span>
+        <span class="stage-tile-letter">${st.letter}</span>
         <span class="stage-tile-no">STAGE ${st.no}</span>
       </div>
-      <div class="stage-tile-name">${st.unlocked ? st.name : '？？？'}</div>`;
+      <div class="stage-tile-name">${st.name}</div>`;
     tile.addEventListener('click', () => selectStage(st, tile));
     stageSelectGridEl.appendChild(tile);
   });
@@ -1306,14 +1486,74 @@ function selectStage(st, tileEl) {
   if (tileEl) tileEl.classList.add('selected');
   selectedStage = st;
   const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
-  document.getElementById('stage-detail-icon').textContent = st.unlocked ? st.letter : '🔒';
-  document.getElementById('stage-detail-icon').style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+
+  // バナー背景: 実際に描かれた戦闘背景イラストがあるステージ(STAGE_BG_IMAGES)は
+  // それをそのままサムネの背景としても流用し、無いステージは今まで通りテーマカラーの
+  // グラデーションにフォールバックする (2026/08/17 追加)
+  const bannerEl = document.getElementById('stage-detail-banner');
+  const bgImage  = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
+  bannerEl.style.background = bgImage
+    ? `linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.4)), url('${bgImage}') center/cover no-repeat`
+    : `linear-gradient(150deg, ${c1}, ${c2})`;
+
+  // ボスサムネ: そのステージのボスを、既存の3Dモデル→アイコン画像パイプラインで
+  // 撮影したものをそのまま使う。取得できない(未解放/ボス無し)場合は絵文字アイコンにフォールバック
+  const bossImgEl  = document.getElementById('stage-detail-boss-img');
+  const fallbackEl = document.getElementById('stage-detail-icon-fallback');
+  fallbackEl.textContent = st.unlocked ? st.letter : '🔒';
+  fallbackEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+
+  let bossIconUrl = null;
+  if (st.unlocked && typeof getStageIconMonsterType === 'function') {
+    const bossType = getStageIconMonsterType(st.no);
+    if (bossType && typeof getMonsterTypeIconUrl === 'function') {
+      try { bossIconUrl = getMonsterTypeIconUrl(bossType); } catch (e) { bossIconUrl = null; }
+    }
+  }
+  if (bossIconUrl) {
+    bossImgEl.src = bossIconUrl;
+    bossImgEl.style.display  = 'block';
+    fallbackEl.style.display = 'none';
+  } else {
+    bossImgEl.removeAttribute('src');
+    bossImgEl.style.display  = 'none';
+    fallbackEl.style.display = 'flex';
+  }
+
+  // 推奨Lv/登場モンスターLv帯 (2026/08/17 追加、仕様相談メモ対応)
+  const lvBadgeEl    = document.getElementById('stage-detail-lv-badge');
+  const monsterLvEl  = document.getElementById('stage-detail-monsterlv');
+  if (st.unlocked && typeof getStageLevelInfo === 'function') {
+    const lv = getStageLevelInfo(st.no);
+    lvBadgeEl.textContent   = `推奨 Lv.${lv.recommended}`;
+    lvBadgeEl.style.display = 'inline-block';
+    monsterLvEl.textContent   = `🐾 登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
+    monsterLvEl.style.display = 'block';
+  } else {
+    lvBadgeEl.style.display   = 'none';
+    monsterLvEl.style.display = 'none';
+  }
+
   document.getElementById('stage-detail-name').textContent = st.unlocked ? `ステージ${st.no}: ${st.name}` : `ステージ${st.no}`;
-  document.getElementById('stage-detail-desc').textContent = st.desc;
+  document.getElementById('stage-detail-desc').textContent = st.unlocked ? st.desc : 'まだ たんけんできない…';
   btnDepart.textContent = st.unlocked ? '出発する' : 'じゅんびちゅう';
   btnDepart.disabled    = !st.unlocked;
   stageDetailBarEl.classList.add('show');
 }
+
+// ポップアップを閉じる: ✕ボタン、またはカード外(バックドロップ)クリックで閉じる
+// (2026/08/17 追加。バーからポップアップ化したことで、明示的な閉じる手段が必要になったため)
+const btnStageDetailClose = document.getElementById('btn-stage-detail-close');
+if (btnStageDetailClose) {
+  btnStageDetailClose.addEventListener('click', () => {
+    stageDetailBarEl.classList.remove('show');
+    document.querySelectorAll('.stage-tile').forEach(d => d.classList.remove('selected'));
+    selectedStage = null;
+  });
+}
+stageDetailBarEl.addEventListener('click', (e) => {
+  if (e.target === stageDetailBarEl) btnStageDetailClose.click();
+});
 
 btnDepart.addEventListener('click', () => {
   if (!selectedStage || !selectedStage.unlocked) return;
@@ -1323,7 +1563,10 @@ btnDepart.addEventListener('click', () => {
     if (typeof tryGrantEmergencyFood === 'function' && tryGrantEmergencyFood()) {
       return; // 非常食の会話を表示。もう一度「出発する」を押してもらう
     }
-    showToast('胃袋が空っぽ…ボックスの子を食べるか、非常食で満たそう');
+    const helpMsg = (typeof getStomachDepletedHelpMessage === 'function')
+      ? getStomachDepletedHelpMessage()
+      : '胃袋が空っぽ…ボックスの子を食べるか、非常食で満たそう';
+    showToast(helpMsg);
     if (typeof SFX !== 'undefined') SFX.cancel();
     return;
   }
@@ -1403,13 +1646,14 @@ function renderExStageSelectGrid() {
   exStageSelectGridEl.innerHTML = '';
   EX_STAGES.forEach((ex, i) => {
     const st = exStageState[i];
+    if (!st || !st.unlocked) return;
     const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[i])
       ? EX_STAGE_COLOR_THEMES[i] : [0x9b1fd6, 0xff2d6b];
     const c1 = '#' + theme[0].toString(16).padStart(6, '0');
     const c2 = '#' + theme[1].toString(16).padStart(6, '0');
-    const statusIcon = st.cleared ? '🏆' : (st.unlocked ? '⛩️' : '🔒');
+    const statusIcon = st.cleared ? '🏆' : '⛩️';
     const tile = document.createElement('div');
-    tile.className = 'stage-tile' + (st.unlocked ? '' : ' locked');
+    tile.className = 'stage-tile';
     tile.style.position = 'relative';
     tile.innerHTML = `
       <span class="ex-stage-tile-status">${statusIcon}</span>
@@ -1417,7 +1661,7 @@ function renderExStageSelectGrid() {
         <span class="stage-tile-letter">誓</span>
         <span class="stage-tile-no">EX ${i + 1}</span>
       </div>
-      <div class="stage-tile-name">${st.unlocked ? ex.name : '？？？'}</div>`;
+      <div class="stage-tile-name">${ex.name}</div>`;
     tile.addEventListener('click', () => selectExStage(i, tile));
     exStageSelectGridEl.appendChild(tile);
   });
@@ -1772,20 +2016,17 @@ sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
 sweetPotatoNPC.position.set(0, 0, -1.75);
 shopScene.add(sweetPotatoNPC);
 
-// 2026/08/14 修正: 直前の修正(寄りのカメラ+lookAt y:0.98)でもまだ顔が商品パネルと
-// 被る報告があったため見直した。目の高さはローカルy=1.0(スケール0.85適用で実際はy≈0.85)なのに
-// lookAtはy=0.98を狙っていたため、顔がわずかに画面中央より下にレンダリングされていた。
-// さらにカメラの奥行きが浅く(2.8)寄りすぎていたぶん、そのズレが画面内で拡大されていたのも一因。
-// 同じ売り子NPC(目の高さが同条件)で顔が正しく見えているダイヤ商人・シャッフルさんの店と
-// 全く同じカメラ配置(奥行き3.95・lookAt y:0.78)に統一する。
-// 2026/08/16 修正(たくあんたく報告): 「顔が見えない」問題への対応。
-// 従来のカメラ(奥行き3.95・lookAt y:0.78)だと、頭のあご〜口のあたりが画面下側の
-// 商品パネル(#shop-list-panel, max-height:40vh)の境界とほぼ重なるギリギリの
-// フレーミングだったため、環境差で簡単に顔が隠れてしまっていた。
-// カメラを少し引いて頭を一回り小さく映しつつ、lookAt先を頭の中心(y≈0.95)寄りに
-// 上げることで、パネルとの間に余白を確保する。
-shopCamera.position.set(0, 1.35, 2.9);
-shopCamera.lookAt(0, 0.95, -1.55);
+// 2026/08/16 修正(再発): 07/27・08/14・08/16と3回カメラの微調整だけで直してきたが
+// 毎回どこかの環境で顔が隠れる報告が繰り返されていた。原因を数値で追ったところ、
+// これまでのlookAt(y=0.95)は「頭球の中心」を狙っていただけで、実際の顔パーツ
+// (目=ローカルy1.0、口=ローカルy0.89、スケール0.85適用で世界座標では目0.85・口0.76)
+// より高い位置を注視していたため、口から下は常に画面中央よりかなり下寄りに描画され、
+// 商品パネルの上端とのわずかな余白に賭ける不安定な状態になっていた。
+// 今回は「lookAtは頭球の中心ではなく実際の顔パーツの中心を狙う」+「カメラを少し
+// 引いてモデル自体を一回り小さく映す(=同じズレでも画面上のピクセル差が縮む)」の
+// 2本立てで、ピクセル単位の微調整に頼らず根本的に余白を作る。
+shopCamera.position.set(0, 1.4, 3.6);
+shopCamera.lookAt(0, 0.8, -1.55);
 
 let sweetPotatoIdleTime = 0;
 /** スイートポテトの待機アニメ (ゆらゆら+たまに手を振るような動き) */
@@ -2216,12 +2457,40 @@ function openItemShop() {
   // 2026/08/11 追加: dpad/はなすボタンがショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+  // 2026/08/17 追加: 3Dシーンのカメラ任せだと環境差で顔が隠れることがあるため、
+  // 確実に見える顔アイコンを別途セットする(「顔が隠れる」問題の根本対応)
+  setShopNpcPortrait('shop-npc-portrait-img', 'sweetpotato', (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : null);
 
   // 2026/08/14 追加: どうぐやに初めて入ったときだけ、スイートポテトが自己紹介+お店の説明をしてくれる
   if (typeof storyFlags !== 'undefined' && !storyFlags.seenItemShopMerchantIntro
       && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
     showDialogueOnce('seenItemShopMerchantIntro', STORY.itemShopMerchantIntro);
   }
+  if (typeof storyFlags !== 'undefined' && storyFlags.sweetPotatoJoined
+      && !storyFlags.seenSweetPotatoIslandAfterJoin
+      && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.sweetPotatoIslandAfterJoin) {
+    showDialogueOnce('seenSweetPotatoIslandAfterJoin', STORY.sweetPotatoIslandAfterJoin);
+  }
+}
+
+/**
+ * ショップNPCの顔アイコンを固定表示の<img>にセットする共通ヘルパー (2026/08/17 追加)。
+ * 既存のgetPortraitIconUrl()(会話ウィンドウの顔アイコンと同じ仕組み)をそのまま流用し、
+ * 3Dシーンのカメラ位置に関係なく確実に顔が見えるようにする。
+ * @param {string} imgId - 対象<img>のid
+ * @param {string} cacheKey - getPortraitIconUrlのキャッシュキー
+ * @param {function|null} buildModelFn - NPCモデルを作る関数
+ */
+function setShopNpcPortrait(imgId, cacheKey, buildModelFn) {
+  const imgEl = document.getElementById(imgId);
+  if (!imgEl || typeof getPortraitIconUrl !== 'function' || !buildModelFn) return;
+  try {
+    const url = getPortraitIconUrl(cacheKey, buildModelFn);
+    if (url) {
+      imgEl.src = url;
+      imgEl.style.display = 'block';
+    }
+  } catch (e) { /* 取得に失敗しても顔アイコンが出ないだけで、ショップ自体は続行する */ }
 }
 
 function closeItemShop() {
@@ -2440,6 +2709,8 @@ function openDiamondShop() {
   // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+  // 2026/08/17 追加: 顔が隠れる問題の根本対応(どうぐやと同じ仕組み)
+  setShopNpcPortrait('diamond-shop-npc-portrait-img', 'squidmerchant', (typeof buildSquidMerchantNPC === 'function') ? buildSquidMerchantNPC : null);
 
   // 2026/08/14 追加: ダイヤショップに初めて入ったときだけ、イカ商人が自己紹介+お店の説明をしてくれる
   if (typeof storyFlags !== 'undefined' && !storyFlags.seenDiamondShopMerchantIntro
@@ -2988,6 +3259,8 @@ function openFusionShop() {
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+  // 2026/08/17 追加: 顔が隠れる問題の根本対応(どうぐや/ダイヤショップと同じ仕組み)
+  setShopNpcPortrait('fusion-shop-npc-portrait-img', 'fusionmerchant', (typeof buildFusionMerchantNPC === 'function') ? buildFusionMerchantNPC : null);
 
   // 2026/08/14 追加: お店に初めて入ったときだけ、シャッフルさんが自己紹介+お店の説明をしてくれる
   if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopMerchantIntro
@@ -3110,20 +3383,32 @@ async function executeEquipGachaPull(isPremium) {
    パーティ編成モーダル & 装備変更UI
 --------------------------------------------------------- */
 const partyModal = document.getElementById('party-modal');
+let explorationPartyLocked = false;
 
-function renderPartyRoster() {
+function renderPartyRoster(options = {}) {
+  explorationPartyLocked = !!options.locked;
   // 2026/08/03 修正: 自動そうびボタンは装備変更画面(openEquipManager)でだけ表示したいので、
   // 一覧画面に戻ってきたタイミングでは隠す
   const autoEquipBtnEl = document.getElementById('btn-auto-equip');
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
+  const openBoxBtnEl = document.getElementById('btn-open-box');
+  if (openBoxBtnEl) openBoxBtnEl.style.display = explorationPartyLocked ? 'none' : '';
 
   const el = document.getElementById('party-roster');
-  el.innerHTML = getAllFighters().map((f, index) => {
+  const partyNotice = explorationPartyLocked ? '<div style="padding:6px 8px; margin-bottom:6px; background:#fff4d6; border:1px solid var(--gold); font-size:10px; font-weight:800;">探索中はパーティを入れ替えできません</div>' : '';
+  el.innerHTML = partyNotice + getAllFighters().map((f, index) => {
+    const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(f) : !!f.isTrainer;
     const headText = f.equips?.頭 ? f.equips.頭.name : 'なし';
     const bodyText = f.equips?.服 ? f.equips.服.name : 'なし';
     const legText = f.equips?.足 ? f.equips.足.name : 'なし';
     const stars = p => p.rarity ? '★'.repeat(p.rarity) + '☆'.repeat(5 - p.rarity) : '';
     
+    const evoInfo = typeof getEvolutionInfo === 'function' ? getEvolutionInfo(f) : null;
+    const evoBadge = evoInfo ? (evoInfo.evolved
+      ? '<div style="font-size:9px; color:#d97706; font-weight:800; margin-top:2px;">しんか済み (' + evoInfo.evolvedName + ')</div>'
+      : `<div style="font-size:9px; color:#2563eb; font-weight:800; margin-top:2px;">【進化】 あとLv.${evoInfo.remainLv}で『${evoInfo.evolvedName}』にしんか！</div>`
+    ) : '';
+
     return `
       <div class="roster-row" style="flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 6px;">
         <div style="display:flex; align-items:center; width:100%; justify-content:space-between; gap:4px;">
@@ -3137,15 +3422,18 @@ function renderPartyRoster() {
             ${(typeof getFreshnessBadgeHtml === 'function') ? getFreshnessBadgeHtml(f) : ''}
           </div>
           <div style="display:flex; gap:4px; flex-shrink:0;">
-            ${!f.isTrainer ? `<button class="btn" style="font-size:9px; padding:4px 6px; background:var(--red); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="actionSendToBox(${index})">ボックスへ</button>` : ''}
+            ${!f.isTrainer && !explorationPartyLocked ? `<button class="btn" style="font-size:9px; padding:4px 6px; background:var(--red); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="actionSendToBox(${index})">ボックスへ</button>` : ''}
             <button class="btn" style="font-size:9px; padding:4px 6px; background:var(--blue, #4a90d9); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="openStatusView(${index})">ステータス</button>
-            <button class="btn" style="font-size:9px; padding:4px 6px; background:var(--plum); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="openEquipManager(${index})">そうび変更</button>
+            ${equipmentAllowed
+              ? `<button class="btn" style="font-size:9px; padding:4px 6px; background:var(--plum); box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="openEquipManager(${index})">そうび変更</button>`
+              : '<span style="font-size:8px; color:#777; font-weight:800; white-space:nowrap;">装備対象外</span>'}
           </div>
         </div>
         <div class="roster-stats" style="width: 100%; text-align: left;">
           <div style="color:#e0a83a; font-weight:800; font-size:10px; margin-bottom:2px;">${stars(f)}</div>
           HP: ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} ・ ATK: ${f.atk}<br>
           <span style="font-size:9px; opacity:0.8; font-weight:700;">頭: ${headText} | 服: ${bodyText} | 足: ${legText}</span>
+          ${evoBadge}
         </div>
       </div>
     `;
@@ -3158,6 +3446,10 @@ window.renderPartyRoster = renderPartyRoster;
    ボックス UI (4列ハウス風グリッド仕様)
 --------------------------------------------------------- */
 function renderBoxRoster() {
+  if (explorationPartyLocked) {
+    showToast('探索中は ボックスを ひらけません');
+    return;
+  }
   const el = document.getElementById('party-roster');
   
   const rooms = box.length > 0 ? box.map((f, index) => {
@@ -3177,7 +3469,9 @@ function renderBoxRoster() {
         <div class="box-room-lvl">Lv.${f.level}</div>
         <div style="font-size:7px; color:#e0a83a; line-height:1; transform:scale(0.9);">${stars}</div>
         ${frozenBadge}
-        <button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">🍽</button>
+        ${f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
+          ? '<span style="font-size:8px; color:var(--plum); font-weight:800;">たべられない</span>'
+          : `<button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">🍽</button>`}
       </div>
     `;
   }).join('') : '';
@@ -3198,6 +3492,10 @@ function renderBoxRoster() {
 window.renderBoxRoster = renderBoxRoster;
 
 window.actionCallFromBox = function(index) {
+  if (explorationPartyLocked) {
+    showToast('探索中は パーティを いれかえできません');
+    return;
+  }
   const fighter = box[index];
   if (!fighter) return;
   if (party.length >= MAX_PARTY) {
@@ -3209,6 +3507,10 @@ window.actionCallFromBox = function(index) {
 };
 
 window.actionSendToBox = function(fighterIdx) {
+  if (explorationPartyLocked) {
+    showToast('探索中は パーティを いれかえできません');
+    return;
+  }
   const fighter = getAllFighters()[fighterIdx];
   if (!fighter || fighter.isTrainer) return;
   moveToBox(fighter);
@@ -3237,6 +3539,11 @@ window.openStatusView = function(fighterIdx) {
   const expPct  = nextExp ? Math.min(100, Math.round((exp / nextExp) * 100)) : 100;
   const stars   = fighter.rarity ? '★'.repeat(fighter.rarity) + '☆'.repeat(5 - fighter.rarity) : '';
   const skillReady = level >= (typeof SKILL_UNLOCK_LEVEL !== 'undefined' ? SKILL_UNLOCK_LEVEL : 10);
+  const evoInfo = (typeof getEvolutionInfo === 'function') ? getEvolutionInfo(fighter) : null;
+  const evoText = evoInfo ? (evoInfo.evolved
+    ? `<div style="margin-top:8px; padding:6px 8px; background:#fffbeb; border:1px solid var(--gold); font-size:11px; font-weight:800; color:#b45309;">✨ 進化済み形態: ${evoInfo.evolvedName}</div>`
+    : `<div style="margin-top:8px; padding:6px 8px; background:#eff6ff; border:1px solid #60a5fa; font-size:11px; font-weight:800; color:#1d4ed8;">【進化】 しんか: Lv.${evoInfo.levelReq}で『${evoInfo.evolvedName}』にしんか！（あと${evoInfo.remainLv}Lv）</div>`
+  ) : '';
 
   el.innerHTML = `
     <div style="text-align:left;">
@@ -3259,6 +3566,12 @@ window.openStatusView = function(fighterIdx) {
         ${nextExp ? `つぎのLvまで: ${Math.max(0, nextExp - exp)} (EXP ${exp}/${nextExp}・${expPct}%)` : 'さいだいレベル に とうたつ！'}<br>
         とくぎ: ${skillReady ? '解放ずみ' : `Lv.${SKILL_UNLOCK_LEVEL}で 解放`}
       </div>
+      ${evoText}
+      ${allyProfile ? `<div style="margin-top:10px; padding:8px; border:1.5px solid var(--plum); background:#fff8fb; font-size:10px; line-height:1.6;">
+        <div style="font-weight:800; color:var(--plum);">${allyProfile.roleName}：${allyProfile.title}</div>
+        <div>${allyProfile.description.replace(/\n/g, '<br>')}</div>
+        <div style="margin-top:4px;"><b>専用技：</b>${allyProfile.skillName} — ${allyProfile.skillDesc}</div>
+      </div>` : ''}
     </div>
   `;
 };
@@ -3271,7 +3584,13 @@ window.openEquipManager = function(fighterIdx) {
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = '';
 
   const fighter = getAllFighters()[fighterIdx];
+  if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
+    showToast('そうびできるのは 主人公と タケオだけだよ');
+    renderPartyRoster({ locked: explorationPartyLocked });
+    return;
+  }
   const el = document.getElementById('party-roster');
+  const equippedPreview = getFighterIconUrl(fighter);
   
   const parts = ['頭', '服', '足'];
   const slotsHtml = parts.map(part => {
@@ -3295,6 +3614,10 @@ window.openEquipManager = function(fighterIdx) {
         <span class="display" style="font-size:14px; color:var(--plum);">${fighter.name} のそうび</span>
         <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
       </div>
+      <div style="display:flex; align-items:center; gap:10px; padding:8px; margin-bottom:8px; background:#fff8fb; border:1.5px solid var(--plum);">
+        <img src="${equippedPreview}" alt="${fighter.name} 装備中" style="width:88px; height:88px; object-fit:contain; image-rendering:auto; background:#fff; border:1px solid #d9bfd0;">
+        <div style="font-size:10px; line-height:1.7; text-align:left;"><b>現在のすがた</b><br>頭・服・足の装備が<br>ここに反映されます。</div>
+      </div>
       <div>
         ${slotsHtml}
       </div>
@@ -3304,6 +3627,10 @@ window.openEquipManager = function(fighterIdx) {
 
 window.actionUnequip = function(fighterIdx, part) {
   const fighter = getAllFighters()[fighterIdx];
+  if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
+    showToast('そうびできるのは 主人公と タケオだけだよ');
+    return;
+  }
   unequipItem(fighter, part);
   openEquipManager(fighterIdx);
 };
@@ -3314,21 +3641,35 @@ window.showEquipOptions = function(fighterIdx, part) {
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
 
   const fighter = getAllFighters()[fighterIdx];
+  if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
+    showToast('そうびできるのは 主人公と タケオだけだよ');
+    return;
+  }
   const el = document.getElementById('party-roster');
+  const currentPreview = getFighterIconUrl(fighter);
   
   // 未装備の装備アイテムのうち、該当部位のものを探す
   const options = playerEquipInventory.filter(item => item.part === part && !item.equippedTo);
   
   const optionsHtml = options.length > 0 
-    ? options.map(item => `
+    ? options.map(item => {
+        const previewFighter = { ...fighter, _iconUrl: null, equips: { ...(fighter.equips || {}), [part]: item } };
+        const afterPreview = getFighterIconUrl(previewFighter);
+        return `
         <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed var(--ink); padding:8px 0;">
+          <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+            <div style="text-align:center; font-size:8px; font-weight:800; opacity:0.65;"><img src="${currentPreview}" style="width:42px; height:42px; object-fit:contain; display:block;">現在</div>
+            <span style="font-size:15px; font-weight:900;">→</span>
+            <div style="text-align:center; font-size:8px; font-weight:800; color:var(--green);"><img src="${afterPreview}" style="width:54px; height:54px; object-fit:contain; display:block; border:1px solid #b8d9c0;">装備後</div>
+          </div>
           <div style="display:flex; flex-direction:column; text-align:left; gap:2px;">
             <span style="font-weight:800; font-size:12px; color:var(--green);">${item.name}</span>
             <span style="font-size:9px; font-weight:700; opacity:0.8;">HP+${item.hpBonus} / ATK+${item.atkBonus} (${'★'.repeat(item.rarity)}${'☆'.repeat(5 - item.rarity)})</span>
           </div>
           <button class="btn" style="font-size:10px; padding:4px 8px; background:var(--green); box-shadow:1px 1px 0 var(--ink);" onclick="actionEquip(${fighterIdx}, ${item.id})">そうび</button>
         </div>
-      `).join('')
+      `;
+      }).join('')
     : '<div style="padding:15px 0; text-align:center; font-size:12px; opacity:0.6; font-weight:700;">そうびできるアイテムがありません</div>';
 
   el.innerHTML = `
@@ -3346,6 +3687,10 @@ window.showEquipOptions = function(fighterIdx, part) {
 
 window.actionEquip = function(fighterIdx, itemId) {
   const fighter = getAllFighters()[fighterIdx];
+  if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
+    showToast('そうびできるのは 主人公と タケオだけだよ');
+    return;
+  }
   const item = playerEquipInventory.find(eq => eq.id === itemId);
   if (item) {
     equipItem(fighter, item);
@@ -3355,7 +3700,7 @@ window.actionEquip = function(fighterIdx, itemId) {
 
 
 document.getElementById('btn-open-party').addEventListener('click', () => {
-  renderPartyRoster();
+  renderPartyRoster({ locked: false });
   partyModal.style.display = 'flex';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
 });
@@ -3378,7 +3723,7 @@ document.getElementById('btn-party-close').addEventListener('click', () => {
 const exploreMenuPartyBtn = document.getElementById('btn-explore-party');
 if (exploreMenuPartyBtn) {
   exploreMenuPartyBtn.addEventListener('click', () => {
-    renderPartyRoster();
+    renderPartyRoster({ locked: true });
     partyModal.style.display = 'flex';
   });
 }
@@ -3446,8 +3791,12 @@ function closeDexModal() {
 function renderDexGrid() {
   const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
+  const allyProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
+  const sweetPotatoSeen = discovered.has('スイートポテト');
+  const sweetPotatoJoined = typeof storyFlags !== 'undefined' && !!storyFlags.sweetPotatoJoined;
 
-  dexProgressEl.textContent = `${discovered.size}/${ENEMY_TYPES.length} はっけん`;
+  // スイートポテトはステージ13で markMonsterDiscovered 済みなので、発見数を二重加算しない。
+  dexProgressEl.textContent = `${discovered.size}/${ENEMY_TYPES.length + (allyProfile ? 1 : 0)} はっけん`;
 
   dexGridEl.innerHTML = ENEMY_TYPES.map((type, idx) => {
     const isCaught = caught.has(type.name);
@@ -3468,8 +3817,36 @@ function renderDexGrid() {
         <div class="dex-cell-num">No.${idx + 1}</div>
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
       </div>`;
-  }).join('');
+  }).join('') + (allyProfile ? `
+    <div class="dex-cell ${sweetPotatoSeen ? '' : 'dex-unknown'}" ${sweetPotatoSeen ? 'onclick="openSweetPotatoDexDetail()"' : ''}>
+      ${sweetPotatoSeen
+        ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...allyProfile, build: buildSweetPotatoNPC }, false)}" alt="スイートポテト">`
+        : '<div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>'}
+      <div class="dex-cell-num">No.SP</div>
+      <div class="dex-cell-name">${sweetPotatoJoined ? 'スイートポテト' : '？？？'}</div>
+    </div>` : '');
 }
+
+window.openSweetPotatoDexDetail = function() {
+  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
+  if (!profile || typeof storyFlags === 'undefined' || !storyFlags.sweetPotatoJoined) return;
+  dexBoxEl.style.display = 'none';
+  dexDetailBoxEl.style.display = 'block';
+  const elemColor = ELEMENT_COLORS[profile.element] || '#888';
+  const elemName = ELEMENT_NAMES[profile.element] || '';
+  const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildSweetPotatoNPC }, false);
+  dexDetailContentEl.innerHTML = `
+    <div style="font-size:11px; opacity:0.6; font-weight:800;">No.SP</div>
+    <img class="dex-detail-icon" src="${iconUrl}" alt="${profile.name}">
+    <div class="dex-detail-name">${profile.name}</div>
+    <span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
+    <div class="dex-detail-body">
+      <div class="dex-detail-catch-tip">${profile.roleName}：${profile.title}</div>
+      ${profile.description.replace(/\n/g, '<br>')}
+      <div style="margin-top:10px; font-weight:800; color:var(--plum);">専用技：${profile.skillName}</div>
+      <div>${profile.skillDesc}</div>
+    </div>`;
+};
 
 /** ずかん詳細画面を開く(indexはENEMY_TYPES上の番号) */
 window.openDexDetail = function(idx, showEvolved) {
@@ -3494,6 +3871,8 @@ function renderDexDetailContent(type, idx, showEvolved) {
   const iconUrl = isCaught ? getMonsterTypeIconUrl(type, useEvolved) : getMonsterTypeIconUrl(type, false);
   const elemColor = ELEMENT_COLORS[type.element] || '#888';
   const elemName  = ELEMENT_NAMES[type.element] || '';
+  // 2026/08/17追加(仕様会議⑤): 推奨Lv。出現ステージが特定できない場合(進化後の姿など)は非表示
+  const recommendedLv = (typeof getRecommendedLevelForMonster === 'function') ? getRecommendedLevelForMonster(idx) : null;
 
   let bodyHtml;
   if (!isCaught) {
@@ -3524,6 +3903,7 @@ function renderDexDetailContent(type, idx, showEvolved) {
     <img class="dex-detail-icon" src="${iconUrl}" alt="${displayName}">
     <div class="dex-detail-name">${displayName}</div>
     ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}
+    ${recommendedLv != null ? `<span style="background:#fff; color:var(--ink); font-size:10px; padding:2px 8px; margin-left:4px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">推奨Lv ${recommendedLv}</span>` : ''}
     ${tabsHtml}
     <div class="dex-detail-body">${bodyHtml}</div>
   `;
@@ -3592,7 +3972,7 @@ function updateInventoryUI() {
   // 2026/08/11 修正: どうぐやで買える消費アイテム(きずぐすり/ふっかつのくすり/もういっかい)が
   // セーブデータには持っているのに、この「もちもの」一覧には表示されていなかったため追加。
   const rows = [
-    { label: 'きょうのごはん', value: (() => {
+    { label: '食事（1時間）', value: (() => {
         if (typeof checkDailyEatReset === 'function') checkDailyEatReset();
         const cnt = (typeof dailyEatCount === 'number') ? dailyEatCount : 0;
         const limit = (typeof DAILY_EAT_LIMIT === 'number') ? DAILY_EAT_LIMIT : 3;
@@ -3603,6 +3983,8 @@ function updateInventoryUI() {
     { label: '証', value: (typeof stageProofs === 'number') ? stageProofs : 0 },
     { label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] },
     { label: 'えさ', value: (typeof baitCount === 'number') ? baitCount : 0 },
+    { label: '食べられる魚', value: `<span id="fish-food-count-inventory">${(typeof fishFoodCount === 'number') ? fishFoodCount : 0}</span>ひき <button class="btn" style="font-size:9px; padding:3px 7px; margin-left:5px; background:var(--green);" onclick="requestEatFish()">食べる</button>` },
+    { label: '釣った累計', value: `<span id="fish-catch-total">${(typeof fishCount === 'number') ? fishCount : 0}</span>ひき` },
     { label: 'きずぐすり', value: (typeof consumables !== 'undefined') ? consumables.potion : 0 },
     { label: 'MPのくすり', value: (typeof consumables !== 'undefined') ? consumables.mpPotion : 0 },
     { label: 'ふっかつのくすり', value: (typeof consumables !== 'undefined') ? consumables.revive : 0 },

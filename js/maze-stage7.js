@@ -191,6 +191,11 @@ function setupStage7Floor1() {
       );
     }
   });
+
+  // 2026/08/16 追加: 熱気に面食らう一幕(初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage7FloorOneMood) {
+    setTimeout(() => showDialogueOnce('seenStage7FloorOneMood', STORY.stage7FloorOneMood), 400);
+  }
 }
 
 /** ステージ7・2階 (奥に固定の宝箱と、溶岩ステーキ王への本当のボスゲート) */
@@ -304,4 +309,9 @@ function setupStage7Floor2() {
       );
     }
   });
+
+  // 2026/08/16 追加: 溶岩ステーキ王の匂いに気づく一幕(初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage7FloorTwoMood) {
+    setTimeout(() => showDialogueOnce('seenStage7FloorTwoMood', STORY.stage7FloorTwoMood), 400);
+  }
 }

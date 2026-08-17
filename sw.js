@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5'; // 2026/08/16: 背景イラスト追加に伴いキャッシュを更新
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -75,6 +75,7 @@ const PRECACHE_URLS = [
   './icons/icon-192-maskable.png',
   './icons/icon-512-maskable.png',
   './icons/apple-touch-icon.png',
+  './images/backgrounds/BB_entrance001.png', // 2026/08/16 追加: ステージ9戦闘背景イラスト
 ];
 
 self.addEventListener('install', (event) => {

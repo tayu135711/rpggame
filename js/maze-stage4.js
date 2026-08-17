@@ -109,5 +109,8 @@ function setupStage4() {
       desc:  'この先に入ると、たおすまで もどれません',
     });
   });
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage4Intro) {
+    setTimeout(() => showDialogueOnce('stage4-intro', STORY.stage4Intro), 350);
+  }
 }
 

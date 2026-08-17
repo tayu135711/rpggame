@@ -34,7 +34,7 @@ function serializeFighterCommon(f) {
 function serializeMonster(f) {
   return Object.assign(
     {
-      typeName: f.typeRef ? f.typeRef.name : f.name, evolved: !!f.evolved,
+      typeName: f.isSweetPotatoAlly ? 'スイートポテト' : (f.typeRef ? f.typeRef.name : f.name), evolved: !!f.evolved,
       // 鮮度システム (2026/08/01 追加): 未捕獲時代のセーブには無いのでフォールバックは読み込み側で行う
       freshnessElapsedMs: (typeof f.freshnessElapsedMs === 'number') ? f.freshnessElapsedMs : 0,
     },
@@ -53,9 +53,22 @@ function deserializeMonster(data, findEquip) {
   // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
   // 状態でセーブ→リロードすると型が見つからず消えてしまう。
   const isTakeo = data.typeName === 'タケオ';
+  const isSweetPotato = data.typeName === 'スイートポテト';
   const type = isTakeo
     ? { name: 'タケオ', evolvedName: 'タケオ', color: 0xffffff, element: 'light',
+        skillProfile: {
+          role: 'attack', name: 'タケオの一喝', dmgMult: 1.35, mpCost: 9,
+          effectElement: 'light', motion: 'smash', desc: '敵1体に 気合いのこうげき',
+        },
         build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel }
+    : isSweetPotato
+      ? { name: 'スイートポテト', evolvedName: 'スイートポテト', color: 0xd9875a, element: 'water',
+          skillProfile: {
+            role: 'buff', name: 'みんな応援！', effectElement: 'light',
+            atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3, mpCost: 10,
+            desc: 'みかた全員の こうげき力と 会心率を 3ターン上げる',
+          },
+          build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel }
     : ENEMY_TYPES.find(t => t.name === data.typeName);
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
 
@@ -72,6 +85,7 @@ function deserializeMonster(data, findEquip) {
     rarity:  data.rarity,
     evolved: !!data.evolved,
     isTakeoAlly: isTakeo, // 識別用フラグ
+    isSweetPotatoAlly: isSweetPotato,
     // MP (2026/07/27 追加。旧セーブデータには無いのでフォールバックする)
     mp:      (typeof data.mp === 'number') ? data.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     maxMp:   (typeof data.maxMp === 'number') ? data.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
@@ -93,7 +107,7 @@ function deserializeMonster(data, findEquip) {
 /** 現在のゲーム状態をまるごとシリアライズする */
 function buildSaveData() {
   return {
-    version: 1,
+    version: (typeof SAVE_VERSION !== 'undefined') ? SAVE_VERSION : 1,
     savedAt: Date.now(),
     coins, diamonds, stageProofs,
     trainer: serializeFighterCommon(TRAINER),
@@ -124,6 +138,7 @@ function buildSaveData() {
 
     // 2026/08/02 追加、2026/08/03 復元: 釣り→タケオ好感度システム
     fishCount:      (typeof fishCount === 'number') ? fishCount : 0,
+    fishFoodCount:  (typeof fishFoodCount === 'number') ? fishFoodCount : 0,
     takeoAffinity:  (typeof takeoAffinity === 'number') ? takeoAffinity : 0,
     takeoRecruited: (typeof takeoRecruited === 'boolean') ? takeoRecruited : false,
     // 2026/08/04 追加: つりざお(3段階)・えさ
@@ -179,6 +194,34 @@ function hasSaveData() {
 }
 
 /**
+ * セーブデータのバージョンマイグレーション (2026/08/17 追加)
+ * ロード直後に呼び出し、古いバージョンのデータを現在の仕様に合わせて変換する。
+ *
+ * 使い方:
+ *   v1→v2 のような「破壊的でない追加変更」はフォールバックで対応できるが、
+ *   フィールド削除・型変更など「破壊的変更」が発生した場合はここに追記する。
+ *
+ * 例(将来の変更時):
+ *   if (v < 3) {
+ *     data.newField = data.oldField ?? defaultValue;
+ *     delete data.oldField;
+ *     data.version = 3;
+ *   }
+ */
+function migrateSaveData(data) {
+  const v = typeof data.version === 'number' ? data.version : 1;
+
+  if (v < 2) {
+    // v1→v2: フィールドの追加のみ。構造変化なし。
+    // 旧セーブに存在しない各フィールドはロード側ですでに個別フォールバック済みなので、
+    // ここではバージョン番号だけ更新して「マイグレーション済み」とマークする。
+    data.version = 2;
+  }
+
+  return data;
+}
+
+/**
  * セーブデータを読み込んで、現在のゲーム状態に反映する
  * @param {boolean} showMsg - トースト通知を出すか
  * @returns {boolean} 成功したらtrue
@@ -192,6 +235,11 @@ function loadGame(showMsg = true) {
   let data;
   try { data = JSON.parse(raw); }
   catch (err) { console.error('セーブデータの読み込みに失敗しました', err); return false; }
+
+  // バージョンマイグレーション (2026/08/17 追加)
+  // 旧バージョンのフィールド変換をここで一括処理してからロードを続ける
+  try { data = migrateSaveData(data); }
+  catch (err) { console.warn('マイグレーション失敗(続行):', err); }
 
   // --- 通貨 ---
   if (typeof data.coins === 'number')    coins    = data.coins;
@@ -262,6 +310,7 @@ function loadGame(showMsg = true) {
       }
     }
   });
+
   (data.box || []).forEach(d => {
     const f = deserializeMonster(d, findEquip);
     if (f) {
@@ -269,6 +318,10 @@ function loadGame(showMsg = true) {
       box.push(f);
     }
   });
+
+  // 2026/08/17: 装備できるのは主人公とタケオだけ。旧セーブに残った
+  // モンスター装備はインベントリへ戻し、ステータス補正も取り消す。
+  if (typeof normalizeEquipmentOwners === 'function') normalizeEquipmentOwners();
 
   // --- ステージ解放状況 ---
   (data.stages || []).forEach(sd => {
@@ -310,9 +363,14 @@ function loadGame(showMsg = true) {
 
   // --- 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元) ---
   if (typeof fishCount !== 'undefined') fishCount = (typeof data.fishCount === 'number') ? data.fishCount : 0;
+  if (typeof fishFoodCount !== 'undefined') fishFoodCount = (typeof data.fishFoodCount === 'number')
+    ? Math.max(0, data.fishFoodCount)
+    : Math.max(0, fishCount); // 旧セーブは魚在庫=fishCountとして移行
   if (typeof takeoAffinity !== 'undefined') takeoAffinity = (typeof data.takeoAffinity === 'number') ? data.takeoAffinity : 0;
   if (typeof takeoRecruited !== 'undefined') takeoRecruited = !!data.takeoRecruited;
   window.fishCount = (typeof fishCount !== 'undefined') ? fishCount : 0;
+  window.fishFoodCount = (typeof fishFoodCount !== 'undefined') ? fishFoodCount : 0;
+  if (typeof updateFishUI === 'function') updateFishUI();
 
   // --- つりざお(3段階)・えさ (2026/08/04 追加) ---
   if (typeof fishingRodTier !== 'undefined') fishingRodTier = (typeof data.fishingRodTier === 'number') ? data.fishingRodTier : 0;

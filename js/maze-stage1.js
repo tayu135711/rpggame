@@ -13,6 +13,13 @@ const STAGE1_F1_SEED = 190401;
 const STAGE1_F2_SEED = 190402;
 let   stage1Floor     = 1;
 
+function setStage1Guide(text) {
+  const el = document.getElementById('stage-guide-hint');
+  if (!el) return;
+  el.textContent = text;
+  el.style.display = 'block';
+}
+
 /** ステージ1の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage1() {
   captureUsesLeft = MAX_CAPTURE_USES;
@@ -25,6 +32,10 @@ function setupStage1() {
     enterDungeon: setupStage1Floor1,
     decorateFn: decorateStage1Village,
   });
+  setStage1Guide('ステージ1：まずは 奥のゲートへ');
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage1VillageTutorial) {
+    setTimeout(() => showDialogueOnce('seenStage1VillageTutorial', STORY.stage1VillageTutorial), 400);
+  }
 }
 
 /**
@@ -42,6 +53,7 @@ function setupStage1Floor1() {
   currentStageNo = 1;
   currentMapMode = 'stage';
   stage1Floor = 1;
+  setStage1Guide('1かい：敵と戦いながら 2かいへの階段を探そう');
 
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.stage1);
   withSeededRandom(STAGE1_F1_SEED, () => {
@@ -187,6 +199,7 @@ function setupStage1Floor2() {
   currentStageNo = 1;
   currentMapMode = 'stage';
   stage1Floor = 2;
+  setStage1Guide('2かい：回復しながら 奥のボスの間を目指そう');
 
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.stage1);
   withSeededRandom(STAGE1_F2_SEED, () => {
@@ -296,4 +309,3 @@ function setupStage1Floor2() {
     setTimeout(() => showDialogueOnce('seenStage1FloorTwoSmell', STORY.stage1FloorTwoSmell), 400);
   }
 }
-

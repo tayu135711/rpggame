@@ -83,9 +83,9 @@
   <span id="stamina-count">3/3</span>
 </div>
 
-<!-- きょうのごはん回数バッジ (2026/08/14 追加) -->
+<!-- 食事回数バッジ (2026/08/14 追加) -->
 <div id="meal-count-badge" class="tag-panel">
-  <span class="icon-stamina" title="きょうのごはん">🍽</span>
+  <span class="icon-stamina" title="食事（1時間に3回まで）">🍽</span>
   <span id="meal-count">3/3</span>
 </div>
 
@@ -134,6 +134,7 @@
      バトルオーバーレイ
 ======================================================== -->
 <div id="battle-overlay">
+  <div id="battle-tutorial-hint" class="tag-panel" style="display:none;"></div>
 
   <!-- バトル3Dビュー (フルスクリーン背景) -->
   <div id="battle-stage-wrap">
@@ -289,6 +290,7 @@
 <div id="island-overlay">
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
+  <div id="island-guide-hint" class="tag-panel">まずは タケオに 話しかけよう</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
   <div id="fishing-talk-hint" style="display:none;">Z / Enter / Space で つりを する</div>
   <div id="corridor-talk-hint" style="display:none;">近づくと 学びの回廊への 入場を たずねられます</div>
@@ -301,7 +303,7 @@
       <span id="stamina-count-island">3/3</span>
     </div>
     <div class="currency-badge">
-      <span class="icon-stamina" title="きょうのごはん">🍽</span>
+      <span class="icon-stamina" title="食事（1時間に3回まで）">🍽</span>
       <span id="meal-count-island">3/3</span>
     </div>
     <div class="currency-badge">
@@ -311,6 +313,10 @@
     <div class="currency-badge">
       <span class="icon-coin"></span>
       <span id="coin-count">0</span>
+    </div>
+    <div class="currency-badge fish-currency-badge" title="食べられる魚">
+      <span>🐟</span>
+      <span id="fish-food-count">0</span>
     </div>
   </div>
 
@@ -343,6 +349,7 @@
 <div id="fishing-ring-modal">
   <div id="fishing-ring-box" class="tag-panel">
     <div id="fishing-ring-prompt">静かな水面を見つめる…</div>
+    <div id="fishing-ring-status" style="font-size:10px; font-weight:800; color:#3d6b7a; margin:5px 0;">🐟 食べられる魚: 0　🎣 えさ: 0こ</div>
     <div id="fishing-ring-wrap" style="display:none;">
       <div id="fishing-ring-el"></div>
     </div>
@@ -355,6 +362,27 @@
      戦闘終了後、レベルアップしたキャラがいる場合だけ表示する演出画面。
      いなければ表示せずそのまま探索/島に戻る。
 ======================================================== -->
+<!-- ========================================================
+     進化専用モーダル (2026/08/17 追加)
+======================================================== -->
+<div id="evolution-modal">
+  <div id="evolution-box" class="tag-panel">
+    <div id="evolution-stage-prompt" class="modal-title display">おや……？ ようすが……！</div>
+    <div id="evolution-visual-wrap">
+      <div id="evolution-light-aura"></div>
+      <div id="evolution-sparkles"></div>
+      <img id="evolution-monster-icon" src="" alt="monster">
+    </div>
+    <div id="evolution-message-box">
+      <div id="evolution-main-title" class="display"></div>
+      <div id="evolution-congrats-text"></div>
+      <div id="evolution-stats-boost"></div>
+      <div id="evolution-skill-unlock"></div>
+    </div>
+    <button class="btn capture" id="btn-evolution-close" style="display:none;">やったね！</button>
+  </div>
+</div>
+
 <div id="levelup-modal">
   <div id="levelup-box" class="tag-panel">
     <div class="modal-title display">つよくなった！</div>
@@ -501,6 +529,9 @@
   <div id="shop-canvas-wrap">
     <canvas id="shop-canvas"></canvas>
   </div>
+  <!-- 2026/08/17 追加: 3Dシーンのカメラ調整だけでは環境によって顔が隠れる問題が
+       何度も再発していたため、確実に見える顔アイコンを固定表示する形に変更 -->
+  <div id="shop-npc-portrait" class="shop-npc-portrait"><img id="shop-npc-portrait-img" alt="スイートポテト"></div>
   <div id="shop-title" class="tag-panel display">どうぐや</div>
   <div id="shop-dialogue" class="tag-panel"></div>
   <div id="shop-list-panel" class="tag-panel">
@@ -537,13 +568,25 @@
   <div id="stage-select-title" class="tag-panel display">ステージを えらぼう</div>
   <div id="stage-select-grid"></div>
 
-  <div id="stage-detail-bar" class="tag-panel">
-    <div id="stage-detail-icon">?</div>
-    <div id="stage-detail-info">
-      <div id="stage-detail-name" class="display">ステージ1</div>
-      <div id="stage-detail-desc"></div>
+  <!-- 2026/08/17 修正: 下部の細長いバーから、サムネ+推奨Lv+説明+登場モンスターLv帯を
+       まとめて見せる大きめのポップアップカードに変更(仕様相談メモより)。 -->
+  <div id="stage-detail-bar">
+    <div id="stage-detail-card" class="tag-panel">
+      <button id="btn-stage-detail-close" aria-label="とじる">✕</button>
+      <div id="stage-detail-banner">
+        <div id="stage-detail-lv-badge"></div>
+        <div id="stage-detail-boss-wrap">
+          <img id="stage-detail-boss-img" alt="">
+          <div id="stage-detail-icon-fallback">?</div>
+        </div>
+      </div>
+      <div id="stage-detail-info">
+        <div id="stage-detail-name" class="display">ステージ1</div>
+        <div id="stage-detail-desc"></div>
+        <div id="stage-detail-monsterlv"></div>
+      </div>
+      <button class="btn" id="btn-depart">出発する</button>
     </div>
-    <button class="btn" id="btn-depart">出発する</button>
   </div>
 
   <!-- 2026/08/14 追加: 証の祭壇(ステージ10)に一度でも足を踏み入れたら、
@@ -587,6 +630,8 @@
 <div id="encounter-exclaim">！</div>
 <!-- マップ探索中、モンスターの頭上に表示するLvラベル (2026/08/15追加・仕様会議④) -->
 <div id="map-enemy-labels"></div>
+<!-- ステージ1の実戦チュートリアル用の目的地表示 -->
+<div id="stage-guide-hint" class="tag-panel" style="display:none;"></div>
 
 <!-- ボスの間へ進むか確認するダイアログ (2026/07/24 追加) -->
 <!-- ========================================================
@@ -600,6 +645,15 @@
   </div>
   <div id="dialogue-text"></div>
   <div id="dialogue-next-indicator">▼</div>
+</div>
+
+<!-- タケオの初回チュートリアル中だけ表示する操作ロック。会話ウィンドウ以外のクリックを受け止める。 -->
+<div id="takeo-tutorial-lock" aria-hidden="true">
+  <div id="takeo-tutorial-lock-label" class="display">タケオの せつめい中</div>
+</div>
+<div id="takeo-tutorial-cursor" aria-hidden="true">
+  <span id="takeo-tutorial-cursor-hand">☝</span>
+  <span id="takeo-tutorial-cursor-label">ここを見てね</span>
 </div>
 
 <div id="gate-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
@@ -625,6 +679,7 @@
 <div id="fishing-start-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">つりざおを なげますか？</div>
   <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">えさを 1こ つかいます</div>
+  <div style="display:flex; justify-content:center; gap:8px; margin:-7px 0 13px; font-size:10px; font-weight:800; color:#3d6b7a;"><span id="fishing-rod-status">つりざお なし</span><span id="fishing-bait-status">えさ 0こ</span><span>🐟 <span id="fish-food-count-confirm">0</span></span></div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-fishing-start-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">なげる</button>
     <button class="btn" id="btn-fishing-start-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
@@ -656,7 +711,7 @@
 <div id="eat-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
   <div id="eat-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">この子を 食べますか？</div>
   <div id="eat-confirm-desc" style="font-size:11px; opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
-  <div id="eat-confirm-meal-count" style="font-size:11px; opacity:0.75; margin-bottom:10px;">きょうのごはん: 0/3</div>
+  <div id="eat-confirm-meal-count" style="font-size:11px; opacity:0.75; margin-bottom:10px;">食事: 0/3</div>
   <label id="eat-confirm-skip-label" style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:10px; font-weight:700; margin-bottom:14px; cursor:pointer;">
     <input type="checkbox" id="eat-confirm-skip-today">
     今日はもう表示しない
@@ -692,6 +747,7 @@
   <div id="diamond-shop-canvas-wrap">
     <canvas id="diamond-shop-canvas"></canvas>
   </div>
+  <div id="diamond-shop-npc-portrait" class="shop-npc-portrait"><img id="diamond-shop-npc-portrait-img" alt="イカ商人"></div>
   <div id="diamond-shop-title" class="tag-panel display">ダイヤのお店</div>
   <div id="diamond-shop-dialogue" class="tag-panel"></div>
   <div id="diamond-shop-list-panel" class="tag-panel">
@@ -718,6 +774,7 @@
   <div id="fusion-shop-canvas-wrap">
     <canvas id="fusion-shop-canvas"></canvas>
   </div>
+  <div id="fusion-shop-npc-portrait" class="shop-npc-portrait"><img id="fusion-shop-npc-portrait-img" alt="シャッフルさん"></div>
   <div id="fusion-shop-title" class="tag-panel display">食材合成屋</div>
   <div id="fusion-shop-dialogue" class="tag-panel"></div>
   <div id="fusion-shop-list-panel" class="tag-panel">
@@ -820,6 +877,7 @@
 <script src="js/models-stage8.js"></script>
 <script src="js/models-stage9.js"></script>
 <script src="js/models-stage11.js"></script>
+<script src="js/models-stage12.js"></script>
 <script src="js/models-enemy-types.js"></script>
 <script src="js/story-entrance.js"></script>
 <script src="js/knowledge.js"></script>
@@ -837,6 +895,7 @@
 <script src="js/maze-stage10.js"></script>
 <script src="js/maze-stage11.js"></script>
 <script src="js/maze-stage12.js"></script>
+<script src="js/maze-stage13.js"></script>
 <script src="js/party.js"></script>
 <script src="js/freshness.js"></script>
 <script src="js/stomach.js"></script>

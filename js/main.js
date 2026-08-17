@@ -384,8 +384,10 @@ function animate() {
       }
       const len = Math.hypot(dx, dz);
       dx /= len; dz /= len;
-      const moveX = dx * PLAYER_SPEED * dt;
-      const moveZ = dz * PLAYER_SPEED * dt;
+      const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult;
+      const moveX = dx * moveSpeed * dt;
+      const moveZ = dz * moveSpeed * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
       // 岩やコンテナ・壁の角に斜めに接触すると移動が完全にキャンセルされ、
       // すべるように避けられず操作性が悪かった。X軸・Z軸を別々に判定し、
@@ -431,6 +433,11 @@ function animate() {
     // ステージ12「不気味な森」ギミック (2026/08/15 追加。手作りダンジョンの部屋固有処理)
     if (typeof updateStage12TorchPuzzle === 'function') updateStage12TorchPuzzle();
     if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall();
+    if (typeof updateStage12BogAnimations === 'function') updateStage12BogAnimations(dt);
+    // 2026/08/16 追加: 装飾の人魂(will-o-wisp)を漂わせる
+    if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length) {
+      updateWillOWisps(stage12Wisps, dt);
+    }
     updateExploration();
 
     if (currentMapMode === 'stage' && bossGate && !bossGate.triggered && !bossGate.promptOpen) {
@@ -581,7 +588,11 @@ function animate() {
   }
 
   updateCamera();
-  composer.render();
+  // 島・ショップ画面では専用Rendererだけを描画する。
+  // 以前は見えていないフィールド用のcomposerまで毎フレーム動かしており、
+  // bloom + 3D描画が二重に走って島マップやショップが重くなっていた。
+  const mainSceneVisible = !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
+  if (mainSceneVisible) composer.render();
 }
 
 /* ---------------------------------------------------------
@@ -663,6 +674,21 @@ function triggerScreenFlashGlobal(color = '#ffffff', peak = 0.45) {
     screenFlashGlobalEl.style.transition = 'opacity 0.5s ease-out';
     screenFlashGlobalEl.style.opacity = '0';
   });
+}
+
+/**
+ * フィールド/島画面用の軽量な画面揺れ(地鳴り)演出 (2026/08/16 追加)。
+ * triggerBattleFlash/triggerScreenFlashGlobal と同じ発想で、戦闘中の
+ * triggerCameraShake()とは別に、探索中でも呼べる軽量版として用意した。
+ * #canvas-containerにCSSアニメーションクラスを一時的に付け外しする方式。
+ */
+const canvasContainerEl = document.getElementById('canvas-container');
+function triggerFieldRumble(durationMs = 1400) {
+  if (!canvasContainerEl) return;
+  canvasContainerEl.classList.remove('field-rumble');
+  void canvasContainerEl.offsetWidth; // reflow: アニメーションを確実に再スタートさせる
+  canvasContainerEl.classList.add('field-rumble');
+  setTimeout(() => canvasContainerEl.classList.remove('field-rumble'), durationMs);
 }
 
 function getPlayerReferenceLevel() {

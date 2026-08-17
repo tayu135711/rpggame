@@ -11,40 +11,43 @@
 /** チョコおばけ */
 function buildChocoGhost() {
   const g       = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4a2c17, flatShading: true });
-  const body    = new THREE.Mesh(new THREE.SphereGeometry(0.6, 14, 10), bodyMat);
+  // 高級感のあるつやつやチョコレートマテリアル
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x42230e, roughness: 0.25, metalness: 0.08, flatShading: true });
+  const body    = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), bodyMat);
   body.scale.set(1, 1.15, 1);
   body.position.y = 0.6; body.castShadow = true;
   g.add(body);
 
-  const dripMat   = new THREE.MeshStandardMaterial({ color: 0x3a2010, flatShading: true });
-  const dripCount = 6;
+  // とろ〜り垂れるチョコドリップ
+  const dripMat   = new THREE.MeshStandardMaterial({ color: 0x2e1607, roughness: 0.2, metalness: 0.1, flatShading: true });
+  const dripCount = 7;
   for (let i = 0; i < dripCount; i++) {
     const angle = (i / dripCount) * Math.PI * 2;
-    const drip  = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), dripMat);
-    drip.position.set(Math.cos(angle) * 0.52, 0.1, Math.sin(angle) * 0.52);
+    const dripLen = 0.22 + (i % 3) * 0.06;
+    const drip  = new THREE.Mesh(new THREE.ConeGeometry(0.09, dripLen, 6), dripMat);
+    drip.position.set(Math.cos(angle) * 0.52, 0.12, Math.sin(angle) * 0.52);
     drip.rotation.x = Math.PI; drip.castShadow = true;
     g.add(drip);
   }
 
+  // 表情: つぶらな瞳とキラキラハイライト
   const eyeMat   = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
   const hlMat    = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.18, 0.18].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.11, 10), eyeMat);
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), eyeMat);
     eye.position.set(ex, 0.66, 0.57);
     g.add(eye);
-    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.05, 10), pupilMat);
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.055, 10), pupilMat);
     pupil.position.set(ex, 0.64, 0.585);
     g.add(pupil);
-    // 2026/07/28 追加: 瞳にキラッとしたハイライトを乗せてかわいさアップ
-    const hl = new THREE.Mesh(new THREE.CircleGeometry(0.018, 8), hlMat);
+    const hl = new THREE.Mesh(new THREE.CircleGeometry(0.02, 8), hlMat);
     hl.position.set(ex + 0.025, 0.665, 0.588);
     g.add(hl);
   });
 
-  // ほっぺの赤み (2026/07/28 追加)
-  const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.55 });
+  // ほっぺのチーク
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.6 });
   [-0.34, 0.34].forEach(ex => {
     const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), blush);
     cheek.position.set(ex, 0.55, 0.55);
@@ -52,31 +55,19 @@ function buildChocoGhost() {
     g.add(cheek);
   });
 
-  const cherry = new THREE.Mesh(
-    new THREE.SphereGeometry(0.12, 8, 8),
-    new THREE.MeshStandardMaterial({ color: 0xc42840 })
-  );
+  // 頭のチェリー (つややかな実とヘタ)
+  const cherryMat = new THREE.MeshStandardMaterial({ color: 0xd61e38, roughness: 0.15, metalness: 0.1 });
+  const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), cherryMat);
   cherry.position.set(0, 1.28, 0); cherry.castShadow = true;
   g.add(cherry);
-
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.02, 0.02, 0.14, 4),
-    new THREE.MeshStandardMaterial({ color: 0x2f6b2f })
-  );
-  stem.position.set(0, 1.38, 0);
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x3d7020, roughness: 0.6 });
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.14, 4), stemMat);
+  stem.position.set(0.03, 1.40, 0);
+  stem.rotation.z = -0.3;
   g.add(stem);
 
-  // 口 (にやりと笑うチョコおばけの表情, 2026/07/25 デザイン強化)
-  const mouth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.09, 0.025, 6, 10, Math.PI),
-    new THREE.MeshStandardMaterial({ color: 0x1a1008 })
-  );
-  mouth.position.set(0, 0.5, 0.58);
-  mouth.rotation.z = Math.PI;
-  g.add(mouth);
-
-  // ゆらゆら揺れる腕 (おばけらしい丸みのある小さな腕)
-  const armMat = new THREE.MeshStandardMaterial({ color: 0x4a2c17, flatShading: true });
+  // ゆらゆら揺れる小さなお手て
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x42230e, roughness: 0.25, flatShading: true });
   [-1, 1].forEach(side => {
     const arm = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), armMat);
     arm.scale.set(1, 1.3, 0.8);
@@ -86,12 +77,12 @@ function buildChocoGhost() {
     g.add(arm);
   });
 
-  // てかり (つやつやしたチョコらしいハイライト)
+  // チョコのつやハイライト
   const shine = new THREE.Mesh(
-    new THREE.SphereGeometry(0.13, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
+    new THREE.SphereGeometry(0.12, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 })
   );
-  shine.position.set(-0.25, 0.85, 0.48);
+  shine.position.set(-0.24, 0.86, 0.48);
   g.add(shine);
 
   return g;
@@ -423,25 +414,32 @@ function buildMatchaRoll() {
   return g;
 }
 
-/** チョコおばけ 進化形態: チョコキング (闇) */
+/** チョコおばけ 進化形態: ビターチョコおばけ (闇) */
 function buildChocoGhostEvolved() {
   const g = buildChocoGhost();
   g.scale.set(1.25, 1.25, 1.25);
 
-  const hornMat = new THREE.MeshStandardMaterial({ color: 0x1a0d08, flatShading: true });
-  [-0.22, 0.22].forEach(hx => {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 6), hornMat);
-    horn.position.set(hx, 1.25, 0);
-    horn.rotation.z = hx > 0 ? -0.3 : 0.3;
-    horn.castShadow = true;
-    g.add(horn);
-  });
+  // ビターチョコ特有の深いダークカラーと金箔・カカオニブのトッピング
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.8, roughness: 0.2 });
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.12, 5), goldMat);
+  crown.position.set(0, 1.35, 0);
+  g.add(crown);
 
-  addAuraRing(g, 0x5a24a0, 0.02, 0.85);
+  // カカオニブのキューブ装飾
+  const nibMat = new THREE.MeshStandardMaterial({ color: 0x1a0a03, roughness: 0.9, flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const nib = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), nibMat);
+    const angle = (i / 6) * Math.PI * 2;
+    nib.position.set(Math.cos(angle) * 0.42, 0.6 + Math.sin(i * 2) * 0.15, Math.sin(angle) * 0.42);
+    nib.rotation.set(i * 0.5, i * 0.3, i * 0.8);
+    g.add(nib);
+  }
+
+  addAuraRing(g, 0x6a1ba0, 0.025, 0.9);
   return g;
 }
 
-/** ホールケーキ王 進化形態: ホールケーキ神皇 (光) */
+/** ホールケーキ王 進化形態: ホールケーキ大王 (光) */
 function buildCakeKingEvolved() {
   const g = buildCakeKing();
   g.scale.set(1.2, 1.25, 1.2);
@@ -457,7 +455,7 @@ function buildCakeKingEvolved() {
   return g;
 }
 
-/** ドーナツリング 進化形態: ドーナツフレア (炎) */
+/** ドーナツリング 進化形態: アツアツドーナツリング (炎) */
 function buildDonutRingEvolved() {
   const g = buildDonutRing();
   g.scale.set(1.2, 1.2, 1.2);
@@ -475,18 +473,25 @@ function buildDonutRingEvolved() {
   return g;
 }
 
-/** いちごタルト姫 進化形態: いちごタルト女王 (水) */
+/** いちごタルト姫 進化形態: ダブルいちごタルト姫 (光) */
 function buildTartPrincessEvolved() {
   const g = buildTartPrincess();
   g.scale.set(1.2, 1.2, 1.2);
 
-  const tiaraMat = new THREE.MeshStandardMaterial({ color: 0x9fd6ff, metalness: 0.4, roughness: 0.3 });
+  // ダブルイチゴ盛り (上段にもう1つの大粒イチゴ)
+  const topBerryMat = new THREE.MeshStandardMaterial({ color: 0xe61c3c, roughness: 0.2, metalness: 0.05 });
+  const topBerry = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 8), topBerryMat);
+  topBerry.position.set(0, 0.95, 0);
+  g.add(topBerry);
+
+  // ロイヤルティアラ
+  const tiaraMat = new THREE.MeshStandardMaterial({ color: 0xffe680, metalness: 0.7, roughness: 0.2 });
   const tiara = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 16, Math.PI), tiaraMat);
   tiara.rotation.x = Math.PI / 2;
-  tiara.position.y = 0.78;
+  tiara.position.y = 0.82;
   g.add(tiara);
 
-  addAuraRing(g, 0x1460b0, 0.02, 0.8);
+  addAuraRing(g, 0xe0a020, 0.025, 0.85);
   return g;
 }
 

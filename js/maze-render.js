@@ -95,6 +95,18 @@ let   currentMapMode  = 'stage'; // stage / bossArena
 const enemies         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
 /**
+ * ステージ切り替え時に3Dバッファを解放する。
+ * マテリアルは共有されているものがあるためここではgeometryだけを破棄し、
+ * 共有マテリアルを壊さずに長時間プレイ時のGPUメモリ増加を抑える。
+ */
+function disposeStageGeometry(mesh) {
+  if (!mesh || typeof mesh.traverse !== 'function') return;
+  mesh.traverse(obj => {
+    if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+  });
+}
+
+/**
  * 開封済みの宝箱ID一覧 (2026/07/25 追加)
  * 「一度開けたら二度と開けられない」を実現するため、開封済みの宝箱idを
  * ここに記録しておく。同じ階に再入場してもこのidの宝箱は出現しなくなる。
@@ -393,4 +405,3 @@ function renderMinimap() {
   if (minimapCanvas) drawMinimapOn(minimapCtx, minimapCanvas.width);
   if (minimapZoomOpen && minimapZoomCanvas) drawMinimapOn(minimapZoomCtx, minimapZoomCanvas.width);
 }
-

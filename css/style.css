@@ -212,9 +212,12 @@ html, body {
 /* =========================================================
    ミニマップ (フィールド右上・迷路探索時のみ表示)
 ========================================================= */
+/* 2026/08/16 修正(重なりバグ): #btn-fullscreen-toggle(top:14px right:14px, 40x40,
+   z-index:200)がどの画面でも常時表示される仕様のため、同じ右上角に来るUIは
+   その下(top:62px = 14+40+8)まで避けておかないと必ず重なってしまう */
 #minimap-wrap {
   position: fixed;
-  top: 14px;
+  top: 62px;
   right: 14px;
   width: 172px;
   display: none;
@@ -809,7 +812,9 @@ html, body {
 
 #battle-queue-wrap {
   position: absolute;
-  top: 46px;
+  /* 2026/08/16 修正(重なりバグ): #btn-fullscreen-toggle(常時表示、top:14px+高さ40px、
+     z-index:200)が戦闘画面でも消えないため、その下(top:62px)まで避ける */
+  top: 62px;
   right: 10px;
   display: flex;
   align-items: center;
@@ -1114,7 +1119,9 @@ body.title-screen-active #mobile-action {
 
 #btn-mute-toggle {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
+  /* 2026/08/16 修正(重なりバグ): #btn-fullscreen-toggle(常時表示、top:14px+高さ40px)の
+     真下に隠れて半分埋もれていたため、その下まで避ける位置に変更 */
+  top: max(64px, calc(env(safe-area-inset-top) + 64px));
   right: max(14px, env(safe-area-inset-right));
   width: 42px;
   height: 42px;
@@ -1201,6 +1208,23 @@ body.title-screen-active #mobile-action {
   width: max-content;
   max-width: 90vw;
   white-space: nowrap;
+}
+
+/* チュートリアルの次の目的地。島の3D道しるべと同じ色で表示する。 */
+#island-guide-hint {
+  position: absolute;
+  top: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 7px 14px;
+  font-size: 12px;
+  color: var(--ink);
+  background: rgba(255, 248, 234, 0.92);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
 }
 /* 2026/08/02 追加、2026/08/03 復元: 釣り場のヒント(タケオヒントと同じ見た目、色だけ海っぽく) */
 #fishing-talk-hint {
@@ -1393,43 +1417,130 @@ body.title-screen-active #mobile-action {
   line-height: 1.3;
 }
 
+/* 2026/08/17 修正: 下部バー→中央ポップアップに変更。#stage-detail-barは
+   画面全体を覆う半透明バックドロップ、中に実際のカード(#stage-detail-card)を置く構成。 */
 #stage-detail-bar {
-  position: absolute;
-  left: 50%;
-  bottom: max(78px, calc(58px + env(safe-area-inset-bottom)));
-  transform: translateX(-50%) translateY(12px);
-  width: min(460px, 92vw);
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(12, 22, 32, 0.55);
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
+  justify-content: center;
+  padding: 20px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity 0.18s ease;
 }
 #stage-detail-bar.show {
   opacity: 1;
   pointer-events: auto;
-  transform: translateX(-50%) translateY(0);
 }
 
-#stage-detail-icon {
-  flex: 0 0 auto;
-  width: 52px;
-  height: 52px;
-  border: 2.5px solid var(--ink);
-  color: #fff;
-  font-size: 22px;
+#stage-detail-card {
+  position: relative;
+  width: min(420px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 18px;
+  transform: translateY(10px);
+  transition: transform 0.18s ease;
+}
+#stage-detail-bar.show #stage-detail-card { transform: translateY(0); }
+
+#btn-stage-detail-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
   font-weight: 900;
+  font-size: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--red);
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
 }
-#stage-detail-info { flex: 1 1 auto; text-align: left; min-width: 0; }
-#stage-detail-name { font-size: 14px; color: var(--ink); margin-bottom: 3px; }
-#stage-detail-desc { font-size: 11px; color: var(--ink); opacity: 0.7; }
-#stage-detail-bar .btn { flex: 0 0 auto; font-size: 12px; padding: 10px 16px; }
+#btn-stage-detail-close:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+
+#stage-detail-banner {
+  position: relative;
+  height: 150px;
+  border-bottom: 3px solid var(--ink);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#stage-detail-lv-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: var(--gold);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+  padding: 4px 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+  display: none;
+}
+
+#stage-detail-boss-wrap {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  margin-bottom: -30px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 3px 3px 0 rgba(0,0,0,0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+#stage-detail-boss-img { width: 88%; height: 88%; object-fit: contain; display: none; }
+#stage-detail-icon-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 34px;
+  font-weight: 900;
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.25);
+}
+
+#stage-detail-info { padding: 38px 20px 6px; text-align: center; }
+#stage-detail-name { font-size: 16px; color: var(--ink); margin-bottom: 6px; }
+#stage-detail-desc { font-size: 12.5px; color: var(--ink); opacity: 0.85; line-height: 1.6; margin-bottom: 10px; }
+#stage-detail-monsterlv {
+  display: none;
+  font-size: 11.5px;
+  color: var(--ink);
+  opacity: 0.75;
+  background: rgba(0,0,0,0.05);
+  border: 1.5px solid var(--ink);
+  padding: 4px 10px;
+  margin-bottom: 4px;
+}
+#stage-detail-bar .btn {
+  display: block;
+  width: calc(100% - 40px);
+  margin: 14px auto 0;
+  font-size: 13px;
+  padding: 12px 0;
+  text-align: center;
+}
 
 #btn-stage-select-exit {
   position: absolute;
@@ -1576,7 +1687,9 @@ body.title-screen-active #mobile-action {
   /* 上でstamina-badge/meal-count-badge/stage11-timer-badgeを#hudの下に積んだ分、
      さらにその下に来るパーティ/ずかん/リタイアのボタン列も重ならない位置まで下げる */
   #explore-menu-buttons { top: 8px; left: 8px; margin-top: 132px; }
-  #minimap-wrap { top: 8px; right: 8px; transform: scale(.82); transform-origin: top right; }
+  /* 2026/08/16 修正(重なりバグ): top:8pxのままだと#btn-fullscreen-toggleの真下に
+     隠れてしまうため、デスクトップ側と同じ理由でtop:62pxまで下げる */
+  #minimap-wrap { top: 62px; right: 8px; transform: scale(.82); transform-origin: top right; }
   /* 2026/08/13 修正: このルールは下の #party-panel { bottom: 206px; ... }(dpad/はなすボタンを
      避ける最新版)と同じセレクタで、カスケード順により常に後者に上書きされ効いていなかった
      死んだルールだったため削除し、#island-menu-buttons/#island-currency 系のブロックと
@@ -1622,20 +1735,18 @@ body.title-screen-active #mobile-action {
   .stage-tile-no { font-size: 9px; margin-top: 2px; }
   .stage-tile-name { font-size: 11px; padding: 6px 4px; }
 
-  /* 詳細バー: PCではアイコン+説明文+ボタンが横一列だが、スマホ幅だと詰まって
-     読みにくい/押しにくいので、ボタンだけ2段目にfull-widthで折り返す
-     (flex-basis:100%はコンテナに空きがあっても常に改行させるテクニック) */
-  #stage-detail-bar {
-    flex-wrap: wrap;
-    width: min(320px, 92vw);
-    padding: 10px 14px;
-    gap: 6px 10px;
-    bottom: max(66px, calc(46px + env(safe-area-inset-bottom)));
-  }
-  #stage-detail-icon { width: 40px; height: 40px; font-size: 17px; }
-  #stage-detail-name { font-size: 12px; margin-bottom: 1px; }
-  #stage-detail-desc { font-size: 10px; }
-  #stage-detail-bar .btn { flex: 1 1 100%; padding: 9px 0; text-align: center; }
+  /* 詳細ポップアップ: スマホ幅ではカード横幅・バナー高さ・文字サイズを少し縮める
+     (2026/08/17 修正: 下部バー→中央ポップアップ化にともない、レイアウトを作り直し) */
+  #stage-detail-card { width: min(320px, 100%); }
+  #stage-detail-banner { height: 120px; }
+  #stage-detail-boss-wrap { width: 80px; height: 80px; margin-bottom: -24px; }
+  #stage-detail-icon-fallback { font-size: 26px; }
+  #stage-detail-lv-badge { font-size: 10.5px; padding: 3px 8px; }
+  #stage-detail-info { padding: 30px 16px 4px; }
+  #stage-detail-name { font-size: 13px; margin-bottom: 4px; }
+  #stage-detail-desc { font-size: 11px; }
+  #stage-detail-monsterlv { font-size: 10.5px; }
+  #stage-detail-bar .btn { width: calc(100% - 32px); padding: 10px 0; text-align: center; }
 
   #btn-stage-select-exit { font-size: 11px; padding: 7px 20px; }
   #btn-open-ex-stage-select { font-size: 11px; padding: 7px 18px; bottom: max(126px, calc(106px + env(safe-area-inset-bottom))); }
@@ -1664,11 +1775,20 @@ body.title-screen-active #mobile-action {
     padding: 12px;
     bottom: max(78px, calc(16px + env(safe-area-inset-bottom)));
   }
+  /* 2026/08/16 修正(重なりバグ): 上の共通ルール(46vh)のままだと、どうぐや
+     (スイートポテト)の顔がスマホ幅でも商品パネルに埋もれてしまうため、
+     どうぐやだけ個別に縮小する(ダイヤ/フュージョンは未報告のため据え置き) */
+  #shop-list-panel {
+    max-height: 34vh;
+  }
   .shop-item-row { padding: 8px 10px; gap: 5px 8px; }
   .shop-item-row .shop-item-name { font-size: 12px; }
   .shop-item-row .shop-item-desc { font-size: 10px; }
   .shop-buy-btn { font-size: 11px; padding: 7px 12px; }
   #btn-shop-exit, #btn-diamond-shop-exit, #btn-fusion-shop-exit { font-size: 12px; padding: 9px 28px; }
+
+  /* 2026/08/17 追加: 顔アイコンもスマホ幅では少し小さく */
+  .shop-npc-portrait { width: 48px; height: 48px; top: max(12px, env(safe-area-inset-top)); left: 12px; }
 
   /* 2026/07/27 修正(重大バグ): 味方HPカード縮小ルールが誤ってデスクトップ用の
      メディアクエリに入っており、スマホでは等倍(120px)のまま折り返しも無く、
@@ -1762,6 +1882,8 @@ body.title-screen-active #mobile-action {
   box-shadow: 3px 3px 0 var(--ink);
 }
 .currency-badge.low { color: var(--red); }
+.fish-currency-badge { background: #e9f8ff; color: #17627b; border-color: #17627b; }
+.fish-currency-badge span:first-child { font-size: 16px; filter: drop-shadow(1px 1px 0 #fff); }
 
 .icon-diamond {
   width: 10px;
@@ -1784,7 +1906,11 @@ body.title-screen-active #mobile-action {
 ========================================================= */
 #island-menu-buttons {
   position: absolute;
-  top: 20px;
+  /* 2026/08/16 修正(重なりバグ): #btn-fullscreen-toggle(常時表示、top:14px+高さ40px)と
+     同じ右上角に来ていたため「メニュー」ボタンの角が隠れていた。モバイル版
+     (下の@media max-width:700pxブロック)は既にtop:62pxで避けられていたが、
+     デスクトップ側(このブロック)だけ直し漏れていた */
+  top: 62px;
   right: 20px;
   display: flex;
   flex-direction: column;
@@ -1949,6 +2075,104 @@ html.is-touch-device #mobile-action   { display: block; }
   padding: 18px 24px 16px;
   cursor: pointer;
   user-select: none;
+}
+
+/* 初回のタケオ講座中は、会話ウィンドウ以外の画面操作をロックする。 */
+#takeo-tutorial-lock {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: rgba(19, 30, 48, 0.28);
+  pointer-events: auto;
+}
+
+#takeo-tutorial-lock.active { display: block; }
+
+#takeo-tutorial-lock-label {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 15px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper, #fff8ea);
+  color: var(--plum);
+  font-size: 12px;
+  box-shadow: 2px 2px 0 var(--ink);
+  pointer-events: none;
+}
+
+/* チュートリアル中に、タケオが説明している操作対象を指すカーソル。 */
+#takeo-tutorial-cursor {
+  display: none;
+  position: fixed;
+  z-index: 87;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  transform: translate(5px, 5px);
+  animation: tutorial-cursor-bob 0.7s ease-in-out infinite alternate;
+}
+#takeo-tutorial-cursor.active { display: flex; }
+#takeo-tutorial-cursor-hand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #ffe36e;
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 21px;
+}
+#takeo-tutorial-cursor-label {
+  padding: 4px 7px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper, #fff8ea);
+  color: var(--plum);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+@keyframes tutorial-cursor-bob { from { margin-top: 0; } to { margin-top: 6px; } }
+
+/* ステージ1の実戦チュートリアル用ガイド。 */
+#stage-guide-hint {
+  position: fixed;
+  top: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  padding: 7px 16px;
+  color: var(--ink);
+  background: rgba(255, 248, 234, 0.94);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#battle-tutorial-hint {
+  position: fixed;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 92;
+  padding: 8px 15px;
+  color: var(--ink);
+  background: rgba(255, 248, 234, 0.96);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  pointer-events: none;
 }
 
 /* 2026/08/13 追加: 名前アイコン(誰が喋っているか一目でわかるように) */
@@ -2193,6 +2417,134 @@ html.is-touch-device #mobile-action   { display: block; }
   margin-bottom: 12px;
 }
 
+/* 進化専用モーダル (2026/08/17 追加) */
+#evolution-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 5, 15, 0.85);
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  animation: dexRegistrationFadeIn 0.4s ease;
+}
+#evolution-box {
+  width: min(360px, 90vw);
+  padding: 24px 20px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+#evolution-visual-wrap {
+  width: 150px;
+  height: 150px;
+  margin: 12px auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#evolution-light-aura {
+  position: absolute;
+  inset: -15px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 230, 100, 0.9) 0%, rgba(255, 170, 0, 0.4) 50%, rgba(255, 255, 255, 0) 75%);
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.6);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+#evolution-light-aura.active {
+  opacity: 1;
+  transform: scale(1.15);
+  animation: evoAuraSpin 3s linear infinite, evoAuraPulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes evoAuraSpin {
+  from { transform: scale(1.15) rotate(0deg); }
+  to   { transform: scale(1.15) rotate(360deg); }
+}
+@keyframes evoAuraPulse {
+  from { opacity: 0.7; }
+  to   { opacity: 1; filter: brightness(1.3); }
+}
+#evolution-monster-icon {
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+  position: relative;
+  z-index: 2;
+  transition: transform 0.3s ease, filter 0.3s ease, opacity 0.3s ease;
+}
+#evolution-monster-icon.pulsing {
+  animation: evoPulse 0.4s ease-in-out infinite alternate;
+}
+@keyframes evoPulse {
+  0%   { transform: scale(0.95); filter: brightness(1) drop-shadow(0 0 10px rgba(255,255,255,0.5)); }
+  100% { transform: scale(1.18); filter: brightness(2.2) drop-shadow(0 0 25px rgba(255,230,100,1)); }
+}
+#evolution-monster-icon.flash-evolve {
+  animation: evoBurst 0.7s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+@keyframes evoBurst {
+  0%   { transform: scale(0.2); opacity: 0; filter: brightness(3); }
+  60%  { transform: scale(1.25); opacity: 1; filter: brightness(1.8) drop-shadow(0 0 20px rgba(255,215,0,0.9)); }
+  100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 16px rgba(255,215,0,0.85)); }
+}
+#evolution-message-box {
+  margin: 10px 0;
+}
+#evolution-main-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+#evolution-congrats-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 8px;
+}
+#evolution-stats-boost {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+.evo-stat-badge {
+  background: var(--cream);
+  border: 1.5px solid var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.evo-stat-badge .grow {
+  color: var(--green);
+  font-weight: 900;
+  margin-left: 4px;
+}
+#evolution-skill-unlock {
+  background: linear-gradient(135deg, rgba(255, 248, 220, 0.95), rgba(255, 235, 180, 0.95));
+  border: 2px solid var(--gold);
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-top: 8px;
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.5;
+}
+#evolution-skill-unlock .skill-title {
+  font-weight: 900;
+  color: #a05a00;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
 /* ステージクリア演出 (2026/08/13 追加) */
 #loot-reveal-modal, #stage-clear-modal {
   position: fixed;
@@ -2267,6 +2619,7 @@ html.is-touch-device #mobile-action   { display: block; }
 }
 .inventory-row-label { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; }
 .inventory-row-value { font-weight: 800; font-size: 15px; color: var(--gold); }
+.inventory-row-value .btn { color: var(--ink); box-shadow: 1px 1px 0 var(--ink); }
 #levelup-box { width: min(400px, 90vw); max-height: 82vh; display: flex; flex-direction: column; }
 #levelup-canvas-wrap {
   position: relative;
@@ -2502,6 +2855,32 @@ html.is-touch-device #mobile-action   { display: block; }
    どうぐや画面 (2026/07/27 追加: モーダルポップアップから
    専用の画面遷移(3Dシーン+スイートポテトNPC)に変更)
 ========================================================= */
+/* =========================================================
+   ショップNPCの顔アイコン (2026/08/17 追加)
+   どうぐや/ダイヤショップ/食材合成屋の3D背景シーンだけでは、カメラ角度や
+   画面比率、リストパネルの高さなど環境差によって顔が隠れる報告が何度も
+   繰り返されていた(07/27・08/14・08/16と3回カメラ微調整で対応済み)。
+   3Dシーン側のズレに関係なく確実に見える、固定位置の顔アイコンを追加することで
+   根本的に解決する(3Dシーン側の見た目調整はそのまま残し、保険として重ねる形)。
+========================================================= */
+.shop-npc-portrait {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 16px;
+  z-index: 2;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.shop-npc-portrait img { width: 84%; height: 84%; object-fit: contain; display: none; }
+
 #shop-screen {
   display: none; /* JSでblock/noneを切り替える */
   position: fixed;
@@ -2558,7 +2937,10 @@ html.is-touch-device #mobile-action   { display: block; }
   bottom: max(90px, calc(18px + env(safe-area-inset-bottom)));
   transform: translateX(-50%);
   width: min(420px, 90vw);
-  max-height: 40vh;
+  /* 2026/08/16 修正(重なりバグ): 40vhだと画面中央付近まで届き、カメラ側の
+     微調整だけに頼ると環境差で顔と被り続けていたため、パネル側でも
+     はっきり余白を作る目的で30vhに縮小 */
+  max-height: 30vh;
   overflow-y: auto;
   padding: 16px;
   z-index: 1;
@@ -3162,6 +3544,24 @@ html.is-touch-device #mobile-action   { display: block; }
   transition: opacity 0.12s ease-out;
 }
 
+/* 2026/08/16 追加: フィールド/島画面用の軽量な画面揺れ(地鳴り)演出。
+   main.js の triggerFieldRumble() が #canvas-container に一時的に付与する。 */
+@keyframes field-rumble {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-6px, 3px); }
+  20% { transform: translate(5px, -4px); }
+  30% { transform: translate(-4px, 5px); }
+  40% { transform: translate(6px, -3px); }
+  50% { transform: translate(-5px, 2px); }
+  60% { transform: translate(4px, -5px); }
+  70% { transform: translate(-3px, 4px); }
+  80% { transform: translate(3px, -2px); }
+  90% { transform: translate(-2px, 1px); }
+}
+#canvas-container.field-rumble {
+  animation: field-rumble 1.4s ease-in-out;
+}
+
 #toast {
   position: fixed;
   bottom: 24px;
@@ -3747,4 +4147,3 @@ html.is-touch-device #mobile-action   { display: block; }
 /* 2026/08/13: ここに #island-title 等の @media (min-width:701px) ブロックが
    もう1つ(1495行目のブロックと完全重複した内容で)存在していたため削除。
    デスクトップ表示の拡大指定は上の1495行目のブロックに一本化されている */
-

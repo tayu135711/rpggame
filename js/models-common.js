@@ -516,6 +516,31 @@ function createScarfMesh(rarity) {
   return g;
 }
 
+/** 星1〜5の足装備。小さな靴ではなく、シルエットで分かるブーツを作る。 */
+function createBootsMesh(rarity) {
+  const g = new THREE.Group();
+  const colors = [0x9a6a3a, 0x3f7192, 0x5a9b62, 0x5a3f91, 0xd08a24];
+  const accent = [0xd8b47a, 0xb9e8ff, 0xc8f0b0, 0xe4c8ff, 0xfff0a0];
+  const mat = new THREE.MeshStandardMaterial({ color: colors[Math.max(0, Math.min(4, (rarity || 1) - 1))], flatShading: true, roughness: 0.65 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accent[Math.max(0, Math.min(4, (rarity || 1) - 1))], flatShading: true, roughness: 0.5 });
+  [-1, 1].forEach(side => {
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.3), mat);
+    boot.position.set(side * 0.13, 0.08, 0.045);
+    g.add(boot);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 10), accentMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(side * 0.13, 0.16, 0.045);
+    g.add(cuff);
+  });
+  if ((rarity || 1) >= 4) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.34), accentMat);
+    wing.position.set(0, 0.12, 0.09);
+    wing.rotation.z = 0.08;
+    g.add(wing);
+  }
+  return g;
+}
+
 /**
  * fighterの装備(頭・服)をmodelに反映する。モデルのバウンディングボックス上端を頭位置とみなす。
  * party.js / battle-scene.js から、モデル生成直後に呼ぶ想定。
@@ -526,7 +551,8 @@ function attachEquipmentVisuals(model, fighter) {
   if (!fighter || !fighter.equips) return;
   const headItem  = fighter.equips['頭'];
   const scarfItem = fighter.equips['服'];
-  if (!headItem && !scarfItem) return;
+  const bootsItem = fighter.equips['足'];
+  if (!headItem && !scarfItem && !bootsItem) return;
 
   const box = new THREE.Box3().setFromObject(model);
   const topY    = box.max.y;
@@ -541,15 +567,22 @@ function attachEquipmentVisuals(model, fighter) {
 
   if (headItem) {
     const hat = createHatMesh(headItem.rarity);
-    hat.scale.setScalar(fitScale);
+    // 装備したことが一目で分かるよう、頭装備は少し大きめにする。
+    hat.scale.setScalar(fitScale * (1.12 + (headItem.rarity || 1) * 0.035));
     hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
     model.add(hat);
   }
   if (scarfItem) {
     const scarf = createScarfMesh(scarfItem.rarity);
-    scarf.scale.setScalar(fitScale);
+    scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
     scarf.position.set(centerX, box.min.y + headHeight * 0.78, centerZ);
     model.add(scarf);
+  }
+  if (bootsItem) {
+    const boots = createBootsMesh(bootsItem.rarity);
+    boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
+    boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
+    model.add(boots);
   }
 }
 

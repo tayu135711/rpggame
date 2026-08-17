@@ -239,6 +239,11 @@ function setupStage6Floor1() {
       );
     }
   });
+
+  // 2026/08/16 追加: 釣りゲートに気づく一幕(初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage6FloorOneMood) {
+    setTimeout(() => showDialogueOnce('seenStage6FloorOneMood', STORY.stage6FloorOneMood), 400);
+  }
 }
 
 /** ステージ6・2階 (奥に固定の宝箱と、うに大王への本当のボスゲート) */
@@ -352,4 +357,9 @@ function setupStage6Floor2() {
       );
     }
   });
+
+  // 2026/08/16 追加: うに大王の気配を感じる一幕(初回のみ)
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage6FloorTwoMood) {
+    setTimeout(() => showDialogueOnce('seenStage6FloorTwoMood', STORY.stage6FloorTwoMood), 400);
+  }
 }

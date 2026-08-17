@@ -125,12 +125,155 @@ function populateBattleBgDecorations(stageNo) {
   }
 }
 
+/* ---------------------------------------------------------
+   戦闘背景: 描いた1枚絵の背景画像 (2026/08/16 追加)
+   「単色背景のみ」の方針に、ステージによっては実際に描かれた背景イラストを
+   使えるようにする仕組みを追加する。多層パララックスにするため、
+   奥(遠景イラスト)・中景(雰囲気づけの半透明ヘイズ)・手前(既存の床+キャラ)の
+   3層構成にし、演出中カメラが動く(battleCameraCurrentPos)たびに各層が
+   異なる見かけ速度でずれることで、実際の奥行きを出す。
+   画像を割り当てていないステージは、今まで通り単色+装飾プロップにフォールバックする。
+--------------------------------------------------------- */
+// ステージ番号 → 背景イラストのパス。ここに追加するだけで、そのステージだけ
+// 単色背景から画像背景に切り替わる(他のステージには影響しない)。
+const STAGE_BG_IMAGES = {
+  9: 'images/backgrounds/BB_entrance001.png', // カニロードの城: 大広間の入口イラスト
+};
+
+const battleBgTextureCache = {}; // url → THREE.Texture (一度読み込んだら使い回す)
+const battleBgTextureLoader = (typeof THREE !== 'undefined') ? new THREE.TextureLoader() : null;
+
+/** 画像を(キャッシュがあればそれを、無ければ読み込んで)Promiseで返す */
+function loadBattleBgTexture(url) {
+  if (battleBgTextureCache[url]) return Promise.resolve(battleBgTextureCache[url]);
+  return new Promise((resolve, reject) => {
+    battleBgTextureLoader.load(
+      url,
+      (tex) => {
+        battleBgTextureCache[url] = tex;
+        resolve(tex);
+      },
+      undefined,
+      (err) => reject(err)
+    );
+  });
+}
+
+/**
+ * テクスチャをplaneWxplaneHの板に「はみ出す分はトリミングして隙間なく敷き詰める」
+ * (CSSのbackground-size:coverと同じ考え方)UVに設定する。
+ */
+function fitTextureCover(tex, planeW, planeH) {
+  const img = tex.image;
+  if (!img || !img.width) return;
+  const imgAspect   = img.width / img.height;
+  const planeAspect = planeW / planeH;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  if (imgAspect > planeAspect) {
+    // 画像の方が横長 → 左右をトリミング
+    const repeatX = planeAspect / imgAspect;
+    tex.repeat.set(repeatX, 1);
+    tex.offset.set((1 - repeatX) / 2, 0);
+  } else {
+    // 画像の方が縦長(または同じ) → 上下をトリミング
+    const repeatY = imgAspect / planeAspect;
+    tex.repeat.set(1, repeatY);
+    tex.offset.set(0, (1 - repeatY) / 2);
+  }
+}
+
+/** そのdepth(カメラからのおおよその距離)で画面を確実に覆えるplaneサイズを、現在のcanvas縦横比から計算する */
+function computeCoveringPlaneSize(depthFromCamera, marginMult = 1.4) {
+  const vFovRad  = THREE.MathUtils.degToRad(battleCamera.fov);
+  const fullH    = 2 * Math.tan(vFovRad / 2) * depthFromCamera;
+  const w        = battleCanvas.clientWidth  || 460;
+  const h        = battleCanvas.clientHeight || 210;
+  const aspect   = w / h;
+  const fullW    = fullH * aspect;
+  return { width: fullW * marginMult, height: fullH * marginMult };
+}
+
+const BATTLE_BG_IMAGE_DEPTH_Z = -15;      // 遠景イラストのワールドZ座標(カメラは概ねz=3〜8を移動する)
+const BATTLE_BG_HAZE_DEPTH_Z  = -8;       // 中景ヘイズ(雰囲気づけの半透明レイヤー)のワールドZ座標
+
+let battleBgImagePlane = null;
+let battleBgHazePlane  = null;
+let battleBgImageToken = 0; // 読み込み中にステージが切り替わった場合の競合防止用
+
+/** 中景の半透明ヘイズ板を作る(遠景イラストと手前の床の間に空気感を1枚挟むことで奥行きを強調する) */
+function buildBattleBgHazePlane(themeColorHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 96, 4, 64, 96, 96);
+  grad.addColorStop(0, 'rgba(255,255,255,0.22)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.08)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_HAZE_DEPTH_Z), 1.6);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(size.width, size.height),
+    new THREE.MeshBasicMaterial({ map: tex, color: themeColorHex, transparent: true, depthWrite: false })
+  );
+  mesh.position.set(0, size.height * 0.28, BATTLE_BG_HAZE_DEPTH_Z);
+  return mesh;
+}
+
+/**
+ * ステージに割り当てられた背景イラストを読み込み、遠景プレーン+中景ヘイズの
+ * 2層をbattleBgGroupへ追加する。非同期読み込みなので、読み込み完了までの間に
+ * 別のステージへ切り替わっていないかをtokenで確認してから反映する。
+ */
+function applyBattleBgImage(stageNo, url) {
+  const myToken = ++battleBgImageToken;
+  battleScene.fog = null; // 描いた背景を霧でぼかしたくないので、画像ステージでは無効化
+  loadBattleBgTexture(url).then((tex) => {
+    if (myToken !== battleBgImageToken || !battleBgGroup) return; // その間に別ステージへ切り替わっていたら何もしない
+    const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_IMAGE_DEPTH_Z));
+    const planeTex = tex.clone();
+    planeTex.needsUpdate = true;
+    fitTextureCover(planeTex, size.width, size.height);
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(size.width, size.height),
+      new THREE.MeshBasicMaterial({ map: planeTex })
+    );
+    plane.position.set(0, size.height * 0.34, BATTLE_BG_IMAGE_DEPTH_Z);
+    battleBgImagePlane = plane;
+    battleBgGroup.add(plane);
+
+    // 中景ヘイズ(パララックスの中間層)
+    const [, themeC2] = (typeof STAGE_THEME_COLORS !== 'undefined' && STAGE_THEME_COLORS[stageNo])
+      || (typeof STAGE_THEME_DEFAULT !== 'undefined' ? STAGE_THEME_DEFAULT : ['#9aa3ad', '#5f6870']);
+    battleBgHazePlane = buildBattleBgHazePlane(new THREE.Color(themeC2).getHex());
+    battleBgGroup.add(battleBgHazePlane);
+  }).catch((err) => {
+    console.warn('[battle-bg] 背景イラストの読み込みに失敗しました:', url, err);
+  });
+}
+
 function updateBattleBackground() {
   if (battleBgGroup) {
     battleScene.remove(battleBgGroup);
   }
   battleBgGroup = new THREE.Group();
   battleScene.add(battleBgGroup);
+  battleBgImagePlane = null;
+  battleBgHazePlane  = null;
+
+  const bgImageUrl = STAGE_BG_IMAGES[currentStageNo];
+  if (bgImageUrl) {
+    // 2026/08/16 追加: 画像背景を割り当てたステージは、単色背景ではなく
+    // 遠景イラスト+中景ヘイズの多層パララックス構成にする。
+    battleScene.background = new THREE.Color(0x000000); // 画像読み込み完了までの一瞬のフォールバック
+    battleFloor.material.color.setHex(0xffffff);
+    battleFloor.material.opacity = 0.28; // イラストの上に床の円が浮いて見えすぎないよう控えめに
+    applyBattleBgImage(currentStageNo, bgImageUrl);
+    populateBattleBgDecorations(currentStageNo);
+    return;
+  }
+  battleBgImageToken++; // 画像読み込みが後から反映されないよう無効化しておく
 
   // 2026/07/25 修正: 背景の岩・壁・丘・雲などの3Dオブジェクトは全廃し、
   // 単色背景のみにしてキャラクターとエフェクトが際立つようにした(臨場感重視)
@@ -171,6 +314,28 @@ function resizeBattleCanvas() {
   battleRenderer.setSize(w, h, false);
   battleCamera.aspect = w / h;
   battleCamera.updateProjectionMatrix();
+  refreshBattleBgImagePlaneSize(); // 2026/08/16 追加: 画面比率が変わった時、背景イラストの板もサイズを追従させる
+}
+
+/**
+ * 2026/08/16 追加: 画面回転やウィンドウリサイズでcanvasの縦横比が変わった時に、
+ * 背景イラスト板(遠景)・ヘイズ板(中景)のジオメトリを作り直して、隙間や
+ * アスペクト崩れが出ないようにする(cover方式のUVも再計算)。
+ */
+function refreshBattleBgImagePlaneSize() {
+  if (battleBgImagePlane && battleBgImagePlane.material.map) {
+    const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_IMAGE_DEPTH_Z));
+    battleBgImagePlane.geometry.dispose();
+    battleBgImagePlane.geometry = new THREE.PlaneGeometry(size.width, size.height);
+    battleBgImagePlane.position.y = size.height * 0.34;
+    fitTextureCover(battleBgImagePlane.material.map, size.width, size.height);
+  }
+  if (battleBgHazePlane) {
+    const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_HAZE_DEPTH_Z), 1.6);
+    battleBgHazePlane.geometry.dispose();
+    battleBgHazePlane.geometry = new THREE.PlaneGeometry(size.width, size.height);
+    battleBgHazePlane.position.y = size.height * 0.28;
+  }
 }
 
 // 2026/07/30 追加: 島マップと同様、コンテナの実サイズをResizeObserverで直接監視する

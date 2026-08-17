@@ -52,14 +52,14 @@ let eatConfirmOpen  = false;
 let eatConfirmIndex = -1;
 
 /** ボックスの「🍽」ボタンから呼ばれるエントリーポイント */
-// 2026/08/05 追加: 「1日3回まで」の食事回数制限。胃袋(スタミナ)の残量とは別に、
-// 現実1時間(=ゲーム内1日、HOUR_MS)ごとにリセットされる独立したカウンタ。
+// 2026/08/05 追加: 「1時間に3回まで」の食事回数制限。胃袋(スタミナ)の残量とは別に、
+// 現実1時間(HOUR_MS)ごとにリセットされる独立したカウンタ。
 // 胃袋に余裕があっても、3回食べたらそれ以上は食べられない(現実の食事回数に寄せた仕様)。
 let dailyEatCount = 0;
 let dailyEatWindowStart = Date.now();
 const DAILY_EAT_LIMIT = 3;
 
-/** 1時間(=ゲーム内1日)経過していたら食事回数カウンタをリセットする */
+/** 1時間経過していたら食事回数カウンタをリセットする */
 function checkDailyEatReset() {
   if (Date.now() - dailyEatWindowStart >= HOUR_MS) {
     dailyEatCount = 0;
@@ -68,7 +68,7 @@ function checkDailyEatReset() {
 }
 
 /**
- * 「きょうのごはん」回数バッジを更新する (2026/08/14 追加)。
+ * 「食事」回数バッジを更新する (2026/08/14 追加)。
  * 上限に達するまでユーザーに何も知らせていなかった不親切さを解消するため、
  * フィールド・島マップそれぞれの常設バッジに残り回数を表示する。
  */
@@ -92,7 +92,14 @@ function requestEatFromBox(index) {
   const fighter = box[index];
   if (!fighter) return;
 
-  // 2026/08/05 追加: 1日3回の食事回数制限。胃袋に余裕があっても、これ以上は食べさせない
+  // スイートポテトは食料ではなく、物語上の仲間キャラクター。ボックスに
+  // 入っていても「食べる」操作そのものを出さない/直接呼ばれても拒否する。
+  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト') {
+    showToast('スイートポテトは 食べられない なかまだよ');
+    return;
+  }
+
+  // 2026/08/05 追加: 1時間に3回の食事回数制限。胃袋に余裕があっても、これ以上は食べさせない
   // 2026/08/11 修正: 「また明日」という表現が、実際のリセット条件(現実1時間経過)と
   // 食い違っていて分かりにくかったため、実際に何分待てば良いかを表示するようにした。
   // 2026/08/14 再有効化: 上限に達するまで何も知らせない不親切さを、常設バッジ+確認
@@ -101,7 +108,7 @@ function requestEatFromBox(index) {
   if (dailyEatCount >= DAILY_EAT_LIMIT) {
     const remainMs  = Math.max(0, HOUR_MS - (Date.now() - dailyEatWindowStart));
     const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
-    showToast(`きょうの ごはんは もう${DAILY_EAT_LIMIT}回 食べたよ。あと約${remainMin}分で また食べられるようになるよ`);
+    showToast(`食事は1時間に${DAILY_EAT_LIMIT}回までだよ。あと約${remainMin}分で また食べられるようになるよ`);
     return;
   }
 
@@ -125,6 +132,37 @@ function requestEatFromBox(index) {
 }
 window.requestEatFromBox = requestEatFromBox;
 
+/** 釣った魚を食べる。魚は仲間モンスターと違い、鮮度・食中毒判定の対象外。 */
+function requestEatFish() {
+  const count = Math.max(0, Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0));
+  if (count <= 0) {
+    showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
+    return;
+  }
+  checkDailyEatReset();
+  if (dailyEatCount >= DAILY_EAT_LIMIT) {
+    const remainMin = Math.max(1, Math.ceil((HOUR_MS - (Date.now() - dailyEatWindowStart)) / 60000));
+    showToast(`食事は1時間に${DAILY_EAT_LIMIT}回までだよ。あと約${remainMin}分で また食べられるよ`);
+    return;
+  }
+  if (typeof stamina !== 'undefined' && stamina >= MAX_STAMINA) {
+    showToast('もう おなかいっぱいで 魚を食べられないよ');
+    return;
+  }
+  fishFoodCount -= 1;
+  window.fishFoodCount = fishFoodCount;
+  dailyEatCount += 1;
+  updateMealCountBadge();
+  if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + STOMACH_EAT_RESTORE);
+  if (typeof updateStaminaUI === 'function') updateStaminaUI();
+  if (typeof updateFishUI === 'function') updateFishUI();
+  if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
+  showToast('<span style="color:var(--green);">魚を むしゃむしゃ……食べた！胃袋がすこし回復した</span>');
+  if (typeof updateInventoryUI === 'function') updateInventoryUI();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+window.requestEatFish = requestEatFish;
+
 function openEatConfirm(index, status, forceConfirm) {
   const fighter = box[index];
   if (!fighter) return;
@@ -144,12 +182,12 @@ function openEatConfirm(index, status, forceConfirm) {
   if (eatConfirmSkipRow) eatConfirmSkipRow.style.display = forceConfirm ? 'none' : 'flex';
   if (eatConfirmSkipBox) eatConfirmSkipBox.checked = false;
 
-  // 2026/08/14 追加: 食べる前に「きょうのごはん残り回数」がひと目でわかるようにする
+  // 2026/08/14 追加: 食べる前に残り回数がひと目でわかるようにする
   checkDailyEatReset();
   const mealCountEl = document.getElementById('eat-confirm-meal-count');
   if (mealCountEl) {
     const remaining = Math.max(0, DAILY_EAT_LIMIT - dailyEatCount);
-    mealCountEl.textContent = `きょうのごはん: 残り ${remaining}/${DAILY_EAT_LIMIT}回`;
+    mealCountEl.textContent = `食事: 残り ${remaining}/${DAILY_EAT_LIMIT}回`;
   }
 
   eatConfirmPanelEl.style.display = 'block';
@@ -184,6 +222,10 @@ if (btnEatNo) {
 function performEat(index) {
   const fighter = box[index];
   if (!fighter) return;
+  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト') {
+    showToast('スイートポテトは 食べられない なかまだよ');
+    return;
+  }
 
   // 2026/08/02 追加: 食中毒に「当たったかどうか」とは無関係に、鮮度が落ちた個体を
   // 食べた瞬間は一律で不穏な前兆トーストを出す。結果が見えないまま少しドキドキさせるための演出で、
@@ -417,12 +459,68 @@ function isEmergencyFoodAvailableToday() {
 }
 
 /**
+ * ボックス内に「食べられる」仲間がいるかを判定する (2026/08/17 追加)。
+ * スイートポテトやタケオなど食べられない仲間のみの場合は false を返す。
+ */
+function hasEdibleMonsterInBox() {
+  if (typeof box === 'undefined' || !Array.isArray(box) || box.length === 0) return false;
+  return box.some(f => {
+    if (!f) return false;
+    if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
+    const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
+    return name !== 'スイートポテト' && name !== 'タケオ';
+  });
+}
+window.hasEdibleMonsterInBox = hasEdibleMonsterInBox;
+
+/**
+ * 胃袋が0で出発できないときの初心者向け案内メッセージを組み立てる (2026/08/17 追加)。
+ * プレイヤーの現在の所持状況(仲間/魚/釣り道具/コイン/非常食)に応じて最も適切な誘導を行う。
+ */
+function getStomachDepletedHelpMessage() {
+  // 1. ボックスに食べられる仲間がいる場合
+  if (hasEdibleMonsterInBox()) {
+    return '胃袋が空っぽ…「もちもの」の「れいぞうこ(ボックス)」から仲間を食べて回復しよう！';
+  }
+
+  // 2. 食べられる魚を持っている場合
+  const fishFood = Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0);
+  if (fishFood > 0) {
+    return '胃袋が空っぽ…「もちもの」の魚を食べて回復しよう！';
+  }
+
+  // 3. 釣り竿とエサがある場合
+  const rodTier = Number(typeof fishingRodTier !== 'undefined' ? fishingRodTier : 0);
+  const bait = Number(typeof baitCount !== 'undefined' ? baitCount : 0);
+  if (rodTier > 0 && bait > 0) {
+    return '胃袋が空っぽ…島の海岸で魚を釣って食べよう！';
+  }
+
+  // 4. どうぐ屋でエサが買える場合 (コインあり)
+  const currentCoins = Number(typeof coins !== 'undefined' ? coins : 0);
+  const shopStage = typeof STAGES !== 'undefined' ? STAGES.find(s => s.no === 2) : null;
+  const shopUnlocked = !shopStage || shopStage.unlocked;
+  if (shopUnlocked && currentCoins >= 10) {
+    return '胃袋が空っぽ…どうぐ屋で「えさ」を買って、魚を釣って食べよう！';
+  }
+
+  // 5. 非常食のクールダウン待ち時間
+  const lastAt = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
+  const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
+  const remainMs = Math.max(0, cooldown - (Date.now() - lastAt));
+  const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
+
+  return `胃袋が空っぽ…スイートポテトの非常食まであと約${remainMin}分待つか、クイズでコインを集めよう！`;
+}
+window.getStomachDepletedHelpMessage = getStomachDepletedHelpMessage;
+
+/**
  * 出発しようとしたが胃袋もボックスも空だった時に呼ぶ。
  * クールダウン(EMERGENCY_FOOD_COOLDOWN_MS)ごとに1回だけ、スイートポテトが非常食をくれて胃袋を回復する。
  * @returns {boolean} 非常食を渡した(=会話を表示した)ならtrue
  */
 function tryGrantEmergencyFood() {
-  if (box.length > 0) return false; // ボックスに食べられる子がいるなら対象外
+  if (hasEdibleMonsterInBox()) return false; // ボックスに食べられる子がいるなら対象外
   if (!isEmergencyFoodAvailableToday()) return false;
 
   localStorage.setItem('emergencyFoodLastAt', String(Date.now()));

@@ -68,6 +68,7 @@ function variantForMotion(motionType) {
     case 'spin': return 'wide';
     case 'bodyslam': return 'close';
     case 'jump': return 'medium';
+    case 'breath': return 'wide'; // 2026/08/16 追加: マロンライダーの「いがいがスパーク」(全体攻撃)向け
     case 'slash': case 'thrust': case 'clamp': case 'smash': return 'close';
     default: return 'default';
   }

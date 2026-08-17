@@ -84,7 +84,8 @@ function buildDaifukuGhostEvolved() {
 /** たい焼き忍者 (炎属性) */
 function buildTaiyakiNinja() {
   const g = new THREE.Group();
-  const batterMat = new THREE.MeshStandardMaterial({ color: 0xc98a3e, flatShading: true, roughness: 0.7 });
+  // こんがりきつね色のたい焼き生地マテリアル
+  const batterMat = new THREE.MeshStandardMaterial({ color: 0xd48b3b, roughness: 0.65, flatShading: true });
 
   // 魚型のボディ
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), batterMat);
@@ -94,7 +95,7 @@ function buildTaiyakiNinja() {
   g.add(body);
 
   // しっぽ (尾びれ)
-  const finMat = new THREE.MeshStandardMaterial({ color: 0xa8702e, flatShading: true });
+  const finMat = new THREE.MeshStandardMaterial({ color: 0xb56f26, roughness: 0.6, flatShading: true });
   const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.4, 4), finMat);
   tail.rotation.z = Math.PI / 2;
   tail.position.set(-0.8, 0.55, 0);
@@ -109,28 +110,35 @@ function buildTaiyakiNinja() {
   finTop.scale.set(1, 1, 0.3);
   g.add(finTop);
 
-  // 焼き目の縁
-  const edge = new THREE.Mesh(
-    new THREE.TorusGeometry(0.5, 0.05, 6, 20),
-    new THREE.MeshStandardMaterial({ color: 0x7a4a20, flatShading: true })
-  );
-  edge.position.set(0.05, 0.55, 0);
-  edge.scale.set(1.3, 0.85, 1);
-  g.add(edge);
-
-  // 忍者の鉢巻
-  const band = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.08, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, flatShading: true })
-  );
+  // 忍者の鉢巻 (結び目つき)
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x1f1f1f, roughness: 0.8 });
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.09, 0.05), bandMat);
   band.position.set(0.32, 0.66, 0.6);
   g.add(band);
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a0a });
+  // 鉢巻の結び目 (風になびくリボン)
+  const ribbon1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.03), bandMat);
+  ribbon1.position.set(0.1, 0.72, -0.45);
+  ribbon1.rotation.z = 0.6;
+  g.add(ribbon1);
+
+  // 背中に背負ったあんこ手裏剣
+  const shurikenMat = new THREE.MeshStandardMaterial({ color: 0x3d1d11, roughness: 0.3, metalness: 0.2 });
+  const shuriken = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.04), shurikenMat);
+  shuriken.position.set(-0.25, 0.82, -0.35);
+  shuriken.rotation.set(0.4, 0.3, 0.7);
+  g.add(shuriken);
+
+  // 鋭い眼光の目
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x221100 });
+  const eyeHlMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.13, 0.13].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), eyeMat);
     eye.position.set(ex + 0.32, 0.55, 0.66);
     g.add(eye);
+    const hl = new THREE.Mesh(new THREE.CircleGeometry(0.015, 6), eyeHlMat);
+    hl.position.set(ex + 0.33, 0.56, 0.71);
+    g.add(hl);
   });
 
   return g;
@@ -138,16 +146,40 @@ function buildTaiyakiNinja() {
 
 function buildTaiyakiNinjaEvolved() {
   const g = buildTaiyakiNinja();
-  addAuraRing(g, 0xff5522, 0.02, 0.85);
-  // 二尾化(特上の証)
+  g.scale.set(1.2, 1.2, 1.2);
+
+  // 特上の金文字ハチマキ
+  const goldBandMat = new THREE.MeshStandardMaterial({ color: 0xe5a823, metalness: 0.6, roughness: 0.3 });
+  const goldPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.03), goldBandMat);
+  goldPlaque.position.set(0.32, 0.66, 0.64);
+  g.add(goldPlaque);
+
+  // 背中の二刀流 (黒漆鞘の忍者刀)
+  const scabbardMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.4, roughness: 0.4 });
+  const hiltMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.2 });
+  [-0.12, 0.12].forEach((offset, idx) => {
+    const sword = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 6), scabbardMat);
+    sword.position.set(-0.25 + offset, 0.75, -0.38);
+    sword.rotation.z = (idx === 0 ? 0.7 : -0.7);
+    g.add(sword);
+
+    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 6), hiltMat);
+    hilt.position.set(-0.25 + offset * 2.2, 0.95, -0.38);
+    hilt.rotation.z = (idx === 0 ? 0.7 : -0.7);
+    g.add(hilt);
+  });
+
+  // 二尾化 (特上の証)
   const tail2 = new THREE.Mesh(
-    new THREE.ConeGeometry(0.22, 0.3, 4),
-    new THREE.MeshStandardMaterial({ color: 0xa8702e, flatShading: true })
+    new THREE.ConeGeometry(0.24, 0.32, 4),
+    new THREE.MeshStandardMaterial({ color: 0xc87d2a, flatShading: true })
   );
   tail2.rotation.z = Math.PI / 2;
-  tail2.position.set(-0.85, 0.7, 0.18);
+  tail2.position.set(-0.85, 0.72, 0.18);
   tail2.scale.set(1, 1, 0.35);
   g.add(tail2);
+
+  addAuraRing(g, 0xff6622, 0.025, 0.9);
   return g;
 }
 

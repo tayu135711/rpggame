@@ -302,6 +302,100 @@ function spawnSkillChargeEffect(model, element) {
   })();
 }
 
+/** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。 */
+function triggerSupportSkillMotion(mesh, role = 'buff') {
+  if (!mesh) return;
+  const start = performance.now();
+  const baseY = mesh.position.y;
+  const baseRot = mesh.rotation.z;
+  const duration = role === 'revive' ? 1150 : 900;
+  (function animateSupport() {
+    const t = Math.min(1, (performance.now() - start) / duration);
+    const wave = Math.sin(t * Math.PI);
+    if (role === 'buff') {
+      // 応援: 体を弾ませ、左右に旗を振るように揺れる
+      mesh.position.y = baseY + wave * 0.16;
+      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.12 * wave;
+    } else if (role === 'heal') {
+      // 回復: ゆっくり浮き上がる
+      mesh.position.y = baseY + wave * 0.24;
+      mesh.rotation.y += 0.035;
+    } else if (role === 'revive') {
+      // 復活: 一度沈み、光を受けて大きく立ち上がる
+      mesh.position.y = baseY - Math.sin(t * Math.PI) * 0.08 + wave * 0.12;
+      mesh.rotation.y += 0.045;
+    } else {
+      // 弱体化: 身を引いてから前へ押し出す不穏な揺れ
+      mesh.position.y = baseY + Math.sin(t * Math.PI * 2) * 0.06;
+      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 3) * 0.1;
+    }
+    if (t >= 1) {
+      mesh.position.y = baseY;
+      mesh.rotation.z = baseRot;
+      return;
+    }
+    requestAnimationFrame(animateSupport);
+  })();
+}
+
+/** 支援技の役割を視覚的に分けるリング演出。 */
+function spawnSupportSkillEffect(mesh, element, role = 'buff') {
+  if (!mesh || !battleScene) return;
+  const colors = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df };
+  const color = colors[role] || ELEMENT_EFFECT_COLORS[element] || 0xffffff;
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(role === 'revive' ? 0.42 : 0.34, 0.035, 8, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 })
+  );
+  ring.rotation.x = Math.PI / 2;
+  group.add(ring);
+  group.position.copy(mesh.position);
+  group.position.y += 0.2;
+  battleScene.add(group);
+  const start = performance.now();
+  (function animateSupportEffect() {
+    const t = Math.min(1, (performance.now() - start) / 900);
+    ring.rotation.z += role === 'debuff' ? -0.08 : 0.08;
+    group.scale.setScalar(0.7 + t * 1.5);
+    ring.material.opacity = 0.8 * (1 - t);
+    if (t >= 1) { try { battleScene.remove(group); disposeModel(group); } catch (e) {} ; return; }
+    requestAnimationFrame(animateSupportEffect);
+  })();
+}
+
+/** ステージ13限定。スイートポテトの応援を花びらと光の輪で強調する。 */
+function triggerSweetPotatoCheerEffect(mesh) {
+  if (!mesh || !battleScene) return;
+  const group = new THREE.Group();
+  const petals = [];
+  for (let i = 0; i < 8; i++) {
+    const petal = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 8, 6),
+      new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffd36e : 0xff9fca, transparent: true, opacity: 0.95 })
+    );
+    const angle = i / 8 * Math.PI * 2;
+    petal.position.set(Math.cos(angle) * 0.45, 0.3 + (i % 2) * 0.12, Math.sin(angle) * 0.45);
+    group.add(petal);
+    petals.push({ petal, angle });
+  }
+  group.position.copy(mesh.position);
+  battleScene.add(group);
+  const start = performance.now();
+  (function animateCheer() {
+    const t = Math.min(1, (performance.now() - start) / 1200);
+    petals.forEach(({ petal, angle }) => {
+      const r = 0.45 + t * 1.35;
+      petal.position.x = Math.cos(angle + t * 3) * r;
+      petal.position.z = Math.sin(angle + t * 3) * r;
+      petal.position.y = 0.3 + t * 0.9 + Math.sin(t * Math.PI + angle) * 0.12;
+      petal.material.opacity = 0.95 * (1 - t);
+    });
+    if (t >= 1) { try { battleScene.remove(group); disposeModel(group); } catch (e) {} return; }
+    requestAnimationFrame(animateCheer);
+  })();
+}
+
 /* ---------------------------------------------------------
    演出: 入場ズームイン (バトル開始時に敵が飛び込んでくる演出)
 --------------------------------------------------------- */
@@ -320,15 +414,63 @@ function triggerEnemyEnterAnimation() {
 /* ---------------------------------------------------------
    アタックモーション
 --------------------------------------------------------- */
+// 2026/08/14 追加: ボス専用武器モーション(slash/thrust/clamp/smash)の尺。
+// 武器プロップ側(spawnUltimateWeaponFX)のduration(1500ms)と合わせている
+const WEAPON_MOTION_DURATIONS = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600 };
+// 2026/08/16 追加: 「近接攻撃のとき、敵がもっと味方に歩いてきてから攻撃を
+// 出すようにしてほしい」との要望を受け、通常攻撃(type:'normal')に限り
+// 敵の場合だけ尺を伸ばす(歩いて近づく間を確保するため)。味方の通常攻撃・
+// それ以外のモーション種別(bodyslam/spin/jump/武器技)は従来どおり。
+const ENEMY_NORMAL_MOTION_DURATION = 1650;
+
+/**
+ * モーション種別(と攻撃者が敵かどうか)から、実際のアニメ尺(ms)を返す。
+ * 2026/08/16 修正(たくあんたく報告): 以前はtriggerAttackMotion内にだけ
+ * この計算式があり、呼び出し側(performEnemyAction)は種別ごとの実尺を
+ * 知らないまま「だいたいこのくらい」の固定値でwaitしていたため、特に
+ * enemyNormalDuration延長後は「アニメがまだ終わっていないのに次の行動が
+ * 始まってしまう」ズレが目立っていた。ここに一本化して両側から参照する。
+ */
+function getAttackMotionDuration(type, isEnemyAttacker) {
+  if (type === 'bodyslam') return 1800;
+  if (type === 'spin')     return 1450;
+  if (type === 'jump')     return 1350;
+  if (type === 'breath')   return 1900; // 2026/08/16 追加: マロンライダーの「いがいがスパーク」。しゃがみ→溜め→吐息の分、少し長め
+  if (WEAPON_MOTION_DURATIONS[type]) return WEAPON_MOTION_DURATIONS[type];
+  if ((type === 'normal' || type === undefined) && isEnemyAttacker) return ENEMY_NORMAL_MOTION_DURATION;
+  return 1150;
+}
+window.getAttackMotionDuration = getAttackMotionDuration;
+
+// 2026/08/16 追加(たくあんたく報告): 「モーション発火直後に即ダメージが乗ってしまい、
+// 見た目上はまだ歩いている/踏み込む前なのに数値だけ先に出る」問題への対応。
+// 各モーションの「当たった」瞬間にあたる進行割合(duration に対する比率)をここにまとめておき、
+// 呼び出し側(performEnemyAction)は「この割合ぶんだけwaitしてからダメージ適用」に使う。
+// 数値は各モーションの実装(updateAttackMotions)内で、踏み込みが最も深くなる/衝撃波が
+// 出るタイミングに合わせた目安。
+const ATTACK_MOTION_STRIKE_RATIOS = {
+  normal_enemy: 0.72, // 敵の「歩いて近づく→踏み込む」版のreleaseEndに合わせる
+  normal_ally:  0.55, // 味方(の従来どおりの溜め→突進)版のreleaseEndに合わせる
+  thrust: 0.5, slash: 0.5, smash: 0.5, clamp: 0.55,
+  bodyslam: 0.65, // 着地の衝撃波(shockwaveTriggered)のタイミングに近い値
+  spin: 0.6, wobble: 0.625, roll: 0.6,
+  jump: 0.85, // 着地の瞬間(shockwaveTriggered)が一番遅いモーション
+  breath: 0.42, // 2026/08/16 追加: しゃがみ→頭をもたげて吐息を放つ瞬間(breathFireStart)に合わせる
+};
+function getAttackMotionStrikeDelay(type, isEnemyAttacker) {
+  const duration = getAttackMotionDuration(type, isEnemyAttacker);
+  const key = (type === 'normal' || type === undefined)
+    ? (isEnemyAttacker ? 'normal_enemy' : 'normal_ally')
+    : type;
+  const ratio = ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5;
+  return Math.round(duration * ratio);
+}
+window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
+
 function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
   if (!mesh) return;
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
-  // 2026/08/14 追加: ボス専用武器モーション(slash/thrust/clamp/smash)の尺。
-  // 武器プロップ側(spawnUltimateWeaponFX)のduration(1500ms)と合わせている
-  const WEAPON_MOTION_DURATIONS = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600 };
-  const duration = type === 'bodyslam' ? 1800 : type === 'spin' ? 1450 : type === 'jump' ? 1350
-    : WEAPON_MOTION_DURATIONS[type] || 1150;
 
   // 2026/08/06 追加: 「敵が攻撃してくるときにもっと近づける」との要望を受け、
   // 敵モデルが攻撃する時だけ踏み込み距離を大きくする。
@@ -336,6 +478,8 @@ function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
   // ここで dir を伸ばすだけで全モーション共通で「敵がより深く踏み込む」ようになる。
   const isEnemyAttacker = (typeof enemyBattleModels !== 'undefined') && enemyBattleModels.includes(mesh);
   const atkDir = isEnemyAttacker ? { x: dir.x * 1.45, z: dir.z * 1.45 } : dir;
+
+  const duration = getAttackMotionDuration(type, isEnemyAttacker);
 
   mesh.userData.atkAnim = {
     start:    performance.now(),
@@ -346,6 +490,7 @@ function triggerAttackMotion(mesh, dir, type = 'normal', meta = {}) {
     baseZ: bz,
     baseY: mesh.position.y,
     meta: meta || {},
+    isEnemy: isEnemyAttacker, // 2026/08/16 追加: updateAttackMotions側で歩み寄りモーションの分岐に使う
   };
 
   // モーションに合わせてカメラバリアントを変更（演出用）
@@ -372,6 +517,10 @@ const ULTIMATE_WEAPON_CONFIGS = {
   breadclub:    { style: 'smash',  color: 0xd8a860 },
   goldscissors: { style: 'clamp',  color: 0xe8c840 },
   paddle:       { style: 'smash',  color: 0xf0ead8 },
+  scepter:      { style: 'smash',  color: 0xffe680 },
+  towershield:  { style: 'thrust', color: 0x4a3868 },
+  dualspear:    { style: 'thrust', color: 0x8ac0e8 },
+  naginata:     { style: 'slash',  color: 0x6fae3f },
 };
 
 /** style:'slash'/'thrust'/'smash' 用の一体型武器メッシュを組み立てる */
@@ -469,6 +618,70 @@ function buildUltimateWeaponMesh(weaponKey, color) {
     head.scale.set(1, 1.15, 0.35);
     head.position.y = 0.62;
     g.add(head);
+  } else if (weaponKey === 'scepter') {
+    // ホールケーキ王(ステージ1ボス)専用: 王冠ろうそく型の王笏。
+    // 金色の柄+クリーム色の球体クッションの上に、光る「ろうそくの炎」を模した
+    // クリスタルを立てる。styleは'smash'(振りかぶって叩きつける)なので
+    // triggerAttackMotion側のsmashモーションに合わせて縦向きに構える形状にする。
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.5, 8), mat(0xd8a838, { metalness: 0.75, roughness: 0.25 }));
+    handle.position.y = 0.25;
+    g.add(handle);
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 6, 12), mat(0xffe066, { metalness: 0.8, roughness: 0.2 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.12 + i * 0.14;
+      g.add(ring);
+    }
+    const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), mat(0xfff2cc, { roughness: 0.65, metalness: 0 }));
+    cushion.scale.set(1, 0.7, 1);
+    cushion.position.y = 0.54;
+    g.add(cushion);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.26, 6), glowMat(color));
+    flame.position.y = 0.78;
+    g.add(flame);
+    const aura = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4 }));
+    aura.position.y = 0.76;
+    g.add(aura);
+  } else if (weaponKey === 'towershield') {
+    // カニ衛兵隊長・壱専用: 大盾を構えたまま突進する「シールドプレス」。
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 6), mat(color, { roughness: 0.5, metalness: 0.3 }));
+    body.rotation.x = Math.PI / 2;
+    body.position.y = 0.4;
+    g.add(body);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 6, 6), mat(0x8a7a3a, { metalness: 0.6, roughness: 0.3 }));
+    rim.position.y = 0.4;
+    g.add(rim);
+    const boss = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.12, 6), mat(0xc8b858, { metalness: 0.65, roughness: 0.25 }));
+    boss.rotation.x = -Math.PI / 2;
+    boss.position.set(0, 0.4, 0.05);
+    g.add(boss);
+  } else if (weaponKey === 'dualspear') {
+    // カニ衛兵隊長・弐専用: 二本の槍をそろえて突き出す「ダブルスピア」。
+    [-1, 1].forEach(side => {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.6, 6), mat(0x8a5a30, { roughness: 0.7, metalness: 0.05 }));
+      shaft.rotation.x = Math.PI / 2;
+      shaft.position.set(side * 0.12, 0.4, 0.1);
+      g.add(shaft);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.24, 6), mat(color, { metalness: 0.6, roughness: 0.25 }));
+      tip.rotation.x = -Math.PI / 2;
+      tip.position.set(side * 0.12, 0.4, 0.42);
+      g.add(tip);
+    });
+  } else if (weaponKey === 'naginata') {
+    // カニ衛兵隊長・参専用: 大薙刀を振りかぶる「ぐんきしんげき」。
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.7, 8), mat(0x4a3520, { roughness: 0.7, metalness: 0.05 }));
+    shaft.position.y = 0.35;
+    g.add(shaft);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.03), mat(color, { metalness: 0.5, roughness: 0.3 }));
+    blade.position.set(0, 0.7, 0.06);
+    blade.rotation.z = -0.25;
+    blade.rotation.x = 0.35;
+    g.add(blade);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 5), mat(color, { metalness: 0.5, roughness: 0.3 }));
+    tip.position.set(0, 0.98, 0.16);
+    tip.rotation.x = 0.35;
+    g.add(tip);
   } else {
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.1), mat(color));
     box.position.y = 0.3;
@@ -624,6 +837,102 @@ function spawnUltimateWeaponFX(mesh, weaponKey, dir) {
         right.rotation.z = -0.05 - tp * 0.3;
         group.scale.set(1 - tp * 0.4, 1 - tp * 0.4, 1 - tp * 0.4);
       }
+    }
+
+    if (t >= 1) {
+      try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
+      return;
+    }
+    requestAnimationFrame(animate);
+  })();
+}
+
+/**
+ * ボス必殺技: 口から放つ光線(ブレス)攻撃の演出。2026/08/16 追加(マロンライダー用)。
+ * spawnUltimateWeaponFX(武器を召喚して振るう)とは別系統で、代わりに「溜め→発射→減衰」の
+ * 光の柱をボスの口元からパーティ全体へ向けて伸ばす。triggerAttackMotion側の'breath'モーション
+ * (しゃがむ→頭をもたげる)と並行して呼び出す想定(呼び出し側はbattle-ui.js)。
+ * @param {THREE.Object3D} mesh - ブレスを放つボスの3Dモデル
+ * @param {string} element - 属性(ELEMENT_EFFECT_COLORSのキー。ビームの色に使う)
+ * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
+ */
+function spawnBreathBeamFX(mesh, element, dir) {
+  if (!mesh) return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
+
+  const muzzleX = (mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x) + (dir.x || 0) * 0.5;
+  const muzzleZ = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z) + (dir.z || 0) * 0.7;
+  const muzzleY = 1.05;
+  // パーティ全体 / 敵全体のどちらを薙ぎ払うかは dir の向きで判定する
+  // (2026/08/16 修正: 仲間になったマロンライダーが使う場合はdir.z<0=敵側を狙うため、
+  //  味方陣形の座標に固定していると敵と反対方向に発射されてしまっていた)
+  const aimingAtAllies = (dir.z || 0) > 0;
+  const targetX = 0, targetZ = aimingAtAllies ? 1.4 : -2.4, targetY = aimingAtAllies ? 0.65 : 0.75;
+  const dx = targetX - muzzleX, dz = targetZ - muzzleZ, dy = targetY - muzzleY;
+  const fullLen = Math.max(0.5, Math.hypot(dx, dz, dy));
+  const dirNorm = { x: dx / fullLen, y: dy / fullLen, z: dz / fullLen };
+
+  const group = new THREE.Group();
+  group.position.set(muzzleX, muzzleY, muzzleZ);
+  // ビームをdirNorm方向へ向ける(デフォルトで+Y軸方向のジオメトリを、目的の向きへ回転させる)
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const targetVec = new THREE.Vector3(dirNorm.x, dirNorm.y, dirNorm.z);
+  group.quaternion.setFromUnitVectors(upAxis, targetVec);
+  battleScene.add(group);
+
+  // 発射口できらめく、溜めの光球
+  const chargeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+  const charge = new THREE.Mesh(new THREE.SphereGeometry(0.001, 10, 8), chargeMat);
+  group.add(charge);
+
+  // ビーム本体(芯の白light + 属性色の外側)。CylinderGeometryは中心軸がY方向なので、
+  // 上のquaternion設定でそのままdirNorm方向を向く。長さ方向は最初0にしておき、発射時にY方向へ伸ばす。
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 1, 10, 1, true), coreMat);
+  core.position.y = 0.5; // 生成後にscale.yで実長を制御するため、原点(発射口)を基準に配置
+  core.scale.y = 0.0001;
+  group.add(core);
+
+  const outerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.55, 1, 12, 1, true), outerMat);
+  outer.position.y = 0.5;
+  outer.scale.y = 0.0001;
+  group.add(outer);
+
+  const duration = 1500;
+  const start = performance.now();
+  let firedShake = false;
+  (function animate() {
+    const t = Math.min(1, (performance.now() - start) / duration);
+    const chargeEnd = 0.35, fireEnd = 0.72;
+
+    if (t < chargeEnd) {
+      const tp = t / chargeEnd;
+      const s = 0.05 + tp * 0.16;
+      charge.scale.set(s, s, s);
+      charge.material.opacity = 0.5 + tp * 0.5;
+    } else if (t < fireEnd) {
+      const tp = (t - chargeEnd) / (fireEnd - chargeEnd);
+      const grow = Math.min(1, tp * 1.8); // 伸びる動作自体は前半で終わらせ、後半は全長を維持
+      charge.scale.set(0.2, 0.2, 0.2);
+      charge.material.opacity = 1 - tp * 0.6;
+      core.scale.y = Math.max(0.0001, grow * fullLen);
+      outer.scale.y = Math.max(0.0001, grow * fullLen);
+      const wobble = 1 + Math.sin(performance.now() * 0.045) * 0.12;
+      core.scale.x = core.scale.z = wobble;
+      outer.scale.x = outer.scale.z = 0.9 + Math.sin(performance.now() * 0.03) * 0.15;
+      if (grow > 0.5 && !firedShake) {
+        firedShake = true;
+        triggerCameraShake(0.24);
+        triggerBattleFlash('#f5ffe8', 0.5);
+      }
+    } else {
+      const tp = (t - fireEnd) / (1 - fireEnd);
+      charge.scale.set(0, 0, 0);
+      core.material.opacity   = Math.max(0, 0.95 - tp * 1.1);
+      outer.material.opacity  = Math.max(0, 0.45 - tp * 0.5);
+      core.scale.y = fullLen;
+      outer.scale.y = fullLen;
     }
 
     if (t >= 1) {
@@ -901,6 +1210,51 @@ function updateAttackMotions() {
           delete mesh.userData.atkAnim;
         }
 
+      } else if (a.type === 'breath') {
+        // 2026/08/16 追加: マロンライダー(ステージ12ボス)の必殺技「いがいがスパーク」。
+        // 「しゃがんで溜める→頭をもたげて 吐息(ビーム)を放つ→ゆっくり収まる」の3段階。
+        // 実際のビームFX(spawnBreathBeamFX)は呼び出し側(battle-ui.js)が別途、
+        // このモーションのstrike比率(ATTACK_MOTION_STRIKE_RATIOS.breath)に合わせて発火させる。
+        const crouchEnd = 0.3;
+        const rearEnd    = 0.78;
+        if (t < crouchEnd) {
+          const tp = t / crouchEnd;
+          const s = baseScale * (1 - tp * 0.1);
+          mesh.scale.set(s * 1.06, s * 0.82, s * 1.06); // 低く身構える
+          mesh.rotation.x = -tp * 0.12; // わずかに前かがみ
+          mesh.position.x = a.baseX;
+          mesh.position.z = a.baseZ;
+          mesh.position.y = 0;
+        } else if (t < rearEnd) {
+          const tp = (t - crouchEnd) / (rearEnd - crouchEnd);
+          const rise = Math.sin(Math.min(1, tp * 1.6) * Math.PI * 0.5); // 素早く立ち上がり、その後は高い姿勢を保持
+          mesh.position.y = rise * 0.32;
+          mesh.position.z = a.baseZ + a.dir.z * rise * 0.35;
+          mesh.position.x = a.baseX + a.dir.x * rise * 0.35;
+          mesh.rotation.x = -0.12 + rise * 0.22; // 頭をもたげる(吐息を放つ姿勢)
+          const s = baseScale * (0.9 + rise * 0.14);
+          mesh.scale.set(s * 1.1, s * (1.02 + rise * 0.08), s * 1.1); // 胸を張って少し伸び上がる
+          if (tp > 0.05 && !a.shockwaveTriggered) {
+            a.shockwaveTriggered = true;
+            triggerCameraShake(0.22);
+            triggerBattleFlash('#eaffe0', 0.4);
+          }
+        } else {
+          const tp = (t - rearEnd) / (1 - rearEnd);
+          mesh.position.y = (1 - tp) * 0.32;
+          mesh.position.z = a.baseZ + a.dir.z * (1 - tp) * 0.35;
+          mesh.position.x = a.baseX + a.dir.x * (1 - tp) * 0.35;
+          mesh.rotation.x = -0.12 + (1 - tp) * 0.22;
+          const s = baseScale * (0.9 + (1 - tp) * 0.14 + tp * 0.1);
+          mesh.scale.set(s * (1.1 - tp * 0.1), s * (1.02 + (1 - tp) * 0.08), s * (1.1 - tp * 0.1));
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0;
+          delete mesh.userData.atkAnim;
+        }
+
       } else if (a.type === 'wobble') {
         const windupEnd = 0.25;
         if (t < windupEnd) {
@@ -950,29 +1304,58 @@ function updateAttackMotions() {
         // (2026/07/27 修正: 以前は単調な往復の突進(sinカーブ1本)だけで、
         //  「前に出て突進してるだけ」に見えがちだったため、技を繰り出している
         //  感じが出るよう、溜めと加速感のあるリリースを追加した)
-        const windupEnd  = 0.28;
-        const releaseEnd = 0.55;
+        // 2026/08/16 修正: 「敵の近接攻撃が、もっと味方まで歩いてきてから
+        // 繰り出すようにしてほしい」との要望を受け、敵が攻撃するときだけ
+        // 「溜め」だった最初の区間を「歩いて近づく」区間に置き換えた
+        // (durationもtriggerAttackMotion側でenemyNormalDuration=1650msに延長済み)。
+        // 味方の通常攻撃(isEnemy:false)は従来どおりの「軽く後ろに溜める」動き。
+        const windupEnd  = a.isEnemy ? 0.5 : 0.28;
+        const releaseEnd = a.isEnemy ? 0.72 : 0.55;
         if (t < windupEnd) {
-          const tp   = t / windupEnd;
-          const pull = Math.sin(tp * Math.PI * 0.5) * 0.18; // ほんの少し後ろに溜める
-          mesh.position.x = a.baseX - a.dir.x * pull;
-          mesh.position.z = a.baseZ - a.dir.z * pull;
-          const s = baseScale * (1 - tp * 0.06); // わずかに縮んで「溜め」を表現
-          mesh.scale.set(s, s, s);
-          mesh.rotation.x = -tp * 0.12;
+          const tp = t / windupEnd;
+          if (a.isEnemy) {
+            // 歩いて近づく: 距離の大半(0→0.62)をここで詰める。
+            // sin波の上下動+左右のわずかな揺れで、一歩ずつ踏み出しているように見せる。
+            const eased = 1 - Math.pow(1 - tp, 2); // だんだん加速しながら近づく
+            const approach = eased * 0.62;
+            mesh.position.x = a.baseX + a.dir.x * approach;
+            mesh.position.z = a.baseZ + a.dir.z * approach;
+            const stepBob = Math.abs(Math.sin(tp * Math.PI * 3.5)) * 0.05; // 足取りの上下動
+            mesh.position.y = stepBob;
+            const s = baseScale * (1 + Math.sin(tp * Math.PI * 3.5) * 0.02); // 一歩ごとの軽い伸縮
+            mesh.scale.set(s, s, s);
+            mesh.rotation.x = 0;
+            // 腕の振りかぶりは、歩み寄りの終盤(直前)にまとめて行う
+            if (mesh.userData.armL && tp > 0.7) {
+              const swingTp = (tp - 0.7) / 0.3;
+              mesh.userData.armR.rotation.x = -swingTp * 0.5;
+              mesh.userData.armL.rotation.x = -swingTp * 0.25;
+            }
+          } else {
+            const pull = Math.sin(tp * Math.PI * 0.5) * 0.18; // ほんの少し後ろに溜める
+            mesh.position.x = a.baseX - a.dir.x * pull;
+            mesh.position.z = a.baseZ - a.dir.z * pull;
+            const s = baseScale * (1 - tp * 0.06); // わずかに縮んで「溜め」を表現
+            mesh.scale.set(s, s, s);
+            mesh.rotation.x = -tp * 0.12;
+          }
         } else if (t < releaseEnd) {
           const tp    = (t - windupEnd) / (releaseEnd - windupEnd);
           const eased = 1 - Math.pow(1 - tp, 2); // 一気に加速して繰り出す
-          const lunge = -0.18 + eased * 0.98;
+          const lungeFrom = a.isEnemy ? 0.62 : -0.18; // 歩み寄り済みの位置(0.62)から一気に踏み込む
+          const lungeTo   = a.isEnemy ? 1.05 : 0.80;
+          const lunge = lungeFrom + eased * (lungeTo - lungeFrom);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.y = a.isEnemy ? Math.max(0, (1 - eased)) * 0.02 : 0;
           const s = baseScale * (0.94 + eased * 0.22); // 繰り出す瞬間に少し膨らむ
           mesh.scale.set(s, s, s);
           mesh.rotation.x = -0.12 + eased * 0.22;
         } else {
           const tp        = (t - releaseEnd) / (1 - releaseEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
-          const lunge      = 0.8 * (1 - easedBack);
+          const peak       = a.isEnemy ? 1.05 : 0.8; // 直前の踏み込みピークと合わせる(不連続な「ワープ」を防ぐ)
+          const lunge      = peak * (1 - easedBack);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           const s = baseScale * (1.16 - easedBack * 0.16);

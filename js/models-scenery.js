@@ -85,6 +85,111 @@ function buildBerryBushProp(leafHex = 0x3a7a34, berryHex = 0xe85a5a) {
   return g;
 }
 
+/**
+ * 倒木(横倒しの丸太+苔のパッチ)。2026/08/16 追加。
+ * 「森に生きてきた時間の長さ」を感じさせる低い横方向のシルエットで、
+ * 縦に伸びる木だけだと単調になりがちな地面付近を埋めるための小道具。
+ * 当たり判定なし・低ポリで、不気味な森(ステージ12)向けに苔色を初期値にしている。
+ */
+function buildFallenLogProp(barkHex = 0x3a2c1e, mossHex = 0x3a5a34) {
+  const g = new THREE.Group();
+  const barkMat = new THREE.MeshStandardMaterial({ color: barkHex, flatShading: true, roughness: 1 });
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.8, 7), barkMat);
+  log.rotation.z = Math.PI / 2;
+  log.position.y = 0.22;
+  log.castShadow = true;
+  g.add(log);
+  // 木口(切り株の断面のような年輪の色)
+  const endMat = new THREE.MeshStandardMaterial({ color: 0x5a4530, flatShading: true, roughness: 0.9 });
+  const end = new THREE.Mesh(new THREE.CircleGeometry(0.22, 7), endMat);
+  end.rotation.y = Math.PI / 2;
+  end.position.set(-0.9, 0.22, 0);
+  g.add(end);
+  // 苔のパッチ(上面にいくつか貼り付けて、朽ちた古さを出す)
+  const mossMat = new THREE.MeshStandardMaterial({ color: mossHex, flatShading: true, roughness: 1 });
+  for (let i = 0; i < 3; i++) {
+    const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14 + Math.random() * 0.06, 0), mossMat);
+    moss.scale.y = 0.4;
+    moss.position.set(-0.5 + i * 0.55, 0.34, (i % 2 === 0 ? 0.1 : -0.08));
+    g.add(moss);
+  }
+  return g;
+}
+
+/**
+ * 発光きのこの群生。2026/08/16 追加。
+ * 「不気味だけど幻想的」な森の足元を演出する小道具。傘の裏に自己発光の
+ * MeshStandardMaterial(emissive)を使い、暗い森でもぼんやり自ら光って見える。
+ */
+function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
+  const g = new THREE.Group();
+  const stemMat = new THREE.MeshStandardMaterial({ color: stemHex, flatShading: true, roughness: 0.8 });
+  const capMat  = new THREE.MeshStandardMaterial({
+    color: capHex, flatShading: true, roughness: 0.6,
+    emissive: new THREE.Color(capHex), emissiveIntensity: 0.9,
+  });
+  const count = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const s = 0.5 + Math.random() * 0.6;
+    const mush = new THREE.Group();
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.045 * s, 0.22 * s, 6), stemMat);
+    stem.position.y = 0.11 * s;
+    mush.add(stem);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1 * s, 7, 5, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+    cap.position.y = 0.22 * s;
+    mush.add(cap);
+    const angle = Math.random() * Math.PI * 2, dist = Math.random() * 0.18;
+    mush.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+    g.add(mush);
+  }
+  // ほんのり地面を照らす、控えめな点光源(密集させすぎるとFPS負荷になるため呼び出し側で間引くこと)
+  const glow = new THREE.PointLight(capHex, 0.5, 2.2);
+  glow.position.y = 0.2;
+  g.add(glow);
+  return g;
+}
+
+/**
+ * 人魂・鬼火(ふわふわ浮遊する小さな光の玉)。2026/08/16 追加。
+ * updateWillOWisps()で毎フレーム呼び出すことで、上下にゆっくり漂う+明滅させる。
+ * 「木々のすきまから、なにかの視線を感じる」という導入セリフの視覚的な裏付けとして使う。
+ */
+function buildWillOWispProp(colorHex = 0x9fe8c8) {
+  const g = new THREE.Group();
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  const c = new THREE.Color(colorHex);
+  const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
+  grad.addColorStop(0, `rgba(${rgb},0.95)`);
+  grad.addColorStop(0.4, `rgba(${rgb},0.5)`);
+  grad.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sprite.scale.set(0.55, 0.55, 1);
+  g.add(sprite);
+  const light = new THREE.PointLight(colorHex, 0.7, 3.2);
+  g.add(light);
+  g.userData.wispBaseY = 0;
+  g.userData.wispPhase = Math.random() * Math.PI * 2;
+  g.userData.wispSpeed = 0.6 + Math.random() * 0.4;
+  return g;
+}
+
+/** 毎フレーム呼び出し、buildWillOWispProp()で作った人魂を上下にふわふわ漂わせる */
+function updateWillOWisps(wisps, dt) {
+  const t = performance.now() * 0.001;
+  wisps.forEach(w => {
+    const ph = w.userData.wispPhase, sp = w.userData.wispSpeed;
+    w.position.y = w.userData.wispBaseY + 0.9 + Math.sin(t * sp + ph) * 0.25;
+    w.position.x += Math.sin(t * sp * 0.5 + ph) * 0.002;
+    if (w.children[1]) w.children[1].intensity = 0.5 + Math.sin(t * sp * 2 + ph) * 0.25;
+  });
+}
+
 /* =========================================================
    しま広場 用シーナリー (2026/07/25 追加)
    ガチャ/パーティ機能の建物・噴水・街灯・ベンチなど、

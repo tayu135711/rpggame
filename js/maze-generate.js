@@ -393,12 +393,38 @@ function spawnChest(x, z, isGolden = false, id = null) {
   mesh.add(marker);
   // 宝笱自体に少し左右えている感じを出す
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
-  chests.push({ mesh, opened: false, isGolden, id });
+  chests.push({ mesh, opened: false, isGolden, id, isMimic: false });
+}
+
+function spawnMimicChest(x, z, id = null) {
+  if (id && openedChestIds.has(id)) return;
+  const mesh = buildChest();
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = (Math.random() - 0.5) * 0.4;
+  scene.add(mesh);
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
+  marker.position.y = 1.8;
+  mesh.add(marker);
+  chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true });
 }
 
 function openChest(chest) {
   if (chest.opened) return;
   chest.opened = true;
+  if (chest.isMimic) {
+    if (chest.id) {
+      openedChestIds.add(chest.id);
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+    if (typeof SFX !== 'undefined' && SFX.hitBig) SFX.hitBig();
+    showToast('ギギギ……その宝箱、動いた！？ ミミックだ！');
+    if (typeof triggerChestOpenAnimation === 'function') triggerChestOpenAnimation(chest);
+    setTimeout(() => {
+      scene.remove(chest.mesh);
+      if (typeof spawnMimic === 'function') spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
+    }, 420);
+    return;
+  }
   if (typeof SFX !== 'undefined') SFX.chest();
   if (typeof triggerChestOpenAnimation === 'function') triggerChestOpenAnimation(chest);
   // 2026/07/25 追加: idを持つ宝箱は開封済みとして記録し、二度と出現しないようにする
@@ -462,6 +488,23 @@ function openChest(chest) {
       }
     }
   }, 550);
+}
+
+function spawnMimic(x, z) {
+  const mimicType = {
+    name: 'ミミック', color: 0x5d3828, build: buildStage12Mimic,
+    baseHp: 210, atk: 32, catchMod: 0, element: 'dark', uncatchable: true,
+    fleeResistance: 1, moveName: 'かみつき',
+    skillProfile: { role: 'attack', name: 'かみつき', dmgMult: 1.25, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '宝箱の口でかみつく' },
+  };
+  const mesh = mimicType.build();
+  mesh.scale.set(1.25, 1.25, 1.25);
+  mesh.position.set(x, 0, z);
+  scene.add(mesh);
+  const marker = buildEnemyAlertMarker(true);
+  marker.visible = true;
+  mesh.add(marker);
+  enemies.push({ mesh, type: mimicType, hp: mimicType.baseHp, maxHp: mimicType.baseHp, alive: true, isGuardBoss: true, isMimic: true, wasChasing: false, visionRange: 8.5, visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z), wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85, displayLevel: rollDisplayLevelForStage(currentStageNo, false) });
 }
 
 /* ---------------------------------------------------------
@@ -1201,6 +1244,7 @@ function spawnBoss(x, z, enemyTypeIdx = 1) {
   scene.add(mesh);
 
   const marker = buildEnemyAlertMarker(true);
+  marker.visible = true;
   mesh.add(marker);
 
   enemies.push({
@@ -1221,60 +1265,62 @@ function spawnBoss(x, z, enemyTypeIdx = 1) {
    ステージオブジェクトの一括削除
 --------------------------------------------------------- */
 function clearStageObjects() {
-  mazeWallMeshes.forEach(m => scene.remove(m));
+  mazeWallMeshes.forEach(m => { scene.remove(m); disposeStageGeometry(m); });
   mazeWallMeshes   = [];
   mazeWallColliders = [];
-  enemies.forEach(e => { if (e.mesh) scene.remove(e.mesh); });
+  enemies.forEach(e => { if (e.mesh) { scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });
   enemies.length = 0;
-  stageDecorations.forEach(d => scene.remove(d));
+  stageDecorations.forEach(d => { scene.remove(d); disposeStageGeometry(d); });
   stageDecorations = [];
-  torches.forEach(t => scene.remove(t));
+  torches.forEach(t => { scene.remove(t); disposeStageGeometry(t); });
   torches = [];
-  chests.forEach(c => { if (c.mesh) scene.remove(c.mesh); });
+  chests.forEach(c => { if (c.mesh) { scene.remove(c.mesh); disposeStageGeometry(c.mesh); } });
   chests = [];
-  healSpots.forEach(s => { if (s.mesh) scene.remove(s.mesh); });
+  healSpots.forEach(s => { if (s.mesh) { scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
   healSpots = [];
-  stageSecrets.forEach(s => { if (s.mesh) scene.remove(s.mesh); });
+  stageSecrets.forEach(s => { if (s.mesh) { scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
   stageSecrets = [];
   // 学びの回廊の入口 (2026/08/04 追加)
-  corridorEntrances.forEach(c => { if (c.mesh) scene.remove(c.mesh); });
+  corridorEntrances.forEach(c => { if (c.mesh) { scene.remove(c.mesh); disposeStageGeometry(c.mesh); } });
   corridorEntrances = [];
   // 村人NPC (2026/08/05 追加、試作)
-  villagerNPCs.forEach(v => { if (v.mesh) scene.remove(v.mesh); });
+  villagerNPCs.forEach(v => { if (v.mesh) { scene.remove(v.mesh); disposeStageGeometry(v.mesh); } });
   villagerNPCs = [];
   bossGate = null;
   obstacles.length = 0; // 丸型障害物(2026/07/28 追加: ステージ4の浮き岩などで使用)
   // 釣りゲート (2026/08/04 追加): フロア切り替え・ステージ移動のたびに必ずリセットする
-  if (mazeFishingGate && mazeFishingGate.marker) scene.remove(mazeFishingGate.marker);
+  if (mazeFishingGate && mazeFishingGate.marker) { scene.remove(mazeFishingGate.marker); disposeStageGeometry(mazeFishingGate.marker); }
   mazeFishingGate = null;
   mazeFishingState = 'idle';
   // 円形ゲージのポップアップが開いたままだと迷子になるため、念のため片付ける (2026/08/05 追加)
   if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) { fishingRingCtrl.destroy(); fishingRingCtrl = null; }
   { const m = document.getElementById('fishing-ring-modal'); if (m) m.style.display = 'none'; }
   if (typeof shrineGates !== 'undefined') {
-    shrineGates.forEach(g => { if (g.mesh) scene.remove(g.mesh); });
+    shrineGates.forEach(g => { if (g.mesh) { scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
     shrineGates = [];
   }
   if (window.shrineHonden) {
     scene.remove(window.shrineHonden);
+    disposeStageGeometry(window.shrineHonden);
     window.shrineHonden = null;
   }
   // 証の祭壇のEXステージ入口ゲート (2026/08/10 追加)
   if (typeof altarGates !== 'undefined') {
-    altarGates.forEach(g => { if (g.mesh) scene.remove(g.mesh); });
+    altarGates.forEach(g => { if (g.mesh) { scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
     altarGates = [];
   }
   // ステージ11「あかりの捧げもの」ピックアップ (2026/08/12 追加)
   if (typeof stage11LightOfferings !== 'undefined') {
-    stage11LightOfferings.forEach(o => { if (o.mesh) scene.remove(o.mesh); });
+    stage11LightOfferings.forEach(o => { if (o.mesh) { scene.remove(o.mesh); disposeStageGeometry(o.mesh); } });
     stage11LightOfferings = [];
   }
   // ボタン(スイッチ)ギミック (2026/08/12 追加)
   if (typeof switchButtons !== 'undefined') {
-    switchButtons.forEach(b => { if (b.mesh) scene.remove(b.mesh); });
+    switchButtons.forEach(b => { if (b.mesh) { scene.remove(b.mesh); disposeStageGeometry(b.mesh); } });
     switchButtons = [];
   }
   if (typeof switchGates !== 'undefined') {
+    switchGates.forEach(g => { if (g.handle) { scene.remove(g.handle); disposeStageGeometry(g.handle); } });
     switchGates = [];
   }
 }
@@ -1814,4 +1860,3 @@ function reloadCurrentStage(stageNo) {
   }
 }
 window.reloadCurrentStage = reloadCurrentStage;
-

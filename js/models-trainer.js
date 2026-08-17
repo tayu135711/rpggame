@@ -604,15 +604,21 @@ function buildSweetPotatoNPC() {
 
 /**
  * イカ商人 (2026/08/02 追加。ダイヤショップの売り子NPC)
+ * 2026/08/16 全面リデザイン: 「見た目をもっと奇抜に」の要望を受けて、ネオンカラー2トーン+
+ * 蛍光斑点+虹色バンダナ+モノクル+金歯+くるんとしたアンテナ触腕を追加した、
+ * 押しの強い露天商らしい派手な見た目に変更。
  * buildSweetPotatoNPC()と同じ「ちび体型」の作り方を踏襲しつつ、イカらしい縦長の外套膜(マント)と
  * ヒレ・触腕で構成する。island.jsのupdateSquidMerchantIdle()がuserData.legL/legRを揺らして使う。
  */
 function buildSquidMerchantNPC() {
   const g = new THREE.Group();
-  const skin    = new THREE.MeshStandardMaterial({ color: 0xd87fd0, flatShading: true }); // 外套膜(桃紫)
-  const skinDk  = new THREE.MeshStandardMaterial({ color: 0xb85fc0, flatShading: true }); // 触腕(少し濃いめ)
+  const skin    = new THREE.MeshStandardMaterial({ color: 0xff2fb0, flatShading: true, emissive: 0xff2fb0, emissiveIntensity: 0.12 }); // 外套膜(ネオンピンク)
+  const skinDk  = new THREE.MeshStandardMaterial({ color: 0x9a1a80, flatShading: true }); // 触腕(濃いめ)
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0x2ff0e0, flatShading: true, emissive: 0x2ff0e0, emissiveIntensity: 0.12 }); // 腹側(ネオンシアン)
+  const spotMat  = new THREE.MeshStandardMaterial({ color: 0xfff23a, flatShading: true, emissive: 0xfff23a, emissiveIntensity: 0.3 }); // 蛍光斑点
   const blush   = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 });
-  const bandana = new THREE.MeshStandardMaterial({ color: 0x3a6ab8, flatShading: true }); // 売り子らしいバンダナ
+  const bandanaColors = [0xff4040, 0xffa640, 0xfff240, 0x40ff8a]; // バンダナ(虹色の重ね縞)
+  const goldMat  = new THREE.MeshStandardMaterial({ color: 0xffd23a, flatShading: true, metalness: 0.4, roughness: 0.3 });
   const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
@@ -623,32 +629,60 @@ function buildSquidMerchantNPC() {
   mantle.castShadow = true;
   g.add(mantle);
 
-  // 三角のヒレ(左右)
+  // 腹側パッチ(ネオンシアンの差し色。奇抜さの土台)
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), bellyMat);
+  belly.scale.set(0.75, 1.0, 0.4);
+  belly.position.set(0, 0.85, 0.28);
+  g.add(belly);
+
+  // 蛍光斑点(発光ドットをランダム風に散らす)
+  [[0.22, 1.15, 0.28], [-0.25, 1.05, 0.3], [0.05, 1.28, 0.22], [-0.1, 0.75, 0.34], [0.3, 0.85, 0.2]].forEach(([x, y, z]) => {
+    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), spotMat);
+    spot.position.set(x, y, z);
+    g.add(spot);
+  });
+
+  // 三角のヒレ(左右、片方をやや大きく非対称に)
   [-1, 1].forEach(side => {
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), skin);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(side === 1 ? 0.19 : 0.16, 0.34, 4), skin);
     fin.position.set(side * 0.4, 1.15, 0);
     fin.rotation.z = side * 1.1;
     fin.rotation.y = Math.PI / 4;
     g.add(fin);
   });
 
-  // バンダナ(売り子らしさのワンポイント)
-  const bandanaMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.43, 0.43, 0.14, 14, 1, true, -Math.PI * 0.15, Math.PI * 1.3),
-    bandana
-  );
-  bandanaMesh.position.set(0, 1.28, 0);
-  g.add(bandanaMesh);
-
-  // 目 (大きくまん丸のキラキラ目)
-  [-0.16, 0.16].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), eyeMat);
-    eye.position.set(ex, 1.0, 0.36);
-    g.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), highlightMat);
-    hl1.position.set(ex + 0.03, 1.03, 0.44);
-    g.add(hl1);
+  // バンダナ(虹色の重ね縞。奇抜さの主役)
+  bandanaColors.forEach((hex, i) => {
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.435, 0.435, 0.045, 14, 1, true, -Math.PI * 0.15, Math.PI * 1.3),
+      new THREE.MeshStandardMaterial({ color: hex, flatShading: true })
+    );
+    band.position.set(0, 1.36 - i * 0.05, 0);
+    g.add(band);
   });
+
+  // モノクル(片目だけ、金の輪+チェーン)
+  const monocleRing = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.014, 8, 16), goldMat);
+  monocleRing.position.set(0.16, 1.0, 0.4);
+  g.add(monocleRing);
+  const monocleChain = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 4), goldMat);
+  monocleChain.position.set(0.28, 0.9, 0.36);
+  monocleChain.rotation.z = 0.9;
+  g.add(monocleChain);
+
+  // 目 (非対称: モノクル側は小さめ、反対はぱっちり大きく)
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), eyeMat);
+  eyeL.position.set(-0.17, 1.0, 0.37);
+  g.add(eyeL);
+  const hlL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), highlightMat);
+  hlL.position.set(-0.14, 1.03, 0.45);
+  g.add(hlL);
+  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeMat);
+  eyeR.position.set(0.16, 1.0, 0.39);
+  g.add(eyeR);
+  const hlR = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), highlightMat);
+  hlR.position.set(0.18, 1.02, 0.45);
+  g.add(hlR);
 
   // ほっぺの赤み
   [-0.28, 0.28].forEach(ex => {
@@ -658,14 +692,24 @@ function buildSquidMerchantNPC() {
     g.add(cheek);
   });
 
-  // 口 (小さくにっこり)
+  // 口 (ニヤッと大きく、端に金歯を1本)
   const mouth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.045, 0.012, 6, 10, Math.PI),
+    new THREE.TorusGeometry(0.07, 0.014, 6, 10, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x6a3a5a })
   );
-  mouth.position.set(0, 0.83, 0.4);
+  mouth.position.set(0, 0.82, 0.4);
   mouth.rotation.x = Math.PI;
+  mouth.rotation.z = 0.15;
   g.add(mouth);
+  const goldTooth = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.03, 0.02), goldMat);
+  goldTooth.position.set(0.05, 0.79, 0.44);
+  g.add(goldTooth);
+
+  // おしゃれアンテナ触腕(頭上でくるんと丸まった、奇抜さのアクセント)
+  const antenna = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 8, 12, Math.PI * 1.5), goldMat);
+  antenna.position.set(0.1, 1.45, -0.05);
+  antenna.rotation.set(0.3, 0.4, 0.5);
+  g.add(antenna);
 
   // 触腕(8本のうち代表6本。正面2本(legL/legR)はアイドルアニメで揺らす用に少し太めに)
   const legL2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.5, 6), skinDk);
@@ -677,8 +721,10 @@ function buildSquidMerchantNPC() {
   legR2.rotation.z = -0.15;
   g.add(legR2);
 
-  [[-0.3, 0.06], [0.3, 0.06], [-0.08, -0.15], [0.08, -0.15]].forEach(([x, z]) => {
-    const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.42, 6), skinDk);
+  // 残りの触腕はネオンカラーを交互にして、さらに奇抜さを強調
+  const tentacleColors = [skinDk, bellyMat, skinDk, spotMat];
+  [[-0.3, 0.06], [0.3, 0.06], [-0.08, -0.15], [0.08, -0.15]].forEach(([x, z], i) => {
+    const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.42, 6), tentacleColors[i]);
     tentacle.position.set(x, 0.32, z);
     tentacle.rotation.z = x * 0.4;
     g.add(tentacle);
@@ -694,47 +740,64 @@ function buildSquidMerchantNPC() {
 
 /**
  * シャッフルさん (2026/08/13 追加。食材合成屋の売り子NPC)
+ * 2026/08/16 全面リデザイン: 「見た目をもっと奇抜に」の要望を受けて、鍋の胴をキャンディ縞に、
+ * 前掛けを水玉模様に、コック帽を傾けて虹色ポンポンを乗せ、片目ウインクの愛嬌を追加した。
  * buildSweetPotatoNPC()/buildSquidMerchantNPC()と同じ「ちび体型」の作り方を踏襲しつつ、
  * 胴体をずんどう鍋(合成釜)に見立てた円柱にし、大きな木べらを右手に持たせている。
- * 鍋のふちに浮かせた3色の小球は「食材を合成中」のイメージ演出。
+ * 鍋のふちに浮かせた5色の小球は「食材を合成中」のイメージ演出。
  * island.jsのupdateFusionMerchantIdle()がuserData.armR/potLidを揺らして使う。
  */
 function buildFusionMerchantNPC() {
   const g = new THREE.Group();
-  const pot     = new THREE.MeshStandardMaterial({ color: 0xb8c0c8, flatShading: true, metalness: 0.3, roughness: 0.6 }); // 鍋の胴(銀色)
+  const potA    = new THREE.MeshStandardMaterial({ color: 0xff5fa8, flatShading: true, metalness: 0.2, roughness: 0.5 }); // 鍋の胴(縞: ピンク)
+  const potB    = new THREE.MeshStandardMaterial({ color: 0xfff4e0, flatShading: true, metalness: 0.1, roughness: 0.6 }); // 鍋の胴(縞: 白)
   const potRim  = new THREE.MeshStandardMaterial({ color: 0x8a94a0, flatShading: true }); // 鍋のふち(少し濃いめ)
   const skin    = new THREE.MeshStandardMaterial({ color: 0xf5c98a, flatShading: true }); // 顔・腕(生成り色)
   const blush   = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 });
-  const apron   = new THREE.MeshStandardMaterial({ color: 0xe86a4a, flatShading: true }); // 前掛け(食欲そそる赤オレンジ)
+  const apron   = new THREE.MeshStandardMaterial({ color: 0x2ad2c9, flatShading: true }); // 前掛け(奇抜なターコイズ)
+  const dotMat  = new THREE.MeshStandardMaterial({ color: 0xfff23a, flatShading: true }); // 前掛けの水玉(ネオンイエロー)
   const spoon   = new THREE.MeshStandardMaterial({ color: 0xc9924e, flatShading: true }); // 木べら
   const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  // 胴体 (ずんどう鍋。ちび体型なので低めの円柱)
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.46, 14), pot);
-  torso.position.y = 0.35; torso.castShadow = true;
-  g.add(torso);
+  // 胴体 (ずんどう鍋。薄い輪切りを重ねてキャンディ縞にする)
+  const torsoGroup = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.305 - i * 0.001, 0.315 - i * 0.001, 0.08, 14),
+      i % 2 === 0 ? potA : potB
+    );
+    seg.position.y = 0.14 + i * 0.08;
+    seg.castShadow = true;
+    torsoGroup.add(seg);
+  }
+  g.add(torsoGroup);
 
   // 鍋のふち(上部の帯)
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 16), potRim);
   rim.position.y = 0.57; rim.rotation.x = Math.PI / 2;
   g.add(rim);
 
-  // 前掛け
+  // 前掛け(水玉模様。奇抜さのアクセント)
   const apronMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.24, 0.29, 0.4, 10, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
     apron
   );
   apronMesh.position.set(0, 0.32, 0.04);
   g.add(apronMesh);
+  [[-0.16, 0.42, 0.24], [0.14, 0.36, 0.25], [0.0, 0.22, 0.27], [-0.1, 0.14, 0.25]].forEach(([x, y, z]) => {
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 10), dotMat);
+    dot.position.set(x, y, z);
+    g.add(dot);
+  });
 
-  // 合成中の食材イメージ(鍋のふちに浮かせた3色の小球)
-  [[0.9, 0xff6f6f], [2.6, 0xffd35a], [4.6, 0x7fd0ff]].forEach(([angle, hex]) => {
+  // 合成中の食材イメージ(鍋のふちに浮かせた5色の発光する小球。奇抜さを出すため数を増やした)
+  [[0.4, 0xff6f6f], [1.6, 0xffd35a], [2.8, 0x7fd0ff], [4.0, 0xa66fff], [5.2, 0x6fff9a]].forEach(([angle, hex]) => {
     const bit = new THREE.Mesh(
       new THREE.SphereGeometry(0.045, 8, 8),
-      new THREE.MeshStandardMaterial({ color: hex, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: hex, flatShading: true, emissive: hex, emissiveIntensity: 0.25 })
     );
-    bit.position.set(Math.cos(angle) * 0.3, 0.6, Math.sin(angle) * 0.3);
+    bit.position.set(Math.cos(angle) * 0.32, 0.6, Math.sin(angle) * 0.32);
     g.add(bit);
   });
 
@@ -772,13 +835,21 @@ function buildFusionMerchantNPC() {
   head.position.y = 0.94; head.castShadow = true;
   g.add(head);
 
-  // コック帽風のふた(鍋のふた+湯気に見立てたポンポン)
+  // コック帽風のふた(奇抜に傾けて、虹色ポンポンを乗せる)
   const lid = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), potRim);
-  lid.position.y = 1.28;
+  lid.position.set(0.03, 1.27, 0);
+  lid.rotation.z = 0.28; // 傾いた帽子
   g.add(lid);
-  const lidKnob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), pot);
-  lidKnob.position.y = 1.5;
-  g.add(lidKnob);
+  const pompomColors = [0xff5fa8, 0xfff23a, 0x2ad2c9, 0xa66fff];
+  pompomColors.forEach((hex, i) => {
+    const angle = (i / pompomColors.length) * Math.PI * 2;
+    const pom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.05, 8, 8),
+      new THREE.MeshStandardMaterial({ color: hex, flatShading: true })
+    );
+    pom.position.set(0.03 + Math.cos(angle) * 0.09, 1.48, Math.sin(angle) * 0.09);
+    g.add(pom);
+  });
 
   // ほっぺの赤み
   [-0.28, 0.28].forEach(ex => {
@@ -788,15 +859,17 @@ function buildFusionMerchantNPC() {
     g.add(cheek);
   });
 
-  // 目 (大きくまん丸のキラキラ目)
-  [-0.16, 0.16].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
-    eye.position.set(ex, 0.92, 0.38);
-    g.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), highlightMat);
-    hl1.position.set(ex + 0.024, 0.95, 0.44);
-    g.add(hl1);
-  });
+  // 目 (片方はぱっちり、もう片方はウインクで愛嬌をプラス)
+  const eyeOpen = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
+  eyeOpen.position.set(-0.16, 0.92, 0.38);
+  g.add(eyeOpen);
+  const hlOpen = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), highlightMat);
+  hlOpen.position.set(-0.136, 0.95, 0.44);
+  g.add(hlOpen);
+  const eyeWink = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 10, Math.PI), eyeMat);
+  eyeWink.position.set(0.16, 0.9, 0.4);
+  eyeWink.rotation.z = Math.PI;
+  g.add(eyeWink);
 
   // 口 (元気ににっこり)
   const mouth = new THREE.Mesh(

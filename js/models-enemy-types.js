@@ -12,7 +12,7 @@ const ENEMY_TYPES = [
     fleeResistance: 0.12, moveName: 'ダークボール',
     evolvedName: 'ビターチョコおばけ',    evolvedBuild: buildChocoGhostEvolved },
   { name: 'ホールケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 70, atk: 11, catchMod: 0.6, element: 'light',
-    fleeResistance: 0.82, moveName: 'ホーリークリーム',
+    fleeResistance: 0.82, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ホーリークリーム', ultimateMotion: 'scepter',
     evolvedName: 'ホールケーキ大王',      evolvedBuild: buildCakeKingEvolved },
   { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 36, atk: 6, catchMod: 1.2, element: 'fire',
     fleeResistance: 0.24, moveName: 'ブレイズドーナツ',
@@ -66,7 +66,7 @@ const ENEMY_TYPES = [
     fleeResistance: 0.25, moveName: 'バブルカッター',
     evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
   // 2026/08/12 修正: baseHp:880 は前後ステージ(115→140)から見て明らかな入力ミスだったため、
-  // 自然に収まる130へ修正(880×BOSS_HP_MULT=24,640という異常なHPになっていた)
+  // 自然に収まる130へ修正(880×旧BOSS_HP_MULT28=24,640という異常なHPになっていた)
   { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 56, atk: 16, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ごうもうクラッシュ', ultimateMotion: 'pincer',
     ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
@@ -147,13 +147,19 @@ const ENEMY_TYPES = [
     evolvedName: '目覚めのフランスパン将軍',     evolvedBuild: buildYawningBaguetteGeneralEvolved },
   // 2026/08/06 追加: ステージ9(カニロードの城)専用モンスター。ゲート連続のボスラッシュ構成
   { name: 'カニ衛兵隊長・壱', color: 0x3a2848, build: buildCrabGuardOne, baseHp: 220, atk: 28, catchMod: 0.6, element: 'dark', captureRarityTier: 'miniboss',
-    fleeResistance: 0.7, moveName: 'シールドプレス',
+    fleeResistance: 0.7, bodySlam: true, moveName: 'シールドプレス', ultimateMotion: 'towershield',
+    ultimateEffect: 'debuff', debuffAtkMult: 0.8, debuffTurns: 2,
+    ultimateDesc: '大盾を構え、そのまま てき ぜんいんへ 突進する。衝撃で こうげきりょくが さがる',
     evolvedName: '精鋭カニ衛兵隊長・壱',   evolvedBuild: buildCrabGuardOneEvolved },
   { name: 'カニ衛兵隊長・弐', color: 0x1e3a5a, build: buildCrabGuardTwo, baseHp: 215, atk: 29, catchMod: 0.6, element: 'water', captureRarityTier: 'miniboss',
-    fleeResistance: 0.7, moveName: 'ダブルスピア',
+    fleeResistance: 0.7, bodySlam: true, moveName: 'ダブルスピア', ultimateMotion: 'dualspear',
+    ultimateEffect: 'defDown', debuffDefMult: 1.3, debuffTurns: 2,
+    ultimateDesc: '二本の槍を そろえて突き出す。よろいの隙間を貫かれ、ぼうぎょりょくが さがる',
     evolvedName: '精鋭カニ衛兵隊長・弐',   evolvedBuild: buildCrabGuardTwoEvolved },
   { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, atk: 27, catchMod: 0.6, element: 'nature', captureRarityTier: 'miniboss',
-    fleeResistance: 0.7, moveName: 'ぐんきしんげき',
+    fleeResistance: 0.7, bodySlam: true, moveName: 'ぐんきしんげき', ultimateMotion: 'naginata',
+    ultimateEffect: 'crit', critChance: 0.35, critMult: 1.6,
+    ultimateDesc: '大薙刀を 大きく振りかぶり、渾身の一閃。急所を狙い 会心の一撃になることも',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
   { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 230, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'apex', moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
@@ -182,4 +188,25 @@ const ENEMY_TYPES = [
     ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.7, stunOnSurvive: true,
     ultimateDesc: '武器を高々とかかげ、力を解放して 無数のおにぎりを 降らせる。耐えられると、動揺して 1ターン うごけなくなる',
     evolvedName: '黄金おにぎりロード',     evolvedBuild: buildOnigiriLordEvolved },
+
+  // 2026/08/16 追加: ステージ12(不気味な森)専用ボス。「もりのぬし」(idx5)の仮配置から
+  // 差し替え。タケオを蝕んでいた気配の正体(story.jsのstage12BossIntro/Victory参照)。
+  // 参考動画(エンゼルライダーの「光のブレス」)の、しゃがんで溜めてから頭をもたげて
+  // 全体攻撃を放つモーションを再現した(ultimateMotion:'breath')。
+  // baseHp=540はspawnBoss()のBOSS_HP_MULT(15倍)適用後で約8,100となり、真の最終ボス
+  // (ステージ11、7,150)を上回る、正真正銘のポストゲーム最強格として設定している。
+  // (2026/08/17: 全ボスHP-45%調整に伴いBOSS_HP_MULTが28→15、STAGE11_BOSS_HPも
+  //  13000→7150に連動して下がったが、この序列関係は維持されるよう調整済み)
+  { name: 'マロンライダー', color: 0xcf8a2a, build: buildChestnutRiderBoss, baseHp: 540, captureBaseHp: 320, atk: 40, catchMod: 0.4, element: 'dark',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'いがいがスパーク', ultimateMotion: 'breath',
+    ultimateEffect: 'debuff', debuffAtkMult: 0.75, debuffTurns: 2,
+    ultimateDesc: '大きく身をかがめて力を溜め、頭をもたげて 閃光の吐息を 一直線に放つ。まばゆさに ひるみ、こうげきりょくが さがる',
+    evolvedName: '黄金マロンライダー',     evolvedBuild: buildChestnutRiderBossEvolved },
+  // 2026/08/17 追加: ステージ13。スイートポテトの過去に巣食う「記憶の影」。
+  // 新規モデルを急造せず、既存の重厚な羊羹将軍モデルを黒蜜の番人として再解釈する。
+  { name: '黒蜜の記憶喰らい', color: 0x29152b, build: buildYokanGeneral, baseHp: 420, captureBaseHp: 250, atk: 37, catchMod: 0.4, element: 'dark',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'くろみつ・リコール', ultimateMotion: 'sword',
+    ultimateEffect: 'debuff', debuffAtkMult: 0.65, debuffTurns: 2,
+    ultimateDesc: '甘い記憶を黒く染め、てき全員の こうげきりょくを さげる',
+    evolvedName: '終幕の記憶喰らい', evolvedBuild: buildYokanGeneralEvolved },
 ];

@@ -24,6 +24,9 @@ function setupStage5() {
     withHouse: false, // 幻想的な修行場の雰囲気を保つため小屋は置かない
     enterDungeon: setupStage5Floor1,
   });
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage5Intro) {
+    setTimeout(() => showDialogueOnce('stage5-intro', STORY.stage5Intro), 350);
+  }
 }
 
 function setupStage5Floor1() {

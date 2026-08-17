@@ -10,8 +10,14 @@
 /* ---------------------------------------------------------
    コマンドの実行 (通常こうげき / 属性こうげき / つかまえる)
 --------------------------------------------------------- */
+function fighterCritChance(fighter) {
+  return (fighter && fighter.critBuffTurns > 0) ? Math.min(0.9, fighter.critBuffPct || 0) : 0;
+}
 btnNormalAtk.addEventListener('click', () => {
   if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
+  if (typeof battleTutorialPracticeActive !== 'undefined' && battleTutorialPracticeActive) {
+    finishBattleTutorialPractice();
+  }
   // 2026/07/26 修正: activeFighterは後で(ラウンド実行時に)別のキャラや
   // nullに変わってしまう共有変数なので、クロージャの中でそのまま参照すると
   // 実行タイミングによってはnullを読んでクラッシュする。ローカル変数に
@@ -119,6 +125,8 @@ async function executeAllOutAttack(fighters) {
     if (f.atkDebuffTurns > 0) dmg = Math.round(dmg * f.atkDebuffMult);
     if (f.atkBuffTurns > 0) dmg = Math.round(dmg * f.atkBuffMult); // 2026/08/14 追加: とくぎの全体こうげき力アップ
     if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(f));
+    const allOutCrit = Math.random() < fighterCritChance(f);
+    if (allOutCrit) dmg = Math.round(dmg * 1.7);
 
     target.hp -= dmg;
     totalDmg += dmg;
@@ -126,7 +134,7 @@ async function executeAllOutAttack(fighters) {
 
     const tMesh = enemyMeshFor(target);
     triggerHitReaction(tMesh, { big: false });
-    showDamagePopup(dmg, false, false, 'enemy');
+    showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
     updateHpBar();
 
     if (target.hp <= 0) {
@@ -214,7 +222,10 @@ function getFighterSkillInfo(fighter) {
       mpCost: (baseSkill && baseSkill.mpCost) || 12,
     };
   }
-  return baseSkill;
+  return fighter.skillProfile
+    || (fighter.typeRef && fighter.typeRef.skillProfile)
+    || (fighter.typeRef && ALLY_SKILL_PROFILES[fighter.typeRef.name])
+    || baseSkill;
 }
 
 function renderSkillPanel() {
@@ -252,6 +263,10 @@ btnSkillUse.addEventListener('click', () => {
     return;
   }
   skillPanel.style.display = 'none';
+  if (skill.target === 'single' && skill.targetKind) {
+    openSkillTargetSelect(fighter, skill);
+    return;
+  }
   queueAction(fighter, () => executeSkillAttack(fighter));
 });
 
@@ -259,8 +274,120 @@ btnSkillClose.addEventListener('click', () => {
   skillPanel.style.display = 'none';
 });
 
+function openSkillTargetSelect(fighter, skill) {
+  if (!battleState || !fighter) return;
+  const candidates = getAllFighters().filter(f => skill.targetKind === 'fainted' ? f.hp <= 0 : f.hp > 0);
+  if (!candidates.length) {
+    showToast(skill.targetKind === 'fainted' ? '復活できる みかたがいないよ' : '回復できる みかたがいないよ');
+    return;
+  }
+  itemPanel.style.display = 'block';
+  document.getElementById('item-panel-title').textContent = skill.targetKind === 'fainted'
+    ? 'だれを ふっかつさせる？' : 'だれを たすける？';
+  itemPanelList.innerHTML = candidates.map((target, i) => {
+    const pct = Math.max(0, Math.round((target.hp / target.maxHp) * 100));
+    return `<div class="item-row item-target-row">
+      <img class="item-target-icon" src="${getFighterIconUrl(target)}" alt="${escapeHtml(target.name)}">
+      <span class="item-target-name">${escapeHtml(target.name)}<br><span class="item-target-hp">HP ${Math.max(0, Math.ceil(target.hp))}/${target.maxHp} (${pct}%)</span></span>
+      <button class="btn" data-skill-target="${i}">えらぶ</button>
+    </div>`;
+  }).join('') + '<button class="btn" id="btn-skill-target-back">もどる</button>';
+  itemPanelList.querySelectorAll('button[data-skill-target]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      itemPanel.style.display = 'none';
+      queueAction(fighter, () => executeSkillAttack(fighter, candidates[Number(btn.dataset.skillTarget)]));
+    });
+  });
+  const back = document.getElementById('btn-skill-target-back');
+  if (back) back.addEventListener('click', () => { itemPanel.style.display = 'none'; renderSkillPanel(); skillPanel.style.display = 'block'; });
+}
+
+/** 攻撃以外の役割技を実行する。攻撃対象を必要としないため、敵がいない状態でも使える。 */
+async function executeSupportSkill(fighter, skill, selectedTarget = null) {
+  const preImpairment = (typeof checkFreshnessImpairment === 'function') ? checkFreshnessImpairment(fighter) : null;
+  if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
+    showAllyModel(fighter, true);
+    log(`<span style="color:var(--dark);">${fighter.name}は ${preImpairment.reasonText}</span>`);
+    await wait(500);
+    return;
+  }
+  if (preImpairment && preImpairment.flavorText) log(`<span style="color:#a08a3a;">${fighter.name}は ${preImpairment.flavorText}</span>`);
+
+  fighter.mp = Math.max(0, (fighter.mp || 0) - (skill.mpCost || 0));
+  updateAllyHpList();
+  const model = findModelFor(fighter);
+  const effectElement = skill.effectElement || fighter.element;
+  showAllyModel(fighter, true);
+  setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+  snapCameraToSkillFocus(fighter);
+  showSkillBanner(skill.name, effectElement);
+  spawnSkillChargeEffect(model, effectElement);
+  if (fighter.isSweetPotatoAlly && typeof currentStageNo !== 'undefined' && currentStageNo === 13) {
+    if (typeof triggerSweetPotatoCheerEffect === 'function') triggerSweetPotatoCheerEffect(model);
+    showToast('スイートポテトの声援が みんなの背中を押した！');
+  }
+  await wait(380);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  if (typeof triggerSupportSkillMotion === 'function') triggerSupportSkillMotion(model, skill.role);
+  if (typeof spawnSupportSkillEffect === 'function') spawnSupportSkillEffect(model, effectElement, skill.role);
+
+  const allies = getAllFighters();
+  const living = allies.filter(f => f.hp > 0);
+  const selectedAllies = skill.target === 'single' && selectedTarget ? [selectedTarget] : living;
+  if (skill.healPct) {
+    let healed = 0;
+    selectedAllies.forEach(f => {
+      const amount = Math.max(1, Math.round(f.maxHp * skill.healPct));
+      if (f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + amount); healed++; }
+      const mesh = findModelFor(f);
+      if (mesh && typeof spawnHealEffect === 'function') spawnHealEffect(mesh, { color: 0x5be0ff });
+    });
+    log(healed ? 'みかた全員の HPが かいふくした！' : 'みかた全員の HPは まんたんだ！');
+  }
+  if (skill.revivePct) {
+    const fainted = selectedTarget ? [selectedTarget] : allies.filter(f => f.hp <= 0);
+    const revived = skill.reviveAll ? fainted : fainted.slice(0, 1);
+    revived.forEach(f => {
+      f.hp = Math.max(1, Math.round(f.maxHp * skill.revivePct));
+      const mesh = findModelFor(f);
+      if (mesh && typeof spawnReviveEffect === 'function') spawnReviveEffect(mesh);
+      log(`<span style="color:var(--gold); font-weight:bold;">✨ ${f.name} が ふっかつした！</span>`);
+    });
+    if (!revived.length) log('たおれている みかたは いなかった。');
+  }
+  if (skill.atkBuffMult) {
+    living.forEach(f => { f.atkBuffMult = skill.atkBuffMult; f.atkBuffTurns = skill.buffTurns || 3; });
+    log(`<span style="color:var(--red);">みかた全員の こうげき力が 上がった！</span>`);
+  }
+  if (skill.critBuffPct) {
+    living.forEach(f => { f.critBuffPct = skill.critBuffPct; f.critBuffTurns = skill.buffTurns || 3; });
+    log(`<span style="color:var(--gold);">みかた全員の 会心率が 上がった！</span>`);
+  }
+  if (skill.defBuffMult) {
+    living.forEach(f => { f.defBuffMult = skill.defBuffMult; f.defBuffTurns = skill.buffTurns || 3; });
+    log(`<span style="color:var(--blue);">みかた全員が かたくなった！</span>`);
+  }
+  if (skill.spdBuffMult) {
+    living.forEach(f => { f.spdBuffMult = skill.spdBuffMult; f.spdBuffTurns = skill.buffTurns || 3; });
+    log(`<span style="color:var(--purple);">みかた全員が すばやくなった！</span>`);
+  }
+  const enemy = currentEnemy();
+  if (enemy && skill.atkDebuffMult) {
+    const targets = skill.target === 'all' ? battleState.enemies.filter(e => e.hp > 0) : [enemy];
+    targets.forEach(target => {
+      target.atkDebuffMult = skill.atkDebuffMult;
+      target.atkDebuffTurns = skill.debuffTurns || 2;
+    });
+    log(skill.target === 'all' ? 'てき全員の こうげきりょくが さがった！' : `${enemy.type.name} の こうげきりょくが さがった！`);
+  }
+  updateAllyHpList();
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
+}
+
 /** とくぎの実行 (Lv.10で解放。属性ごとに固有の追加効果を持つ) */
-async function executeSkillAttack(fighter) {
+async function executeSkillAttack(fighter, selectedTarget = null) {
   // 2026/08/14 修正: 「仲間になったボスのとくぎは、野生時にそのボスが使っているのと
   // 同じ効果(名前だけでなく、全体攻撃+専用モーション)にしてほしい」との要望を受け、
   // 属性共通のとくぎを名前だけ差し替えるのではなく、専用の必殺技演出(executeBossUltimateSkill)
@@ -271,9 +398,15 @@ async function executeSkillAttack(fighter) {
     return;
   }
 
-  const skill = ELEMENT_SKILLS[fighter.element];
+  const skill = getFighterSkillInfo(fighter);
+  if (!skill) return;
+  if (skill.role && skill.role !== 'attack') {
+    await executeSupportSkill(fighter, skill, selectedTarget);
+    return;
+  }
   const e = currentEnemy();
   if (!e) return;
+  const skillElement = skill.effectElement || fighter.element;
 
   // 2026/08/16修正(仕様会議⑪続き): 食あたり判定は演出・MP消費より前(先頭)で行う。
   // 以前はMP消費→カメラ演出をひととおり見せた後、ダメージ計算の直前で判定していたため、
@@ -302,14 +435,14 @@ async function executeSkillAttack(fighter) {
   setBattleCameraMode('action');
   battleCameraActionLocked = true; // 演出シーケンス中は自動リセットを止める
   snapCameraToSkillFocus(fighter); // じわっと寄るのではなく一瞬でパッと切り替える
-  triggerSkillBurst(fighter.element);
-  showSkillBanner(skill.name, fighter.element);
-  spawnSkillChargeEffect(model, fighter.element);
+  triggerSkillBurst(skillElement);
+  showSkillBanner(skill.name, skillElement);
+  spawnSkillChargeEffect(model, skillElement);
   await wait(400); // とくぎは通常こうげきより長めの「ため」で演出にメリハリを出す
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-  const motionType = SKILL_MOTION_MAP[fighter.element] || 'normal';
+  const motionType = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
   // 技は属性情報を meta として渡して、モーション側で要素別の追加表現ができるようにする
-  triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element });
+  triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement });
   // 2026/08/12 修正: 「属性エフェクトと相手の被弾モーションもちゃんと見えるようにしたい」
   // との要望を受けて追加。triggerAttackMotion内でbattleActionVariantはwide/mediumに
   // 切り替わるが、そのままだとカメラがじわっと寄っていく途中でエフェクトが出てしまい
@@ -334,6 +467,8 @@ async function executeSkillAttack(fighter) {
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
   if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult); // 2026/08/14 追加: とくぎの全体こうげき力アップ
   if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
+  const skillCrit = Math.random() < fighterCritChance(fighter);
+  if (skillCrit) dmg = Math.round(dmg * 1.7);
 
   // とくぎが全体攻撃(aoe)の場合は、生きている敵全員にダメージを与える。
   // (2026/08/03 追加: 「全体攻撃を持つキャラもほしい」という要望を受け、
@@ -343,14 +478,14 @@ async function executeSkillAttack(fighter) {
 
   targets.forEach(target => {
     const targetElement = target.type.element;
-    const targetAffinity = ELEMENT_AFFINITY[fighter.element]?.[targetElement] || 1.0;
+    const targetAffinity = ELEMENT_AFFINITY[skillElement]?.[targetElement] || 1.0;
     const targetDmg = Math.round(dmg * targetAffinity * skill.dmgMult);
     target.hp -= targetDmg;
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
     triggerHitReaction(enemyMeshFor(target), { big: !skill.aoe });
-    spawnElementEffect(enemyMeshFor(target), fighter.element, { skill: true });
-    showDamagePopup(targetDmg, true, false, 'enemy');
+    spawnElementEffect(enemyMeshFor(target), skillElement, { skill: true });
+    showDamagePopup(skillCrit ? Math.round(targetDmg * 1.0) : targetDmg, true, false, 'enemy', skillCrit);
   });
 
   if (anyCritEffective) {
@@ -498,13 +633,23 @@ async function executeBossUltimateSkill(fighter) {
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   // 2026/08/14 追加: 野生時と同じ専用武器モーションを、仲間側からも再現する
+  // 2026/08/16 追加: 'breath'(マロンライダー)は武器を振るう系ではないため、専用分岐にする
   const ultimateMotion = fighter.typeRef && fighter.typeRef.ultimateMotion;
-  const bodyMotionType = ultimateMotion ? ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam';
+  const bodyMotionType = ultimateMotion === 'breath' ? 'breath'
+    : ultimateMotion ? ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam';
   triggerAttackMotion(model, { x: 0, z: -1 }, bodyMotionType, { element: fighter.element });
-  if (ultimateMotion) spawnUltimateWeaponFX(model, ultimateMotion, { x: 0, z: -1 });
+  if (ultimateMotion === 'breath') {
+    if (typeof spawnBreathBeamFX === 'function') spawnBreathBeamFX(model, fighter.element, { x: 0, z: -1 });
+  } else if (ultimateMotion) {
+    spawnUltimateWeaponFX(model, ultimateMotion, { x: 0, z: -1 });
+  }
   battleActionVariant = 'wide'; // triggerAttackMotion内で'close'に戻されるため、ワイドに固定し直す
 
-  await wait(650); // 武器がヒットする瞬間(のしかかりの場合は着地の衝撃波)のタイミングに合わせて一拍おく
+  // 2026/08/16 修正(たくあんたく報告の派生): ここも固定650msをやめて、実際のモーション尺・
+  // ストライクタイミングから計算する(performBossUltimate側と同じ考え方)
+  const allyUltTotalMs  = (typeof getAttackMotionDuration === 'function') ? getAttackMotionDuration(bodyMotionType, false) : 1800;
+  const allyUltStrikeMs = (typeof getAttackMotionStrikeDelay === 'function') ? getAttackMotionStrikeDelay(bodyMotionType, false) : 650;
+  await wait(allyUltStrikeMs);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   const typeRef = fighter.typeRef || {};
@@ -533,15 +678,9 @@ async function executeBossUltimateSkill(fighter) {
     await wait(70); // 衝撃波が敵全員を順に飲み込んでいくように、ごく短い間を置く
   }
 
-  // 2026/08/14 追加: 野生時と同じ必殺技効果(攻撃力ダウン)を、仲間側からも再現する
-  if (typeRef.ultimateEffect === 'debuff') {
-    const survivors = targets.filter(t => t.hp > 0);
-    survivors.forEach(t => {
-      t.atkDebuffMult  = typeRef.debuffAtkMult || 0.7;
-      t.atkDebuffTurns = typeRef.debuffTurns || 2;
-    });
-    if (survivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの こうげきりょくが さがった！</span>`);
-  }
+  // 味方になったボスの必殺技は「攻撃」役に統一する。
+  // 野生時のデバフは敵側の脅威として残すが、味方側では攻撃とデバフを
+  // 1つの技へ重ねない方針にする。
 
   updateHpBar();
   log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
@@ -552,7 +691,7 @@ async function executeBossUltimateSkill(fighter) {
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   }
 
-  await wait(700);
+  await wait(700 + Math.max(0, (allyUltTotalMs - allyUltStrikeMs) - 70 * targets.length));
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -620,6 +759,10 @@ async function executeSingleAttack(fighter, element) {
   if (typeof getFreshnessAtkMult === 'function') dmg = Math.round(dmg * getFreshnessAtkMult(fighter));
   // 属性こうげきには自属性ボーナス(STAB)がかかる。通常こうげきは常に等倍のまま
   dmg = Math.round(dmg * affinity * (element ? ELEMENT_ATK_STAB : 1));
+  const normalCrit = !element && Math.random() < fighterCritChance(fighter);
+  if (normalCrit) dmg = Math.round(dmg * 1.7);
+  const elementCrit = !!element && Math.random() < fighterCritChance(fighter);
+  if (elementCrit) dmg = Math.round(dmg * 1.7);
 
   if (affinity > 1.0) {
     log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
@@ -630,7 +773,7 @@ async function executeSingleAttack(fighter, element) {
   e.hp -= dmg;
   triggerHitReaction(targetMesh, { big: affinity > 1.0 });
   if (element) spawnElementEffect(targetMesh, element); // 通常の属性攻撃は skill:false のまま
-  showDamagePopup(dmg, affinity > 1.0, false, 'enemy');
+  showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
   updateHpBar();
 
   if (e.hp <= 0) {
@@ -746,6 +889,21 @@ function runBossVictorySequence(captured) {
   const lines = (typeof getBossVictoryLines === 'function') ? getBossVictoryLines(currentStageNo) : null;
 
   const proceed = () => {
+    // ステージ12「不気味な森」の決着で、タケオが正式な仲間になる。
+    // 魚渡しは好感度イベントとして残し、加入条件は本編クリアに一本化する。
+    if (currentStageNo === 12 && typeof recruitTakeoPermanently === 'function'
+        && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
+      takeoRecruited = true;
+      recruitTakeoPermanently();
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+    // ステージ13の決着後、共に戦ったスイートポテトを正式な仲間にする。
+    if (currentStageNo === 13 && typeof recruitSweetPotatoPermanently === 'function'
+        && !(typeof party !== 'undefined' && party.some(f => f.isSweetPotatoAlly))) {
+      recruitSweetPotatoPermanently();
+      if (typeof storyFlags !== 'undefined') storyFlags.sweetPotatoJoined = true;
+      if (typeof saveGame === 'function') saveGame(false);
+    }
     // ステージ5(修行の場)クリア時は、修行の成果として追加の経験値ボーナスを与える (2026/07/28 追加)
     if (currentStageNo === 5 && typeof gainExp === 'function' && typeof getPlayerFighters === 'function') {
       const TRAINING_BONUS_EXP = 200;
@@ -773,7 +931,10 @@ function runBossVictorySequence(captured) {
   };
 
   if (lines && typeof showDialogueOnce === 'function') {
-    setTimeout(() => showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, proceed), 500);
+    setTimeout(() => {
+      if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene(currentStageNo, 'victory');
+      showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, proceed);
+    }, 500);
   } else {
     proceed();
   }

@@ -33,7 +33,7 @@
 10. `js/audio.js`
 11. `js/story.ts (元 story.js)`
 12. `js/models-common.ts (元 models-common.js)`
-13. `js/models-trainer.js`
+13. `js/models-trainer.ts (元 models-trainer.js)`
 14. `js/models-scenery.js`
 15. `js/models-stage1.js`
 16. `js/models-stage2-3.js`

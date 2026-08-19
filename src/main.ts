@@ -12,7 +12,7 @@ const legacyScripts = [
   'js/vendor/UnrealBloomPass.js', 'js/timing-ring.js', 'js/config.ts',
   'js/audio.js', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts',
   'js/models-scenery.ts', 'js/models-stage1.ts', 'js/models-stage2-3.ts',
-  'js/models-stage4-5.ts', 'js/models-stage6.ts', 'js/models-stage7.js',
+  'js/models-stage4-5.ts', 'js/models-stage6.ts', 'js/models-stage7.ts',
   'js/models-stage8.js', 'js/models-stage9.js', 'js/models-stage11.js',
   'js/models-stage12.js', 'js/models-enemy-types.js', 'js/story-entrance.js',
   'js/knowledge.js', 'js/maze-render.js', 'js/maze-generate.js',

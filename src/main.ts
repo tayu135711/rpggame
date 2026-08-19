@@ -23,7 +23,7 @@ const legacyScripts = [
   'js/maze-stage13.js', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
   'js/island.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
-  'js/main.js',
+  'js/main.ts',
 ];
 
 const configScript = import.meta.env.DEV ? 'js/config.ts' : 'js/config.js';

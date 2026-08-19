@@ -72,7 +72,7 @@
 49. `js/battle-effects.ts (元 battle-effects.js)`
 50. `js/battle-ui.ts` (元 `battle-ui.js`)
 51. `js/battle-commands.ts` (元 `battle-commands.js`)
-52. `js/main.js`
+52. `js/main.ts (元 main.js)`
 
 vendorの7ファイルを含め、`index.html` のscriptタグは52本です。読み込み対象の非vendorファイルは45本で、`js/models.js` はリポジトリには存在しますが現在のindex.htmlからは読み込まれていません。
 
@@ -82,23 +82,23 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 
 | シンボル | 定義側 | 主な参照側 |
 | --- | --- | --- |
-| `party`, `box`, `playerEquipInventory` | `party.ts` | `battle-*`, `freshness.ts`, `island.ts`, `models*.js`, `save.ts`, `stomach.ts`, `main.js` |
-| `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.ts`, `battle-ui.ts`, `save.ts`, `story.js`, `main.js` |
-| `battleState`, `battleScene`, `battleCamera` | `battle-scene.ts` | `battle-camera.ts`, `battle-ui.ts`, `battle-commands.ts`, `battle-effects.ts`, `main.js`, `maze-generate.js` |
+| `party`, `box`, `playerEquipInventory` | `party.ts` | `battle-*`, `freshness.ts`, `island.ts`, `models*.js`, `save.ts`, `stomach.ts`, `main.ts` |
+| `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.ts`, `battle-ui.ts`, `save.ts`, `story.js`, `main.ts` |
+| `battleState`, `battleScene`, `battleCamera` | `battle-scene.ts` | `battle-camera.ts`, `battle-ui.ts`, `battle-commands.ts`, `battle-effects.ts`, `main.ts`, `maze-generate.js` |
 | `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.ts` | `battle-commands.ts` |
-| `scene`, `player`, `sun`, `renderer` | `main.js` | `maze-*`, `models*.js`, `battle-*`, `island.ts`, `party.ts`, `story-entrance.js` |
-| `saveGame`, `loadGame`, `migrateSaveData` | `save.ts` | `party.ts`, `story.js`, `stomach.ts`, `island.ts`, `maze-*`, `battle-*`, `main.js` |
+| `scene`, `player`, `sun`, `renderer` | `main.ts` | `maze-*`, `models*.js`, `battle-*`, `island.ts`, `party.ts`, `story-entrance.js` |
+| `saveGame`, `loadGame`, `migrateSaveData` | `save.ts` | `party.ts`, `story.js`, `stomach.ts`, `island.ts`, `maze-*`, `battle-*`, `main.ts` |
 | `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.ts` / `island.ts` | `battle-*`, `save.ts`, `stomach.ts`, `story.js`, `maze-*` |
-| `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.js` | `island.ts`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.js` |
+| `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.js` | `island.ts`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.ts` |
 | `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.ts` / `freshness.ts` | `party.ts`, `island.ts`, `save.ts`, `stomach.ts`, `battle-*` |
 | `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.ts` | `stomach.ts`, `save.ts`, `maze-generate.js`, `battle-*` |
 | `SFX`, `BGM_PATHS` | `audio.js` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.ts`, `maze-*`, `party.ts`, `story.js`） |
 | `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.ts` | `battle-*`, `island.ts`, `maze-*`, `party.ts`, `save.ts`, `story.js` |
-| `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.js` | `maze-generate.js`, `maze-stage*.js`, `main.js`, `models*.js` |
-| `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.js`, `island.ts`, `story.js`, `models-enemy-types.js` |
+| `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.js` | `maze-generate.js`, `maze-stage*.js`, `main.ts`, `models*.js` |
+| `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.ts`, `island.ts`, `story.js`, `models-enemy-types.js` |
 | `build*` model factories | `models-*.js` | `models-enemy-types.js`, `maze-*`, `battle-*`, `island.ts`, `party.ts` |
 
-特に `config.ts → party.ts → freshness.ts → stomach.ts → island.ts → save.ts → battle-* → main.js` は、各ファイルのコメントにも明記された重要な依存の鎖です。
+特に `config.ts → party.ts → freshness.ts → stomach.ts → island.ts → save.ts → battle-* → main.ts` は、各ファイルのコメントにも明記された重要な依存の鎖です。
 
 ## セーブデータ境界
 

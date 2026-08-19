@@ -1,0 +1,125 @@
+# TypeScript全面移行 フェーズ0依存関係マップ
+
+調査日: 2026-08-19  
+対象ブランチ: `migration/phase-0-dependency-map`  
+対象: `index.html` と `js/**/*.js`（vendor除く）
+
+## 調査結果
+
+| 項目 | 件数 |
+| --- | ---: |
+| ゲーム本体のJavaScriptファイル | 46 |
+| トップレベル定義シンボル | 1,445 |
+| 別ファイルから参照されるシンボル | 692 |
+| 別ファイルからの参照出現数 | 6,290 |
+
+この集計は、トップレベルの `var` / `let` / `const` / `function` / `class` と
+`window.foo = ...` を定義として抽出し、別ファイル内の同名トークンを参照として数えたものです。
+文字列・コメント・同一ファイル内の参照を完全に除外するAST解析ではないため、フェーズ2以降の型定義作成時には実際のコード位置を再確認します。
+
+## index.html の暗黙の読み込み順
+
+現在は全ファイルが classic script として、次の順番で読み込まれます。この順番により、前のファイルのトップレベル変数・関数が後のファイルから暗黙に見えています。
+
+1. `js/vendor/three.min.js`
+2. `js/vendor/EffectComposer.js`
+3. `js/vendor/RenderPass.js`
+4. `js/vendor/ShaderPass.js`
+5. `js/vendor/CopyShader.js`
+6. `js/vendor/LuminosityHighPassShader.js`
+7. `js/vendor/UnrealBloomPass.js`
+8. `js/timing-ring.js`
+9. `js/config.js`
+10. `js/audio.js`
+11. `js/story.js`
+12. `js/models-common.js`
+13. `js/models-trainer.js`
+14. `js/models-scenery.js`
+15. `js/models-stage1.js`
+16. `js/models-stage2-3.js`
+17. `js/models-stage4-5.js`
+18. `js/models-stage6.js`
+19. `js/models-stage7.js`
+20. `js/models-stage8.js`
+21. `js/models-stage9.js`
+22. `js/models-stage11.js`
+23. `js/models-stage12.js`
+24. `js/models-enemy-types.js`
+25. `js/story-entrance.js`
+26. `js/knowledge.js`
+27. `js/maze-render.js`
+28. `js/maze-generate.js`
+29. `js/maze-stage1.js`
+30. `js/maze-stage2.js`
+31. `js/maze-stage3.js`
+32. `js/maze-stage4.js`
+33. `js/maze-stage5.js`
+34. `js/maze-stage6.js`
+35. `js/maze-stage7.js`
+36. `js/maze-stage8.js`
+37. `js/maze-stage9.js`
+38. `js/maze-stage10.js`
+39. `js/maze-stage11.js`
+40. `js/maze-stage12.js`
+41. `js/maze-stage13.js`
+42. `js/party.js`
+43. `js/freshness.js`
+44. `js/stomach.js`
+45. `js/island.js`
+46. `js/save.js`
+47. `js/battle-scene.js`
+48. `js/battle-camera.js`
+49. `js/battle-effects.js`
+50. `js/battle-ui.js`
+51. `js/battle-commands.js`
+52. `js/main.js`
+
+vendorの7ファイルを含め、`index.html` のscriptタグは52本です。読み込み対象の非vendorファイルは45本で、`js/models.js` はリポジトリには存在しますが現在のindex.htmlからは読み込まれていません。
+
+## 主要な共有グローバル一覧
+
+「定義側 → 主な参照側」を、移行時に最初に型付けする共有状態・APIから記載します。
+
+| シンボル | 定義側 | 主な参照側 |
+| --- | --- | --- |
+| `party`, `box`, `playerEquipInventory` | `party.js` | `battle-*`, `freshness.js`, `island.js`, `models*.js`, `save.js`, `stomach.js`, `main.js` |
+| `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.js` | `island.js`, `battle-ui.js`, `save.js`, `story.js`, `main.js` |
+| `battleState`, `battleScene`, `battleCamera` | `battle-scene.js` | `battle-camera.js`, `battle-ui.js`, `battle-commands.js`, `battle-effects.js`, `main.js`, `maze-generate.js` |
+| `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.js` | `battle-commands.js` |
+| `scene`, `player`, `sun`, `renderer` | `main.js` | `maze-*`, `models*.js`, `battle-*`, `island.js`, `party.js`, `story-entrance.js` |
+| `saveGame`, `loadGame`, `migrateSaveData` | `save.js` | `party.js`, `story.js`, `stomach.js`, `island.js`, `maze-*`, `battle-*`, `main.js` |
+| `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.js` / `island.js` | `battle-*`, `save.js`, `stomach.js`, `story.js`, `maze-*` |
+| `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.js` | `island.js`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.js` |
+| `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.js` / `freshness.js` | `party.js`, `island.js`, `save.js`, `stomach.js`, `battle-*` |
+| `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.js` | `stomach.js`, `save.js`, `maze-generate.js`, `battle-*` |
+| `SFX`, `BGM_PATHS` | `audio.js` / `config.js` | ほぼ全ゲーム領域（`battle-*`, `island.js`, `maze-*`, `party.js`, `story.js`） |
+| `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.js` | `battle-*`, `island.js`, `maze-*`, `party.js`, `save.js`, `story.js` |
+| `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.js` | `maze-generate.js`, `maze-stage*.js`, `main.js`, `models*.js` |
+| `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.js`, `island.js`, `story.js`, `models-enemy-types.js` |
+| `build*` model factories | `models-*.js` | `models-enemy-types.js`, `maze-*`, `battle-*`, `island.js`, `party.js` |
+
+特に `config.js → party.js → freshness.js → stomach.js → island.js → save.js → battle-* → main.js` は、各ファイルのコメントにも明記された重要な依存の鎖です。
+
+## セーブデータ境界
+
+`save.js` の `saveGame` / `loadGame` / `migrateSaveData` が現在のJSON境界です。フェーズ0ではこの構造を変更していません。主な保存項目は `version`, `savedAt`, `coins`, `party`, `box`, `storyFlags`, `stages`, `exStageState`, `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier`, `takeoAffinity`, `takeoRecruited`, `stageProofs`, `seenEvolvedMonsters`, `playerEquipInventory`, `pendingFoodPoisons` などで、詳細なシリアライズ形式は `js/save.js` を正本とします。
+
+## Three.js vendor確認
+
+`js/vendor/three.min.js` の `REVISION` は `128`（r128）です。`CapsuleGeometry` はvendor実装に存在しません。npm移行時はまず `three@0.128.x` 近辺を固定候補とし、`EffectComposer`、`RenderPass`、`ShaderPass`、`UnrealBloomPass`、GLTFLoaderの対応版を同時に確認します。
+
+## フェーズ0テスト安全網
+
+既存 `test/test_suite.js` の19項目を棚卸ししました。元テストは実ゲームコードを読み込まず、ロジックをテスト内に再実装していました。
+
+このブランチでは、ES Module化前の中間措置として以下4関数だけは実ファイルから関数本体を読み込んで実行するように変更しました。
+
+| 実コード | テスト対象 |
+| --- | --- |
+| `js/save.js` | `migrateSaveData` |
+| `js/story.js` | `showDialogueOnce`, `scopedStoryTimeout` |
+| `js/stomach.js` | `getStomachDepletedHelpMessage` |
+
+`test/actual_logic_loader.js` は移行後に通常のES Module `import`へ置換するための一時ローダーです。残りの既存項目（釣り・装備制限・ステージ表示・進化・出港座標・Three.js API静的検査）は、対応する実装を安全にモジュール化できるフェーズで順次実コード参照へ切り替えます。
+
+実行結果: `node test/test_suite.js` → **19 passed / 0 failed**。

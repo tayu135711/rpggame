@@ -9,7 +9,7 @@ const legacyScripts = [
   'js/vendor/three.min.js', 'js/vendor/EffectComposer.js',
   'js/vendor/RenderPass.js', 'js/vendor/ShaderPass.js',
   'js/vendor/CopyShader.js', 'js/vendor/LuminosityHighPassShader.js',
-  'js/vendor/UnrealBloomPass.js', 'js/timing-ring.js', 'js/config.js',
+  'js/vendor/UnrealBloomPass.js', 'js/timing-ring.js', 'js/config.ts',
   'js/audio.js', 'js/story.js', 'js/models-common.js', 'js/models-trainer.js',
   'js/models-scenery.js', 'js/models-stage1.js', 'js/models-stage2-3.js',
   'js/models-stage4-5.js', 'js/models-stage6.js', 'js/models-stage7.js',
@@ -26,6 +26,8 @@ const legacyScripts = [
   'js/main.js',
 ];
 
+const configScript = import.meta.env.DEV ? 'js/config.ts' : 'js/config.js';
+
 function loadLegacyScript(relativePath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -37,7 +39,9 @@ function loadLegacyScript(relativePath: string): Promise<void> {
 }
 
 async function bootstrap() {
-  for (const script of legacyScripts) await loadLegacyScript(script);
+  for (const script of legacyScripts) {
+    await loadLegacyScript(script === 'js/config.ts' ? configScript : script);
+  }
 }
 
 void bootstrap().catch((error) => {

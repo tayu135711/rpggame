@@ -20,9 +20,11 @@ function copyLegacyAssets(): Plugin {
           }
           return;
         }
+        const normalizedPath = relativePath.replaceAll(path.sep, '/');
+        const outputPath = normalizedPath === 'js/config.ts' ? 'js/config.js' : normalizedPath;
         this.emitFile({
           type: 'asset',
-          fileName: relativePath.replaceAll(path.sep, '/'),
+          fileName: outputPath,
           source: fs.readFileSync(absolutePath),
         });
       };

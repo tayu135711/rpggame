@@ -29,7 +29,7 @@
 6. `js/vendor/LuminosityHighPassShader.js`
 7. `js/vendor/UnrealBloomPass.js`
 8. `js/timing-ring.js`
-9. `js/config.js`
+9. `js/config.ts` (元 `config.js`)
 10. `js/audio.js`
 11. `js/story.js`
 12. `js/models-common.js`
@@ -90,15 +90,15 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 | `saveGame`, `loadGame`, `migrateSaveData` | `save.js` | `party.js`, `story.js`, `stomach.js`, `island.js`, `maze-*`, `battle-*`, `main.js` |
 | `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.js` / `island.js` | `battle-*`, `save.js`, `stomach.js`, `story.js`, `maze-*` |
 | `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.js` | `island.js`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.js` |
-| `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.js` / `freshness.js` | `party.js`, `island.js`, `save.js`, `stomach.js`, `battle-*` |
+| `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.ts` / `freshness.js` | `party.js`, `island.js`, `save.js`, `stomach.js`, `battle-*` |
 | `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.js` | `stomach.js`, `save.js`, `maze-generate.js`, `battle-*` |
-| `SFX`, `BGM_PATHS` | `audio.js` / `config.js` | ほぼ全ゲーム領域（`battle-*`, `island.js`, `maze-*`, `party.js`, `story.js`） |
-| `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.js` | `battle-*`, `island.js`, `maze-*`, `party.js`, `save.js`, `story.js` |
+| `SFX`, `BGM_PATHS` | `audio.js` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.js`, `maze-*`, `party.js`, `story.js`） |
+| `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.ts` | `battle-*`, `island.js`, `maze-*`, `party.js`, `save.js`, `story.js` |
 | `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.js` | `maze-generate.js`, `maze-stage*.js`, `main.js`, `models*.js` |
 | `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.js`, `island.js`, `story.js`, `models-enemy-types.js` |
 | `build*` model factories | `models-*.js` | `models-enemy-types.js`, `maze-*`, `battle-*`, `island.js`, `party.js` |
 
-特に `config.js → party.js → freshness.js → stomach.js → island.js → save.js → battle-* → main.js` は、各ファイルのコメントにも明記された重要な依存の鎖です。
+特に `config.ts → party.js → freshness.js → stomach.js → island.js → save.js → battle-* → main.js` は、各ファイルのコメントにも明記された重要な依存の鎖です。
 
 ## セーブデータ境界
 

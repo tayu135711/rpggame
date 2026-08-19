@@ -50,7 +50,7 @@ console.log('\n--- 2. Story Flags & showDialogueOnce Tests ---');
 
 let storyFlags = {};
 let mockSaved = false;
-const storyRuntime = loadActualFunction('js/story.js', 'showDialogueOnce', {
+const storyRuntime = loadActualFunction('js/story.ts', 'showDialogueOnce', {
   storyFlags,
   showDialogue: (_lines, onComplete) => onComplete(),
   saveGame: () => { mockSaved = true; },
@@ -84,11 +84,11 @@ test('showDialogueOnce: 既読フラグがある場合は即座にonCompleteが�
 
 // ---------------------------------------------------------
 // 2b. scopedStoryTimeout (ステージ移動後の演出誤発火防止) テスト
-// story.js の実装を実ソースから読み込み、setTimeoutを差し替えて同期検証する。
+// story.ts の実装を実ソースから読み込み、setTimeoutを差し替えて同期検証する。
 // ---------------------------------------------------------
 console.log('\n--- 2b. scopedStoryTimeout (Stale Dialogue Prevention) Tests ---');
 
-const timeoutRuntime = loadActualFunction('js/story.js', 'scopedStoryTimeout', {
+const timeoutRuntime = loadActualFunction('js/story.ts', 'scopedStoryTimeout', {
   mazeSceneGeneration: 0,
   setTimeout: (fn, _delay) => { fn(); return 1; },
 });

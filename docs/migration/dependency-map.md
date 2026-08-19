@@ -31,7 +31,7 @@
 8. `js/timing-ring.js`
 9. `js/config.ts` (元 `config.js`)
 10. `js/audio.js`
-11. `js/story.js`
+11. `js/story.ts (元 story.js)`
 12. `js/models-common.js`
 13. `js/models-trainer.js`
 14. `js/models-scenery.js`
@@ -83,19 +83,19 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 | シンボル | 定義側 | 主な参照側 |
 | --- | --- | --- |
 | `party`, `box`, `playerEquipInventory` | `party.ts` | `battle-*`, `freshness.ts`, `island.ts`, `models*.js`, `save.ts`, `stomach.ts`, `main.ts` |
-| `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.ts`, `battle-ui.ts`, `save.ts`, `story.js`, `main.ts` |
+| `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.ts`, `battle-ui.ts`, `save.ts`, `story.ts`, `main.ts` |
 | `battleState`, `battleScene`, `battleCamera` | `battle-scene.ts` | `battle-camera.ts`, `battle-ui.ts`, `battle-commands.ts`, `battle-effects.ts`, `main.ts`, `maze-generate.js` |
 | `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.ts` | `battle-commands.ts` |
 | `scene`, `player`, `sun`, `renderer` | `main.ts` | `maze-*`, `models*.js`, `battle-*`, `island.ts`, `party.ts`, `story-entrance.js` |
-| `saveGame`, `loadGame`, `migrateSaveData` | `save.ts` | `party.ts`, `story.js`, `stomach.ts`, `island.ts`, `maze-*`, `battle-*`, `main.ts` |
-| `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.ts` / `island.ts` | `battle-*`, `save.ts`, `stomach.ts`, `story.js`, `maze-*` |
-| `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.js` | `island.ts`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.ts` |
+| `saveGame`, `loadGame`, `migrateSaveData` | `save.ts` | `party.ts`, `story.ts`, `stomach.ts`, `island.ts`, `maze-*`, `battle-*`, `main.ts` |
+| `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.ts` / `island.ts` | `battle-*`, `save.ts`, `stomach.ts`, `story.ts`, `maze-*` |
+| `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.ts` | `island.ts`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.ts` |
 | `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.ts` / `freshness.ts` | `party.ts`, `island.ts`, `save.ts`, `stomach.ts`, `battle-*` |
 | `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.ts` | `stomach.ts`, `save.ts`, `maze-generate.js`, `battle-*` |
-| `SFX`, `BGM_PATHS` | `audio.js` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.ts`, `maze-*`, `party.ts`, `story.js`） |
-| `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.ts` | `battle-*`, `island.ts`, `maze-*`, `party.ts`, `save.ts`, `story.js` |
+| `SFX`, `BGM_PATHS` | `audio.js` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.ts`, `maze-*`, `party.ts`, `story.ts`） |
+| `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.ts` | `battle-*`, `island.ts`, `maze-*`, `party.ts`, `save.ts`, `story.ts` |
 | `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.js` | `maze-generate.js`, `maze-stage*.js`, `main.ts`, `models*.js` |
-| `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.ts`, `island.ts`, `story.js`, `models-enemy-types.js` |
+| `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.ts`, `island.ts`, `story.ts`, `models-enemy-types.js` |
 | `build*` model factories | `models-*.js` | `models-enemy-types.js`, `maze-*`, `battle-*`, `island.ts`, `party.ts` |
 
 特に `config.ts → party.ts → freshness.ts → stomach.ts → island.ts → save.ts → battle-* → main.ts` は、各ファイルのコメントにも明記された重要な依存の鎖です。
@@ -117,7 +117,7 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 | 実コード | テスト対象 |
 | --- | --- |
 | `js/save.ts` | `migrateSaveData` |
-| `js/story.js` | `showDialogueOnce`, `scopedStoryTimeout` |
+| `js/story.ts` | `showDialogueOnce`, `scopedStoryTimeout` |
 | `js/stomach.ts` | `getStomachDepletedHelpMessage` |
 
 `test/actual_logic_loader.js` は移行後に通常のES Module `import`へ置換するための一時ローダーです。残りの既存項目（釣り・装備制限・ステージ表示・進化・出港座標・Three.js API静的検査）は、対応する実装を安全にモジュール化できるフェーズで順次実コード参照へ切り替えます。

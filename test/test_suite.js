@@ -224,7 +224,7 @@ function hasEdibleMonsterInBox(box) {
   });
 }
 
-const stomachRuntime = loadActualFunction('js/stomach.js', 'getStomachDepletedHelpMessage', {
+const stomachRuntime = loadActualFunction('js/stomach.ts', 'getStomachDepletedHelpMessage', {
   hasEdibleMonsterInBox: () => stomachRuntime.context.box.some(f => f && f.name !== 'スイートポテト' && f.name !== 'タケオ'),
   localStorage: { getItem: () => '0' },
   HOUR_MS: 3600000,

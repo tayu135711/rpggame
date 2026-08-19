@@ -71,7 +71,7 @@
 48. `js/battle-camera.js`
 49. `js/battle-effects.js`
 50. `js/battle-ui.js`
-51. `js/battle-commands.js`
+51. `js/battle-commands.ts` (元 `battle-commands.js`)
 52. `js/main.js`
 
 vendorの7ファイルを含め、`index.html` のscriptタグは52本です。読み込み対象の非vendorファイルは45本で、`js/models.js` はリポジトリには存在しますが現在のindex.htmlからは読み込まれていません。
@@ -84,8 +84,8 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 | --- | --- | --- |
 | `party`, `box`, `playerEquipInventory` | `party.ts` | `battle-*`, `freshness.ts`, `island.js`, `models*.js`, `save.js`, `stomach.ts`, `main.js` |
 | `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.js`, `battle-ui.js`, `save.js`, `story.js`, `main.js` |
-| `battleState`, `battleScene`, `battleCamera` | `battle-scene.js` | `battle-camera.js`, `battle-ui.js`, `battle-commands.js`, `battle-effects.js`, `main.js`, `maze-generate.js` |
-| `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.js` | `battle-commands.js` |
+| `battleState`, `battleScene`, `battleCamera` | `battle-scene.js` | `battle-camera.js`, `battle-ui.js`, `battle-commands.ts`, `battle-effects.js`, `main.js`, `maze-generate.js` |
+| `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.js` | `battle-commands.ts` |
 | `scene`, `player`, `sun`, `renderer` | `main.js` | `maze-*`, `models*.js`, `battle-*`, `island.js`, `party.ts`, `story-entrance.js` |
 | `saveGame`, `loadGame`, `migrateSaveData` | `save.js` | `party.ts`, `story.js`, `stomach.ts`, `island.js`, `maze-*`, `battle-*`, `main.js` |
 | `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.ts` / `island.js` | `battle-*`, `save.js`, `stomach.ts`, `story.js`, `maze-*` |

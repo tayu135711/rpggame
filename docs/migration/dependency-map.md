@@ -67,7 +67,7 @@
 44. `js/stomach.ts` (元 `stomach.js`)
 45. `js/island.js`
 46. `js/save.ts (元 save.js)`
-47. `js/battle-scene.js`
+47. `js/battle-scene.ts (元 battle-scene.js)`
 48. `js/battle-camera.js`
 49. `js/battle-effects.js`
 50. `js/battle-ui.ts` (元 `battle-ui.js`)
@@ -84,7 +84,7 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 | --- | --- | --- |
 | `party`, `box`, `playerEquipInventory` | `party.ts` | `battle-*`, `freshness.ts`, `island.js`, `models*.js`, `save.ts`, `stomach.ts`, `main.js` |
 | `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.js`, `battle-ui.ts`, `save.ts`, `story.js`, `main.js` |
-| `battleState`, `battleScene`, `battleCamera` | `battle-scene.js` | `battle-camera.js`, `battle-ui.ts`, `battle-commands.ts`, `battle-effects.js`, `main.js`, `maze-generate.js` |
+| `battleState`, `battleScene`, `battleCamera` | `battle-scene.ts` | `battle-camera.js`, `battle-ui.ts`, `battle-commands.ts`, `battle-effects.js`, `main.js`, `maze-generate.js` |
 | `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.ts` | `battle-commands.ts` |
 | `scene`, `player`, `sun`, `renderer` | `main.js` | `maze-*`, `models*.js`, `battle-*`, `island.js`, `party.ts`, `story-entrance.js` |
 | `saveGame`, `loadGame`, `migrateSaveData` | `save.ts` | `party.ts`, `story.js`, `stomach.ts`, `island.js`, `maze-*`, `battle-*`, `main.js` |

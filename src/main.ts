@@ -20,7 +20,7 @@ const legacyScripts = [
   'js/maze-stage4.js', 'js/maze-stage5.js', 'js/maze-stage6.js',
   'js/maze-stage7.js', 'js/maze-stage8.js', 'js/maze-stage9.js',
   'js/maze-stage10.js', 'js/maze-stage11.js', 'js/maze-stage12.js',
-  'js/maze-stage13.js', 'js/party.js', 'js/freshness.js', 'js/stomach.js',
+  'js/maze-stage13.js', 'js/party.js', 'js/freshness.ts', 'js/stomach.js',
   'js/island.js', 'js/save.js', 'js/battle-scene.js', 'js/battle-camera.js',
   'js/battle-effects.js', 'js/battle-ui.js', 'js/battle-commands.js',
   'js/main.js',
@@ -40,7 +40,12 @@ function loadLegacyScript(relativePath: string): Promise<void> {
 
 async function bootstrap() {
   for (const script of legacyScripts) {
-    await loadLegacyScript(script === 'js/config.ts' ? configScript : script);
+    const resolvedScript = script === 'js/config.ts'
+      ? configScript
+      : script.endsWith('.ts') && !import.meta.env.DEV
+        ? script.replace(/\.ts$/, '.js')
+        : script;
+    await loadLegacyScript(resolvedScript);
   }
 }
 

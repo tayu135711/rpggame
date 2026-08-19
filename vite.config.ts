@@ -21,7 +21,7 @@ function copyLegacyAssets(): Plugin {
           return;
         }
         const normalizedPath = relativePath.replaceAll(path.sep, '/');
-        const outputPath = normalizedPath === 'js/config.ts' ? 'js/config.js' : normalizedPath;
+        const outputPath = normalizedPath.replace(/\.ts$/, '.js');
         this.emitFile({
           type: 'asset',
           fileName: outputPath,

@@ -47,7 +47,7 @@
 24. `js/models-enemy-types.ts (元 models-enemy-types.js)`
 25. `js/story-entrance.js`
 26. `js/knowledge.js`
-27. `js/maze-render.js`
+27. `js/maze-render.ts (元 maze-render.js)`
 28. `js/maze-generate.js`
 29. `js/maze-stage1.js`
 30. `js/maze-stage2.js`
@@ -94,7 +94,7 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 | `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.ts` | `stomach.ts`, `save.ts`, `maze-generate.js`, `battle-*` |
 | `SFX`, `BGM_PATHS` | `audio.js` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.ts`, `maze-*`, `party.ts`, `story.ts`） |
 | `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.ts` / `config.ts` | `battle-*`, `island.ts`, `maze-*`, `party.ts`, `save.ts`, `story.ts` |
-| `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.js` | `maze-generate.js`, `maze-stage*.js`, `main.ts`, `models*.js` |
+| `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.ts` | `maze-generate.js`, `maze-stage*.js`, `main.ts`, `models*.js` |
 | `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.ts`, `island.ts`, `story.ts`, `models-enemy-types.js` |
 | `build*` model factories | `models-*.js` | `models-enemy-types.js`, `maze-*`, `battle-*`, `island.ts`, `party.ts` |
 

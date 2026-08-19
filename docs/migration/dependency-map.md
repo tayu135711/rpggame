@@ -49,9 +49,9 @@
 26. `js/knowledge.js`
 27. `js/maze-render.ts (元 maze-render.js)`
 28. `js/maze-generate.ts (元 maze-generate.js)`
-29. `js/maze-stage1.js`
-30. `js/maze-stage2.js`
-31. `js/maze-stage3.js`
+29. `js/maze-stage1.ts (元 maze-stage1.js)`
+30. `js/maze-stage2.ts (元 maze-stage2.js)`
+31. `js/maze-stage3.ts (元 maze-stage3.js)`
 32. `js/maze-stage4.js`
 33. `js/maze-stage5.js`
 34. `js/maze-stage6.js`

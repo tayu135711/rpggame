@@ -1,0 +1,33 @@
+{
+  "name": "rpggame",
+  "version": "1.0.0",
+  "description": "本プロジェクトは機能ごとにファイルが分割されています。編集対象を間違えないようご注意ください。",
+  "main": "sw.js",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node test/test_suite.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tayu135711/rpggame.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/tayu135711/rpggame/issues"
+  },
+  "homepage": "https://github.com/tayu135711/rpggame#readme",
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.1"
+  }
+}

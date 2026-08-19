@@ -28,7 +28,7 @@ console.log('=== RPG Game Automated Test Suite ===\n');
 // ---------------------------------------------------------
 console.log('--- 1. Save / Load & Migration Tests ---');
 
-const migrateSaveData = loadActualFunction('js/save.js', 'migrateSaveData').invoke;
+const migrateSaveData = loadActualFunction('js/save.ts', 'migrateSaveData').invoke;
 
 test('migrateSaveData: v1データをv2へマイグレーションできる', () => {
   const v1Data = { version: 1, coins: 100, party: [] };

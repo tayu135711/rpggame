@@ -66,7 +66,7 @@
 43. `js/freshness.ts` (元 `freshness.js`)
 44. `js/stomach.ts` (元 `stomach.js`)
 45. `js/island.js`
-46. `js/save.js`
+46. `js/save.ts (元 save.js)`
 47. `js/battle-scene.js`
 48. `js/battle-camera.js`
 49. `js/battle-effects.js`
@@ -82,27 +82,27 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 
 | シンボル | 定義側 | 主な参照側 |
 | --- | --- | --- |
-| `party`, `box`, `playerEquipInventory` | `party.ts` | `battle-*`, `freshness.ts`, `island.js`, `models*.js`, `save.js`, `stomach.ts`, `main.js` |
-| `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.js`, `battle-ui.ts`, `save.js`, `story.js`, `main.js` |
+| `party`, `box`, `playerEquipInventory` | `party.ts` | `battle-*`, `freshness.ts`, `island.js`, `models*.js`, `save.ts`, `stomach.ts`, `main.js` |
+| `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.js`, `battle-ui.ts`, `save.ts`, `story.js`, `main.js` |
 | `battleState`, `battleScene`, `battleCamera` | `battle-scene.js` | `battle-camera.js`, `battle-ui.ts`, `battle-commands.ts`, `battle-effects.js`, `main.js`, `maze-generate.js` |
 | `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.ts` | `battle-commands.ts` |
 | `scene`, `player`, `sun`, `renderer` | `main.js` | `maze-*`, `models*.js`, `battle-*`, `island.js`, `party.ts`, `story-entrance.js` |
-| `saveGame`, `loadGame`, `migrateSaveData` | `save.js` | `party.ts`, `story.js`, `stomach.ts`, `island.js`, `maze-*`, `battle-*`, `main.js` |
-| `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.ts` / `island.js` | `battle-*`, `save.js`, `stomach.ts`, `story.js`, `maze-*` |
+| `saveGame`, `loadGame`, `migrateSaveData` | `save.ts` | `party.ts`, `story.js`, `stomach.ts`, `island.js`, `maze-*`, `battle-*`, `main.js` |
+| `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.ts` / `island.js` | `battle-*`, `save.ts`, `stomach.ts`, `story.js`, `maze-*` |
 | `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.js` | `island.js`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.js` |
-| `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.ts` / `freshness.ts` | `party.ts`, `island.js`, `save.js`, `stomach.ts`, `battle-*` |
-| `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.js` | `stomach.ts`, `save.js`, `maze-generate.js`, `battle-*` |
+| `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.ts` / `freshness.ts` | `party.ts`, `island.js`, `save.ts`, `stomach.ts`, `battle-*` |
+| `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.js` | `stomach.ts`, `save.ts`, `maze-generate.js`, `battle-*` |
 | `SFX`, `BGM_PATHS` | `audio.js` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.js`, `maze-*`, `party.ts`, `story.js`） |
-| `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.ts` | `battle-*`, `island.js`, `maze-*`, `party.ts`, `save.js`, `story.js` |
+| `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.js` / `config.ts` | `battle-*`, `island.js`, `maze-*`, `party.ts`, `save.ts`, `story.js` |
 | `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.js` | `maze-generate.js`, `maze-stage*.js`, `main.js`, `models*.js` |
 | `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.js` | `main.js`, `island.js`, `story.js`, `models-enemy-types.js` |
 | `build*` model factories | `models-*.js` | `models-enemy-types.js`, `maze-*`, `battle-*`, `island.js`, `party.ts` |
 
-特に `config.ts → party.ts → freshness.ts → stomach.ts → island.js → save.js → battle-* → main.js` は、各ファイルのコメントにも明記された重要な依存の鎖です。
+特に `config.ts → party.ts → freshness.ts → stomach.ts → island.js → save.ts → battle-* → main.js` は、各ファイルのコメントにも明記された重要な依存の鎖です。
 
 ## セーブデータ境界
 
-`save.js` の `saveGame` / `loadGame` / `migrateSaveData` が現在のJSON境界です。フェーズ0ではこの構造を変更していません。主な保存項目は `version`, `savedAt`, `coins`, `party`, `box`, `storyFlags`, `stages`, `exStageState`, `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier`, `takeoAffinity`, `takeoRecruited`, `stageProofs`, `seenEvolvedMonsters`, `playerEquipInventory`, `pendingFoodPoisons` などで、詳細なシリアライズ形式は `js/save.js` を正本とします。
+`save.ts` の `saveGame` / `loadGame` / `migrateSaveData` が現在のJSON境界です。フェーズ0ではこの構造を変更していません。主な保存項目は `version`, `savedAt`, `coins`, `party`, `box`, `storyFlags`, `stages`, `exStageState`, `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier`, `takeoAffinity`, `takeoRecruited`, `stageProofs`, `seenEvolvedMonsters`, `playerEquipInventory`, `pendingFoodPoisons` などで、詳細なシリアライズ形式は `js/save.ts` を正本とします。
 
 ## Three.js vendor確認
 
@@ -116,7 +116,7 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 
 | 実コード | テスト対象 |
 | --- | --- |
-| `js/save.js` | `migrateSaveData` |
+| `js/save.ts` | `migrateSaveData` |
 | `js/story.js` | `showDialogueOnce`, `scopedStoryTimeout` |
 | `js/stomach.ts` | `getStomachDepletedHelpMessage` |
 

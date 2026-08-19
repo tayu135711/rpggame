@@ -849,7 +849,7 @@
      4. maze-stage1.js〜5.js … ステージ1〜5個別レイアウト                        ┘ (2026/08/03 分割)
      5. party.js          … パーティ管理・追従
      6. island.js         … 島シーン・ガチャ・通貨 (scene は main.js より先に必要なためDOMは参照するが、sceneはmain.jsで初期化後に使用)
-     7. save.js           … セーブ/ロード (localStorage)
+     7. save.ts           … セーブ/ロード (localStorage)
      8. battle-scene.js   … バトル: 3Dシーン初期化・敵配置・基本エフェクト        ┐
      8. battle-camera.js  … バトル: カメラワーク                                  │
      8. battle-effects.js … バトル: 属性エフェクト・入場演出・攻撃モーション       │ 旧 battle.js
@@ -907,7 +907,7 @@
 <script src="js/freshness.ts"></script>
 <script src="js/stomach.ts"></script>
 <script src="js/island.js"></script>
-<script src="js/save.js"></script>
+<script src="js/save.ts"></script>
 <script src="js/battle-scene.js"></script>
 <script src="js/battle-camera.js"></script>
 <script src="js/battle-effects.js"></script>

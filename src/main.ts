@@ -21,7 +21,7 @@ const legacyScripts = [
   'js/maze-stage7.js', 'js/maze-stage8.js', 'js/maze-stage9.js',
   'js/maze-stage10.js', 'js/maze-stage11.js', 'js/maze-stage12.js',
   'js/maze-stage13.js', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
-  'js/island.js', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
+  'js/island.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   'js/main.js',
 ];

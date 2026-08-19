@@ -35,7 +35,7 @@
 12. `js/models-common.ts (元 models-common.js)`
 13. `js/models-trainer.ts (元 models-trainer.js)`
 14. `js/models-scenery.ts (元 models-scenery.js)`
-15. `js/models-stage1.js`
+15. `js/models-stage1.ts (元 models-stage1.js)`
 16. `js/models-stage2-3.js`
 17. `js/models-stage4-5.js`
 18. `js/models-stage6.js`

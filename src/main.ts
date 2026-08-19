@@ -11,7 +11,7 @@ const legacyScripts = [
   'js/vendor/CopyShader.js', 'js/vendor/LuminosityHighPassShader.js',
   'js/vendor/UnrealBloomPass.js', 'js/timing-ring.js', 'js/config.ts',
   'js/audio.js', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts',
-  'js/models-scenery.ts', 'js/models-stage1.js', 'js/models-stage2-3.js',
+  'js/models-scenery.ts', 'js/models-stage1.ts', 'js/models-stage2-3.js',
   'js/models-stage4-5.js', 'js/models-stage6.js', 'js/models-stage7.js',
   'js/models-stage8.js', 'js/models-stage9.js', 'js/models-stage11.js',
   'js/models-stage12.js', 'js/models-enemy-types.js', 'js/story-entrance.js',

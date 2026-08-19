@@ -43,7 +43,7 @@
 20. `js/models-stage8.ts (元 models-stage8.js)`
 21. `js/models-stage9.ts (元 models-stage9.js)`
 22. `js/models-stage11.ts (元 models-stage11.js)`
-23. `js/models-stage12.js`
+23. `js/models-stage12.ts (元 models-stage12.js)`
 24. `js/models-enemy-types.js`
 25. `js/story-entrance.js`
 26. `js/knowledge.js`

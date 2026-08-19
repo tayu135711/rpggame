@@ -14,7 +14,7 @@ const legacyScripts = [
   'js/models-scenery.ts', 'js/models-stage1.ts', 'js/models-stage2-3.ts',
   'js/models-stage4-5.ts', 'js/models-stage6.ts', 'js/models-stage7.ts',
   'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',
-  'js/models-stage12.js', 'js/models-enemy-types.js', 'js/story-entrance.js',
+  'js/models-stage12.ts', 'js/models-enemy-types.js', 'js/story-entrance.js',
   'js/knowledge.js', 'js/maze-render.js', 'js/maze-generate.js',
   'js/maze-stage1.js', 'js/maze-stage2.js', 'js/maze-stage3.js',
   'js/maze-stage4.js', 'js/maze-stage5.js', 'js/maze-stage6.js',

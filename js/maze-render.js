@@ -94,6 +94,13 @@ let   villagerNPCs    = []; // ステージの村人NPC (2026/08/05 追加、試
 let   currentMapMode  = 'stage'; // stage / bossArena
 const enemies         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
+// 2026/08/17 追加(バグ対策): ステージ/フロアが切り替わるたびに増える世代カウンター。
+// clearStageObjects() の先頭でインクリメントされる。setTimeout()で予約した
+// ストーリー演出などが、発火する前にプレイヤーが別のフロア/ステージ/島へ
+// 移動していた場合に「誤って表示される」のを防ぐ目的で使う (story.js の
+// scopedStoryTimeout() を参照)。
+let   mazeSceneGeneration = 0;
+
 /**
  * ステージ切り替え時に3Dバッファを解放する。
  * マテリアルは共有されているものがあるためここではgeometryだけを破棄し、

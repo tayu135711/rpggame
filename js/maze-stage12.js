@@ -72,7 +72,8 @@ function setupStage12() {
     atmosphereFn: setEerieForestAtmosphere,
     wallColor:  0x2e3a28,
     floorColor: 0x18220e,
-    bgm: getStageBgm(12),
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     seed: STAGE12_VILLAGE_SEED,
     decorateFn: (startX, startZ, half) => {
       // 2026/08/16 修正: 針葉樹だけの単調な縁取りだったのを、倒木・岩・発光きのこ・

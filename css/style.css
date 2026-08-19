@@ -1210,13 +1210,20 @@ body.title-screen-active #mobile-action {
   white-space: nowrap;
 }
 
-/* チュートリアルの次の目的地。島の3D道しるべと同じ色で表示する。 */
+/* チュートリアルの次の目的地。島の3D道しるべと同じ色で表示する。
+   2026/08/18 修正(バグ): タケオの島チュートリアル中は#takeo-tutorial-lock
+   (画面全体を覆う半透明オーバーレイ、z-index:85)が表示されるが、この要素は
+   それより低いz-index:2のままだったため、タケオが「ここを見てね」と指している
+   まさにその案内文字が薄暗くかぶさったオーバーレイの下に埋もれて読みにくく
+   なっていた。オーバーレイより前面に出るよう引き上げる
+   (この要素自体はpointer-events:noneなので、クリックはこれまで通り
+   オーバーレイ側で受け止められ、操作ロックの機能には影響しない)。 */
 #island-guide-hint {
   position: absolute;
   top: 124px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 2;
+  z-index: 86;
   padding: 7px 14px;
   font-size: 12px;
   color: var(--ink);
@@ -1469,20 +1476,30 @@ body.title-screen-active #mobile-action {
 }
 #btn-stage-detail-close:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
 
+/* 2026/08/17 追加: 見出しバー(色帯)。ステージ名+推奨Lvを横並びで見せる、
+   添付デザイン参考の緑帯ヘッダー相当。 */
 #stage-detail-banner {
   position: relative;
-  height: 150px;
+  min-height: 46px;
   border-bottom: 3px solid var(--ink);
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 46px 10px 16px; /* 右側は✕ボタンとの重なり避け */
   overflow: hidden;
+}
+#stage-detail-banner #stage-detail-name {
+  margin-bottom: 0;
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #stage-detail-lv-badge {
-  position: absolute;
-  top: 10px;
-  left: 10px;
+  flex: 0 0 auto;
   background: var(--gold);
   border: 2px solid var(--ink);
   color: var(--ink);
@@ -1493,13 +1510,21 @@ body.title-screen-active #mobile-action {
   display: none;
 }
 
+/* 2026/08/17 追加: 本文を「左に説明文・右にサムネ」の2カラムにするラッパー */
+#stage-detail-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px 4px;
+}
+
 #stage-detail-boss-wrap {
   position: relative;
-  width: 104px;
-  height: 104px;
-  margin-bottom: -30px;
+  flex: 0 0 auto;
+  width: 96px;
+  height: 96px;
   border: 3px solid var(--ink);
-  border-radius: 50%;
+  border-radius: 14px;
   background: var(--paper);
   box-shadow: 3px 3px 0 rgba(0,0,0,0.25);
   display: flex;
@@ -1515,12 +1540,12 @@ body.title-screen-active #mobile-action {
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-size: 34px;
+  font-size: 30px;
   font-weight: 900;
   text-shadow: 2px 2px 0 rgba(0,0,0,0.25);
 }
 
-#stage-detail-info { padding: 38px 20px 6px; text-align: center; }
+#stage-detail-info { flex: 1 1 auto; min-width: 0; text-align: left; }
 #stage-detail-name { font-size: 16px; color: var(--ink); margin-bottom: 6px; }
 #stage-detail-desc { font-size: 12.5px; color: var(--ink); opacity: 0.85; line-height: 1.6; margin-bottom: 10px; }
 #stage-detail-monsterlv {
@@ -1533,6 +1558,42 @@ body.title-screen-active #mobile-action {
   padding: 4px 10px;
   margin-bottom: 4px;
 }
+
+/* 2026/08/17 追加: 出発前パーティのアバター列(主人公+なかま)。
+   添付デザインの「顔アイコンが並ぶ」演出を、実際のパーティ編成から生成する。 */
+#stage-detail-party {
+  display: none; /* パーティが1人もいない場合など、JS側で中身がある時だけflexにする */
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 18px 2px;
+  flex-wrap: wrap;
+}
+.stage-detail-party-slot {
+  width: 46px;
+  height: 46px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.stage-detail-party-slot img { width: 100%; height: 100%; object-fit: contain; }
+.stage-detail-party-slot.empty {
+  opacity: 0.35;
+  border-style: dashed;
+}
+.stage-detail-party-slot.empty::after {
+  content: '?';
+  font-weight: 900;
+  color: var(--ink);
+  font-size: 16px;
+}
+
 #stage-detail-bar .btn {
   display: block;
   width: calc(100% - 40px);
@@ -1735,17 +1796,21 @@ body.title-screen-active #mobile-action {
   .stage-tile-no { font-size: 9px; margin-top: 2px; }
   .stage-tile-name { font-size: 11px; padding: 6px 4px; }
 
-  /* 詳細ポップアップ: スマホ幅ではカード横幅・バナー高さ・文字サイズを少し縮める
-     (2026/08/17 修正: 下部バー→中央ポップアップ化にともない、レイアウトを作り直し) */
+  /* 詳細ポップアップ: スマホ幅ではカード横幅・見出しバー・文字サイズを少し縮める
+     (2026/08/17 修正: 下部バー→中央ポップアップ化にともない、レイアウトを作り直し)
+     (2026/08/17 追加: 見出しバー+左右2カラム+パーティアバター列構成に合わせて調整) */
   #stage-detail-card { width: min(320px, 100%); }
-  #stage-detail-banner { height: 120px; }
-  #stage-detail-boss-wrap { width: 80px; height: 80px; margin-bottom: -24px; }
-  #stage-detail-icon-fallback { font-size: 26px; }
+  #stage-detail-banner { padding: 8px 40px 8px 12px; }
+  #stage-detail-body { padding: 12px 14px 2px; gap: 10px; }
+  #stage-detail-boss-wrap { width: 74px; height: 74px; }
+  #stage-detail-icon-fallback { font-size: 24px; }
   #stage-detail-lv-badge { font-size: 10.5px; padding: 3px 8px; }
-  #stage-detail-info { padding: 30px 16px 4px; }
   #stage-detail-name { font-size: 13px; margin-bottom: 4px; }
   #stage-detail-desc { font-size: 11px; }
   #stage-detail-monsterlv { font-size: 10.5px; }
+  #stage-detail-party { padding: 2px 14px 0; gap: 8px; }
+  .stage-detail-party-slot { width: 38px; height: 38px; }
+  .stage-detail-party-slot.empty::after { font-size: 13px; }
   #stage-detail-bar .btn { width: calc(100% - 32px); padding: 10px 0; text-align: center; }
 
   #btn-stage-select-exit { font-size: 11px; padding: 7px 20px; }
@@ -2104,11 +2169,15 @@ html.is-touch-device #mobile-action   { display: block; }
   pointer-events: none;
 }
 
-/* チュートリアル中に、タケオが説明している操作対象を指すカーソル。 */
+/* チュートリアル中に、タケオが説明している操作対象を指すカーソル。
+   2026/08/18 修正(バグ): 以前はz-index:87で#dialogue-box(z-index:90)より背面にあり、
+   会話ウィンドウが画面下部を覆っている間はカーソルが指しているボタンごと
+   会話ウィンドウの裏に隠れて見えなくなっていた。カーソルは常に最前面に来るよう
+   #dialogue-box・#battle-tutorial-hint(92)より大きい値に変更する。 */
 #takeo-tutorial-cursor {
   display: none;
   position: fixed;
-  z-index: 87;
+  z-index: 95;
   align-items: center;
   gap: 5px;
   pointer-events: none;
@@ -3575,6 +3644,12 @@ html.is-touch-device #mobile-action   { display: block; }
   opacity: 0;
   transition: opacity 0.3s;
   pointer-events: none;
+  /* 2026/08/19 修正(重大バグ): z-indexが未指定(=auto)だったため、
+     #party-modal(40)や#evolution-modal(48)など「食べる」操作元のモーダルより
+     背面に回り、いただきます→むしゃむしゃ→結果発表のトースト演出が
+     モーダルの下敷きになって一切見えなくなっていた。全モーダル(最大48)より
+     確実に前面へ出るよう設定する。 */
+  z-index: 96;
   border: 2px solid var(--paper);
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.3);
   /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の

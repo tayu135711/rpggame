@@ -23,7 +23,8 @@ function setupStage2() {
     seed: STAGE2_VILLAGE_SEED,
     atmosphereFn: setForestAtmosphere,
     wallColor: 0x3a4a28,
-    bgm: getStageBgm(2),
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     enterDungeon: setupStage2Floor1,
     decorateFn: decorateStage2Village,
   });
@@ -51,7 +52,7 @@ function decorateStage2Village(startX, startZ, half) {
 
   // 初対面: 少し間を置いてから、スイートポテトが歩いて話しかけてくる
   if (typeof showDialogueWithEntrance === 'function' && typeof STORY !== 'undefined') {
-    setTimeout(() => {
+    scopedStoryTimeout(() => {
       if (typeof storyFlags !== 'undefined' && storyFlags.metSweetPotatoStage2) return; // 二重発生防止
       showDialogueWithEntrance('スイートポテト', STORY.stage2MeetSweetPotato, () => {
         storyFlags.metSweetPotatoStage2 = true;
@@ -245,7 +246,7 @@ function setupStage2Floor1() {
 
   // 2026/08/14 追加: 森1階に入って最初の一幕(タケオがもういないことに、ふと気づく)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage2FloorOneMood) {
-    setTimeout(() => showDialogueOnce('seenStage2FloorOneMood', STORY.stage2FloorOneMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage2FloorOneMood', STORY.stage2FloorOneMood), 400);
   }
 }
 
@@ -359,7 +360,7 @@ function setupStage2Floor2() {
 
   // 2026/08/14 追加: 森2階に入って最初の一幕(もち兵隊に足止めされる)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage2FloorTwoMood) {
-    setTimeout(() => showDialogueOnce('seenStage2FloorTwoMood', STORY.stage2FloorTwoMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage2FloorTwoMood', STORY.stage2FloorTwoMood), 400);
   }
 }
 

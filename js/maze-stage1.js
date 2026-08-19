@@ -28,13 +28,14 @@ function setupStage1() {
     seed: STAGE1_VILLAGE_SEED,
     atmosphereFn: setDungeonAtmosphere,
     wallColor: 0x8a7863,
-    bgm: BGM_PATHS.stage1,
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     enterDungeon: setupStage1Floor1,
     decorateFn: decorateStage1Village,
   });
   setStage1Guide('ステージ1：まずは 奥のゲートへ');
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage1VillageTutorial) {
-    setTimeout(() => showDialogueOnce('seenStage1VillageTutorial', STORY.stage1VillageTutorial), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage1VillageTutorial', STORY.stage1VillageTutorial), 400);
   }
 }
 
@@ -98,10 +99,43 @@ function setupStage1Floor1() {
 
     // (2026/08/13: 村人NPC・小屋は廃止。このステージの村エリアには何も置かない方針)
 
-    // 雑魚敵 6体 (1階は少しだけ控えめに)
+    // 2026/08/17 追加: 初戦闘チュートリアル(takeoFirstBattleAdvice)を確実に早いタイミングで
+    // 発生させるため、スタート地点から2〜3マスの通路上に敵を1体、狙って配置する。
+    // (それまでは6体を完全ランダム配置していたため、迷路の形によっては最初の敵に
+    // 出会うまでプレイヤーがしばらく彷徨うことがあり、チュートリアルの発火が遅れて分かりにくかった)
+    const startDist = bfsDistances(grid, MAZE_COLS, MAZE_ROWS, 0, 0);
+    let firstEnemyCell = null;
+    for (const targetDist of [2, 3, 1]) {
+      for (let r = 0; r < MAZE_ROWS && !firstEnemyCell; r++) {
+        for (let c = 0; c < MAZE_COLS && !firstEnemyCell; c++) {
+          if (r === stairCell.r && c === stairCell.c) continue;
+          if (startDist[r][c] === targetDist) firstEnemyCell = { r, c };
+        }
+      }
+      if (firstEnemyCell) break;
+    }
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    if (firstEnemyCell) {
+      usedCells.add(`${firstEnemyCell.r},${firstEnemyCell.c}`);
+      // 2026/08/18 修正: この1体は「こうげき/アイテム/ぼうぎょ」を1つずつ
+      // 実際に押しながら覚える実習(startBattleTutorialPractice)の相手になる。
+      // タイプをtype[0]に固定して毎回同じ見た目にし、通常より打たれ強くHPを
+      // 底上げすることで、練習の途中(3手に満たないうち)で倒れてしまい
+      // 実習が尻切れになる事故を防ぐ(「敵は決めたとおりに動く」の相談どおり、
+      // この個体だけ挙動を安定させる)。
+      spawnEnemy(cellToWorldX(firstEnemyCell.c), cellToWorldZ(firstEnemyCell.r), [0]);
+      const tutorialEnemy = enemies[enemies.length - 1];
+      if (tutorialEnemy) {
+        tutorialEnemy.isTutorialEnemy = true;
+        tutorialEnemy.maxHp = Math.round(tutorialEnemy.maxHp * 2.2);
+        tutorialEnemy.hp = tutorialEnemy.maxHp;
+      }
+    }
+
+    // 雑魚敵 (1階は少しだけ控えめに。上の狙い配置ぶんを引いた残りをランダム配置)
     let spawned = 0, guard = 0;
-    while (spawned < 6 && guard < 500) {
+    const remainingEnemyCount = firstEnemyCell ? 5 : 6;
+    while (spawned < remainingEnemyCount && guard < 500) {
       guard++;
       const r = Math.floor(Math.random() * MAZE_ROWS);
       const c = Math.floor(Math.random() * MAZE_COLS);
@@ -190,7 +224,7 @@ function setupStage1Floor1() {
 
   // 2026/08/13 追加: 洞窟に入って最初に感じる甘い香りの会話 (初回のみ)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage1FloorOneSmell) {
-    setTimeout(() => showDialogueOnce('seenStage1FloorOneSmell', STORY.stage1FloorOneSmell), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage1FloorOneSmell', STORY.stage1FloorOneSmell), 400);
   }
 }
 
@@ -306,6 +340,6 @@ function setupStage1Floor2() {
 
   // 2026/08/13 追加: 2階に上がってすぐの「もっと甘い匂いがする」会話 (初回のみ)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage1FloorTwoSmell) {
-    setTimeout(() => showDialogueOnce('seenStage1FloorTwoSmell', STORY.stage1FloorTwoSmell), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage1FloorTwoSmell', STORY.stage1FloorTwoSmell), 400);
   }
 }

@@ -269,6 +269,13 @@ function buildTrainerModel(opts) {
   g.userData.armR      = armR;
   g.userData.walkPhase = 0;
 
+  // 2026/08/17 追加: 装備レベルに応じてジャケットの色そのものを変える演出のため、
+  // 主要な配色材(本体色/差し色/襟の差し色)をタグ付けしておく。服(スキン)未装備で
+  // 裸の場合はジャケット自体が無い(skin流用)のでタグ付けしない。
+  if (clothed) {
+    g.userData.equipTintMaterials = { main: jacket, alt: jacketAlt, trim: cuffMat };
+  }
+
   return g;
 }
 
@@ -477,6 +484,10 @@ function buildTakeoNPC() {
   g.userData.armL      = armL;
   g.userData.armR      = armR;
   g.userData.walkPhase = 0;
+
+  // 2026/08/17 追加: プレイヤーと同様、装備レベルに応じてはっぴ(vest)の色を変える。
+  // 麦わら帽子はタケオの見た目の個性そのものなので対象にしない。
+  g.userData.equipTintMaterials = { main: vest };
 
   return g;
 }

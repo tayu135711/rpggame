@@ -110,7 +110,7 @@ function setupStage4() {
     });
   });
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage4Intro) {
-    setTimeout(() => showDialogueOnce('stage4-intro', STORY.stage4Intro), 350);
+    scopedStoryTimeout(() => showDialogueOnce('stage4-intro', STORY.stage4Intro), 350);
   }
 }
 

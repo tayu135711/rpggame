@@ -59,7 +59,8 @@ function setupStage13() {
     atmosphereFn: setSweetPotatoMemoryAtmosphere,
     wallColor: 0x5a2830,
     floorColor: 0x2d1820,
-    bgm: getStageBgm(13),
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     seed: STAGE13_VILLAGE_SEED,
     decorateFn: decorateStage13Village,
     enterDungeon: setupStage13Floor1,
@@ -135,9 +136,9 @@ function setupStage13Floor1() {
     }
   });
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage13FloorIntro) {
-    setTimeout(() => showDialogueOnce('stage13FloorIntro', STORY.stage13FloorIntro, () => {
+    scopedStoryTimeout(() => showDialogueOnce('stage13FloorIntro', STORY.stage13FloorIntro, () => {
       if (typeof STORY.stage13Midpoint === 'undefined') return;
-      setTimeout(() => showDialogueOnce('stage13Midpoint', STORY.stage13Midpoint), 350);
+      scopedStoryTimeout(() => showDialogueOnce('stage13Midpoint', STORY.stage13Midpoint), 350);
     }), 400);
   }
 }

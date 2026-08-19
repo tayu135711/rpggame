@@ -33,7 +33,8 @@ function setupStage6() {
     seed: STAGE6_VILLAGE_SEED,
     atmosphereFn: setHarborAtmosphere,
     wallColor: 0x5a4a36,
-    bgm: getStageBgm(6),
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     enterDungeon: setupStage6Floor1,
     decorateFn: decorateStage6Village,
   });
@@ -242,7 +243,7 @@ function setupStage6Floor1() {
 
   // 2026/08/16 追加: 釣りゲートに気づく一幕(初回のみ)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage6FloorOneMood) {
-    setTimeout(() => showDialogueOnce('seenStage6FloorOneMood', STORY.stage6FloorOneMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage6FloorOneMood', STORY.stage6FloorOneMood), 400);
   }
 }
 
@@ -360,6 +361,6 @@ function setupStage6Floor2() {
 
   // 2026/08/16 追加: うに大王の気配を感じる一幕(初回のみ)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage6FloorTwoMood) {
-    setTimeout(() => showDialogueOnce('seenStage6FloorTwoMood', STORY.stage6FloorTwoMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage6FloorTwoMood', STORY.stage6FloorTwoMood), 400);
   }
 }

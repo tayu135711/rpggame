@@ -20,12 +20,13 @@ function setupStage5() {
     seed: STAGE5_VILLAGE_SEED,
     atmosphereFn: setSpiritAtmosphere,
     wallColor: 0xcfe8f0,
-    bgm: getStageBgm(5),
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     withHouse: false, // 幻想的な修行場の雰囲気を保つため小屋は置かない
     enterDungeon: setupStage5Floor1,
   });
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage5Intro) {
-    setTimeout(() => showDialogueOnce('stage5-intro', STORY.stage5Intro), 350);
+    scopedStoryTimeout(() => showDialogueOnce('stage5-intro', STORY.stage5Intro), 350);
   }
 }
 

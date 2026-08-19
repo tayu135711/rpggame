@@ -516,27 +516,119 @@ function createScarfMesh(rarity) {
   return g;
 }
 
-/** 星1〜5の足装備。小さな靴ではなく、シルエットで分かるブーツを作る。 */
+/**
+ * 星1〜5の足装備。頭(createHatMesh)・服(createScarfMesh)は星ごとにシルエットそのものが
+ * 変わるのに対し、足だけはずっと同じ箱型ブーツのまま色(+星4以降の羽根)しか変えていなかった。
+ * 「装備を変えても変化がわかりにくい」との指摘を受け、頭・服と同じ考え方で星ごとに
+ * 形そのものを作り分ける(2026/08/17 全面書き直し)。
+ * 星1=わらじ、星2=革のショートブーツ、星3=編み上げロングブーツ、
+ * 星4=毛皮トリムのウィンターブーツ、星5=黄金の翼ブーツ。
+ */
 function createBootsMesh(rarity) {
   const g = new THREE.Group();
-  const colors = [0x9a6a3a, 0x3f7192, 0x5a9b62, 0x5a3f91, 0xd08a24];
-  const accent = [0xd8b47a, 0xb9e8ff, 0xc8f0b0, 0xe4c8ff, 0xfff0a0];
-  const mat = new THREE.MeshStandardMaterial({ color: colors[Math.max(0, Math.min(4, (rarity || 1) - 1))], flatShading: true, roughness: 0.65 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: accent[Math.max(0, Math.min(4, (rarity || 1) - 1))], flatShading: true, roughness: 0.5 });
-  [-1, 1].forEach(side => {
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.3), mat);
-    boot.position.set(side * 0.13, 0.08, 0.045);
-    g.add(boot);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 10), accentMat);
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.set(side * 0.13, 0.16, 0.045);
-    g.add(cuff);
-  });
-  if ((rarity || 1) >= 4) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.34), accentMat);
-    wing.position.set(0, 0.12, 0.09);
-    wing.rotation.z = 0.08;
-    g.add(wing);
+  const addPair = (build) => { [-1, 1].forEach(side => build(side)); };
+  switch (rarity) {
+    case 1: { // わらじ
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd8b060, flatShading: true, roughness: 0.85 });
+      const strapMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true, roughness: 0.75 });
+      addPair(side => {
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.29), mat);
+        sole.position.set(side * 0.13, 0.02, 0.045);
+        g.add(sole);
+        const strapA = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 0.03), strapMat);
+        strapA.position.set(side * 0.13, 0.06, -0.02);
+        strapA.rotation.y = 0.5;
+        g.add(strapA);
+        const strapB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 0.03), strapMat);
+        strapB.position.set(side * 0.13, 0.06, 0.08);
+        strapB.rotation.y = -0.5;
+        g.add(strapB);
+      });
+      break;
+    }
+    case 2: { // 革のショートブーツ
+      const mat = new THREE.MeshStandardMaterial({ color: 0x3f7192, flatShading: true, roughness: 0.65 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0xb9e8ff, flatShading: true, roughness: 0.5 });
+      const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.3, roughness: 0.4 });
+      addPair(side => {
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.3), mat);
+        boot.position.set(side * 0.13, 0.08, 0.045);
+        g.add(boot);
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 10), accentMat);
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.set(side * 0.13, 0.16, 0.045);
+        g.add(cuff);
+        const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.01), buckleMat);
+        buckle.position.set(side * 0.13, 0.09, 0.2);
+        g.add(buckle);
+      });
+      break;
+    }
+    case 3: { // 編み上げロングブーツ
+      const mat = new THREE.MeshStandardMaterial({ color: 0x5a9b62, flatShading: true, roughness: 0.6 });
+      const laceMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true, roughness: 0.6 });
+      const cuffMat = new THREE.MeshStandardMaterial({ color: 0xc8f0b0, flatShading: true, roughness: 0.55 });
+      addPair(side => {
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.24, 0.28), mat);
+        boot.position.set(side * 0.13, 0.12, 0.04);
+        g.add(boot);
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.095, 0.04, 10), cuffMat);
+        cuff.position.set(side * 0.13, 0.24, 0.04);
+        g.add(cuff);
+        [0.06, 0.13, 0.2].forEach(y => {
+          const lace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.015, 0.02), laceMat);
+          lace.position.set(side * 0.13, y, 0.19);
+          g.add(lace);
+        });
+      });
+      break;
+    }
+    case 4: { // 毛皮トリムのウィンターブーツ
+      const mat = new THREE.MeshStandardMaterial({ color: 0x5a3f91, flatShading: true, roughness: 0.6 });
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.8 });
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xe4c8ff, flatShading: true, roughness: 0.5 });
+      addPair(side => {
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.2, 0.3), mat);
+        boot.position.set(side * 0.13, 0.1, 0.045);
+        g.add(boot);
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI - Math.PI / 2;
+          const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), furMat);
+          tuft.position.set(side * 0.13 + Math.cos(ang) * 0.09, 0.2, 0.045 + Math.sin(ang) * 0.09);
+          g.add(tuft);
+        }
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.32), wingMat);
+        wing.position.set(side * 0.13, 0.15, 0.09);
+        wing.rotation.z = side * -0.08;
+        g.add(wing);
+      });
+      break;
+    }
+    default: { // 星5: 黄金の翼ブーツ
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd08a24, flatShading: true, metalness: 0.35, roughness: 0.35 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xfff0a0, flatShading: true, metalness: 0.4, roughness: 0.3 });
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.45 });
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, metalness: 0.25, roughness: 0.25 });
+      addPair(side => {
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.3), mat);
+        boot.position.set(side * 0.13, 0.13, 0.045);
+        g.add(boot);
+        const trim = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.016, 6, 12), trimMat);
+        trim.rotation.x = Math.PI / 2;
+        trim.position.set(side * 0.13, 0.26, 0.045);
+        g.add(trim);
+        const wingBig = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 6), wingMat);
+        wingBig.position.set(side * 0.13, 0.17, 0.13);
+        wingBig.rotation.z = side * -0.9;
+        wingBig.rotation.x = 0.3;
+        g.add(wingBig);
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), gemMat);
+        gem.position.set(side * 0.13, 0.1, 0.2);
+        g.add(gem);
+      });
+      addSparkles(g, 4, 0xfff2b8, 0.2, 0.15);
+      break;
+    }
   }
   return g;
 }
@@ -583,6 +675,62 @@ function attachEquipmentVisuals(model, fighter) {
     boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
     boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
     model.add(boots);
+  }
+
+  // 2026/08/17 追加: 帽子・マフラー・ブーツだけでなく、本体の上着(プレイヤーのジャケット/
+  // タケオのはっぴ)の配色そのものも装備レベルに応じて変える。「もっと大胆に見た目の変化を」
+  // との要望を受け、遠くからでも分かる大きな色面を動かす演出。対象のモデルが
+  // buildTrainerModel/buildTakeoNPCでg.userData.equipTintMaterialsにタグ付けしている場合だけ働く。
+  applyEquipTierTint(model, fighter);
+}
+
+/**
+ * 装備している頭・服・足のレア度平均から「見た目の変化レベル」(1〜5)を算出する。
+ * 装備していない部位は平均の対象から除外する(何も装備していなければ0)。
+ */
+function getEquipVisualTier(fighter) {
+  if (!fighter || !fighter.equips) return 0;
+  const rarities = ['頭', '服', '足']
+    .map(part => fighter.equips[part] && fighter.equips[part].rarity)
+    .filter(r => !!r);
+  if (rarities.length === 0) return 0;
+  const avg = rarities.reduce((a, b) => a + b, 0) / rarities.length;
+  return Math.max(1, Math.min(5, Math.round(avg)));
+}
+
+/** 装備レベル(1〜5)ごとの上着配色パレット。レベル1は既定色と同じにしてあり、
+ *  レベルが上がるごとに青→緑→紫→紅蓮→黄金と大胆に変わる。 */
+const EQUIP_TIER_PALETTE = {
+  1: { main: 0x2f6fd0, alt: 0x1e4f9c, trim: 0xfff6e0 }, // 青(既定)
+  2: { main: 0x3f9e52, alt: 0x276b34, trim: 0xeaffd8 }, // 緑
+  3: { main: 0x8a3fc0, alt: 0x5c2986, trim: 0xf0dcff }, // 紫
+  4: { main: 0xe0662c, alt: 0xa8431a, trim: 0xfff0dc }, // 紅蓮
+  5: { main: 0xe8c23a, alt: 0xb8901e, trim: 0xfffbe0 }, // 黄金(頭・服・足すべて★5)
+};
+
+/**
+ * fighterの装備レベルに応じて、モデル本体の上着(ジャケット/はっぴ)の色を塗り替える。
+ * モデル側は自分の主要な配色に使っているmaterialインスタンスを
+ * g.userData.equipTintMaterials = { main, alt, trim } (alt/trimは無くても可) にタグ付けしておくだけでよい
+ * (2026/08/17 追加: buildTrainerModel/buildTakeoNPCでタグ付け済み)。
+ * レベル5(頭・服・足すべて★5)では足元に黄金のオーラも追加する。
+ */
+function applyEquipTierTint(model, fighter) {
+  const tagged = model && model.userData && model.userData.equipTintMaterials;
+  if (!tagged) return;
+  const tier = getEquipVisualTier(fighter);
+  if (tier <= 1) return; // 未装備 or レベル1は既定色のままでよい
+  const palette = EQUIP_TIER_PALETTE[tier];
+  if (!palette) return;
+  if (tagged.main && tagged.main.color) tagged.main.color.setHex(palette.main);
+  if (tagged.alt  && tagged.alt.color)  tagged.alt.color.setHex(palette.alt);
+  if (tagged.trim && tagged.trim.color) tagged.trim.color.setHex(palette.trim);
+  if (tier >= 5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
+    // モデルごとに体格が違う(プレイヤー/タケオ)ため、足元の実際の横幅からリング半径を決める。
+    const box = new THREE.Box3().setFromObject(model);
+    const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
+    addAuraRing(model, palette.trim, box.min.y + 0.02, radius);
+    model.userData.equipTierAuraAdded = true;
   }
 }
 

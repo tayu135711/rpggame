@@ -323,6 +323,35 @@ function showDialogueOnce(flagKey, lines, onComplete) {
   });
 }
 
+/**
+ * setTimeout()でストーリー演出(showDialogue/showDialogueOnce等)を遅延実行するための
+ * 安全なラッパー (2026/08/17 追加、バグ対策)。
+ *
+ * 背景: 「フロアに入って少ししたら会話を出す」ような演出は各所で
+ * setTimeout(() => showDialogueOnce(...), 400) のように予約されているが、
+ * その待ち時間の間にプレイヤーが別のフロア/ステージへ進んだり、島へ戻ったり
+ * すると、既に離れた場面の会話が後から誤って表示されてしまう問題があった。
+ *
+ * 対策: 予約した瞬間の「場面の世代」(mazeSceneGeneration、フロア/ステージ切り替え
+ * のたびに増加) を記憶しておき、発火時に世代が変わっていないかを確認する。
+ * 世代が変わっていた場合は、場面がもう変わっているとみなして演出を出さずに
+ * 静かにキャンセルする(エラーにはしない)。
+ *
+ * @param {function} callback - 実行したい処理 (例: () => showDialogueOnce(...))
+ * @param {number} delay - ミリ秒
+ * @returns {number} setTimeoutのID (必要なら呼び出し側でclearTimeoutできる)
+ */
+function scopedStoryTimeout(callback, delay) {
+  const scopedGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+  return setTimeout(() => {
+    const changed = (scopedGeneration !== null)
+      && (typeof mazeSceneGeneration === 'number')
+      && mazeSceneGeneration !== scopedGeneration;
+    if (changed) return; // 予約後に場面が切り替わっていたので、演出を出さずにキャンセル
+    callback();
+  }, delay);
+}
+
 /* ---------------------------------------------------------
    ストーリーテキスト本体 (たたき台。ステージ3以降は同じ形式で追記していく)
 --------------------------------------------------------- */
@@ -336,30 +365,32 @@ const STORY = {
     'こうして、あなたの「おかしな島」でのぼうけんが はじまる。',
   ],
 
-  // 2026/08/17 追加: 島マップ刷新案の試作。初めてタケオに話しかけた時だけ表示し、
-  // 島の歩き方・施設・戦闘コマンドを一度に確認できるようにする。
+  // 2026/08/17 全面改訂: 「10行一気読み」で分かりにくいとの指摘を受け、
+  // 「短い操作説明 → 施設を実際に歩いて回る実習ツアー(合成屋→どうぐや→釣り場→船)」の
+  // 構成に変更。各施設の説明は、その場に到着した時だけ短く表示する。
+  // 2026/08/18 改訂: 操作マニュアルの読み上げのような口調だったのを、
+  // 目の前で困っている(記憶喪失の)主人公に、タケオが実際に語りかけている
+  // 口調に書き直した(「他人事っぽい」との指摘への対応)。
   takeoIslandTutorial: [
-    { name: 'タケオ', text: 'よし、まずは この島の歩き方を教えるぞ。説明中は移動を止めてある。画面の指マークが、いま見てほしい場所を指すからな。', tutorialTarget: '#takeo-tutorial-lock-label', tutorialCursorLabel: 'ここを読んでね' },
-    { name: 'タケオ', text: '島では WASD / 矢印キー、スマホなら左のスティックで歩ける。向いている相手の近くで Z・Enter・Space を押すと、話したり調べたりできるぞ。', tutorialTarget: '#island-canvas', tutorialCursorLabel: 'ここで歩く' },
-    { name: 'タケオ', text: 'ここは中央広場だ。画面上の黄色い道しるべをたどれば、次の目的地へ迷わず行ける。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '目的地の表示' },
-    { name: 'タケオ', text: '島の左奥の船は ステージ選択。船に近づくと、各島のダンジョンへ出発できる。', tutorialTarget: '#island-canvas', tutorialCursorLabel: '船を目指す' },
-    { name: 'タケオ', text: '右の家は どうぐや。ステージを進めると開き、回復アイテムや釣り道具を買える。', tutorialTarget: '#island-canvas', tutorialCursorLabel: '右の家' },
-    { name: 'タケオ', text: '島の外周には つり場もある。つりざおとえさがあれば魚を釣れる。魚は食べて胃袋を回復してもいいし、ぼくに渡してくれてもいいぞ。', tutorialTarget: '#island-canvas', tutorialCursorLabel: '外周の釣り場' },
-    { name: 'タケオ', text: 'ステージへ出発すると胃袋、つまりスタミナを1使う。ボックスの仲間を「食べる」とスタミナを1回復できるが、その子は戻らない。', tutorialTarget: '#island-menu-buttons', tutorialCursorLabel: 'パーティ・もちもの' },
-    { name: 'タケオ', text: '物語で仲間になるキャラクターは食べられない。食べられるのは、食料になるモンスターと、釣った魚だけだ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋と魚の数' },
-    { name: 'タケオ', text: '戦闘コマンドは、ステージ1で最初の敵と出会ったときに、実際のボタンを指しながら説明するぞ。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: 'ステージ1で実演' },
-    { name: 'タケオ', text: 'これで島の基本はばっちりだ。説明はここまで。さあ、広場を歩いて船を目指してみようぜ！', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '次は船へ' },
+    { name: 'タケオ', text: 'さて……そんな行くあてもなさそうな顔してるし、まずは俺がこの島の歩き方を教えてやるよ。説明のあいだは大人しく話を聞いてろ。', tutorialTarget: '#takeo-tutorial-lock-label', tutorialCursorLabel: 'ここを読んでね' },
+    { name: 'タケオ', text: '歩くのはWASDか矢印キー、スマホなら左のスティックだ。人や物に近づいてZ・Enter・Spaceを押せば、話したり調べたりできるぞ。難しく考えるな、すぐ慣れる。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '黄色い道しるべを見てね' },
+    { name: 'タケオ', text: 'どうぐやと食材合成屋も広場にあるにはあるが、あそこはまだ開いてない。今使える場所だけ、俺が案内してやるよ。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '使える場所を案内' },
+    { name: 'タケオ', text: 'ほら、この黄色い道しるべについてこい。迷子になっても知らんぞ……なんてな、ちゃんと最後まで連れてってやるから安心しな。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '道しるべをたどろう' },
+  ],
+  takeoWaypointFishing: [
+    { name: 'タケオ', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。' },
+    { name: 'タケオ', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、魚を食うか島に戻って回復しとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
   ],
   takeoTutorialPortReached: [
-    { name: 'タケオ', text: 'おう、ちゃんと船まで歩いてこられたな！ これがステージ選択の船だ。' },
-    { name: 'タケオ', text: '船の前で Z・Enter・Space を押すと出発をたずねられる。次は実際にボタンを押して、ステージ1へ行ってみよう。' },
+    { name: 'タケオ', text: 'おう、ちゃんとついてこられたな。見どころあるじゃねぇか。ここがステージへ出発する船だ。' },
+    { name: 'タケオ', text: '船の前でZ・Enter・Spaceを押せば出発を聞かれる。戦い方は、最初の敵と会った時に俺が実際に見せてやる。まずは押してみな！' },
   ],
 
   // 2026/08/17 追加: 島を出て初めてステージ1へ入った直後の実戦導入。
+  // (胃袋の説明は島の実習ツアーで済んでいるため、ここでは繰り返さずステージ内容に絞る)
   stage1VillageTutorial: [
     { name: 'タケオ', text: 'ここが 最初の冒険の入口だ。まずは奥のゲートを目指そう。近づいて「はい」を選べば、ケーキのしまの探索が始まるぞ。' },
-    { name: 'タケオ', text: 'ステージへ出発すると胃袋を1使う。少なくなったら、島へ戻るか、ボックスで食べる仲間を選んでスタミナを回復しよう。食べた子は戻らないから注意だ。' },
-    { name: 'タケオ', text: '最初のフロアでは、歩きながら敵との戦いを覚えよう。敵の頭上の「！」が赤いときは、近づくと戦闘になるから気をつけな。' },
+    { name: 'タケオ', text: '歩きながら敵との戦いを覚えよう。敵の頭上の「！」が赤いときは、近づくと戦闘になるから気をつけな。' },
     { name: 'タケオ', text: '分からなくなったら、画面の目的地表示とミニマップを見れば大丈夫だ。まずはゲートまで行ってみよう！' },
   ],
 
@@ -368,18 +399,24 @@ const STORY = {
     { name: 'あなた', text: '待って！ まだ あのおじさんに 話を聞いてないよ。まずは あの人の話を 聞こう！' },
   ],
 
-  // 2026/08/14 追加: 初めての通常戦闘に入る直前、タケオが操作方法をざっくり教えてくれる(初回のみ)
+  // 2026/08/14 追加、2026/08/18 全面改訂: 初めての通常戦闘に入る直前、タケオが
+  // 操作方法をざっくり教えてくれる(初回のみ)。
+  // 2026/08/18: 以前は全ボタンを1つずつ指しながら読ませる9行構成だったが、
+  // 「めんどい」との声を受けて短い前置きだけに縮小。実際の操作説明は
+  // このあとの実戦形式(startBattleTutorialPractice、battle-ui.js)で、
+  // 1コマンドずつ実際に押しながら覚える形に置き換えた。
   takeoFirstBattleAdvice: [
-    { name: 'タケオ', text: 'おっと、さっそく敵さんだ！ 今日は実際のボタンを指しながら説明するぞ。説明が終わるまで、戦闘は止めてある。', tutorialTarget: '#battle-actions', tutorialCursorLabel: '戦闘コマンド' },
-    { name: 'タケオ', text: '「こうげき」は MPを使わない基本攻撃だ。', tutorialTarget: '#btn-normal-atk', tutorialCursorLabel: 'こうげき' },
-    { name: 'タケオ', text: '「とくぎ」は MPを使う強力なわざ。使える技と効果を見てから選べるぞ。', tutorialTarget: '#btn-skill', tutorialCursorLabel: 'とくぎ' },
-    { name: 'タケオ', text: '「アイテム」は きずぐすりなどを使うコマンドだ。', tutorialTarget: '#btn-item', tutorialCursorLabel: 'アイテム' },
-    { name: 'タケオ', text: '「ぼうぎょ」を使えば、その番に受けるダメージを軽くできる。', tutorialTarget: '#btn-defend', tutorialCursorLabel: 'ぼうぎょ' },
-    { name: 'タケオ', text: '主人公の「つかまえる」は、弱らせた敵を仲間にできるチャンスだ。', tutorialTarget: '#btn-capture', tutorialCursorLabel: 'つかまえる' },
-    { name: 'タケオ', text: '「総攻撃」は、まだ行動していない仲間たちで一気に攻める技だ。', tutorialTarget: '#btn-all-out', tutorialCursorLabel: '総攻撃' },
-    { name: 'タケオ', text: '「にげる」は戦闘から離れるコマンド。「もどる」は行動を選び直すボタンだ。', tutorialTarget: '#btn-run', tutorialCursorLabel: 'にげる／もどる' },
-    { name: 'タケオ', text: 'よし、説明は終わりだ。まずは「こうげき」を押して、最初の一歩を踏み出してみよう！', tutorialTarget: '#btn-normal-atk', tutorialCursorLabel: 'ここを押してみよう' },
+    { name: 'タケオ', text: 'おっと、さっそく敵さんだ！ 操作は難しくない、実際にボタンを押しながら覚えていこうぜ。' },
   ],
+
+  // 2026/08/18 追加: つかまえる/総攻撃/にげる・もどるは実戦練習の対象外なので、
+  // 各ボタンを初めて押したタイミングで一言だけトースト表示する(1回きり)。
+  takeoAdviceCaptureToast: '「つかまえる」は、弱らせた敵を仲間にできるチャンスだ！',
+  takeoAdviceAllOutToast: '「総攻撃」は、まだ行動していない仲間たちで一気に攻める技だ！',
+  takeoAdviceRunToast: '「にげる」は戦闘から離れるコマンド。「もどる」は選び直しに使えるぞ！',
+  // 2026/08/18 追加: とくぎはLv.10で解放されるので、初回戦闘の実習には含めず
+  // 実際に押せるようになった瞬間にこちらを一言だけ表示する
+  takeoAdviceSkillToast: '「とくぎ」は MPを使う強力なわざだ。使える技と効果を見てから選べるぞ！',
 
   // 2026/08/13 追加: ステージ1 1階/2階に入った直後の「甘い匂い」会話
   stage1FloorOneSmell: [
@@ -972,6 +1009,12 @@ const STORY = {
   takeoFishGiftLate: [
     { name: 'タケオ', text: '……何度も何度も、律儀なやつだ。悪い気はせんな。' },
   ],
+  // 2026/08/19 追加: 好感度がTAKEO_RECRUIT_FISH_THRESHOLDに初めて到達した瞬間だけの特別な会話。
+  // (正式加入とは別。あくまで「魚を渡し続けたご褒美」の一回きりイベント)
+  takeoAffinityMilestone: [
+    { name: 'タケオ', text: 'お前……よくもまあ、これだけ魚を運んでくれたな。' },
+    { name: 'タケオ', text: '礼だ、受け取っとけ。……次会う時も、期待しとるぞ。' },
+  ],
   // タケオが恒久的な仲間になる瞬間の会話
   takeoRecruited: [
     { name: 'タケオ', text: '……決めた。お前についていくとするか。' },
@@ -1094,7 +1137,9 @@ function showTakeoIslandTutorial() {
     takeoIslandTutorialInProgress = false;
     if (lockEl) lockEl.classList.remove('active');
     if (typeof saveGame === 'function') saveGame(false);
-    if (typeof window.startIslandTutorialPractice === 'function') window.startIslandTutorialPractice();
+    // 2026/08/17 変更: 短い操作説明の後は、施設を実際に歩いて回る実習ツアーへつなげる
+    // (旧: 港だけへの単発誘導 startIslandTutorialPractice)
+    if (typeof window.startIslandTutorialTour === 'function') window.startIslandTutorialTour();
   });
   return true;
 }

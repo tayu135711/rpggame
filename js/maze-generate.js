@@ -1265,6 +1265,11 @@ function spawnBoss(x, z, enemyTypeIdx = 1) {
    ステージオブジェクトの一括削除
 --------------------------------------------------------- */
 function clearStageObjects() {
+  // 2026/08/17 追加(バグ対策): フロア/ステージが切り替わるたびに世代を進める。
+  // scopedStoryTimeout() で予約された演出が、この世代を過ぎてから発火しようと
+  // した場合はキャンセルされる。
+  if (typeof mazeSceneGeneration === 'number') mazeSceneGeneration++;
+
   mazeWallMeshes.forEach(m => { scene.remove(m); disposeStageGeometry(m); });
   mazeWallMeshes   = [];
   mazeWallColliders = [];
@@ -1548,16 +1553,42 @@ function startMazeFishing() {
     animateFishingCastArc(mazeFishingGate.marker, player.position.x, player.position.z, mazeFishingGate.x, mazeFishingGate.z);
   }
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
-  setTimeout(() => {
-    if (mazeFishingState !== 'waiting') return; // 途中でリセットされていたら何もしない
-    mazeFishingState = 'bite';
-    showToast('！！ なにか かかった！ Zで あわせろ！');
-    if (typeof openFishingRingUI === 'function') {
-      openFishingRingUI(rod, (success) => landMazeFish(success));
-    } else {
-      landMazeFish(true); // 保険: 円形ゲージが無ければそのまま釣れたことにする
-    }
-  }, waitMs);
+  const biteGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+  setTimeout(() => triggerMazeFishingBite(rod, biteGeneration), waitMs);
+}
+
+/**
+ * 2026/08/19 修正(重大バグ・島の釣り場と同種): あたりの発生はゲームループとは独立した
+ * setTimeoutで予約されるため、竿を投げた直後にパーティ確認やずかんなど他のメニューを
+ * 開いてしまうと、その裏で時間が来た瞬間に#fishing-ring-modalが問答無用でせり出して
+ * 割り込んでいた。さらに悪いことに、この釣りゲートはステージ内(迷路)にあるため、
+ * 待っている間にリタイアして島へ戻ったり、他の階/ステージへ移動したりして場面
+ * (mazeSceneGeneration)が切り替わっていた場合、戻った先の島や次のステージの上に
+ * 唐突にタイミングリングが出現するという事故になっていた。
+ * scopedStoryTimeout()と同じ「世代(generation)」の考え方を流用し、予約時から場面が
+ * 変わっていないか・他のメニューが開いていないかを毎回確認してから表示する。
+ */
+function triggerMazeFishingBite(rod, biteGeneration) {
+  if (mazeFishingState !== 'waiting') return; // 途中でリセットされていたら何もしない
+  const sceneChanged = (biteGeneration !== null)
+    && (typeof mazeSceneGeneration === 'number')
+    && mazeSceneGeneration !== biteGeneration;
+  if (sceneChanged) {
+    // 場面が切り替わってしまっていたら、他画面に割り込ませず静かに逃がす
+    mazeFishingState = 'idle';
+    return;
+  }
+  if (typeof isFieldMenuOpen === 'function' && isFieldMenuOpen()) {
+    setTimeout(() => triggerMazeFishingBite(rod, biteGeneration), 300); // メニューが閉じるまで少し待って再チェック
+    return;
+  }
+  mazeFishingState = 'bite';
+  showToast('！！ なにか かかった！ Zで あわせろ！');
+  if (typeof openFishingRingUI === 'function') {
+    openFishingRingUI(rod, (success) => landMazeFish(success));
+  } else {
+    landMazeFish(true); // 保険: 円形ゲージが無ければそのまま釣れたことにする
+  }
 }
 
 function landMazeFish(success) {

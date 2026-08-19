@@ -32,8 +32,18 @@ function buildChestnutRiderBoss(opts = {}) {
   const clawMat  = _mrMat(0x3a2c1e, { roughness: 0.5 });
 
   // 胴体
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.62, 4, 8), furMat);
-  body.rotation.z = Math.PI / 2;
+  // 2026/08/17 修正(バグ発見・たくあんたく報告): ここが THREE.CapsuleGeometry を
+  // 使っていたが、このプロジェクトが同梱しているThree.js(js/vendor/three.min.js、r128)には
+  // CapsuleGeometryが存在しない(three.jsへの追加はr142から)。存在しないコンストラクタを
+  // 呼ぶと例外が発生し、そのままボスの間セットアップ処理(setupStage12BossArena)が
+  // ここで停止していた。壁や回復スポットなど「これより前に配置し終えていたもの」は
+  // 表示されるのに、後続のspawnBoss()呼び出しとその後のトースト表示だけが実行されず、
+  // 結果として「部屋には入れるが敵の姿が一切ない」という状態になっていた。
+  // 対策として、CapsuleGeometryの代わりに縦方向へ引き伸ばしたSphereGeometryで
+  // 同じような胴体シルエットを近似する(このプロジェクトの他パーツと同じ手法)。
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), furMat);
+  body.scale.set(1, 1.9, 1); // 縦(ローカルY)方向に伸ばしてカプセル状に近似
+  body.rotation.z = Math.PI / 2; // 横向きの胴体にする(元のCapsuleGeometryの向きと合わせる)
   body.position.set(0, 0.62, 0);
   body.castShadow = true;
   g.add(body);

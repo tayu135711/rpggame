@@ -75,20 +75,63 @@ function setActionButtons(enabled) {
 }
 
 let battleTutorialPracticeActive = false;
+let battleTutorialStepIndex = 0;
 
-/** ステージ1の最初の戦闘で、説明後に「こうげき」を実際に押してもらう。 */
+// 2026/08/18 追加: 「こうげき」だけの単発実習だったのを、実戦で覚えられる
+// 主要3コマンドを1つずつ実際に押しながら覚える形に拡張(仕様相談の結果)。
+// 「とくぎ」はLv.10まで使えないため、この初回戦闘の実習には含めない
+// (使えるようになった瞬間に一言トーストを出す形にした。battle-commands.js側)。
+// つかまえる/総攻撃/にげる・もどるも同様、初めて押した時にトーストのみ表示する。
+const BATTLE_TUTORIAL_STEPS = [
+  { selector: '#btn-normal-atk', label: 'ここを押してみよう', hint: '実習：「こうげき」は MPを使わない基本攻撃だ。押してみよう' },
+  { selector: '#btn-item',       label: 'ここを押してみよう', hint: '実習：「アイテム」は きずぐすりなどを使うコマンドだ。押してみよう' },
+  { selector: '#btn-defend',     label: 'ここを押してみよう', hint: '実習：「ぼうぎょ」は そのターンのダメージを軽くする。押してみよう' },
+];
+
+/** ステージ1の最初の戦闘で、主要4コマンドを1つずつ実際に押してもらう。 */
 function startBattleTutorialPractice() {
   battleTutorialPracticeActive = true;
+  battleTutorialStepIndex = 0;
+  showBattleTutorialStep();
+}
+
+/** 現在のステップに応じてヒント表示・カーソル・ボタン有効/無効を更新する。 */
+function showBattleTutorialStep() {
+  const step = BATTLE_TUTORIAL_STEPS[battleTutorialStepIndex];
+  if (!step) { finishBattleTutorialPractice(); return; }
   const hint = document.getElementById('battle-tutorial-hint');
   if (hint) {
-    hint.textContent = '実習：指マークの「こうげき」を押してみよう';
+    hint.textContent = step.hint;
     hint.style.display = 'block';
   }
   setActionButtons(false);
-  btnNormalAtk.disabled = false;
+  const targetBtn = document.querySelector(step.selector);
+  if (targetBtn) targetBtn.disabled = false;
   if (typeof updateTakeoTutorialCursor === 'function') {
-    updateTakeoTutorialCursor({ tutorialTarget: '#btn-normal-atk', tutorialCursorLabel: 'ここを押してみよう' });
+    updateTakeoTutorialCursor({ tutorialTarget: step.selector, tutorialCursorLabel: step.label });
   }
+}
+
+/**
+ * コマンドボタンのクリックハンドラから呼ぶ。今の実習ステップが対象の
+ * ボタンと一致していれば次のステップへ進める(一致しなければ何もしない=false)。
+ * @returns {boolean} 実習の対象ボタンだった場合はtrue
+ */
+function advanceBattleTutorialStep(selector) {
+  if (!battleTutorialPracticeActive) return false;
+  const step = BATTLE_TUTORIAL_STEPS[battleTutorialStepIndex];
+  if (!step || step.selector !== selector) return false;
+  battleTutorialStepIndex += 1;
+  // 2026/08/18 修正: 「アイテム」はパネルを開くだけでラウンドが進まないため、
+  // ラウンド解決(nextActor経由)を待たず、ここで即座に次のステップの表示へ
+  // 切り替える(「こうげき」「ぼうぎょ」は直後にqueueAction→setActionButtons(false)
+  // が走るが、その後nextActor()で改めて同じ内容が表示されるだけなので問題ない)。
+  if (battleTutorialStepIndex >= BATTLE_TUTORIAL_STEPS.length) {
+    finishBattleTutorialPractice();
+  } else {
+    showBattleTutorialStep();
+  }
+  return true;
 }
 
 function finishBattleTutorialPractice() {
@@ -100,8 +143,10 @@ function finishBattleTutorialPractice() {
   if (typeof storyFlags !== 'undefined') storyFlags.seenTakeoBattlePractice = true;
   if (typeof saveGame === 'function') saveGame(false);
   showToast('いいぞ！ いまの操作が、戦闘の基本だ！');
+  setActionButtons(true);
 }
 window.startBattleTutorialPractice = startBattleTutorialPractice;
+window.advanceBattleTutorialStep = advanceBattleTutorialStep;
 
 /** 行動中キャラのコマンドボタン・行動キュー表示を更新する */
 function updateCommandUI() {
@@ -358,16 +403,20 @@ function startBattle(enemy) {
       return;
     }
   }
-  // 2026/08/14 追加: 初めての通常戦闘だけ、タケオが操作方法をざっくり教えてくれる
-  // (急に戦闘に入って分かりにくいという声を受けて追加。ボス戦は上のボスイントロと役割が被るので対象外。
-  //  2回目以降は毎回この分岐に入らないよう、事前にフラグを見てから会話を挟む)
+  // 2026/08/17 修正(バグ): 以前はここ(戦闘開始"前"のフィールド画面)で「タケオが
+  // ボタンを指しながら説明する」演出をしていたが、その時点では #btn-normal-atk 等の
+  // 戦闘UIがまだ display:none で存在しないため、指マークが一度も表示されずに
+  // セリフだけが流れる状態になっていた。実際にボタンが画面に出てから説明するよう、
+  // 先に actuallyStartBattle() でバトル画面を開き、その後で説明を挟む形に変更する。
+  actuallyStartBattle(enemy);
+
   const seenFirstBattleAdvice = typeof storyFlags !== 'undefined' && storyFlags.seenTakeoFirstBattleAdvice;
   if (!enemy.isBoss && !seenFirstBattleAdvice && typeof STORY !== 'undefined' && STORY.takeoFirstBattleAdvice && typeof showDialogueOnce === 'function') {
-    pushPlayerAwayFromEnemy(enemy, 3.0);
-    showDialogueOnce('seenTakeoFirstBattleAdvice', STORY.takeoFirstBattleAdvice, () => actuallyStartBattle(enemy));
-    return;
+    setActionButtons(false); // 説明が終わるまで誤操作できないようにする
+    showDialogueOnce('seenTakeoFirstBattleAdvice', STORY.takeoFirstBattleAdvice, () => {
+      startBattleTutorialPractice();
+    });
   }
-  actuallyStartBattle(enemy);
 }
 
 /**
@@ -380,6 +429,19 @@ function triggerStoryBattleCutscene(stageNo, phase = 'intro') {
     11: '#332516', 12: '#1b2b1d', 13: '#6f3047',
   };
   const color = colors[stageNo] || '#252033';
+  // 2026/08/18 追加: 演出の頭で一瞬BGMを止めて「場面が切り替わった」静寂を作る。
+  // intro: フラッシュに合わせてボスBGMを頭から鳴らし直す(ビートが落ちる感じ)。
+  // victory: あえて鳴らし直さず、勝利セリフの間は無音のまま → セリフが終わって
+  //          unlockNextStageAndSave()のステージクリアBGMが流れた瞬間の余韻を強める。
+  if (typeof stopBgm === 'function') stopBgm();
+  if (phase === 'intro' && typeof playBgm === 'function' && typeof getBossBgm === 'function') {
+    const resumeBossBgm = () => playBgm(getBossBgm(stageNo));
+    if (typeof scopedStoryTimeout === 'function') {
+      scopedStoryTimeout(resumeBossBgm, 300);
+    } else {
+      setTimeout(resumeBossBgm, 300);
+    }
+  }
   if (typeof triggerBattleFlash === 'function') {
     triggerBattleFlash(color, phase === 'victory' ? 0.5 : 0.32);
   }
@@ -523,9 +585,9 @@ function actuallyStartBattle(enemy) {
   updateAllyHpList();
   updateBattleHeader();
   startRound();
-  if (currentStageNo === 1 && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoFirstBattleAdvice && !storyFlags.seenTakeoBattlePractice) {
-    startBattleTutorialPractice();
-  }
+  // 2026/08/17 修正: 実演練習(startBattleTutorialPractice)の呼び出しは startBattle() 側の
+  // 会話完了コールバックに一本化した(以前はここでも条件を見て呼んでいたが、会話の
+  // 表示タイミングをバトル画面が開いた後ろに変更したことで、二重発火の芽になるため削除)。
 }
 
 /** このラウンドで全員が選んだ行動 (実行はまだ) — 2026/07/25 追加: 全員選択後に素早さ順で一斉実行するため */
@@ -630,6 +692,12 @@ function nextActor() {
     if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   setActionButtons(true);
   updateCommandUI();
+  // 2026/08/18 追加: 実習中(battleTutorialPracticeActive)にラウンドが進んで
+  // ここに戻ってきた場合、上のsetActionButtons(true)で全ボタンが解放されて
+  // しまうので、現在の実習ステップの表示(次に押すべきボタンだけ有効)へ戻す。
+  if (battleTutorialPracticeActive && typeof showBattleTutorialStep === 'function') {
+    showBattleTutorialStep();
+  }
 }
 
 /* ---------------------------------------------------------

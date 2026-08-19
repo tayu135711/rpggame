@@ -562,6 +562,11 @@ const BGM_PATHS = {
   boss12:     'audio/strong_enemy.mp3',  // ステージ12ボス戦(仮) (2026/08/15 追加・仮。専用トラックが用意でき次第差し替え予定)
   stage13:    'audio/autumn_forest.mp3', // ステージ13(スイートポテトの記憶)探索中
   boss13:     'audio/boss_alt2.mp3',    // ステージ13ボス戦
+  // 2026/08/17 追加: 各ステージの「村(入口の安全エリア)」共通BGM。
+  // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
+  // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
+  // 未使用だったplaza.mp3(広場/拠点系の曲)を採用。
+  village:    'audio/plaza.mp3',        // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
@@ -575,7 +580,7 @@ const BGM_PATHS = {
   stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
   superPeaceful: 'audio/super_peaceful.mp3',  // とてものどかな曲(2026/08/15 追加。未使用)
   forestPlain:   'audio/forest_plain.mp3',    // 素の森BGM、ステージ12(不気味な森)の候補用(2026/08/15 追加。未使用)
-  plaza:         'audio/plaza.mp3',           // 広場/拠点系の別BGM候補(2026/08/15 追加。未使用)
+  plaza:         'audio/plaza.mp3',           // 広場/拠点系の別BGM候補(2026/08/17: BGM_PATHS.village として村エリアに採用)
 };
 
 /**

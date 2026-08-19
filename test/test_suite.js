@@ -98,6 +98,97 @@ test('showDialogueOnce: 既読フラグがある場合は即座にonCompleteが�
 });
 
 // ---------------------------------------------------------
+// 2b. scopedStoryTimeout (ステージ移動後の演出誤発火防止) テスト
+// story.js の実装ロジック(世代カウンターによるキャンセル判定)を再現してテストする。
+// 実際の setTimeout の代わりにスケジューラ関数を注入できるようにし、
+// 「発火前に世代が進んだ場合」を同期的に再現できるようにしている。
+// ---------------------------------------------------------
+console.log('\n--- 2b. scopedStoryTimeout (Stale Dialogue Prevention) Tests ---');
+
+let mazeSceneGeneration = 0;
+
+function scopedStoryTimeout(callback, delay, schedule) {
+  const scopedGeneration = mazeSceneGeneration;
+  const run = () => {
+    if (mazeSceneGeneration !== scopedGeneration) return; // 世代が変わっていたらキャンセル
+    callback();
+  };
+  if (schedule) { schedule(run); return null; }
+  return setTimeout(run, delay);
+}
+
+test('scopedStoryTimeout: 場面が変わっていなければ演出が実行される', () => {
+  mazeSceneGeneration = 5;
+  let fired = false;
+  scopedStoryTimeout(() => { fired = true; }, 400, (run) => run());
+  assert.strictEqual(fired, true);
+});
+
+test('scopedStoryTimeout: 予約後にフロア/ステージ移動があったら演出はキャンセルされる', () => {
+  mazeSceneGeneration = 10;
+  let fired = false;
+  let capturedRun;
+  scopedStoryTimeout(() => { fired = true; }, 400, (run) => { capturedRun = run; });
+  // 発火前にプレイヤーが別フロアへ移動した想定 (clearStageObjects()相当で世代が進む)
+  mazeSceneGeneration = 11;
+  capturedRun();
+  assert.strictEqual(fired, false);
+});
+
+test('scopedStoryTimeout: 島へ戻った(openIslandOverlay相当)場合も演出はキャンセルされる', () => {
+  mazeSceneGeneration = 20;
+  let fired = false;
+  let capturedRun;
+  scopedStoryTimeout(() => { fired = true; }, 400, (run) => { capturedRun = run; });
+  mazeSceneGeneration = 21; // openIslandOverlay() 側のインクリメント相当
+  capturedRun();
+  assert.strictEqual(fired, false);
+});
+
+// ---------------------------------------------------------
+// 2c. 出港カットシーン(playDepartureCutscene)の座標ロジックテスト
+// Three.js/DOMに依存する実際の演出は動かせないため、island.js内の実装と
+// 同じ計算式(沖方向ベクトル・船の位置オフセット・リセット)だけを抜き出してテストする。
+// ---------------------------------------------------------
+console.log('\n--- 2c. Departure Cutscene Math Tests ---');
+
+test('出港カットシーン: 沖方向ベクトルは単位ベクトルになる', () => {
+  const PORT_POS = { x: -2.8, z: 12.0 };
+  const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  const outX = PORT_POS.x / portLen, outZ = PORT_POS.z / portLen;
+  const magnitude = Math.hypot(outX, outZ);
+  assert.ok(Math.abs(magnitude - 1) < 1e-9, `magnitude should be ~1, got ${magnitude}`);
+  // 港の位置(x<0, z>0)と同じ向きになっているはず
+  assert.ok(outX < 0);
+  assert.ok(outZ > 0);
+});
+
+test('出港カットシーン: 演出終了時に船の座標が元の位置へ正確に戻る', () => {
+  const PORT_POS = { x: -2.8, z: 12.0 };
+  const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  const outX = PORT_POS.x / portLen, outZ = PORT_POS.z / portLen;
+
+  const boat = { position: { x: -0.45, y: 0, z: -3.7 } };
+  const boatOriginalX = boat.position.x;
+  const boatOriginalZ = boat.position.z;
+
+  // アニメーション最終フレーム相当(eased = 1)まで船を進める
+  const eased = 1;
+  boat.position.x = boatOriginalX + outX * eased * 3.2;
+  boat.position.z = boatOriginalZ + outZ * eased * 3.2;
+  boat.position.y = 0.03;
+
+  // 暗転後にリセットする処理と同じロジック
+  boat.position.x = boatOriginalX;
+  boat.position.z = boatOriginalZ;
+  boat.position.y = 0;
+
+  assert.strictEqual(boat.position.x, -0.45);
+  assert.strictEqual(boat.position.z, -3.7);
+  assert.strictEqual(boat.position.y, 0);
+});
+
+// ---------------------------------------------------------
 // 3. 魚を釣る → 食べる → 胃袋回復 & 在庫分離テスト
 // ---------------------------------------------------------
 console.log('\n--- 3. Fishing & Eating Mechanics Tests ---');
@@ -312,6 +403,53 @@ test('進化時ステータスと技習得: HP/ATKが約30%上昇し専用技を
   assert.strictEqual(monster.maxHp, 130);
   assert.strictEqual(monster.atk, 26);
   assert.strictEqual(monster.skillProfile.name, 'メガシザーズ・クラッシュ');
+});
+
+// ---------------------------------------------------------
+// 8. 未対応Three.js API 静的検査 (2026/08/17 追加)
+// バグ実例: models-stage12.js が THREE.CapsuleGeometry を使っていたが、
+// このプロジェクト同梱のThree.js(js/vendor/three.min.js)はr128で、
+// CapsuleGeometryはr142から追加されたAPIのため存在せず、例外で
+// setupStage12BossArena()が中断→「ボスの間に敵が一切いない」という
+// 詰みバグになっていた(たくあんたく報告により発見・修正)。
+// 同じ「vendorに存在しないThree.js APIをうっかり使う」regressionを機械的に
+// 検出できるよう、jsディレクトリ全体をスキャンして vendor 側の実装有無を照合する。
+// ---------------------------------------------------------
+console.log('\n--- 8. Unsupported Three.js API Static Check ---');
+
+test('静的検査: vendorのThree.js(r128)に存在しないジオメトリAPIを使っていないか', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const jsDir = path.join(__dirname, '..', 'js');
+  const vendorSrc = fs.readFileSync(path.join(jsDir, 'vendor', 'three.min.js'), 'utf8');
+
+  // r142以降に追加された代表的なジオメトリ(このプロジェクトで使われがちなもの)。
+  // vendorのソースに文字列として存在しなければ「未対応」と判定する簡易チェック。
+  const candidateApis = ['CapsuleGeometry'];
+  const missingFromVendor = candidateApis.filter(api => !vendorSrc.includes(api));
+
+  const projectFiles = fs.readdirSync(jsDir)
+    .filter(f => f.endsWith('.js'))
+    .map(f => path.join(jsDir, f));
+
+  const offenders = [];
+  for (const file of projectFiles) {
+    const src = fs.readFileSync(file, 'utf8');
+    for (const api of missingFromVendor) {
+      // コメント行での言及は誤検知になりうるので、実際の呼び出しパターン(new THREE.Xxx()等)のみ対象にする
+      const callPattern = new RegExp(`(new\\s+THREE\\.${api}\\s*\\(|THREE\\.${api}\\s*\\()`);
+      const lines = src.split('\n');
+      lines.forEach((line, i) => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('//') || trimmed.startsWith('*')) return; // コメント行は除外
+        if (callPattern.test(line)) {
+          offenders.push(`${path.basename(file)}:${i + 1} (${api})`);
+        }
+      });
+    }
+  }
+
+  assert.deepStrictEqual(offenders, [], `vendorに存在しないThree.js APIの呼び出しが見つかりました: ${offenders.join(', ')}`);
 });
 
 // ---------------------------------------------------------

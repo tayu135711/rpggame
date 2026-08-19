@@ -418,6 +418,19 @@ function loadGame(showMsg = true) {
   updatePartyPanel();
   // 2026/08/06 追加: 「服」の装備状態(裸⇔着用)をフィールド上のプレイヤーモデルにも反映する
   if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+
+  // 2026/08/19 追加: ログインボーナス。前回セーブから DAY_MS (=24時間) 以上あけて
+  // 再開したら、上のoffline劣化計算で出した offlineRawMs を流用してダイヤ+1を配る。
+  // offlineRawMsは「劣化のため頭打ち版(offlineCappedMs)」ではなく生の経過時間なので、
+  // 長期間放置してからの再開でもちゃんと1回分もらえる。
+  if (typeof offlineRawMs === 'number' && typeof DAY_MS === 'number' && offlineRawMs >= DAY_MS) {
+    if (typeof diamonds !== 'undefined') {
+      diamonds += 1;
+      updateCurrencyUI();
+    }
+    setTimeout(() => showToast('おかえりなさい！ ログインボーナス ダイヤ+1'), showMsg ? 1200 : 300);
+  }
+
   if (showMsg) showToast('セーブデータを よみこみました！');
   return true;
 }

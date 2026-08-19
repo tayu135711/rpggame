@@ -33,7 +33,8 @@ function setupStage7() {
     seed: STAGE7_VILLAGE_SEED,
     atmosphereFn: setGrillAtmosphere,
     wallColor: 0x3a2018,
-    bgm: getStageBgm(7),
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     enterDungeon: setupStage7Floor1,
   });
 }
@@ -194,7 +195,7 @@ function setupStage7Floor1() {
 
   // 2026/08/16 追加: 熱気に面食らう一幕(初回のみ)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage7FloorOneMood) {
-    setTimeout(() => showDialogueOnce('seenStage7FloorOneMood', STORY.stage7FloorOneMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage7FloorOneMood', STORY.stage7FloorOneMood), 400);
   }
 }
 
@@ -312,6 +313,6 @@ function setupStage7Floor2() {
 
   // 2026/08/16 追加: 溶岩ステーキ王の匂いに気づく一幕(初回のみ)
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage7FloorTwoMood) {
-    setTimeout(() => showDialogueOnce('seenStage7FloorTwoMood', STORY.stage7FloorTwoMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage7FloorTwoMood', STORY.stage7FloorTwoMood), 400);
   }
 }

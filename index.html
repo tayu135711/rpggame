@@ -569,22 +569,28 @@
   <div id="stage-select-grid"></div>
 
   <!-- 2026/08/17 修正: 下部の細長いバーから、サムネ+推奨Lv+説明+登場モンスターLv帯を
-       まとめて見せる大きめのポップアップカードに変更(仕様相談メモより)。 -->
+       まとめて見せる大きめのポップアップカードに変更(仕様相談メモより)。
+       2026/08/17 追加: 添付デザイン参考に、上部を色帯の見出しバー(ステージ名+推奨Lv)、
+       本文を「左に説明文・右にサムネ」の2カラムに再構成し、出発前パーティの
+       顔ぶれが一目でわかるアバター列を追加した。 -->
   <div id="stage-detail-bar">
     <div id="stage-detail-card" class="tag-panel">
       <button id="btn-stage-detail-close" aria-label="とじる">✕</button>
       <div id="stage-detail-banner">
+        <div id="stage-detail-name" class="display">ステージ1</div>
         <div id="stage-detail-lv-badge"></div>
+      </div>
+      <div id="stage-detail-body">
+        <div id="stage-detail-info">
+          <div id="stage-detail-desc"></div>
+          <div id="stage-detail-monsterlv"></div>
+        </div>
         <div id="stage-detail-boss-wrap">
           <img id="stage-detail-boss-img" alt="">
           <div id="stage-detail-icon-fallback">?</div>
         </div>
       </div>
-      <div id="stage-detail-info">
-        <div id="stage-detail-name" class="display">ステージ1</div>
-        <div id="stage-detail-desc"></div>
-        <div id="stage-detail-monsterlv"></div>
-      </div>
+      <div id="stage-detail-party"></div>
       <button class="btn" id="btn-depart">出発する</button>
     </div>
   </div>

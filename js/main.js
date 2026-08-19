@@ -806,7 +806,24 @@ if (btnGateYes) {
         return;
       }
       encounterLocked = false;
-      if (typeof action === 'function') action();
+      // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
+      // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
+      // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに
+      // 「何もいない部屋」のまま操作だけはできてしまう、という詰み状態が起きていた。
+      // 個別の原因(models-stage12.js側)は直したが、同種の不具合が今後どこかで
+      // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
+      // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
+      if (typeof action === 'function') {
+        try {
+          action();
+        } catch (err) {
+          console.error('ボスの間セットアップ失敗:', err);
+          bossGate.triggered = false;
+          bossGate.promptAnswered = false;
+          showToast('……何かが おかしい。安全な場所まで もどります。');
+          if (typeof openIslandOverlay === 'function') openIslandOverlay();
+        }
+      }
     }, 300);
   });
 }

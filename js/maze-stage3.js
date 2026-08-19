@@ -21,7 +21,8 @@ function setupStage3() {
     seed: STAGE3_VILLAGE_SEED,
     atmosphereFn: setBeachAtmosphere,
     wallColor: 0xe8c878,
-    bgm: getStageBgm(3),
+    // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
+    bgm: BGM_PATHS.village,
     enterDungeon: setupStage3Floor1,
     decorateFn: decorateStage3Village,
   });
@@ -205,7 +206,7 @@ function setupStage3Floor1() {
 
   // 2026/08/14 追加: フルーツパーラーのしま 1階に入って最初の一幕
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage3FloorOneMood) {
-    setTimeout(() => showDialogueOnce('seenStage3FloorOneMood', STORY.stage3FloorOneMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage3FloorOneMood', STORY.stage3FloorOneMood), 400);
   }
 }
 
@@ -321,7 +322,7 @@ function setupStage3Floor2() {
 
   // 2026/08/14 追加: フルーツパーラーのしま 2階に入って最初の一幕
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage3FloorTwoMood) {
-    setTimeout(() => showDialogueOnce('seenStage3FloorTwoMood', STORY.stage3FloorTwoMood), 400);
+    scopedStoryTimeout(() => showDialogueOnce('seenStage3FloorTwoMood', STORY.stage3FloorTwoMood), 400);
   }
 }
 

@@ -15,8 +15,8 @@ function fighterCritChance(fighter) {
 }
 btnNormalAtk.addEventListener('click', () => {
   if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
-  if (typeof battleTutorialPracticeActive !== 'undefined' && battleTutorialPracticeActive) {
-    finishBattleTutorialPractice();
+  if (typeof advanceBattleTutorialStep === 'function') {
+    advanceBattleTutorialStep('#btn-normal-atk');
   }
   // 2026/07/26 修正: activeFighterは後で(ラウンド実行時に)別のキャラや
   // nullに変わってしまう共有変数なので、クロージャの中でそのまま参照すると
@@ -36,6 +36,13 @@ btnNormalAtk.addEventListener('click', () => {
 if (btnAllOut) {
   btnAllOut.addEventListener('click', () => {
     if (!battleState || btnAllOut.disabled || !activeFighter) return;
+    // 2026/08/18 追加: 初めて「総攻撃」を押した時に一言だけ教える
+    if (typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoAdviceAllOut
+        && typeof STORY !== 'undefined' && STORY.takeoAdviceAllOutToast) {
+      storyFlags.seenTakeoAdviceAllOut = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      showToast(STORY.takeoAdviceAllOutToast);
+    }
     const fightersToAct = [activeFighter, ...turnQueue];
     turnQueue = [];
     setActionButtons(false);
@@ -163,11 +170,21 @@ async function executeAllOutAttack(fighters) {
 
 btnCapture.addEventListener('click', () => {
   if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;
+  // 2026/08/18 追加: 初めて「つかまえる」を押した時に一言だけ教える
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoAdviceCapture
+      && typeof STORY !== 'undefined' && STORY.takeoAdviceCaptureToast) {
+    storyFlags.seenTakeoAdviceCapture = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    showToast(STORY.takeoAdviceCaptureToast);
+  }
   queueAction(activeFighter, () => executeCapture());
 });
 
 btnDefend.addEventListener('click', () => {
   if (!battleState || btnDefend.disabled || !activeFighter) return;
+  if (typeof advanceBattleTutorialStep === 'function') {
+    advanceBattleTutorialStep('#btn-defend');
+  }
   const fighter = activeFighter;
   queueAction(fighter, () => executeDefend(fighter), { isDefend: true });
 });
@@ -243,6 +260,13 @@ function renderSkillPanel() {
 btnSkill.addEventListener('click', () => {
   if (!battleState || btnSkill.disabled || !activeFighter) return;
   if ((activeFighter.level || 1) < SKILL_UNLOCK_LEVEL) return;
+  // 2026/08/18 追加: とくぎがLv.10で解放されて初めて押せた瞬間に一言だけ教える
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoAdviceSkill
+      && typeof STORY !== 'undefined' && STORY.takeoAdviceSkillToast) {
+    storyFlags.seenTakeoAdviceSkill = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    showToast(STORY.takeoAdviceSkillToast);
+  }
   const showing = skillPanel.style.display === 'block';
   if (showing) {
     skillPanel.style.display = 'none';
@@ -1279,6 +1303,9 @@ async function performMpPotionHeal(target) {
 
 btnItem.addEventListener('click', () => {
   if (!battleState || btnItem.disabled || !activeFighter) return;
+  if (typeof advanceBattleTutorialStep === 'function') {
+    advanceBattleTutorialStep('#btn-item');
+  }
   const showing = itemPanel.style.display === 'block';
   if (showing) {
     itemPanel.style.display = 'none';
@@ -1300,6 +1327,13 @@ btnItemClose.addEventListener('click', () => {
 --------------------------------------------------------- */
 btnRun.addEventListener('click', async () => {
   if (!battleState || btnRun.disabled || !activeFighter) return;
+  // 2026/08/18 追加: 初めて「にげる」を押した時に一言だけ教える(「もどる」も合わせて説明)
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoAdviceRun
+      && typeof STORY !== 'undefined' && STORY.takeoAdviceRunToast) {
+    storyFlags.seenTakeoAdviceRun = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    showToast(STORY.takeoAdviceRunToast);
+  }
   setActionButtons(false);
 
   const e = currentEnemy();

@@ -28,9 +28,9 @@
 5. `js/vendor/CopyShader.js`
 6. `js/vendor/LuminosityHighPassShader.js`
 7. `js/vendor/UnrealBloomPass.js`
-8. `js/timing-ring.js`
+8. `js/timing-ring.ts`
 9. `js/config.ts` (元 `config.js`)
-10. `js/audio.js`
+10. `js/audio.ts`
 11. `js/story.ts (元 story.js)`
 12. `js/models-common.ts (元 models-common.js)`
 13. `js/models-trainer.ts (元 models-trainer.js)`
@@ -45,8 +45,8 @@
 22. `js/models-stage11.ts (元 models-stage11.js)`
 23. `js/models-stage12.ts (元 models-stage12.js)`
 24. `js/models-enemy-types.ts (元 models-enemy-types.js)`
-25. `js/story-entrance.js`
-26. `js/knowledge.js`
+25. `js/story-entrance.ts`
+26. `js/knowledge.ts`
 27. `js/maze-render.ts (元 maze-render.js)`
 28. `js/maze-generate.ts (元 maze-generate.js)`
 29. `js/maze-stage1.ts (元 maze-stage1.js)`
@@ -86,13 +86,13 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 | `TRAINER`, `takeoFighter`, `sweetPotatoFighter` | `party.ts` | `island.ts`, `battle-ui.ts`, `save.ts`, `story.ts`, `main.ts` |
 | `battleState`, `battleScene`, `battleCamera` | `battle-scene.ts` | `battle-camera.ts`, `battle-ui.ts`, `battle-commands.ts`, `battle-effects.ts`, `main.ts`, `maze-generate.js` |
 | `activeFighter`, `turnQueue`, `pendingActions`, `nextActor` | `battle-ui.ts` | `battle-commands.ts` |
-| `scene`, `player`, `sun`, `renderer` | `main.ts` | `maze-*`, `models*.js`, `battle-*`, `island.ts`, `party.ts`, `story-entrance.js` |
+| `scene`, `player`, `sun`, `renderer` | `main.ts` | `maze-*`, `models*.js`, `battle-*`, `island.ts`, `party.ts`, `story-entrance.ts` |
 | `saveGame`, `loadGame`, `migrateSaveData` | `save.ts` | `party.ts`, `story.ts`, `stomach.ts`, `island.ts`, `maze-*`, `battle-*`, `main.ts` |
 | `showToast`, `updatePartyPanel`, `updateInventoryUI` | `party.ts` / `island.ts` | `battle-*`, `save.ts`, `stomach.ts`, `story.ts`, `maze-*` |
 | `showDialogue`, `showDialogueOnce`, `scopedStoryTimeout`, `storyFlags`, `STORY` | `story.ts` | `island.ts`, `maze-stage*.js`, `maze-generate.js`, `battle-*`, `main.ts` |
 | `FRESHNESS_TABLE`, `FRESHNESS_STATUS`, `tickFreshness`, `getFreshnessStatus` | `config.ts` / `freshness.ts` | `party.ts`, `island.ts`, `save.ts`, `stomach.ts`, `battle-*` |
 | `stamina`, `fishFoodCount`, `baitCount`, `fishingRodTier` | `island.ts` | `stomach.ts`, `save.ts`, `maze-generate.js`, `battle-*` |
-| `SFX`, `BGM_PATHS` | `audio.js` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.ts`, `maze-*`, `party.ts`, `story.ts`） |
+| `SFX`, `BGM_PATHS` | `audio.ts` / `config.ts` | ほぼ全ゲーム領域（`battle-*`, `island.ts`, `maze-*`, `party.ts`, `story.ts`） |
 | `ENEMY_TYPES`, `STAGES`, `ELEMENT_*`, 各種バランス定数 | `models-enemy-types.ts` / `config.ts` | `battle-*`, `island.ts`, `maze-*`, `party.ts`, `save.ts`, `story.ts` |
 | `obstacles`, `enemies`, `stageDecorations`, `bossGate` | `maze-render.ts` | `maze-generate.ts`, `maze-stage*.js`, `main.ts`, `models*.js` |
 | `setupStage*`, `spawnEnemy`, `spawnBoss`, `setupBossArena` | `maze-stage*.js` / `maze-generate.ts` | `main.ts`, `island.ts`, `story.ts`, `models-enemy-types.ts` |

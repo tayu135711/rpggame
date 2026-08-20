@@ -1306,7 +1306,12 @@ async function performEnemyAction(e) {
 
   let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.8 + Math.random() * 0.4)));
   if (e.atkDebuffTurns > 0) dmg = Math.round(dmg * e.atkDebuffMult);
-  if (skill) dmg = Math.round(dmg * skill.dmgMult);
+  // 2026/08/20 修正(NaN HPバグ): ELEMENT_SKILLSのdark/nature/lightはそれぞれ
+  // debuff/buff/revive役割で dmgMult を持たないため、素通しで掛けるとHPがNaNになっていた。
+  // skill.roleが'attack'(dmgMultを持つ)の時だけ倍率を適用する。
+  if (skill && skill.role === 'attack' && typeof skill.dmgMult === 'number') {
+    dmg = Math.round(dmg * skill.dmgMult);
+  }
 
   // 2026/08/16 追加(たくあんたく報告→再修正): うに大王のような spikeAttack フラグ持ちは、
   // 通常攻撃で必ず spikes の武器演出(thrustモーション)を使う。以前はこことは別に

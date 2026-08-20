@@ -500,10 +500,15 @@ async function executeSkillAttack(fighter, selectedTarget = null) {
   const targets = skill.aoe ? battleState.enemies.filter(en => en.hp > 0) : [e];
   let anyCritEffective = false, anyCritWeak = false;
 
+  // 2026/08/20 修正(NaN HPバグ): skillがELEMENT_SKILLS由来のdark/nature/light等
+  // (debuff/buff/revive役割)にフォールバックすると dmgMult が存在せずNaNになるため、
+  // 数値でない場合は倍率なし(1.0)として扱う。
+  const skillDmgMult = typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0;
+
   targets.forEach(target => {
     const targetElement = target.type.element;
     const targetAffinity = ELEMENT_AFFINITY[skillElement]?.[targetElement] || 1.0;
-    const targetDmg = Math.round(dmg * targetAffinity * skill.dmgMult);
+    const targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
     target.hp -= targetDmg;
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;

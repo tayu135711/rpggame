@@ -1302,6 +1302,43 @@ async function performEnemyAction(e) {
     await wait(400);
     return;
   }
+  // 2026/08/20 追加: 自然(なかまをまもる)は敵全員をかたくする防御バフ。
+  // これまでdefBuffMultが未使用のまま通常攻撃にフォールバックしていた(意図した効果が
+  // 一切発動しない)ため、プレイヤー側(battle-commands.js)と同じ仕組みで実装する。
+  if (skill && skill.defBuffMult) {
+    triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
+    await wait(280);
+    if (!battleState) return;
+    const livingEnemies = battleState.enemies.filter(en => en.hp > 0);
+    livingEnemies.forEach(en => {
+      en.defBuffMult = skill.defBuffMult;
+      en.defBuffTurns = skill.buffTurns || 3;
+    });
+    spawnElementEffect(mesh, e.type.element, { skill: true });
+    log(`<span style="color:var(--blue);">${e.type.name} は なかまを まもる たいせいを とった！</span>`);
+    await wait(500);
+    return;
+  }
+  // 2026/08/20 追加: 光(たおれた なかまを ふっかつ)。たおれている敵がいない場合は
+  // 空撃ちにせず通常攻撃へフォールバックする。
+  if (skill && skill.revivePct) {
+    const faintedEnemies = battleState.enemies.filter(en => en.hp <= 0);
+    if (faintedEnemies.length > 0) {
+      triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: e.type ? e.type.element : null });
+      await wait(280);
+      if (!battleState) return;
+      const revived = skill.reviveAll ? faintedEnemies : faintedEnemies.slice(0, 1);
+      revived.forEach(en => {
+        en.hp = Math.max(1, Math.round(en.maxHp * skill.revivePct));
+        const revivedMesh = enemyMeshFor(en);
+        if (revivedMesh && typeof spawnReviveEffect === 'function') spawnReviveEffect(revivedMesh);
+        log(`<span style="color:var(--gold); font-weight:bold;">✨ ${en.type.name} が ふっかつした！</span>`);
+      });
+      updateHpBar();
+      await wait(500);
+      return;
+    }
+  }
   if (!battleState) return;
 
   let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.8 + Math.random() * 0.4)));

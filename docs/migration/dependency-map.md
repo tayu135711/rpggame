@@ -58,10 +58,10 @@
 35. `js/maze-stage7.ts (元 maze-stage7.js)`
 36. `js/maze-stage8.ts (元 maze-stage8.js)`
 37. `js/maze-stage9.ts (元 maze-stage9.js)`
-38. `js/maze-stage10.js`
-39. `js/maze-stage11.js`
-40. `js/maze-stage12.js`
-41. `js/maze-stage13.js`
+38. `js/maze-stage10.ts (元 maze-stage10.js)`
+39. `js/maze-stage11.ts (元 maze-stage11.js)`
+40. `js/maze-stage12.ts (元 maze-stage12.js)`
+41. `js/maze-stage13.ts (元 maze-stage13.js)`
 42. `js/party.ts` (元 `party.js`)
 43. `js/freshness.ts` (元 `freshness.js`)
 44. `js/stomach.ts` (元 `stomach.js`)

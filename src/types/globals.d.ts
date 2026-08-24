@@ -66,15 +66,8 @@ declare global {
   var showDialogueOnce: LegacyFn;
   var scopedStoryTimeout: LegacyFn;
   var showToast: LegacyFn;
-  var FRESHNESS_TABLE: any;
-  var FRESHNESS_STATUS: any;
-  var tickFreshness: LegacyFn;
-  var tickAllFreshness: LegacyFn;
-  var getFreshnessStatus: LegacyFn;
-  var getFreshnessEffects: LegacyFn;
-  var getFreshnessAtkMult: LegacyFn;
-  var isFreshnessTarget: LegacyFn;
-  var getFoodCategory: LegacyFn;
+  // FRESHNESS_TABLE / FRESHNESS_STATUS / tickFreshness系 / SFX は
+  // config.ts・audio.ts・freshness.ts で実型定義済み(下記NOTE参照)。
   var getStomachDepletedHelpMessage: LegacyFn;
   var requestEatFish: LegacyFn;
   var requestEatFromBox: LegacyFn;
@@ -82,25 +75,16 @@ declare global {
   var consumeStamina: LegacyFn;
 
   // Shared configuration and data tables.
-  var SFX: any;
-  var BGM_PATHS: any;
+  // NOTE (2026/08/24): config.ts / audio.ts / freshness.ts の項目
+  // (MAX_PARTY, MAX_LEVEL, MAX_STAMINA, SKILL_MP_MAX, EVOLVE_LEVEL, SAVE_KEY,
+  // SAVE_VERSION, BGM_PATHS, STAGES, ELEMENT_*, ALLY_*, EVOLUTION_ALLOWED_NAMES,
+  // EVOLVED_SKILL_PROFILES, FRESHNESS_TABLE, FRESHNESS_STATUS, SFX,
+  // tickFreshness/getFreshnessStatus等の鮮度系関数一式)はフェーズ2で実際の型を
+  // 持つようになり、各ファイル自身が唯一の定義元になった(tsconfig.json の
+  // include に追加済み)。ここに any として残すと二重宣言エラー(TS2300/TS2451)に
+  // なるため削除している。他ファイルがこれらの具体的な型を直接参照できるように
+  // なるのは、それらのファイルも tsconfig の include に追加された時点から。
   var ENEMY_TYPES: any[];
-  var STAGES: any[];
-  var ELEMENT_AFFINITY: any;
-  var ELEMENT_COLORS: any;
-  var ELEMENT_NAMES: any;
-  var ELEMENT_SKILLS: any;
-  var ALLY_DEX_PROFILES: any;
-  var ALLY_SKILL_PROFILES: any;
-  var EVOLUTION_ALLOWED_NAMES: Set<string>;
-  var EVOLVED_SKILL_PROFILES: any;
-  var MAX_PARTY: number;
-  var MAX_LEVEL: number;
-  var MAX_STAMINA: number;
-  var SKILL_MP_MAX: number;
-  var EVOLVE_LEVEL: number;
-  var SAVE_KEY: string;
-  var SAVE_VERSION: number;
 
   // Maze state and operations.
   var obstacles: any[];

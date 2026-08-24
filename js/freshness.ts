@@ -12,18 +12,56 @@
 ========================================================= */
 
 /**
+ * 型定義 (2026/08/24 フェーズ2で追加)
+ * party.ts / models-*.ts 側の「仲間(fighter)」オブジェクトはまだ型付けされていないため、
+ * ここでは freshness.ts が実際にアクセスするフィールドだけを最小限に言い表す。
+ * 本格的な Fighter 型は party.ts を型付けするタイミングでここへ合流させる想定。
+ */
+interface FighterLike {
+  isTrainer?: boolean;
+  isGuestNPC?: boolean;
+  typeRef?: { name?: string } | null;
+  name?: string;
+  freshnessElapsedMs?: number;
+  lastFreshnessTick?: number;
+  [key: string]: unknown;
+}
+
+type FoodCategoryValue = 'dairy' | 'fruit' | 'seafood' | 'meat' | 'bread';
+
+interface FreshnessEffects {
+  atkMult: number;
+  spdMult: number;
+  missChance: number;
+  turnFailChance: number;
+}
+
+interface FreshnessImpairment {
+  failed: boolean;
+  missed: boolean;
+  reasonText?: string;
+  flavorText?: string | null;
+}
+
+interface FreshnessTint {
+  colorHex: number;
+  emissiveHex: number;
+  intensity: number;
+}
+
+/**
  * このfighterが鮮度システムの対象かどうか(仲間モンスターのみ。トレーナー/ゲストNPCは対象外)
  */
-function isFreshnessTarget(fighter) {
+function isFreshnessTarget(fighter: FighterLike | null | undefined): boolean {
   if (!fighter || fighter.isTrainer || fighter.isGuestNPC) return false;
   const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
-  return !!FRESHNESS_TABLE[name];
+  return !!(name && FRESHNESS_TABLE[name]);
 }
 
 /**
  * 捕獲した瞬間に呼ぶ。鮮度まわりのフィールドを初期化する(freshness100%からのスタートに相当)
  */
-function initFreshness(fighter) {
+function initFreshness(fighter: FighterLike): void {
   fighter.freshnessElapsedMs = 0;
   fighter.lastFreshnessTick  = Date.now();
 }
@@ -36,7 +74,7 @@ function initFreshness(fighter) {
  * パーティ在籍中(通常速度、ステージ7では加速)との差は保っている。
  * lastFreshnessTickは、呼ばれるたびに常に現在時刻へ更新しておく(=経過時間を溜め込ませない)。
  */
-function tickFreshness(fighter) {
+function tickFreshness(fighter: FighterLike): void {
   if (!isFreshnessTarget(fighter)) return;
   if (typeof fighter.freshnessElapsedMs !== 'number') initFreshness(fighter);
   const now = Date.now();
@@ -62,12 +100,12 @@ function tickFreshness(fighter) {
     }
   }
 
-  fighter.freshnessElapsedMs += elapsed * mult;
+  fighter.freshnessElapsedMs = (fighter.freshnessElapsedMs || 0) + elapsed * mult;
   fighter.lastFreshnessTick = now;
 }
 
 /** パーティ・ボックス全員ぶんの鮮度をまとめて進める(スタミナのregenStaminaと同じタイミングで呼べばOK) */
-function tickAllFreshness() {
+function tickAllFreshness(): void {
   party.forEach(tickFreshness);
   if (typeof box !== 'undefined') box.forEach(tickFreshness);
 }
@@ -76,11 +114,11 @@ function tickAllFreshness() {
  * 鮮度の状態を返す (FRESHNESS_STATUS.FRESH / EXPIRED / SPOILED)
  * 対象外のfighter(トレーナー・タケオ・テーブル未登録種族)は常にFRESHとして扱う
  */
-function getFreshnessStatus(fighter) {
+function getFreshnessStatus(fighter: FighterLike): FreshnessStatus {
   if (!isFreshnessTarget(fighter)) return FRESHNESS_STATUS.FRESH;
   tickFreshness(fighter); // 参照する直前に最新化する(表示のたびに呼んでもコスト極小)
   const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
-  const table = FRESHNESS_TABLE[name];
+  const table = FRESHNESS_TABLE[name!];
   const elapsed = fighter.freshnessElapsedMs || 0;
   if (elapsed >= table.useByMs)      return FRESHNESS_STATUS.SPOILED;
   if (elapsed >= table.bestBeforeMs) return FRESHNESS_STATUS.EXPIRED;
@@ -88,7 +126,7 @@ function getFreshnessStatus(fighter) {
 }
 
 /** 現在の鮮度状態に応じたATK倍率を返す(通常攻撃・とくぎのダメージ計算に掛ける) */
-function getFreshnessAtkMult(fighter) {
+function getFreshnessAtkMult(fighter: FighterLike): number {
   return getFreshnessEffects(fighter).atkMult;
 }
 
@@ -107,11 +145,12 @@ function getFreshnessAtkMult(fighter) {
                                     捕獲可能モンスターは存在しない(将来の「ステージ16」用に予約)
    賞味期限切れ(EXPIRED)=軽度、消費期限切れ(SPOILED)=重度で症状の強さを段階分けする。
 ========================================================= */
-const FOOD_CATEGORY = { DAIRY: 'dairy', FRUIT: 'fruit', SEAFOOD: 'seafood', MEAT: 'meat', BREAD: 'bread' };
+const FOOD_CATEGORY: Record<'DAIRY' | 'FRUIT' | 'SEAFOOD' | 'MEAT' | 'BREAD', FoodCategoryValue> =
+  { DAIRY: 'dairy', FRUIT: 'fruit', SEAFOOD: 'seafood', MEAT: 'meat', BREAD: 'bread' };
 
 // 食べた食材(モチーフ)によって症状の傾向を変えるための対応表。FRESHNESS_TABLEに
 // 登録済みの個体のみが鮮度・食中毒システムの対象なので、それと同じ名前をキーにする。
-const FOOD_CATEGORY_TABLE = {
+const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // ステージ1・2: ケーキ・わがし(乳製品) — リステリア菌イメージ、じわじわ効くATK低下
   'チョコおばけ': FOOD_CATEGORY.DAIRY, 'ホールケーキ王': FOOD_CATEGORY.DAIRY, 'ドーナツリング': FOOD_CATEGORY.DAIRY,
   'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, 'もりのぬし': FOOD_CATEGORY.DAIRY,
@@ -133,18 +172,18 @@ const FOOD_CATEGORY_TABLE = {
 };
 
 /** このfighterが食べた食材のジャンル(dairy/fruit/seafood/meat/bread)を返す。未登録ならnull */
-function getFoodCategory(fighter) {
+function getFoodCategory(fighter: FighterLike | null | undefined): FoodCategoryValue | null {
   if (!fighter) return null;
   const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
-  return FOOD_CATEGORY_TABLE[name] || null;
+  return (name && FOOD_CATEGORY_TABLE[name]) || null;
 }
 
 /**
  * 現在の鮮度状態に応じた、質的な弱体化一式を返す。
  * { atkMult, spdMult, missChance(命中率低下=攻撃がそれる確率), turnFailChance(行動失敗確率) }
  */
-function getFreshnessEffects(fighter) {
-  const base = { atkMult: 1, spdMult: 1, missChance: 0, turnFailChance: 0 };
+function getFreshnessEffects(fighter: FighterLike): FreshnessEffects {
+  const base: FreshnessEffects = { atkMult: 1, spdMult: 1, missChance: 0, turnFailChance: 0 };
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.FRESH) return base;
   const severe   = status === FRESHNESS_STATUS.SPOILED; // 消費期限切れ=重度症状
@@ -174,7 +213,7 @@ function getFreshnessEffects(fighter) {
  * 何もログに出ず、数値がサイレントに下がるだけだった(仕様会議⑪の「気づける仕組みがない」
  * 問題が実質再発していた)。flavorTextを追加し、呼び出し側で毎回表示するようにする。
  */
-function checkFreshnessImpairment(fighter) {
+function checkFreshnessImpairment(fighter: FighterLike): FreshnessImpairment {
   const eff = getFreshnessEffects(fighter);
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.FRESH) return { failed: false, missed: false, flavorText: null };
@@ -187,7 +226,7 @@ function checkFreshnessImpairment(fighter) {
   // ここまで来たら、行動自体は成功する(=攻撃・とくぎは通常通り出す)が、
   // ATK低下・すばやさ低下がサイレントに乗っているケース。一言だけ添えて自覚できるようにする。
   const category = (typeof getFoodCategory === 'function') ? getFoodCategory(fighter) : null;
-  let flavorText = null;
+  let flavorText: string | null = null;
   if (category === FOOD_CATEGORY.FRUIT) {
     flavorText = '体が だるくて、うごきが にぶい……';
   } else if (eff.atkMult < 1) {
@@ -201,7 +240,7 @@ function checkFreshnessImpairment(fighter) {
  * (2026/08/15追加・仕様会議⑪「見た目変化:モデルの色がグレー/まだらになる」)
  * 対象外・新鮮ならnullを返す(=通常の色のまま)。
  */
-function getFreshnessTintHex(fighter) {
+function getFreshnessTintHex(fighter: FighterLike): FreshnessTint | null {
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.SPOILED) return { colorHex: 0x6a6a6a, emissiveHex: 0x2a2a2a, intensity: 0.55 }; // 重度: 濃いグレー
   if (status === FRESHNESS_STATUS.EXPIRED) return { colorHex: 0x9a9a8a, emissiveHex: 0x3a3a30, intensity: 0.3 };  // 軽度: くすんだまだら
@@ -209,7 +248,7 @@ function getFreshnessTintHex(fighter) {
 }
 
 /** バッジ表示用の色を返す(緑=新鮮/黄=賞味期限切れ/赤=消費期限切れ) */
-function getFreshnessBadgeColor(fighter) {
+function getFreshnessBadgeColor(fighter: FighterLike): string {
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.SPOILED) return '#e04a4a'; // 赤
   if (status === FRESHNESS_STATUS.EXPIRED) return '#e0c02a'; // 黄
@@ -217,7 +256,7 @@ function getFreshnessBadgeColor(fighter) {
 }
 
 /** バッジ表示用の短いラベルを返す(対象外のfighterは空文字) */
-function getFreshnessLabel(fighter) {
+function getFreshnessLabel(fighter: FighterLike): string {
   if (!isFreshnessTarget(fighter)) return '';
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.SPOILED) return '消費期限切れ';
@@ -229,7 +268,7 @@ function getFreshnessLabel(fighter) {
  * なかまアイコンに重ねる丸バッジのHTML片を返す(対象外のfighterは空文字)。
  * 呼び出し側のアイコンラッパーに position:relative を付けておくこと。
  */
-function getFreshnessDotHtml(fighter) {
+function getFreshnessDotHtml(fighter: FighterLike): string {
   if (!isFreshnessTarget(fighter)) return '';
   const color = getFreshnessBadgeColor(fighter);
   const label = getFreshnessLabel(fighter);
@@ -239,7 +278,7 @@ function getFreshnessDotHtml(fighter) {
 /**
  * パーティ編成画面などで使う、テキスト付きの鮮度バッジHTML片を返す(対象外のfighterは空文字)。
  */
-function getFreshnessBadgeHtml(fighter) {
+function getFreshnessBadgeHtml(fighter: FighterLike): string {
   if (!isFreshnessTarget(fighter)) return '';
   const color = getFreshnessBadgeColor(fighter);
   const label = getFreshnessLabel(fighter);

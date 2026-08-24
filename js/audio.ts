@@ -9,14 +9,16 @@
    audio/ フォルダなどにmp3等を置いて、playBgm('audio/island.mp3') のように呼べば良い。
 ========================================================= */
 
-let audioCtx   = null;
-let sfxVolume  = 0.5;
-let bgmVolume  = 0.4;
-let audioMuted = false;
+type OscType = OscillatorType; // 'sine' | 'square' | 'sawtooth' | 'triangle' (lib.dom.d.tsの標準型を再利用)
 
-function ensureAudioCtx() {
+let audioCtx: AudioContext | null = null;
+let sfxVolume: number  = 0.5;
+let bgmVolume: number  = 0.4;
+let audioMuted: boolean = false;
+
+function ensureAudioCtx(): AudioContext | null {
   if (!audioCtx) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
     if (!Ctx) return null;
     audioCtx = new Ctx();
   }
@@ -25,19 +27,19 @@ function ensureAudioCtx() {
 }
 
 // 初回のユーザー操作でAudioContextを起動する (iOS Safariなどはユーザー操作なしで音を鳴らせないため)
-['click', 'touchstart', 'keydown'].forEach(evt => {
+(['click', 'touchstart', 'keydown'] as const).forEach(evt => {
   window.addEventListener(evt, () => { ensureAudioCtx(); }, { once: true, passive: true });
 });
 
 /**
  * 単発の音を鳴らす
- * @param {number} freq     周波数(Hz)
- * @param {number} duration 長さ(秒)
- * @param {string} type     波形 'sine'|'square'|'triangle'|'sawtooth'
- * @param {number} startGain 音量(0〜1程度)
- * @param {number} delay    再生開始までの遅延(秒)
+ * @param freq     周波数(Hz)
+ * @param duration 長さ(秒)
+ * @param type     波形 'sine'|'square'|'triangle'|'sawtooth'
+ * @param startGain 音量(0〜1程度)
+ * @param delay    再生開始までの遅延(秒)
  */
-function beep(freq, duration, type = 'square', startGain = 0.2, delay = 0) {
+function beep(freq: number, duration: number, type: OscType = 'square', startGain: number = 0.2, delay: number = 0): void {
   if (audioMuted) return;
   const ctx = ensureAudioCtx();
   if (!ctx) return;
@@ -55,7 +57,7 @@ function beep(freq, duration, type = 'square', startGain = 0.2, delay = 0) {
 }
 
 /** 周波数がなめらかに変化する音 (「にげる」等のスイープ音に使う) */
-function sweep(freqFrom, freqTo, duration, type = 'square', startGain = 0.2, delay = 0) {
+function sweep(freqFrom: number, freqTo: number, duration: number, type: OscType = 'square', startGain: number = 0.2, delay: number = 0): void {
   if (audioMuted) return;
   const ctx = ensureAudioCtx();
   if (!ctx) return;
@@ -74,7 +76,7 @@ function sweep(freqFrom, freqTo, duration, type = 'square', startGain = 0.2, del
 }
 
 /** 効果音まとめ。SFX.hit() のように呼ぶ */
-const SFX = {
+const SFX: Record<string, (...args: any[]) => void> = {
   cursor()      { beep(440, 0.035, 'square', 0.09); },
   menu()        { beep(600, 0.05,  'square', 0.14); },
   cancel()      { beep(320, 0.06,  'square', 0.12); },
@@ -97,7 +99,7 @@ const SFX = {
   gacha()       { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
   // ガチャの「タメ」演出用(2026/08/15追加・仕様会議⑩): ★の数が多いほど、駆け上がる音の
   // ステップ数と最終到達音の高さが上がり、盛り上がりが伝わるようにしている
-  gachaCharge(rarity = 1) {
+  gachaCharge(rarity: number = 1) {
     const steps = 4 + rarity * 2;
     const topFreq = 300 + rarity * 140;
     for (let i = 0; i < steps; i++) {
@@ -130,16 +132,16 @@ const SFX = {
 /* ---------------------------------------------------------
    BGM (音源ファイルはユーザー側で用意する想定)
 --------------------------------------------------------- */
-function getBgmEl() {
-  return document.getElementById('bgm-player');
+function getBgmEl(): HTMLAudioElement | null {
+  return document.getElementById('bgm-player') as HTMLAudioElement | null;
 }
 
 /**
  * BGMを再生する。
- * @param {string} src   - 音源ファイルのパス (例: 'audio/island.mp3')。省略時は現在の曲を再開するだけ。
- * @param {boolean} loop - ループ再生するか (既定true。ステージクリア曲など1回だけ鳴らす場合はfalseを渡す)
+ * @param src   - 音源ファイルのパス (例: 'audio/island.mp3')。省略時は現在の曲を再開するだけ。
+ * @param loop - ループ再生するか (既定true。ステージクリア曲など1回だけ鳴らす場合はfalseを渡す)
  */
-function playBgm(src, loop = true) {
+function playBgm(src?: string, loop: boolean = true): void {
   const el = getBgmEl();
   if (!el) return;
   if (src && el.getAttribute('data-src') !== src) {
@@ -152,13 +154,13 @@ function playBgm(src, loop = true) {
   el.play().catch(() => { /* ユーザー操作前は再生をブロックされることがあるので無視 */ });
 }
 
-function stopBgm() {
+function stopBgm(): void {
   const el = getBgmEl();
   if (el) el.pause();
 }
 
 /** ミュート状態を切り替える。効果音・BGM両方に反映される */
-function setAudioMuted(v) {
+function setAudioMuted(v: boolean): void {
   audioMuted = v;
   const el = getBgmEl();
   if (el) el.volume = audioMuted ? 0 : bgmVolume;

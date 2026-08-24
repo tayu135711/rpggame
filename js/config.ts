@@ -3,6 +3,125 @@
    他の全JSファイルより先に読み込む
 ========================================================= */
 
+/* ---------------------------------------------------------
+   型定義 (2026/08/24 フェーズ2で追加)
+   このファイルはクラシックスクリプトのまま(import/export無し)なので、
+   ここで定義した interface/type は他ファイルからは暗黙のグローバルとしては
+   見えない(TypeScriptの型はモジュール外に漏れない)。他ファイルから
+   参照する必要が出てきたら、その時点で src/types/globals.d.ts 側に
+   同名の型を書くか、この段階的移行が進んだ後にモジュール化して
+   import する形に切り替える。
+   まずは「このファイル自身の中身」を正しく言い表すことを優先する。
+--------------------------------------------------------- */
+
+/** 基本5属性のキー (仕様書5-1確定) */
+type ElementKey = 'fire' | 'water' | 'nature' | 'dark' | 'light';
+
+/** レアリティ(星の数) */
+type Rarity = 1 | 2 | 3 | 4 | 5;
+
+/** モンスター捕獲時のレアリティ区分 (仕様会議⑥) */
+type CaptureRarityTier = 'miniboss' | 'ally' | 'apex';
+
+/** rollMonsterCaptureRarity/getRecommendedLevelForMonster が参照するENEMY_TYPES要素の最小形。
+ *  ENEMY_TYPES本体(models-enemy-types.ts)はまだこのフェーズの対象外のため any[] のまま。 */
+interface EnemyTypeLike {
+  captureRarityTier?: CaptureRarityTier;
+  bodySlam?: boolean;
+  [key: string]: unknown;
+}
+
+/** ステージ選択に使う1ステージぶんの定義 */
+interface StageDef {
+  no: number;
+  name: string;
+  letter: string;
+  unlocked: boolean;
+  desc: string;
+}
+
+type SkillRole = 'attack' | 'heal' | 'buff' | 'debuff' | 'revive';
+type SkillTarget = 'single' | 'all';
+type SkillTargetKind = 'alive' | 'fainted';
+type SkillMotion = 'spin' | 'heal' | 'buff' | 'jump' | 'slash' | 'debuff' | 'smash' | 'revive';
+
+/** ELEMENT_SKILLS / ALLY_SKILL_PROFILES / EVOLVED_SKILL_PROFILES 共通の「とくぎ」定義。
+ *  役割(role)ごとに使うフィールドが異なるため、あえて全項目オプショナルにしている。 */
+interface SkillDef {
+  role: SkillRole;
+  name: string;
+  desc: string;
+  mpCost: number;
+  dmgMult?: number;
+  aoe?: boolean;
+  healPct?: number;
+  bindTarget?: boolean;
+  atkDebuffMult?: number;
+  debuffTurns?: number;
+  cleanseSelf?: boolean;
+  reviveAll?: boolean;
+  revivePct?: number;
+  atkBuffMult?: number;
+  defBuffMult?: number;
+  spdBuffMult?: number;
+  critBuffPct?: number;
+  buffTurns?: number;
+  target?: SkillTarget;
+  targetKind?: SkillTargetKind;
+  effectElement?: ElementKey;
+  motion?: SkillMotion;
+}
+
+/** 物語加入キャラ(スイートポテト等)の図鑑プロフィール */
+interface AllyDexProfile {
+  name: string;
+  element: ElementKey;
+  role: string;
+  roleName: string;
+  title: string;
+  description: string;
+  skillName: string;
+  skillDesc: string;
+}
+
+/** 鮮度システムの1食材ぶんの賞味期限/消費期限(ms) */
+interface FreshnessEntry {
+  bestBeforeMs: number;
+  useByMs: number;
+}
+
+/** 食中毒システムの1ティア(EXPIRED/SPOILED)ぶんの設定 */
+interface FoodPoisonTierConfig {
+  chance: number;
+  slowOnset: boolean;
+  hpDamagePercentPerTick: number;
+  tickCount: number;
+  tickIntervalMs: number;
+  screenShake: boolean;
+  rewardMult: number;
+  label: string;
+}
+
+/** EXステージ1つぶんの定義 */
+interface ExStageDef {
+  baseStage: number;
+  bossTypeIdx: number;
+  name: string;
+}
+
+/** ボス第2形態(フォームチェンジ)の設定 */
+interface BossPhase2Config {
+  triggerHpPct: number;
+  colorHex: number;
+  emissiveHex: number;
+  colorIntensity: number;
+  scaleMult: number;
+  atkMult: number;
+  displaySuffix: string;
+  bannerText: string;
+  logText: string;
+}
+
 /* ---- 迷路パラメータ ---- */
 const MAZE_COLS      = 9;
 const MAZE_ROWS      = 9;
@@ -89,11 +208,11 @@ const RARITY_TOTAL   = RARITY_WEIGHTS.reduce((a, b) => a + b, 0); // = 100
  */
 const DISCOUNT_STICKER_CHANCE = 0.08; // 雑魚敵の8%につく(ボスにはつけない)
 
-function rollRarity() {
+function rollRarity(): Rarity {
   let r = Math.random() * RARITY_TOTAL;
   for (let i = 0; i < RARITY_WEIGHTS.length; i++) {
     r -= RARITY_WEIGHTS[i];
-    if (r <= 0) return i + 1;
+    if (r <= 0) return (i + 1) as Rarity;
   }
   return 1;
 }
@@ -103,13 +222,13 @@ function rollRarity() {
  * @param {number} minRarity - このレアリティ以上が確定で出る(1〜5)
  * @returns {number} minRarity〜5
  */
-function rollRarityWithFloor(minRarity) {
+function rollRarityWithFloor(minRarity: Rarity): Rarity {
   const weights = RARITY_WEIGHTS.slice(minRarity - 1);
   const total   = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
   for (let i = 0; i < weights.length; i++) {
     r -= weights[i];
-    if (r <= 0) return minRarity + i;
+    if (r <= 0) return (minRarity + i) as Rarity;
   }
   return minRarity;
 }
@@ -121,13 +240,13 @@ function rollRarityWithFloor(minRarity) {
  * @param {number} maxRarity - この値以下のレアリティのみ出る(1〜5)
  * @returns {number} 1〜maxRarity
  */
-function rollRarityCapped(maxRarity) {
+function rollRarityCapped(maxRarity: Rarity): Rarity {
   const weights = RARITY_WEIGHTS.slice(0, maxRarity);
   const total   = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
   for (let i = 0; i < weights.length; i++) {
     r -= weights[i];
-    if (r <= 0) return i + 1;
+    if (r <= 0) return (i + 1) as Rarity;
   }
   return maxRarity;
 }
@@ -152,7 +271,7 @@ function rollRarityCapped(maxRarity) {
    なお装備ガチャ(rollRarity/rollRarityWithFloor/rollRarityCapped)・値引き
    シール個体(捕獲時★5確定)はこの再設計の対象外で、従来通り。
 ========================================================= */
-function rollMonsterCaptureRarity(enemyType) {
+function rollMonsterCaptureRarity(enemyType: EnemyTypeLike | null | undefined): Rarity {
   const tier = enemyType && enemyType.captureRarityTier;
   if (tier === 'apex')     return 5;
   if (tier === 'ally')     return 4;
@@ -167,7 +286,7 @@ function rollMonsterCaptureRarity(enemyType) {
 ========================================================= */
 
 /** 属性キー → 表示名 */
-const ELEMENT_NAMES = {
+const ELEMENT_NAMES: Record<ElementKey, string> = {
   fire:   '炎',
   water:  '水',
   nature: '自然',
@@ -176,7 +295,7 @@ const ELEMENT_NAMES = {
 };
 
 /** 属性キー → ボタン背景色 */
-const ELEMENT_COLORS = {
+const ELEMENT_COLORS: Record<ElementKey, string> = {
   fire:   '#c8361a',
   water:  '#1460b0',
   nature: '#246e2e',
@@ -191,7 +310,7 @@ const ELEMENT_COLORS = {
  *   ×0.5 = こうかはいまひとつ…
  *   記載なし = ×1.0 (等倍)
  */
-const ELEMENT_AFFINITY = {
+const ELEMENT_AFFINITY: Record<ElementKey, Partial<Record<ElementKey, number>>> = {
   fire:   { nature: 1.5, water:  0.5 },
   water:  { fire:   1.5, nature: 0.5 },
   nature: { water:  1.5, fire:   0.5 },
@@ -266,7 +385,7 @@ const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベ�
  *   defBuffMult / buffTurns  : みかた全員の 被ダメージを一定ターン下げる(自然属性)
  *   spdBuffMult / buffTurns  : みかた全員の すばやさを一定ターン上げる(闇属性)
  */
-const ELEMENT_SKILLS = {
+const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
   // 2026/08/03 修正: 「全体攻撃を持つキャラもほしい」という要望を受け、だいばくはつを
   // 全体攻撃(aoe)にした。全員に当たる分、単体特化だった頃よりdmgMultは少し抑えている
   // 2026/08/12 追加: desc = とくぎ選択パネルに表示する効果説明(初見でも何をする技か分かるように)
@@ -294,7 +413,7 @@ const ELEMENT_SKILLS = {
 };
 
 /* 仲間になったキャラ専用の技台帳。属性ではなく、種族名ごとに役割を決める。 */
-const ALLY_SKILL_PROFILES = {
+const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ1〜3は、初めて仲間にした人でも役割を理解しやすいよう単体中心にする。
   'チョコおばけ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
   'ドーナツリング':     { role: 'attack', name: 'ドーナツアタック', dmgMult: 1.2, mpCost: 7, effectElement: 'fire', motion: 'spin', desc: '敵1体に 炎のこうげき' },
@@ -325,7 +444,7 @@ const ALLY_SKILL_PROFILES = {
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
-const EVOLVED_SKILL_PROFILES = {
+const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   'ビターチョコおばけ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'spin', desc: 'てき全員に 強烈な闇のカカオ嵐' },
   'ダブルいちごタルト姫':     { role: 'heal', name: 'ロイヤルベリーヒール', healPct: 0.55, target: 'all', targetKind: 'alive', mpCost: 12, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 大きく回復' },
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
@@ -339,7 +458,7 @@ const EVOLVED_SKILL_PROFILES = {
 };
 
 // 物語加入キャラ用のプロフィール。通常モンスター図鑑とは別枠で表示する。
-const ALLY_DEX_PROFILES = {
+const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
   'スイートポテト': {
     name: 'スイートポテト', element: 'water', role: 'buff', roleName: '応援役',
     title: '記憶を抱いて歩く、やさしい行商人',
@@ -409,7 +528,8 @@ const STAGE7_HEAT_DECAY_MULT = 1.6;
 const FRIDGE_DECAY_MULT = 0.1;
 const DAY_MS  = 24 * HOUR_MS;
 
-const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' };
+const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' } as const;
+type FreshnessStatus = typeof FRESHNESS_STATUS[keyof typeof FRESHNESS_STATUS];
 
 // 案の数値をそのまま採用 (8_鮮度システム item3/4「案: ATK-10% / ATK-25%」)
 const FRESHNESS_EXPIRED_ATK_MULT = 0.9;
@@ -421,7 +541,7 @@ const FRESHNESS_SPOILED_ATK_MULT = 0.75;
 // (=食中毒システムの出番がほぼ無い)という問題があったため、時間軸を圧縮した。
 // 「現実の1日 ぶんの賞味期限 → ゲーム内では1時間」という統一倍率(24倍速)で
 // 変換しており、食品ごとの相対的な足の速さ(=現実の比率)はそのまま保っている。
-const FRESHNESS_TABLE = {
+const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'チョコおばけ':         { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   'ホールケーキ王':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   'ドーナツリング':       { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
@@ -497,7 +617,7 @@ const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で�
  * hpDamagePercentPerTick(発動時点のmaxHpに対する割合)に変更し、序盤〜終盤まで
  * 一貫した脅威度を保つようにした(実際のダメージ量は activateFoodPoison() 側で算出)。
  */
-const FOOD_POISON_CONFIG = {
+const FOOD_POISON_CONFIG: { EXPIRED: FoodPoisonTierConfig; SPOILED: FoodPoisonTierConfig } = {
   EXPIRED: { // 賞味期限切れ個体を食べた場合
     chance:        0.15,  // 発動確率 低め
     slowOnset:     true,  // 「発動が遅い」= 50%の確率でもう1回分、発動を先送りする
@@ -532,7 +652,7 @@ const MAX_CAPTURE_USES = 10;
  * audio/ フォルダに実際の音源ファイルを配置済み。
  * ファイル名を変えたい場合はここのパスを差し替えるだけで全シーンに反映される。
  */
-const BGM_PATHS = {
+const BGM_PATHS: Record<string, string> = {
   // --- 現在使用中 ---
   title:      'audio/title.mp3',         // タイトル画面
   island:     'audio/island.mp3',        // 島マップ(ハブ)
@@ -589,7 +709,7 @@ const BGM_PATHS = {
  * @param {number} stageNo
  * @returns {string}
  */
-function getStageBgm(stageNo) {
+function getStageBgm(stageNo: number): string {
   return BGM_PATHS[`stage${stageNo}`] || BGM_PATHS.stage1;
 }
 
@@ -598,7 +718,7 @@ function getStageBgm(stageNo) {
  * @param {number} stageNo
  * @returns {string}
  */
-function getBossBgm(stageNo) {
+function getBossBgm(stageNo: number): string {
   return BGM_PATHS[`boss${stageNo}`] || BGM_PATHS.boss1;
 }
 
@@ -627,7 +747,7 @@ const SAVE_VERSION = 2;
  * レア度別 装備ステータスボーナス (1個あたり)
  * 未決定事項: 具体的な数値は暫定値 — 実装後にバランス調整予定
  */
-const EQUIP_STAT_BY_RARITY = {
+const EQUIP_STAT_BY_RARITY: Record<Rarity, { hp: number; atk: number }> = {
   1: { hp:  2, atk: 1 },
   2: { hp:  4, atk: 2 },
   3: { hp:  7, atk: 3 },
@@ -641,7 +761,7 @@ const EQUIP_STAT_BY_RARITY = {
  * GACHA_COST_EQUIP(星3以上確定300コイン)より十分低く設定し、
  * 「ガチャ→即売却」を繰り返して稼ぐ抜け道にならないようにしている。
  */
-const EQUIP_SELL_PRICE_BY_RARITY = {
+const EQUIP_SELL_PRICE_BY_RARITY: Record<Rarity, number> = {
   1: 8,
   2: 15,
   3: 30,
@@ -670,7 +790,7 @@ const MAX_LEVEL = 100;
  * だいたい+5前後のペースになる)。「推奨Lv」はあくまで目安なので、この式も
  * 実際のプレイ感覚(雑魚を何体倒すか等)によって前後する点に注意。
  */
-function calcNextExp(lv) {
+function calcNextExp(lv: number): number {
   return Math.floor(150 * Math.pow(1.05, lv - 1));
 }
 
@@ -702,7 +822,7 @@ const CAPTURE_LEVEL_BOSS_BONUS   = 8;
  * @param {number} [stageNo] - 捕獲時のステージ番号
  * @returns {number}
  */
-function calcCaptureLevel(rarity, isBoss, stageNo) {
+function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, stageNo?: number): number {
   const stage = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
   let level = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   if (isBoss) level += CAPTURE_LEVEL_BOSS_BONUS;
@@ -712,7 +832,7 @@ function calcCaptureLevel(rarity, isBoss, stageNo) {
 /* =========================================================
    ステージ定義 (仕様書6-3確定: 食べ物テーマ全10ステージ)
 ========================================================= */
-const STAGES = [
+const STAGES: StageDef[] = [
   { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ' },
   { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'じゅんびちゅう…' },
   { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま' },
@@ -740,7 +860,7 @@ const STAGES = [
  * @param {number} stageNo
  * @returns {{recommended:number, minLv:number, maxLv:number}}
  */
-function getStageLevelInfo(stageNo) {
+function getStageLevelInfo(stageNo: number): { recommended: number; minLv: number; maxLv: number } {
   const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
   const base     = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   const bossBase = base + CAPTURE_LEVEL_BOSS_BONUS;
@@ -759,9 +879,9 @@ function getStageLevelInfo(stageNo) {
  * @param {number} stageNo
  * @returns {object|null} ENEMY_TYPESの要素、無ければnull
  */
-function getStageIconMonsterType(stageNo) {
+function getStageIconMonsterType(stageNo: number): EnemyTypeLike | null {
   if (typeof ENEMY_TYPES === 'undefined') return null;
-  let idx = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : null;
+  let idx: number | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : null;
   if (idx == null && stageNo === 11) idx = 40; // おにぎりロード。spawnBoss(x,z,40)呼び出しと同じ値
   return (idx != null && ENEMY_TYPES[idx]) ? ENEMY_TYPES[idx] : null;
 }
@@ -792,13 +912,13 @@ const STAGE11_BOSS_ATK = 58;
  */
 // 部屋1「松明の間」: この順番(東→南→西→北)で灯すと奥の扉が開く。間違えると
 // 灯りが全て消え、ばけものが目を覚ます。
-const STAGE12_TORCH_ORDER   = ['E', 'S', 'W', 'N'];
+const STAGE12_TORCH_ORDER: Array<'E' | 'S' | 'W' | 'N'> = ['E', 'S', 'W', 'N'];
 const STAGE12_TORCH_TRIGGER_DIST = 1.7;
 // 部屋2「落ち葉の回廊」: 見た目ではほぼ分からない、床が崩れる罠マス。
 // 踏むと部屋の入口まで戻される(2026/08/15 追加)。座標は手作業で配置。
 // 2026/08/16 修正(たくあんたく報告: 「部屋1・2の回廊自体を長くしてほしい」):
 // 部屋2の全長を6→10に伸ばしたのに合わせ、罠の数も5→8に増やして密度を保った。
-const STAGE12_PITFALL_TRAPS = [
+const STAGE12_PITFALL_TRAPS: Array<{ x: number; z: number; r: number }> = [
   { x: -1.2, z: 6.0,  r: 0.85 },
   { x: 1.3,  z: 4.2,  r: 0.85 },
   { x: -1.3, z: 2.4,  r: 0.85 },
@@ -843,7 +963,7 @@ const BOSS_HP_MULT_STAGE1 = 7.5;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42 };
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -851,7 +971,7 @@ const STAGE_BOSS_TYPE_IDX = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 
  * 証を1つささげると解放され(以後ずっと解放されたまま)、クリアすると金の宝箱がもらえる。
  * bossTypeIdx は ENEMY_TYPES 内のインデックス(STAGE_BOSS_TYPE_IDXと同じ値を再利用)。
  */
-const EX_STAGES = [
+const EX_STAGES: ExStageDef[] = [
   { baseStage: 1, bossTypeIdx: 1,  name: '怒りのホールケーキ王' },
   { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
   { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
@@ -868,7 +988,7 @@ const EX_STAGES = [
  * ステージごとに異なる色味の[本体色, 発光色]ペアを割り当てる。
  * EX_STAGESと同じ並び順・同じ要素数で対応させること。
  */
-const EX_STAGE_COLOR_THEMES = [
+const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
   [0x8a1f1f, 0xff5a3d], // 1: ホールケーキ王 → 燃えるような赤
   [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
   [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
@@ -891,7 +1011,7 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * 再利用しているため、対応するEXボスにも自動的に適用される。
  * まずはステージ9の最終ボス「カニロード」に実装。
  */
-const BOSS_PHASE2_CONFIGS = {
+const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
   39: { // カニロード
     triggerHpPct: 0.5,
     colorHex: 0x1a0805,
@@ -911,7 +1031,7 @@ const BOSS_PHASE2_CONFIGS = {
  * 選ばれていたため、ステージ3で海の精霊やマスクメロン将軍(自分のステージのボス)が
  * 雑魚として紛れ込むバグがあった。増援も必ず「今いるステージの雑魚」から選ぶようにする。
  */
-const STAGE_MOB_TYPE_IDX = {
+const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   1: [0, 2, 3, 4, 5],
   2: [6, 7, 8],
   3: [10, 11, 12],
@@ -937,14 +1057,14 @@ const STAGE_MOB_TYPE_IDX = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA = { 36: 9, 37: 9, 38: 9, 40: 11 };
-function getMonsterHomeStage(enemyTypeIdx) {
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11 };
+function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
-    if (STAGE_MOB_TYPE_IDX[stageNo].includes(enemyTypeIdx)) return Number(stageNo);
+    if (STAGE_MOB_TYPE_IDX[Number(stageNo)].includes(enemyTypeIdx)) return Number(stageNo);
   }
   for (const stageNo of Object.keys(STAGE_BOSS_TYPE_IDX)) {
-    if (STAGE_BOSS_TYPE_IDX[stageNo] === enemyTypeIdx) return Number(stageNo);
+    if (STAGE_BOSS_TYPE_IDX[Number(stageNo)] === enemyTypeIdx) return Number(stageNo);
   }
   return null; // 出現ステージが特定できないモンスター(進化後の姿など)は表示側でスキップする
 }
@@ -953,7 +1073,7 @@ function getMonsterHomeStage(enemyTypeIdx) {
  * 「このステージでふつうに捕まえたら、だいたいこのくらいのLvになる」の目安を返す。
  * ボス個体(bodySlamフラグ持ち)は捕獲時と同じボーナスを乗せた値になる。
  */
-function getRecommendedLevelForMonster(enemyTypeIdx) {
+function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
   const type = ENEMY_TYPES[enemyTypeIdx];
   if (!type) return null;
   const stage = getMonsterHomeStage(enemyTypeIdx);
@@ -961,7 +1081,7 @@ function getRecommendedLevelForMonster(enemyTypeIdx) {
   return calcCaptureLevel(null, !!type.bodySlam, stage);
 }
 
-const STORY_ITEMS = {
+const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = {
   1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },
   2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
@@ -978,13 +1098,13 @@ const STORY_ITEMS = {
    seenEvolvedMonsters: 進化後の姿を見たことがある名前(詳細パネルのタブ表示用)
    caughtCounts:       名前 → これまでの累計捕獲数
 --------------------------------------------------------- */
-let discoveredMonsters  = new Set();
-let caughtMonsters      = new Set();
-let seenEvolvedMonsters = new Set();
-let caughtCounts        = {};
+let discoveredMonsters: Set<string>  = new Set();
+let caughtMonsters: Set<string>      = new Set();
+let seenEvolvedMonsters: Set<string> = new Set();
+let caughtCounts: Record<string, number> = {};
 
 /** そのモンスターを新しく「発見」扱いにする(戦闘で出会った時に呼ぶ) */
-function markMonsterDiscovered(name) {
+function markMonsterDiscovered(name: string | null | undefined): void {
   if (!name) return;
   discoveredMonsters.add(name);
 }
@@ -994,13 +1114,13 @@ function markMonsterDiscovered(name) {
    clearedCorridors: 知識の門パートを既にクリアしたステージ番号のSet。
    クリア済みのステージでは、以後は門を歩かずガチャ機に直接アクセスできる
 --------------------------------------------------------- */
-let clearedCorridors = new Set();
+let clearedCorridors: Set<number> = new Set();
 
 /**
  * そのモンスターを「捕獲済み」にする。
  * @returns {boolean} 今回が種族として初めての捕獲(=新規図鑑登録)ならtrue
  */
-function markMonsterCaught(name) {
+function markMonsterCaught(name: string | null | undefined): boolean {
   if (!name) return false;
   discoveredMonsters.add(name);
   const isFirstTime = !caughtMonsters.has(name);

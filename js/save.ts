@@ -6,16 +6,129 @@
 ========================================================= */
 
 /**
- * 装備アイテムの id を持たせて保存用の簡易オブジェクトに変換する
- * @param {object|null} equipItem
- * @returns {number|null}
+ * 型定義 (2026/08/24 フェーズ2で追加)
+ *
+ * party.ts / models-*.ts 側の「仲間(fighter)」オブジェクトはまだ型付けされていないため、
+ * ここでは save.ts が実際にアクセスするフィールドだけを最小限の FighterForSave で表す。
+ * 本格的な Fighter 型は party.ts を型付けするタイミングで統合する想定。
  */
-function equipIdOf(equipItem) {
+
+/** 装備スロットのキー */
+type EquipPartKey = '頭' | '服' | '足';
+
+/** 装備アイテムの「スロット → id または null」のマッピング(シリアライズ用) */
+type SerializedEquipSlots = { [K in EquipPartKey]: number | null };
+
+/** save.ts が直接アクセスする装備アイテムの最小フィールド */
+interface EquipItemLike {
+  id: number;
+  name: string;
+  part: EquipPartKey;
+  rarity: number;
+  hpBonus: number;
+  atkBonus: number;
+  equippedTo: unknown;
+}
+
+/** save.ts が直接アクセスする fighter (トレーナー・仲間共通) の最小フィールド */
+interface FighterForSave {
+  hp: number;
+  maxHp: number;
+  atk: number;
+  level?: number;
+  exp?: number;
+  rarity?: number;
+  mp?: number;
+  maxMp?: number;
+  equips?: { [K in EquipPartKey]?: EquipItemLike | null };
+  freshnessElapsedMs?: number;
+  lastFreshnessTick?: number;
+  typeRef?: { name?: string } | null;
+  name?: string;
+  isSweetPotatoAlly?: boolean;
+  evolved?: boolean;
+  isTakeoAlly?: boolean;
+}
+
+/** トレーナー・仲間共通のシリアライズ形式 */
+interface SerializedFighterCommon {
+  hp: number;
+  maxHp: number;
+  atk: number;
+  level: number;
+  exp: number;
+  rarity: number;
+  mp: number;
+  maxMp: number;
+  equips: SerializedEquipSlots;
+}
+
+/** 仲間(捕獲モンスター)のシリアライズ形式 */
+interface SerializedMonster extends SerializedFighterCommon {
+  typeName: string;
+  evolved: boolean;
+  freshnessElapsedMs: number;
+}
+
+/** 食中毒キューのシリアライズ形式 */
+interface SerializedPendingPoison {
+  severityKey: string;
+  delayRemaining: number;
+  name: string | null;
+}
+
+/** EXステージ状態のシリアライズ形式 */
+interface SerializedExStageEntry {
+  unlocked: boolean;
+  cleared: boolean;
+}
+
+/** セーブデータ全体の型 */
+interface SaveData {
+  version: number;
+  savedAt: number;
+  coins: number;
+  diamonds: number;
+  stageProofs: number;
+  trainer: SerializedFighterCommon;
+  party: SerializedMonster[];
+  box: SerializedMonster[];
+  equipInventory: Omit<EquipItemLike, 'equippedTo'>[];
+  stages: { no: number; unlocked: boolean }[];
+  openedChests: string[];
+  storyItems: string[];
+  storyFlags: Record<string, boolean>;
+  stamina: number;
+  lastStaminaTick: number;
+  pendingFoodPoisons: SerializedPendingPoison[];
+  fishCount: number;
+  fishFoodCount: number;
+  takeoAffinity: number;
+  takeoRecruited: boolean;
+  fishingRodTier: number;
+  baitCount: number;
+  dailyEatCount: number;
+  dailyEatWindowStart: number;
+  dailyQuizCount: number;
+  dailyQuizResetAt: number;
+  discoveredMonsters: string[];
+  caughtMonsters: string[];
+  seenEvolvedMonsters: string[];
+  caughtCounts: Record<string, number>;
+  clearedCorridors: number[];
+  exStageState: SerializedExStageEntry[];
+  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number };
+}
+
+/**
+ * 装備アイテムの id を持たせて保存用の簡易オブジェクトに変換する
+ */
+function equipIdOf(equipItem: EquipItemLike | null | undefined): number | null {
   return equipItem ? equipItem.id : null;
 }
 
 /** トレーナー・仲間 共通のステータス部分をシリアライズする */
-function serializeFighterCommon(f) {
+function serializeFighterCommon(f: FighterForSave): SerializedFighterCommon {
   return {
     hp: f.hp, maxHp: f.maxHp, atk: f.atk,
     level: f.level || 1, exp: f.exp || 0, rarity: f.rarity || 1,
@@ -31,10 +144,11 @@ function serializeFighterCommon(f) {
 }
 
 /** 捕獲した仲間(party/box)をシリアライズする。ENEMY_TYPESのnameで種族を特定する */
-function serializeMonster(f) {
+function serializeMonster(f: FighterForSave): SerializedMonster {
   return Object.assign(
     {
-      typeName: f.isSweetPotatoAlly ? 'スイートポテト' : (f.typeRef ? f.typeRef.name : f.name), evolved: !!f.evolved,
+      typeName: f.isSweetPotatoAlly ? 'スイートポテト' : (f.typeRef ? f.typeRef.name : f.name) ?? f.name ?? '',
+      evolved: !!f.evolved,
       // 鮮度システム (2026/08/01 追加): 未捕獲時代のセーブには無いのでフォールバックは読み込み側で行う
       freshnessElapsedMs: (typeof f.freshnessElapsedMs === 'number') ? f.freshnessElapsedMs : 0,
     },
@@ -44,11 +158,14 @@ function serializeMonster(f) {
 
 /**
  * セーブされた仲間データから、実際に使えるfighterオブジェクトを復元する
- * @param {object} data - serializeMonster() で作られたデータ
- * @param {function} findEquip - id → 装備アイテム を引くヘルパー
- * @returns {object|null}
+ * @param data - serializeMonster() で作られたデータ
+ * @param findEquip - id → 装備アイテム を引くヘルパー
+ * @returns 復元したfighter。未知の種族の場合はnull
  */
-function deserializeMonster(data, findEquip) {
+function deserializeMonster(
+  data: SerializedMonster,
+  findEquip: (id: number | null | undefined) => EquipItemLike | null
+): FighterForSave | null {
   // 2026/08/02 追加、2026/08/03 復元: タケオ(恒久仲間化した場合)はENEMY_TYPESに登録されていない
   // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
   // 状態でセーブ→リロードすると型が見つからず消えてしまう。
@@ -105,7 +222,7 @@ function deserializeMonster(data, findEquip) {
 }
 
 /** 現在のゲーム状態をまるごとシリアライズする */
-function buildSaveData() {
+function buildSaveData(): SaveData {
   return {
     version: (typeof SAVE_VERSION !== 'undefined') ? SAVE_VERSION : 1,
     savedAt: Date.now(),
@@ -172,10 +289,10 @@ function buildSaveData() {
 
 /**
  * セーブする (localStorageへ保存)
- * @param {boolean} showMsg - トースト通知を出すか(自動セーブ時はfalseにして静かに保存する)
- * @returns {boolean} 成功したらtrue
+ * @param showMsg - トースト通知を出すか(自動セーブ時はfalseにして静かに保存する)
+ * @returns 成功したらtrue
  */
-function saveGame(showMsg = true) {
+function saveGame(showMsg: boolean = true): boolean {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(buildSaveData()));
     if (showMsg) { showToast('セーブしました！'); if (typeof SFX !== 'undefined') SFX.save(); }
@@ -188,7 +305,7 @@ function saveGame(showMsg = true) {
 }
 
 /** セーブデータが存在するか */
-function hasSaveData() {
+function hasSaveData(): boolean {
   try { return !!localStorage.getItem(SAVE_KEY); }
   catch (err) { return false; }
 }
@@ -208,7 +325,7 @@ function hasSaveData() {
  *     data.version = 3;
  *   }
  */
-function migrateSaveData(data) {
+function migrateSaveData(data: SaveData): SaveData {
   const v = typeof data.version === 'number' ? data.version : 1;
 
   if (v < 2) {
@@ -223,10 +340,10 @@ function migrateSaveData(data) {
 
 /**
  * セーブデータを読み込んで、現在のゲーム状態に反映する
- * @param {boolean} showMsg - トースト通知を出すか
- * @returns {boolean} 成功したらtrue
+ * @param showMsg - トースト通知を出すか
+ * @returns 成功したらtrue
  */
-function loadGame(showMsg = true) {
+function loadGame(showMsg: boolean = true): boolean {
   let raw;
   try { raw = localStorage.getItem(SAVE_KEY); }
   catch (err) { return false; }
@@ -436,7 +553,7 @@ function loadGame(showMsg = true) {
 }
 
 /** セーブデータを削除する */
-function deleteSave() {
+function deleteSave(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
 }
 

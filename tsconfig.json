@@ -12,5 +12,5 @@
     "types": ["node", "vite/client"],
     "strict": false
   },
-  "include": ["src", "vite.config.ts", "js/config.ts", "js/audio.ts", "js/freshness.ts", "js/stomach.ts"]
+  "include": ["src", "vite.config.ts", "js/config.ts", "js/audio.ts", "js/freshness.ts", "js/stomach.ts", "js/save.ts"]
 }

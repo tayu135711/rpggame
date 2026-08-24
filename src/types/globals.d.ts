@@ -57,9 +57,8 @@ declare global {
   var currentEnemy: LegacyFn;
 
   // Save, story, freshness, and stomach APIs.
-  var saveGame: LegacyFn;
-  var loadGame: LegacyFn;
-  var migrateSaveData: LegacyFn;
+  // NOTE (2026/08/24): saveGame / loadGame / migrateSaveData は save.ts で実型定義済み。
+  // ここに残すと TS2300(Duplicate identifier) になるため削除。
   var storyFlags: Record<string, boolean>;
   var STORY: any;
   var showDialogue: LegacyFn;
@@ -174,4 +173,24 @@ declare global {
   var setupStage11: LegacyFn;
   var setupStage12: LegacyFn;
   var setupStage13: LegacyFn;
+
+  // save.ts で参照するグローバル変数 (2026/08/24 フェーズ2 save.ts 型付けに伴い追加)
+  var stageProofs: number;
+  var storyItems: Set<string>;
+  var lastStaminaTick: number;
+  var fieldPartyModels: any[];
+  var OFFLINE_DECAY_CAP_MS: number;
+  var normalizeEquipmentOwners: LegacyFn;
+  // exStageState: EX_STAGESのmap結果。EX_STAGES自体は config.ts で定義済み。
+  var exStageState: { unlocked: boolean; cleared: boolean }[];
+  // consumables は battle-commands.ts で定義。battle-commands.ts が tsconfig include に
+  // 追加されるまでの間はここで宣言する。
+  var consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number };
+  // NOTE: EX_STAGES / discoveredMonsters / caughtMonsters / seenEvolvedMonsters /
+  //        caughtCounts / clearedCorridors は config.ts で実型定義済みのため削除。
+  // NOTE: isFreshnessTarget は freshness.ts で実型定義済みのため削除。
+  // NOTE: updateMealCountBadge / dailyEatCount / dailyEatWindowStart / pendingFoodPoisons は
+  //        stomach.ts で実型定義済みのため削除。
+  var dailyQuizCount: number;
+  var dailyQuizResetAt: number;
 }

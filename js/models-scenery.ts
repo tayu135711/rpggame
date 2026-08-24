@@ -1,0 +1,844 @@
+/* =========================================================
+   models-scenery.js — しま広場のシーナリー(看板/噴水/どうぐや建物/ダイヤショップ建物/港/家/街灯/釣り桟橋/ベンチ)
+   2026/08/11: models.js(4499行)から分割
+========================================================= */
+
+
+/* =========================================================
+   汎用ネイチャー装飾 (2026/08/15 追加)
+   迷路の壁際に散らして「ただの単色壁」から一歩進んだ雰囲気を出すための、
+   当たり判定なしの軽量プロップ群。ステージごとに色だけ変えて使い回す。
+========================================================= */
+
+/** 針葉樹(円錐を重ねたシルエット)。深い森・不気味な森など向け */
+function buildPineTreeProp(leafHex = 0x223a24, trunkHex = 0x2a2018) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.22, 1.4, 6),
+    new THREE.MeshStandardMaterial({ color: trunkHex, flatShading: true, roughness: 1 })
+  );
+  trunk.position.y = 0.7;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const leafMat = new THREE.MeshStandardMaterial({ color: leafHex, flatShading: true, roughness: 1 });
+  for (let i = 0; i < 3; i++) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9 - i * 0.2, 1.1, 7), leafMat);
+    cone.position.y = 1.5 + i * 0.75;
+    cone.castShadow = true;
+    g.add(cone);
+  }
+  return g;
+}
+
+/** 広葉樹(丸い樹冠1〜2玉)。里山・果樹園っぽい雰囲気向け */
+function buildLeafyTreeProp(leafHex = 0x4a8a3a, trunkHex = 0x5a4028) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.2, 1.1, 6),
+    new THREE.MeshStandardMaterial({ color: trunkHex, flatShading: true, roughness: 1 })
+  );
+  trunk.position.y = 0.55;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const leafMat = new THREE.MeshStandardMaterial({ color: leafHex, flatShading: true, roughness: 0.9 });
+  const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 0), leafMat);
+  top.position.y = 1.5;
+  top.castShadow = true;
+  g.add(top);
+  const sub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), leafMat);
+  sub.position.set(0.45, 1.25, 0.15);
+  sub.castShadow = true;
+  g.add(sub);
+  return g;
+}
+
+/** ごろっとした岩のかたまり。港・洞窟・グリル台っぽい無機質な雰囲気向け */
+function buildRockClusterProp(colorHex = 0x8a8a86) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, flatShading: true, roughness: 1 });
+  const sizes = [[0.5, 0, 0, 0], [0.32, 0.35, 0.1, 0.5], [0.26, -0.3, 0.08, -0.4]];
+  sizes.forEach(([r, dx, dy, dz]) => {
+    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat);
+    rock.position.set(dx, r * 0.6 + dy, dz);
+    rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+    rock.castShadow = true;
+    g.add(rock);
+  });
+  return g;
+}
+
+/** 実のなる茂み。果樹園・お菓子っぽい甘い雰囲気向け(実の色を変えて使い回す) */
+function buildBerryBushProp(leafHex = 0x3a7a34, berryHex = 0xe85a5a) {
+  const g = new THREE.Group();
+  const leafMat = new THREE.MeshStandardMaterial({ color: leafHex, flatShading: true, roughness: 0.9 });
+  const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), leafMat);
+  bush.position.y = 0.4;
+  bush.castShadow = true;
+  g.add(bush);
+  const berryMat = new THREE.MeshStandardMaterial({ color: berryHex, flatShading: true, roughness: 0.5 });
+  for (let i = 0; i < 5; i++) {
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), berryMat);
+    const angle = (i / 5) * Math.PI * 2;
+    berry.position.set(Math.cos(angle) * 0.32, 0.4 + Math.sin(i) * 0.15, Math.sin(angle) * 0.32);
+    g.add(berry);
+  }
+  return g;
+}
+
+/**
+ * 倒木(横倒しの丸太+苔のパッチ)。2026/08/16 追加。
+ * 「森に生きてきた時間の長さ」を感じさせる低い横方向のシルエットで、
+ * 縦に伸びる木だけだと単調になりがちな地面付近を埋めるための小道具。
+ * 当たり判定なし・低ポリで、不気味な森(ステージ12)向けに苔色を初期値にしている。
+ */
+function buildFallenLogProp(barkHex = 0x3a2c1e, mossHex = 0x3a5a34) {
+  const g = new THREE.Group();
+  const barkMat = new THREE.MeshStandardMaterial({ color: barkHex, flatShading: true, roughness: 1 });
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.8, 7), barkMat);
+  log.rotation.z = Math.PI / 2;
+  log.position.y = 0.22;
+  log.castShadow = true;
+  g.add(log);
+  // 木口(切り株の断面のような年輪の色)
+  const endMat = new THREE.MeshStandardMaterial({ color: 0x5a4530, flatShading: true, roughness: 0.9 });
+  const end = new THREE.Mesh(new THREE.CircleGeometry(0.22, 7), endMat);
+  end.rotation.y = Math.PI / 2;
+  end.position.set(-0.9, 0.22, 0);
+  g.add(end);
+  // 苔のパッチ(上面にいくつか貼り付けて、朽ちた古さを出す)
+  const mossMat = new THREE.MeshStandardMaterial({ color: mossHex, flatShading: true, roughness: 1 });
+  for (let i = 0; i < 3; i++) {
+    const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14 + Math.random() * 0.06, 0), mossMat);
+    moss.scale.y = 0.4;
+    moss.position.set(-0.5 + i * 0.55, 0.34, (i % 2 === 0 ? 0.1 : -0.08));
+    g.add(moss);
+  }
+  return g;
+}
+
+/**
+ * 発光きのこの群生。2026/08/16 追加。
+ * 「不気味だけど幻想的」な森の足元を演出する小道具。傘の裏に自己発光の
+ * MeshStandardMaterial(emissive)を使い、暗い森でもぼんやり自ら光って見える。
+ */
+function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
+  const g = new THREE.Group();
+  const stemMat = new THREE.MeshStandardMaterial({ color: stemHex, flatShading: true, roughness: 0.8 });
+  const capMat  = new THREE.MeshStandardMaterial({
+    color: capHex, flatShading: true, roughness: 0.6,
+    emissive: new THREE.Color(capHex), emissiveIntensity: 0.9,
+  });
+  const count = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const s = 0.5 + Math.random() * 0.6;
+    const mush = new THREE.Group();
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.045 * s, 0.22 * s, 6), stemMat);
+    stem.position.y = 0.11 * s;
+    mush.add(stem);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1 * s, 7, 5, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+    cap.position.y = 0.22 * s;
+    mush.add(cap);
+    const angle = Math.random() * Math.PI * 2, dist = Math.random() * 0.18;
+    mush.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+    g.add(mush);
+  }
+  // ほんのり地面を照らす、控えめな点光源(密集させすぎるとFPS負荷になるため呼び出し側で間引くこと)
+  const glow = new THREE.PointLight(capHex, 0.5, 2.2);
+  glow.position.y = 0.2;
+  g.add(glow);
+  return g;
+}
+
+/**
+ * 人魂・鬼火(ふわふわ浮遊する小さな光の玉)。2026/08/16 追加。
+ * updateWillOWisps()で毎フレーム呼び出すことで、上下にゆっくり漂う+明滅させる。
+ * 「木々のすきまから、なにかの視線を感じる」という導入セリフの視覚的な裏付けとして使う。
+ */
+function buildWillOWispProp(colorHex = 0x9fe8c8) {
+  const g = new THREE.Group();
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  const c = new THREE.Color(colorHex);
+  const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
+  grad.addColorStop(0, `rgba(${rgb},0.95)`);
+  grad.addColorStop(0.4, `rgba(${rgb},0.5)`);
+  grad.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sprite.scale.set(0.55, 0.55, 1);
+  g.add(sprite);
+  const light = new THREE.PointLight(colorHex, 0.7, 3.2);
+  g.add(light);
+  g.userData.wispBaseY = 0;
+  g.userData.wispPhase = Math.random() * Math.PI * 2;
+  g.userData.wispSpeed = 0.6 + Math.random() * 0.4;
+  return g;
+}
+
+/** 毎フレーム呼び出し、buildWillOWispProp()で作った人魂を上下にふわふわ漂わせる */
+function updateWillOWisps(wisps, dt) {
+  const t = performance.now() * 0.001;
+  wisps.forEach(w => {
+    const ph = w.userData.wispPhase, sp = w.userData.wispSpeed;
+    w.position.y = w.userData.wispBaseY + 0.9 + Math.sin(t * sp + ph) * 0.25;
+    w.position.x += Math.sin(t * sp * 0.5 + ph) * 0.002;
+    if (w.children[1]) w.children[1].intensity = 0.5 + Math.sin(t * sp * 2 + ph) * 0.25;
+  });
+}
+
+/* =========================================================
+   しま広場 用シーナリー (2026/07/25 追加)
+   ガチャ/パーティ機能の建物・噴水・街灯・ベンチなど、
+   参考画像のような「広場に建物が並ぶ」構図を再現するためのモデル群
+========================================================= */
+
+/** 看板 (canvasテクスチャで文字を描画したプレート) */
+function buildSignboard(text, plateColor = '#fff8ec') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = plateColor;
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = '#2b1810';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 88);
+  ctx.fillStyle = '#3a2a1a';
+  // 2026/08/05 修正: 文字数が多い看板(例:「ダイヤショップ」)がはみ出していたため、
+  // 横幅(240px程度)に収まるようフォントサイズを自動的に縮小する
+  let fontSize = 44;
+  ctx.font = `bold ${fontSize}px "M PLUS Rounded 1c", sans-serif`;
+  while (ctx.measureText(text).width > 236 && fontSize > 20) {
+    fontSize -= 2;
+    ctx.font = `bold ${fontSize}px "M PLUS Rounded 1c", sans-serif`;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 50);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.43),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true })
+  );
+  return mesh;
+}
+
+/** 広場中央の噴水 */
+function buildIslandFountain() {
+  const g = new THREE.Group();
+
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe8d9b8, flatShading: true, roughness: 1 });
+  const trimMat  = new THREE.MeshStandardMaterial({ color: 0xc9a568, flatShading: true, roughness: 0.9 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x6fc8e0, transparent: true, opacity: 0.88, roughness: 0.15 });
+
+  const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.85, 0.35, 20), stoneMat);
+  baseRing.position.y = 0.17;
+  baseRing.castShadow = true;
+  g.add(baseRing);
+
+  const water1 = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.12, 20), waterMat);
+  water1.position.y = 0.38;
+  g.add(water1);
+
+  const midPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.55, 12), trimMat);
+  midPillar.position.y = 0.7;
+  g.add(midPillar);
+
+  const midRing = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.22, 16), stoneMat);
+  midRing.position.y = 1.05;
+  g.add(midRing);
+
+  const water2 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.08, 16), waterMat);
+  water2.position.y = 1.17;
+  g.add(water2);
+
+  const topPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.5, 10), trimMat);
+  topPillar.position.y = 1.42;
+  g.add(topPillar);
+
+  const spout = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshBasicMaterial({ color: 0xdff5ff }));
+  spout.position.y = 1.7;
+  g.add(spout);
+
+  // 水しぶき粒子(装飾)
+  const dropMat = new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 6; i++) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 5), dropMat);
+    const a = (i / 6) * Math.PI * 2;
+    drop.position.set(Math.cos(a) * 0.25, 1.55 + Math.random() * 0.1, Math.sin(a) * 0.25);
+    g.add(drop);
+  }
+
+  return g;
+}
+
+/** ガチャの建物 (青い屋根、ダイヤの看板) */
+function buildShopBuilding() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x3f6fb0, flatShading: true, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x2a4f85, flatShading: true, roughness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf0d89a, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x2b3a52, flatShading: true });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 2.0), wallMat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.05, 1.15, 4), roofMat);
+  roof.position.y = 2.25;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.08), doorMat);
+  door.position.set(0, 0.48, 1.02);
+  g.add(door);
+
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.5), trimMat);
+  awning.position.set(0, 1.05, 1.15);
+  awning.rotation.x = -0.15;
+  g.add(awning);
+
+  const diamondMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+  const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), diamondMat);
+  diamond.position.set(0, 1.35, 1.05);
+  g.add(diamond);
+
+  const sign = buildSignboard('ガチャ', '#eaf3ff');
+  sign.position.set(0, 1.85, 1.02);
+  g.add(sign);
+
+  return g;
+}
+
+/**
+ * ダイヤショップの建物 (2026/08/05 追加)
+ * buildShopBuilding()と同じ構造を踏襲しつつ、紫・銀を基調にした「プレミアム感」のある配色にして
+ * ガチャの建物(青)・どうぐや(buildHouseBuilding)と見分けがつくようにした。
+ * イカ商人のテーマカラー(桃紫)とも合わせている。
+ */
+function buildDiamondShopBuilding() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x6b3a8c, flatShading: true, roughness: 0.85 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x3a2560, flatShading: true, roughness: 0.85 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd8c8f0, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x2a1840, flatShading: true });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 2.0), wallMat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.05, 1.15, 4), roofMat);
+  roof.position.y = 2.25;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.08), doorMat);
+  door.position.set(0, 0.48, 1.02);
+  g.add(door);
+
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.5), trimMat);
+  awning.position.set(0, 1.05, 1.15);
+  awning.rotation.x = -0.15;
+  g.add(awning);
+
+  // ガチャ建物より一回り大きい宝石飾り(プレミアム感を強調)
+  const diamondMat = new THREE.MeshStandardMaterial({ color: 0x7fd8f0, flatShading: true, metalness: 0.2, roughness: 0.25 });
+  const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), diamondMat);
+  diamond.position.set(0, 1.4, 1.05);
+  g.add(diamond);
+  // 小さい飾りダイヤを左右にも
+  [-0.55, 0.55].forEach(sx => {
+    const small = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), diamondMat);
+    small.position.set(sx, 1.1, 1.05);
+    g.add(small);
+  });
+
+  const sign = buildSignboard('ダイヤショップ', '#f3e8ff');
+  sign.position.set(0, 1.85, 1.02);
+  g.add(sign);
+
+  return g;
+}
+
+/**
+ * 港 (桟橋+船)。2026/07/30 追加。
+ * ここに近づいて話しかけると、ステージ選択画面(専用フルスクリーン)に移動する。
+ */
+function buildPortDock() {
+  const g = new THREE.Group();
+  const woodMat  = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true, roughness: 0.85 });
+  const postMat  = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  const hullMat  = new THREE.MeshStandardMaterial({ color: 0xc85a3a, flatShading: true, roughness: 0.8 });
+  const deckMat  = new THREE.MeshStandardMaterial({ color: 0xe8c99a, flatShading: true, roughness: 0.85 });
+  const mastMat  = new THREE.MeshStandardMaterial({ color: 0x7a5230, flatShading: true, roughness: 0.9 });
+  const sailMat  = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.95, side: THREE.DoubleSide });
+  const flagMat  = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, side: THREE.DoubleSide });
+
+  // 桟橋 (板を並べて水上に伸ばす)
+  const pier = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.42), woodMat);
+    plank.position.set(0, 0.02, -0.9 - i * 0.42);
+    plank.castShadow = true;
+    pier.add(plank);
+  }
+  // 支柱
+  [[-0.6, -1.1], [0.6, -1.1], [-0.6, -3.0], [0.6, -3.0]].forEach(([x, z]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.6, 6), postMat);
+    post.position.set(x, -0.28, z);
+    pier.add(post);
+  });
+  g.add(pier);
+
+  // 船本体 (桟橋の先に浮かぶ)
+  // 2026/08/11 修正: 桟橋の中央に船が置かれていて出港サインと重なって見えていたため、
+  // 桟橋の左側(-x方向)へ寄せて設置した。
+  const boat = new THREE.Group();
+  boat.position.set(-0.45, 0, -3.7);
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 0.55, 6, 1, false), hullMat);
+  hull.scale.set(1, 1, 1.9);
+  hull.rotation.z = Math.PI / 2;
+  hull.position.y = 0.05;
+  hull.castShadow = true;
+  boat.add(hull);
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 1.9), deckMat);
+  deck.position.y = 0.34;
+  boat.add(deck);
+
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6), mastMat);
+  mast.position.set(0, 1.2, 0.1);
+  boat.add(mast);
+
+  const sailShape = new THREE.Shape();
+  sailShape.moveTo(0, 0.7);
+  sailShape.lineTo(0, -0.7);
+  sailShape.lineTo(0.62, -0.5);
+  sailShape.closePath();
+  const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), sailMat);
+  sail.position.set(0.03, 1.55, 0.1);
+  sail.rotation.y = Math.PI / 2;
+  boat.add(sail);
+
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.18), flagMat);
+  flag.position.set(0, 2.15, 0.1);
+  boat.add(flag);
+
+  boat.userData.bobPhase = Math.random() * Math.PI * 2;
+  g.userData.boat = boat;
+  g.add(boat);
+
+  const sign = buildSignboard('しゅっぱつ', '#eaf6ff');
+  sign.position.set(0, 1.05, -0.6);
+  sign.rotation.x = -0.25;
+  g.add(sign);
+
+  return g;
+}
+
+/** パーティ編成の建物 (赤い屋根、丸窓) */
+function buildHouseBuilding() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6714a, flatShading: true, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x9c3a2e, flatShading: true, roughness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf0d89a, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x5a3320, flatShading: true });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 2.0), wallMat);
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.05, 1.15, 4), roofMat);
+  roof.position.y = 2.25;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.08), doorMat);
+  door.position.set(0, 0.48, 1.02);
+  g.add(door);
+
+  [-0.75, 0.75].forEach(x => {
+    const windowPane = new THREE.Mesh(new THREE.CircleGeometry(0.24, 16), trimMat);
+    windowPane.position.set(x, 1.1, 1.01);
+    g.add(windowPane);
+  });
+
+  const sign = buildSignboard('どうぐや', '#fff1ea');
+  sign.position.set(0, 1.85, 1.02);
+  g.add(sign);
+
+  return g;
+}
+
+/** 街灯 */
+function buildLamppost() {
+  const g = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3226, flatShading: true });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.8, 8), poleMat);
+  pole.position.y = 0.9;
+  g.add(pole);
+
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x3a3226, flatShading: true });
+  const arm = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), armMat);
+  arm.position.y = 1.82;
+  g.add(arm);
+
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfff2c0 }));
+  glow.position.y = 1.82;
+  g.add(glow);
+
+  const light = new THREE.PointLight(0xfff0c0, 0.5, 3.5, 2);
+  light.position.y = 1.82;
+  g.add(light);
+
+  return g;
+}
+
+/** ベンチ */
+/**
+ * 釣り桟橋 (2026/08/05 追加)。
+ * これまで釣り場は砂浜の上にマーカーが1つ浮いているだけだったのを、
+ * 「しっかり釣れる場所」として、水面へ張り出す木製の桟橋+柵+木箱に作り替えた。
+ * ローカル座標で+Z方向へlengthぶん伸びる形で作り、呼び出し側でposition/rotation.yを設定して使う。
+ */
+function buildFishingDock(length = 3.6) {
+  const g = new THREE.Group();
+  const woodMat  = new THREE.MeshStandardMaterial({ color: 0x9c6a3e, flatShading: true, roughness: 0.9 });
+  const darkMat  = new THREE.MeshStandardMaterial({ color: 0x6b4426, flatShading: true, roughness: 0.9 });
+  const postMat  = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
+
+  // 板張りの通路 (何枚かの板をすこしずつ色違いで並べて、木の板感を出す)
+  const plankCount = Math.max(4, Math.round(length / 0.42));
+  for (let i = 0; i < plankCount; i++) {
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.1, 0.4),
+      i % 2 === 0 ? woodMat : darkMat
+    );
+    plank.position.set(0, 0.02, 0.25 + i * 0.42);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    g.add(plank);
+  }
+
+  // 支柱 (水中に立つ杭)
+  for (let i = 0; i < plankCount; i += 2) {
+    [-0.5, 0.5].forEach(sx => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.55, 6), postMat);
+      post.position.set(sx, -0.25, 0.25 + i * 0.42);
+      g.add(post);
+    });
+  }
+
+  // 手すり (両側、桟橋の途中から先だけ)
+  [-0.52, 0.52].forEach(sx => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, length * 0.7), woodMat);
+    rail.position.set(sx, 0.42, length * 0.5 + length * 0.1);
+    g.add(rail);
+    for (let i = 0; i < 4; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.05), woodMat);
+      post.position.set(sx, 0.22, length * 0.25 + i * (length * 0.5 / 3));
+      g.add(post);
+    }
+  });
+
+  // 先端の木箱 (釣った魚を入れるイメージ)
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.3), darkMat);
+  crate.position.set(0.35, 0.15, length - 0.35);
+  crate.rotation.y = 0.3;
+  crate.castShadow = true;
+  g.add(crate);
+  const crateBandMat = new THREE.MeshStandardMaterial({ color: 0x3a2a18, flatShading: true });
+  [-0.08, 0.08].forEach(oy => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.03, 0.31), crateBandMat);
+    band.position.set(0.35, 0.06 + oy + 0.1, length - 0.35);
+    band.rotation.y = 0.3;
+    g.add(band);
+  });
+
+  // 先端のランタン(棒+灯り)
+  const lanternPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), postMat);
+  lanternPole.position.set(-0.4, 0.35, length - 0.3);
+  g.add(lanternPole);
+  const lanternGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffd88a, emissive: 0xffb84a, emissiveIntensity: 0.6, flatShading: true })
+  );
+  lanternGlow.position.set(-0.4, 0.68, length - 0.3);
+  g.add(lanternGlow);
+
+  // ロープでまとめた小さな網(装飾)
+  const netMat = new THREE.MeshStandardMaterial({ color: 0xd8c8a0, flatShading: true, wireframe: true });
+  const net = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), netMat);
+  net.position.set(0.42, 0.5, length * 0.4);
+  g.add(net);
+
+  return g;
+}
+
+function buildBench() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x9c6a3e, flatShading: true });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.35), woodMat);
+  seat.position.y = 0.35;
+  g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.06), woodMat);
+  back.position.set(0, 0.55, -0.15);
+  g.add(back);
+  [-0.35, 0.35].forEach(x => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.35, 0.3), woodMat);
+    leg.position.set(x, 0.17, 0);
+    g.add(leg);
+  });
+  return g;
+}
+
+/**
+ * ビーチパラソル付きの丸テーブル+スツール (2026/08/13 追加)
+ * ステージ3(フルーツパーラーのしま)の村エリア用。南国リゾートのカフェをイメージし、
+ * 丸テーブル+パラソル+スツール2脚をひとまとめにしたグループとして返す。
+ * @param {number} [parasolHex] - パラソルの色(省略時はいちご寄りの赤)
+ */
+function buildParasolTable(parasolHex = 0xe85a5a) {
+  const g = new THREE.Group();
+  const poleMat   = new THREE.MeshStandardMaterial({ color: 0xd8d0c0, flatShading: true }); // テーブル脚・パラソルの柄(白っぽい)
+  const topMat    = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true }); // テーブル天板
+  const stoolMat  = new THREE.MeshStandardMaterial({ color: 0xc98a3e, flatShading: true }); // スツール(木製)
+  const parasolMat = new THREE.MeshStandardMaterial({ color: parasolHex, flatShading: true });
+  const parasolMatB = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true }); // パラソルの縞(白)
+
+  // テーブル脚+天板
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.62, 8), poleMat);
+  leg.position.y = 0.31;
+  g.add(leg);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), topMat);
+  top.position.y = 0.63;
+  top.castShadow = true;
+  g.add(top);
+
+  // パラソル(天板の穴を貫通するイメージで、8枚の傘布を三角錐で表現)
+  const canopy = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const panel = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.32, 3, 1, true), i % 2 === 0 ? parasolMat : parasolMatB);
+    panel.rotation.y = (Math.PI * 2 / 8) * i;
+    canopy.add(panel);
+  }
+  canopy.position.y = 1.55;
+  canopy.castShadow = true;
+  g.add(canopy);
+  const parasolPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.35, 8), poleMat);
+  parasolPole.position.y = 1.0;
+  g.add(parasolPole);
+  const parasolKnob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), parasolMat);
+  parasolKnob.position.y = 1.72;
+  g.add(parasolKnob);
+
+  // スツール2脚(テーブルを挟むように配置)
+  [-0.75, 0.75].forEach(sx => {
+    const stool = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12), stoolMat);
+    seat.position.y = 0.4;
+    seat.castShadow = true;
+    stool.add(seat);
+    for (let i = 0; i < 3; i++) {
+      const a = (Math.PI * 2 / 3) * i;
+      const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 6), stoolMat);
+      stoolLeg.position.set(Math.cos(a) * 0.13, 0.2, Math.sin(a) * 0.13);
+      stool.add(stoolLeg);
+    }
+    stool.position.set(sx, 0, 0);
+    g.add(stool);
+  });
+
+  return g;
+}
+
+/**
+ * 花壇 (2026/08/13 追加)。円形の縁石+土+丸い花の集合体。
+ * ステージ3の村エリアで、いちご/みかん/レモン寄りの色をpetalHexに渡して使い分ける。
+ * @param {number} [petalHex] - 花びらの色
+ */
+function buildFlowerBed(petalHex = 0xe85a5a) {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcfc6b0, flatShading: true }); // 縁石
+  const soilMat  = new THREE.MeshStandardMaterial({ color: 0x5a4028, flatShading: true }); // 土
+  const leafMat  = new THREE.MeshStandardMaterial({ color: 0x5a9a3e, flatShading: true }); // 葉
+  const petalMat = new THREE.MeshStandardMaterial({ color: petalHex, flatShading: true });
+  const centerMat = new THREE.MeshStandardMaterial({ color: 0xfff2a0, flatShading: true }); // 花の中心(黄色)
+
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.7, 0.22, 14), stoneMat);
+  rim.position.y = 0.11;
+  rim.castShadow = true;
+  g.add(rim);
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.06, 14), soilMat);
+  soil.position.y = 0.23;
+  g.add(soil);
+
+  // 花7〜8輪をランダムに散らす(この関数はwithSeededRandom内で呼ばれる想定なのでMath.randomでOK)
+  const flowerCount = 7;
+  for (let i = 0; i < flowerCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * 0.42;
+    const fx = Math.cos(a) * r, fz = Math.sin(a) * r;
+
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 5), leafMat);
+    stem.position.set(fx, 0.32, fz);
+    g.add(stem);
+
+    const flower = new THREE.Group();
+    for (let p = 0; p < 5; p++) {
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), petalMat);
+      const pa = (Math.PI * 2 / 5) * p;
+      petal.position.set(Math.cos(pa) * 0.045, 0, Math.sin(pa) * 0.045);
+      petal.scale.set(1, 0.6, 1);
+      flower.add(petal);
+    }
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), centerMat);
+    flower.add(center);
+    flower.position.set(fx, 0.4, fz);
+    g.add(flower);
+  }
+  return g;
+}
+
+/**
+ * 石灯籠 (2026/08/13 追加)。ステージ6(漁村)の村エリア四隅に置く和風の灯籠。
+ * 台座+竿+火袋(あたたかい灯り入り)+笠、の4段構成。
+ */
+function buildStoneLantern() {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8a8a82, flatShading: true, roughness: 0.95 });
+  const mossMat  = new THREE.MeshStandardMaterial({ color: 0x6a8a5a, flatShading: true, roughness: 0.95 });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.14, 8), stoneMat);
+  base.position.y = 0.07; base.castShadow = true;
+  g.add(base);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.7, 8), stoneMat);
+  shaft.position.y = 0.49; shaft.castShadow = true;
+  g.add(shaft);
+  const firebox = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 8), stoneMat);
+  firebox.position.y = 1.0; firebox.castShadow = true;
+  g.add(firebox);
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffd88a, emissive: 0xffb84a, emissiveIntensity: 0.7, flatShading: true })
+  );
+  glow.position.y = 1.0;
+  g.add(glow);
+  const light = new THREE.PointLight(0xffd08a, 0.6, 4, 2);
+  light.position.y = 1.0;
+  g.add(light);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.24, 8), mossMat);
+  roof.position.y = 1.28; roof.castShadow = true;
+  g.add(roof);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), stoneMat);
+  knob.position.y = 1.44;
+  g.add(knob);
+
+  return g;
+}
+
+/**
+ * 木箱+浮き球の山 (2026/08/13 追加)。ステージ6(漁村)の村エリア用、働く漁港らしい小物。
+ * 木箱を2〜3段積み、そのそばにガラス浮き球(緑・水色)を数個まとめて置く。
+ */
+function buildCrateBuoyStack() {
+  const g = new THREE.Group();
+  const crateMat  = new THREE.MeshStandardMaterial({ color: 0x8a5a34, flatShading: true, roughness: 0.9 });
+  const bandMat   = new THREE.MeshStandardMaterial({ color: 0x4a3220, flatShading: true });
+  const buoyMats  = [
+    new THREE.MeshStandardMaterial({ color: 0x4a9a7a, flatShading: true, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: 0x3f8ab0, flatShading: true, roughness: 0.3 }),
+  ];
+
+  // 木箱を積む(下段2つ+上段1つ、少しずらして乱雑な積み方に)
+  const cratePositions = [[-0.22, 0.19, 0], [0.2, 0.19, 0.05], [0, 0.55, 0.02]];
+  cratePositions.forEach(([x, y, z], i) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), crateMat);
+    crate.position.set(x, y, z);
+    crate.rotation.y = (i * 0.35) - 0.2;
+    crate.castShadow = true;
+    g.add(crate);
+    [-0.1, 0.1].forEach(oy => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.03, 0.37), bandMat);
+      band.position.set(x, y + oy, z);
+      band.rotation.y = crate.rotation.y;
+      g.add(band);
+    });
+  });
+
+  // ガラス浮き球を根元にまとめて配置
+  [[-0.45, 0.42, 0x0], [-0.55, 0.4, 0x1], [0.5, 0.42, 0x1], [0.42, 0.5, 0x0]].forEach(([x, z, matIdx]) => {
+    const buoy = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), buoyMats[matIdx]);
+    buoy.position.set(x, 0.13, z);
+    buoy.castShadow = true;
+    g.add(buoy);
+    // 浮き球を包む網目(縄目模様、ワイヤーフレームで簡易表現)
+    const netWrap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.145, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xd8c8a0, flatShading: true, wireframe: true })
+    );
+    netWrap.position.copy(buoy.position);
+    g.add(netWrap);
+  });
+
+  return g;
+}
+
+/**
+ * 干した漁網 (2026/08/13 追加)。ステージ6(漁村)の村エリア用。
+ * 2本の支柱の間にロープを渡し、そこへワイヤーフレームの網をたるませてかけたイメージ。
+ * ローカル座標で+X方向に渡る形で作り、呼び出し側でrotation.yを設定して使う。
+ */
+function buildDryingNet(width = 2.4) {
+  const g = new THREE.Group();
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
+  const netMat  = new THREE.MeshStandardMaterial({ color: 0xcfc09a, flatShading: true, wireframe: true });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x8a7452, flatShading: true });
+
+  [-width / 2, width / 2].forEach(x => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.5, 6), postMat);
+    post.position.set(x, 0.75, 0);
+    post.castShadow = true;
+    g.add(post);
+  });
+
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, width, 6), ropeMat);
+  rope.rotation.z = Math.PI / 2;
+  rope.position.y = 1.42;
+  g.add(rope);
+
+  // 網本体(たるみを出すため、少し下にたわませた大きめの平面をワイヤーフレームで)
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.94, 1.0, 8, 5), netMat);
+  net.position.set(0, 0.95, 0);
+  // 中央だけ少し垂らして「干してかけてある」感を出す
+  const posAttr = net.geometry.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const px = posAttr.getX(i);
+    const sag = (1 - Math.pow(px / (width * 0.47), 2)) * 0.12;
+    posAttr.setZ(i, posAttr.getZ(i) - sag);
+  }
+  posAttr.needsUpdate = true;
+  net.castShadow = true;
+  g.add(net);
+
+  // 上端の吊り具(数か所、ロープに引っかけたイメージの小さな輪)
+  for (let i = 0; i < 5; i++) {
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 8), ropeMat);
+    hook.position.set(-width * 0.4 + (width * 0.8 / 4) * i, 1.42, 0);
+    hook.rotation.y = Math.PI / 2;
+    g.add(hook);
+  }
+
+  return g;
+}

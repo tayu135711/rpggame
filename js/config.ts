@@ -1,0 +1,1130 @@
+/* =========================================================
+   config.js — ゲーム定数・ステージ定義
+   他の全JSファイルより先に読み込む
+========================================================= */
+
+/* ---------------------------------------------------------
+   型定義 (2026/08/24 フェーズ2で追加)
+   このファイルはクラシックスクリプトのまま(import/export無し)なので、
+   ここで定義した interface/type は他ファイルからは暗黙のグローバルとしては
+   見えない(TypeScriptの型はモジュール外に漏れない)。他ファイルから
+   参照する必要が出てきたら、その時点で src/types/globals.d.ts 側に
+   同名の型を書くか、この段階的移行が進んだ後にモジュール化して
+   import する形に切り替える。
+   まずは「このファイル自身の中身」を正しく言い表すことを優先する。
+--------------------------------------------------------- */
+
+/** 基本5属性のキー (仕様書5-1確定) */
+type ElementKey = 'fire' | 'water' | 'nature' | 'dark' | 'light';
+
+/** レアリティ(星の数) */
+type Rarity = 1 | 2 | 3 | 4 | 5;
+
+/** モンスター捕獲時のレアリティ区分 (仕様会議⑥) */
+type CaptureRarityTier = 'miniboss' | 'ally' | 'apex';
+
+/** rollMonsterCaptureRarity/getRecommendedLevelForMonster が参照するENEMY_TYPES要素の最小形。
+ *  ENEMY_TYPES本体(models-enemy-types.ts)はまだこのフェーズの対象外のため any[] のまま。 */
+interface EnemyTypeLike {
+  captureRarityTier?: CaptureRarityTier;
+  bodySlam?: boolean;
+  [key: string]: unknown;
+}
+
+/** ステージ選択に使う1ステージぶんの定義 */
+interface StageDef {
+  no: number;
+  name: string;
+  letter: string;
+  unlocked: boolean;
+  desc: string;
+}
+
+type SkillRole = 'attack' | 'heal' | 'buff' | 'debuff' | 'revive';
+type SkillTarget = 'single' | 'all';
+type SkillTargetKind = 'alive' | 'fainted';
+type SkillMotion = 'spin' | 'heal' | 'buff' | 'jump' | 'slash' | 'debuff' | 'smash' | 'revive';
+
+/** ELEMENT_SKILLS / ALLY_SKILL_PROFILES / EVOLVED_SKILL_PROFILES 共通の「とくぎ」定義。
+ *  役割(role)ごとに使うフィールドが異なるため、あえて全項目オプショナルにしている。 */
+interface SkillDef {
+  role: SkillRole;
+  name: string;
+  desc: string;
+  mpCost: number;
+  dmgMult?: number;
+  aoe?: boolean;
+  healPct?: number;
+  bindTarget?: boolean;
+  atkDebuffMult?: number;
+  debuffTurns?: number;
+  cleanseSelf?: boolean;
+  reviveAll?: boolean;
+  revivePct?: number;
+  atkBuffMult?: number;
+  defBuffMult?: number;
+  spdBuffMult?: number;
+  critBuffPct?: number;
+  buffTurns?: number;
+  target?: SkillTarget;
+  targetKind?: SkillTargetKind;
+  effectElement?: ElementKey;
+  motion?: SkillMotion;
+}
+
+/** 物語加入キャラ(スイートポテト等)の図鑑プロフィール */
+interface AllyDexProfile {
+  name: string;
+  element: ElementKey;
+  role: string;
+  roleName: string;
+  title: string;
+  description: string;
+  skillName: string;
+  skillDesc: string;
+}
+
+/** 鮮度システムの1食材ぶんの賞味期限/消費期限(ms) */
+interface FreshnessEntry {
+  bestBeforeMs: number;
+  useByMs: number;
+}
+
+/** 食中毒システムの1ティア(EXPIRED/SPOILED)ぶんの設定 */
+interface FoodPoisonTierConfig {
+  chance: number;
+  slowOnset: boolean;
+  hpDamagePercentPerTick: number;
+  tickCount: number;
+  tickIntervalMs: number;
+  screenShake: boolean;
+  rewardMult: number;
+  label: string;
+}
+
+/** EXステージ1つぶんの定義 */
+interface ExStageDef {
+  baseStage: number;
+  bossTypeIdx: number;
+  name: string;
+}
+
+/** ボス第2形態(フォームチェンジ)の設定 */
+interface BossPhase2Config {
+  triggerHpPct: number;
+  colorHex: number;
+  emissiveHex: number;
+  colorIntensity: number;
+  scaleMult: number;
+  atkMult: number;
+  displaySuffix: string;
+  bannerText: string;
+  logText: string;
+}
+
+/* ---- 迷路パラメータ ---- */
+const MAZE_COLS      = 9;
+const MAZE_ROWS      = 9;
+const CELL           = 5;
+const WALL_HEIGHT    = 3.2;
+const WALL_THICKNESS = 0.5;
+
+/**
+ * 迷路の「ブレイド化」確率 (2026/08/13 追加)。
+ * generateMaze()の再帰バックトラッカーは行き止まりだらけの一本道ツリーになるため、
+ * 全ステージが同じ手触りに感じられていた問題への対策。
+ * 各行き止まりセルについてこの確率で追加の壁を1枚壊し、ループ(周回可能な経路)を作る。
+ * 0なら従来通りの一本道迷路、1に近いほど開けた迷路になる。braidMaze()参照。
+ */
+const MAZE_BRAID_CHANCE = 0.18;
+
+/* ---- プレイヤー / フィールド ---- */
+const PLAYER_SPEED   = 6.5;
+const ENCOUNTER_DIST = 1.6;
+
+/**
+ * 戦闘離脱後のエンカウント猶予 (2026/07/24 追加)
+ * 「にげる」成功直後にすぐ同じ敵とまたエンカウントしてしまう問題への対応。
+ * 戦闘終了直後は一定時間、新規エンカウントを起こさない。
+ */
+const ENCOUNTER_GRACE_MS   = 1400; // 戦闘終了後、このミリ秒だけ新規エンカウント無効
+const FLEE_PUSHBACK_DIST   = 3.5;  // にげる成功時、その敵をプレイヤーから引き離す距離
+let   encounterGraceUntil  = 0;    // performance.now()がこの値を超えるまでエンカウント無効
+
+/* ---- 島 ---- */
+// 2026/08/15 修正: 「島が広すぎる」との要望を受けて11.0→8.5に縮小。
+// 建物の最遠距離(ダイヤショップ-6.6/どうぐや・宿-7.0)より外側の余白は保ったまま、
+// 何もない移動距離だけを詰めている(釣り桟橋はisOnFishingDock()で別途許可されるため影響なし)。
+const ISLAND_RADIUS       = 8.5;
+const ISLAND_PLAYER_SPEED = 5.0;
+
+/* ---- パーティ ---- */
+// 主人公を除く仲間のパーティ上限。超過分はボックスへ送る。
+const MAX_PARTY    = 3;
+const FOLLOW_GAP   = 1.3;
+const FOLLOW_SPEED = PLAYER_SPEED * 1.15;
+
+/* ---- ガチャコスト ---- */
+const GACHA_COST_PREMIUM_EQUIP = 3;   // ダイヤ消費(プレミアムそうびガチャ) 2026/08/04修正: 8→3(ダイヤは課金要素として位置づけるため、1回あたりの必要数は少なめに)
+
+/* ---------------------------------------------------------
+   ダイヤの希少化 & ダイヤショップ (2026/08/02 追加・同日改訂。仕様書15シート)
+   改訂: 「もういちど!」(敗北救済)は不要とのことで廃止。ダイヤの入手経路も
+   宝箱ドロップから「ステージ初回クリア時に1個だけ」に変更(unlockNextStageAndSaveで付与)
+--------------------------------------------------------- */
+const DIAMOND_SHOP_UNLOCK_STAGE   = 4;    // ステージ4クリアで解放(イカ商人が現れる、というストーリー上の理由付け)
+
+/**
+ * 食材合成屋の解放条件・コスト (2026/08/13 追加)
+ * 島の「ガチャの建物」に誰も入れなかった問題への対応として新設。
+ * 手持ちの仲間2体を掛け合わせて、ランダムな新しい仲間1体を生み出すミニゲーム。
+ * 「ステージ後半くらいに登場させたい」との方針で、9ステージ中7(焼肉のしま)クリアを解放条件にした。
+ */
+const FUSION_SHOP_UNLOCK_STAGE = 7;   // このステージをクリアすると解放
+const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
+const DIAMOND_CATCH_INSURANCE_PRICE  = 2; // 「もういっかい!」(捕獲保険)の価格(ダイヤ)
+const GACHA_COST_EQUIP         = 300; // コイン消費(通常そうびガチャ) 2026/08/04修正: 30→300(星3以上確定に変更したためコストを引き上げ)
+/** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
+const PREMIUM_GACHA_MIN_RARITY = 4; // 2026/08/04修正: 3→4(通常ガチャ=星3以上、プレミアム=星4以上、で差別化)
+const REGULAR_GACHA_MIN_RARITY = 3; // 2026/08/12 追加: island.js側で参照していたが定義漏れでReferenceErrorになっていたバグを修正(通常そうびガチャ=星3以上確定)
+
+/* =========================================================
+   レアリティ共通テーブル
+   星1:40% / 星2:30% / 星3:18% / 星4:9% / 星5:3%
+   (でんぱガチャ・装備ガチャ共通の基準 — 仕様書5-7確定)
+========================================================= */
+const RARITY_WEIGHTS = [40, 30, 18, 9, 3];
+const RARITY_TOTAL   = RARITY_WEIGHTS.reduce((a, b) => a + b, 0); // = 100
+
+/**
+ * 重み付きランダムでレアリティ(1〜5)を返す
+ * @returns {number} 1〜5
+ */
+/**
+ * 値引きシール個体 (2026/08/02 追加)
+ * フィールドの雑魚敵の一部に、スーパーの値引きシールのような目印がついていることがある。
+ * 現実だと「安いけど売れ残り」なのに、このゲームでは逆に「掘り出し物のレア個体」という
+ * ひねりのある仕様。捕獲成功時に星5(最高レアリティ)が確定する。
+ */
+const DISCOUNT_STICKER_CHANCE = 0.08; // 雑魚敵の8%につく(ボスにはつけない)
+
+function rollRarity(): Rarity {
+  let r = Math.random() * RARITY_TOTAL;
+  for (let i = 0; i < RARITY_WEIGHTS.length; i++) {
+    r -= RARITY_WEIGHTS[i];
+    if (r <= 0) return (i + 1) as Rarity;
+  }
+  return 1;
+}
+
+/**
+ * 最低保証つきの重み付きランダムでレアリティを返す(プレミアムそうびガチャ用)
+ * @param {number} minRarity - このレアリティ以上が確定で出る(1〜5)
+ * @returns {number} minRarity〜5
+ */
+function rollRarityWithFloor(minRarity: Rarity): Rarity {
+  const weights = RARITY_WEIGHTS.slice(minRarity - 1);
+  const total   = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return (minRarity + i) as Rarity;
+  }
+  return minRarity;
+}
+
+/**
+ * 上限つきの重み付きランダムでレアリティを返す (2026/08/04 追加。通常の宝箱用)
+ * rollRarityWithFloor()の逆で、maxRarity以下だけの範囲から抽選する。
+ * ガチャ=星3以上確定、通常の宝箱=星1・2のみ、黄金の宝箱=フルレンジ、と役割を分けるために追加した。
+ * @param {number} maxRarity - この値以下のレアリティのみ出る(1〜5)
+ * @returns {number} 1〜maxRarity
+ */
+function rollRarityCapped(maxRarity: Rarity): Rarity {
+  const weights = RARITY_WEIGHTS.slice(0, maxRarity);
+  const total   = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return (i + 1) as Rarity;
+  }
+  return maxRarity;
+}
+
+/* =========================================================
+   モンスター捕獲時のレアリティ再設計 (2026/08/15 仕様会議⑥)
+   旧仕様: rollRarity()による、敵の強さ・種類と完全に無関係な確率抽選
+   (★1:40%/★2:30%/★3:18%/★4:9%/★5:3%)。捕獲した個体がボスかどうかも
+   一切見ていなかった。
+   新仕様: 敵ごとにENEMY_TYPES側で持たせた captureRarityTier に応じて
+   レアリティを決める、完全な対応表方式に変更。
+     雑魚敵(tierなし/'zako')        → ★1〜2 のランダム
+     中ボス/ステージボス('miniboss') → ★3 固定
+     島の仲間たち('ally')           → ★4 固定
+     おにぎりロード級/最強格('apex') → ★5 固定
+   ※「島の仲間たち」に該当する具体的なモンスターは今回の仕様会議メモだけでは
+   特定できなかった(ENEMY_TYPES内に該当しそうな独立区分が見当たらなかったため)。
+   'ally'ティアの仕組み自体は用意したので、対象モンスターが決まり次第
+   captureRarityTier: 'ally' を付けるだけで反映される。今は誰にも
+   付けていない(該当ゼロ)。次回、どのモンスターを★4「島の仲間たち」に
+   するか要確認。
+   なお装備ガチャ(rollRarity/rollRarityWithFloor/rollRarityCapped)・値引き
+   シール個体(捕獲時★5確定)はこの再設計の対象外で、従来通り。
+========================================================= */
+function rollMonsterCaptureRarity(enemyType: EnemyTypeLike | null | undefined): Rarity {
+  const tier = enemyType && enemyType.captureRarityTier;
+  if (tier === 'apex')     return 5;
+  if (tier === 'ally')     return 4;
+  if (tier === 'miniboss') return 3;
+  // 雑魚敵: ★1〜2のランダム(重み付けの指定が無かったため単純な五分五分)
+  return Math.random() < 0.5 ? 1 : 2;
+}
+
+/* =========================================================
+   属性システム (仕様書5-1確定)
+   炎・水・自然・闇・光 の基本5属性
+========================================================= */
+
+/** 属性キー → 表示名 */
+const ELEMENT_NAMES: Record<ElementKey, string> = {
+  fire:   '炎',
+  water:  '水',
+  nature: '自然',
+  dark:   '闇',
+  light:  '光',
+};
+
+/** 属性キー → ボタン背景色 */
+const ELEMENT_COLORS: Record<ElementKey, string> = {
+  fire:   '#c8361a',
+  water:  '#1460b0',
+  nature: '#246e2e',
+  dark:   '#5a24a0',
+  light:  '#b07800',
+};
+
+/**
+ * 属性相性テーブル (仕様書5-8確定方針)
+ * 攻撃側 → { 守備側: ダメージ倍率 }
+ *   ×1.5 = こうかはばつぐんだ！
+ *   ×0.5 = こうかはいまひとつ…
+ *   記載なし = ×1.0 (等倍)
+ */
+const ELEMENT_AFFINITY: Record<ElementKey, Partial<Record<ElementKey, number>>> = {
+  fire:   { nature: 1.5, water:  0.5 },
+  water:  { fire:   1.5, nature: 0.5 },
+  nature: { water:  1.5, fire:   0.5 },
+  dark:   { light:  1.5 },
+  light:  { dark:   1.5 },
+};
+
+/**
+ * 属性こうげき 自属性ボーナス (STAB, 2026/07/24 追加)
+ * 「相性不明な相手には通常こうげきが常に安定・無リスクな最適解になる」
+ * という問題への対応として、属性こうげきには相性倍率とは別に
+ * 固定の自属性ボーナスをかける。
+ *   等倍(1.0倍)の相手 → 1.0 × 1.25 = 1.25倍 (通常こうげきより有利)
+ *   苦手(0.5倍)の相手 → 0.5 × 1.25 = 0.625倍 (通常こうげきより不利)
+ *   得意(1.5倍)の相手 → 1.5 × 1.25 = 1.875倍 (大きく有利)
+ * これにより「相性がわからない相手には基本は属性こうげき、
+ * 苦手だと分かっている/疑っているときだけ通常こうげきに切り替える」
+ * という駆け引きが生まれる。通常こうげきは常に1.0倍のまま(ボーナス無し)。
+ */
+const ELEMENT_ATK_STAB = 1.25;
+
+/* =========================================================
+   バトルコマンド仕様 (2026/07/23 仕様変更)
+   旧: ターン属性ローテーション方式(炎→水→自然→闇→光→つかまえる循環)は廃止。
+   新: 属性は各キャラ固有のプロパティとして扱う。
+       - プレイヤー(主人公): 「つうじょうこうげき」「つかまえる」の2コマンド
+       - 仲間(捕獲済み):     「つうじょうこうげき」「[固有属性]こうげき」の2コマンド
+       行動は1体ずつキャラを選んで個別に実行するターン制(battle-commands.js参照)
+========================================================= */
+
+/* =========================================================
+   とくぎ・しんか システム (2026/07/25 修正)
+   全キャラ共通の固定レベルで、3つ目のコマンド「とくぎ」が解放される。
+   仲間(捕獲したモンスター)は別途しんかレベルで見た目とステータスが強化される。
+   とくぎ解放(Lv20)を先に、しんか(Lv30)を後にすることで、
+   「とくぎで手札が増える → その後しんかでさらに強くなる」という
+   段階的な伸びを感じられるようにしている。
+   数値はすべて暫定値(たたき台) — バランス調整の余地あり
+========================================================= */
+const SKILL_UNLOCK_LEVEL = 10; // とくぎ解放レベル(全キャラ共通) — 2026/07/30 修正: 各所のコメントは元々Lv.10だったが定数だけ20になっており、とくぎがほぼ検証できない状態になっていたのを修正
+const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ。プレイヤーはレアリティ成長で対応)
+
+// 進化は「特別な10体」に絞る。ボス・イベント限定キャラは進化対象にしない。
+// 既存セーブで既に進化済みの仲間は、fighter.evolved を維持してその姿を表示する。
+const EVOLUTION_ALLOWED_NAMES = new Set([
+  'チョコおばけ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
+  'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
+]);
+
+/**
+ * とくぎのMP制 (2026/07/27 追加)
+ * 「何度でも技が打てると通常こうげきの意味が薄れる」との要望を受けて追加。
+ * MPは戦闘中の通常こうげき/ぼうぎょのたびに少しずつ回復し、とくぎを使うとまとめて消費する。
+ * いやしのいずみ(回復地点)でHPと一緒にMPも全回復する。
+ */
+const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベルで伸ばす余地あり)
+// 2026/07/28 変更: こうげき/ぼうぎょでのMP自動回復は廃止。MPは使うたびに減る一方で、
+// 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
+
+/**
+ * 属性ごとの「とくぎ」定義。
+ * プレイヤー側が使うときは「相手(敵)」に、敵側が使うときは「対象(味方1体)」に効果が向く。
+ *   dmgMult      : 通常こうげきに対するダメージ倍率
+ *   mpCost       : とくぎ使用に必要なMP (2026/07/27 追加)
+ *   role         : 技の役割。attack/heal/buff/debuff/revive のいずれか
+ *   healPct      : 自分の陣営を最大HPの割合で回復する(水属性)
+ *   bindTarget   : 相手を1ターン行動不能にする(自然属性)
+ *   atkDebuffMult / debuffTurns : 相手の攻撃力を一定ターン下げる(闇属性)
+ *   cleanseSelf  : 自分の陣営にかかった状態変化(束縛・攻撃力低下)をすべて解除する(光属性)
+ *   reviveAll / revivePct : たおれた みかた「全員」を最大HPの割合で復活させる(光属性)
+ *   atkBuffMult / buffTurns  : みかた全員の こうげき力を一定ターン上げる(火属性)
+ *   defBuffMult / buffTurns  : みかた全員の 被ダメージを一定ターン下げる(自然属性)
+ *   spdBuffMult / buffTurns  : みかた全員の すばやさを一定ターン上げる(闇属性)
+ */
+const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
+  // 2026/08/03 修正: 「全体攻撃を持つキャラもほしい」という要望を受け、だいばくはつを
+  // 全体攻撃(aoe)にした。全員に当たる分、単体特化だった頃よりdmgMultは少し抑えている
+  // 2026/08/12 追加: desc = とくぎ選択パネルに表示する効果説明(初見でも何をする技か分かるように)
+  // 2026/08/13 調整: 「特技消費量を減らしてほしい」との要望を受け、mpCostを全体的に引き下げ
+  // (最大MP30に対し、回復地点を経ずとも2回前後は使える水準まで、おおむね40〜45%減)
+  // 2026/08/14 追加: 「とくぎでみんなふっかつ/バフ/はやくなる/かたくなるもほしい」との要望を
+  // 受け、既存の5とくぎそれぞれに全体バフ系の効果を1つずつ追加(こうげき力アップ=火,
+  // 防御アップ=自然, すばやさアップ=闇, 復活を全員に拡張=光, 全体回復は水のまま強化)。
+  // それに伴い、より多機能になった分も含めてmpCostをさらに引き下げた。
+  // 2026/08/17: 複数効果を1つの技へ詰め込む方式を廃止し、属性ごとに役割を分担する。
+  fire:   { role: 'attack', name: 'だいばくはつ', dmgMult: 1.15, aoe: true, mpCost: 12,
+            desc: 'てきぜんいんに ばくはつこうげき！' },
+  water:  { role: 'heal', name: 'いやしのしずく', healPct: 0.28, mpCost: 9,
+            desc: 'みかた全員のHPを 回復する' },
+  nature: { role: 'buff', name: 'みどりのまもり', defBuffMult: 0.7, buffTurns: 3, mpCost: 9,
+            desc: 'みかた全員の うけるダメージを 3ターンへらす' },
+  dark:   { role: 'debuff', name: 'のろいのことば', atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 9,
+            desc: 'てきの こうげき力を 2ターン下げる' },
+  // 2026/08/03 修正: 「特技で復活できるキャラもほしい」という要望を受け、
+  // せいなるひかりに復活効果(revivePct)を追加。
+  // 2026/08/14 修正: 「みんなふっかつがほしい」との要望を受け、たおれている1人だけでなく
+  // 全員をまとめて復活させる(reviveAll)ように拡張した。
+  light:  { role: 'revive', name: 'せいなるひかり', revivePct: 0.5, reviveAll: true, mpCost: 13,
+            desc: 'たおれた みかた全員を HP半分で復活させる' },
+};
+
+/* 仲間になったキャラ専用の技台帳。属性ではなく、種族名ごとに役割を決める。 */
+const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
+  // ステージ1〜3は、初めて仲間にした人でも役割を理解しやすいよう単体中心にする。
+  'チョコおばけ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
+  'ドーナツリング':     { role: 'attack', name: 'ドーナツアタック', dmgMult: 1.2, mpCost: 7, effectElement: 'fire', motion: 'spin', desc: '敵1体に 炎のこうげき' },
+  'いちごタルト姫':     { role: 'heal', name: 'いちごケア', healPct: 0.38, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  '抹茶ロール':         { role: 'buff', name: 'おちゃのまもり', defBuffMult: 0.78, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン守る' },
+  '大福おばけ':         { role: 'attack', name: 'もちパンチ', dmgMult: 1.25, mpCost: 7, effectElement: 'dark', motion: 'jump', desc: '敵1体に 闇のこうげき' },
+  'たい焼き忍者':       { role: 'attack', name: 'あんこしゅりけん', dmgMult: 1.2, mpCost: 7, effectElement: 'fire', motion: 'spin', desc: '敵1体に しゅりけん攻撃' },
+  'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
+  'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.25, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  'パイナップル鎧武者': { role: 'attack', name: 'パイン斬り', dmgMult: 1.35, mpCost: 8, effectElement: 'fire', motion: 'slash', desc: '敵1体に 強いこうげき' },
+  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体の こうげき力を 下げる' },
+  'カニマン':           { role: 'attack', name: 'バブルカッター', dmgMult: 1.25, mpCost: 8, effectElement: 'water', motion: 'slash', desc: '単体に 水のこうげき' },
+  'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', desc: 'てき全員に 大爆発' },
+  'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.65, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: '単体に 会心を狙う一撃' },
+  'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげき力を 3ターン上げる' },
+  'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
+  'ハンバーグ小僧':     { role: 'attack', name: 'デミグラスボンバー', dmgMult: 1.45, mpCost: 10, effectElement: 'fire', motion: 'smash', desc: '単体に 熱いこうげき' },
+  // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
+  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の こうげき力を 3ターン下げる' },
+  'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', desc: 'てき全員に 強烈なこうげき' },
+  'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
+  'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
+  'くるくるクロワッサン': { role: 'attack', name: 'バターサイクロン', dmgMult: 1.12, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'spin', desc: 'てき全員に 回転こうげき' },
+  'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげき力を 4ターン上げる' },
+  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', desc: 'てき全員の こうげき力を 4ターン下げる' },
+  'くいしんぼうバゲット': { role: 'attack', name: 'ばくばく大行進', dmgMult: 1.65, mpCost: 12, effectElement: 'nature', motion: 'jump', desc: '単体に とても強いこうげき' },
+};
+
+/* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
+const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
+  'ビターチョコおばけ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'spin', desc: 'てき全員に 強烈な闇のカカオ嵐' },
+  'ダブルいちごタルト姫':     { role: 'heal', name: 'ロイヤルベリーヒール', healPct: 0.55, target: 'all', targetKind: 'alive', mpCost: 12, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 大きく回復' },
+  '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
+  'ビッグクロー・カニマン':   { role: 'attack', name: 'メガシザーズ・クラッシュ', dmgMult: 1.75, mpCost: 12, effectElement: 'water', motion: 'smash', desc: '単体に 巨大ハサミの痛恨打' },
+  '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 2.1, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
+  'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の攻撃力と会心率を4ターン大アップ' },
+  '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の攻撃力を 4ターン大ダウン' },
+  '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
+  '岩塩の聖騎士プレッツェル': { role: 'revive', name: '聖なる岩塩リザレクト', revivePct: 0.85, target: 'single', targetKind: 'fainted', mpCost: 15, effectElement: 'light', motion: 'revive', desc: 'たおれた味方1人を HP85%で復活' },
+  '大食いくいしんぼうバゲット': { role: 'attack', name: 'もりもりクープスマッシュ', dmgMult: 2.2, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '単体に 超ド級の粉砕こうげき' },
+};
+
+// 物語加入キャラ用のプロフィール。通常モンスター図鑑とは別枠で表示する。
+const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
+  'スイートポテト': {
+    name: 'スイートポテト', element: 'water', role: 'buff', roleName: '応援役',
+    title: '記憶を抱いて歩く、やさしい行商人',
+    description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を黒蜜に喰われても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
+    skillName: 'みんな応援！',
+    skillDesc: '味方全員の攻撃力と会心率を3ターン上げる。',
+  },
+};
+
+/* =========================================================
+   装備システム (仕様書7-1,7-3確定)
+   頭・服・足の3部位、レア度は星1〜5
+========================================================= */
+const EQUIP_PARTS = ['頭', '服', '足'];
+
+/**
+ * 宝箱から装備がドロップする確率 (2026/07/24 追加)
+ * コイン(・時々ダイヤ)に加えて、一定確率で装備も一緒に手に入る
+ */
+const CHEST_EQUIP_DROP_CHANCE = 0.35;
+
+/**
+ * 回復地点 (いやしのいずみ, 2026/07/24 追加)
+ * ステージ(迷路)内に設置し、近づくとパーティ全員のHPを全回復する。
+ * 一度使うと少し離れるまで再発動しない(その場に立ち止まり続けての連発回復を防ぐ)
+ */
+const HEAL_SPOT_TRIGGER_DIST = 1.3; // これより近づくと発動
+const HEAL_SPOT_RESET_DIST   = 2.6; // これより離れると再度発動可能になる
+
+/**
+ * 全滅(戦闘離脱)時のペナルティ (2026/07/24 追加)
+ * 手持ちのコインの一定割合を失った状態でしまに送還される
+ */
+const WIPE_PENALTY_COIN_RATIO = 0.3;
+
+/**
+ * ぼうぎょコマンド (2026/07/24 追加)
+ * 自分のターンにぼうぎょを選ぶと、そのラウンドの敵の攻撃で
+ * 自分が狙われたときの被ダメージが軽減される
+ */
+const DEFEND_DAMAGE_REDUCTION = 0.5; // 被ダメージを50%に軽減
+
+/**
+ * スタミナ制度 (2026/07/26 追加、2026/07/27 仕様変更)
+ * ステージに出発するたびに1消費し、0だと出発できなくなる。
+ * 1時間に1回復、最大3までためられる(いわゆるスタミナ/AP制)。
+ * 島にいる間は自動では減らない。
+ */
+const MAX_STAMINA        = 3;
+const STAMINA_COST_STAGE = 1;
+const STAMINA_REGEN_MS   = 60 * 60 * 1000; // (2026/08/01: 胃袋システム導入により未使用化。定数自体は参考として残す)
+
+/**
+ * 鮮度システム (2026/08/01 追加, 仕様書「8_鮮度システム」「9_食材別鮮度表」より)
+ * NOTE: js/freshness.js は既に実装済みだったが、この定数群が未定義だったため
+ * (かつ index.html に <script src="js/freshness.js"> 自体が無かったため)、
+ * 実際には一度も動いていなかった。今回まとめて配線した。
+ */
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+// 2026/08/05 追加: ステージ7(焼肉の島)は溶岩グリルの熱で「真夏の暑さ」のような環境になっており、
+// パーティの仲間の鮮度劣化が通常の1.6倍速く進む(freshness.jsのtickFreshnessで参照)
+const STAGE7_HEAT_DECAY_MULT = 1.6;
+// 2026/08/09 追加分のマージで復元: 冷蔵庫(ボックス)内でも完全停止ではなくスロー劣化させるための倍率。
+// コード側(freshness.js/save.js/party.js)は既に参照していたが、この定数の定義がマージ元に
+// 存在しなかった(未定義のため実質0倍=完全停止のまま動いてしまうバグ)。1/10のスロー劣化として定義。
+const FRIDGE_DECAY_MULT = 0.1;
+const DAY_MS  = 24 * HOUR_MS;
+
+const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' } as const;
+type FreshnessStatus = typeof FRESHNESS_STATUS[keyof typeof FRESHNESS_STATUS];
+
+// 案の数値をそのまま採用 (8_鮮度システム item3/4「案: ATK-10% / ATK-25%」)
+const FRESHNESS_EXPIRED_ATK_MULT = 0.9;
+const FRESHNESS_SPOILED_ATK_MULT = 0.75;
+
+// 9_食材別鮮度表 シートの「賞味期限の目安」「消費期限の目安」をそのままms換算
+// 2026/08/03 修正: 実測すると全クリアまで約5日ペースなのに対し、賞味期限が
+// 最短8時間〜最長7日と長すぎて、ほとんどの個体が腐る前にゲームが終わってしまう
+// (=食中毒システムの出番がほぼ無い)という問題があったため、時間軸を圧縮した。
+// 「現実の1日 ぶんの賞味期限 → ゲーム内では1時間」という統一倍率(24倍速)で
+// 変換しており、食品ごとの相対的な足の速さ(=現実の比率)はそのまま保っている。
+const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
+  'チョコおばけ':         { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'ホールケーキ王':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'ドーナツリング':       { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'いちごタルト姫':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  '抹茶ロール':           { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'もりのぬし':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  '大福おばけ':           { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'たい焼き忍者':         { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'みたらし団子三兄弟':   { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  '羊羹将軍':             { bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS }, // 元: 7日/21日
+  'いちごスライム':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'パイナップル鎧武者':   { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'ぶどう妖精トリオ':     { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'マスクメロン将軍':     { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'カニマン':             { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'ケガ二マン':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  // 水しぶきの分身・海の精霊(ステージ5)はそもそも捕獲不可のため未掲載(=鮮度対象外のまま)
+
+  // ステージ6(魚介のしま) — 2026/08/05 追加(モデル追加時に登録し忘れていたぶんをまとめて追加)
+  'さけにぎり坊や':         { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
+  'たこやきボンバー':       { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'まぐろ一太刀':           { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
+  'えびフライ兵士':         { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'いくらの大群':           { bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
+  'うに大王':               { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
+
+  // ステージ7(焼肉のしま) — 2026/08/05 追加。溶岩グリルの熱で劣化がSTAGE7_HEAT_DECAY_MULT倍
+  // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
+  'ハンバーグ小僧':         { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'ぎょうざ忍者':           { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'からあげ番長':           { bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
+  'うでぐるぐるソーセージ': { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS },     // 元: 1日/3日(加工肉なので長持ち)
+  'しゃぶしゃぶゆらり':     { bestBeforeMs: 15 * MINUTE_MS, useByMs: 35 * MINUTE_MS },  // 元: 6時間/14時間(薄切り生肉、全モンスター中もっとも足が早い)
+  '溶岩ステーキ王':         { bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },      // 元: 7日/21日(ボス格、厚切りでよく焼けているぶん長持ち)
+
+  // ステージ12(不気味な森) — 2026/08/16 追加。栗は乾燥に強く日持ちする食材なので、
+  // ボス格の中でも特に長めの数値にしている
+  'マロンライダー':         { bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },      // 元: 8日/24日(ボス格、栗は保存が利く)
+  // ステージ13追加モンスター。捕獲後も通常の食料モンスターとして鮮度管理する。
+  'あんぱん地蔵':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  'プレッツェルの騎士':     { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  '黒蜜の記憶喰らい':       { bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+};
+
+/**
+ * 胃袋システム (2026/08/01 追加, 仕様書「11_胃袋システム」より)
+ * 既存のスタミナ制度(MAX_STAMINA/STAMINA_COST_STAGE)を「胃袋」と呼び替えて流用する。
+ * 【確定】壁時計による自動回復(STAMINA_REGEN_MS)は廃止。回復手段は
+ * 「ボックス(冷蔵庫)の子を食べる」か「スイートポテトの非常食」のみになる。
+ */
+const STOMACH_EAT_RESTORE      = 1; // ボックスの子を1体食べるごとに胃袋+1 (回復量は未決定パラメータ。たたき台として採用)
+
+/**
+ * 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元)
+ * 釣った魚をタケオに渡すたびに好感度が貯まり、しきい値に達すると恒久的な仲間になる。
+ * タケオは食べ物モンスターではない(FRESHNESS_TABLEに未登録)ため、恒久メンバーになっても
+ * 鮮度・食中毒システムの対象外のまま=「腐らない」がそのまま彼の個性として活きる。
+ */
+// タケオの正式加入はステージ12クリア時に一本化。魚渡しは好感度・会話イベント専用。
+const TAKEO_RECRUIT_FISH_THRESHOLD = 5; // 旧セーブ/既存参照との互換用(加入判定には使用しない)
+const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)
+
+/**
+ * 食中毒システム (2026/08/01 追加, 仕様書「12_食中毒システム(理不尽版)」より)
+ * ボックスの子を食べた瞬間に安全/食中毒を内部で確定させるが、結果はプレイヤーに見せない。
+ * 実際に効果が出るのは、次に胃袋を消費してステージへ出発したタイミング(=consumeStamina呼び出し)。
+ * 発生確率・デバフの重さは仕様書では未設計のため、以下はたたき台として設定した具体値。
+ * 「賞味期限切れ→軽い/確率低い/発動が遅い」「消費期限切れ→重い/確率高い/そのステージで即」の
+ * 方向性(仕様書に明記)だけは厳密に守っている。
+ *
+ * 2026/08/02 修正: hpDamagePerTick(固定値)だと、レベルが上がってmaxHpが伸びるほど
+ * 相対的にどんどん軽くなり、終盤には「理不尽さ」がほぼ消えてしまう問題があった。
+ * hpDamagePercentPerTick(発動時点のmaxHpに対する割合)に変更し、序盤〜終盤まで
+ * 一貫した脅威度を保つようにした(実際のダメージ量は activateFoodPoison() 側で算出)。
+ */
+const FOOD_POISON_CONFIG: { EXPIRED: FoodPoisonTierConfig; SPOILED: FoodPoisonTierConfig } = {
+  EXPIRED: { // 賞味期限切れ個体を食べた場合
+    chance:        0.15,  // 発動確率 低め
+    slowOnset:     true,  // 「発動が遅い」= 50%の確率でもう1回分、発動を先送りする
+    hpDamagePercentPerTick: 0.05, // maxHpの5% × 3回 = 合計およそ15%
+    tickCount:       3,
+    tickIntervalMs:  4000,
+    screenShake:     false,
+    rewardMult:      0.8, // そのステージのコイン・経験値を20%減
+    label: '賞味期限切れ',
+  },
+  SPOILED: { // 消費期限切れ個体を食べた場合
+    chance:        0.45,  // 発動確率 高め
+    slowOnset:     false, // 発動が早い(先送りしない=次の出発で即)
+    hpDamagePercentPerTick: 0.10, // maxHpの10% × 5回 = 合計およそ50%
+    tickCount:       5,
+    tickIntervalMs:  3000,
+    screenShake:     true, // 操作が乱れる演出(画面が揺れる)
+    rewardMult:      0.5, // そのステージのコイン・経験値を50%減
+    label: '消費期限切れ',
+  },
+};
+
+/**
+ * つかまえる回数制限 (2026/07/28 追加)
+ * ステージに出発するたびにリセットされ、成功・失敗を問わず1回使うごとに1減る。
+ * 0になると「つかまえる」コマンドはグレーアウトして選べなくなる。
+ */
+const MAX_CAPTURE_USES = 10;
+
+/**
+ * BGMファイルのパス設定 (2026/07/26 追加、2026/07/26 音源反映)
+ * audio/ フォルダに実際の音源ファイルを配置済み。
+ * ファイル名を変えたい場合はここのパスを差し替えるだけで全シーンに反映される。
+ */
+const BGM_PATHS: Record<string, string> = {
+  // --- 現在使用中 ---
+  title:      'audio/title.mp3',         // タイトル画面
+  island:     'audio/island.mp3',        // 島マップ(ハブ)
+  shop:       'audio/shop.mp3',          // どうぐや
+  gachaBox:   'audio/gacha_box.mp3',     // ガチャ/パーティ(ボックス)画面
+  stage1:     'audio/stage1.mp3',        // ステージ1 (ケーキのしま) 1F/2F探索中
+  stage2:     'audio/stage2_forest.mp3', // ステージ2 (わがしのしま) 1F/2F探索中
+  stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
+  battle:     'audio/battle.mp3',        // 通常戦闘 (ボス以外)
+  boss1:      'audio/boss1.mp3',         // ステージ1ボス(ホールケーキ王)
+  boss2:      'audio/boss2_wagashi.mp3', // ステージ2ボス(羊羹将軍)
+  boss3:      'audio/boss_alt2.mp3',     // ステージ3ボス(マスクメロン将軍)
+  boss4:      'audio/boss_alt3.mp3',     // ステージ4ボス(ケガ二マン)
+  boss5:      'audio/mid_boss.mp3',      // ステージ5ボス(海の精霊)
+  stage4:     'audio/sea.mp3',           // ステージ4 (カニ軍団のしま) イカダ探索中
+  stage5:     'audio/peaceful_stage.mp3',// ステージ5 (海の精霊の修行の場) 探索中
+  stage6:     'audio/upbeat_area.mp3',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
+  boss6:      'audio/strong_enemy.mp3',  // ステージ6ボス(うに大王) (2026/08/04 追加)
+  stage7:     'audio/desert.mp3',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
+  boss7:      'audio/dragon_stage.mp3',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
+  stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
+  shrine:     'audio/boss2_wagashi.mp3', // 学びの回廊: 神社用BGM
+  boss10:     'audio/strong_enemy.mp3',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
+  stage11:    'audio/haunted_house.mp3', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
+  boss11:     'audio/stage_generic2.mp3',// ステージ11ボス戦 (2026/08/12 追加・仮。専用トラックが用意でき次第差し替え予定)
+  stage12:    'audio/forest_plain.mp3',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
+  boss12:     'audio/strong_enemy.mp3',  // ステージ12ボス戦(仮) (2026/08/15 追加・仮。専用トラックが用意でき次第差し替え予定)
+  stage13:    'audio/autumn_forest.mp3', // ステージ13(スイートポテトの記憶)探索中
+  boss13:     'audio/boss_alt2.mp3',    // ステージ13ボス戦
+  // 2026/08/17 追加: 各ステージの「村(入口の安全エリア)」共通BGM。
+  // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
+  // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
+  // 未使用だったplaza.mp3(広場/拠点系の曲)を採用。
+  village:    'audio/plaza.mp3',        // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM
+
+  // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
+  chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
+  strongEnemy:   'audio/strong_enemy.mp3',    // 強敵/レア個体との戦闘用(未実装)
+  desert:        'audio/desert.mp3',          // 砂漠ステージ用(未実装)
+  desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン
+  snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用(未実装)
+  dragonStage:   'audio/dragon_stage.mp3',    // 龍ステージ用(未実装)
+  mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン
+  autumnForest:  'audio/autumn_forest.mp3',   // 森ステージの別バージョン(秋)
+  stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
+  superPeaceful: 'audio/super_peaceful.mp3',  // とてものどかな曲(2026/08/15 追加。未使用)
+  forestPlain:   'audio/forest_plain.mp3',    // 素の森BGM、ステージ12(不気味な森)の候補用(2026/08/15 追加。未使用)
+  plaza:         'audio/plaza.mp3',           // 広場/拠点系の別BGM候補(2026/08/17: BGM_PATHS.village として村エリアに採用)
+};
+
+/**
+ * ステージ番号から探索中BGMを取得する (2026/07/28 追加)
+ * ステージが増えるたびに if/三項演算子を継ぎ足していたのをやめて、一箇所にまとめた。
+ * @param {number} stageNo
+ * @returns {string}
+ */
+function getStageBgm(stageNo: number): string {
+  return BGM_PATHS[`stage${stageNo}`] || BGM_PATHS.stage1;
+}
+
+/**
+ * ステージ番号からボス戦BGMを取得する (2026/07/28 追加)
+ * @param {number} stageNo
+ * @returns {string}
+ */
+function getBossBgm(stageNo: number): string {
+  return BGM_PATHS[`boss${stageNo}`] || BGM_PATHS.boss1;
+}
+
+/**
+ * ボスの捕獲難易度 (2026/07/25 追加)
+ * 以前はボスを一切つかまえられなかったバグを修正し、
+ * 通常より低い成功率で捕獲を試せるようにする倍率
+ */
+const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎるとの指摘により0.55→0.4に引き下げ
+
+/**
+ * セーブデータ (2026/07/24 追加)
+ * SAVE_KEY: localStorageのキー。プレイヤーのデータを消さないために変更しない。
+ * SAVE_VERSION: data.version フィールドで管理するスキーマバージョン。
+ *   フィールド追加など互換性を保つ変更はそのままでよい。
+ *   フィールドを削除したり型を変えたりする「破壊的変更」を行うときだけここを上げる。
+ *   save.js の migrateSaveData() に v(前) → v(後) の変換ロジックを追記すること。
+ *
+ * 2026/08/17: v1→v2。フィールドの追加のみで互換性は保つが、バージョン管理の
+ * 土台(migrateSaveData関数)を導入するためバージョン番号を上げた。
+ */
+const SAVE_KEY     = 'capture_rpg_save_v1';
+const SAVE_VERSION = 2;
+
+/**
+ * レア度別 装備ステータスボーナス (1個あたり)
+ * 未決定事項: 具体的な数値は暫定値 — 実装後にバランス調整予定
+ */
+const EQUIP_STAT_BY_RARITY: Record<Rarity, { hp: number; atk: number }> = {
+  1: { hp:  2, atk: 1 },
+  2: { hp:  4, atk: 2 },
+  3: { hp:  7, atk: 3 },
+  4: { hp: 12, atk: 5 },
+  5: { hp: 20, atk: 8 },
+};
+
+/**
+ * レア度別 装備の売却価格(コイン) (2026/08/13 追加)
+ * どうぐやの「売却する」タブで使用。ガチャで再び引き直すより明確に割安になるよう、
+ * GACHA_COST_EQUIP(星3以上確定300コイン)より十分低く設定し、
+ * 「ガチャ→即売却」を繰り返して稼ぐ抜け道にならないようにしている。
+ */
+const EQUIP_SELL_PRICE_BY_RARITY: Record<Rarity, number> = {
+  1: 8,
+  2: 15,
+  3: 30,
+  4: 60,
+  5: 120,
+};
+
+/* =========================================================
+   レベルアップ / 経験値 (仕様書4-1,4-2,4-3)
+   最大レベル100 / EXP計算式: 指数的成長カーブ
+========================================================= */
+const MAX_LEVEL = 100;
+
+/**
+ * 次のレベルアップに必要なEXP
+ * @param {number} lv - 現在のレベル (1〜99)
+ * @returns {number}
+ */
+/**
+ * 次のレベルに必要な経験値 (2026/08/15 調整: 「1ステージにつき+5Lvくらいのペースにしたい」
+ * という要望を受けて見直した。旧式(30×1.15^(lv-1))は序盤が急すぎて終盤が伸び悩む
+ * カーブだった(シミュレーションではステージ1だけでLv10に到達、ステージ6〜9では
+ * 1ステージあたり+2しか伸びなかった)。雑魚を全種1体+ボス1体を倒す想定で
+ * ステージ1〜9を通しでシミュレーションし、Lv5・10・15…45に近づくよう
+ * 係数を150×1.05^(lv-1)に調整済み(結果: 4,11,17,22,26,32,37,41,45と、
+ * だいたい+5前後のペースになる)。「推奨Lv」はあくまで目安なので、この式も
+ * 実際のプレイ感覚(雑魚を何体倒すか等)によって前後する点に注意。
+ */
+function calcNextExp(lv: number): number {
+  return Math.floor(150 * Math.pow(1.05, lv - 1));
+}
+
+/* =========================================================
+   捕獲時の初期レベル (2026/08/15 仕様会議③で作り直し)
+   旧仕様(2026/07/24)はレア度(★)に応じて初期レベルが決まる方式だった
+   (CAPTURE_LEVEL_BASE=5+★×2、ボスはBASE_BOSS=15+★×3、ステージ1だけ例外的に
+   BASE_STAGE1=1)が、これだとレア度の抽選運で初期レベルがブレてしまい、
+   「ステージ1=基本Lv1、ステージ2以降は捕まえるたびに+5ずつ」という
+   分かりやすい基準にしたい、という要望を受けて土台から作り直した。
+   捕獲個体のレベルはもう★(レア度)を一切見ず、捕獲した"ステージ番号"だけで
+   決まる(★はrollMonsterCaptureRarity()側で敵の強さに応じて決まる、完全に
+   独立した指標になった)。
+========================================================= */
+// ステージ1捕獲時の基準レベル。ステージが1つ進むごとに+5(例: ステージ2捕獲→Lv6、ステージ3→Lv11…)
+const CAPTURE_LEVEL_BASE_STAGE1  = 1;
+const CAPTURE_LEVEL_PER_STAGE    = 5;
+// ボス個体を捕獲/合成した場合は、同ステージの雑魚より一段強い状態で仲間になってほしいので
+// 上記のステージ基準値に対して定数ボーナスを乗せる(仕様書に明記が無かったため2026/08/15追加分。
+// 目安がずれていたら数値だけ調整すればOK)
+const CAPTURE_LEVEL_BOSS_BONUS   = 8;
+
+/**
+ * 捕獲したモンスターの初期レベルを、捕獲したステージ番号だけから算出する。
+ * (2026/08/15仕様変更: レア度(rarity)はもうレベルに影響しない。引数は既存の
+ * 呼び出し元との互換性のために残してあるだけで、中では使っていない)
+ * @param {number} rarity  - 未使用(互換性のためだけに残置)
+ * @param {boolean} isBoss - ボス個体を捕獲した場合はtrue
+ * @param {number} [stageNo] - 捕獲時のステージ番号
+ * @returns {number}
+ */
+function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, stageNo?: number): number {
+  const stage = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
+  let level = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
+  if (isBoss) level += CAPTURE_LEVEL_BOSS_BONUS;
+  return Math.min(MAX_LEVEL, Math.max(1, level));
+}
+
+/* =========================================================
+   ステージ定義 (仕様書6-3確定: 食べ物テーマ全10ステージ)
+========================================================= */
+const STAGES: StageDef[] = [
+  { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ' },
+  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'じゅんびちゅう…' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま' },
+  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
+  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
+  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。まずは つりを しよう' },
+  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま' },
+  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま' },
+  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城' },
+  { no:10, name:'証の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、EXステージを かいほうしよう' },
+  // 2026/08/10 追加: EXステージを7つクリアすると解放される最終エリア。
+  // 2026/08/12 実装: 名前はクリアするまで伏せておきたいので、あえて「？？？」のままにしてある。
+  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。なにかの気配がする……' },
+  // 2026/08/15 追加: おにぎりロード撃破後、タケオが島に帰還したことで開放される新章。
+  // 「たしか、あの森で財布を落とした気がする……」という話から始まる、タケオの財布探しの旅。
+  { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？' },
+  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島' },
+];
+
+/**
+ * ステージ選択ポップアップ用: そのステージのモンスターのレベル目安を計算する
+ * (2026/08/17 追加)。calcCaptureLevel/rollDisplayLevelForStageと同じ「ステージ基準値」の
+ * 考え方をそのまま流用し、雑魚〜ボスのだいたいのレベル幅と、ポップアップに出す
+ * 「推奨Lv」(=雑魚基準値をそのまま採用)をまとめて返す。あくまで目安表示用の簡易値。
+ * @param {number} stageNo
+ * @returns {{recommended:number, minLv:number, maxLv:number}}
+ */
+function getStageLevelInfo(stageNo: number): { recommended: number; minLv: number; maxLv: number } {
+  const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
+  const base     = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
+  const bossBase = base + CAPTURE_LEVEL_BOSS_BONUS;
+  return {
+    recommended: Math.max(1, base),
+    minLv:       Math.max(1, Math.round(base * 0.85)),
+    maxLv:       Math.max(1, Math.round(bossBase * 1.15)),
+  };
+}
+
+/**
+ * ステージ選択ポップアップのサムネ用: そのステージの象徴となるENEMY_TYPES要素(ボス)を返す。
+ * STAGE_BOSS_TYPE_IDXに載っていないステージ(証の祭壇=10、？？？=11)は個別に補う。
+ * (2026/08/17 追加。既存の3Dモデル→アイコン画像パイプライン(getMonsterTypeIconUrl)と
+ *  組み合わせて使う想定で、新しい絵は用意せず「実際のボスモデルを撮った写真」をサムネにする)
+ * @param {number} stageNo
+ * @returns {object|null} ENEMY_TYPESの要素、無ければnull
+ */
+function getStageIconMonsterType(stageNo: number): EnemyTypeLike | null {
+  if (typeof ENEMY_TYPES === 'undefined') return null;
+  let idx: number | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : null;
+  if (idx == null && stageNo === 11) idx = 40; // おにぎりロード。spawnBoss(x,z,40)呼び出しと同じ値
+  return (idx != null && ENEMY_TYPES[idx]) ? ENEMY_TYPES[idx] : null;
+}
+
+/**
+ * ステージ11(？？？) — おにぎりロードの挑戦。「消えゆく灯り」探索ギミック用の定数群
+ * (2026/08/12 追加、2026/08/15 タイマー制+スポットライト演出に作り替え)
+ * 画面中央だけが見える(#stage11-vignette、CSSのradial-gradientで常時暗闇にする)
+ * 状態で、制限時間内にボスの間までたどり着けないと島へ強制送還される。
+ * マップ内の「あかりの捧げもの」を拾うと残り時間が回復する。
+ */
+const STAGE11_TIME_LIMIT_MS        = 3 * 60 * 1000; // 探索開始時の制限時間(3分)
+const STAGE11_LIGHT_TIME_BONUS_MS  = 30 * 1000;      // 「あかりの捧げもの」を1つ拾うごとの回復時間(30秒)
+const STAGE11_TIME_WARNING_AT_MS   = 30 * 1000;      // 残り時間がこの値を下回ったら警告トーストを出す
+const STAGE11_LIGHT_OFFERINGS      = 6;              // マップに配置する「あかりの捧げもの」の数
+// おにぎりロードの挑戦ボス用ステータス。大福おばけ(idx6)の土台を流用するが、baseHpが低い雑魚系のため
+// spawnBoss()側の自動計算(baseHp×BOSS_HP_MULT)には頼らず、ここで直接、歴代最強の
+// カニロード(340×15=5100)を上回る値を明示する。
+// 2026/08/17修正: 全ボスHP-45%調整に合わせて13000→7150に比例縮小(マロンライダーの
+// 540×15=8100は超えない範囲を維持=ポストゲーム最強格の序列はそのまま)。
+const STAGE11_BOSS_HP  = 7150;
+const STAGE11_BOSS_ATK = 58;
+
+/**
+ * ステージ12(不気味な森) — 迷路自動生成をやめた「手作りダンジョン」の第一弾
+ * (2026/08/15 新規追加)。村→部屋1(松明パズル)→部屋2(崩れる床)→ボスの間、と
+ * 手で配置した部屋を一直線につなぐ構成にしている(generateMaze()は使わない)。
+ */
+// 部屋1「松明の間」: この順番(東→南→西→北)で灯すと奥の扉が開く。間違えると
+// 灯りが全て消え、ばけものが目を覚ます。
+const STAGE12_TORCH_ORDER: Array<'E' | 'S' | 'W' | 'N'> = ['E', 'S', 'W', 'N'];
+const STAGE12_TORCH_TRIGGER_DIST = 1.7;
+// 部屋2「落ち葉の回廊」: 見た目ではほぼ分からない、床が崩れる罠マス。
+// 踏むと部屋の入口まで戻される(2026/08/15 追加)。座標は手作業で配置。
+// 2026/08/16 修正(たくあんたく報告: 「部屋1・2の回廊自体を長くしてほしい」):
+// 部屋2の全長を6→10に伸ばしたのに合わせ、罠の数も5→8に増やして密度を保った。
+const STAGE12_PITFALL_TRAPS: Array<{ x: number; z: number; r: number }> = [
+  { x: -1.2, z: 6.0,  r: 0.85 },
+  { x: 1.3,  z: 4.2,  r: 0.85 },
+  { x: -1.3, z: 2.4,  r: 0.85 },
+  { x: 0.9,  z: 0.6,  r: 0.85 },
+  { x: -0.8, z: -1.2, r: 0.85 },
+  { x: 1.2,  z: -3.0, r: 0.85 },
+  { x: -1.1, z: -4.8, r: 0.85 },
+  { x: 0.7,  z: -6.6, r: 0.85 },
+];
+// ボス: マロンライダー(idx41)。2026/08/16追加、models-stage12.js参照。
+const STAGE12_BOSS_TYPE_IDX = 41;
+
+/** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用) */
+const BOSS_SCALE_MULT = 1.9;
+
+/**
+ * ボスのHP倍率 (spawnBossでbaseHpに掛ける値)。
+ * 2026/08/11 修正: 「ボス戦がすぐ終わってしまう」との要望を受けて、
+ * 従来値(2.8)からちょうど10倍の28に引き上げた。EXステージのボスも
+ * spawnBoss()を土台にしているため、この値を変えるだけで通常ボス・EXボスの
+ * 両方に一律で反映される。
+ */
+const BOSS_HP_MULT = 15;
+
+/**
+ * ステージ1のボスだけの専用HP倍率 (2026/08/12 追加)。
+ * 「ステージ1のボスHPが高すぎる」との指摘を受けて追加。BOSS_HP_MULTは
+ * ステージ2以降・EXステージのボスにも一律で使われる値なので、そちらを
+ * 下げると他のボスまで簡単になってしまう。初めての戦闘であるステージ1
+ * だけ、専用の低めの倍率(半分)を使うようにした。
+ * (EXステージの「怒りのホールケーキ王」はステージ10側から挑む扱いになる
+ *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
+ */
+const BOSS_HP_MULT_STAGE1 = 7.5;
+
+/**
+ * 金の宝箱(ボス撃破報酬)から手に入る、ステージ固有の「ものがたりアイテム」
+ * (2026/07/27 追加)。今のところ収集のみで、使い道は今後のストーリー進行で実装予定。
+ * ステージ番号 → { id, name, desc }
+ */
+/**
+ * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
+ * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
+ */
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42 };
+
+/**
+ * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
+ * ステージ10「証の祭壇」から挑める、ステージ1〜9のボスの色違い強化個体。
+ * 証を1つささげると解放され(以後ずっと解放されたまま)、クリアすると金の宝箱がもらえる。
+ * bossTypeIdx は ENEMY_TYPES 内のインデックス(STAGE_BOSS_TYPE_IDXと同じ値を再利用)。
+ */
+const EX_STAGES: ExStageDef[] = [
+  { baseStage: 1, bossTypeIdx: 1,  name: '怒りのホールケーキ王' },
+  { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
+  { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
+  { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
+  { baseStage: 5, bossTypeIdx: 17, name: '怒りの海の精霊' },
+  { baseStage: 6, bossTypeIdx: 23, name: '怒りのうに大王' },
+  { baseStage: 7, bossTypeIdx: 29, name: '怒りの溶岩ステーキ王' },
+  { baseStage: 8, bossTypeIdx: 35, name: '怒りの大あくびフランスパン将軍' },
+  { baseStage: 9, bossTypeIdx: 39, name: '怒りのカニロード' },
+];
+/**
+ * EXステージごとの色違いテーマ (2026/08/11 追加)。
+ * 以前は全EXボスが同じ紫〜赤の色違いで見分けがつきにくかったため、
+ * ステージごとに異なる色味の[本体色, 発光色]ペアを割り当てる。
+ * EX_STAGESと同じ並び順・同じ要素数で対応させること。
+ */
+const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
+  [0x8a1f1f, 0xff5a3d], // 1: ホールケーキ王 → 燃えるような赤
+  [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
+  [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
+  [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
+  [0x0d3fb3, 0x6bd0ff], // 5: 海の精霊 → 深い青
+  [0x7a1f5a, 0xff6bd6], // 6: うに大王 → マゼンタ
+  [0xb3260d, 0xff8a3d], // 7: 溶岩ステーキ王 → 溶岩のような赤橙
+  [0x8a7a1f, 0xffe66b], // 8: 大あくびフランスパン将軍 → 濁った金
+  [0x1a0d0d, 0xff1a1a], // 9: カニロード → 黒に近い赤黒
+];
+/** EXステージ1つの解放に必要な証の数 */
+const EX_STAGE_PROOF_COST = 1;
+/** ステージ11の解放に必要なEXステージクリア数 (2026/08/11 修正: EXステージが9つに増えたため5→7に引き上げ) */
+const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
+
+/**
+ * ボスの第2形態(フォームチェンジ)設定 (2026/08/11 追加)。
+ * ENEMY_TYPESのインデックス → 設定。HPが triggerHpPct を下回った瞬間に一度だけ発動し、
+ * 見た目(色・大きさ)と攻撃力が変化する。EXステージのボスも同じbossTypeIdxを
+ * 再利用しているため、対応するEXボスにも自動的に適用される。
+ * まずはステージ9の最終ボス「カニロード」に実装。
+ */
+const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
+  39: { // カニロード
+    triggerHpPct: 0.5,
+    colorHex: 0x1a0805,
+    emissiveHex: 0xff1a1a,
+    colorIntensity: 0.6,
+    scaleMult: 1.18,
+    atkMult: 1.45,
+    displaySuffix: '(真の姿)',
+    bannerText: 'カニロード 真の姿を あらわした！',
+    logText: '<b>カニロードの こうらが ひび割れ、内側から まっ赤な いかりが あふれ出す…！</b>',
+  },
+};
+
+/**
+ * ステージ番号→そのステージに出現する「雑魚」のENEMY_TYPESインデックス一覧 (2026/08/03 追加)
+ * バトル中の増援(buildEncounterGroup)が全ステージ共通のENEMY_TYPESから完全ランダムに
+ * 選ばれていたため、ステージ3で海の精霊やマスクメロン将軍(自分のステージのボス)が
+ * 雑魚として紛れ込むバグがあった。増援も必ず「今いるステージの雑魚」から選ぶようにする。
+ */
+const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
+  1: [0, 2, 3, 4, 5],
+  2: [6, 7, 8],
+  3: [10, 11, 12],
+  4: [14],
+  5: [16],
+  6: [18, 19, 20, 21, 22],
+  7: [24, 25, 26, 27, 28],
+  8: [30, 31, 32, 33, 34],
+  // 2026/08/15 追加: ステージ12(不気味な森)。専用モンスターは今後追加予定のため、
+  // 森・闇属性で雰囲気の合う既存モンスターを再構成して流用している。
+  12: [0, 4, 5, 6, 12],
+  // ステージ13の戦闘中の増援も、道中と同じ敵プールから選ぶ。
+  13: [3, 6, 32, 34],
+};
+
+/* =========================================================
+   図鑑「推奨Lv」用: モンスターの「出現ステージ」逆引き表 (2026/08/17追加、仕様会議⑤)
+   STAGE_MOB_TYPE_IDX/STAGE_BOSS_TYPE_IDXから自動的に逆引きしつつ、ランダム出現プールに
+   含まれない(=通常の逆引きでは拾えない)モンスターだけ、下のMONSTER_HOME_STAGE_EXTRAで
+   個別に補う。あくまで図鑑の目安表示用の値で、既存のスポーン処理には一切影響しない。
+     ・カニ衛兵隊長・壱/弐/参(idx36-38): ステージ9で「待ち構え型」の固定配置のため、
+       ランダム出現プール(STAGE_MOB_TYPE_IDX)には意図的に含まれていない
+     ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
+       spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
+========================================================= */
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11 };
+function getMonsterHomeStage(enemyTypeIdx: number): number | null {
+  if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
+  for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
+    if (STAGE_MOB_TYPE_IDX[Number(stageNo)].includes(enemyTypeIdx)) return Number(stageNo);
+  }
+  for (const stageNo of Object.keys(STAGE_BOSS_TYPE_IDX)) {
+    if (STAGE_BOSS_TYPE_IDX[Number(stageNo)] === enemyTypeIdx) return Number(stageNo);
+  }
+  return null; // 出現ステージが特定できないモンスター(進化後の姿など)は表示側でスキップする
+}
+/**
+ * 図鑑に表示する「推奨Lv」。捕獲レベルの計算式(calcCaptureLevel)をそのまま流用し、
+ * 「このステージでふつうに捕まえたら、だいたいこのくらいのLvになる」の目安を返す。
+ * ボス個体(bodySlamフラグ持ち)は捕獲時と同じボーナスを乗せた値になる。
+ */
+function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
+  const type = ENEMY_TYPES[enemyTypeIdx];
+  if (!type) return null;
+  const stage = getMonsterHomeStage(enemyTypeIdx);
+  if (stage == null) return null;
+  return calcCaptureLevel(null, !!type.bodySlam, stage);
+}
+
+const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = {
+  1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },
+  2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
+  3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
+  4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない…」その言葉とともに残された、硬いハサミの欠片。' },
+  5: { id: 'spirit-droplet',    name: '精霊の加護のしずく', desc: '修行を終えたあなたに、海の精霊がそっと分けてくれたひとしずく。' },
+  6: { id: 'uni-crown-spike',   name: 'うに大王の王冠のとげ', desc: '「よくぞ このとげを くぐり抜けたな…」と唸った、うに大王の金色のとげ。' },
+  7: { id: 'lava-steak-fat',    name: '溶岩ステーキ王の脂身のかけら', desc: '「この暑さの中、よく最後まで もつな……」と唸った、まだほんのり熱いままの脂身。' },
+};
+
+/* ---------------------------------------------------------
+   モンスター図鑑 (2026/08/04 追加。17シート参照)
+   discoveredMonsters: 戦闘で遭遇した名前(シルエット解放)
+   caughtMonsters:     捕獲に成功した名前(全開放)
+   seenEvolvedMonsters: 進化後の姿を見たことがある名前(詳細パネルのタブ表示用)
+   caughtCounts:       名前 → これまでの累計捕獲数
+--------------------------------------------------------- */
+let discoveredMonsters: Set<string>  = new Set();
+let caughtMonsters: Set<string>      = new Set();
+let seenEvolvedMonsters: Set<string> = new Set();
+let caughtCounts: Record<string, number> = {};
+
+/** そのモンスターを新しく「発見」扱いにする(戦闘で出会った時に呼ぶ) */
+function markMonsterDiscovered(name: string | null | undefined): void {
+  if (!name) return;
+  discoveredMonsters.add(name);
+}
+
+/* ---------------------------------------------------------
+   学びの回廊 (2026/08/04 追加。16シート参照)
+   clearedCorridors: 知識の門パートを既にクリアしたステージ番号のSet。
+   クリア済みのステージでは、以後は門を歩かずガチャ機に直接アクセスできる
+--------------------------------------------------------- */
+let clearedCorridors: Set<number> = new Set();
+
+/**
+ * そのモンスターを「捕獲済み」にする。
+ * @returns {boolean} 今回が種族として初めての捕獲(=新規図鑑登録)ならtrue
+ */
+function markMonsterCaught(name: string | null | undefined): boolean {
+  if (!name) return false;
+  discoveredMonsters.add(name);
+  const isFirstTime = !caughtMonsters.has(name);
+  caughtMonsters.add(name);
+  caughtCounts[name] = (caughtCounts[name] || 0) + 1;
+  return isFirstTime;
+}

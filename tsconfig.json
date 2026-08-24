@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2021",
+    "lib": ["ES2021", "DOM"],
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node", "vite/client"],
+    "strict": false
+  },
+  "include": ["src", "vite.config.ts", "js/config.ts", "js/audio.ts", "js/freshness.ts", "js/stomach.ts", "js/save.ts"]
+}

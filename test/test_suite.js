@@ -4,6 +4,7 @@
  */
 
 const assert = require('assert');
+const { loadActualFunction } = require('./actual_logic_loader');
 
 let passedTests = 0;
 let failedTests = 0;
@@ -27,13 +28,7 @@ console.log('=== RPG Game Automated Test Suite ===\n');
 // ---------------------------------------------------------
 console.log('--- 1. Save / Load & Migration Tests ---');
 
-function migrateSaveData(data) {
-  const v = typeof data.version === 'number' ? data.version : 1;
-  if (v < 2) {
-    data.version = 2;
-  }
-  return data;
-}
+const migrateSaveData = loadActualFunction('js/save.ts', 'migrateSaveData').invoke;
 
 test('migrateSaveData: v1データをv2へマイグレーションできる', () => {
   const v1Data = { version: 1, coins: 100, party: [] };
@@ -55,25 +50,15 @@ console.log('\n--- 2. Story Flags & showDialogueOnce Tests ---');
 
 let storyFlags = {};
 let mockSaved = false;
-
-function showDialogue(lines, onComplete) {
-  if (onComplete) onComplete();
-}
-
-function showDialogueOnce(flagKey, lines, onComplete) {
-  if (storyFlags[flagKey]) {
-    if (onComplete) onComplete();
-    return;
-  }
-  showDialogue(lines, () => {
-    storyFlags[flagKey] = true;
-    mockSaved = true;
-    if (onComplete) onComplete();
-  });
-}
+const storyRuntime = loadActualFunction('js/story.ts', 'showDialogueOnce', {
+  storyFlags,
+  showDialogue: (_lines, onComplete) => onComplete(),
+  saveGame: () => { mockSaved = true; },
+});
+const showDialogueOnce = storyRuntime.invoke;
 
 test('showDialogueOnce: 会話完了後にフラグがセットされセーブされる', () => {
-  storyFlags = {};
+  storyRuntime.context.storyFlags = storyFlags = {};
   mockSaved = false;
   let completed = false;
 
@@ -99,48 +84,41 @@ test('showDialogueOnce: 既読フラグがある場合は即座にonCompleteが�
 
 // ---------------------------------------------------------
 // 2b. scopedStoryTimeout (ステージ移動後の演出誤発火防止) テスト
-// story.js の実装ロジック(世代カウンターによるキャンセル判定)を再現してテストする。
-// 実際の setTimeout の代わりにスケジューラ関数を注入できるようにし、
-// 「発火前に世代が進んだ場合」を同期的に再現できるようにしている。
+// story.ts の実装を実ソースから読み込み、setTimeoutを差し替えて同期検証する。
 // ---------------------------------------------------------
 console.log('\n--- 2b. scopedStoryTimeout (Stale Dialogue Prevention) Tests ---');
 
-let mazeSceneGeneration = 0;
-
-function scopedStoryTimeout(callback, delay, schedule) {
-  const scopedGeneration = mazeSceneGeneration;
-  const run = () => {
-    if (mazeSceneGeneration !== scopedGeneration) return; // 世代が変わっていたらキャンセル
-    callback();
-  };
-  if (schedule) { schedule(run); return null; }
-  return setTimeout(run, delay);
-}
+const timeoutRuntime = loadActualFunction('js/story.ts', 'scopedStoryTimeout', {
+  mazeSceneGeneration: 0,
+  setTimeout: (fn, _delay) => { fn(); return 1; },
+});
+const scopedStoryTimeout = timeoutRuntime.invoke;
 
 test('scopedStoryTimeout: 場面が変わっていなければ演出が実行される', () => {
-  mazeSceneGeneration = 5;
+  timeoutRuntime.context.mazeSceneGeneration = 5;
   let fired = false;
-  scopedStoryTimeout(() => { fired = true; }, 400, (run) => run());
+  scopedStoryTimeout(() => { fired = true; }, 400);
   assert.strictEqual(fired, true);
 });
 
 test('scopedStoryTimeout: 予約後にフロア/ステージ移動があったら演出はキャンセルされる', () => {
-  mazeSceneGeneration = 10;
+  timeoutRuntime.context.mazeSceneGeneration = 10;
   let fired = false;
   let capturedRun;
-  scopedStoryTimeout(() => { fired = true; }, 400, (run) => { capturedRun = run; });
-  // 発火前にプレイヤーが別フロアへ移動した想定 (clearStageObjects()相当で世代が進む)
-  mazeSceneGeneration = 11;
+  timeoutRuntime.context.setTimeout = (run) => { capturedRun = run; return 1; };
+  scopedStoryTimeout(() => { fired = true; }, 400);
+  timeoutRuntime.context.mazeSceneGeneration = 11;
   capturedRun();
   assert.strictEqual(fired, false);
 });
 
 test('scopedStoryTimeout: 島へ戻った(openIslandOverlay相当)場合も演出はキャンセルされる', () => {
-  mazeSceneGeneration = 20;
+  timeoutRuntime.context.mazeSceneGeneration = 20;
   let fired = false;
   let capturedRun;
-  scopedStoryTimeout(() => { fired = true; }, 400, (run) => { capturedRun = run; });
-  mazeSceneGeneration = 21; // openIslandOverlay() 側のインクリメント相当
+  timeoutRuntime.context.setTimeout = (run) => { capturedRun = run; return 1; };
+  scopedStoryTimeout(() => { fired = true; }, 400);
+  timeoutRuntime.context.mazeSceneGeneration = 21; // openIslandOverlay() 側のインクリメント相当
   capturedRun();
   assert.strictEqual(fired, false);
 });
@@ -246,56 +224,32 @@ function hasEdibleMonsterInBox(box) {
   });
 }
 
-function getStomachDepletedHelpMessage(ctx) {
-  if (hasEdibleMonsterInBox(ctx.box)) {
-    return 'ボックスから仲間を食べる';
-  }
-  if (ctx.fishFoodCount > 0) {
-    return '魚を食べる';
-  }
-  if (ctx.fishingRodTier > 0 && ctx.baitCount > 0) {
-    return '魚を釣る';
-  }
-  if (ctx.shopUnlocked && ctx.coins >= 10) {
-    return 'エサを買う';
-  }
-  return '非常食待機';
-}
+const stomachRuntime = loadActualFunction('js/stomach.ts', 'getStomachDepletedHelpMessage', {
+  hasEdibleMonsterInBox: () => stomachRuntime.context.box.some(f => f && f.name !== 'スイートポテト' && f.name !== 'タケオ'),
+  localStorage: { getItem: () => '0' },
+  HOUR_MS: 3600000,
+  EMERGENCY_FOOD_COOLDOWN_MS: 3600000,
+  Date,
+  box: [], fishFoodCount: 0, fishingRodTier: 0, baitCount: 0, coins: 0,
+  STAGES: [{ no: 2, unlocked: false }],
+});
+const getStomachDepletedHelpMessage = () => stomachRuntime.invoke();
 
 test('詰み案内: ボックスにモンスターがいる場合はボックス案内', () => {
-  const msg = getStomachDepletedHelpMessage({
-    box: [{ name: 'イチゴスライム' }],
-    fishFoodCount: 0,
-    fishingRodTier: 0,
-    baitCount: 0,
-    shopUnlocked: false,
-    coins: 0
-  });
-  assert.strictEqual(msg, 'ボックスから仲間を食べる');
+  stomachRuntime.context.box = [{ name: 'イチゴスライム' }];
+  assert.match(getStomachDepletedHelpMessage(), /れいぞうこ/);
 });
 
 test('詰み案内: スイートポテトしかボックスにいない場合は食べられる仲間なしと判定', () => {
-  const msg = getStomachDepletedHelpMessage({
-    box: [{ isSweetPotatoAlly: true, name: 'スイートポテト' }],
-    fishFoodCount: 2,
-    fishingRodTier: 0,
-    baitCount: 0,
-    shopUnlocked: false,
-    coins: 0
-  });
-  assert.strictEqual(msg, '魚を食べる');
+  stomachRuntime.context.box = [{ isSweetPotatoAlly: true, name: 'スイートポテト' }];
+  stomachRuntime.context.fishFoodCount = 2;
+  assert.match(getStomachDepletedHelpMessage(), /魚を食べて/);
 });
 
 test('詰み案内: すべて尽きている場合は非常食・クイズ案内', () => {
-  const msg = getStomachDepletedHelpMessage({
-    box: [],
-    fishFoodCount: 0,
-    fishingRodTier: 0,
-    baitCount: 0,
-    shopUnlocked: false,
-    coins: 0
-  });
-  assert.strictEqual(msg, '非常食待機');
+  stomachRuntime.context.box = [];
+  stomachRuntime.context.fishFoodCount = 0;
+  assert.match(getStomachDepletedHelpMessage(), /非常食/);
 });
 
 // ---------------------------------------------------------

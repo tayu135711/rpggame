@@ -23,44 +23,64 @@
      フィールド探索ループだけに限定することで自然に実現している)
 ========================================================= */
 
+/**
+ * 型定義 (2026/08/24 フェーズ2で追加)
+ */
+interface PendingFoodPoison {
+  severityKey: 'EXPIRED' | 'SPOILED';
+  name?: string;
+  delayRemaining: number;
+}
+
+interface ActiveFoodPoison {
+  severityKey: 'EXPIRED' | 'SPOILED';
+  causeName: string | null;
+  ticksLeft: number;
+  totalTicks: number;
+  intervalMs: number;
+  hpDamagePerTick: number;
+  screenShake: boolean;
+  rewardMult: number;
+}
+
 /* ---------------------------------------------------------
    「今日はもう表示しない」判定 (実際のカレンダー日付ベース)
 --------------------------------------------------------- */
-function getTodayKey() {
+function getTodayKey(): string {
   return new Date().toDateString();
 }
 
-function isEatConfirmSkippedToday() {
+function isEatConfirmSkippedToday(): boolean {
   return localStorage.getItem('eatConfirmSkipDate') === getTodayKey();
 }
-function setEatConfirmSkippedToday() {
+function setEatConfirmSkippedToday(): void {
   localStorage.setItem('eatConfirmSkipDate', getTodayKey());
 }
 
 /* ---------------------------------------------------------
    確認ダイアログ (ゲート/宝箱の確認パネルと同じ見た目のパターンを流用)
 --------------------------------------------------------- */
-const eatConfirmPanelEl  = document.getElementById('eat-confirm-panel');
-const eatConfirmTitleEl  = document.getElementById('eat-confirm-title');
-const eatConfirmDescEl   = document.getElementById('eat-confirm-desc');
-const eatConfirmSkipRow  = document.getElementById('eat-confirm-skip-label');
-const eatConfirmSkipBox  = document.getElementById('eat-confirm-skip-today');
+const eatConfirmPanelEl  = document.getElementById('eat-confirm-panel') as HTMLElement;
+const eatConfirmTitleEl  = document.getElementById('eat-confirm-title') as HTMLElement;
+const eatConfirmDescEl   = document.getElementById('eat-confirm-desc') as HTMLElement;
+const eatConfirmSkipRow  = document.getElementById('eat-confirm-skip-label') as HTMLElement | null;
+const eatConfirmSkipBox  = document.getElementById('eat-confirm-skip-today') as HTMLInputElement | null;
 const btnEatYes = document.getElementById('btn-eat-yes');
 const btnEatNo  = document.getElementById('btn-eat-no');
 
-let eatConfirmOpen  = false;
-let eatConfirmIndex = -1;
+let eatConfirmOpen: boolean  = false;
+let eatConfirmIndex: number = -1;
 
 /** ボックスの「🍽」ボタンから呼ばれるエントリーポイント */
 // 2026/08/05 追加: 「1時間に3回まで」の食事回数制限。胃袋(スタミナ)の残量とは別に、
 // 現実1時間(HOUR_MS)ごとにリセットされる独立したカウンタ。
 // 胃袋に余裕があっても、3回食べたらそれ以上は食べられない(現実の食事回数に寄せた仕様)。
-let dailyEatCount = 0;
-let dailyEatWindowStart = Date.now();
+let dailyEatCount: number = 0;
+let dailyEatWindowStart: number = Date.now();
 const DAILY_EAT_LIMIT = 3;
 
 /** 1時間経過していたら食事回数カウンタをリセットする */
-function checkDailyEatReset() {
+function checkDailyEatReset(): void {
   if (Date.now() - dailyEatWindowStart >= HOUR_MS) {
     dailyEatCount = 0;
     dailyEatWindowStart = Date.now();
@@ -72,7 +92,7 @@ function checkDailyEatReset() {
  * 上限に達するまでユーザーに何も知らせていなかった不親切さを解消するため、
  * フィールド・島マップそれぞれの常設バッジに残り回数を表示する。
  */
-function updateMealCountBadge() {
+function updateMealCountBadge(): void {
   checkDailyEatReset();
   const remaining = Math.max(0, DAILY_EAT_LIMIT - dailyEatCount);
   const text = `${remaining}/${DAILY_EAT_LIMIT}`;
@@ -88,8 +108,8 @@ function updateMealCountBadge() {
 window.updateMealCountBadge = updateMealCountBadge;
 updateMealCountBadge();
 
-function requestEatFromBox(index) {
-  const fighter = box[index];
+function requestEatFromBox(index: number): void {
+  const fighter: FighterLike = box[index];
   if (!fighter) return;
 
   // スイートポテトは食料ではなく、物語上の仲間キャラクター。ボックスに
@@ -133,7 +153,7 @@ function requestEatFromBox(index) {
 window.requestEatFromBox = requestEatFromBox;
 
 /** 釣った魚を食べる。魚は仲間モンスターと違い、鮮度・食中毒判定の対象外。 */
-function requestEatFish() {
+function requestEatFish(): void {
   const count = Math.max(0, Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0));
   if (count <= 0) {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
@@ -163,8 +183,8 @@ function requestEatFish() {
 }
 window.requestEatFish = requestEatFish;
 
-function openEatConfirm(index, status, forceConfirm) {
-  const fighter = box[index];
+function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: boolean): void {
+  const fighter: FighterLike = box[index];
   if (!fighter) return;
   eatConfirmOpen  = true;
   eatConfirmIndex = index;
@@ -193,7 +213,7 @@ function openEatConfirm(index, status, forceConfirm) {
   eatConfirmPanelEl.style.display = 'block';
 }
 
-function closeEatConfirm() {
+function closeEatConfirm(): void {
   eatConfirmOpen  = false;
   eatConfirmIndex = -1;
   eatConfirmPanelEl.style.display = 'none';
@@ -219,8 +239,8 @@ if (btnEatNo) {
 /* ---------------------------------------------------------
    実際に食べる処理
 --------------------------------------------------------- */
-function performEat(index) {
-  const fighter = box[index];
+function performEat(index: number): void {
+  const fighter: FighterLike = box[index];
   if (!fighter) return;
   if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト') {
     showToast('スイートポテトは 食べられない なかまだよ');
@@ -261,20 +281,20 @@ function performEat(index) {
   // 2026/08/02 追加(仕様書11シート item13): そうびガチャの「溜めてから結果表示」を「食べる」にも流用。
   // 「むしゃむしゃ……」で一拍(溜め)を作ってから、そうびガチャのレアリティ色分けと同じ発想で
   // 安全(緑)/不穏(黄・赤)を色で出し分ける。抽選そのものへの影響は一切ない、見た目だけの演出。
-  clearTimeout(performEat._mushaTimer);
-  performEat._mushaTimer = setTimeout(() => {
+  clearTimeout((performEat as any)._mushaTimer);
+  (performEat as any)._mushaTimer = setTimeout(() => {
     showToast('むしゃむしゃ……', { suspense: true, duration: 700 });
   }, 500);
 
-  clearTimeout(performEat._revealTimer);
-  performEat._revealTimer = setTimeout(() => {
+  clearTimeout((performEat as any)._revealTimer);
+  (performEat as any)._revealTimer = setTimeout(() => {
     if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
 
     if (isSuspicious) {
       const warnColor = (freshnessStatus === FRESHNESS_STATUS.SPOILED) ? 'var(--red)' : '#e0a83a';
       showToast(`<span style="color:${warnColor};">……なんだか ちょっと へんな においが した きがする……</span>`);
-      clearTimeout(performEat._toastTimer);
-      performEat._toastTimer = setTimeout(() => {
+      clearTimeout((performEat as any)._toastTimer);
+      (performEat as any)._toastTimer = setTimeout(() => {
         showToast(`${fighterName}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
       }, 900);
     } else {
@@ -290,14 +310,14 @@ function performEat(index) {
    食中毒: 判定 (食べた瞬間) と 発動 (次の出発タイミング)
 --------------------------------------------------------- */
 // 発動待ちの食中毒キュー。{ severityKey, delayRemaining } の配列
-let pendingFoodPoisons = [];
+let pendingFoodPoisons: PendingFoodPoison[] = [];
 // 現在フィールドで進行中の食中毒(1件だけ。探索ステージをまたいで残らない)
-let activeFoodPoison = null;
-let foodPoisonTickAccumMs = 0;
-let foodPoisonShakeUntil  = 0;
+let activeFoodPoison: ActiveFoodPoison | null = null;
+let foodPoisonTickAccumMs: number = 0;
+let foodPoisonShakeUntil: number  = 0;
 
 /** 食べた瞬間に呼ぶ。安全/食中毒を内部でこっそり決めてキューに積む(プレイヤーには見せない) */
-function rollFoodPoisonSecretly(fighter) {
+function rollFoodPoisonSecretly(fighter: FighterLike): void {
   const status = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
   if (status === FRESHNESS_STATUS.FRESH) return; // 新鮮なものを食べた場合は安全
 
@@ -316,7 +336,7 @@ function rollFoodPoisonSecretly(fighter) {
 }
 
 /** 出発ボタンを押した瞬間(=consumeStaminaの直後)に呼ぶ */
-function onDepartForFoodPoison() {
+function onDepartForFoodPoison(): void {
   if (pendingFoodPoisons.length === 0) return;
 
   // まず、前回までの出発で先送りカウンタが0になっている物があれば1件だけ発動させる
@@ -335,7 +355,7 @@ function onDepartForFoodPoison() {
 }
 window.onDepartForFoodPoison = onDepartForFoodPoison;
 
-function activateFoodPoison(severityKey, causeName) {
+function activateFoodPoison(severityKey: 'EXPIRED' | 'SPOILED', causeName?: string | null): void {
   const cfg = FOOD_POISON_CONFIG[severityKey];
   // 2026/08/02 修正: 固定ダメージだとレベルが上がるほど相対的に軽くなってしまうため、
   // 発動時点のmaxHpに対する割合から実際のダメージ量を算出する(最低1は保証)
@@ -364,7 +384,7 @@ function activateFoodPoison(severityKey, causeName) {
 }
 
 /** 2026/08/16 追加: 食中毒バッジ(#food-poison-badge)の表示内容を、現在のactiveFoodPoisonに合わせて更新する */
-function updateFoodPoisonBadge() {
+function updateFoodPoisonBadge(): void {
   const badgeEl = (typeof document !== 'undefined') ? document.getElementById('food-poison-badge') : null;
   if (!badgeEl) return;
   if (!activeFoodPoison) {
@@ -385,7 +405,7 @@ function updateFoodPoisonBadge() {
 window.updateFoodPoisonBadge = updateFoodPoisonBadge;
 
 /** ステージを出て島に戻った時に呼ぶ。効果はそのステージ限定なので打ち切る */
-function clearActiveFoodPoison() {
+function clearActiveFoodPoison(): void {
   activeFoodPoison = null;
   foodPoisonTickAccumMs = 0;
   window.foodPoisonRewardMult = 1;
@@ -398,7 +418,7 @@ window.clearActiveFoodPoison = clearActiveFoodPoison;
  * これを戦闘中は呼ばないようにするだけで、「戦闘中に発動タイミングが重なったら
  * 持ち越す」という仕様(12_食中毒システム item6)を自然に満たせる。
  */
-function tickFoodPoisonEffect(dtMs) {
+function tickFoodPoisonEffect(dtMs: number): void {
   if (!activeFoodPoison) return;
   foodPoisonTickAccumMs += dtMs;
   if (foodPoisonTickAccumMs < activeFoodPoison.intervalMs) return;
@@ -424,7 +444,7 @@ function tickFoodPoisonEffect(dtMs) {
 window.tickFoodPoisonEffect = tickFoodPoisonEffect;
 
 /** main.jsのフィールド操作(dx/dz)に、食中毒中の「操作が乱れる」演出を軽くかける */
-function applyFoodPoisonMovementJitter(dx, dz) {
+function applyFoodPoisonMovementJitter(dx: number, dz: number): { dx: number; dz: number } {
   if (performance.now() >= foodPoisonShakeUntil) return { dx, dz };
   const jitter = 0.6;
   return {
@@ -435,7 +455,7 @@ function applyFoodPoisonMovementJitter(dx, dz) {
 window.applyFoodPoisonMovementJitter = applyFoodPoisonMovementJitter;
 
 /** カメラ/画面ゆれ量(main.jsのカメラ更新箇所から参照する用) */
-function getFoodPoisonShakeOffset() {
+function getFoodPoisonShakeOffset(): { x: number; y: number } {
   if (performance.now() >= foodPoisonShakeUntil) return { x: 0, y: 0 };
   const t = 0.35;
   return { x: (Math.random() - 0.5) * t, y: (Math.random() - 0.5) * t };
@@ -452,7 +472,7 @@ window.foodPoisonRewardMult = 1;
 // またぐタイミング次第で「胃袋0・ボックス0・非常食も使用済み」から一切抜け出せない
 // 詰み事故が起こり得た。DAILY_EAT_LIMITのリセットと同じ考え方で、実時間クールダウン
 // (EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん)に統一する。
-function isEmergencyFoodAvailableToday() {
+function isEmergencyFoodAvailableToday(): boolean {
   const lastAt = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
   return (Date.now() - lastAt) >= cooldown;
@@ -462,9 +482,9 @@ function isEmergencyFoodAvailableToday() {
  * ボックス内に「食べられる」仲間がいるかを判定する (2026/08/17 追加)。
  * スイートポテトやタケオなど食べられない仲間のみの場合は false を返す。
  */
-function hasEdibleMonsterInBox() {
+function hasEdibleMonsterInBox(): boolean {
   if (typeof box === 'undefined' || !Array.isArray(box) || box.length === 0) return false;
-  return box.some(f => {
+  return box.some((f: FighterLike) => {
     if (!f) return false;
     if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
     const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
@@ -477,7 +497,7 @@ window.hasEdibleMonsterInBox = hasEdibleMonsterInBox;
  * 胃袋が0で出発できないときの初心者向け案内メッセージを組み立てる (2026/08/17 追加)。
  * プレイヤーの現在の所持状況(仲間/魚/釣り道具/コイン/非常食)に応じて最も適切な誘導を行う。
  */
-function getStomachDepletedHelpMessage() {
+function getStomachDepletedHelpMessage(): string {
   // 1. ボックスに食べられる仲間がいる場合
   if (hasEdibleMonsterInBox()) {
     return '胃袋が空っぽ…「もちもの」の「れいぞうこ(ボックス)」から仲間を食べて回復しよう！';
@@ -519,7 +539,7 @@ window.getStomachDepletedHelpMessage = getStomachDepletedHelpMessage;
  * クールダウン(EMERGENCY_FOOD_COOLDOWN_MS)ごとに1回だけ、スイートポテトが非常食をくれて胃袋を回復する。
  * @returns {boolean} 非常食を渡した(=会話を表示した)ならtrue
  */
-function tryGrantEmergencyFood() {
+function tryGrantEmergencyFood(): boolean {
   if (hasEdibleMonsterInBox()) return false; // ボックスに食べられる子がいるなら対象外
   if (!isEmergencyFoodAvailableToday()) return false;
 

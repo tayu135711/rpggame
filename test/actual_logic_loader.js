@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
 
 /**
  * Transitional phase-0 loader.
@@ -9,7 +10,23 @@ const vm = require('vm');
  * as an ES module yet. This extracts and evaluates the requested function from
  * the real source file. Once the function is exported from a .ts module, tests
  * should replace this helper with a normal import.
+ *
+ * 2026/08/24 フェーズ2追記: config.ts等に実際のTypeScript構文(型注釈/interface等)を
+ * 書き始めたことで、抽出した関数ソースをそのまま vm.runInContext に渡すと
+ * SyntaxError になるようになった(vmはプレーンJSしか理解できない)。
+ * vite.config.ts の copyLegacyAssets と同じ考え方で、rolldownのtransformSync()を
+ * 使って型注釈を剥がしてから実行するようにしている。
  */
+function stripTypesIfTs(filename, source) {
+  if (!filename.endsWith('.ts')) return source;
+  const result = transformSync(filename, source);
+  if (result.errors.length > 0) {
+    const message = result.errors.map((e) => e.message ?? String(e)).join('\n');
+    throw new Error(`[actual_logic_loader] ${filename} の型除去に失敗しました:\n${message}`);
+  }
+  return result.code;
+}
+
 function extractFunction(source, functionName) {
   const start = source.search(new RegExp(`(?:async\\s+)?function\\s+${functionName}\\s*\\(`));
   if (start < 0) throw new Error(`Function not found: ${functionName}`);
@@ -50,7 +67,8 @@ function extractFunction(source, functionName) {
 
 function loadActualFunction(relativeFile, functionName, globals = {}) {
   const filename = path.join(__dirname, '..', relativeFile);
-  const source = fs.readFileSync(filename, 'utf8');
+  const rawSource = fs.readFileSync(filename, 'utf8');
+  const source = stripTypesIfTs(filename, rawSource);
   const context = { ...globals };
   vm.createContext(context);
   const functionSource = extractFunction(source, functionName);

@@ -68,9 +68,8 @@ declare global {
   var showToast: LegacyFn;
   // FRESHNESS_TABLE / FRESHNESS_STATUS / tickFreshness系 / SFX は
   // config.ts・audio.ts・freshness.ts で実型定義済み(下記NOTE参照)。
-  var getStomachDepletedHelpMessage: LegacyFn;
-  var requestEatFish: LegacyFn;
-  var requestEatFromBox: LegacyFn;
+  // getStomachDepletedHelpMessage / requestEatFish / requestEatFromBox / updateMealCountBadge
+  // は stomach.ts で実型定義済み(下記NOTEも参照)。
   var regenStamina: LegacyFn;
   var consumeStamina: LegacyFn;
 
@@ -85,6 +84,16 @@ declare global {
   // なるため削除している。他ファイルがこれらの具体的な型を直接参照できるように
   // なるのは、それらのファイルも tsconfig の include に追加された時点から。
   var ENEMY_TYPES: any[];
+  // NOTE (2026/08/24 フェーズ2作業中の発見): EMERGENCY_FOOD_COOLDOWN_MS は
+  // stomach.ts の2箇所で `typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number' ? ... : HOUR_MS`
+  // という防御的な参照のされ方をしているが、実際にはコード全体のどこにも
+  // このグローバル定数は定義されていない(config.ts にも存在しない)。
+  // つまり現状は常にHOUR_MS(1時間)にフォールバックしている。
+  // コメントには「EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん」という
+  // 意図が書かれているため、本来はDAY_MS等を使った専用定数を用意する
+  // 予定だったのが実装漏れになっている可能性が高い(既存の挙動なので、
+  // このフェーズ2の型付け作業では動作を変えずambient宣言だけ足している)。
+  var EMERGENCY_FOOD_COOLDOWN_MS: number | undefined;
 
   // Maze state and operations.
   var obstacles: any[];
@@ -125,7 +134,7 @@ declare global {
   var updateCurrencyUI: LegacyFn;
   var updateFishUI: LegacyFn;
   var updateStaminaUI: LegacyFn;
-  var updateMealCountBadge: LegacyFn;
+  // updateMealCountBadge は stomach.ts で実型定義済み。
   var renderPartyRoster: LegacyFn;
   var renderBoxRoster: LegacyFn;
   var startBattle: LegacyFn;

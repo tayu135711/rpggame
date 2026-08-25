@@ -43,6 +43,9 @@
     "js/maze-stage2.ts",
     "js/maze-stage3.ts",
     "js/maze-stage4.ts",
-    "js/maze-stage5.ts"
+    "js/maze-stage5.ts",
+    "js/maze-stage6.ts",
+    "js/maze-stage7.ts",
+    "js/maze-stage8.ts"
   ]
 }

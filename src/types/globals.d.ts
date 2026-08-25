@@ -120,10 +120,7 @@ declare global {
 
   // Dynamically named stage setup functions remain loose until stage files are
   // converted to modules.
-  // NOTE (2026/08/25): setupStage1 〜 setupStage5 は maze-stage1.ts 〜 maze-stage5.ts で実型定義済みのため削除。
-  var setupStage6: LegacyFn;
-  var setupStage7: LegacyFn;
-  var setupStage8: LegacyFn;
+  // NOTE (2026/08/25): setupStage1 〜 setupStage8 は maze-stage1.ts 〜 maze-stage8.ts で実型定義済みのため削除。
   var setupStage9: LegacyFn;
   var setupStage10: LegacyFn;
   var setupStage11: LegacyFn;

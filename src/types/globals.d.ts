@@ -39,12 +39,9 @@ declare global {
   var sun: any;
   // NOTE (2026/08/25): battleScene / battleCamera / battleRenderer / battleState / allyModels / currentEnemy は
   // battle-scene.ts で実型定義済みのため削除。
-  var activeFighter: any;
-  var turnQueue: any[];
-  var queuedFighters: any[];
-  var pendingActions: any[];
-  var nextActor: LegacyFn;
-  var enemies: any[];
+  // NOTE (2026/08/25): activeFighter / turnQueue / queuedFighters / pendingActions / nextActor は
+  // battle-ui.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): enemies は maze-render.ts で実型定義済みのため削除。
 
   // Save, story, freshness, and stomach APIs.
   // NOTE (2026/08/24): saveGame / loadGame / migrateSaveData は save.ts で実型定義済み。
@@ -80,25 +77,11 @@ declare global {
   var EMERGENCY_FOOD_COOLDOWN_MS: number | undefined;
 
   // Maze state and operations.
-  var obstacles: any[];
-  var stageDecorations: any[];
-  var bossGate: any;
-  var torches: any[];
-  var openedChestIds: Set<string>;
-  var stageSecrets: any[];
-  var currentStageNo: number | null;
-  var mazeSceneGeneration: number;
-  var currentMazeGrid: any;
-  var exploredCells: any[];
-  var setupMazeFloor: LegacyFn;
-  var setupStageVillage: LegacyFn;
-  var setupBossArena: LegacyFn;
-  var spawnEnemy: LegacyFn;
-  var spawnBoss: LegacyFn;
-  var reloadCurrentStage: LegacyFn;
-  var renderMinimap: LegacyFn;
-  var updateExploration: LegacyFn;
-  var updateStageInteractables: LegacyFn;
+  // NOTE (2026/08/25): obstacles / stageDecorations / bossGate / torches / openedChestIds /
+  // stageSecrets / currentStageNo / mazeSceneGeneration / currentMazeGrid / exploredCells /
+  // setupMazeFloor / setupStageVillage / setupBossArena / spawnEnemy / spawnBoss /
+  // reloadCurrentStage / renderMinimap / updateExploration / updateStageInteractables は
+  // maze-render.ts / maze-generate.ts で実型定義済みのため削除。
 
   // Cross-file party, model, UI, and battle functions.
   // NOTE (2026/08/24): addFieldFollower / updateFieldFollowers / updatePartyPanel /
@@ -114,8 +97,9 @@ declare global {
   var buildFusionMerchantNPC: LegacyFn;
   var rebuildTrainerVisual: LegacyFn;
   var updateWalkAnimation: LegacyFn;
-  var log: LegacyFn;
-  var updateAllyHpList: LegacyFn;
+  // NOTE (2026/08/25): log / updateAllyHpList / startBattle / actuallyStartBattle / resolveRound /
+  // queueAction / setActionButtons / updateCommandUI / updateHpBar / performEnemyAction / performBossUltimate は
+  // battle-ui.ts で実型定義済みのため削除。
   var triggerScreenFlashGlobal: LegacyFn;
   // updateMealCountBadge は stomach.ts で実型定義済み。
   // updateInventoryUI / updateCurrencyUI / updateFishUI / updateStaminaUI /
@@ -130,30 +114,13 @@ declare global {
   var buildPalmTree: LegacyFn;
   var buildPortDock: LegacyFn;
   var buildFishingDock: LegacyFn;
-  var startBattle: LegacyFn;
-  var actuallyStartBattle: LegacyFn;
-  var resolveRound: LegacyFn;
-  var queueAction: LegacyFn;
-  var setActionButtons: LegacyFn;
-  var updateCommandUI: LegacyFn;
-  var updateHpBar: LegacyFn;
   // NOTE (2026/08/25): showDamagePopup / showSkillBanner / placeBattleModels は battle-scene.ts で実型定義済み。
   // NOTE (2026/08/25): showAllyModel / setBattleCameraMode / triggerBattleFlash / triggerCameraShake は battle-camera.ts で実型定義済み。
-  var triggerAttackMotion: LegacyFn;
-  var updateAttackMotions: LegacyFn;
-  var spawnElementEffect: LegacyFn;
-  var spawnHealEffect: LegacyFn;
-  var spawnReviveEffect: LegacyFn;
-  var performEnemyAction: LegacyFn;
-  var performBossUltimate: LegacyFn;
+  // NOTE (2026/08/25): triggerAttackMotion / updateAttackMotions / spawnElementEffect / spawnHealEffect / spawnReviveEffect は battle-effects.ts で実型定義済み。
 
   // Dynamically named stage setup functions remain loose until stage files are
   // converted to modules.
-  var setupStage1: LegacyFn;
-  var setupStage2: LegacyFn;
-  var setupStage3: LegacyFn;
-  var setupStage4: LegacyFn;
-  var setupStage5: LegacyFn;
+  // NOTE (2026/08/25): setupStage1 〜 setupStage5 は maze-stage1.ts 〜 maze-stage5.ts で実型定義済みのため削除。
   var setupStage6: LegacyFn;
   var setupStage7: LegacyFn;
   var setupStage8: LegacyFn;
@@ -165,14 +132,13 @@ declare global {
 
   // save.ts で参照するグローバル変数 (2026/08/24 フェーズ2 save.ts 型付けに伴い追加)
   var stageProofs: number;
-  var storyItems: Set<string>;
+  // storyItems は maze-render.ts で実型定義済み。
   // lastStaminaTick は island.ts で実型定義済みのため削除。
   var OFFLINE_DECAY_CAP_MS: number;
   // exStageState: EX_STAGESのmap結果。EX_STAGES自体は config.ts で定義済み。
   var exStageState: { unlocked: boolean; cleared: boolean }[];
-  // consumables は battle-commands.ts で定義。battle-commands.ts が tsconfig include に
-  // 追加されるまでの間はここで宣言する。
-  var consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number };
+  // consumables / POTION_HEAL / REVIVE_HEAL_PCT は battle-commands.ts で定義・実型定義済み。
+  // escapeHtml / bossReturnTimeoutId / bossReturnScheduled は battle-ui.ts で定義・実型定義済み。
   // NOTE: EX_STAGES / discoveredMonsters / caughtMonsters / seenEvolvedMonsters /
   //        caughtCounts / clearedCorridors は config.ts で実型定義済みのため削除。
   // NOTE: isFreshnessTarget は freshness.ts で実型定義済みのため削除。
@@ -185,35 +151,19 @@ declare global {
   // main.ts
   var keys: Record<string, boolean>;
   // story.ts (dialogueOpen は story.ts で実型定義済み)
-  // battle-commands.ts
-  var POTION_HEAL: number;
-  var REVIVE_HEAL_PCT: number;
-  // battle-scene.ts (STAGE_BG_IMAGES は battle-scene.ts で実型定義済み)
-  // NOTE (2026/08/25): createTimingRing / knowledge系関数 / story-entrance系関数 /
-  // story.ts (dialogueOpen / getTakeoLines 等のセリフ系関数) は実型定義済みのため削除。
   // models-trainer.ts
   var buildFusionMerchantNPC: LegacyFn;
   // main.ts / maze-generate.ts の演出系
   var triggerFieldRumble: LegacyFn;
   var resetFieldAtmosphere: LegacyFn;
-  var escapeHtml: LegacyFn;
   // maze-*.ts (回廊・祭壇・ボス帰還・EXステージ関連の状態とAPI。各stageファイルが定義元)
-  var currentMapMode: string | null;
-  var shrineGates: any[];
   var altarGates: any[];
-  var corridorReturnState: any;
-  var corridorUsedForStage: any;
   var altarReturnTimeoutId: ReturnType<typeof setTimeout> | null;
-  var bossReturnTimeoutId: ReturnType<typeof setTimeout> | null;
-  var bossReturnScheduled: boolean;
   var gateConfirmOpen: boolean;
-  var corridorGateConfirmOpen: boolean;
   var chestConfirmOpen: boolean;
   var healSpotConfirmOpen: boolean;
-  var minimapZoomOpen: boolean;
   var enterExArena: LegacyFn;
   var unlockExStage: LegacyFn;
-  var shineShrineHonden: LegacyFn;
   // island.ts が window.openEquipManager として定義する自ファイル内グローバル。
   // 他ファイルの onclick="" 文字列から参照されるため、bare identifier での
   // 呼び出しに備えてここでも宣言しておく。

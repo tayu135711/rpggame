@@ -33,6 +33,16 @@
     "js/story-entrance.ts",
     "js/story.ts",
     "js/battle-scene.ts",
-    "js/battle-camera.ts"
+    "js/battle-camera.ts",
+    "js/battle-effects.ts",
+    "js/battle-ui.ts",
+    "js/battle-commands.ts",
+    "js/maze-render.ts",
+    "js/maze-generate.ts",
+    "js/maze-stage1.ts",
+    "js/maze-stage2.ts",
+    "js/maze-stage3.ts",
+    "js/maze-stage4.ts",
+    "js/maze-stage5.ts"
   ]
 }

@@ -29,22 +29,30 @@
 /* ---------------------------------------------------------
    会話エンジン
 --------------------------------------------------------- */
-let dialogueQueue      = [];
-let dialogueOnComplete = null;
-let dialogueOpen       = false;
-let dialogueTypingTimer = null;
-let dialogueTypingActive = false;
-let dialogueCurrentLineText = '';
-let dialogueCurrentVisibleLength = 0;
-let dialogueSpeechUtterance = null;
+type DialogueLine = string | {
+  name?: string;
+  text: string;
+  tutorialTarget?: string;
+  tutorialCursorLabel?: string;
+  [key: string]: any;
+};
 
-const dialogueBoxEl  = document.getElementById('dialogue-box');
-const dialogueNameEl = document.getElementById('dialogue-name');
-const dialogueTextEl = document.getElementById('dialogue-text');
-const dialoguePortraitEl = document.getElementById('dialogue-portrait');
-const dialogueNameRowEl  = document.getElementById('dialogue-name-row');
+let dialogueQueue: DialogueLine[] = [];
+let dialogueOnComplete: (() => void) | null = null;
+let dialogueOpen: boolean = false;
+let dialogueTypingTimer: number | null = null;
+let dialogueTypingActive: boolean = false;
+let dialogueCurrentLineText: string = '';
+let dialogueCurrentVisibleLength: number = 0;
+let dialogueSpeechUtterance: SpeechSynthesisUtterance | null = null;
 
-function isProtagonistSpeaker(speaker) {
+const dialogueBoxEl      = document.getElementById('dialogue-box') as HTMLElement | null;
+const dialogueNameEl     = document.getElementById('dialogue-name') as HTMLElement | null;
+const dialogueTextEl     = document.getElementById('dialogue-text') as HTMLElement | null;
+const dialoguePortraitEl = document.getElementById('dialogue-portrait') as HTMLImageElement | null;
+const dialogueNameRowEl  = document.getElementById('dialogue-name-row') as HTMLElement | null;
+
+function isProtagonistSpeaker(speaker: string): boolean {
   return ['あなた', '主人公', 'あなた（主人公）'].includes(speaker);
 }
 
@@ -57,33 +65,34 @@ function isProtagonistSpeaker(speaker) {
  * 「システム」「そこ知れぬ飢え」「？？？」等、姿の無い/明かされていない話者には
  * 何も出さず、従来通り名前のみ表示する。
  */
-function getDialoguePortraitUrl(speaker) {
+function getDialoguePortraitUrl(speaker: string): string | null {
   if (!speaker) return null;
-  if (typeof getPortraitIconUrl !== 'function') return null;
+  if (typeof (window as any).getPortraitIconUrl !== 'function') return null;
 
   if (isProtagonistSpeaker(speaker)) {
-    const clothed = !!(TRAINER.equips && TRAINER.equips['服']);
-    return getPortraitIconUrl('trainer-' + (clothed ? 'clothed' : 'bare'), () =>
-      buildTrainerModel({ clothed }));
+    const trainerObj = (window as any).TRAINER;
+    const clothed = !!(trainerObj && trainerObj.equips && trainerObj.equips['服']);
+    return (window as any).getPortraitIconUrl('trainer-' + (clothed ? 'clothed' : 'bare'), () =>
+      (window as any).buildTrainerModel({ clothed }));
   }
 
-  if (speaker === 'タケオ' && typeof buildTakeoNPC === 'function') {
-    return getPortraitIconUrl('takeo', buildTakeoNPC);
+  if (speaker === 'タケオ' && typeof (window as any).buildTakeoNPC === 'function') {
+    return (window as any).getPortraitIconUrl('takeo', (window as any).buildTakeoNPC);
   }
-  if (speaker === 'スイートポテト' && typeof buildSweetPotatoNPC === 'function') {
-    return getPortraitIconUrl('sweetpotato', buildSweetPotatoNPC);
+  if (speaker === 'スイートポテト' && typeof (window as any).buildSweetPotatoNPC === 'function') {
+    return (window as any).getPortraitIconUrl('sweetpotato', (window as any).buildSweetPotatoNPC);
   }
-  if (speaker === 'イカ商人' && typeof buildSquidMerchantNPC === 'function') {
-    return getPortraitIconUrl('squidmerchant', buildSquidMerchantNPC);
+  if (speaker === 'イカ商人' && typeof (window as any).buildSquidMerchantNPC === 'function') {
+    return (window as any).getPortraitIconUrl('squidmerchant', (window as any).buildSquidMerchantNPC);
   }
-  if (speaker === 'シャッフルさん' && typeof buildFusionMerchantNPC === 'function') {
-    return getPortraitIconUrl('fusionmerchant', buildFusionMerchantNPC);
+  if (speaker === 'シャッフルさん' && typeof (window as any).buildFusionMerchantNPC === 'function') {
+    return (window as any).getPortraitIconUrl('fusionmerchant', (window as any).buildFusionMerchantNPC);
   }
 
-  if (typeof ENEMY_TYPES !== 'undefined') {
-    const type = ENEMY_TYPES.find(t => t.name === speaker);
+  if (typeof (window as any).ENEMY_TYPES !== 'undefined') {
+    const type = (window as any).ENEMY_TYPES.find((t: any) => t.name === speaker);
     if (type && typeof type.build === 'function') {
-      return getPortraitIconUrl('enemy:' + speaker, () => type.build({ ally: true }));
+      return (window as any).getPortraitIconUrl('enemy:' + speaker, () => type.build({ ally: true }));
     }
   }
 
@@ -93,14 +102,14 @@ function getDialoguePortraitUrl(speaker) {
     '村の老人', 'パン屋のおじいさん', '南国のおばあ', '年老いた漁師',
     '港のおかみさん', '炭焼き職人', 'わがし屋の女将', '先代の修行者',
   ];
-  if (genericVillagers.includes(speaker) && typeof buildVillagerNPC === 'function') {
-    return getPortraitIconUrl('villager', buildVillagerNPC);
+  if (genericVillagers.includes(speaker) && typeof (window as any).buildVillagerNPC === 'function') {
+    return (window as any).getPortraitIconUrl('villager', (window as any).buildVillagerNPC);
   }
 
   return null; // システム/そこ知れぬ飢え/？？？ 等は姿を出さない
 }
 
-function getDialogueTypingDelay(char, prevChar) {
+function getDialogueTypingDelay(char: string, prevChar: string): number {
   if (!char) return 0;
   // 2026/08/03 修正、2026/08/04 再復元: 音声を速く・はきはきにしたのに合わせて、文字送りも少し速める
   if (/[。．！？…]/.test(char)) return 90; // 元: 110
@@ -108,7 +117,7 @@ function getDialogueTypingDelay(char, prevChar) {
   return 17; // 元: 24
 }
 
-function stopDialogueTyping() {
+function stopDialogueTyping(): void {
   if (dialogueTypingTimer !== null) {
     clearTimeout(dialogueTypingTimer);
     dialogueTypingTimer = null;
@@ -116,7 +125,7 @@ function stopDialogueTyping() {
   dialogueTypingActive = false;
 }
 
-function stopDialogueSpeech() {
+function stopDialogueSpeech(): void {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -128,8 +137,8 @@ function stopDialogueSpeech() {
  * ブラウザ標準の日本語音声がそのまま「ねっとり」聞こえてしまっていた。
  * はきはきした印象にするため、速度・高さをもっとはっきり上げる。
  */
-let dialogueVoiceCache = null;
-function pickDialogueVoice() {
+let dialogueVoiceCache: SpeechSynthesisVoice | null = null;
+function pickDialogueVoice(): SpeechSynthesisVoice | null {
   if (dialogueVoiceCache) return dialogueVoiceCache;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
@@ -144,9 +153,9 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.addEventListener?.('voiceschanged', () => { dialogueVoiceCache = null; });
 }
 
-function speakDialogueLine(text, speaker) {
+function speakDialogueLine(text: string, speaker: string): void {
   if (!text || !isProtagonistSpeaker(speaker)) return;
-  if (typeof audioMuted !== 'undefined' && audioMuted) return;
+  if (typeof (window as any).audioMuted !== 'undefined' && (window as any).audioMuted) return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   stopDialogueSpeech();
   const utterance = new SpeechSynthesisUtterance(text);
@@ -160,13 +169,13 @@ function speakDialogueLine(text, speaker) {
   window.speechSynthesis.speak(utterance);
 }
 
-function finishDialogueLine() {
+function finishDialogueLine(): void {
   stopDialogueTyping();
   stopDialogueSpeech();
   if (dialogueTextEl) dialogueTextEl.textContent = dialogueCurrentLineText;
 }
 
-function renderDialogueLineText(text, speaker) {
+function renderDialogueLineText(text: string, speaker: string): void {
   if (!dialogueTextEl) return;
   const shouldType = isProtagonistSpeaker(speaker) && !!text;
   stopDialogueTyping();
@@ -199,16 +208,21 @@ function renderDialogueLineText(text, speaker) {
 
 /**
  * 会話を表示する
- * @param {Array<string|{name?:string, text:string}>} lines - 会話行の配列
- * @param {function} [onComplete] - 全て表示し終えたら呼ばれるコールバック
+ * @param lines - 会話行の配列または単一の会話行
+ * @param onComplete - 全て表示し終えたら呼ばれるコールバック
  */
-function showDialogue(lines, onComplete) {
-  if (!lines || lines.length === 0) {
+function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => void): void {
+  if (!lines) {
+    if (onComplete) onComplete();
+    return;
+  }
+  const linesArray = Array.isArray(lines) ? lines.slice() : [lines];
+  if (linesArray.length === 0) {
     if (onComplete) onComplete();
     return;
   }
   stopDialogueTyping();
-  dialogueQueue      = lines.slice();
+  dialogueQueue      = linesArray;
   dialogueOnComplete = onComplete || null;
   dialogueOpen       = true;
   if (dialogueBoxEl) dialogueBoxEl.style.display = 'block';
@@ -216,7 +230,7 @@ function showDialogue(lines, onComplete) {
 }
 
 /** 次の行へ進む。もう無ければ会話を終了してコールバックを呼ぶ */
-function advanceDialogue() {
+function advanceDialogue(): void {
   if (dialogueQueue.length === 0) {
     stopDialogueTyping();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
@@ -227,7 +241,7 @@ function advanceDialogue() {
     if (cb) cb();
     return;
   }
-  const line = dialogueQueue.shift();
+  const line = dialogueQueue.shift()!;
   const speaker = typeof line === 'string' ? '' : (line.name || '');
   const text    = typeof line === 'string' ? line : (line.text || '');
   updateTakeoTutorialCursor(line);
@@ -236,7 +250,7 @@ function advanceDialogue() {
     dialogueNameEl.style.display = speaker ? 'block' : 'none';
   }
   if (dialoguePortraitEl && dialogueNameRowEl) {
-    let portraitUrl = null;
+    let portraitUrl: string | null = null;
     try { portraitUrl = getDialoguePortraitUrl(speaker); }
     catch (e) { portraitUrl = null; } // モデル生成に失敗しても会話自体は止めない
     if (portraitUrl) {
@@ -248,17 +262,17 @@ function advanceDialogue() {
     dialogueNameRowEl.style.display = speaker ? 'flex' : 'none';
   }
   renderDialogueLineText(text, speaker);
-  if (typeof SFX !== 'undefined') SFX.cursor();
+  if (typeof (window as any).SFX !== 'undefined') (window as any).SFX.cursor();
 }
 
 /** チュートリアル行に指定された操作対象へ、画面上の指カーソルを移動する。 */
-function updateTakeoTutorialCursor(line) {
+function updateTakeoTutorialCursor(line: any): void {
   const cursor = document.getElementById('takeo-tutorial-cursor');
   const label = document.getElementById('takeo-tutorial-cursor-label');
   if (!cursor) return;
   const selector = (line && typeof line === 'object') ? line.tutorialTarget : null;
   const target = selector ? document.querySelector(selector) : null;
-  if (!target || target.offsetParent === null) {
+  if (!target || (target as HTMLElement).offsetParent === null) {
     cursor.classList.remove('active');
     return;
   }
@@ -271,11 +285,11 @@ function updateTakeoTutorialCursor(line) {
   cursor.classList.add('active');
 }
 
-function hideTakeoTutorialCursor() {
+function hideTakeoTutorialCursor(): void {
   const cursor = document.getElementById('takeo-tutorial-cursor');
   if (cursor) cursor.classList.remove('active');
 }
-window.hideTakeoTutorialCursor = hideTakeoTutorialCursor;
+(window as any).hideTakeoTutorialCursor = hideTakeoTutorialCursor;
 
 if (dialogueBoxEl) {
   dialogueBoxEl.addEventListener('click', () => {
@@ -290,7 +304,7 @@ if (dialogueBoxEl) {
 
 // 会話中は決定キーでも読み進められるようにする。初回のタケオ講座では
 // キーボード/スマホの決定操作だけを許可し、移動やメニュー操作は受け付けない。
-window.addEventListener('keydown', e => {
+window.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!dialogueOpen || !['z', 'enter', ' '].includes(e.key.toLowerCase())) return;
   e.preventDefault();
   if (dialogueTypingActive) finishDialogueLine();
@@ -300,25 +314,20 @@ window.addEventListener('keydown', e => {
 /* ---------------------------------------------------------
    ストーリーフラグ (見た会話を記録。セーブデータにも保存される)
 --------------------------------------------------------- */
-let storyFlags = {};
+let storyFlags: Record<string, boolean> = {};
 
 /**
  * 一度だけ見せる会話を表示する。既に見ていたら即座にonCompleteを呼ぶ。
- *
- * 2026/08/17 修正(バグ): 以前は showDialogue() を呼ぶ前にフラグをセットして
- * セーブしていたため、会話の途中でリロードすると「まだ最後まで見ていないのに
- * 既読扱い」になり、以降その会話が二度と表示されなくなる問題があった。
- * フラグのセット・セーブをともに onComplete(会話終了コールバック) 内に移動し、
- * 最後まで見届けてから初めて「見た」とみなすよう修正した。
  */
-function showDialogueOnce(flagKey, lines, onComplete) {
+function showDialogueOnce(flagKey: string, lines: DialogueLine[] | DialogueLine, onComplete?: () => void): void {
   if (storyFlags[flagKey]) {
     if (onComplete) onComplete();
     return;
   }
   showDialogue(lines, () => {
     storyFlags[flagKey] = true;
-    if (typeof saveGame === 'function') saveGame(false);
+    const saveFn = typeof window !== 'undefined' ? (window as any).saveGame : (globalThis as any).saveGame;
+    if (typeof saveFn === 'function') saveFn(false);
     if (onComplete) onComplete();
   });
 }
@@ -326,36 +335,24 @@ function showDialogueOnce(flagKey, lines, onComplete) {
 /**
  * setTimeout()でストーリー演出(showDialogue/showDialogueOnce等)を遅延実行するための
  * 安全なラッパー (2026/08/17 追加、バグ対策)。
- *
- * 背景: 「フロアに入って少ししたら会話を出す」ような演出は各所で
- * setTimeout(() => showDialogueOnce(...), 400) のように予約されているが、
- * その待ち時間の間にプレイヤーが別のフロア/ステージへ進んだり、島へ戻ったり
- * すると、既に離れた場面の会話が後から誤って表示されてしまう問題があった。
- *
- * 対策: 予約した瞬間の「場面の世代」(mazeSceneGeneration、フロア/ステージ切り替え
- * のたびに増加) を記憶しておき、発火時に世代が変わっていないかを確認する。
- * 世代が変わっていた場合は、場面がもう変わっているとみなして演出を出さずに
- * 静かにキャンセルする(エラーにはしない)。
- *
- * @param {function} callback - 実行したい処理 (例: () => showDialogueOnce(...))
- * @param {number} delay - ミリ秒
- * @returns {number} setTimeoutのID (必要なら呼び出し側でclearTimeoutできる)
  */
-function scopedStoryTimeout(callback, delay) {
-  const scopedGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+function scopedStoryTimeout(callback: () => void, delay: number): number {
+  const getGen = (): any => (typeof window !== 'undefined' ? (window as any).mazeSceneGeneration : (globalThis as any).mazeSceneGeneration);
+  const scopedGeneration = typeof getGen() === 'number' ? getGen() : null;
   return setTimeout(() => {
+    const nextGen = getGen();
     const changed = (scopedGeneration !== null)
-      && (typeof mazeSceneGeneration === 'number')
-      && mazeSceneGeneration !== scopedGeneration;
+      && (typeof nextGen === 'number')
+      && nextGen !== scopedGeneration;
     if (changed) return; // 予約後に場面が切り替わっていたので、演出を出さずにキャンセル
     callback();
-  }, delay);
+  }, delay) as unknown as number;
 }
 
 /* ---------------------------------------------------------
    ストーリーテキスト本体 (たたき台。ステージ3以降は同じ形式で追記していく)
 --------------------------------------------------------- */
-const STORY = {
+const STORY: Record<string, any> = {
   // 2026/08/13 全面改訂: タケオが最初から一時的に同行し、ステージ1クリア後に離脱する構成に変更。
   opening: [
     { name: 'あなた', text: 'いてて……。' },
@@ -1094,52 +1091,53 @@ const STORY = {
 };
 
 /** 魚をタケオに渡した時の会話行を、好感度(渡した回数)に応じて返す (2026/08/02 追加、2026/08/03 復元) */
-function getTakeoFishGiftLines(affinity) {
+function getTakeoFishGiftLines(affinity: number): DialogueLine[] {
   if (affinity <= 2) return STORY.takeoFishGiftEarly;
   if (affinity <= 4) return STORY.takeoFishGiftMid;
   return STORY.takeoFishGiftLate;
 }
 
 /** 配列からランダムに1つ選ぶ */
-function pickRandomStoryLine(arr) {
+function pickRandomStoryLine(arr: DialogueLine[]): DialogueLine {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
 /** タケオさんに話しかけたときの会話行を返す (初対面/進行度に応じて変わる) */
-function getTakeoLines() {
+function getTakeoLines(): DialogueLine[] | DialogueLine {
   if (typeof storyFlags !== 'undefined' && storyFlags.sweetPotatoJoined && STORY.takeoWithSweetPotato) {
     return pickRandomStoryLine(STORY.takeoWithSweetPotato);
   }
   if (!storyFlags.metTakeo) {
     storyFlags.metTakeo = true;
-    if (typeof saveGame === 'function') saveGame(false);
+    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
     return STORY.takeoFirstMeeting;
   }
-  const stage2Unlocked = typeof STAGES !== 'undefined' && !!STAGES.find(s => s.no === 2 && s.unlocked);
+  const stagesList = (window as any).STAGES;
+  const stage2Unlocked = typeof stagesList !== 'undefined' && !!stagesList.find((s: any) => s.no === 2 && s.unlocked);
   if (!stage2Unlocked) return pickRandomStoryLine(STORY.takeoHintsEarly);
 
-  const stage3Unlocked = typeof STAGES !== 'undefined' && !!STAGES.find(s => s.no === 3 && s.unlocked);
+  const stage3Unlocked = typeof stagesList !== 'undefined' && !!stagesList.find((s: any) => s.no === 3 && s.unlocked);
   if (!stage3Unlocked) return pickRandomStoryLine(STORY.takeoHintsMid);
 
   return pickRandomStoryLine(STORY.takeoHintsLate);
 }
 
 /** 初回だけ島・戦闘のチュートリアルを表示する。 */
-let takeoIslandTutorialInProgress = false;
-function showTakeoIslandTutorial() {
+let takeoIslandTutorialInProgress: boolean = false;
+function showTakeoIslandTutorial(): boolean {
   if (typeof storyFlags === 'undefined' || storyFlags.seenTakeoIslandTutorial || takeoIslandTutorialInProgress) return false;
   takeoIslandTutorialInProgress = true;
   const lockEl = document.getElementById('takeo-tutorial-lock');
   if (lockEl) lockEl.classList.add('active');
-  if (typeof saveGame === 'function') saveGame(false);
+  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
   showDialogue(STORY.takeoIslandTutorial, () => {
     storyFlags.seenTakeoIslandTutorial = true;
     takeoIslandTutorialInProgress = false;
     if (lockEl) lockEl.classList.remove('active');
-    if (typeof saveGame === 'function') saveGame(false);
+    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
     // 2026/08/17 変更: 短い操作説明の後は、施設を実際に歩いて回る実習ツアーへつなげる
     // (旧: 港だけへの単発誘導 startIslandTutorialPractice)
-    if (typeof window.startIslandTutorialTour === 'function') window.startIslandTutorialTour();
+    if (typeof (window as any).startIslandTutorialTour === 'function') (window as any).startIslandTutorialTour();
   });
   return true;
 }
@@ -1148,12 +1146,12 @@ function showTakeoIslandTutorial() {
  * ステージ2村でスイートポテトに話しかけたときの会話行を返す (2026/08/14 追加)。
  * 初対面時のみ自己紹介+きずぐすり贈呈、2回目以降はランダムなヒント行を返す。
  */
-function getStage2SweetPotatoLines() {
+function getStage2SweetPotatoLines(): DialogueLine[] | DialogueLine {
   if (!storyFlags.metSweetPotatoStage2) {
     storyFlags.metSweetPotatoStage2 = true;
-    if (typeof consumables !== 'undefined') consumables.potion++;
-    if (typeof updateInventoryUI === 'function') updateInventoryUI();
-    if (typeof saveGame === 'function') saveGame(false);
+    if (typeof (window as any).consumables !== 'undefined') (window as any).consumables.potion++;
+    if (typeof (window as any).updateInventoryUI === 'function') (window as any).updateInventoryUI();
+    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
     return STORY.stage2MeetSweetPotato;
   }
   return pickRandomStoryLine(STORY.stage2SweetPotatoHints);
@@ -1164,7 +1162,7 @@ function getStage2SweetPotatoLines() {
  * (2026/08/14 追加) 基本はタケオが説明するが、タケオがすでに島を離れている
  * (storyFlags.seenTakeoCurseAftermath === true) 場合は、代わりにスイートポテトが説明する。
  */
-function getFusionShopExplainLines() {
+function getFusionShopExplainLines(): DialogueLine[] {
   const takeoAway = typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath;
   if (takeoAway) {
     return STORY.fusionShopExplainSweetPotato;
@@ -1176,9 +1174,9 @@ function getFusionShopExplainLines() {
  * 食材合成屋に初めて入ったときの、シャッフルさんの自己紹介+お店の説明会話を返す。
  * (2026/08/14 追加) コイン消費量(FUSION_COST_COINS)を実際の値に差し込んで返す。
  */
-function getFusionShopMerchantIntroLines() {
-  const cost = (typeof FUSION_COST_COINS !== 'undefined') ? FUSION_COST_COINS : 80;
-  return STORY.fusionShopMerchantIntro.map(line => {
+function getFusionShopMerchantIntroLines(): DialogueLine[] {
+  const cost = (typeof (window as any).FUSION_COST_COINS !== 'undefined') ? (window as any).FUSION_COST_COINS : 80;
+  return STORY.fusionShopMerchantIntro.map((line: any) => {
     if (line.text === '__FUSION_COST_LINE__') {
       return { name: line.name, text: `コインを ${cost}枚もらうかわりに、かけあわせた2体は いなくなっちゃうから……そこだけ 注意してね！` };
     }
@@ -1187,12 +1185,12 @@ function getFusionShopMerchantIntroLines() {
 }
 
 /** ステージ番号からボス戦前の会話行を取得する。無ければnull */
-function getBossIntroLines(stageNo) {
+function getBossIntroLines(stageNo: number): DialogueLine[] | null {
   return STORY[`stage${stageNo}BossIntro`] || null;
 }
 
 /** ステージ番号からボス撃破後の会話行を取得する。無ければnull */
-function getBossVictoryLines(stageNo) {
+function getBossVictoryLines(stageNo: number): DialogueLine[] | null {
   return STORY[`stage${stageNo}BossVictory`] || null;
 }
 
@@ -1202,7 +1200,7 @@ function getBossVictoryLines(stageNo) {
  * ステージ9(カニロードの城)はボスラッシュ構成で「村」に相当する場所がないため対象外。
  * ステージ10・11は未実装のため未着手。
  */
-const STAGE_VILLAGE_DIALOGUES = {
+const STAGE_VILLAGE_DIALOGUES: Record<number, DialogueLine[]> = {
   1: [
     { name: '村の老人', text: 'ああ……よそから来たお客さんかい。すまんが、あまり良い時に来てしまったな。' },
     { name: '村の老人', text: '島の奥で、ホールケーキ王とかいう大きなケーキの怪物が幅を利かせておってな。' },
@@ -1254,6 +1252,27 @@ const STAGE_VILLAGE_DIALOGUES = {
 };
 
 /** そのステージの村人セリフを返す。無ければnull */
-function getVillageDialogueLines(stageNo) {
+function getVillageDialogueLines(stageNo: number): DialogueLine[] | null {
   return STAGE_VILLAGE_DIALOGUES[stageNo] || null;
 }
+
+(window as any).dialogueQueue = dialogueQueue;
+(window as any).dialogueOpen = dialogueOpen;
+(window as any).showDialogue = showDialogue;
+(window as any).advanceDialogue = advanceDialogue;
+(window as any).storyFlags = storyFlags;
+(window as any).showDialogueOnce = showDialogueOnce;
+(window as any).scopedStoryTimeout = scopedStoryTimeout;
+(window as any).STORY = STORY;
+(window as any).getTakeoFishGiftLines = getTakeoFishGiftLines;
+(window as any).pickRandomStoryLine = pickRandomStoryLine;
+(window as any).getTakeoLines = getTakeoLines;
+(window as any).showTakeoIslandTutorial = showTakeoIslandTutorial;
+(window as any).getStage2SweetPotatoLines = getStage2SweetPotatoLines;
+(window as any).getFusionShopExplainLines = getFusionShopExplainLines;
+(window as any).getFusionShopMerchantIntroLines = getFusionShopMerchantIntroLines;
+(window as any).getBossIntroLines = getBossIntroLines;
+(window as any).getBossVictoryLines = getBossVictoryLines;
+(window as any).STAGE_VILLAGE_DIALOGUES = STAGE_VILLAGE_DIALOGUES;
+(window as any).getVillageDialogueLines = getVillageDialogueLines;
+

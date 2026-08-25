@@ -52,12 +52,8 @@ declare global {
 
   // Save, story, freshness, and stomach APIs.
   // NOTE (2026/08/24): saveGame / loadGame / migrateSaveData は save.ts で実型定義済み。
-  // ここに残すと TS2300(Duplicate identifier) になるため削除。
-  var storyFlags: Record<string, boolean>;
-  var STORY: any;
-  var showDialogue: LegacyFn;
-  var showDialogueOnce: LegacyFn;
-  var scopedStoryTimeout: LegacyFn;
+  // NOTE (2026/08/25): storyFlags / STORY / showDialogue / showDialogueOnce / scopedStoryTimeout
+  // は story.ts で実型定義済みのため削除。
   // NOTE (2026/08/24): showToast は party.ts で実型定義済みのため削除。
   // FRESHNESS_TABLE / FRESHNESS_STATUS / tickFreshness系 / SFX は
   // config.ts・audio.ts・freshness.ts で実型定義済み(下記NOTE参照)。
@@ -197,23 +193,16 @@ declare global {
   // 以下はまだ tsconfig include 対象外の他ファイルが定義元のグローバル。
   // main.ts
   var keys: Record<string, boolean>;
-  // story.ts
-  var dialogueOpen: boolean;
+  // story.ts (dialogueOpen は story.ts で実型定義済み)
   // battle-commands.ts
   var POTION_HEAL: number;
   var REVIVE_HEAL_PCT: number;
   // battle-scene.ts
   var STAGE_BG_IMAGES: Record<string, string>;
-  // NOTE (2026/08/25): createTimingRing / knowledge系関数 / story-entrance系関数 は
-  // timing-ring.ts / knowledge.ts / story-entrance.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): createTimingRing / knowledge系関数 / story-entrance系関数 /
+  // story.ts (dialogueOpen / getTakeoLines 等のセリフ系関数) は実型定義済みのため削除。
   // models-trainer.ts
   var buildFusionMerchantNPC: LegacyFn;
-  // story-entrance.ts / story.ts (タケオ・シャッフルさんのセリフ取得)
-  var getTakeoFishGiftLines: LegacyFn;
-  var getTakeoLines: LegacyFn;
-  var getFusionShopExplainLines: LegacyFn;
-  var getFusionShopMerchantIntroLines: LegacyFn;
-  var showTakeoIslandTutorial: LegacyFn;
   // main.ts / maze-generate.ts の演出系
   var triggerFieldRumble: LegacyFn;
   var resetFieldAtmosphere: LegacyFn;

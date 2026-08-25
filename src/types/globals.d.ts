@@ -138,10 +138,7 @@ declare global {
   var updateCommandUI: LegacyFn;
   var updateHpBar: LegacyFn;
   // NOTE (2026/08/25): showDamagePopup / showSkillBanner / placeBattleModels は battle-scene.ts で実型定義済み。
-  var showAllyModel: LegacyFn;
-  var setBattleCameraMode: LegacyFn;
-  var triggerBattleFlash: LegacyFn;
-  var triggerCameraShake: LegacyFn;
+  // NOTE (2026/08/25): showAllyModel / setBattleCameraMode / triggerBattleFlash / triggerCameraShake は battle-camera.ts で実型定義済み。
   var triggerAttackMotion: LegacyFn;
   var updateAttackMotions: LegacyFn;
   var spawnElementEffect: LegacyFn;

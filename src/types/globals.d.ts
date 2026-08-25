@@ -37,18 +37,14 @@ declare global {
   var camera: any;
   var renderer: any;
   var sun: any;
-  var battleScene: any;
-  var battleCamera: any;
-  var battleRenderer: any;
-  var battleState: any;
+  // NOTE (2026/08/25): battleScene / battleCamera / battleRenderer / battleState / allyModels / currentEnemy は
+  // battle-scene.ts で実型定義済みのため削除。
   var activeFighter: any;
   var turnQueue: any[];
   var queuedFighters: any[];
   var pendingActions: any[];
   var nextActor: LegacyFn;
   var enemies: any[];
-  var allyModels: any[];
-  var currentEnemy: LegacyFn;
 
   // Save, story, freshness, and stomach APIs.
   // NOTE (2026/08/24): saveGame / loadGame / migrateSaveData は save.ts で実型定義済み。
@@ -141,9 +137,7 @@ declare global {
   var setActionButtons: LegacyFn;
   var updateCommandUI: LegacyFn;
   var updateHpBar: LegacyFn;
-  var showDamagePopup: LegacyFn;
-  var showSkillBanner: LegacyFn;
-  var placeBattleModels: LegacyFn;
+  // NOTE (2026/08/25): showDamagePopup / showSkillBanner / placeBattleModels は battle-scene.ts で実型定義済み。
   var showAllyModel: LegacyFn;
   var setBattleCameraMode: LegacyFn;
   var triggerBattleFlash: LegacyFn;
@@ -197,8 +191,7 @@ declare global {
   // battle-commands.ts
   var POTION_HEAL: number;
   var REVIVE_HEAL_PCT: number;
-  // battle-scene.ts
-  var STAGE_BG_IMAGES: Record<string, string>;
+  // battle-scene.ts (STAGE_BG_IMAGES は battle-scene.ts で実型定義済み)
   // NOTE (2026/08/25): createTimingRing / knowledge系関数 / story-entrance系関数 /
   // story.ts (dialogueOpen / getTakeoLines 等のセリフ系関数) は実型定義済みのため削除。
   // models-trainer.ts

@@ -31,6 +31,7 @@
     "js/timing-ring.ts",
     "js/knowledge.ts",
     "js/story-entrance.ts",
-    "js/story.ts"
+    "js/story.ts",
+    "js/battle-scene.ts"
   ]
 }

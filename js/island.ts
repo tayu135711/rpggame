@@ -1746,8 +1746,8 @@ function selectStage(st, tileEl) {
   if (st.unlocked && typeof getStageIconMonsterType === 'function') {
     const bossType = getStageIconMonsterType(st.no);
     if (bossType && typeof getMonsterTypeIconUrl === 'function') {
-      // bossType(EnemyTypeLike)は models-enemy-types.ts が型付けフェーズ対象外のため
-      // buildの有無を静的に保証できない。実体は必ずbuildを持つENEMY_TYPESの要素。
+      // bossType(EnemyTypeLike)は build を必須プロパティとして持たないため、
+      // 静的にbuildの有無を保証できない。実体は必ずbuildを持つENEMY_TYPESの要素。
       try { bossIconUrl = getMonsterTypeIconUrl(bossType as any); } catch (e) { bossIconUrl = null; }
     }
   }
@@ -4102,7 +4102,7 @@ function renderDexGrid() {
           <div class="dex-cell-name">？？？</div>
         </div>`;
     }
-    const iconUrl = getMonsterTypeIconUrl(type, false);
+    const iconUrl = getMonsterTypeIconUrl(type as any, false);
     const seenOnlyClass = isCaught ? '' : 'dex-seen-only';
     return `
       <div class="dex-cell ${seenOnlyClass}" onclick="openDexDetail(${idx})">

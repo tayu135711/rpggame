@@ -156,7 +156,7 @@ function deserializeMonster(
           role: 'attack', name: 'タケオの一喝', dmgMult: 1.35, mpCost: 9,
           effectElement: 'light', motion: 'smash', desc: '敵1体に 気合いのこうげき',
         },
-        build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel }
+        build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel } satisfies FighterTypeRef
     : isSweetPotato
       ? { name: 'スイートポテト', evolvedName: 'スイートポテト', color: 0xd9875a, element: 'water',
           skillProfile: {
@@ -164,7 +164,7 @@ function deserializeMonster(
             atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3, mpCost: 10,
             desc: 'みかた全員の こうげき力と 会心率を 3ターン上げる',
           },
-          build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel }
+          build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel } satisfies FighterTypeRef
     : ENEMY_TYPES.find(t => t.name === data.typeName);
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
 

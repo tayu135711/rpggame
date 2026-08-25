@@ -24,10 +24,15 @@ type Rarity = 1 | 2 | 3 | 4 | 5;
 type CaptureRarityTier = 'miniboss' | 'ally' | 'apex';
 
 /** rollMonsterCaptureRarity/getRecommendedLevelForMonster が参照するENEMY_TYPES要素の最小形。
- *  ENEMY_TYPES本体(models-enemy-types.ts)はまだこのフェーズの対象外のため any[] のまま。 */
+ *  ENEMY_TYPES本体(models-enemy-types.ts)で実型定義済み(2026/08/25)。 */
 interface EnemyTypeLike {
   captureRarityTier?: CaptureRarityTier;
   bodySlam?: boolean;
+  baseHp?: number;
+  element?: ElementKey;
+  name?: string;
+  evolvedName?: string;
+  color?: number;
   [key: string]: unknown;
 }
 

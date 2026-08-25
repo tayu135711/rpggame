@@ -6,7 +6,7 @@
 
 
 
-const ENEMY_TYPES = [
+const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
 
     fleeResistance: 0.12, moveName: 'ダークボール',

@@ -64,7 +64,7 @@ declare global {
   // include に追加済み)。ここに any として残すと二重宣言エラー(TS2300/TS2451)に
   // なるため削除している。他ファイルがこれらの具体的な型を直接参照できるように
   // なるのは、それらのファイルも tsconfig の include に追加された時点から。
-  var ENEMY_TYPES: any[];
+  // NOTE (2026/08/25): ENEMY_TYPES は models-enemy-types.ts で実型定義済みのため削除。
   // NOTE (2026/08/24 フェーズ2作業中の発見): EMERGENCY_FOOD_COOLDOWN_MS は
   // stomach.ts の2箇所で `typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number' ? ... : HOUR_MS`
   // という防御的な参照のされ方をしているが、実際にはコード全体のどこにも
@@ -86,17 +86,11 @@ declare global {
   // Cross-file party, model, UI, and battle functions.
   // NOTE (2026/08/24): addFieldFollower / updateFieldFollowers / updatePartyPanel /
   // normalizeEquipmentOwners は party.ts で実型定義済みのため削除。
-  var addAuraRing: LegacyFn;
-  var addOutline: LegacyFn;
-  var attachEquipmentVisuals: LegacyFn;
-  var buildTrainerModel: LegacyFn;
-  var buildVillagerNPC: LegacyFn;
-  var buildTakeoNPC: LegacyFn;
-  var buildSweetPotatoNPC: LegacyFn;
-  var buildSquidMerchantNPC: LegacyFn;
-  var buildFusionMerchantNPC: LegacyFn;
-  var rebuildTrainerVisual: LegacyFn;
-  var updateWalkAnimation: LegacyFn;
+  // NOTE (2026/08/25): addAuraRing / addOutline / attachEquipmentVisuals / buildPalmTree は
+  // models-common.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): buildTrainerModel / buildVillagerNPC / buildTakeoNPC / buildSweetPotatoNPC /
+  // buildSquidMerchantNPC / buildFusionMerchantNPC / rebuildTrainerVisual / updateWalkAnimation は
+  // models-trainer.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): log / updateAllyHpList / startBattle / actuallyStartBattle / resolveRound /
   // queueAction / setActionButtons / updateCommandUI / updateHpBar / performEnemyAction / performBossUltimate は
   // battle-ui.ts で実型定義済みのため削除。
@@ -104,16 +98,9 @@ declare global {
   // updateMealCountBadge は stomach.ts で実型定義済み。
   // updateInventoryUI / updateCurrencyUI / updateFishUI / updateStaminaUI /
   // renderPartyRoster / renderBoxRoster は island.ts で実型定義済みのため削除。
-  // models-scenery.ts の島の建物・小物ビルダー群 (island.ts から参照)
-  var buildIslandFountain: LegacyFn;
-  var buildShopBuilding: LegacyFn;
-  var buildHouseBuilding: LegacyFn;
-  var buildDiamondShopBuilding: LegacyFn;
-  var buildLamppost: LegacyFn;
-  var buildBench: LegacyFn;
-  var buildPalmTree: LegacyFn;
-  var buildPortDock: LegacyFn;
-  var buildFishingDock: LegacyFn;
+  // NOTE (2026/08/25): buildIslandFountain / buildShopBuilding / buildHouseBuilding /
+  // buildDiamondShopBuilding / buildLamppost / buildBench / buildPortDock / buildFishingDock は
+  // models-scenery.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): showDamagePopup / showSkillBanner / placeBattleModels は battle-scene.ts で実型定義済み。
   // NOTE (2026/08/25): showAllyModel / setBattleCameraMode / triggerBattleFlash / triggerCameraShake は battle-camera.ts で実型定義済み。
   // NOTE (2026/08/25): triggerAttackMotion / updateAttackMotions / spawnElementEffect / spawnHealEffect / spawnReviveEffect は battle-effects.ts で実型定義済み。
@@ -148,8 +135,6 @@ declare global {
   // main.ts
   var keys: Record<string, boolean>;
   // story.ts (dialogueOpen は story.ts で実型定義済み)
-  // models-trainer.ts
-  var buildFusionMerchantNPC: LegacyFn;
   // main.ts / maze-generate.ts の演出系
   var triggerFieldRumble: LegacyFn;
   var resetFieldAtmosphere: LegacyFn;

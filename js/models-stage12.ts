@@ -11,7 +11,7 @@
 
 
 /** マロンライダーの毛並み・甲冑パーツで使う共通マテリアル生成ヘルパー */
-function _mrMat(color, opts = {}) {
+function _mrMat(color: number, opts: { roughness?: number; metalness?: number } = {}) {
   return new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: opts.roughness ?? 0.6, metalness: opts.metalness ?? 0.05 });
 }
 
@@ -21,7 +21,7 @@ function _mrMat(color, opts = {}) {
  * 2パーツ構成にしている。獣は栗のイガをイメージした金茶色のたてがみを持つ
  * 白獅子、ライダーは栗の妖精。
  */
-function buildChestnutRiderBoss(opts = {}) {
+function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const ally = !!opts.ally;
 

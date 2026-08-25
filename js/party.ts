@@ -17,11 +17,12 @@
  */
 
 /** ENEMY_TYPES/typeRef が持つ、party.ts から見える最小限のフィールド。
- *  ENEMY_TYPES本体(models-enemy-types.ts)はまだこのフェーズの対象外のため、
- *  厳密な型ではなくこの最小形で受ける。 */
+ *  ENEMY_TYPES本体(models-enemy-types.ts)で実型定義済み(2026/08/25)。 */
 interface FighterTypeRef {
   name?: string;
   evolvedName?: string;
+  color?: number;
+  element?: ElementKey;
   build?: (opts?: { ally?: boolean }) => any;
   evolvedBuild?: ((opts?: { ally?: boolean }) => any) | null;
   skillProfile?: SkillDef;
@@ -581,11 +582,11 @@ function getFighterIconUrl(fighter: Fighter): string {
  * @returns dataURL
  */
 function getMonsterTypeIconUrl(
-  type: { build: (opts?: { ally?: boolean }) => any; evolvedBuild?: ((opts?: { ally?: boolean }) => any) | null; [key: string]: any },
+  type: EnemyTypeLike & { build: (opts?: { ally?: boolean }) => any; evolvedBuild?: ((opts?: { ally?: boolean }) => any) | null },
   evolved: boolean = false
 ): string {
   const cacheKey = evolved ? '_dexIconUrlEvolved' : '_dexIconUrl';
-  if (type[cacheKey]) return type[cacheKey];
+  if (type[cacheKey]) return type[cacheKey] as string;
 
   const model = (evolved && type.evolvedBuild) ? type.evolvedBuild({ ally: true }) : type.build({ ally: true });
   _iconScene.add(model);
@@ -612,7 +613,7 @@ function getMonsterTypeIconUrl(
     }
   });
 
-  return type[cacheKey];
+  return type[cacheKey] as string;
 }
 
 /* ---------------------------------------------------------

@@ -162,7 +162,7 @@ function buildCrabGuardThreeEvolved() {
 }
 
 /** カニロード (ステージ9ボス。闇属性。城の玉座に君臨する王) */
-function buildCrabLord(opts = {}) {
+function buildCrabLord(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const shellMat = new THREE.MeshStandardMaterial({ color: 0x4a1030, flatShading: true, roughness: 0.55 });
   const shell = new THREE.Mesh(new THREE.SphereGeometry(0.82, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), shellMat);
@@ -230,7 +230,7 @@ function buildCrabLord(opts = {}) {
   });
   return g;
 }
-function buildCrabLordEvolved(opts = {}) {
+function buildCrabLordEvolved(opts: { ally?: boolean } = {}) {
   const g = buildCrabLord(opts);
   addAuraRing(g, 0xff2040, 0.02, 1.3);
   return g;

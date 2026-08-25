@@ -278,7 +278,7 @@ function buildIkuraSwarmEvolved() {
 }
 
 /** うに大王 (ステージ6ボス。水属性) */
-function buildUniKing(opts = {}) {
+function buildUniKing(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x241830, flatShading: true, roughness: 0.6 });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 14), bodyMat);
@@ -342,7 +342,7 @@ function buildUniKing(opts = {}) {
   g.add(mouth);
   return g;
 }
-function buildUniKingEvolved(opts = {}) {
+function buildUniKingEvolved(opts: { ally?: boolean } = {}) {
   const g = buildUniKing(opts);
   addAuraRing(g, 0xff2050, 0.02, 1.1);
   return g;

@@ -27,6 +27,9 @@
     "js/stomach.ts",
     "js/save.ts",
     "js/party.ts",
-    "js/island.ts"
+    "js/island.ts",
+    "js/timing-ring.ts",
+    "js/knowledge.ts",
+    "js/story-entrance.ts"
   ]
 }

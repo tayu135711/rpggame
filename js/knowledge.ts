@@ -4,7 +4,31 @@
    テキストをまとめたデータと、簡易取得ヘルパーを提供する。
 ========================================================= */
 
-const KNOWLEDGE_BANK = [
+interface KnowledgeEntry {
+  id: string;
+  category: string;
+  target: string;
+  title: string;
+  content: string;
+  usageIdeas: string[];
+  format: string;
+}
+
+interface KnowledgeFilter {
+  target?: string;
+  category?: string;
+  usage?: string;
+  format?: string;
+}
+
+interface QuizQuestion {
+  question: string;
+  correctAnswer: string;
+  correctTitle: string;
+  options: string[];
+}
+
+const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'choco-bloom',
     category: 'モンスター別',
@@ -277,7 +301,7 @@ const KNOWLEDGE_BANK = [
   },
 ];
 
-function getKnowledgeEntries(filters = {}) {
+function getKnowledgeEntries(filters: KnowledgeFilter = {}): KnowledgeEntry[] {
   return KNOWLEDGE_BANK.filter((entry) => {
     if (filters.target && entry.target !== filters.target) return false;
     if (filters.category && entry.category !== filters.category) return false;
@@ -287,18 +311,18 @@ function getKnowledgeEntries(filters = {}) {
   });
 }
 
-function pickKnowledgeEntry(filters = {}) {
+function pickKnowledgeEntry(filters: KnowledgeFilter = {}): KnowledgeEntry | null {
   const entries = getKnowledgeEntries(filters);
   if (!entries.length) return null;
   return entries[Math.floor(Math.random() * entries.length)];
 }
 
-function getMonsterKnowledgeEntries(monsterName) {
+function getMonsterKnowledgeEntries(monsterName: string): KnowledgeEntry[] {
   if (!monsterName) return [];
   return getKnowledgeEntries({ target: monsterName });
 }
 
-function getMonsterKnowledgeLine(monsterName, mode = 'capture') {
+function getMonsterKnowledgeLine(monsterName: string, mode: 'capture' | 'dex' = 'capture'): string | null {
   const entries = getMonsterKnowledgeEntries(monsterName);
   if (!entries.length) return null;
   const preferred = entries.find((entry) => entry.usageIdeas.includes(mode === 'capture' ? '捕獲時のセリフ' : '図鑑説明')) || entries[0];
@@ -306,16 +330,15 @@ function getMonsterKnowledgeLine(monsterName, mode = 'capture') {
   return `豆知識: ${preferred.title}。${preferred.content}`;
 }
 
-function getLoadingTip() {
+function getLoadingTip(): KnowledgeEntry | null {
   return pickKnowledgeEntry({ usage: 'ロード画面tips' });
 }
 
 /**
  * 「モンスター別」以外の食の安全カテゴリ(期限の仕組み/発酵と腐敗/保存技術/冷蔵庫/食品ロス)の
  * 知識だけを集めたプール。学びの回廊の奇数番目の門(1,3番目)で使う。(2026/08/04 追加。16シートNo.4)
- * @returns {object[]}
  */
-function getFoodSafetyKnowledgeEntries() {
+function getFoodSafetyKnowledgeEntries(): KnowledgeEntry[] {
   return KNOWLEDGE_BANK.filter(entry => entry.category !== 'モンスター別');
 }
 
@@ -325,7 +348,7 @@ function getFoodSafetyKnowledgeEntries() {
  * 既存の豆知識バンクのcontentを問題文として見せ、targetを4択で当ててもらう。
  * 新しいクイズ専用データを別途用意しなくても、既存の豆知識バンクだけで成立する。
  */
-function getRandomQuizQuestion(excludeTitles = null) {
+function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQuestion | null {
   const pool = KNOWLEDGE_BANK.filter(e => e.target && e.content);
   const filteredPool = excludeTitles && excludeTitles.size > 0
     ? pool.filter(e => !excludeTitles.has(e.title))
@@ -356,10 +379,11 @@ function getRandomQuizQuestion(excludeTitles = null) {
   };
 }
 
-window.KNOWLEDGE_BANK = KNOWLEDGE_BANK;
-window.getKnowledgeEntries = getKnowledgeEntries;
-window.pickKnowledgeEntry = pickKnowledgeEntry;
-window.getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
-window.getMonsterKnowledgeLine = getMonsterKnowledgeLine;
-window.getLoadingTip = getLoadingTip;
-window.getRandomQuizQuestion = getRandomQuizQuestion;
+(window as any).KNOWLEDGE_BANK = KNOWLEDGE_BANK;
+(window as any).getKnowledgeEntries = getKnowledgeEntries;
+(window as any).pickKnowledgeEntry = pickKnowledgeEntry;
+(window as any).getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
+(window as any).getMonsterKnowledgeLine = getMonsterKnowledgeLine;
+(window as any).getLoadingTip = getLoadingTip;
+(window as any).getFoodSafetyKnowledgeEntries = getFoodSafetyKnowledgeEntries;
+(window as any).getRandomQuizQuestion = getRandomQuizQuestion;

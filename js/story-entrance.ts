@@ -12,22 +12,42 @@
    会話ウィンドウの肖像画アイコン(story.js側)とは独立した仕組みなので、両方同時に効く。
 ========================================================= */
 
+interface DialogueEntranceOptions {
+  fromOffset?: { x: number; z: number };
+  toOffset?: { x: number; z: number };
+  duration?: number;
+  scale?: number;
+}
+
+interface DialogueEntranceState {
+  mesh: any;
+  fromX: number;
+  fromZ: number;
+  toX: number;
+  toZ: number;
+  elapsed: number;
+  duration: number;
+  phase: 'in' | 'arrived' | 'out';
+  onArrive?: (() => void) | null;
+  onLeaveComplete?: (() => void) | null;
+}
+
 /** 現在アニメーション中の登場演出。同時に1件のみ(会話自体が同時に1つしか開けないため) */
-let dialogueEntranceActive = null;
+let dialogueEntranceActive: DialogueEntranceState | null = null;
 
 /** 話者名 → モデルのbuild関数、の対応表。載っていない話者はENEMY_TYPESから探す */
-const DIALOGUE_ENTRANCE_BUILDERS = {
-  'タケオ':         () => (typeof buildTakeoNPC === 'function') ? buildTakeoNPC() : null,
-  'スイートポテト': () => (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC() : null,
-  'イカ商人':       () => (typeof buildSquidMerchantNPC === 'function') ? buildSquidMerchantNPC() : null,
-  'シャッフルさん': () => (typeof buildFusionMerchantNPC === 'function') ? buildFusionMerchantNPC() : null,
+const DIALOGUE_ENTRANCE_BUILDERS: Record<string, () => any> = {
+  'タケオ':         () => (typeof (window as any).buildTakeoNPC === 'function') ? (window as any).buildTakeoNPC() : null,
+  'スイートポテト': () => (typeof (window as any).buildSweetPotatoNPC === 'function') ? (window as any).buildSweetPotatoNPC() : null,
+  'イカ商人':       () => (typeof (window as any).buildSquidMerchantNPC === 'function') ? (window as any).buildSquidMerchantNPC() : null,
+  'シャッフルさん': () => (typeof (window as any).buildFusionMerchantNPC === 'function') ? (window as any).buildFusionMerchantNPC() : null,
 };
 
 /** 話者名からモデルのbuild関数を探す。無ければnull(呼び出し側は通常のshowDialogueにフォールバックする) */
-function getEntranceBuilder(speaker) {
+function getEntranceBuilder(speaker: string): (() => any) | null {
   if (DIALOGUE_ENTRANCE_BUILDERS[speaker]) return DIALOGUE_ENTRANCE_BUILDERS[speaker];
-  if (typeof ENEMY_TYPES !== 'undefined') {
-    const type = ENEMY_TYPES.find(t => t.name === speaker);
+  if (typeof (window as any).ENEMY_TYPES !== 'undefined') {
+    const type = (window as any).ENEMY_TYPES.find((t: any) => t.name === speaker);
     if (type && typeof type.build === 'function') return () => type.build({ ally: true });
   }
   return null;
@@ -35,15 +55,17 @@ function getEntranceBuilder(speaker) {
 
 /**
  * 話者を歩いて登場させてから会話を表示する。
- * @param {string} speaker - STORYの話者名(例: 'スイートポテト')
- * @param {Array} lines - showDialogue()と同じ形式の会話データ
- * @param {function} [onComplete] - 会話が閉じて、退場アニメーションも終わったら呼ばれる
- * @param {object} [opts] - 任意設定
- *   fromOffset/toOffset: プレイヤーの向きを基準にした相対オフセット {x, z} (xは右方向、zは前方向)
- *   duration: 歩み寄りにかける秒数 (既定0.9)
- *   scale: モデルの拡大率 (既定1)
+ * @param speaker - STORYの話者名(例: 'スイートポテト')
+ * @param lines - showDialogue()と同じ形式の会話データ
+ * @param onComplete - 会話が閉じて、退場アニメーションも終わったら呼ばれる
+ * @param opts - 任意設定
  */
-function showDialogueWithEntrance(speaker, lines, onComplete, opts = {}) {
+function showDialogueWithEntrance(
+  speaker: string,
+  lines: any[],
+  onComplete?: () => void,
+  opts: DialogueEntranceOptions = {}
+): void {
   const builder = getEntranceBuilder(speaker);
   if (!builder || typeof scene === 'undefined' || typeof player === 'undefined' || dialogueEntranceActive) {
     // モデルが用意できない/既に演出中なら、今まで通り会話だけ表示する
@@ -93,7 +115,7 @@ function showDialogueWithEntrance(speaker, lines, onComplete, opts = {}) {
 }
 
 /** 毎フレーム呼び出す。歩み寄り/退場のアニメーションを進める(main.jsのanimateループから呼ぶ) */
-function updateDialogueEntrance(dt) {
+function updateDialogueEntrance(dt: number): void {
   const state = dialogueEntranceActive;
   if (!state) return;
 
@@ -122,10 +144,14 @@ function updateDialogueEntrance(dt) {
     state.mesh.position.z = state.toZ + (state.fromZ - state.toZ) * eased;
     state.mesh.position.y = Math.abs(Math.sin(state.elapsed * 8)) * 0.08;
     if (t >= 1) {
-      if (typeof scene !== 'undefined') scene.remove(state.mesh);
+      if (typeof (window as any).scene !== 'undefined') (window as any).scene.remove(state.mesh);
       const cb = state.onLeaveComplete;
       dialogueEntranceActive = null;
       if (cb) cb();
     }
   }
 }
+
+(window as any).showDialogueWithEntrance = showDialogueWithEntrance;
+(window as any).updateDialogueEntrance = updateDialogueEntrance;
+

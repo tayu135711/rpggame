@@ -204,15 +204,10 @@ declare global {
   var REVIVE_HEAL_PCT: number;
   // battle-scene.ts
   var STAGE_BG_IMAGES: Record<string, string>;
-  // timing-ring.ts (tsconfig include 対象外のため export された実体を直接は見えない)
-  var createTimingRing: LegacyFn;
+  // NOTE (2026/08/25): createTimingRing / knowledge系関数 / story-entrance系関数 は
+  // timing-ring.ts / knowledge.ts / story-entrance.ts で実型定義済みのため削除。
   // models-trainer.ts
   var buildFusionMerchantNPC: LegacyFn;
-  // knowledge.ts
-  var getMonsterKnowledgeEntries: LegacyFn;
-  var getMonsterKnowledgeLine: LegacyFn;
-  var getFoodSafetyKnowledgeEntries: LegacyFn;
-  var getRandomQuizQuestion: LegacyFn;
   // story-entrance.ts / story.ts (タケオ・シャッフルさんのセリフ取得)
   var getTakeoFishGiftLines: LegacyFn;
   var getTakeoLines: LegacyFn;

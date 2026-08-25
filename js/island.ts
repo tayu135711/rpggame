@@ -4382,10 +4382,10 @@ let shrineStageNo   = null;
  * nullを返すことがあり、3問そろわないまま最後の鳥居で無言終了するバグがあったため、
  * 3問そろうまで(最大10回まで)重複除外を緩めながらリトライするようにした。
  */
-function initShrineQuizzes(stageNo) {
+function initShrineQuizzes(stageNo: number) {
   shrineStageNo = stageNo;
   shrineAnswers = [];
-  const usedTitles = new Set();
+  const usedTitles = new Set<string>();
   shrineQuizzes = [];
   if (typeof getRandomQuizQuestion === 'function') {
     let attempts = 0;

@@ -109,7 +109,7 @@ window.updateMealCountBadge = updateMealCountBadge;
 updateMealCountBadge();
 
 function requestEatFromBox(index: number): void {
-  const fighter: FighterLike = box[index];
+  const fighter: Fighter = box[index];
   if (!fighter) return;
 
   // スイートポテトは食料ではなく、物語上の仲間キャラクター。ボックスに
@@ -184,7 +184,7 @@ function requestEatFish(): void {
 window.requestEatFish = requestEatFish;
 
 function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: boolean): void {
-  const fighter: FighterLike = box[index];
+  const fighter: Fighter = box[index];
   if (!fighter) return;
   eatConfirmOpen  = true;
   eatConfirmIndex = index;
@@ -240,7 +240,7 @@ if (btnEatNo) {
    実際に食べる処理
 --------------------------------------------------------- */
 function performEat(index: number): void {
-  const fighter: FighterLike = box[index];
+  const fighter: Fighter = box[index];
   if (!fighter) return;
   if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト') {
     showToast('スイートポテトは 食べられない なかまだよ');
@@ -317,7 +317,7 @@ let foodPoisonTickAccumMs: number = 0;
 let foodPoisonShakeUntil: number  = 0;
 
 /** 食べた瞬間に呼ぶ。安全/食中毒を内部でこっそり決めてキューに積む(プレイヤーには見せない) */
-function rollFoodPoisonSecretly(fighter: FighterLike): void {
+function rollFoodPoisonSecretly(fighter: Fighter): void {
   const status = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
   if (status === FRESHNESS_STATUS.FRESH) return; // 新鮮なものを食べた場合は安全
 
@@ -484,10 +484,10 @@ function isEmergencyFoodAvailableToday(): boolean {
  */
 function hasEdibleMonsterInBox(): boolean {
   if (typeof box === 'undefined' || !Array.isArray(box) || box.length === 0) return false;
-  return box.some((f: FighterLike) => {
+  return box.some((f: Fighter) => {
     if (!f) return false;
     if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
-    const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
+    const name = (f as any).typeName || f.name || (f.typeRef && f.typeRef.name);
     return name !== 'スイートポテト' && name !== 'タケオ';
   });
 }

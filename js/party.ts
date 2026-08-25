@@ -4,8 +4,89 @@
    読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js
 ========================================================= */
 
+/**
+ * 型定義 (2026/08/24 フェーズ2で追加)
+ *
+ * save.ts の FighterForSave / freshness.ts の FighterLike は、party.ts が
+ * まだ型付けされていない間の暫定的な最小サブセットとして用意されていた
+ * (両ファイルのコメントに「本格的な Fighter 型は party.ts を型付けする
+ * タイミングでここへ合流させる想定」と明記済み)。ここで定義する Fighter が
+ * その本格版で、TRAINER・捕獲した仲間・タケオ/スイートポテトのゲスト参戦
+ * フォームをすべて1つの型で表す。バリエーションごとに存在有無が異なる
+ * フィールドが多いためオプショナルを多用している。
+ */
+
+/** ENEMY_TYPES/typeRef が持つ、party.ts から見える最小限のフィールド。
+ *  ENEMY_TYPES本体(models-enemy-types.ts)はまだこのフェーズの対象外のため、
+ *  厳密な型ではなくこの最小形で受ける。 */
+interface FighterTypeRef {
+  name?: string;
+  evolvedName?: string;
+  build?: (opts?: { ally?: boolean }) => any;
+  evolvedBuild?: ((opts?: { ally?: boolean }) => any) | null;
+  skillProfile?: SkillDef;
+  [key: string]: unknown;
+}
+
+/** 装備スロット(頭/服/足) → 実際に装備しているアイテム(またはnull) */
+type FighterEquipSlots = { [K in EquipPartKey]: EquipItemLike | null };
+
+/** トレーナー本体・捕獲した仲間・タケオ/スイートポテトのゲスト参戦フォーム共通の形 */
+interface Fighter {
+  name: string;
+  color?: number;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  isTrainer?: boolean;
+  isTakeoAlly?: boolean;
+  isSweetPotatoAlly?: boolean;
+  isGuestNPC?: boolean;
+  element?: ElementKey;
+  skillProfile?: SkillDef;
+  typeRef?: FighterTypeRef | null;
+  level: number;
+  exp: number;
+  rarity?: number;
+  equips: FighterEquipSlots;
+  mp: number;
+  maxMp: number;
+  evolved?: boolean;
+  freshnessElapsedMs?: number;
+  lastFreshnessTick?: number;
+  _iconUrl?: string | null;
+}
+
+/** レベルアップ演出画面向けの集計エントリ (キャラ1人につき1件) */
+interface LevelUpResult {
+  fighter: Fighter;
+  startLevel: number;
+  hpGrow: number;
+  atkGrow: number;
+  evolved: boolean;
+  rarityUp: boolean;
+  newRarity: number | null;
+  skillUnlocked: boolean;
+  preEvoName?: string;
+  preEvoIconUrl?: string | null;
+  postEvoName?: string;
+  postEvoIconUrl?: string | null;
+  learnedSkill?: SkillDef | null;
+  hpBoost?: number;
+  atkBoost?: number;
+}
+
+/** getEvolutionInfo() の戻り値 */
+interface EvolutionInfo {
+  evolved: boolean;
+  evolvedName: string;
+  levelReq?: number;
+  currentLv?: number;
+  remainLv?: number;
+}
+
 /* ---- トレーナー (プレイヤー本体のステータス) ---- */
-const TRAINER = {
+const TRAINER: Fighter = {
   name: 'あなた',
   color: 0x2f6fd0,
   hp: 40, maxHp: 40,
@@ -32,12 +113,12 @@ const TRAINER = {
  * タケオはFRESHNESS_TABLEに登録されていないため、この時点でも鮮度・食中毒システムの対象外のまま
  * = 「腐らない」がそのまま彼の個性として活きる。
  */
-function recruitTakeoPermanently() {
-  const fighters = [TRAINER, ...party];
+function recruitTakeoPermanently(): Fighter {
+  const fighters: Fighter[] = [TRAINER, ...party];
   const avgLevel = Math.max(1, Math.round(fighters.reduce((s, f) => s + (f.level || 1), 0) / fighters.length));
   const avgMaxHp = Math.max(20, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));
   const avgAtk   = Math.max(3, Math.round(fighters.reduce((s, f) => s + f.atk, 0) / fighters.length));
-  const fighter = {
+  const fighter: Fighter = {
     name: 'タケオ',
     isTrainer: false,
     isTakeoAlly: true, // 識別用フラグ(セーブ/表示などで区別したい時のため)
@@ -70,10 +151,10 @@ window.recruitTakeoPermanently = recruitTakeoPermanently;
    スイートポテト (ステージ13の操作可能ゲスト → クリア後に正式加入)
 --------------------------------------------------------- */
 let sweetPotatoGuestActive = false;
-let sweetPotatoFighter = null;
+let sweetPotatoFighter: Fighter | null = null;
 
-function buildSweetPotatoGuestFighter() {
-  const fighters = [TRAINER, ...party];
+function buildSweetPotatoGuestFighter(): Fighter {
+  const fighters: Fighter[] = [TRAINER, ...party];
   const avgLevel = Math.max(1, Math.round(fighters.reduce((s, f) => s + (f.level || 1), 0) / fighters.length));
   const avgMaxHp = Math.max(28, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));
   const avgAtk = Math.max(5, Math.round(fighters.reduce((s, f) => s + f.atk, 0) / fighters.length));
@@ -95,10 +176,10 @@ function buildSweetPotatoGuestFighter() {
   };
 }
 
-function recruitSweetPotatoPermanently() {
+function recruitSweetPotatoPermanently(): Fighter | undefined {
   if (party.some(f => f.isSweetPotatoAlly)) return party.find(f => f.isSweetPotatoAlly);
   const guest = sweetPotatoFighter;
-  const fighter = guest ? { ...guest, isSweetPotatoAlly: true } : buildSweetPotatoGuestFighter();
+  const fighter: Fighter = guest ? { ...guest, isSweetPotatoAlly: true } : buildSweetPotatoGuestFighter();
   delete fighter.isGuestNPC;
   fighter.hp = fighter.maxHp;
   fighter.mp = fighter.maxMp;
@@ -115,7 +196,7 @@ function recruitSweetPotatoPermanently() {
 window.recruitSweetPotatoPermanently = recruitSweetPotatoPermanently;
 
 /** 捕獲した仲間のリスト (最大 MAX_PARTY 体) */
-const party = [];
+const party: Fighter[] = [];
 
 /**
  * ステージ4のボス戦限定で、タケオが一時的にゲスト参戦する (2026/07/28 追加)
@@ -124,10 +205,10 @@ const party = [];
  * 「タケオ=主人公パーティと同等」の力関係がどのタイミングでも保たれる。
  */
 let takeoGuestActive = false;
-let takeoFighter     = null;
+let takeoFighter: Fighter | null = null;
 
-function buildTakeoGuestFighter() {
-  const fighters = [TRAINER, ...party];
+function buildTakeoGuestFighter(): Fighter {
+  const fighters: Fighter[] = [TRAINER, ...party];
   const avgLevel = Math.max(1, Math.round(fighters.reduce((s, f) => s + (f.level || 1), 0) / fighters.length));
   const avgMaxHp = Math.max(20, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));
   const avgAtk   = Math.max(3, Math.round(fighters.reduce((s, f) => s + f.atk, 0) / fighters.length));
@@ -154,14 +235,14 @@ function buildTakeoGuestFighter() {
  * 2026/08/09 修正: 「冷蔵庫だから完全に劣化しない」ではなく、FRIDGE_DECAY_MULT倍の
  * スロー劣化が進む(freshness.jsのtickFreshness参照)。完全停止ではない点に注意。
  */
-const box = [];
+const box: Fighter[] = [];
 
 /**
  * 仲間をパーティからボックスへ移動する(トレーナー本体は対象外)
- * @param {object} fighter - party配列内の要素
- * @returns {boolean} 成功したらtrue
+ * @param fighter - party配列内の要素
+ * @returns 成功したらtrue
  */
-function moveToBox(fighter) {
+function moveToBox(fighter: Fighter): boolean {
   const idx = party.indexOf(fighter);
   if (idx === -1 || fighter.isTrainer) return false;
 
@@ -190,10 +271,10 @@ function moveToBox(fighter) {
 
 /**
  * 仲間をボックスからパーティへ呼び出す
- * @param {object} fighter - box配列内の要素
- * @returns {boolean} 成功したらtrue(パーティが上限のときはfalse)
+ * @param fighter - box配列内の要素
+ * @returns 成功したらtrue(パーティが上限のときはfalse)
  */
-function moveToParty(fighter) {
+function moveToParty(fighter: Fighter): boolean {
   if (party.length >= MAX_PARTY) return false;
   const idx = box.indexOf(fighter);
   if (idx === -1) return false;
@@ -215,11 +296,11 @@ function moveToParty(fighter) {
  * フィールドでプレイヤーの後ろを追従する仲間の3Dモデルリスト
  * party と同じ順番で対応している
  */
-const fieldPartyModels = [];
+const fieldPartyModels: any[] = [];
 
 /** トレーナー + パーティ全員をまとめて返す */
-function getAllFighters() {
-  const fighters = [TRAINER, ...party];
+function getAllFighters(): Fighter[] {
+  const fighters: Fighter[] = [TRAINER, ...party];
   if (typeof takeoGuestActive !== 'undefined' && takeoGuestActive && takeoFighter) {
     fighters.push(takeoFighter);
   }
@@ -234,7 +315,7 @@ function getAllFighters() {
  * タケオのようなゲストNPCは、本人が生きているだけでは全滅を防げないようにするため、
  * getAllFighters()とは別に用意している。
  */
-function getPlayerFighters() {
+function getPlayerFighters(): Fighter[] {
   return [TRAINER, ...party];
 }
 
@@ -244,7 +325,7 @@ function getPlayerFighters() {
  * 経験値を得ても、キャラ1人につき1枚のカードにまとめて表示するための下準備。
  * actuallyStartBattle() でバトル開始のたびにリセットする。
  */
-let levelUpResultsQueue = [];
+let levelUpResultsQueue: LevelUpResult[] = [];
 
 /**
  * 捕獲で「はじめて捕まえた」種族が出たときの図鑑新規登録演出キュー (2026/08/06 追加)。
@@ -253,11 +334,11 @@ let levelUpResultsQueue = [];
  * いったんここに溜めておき、バトル終了シーケンスで「図鑑登録→レベルアップ」の
  * 順に1つずつ出すようにする (showPostBattlePopups 参照)。
  */
-let pendingDexNewRegistrations = [];
+let pendingDexNewRegistrations: any[] = [];
 
 
 /** 経験値獲得とレベルアップ処理 */
-function gainExp(fighter, amount) {
+function gainExp(fighter: Fighter, amount: number): void {
   if (!fighter.level || fighter.level >= MAX_LEVEL) return;
   // 食中毒システム (2026/08/01 追加): 発動中のステージはコイン・経験値が減る
   if (typeof window.foodPoisonRewardMult === 'number') amount = Math.round(amount * window.foodPoisonRewardMult);
@@ -368,7 +449,7 @@ function gainExp(fighter, amount) {
  * 仲間の進化情報を取得する (2026/08/17 追加)。
  * パーティ画面やステータス画面で「あと何Lvで進化するか」を表示するのに使用。
  */
-function getEvolutionInfo(fighter) {
+function getEvolutionInfo(fighter: Fighter | null | undefined): EvolutionInfo | null {
   if (!fighter || fighter.isTrainer || fighter.isTakeoAlly || fighter.isSweetPotatoAlly) return null;
   const rawName = fighter.typeRef?.name || fighter.name;
   if (typeof EVOLUTION_ALLOWED_NAMES === 'undefined' || !EVOLUTION_ALLOWED_NAMES.has(rawName)) return null;
@@ -414,8 +495,8 @@ const _iconCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
  * @param {function} buildModelFn - 呼ぶと THREE.Group 等のモデルを返す関数
  * @returns {string} dataURL
  */
-const _portraitIconCache = {};
-function getPortraitIconUrl(cacheKey, buildModelFn) {
+const _portraitIconCache: Record<string, string> = {};
+function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null | undefined): string | null {
   if (_portraitIconCache[cacheKey]) return _portraitIconCache[cacheKey];
   if (typeof buildModelFn !== 'function') return null;
 
@@ -452,15 +533,15 @@ window.getPortraitIconUrl = getPortraitIconUrl;
 
 /**
  * fighter (TRAINER または party の要素) の顔アイコン画像(dataURL)を返す。
- * @param {object} fighter
- * @returns {string} dataURL
+ * @param fighter
+ * @returns dataURL
  */
-function getFighterIconUrl(fighter) {
+function getFighterIconUrl(fighter: Fighter): string {
   if (fighter._iconUrl) return fighter._iconUrl;
 
   const model = fighter.isTrainer
     ? buildTrainerModel({ clothed: !!fighter.equips['服'] })
-    : (fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef.build({ ally: true }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
 
@@ -495,11 +576,14 @@ function getFighterIconUrl(fighter) {
  * ENEMY_TYPESの要素(type)から直接アイコン画像(dataURL)を作る。図鑑用。
  * getFighterIconUrl()はfighterインスタンス(捕獲後のステータス持ち)が必要だが、
  * 図鑑は「まだ捕まえていない種族」も表示するため、typeだけから作れるようにする。
- * @param {object} type - ENEMY_TYPESの要素
- * @param {boolean} evolved - 進化後の見た目を使うか
- * @returns {string} dataURL
+ * @param type - ENEMY_TYPESの要素
+ * @param evolved - 進化後の見た目を使うか
+ * @returns dataURL
  */
-function getMonsterTypeIconUrl(type, evolved = false) {
+function getMonsterTypeIconUrl(
+  type: { build: (opts?: { ally?: boolean }) => any; evolvedBuild?: ((opts?: { ally?: boolean }) => any) | null; [key: string]: any },
+  evolved: boolean = false
+): string {
   const cacheKey = evolved ? '_dexIconUrlEvolved' : '_dexIconUrl';
   if (type[cacheKey]) return type[cacheKey];
 
@@ -534,9 +618,9 @@ function getMonsterTypeIconUrl(type, evolved = false) {
 /* ---------------------------------------------------------
    パーティパネル UI 更新
 --------------------------------------------------------- */
-function updatePartyPanel() {
-  document.getElementById('party-count').textContent = party.length;
-  const list = document.getElementById('party-list');
+function updatePartyPanel(): void {
+  document.getElementById('party-count')!.textContent = String(party.length);
+  const list = document.getElementById('party-list')!;
   const rows = getAllFighters().map(p => {
     const elemBadge = p.element ? `<span style="background:${ELEMENT_COLORS[p.element]}; color:#fff; font-size:9px; padding:1px 3px; border:1.5px solid var(--ink); margin-left:4px; font-weight:800; border-radius:2px;">${ELEMENT_NAMES[p.element]}</span>` : '';
     const lvText = p.level ? `Lv.${p.level}` : '';
@@ -570,7 +654,7 @@ function updatePartyPanel() {
  * 新しい仲間のフィールド追従モデルを生成してシーンに追加する
  * @param {object} type - ENEMY_TYPES の要素 (または { build, color } を持つオブジェクト)
  */
-function addFieldFollower(type) {
+function addFieldFollower(type: FighterTypeRef): void {
   const m         = type.build({ ally: true });
   const behindDist = FOLLOW_GAP * (fieldPartyModels.length + 1);
   const angle      = player.rotation.y;
@@ -588,7 +672,7 @@ function addFieldFollower(type) {
  * 仲間がしんかしたときに、フィールド追従モデルを進化後の見た目に差し替える
  * @param {object} fighter - party 配列内のしんかした仲間
  */
-function refreshFieldFollowerModel(fighter) {
+function refreshFieldFollowerModel(fighter: Fighter): void {
   const idx = party.indexOf(fighter);
   if (idx === -1) return;
   const oldModel = fieldPartyModels[idx];
@@ -614,7 +698,7 @@ function refreshFieldFollowerModel(fighter) {
 /* ---------------------------------------------------------
    フィールド追従アニメーション (毎フレーム呼び出す)
 --------------------------------------------------------- */
-function updateFieldFollowers(dt) {
+function updateFieldFollowers(dt: number): void {
   let leaderPos = player.position;
   for (const model of fieldPartyModels) {
     const dx   = leaderPos.x - model.position.x;
@@ -635,7 +719,7 @@ function updateFieldFollowers(dt) {
 /* ---------------------------------------------------------
    パーティ全回復 (島に帰還時)
 --------------------------------------------------------- */
-function healPartyFully() {
+function healPartyFully(): boolean {
   const fighters  = getAllFighters();
   const needsHeal = fighters.some(f => f.hp < f.maxHp || (typeof f.mp === 'number' && f.mp < f.maxMp));
   fighters.forEach(f => {
@@ -652,13 +736,18 @@ function healPartyFully() {
 --------------------------------------------------------- */
 // 2026/08/02 拡張: 「食べる」ガチャ演出用に、色付きHTML表示と「溜め」中の見た目(pulse)に対応。
 // 第2引数は省略可能なので、既存の呼び出し元(プレーンテキストのみ)は今まで通り動く。
-function showToast(msg, opts = {}) {
-  const t = document.getElementById('toast');
+interface ToastOptions {
+  suspense?: boolean;
+  duration?: number;
+}
+
+function showToast(msg: string, opts: ToastOptions = {}): void {
+  const t = document.getElementById('toast')!;
   t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
   t.style.opacity = '1';
   t.classList.toggle('suspense', !!opts.suspense);
-  clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => {
+  clearTimeout((showToast as any)._timer);
+  (showToast as any)._timer = setTimeout(() => {
     t.style.opacity = '0';
     t.classList.remove('suspense');
   }, opts.duration || 2200);
@@ -667,20 +756,20 @@ function showToast(msg, opts = {}) {
 /* ---------------------------------------------------------
    装備の装着・解除処理
 --------------------------------------------------------- */
-function canUseEquipment(fighter) {
-  return !!fighter && (fighter.isTrainer || (fighter.isTakeoAlly && !fighter.isGuestNPC) || fighter.typeRef?.name === 'タケオ');
+function canUseEquipment(fighter: Fighter | null | undefined): boolean {
+  return !!fighter && !!(fighter.isTrainer || (fighter.isTakeoAlly && !fighter.isGuestNPC) || fighter.typeRef?.name === 'タケオ');
 }
 window.canUseEquipment = canUseEquipment;
 
-function normalizeEquipmentOwners() {
+function normalizeEquipmentOwners(): void {
   if (typeof playerEquipInventory === 'undefined') return;
-  const fighters = [typeof TRAINER !== 'undefined' ? TRAINER : null]
+  const fighters: Fighter[] = ([typeof TRAINER !== 'undefined' ? TRAINER : null] as (Fighter | null)[])
     .concat(typeof party !== 'undefined' ? party : [], typeof box !== 'undefined' ? box : [])
-    .filter(Boolean);
+    .filter((f): f is Fighter => !!f);
   fighters.forEach(fighter => {
     if (canUseEquipment(fighter)) return;
     fighter.equips = fighter.equips || { 頭: null, 服: null, 足: null };
-    ['頭', '服', '足'].forEach(part => {
+    (['頭', '服', '足'] as EquipPartKey[]).forEach(part => {
       const item = fighter.equips[part];
       if (!item) return;
       fighter.maxHp = Math.max(1, fighter.maxHp - (item.hpBonus || 0));
@@ -695,7 +784,7 @@ function normalizeEquipmentOwners() {
 }
 window.normalizeEquipmentOwners = normalizeEquipmentOwners;
 
-function equipItem(fighter, item) {
+function equipItem(fighter: Fighter, item: EquipItemLike | null | undefined): boolean {
   if (!canUseEquipment(fighter)) return false;
   if (!item) return false;
   fighter.equips = fighter.equips || { 頭: null, 服: null, 足: null };
@@ -720,17 +809,17 @@ function equipItem(fighter, item) {
   }
 
   updatePartyPanel();
-  if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
+  if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay')!.style.display === 'flex') {
     updateAllyHpList();
   }
   return true;
 }
 
-function unequipItem(fighter, part) {
+function unequipItem(fighter: Fighter, part: EquipPartKey): boolean {
   if (!canUseEquipment(fighter)) return false;
   fighter.equips = fighter.equips || { 頭: null, 服: null, 足: null };
   const item = fighter.equips[part];
-  if (!item) return;
+  if (!item) return false;
   
   fighter.maxHp = Math.max(1, fighter.maxHp - item.hpBonus);
   fighter.atk = Math.max(1, fighter.atk - item.atkBonus);
@@ -747,7 +836,7 @@ function unequipItem(fighter, part) {
   }
 
   updatePartyPanel();
-  if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
+  if (typeof updateAllyHpList === 'function' && document.getElementById('battle-overlay')!.style.display === 'flex') {
     updateAllyHpList();
   }
   return true;
@@ -758,12 +847,12 @@ function unequipItem(fighter, part) {
  * 装備可能な主人公・タケオについて、各部位(頭/服/足)ごとに
  * 持っている中で一番強い(HP+ATKボーナス合計が高い)未装備のそうびを付ける。
  * すでに何か装備していても、より強いものがあれば付け替える。
- * @returns {number} 実際に装着(付け替え含む)した回数
+ * @returns 実際に装着(付け替え含む)した回数
  */
-function autoEquipAll() {
+function autoEquipAll(): number {
   if (typeof playerEquipInventory === 'undefined') return 0;
-  const score = it => (it.hpBonus || 0) + (it.atkBonus || 0);
-  const parts = ['頭', '服', '足'];
+  const score = (it: EquipItemLike) => (it.hpBonus || 0) + (it.atkBonus || 0);
+  const parts: EquipPartKey[] = ['頭', '服', '足'];
   const fighters = getAllFighters().filter(canUseEquipment);
   let changedCount = 0;
 
@@ -774,9 +863,9 @@ function autoEquipAll() {
       const currentScore = current ? score(current) : -1;
 
       // まだ誰にも装備されていない、この部位のそうびの中で一番強いものを探す
-      const best = playerEquipInventory
-        .filter(it => it.part === part && !it.equippedTo)
-        .sort((a, b) => score(b) - score(a))[0];
+      const best: EquipItemLike | undefined = (playerEquipInventory as EquipItemLike[])
+        .filter((it: EquipItemLike) => it.part === part && !it.equippedTo)
+        .sort((a: EquipItemLike, b: EquipItemLike) => score(b) - score(a))[0];
 
       if (best && score(best) > currentScore) {
         equipItem(fighter, best); // 内部で現在の装備は自動的に外れる

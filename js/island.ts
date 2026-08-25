@@ -17,9 +17,9 @@ var exStageState = (typeof EX_STAGES !== 'undefined')
   ? EX_STAGES.map(() => ({ unlocked: false, cleared: false }))
   : [];
 
-function updateCurrencyUI() {
-  document.getElementById('diamond-count').textContent = diamonds;
-  document.getElementById('coin-count').textContent    = coins;
+function updateCurrencyUI(): void {
+  document.getElementById('diamond-count')!.textContent = String(diamonds);
+  document.getElementById('coin-count')!.textContent    = String(coins);
   if (typeof updateFishUI === 'function') updateFishUI();
 }
 
@@ -519,19 +519,19 @@ let takeoRecruited = false;
 window.fishCount = fishCount; // (デバッグ確認用。実体はlet変数を直接参照する)
 window.fishFoodCount = fishFoodCount;
 
-function updateFishUI() {
+function updateFishUI(): void {
   const food = Math.max(0, Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0));
   const total = Math.max(0, Number(typeof fishCount !== 'undefined' ? fishCount : 0));
   ['fish-food-count', 'fish-food-count-inventory'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.textContent = food;
+    if (el) el.textContent = String(food);
   });
   const confirmEl = document.getElementById('fish-food-count-confirm');
-  if (confirmEl) confirmEl.textContent = food;
+  if (confirmEl) confirmEl.textContent = String(food);
   const ringStatusEl = document.getElementById('fishing-ring-status');
   if (ringStatusEl) ringStatusEl.textContent = `🐟 食べられる魚: ${food}　🎣 えさ: ${Math.max(0, Number(baitCount || 0))}こ`;
   const totalEl = document.getElementById('fish-catch-total');
-  if (totalEl) totalEl.textContent = total;
+  if (totalEl) totalEl.textContent = String(total);
   const baitEl = document.getElementById('fishing-bait-status');
   if (baitEl) baitEl.textContent = `えさ ${Math.max(0, Number(baitCount || 0))}こ`;
   const rodEl = document.getElementById('fishing-rod-status');
@@ -1678,7 +1678,7 @@ let stageSelectOpen = false;
 const stageSelectScreenEl = document.getElementById('stage-select-screen');
 const stageSelectGridEl   = document.getElementById('stage-select-grid');
 const stageDetailBarEl    = document.getElementById('stage-detail-bar');
-const btnDepart           = document.getElementById('btn-depart');
+const btnDepart           = document.getElementById('btn-depart') as HTMLButtonElement;
 const btnStageSelectExit  = document.getElementById('btn-stage-select-exit');
 let selectedStage = null;
 
@@ -1733,9 +1733,9 @@ function selectStage(st, tileEl) {
 
   // ボスサムネ: そのステージのボスを、既存の3Dモデル→アイコン画像パイプラインで
   // 撮影したものをそのまま使う。取得できない(未解放/ボス無し)場合は絵文字アイコンにフォールバック
-  const bossImgEl  = document.getElementById('stage-detail-boss-img');
-  const fallbackEl = document.getElementById('stage-detail-icon-fallback');
-  const bossWrapEl = document.getElementById('stage-detail-boss-wrap');
+  const bossImgEl  = document.getElementById('stage-detail-boss-img') as HTMLImageElement;
+  const fallbackEl = document.getElementById('stage-detail-icon-fallback')!;
+  const bossWrapEl = document.getElementById('stage-detail-boss-wrap')!;
   fallbackEl.textContent = st.unlocked ? st.letter : '🔒';
   fallbackEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
   bossWrapEl.style.background = bgImage
@@ -1746,7 +1746,9 @@ function selectStage(st, tileEl) {
   if (st.unlocked && typeof getStageIconMonsterType === 'function') {
     const bossType = getStageIconMonsterType(st.no);
     if (bossType && typeof getMonsterTypeIconUrl === 'function') {
-      try { bossIconUrl = getMonsterTypeIconUrl(bossType); } catch (e) { bossIconUrl = null; }
+      // bossType(EnemyTypeLike)は models-enemy-types.ts が型付けフェーズ対象外のため
+      // buildの有無を静的に保証できない。実体は必ずbuildを持つENEMY_TYPESの要素。
+      try { bossIconUrl = getMonsterTypeIconUrl(bossType as any); } catch (e) { bossIconUrl = null; }
     }
   }
   if (bossIconUrl) {
@@ -1909,7 +1911,7 @@ let exStageSelectOpen = false;
 const exStageSelectScreenEl = document.getElementById('ex-stage-select-screen');
 const exStageSelectGridEl   = document.getElementById('ex-stage-select-grid');
 const exStageDetailBarEl    = document.getElementById('ex-stage-detail-bar');
-const btnExStageAction      = document.getElementById('btn-ex-stage-action');
+const btnExStageAction      = document.getElementById('btn-ex-stage-action') as HTMLButtonElement;
 const btnExStageSelectExit  = document.getElementById('btn-ex-stage-select-exit');
 const btnOpenExStageSelect  = document.getElementById('btn-open-ex-stage-select');
 let selectedExIdx = null;
@@ -1992,9 +1994,9 @@ if (btnExStageAction) {
   });
 }
 
-function updateExStageSelectProofUI() {
+function updateExStageSelectProofUI(): void {
   const el = document.getElementById('ex-stage-select-proof-count');
-  if (el) el.textContent = (typeof stageProofs !== 'undefined') ? stageProofs : 0;
+  if (el) el.textContent = String((typeof stageProofs !== 'undefined') ? stageProofs : 0);
 }
 
 /**
@@ -2199,7 +2201,7 @@ function createEquipItem(rarity) {
   // メニュー外をタップ/クリックしたら閉じる
   document.addEventListener('click', (e) => {
     if (!panel.classList.contains('open')) return;
-    if (e.target === toggleBtn || panel.contains(e.target)) return;
+    if (e.target === toggleBtn || panel.contains(e.target as Node)) return;
     closeMenu();
   });
 })();
@@ -2394,7 +2396,7 @@ function renderItemShopList() {
 
   if (itemShopTab === 'sell') {
     itemShopListEl.querySelectorAll('.btn-sell-equip').forEach(btn => {
-      btn.addEventListener('click', () => sellEquipItem(btn.dataset.equipId));
+      btn.addEventListener('click', () => sellEquipItem((btn as HTMLElement).dataset.equipId));
     });
     return;
   }
@@ -2555,7 +2557,7 @@ function openShopQuiz() {
 
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const chosen = quiz.options[Number(btn.dataset.idx)];
+      const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       resultEl.style.display = 'block';
       closeBtn.style.display = 'inline-block';
@@ -2755,7 +2757,7 @@ function openItemShop() {
  * @param {function|null} buildModelFn - NPCモデルを作る関数
  */
 function setShopNpcPortrait(imgId, cacheKey, buildModelFn) {
-  const imgEl = document.getElementById(imgId);
+  const imgEl = document.getElementById(imgId) as HTMLImageElement | null;
   if (!imgEl || typeof getPortraitIconUrl !== 'function' || !buildModelFn) return;
   try {
     const url = getPortraitIconUrl(cacheKey, buildModelFn);
@@ -3249,7 +3251,7 @@ function renderFusionShopList() {
 
   fusionShopListEl.querySelectorAll('.fusion-cell').forEach(cell => {
     cell.addEventListener('click', () => {
-      const idx = Number(cell.dataset.idx);
+      const idx = Number((cell as HTMLElement).dataset.idx);
       const fighter = fusionCandidates[idx];
       if (!fighter) return;
       if (fighter === fusionSelectedA) {
@@ -3345,7 +3347,8 @@ function executeFusion() {
 
   const type = pickFusionResultType();
   const captureBaseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : type.baseHp;
-  const fused = {
+  const fusedRarity = rarity as Rarity;
+  const fused: Fighter = {
     name:    type.name,
     color:   type.color,
     hp:      Math.round(captureBaseHp * 0.8),
@@ -3353,9 +3356,10 @@ function executeFusion() {
     atk:     Math.round(4 + captureBaseHp / 10),
     typeRef: type,
     element: type.element,
-    level:   calcCaptureLevel(rarity, false, (typeof currentStageNo !== 'undefined' ? currentStageNo : 1)),
+    level:   calcCaptureLevel(fusedRarity, false, (typeof currentStageNo !== 'undefined' ? currentStageNo : 1)),
     exp:     0,
-    rarity,
+    rarity:  fusedRarity,
+    equips:  { 頭: null, 服: null, 足: null },
     mp:      (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
     maxMp:   (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
   };
@@ -3386,9 +3390,9 @@ function executeFusion() {
   // 2026/08/14 追加: 「A+Bが鍋でまざる→バーストで一瞬フラッシュ→レア度で色分けされた結果発表」の
   // 豪華な演出を挟む。モーダル要素が無い場合は、演出をスキップして即座に結果を確定する。
   if (typeof showFusionRevealAnimation === 'function' && document.getElementById('fusion-reveal-modal')) {
-    showFusionRevealAnimation(fighterA, fighterB, fused, rarity, placedIn, isFirstFusionCatch, type);
+    showFusionRevealAnimation(fighterA, fighterB, fused, fusedRarity, placedIn, isFirstFusionCatch, type);
   } else {
-    finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type);
+    finalizeFusionResult(fused, fusedRarity, placedIn, isFirstFusionCatch, type);
   }
 }
 
@@ -3405,19 +3409,23 @@ const FUSION_RARITY_GLOW = {
  * 合成の「混ぜ合わせ→バースト→結果発表」演出を再生する。
  * (2026/08/14 追加) 演出が終わって「とじる」が押されたら finalizeFusionResult() を呼ぶ。
  */
-function showFusionRevealAnimation(fighterA, fighterB, fused, rarity, placedIn, isFirstFusionCatch, type) {
+function showFusionRevealAnimation(
+  fighterA: Fighter, fighterB: Fighter, fused: Fighter, rarity: Rarity,
+  placedIn: string, isFirstFusionCatch: boolean, type: any
+): void {
   const modal       = document.getElementById('fusion-reveal-modal');
-  const iconA        = document.getElementById('fusion-reveal-icon-a');
-  const iconB        = document.getElementById('fusion-reveal-icon-b');
+  const iconA        = document.getElementById('fusion-reveal-icon-a') as HTMLImageElement | null;
+  const iconB        = document.getElementById('fusion-reveal-icon-b') as HTMLImageElement | null;
   const mixStage     = document.getElementById('fusion-reveal-mix-stage');
   const suspenseText = document.getElementById('fusion-reveal-suspense-text');
   const burst        = document.getElementById('fusion-reveal-burst');
   const resultBox    = document.getElementById('fusion-reveal-result-box');
-  const resultIcon   = document.getElementById('fusion-reveal-result-icon');
+  const resultIcon   = document.getElementById('fusion-reveal-result-icon') as HTMLImageElement | null;
   const resultName   = document.getElementById('fusion-reveal-result-name');
   const resultStars  = document.getElementById('fusion-reveal-result-stars');
   const resultNote   = document.getElementById('fusion-reveal-result-note');
-  const closeBtn     = document.getElementById('btn-fusion-reveal-close');
+  const closeBtn     = document.getElementById('btn-fusion-reveal-close') as
+    (HTMLElement & { _fusionRevealBound?: boolean; _onFusionRevealClose?: () => void }) | null;
   if (!modal) { finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type); return; }
 
   // 毎回アニメーションを最初から再生させるため、いったんクラスを外して状態をリセットする
@@ -3441,11 +3449,11 @@ function showFusionRevealAnimation(fighterA, fighterB, fused, rarity, placedIn, 
   modal.classList.add('show');
   if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
 
-  clearTimeout(showFusionRevealAnimation._burstTimer);
-  clearTimeout(showFusionRevealAnimation._revealTimer);
+  clearTimeout((showFusionRevealAnimation as any)._burstTimer);
+  clearTimeout((showFusionRevealAnimation as any)._revealTimer);
 
   // ① まぜまぜアニメーションが終わったタイミングでバーストフラッシュ
-  showFusionRevealAnimation._burstTimer = setTimeout(() => {
+  (showFusionRevealAnimation as any)._burstTimer = setTimeout(() => {
     if (mixStage) mixStage.style.display = 'none';
     if (suspenseText) suspenseText.style.display = 'none';
     if (burst) {
@@ -3455,7 +3463,7 @@ function showFusionRevealAnimation(fighterA, fighterB, fused, rarity, placedIn, 
   }, 1050);
 
   // ② バーストの少し後に結果発表(レア度で光彩色を変え、星は1つずつポップイン)
-  showFusionRevealAnimation._revealTimer = setTimeout(() => {
+  (showFusionRevealAnimation as any)._revealTimer = setTimeout(() => {
     if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
     const glow = FUSION_RARITY_GLOW[rarity] || FUSION_RARITY_GLOW[1];
     if (resultBox) resultBox.style.setProperty('--fusion-glow-color', glow);
@@ -3501,7 +3509,9 @@ function showFusionRevealAnimation(fighterA, fighterB, fused, rarity, placedIn, 
 }
 
 /** 演出モーダルを閉じたあとの後処理(トースト・図鑑新規登録・セーブ)をまとめる (2026/08/14 追加) */
-function finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type) {
+function finalizeFusionResult(
+  fused: Fighter, rarity: Rarity, placedIn: string, isFirstFusionCatch: boolean, type: any
+): void {
   const starsFilled = '★'.repeat(rarity) + '☆'.repeat(5 - rarity);
   const resultEl = document.getElementById('fusion-shop-result');
   if (resultEl) {
@@ -3607,8 +3617,8 @@ async function executeEquipGachaPull(isPremium) {
   updateCurrencyUI();
 
   // 連打で多重に演出が走らないよう、タメ〜結果表示の間はボタンを封じる
-  const pullBtn  = document.getElementById('btn-gacha-pull');
-  const closeBtn = document.getElementById('btn-gacha-close');
+  const pullBtn  = document.getElementById('btn-gacha-pull') as HTMLButtonElement | null;
+  const closeBtn = document.getElementById('btn-gacha-close') as HTMLButtonElement | null;
   if (pullBtn)  pullBtn.disabled  = true;
   if (closeBtn) closeBtn.disabled = true;
 
@@ -3658,7 +3668,7 @@ async function executeEquipGachaPull(isPremium) {
 const partyModal = document.getElementById('party-modal');
 let explorationPartyLocked = false;
 
-function renderPartyRoster(options = {}) {
+function renderPartyRoster(options: { locked?: boolean } = {}): void {
   explorationPartyLocked = !!options.locked;
   // 2026/08/03 修正: 自動そうびボタンは装備変更画面(openEquipManager)でだけ表示したいので、
   // 一覧画面に戻ってきたタイミングでは隠す
@@ -3818,6 +3828,13 @@ window.openStatusView = function(fighterIdx) {
     : `<div style="margin-top:8px; padding:6px 8px; background:#eff6ff; border:1px solid #60a5fa; font-size:11px; font-weight:800; color:#1d4ed8;">【進化】 しんか: Lv.${evoInfo.levelReq}で『${evoInfo.evolvedName}』にしんか！（あと${evoInfo.remainLv}Lv）</div>`
   ) : '';
 
+  // 2026/08/25 修正: この画面はスイートポテトのゲスト参戦フォームのプロフィール
+  // (役割・専用技など)も表示する設計だったが、declaration自体が抜けており
+  // 常に ReferenceError になっていたバグを修正(図鑑側のrenderDexGridと同じ取得方法に揃えた)。
+  const allyProfile = (typeof ALLY_DEX_PROFILES !== 'undefined' && fighter.isSweetPotatoAlly)
+    ? ALLY_DEX_PROFILES['スイートポテト']
+    : null;
+
   el.innerHTML = `
     <div style="text-align:left;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
@@ -3898,7 +3915,7 @@ window.openEquipManager = function(fighterIdx) {
   `;
 };
 
-window.actionUnequip = function(fighterIdx, part) {
+window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
   const fighter = getAllFighters()[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
     showToast('そうびできるのは 主人公と タケオだけだよ');
@@ -3908,7 +3925,7 @@ window.actionUnequip = function(fighterIdx, part) {
   openEquipManager(fighterIdx);
 };
 
-window.showEquipOptions = function(fighterIdx, part) {
+window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void {
   // アイテムを1つ選ぶだけの画面なので、自動そうびボタンはここでは隠す (2026/08/03 追加)
   const autoEquipBtnEl = document.getElementById('btn-auto-equip');
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
@@ -3926,7 +3943,10 @@ window.showEquipOptions = function(fighterIdx, part) {
   
   const optionsHtml = options.length > 0 
     ? options.map(item => {
-        const previewFighter = { ...fighter, _iconUrl: null, equips: { ...(fighter.equips || {}), [part]: item } };
+        const previewFighter: Fighter = {
+          ...fighter, _iconUrl: null,
+          equips: { ...(fighter.equips || {}), [part]: item } as FighterEquipSlots,
+        };
         const afterPreview = getFighterIconUrl(previewFighter);
         return `
         <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed var(--ink); padding:8px 0;">
@@ -4187,7 +4207,7 @@ function renderDexDetailContent(type, idx, showEvolved) {
  * onClose を渡すと、閉じるボタンを押したタイミングで呼び出す
  * (2026/08/06 追加: レベルアップ演出との表示順を制御するため)。
  */
-function showDexNewRegistration(type, onClose) {
+function showDexNewRegistration(type: any, onClose?: (() => void) | null): void {
   const iconUrl = getMonsterTypeIconUrl(type, false);
   const elemColor = ELEMENT_COLORS[type.element] || '#888';
   const elemName  = ELEMENT_NAMES[type.element] || '';
@@ -4196,7 +4216,7 @@ function showDexNewRegistration(type, onClose) {
     : null;
   const gapCatch = DEX_GAP_CATCHPHRASES[type.name];
 
-  document.getElementById('dex-new-registration-icon').src = iconUrl;
+  (document.getElementById('dex-new-registration-icon') as HTMLImageElement).src = iconUrl;
   document.getElementById('dex-new-registration-name').textContent = type.name;
   document.getElementById('dex-new-registration-element').innerHTML = type.element
     ? `<span style="background:${elemColor}; color:#fff; padding:2px 8px; border:1.5px solid var(--ink); border-radius:10px;">${elemName}属性</span>`
@@ -4207,7 +4227,8 @@ function showDexNewRegistration(type, onClose) {
   `;
   if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
 
-  const el = document.getElementById('dex-new-registration');
+  const el = document.getElementById('dex-new-registration') as
+    HTMLElement & { _pendingOnClose?: (() => void) | null };
   el.style.display = 'flex';
   el._pendingOnClose = (typeof onClose === 'function') ? onClose : null;
 }
@@ -4304,7 +4325,8 @@ if (dexDetailBackBtn) {
 const dexNewRegCloseBtn = document.getElementById('btn-dex-new-registration-close');
 if (dexNewRegCloseBtn) {
   dexNewRegCloseBtn.addEventListener('click', () => {
-    const el = document.getElementById('dex-new-registration');
+    const el = document.getElementById('dex-new-registration') as
+      HTMLElement & { _pendingOnClose?: (() => void) | null };
     el.style.display = 'none';
     const cb = el._pendingOnClose;
     el._pendingOnClose = null;
@@ -4417,7 +4439,7 @@ function openShrineQuiz(questionIdx) {
 
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const chosen = quiz.options[Number(btn.dataset.idx)];
+      const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       resultEl.style.display = 'block';
       nextBtn.style.display = 'inline-block';

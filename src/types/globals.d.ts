@@ -19,24 +19,18 @@ declare global {
   var THREE: any;
 
   // Core game state.
-  var party: any[];
-  var box: any[];
+  // NOTE (2026/08/24): party / box / TRAINER / takeoFighter / sweetPotatoFighter /
+  // takeoGuestActive / sweetPotatoGuestActive / fieldPartyModels は party.ts で
+  // 実型定義済みのため削除。
   var player: any;
-  var playerEquipInventory: any;
-  var TRAINER: any;
-  var takeoFighter: any;
-  var sweetPotatoFighter: any;
-  var takeoGuestActive: boolean;
-  var sweetPotatoGuestActive: boolean;
-  var takeoRecruited: boolean;
-  var takeoAffinity: number;
-  var stamina: number;
-  var fishCount: number;
-  var fishFoodCount: number;
-  var baitCount: number;
-  var fishingRodTier: number;
   var coins: number;
   var diamonds: number;
+  // NOTE (2026/08/24): playerEquipInventory / takeoRecruited / takeoAffinity /
+  // stamina / lastStaminaTick / fishCount / fishFoodCount / baitCount /
+  // fishingRodTier / dailyQuizCount / dailyQuizResetAt / updateCurrencyUI /
+  // updateFishUI / updateStaminaUI / regenStamina / consumeStamina /
+  // renderPartyRoster / renderBoxRoster / updateInventoryUI は island.ts で
+  // 実型定義済みのため削除。
 
   // Scene and battle state.
   var scene: any;
@@ -64,13 +58,12 @@ declare global {
   var showDialogue: LegacyFn;
   var showDialogueOnce: LegacyFn;
   var scopedStoryTimeout: LegacyFn;
-  var showToast: LegacyFn;
+  // NOTE (2026/08/24): showToast は party.ts で実型定義済みのため削除。
   // FRESHNESS_TABLE / FRESHNESS_STATUS / tickFreshness系 / SFX は
   // config.ts・audio.ts・freshness.ts で実型定義済み(下記NOTE参照)。
   // getStomachDepletedHelpMessage / requestEatFish / requestEatFromBox / updateMealCountBadge
   // は stomach.ts で実型定義済み(下記NOTEも参照)。
-  var regenStamina: LegacyFn;
-  var consumeStamina: LegacyFn;
+  // regenStamina / consumeStamina は island.ts で実型定義済みのため削除。
 
   // Shared configuration and data tables.
   // NOTE (2026/08/24): config.ts / audio.ts / freshness.ts の項目
@@ -116,7 +109,8 @@ declare global {
   var updateStageInteractables: LegacyFn;
 
   // Cross-file party, model, UI, and battle functions.
-  var addFieldFollower: LegacyFn;
+  // NOTE (2026/08/24): addFieldFollower / updateFieldFollowers / updatePartyPanel /
+  // normalizeEquipmentOwners は party.ts で実型定義済みのため削除。
   var addAuraRing: LegacyFn;
   var addOutline: LegacyFn;
   var attachEquipmentVisuals: LegacyFn;
@@ -125,17 +119,25 @@ declare global {
   var buildTakeoNPC: LegacyFn;
   var buildSweetPotatoNPC: LegacyFn;
   var buildSquidMerchantNPC: LegacyFn;
+  var buildFusionMerchantNPC: LegacyFn;
   var rebuildTrainerVisual: LegacyFn;
   var updateWalkAnimation: LegacyFn;
-  var updateFieldFollowers: LegacyFn;
-  var updatePartyPanel: LegacyFn;
-  var updateInventoryUI: LegacyFn;
-  var updateCurrencyUI: LegacyFn;
-  var updateFishUI: LegacyFn;
-  var updateStaminaUI: LegacyFn;
+  var log: LegacyFn;
+  var updateAllyHpList: LegacyFn;
+  var triggerScreenFlashGlobal: LegacyFn;
   // updateMealCountBadge は stomach.ts で実型定義済み。
-  var renderPartyRoster: LegacyFn;
-  var renderBoxRoster: LegacyFn;
+  // updateInventoryUI / updateCurrencyUI / updateFishUI / updateStaminaUI /
+  // renderPartyRoster / renderBoxRoster は island.ts で実型定義済みのため削除。
+  // models-scenery.ts の島の建物・小物ビルダー群 (island.ts から参照)
+  var buildIslandFountain: LegacyFn;
+  var buildShopBuilding: LegacyFn;
+  var buildHouseBuilding: LegacyFn;
+  var buildDiamondShopBuilding: LegacyFn;
+  var buildLamppost: LegacyFn;
+  var buildBench: LegacyFn;
+  var buildPalmTree: LegacyFn;
+  var buildPortDock: LegacyFn;
+  var buildFishingDock: LegacyFn;
   var startBattle: LegacyFn;
   var actuallyStartBattle: LegacyFn;
   var resolveRound: LegacyFn;
@@ -177,10 +179,8 @@ declare global {
   // save.ts で参照するグローバル変数 (2026/08/24 フェーズ2 save.ts 型付けに伴い追加)
   var stageProofs: number;
   var storyItems: Set<string>;
-  var lastStaminaTick: number;
-  var fieldPartyModels: any[];
+  // lastStaminaTick は island.ts で実型定義済みのため削除。
   var OFFLINE_DECAY_CAP_MS: number;
-  var normalizeEquipmentOwners: LegacyFn;
   // exStageState: EX_STAGESのmap結果。EX_STAGES自体は config.ts で定義済み。
   var exStageState: { unlocked: boolean; cleared: boolean }[];
   // consumables は battle-commands.ts で定義。battle-commands.ts が tsconfig include に
@@ -191,6 +191,58 @@ declare global {
   // NOTE: isFreshnessTarget は freshness.ts で実型定義済みのため削除。
   // NOTE: updateMealCountBadge / dailyEatCount / dailyEatWindowStart / pendingFoodPoisons は
   //        stomach.ts で実型定義済みのため削除。
-  var dailyQuizCount: number;
-  var dailyQuizResetAt: number;
+  // dailyQuizCount / dailyQuizResetAt は island.ts で実型定義済みのため削除。
+
+  // island.ts 型付け (2026/08/25 フェーズ2) に伴い追加。
+  // 以下はまだ tsconfig include 対象外の他ファイルが定義元のグローバル。
+  // main.ts
+  var keys: Record<string, boolean>;
+  // story.ts
+  var dialogueOpen: boolean;
+  // battle-commands.ts
+  var POTION_HEAL: number;
+  var REVIVE_HEAL_PCT: number;
+  // battle-scene.ts
+  var STAGE_BG_IMAGES: Record<string, string>;
+  // timing-ring.ts (tsconfig include 対象外のため export された実体を直接は見えない)
+  var createTimingRing: LegacyFn;
+  // models-trainer.ts
+  var buildFusionMerchantNPC: LegacyFn;
+  // knowledge.ts
+  var getMonsterKnowledgeEntries: LegacyFn;
+  var getMonsterKnowledgeLine: LegacyFn;
+  var getFoodSafetyKnowledgeEntries: LegacyFn;
+  var getRandomQuizQuestion: LegacyFn;
+  // story-entrance.ts / story.ts (タケオ・シャッフルさんのセリフ取得)
+  var getTakeoFishGiftLines: LegacyFn;
+  var getTakeoLines: LegacyFn;
+  var getFusionShopExplainLines: LegacyFn;
+  var getFusionShopMerchantIntroLines: LegacyFn;
+  var showTakeoIslandTutorial: LegacyFn;
+  // main.ts / maze-generate.ts の演出系
+  var triggerFieldRumble: LegacyFn;
+  var resetFieldAtmosphere: LegacyFn;
+  var escapeHtml: LegacyFn;
+  // maze-*.ts (回廊・祭壇・ボス帰還・EXステージ関連の状態とAPI。各stageファイルが定義元)
+  var currentMapMode: string | null;
+  var shrineGates: any[];
+  var altarGates: any[];
+  var corridorReturnState: any;
+  var corridorUsedForStage: any;
+  var altarReturnTimeoutId: ReturnType<typeof setTimeout> | null;
+  var bossReturnTimeoutId: ReturnType<typeof setTimeout> | null;
+  var bossReturnScheduled: boolean;
+  var gateConfirmOpen: boolean;
+  var corridorGateConfirmOpen: boolean;
+  var chestConfirmOpen: boolean;
+  var healSpotConfirmOpen: boolean;
+  var minimapZoomOpen: boolean;
+  var enterExArena: LegacyFn;
+  var unlockExStage: LegacyFn;
+  var shineShrineHonden: LegacyFn;
+  // island.ts が window.openEquipManager として定義する自ファイル内グローバル。
+  // 他ファイルの onclick="" 文字列から参照されるため、bare identifier での
+  // 呼び出しに備えてここでも宣言しておく。
+  var openEquipManager: LegacyFn;
 }
+

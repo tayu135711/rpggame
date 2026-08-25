@@ -217,7 +217,7 @@ function buildPretzelKnightEvolved() {
 }
 
 /** 大あくびフランスパン将軍 (ステージ8ボス。火属性) */
-function buildYawningBaguetteGeneral(opts = {}) {
+function buildYawningBaguetteGeneral(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const doughMat = new THREE.MeshStandardMaterial({ color: 0xc8944a, flatShading: true, roughness: 0.78 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.5, 12), doughMat);
@@ -273,7 +273,7 @@ function buildYawningBaguetteGeneral(opts = {}) {
   });
   return g;
 }
-function buildYawningBaguetteGeneralEvolved(opts = {}) {
+function buildYawningBaguetteGeneralEvolved(opts: { ally?: boolean } = {}) {
   const g = buildYawningBaguetteGeneral(opts);
   addAuraRing(g, 0xffa030, 0.02, 1.2);
   return g;

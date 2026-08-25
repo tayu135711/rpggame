@@ -1,7 +1,10 @@
 {
   "compilerOptions": {
     "target": "ES2021",
-    "lib": ["ES2021", "DOM"],
+    "lib": [
+      "ES2021",
+      "DOM"
+    ],
     "useDefineForClassFields": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
@@ -9,8 +12,59 @@
     "checkJs": false,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node", "vite/client"],
+    "types": [
+      "node",
+      "vite/client"
+    ],
     "strict": false
   },
-  "include": ["src", "vite.config.ts", "js/config.ts", "js/audio.ts", "js/freshness.ts", "js/stomach.ts", "js/save.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "js/config.ts",
+    "js/audio.ts",
+    "js/freshness.ts",
+    "js/stomach.ts",
+    "js/save.ts",
+    "js/party.ts",
+    "js/island.ts",
+    "js/timing-ring.ts",
+    "js/knowledge.ts",
+    "js/story-entrance.ts",
+    "js/story.ts",
+    "js/battle-scene.ts",
+    "js/battle-camera.ts",
+    "js/battle-effects.ts",
+    "js/battle-ui.ts",
+    "js/battle-commands.ts",
+    "js/maze-render.ts",
+    "js/maze-generate.ts",
+    "js/maze-stage1.ts",
+    "js/maze-stage2.ts",
+    "js/maze-stage3.ts",
+    "js/maze-stage4.ts",
+    "js/maze-stage5.ts",
+    "js/maze-stage6.ts",
+    "js/maze-stage7.ts",
+    "js/maze-stage8.ts",
+    "js/models-common.ts",
+    "js/models-trainer.ts",
+    "js/models-scenery.ts",
+    "js/models-stage1.ts",
+    "js/models-stage2-3.ts",
+    "js/models-stage4-5.ts",
+    "js/models-stage6.ts",
+    "js/models-stage7.ts",
+    "js/models-stage8.ts",
+    "js/models-stage9.ts",
+    "js/models-stage11.ts",
+    "js/models-stage12.ts",
+    "js/models-enemy-types.ts",
+    "js/main.ts",
+    "js/maze-stage9.ts",
+    "js/maze-stage10.ts",
+    "js/maze-stage11.ts",
+    "js/maze-stage12.ts",
+    "js/maze-stage13.ts"
+  ]
 }

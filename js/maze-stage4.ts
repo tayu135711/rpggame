@@ -6,45 +6,47 @@
 
 /* ---------------------------------------------------------
    ステージ4: カニ軍団のしま (2026/07/28 追加)
-   これまでの「壁だらけの迷路」ではなく、開けた海面をイカダで自由に進む構成。
-   浮き岩(obstacles配列に登録した丸型障害物)だけを避けながら進む。
 --------------------------------------------------------- */
-const STAGE4_SEED = 470401;
-const STAGE4_HALF  = 19; // 移動できる範囲(原点からの最大距離、正方形の半分)
+const STAGE4_SEED: number = 470401;
+const STAGE4_HALF: number = 19;
 
 /** ステージ4の入り口 */
-function setupStage4() {
-  captureUsesLeft = MAX_CAPTURE_USES;
+function setupStage4(): void {
+  captureUsesLeft = typeof (window as any).MAX_CAPTURE_USES === 'number' ? (window as any).MAX_CAPTURE_USES : 3;
   currentStageNo  = 4;
   currentMapMode  = 'stage';
 
-  if (typeof playBgm === 'function') playBgm(getStageBgm(4));
+  if (typeof (window as any).playBgm === 'function' && typeof (window as any).getStageBgm === 'function') {
+    (window as any).playBgm((window as any).getStageBgm(4));
+  }
   withSeededRandom(STAGE4_SEED, () => {
     clearStageObjects();
     setupMazeFloor();
     setSeaAtmosphere();
     setRaftVisual(true);
 
-    // 床(このステージだけ海面として青くする)
     mazeFloorMat.color.setHex(0x2a7ab0);
-    if (minimapWrapEl) minimapWrapEl.style.display = 'none'; // 壁のない開けた海なのでミニマップは非表示
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
-    // プレイヤーをスタート位置(手前の岸)へ。奥(-Z方向)がボスのいる沖合
     const startX = 0, startZ = STAGE4_HALF - 2;
-    player.position.set(startX, 0, startZ);
-    player.rotation.y = Math.PI;
+    const player = (window as any).player;
+    if (player) {
+      player.position.set(startX, 0, startZ);
+      player.rotation.y = Math.PI;
+    }
+    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ + 1.6 * (i + 1));
     });
 
-    const placed = [{ x: startX, z: startZ, r: 3.5 }];
+    const placed: { x: number; z: number; r: number }[] = [{ x: startX, z: startZ, r: 3.5 }];
     const bossX = 0, bossZ = -(STAGE4_HALF - 2);
     placed.push({ x: bossX, z: bossZ, r: 4 });
 
-    function isFarEnough(x, z, minDist) {
+    function isFarEnough(x: number, z: number, minDist: number): boolean {
       return placed.every(p => Math.hypot(p.x - x, p.z - z) >= (minDist + (p.r || 0)));
     }
-    function randomOpenSpot(minDist) {
+    function randomOpenSpot(minDist: number): { x: number; z: number } | null {
       let guard = 0;
       while (guard < 800) {
         guard++;
@@ -55,18 +57,19 @@ function setupStage4() {
       return null;
     }
 
-    // 浮き岩(当たり判定つき障害物)を配置
+    const scene = (window as any).scene;
     for (let i = 0; i < 18; i++) {
       const spot = randomOpenSpot(3.2);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.1 });
-      const rock = makeReefRock(spot.x, spot.z);
-      scene.add(rock);
-      stageDecorations.push(rock);
+      if (typeof (window as any).makeReefRock === 'function') {
+        const rock = (window as any).makeReefRock(spot.x, spot.z);
+        if (scene) scene.add(rock);
+        stageDecorations.push(rock);
+      }
       obstacles.push({ x: spot.x, z: spot.z, r: 1.1 });
     }
 
-    // 雑魚敵(カニマンのみ) 10体
     for (let i = 0; i < 10; i++) {
       const spot = randomOpenSpot(2.6);
       if (!spot) break;
@@ -74,7 +77,6 @@ function setupStage4() {
       spawnEnemy(spot.x, spot.z, [14]);
     }
 
-    // 宝箱3個
     for (let i = 0; i < 3; i++) {
       const spot = randomOpenSpot(2.6);
       if (!spot) break;
@@ -82,7 +84,6 @@ function setupStage4() {
       spawnChest(spot.x, spot.z, false, `stage4-chest-${i}`);
     }
 
-    // 隠し宝箱 (Zキー/決定で調べると出現)
     {
       const spot = randomOpenSpot(2.6);
       if (spot) {
@@ -91,7 +92,6 @@ function setupStage4() {
       }
     }
 
-    // 学びの回廊 入口 (2026/08/04 追加。16シート参照)
     {
       const spot = randomOpenSpot(2.6);
       if (spot) {
@@ -100,17 +100,15 @@ function setupStage4() {
       }
     }
 
-    // いやしのいずみ (2026/08/03 修正: ゲート前ではなく、ゲートを抜けてボスの間に
-    // 入ってすぐの場所(setupBossArena側)に1箇所だけ置くよう変更したため、ここでは配置しない
-
-    // ボスの間へのゲート(ケガ二マン)
     spawnBossGate(bossX, bossZ, {
       label: 'ケガ二マンが 待ちうけている…！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
   });
-  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage4Intro) {
-    scopedStoryTimeout(() => showDialogueOnce('stage4-intro', STORY.stage4Intro), 350);
+  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage4Intro) {
+    if (typeof (window as any).scopedStoryTimeout === 'function') {
+      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('stage4-intro', (window as any).STORY.stage4Intro), 350);
+    }
   }
 }
-
+(window as any).setupStage4 = setupStage4;

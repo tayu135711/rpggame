@@ -13,16 +13,18 @@
 /* ---------------------------------------------------------
    バトル用ミニ3Dシーン (敵が正面奥、味方が手前)
 --------------------------------------------------------- */
-const battleCanvas   = document.getElementById('battle-canvas');
+const battleCanvas   = document.getElementById('battle-canvas') as HTMLCanvasElement | null;
 const battleScene    = new THREE.Scene();
 const battleCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
 const battleCameraBase = new THREE.Vector3(0, 2.5, 4.6);
 const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
-const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas, antialias: true, alpha: true });
+const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas || undefined, antialias: true, alpha: true });
+
 // クリックで敵をロックオンできるようにする（3D上から直感的にターゲット選択）
-function projectToCanvasPos(vec3) {
+function projectToCanvasPos(vec3: any): { x: number; y: number } {
+  if (!battleCanvas) return { x: 0, y: 0 };
   const v = vec3.clone();
   v.project(battleCamera);
   const w = battleCanvas.clientWidth || battleCanvas.width;
@@ -30,11 +32,11 @@ function projectToCanvasPos(vec3) {
   return { x: (v.x * 0.5 + 0.5) * w, y: ( -v.y * 0.5 + 0.5) * h };
 }
 
-function pickEnemyAtCanvas(px, py) {
-  if (!battleState || !enemyBattleModels) return null;
-  let best = null;
+function pickEnemyAtCanvas(px: number, py: number): number | null {
+  if (!battleState || !enemyBattleModels || !battleCanvas) return null;
+  let best: number | null = null;
   let bestDist = Infinity;
-  enemyBattleModels.forEach((m, i) => {
+  enemyBattleModels.forEach((m: any, i: number) => {
     if (!m || !battleState.enemies[i] || battleState.enemies[i].hp <= 0) return;
     const p = projectToCanvasPos(m.position);
     const d = Math.hypot(p.x - px, p.y - py);
@@ -47,7 +49,7 @@ function pickEnemyAtCanvas(px, py) {
 }
 
 if (battleCanvas) {
-  battleCanvas.addEventListener('click', (ev) => {
+  battleCanvas.addEventListener('click', (ev: MouseEvent) => {
     const rect = battleCanvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
     const y = ev.clientY - rect.top;
@@ -55,9 +57,9 @@ if (battleCanvas) {
     if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
       battleState.targetIdx = idx;
       battleState.isLockedOn = true; // 2026/08/06 追加: 明示的にロックオンした状態にする(総攻撃でも固定される)
-      updateHpBar();
+      if (typeof (window as any).updateHpBar === 'function') (window as any).updateHpBar();
       // 小さなフィードバック音
-      if (typeof SFX !== 'undefined') SFX.menu();
+      if (typeof (window as any).SFX !== 'undefined') (window as any).SFX.menu();
     }
   });
 }
@@ -80,81 +82,74 @@ battleScene.add(battleFloor);
 /* ---------------------------------------------------------
    戦闘背景の動的生成 (ステージに応じた背景)
 --------------------------------------------------------- */
-let battleBgGroup = null;
-let battleState = null; // 背景初期化より前に参照されるため先に宣言
+let battleBgGroup: any = null;
+let battleState: any = null; // 背景初期化より前に参照されるため先に宣言
 // バトル開始直後のフラグ: 最初のコマンド選択時だけカメラを引いて全体を見せるために使う
-let battleJustStarted = false;
+let battleJustStarted: boolean = false;
 
 /**
  * ステージごとの戦闘背景プロップ (2026/08/15 追加)。
- * 「単色背景+3Dオブジェクト全廃」の方針を少しだけ緩め、遠景に薄く木・岩を置くことで、
- * 単色だけでは出せない「森・岩場らしさ」を足す。キャラクターより十分奥(z=-8〜-13)に
- * 置き、影も付けない軽量描画にして、過去の「演出重視の単色化」の意図(視認性優先)は壊さない。
- * nullを返すステージ(海上・城内・祭壇・深淵など)は装飾なしのまま。
  */
-function getBattleBiomeBuilder(stageNo) {
+function getBattleBiomeBuilder(stageNo: number): (() => any) | null {
   switch (stageNo) {
-    case 1: return () => Math.random() < 0.5 ? buildBerryBushProp(0x6a5a34, 0xff8fa8) : buildRockClusterProp(0xc9a878);
-    case 2: return () => Math.random() < 0.6 ? buildPineTreeProp(0x3a6a2e, 0x4a3624) : buildLeafyTreeProp(0x4a8a3a, 0x5a4028);
-    case 3: return () => Math.random() < 0.6 ? buildBerryBushProp(0x5a7a2a, 0xffa83a) : buildLeafyTreeProp(0x8fbf4a, 0x8a5a2e);
-    case 5: return () => Math.random() < 0.5 ? buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : buildRockClusterProp(0x9fc4d4);
-    case 6: return () => buildRockClusterProp(0x7a7266);
-    case 7: return () => buildRockClusterProp(0x4a2a22);
-    case 8: return () => Math.random() < 0.5 ? buildLeafyTreeProp(0xd8a850, 0x6a4a28) : buildBerryBushProp(0x7a8a3a, 0xf0d888);
-    case 12: return () => buildPineTreeProp(0x223a24, 0x2a2018);
+    case 1: return () => Math.random() < 0.5 ? (window as any).buildBerryBushProp(0x6a5a34, 0xff8fa8) : (window as any).buildRockClusterProp(0xc9a878);
+    case 2: return () => Math.random() < 0.6 ? (window as any).buildPineTreeProp(0x3a6a2e, 0x4a3624) : (window as any).buildLeafyTreeProp(0x4a8a3a, 0x5a4028);
+    case 3: return () => Math.random() < 0.6 ? (window as any).buildBerryBushProp(0x5a7a2a, 0xffa83a) : (window as any).buildLeafyTreeProp(0x8fbf4a, 0x8a5a2e);
+    case 5: return () => Math.random() < 0.5 ? (window as any).buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : (window as any).buildRockClusterProp(0x9fc4d4);
+    case 6: return () => (window as any).buildRockClusterProp(0x7a7266);
+    case 7: return () => (window as any).buildRockClusterProp(0x4a2a22);
+    case 8: return () => Math.random() < 0.5 ? (window as any).buildLeafyTreeProp(0xd8a850, 0x6a4a28) : (window as any).buildBerryBushProp(0x7a8a3a, 0xf0d888);
+    case 12: return () => (window as any).buildPineTreeProp(0x223a24, 0x2a2018);
     default: return null; // 海上(4)・城内(9)・祭壇(10)・深淵(11)などは今まで通り無地
   }
 }
 
 /** 遠景プロップを弧状に並べる(2026/08/15 追加、上のgetBattleBiomeBuilderと対) */
-function populateBattleBgDecorations(stageNo) {
+function populateBattleBgDecorations(stageNo: number): void {
   const builder = (typeof getBattleBiomeBuilder === 'function') ? getBattleBiomeBuilder(stageNo) : null;
-  if (!builder) return;
+  if (!builder || !battleBgGroup) return;
   const count = 6;
   for (let i = 0; i < count; i++) {
     const t     = i / (count - 1); // 0〜1
     const angle = (t - 0.5) * 2.0; // -1.0〜1.0 rad、カメラ正面に扇状に広げる
     const dist  = 9 + Math.random() * 4;
     const obj = builder();
+    if (!obj) continue;
     obj.position.set(Math.sin(angle) * dist, 0, -1.5 - Math.cos(angle) * dist);
     const s = 1.1 + Math.random() * 0.6; // 遠景なので少し大きめにして存在感を出す
     obj.scale.set(s, s, s);
     obj.rotation.y = Math.random() * Math.PI * 2;
-    obj.traverse(o => { o.castShadow = false; o.receiveShadow = false; }); // 遠景は影を落とさず軽量に
+    obj.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; }); // 遠景は影を落とさず軽量に
     battleBgGroup.add(obj);
   }
 }
 
 /* ---------------------------------------------------------
    戦闘背景: 描いた1枚絵の背景画像 (2026/08/16 追加)
-   「単色背景のみ」の方針に、ステージによっては実際に描かれた背景イラストを
-   使えるようにする仕組みを追加する。多層パララックスにするため、
-   奥(遠景イラスト)・中景(雰囲気づけの半透明ヘイズ)・手前(既存の床+キャラ)の
-   3層構成にし、演出中カメラが動く(battleCameraCurrentPos)たびに各層が
-   異なる見かけ速度でずれることで、実際の奥行きを出す。
-   画像を割り当てていないステージは、今まで通り単色+装飾プロップにフォールバックする。
 --------------------------------------------------------- */
-// ステージ番号 → 背景イラストのパス。ここに追加するだけで、そのステージだけ
-// 単色背景から画像背景に切り替わる(他のステージには影響しない)。
-const STAGE_BG_IMAGES = {
+const STAGE_BG_IMAGES: Record<number, string> = {
   9: 'images/backgrounds/BB_entrance001.png', // カニロードの城: 大広間の入口イラスト
 };
 
-const battleBgTextureCache = {}; // url → THREE.Texture (一度読み込んだら使い回す)
+const battleBgTextureCache: Record<string, any> = {}; // url → THREE.Texture (一度読み込んだら使い回す)
 const battleBgTextureLoader = (typeof THREE !== 'undefined') ? new THREE.TextureLoader() : null;
 
 /** 画像を(キャッシュがあればそれを、無ければ読み込んで)Promiseで返す */
-function loadBattleBgTexture(url) {
+function loadBattleBgTexture(url: string): Promise<any> {
   if (battleBgTextureCache[url]) return Promise.resolve(battleBgTextureCache[url]);
   return new Promise((resolve, reject) => {
+    if (!battleBgTextureLoader) {
+      reject(new Error('TextureLoader not available'));
+      return;
+    }
     battleBgTextureLoader.load(
       url,
-      (tex) => {
+      (tex: any) => {
         battleBgTextureCache[url] = tex;
         resolve(tex);
       },
       undefined,
-      (err) => reject(err)
+      (err: any) => reject(err)
     );
   });
 }
@@ -163,7 +158,7 @@ function loadBattleBgTexture(url) {
  * テクスチャをplaneWxplaneHの板に「はみ出す分はトリミングして隙間なく敷き詰める」
  * (CSSのbackground-size:coverと同じ考え方)UVに設定する。
  */
-function fitTextureCover(tex, planeW, planeH) {
+function fitTextureCover(tex: any, planeW: number, planeH: number): void {
   const img = tex.image;
   if (!img || !img.width) return;
   const imgAspect   = img.width / img.height;
@@ -183,11 +178,11 @@ function fitTextureCover(tex, planeW, planeH) {
 }
 
 /** そのdepth(カメラからのおおよその距離)で画面を確実に覆えるplaneサイズを、現在のcanvas縦横比から計算する */
-function computeCoveringPlaneSize(depthFromCamera, marginMult = 1.4) {
+function computeCoveringPlaneSize(depthFromCamera: number, marginMult: number = 1.4): { width: number; height: number } {
   const vFovRad  = THREE.MathUtils.degToRad(battleCamera.fov);
   const fullH    = 2 * Math.tan(vFovRad / 2) * depthFromCamera;
-  const w        = battleCanvas.clientWidth  || 460;
-  const h        = battleCanvas.clientHeight || 210;
+  const w        = (battleCanvas && battleCanvas.clientWidth)  || 460;
+  const h        = (battleCanvas && battleCanvas.clientHeight) || 210;
   const aspect   = w / h;
   const fullW    = fullH * aspect;
   return { width: fullW * marginMult, height: fullH * marginMult };
@@ -196,15 +191,16 @@ function computeCoveringPlaneSize(depthFromCamera, marginMult = 1.4) {
 const BATTLE_BG_IMAGE_DEPTH_Z = -15;      // 遠景イラストのワールドZ座標(カメラは概ねz=3〜8を移動する)
 const BATTLE_BG_HAZE_DEPTH_Z  = -8;       // 中景ヘイズ(雰囲気づけの半透明レイヤー)のワールドZ座標
 
-let battleBgImagePlane = null;
-let battleBgHazePlane  = null;
+let battleBgImagePlane: any = null;
+let battleBgHazePlane: any  = null;
 let battleBgImageToken = 0; // 読み込み中にステージが切り替わった場合の競合防止用
 
 /** 中景の半透明ヘイズ板を作る(遠景イラストと手前の床の間に空気感を1枚挟むことで奥行きを強調する) */
-function buildBattleBgHazePlane(themeColorHex) {
+function buildBattleBgHazePlane(themeColorHex: number): any {
   const canvas = document.createElement('canvas');
   canvas.width = 128; canvas.height = 128;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
   const grad = ctx.createRadialGradient(64, 96, 4, 64, 96, 96);
   grad.addColorStop(0, 'rgba(255,255,255,0.22)');
   grad.addColorStop(0.55, 'rgba(255,255,255,0.08)');
@@ -223,14 +219,13 @@ function buildBattleBgHazePlane(themeColorHex) {
 
 /**
  * ステージに割り当てられた背景イラストを読み込み、遠景プレーン+中景ヘイズの
- * 2層をbattleBgGroupへ追加する。非同期読み込みなので、読み込み完了までの間に
- * 別のステージへ切り替わっていないかをtokenで確認してから反映する。
+ * 2層をbattleBgGroupへ追加する。
  */
-function applyBattleBgImage(stageNo, url) {
+function applyBattleBgImage(stageNo: number, url: string): void {
   const myToken = ++battleBgImageToken;
   battleScene.fog = null; // 描いた背景を霧でぼかしたくないので、画像ステージでは無効化
-  loadBattleBgTexture(url).then((tex) => {
-    if (myToken !== battleBgImageToken || !battleBgGroup) return; // その間に別ステージへ切り替わっていたら何もしない
+  loadBattleBgTexture(url).then((tex: any) => {
+    if (myToken !== battleBgImageToken || !battleBgGroup) return;
     const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_IMAGE_DEPTH_Z));
     const planeTex = tex.clone();
     planeTex.needsUpdate = true;
@@ -244,16 +239,18 @@ function applyBattleBgImage(stageNo, url) {
     battleBgGroup.add(plane);
 
     // 中景ヘイズ(パララックスの中間層)
-    const [, themeC2] = (typeof STAGE_THEME_COLORS !== 'undefined' && STAGE_THEME_COLORS[stageNo])
-      || (typeof STAGE_THEME_DEFAULT !== 'undefined' ? STAGE_THEME_DEFAULT : ['#9aa3ad', '#5f6870']);
+    const stageColors = (window as any).STAGE_THEME_COLORS;
+    const defaultColors = (window as any).STAGE_THEME_DEFAULT;
+    const [, themeC2] = (typeof stageColors !== 'undefined' && stageColors[stageNo])
+      || (typeof defaultColors !== 'undefined' ? defaultColors : ['#9aa3ad', '#5f6870']);
     battleBgHazePlane = buildBattleBgHazePlane(new THREE.Color(themeC2).getHex());
-    battleBgGroup.add(battleBgHazePlane);
-  }).catch((err) => {
+    if (battleBgHazePlane) battleBgGroup.add(battleBgHazePlane);
+  }).catch((err: any) => {
     console.warn('[battle-bg] 背景イラストの読み込みに失敗しました:', url, err);
   });
 }
 
-function updateBattleBackground() {
+function updateBattleBackground(): void {
   if (battleBgGroup) {
     battleScene.remove(battleBgGroup);
   }
@@ -262,67 +259,55 @@ function updateBattleBackground() {
   battleBgImagePlane = null;
   battleBgHazePlane  = null;
 
-  const bgImageUrl = STAGE_BG_IMAGES[currentStageNo];
+  const currentStage: number = (window as any).currentStageNo || 1;
+  const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   if (bgImageUrl) {
-    // 2026/08/16 追加: 画像背景を割り当てたステージは、単色背景ではなく
-    // 遠景イラスト+中景ヘイズの多層パララックス構成にする。
-    battleScene.background = new THREE.Color(0x000000); // 画像読み込み完了までの一瞬のフォールバック
+    battleScene.background = new THREE.Color(0x000000);
     battleFloor.material.color.setHex(0xffffff);
-    battleFloor.material.opacity = 0.28; // イラストの上に床の円が浮いて見えすぎないよう控えめに
-    applyBattleBgImage(currentStageNo, bgImageUrl);
-    populateBattleBgDecorations(currentStageNo);
+    battleFloor.material.opacity = 0.28;
+    applyBattleBgImage(currentStage, bgImageUrl);
+    populateBattleBgDecorations(currentStage);
     return;
   }
-  battleBgImageToken++; // 画像読み込みが後から反映されないよう無効化しておく
+  battleBgImageToken++;
 
-  // 2026/07/25 修正: 背景の岩・壁・丘・雲などの3Dオブジェクトは全廃し、
-  // 単色背景のみにしてキャラクターとエフェクトが際立つようにした(臨場感重視)
-  // 2026/08/15 修正: 単色路線は維持しつつ、「ダンジョン内=紫固定/屋外=水色固定」だった
-  // 2パターンをやめ、currentStageNoに応じてSTAGE_THEME_COLORS(ステージ選択タイルと
-  // 同じ配色)を反映するようにした。ステージごとに戦闘の雰囲気が変わる。
-  // さらに、森・岩場などステージによっては遠景に木・岩を薄く配置し、「単色なだけ」から
-  // 一歩進んだ質感を出す(populateBattleBgDecorations、キャラクターより十分奥に配置)。
-  const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
-  const [themeC1, themeC2] = (typeof STAGE_THEME_COLORS !== 'undefined' && STAGE_THEME_COLORS[currentStageNo])
-    || (typeof STAGE_THEME_DEFAULT !== 'undefined' ? STAGE_THEME_DEFAULT : ['#9aa3ad', '#5f6870']);
+  const islandOverlay = document.getElementById('island-overlay');
+  const islandVisible = islandOverlay ? islandOverlay.style.display !== 'none' : false;
+  const stageColors = (window as any).STAGE_THEME_COLORS;
+  const defaultColors = (window as any).STAGE_THEME_DEFAULT;
+  const [themeC1, themeC2] = (typeof stageColors !== 'undefined' && stageColors[currentStage])
+    || (typeof defaultColors !== 'undefined' ? defaultColors : ['#9aa3ad', '#5f6870']);
   if (battleState && !islandVisible) {
-    // ダンジョン内: そのステージのテーマカラー(暗いほう)を単色背景に反映
     const dark = new THREE.Color(themeC2);
     battleScene.background = dark;
     battleScene.fog = new THREE.Fog(dark.getHex(), 6, 14);
-    battleFloor.material.color.copy(dark).lerp(new THREE.Color(0xffffff), 0.3); // 床はキャラが見やすいよう少し明るめに
+    battleFloor.material.color.copy(dark).lerp(new THREE.Color(0xffffff), 0.3);
     battleFloor.material.opacity = 0.85;
   } else {
-    // 屋外: そのステージのテーマカラー(明るいほう)を、空らしく見えるよう水色寄りにブレンド
     const sky = new THREE.Color(themeC1).lerp(new THREE.Color(0x8fd0e8), 0.5);
     battleScene.background = sky;
     battleScene.fog = new THREE.Fog(sky.getHex(), 7, 15);
     battleFloor.material.color.setHex(0xffffff);
     battleFloor.material.opacity = 0.35;
   }
-  populateBattleBgDecorations(currentStageNo);
+  populateBattleBgDecorations(currentStage);
 }
 updateBattleBackground();
-
 
 /* ---------------------------------------------------------
    バトルキャンバスのリサイズ
 --------------------------------------------------------- */
-function resizeBattleCanvas() {
+function resizeBattleCanvas(): void {
+  if (!battleCanvas) return;
   const w = battleCanvas.clientWidth  || 460;
   const h = battleCanvas.clientHeight || 210;
   battleRenderer.setSize(w, h, false);
   battleCamera.aspect = w / h;
   battleCamera.updateProjectionMatrix();
-  refreshBattleBgImagePlaneSize(); // 2026/08/16 追加: 画面比率が変わった時、背景イラストの板もサイズを追従させる
+  refreshBattleBgImagePlaneSize();
 }
 
-/**
- * 2026/08/16 追加: 画面回転やウィンドウリサイズでcanvasの縦横比が変わった時に、
- * 背景イラスト板(遠景)・ヘイズ板(中景)のジオメトリを作り直して、隙間や
- * アスペクト崩れが出ないようにする(cover方式のUVも再計算)。
- */
-function refreshBattleBgImagePlaneSize() {
+function refreshBattleBgImagePlaneSize(): void {
   if (battleBgImagePlane && battleBgImagePlane.material.map) {
     const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_IMAGE_DEPTH_Z));
     battleBgImagePlane.geometry.dispose();
@@ -338,7 +323,6 @@ function refreshBattleBgImagePlaneSize() {
   }
 }
 
-// 2026/07/30 追加: 島マップと同様、コンテナの実サイズをResizeObserverで直接監視する
 if (typeof ResizeObserver !== 'undefined') {
   const battleCanvasWrapEl = document.getElementById('battle-stage-wrap');
   if (battleCanvasWrapEl) {
@@ -349,17 +333,18 @@ if (typeof ResizeObserver !== 'undefined') {
 /* ---------------------------------------------------------
    バトル状態
 --------------------------------------------------------- */
-let allyModels        = [];   // 各要素.userData.fighter で対応するfighterを参照
-let enemyBattleModels = [];   // battleState.enemies と同じ並び順(複数体対応。2026/07/25 追加)
+let allyModels: any[]        = [];   // 各要素.userData.fighter で対応するfighterを参照
+let enemyBattleModels: any[] = [];   // battleState.enemies と同じ並び順(複数体対応。2026/07/25 追加)
 
 /** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
-function currentEnemy() {
+/** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
+function currentEnemy(): any {
   if (!battleState || !battleState.enemies) return null;
   return battleState.enemies[battleState.targetIdx] || battleState.enemies[0] || null;
 }
 
 /** 敵1体に対応する3Dモデルを返す */
-function enemyMeshFor(e) {
+function enemyMeshFor(e: any): any {
   if (!battleState) return null;
   const idx = battleState.enemies.indexOf(e);
   return idx !== -1 ? enemyBattleModels[idx] : null;
@@ -367,15 +352,11 @@ function enemyMeshFor(e) {
 
 /**
  * 素早さを返す(専用のステータス値は持たず、こうげき力から簡易的に算出する。
- * トレーナーは常にやや速め。同速のばらつきを出すため若干の乱数を加える)
- * 2026/07/25 追加: 「全員のコマンドを選んでから素早さ順に一斉行動」用
  */
-function getSpeed(entity) {
+function getSpeed(entity: any): number {
   if (!entity) return 10;
-  // 2026/08/14 追加: とくぎ「のろいのことば」の全体すばやさアップ効果
   const spdMult = (entity.spdBuffTurns > 0 && entity.spdBuffMult) ? entity.spdBuffMult : 1;
-  // 2026/08/15追加(仕様会議⑪): 鮮度切れ(フルーツ系=下痢中心/パン系=カビ毒)によるすばやさ低下
-  const freshnessSpdMult = (typeof getFreshnessEffects === 'function') ? getFreshnessEffects(entity).spdMult : 1;
+  const freshnessSpdMult = (typeof (window as any).getFreshnessEffects === 'function') ? (window as any).getFreshnessEffects(entity).spdMult : 1;
   if (entity.isTrainer) return (14 + Math.random() * 2) * spdMult;
   const atk = typeof entity.atk === 'number'
     ? entity.atk
@@ -383,8 +364,8 @@ function getSpeed(entity) {
   return (6 + atk * 0.9 + Math.random() * 2) * spdMult * freshnessSpdMult;
 }
 
-/** 敵の人数に応じた配置(2026/07/25 追加: モンスターを奥に下げて複数体並べられるように) */
-function getEnemyLayout(count) {
+/** 敵の人数に応じた配置 */
+function getEnemyLayout(count: number): { x: number; z: number }[] {
   if (count <= 1) return [{ x: 0, z: -2.2 }];
   if (count === 2) return [{ x: -1.3, z: -2.4 }, { x: 1.3, z: -2.4 }];
   return [{ x: -1.9, z: -2.3 }, { x: 0, z: -2.9 }, { x: 1.9, z: -2.3 }];
@@ -392,22 +373,20 @@ function getEnemyLayout(count) {
 
 /**
  * 遭遇時に一緒に出す敵グループを作る。ボスは単体のまま。
- * ボス以外は一定確率で2〜3体の群れで出現する(2026/07/25 追加)。
- * フィールド上に実体を持たない「増援」はmesh:nullとして扱う。
  */
-function buildEncounterGroup(seedEnemy) {
+function buildEncounterGroup(seedEnemy: any): any[] {
   if (seedEnemy.isBoss) return [seedEnemy];
   const roll = Math.random();
   const extraCount = roll < 0.45 ? 0 : (roll < 0.8 ? 1 : 2); // 45%単体 / 35%2体 / 20%3体
   const group = [seedEnemy];
-  // 2026/08/03 修正: 増援を全ステージ共通のENEMY_TYPESから完全ランダムに選んでいたため、
-  // ステージ3の戦闘に海の精霊やマスクメロン将軍(自ステージのボス)が雑魚として混ざるバグがあった。
-  // 必ず「今いるステージの雑魚プール」から選ぶようにする。
-  const mobPool = STAGE_MOB_TYPE_IDX[currentStageNo] || [0, 2, 3, 4, 5];
+  const mobTypeIdx = (window as any).STAGE_MOB_TYPE_IDX;
+  const stageNo = (window as any).currentStageNo || 1;
+  const mobPool = (mobTypeIdx && mobTypeIdx[stageNo]) || [0, 2, 3, 4, 5];
+  const enemyTypes = (window as any).ENEMY_TYPES;
   for (let i = 0; i < extraCount; i++) {
     const type = Math.random() < 0.6
       ? seedEnemy.type
-      : ENEMY_TYPES[mobPool[Math.floor(Math.random() * mobPool.length)]];
+      : (enemyTypes ? enemyTypes[mobPool[Math.floor(Math.random() * mobPool.length)]] : seedEnemy.type);
     group.push({
       type, hp: type.baseHp, maxHp: type.baseHp,
       alive: true, isBoss: false, mesh: null,
@@ -420,18 +399,12 @@ function buildEncounterGroup(seedEnemy) {
 /* ---------------------------------------------------------
    バトルモデル配置
 --------------------------------------------------------- */
-/**
- * バトル用の3Dモデルをシーンから取り除く。
- * (2026/07/27 修正: 以前はscene.removeするだけでジオメトリ/マテリアルを
- *  disposeしておらず、戦闘のたびにGPUメモリが解放されずに増え続けていた。
- *  長時間プレイすると徐々に重くなる/クラッシュする原因になり得るため修正)
- */
-function disposeModel(m) {
+function disposeModel(m: any): void {
   if (!m) return;
-  m.traverse(o => {
+  m.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
     if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach(mat => {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((mat: any) => {
         if (mat.map) mat.map.dispose();
         mat.dispose();
       });
@@ -439,14 +412,14 @@ function disposeModel(m) {
   });
 }
 
-function clearBattleModels() {
+function clearBattleModels(): void {
   allyModels.forEach(m => { battleScene.remove(m); disposeModel(m); });
   allyModels = [];
   enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
   enemyBattleModels = [];
 }
 
-function ensureModelArmNodes(m) {
+function ensureModelArmNodes(m: any): void {
   if (!m) return;
   if (!m.userData) m.userData = {};
   try {
@@ -461,23 +434,24 @@ function ensureModelArmNodes(m) {
   } catch (e) { /* noop */ }
 }
 
-function placeBattleModels() {
+function placeBattleModels(): void {
   clearBattleModels();
-  const fighters = getAllFighters();
+  const getFightersFn = (window as any).getAllFighters;
+  const fighters: any[] = typeof getFightersFn === 'function' ? getFightersFn() : [];
   const n        = fighters.length;
   const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
   const scale    = 0.6;
 
   fighters.forEach((f, i) => {
+    const buildTrainerFn = (window as any).buildTrainerModel;
     const m = f.isTrainer
-      ? buildTrainerModel({ clothed: !!f.equips['服'] })
-      : (f.evolved && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : f.typeRef.build({ ally: true }));
-    if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(m, f); // 2026/08/04追加: 頭・服の見た目反映
-    // 2026/08/15追加(仕様会議⑪): 鮮度が落ちている仲間は、モデルの色をグレー/まだらに変える
-    if (typeof getFreshnessTintHex === 'function') {
-      const tint = getFreshnessTintHex(f);
-      if (tint && typeof applyColorVariantToMesh === 'function') {
-        applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
+      ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']) }) : new THREE.Object3D())
+      : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true }) : new THREE.Object3D()));
+    if (typeof (window as any).attachEquipmentVisuals === 'function') (window as any).attachEquipmentVisuals(m, f);
+    if (typeof (window as any).getFreshnessTintHex === 'function') {
+      const tint = (window as any).getFreshnessTintHex(f);
+      if (tint && typeof (window as any).applyColorVariantToMesh === 'function') {
+        (window as any).applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
       }
     }
     m.scale.set(scale, scale, scale);
@@ -489,54 +463,50 @@ function placeBattleModels() {
     m.userData.baseScale = scale;
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
-    m.visible            = true; // 2026/07/27 変更: 常に全員表示。行動中の子は showAllyModel() で強調表示する
+    m.visible            = true;
     ensureModelArmNodes(m);
     battleScene.add(m);
     allyModels.push(m);
   });
 
-  // 敵モデル (2026/07/25 修正: 複数体を奥に下げて並べて表示できるようにした)
-  const layout     = getEnemyLayout(battleState.enemies.length);
-  const groupScale = battleState.enemies.length > 1 ? 0.86 : 1;
-  battleState.enemies.forEach((e, i) => {
-    const pos = layout[i] || { x: 0, z: -2.2 };
-    const m = e.type.build();
-    m.position.set(pos.x, 0, pos.z);
-    m.rotation.y = 0;
-    const bScale = (e.type.battleScale || 1) * groupScale;
-    m.scale.set(bScale, bScale, bScale);
-    m.userData.baseScale = bScale;
-    m.userData.baseX     = pos.x;
-    m.userData.baseZ     = pos.z;
-    ensureModelArmNodes(m);
-    // 2026/08/11 追加: EXボスなどフィールド上で色違いにしていた敵は、バトル用に
-    // 新しく作り直されるこのモデルにも同じ色を反映する(以前はフィールドのモデルにしか
-    // 色がかかっておらず、バトル画面では素の色に戻って見えてしまっていた)。
-    if (e.colorVariant && typeof applyColorVariantToMesh === 'function') {
-      applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex);
-    }
-    battleScene.add(m);
-    enemyBattleModels.push(m);
-  });
+  // 敵モデル
+  if (battleState && battleState.enemies) {
+    const layout     = getEnemyLayout(battleState.enemies.length);
+    const groupScale = battleState.enemies.length > 1 ? 0.86 : 1;
+    battleState.enemies.forEach((e: any, i: number) => {
+      const pos = layout[i] || { x: 0, z: -2.2 };
+      const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
+      m.position.set(pos.x, 0, pos.z);
+      m.rotation.y = 0;
+      const bScale = (e.type?.battleScale || 1) * groupScale;
+      m.scale.set(bScale, bScale, bScale);
+      m.userData.baseScale = bScale;
+      m.userData.baseX     = pos.x;
+      m.userData.baseZ     = pos.z;
+      ensureModelArmNodes(m);
+      if (e.colorVariant && typeof (window as any).applyColorVariantToMesh === 'function') {
+        (window as any).applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex);
+      }
+      battleScene.add(m);
+      enemyBattleModels.push(m);
+    });
+  }
 }
 
 /* ---------------------------------------------------------
    ロックオン演出 (2026/07/28 追加)
-   狙っている敵の頭上に、くるくる回る照準ブラケットを表示して
-   「今ここを狙っている」感をわかりやすくする。
-   (今までは敵チップの色が変わる+モデルが少し大きくなるだけで、
-    3D画面上でパッと見て「どれを狙っているか」が分かりづらかった)
 --------------------------------------------------------- */
-let lockOnReticle = null;
+let lockOnReticle: any = null;
 
-function buildLockOnReticleSprite() {
+function buildLockOnReticleSprite(): any {
   const canvas = document.createElement('canvas');
   canvas.width = 128; canvas.height = 128;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.Object3D();
   ctx.clearRect(0, 0, 128, 128);
   const cx = 64, cy = 64, r = 46, bracket = 22;
 
-  // 4隅の「かぎかっこ」ブラケット (カメラのフォーカス枠のイメージ)
+  // 4隅の「かぎかっこ」ブラケット
   ctx.strokeStyle = '#ff3b3b';
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
@@ -566,7 +536,7 @@ function buildLockOnReticleSprite() {
 }
 
 /** 現在ターゲット中の敵の頭上にロックオン枠を表示・追従・回転させる */
-function updateLockOnReticle() {
+function updateLockOnReticle(): void {
   const targetMesh = battleState ? enemyBattleModels[battleState.targetIdx] : null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;
@@ -593,29 +563,24 @@ const damagePopupContainer = document.getElementById('damage-popup-container');
 
 /**
  * バトル3D画面上にダメージ数値を浮かぶ
- * @param {number} dmg   - ダメージ数値
- * @param {boolean} big  - こうかはばつぐん時に大きく
- * @param {boolean} heal - 回復なら緑色
- * @param {string} side  - 'enemy'|’ally'
  */
-function showDamagePopup(dmg, big = false, heal = false, side = 'enemy', crit = false) {
+function showDamagePopup(dmg: number | string, big: boolean = false, heal: boolean = false, side: 'enemy' | 'ally' = 'enemy', crit: boolean = false): void {
   if (!damagePopupContainer) return;
   const el = document.createElement('div');
   el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '') + (crit ? ' crit' : '');
-  // 攻撃側によって左右を分ける
   const x = side === 'enemy'
     ? 35 + Math.random() * 30
     : 60 + Math.random() * 30;
   const y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
   el.style.left = x + '%';
   el.style.top  = y + '%';
-  el.textContent = heal ? '+' + dmg : dmg;
+  el.textContent = heal ? '+' + dmg : String(dmg);
   damagePopupContainer.appendChild(el);
   setTimeout(() => el.remove(), 1200);
 }
 
-/** コンボヒットパーティクル (敢を倒した時のきらきら) */
-function spawnVictoryParticles() {
+/** コンボヒットパーティクル (敵を倒した時のきらきら) */
+function spawnVictoryParticles(): void {
   const container = damagePopupContainer;
   if (!container) return;
   const colors = ['#ffd700','#ff6b6b','#6bffb8','#6bb8ff','#ff6bff'];
@@ -635,14 +600,13 @@ function spawnVictoryParticles() {
 }
 
 /* ---------------------------------------------------------
-   演出: 衰撃波 (のしかかり専用)
+   演出: 衝撃波 (のしかかり専用)
 --------------------------------------------------------- */
 const shockwaveEl = document.getElementById('battle-shockwave');
 
-function triggerShockwave() {
+function triggerShockwave(): void {
   if (!shockwaveEl) return;
   shockwaveEl.style.animation = 'none';
-  // reflow
   void shockwaveEl.offsetWidth;
   shockwaveEl.style.animation = 'shockwave-burst 0.55s ease-out forwards';
 }
@@ -655,27 +619,56 @@ const skillBannerTextEl = document.getElementById('skill-banner-text');
 const skillBurstEl      = document.getElementById('skill-burst');
 
 /** カメラがキャラ単独クローズアップにカットする瞬間の光条バースト (2026/07/28 追加) */
-function triggerSkillBurst(element) {
+function triggerSkillBurst(element: string): void {
   if (!skillBurstEl) return;
-  const color = '#' + (ELEMENT_EFFECT_COLORS[element] || 0xffe066).toString(16).padStart(6, '0');
+  const elemColors = (window as any).ELEMENT_EFFECT_COLORS || {};
+  const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillBurstEl.style.setProperty('--skill-color', color);
   skillBurstEl.classList.remove('show');
   void skillBurstEl.offsetWidth; // reflow
   skillBurstEl.classList.add('show');
 }
 
-function showSkillBanner(name, element) {
+function showSkillBanner(name: string, element: string): void {
   if (!skillBannerEl || !skillBannerTextEl) return;
-  const color = '#' + (ELEMENT_EFFECT_COLORS[element] || 0xffe066).toString(16).padStart(6, '0');
+  const elemColors = (window as any).ELEMENT_EFFECT_COLORS || {};
+  const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillBannerEl.style.setProperty('--skill-color', color);
   skillBannerTextEl.textContent = name;
   skillBannerEl.classList.remove('show');
   void skillBannerEl.offsetWidth; // reflow でアニメーションを再スタートさせる
   skillBannerEl.classList.add('show');
-  if (typeof SFX !== 'undefined') SFX.skillReady();
+  if (typeof (window as any).SFX !== 'undefined') (window as any).SFX.skillReady();
 }
 
 /* ---------------------------------------------------------
    演出: カメラシェイク & 画面フラッシュ
 --------------------------------------------------------- */
 const battleFlashEl = document.getElementById('battle-flash');
+
+(window as any).battleCanvas = battleCanvas;
+(window as any).battleScene = battleScene;
+(window as any).battleCamera = battleCamera;
+(window as any).battleCameraBase = battleCameraBase;
+(window as any).battleCameraLookAt = battleCameraLookAt;
+(window as any).battleRenderer = battleRenderer;
+(window as any).battleState = battleState;
+(window as any).battleJustStarted = battleJustStarted;
+(window as any).STAGE_BG_IMAGES = STAGE_BG_IMAGES;
+(window as any).allyModels = allyModels;
+(window as any).enemyBattleModels = enemyBattleModels;
+(window as any).currentEnemy = currentEnemy;
+(window as any).enemyMeshFor = enemyMeshFor;
+(window as any).getSpeed = getSpeed;
+(window as any).getEnemyLayout = getEnemyLayout;
+(window as any).buildEncounterGroup = buildEncounterGroup;
+(window as any).clearBattleModels = clearBattleModels;
+(window as any).placeBattleModels = placeBattleModels;
+(window as any).updateLockOnReticle = updateLockOnReticle;
+(window as any).showDamagePopup = showDamagePopup;
+(window as any).spawnVictoryParticles = spawnVictoryParticles;
+(window as any).triggerShockwave = triggerShockwave;
+(window as any).triggerSkillBurst = triggerSkillBurst;
+(window as any).showSkillBanner = showSkillBanner;
+(window as any).updateBattleBackground = updateBattleBackground;
+(window as any).resizeBattleCanvas = resizeBattleCanvas;

@@ -12,11 +12,12 @@ const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a7863, flatShading: t
 /* ---------------------------------------------------------
    苔むした石だたみ風テクスチャ (プロシージャル生成・外部画像なし)
 --------------------------------------------------------- */
-function createStoneTexture(mossy) {
+function createStoneTexture(mossy: boolean): any {
   const size = 256;
   const cvs  = document.createElement('canvas');
   cvs.width = size; cvs.height = size;
   const ctx = cvs.getContext('2d');
+  if (!ctx) return null;
 
   // ベースの石色
   ctx.fillStyle = '#6b6459';
@@ -59,80 +60,75 @@ function createStoneTexture(mossy) {
 }
 
 const wallStoneTexture = createStoneTexture(true);
-wallStoneTexture.repeat.set(1.4, 1);
-wallMat.map = wallStoneTexture;
-wallMat.needsUpdate = true;
+if (wallStoneTexture) {
+  wallStoneTexture.repeat.set(1.4, 1);
+  wallMat.map = wallStoneTexture;
+  wallMat.needsUpdate = true;
+}
+
+const mazeColsConst = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+const mazeRowsConst = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
+const mazeCellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
 
 const mazeFloorTexture = createStoneTexture(true);
-mazeFloorTexture.repeat.set(MAZE_COLS * 0.9, MAZE_ROWS * 0.9);
-const mazeFloorMat = new THREE.MeshStandardMaterial({ map: mazeFloorTexture, roughness: 1 });
-let mazeFloorMesh = null;
+if (mazeFloorTexture) {
+  mazeFloorTexture.repeat.set(mazeColsConst * 0.9, mazeRowsConst * 0.9);
+}
+const mazeFloorMat = new THREE.MeshStandardMaterial({ map: mazeFloorTexture || undefined, roughness: 1 });
+let mazeFloorMesh: any = null;
 
 /** 迷路の広さに合わせた苔石だたみの床を敷く (ステージ開始時に呼ぶ) */
-function setupMazeFloor() {
-  const geo = new THREE.PlaneGeometry(MAZE_COLS * CELL + 2, MAZE_ROWS * CELL + 2);
+function setupMazeFloor(): void {
+  const geo = new THREE.PlaneGeometry(mazeColsConst * mazeCellConst + 2, mazeRowsConst * mazeCellConst + 2);
   mazeFloorMesh = new THREE.Mesh(geo, mazeFloorMat);
   mazeFloorMesh.rotation.x = -Math.PI / 2;
   mazeFloorMesh.position.y = 0.01; // 地面との重なり(Zファイティング)を防ぐ
   mazeFloorMesh.receiveShadow = true;
-  scene.add(mazeFloorMesh);
+  if ((window as any).scene) (window as any).scene.add(mazeFloorMesh);
   stageDecorations.push(mazeFloorMesh);
 }
 
 /* ---- シーン上のオブジェクトリスト (scene は main.js で定義) ---- */
-const obstacles       = []; // 丸型障害物(当たり判定付き装飾岩など)
-let   mazeWallMeshes  = [];
-let   mazeWallColliders = [];
-let   stageDecorations = [];
-let   torches          = [];
-let   chests          = [];
-let   healSpots       = []; // { mesh, active } — active=trueの間は発動済み(再度離れるとfalseに戻る)
-let   bossGate        = null;
-let   stageSecrets    = [];
-let   corridorEntrances = []; // 学びの回廊の入口 (2026/08/04 追加。16シート) { mesh, stageNo, opened }
-let   villagerNPCs    = []; // ステージの村人NPC (2026/08/05 追加、試作) { mesh, dialogueLines, cooldownUntil }
-let   currentMapMode  = 'stage'; // stage / bossArena
-const enemies         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
+const obstacles: any[]       = []; // 丸型障害物(当たり判定付き装飾岩など)
+let   mazeWallMeshes: any[]  = [];
+let   mazeWallColliders: any[] = [];
+let   stageDecorations: any[] = [];
+let   torches: any[]          = [];
+let   chests: any[]          = [];
+let   healSpots: any[]       = []; // { mesh, active } — active=trueの間は発動済み(再度離れるとfalseに戻る)
+let   bossGate: any        = null;
+let   stageSecrets: any[]    = [];
+let   corridorEntrances: any[] = []; // 学びの回廊の入口 (2026/08/04 追加。16シート) { mesh, stageNo, opened }
+let   villagerNPCs: any[]    = []; // ステージの村人NPC (2026/08/05 追加、試作) { mesh, dialogueLines, cooldownUntil }
+let   currentMapMode: string  = 'stage'; // stage / bossArena
+const enemies: any[]         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
 // 2026/08/17 追加(バグ対策): ステージ/フロアが切り替わるたびに増える世代カウンター。
-// clearStageObjects() の先頭でインクリメントされる。setTimeout()で予約した
-// ストーリー演出などが、発火する前にプレイヤーが別のフロア/ステージ/島へ
-// 移動していた場合に「誤って表示される」のを防ぐ目的で使う (story.js の
-// scopedStoryTimeout() を参照)。
-let   mazeSceneGeneration = 0;
+let   mazeSceneGeneration: number = 0;
 
 /**
  * ステージ切り替え時に3Dバッファを解放する。
- * マテリアルは共有されているものがあるためここではgeometryだけを破棄し、
- * 共有マテリアルを壊さずに長時間プレイ時のGPUメモリ増加を抑える。
  */
-function disposeStageGeometry(mesh) {
+function disposeStageGeometry(mesh: any): void {
   if (!mesh || typeof mesh.traverse !== 'function') return;
-  mesh.traverse(obj => {
+  mesh.traverse((obj: any) => {
     if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
   });
 }
 
 /**
  * 開封済みの宝箱ID一覧 (2026/07/25 追加)
- * 「一度開けたら二度と開けられない」を実現するため、開封済みの宝箱idを
- * ここに記録しておく。同じ階に再入場してもこのidの宝箱は出現しなくなる。
- * save.js でセーブデータにも含めて永続化する。
  */
-let openedChestIds = new Set();
+let openedChestIds: Set<string> = new Set<string>();
 
 // ものがたりアイテム (2026/07/27 追加。金の宝箱から手に入る、ステージクリアの証)
-let storyItems = new Set();
+let storyItems: Set<string> = new Set<string>();
 
 /**
  * ものがたりアイテムを1つ手に入れる。既に持っていれば何も起きない(2重取得防止)。
- * ボスの間を何度でも訪れられる場合でも、コイン/装備は毎回もらえるが
- * ものがたりアイテムは最初の1回だけ手に入る設計。
- * @param {number} stageNo
- * @returns {{id:string,name:string,desc:string}|null} 新しく手に入れたアイテム(無ければnull)
  */
-function collectStoryItem(stageNo) {
-  const item = (typeof STORY_ITEMS !== 'undefined') ? STORY_ITEMS[stageNo] : null;
+function collectStoryItem(stageNo: number): { id: string; name: string; desc: string } | null {
+  const item = (typeof (window as any).STORY_ITEMS !== 'undefined') ? (window as any).STORY_ITEMS[stageNo] : null;
   if (!item || storyItems.has(item.id)) return null;
   storyItems.add(item.id);
   return item;
@@ -140,10 +136,8 @@ function collectStoryItem(stageNo) {
 
 /**
  * シード付き疑似乱数生成器 (mulberry32)。同じseedなら毎回同じ数列を返す。
- * 2026/07/25 追加: ステージのマップ・敵の初期配置・宝箱の位置を、
- * 再訪問しても毎回同じ「作り込まれたレベル」として固定するために使う。
  */
-function mulberry32(seed) {
+function mulberry32(seed: number): () => number {
   return function () {
     seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -154,10 +148,8 @@ function mulberry32(seed) {
 
 /**
  * fn()の実行中だけ Math.random を指定seedの疑似乱数に差し替える。
- * 既存のgenerateMaze()や配置ループを一切書き換えずに、
- * そのステージ/階だけを毎回同じレイアウトにできる。
  */
-function withSeededRandom(seed, fn) {
+function withSeededRandom<T>(seed: number, fn: () => T): T {
   const original = Math.random;
   Math.random = mulberry32(seed);
   try {
@@ -171,7 +163,7 @@ function withSeededRandom(seed, fn) {
    松明 (迷路の暗がりを照らす明かり)
 --------------------------------------------------------- */
 /** 松明1本分のモデル+点光源をまとめて生成する */
-function buildTorch() {
+function buildTorch(): any {
   const g = new THREE.Group();
 
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, flatShading: true });
@@ -212,15 +204,15 @@ function buildTorch() {
 }
 
 /** 松明をワールド座標(x, z)に設置する */
-function spawnTorch(x, z) {
+function spawnTorch(x: number, z: number): void {
   const t = buildTorch();
   t.position.set(x, 0, z);
-  scene.add(t);
+  if ((window as any).scene) (window as any).scene.add(t);
   torches.push(t);
 }
 
 /** 松明の炎のゆらぎアニメーション(毎フレーム呼び出す) */
-function updateTorches() {
+function updateTorches(): void {
   if (torches.length === 0) return;
   const t0 = performance.now() / 1000;
   for (const torch of torches) {
@@ -236,105 +228,125 @@ function updateTorches() {
 /* ---------------------------------------------------------
    座標変換ヘルパー
 --------------------------------------------------------- */
-function cellToWorldX(c) { return (c - (MAZE_COLS - 1) / 2) * CELL; }
-function cellToWorldZ(r) { return (r - (MAZE_ROWS - 1) / 2) * CELL; }
+function cellToWorldX(c: number): number {
+  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  const cell = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
+  return (c - (cols - 1) / 2) * cell;
+}
+function cellToWorldZ(r: number): number {
+  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
+  const cell = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
+  return (r - (rows - 1) / 2) * cell;
+}
 /** ワールド座標→迷路のマス目(行・列)に変換する (ミニマップ探索判定用) */
-function worldToCell(x, z) {
+function worldToCell(x: number, z: number): { c: number; r: number } {
+  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
+  const cell = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
   return {
-    c: Math.round(x / CELL + (MAZE_COLS - 1) / 2),
-    r: Math.round(z / CELL + (MAZE_ROWS - 1) / 2),
+    c: Math.round(x / cell + (cols - 1) / 2),
+    r: Math.round(z / cell + (rows - 1) / 2),
   };
 }
 
 /* ---------------------------------------------------------
    ミニマップ (じわじわ開放方式)
-   歩いて訪れたマスだけを地図上に表示する。ワイヤーフレームの
-   迷路と違い、実際に足を運んでいない場所は真っ暗なまま。
 --------------------------------------------------------- */
-const minimapWrapEl       = document.getElementById('minimap-wrap');
-const minimapFloorLabelEl = document.getElementById('minimap-floor-label');
-const minimapCanvas       = document.getElementById('minimap-canvas');
+const minimapWrapEl       = document.getElementById('minimap-wrap') as HTMLElement | null;
+const minimapFloorLabelEl = document.getElementById('minimap-floor-label') as HTMLElement | null;
+const minimapCanvas       = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
 const minimapCtx          = minimapCanvas ? minimapCanvas.getContext('2d') : null;
-const minimapZoomOverlay  = document.getElementById('minimap-zoom-overlay');
-const minimapZoomCanvas   = document.getElementById('minimap-zoom-canvas');
+const minimapZoomOverlay  = document.getElementById('minimap-zoom-overlay') as HTMLElement | null;
+const minimapZoomCanvas   = document.getElementById('minimap-zoom-canvas') as HTMLCanvasElement | null;
 const minimapZoomCtx      = minimapZoomCanvas ? minimapZoomCanvas.getContext('2d') : null;
 
-let currentMazeGrid = null;   // setupStage時点の grid (壁情報)
-let exploredCells   = [];     // [r][c] = true/false (訪れたことがあるか)
-let minimapZoomOpen  = false;
-/** 現在挑戦中のステージ番号 (2026/07/24 追加: ボス撃破時の次ステージ解放を汎用化するため) */
-let currentStageNo   = null;
-/** つかまえるの残り回数 (2026/07/28 追加: ステージ出発のたびにMAX_CAPTURE_USESへリセット) */
-let captureUsesLeft  = MAX_CAPTURE_USES;
+let currentMazeGrid: any   = null;   // setupStage時点の grid (壁情報)
+let exploredCells: boolean[][]   = [];     // [r][c] = true/false (訪れたことがあるか)
+let minimapZoomOpen: boolean  = false;
+/** 現在挑戦中のステージ番号 */
+let currentStageNo: number | null   = null;
+/** つかまえるの残り回数 */
+let captureUsesLeft: number  = typeof (window as any).MAX_CAPTURE_USES === 'number' ? (window as any).MAX_CAPTURE_USES : 3;
 
-document.getElementById('btn-minimap-zoom').addEventListener('click', () => {
-  minimapZoomOpen = true;
-  minimapZoomOverlay.style.display = 'flex';
-  renderMinimap();
-});
-document.getElementById('btn-minimap-zoom-close').addEventListener('click', () => {
-  minimapZoomOpen = false;
-  minimapZoomOverlay.style.display = 'none';
-});
+const btnMinimapZoom = document.getElementById('btn-minimap-zoom');
+if (btnMinimapZoom) {
+  btnMinimapZoom.addEventListener('click', () => {
+    minimapZoomOpen = true;
+    if (minimapZoomOverlay) minimapZoomOverlay.style.display = 'flex';
+    renderMinimap();
+  });
+}
+const btnMinimapZoomClose = document.getElementById('btn-minimap-zoom-close');
+if (btnMinimapZoomClose) {
+  btnMinimapZoomClose.addEventListener('click', () => {
+    minimapZoomOpen = false;
+    if (minimapZoomOverlay) minimapZoomOverlay.style.display = 'none';
+  });
+}
 
 /** ステージ開始時に呼び出す。探索状況をリセットしてミニマップを表示する */
-function resetExploration(grid, stageLabel) {
+function resetExploration(grid: any, stageLabel: string): void {
   currentMazeGrid = grid;
   exploredCells = [];
-  for (let r = 0; r < MAZE_ROWS; r++) exploredCells.push(new Array(MAZE_COLS).fill(false));
-  exploredCells[0][0] = true; // スタート地点はあらかじめ見えている
+  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
+  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  for (let r = 0; r < rows; r++) exploredCells.push(new Array(cols).fill(false));
+  if (exploredCells[0]) exploredCells[0][0] = true; // スタート地点はあらかじめ見えている
   if (minimapFloorLabelEl) minimapFloorLabelEl.textContent = stageLabel;
   if (minimapWrapEl) minimapWrapEl.style.display = 'flex';
   renderMinimap();
 }
 
 /** プレイヤーの現在位置に応じて探索マスを更新する(毎フレーム呼び出す) */
-function updateExploration() {
-  if (!currentMazeGrid) return;
-  const { r, c } = worldToCell(player.position.x, player.position.z);
-  if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS) return;
-  if (!exploredCells[r][c]) {
+function updateExploration(): void {
+  if (!currentMazeGrid || !(window as any).player) return;
+  const { r, c } = worldToCell((window as any).player.position.x, (window as any).player.position.z);
+  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
+  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+  if (exploredCells[r] && !exploredCells[r][c]) {
     exploredCells[r][c] = true;
   }
-  // 2026/08/04 修正(バグ): 以前は「新しいマスを見つけた時だけ」ミニマップを再描画していたため、
-  // 既に解放済みのエリアを歩いているとプレイヤーのピンが古い位置のまま固まって見えるバグがあった。
-  // プレイヤーの現在地は毎フレーム動くので、探索済みかどうかに関わらず常に再描画する。
   renderMinimap();
 }
 
 /** 1つのcanvasにミニマップを描画する共通処理 */
-function drawMinimapOn(ctx, size) {
+function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void {
   if (!ctx || !currentMazeGrid) return;
-  const cell = size / MAZE_COLS;
+  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
+  const cell = size / cols;
   ctx.clearRect(0, 0, size, size);
   ctx.fillStyle = '#0c0a10';
   ctx.fillRect(0, 0, size, size);
 
-  for (let r = 0; r < MAZE_ROWS; r++) {
-    for (let c = 0; c < MAZE_COLS; c++) {
-      if (!exploredCells[r][c]) continue;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!exploredCells[r] || !exploredCells[r][c]) continue;
       const x = c * cell, y = r * cell;
 
       ctx.fillStyle = '#5a4c3e';
       ctx.fillRect(x, y, cell, cell);
 
       const wcell = currentMazeGrid[r][c];
-      ctx.strokeStyle = '#f0e6cc';
-      ctx.lineWidth = Math.max(1, cell * 0.1);
-      ctx.beginPath();
-      if (wcell.walls.N) { ctx.moveTo(x, y);        ctx.lineTo(x + cell, y); }
-      if (wcell.walls.S) { ctx.moveTo(x, y + cell);  ctx.lineTo(x + cell, y + cell); }
-      if (wcell.walls.E) { ctx.moveTo(x + cell, y);  ctx.lineTo(x + cell, y + cell); }
-      if (wcell.walls.W) { ctx.moveTo(x, y);         ctx.lineTo(x, y + cell); }
-      ctx.stroke();
+      if (wcell && wcell.walls) {
+        ctx.strokeStyle = '#f0e6cc';
+        ctx.lineWidth = Math.max(1, cell * 0.1);
+        ctx.beginPath();
+        if (wcell.walls.N) { ctx.moveTo(x, y);        ctx.lineTo(x + cell, y); }
+        if (wcell.walls.S) { ctx.moveTo(x, y + cell);  ctx.lineTo(x + cell, y + cell); }
+        if (wcell.walls.E) { ctx.moveTo(x + cell, y);  ctx.lineTo(x + cell, y + cell); }
+        if (wcell.walls.W) { ctx.moveTo(x, y);         ctx.lineTo(x, y + cell); }
+        ctx.stroke();
+      }
     }
   }
 
   // 宝箱アイコン (見つけたマスのみ)
   chests.forEach(ch => {
-    if (ch.opened) return;
+    if (ch.opened || !ch.mesh) return;
     const { r, c } = worldToCell(ch.mesh.position.x, ch.mesh.position.z);
-    if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS || !exploredCells[r][c]) return;
+    if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
     const x = c * cell + cell / 2, y = r * cell + cell / 2;
     ctx.fillStyle = '#ffd24a';
     ctx.strokeStyle = '#2b1810';
@@ -346,8 +358,9 @@ function drawMinimapOn(ctx, size) {
 
   // 回復地点アイコン (見つけたマスのみ)
   healSpots.forEach(spot => {
+    if (!spot.mesh) return;
     const { r, c } = worldToCell(spot.mesh.position.x, spot.mesh.position.z);
-    if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS || !exploredCells[r][c]) return;
+    if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
     const x = c * cell + cell / 2, y = r * cell + cell / 2;
     ctx.fillStyle = '#6fe0d0';
     ctx.strokeStyle = '#0e5a50';
@@ -363,9 +376,9 @@ function drawMinimapOn(ctx, size) {
 
   // ボスアイコン (見つけたマスのみ)
   enemies.forEach(e => {
-    if (!e.isBoss || !e.alive) return;
+    if (!e.isBoss || !e.alive || !e.mesh) return;
     const { r, c } = worldToCell(e.mesh.position.x, e.mesh.position.z);
-    if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS || !exploredCells[r][c]) return;
+    if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
     const x = c * cell + cell / 2, y = r * cell + cell / 2;
     ctx.fillStyle = '#ff4444';
     ctx.beginPath();
@@ -376,12 +389,11 @@ function drawMinimapOn(ctx, size) {
     ctx.fill();
   });
 
-  // 2026/08/03 追加: 通常の敵も赤い点で表示する(今まではボスしか出ておらず、
-  // 「マップに敵がいることが分からない」という指摘があったため)
+  // 通常の敵も赤い点で表示する
   enemies.forEach(e => {
-    if (e.isBoss || !e.alive) return;
+    if (e.isBoss || !e.alive || !e.mesh) return;
     const { r, c } = worldToCell(e.mesh.position.x, e.mesh.position.z);
-    if (r < 0 || r >= MAZE_ROWS || c < 0 || c >= MAZE_COLS || !exploredCells[r][c]) return;
+    if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
     const x = c * cell + cell / 2, y = r * cell + cell / 2;
     ctx.fillStyle = '#ff5050';
     ctx.beginPath();
@@ -390,25 +402,28 @@ function drawMinimapOn(ctx, size) {
   });
 
   // プレイヤー(現在地は常に表示)
-  const { r: pr, c: pc } = worldToCell(player.position.x, player.position.z);
-  const px = pc * cell + cell / 2, py = pr * cell + cell / 2;
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.rotate(playerAngle);
-  ctx.fillStyle = '#4a90d9';
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, -cell * 0.28);
-  ctx.lineTo(cell * 0.18, cell * 0.2);
-  ctx.lineTo(-cell * 0.18, cell * 0.2);
-  ctx.closePath();
-  ctx.fill(); ctx.stroke();
-  ctx.restore();
+  if ((window as any).player) {
+    const { r: pr, c: pc } = worldToCell((window as any).player.position.x, (window as any).player.position.z);
+    const px = pc * cell + cell / 2, py = pr * cell + cell / 2;
+    const angle = typeof (window as any).playerAngle === 'number' ? (window as any).playerAngle : 0;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#4a90d9';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, -cell * 0.28);
+    ctx.lineTo(cell * 0.18, cell * 0.2);
+    ctx.lineTo(-cell * 0.18, cell * 0.2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
 }
 
 /** ミニマップ(小)と、開いていれば拡大表示も更新する */
-function renderMinimap() {
+function renderMinimap(): void {
   if (minimapCanvas) drawMinimapOn(minimapCtx, minimapCanvas.width);
   if (minimapZoomOpen && minimapZoomCanvas) drawMinimapOn(minimapZoomCtx, minimapZoomCanvas.width);
 }

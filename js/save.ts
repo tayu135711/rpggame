@@ -6,11 +6,10 @@
 ========================================================= */
 
 /**
- * 型定義 (2026/08/24 フェーズ2で追加)
+ * 型定義 (2026/08/24 フェーズ2で追加、同日中に party.ts 型付け完了に伴い更新)
  *
- * party.ts / models-*.ts 側の「仲間(fighter)」オブジェクトはまだ型付けされていないため、
- * ここでは save.ts が実際にアクセスするフィールドだけを最小限の FighterForSave で表す。
- * 本格的な Fighter 型は party.ts を型付けするタイミングで統合する想定。
+ * fighter (トレーナー・仲間共通) の型は、party.ts で定義された本格的な Fighter に
+ * 統合済み。以前ここにあった最小サブセット版の FighterForSave は削除した。
  */
 
 /** 装備スロットのキー */
@@ -27,27 +26,7 @@ interface EquipItemLike {
   rarity: number;
   hpBonus: number;
   atkBonus: number;
-  equippedTo: unknown;
-}
-
-/** save.ts が直接アクセスする fighter (トレーナー・仲間共通) の最小フィールド */
-interface FighterForSave {
-  hp: number;
-  maxHp: number;
-  atk: number;
-  level?: number;
-  exp?: number;
-  rarity?: number;
-  mp?: number;
-  maxMp?: number;
-  equips?: { [K in EquipPartKey]?: EquipItemLike | null };
-  freshnessElapsedMs?: number;
-  lastFreshnessTick?: number;
-  typeRef?: { name?: string } | null;
-  name?: string;
-  isSweetPotatoAlly?: boolean;
-  evolved?: boolean;
-  isTakeoAlly?: boolean;
+  equippedTo: Fighter | null;
 }
 
 /** トレーナー・仲間共通のシリアライズ形式 */
@@ -128,7 +107,7 @@ function equipIdOf(equipItem: EquipItemLike | null | undefined): number | null {
 }
 
 /** トレーナー・仲間 共通のステータス部分をシリアライズする */
-function serializeFighterCommon(f: FighterForSave): SerializedFighterCommon {
+function serializeFighterCommon(f: Fighter): SerializedFighterCommon {
   return {
     hp: f.hp, maxHp: f.maxHp, atk: f.atk,
     level: f.level || 1, exp: f.exp || 0, rarity: f.rarity || 1,
@@ -144,7 +123,7 @@ function serializeFighterCommon(f: FighterForSave): SerializedFighterCommon {
 }
 
 /** 捕獲した仲間(party/box)をシリアライズする。ENEMY_TYPESのnameで種族を特定する */
-function serializeMonster(f: FighterForSave): SerializedMonster {
+function serializeMonster(f: Fighter): SerializedMonster {
   return Object.assign(
     {
       typeName: f.isSweetPotatoAlly ? 'スイートポテト' : (f.typeRef ? f.typeRef.name : f.name) ?? f.name ?? '',
@@ -165,7 +144,7 @@ function serializeMonster(f: FighterForSave): SerializedMonster {
 function deserializeMonster(
   data: SerializedMonster,
   findEquip: (id: number | null | undefined) => EquipItemLike | null
-): FighterForSave | null {
+): Fighter | null {
   // 2026/08/02 追加、2026/08/03 復元: タケオ(恒久仲間化した場合)はENEMY_TYPESに登録されていない
   // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
   // 状態でセーブ→リロードすると型が見つからず消えてしまう。
@@ -177,7 +156,7 @@ function deserializeMonster(
           role: 'attack', name: 'タケオの一喝', dmgMult: 1.35, mpCost: 9,
           effectElement: 'light', motion: 'smash', desc: '敵1体に 気合いのこうげき',
         },
-        build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel }
+        build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel } satisfies FighterTypeRef
     : isSweetPotato
       ? { name: 'スイートポテト', evolvedName: 'スイートポテト', color: 0xd9875a, element: 'water',
           skillProfile: {
@@ -185,11 +164,11 @@ function deserializeMonster(
             atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3, mpCost: 10,
             desc: 'みかた全員の こうげき力と 会心率を 3ターン上げる',
           },
-          build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel }
+          build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel } satisfies FighterTypeRef
     : ENEMY_TYPES.find(t => t.name === data.typeName);
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
 
-  const f = {
+  const f: Fighter = {
     name:    data.evolved ? type.evolvedName : type.name,
     color:   type.color,
     typeRef: type,
@@ -213,7 +192,7 @@ function deserializeMonster(
     lastFreshnessTick: Date.now(),
   };
 
-  ['頭', '服', '足'].forEach(part => {
+  (['頭', '服', '足'] as EquipPartKey[]).forEach(part => {
     const item = findEquip(data.equips && data.equips[part]);
     if (item) { f.equips[part] = item; item.equippedTo = f; }
   });

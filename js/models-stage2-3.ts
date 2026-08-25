@@ -241,7 +241,7 @@ function buildMitarashiDangoTrioEvolved() {
 }
 
 /** 羊羹将軍 (ステージ2ボス。闇属性) */
-function buildYokanGeneral(opts = {}) {
+function buildYokanGeneral(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4a1a20, flatShading: true, roughness: 0.4 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 0.7), bodyMat);
@@ -305,7 +305,7 @@ function buildYokanGeneral(opts = {}) {
   return g;
 }
 
-function buildYokanGeneralEvolved(opts = {}) {
+function buildYokanGeneralEvolved(opts: { ally?: boolean } = {}) {
   const g = buildYokanGeneral(opts);
   addAuraRing(g, 0x8a3fe0, 0.02, 1.0);
   const shoulder = new THREE.Mesh(
@@ -560,7 +560,7 @@ function buildGrapeFairyTrioEvolved() {
 }
 
 /** マスクメロン将軍 (ステージ3ボス。自然属性) */
-function buildMelonGeneral(opts = {}) {
+function buildMelonGeneral(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8fbf5a, flatShading: true, roughness: 0.5 });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 14), bodyMat);
@@ -634,7 +634,7 @@ function buildMelonGeneral(opts = {}) {
   return g;
 }
 
-function buildMelonGeneralEvolved(opts = {}) {
+function buildMelonGeneralEvolved(opts: { ally?: boolean } = {}) {
   const g = buildMelonGeneral(opts);
   addAuraRing(g, 0x4fae4f, 0.02, 1.0);
   const cape = new THREE.Mesh(

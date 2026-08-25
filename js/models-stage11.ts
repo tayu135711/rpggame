@@ -16,7 +16,7 @@
  * おにぎりらしさを保ったまま、逆立つ海苔のたてがみ・白いひげ・
  * 金の兜・頂上の梅干し(宝玉)・金格子の巨大な槌で「王」の貫禄を出す。
  */
-function buildOnigiriLord(opts = {}) {
+function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.5, roughness: 0.28 });
 
@@ -200,7 +200,7 @@ function buildOnigiriLord(opts = {}) {
 }
 
 /** おにぎりロード(なかまになった後/捕獲進化後の姿。金色のオーラをまとわせる) */
-function buildOnigiriLordEvolved(opts = {}) {
+function buildOnigiriLordEvolved(opts: { ally?: boolean } = {}) {
   const g = buildOnigiriLord(opts);
   if (typeof addAuraRing === 'function') addAuraRing(g, 0xffd700, 0.02, 1.5);
   return g;

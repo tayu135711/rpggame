@@ -235,7 +235,7 @@ function buildShabuShabuYurariEvolved() {
 }
 
 /** 溶岩ステーキ王 (ステージ7ボス。火属性) */
-function buildLavaSteakKing(opts = {}) {
+function buildLavaSteakKing(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
   const meatMat = new THREE.MeshStandardMaterial({ color: 0x5a2818, flatShading: true, roughness: 0.75 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.9), meatMat);
@@ -300,7 +300,7 @@ function buildLavaSteakKing(opts = {}) {
   });
   return g;
 }
-function buildLavaSteakKingEvolved(opts = {}) {
+function buildLavaSteakKingEvolved(opts: { ally?: boolean } = {}) {
   const g = buildLavaSteakKing(opts);
   addAuraRing(g, 0xff5a1a, 0.02, 1.15);
   return g;

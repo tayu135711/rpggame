@@ -19,58 +19,37 @@ declare global {
   var THREE: any;
 
   // Core game state.
-  var party: any[];
-  var box: any[];
-  var player: any;
-  var playerEquipInventory: any;
-  var TRAINER: any;
-  var takeoFighter: any;
-  var sweetPotatoFighter: any;
-  var takeoGuestActive: boolean;
-  var sweetPotatoGuestActive: boolean;
-  var takeoRecruited: boolean;
-  var takeoAffinity: number;
-  var stamina: number;
-  var fishCount: number;
-  var fishFoodCount: number;
-  var baitCount: number;
-  var fishingRodTier: number;
+  // NOTE (2026/08/24): party / box / TRAINER / takeoFighter / sweetPotatoFighter /
+  // takeoGuestActive / sweetPotatoGuestActive / fieldPartyModels は party.ts で
+  // 実型定義済みのため削除。
+  // NOTE (2026/08/25): player は main.ts で実型定義済みのため削除。
   var coins: number;
   var diamonds: number;
+  // NOTE (2026/08/24): playerEquipInventory / takeoRecruited / takeoAffinity /
+  // stamina / lastStaminaTick / fishCount / fishFoodCount / baitCount /
+  // fishingRodTier / dailyQuizCount / dailyQuizResetAt / updateCurrencyUI /
+  // updateFishUI / updateStaminaUI / regenStamina / consumeStamina /
+  // renderPartyRoster / renderBoxRoster / updateInventoryUI は island.ts で
+  // 実型定義済みのため削除。
 
   // Scene and battle state.
-  var scene: any;
-  var camera: any;
-  var renderer: any;
-  var sun: any;
-  var battleScene: any;
-  var battleCamera: any;
-  var battleRenderer: any;
-  var battleState: any;
-  var activeFighter: any;
-  var turnQueue: any[];
-  var queuedFighters: any[];
-  var pendingActions: any[];
-  var nextActor: LegacyFn;
-  var enemies: any[];
-  var allyModels: any[];
-  var currentEnemy: LegacyFn;
+  // NOTE (2026/08/25): scene / camera / renderer / sun は main.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): battleScene / battleCamera / battleRenderer / battleState / allyModels / currentEnemy は
+  // battle-scene.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): activeFighter / turnQueue / queuedFighters / pendingActions / nextActor は
+  // battle-ui.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): enemies は maze-render.ts で実型定義済みのため削除。
 
   // Save, story, freshness, and stomach APIs.
   // NOTE (2026/08/24): saveGame / loadGame / migrateSaveData は save.ts で実型定義済み。
-  // ここに残すと TS2300(Duplicate identifier) になるため削除。
-  var storyFlags: Record<string, boolean>;
-  var STORY: any;
-  var showDialogue: LegacyFn;
-  var showDialogueOnce: LegacyFn;
-  var scopedStoryTimeout: LegacyFn;
-  var showToast: LegacyFn;
+  // NOTE (2026/08/25): storyFlags / STORY / showDialogue / showDialogueOnce / scopedStoryTimeout
+  // は story.ts で実型定義済みのため削除。
+  // NOTE (2026/08/24): showToast は party.ts で実型定義済みのため削除。
   // FRESHNESS_TABLE / FRESHNESS_STATUS / tickFreshness系 / SFX は
   // config.ts・audio.ts・freshness.ts で実型定義済み(下記NOTE参照)。
   // getStomachDepletedHelpMessage / requestEatFish / requestEatFromBox / updateMealCountBadge
   // は stomach.ts で実型定義済み(下記NOTEも参照)。
-  var regenStamina: LegacyFn;
-  var consumeStamina: LegacyFn;
+  // regenStamina / consumeStamina は island.ts で実型定義済みのため削除。
 
   // Shared configuration and data tables.
   // NOTE (2026/08/24): config.ts / audio.ts / freshness.ts の項目
@@ -82,7 +61,7 @@ declare global {
   // include に追加済み)。ここに any として残すと二重宣言エラー(TS2300/TS2451)に
   // なるため削除している。他ファイルがこれらの具体的な型を直接参照できるように
   // なるのは、それらのファイルも tsconfig の include に追加された時点から。
-  var ENEMY_TYPES: any[];
+  // NOTE (2026/08/25): ENEMY_TYPES は models-enemy-types.ts で実型定義済みのため削除。
   // NOTE (2026/08/24 フェーズ2作業中の発見): EMERGENCY_FOOD_COOLDOWN_MS は
   // stomach.ts の2箇所で `typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number' ? ... : HOUR_MS`
   // という防御的な参照のされ方をしているが、実際にはコード全体のどこにも
@@ -95,102 +74,65 @@ declare global {
   var EMERGENCY_FOOD_COOLDOWN_MS: number | undefined;
 
   // Maze state and operations.
-  var obstacles: any[];
-  var stageDecorations: any[];
-  var bossGate: any;
-  var torches: any[];
-  var openedChestIds: Set<string>;
-  var stageSecrets: any[];
-  var currentStageNo: number | null;
-  var mazeSceneGeneration: number;
-  var currentMazeGrid: any;
-  var exploredCells: any[];
-  var setupMazeFloor: LegacyFn;
-  var setupStageVillage: LegacyFn;
-  var setupBossArena: LegacyFn;
-  var spawnEnemy: LegacyFn;
-  var spawnBoss: LegacyFn;
-  var reloadCurrentStage: LegacyFn;
-  var renderMinimap: LegacyFn;
-  var updateExploration: LegacyFn;
-  var updateStageInteractables: LegacyFn;
+  // NOTE (2026/08/25): obstacles / stageDecorations / bossGate / torches / openedChestIds /
+  // stageSecrets / currentStageNo / mazeSceneGeneration / currentMazeGrid / exploredCells /
+  // setupMazeFloor / setupStageVillage / setupBossArena / spawnEnemy / spawnBoss /
+  // reloadCurrentStage / renderMinimap / updateExploration / updateStageInteractables は
+  // maze-render.ts / maze-generate.ts で実型定義済みのため削除。
 
   // Cross-file party, model, UI, and battle functions.
-  var addFieldFollower: LegacyFn;
-  var addAuraRing: LegacyFn;
-  var addOutline: LegacyFn;
-  var attachEquipmentVisuals: LegacyFn;
-  var buildTrainerModel: LegacyFn;
-  var buildVillagerNPC: LegacyFn;
-  var buildTakeoNPC: LegacyFn;
-  var buildSweetPotatoNPC: LegacyFn;
-  var buildSquidMerchantNPC: LegacyFn;
-  var rebuildTrainerVisual: LegacyFn;
-  var updateWalkAnimation: LegacyFn;
-  var updateFieldFollowers: LegacyFn;
-  var updatePartyPanel: LegacyFn;
-  var updateInventoryUI: LegacyFn;
-  var updateCurrencyUI: LegacyFn;
-  var updateFishUI: LegacyFn;
-  var updateStaminaUI: LegacyFn;
+  // NOTE (2026/08/24): addFieldFollower / updateFieldFollowers / updatePartyPanel /
+  // normalizeEquipmentOwners は party.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): addAuraRing / addOutline / attachEquipmentVisuals / buildPalmTree は
+  // models-common.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): buildTrainerModel / buildVillagerNPC / buildTakeoNPC / buildSweetPotatoNPC /
+  // buildSquidMerchantNPC / buildFusionMerchantNPC / rebuildTrainerVisual / updateWalkAnimation は
+  // models-trainer.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): log / updateAllyHpList / startBattle / actuallyStartBattle / resolveRound /
+  // queueAction / setActionButtons / updateCommandUI / updateHpBar / performEnemyAction / performBossUltimate は
+  // battle-ui.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): triggerScreenFlashGlobal は main.ts で実型定義済みのため削除。
   // updateMealCountBadge は stomach.ts で実型定義済み。
-  var renderPartyRoster: LegacyFn;
-  var renderBoxRoster: LegacyFn;
-  var startBattle: LegacyFn;
-  var actuallyStartBattle: LegacyFn;
-  var resolveRound: LegacyFn;
-  var queueAction: LegacyFn;
-  var setActionButtons: LegacyFn;
-  var updateCommandUI: LegacyFn;
-  var updateHpBar: LegacyFn;
-  var showDamagePopup: LegacyFn;
-  var showSkillBanner: LegacyFn;
-  var placeBattleModels: LegacyFn;
-  var showAllyModel: LegacyFn;
-  var setBattleCameraMode: LegacyFn;
-  var triggerBattleFlash: LegacyFn;
-  var triggerCameraShake: LegacyFn;
-  var triggerAttackMotion: LegacyFn;
-  var updateAttackMotions: LegacyFn;
-  var spawnElementEffect: LegacyFn;
-  var spawnHealEffect: LegacyFn;
-  var spawnReviveEffect: LegacyFn;
-  var performEnemyAction: LegacyFn;
-  var performBossUltimate: LegacyFn;
+  // updateInventoryUI / updateCurrencyUI / updateFishUI / updateStaminaUI /
+  // renderPartyRoster / renderBoxRoster は island.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): buildIslandFountain / buildShopBuilding / buildHouseBuilding /
+  // buildDiamondShopBuilding / buildLamppost / buildBench / buildPortDock / buildFishingDock は
+  // models-scenery.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): showDamagePopup / showSkillBanner / placeBattleModels は battle-scene.ts で実型定義済み。
+  // NOTE (2026/08/25): showAllyModel / setBattleCameraMode / triggerBattleFlash / triggerCameraShake は battle-camera.ts で実型定義済み。
+  // NOTE (2026/08/25): triggerAttackMotion / updateAttackMotions / spawnElementEffect / spawnHealEffect / spawnReviveEffect は battle-effects.ts で実型定義済み。
 
   // Dynamically named stage setup functions remain loose until stage files are
   // converted to modules.
-  var setupStage1: LegacyFn;
-  var setupStage2: LegacyFn;
-  var setupStage3: LegacyFn;
-  var setupStage4: LegacyFn;
-  var setupStage5: LegacyFn;
-  var setupStage6: LegacyFn;
-  var setupStage7: LegacyFn;
-  var setupStage8: LegacyFn;
-  var setupStage9: LegacyFn;
-  var setupStage10: LegacyFn;
-  var setupStage11: LegacyFn;
-  var setupStage12: LegacyFn;
-  var setupStage13: LegacyFn;
+  // NOTE (2026/08/25): setupStage1 〜 setupStage8 は maze-stage1.ts 〜 maze-stage8.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): setupStage9〜13 は maze-stage9.ts〜maze-stage13.ts で実型定義済みのため削除。
 
   // save.ts で参照するグローバル変数 (2026/08/24 フェーズ2 save.ts 型付けに伴い追加)
   var stageProofs: number;
-  var storyItems: Set<string>;
-  var lastStaminaTick: number;
-  var fieldPartyModels: any[];
+  // storyItems は maze-render.ts で実型定義済み。
+  // lastStaminaTick は island.ts で実型定義済みのため削除。
   var OFFLINE_DECAY_CAP_MS: number;
-  var normalizeEquipmentOwners: LegacyFn;
   // exStageState: EX_STAGESのmap結果。EX_STAGES自体は config.ts で定義済み。
   var exStageState: { unlocked: boolean; cleared: boolean }[];
-  // consumables は battle-commands.ts で定義。battle-commands.ts が tsconfig include に
-  // 追加されるまでの間はここで宣言する。
-  var consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number };
+  // consumables / POTION_HEAL / REVIVE_HEAL_PCT は battle-commands.ts で定義・実型定義済み。
+  // escapeHtml / bossReturnTimeoutId / bossReturnScheduled は battle-ui.ts で定義・実型定義済み。
   // NOTE: EX_STAGES / discoveredMonsters / caughtMonsters / seenEvolvedMonsters /
   //        caughtCounts / clearedCorridors は config.ts で実型定義済みのため削除。
   // NOTE: isFreshnessTarget は freshness.ts で実型定義済みのため削除。
   // NOTE: updateMealCountBadge / dailyEatCount / dailyEatWindowStart / pendingFoodPoisons は
   //        stomach.ts で実型定義済みのため削除。
-  var dailyQuizCount: number;
-  var dailyQuizResetAt: number;
+  // dailyQuizCount / dailyQuizResetAt は island.ts で実型定義済みのため削除。
+
+  // NOTE (2026/08/25): keys / triggerFieldRumble / resetFieldAtmosphere は main.ts で実型定義済みのため削除。
+  // story.ts (dialogueOpen は story.ts で実型定義済み)
+  // maze-*.ts (回廊・祭壇・ボス帰還・EXステージ関連の状態とAPI。各stageファイルが定義元)
+  // NOTE (2026/08/25): altarGates / altarReturnTimeoutId / enterExArena / unlockExStage は
+  // maze-stage10.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): gateConfirmOpen / chestConfirmOpen / healSpotConfirmOpen は
+  // main.ts で実型定義済みのため削除。
+  // island.ts が window.openEquipManager として定義する自ファイル内グローバル。
+  // 他ファイルの onclick="" 文字列から参照されるため、bare identifier での
+  // 呼び出しに備えてここでも宣言しておく。
+  var openEquipManager: LegacyFn;
 }
+

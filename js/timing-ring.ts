@@ -6,10 +6,23 @@
  * 瞬間にボタンを押すと成功、というシンプルなタイミングゲーム。
  * 島の釣り場・迷路内の釣りゲート(ステージ6)の両方から共通で呼び出す。
  */
-function createTimingRing(containerEl, opts) {
+interface TimingRingOptions {
+  durationMs?: number;   // ポインターが1周するのにかかる時間(短いほど難しい)
+  zoneSizeDeg?: number;  // ハイライトゾーン(成功範囲)の角度幅。広いほどやさしい
+  ringColor?: string;
+  onResult?: (success: boolean) => void;
+}
+
+interface TimingRingController {
+  press: () => void;
+  timeout: () => void;
+  destroy: () => void;
+}
+
+function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}): TimingRingController {
   const {
-    durationMs  = 1500,  // ポインターが1周するのにかかる時間(短いほど難しい)
-    zoneSizeDeg = 80,    // ハイライトゾーン(成功範囲)の角度幅。広いほどやさしい
+    durationMs  = 1500,
+    zoneSizeDeg = 80,
     ringColor   = '#c98a2b',
     onResult    = () => {},
   } = opts;
@@ -19,7 +32,7 @@ function createTimingRing(containerEl, opts) {
   const zoneStartDeg = Math.random() * 360;
   const svgNS = 'http://www.w3.org/2000/svg';
 
-  function describeArc(startDeg, sweepDeg) {
+  function describeArc(startDeg: number, sweepDeg: number): string {
     const startRad = (startDeg - 90) * Math.PI / 180;
     const endRad   = (startDeg + sweepDeg - 90) * Math.PI / 180;
     const x1 = cx + r * Math.cos(startRad), y1 = cy + r * Math.sin(startRad);
@@ -29,23 +42,23 @@ function createTimingRing(containerEl, opts) {
   }
 
   const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('width', size);
-  svg.setAttribute('height', size);
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
   svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
   svg.classList.add('timing-ring-svg');
 
   const track = document.createElementNS(svgNS, 'circle');
-  track.setAttribute('cx', cx); track.setAttribute('cy', cy); track.setAttribute('r', r);
+  track.setAttribute('cx', String(cx)); track.setAttribute('cy', String(cy)); track.setAttribute('r', String(r));
   track.setAttribute('fill', 'none');
   track.setAttribute('stroke', 'rgba(43,24,16,0.25)');
-  track.setAttribute('stroke-width', 8);
+  track.setAttribute('stroke-width', '8');
   svg.appendChild(track);
 
   const zone = document.createElementNS(svgNS, 'path');
   zone.setAttribute('d', describeArc(zoneStartDeg, zoneSizeDeg));
   zone.setAttribute('fill', 'none');
   zone.setAttribute('stroke', ringColor);
-  zone.setAttribute('stroke-width', 10);
+  zone.setAttribute('stroke-width', '10');
   zone.setAttribute('stroke-linecap', 'round');
   zone.classList.add('timing-ring-zone');
   svg.appendChild(zone);
@@ -53,52 +66,52 @@ function createTimingRing(containerEl, opts) {
   // 針は毎フレーム先端の座標を三角関数で計算してx2/y2に直接設定する
   // (transform属性まわりの挙動に依存しないので、より確実・軽量に回せる)
   const pointer = document.createElementNS(svgNS, 'line');
-  pointer.setAttribute('x1', cx); pointer.setAttribute('y1', cy);
-  pointer.setAttribute('x2', cx); pointer.setAttribute('y2', cy - r + 2);
+  pointer.setAttribute('x1', String(cx)); pointer.setAttribute('y1', String(cy));
+  pointer.setAttribute('x2', String(cx)); pointer.setAttribute('y2', String(cy - r + 2));
   pointer.setAttribute('stroke', '#2b1810');
-  pointer.setAttribute('stroke-width', 4.5);
+  pointer.setAttribute('stroke-width', '4.5');
   pointer.setAttribute('stroke-linecap', 'round');
   pointer.classList.add('timing-ring-pointer');
   svg.appendChild(pointer);
 
   const hub = document.createElementNS(svgNS, 'circle');
-  hub.setAttribute('cx', cx); hub.setAttribute('cy', cy); hub.setAttribute('r', 5.5);
+  hub.setAttribute('cx', String(cx)); hub.setAttribute('cy', String(cy)); hub.setAttribute('r', '5.5');
   hub.setAttribute('fill', '#2b1810');
   svg.appendChild(hub);
 
   containerEl.innerHTML = '';
   containerEl.appendChild(svg);
 
-  let startTime = null;
-  let rafId = null;
+  let startTime: number | null = null;
+  let rafId: number | null = null;
   let resolved = false;
   const pointerLen = r - 2;
 
-  function angleAt(now) {
-    const elapsed = now - startTime;
+  function angleAt(now: number): number {
+    const elapsed = now - (startTime ?? now);
     return (elapsed / durationMs) * 360 % 360;
   }
-  function isInZone(angle) {
+  function isInZone(angle: number): boolean {
     const norm = ((angle - zoneStartDeg) % 360 + 360) % 360;
     return norm <= zoneSizeDeg;
   }
-  function setPointerAngle(angleDeg) {
+  function setPointerAngle(angleDeg: number): void {
     // 0度を真上として時計回りに座標を計算する(describeArcと同じ基準)
     const rad = (angleDeg - 90) * Math.PI / 180;
-    pointer.setAttribute('x2', cx + pointerLen * Math.cos(rad));
-    pointer.setAttribute('y2', cy + pointerLen * Math.sin(rad));
+    pointer.setAttribute('x2', String(cx + pointerLen * Math.cos(rad)));
+    pointer.setAttribute('y2', String(cy + pointerLen * Math.sin(rad)));
   }
-  function tick(now) {
+  function tick(now: number): void {
     if (startTime === null) startTime = now;
     setPointerAngle(angleAt(now));
     if (!resolved) rafId = requestAnimationFrame(tick);
   }
   rafId = requestAnimationFrame(tick);
 
-  function finish(success) {
+  function finish(success: boolean): void {
     if (resolved) return;
     resolved = true;
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId !== null) cancelAnimationFrame(rafId);
     // 判定結果の色(当たり=緑/はずれ=赤)を少しだけ見せてからonResult()を呼ぶ
     zone.classList.add(success ? 'timing-ring-zone-hit' : 'timing-ring-zone-miss');
     setTimeout(() => onResult(success), 380);
@@ -113,3 +126,5 @@ function createTimingRing(containerEl, opts) {
     destroy() { resolved = true; if (rafId) cancelAnimationFrame(rafId); },
   };
 }
+
+(window as any).createTimingRing = createTimingRing;

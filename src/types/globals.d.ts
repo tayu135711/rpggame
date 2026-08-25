@@ -22,7 +22,7 @@ declare global {
   // NOTE (2026/08/24): party / box / TRAINER / takeoFighter / sweetPotatoFighter /
   // takeoGuestActive / sweetPotatoGuestActive / fieldPartyModels は party.ts で
   // 実型定義済みのため削除。
-  var player: any;
+  // NOTE (2026/08/25): player は main.ts で実型定義済みのため削除。
   var coins: number;
   var diamonds: number;
   // NOTE (2026/08/24): playerEquipInventory / takeoRecruited / takeoAffinity /
@@ -33,10 +33,7 @@ declare global {
   // 実型定義済みのため削除。
 
   // Scene and battle state.
-  var scene: any;
-  var camera: any;
-  var renderer: any;
-  var sun: any;
+  // NOTE (2026/08/25): scene / camera / renderer / sun は main.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): battleScene / battleCamera / battleRenderer / battleState / allyModels / currentEnemy は
   // battle-scene.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): activeFighter / turnQueue / queuedFighters / pendingActions / nextActor は
@@ -94,7 +91,7 @@ declare global {
   // NOTE (2026/08/25): log / updateAllyHpList / startBattle / actuallyStartBattle / resolveRound /
   // queueAction / setActionButtons / updateCommandUI / updateHpBar / performEnemyAction / performBossUltimate は
   // battle-ui.ts で実型定義済みのため削除。
-  var triggerScreenFlashGlobal: LegacyFn;
+  // NOTE (2026/08/25): triggerScreenFlashGlobal は main.ts で実型定義済みのため削除。
   // updateMealCountBadge は stomach.ts で実型定義済み。
   // updateInventoryUI / updateCurrencyUI / updateFishUI / updateStaminaUI /
   // renderPartyRoster / renderBoxRoster は island.ts で実型定義済みのため削除。
@@ -108,11 +105,7 @@ declare global {
   // Dynamically named stage setup functions remain loose until stage files are
   // converted to modules.
   // NOTE (2026/08/25): setupStage1 〜 setupStage8 は maze-stage1.ts 〜 maze-stage8.ts で実型定義済みのため削除。
-  var setupStage9: LegacyFn;
-  var setupStage10: LegacyFn;
-  var setupStage11: LegacyFn;
-  var setupStage12: LegacyFn;
-  var setupStage13: LegacyFn;
+  // NOTE (2026/08/25): setupStage9〜13 は maze-stage9.ts〜maze-stage13.ts で実型定義済みのため削除。
 
   // save.ts で参照するグローバル変数 (2026/08/24 フェーズ2 save.ts 型付けに伴い追加)
   var stageProofs: number;
@@ -130,22 +123,13 @@ declare global {
   //        stomach.ts で実型定義済みのため削除。
   // dailyQuizCount / dailyQuizResetAt は island.ts で実型定義済みのため削除。
 
-  // island.ts 型付け (2026/08/25 フェーズ2) に伴い追加。
-  // 以下はまだ tsconfig include 対象外の他ファイルが定義元のグローバル。
-  // main.ts
-  var keys: Record<string, boolean>;
+  // NOTE (2026/08/25): keys / triggerFieldRumble / resetFieldAtmosphere は main.ts で実型定義済みのため削除。
   // story.ts (dialogueOpen は story.ts で実型定義済み)
-  // main.ts / maze-generate.ts の演出系
-  var triggerFieldRumble: LegacyFn;
-  var resetFieldAtmosphere: LegacyFn;
   // maze-*.ts (回廊・祭壇・ボス帰還・EXステージ関連の状態とAPI。各stageファイルが定義元)
-  var altarGates: any[];
-  var altarReturnTimeoutId: ReturnType<typeof setTimeout> | null;
-  var gateConfirmOpen: boolean;
-  var chestConfirmOpen: boolean;
-  var healSpotConfirmOpen: boolean;
-  var enterExArena: LegacyFn;
-  var unlockExStage: LegacyFn;
+  // NOTE (2026/08/25): altarGates / altarReturnTimeoutId / enterExArena / unlockExStage は
+  // maze-stage10.ts で実型定義済みのため削除。
+  // NOTE (2026/08/25): gateConfirmOpen / chestConfirmOpen / healSpotConfirmOpen は
+  // main.ts で実型定義済みのため削除。
   // island.ts が window.openEquipManager として定義する自ファイル内グローバル。
   // 他ファイルの onclick="" 文字列から参照されるため、bare identifier での
   // 呼び出しに備えてここでも宣言しておく。

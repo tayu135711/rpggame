@@ -202,7 +202,7 @@ window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
 
 /* スマホ向け「はなす」ボタン: タッチ/マウスどちらでもkeys['z']を操作する */
 document.querySelectorAll('.action-btn').forEach(btn => {
-  const key = btn.dataset.key;
+  const key = (btn as HTMLElement).dataset.key;
   const press   = (e) => { e.preventDefault(); keys[key] = true; };
   const release = (e) => { e.preventDefault(); keys[key] = false; };
   btn.addEventListener('touchstart', press,   { passive: false });
@@ -927,8 +927,8 @@ if (btnHealSpotNo) {
 let titleScreenOpen = true;
 let openingSequenceStarted = false;
 const titleScreenEl   = document.getElementById('title-screen');
-const btnTitleNew      = document.getElementById('btn-title-new');
-const btnTitleContinue = document.getElementById('btn-title-continue');
+const btnTitleNew      = document.getElementById('btn-title-new') as HTMLButtonElement | null;
+const btnTitleContinue = document.getElementById('btn-title-continue') as HTMLButtonElement | null;
 const titleTipEl       = document.getElementById('title-sub');
 
 function refreshTitleTip() {

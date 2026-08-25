@@ -35,7 +35,7 @@ let stage12BogZones = [];
 let stage12BogHintUntil = 0;
 
 /** 人魂を1体生成してscene・装飾破棄リスト・アニメ更新リストの3箇所へ登録する共通ヘルパー */
-function spawnStage12Wisp(x, z, colorHex) {
+function spawnStage12Wisp(x, z, colorHex?) {
   const wisp = buildWillOWispProp(colorHex);
   wisp.position.set(x, 0, z);
   scene.add(wisp);

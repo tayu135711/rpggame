@@ -37,17 +37,17 @@ let dialogueEntranceActive: DialogueEntranceState | null = null;
 
 /** 話者名 → モデルのbuild関数、の対応表。載っていない話者はENEMY_TYPESから探す */
 const DIALOGUE_ENTRANCE_BUILDERS: Record<string, () => any> = {
-  'タケオ':         () => (typeof (window as any).buildTakeoNPC === 'function') ? (window as any).buildTakeoNPC() : null,
-  'スイートポテト': () => (typeof (window as any).buildSweetPotatoNPC === 'function') ? (window as any).buildSweetPotatoNPC() : null,
-  'イカ商人':       () => (typeof (window as any).buildSquidMerchantNPC === 'function') ? (window as any).buildSquidMerchantNPC() : null,
-  'シャッフルさん': () => (typeof (window as any).buildFusionMerchantNPC === 'function') ? (window as any).buildFusionMerchantNPC() : null,
+  'タケオ':         () => (typeof window.buildTakeoNPC === 'function') ? window.buildTakeoNPC() : null,
+  'スイートポテト': () => (typeof window.buildSweetPotatoNPC === 'function') ? window.buildSweetPotatoNPC() : null,
+  'イカ商人':       () => (typeof window.buildSquidMerchantNPC === 'function') ? window.buildSquidMerchantNPC() : null,
+  'シャッフルさん': () => (typeof window.buildFusionMerchantNPC === 'function') ? window.buildFusionMerchantNPC() : null,
 };
 
 /** 話者名からモデルのbuild関数を探す。無ければnull(呼び出し側は通常のshowDialogueにフォールバックする) */
 function getEntranceBuilder(speaker: string): (() => any) | null {
   if (DIALOGUE_ENTRANCE_BUILDERS[speaker]) return DIALOGUE_ENTRANCE_BUILDERS[speaker];
-  if (typeof (window as any).ENEMY_TYPES !== 'undefined') {
-    const type = (window as any).ENEMY_TYPES.find((t: any) => t.name === speaker);
+  if (typeof window.ENEMY_TYPES !== 'undefined') {
+    const type = window.ENEMY_TYPES.find((t: any) => t.name === speaker);
     if (type && typeof type.build === 'function') return () => type.build({ ally: true });
   }
   return null;
@@ -82,7 +82,7 @@ function showDialogueWithEntrance(
   const toOffset    = opts.toOffset    || { x: 1.4, z: -0.3 };
   const facing = player.rotation.y;
   const sin = Math.sin(facing), cos = Math.cos(facing);
-  const toWorld = (o) => ({
+  const toWorld = (o: { x: number; z: number }) => ({
     x: player.position.x + o.x * cos - o.z * sin,
     z: player.position.z + o.x * sin + o.z * cos,
   });
@@ -144,7 +144,7 @@ function updateDialogueEntrance(dt: number): void {
     state.mesh.position.z = state.toZ + (state.fromZ - state.toZ) * eased;
     state.mesh.position.y = Math.abs(Math.sin(state.elapsed * 8)) * 0.08;
     if (t >= 1) {
-      if (typeof (window as any).scene !== 'undefined') (window as any).scene.remove(state.mesh);
+      if (typeof window.scene !== 'undefined') window.scene.remove(state.mesh);
       const cb = state.onLeaveComplete;
       dialogueEntranceActive = null;
       if (cb) cb();
@@ -152,6 +152,6 @@ function updateDialogueEntrance(dt: number): void {
   }
 }
 
-(window as any).showDialogueWithEntrance = showDialogueWithEntrance;
-(window as any).updateDialogueEntrance = updateDialogueEntrance;
+window.showDialogueWithEntrance = showDialogueWithEntrance;
+window.updateDialogueEntrance = updateDialogueEntrance;
 

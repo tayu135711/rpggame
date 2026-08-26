@@ -1,0 +1,517 @@
+/* =========================================================
+   island.js — 島シーン・ガチャ・パーティ編成 UI
+   依存: THREE, config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types), party.js
+   読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js
+========================================================= */
+
+/* ---------------------------------------------------------
+   通貨
+--------------------------------------------------------- */
+var diamonds = 20;
+var coins    = 50;
+// 2026/08/06 追加: EXステージ解放用の「証」。ステージ初回クリアで1個ずつ手に入る(交換制でEXステージを解放する)
+var stageProofs = 0;
+// 2026/08/10 追加: EXステージ(ステージ1〜9のボスの色違い強敵)の解放/クリア状況。
+// EX_STAGES(config.js)と同じ並び順。一度解放/クリアしたら以後ずっとそのまま(セーブ対象)。
+var exStageState = (typeof EX_STAGES !== 'undefined')
+  ? EX_STAGES.map(() => ({ unlocked: false, cleared: false }))
+  : [];
+
+function updateCurrencyUI(): void {
+  document.getElementById('diamond-count')!.textContent = String(diamonds);
+  document.getElementById('coin-count')!.textContent    = String(coins);
+  if (typeof updateFishUI === 'function') updateFishUI();
+}
+
+/* ---------------------------------------------------------
+   島シーン (Three.js)
+--------------------------------------------------------- */
+const islandCanvas   = document.getElementById('island-canvas')!;
+const islandScene    = new THREE.Scene();
+const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
+const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
+
+// 2026/08/02 修正: オープニング演出(嵐→晴れ)で明暗を操作できるよう変数に格納
+const islandHemi = new THREE.HemisphereLight(0xeaf6ff, 0x2f6fae, 0.8);
+islandScene.add(islandHemi);
+const islandSun = new THREE.DirectionalLight(0xfff3d0, 0.5);
+islandSun.position.set(5, 8, 4);
+islandScene.add(islandSun);
+
+// 水面 (広場の外周を囲む)
+const water = new THREE.Mesh(
+  new THREE.CircleGeometry(26, 32),
+  new THREE.MeshStandardMaterial({ color: 0x3fa8e0, roughness: 1, transparent: true, opacity: 0.92 })
+);
+water.rotation.x = -Math.PI / 2;
+water.position.y = -0.08;
+islandScene.add(water);
+
+// 砂浜
+const sand = new THREE.Mesh(
+  new THREE.CylinderGeometry(14.2, 14.5, 0.3, 32),
+  new THREE.MeshStandardMaterial({ color: 0xf0d89a, roughness: 1 })
+);
+sand.position.y = -0.16; // 表面がy=0になる高さ
+islandScene.add(sand);
+
+// 草地
+const islandGrass = new THREE.Mesh(
+  new THREE.CylinderGeometry(13.4, 13.7, 0.28, 32),
+  new THREE.MeshStandardMaterial({ color: 0x6bc96b, roughness: 1 })
+);
+islandGrass.position.y = -0.11; // 砂浜よりわずかに高くZファイティング回避
+islandScene.add(islandGrass);
+
+// 広場 (石畳。ガチャ/パーティの建物と噴水を囲む中央エリア)
+// ※ 以前は草地の表面(y=0.03)とぴったり同じ高さでZファイティング(ちらつき)していたため、
+//    明確に浮かせて重なりを解消 (2026/07/25 修正)
+const islandPlaza = new THREE.Mesh(
+  new THREE.CylinderGeometry(6.6, 6.7, 0.06, 28),
+  new THREE.MeshStandardMaterial({ color: 0xdcd0b4, roughness: 0.95 })
+);
+islandPlaza.position.y = 0.02;
+islandScene.add(islandPlaza);
+
+// 噴水 (広場中央)
+islandScene.add(buildIslandFountain());
+
+// ガチャの建物 (向かって左。2026/07/27 修正: 大きすぎたので縮小)
+// 2026/08/13 修正: 誰も入れない書き割りだった問題への対応で「食材合成屋」として再利用する。
+const islandShop = buildShopBuilding();
+islandShop.scale.set(0.72, 0.72, 0.72);
+islandShop.position.set(-6.5, 0, -2.6);
+islandShop.rotation.y = 0.35;
+islandScene.add(islandShop);
+// ロック演出用に元のマテリアル色を保持しておく (2026/08/13 追加: 他の建物と同様に解放前は灰色にくすませる)
+const islandShopOriginalColors: any[] = [];
+islandShop.traverse((child: any) => {
+  if (child.material && child.material.color) {
+    islandShopOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
+  }
+});
+
+// アイテムショップの建物 (向かって右。スイートポテトの店として復活させる)
+const islandHouse = buildHouseBuilding();
+islandHouse.scale.set(0.72, 0.72, 0.72);
+islandHouse.position.set(6.5, 0, -2.6);
+islandHouse.rotation.y = -0.35;
+islandScene.add(islandHouse);
+// ロック演出用に元のマテリアル色を保持しておく
+const islandHouseOriginalColors: any[] = [];
+islandHouse.traverse((child: any) => {
+  if (child.material && child.material.color) {
+    islandHouseOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
+  }
+});
+
+// 2026/08/05 修正: 以前は「左側の家は取り除き、別画面で表示する」方針だったが、
+// 入口が完全に見えない状態(判定範囲だけの透明な入口)になっており分かりにくいとの指摘を受け、
+// 建物モデルを追加することにした。あわせて、ガチャ(-4.3,-1.6)の真下(-4.3,-4.2)に詰まって
+// 配置されていたのを、噴水の裏(0,-4.6)へ移動。ガチャ・どうぐや・ダイヤショップが噴水を囲む
+// 三角形の配置になり、左側だけ建物が密集して見える問題も解消される。
+const islandDiamondShop = buildDiamondShopBuilding();
+islandDiamondShop.scale.set(0.72, 0.72, 0.72);
+islandDiamondShop.position.set(0, 0, -6.6); // DIAMOND_SHOP_POSと同じ座標(宣言順の都合でリテラル指定。変更時は両方直すこと)
+islandScene.add(islandDiamondShop);
+const islandDiamondShopOriginalColors: any[] = [];
+islandDiamondShop.traverse((child: any) => {
+  if (child.material && child.material.color) {
+    islandDiamondShopOriginalColors.push({ mat: child.material, hex: child.material.color.getHex() });
+  }
+});
+
+/** ステージ4をクリア済みか (ダイヤショップの解放条件) */
+function isDiamondShopUnlocked() {
+  const st = STAGES.find(s => s.no === DIAMOND_SHOP_UNLOCK_STAGE + 1);
+  return !!(st && st.unlocked);
+}
+
+/** ダイヤショップの見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
+function refreshDiamondShopLockVisual() {
+  if (!islandDiamondShopOriginalColors.length) return;
+  const unlocked = isDiamondShopUnlocked();
+  islandDiamondShopOriginalColors.forEach(({ mat, hex }) => {
+    mat.color.setHex(unlocked ? hex : 0x8a8378);
+  });
+}
+refreshDiamondShopLockVisual();
+
+/** ステージ7をクリア済みか (食材合成屋の解放条件。2026/08/13 追加) */
+function isFusionShopUnlocked() {
+  const st = STAGES.find(s => s.no === FUSION_SHOP_UNLOCK_STAGE + 1);
+  return !!(st && st.unlocked);
+}
+
+/** 食材合成屋の見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
+function refreshFusionShopLockVisual() {
+  if (!islandShopOriginalColors.length) return;
+  const unlocked = isFusionShopUnlocked();
+  islandShopOriginalColors.forEach(({ mat, hex }) => {
+    mat.color.setHex(unlocked ? hex : 0x8a8378);
+  });
+}
+refreshFusionShopLockVisual();
+
+/** ステージ2をクリア済みか (どうぐやの解放条件) */
+function isItemShopUnlocked() {
+  const st = STAGES.find(s => s.no === 2);
+  return !!(st && st.unlocked);
+}
+
+/** どうぐやの見た目を解放状況に合わせて更新する (未解放時は灰色にくすませる) */
+function refreshItemShopLockVisual() {
+  if (!islandHouseOriginalColors.length) return;
+  const unlocked = isItemShopUnlocked();
+  islandHouseOriginalColors.forEach(({ mat, hex }) => {
+    mat.color.setHex(unlocked ? hex : 0x8a8378);
+  });
+}
+refreshItemShopLockVisual();
+
+// 街灯 (広場の四隅)
+[[-3.8, 3.4], [3.8, 3.4], [-3.8, -4.6], [3.8, -4.6]].forEach(([x, z]) => {
+  const lamp = buildLamppost();
+  lamp.position.set(x, 0, z);
+  islandScene.add(lamp);
+});
+
+// ベンチ
+[[-2.6, 4.2, 0.15], [2.6, 4.2, -0.15]].forEach(([x, z, rot]) => {
+  const bench = buildBench();
+  bench.position.set(x, 0, z);
+  bench.rotation.y = rot;
+  islandScene.add(bench);
+});
+
+// ヤシの木 (草地の外周に散らす)
+// 2026/08/11 修正: [6.4,-2.8]と[-6.6,-2.4]が、それぞれどうぐや(6.5,-2.6)と
+// ガチャの建物(-6.5,-2.6)からの距離が約0.22しかなく、建物モデルに木がめり込んで
+// 表示されていたため、建物と重ならない位置まで外側へ離した。
+const islandTreeSpots = [
+  [5.6, 2.4], [-5.9, 2.0], [8.2, -1.0], [-8.2, -1.0],
+  [3.4, 5.4], [-3.6, 5.6], [0.4, 6.6], [-1.4, -6.4], [2.6, -6.0],
+];
+islandTreeSpots.forEach(([x, z]) => {
+  islandScene.add(buildPalmTree(x!, z!, 0.9 + Math.random() * 0.3));
+});
+
+// 2026/08/16 修正(たくあんたく報告): 「島にものが多い」との要望を受け、
+// 上記の花壇・岩・茂みの追加装飾は一旦すべて削除。将来デコレーションシステムを
+// 導入する予定のため、それまでは装飾なしのシンプルな状態に戻す。
+
+/* ---------------------------------------------------------
+   港 (桟橋+船) — 2026/07/30 追加。ここに近づくとステージ選択画面へ。
+--------------------------------------------------------- */
+// 2026/07/31 修正: 「船を下側(南側)に設置してほしい」との要望で北東寄りから南側へ移動
+// 2026/08/16 修正: 「ステージ選択の船を左に置いてほしい」との要望で、南側は保ったまま
+// 島の左側(-x方向)へ移動。タケオさん(-3.6,7.2)・釣り桟橋(-9.5〜-13.5,8.5〜12.0)とは
+// 十分距離を取れる位置(x=-2.8)にした。
+const PORT_POS = { x: -2.8, z: 12.0 };
+const islandPort = buildPortDock();
+islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
+islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
+islandScene.add(islandPort);
+
+// 2026/08/16 修正: 上記と同じ理由で港の石灯籠も削除(デコレーションシステム導入まで保留)。
+
+// 島プレイヤー (広場を向いてスタート)
+// 2026/08/06 修正: 「服」を装備していなければ裸で表示し、帽子・マフラーも反映する。
+const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'] });
+if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
+islandPlayer.scale.set(0.42, 0.42, 0.42);
+islandPlayer.position.set(0, 0, 3.6);
+islandPlayer.rotation.y = Math.PI;
+islandScene.add(islandPlayer);
+
+/* ---------------------------------------------------------
+   タケオさん (島の案内役NPC。2026/07/26 追加。将来ボスになる予定)
+--------------------------------------------------------- */
+const takeoNPC = buildTakeoNPC();
+takeoNPC.scale.set(0.42, 0.42, 0.42);
+const TAKEO_POS = { x: -3.6, z: 7.2 };
+takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
+takeoNPC.rotation.y = Math.PI * 0.3;
+islandScene.add(takeoNPC);
+
+/* ---------------------------------------------------------
+   チュートリアル導線 (2026/08/17 追加)
+   初心者が「次にどこへ行けばよいか」を見失わないよう、タケオと船への
+   足元の道しるべを表示する。ゲーム進行を止めるものではなく、既存の建物や
+   NPCを隠さない低い位置のマーカーだけで構成する。
+--------------------------------------------------------- */
+const islandGuideGroup = new THREE.Group();
+islandScene.add(islandGuideGroup);
+const islandGuideMaterials = {
+  takeo: new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.82 }),
+  port:  new THREE.MeshBasicMaterial({ color: 0x82e6c0, transparent: true, opacity: 0.82 }),
+};
+const islandGuidePaths = { takeo: new THREE.Group(), port: new THREE.Group() };
+const islandGuideTargets = { takeo: new THREE.Group(), port: new THREE.Group() };
+islandGuideGroup.add(islandGuidePaths.takeo, islandGuidePaths.port, islandGuideTargets.takeo, islandGuideTargets.port);
+
+function addIslandGuidePath(group: any, from: any, to: any, material: any) {
+  const distance = Math.hypot(to.x - from.x, to.z - from.z);
+  const count = Math.max(2, Math.floor(distance / 1.15));
+  for (let i = 1; i <= count; i++) {
+    const t = i / count;
+    const tile = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.035, 8), material);
+    tile.position.set(from.x + (to.x - from.x) * t, 0.055, from.z + (to.z - from.z) * t);
+    group.add(tile);
+  }
+}
+
+function addIslandGuideTarget(group: any, pos: any, material: any) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.82, 24), material);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(pos.x, 0.07, pos.z);
+  group.add(ring);
+  const beacon = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 6), material);
+  beacon.position.set(pos.x, 0.38, pos.z);
+  group.add(beacon);
+}
+
+addIslandGuidePath(islandGuidePaths.takeo, { x: 0, z: 3.6 }, TAKEO_POS, islandGuideMaterials.takeo);
+addIslandGuidePath(islandGuidePaths.port, TAKEO_POS, PORT_POS, islandGuideMaterials.port);
+addIslandGuideTarget(islandGuideTargets.takeo, TAKEO_POS, islandGuideMaterials.takeo);
+addIslandGuideTarget(islandGuideTargets.port, PORT_POS, islandGuideMaterials.port);
+
+const islandGuideHintEl = document.getElementById('island-guide-hint')!;
+
+/* ---------------------------------------------------------
+   島チュートリアル実習ツアー (2026/08/17 全面改訂)
+   短い操作説明の後、合成屋→どうぐや→釣り場→船 の順に実際に歩かせ、
+   到着するたびその場だけの短い説明を挟む。座標定数(FUSION_SHOP_POS等)は
+   このファイルの後方で定義されるため、必ず関数の中で参照して遅延評価する。
+--------------------------------------------------------- */
+let islandTutorialWaypoints: any[] | null = null;   // ツアー中のみ配列。それ以外は null
+let islandTutorialStepIndex = -1;
+let islandTutorialAwaitingDialogue = false; // 到着時ダイアログ表示中の多重発火防止
+
+function buildIslandTutorialWaypoints() {
+  // 2026/08/17 修正: 合成屋(ステージ7解放)・どうぐや(ステージ2解放)は序盤では
+  // まだ使えず、近づくと別途「〇〇クリアで解放されるよ」トーストも出て説明が
+  // 二重になるため、実習ツアーからは外す。今すぐ使える場所だけを案内する。
+  return [
+    {
+      pos: (typeof FISHING_POS !== 'undefined') ? FISHING_POS : { x: -11, z: 10 },
+      radius: 2.3,
+      hint: '実習：つり場へ 行ってみよう',
+      getLines: () => (typeof STORY !== 'undefined' ? STORY.takeoWaypointFishing : null),
+    },
+    {
+      pos: PORT_POS,
+      radius: 2.8,
+      hint: '実習：船（ステージ選択）へ 行ってみよう',
+      getLines: () => (typeof STORY !== 'undefined' ? STORY.takeoTutorialPortReached : null),
+      isPort: true,
+    },
+  ];
+}
+
+/** 島チュートリアルの実習ツアーを開始する(合成屋→どうぐや→釣り場→船)。 */
+function startIslandTutorialTour() {
+  if (typeof storyFlags === 'undefined' || !storyFlags.seenTakeoIslandTutorial) return;
+  islandTutorialWaypoints = buildIslandTutorialWaypoints();
+  islandTutorialStepIndex = 0;
+  showToast('実習スタート！ 道しるべをたどって 施設を回ってみよう');
+  refreshIslandTutorialGuide();
+}
+window.startIslandTutorialTour = startIslandTutorialTour;
+// 旧名で呼んでいる箇所が残っていても動くように別名でも公開しておく
+window.startIslandTutorialPractice = startIslandTutorialTour;
+
+function currentIslandTutorialWaypoint() {
+  if (!islandTutorialWaypoints) return null;
+  if (islandTutorialStepIndex < 0 || islandTutorialStepIndex >= islandTutorialWaypoints.length) return null;
+  return islandTutorialWaypoints[islandTutorialStepIndex];
+}
+
+function updateIslandTutorialPractice() {
+  const wp = currentIslandTutorialWaypoint();
+  if (!wp || islandTutorialAwaitingDialogue) return;
+  const dist = Math.hypot(islandPlayer.position.x - wp.pos.x, islandPlayer.position.z - wp.pos.z);
+  if (dist > wp.radius) return;
+
+  islandTutorialAwaitingDialogue = true;
+  const lines = wp.getLines ? wp.getLines() : null;
+  if (wp.isPort) portPromptAnswered = true; // 到着直後に出発確認が割り込まないようにする
+
+  const finishStep = () => {
+    islandTutorialAwaitingDialogue = false;
+    if (wp.isPort) {
+      // 港はツアーの最終目的地。ここからは既存の「出発ボタンを押す」実演に引き継ぐ。
+      islandTutorialWaypoints = null;
+      islandTutorialStepIndex = -1;
+      portPromptAnswered = false;
+      if (islandGuideHintEl) islandGuideHintEl.textContent = '船の前で Z / Enter / Space を押してみよう';
+    } else {
+      islandTutorialStepIndex += 1;
+    }
+    refreshIslandTutorialGuide();
+  };
+
+  if (typeof showDialogue === 'function' && lines) {
+    showDialogue(lines, finishStep);
+  } else {
+    finishStep();
+  }
+}
+
+/** ツアー中の目的地に合わせて、足元の道しるべ(黄色い道+リング)を張り直す。 */
+function refreshIslandTutorialGuide() {
+  const tutorialFinished = typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoIslandTutorial;
+  const takeoGuideVisible = !tutorialFinished;
+  islandGuidePaths.takeo.visible = takeoGuideVisible;
+  islandGuideTargets.takeo.visible = takeoGuideVisible;
+
+  const wp = currentIslandTutorialWaypoint();
+  if (wp) {
+    islandGuidePaths.port.clear();
+    islandGuideTargets.port.clear();
+    addIslandGuidePath(islandGuidePaths.port, { x: islandPlayer.position.x, z: islandPlayer.position.z }, wp.pos, islandGuideMaterials.port);
+    addIslandGuideTarget(islandGuideTargets.port, wp.pos, islandGuideMaterials.port);
+    islandGuidePaths.port.visible = true;
+    islandGuideTargets.port.visible = true;
+    if (islandGuideHintEl) islandGuideHintEl.textContent = wp.hint;
+  } else {
+    islandGuidePaths.port.visible = tutorialFinished;
+    islandGuideTargets.port.visible = tutorialFinished;
+    if (islandGuideHintEl) {
+      islandGuideHintEl.textContent = tutorialFinished
+        ? 'つぎの目的地：左奥の 船（ステージ選択）'
+        : 'まずは 黄色い道しるべをたどって タケオへ';
+    }
+  }
+}
+refreshIslandTutorialGuide();
+
+let takeoIdleTime = 0;
+/** タケオさんの待機アニメ (ゆらゆら+たまに会釈するような動き) */
+function updateTakeoIdle(dt: number) {
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) return; // 出かけていて島にいない
+  takeoIdleTime += dt;
+  takeoNPC.position.y = Math.max(0, Math.sin(takeoIdleTime * 1.6)) * 0.05;
+  takeoNPC.rotation.y = Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.5) * 0.06;
+  if (takeoNPC.userData.armR) {
+    takeoNPC.userData.armR.rotation.x = Math.sin(takeoIdleTime * 1.6) * 0.08;
+  }
+}
+
+let takeoCooldownUntil = 0;
+let takeoInteractKeyWasDown = false;
+const takeoTalkHintEl = document.getElementById('takeo-talk-hint')!;
+
+/**
+ * プレイヤーが対象物の方を向いているか判定する (2026/08/01 追加)
+ * @param {object} targetPos - 対象の座標 {x, z}
+ * @param {number} thresholdAngle - 許容する角度（ラジアン）。正面から±60度とする
+ */
+function isFacingTarget(targetPos: any, thresholdAngle = Math.PI / 3) {
+  // プレイヤーからターゲットへの角度
+  const angleToTarget = Math.atan2(
+    targetPos.x - islandPlayer.position.x,
+    targetPos.z - islandPlayer.position.z
+  );
+  // プレイヤーの現在のY軸回転との差を計算
+  let diff = islandPlayer.rotation.y - angleToTarget;
+  // -PI から PI の範囲に正規化
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  return Math.abs(diff) <= thresholdAngle;
+}
+
+/**
+ * 近づいたら「Z / Enter / Space で話す」ヒントを表示し、キーを押した瞬間だけ話しかける。
+ * (2026/07/27 修正: 以前は近づくだけで自動的に話しかけてしまい、通り過ぎるだけで
+ *  何度も会話が始まってしまっていたため、決定キー入力式に変更した。
+ *  さらに、押しっぱなしで連続発火しないようエッジ検出にし、ヒントもトースト連打ではなく
+ *  常設のヒント表示に変更した)
+ */
+function updateTakeoProximity() {
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) {
+    if (takeoTalkHintEl) takeoTalkHintEl.style.display = 'none';
+    return; // 出かけていて島にいない
+  }
+  const dist = Math.hypot(
+    islandPlayer.position.x - TAKEO_POS.x,
+    islandPlayer.position.z - TAKEO_POS.z
+  );
+  // 2026/08/01 修正: 距離だけでなく、プレイヤーがタケオの方を向いている時だけ反応するようにする
+  const near = dist <= 1.7 && isFacingTarget(TAKEO_POS);
+  // スマホの「はなす」ボタンは data-key="z" を送るので、z/Enter/Spaceのどれでも反応するようにする
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    if (takeoTalkHintEl) takeoTalkHintEl.style.display = 'none';
+    takeoInteractKeyWasDown = keyDown; // 会話中の入力は「押しっぱなし」として無視する
+    return;
+  }
+
+  if (takeoTalkHintEl) takeoTalkHintEl.style.display = near ? 'block' : 'none';
+
+  const justPressed = keyDown && !takeoInteractKeyWasDown;
+  takeoInteractKeyWasDown = keyDown;
+
+  if (!near || !justPressed) return;
+  if (isAnyIslandConfirmOpen()) return; // 2026/08/11 追加: 他の確認ダイアログと重ねて出さない
+  if (performance.now() < takeoCooldownUntil) return;
+  takeoCooldownUntil = performance.now() + 800;
+
+  // 初回はまずタケオとの正式な初対面を済ませてから、島と戦闘の操作チュートリアルへ進む。
+  // 先にチュートリアルを出すと metTakeo が立たないまま実習ツアーが始まり、船の前で
+  // 「まずタケオに話を聞こう」と止まって、プレイヤーがタケオのところへ戻る必要があった。
+  // showDialogue() 中はメインループ側で島の移動が止まり、ロック幕が他UIへのクリックも遮断する。
+  if (typeof showTakeoIslandTutorial === 'function'
+      && typeof storyFlags !== 'undefined'
+      && !storyFlags.metTakeo
+      && typeof getTakeoLines === 'function'
+      && typeof showDialogue === 'function') {
+    showDialogue(getTakeoLines(), () => { showTakeoIslandTutorial(); });
+    return;
+  }
+  if (typeof showTakeoIslandTutorial === 'function' && showTakeoIslandTutorial()) return;
+
+  // 魚を持っている場合は、話しかけると自動的に1匹渡す(好感度が貯まる)。
+  // タケオの正式加入はステージ12クリア報酬に変更したため、魚渡しだけでは加入しない。
+  if (typeof fishFoodCount !== 'undefined' && fishFoodCount > 0 && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
+    fishFoodCount -= 1;
+    takeoAffinity = (typeof takeoAffinity === 'number' ? takeoAffinity : 0) + 1;
+    window.fishFoodCount = fishFoodCount;
+    if (typeof updateFishUI === 'function') updateFishUI();
+
+    // 2026/08/19 追加: 好感度がしきい値(TAKEO_RECRUIT_FISH_THRESHOLD)に初めて到達したら
+    // 通常の魚渡しセリフの代わりに一回きりの特別イベント + ダイヤ報酬を出す。
+    const hitAffinityMilestone = typeof TAKEO_RECRUIT_FISH_THRESHOLD === 'number'
+      && takeoAffinity >= TAKEO_RECRUIT_FISH_THRESHOLD
+      && !(storyFlags && storyFlags.takeoAffinityMilestoneSeen);
+    if (hitAffinityMilestone) {
+      storyFlags.takeoAffinityMilestoneSeen = true;
+      if (typeof diamonds !== 'undefined') {
+        diamonds += 1;
+        if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+      }
+      if (typeof showDialogue === 'function') {
+        showDialogue(STORY.takeoAffinityMilestone, () => showToast('タケオから ダイヤ+1 もらった！'));
+      }
+    } else if (typeof showDialogue === 'function' && typeof getTakeoFishGiftLines === 'function') {
+      showDialogue(getTakeoFishGiftLines(takeoAffinity));
+    }
+    if (typeof saveGame === 'function') saveGame(false);
+    return;
+  }
+
+  if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
+    showDialogue(getTakeoLines());
+  }
+}
+
+let portIdleTime = 0;
+/** 船がゆらゆら浮かぶ待機アニメ */
+function updatePortIdle(dt: number) {
+  portIdleTime += dt;
+  const boat = islandPort.userData.boat;
+  if (!boat) return;
+  boat.position.y = Math.sin(portIdleTime * 1.3 + boat.userData.bobPhase) * 0.06;
+  boat.rotation.z = Math.sin(portIdleTime * 0.9 + boat.userData.bobPhase) * 0.035;
+}

@@ -55,11 +55,11 @@ function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
     g.add(leg);
     const paw = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), furDkMat);
     paw.scale.set(1.15, 0.7, 1.25);
-    paw.position.set(x, 0.07, z + 0.05);
+    paw.position.set(x!, 0.07, z! + 0.05);
     g.add(paw);
     for (let c = 0; c < 3; c++) {
       const claw = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 4), clawMat);
-      claw.position.set(x - 0.06 + c * 0.06, 0.03, z + 0.16);
+      claw.position.set(x! - 0.06 + c * 0.06, 0.03, z! + 0.16);
       claw.rotation.x = Math.PI / 2 + 0.3;
       g.add(claw);
     }
@@ -149,7 +149,7 @@ function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
   const leafMat = _mrMat(0x4a8a3a, { roughness: 0.7 });
   [[-0.05, 0.15], [0.05, 0.1]].forEach(([rz, ry], i) => {
     const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 4), leafMat);
-    leaf.position.set(0, 0.32 + ry, rz);
+    leaf.position.set(0, 0.32 + ry!, rz!);
     leaf.rotation.z = i === 0 ? -0.3 : 0.35;
     rider.add(leaf);
   });

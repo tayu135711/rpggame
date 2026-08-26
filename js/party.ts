@@ -23,8 +23,8 @@ interface FighterTypeRef {
   evolvedName?: string;
   color?: number;
   element?: ElementKey;
-  build?: (opts?: { ally?: boolean }) => any;
-  evolvedBuild?: ((opts?: { ally?: boolean }) => any) | null;
+  build?: (opts?: any) => any;
+  evolvedBuild?: ((opts?: any) => any) | null;
   skillProfile?: SkillDef;
   [key: string]: unknown;
 }
@@ -35,6 +35,7 @@ type FighterEquipSlots = { [K in EquipPartKey]: EquipItemLike | null };
 /** トレーナー本体・捕獲した仲間・タケオ/スイートポテトのゲスト参戦フォーム共通の形 */
 interface Fighter {
   name: string;
+  typeName?: string;
   color?: number;
   hp: number;
   maxHp: number;
@@ -56,6 +57,15 @@ interface Fighter {
   freshnessElapsedMs?: number;
   lastFreshnessTick?: number;
   _iconUrl?: string | null;
+  // 戦闘中の一時的な状態(ターン内でセット/クリアされる)
+  defending?: boolean;
+  bound?: boolean;
+  atkDebuffMult?: number;
+  atkDebuffTurns?: number;
+  defBuffMult?: number;
+  defBuffTurns?: number;
+  spdBuffMult?: number;
+  spdBuffTurns?: number;
 }
 
 /** レベルアップ演出画面向けの集計エントリ (キャラ1人につき1件) */
@@ -186,7 +196,7 @@ function recruitSweetPotatoPermanently(): Fighter | undefined {
   fighter.mp = fighter.maxMp;
   if (party.length < MAX_PARTY) {
     party.push(fighter);
-    addFieldFollower(fighter.typeRef);
+    if (fighter.typeRef) addFieldFollower(fighter.typeRef);
   } else if (typeof box !== 'undefined') {
     box.push(fighter);
   }
@@ -257,10 +267,10 @@ function moveToBox(fighter: Fighter): boolean {
   const model = fieldPartyModels[idx];
   if (model) {
     scene.remove(model);
-    model.traverse(o => {
+    model.traverse((o: any) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) {
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
       }
     });
   }
@@ -365,8 +375,8 @@ function gainExp(fighter: Fighter, amount: number): void {
   
   if (leveledUp) {
     showToast(`${fighter.name} は レベル ${fighter.level} にあがった！`);
-    if (typeof SFX !== 'undefined') SFX.levelUp();
-    if (typeof log === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
+    if (typeof SFX !== 'undefined') SFX.levelUp?.();
+    if (typeof log === 'function' && document.getElementById('battle-overlay')?.style.display === 'flex') {
       log(`<span style="color:var(--gold); font-weight:bold;">${fighter.name} は レベル ${fighter.level} にあがった！</span>`);
     }
     // レベルアップ演出画面に載せる集計エントリ (キャラ1人につき1件、無ければ新規作成)
@@ -386,7 +396,7 @@ function gainExp(fighter: Fighter, amount: number): void {
     // 主人公のレアリティ成長
     if (fighter.isTrainer) {
       const targetRarity = Math.min(5, Math.floor(fighter.level / 20) + 1);
-      if (targetRarity > fighter.rarity) {
+      if (targetRarity > (fighter.rarity ?? 0)) {
         fighter.rarity = targetRarity;
         luEntry.rarityUp = true;
         luEntry.newRarity = fighter.rarity;
@@ -397,13 +407,13 @@ function gainExp(fighter: Fighter, amount: number): void {
     // モンスターのしんか (仲間のみ・Lv.30到達で見た目とステータスが強化される)
     const canEvolve = typeof EVOLUTION_ALLOWED_NAMES === 'undefined'
       ? !!(fighter.typeRef && fighter.typeRef.evolvedBuild)
-      : !!(fighter.typeRef && EVOLUTION_ALLOWED_NAMES.has(fighter.typeRef.name));
+      : !!(fighter.typeRef && EVOLUTION_ALLOWED_NAMES.has(fighter.typeRef.name ?? ''));
     if (!fighter.isTrainer && !fighter.evolved && fighter.level >= EVOLVE_LEVEL && canEvolve &&
         fighter.typeRef && fighter.typeRef.evolvedBuild) {
       const preEvoName = fighter.name;
       const preEvoIconUrl = getFighterIconUrl(fighter);
       fighter.evolved = true;
-      fighter.name    = fighter.typeRef.evolvedName;
+      fighter.name    = fighter.typeRef.evolvedName ?? fighter.name;
       const hpBoost  = Math.round(fighter.maxHp * 0.3);
       const atkBoost = Math.round(fighter.atk * 0.3);
       fighter.maxHp += hpBoost;
@@ -420,7 +430,7 @@ function gainExp(fighter: Fighter, amount: number): void {
 
       // 2026/08/04 追加: 進化後の姿を見たら図鑑の進化後タブが解放される(17シート No.3)
       if (typeof seenEvolvedMonsters !== 'undefined' && fighter.typeRef) {
-        seenEvolvedMonsters.add(fighter.typeRef.name);
+        seenEvolvedMonsters.add(fighter.typeRef.name ?? '');
       }
       refreshFieldFollowerModel(fighter);
       luEntry.hpGrow  += hpBoost;
@@ -438,8 +448,8 @@ function gainExp(fighter: Fighter, amount: number): void {
       if (typeof triggerScreenFlashGlobal === 'function') triggerScreenFlashGlobal('#fff3a6', 0.7);
       if (typeof triggerCameraShake === 'function') triggerCameraShake(0.14);
       showToast(`✨ ${fighter.name} の すがたが かわった！`);
-      if (typeof SFX !== 'undefined') SFX.evolve();
-      if (typeof log === 'function' && document.getElementById('battle-overlay').style.display === 'flex') {
+      if (typeof SFX !== 'undefined') SFX.evolve?.();
+      if (typeof log === 'function' && document.getElementById('battle-overlay')?.style.display === 'flex') {
         log(`<span style="color:var(--gold); font-weight:bold;">✨ ${fighter.name} に しんかした！</span>`);
       }
     }
@@ -521,10 +531,10 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
   _portraitIconCache[cacheKey] = url;
 
   _iconScene.remove(model);
-  model.traverse(o => {
+  model.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
     if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     }
   });
 
@@ -563,10 +573,10 @@ function getFighterIconUrl(fighter: Fighter): string {
 
   // 使い終わったモデルは破棄してメモリリークを防ぐ
   _iconScene.remove(model);
-  model.traverse(o => {
+  model.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
     if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     }
   });
 
@@ -606,10 +616,10 @@ function getMonsterTypeIconUrl(
   type[cacheKey] = _iconCanvas.toDataURL('image/png');
 
   _iconScene.remove(model);
-  model.traverse(o => {
+  model.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
     if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     }
   });
 
@@ -656,6 +666,7 @@ function updatePartyPanel(): void {
  * @param {object} type - ENEMY_TYPES の要素 (または { build, color } を持つオブジェクト)
  */
 function addFieldFollower(type: FighterTypeRef): void {
+  if (!type.build) return;
   const m         = type.build({ ally: true });
   const behindDist = FOLLOW_GAP * (fieldPartyModels.length + 1);
   const angle      = player.rotation.y;
@@ -685,10 +696,10 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
   newModel.rotation.y = oldModel.rotation.y;
 
   scene.remove(oldModel);
-  oldModel.traverse(o => {
+  oldModel.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
     if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     }
   });
 
@@ -747,8 +758,9 @@ function showToast(msg: string, opts: ToastOptions = {}): void {
   t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
   t.style.opacity = '1';
   t.classList.toggle('suspense', !!opts.suspense);
-  clearTimeout((showToast as any)._timer);
-  (showToast as any)._timer = setTimeout(() => {
+  const toastWithTimer = showToast as typeof showToast & { _timer?: ReturnType<typeof setTimeout> };
+  clearTimeout(toastWithTimer._timer);
+  toastWithTimer._timer = setTimeout(() => {
     t.style.opacity = '0';
     t.classList.remove('suspense');
   }, opts.duration || 2200);

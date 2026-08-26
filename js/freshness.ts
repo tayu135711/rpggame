@@ -109,6 +109,7 @@ function getFreshnessStatus(fighter: Fighter): FreshnessStatus {
   tickFreshness(fighter); // 参照する直前に最新化する(表示のたびに呼んでもコスト極小)
   const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
   const table = FRESHNESS_TABLE[name!];
+  if (!table) return FRESHNESS_STATUS.FRESH;
   const elapsed = fighter.freshnessElapsedMs || 0;
   if (elapsed >= table.useByMs)      return FRESHNESS_STATUS.SPOILED;
   if (elapsed >= table.bestBeforeMs) return FRESHNESS_STATUS.EXPIRED;

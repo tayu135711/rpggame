@@ -14,7 +14,7 @@
 --------------------------------------------------------- */
 
 /** 装飾用の岩を生成して返す */
-function makeRock(x, z) {
+function makeRock(x: number, z: number) {
   const rock = new THREE.Mesh(
     new THREE.DodecahedronGeometry(0.6 + Math.random() * 0.4, 0),
     new THREE.MeshStandardMaterial({ color: 0x8a8378, flatShading: true })
@@ -25,7 +25,7 @@ function makeRock(x, z) {
 }
 
 /** 装飾用の木を生成して返す (2026/07/25 追加: ステージ2「森」テーマ用) */
-function makeTree(x, z) {
+function makeTree(x: number, z: number) {
   const g = new THREE.Group();
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, flatShading: true, roughness: 0.9 });
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 1.1, 7), trunkMat);
@@ -33,10 +33,8 @@ function makeTree(x, z) {
   trunk.castShadow = true;
   g.add(trunk);
 
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2f, flatShading: true, roughness: 0.85 });
   const leafColors = [0x2f6b2f, 0x387a38, 0x275c27];
   for (let i = 0; i < 3; i++) {
-    const s = 0.55 - i * 0.1;
     const leaf = new THREE.Mesh(
       new THREE.ConeGeometry(0.55 - i * 0.12, 0.7, 8),
       new THREE.MeshStandardMaterial({ color: leafColors[i % leafColors.length], flatShading: true, roughness: 0.85 })
@@ -54,7 +52,7 @@ function makeTree(x, z) {
 }
 
 /** 装飾用のヤシの木を生成して返す (2026/07/28 追加: ステージ3「フルーツパーラーのしま」用) */
-function makePalmTree(x, z) {
+function makePalmTree(x: number, z: number) {
   const g = new THREE.Group();
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa88450, flatShading: true, roughness: 0.85 });
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 1.7, 6), trunkMat);
@@ -93,7 +91,7 @@ function makePalmTree(x, z) {
  * 海面に浮かぶ岩礁を生成して返す (2026/07/28 追加: ステージ4「カニ軍団のしま」用)
  * 当たり判定つきの障害物として obstacles 配列に登録して使うことを想定。
  */
-function makeReefRock(x, z) {
+function makeReefRock(x: number, z: number) {
   const g = new THREE.Group();
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x5a6a68, flatShading: true, roughness: 0.9 });
   const rockCount = 2 + Math.floor(Math.random() * 3);
@@ -238,7 +236,7 @@ function buildHealSpring() {
 /* ---------------------------------------------------------
    ヤシの木 (島マップ用)
 --------------------------------------------------------- */
-function buildPalmTree(x, z, scale) {
+function buildPalmTree(x: number, z: number, scale: number) {
   const g      = new THREE.Group();
   const trunk  = new THREE.Mesh(
     new THREE.CylinderGeometry(0.08, 0.14, 1.8, 6),
@@ -282,7 +280,7 @@ function buildPalmTree(x, z, scale) {
  */
 
 /** レア度が高いほど付与するきらめきパーティクル(小さな八面体を数個ちりばめる) */
-function addSparkles(g, count, color, radius, yBase) {
+function addSparkles(g: any, count: number, color: number, radius: number, yBase: number) {
   const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
   for (let i = 0; i < count; i++) {
     const ang = (i / count) * Math.PI * 2 + i * 0.7;
@@ -293,7 +291,7 @@ function addSparkles(g, count, color, radius, yBase) {
 }
 
 /** 星1〜5の帽子メッシュを生成 */
-function createHatMesh(rarity) {
+function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
   const g = new THREE.Group();
   switch (rarity) {
     case 1: { // 麦わら帽子
@@ -424,7 +422,7 @@ function gemMatForCrown() {
 }
 
 /** 星1〜5のマフラーメッシュを生成 (「服」スロットの見た目) */
-function createScarfMesh(rarity) {
+function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
   const g = new THREE.Group();
   switch (rarity) {
     case 1: { // 布切れ
@@ -524,14 +522,14 @@ function createScarfMesh(rarity) {
  * 星1=わらじ、星2=革のショートブーツ、星3=編み上げロングブーツ、
  * 星4=毛皮トリムのウィンターブーツ、星5=黄金の翼ブーツ。
  */
-function createBootsMesh(rarity) {
+function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
   const g = new THREE.Group();
-  const addPair = (build) => { [-1, 1].forEach(side => build(side)); };
+  const addPair = (build: (side: number) => void) => { [-1, 1].forEach(side => build(side)); };
   switch (rarity) {
     case 1: { // わらじ
       const mat = new THREE.MeshStandardMaterial({ color: 0xd8b060, flatShading: true, roughness: 0.85 });
       const strapMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true, roughness: 0.75 });
-      addPair(side => {
+      addPair((side: number) => {
         const sole = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.29), mat);
         sole.position.set(side * 0.13, 0.02, 0.045);
         g.add(sole);
@@ -550,7 +548,7 @@ function createBootsMesh(rarity) {
       const mat = new THREE.MeshStandardMaterial({ color: 0x3f7192, flatShading: true, roughness: 0.65 });
       const accentMat = new THREE.MeshStandardMaterial({ color: 0xb9e8ff, flatShading: true, roughness: 0.5 });
       const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.3, roughness: 0.4 });
-      addPair(side => {
+      addPair((side: number) => {
         const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.3), mat);
         boot.position.set(side * 0.13, 0.08, 0.045);
         g.add(boot);
@@ -568,7 +566,7 @@ function createBootsMesh(rarity) {
       const mat = new THREE.MeshStandardMaterial({ color: 0x5a9b62, flatShading: true, roughness: 0.6 });
       const laceMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true, roughness: 0.6 });
       const cuffMat = new THREE.MeshStandardMaterial({ color: 0xc8f0b0, flatShading: true, roughness: 0.55 });
-      addPair(side => {
+      addPair((side: number) => {
         const boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.24, 0.28), mat);
         boot.position.set(side * 0.13, 0.12, 0.04);
         g.add(boot);
@@ -587,7 +585,7 @@ function createBootsMesh(rarity) {
       const mat = new THREE.MeshStandardMaterial({ color: 0x5a3f91, flatShading: true, roughness: 0.6 });
       const furMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.8 });
       const wingMat = new THREE.MeshStandardMaterial({ color: 0xe4c8ff, flatShading: true, roughness: 0.5 });
-      addPair(side => {
+      addPair((side: number) => {
         const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.2, 0.3), mat);
         boot.position.set(side * 0.13, 0.1, 0.045);
         g.add(boot);
@@ -609,7 +607,7 @@ function createBootsMesh(rarity) {
       const trimMat = new THREE.MeshStandardMaterial({ color: 0xfff0a0, flatShading: true, metalness: 0.4, roughness: 0.3 });
       const wingMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.45 });
       const gemMat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, metalness: 0.25, roughness: 0.25 });
-      addPair(side => {
+      addPair((side: number) => {
         const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.3), mat);
         boot.position.set(side * 0.13, 0.13, 0.045);
         g.add(boot);
@@ -639,7 +637,7 @@ function createBootsMesh(rarity) {
  * @param {THREE.Object3D} model
  * @param {object} fighter - equips.頭 / equips.服 を参照する
  */
-function attachEquipmentVisuals(model, fighter) {
+function attachEquipmentVisuals(model: any, fighter: Fighter) {
   if (!fighter || !fighter.equips) return;
   const headItem  = fighter.equips['頭'];
   const scarfItem = fighter.equips['服'];
@@ -658,20 +656,20 @@ function attachEquipmentVisuals(model, fighter) {
   const fitScale = THREE.MathUtils.clamp(headHeight / REF_HEIGHT, 0.45, 1.6);
 
   if (headItem) {
-    const hat = createHatMesh(headItem.rarity);
+    const hat = createHatMesh((headItem.rarity || 1) as 1 | 2 | 3 | 4 | 5);
     // 装備したことが一目で分かるよう、頭装備は少し大きめにする。
     hat.scale.setScalar(fitScale * (1.12 + (headItem.rarity || 1) * 0.035));
     hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
     model.add(hat);
   }
   if (scarfItem) {
-    const scarf = createScarfMesh(scarfItem.rarity);
+    const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5);
     scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
     scarf.position.set(centerX, box.min.y + headHeight * 0.78, centerZ);
     model.add(scarf);
   }
   if (bootsItem) {
-    const boots = createBootsMesh(bootsItem.rarity);
+    const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5);
     boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
     boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
     model.add(boots);
@@ -688,14 +686,14 @@ function attachEquipmentVisuals(model, fighter) {
  * 装備している頭・服・足のレア度平均から「見た目の変化レベル」(1〜5)を算出する。
  * 装備していない部位は平均の対象から除外する(何も装備していなければ0)。
  */
-function getEquipVisualTier(fighter) {
+function getEquipVisualTier(fighter: Fighter): 0 | 1 | 2 | 3 | 4 | 5 {
   if (!fighter || !fighter.equips) return 0;
-  const rarities = ['頭', '服', '足']
-    .map(part => fighter.equips[part] && fighter.equips[part].rarity)
-    .filter(r => !!r);
+  const rarities: number[] = (['頭', '服', '足'] as const)
+    .map(part => fighter.equips[part] && fighter.equips[part]!.rarity)
+    .filter((r): r is number => !!r);
   if (rarities.length === 0) return 0;
   const avg = rarities.reduce((a, b) => a + b, 0) / rarities.length;
-  return Math.max(1, Math.min(5, Math.round(avg)));
+  return Math.max(1, Math.min(5, Math.round(avg))) as 1 | 2 | 3 | 4 | 5;
 }
 
 /** 装備レベル(1〜5)ごとの上着配色パレット。レベル1は既定色と同じにしてあり、
@@ -715,12 +713,12 @@ const EQUIP_TIER_PALETTE = {
  * (2026/08/17 追加: buildTrainerModel/buildTakeoNPCでタグ付け済み)。
  * レベル5(頭・服・足すべて★5)では足元に黄金のオーラも追加する。
  */
-function applyEquipTierTint(model, fighter) {
+function applyEquipTierTint(model: any, fighter: Fighter) {
   const tagged = model && model.userData && model.userData.equipTintMaterials;
   if (!tagged) return;
   const tier = getEquipVisualTier(fighter);
   if (tier <= 1) return; // 未装備 or レベル1は既定色のままでよい
-  const palette = EQUIP_TIER_PALETTE[tier];
+  const palette = EQUIP_TIER_PALETTE[tier as 1 | 2 | 3 | 4 | 5];
   if (!palette) return;
   if (tagged.main && tagged.main.color) tagged.main.color.setHex(palette.main);
   if (tagged.alt  && tagged.alt.color)  tagged.alt.color.setHex(palette.alt);
@@ -734,7 +732,7 @@ function applyEquipTierTint(model, fighter) {
   }
 }
 
-function addAuraRing(g, color, y, radius) {
+function addAuraRing(g: any, color: number, y: number, radius: number) {
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(radius, 0.04, 8, 24),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 })
@@ -752,7 +750,7 @@ function addAuraRing(g, color, y, radius) {
  * トゥーンアウトライン風に輪郭を強調する。色を暗くしすぎず視認性だけ上げたい場合に使う。
  * 白系キャラを今後追加する際(例: ホールケーキ王)も同様の手法で視認性を確保すること。
  */
-function addOutline(mesh, color = 0x3a2e1a, scale = 1.06) {
+function addOutline(mesh: any, color = 0x3a2e1a, scale = 1.06) {
   const outlineMat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   const outline = new THREE.Mesh(mesh.geometry, outlineMat);
   outline.scale.copy(mesh.scale).multiplyScalar(scale);

@@ -11,7 +11,7 @@ const STAGE13_F1_SEED      = 1300200;
 const STAGE13_BOSS_SEED    = 1300300;
 const STAGE13_BOSS_TYPE_IDX = 42;
 
-function setSweetPotatoStageGuide(text) {
+function setSweetPotatoStageGuide(text: string) {
   const el = document.getElementById('stage-guide-hint');
   if (!el) return;
   el.textContent = text;
@@ -27,11 +27,11 @@ function setSweetPotatoMemoryAtmosphere() {
   sun.intensity = 0.3;
 }
 
-function stage13EnemyIndices(names) {
-  return names.map(name => ENEMY_TYPES.findIndex(t => t.name === name)).filter(i => i >= 0);
+function stage13EnemyIndices(names: string[]) {
+  return names.map((name: string) => ENEMY_TYPES.findIndex((t: any) => t.name === name)).filter((i: number) => i >= 0);
 }
 
-function decorateStage13Village(startX, startZ, half) {
+function decorateStage13Village(startX: number, startZ: number, half: number) {
   // 店では見せないスイートポテトの「故郷」らしく、焼きいも屋台と夕焼け色の灯りを置く。
   [[-3.8, -1.8], [3.8, -1.6], [-4.4, 2.3], [4.3, 2.1]].forEach(([x, z], i) => {
     const lamp = buildLamppost();
@@ -90,7 +90,7 @@ function setupStage13Floor1() {
 
     for (let r = 0; r < MAZE_ROWS; r++) {
       for (let c = 0; c < MAZE_COLS; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const x = cellToWorldX(c), z = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(x, z - CELL / 2, CELL, WALL_THICKNESS);
         if (cell.walls.S) addWallSegment(x, z + CELL / 2, CELL, WALL_THICKNESS);

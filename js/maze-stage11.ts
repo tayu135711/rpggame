@@ -20,7 +20,7 @@ let   stage11TimeLeftMs     = STAGE11_TIME_LIMIT_MS; // 残り制限時間(ms)
 let   stage11TimeWarned     = false; // 警告トーストの多重発火防止
 let   stage11EntranceX      = 0;
 let   stage11EntranceZ      = 0;
-let   stage11LightOfferings = []; // [{ mesh, x, z, collected }]
+let   stage11LightOfferings: { mesh: any; x: number; z: number; collected: boolean }[] = []; // [{ mesh, x, z, collected }]
 
 /** 深淵の底をイメージした、光の乏しい暗紫〜黒の雰囲気に切り替える
  *  (見える距離自体は#stage11-vignetteの中央スポットライトが担うため、
@@ -81,7 +81,7 @@ function setupStage11() {
     // 壁を配置
     for (let r = 0; r < MAZE_ROWS; r++) {
       for (let c = 0; c < MAZE_COLS; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(cx, cz - CELL / 2, CELL, WALL_THICKNESS);
@@ -186,7 +186,7 @@ function setupStage11() {
 }
 
 /** あかりの捧げもの(灯りギミックの回復アイテム)をワールド座標(x, z)に設置する */
-function spawnStage11LightOffering(x, z) {
+function spawnStage11LightOffering(x: number, z: number) {
   const mesh = buildTorch();
   mesh.scale.set(0.55, 0.55, 0.55);
   // 松明と見分けがつくよう、捧げものは淡いピンク〜白の灯りにする
@@ -202,7 +202,7 @@ function spawnStage11LightOffering(x, z) {
 }
 
 /** あかりの捧げものの演出更新+プレイヤーが近づいた時の自動回収(毎フレーム呼び出す) */
-function updateStage11LightOfferings(dt) {
+function updateStage11LightOfferings(dt: number) {
   if (currentStageNo !== 11 || stage11LightOfferings.length === 0) return;
   for (const offer of stage11LightOfferings) {
     if (offer.collected) continue;
@@ -224,7 +224,7 @@ function updateStage11LightOfferings(dt) {
  * 探索中(currentMapMode==='stage')の間だけ減り、ボス戦中や会話中は進行しない。
  * 0になると、恐怖で島(拠点)まで強制送還される。
  */
-function updateStage11Darkness(dt) {
+function updateStage11Darkness(dt: number) {
   if (currentStageNo !== 11 || currentMapMode !== 'stage') return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
@@ -287,7 +287,7 @@ function setupStage11BossArena() {
  * (2026/08/12: 大福おばけ(idx6)の土台の色違いから、専用モデルbuildOnigiriLordに変更)
  * (2026/08/17: 全ボスHP-45%調整に伴いHP9520→5100・野生13000→7150に連動して縮小)
  */
-function spawnStage11Boss(x, z) {
+function spawnStage11Boss(x: number, z: number) {
   spawnBoss(x, z, 40); // おにぎりロードの土台
   const e = enemies[enemies.length - 1];
   if (!e) return;

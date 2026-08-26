@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v5'; // 2026/08/16: 背景イラスト追加に伴いキャッシュを更新
+const CACHE_VERSION = 'v7'; // 2026/08/26: island-scene/fishing/stage/shop/fusion/dex/corridorの7ファイルへ分割したのに伴いPRECACHE_URLSを更新。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -42,6 +42,7 @@ const PRECACHE_URLS = [
   './js/models-stage8.js',
   './js/models-stage9.js',
   './js/models-stage11.js',
+  './js/models-stage12.js',
   './js/models-enemy-types.js',
   './js/story-entrance.js',
   './js/knowledge.js',
@@ -59,10 +60,17 @@ const PRECACHE_URLS = [
   './js/maze-stage10.js',
   './js/maze-stage11.js',
   './js/maze-stage12.js',
+  './js/maze-stage13.js',
   './js/party.js',
   './js/freshness.js',
   './js/stomach.js',
-  './js/island.js',
+  './js/island-scene.js',
+  './js/island-fishing.js',
+  './js/island-stage.js',
+  './js/island-shop.js',
+  './js/island-fusion.js',
+  './js/island-dex.js',
+  './js/island-corridor.js',
   './js/save.js',
   './js/battle-scene.js',
   './js/battle-camera.js',
@@ -81,7 +89,16 @@ const PRECACHE_URLS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => Promise.allSettled(
+        PRECACHE_URLS.map((url) =>
+          cache.add(url).catch((err) => {
+            // 1つのURLが404/失敗しても、cache.addAll()と違いSW全体のインストールを巻き込んで
+            // 失敗させない。今回のmain.ts 404バグ(旧ファイル名のまま放置されて新SWが永遠に
+            // インストールされず、古いSWが居座り続けた)の再発防止のための変更。
+            console.warn(`[sw.js] precache失敗(無視して続行): ${url}`, err);
+          })
+        )
+      ))
       .then(() => self.skipWaiting())
   );
 });

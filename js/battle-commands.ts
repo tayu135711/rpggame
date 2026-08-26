@@ -16,8 +16,8 @@ function fighterCritChance(fighter: any): number {
 if (btnNormalAtk) {
   btnNormalAtk.addEventListener('click', () => {
     if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
-    if (typeof (window as any).advanceBattleTutorialStep === 'function') {
-      (window as any).advanceBattleTutorialStep('#btn-normal-atk');
+    if (typeof window.advanceBattleTutorialStep === 'function') {
+      window.advanceBattleTutorialStep('#btn-normal-atk');
     }
     const fighter = activeFighter;
     queueAction(fighter, () => executeSingleAttack(fighter, null));
@@ -29,16 +29,16 @@ if (btnAllOut) {
   btnAllOut.addEventListener('click', () => {
     if (!battleState || btnAllOut.disabled || !activeFighter) return;
     // 2026/08/18 追加: 初めて「総攻撃」を押した時に一言だけ教える
-    if (typeof (window as any).storyFlags !== 'undefined' && !(window as any).storyFlags.seenTakeoAdviceAllOut
-        && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.takeoAdviceAllOutToast) {
-      (window as any).storyFlags.seenTakeoAdviceAllOut = true;
-      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-      if (typeof (window as any).showToast === 'function') (window as any).showToast((window as any).STORY.takeoAdviceAllOutToast);
+    if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceAllOut
+        && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceAllOutToast) {
+      window.storyFlags.seenTakeoAdviceAllOut = true;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+      if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceAllOutToast);
     }
     const fightersToAct = [activeFighter, ...turnQueue];
     turnQueue = [];
     setActionButtons(false);
-    const getSpd = (typeof (window as any).getSpeed === 'function') ? (window as any).getSpeed : ((f: any) => f.spd || 10);
+    const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: any) => f.spd || 10);
     pendingActions.push({
       fighter: fightersToAct[0],
       speed: Math.max(...fightersToAct.map(f => getSpd(f))),
@@ -59,22 +59,22 @@ async function executeAllOutAttack(fighters: any[]): Promise<void> {
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
   updateAllyHpList();
 
-  if (typeof (window as any).highlightAllyModelsForAllOut === 'function') {
-    (window as any).highlightAllyModelsForAllOut(fighters);
+  if (typeof window.highlightAllyModelsForAllOut === 'function') {
+    window.highlightAllyModelsForAllOut(fighters);
   }
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
-  (window as any).battleActionVariant = 'wide';
-  (window as any).battleCameraActionLocked = true; // ワイド画面に固定する演出中は自動リセットを止める
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleActionVariant = 'wide';
+  battleCameraActionLocked = true; // ワイド画面に固定する演出中は自動リセットを止める
   log('パーティ ぜんいんの こうげき！');
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   let totalDmg = 0;
   const perFighterLines: string[] = [];
 
   let enemyRotation = 0;
   if (!battleState.isLockedOn) {
-    const lockedOnEnemy = (typeof (window as any).currentEnemy === 'function') ? (window as any).currentEnemy() : null;
+    const lockedOnEnemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
     if (lockedOnEnemy) {
       const initialAlive = battleState.enemies.filter((en: any) => en.hp > 0);
       const lockedIdx = initialAlive.indexOf(lockedOnEnemy);
@@ -88,7 +88,7 @@ async function executeAllOutAttack(fighters: any[]): Promise<void> {
 
     let target: any;
     if (battleState.isLockedOn) {
-      const lockedNow = (typeof (window as any).currentEnemy === 'function') ? (window as any).currentEnemy() : null;
+      const lockedNow = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
       target = (lockedNow && lockedNow.hp > 0) ? lockedNow : aliveEnemies[enemyRotation % aliveEnemies.length];
     } else {
       target = aliveEnemies[enemyRotation % aliveEnemies.length];
@@ -96,7 +96,7 @@ async function executeAllOutAttack(fighters: any[]): Promise<void> {
     enemyRotation++;
 
     // 2026/08/16修正(仕様会議⑪続き): 食あたり判定はモーションを見せる前に行う
-    const impairment = (typeof (window as any).checkFreshnessImpairment === 'function') ? (window as any).checkFreshnessImpairment(f) : null;
+    const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
     if (impairment && (impairment.failed || impairment.missed)) {
       perFighterLines.push(`${f.name}: ${impairment.reasonText}`);
       await wait(120);
@@ -104,17 +104,17 @@ async function executeAllOutAttack(fighters: any[]): Promise<void> {
     }
 
     const model = findModelFor(f);
-    if (model && typeof (window as any).triggerAttackMotion === 'function') {
-      (window as any).triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
+    if (model && typeof window.triggerAttackMotion === 'function') {
+      window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
     }
-    (window as any).battleActionVariant = 'wide';
+    battleActionVariant = 'wide';
     await wait(160);
-    if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
     let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
     if (f.atkDebuffTurns > 0) dmg = Math.round(dmg * f.atkDebuffMult);
     if (f.atkBuffTurns > 0) dmg = Math.round(dmg * f.atkBuffMult);
-    if (typeof (window as any).getFreshnessAtkMult === 'function') dmg = Math.round(dmg * (window as any).getFreshnessAtkMult(f));
+    if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
     const allOutCrit = Math.random() < fighterCritChance(f);
     if (allOutCrit) dmg = Math.round(dmg * 1.7);
 
@@ -122,9 +122,9 @@ async function executeAllOutAttack(fighters: any[]): Promise<void> {
     totalDmg += dmg;
     perFighterLines.push(impairment && impairment.flavorText ? `${f.name} ${dmg}(${impairment.flavorText}）` : `${f.name} ${dmg}`);
 
-    const tMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(target) : target.mesh;
-    if (typeof (window as any).triggerHitReaction === 'function') (window as any).triggerHitReaction(tMesh, { big: false });
-    if (typeof (window as any).showDamagePopup === 'function') (window as any).showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
+    const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false });
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
     updateHpBar();
 
     if (target.hp <= 0) {
@@ -138,25 +138,25 @@ async function executeAllOutAttack(fighters: any[]): Promise<void> {
 
   if (!battleState || battleState.enemies.length === 0) {
     await wait(200);
-    (window as any).battleActionVariant = 'default';
-    (window as any).battleCameraActionLocked = false;
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
     return;
   }
 
   await wait(180);
-  (window as any).battleActionVariant = 'default';
-  (window as any).battleCameraActionLocked = false;
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 if (btnCapture) {
   btnCapture.addEventListener('click', () => {
     if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;
     // 2026/08/18 追加: 初めて「つかまえる」を押した時に一言だけ教える
-    if (typeof (window as any).storyFlags !== 'undefined' && !(window as any).storyFlags.seenTakeoAdviceCapture
-        && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.takeoAdviceCaptureToast) {
-      (window as any).storyFlags.seenTakeoAdviceCapture = true;
-      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-      if (typeof (window as any).showToast === 'function') (window as any).showToast((window as any).STORY.takeoAdviceCaptureToast);
+    if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
+        && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceCaptureToast) {
+      window.storyFlags.seenTakeoAdviceCapture = true;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+      if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceCaptureToast);
     }
     queueAction(activeFighter, () => executeCapture());
   });
@@ -165,8 +165,8 @@ if (btnCapture) {
 if (btnDefend) {
   btnDefend.addEventListener('click', () => {
     if (!battleState || btnDefend.disabled || !activeFighter) return;
-    if (typeof (window as any).advanceBattleTutorialStep === 'function') {
-      (window as any).advanceBattleTutorialStep('#btn-defend');
+    if (typeof window.advanceBattleTutorialStep === 'function') {
+      window.advanceBattleTutorialStep('#btn-defend');
     }
     const fighter = activeFighter;
     queueAction(fighter, () => executeDefend(fighter), { isDefend: true });
@@ -176,12 +176,12 @@ if (btnDefend) {
 /** ぼうぎょの実行 (誰でも選べる。このラウンドの敵の攻撃で狙われた際の被ダメージを軽減する) */
 async function executeDefend(fighter: any): Promise<void> {
   const model = findModelFor(fighter);
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
-  if (typeof (window as any).triggerDefendMotion === 'function') (window as any).triggerDefendMotion(model);
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  if (typeof window.triggerDefendMotion === 'function') window.triggerDefendMotion(model);
   fighter.defending = true;
   updateAllyHpList();
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.defend === 'function') (window as any).SFX.defend();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.defend === 'function') window.SFX.defend();
   await wait(320);
 }
 
@@ -189,26 +189,26 @@ async function executeDefend(fighter: any): Promise<void> {
  * ぼうぎょ(複数人): そうこうげきと同じ要領で、選んだ全員が同時に防御の構えを取る演出。
  */
 async function executeGroupDefend(fighters: any[]): Promise<void> {
-  if (typeof (window as any).highlightAllyModelsForAllOut === 'function') {
-    (window as any).highlightAllyModelsForAllOut(fighters);
+  if (typeof window.highlightAllyModelsForAllOut === 'function') {
+    window.highlightAllyModelsForAllOut(fighters);
   }
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   fighters.forEach(f => {
     const model = findModelFor(f);
-    if (model && typeof (window as any).triggerDefendMotion === 'function') (window as any).triggerDefendMotion(model);
+    if (model && typeof window.triggerDefendMotion === 'function') window.triggerDefendMotion(model);
   });
   updateAllyHpList();
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.defend === 'function') (window as any).SFX.defend();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.defend === 'function') window.SFX.defend();
   log(fighters.length > 1 ? 'みんなで ぼうぎょの かまえ！' : `${fighters[0].name} は ぼうぎょの かまえ！`);
   await wait(320);
 }
-(window as any).executeGroupDefend = executeGroupDefend;
+window.executeGroupDefend = executeGroupDefend;
 
 /**
  * 行動キャラの「とくぎ」情報(名前・説明・MPコスト)を取得する。
  */
 function getFighterSkillInfo(fighter: any): any {
-  const baseSkill = (window as any).ELEMENT_SKILLS ? (window as any).ELEMENT_SKILLS[fighter.element] : null;
+  const baseSkill = window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[fighter.element] : null;
   const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
   if (isCapturedBoss) {
     return {
@@ -219,10 +219,10 @@ function getFighterSkillInfo(fighter: any): any {
   }
   return fighter.skillProfile
     || (fighter.typeRef && fighter.typeRef.skillProfile)
-    || (fighter.typeRef && (window as any).ALLY_SKILL_PROFILES && (window as any).ALLY_SKILL_PROFILES[fighter.typeRef.name])
+    || (fighter.typeRef && window.ALLY_SKILL_PROFILES && window.ALLY_SKILL_PROFILES[fighter.typeRef.name])
     || baseSkill;
 }
-(window as any).getFighterSkillInfo = getFighterSkillInfo;
+window.getFighterSkillInfo = getFighterSkillInfo;
 
 function renderSkillPanel(): void {
   if (!activeFighter) return;
@@ -239,14 +239,14 @@ function renderSkillPanel(): void {
 if (btnSkill) {
   btnSkill.addEventListener('click', () => {
     if (!battleState || btnSkill.disabled || !activeFighter) return;
-    const unlockLv = typeof (window as any).SKILL_UNLOCK_LEVEL === 'number' ? (window as any).SKILL_UNLOCK_LEVEL : 10;
+    const unlockLv = typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10;
     if ((activeFighter.level || 1) < unlockLv) return;
     // 2026/08/18 追加: とくぎがLv.10で解放されて初めて押せた瞬間に一言だけ教える
-    if (typeof (window as any).storyFlags !== 'undefined' && !(window as any).storyFlags.seenTakeoAdviceSkill
-        && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.takeoAdviceSkillToast) {
-      (window as any).storyFlags.seenTakeoAdviceSkill = true;
-      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-      if (typeof (window as any).showToast === 'function') (window as any).showToast((window as any).STORY.takeoAdviceSkillToast);
+    if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceSkill
+        && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceSkillToast) {
+      window.storyFlags.seenTakeoAdviceSkill = true;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+      if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceSkillToast);
     }
     const showing = skillPanel && skillPanel.style.display === 'block';
     if (showing) {
@@ -286,11 +286,11 @@ if (btnSkillClose) {
 
 function openSkillTargetSelect(fighter: any, skill: any): void {
   if (!battleState || !fighter) return;
-  const candidates = (typeof (window as any).getAllFighters === 'function')
-    ? (window as any).getAllFighters().filter((f: any) => skill.targetKind === 'fainted' ? f.hp <= 0 : f.hp > 0) : [];
+  const candidates = (typeof window.getAllFighters === 'function')
+    ? window.getAllFighters().filter((f: any) => skill.targetKind === 'fainted' ? f.hp <= 0 : f.hp > 0) : [];
   if (!candidates.length) {
-    if (typeof (window as any).showToast === 'function') {
-      (window as any).showToast(skill.targetKind === 'fainted' ? '復活できる みかたがいないよ' : '回復できる みかたがいないよ');
+    if (typeof window.showToast === 'function') {
+      window.showToast(skill.targetKind === 'fainted' ? '復活できる みかたがいないよ' : '回復できる みかたがいないよ');
     }
     return;
   }
@@ -303,7 +303,7 @@ function openSkillTargetSelect(fighter: any, skill: any): void {
   if (itemPanelList) {
     itemPanelList.innerHTML = candidates.map((target: any, i: number) => {
       const pct = Math.max(0, Math.round((target.hp / target.maxHp) * 100));
-      const iconUrl = (typeof (window as any).getFighterIconUrl === 'function') ? (window as any).getFighterIconUrl(target) : '';
+      const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(target) : '';
       return `<div class="item-row item-target-row">
         <img class="item-target-icon" src="${iconUrl}" alt="${escapeHtml(target.name)}">
         <span class="item-target-name">${escapeHtml(target.name)}<br><span class="item-target-hp">HP ${Math.max(0, Math.ceil(target.hp))}/${target.maxHp} (${pct}%)</span></span>
@@ -327,9 +327,9 @@ function openSkillTargetSelect(fighter: any, skill: any): void {
 
 /** 攻撃以外の役割技を実行する。攻撃対象を必要としないため、敵がいない状態でも使える。 */
 async function executeSupportSkill(fighter: any, skill: any, selectedTarget: any = null): Promise<void> {
-  const preImpairment = (typeof (window as any).checkFreshnessImpairment === 'function') ? (window as any).checkFreshnessImpairment(fighter) : null;
+  const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
-    if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
     log(`<span style="color:var(--dark);">${fighter.name}は ${preImpairment.reasonText}</span>`);
     await wait(500);
     return;
@@ -340,22 +340,22 @@ async function executeSupportSkill(fighter: any, skill: any, selectedTarget: any
   updateAllyHpList();
   const model = findModelFor(fighter);
   const effectElement = skill.effectElement || fighter.element;
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
-  (window as any).battleCameraActionLocked = true;
-  if (typeof (window as any).snapCameraToSkillFocus === 'function') (window as any).snapCameraToSkillFocus(fighter);
-  if (typeof (window as any).showSkillBanner === 'function') (window as any).showSkillBanner(skill.name, effectElement);
-  if (typeof (window as any).spawnSkillChargeEffect === 'function') (window as any).spawnSkillChargeEffect(model, effectElement);
-  if (fighter.isSweetPotatoAlly && typeof (window as any).currentStageNo !== 'undefined' && (window as any).currentStageNo === 13) {
-    if (typeof (window as any).triggerSweetPotatoCheerEffect === 'function') (window as any).triggerSweetPotatoCheerEffect(model);
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('スイートポテトの声援が みんなの背中を押した！');
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+  if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, effectElement);
+  if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, effectElement);
+  if (fighter.isSweetPotatoAlly && typeof window.currentStageNo !== 'undefined' && window.currentStageNo === 13) {
+    if (typeof window.triggerSweetPotatoCheerEffect === 'function') window.triggerSweetPotatoCheerEffect(model);
+    if (typeof window.showToast === 'function') window.showToast('スイートポテトの声援が みんなの背中を押した！');
   }
   await wait(380);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
-  if (typeof (window as any).triggerSupportSkillMotion === 'function') (window as any).triggerSupportSkillMotion(model, skill.role);
-  if (typeof (window as any).spawnSupportSkillEffect === 'function') (window as any).spawnSupportSkillEffect(model, effectElement, skill.role);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(model, skill.role);
+  if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, effectElement, skill.role);
 
-  const allies: any[] = (typeof (window as any).getAllFighters === 'function') ? (window as any).getAllFighters() : [];
+  const allies: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const living = allies.filter(f => f.hp > 0);
   const selectedAllies = skill.target === 'single' && selectedTarget ? [selectedTarget] : living;
   if (skill.healPct) {
@@ -364,7 +364,7 @@ async function executeSupportSkill(fighter: any, skill: any, selectedTarget: any
       const amount = Math.max(1, Math.round(f.maxHp * skill.healPct));
       if (f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + amount); healed++; }
       const mesh = findModelFor(f);
-      if (mesh && typeof (window as any).spawnHealEffect === 'function') (window as any).spawnHealEffect(mesh, { color: 0x5be0ff });
+      if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0x5be0ff });
     });
     log(healed ? 'みかた全員の HPが かいふくした！' : 'みかた全員の HPは まんたんだ！');
   }
@@ -374,7 +374,7 @@ async function executeSupportSkill(fighter: any, skill: any, selectedTarget: any
     revived.forEach(f => {
       f.hp = Math.max(1, Math.round(f.maxHp * skill.revivePct));
       const mesh = findModelFor(f);
-      if (mesh && typeof (window as any).spawnReviveEffect === 'function') (window as any).spawnReviveEffect(mesh);
+      if (mesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(mesh);
       log(`<span style="color:var(--gold); font-weight:bold;">✨ ${f.name} が ふっかつした！</span>`);
     });
     if (!revived.length) log('たおれている みかたは いなかった。');
@@ -395,7 +395,7 @@ async function executeSupportSkill(fighter: any, skill: any, selectedTarget: any
     living.forEach(f => { f.spdBuffMult = skill.spdBuffMult; f.spdBuffTurns = skill.buffTurns || 3; });
     log(`<span style="color:var(--purple);">みかた全員が すばやくなった！</span>`);
   }
-  const enemy = (typeof (window as any).currentEnemy === 'function') ? (window as any).currentEnemy() : null;
+  const enemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (enemy && skill.atkDebuffMult) {
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: any) => e.hp > 0) : [enemy];
     targets.forEach((target: any) => {
@@ -405,8 +405,8 @@ async function executeSupportSkill(fighter: any, skill: any, selectedTarget: any
     log(skill.target === 'all' ? 'てき全員の こうげきりょくが さがった！' : `${enemy.type.name} の こうげきりょくが さがった！`);
   }
   updateAllyHpList();
-  (window as any).battleActionVariant = 'default';
-  (window as any).battleCameraActionLocked = false;
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /** とくぎの実行 (Lv.10で解放。属性ごとに固有の追加効果を持つ) */
@@ -423,13 +423,13 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
     await executeSupportSkill(fighter, skill, selectedTarget);
     return;
   }
-  const e = (typeof (window as any).currentEnemy === 'function') ? (window as any).currentEnemy() : null;
+  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
   const skillElement = skill.effectElement || fighter.element;
 
-  const preSkillImpairment = (typeof (window as any).checkFreshnessImpairment === 'function') ? (window as any).checkFreshnessImpairment(fighter) : null;
+  const preSkillImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preSkillImpairment && (preSkillImpairment.failed || preSkillImpairment.missed)) {
-    if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
     log(`<span style="color:var(--dark);">${fighter.name}は ${preSkillImpairment.reasonText}</span>`);
     await wait(500);
     return;
@@ -442,35 +442,35 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
   updateAllyHpList();
 
   const model = findModelFor(fighter);
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
 
   const SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
-  (window as any).battleCameraActionLocked = true;
-  if (typeof (window as any).snapCameraToSkillFocus === 'function') (window as any).snapCameraToSkillFocus(fighter);
-  if (typeof (window as any).triggerSkillBurst === 'function') (window as any).triggerSkillBurst(skillElement);
-  if (typeof (window as any).showSkillBanner === 'function') (window as any).showSkillBanner(skill.name, skillElement);
-  if (typeof (window as any).spawnSkillChargeEffect === 'function') (window as any).spawnSkillChargeEffect(model, skillElement);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+  if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(skillElement);
+  if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, skillElement);
+  if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, skillElement);
   await wait(400);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
-  if (typeof (window as any).triggerAttackMotion === 'function') {
-    (window as any).triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement });
+  if (typeof window.triggerAttackMotion === 'function') {
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement });
   }
-  if ((window as any).battleActionVariant === 'wide') {
-    if ((window as any).battleCameraCurrentPos && (window as any).BATTLE_CAM_ACTION_POS_WIDE) (window as any).battleCameraCurrentPos.copy((window as any).BATTLE_CAM_ACTION_POS_WIDE);
-    if ((window as any).battleCameraCurrentLook && (window as any).BATTLE_CAM_ACTION_LOOK_WIDE) (window as any).battleCameraCurrentLook.copy((window as any).BATTLE_CAM_ACTION_LOOK_WIDE);
-  } else if ((window as any).battleActionVariant === 'medium') {
-    if ((window as any).battleCameraCurrentPos && (window as any).BATTLE_CAM_ACTION_POS_MED) (window as any).battleCameraCurrentPos.copy((window as any).BATTLE_CAM_ACTION_POS_MED);
-    if ((window as any).battleCameraCurrentLook && (window as any).BATTLE_CAM_ACTION_LOOK_MED) (window as any).battleCameraCurrentLook.copy((window as any).BATTLE_CAM_ACTION_LOOK_MED);
+  if (battleActionVariant === 'wide') {
+    if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_WIDE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_WIDE);
+    if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_WIDE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_WIDE);
+  } else if (battleActionVariant === 'medium') {
+    if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_MED) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_MED);
+    if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_MED) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_MED);
   }
   await wait(220);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
   if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult);
-  if (typeof (window as any).getFreshnessAtkMult === 'function') dmg = Math.round(dmg * (window as any).getFreshnessAtkMult(fighter));
+  if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
   const skillCrit = Math.random() < fighterCritChance(fighter);
   if (skillCrit) dmg = Math.round(dmg * 1.7);
 
@@ -481,16 +481,16 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
 
   targets.forEach((target: any) => {
     const targetElement = target.type.element;
-    const affinityMap = (window as any).ELEMENT_AFFINITY ? (window as any).ELEMENT_AFFINITY[skillElement] : null;
+    const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[skillElement] : null;
     const targetAffinity = (affinityMap && typeof affinityMap[targetElement] === 'number') ? affinityMap[targetElement] : 1.0;
     const targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
     target.hp -= targetDmg;
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
-    const tMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(target) : target.mesh;
-    if (typeof (window as any).triggerHitReaction === 'function') (window as any).triggerHitReaction(tMesh, { big: !skill.aoe });
-    if (typeof (window as any).spawnElementEffect === 'function') (window as any).spawnElementEffect(tMesh, skillElement, { skill: true });
-    if (typeof (window as any).showDamagePopup === 'function') (window as any).showDamagePopup(skillCrit ? Math.round(targetDmg * 1.0) : targetDmg, true, false, 'enemy', skillCrit);
+    const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: !skill.aoe });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true });
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(skillCrit ? Math.round(targetDmg * 1.0) : targetDmg, true, false, 'enemy', skillCrit);
   });
 
   if (anyCritEffective) {
@@ -502,8 +502,8 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
 
   if (skill.healPct) {
     let healedAny = false;
-    if (typeof (window as any).getAllFighters === 'function') {
-      (window as any).getAllFighters().forEach((f: any) => {
+    if (typeof window.getAllFighters === 'function') {
+      window.getAllFighters().forEach((f: any) => {
         if (f.hp > 0 && f.hp < f.maxHp) {
           f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * skill.healPct));
           healedAny = true;
@@ -514,21 +514,21 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
   }
 
   if (skill.revivePct) {
-    const faintedAll = (typeof (window as any).getAllFighters === 'function')
-      ? (window as any).getAllFighters().filter((f: any) => f.hp <= 0) : [];
+    const faintedAll = (typeof window.getAllFighters === 'function')
+      ? window.getAllFighters().filter((f: any) => f.hp <= 0) : [];
     const targetsToRevive = skill.reviveAll ? faintedAll : faintedAll.slice(0, 1);
     targetsToRevive.forEach((fainted: any) => {
       fainted.hp = Math.max(1, Math.round(fainted.maxHp * skill.revivePct));
       log(`<span style="color:var(--gold); font-weight:bold;">✨ ${fainted.name} が ふっかつした！</span>`);
       const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(fainted) : null;
-      if (reviveMesh && typeof (window as any).spawnReviveEffect === 'function') (window as any).spawnReviveEffect(reviveMesh);
+      if (reviveMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(reviveMesh);
     });
     if (targetsToRevive.length > 0) updateAllyHpList();
   }
 
   if (skill.atkBuffMult) {
-    if (typeof (window as any).getAllFighters === 'function') {
-      (window as any).getAllFighters().filter((f: any) => f.hp > 0).forEach((f: any) => {
+    if (typeof window.getAllFighters === 'function') {
+      window.getAllFighters().filter((f: any) => f.hp > 0).forEach((f: any) => {
         f.atkBuffMult = skill.atkBuffMult;
         f.atkBuffTurns = skill.buffTurns;
       });
@@ -536,8 +536,8 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
     log('<span style="color:var(--red);">なかま全員の こうげき力が 上がった！</span>');
   }
   if (skill.defBuffMult) {
-    if (typeof (window as any).getAllFighters === 'function') {
-      (window as any).getAllFighters().filter((f: any) => f.hp > 0).forEach((f: any) => {
+    if (typeof window.getAllFighters === 'function') {
+      window.getAllFighters().filter((f: any) => f.hp > 0).forEach((f: any) => {
         f.defBuffMult = skill.defBuffMult;
         f.defBuffTurns = skill.buffTurns;
       });
@@ -545,8 +545,8 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
     log('<span style="color:var(--blue);">なかま全員が かたくなった！</span>');
   }
   if (skill.spdBuffMult) {
-    if (typeof (window as any).getAllFighters === 'function') {
-      (window as any).getAllFighters().filter((f: any) => f.hp > 0).forEach((f: any) => {
+    if (typeof window.getAllFighters === 'function') {
+      window.getAllFighters().filter((f: any) => f.hp > 0).forEach((f: any) => {
         f.spdBuffMult = skill.spdBuffMult;
         f.spdBuffTurns = skill.buffTurns;
       });
@@ -557,12 +557,12 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
   const defeatedTargets = targets.filter((t: any) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
     defeatedTargets.forEach((t: any) => handleEnemyDefeated(t));
-    if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   }
   if (!e || e.hp <= 0) {
     await wait(200);
-    (window as any).battleActionVariant = 'default';
-    (window as any).battleCameraActionLocked = false;
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
     return;
   }
 
@@ -576,24 +576,24 @@ async function executeSkillAttack(fighter: any, selectedTarget: any = null): Pro
     log(`${e.type.name} の こうげきりょくが さがった！`);
   }
   if (skill.cleanseSelf) {
-    if (typeof (window as any).getAllFighters === 'function') {
-      (window as any).getAllFighters().forEach((f: any) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
+    if (typeof window.getAllFighters === 'function') {
+      window.getAllFighters().forEach((f: any) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
     }
     log('なかま全員の からだの へんかが もとにもどった！');
   }
 
   await wait(180);
-  (window as any).battleActionVariant = 'default';
-  (window as any).battleCameraActionLocked = false;
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /**
  * 仲間になったボス専用のとくぎ。(2026/08/14 追加)
  */
 async function executeBossUltimateSkill(fighter: any): Promise<void> {
-  const preUltImpairment = (typeof (window as any).checkFreshnessImpairment === 'function') ? (window as any).checkFreshnessImpairment(fighter) : null;
+  const preUltImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preUltImpairment && (preUltImpairment.failed || preUltImpairment.missed)) {
-    if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
     log(`<span style="color:var(--dark);">${fighter.name}は ${preUltImpairment.reasonText}</span>`);
     await wait(500);
     return;
@@ -603,51 +603,51 @@ async function executeBossUltimateSkill(fighter: any): Promise<void> {
   }
 
   const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${fighter.name}の とくぎ`;
-  const baseSkill = (window as any).ELEMENT_SKILLS ? (window as any).ELEMENT_SKILLS[fighter.element] : null;
+  const baseSkill = window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[fighter.element] : null;
   const mpCost = (baseSkill && baseSkill.mpCost) || 12;
   fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
   updateAllyHpList();
 
   const model = findModelFor(fighter);
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
 
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
-  (window as any).battleCameraActionLocked = true;
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleCameraActionLocked = true;
 
   /* ---------- 1幕: 使い手へスナップカットして「ため」をしっかり見せる ---------- */
-  if (typeof (window as any).snapCameraToSkillFocus === 'function') (window as any).snapCameraToSkillFocus(fighter);
+  if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
   log(`<span style="color:var(--red);">${fighter.name}の 「${moveName}」！</span>`);
-  if (typeof (window as any).showSkillBanner === 'function') (window as any).showSkillBanner(moveName, fighter.element);
-  if (typeof (window as any).triggerSkillBurst === 'function') (window as any).triggerSkillBurst(fighter.element);
-  if (typeof (window as any).spawnSkillChargeEffect === 'function') (window as any).spawnSkillChargeEffect(model, fighter.element);
+  if (typeof window.showSkillBanner === 'function') window.showSkillBanner(moveName, fighter.element);
+  if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(fighter.element);
+  if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, fighter.element);
 
   await wait(900);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   /* ---------- 2幕: ワイドへ切り替えて全体攻撃を着弾させる ---------- */
-  (window as any).battleActionVariant = 'wide';
-  if ((window as any).battleCameraCurrentPos && (window as any).BATTLE_CAM_ACTION_POS_WIDE) (window as any).battleCameraCurrentPos.copy((window as any).BATTLE_CAM_ACTION_POS_WIDE);
-  if ((window as any).battleCameraCurrentLook && (window as any).BATTLE_CAM_ACTION_LOOK_WIDE) (window as any).battleCameraCurrentLook.copy((window as any).BATTLE_CAM_ACTION_LOOK_WIDE);
+  battleActionVariant = 'wide';
+  if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_WIDE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_WIDE);
+  if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_WIDE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_WIDE);
   await wait(250);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   const ultimateMotion = fighter.typeRef && fighter.typeRef.ultimateMotion;
   const bodyMotionType = ultimateMotion === 'breath' ? 'breath'
-    : (ultimateMotion && (window as any).ULTIMATE_WEAPON_CONFIGS ? (window as any).ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam');
-  if (typeof (window as any).triggerAttackMotion === 'function') {
-    (window as any).triggerAttackMotion(model, { x: 0, z: -1 }, bodyMotionType, { element: fighter.element });
+    : (ultimateMotion && window.ULTIMATE_WEAPON_CONFIGS ? window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam');
+  if (typeof window.triggerAttackMotion === 'function') {
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, bodyMotionType, { element: fighter.element });
   }
   if (ultimateMotion === 'breath') {
-    if (typeof (window as any).spawnBreathBeamFX === 'function') (window as any).spawnBreathBeamFX(model, fighter.element, { x: 0, z: -1 });
+    if (typeof window.spawnBreathBeamFX === 'function') window.spawnBreathBeamFX(model, fighter.element, { x: 0, z: -1 });
   } else if (ultimateMotion) {
-    if (typeof (window as any).spawnUltimateWeaponFX === 'function') (window as any).spawnUltimateWeaponFX(model, ultimateMotion, { x: 0, z: -1 });
+    if (typeof window.spawnUltimateWeaponFX === 'function') window.spawnUltimateWeaponFX(model, ultimateMotion, { x: 0, z: -1 });
   }
-  (window as any).battleActionVariant = 'wide';
+  battleActionVariant = 'wide';
 
-  const allyUltTotalMs  = (typeof (window as any).getAttackMotionDuration === 'function') ? (window as any).getAttackMotionDuration(bodyMotionType, false) : 1800;
-  const allyUltStrikeMs = (typeof (window as any).getAttackMotionStrikeDelay === 'function') ? (window as any).getAttackMotionStrikeDelay(bodyMotionType, false) : 650;
+  const allyUltTotalMs  = (typeof window.getAttackMotionDuration === 'function') ? window.getAttackMotionDuration(bodyMotionType, false) : 1800;
+  const allyUltStrikeMs = (typeof window.getAttackMotionStrikeDelay === 'function') ? window.getAttackMotionStrikeDelay(bodyMotionType, false) : 650;
   await wait(allyUltStrikeMs);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   const typeRef = fighter.typeRef || {};
   const targets = battleState.enemies.filter((en: any) => en.hp > 0);
@@ -657,7 +657,7 @@ async function executeBossUltimateSkill(fighter: any): Promise<void> {
     let dmg = Math.max(1, Math.round(fighter.atk * (0.9 + Math.random() * 0.3)));
     if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
     if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult);
-    if (typeof (window as any).getFreshnessAtkMult === 'function') dmg = Math.round(dmg * (window as any).getFreshnessAtkMult(fighter));
+    if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
 
     let isCrit = false;
     if (typeRef.ultimateEffect === 'crit' && Math.random() < (typeRef.critChance || 0.4)) {
@@ -668,10 +668,10 @@ async function executeBossUltimateSkill(fighter: any): Promise<void> {
     target.hp -= dmg;
     totalDmg += dmg;
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.type.name}に 大ダメージ！</span>`);
-    const tMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(target) : target.mesh;
-    if (typeof (window as any).triggerHitReaction === 'function') (window as any).triggerHitReaction(tMesh, { big: true });
-    if (typeof (window as any).spawnElementEffect === 'function') (window as any).spawnElementEffect(tMesh, fighter.element, { skill: true });
-    if (typeof (window as any).showDamagePopup === 'function') (window as any).showDamagePopup(dmg, true, false, 'enemy', isCrit);
+    const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, fighter.element, { skill: true });
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit);
     await wait(70);
   }
 
@@ -681,12 +681,12 @@ async function executeBossUltimateSkill(fighter: any): Promise<void> {
   const defeatedTargets = targets.filter((t: any) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
     defeatedTargets.forEach((t: any) => handleEnemyDefeated(t));
-    if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   }
 
   await wait(700 + Math.max(0, (allyUltTotalMs - allyUltStrikeMs) - 70 * targets.length));
-  (window as any).battleActionVariant = 'default';
-  (window as any).battleCameraActionLocked = false;
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /**
@@ -695,12 +695,12 @@ async function executeBossUltimateSkill(fighter: any): Promise<void> {
  * @param {string|null} element - 属性こうげきなら固有属性キー、通常こうげきなら null(無属性・等倍)
  */
 async function executeSingleAttack(fighter: any, element: string | null): Promise<void> {
-  const e = (typeof (window as any).currentEnemy === 'function') ? (window as any).currentEnemy() : null;
+  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
 
-  const preImpairment = (typeof (window as any).checkFreshnessImpairment === 'function') ? (window as any).checkFreshnessImpairment(fighter) : null;
+  const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
-    if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
     log(`<span style="color:var(--dark);">${fighter.name}は ${preImpairment.reasonText}</span>`);
     await wait(500);
     return;
@@ -711,44 +711,44 @@ async function executeSingleAttack(fighter: any, element: string | null): Promis
 
   updateAllyHpList();
   const enemyElement = e.type.element;
-  const affinityMap = element && (window as any).ELEMENT_AFFINITY ? (window as any).ELEMENT_AFFINITY[element] : null;
+  const affinityMap = element && window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[element] : null;
   const affinity = (affinityMap && typeof affinityMap[enemyElement] === 'number') ? affinityMap[enemyElement] : 1.0;
 
   const model = findModelFor(fighter);
-  const targetMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(e) : e.mesh;
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(fighter, true);
+  const targetMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
 
   const SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
 
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   if (element) {
-    const elNames = (window as any).ELEMENT_NAMES || {};
+    const elNames = window.ELEMENT_NAMES || {};
     const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${elNames[element] || element}こうげき`;
     log(`${fighter.name}の 「${moveName}」！`);
-    (window as any).battleCameraActionLocked = true;
-    if (typeof (window as any).snapCameraToSkillFocus === 'function') (window as any).snapCameraToSkillFocus(fighter);
-    if (typeof (window as any).triggerSkillBurst === 'function') (window as any).triggerSkillBurst(element);
+    battleCameraActionLocked = true;
+    if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+    if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
   }
   await wait(350);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
-  if (typeof (window as any).triggerAttackMotion === 'function') {
-    (window as any).triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
+  if (typeof window.triggerAttackMotion === 'function') {
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
   }
   await wait(200);
-  if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   if (element) {
-    (window as any).battleActionVariant = 'close';
-    if ((window as any).battleCameraCurrentPos && (window as any).BATTLE_CAM_ACTION_POS_CLOSE) (window as any).battleCameraCurrentPos.copy((window as any).BATTLE_CAM_ACTION_POS_CLOSE);
-    if ((window as any).battleCameraCurrentLook && (window as any).BATTLE_CAM_ACTION_LOOK_CLOSE) (window as any).battleCameraCurrentLook.copy((window as any).BATTLE_CAM_ACTION_LOOK_CLOSE);
+    battleActionVariant = 'close';
+    if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_CLOSE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_CLOSE);
+    if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_CLOSE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_CLOSE);
   }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if (fighter.atkDebuffTurns > 0) dmg = Math.round(dmg * fighter.atkDebuffMult);
   if (fighter.atkBuffTurns > 0) dmg = Math.round(dmg * fighter.atkBuffMult);
-  if (typeof (window as any).getFreshnessAtkMult === 'function') dmg = Math.round(dmg * (window as any).getFreshnessAtkMult(fighter));
-  const stab = typeof (window as any).ELEMENT_ATK_STAB === 'number' ? (window as any).ELEMENT_ATK_STAB : 1.25;
+  if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
+  const stab = typeof window.ELEMENT_ATK_STAB === 'number' ? window.ELEMENT_ATK_STAB : 1.25;
   dmg = Math.round(dmg * affinity * (element ? stab : 1));
   const normalCrit = !element && Math.random() < fighterCritChance(fighter);
   if (normalCrit) dmg = Math.round(dmg * 1.7);
@@ -762,16 +762,16 @@ async function executeSingleAttack(fighter: any, element: string | null): Promis
   }
 
   e.hp -= dmg;
-  if (typeof (window as any).triggerHitReaction === 'function') (window as any).triggerHitReaction(targetMesh, { big: affinity > 1.0 });
-  if (element && typeof (window as any).spawnElementEffect === 'function') (window as any).spawnElementEffect(targetMesh, element);
-  if (typeof (window as any).showDamagePopup === 'function') (window as any).showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
+  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0 });
+  if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
   updateHpBar();
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
     await wait(200);
-    (window as any).battleActionVariant = 'default';
-    (window as any).battleCameraActionLocked = false;
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
     return;
   }
 
@@ -779,63 +779,63 @@ async function executeSingleAttack(fighter: any, element: string | null): Promis
   if (!element && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
       && Math.random() < 0.15) {
     await wait(180);
-    if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--gold);">✦ ${fighter.name}の 王冠が輝いた！ もう1回こうげき！</span>`);
-    if (typeof (window as any).triggerAttackMotion === 'function') (window as any).triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
+    if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
     await wait(200);
-    if (!battleState) { (window as any).battleActionVariant = 'default'; (window as any).battleCameraActionLocked = false; return; }
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     e.hp -= dmg;
-    if (typeof (window as any).triggerHitReaction === 'function') (window as any).triggerHitReaction(targetMesh, {});
-    if (typeof (window as any).showDamagePopup === 'function') (window as any).showDamagePopup(dmg, false, false, 'enemy');
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, {});
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
     updateHpBar();
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
       await wait(200);
-      (window as any).battleActionVariant = 'default';
-      (window as any).battleCameraActionLocked = false;
+      battleActionVariant = 'default';
+      battleCameraActionLocked = false;
       return;
     }
   }
 
   await wait(180);
-  (window as any).battleActionVariant = 'default';
-  (window as any).battleCameraActionLocked = false;
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
-(window as any).executeSingleAttack = executeSingleAttack;
+window.executeSingleAttack = executeSingleAttack;
 
 /** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
 function unlockNextStageAndSave(): void {
-  if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) (window as any).playBgm((window as any).BGM_PATHS.stageClear, false);
-  const stages: any[] = (window as any).STAGES || [];
-  const currentNo = (window as any).currentStageNo;
+  if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
+  const stages: any[] = window.STAGES || [];
+  const currentNo = window.currentStageNo;
   const nextStage = stages.find(st => st.no === currentNo + 1);
   if (nextStage && !nextStage.unlocked) {
     nextStage.unlocked = true;
-    if (typeof (window as any).diamonds !== 'undefined') {
-      (window as any).diamonds += 1;
-      if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('はじめてクリア！ ダイヤ+1');
+    if (typeof window.diamonds !== 'undefined') {
+      window.diamonds += 1;
+      if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+      if (typeof window.showToast === 'function') window.showToast('はじめてクリア！ ダイヤ+1');
     }
-    if (typeof (window as any).stageProofs !== 'undefined') {
-      (window as any).stageProofs += 1;
-      if (typeof (window as any).updateInventoryUI === 'function') (window as any).updateInventoryUI();
+    if (typeof window.stageProofs !== 'undefined') {
+      window.stageProofs += 1;
+      if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
     }
     setTimeout(() => {
-      if (nextStage.no === 2 && typeof (window as any).isItemShopUnlocked === 'function' && (window as any).isItemShopUnlocked()) {
-        if (typeof (window as any).showToast === 'function') (window as any).showToast('どうぐやが 解放されました！');
-        if (typeof (window as any).refreshItemShopLockVisual === 'function') (window as any).refreshItemShopLockVisual();
+      if (nextStage.no === 2 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
+        if (typeof window.showToast === 'function') window.showToast('どうぐやが 解放されました！');
+        if (typeof window.refreshItemShopLockVisual === 'function') window.refreshItemShopLockVisual();
       }
-      if (typeof (window as any).DIAMOND_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === (window as any).DIAMOND_SHOP_UNLOCK_STAGE + 1) {
-        if (typeof (window as any).showToast === 'function') (window as any).showToast('ダイヤショップが 解放されました！');
-        if (typeof (window as any).refreshDiamondShopLockVisual === 'function') (window as any).refreshDiamondShopLockVisual();
+      if (typeof window.DIAMOND_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === window.DIAMOND_SHOP_UNLOCK_STAGE + 1) {
+        if (typeof window.showToast === 'function') window.showToast('ダイヤショップが 解放されました！');
+        if (typeof window.refreshDiamondShopLockVisual === 'function') window.refreshDiamondShopLockVisual();
       }
-      if (typeof (window as any).FUSION_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === (window as any).FUSION_SHOP_UNLOCK_STAGE + 1) {
-        if (typeof (window as any).showToast === 'function') (window as any).showToast('食材合成屋が 解放されました！');
-        if (typeof (window as any).refreshFusionShopLockVisual === 'function') (window as any).refreshFusionShopLockVisual();
+      if (typeof window.FUSION_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === window.FUSION_SHOP_UNLOCK_STAGE + 1) {
+        if (typeof window.showToast === 'function') window.showToast('食材合成屋が 解放されました！');
+        if (typeof window.refreshFusionShopLockVisual === 'function') window.refreshFusionShopLockVisual();
       }
     }, 1400);
   }
-  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+  if (typeof window.saveGame === 'function') window.saveGame(false);
 }
 
 /**
@@ -846,8 +846,8 @@ function removeEnemyFromBattle(e: any): boolean {
   e.alive = false;
   if (e.mesh) {
     try {
-      if ((window as any).scene) (window as any).scene.remove(e.mesh);
-      if (typeof (window as any).disposeModel === 'function') (window as any).disposeModel(e.mesh);
+      if (window.scene) window.scene.remove(e.mesh);
+      if (typeof window.disposeModel === 'function') window.disposeModel(e.mesh);
     } catch (err) { /* noop */ }
   }
 
@@ -855,13 +855,13 @@ function removeEnemyFromBattle(e: any): boolean {
   if (idx !== -1) {
     if (idx === battleState.targetIdx) battleState.isLockedOn = false;
     battleState.enemies.splice(idx, 1);
-    if (Array.isArray((window as any).enemyBattleModels)) {
-      const m = (window as any).enemyBattleModels[idx];
+    if (Array.isArray(window.enemyBattleModels)) {
+      const m = window.enemyBattleModels[idx];
       if (m) {
-        if ((window as any).battleScene) (window as any).battleScene.remove(m);
-        if (typeof (window as any).disposeModel === 'function') (window as any).disposeModel(m);
+        if (window.battleScene) window.battleScene.remove(m);
+        if (typeof window.disposeModel === 'function') window.disposeModel(m);
       }
-      (window as any).enemyBattleModels.splice(idx, 1);
+      window.enemyBattleModels.splice(idx, 1);
     }
   }
   if (battleState.targetIdx >= battleState.enemies.length) {
@@ -879,33 +879,33 @@ function removeEnemyFromBattle(e: any): boolean {
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
-  const lines = (typeof (window as any).getBossVictoryLines === 'function') ? (window as any).getBossVictoryLines((window as any).currentStageNo) : null;
+  const lines = (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(window.currentStageNo) : null;
 
   const proceed = () => {
-    if ((window as any).currentStageNo === 12 && typeof (window as any).recruitTakeoPermanently === 'function'
-        && !(typeof (window as any).takeoRecruited !== 'undefined' && (window as any).takeoRecruited)) {
-      (window as any).takeoRecruited = true;
-      (window as any).recruitTakeoPermanently();
-      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (window.currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
+        && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
+      takeoRecruited = true;
+      window.recruitTakeoPermanently();
+      if (typeof window.saveGame === 'function') window.saveGame(false);
     }
-    if ((window as any).currentStageNo === 13 && typeof (window as any).recruitSweetPotatoPermanently === 'function'
-        && !(typeof (window as any).party !== 'undefined' && (window as any).party.some((f: any) => f.isSweetPotatoAlly))) {
-      (window as any).recruitSweetPotatoPermanently();
-      if (typeof (window as any).storyFlags !== 'undefined') (window as any).storyFlags.sweetPotatoJoined = true;
-      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (window.currentStageNo === 13 && typeof window.recruitSweetPotatoPermanently === 'function'
+        && !(typeof window.party !== 'undefined' && window.party.some((f: any) => f.isSweetPotatoAlly))) {
+      window.recruitSweetPotatoPermanently();
+      if (typeof window.storyFlags !== 'undefined') window.storyFlags.sweetPotatoJoined = true;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
     }
-    if ((window as any).currentStageNo === 5 && typeof (window as any).gainExp === 'function' && typeof (window as any).getPlayerFighters === 'function') {
+    if (window.currentStageNo === 5 && typeof window.gainExp === 'function' && typeof window.getPlayerFighters === 'function') {
       const TRAINING_BONUS_EXP = 200;
-      (window as any).getPlayerFighters().forEach((f: any) => { if (f.hp > 0) (window as any).gainExp(f, TRAINING_BONUS_EXP); });
+      window.getPlayerFighters().forEach((f: any) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
       log(`しゅぎょうの せいかで、けいけんち+${TRAINING_BONUS_EXP}を みんなが えた！`);
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
+      if (typeof window.showToast === 'function') window.showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
     }
     let chestSpawned = false;
-    if (typeof (window as any).spawnChest === 'function' && (window as any).currentMapMode === 'bossArena') {
-      (window as any).spawnChest(0, -8, true);
+    if (typeof window.spawnChest === 'function' && window.currentMapMode === 'bossArena') {
+      window.spawnChest(0, -8, true);
       chestSpawned = true;
-      if (typeof (window as any).showToast === 'function') {
-        (window as any).showToast(captured
+      if (typeof window.showToast === 'function') {
+        window.showToast(captured
           ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
           : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
       }
@@ -916,10 +916,10 @@ function runBossVictorySequence(captured: boolean): void {
     unlockNextStageAndSave();
   };
 
-  if (lines && typeof (window as any).showDialogueOnce === 'function') {
+  if (lines && typeof window.showDialogueOnce === 'function') {
     setTimeout(() => {
-      if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene((window as any).currentStageNo, 'victory');
-      (window as any).showDialogueOnce(`seenBossVictory_stage${(window as any).currentStageNo}`, lines, proceed);
+      if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene(window.currentStageNo, 'victory');
+      window.showDialogueOnce(`seenBossVictory_stage${window.currentStageNo}`, lines, proceed);
     }, 500);
   } else {
     proceed();
@@ -930,28 +930,28 @@ function runBossVictorySequence(captured: boolean): void {
 function handleEnemyDefeated(e: any): void {
   log(`${e.type.name} をたおした！`);
 
-  if (typeof (window as any).spawnVictoryParticles === 'function') (window as any).spawnVictoryParticles();
+  if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();
 
   const gainedExp = Math.round(e.type.baseHp * 0.5);
   let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
-  if (typeof (window as any).foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * (window as any).foodPoisonRewardMult);
+  if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
   log(`コイン+${gainedCoins} を手に入れた！`);
-  if (typeof (window as any).coins === 'number') (window as any).coins += gainedCoins;
-  if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
+  if (typeof window.coins === 'number') window.coins += gainedCoins;
+  if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
 
-  if (typeof (window as any).getAllFighters === 'function') {
-    (window as any).getAllFighters().forEach((f: any) => {
-      if (f.hp > 0 && typeof (window as any).gainExp === 'function') (window as any).gainExp(f, gainedExp);
+  if (typeof window.getAllFighters === 'function') {
+    window.getAllFighters().forEach((f: any) => {
+      if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
     });
   }
 
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.victory === 'function') (window as any).SFX.victory();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
 
-  if (e.isExBoss && typeof (window as any).runExBossVictorySequence === 'function') {
-    (window as any).runExBossVictorySequence(false, e.exIdx);
+  if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {
+    window.runExBossVictorySequence(false, e.exIdx);
   } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
@@ -961,12 +961,12 @@ function handleEnemyDefeated(e: any): void {
 
 /** 捕獲処理 (プレイヤーの自分のターンにのみ選択可能) */
 async function executeCapture(): Promise<void> {
-  const e = (typeof (window as any).currentEnemy === 'function') ? (window as any).currentEnemy() : null;
+  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
   if (e.type && e.type.uncatchable) return;
 
-  if (typeof (window as any).captureUsesLeft === 'number') {
-    (window as any).captureUsesLeft = Math.max(0, (window as any).captureUsesLeft - 1);
+  if (typeof captureUsesLeft === 'number') {
+    captureUsesLeft = Math.max(0, captureUsesLeft - 1);
   }
   updateCommandUI();
 
@@ -974,10 +974,10 @@ async function executeCapture(): Promise<void> {
   const baseChance = 0.15 + (1 - hpPct) * 0.65;
   const catchMod = (e.type && typeof e.type.catchMod === 'number') ? e.type.catchMod : 1.0;
   let chance = Math.min(0.95, baseChance * catchMod);
-  const bossCatchPenalty = typeof (window as any).BOSS_CATCH_PENALTY === 'number' ? (window as any).BOSS_CATCH_PENALTY : 0.4;
+  const bossCatchPenalty = typeof window.BOSS_CATCH_PENALTY === 'number' ? window.BOSS_CATCH_PENALTY : 0.4;
   if (e.isBoss) chance = Math.min(0.5, chance * bossCatchPenalty);
   log(`ボールをなげた！ (成功率 約${Math.round(chance * 100)}%)`);
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.captureThrow === 'function') (window as any).SFX.captureThrow();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureThrow === 'function') window.SFX.captureThrow();
 
   const flash = document.getElementById('catch-flash');
   if (flash) flash.style.opacity = '0.6';
@@ -988,10 +988,14 @@ async function executeCapture(): Promise<void> {
 
   if (Math.random() < chance) {
     log(`やった！ ${e.type.name} をつかまえた！`);
-    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.captureSuccess === 'function') (window as any).SFX.captureSuccess();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
 
-    const rollFloor = (typeof (window as any).rollRarityWithFloor === 'function') ? (window as any).rollRarityWithFloor : (() => 5);
-    const rollCapture = (typeof (window as any).rollMonsterCaptureRarity === 'function') ? (window as any).rollMonsterCaptureRarity : (() => 1);
+    const rollFloor: (minRarity: Rarity) => Rarity = (typeof window.rollRarityWithFloor === 'function')
+      ? window.rollRarityWithFloor
+      : (() => 5);
+    const rollCapture: (enemyType: any) => Rarity = (typeof window.rollMonsterCaptureRarity === 'function')
+      ? window.rollMonsterCaptureRarity
+      : (() => 1);
     const rolledRarity = e.isDiscountSticker
       ? rollFloor(5)
       : rollCapture(e.type);
@@ -999,9 +1003,9 @@ async function executeCapture(): Promise<void> {
       log(`値引きシールの個体だった……！ まさかの掘り出し物、星5確定だ！`);
     }
     const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
-    const calcLv = (typeof (window as any).calcCaptureLevel === 'function')
-      ? (window as any).calcCaptureLevel(rolledRarity, e.isBoss, (window as any).currentStageNo) : 1;
-    const mpMax = typeof (window as any).SKILL_MP_MAX !== 'undefined' ? (window as any).SKILL_MP_MAX : 30;
+    const calcLv = (typeof window.calcCaptureLevel === 'function')
+      ? window.calcCaptureLevel(rolledRarity, e.isBoss, window.currentStageNo) : 1;
+    const mpMax = typeof window.SKILL_MP_MAX !== 'undefined' ? window.SKILL_MP_MAX : 30;
     const captured: any = {
       name:    e.type.name,
       color:   e.type.color,
@@ -1016,58 +1020,58 @@ async function executeCapture(): Promise<void> {
       mp:      mpMax,
       maxMp:   mpMax,
     };
-    if (typeof (window as any).initFreshness === 'function') (window as any).initFreshness(captured);
+    if (typeof window.initFreshness === 'function') window.initFreshness(captured);
 
-    const maxParty = typeof (window as any).MAX_PARTY === 'number' ? (window as any).MAX_PARTY : 3;
-    const partyList = (window as any).party || [];
-    const boxList = (window as any).box || [];
+    const maxParty = typeof window.MAX_PARTY === 'number' ? window.MAX_PARTY : 3;
+    const partyList = window.party || [];
+    const boxList = window.box || [];
 
     if (partyList.length < maxParty) {
       partyList.push(captured);
-      if (typeof (window as any).addFieldFollower === 'function') (window as any).addFieldFollower(e.type);
-      if (typeof (window as any).updatePartyPanel === 'function') (window as any).updatePartyPanel();
-      if (typeof (window as any).showToast === 'function') (window as any).showToast(`${e.type.name} が なかまになった！`);
+      if (typeof window.addFieldFollower === 'function') window.addFieldFollower(e.type);
+      if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+      if (typeof window.showToast === 'function') window.showToast(`${e.type.name} が なかまになった！`);
     } else {
       boxList.push(captured);
-      if (typeof (window as any).updatePartyPanel === 'function') (window as any).updatePartyPanel();
-      if (typeof (window as any).showToast === 'function') (window as any).showToast(`${e.type.name} が なかまになった！(パーティがいっぱいなので ボックスへ)`);
+      if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+      if (typeof window.showToast === 'function') window.showToast(`${e.type.name} が なかまになった！(パーティがいっぱいなので ボックスへ)`);
     }
 
-    const knowledgeLine = (typeof (window as any).getMonsterKnowledgeLine === 'function')
-      ? (window as any).getMonsterKnowledgeLine(e.type.name, 'capture') : null;
+    const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')
+      ? window.getMonsterKnowledgeLine(e.type.name, 'capture') : null;
     if (knowledgeLine) {
-      setTimeout(() => { if (typeof (window as any).showToast === 'function') (window as any).showToast(knowledgeLine); }, 850);
+      setTimeout(() => { if (typeof window.showToast === 'function') window.showToast(knowledgeLine); }, 850);
     }
 
-    if (typeof (window as any).markMonsterCaught === 'function') {
-      const isFirstCatch = (window as any).markMonsterCaught(e.type.name);
+    if (typeof window.markMonsterCaught === 'function') {
+      const isFirstCatch = window.markMonsterCaught(e.type.name);
       if (isFirstCatch) {
-        if (typeof (window as any).pendingDexNewRegistrations !== 'undefined') (window as any).pendingDexNewRegistrations.push(e.type);
+        if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(e.type);
       }
     }
 
     const gainedExp = Math.round(e.type.baseHp * 0.5);
     let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
-    if (typeof (window as any).foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * (window as any).foodPoisonRewardMult);
+    if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
     log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
     log(`コイン+${gainedCoins} を手に入れた！`);
-    if (typeof (window as any).coins === 'number') (window as any).coins += gainedCoins;
-    if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
+    if (typeof window.coins === 'number') window.coins += gainedCoins;
+    if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     
-    if (typeof (window as any).getAllFighters === 'function') {
-      (window as any).getAllFighters().forEach((f: any) => {
-        if (f.hp > 0 && typeof (window as any).gainExp === 'function') (window as any).gainExp(f, gainedExp);
+    if (typeof window.getAllFighters === 'function') {
+      window.getAllFighters().forEach((f: any) => {
+        if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
       });
     }
 
-    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (typeof window.saveGame === 'function') window.saveGame(false);
 
     const allDefeated = removeEnemyFromBattle(e);
     if (!allDefeated) { await wait(200); return; }
-    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.victory === 'function') (window as any).SFX.victory();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
 
-    if (e.isExBoss && typeof (window as any).runExBossVictorySequence === 'function') {
-      (window as any).runExBossVictorySequence(true, e.exIdx);
+    if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {
+      window.runExBossVictorySequence(true, e.exIdx);
     } else if (e.isBoss) {
       runBossVictorySequence(true);
     } else {
@@ -1075,7 +1079,7 @@ async function executeCapture(): Promise<void> {
     }
   } else {
     log(`あ！ボールから ${e.type.name} が でてしまった…`);
-    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.captureFail === 'function') (window as any).SFX.captureFail();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureFail === 'function') window.SFX.captureFail();
     await wait(300);
 
     if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
@@ -1086,9 +1090,9 @@ async function executeCapture(): Promise<void> {
       if (useInsurance && battleState) {
         consumables.catchInsurance--;
         log('「もういっかい！」を つかった！もう一度 なげなおす…');
-        const maxCapUses = typeof (window as any).MAX_CAPTURE_USES !== 'undefined' ? (window as any).MAX_CAPTURE_USES : 3;
-        const curCapUses = typeof (window as any).captureUsesLeft === 'number' ? (window as any).captureUsesLeft : 0;
-        (window as any).captureUsesLeft = Math.min(maxCapUses, curCapUses + 1);
+        const maxCapUses = typeof window.MAX_CAPTURE_USES !== 'undefined' ? window.MAX_CAPTURE_USES : 3;
+        const curCapUses = typeof captureUsesLeft === 'number' ? captureUsesLeft : 0;
+        captureUsesLeft = Math.min(maxCapUses, curCapUses + 1);
         updateCommandUI();
         await executeCapture();
       }
@@ -1106,7 +1110,7 @@ const MP_POTION_RESTORE: string = 'full';
 
 function renderItemPanel(): void {
   const canUsePotion   = consumables.potion > 0 && !!battleState;
-  const fighters: any[] = (typeof (window as any).getAllFighters === 'function') ? (window as any).getAllFighters() : [];
+  const fighters: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const hasFainted     = !!battleState && fighters.some(f => f.hp <= 0);
   const canUseRevive   = consumables.revive > 0 && !!battleState && hasFainted;
   const hasMpToRestore = !!battleState && fighters.some(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
@@ -1141,7 +1145,7 @@ function renderItemPanel(): void {
  */
 function openItemTargetSelect(kind: string): void {
   if (!battleState || !activeFighter) return;
-  const fighters: any[] = (typeof (window as any).getAllFighters === 'function') ? (window as any).getAllFighters() : [];
+  const fighters: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const candidates = fighters.filter(f => kind === 'revive' ? f.hp <= 0 : f.hp > 0);
   if (candidates.length === 0) return;
 
@@ -1157,7 +1161,7 @@ function openItemTargetSelect(kind: string): void {
       const statLine = kind === 'mpPotion'
         ? `MP ${Math.floor(f.mp || 0)}/${f.maxMp || 0}`
         : `HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)`;
-      const iconUrl = (typeof (window as any).getFighterIconUrl === 'function') ? (window as any).getFighterIconUrl(f) : '';
+      const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
       return `
         <div class="item-row item-target-row">
           <img class="item-target-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">
@@ -1196,7 +1200,7 @@ function confirmItemTarget(kind: string, target: any): void {
 
 /** きずぐすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
 async function performPotionHeal(target: any): Promise<void> {
-  const fighters: any[] = (typeof (window as any).getAllFighters === 'function') ? (window as any).getAllFighters() : [];
+  const fighters: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp <= 0) {
     const alive = fighters.filter(f => f.hp > 0);
     if (alive.length === 0) return;
@@ -1204,11 +1208,11 @@ async function performPotionHeal(target: any): Promise<void> {
   }
   target.hp = Math.min(target.maxHp, target.hp + POTION_HEAL);
 
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(target, true);
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
-  if (potionMesh && typeof (window as any).spawnHealEffect === 'function') (window as any).spawnHealEffect(potionMesh);
-  if (typeof (window as any).showDamagePopup === 'function') (window as any).showDamagePopup(POTION_HEAL, false, true, 'ally');
+  if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(POTION_HEAL, false, true, 'ally');
   updateAllyHpList();
 
   await wait(500);
@@ -1216,7 +1220,7 @@ async function performPotionHeal(target: any): Promise<void> {
 
 /** ふっかつのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
 async function performReviveHeal(target: any): Promise<void> {
-  const fighters: any[] = (typeof (window as any).getAllFighters === 'function') ? (window as any).getAllFighters() : [];
+  const fighters: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp > 0) {
     target = fighters.find(f => f.hp <= 0);
   }
@@ -1224,14 +1228,14 @@ async function performReviveHeal(target: any): Promise<void> {
 
   target.hp = Math.max(1, Math.round(target.maxHp * REVIVE_HEAL_PCT));
 
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(target, true);
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
-  if (reviveMesh && typeof (window as any).spawnReviveEffect === 'function') (window as any).spawnReviveEffect(reviveMesh);
-  if (typeof (window as any).showDamagePopup === 'function') (window as any).showDamagePopup(target.hp, false, true, 'ally');
+  if (reviveMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(reviveMesh);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally');
   updateAllyHpList();
 
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.levelUp === 'function') (window as any).SFX.levelUp();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
   await wait(600);
 }
 
@@ -1239,7 +1243,7 @@ async function performReviveHeal(target: any): Promise<void> {
  * MPのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方)。(2026/08/14 追加)
  */
 async function performMpPotionHeal(target: any): Promise<void> {
-  const fighters: any[] = (typeof (window as any).getAllFighters === 'function') ? (window as any).getAllFighters() : [];
+  const fighters: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp <= 0) {
     const alive = fighters.filter(f => f.hp > 0);
     if (alive.length === 0) return;
@@ -1247,10 +1251,10 @@ async function performMpPotionHeal(target: any): Promise<void> {
   }
   target.mp = target.maxMp || 0;
 
-  if (typeof (window as any).showAllyModel === 'function') (window as any).showAllyModel(target, true);
-  if (typeof (window as any).setBattleCameraMode === 'function') (window as any).setBattleCameraMode('action');
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   const mpMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
-  if (mpMesh && typeof (window as any).spawnHealEffect === 'function') (window as any).spawnHealEffect(mpMesh, { color: 0x5a8cff });
+  if (mpMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mpMesh, { color: 0x5a8cff });
   log(`<span style="color:var(--blue);">${target.name}の MPが 全回復した！</span>`);
   updateAllyHpList();
 
@@ -1260,8 +1264,8 @@ async function performMpPotionHeal(target: any): Promise<void> {
 if (btnItem) {
   btnItem.addEventListener('click', () => {
     if (!battleState || btnItem.disabled || !activeFighter) return;
-    if (typeof (window as any).advanceBattleTutorialStep === 'function') {
-      (window as any).advanceBattleTutorialStep('#btn-item');
+    if (typeof window.advanceBattleTutorialStep === 'function') {
+      window.advanceBattleTutorialStep('#btn-item');
     }
     const showing = itemPanel && itemPanel.style.display === 'block';
     if (showing) {
@@ -1289,15 +1293,15 @@ if (btnRun) {
   btnRun.addEventListener('click', async () => {
     if (!battleState || btnRun.disabled || !activeFighter) return;
     // 2026/08/18 追加: 初めて「にげる」を押した時に一言だけ教える
-    if (typeof (window as any).storyFlags !== 'undefined' && !(window as any).storyFlags.seenTakeoAdviceRun
-        && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.takeoAdviceRunToast) {
-      (window as any).storyFlags.seenTakeoAdviceRun = true;
-      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-      if (typeof (window as any).showToast === 'function') (window as any).showToast((window as any).STORY.takeoAdviceRunToast);
+    if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceRun
+        && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceRunToast) {
+      window.storyFlags.seenTakeoAdviceRun = true;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+      if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceRunToast);
     }
     setActionButtons(false);
 
-    const e = (typeof (window as any).currentEnemy === 'function') ? (window as any).currentEnemy() : null;
+    const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
     if (!e) { nextActor(); return; }
 
     // ボスからは絶対に逃げられない
@@ -1314,8 +1318,8 @@ if (btnRun) {
     queuedFighters = [];
     activeFighter  = null;
 
-    const partyLevels = (typeof (window as any).getAllFighters === 'function')
-      ? (window as any).getAllFighters().map((f: any) => f.level || 1) : [1];
+    const partyLevels = (typeof window.getAllFighters === 'function')
+      ? window.getAllFighters().map((f: any) => f.level || 1) : [1];
     const maxPartyLevel = Math.max(...partyLevels);
     const enemyLevel = Math.max(1, Math.round(e.maxHp / 6 + (e.type ? e.type.atk || 5 : 5) / 2));
     const resistance = Math.min(0.95, (e.type && typeof e.type.fleeResistance === 'number') ? e.type.fleeResistance : 0.35);
@@ -1330,7 +1334,7 @@ if (btnRun) {
       log('うまく にげきれた！');
       const fledEnemy = e;
       setTimeout(() => {
-        if (typeof (window as any).pushEnemyAway === 'function') (window as any).pushEnemyAway(fledEnemy);
+        if (typeof window.pushEnemyAway === 'function') window.pushEnemyAway(fledEnemy);
         endBattle();
       }, 800);
     } else {

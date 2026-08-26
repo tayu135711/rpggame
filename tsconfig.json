@@ -16,7 +16,8 @@
       "node",
       "vite/client"
     ],
-    "strict": false
+    "strict": true,
+    "noUncheckedIndexedAccess": true
   },
   "include": [
     "src",
@@ -27,7 +28,13 @@
     "js/stomach.ts",
     "js/save.ts",
     "js/party.ts",
-    "js/island.ts",
+    "js/island-scene.ts",
+    "js/island-fishing.ts",
+    "js/island-stage.ts",
+    "js/island-shop.ts",
+    "js/island-fusion.ts",
+    "js/island-dex.ts",
+    "js/island-corridor.ts",
     "js/timing-ring.ts",
     "js/knowledge.ts",
     "js/story-entrance.ts",

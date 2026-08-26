@@ -17,9 +17,9 @@ let   stage6Floor: number     = 1;
 
 /** 港・市場らしい、あたたかみのある海辺の雰囲気に切り替える */
 function setHarborAtmosphere(): void {
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
   if (scene) {
     scene.background.setHex(0x2a4a48);
     if (scene.fog) {
@@ -31,13 +31,13 @@ function setHarborAtmosphere(): void {
   if (hemi) hemi.intensity = 0.7;
   if (sun) sun.intensity  = 0.4;
 }
-(window as any).setHarborAtmosphere = setHarborAtmosphere;
+window.setHarborAtmosphere = setHarborAtmosphere;
 
 /** ステージ6の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage6(): void {
-  captureUsesLeft = typeof (window as any).MAX_CAPTURE_USES === 'number' ? (window as any).MAX_CAPTURE_USES : 3;
+  captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   setRaftVisual(false);
-  const bgmPaths = (window as any).BGM_PATHS || {};
+  const bgmPaths = window.BGM_PATHS || {};
   setupStageVillage(6, {
     seed: STAGE6_VILLAGE_SEED,
     atmosphereFn: setHarborAtmosphere,
@@ -47,17 +47,17 @@ function setupStage6(): void {
     decorateFn: decorateStage6Village,
   });
 }
-(window as any).setupStage6 = setupStage6;
+window.setupStage6 = setupStage6;
 
 /**
  * ステージ6の村エリア専用の小物配置 (2026/08/13 追加)
  */
 function decorateStage6Village(startX: number, startZ: number, half: number): void {
-  const scene = (window as any).scene;
+  const scene = window.scene;
   const cornerInset = half - 1.5;
   [[-cornerInset, -cornerInset], [cornerInset, -cornerInset], [-cornerInset, cornerInset], [cornerInset, cornerInset]]
     .forEach(([x, z]) => {
-      const lantern = (typeof (window as any).buildStoneLantern === 'function') ? (window as any).buildStoneLantern() : new THREE.Group();
+      const lantern = (typeof window.buildStoneLantern === 'function') ? window.buildStoneLantern() : new THREE.Group();
       lantern.position.set(x, 0, z);
       if (scene) scene.add(lantern);
       stageDecorations.push(lantern);
@@ -70,7 +70,7 @@ function decorateStage6Village(startX: number, startZ: number, half: number): vo
     { x: 1.8,  z: 2.6 },
   ];
   crateSpots.forEach(spot => {
-    const stack = (typeof (window as any).buildCrateBuoyStack === 'function') ? (window as any).buildCrateBuoyStack() : new THREE.Group();
+    const stack = (typeof window.buildCrateBuoyStack === 'function') ? window.buildCrateBuoyStack() : new THREE.Group();
     stack.position.set(spot.x, 0, spot.z);
     stack.rotation.y = Math.random() * Math.PI * 2;
     if (scene) scene.add(stack);
@@ -83,7 +83,7 @@ function decorateStage6Village(startX: number, startZ: number, half: number): vo
     { x: 3.6,  z: 3.2,  rot: Math.PI / 2 + 0.1 },
   ];
   netSpots.forEach(spot => {
-    const net = (typeof (window as any).buildDryingNet === 'function') ? (window as any).buildDryingNet() : new THREE.Group();
+    const net = (typeof window.buildDryingNet === 'function') ? window.buildDryingNet() : new THREE.Group();
     net.position.set(spot.x, 0, spot.z);
     net.rotation.y = spot.rot;
     if (scene) scene.add(net);
@@ -97,8 +97,8 @@ function setupStage6Floor1(): void {
   currentMapMode = 'stage';
   stage6Floor = 1;
 
-  if (typeof (window as any).playBgm === 'function' && typeof (window as any).getStageBgm === 'function') {
-    (window as any).playBgm((window as any).getStageBgm(6));
+  if (typeof window.playBgm === 'function' && typeof window.getStageBgm === 'function') {
+    window.playBgm(window.getStageBgm(6));
   }
   withSeededRandom(STAGE6_F1_SEED, () => {
     clearStageObjects();
@@ -108,10 +108,10 @@ function setupStage6Floor1(): void {
     wallMat.color.setHex(0x5a4a36);
     mazeFloorMat.color.setHex(0x2d251b);
 
-    const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-    const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-    const cellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
-    const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
@@ -120,7 +120,7 @@ function setupStage6Floor1(): void {
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
@@ -131,22 +131,22 @@ function setupStage6Floor1(): void {
     }
 
     scatterMazeDecorations(grid, cols, rows,
-      () => (typeof (window as any).buildRockClusterProp === 'function') ? (window as any).buildRockClusterProp(0x7a7266) : new THREE.Group(),
+      () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
       { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = 0;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
     {
-      const startCell = grid[0][0];
+      const startCell = grid[0]![0]!;
       const dirs = [
         { key: 'N', open: !startCell.walls.N, cx: startX,               cz: startZ - cellConst / 2, w: cellConst,      d: wallThick, spotX: startX,             spotZ: startZ - cellConst * 0.7 },
         { key: 'S', open: !startCell.walls.S, cx: startX,               cz: startZ + cellConst / 2, w: cellConst,      d: wallThick, spotX: startX,             spotZ: startZ + cellConst * 0.7 },
@@ -155,7 +155,7 @@ function setupStage6Floor1(): void {
       ];
       const openDirs = dirs.filter(d => d.open);
       if (openDirs.length > 0) {
-        placeMazeFishingGate(openDirs[0].spotX, openDirs[0].spotZ, openDirs.map(d => ({ cx: d.cx, cz: d.cz, w: d.w, d: d.d })));
+        placeMazeFishingGate(openDirs[0]!.spotX, openDirs[0]!.spotZ, openDirs.map(d => ({ cx: d.cx, cz: d.cz, w: d.w, d: d.d })));
       }
     }
 
@@ -220,12 +220,12 @@ function setupStage6Floor1(): void {
       }
     }
 
-    const scene = (window as any).scene;
+    const scene = window.scene;
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      if (typeof (window as any).makeReefRock === 'function') {
-        const reef = (window as any).makeReefRock(
+      if (typeof window.makeReefRock === 'function') {
+        const reef = window.makeReefRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
         );
@@ -244,13 +244,13 @@ function setupStage6Floor1(): void {
     }
   });
 
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage6FloorOneMood) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('seenStage6FloorOneMood', (window as any).STORY.stage6FloorOneMood), 400);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage6FloorOneMood) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage6FloorOneMood', window.STORY.stage6FloorOneMood), 400);
     }
   }
 }
-(window as any).setupStage6Floor1 = setupStage6Floor1;
+window.setupStage6Floor1 = setupStage6Floor1;
 
 /** ステージ6・2階 */
 function setupStage6Floor2(): void {
@@ -258,8 +258,8 @@ function setupStage6Floor2(): void {
   currentMapMode = 'stage';
   stage6Floor = 2;
 
-  if (typeof (window as any).playBgm === 'function' && typeof (window as any).getStageBgm === 'function') {
-    (window as any).playBgm((window as any).getStageBgm(6));
+  if (typeof window.playBgm === 'function' && typeof window.getStageBgm === 'function') {
+    window.playBgm(window.getStageBgm(6));
   }
   withSeededRandom(STAGE6_F2_SEED, () => {
     clearStageObjects();
@@ -269,10 +269,10 @@ function setupStage6Floor2(): void {
     wallMat.color.setHex(0x362a1e);
     mazeFloorMat.color.setHex(0x1b150f);
 
-    const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-    const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-    const cellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
-    const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
     const grid     = generateMaze(cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
@@ -282,7 +282,7 @@ function setupStage6Floor2(): void {
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
@@ -293,16 +293,16 @@ function setupStage6Floor2(): void {
     }
 
     scatterMazeDecorations(grid, cols, rows,
-      () => (typeof (window as any).buildRockClusterProp === 'function') ? (window as any).buildRockClusterProp(0x7a7266) : new THREE.Group(),
+      () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
       { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = 0;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
@@ -342,12 +342,12 @@ function setupStage6Floor2(): void {
       }
     }
 
-    const scene = (window as any).scene;
+    const scene = window.scene;
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      if (typeof (window as any).makeReefRock === 'function') {
-        const reef = (window as any).makeReefRock(
+      if (typeof window.makeReefRock === 'function') {
+        const reef = window.makeReefRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
         );
@@ -366,10 +366,10 @@ function setupStage6Floor2(): void {
     }
   });
 
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage6FloorTwoMood) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('seenStage6FloorTwoMood', (window as any).STORY.stage6FloorTwoMood), 400);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage6FloorTwoMood) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage6FloorTwoMood', window.STORY.stage6FloorTwoMood), 400);
     }
   }
 }
-(window as any).setupStage6Floor2 = setupStage6Floor2;
+window.setupStage6Floor2 = setupStage6Floor2;

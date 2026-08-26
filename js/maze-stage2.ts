@@ -14,9 +14,9 @@ let   stage2Floor: number     = 1;
 
 /** ステージ2の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage2(): void {
-  captureUsesLeft = typeof (window as any).MAX_CAPTURE_USES === 'number' ? (window as any).MAX_CAPTURE_USES : 3;
+  captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   setRaftVisual(false);
-  const bgmPaths = (window as any).BGM_PATHS || {};
+  const bgmPaths = window.BGM_PATHS || {};
   setupStageVillage(2, {
     seed: STAGE2_VILLAGE_SEED,
     atmosphereFn: setForestAtmosphere,
@@ -26,37 +26,37 @@ function setupStage2(): void {
     decorateFn: decorateStage2Village,
   });
 }
-(window as any).setupStage2 = setupStage2;
+window.setupStage2 = setupStage2;
 
 /**
  * ステージ2の村エリアに村人NPCを配置する
  */
 function decorateStage2Village(startX: number, startZ: number, half: number): void {
   if (typeof spawnVillagerNPC !== 'function') return;
-  if (typeof (window as any).getVillageDialogueLines === 'function') {
-    spawnVillagerNPC(-3, -1, (window as any).getVillageDialogueLines(2));
+  if (typeof window.getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(2));
   }
 
-  const storyFlags = (window as any).storyFlags || {};
+  const storyFlags = window.storyFlags || {};
   const metSweetPotato = storyFlags.metSweetPotatoStage2;
   if (metSweetPotato) {
-    if (typeof (window as any).getStage2SweetPotatoLines === 'function') {
-      spawnVillagerNPC(3, 1.5, (window as any).getStage2SweetPotatoLines);
+    if (typeof window.getStage2SweetPotatoLines === 'function') {
+      spawnVillagerNPC(3, 1.5, window.getStage2SweetPotatoLines);
     }
     return;
   }
 
-  if (typeof (window as any).showDialogueWithEntrance === 'function' && typeof (window as any).STORY !== 'undefined') {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => {
-        if ((window as any).storyFlags && (window as any).storyFlags.metSweetPotatoStage2) return;
-        (window as any).showDialogueWithEntrance('スイートポテト', (window as any).STORY.stage2MeetSweetPotato, () => {
-          if ((window as any).storyFlags) (window as any).storyFlags.metSweetPotatoStage2 = true;
-          if (typeof (window as any).consumables !== 'undefined' && typeof (window as any).consumables.potion === 'number') {
-            (window as any).consumables.potion++;
+  if (typeof window.showDialogueWithEntrance === 'function' && typeof window.STORY !== 'undefined') {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => {
+        if (window.storyFlags && window.storyFlags.metSweetPotatoStage2) return;
+        window.showDialogueWithEntrance('スイートポテト', window.STORY.stage2MeetSweetPotato, () => {
+          if (window.storyFlags) window.storyFlags.metSweetPotatoStage2 = true;
+          if (typeof window.consumables !== 'undefined' && typeof window.consumables.potion === 'number') {
+            window.consumables.potion++;
           }
-          if (typeof (window as any).updateInventoryUI === 'function') (window as any).updateInventoryUI();
-          if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+          if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
+          if (typeof window.saveGame === 'function') window.saveGame(false);
         });
       }, 900);
     }
@@ -68,8 +68,8 @@ function setupStage2Floor1(): void {
   currentMapMode = 'stage';
   stage2Floor = 1;
 
-  const bgmPaths = (window as any).BGM_PATHS || {};
-  if (typeof (window as any).playBgm === 'function') (window as any).playBgm(bgmPaths.stage2);
+  const bgmPaths = window.BGM_PATHS || {};
+  if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage2);
   withSeededRandom(STAGE2_F1_SEED, () => {
     clearStageObjects();
     setupMazeFloor();
@@ -78,10 +78,10 @@ function setupStage2Floor1(): void {
     wallMat.color.setHex(0x3a4a28);
     mazeFloorMat.color.setHex(0x1d2514);
 
-    const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-    const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-    const cellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
-    const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
@@ -91,7 +91,7 @@ function setupStage2Floor1(): void {
     let stage2SwitchGateHandle: any = null;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
@@ -109,8 +109,8 @@ function setupStage2Floor1(): void {
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.5
-        ? ((typeof (window as any).buildPineTreeProp === 'function') ? (window as any).buildPineTreeProp(0x3a6a2e, 0x4a3624) : new THREE.Group())
-        : ((typeof (window as any).buildLeafyTreeProp === 'function') ? (window as any).buildLeafyTreeProp(0x4a8a3a, 0x5a4028) : new THREE.Group()),
+        ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : new THREE.Group())
+        : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028) : new THREE.Group()),
       { density: 0.34, excludeCells: [{ r: 0, c: 0 }] });
 
     {
@@ -125,12 +125,12 @@ function setupStage2Floor1(): void {
     }
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = 0;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
@@ -210,12 +210,12 @@ function setupStage2Floor1(): void {
       }
     }
 
-    const scene = (window as any).scene;
+    const scene = window.scene;
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      if (typeof (window as any).makeTree === 'function') {
-        const tree = (window as any).makeTree(
+      if (typeof window.makeTree === 'function') {
+        const tree = window.makeTree(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
         );
@@ -233,21 +233,21 @@ function setupStage2Floor1(): void {
       );
     }
 
-    if (typeof (window as any).showDialogueOnce === 'function') {
-      (window as any).showDialogueOnce('stage2-f1-switch-hint', [
+    if (typeof window.showDialogueOnce === 'function') {
+      window.showDialogueOnce('stage2-f1-switch-hint', [
         { name: '', text: '森のどこかに、光るボタンが3つ かくれているようだ。' },
         { name: '', text: '全部おすと、なにかが起こるかも……？' },
       ]);
     }
   });
 
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage2FloorOneMood) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('seenStage2FloorOneMood', (window as any).STORY.stage2FloorOneMood), 400);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage2FloorOneMood) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage2FloorOneMood', window.STORY.stage2FloorOneMood), 400);
     }
   }
 }
-(window as any).setupStage2Floor1 = setupStage2Floor1;
+window.setupStage2Floor1 = setupStage2Floor1;
 
 /** ステージ2・2階 */
 function setupStage2Floor2(): void {
@@ -255,8 +255,8 @@ function setupStage2Floor2(): void {
   currentMapMode = 'stage';
   stage2Floor = 2;
 
-  const bgmPaths = (window as any).BGM_PATHS || {};
-  if (typeof (window as any).playBgm === 'function') (window as any).playBgm(bgmPaths.stage2);
+  const bgmPaths = window.BGM_PATHS || {};
+  if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage2);
   withSeededRandom(STAGE2_F2_SEED, () => {
     clearStageObjects();
     setupMazeFloor();
@@ -265,10 +265,10 @@ function setupStage2Floor2(): void {
     wallMat.color.setHex(0x24331a);
     mazeFloorMat.color.setHex(0x121a0d);
 
-    const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-    const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-    const cellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
-    const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
     const grid     = generateMaze(cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
@@ -278,7 +278,7 @@ function setupStage2Floor2(): void {
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
@@ -290,17 +290,17 @@ function setupStage2Floor2(): void {
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.7
-        ? ((typeof (window as any).buildPineTreeProp === 'function') ? (window as any).buildPineTreeProp(0x28481f, 0x3a2a1c) : new THREE.Group())
-        : ((typeof (window as any).buildLeafyTreeProp === 'function') ? (window as any).buildLeafyTreeProp(0x38621f, 0x4a3624) : new THREE.Group()),
+        ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x28481f, 0x3a2a1c) : new THREE.Group())
+        : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x38621f, 0x4a3624) : new THREE.Group()),
       { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = 0;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
@@ -336,12 +336,12 @@ function setupStage2Floor2(): void {
       }
     }
 
-    const scene = (window as any).scene;
+    const scene = window.scene;
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      if (typeof (window as any).makeTree === 'function') {
-        const tree = (window as any).makeTree(
+      if (typeof window.makeTree === 'function') {
+        const tree = window.makeTree(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
         );
@@ -360,10 +360,10 @@ function setupStage2Floor2(): void {
     }
   });
 
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage2FloorTwoMood) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('seenStage2FloorTwoMood', (window as any).STORY.stage2FloorTwoMood), 400);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage2FloorTwoMood) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage2FloorTwoMood', window.STORY.stage2FloorTwoMood), 400);
     }
   }
 }
-(window as any).setupStage2Floor2 = setupStage2Floor2;
+window.setupStage2Floor2 = setupStage2Floor2;

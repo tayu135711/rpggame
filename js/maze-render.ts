@@ -66,9 +66,9 @@ if (wallStoneTexture) {
   wallMat.needsUpdate = true;
 }
 
-const mazeColsConst = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-const mazeRowsConst = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-const mazeCellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
+const mazeColsConst = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+const mazeRowsConst = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+const mazeCellConst = typeof window.CELL === 'number' ? window.CELL : 4;
 
 const mazeFloorTexture = createStoneTexture(true);
 if (mazeFloorTexture) {
@@ -84,7 +84,7 @@ function setupMazeFloor(): void {
   mazeFloorMesh.rotation.x = -Math.PI / 2;
   mazeFloorMesh.position.y = 0.01; // 地面との重なり(Zファイティング)を防ぐ
   mazeFloorMesh.receiveShadow = true;
-  if ((window as any).scene) (window as any).scene.add(mazeFloorMesh);
+  if (window.scene) window.scene.add(mazeFloorMesh);
   stageDecorations.push(mazeFloorMesh);
 }
 
@@ -128,7 +128,7 @@ let storyItems: Set<string> = new Set<string>();
  * ものがたりアイテムを1つ手に入れる。既に持っていれば何も起きない(2重取得防止)。
  */
 function collectStoryItem(stageNo: number): { id: string; name: string; desc: string } | null {
-  const item = (typeof (window as any).STORY_ITEMS !== 'undefined') ? (window as any).STORY_ITEMS[stageNo] : null;
+  const item = (typeof window.STORY_ITEMS !== 'undefined') ? window.STORY_ITEMS[stageNo] : null;
   if (!item || storyItems.has(item.id)) return null;
   storyItems.add(item.id);
   return item;
@@ -207,7 +207,7 @@ function buildTorch(): any {
 function spawnTorch(x: number, z: number): void {
   const t = buildTorch();
   t.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(t);
+  if (window.scene) window.scene.add(t);
   torches.push(t);
 }
 
@@ -229,20 +229,20 @@ function updateTorches(): void {
    座標変換ヘルパー
 --------------------------------------------------------- */
 function cellToWorldX(c: number): number {
-  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-  const cell = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
   return (c - (cols - 1) / 2) * cell;
 }
 function cellToWorldZ(r: number): number {
-  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-  const cell = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
   return (r - (rows - 1) / 2) * cell;
 }
 /** ワールド座標→迷路のマス目(行・列)に変換する (ミニマップ探索判定用) */
 function worldToCell(x: number, z: number): { c: number; r: number } {
-  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-  const cell = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
   return {
     c: Math.round(x / cell + (cols - 1) / 2),
     r: Math.round(z / cell + (rows - 1) / 2),
@@ -266,7 +266,7 @@ let minimapZoomOpen: boolean  = false;
 /** 現在挑戦中のステージ番号 */
 let currentStageNo: number | null   = null;
 /** つかまえるの残り回数 */
-let captureUsesLeft: number  = typeof (window as any).MAX_CAPTURE_USES === 'number' ? (window as any).MAX_CAPTURE_USES : 3;
+let captureUsesLeft: number  = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
 
 const btnMinimapZoom = document.getElementById('btn-minimap-zoom');
 if (btnMinimapZoom) {
@@ -288,8 +288,8 @@ if (btnMinimapZoomClose) {
 function resetExploration(grid: any, stageLabel: string): void {
   currentMazeGrid = grid;
   exploredCells = [];
-  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   for (let r = 0; r < rows; r++) exploredCells.push(new Array(cols).fill(false));
   if (exploredCells[0]) exploredCells[0][0] = true; // スタート地点はあらかじめ見えている
   if (minimapFloorLabelEl) minimapFloorLabelEl.textContent = stageLabel;
@@ -299,10 +299,10 @@ function resetExploration(grid: any, stageLabel: string): void {
 
 /** プレイヤーの現在位置に応じて探索マスを更新する(毎フレーム呼び出す) */
 function updateExploration(): void {
-  if (!currentMazeGrid || !(window as any).player) return;
-  const { r, c } = worldToCell((window as any).player.position.x, (window as any).player.position.z);
-  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  if (!currentMazeGrid || !window.player) return;
+  const { r, c } = worldToCell(window.player.position.x, window.player.position.z);
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   if (r < 0 || r >= rows || c < 0 || c >= cols) return;
   if (exploredCells[r] && !exploredCells[r][c]) {
     exploredCells[r][c] = true;
@@ -313,8 +313,8 @@ function updateExploration(): void {
 /** 1つのcanvasにミニマップを描画する共通処理 */
 function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void {
   if (!ctx || !currentMazeGrid) return;
-  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
   const cell = size / cols;
   ctx.clearRect(0, 0, size, size);
   ctx.fillStyle = '#0c0a10';
@@ -322,7 +322,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      if (!exploredCells[r] || !exploredCells[r][c]) continue;
+      if (!exploredCells[r] || !exploredCells[r]![c]) continue;
       const x = c * cell, y = r * cell;
 
       ctx.fillStyle = '#5a4c3e';
@@ -402,10 +402,10 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   });
 
   // プレイヤー(現在地は常に表示)
-  if ((window as any).player) {
-    const { r: pr, c: pc } = worldToCell((window as any).player.position.x, (window as any).player.position.z);
+  if (window.player) {
+    const { r: pr, c: pc } = worldToCell(window.player.position.x, window.player.position.z);
     const px = pc * cell + cell / 2, py = pr * cell + cell / 2;
-    const angle = typeof (window as any).playerAngle === 'number' ? (window as any).playerAngle : 0;
+    const angle = typeof window.playerAngle === 'number' ? window.playerAngle : 0;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(angle);

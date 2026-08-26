@@ -84,7 +84,9 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
 
   let startTime: number | null = null;
   let rafId: number | null = null;
+  let resultTimer: ReturnType<typeof setTimeout> | null = null;
   let resolved = false;
+  let destroyed = false;
   const pointerLen = r - 2;
 
   function angleAt(now: number): number {
@@ -114,7 +116,10 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
     if (rafId !== null) cancelAnimationFrame(rafId);
     // 判定結果の色(当たり=緑/はずれ=赤)を少しだけ見せてからonResult()を呼ぶ
     zone.classList.add(success ? 'timing-ring-zone-hit' : 'timing-ring-zone-miss');
-    setTimeout(() => onResult(success), 380);
+    resultTimer = setTimeout(() => {
+      resultTimer = null;
+      if (!destroyed) onResult(success);
+    }, 380);
   }
 
   return {
@@ -123,8 +128,16 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
     // 時間切れは常に失敗
     timeout() { finish(false); },
     // UIを破棄する際、まだ判定前ならアニメーションだけ止める(onResultは呼ばない)
-    destroy() { resolved = true; if (rafId) cancelAnimationFrame(rafId); },
+    destroy() {
+      destroyed = true;
+      resolved = true;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (resultTimer !== null) {
+        clearTimeout(resultTimer);
+        resultTimer = null;
+      }
+    },
   };
 }
 
-(window as any).createTimingRing = createTimingRing;
+window.createTimingRing = createTimingRing;

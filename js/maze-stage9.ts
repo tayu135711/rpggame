@@ -23,7 +23,7 @@ function setCastleAtmosphere() {
 }
 
 /** 正方形の決戦アリーナの壁・松明を組み立てる共通処理 */
-function buildStage9Arena(half) {
+function buildStage9Arena(half: number) {
   addWallSegment(0, -half, half * 2, WALL_THICKNESS);
   addWallSegment(0, half,  half * 2, WALL_THICKNESS);
   addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
@@ -80,7 +80,7 @@ function setupStage9() {
  * 敵を1体倒すと、onArenaEnemyClearedフック(battle-ui.js参照)経由で
  * 次のゲートがこのアリーナの奥に出現する。
  */
-function setupStage9Arena(n) {
+function setupStage9Arena(n: 1 | 2 | 3 | 4) {
   currentStageNo = 9;
   currentMapMode = 'stage';
   if (typeof playBgm === 'function') playBgm(getStageBgm(9));
@@ -121,7 +121,7 @@ function setupStage9Arena(n) {
     // このアリーナの敵を倒したら、次のゲートを出す (2026/08/06 追加のフック機構)
     window.onArenaEnemyCleared = () => {
       if (n < 4) {
-        spawnStage9NextGate(n + 1);
+        spawnStage9NextGate((n + 1) as 2 | 3 | 4);
       } else {
         // タケオを撃破 → 短い会話をはさんでから、本物のボスゲート(カニロード)を出す
         const openFinalGate = () => {
@@ -144,7 +144,7 @@ function setupStage9Arena(n) {
 }
 
 /** アリーナの敵を倒した後、次の相手へのゲートをこの部屋の奥に出す */
-function spawnStage9NextGate(next) {
+function spawnStage9NextGate(next: 2 | 3 | 4) {
   const labels = {
     2: 'カニ衛兵隊長・弐',
     3: 'カニ衛兵隊長・参',

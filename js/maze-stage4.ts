@@ -12,12 +12,12 @@ const STAGE4_HALF: number = 19;
 
 /** ステージ4の入り口 */
 function setupStage4(): void {
-  captureUsesLeft = typeof (window as any).MAX_CAPTURE_USES === 'number' ? (window as any).MAX_CAPTURE_USES : 3;
+  captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   currentStageNo  = 4;
   currentMapMode  = 'stage';
 
-  if (typeof (window as any).playBgm === 'function' && typeof (window as any).getStageBgm === 'function') {
-    (window as any).playBgm((window as any).getStageBgm(4));
+  if (typeof window.playBgm === 'function' && typeof window.getStageBgm === 'function') {
+    window.playBgm(window.getStageBgm(4));
   }
   withSeededRandom(STAGE4_SEED, () => {
     clearStageObjects();
@@ -29,12 +29,12 @@ function setupStage4(): void {
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
     const startX = 0, startZ = STAGE4_HALF - 2;
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = Math.PI;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ + 1.6 * (i + 1));
     });
@@ -57,13 +57,13 @@ function setupStage4(): void {
       return null;
     }
 
-    const scene = (window as any).scene;
+    const scene = window.scene;
     for (let i = 0; i < 18; i++) {
       const spot = randomOpenSpot(3.2);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.1 });
-      if (typeof (window as any).makeReefRock === 'function') {
-        const rock = (window as any).makeReefRock(spot.x, spot.z);
+      if (typeof window.makeReefRock === 'function') {
+        const rock = window.makeReefRock(spot.x, spot.z);
         if (scene) scene.add(rock);
         stageDecorations.push(rock);
       }
@@ -105,10 +105,10 @@ function setupStage4(): void {
       desc:  'この先に入ると、たおすまで もどれません',
     });
   });
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage4Intro) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('stage4-intro', (window as any).STORY.stage4Intro), 350);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage4Intro) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('stage4-intro', window.STORY.stage4Intro), 350);
     }
   }
 }
-(window as any).setupStage4 = setupStage4;
+window.setupStage4 = setupStage4;

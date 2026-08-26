@@ -58,8 +58,8 @@ function buildRockClusterProp(colorHex = 0x8a8a86) {
   const mat = new THREE.MeshStandardMaterial({ color: colorHex, flatShading: true, roughness: 1 });
   const sizes = [[0.5, 0, 0, 0], [0.32, 0.35, 0.1, 0.5], [0.26, -0.3, 0.08, -0.4]];
   sizes.forEach(([r, dx, dy, dz]) => {
-    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat);
-    rock.position.set(dx, r * 0.6 + dy, dz);
+    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(r!, 0), mat);
+    rock.position.set(dx!, r! * 0.6 + dy!, dz!);
     rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
     rock.castShadow = true;
     g.add(rock);
@@ -159,6 +159,7 @@ function buildWillOWispProp(colorHex = 0x9fe8c8) {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return g;
   const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   const c = new THREE.Color(colorHex);
   const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
@@ -180,9 +181,9 @@ function buildWillOWispProp(colorHex = 0x9fe8c8) {
 }
 
 /** 毎フレーム呼び出し、buildWillOWispProp()で作った人魂を上下にふわふわ漂わせる */
-function updateWillOWisps(wisps, dt) {
+function updateWillOWisps(wisps: any[], dt: number) {
   const t = performance.now() * 0.001;
-  wisps.forEach(w => {
+  wisps.forEach((w: any) => {
     const ph = w.userData.wispPhase, sp = w.userData.wispSpeed;
     w.position.y = w.userData.wispBaseY + 0.9 + Math.sin(t * sp + ph) * 0.25;
     w.position.x += Math.sin(t * sp * 0.5 + ph) * 0.002;
@@ -197,10 +198,10 @@ function updateWillOWisps(wisps, dt) {
 ========================================================= */
 
 /** 看板 (canvasテクスチャで文字を描画したプレート) */
-function buildSignboard(text, plateColor = '#fff8ec') {
+function buildSignboard(text: string, plateColor = '#fff8ec') {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 96;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = plateColor;
   ctx.fillRect(0, 0, 256, 96);
   ctx.strokeStyle = '#2b1810';
@@ -771,7 +772,7 @@ function buildCrateBuoyStack() {
     g.add(crate);
     [-0.1, 0.1].forEach(oy => {
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.03, 0.37), bandMat);
-      band.position.set(x, y + oy, z);
+      band.position.set(x!, y! + oy, z!);
       band.rotation.y = crate.rotation.y;
       g.add(band);
     });
@@ -779,8 +780,8 @@ function buildCrateBuoyStack() {
 
   // ガラス浮き球を根元にまとめて配置
   [[-0.45, 0.42, 0x0], [-0.55, 0.4, 0x1], [0.5, 0.42, 0x1], [0.42, 0.5, 0x0]].forEach(([x, z, matIdx]) => {
-    const buoy = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), buoyMats[matIdx]);
-    buoy.position.set(x, 0.13, z);
+    const buoy = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), buoyMats[matIdx!]!);
+    buoy.position.set(x!, 0.13, z!);
     buoy.castShadow = true;
     g.add(buoy);
     // 浮き球を包む網目(縄目模様、ワイヤーフレームで簡易表現)

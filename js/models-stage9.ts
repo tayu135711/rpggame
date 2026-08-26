@@ -272,7 +272,7 @@ function buildThroneRoomPillar() {
 }
 
 /** アリーナの四隅寄りに石柱+垂れ幕を配置する(壁際、通路の中心は空けたまま) */
-function scatterThroneRoomPillars(half) {
+function scatterThroneRoomPillars(half: number) {
   const inset = half * 0.72;
   const positions = [
     [ inset,  inset], [-inset,  inset],

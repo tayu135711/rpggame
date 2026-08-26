@@ -169,7 +169,7 @@ function deserializeMonster(
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
 
   const f: Fighter = {
-    name:    data.evolved ? type.evolvedName : type.name,
+    name:    (data.evolved ? (type.evolvedName ?? type.name) : type.name) ?? '(不明)',
     color:   type.color,
     typeRef: type,
     element: type.element,
@@ -274,7 +274,7 @@ function buildSaveData(): SaveData {
 function saveGame(showMsg: boolean = true): boolean {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(buildSaveData()));
-    if (showMsg) { showToast('セーブしました！'); if (typeof SFX !== 'undefined') SFX.save(); }
+    if (showMsg) { showToast('セーブしました！'); if (typeof SFX !== 'undefined') SFX.save?.(); }
     return true;
   } catch (err) {
     console.error('セーブに失敗しました', err);
@@ -344,10 +344,10 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // --- 装備インベントリを先に復元 (パーティ/トレーナーの装備リンクに必要) ---
   playerEquipInventory.length = 0;
-  (data.equipInventory || []).forEach(it => {
+  (data.equipInventory || []).forEach((it: Omit<EquipItemLike, 'equippedTo'>) => {
     playerEquipInventory.push(Object.assign({}, it, { equippedTo: null }));
   });
-  const findEquip = id => (id == null) ? null : (playerEquipInventory.find(it => it.id === id) || null);
+  const findEquip = (id: number | null | undefined) => (id == null) ? null : (playerEquipInventory.find(it => it.id === id) || null);
 
   // --- トレーナー ---
   if (data.trainer) {
@@ -361,7 +361,7 @@ function loadGame(showMsg: boolean = true): boolean {
     TRAINER.mp     = (typeof data.trainer.mp === 'number') ? data.trainer.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
     TRAINER.maxMp  = (typeof data.trainer.maxMp === 'number') ? data.trainer.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
     TRAINER.equips = { 頭: null, 服: null, 足: null };
-    ['頭', '服', '足'].forEach(part => {
+    (['頭', '服', '足'] as const).forEach(part => {
       const item = findEquip(data.trainer.equips && data.trainer.equips[part]);
       if (item) { TRAINER.equips[part] = item; item.equippedTo = TRAINER; }
     });
@@ -385,20 +385,20 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // オフライン中は「パーティにいたなら通常速度」「ボックスにいたならFRIDGE_DECAY_MULT倍」で
   // 劣化させたかった、という体で反映する(パーティ/ボックスどちら行きかが確定してから加算する)
-  const applyOfflineDecay = (f, wasInParty) => {
+  const applyOfflineDecay = (f: Fighter | null | undefined, wasInParty: boolean) => {
     if (!f || (typeof isFreshnessTarget === 'function' && !isFreshnessTarget(f))) return;
     const mult = wasInParty ? 1 : ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0);
     f.freshnessElapsedMs = (typeof f.freshnessElapsedMs === 'number' ? f.freshnessElapsedMs : 0) + offlineCappedMs * mult;
     f.lastFreshnessTick = loadNow;
   };
 
-  (data.party || []).forEach(d => {
+  (data.party || []).forEach((d: SerializedMonster) => {
     const f = deserializeMonster(d, findEquip);
     if (f) {
       if (party.length < MAX_PARTY) {
         applyOfflineDecay(f, true);
         party.push(f);
-        if (typeof addFieldFollower === 'function') addFieldFollower(f.typeRef);
+        if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef);
       } else {
         // 上限変更前のセーブデータも、余剰分はボックスへ保管する。
         applyOfflineDecay(f, false);
@@ -407,7 +407,7 @@ function loadGame(showMsg: boolean = true): boolean {
     }
   });
 
-  (data.box || []).forEach(d => {
+  (data.box || []).forEach((d: SerializedMonster) => {
     const f = deserializeMonster(d, findEquip);
     if (f) {
       applyOfflineDecay(f, false);
@@ -420,7 +420,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof normalizeEquipmentOwners === 'function') normalizeEquipmentOwners();
 
   // --- ステージ解放状況 ---
-  (data.stages || []).forEach(sd => {
+  (data.stages || []).forEach((sd: { no: number; unlocked: boolean }) => {
     const st = STAGES.find(s => s.no === sd.no);
     if (st) st.unlocked = !!sd.unlocked;
   });
@@ -450,7 +450,7 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // --- 食中毒の発動待ちキュー (2026/08/02 追加) ---
   if (typeof pendingFoodPoisons !== 'undefined') {
-    pendingFoodPoisons = (data.pendingFoodPoisons || []).map(p => ({
+    pendingFoodPoisons = (data.pendingFoodPoisons || []).map((p: SerializedPendingPoison) => ({
       severityKey: p.severityKey,
       delayRemaining: p.delayRemaining || 0,
       name: p.name || null,

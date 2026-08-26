@@ -123,3 +123,21 @@ vendorの7ファイルを含め、`index.html` のscriptタグは52本です。�
 `test/actual_logic_loader.js` は移行後に通常のES Module `import`へ置換するための一時ローダーです。残りの既存項目（釣り・装備制限・ステージ表示・進化・出港座標・Three.js API静的検査）は、対応する実装を安全にモジュール化できるフェーズで順次実コード参照へ切り替えます。
 
 実行結果: `node test/test_suite.js` → **19 passed / 0 failed**。
+
+## 追記: island.tsの分割 (2026-08-26)
+
+上記フェーズ0時点では `js/island.ts` は単一ファイル(4559行)でしたが、2026-08-26に機能ごとへ分割しました(型付け内容・グローバル共有の性質はそのまま、classic scriptのまま7ファイルへ)。
+
+| 分割後ファイル | 内容 |
+| --- | --- |
+| `island-scene.ts` | 島シーン/カメラ/建物・地形、島チュートリアル、タケオ・港の待機アニメ |
+| `island-fishing.ts` | 釣りシステム一式(釣り場UI、タイミングゲージ連携、釣り桟橋の当たり判定) |
+| `island-stage.ts` | プレイヤー移動・当たり判定、出航/帰還カットシーン、スタミナ、ステージ選択・EXステージ選択、船着き場の会話確認 |
+| `island-shop.ts` | ガチャモーダル、どうぐや、ダイヤショップ |
+| `island-fusion.ts` | 合体屋(フュージョンショップ) |
+| `island-dex.ts` | パーティ編成・ボックス、図鑑(зукан)、持ち物一覧 |
+| `island-corridor.ts` | 学びの回廊(神社アリーナ・クイズ) |
+
+このドキュメント本文中の「`island.ts`」という表記は分割前の記述であり、現在は上記7ファイルの総称として読み替えてください。読み込み順は分割前の `island.ts` があった位置(`stomach.ts` の直後・`save.ts` の直前)をそのまま維持しており、依存の鎖 `config.ts → party.ts → freshness.ts → stomach.ts → island-*.ts → save.ts → battle-* → main.ts` に変更はありません。
+
+分割は行単位の抽出のみで、コードの中身・関数シグネチャ・型注釈・`as any`の量は変更していません(構造分割のみ、型安全性の改善は含まない)。`tsc --noEmit` 0エラー・`test_suite.js` 19/19 pass・`vite build` 成功を確認済みです。

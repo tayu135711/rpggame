@@ -44,12 +44,12 @@ function spawnElementEffect(targetMesh: any, element: string, opts: any = {}): v
 
   group.position.copy(targetMesh.position);
   group.position.y += opts.offsetY || 0.15;
-  const bScene = (window as any).battleScene;
+  const bScene = window.battleScene;
   if (bScene) bScene.add(group);
 
   // スキル演出用の追加エフェクト: 火なら火球の余韻、海なら波のリング
   if (opts.skill && bScene) {
-    const disposeFn = (window as any).disposeModel;
+    const disposeFn = window.disposeModel;
     if (element === 'fire') {
       const ringGeo = new THREE.RingGeometry(0.2, 0.4, 32);
       const ringMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
@@ -98,8 +98,8 @@ function spawnElementEffect(targetMesh: any, element: string, opts: any = {}): v
       (function animateVine() {
         const vt = (performance.now() - vStart) / 620;
         if (vt >= 1) { try { bScene.remove(vineGroup); if (disposeFn) disposeFn(vineGroup); } catch (e) {} ; return; }
-        (vineGroup.children[0] as any).rotation.z += 0.22;
-        (vineGroup.children[1] as any).rotation.z -= 0.22;
+        vineGroup.children[0].rotation.z += 0.22;
+        vineGroup.children[1].rotation.z -= 0.22;
         vineGroup.scale.setScalar(1 + vt * 0.5);
         vineGroup.children.forEach((r: any) => { r.material.opacity = 0.75 * (1 - vt); });
         requestAnimationFrame(animateVine);
@@ -149,7 +149,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: any = {}): v
   const duration = opts.skill ? 720 : 550;
   (function animateEffect() {
     const t = (performance.now() - start) / duration;
-    if (t >= 1) { try { if (bScene) bScene.remove(group); const disposeFn = (window as any).disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
+    if (t >= 1) { try { if (bScene) bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
     group.children.forEach((p: any) => {
       p.position.x += p.userData.vel.x * 0.016;
       p.position.y += p.userData.vel.y * 0.016;
@@ -163,7 +163,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: any = {}): v
 }
 
 function spawnHealEffect(mesh: any, opts: any = {}): void {
-  const bScene = (window as any).battleScene;
+  const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const color = (typeof opts.color === 'number') ? opts.color : 0x5be07a;
   const group = new THREE.Group();
@@ -197,7 +197,7 @@ function spawnHealEffect(mesh: any, opts: any = {}): void {
   const duration = 750;
   (function animateHeal() {
     const t = (performance.now() - start) / duration;
-    const disposeFn = (window as any).disposeModel;
+    const disposeFn = window.disposeModel;
     if (t >= 1) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
       try { bScene.remove(ring); if (disposeFn) disposeFn(ring); } catch (e) {}
@@ -221,7 +221,7 @@ function spawnHealEffect(mesh: any, opts: any = {}): void {
  * きずぐすりより派手に: 金色の光の柱が上から降りてきて、粒子も多め・長め。
  */
 function spawnReviveEffect(mesh: any, opts: any = {}): void {
-  const bScene = (window as any).battleScene;
+  const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   spawnHealEffect(mesh, opts); // 足元の粒子演出は共通で使う
 
@@ -238,7 +238,7 @@ function spawnReviveEffect(mesh: any, opts: any = {}): void {
   const duration = 800;
   (function animateBeam() {
     const t = (performance.now() - start) / duration;
-    if (t >= 1) { try { bScene.remove(beam); const disposeFn = (window as any).disposeModel; if (disposeFn) disposeFn(beam); } catch (e) {} ; return; }
+    if (t >= 1) { try { bScene.remove(beam); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(beam); } catch (e) {} ; return; }
     beam.rotation.y += 0.1;
     beam.material.opacity = 0.5 * (1 - t);
     beam.scale.x = beam.scale.z = 1 + t * 0.4;
@@ -247,7 +247,7 @@ function spawnReviveEffect(mesh: any, opts: any = {}): void {
 }
 
 function spawnSkillChargeEffect(model: any, element: string): void {
-  const bScene = (window as any).battleScene;
+  const bScene = window.battleScene;
   if (!model || !bScene) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
   const count = 16;
@@ -274,7 +274,7 @@ function spawnSkillChargeEffect(model: any, element: string): void {
   const duration = 560;
   (function animateCharge() {
     const t = (performance.now() - start) / duration;
-    const disposeFn = (window as any).disposeModel;
+    const disposeFn = window.disposeModel;
     if (t >= 1 || !bScene.children.includes(group)) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
       return;
@@ -325,7 +325,7 @@ function triggerSupportSkillMotion(mesh: any, role: string = 'buff'): void {
 
 /** 支援技の役割を視覚的に分けるリング演出。 */
 function spawnSupportSkillEffect(mesh: any, element: string, role: string = 'buff'): void {
-  const bScene = (window as any).battleScene;
+  const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df };
   const color = colors[role] || ELEMENT_EFFECT_COLORS[element] || 0xffffff;
@@ -345,14 +345,14 @@ function spawnSupportSkillEffect(mesh: any, element: string, role: string = 'buf
     ring.rotation.z += role === 'debuff' ? -0.08 : 0.08;
     group.scale.setScalar(0.7 + t * 1.5);
     ring.material.opacity = 0.8 * (1 - t);
-    if (t >= 1) { try { bScene.remove(group); const disposeFn = (window as any).disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
+    if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
     requestAnimationFrame(animateSupportEffect);
   })();
 }
 
 /** ステージ13限定。スイートポテトの応援を花びらと光の輪で強調する。 */
 function triggerSweetPotatoCheerEffect(mesh: any): void {
-  const bScene = (window as any).battleScene;
+  const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const group = new THREE.Group();
   const petals: any[] = [];
@@ -378,7 +378,7 @@ function triggerSweetPotatoCheerEffect(mesh: any): void {
       petal.position.y = 0.3 + t * 0.9 + Math.sin(t * Math.PI + angle) * 0.12;
       petal.material.opacity = 0.95 * (1 - t);
     });
-    if (t >= 1) { try { bScene.remove(group); const disposeFn = (window as any).disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
+    if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
     requestAnimationFrame(animateCheer);
   })();
 }
@@ -387,7 +387,7 @@ function triggerSweetPotatoCheerEffect(mesh: any): void {
    演出: 入場ズームイン (バトル開始時に敵が飛び込んでくる演出)
 --------------------------------------------------------- */
 function triggerEnemyEnterAnimation(): void {
-  const enemyModels: any[] = (window as any).enemyBattleModels || [];
+  const enemyModels: any[] = window.enemyBattleModels || [];
   enemyModels.forEach(m => {
     if (!m) return;
     const startScale = m.userData.baseScale || 1;
@@ -414,7 +414,7 @@ function getAttackMotionDuration(type?: string, isEnemyAttacker?: boolean): numb
   if ((type === 'normal' || type === undefined) && isEnemyAttacker) return ENEMY_NORMAL_MOTION_DURATION;
   return 1150;
 }
-(window as any).getAttackMotionDuration = getAttackMotionDuration;
+window.getAttackMotionDuration = getAttackMotionDuration;
 
 const ATTACK_MOTION_STRIKE_RATIOS: Record<string, number> = {
   normal_enemy: 0.72,
@@ -434,14 +434,14 @@ function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): n
   const ratio = ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5;
   return Math.round(duration * ratio);
 }
-(window as any).getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
+window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
 
 function triggerAttackMotion(mesh: any, dir: any, type: string = 'normal', meta: any = {}): void {
   if (!mesh) return;
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
 
-  const enemyModels: any[] = (window as any).enemyBattleModels || [];
+  const enemyModels: any[] = window.enemyBattleModels || [];
   const isEnemyAttacker = enemyModels.includes(mesh);
   const atkDir = isEnemyAttacker ? { x: dir.x * 1.45, z: dir.z * 1.45 } : dir;
 
@@ -459,9 +459,9 @@ function triggerAttackMotion(mesh: any, dir: any, type: string = 'normal', meta:
     isEnemy: isEnemyAttacker,
   };
 
-  const variantFn = (window as any).variantForMotion;
+  const variantFn = window.variantForMotion;
   if (typeof variantFn === 'function') {
-    (window as any).battleActionVariant = variantFn(type);
+    battleActionVariant = variantFn(type);
   }
 }
 
@@ -658,7 +658,7 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): any {
 }
 
 /** style:'clamp' 用の左右2パーツ武器(ハサミ・ツメ)を組み立てる */
-function buildUltimateClampParts(weaponKey, color) {
+function buildUltimateClampParts(weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS, color: number) {
   const gold = weaponKey === 'goldscissors';
   const group = new THREE.Group();
   const arm = new THREE.Mesh(
@@ -669,7 +669,7 @@ function buildUltimateClampParts(weaponKey, color) {
   group.add(arm);
 
   const bladeMat = new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: gold ? 0.3 : 0.55, metalness: gold ? 0.7 : 0.15 });
-  function buildHalf(sign) {
+  function buildHalf(sign: number) {
     const pivot = new THREE.Group();
     pivot.position.y = 0.26;
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.04), bladeMat);
@@ -695,7 +695,7 @@ function buildUltimateClampParts(weaponKey, color) {
  * @param {string} weaponKey - ULTIMATE_WEAPON_CONFIGSのキー(ボスのtype.ultimateMotion)
  * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
  */
-function spawnUltimateWeaponFX(mesh, weaponKey, dir) {
+function spawnUltimateWeaponFX(mesh: any, weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS, dir: { x?: number; z?: number }) {
   const cfg = ULTIMATE_WEAPON_CONFIGS[weaponKey];
   if (!mesh || !cfg) return;
   const style = cfg.style;
@@ -823,7 +823,7 @@ function spawnUltimateWeaponFX(mesh, weaponKey, dir) {
  * @param {string} element - 属性(ELEMENT_EFFECT_COLORSのキー。ビームの色に使う)
  * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
  */
-function spawnBreathBeamFX(mesh, element, dir) {
+function spawnBreathBeamFX(mesh: any, element: string, dir: { x?: number; z?: number }) {
   if (!mesh) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
 
@@ -910,7 +910,7 @@ function spawnBreathBeamFX(mesh, element, dir) {
   })();
 }
 
-function triggerHitReaction(mesh, opts) {
+function triggerHitReaction(mesh: any, opts?: { big?: boolean; element?: ElementKey }) {
   if (!mesh) return;
   mesh.userData.hitAnim = { start: performance.now(), duration: 400 };
   const big = opts && opts.big;
@@ -922,10 +922,13 @@ function triggerHitReaction(mesh, opts) {
       }[opts.element] || '#ffffff')
     : (big ? '#ffe36b' : '#ffffff');
   triggerBattleFlash(flashColor, big ? 0.7 : 0.42);
-  if (typeof SFX !== 'undefined') (big ? SFX.hitBig() : SFX.hit());
+  if (typeof SFX !== 'undefined') {
+    if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
+    else if (!big && typeof SFX.hit === 'function') SFX.hit();
+  }
 }
 
-function triggerDefendMotion(mesh) {
+function triggerDefendMotion(mesh: any) {
   if (!mesh) return;
   mesh.userData.defendAnim = { start: performance.now(), duration: 700 };
 }
@@ -1398,7 +1401,7 @@ function updateAttackMotions() {
 --------------------------------------------------------- */
 function maybeTriggerBossPhase2(e: any): void {
   if (!e || !e.isBoss || e.isPhase2 || e.hp <= 0) return;
-  const phase2Configs = (window as any).BOSS_PHASE2_CONFIGS;
+  const phase2Configs = window.BOSS_PHASE2_CONFIGS;
   if (typeof phase2Configs === 'undefined') return;
   const cfg = phase2Configs[e.enemyTypeIdx];
   if (!cfg) return;
@@ -1410,11 +1413,11 @@ function maybeTriggerBossPhase2(e: any): void {
   });
 
   // 見た目の変化: バトル用モデルを再着色 + 一回り大きくする
-  const getEnemyMeshFn = (window as any).enemyMeshFor;
+  const getEnemyMeshFn = window.enemyMeshFor;
   const mesh = (typeof getEnemyMeshFn === 'function') ? getEnemyMeshFn(e) : null;
   if (mesh) {
-    if (typeof (window as any).applyColorVariantToMesh === 'function') {
-      (window as any).applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity || 0.5);
+    if (typeof window.applyColorVariantToMesh === 'function') {
+      window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity || 0.5);
     }
     const newScale = (mesh.userData.baseScale || 1) * (cfg.scaleMult || 1);
     mesh.scale.set(newScale, newScale, newScale);
@@ -1422,19 +1425,19 @@ function maybeTriggerBossPhase2(e: any): void {
   }
 
   // 演出: 画面フラッシュ + カメラシェイク + バナー + ログ
-  if (typeof (window as any).triggerBattleFlash === 'function') (window as any).triggerBattleFlash('#ff2222', 0.55);
-  if (typeof (window as any).triggerCameraShake === 'function') (window as any).triggerCameraShake(0.24);
-  if (typeof (window as any).showSkillBanner === 'function') (window as any).showSkillBanner(cfg.bannerText || `${e.type.name} 形態変化！`, 'fire');
-  if (typeof (window as any).SFX !== 'undefined' && (window as any).SFX.bossAppear) (window as any).SFX.bossAppear();
-  if (typeof (window as any).log === 'function') (window as any).log(cfg.logText || `<b>${e.type.name}の 様子が おかしい…！</b>`);
-  if (typeof (window as any).updateHpBar === 'function') (window as any).updateHpBar();
+  if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ff2222', 0.55);
+  if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.24);
+  if (typeof window.showSkillBanner === 'function') window.showSkillBanner(cfg.bannerText || `${e.type.name} 形態変化！`, 'fire');
+  if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
+  if (typeof window.log === 'function') window.log(cfg.logText || `<b>${e.type.name}の 様子が おかしい…！</b>`);
+  if (typeof window.updateHpBar === 'function') window.updateHpBar();
 }
 
 /* ---------------------------------------------------------
    おにぎりロード専用必殺技「おにぎりシャイニングバード」演出 (2026/08/15 追加)
 --------------------------------------------------------- */
 function spawnOnigiriRainFX(targetMesh: any): void {
-  const bScene = (window as any).battleScene;
+  const bScene = window.battleScene;
   if (!targetMesh || !bScene) return;
   const group = new THREE.Group();
   const riceMat = new THREE.MeshStandardMaterial({ color: 0xf5efe0, flatShading: true, roughness: 0.8 });
@@ -1485,31 +1488,29 @@ function spawnOnigiriRainFX(targetMesh: any): void {
       }
     });
     if (!shookOnce && elapsed > 250) {
-      if (typeof (window as any).triggerCameraShake === 'function') (window as any).triggerCameraShake(0.16);
+      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.16);
       shookOnce = true;
     }
     if (!allLanded && elapsed < 1400) {
       requestAnimationFrame(animateOnigiriRain);
     } else {
-      setTimeout(() => { try { bScene.remove(group); const disposeFn = (window as any).disposeModel; if (disposeFn) disposeFn(group); } catch (err) { /* noop */ } }, 260);
+      setTimeout(() => { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (err) { /* noop */ } }, 260);
     }
   })();
 }
 
-(window as any).ELEMENT_EFFECT_COLORS = ELEMENT_EFFECT_COLORS;
-(window as any).spawnElementEffect = spawnElementEffect;
-(window as any).spawnHealEffect = spawnHealEffect;
-(window as any).spawnReviveEffect = spawnReviveEffect;
-(window as any).spawnSkillChargeEffect = spawnSkillChargeEffect;
-(window as any).triggerSupportSkillMotion = triggerSupportSkillMotion;
-(window as any).spawnSupportSkillEffect = spawnSupportSkillEffect;
-(window as any).triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
-(window as any).triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
-(window as any).WEAPON_MOTION_DURATIONS = WEAPON_MOTION_DURATIONS;
-(window as any).ENEMY_NORMAL_MOTION_DURATION = ENEMY_NORMAL_MOTION_DURATION;
-(window as any).ATTACK_MOTION_STRIKE_RATIOS = ATTACK_MOTION_STRIKE_RATIOS;
-(window as any).triggerAttackMotion = triggerAttackMotion;
-(window as any).updateAttackMotions = updateAttackMotions;
-(window as any).spawnOnigiriRainFX = spawnOnigiriRainFX;
-
-
+window.ELEMENT_EFFECT_COLORS = ELEMENT_EFFECT_COLORS;
+window.spawnElementEffect = spawnElementEffect;
+window.spawnHealEffect = spawnHealEffect;
+window.spawnReviveEffect = spawnReviveEffect;
+window.spawnSkillChargeEffect = spawnSkillChargeEffect;
+window.triggerSupportSkillMotion = triggerSupportSkillMotion;
+window.spawnSupportSkillEffect = spawnSupportSkillEffect;
+window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
+window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
+window.WEAPON_MOTION_DURATIONS = WEAPON_MOTION_DURATIONS;
+window.ENEMY_NORMAL_MOTION_DURATION = ENEMY_NORMAL_MOTION_DURATION;
+window.ATTACK_MOTION_STRIKE_RATIOS = ATTACK_MOTION_STRIKE_RATIOS;
+window.triggerAttackMotion = triggerAttackMotion;
+window.updateAttackMotions = updateAttackMotions;
+window.spawnOnigiriRainFX = spawnOnigiriRainFX;

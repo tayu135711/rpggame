@@ -15,13 +15,13 @@ function scatterMazeDecorations(grid: any[][], cols: number, rows: number, build
   const density: number  = opts.density ?? 0.32;
   const [minS, maxS] = opts.scaleRange || [0.85, 1.25];
   const exclude  = new Set((opts.excludeCells || []).map((p: any) => `${p.r},${p.c}`));
-  const cellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
   const edgeOffset = cellConst * 0.32;
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (exclude.has(`${r},${c}`)) continue;
-      const cell = grid[r][c];
+      const cell = grid[r]![c]!;
       const closedDirs: { dx: number; dz: number }[] = [];
       if (cell.walls.N) closedDirs.push({ dx: 0, dz: -edgeOffset });
       if (cell.walls.S) closedDirs.push({ dx: 0, dz:  edgeOffset });
@@ -30,13 +30,13 @@ function scatterMazeDecorations(grid: any[][], cols: number, rows: number, build
       if (!closedDirs.length) continue;
       if (Math.random() > density) continue;
 
-      const pick = closedDirs[Math.floor(Math.random() * closedDirs.length)];
+      const pick = closedDirs[Math.floor(Math.random() * closedDirs.length)]!;
       const obj  = buildFn();
       const s    = minS + Math.random() * (maxS - minS);
       obj.scale.set(s, s, s);
       obj.rotation.y = Math.random() * Math.PI * 2;
       obj.position.set(cellToWorldX(c) + pick.dx, 0, cellToWorldZ(r) + pick.dz);
-      if ((window as any).scene) (window as any).scene.add(obj);
+      if (window.scene) window.scene.add(obj);
       stageDecorations.push(obj);
     }
   }
@@ -63,22 +63,22 @@ function generateMaze(cols: number, rows: number): any[][] {
   ];
 
   const stack: { r: number; c: number }[] = [{ r: 0, c: 0 }];
-  grid[0][0].visited = true;
+  grid[0]![0]!.visited = true;
 
   while (stack.length) {
-    const cur       = stack[stack.length - 1];
-    const neighbors: { r: number; c: number; dir: typeof dirs[0] }[] = [];
+    const cur       = stack[stack.length - 1]!;
+    const neighbors: { r: number; c: number; dir: (typeof dirs)[number] }[] = [];
     for (const d of dirs) {
       const nr = cur.r + d.dr, nc = cur.c + d.dc;
-      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !grid[nr][nc].visited) {
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !grid[nr]![nc]!.visited) {
         neighbors.push({ r: nr, c: nc, dir: d });
       }
     }
     if (neighbors.length) {
-      const next = neighbors[Math.floor(Math.random() * neighbors.length)];
-      grid[cur.r][cur.c].walls[next.dir.name]  = false;
-      grid[next.r][next.c].walls[next.dir.opp] = false;
-      grid[next.r][next.c].visited             = true;
+      const next = neighbors[Math.floor(Math.random() * neighbors.length)]!;
+      grid[cur.r]![cur.c]!.walls[next.dir.name]  = false;
+      grid[next.r]![next.c]!.walls[next.dir.opp] = false;
+      grid[next.r]![next.c]!.visited             = true;
       stack.push({ r: next.r, c: next.c });
     } else {
       stack.pop();
@@ -91,22 +91,22 @@ function generateMaze(cols: number, rows: number): any[][] {
 function findFarthestCell(grid: any[][], cols: number, rows: number): { r: number; c: number; d: number } {
   const dist = grid.map(row => row.map(() => -1));
   const queue = [{ r: 0, c: 0 }];
-  dist[0][0] = 0;
+  dist[0]![0] = 0;
   let farthest = { r: 0, c: 0, d: 0 };
 
   while (queue.length) {
     const cur  = queue.shift()!;
-    const d    = dist[cur.r][cur.c];
+    const d    = dist[cur.r]![cur.c]!;
     if (d > farthest.d) farthest = { r: cur.r, c: cur.c, d };
-    const cell  = grid[cur.r][cur.c];
+    const cell  = grid[cur.r]![cur.c]!;
     const moves: { r: number; c: number }[] = [];
     if (!cell.walls.N) moves.push({ r: cur.r - 1, c: cur.c });
     if (!cell.walls.S) moves.push({ r: cur.r + 1, c: cur.c });
     if (!cell.walls.E) moves.push({ r: cur.r,     c: cur.c + 1 });
     if (!cell.walls.W) moves.push({ r: cur.r,     c: cur.c - 1 });
     for (const m of moves) {
-      if (dist[m.r][m.c] === -1) {
-        dist[m.r][m.c] = d + 1;
+      if (dist[m.r]![m.c] === -1) {
+        dist[m.r]![m.c] = d + 1;
         queue.push(m);
       }
     }
@@ -118,19 +118,19 @@ function findFarthestCell(grid: any[][], cols: number, rows: number): { r: numbe
 function bfsDistances(grid: any[][], cols: number, rows: number, startR: number = 0, startC: number = 0): number[][] {
   const dist = grid.map(row => row.map(() => -1));
   const queue = [{ r: startR, c: startC }];
-  dist[startR][startC] = 0;
+  dist[startR]![startC] = 0;
   while (queue.length) {
     const cur  = queue.shift()!;
-    const d    = dist[cur.r][cur.c];
-    const cell = grid[cur.r][cur.c];
+    const d    = dist[cur.r]![cur.c]!;
+    const cell = grid[cur.r]![cur.c]!;
     const moves: { r: number; c: number }[] = [];
     if (!cell.walls.N) moves.push({ r: cur.r - 1, c: cur.c });
     if (!cell.walls.S) moves.push({ r: cur.r + 1, c: cur.c });
     if (!cell.walls.E) moves.push({ r: cur.r,     c: cur.c + 1 });
     if (!cell.walls.W) moves.push({ r: cur.r,     c: cur.c - 1 });
     for (const m of moves) {
-      if (dist[m.r][m.c] === -1) {
-        dist[m.r][m.c] = d + 1;
+      if (dist[m.r]![m.c] === -1) {
+        dist[m.r]![m.c] = d + 1;
         queue.push(m);
       }
     }
@@ -147,7 +147,7 @@ function findSecondFarthestCell(grid: any[][], cols: number, rows: number, exclu
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (r === excludeR && c === excludeC) continue;
-      if (dist[r][c] > best.d) best = { r, c, d: dist[r][c] };
+      if (dist[r]![c]! > best.d) best = { r, c, d: dist[r]![c]! };
     }
   }
   return best;
@@ -156,7 +156,7 @@ function findSecondFarthestCell(grid: any[][], cols: number, rows: number, exclu
 /**
  * 迷路を「ブレイド化」する (2026/08/13 追加)。
  */
-function braidMaze(grid: any[][], cols: number, rows: number, loopChance: number = (window as any).MAZE_BRAID_CHANCE || 0.2): void {
+function braidMaze(grid: any[][], cols: number, rows: number, loopChance: number = window.MAZE_BRAID_CHANCE || 0.2): void {
   const dirs = [
     { name: 'N', dr: -1, dc:  0, opp: 'S' },
     { name: 'S', dr:  1, dc:  0, opp: 'N' },
@@ -166,7 +166,7 @@ function braidMaze(grid: any[][], cols: number, rows: number, loopChance: number
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const cell = grid[r][c];
+      const cell = grid[r]![c]!;
       const openCount = dirs.reduce((n, d) => n + (cell.walls[d.name] ? 0 : 1), 0);
       if (openCount !== 1) continue;           // 行き止まり(開いている方向が1つ)だけが対象
       if (Math.random() > loopChance) continue; // 確率で「あえて」行き止まりのまま残す
@@ -178,9 +178,9 @@ function braidMaze(grid: any[][], cols: number, rows: number, loopChance: number
       });
       if (candidates.length === 0) continue;
 
-      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)]!;
       cell.walls[chosen.name] = false;
-      grid[r + chosen.dr][c + chosen.dc].walls[chosen.opp] = false;
+      grid[r + chosen.dr]![c + chosen.dc]!.walls[chosen.opp] = false;
     }
   }
 }
@@ -189,12 +189,12 @@ function braidMaze(grid: any[][], cols: number, rows: number, loopChance: number
    壁セグメントの生成・当たり判定
 --------------------------------------------------------- */
 function addWallSegment(cx: number, cz: number, width: number, depth: number): void {
-  const wallH = typeof (window as any).WALL_HEIGHT === 'number' ? (window as any).WALL_HEIGHT : 2.5;
+  const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, wallH, depth), wallMat);
   mesh.position.set(cx, wallH / 2, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   mazeWallMeshes.push(mesh);
   mazeWallColliders.push({
     minX: cx - width / 2, maxX: cx + width / 2,
@@ -206,12 +206,12 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
  * 取り外し可能な壁セグメント (2026/08/04 追加: ステージ6の「釣りゲート」用)。
  */
 function addRemovableWallSegment(cx: number, cz: number, width: number, depth: number): { mesh: any; collider: any } {
-  const wallH = typeof (window as any).WALL_HEIGHT === 'number' ? (window as any).WALL_HEIGHT : 2.5;
+  const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, wallH, depth), wallMat);
   mesh.position.set(cx, wallH / 2, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   mazeWallMeshes.push(mesh);
   const collider = {
     minX: cx - width / 2, maxX: cx + width / 2,
@@ -223,7 +223,7 @@ function addRemovableWallSegment(cx: number, cz: number, width: number, depth: n
 
 function removeRemovableWallSegment(handle: any): void {
   if (!handle) return;
-  if ((window as any).scene) (window as any).scene.remove(handle.mesh);
+  if (window.scene) window.scene.remove(handle.mesh);
   mazeWallMeshes    = mazeWallMeshes.filter(m => m !== handle.mesh);
   mazeWallColliders = mazeWallColliders.filter(c => c !== handle.collider);
 }
@@ -269,7 +269,7 @@ function buildSwitchButton(): any {
 function spawnSwitchButton(x: number, z: number, groupId: any): void {
   const mesh = buildSwitchButton();
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   switchButtons.push({ mesh, x, z, groupId, pressed: false });
 }
 
@@ -286,7 +286,7 @@ function pressSwitchButton(btn: any): void {
   btn.mesh.userData.padMat.color.setHex(0x7ad06a);
   btn.mesh.userData.padMat.emissive.setHex(0x1a4a10);
   btn.mesh.userData.light.intensity = 1.1;
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.pickup === 'function') (window as any).SFX.pickup();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
 
   const pressedCount = switchButtons.filter(b => b.groupId === btn.groupId && b.pressed).length;
   for (const gate of switchGates) {
@@ -294,25 +294,25 @@ function pressSwitchButton(btn: any): void {
     if (pressedCount >= gate.requiredCount) {
       gate.opened = true;
       removeRemovableWallSegment(gate.handle);
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
+      if (typeof window.showToast === 'function') window.showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
     }
   }
   if (!switchGates.some(g => g.groupId === btn.groupId && g.opened)) {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
-    if (need > 0 && typeof (window as any).showToast === 'function') (window as any).showToast(`ボタンを押した！ (のこり ${need}こ)`);
+    if (need > 0 && typeof window.showToast === 'function') window.showToast(`ボタンを押した！ (のこり ${need}こ)`);
   }
 }
 
 /** ボタン演出とZキー押下判定(毎フレーム呼び出す) */
 function updateSwitchButtons(): void {
   if (currentMapMode !== 'stage' || !switchButtons.length) return;
-  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return;
-  if (typeof (window as any).chestConfirmOpen !== 'undefined' && (window as any).chestConfirmOpen) return;
-  if (typeof (window as any).gateConfirmOpen !== 'undefined' && (window as any).gateConfirmOpen) return;
-  if ((window as any).battleState) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.chestConfirmOpen !== 'undefined' && window.chestConfirmOpen) return;
+  if (typeof window.gateConfirmOpen !== 'undefined' && window.gateConfirmOpen) return;
+  if (window.battleState) return;
 
-  const player = (window as any).player;
-  const keys = (window as any).keys || {};
+  const player = window.player;
+  const keys = window.keys || {};
   if (!player) return;
 
   for (const btn of switchButtons) {
@@ -326,7 +326,7 @@ function updateSwitchButtons(): void {
     }
     if (performance.now() > switchHintUntil) {
       switchHintUntil = performance.now() + 2200;
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('Zをおして ボタンをおす');
+      if (typeof window.showToast === 'function') window.showToast('Zをおして ボタンをおす');
     }
   }
 }
@@ -348,7 +348,7 @@ function collidesWithWalls(x: number, z: number, radius: number): boolean {
 function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null): void {
   if (id && openedChestIds.has(id)) return;
 
-  const mesh = (typeof (window as any).buildChest === 'function') ? (window as any).buildChest() : new THREE.Group();
+  const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
   if (isGolden) {
     mesh.traverse((child: any) => {
       if (!child.material?.color) return;
@@ -358,7 +358,7 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
     });
   }
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   const marker = new THREE.Mesh(
     new THREE.SphereGeometry(0.16, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xffe45e })
@@ -372,10 +372,10 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
 function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   if (id && openedChestIds.has(id)) return;
 
-  const mesh = (typeof (window as any).buildChest === 'function') ? (window as any).buildChest() : new THREE.Group();
+  const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
   mesh.position.set(x, 0, z);
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
   marker.position.y = 1.8;
   mesh.add(marker);
@@ -388,64 +388,64 @@ function openChest(chest: any): void {
   if (chest.isMimic) {
     if (chest.id) {
       openedChestIds.add(chest.id);
-      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+      if (typeof window.saveGame === 'function') window.saveGame(false);
     }
-    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.hitBig === 'function') (window as any).SFX.hitBig();
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('ギギギ……その宝箱、動いた！？ ミミックだ！');
-    if (typeof (window as any).triggerChestOpenAnimation === 'function') (window as any).triggerChestOpenAnimation(chest);
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
+    if (typeof window.showToast === 'function') window.showToast('ギギギ……その宝箱、動いた！？ ミミックだ！');
+    if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
     setTimeout(() => {
-      if ((window as any).scene) (window as any).scene.remove(chest.mesh);
-      if (typeof (window as any).spawnMimic === 'function') (window as any).spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
+      if (window.scene) window.scene.remove(chest.mesh);
+      if (typeof window.spawnMimic === 'function') window.spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
     }, 420);
     return;
   }
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.chest === 'function') (window as any).SFX.chest();
-  if (typeof (window as any).triggerChestOpenAnimation === 'function') (window as any).triggerChestOpenAnimation(chest);
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
+  if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
   if (chest.id) {
     openedChestIds.add(chest.id);
-    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (typeof window.saveGame === 'function') window.saveGame(false);
   }
 
   setTimeout(() => {
-    if ((window as any).scene) (window as any).scene.remove(chest.mesh);
+    if (window.scene) window.scene.remove(chest.mesh);
     let gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
-    if (typeof (window as any).foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * (window as any).foodPoisonRewardMult);
-    if (typeof (window as any).coins === 'number') (window as any).coins += gotCoins;
+    if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
+    if (typeof window.coins === 'number') window.coins += gotCoins;
 
     const lootItems = [{ icon: '🪙', label: `コイン +${gotCoins}` }];
     let msg = `たからばこを あけた！ コイン+${gotCoins}`;
-    const dropChance = typeof (window as any).CHEST_EQUIP_DROP_CHANCE === 'number' ? (window as any).CHEST_EQUIP_DROP_CHANCE : 0.45;
+    const dropChance = typeof window.CHEST_EQUIP_DROP_CHANCE === 'number' ? window.CHEST_EQUIP_DROP_CHANCE : 0.45;
     if (chest.isGolden || Math.random() < dropChance) {
       const rolledRarity = chest.isGolden
-        ? ((typeof (window as any).rollRarity === 'function') ? (window as any).rollRarity() : 3)
-        : ((typeof (window as any).rollRarityCapped === 'function') ? (window as any).rollRarityCapped(2) : 2);
-      const newEquip = (typeof (window as any).createEquipItem === 'function') ? (window as any).createEquipItem(rolledRarity) : null;
+        ? ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3)
+        : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(2) : 2);
+      const newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
       if (newEquip) {
-        if (Array.isArray((window as any).playerEquipInventory)) (window as any).playerEquipInventory.push(newEquip);
+        if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(newEquip);
         msg += ` 「${newEquip.name}」も みつけた！`;
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '🎩', '服': '👕', '足': '👢' };
         lootItems.push({ icon: EQUIP_PART_ICON[newEquip.part] || '⭐', label: newEquip.name });
       }
     }
     if (chest.isGolden && typeof collectStoryItem === 'function') {
-      const gotItem = collectStoryItem((window as any).currentStageNo);
+      const gotItem = collectStoryItem(window.currentStageNo);
       if (gotItem) {
         msg += ` 「${gotItem.name}」を てにいれた！`;
         lootItems.push({ icon: '📜', label: gotItem.name });
       }
     }
-    if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
-    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+    if (typeof window.saveGame === 'function') window.saveGame(false);
 
     if (chest.isGolden && currentMapMode === 'bossArena' && typeof showStageClearScreen === 'function') {
-      if (typeof (window as any).scheduleBossReturn === 'function') (window as any).scheduleBossReturn(120000);
+      if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
       showStageClearScreen(lootItems, () => {
-        if (typeof (window as any).scheduleBossReturn === 'function') (window as any).scheduleBossReturn(300);
+        if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(300);
       });
     } else {
-      if (typeof (window as any).showToast === 'function') (window as any).showToast(msg);
-      if (chest.isGolden && typeof (window as any).scheduleBossReturn === 'function') {
-        (window as any).scheduleBossReturn(1600);
+      if (typeof window.showToast === 'function') window.showToast(msg);
+      if (chest.isGolden && typeof window.scheduleBossReturn === 'function') {
+        window.scheduleBossReturn(1600);
       }
     }
   }, 550);
@@ -453,7 +453,7 @@ function openChest(chest: any): void {
 
 function spawnMimic(x: number, z: number): void {
   const mimicType = {
-    name: 'ミミック', color: 0x5d3828, build: (window as any).buildStage12Mimic || (() => new THREE.Group()),
+    name: 'ミミック', color: 0x5d3828, build: window.buildStage12Mimic || (() => new THREE.Group()),
     baseHp: 210, atk: 32, catchMod: 0, element: 'dark', uncatchable: true,
     fleeResistance: 1, moveName: 'かみつき',
     skillProfile: { role: 'attack', name: 'かみつき', dmgMult: 1.25, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '宝箱の口でかみつく' },
@@ -461,7 +461,7 @@ function spawnMimic(x: number, z: number): void {
   const mesh = mimicType.build();
   mesh.scale.set(1.25, 1.25, 1.25);
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
@@ -495,11 +495,11 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
     if (iconEl) iconEl.textContent = item.icon;
     if (nameEl) nameEl.textContent = item.label;
     box.style.display = 'flex';
-    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.gacha === 'function') (window as any).SFX.gacha();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
   };
 
-  if (btn && !(btn as any)._lootRevealBound) {
-    (btn as any)._lootRevealBound = true;
+  if (btn && !btn._lootRevealBound) {
+    btn._lootRevealBound = true;
     btn.addEventListener('click', showNext);
   }
   showNext();
@@ -512,7 +512,7 @@ function showStageClearScreen(lootQueue: any[], onClose?: () => void): void {
     const stageNameEl   = document.getElementById('stage-clear-stagename');
     if (!modal) { if (onClose) onClose(); return; }
 
-    const stages: any[] = (window as any).STAGES || [];
+    const stages: any[] = window.STAGES || [];
     const stage = (typeof currentStageNo === 'number') ? stages.find(s => s.no === currentStageNo) : null;
     if (stageNameEl) stageNameEl.textContent = stage ? stage.name : '';
     if (listEl) {
@@ -549,13 +549,13 @@ function triggerChestOpenAnimation(chest: any): void {
   );
   sparkle.position.copy(chest.mesh.position);
   sparkle.position.y += 1.3;
-  if ((window as any).scene) (window as any).scene.add(sparkle);
+  if (window.scene) window.scene.add(sparkle);
   const sparkleStart = performance.now();
   (function animateSparkle() {
     const t = (performance.now() - sparkleStart) / 500;
     if (t >= 1) {
-      if ((window as any).scene) (window as any).scene.remove(sparkle);
-      if (typeof (window as any).disposeModel === 'function') (window as any).disposeModel(sparkle);
+      if (window.scene) window.scene.remove(sparkle);
+      if (typeof window.disposeModel === 'function') window.disposeModel(sparkle);
       return;
     }
     sparkle.scale.setScalar(1 + t * 3.2);
@@ -605,7 +605,7 @@ function spawnBossGate(x: number, z: number, opts: any = {}): void {
   const kind = opts.kind || 'boss';
   const mesh = buildBossGate(kind);
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
   bossGate = {
     mesh, x, z, triggered: false, promptOpen: false, promptAnswered: false,
@@ -622,7 +622,7 @@ function spawnBossGate(x: number, z: number, opts: any = {}): void {
 function setupStageVillage(stageNo: number, opts: any): void {
   currentStageNo = stageNo;
   currentMapMode = 'stage';
-  if (typeof (window as any).playBgm === 'function' && opts.bgm) (window as any).playBgm(opts.bgm);
+  if (typeof window.playBgm === 'function' && opts.bgm) window.playBgm(opts.bgm);
 
   withSeededRandom(opts.seed, () => {
     clearStageObjects();
@@ -633,19 +633,19 @@ function setupStageVillage(stageNo: number, opts: any): void {
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
     const half = 6.5;
-    const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
     addWallSegment(0, -half, half * 2, wallThick);
     addWallSegment(0, half,  half * 2, wallThick);
     addWallSegment(-half, 0, wallThick, half * 2);
     addWallSegment(half, 0,  wallThick, half * 2);
 
     const startX = 0, startZ = half - 2;
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = Math.PI;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ + 1.3 * (i + 1));
     });
@@ -663,21 +663,21 @@ function setupStageVillage(stageNo: number, opts: any): void {
 
 function setupBossArena(): void {
   currentMapMode = 'bossArena';
-  if (typeof (window as any).playBgm === 'function' && typeof (window as any).getBossBgm === 'function') {
-    (window as any).playBgm((window as any).getBossBgm(currentStageNo));
+  if (typeof window.playBgm === 'function' && typeof window.getBossBgm === 'function' && typeof currentStageNo === 'number') {
+    window.playBgm(window.getBossBgm(currentStageNo));
   }
   clearStageObjects();
   setupMazeFloor();
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
 
   if (currentStageNo === 4) {
     setSeaAtmosphere();
     wallMat.color.setHex(0x1a3a4a);
     mazeFloorMat.color.setHex(0x1f6a8a);
   } else if (currentStageNo === 6) {
-    if (typeof (window as any).setHarborAtmosphere === 'function') (window as any).setHarborAtmosphere();
+    if (typeof window.setHarborAtmosphere === 'function') window.setHarborAtmosphere();
     if (scene && scene.fog) {
       scene.fog.color.setHex(0x122a2e);
       scene.fog.near = 6;
@@ -689,7 +689,7 @@ function setupBossArena(): void {
     wallMat.color.setHex(0x1a2e2a);
     mazeFloorMat.color.setHex(0x143038);
   } else if (currentStageNo === 7) {
-    if (typeof (window as any).setGrillAtmosphere === 'function') (window as any).setGrillAtmosphere();
+    if (typeof window.setGrillAtmosphere === 'function') window.setGrillAtmosphere();
     if (scene && scene.fog) {
       scene.fog.color.setHex(0x3a1208);
       scene.fog.near = 5;
@@ -701,7 +701,7 @@ function setupBossArena(): void {
     wallMat.color.setHex(0x2a1008);
     mazeFloorMat.color.setHex(0x1c0a06);
   } else if (currentStageNo === 8) {
-    if (typeof (window as any).setBakeryAtmosphere === 'function') (window as any).setBakeryAtmosphere();
+    if (typeof window.setBakeryAtmosphere === 'function') window.setBakeryAtmosphere();
     if (scene && scene.fog) {
       scene.fog.color.setHex(0x4a3018);
       scene.fog.near = 7;
@@ -713,7 +713,7 @@ function setupBossArena(): void {
     wallMat.color.setHex(0x5a3e20);
     mazeFloorMat.color.setHex(0x3a2814);
   } else if (currentStageNo === 9) {
-    if (typeof (window as any).setCastleAtmosphere === 'function') (window as any).setCastleAtmosphere();
+    if (typeof window.setCastleAtmosphere === 'function') window.setCastleAtmosphere();
     if (scene && scene.fog) {
       scene.fog.color.setHex(0x201828);
       scene.fog.near = 6;
@@ -731,25 +731,25 @@ function setupBossArena(): void {
   if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
   const arenaHalf = 14;
-  const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
   addWallSegment(0, -arenaHalf, arenaHalf * 2, wallThick);
   addWallSegment(0, arenaHalf, arenaHalf * 2, wallThick);
   addWallSegment(-arenaHalf, 0, wallThick, arenaHalf * 2);
   addWallSegment(arenaHalf, 0, wallThick, arenaHalf * 2);
 
-  const player = (window as any).player;
+  const player = window.player;
   if (player) {
     player.position.set(0, 0, 8);
     player.rotation.y = Math.PI;
   }
-  const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+  const fieldPartyModels: any[] = window.fieldPartyModels || [];
   fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 8 + 1.3 * (i + 1)));
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2;
     spawnTorch(Math.cos(angle) * 10, Math.sin(angle) * 10);
   }
   spawnHealSpot(0, 5);
-  const bossIdxMap = (window as any).STAGE_BOSS_TYPE_IDX || {};
+  const bossIdxMap = window.STAGE_BOSS_TYPE_IDX || {};
   spawnBoss(0, -6, bossIdxMap[currentStageNo || 1] || 1);
 }
 
@@ -757,9 +757,9 @@ function setupBossArena(): void {
    回復地点 (いやしのいずみ)
 --------------------------------------------------------- */
 function spawnHealSpot(x: number, z: number): void {
-  const mesh = (typeof (window as any).buildHealSpring === 'function') ? (window as any).buildHealSpring() : new THREE.Group();
+  const mesh = (typeof window.buildHealSpring === 'function') ? window.buildHealSpring() : new THREE.Group();
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 
@@ -767,8 +767,8 @@ function spawnHealSpot(x: number, z: number): void {
  * 指定セルの近くで、まだ使われていない空きセルを1つ探して返す。
  */
 function findNearbyFreeCell(centerR: number, centerC: number, usedSet: Set<string>): { r: number; c: number } | null {
-  const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-  const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   for (let radius = 1; radius <= Math.max(rows, cols); radius++) {
     const candidates: { r: number; c: number }[] = [];
     for (let dr = -radius; dr <= radius; dr++) {
@@ -782,7 +782,7 @@ function findNearbyFreeCell(centerR: number, centerC: number, usedSet: Set<strin
       }
     }
     if (candidates.length > 0) {
-      return candidates[Math.floor(Math.random() * candidates.length)];
+      return candidates[Math.floor(Math.random() * candidates.length)]!;
     }
   }
   return null;
@@ -809,11 +809,11 @@ function updateHealSpots(): void {
 
 /** プレイヤーが回復地点に近づいたときの判定・発動(毎フレーム呼び出す) */
 function updateHealSpotTrigger(): void {
-  if (typeof (window as any).healSpotConfirmOpen !== 'undefined' && (window as any).healSpotConfirmOpen) return;
-  const player = (window as any).player;
+  if (typeof window.healSpotConfirmOpen !== 'undefined' && window.healSpotConfirmOpen) return;
+  const player = window.player;
   if (!player) return;
-  const triggerDist = typeof (window as any).HEAL_SPOT_TRIGGER_DIST === 'number' ? (window as any).HEAL_SPOT_TRIGGER_DIST : 1.8;
-  const resetDist = typeof (window as any).HEAL_SPOT_RESET_DIST === 'number' ? (window as any).HEAL_SPOT_RESET_DIST : 2.5;
+  const triggerDist = typeof window.HEAL_SPOT_TRIGGER_DIST === 'number' ? window.HEAL_SPOT_TRIGGER_DIST : 1.8;
+  const resetDist = typeof window.HEAL_SPOT_RESET_DIST === 'number' ? window.HEAL_SPOT_RESET_DIST : 2.5;
 
   for (const spot of healSpots) {
     if (spot.promptOpen || !spot.mesh) continue;
@@ -822,7 +822,7 @@ function updateHealSpotTrigger(): void {
       player.position.z - spot.mesh.position.z
     );
     if (dist < triggerDist && !spot.promptAnswered) {
-      if (typeof (window as any).showHealSpotConfirm === 'function') (window as any).showHealSpotConfirm(spot);
+      if (typeof window.showHealSpotConfirm === 'function') window.showHealSpotConfirm(spot);
       break;
     } else if (dist > resetDist && spot.promptAnswered) {
       spot.promptAnswered = false;
@@ -870,7 +870,7 @@ function spawnCorridorEntrance(x: number, z: number, stageNo: number): void {
   } else {
     torii.position.y = 1.3;
   }
-  if ((window as any).scene) (window as any).scene.add(torii);
+  if (window.scene) window.scene.add(torii);
   corridorEntrances.push({ mesh: torii, stageNo, spawnY: torii.position.y });
 }
 
@@ -904,7 +904,7 @@ if (btnCorridorYes) {
     const c = corridorGateConfirmTarget;
     hideCorridorGateConfirm();
     if (!c || typeof setupShrineArena !== 'function') return;
-    const player = (window as any).player;
+    const player = window.player;
     corridorReturnState = {
       stageNo: c.stageNo,
       x: player ? player.position.x : 0,
@@ -929,17 +929,17 @@ if (btnCorridorNo) {
 /** 入口への近接判定(毎フレーム呼び出す) */
 function updateCorridorEntranceProximity(): void {
   if (corridorEntrances.length === 0) return;
-  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (corridorGateConfirmOpen) return;
 
-  const player = (window as any).player;
+  const player = window.player;
   if (!player) return;
 
   for (const c of corridorEntrances) {
     if (!c.mesh) continue;
     const dist = Math.hypot(player.position.x - c.mesh.position.x, player.position.z - c.mesh.position.z);
     const near = dist < CORRIDOR_TRIGGER_DIST;
-    if (near && typeof (window as any).updateCorridorHint === 'function') (window as any).updateCorridorHint(true);
+    if (near && typeof window.updateCorridorHint === 'function') window.updateCorridorHint(true);
     if (near && !c.promptAnswered) {
       showCorridorGateConfirm(c);
       return;
@@ -949,7 +949,7 @@ function updateCorridorEntranceProximity(): void {
     }
     if (near) return;
   }
-  if (typeof (window as any).updateCorridorHint === 'function') (window as any).updateCorridorHint(false);
+  if (typeof window.updateCorridorHint === 'function') window.updateCorridorHint(false);
 }
 
 /* ---------------------------------------------------------
@@ -963,9 +963,9 @@ let villagerTalkHintUntilCheck: boolean = false;
  * 迷路内に村人NPCを1体配置する。
  */
 function spawnVillagerNPC(x: number, z: number, dialogueLines: any): void {
-  const mesh = (typeof (window as any).buildVillagerNPC === 'function') ? (window as any).buildVillagerNPC() : ((typeof (window as any).buildTrainerModel === 'function') ? (window as any).buildTrainerModel() : new THREE.Group());
+  const mesh = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC() : ((typeof window.buildTrainerModel === 'function') ? window.buildTrainerModel() : new THREE.Group());
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   villagerNPCs.push({ mesh, dialogueLines, cooldownUntil: 0 });
 }
 
@@ -981,14 +981,14 @@ function updateVillagerIdle(dt: number): void {
 /** 村人への近接判定+入力処理(毎フレーム呼び出す) */
 function updateVillagerProximity(): void {
   if (villagerNPCs.length === 0) return;
-  const keys = (window as any).keys || {};
+  const keys = window.keys || {};
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
   const justPressed = keyDown && !villagerInteractKeyWasDown;
   villagerInteractKeyWasDown = keyDown;
 
-  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
 
-  const player = (window as any).player;
+  const player = window.player;
   if (!player) return;
 
   for (const v of villagerNPCs) {
@@ -999,7 +999,7 @@ function updateVillagerProximity(): void {
     if (near && justPressed && performance.now() >= v.cooldownUntil) {
       v.cooldownUntil = performance.now() + 800;
       const lines = (typeof v.dialogueLines === 'function') ? v.dialogueLines() : v.dialogueLines;
-      if (typeof (window as any).showDialogue === 'function' && lines) (window as any).showDialogue(lines);
+      if (typeof window.showDialogue === 'function' && lines) window.showDialogue(lines);
       return;
     }
     if (near) return;
@@ -1011,7 +1011,7 @@ function updateVillagerHint(visible: boolean): void {
   const el = document.getElementById('villager-talk-hint');
   if (el) el.style.display = visible ? 'block' : 'none';
 }
-(window as any).updateVillagerHint = updateVillagerHint;
+window.updateVillagerHint = updateVillagerHint;
 
 /* ---------------------------------------------------------
    敵スポーン
@@ -1063,13 +1063,14 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
 
 function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: any = {}): void {
   const randIdx = allowedIndices[Math.floor(Math.random() * allowedIndices.length)];
-  const enemyTypes = (window as any).ENEMY_TYPES || [];
+  if (randIdx === undefined) return;
+  const enemyTypes = window.ENEMY_TYPES || [];
   const type  = enemyTypes[randIdx];
   if (!type) return;
   const mesh  = type.build();
   mesh.scale.set(1.3, 1.3, 1.3);
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
 
   const standGuard = !!opts.standGuard;
 
@@ -1081,7 +1082,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     marker.material.color.setHex(0xff2020);
   }
 
-  const stickerChance = typeof (window as any).DISCOUNT_STICKER_CHANCE === 'number' ? (window as any).DISCOUNT_STICKER_CHANCE : 0.08;
+  const stickerChance = typeof window.DISCOUNT_STICKER_CHANCE === 'number' ? window.DISCOUNT_STICKER_CHANCE : 0.08;
   const isDiscountSticker = !standGuard && Math.random() < stickerChance;
   if (isDiscountSticker) {
     applyColorVariantToMesh(mesh, 0xffcf4d, 0xff8a3d);
@@ -1107,11 +1108,11 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
 
 function rollDisplayLevelForStage(stageNo: any, isBoss: boolean): number {
   const stage = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
-  const base1 = typeof (window as any).CAPTURE_LEVEL_BASE_STAGE1 !== 'undefined' ? (window as any).CAPTURE_LEVEL_BASE_STAGE1 : 1;
-  const perStage = typeof (window as any).CAPTURE_LEVEL_PER_STAGE !== 'undefined' ? (window as any).CAPTURE_LEVEL_PER_STAGE : 5;
+  const base1 = typeof window.CAPTURE_LEVEL_BASE_STAGE1 !== 'undefined' ? window.CAPTURE_LEVEL_BASE_STAGE1 : 1;
+  const perStage = typeof window.CAPTURE_LEVEL_PER_STAGE !== 'undefined' ? window.CAPTURE_LEVEL_PER_STAGE : 5;
   let base = base1 + perStage * (stage - 1);
   if (isBoss) {
-    const bossBonus = typeof (window as any).CAPTURE_LEVEL_BOSS_BONUS !== 'undefined' ? (window as any).CAPTURE_LEVEL_BOSS_BONUS : 8;
+    const bossBonus = typeof window.CAPTURE_LEVEL_BOSS_BONUS !== 'undefined' ? window.CAPTURE_LEVEL_BOSS_BONUS : 8;
     base += bossBonus;
   }
   const variance = 0.85 + Math.random() * 0.3; // ±15%
@@ -1122,7 +1123,7 @@ function spawnTakeoEnemy(x: number, z: number): void {
   const takeoType = {
     name: 'タケオ',
     color: 0x2f6fd0,
-    build: (typeof (window as any).buildTakeoNPC === 'function') ? (window as any).buildTakeoNPC : (window as any).buildTrainerModel,
+    build: (typeof window.buildTakeoNPC === 'function') ? window.buildTakeoNPC : window.buildTrainerModel,
     baseHp: 260, atk: 27, catchMod: 0, element: 'light',
     uncatchable: true, fleeResistance: 1,
     moveName: 'せいなるひかり',
@@ -1130,7 +1131,7 @@ function spawnTakeoEnemy(x: number, z: number): void {
   const mesh = typeof takeoType.build === 'function' ? takeoType.build() : new THREE.Group();
   mesh.scale.set(1.3, 1.3, 1.3);
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
 
   const marker = buildEnemyAlertMarker();
   mesh.add(marker);
@@ -1151,13 +1152,13 @@ function spawnTakeoEnemy(x: number, z: number): void {
 }
 
 function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
-  const enemyTypes = (window as any).ENEMY_TYPES || [];
+  const enemyTypes = window.ENEMY_TYPES || [];
   const baseType = enemyTypes[enemyTypeIdx];
   if (!baseType) return;
-  const bossHpMultStage1 = typeof (window as any).BOSS_HP_MULT_STAGE1 !== 'undefined' ? (window as any).BOSS_HP_MULT_STAGE1 : 4.5;
-  const bossHpMultGeneral = typeof (window as any).BOSS_HP_MULT !== 'undefined' ? (window as any).BOSS_HP_MULT : 8.5;
+  const bossHpMultStage1 = typeof window.BOSS_HP_MULT_STAGE1 !== 'undefined' ? window.BOSS_HP_MULT_STAGE1 : 4.5;
+  const bossHpMultGeneral = typeof window.BOSS_HP_MULT !== 'undefined' ? window.BOSS_HP_MULT : 8.5;
   const hpMult = (currentStageNo === 1) ? bossHpMultStage1 : bossHpMultGeneral;
-  const bossScale = typeof (window as any).BOSS_SCALE_MULT === 'number' ? (window as any).BOSS_SCALE_MULT : 1.6;
+  const bossScale = typeof window.BOSS_SCALE_MULT === 'number' ? window.BOSS_SCALE_MULT : 1.6;
   const bossType = Object.assign({}, baseType, {
     baseHp:      Math.round(baseType.baseHp * hpMult),
     atk:         Math.round(baseType.atk * 1.6),
@@ -1166,7 +1167,7 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const mesh = baseType.build();
   mesh.scale.set(bossScale + 0.25, bossScale + 0.25, bossScale + 0.25);
   mesh.position.set(x, 0, z);
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
 
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
@@ -1191,7 +1192,7 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
 --------------------------------------------------------- */
 function clearStageObjects(): void {
   if (typeof mazeSceneGeneration === 'number') mazeSceneGeneration++;
-  const scene = (window as any).scene;
+  const scene = window.scene;
 
   mazeWallMeshes.forEach(m => { if (scene) scene.remove(m); disposeStageGeometry(m); });
   mazeWallMeshes   = [];
@@ -1219,29 +1220,29 @@ function clearStageObjects(): void {
   mazeFishingGate = null;
   mazeFishingState = 'idle';
 
-  if (typeof (window as any).fishingRingCtrl !== 'undefined' && (window as any).fishingRingCtrl) {
-    (window as any).fishingRingCtrl.destroy();
-    (window as any).fishingRingCtrl = null;
+  if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) {
+    fishingRingCtrl.destroy();
+    fishingRingCtrl = null;
   }
   const m = document.getElementById('fishing-ring-modal');
   if (m) m.style.display = 'none';
 
-  if (typeof (window as any).shrineGates !== 'undefined') {
-    (window as any).shrineGates.forEach((g: any) => { if (g.mesh) { if (scene) scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
-    (window as any).shrineGates = [];
+  if (typeof window.shrineGates !== 'undefined') {
+    window.shrineGates.forEach((g: any) => { if (g.mesh) { if (scene) scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
+    window.shrineGates = [];
   }
-  if ((window as any).shrineHonden) {
-    if (scene) scene.remove((window as any).shrineHonden);
-    disposeStageGeometry((window as any).shrineHonden);
-    (window as any).shrineHonden = null;
+  if (window.shrineHonden) {
+    if (scene) scene.remove(window.shrineHonden);
+    disposeStageGeometry(window.shrineHonden);
+    window.shrineHonden = null;
   }
-  if (typeof (window as any).altarGates !== 'undefined') {
-    (window as any).altarGates.forEach((g: any) => { if (g.mesh) { if (scene) scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
-    (window as any).altarGates = [];
+  if (typeof altarGates !== 'undefined') {
+    altarGates.forEach((g: any) => { if (g.mesh) { if (scene) scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
+    altarGates = [];
   }
-  if (typeof (window as any).stage11LightOfferings !== 'undefined') {
-    (window as any).stage11LightOfferings.forEach((o: any) => { if (o.mesh) { if (scene) scene.remove(o.mesh); disposeStageGeometry(o.mesh); } });
-    (window as any).stage11LightOfferings = [];
+  if (typeof stage11LightOfferings !== 'undefined') {
+    stage11LightOfferings.forEach((o: any) => { if (o.mesh) { if (scene) scene.remove(o.mesh); disposeStageGeometry(o.mesh); } });
+    stage11LightOfferings = [];
   }
   if (typeof switchButtons !== 'undefined') {
     switchButtons.forEach(b => { if (b.mesh) { if (scene) scene.remove(b.mesh); disposeStageGeometry(b.mesh); } });
@@ -1292,7 +1293,7 @@ function createHiddenSecretMarker(x: number, z: number): any {
 function placeHiddenStageSecret(x: number, z: number, opts: any = {}): void {
   const mesh = createHiddenSecretMarker(x, z);
   mesh.userData.hidden = true;
-  if ((window as any).scene) (window as any).scene.add(mesh);
+  if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
   stageSecrets.push(Object.assign({ x, z, mesh, resolved: false }, opts));
 }
@@ -1300,15 +1301,15 @@ function placeHiddenStageSecret(x: number, z: number, opts: any = {}): void {
 function revealStageSecret(secret: any): void {
   secret.resolved = true;
   if (secret.mesh) {
-    if ((window as any).scene) (window as any).scene.remove(secret.mesh);
+    if (window.scene) window.scene.remove(secret.mesh);
     stageDecorations = stageDecorations.filter(d => d !== secret.mesh);
   }
   if (secret.kind === 'chest') {
     spawnChest(secret.x, secret.z, false, secret.id);
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('ひみつの たからばこを みつけた！');
+    if (typeof window.showToast === 'function') window.showToast('ひみつの たからばこを みつけた！');
   } else if (secret.kind === 'enemy') {
     spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('どこからか かくれたモンスターが あらわれた！');
+    if (typeof window.showToast === 'function') window.showToast('どこからか かくれたモンスターが あらわれた！');
   }
 }
 
@@ -1326,13 +1327,13 @@ function updateStageInteractables(dt: number = 0.016): void {
     if (u.marker)    u.marker.material.emissiveIntensity = 0.12 + pulse * 0.18;
   }
 
-  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return;
-  if (typeof (window as any).chestConfirmOpen !== 'undefined' && (window as any).chestConfirmOpen) return;
-  if (typeof (window as any).gateConfirmOpen !== 'undefined' && (window as any).gateConfirmOpen) return;
-  if ((window as any).battleState) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.chestConfirmOpen !== 'undefined' && window.chestConfirmOpen) return;
+  if (typeof window.gateConfirmOpen !== 'undefined' && window.gateConfirmOpen) return;
+  if (window.battleState) return;
 
-  const player = (window as any).player;
-  const keys = (window as any).keys || {};
+  const player = window.player;
+  const keys = window.keys || {};
   if (!player) return;
 
   for (const secret of stageSecrets) {
@@ -1346,16 +1347,16 @@ function updateStageInteractables(dt: number = 0.016): void {
     }
     if (performance.now() > stageSecretHintUntil) {
       stageSecretHintUntil = performance.now() + 2200;
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('Zをおして しらべる');
+      if (typeof window.showToast === 'function') window.showToast('Zをおして しらべる');
     }
   }
 }
 
 /** 迷路突入時、屋外の明るいフォグ/ライティングから暗い洞窟風の雰囲気に切り替える */
 function setDungeonAtmosphere(): void {
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
   if (scene && scene.fog) {
     scene.fog.color.setHex(0x140f18);
     scene.fog.near = 6;
@@ -1376,10 +1377,10 @@ let mazeFishingInteractKeyWasDown: boolean = false;
 let mazeFishingHintUntil: number = 0;
 
 function placeMazeFishingGate(spotX: number, spotZ: number, wallSpecs: { cx: number; cz: number; w: number; d: number }[]): void {
-  const marker = (typeof (window as any).buildFishingSpotMarker === 'function') ? (window as any).buildFishingSpotMarker() : null;
+  const marker = (typeof window.buildFishingSpotMarker === 'function') ? window.buildFishingSpotMarker() : null;
   if (marker) {
     marker.position.set(spotX, 1.4, spotZ);
-    if ((window as any).scene) (window as any).scene.add(marker);
+    if (window.scene) window.scene.add(marker);
     stageDecorations.push(marker);
   }
   const wallHandles = wallSpecs.map(w => addRemovableWallSegment(w.cx, w.cz, w.w, w.d));
@@ -1392,14 +1393,14 @@ function updateMazeFishingGate(): void {
   if (mazeFishingGate.marker) {
     mazeFishingGate.marker.position.y = 1.4 + Math.sin(performance.now() * 0.0014) * 0.08;
   }
-  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return;
-  if (typeof (window as any).chestConfirmOpen !== 'undefined' && (window as any).chestConfirmOpen) return;
-  if (typeof (window as any).gateConfirmOpen !== 'undefined' && (window as any).gateConfirmOpen) return;
-  if (typeof (window as any).fishingStartConfirmOpen !== 'undefined' && (window as any).fishingStartConfirmOpen) return;
-  if ((window as any).battleState) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.chestConfirmOpen !== 'undefined' && window.chestConfirmOpen) return;
+  if (typeof window.gateConfirmOpen !== 'undefined' && window.gateConfirmOpen) return;
+  if (typeof window.fishingStartConfirmOpen !== 'undefined' && window.fishingStartConfirmOpen) return;
+  if (window.battleState) return;
 
-  const player = (window as any).player;
-  const keys = (window as any).keys || {};
+  const player = window.player;
+  const keys = window.keys || {};
   if (!player) return;
 
   const dist = Math.hypot(player.position.x - mazeFishingGate.x, player.position.z - mazeFishingGate.z);
@@ -1410,17 +1411,17 @@ function updateMazeFishingGate(): void {
 
   if (near && mazeFishingState === 'idle' && performance.now() > mazeFishingHintUntil) {
     mazeFishingHintUntil = performance.now() + 2200;
-    if (typeof (window as any).fishingRodTier === 'undefined' || (window as any).fishingRodTier <= 0) {
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('つりざおが無い…どうぐや(スイートポテト)で買ってこよう');
-    } else if (typeof (window as any).baitCount === 'undefined' || (window as any).baitCount <= 0) {
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('えさが無い…どうぐやで買ってこよう');
+    if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
+      if (typeof window.showToast === 'function') window.showToast('つりざおが無い…どうぐや(スイートポテト)で買ってこよう');
+    } else if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+      if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
-      if (typeof (window as any).showToast === 'function') (window as any).showToast('Zで つりを する(魚を釣らないと この先へ進めない)');
+      if (typeof window.showToast === 'function') window.showToast('Zで つりを する(魚を釣らないと この先へ進めない)');
     }
   }
 
   if (mazeFishingState === 'bite') {
-    if (justPressed && typeof (window as any).fishingRingCtrl !== 'undefined' && (window as any).fishingRingCtrl) (window as any).fishingRingCtrl.press();
+    if (justPressed && typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
     return;
   }
 
@@ -1434,39 +1435,39 @@ function updateMazeFishingGate(): void {
 
 function requestStartMazeFishing(): void {
   if (mazeFishingState !== 'idle') return;
-  if (typeof (window as any).fishingRodTier === 'undefined' || (window as any).fishingRodTier <= 0) {
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+  if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
+    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (typeof (window as any).baitCount === 'undefined' || (window as any).baitCount <= 0) {
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+    if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }
-  if (typeof (window as any).showFishingStartConfirm !== 'function') { startMazeFishing(); return; }
-  (window as any).showFishingStartConfirm(startMazeFishing);
+  if (typeof window.showFishingStartConfirm !== 'function') { startMazeFishing(); return; }
+  window.showFishingStartConfirm(startMazeFishing);
 }
 
 function startMazeFishing(): void {
   if (mazeFishingState !== 'idle') return;
-  if (typeof (window as any).fishingRodTier === 'undefined' || (window as any).fishingRodTier <= 0) {
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+  if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
+    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (typeof (window as any).baitCount === 'undefined' || (window as any).baitCount <= 0) {
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+    if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }
-  if (typeof (window as any).baitCount === 'number') (window as any).baitCount--;
-  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+  if (typeof window.baitCount === 'number') window.baitCount--;
+  if (typeof window.saveGame === 'function') window.saveGame(false);
 
-  const rodTiers = (window as any).FISHING_ROD_TIERS || [];
-  const rodTierIdx = typeof (window as any).fishingRodTier === 'number' ? (window as any).fishingRodTier : 1;
+  const rodTiers = window.FISHING_ROD_TIERS || [];
+  const rodTierIdx = typeof window.fishingRodTier === 'number' ? window.fishingRodTier : 1;
   const rod = rodTiers[rodTierIdx] || { waitMin: 1200, waitMax: 3000 };
   mazeFishingState = 'waiting';
-  if (typeof (window as any).showToast === 'function') (window as any).showToast('つりざおを なげた……');
-  const player = (window as any).player;
-  if (mazeFishingGate && mazeFishingGate.marker && player && typeof (window as any).animateFishingCastArc === 'function') {
-    (window as any).animateFishingCastArc(mazeFishingGate.marker, player.position.x, player.position.z, mazeFishingGate.x, mazeFishingGate.z);
+  if (typeof window.showToast === 'function') window.showToast('つりざおを なげた……');
+  const player = window.player;
+  if (mazeFishingGate && mazeFishingGate.marker && player && typeof window.animateFishingCastArc === 'function') {
+    window.animateFishingCastArc(mazeFishingGate.marker, player.position.x, player.position.z, mazeFishingGate.x, mazeFishingGate.z);
   }
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
   const biteGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
@@ -1482,14 +1483,14 @@ function triggerMazeFishingBite(rod: any, biteGeneration: any): void {
     mazeFishingState = 'idle';
     return;
   }
-  if (typeof (window as any).isFieldMenuOpen === 'function' && (window as any).isFieldMenuOpen()) {
+  if (typeof window.isFieldMenuOpen === 'function' && window.isFieldMenuOpen()) {
     setTimeout(() => triggerMazeFishingBite(rod, biteGeneration), 300);
     return;
   }
   mazeFishingState = 'bite';
-  if (typeof (window as any).showToast === 'function') (window as any).showToast('！！ なにか かかった！ Zで あわせろ！');
-  if (typeof (window as any).openFishingRingUI === 'function') {
-    (window as any).openFishingRingUI(rod, (success: boolean) => landMazeFish(success));
+  if (typeof window.showToast === 'function') window.showToast('！！ なにか かかった！ Zで あわせろ！');
+  if (typeof window.openFishingRingUI === 'function') {
+    window.openFishingRingUI(rod, (success: boolean) => landMazeFish(success));
   } else {
     landMazeFish(true);
   }
@@ -1499,27 +1500,27 @@ function landMazeFish(success: boolean): void {
   mazeFishingState = 'idle';
   mazeFishingCooldownUntil = performance.now() + 900;
   if (!success) {
-    if (typeof (window as any).showToast === 'function') (window as any).showToast('……にげられた');
+    if (typeof window.showToast === 'function') window.showToast('……にげられた');
     return;
   }
   if (!mazeFishingGate) return;
   mazeFishingGate.resolved = true;
   (mazeFishingGate.wallHandles || []).forEach((h: any) => removeRemovableWallSegment(h));
   if (mazeFishingGate.marker) {
-    if ((window as any).scene) (window as any).scene.remove(mazeFishingGate.marker);
+    if (window.scene) window.scene.remove(mazeFishingGate.marker);
     stageDecorations = stageDecorations.filter(d => d !== mazeFishingGate.marker);
   }
-  if (typeof (window as any).fishCount !== 'undefined') { (window as any).fishCount++; }
-  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-  if (typeof (window as any).showToast === 'function') (window as any).showToast('魚が つれた！ 道が ひらけた！');
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.levelUp === 'function') (window as any).SFX.levelUp();
+  if (typeof window.fishCount !== 'undefined') { window.fishCount++; }
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
 }
 
 /** 森の中の雰囲気に切り替える (2026/07/25 追加: ステージ2「わがしのしま」用) */
 function setForestAtmosphere(): void {
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
   if (scene && scene.fog) {
     scene.fog.color.setHex(0x14260f);
     scene.fog.near = 7;
@@ -1532,9 +1533,9 @@ function setForestAtmosphere(): void {
 
 /** 南国の明るい雰囲気に切り替える (2026/07/28 追加: ステージ3「フルーツパーラーのしま」用) */
 function setBeachAtmosphere(): void {
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
   if (scene && scene.fog) {
     scene.fog.color.setHex(0x8fd8e0);
     scene.fog.near = 9;
@@ -1547,9 +1548,9 @@ function setBeachAtmosphere(): void {
 
 /** 荒波の海の雰囲気に切り替える (2026/07/28 追加: ステージ4「カニ軍団のしま」用) */
 function setSeaAtmosphere(): void {
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
   if (scene && scene.fog) {
     scene.fog.color.setHex(0x1c4a5e);
     scene.fog.near = 8;
@@ -1573,9 +1574,9 @@ function updateSeaStageFloor(): void {
 
 /** 幻想的な修行の場の雰囲気に切り替える (2026/07/28 追加: ステージ5「海の精霊の修行の場」用) */
 function setSpiritAtmosphere(): void {
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
   if (scene && scene.fog) {
     scene.fog.color.setHex(0xdff4f8);
     scene.fog.near = 7;
@@ -1590,13 +1591,13 @@ function setSpiritAtmosphere(): void {
  * プレイヤー/パーティの足元にイカダを表示するかどうかを切り替える (2026/07/28 追加)
  */
 function setRaftVisual(enabled: boolean): void {
-  const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
-  const targets = [(window as any).player, ...fieldPartyModels];
+  const fieldPartyModels: any[] = window.fieldPartyModels || [];
+  const targets = [window.player, ...fieldPartyModels];
   targets.forEach(m => {
     if (!m) return;
     if (enabled) {
       if (m.userData.raftMesh) return;
-      const raft = (typeof (window as any).buildRaft === 'function') ? (window as any).buildRaft() : new THREE.Group();
+      const raft = (typeof window.buildRaft === 'function') ? window.buildRaft() : new THREE.Group();
       raft.position.y = -0.05;
       m.add(raft);
       m.userData.raftMesh = raft;
@@ -1669,9 +1670,9 @@ function buildShrineHonden(): any {
 }
 
 function setShrineAtmosphere(): void {
-  const scene = (window as any).scene;
-  const hemi = (window as any).hemi;
-  const sun = (window as any).sun;
+  const scene = window.scene;
+  const hemi = window.hemi;
+  const sun = window.sun;
   if (scene) {
     scene.background.setHex(0x1c1930);
     if (scene.fog) {
@@ -1692,9 +1693,9 @@ let shrineGateWasNear: boolean = false;
 function setupShrineArena(stageNo: number): void {
   currentMapMode = 'corridor';
   shrineGateWasNear = false;
-  const bgmPaths = (window as any).BGM_PATHS || {};
-  const getBoss = (typeof (window as any).getBossBgm === 'function') ? (window as any).getBossBgm(stageNo) : bgmPaths.boss1;
-  if (typeof (window as any).playBgm === 'function') (window as any).playBgm(bgmPaths.shrine || bgmPaths.boss2 || getBoss);
+  const bgmPaths = window.BGM_PATHS || {};
+  const getBoss = (typeof window.getBossBgm === 'function') ? window.getBossBgm(stageNo) : bgmPaths.boss1;
+  if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.shrine || bgmPaths.boss2 || getBoss);
   clearStageObjects();
   setupMazeFloor();
   setShrineAtmosphere();
@@ -1702,7 +1703,7 @@ function setupShrineArena(stageNo: number): void {
   if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';
 
   const pathLen = 30;
-  const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
   addWallSegment( 4, 0, wallThick, pathLen);
   addWallSegment(-4, 0, wallThick, pathLen);
   addWallSegment(0, -pathLen / 2, 8, wallThick);
@@ -1715,50 +1716,50 @@ function setupShrineArena(stageNo: number): void {
 
   const honden = buildShrineHonden();
   honden.position.set(0, 0, -11);
-  if ((window as any).scene) (window as any).scene.add(honden);
+  if (window.scene) window.scene.add(honden);
   stageDecorations.push(honden);
-  (window as any).shrineHonden = honden;
+  window.shrineHonden = honden;
 
   const gateZPositions = [6, 0, -6];
   shrineGates = [];
   gateZPositions.forEach((z, i) => {
     const torii = buildShrineTorii(0xe74c3c);
     torii.position.set(0, 0, z);
-    if ((window as any).scene) (window as any).scene.add(torii);
+    if (window.scene) window.scene.add(torii);
     stageDecorations.push(torii);
     shrineGates.push({ mesh: torii, z, questionIdx: i, answered: false });
   });
 
-  const player = (window as any).player;
+  const player = window.player;
   if (player) {
     player.position.set(0, 0, 13);
     player.rotation.y = Math.PI;
   }
-  const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+  const fieldPartyModels: any[] = window.fieldPartyModels || [];
   fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 13 + 1.2 * (i + 1)));
 
-  if (typeof (window as any).initShrineQuizzes === 'function') {
-    (window as any).initShrineQuizzes(stageNo);
+  if (typeof window.initShrineQuizzes === 'function') {
+    window.initShrineQuizzes(stageNo);
   }
 }
-(window as any).setupShrineArena = setupShrineArena;
+window.setupShrineArena = setupShrineArena;
 
 function shineShrineHonden(): void {
-  if (!(window as any).shrineHonden) return;
-  const door = (window as any).shrineHonden.userData.door;
+  if (!window.shrineHonden) return;
+  const door = window.shrineHonden.userData.door;
   if (door) {
     door.material.emissive.setHex(0xffaa00);
     door.material.emissiveIntensity = 0.8;
   }
   const light = new THREE.PointLight(0xffaa00, 1.5, 10);
   light.position.set(0, 2, 3);
-  (window as any).shrineHonden.add(light);
+  window.shrineHonden.add(light);
 }
-(window as any).shineShrineHonden = shineShrineHonden;
+window.shineShrineHonden = shineShrineHonden;
 
 function updateShrineGateProximity(): void {
   if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
-  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
 
   const gate = shrineGates
     .filter(g => !g.answered)
@@ -1769,13 +1770,13 @@ function updateShrineGateProximity(): void {
     return;
   }
 
-  const player = (window as any).player;
+  const player = window.player;
   if (!player) return;
 
   const dist = Math.abs(player.position.z - gate.z);
   const inRange = dist < 2.0 && Math.abs(player.position.x) < 3.0;
-  if (inRange && !shrineGateWasNear && typeof (window as any).openShrineQuiz === 'function') {
-    (window as any).openShrineQuiz(gate.questionIdx);
+  if (inRange && !shrineGateWasNear && typeof window.openShrineQuiz === 'function') {
+    window.openShrineQuiz(gate.questionIdx);
   }
   shrineGateWasNear = inRange;
 }
@@ -1784,13 +1785,13 @@ function reloadCurrentStage(stageNo: number): void {
   currentMapMode = 'stage';
   clearStageObjects();
 
-  const floorFn = (window as any)['setupStage' + stageNo + 'Floor1'];
-  const setupFn = (typeof floorFn === 'function') ? floorFn : (window as any)['setupStage' + stageNo];
+  const floorFn = window['setupStage' + stageNo + 'Floor1'];
+  const setupFn = (typeof floorFn === 'function') ? floorFn : window['setupStage' + stageNo];
   if (typeof setupFn === 'function') {
     setupFn();
   } else {
     console.warn('[reloadCurrentStage] setupStage' + stageNo + '(Floor1) が見つかりません。フィールドの雰囲気だけ復元します。');
-    if (typeof (window as any).resetFieldAtmosphere === 'function') (window as any).resetFieldAtmosphere();
+    if (typeof window.resetFieldAtmosphere === 'function') window.resetFieldAtmosphere();
   }
 }
-(window as any).reloadCurrentStage = reloadCurrentStage;
+window.reloadCurrentStage = reloadCurrentStage;

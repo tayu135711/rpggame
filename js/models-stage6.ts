@@ -250,16 +250,16 @@ function buildIkuraSwarm() {
     [-0.15, 0.6, -0.15, 0.14], [0.18, 0.62, 0.12, 0.15], [0, 0.78, 0, 0.12],
   ];
   positions.forEach(([x, y, z, r]) => {
-    const egg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), eggMat);
-    egg.position.set(x, y, z);
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(r!, 10, 10), eggMat);
+    egg.position.set(x!, y!, z!);
     egg.castShadow = true;
     g.add(egg);
     // ハイライト(つや)
     const hl = new THREE.Mesh(
-      new THREE.SphereGeometry(r * 0.28, 6, 6),
+      new THREE.SphereGeometry(r! * 0.28, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.8 })
     );
-    hl.position.set(x - r * 0.35, y + r * 0.35, z + r * 0.6);
+    hl.position.set(x! - r! * 0.35, y! + r! * 0.35, z! + r! * 0.6);
     g.add(hl);
   });
   // リーダー格の一番大きな粒に顔をつける

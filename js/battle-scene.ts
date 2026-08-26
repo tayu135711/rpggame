@@ -57,9 +57,9 @@ if (battleCanvas) {
     if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
       battleState.targetIdx = idx;
       battleState.isLockedOn = true; // 2026/08/06 追加: 明示的にロックオンした状態にする(総攻撃でも固定される)
-      if (typeof (window as any).updateHpBar === 'function') (window as any).updateHpBar();
+      if (typeof window.updateHpBar === 'function') window.updateHpBar();
       // 小さなフィードバック音
-      if (typeof (window as any).SFX !== 'undefined') (window as any).SFX.menu();
+      if (typeof window.SFX !== 'undefined') window.SFX.menu();
     }
   });
 }
@@ -92,14 +92,14 @@ let battleJustStarted: boolean = false;
  */
 function getBattleBiomeBuilder(stageNo: number): (() => any) | null {
   switch (stageNo) {
-    case 1: return () => Math.random() < 0.5 ? (window as any).buildBerryBushProp(0x6a5a34, 0xff8fa8) : (window as any).buildRockClusterProp(0xc9a878);
-    case 2: return () => Math.random() < 0.6 ? (window as any).buildPineTreeProp(0x3a6a2e, 0x4a3624) : (window as any).buildLeafyTreeProp(0x4a8a3a, 0x5a4028);
-    case 3: return () => Math.random() < 0.6 ? (window as any).buildBerryBushProp(0x5a7a2a, 0xffa83a) : (window as any).buildLeafyTreeProp(0x8fbf4a, 0x8a5a2e);
-    case 5: return () => Math.random() < 0.5 ? (window as any).buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : (window as any).buildRockClusterProp(0x9fc4d4);
-    case 6: return () => (window as any).buildRockClusterProp(0x7a7266);
-    case 7: return () => (window as any).buildRockClusterProp(0x4a2a22);
-    case 8: return () => Math.random() < 0.5 ? (window as any).buildLeafyTreeProp(0xd8a850, 0x6a4a28) : (window as any).buildBerryBushProp(0x7a8a3a, 0xf0d888);
-    case 12: return () => (window as any).buildPineTreeProp(0x223a24, 0x2a2018);
+    case 1: return () => Math.random() < 0.5 ? window.buildBerryBushProp(0x6a5a34, 0xff8fa8) : window.buildRockClusterProp(0xc9a878);
+    case 2: return () => Math.random() < 0.6 ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028);
+    case 3: return () => Math.random() < 0.6 ? window.buildBerryBushProp(0x5a7a2a, 0xffa83a) : window.buildLeafyTreeProp(0x8fbf4a, 0x8a5a2e);
+    case 5: return () => Math.random() < 0.5 ? window.buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : window.buildRockClusterProp(0x9fc4d4);
+    case 6: return () => window.buildRockClusterProp(0x7a7266);
+    case 7: return () => window.buildRockClusterProp(0x4a2a22);
+    case 8: return () => Math.random() < 0.5 ? window.buildLeafyTreeProp(0xd8a850, 0x6a4a28) : window.buildBerryBushProp(0x7a8a3a, 0xf0d888);
+    case 12: return () => window.buildPineTreeProp(0x223a24, 0x2a2018);
     default: return null; // 海上(4)・城内(9)・祭壇(10)・深淵(11)などは今まで通り無地
   }
 }
@@ -239,8 +239,8 @@ function applyBattleBgImage(stageNo: number, url: string): void {
     battleBgGroup.add(plane);
 
     // 中景ヘイズ(パララックスの中間層)
-    const stageColors = (window as any).STAGE_THEME_COLORS;
-    const defaultColors = (window as any).STAGE_THEME_DEFAULT;
+    const stageColors = window.STAGE_THEME_COLORS;
+    const defaultColors = window.STAGE_THEME_DEFAULT;
     const [, themeC2] = (typeof stageColors !== 'undefined' && stageColors[stageNo])
       || (typeof defaultColors !== 'undefined' ? defaultColors : ['#9aa3ad', '#5f6870']);
     battleBgHazePlane = buildBattleBgHazePlane(new THREE.Color(themeC2).getHex());
@@ -259,7 +259,7 @@ function updateBattleBackground(): void {
   battleBgImagePlane = null;
   battleBgHazePlane  = null;
 
-  const currentStage: number = (window as any).currentStageNo || 1;
+  const currentStage: number = window.currentStageNo || 1;
   const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   if (bgImageUrl) {
     battleScene.background = new THREE.Color(0x000000);
@@ -273,8 +273,8 @@ function updateBattleBackground(): void {
 
   const islandOverlay = document.getElementById('island-overlay');
   const islandVisible = islandOverlay ? islandOverlay.style.display !== 'none' : false;
-  const stageColors = (window as any).STAGE_THEME_COLORS;
-  const defaultColors = (window as any).STAGE_THEME_DEFAULT;
+  const stageColors = window.STAGE_THEME_COLORS;
+  const defaultColors = window.STAGE_THEME_DEFAULT;
   const [themeC1, themeC2] = (typeof stageColors !== 'undefined' && stageColors[currentStage])
     || (typeof defaultColors !== 'undefined' ? defaultColors : ['#9aa3ad', '#5f6870']);
   if (battleState && !islandVisible) {
@@ -356,7 +356,7 @@ function enemyMeshFor(e: any): any {
 function getSpeed(entity: any): number {
   if (!entity) return 10;
   const spdMult = (entity.spdBuffTurns > 0 && entity.spdBuffMult) ? entity.spdBuffMult : 1;
-  const freshnessSpdMult = (typeof (window as any).getFreshnessEffects === 'function') ? (window as any).getFreshnessEffects(entity).spdMult : 1;
+  const freshnessSpdMult = (typeof window.getFreshnessEffects === 'function') ? window.getFreshnessEffects(entity).spdMult : 1;
   if (entity.isTrainer) return (14 + Math.random() * 2) * spdMult;
   const atk = typeof entity.atk === 'number'
     ? entity.atk
@@ -379,10 +379,10 @@ function buildEncounterGroup(seedEnemy: any): any[] {
   const roll = Math.random();
   const extraCount = roll < 0.45 ? 0 : (roll < 0.8 ? 1 : 2); // 45%単体 / 35%2体 / 20%3体
   const group = [seedEnemy];
-  const mobTypeIdx = (window as any).STAGE_MOB_TYPE_IDX;
-  const stageNo = (window as any).currentStageNo || 1;
+  const mobTypeIdx = window.STAGE_MOB_TYPE_IDX;
+  const stageNo = window.currentStageNo || 1;
   const mobPool = (mobTypeIdx && mobTypeIdx[stageNo]) || [0, 2, 3, 4, 5];
-  const enemyTypes = (window as any).ENEMY_TYPES;
+  const enemyTypes = window.ENEMY_TYPES;
   for (let i = 0; i < extraCount; i++) {
     const type = Math.random() < 0.6
       ? seedEnemy.type
@@ -436,22 +436,22 @@ function ensureModelArmNodes(m: any): void {
 
 function placeBattleModels(): void {
   clearBattleModels();
-  const getFightersFn = (window as any).getAllFighters;
+  const getFightersFn = window.getAllFighters;
   const fighters: any[] = typeof getFightersFn === 'function' ? getFightersFn() : [];
   const n        = fighters.length;
   const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
   const scale    = 0.6;
 
   fighters.forEach((f, i) => {
-    const buildTrainerFn = (window as any).buildTrainerModel;
+    const buildTrainerFn = window.buildTrainerModel;
     const m = f.isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']) }) : new THREE.Object3D())
       : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true }) : new THREE.Object3D()));
-    if (typeof (window as any).attachEquipmentVisuals === 'function') (window as any).attachEquipmentVisuals(m, f);
-    if (typeof (window as any).getFreshnessTintHex === 'function') {
-      const tint = (window as any).getFreshnessTintHex(f);
-      if (tint && typeof (window as any).applyColorVariantToMesh === 'function') {
-        (window as any).applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
+    if (typeof window.attachEquipmentVisuals === 'function') window.attachEquipmentVisuals(m, f);
+    if (typeof window.getFreshnessTintHex === 'function') {
+      const tint = window.getFreshnessTintHex(f);
+      if (tint && typeof window.applyColorVariantToMesh === 'function') {
+        window.applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
       }
     }
     m.scale.set(scale, scale, scale);
@@ -484,8 +484,8 @@ function placeBattleModels(): void {
       m.userData.baseX     = pos.x;
       m.userData.baseZ     = pos.z;
       ensureModelArmNodes(m);
-      if (e.colorVariant && typeof (window as any).applyColorVariantToMesh === 'function') {
-        (window as any).applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex);
+      if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
+        window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex);
       }
       battleScene.add(m);
       enemyBattleModels.push(m);
@@ -511,11 +511,13 @@ function buildLockOnReticleSprite(): any {
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
   [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
-    const bx = cx + sx * r, by = cy + sy * r;
+    const x = sx!;
+    const y = sy!;
+    const bx = cx + x * r, by = cy + y * r;
     ctx.beginPath();
-    ctx.moveTo(bx - sx * bracket, by);
+    ctx.moveTo(bx - x * bracket, by);
     ctx.lineTo(bx, by);
-    ctx.lineTo(bx, by - sy * bracket);
+    ctx.lineTo(bx, by - y * bracket);
     ctx.stroke();
   });
 
@@ -590,7 +592,7 @@ function spawnVictoryParticles(): void {
     const size = 6 + Math.random() * 10;
     p.style.width  = size + 'px';
     p.style.height = size + 'px';
-    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.background = colors[Math.floor(Math.random() * colors.length)] ?? colors[0]!;
     p.style.left = (20 + Math.random() * 60) + '%';
     p.style.top  = (30 + Math.random() * 30) + '%';
     p.style.animationDelay = (Math.random() * 0.4) + 's';
@@ -621,7 +623,7 @@ const skillBurstEl      = document.getElementById('skill-burst');
 /** カメラがキャラ単独クローズアップにカットする瞬間の光条バースト (2026/07/28 追加) */
 function triggerSkillBurst(element: string): void {
   if (!skillBurstEl) return;
-  const elemColors = (window as any).ELEMENT_EFFECT_COLORS || {};
+  const elemColors = window.ELEMENT_EFFECT_COLORS || {};
   const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillBurstEl.style.setProperty('--skill-color', color);
   skillBurstEl.classList.remove('show');
@@ -631,14 +633,14 @@ function triggerSkillBurst(element: string): void {
 
 function showSkillBanner(name: string, element: string): void {
   if (!skillBannerEl || !skillBannerTextEl) return;
-  const elemColors = (window as any).ELEMENT_EFFECT_COLORS || {};
+  const elemColors = window.ELEMENT_EFFECT_COLORS || {};
   const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillBannerEl.style.setProperty('--skill-color', color);
   skillBannerTextEl.textContent = name;
   skillBannerEl.classList.remove('show');
   void skillBannerEl.offsetWidth; // reflow でアニメーションを再スタートさせる
   skillBannerEl.classList.add('show');
-  if (typeof (window as any).SFX !== 'undefined') (window as any).SFX.skillReady();
+  if (typeof window.SFX !== 'undefined') window.SFX.skillReady();
 }
 
 /* ---------------------------------------------------------
@@ -646,29 +648,29 @@ function showSkillBanner(name: string, element: string): void {
 --------------------------------------------------------- */
 const battleFlashEl = document.getElementById('battle-flash');
 
-(window as any).battleCanvas = battleCanvas;
-(window as any).battleScene = battleScene;
-(window as any).battleCamera = battleCamera;
-(window as any).battleCameraBase = battleCameraBase;
-(window as any).battleCameraLookAt = battleCameraLookAt;
-(window as any).battleRenderer = battleRenderer;
-(window as any).battleState = battleState;
-(window as any).battleJustStarted = battleJustStarted;
-(window as any).STAGE_BG_IMAGES = STAGE_BG_IMAGES;
-(window as any).allyModels = allyModels;
-(window as any).enemyBattleModels = enemyBattleModels;
-(window as any).currentEnemy = currentEnemy;
-(window as any).enemyMeshFor = enemyMeshFor;
-(window as any).getSpeed = getSpeed;
-(window as any).getEnemyLayout = getEnemyLayout;
-(window as any).buildEncounterGroup = buildEncounterGroup;
-(window as any).clearBattleModels = clearBattleModels;
-(window as any).placeBattleModels = placeBattleModels;
-(window as any).updateLockOnReticle = updateLockOnReticle;
-(window as any).showDamagePopup = showDamagePopup;
-(window as any).spawnVictoryParticles = spawnVictoryParticles;
-(window as any).triggerShockwave = triggerShockwave;
-(window as any).triggerSkillBurst = triggerSkillBurst;
-(window as any).showSkillBanner = showSkillBanner;
-(window as any).updateBattleBackground = updateBattleBackground;
-(window as any).resizeBattleCanvas = resizeBattleCanvas;
+window.battleCanvas = battleCanvas;
+window.battleScene = battleScene;
+window.battleCamera = battleCamera;
+window.battleCameraBase = battleCameraBase;
+window.battleCameraLookAt = battleCameraLookAt;
+window.battleRenderer = battleRenderer;
+window.battleState = battleState;
+window.battleJustStarted = battleJustStarted;
+window.STAGE_BG_IMAGES = STAGE_BG_IMAGES;
+window.allyModels = allyModels;
+window.enemyBattleModels = enemyBattleModels;
+window.currentEnemy = currentEnemy;
+window.enemyMeshFor = enemyMeshFor;
+window.getSpeed = getSpeed;
+window.getEnemyLayout = getEnemyLayout;
+window.buildEncounterGroup = buildEncounterGroup;
+window.clearBattleModels = clearBattleModels;
+window.placeBattleModels = placeBattleModels;
+window.updateLockOnReticle = updateLockOnReticle;
+window.showDamagePopup = showDamagePopup;
+window.spawnVictoryParticles = spawnVictoryParticles;
+window.triggerShockwave = triggerShockwave;
+window.triggerSkillBurst = triggerSkillBurst;
+window.showSkillBanner = showSkillBanner;
+window.updateBattleBackground = updateBattleBackground;
+window.resizeBattleCanvas = resizeBattleCanvas;

@@ -31,7 +31,7 @@ function setExArenaAtmosphere() {
 }
 
 /** EXステージの状態(未解放/解放済み/クリア済み)に応じた鳥居の色 */
-function altarGateColorFor(exIdx) {
+function altarGateColorFor(exIdx: number) {
   const st = exStageState[exIdx];
   if (!st) return 0x5a5a66;
   if (st.cleared)  return 0x4dd0a0; // 緑: クリア済み
@@ -40,7 +40,7 @@ function altarGateColorFor(exIdx) {
 }
 
 /** 鳥居1本を、現在の状態に合わせた色で(再)構築してシーンに反映する */
-function refreshAltarGateVisual(exIdx) {
+function refreshAltarGateVisual(exIdx: number) {
   const gate = altarGates[exIdx];
   if (!gate) return;
   if (gate.mesh) {
@@ -56,9 +56,9 @@ function refreshAltarGateVisual(exIdx) {
 }
 
 /** 祭壇ハブ (ステージ10の入り口。島から選ぶと必ずここから始まる) */
-let altarGates = [];
+let altarGates: { x: number; z: number; exIdx: number; mesh?: any }[] = [];
 let altarInteractKeyWasDown = false;
-let altarReturnTimeoutId = null;
+let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 function setupStage10() {
   captureUsesLeft = MAX_CAPTURE_USES;
@@ -155,9 +155,10 @@ function updateAltarGateProximity() {
  * 既存のボスゲート確認パネル(main.js の gate-confirm-panel / bossGate)を、
  * この場だけの一時的なオブジェクトを差し込むことで流用する。
  */
-function openAltarGatePrompt(exIdx) {
+function openAltarGatePrompt(exIdx: number) {
   const ex = EX_STAGES[exIdx];
   const st = exStageState[exIdx];
+  if (!ex || !st) return;
   let label, desc, action;
 
   if (st.unlocked) {
@@ -182,20 +183,24 @@ function openAltarGatePrompt(exIdx) {
 }
 
 /** 証を1つ消費してEXステージを解放する(以後ずっと解放されたまま) */
-function unlockExStage(exIdx) {
+function unlockExStage(exIdx: number) {
   if (stageProofs < EX_STAGE_PROOF_COST) { showToast('証が たりない…'); return; }
+  const ex = EX_STAGES[exIdx];
+  const st = exStageState[exIdx];
+  if (!ex || !st) return;
   stageProofs -= EX_STAGE_PROOF_COST;
-  exStageState[exIdx].unlocked = true;
+  st.unlocked = true;
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof SFX !== 'undefined' && SFX.chest) SFX.chest();
-  showToast(`「${EX_STAGES[exIdx].name}」を かいほうした！`);
+  showToast(`「${ex.name}」を かいほうした！`);
   refreshAltarGateVisual(exIdx);
   if (typeof saveGame === 'function') saveGame(false);
 }
 
 /** EXステージの決戦アリーナへ入る */
-function enterExArena(exIdx) {
+function enterExArena(exIdx: number) {
   const ex = EX_STAGES[exIdx];
+  if (!ex) return;
   currentStageNo = 10;
   currentMapMode = 'bossArena';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.boss10 || BGM_PATHS.strongEnemy);
@@ -230,8 +235,9 @@ function enterExArena(exIdx) {
 }
 
 /** ステージ1〜9のボスと同じ土台を使い、さらに強化+色違いにしたEX専用ボスを配置する */
-function spawnExBoss(x, z, exIdx) {
+function spawnExBoss(x: number, z: number, exIdx: number) {
   const ex = EX_STAGES[exIdx];
+  if (!ex) return;
   spawnBoss(x, z, ex.bossTypeIdx); // 通常ボスと同じ土台(HP BOSS_HP_MULT倍・攻撃1.6倍)でひとまず生成
   const e = enemies[enemies.length - 1];
   if (!e) return;
@@ -272,10 +278,12 @@ function scheduleAltarReturn(delayMs = 15000) {
  * 通常のrunBossVictorySequence()とは違い、次のステージ解放やダイヤ・証の付与は行わず、
  * 金の宝箱のみを渡す。5つ目のクリアでステージ11を解放する。
  */
-function runExBossVictorySequence(captured, exIdx) {
+function runExBossVictorySequence(captured: boolean, exIdx: number) {
   const ex = EX_STAGES[exIdx];
-  const wasCleared = exStageState[exIdx].cleared;
-  exStageState[exIdx].cleared = true;
+  const st = exStageState[exIdx];
+  if (!ex || !st) return;
+  const wasCleared = st.cleared;
+  st.cleared = true;
 
   let chestSpawned = false;
   if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {

@@ -1,0 +1,875 @@
+/* ---------------------------------------------------------
+   ガチャモーダル & 装備インベントリ
+--------------------------------------------------------- */
+const gachaModal    = document.getElementById('gacha-modal')!;
+const gachaResultEl = document.getElementById('gacha-result')!;
+
+/** プレイヤーの所持装備リスト */
+const playerEquipInventory: EquipItemLike[] = [];
+let currentGachaTab = 'equip';
+
+// 装備の形容詞マッピング
+const EQUIP_PREFIXES: Record<Rarity, string[]> = {
+  1: ['ボロい', 'ふつうの', 'みならいの'],
+  2: ['がんじょうな', 'てつの', 'ブロンズ'],
+  3: ['かがやく', 'ぎんの', 'シルバー'],
+  4: ['まほうの', 'きんの', 'ゴールド'],
+  5: ['でんせつの', 'しんぴの', 'プラチナ'],
+};
+
+/**
+ * 指定レア度の装備アイテムをランダムに1つ生成して返す(所持リストへの追加は呼び出し側で行う)
+ * @param {number} rarity - 1〜5
+ * @returns {object} 装備アイテム
+ */
+function createEquipItem(rarity: Rarity) {
+  const part = EQUIP_PARTS[Math.floor(Math.random() * EQUIP_PARTS.length)]!;
+  const prefixes = EQUIP_PREFIXES[rarity];
+  const prefix = prefixes[Math.floor(Math.random() * prefixes.length)]!;
+  const partNameMap: Record<string, string> = { '頭': 'ヘッドギア', '服': 'ウェア', '足': 'ブーツ' };
+  const equipName = `${prefix}${partNameMap[part]}`;
+  const bonus = EQUIP_STAT_BY_RARITY[rarity];
+
+  return {
+    id: performance.now() + Math.random(),
+    name: equipName,
+    part: part,
+    rarity: rarity,
+    hpBonus: bonus.hp,
+    atkBonus: bonus.atk,
+    equippedTo: null, // 誰にも装備されていない
+  };
+}
+
+/* 2026/07/31 追加: 「ガチャ」「パーティ」をまとめたプルダウンメニューの開閉 */
+(() => {
+  const toggleBtn = document.getElementById('btn-island-menu-toggle')!;
+  const panel     = document.getElementById('island-menu-dropdown-panel')!;
+  if (!toggleBtn || !panel) return;
+
+  function closeMenu() {
+    panel.classList.remove('open');
+    toggleBtn.classList.remove('open');
+  }
+  function toggleMenu() {
+    const willOpen = !panel.classList.contains('open');
+    panel.classList.toggle('open', willOpen);
+    toggleBtn.classList.toggle('open', willOpen);
+  }
+
+  toggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMenu();
+  });
+  // メニュー内のボタンを押したら(ガチャ/パーティが開くので)閉じておく
+  panel.addEventListener('click', () => closeMenu());
+  // メニュー外をタップ/クリックしたら閉じる
+  document.addEventListener('click', (e) => {
+    if (!panel.classList.contains('open')) return;
+    if (e.target === toggleBtn || panel.contains(e.target as Node)) return;
+    closeMenu();
+  });
+})();
+
+// 2026/08/04 修正(16シートNo.1): 島メニューからの「ガチャ」ボタンは廃止し、
+// 学びの回廊(各ステージの入口)経由でのみアクセスできるようにした。
+// ここは元は島メニューのガチャボタンのクリック処理だったが、コードを関数化して
+// 学びの回廊側からも同じ処理を呼べるようにする。
+function openGachaModal() {
+  currentGachaTab = 'equip';
+  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費して、星${REGULAR_GACHA_MIN_RARITY}以上確定の装備を1つひくよ`;
+  gachaModal.style.display = 'flex';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
+}
+window.openGachaModal = openGachaModal;
+
+/* ---------------------------------------------------------
+   アイテムショップ (どうぐや) — 2026/07/25 追加
+   ステージ2クリアで解放。歩いて近づくと自動で入店する。
+   (2026/07/27 変更: モーダルポップアップから専用の画面遷移に変更。
+    新キャラ「スイートポテト」が売り子として立つ)
+--------------------------------------------------------- */
+const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
+const POTION_PRICE   = 15;
+const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
+const MP_POTION_PRICE = 20; // MPのくすり(2026/08/14 追加: 「みんなMP回復もほしい」との要望から)
+let itemShopCooldownUntil = 0;
+let shopConfirmOpen     = false;
+let shopPromptAnswered  = false; // 一度「いいえ」を選んだら、離れるまで再度たずねない
+const shopConfirmPanel  = document.getElementById('shop-confirm-panel')!;
+const btnShopYes = document.getElementById('btn-shop-yes')!;
+const btnShopNo  = document.getElementById('btn-shop-no')!;
+const itemShopListEl = document.getElementById('item-shop-list')!;
+
+/* --- どうぐや専用の3Dシーン (カウンターとスイートポテトNPC) --- */
+const shopCanvas   = document.getElementById('shop-canvas')!;
+const shopScene    = new THREE.Scene();
+const shopCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
+const shopRenderer = new THREE.WebGLRenderer({ canvas: shopCanvas, antialias: true, alpha: true });
+
+shopScene.add(new THREE.HemisphereLight(0xfff3d8, 0x8a5a3a, 0.9));
+const shopSun = new THREE.DirectionalLight(0xfff0c8, 0.55);
+shopSun.position.set(3, 6, 4);
+shopScene.add(shopSun);
+
+// 床
+const shopFloor = new THREE.Mesh(
+  new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
+  new THREE.MeshStandardMaterial({ color: 0xd8b478, roughness: 1 })
+);
+shopFloor.position.y = -0.1;
+shopScene.add(shopFloor);
+
+// 奥の壁
+const shopBackWall = new THREE.Mesh(
+  new THREE.BoxGeometry(9, 4, 0.3),
+  new THREE.MeshStandardMaterial({ color: 0xf0dcae, roughness: 1 })
+);
+shopBackWall.position.set(0, 1.9, -2.6);
+shopScene.add(shopBackWall);
+
+// 棚に並んだ商品風の箱 (雰囲気づくり)
+[[-3.0, -2.35, 0xe89858], [3.0, -2.35, 0x8ac06a], [-3.4, -2.4, 0xd85a5a]].forEach(([x, z, hex]) => {
+  const crate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.5, 0.5),
+    new THREE.MeshStandardMaterial({ color: hex, roughness: 0.9 })
+  );
+  crate.position.set(x, 0.25, z);
+  shopScene.add(crate);
+});
+
+// カウンター (2026/07/27 修正: スイートポテトをちびキャラ化したのに合わせて低めにし、
+// 顔がしっかり見えるようにした)
+const shopCounter = new THREE.Mesh(
+  new THREE.BoxGeometry(3.4, 0.55, 0.7),
+  new THREE.MeshStandardMaterial({ color: 0xb98452, roughness: 0.9 })
+);
+shopCounter.position.set(0, 0.275, -1.1);
+shopScene.add(shopCounter);
+
+// スイートポテト (売り子NPC。カウンターの奥に立つ)
+const sweetPotatoNPC = buildSweetPotatoNPC();
+sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
+sweetPotatoNPC.position.set(0, 0, -1.75);
+shopScene.add(sweetPotatoNPC);
+
+// 2026/08/16 修正(再発): 07/27・08/14・08/16と3回カメラの微調整だけで直してきたが
+// 毎回どこかの環境で顔が隠れる報告が繰り返されていた。原因を数値で追ったところ、
+// これまでのlookAt(y=0.95)は「頭球の中心」を狙っていただけで、実際の顔パーツ
+// (目=ローカルy1.0、口=ローカルy0.89、スケール0.85適用で世界座標では目0.85・口0.76)
+// より高い位置を注視していたため、口から下は常に画面中央よりかなり下寄りに描画され、
+// 商品パネルの上端とのわずかな余白に賭ける不安定な状態になっていた。
+// 今回は「lookAtは頭球の中心ではなく実際の顔パーツの中心を狙う」+「カメラを少し
+// 引いてモデル自体を一回り小さく映す(=同じズレでも画面上のピクセル差が縮む)」の
+// 2本立てで、ピクセル単位の微調整に頼らず根本的に余白を作る。
+shopCamera.position.set(0, 1.4, 3.6);
+shopCamera.lookAt(0, 0.8, -1.55);
+
+let sweetPotatoIdleTime = 0;
+/** スイートポテトの待機アニメ (ゆらゆら+たまに手を振るような動き) */
+function updateSweetPotatoIdle(dt: number) {
+  sweetPotatoIdleTime += dt;
+  sweetPotatoNPC.position.y = Math.max(0, Math.sin(sweetPotatoIdleTime * 1.4)) * 0.04;
+  if (sweetPotatoNPC.userData.armR) {
+    sweetPotatoNPC.userData.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.1) * 0.12;
+  }
+}
+
+function resizeShopCanvas() {
+  const w = shopCanvas.clientWidth  || 400;
+  const h = shopCanvas.clientHeight || 400;
+  shopRenderer.setSize(w, h, false);
+  shopCamera.aspect = w / h;
+  shopCamera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizeShopCanvas);
+
+const shopScreenEl   = document.getElementById('shop-screen')!;
+const shopDialogueEl = document.getElementById('shop-dialogue')!;
+const SWEET_POTATO_LINES = [
+  'いらっしゃい！ここは なんでも屋の スイートポテトの お店だよ！',
+  'きずぐすり、いる？たびの おともに どうぞ！',
+  'また きてね〜！',
+];
+
+function showShopConfirm() {
+  shopConfirmOpen = true;
+  if (shopConfirmPanel) shopConfirmPanel.style.display = 'block';
+}
+
+function hideShopConfirm() {
+  shopConfirmOpen = false;
+  if (shopConfirmPanel) shopConfirmPanel.style.display = 'none';
+}
+
+if (btnShopYes) {
+  btnShopYes.addEventListener('click', () => {
+    hideShopConfirm();
+    openItemShop();
+  });
+}
+if (btnShopNo) {
+  btnShopNo.addEventListener('click', () => {
+    shopPromptAnswered = true; // 離れるまでは再度たずねない
+    hideShopConfirm();
+  });
+}
+
+function updateItemShopProximity() {
+  if (shopScreenEl.style.display === 'block') return;
+  if (performance.now() < itemShopCooldownUntil) return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - ITEM_SHOP_POS.x,
+    islandPlayer.position.z - ITEM_SHOP_POS.z
+  );
+  if (dist > 1.9) {
+    shopPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
+    if (shopConfirmOpen) hideShopConfirm();
+    return;
+  }
+
+  // 2026/08/01 修正: ショップの方を向いている時だけ反応するようにする
+  if (!isFacingTarget(ITEM_SHOP_POS) && !shopConfirmOpen) return;
+
+  if (isItemShopUnlocked()) {
+    // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
+    if (!shopConfirmOpen && !shopPromptAnswered && !isAnyIslandConfirmOpen()) showShopConfirm();
+  } else {
+    itemShopCooldownUntil = performance.now() + 4000;
+    showToast('どうぐやは ステージ2をクリアすると 開放されるよ！');
+  }
+}
+
+/** どうぐや画面の現在のタブ('buy'=購入する / 'sell'=売却する。2026/08/13 追加) */
+let itemShopTab = 'buy';
+
+function renderItemShopList() {
+  const tabsHtml = `
+    <div class="shop-tab-bar">
+      <button class="shop-tab-btn ${itemShopTab === 'buy'  ? 'active' : ''}" id="btn-item-shop-tab-buy">購入する</button>
+      <button class="shop-tab-btn ${itemShopTab === 'sell' ? 'active' : ''}" id="btn-item-shop-tab-sell">売却する</button>
+    </div>`;
+  itemShopListEl.innerHTML = tabsHtml + (itemShopTab === 'sell' ? renderItemShopSellRows() : renderItemShopBuyRows());
+
+  const tabBuyBtn  = document.getElementById('btn-item-shop-tab-buy')!;
+  const tabSellBtn = document.getElementById('btn-item-shop-tab-sell')!;
+  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { itemShopTab = 'buy';  renderItemShopList(); });
+  if (tabSellBtn) tabSellBtn.addEventListener('click', () => { itemShopTab = 'sell'; renderItemShopList(); });
+
+  if (itemShopTab === 'sell') {
+    itemShopListEl.querySelectorAll('.btn-sell-equip').forEach(btn => {
+      btn.addEventListener('click', () => sellEquipItem(Number((btn as HTMLElement).dataset.equipId)));
+    });
+    return;
+  }
+
+  const buyBtn = document.getElementById('btn-buy-potion')!;
+  if (buyBtn) buyBtn.addEventListener('click', buyPotion);
+  const reviveBtn = document.getElementById('btn-buy-revive')!;
+  if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
+  const mpPotionBtn = document.getElementById('btn-buy-mp-potion')!;
+  if (mpPotionBtn) mpPotionBtn.addEventListener('click', buyMpPotion);
+  bindFishingGearShopButtons();
+}
+
+function renderItemShopBuyRows() {
+  const potionCount = (typeof consumables !== 'undefined') ? consumables.potion : 0;
+  const reviveCount = (typeof consumables !== 'undefined') ? consumables.revive : 0;
+  const mpPotionCount = (typeof consumables !== 'undefined') ? consumables.mpPotion : 0;
+  return `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">きずぐすり</div>
+        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 40} かいふく (のこり ${potionCount}こ)</div>
+      </div>
+      <button class="btn shop-buy-btn" id="btn-buy-potion">${POTION_PRICE}コインで買う</button>
+    </div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">MPのくすり</div>
+        <div class="shop-item-desc">なかま1体の MPを 全回復 (のこり ${mpPotionCount}こ)</div>
+      </div>
+      <button class="btn shop-buy-btn" id="btn-buy-mp-potion">${MP_POTION_PRICE}コインで買う</button>
+    </div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">ふっかつのくすり</div>
+        <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
+      </div>
+      <button class="btn shop-buy-btn" id="btn-buy-revive">${REVIVE_PRICE}コインで買う</button>
+    </div>
+    ${renderFishingGearShopRows()}`;
+}
+
+/**
+ * 売却するタブの中身 (2026/08/13 追加)
+ * 手持ち装備(playerEquipInventory)のうち、誰にも装備されていないものだけを売却対象にする。
+ * 装備中のものは先にパーティ編成画面で外してから来てね、という案内を出す。
+ */
+function renderItemShopSellRows() {
+  const sellable = playerEquipInventory.filter(eq => !eq.equippedTo);
+  const equippedCount = playerEquipInventory.length - sellable.length;
+
+  if (sellable.length === 0) {
+    return `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">売れる そうびが 無いよ</div>
+          <div class="shop-item-desc">${equippedCount > 0 ? 'いま持っているそうびは 全部だれかに装備されてるみたい。パーティ編成画面で外してから来てね' : 'ガチャや食材合成でそうびを手に入れると、ここで売れるようになるよ'}</div>
+        </div>
+      </div>`;
+  }
+
+  return sellable.map(eq => {
+    const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity as Rarity] || 5;
+    const stars = '★'.repeat(eq.rarity);
+    return `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">${eq.name}</div>
+          <div class="shop-item-desc">${stars} HP+${eq.hpBonus} ATK+${eq.atkBonus}</div>
+        </div>
+        <button class="btn shop-buy-btn btn-sell-equip" data-equip-id="${eq.id}">${price}コインで売る</button>
+      </div>`;
+  }).join('');
+}
+
+/** 装備1個を売却してコインに変える */
+function sellEquipItem(equipId: number) {
+  const idx = playerEquipInventory.findIndex(eq => String(eq.id) === String(equipId));
+  if (idx === -1) return;
+  const eq = playerEquipInventory[idx]!;
+  if (eq.equippedTo) return; // 装備中は売れない(念のための二重チェック)
+
+  const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity as Rarity] || 5;
+  playerEquipInventory.splice(idx, 1);
+  coins += price;
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  showToast(`${eq.name} を 売って ${price}コイン手に入れた！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ また 何か持ってきてね';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+/**
+ * 豆知識クイズ (2026/08/05 追加 / 2026/08/13 移設)。
+ * 元は「豆知識の門」というそうびガチャの必須ゲートだったが、学びの回廊(各ステージ入口)が
+ * 同じ役割を果たすようになったため、任意のミニゲームとして再利用している。
+ * 正解するとコイン少量 or えさ1個をランダムでもらえる(ペナルティ無し)。
+ * 1日(ゲーム内時間。鮮度システムと同じHOUR_MS=1ゲーム内日の換算)に数回までの制限あり。
+ * 2026/08/13: どうぐや(スイートポテト)に置いていたが、「情報屋」っぽいクイズ出題が
+ * スイートポテトのキャラクター性に合っていなかったため、ダイヤショップのイカ商人に移設。
+ * 雑学・小ネタを振ってくる物知りキャラという方が「イカしてるねぇ」のノリとも噛み合う。
+ */
+const QUIZ_DAILY_LIMIT = 3;
+let dailyQuizCount    = 0;
+let dailyQuizResetAt  = Date.now();
+
+/** 挑戦できる残り回数を返す。ゲーム内で1日経っていたら自動でリセットする */
+function getRemainingQuizAttempts() {
+  const dayMs = (typeof HOUR_MS !== 'undefined') ? HOUR_MS : 3600000; // 鮮度システムと同じ「現実1時間=ゲーム内1日」換算
+  if (Date.now() - dailyQuizResetAt >= dayMs) {
+    dailyQuizCount   = 0;
+    dailyQuizResetAt = Date.now();
+  }
+  return Math.max(0, QUIZ_DAILY_LIMIT - dailyQuizCount);
+}
+
+function renderShopQuizRow() {
+  const remaining = getRemainingQuizAttempts();
+  return `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">🦑 豆知識クイズ</div>
+        <div class="shop-item-desc">正解すると コインかえさを もらえるよ (きょうの のこり ${remaining}かい)</div>
+      </div>
+      <button class="btn shop-buy-btn" id="btn-shop-quiz-start" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
+    </div>`;
+}
+
+/** クイズを開始する。問題は既存の豆知識バンクから自動生成(getRandomQuizQuestion)をそのまま使う */
+function openShopQuiz() {
+  if (getRemainingQuizAttempts() <= 0) {
+    showToast('きょうは もう挑戦したよ。また 明日ためそう！');
+    return;
+  }
+  const quiz = (typeof getRandomQuizQuestion === 'function') ? getRandomQuizQuestion() : null;
+  if (!quiz) return;
+
+  dailyQuizCount++;
+  if (typeof saveGame === 'function') saveGame(false);
+
+  const modal    = document.getElementById('shop-quiz-modal')!;
+  const titleEl  = document.getElementById('shop-quiz-title')!;
+  const qEl      = document.getElementById('shop-quiz-question')!;
+  const optsEl   = document.getElementById('shop-quiz-options')!;
+  const resultEl = document.getElementById('shop-quiz-result')!;
+  const closeBtn = document.getElementById('btn-shop-quiz-close')!;
+  if (!modal || !qEl || !optsEl) return;
+
+  titleEl.textContent  = '🦑 豆知識クイズ';
+  qEl.textContent      = quiz.question;
+  resultEl.style.display  = 'none';
+  closeBtn.style.display  = 'none';
+  optsEl.style.display    = 'grid';
+  optsEl.innerHTML = quiz.options.map((opt: any, i: number) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
+
+  optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
+      optsEl.style.display = 'none';
+      resultEl.style.display = 'block';
+      closeBtn.style.display = 'inline-block';
+
+      if (chosen === quiz.correctAnswer) {
+        // ランダムでコイン少量 or えさ1個 (2026/08/05: 本人の希望で「ランダムでどちらか」に決定)
+        if (Math.random() < 0.5) {
+          const coinReward = 15;
+          coins += coinReward;
+          if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">コイン +${coinReward}</span>`;
+        } else {
+          baitCount += 1;
+          window.baitCount = baitCount;
+          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">えさ +1</span>`;
+        }
+        if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
+      } else {
+        resultEl.innerHTML =
+          `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
+          `<span style="font-size:11px; opacity:0.8;">${escapeHtml(quiz.correctTitle)}: ${escapeHtml(quiz.question)}</span>`;
+        if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
+      }
+      if (typeof saveGame === 'function') saveGame(false);
+    }, { once: true });
+  });
+
+  closeBtn.onclick = () => {
+    modal.style.display = 'none';
+    renderDiamondShopList(); // 残り回数の表示を更新
+  };
+}
+
+/**
+ * つりざお(3段階)・えさの購入欄を組み立てる (2026/08/04 追加)。
+ * つりざおは持っている最高段階の1つ上だけを「つぎの段階」として表示し、
+ * 買うと今の段階を置き換える(下位互換のえさ・釣果はそのまま)。
+ */
+function renderFishingGearShopRows() {
+  let rows = '';
+  const nextTier = fishingRodTier + 1;
+  if (nextTier < FISHING_ROD_TIERS.length) {
+    const rod = FISHING_ROD_TIERS[nextTier]!;
+    rows += `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">${rod.name}</div>
+          <div class="shop-item-desc">えさ${rod.bundledBait}こ 付属。アタリが早く来て、あわせの猶予も長くなるよ</div>
+        </div>
+        <button class="btn shop-buy-btn" id="btn-buy-rod">${rod.price}コインで買う</button>
+      </div>`;
+  } else {
+    rows += `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">つりざお</div>
+          <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！</div>
+        </div>
+      </div>`;
+  }
+  if (fishingRodTier > 0) {
+    rows += `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">えさ (${BAIT_REFILL_AMOUNT}こ入り)</div>
+          <div class="shop-item-desc">釣りに使うえさ (のこり ${baitCount}こ)</div>
+        </div>
+        <button class="btn shop-buy-btn" id="btn-buy-bait">${BAIT_REFILL_PRICE}コインで買う</button>
+      </div>`;
+  }
+  return rows;
+}
+
+function bindFishingGearShopButtons() {
+  const rodBtn = document.getElementById('btn-buy-rod')!;
+  if (rodBtn) rodBtn.addEventListener('click', buyFishingRod);
+  const baitBtn = document.getElementById('btn-buy-bait')!;
+  if (baitBtn) baitBtn.addEventListener('click', buyBait);
+}
+
+function buyFishingRod() {
+  const nextTier = fishingRodTier + 1;
+  const rod = FISHING_ROD_TIERS[nextTier];
+  if (!rod) return;
+  if (coins < rod.price) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= rod.price;
+  fishingRodTier = nextTier;
+  baitCount += rod.bundledBait;
+  window.fishingRodTier = fishingRodTier;
+  window.baitCount = baitCount;
+  updateCurrencyUI();
+  showToast(`${rod.name} を 手に入れた！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = 'その竿なら いい魚が つれそうだね！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+function buyBait() {
+  if (coins < BAIT_REFILL_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= BAIT_REFILL_PRICE;
+  baitCount += BAIT_REFILL_AMOUNT;
+  window.baitCount = baitCount;
+  updateCurrencyUI();
+  showToast(`えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = '新鮮なえさだよ、釣れるといいね！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+function buyPotion() {
+  if (coins < POTION_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= POTION_PRICE;
+  if (typeof consumables !== 'undefined') consumables.potion++;
+  updateCurrencyUI();
+  showToast('きずぐすりを 買った！');
+  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！だいじに つかってね！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+function buyRevive() {
+  if (coins < REVIVE_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= REVIVE_PRICE;
+  if (typeof consumables !== 'undefined') consumables.revive++;
+  updateCurrencyUI();
+  showToast('ふっかつのくすりを 買った！');
+  if (shopDialogueEl) shopDialogueEl.textContent = 'いざという時のお守りだよ。持っておいて損はないさ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+/** MPのくすりを購入する (2026/08/14 追加: 「みんなMP回復もほしい」との要望から) */
+function buyMpPotion() {
+  if (coins < MP_POTION_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= MP_POTION_PRICE;
+  if (typeof consumables !== 'undefined') consumables.mpPotion++;
+  updateCurrencyUI();
+  showToast('MPのくすりを 買った！');
+  if (shopDialogueEl) shopDialogueEl.textContent = 'とくぎを たくさん つかいたい時に どうぞ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+function openItemShop() {
+  document.getElementById('island-overlay')!.style.display = 'none';
+  shopScreenEl.style.display = 'block';
+  resizeShopCanvas();
+  itemShopTab = 'buy'; // 2026/08/13 追加: 入店するたびに購入タブから開始
+  renderItemShopList();
+  shopDialogueEl.textContent = SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)] ?? '';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
+  // 2026/08/11 追加: dpad/はなすボタンがショップ画面の上にも浮いて出てしまうため隠す
+  const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';
+  // 2026/08/17 追加: 3Dシーンのカメラ任せだと環境差で顔が隠れることがあるため、
+  // 確実に見える顔アイコンを別途セットする(「顔が隠れる」問題の根本対応)
+  setShopNpcPortrait('shop-npc-portrait-img', 'sweetpotato', (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : null);
+
+  // 2026/08/14 追加: どうぐやに初めて入ったときだけ、スイートポテトが自己紹介+お店の説明をしてくれる
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenItemShopMerchantIntro
+      && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
+    showDialogueOnce('seenItemShopMerchantIntro', STORY.itemShopMerchantIntro);
+  }
+  if (typeof storyFlags !== 'undefined' && storyFlags.sweetPotatoJoined
+      && !storyFlags.seenSweetPotatoIslandAfterJoin
+      && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.sweetPotatoIslandAfterJoin) {
+    showDialogueOnce('seenSweetPotatoIslandAfterJoin', STORY.sweetPotatoIslandAfterJoin);
+  }
+}
+
+/**
+ * ショップNPCの顔アイコンを固定表示の<img>にセットする共通ヘルパー (2026/08/17 追加)。
+ * 既存のgetPortraitIconUrl()(会話ウィンドウの顔アイコンと同じ仕組み)をそのまま流用し、
+ * 3Dシーンのカメラ位置に関係なく確実に顔が見えるようにする。
+ * @param {string} imgId - 対象<img>のid
+ * @param {string} cacheKey - getPortraitIconUrlのキャッシュキー
+ * @param {function|null} buildModelFn - NPCモデルを作る関数
+ */
+function setShopNpcPortrait(imgId: string, cacheKey: string, buildModelFn: (() => any) | null) {
+  const imgEl = document.getElementById(imgId)! as HTMLImageElement | null;
+  if (!imgEl || typeof getPortraitIconUrl !== 'function' || !buildModelFn) return;
+  try {
+    const url = getPortraitIconUrl(cacheKey, buildModelFn);
+    if (url) {
+      imgEl.src = url;
+      imgEl.style.display = 'block';
+    }
+  } catch (e) { /* 取得に失敗しても顔アイコンが出ないだけで、ショップ自体は続行する */ }
+}
+
+function closeItemShop() {
+  shopScreenEl.style.display = 'none';
+  document.getElementById('island-overlay')!.style.display = 'block';
+  itemShopCooldownUntil = performance.now() + 1500; // 閉じた直後に再入店しないように
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+  const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');
+  const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.removeProperty('display');
+}
+document.getElementById('btn-shop-exit')!.addEventListener('click', closeItemShop);
+
+window.shopRenderer = shopRenderer;
+window.shopScene    = shopScene;
+window.shopCamera   = shopCamera;
+window.updateSweetPotatoIdle = updateSweetPotatoIdle;
+
+/* ---------------------------------------------------------
+   ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
+   イカ商人が、ダイヤ限定の特別なアイテムを2種類だけ売っている)
+--------------------------------------------------------- */
+const DIAMOND_SHOP_POS = { x: 0, z: -6.6 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
+let diamondShopCooldownUntil   = 0;
+let diamondShopConfirmOpen     = false;
+let diamondShopPromptAnswered  = false;
+const diamondShopConfirmPanel  = document.getElementById('diamond-shop-confirm-panel')!;
+const btnDiamondShopYes = document.getElementById('btn-diamond-shop-yes')!;
+const btnDiamondShopNo  = document.getElementById('btn-diamond-shop-no')!;
+const diamondShopListEl = document.getElementById('diamond-shop-list')!;
+const diamondShopScreenEl   = document.getElementById('diamond-shop-screen')!;
+const diamondShopDialogueEl = document.getElementById('diamond-shop-dialogue')!;
+const btnDiamondShopExit = document.getElementById('btn-diamond-shop-exit')!;
+const diamondShopCanvas   = document.getElementById('diamond-shop-canvas')!;
+const diamondShopUiReady = !!(diamondShopCanvas && diamondShopConfirmPanel && diamondShopListEl && btnDiamondShopYes && btnDiamondShopNo && diamondShopScreenEl && diamondShopDialogueEl && btnDiamondShopExit);
+
+let diamondShopScene: any = null;
+let diamondShopCamera: any = null;
+let diamondShopRenderer: any = null;
+
+/* --- ダイヤショップ専用の3Dシーン (どうぐやと同じ構造。カウンター+イカ商人) --- */
+if (diamondShopCanvas) {
+  diamondShopScene  = new THREE.Scene();
+  diamondShopCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
+  diamondShopRenderer = new THREE.WebGLRenderer({ canvas: diamondShopCanvas, antialias: true, alpha: true });
+
+  diamondShopScene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3a2a6a, 0.9));
+  const diamondShopSun = new THREE.DirectionalLight(0xd8c8ff, 0.55);
+  diamondShopSun.position.set(3, 6, 4);
+  diamondShopScene.add(diamondShopSun);
+
+  const diamondShopFloor = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
+    new THREE.MeshStandardMaterial({ color: 0x6b53b8, roughness: 1 })
+  );
+  diamondShopFloor.position.y = -0.1;
+  diamondShopScene.add(diamondShopFloor);
+
+  const diamondShopBackWall = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 4, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0xa99be0, roughness: 1 })
+  );
+  diamondShopBackWall.position.set(0, 1.9, -2.6);
+  diamondShopScene.add(diamondShopBackWall);
+
+  // 棚に並んだ宝石風の小さな飾り(雰囲気づくり)
+  [[-3.0, -2.35, 0x7fe3ff], [3.0, -2.35, 0xffb3e6], [-3.4, -2.4, 0xb3ffcf]].forEach(([x, z, hex]) => {
+    const gemDeco = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.28),
+      new THREE.MeshStandardMaterial({ color: hex, flatShading: true, emissive: hex, emissiveIntensity: 0.25 })
+    );
+    gemDeco.position.set(x, 0.3, z);
+    diamondShopScene.add(gemDeco);
+  });
+
+  const diamondShopCounter = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 0.55, 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x4a3a8a, roughness: 0.9 })
+  );
+  diamondShopCounter.position.set(0, 0.275, -1.1);
+  diamondShopScene.add(diamondShopCounter);
+
+  // イカ商人 (売り子NPC。カウンターの奥に立つ)
+  const squidMerchantNPC = buildSquidMerchantNPC();
+  squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
+  squidMerchantNPC.position.set(0, 0, -1.75);
+  diamondShopScene.add(squidMerchantNPC);
+
+  // 2026/08/16 修正: どうぐや・シャッフルさんの店で発覚した「顔が見えない」問題と、
+  // カメラ設定(奥行き2.2・lookAt y:0.78)も目の高さ(y≈1.0)もほぼ同一だったため、
+  // まだ報告はないが同じ原因で顔が隠れている可能性が高いと判断し、同じ修正を先回りで適用する。
+  diamondShopCamera.position.set(0, 1.35, 2.9);
+  diamondShopCamera.lookAt(0, 0.95, -1.55);
+}
+
+let squidMerchantIdleTime = 0;
+/** イカ商人の待機アニメ (ぷかぷか浮くように上下+触腕をゆらす) */
+function updateSquidMerchantIdle(dt: number) {
+  if (!diamondShopScene || !diamondShopUiReady) return;
+  squidMerchantIdleTime += dt;
+  const squidMerchantNPC = diamondShopScene.children.find((child: any) => child.userData && child.userData.isSquidMerchant);
+  if (!squidMerchantNPC) return;
+  squidMerchantNPC.position.y = Math.max(0, Math.sin(squidMerchantIdleTime * 1.2)) * 0.06;
+  if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
+  if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
+}
+
+function resizeDiamondShopCanvas() {
+  if (!diamondShopCanvas || !diamondShopRenderer || !diamondShopCamera) return;
+  const w = diamondShopCanvas.clientWidth  || 400;
+  const h = diamondShopCanvas.clientHeight || 400;
+  diamondShopRenderer.setSize(w, h, false);
+  diamondShopCamera.aspect = w / h;
+  diamondShopCamera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizeDiamondShopCanvas);
+
+// イカ商人のセリフ (ダジャレ気味のキャラ付け。2026/08/02 追加)
+const SQUID_MERCHANT_LINES = [
+  'いらっしゃい〜！ここは ダイヤ専門の ちょっと特別な お店だよ！',
+  'youの買い物、イカしてるねぇ〜！',
+  'ダイヤは なかなか手に入らない から、ここぞという時に つかってね！',
+  '暇な時は 豆知識クイズにでも 挑戦してって！イカした 雑学、仕入れてあるよ〜！',
+  'また きてね〜、イカ商人でした！',
+];
+
+function showDiamondShopConfirm() {
+  if (!diamondShopUiReady) return;
+  diamondShopConfirmOpen = true;
+  if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'block';
+}
+
+function hideDiamondShopConfirm() {
+  if (!diamondShopUiReady) return;
+  diamondShopConfirmOpen = false;
+  if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'none';
+}
+
+if (diamondShopUiReady) {
+  btnDiamondShopYes.addEventListener('click', () => {
+    hideDiamondShopConfirm();
+    openDiamondShop();
+  });
+  btnDiamondShopNo.addEventListener('click', () => {
+    diamondShopPromptAnswered = true;
+    hideDiamondShopConfirm();
+  });
+}
+
+function updateDiamondShopProximity() {
+  if (!diamondShopUiReady) return;
+  if (diamondShopScreenEl.style.display === 'block') return;
+  if (performance.now() < diamondShopCooldownUntil) return;
+  const dist = Math.hypot(
+    islandPlayer.position.x - DIAMOND_SHOP_POS.x,
+    islandPlayer.position.z - DIAMOND_SHOP_POS.z
+  );
+  if (dist > 1.9) {
+    diamondShopPromptAnswered = false;
+    if (diamondShopConfirmOpen) hideDiamondShopConfirm();
+    return;
+  }
+
+  if (!isFacingTarget(DIAMOND_SHOP_POS) && !diamondShopConfirmOpen) return;
+
+  if (isDiamondShopUnlocked()) {
+    // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
+    if (!diamondShopConfirmOpen && !diamondShopPromptAnswered && !isAnyIslandConfirmOpen()) showDiamondShopConfirm();
+  } else {
+    diamondShopCooldownUntil = performance.now() + 4000;
+    showToast(`ダイヤショップは ステージ${DIAMOND_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);
+  }
+}
+
+function renderDiamondShopList() {
+  if (!diamondShopUiReady) return;
+  const insuranceCount = (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0;
+  diamondShopListEl.innerHTML = `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">もういっかい！</div>
+        <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる(のこり ${insuranceCount}こ)</div>
+      </div>
+      <button class="btn shop-buy-btn" id="btn-buy-catch-insurance">ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う</button>
+    </div>
+    ${renderShopQuizRow()}`;
+  const insuranceBtn = document.getElementById('btn-buy-catch-insurance')!;
+  if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);
+  const quizBtn = document.getElementById('btn-shop-quiz-start')!;
+  if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
+}
+
+function buyCatchInsurance() {
+  if (!diamondShopUiReady) return;
+  if (diamonds < DIAMOND_CATCH_INSURANCE_PRICE) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  diamonds -= DIAMOND_CATCH_INSURANCE_PRICE;
+  if (typeof consumables !== 'undefined') consumables.catchInsurance++;
+  updateCurrencyUI();
+  showToast('「もういっかい！」を 買った！');
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'レアな子を逃したくない時にどうぞ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList();
+}
+
+function openDiamondShop() {
+  if (!diamondShopUiReady) return;
+  document.getElementById('island-overlay')!.style.display = 'none';
+  diamondShopScreenEl.style.display = 'block';
+  resizeDiamondShopCanvas();
+  renderDiamondShopList();
+  diamondShopDialogueEl.textContent = SQUID_MERCHANT_LINES[Math.floor(Math.random() * SQUID_MERCHANT_LINES.length)] ?? '';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
+  // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
+  const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';
+  // 2026/08/17 追加: 顔が隠れる問題の根本対応(どうぐやと同じ仕組み)
+  setShopNpcPortrait('diamond-shop-npc-portrait-img', 'squidmerchant', (typeof buildSquidMerchantNPC === 'function') ? buildSquidMerchantNPC : null);
+
+  // 2026/08/14 追加: ダイヤショップに初めて入ったときだけ、イカ商人が自己紹介+お店の説明をしてくれる
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenDiamondShopMerchantIntro
+      && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
+    showDialogueOnce('seenDiamondShopMerchantIntro', STORY.diamondShopMerchantIntro);
+  }
+}
+
+function closeDiamondShop() {
+  if (!diamondShopUiReady) return;
+  diamondShopScreenEl.style.display = 'none';
+  document.getElementById('island-overlay')!.style.display = 'block';
+  diamondShopCooldownUntil = performance.now() + 1500;
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
+  const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');
+  const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.removeProperty('display');
+}
+if (btnDiamondShopExit) {
+  btnDiamondShopExit.addEventListener('click', closeDiamondShop);
+}
+
+window.diamondShopRenderer = diamondShopRenderer;
+window.diamondShopScene    = diamondShopScene;
+window.diamondShopCamera   = diamondShopCamera;
+window.updateSquidMerchantIdle = updateSquidMerchantIdle;

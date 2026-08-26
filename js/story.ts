@@ -67,32 +67,32 @@ function isProtagonistSpeaker(speaker: string): boolean {
  */
 function getDialoguePortraitUrl(speaker: string): string | null {
   if (!speaker) return null;
-  if (typeof (window as any).getPortraitIconUrl !== 'function') return null;
+  if (typeof window.getPortraitIconUrl !== 'function') return null;
 
   if (isProtagonistSpeaker(speaker)) {
-    const trainerObj = (window as any).TRAINER;
+    const trainerObj = window.TRAINER;
     const clothed = !!(trainerObj && trainerObj.equips && trainerObj.equips['服']);
-    return (window as any).getPortraitIconUrl('trainer-' + (clothed ? 'clothed' : 'bare'), () =>
-      (window as any).buildTrainerModel({ clothed }));
+    return window.getPortraitIconUrl('trainer-' + (clothed ? 'clothed' : 'bare'), () =>
+      window.buildTrainerModel({ clothed }));
   }
 
-  if (speaker === 'タケオ' && typeof (window as any).buildTakeoNPC === 'function') {
-    return (window as any).getPortraitIconUrl('takeo', (window as any).buildTakeoNPC);
+  if (speaker === 'タケオ' && typeof window.buildTakeoNPC === 'function') {
+    return window.getPortraitIconUrl('takeo', window.buildTakeoNPC);
   }
-  if (speaker === 'スイートポテト' && typeof (window as any).buildSweetPotatoNPC === 'function') {
-    return (window as any).getPortraitIconUrl('sweetpotato', (window as any).buildSweetPotatoNPC);
+  if (speaker === 'スイートポテト' && typeof window.buildSweetPotatoNPC === 'function') {
+    return window.getPortraitIconUrl('sweetpotato', window.buildSweetPotatoNPC);
   }
-  if (speaker === 'イカ商人' && typeof (window as any).buildSquidMerchantNPC === 'function') {
-    return (window as any).getPortraitIconUrl('squidmerchant', (window as any).buildSquidMerchantNPC);
+  if (speaker === 'イカ商人' && typeof window.buildSquidMerchantNPC === 'function') {
+    return window.getPortraitIconUrl('squidmerchant', window.buildSquidMerchantNPC);
   }
-  if (speaker === 'シャッフルさん' && typeof (window as any).buildFusionMerchantNPC === 'function') {
-    return (window as any).getPortraitIconUrl('fusionmerchant', (window as any).buildFusionMerchantNPC);
+  if (speaker === 'シャッフルさん' && typeof window.buildFusionMerchantNPC === 'function') {
+    return window.getPortraitIconUrl('fusionmerchant', window.buildFusionMerchantNPC);
   }
 
-  if (typeof (window as any).ENEMY_TYPES !== 'undefined') {
-    const type = (window as any).ENEMY_TYPES.find((t: any) => t.name === speaker);
+  if (typeof window.ENEMY_TYPES !== 'undefined') {
+    const type = window.ENEMY_TYPES.find((t: any) => t.name === speaker);
     if (type && typeof type.build === 'function') {
-      return (window as any).getPortraitIconUrl('enemy:' + speaker, () => type.build({ ally: true }));
+      return window.getPortraitIconUrl('enemy:' + speaker, () => type.build({ ally: true }));
     }
   }
 
@@ -102,8 +102,8 @@ function getDialoguePortraitUrl(speaker: string): string | null {
     '村の老人', 'パン屋のおじいさん', '南国のおばあ', '年老いた漁師',
     '港のおかみさん', '炭焼き職人', 'わがし屋の女将', '先代の修行者',
   ];
-  if (genericVillagers.includes(speaker) && typeof (window as any).buildVillagerNPC === 'function') {
-    return (window as any).getPortraitIconUrl('villager', (window as any).buildVillagerNPC);
+  if (genericVillagers.includes(speaker) && typeof window.buildVillagerNPC === 'function') {
+    return window.getPortraitIconUrl('villager', window.buildVillagerNPC);
   }
 
   return null; // システム/そこ知れぬ飢え/？？？ 等は姿を出さない
@@ -145,7 +145,7 @@ function pickDialogueVoice(): SpeechSynthesisVoice | null {
   if (!voices || voices.length === 0) return null;
   const jaVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
   if (jaVoices.length === 0) return null;
-  const preferred = jaVoices.find(v => !/male|男性/i.test(v.name)) || jaVoices[0];
+  const preferred = jaVoices.find(v => !/male|男性/i.test(v.name)) || jaVoices[0]!;
   dialogueVoiceCache = preferred;
   return preferred;
 }
@@ -155,7 +155,7 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
 
 function speakDialogueLine(text: string, speaker: string): void {
   if (!text || !isProtagonistSpeaker(speaker)) return;
-  if (typeof (window as any).audioMuted !== 'undefined' && (window as any).audioMuted) return;
+  if (typeof window.audioMuted !== 'undefined' && window.audioMuted) return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   stopDialogueSpeech();
   const utterance = new SpeechSynthesisUtterance(text);
@@ -196,7 +196,7 @@ function renderDialogueLineText(text: string, speaker: string): void {
       dialogueTypingTimer = null;
       return;
     }
-    const nextChar = dialogueCurrentLineText[dialogueCurrentVisibleLength];
+    const nextChar = dialogueCurrentLineText[dialogueCurrentVisibleLength]!;
     dialogueCurrentVisibleLength += 1;
     dialogueTextEl.textContent = dialogueCurrentLineText.slice(0, dialogueCurrentVisibleLength);
     const prevChar = dialogueCurrentLineText[dialogueCurrentVisibleLength - 2] || '';
@@ -262,7 +262,7 @@ function advanceDialogue(): void {
     dialogueNameRowEl.style.display = speaker ? 'flex' : 'none';
   }
   renderDialogueLineText(text, speaker);
-  if (typeof (window as any).SFX !== 'undefined') (window as any).SFX.cursor();
+  if (typeof window.SFX !== 'undefined') window.SFX.cursor();
 }
 
 /** チュートリアル行に指定された操作対象へ、画面上の指カーソルを移動する。 */
@@ -289,7 +289,7 @@ function hideTakeoTutorialCursor(): void {
   const cursor = document.getElementById('takeo-tutorial-cursor');
   if (cursor) cursor.classList.remove('active');
 }
-(window as any).hideTakeoTutorialCursor = hideTakeoTutorialCursor;
+window.hideTakeoTutorialCursor = hideTakeoTutorialCursor;
 
 if (dialogueBoxEl) {
   dialogueBoxEl.addEventListener('click', () => {
@@ -326,7 +326,7 @@ function showDialogueOnce(flagKey: string, lines: DialogueLine[] | DialogueLine,
   }
   showDialogue(lines, () => {
     storyFlags[flagKey] = true;
-    const saveFn = typeof window !== 'undefined' ? (window as any).saveGame : (globalThis as any).saveGame;
+    const saveFn = typeof window !== 'undefined' ? window.saveGame : (globalThis as unknown as Window).saveGame;
     if (typeof saveFn === 'function') saveFn(false);
     if (onComplete) onComplete();
   });
@@ -337,7 +337,7 @@ function showDialogueOnce(flagKey: string, lines: DialogueLine[] | DialogueLine,
  * 安全なラッパー (2026/08/17 追加、バグ対策)。
  */
 function scopedStoryTimeout(callback: () => void, delay: number): number {
-  const getGen = (): any => (typeof window !== 'undefined' ? (window as any).mazeSceneGeneration : (globalThis as any).mazeSceneGeneration);
+  const getGen = (): any => (typeof window !== 'undefined' ? window.mazeSceneGeneration : (globalThis as unknown as Window).mazeSceneGeneration);
   const scopedGeneration = typeof getGen() === 'number' ? getGen() : null;
   return setTimeout(() => {
     const nextGen = getGen();
@@ -1099,7 +1099,7 @@ function getTakeoFishGiftLines(affinity: number): DialogueLine[] {
 
 /** 配列からランダムに1つ選ぶ */
 function pickRandomStoryLine(arr: DialogueLine[]): DialogueLine {
-  return arr[Math.floor(Math.random() * arr.length)];
+  return arr[Math.floor(Math.random() * arr.length)]!;
 }
 
 /** タケオさんに話しかけたときの会話行を返す (初対面/進行度に応じて変わる) */
@@ -1109,10 +1109,10 @@ function getTakeoLines(): DialogueLine[] | DialogueLine {
   }
   if (!storyFlags.metTakeo) {
     storyFlags.metTakeo = true;
-    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (typeof window.saveGame === 'function') window.saveGame(false);
     return STORY.takeoFirstMeeting;
   }
-  const stagesList = (window as any).STAGES;
+  const stagesList = window.STAGES;
   const stage2Unlocked = typeof stagesList !== 'undefined' && !!stagesList.find((s: any) => s.no === 2 && s.unlocked);
   if (!stage2Unlocked) return pickRandomStoryLine(STORY.takeoHintsEarly);
 
@@ -1129,15 +1129,15 @@ function showTakeoIslandTutorial(): boolean {
   takeoIslandTutorialInProgress = true;
   const lockEl = document.getElementById('takeo-tutorial-lock');
   if (lockEl) lockEl.classList.add('active');
-  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+  if (typeof window.saveGame === 'function') window.saveGame(false);
   showDialogue(STORY.takeoIslandTutorial, () => {
     storyFlags.seenTakeoIslandTutorial = true;
     takeoIslandTutorialInProgress = false;
     if (lockEl) lockEl.classList.remove('active');
-    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (typeof window.saveGame === 'function') window.saveGame(false);
     // 2026/08/17 変更: 短い操作説明の後は、施設を実際に歩いて回る実習ツアーへつなげる
     // (旧: 港だけへの単発誘導 startIslandTutorialPractice)
-    if (typeof (window as any).startIslandTutorialTour === 'function') (window as any).startIslandTutorialTour();
+    if (typeof window.startIslandTutorialTour === 'function') window.startIslandTutorialTour();
   });
   return true;
 }
@@ -1149,9 +1149,9 @@ function showTakeoIslandTutorial(): boolean {
 function getStage2SweetPotatoLines(): DialogueLine[] | DialogueLine {
   if (!storyFlags.metSweetPotatoStage2) {
     storyFlags.metSweetPotatoStage2 = true;
-    if (typeof (window as any).consumables !== 'undefined') (window as any).consumables.potion++;
-    if (typeof (window as any).updateInventoryUI === 'function') (window as any).updateInventoryUI();
-    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    if (typeof window.consumables !== 'undefined') window.consumables.potion++;
+    if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
+    if (typeof window.saveGame === 'function') window.saveGame(false);
     return STORY.stage2MeetSweetPotato;
   }
   return pickRandomStoryLine(STORY.stage2SweetPotatoHints);
@@ -1175,7 +1175,7 @@ function getFusionShopExplainLines(): DialogueLine[] {
  * (2026/08/14 追加) コイン消費量(FUSION_COST_COINS)を実際の値に差し込んで返す。
  */
 function getFusionShopMerchantIntroLines(): DialogueLine[] {
-  const cost = (typeof (window as any).FUSION_COST_COINS !== 'undefined') ? (window as any).FUSION_COST_COINS : 80;
+  const cost = (typeof window.FUSION_COST_COINS !== 'undefined') ? window.FUSION_COST_COINS : 80;
   return STORY.fusionShopMerchantIntro.map((line: any) => {
     if (line.text === '__FUSION_COST_LINE__') {
       return { name: line.name, text: `コインを ${cost}枚もらうかわりに、かけあわせた2体は いなくなっちゃうから……そこだけ 注意してね！` };
@@ -1256,23 +1256,23 @@ function getVillageDialogueLines(stageNo: number): DialogueLine[] | null {
   return STAGE_VILLAGE_DIALOGUES[stageNo] || null;
 }
 
-(window as any).dialogueQueue = dialogueQueue;
-(window as any).dialogueOpen = dialogueOpen;
-(window as any).showDialogue = showDialogue;
-(window as any).advanceDialogue = advanceDialogue;
-(window as any).storyFlags = storyFlags;
-(window as any).showDialogueOnce = showDialogueOnce;
-(window as any).scopedStoryTimeout = scopedStoryTimeout;
-(window as any).STORY = STORY;
-(window as any).getTakeoFishGiftLines = getTakeoFishGiftLines;
-(window as any).pickRandomStoryLine = pickRandomStoryLine;
-(window as any).getTakeoLines = getTakeoLines;
-(window as any).showTakeoIslandTutorial = showTakeoIslandTutorial;
-(window as any).getStage2SweetPotatoLines = getStage2SweetPotatoLines;
-(window as any).getFusionShopExplainLines = getFusionShopExplainLines;
-(window as any).getFusionShopMerchantIntroLines = getFusionShopMerchantIntroLines;
-(window as any).getBossIntroLines = getBossIntroLines;
-(window as any).getBossVictoryLines = getBossVictoryLines;
-(window as any).STAGE_VILLAGE_DIALOGUES = STAGE_VILLAGE_DIALOGUES;
-(window as any).getVillageDialogueLines = getVillageDialogueLines;
+window.dialogueQueue = dialogueQueue;
+window.dialogueOpen = dialogueOpen;
+window.showDialogue = showDialogue;
+window.advanceDialogue = advanceDialogue;
+window.storyFlags = storyFlags;
+window.showDialogueOnce = showDialogueOnce;
+window.scopedStoryTimeout = scopedStoryTimeout;
+window.STORY = STORY;
+window.getTakeoFishGiftLines = getTakeoFishGiftLines;
+window.pickRandomStoryLine = pickRandomStoryLine;
+window.getTakeoLines = getTakeoLines;
+window.showTakeoIslandTutorial = showTakeoIslandTutorial;
+window.getStage2SweetPotatoLines = getStage2SweetPotatoLines;
+window.getFusionShopExplainLines = getFusionShopExplainLines;
+window.getFusionShopMerchantIntroLines = getFusionShopMerchantIntroLines;
+window.getBossIntroLines = getBossIntroLines;
+window.getBossVictoryLines = getBossVictoryLines;
+window.STAGE_VILLAGE_DIALOGUES = STAGE_VILLAGE_DIALOGUES;
+window.getVillageDialogueLines = getVillageDialogueLines;
 

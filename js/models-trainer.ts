@@ -21,13 +21,13 @@
  * @param {THREE.Group} targetGroup 位置・回転・スケールを保ったまま中身だけ入れ替えたいグループ
  * @param {object} fighter TRAINERフィギュア(equipsを参照する)
  */
-function rebuildTrainerVisual(targetGroup, fighter) {
+function rebuildTrainerVisual(targetGroup: any, fighter: any) {
   while (targetGroup.children.length) {
     const child = targetGroup.children.pop();
     targetGroup.remove(child);
-    child.traverse(o => {
+    child.traverse((o: any) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     });
   }
   const fresh = buildTrainerModel({ clothed: !!(fighter && fighter.equips && fighter.equips['服']) });
@@ -42,7 +42,7 @@ function rebuildTrainerVisual(targetGroup, fighter) {
  * @param {{ clothed?: boolean }} [opts] clothed=false で「服(スキン)」未装備の裸(上半身裸)状態にする
  *        (2026/08/06 追加: プレイヤーは服スロットが空のときは裸で表示する)
  */
-function buildTrainerModel(opts) {
+function buildTrainerModel(opts?: { clothed?: boolean }) {
   const clothed   = !opts || opts.clothed !== false;
   const g      = new THREE.Group();
   const skin      = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: true, roughness: 0.75 });
@@ -735,9 +735,9 @@ function buildSquidMerchantNPC() {
   // 残りの触腕はネオンカラーを交互にして、さらに奇抜さを強調
   const tentacleColors = [skinDk, bellyMat, skinDk, spotMat];
   [[-0.3, 0.06], [0.3, 0.06], [-0.08, -0.15], [0.08, -0.15]].forEach(([x, z], i) => {
-    const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.42, 6), tentacleColors[i]);
-    tentacle.position.set(x, 0.32, z);
-    tentacle.rotation.z = x * 0.4;
+    const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.42, 6), tentacleColors[i]!);
+    tentacle.position.set(x!, 0.32, z!);
+    tentacle.rotation.z = x! * 0.4;
     g.add(tentacle);
   });
 
@@ -798,7 +798,7 @@ function buildFusionMerchantNPC() {
   g.add(apronMesh);
   [[-0.16, 0.42, 0.24], [0.14, 0.36, 0.25], [0.0, 0.22, 0.27], [-0.1, 0.14, 0.25]].forEach(([x, y, z]) => {
     const dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 10), dotMat);
-    dot.position.set(x, y, z);
+    dot.position.set(x!, y!, z!);
     g.add(dot);
   });
 
@@ -806,9 +806,9 @@ function buildFusionMerchantNPC() {
   [[0.4, 0xff6f6f], [1.6, 0xffd35a], [2.8, 0x7fd0ff], [4.0, 0xa66fff], [5.2, 0x6fff9a]].forEach(([angle, hex]) => {
     const bit = new THREE.Mesh(
       new THREE.SphereGeometry(0.045, 8, 8),
-      new THREE.MeshStandardMaterial({ color: hex, flatShading: true, emissive: hex, emissiveIntensity: 0.25 })
+      new THREE.MeshStandardMaterial({ color: hex!, flatShading: true, emissive: hex!, emissiveIntensity: 0.25 })
     );
-    bit.position.set(Math.cos(angle) * 0.32, 0.6, Math.sin(angle) * 0.32);
+    bit.position.set(Math.cos(angle!) * 0.32, 0.6, Math.sin(angle!) * 0.32);
     g.add(bit);
   });
 
@@ -908,7 +908,7 @@ function buildFusionMerchantNPC() {
  * @param {number} dt - デルタ秒
  * @param {boolean} moving - 移動中かどうか
  */
-function updateWalkAnimation(group, dt, moving) {
+function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   if (!group || !group.userData.legL) return;
   const u = group.userData;
   if (moving) {

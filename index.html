@@ -848,7 +848,8 @@
      4. maze-generate.js  … 迷路: 生成アルゴリズム・壁・宝箱・回復地点・敵スポーン │ 旧 maze.js
      4. maze-stage1.js〜5.js … ステージ1〜5個別レイアウト                        ┘ (2026/08/03 分割)
      5. party.js          … パーティ管理・追従
-     6. island.ts         … 島シーン・ガチャ・通貨 (scene は main.js より先に必要なためDOMは参照するが、sceneはmain.jsで初期化後に使用)
+     6. island-scene.ts / island-fishing.ts / island-stage.ts / island-shop.ts /
+        island-fusion.ts / island-dex.ts / island-corridor.ts … 島の各機能
      7. save.ts           … セーブ/ロード (localStorage)
      8. battle-scene.ts   … バトル: 3Dシーン初期化・敵配置・基本エフェクト        ┐
      8. battle-camera.ts  … バトル: カメラワーク                                  │
@@ -906,7 +907,13 @@
 <script src="js/party.ts"></script>
 <script src="js/freshness.ts"></script>
 <script src="js/stomach.ts"></script>
-<script src="js/island.ts"></script>
+<script src="js/island-scene.ts"></script>
+<script src="js/island-fishing.ts"></script>
+<script src="js/island-stage.ts"></script>
+<script src="js/island-shop.ts"></script>
+<script src="js/island-fusion.ts"></script>
+<script src="js/island-dex.ts"></script>
+<script src="js/island-corridor.ts"></script>
 <script src="js/save.ts"></script>
 <script src="js/battle-scene.ts"></script>
 <script src="js/battle-camera.ts"></script>

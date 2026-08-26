@@ -21,7 +21,7 @@ if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) {
 /* ---------------------------------------------------------
    メインシーン (フィールド)
 --------------------------------------------------------- */
-const container = document.getElementById('canvas-container');
+const container = document.getElementById('canvas-container')!;
 const scene     = new THREE.Scene();
 scene.background = new THREE.Color(0x8fd0e8);
 scene.fog        = new THREE.Fog(0x8fd0e8, 30, 70);
@@ -108,7 +108,7 @@ let playerAngle = 0;
 /* ---------------------------------------------------------
    キー入力
 --------------------------------------------------------- */
-const keys = {};
+const keys: Record<string, boolean> = {};
 window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;  });
 window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
 
@@ -120,18 +120,20 @@ window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
    このkeysオブジェクトしか見ていないので、一切変更しなくて済む。
 --------------------------------------------------------- */
 (function setupVirtualJoystick() {
-  const base  = document.getElementById('joystick-base');
-  const stick = document.getElementById('joystick-stick');
-  if (!base || !stick) return;
+  const baseEl  = document.getElementById('joystick-base');
+  const stickEl = document.getElementById('joystick-stick');
+  if (!baseEl || !stickEl) return;
+  const base: HTMLElement = baseEl;
+  const stick: HTMLElement = stickEl;
 
   const DIRS = ['w', 'a', 's', 'd'];
   const MAX_RADIUS  = 42;  // ベース半分弱までスティックが動ける範囲(px)
   const DEAD_ZONE   = 10;  // これより中心に近い間はどの方向にも倒していない扱い
-  let activeTouchId = null;
+  let activeTouchId: number | null = null;
 
   function clearDirs() { DIRS.forEach(k => { keys[k] = false; }); }
 
-  function applyVector(dx, dy) {
+  function applyVector(dx: number, dy: number) {
     const dist = Math.hypot(dx, dy);
     if (dist < DEAD_ZONE) { clearDirs(); return; }
     // 8方向に量子化: 角度からw/a/s/dの組み合わせ(斜めは2つ同時にtrue)を決める
@@ -147,11 +149,12 @@ window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
       ['w'],           // 6:  上
       ['w', 'd'],      // 7:  右上
     ][dir8];
+    if (!map) return;
     clearDirs();
     map.forEach(k => { keys[k] = true; });
   }
 
-  function moveStick(clientX, clientY) {
+  function moveStick(clientX: number, clientY: number) {
     const rect = base.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top  + rect.height / 2;
@@ -173,6 +176,7 @@ window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
   base.addEventListener('touchstart', (e) => {
     e.preventDefault();
     const t = e.changedTouches[0];
+    if (!t) return;
     activeTouchId = t.identifier;
     base.classList.add('active');
     moveStick(t.clientX, t.clientY);
@@ -185,7 +189,7 @@ window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
     }
   }, { passive: false });
 
-  const endTouch = (e) => {
+  const endTouch = (e: TouchEvent) => {
     for (const t of e.changedTouches) {
       if (t.identifier === activeTouchId) resetStick();
     }
@@ -203,8 +207,9 @@ window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
 /* スマホ向け「はなす」ボタン: タッチ/マウスどちらでもkeys['z']を操作する */
 document.querySelectorAll('.action-btn').forEach(btn => {
   const key = (btn as HTMLElement).dataset.key;
-  const press   = (e) => { e.preventDefault(); keys[key] = true; };
-  const release = (e) => { e.preventDefault(); keys[key] = false; };
+  if (!key) return;
+  const press   = (e: Event) => { e.preventDefault(); keys[key] = true; };
+  const release = (e: Event) => { e.preventDefault(); keys[key] = false; };
   btn.addEventListener('touchstart', press,   { passive: false });
   btn.addEventListener('touchend',   release, { passive: false });
   btn.addEventListener('touchcancel', release, { passive: false });
@@ -280,7 +285,7 @@ function updateCamera() {
 /* ---------------------------------------------------------
    丸型障害物との衝突判定 (現状は装飾岩のみ使用)
 --------------------------------------------------------- */
-function checkCollision(x, z, radius) {
+function checkCollision(x: number, z: number, radius: number) {
   for (const o of obstacles) {
     if (Math.hypot(x - o.x, z - o.z) < radius + o.r) return true;
   }
@@ -293,7 +298,7 @@ function checkCollision(x, z, radius) {
    開いている間はプレイヤー移動・敵AI・彷徨/追跡などフィールドの時間を止める。
 --------------------------------------------------------- */
 function isFieldMenuOpen() {
-  const flexOpen = (id) => document.getElementById(id)?.style.display === 'flex';
+  const flexOpen = (id: string) => document.getElementById(id)?.style.display === 'flex';
   return (
     flexOpen('party-modal') ||
     flexOpen('dex-modal') ||
@@ -606,7 +611,7 @@ const encounterFlashEl   = document.getElementById('encounter-flash');
 const encounterExclaimEl = document.getElementById('encounter-exclaim');
 let encounterLocked = false; // エンカウント連発防止フラグ
 
-function triggerEncounter(e) {
+function triggerEncounter(e: any) {
   if (encounterLocked) return;
   encounterLocked = true;
 
@@ -657,7 +662,7 @@ function triggerEncounter(e) {
    色分け: プレイヤーより高Lv=赤文字、低Lv=青文字、同Lv=無色
 --------------------------------------------------------- */
 const mapEnemyLabelsEl = document.getElementById('map-enemy-labels');
-const mapEnemyLabelPool = []; // 使い回し用のDOM要素プール
+const mapEnemyLabelPool: HTMLElement[] = []; // 使い回し用のDOM要素プール
 
 /**
  * 汎用の画面フラッシュ(2026/08/15追加・仕様会議⑩)
@@ -731,7 +736,7 @@ function updateEnemyLevelLabels() {
   }
   // 余ったプール要素は非表示に
   for (let i = shown; i < mapEnemyLabelPool.length; i++) {
-    mapEnemyLabelPool[i].style.display = 'none';
+    mapEnemyLabelPool[i]!.style.display = 'none';
   }
 }
 
@@ -740,7 +745,7 @@ function updateEnemyLevelLabels() {
  * 戦闘終了直後にすぐ同じ敵とまたエンカウントしてしまう問題への対応。
  * 追跡状態もリセットするので、しばらくは追ってこない。
  */
-function pushEnemyAway(enemy) {
+function pushEnemyAway(enemy: any) {
   if (!enemy || !enemy.mesh) return;
   const dx  = enemy.mesh.position.x - player.position.x;
   const dz  = enemy.mesh.position.z - player.position.z;
@@ -841,12 +846,12 @@ if (btnGateNo) {
    選べるようにして誤操作を防ぐ。
 --------------------------------------------------------- */
 let chestConfirmOpen = false;
-let pendingChest = null;
+let pendingChest: any = null;
 const chestConfirmPanel = document.getElementById('chest-confirm-panel');
 const btnChestYes = document.getElementById('btn-chest-yes');
 const btnChestNo  = document.getElementById('btn-chest-no');
 
-function showChestConfirm(chest) {
+function showChestConfirm(chest: any) {
   pendingChest = chest;
   chest.promptOpen = true;
   chestConfirmOpen = true;
@@ -881,12 +886,12 @@ if (btnChestNo) {
    「回復しますか？」を選べるようにする。
 --------------------------------------------------------- */
 let healSpotConfirmOpen = false;
-let pendingHealSpot = null;
+let pendingHealSpot: any = null;
 const healSpotConfirmPanel = document.getElementById('heal-spot-confirm-panel');
 const btnHealSpotYes = document.getElementById('btn-heal-spot-yes');
 const btnHealSpotNo  = document.getElementById('btn-heal-spot-no');
 
-function showHealSpotConfirm(spot) {
+function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
   spot.promptOpen = true;
   healSpotConfirmOpen = true;
@@ -976,7 +981,7 @@ function closeTitleScreen() {
 
 if (btnTitleNew) {
   btnTitleNew.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined') SFX.menu();
+    if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
     const proceed = (!btnTitleContinue || btnTitleContinue.disabled)
       ? true
       : confirm('セーブデータを けして、はじめから あそびますか？');
@@ -1001,7 +1006,7 @@ if (btnTitleNew) {
 if (btnTitleContinue) {
   btnTitleContinue.addEventListener('click', () => {
     if (btnTitleContinue.disabled) return;
-    if (typeof SFX !== 'undefined') SFX.menu();
+    if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
     if (typeof loadGame === 'function') loadGame(false);
     closeTitleScreen();
     if (typeof openIslandOverlay === 'function') openIslandOverlay();

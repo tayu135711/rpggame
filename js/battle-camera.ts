@@ -13,8 +13,8 @@
 --------------------------------------------------------- */
 const BATTLE_CAM_IDLE_POS    = new THREE.Vector3(0, 1.75, 0.6);
 const BATTLE_CAM_IDLE_LOOK   = new THREE.Vector3(0, 1.05, -1.6);
-const BATTLE_CAM_ACTION_POS  = (window as any).battleCameraBase ? (window as any).battleCameraBase.clone() : new THREE.Vector3(0, 2.5, 4.6);
-const BATTLE_CAM_ACTION_LOOK = (window as any).battleCameraLookAt ? (window as any).battleCameraLookAt.clone() : new THREE.Vector3(0, 1.0, -1.2);
+const BATTLE_CAM_ACTION_POS  = window.battleCameraBase ? window.battleCameraBase.clone() : new THREE.Vector3(0, 2.5, 4.6);
+const BATTLE_CAM_ACTION_LOOK = window.battleCameraLookAt ? window.battleCameraLookAt.clone() : new THREE.Vector3(0, 1.0, -1.2);
 // 追加: 技ごとに異なる行動用カメラポジション（wide/close/medium）
 const BATTLE_CAM_ACTION_POS_WIDE  = BATTLE_CAM_ACTION_POS.clone().add(new THREE.Vector3(0, 0, 2.4));
 const BATTLE_CAM_ACTION_LOOK_WIDE = BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.2));
@@ -40,7 +40,7 @@ function updateSkillFocusCameraTarget(): void {
  * とくぎ発動の瞬間、キャラ単独クローズアップへ「スナップカット」する。
  */
 function snapCameraToSkillFocus(fighter: any): void {
-  const findModelFn = (window as any).findModelFor;
+  const findModelFn = window.findModelFor;
   const model = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
   if (!model) return;
   skillFocusCasterModel = model;
@@ -69,7 +69,7 @@ const SIZE_PULLBACK_PER_HEIGHT     = 1.0; // 基準よりどれだけ高いか�
 
 function computeSizePullbackFromEnemyBounds(): number {
   let maxHeight = NORMAL_ENEMY_HEIGHT_BASELINE;
-  const enemyModels: any[] = (window as any).enemyBattleModels || [];
+  const enemyModels: any[] = window.enemyBattleModels || [];
   enemyModels.forEach((m: any) => {
     if (!m) return;
     const box = new THREE.Box3().setFromObject(m);
@@ -81,18 +81,21 @@ function computeSizePullbackFromEnemyBounds(): number {
 }
 
 function updateActionCameraForEnemyScale(sizePullback: number = 0): void {
-  const basePos = (window as any).battleCameraBase || new THREE.Vector3(0, 2.5, 4.6);
-  const baseLook = (window as any).battleCameraLookAt || new THREE.Vector3(0, 1.0, -1.2);
+  const basePos = window.battleCameraBase || new THREE.Vector3(0, 2.5, 4.6);
+  const baseLook = window.battleCameraLookAt || new THREE.Vector3(0, 1.0, -1.2);
   BATTLE_CAM_ACTION_POS.copy(basePos).add(new THREE.Vector3(0, sizePullback * 0.85, sizePullback));
   BATTLE_CAM_ACTION_LOOK.copy(baseLook).add(new THREE.Vector3(0, sizePullback * 0.15, -sizePullback * 0.3));
   BATTLE_CAM_ACTION_POS_WIDE.copy(basePos).add(new THREE.Vector3(0, sizePullback * 0.85, 2.4 + sizePullback));
   BATTLE_CAM_ACTION_LOOK_WIDE.copy(baseLook).add(new THREE.Vector3(0, sizePullback * 0.15, 0.2 - sizePullback * 0.3));
 }
 
-function updateIdleCameraForEnemyCount(enemyCount: number, allyCount: number | null = null, sizePullback: number = 0): void {
-  if (allyCount === null) {
-    const getFightersFn = (window as any).getAllFighters;
+function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number | null = null, sizePullback: number = 0): void {
+  let allyCount: number;
+  if (allyCountArg === null) {
+    const getFightersFn = window.getAllFighters;
     allyCount = typeof getFightersFn === 'function' ? getFightersFn().length : 1;
+  } else {
+    allyCount = allyCountArg;
   }
 
   const totalSpread = Math.max(enemyCount, allyCount);
@@ -123,7 +126,7 @@ function setBattleCameraMode(mode: string): void {
 function showAllyModel(fighter: any, show: boolean = true): void {
   resetAllAllyPoses();
   if (!show || !fighter) return;
-  const findModelFn = (window as any).findModelFor;
+  const findModelFn = window.findModelFor;
   const m = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
   if (!m) return;
   const base = m.userData.baseScale || 0.6;
@@ -138,7 +141,7 @@ function showAllyModel(fighter: any, show: boolean = true): void {
  */
 function highlightAllyModelsForAllOut(fighters: any[]): void {
   resetAllAllyPoses();
-  const findModelFn = (window as any).findModelFor;
+  const findModelFn = window.findModelFor;
   fighters.forEach(f => {
     const m = typeof findModelFn === 'function' ? findModelFn(f) : null;
     if (!m) return;
@@ -152,7 +155,7 @@ function highlightAllyModelsForAllOut(fighters: any[]): void {
 
 /** 全員を待機ポーズ(等身大・定位置)に戻す。 */
 function resetAllAllyPoses(): void {
-  const allyList: any[] = (window as any).allyModels || [];
+  const allyList: any[] = window.allyModels || [];
   allyList.forEach((m: any) => {
     if (!m) return;
     const s = m.userData.baseScale || 0.6;
@@ -206,7 +209,7 @@ function updateCameraShake(): void {
   battleCameraCurrentLook.lerp(targetLook, 0.09);
 
   const now = performance.now();
-  const cam = (window as any).battleCamera;
+  const cam = window.battleCamera;
   if (cam) {
     if (now < camShakeUntil) {
       const t   = (camShakeUntil - now) / CAM_SHAKE_DURATION;
@@ -236,27 +239,27 @@ function triggerBattleFlash(color: string = '#ffffff', peak: number = 0.45): voi
   });
 }
 
-(window as any).BATTLE_CAM_IDLE_POS = BATTLE_CAM_IDLE_POS;
-(window as any).BATTLE_CAM_IDLE_LOOK = BATTLE_CAM_IDLE_LOOK;
-(window as any).BATTLE_CAM_ACTION_POS = BATTLE_CAM_ACTION_POS;
-(window as any).BATTLE_CAM_ACTION_LOOK = BATTLE_CAM_ACTION_LOOK;
-(window as any).battleActionVariant = battleActionVariant;
-(window as any).battleCameraActionLocked = battleCameraActionLocked;
-(window as any).battleCameraMode = battleCameraMode;
-(window as any).battleCameraCurrentPos = battleCameraCurrentPos;
-(window as any).battleCameraCurrentLook = battleCameraCurrentLook;
-(window as any).snapCameraToSkillFocus = snapCameraToSkillFocus;
-(window as any).variantForMotion = variantForMotion;
-(window as any).computeSizePullbackFromEnemyBounds = computeSizePullbackFromEnemyBounds;
-(window as any).updateActionCameraForEnemyScale = updateActionCameraForEnemyScale;
-(window as any).updateIdleCameraForEnemyCount = updateIdleCameraForEnemyCount;
-(window as any).setBattleCameraMode = setBattleCameraMode;
-(window as any).showAllyModel = showAllyModel;
-(window as any).highlightAllyModelsForAllOut = highlightAllyModelsForAllOut;
-(window as any).resetAllAllyPoses = resetAllAllyPoses;
-(window as any).hideAllAllyModels = hideAllAllyModels;
-(window as any).triggerCameraShake = triggerCameraShake;
-(window as any).updateCameraShake = updateCameraShake;
-(window as any).triggerBattleFlash = triggerBattleFlash;
+window.BATTLE_CAM_IDLE_POS = BATTLE_CAM_IDLE_POS;
+window.BATTLE_CAM_IDLE_LOOK = BATTLE_CAM_IDLE_LOOK;
+window.BATTLE_CAM_ACTION_POS = BATTLE_CAM_ACTION_POS;
+window.BATTLE_CAM_ACTION_LOOK = BATTLE_CAM_ACTION_LOOK;
+window.battleActionVariant = battleActionVariant;
+window.battleCameraActionLocked = battleCameraActionLocked;
+window.battleCameraMode = battleCameraMode;
+window.battleCameraCurrentPos = battleCameraCurrentPos;
+window.battleCameraCurrentLook = battleCameraCurrentLook;
+window.snapCameraToSkillFocus = snapCameraToSkillFocus;
+window.variantForMotion = variantForMotion;
+window.computeSizePullbackFromEnemyBounds = computeSizePullbackFromEnemyBounds;
+window.updateActionCameraForEnemyScale = updateActionCameraForEnemyScale;
+window.updateIdleCameraForEnemyCount = updateIdleCameraForEnemyCount;
+window.setBattleCameraMode = setBattleCameraMode;
+window.showAllyModel = showAllyModel;
+window.highlightAllyModelsForAllOut = highlightAllyModelsForAllOut;
+window.resetAllAllyPoses = resetAllAllyPoses;
+window.hideAllAllyModels = hideAllAllyModels;
+window.triggerCameraShake = triggerCameraShake;
+window.updateCameraShake = updateCameraShake;
+window.triggerBattleFlash = triggerBattleFlash;
 
 

@@ -216,7 +216,7 @@ const DISCOUNT_STICKER_CHANCE = 0.08; // 雑魚敵の8%につく(ボスにはつ
 function rollRarity(): Rarity {
   let r = Math.random() * RARITY_TOTAL;
   for (let i = 0; i < RARITY_WEIGHTS.length; i++) {
-    r -= RARITY_WEIGHTS[i];
+    r -= RARITY_WEIGHTS[i] ?? 0;
     if (r <= 0) return (i + 1) as Rarity;
   }
   return 1;
@@ -232,7 +232,7 @@ function rollRarityWithFloor(minRarity: Rarity): Rarity {
   const total   = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
   for (let i = 0; i < weights.length; i++) {
-    r -= weights[i];
+    r -= weights[i] ?? 0;
     if (r <= 0) return (minRarity + i) as Rarity;
   }
   return minRarity;
@@ -250,7 +250,7 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
   const total   = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
   for (let i = 0; i < weights.length; i++) {
-    r -= weights[i];
+    r -= weights[i] ?? 0;
     if (r <= 0) return (i + 1) as Rarity;
   }
   return maxRarity;
@@ -477,7 +477,7 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
    装備システム (仕様書7-1,7-3確定)
    頭・服・足の3部位、レア度は星1〜5
 ========================================================= */
-const EQUIP_PARTS = ['頭', '服', '足'];
+const EQUIP_PARTS: EquipPartKey[] = ['頭', '服', '足'];
 
 /**
  * 宝箱から装備がドロップする確率 (2026/07/24 追加)
@@ -715,7 +715,7 @@ const BGM_PATHS: Record<string, string> = {
  * @returns {string}
  */
 function getStageBgm(stageNo: number): string {
-  return BGM_PATHS[`stage${stageNo}`] || BGM_PATHS.stage1;
+  return BGM_PATHS[`stage${stageNo}`] ?? BGM_PATHS.stage1 ?? '';
 }
 
 /**
@@ -724,7 +724,7 @@ function getStageBgm(stageNo: number): string {
  * @returns {string}
  */
 function getBossBgm(stageNo: number): string {
-  return BGM_PATHS[`boss${stageNo}`] || BGM_PATHS.boss1;
+  return BGM_PATHS[`boss${stageNo}`] ?? BGM_PATHS.boss1 ?? '';
 }
 
 /**
@@ -886,9 +886,9 @@ function getStageLevelInfo(stageNo: number): { recommended: number; minLv: numbe
  */
 function getStageIconMonsterType(stageNo: number): EnemyTypeLike | null {
   if (typeof ENEMY_TYPES === 'undefined') return null;
-  let idx: number | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : null;
+  let idx: number | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] ?? null : null;
   if (idx == null && stageNo === 11) idx = 40; // おにぎりロード。spawnBoss(x,z,40)呼び出しと同じ値
-  return (idx != null && ENEMY_TYPES[idx]) ? ENEMY_TYPES[idx] : null;
+  return idx != null ? ENEMY_TYPES[idx] ?? null : null;
 }
 
 /**
@@ -1066,7 +1066,7 @@ const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
-    if (STAGE_MOB_TYPE_IDX[Number(stageNo)].includes(enemyTypeIdx)) return Number(stageNo);
+    if ((STAGE_MOB_TYPE_IDX[Number(stageNo)] ?? []).includes(enemyTypeIdx)) return Number(stageNo);
   }
   for (const stageNo of Object.keys(STAGE_BOSS_TYPE_IDX)) {
     if (STAGE_BOSS_TYPE_IDX[Number(stageNo)] === enemyTypeIdx) return Number(stageNo);

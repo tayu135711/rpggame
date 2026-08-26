@@ -286,7 +286,7 @@ function buildYawningBaguetteGeneralEvolved(opts: { ally?: boolean } = {}) {
    小道具を追加。当たり判定なしの純粋な見た目オブジェクト
    (装飾岩/装飾木/岩礁と同じ「非衝突の飾り」という扱い)
 --------------------------------------------------------- */
-function buildBreadBasketDecor(x, z) {
+function buildBreadBasketDecor(x: number, z: number) {
   const g = new THREE.Group();
   const basketMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, roughness: 0.9 });
   const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.28, 10), basketMat);
@@ -320,12 +320,12 @@ function buildBreadBasketDecor(x, z) {
 }
 
 /** 積まれた小麦粉の袋(かごとは別配置で使う、地面に置いた雰囲気を出す) */
-function buildFlourSackDecor(x, z) {
+function buildFlourSackDecor(x: number, z: number) {
   const g = new THREE.Group();
   const sackMat = new THREE.MeshStandardMaterial({ color: 0xf0e4c8, flatShading: true, roughness: 0.95 });
   const sizes = [0.34, 0.28];
   let y = 0;
-  sizes.forEach((s, i) => {
+  sizes.forEach(s => {
     const sack = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), sackMat);
     sack.scale.set(1, 0.7, 1);
     y += s * 0.6;
@@ -337,7 +337,7 @@ function buildFlourSackDecor(x, z) {
   // 袋の口を結んだ紐
   const ropeMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true });
   const rope = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.02, 6, 10), ropeMat);
-  rope.position.y = y - sizes[sizes.length - 1] * 0.3;
+  rope.position.y = y! - sizes[sizes.length - 1]! * 0.3;
   rope.rotation.x = Math.PI / 2;
   g.add(rope);
   g.position.set(x, 0, z);

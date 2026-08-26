@@ -11,6 +11,10 @@ declare global {
   type LegacyAny = any;
   type LegacyFn = (...args: any[]) => any;
 
+  interface HTMLElement {
+    _lootRevealBound?: boolean;
+  }
+
   interface Window {
     [key: string]: any;
   }
@@ -29,7 +33,7 @@ declare global {
   // stamina / lastStaminaTick / fishCount / fishFoodCount / baitCount /
   // fishingRodTier / dailyQuizCount / dailyQuizResetAt / updateCurrencyUI /
   // updateFishUI / updateStaminaUI / regenStamina / consumeStamina /
-  // renderPartyRoster / renderBoxRoster / updateInventoryUI は island.ts で
+  // renderPartyRoster / renderBoxRoster / updateInventoryUI は island-*.ts で
   // 実型定義済みのため削除。
 
   // Scene and battle state.
@@ -49,7 +53,7 @@ declare global {
   // config.ts・audio.ts・freshness.ts で実型定義済み(下記NOTE参照)。
   // getStomachDepletedHelpMessage / requestEatFish / requestEatFromBox / updateMealCountBadge
   // は stomach.ts で実型定義済み(下記NOTEも参照)。
-  // regenStamina / consumeStamina は island.ts で実型定義済みのため削除。
+  // regenStamina / consumeStamina は island-*.ts で実型定義済みのため削除。
 
   // Shared configuration and data tables.
   // NOTE (2026/08/24): config.ts / audio.ts / freshness.ts の項目
@@ -94,7 +98,7 @@ declare global {
   // NOTE (2026/08/25): triggerScreenFlashGlobal は main.ts で実型定義済みのため削除。
   // updateMealCountBadge は stomach.ts で実型定義済み。
   // updateInventoryUI / updateCurrencyUI / updateFishUI / updateStaminaUI /
-  // renderPartyRoster / renderBoxRoster は island.ts で実型定義済みのため削除。
+  // renderPartyRoster / renderBoxRoster は island-*.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): buildIslandFountain / buildShopBuilding / buildHouseBuilding /
   // buildDiamondShopBuilding / buildLamppost / buildBench / buildPortDock / buildFishingDock は
   // models-scenery.ts で実型定義済みのため削除。
@@ -110,7 +114,7 @@ declare global {
   // save.ts で参照するグローバル変数 (2026/08/24 フェーズ2 save.ts 型付けに伴い追加)
   var stageProofs: number;
   // storyItems は maze-render.ts で実型定義済み。
-  // lastStaminaTick は island.ts で実型定義済みのため削除。
+  // lastStaminaTick は island-*.ts で実型定義済みのため削除。
   var OFFLINE_DECAY_CAP_MS: number;
   // exStageState: EX_STAGESのmap結果。EX_STAGES自体は config.ts で定義済み。
   var exStageState: { unlocked: boolean; cleared: boolean }[];
@@ -121,7 +125,7 @@ declare global {
   // NOTE: isFreshnessTarget は freshness.ts で実型定義済みのため削除。
   // NOTE: updateMealCountBadge / dailyEatCount / dailyEatWindowStart / pendingFoodPoisons は
   //        stomach.ts で実型定義済みのため削除。
-  // dailyQuizCount / dailyQuizResetAt は island.ts で実型定義済みのため削除。
+  // dailyQuizCount / dailyQuizResetAt は island-*.ts で実型定義済みのため削除。
 
   // NOTE (2026/08/25): keys / triggerFieldRumble / resetFieldAtmosphere は main.ts で実型定義済みのため削除。
   // story.ts (dialogueOpen は story.ts で実型定義済み)
@@ -130,7 +134,7 @@ declare global {
   // maze-stage10.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): gateConfirmOpen / chestConfirmOpen / healSpotConfirmOpen は
   // main.ts で実型定義済みのため削除。
-  // island.ts が window.openEquipManager として定義する自ファイル内グローバル。
+  // island-*.ts が window.openEquipManager として定義する自ファイル内グローバル。
   // 他ファイルの onclick="" 文字列から参照されるため、bare identifier での
   // 呼び出しに備えてここでも宣言しておく。
   var openEquipManager: LegacyFn;

@@ -18,7 +18,7 @@ let audioMuted: boolean = false;
 
 function ensureAudioCtx(): AudioContext | null {
   if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     audioCtx = new Ctx();
   }
@@ -144,13 +144,16 @@ function getBgmEl(): HTMLAudioElement | null {
 function playBgm(src?: string, loop: boolean = true): void {
   const el = getBgmEl();
   if (!el) return;
-  if (src && el.getAttribute('data-src') !== src) {
+  const sourceChanged = !!src && el.getAttribute('data-src') !== src;
+  if (sourceChanged) {
     el.src = src;
     el.setAttribute('data-src', src);
   }
   el.loop = loop;
   el.volume = audioMuted ? 0 : bgmVolume;
-  el.currentTime = 0;
+  // 引数なしは現在の曲の再開なので、再生位置を先頭へ戻さない。
+  // 新しい曲、または同じ曲を明示指定した場合は従来どおり先頭から再生する。
+  if (src) el.currentTime = 0;
   el.play().catch(() => { /* ユーザー操作前は再生をブロックされることがあるので無視 */ });
 }
 
@@ -172,6 +175,6 @@ if (btnMuteToggle) {
   btnMuteToggle.addEventListener('click', () => {
     setAudioMuted(!audioMuted);
     btnMuteToggle.textContent = audioMuted ? '🔇' : '🔊';
-    if (!audioMuted) SFX.cursor();
+  if (!audioMuted && typeof SFX.cursor === 'function') SFX.cursor();
   });
 }

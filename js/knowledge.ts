@@ -314,7 +314,7 @@ function getKnowledgeEntries(filters: KnowledgeFilter = {}): KnowledgeEntry[] {
 function pickKnowledgeEntry(filters: KnowledgeFilter = {}): KnowledgeEntry | null {
   const entries = getKnowledgeEntries(filters);
   if (!entries.length) return null;
-  return entries[Math.floor(Math.random() * entries.length)];
+  return entries[Math.floor(Math.random() * entries.length)] ?? null;
 }
 
 function getMonsterKnowledgeEntries(monsterName: string): KnowledgeEntry[] {
@@ -326,6 +326,7 @@ function getMonsterKnowledgeLine(monsterName: string, mode: 'capture' | 'dex' = 
   const entries = getMonsterKnowledgeEntries(monsterName);
   if (!entries.length) return null;
   const preferred = entries.find((entry) => entry.usageIdeas.includes(mode === 'capture' ? '捕獲時のセリフ' : '図鑑説明')) || entries[0];
+  if (!preferred) return '';
   if (!preferred) return null;
   return `豆知識: ${preferred.title}。${preferred.content}`;
 }
@@ -355,12 +356,12 @@ function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQu
     : pool;
   if (filteredPool.length < 4) return null;
 
-  const correct = filteredPool[Math.floor(Math.random() * filteredPool.length)];
+  const correct = filteredPool[Math.floor(Math.random() * filteredPool.length)]!;
   const otherTargets = [...new Set(filteredPool.filter(e => e.target !== correct.target).map(e => e.target))];
   // シャッフルして先頭3つをまちがい選択肢にする
   for (let i = otherTargets.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [otherTargets[i], otherTargets[j]] = [otherTargets[j], otherTargets[i]];
+    [otherTargets[i], otherTargets[j]] = [otherTargets[j]!, otherTargets[i]!];
   }
   const distractors = otherTargets.slice(0, 3);
   if (distractors.length < 3) return null; // 候補が足りない場合はクイズなし(呼び出し側でフォールバック)
@@ -368,7 +369,7 @@ function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQu
   const options = [correct.target, ...distractors];
   for (let i = options.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [options[i], options[j]] = [options[j], options[i]];
+    [options[i], options[j]] = [options[j]!, options[i]!];
   }
 
   return {
@@ -379,11 +380,11 @@ function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQu
   };
 }
 
-(window as any).KNOWLEDGE_BANK = KNOWLEDGE_BANK;
-(window as any).getKnowledgeEntries = getKnowledgeEntries;
-(window as any).pickKnowledgeEntry = pickKnowledgeEntry;
-(window as any).getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
-(window as any).getMonsterKnowledgeLine = getMonsterKnowledgeLine;
-(window as any).getLoadingTip = getLoadingTip;
-(window as any).getFoodSafetyKnowledgeEntries = getFoodSafetyKnowledgeEntries;
-(window as any).getRandomQuizQuestion = getRandomQuizQuestion;
+window.KNOWLEDGE_BANK = KNOWLEDGE_BANK;
+window.getKnowledgeEntries = getKnowledgeEntries;
+window.pickKnowledgeEntry = pickKnowledgeEntry;
+window.getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
+window.getMonsterKnowledgeLine = getMonsterKnowledgeLine;
+window.getLoadingTip = getLoadingTip;
+window.getFoodSafetyKnowledgeEntries = getFoodSafetyKnowledgeEntries;
+window.getRandomQuizQuestion = getRandomQuizQuestion;

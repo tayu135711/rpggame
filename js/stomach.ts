@@ -109,7 +109,7 @@ window.updateMealCountBadge = updateMealCountBadge;
 updateMealCountBadge();
 
 function requestEatFromBox(index: number): void {
-  const fighter: Fighter = box[index];
+  const fighter: Fighter = box[index]!;
   if (!fighter) return;
 
   // スイートポテトは食料ではなく、物語上の仲間キャラクター。ボックスに
@@ -184,7 +184,7 @@ function requestEatFish(): void {
 window.requestEatFish = requestEatFish;
 
 function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: boolean): void {
-  const fighter: Fighter = box[index];
+  const fighter: Fighter = box[index]!;
   if (!fighter) return;
   eatConfirmOpen  = true;
   eatConfirmIndex = index;
@@ -231,7 +231,7 @@ if (btnEatYes) {
 }
 if (btnEatNo) {
   btnEatNo.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined') SFX.cancel();
+    if (typeof SFX !== 'undefined') SFX.cancel?.();
     closeEatConfirm();
   });
 }
@@ -240,7 +240,7 @@ if (btnEatNo) {
    実際に食べる処理
 --------------------------------------------------------- */
 function performEat(index: number): void {
-  const fighter: Fighter = box[index];
+  const fighter: Fighter = box[index]!;
   if (!fighter) return;
   if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト') {
     showToast('スイートポテトは 食べられない なかまだよ');
@@ -281,20 +281,25 @@ function performEat(index: number): void {
   // 2026/08/02 追加(仕様書11シート item13): そうびガチャの「溜めてから結果表示」を「食べる」にも流用。
   // 「むしゃむしゃ……」で一拍(溜め)を作ってから、そうびガチャのレアリティ色分けと同じ発想で
   // 安全(緑)/不穏(黄・赤)を色で出し分ける。抽選そのものへの影響は一切ない、見た目だけの演出。
-  clearTimeout((performEat as any)._mushaTimer);
-  (performEat as any)._mushaTimer = setTimeout(() => {
+  const eatWithTimers = performEat as typeof performEat & {
+    _mushaTimer?: ReturnType<typeof setTimeout>;
+    _revealTimer?: ReturnType<typeof setTimeout>;
+    _toastTimer?: ReturnType<typeof setTimeout>;
+  };
+  clearTimeout(eatWithTimers._mushaTimer);
+  eatWithTimers._mushaTimer = setTimeout(() => {
     showToast('むしゃむしゃ……', { suspense: true, duration: 700 });
   }, 500);
 
-  clearTimeout((performEat as any)._revealTimer);
-  (performEat as any)._revealTimer = setTimeout(() => {
+  clearTimeout(eatWithTimers._revealTimer);
+  eatWithTimers._revealTimer = setTimeout(() => {
     if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
 
     if (isSuspicious) {
       const warnColor = (freshnessStatus === FRESHNESS_STATUS.SPOILED) ? 'var(--red)' : '#e0a83a';
       showToast(`<span style="color:${warnColor};">……なんだか ちょっと へんな においが した きがする……</span>`);
-      clearTimeout((performEat as any)._toastTimer);
-      (performEat as any)._toastTimer = setTimeout(() => {
+      clearTimeout(eatWithTimers._toastTimer);
+      eatWithTimers._toastTimer = setTimeout(() => {
         showToast(`${fighterName}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
       }, 900);
     } else {
@@ -345,7 +350,7 @@ function onDepartForFoodPoison(): void {
   if (!activeFoodPoison) {
     const idx = pendingFoodPoisons.findIndex(p => p.delayRemaining <= 0);
     if (idx >= 0) {
-      const picked = pendingFoodPoisons.splice(idx, 1)[0];
+      const picked = pendingFoodPoisons.splice(idx, 1)[0]!;
       activateFoodPoison(picked.severityKey, picked.name);
     }
   }
@@ -487,7 +492,7 @@ function hasEdibleMonsterInBox(): boolean {
   return box.some((f: Fighter) => {
     if (!f) return false;
     if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
-    const name = (f as any).typeName || f.name || (f.typeRef && f.typeRef.name);
+    const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
     return name !== 'スイートポテト' && name !== 'タケオ';
   });
 }

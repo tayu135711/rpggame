@@ -22,9 +22,9 @@ function setStage1Guide(text: string): void {
 
 /** ステージ1の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage1(): void {
-  captureUsesLeft = typeof (window as any).MAX_CAPTURE_USES === 'number' ? (window as any).MAX_CAPTURE_USES : 3;
+  captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   setRaftVisual(false);
-  const bgmPaths = (window as any).BGM_PATHS || {};
+  const bgmPaths = window.BGM_PATHS || {};
   setupStageVillage(1, {
     seed: STAGE1_VILLAGE_SEED,
     atmosphereFn: setDungeonAtmosphere,
@@ -34,20 +34,20 @@ function setupStage1(): void {
     decorateFn: decorateStage1Village,
   });
   setStage1Guide('ステージ1：まずは 奥のゲートへ');
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage1VillageTutorial) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('seenStage1VillageTutorial', (window as any).STORY.stage1VillageTutorial), 400);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1VillageTutorial) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1VillageTutorial', window.STORY.stage1VillageTutorial), 400);
     }
   }
 }
-(window as any).setupStage1 = setupStage1;
+window.setupStage1 = setupStage1;
 
 /**
  * ステージ1の村エリアに村人NPC(村の老人)を配置する
  */
 function decorateStage1Village(startX: number, startZ: number, half: number): void {
-  if (typeof spawnVillagerNPC === 'function' && typeof (window as any).getVillageDialogueLines === 'function') {
-    spawnVillagerNPC(-3, -1, (window as any).getVillageDialogueLines(1));
+  if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(1));
   }
 }
 
@@ -57,8 +57,8 @@ function setupStage1Floor1(): void {
   stage1Floor = 1;
   setStage1Guide('1かい：敵と戦いながら 2かいへの階段を探そう');
 
-  const bgmPaths = (window as any).BGM_PATHS || {};
-  if (typeof (window as any).playBgm === 'function') (window as any).playBgm(bgmPaths.stage1);
+  const bgmPaths = window.BGM_PATHS || {};
+  if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage1);
   withSeededRandom(STAGE1_F1_SEED, () => {
     clearStageObjects();
     setupMazeFloor();
@@ -67,10 +67,10 @@ function setupStage1Floor1(): void {
     wallMat.color.setHex(0x8a7863);
     mazeFloorMat.color.setHex(0x453c32);
 
-    const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-    const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-    const cellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
-    const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
@@ -79,7 +79,7 @@ function setupStage1Floor1(): void {
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
@@ -91,17 +91,17 @@ function setupStage1Floor1(): void {
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.55
-        ? ((typeof (window as any).buildBerryBushProp === 'function') ? (window as any).buildBerryBushProp(0x6a5a34, 0xff8fa8) : new THREE.Group())
-        : ((typeof (window as any).buildRockClusterProp === 'function') ? (window as any).buildRockClusterProp(0xc9a878) : new THREE.Group()),
+        ? ((typeof window.buildBerryBushProp === 'function') ? window.buildBerryBushProp(0x6a5a34, 0xff8fa8) : new THREE.Group())
+        : ((typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0xc9a878) : new THREE.Group()),
       { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = 0;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
@@ -112,7 +112,7 @@ function setupStage1Floor1(): void {
       for (let r = 0; r < rows && !firstEnemyCell; r++) {
         for (let c = 0; c < cols && !firstEnemyCell; c++) {
           if (r === stairCell.r && c === stairCell.c) continue;
-          if (startDist[r][c] === targetDist) firstEnemyCell = { r, c };
+          if (startDist[r]![c] === targetDist) firstEnemyCell = { r, c };
         }
       }
       if (firstEnemyCell) break;
@@ -190,12 +190,12 @@ function setupStage1Floor1(): void {
       }
     }
 
-    const scene = (window as any).scene;
+    const scene = window.scene;
     for (let i = 0; i < 10; i++) {
       const r    = Math.floor(Math.random() * rows);
       const c    = Math.floor(Math.random() * cols);
-      if (typeof (window as any).makeRock === 'function') {
-        const rock = (window as any).makeRock(
+      if (typeof window.makeRock === 'function') {
+        const rock = window.makeRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
         );
@@ -215,13 +215,13 @@ function setupStage1Floor1(): void {
     }
   });
 
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage1FloorOneSmell) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('seenStage1FloorOneSmell', (window as any).STORY.stage1FloorOneSmell), 400);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1FloorOneSmell) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1FloorOneSmell', window.STORY.stage1FloorOneSmell), 400);
     }
   }
 }
-(window as any).setupStage1Floor1 = setupStage1Floor1;
+window.setupStage1Floor1 = setupStage1Floor1;
 
 /** ステージ1・2階 */
 function setupStage1Floor2(): void {
@@ -230,8 +230,8 @@ function setupStage1Floor2(): void {
   stage1Floor = 2;
   setStage1Guide('2かい：回復しながら 奥のボスの間を目指そう');
 
-  const bgmPaths = (window as any).BGM_PATHS || {};
-  if (typeof (window as any).playBgm === 'function') (window as any).playBgm(bgmPaths.stage1);
+  const bgmPaths = window.BGM_PATHS || {};
+  if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage1);
   withSeededRandom(STAGE1_F2_SEED, () => {
     clearStageObjects();
     setupMazeFloor();
@@ -240,10 +240,10 @@ function setupStage1Floor2(): void {
     wallMat.color.setHex(0x6a5648);
     mazeFloorMat.color.setHex(0x352b24);
 
-    const cols = typeof (window as any).MAZE_COLS === 'number' ? (window as any).MAZE_COLS : 15;
-    const rows = typeof (window as any).MAZE_ROWS === 'number' ? (window as any).MAZE_ROWS : 15;
-    const cellConst = typeof (window as any).CELL === 'number' ? (window as any).CELL : 4;
-    const wallThick = typeof (window as any).WALL_THICKNESS === 'number' ? (window as any).WALL_THICKNESS : 0.5;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
     const grid     = generateMaze(cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
@@ -253,7 +253,7 @@ function setupStage1Floor2(): void {
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const cell = grid[r][c];
+        const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
@@ -265,17 +265,17 @@ function setupStage1Floor2(): void {
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.55
-        ? ((typeof (window as any).buildBerryBushProp === 'function') ? (window as any).buildBerryBushProp(0x6a5a34, 0xff8fa8) : new THREE.Group())
-        : ((typeof (window as any).buildRockClusterProp === 'function') ? (window as any).buildRockClusterProp(0xc9a878) : new THREE.Group()),
+        ? ((typeof window.buildBerryBushProp === 'function') ? window.buildBerryBushProp(0x6a5a34, 0xff8fa8) : new THREE.Group())
+        : ((typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0xc9a878) : new THREE.Group()),
       { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
-    const player = (window as any).player;
+    const player = window.player;
     if (player) {
       player.position.set(startX, 0, startZ);
       player.rotation.y = 0;
     }
-    const fieldPartyModels: any[] = (window as any).fieldPartyModels || [];
+    const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
@@ -311,12 +311,12 @@ function setupStage1Floor2(): void {
       }
     }
 
-    const scene = (window as any).scene;
+    const scene = window.scene;
     for (let i = 0; i < 10; i++) {
       const r    = Math.floor(Math.random() * rows);
       const c    = Math.floor(Math.random() * cols);
-      if (typeof (window as any).makeRock === 'function') {
-        const rock = (window as any).makeRock(
+      if (typeof window.makeRock === 'function') {
+        const rock = window.makeRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
         );
@@ -336,10 +336,10 @@ function setupStage1Floor2(): void {
     }
   });
 
-  if (typeof (window as any).showDialogueOnce === 'function' && typeof (window as any).STORY !== 'undefined' && (window as any).STORY.stage1FloorTwoSmell) {
-    if (typeof (window as any).scopedStoryTimeout === 'function') {
-      (window as any).scopedStoryTimeout(() => (window as any).showDialogueOnce('seenStage1FloorTwoSmell', (window as any).STORY.stage1FloorTwoSmell), 400);
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1FloorTwoSmell) {
+    if (typeof window.scopedStoryTimeout === 'function') {
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1FloorTwoSmell', window.STORY.stage1FloorTwoSmell), 400);
     }
   }
 }
-(window as any).setupStage1Floor2 = setupStage1Floor2;
+window.setupStage1Floor2 = setupStage1Floor2;

@@ -27,15 +27,15 @@ const STAGE12_ROOM3_SEED   = 1200350;
 const STAGE12_BOSS_SEED    = 1200400;
 
 /** ステージ12内のどの部屋にいるか('room1'/'room2'/null)。各部屋固有の毎フレーム処理のガードに使う */
-let stage12ActiveRoom = null;
+let stage12ActiveRoom: string | null = null;
 
 /** 現在の部屋に浮かんでいる人魂(will-o-wisp)一覧。main.js側のupdateWillOWisps()で毎フレーム漂わせる */
-let stage12Wisps = [];
-let stage12BogZones = [];
+let stage12Wisps: any[] = [];
+let stage12BogZones: any[] = [];
 let stage12BogHintUntil = 0;
 
 /** 人魂を1体生成してscene・装飾破棄リスト・アニメ更新リストの3箇所へ登録する共通ヘルパー */
-function spawnStage12Wisp(x, z, colorHex?) {
+function spawnStage12Wisp(x: number, z: number, colorHex?: number) {
   const wisp = buildWillOWispProp(colorHex);
   wisp.position.set(x, 0, z);
   scene.add(wisp);
@@ -75,7 +75,7 @@ function setupStage12() {
     // 2026/08/17 修正: 村エリアはダンジョン探索と同じ曲だと無機質なので、村専用BGMに変更
     bgm: BGM_PATHS.village,
     seed: STAGE12_VILLAGE_SEED,
-    decorateFn: (startX, startZ, half) => {
+    decorateFn: (startX: number, startZ: number, half: number) => {
       // 2026/08/16 修正: 針葉樹だけの単調な縁取りだったのを、倒木・岩・発光きのこ・
       // 人魂を混ぜて密度と表情を出す(たくあんたく報告: 装飾の工夫をもっと、との要望対応)。
       const spots = [
@@ -94,7 +94,7 @@ function setupStage12() {
       [[-half + 2.6, -0.6, 0.3], [half - 2.4, 1.4, -0.5]].forEach(([x, z, rot]) => {
         const log = buildFallenLogProp(0x3a2c1e, 0x33502e);
         log.position.set(x, 0, z);
-        log.rotation.y = rot + Math.PI / 2;
+        log.rotation.y = rot! + Math.PI / 2;
         scene.add(log);
         stageDecorations.push(log);
       });
@@ -125,7 +125,7 @@ function setupStage12() {
 /* ---------------------------------------------------------
    部屋1: 松明の間 (東→南→西→北の順で灯すパズル)
 --------------------------------------------------------- */
-let stage12Torches        = [];  // { mesh, dir, lit }
+let stage12Torches: { mesh: any; dir: string; lit: boolean }[] = [];  // { mesh, dir, lit }
 let stage12NextTorch      = 0;   // STAGE12_TORCH_ORDER内の次に灯すべきインデックス
 let stage12Room1GateOpen  = false;
 let stage12TorchHintUntil = 0;
@@ -172,7 +172,7 @@ function setupStage12Room1() {
     stage12Torches = [];
     stage12NextTorch = 0;
     stage12Room1GateOpen = false;
-    ['E', 'S', 'W', 'N'].forEach(dir => {
+    (['E', 'S', 'W', 'N'] as const).forEach(dir => {
       const pos = STAGE12_TORCH_POS[dir];
       const mesh = buildTorch();
       mesh.userData.flameOuter.visible = false;
@@ -213,7 +213,7 @@ function setupStage12Room1() {
       ...Object.values(STAGE12_TORCH_POS),
       { x: 0, z: -(half - 1.5) }, // 奥の扉
     ];
-    const room1TooClose = (x, z) => room1AvoidPts.some(p => Math.hypot(x - p.x, z - p.z) < 1.9);
+    const room1TooClose = (x: number, z: number) => room1AvoidPts.some(p => Math.hypot(x - p.x, z - p.z) < 1.9);
 
     // 部屋の拡張に合わせて倒木・岩の数も増やした(3→5、2→4)
     for (let i = 0; i < 5; i++) {
@@ -228,7 +228,7 @@ function setupStage12Room1() {
       stageDecorations.push(log);
     }
     [[-2.6, 2.4], [2.8, -2.2], [-4.6, -3.4], [4.4, 3.6]].forEach(([x, z]) => {
-      if (room1TooClose(x, z)) return;
+      if (room1TooClose(x!, z!)) return;
       const rock = buildRockClusterProp(0x454f45);
       rock.position.set(x, 0, z);
       scene.add(rock);
@@ -257,7 +257,7 @@ function setupStage12Room1() {
 }
 
 /** 松明1本を灯す/やり直しにする処理 */
-function stage12LightTorch(torch) {
+function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
   const expectedDir = STAGE12_TORCH_ORDER[stage12NextTorch];
   torch.lit = true;
   torch.mesh.userData.flameOuter.visible = true;
@@ -446,7 +446,7 @@ function getStage12MovementSpeedMult() {
 function updateStage12BogAnimations(dt = 0.016) {
   stage12BogZones.forEach((bog, index) => {
     const bubbles = bog.mesh?.userData?.bogBubbles || [];
-    bubbles.forEach((bubble, i) => {
+    bubbles.forEach((bubble: any, i: number) => {
       bubble.position.y = 0.16 + Math.sin(performance.now() * 0.002 + i * 1.7 + index) * 0.025;
       bubble.material.opacity = 0.45 + (Math.sin(performance.now() * 0.003 + i) + 1) * 0.15;
     });
@@ -627,7 +627,7 @@ function setupStage12BossArena() {
     // 密度と不穏さを底上げする(村・部屋1・部屋2と統一感を持たせる)。
     // 松明(半径8)・戦闘開始時のプレイヤー位置(z:7〜)とは距離を取って配置する。
     const bossAvoidPts = [{ x: 0, z: 7 }, { x: 0, z: -5 }];
-    const bossTooClose = (x, z) => bossAvoidPts.some(p => Math.hypot(x - p.x, z - p.z) < 2.6)
+    const bossTooClose = (x: number, z: number) => bossAvoidPts.some(p => Math.hypot(x - p.x, z - p.z) < 2.6)
       || Math.abs(Math.hypot(x, z) - 8) < 1.3; // 松明の輪(半径8)ともかぶらないようにする
 
     for (let i = 0; i < 5; i++) {

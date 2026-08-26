@@ -1136,7 +1136,7 @@ function showTakeoIslandTutorial(): boolean {
     if (lockEl) lockEl.classList.remove('active');
     if (typeof window.saveGame === 'function') window.saveGame(false);
     // 2026/08/17 変更: 短い操作説明の後は、施設を実際に歩いて回る実習ツアーへつなげる
-    // (旧: 港だけへの単発誘導 startIslandTutorialPractice)
+    // (旧仕様: 港だけへの単発誘導)
     if (typeof window.startIslandTutorialTour === 'function') window.startIslandTutorialTour();
   });
   return true;

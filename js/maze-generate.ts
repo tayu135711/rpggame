@@ -8,10 +8,24 @@
    読み込み順: maze-render.js → maze-generate.js → maze-stage1〜5.js → ...
 ========================================================= */
 
+type MazeDirectionName = 'N' | 'S' | 'E' | 'W';
+
+interface MazeCell {
+  visited: boolean;
+  walls: Record<MazeDirectionName, boolean>;
+}
+
+interface MazeDirection {
+  name: MazeDirectionName;
+  dr: number;
+  dc: number;
+  opp: MazeDirectionName;
+}
+
 /**
  * 迷路の壁際に、雰囲気づくり用の装飾(木・岩など、当たり判定なし)を散らして配置する。
  */
-function scatterMazeDecorations(grid: any[][], cols: number, rows: number, buildFn: () => any, opts: any = {}): void {
+function scatterMazeDecorations(grid: MazeCell[][], cols: number, rows: number, buildFn: () => any, opts: any = {}): void {
   const density: number  = opts.density ?? 0.32;
   const [minS, maxS] = opts.scaleRange || [0.85, 1.25];
   const exclude  = new Set((opts.excludeCells || []).map((p: any) => `${p.r},${p.c}`));
@@ -45,17 +59,17 @@ function scatterMazeDecorations(grid: any[][], cols: number, rows: number, build
 /* ---------------------------------------------------------
    迷路生成 (再帰バックトラッカー)
 --------------------------------------------------------- */
-function generateMaze(cols: number, rows: number): any[][] {
-  const grid: any[][] = [];
+function generateMaze(cols: number, rows: number): MazeCell[][] {
+  const grid: MazeCell[][] = [];
   for (let r = 0; r < rows; r++) {
-    const row: any[] = [];
+    const row: MazeCell[] = [];
     for (let c = 0; c < cols; c++) {
       row.push({ visited: false, walls: { N: true, S: true, E: true, W: true } });
     }
     grid.push(row);
   }
 
-  const dirs = [
+  const dirs: MazeDirection[] = [
     { name: 'N', dr: -1, dc:  0, opp: 'S' },
     { name: 'S', dr:  1, dc:  0, opp: 'N' },
     { name: 'E', dr:  0, dc:  1, opp: 'W' },
@@ -88,7 +102,7 @@ function generateMaze(cols: number, rows: number): any[][] {
 }
 
 /** BFSでスタートから最も遠いセルを探す (ボス配置用) */
-function findFarthestCell(grid: any[][], cols: number, rows: number): { r: number; c: number; d: number } {
+function findFarthestCell(grid: MazeCell[][], cols: number, rows: number): { r: number; c: number; d: number } {
   const dist = grid.map(row => row.map(() => -1));
   const queue = [{ r: 0, c: 0 }];
   dist[0]![0] = 0;
@@ -115,7 +129,7 @@ function findFarthestCell(grid: any[][], cols: number, rows: number): { r: numbe
 }
 
 /** グリッド全体のBFS距離を返す (2026/07/25 追加: 2番目に遠いセルの特定などに使う) */
-function bfsDistances(grid: any[][], cols: number, rows: number, startR: number = 0, startC: number = 0): number[][] {
+function bfsDistances(grid: MazeCell[][], cols: number, rows: number, startR: number = 0, startC: number = 0): number[][] {
   const dist = grid.map(row => row.map(() => -1));
   const queue = [{ r: startR, c: startC }];
   dist[startR]![startC] = 0;
@@ -141,7 +155,7 @@ function bfsDistances(grid: any[][], cols: number, rows: number, startR: number 
 /**
  * スタートから2番目に遠いセルを探す (2026/07/25 追加)
  */
-function findSecondFarthestCell(grid: any[][], cols: number, rows: number, excludeR: number, excludeC: number): { r: number; c: number; d: number } {
+function findSecondFarthestCell(grid: MazeCell[][], cols: number, rows: number, excludeR: number, excludeC: number): { r: number; c: number; d: number } {
   const dist = bfsDistances(grid, cols, rows);
   let best = { r: 0, c: 0, d: -1 };
   for (let r = 0; r < rows; r++) {
@@ -156,8 +170,8 @@ function findSecondFarthestCell(grid: any[][], cols: number, rows: number, exclu
 /**
  * 迷路を「ブレイド化」する (2026/08/13 追加)。
  */
-function braidMaze(grid: any[][], cols: number, rows: number, loopChance: number = window.MAZE_BRAID_CHANCE || 0.2): void {
-  const dirs = [
+function braidMaze(grid: MazeCell[][], cols: number, rows: number, loopChance: number = window.MAZE_BRAID_CHANCE || 0.2): void {
+  const dirs: MazeDirection[] = [
     { name: 'N', dr: -1, dc:  0, opp: 'S' },
     { name: 'S', dr:  1, dc:  0, opp: 'N' },
     { name: 'E', dr:  0, dc:  1, opp: 'W' },
@@ -188,6 +202,18 @@ function braidMaze(grid: any[][], cols: number, rows: number, loopChance: number
 /* ---------------------------------------------------------
    壁セグメントの生成・当たり判定
 --------------------------------------------------------- */
+interface MazeWallCollider {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+interface MazeRemovableWallHandle {
+  mesh: any;
+  collider: MazeWallCollider;
+}
+
 function addWallSegment(cx: number, cz: number, width: number, depth: number): void {
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, wallH, depth), wallMat);
@@ -205,7 +231,7 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
 /**
  * 取り外し可能な壁セグメント (2026/08/04 追加: ステージ6の「釣りゲート」用)。
  */
-function addRemovableWallSegment(cx: number, cz: number, width: number, depth: number): { mesh: any; collider: any } {
+function addRemovableWallSegment(cx: number, cz: number, width: number, depth: number): MazeRemovableWallHandle {
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, wallH, depth), wallMat);
   mesh.position.set(cx, wallH / 2, cz);
@@ -221,7 +247,7 @@ function addRemovableWallSegment(cx: number, cz: number, width: number, depth: n
   return { mesh, collider };
 }
 
-function removeRemovableWallSegment(handle: any): void {
+function removeRemovableWallSegment(handle: MazeRemovableWallHandle): void {
   if (!handle) return;
   if (window.scene) window.scene.remove(handle.mesh);
   mazeWallMeshes    = mazeWallMeshes.filter(m => m !== handle.mesh);
@@ -231,8 +257,8 @@ function removeRemovableWallSegment(handle: any): void {
 /* ---------------------------------------------------------
    ボタン(スイッチ)ギミック (2026/08/12 追加)
 --------------------------------------------------------- */
-let switchButtons: any[] = []; // { mesh, x, z, groupId, pressed }
-let switchGates: any[]    = []; // { handle, groupId, requiredCount, opened }
+let switchButtons: MazeSwitchButton[] = []; // { mesh, x, z, groupId, pressed }
+let switchGates: MazeSwitchGate[]    = []; // { handle, groupId, requiredCount, opened }
 let switchHintUntil: number        = 0;
 let switchInteractionUntil: number = 0;
 
@@ -266,7 +292,7 @@ function buildSwitchButton(): any {
 }
 
 /** ボタンを1つ配置する。同じgroupIdのボタン全てが押されると対応するゲートが開く */
-function spawnSwitchButton(x: number, z: number, groupId: any): void {
+function spawnSwitchButton(x: number, z: number, groupId: string | number): void {
   const mesh = buildSwitchButton();
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -276,11 +302,11 @@ function spawnSwitchButton(x: number, z: number, groupId: any): void {
 /**
  * 取り外し可能な壁を「ゲート」として登録する。
  */
-function registerSwitchGate(handle: any, groupId: any, requiredCount: number): void {
+function registerSwitchGate(handle: any, groupId: string | number, requiredCount: number): void {
   switchGates.push({ handle, groupId, requiredCount, opened: false });
 }
 
-function pressSwitchButton(btn: any): void {
+function pressSwitchButton(btn: MazeSwitchButton): void {
   btn.pressed = true;
   btn.mesh.userData.pad.position.y = 0.20;
   btn.mesh.userData.padMat.color.setHex(0x7ad06a);
@@ -382,7 +408,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true });
 }
 
-function openChest(chest: any): void {
+function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
   if (chest.isMimic) {
@@ -454,7 +480,7 @@ function openChest(chest: any): void {
 function spawnMimic(x: number, z: number): void {
   const mimicType = {
     name: 'ミミック', color: 0x5d3828, build: window.buildStage12Mimic || (() => new THREE.Group()),
-    baseHp: 210, atk: 32, catchMod: 0, element: 'dark', uncatchable: true,
+    baseHp: 210, atk: 32, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
     fleeResistance: 1, moveName: 'かみつき',
     skillProfile: { role: 'attack', name: 'かみつき', dmgMult: 1.25, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '宝箱の口でかみつく' },
   };
@@ -601,7 +627,14 @@ function buildBossGate(kind: string = 'boss'): any {
   return gate;
 }
 
-function spawnBossGate(x: number, z: number, opts: any = {}): void {
+interface BossGateOptions {
+  kind?: string;
+  label?: string;
+  desc?: string;
+  nextAction?: () => void;
+}
+
+function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
   const kind = opts.kind || 'boss';
   const mesh = buildBossGate(kind);
   mesh.position.set(x, 0, z);
@@ -619,7 +652,18 @@ function spawnBossGate(x: number, z: number, opts: any = {}): void {
 /**
  * 各ステージの「村マップ」共通処理 (2026/08/10 追加)
  */
-function setupStageVillage(stageNo: number, opts: any): void {
+interface StageVillageOptions {
+  seed: number;
+  atmosphereFn?: () => void;
+  wallColor?: number;
+  floorColor?: number;
+  bgm?: string;
+  withHouse?: boolean;
+  decorateFn?: (startX: number, startZ: number, half: number) => void;
+  enterDungeon: () => void;
+}
+
+function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
   currentStageNo = stageNo;
   currentMapMode = 'stage';
   if (typeof window.playBgm === 'function' && opts.bgm) window.playBgm(opts.bgm);
@@ -882,12 +926,12 @@ function updateCorridorEntrances(): void {
 let corridorReturnState: any = null;
 
 let corridorGateConfirmOpen: boolean = false;
-let corridorGateConfirmTarget: any = null;
+let corridorGateConfirmTarget: MazeCorridorEntrance | null = null;
 const corridorConfirmPanel = document.getElementById('corridor-confirm-panel');
 const btnCorridorYes = document.getElementById('btn-corridor-yes');
 const btnCorridorNo  = document.getElementById('btn-corridor-no');
 
-function showCorridorGateConfirm(c: any): void {
+function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
   c.promptOpen = true;
   corridorGateConfirmOpen = true;
   corridorGateConfirmTarget = c;
@@ -1061,7 +1105,11 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
   });
 }
 
-function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: any = {}): void {
+interface SpawnEnemyOptions {
+  standGuard?: boolean;
+}
+
+function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: SpawnEnemyOptions = {}): void {
   const randIdx = allowedIndices[Math.floor(Math.random() * allowedIndices.length)];
   if (randIdx === undefined) return;
   const enemyTypes = window.ENEMY_TYPES || [];
@@ -1106,7 +1154,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   });
 }
 
-function rollDisplayLevelForStage(stageNo: any, isBoss: boolean): number {
+function rollDisplayLevelForStage(stageNo: number | null | undefined, isBoss: boolean): number {
   const stage = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
   const base1 = typeof window.CAPTURE_LEVEL_BASE_STAGE1 !== 'undefined' ? window.CAPTURE_LEVEL_BASE_STAGE1 : 1;
   const perStage = typeof window.CAPTURE_LEVEL_PER_STAGE !== 'undefined' ? window.CAPTURE_LEVEL_PER_STAGE : 5;
@@ -1124,7 +1172,7 @@ function spawnTakeoEnemy(x: number, z: number): void {
     name: 'タケオ',
     color: 0x2f6fd0,
     build: (typeof window.buildTakeoNPC === 'function') ? window.buildTakeoNPC : window.buildTrainerModel,
-    baseHp: 260, atk: 27, catchMod: 0, element: 'light',
+    baseHp: 260, atk: 27, catchMod: 0, element: 'light' as ElementKey,
     uncatchable: true, fleeResistance: 1,
     moveName: 'せいなるひかり',
   };
@@ -1290,7 +1338,7 @@ function createHiddenSecretMarker(x: number, z: number): any {
   return group;
 }
 
-function placeHiddenStageSecret(x: number, z: number, opts: any = {}): void {
+function placeHiddenStageSecret(x: number, z: number, opts: Partial<MazeStageSecret> = {}): void {
   const mesh = createHiddenSecretMarker(x, z);
   mesh.userData.hidden = true;
   if (window.scene) window.scene.add(mesh);
@@ -1298,7 +1346,7 @@ function placeHiddenStageSecret(x: number, z: number, opts: any = {}): void {
   stageSecrets.push(Object.assign({ x, z, mesh, resolved: false }, opts));
 }
 
-function revealStageSecret(secret: any): void {
+function revealStageSecret(secret: MazeStageSecret): void {
   secret.resolved = true;
   if (secret.mesh) {
     if (window.scene) window.scene.remove(secret.mesh);
@@ -1370,7 +1418,20 @@ function setDungeonAtmosphere(): void {
 /* ---------------------------------------------------------
    釣りゲート (2026/08/04 追加: ステージ6「魚介のしま」専用)
 --------------------------------------------------------- */
-let mazeFishingGate: any  = null; // { x, z, marker, wallHandle, resolved }
+interface MazeFishingGate {
+  x: number;
+  z: number;
+  marker: any;
+  wallHandles: MazeRemovableWallHandle[];
+  resolved: boolean;
+}
+
+interface MazeFishingRod {
+  waitMin: number;
+  waitMax: number;
+}
+
+let mazeFishingGate: MazeFishingGate | null = null; // { x, z, marker, wallHandles, resolved }
 let mazeFishingState: string = 'idle'; // idle / waiting / bite
 let mazeFishingCooldownUntil: number = 0;
 let mazeFishingInteractKeyWasDown: boolean = false;
@@ -1474,7 +1535,7 @@ function startMazeFishing(): void {
   setTimeout(() => triggerMazeFishingBite(rod, biteGeneration), waitMs);
 }
 
-function triggerMazeFishingBite(rod: any, biteGeneration: any): void {
+function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | null): void {
   if (mazeFishingState !== 'waiting') return;
   const sceneChanged = (biteGeneration !== null)
     && (typeof mazeSceneGeneration === 'number')
@@ -1504,11 +1565,12 @@ function landMazeFish(success: boolean): void {
     return;
   }
   if (!mazeFishingGate) return;
-  mazeFishingGate.resolved = true;
-  (mazeFishingGate.wallHandles || []).forEach((h: any) => removeRemovableWallSegment(h));
-  if (mazeFishingGate.marker) {
-    if (window.scene) window.scene.remove(mazeFishingGate.marker);
-    stageDecorations = stageDecorations.filter(d => d !== mazeFishingGate.marker);
+  const gate = mazeFishingGate;
+  gate.resolved = true;
+  gate.wallHandles.forEach((h: MazeRemovableWallHandle) => removeRemovableWallSegment(h));
+  if (gate.marker) {
+    if (window.scene) window.scene.remove(gate.marker);
+    stageDecorations = stageDecorations.filter(d => d !== gate.marker);
   }
   if (typeof window.fishCount !== 'undefined') { window.fishCount++; }
   if (typeof window.saveGame === 'function') window.saveGame(false);

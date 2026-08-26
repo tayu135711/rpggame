@@ -23,7 +23,26 @@ battleCamera.lookAt(battleCameraLookAt);
 const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas || undefined, antialias: true, alpha: true });
 
 // クリックで敵をロックオンできるようにする（3D上から直感的にターゲット選択）
-function projectToCanvasPos(vec3: any): { x: number; y: number } {
+interface BattleVector3Like {
+  x: number;
+  y: number;
+  z: number;
+  clone(): BattleVector3Like;
+  project(camera: any): BattleVector3Like;
+}
+
+interface BattleObject3DLike {
+  id: number;
+  position: BattleVector3Like & { set(x: number, y: number, z: number): void };
+  rotation: { x: number; y: number; z: number };
+  scale: { set(x: number, y: number, z: number): void };
+  userData: Record<string, any>;
+  visible: boolean;
+  add(child: any): void;
+  traverse(callback: (object: BattleObject3DLike) => void): void;
+}
+
+function projectToCanvasPos(vec3: BattleVector3Like): { x: number; y: number } {
   if (!battleCanvas) return { x: 0, y: 0 };
   const v = vec3.clone();
   v.project(battleCamera);
@@ -34,10 +53,11 @@ function projectToCanvasPos(vec3: any): { x: number; y: number } {
 
 function pickEnemyAtCanvas(px: number, py: number): number | null {
   if (!battleState || !enemyBattleModels || !battleCanvas) return null;
+  const state = battleState;
   let best: number | null = null;
   let bestDist = Infinity;
   enemyBattleModels.forEach((m: any, i: number) => {
-    if (!m || !battleState.enemies[i] || battleState.enemies[i].hp <= 0) return;
+    if (!m || !state.enemies[i] || state.enemies[i].hp <= 0) return;
     const p = projectToCanvasPos(m.position);
     const d = Math.hypot(p.x - px, p.y - py);
     if (d < bestDist) { bestDist = d; best = i; }
@@ -82,8 +102,47 @@ battleScene.add(battleFloor);
 /* ---------------------------------------------------------
    戦闘背景の動的生成 (ステージに応じた背景)
 --------------------------------------------------------- */
+interface BattleEnemyType extends EnemyTypeLike {
+  name: string;
+  baseHp: number;
+  atk?: number;
+  element?: ElementKey;
+  captureBaseHp?: number;
+  battleScale?: number;
+  fleeResistance?: number;
+  summonMoveName?: string;
+  summonAllyIndices?: number[];
+  build?: (opts?: Record<string, unknown>) => any;
+}
+
+interface BattleEnemy {
+  type: BattleEnemyType;
+  hp: number;
+  maxHp: number;
+  alive?: boolean;
+  isBoss?: boolean;
+  isPhase2?: boolean;
+  isGuardBoss?: boolean;
+  isSummoned?: boolean;
+  isDiscountSticker?: boolean;
+  isExBoss?: boolean;
+  exIdx?: number;
+  mesh?: any;
+  colorVariant?: { colorHex: number; emissiveHex?: number };
+  atkDebuffMult?: number;
+  atkDebuffTurns?: number;
+  bound?: boolean;
+  [key: string]: unknown;
+}
+
+interface BattleState {
+  enemies: BattleEnemy[];
+  targetIdx: number;
+  isLockedOn: boolean;
+}
+
 let battleBgGroup: any = null;
-let battleState: any = null; // 背景初期化より前に参照されるため先に宣言
+let battleState: BattleState | null = null; // 背景初期化より前に参照されるため先に宣言
 // バトル開始直後のフラグ: 最初のコマンド選択時だけカメラを引いて全体を見せるために使う
 let battleJustStarted: boolean = false;
 
@@ -333,21 +392,21 @@ if (typeof ResizeObserver !== 'undefined') {
 /* ---------------------------------------------------------
    バトル状態
 --------------------------------------------------------- */
-let allyModels: any[]        = [];   // 各要素.userData.fighter で対応するfighterを参照
-let enemyBattleModels: any[] = [];   // battleState.enemies と同じ並び順(複数体対応。2026/07/25 追加)
+let allyModels: BattleObject3DLike[]        = [];   // 各要素.userData.fighter で対応するfighterを参照
+let enemyBattleModels: BattleObject3DLike[] = [];   // battleState.enemies と同じ並び順(複数体対応。2026/07/25 追加)
 
 /** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
 /** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
-function currentEnemy(): any {
+function currentEnemy(): BattleEnemy | null {
   if (!battleState || !battleState.enemies) return null;
   return battleState.enemies[battleState.targetIdx] || battleState.enemies[0] || null;
 }
 
 /** 敵1体に対応する3Dモデルを返す */
-function enemyMeshFor(e: any): any {
+function enemyMeshFor(e: BattleEnemy): BattleObject3DLike | null {
   if (!battleState) return null;
   const idx = battleState.enemies.indexOf(e);
-  return idx !== -1 ? enemyBattleModels[idx] : null;
+  return idx !== -1 ? enemyBattleModels[idx] ?? null : null;
 }
 
 /**
@@ -374,7 +433,7 @@ function getEnemyLayout(count: number): { x: number; z: number }[] {
 /**
  * 遭遇時に一緒に出す敵グループを作る。ボスは単体のまま。
  */
-function buildEncounterGroup(seedEnemy: any): any[] {
+function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
   if (seedEnemy.isBoss) return [seedEnemy];
   const roll = Math.random();
   const extraCount = roll < 0.45 ? 0 : (roll < 0.8 ? 1 : 2); // 45%単体 / 35%2体 / 20%3体
@@ -399,7 +458,7 @@ function buildEncounterGroup(seedEnemy: any): any[] {
 /* ---------------------------------------------------------
    バトルモデル配置
 --------------------------------------------------------- */
-function disposeModel(m: any): void {
+function disposeModel(m: BattleObject3DLike): void {
   if (!m) return;
   m.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
@@ -419,7 +478,7 @@ function clearBattleModels(): void {
   enemyBattleModels = [];
 }
 
-function ensureModelArmNodes(m: any): void {
+function ensureModelArmNodes(m: BattleObject3DLike): void {
   if (!m) return;
   if (!m.userData) m.userData = {};
   try {

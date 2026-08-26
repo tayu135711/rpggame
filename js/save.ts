@@ -438,6 +438,10 @@ function loadGame(showMsg: boolean = true): boolean {
   // --- 見た会話の記録 (2026/07/26 追加) ---
   if (typeof storyFlags !== 'undefined') {
     storyFlags = data.storyFlags || {};
+    // battle-ui.ts / maze-stage2.ts は classic script 間の共有窓口として
+    // window.storyFlags を参照する。ロードで実体を差し替えた後も同じオブジェクトを
+    // 見せないと、ロード直後だけチュートリアル既読・初回会話判定が古いままになる。
+    window.storyFlags = storyFlags;
   }
 
   // --- スタミナ (2026/07/26 追加) ---

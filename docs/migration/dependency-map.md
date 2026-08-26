@@ -65,7 +65,9 @@
 42. `js/party.ts` (元 `party.js`)
 43. `js/freshness.ts` (元 `freshness.js`)
 44. `js/stomach.ts` (元 `stomach.js`)
-45. `js/island.ts (元 island.js)`
+45. `js/island-scene.ts` / `js/island-fishing.ts` / `js/island-stage.ts` /
+    `js/island-shop.ts` / `js/island-fusion.ts` / `js/island-dex.ts` /
+    `js/island-corridor.ts`
 46. `js/save.ts (元 save.js)`
 47. `js/battle-scene.ts (元 battle-scene.js)`
 48. `js/battle-camera.ts (元 battle-camera.js)`
@@ -74,7 +76,7 @@
 51. `js/battle-commands.ts` (元 `battle-commands.js`)
 52. `js/main.ts (元 main.js)`
 
-vendorの7ファイルを含め、`index.html` のscriptタグは52本です。読み込み対象の非vendorファイルは45本で、`js/models.js` はリポジトリには存在しますが現在のindex.htmlからは読み込まれていません。
+vendorの7ファイルを含め、`index.html` のscriptタグは57本です。読み込み対象の非vendorファイルは52本です。分割前の `js/island.ts` と `js/models.js` は現在の `index.html` から読み込まれていません。
 
 ## 主要な共有グローバル一覧
 

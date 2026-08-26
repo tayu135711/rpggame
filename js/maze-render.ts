@@ -9,6 +9,107 @@
 /* ---- 共有マテリアル ---- */
 const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a7863, flatShading: true, roughness: 1 });
 
+/** フィールド敵が参照するモンスター定義の最小形 */
+interface MazeEnemyType extends EnemyTypeLike {
+  name: string;
+  baseHp: number;
+  atk?: number;
+  build: (opts?: Record<string, unknown>) => any;
+  element?: ElementKey;
+  fleeResistance?: number;
+  battleScale?: number;
+}
+
+/** 迷路上で管理する敵個体の共通形 */
+interface MazeEnemy {
+  mesh: any;
+  type: MazeEnemyType;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  isBoss?: boolean;
+  isGuardBoss?: boolean;
+  isMimic?: boolean;
+  wasChasing?: boolean;
+  visionRange?: number;
+  visionAngle?: number;
+  wanderTarget?: any;
+  wanderTimer: number;
+  isDiscountSticker?: boolean;
+  chaseSpeedMult?: number;
+  displayLevel?: number;
+  enemyTypeIdx?: number;
+  [key: string]: unknown;
+}
+
+interface MazeChest {
+  mesh: any;
+  opened: boolean;
+  promptAnswered?: boolean;
+  isGolden: boolean;
+  id: string | null;
+  isMimic: boolean;
+}
+
+interface MazeBossGate {
+  mesh: any;
+  x: number | null;
+  z: number | null;
+  triggered: boolean;
+  promptOpen: boolean;
+  promptAnswered: boolean;
+  kind: string;
+  label: string;
+  desc: string;
+  nextAction: () => void;
+}
+
+interface MazeSwitchButton {
+  mesh: any;
+  x: number;
+  z: number;
+  groupId: string | number;
+  pressed: boolean;
+}
+
+interface MazeSwitchGate {
+  handle: any;
+  groupId: string | number;
+  requiredCount: number;
+  opened: boolean;
+}
+
+interface MazeStageSecret {
+  x: number;
+  z: number;
+  mesh: any;
+  resolved: boolean;
+  kind?: string;
+  id?: string | null;
+  allowedIndices?: number[];
+  [key: string]: unknown;
+}
+
+interface MazeHealSpot {
+  mesh: any;
+  promptOpen: boolean;
+  promptAnswered: boolean;
+}
+
+interface MazeCorridorEntrance {
+  mesh: any;
+  stageNo: number;
+  spawnY: number;
+  promptOpen?: boolean;
+  promptAnswered?: boolean;
+}
+
+interface MazeVillagerNPC {
+  mesh: any;
+  dialogueLines: any;
+  cooldownUntil: number;
+}
+
 /* ---------------------------------------------------------
    苔むした石だたみ風テクスチャ (プロシージャル生成・外部画像なし)
 --------------------------------------------------------- */
@@ -94,14 +195,14 @@ let   mazeWallMeshes: any[]  = [];
 let   mazeWallColliders: any[] = [];
 let   stageDecorations: any[] = [];
 let   torches: any[]          = [];
-let   chests: any[]          = [];
-let   healSpots: any[]       = []; // { mesh, active } — active=trueの間は発動済み(再度離れるとfalseに戻る)
-let   bossGate: any        = null;
-let   stageSecrets: any[]    = [];
-let   corridorEntrances: any[] = []; // 学びの回廊の入口 (2026/08/04 追加。16シート) { mesh, stageNo, opened }
-let   villagerNPCs: any[]    = []; // ステージの村人NPC (2026/08/05 追加、試作) { mesh, dialogueLines, cooldownUntil }
+let   chests: MazeChest[]     = [];
+let   healSpots: MazeHealSpot[] = []; // { mesh, active } — active=trueの間は発動済み(再度離れるとfalseに戻る)
+let   bossGate: MazeBossGate | null = null;
+let   stageSecrets: MazeStageSecret[] = [];
+let   corridorEntrances: MazeCorridorEntrance[] = []; // 学びの回廊の入口 (2026/08/04 追加。16シート) { mesh, stageNo, opened }
+let   villagerNPCs: MazeVillagerNPC[] = []; // ステージの村人NPC (2026/08/05 追加、試作) { mesh, dialogueLines, cooldownUntil }
 let   currentMapMode: string  = 'stage'; // stage / bossArena
-const enemies: any[]         = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
+const enemies: MazeEnemy[]   = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
 // 2026/08/17 追加(バグ対策): ステージ/フロアが切り替わるたびに増える世代カウンター。
 let   mazeSceneGeneration: number = 0;

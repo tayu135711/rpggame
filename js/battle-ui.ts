@@ -36,9 +36,9 @@ const activeActorLabel = document.getElementById('active-actor-label') as HTMLEl
 const btnCmdBack      = document.getElementById('btn-cmd-back') as HTMLButtonElement | null;
 
 /** このラウンドでまだ行動していないメンバー(行動中のキャラは含まない) */
-let turnQueue: any[]     = [];
+let turnQueue: Fighter[] = [];
 /** 現在コマンド選択中のキャラ */
-let activeFighter: any = null;
+let activeFighter: Fighter | null = null;
 let bossReturnScheduled: boolean = false;
 
 let battleLogHideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -218,7 +218,9 @@ function updateCommandUI(): void {
     if (skillReady) {
       const skill = (typeof window.getFighterSkillInfo === 'function')
         ? window.getFighterSkillInfo(activeFighter)
-        : (window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[activeFighter.element] : null);
+        : (window.ELEMENT_SKILLS && activeFighter.element
+          ? window.ELEMENT_SKILLS[activeFighter.element]
+          : null);
       const mpCost = (skill && skill.mpCost) || 0;
       const notEnoughMp = (activeFighter.mp || 0) < mpCost;
       // 2026/08/01 修正: 属性ごとに色が変わるのをやめて全キャラ共通の skill-btn に統一
@@ -262,7 +264,7 @@ function updateCommandUI(): void {
   // queuedFighters を視覚的に示す（小さいスタック表示）
   const queuedStackEl = document.getElementById('queued-stack');
   if (queuedStackEl) {
-    queuedStackEl.innerHTML = queuedFighters.map((f: any) =>
+    queuedStackEl.innerHTML = queuedFighters.map((f: Fighter) =>
       `<div class="queued-chips" title="${escapeHtml(f.name)}"><img class="queued-chips-icon" src="${(typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : ''}" alt="${escapeHtml(f.name)}"></div>`
     ).join('');
   }
@@ -325,16 +327,17 @@ function updateHpBar(): void {
 function updateEnemyTargetRow(): void {
   const row = document.getElementById('enemy-target-row');
   if (!row || !battleState) return;
-  if (battleState.enemies.length <= 1) {
+  const state = battleState;
+  if (state.enemies.length <= 1) {
     row.style.display = 'none';
     row.innerHTML = '';
     return;
   }
   row.style.display = 'flex';
-  row.innerHTML = battleState.enemies.map((e: any, i: number) => {
+  row.innerHTML = state.enemies.map((e: any, i: number) => {
     const pct = Math.max(0, e.hp / e.maxHp) * 100;
     return `
-      <div class="enemy-target-chip${i === battleState.targetIdx ? ' active' : ''}" data-idx="${i}">
+      <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}">
         <div class="enemy-target-name">${e.type.name}</div>
         <div class="hpbar-outer mini"><div class="hpbar-inner" style="width:${pct}%"></div></div>
       </div>`;
@@ -342,9 +345,9 @@ function updateEnemyTargetRow(): void {
   row.querySelectorAll('.enemy-target-chip').forEach((chip: Element) => {
     chip.addEventListener('click', () => {
       const idx = parseInt((chip as HTMLElement).dataset.idx || '0', 10);
-      if (battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
-        battleState.targetIdx = idx;
-        battleState.isLockedOn = true; // 2026/08/06 追加: 明示的にロックオンした状態にする(総攻撃でも固定される)
+      if (state.enemies[idx] && state.enemies[idx].hp > 0) {
+        state.targetIdx = idx;
+        state.isLockedOn = true; // 2026/08/06 追加: 明示的にロックオンした状態にする(総攻撃でも固定される)
         updateHpBar();
         // 強調用のターゲットリング（もしモデルがあれば）
         if (Array.isArray(window.enemyBattleModels)) {
@@ -658,14 +661,20 @@ function actuallyStartBattle(enemy: any): void {
 }
 
 /** このラウンドで全員が選んだ行動 (実行はまだ) — 2026/07/25 追加: 全員選択後に素早さ順で一斉実行するため */
-let pendingActions: any[] = [];
-let queuedFighters: any[] = []; // プレイヤーがコマンドを選んだ順に積むスタック（戻る操作で使う）;
+interface PendingBattleAction {
+  fighter: Fighter;
+  speed: number;
+  run: () => Promise<void> | void;
+  isDefend: boolean;
+}
+let pendingActions: PendingBattleAction[] = [];
+let queuedFighters: Fighter[] = []; // プレイヤーがコマンドを選んだ順に積むスタック（戻る操作で使う）;
 
 /**
  * コマンドを1つキューに積んで、次のなかまのコマンド選択に進む。
  * 全員選び終わったら resolveRound() が呼ばれて一斉に実行される。
  */
-function queueAction(fighter: any, run: () => Promise<void> | void, opts: { isDefend?: boolean } = {}): void {
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean } = {}): void {
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: any) => f.spd || 10);
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
@@ -680,6 +689,7 @@ function undoLastQueuedAction(): void {
   // pendingActionsは同順で積まれているはずなので末尾を取り除く
   pendingActions.pop();
   const lastFighter = queuedFighters.pop();
+  if (!lastFighter) return;
 
   if (activeFighter && activeFighter !== lastFighter) {
     turnQueue.unshift(activeFighter);
@@ -706,8 +716,8 @@ function startRound(): void {
   // (敵の反撃 → finishEnemyTurn → startRound の順で呼ばれるため、
   //  防御の効果が実際に使われた"後"にリセットされる)
   if (typeof window.getAllFighters === 'function') {
-    window.getAllFighters().forEach((f: any) => { f.defending = false; });
-    turnQueue = window.getAllFighters().filter((f: any) => f.hp > 0);
+    window.getAllFighters().forEach((f: Fighter) => { f.defending = false; });
+    turnQueue = window.getAllFighters().filter((f: Fighter) => f.hp > 0);
   } else {
     turnQueue = [];
   }
@@ -724,6 +734,7 @@ function nextActor(): void {
     return;
   }
   const f = turnQueue.shift();
+  if (!f) return;
   if (f.bound) {
     log(`${f.name} は からみつかれて うごけない！`);
     f.bound = false;

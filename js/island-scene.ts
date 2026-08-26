@@ -318,8 +318,6 @@ function startIslandTutorialTour() {
   refreshIslandTutorialGuide();
 }
 window.startIslandTutorialTour = startIslandTutorialTour;
-// 旧名で呼んでいる箇所が残っていても動くように別名でも公開しておく
-window.startIslandTutorialPractice = startIslandTutorialTour;
 
 function currentIslandTutorialWaypoint() {
   if (!islandTutorialWaypoints) return null;

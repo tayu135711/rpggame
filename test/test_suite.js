@@ -83,9 +83,98 @@ test('showDialogueOnce: 既読フラグがある場合は即座にonCompleteが�
 });
 
 // ---------------------------------------------------------
+// 2a. 島チュートリアルのライフサイクルテスト
+// ---------------------------------------------------------
+console.log('\n--- 2a. Island Tutorial Lifecycle Tests ---');
+
+const tutorialLock = { classList: { add(name) { this[name] = true; }, remove(name) { delete this[name]; } } };
+let tutorialDialogueComplete = null;
+let tutorialTourStarted = false;
+const tutorialStoryFlags = {};
+const islandTutorialRuntime = loadActualFunction('js/story.ts', 'showTakeoIslandTutorial', {
+  storyFlags: tutorialStoryFlags,
+  takeoIslandTutorialInProgress: false,
+  STORY: { takeoIslandTutorial: [{ name: 'タケオ', text: '操作を説明するぞ。' }] },
+  document: { getElementById: (id) => id === 'takeo-tutorial-lock' ? tutorialLock : null },
+  showDialogue: (_lines, onComplete) => { tutorialDialogueComplete = onComplete; },
+  saveGame: () => {},
+  window: {
+    saveGame: () => {},
+    startIslandTutorialTour: () => { tutorialTourStarted = true; },
+  },
+});
+const showTakeoIslandTutorial = islandTutorialRuntime.invoke;
+
+test('島チュートリアル: 初回起動時は会話を表示し、完了後に実習ツアーを開始する', () => {
+  tutorialStoryFlags.seenTakeoIslandTutorial = false;
+  tutorialDialogueComplete = null;
+  tutorialTourStarted = false;
+  tutorialLock.classList.active = false;
+
+  assert.strictEqual(showTakeoIslandTutorial(), true);
+  assert.strictEqual(typeof tutorialDialogueComplete, 'function');
+  assert.strictEqual(tutorialLock.classList.active, true);
+  assert.strictEqual(tutorialTourStarted, false);
+
+  tutorialDialogueComplete();
+  assert.strictEqual(tutorialStoryFlags.seenTakeoIslandTutorial, true);
+  assert.strictEqual(tutorialTourStarted, true);
+  assert.strictEqual(tutorialLock.classList.active, undefined);
+});
+
+test('島チュートリアル: 既読後は再起動せずfalseを返す', () => {
+  tutorialDialogueComplete = null;
+  tutorialTourStarted = false;
+  assert.strictEqual(showTakeoIslandTutorial(), false);
+  assert.strictEqual(tutorialDialogueComplete, null);
+  assert.strictEqual(tutorialTourStarted, false);
+});
+
+// ---------------------------------------------------------
 // 2b. scopedStoryTimeout (ステージ移動後の演出誤発火防止) テスト
 // story.ts の実装を実ソースから読み込み、setTimeoutを差し替えて同期検証する。
 // ---------------------------------------------------------
+console.log('\n--- 2a-2. Battle Tutorial Command Flow Tests ---');
+
+let battleTutorialShown = 0;
+let battleTutorialFinished = 0;
+const battleTutorialRuntime = loadActualFunction('js/battle-ui.ts', 'advanceBattleTutorialStep', {
+  battleTutorialPracticeActive: true,
+  battleTutorialStepIndex: 0,
+  BATTLE_TUTORIAL_STEPS: [
+    { selector: '#btn-normal-atk', label: '攻撃', hint: '攻撃してみよう' },
+    { selector: '#btn-item', label: 'アイテム', hint: 'アイテムを使おう' },
+    { selector: '#btn-defend', label: '防御', hint: '防御してみよう' },
+  ],
+  showBattleTutorialStep: () => { battleTutorialShown++; },
+  finishBattleTutorialPractice: () => { battleTutorialFinished++; },
+});
+const advanceBattleTutorialStep = battleTutorialRuntime.invoke;
+
+test('戦闘チュートリアル: 指定順の攻撃→アイテム→防御だけが進行する', () => {
+  battleTutorialRuntime.context.battleTutorialPracticeActive = true;
+  battleTutorialRuntime.context.battleTutorialStepIndex = 0;
+  battleTutorialShown = 0;
+  battleTutorialFinished = 0;
+
+  assert.strictEqual(advanceBattleTutorialStep('#btn-item'), false);
+  assert.strictEqual(battleTutorialRuntime.context.battleTutorialStepIndex, 0);
+  assert.strictEqual(advanceBattleTutorialStep('#btn-normal-atk'), true);
+  assert.strictEqual(battleTutorialRuntime.context.battleTutorialStepIndex, 1);
+  assert.strictEqual(advanceBattleTutorialStep('#btn-defend'), false);
+  assert.strictEqual(advanceBattleTutorialStep('#btn-item'), true);
+  assert.strictEqual(battleTutorialRuntime.context.battleTutorialStepIndex, 2);
+  assert.strictEqual(advanceBattleTutorialStep('#btn-defend'), true);
+  assert.strictEqual(battleTutorialRuntime.context.battleTutorialStepIndex, 3);
+  assert.strictEqual(battleTutorialFinished, 1);
+  assert.strictEqual(battleTutorialShown, 2);
+});
+
+test('戦闘チュートリアル: 実習終了後はコマンドを受け付けない', () => {
+  battleTutorialRuntime.context.battleTutorialPracticeActive = false;
+  assert.strictEqual(advanceBattleTutorialStep('#btn-normal-atk'), false);
+});
+
 console.log('\n--- 2b. scopedStoryTimeout (Stale Dialogue Prevention) Tests ---');
 
 const timeoutRuntime = loadActualFunction('js/story.ts', 'scopedStoryTimeout', {
@@ -125,7 +214,7 @@ test('scopedStoryTimeout: 島へ戻った(openIslandOverlay相当)場合も演�
 
 // ---------------------------------------------------------
 // 2c. 出港カットシーン(playDepartureCutscene)の座標ロジックテスト
-// Three.js/DOMに依存する実際の演出は動かせないため、island.js内の実装と
+// Three.js/DOMに依存する実際の演出は動かせないため、island-stage.ts内の実装と
 // 同じ計算式(沖方向ベクトル・船の位置オフセット・リセット)だけを抜き出してテストする。
 // ---------------------------------------------------------
 console.log('\n--- 2c. Departure Cutscene Math Tests ---');

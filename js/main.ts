@@ -445,12 +445,16 @@ function animate() {
     }
     updateExploration();
 
-    if (currentMapMode === 'stage' && bossGate && !bossGate.triggered && !bossGate.promptOpen) {
-      const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
-      if (gateDist < 2.0 && !bossGate.promptAnswered) {
+    if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
+      const gate = bossGate;
+      const gateX = gate.x;
+      const gateZ = gate.z;
+      if (gateX === null || gateZ === null) return;
+      const gateDist = Math.hypot(player.position.x - gateX, player.position.z - gateZ);
+      if (gateDist < 2.0 && !gate.promptAnswered) {
         showGateConfirm();
-      } else if (gateDist > 3.2 && bossGate.promptAnswered) {
-        bossGate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
+      } else if (gateDist > 3.2 && gate.promptAnswered) {
+        gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
       }
     }
 
@@ -794,8 +798,9 @@ function hideGateConfirm() {
 if (btnGateYes) {
   btnGateYes.addEventListener('click', () => {
     if (!bossGate) return;
-    const action = bossGate.nextAction;
-    bossGate.triggered = true;
+    const gate = bossGate;
+    const action = gate.nextAction;
+    gate.triggered = true;
     // 2026/08/01 修正(バグ): ゲート遷移の待機中(300ms)にモンスターに接触されると
     // battleState が立ってしまい action() がスキップされ、かつ triggered=true が
     // 残るため二度とダイアログが出ず詰み状態になっていた。
@@ -805,8 +810,8 @@ if (btnGateYes) {
     setTimeout(() => {
       if (battleState) {
         // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
-        bossGate.triggered = false;
-        bossGate.promptAnswered = false;
+        gate.triggered = false;
+        gate.promptAnswered = false;
         encounterLocked = false;
         return;
       }
@@ -823,8 +828,8 @@ if (btnGateYes) {
           action();
         } catch (err) {
           console.error('ボスの間セットアップ失敗:', err);
-          bossGate.triggered = false;
-          bossGate.promptAnswered = false;
+          gate.triggered = false;
+          gate.promptAnswered = false;
           showToast('……何かが おかしい。安全な場所まで もどります。');
           if (typeof openIslandOverlay === 'function') openIslandOverlay();
         }

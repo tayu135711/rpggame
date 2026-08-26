@@ -36,15 +36,18 @@ if (btnAllOut) {
       if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceAllOutToast);
     }
     const fightersToAct = [activeFighter, ...turnQueue];
+    const leadFighter = fightersToAct[0];
+    if (!leadFighter) return;
     turnQueue = [];
     setActionButtons(false);
     const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: any) => f.spd || 10);
     pendingActions.push({
-      fighter: fightersToAct[0],
+      fighter: leadFighter,
       speed: Math.max(...fightersToAct.map(f => getSpd(f))),
       run: () => executeAllOutAttack(fightersToAct),
+      isDefend: false,
     });
-    queuedFighters.push(fightersToAct[0]);
+    queuedFighters.push(leadFighter);
     log('パーティ そうこうげき！');
     nextActor();
   });
@@ -710,7 +713,7 @@ async function executeSingleAttack(fighter: any, element: string | null): Promis
   }
 
   updateAllyHpList();
-  const enemyElement = e.type.element;
+  const enemyElement = e.type.element || 'light';
   const affinityMap = element && window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[element] : null;
   const affinity = (affinityMap && typeof affinityMap[enemyElement] === 'number') ? affinityMap[enemyElement] : 1.0;
 
@@ -843,6 +846,7 @@ function unlockNextStageAndSave(): void {
  * まだ他の敵が生きていれば戦闘継続(false)、全滅していれば戦闘終了(true)を返す。
  */
 function removeEnemyFromBattle(e: any): boolean {
+  if (!battleState) return false;
   e.alive = false;
   if (e.mesh) {
     try {
@@ -1004,7 +1008,7 @@ async function executeCapture(): Promise<void> {
     }
     const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
     const calcLv = (typeof window.calcCaptureLevel === 'function')
-      ? window.calcCaptureLevel(rolledRarity, e.isBoss, window.currentStageNo) : 1;
+      ? window.calcCaptureLevel(rolledRarity, !!e.isBoss, window.currentStageNo) : 1;
     const mpMax = typeof window.SKILL_MP_MAX !== 'undefined' ? window.SKILL_MP_MAX : 30;
     const captured: any = {
       name:    e.type.name,
@@ -1070,7 +1074,7 @@ async function executeCapture(): Promise<void> {
     if (!allDefeated) { await wait(200); return; }
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
 
-    if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {
+    if (e.isExBoss && typeof e.exIdx === 'number' && typeof window.runExBossVictorySequence === 'function') {
       window.runExBossVictorySequence(true, e.exIdx);
     } else if (e.isBoss) {
       runBossVictorySequence(true);

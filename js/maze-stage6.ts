@@ -53,6 +53,10 @@ window.setupStage6 = setupStage6;
  * ステージ6の村エリア専用の小物配置 (2026/08/13 追加)
  */
 function decorateStage6Village(startX: number, startZ: number, half: number): void {
+  if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(6));
+  }
+
   const scene = window.scene;
   const cornerInset = half - 1.5;
   [[-cornerInset, -cornerInset], [cornerInset, -cornerInset], [-cornerInset, cornerInset], [cornerInset, cornerInset]]

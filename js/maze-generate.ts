@@ -1001,7 +1001,6 @@ function updateCorridorEntranceProximity(): void {
 --------------------------------------------------------- */
 const VILLAGER_TRIGGER_DIST = 1.9;
 let villagerInteractKeyWasDown: boolean = false;
-let villagerTalkHintUntilCheck: boolean = false;
 
 /**
  * 迷路内に村人NPCを1体配置する。

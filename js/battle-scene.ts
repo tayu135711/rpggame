@@ -702,11 +702,6 @@ function showSkillBanner(name: string, element: string): void {
   if (typeof window.SFX !== 'undefined') window.SFX.skillReady();
 }
 
-/* ---------------------------------------------------------
-   演出: カメラシェイク & 画面フラッシュ
---------------------------------------------------------- */
-const battleFlashEl = document.getElementById('battle-flash');
-
 window.battleCanvas = battleCanvas;
 window.battleScene = battleScene;
 window.battleCamera = battleCamera;

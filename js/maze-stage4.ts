@@ -100,6 +100,20 @@ function setupStage4(): void {
       }
     }
 
+    {
+      const spot = randomOpenSpot(2.4);
+      if (spot && typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
+        placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+        spawnVillagerNPC(spot.x, spot.z, window.getVillageDialogueLines(4));
+        if (typeof window.makeReefRock === 'function' && scene) {
+          const rock = window.makeReefRock(spot.x + 0.8, spot.z + 0.8);
+          scene.add(rock);
+          stageDecorations.push(rock);
+          obstacles.push({ x: spot.x + 0.8, z: spot.z + 0.8, r: 1.0 });
+        }
+      }
+    }
+
     spawnBossGate(bossX, bossZ, {
       label: 'ケガ二マンが 待ちうけている…！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',

@@ -44,9 +44,42 @@ function setupStage8(): void {
     wallColor: 0xa87840,
     bgm: bgmPaths.village,
     enterDungeon: setupStage8Floor1,
+    decorateFn: decorateStage8Village,
   });
 }
 window.setupStage8 = setupStage8;
+
+/**
+ * ステージ8の村エリア専用の小物配置
+ */
+function decorateStage8Village(startX: number, startZ: number, half: number): void {
+  if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(8));
+  }
+
+  const scene = window.scene;
+  const breadSpots = [
+    { x: -3.6, z: 1.8 },
+    { x: 3.6,  z: -1.6 },
+  ];
+  breadSpots.forEach(spot => {
+    const basket = (typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(spot.x, spot.z) : new THREE.Group();
+    if (scene) scene.add(basket);
+    stageDecorations.push(basket);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.7 });
+  });
+
+  const sackSpots = [
+    { x: -4.4, z: -2.4 },
+    { x: 4.4,  z: 2.6 },
+  ];
+  sackSpots.forEach(spot => {
+    const sack = (typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(spot.x, spot.z) : new THREE.Group();
+    if (scene) scene.add(sack);
+    stageDecorations.push(sack);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.6 });
+  });
+}
 
 function setupStage8Floor1(): void {
   currentStageNo = 8;

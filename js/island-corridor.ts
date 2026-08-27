@@ -10,21 +10,6 @@ function updateCorridorHint(visible: boolean) {
 }
 window.updateCorridorHint = updateCorridorHint;
 
-/** そのステージの雑魚+ボスの名前一覧から、モンスター別の豆知識をすべて集める */
-function getStageMonsterKnowledgePool(stageNo: number) {
-  const idxList = (STAGE_MOB_TYPE_IDX[stageNo] || []).slice();
-  if (typeof STAGE_BOSS_TYPE_IDX !== 'undefined' && STAGE_BOSS_TYPE_IDX[stageNo] != null) {
-    idxList.push(STAGE_BOSS_TYPE_IDX[stageNo]);
-  }
-  let pool: any[] = [];
-  idxList.forEach(i => {
-    const type = ENEMY_TYPES[i];
-    if (!type) return;
-    pool = pool.concat(getMonsterKnowledgeEntries(type.name ?? ''));
-  });
-  return pool;
-}
-
 let shrineQuizzes: any[]   = [];
 let shrineAnswers: any[]   = [];
 let shrineStageNo: number | null = null;

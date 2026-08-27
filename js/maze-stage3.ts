@@ -32,6 +32,10 @@ window.setupStage3 = setupStage3;
  * ステージ3の村エリア専用の小物配置 (2026/08/13 追加)
  */
 function decorateStage3Village(startX: number, startZ: number, half: number): void {
+  if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(3));
+  }
+
   const scene = window.scene;
   const tableSpots = [
     { x: -3.6, z: 1.4,  color: 0xe85a5a },

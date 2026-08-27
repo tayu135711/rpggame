@@ -66,6 +66,7 @@ function copyLegacyAssets(): Plugin {
 
 export default defineConfig({
   root,
+  base: './',
   plugins: [copyLegacyAssets()],
   build: {
     cssMinify: false,

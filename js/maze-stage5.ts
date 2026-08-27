@@ -23,6 +23,7 @@ function setupStage5(): void {
     bgm: bgmPaths.village,
     withHouse: false,
     enterDungeon: setupStage5Floor1,
+    decorateFn: decorateStage5Village,
   });
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage5Intro) {
     if (typeof window.scopedStoryTimeout === 'function') {
@@ -31,6 +32,41 @@ function setupStage5(): void {
   }
 }
 window.setupStage5 = setupStage5;
+
+/**
+ * ステージ5の村エリア専用の小物配置
+ */
+function decorateStage5Village(startX: number, startZ: number, half: number): void {
+  if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(5));
+  }
+
+  const scene = window.scene;
+  const benchSpots = [
+    { x: -3.6, z: 2.4 },
+    { x: 3.6,  z: -2.0 },
+  ];
+  benchSpots.forEach(spot => {
+    const bench = (typeof window.buildBench === 'function') ? window.buildBench() : new THREE.Group();
+    bench.position.set(spot.x, 0, spot.z);
+    bench.rotation.y = Math.random() * Math.PI * 2;
+    if (scene) scene.add(bench);
+    stageDecorations.push(bench);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.6 });
+  });
+
+  const lampSpots = [
+    { x: -4.4, z: -2.6 },
+    { x: 4.4,  z: 2.8 },
+  ];
+  lampSpots.forEach(spot => {
+    const lamp = (typeof window.buildLamppost === 'function') ? window.buildLamppost() : new THREE.Group();
+    lamp.position.set(spot.x, 0, spot.z);
+    if (scene) scene.add(lamp);
+    stageDecorations.push(lamp);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.3 });
+  });
+}
 
 function setupStage5Floor1(): void {
   currentStageNo = 5;

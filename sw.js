@@ -118,6 +118,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  // chrome-extension:// など http(s) 以外のスキームはキャッシュ対象外
+  // (拡張機能由来のリクエストがcache.put()に渡ると失敗するため、素通りさせる)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   const isSameOrigin = url.origin === self.location.origin;
 
   if (isSameOrigin) {

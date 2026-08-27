@@ -1110,7 +1110,6 @@ async function executeCapture(): Promise<void> {
 let consumables = { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2 };
 const POTION_HEAL: number      = 40;
 const REVIVE_HEAL_PCT: number  = 0.5;
-const MP_POTION_RESTORE: string = 'full';
 
 function renderItemPanel(): void {
   const canUsePotion   = consumables.potion > 0 && !!battleState;

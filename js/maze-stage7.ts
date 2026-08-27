@@ -44,9 +44,45 @@ function setupStage7(): void {
     wallColor: 0x3a2018,
     bgm: bgmPaths.village,
     enterDungeon: setupStage7Floor1,
+    decorateFn: decorateStage7Village,
   });
 }
 window.setupStage7 = setupStage7;
+
+/**
+ * ステージ7の村エリア専用の小物配置
+ */
+function decorateStage7Village(startX: number, startZ: number, half: number): void {
+  if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
+    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(7));
+  }
+
+  const scene = window.scene;
+  const rockSpots = [
+    { x: -3.8, z: 1.6 },
+    { x: 3.8,  z: -1.4 },
+    { x: 0,    z: 3.2 },
+  ];
+  rockSpots.forEach(spot => {
+    const rock = (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x4a2a22) : new THREE.Group();
+    rock.position.set(spot.x, 0, spot.z);
+    if (scene) scene.add(rock);
+    stageDecorations.push(rock);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.7 });
+  });
+
+  const lampSpots = [
+    { x: -4.6, z: -2.2 },
+    { x: 4.6,  z: 2.4 },
+  ];
+  lampSpots.forEach(spot => {
+    const lamp = (typeof window.buildLamppost === 'function') ? window.buildLamppost() : new THREE.Group();
+    lamp.position.set(spot.x, 0, spot.z);
+    if (scene) scene.add(lamp);
+    stageDecorations.push(lamp);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.3 });
+  });
+}
 
 function setupStage7Floor1(): void {
   currentStageNo = 7;

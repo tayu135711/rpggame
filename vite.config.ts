@@ -30,7 +30,13 @@ async function stripTypesIfTs(absolutePath: string, outputPath: string): Promise
 
 function copyLegacyAssets(): Plugin {
   const directories = ['js', 'images', 'audio', 'icons'];
-  const files = ['css/style.css', 'manifest.json', 'sw.js'];
+  // 2026/08/28 修正: manifest.jsonはpublic/へ移動し、Viteのpublicdirによる
+  // そのままコピー(ハッシュ化・移動なし)に任せるため、ここでのコピー対象から除外。
+  // 理由: <link rel="manifest">をVite標準のHTMLアセット処理に任せると、
+  // manifest.jsonがassets/配下へハッシュ付きで移動され、中身のicons/icon-192.png等の
+  // 相対パスの基準地点がズレて404になるバグがあった(public/配下ならVite側が
+  // パス変換をせず素通しするため、この問題が起きない)。
+  const files = ['css/style.css', 'sw.js'];
 
   return {
     name: 'copy-legacy-assets',

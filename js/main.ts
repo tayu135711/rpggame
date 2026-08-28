@@ -25,6 +25,12 @@ const container = document.getElementById('canvas-container')!;
 const scene     = new THREE.Scene();
 scene.background = new THREE.Color(0x8fd0e8);
 scene.fog        = new THREE.Fog(0x8fd0e8, 30, 70);
+// 2026/08/28 追加: maze-generate.ts等30ファイル以上が window.scene 経由でこの
+// sceneを参照している(壁・迷路床の追加もこの経路)。8/25の型付けでconst化した際に
+// windowへの書き込みが漏れており、window.sceneが常にundefinedになって迷路の壁・床が
+// 一切scene.add()されないバグを引き起こしていた。他のwindow参照グローバルと同様、
+// 宣言直後に明示的にwindowへも公開する。
+window.scene = scene;
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
 
@@ -53,6 +59,7 @@ composer.addPass(bloomPass);
 --------------------------------------------------------- */
 const hemi = new THREE.HemisphereLight(0xffffff, 0x556b2f, 0.9);
 scene.add(hemi);
+window.hemi = hemi; // 2026/08/28 追加: maze-generate.ts等の雰囲気演出がwindow.hemi参照のため
 
 const sun = new THREE.DirectionalLight(0xfff6e0, 0.9);
 sun.position.set(15, 25, 10);
@@ -61,6 +68,7 @@ sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.left   = -30; sun.shadow.camera.right  = 30;
 sun.shadow.camera.top    =  30; sun.shadow.camera.bottom = -30;
 scene.add(sun);
+window.sun = sun; // 2026/08/28 追加: maze-generate.ts等の雰囲気演出がwindow.sun参照のため
 
 /** 迷路(暗い洞窟)の雰囲気から、明るい屋外の雰囲気に戻す */
 function resetFieldAtmosphere() {
@@ -92,6 +100,7 @@ if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player,
 player.position.set(0, 0, 0);
 player.scale.set(0.82, 0.82, 0.82);
 scene.add(player);
+window.player = player; // 2026/08/28 追加: maze-generate.ts等11ファイルがwindow.player参照のため
 
 /**
  * 「服」の装備/解除をフィールド上の見た目にすぐ反映する (2026/08/06 追加)。

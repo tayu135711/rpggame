@@ -12,6 +12,10 @@ interface KnowledgeEntry {
   content: string;
   usageIdeas: string[];
   format: string;
+  // 2026/08/28 追加: content内に答え(target名)がそのまま書かれている項目用の、
+  // クイズ専用の言い換え文。学びの回廊のクイズだけこちらを使い、捕獲時セリフ・
+  // 図鑑説明では引き続きcontentをそのまま使う(そちらは名前が出ていた方が自然なため)。
+  quizQuestion?: string;
 }
 
 interface KnowledgeFilter {
@@ -37,13 +41,14 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: 'チョコ表面が白っぽくなるのは、カビではなく温度変化で脂肪や糖が浮き出た現象。食べても問題ない。',
     usageIdeas: ['捕獲時のセリフ', '図鑑説明'],
     format: 'わざ名',
+    quizQuestion: '表面が白っぽくなるのは、カビではなく温度変化で脂肪や糖が浮き出た現象。食べても問題ない。',
   },
   {
     id: 'cake-cream-weakness',
     category: 'モンスター別',
     target: 'ホールケーキ王',
     title: '生クリームは一番の弱点',
-    content: '丸ごとケーキは豪華に見えるが、生クリームは水分と乳脂肪が多く、実は一番足が早い食材。強そうなボスが一番デリケート。',
+    content: '丸ごとケーキは豪華に見えるが、生クリームは水分と乳脂肪が多く、実は一番傷みやすい食材。強そうなボスが一番デリケート。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
   },
@@ -55,13 +60,14 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '表面の白い粉は汚れではなく、ぶどう自身が出す天然のワックス。むしろ付いている方が新鮮な証拠。',
     usageIdeas: ['捕獲時のセリフ'],
     format: 'わざ名',
+    quizQuestion: '表面につく白い粉は汚れではなく、実自身が出す天然のワックス。むしろ付いている方が新鮮な証拠。',
   },
   {
     id: 'strawberry-no-ripening',
     category: 'モンスター別',
     target: 'いちごタルト姫',
     title: 'いちごは追熟しない',
-    content: '収穫した瞬間が一番おいしい状態で、そこから劣化する一方。だから足が早い。',
+    content: '収穫した瞬間が一番おいしい状態で、そこから劣化する一方。タルトに乗せる分だけ、新鮮なうちに仕上げるのが鉄則。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
   },
@@ -70,9 +76,10 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     category: 'モンスター別',
     target: 'いちごスライム',
     title: 'いちごは追熟しない',
-    content: '収穫した瞬間が一番おいしい状態で、そこから劣化する一方。だから足が早い。',
+    content: 'いちごは追熟しない果物の代表格。だから農家さんは色づいたその日その日にこまめに収穫する必要がある。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
+    quizQuestion: '追熟しない果物の代表格。だから農家さんは色づいたその日その日にこまめに収穫する必要がある。',
   },
   {
     id: 'melon-ripening',
@@ -82,33 +89,37 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '皮が天然のバリアになるので、見た目より長持ち。メロンは収穫後も追熟して甘くなる。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
+    quizQuestion: '皮が天然のバリアになるので、見た目より長持ち。収穫後も追熟して甘くなるタイプの果物。',
   },
   {
     id: 'pineapple-ripening',
     category: 'モンスター別',
     target: 'パイナップル鎧武者',
-    title: '丸ごとは長持ち＋追熟',
-    content: '皮が天然のバリアになるので、見た目より長持ち。メロンは収穫後も追熟して甘くなる。',
+    title: '丸ごとは長持ち＋収穫後は追熟しない',
+    content: '皮が天然のバリアになるので、見た目より長持ち。ただしパイナップルはメロンと違って収穫後は追熟しない(甘くならない)ので、切る前が食べ頃の見極めどき。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
+    quizQuestion: '皮が天然のバリアになるので、見た目より長持ち。ただし収穫後は追熟しない(甘くならない)ので、切る前が食べ頃の見極めどき。',
   },
   {
     id: 'dango-starch-aging',
     category: 'モンスター別',
     target: 'みたらし団子三兄弟',
     title: 'デンプンの老化',
-    content: '餅・団子が硬くなるのは腐敗ではなく、デンプンの老化という別の劣化現象。',
+    content: '串団子は焼き目がついた分だけ乾燥が早く、当日中に食べきるのが基本。硬くなるのは腐敗ではなく、デンプンの老化という別の劣化現象。',
     usageIdeas: ['図鑑説明'],
     format: 'わざ名',
+    quizQuestion: '焼き目がついた分だけ乾燥が早く、当日中に食べきるのが基本。硬くなるのは腐敗ではなく、デンプンの老化という別の劣化現象。',
   },
   {
     id: 'dango-starch-aging-2',
     category: 'モンスター別',
     target: '大福おばけ',
     title: 'デンプンの老化',
-    content: '餅・団子が硬くなるのは腐敗ではなく、デンプンの老化という別の劣化現象。',
+    content: '大福はあんこの水分がお餅側へじわじわ移るため、時間がたつほど餅が乾いて硬くなる。これも腐敗ではなく、デンプンの老化という劣化現象。',
     usageIdeas: ['図鑑説明'],
     format: 'わざ名',
+    quizQuestion: '包んだあんこの水分が皮側へじわじわ移るため、時間がたつほど皮が乾いて硬くなる。これも腐敗ではなく、デンプンの老化という劣化現象。',
   },
   {
     id: 'donut-oxidation',
@@ -127,13 +138,14 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '羊羹は実際に登山の非常食に使われるほど保存性が高い。地味だが最強の生存力。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
+    quizQuestion: '実際に登山の非常食に使われるほど保存性が高い和菓子。地味だが最強の生存力。',
   },
   {
     id: 'matcha-pairing',
     category: 'モンスター別',
     target: '抹茶ロール',
     title: '素材と組み合わせの落差',
-    content: '抹茶の粉自体は保存が効くが、生クリームと合わさった瞬間に足が早くなる。',
+    content: '抹茶の粉自体は保存が効くが、生クリームと合わさった瞬間に傷みやすくなる。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
   },
@@ -145,6 +157,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '冷蔵庫は菌を殺しているのではなく、増える速度を遅らせているだけ。「入れれば安心」は半分だけ正解。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '菌を殺しているのではなく、増える速度を遅らせているだけ。「入れれば安心」は半分だけ正解。',
   },
   {
     id: 'freezer-burn',
@@ -163,6 +176,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '開閉のたび外気が入るため、ドアポケットは温度が不安定。卵を入れがちだが実は向いていない。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '開閉のたび外気が入るため、庫内で一番温度が不安定な場所。卵を入れがちだが実は向いていない。',
   },
   {
     id: 'vegetable-drawer',
@@ -172,6 +186,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '野菜は乾燥に弱いため、野菜室は冷蔵室とわざと湿度条件を変えている。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '乾燥に弱い食材のため、他の場所とわざと湿度条件を変えている庫内の収納スペース。',
   },
   {
     id: 'banana-tomato-potato',
@@ -181,6 +196,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '熱帯・亜熱帯原産の食材は低温障害を起こす。バナナの皮が黒くなるのはこれが原因。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '熱帯・亜熱帯原産の食材は冷やしすぎると低温障害を起こす。皮が黒く変色する食材もこのグループ。',
   },
   {
     id: 'expiration-safety',
@@ -250,7 +266,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     category: '食品ロス',
     target: '日本の食品ロス',
     title: '日本の食品ロスの規模',
-    content: '日本の食品ロスは年間約470万トン前後。国民一人当たり毎日お茶碗一杯分のご飯を捨てている計算とされる。',
+    content: '日本の食品ロスは年間約464万トン(令和5年度・最新の公式推計)。国民一人当たり毎日お茶碗一杯分のご飯を捨てている計算とされる。',
     usageIdeas: ['卒制プレゼン', 'エンディング等の一言'],
     format: '図鑑・セリフのみ',
   },
@@ -268,9 +284,10 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     category: '個別食材',
     target: 'はちみつ',
     title: 'ほぼ腐らない食品の代表',
-    content: '水分が少なく強い酸性のため微生物が繁殖できない。古代エジプトの墓から見つかったはちみつが今でも食べられる逸話もある。',
+    content: '水分が少なく弱い酸性のため微生物が繁殖できない。古代エジプトの墓から見つかったはちみつが今でも食べられる逸話もある。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '水分が少なく弱い酸性のため微生物が繁殖できない、ほぼ腐らない食品の代表。古代エジプトの墓から見つかったものが今でも食べられる逸話もある。',
   },
   {
     id: 'salt-sugar-never-rots',
@@ -325,22 +342,12 @@ function getMonsterKnowledgeEntries(monsterName: string): KnowledgeEntry[] {
 function getMonsterKnowledgeLine(monsterName: string, mode: 'capture' | 'dex' = 'capture'): string | null {
   const entries = getMonsterKnowledgeEntries(monsterName);
   if (!entries.length) return null;
-  const preferred = entries.find((entry) => entry.usageIdeas.includes(mode === 'capture' ? '捕獲時のセリフ' : '図鑑説明')) || entries[0];
-  if (!preferred) return '';
-  if (!preferred) return null;
+  const preferred = entries.find((entry) => entry.usageIdeas.includes(mode === 'capture' ? '捕獲時のセリフ' : '図鑑説明')) || entries[0]!;
   return `豆知識: ${preferred.title}。${preferred.content}`;
 }
 
 function getLoadingTip(): KnowledgeEntry | null {
   return pickKnowledgeEntry({ usage: 'ロード画面tips' });
-}
-
-/**
- * 「モンスター別」以外の食の安全カテゴリ(期限の仕組み/発酵と腐敗/保存技術/冷蔵庫/食品ロス)の
- * 知識だけを集めたプール。学びの回廊の奇数番目の門(1,3番目)で使う。(2026/08/04 追加。16シートNo.4)
- */
-function getFoodSafetyKnowledgeEntries(): KnowledgeEntry[] {
-  return KNOWLEDGE_BANK.filter(entry => entry.category !== 'モンスター別');
 }
 
 /**
@@ -373,7 +380,7 @@ function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQu
   }
 
   return {
-    question: correct.content,
+    question: correct.quizQuestion || correct.content,
     correctAnswer: correct.target,
     correctTitle: correct.title,
     options,
@@ -386,5 +393,4 @@ window.pickKnowledgeEntry = pickKnowledgeEntry;
 window.getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
 window.getMonsterKnowledgeLine = getMonsterKnowledgeLine;
 window.getLoadingTip = getLoadingTip;
-window.getFoodSafetyKnowledgeEntries = getFoodSafetyKnowledgeEntries;
 window.getRandomQuizQuestion = getRandomQuizQuestion;

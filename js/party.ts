@@ -890,3 +890,9 @@ function autoEquipAll(): number {
   return changedCount;
 }
 window.autoEquipAll = autoEquipAll;
+
+// 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.TRAINER = TRAINER;
+window.party = party;
+window.box = box;
+window.fieldPartyModels = fieldPartyModels;

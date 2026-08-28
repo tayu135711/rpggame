@@ -118,6 +118,7 @@ let playerAngle = 0;
    キー入力
 --------------------------------------------------------- */
 const keys: Record<string, boolean> = {};
+window.keys = keys; // 2026/08/28 追加: maze-generate.ts等がwindow.keys参照のため(「しらべる」等が反応しないバグの原因だった)
 window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;  });
 window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
 
@@ -791,6 +792,7 @@ function showGateConfirm() {
   if (!bossGate) return;
   bossGate.promptOpen = true;
   gateConfirmOpen = true;
+  window.gateConfirmOpen = true; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
   const titleEl = document.getElementById('gate-confirm-title');
   const descEl  = document.getElementById('gate-confirm-desc');
   if (titleEl) titleEl.textContent = bossGate.label || 'ボスの間へ すすみますか？';
@@ -800,6 +802,7 @@ function showGateConfirm() {
 
 function hideGateConfirm() {
   gateConfirmOpen = false;
+  window.gateConfirmOpen = false; // 2026/08/28 追加
   if (bossGate) bossGate.promptOpen = false;
   if (gateConfirmPanel) gateConfirmPanel.style.display = 'none';
 }
@@ -869,11 +872,13 @@ function showChestConfirm(chest: any) {
   pendingChest = chest;
   chest.promptOpen = true;
   chestConfirmOpen = true;
+  window.chestConfirmOpen = true; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
   if (chestConfirmPanel) chestConfirmPanel.style.display = 'block';
 }
 
 function hideChestConfirm() {
   chestConfirmOpen = false;
+  window.chestConfirmOpen = false; // 2026/08/28 追加
   if (pendingChest) pendingChest.promptOpen = false;
   if (chestConfirmPanel) chestConfirmPanel.style.display = 'none';
   pendingChest = null;
@@ -909,11 +914,13 @@ function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
   spot.promptOpen = true;
   healSpotConfirmOpen = true;
+  window.healSpotConfirmOpen = true; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
   if (healSpotConfirmPanel) healSpotConfirmPanel.style.display = 'block';
 }
 
 function hideHealSpotConfirm() {
   healSpotConfirmOpen = false;
+  window.healSpotConfirmOpen = false; // 2026/08/28 追加
   if (pendingHealSpot) pendingHealSpot.promptOpen = false;
   if (healSpotConfirmPanel) healSpotConfirmPanel.style.display = 'none';
   pendingHealSpot = null;

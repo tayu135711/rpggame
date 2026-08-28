@@ -210,3 +210,6 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateDesc: '甘い記憶を黒く染め、てき全員の こうげきりょくを さげる',
     evolvedName: '終幕の記憶喰らい', evolvedBuild: buildYokanGeneralEvolved },
 ];
+
+// 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.ENEMY_TYPES = ENEMY_TYPES;

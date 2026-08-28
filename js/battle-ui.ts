@@ -415,8 +415,8 @@ function updateAllyHpList(): void {
 function updateBattleHeader(): void {
   const topBonus = document.getElementById('battle-top-bonus');
   if (!topBonus) return;
-  const stage = (typeof window.STAGES !== 'undefined' && typeof window.currentStageNo === 'number')
-    ? window.STAGES.find((s: any) => s.no === window.currentStageNo)
+  const stage = (typeof window.STAGES !== 'undefined' && typeof currentStageNo === 'number')
+    ? window.STAGES.find((s: any) => s.no === currentStageNo)
     : null;
   const stageName = stage ? stage.name : 'ステージ';
   const chips = [
@@ -442,11 +442,11 @@ function findModelFor(fighter: any): any {
 function startBattle(enemy: any): void {
   // ボス戦は開始前に一言、会話を挟む (初回のみ。2026/07/26 追加)
   if (enemy.isBoss && typeof window.getBossIntroLines === 'function') {
-    const lines = window.getBossIntroLines(window.currentStageNo);
+    const lines = window.getBossIntroLines(currentStageNo ?? 1);
     if (lines && typeof window.showDialogueOnce === 'function') {
-      triggerStoryBattleCutscene(window.currentStageNo, 'intro');
+      triggerStoryBattleCutscene(currentStageNo ?? 1, 'intro');
       pushPlayerAwayFromEnemy(enemy, 3.0); // 2026/07/30 追加: 会話中にモデルと重ならないよう距離を取る
-      window.showDialogueOnce(`seenBossIntro_stage${window.currentStageNo}`, lines, () => actuallyStartBattle(enemy));
+      window.showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => actuallyStartBattle(enemy));
       return;
     }
   }
@@ -550,10 +550,10 @@ function actuallyStartBattle(enemy: any): void {
   // 2026/08/14 追加: 既に(釣りで)恒久的な仲間になっている場合は、party側に本人がいるので
   // ゲスト枠には出さない(二重に出てしまうのを防止)
   const takeoAlreadyPermanent = typeof takeoRecruited !== 'undefined' && takeoRecruited;
-  const takeoStillTaggingAlongStage1 = window.currentStageNo === 1 && !takeoAlreadyPermanent &&
+  const takeoStillTaggingAlongStage1 = currentStageNo === 1 && !takeoAlreadyPermanent &&
     !(typeof window.storyFlags !== 'undefined' && window.storyFlags.seenBossVictory_stage1);
   if (typeof window.buildTakeoGuestFighter === 'function' &&
-      ((enemy.isBoss && (window.currentStageNo === 4 || window.currentStageNo === 9) && !takeoAlreadyPermanent) || takeoStillTaggingAlongStage1)) {
+      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent) || takeoStillTaggingAlongStage1)) {
     takeoGuestActive = true;
     takeoFighter = window.buildTakeoGuestFighter();
   } else {
@@ -562,7 +562,7 @@ function actuallyStartBattle(enemy: any): void {
   // ステージ13ではスイートポテト本人を操作可能なゲストとして必ず戦闘に参加させる。
   // ボス撃破後に正式加入させるため、パーティ満員でもこの章では一時枠を使う。
   const sweetPotatoAlreadyPermanent = typeof window.party !== 'undefined' && window.party.some((f: any) => f.isSweetPotatoAlly);
-  if (window.currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
+  if (currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
     sweetPotatoGuestActive = true;
     sweetPotatoFighter = window.buildSweetPotatoGuestFighter();
     if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered('スイートポテト');
@@ -1190,10 +1190,10 @@ window.showEvolutionModal = showEvolutionModal;
 /** 戦闘が終わったとき、探索していた場所のBGMに戻す (2026/07/26 追加) */
 function resumeExplorationBgm(): void {
   if (typeof window.playBgm !== 'function') return;
-  if (window.currentMapMode === 'bossArena') {
-    if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(window.currentStageNo));
+  if (currentMapMode === 'bossArena') {
+    if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(currentStageNo ?? 1));
   } else {
-    if (typeof window.getStageBgm === 'function') window.playBgm(window.getStageBgm(window.currentStageNo));
+    if (typeof window.getStageBgm === 'function') window.playBgm(window.getStageBgm(currentStageNo ?? 1));
   }
 }
 

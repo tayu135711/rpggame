@@ -318,7 +318,7 @@ function updateBattleBackground(): void {
   battleBgImagePlane = null;
   battleBgHazePlane  = null;
 
-  const currentStage: number = window.currentStageNo || 1;
+  const currentStage: number = currentStageNo || 1;
   const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   if (bgImageUrl) {
     battleScene.background = new THREE.Color(0x000000);
@@ -439,7 +439,7 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
   const extraCount = roll < 0.45 ? 0 : (roll < 0.8 ? 1 : 2); // 45%単体 / 35%2体 / 20%3体
   const group = [seedEnemy];
   const mobTypeIdx = window.STAGE_MOB_TYPE_IDX;
-  const stageNo = window.currentStageNo || 1;
+  const stageNo = currentStageNo || 1;
   const mobPool = (mobTypeIdx && mobTypeIdx[stageNo]) || [0, 2, 3, 4, 5];
   const enemyTypes = window.ENEMY_TYPES;
   for (let i = 0; i < extraCount; i++) {

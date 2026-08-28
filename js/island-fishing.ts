@@ -470,3 +470,7 @@ function updateFishingProximity() {
     requestStartFishing();
   }
 }
+
+// 2026/08/28 追加: const/letがwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.FISHING_ROD_TIERS = FISHING_ROD_TIERS;
+window.fishingStartConfirmOpen = fishingStartConfirmOpen;

@@ -873,3 +873,6 @@ window.diamondShopRenderer = diamondShopRenderer;
 window.diamondShopScene    = diamondShopScene;
 window.diamondShopCamera   = diamondShopCamera;
 window.updateSquidMerchantIdle = updateSquidMerchantIdle;
+
+// 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.playerEquipInventory = playerEquipInventory;

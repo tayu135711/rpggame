@@ -349,7 +349,7 @@ async function executeSupportSkill(fighter: any, skill: any, selectedTarget: any
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, effectElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, effectElement);
-  if (fighter.isSweetPotatoAlly && typeof window.currentStageNo !== 'undefined' && window.currentStageNo === 13) {
+  if (fighter.isSweetPotatoAlly && typeof currentStageNo !== 'undefined' && currentStageNo === 13) {
     if (typeof window.triggerSweetPotatoCheerEffect === 'function') window.triggerSweetPotatoCheerEffect(model);
     if (typeof window.showToast === 'function') window.showToast('スイートポテトの声援が みんなの背中を押した！');
   }
@@ -810,7 +810,7 @@ window.executeSingleAttack = executeSingleAttack;
 function unlockNextStageAndSave(): void {
   if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
   const stages: any[] = window.STAGES || [];
-  const currentNo = window.currentStageNo;
+  const currentNo = currentStageNo ?? 1;
   const nextStage = stages.find(st => st.no === currentNo + 1);
   if (nextStage && !nextStage.unlocked) {
     nextStage.unlocked = true;
@@ -883,29 +883,29 @@ function removeEnemyFromBattle(e: any): boolean {
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
-  const lines = (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(window.currentStageNo) : null;
+  const lines = (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(currentStageNo ?? 1) : null;
 
   const proceed = () => {
-    if (window.currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
+    if (currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
         && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
       takeoRecruited = true;
       window.recruitTakeoPermanently();
       if (typeof window.saveGame === 'function') window.saveGame(false);
     }
-    if (window.currentStageNo === 13 && typeof window.recruitSweetPotatoPermanently === 'function'
+    if (currentStageNo === 13 && typeof window.recruitSweetPotatoPermanently === 'function'
         && !(typeof window.party !== 'undefined' && window.party.some((f: any) => f.isSweetPotatoAlly))) {
       window.recruitSweetPotatoPermanently();
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.sweetPotatoJoined = true;
       if (typeof window.saveGame === 'function') window.saveGame(false);
     }
-    if (window.currentStageNo === 5 && typeof window.gainExp === 'function' && typeof window.getPlayerFighters === 'function') {
+    if (currentStageNo === 5 && typeof window.gainExp === 'function' && typeof window.getPlayerFighters === 'function') {
       const TRAINING_BONUS_EXP = 200;
       window.getPlayerFighters().forEach((f: any) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
       log(`しゅぎょうの せいかで、けいけんち+${TRAINING_BONUS_EXP}を みんなが えた！`);
       if (typeof window.showToast === 'function') window.showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
     }
     let chestSpawned = false;
-    if (typeof window.spawnChest === 'function' && window.currentMapMode === 'bossArena') {
+    if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
       window.spawnChest(0, -8, true);
       chestSpawned = true;
       if (typeof window.showToast === 'function') {
@@ -922,8 +922,8 @@ function runBossVictorySequence(captured: boolean): void {
 
   if (lines && typeof window.showDialogueOnce === 'function') {
     setTimeout(() => {
-      if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene(window.currentStageNo, 'victory');
-      window.showDialogueOnce(`seenBossVictory_stage${window.currentStageNo}`, lines, proceed);
+      if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene(currentStageNo ?? 1, 'victory');
+      window.showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, proceed);
     }, 500);
   } else {
     proceed();
@@ -1008,7 +1008,7 @@ async function executeCapture(): Promise<void> {
     }
     const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
     const calcLv = (typeof window.calcCaptureLevel === 'function')
-      ? window.calcCaptureLevel(rolledRarity, !!e.isBoss, window.currentStageNo) : 1;
+      ? window.calcCaptureLevel(rolledRarity, !!e.isBoss, currentStageNo ?? 1) : 1;
     const mpMax = typeof window.SKILL_MP_MAX !== 'undefined' ? window.SKILL_MP_MAX : 30;
     const captured: any = {
       name:    e.type.name,
@@ -1348,3 +1348,6 @@ if (btnRun) {
     }
   });
 }
+
+// 2026/08/28 追加: let宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.consumables = consumables;

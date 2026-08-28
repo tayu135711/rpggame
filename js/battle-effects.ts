@@ -1514,3 +1514,6 @@ window.ATTACK_MOTION_STRIKE_RATIOS = ATTACK_MOTION_STRIKE_RATIOS;
 window.triggerAttackMotion = triggerAttackMotion;
 window.updateAttackMotions = updateAttackMotions;
 window.spawnOnigiriRainFX = spawnOnigiriRainFX;
+
+// 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.ULTIMATE_WEAPON_CONFIGS = ULTIMATE_WEAPON_CONFIGS;

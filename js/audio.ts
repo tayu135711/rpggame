@@ -165,6 +165,7 @@ function stopBgm(): void {
 /** ミュート状態を切り替える。効果音・BGM両方に反映される */
 function setAudioMuted(v: boolean): void {
   audioMuted = v;
+  window.audioMuted = v; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
   const el = getBgmEl();
   if (el) el.volume = audioMuted ? 0 : bgmVolume;
 }
@@ -178,3 +179,7 @@ if (btnMuteToggle) {
   if (!audioMuted && typeof SFX.cursor === 'function') SFX.cursor();
   });
 }
+
+// 2026/08/28 追加: const/letがwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.SFX = SFX;
+window.audioMuted = audioMuted;

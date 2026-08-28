@@ -538,7 +538,7 @@ function openIslandOverlay() {
   // 2026/08/17 追加(バグ対策): 島に戻る=ステージ探索の場面が終わるタイミングなので、
   // ここでも世代を進めておく。ステージ内でsetTimeout()予約されたストーリー演出が
   // 島に戻った後に誤発火するのを防ぐ (story.js の scopedStoryTimeout() を参照)。
-  if (typeof mazeSceneGeneration === 'number') mazeSceneGeneration++;
+  if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
 
   // 2026/08/19 追加(重大バグ対策): ボス撃破後、金の宝箱を取り忘れた場合の保険として
   // scheduleBossReturn()が「N秒後に自動で島へ戻す」setTimeoutを仕込む(battle-ui.js)。
@@ -1141,3 +1141,7 @@ function updatePortProximity() {
     showPortConfirm();
   }
 }
+
+// 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.STAGE_THEME_COLORS = STAGE_THEME_COLORS;
+window.STAGE_THEME_DEFAULT = STAGE_THEME_DEFAULT;

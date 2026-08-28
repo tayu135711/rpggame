@@ -506,7 +506,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   if (window.player) {
     const { r: pr, c: pc } = worldToCell(window.player.position.x, window.player.position.z);
     const px = pc * cell + cell / 2, py = pr * cell + cell / 2;
-    const angle = typeof window.playerAngle === 'number' ? window.playerAngle : 0;
+    const angle = typeof playerAngle === 'number' ? playerAngle : 0;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(angle);
@@ -528,3 +528,6 @@ function renderMinimap(): void {
   if (minimapCanvas) drawMinimapOn(minimapCtx, minimapCanvas.width);
   if (minimapZoomOpen && minimapZoomCanvas) drawMinimapOn(minimapZoomCtx, minimapZoomCanvas.width);
 }
+
+// 2026/08/28 追加: let宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
+window.mazeSceneGeneration = mazeSceneGeneration;

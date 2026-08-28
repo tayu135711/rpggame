@@ -454,7 +454,7 @@ function openChest(chest: MazeChest): void {
       }
     }
     if (chest.isGolden && typeof collectStoryItem === 'function') {
-      const gotItem = collectStoryItem(window.currentStageNo);
+      const gotItem = collectStoryItem(currentStageNo ?? 1);
       if (gotItem) {
         msg += ` 「${gotItem.name}」を てにいれた！`;
         lootItems.push({ icon: '📜', label: gotItem.name });
@@ -1238,7 +1238,7 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
    ステージオブジェクトの一括削除
 --------------------------------------------------------- */
 function clearStageObjects(): void {
-  if (typeof mazeSceneGeneration === 'number') mazeSceneGeneration++;
+  if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
   const scene = window.scene;
 
   mazeWallMeshes.forEach(m => { if (scene) scene.remove(m); disposeStageGeometry(m); });

@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v7'; // 2026/08/26: island-scene/fishing/stage/shop/fusion/dex/corridorの7ファイルへ分割したのに伴いPRECACHE_URLSを更新。
+const CACHE_VERSION = 'v8'; // 2026/08/31: config.tsのwindow.MAZE_COLS/MAZE_ROWS/CELL/WALL_THICKNESS代入漏れ修正(8/28)がv7キャッシュに反映されていなかったため更新。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル

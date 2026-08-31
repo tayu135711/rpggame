@@ -64,8 +64,8 @@ function setupStage1Floor1(): void {
     setupMazeFloor();
     setDungeonAtmosphere();
 
-    wallMat.color.setHex(0x8a7863);
-    mazeFloorMat.color.setHex(0x453c32);
+    wallMat.color.setHex(0xf7d9c4);
+    mazeFloorMat.color.setHex(0xc9955a);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
@@ -91,8 +91,8 @@ function setupStage1Floor1(): void {
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.55
-        ? ((typeof window.buildBerryBushProp === 'function') ? window.buildBerryBushProp(0x6a5a34, 0xff8fa8) : new THREE.Group())
-        : ((typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0xc9a878) : new THREE.Group()),
+        ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
+        : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
       { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -237,8 +237,8 @@ function setupStage1Floor2(): void {
     setupMazeFloor();
     setDungeonAtmosphere();
 
-    wallMat.color.setHex(0x6a5648);
-    mazeFloorMat.color.setHex(0x352b24);
+    wallMat.color.setHex(0x8a5a3c);
+    mazeFloorMat.color.setHex(0x5a3a24);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
@@ -265,8 +265,8 @@ function setupStage1Floor2(): void {
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.55
-        ? ((typeof window.buildBerryBushProp === 'function') ? window.buildBerryBushProp(0x6a5a34, 0xff8fa8) : new THREE.Group())
-        : ((typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0xc9a878) : new THREE.Group()),
+        ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
+        : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
       { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);

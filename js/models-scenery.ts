@@ -86,6 +86,64 @@ function buildBerryBushProp(leafHex = 0x3a7a34, berryHex = 0xe85a5a) {
 }
 
 /**
+ * カップケーキ(フリル紙カップ+3段フロスティング+チェリー)。2026/08/31 追加。
+ * ステージ1「ケーキのしま」向け。buildBerryBushPropと同じ縦シルエットの
+ * 差し替え用プロップで、迷路の壁際にスイーツらしい彩りを出す。
+ */
+function buildCupcakeProp(wrapperHex = 0xf2a6c6, frostingHex = 0xfff3e0, cherryHex = 0xd6304a) {
+  const g = new THREE.Group();
+  const wrapperMat = new THREE.MeshStandardMaterial({ color: wrapperHex, flatShading: true, roughness: 0.8 });
+  const wrapper = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.4, 10), wrapperMat);
+  wrapper.position.y = 0.2;
+  wrapper.castShadow = true;
+  g.add(wrapper);
+
+  const frostingMat = new THREE.MeshStandardMaterial({ color: frostingHex, flatShading: true, roughness: 0.55 });
+  let y = 0.42;
+  [0.3, 0.22, 0.15].forEach(r => {
+    const swirl = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), frostingMat);
+    swirl.position.y = y + r * 0.6;
+    swirl.castShadow = true;
+    g.add(swirl);
+    y += r * 0.85;
+  });
+
+  const cherryMat = new THREE.MeshStandardMaterial({ color: cherryHex, flatShading: true, roughness: 0.4 });
+  const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), cherryMat);
+  cherry.position.y = y + 0.02;
+  cherry.castShadow = true;
+  g.add(cherry);
+  return g;
+}
+
+/**
+ * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
+ * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
+ */
+function buildCandyCaneProp(stripeHexA = 0xffffff, stripeHexB = 0xd6304a) {
+  const g = new THREE.Group();
+  const whiteMat = new THREE.MeshStandardMaterial({ color: stripeHexA, flatShading: true, roughness: 0.35 });
+  const redMat   = new THREE.MeshStandardMaterial({ color: stripeHexB, flatShading: true, roughness: 0.35 });
+  const segCount  = 6;
+  const segHeight = 0.16;
+  for (let i = 0; i < segCount; i++) {
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.085, segHeight, 8),
+      i % 2 === 0 ? whiteMat : redMat
+    );
+    seg.position.y = 0.08 + i * segHeight;
+    seg.castShadow = true;
+    g.add(seg);
+  }
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.085, 8, 12, Math.PI), whiteMat);
+  hook.rotation.z = Math.PI / 2;
+  hook.position.y = 0.08 + segCount * segHeight;
+  hook.castShadow = true;
+  g.add(hook);
+  return g;
+}
+
+/**
  * 倒木(横倒しの丸太+苔のパッチ)。2026/08/16 追加。
  * 「森に生きてきた時間の長さ」を感じさせる低い横方向のシルエットで、
  * 縦に伸びる木だけだと単調になりがちな地面付近を埋めるための小道具。

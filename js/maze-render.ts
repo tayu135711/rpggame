@@ -192,7 +192,7 @@ function setupMazeFloor(): void {
 /* ---- シーン上のオブジェクトリスト (scene は main.js で定義) ---- */
 const obstacles: any[]       = []; // 丸型障害物(当たり判定付き装飾岩など)
 let   mazeWallMeshes: any[]  = [];
-let   mazeWallColliders: any[] = [];
+let   mazeWallColliders: MazeWallCollider[] = [];
 let   stageDecorations: any[] = [];
 let   torches: any[]          = [];
 let   chests: MazeChest[]     = [];
@@ -361,7 +361,7 @@ const minimapZoomOverlay  = document.getElementById('minimap-zoom-overlay') as H
 const minimapZoomCanvas   = document.getElementById('minimap-zoom-canvas') as HTMLCanvasElement | null;
 const minimapZoomCtx      = minimapZoomCanvas ? minimapZoomCanvas.getContext('2d') : null;
 
-let currentMazeGrid: any   = null;   // setupStage時点の grid (壁情報)
+let currentMazeGrid: MazeCell[][] | null = null;   // setupStage時点の grid (壁情報)
 let exploredCells: boolean[][]   = [];     // [r][c] = true/false (訪れたことがあるか)
 let minimapZoomOpen: boolean  = false;
 /** 現在挑戦中のステージ番号 */
@@ -386,7 +386,7 @@ if (btnMinimapZoomClose) {
 }
 
 /** ステージ開始時に呼び出す。探索状況をリセットしてミニマップを表示する */
-function resetExploration(grid: any, stageLabel: string): void {
+function resetExploration(grid: MazeCell[][], stageLabel: string): void {
   currentMazeGrid = grid;
   exploredCells = [];
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
@@ -429,7 +429,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
       ctx.fillStyle = '#5a4c3e';
       ctx.fillRect(x, y, cell, cell);
 
-      const wcell = currentMazeGrid[r][c];
+      const wcell = currentMazeGrid?.[r]?.[c];
       if (wcell && wcell.walls) {
         ctx.strokeStyle = '#f0e6cc';
         ctx.lineWidth = Math.max(1, cell * 0.1);

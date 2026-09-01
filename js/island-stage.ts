@@ -112,6 +112,9 @@ function updateIslandPlayer(dt: number) {
     }
 
     const dist = Math.hypot(nx, nz);
+    // 2026/09/01 修正: 固定値だったISLAND_RADIUSを、ステージ進行で段階的に広がる
+    // getCurrentIslandRadius()に置き換え。移動判定のたびに呼ぶ(軽量な計算なので毎フレームでも問題なし)。
+    const currentIslandRadius = getCurrentIslandRadius();
     // 2026/08/11 修正(重要バグ): 桟橋の上(島の外周ISLAND_RADIUSより遠い場所)にいる状態から
     // 横に少しそれて桟橋の判定(isOnFishingDock)を外れた瞬間、この直後の
     // 「ISLAND_RADIUSまで一気に縮める」処理が、遠く沖に出ていたぶんだけ一瞬で
@@ -126,7 +129,7 @@ function updateIslandPlayer(dt: number) {
     // 中心線への射影(closestPointOnSegment)はプレイヤーが進もうとした方向も加味されるため、
     // 多少ズレても前進が止まらず、かつ海へはみ出すこともない。
     // 2026/08/16 追加: 港の桟橋(isOnPortDock)も釣り桟橋とまったく同じ扱いにする。
-    if (dist > ISLAND_RADIUS && !isOnFishingDock(nx, nz) && !isOnPortDock(nx, nz)) {
+    if (dist > currentIslandRadius && !isOnFishingDock(nx, nz) && !isOnPortDock(nx, nz)) {
       const wasOnFishingDock = isOnFishingDock(islandPlayer.position.x, islandPlayer.position.z);
       const wasOnPortDock    = isOnPortDock(islandPlayer.position.x, islandPlayer.position.z);
       if (wasOnFishingDock || wasOnPortDock) {
@@ -136,8 +139,8 @@ function updateIslandPlayer(dt: number) {
         nx = rail.x;
         nz = rail.z;
       } else {
-        nx *= ISLAND_RADIUS / dist;
-        nz *= ISLAND_RADIUS / dist;
+        nx *= currentIslandRadius / dist;
+        nz *= currentIslandRadius / dist;
       }
     }
     islandPlayer.position.x = nx;
@@ -155,6 +158,8 @@ function updateIslandPlayer(dt: number) {
   updatePortIdle(dt);
   updateIslandTutorialPractice();
   updatePortProximity();
+  // 2026/09/01 追加: デコレーションスポットへの接近判定(空きなら設置、設置済みなら片付け)
+  if (typeof updateDecorationProximity === 'function') updateDecorationProximity();
 
   // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.3, 4.3));

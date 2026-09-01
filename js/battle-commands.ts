@@ -813,6 +813,9 @@ function unlockNextStageAndSave(): void {
   const currentNo = currentStageNo ?? 1;
   const nextStage = stages.find(st => st.no === currentNo + 1);
   if (nextStage && !nextStage.unlocked) {
+    // 2026/09/01 追加: 島の可動範囲フェーズ切り替え判定は、nextStage.unlockedをtrueに
+    // する「前」の半径を控えておき、あとで変化したかどうか比較する必要がある。
+    const islandRadiusBeforeUnlock = (typeof window.getCurrentIslandRadius === 'function') ? window.getCurrentIslandRadius() : null;
     nextStage.unlocked = true;
     if (typeof window.diamonds !== 'undefined') {
       window.diamonds += 1;
@@ -835,6 +838,15 @@ function unlockNextStageAndSave(): void {
       if (typeof window.FUSION_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === window.FUSION_SHOP_UNLOCK_STAGE + 1) {
         if (typeof window.showToast === 'function') window.showToast('食材合成屋が 解放されました！');
         if (typeof window.refreshFusionShopLockVisual === 'function') window.refreshFusionShopLockVisual();
+      }
+      // 2026/09/01 追加: 島の可動範囲フェーズ(A/B/C)がこの解放で変わったかどうかを確認し、
+      // 変わっていれば境界岩リング・桟橋の食い込み開始点を作り直す。
+      if (typeof window.refreshIslandBoundary === 'function' && typeof window.getCurrentIslandRadius === 'function') {
+        const islandRadiusAfterUnlock = window.getCurrentIslandRadius();
+        if (islandRadiusBeforeUnlock !== null && islandRadiusAfterUnlock !== islandRadiusBeforeUnlock) {
+          window.refreshIslandBoundary();
+          if (typeof window.showToast === 'function') window.showToast('島の奥に 新しい道が 見えてきた！');
+        }
       }
     }, 1400);
   }

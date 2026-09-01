@@ -156,10 +156,12 @@ function distanceToSegment(px: number, pz: number, ax: number, az: number, bx: n
  * 桟橋の可動域(起点が半径9.75)の間に再び隙間ができ、釣り場だけでなく
  * 同じしくみで作った港の桟橋(船)にも同種の「見えない壁」が生じていた。
  * ISLAND_RADIUSを基準に動的に計算し、常に可動域へ確実に食い込むようにする。
+ * 2026/09/01 修正: ISLAND_RADIUSが固定値からgetCurrentIslandRadius()(フェーズ制)に
+ * 変わったため、ここもそれに合わせて呼び出すよう変更。
  */
 function computeDockApproachStart(dockRootPos: { x: number; z: number }) {
   const len = Math.hypot(dockRootPos.x, dockRootPos.z) || 1;
-  const targetDist = Math.max(0, ISLAND_RADIUS - 1.0); // 通常可動域へ1ユニット食い込ませて隙間をなくす
+  const targetDist = Math.max(0, getCurrentIslandRadius() - 1.0); // 通常可動域へ1ユニット食い込ませて隙間をなくす
   return {
     x: dockRootPos.x / len * targetDist,
     z: dockRootPos.z / len * targetDist,
@@ -195,6 +197,24 @@ function isOnPortDock(x: number, z: number) {
     PORT_DOCK_END.x, PORT_DOCK_END.z
   ) <= 0.9;
 }
+
+/**
+ * 2026/09/01 追加: FISHING_DOCK_APPROACH_START/PORT_DOCK_APPROACH_STARTは
+ * 読み込み時に一度だけgetCurrentIslandRadius()の値で計算されるconstなので、
+ * ステージクリアで島の可動範囲フェーズが切り替わっても自動では追従しない。
+ * refreshIslandBoundary()(island-scene.ts)からフェーズ切り替え時に呼んでもらい、
+ * 既存のオブジェクトのx/zをその場で書き換える(再代入すると他ファイルが握っている
+ * 参照が古いままになるため、プロパティ上書きにしている)。
+ */
+function updateDockApproachPoints(): void {
+  const fishing = computeDockApproachStart(FISHING_DOCK_START);
+  FISHING_DOCK_APPROACH_START.x = fishing.x;
+  FISHING_DOCK_APPROACH_START.z = fishing.z;
+  const port = computeDockApproachStart(PORT_POS);
+  PORT_DOCK_APPROACH_START.x = port.x;
+  PORT_DOCK_APPROACH_START.z = port.z;
+}
+window.updateDockApproachPoints = updateDockApproachPoints;
 
 /**
  * 釣り竿を投げるアニメーション (2026/08/15 追加)。

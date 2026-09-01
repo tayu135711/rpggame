@@ -134,6 +134,9 @@ function refreshDiamondShopLockVisual() {
   islandDiamondShopOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
   });
+  // 2026/09/01 追加: 未解放の建物は「灰色にくすませる」だけでなく、建物そのものを
+  // 島に見せないようにする(アイランド計画: 解放前の建物は表示しない方針)。
+  islandDiamondShop.visible = unlocked;
 }
 refreshDiamondShopLockVisual();
 
@@ -150,12 +153,17 @@ function refreshFusionShopLockVisual() {
   islandShopOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
   });
+  islandShop.visible = unlocked;
 }
 refreshFusionShopLockVisual();
 
 /** ステージ2をクリア済みか (どうぐやの解放条件) */
 function isItemShopUnlocked() {
-  const st = STAGES.find(s => s.no === 2);
+  // 2026/09/01 修正(重要バグ): STAGES[n].unlocked は「そのステージに挑戦できる」フラグであり、
+  // ステージ1クリア時点で既に stage2.unlocked=true になる(=クリア前から解放条件を満たしてしまう)。
+  // 「ステージ2をクリア済みか」を正しく判定するには、他の店(食材合成屋・ダイヤショップ)と同じく
+  // 次のステージ(no===3)が解放されているかで見る必要がある。
+  const st = STAGES.find(s => s.no === 3);
   return !!(st && st.unlocked);
 }
 
@@ -166,6 +174,7 @@ function refreshItemShopLockVisual() {
   islandHouseOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
   });
+  islandHouse.visible = unlocked;
 }
 refreshItemShopLockVisual();
 
@@ -195,6 +204,90 @@ const islandTreeSpots = [
 islandTreeSpots.forEach(([x, z]) => {
   islandScene.add(buildPalmTree(x!, z!, 0.9 + Math.random() * 0.3));
 });
+
+// 2026/09/01 追加(バグ修正): ISLAND_RADIUS(可動範囲=8.5)に対して草地の見た目半径が
+// 13.4〜13.7もあり、「歩けそうに見えるのに透明な壁で止まる」という報告があったため、
+// 実際に歩ける範囲の外周に岩を並べて境界を目に見える形にする。
+// 港(約347°)・釣り桟橋(約312°)の方向だけは桟橋で外へ通り抜けられる必要があるため、
+// その付近(290°〜360°)には岩を置かず開けておく。
+//
+// 2026/09/01 追加(段階解放対応): 島の可動範囲がステージ進行でフェーズA→B→Cと
+// 広がるようになったため、境界岩リングも「読み込み時に一度だけ生成」ではなく、
+// フェーズが切り替わるたびに古い岩を撤去して新しい半径で作り直せる形にする。
+const ISLAND_BOUNDARY_GAP_FROM = 290; // 度 (釣り桟橋 約312° を含む)
+const ISLAND_BOUNDARY_GAP_TO   = 360; // 度 (港 約347° を含む)
+let islandBoundaryRocks: any[] = []; // 現在配置中の境界岩(撤去用に参照を保持)
+
+function buildBoundaryRocks(radius: number): void {
+  // 前フェーズ分の岩を撤去してから作り直す
+  islandBoundaryRocks.forEach(rock => islandScene.remove(rock));
+  islandBoundaryRocks = [];
+
+  const boundaryRadius = radius + 0.15; // 可動範囲のすぐ外側
+  for (let deg = 0; deg < 360; deg += 14) {
+    if (deg >= ISLAND_BOUNDARY_GAP_FROM && deg <= ISLAND_BOUNDARY_GAP_TO) continue;
+    const rad = deg * Math.PI / 180;
+    const bx = Math.sin(rad) * boundaryRadius;
+    const bz = Math.cos(rad) * boundaryRadius;
+    const boundaryRock = buildRockClusterProp();
+    boundaryRock.position.set(bx, 0, bz);
+    boundaryRock.rotation.y = Math.random() * Math.PI * 2;
+    const rs = 0.5 + Math.random() * 0.25;
+    boundaryRock.scale.set(rs, rs, rs);
+    islandScene.add(boundaryRock);
+    islandBoundaryRocks.push(boundaryRock);
+  }
+}
+buildBoundaryRocks(getCurrentIslandRadius());
+
+/**
+ * フェーズC(ステージ13解放=ポストゲーム)の最終エリア。見晴らし台+感謝の広場を、
+ * 境界岩と同じ帯(半径13.4付近)の、デコレーションスロット(island-decoration.tsが使う
+ * 60°/150°/210°)と重ならない位置に配置する。一度作ったら撤去しない(ポストゲームなので後戻りしない)。
+ */
+let phaseCLandmarksBuilt = false;
+function buildPhaseCLandmarksIfNeeded(radius: number): void {
+  if (phaseCLandmarksBuilt || radius < ISLAND_RADIUS_PHASE_C) return;
+  phaseCLandmarksBuilt = true;
+
+  const lookoutRad = 270 * Math.PI / 180;
+  const lookout = buildLookoutPlatform();
+  lookout.position.set(Math.sin(lookoutRad) * 12.8, 0, Math.cos(lookoutRad) * 12.8);
+  lookout.rotation.y = lookoutRad + Math.PI; // 島の中心を向く
+  islandScene.add(lookout);
+
+  const plazaRad = 0;
+  const plaza = buildGratitudePlaza();
+  plaza.position.set(Math.sin(plazaRad) * 12.6, 0, Math.cos(plazaRad) * 12.6);
+  islandScene.add(plaza);
+}
+
+/**
+ * 境界岩・見晴らし台/感謝の広場・桟橋の食い込み位置など、「見た目」だけを現在の半径に
+ * 同期させる関数。報酬の付与は行わないので、セーブロード時など何度呼んでも安全。
+ */
+function syncIslandBoundaryVisuals(radius: number): void {
+  buildBoundaryRocks(radius);
+  buildPhaseCLandmarksIfNeeded(radius);
+  if (typeof updateDockApproachPoints === 'function') updateDockApproachPoints();
+  if (typeof window.syncDecorationSlotsVisibility === 'function') window.syncDecorationSlotsVisibility();
+}
+window.syncIslandBoundaryVisuals = syncIslandBoundaryVisuals;
+
+/**
+ * 島の可動範囲フェーズが切り替わった「その瞬間」に呼ぶ。見た目の同期に加えて、
+ * デコレーション報酬の付与(island-decoration.ts側、フェーズ到達時の1回だけ)も行う。
+ * unlockNextStageAndSave()(battle-commands.ts)からステージ解放の直後に呼ばれる想定。
+ * セーブロード時にはこちらではなくsyncIslandBoundaryVisuals()を使うこと(報酬の二重付与を防ぐため)。
+ */
+function refreshIslandBoundary(): void {
+  const radius = getCurrentIslandRadius();
+  syncIslandBoundaryVisuals(radius);
+  // 2026/09/01 追加: デコレーションスポットの解放・報酬付与はisland-decoration.ts側で担当。
+  // このタイミング(=フェーズが実際に切り替わった直後)でだけ呼ばれるので、報酬の二重付与は起きない。
+  if (typeof window.onIslandPhaseChanged === 'function') window.onIslandPhaseChanged(radius);
+}
+window.refreshIslandBoundary = refreshIslandBoundary;
 
 // 2026/08/16 修正(たくあんたく報告): 「島にものが多い」との要望を受け、
 // 上記の花壇・岩・茂みの追加装飾は一旦すべて削除。将来デコレーションシステムを

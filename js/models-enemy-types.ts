@@ -43,7 +43,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
   { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 60, atk: 16, catchMod: 0.65, element: 'dark',
     fleeResistance: 0.88, bodySlam: true, captureRarityTier: 'miniboss', moveName: '漆黒ようかんぎり', ultimateMotion: 'sword',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
     ultimateDesc: '闇に とぎすまされた 一閃。ときおり てきに 会心の一撃を たたきこむ',
     evolvedName: '大将軍羊羹',            evolvedBuild: buildYokanGeneralEvolved },
   // 2026/07/28 追加: ステージ3(フルーツパーラーのしま)専用モンスター
@@ -58,7 +58,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
   { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 65, atk: 19, catchMod: 0.6, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'あみめディバイド', ultimateMotion: 'dualblade',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
     ultimateDesc: 'あみめもようの 双剣が きらめく。ときおり 急所を とらえ 会心の一撃に',
     evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
   // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
@@ -69,7 +69,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 自然に収まる130へ修正(880×旧BOSS_HP_MULT28=24,640という異常なHPになっていた)
   { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 56, atk: 16, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ごうもうクラッシュ', ultimateMotion: 'pincer',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
     ultimateDesc: 'ごうもうの ハサミで てき ぜんいんを はさみこむ。急所をとらえ 会心の一撃になることも',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
@@ -120,7 +120,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: '極上しゃぶしゃぶゆらり',   evolvedBuild: buildShabuShabuYurariEvolved },
   { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 113, atk: 30, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ようがんフレア', ultimateMotion: 'lavasword',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
     ultimateDesc: '灼熱の 溶岩の剣を ふるう。ときおり 会心の一撃で てきを こがす',
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
   // 2026/08/06 追加: ステージ8(パン屋さんの島)専用モンスター。テーマは「パン」
@@ -158,12 +158,12 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: '精鋭カニ衛兵隊長・弐',   evolvedBuild: buildCrabGuardTwoEvolved },
   { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, atk: 27, catchMod: 0.6, element: 'nature', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'ぐんきしんげき', ultimateMotion: 'naginata',
-    ultimateEffect: 'crit', critChance: 0.35, critMult: 1.6,
+    ultimateEffect: 'crit', critChance: 0.35, critMult: 1.3,
     ultimateDesc: '大薙刀を 大きく振りかぶり、渾身の一閃。急所を狙い 会心の一撃になることも',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
   { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 230, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'apex', moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.7,
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
     ultimateDesc: '黄金の大バサミで てき ぜんいんを 挟みこむ。急所を狙い 会心の一撃になることも',
     // 2026/08/15追加(仕様会議⑧): 第2形態(真の姿)専用の必殺技。通常時の「おうごんのハサミ」とは
     // 別物として、専用の技名・演出文・セリフを持つ(performBossUltimate側でe.isPhase2を見て分岐)。
@@ -185,7 +185,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 1ターン動けなくなる(stunOnSurvive)。ultimateEffect:'onigiriRain'は performBossUltimate() 側で専用処理。
   { name: 'おにぎりロード', color: 0xfdf8ec, build: buildOnigiriLord, baseHp: 50, atk: 10, catchMod: 0.3, element: 'dark',
     fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'おにぎりシャイニングバード', ultimateMotion: 'paddle',
-    ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.7, stunOnSurvive: true,
+    ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.35, stunOnSurvive: true,
     ultimateDesc: '武器を高々とかかげ、力を解放して 無数のおにぎりを 降らせる。耐えられると、動揺して 1ターン うごけなくなる',
     evolvedName: '黄金おにぎりロード',     evolvedBuild: buildOnigiriLordEvolved },
 

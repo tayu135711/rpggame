@@ -97,6 +97,9 @@ interface SaveData {
   clearedCorridors: number[];
   exStageState: SerializedExStageEntry[];
   consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number };
+  // 2026/09/01 追加: 島のデコレーションモード(所持アイテム数・スロットへの設置状況)
+  decorationInventory: Record<string, number>;
+  placedDecorations: Record<string, string>;
 }
 
 /**
@@ -263,6 +266,10 @@ function buildSaveData(): SaveData {
     consumables: (typeof consumables !== 'undefined')
       ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion }
       : { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2 },
+
+    // 2026/09/01 追加: 島のデコレーションモード(かざりアイテムの所持数・どのスロットに何を置いたか)
+    decorationInventory: (typeof decorationInventory !== 'undefined') ? decorationInventory : {},
+    placedDecorations: (typeof placedDecorations !== 'undefined') ? placedDecorations : {},
   };
 }
 
@@ -505,6 +512,14 @@ function loadGame(showMsg: boolean = true): boolean {
     });
   }
 
+  // 2026/09/01 追加: STAGESの解放状況が上のdata.stages.forEach()で丸ごと入れ替わったため、
+  // 島の可動範囲フェーズ(境界岩・見晴らし台/感謝の広場・桟橋の食い込み位置)も
+  // 現在のステージ進行に合わせて同期する。報酬付与はしない(syncIslandBoundaryVisualsのみ呼ぶ、
+  // refreshIslandBoundaryではないことに注意 — さもないと再ログインのたびにデコアイテムが増え続けてしまう)。
+  if (typeof window.syncIslandBoundaryVisuals === 'function' && typeof getCurrentIslandRadius === 'function') {
+    window.syncIslandBoundaryVisuals(getCurrentIslandRadius());
+  }
+
   // --- どうぐ屋の消費アイテム所持数 (2026/08/10 追加) ---
   if (typeof consumables !== 'undefined') {
     consumables.potion = (data.consumables && typeof data.consumables.potion === 'number') ? data.consumables.potion : consumables.potion;
@@ -513,6 +528,17 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/08/14 追加: MPのくすり。旧セーブデータには存在しないため、その場合は初期値(2個)のまま
     consumables.mpPotion = (data.consumables && typeof data.consumables.mpPotion === 'number') ? data.consumables.mpPotion : consumables.mpPotion;
   }
+
+  // --- 島のデコレーションモード (2026/09/01 追加) ---
+  // 旧セーブデータにはこれらのキーが無いため、その場合は初期値(全部0個・未設置)のまま。
+  if (typeof decorationInventory !== 'undefined') {
+    decorationInventory = (data.decorationInventory && typeof data.decorationInventory === 'object') ? data.decorationInventory : decorationInventory;
+  }
+  if (typeof placedDecorations !== 'undefined') {
+    placedDecorations = (data.placedDecorations && typeof data.placedDecorations === 'object') ? data.placedDecorations : placedDecorations;
+  }
+  // ロードでスロットの設置状況が丸ごと入れ替わったので、島シーン上のマーカー/プロップも作り直す
+  if (typeof window.rebuildIslandDecorationsFromState === 'function') window.rebuildIslandDecorationsFromState();
 
   updateCurrencyUI();
   updatePartyPanel();

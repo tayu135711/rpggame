@@ -296,6 +296,7 @@
   <div id="fishing-talk-hint" style="display:none;">Z / Enter / Space で つりを する</div>
   <div id="corridor-talk-hint" style="display:none;">近づくと 学びの回廊への 入場を たずねられます</div>
   <div id="villager-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
+  <div id="decoration-talk-hint" style="display:none;">Z / Enter / Space で かざる</div>
 
   <!-- 通貨表示 -->
   <div id="island-currency">
@@ -699,6 +700,23 @@
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-chest-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">あける</button>
     <button class="btn" id="btn-chest-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  </div>
+</div>
+
+<!-- デコレーションアイテムの選択パネル (2026/09/01 追加)。空きスポットに近づいてZキーで開く。
+     一覧はJS(island-decoration.ts)側で動的に生成する(所持数によって出し分けるため)。 -->
+<div id="decoration-picker-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:18px 22px; min-width:260px; max-width:320px;">
+  <div class="display" style="font-size:15px; margin-bottom:10px; color:var(--plum);">なにを かざる？</div>
+  <div id="decoration-picker-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+  <button class="btn" id="btn-decoration-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+</div>
+
+<!-- 設置済みデコレーションを片付けるか確認するダイアログ (2026/09/01 追加) -->
+<div id="decoration-remove-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+  <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">かたづけますか？</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-decoration-remove-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">かたづける</button>
+    <button class="btn" id="btn-decoration-remove-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
   </div>
 </div>
 

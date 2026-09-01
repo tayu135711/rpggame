@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v8'; // 2026/08/31: config.tsのwindow.MAZE_COLS/MAZE_ROWS/CELL/WALL_THICKNESS代入漏れ修正(8/28)がv7キャッシュに反映されていなかったため更新。
+const CACHE_VERSION = 'v9'; // 2026/09/01: island-decoration.ts(デコレーションモード)追加に伴い、新規ファイルをキャッシュへ反映するため更新。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -65,6 +65,7 @@ const PRECACHE_URLS = [
   './js/freshness.js',
   './js/stomach.js',
   './js/island-scene.js',
+  './js/island-decoration.js',
   './js/island-fishing.js',
   './js/island-stage.js',
   './js/island-shop.js',

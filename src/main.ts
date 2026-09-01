@@ -21,7 +21,7 @@ const legacyScripts = [
   'js/maze-stage7.ts', 'js/maze-stage8.ts', 'js/maze-stage9.ts',
   'js/maze-stage10.ts', 'js/maze-stage11.ts', 'js/maze-stage12.ts',
   'js/maze-stage13.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
-  'js/island-scene.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
+  'js/island-scene.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   'js/main.ts',
 ];

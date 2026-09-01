@@ -160,8 +160,36 @@ let   encounterGraceUntil  = 0;    // performance.now()がこの値を超える�
 // 2026/08/15 修正: 「島が広すぎる」との要望を受けて11.0→8.5に縮小。
 // 建物の最遠距離(ダイヤショップ-6.6/どうぐや・宿-7.0)より外側の余白は保ったまま、
 // 何もない移動距離だけを詰めている(釣り桟橋はisOnFishingDock()で別途許可されるため影響なし)。
-const ISLAND_RADIUS       = 8.5;
-const ISLAND_PLAYER_SPEED = 5.0;
+//
+// 2026/09/01 追加: 上記の8.5は固定値だったが、草地・砂浜の見た目上の半径は
+// もともと13.4〜13.7まである(=モデル上はすでに存在する「空き地」)。この空き地を
+// ステージ進行に応じた段階解放先として使う、3フェーズ制に変更した。
+// フェーズA(初期〜): 8.5 (=かつて「広すぎる」とされた11.0より内側、今まで通り)
+// フェーズB(食材合成屋解放と同タイミング=ステージFUSION_SHOP_UNLOCK_STAGE+1解放時): 11.0
+//   ※この11.0は上記08/15に一度「広すぎる」として却下された数値と同じだが、
+//   　序盤ではなく中盤の解放ご褒美として出す前提のため、改めて採用している。
+// フェーズC(ステージ13解放=ステージ12クリア/タケオが新しい旅に出るポストゲーム): 13.4
+const ISLAND_RADIUS_PHASE_A = 8.5;
+const ISLAND_RADIUS_PHASE_B = 11.0;
+const ISLAND_RADIUS_PHASE_C = 13.4;
+const ISLAND_PLAYER_SPEED   = 5.0;
+
+/**
+ * 現在の島の可動範囲(半径)を、ステージ進行(STAGES[].unlocked)から動的に算出する。
+ * ISLAND_RADIUSという固定値の代わりに、島の境界に関わる箇所(island-stage.ts の
+ * 移動クランプ、island-fishing.ts の桟橋食い込み計算、island-scene.ts の境界岩リング)は
+ * すべてこの関数の戻り値を参照する形に統一する。
+ * フェーズB/Cのしきい値はFUSION_SHOP_UNLOCK_STAGE(食材合成屋解放)・ステージ13(=ステージ12クリア後の
+ * ポストゲーム)という既存のマイルストーンとそのまま揃えてあるので、しきい値だけの二重管理を避けている。
+ */
+function getCurrentIslandRadius(): number {
+  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : (window.STAGES || []);
+  const isUnlocked = (no: number) => stages.some((s: any) => s.no === no && s.unlocked);
+  if (isUnlocked(13)) return ISLAND_RADIUS_PHASE_C;
+  if (isUnlocked(FUSION_SHOP_UNLOCK_STAGE + 1)) return ISLAND_RADIUS_PHASE_B;
+  return ISLAND_RADIUS_PHASE_A;
+}
+window.getCurrentIslandRadius = getCurrentIslandRadius;
 
 /* ---- パーティ ---- */
 // 主人公を除く仲間のパーティ上限。超過分はボックスへ送る。

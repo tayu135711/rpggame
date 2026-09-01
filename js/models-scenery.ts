@@ -723,6 +723,45 @@ function buildParasolTable(parasolHex = 0xe85a5a) {
 }
 
 /**
+ * デコ部屋 (2026/09/01 追加): デコレーションモード専用の小さな飾り小屋。
+ * どうぐや(buildHouseBuilding)の意匠を流用しつつ、置物として1スロットに収まるサイズ・
+ * パステル配色にしてある(実際に入れる部屋があるわけではなく、島を彩る置物としての建物)。
+ */
+function buildDecoCottage() {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf6c9d8, flatShading: true, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x8a5a9c, flatShading: true, roughness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xfff3e0, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0xb8875a, flatShading: true });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.0, 1.1), wallMat);
+  body.position.y = 0.5;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.7, 4), roofMat);
+  roof.position.y = 1.35;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.55, 0.06), doorMat);
+  door.position.set(0, 0.28, 0.56);
+  g.add(door);
+
+  const windowPane = new THREE.Mesh(new THREE.CircleGeometry(0.14, 16), trimMat);
+  windowPane.position.set(0, 0.72, 0.56);
+  g.add(windowPane);
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.16), wallMat);
+  chimney.position.set(0.42, 1.5, -0.15);
+  chimney.castShadow = true;
+  g.add(chimney);
+
+  return g;
+}
+
+/**
  * 花壇 (2026/08/13 追加)。円形の縁石+土+丸い花の集合体。
  * ステージ3の村エリアで、いちご/みかん/レモン寄りの色をpetalHexに渡して使い分ける。
  * @param {number} [petalHex] - 花びらの色
@@ -808,9 +847,99 @@ function buildStoneLantern() {
 }
 
 /**
- * 木箱+浮き球の山 (2026/08/13 追加)。ステージ6(漁村)の村エリア用、働く漁港らしい小物。
- * 木箱を2〜3段積み、そのそばにガラス浮き球(緑・水色)を数個まとめて置く。
+ * 見晴らし台 (2026/09/01 追加): 島の可動範囲フェーズC(ステージ12クリア後のポストゲーム)で
+ * 出現する最終エリア用の建造物。高さのある木造プラットフォームで、島を一望できる締めのスポット。
  */
+function buildLookoutPlatform() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb8875a, flatShading: true, roughness: 0.95 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true, roughness: 0.9 });
+
+  // 4本の支柱(高さ1.1)
+  const postOffsets: Array<[number, number]> = [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]];
+  postOffsets.forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.1, 8), woodMat);
+    post.position.set(px, 0.55, pz);
+    post.castShadow = true;
+    g.add(post);
+  });
+
+  // 見晴らし床
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.18, 2.7), woodMat);
+  floor.position.y = 1.12;
+  floor.castShadow = true;
+  g.add(floor);
+
+  // 上る階段(斜めの板)
+  const stair = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 1.6), woodMat);
+  stair.position.set(0, 0.5, -1.9);
+  stair.rotation.x = -0.55;
+  g.add(stair);
+
+  // 手すり(奥・手前)
+  const railFB = new THREE.BoxGeometry(2.7, 0.5, 0.08);
+  const railBack  = new THREE.Mesh(railFB, railMat);
+  railBack.position.set(0, 1.5, -1.3);
+  g.add(railBack);
+  const railFront = new THREE.Mesh(railFB, railMat);
+  railFront.position.set(0, 1.5, 1.3);
+  g.add(railFront);
+  // 手すり(左・右)
+  const railLR = new THREE.BoxGeometry(0.08, 0.5, 2.7);
+  const railLeft  = new THREE.Mesh(railLR, railMat);
+  railLeft.position.set(-1.3, 1.5, 0);
+  g.add(railLeft);
+  const railRight = new THREE.Mesh(railLR, railMat);
+  railRight.position.set(1.3, 1.5, 0);
+  g.add(railRight);
+
+  // てっぺんの旗
+  const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6), railMat);
+  flagPole.position.set(0, 1.9, 0);
+  g.add(flagPole);
+  const flag = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.4, 0.26),
+    new THREE.MeshStandardMaterial({ color: 0xff9ec6, flatShading: true, side: THREE.DoubleSide })
+  );
+  flag.position.set(0.22, 2.25, 0);
+  g.add(flag);
+
+  return g;
+}
+
+/**
+ * 感謝の広場 (2026/09/01 追加): フェーズCで見晴らし台とあわせて出現する、物語の締めにふさわしい
+ * 小さな広場マーカー。ベンチ・とうろうと同じく既存プロップ(buildSignboard/buildStoneLantern)を流用。
+ */
+function buildGratitudePlaza() {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe4d6b0, flatShading: true, roughness: 1 });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.7, 0.12, 24), stoneMat);
+  base.position.y = 0.06;
+  base.castShadow = true;
+  g.add(base);
+
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true, roughness: 0.9 });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.3, 8), postMat);
+  post.position.y = 0.77;
+  g.add(post);
+
+  const sign = buildSignboard('ありがとう ひろば', '#fff1ea');
+  sign.position.y = 1.35;
+  g.add(sign);
+
+  const lanternL = buildStoneLantern();
+  lanternL.position.set(-1.15, 0, 0.45);
+  g.add(lanternL);
+  const lanternR = buildStoneLantern();
+  lanternR.position.set(1.15, 0, 0.45);
+  g.add(lanternR);
+
+  return g;
+}
+
+
 function buildCrateBuoyStack() {
   const g = new THREE.Group();
   const crateMat  = new THREE.MeshStandardMaterial({ color: 0x8a5a34, flatShading: true, roughness: 0.9 });

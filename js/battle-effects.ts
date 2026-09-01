@@ -1512,6 +1512,8 @@ window.WEAPON_MOTION_DURATIONS = WEAPON_MOTION_DURATIONS;
 window.ENEMY_NORMAL_MOTION_DURATION = ENEMY_NORMAL_MOTION_DURATION;
 window.ATTACK_MOTION_STRIKE_RATIOS = ATTACK_MOTION_STRIKE_RATIOS;
 window.triggerAttackMotion = triggerAttackMotion;
+window.triggerHitReaction = triggerHitReaction;
+window.triggerDefendMotion = triggerDefendMotion;
 window.updateAttackMotions = updateAttackMotions;
 window.spawnOnigiriRainFX = spawnOnigiriRainFX;
 

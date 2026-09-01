@@ -29,6 +29,7 @@
     "js/save.ts",
     "js/party.ts",
     "js/island-scene.ts",
+    "js/island-decoration.ts",
     "js/island-fishing.ts",
     "js/island-stage.ts",
     "js/island-shop.ts",

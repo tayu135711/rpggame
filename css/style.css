@@ -635,14 +635,21 @@ html, body {
   border: 2px solid var(--ink);
 }
 
+
 .hpbar-inner {
   height: 100%;
+  width: 100%;
   background: var(--green);
-  transition: width 0.3s;
+  transition: width 0.25s ease;
 }
 
-.hpbar-inner.low      { background: var(--gold); }
-.hpbar-inner.critical { background: var(--red);  }
+.hpbar-inner.low {
+  background: var(--gold);
+}
+
+.hpbar-inner.critical {
+  background: var(--red);
+}
 
 /* =========================================================
    味方HPカードリスト (バトル下部バーの上段)

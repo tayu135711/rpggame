@@ -620,12 +620,48 @@ function updateInventoryUI() {
     { label: 'ふっかつのくすり', value: (typeof consumables !== 'undefined') ? consumables.revive : 0 },
     { label: 'もういっかい！', value: (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0 },
   ];
-  list.innerHTML = rows.map(r => `
+  let html = rows.map(r => `
     <div class="inventory-row">
       <div class="inventory-row-label">${r.label}</div>
       <div class="inventory-row-value">${r.value}</div>
     </div>
   `).join('');
+
+  // 2026/09/01 追加: 島のデコレーションは、以前はスロットまで歩いて近づかないと
+  // 「今何を何個持っているか」も「どこに何を置いたか」も確認できなかったため、
+  // もちものメニューにも一覧を出すようにする(island-decoration.ts側のデータを流用)。
+  if (typeof getDecorationInventorySummary === 'function' && typeof getPlacedDecorationSummary === 'function') {
+    const ownedItems = getDecorationInventorySummary();
+    const placedItems = getPlacedDecorationSummary();
+    // まだフェーズB/Cに到達しておらず、デコアイテムを1つも持っていない間は欄自体を出さない
+    const hasAnyDeco = ownedItems.some(it => it.count > 0) || placedItems.length > 0;
+    if (hasAnyDeco) {
+      html += `<div class="inventory-section-title">かざりもの（のこり）</div>`;
+      html += ownedItems.filter(it => it.count > 0).map(it => `
+        <div class="inventory-row">
+          <div class="inventory-row-label">${it.label}</div>
+          <div class="inventory-row-value">${it.count}</div>
+        </div>
+      `).join('');
+
+      html += `<div class="inventory-section-title">かざってある場所</div>`;
+      html += placedItems.length === 0
+        ? `<div class="inventory-empty-note">まだ 何もかざっていないよ</div>`
+        : placedItems.map(p => `
+          <div class="inventory-row">
+            <div class="inventory-row-label">
+              <div style="display:flex; flex-direction:column; gap:2px;">
+                <span>${p.slotLabel}</span>
+                <span style="font-weight:600; opacity:0.75; font-size:11px;">${p.itemLabel}</span>
+              </div>
+            </div>
+            <div class="inventory-row-value"><button class="btn" style="font-size:9px; padding:3px 7px;" onclick="teleportToDecorationSlot('${p.slotId}')">行く</button></div>
+          </div>
+        `).join('');
+    }
+  }
+
+  list.innerHTML = html;
 }
 window.updateInventoryUI = updateInventoryUI;
 

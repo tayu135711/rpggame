@@ -164,30 +164,62 @@ let   encounterGraceUntil  = 0;    // performance.now()がこの値を超える�
 // 2026/09/01 追加: 上記の8.5は固定値だったが、草地・砂浜の見た目上の半径は
 // もともと13.4〜13.7まである(=モデル上はすでに存在する「空き地」)。この空き地を
 // ステージ進行に応じた段階解放先として使う、3フェーズ制に変更した。
-// フェーズA(初期〜): 8.5 (=かつて「広すぎる」とされた11.0より内側、今まで通り)
-// フェーズB(食材合成屋解放と同タイミング=ステージFUSION_SHOP_UNLOCK_STAGE+1解放時): 11.0
-//   ※この11.0は上記08/15に一度「広すぎる」として却下された数値と同じだが、
-//   　序盤ではなく中盤の解放ご褒美として出す前提のため、改めて採用している。
-// フェーズC(ステージ13解放=ステージ12クリア/タケオが新しい旅に出るポストゲーム): 13.4
+//
+// 2026/09/02 修正(仕様変更): 「ステージ進むごとに島も広くなってほしい」との要望を受けて、
+// フェーズA→B→Cの3段階(=大きな踊り場が続く)から、クリアしたステージ数に応じて
+// 毎回すこしずつ広がる方式に変更した。ISLAND_RADIUS_PHASE_B/C という数値そのものと、
+// 「食材合成屋解放(=ステージ7クリア)でB相当」「ステージ12クリアでC相当」という
+// マイルストーンの位置は変えていない(デコレーション報酬などがこの2点を基準に
+// 動いているため)。変わったのは、その間を一足飛びに固定値のままにするのではなく、
+// クリア数に応じて線形補間するようになった点。
 const ISLAND_RADIUS_PHASE_A = 8.5;
 const ISLAND_RADIUS_PHASE_B = 11.0;
 const ISLAND_RADIUS_PHASE_C = 13.4;
 const ISLAND_PLAYER_SPEED   = 5.0;
 
+// 2026/09/02 追加: 「クリア済みステージ数」がいくつになったらB相当/C相当の広さに到達するか。
+// 旧実装の「FUSION_SHOP_UNLOCK_STAGE(=7)クリアでB」「ステージ12クリアでC」という
+// マイルストーンをそのまま踏襲している(値だけをここに集約した)。
+// 注意: 7という数値はFUSION_SHOP_UNLOCK_STAGEと同じ値だが、宣言順の都合(この定数は
+// FUSION_SHOP_UNLOCK_STAGEより前で使う必要がある)でリテラル指定にしてある。
+// FUSION_SHOP_UNLOCK_STAGEを変更する場合はこちらも合わせて直すこと。
+const ISLAND_GROWTH_MILESTONE_B = 7;
+const ISLAND_GROWTH_MILESTONE_C = 12;
+
 /**
- * 現在の島の可動範囲(半径)を、ステージ進行(STAGES[].unlocked)から動的に算出する。
+ * 現在までにクリアしたステージ数を返す。
+ * STAGES[].unlocked は「そのステージに挑戦できる」フラグであり、ステージ1は最初から
+ * unlocked=true なので、そのぶんを差し引く(=unlocked件数-1がクリア済み数になる)。
+ * このプロジェクトの複数箇所で「次のステージのunlockedを見てクリア済み判定する」
+ * バグが見つかった経緯があるため(isItemShopUnlocked等)、その正しい考え方をここに集約する。
+ */
+function getIslandGrowthStageCount(): number {
+  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : (window.STAGES || []);
+  const unlockedCount = stages.filter((s: any) => s.unlocked).length;
+  return Math.max(0, unlockedCount - 1);
+}
+window.getIslandGrowthStageCount = getIslandGrowthStageCount;
+
+/**
+ * 現在の島の可動範囲(半径)を、クリア済みステージ数から動的に算出する。
  * ISLAND_RADIUSという固定値の代わりに、島の境界に関わる箇所(island-stage.ts の
  * 移動クランプ、island-fishing.ts の桟橋食い込み計算、island-scene.ts の境界岩リング)は
  * すべてこの関数の戻り値を参照する形に統一する。
- * フェーズB/Cのしきい値はFUSION_SHOP_UNLOCK_STAGE(食材合成屋解放)・ステージ13(=ステージ12クリア後の
- * ポストゲーム)という既存のマイルストーンとそのまま揃えてあるので、しきい値だけの二重管理を避けている。
+ *
+ * 注意: デコレーション報酬やショップ解放など「フェーズB/C到達」を判定したい箇所は、
+ * この関数の戻り値(小数)を直接比較するのではなく、getIslandGrowthStageCount()と
+ * ISLAND_GROWTH_MILESTONE_B/Cを比較すること。浮動小数点の線形補間結果を
+ * === で比較するのは丸め誤差で一致しないことがあり危険なため。
  */
 function getCurrentIslandRadius(): number {
-  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : (window.STAGES || []);
-  const isUnlocked = (no: number) => stages.some((s: any) => s.no === no && s.unlocked);
-  if (isUnlocked(13)) return ISLAND_RADIUS_PHASE_C;
-  if (isUnlocked(FUSION_SHOP_UNLOCK_STAGE + 1)) return ISLAND_RADIUS_PHASE_B;
-  return ISLAND_RADIUS_PHASE_A;
+  const cleared = getIslandGrowthStageCount();
+  if (cleared >= ISLAND_GROWTH_MILESTONE_C) return ISLAND_RADIUS_PHASE_C;
+  if (cleared >= ISLAND_GROWTH_MILESTONE_B) {
+    const t = (cleared - ISLAND_GROWTH_MILESTONE_B) / (ISLAND_GROWTH_MILESTONE_C - ISLAND_GROWTH_MILESTONE_B);
+    return ISLAND_RADIUS_PHASE_B + (ISLAND_RADIUS_PHASE_C - ISLAND_RADIUS_PHASE_B) * t;
+  }
+  const t = cleared / ISLAND_GROWTH_MILESTONE_B;
+  return ISLAND_RADIUS_PHASE_A + (ISLAND_RADIUS_PHASE_B - ISLAND_RADIUS_PHASE_A) * t;
 }
 window.getCurrentIslandRadius = getCurrentIslandRadius;
 
@@ -214,6 +246,12 @@ const DIAMOND_SHOP_UNLOCK_STAGE   = 4;    // ステージ4クリアで解放(イ
  * 「ステージ後半くらいに登場させたい」との方針で、9ステージ中7(焼肉のしま)クリアを解放条件にした。
  */
 const FUSION_SHOP_UNLOCK_STAGE = 7;   // このステージをクリアすると解放
+// 2026/09/02 追加: ISLAND_GROWTH_MILESTONE_B(config.ts上部)は宣言順の都合でこの値を
+// リテラル複製している。ズレたまま気づかないと島の広がり方が食材合成屋の解放と
+// ずれてしまうため、起動時に一度だけ整合性をチェックしておく。
+if (typeof ISLAND_GROWTH_MILESTONE_B !== 'undefined' && ISLAND_GROWTH_MILESTONE_B !== FUSION_SHOP_UNLOCK_STAGE) {
+  console.warn(`[config] ISLAND_GROWTH_MILESTONE_B(${ISLAND_GROWTH_MILESTONE_B}) と FUSION_SHOP_UNLOCK_STAGE(${FUSION_SHOP_UNLOCK_STAGE}) がズレています。config.ts内の両方の値を揃えてください。`);
+}
 const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
 const DIAMOND_CATCH_INSURANCE_PRICE  = 2; // 「もういっかい!」(捕獲保険)の価格(ダイヤ)
 const GACHA_COST_EQUIP         = 300; // コイン消費(通常そうびガチャ) 2026/08/04修正: 30→300(星3以上確定に変更したためコストを引き上げ)
@@ -295,12 +333,13 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
      中ボス/ステージボス('miniboss') → ★3 固定
      島の仲間たち('ally')           → ★4 固定
      おにぎりロード級/最強格('apex') → ★5 固定
-   ※「島の仲間たち」に該当する具体的なモンスターは今回の仕様会議メモだけでは
-   特定できなかった(ENEMY_TYPES内に該当しそうな独立区分が見当たらなかったため)。
-   'ally'ティアの仕組み自体は用意したので、対象モンスターが決まり次第
-   captureRarityTier: 'ally' を付けるだけで反映される。今は誰にも
-   付けていない(該当ゼロ)。次回、どのモンスターを★4「島の仲間たち」に
-   するか要確認。
+   2026/09/03 追記: 「島の仲間たち」はタケオ・スイートポテトに決定。ただしこの2体は
+   ENEMY_TYPES経由の「捕獲」ではなく party.ts 側のストーリー加入関数
+   (recruitTakeoPermanently / buildSweetPotatoGuestFighter)で直接パーティに
+   加わるため、captureRarityTier: 'ally' の対応表(この仕組み)は経由しない。
+   代わりに party.ts 側で rarity: 4 を直接指定して★4を実現している。
+   そのため captureRarityTier: 'ally' はENEMY_TYPES内では今も未使用(該当ゼロ)
+   のまま — 将来「捕獲」で仲間になる★4モンスターを追加する時のための仕組みとして残す。
    なお装備ガチャ(rollRarity/rollRarityWithFloor/rollRarityCapped)・値引き
    シール個体(捕獲時★5確定)はこの再設計の対象外で、従来通り。
 ========================================================= */
@@ -706,6 +745,12 @@ const BGM_PATHS: Record<string, string> = {
   boss6:      'audio/strong_enemy.mp3',  // ステージ6ボス(うに大王) (2026/08/04 追加)
   stage7:     'audio/desert.mp3',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
   boss7:      'audio/dragon_stage.mp3',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
+  // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
+  // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
+  stage8:     'audio/super_peaceful.mp3', // ステージ8 (パン屋さんの島) 探索中。今まで未使用だった「とてものどかな曲」を、パン屋らしい穏やかさに合わせて採用
+  boss8:      'audio/stage_generic1.mp3', // ステージ8ボス(大あくびフランスパン将軍)。仮。専用トラックが用意でき次第差し替え予定
+  stage9:     'audio/strong_enemy.mp3',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
+  boss9:      'audio/boss_alt3.mp3',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
   shrine:     'audio/boss2_wagashi.mp3', // 学びの回廊: 神社用BGM
   boss10:     'audio/strong_enemy.mp3',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
@@ -722,17 +767,21 @@ const BGM_PATHS: Record<string, string> = {
   village:    'audio/plaza.mp3',        // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM
 
   // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
+  // 2026/09/03 整理: chestMimic/strongEnemy/desert/dragonStage/autumnForest/
+  // stageGeneric1/superPeaceful/forestPlainは、その後stage6〜13/boss6〜13側で
+  // 実際に使われるようになったため、下の「未使用」からは外した(値そのものは
+  // getStageBgm/getBossBgm経由で参照され続けているのでキー自体は残す)。
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
-  strongEnemy:   'audio/strong_enemy.mp3',    // 強敵/レア個体との戦闘用(未実装)
-  desert:        'audio/desert.mp3',          // 砂漠ステージ用(未実装)
-  desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン
+  strongEnemy:   'audio/strong_enemy.mp3',    // boss6/boss9/boss10/boss12で使用中
+  desert:        'audio/desert.mp3',          // stage7で使用中
+  desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン(未使用)
   snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用(未実装)
-  dragonStage:   'audio/dragon_stage.mp3',    // 龍ステージ用(未実装)
-  mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン
-  autumnForest:  'audio/autumn_forest.mp3',   // 森ステージの別バージョン(秋)
-  stageGeneric1: 'audio/stage_generic1.mp3',  // 汎用ステージBGM 予備1
-  superPeaceful: 'audio/super_peaceful.mp3',  // とてものどかな曲(2026/08/15 追加。未使用)
-  forestPlain:   'audio/forest_plain.mp3',    // 素の森BGM、ステージ12(不気味な森)の候補用(2026/08/15 追加。未使用)
+  dragonStage:   'audio/dragon_stage.mp3',    // boss7で使用中
+  mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン(未使用)
+  autumnForest:  'audio/autumn_forest.mp3',   // stage13で使用中
+  stageGeneric1: 'audio/stage_generic1.mp3',  // boss8で使用中(仮)
+  superPeaceful: 'audio/super_peaceful.mp3',  // stage8で使用中
+  forestPlain:   'audio/forest_plain.mp3',    // stage12で使用中
   plaza:         'audio/plaza.mp3',           // 広場/拠点系の別BGM候補(2026/08/17: BGM_PATHS.village として村エリアに採用)
 };
 
@@ -868,17 +917,17 @@ function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, st
 const STAGES: StageDef[] = [
   { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ' },
   { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'じゅんびちゅう…' },
-  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。……どこか、見おぼえがある 気がするのは きのせい？' },
   { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
   { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
-  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。まずは つりを しよう' },
-  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま' },
-  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま' },
+  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きに 気をつけよう' },
+  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。長居は 禁物' },
+  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。……ねむる将軍を、おこさぬように' },
   { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城' },
   { no:10, name:'証の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、EXステージを かいほうしよう' },
   // 2026/08/10 追加: EXステージを7つクリアすると解放される最終エリア。
   // 2026/08/12 実装: 名前はクリアするまで伏せておきたいので、あえて「？？？」のままにしてある。
-  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。なにかの気配がする……' },
+  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう' },
   // 2026/08/15 追加: おにぎりロード撃破後、タケオが島に帰還したことで開放される新章。
   // 「たしか、あの森で財布を落とした気がする……」という話から始まる、タケオの財布探しの旅。
   { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？' },

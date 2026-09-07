@@ -30,7 +30,11 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     });
   }
-  const fresh = buildTrainerModel({ clothed: !!(fighter && fighter.equips && fighter.equips['服']) });
+  const fresh = buildTrainerModel({
+    clothed: !!(fighter && fighter.equips && fighter.equips['服']),
+    hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
+    bootless: !!(fighter && fighter.equips && fighter.equips['足']),
+  });
   if (typeof attachEquipmentVisuals === 'function' && fighter) attachEquipmentVisuals(fresh, fighter);
   while (fresh.children.length) {
     targetGroup.add(fresh.children[0]);
@@ -39,10 +43,14 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
 }
 
 /**
- * @param {{ clothed?: boolean }} [opts] clothed=false で「服(スキン)」未装備の裸(上半身裸)状態にする
+ * @param {{ clothed?: boolean, hatless?: boolean, bootless?: boolean }} [opts] clothed=false で「服(スキン)」未装備の裸(上半身裸)状態にする
  *        (2026/08/06 追加: プレイヤーは服スロットが空のときは裸で表示する)
+ *        hatless=true で、本体標準の帽子を省略する(2026/09/03 追加: 頭スロットに
+ *        装備品がある場合、attachEquipmentVisualsが被せる帽子と二重に見えるバグの対策)
+ *        bootless=true で、本体標準の靴を省略する(2026/09/03 追加: 足スロットの
+ *        装備品と同様に二重表示になるバグの対策)
  */
-function buildTrainerModel(opts?: { clothed?: boolean }) {
+function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootless?: boolean }) {
   const clothed   = !opts || opts.clothed !== false;
   const g      = new THREE.Group();
   const skin      = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: true, roughness: 0.75 });
@@ -68,14 +76,18 @@ function buildTrainerModel(opts?: { clothed?: boolean }) {
   g.add(legR);
 
   // 靴 (パンツと色を分けて足元にメリハりをつける)
-  [legL, legR].forEach(leg => {
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.22), shoeMat);
-    shoe.position.set(0, -0.18, 0.04); shoe.castShadow = true;
-    leg.add(shoe);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.035, 0.23), soleMat);
-    sole.position.set(0, -0.24, 0.04);
-    leg.add(sole);
-  });
+  // 2026/09/03 修正: 帽子と同じ理由で、足に装備品がある時はattachEquipmentVisuals側の
+  // ブーツと二重表示になるため、bootless指定時はスキップする
+  if (!opts?.bootless) {
+    [legL, legR].forEach(leg => {
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.22), shoeMat);
+      shoe.position.set(0, -0.18, 0.04); shoe.castShadow = true;
+      leg.add(shoe);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.035, 0.23), soleMat);
+      sole.position.set(0, -0.24, 0.04);
+      leg.add(sole);
+    });
+  }
 
   // 胴体 (頭でっかちにするため一回り小さく)
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 10), clothed ? jacket : skin);
@@ -239,28 +251,32 @@ function buildTrainerModel(opts?: { clothed?: boolean }) {
   mouth.rotation.x = Math.PI;
   g.add(mouth);
 
-  const capTop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    capMat
-  );
-  capTop.position.y = 1.42; capTop.castShadow = true;
-  g.add(capTop);
+  // 標準の帽子(2026/09/03 修正: 頭に装備品がある時はattachEquipmentVisuals側の
+  // 帽子と二重表示になるため、hatless指定時は丸ごとスキップする)
+  if (!opts?.hatless) {
+    const capTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      capMat
+    );
+    capTop.position.y = 1.42; capTop.castShadow = true;
+    g.add(capTop);
 
-  // 帽子の切り替えパネル(単色の丸みだけでなく面の分割感を出す)
-  const capPanel = new THREE.Mesh(
-    new THREE.SphereGeometry(0.405, 10, 6, -0.5, 1.0, 0, Math.PI * 0.4),
-    capBrimMat
-  );
-  capPanel.position.y = 1.42;
-  g.add(capPanel);
+    // 帽子の切り替えパネル(単色の丸みだけでなく面の分割感を出す)
+    const capPanel = new THREE.Mesh(
+      new THREE.SphereGeometry(0.405, 10, 6, -0.5, 1.0, 0, Math.PI * 0.4),
+      capBrimMat
+    );
+    capPanel.position.y = 1.42;
+    g.add(capPanel);
 
-  const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), capBrimMat);
-  capButton.position.set(0, 1.72, 0);
-  g.add(capButton);
+    const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), capBrimMat);
+    capButton.position.set(0, 1.72, 0);
+    g.add(capButton);
 
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), capBrimMat);
-  brim.position.set(0, 1.44, 0.14); brim.castShadow = true;
-  g.add(brim);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), capBrimMat);
+    brim.position.set(0, 1.44, 0.14); brim.castShadow = true;
+    g.add(brim);
+  }
 
   // ウォークアニメ用に参照を保存
   g.userData.legL      = legL;
@@ -369,7 +385,12 @@ function buildVillagerNPC() {
   return g;
 }
 
-function buildTakeoNPC() {
+/**
+ * @param {{ hatless?: boolean }} [opts] hatless=true で麦わら帽子を省略する
+ *        (2026/09/03 追加: 仲間加入後に頭スロットへ装備すると、attachEquipmentVisuals側の
+ *        帽子と二重表示になるバグの対策)
+ */
+function buildTakeoNPC(opts?: { hatless?: boolean }) {
   const g = new THREE.Group();
   const skin  = new THREE.MeshStandardMaterial({ color: 0xc9895a, flatShading: true });
   const vest  = new THREE.MeshStandardMaterial({ color: 0xd9722c, flatShading: true });
@@ -447,20 +468,22 @@ function buildTakeoNPC() {
   mouth.rotation.x = Math.PI;
   g.add(mouth);
 
-  // 麦わら帽子
-  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), hatMat);
-  hatBrim.position.y = 1.78;
-  g.add(hatBrim);
-  const hatTop = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 12), hatMat);
-  hatTop.position.y = 1.94;
-  g.add(hatTop);
-  const hatBand = new THREE.Mesh(
-    new THREE.TorusGeometry(0.32, 0.025, 6, 16),
-    new THREE.MeshStandardMaterial({ color: 0x8a2020 })
-  );
-  hatBand.rotation.x = Math.PI / 2;
-  hatBand.position.y = 1.82;
-  g.add(hatBand);
+  // 麦わら帽子 (2026/09/03 修正: hatless指定時は頭装備との二重表示を避けるためスキップ)
+  if (!opts?.hatless) {
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), hatMat);
+    hatBrim.position.y = 1.78;
+    g.add(hatBrim);
+    const hatTop = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 12), hatMat);
+    hatTop.position.y = 1.94;
+    g.add(hatTop);
+    const hatBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.025, 6, 16),
+      new THREE.MeshStandardMaterial({ color: 0x8a2020 })
+    );
+    hatBand.rotation.x = Math.PI / 2;
+    hatBand.position.y = 1.82;
+    g.add(hatBand);
+  }
 
   // 釣り竿 (さりげない伏線。後にボス化したときの武器モチーフにする想定)
   const rod = new THREE.Mesh(

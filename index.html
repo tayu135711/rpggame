@@ -296,6 +296,9 @@
   <div id="fishing-talk-hint" style="display:none;">Z / Enter / Space で つりを する</div>
   <div id="corridor-talk-hint" style="display:none;">近づくと 学びの回廊への 入場を たずねられます</div>
   <div id="villager-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
+  <div id="stage8-guard-hint" style="display:none;"></div>
+  <div id="stage7-heat-gauge" style="display:none;"></div>
+  <div id="stage6-tide-badge" style="display:none;"></div>
   <div id="decoration-talk-hint" style="display:none;">Z / Enter / Space で かざる</div>
 
   <!-- 通貨表示 -->
@@ -664,6 +667,9 @@
   <span id="takeo-tutorial-cursor-label">ここを見てね</span>
 </div>
 
+<!-- ボスの間ゲート確認ダイアログ (2026/07/24 追加)
+     2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="gate-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div id="gate-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">ボスの間へ すすみますか？</div>
   <div id="gate-confirm-desc" style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">この先に入ると、たおすまで もどれません</div>
@@ -673,7 +679,9 @@
   </div>
 </div>
 
-<!-- 学びの回廊 入口の確認ダイアログ (2026/08/11 追加) -->
+<!-- 学びの回廊 入口の確認ダイアログ (2026/08/11 追加)
+     2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="corridor-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">学びの回廊に 入場しますか？</div>
   <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">鳥居をくぐって 3つの クイズに 挑戦しよう</div>
@@ -694,7 +702,9 @@
   </div>
 </div>
 
-<!-- 宝箱を開けるか確認するダイアログ (2026/07/25 追加) -->
+<!-- 宝箱を開けるか確認するダイアログ (2026/07/25 追加)
+     2026/09/01 追加(同日中に移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="chest-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">たからばこを あけますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
@@ -711,7 +721,41 @@
   <button class="btn" id="btn-decoration-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
 </div>
 
-<!-- 設置済みデコレーションを片付けるか確認するダイアログ (2026/09/01 追加) -->
+<!-- むき調整パネル (2026/09/01 追加)。アイテム選択後、設置確定前にプレビューしながら向きを回せる。
+     ←/→回転ボタンはaction-btn仕組みを流用しているため、キーボード(A/D・矢印キー)と
+     ジョイスティック(左右倒し)も同じkeys['a']/keys['d']経由で自動的に効く。 -->
+<div id="decoration-rotate-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:18px 22px; min-width:260px; max-width:320px;">
+  <div class="display" style="font-size:15px; margin-bottom:2px; color:var(--plum);">むきを きめてね</div>
+  <div id="decoration-rotate-item-name" style="font-size:12px; font-weight:700; opacity:0.8; margin-bottom:10px;"></div>
+  <div style="display:flex; gap:14px; justify-content:center; margin-bottom:8px;">
+    <button class="btn action-btn" data-key="a" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:18px; padding:8px 16px;">↺</button>
+    <button class="btn action-btn" data-key="d" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:18px; padding:8px 16px;">↻</button>
+  </div>
+  <div style="font-size:11px; opacity:0.75; margin-bottom:12px;">おしたままで まわるよ</div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-decoration-rotate-confirm" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">これにする</button>
+    <button class="btn" id="btn-decoration-rotate-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  </div>
+</div>
+
+<!-- 汎用「はい/いいえ」確認ダイアログ (2026/09/01 追加、js/confirm-dialog.ts が制御)。
+     ゲート/宝箱/回復スポット/港/釣り開始/デコ撤去など、同じ形の確認ダイアログが
+     ファイルごとに個別実装されていて、開閉フラグのwindow同期を書き忘れるバグの温床に
+     なっていた。新しく確認ダイアログを追加するときは、まずこれ(openConfirmDialog)を
+     使えないか検討すること。既存の確認ダイアログは動作実績を優先してそのまま残してあるが、
+     手を入れる機会があれば少しずつこちらへ寄せていきたい。 -->
+<div id="generic-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px; max-width:320px;">
+  <div class="display" id="generic-confirm-message" style="font-size:15px; margin-bottom:16px; color:var(--plum); white-space:pre-line;"></div>
+  <div style="display:flex; gap:10px; justify-content:center;">
+    <button class="btn" id="btn-generic-confirm-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    <button class="btn" id="btn-generic-confirm-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+  </div>
+</div>
+
+<!-- 設置済みデコレーションを片付けるか確認するダイアログ (2026/09/01 追加)
+     2026/09/01 追加(同日中に移行): 上の汎用ConfirmDialogシステムに移行したため、
+     このパネル自体はもう使われていない。撤去予定だが、他の確認ダイアログを移行する際の
+     「移行前後の見た目を見比べる」参考として、しばらく残しておく。 -->
 <div id="decoration-remove-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">かたづけますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
@@ -721,7 +765,9 @@
 </div>
 
 <!-- いやしのいずみで回復するか確認するダイアログ (2026/08/14 追加: 近づくと自動で全回復していたが、
-     宝箱と同じく「回復しますか？」を選べるようにして、通りすがりに気づかず消費(?)されるのを防ぐ) -->
+     宝箱と同じく「回復しますか？」を選べるようにして、通りすがりに気づかず消費(?)されるのを防ぐ)
+     2026/09/01 追加(同日中に移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="heal-spot-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">いやしのいずみ</div>
   <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">やすんで なかま全員のHP/MPを 回復しますか？</div>
@@ -748,6 +794,8 @@
 </div>
 
 <!-- どうぐやに入るか確認するダイアログ (2026/07/28 追加) -->
+<!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">どうぐやに 行きますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
@@ -757,6 +805,8 @@
 </div>
 
 <!-- ダイヤショップに入るか確認するダイアログ -->
+<!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="diamond-shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">ダイヤのお店に 行きますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
@@ -782,6 +832,8 @@
 </div>
 
 <!-- 食材合成屋に入るか確認するダイアログ (2026/08/13 追加) -->
+<!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="fusion-shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">食材合成屋に 行きますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
@@ -827,6 +879,8 @@
 </div>
 
 <!-- 港で船に乗るか確認するダイアログ (2026/07/30 追加) -->
+<!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
+     このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="port-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">船で ステージへ むかいますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">

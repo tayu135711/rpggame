@@ -27,19 +27,21 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
 ];
 
 /** 飾り付けスポット(固定位置)。フェーズB/Cで新しく開ける帯の中に置き、既存の建物・木・桟橋とは重ならない角度・半径を選んである */
-interface DecorationSlot { id: string; x: number; z: number; minPhase: 'B' | 'C'; }
+interface DecorationSlot { id: string; x: number; z: number; minPhase: 'B' | 'C'; label: string; }
 function slotPos(deg: number, radius: number): { x: number; z: number } {
   const rad = deg * Math.PI / 180;
   return { x: Math.sin(rad) * radius, z: Math.cos(rad) * radius };
 }
+// 2026/09/01 追加: もちものメニューの「かざってある場所」欄で使う表示名。
+// 正確な地名ではなく、島を回るときの目印になる程度のざっくりした方角ラベル。
 const DECORATION_SLOTS: DecorationSlot[] = [
-  { id: 'decoB1', ...slotPos(40, 9.6),  minPhase: 'B' },
-  { id: 'decoB2', ...slotPos(100, 9.4), minPhase: 'B' },
-  { id: 'decoB3', ...slotPos(160, 9.8), minPhase: 'B' },
-  { id: 'decoB4', ...slotPos(230, 9.5), minPhase: 'B' },
-  { id: 'decoC1', ...slotPos(60, 12.3),  minPhase: 'C' },
-  { id: 'decoC2', ...slotPos(150, 12.5), minPhase: 'C' },
-  { id: 'decoC3', ...slotPos(210, 12.2), minPhase: 'C' },
+  { id: 'decoB1', ...slotPos(40, 9.6),  minPhase: 'B', label: '浜辺スポット(北東)' },
+  { id: 'decoB2', ...slotPos(100, 9.4), minPhase: 'B', label: '浜辺スポット(東)' },
+  { id: 'decoB3', ...slotPos(160, 9.8), minPhase: 'B', label: '浜辺スポット(南)' },
+  { id: 'decoB4', ...slotPos(230, 9.5), minPhase: 'B', label: '浜辺スポット(南西)' },
+  { id: 'decoC1', ...slotPos(60, 12.3),  minPhase: 'C', label: '外周スポット(東)' },
+  { id: 'decoC2', ...slotPos(150, 12.5), minPhase: 'C', label: '外周スポット(南)' },
+  { id: 'decoC3', ...slotPos(210, 12.2), minPhase: 'C', label: '外周スポット(西)' },
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
@@ -115,17 +117,51 @@ window.rebuildIslandDecorationsFromState = rebuildIslandDecorationsFromState;
  * フェーズB/Cへ到達した「その瞬間」だけ呼ばれるので、報酬を二重に配る心配はない。
  */
 function onIslandPhaseChanged(newRadius: number): void {
-  if (newRadius === ISLAND_RADIUS_PHASE_B || newRadius === ISLAND_RADIUS_PHASE_C) {
+  // 2026/09/02 修正: 島の広さが毎ステージクリアで連続的に変わるようになったため、
+  // 半径の完全一致比較(newRadius === ISLAND_RADIUS_PHASE_B等)は使えなくなった
+  // (浮動小数点の丸め誤差の問題に加え、そもそも「毎回すこしずつ変わる」設計だと
+  // 一致比較そのものが成立しない)。クリア済みステージ数(整数)での比較に変更する。
+  const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
+  if (cleared === ISLAND_GROWTH_MILESTONE_B || cleared === ISLAND_GROWTH_MILESTONE_C) {
     DECORATION_ITEM_DEFS.forEach(def => {
       decorationInventory[def.key] = (decorationInventory[def.key] || 0) + 1;
     });
     if (typeof showToast === 'function') {
       showToast('デコレーションアイテムを 1つずつ 手に入れた！ かざってみよう');
     }
+    checkDecorationCollectionMilestones();
   }
   syncDecorationSlotsVisibility();
 }
 window.onIslandPhaseChanged = onIslandPhaseChanged;
+
+/**
+ * 「7種類ぜんぶ集めた」「7ヶ所ぜんぶ飾った」を一度きりの達成トーストにする (2026/09/01 追加)。
+ * 図鑑のコンプリートや回廊クイズの完全クリアなど、このゲーム随所にある「集める達成感」の
+ * 文法にデコレーションも合わせるための対応。既存のstoryFlags(一度きり演出フラグ)に相乗りする。
+ */
+function checkDecorationCollectionMilestones(): void {
+  if (typeof storyFlags === 'undefined') return;
+
+  if (!storyFlags.seenDecorationAllCollected) {
+    const allCollected = DECORATION_ITEM_DEFS.every(def => (decorationInventory[def.key] || 0) > 0);
+    if (allCollected) {
+      storyFlags.seenDecorationAllCollected = true;
+      if (typeof showToast === 'function') showToast('かざりもの 7しゅるい ぜんぶ あつめた！ すきな場所にかざろう');
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+  }
+
+  if (!storyFlags.seenDecorationAllPlaced) {
+    const allPlaced = DECORATION_SLOTS.every(slot => !!placedDecorations[slot.id]);
+    if (allPlaced) {
+      storyFlags.seenDecorationAllPlaced = true;
+      if (typeof showToast === 'function') showToast('島のスポットに ぜんぶ かざりつけた！ 自分だけの島の かんせい！');
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+  }
+}
+window.checkDecorationCollectionMilestones = checkDecorationCollectionMilestones;
 
 /* ---------------------------------------------------------
    接近判定 + 設置/かたづけUI
@@ -135,19 +171,28 @@ window.onIslandPhaseChanged = onIslandPhaseChanged;
 const decorationTalkHintEl = document.getElementById('decoration-talk-hint');
 const decorationPickerPanel = document.getElementById('decoration-picker-panel');
 const decorationPickerList  = document.getElementById('decoration-picker-list');
-const decorationRemoveConfirmPanel = document.getElementById('decoration-remove-confirm-panel');
 const btnDecorationCancel = document.getElementById('btn-decoration-cancel');
-const btnDecorationRemoveYes = document.getElementById('btn-decoration-remove-yes');
-const btnDecorationRemoveNo  = document.getElementById('btn-decoration-remove-no');
 
 let decorationInteractKeyWasDown = false;
 let nearDecorationSlotId: string | null = null;
 let decorationPickerOpen = false;
-let decorationRemoveConfirmOpen = false;
-let decorationRemoveTargetSlotId: string | null = null;
+
+// 2026/09/01 追加: 設置前に向きを自由に回せる「むき調整プレビュー」用の状態。
+// 確定するまでは decorationInventory を消費せず、キャンセルすればアイテム選択に戻れる。
+const decorationRotatePanel = document.getElementById('decoration-rotate-panel');
+const btnDecorationRotateConfirm = document.getElementById('btn-decoration-rotate-confirm');
+const btnDecorationRotateCancel  = document.getElementById('btn-decoration-rotate-cancel');
+const DECORATION_ROTATE_SPEED = Math.PI * 0.9; // ラジアン/秒。1回転(2π)がだいたい7秒弱
+let decorationPreviewActive = false;
+let decorationPreviewSlotId: string | null = null;
+let decorationPreviewItemKey: string | null = null;
+let decorationPreviewMesh: any = null;
+let decorationPreviewRotation = 0;
 
 function isAnyDecorationUiOpen(): boolean {
-  return decorationPickerOpen || decorationRemoveConfirmOpen;
+  // 2026/09/01 修正: 「かたづけますか？」確認は汎用ConfirmDialog(confirm-dialog.ts)に
+  // 移行したので、そちらの開閉状態(confirmDialogOpen)を見る。
+  return decorationPickerOpen || (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || decorationPreviewActive;
 }
 
 /** 所持しているアイテムの一覧ボタンを描画する */
@@ -169,7 +214,7 @@ function renderDecorationPickerList(slotId: string): void {
     btn.style.background = 'var(--green)';
     btn.style.boxShadow = '2px 2px 0 var(--ink)';
     btn.textContent = `${def.label}（のこり${decorationInventory[def.key]}）`;
-    btn.addEventListener('click', () => placeDecoration(slotId, def.key));
+    btn.addEventListener('click', () => openDecorationRotatePreview(slotId, def.key));
     decorationPickerList.appendChild(btn);
   });
 }
@@ -190,32 +235,102 @@ if (btnDecorationCancel) {
   });
 }
 
+/**
+ * 「かたづけますか？」確認 (2026/09/01 修正: 汎用ConfirmDialogに移行)。
+ * 以前はここに専用のopen/close関数・専用パネル・専用の状態変数(decorationRemoveConfirmOpen等)
+ * を個別に持っていたが、confirm-dialog.tsの汎用システムに一本化した。
+ */
 function openDecorationRemoveConfirm(slotId: string): void {
-  decorationRemoveConfirmOpen = true;
-  decorationRemoveTargetSlotId = slotId;
-  if (decorationRemoveConfirmPanel) decorationRemoveConfirmPanel.style.display = 'block';
-}
-function closeDecorationRemoveConfirm(): void {
-  decorationRemoveConfirmOpen = false;
-  decorationRemoveTargetSlotId = null;
-  if (decorationRemoveConfirmPanel) decorationRemoveConfirmPanel.style.display = 'none';
-}
-if (btnDecorationRemoveYes) {
-  btnDecorationRemoveYes.addEventListener('click', () => {
-    const slotId = decorationRemoveTargetSlotId;
-    closeDecorationRemoveConfirm();
-    if (slotId) removeDecoration(slotId);
-  });
-}
-if (btnDecorationRemoveNo) {
-  btnDecorationRemoveNo.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
-    closeDecorationRemoveConfirm();
+  openConfirmDialog({
+    message: 'かたづけますか？',
+    yesLabel: 'かたづける',
+    noLabel: 'やめる',
+    onYes: () => removeDecoration(slotId),
+    onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },
   });
 }
 
-/** 指定スロットに指定アイテムを設置する(所持数を1消費し、マーカーをプロップに差し替える) */
-function placeDecoration(slotId: string, itemKey: string): void {
+/**
+ * アイテム選択後、設置を確定する前に「むき調整プレビュー」を開く。
+ * まだdecorationInventoryは消費しない(キャンセルすれば何も減らない)。
+ * この時点でメッシュを1回だけ生成して使い回す(花だん/パラソルは色がランダム抽選のため、
+ * 確定時に再生成するとプレビューと見た目が変わってしまう)。
+ */
+function openDecorationRotatePreview(slotId: string, itemKey: string): void {
+  const slot = DECORATION_SLOTS.find(s => s.id === slotId);
+  const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
+  if (!slot || !itemDef) return;
+
+  closeDecorationPicker();
+  decorationPreviewActive = true;
+  decorationPreviewSlotId = slotId;
+  decorationPreviewItemKey = itemKey;
+  decorationPreviewRotation = Math.atan2(-slot.x, -slot.z); // 初期値は従来どおり中心向き
+
+  decorationPreviewMesh = itemDef.build();
+  decorationPreviewMesh.position.set(slot.x, 0, slot.z);
+  decorationPreviewMesh.rotation.y = decorationPreviewRotation;
+  islandScene.add(decorationPreviewMesh);
+
+  // 2026/09/01 追加: 一覧からタップした直後にパネルが切り替わると「何を選んだんだっけ」と
+  // なりやすいので、プレビュー中も選んだアイテム名を表示しておく
+  const itemNameEl = document.getElementById('decoration-rotate-item-name');
+  if (itemNameEl) itemNameEl.textContent = itemDef.label;
+
+  // プレビュー中は空きスロットの光る輪マーカーを一旦隠す(実物が重なって見えるため)
+  if (decorationSlotMarkers[slotId]) {
+    decorationSlotMarkers[slotId].visible = false;
+  }
+
+  if (decorationRotatePanel) decorationRotatePanel.style.display = 'block';
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+}
+
+/** プレビュー用メッシュを片付け、光る輪マーカーを元に戻す(確定・キャンセル共通の後始末) */
+function teardownDecorationPreview(): void {
+  if (decorationPreviewMesh) {
+    islandScene.remove(decorationPreviewMesh);
+    decorationPreviewMesh = null;
+  }
+  if (decorationPreviewSlotId && decorationSlotMarkers[decorationPreviewSlotId]) {
+    decorationSlotMarkers[decorationPreviewSlotId].visible = true;
+  }
+  decorationPreviewActive = false;
+  decorationPreviewSlotId = null;
+  decorationPreviewItemKey = null;
+  if (decorationRotatePanel) decorationRotatePanel.style.display = 'none';
+}
+
+/** 「これにする」。プレビュー中のメッシュ・向きをそのまま確定設置する */
+function confirmDecorationRotatePreview(): void {
+  const slotId = decorationPreviewSlotId;
+  const itemKey = decorationPreviewItemKey;
+  const mesh = decorationPreviewMesh;
+  const rotation = decorationPreviewRotation;
+  decorationPreviewMesh = null; // teardownで消されないよう先に切り離す(このメッシュはそのまま設置に使う)
+  teardownDecorationPreview();
+  if (slotId && itemKey && mesh) placeDecoration(slotId, itemKey, mesh, rotation);
+}
+if (btnDecorationRotateConfirm) {
+  btnDecorationRotateConfirm.addEventListener('click', confirmDecorationRotatePreview);
+}
+
+/** 「やめる」。プレビューを破棄してアイテム選択パネルへ戻る */
+function cancelDecorationRotatePreview(): void {
+  const slotId = decorationPreviewSlotId;
+  teardownDecorationPreview();
+  if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
+  if (slotId) openDecorationPicker(slotId);
+}
+if (btnDecorationRotateCancel) {
+  btnDecorationRotateCancel.addEventListener('click', cancelDecorationRotatePreview);
+}
+
+/** 指定スロットに指定アイテムを設置する(所持数を1消費し、マーカーをプロップに差し替える)
+ *  prebuiltMesh/rotationOverride を渡した場合はそれをそのまま使う(むき調整プレビュー確定用)。
+ *  省略した場合は従来どおり新規生成+中心向き固定(このパス自体はもう使っていないが、
+ *  他のコードから直接呼ばれても壊れないよう互換性を残す)。 */
+function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, rotationOverride?: number): void {
   if ((decorationInventory[itemKey] || 0) <= 0) return;
   const slot = DECORATION_SLOTS.find(s => s.id === slotId);
   const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
@@ -228,15 +343,17 @@ function placeDecoration(slotId: string, itemKey: string): void {
     islandScene.remove(decorationSlotMarkers[slotId]);
     delete decorationSlotMarkers[slotId];
   }
-  const mesh = itemDef.build();
+  const mesh = prebuiltMesh || itemDef.build();
   mesh.position.set(slot.x, 0, slot.z);
-  mesh.rotation.y = Math.atan2(-slot.x, -slot.z);
+  mesh.visible = true; // プレビュー中に隠していた場合に備えて明示的に戻す
+  mesh.rotation.y = (typeof rotationOverride === 'number') ? rotationOverride : Math.atan2(-slot.x, -slot.z);
   islandScene.add(mesh);
   decorationPlacedMeshes[slotId] = mesh;
 
   closeDecorationPicker();
   if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！`);
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  checkDecorationCollectionMilestones();
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -264,7 +381,18 @@ function removeDecoration(slotId: string): void {
 }
 
 /** 毎フレーム呼ばれる接近判定。island-stage.tsのメインループから呼ばれる */
-function updateDecorationProximity(): void {
+function updateDecorationProximity(dt?: number): void {
+  if (decorationPreviewActive) {
+    // むき調整プレビュー中: ←/→(キーボードのA/D・矢印キー・ジョイスティック・画面ボタン、
+    // すべてkeys['a']/keys['d']経由)を押している間、なめらかに回転させる。
+    const step = DECORATION_ROTATE_SPEED * (typeof dt === 'number' ? dt : 0.016);
+    if (keys['a'] || keys['arrowleft'])  decorationPreviewRotation -= step;
+    if (keys['d'] || keys['arrowright']) decorationPreviewRotation += step;
+    if (decorationPreviewMesh) decorationPreviewMesh.rotation.y = decorationPreviewRotation;
+    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+    decorationInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+    return;
+  }
   if (isAnyDecorationUiOpen()) {
     if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
     decorationInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
@@ -308,3 +436,48 @@ function updateDecorationProximity(): void {
   }
 }
 window.updateDecorationProximity = updateDecorationProximity;
+
+/* ---------------------------------------------------------
+   もちものメニュー(inventory-modal)向けの一覧データ (2026/09/01 追加)
+   「スロットまで歩かないと所持数も設置場所も見えない」という不便さを解消するため、
+   もちものメニュー側から呼び出せる形で公開する。ここではDOM操作はせず、
+   データを組み立てて返すだけ(描画はisland-dex.ts側のupdateInventoryUIが行う)。
+--------------------------------------------------------- */
+
+/** 種類ごとの未設置(手持ち)数一覧。もちものメニューの「かざりもの」欄に使う */
+function getDecorationInventorySummary(): { key: string; label: string; count: number }[] {
+  return DECORATION_ITEM_DEFS.map(def => ({
+    key: def.key,
+    label: def.label,
+    count: decorationInventory[def.key] || 0,
+  }));
+}
+window.getDecorationInventorySummary = getDecorationInventorySummary;
+
+/** 現在のフェーズで解放済み、かつ何か設置されているスロットの一覧。「かざってある場所」欄に使う */
+function getPlacedDecorationSummary(): { slotId: string; slotLabel: string; itemLabel: string }[] {
+  const radius = getCurrentIslandRadius();
+  return DECORATION_SLOTS
+    .filter(slot => isPhaseReached(slot.minPhase, radius) && !!placedDecorations[slot.id])
+    .map(slot => {
+      const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === placedDecorations[slot.id]);
+      return { slotId: slot.id, slotLabel: slot.label, itemLabel: itemDef ? itemDef.label : '?' };
+    });
+}
+window.getPlacedDecorationSummary = getPlacedDecorationSummary;
+
+/**
+ * もちものメニューの「行く」ボタンから呼ばれる。プレイヤーを対象スロットの真上へ直接移動させ、
+ * メニューを閉じる。歩いて捜す手間そのものをなくすのが目的なので、ガイド線などは出さず即ワープでよい。
+ */
+function teleportToDecorationSlot(slotId: string): void {
+  const slot = DECORATION_SLOTS.find(s => s.id === slotId);
+  if (!slot) return;
+  const modal = document.getElementById('inventory-modal');
+  if (modal) modal.style.display = 'none';
+  islandPlayer.position.x = slot.x;
+  islandPlayer.position.z = slot.z;
+  if (typeof showToast === 'function') showToast(`${slot.label}まで ワープしたよ`);
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+}
+window.teleportToDecorationSlot = teleportToDecorationSlot;

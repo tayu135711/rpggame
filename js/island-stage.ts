@@ -71,7 +71,10 @@ function isIslandMenuOpen() {
     // main.js側のisFieldMenuOpen()と合わせてこちらにも入れる(fishing-ring-modalはblock表示)
     document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
     !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open') ||
-    (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
+    (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen) ||
+    // 2026/09/01 追加: デコレーションの「むき調整プレビュー」はA/D・矢印キーを回転に使うため、
+    // 開いている間は通常の島移動を止めないと、回そうとした分だけ島を歩いてしまう。
+    (typeof decorationPreviewActive !== 'undefined' && decorationPreviewActive)
   );
 }
 
@@ -159,7 +162,7 @@ function updateIslandPlayer(dt: number) {
   updateIslandTutorialPractice();
   updatePortProximity();
   // 2026/09/01 追加: デコレーションスポットへの接近判定(空きなら設置、設置済みなら片付け)
-  if (typeof updateDecorationProximity === 'function') updateDecorationProximity();
+  if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
 
   // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.3, 4.3));
@@ -576,11 +579,17 @@ function openIslandOverlay() {
   // 島マップ上に「はなしかける」ヒントが浮いてしまうバグがあったため、
   // 他の確認パネルと同様ここで必ず閉じる。
   if (typeof updateCorridorHint === 'function') updateCorridorHint(false);
-  if (typeof gateConfirmOpen !== 'undefined') gateConfirmOpen = false;
-  if (typeof corridorGateConfirmOpen !== 'undefined') corridorGateConfirmOpen = false;
-  if (typeof chestConfirmOpen !== 'undefined') chestConfirmOpen = false;
-  if (typeof healSpotConfirmOpen !== 'undefined') healSpotConfirmOpen = false;
   if (typeof fishingStartConfirmOpen !== 'undefined') fishingStartConfirmOpen = false;
+  // 2026/09/01 追加: 上の一括リセットはローカル変数だけを書き換えており、window側
+  // (maze-generate.ts側のガードが実際に見ている値)が更新されないままだった。もし
+  // このリセットの直前にどれかの確認パネルが開いていた場合、window側の値だけが
+  // true のまま取り残され、以後そのスポット種別の判定が「戦闘中/確認中」扱いに
+  // なって永久にブロックされ続けるバグになっていた。念のため両方を同期しておく。
+  window.fishingStartConfirmOpen = false;
+  // 2026/09/01 修正: 宝箱・回復スポット確認は汎用ConfirmDialog(confirm-dialog.ts)に
+  // 移行したので、そちらをまとめて閉じる(コールバックは呼ばずただ閉じるだけでよい)。
+  // 2026/09/03 追記: ボスの間ゲート確認も同じく移行済みのため、これで一緒にカバーされる。
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 
   // 2026/08/10 修正(重要バグ): 学びの回廊(神社アリーナ)の途中でリタイアやボス撃破などにより
   // reloadCurrentStage() を経由せずに島へ戻るケースがあり、その場合 currentMapMode が
@@ -597,6 +606,7 @@ function openIslandOverlay() {
     const sq = document.getElementById('shrine-quiz-modal')!;   if (sq) sq.style.display = 'none';
     const sr = document.getElementById('shrine-result-modal')!; if (sr) sr.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    window.dialogueOpen = false; // 2026/09/01 追加: window側の再同期漏れ対策(gateConfirmOpen等と同様)
   }
   // 2026/08/10 追加: 証の祭壇(ステージ10)やEXステージの戦闘中にリタイアした場合も、
   // 同じ理由(corridorの時と同様)でcurrentMapModeを必ず'stage'に戻し、道半ばの状態を片付ける。
@@ -608,6 +618,7 @@ function openIslandOverlay() {
       altarReturnTimeoutId = null;
     }
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    window.dialogueOpen = false; // 2026/09/01 追加
   }
   islandOverlayOpen = true;
   const stageGuideHintEl = document.getElementById('stage-guide-hint')!;
@@ -641,6 +652,14 @@ function openIslandOverlay() {
   refreshItemShopLockVisual();
   refreshDiamondShopLockVisual();
   refreshFusionShopLockVisual();
+  // 2026/09/02 追加: ステージ11はmaze-stage10.ts側から直接unlocked=trueにする特殊な
+  // 解放ルートを持っており、通常のunlockNextStageAndSave()を経由しないため
+  // refreshIslandBoundary()が呼ばれない。島の広さが毎ステージクリアで変わるようになった
+  // 今、これを放置すると境界の岩・桟橋の食い込み位置が古いまま残ってしまうことがあるため、
+  // 島を開くたびに念のため再同期しておく(安価な処理なので毎回呼んでも問題ない)。
+  if (typeof syncIslandBoundaryVisuals === 'function' && typeof getCurrentIslandRadius === 'function') {
+    syncIslandBoundaryVisuals(getCurrentIslandRadius());
+  }
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(音楽が切り替わらないバグの原因)
   const healed = healPartyFully();
   if (typeof regenStamina === 'function') regenStamina();
@@ -1082,42 +1101,27 @@ if (btnExStageSelectExit) {
  */
 function isAnyIslandConfirmOpen() {
   return (
-    portConfirmOpen ||
-    shopConfirmOpen ||
-    diamondShopConfirmOpen ||
-    fusionShopConfirmOpen ||
+    (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) ||
     fishingStartConfirmOpen ||
     (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
     (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
   );
 }
 
-let portConfirmOpen     = false;
 let portPromptAnswered  = false;
 let portCooldownUntil   = 0;
-const portConfirmPanel  = document.getElementById('port-confirm-panel')!;
-const btnPortYes = document.getElementById('btn-port-yes')!;
-const btnPortNo  = document.getElementById('btn-port-no')!;
 
 function showPortConfirm() {
-  portConfirmOpen = true;
-  if (portConfirmPanel) portConfirmPanel.style.display = 'block';
+  openConfirmDialog({
+    message: '船で ステージへ むかいますか？',
+    yesLabel: 'のる',
+    noLabel: 'やめる',
+    onYes: () => { openStageSelectScreen(); },
+    onNo:  () => { portPromptAnswered = true; }, // 離れるまでは再度たずねない
+  });
 }
 function hidePortConfirm() {
-  portConfirmOpen = false;
-  if (portConfirmPanel) portConfirmPanel.style.display = 'none';
-}
-if (btnPortYes) {
-  btnPortYes.addEventListener('click', () => {
-    hidePortConfirm();
-    openStageSelectScreen();
-  });
-}
-if (btnPortNo) {
-  btnPortNo.addEventListener('click', () => {
-    portPromptAnswered = true; // 離れるまでは再度たずねない
-    hidePortConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 function updatePortProximity() {
@@ -1129,12 +1133,12 @@ function updatePortProximity() {
   );
   if (dist > 2.2) {
     portPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
-    if (portConfirmOpen) hidePortConfirm();
+    if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hidePortConfirm();
     return;
   }
   // 2026/08/01 修正: 港(船)の方を向いている時だけ反応するようにする
   // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-  if (!portConfirmOpen && !portPromptAnswered && isFacingTarget(PORT_POS) && !isAnyIslandConfirmOpen()) {
+  if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !portPromptAnswered && isFacingTarget(PORT_POS) && !isAnyIslandConfirmOpen()) {
     // 2026/08/13 追加: タケオにまだ会っていない(オープニング直後)なら、船には乗せず引き止める
     if (typeof storyFlags !== 'undefined' && !storyFlags.metTakeo) {
       portPromptAnswered = true; // 離れるまでは連呼しない

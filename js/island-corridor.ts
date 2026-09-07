@@ -47,6 +47,7 @@ window.initShrineQuizzes = initShrineQuizzes;
 /** 鳥居に近づいてクイズを開く */
 function openShrineQuiz(questionIdx: number) {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true; // 他の入力をブロック
+  window.dialogueOpen = true; // 2026/09/01 追加: window側の再同期漏れ対策
   const quiz = shrineQuizzes[questionIdx];
   if (!quiz) { finishShrineQuiz(); return; }
 
@@ -98,6 +99,7 @@ function openShrineQuiz(questionIdx: number) {
   nextBtn.onclick = () => {
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    window.dialogueOpen = false; // 2026/09/01 追加
     if (questionIdx === 2) {
       finishShrineQuiz();
     } else {
@@ -135,6 +137,7 @@ window.finishShrineQuiz = finishShrineQuiz;
 
 function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: string | null, correctCount: number) {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  window.dialogueOpen = true; // 2026/09/01 追加
   const modal = document.getElementById('shrine-result-modal')!;
   const icon = document.getElementById('shrine-result-icon')!;
   const title = document.getElementById('shrine-result-title')!;
@@ -157,6 +160,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: 
   closeBtn.onclick = () => {
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    window.dialogueOpen = false; // 2026/09/01 追加
     if (onClose) onClose();
   };
 }

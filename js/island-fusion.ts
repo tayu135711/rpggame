@@ -7,17 +7,13 @@
 --------------------------------------------------------- */
 const FUSION_SHOP_POS = { x: -6.5, z: -2.6 }; // 既存の「ガチャの建物」と同じ座標をそのまま流用
 let fusionShopCooldownUntil  = 0;
-let fusionShopConfirmOpen    = false;
 let fusionShopPromptAnswered = false;
-const fusionShopConfirmPanel = document.getElementById('fusion-shop-confirm-panel')!;
-const btnFusionShopYes  = document.getElementById('btn-fusion-shop-yes')!;
-const btnFusionShopNo   = document.getElementById('btn-fusion-shop-no')!;
 const fusionShopListEl  = document.getElementById('fusion-shop-list')!;
 const fusionShopScreenEl    = document.getElementById('fusion-shop-screen')!;
 const fusionShopDialogueEl  = document.getElementById('fusion-shop-dialogue')!;
 const btnFusionShopExit = document.getElementById('btn-fusion-shop-exit')!;
 const fusionShopCanvas  = document.getElementById('fusion-shop-canvas')!;
-const fusionShopUiReady = !!(fusionShopCanvas && fusionShopConfirmPanel && fusionShopListEl && btnFusionShopYes && btnFusionShopNo && fusionShopScreenEl && fusionShopDialogueEl && btnFusionShopExit);
+const fusionShopUiReady = !!(fusionShopCanvas && fusionShopListEl && fusionShopScreenEl && fusionShopDialogueEl && btnFusionShopExit);
 
 let fusionShopScene: any = null;
 let fusionShopCamera: any = null;
@@ -110,25 +106,15 @@ const FUSION_MERCHANT_LINES = [
 
 function showFusionShopConfirm() {
   if (!fusionShopUiReady) return;
-  fusionShopConfirmOpen = true;
-  if (fusionShopConfirmPanel) fusionShopConfirmPanel.style.display = 'block';
+  openConfirmDialog({
+    message: '食材合成屋に 行きますか？',
+    onYes: () => { openFusionShop(); },
+    onNo:  () => { fusionShopPromptAnswered = true; },
+  });
 }
 
 function hideFusionShopConfirm() {
-  if (!fusionShopUiReady) return;
-  fusionShopConfirmOpen = false;
-  if (fusionShopConfirmPanel) fusionShopConfirmPanel.style.display = 'none';
-}
-
-if (fusionShopUiReady) {
-  btnFusionShopYes.addEventListener('click', () => {
-    hideFusionShopConfirm();
-    openFusionShop();
-  });
-  btnFusionShopNo.addEventListener('click', () => {
-    fusionShopPromptAnswered = true;
-    hideFusionShopConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 function updateFusionShopProximity() {
@@ -139,22 +125,23 @@ function updateFusionShopProximity() {
     islandPlayer.position.x - FUSION_SHOP_POS.x,
     islandPlayer.position.z - FUSION_SHOP_POS.z
   );
+  const confirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
   if (dist > 1.9) {
     fusionShopPromptAnswered = false;
-    if (fusionShopConfirmOpen) hideFusionShopConfirm();
+    if (confirmOpen) hideFusionShopConfirm();
     return;
   }
 
-  if (!isFacingTarget(FUSION_SHOP_POS) && !fusionShopConfirmOpen) return;
+  if (!isFacingTarget(FUSION_SHOP_POS) && !confirmOpen) return;
 
   if (isFusionShopUnlocked()) {
-    if (!fusionShopConfirmOpen && !fusionShopPromptAnswered && !isAnyIslandConfirmOpen()) {
+    if (!confirmOpen && !fusionShopPromptAnswered && !isAnyIslandConfirmOpen()) {
       // 2026/08/14 追加: 解放後、初めて近づいたときだけ先に説明会話をはさむ
       // (タケオが島にいればタケオ、離脱済みならスイートポテトが代わりに説明する)
       if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopExplain
           && typeof showDialogueOnce === 'function' && typeof getFusionShopExplainLines === 'function') {
         showDialogueOnce('seenFusionShopExplain', getFusionShopExplainLines(), () => {
-          if (!fusionShopConfirmOpen && !fusionShopPromptAnswered) showFusionShopConfirm();
+          if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !fusionShopPromptAnswered) showFusionShopConfirm();
         });
       } else {
         showFusionShopConfirm();

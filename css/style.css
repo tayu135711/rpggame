@@ -191,6 +191,45 @@ html, body {
   50%      { opacity: 0.45; }
 }
 
+/* ステージ7熱ゲージ (2026/09/03 追加。#stamina-badgeと同じ見た目)
+   #stage11-timer-badge/#food-poison-badgeと同じtop:82pxだが、ステージ7専用表示なので
+   同時表示にはならない。既存のgetFreshnessStatus()をそのまま可視化するバッジ。 */
+/* ステージ7熱ゲージ (2026/09/03 追加。#stamina-badgeと同じ見た目)
+   食中毒バッジ/ステージ11バッジ(top:82px)とはステージを問わず同時表示されうる
+   (ステージ7探索中に食中毒、はありえる)ため、あえて共有せず独立のtop:116pxにする。
+   既存のgetFreshnessStatus()をそのまま可視化するバッジ。 */
+#stage7-heat-gauge {
+  position: fixed;
+  top: 116px;
+  left: 200px;
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* ステージ6 干潮/満潮バッジ (2026/09/03 追加)。同じ理由でtop:150pxの独立枠にする */
+#stage6-tide-badge {
+  position: fixed;
+  top: 150px;
+  left: 200px;
+  color: var(--ink);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+
 /* 探索中メニュー(パーティ・リタイア) (2026/08/03 追加) */
 #explore-menu-buttons {
   position: fixed;
@@ -1307,6 +1346,27 @@ body.title-screen-active #mobile-action {
   white-space: nowrap;
 }
 
+/* 2026/09/03 追加: ステージ8「大あくびフランスパン将軍」への接近ステルス警告。
+   注意/危険の2段階をJS側でtextContentとbackground色の切り替えで表現する。 */
+#stage8-guard-hint {
+  position: absolute;
+  bottom: 130px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(150, 90, 20, 0.88);
+  border: 1.5px solid var(--ink);
+  border-radius: 20px;
+  padding: 6px 18px;
+  animation: takeoHintBob 1.1s ease-in-out infinite;
+  z-index: 12;
+  width: max-content;
+  max-width: 90vw;
+  white-space: nowrap;
+}
+
 /* 学びの回廊 神社クイズ UI (歩いて回る鳥居版・2026/08/11 島のダイアログ等と統一したデザインに変更) */
 #shrine-quiz-gate-no {
   font-size: 12px;
@@ -1750,9 +1810,13 @@ body.title-screen-active #mobile-action {
      display:noneのままなのでスペースは食わないが、パーティ/ずかん/リタイアの
      ボタン列は常にこの3枠ぶん下げておく(下の margin-top 参照) */
   #stage11-timer-badge { left: 8px; top: 130px; padding: 5px 10px; font-size: 11px; }
-  /* 上でstamina-badge/meal-count-badge/stage11-timer-badgeを#hudの下に積んだ分、
+  /* 2026/09/03 追加: ステージ7熱ゲージ/ステージ6潮バッジも、食中毒バッジ等と
+     ステージを問わず同時表示されうるため、それぞれ独立の行(162px/194px)に積む */
+  #stage7-heat-gauge { left: 8px; top: 162px; padding: 5px 10px; font-size: 11px; }
+  #stage6-tide-badge { left: 8px; top: 194px; padding: 5px 10px; font-size: 11px; }
+  /* 上でスタミナ/ごはん/ステージ11orポイズン/熱ゲージ/潮バッジの5行ぶんを#hudの下に積んだ分、
      さらにその下に来るパーティ/ずかん/リタイアのボタン列も重ならない位置まで下げる */
-  #explore-menu-buttons { top: 8px; left: 8px; margin-top: 132px; }
+  #explore-menu-buttons { top: 8px; left: 8px; margin-top: 226px; }
   /* 2026/08/16 修正(重なりバグ): top:8pxのままだと#btn-fullscreen-toggleの真下に
      隠れてしまうため、デスクトップ側と同じ理由でtop:62pxまで下げる */
   #minimap-wrap { top: 62px; right: 8px; transform: scale(.82); transform-origin: top right; }
@@ -2679,7 +2743,8 @@ html.is-touch-device #mobile-action   { display: block; }
 
 /* 2026/08/06 追加: もちものメニュー */
 #inventory-modal { z-index: 46; }
-#inventory-box { width: min(360px, 90vw); }
+/* 2026/09/01 修正: 「かざりもの」欄の追加で行数が増えたため、縦にはみ出さないようスクロール対応 */
+#inventory-box { width: min(360px, 90vw); max-height: 82vh; overflow-y: auto; }
 #inventory-list { margin: 14px 0; display: flex; flex-direction: column; gap: 8px; }
 .inventory-row {
   display: flex;
@@ -2694,6 +2759,16 @@ html.is-touch-device #mobile-action   { display: block; }
 .inventory-row-label { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; }
 .inventory-row-value { font-weight: 800; font-size: 15px; color: var(--gold); }
 .inventory-row-value .btn { color: var(--ink); box-shadow: 1px 1px 0 var(--ink); }
+/* 2026/09/01 追加: もちものメニュー内の「かざりもの」セクション見出し・空欄メッセージ */
+.inventory-section-title {
+  margin: 14px 0 4px;
+  padding-top: 8px;
+  border-top: 2px dashed var(--ink);
+  font-weight: 800;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.inventory-empty-note { font-size: 12px; opacity: 0.8; padding: 4px 2px 2px; }
 #levelup-box { width: min(400px, 90vw); max-height: 82vh; display: flex; flex-direction: column; }
 #levelup-canvas-wrap {
   position: relative;
@@ -2862,6 +2937,20 @@ html.is-touch-device #mobile-action   { display: block; }
 
 .shop-item-row .shop-item-name { font-weight: 700; font-size: 13px; text-align: left; word-break: break-word; }
 .shop-item-row .shop-item-desc { font-size: 11px; opacity: 0.75; word-break: break-word; }
+
+/* 2026/09/01 追加: どうぐや内でカテゴリを区切る見出し行(例:「かざりもの」)。
+   通常のshop-item-rowと同じリズムのまま、背景なし・太字中央寄せにして見出しだと分かるようにする */
+.shop-item-row.shop-section-title {
+  background: none;
+  border: none;
+  border-bottom: 2px dashed var(--ink);
+  justify-content: center;
+  padding: 4px 2px 6px;
+  margin-top: 4px;
+  font-weight: 800;
+  font-size: 12px;
+  color: var(--plum);
+}
 
 /* ショップの購入ボタン共通スタイル。以前は行を追加するたびに
    style="font-size:12px; padding:8px 14px;" を個別にコピペしていて、

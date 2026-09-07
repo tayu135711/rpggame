@@ -15,6 +15,27 @@ const STAGE6_F1_SEED: number = 680401;
 const STAGE6_F2_SEED: number = 680402;
 let   stage6Floor: number     = 1;
 
+/* ---------------------------------------------------------
+   2026/09/03 追加: 干潮/満潮ギミック用の状態。
+   スタート地点(0,0)から、釣りゲートに使っていない方の開いた方向へ
+   さらに1マス分奥に「隠し小部屋」を作り、既存の迷路生成の壁とは
+   完全に独立した取り外し可能な壁(1枚)で塞ぐ。本来の進行ルート
+   (迷路そのものと釣りゲート)には一切干渉しないため、
+   満潮のタイミングが悪くても詰みは発生しない。
+--------------------------------------------------------- */
+const STAGE6_TIDE_INTERVAL_MS = 40000; // 40秒ごとに切り替え
+const STAGE6_TIDE_WARN_MS     = 6000;  // 切り替え6秒前に予告
+let stage6TideOpen: boolean          = false;
+let stage6TideNextSwitchAt: number   = 0;
+let stage6TideWarned: boolean        = false;
+let stage6TideWallHandle: any        = null;
+let stage6TideNicheActive: boolean   = false;
+let stage6TideBadgeState: number     = -1; // -1:未表示 0:満潮 1:干潮
+let stage6TideWallX: number | null   = null;
+let stage6TideWallZ: number | null   = null;
+let stage6TideWallW: number          = 0;
+let stage6TideWallD: number          = 0;
+
 /** 港・市場らしい、あたたかみのある海辺の雰囲気に切り替える */
 function setHarborAtmosphere(): void {
   const scene = window.scene;
@@ -37,6 +58,7 @@ window.setHarborAtmosphere = setHarborAtmosphere;
 function setupStage6(): void {
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   setRaftVisual(false);
+  if (typeof stopStage6TideCycle === 'function') stopStage6TideCycle();
   const bgmPaths = window.BGM_PATHS || {};
   setupStageVillage(6, {
     seed: STAGE6_VILLAGE_SEED,
@@ -161,6 +183,42 @@ function setupStage6Floor1(): void {
       if (openDirs.length > 0) {
         placeMazeFishingGate(openDirs[0]!.spotX, openDirs[0]!.spotZ, openDirs.map(d => ({ cx: d.cx, cz: d.cz, w: d.w, d: d.d })));
       }
+
+      // 2026/09/03 追加: 干潮小部屋。釣りゲートに使っていない別方向(openDirs[1])が
+      // あれば、そこからさらに1マス奥に隠し小部屋を作る。既存の迷路の壁配置とは
+      // 完全に独立した座標(cellConst*1.5ぶん先)を使うため、絶対に重ならない。
+      if (openDirs.length >= 2) {
+        const tideDir = openDirs[1]!;
+        let niCx = startX, niCz = startZ;
+        if (tideDir.key === 'N') niCz = startZ - cellConst * 1.5;
+        if (tideDir.key === 'S') niCz = startZ + cellConst * 1.5;
+        if (tideDir.key === 'E') niCx = startX + cellConst * 1.5;
+        if (tideDir.key === 'W') niCx = startX - cellConst * 1.5;
+
+        if (tideDir.key === 'N' || tideDir.key === 'S') {
+          const doorZ = tideDir.key === 'N' ? niCz + cellConst * 0.5 : niCz - cellConst * 0.5;
+          const farZ  = tideDir.key === 'N' ? niCz - cellConst * 0.5 : niCz + cellConst * 0.5;
+          stage6TideWallX = niCx; stage6TideWallZ = doorZ; stage6TideWallW = cellConst; stage6TideWallD = wallThick;
+          stage6TideWallHandle = addRemovableWallSegment(niCx, doorZ, cellConst, wallThick);
+          addWallSegment(niCx, farZ, cellConst, wallThick);
+          addWallSegment(niCx - cellConst / 2, niCz, wallThick, cellConst);
+          addWallSegment(niCx + cellConst / 2, niCz, wallThick, cellConst);
+        } else {
+          const doorX = tideDir.key === 'E' ? niCx - cellConst * 0.5 : niCx + cellConst * 0.5;
+          const farX  = tideDir.key === 'E' ? niCx + cellConst * 0.5 : niCx - cellConst * 0.5;
+          stage6TideWallX = doorX; stage6TideWallZ = niCz; stage6TideWallW = wallThick; stage6TideWallD = cellConst;
+          stage6TideWallHandle = addRemovableWallSegment(doorX, niCz, wallThick, cellConst);
+          addWallSegment(farX, niCz, wallThick, cellConst);
+          addWallSegment(niCx, niCz - cellConst / 2, cellConst, wallThick);
+          addWallSegment(niCx, niCz + cellConst / 2, cellConst, wallThick);
+        }
+
+        spawnChest(niCx, niCz, true, 'stage6-tide-niche-chest');
+        stage6TideNicheActive = true;
+        startStage6TideCycle();
+      } else {
+        stage6TideNicheActive = false;
+      }
     }
 
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
@@ -261,6 +319,7 @@ function setupStage6Floor2(): void {
   currentStageNo = 6;
   currentMapMode = 'stage';
   stage6Floor = 2;
+  if (typeof stopStage6TideCycle === 'function') stopStage6TideCycle();
 
   if (typeof window.playBgm === 'function' && typeof window.getStageBgm === 'function') {
     window.playBgm(window.getStageBgm(6));
@@ -377,3 +436,77 @@ function setupStage6Floor2(): void {
   }
 }
 window.setupStage6Floor2 = setupStage6Floor2;
+
+/* ---------------------------------------------------------
+   2026/09/03 追加: 干潮/満潮サイクルの管理。
+   小部屋そのものはsetupStage6Floor1内で1回だけ生成し、ここでは
+   取り外し可能な壁(stage6TideWallHandle)の着脱と、警告バッジの
+   表示だけを行う。既存の迷路生成・進行ルートには一切関与しない。
+--------------------------------------------------------- */
+function startStage6TideCycle(): void {
+  stage6TideOpen = false;
+  stage6TideNextSwitchAt = Date.now() + STAGE6_TIDE_INTERVAL_MS;
+  stage6TideWarned = false;
+  stage6TideBadgeState = -1;
+}
+window.startStage6TideCycle = startStage6TideCycle;
+
+function stopStage6TideCycle(): void {
+  stage6TideNicheActive = false;
+  stage6TideWallHandle = null;
+  stage6TideWallX = null;
+  stage6TideWallZ = null;
+  const badge = document.getElementById('stage6-tide-badge');
+  if (badge) badge.style.display = 'none';
+  stage6TideBadgeState = -1;
+}
+window.stopStage6TideCycle = stopStage6TideCycle;
+
+/** 満潮に戻す際、記憶しておいた座標で壁を再生成する */
+function rebuildStage6TideWall(): void {
+  if (stage6TideWallX === null || stage6TideWallZ === null) return;
+  if (typeof addRemovableWallSegment === 'function') {
+    stage6TideWallHandle = addRemovableWallSegment(stage6TideWallX, stage6TideWallZ, stage6TideWallW, stage6TideWallD);
+  }
+}
+
+/** ステージ6の干潮/満潮サイクルを進める(毎フレーム呼び出す) */
+function updateStage6Tide(): void {
+  if (!stage6TideNicheActive) return;
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 6 || currentMapMode !== 'stage' || stage6Floor !== 1) return;
+  const badge = document.getElementById('stage6-tide-badge');
+  if (!badge) return;
+
+  const now = Date.now();
+  const msLeft = stage6TideNextSwitchAt - now;
+
+  if (msLeft <= 0) {
+    stage6TideOpen = !stage6TideOpen;
+    stage6TideNextSwitchAt = now + STAGE6_TIDE_INTERVAL_MS;
+    stage6TideWarned = false;
+    if (stage6TideOpen) {
+      if (stage6TideWallHandle && typeof removeRemovableWallSegment === 'function') {
+        removeRemovableWallSegment(stage6TideWallHandle);
+        stage6TideWallHandle = null;
+      }
+      if (typeof window.showToast === 'function') window.showToast('潮が引いた……！ 隠れた道が現れた！');
+    } else {
+      rebuildStage6TideWall();
+      if (typeof window.showToast === 'function') window.showToast('潮が満ちてきた……');
+    }
+  } else if (!stage6TideWarned && msLeft <= STAGE6_TIDE_WARN_MS) {
+    stage6TideWarned = true;
+    if (typeof window.showToast === 'function') {
+      window.showToast(stage6TideOpen ? 'そろそろ 潮が満ちてくる ころだ……' : 'そろそろ 潮が引く ころだ……');
+    }
+  }
+
+  const newState = stage6TideOpen ? 1 : 0;
+  if (newState !== stage6TideBadgeState) {
+    stage6TideBadgeState = newState;
+    badge.textContent = stage6TideOpen ? '🌊 干潮 (道が開いている)' : '🌊 満潮';
+    badge.style.color = stage6TideOpen ? '#3ac0e0' : 'var(--ink)';
+    badge.style.display = 'flex';
+  }
+}
+window.updateStage6Tide = updateStage6Tide;

@@ -15,6 +15,11 @@ const STAGE7_F1_SEED: number = 780401;
 const STAGE7_F2_SEED: number = 780402;
 let   stage7Floor: number     = 1;
 
+/** 2026/09/03 追加: 「熱で仲間の鮮度劣化が1.6倍速い」という既存仕様(freshness.ts参照)を、
+ * 探索中に見えるゲージとして可視化する。新しい数値やペナルティは増やさず、
+ * 既存のgetFreshnessStatus()の結果をそのまま表示するだけ。 */
+let stage7HeatGaugeTier: number = -1; // -1:未表示 0:FRESH 1:EXPIRED 2:SPOILED
+
 /** 溶岩グリルの熱気がこもる、赤黒く引き締まった雰囲気に切り替える */
 function setGrillAtmosphere(): void {
   const scene = window.scene;
@@ -365,3 +370,53 @@ function setupStage7Floor2(): void {
   }
 }
 window.setupStage7Floor2 = setupStage7Floor2;
+
+/** 2026/09/03 追加: ステージ7探索中、パーティで一番傷みが進んでいる仲間の鮮度状態を
+ * ゲージ(色付きバッジ)として表示する(毎フレーム呼び出す)。新しい劣化ロジックは
+ * 追加せず、既存のgetFreshnessStatus()の結果を読むだけ。表示は少し間引く(6フレームに1回)。
+ */
+let stage7HeatGaugeSkip = 0;
+function updateStage7HeatGauge(): void {
+  const gaugeEl = document.getElementById('stage7-heat-gauge');
+  if (!gaugeEl) return;
+
+  const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
+  const inStage7 = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
+  if (!inStage7) {
+    if (stage7HeatGaugeTier !== -1) {
+      stage7HeatGaugeTier = -1;
+      gaugeEl.style.display = 'none';
+    }
+    return;
+  }
+
+  stage7HeatGaugeSkip++;
+  if (stage7HeatGaugeSkip < 6) return;
+  stage7HeatGaugeSkip = 0;
+
+  const partyList: any[] = (typeof party !== 'undefined') ? party : [];
+  if (typeof getFreshnessStatus !== 'function' || typeof FRESHNESS_STATUS === 'undefined' || partyList.length === 0) return;
+
+  let worstTier = 0; // 0:FRESH 1:EXPIRED 2:SPOILED
+  for (const f of partyList) {
+    const status = getFreshnessStatus(f);
+    if (status === FRESHNESS_STATUS.SPOILED) { worstTier = 2; break; }
+    if (status === FRESHNESS_STATUS.EXPIRED && worstTier < 1) worstTier = 1;
+  }
+
+  if (worstTier !== stage7HeatGaugeTier) {
+    stage7HeatGaugeTier = worstTier;
+    if (worstTier === 0) {
+      gaugeEl.textContent = '🔥 熱気の中でも まだ 新鮮';
+      gaugeEl.style.background = 'var(--green)';
+    } else if (worstTier === 1) {
+      gaugeEl.textContent = '🔥 熱で 傷みが はやまってる かも……';
+      gaugeEl.style.background = '#e0a83a';
+    } else {
+      gaugeEl.textContent = '🔥 早く 島に もどらないと……！';
+      gaugeEl.style.background = 'var(--red)';
+    }
+    gaugeEl.style.display = 'block';
+  }
+}
+window.updateStage7HeatGauge = updateStage7HeatGauge;

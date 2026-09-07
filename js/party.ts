@@ -49,6 +49,7 @@ interface Fighter {
   typeRef?: FighterTypeRef | null;
   level: number;
   exp: number;
+  spd?: number;
   rarity?: number;
   equips: FighterEquipSlots;
   mp: number;
@@ -62,6 +63,10 @@ interface Fighter {
   bound?: boolean;
   atkDebuffMult?: number;
   atkDebuffTurns?: number;
+  atkBuffMult?: number;
+  atkBuffTurns?: number;
+  critBuffPct?: number;
+  critBuffTurns?: number;
   defBuffMult?: number;
   defBuffTurns?: number;
   spdBuffMult?: number;
@@ -143,7 +148,10 @@ function recruitTakeoPermanently(): Fighter {
     exp: 0,
     hp: avgMaxHp, maxHp: avgMaxHp,
     atk: avgAtk,
-    rarity: 1,
+    // 2026/09/03 仕様決定: 「島の仲間たち」(タケオ/スイートポテト)はレア度★4固定。
+    // ENEMY_TYPES側のcaptureRarityTier:'ally'は捕獲モンスター専用の経路で、
+    // タケオ/スイートポテトはストーリー加入(この関数)なので対象外。ここで直接指定する。
+    rarity: 4,
     equips: { 頭: null, 服: null, 足: null },
     mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
     maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
@@ -180,7 +188,8 @@ function buildSweetPotatoGuestFighter(): Fighter {
       },
     },
     level: avgLevel, exp: 0, hp: avgMaxHp + 8, maxHp: avgMaxHp + 8,
-    atk: avgAtk + 2, rarity: 2,
+    // 2026/09/03 仕様決定: タケオと同じ「島の仲間たち」扱いでレア度★4固定(旧★2から変更)
+    atk: avgAtk + 2, rarity: 4,
     mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
     maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
     equips: { 頭: null, 服: null, 足: null },
@@ -551,8 +560,8 @@ function getFighterIconUrl(fighter: Fighter): string {
   if (fighter._iconUrl) return fighter._iconUrl;
 
   const model = fighter.isTrainer
-    ? buildTrainerModel({ clothed: !!fighter.equips['服'] })
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
+    ? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'] })
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
 

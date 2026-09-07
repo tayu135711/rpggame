@@ -72,8 +72,11 @@ function getDialoguePortraitUrl(speaker: string): string | null {
   if (isProtagonistSpeaker(speaker)) {
     const trainerObj = window.TRAINER;
     const clothed = !!(trainerObj && trainerObj.equips && trainerObj.equips['服']);
-    return window.getPortraitIconUrl('trainer-' + (clothed ? 'clothed' : 'bare'), () =>
-      window.buildTrainerModel({ clothed }));
+    const hatless = !!(trainerObj && trainerObj.equips && trainerObj.equips['頭']);
+    const bootless = !!(trainerObj && trainerObj.equips && trainerObj.equips['足']);
+    const key = 'trainer-' + (clothed ? 'clothed' : 'bare') + (hatless ? '-hatless' : '') + (bootless ? '-bootless' : '');
+    return window.getPortraitIconUrl(key, () =>
+      window.buildTrainerModel({ clothed, hatless, bootless }));
   }
 
   if (speaker === 'タケオ' && typeof window.buildTakeoNPC === 'function') {
@@ -225,6 +228,9 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   dialogueQueue      = linesArray;
   dialogueOnComplete = onComplete || null;
   dialogueOpen       = true;
+  window.dialogueOpen = true; // 2026/09/01 追加: window.dialogueOpenが初回読み込み時のfalseで
+  // 固定されたまま更新されず、maze-generate.ts側の「会話中は他の操作をブロックする」ガードが
+  // 常にすり抜けてしまっていたバグの修正(gateConfirmOpen等と同じ再同期パターンに揃える)
   if (dialogueBoxEl) dialogueBoxEl.style.display = 'block';
   advanceDialogue();
 }
@@ -235,6 +241,7 @@ function advanceDialogue(): void {
     stopDialogueTyping();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
     dialogueOpen = false;
+    window.dialogueOpen = false; // 2026/09/01 追加
     hideTakeoTutorialCursor();
     const cb = dialogueOnComplete;
     dialogueOnComplete = null;
@@ -355,8 +362,16 @@ function scopedStoryTimeout(callback: () => void, delay: number): number {
 const STORY: Record<string, any> = {
   // 2026/08/13 全面改訂: タケオが最初から一時的に同行し、ステージ1クリア後に離脱する構成に変更。
   opening: [
+    '── ゴォォォ……。あたりを 飲みこむような、荒れくるう 波の音。',
+    '小さな船が、大きなうねりのたびに 木の軋む悲鳴をあげていた。',
+    '（雨と しぶきで、前も見えない……甲板を つかむ手にも、力が入らない……）',
+    'ひときわ大きな波が 船を のみこんだ瞬間、視界が 真っ暗になった。',
+    '── しばらくして。あたりが 妙に静かになる──まるで海そのものが 息をひそめたように。',
+    '暗闇の中、何かが 小さく 光ったような 気がした。',
     { name: 'あなた', text: 'いてて……。' },
     { name: '？？？', text: 'おぉ？ なんだなんだ？' },
+    '波打ちぎわに倒れていた あなたの周りだけ、砂が うっすらと 甘い香りに 包まれていた。',
+    '（？？？は それに気づいていないようだった）',
     { name: 'あなた', text: 'ここは どこ……？ ぼくは……だれ……？' },
     { name: '？？？', text: 'ここは おかしな島だが……まぁ よくこんな辺鄙な場所に来たな〜。まぁ ゆっくりしてな。' },
     'こうして、あなたの「おかしな島」でのぼうけんが はじまる。',
@@ -517,7 +532,15 @@ const STORY: Record<string, any> = {
   ],
 
   stage5BossIntro: [
+    '澄みきった水の底に足を踏み入れると、見覚えのある影が ゆらりと揺らめいた。',
+    { name: 'ホールケーキ王(のようなもの)', text: '誰だ、余の眠りを妨げるとは……。' },
+    '(え……? この声、たしかに聞いたことが……)',
+    'まばたきをした瞬間、その姿は 羊羹将軍に、マスクメロン将軍に、ケガ二マンに、つぎつぎと 移り変わっていく。',
+    'すべての影が とけあうように ひとつになり、最後に残ったのは 静かにたたずむ人影だった。',
     { name: '海の精霊', text: 'よく ここまで たどり着いたね。' },
+    { name: 'あなた', text: '今の……みんな、幻だったの……？' },
+    { name: '海の精霊', text: 'ええ。わたしは、あなたが これまで出会ってきた ものたちの すがたを 借りていただけ。' },
+    { name: '海の精霊', text: 'ここは、幻の修行場。あなたが 本当に強くなったか、わたし自身の目で たしかめたくてね。' },
     { name: 'あなた', text: 'スイートポテトに 言われて 来ました。力を 貸してほしくて……' },
     { name: '海の精霊', text: 'いいだろう。ただし、力は 与えるものじゃない。' },
     { name: '海の精霊', text: '自分で つかみとるものだ。さあ、わたしを 本気にさせてごらん。' },
@@ -526,6 +549,9 @@ const STORY: Record<string, any> = {
   stage5BossVictory: [
     { name: '海の精霊', text: 'ふふ……なかなか やるじゃないか。' },
     { name: '海の精霊', text: 'その ひたむきさ、たしかに 見せてもらったよ。' },
+    '(倒したはずの ホールケーキ王たちの姿が、一瞬だけ 重なって見えた気がした)',
+    { name: 'あなた', text: '今のは……みんな、応援してくれてたのかな。' },
+    { name: '海の精霊', text: 'さあ、どうだろうね。ここで出会うものは みな幻——でも、あなたの中にある力は、本物だ。' },
     { name: 'あなた', text: 'これで……カニロードにも 立ち向かえますか？' },
     { name: '海の精霊', text: 'すぐには むずかしいだろうね。だが、たしかに 強くなった。' },
     { name: '海の精霊', text: 'この しずくを持っていくといい。あなたの 歩みを 見守っている。' },
@@ -533,7 +559,7 @@ const STORY: Record<string, any> = {
   ],
 
   stage5Intro: [
-    { name: 'あなた', text: 'タケオを助けて、カニロードにも勝つには……もっと強くならないと。' },
+    { name: 'あなた', text: 'タケオを 助けるためにも……もっと 強くならないと。' },
     { name: '海の精霊', text: 'ここは、海の大精霊へ続く試練の入り口。力を望むなら、自分の足でつかみなさい。' },
     { name: 'あなた', text: 'わかった。タケオも、島のみんなも守れる力がほしい！' },
   ],
@@ -551,9 +577,9 @@ const STORY: Record<string, any> = {
     'そう言うと、タケオは ふらつく足どりで、しまを あとにした。',
     'ひきとめる ひまも なく、あんない役は いなくなってしまった。',
     '── しばらくして。',
-    'なにかに ひきよせられるように、あなたは 海の深くで「残影」と ぶつかった。',
-    'それは、まぎれもなく── カニロードの すがただった。',
-    'てもあしも でないまま、あなたは あっけなく はじき飛ばされた。',
+    'なにかに ひきよせられるように、あなたは 海の深くまで 足を のばしていた。',
+    '重く、冷たい「気配」が、あたり一帯を しずかに おしつぶすように 満ちている。',
+    '姿も 名前も わからないまま、足が すくんで、それ以上 前に すすめなかった。',
     '自分の ちからのなさを、いやというほど 思いしらされた。',
     { name: 'スイートポテト', text: '……ずいぶん こわい かお してるね。' },
     { name: 'あなた', text: 'スイートポテト……見てたの？' },
@@ -592,6 +618,9 @@ const STORY: Record<string, any> = {
     { name: 'あなた', text: 'うに大王……船に積む食料を わけてほしくて 来たんだ。' },
     { name: 'うに大王', text: 'フン。噂は 聞いておる。ケーキの王も、わがしの将軍も 下したそうだな。' },
     { name: 'うに大王', text: 'だが このワシは、殻も 中身も 一筋縄ではいかんぞ。' },
+    { name: 'うに大王', text: '……ん? お前、どこかで 会ったこと あったか……？' },
+    { name: 'あなた', text: 'え……？ ぼくは 初めて 来たと 思うけど……' },
+    { name: 'うに大王', text: 'フン、気のせいか。トゲが 鈍って、目まで おかしくなったかな。' },
     { name: 'うに大王', text: '……この殻を 割れるだけの覚悟が、お前にあるか？' },
     { name: 'あなた', text: 'やってみないと わからないよ！ 覚悟なら、とっくに決めてる！' },
     'うに大王が トゲを逆立て、ゆっくりと 身構えた。',
@@ -639,6 +668,9 @@ const STORY: Record<string, any> = {
     { name: 'あなた', text: 'すごい熱気だ……! でも、船に乗せる食料が 必要なんだ。分けてほしい。' },
     { name: '溶岩ステーキ王', text: 'フン。噂は聞いておるぞ。ケーキの王も、わがしの将軍も 下したそうだな。' },
     { name: '溶岩ステーキ王', text: 'だが この身は、生半可な覚悟では 一口も渡せぬ 極上の一品よ。' },
+    { name: '溶岩ステーキ王', text: 'む……？ お前の顔、どこかで 見た気が……いや、うまそうな匂いに 見覚えがあるだけか。' },
+    { name: 'あなた', text: 'ぼ、ぼくは 食べ物じゃ ないよ！？' },
+    { name: '溶岩ステーキ王', text: 'ふはは、冗談だ。……いや、半分は 本気だがな。' },
     { name: '溶岩ステーキ王', text: '焼かれる覚悟は あるか？ わしを 倒せたなら、認めてやろう。' },
     { name: 'あなた', text: '望むところだ! 負けないぞ！' },
     '溶岩ステーキ王の体から、ゆらりと 陽炎のような熱気が 立ちのぼった。',
@@ -686,6 +718,9 @@ const STORY: Record<string, any> = {
     { name: 'あなた', text: '(おっきい……! でも、本当に 寝てるだけみたいだ)' },
     'あなたは そっと 将軍に近づいた。',
     { name: '大あくびフランスパン将軍', text: 'ふわぁぁぁ……あ？ ……ん? 誰かおるのか?' },
+    { name: '大あくびフランスパン将軍', text: '……あれ？ お前、さっきまで見てた夢に 出てきた気が するんだが……気のせいか。' },
+    { name: 'あなた', text: 'ゆ、夢……？ ぼくが……？' },
+    { name: '大あくびフランスパン将軍', text: 'ふわぁ……まあいい。寝ぼけてるだけだろう。' },
     { name: 'あなた', text: 'あ、起こしちゃった……! ええと、船に乗せる食料を 分けてほしくて……' },
     { name: '大あくびフランスパン将軍', text: 'ふわぁ……眠りを 妨げるとは いい度胸だ。目が覚めたついでに、相手をしてやろう。' },
     { name: 'あなた', text: 'ご、ごめんね! でも、負けられないんだ！' },

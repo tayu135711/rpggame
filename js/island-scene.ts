@@ -220,7 +220,23 @@ let islandBoundaryRocks: any[] = []; // 現在配置中の境界岩(撤去用に
 
 function buildBoundaryRocks(radius: number): void {
   // 前フェーズ分の岩を撤去してから作り直す
-  islandBoundaryRocks.forEach(rock => islandScene.remove(rock));
+  // 2026/09/02 修正: 島の広がり方が「大きな2回のジャンプ」から「毎ステージクリアで
+  // 少しずつ」に変わり、この再生成の回数が生涯2回→最大12回まで増えたため、
+  // battle-scene.tsのdisposeModel()と同じ要領でジオメトリ/マテリアルもきちんと
+  // 破棄するようにする(以前はscene.remove()だけで、GPUリソースの解放漏れがあった)。
+  islandBoundaryRocks.forEach(rock => {
+    islandScene.remove(rock);
+    if (typeof disposeModel === 'function') {
+      disposeModel(rock);
+    } else {
+      rock.traverse((o: any) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach((mat: any) => mat.dispose());
+        }
+      });
+    }
+  });
   islandBoundaryRocks = [];
 
   const boundaryRadius = radius + 0.15; // 可動範囲のすぐ外側
@@ -266,6 +282,76 @@ function buildPhaseCLandmarksIfNeeded(radius: number): void {
  * 境界岩・見晴らし台/感謝の広場・桟橋の食い込み位置など、「見た目」だけを現在の半径に
  * 同期させる関数。報酬の付与は行わないので、セーブロード時など何度呼んでも安全。
  */
+/**
+ * 島が広がった瞬間の演出 (2026/09/03 追加)。
+ * 「毎ステージクリアで少しずつ広がる」ようにしたものの、1回あたりの伸び幅が
+ * 0.4ユニット前後と小さく、トースト文言だけでは変化に気づきにくいとの指摘を受けて追加。
+ * 金色の輪が旧の境界から新しい境界まで外へ広がり、輪に沿ってきらめく粒が追従する。
+ * 既存のbattle-effects.tsの「スキル演出の輪」と同じ、自前のrequestAnimationFrameループで
+ * 完結する使い切りエフェクト(このシーンの通常の毎フレーム更新には組み込まない)。
+ */
+function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
+  if (!(newRadius > oldRadius + 0.01)) return; // 変化がほぼ無いなら演出しない
+  const disposeFn = (typeof disposeModel === 'function') ? disposeModel : null;
+  const disposeObj = (o: any) => {
+    if (disposeFn) { disposeFn(o); return; }
+    o.traverse((c: any) => {
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m: any) => m.dispose());
+    });
+  };
+
+  // 広がっていく金色の輪(旧境界のすぐ内側〜外側の幅を持たせ、新境界までスケールで広げる)
+  const ringGeo = new THREE.RingGeometry(oldRadius - 0.25, oldRadius + 0.25, 64);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+  const ring: any = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  islandScene.add(ring);
+
+  // 輪に沿って旧境界から新境界へ飛んでいくきらめく粒(釣り桟橋・港のすき間は避ける)
+  const sparkles: any[] = [];
+  const SPARKLE_COUNT = 24;
+  for (let i = 0; i < SPARKLE_COUNT; i++) {
+    const deg = (i / SPARKLE_COUNT) * 360;
+    if (deg >= ISLAND_BOUNDARY_GAP_FROM && deg <= ISLAND_BOUNDARY_GAP_TO) continue;
+    const rad = deg * Math.PI / 180;
+    const sparkle: any = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06 + Math.random() * 0.04, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9 })
+    );
+    sparkle.userData.rad = rad;
+    sparkle.position.set(Math.sin(rad) * oldRadius, 0.3 + Math.random() * 0.3, Math.cos(rad) * oldRadius);
+    islandScene.add(sparkle);
+    sparkles.push(sparkle);
+  }
+
+  const DURATION = 1600;
+  const scaleTarget = newRadius / oldRadius;
+  const start = performance.now();
+  (function animateGrowth() {
+    const t = Math.min(1, (performance.now() - start) / DURATION);
+    const eased = 1 - Math.pow(1 - t, 3); // ease-out(勢いよく広がって、ふわっと止まる)
+    const s = 1 + (scaleTarget - 1) * eased;
+    ring.scale.set(s, s, 1);
+    ring.material.opacity = 0.55 * (1 - t);
+    const r = oldRadius + (newRadius - oldRadius) * eased;
+    sparkles.forEach(sp => {
+      sp.position.x = Math.sin(sp.userData.rad) * r;
+      sp.position.z = Math.cos(sp.userData.rad) * r;
+      sp.position.y = 0.3 + Math.sin(t * Math.PI * 3 + sp.userData.rad) * 0.15;
+      sp.material.opacity = 0.9 * (1 - t);
+    });
+    if (t >= 1) {
+      islandScene.remove(ring);
+      disposeObj(ring);
+      sparkles.forEach(sp => { islandScene.remove(sp); disposeObj(sp); });
+      return;
+    }
+    requestAnimationFrame(animateGrowth);
+  })();
+}
+
 function syncIslandBoundaryVisuals(radius: number): void {
   buildBoundaryRocks(radius);
   buildPhaseCLandmarksIfNeeded(radius);
@@ -279,10 +365,17 @@ window.syncIslandBoundaryVisuals = syncIslandBoundaryVisuals;
  * デコレーション報酬の付与(island-decoration.ts側、フェーズ到達時の1回だけ)も行う。
  * unlockNextStageAndSave()(battle-commands.ts)からステージ解放の直後に呼ばれる想定。
  * セーブロード時にはこちらではなくsyncIslandBoundaryVisuals()を使うこと(報酬の二重付与を防ぐため)。
+ *
+ * 2026/09/03 修正: 広がる演出(playIslandGrowthEffect)のために、呼び出し元(battle-commands.ts)
+ * が解放前に控えておいた旧半径を受け取れるようにした。省略時は演出なしで見た目の同期のみ行う
+ * (セーブロード直後などに毎回演出が出るのは煩わしいため、意図的にオプショナルにしてある)。
  */
-function refreshIslandBoundary(): void {
+function refreshIslandBoundary(oldRadius?: number): void {
   const radius = getCurrentIslandRadius();
   syncIslandBoundaryVisuals(radius);
+  if (typeof oldRadius === 'number') {
+    playIslandGrowthEffect(oldRadius, radius);
+  }
   // 2026/09/01 追加: デコレーションスポットの解放・報酬付与はisland-decoration.ts側で担当。
   // このタイミング(=フェーズが実際に切り替わった直後)でだけ呼ばれるので、報酬の二重付与は起きない。
   if (typeof window.onIslandPhaseChanged === 'function') window.onIslandPhaseChanged(radius);
@@ -310,7 +403,7 @@ islandScene.add(islandPort);
 
 // 島プレイヤー (広場を向いてスタート)
 // 2026/08/06 修正: 「服」を装備していなければ裸で表示し、帽子・マフラーも反映する。
-const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'] });
+const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'] });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
 islandPlayer.scale.set(0.42, 0.42, 0.42);
 islandPlayer.position.set(0, 0, 3.6);

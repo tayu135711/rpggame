@@ -12,6 +12,13 @@ const STAGE3_F1_SEED: number = 370401;
 const STAGE3_F2_SEED: number = 370402;
 let   stage3Floor: number     = 1;
 
+/* 2026/09/03 追加: 既視感演出。操作には一切影響しない、探索中にふと湧く
+   雰囲気テキストのみ。各フロアで1回だけ、入場から少し経ってから出す。 */
+const STAGE3_DEJAVU_DELAY_MS = 18000;
+let stage3DejavuShownF1 = false;
+let stage3DejavuShownF2 = false;
+let stage3DejavuTimerStart = 0;
+
 /** ステージ3の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage3(): void {
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
@@ -72,6 +79,7 @@ function setupStage3Floor1(): void {
   currentStageNo = 3;
   currentMapMode = 'stage';
   stage3Floor = 1;
+  stage3DejavuTimerStart = Date.now();
 
   const bgmPaths = window.BGM_PATHS || {};
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage3);
@@ -220,6 +228,7 @@ function setupStage3Floor2(): void {
   currentStageNo = 3;
   currentMapMode = 'stage';
   stage3Floor = 2;
+  stage3DejavuTimerStart = Date.now();
 
   const bgmPaths = window.BGM_PATHS || {};
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage3);
@@ -333,3 +342,25 @@ function setupStage3Floor2(): void {
   }
 }
 window.setupStage3Floor2 = setupStage3Floor2;
+
+/** 2026/09/03 追加: ステージ3の既視感演出(毎フレーム呼び出す)。各フロアで1回だけ、
+ * 入場からしばらく経ってからトーストを出す。操作・進行への影響は一切無い。 */
+function updateStage3Dejavu(): void {
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 3 || currentMapMode !== 'stage') return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (window.battleState) return;
+
+  const already = stage3Floor === 1 ? stage3DejavuShownF1 : stage3DejavuShownF2;
+  if (already) return;
+  if (Date.now() - stage3DejavuTimerStart < STAGE3_DEJAVU_DELAY_MS) return;
+
+  if (stage3Floor === 1) stage3DejavuShownF1 = true;
+  else stage3DejavuShownF2 = true;
+
+  if (typeof window.showToast === 'function') {
+    window.showToast(stage3Floor === 1
+      ? '（……あれ？ この曲がり角、さっきも見た気がする）'
+      : '（誰かに 名前を呼ばれたような……気のせい、かな）');
+  }
+}
+window.updateStage3Dejavu = updateStage3Dejavu;

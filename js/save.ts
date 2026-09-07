@@ -181,7 +181,9 @@ function deserializeMonster(
     atk:     data.atk,
     level:   data.level,
     exp:     data.exp,
-    rarity:  data.rarity,
+    // 2026/09/03 仕様変更: 「島の仲間たち」(タケオ/スイートポテト)はレア度★4固定。
+    // それ以前に加入していた旧セーブでは★1/★2のまま保存されているため、ロード時に強制する。
+    rarity:  (isTakeo || isSweetPotato) ? 4 : data.rarity,
     evolved: !!data.evolved,
     isTakeoAlly: isTakeo, // 識別用フラグ
     isSweetPotatoAlly: isSweetPotato,

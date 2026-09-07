@@ -128,7 +128,7 @@ function setupStage10() {
 function updateAltarGateProximity() {
   if (currentMapMode !== 'altar' || !altarGates.length) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-  if (typeof gateConfirmOpen !== 'undefined' && gateConfirmOpen) return;
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
 
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
   const justPressed = keyDown && !altarInteractKeyWasDown;

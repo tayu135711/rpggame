@@ -132,6 +132,9 @@ interface BattleEnemy {
   atkDebuffMult?: number;
   atkDebuffTurns?: number;
   bound?: boolean;
+  stunTurns?: number;
+  isMimic?: boolean;
+  summonUsed?: boolean;
   [key: string]: unknown;
 }
 
@@ -394,6 +397,9 @@ if (typeof ResizeObserver !== 'undefined') {
 --------------------------------------------------------- */
 let allyModels: BattleObject3DLike[]        = [];   // 各要素.userData.fighter で対応するfighterを参照
 let enemyBattleModels: BattleObject3DLike[] = [];   // battleState.enemies と同じ並び順(複数体対応。2026/07/25 追加)
+// 2026/09/03 追加: 撃破時の消滅演出(縮小+フェード)を再生している間だけモデルを保持する配列。
+// battleState.enemies/enemyBattleModelsからは既に外れているが、見た目上はまだ少しだけ残す。
+let defeatingModels: BattleObject3DLike[] = [];
 
 /** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
 /** 現在ターゲット中の敵を返す (battleState.enemies[targetIdx]) */
@@ -476,6 +482,16 @@ function clearBattleModels(): void {
   allyModels = [];
   enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
   enemyBattleModels = [];
+  // 2026/09/03 追加: 前の戦闘の撃破演出が終わりきらないまま次の戦闘に入るケースの保険。
+  defeatingModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
+  defeatingModels = [];
+  // 2026/09/01 修正: TS移行(var→let)でwindow.allyModels/window.enemyBattleModelsが
+  // 初回読み込み時の空配列のまま固定されてしまい、findModelFor()などwindow経由の参照が
+  // 常に古い(空の)配列を見てしまっていたバグを修正。再代入のたびにwindow側も同じ配列を
+  // 指すように連動させ直す(この後のpush()はin-place変更なので、これだけで以降も追従する)。
+  window.allyModels = allyModels;
+  window.enemyBattleModels = enemyBattleModels;
+  window.defeatingModels = defeatingModels;
 }
 
 function ensureModelArmNodes(m: BattleObject3DLike): void {
@@ -504,8 +520,8 @@ function placeBattleModels(): void {
   fighters.forEach((f, i) => {
     const buildTrainerFn = window.buildTrainerModel;
     const m = f.isTrainer
-      ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']) }) : new THREE.Object3D())
-      : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true }) : new THREE.Object3D()));
+      ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']) }) : new THREE.Object3D())
+      : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
     if (typeof window.attachEquipmentVisuals === 'function') window.attachEquipmentVisuals(m, f);
     if (typeof window.getFreshnessTintHex === 'function') {
       const tint = window.getFreshnessTintHex(f);
@@ -713,6 +729,7 @@ window.battleJustStarted = battleJustStarted;
 window.STAGE_BG_IMAGES = STAGE_BG_IMAGES;
 window.allyModels = allyModels;
 window.enemyBattleModels = enemyBattleModels;
+window.defeatingModels = defeatingModels;
 window.currentEnemy = currentEnemy;
 window.enemyMeshFor = enemyMeshFor;
 window.getSpeed = getSpeed;

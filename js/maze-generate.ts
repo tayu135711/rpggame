@@ -333,8 +333,10 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
 function updateSwitchButtons(): void {
   if (currentMapMode !== 'stage' || !switchButtons.length) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
-  if (typeof window.chestConfirmOpen !== 'undefined' && window.chestConfirmOpen) return;
-  if (typeof window.gateConfirmOpen !== 'undefined' && window.gateConfirmOpen) return;
+  // 2026/09/01 修正: 宝箱確認は汎用ConfirmDialogに移行したので window.confirmDialogOpen を見る。
+  // 2026/09/03 修正: ゲート確認(ボスの間)も同じく汎用ConfirmDialogへ移行したため、
+  // window.confirmDialogOpen 側のチェックだけで両方カバーされるようになった。
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (window.battleState) return;
 
   const player = window.player;
@@ -853,7 +855,8 @@ function updateHealSpots(): void {
 
 /** プレイヤーが回復地点に近づいたときの判定・発動(毎フレーム呼び出す) */
 function updateHealSpotTrigger(): void {
-  if (typeof window.healSpotConfirmOpen !== 'undefined' && window.healSpotConfirmOpen) return;
+  // 2026/09/01 修正: 回復スポット確認は汎用ConfirmDialogに移行したので window.confirmDialogOpen を見る。
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   const player = window.player;
   if (!player) return;
   const triggerDist = typeof window.HEAL_SPOT_TRIGGER_DIST === 'number' ? window.HEAL_SPOT_TRIGGER_DIST : 1.8;
@@ -925,56 +928,42 @@ function updateCorridorEntrances(): void {
 
 let corridorReturnState: any = null;
 
-let corridorGateConfirmOpen: boolean = false;
-let corridorGateConfirmTarget: MazeCorridorEntrance | null = null;
-const corridorConfirmPanel = document.getElementById('corridor-confirm-panel');
-const btnCorridorYes = document.getElementById('btn-corridor-yes');
-const btnCorridorNo  = document.getElementById('btn-corridor-no');
-
 function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
   c.promptOpen = true;
-  corridorGateConfirmOpen = true;
-  corridorGateConfirmTarget = c;
-  if (corridorConfirmPanel) corridorConfirmPanel.style.display = 'block';
+  openConfirmDialog({
+    message: '学びの回廊に 入場しますか？\n鳥居をくぐって 3つの クイズに 挑戦しよう',
+    onYes: () => {
+      c.promptOpen = false;
+      if (typeof setupShrineArena !== 'function') return;
+      const player = window.player;
+      corridorReturnState = {
+        stageNo: c.stageNo,
+        x: player ? player.position.x : 0,
+        y: player ? player.position.y : 0,
+        z: player ? player.position.z : 0,
+        rotY: player ? player.rotation.y : 0,
+        exploredCells: (typeof exploredCells !== 'undefined')
+          ? exploredCells.map(row => row.slice())
+          : null,
+      };
+      corridorUsedForStage[c.stageNo] = true;
+      setupShrineArena(c.stageNo);
+    },
+    onNo: () => {
+      c.promptAnswered = true;
+      c.promptOpen = false;
+    },
+  });
 }
 function hideCorridorGateConfirm(): void {
-  corridorGateConfirmOpen = false;
-  if (corridorGateConfirmTarget) corridorGateConfirmTarget.promptOpen = false;
-  corridorGateConfirmTarget = null;
-  if (corridorConfirmPanel) corridorConfirmPanel.style.display = 'none';
-}
-if (btnCorridorYes) {
-  btnCorridorYes.addEventListener('click', () => {
-    const c = corridorGateConfirmTarget;
-    hideCorridorGateConfirm();
-    if (!c || typeof setupShrineArena !== 'function') return;
-    const player = window.player;
-    corridorReturnState = {
-      stageNo: c.stageNo,
-      x: player ? player.position.x : 0,
-      y: player ? player.position.y : 0,
-      z: player ? player.position.z : 0,
-      rotY: player ? player.rotation.y : 0,
-      exploredCells: (typeof exploredCells !== 'undefined')
-        ? exploredCells.map(row => row.slice())
-        : null,
-    };
-    corridorUsedForStage[c.stageNo] = true;
-    setupShrineArena(c.stageNo);
-  });
-}
-if (btnCorridorNo) {
-  btnCorridorNo.addEventListener('click', () => {
-    if (corridorGateConfirmTarget) corridorGateConfirmTarget.promptAnswered = true;
-    hideCorridorGateConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 /** 入口への近接判定(毎フレーム呼び出す) */
 function updateCorridorEntranceProximity(): void {
   if (corridorEntrances.length === 0) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
-  if (corridorGateConfirmOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
 
   const player = window.player;
   if (!player) return;
@@ -1375,8 +1364,10 @@ function updateStageInteractables(dt: number = 0.016): void {
   }
 
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
-  if (typeof window.chestConfirmOpen !== 'undefined' && window.chestConfirmOpen) return;
-  if (typeof window.gateConfirmOpen !== 'undefined' && window.gateConfirmOpen) return;
+  // 2026/09/01 修正: 宝箱確認は汎用ConfirmDialogに移行したので window.confirmDialogOpen を見る。
+  // 2026/09/03 修正: ゲート確認(ボスの間)も同じく汎用ConfirmDialogへ移行したため、
+  // window.confirmDialogOpen 側のチェックだけで両方カバーされるようになった。
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (window.battleState) return;
 
   const player = window.player;
@@ -1454,8 +1445,10 @@ function updateMazeFishingGate(): void {
     mazeFishingGate.marker.position.y = 1.4 + Math.sin(performance.now() * 0.0014) * 0.08;
   }
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
-  if (typeof window.chestConfirmOpen !== 'undefined' && window.chestConfirmOpen) return;
-  if (typeof window.gateConfirmOpen !== 'undefined' && window.gateConfirmOpen) return;
+  // 2026/09/01 修正: 宝箱確認は汎用ConfirmDialogに移行したので window.confirmDialogOpen を見る。
+  // 2026/09/03 修正: ゲート確認(ボスの間)も同じく汎用ConfirmDialogへ移行したため、
+  // window.confirmDialogOpen 側のチェックだけで両方カバーされるようになった。
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (typeof window.fishingStartConfirmOpen !== 'undefined' && window.fishingStartConfirmOpen) return;
   if (window.battleState) return;
 

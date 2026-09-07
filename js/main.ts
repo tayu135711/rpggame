@@ -95,7 +95,7 @@ scene.add(ground);
    2026/08/06 修正: 「服」を装備していなければ裸で表示する。頭・服の
    見た目(帽子・マフラー)もフィールド上にちゃんと反映する。
 --------------------------------------------------------- */
-const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'] });
+const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'] });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player, TRAINER);
 player.position.set(0, 0, 0);
 player.scale.set(0.82, 0.82, 0.82);
@@ -376,8 +376,9 @@ function animate() {
     if (typeof window.updateFusionMerchantIdle === 'function') window.updateFusionMerchantIdle(dt);
     window.fusionShopRenderer?.render(window.fusionShopScene, window.fusionShopCamera);
 
-  } else if (gateConfirmOpen || chestConfirmOpen || (typeof healSpotConfirmOpen !== 'undefined' && healSpotConfirmOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
-    // ゲート/宝箱/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
+  } else if ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
+    // ゲート/宝箱/回復スポット/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
+    // 2026/09/01 修正: 宝箱・回復スポット確認は汎用ConfirmDialog(confirm-dialog.ts)のconfirmDialogOpenに統合された
 
   } else if (!battleState) {
     // フィールド探索
@@ -435,6 +436,10 @@ function animate() {
     if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
+    if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
+    if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
+    if (typeof updateStage6Tide === 'function') updateStage6Tide();
+    if (typeof updateStage3Dejavu === 'function') updateStage3Dejavu();
     // 会話キャラクターの歩み寄り/退場演出 (2026/08/14 追加)
     if (typeof updateDialogueEntrance === 'function') updateDialogueEntrance(dt);
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
@@ -582,7 +587,8 @@ function animate() {
     if (typeof updateEnemyLevelLabels === 'function') updateEnemyLevelLabels();
 
     // 宝箱: 近づいたら自動で開けず、「あけますか？」を確認する (2026/07/25 修正)
-    if (!chestConfirmOpen) {
+    // 2026/09/01 修正: 汎用ConfirmDialogに移行したため confirmDialogOpen を見る
+    if (typeof confirmDialogOpen === 'undefined' || !confirmDialogOpen) {
       for (const chest of chests) {
         if (chest.opened) continue;
         const cd = Math.hypot(
@@ -782,167 +788,145 @@ function pushEnemyAway(enemy: any) {
    以前は門に近づくと自動でボスの間に遷移していたが、
    「戻れません」という重要な選択を無警告で確定させてしまうのは
    親切でないため、はい/いいえを選べるようにした。
+   2026/09/03 修正: 汎用ConfirmDialog(confirm-dialog.ts)に移行。
+   window同期を手動で書く必要がなくなったので、その分の同期漏れバグが構造的に無くなる。
 --------------------------------------------------------- */
-let gateConfirmOpen = false;
-const gateConfirmPanel = document.getElementById('gate-confirm-panel');
-const btnGateYes = document.getElementById('btn-gate-yes');
-const btnGateNo  = document.getElementById('btn-gate-no');
-
 function showGateConfirm() {
   if (!bossGate) return;
-  bossGate.promptOpen = true;
-  gateConfirmOpen = true;
-  window.gateConfirmOpen = true; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
-  const titleEl = document.getElementById('gate-confirm-title');
-  const descEl  = document.getElementById('gate-confirm-desc');
-  if (titleEl) titleEl.textContent = bossGate.label || 'ボスの間へ すすみますか？';
-  if (descEl)  descEl.textContent  = bossGate.desc  || 'この先に入ると、たおすまで もどれません';
-  if (gateConfirmPanel) gateConfirmPanel.style.display = 'block';
+  const gate = bossGate;
+  gate.promptOpen = true;
+  openConfirmDialog({
+    message: (gate.label || 'ボスの間へ すすみますか？') + '\n' + (gate.desc || 'この先に入ると、たおすまで もどれません'),
+    onYes: () => {
+      const action = gate.nextAction;
+      gate.triggered = true;
+      // 2026/08/01 修正(バグ): ゲート遷移の待機中(300ms)にモンスターに接触されると
+      // battleState が立ってしまい action() がスキップされ、かつ triggered=true が
+      // 残るため二度とダイアログが出ず詰み状態になっていた。
+      // 遷移が完了するまでエンカウントを一時的にロックして競合を防ぐ。
+      encounterLocked = true;
+      gate.promptOpen = false;
+      setTimeout(() => {
+        if (battleState) {
+          // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
+          gate.triggered = false;
+          gate.promptAnswered = false;
+          encounterLocked = false;
+          return;
+        }
+        encounterLocked = false;
+        // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
+        // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
+        // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに
+        // 「何もいない部屋」のまま操作だけはできてしまう、という詰み状態が起きていた。
+        // 個別の原因(models-stage12.js側)は直したが、同種の不具合が今後どこかで
+        // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
+        // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
+        if (typeof action === 'function') {
+          try {
+            action();
+          } catch (err) {
+            console.error('ボスの間セットアップ失敗:', err);
+            gate.triggered = false;
+            gate.promptAnswered = false;
+            showToast('……何かが おかしい。安全な場所まで もどります。');
+            if (typeof openIslandOverlay === 'function') openIslandOverlay();
+          }
+        }
+      }, 300);
+    },
+    onNo: () => {
+      gate.promptAnswered = true; // 離れるまでは再度たずねない
+      gate.promptOpen = false;
+    },
+  });
 }
 
 function hideGateConfirm() {
-  gateConfirmOpen = false;
-  window.gateConfirmOpen = false; // 2026/08/28 追加
   if (bossGate) bossGate.promptOpen = false;
-  if (gateConfirmPanel) gateConfirmPanel.style.display = 'none';
-}
-
-if (btnGateYes) {
-  btnGateYes.addEventListener('click', () => {
-    if (!bossGate) return;
-    const gate = bossGate;
-    const action = gate.nextAction;
-    gate.triggered = true;
-    // 2026/08/01 修正(バグ): ゲート遷移の待機中(300ms)にモンスターに接触されると
-    // battleState が立ってしまい action() がスキップされ、かつ triggered=true が
-    // 残るため二度とダイアログが出ず詰み状態になっていた。
-    // 遷移が完了するまでエンカウントを一時的にロックして競合を防ぐ。
-    encounterLocked = true;
-    hideGateConfirm();
-    setTimeout(() => {
-      if (battleState) {
-        // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
-        gate.triggered = false;
-        gate.promptAnswered = false;
-        encounterLocked = false;
-        return;
-      }
-      encounterLocked = false;
-      // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
-      // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
-      // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに
-      // 「何もいない部屋」のまま操作だけはできてしまう、という詰み状態が起きていた。
-      // 個別の原因(models-stage12.js側)は直したが、同種の不具合が今後どこかで
-      // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
-      // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
-      if (typeof action === 'function') {
-        try {
-          action();
-        } catch (err) {
-          console.error('ボスの間セットアップ失敗:', err);
-          gate.triggered = false;
-          gate.promptAnswered = false;
-          showToast('……何かが おかしい。安全な場所まで もどります。');
-          if (typeof openIslandOverlay === 'function') openIslandOverlay();
-        }
-      }
-    }, 300);
-  });
-}
-
-if (btnGateNo) {
-  btnGateNo.addEventListener('click', () => {
-    if (bossGate) bossGate.promptAnswered = true; // 離れるまでは再度たずねない
-    hideGateConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 /* ---------------------------------------------------------
    宝箱を開けるか確認するダイアログ (2026/07/25 追加)
    以前は近づくだけで自動的に開封していたが、「あけますか？」を
    選べるようにして誤操作を防ぐ。
+   2026/09/01 修正: 汎用ConfirmDialog(confirm-dialog.ts)に移行。
+   window同期を手動で書く必要がなくなったので、その分の同期漏れバグが構造的に無くなる。
 --------------------------------------------------------- */
-let chestConfirmOpen = false;
 let pendingChest: any = null;
-const chestConfirmPanel = document.getElementById('chest-confirm-panel');
-const btnChestYes = document.getElementById('btn-chest-yes');
-const btnChestNo  = document.getElementById('btn-chest-no');
 
 function showChestConfirm(chest: any) {
   pendingChest = chest;
   chest.promptOpen = true;
-  chestConfirmOpen = true;
-  window.chestConfirmOpen = true; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
-  if (chestConfirmPanel) chestConfirmPanel.style.display = 'block';
+  openConfirmDialog({
+    message: 'たからばこを あけますか？',
+    yesLabel: 'あける',
+    noLabel: 'やめる',
+    onYes: () => {
+      const c = pendingChest;
+      pendingChest = null;
+      if (c) c.promptOpen = false;
+      if (c && !c.opened) openChest(c);
+    },
+    onNo: () => {
+      if (pendingChest) {
+        pendingChest.promptOpen = false;
+        pendingChest.promptAnswered = true; // 離れるまでは再度たずねない
+      }
+      pendingChest = null;
+    },
+  });
 }
 
 function hideChestConfirm() {
-  chestConfirmOpen = false;
-  window.chestConfirmOpen = false; // 2026/08/28 追加
+  // 2026/09/01 修正: 表示の開閉自体は汎用ConfirmDialog側が持つようになったため、
+  // ここでは連携用のローカル状態だけ後始末する(closeConfirmDialogはコールバックを
+  // 呼ばないので、呼び出し元から明示的にキャンセル操作の後始末として使う)。
   if (pendingChest) pendingChest.promptOpen = false;
-  if (chestConfirmPanel) chestConfirmPanel.style.display = 'none';
   pendingChest = null;
-}
-
-if (btnChestYes) {
-  btnChestYes.addEventListener('click', () => {
-    const chest = pendingChest;
-    hideChestConfirm();
-    if (chest && !chest.opened) openChest(chest);
-  });
-}
-
-if (btnChestNo) {
-  btnChestNo.addEventListener('click', () => {
-    if (pendingChest) pendingChest.promptAnswered = true; // 離れるまでは再度たずねない
-    hideChestConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 /* ---------------------------------------------------------
    いやしのいずみで回復するか確認するダイアログ (2026/08/14 追加)
    これまでは近づくだけで自動的に全回復していたが、宝箱と同じパターンで
    「回復しますか？」を選べるようにする。
+   2026/09/01 修正: 汎用ConfirmDialog(confirm-dialog.ts)に移行。
 --------------------------------------------------------- */
-let healSpotConfirmOpen = false;
 let pendingHealSpot: any = null;
-const healSpotConfirmPanel = document.getElementById('heal-spot-confirm-panel');
-const btnHealSpotYes = document.getElementById('btn-heal-spot-yes');
-const btnHealSpotNo  = document.getElementById('btn-heal-spot-no');
 
 function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
   spot.promptOpen = true;
-  healSpotConfirmOpen = true;
-  window.healSpotConfirmOpen = true; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
-  if (healSpotConfirmPanel) healSpotConfirmPanel.style.display = 'block';
+  openConfirmDialog({
+    message: 'いやしのいずみで やすんで なかま全員のHP/MPを 回復しますか？',
+    yesLabel: 'やすむ',
+    noLabel: 'やめる',
+    onYes: () => {
+      const s = pendingHealSpot;
+      pendingHealSpot = null;
+      if (s) {
+        s.promptOpen = false;
+        s.promptAnswered = true;
+        const healed = healPartyFully();
+        showToast(healed ? 'いやしのいずみで やすんだ！なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
+      }
+    },
+    onNo: () => {
+      if (pendingHealSpot) {
+        pendingHealSpot.promptOpen = false;
+        pendingHealSpot.promptAnswered = true; // 離れるまでは再度たずねない
+      }
+      pendingHealSpot = null;
+    },
+  });
 }
 
 function hideHealSpotConfirm() {
-  healSpotConfirmOpen = false;
-  window.healSpotConfirmOpen = false; // 2026/08/28 追加
   if (pendingHealSpot) pendingHealSpot.promptOpen = false;
-  if (healSpotConfirmPanel) healSpotConfirmPanel.style.display = 'none';
   pendingHealSpot = null;
-}
-
-if (btnHealSpotYes) {
-  btnHealSpotYes.addEventListener('click', () => {
-    const spot = pendingHealSpot;
-    hideHealSpotConfirm();
-    if (spot) {
-      spot.promptAnswered = true;
-      const healed = healPartyFully();
-      showToast(healed ? 'いやしのいずみで やすんだ！なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
-    }
-  });
-}
-
-if (btnHealSpotNo) {
-  btnHealSpotNo.addEventListener('click', () => {
-    if (pendingHealSpot) pendingHealSpot.promptAnswered = true; // 離れるまでは再度たずねない
-    hideHealSpotConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 /* ---------------------------------------------------------
@@ -1009,6 +993,7 @@ if (btnTitleNew) {
     if (!proceed) return;
     if (typeof deleteSave === 'function') deleteSave();
     if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
+    window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
     closeTitleScreen();
     // 2026/08/02 修正: 以前は島のフルUIが先に表示されてから会話が後からかぶる順序になっており、
     // 「なぜもう島にいるのか」の文脈がないまま拠点画面を見せてしまっていた。

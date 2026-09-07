@@ -13,7 +13,16 @@ const ELEMENT_EFFECT_COLORS: Record<string, number> = {
   fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066,
 };
 
-function spawnElementEffect(targetMesh: any, element: string, opts: any = {}): void {
+/** spawnElementEffect / spawnHealEffect / spawnReviveEffect で共有する演出オプション。
+ * THREE本体はany宣言のため中身の値(色・座標等)はanyのままだが、opts自体の形は
+ * 呼び出し側の実際の使い方(skill/offsetY/color)に合わせて固定した。 */
+interface EffectSpawnOpts {
+  skill?: boolean;
+  offsetY?: number;
+  color?: number;
+}
+
+function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnOpts = {}): void {
   if (!targetMesh || !element) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
   const group = new THREE.Group();
@@ -162,7 +171,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: any = {}): v
   })();
 }
 
-function spawnHealEffect(mesh: any, opts: any = {}): void {
+function spawnHealEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const color = (typeof opts.color === 'number') ? opts.color : 0x5be07a;
@@ -220,7 +229,7 @@ function spawnHealEffect(mesh: any, opts: any = {}): void {
  * ふっかつのくすり使用時の専用モーション (2026/08/03 追加)
  * きずぐすりより派手に: 金色の光の柱が上から降りてきて、粒子も多め・長め。
  */
-function spawnReviveEffect(mesh: any, opts: any = {}): void {
+function spawnReviveEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   spawnHealEffect(mesh, opts); // 足元の粒子演出は共通で使う
@@ -436,7 +445,7 @@ function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): n
 }
 window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
 
-function triggerAttackMotion(mesh: any, dir: any, type: string = 'normal', meta: any = {}): void {
+function triggerAttackMotion(mesh: any, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null } = {}): void {
   if (!mesh) return;
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
@@ -493,7 +502,7 @@ const ULTIMATE_WEAPON_CONFIGS = {
 /** style:'slash'/'thrust'/'smash' 用の一体型武器メッシュを組み立てる */
 function buildUltimateWeaponMesh(weaponKey: string, color: number): any {
   const g = new THREE.Group();
-  const mat = (c: number, opts: any = {}) => new THREE.MeshStandardMaterial({
+  const mat = (c: number, opts: { metalness?: number; roughness?: number } = {}) => new THREE.MeshStandardMaterial({
     color: c, flatShading: true, metalness: opts.metalness ?? 0.35, roughness: opts.roughness ?? 0.5,
   });
   const glowMat = (c: number) => new THREE.MeshBasicMaterial({ color: c });
@@ -933,14 +942,88 @@ function triggerDefendMotion(mesh: any) {
   mesh.userData.defendAnim = { start: performance.now(), duration: 700 };
 }
 
+/** 2026/09/03 追加: 敵が倒れた瞬間の消滅演出(縮小しながら少し浮き上がって消える)。
+ * ロジック上(battleState.enemies/enemyBattleModels)からは既に外れたモデルを受け取り、
+ * アニメが終わったらonCompleteでシーンから片付ける。defeatingModelsに積んでおくことで
+ * updateAttackMotions()のループに引き続き含める。 */
+function triggerEnemyDefeatEffect(mesh: any, onComplete: () => void): void {
+  if (!mesh) { onComplete(); return; }
+  const mats: any[] = [];
+  mesh.traverse((o: any) => {
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => mats.push(m));
+  });
+  mats.forEach((m: any) => { m.transparent = true; });
+  mesh.userData.defeatAnim = { start: performance.now(), duration: 480, mats, onComplete };
+  if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
+}
+
+/** 2026/09/03 追加: 味方がひんしになった瞬間の演出(その場に少し沈み、色が薄くなる)。
+ * 撃破と違って盤面には残り続ける(ふっかつの可能性があるため)ので、状態はmesh.userData.fainted
+ * に持たせ、ふっかつ時はtriggerReviveVisualで元に戻す。 */
+function triggerFaintEffect(mesh: any): void {
+  if (!mesh || mesh.userData.fainted) return;
+  mesh.userData.fainted = true;
+  const mats: any[] = [];
+  mesh.traverse((o: any) => {
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => mats.push(m));
+  });
+  mats.forEach((m: any) => { m.transparent = true; });
+  mesh.userData.faintMats = mats;
+  mesh.userData.faintAnim = { start: performance.now(), duration: 500 };
+}
+
+/** ふっかつ時、faint演出を元に戻す */
+function triggerReviveVisual(mesh: any): void {
+  if (!mesh) return;
+  mesh.userData.fainted = false;
+  delete mesh.userData.faintAnim;
+  mesh.position.y = 0;
+  mesh.rotation.x = 0;
+  (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1; });
+  delete mesh.userData.faintMats;
+  if (typeof spawnReviveEffect === 'function') spawnReviveEffect(mesh);
+}
+
 /** 毎フレーム呼び出してバトルモデルのアニメを更新 */
 function updateAttackMotions() {
-  const all = [...allyModels, ...enemyBattleModels.filter(Boolean)];
+  const all = [...allyModels, ...enemyBattleModels.filter(Boolean), ...defeatingModels.filter(Boolean)];
   all.forEach(mesh => {
     if (!mesh) return;
     const baseScale = mesh.userData.baseScale || 1;
     const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
     const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
+
+    // 2026/09/03 追加: 撃破の消滅演出(縮小+フェード)。終わったらonCompleteで片付ける。
+    if (mesh.userData.defeatAnim) {
+      const da = mesh.userData.defeatAnim;
+      const t = Math.min(1, (performance.now() - da.start) / da.duration);
+      const s = baseScale * (1 - t);
+      mesh.scale.set(s, s, s);
+      mesh.rotation.y += 0.3;
+      mesh.position.y = 0.35 * Math.sin(t * Math.PI);
+      (da.mats || []).forEach((m: any) => { m.opacity = 1 - t; });
+      if (t >= 1) {
+        delete mesh.userData.defeatAnim;
+        const idx = defeatingModels.indexOf(mesh);
+        if (idx !== -1) defeatingModels.splice(idx, 1);
+        if (typeof da.onComplete === 'function') da.onComplete();
+      }
+      return;
+    }
+
+    // 2026/09/03 追加: ひんし状態。faintAnim(遷移中)以外は静止させ、通常のブレス等は行わない。
+    if (mesh.userData.fainted) {
+      if (mesh.userData.faintAnim) {
+        const fa = mesh.userData.faintAnim;
+        const t = Math.min(1, (performance.now() - fa.start) / fa.duration);
+        const ease = 1 - Math.pow(1 - t, 2);
+        mesh.position.y = -0.16 * ease;
+        mesh.rotation.x = 0.3 * ease;
+        (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1 - 0.55 * ease; });
+        if (t >= 1) delete mesh.userData.faintAnim;
+      }
+      return;
+    }
 
     // Entrance animation
     if (mesh.userData.enterAnim) {
@@ -1399,17 +1482,17 @@ function updateAttackMotions() {
    HPが一定割合を下回った瞬間に一度だけ発動し、見た目(色・大きさ)と
    攻撃力を変化させる。対象ボスの設定は config.js の BOSS_PHASE2_CONFIGS を参照。
 --------------------------------------------------------- */
-function maybeTriggerBossPhase2(e: any): void {
+function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (!e || !e.isBoss || e.isPhase2 || e.hp <= 0) return;
   const phase2Configs = window.BOSS_PHASE2_CONFIGS;
   if (typeof phase2Configs === 'undefined') return;
-  const cfg = phase2Configs[e.enemyTypeIdx];
+  const cfg = phase2Configs[e.enemyTypeIdx as number];
   if (!cfg) return;
   if (e.hp / e.maxHp > cfg.triggerHpPct) return;
 
   e.isPhase2 = true;
   e.type = Object.assign({}, e.type, {
-    atk: Math.round(e.type.atk * (cfg.atkMult || 1)),
+    atk: Math.round((e.type.atk || 0) * (cfg.atkMult || 1)),
   });
 
   // 見た目の変化: バトル用モデルを再着色 + 一回り大きくする
@@ -1514,6 +1597,9 @@ window.ATTACK_MOTION_STRIKE_RATIOS = ATTACK_MOTION_STRIKE_RATIOS;
 window.triggerAttackMotion = triggerAttackMotion;
 window.triggerHitReaction = triggerHitReaction;
 window.triggerDefendMotion = triggerDefendMotion;
+window.triggerEnemyDefeatEffect = triggerEnemyDefeatEffect;
+window.triggerFaintEffect = triggerFaintEffect;
+window.triggerReviveVisual = triggerReviveVisual;
 window.updateAttackMotions = updateAttackMotions;
 window.spawnOnigiriRainFX = spawnOnigiriRainFX;
 

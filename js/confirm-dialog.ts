@@ -1,0 +1,88 @@
+/* ===========================================================
+   confirm-dialog.ts — 汎用「はい/いいえ」確認ダイアログ (2026/09/01 追加)
+
+   経緯:
+   ゲート・宝箱・回復スポット・港・釣り開始・デコ撤去・回廊ゲート・どうぐや(装備売却)・
+   ダイヤショップ・合成屋・満腹確認……このプロジェクトには「はい/いいえ」だけの
+   小さな確認ダイアログが十数個あり、それぞれ個別に
+     let ○○ConfirmOpen = false;
+     function showXxx() { ○○ConfirmOpen = true;  window.○○ConfirmOpen = true; ... }
+     function hideXxx() { ○○ConfirmOpen = false; window.○○ConfirmOpen = false; ... }
+   という同じ形を毎回コピペしてきた。var→letのTS移行時、この「window側も忘れず
+   更新する」という手作業の同期を書き忘れた箇所が複数見つかり(dialogueOpen /
+   fishingStartConfirmOpen / battleState など)、「会話中や戦闘中でも他の操作が
+   すり抜けてしまう」というバグの温床になっていた。
+
+   このファイルは、その「開閉フラグ+window同期」を1箇所に集約したもの。
+   openConfirmDialog()を呼ぶだけで良く、window同期は常にこの中で行われるため、
+   利用する側が同期を書き忘れることが構造的にできない。
+
+   使い方:
+     openConfirmDialog({
+       message: 'かたづけますか？',
+       yesLabel: 'かたづける',   // 省略時は「はい」
+       noLabel:  'やめる',        // 省略時は「いいえ」
+       onYes: () => { ... },
+       onNo:  () => { ... },      // 省略可
+     });
+
+   注意: 既存の十数個の確認ダイアログは、動作実績を優先してそのまま残してある。
+   触る機会があるものから少しずつこちらへ寄せていく方針。新規に確認ダイアログを
+   追加したくなったときは、まずこれが使えないか検討すること。
+=========================================================== */
+
+interface ConfirmDialogOptions {
+  message: string;
+  yesLabel?: string;
+  noLabel?: string;
+  onYes: () => void;
+  onNo?: () => void;
+}
+
+let confirmDialogOpen = false;
+let confirmDialogYesCallback: (() => void) | null = null;
+let confirmDialogNoCallback: (() => void) | null = null;
+
+const confirmDialogPanel     = document.getElementById('generic-confirm-panel');
+const confirmDialogMessageEl = document.getElementById('generic-confirm-message');
+const btnConfirmDialogYes    = document.getElementById('btn-generic-confirm-yes');
+const btnConfirmDialogNo     = document.getElementById('btn-generic-confirm-no');
+
+/** 確認ダイアログを開く。開閉のたびに必ずwindow側も同時に更新するので、呼び出し側が同期を意識する必要はない */
+function openConfirmDialog(opts: ConfirmDialogOptions): void {
+  confirmDialogOpen = true;
+  window.confirmDialogOpen = true;
+  confirmDialogYesCallback = opts.onYes;
+  confirmDialogNoCallback  = opts.onNo || null;
+  if (confirmDialogMessageEl) confirmDialogMessageEl.textContent = opts.message;
+  if (btnConfirmDialogYes) btnConfirmDialogYes.textContent = opts.yesLabel || 'はい';
+  if (btnConfirmDialogNo)  btnConfirmDialogNo.textContent  = opts.noLabel  || 'いいえ';
+  if (confirmDialogPanel) confirmDialogPanel.style.display = 'block';
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+}
+window.openConfirmDialog = openConfirmDialog;
+
+/** ダイアログを閉じる(コールバックは呼ばない。はい/いいえのボタン処理内から使う想定) */
+function closeConfirmDialog(): void {
+  confirmDialogOpen = false;
+  window.confirmDialogOpen = false;
+  confirmDialogYesCallback = null;
+  confirmDialogNoCallback  = null;
+  if (confirmDialogPanel) confirmDialogPanel.style.display = 'none';
+}
+window.closeConfirmDialog = closeConfirmDialog;
+
+if (btnConfirmDialogYes) {
+  btnConfirmDialogYes.addEventListener('click', () => {
+    const cb = confirmDialogYesCallback;
+    closeConfirmDialog();
+    if (cb) cb();
+  });
+}
+if (btnConfirmDialogNo) {
+  btnConfirmDialogNo.addEventListener('click', () => {
+    const cb = confirmDialogNoCallback;
+    closeConfirmDialog();
+    if (cb) cb();
+  });
+}

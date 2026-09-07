@@ -285,10 +285,14 @@ const btnFishingStartNo  = document.getElementById('btn-fishing-start-no')!;
 function showFishingStartConfirm(action: () => void) {
   pendingFishingStartAction = action;
   fishingStartConfirmOpen = true;
+  window.fishingStartConfirmOpen = true; // 2026/09/01 追加: window側が初回読み込み時のfalseで
+  // 固定されたまま更新されず、maze-generate.ts側の「釣りゲート開始確認中は他の操作をブロック
+  // する」ガードが常にすり抜けてしまっていたバグの修正(gateConfirmOpen等と同じ再同期パターン)
   if (fishingStartConfirmPanel) fishingStartConfirmPanel.style.display = 'block';
 }
 function hideFishingStartConfirm() {
   fishingStartConfirmOpen = false;
+  window.fishingStartConfirmOpen = false; // 2026/09/01 追加
   pendingFishingStartAction = null;
   if (fishingStartConfirmPanel) fishingStartConfirmPanel.style.display = 'none';
 }

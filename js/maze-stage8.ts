@@ -15,6 +15,14 @@ const STAGE8_F1_SEED: number = 880401;
 const STAGE8_F2_SEED: number = 880402;
 let   stage8Floor: number     = 1;
 
+/** 2026/09/03 追加: ステージ8ボス部屋のステルス警告用。ボスゲートの座標を控えておき、
+ * 毎フレーム距離をチェックして「そっと近づこう」の警告テキストを2段階で出す。
+ * 実際の戦闘トリガーは既存のボスゲート(確認ダイアログ)のままで、ここでは
+ * テキスト表示のみを行う(共有の敵AI/追跡ロジックには一切手を入れない)。 */
+let stage8GuardGateX: number | null = null;
+let stage8GuardGateZ: number | null = null;
+let stage8GuardHintTier: number = 0; // 0:圏外 1:注意 2:危険
+
 /** 焼きたてパンのあたたかい香りがただよう、きつね色主体のやわらかい雰囲気に切り替える */
 function setBakeryAtmosphere(): void {
   const scene = window.scene;
@@ -37,6 +45,7 @@ window.setBakeryAtmosphere = setBakeryAtmosphere;
 function setupStage8(): void {
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   setRaftVisual(false);
+  if (typeof resetStage8GuardHint === 'function') resetStage8GuardHint();
   const bgmPaths = window.BGM_PATHS || {};
   setupStageVillage(8, {
     seed: STAGE8_VILLAGE_SEED,
@@ -85,6 +94,7 @@ function setupStage8Floor1(): void {
   currentStageNo = 8;
   currentMapMode = 'stage';
   stage8Floor = 1;
+  if (typeof resetStage8GuardHint === 'function') resetStage8GuardHint();
 
   if (typeof window.playBgm === 'function' && typeof window.getStageBgm === 'function') {
     window.playBgm(window.getStageBgm(8));
@@ -298,7 +308,10 @@ function setupStage8Floor2(): void {
       spawned++;
     }
 
-    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
+    stage8GuardGateX = cellToWorldX(bossCell.c);
+    stage8GuardGateZ = cellToWorldZ(bossCell.r);
+    stage8GuardHintTier = 0;
+    spawnBossGate(stage8GuardGateX, stage8GuardGateZ, {
       label: '大あくびフランスパン将軍が 待ちうけている…！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
@@ -350,3 +363,40 @@ function setupStage8Floor2(): void {
   }
 }
 window.setupStage8Floor2 = setupStage8Floor2;
+
+/** 2026/09/03 追加: ステージ8ボス部屋への接近ステルス警告(毎フレーム呼び出す)。
+ * 既存のゲート確認ダイアログ(main.ts内、距離2.0未満で発火)より手前の距離で、
+ * 2段階のテキストヒントだけを出す。戦闘トリガー自体には一切関与しない。 */
+function updateStage8GuardHint(): void {
+  if (stage8GuardGateX === null || stage8GuardGateZ === null) return;
+  const player = window.player;
+  const hintEl = document.getElementById('stage8-guard-hint');
+  if (!player || !hintEl) return;
+
+  const dist = Math.hypot(player.position.x - stage8GuardGateX, player.position.z - stage8GuardGateZ);
+  let tier = 0;
+  if (dist < 3.0) tier = 2;
+  else if (dist < 5.0) tier = 1;
+
+  if (tier !== stage8GuardHintTier) {
+    stage8GuardHintTier = tier;
+    if (tier === 0) {
+      hintEl.style.display = 'none';
+    } else {
+      hintEl.textContent = tier === 1 ? 'すぅ……すぅ……(そっと ちかづこう)' : 'いびきが 大きい……！ おきちゃうかも……';
+      hintEl.style.background = tier === 1 ? 'rgba(150, 90, 20, 0.88)' : 'rgba(170, 40, 30, 0.9)';
+      hintEl.style.display = 'block';
+    }
+  }
+}
+window.updateStage8GuardHint = updateStage8GuardHint;
+
+/** 2026/09/03 追加: 他ステージ/村へ移動した際に警告状態をリセットする */
+function resetStage8GuardHint(): void {
+  stage8GuardGateX = null;
+  stage8GuardGateZ = null;
+  stage8GuardHintTier = 0;
+  const hintEl = document.getElementById('stage8-guard-hint');
+  if (hintEl) hintEl.style.display = 'none';
+}
+window.resetStage8GuardHint = resetStage8GuardHint;

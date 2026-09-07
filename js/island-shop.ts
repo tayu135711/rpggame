@@ -93,12 +93,9 @@ const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
 const POTION_PRICE   = 15;
 const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
 const MP_POTION_PRICE = 20; // MPのくすり(2026/08/14 追加: 「みんなMP回復もほしい」との要望から)
+const DECORATION_ITEM_PRICE = 30; // 2026/09/01 追加: かざりもの単品売り(同じ種類を複数箇所に置けるようにする再入手手段)
 let itemShopCooldownUntil = 0;
-let shopConfirmOpen     = false;
 let shopPromptAnswered  = false; // 一度「いいえ」を選んだら、離れるまで再度たずねない
-const shopConfirmPanel  = document.getElementById('shop-confirm-panel')!;
-const btnShopYes = document.getElementById('btn-shop-yes')!;
-const btnShopNo  = document.getElementById('btn-shop-no')!;
 const itemShopListEl = document.getElementById('item-shop-list')!;
 
 /* --- どうぐや専用の3Dシーン (カウンターとスイートポテトNPC) --- */
@@ -193,26 +190,15 @@ const SWEET_POTATO_LINES = [
 ];
 
 function showShopConfirm() {
-  shopConfirmOpen = true;
-  if (shopConfirmPanel) shopConfirmPanel.style.display = 'block';
+  openConfirmDialog({
+    message: 'どうぐやに 行きますか？',
+    onYes: () => { openItemShop(); },
+    onNo:  () => { shopPromptAnswered = true; }, // 離れるまでは再度たずねない
+  });
 }
 
 function hideShopConfirm() {
-  shopConfirmOpen = false;
-  if (shopConfirmPanel) shopConfirmPanel.style.display = 'none';
-}
-
-if (btnShopYes) {
-  btnShopYes.addEventListener('click', () => {
-    hideShopConfirm();
-    openItemShop();
-  });
-}
-if (btnShopNo) {
-  btnShopNo.addEventListener('click', () => {
-    shopPromptAnswered = true; // 離れるまでは再度たずねない
-    hideShopConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 function updateItemShopProximity() {
@@ -224,16 +210,16 @@ function updateItemShopProximity() {
   );
   if (dist > 1.9) {
     shopPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
-    if (shopConfirmOpen) hideShopConfirm();
+    if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hideShopConfirm();
     return;
   }
 
   // 2026/08/01 修正: ショップの方を向いている時だけ反応するようにする
-  if (!isFacingTarget(ITEM_SHOP_POS) && !shopConfirmOpen) return;
+  if (!isFacingTarget(ITEM_SHOP_POS) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) return;
 
   if (isItemShopUnlocked()) {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-    if (!shopConfirmOpen && !shopPromptAnswered && !isAnyIslandConfirmOpen()) showShopConfirm();
+    if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !shopPromptAnswered && !isAnyIslandConfirmOpen()) showShopConfirm();
   } else {
     itemShopCooldownUntil = performance.now() + 4000;
     showToast('どうぐやは ステージ2をクリアすると 開放されるよ！');
@@ -269,6 +255,9 @@ function renderItemShopList() {
   if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
   const mpPotionBtn = document.getElementById('btn-buy-mp-potion')!;
   if (mpPotionBtn) mpPotionBtn.addEventListener('click', buyMpPotion);
+  itemShopListEl.querySelectorAll('.btn-buy-decoration').forEach(btn => {
+    btn.addEventListener('click', () => buyDecorationItem((btn as HTMLElement).dataset.itemKey!));
+  });
   bindFishingGearShopButtons();
 }
 
@@ -298,7 +287,52 @@ function renderItemShopBuyRows() {
       </div>
       <button class="btn shop-buy-btn" id="btn-buy-revive">${REVIVE_PRICE}コインで買う</button>
     </div>
-    ${renderFishingGearShopRows()}`;
+    ${renderFishingGearShopRows()}
+    ${renderDecorationShopRows()}`;
+}
+
+/**
+ * かざりもの単品売り (2026/09/01 追加)
+ * デコレーションはフェーズB/C到達報酬で各1個ずつしか手に入らず、「同じアイテムを
+ * 複数箇所に飾る」ができない設計だったため、コインで1個ずつ買い足せる小さな枠を追加。
+ * まだデコレーションモード自体に触れていない(フェーズAの)うちは出さない。
+ */
+function renderDecorationShopRows(): string {
+  if (typeof getCurrentIslandRadius !== 'function' || typeof DECORATION_ITEM_DEFS === 'undefined') return '';
+  const radius = getCurrentIslandRadius();
+  if (radius < ISLAND_RADIUS_PHASE_B) return '';
+  const rows = DECORATION_ITEM_DEFS.map((def: any) => {
+    const owned = (typeof decorationInventory !== 'undefined') ? (decorationInventory[def.key] || 0) : 0;
+    return `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">${def.label}</div>
+        <div class="shop-item-desc">島に かざれる家具 (のこり ${owned}こ)</div>
+      </div>
+      <button class="btn shop-buy-btn btn-buy-decoration" data-item-key="${def.key}">${DECORATION_ITEM_PRICE}コインで買う</button>
+    </div>`;
+  }).join('');
+  return `<div class="shop-item-row shop-section-title">かざりもの</div>${rows}`;
+}
+
+/** かざりものアイテムを1個購入する */
+function buyDecorationItem(itemKey: string): void {
+  if (typeof decorationInventory === 'undefined') return;
+  const itemDef = DECORATION_ITEM_DEFS.find((d: any) => d.key === itemKey);
+  if (!itemDef) return;
+  if (coins < DECORATION_ITEM_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    return;
+  }
+  coins -= DECORATION_ITEM_PRICE;
+  decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) + 1;
+  updateCurrencyUI();
+  showToast(`${itemDef.label}を 買った！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = '島の かざりつけ、たのしんでね！';
+  if (typeof checkDecorationCollectionMilestones === 'function') checkDecorationCollectionMilestones();
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
 }
 
 /**
@@ -651,17 +685,13 @@ window.updateSweetPotatoIdle = updateSweetPotatoIdle;
 --------------------------------------------------------- */
 const DIAMOND_SHOP_POS = { x: 0, z: -6.6 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
 let diamondShopCooldownUntil   = 0;
-let diamondShopConfirmOpen     = false;
 let diamondShopPromptAnswered  = false;
-const diamondShopConfirmPanel  = document.getElementById('diamond-shop-confirm-panel')!;
-const btnDiamondShopYes = document.getElementById('btn-diamond-shop-yes')!;
-const btnDiamondShopNo  = document.getElementById('btn-diamond-shop-no')!;
 const diamondShopListEl = document.getElementById('diamond-shop-list')!;
 const diamondShopScreenEl   = document.getElementById('diamond-shop-screen')!;
 const diamondShopDialogueEl = document.getElementById('diamond-shop-dialogue')!;
 const btnDiamondShopExit = document.getElementById('btn-diamond-shop-exit')!;
 const diamondShopCanvas   = document.getElementById('diamond-shop-canvas')!;
-const diamondShopUiReady = !!(diamondShopCanvas && diamondShopConfirmPanel && diamondShopListEl && btnDiamondShopYes && btnDiamondShopNo && diamondShopScreenEl && diamondShopDialogueEl && btnDiamondShopExit);
+const diamondShopUiReady = !!(diamondShopCanvas && diamondShopListEl && diamondShopScreenEl && diamondShopDialogueEl && btnDiamondShopExit);
 
 let diamondShopScene: any = null;
 let diamondShopCamera: any = null;
@@ -755,25 +785,15 @@ const SQUID_MERCHANT_LINES = [
 
 function showDiamondShopConfirm() {
   if (!diamondShopUiReady) return;
-  diamondShopConfirmOpen = true;
-  if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'block';
+  openConfirmDialog({
+    message: 'ダイヤのお店に 行きますか？',
+    onYes: () => { openDiamondShop(); },
+    onNo:  () => { diamondShopPromptAnswered = true; },
+  });
 }
 
 function hideDiamondShopConfirm() {
-  if (!diamondShopUiReady) return;
-  diamondShopConfirmOpen = false;
-  if (diamondShopConfirmPanel) diamondShopConfirmPanel.style.display = 'none';
-}
-
-if (diamondShopUiReady) {
-  btnDiamondShopYes.addEventListener('click', () => {
-    hideDiamondShopConfirm();
-    openDiamondShop();
-  });
-  btnDiamondShopNo.addEventListener('click', () => {
-    diamondShopPromptAnswered = true;
-    hideDiamondShopConfirm();
-  });
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 function updateDiamondShopProximity() {
@@ -786,15 +806,15 @@ function updateDiamondShopProximity() {
   );
   if (dist > 1.9) {
     diamondShopPromptAnswered = false;
-    if (diamondShopConfirmOpen) hideDiamondShopConfirm();
+    if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hideDiamondShopConfirm();
     return;
   }
 
-  if (!isFacingTarget(DIAMOND_SHOP_POS) && !diamondShopConfirmOpen) return;
+  if (!isFacingTarget(DIAMOND_SHOP_POS) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) return;
 
   if (isDiamondShopUnlocked()) {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-    if (!diamondShopConfirmOpen && !diamondShopPromptAnswered && !isAnyIslandConfirmOpen()) showDiamondShopConfirm();
+    if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !diamondShopPromptAnswered && !isAnyIslandConfirmOpen()) showDiamondShopConfirm();
   } else {
     diamondShopCooldownUntil = performance.now() + 4000;
     showToast(`ダイヤショップは ステージ${DIAMOND_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);

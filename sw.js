@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v9'; // 2026/09/01: island-decoration.ts(デコレーションモード)追加に伴い、新規ファイルをキャッシュへ反映するため更新。
+const CACHE_VERSION = 'v19'; // 2026/09/03: 敵撃破の消滅演出・バフ全体演出・味方ひんし演出を追加。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -29,6 +29,7 @@ const PRECACHE_URLS = [
   './js/vendor/UnrealBloomPass.js',
   './js/timing-ring.js',
   './js/config.js',
+  './js/confirm-dialog.js',
   './js/audio.js',
   './js/story.js',
   './js/models-common.js',

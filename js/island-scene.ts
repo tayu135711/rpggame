@@ -571,14 +571,46 @@ function refreshIslandTutorialGuide() {
 refreshIslandTutorialGuide();
 
 let takeoIdleTime = 0;
-/** タケオさんの待機アニメ (ゆらゆら+たまに会釈するような動き) */
+let takeoBlinkTimer = 3.5;
+let takeoBlinkRemaining = 0;
+
+/** タケオさんの待機アニメ (落ち着いた呼吸 + まばたき + 頷き + 腕のゆらめき) */
 function updateTakeoIdle(dt: number) {
   if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) return; // 出かけていて島にいない
   takeoIdleTime += dt;
-  takeoNPC.position.y = Math.max(0, Math.sin(takeoIdleTime * 1.6)) * 0.05;
-  takeoNPC.rotation.y = Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.5) * 0.06;
-  if (takeoNPC.userData.armR) {
-    takeoNPC.userData.armR.rotation.x = Math.sin(takeoIdleTime * 1.6) * 0.08;
+  const ud = takeoNPC.userData;
+
+  // 1. まばたきタイマー制御
+  if (takeoBlinkRemaining > 0) {
+    takeoBlinkRemaining -= dt;
+    if (takeoBlinkRemaining <= 0) {
+      if (typeof ud.setBlink === 'function') ud.setBlink(false);
+    }
+  } else {
+    takeoBlinkTimer -= dt;
+    if (takeoBlinkTimer <= 0) {
+      if (typeof ud.setBlink === 'function') ud.setBlink(true);
+      takeoBlinkRemaining = 0.15;
+      takeoBlinkTimer = 3.0 + Math.random() * 3.0; // 次のまばたきまで3.0〜6.0秒
+    }
+  }
+
+  // 2. 呼吸バウンスと体の向き
+  takeoNPC.position.y = Math.sin(takeoIdleTime * 1.5) * 0.025;
+  takeoNPC.rotation.y = Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.4) * 0.05;
+
+  // 3. 頭部の頷き・首の動き (headGroup)
+  if (ud.headGroup) {
+    ud.headGroup.rotation.x = Math.sin(takeoIdleTime * 1.5) * 0.03 + (Math.sin(takeoIdleTime * 0.5) > 0.8 ? 0.08 : 0);
+    ud.headGroup.rotation.y = Math.sin(takeoIdleTime * 0.6) * 0.06;
+  }
+
+  // 4. 腕の自然な動き
+  if (ud.armR) {
+    ud.armR.rotation.x = Math.sin(takeoIdleTime * 1.5) * 0.12;
+  }
+  if (ud.armL) {
+    ud.armL.rotation.x = Math.cos(takeoIdleTime * 1.2) * 0.06;
   }
 }
 

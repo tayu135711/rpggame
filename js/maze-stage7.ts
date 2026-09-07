@@ -407,13 +407,13 @@ function updateStage7HeatGauge(): void {
   if (worstTier !== stage7HeatGaugeTier) {
     stage7HeatGaugeTier = worstTier;
     if (worstTier === 0) {
-      gaugeEl.textContent = '🔥 熱気の中でも まだ 新鮮';
+      gaugeEl.textContent = '熱気の中でも まだ 新鮮';
       gaugeEl.style.background = 'var(--green)';
     } else if (worstTier === 1) {
-      gaugeEl.textContent = '🔥 熱で 傷みが はやまってる かも……';
+      gaugeEl.textContent = '熱で 傷みが はやまってる かも……';
       gaugeEl.style.background = '#e0a83a';
     } else {
-      gaugeEl.textContent = '🔥 早く 島に もどらないと……！';
+      gaugeEl.textContent = '早く 島に もどらないと……！';
       gaugeEl.style.background = 'var(--red)';
     }
     gaugeEl.style.display = 'block';

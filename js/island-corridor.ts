@@ -59,12 +59,12 @@ function openShrineQuiz(questionIdx: number) {
   const nextBtn  = document.getElementById('btn-shrine-quiz-next')!;
   const gateNoEl = document.getElementById('shrine-quiz-gate-no')!;
 
-  const dots = ['〇', '〇', '〇'];
+  const dots: string[] = ['pending', 'pending', 'pending'];
   for (let i = 0; i < 3; i++) {
-    if (i < questionIdx) dots[i] = shrineAnswers[i] ? '🟢' : '🔴';
-    else if (i === questionIdx) dots[i] = '🟡';
+    if (i < questionIdx) dots[i] = shrineAnswers[i] ? 'correct' : 'wrong';
+    else if (i === questionIdx) dots[i] = 'current';
   }
-  gateNoEl.textContent = dots.join(' ');
+  gateNoEl.innerHTML = dots.map(state => `<span class="shrine-gate-dot ${state}"></span>`).join('');
 
   titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
   qEl.textContent      = quiz.question;
@@ -145,12 +145,12 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: 
   const closeBtn = document.getElementById('btn-shrine-result-close')!;
 
   if (isFullClear) {
-    icon.textContent = '✨';
+    icon.textContent = '★';
     title.textContent = '全問正解！';
     body.innerHTML = 'みごと 全ての知識を 身につけた！<br>本殿への道が 開かれた！';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   } else {
-    icon.textContent = '🎁';
+    icon.textContent = '宝';
     title.textContent = `${correctCount}問 正解！`;
     body.innerHTML = `たからばこを みつけた！<br>「${equipName}」を てにいれた！`;
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();

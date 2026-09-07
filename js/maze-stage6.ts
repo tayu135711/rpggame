@@ -504,7 +504,7 @@ function updateStage6Tide(): void {
   const newState = stage6TideOpen ? 1 : 0;
   if (newState !== stage6TideBadgeState) {
     stage6TideBadgeState = newState;
-    badge.textContent = stage6TideOpen ? '🌊 干潮 (道が開いている)' : '🌊 満潮';
+    badge.textContent = stage6TideOpen ? '干潮 (道が開いている)' : '満潮';
     badge.style.color = stage6TideOpen ? '#3ac0e0' : 'var(--ink)';
     badge.style.display = 'flex';
   }

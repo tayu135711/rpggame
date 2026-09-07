@@ -22,7 +22,7 @@ function updateFishUI(): void {
   const confirmEl = document.getElementById('fish-food-count-confirm')!;
   if (confirmEl) confirmEl.textContent = String(food);
   const ringStatusEl = document.getElementById('fishing-ring-status')!;
-  if (ringStatusEl) ringStatusEl.textContent = `🐟 食べられる魚: ${food}　🎣 えさ: ${Math.max(0, Number(baitCount || 0))}こ`;
+  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚: ${food}　えさ: ${Math.max(0, Number(baitCount || 0))}こ`;
   const totalEl = document.getElementById('fish-catch-total')!;
   if (totalEl) totalEl.textContent = String(total);
   const baitEl = document.getElementById('fishing-bait-status')!;
@@ -55,6 +55,71 @@ const FISHING_ROD_TIERS = [
 ];
 const BAIT_REFILL_PRICE  = 10;
 const BAIT_REFILL_AMOUNT = 5;
+
+/**
+ * 釣り上げる魚の魚種テーブル (2026/09 追加: 釣り成果カットイン用)。
+ * weightが大きいほど出やすい。sizeCmは種ごとの体長レンジで、つりざおの段階が
+ * 上がるほど大きめのサイズが出やすくなるよう startFishing() 側で軽くゲタを履かせる。
+ */
+const FISH_SPECIES = [
+  { name: 'アジ',   minCm: 15, maxCm: 28,  weight: 30 },
+  { name: 'イワシ', minCm: 10, maxCm: 20,  weight: 30 },
+  { name: 'サバ',   minCm: 20, maxCm: 35,  weight: 20 },
+  { name: 'タイ',   minCm: 25, maxCm: 45,  weight: 12 },
+  { name: 'ヒラメ', minCm: 20, maxCm: 40,  weight: 12 },
+  { name: 'ブリ',   minCm: 40, maxCm: 70,  weight: 6  },
+  { name: 'マグロ', minCm: 60, maxCm: 120, weight: 2  },
+];
+
+/** つりざおの段階に応じて魚種・サイズを抽選する */
+function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
+  const totalWeight = FISH_SPECIES.reduce((sum, f) => sum + f.weight, 0);
+  let r = Math.random() * totalWeight;
+  let species = FISH_SPECIES[FISH_SPECIES.length - 1]!;
+  for (const f of FISH_SPECIES) {
+    if (r < f.weight) { species = f; break; }
+    r -= f.weight;
+  }
+  const rodSizeBonus = Math.max(0, (rodTier || 0) - 1) * 2; // 上位ロッドほど少し大きめが出やすい
+  const sizeCm = Math.round(species.minCm + Math.random() * (species.maxCm - species.minCm) + rodSizeBonus);
+  return { name: species.name, sizeCm: Math.min(sizeCm, species.maxCm + rodSizeBonus) };
+}
+
+/**
+ * 釣り成果の「お披露目カットイン」(2026/09 追加)。竿を掲げて魚種・サイズ・
+ * 食べられる魚+1をクラシックなRPGウィンドウで見せる。数秒後に自動で閉じるが、
+ * タップ/クリックですぐ閉じてもよい。
+ */
+function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
+  const modal = document.getElementById('fish-catch-modal');
+  if (!modal) {
+    showToast(`<span style="color:var(--green);">魚を つった！ 食べられる魚 ${fishFoodCount}ひき</span>`);
+    return;
+  }
+  const nameEl  = document.getElementById('fish-catch-name');
+  const sizeEl  = document.getElementById('fish-catch-size');
+  const countEl = document.getElementById('fish-catch-food-count');
+  if (nameEl)  nameEl.textContent  = catchInfo.name;
+  if (sizeEl)  sizeEl.textContent  = `${catchInfo.sizeCm}cm`;
+  if (countEl) countEl.textContent = '食べられる魚 +1';
+
+  modal.style.display = 'flex';
+  modal.classList.remove('fish-catch-pop');
+  void (modal as HTMLElement).offsetWidth; // リフロー強制でアニメーションを再生させる
+  modal.classList.add('fish-catch-pop');
+
+  const closeBtn = document.getElementById('btn-fish-catch-close');
+  let closed = false;
+  const doClose = () => {
+    if (closed) return;
+    closed = true;
+    modal.style.display = 'none';
+    if (closeBtn) closeBtn.removeEventListener('click', doClose);
+    clearTimeout(autoTimer);
+  };
+  const autoTimer = setTimeout(doClose, 2200);
+  if (closeBtn) closeBtn.addEventListener('click', doClose);
+}
 
 /** 釣り場の目印(常時表示のビルボード。値引きシールと同じCanvasテクスチャ方式) */
 function buildFishingSpotMarker() {
@@ -438,7 +503,8 @@ function landFish(success: boolean) {
   window.fishFoodCount = fishFoodCount;
   if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
   updateFishUI();
-  showToast(`<span style="color:var(--green);">魚を つった！ 食べられる魚 ${fishFoodCount}ひき</span>`);
+  const catchInfo = pickFishCatch(fishingRodTier);
+  showFishCatchCutin(catchInfo);
   if (typeof saveGame === 'function') saveGame(false);
 }
 

@@ -52,32 +52,39 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
  */
 function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootless?: boolean }) {
   const clothed   = !opts || opts.clothed !== false;
-  const g      = new THREE.Group();
-  const skin      = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: true, roughness: 0.75 });
-  const jacket    = clothed ? new THREE.MeshStandardMaterial({ color: 0x2f6fd0, flatShading: true, roughness: 0.55 }) : skin;
-  const jacketAlt = clothed ? new THREE.MeshStandardMaterial({ color: 0x1e4f9c, flatShading: true, roughness: 0.6 }) : skin; // 濃色の切り替え(袖口・裾)
-  const cuffMat   = clothed ? new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true, roughness: 0.5 }) : skin; // 袖口・襟の差し色
-  const pants     = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, flatShading: true, roughness: 0.7 });
-  const shoeMat   = new THREE.MeshStandardMaterial({ color: 0xe8622c, flatShading: true, roughness: 0.5 });
-  const soleMat   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true, roughness: 0.9 });
-  const capMat    = new THREE.MeshStandardMaterial({ color: 0xd03030, flatShading: true, roughness: 0.5 });
-  const capBrimMat= new THREE.MeshStandardMaterial({ color: 0x9c1f1f, flatShading: true, roughness: 0.55 });
-  const hairMat   = new THREE.MeshStandardMaterial({ color: 0x5a3a26, flatShading: true, roughness: 0.7 });
-  const beltMat   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true, roughness: 0.6 });
-  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.35, roughness: 0.35 });
-  const blush     = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.8 });
+  const g         = new THREE.Group();
 
-  // 短い脚 (ちび体型)
-  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8), pants);
+  // 主人公専用のプレミアム・マテリアル (滑らかシェーディング + 上品な質感)
+  const skin      = new THREE.MeshStandardMaterial({ color: 0xffd9b0, flatShading: false, roughness: 0.65, metalness: 0.02 });
+  const jacket    = clothed ? new THREE.MeshStandardMaterial({ color: 0x2f6fd0, flatShading: false, roughness: 0.6,  metalness: 0.02 }) : skin;
+  const jacketAlt = clothed ? new THREE.MeshStandardMaterial({ color: 0x1e4f9c, flatShading: false, roughness: 0.65 }) : skin; // 濃色の切り替え(ヨーク・裾)
+  const cuffMat   = clothed ? new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: false, roughness: 0.6 }) : skin;  // 袖口・襟の差し色
+  const pants     = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, flatShading: false, roughness: 0.75 });
+  const shoeMat   = new THREE.MeshStandardMaterial({ color: 0xe8622c, flatShading: false, roughness: 0.55 });
+  const soleMat   = new THREE.MeshStandardMaterial({ color: 0x222222, flatShading: false, roughness: 0.9 });
+  const capMat    = new THREE.MeshStandardMaterial({ color: 0xd03030, flatShading: false, roughness: 0.55 });
+  const capBrimMat= new THREE.MeshStandardMaterial({ color: 0x9c1f1f, flatShading: false, roughness: 0.6 });
+  const hairMat   = new THREE.MeshStandardMaterial({ color: 0x5a3a26, flatShading: false, roughness: 0.65 });
+  const beltMat   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: false, roughness: 0.7 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: false, metalness: 0.4, roughness: 0.35 });
+  const blush     = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.8 });
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x1a1520, transparent: true, opacity: 0.22, depthWrite: false });
+
+  // 1. 足元ソフトシャドウ
+  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.set(0, 0.015, 0.02);
+  g.add(shadowMesh);
+
+  // 2. 短い脚 (ちび体型)
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.3, 14), pants);
   legL.position.set(-0.15, 0.2, 0); legL.castShadow = true;
   g.add(legL);
-  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8), pants);
+  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.3, 14), pants);
   legR.position.set(0.15, 0.2, 0); legR.castShadow = true;
   g.add(legR);
 
-  // 靴 (パンツと色を分けて足元にメリハりをつける)
-  // 2026/09/03 修正: 帽子と同じ理由で、足に装備品がある時はattachEquipmentVisuals側の
-  // ブーツと二重表示になるため、bootless指定時はスキップする
+  // 靴 (標準スニーカー)
   if (!opts?.bootless) {
     [legL, legR].forEach(leg => {
       const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.22), shoeMat);
@@ -89,40 +96,36 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     });
   }
 
-  // 胴体 (頭でっかちにするため一回り小さく)
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 10), clothed ? jacket : skin);
+  // 3. 胴体
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 16), clothed ? jacket : skin);
   torso.position.y = 0.62; torso.castShadow = true;
   g.add(torso);
 
-  // ジャケットの付帯パーツ(ヨーク・裾バンド・ジッパー・襟)は「服」を
-  // 装備しているときだけ足す。未装備なら上半身は裸のシルエットのままにする。
-  // (2026/08/06 追加: 服スロットが空のときは裸で表示する)
   if (clothed) {
-    // 肩まわりの切り替え(濃色ヨーク) — 背面から見たときに一番目立つ場所なので、
-    // 単色の胴体にならないようここで色を割る (2026/08/06 追加: 背面がのっぺりする問題への対応)
-    const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.375, 0.365, 0.08, 10), jacketAlt);
+    // 肩まわりの切り替え(濃色ヨーク)
+    const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.375, 0.365, 0.08, 16), jacketAlt);
     yoke.position.y = 0.84; yoke.castShadow = true;
     g.add(yoke);
 
-    // 裾の切り替え(濃色バンド)でジャケットに厚みを出す
-    const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.425, 0.44, 0.09, 10), jacketAlt);
+    // 裾の切り替え(濃色バンド)
+    const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.425, 0.44, 0.09, 16), jacketAlt);
     hem.position.y = 0.4; hem.castShadow = true;
     g.add(hem);
 
-    // ジッパー(中央の縦ライン)
+    // ジッパー
     const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.42, 0.02), jacketAlt);
     zipper.position.set(0, 0.62, 0.395);
     g.add(zipper);
 
-    // 襟 (前後どちらから見ても途切れて見えないよう全周リングにする)
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.032, 6, 16), cuffMat);
+    // 襟
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.032, 8, 20), cuffMat);
     collar.position.set(0, 0.87, 0);
     collar.rotation.x = Math.PI / 2;
     g.add(collar);
   }
 
-  // ベルト (裸のときも下着代わりのウエストバンドとして残す。最低限の装いは維持する)
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.05, 10), beltMat);
+  // ベルト
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.05, 16), beltMat);
   belt.position.y = 0.37;
   g.add(belt);
   if (clothed) {
@@ -131,163 +134,191 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     g.add(buckle);
   }
 
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), clothed ? jacket : skin);
+  // 4. 腕と手
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 12), clothed ? jacket : skin);
   armL.position.set(-0.42, 0.66, 0); armL.rotation.z = 0.18; armL.castShadow = true;
   g.add(armL);
   if (clothed) {
-    const cuffL = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
+    const cuffL = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 12), cuffMat);
     cuffL.position.set(0, -0.19, 0); cuffL.rotation.x = Math.PI / 2;
     armL.add(cuffL);
   }
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
-  handL.position.set(0, -0.24, 0); // 腕ローカル座標
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), skin);
+  handL.position.set(0, -0.24, 0);
   armL.add(handL);
-  const thumbL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), skin);
+  const thumbL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skin);
   thumbL.position.set(0.09, 0.02, 0.05);
   handL.add(thumbL);
 
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), clothed ? jacket : skin);
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 12), clothed ? jacket : skin);
   armR.position.set(0.42, 0.66, 0); armR.rotation.z = -0.18; armR.castShadow = true;
   g.add(armR);
   if (clothed) {
-    const cuffR = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 10), cuffMat);
+    const cuffR = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 12), cuffMat);
     cuffR.position.set(0, -0.19, 0); cuffR.rotation.x = Math.PI / 2;
     armR.add(cuffR);
   }
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skin);
-  handR.position.set(0, -0.24, 0); // 腕ローカル座標
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), skin);
+  handR.position.set(0, -0.24, 0);
   armR.add(handR);
-  const thumbR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), skin);
+  const thumbR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skin);
   thumbR.position.set(-0.09, 0.02, 0.05);
   handR.add(thumbR);
 
-  // リュック(ベルトとハイライトで立体感アップ)
+  // 5. リュック
   const pack = new THREE.Mesh(
     new THREE.BoxGeometry(0.34, 0.36, 0.2),
-    new THREE.MeshStandardMaterial({ color: 0xffcd3c, flatShading: true, roughness: 0.55 })
+    new THREE.MeshStandardMaterial({ color: 0xffcd3c, flatShading: false, roughness: 0.6 })
   );
   pack.position.set(0, 0.64, -0.28); pack.castShadow = true;
   g.add(pack);
   const packPocket = new THREE.Mesh(
     new THREE.BoxGeometry(0.2, 0.14, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: true, roughness: 0.6 })
+    new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, roughness: 0.65 })
   );
   packPocket.position.set(0, 0.56, -0.39);
   g.add(packPocket);
   [-0.11, 0.11].forEach(sx => {
-    const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 6), jacketAlt);
+    const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 8), jacketAlt);
     strap.position.set(sx, 0.72, -0.06); strap.rotation.x = 0.35;
     g.add(strap);
   });
 
-  // 頭 (主役。胴体よりひとまわり大きくして頭でっかちに)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 14), skin);
-  head.position.y = 1.14; head.castShadow = true;
-  g.add(head);
+  // 6. 頭部グループ (首元 y=0.85 を起点にして、首かしげ・頷きアニメに対応)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.85, 0);
+  g.add(headGroup);
 
-  // 後頭部〜サイドの髪 (2026/08/06 追加: バトルでは味方は背中向きで表示されるため、
-  // 顔の正面だけ作り込んでも背面が肌色の丸のままで「のっぺり」して見えていた。
-  // 顔の部分(正面フチ)だけ避けて、側面〜後頭部をまるごと髪でおおう)
+  // 頭本体
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16), skin);
+  head.position.y = 0.29; head.castShadow = true;
+  headGroup.add(head);
+
+  // 後頭部〜サイドの髪
   const hairShell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.445, 16, 10, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, 0.82, 1.35),
+    new THREE.SphereGeometry(0.445, 20, 14, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, 0.82, 1.35),
     hairMat
   );
-  hairShell.position.y = 1.14; hairShell.castShadow = true;
-  g.add(hairShell);
+  hairShell.position.y = 0.29; hairShell.castShadow = true;
+  headGroup.add(hairShell);
 
-  // 襟足の房(輪郭にギザギザを足して髪の毛らしさを出す)
+  // 襟足の房
   for (let i = -2; i <= 2; i++) {
     const ang = Math.PI / 2 + 1.0 + (i + 2) * ((Math.PI * 2 - 2.0) / 4);
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 6), hairMat);
-    tuft.position.set(Math.cos(ang) * 0.43, 0.87, Math.sin(ang) * 0.43);
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 8), hairMat);
+    tuft.position.set(Math.cos(ang) * 0.43, 0.02, Math.sin(ang) * 0.43);
     tuft.rotation.x = Math.PI;
-    g.add(tuft);
+    headGroup.add(tuft);
   }
 
-  // つむじの跳ねっ毛(帽子の後ろから覗く一本、後ろ姿のアクセントに)
-  const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.24, 6), hairMat);
-  ahoge.position.set(0, 1.84, -0.1);
+  // つむじの跳ねっ毛(アホ毛)
+  const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.24, 8), hairMat);
+  ahoge.position.set(0, 0.72, -0.1);
   ahoge.rotation.x = -0.4;
-  g.add(ahoge);
+  headGroup.add(ahoge);
 
-  // 前髪(帽子の下からのぞかせて、頭の丸さだけで終わらせない)
-  const bangMat = hairMat;
+  // 前髪
   for (let i = -2; i <= 2; i++) {
-    const bang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 6), bangMat);
-    bang.position.set(i * 0.075, 1.3 - Math.abs(i) * 0.02, 0.36 + Math.abs(i) * 0.008);
+    const bang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 8), hairMat);
+    bang.position.set(i * 0.075, 0.45 - Math.abs(i) * 0.02, 0.36 + Math.abs(i) * 0.008);
     bang.rotation.x = 0.5;
     bang.rotation.z = i * -0.08;
-    g.add(bang);
+    headGroup.add(bang);
   }
 
   // ほっぺの赤み
   [-0.29, 0.29].forEach(ex => {
-    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.085, 12), blush);
-    cheek.position.set(ex, 1.08, 0.355);
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.085, 16), blush);
+    cheek.position.set(ex, 0.23, 0.355);
     cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
-    g.add(cheek);
+    headGroup.add(cheek);
   });
 
-  // 目 (大きなキラキラ目+ハイライト2つ)
-  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  // 目パーツ (通常キラキラ目 + まばたき/にっこり笑顔目)
+  const openEyesGroup = new THREE.Group();
+  const blinkEyesGroup = new THREE.Group();
+  blinkEyesGroup.visible = false;
+  headGroup.add(openEyesGroup);
+  headGroup.add(blinkEyesGroup);
+
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x221a22 });
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const blinkEyeMat  = new THREE.MeshBasicMaterial({ color: 0x221a22 });
+
   [-0.16, 0.16].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
-    eye.position.set(ex, 1.12, 0.42);
-    g.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), highlightMat);
-    hl1.position.set(ex + 0.024, 1.15, 0.48);
-    g.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), highlightMat);
-    hl2.position.set(ex - 0.02, 1.09, 0.48);
-    g.add(hl2);
+    // 開いた目
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), eyeMat);
+    eye.position.set(ex, 0.27, 0.42);
+    openEyesGroup.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), highlightMat);
+    hl1.position.set(ex + 0.024, 0.30, 0.48);
+    openEyesGroup.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), highlightMat);
+    hl2.position.set(ex - 0.02, 0.24, 0.48);
+    openEyesGroup.add(hl2);
+
+    // まばたき・にっこり目
+    const blinkArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.055, 0.012, 8, 12, Math.PI),
+      blinkEyeMat
+    );
+    blinkArc.position.set(ex, 0.26, 0.445);
+    blinkArc.rotation.z = Math.PI;
+    blinkEyesGroup.add(blinkArc);
   });
 
+  // 口 (にっこり)
   const mouth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.05, 0.013, 6, 10, Math.PI),
+    new THREE.TorusGeometry(0.05, 0.013, 8, 12, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
   );
-  mouth.position.set(0, 1.0, 0.44);
+  mouth.position.set(0, 0.15, 0.44);
   mouth.rotation.x = Math.PI;
-  g.add(mouth);
+  headGroup.add(mouth);
 
-  // 標準の帽子(2026/09/03 修正: 頭に装備品がある時はattachEquipmentVisuals側の
-  // 帽子と二重表示になるため、hatless指定時は丸ごとスキップする)
+  // 標準の帽子
   if (!opts?.hatless) {
     const capTop = new THREE.Mesh(
-      new THREE.SphereGeometry(0.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.SphereGeometry(0.4, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
       capMat
     );
-    capTop.position.y = 1.42; capTop.castShadow = true;
-    g.add(capTop);
+    capTop.position.y = 0.57; capTop.castShadow = true;
+    headGroup.add(capTop);
 
-    // 帽子の切り替えパネル(単色の丸みだけでなく面の分割感を出す)
     const capPanel = new THREE.Mesh(
-      new THREE.SphereGeometry(0.405, 10, 6, -0.5, 1.0, 0, Math.PI * 0.4),
+      new THREE.SphereGeometry(0.405, 16, 10, -0.5, 1.0, 0, Math.PI * 0.4),
       capBrimMat
     );
-    capPanel.position.y = 1.42;
-    g.add(capPanel);
+    capPanel.position.y = 0.57;
+    headGroup.add(capPanel);
 
-    const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), capBrimMat);
-    capButton.position.set(0, 1.72, 0);
-    g.add(capButton);
+    const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), capBrimMat);
+    capButton.position.set(0, 0.87, 0);
+    headGroup.add(capButton);
 
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), capBrimMat);
-    brim.position.set(0, 1.44, 0.14); brim.castShadow = true;
-    g.add(brim);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 24), capBrimMat);
+    brim.position.set(0, 0.59, 0.14); brim.castShadow = true;
+    headGroup.add(brim);
   }
 
-  // ウォークアニメ用に参照を保存
+  // ウォークアニメ・表情用に参照を保存
+  g.userData.headGroup = headGroup;
+  g.userData.head      = head;
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
   g.userData.armR      = armR;
+  g.userData.openEyes  = openEyesGroup;
+  g.userData.blinkEyes = blinkEyesGroup;
+  g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
 
-  // 2026/08/17 追加: 装備レベルに応じてジャケットの色そのものを変える演出のため、
-  // 主要な配色材(本体色/差し色/襟の差し色)をタグ付けしておく。服(スキン)未装備で
-  // 裸の場合はジャケット自体が無い(skin流用)のでタグ付けしない。
+  g.userData.setBlink = (blink: boolean) => {
+    openEyesGroup.visible  = !blink;
+    blinkEyesGroup.visible = blink;
+  };
+
+  // 装備レベルによる色変え用
   if (clothed) {
     g.userData.equipTintMaterials = { main: jacket, alt: jacketAlt, trim: cuffMat };
   }
@@ -392,124 +423,205 @@ function buildVillagerNPC() {
  */
 function buildTakeoNPC(opts?: { hatless?: boolean }) {
   const g = new THREE.Group();
-  const skin  = new THREE.MeshStandardMaterial({ color: 0xc9895a, flatShading: true });
-  const vest  = new THREE.MeshStandardMaterial({ color: 0xd9722c, flatShading: true });
-  const pants = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, flatShading: true });
-  const hatMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true });
 
-  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.5, 8), pants);
+  // タケオ専用のプレミアム・マテリアル (滑らかシェーディング + 頼れる漁師の質感)
+  const skin        = new THREE.MeshStandardMaterial({ color: 0xc9895a, flatShading: false, roughness: 0.6,  metalness: 0.02 }); // 日焼けした健康的な肌
+  const vest        = new THREE.MeshStandardMaterial({ color: 0xd9722c, flatShading: false, roughness: 0.7,  metalness: 0.0 });  // はっぴオレンジ
+  const vestCollar  = new THREE.MeshStandardMaterial({ color: 0xfffcf5, flatShading: false, roughness: 0.7 });                   // はっぴの白襟
+  const beltMat     = new THREE.MeshStandardMaterial({ color: 0x2b221a, flatShading: false, roughness: 0.75 });                  // 腰の黒帯
+  const pants       = new THREE.MeshStandardMaterial({ color: 0x3d3228, flatShading: false, roughness: 0.8 });                   // 丈夫なズボン
+  const hatMat      = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: false, roughness: 0.7,  metalness: 0.0 });  // 麦わら帽子
+  const hatBandMat  = new THREE.MeshStandardMaterial({ color: 0x9e2a2b, flatShading: false, roughness: 0.5,  metalness: 0.05 }); // 帽子の濃赤リボン
+  const browMat     = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, flatShading: false, roughness: 0.8 });                   // 太眉・髭
+  const rodMat      = new THREE.MeshStandardMaterial({ color: 0x5c3d20, flatShading: false, roughness: 0.4,  metalness: 0.05 }); // 愛用の釣り竿
+  const reelMat     = new THREE.MeshStandardMaterial({ color: 0xc8b080, flatShading: false, roughness: 0.35, metalness: 0.35 }); // リール金具
+  const shadowMat   = new THREE.MeshBasicMaterial({ color: 0x1a1210, transparent: true, opacity: 0.22, depthWrite: false });      // 足元ソフトシャドウ
+
+  // 1. 足元ソフトシャドウ
+  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.38, 20), shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.set(0, 0.015, 0.02);
+  g.add(shadowMesh);
+
+  // 2. 下半身 (ズボン・足)
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.5, 14), pants);
   legL.position.set(-0.17, 0.25, 0); legL.castShadow = true;
   g.add(legL);
-  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.5, 8), pants);
+  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.5, 14), pants);
   legR.position.set(0.17, 0.25, 0); legR.castShadow = true;
   g.add(legR);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.5, 0.7, 10), skin);
+  // 3. 胴体 & はっぴ
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 0.7, 16), skin);
   torso.position.y = 0.88; torso.castShadow = true;
   g.add(torso);
 
   // はっぴ風のベスト
   const vestMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.52, 0.72, 10, 1, true, -Math.PI * 0.35, Math.PI * 1.7),
+    new THREE.CylinderGeometry(0.46, 0.50, 0.72, 16, 1, true, -Math.PI * 0.35, Math.PI * 1.7),
     vest
   );
   vestMesh.position.y = 0.88;
   g.add(vestMesh);
 
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.58, 8), skin);
+  // はっぴの白い襟ライン
+  const collarL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.65, 0.04), vestCollar);
+  collarL.position.set(-0.24, 0.90, 0.38);
+  collarL.rotation.z = -0.15;
+  g.add(collarL);
+
+  const collarR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.65, 0.04), vestCollar);
+  collarR.position.set(0.24, 0.90, 0.38);
+  collarR.rotation.z = 0.15;
+  g.add(collarR);
+
+  // 腰の黒帯 (力強い締め感)
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.025, 8, 20), beltMat);
+  belt.rotation.x = Math.PI / 2;
+  belt.position.y = 0.62;
+  g.add(belt);
+
+  // 4. 腕と手
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.11, 0.58, 12), skin);
   armL.position.set(-0.52, 0.88, 0); armL.rotation.z = 0.2; armL.castShadow = true;
   g.add(armL);
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), skin);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), skin);
   handL.position.set(0, -0.33, 0);
   armL.add(handL);
 
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.58, 8), skin);
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.11, 0.58, 12), skin);
   armR.position.set(0.52, 0.88, 0); armR.rotation.z = -0.2; armR.castShadow = true;
   g.add(armR);
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), skin);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), skin);
   handR.position.set(0, -0.33, 0);
   armR.add(handR);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.37, 14, 12), skin);
-  head.position.y = 1.5; head.castShadow = true;
-  g.add(head);
+  // 5. 頭部グループ (首元 y=1.2 を起点にして頷き・首かしげ対応)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.2, 0);
+  g.add(headGroup);
 
-  // 太い眉 (意志の強そうな表情)
-  const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a });
+  // 頭本体
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.37, 20, 16), skin);
+  head.position.y = 0.3; head.castShadow = true;
+  headGroup.add(head);
+
+  // 太い眉 (意志の強そうなベテランの表情)
   [-0.14, 0.14].forEach((ex, i) => {
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.04), browMat);
-    brow.position.set(ex, 1.6, 0.32);
-    brow.rotation.z = i === 0 ? 0.15 : -0.15;
-    g.add(brow);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.038, 0.05), browMat);
+    brow.position.set(ex, 0.40, 0.32);
+    brow.rotation.z = i === 0 ? 0.14 : -0.14;
+    headGroup.add(brow);
   });
 
-  // 目 (少し細め = どこか含みのある表情。伏線)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  // 目パーツ (通常キリッとした細目 + まばたき/にっこり笑顔目)
+  const openEyesGroup = new THREE.Group();
+  const blinkEyesGroup = new THREE.Group();
+  blinkEyesGroup.visible = false;
+  headGroup.add(openEyesGroup);
+  headGroup.add(blinkEyesGroup);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x221a1a });
+  const blinkEyeMat = new THREE.MeshBasicMaterial({ color: 0x221a1a });
+
   [-0.13, 0.13].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    // 通常の細めキリッとした目
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), eyeMat);
     eye.scale.set(1, 0.65, 1);
-    eye.position.set(ex, 1.53, 0.34);
-    g.add(eye);
+    eye.position.set(ex, 0.33, 0.34);
+    openEyesGroup.add(eye);
+
+    // まばたき・笑顔の目 (穏やかな弧)
+    const blinkArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.038, 0.009, 6, 10, Math.PI),
+      blinkEyeMat
+    );
+    blinkArc.position.set(ex, 0.325, 0.355);
+    blinkArc.rotation.z = Math.PI; // 上向きアーチ
+    blinkEyesGroup.add(blinkArc);
   });
 
-  // 口ひげ
+  // 口ひげ (貫禄のある髭)
   const mustache = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.045, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x3a2a1a })
+    new THREE.BoxGeometry(0.22, 0.048, 0.06),
+    browMat
   );
-  mustache.position.set(0, 1.42, 0.35);
-  g.add(mustache);
+  mustache.position.set(0, 0.22, 0.35);
+  headGroup.add(mustache);
 
+  // 口 (豪快なにっこり)
   const mouth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.06, 0.014, 6, 10, Math.PI),
+    new THREE.TorusGeometry(0.055, 0.013, 8, 12, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
   );
-  mouth.position.set(0, 1.37, 0.34);
+  mouth.position.set(0, 0.17, 0.34);
   mouth.rotation.x = Math.PI;
-  g.add(mouth);
+  headGroup.add(mouth);
 
   // 麦わら帽子 (2026/09/03 修正: hatless指定時は頭装備との二重表示を避けるためスキップ)
   if (!opts?.hatless) {
-    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), hatMat);
-    hatBrim.position.y = 1.78;
-    g.add(hatBrim);
-    const hatTop = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 12), hatMat);
-    hatTop.position.y = 1.94;
-    g.add(hatTop);
+    // つば (24分割で美しく滑らかに)
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.045, 24), hatMat);
+    hatBrim.position.y = 0.58;
+    headGroup.add(hatBrim);
+
+    // 頭頂部 (少し丸みを帯びた円筒)
+    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.24, 20), hatMat);
+    hatTop.position.y = 0.72;
+    headGroup.add(hatTop);
+
+    // 濃赤のリボンバンド
     const hatBand = new THREE.Mesh(
-      new THREE.TorusGeometry(0.32, 0.025, 6, 16),
-      new THREE.MeshStandardMaterial({ color: 0x8a2020 })
+      new THREE.TorusGeometry(0.33, 0.024, 8, 24),
+      hatBandMat
     );
     hatBand.rotation.x = Math.PI / 2;
-    hatBand.position.y = 1.82;
-    g.add(hatBand);
+    hatBand.position.y = 0.61;
+    headGroup.add(hatBand);
   }
 
-  // 釣り竿 (さりげない伏線。後にボス化したときの武器モチーフにする想定)
-  const rod = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.02, 0.03, 1.6, 6),
-    new THREE.MeshStandardMaterial({ color: 0x6a4a2a })
-  );
-  rod.position.set(-0.3, 1.3, -0.35);
-  rod.rotation.set(-0.15, 0, 0.5);
-  g.add(rod);
-  const rodLine = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4),
-    new THREE.MeshBasicMaterial({ color: 0xd8d8d8 })
-  );
-  rodLine.position.set(-0.7, 0.9, -0.55);
-  rodLine.rotation.z = 0.5;
-  g.add(rodLine);
+  // 6. 愛用の釣り竿 (リール金具付きで本格的に)
+  const rodGroup = new THREE.Group();
+  rodGroup.position.set(-0.3, 1.3, -0.35);
+  rodGroup.rotation.set(-0.15, 0, 0.5);
+  g.add(rodGroup);
 
-  // ウォークアニメ用に参照を保存 (今は待機のみだが、将来歩かせる場合にも使えるように)
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.032, 1.65, 12), rodMat);
+  rodGroup.add(rod);
+
+  // リール (糸巻き金具)
+  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 12), reelMat);
+  reel.position.set(0.05, -0.25, 0.02);
+  reel.rotation.z = Math.PI / 2;
+  rodGroup.add(reel);
+
+  // 釣り糸
+  const rodLine = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.007, 0.007, 0.95, 6),
+    new THREE.MeshBasicMaterial({ color: 0xe8e8e8 })
+  );
+  rodLine.position.set(-0.4, -0.4, -0.2);
+  rodGroup.add(rodLine);
+
+  // userDataへの参照保存
+  g.userData.headGroup = headGroup;
+  g.userData.head      = head;
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
   g.userData.armR      = armR;
+  g.userData.openEyes  = openEyesGroup;
+  g.userData.blinkEyes = blinkEyesGroup;
+  g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
 
-  // 2026/08/17 追加: プレイヤーと同様、装備レベルに応じてはっぴ(vest)の色を変える。
-  // 麦わら帽子はタケオの見た目の個性そのものなので対象にしない。
+  // まばたきヘルパー
+  g.userData.setBlink = (blink: boolean) => {
+    openEyesGroup.visible  = !blink;
+    blinkEyesGroup.visible = blink;
+  };
+
+  // 装備レベルによる色変え対象
   g.userData.equipTintMaterials = { main: vest };
 
   return g;
@@ -524,114 +636,202 @@ function buildTakeoNPC(opts?: { hatless?: boolean }) {
  */
 function buildSweetPotatoNPC() {
   const g = new THREE.Group();
-  const skin   = new THREE.MeshStandardMaterial({ color: 0x9a5cae, flatShading: true }); // さつまいもの皮 (少し明るめの紫)
-  const belly  = new THREE.MeshStandardMaterial({ color: 0xffe3ae, flatShading: true }); // 中の黄色い部分(お腹)
-  const blush  = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 }); // ほっぺの赤み
-  const leaf   = new THREE.MeshStandardMaterial({ color: 0x6fc95a, flatShading: true }); // 葉っぱ
-  const apron  = new THREE.MeshStandardMaterial({ color: 0xfff6e6, flatShading: true });
-  const ribbon = new THREE.MeshStandardMaterial({ color: 0xe8506a, flatShading: true });
 
-  // 胴体 (ちび体型: 頭でっかちにするため小さめの丸い胴体にする)
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), skin);
+  // スイートポテト専用のプレミアム・マテリアル (滑らかシェーディング + 上品なしっとり質感)
+  const skin        = new THREE.MeshStandardMaterial({ color: 0x9a5cae, flatShading: false, roughness: 0.65, metalness: 0.02 }); // さつまいもの皮 (上品な紫)
+  const belly       = new THREE.MeshStandardMaterial({ color: 0xffe3ae, flatShading: false, roughness: 0.6,  metalness: 0.0 });  // 中の黄色い部分(黄金のお腹)
+  const blush       = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 });                       // ほっぺの赤み
+  const leaf        = new THREE.MeshStandardMaterial({ color: 0x6fc95a, flatShading: false, roughness: 0.5,  metalness: 0.02 }); // 鮮やかな葉っぱ
+  const stem        = new THREE.MeshStandardMaterial({ color: 0x4d9638, flatShading: false, roughness: 0.6 });                   // 葉っぱの茎
+  const apron       = new THREE.MeshStandardMaterial({ color: 0xfff6e6, flatShading: false, roughness: 0.7,  metalness: 0.0 });  // 清潔な生成り前掛け
+  const apronPocket = new THREE.MeshStandardMaterial({ color: 0xf3ebd7, flatShading: false, roughness: 0.7 });                   // 前掛けのポケット
+  const apronString = new THREE.MeshStandardMaterial({ color: 0xe0d4be, flatShading: false, roughness: 0.7 });                   // 前掛けの紐
+  const ribbon      = new THREE.MeshStandardMaterial({ color: 0xe8506a, flatShading: false, roughness: 0.45, metalness: 0.05 }); // 上品なチェリーリボン
+  const shadowMat   = new THREE.MeshBasicMaterial({ color: 0x221122, transparent: true, opacity: 0.22, depthWrite: false });     // 足元ソフトシャドウ
+
+  // 1. 接地感を高める足元のソフトシャドウ (ちびキャラの存在感UP)
+  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.set(0, 0.015, 0.02);
+  g.add(shadowMesh);
+
+  // 2. 胴体 (ちび体型: 頭でっかちにするため小さめの丸い胴体にする)
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), skin);
   torso.scale.set(1, 0.92, 0.95);
   torso.position.y = 0.42; torso.castShadow = true;
   g.add(torso);
 
-  // 前掛け (売り子らしさ)
+  // 3. 前掛け (売り子らしさ + 紐・ポケットで上品な仕立てに)
   const apronMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.27, 0.4, 10, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
+    new THREE.CylinderGeometry(0.22, 0.27, 0.4, 16, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
     apron
   );
   apronMesh.position.set(0, 0.36, 0.03);
   g.add(apronMesh);
 
+  // 前掛けの小さなポケット
+  const pocket = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.13, 0.11, 12, 1, true, -Math.PI * 0.32, Math.PI * 0.64),
+    apronPocket
+  );
+  pocket.position.set(0, 0.34, 0.045);
+  g.add(pocket);
+
+  // 前掛けの首紐
+  const neckString = new THREE.Mesh(
+    new THREE.TorusGeometry(0.22, 0.01, 6, 16, Math.PI * 0.9),
+    apronString
+  );
+  neckString.rotation.x = Math.PI * 0.42;
+  neckString.position.set(0, 0.53, 0.04);
+  g.add(neckString);
+
   // お腹の黄色いのぞき (さつまいもを切った断面のイメージ)
-  const bellyPatch = new THREE.Mesh(new THREE.CircleGeometry(0.1, 12), belly);
+  const bellyPatch = new THREE.Mesh(new THREE.CircleGeometry(0.1, 16), belly);
   bellyPatch.position.set(0, 0.5, 0.29);
   g.add(bellyPatch);
 
-  // 短い手足 (ちびキャラなのでごく短く)
-  const legL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  // 4. 短い手足 (ちびキャラなのでごく短く)
+  const legL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), skin);
   legL.position.set(-0.15, 0.1, 0.04); g.add(legL);
-  const legR = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  const legR = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), skin);
   legR.position.set(0.15, 0.1, 0.04); g.add(legR);
 
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), skin);
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 12), skin);
   armL.position.set(-0.33, 0.46, 0); armL.rotation.z = 0.4; armL.castShadow = true;
   g.add(armL);
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), skin);
   handL.position.set(0, -0.17, 0);
   armL.add(handL);
 
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), skin);
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 12), skin);
   armR.position.set(0.33, 0.46, 0); armR.rotation.z = -0.4; armR.castShadow = true;
   g.add(armR);
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skin);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), skin);
   handR.position.set(0, -0.17, 0);
   armR.add(handR);
 
-  // 頭 (ちび体型の主役。胴体よりひとまわり以上大きくして「頭でっかち」に)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 14), skin);
-  head.position.y = 1.02; head.castShadow = true;
-  g.add(head);
+  // 5. 頭部グループ (首元 y=0.65 を起点にして、首かしげ・うなずきアニメに対応)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.65, 0);
+  g.add(headGroup);
 
-  // ほっぺの赤み (かわいさの決め手。半透明のピンクを頬に重ねる)
+  // 頭本体
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 20), skin);
+  head.position.y = 0.37; head.castShadow = true;
+  headGroup.add(head);
+
+  // ほっぺの赤み (半透明ピンク)
   [-0.3, 0.3].forEach(ex => {
-    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), blush);
-    cheek.position.set(ex, 0.95, 0.375);
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.09, 16), blush);
+    cheek.position.set(ex, 0.30, 0.375);
     cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
-    g.add(cheek);
+    headGroup.add(cheek);
   });
 
-  // 目 (大きくまん丸のキラキラ目 + ハイライトで一番かわいいレベルに)
+  // 目パーツ (通常キラキラ目グループ + まばたき/にっこり閉じ目グループ)
+  const openEyesGroup = new THREE.Group();
+  const blinkEyesGroup = new THREE.Group();
+  blinkEyesGroup.visible = false; // 初期は開いた状態
+  headGroup.add(openEyesGroup);
+  headGroup.add(blinkEyesGroup);
+
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const blinkEyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
+
   [-0.17, 0.17].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
-    eye.position.set(ex, 1.0, 0.4);
-    g.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), highlightMat);
-    hl1.position.set(ex + 0.025, 1.03, 0.46);
-    g.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 6), highlightMat);
-    hl2.position.set(ex - 0.02, 0.97, 0.46);
-    g.add(hl2);
+    // 開いた目 (キラキラ球 + ハイライト2点)
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), eyeMat);
+    eye.position.set(ex, 0.35, 0.4);
+    openEyesGroup.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), highlightMat);
+    hl1.position.set(ex + 0.025, 0.38, 0.46);
+    openEyesGroup.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), highlightMat);
+    hl2.position.set(ex - 0.02, 0.32, 0.46);
+    openEyesGroup.add(hl2);
+
+    // まばたき・にっこり目 (三日月アーチ)
+    const blinkArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.055, 0.012, 8, 12, Math.PI),
+      blinkEyeMat
+    );
+    blinkArc.position.set(ex, 0.33, 0.445);
+    blinkArc.rotation.z = Math.PI; // 上向きのにっこりアーチ
+    blinkEyesGroup.add(blinkArc);
   });
 
   // 口 (小さくにっこり)
   const mouth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.04, 0.011, 6, 10, Math.PI),
+    new THREE.TorusGeometry(0.04, 0.011, 8, 12, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
   );
-  mouth.position.set(0, 0.89, 0.42);
+  mouth.position.set(0, 0.24, 0.42);
   mouth.rotation.x = Math.PI;
-  g.add(mouth);
+  headGroup.add(mouth);
 
-  // 葉っぱの髪 (頭のてっぺんから3枚。かわいく小さめに)
+  // 葉っぱの茎 (自然なディテール)
+  const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.1, 8), stem);
+  stemMesh.position.set(0, 0.67, 0.05);
+  headGroup.add(stemMesh);
+
+  // 葉っぱの髪 (3枚。中央が少し大きく)
   [-0.16, 0, 0.16].forEach((ex, i) => {
-    const leafMesh = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), leaf);
-    leafMesh.position.set(ex, 1.36 + (i === 1 ? 0.03 : 0), 0.05);
+    const isMid = (i === 1);
+    const leafMesh = new THREE.Mesh(
+      new THREE.ConeGeometry(isMid ? 0.09 : 0.075, isMid ? 0.25 : 0.21, 12),
+      leaf
+    );
+    leafMesh.position.set(ex, 0.71 + (isMid ? 0.04 : 0), 0.05);
     leafMesh.rotation.z = ex * -1.0;
     leafMesh.rotation.x = -0.2;
-    g.add(leafMesh);
+    headGroup.add(leafMesh);
   });
 
-  // リボン (葉っぱの根元。重要キャラらしいワンポイント)
-  const ribbonCenter = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), ribbon);
-  ribbonCenter.position.set(-0.22, 1.28, 0.16);
-  g.add(ribbonCenter);
+  // 6. リボン (中央結び目 + ふんわり羽根 + 垂れ下がる2本の足)
+  const ribbonCenter = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), ribbon);
+  ribbonCenter.position.set(-0.22, 0.63, 0.16);
+  headGroup.add(ribbonCenter);
+
   [-1, 1].forEach(side => {
-    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.1, 6), ribbon);
-    wing.position.set(-0.22 + side * 0.08, 1.28, 0.16);
+    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.11, 12), ribbon);
+    wing.position.set(-0.22 + side * 0.08, 0.63, 0.16);
     wing.rotation.z = side * 1.0;
-    g.add(wing);
+    headGroup.add(wing);
   });
 
+  // リボンの垂れ足 (2本)
+  const ribbonTailL = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.11, 8), ribbon);
+  ribbonTailL.position.set(-0.25, 0.55, 0.17);
+  ribbonTailL.rotation.z = 0.35;
+  ribbonTailL.rotation.x = 0.15;
+  headGroup.add(ribbonTailL);
+
+  const ribbonTailR = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.11, 8), ribbon);
+  ribbonTailR.position.set(-0.19, 0.55, 0.17);
+  ribbonTailR.rotation.z = -0.3;
+  ribbonTailR.rotation.x = 0.15;
+  headGroup.add(ribbonTailR);
+
+  // userDataへの参照セット (外部からアニメーション・表情制御可能)
+  g.userData.headGroup = headGroup;
+  g.userData.head      = head;
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
   g.userData.armR      = armR;
+  g.userData.openEyes  = openEyesGroup;
+  g.userData.blinkEyes = blinkEyesGroup;
+  g.userData.mouth     = mouth;
+  g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
+
+  // まばたきヘルパー
+  g.userData.setBlink = (blink: boolean) => {
+    openEyesGroup.visible  = !blink;
+    blinkEyesGroup.visible = blink;
+  };
 
   return g;
 }

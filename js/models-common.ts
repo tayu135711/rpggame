@@ -290,341 +290,437 @@ function addSparkles(g: any, count: number, color: number, radius: number, yBase
   }
 }
 
-/** 星1〜5の帽子メッシュを生成 */
+/** 星1〜5の頭装備メッシュを生成 (劇的な見た目変化) */
 function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
   const g = new THREE.Group();
   switch (rarity) {
-    case 1: { // 麦わら帽子
-      const brimMat = new THREE.MeshStandardMaterial({ color: 0xe8cf7a, flatShading: true, roughness: 0.8 });
-      const brimUnder = new THREE.MeshStandardMaterial({ color: 0xc9a854, flatShading: true, roughness: 0.85 });
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.025, 16), brimMat);
-      g.add(brim);
-      const brimEdge = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 6, 16), brimUnder);
-      brimEdge.rotation.x = Math.PI / 2;
-      g.add(brimEdge);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.13, 12), brimMat);
-      crown.position.y = 0.075;
-      g.add(crown);
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 6, 16),
-        new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, roughness: 0.6 }));
-      band.rotation.x = Math.PI / 2;
-      band.position.y = 0.025;
+    case 1: { // ★1: 冒険者のバンダナ＆バイザー
+      const bandMat = new THREE.MeshStandardMaterial({ color: 0x3282b8, flatShading: false, roughness: 0.65 });
+      const lineMat = new THREE.MeshStandardMaterial({ color: 0xfffcf5, flatShading: false, roughness: 0.6 });
+      const knotMat = new THREE.MeshStandardMaterial({ color: 0x1b4965, flatShading: false, roughness: 0.7 });
+      
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.08, 20, 1, true), bandMat);
+      band.position.y = 0.04;
       g.add(band);
-      break;
-    }
-    case 2: { // ニット帽
-      const knitMat = new THREE.MeshStandardMaterial({ color: 0x4a7c9e, flatShading: true, roughness: 0.85 });
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), knitMat);
-      g.add(cap);
-      // 編み目の畝(横方向のリブ2本)で単色球のノッペリ感を消す
-      [0.03, 0.08].forEach(ry => {
-        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.148 - ry * 0.4, 0.012, 6, 16),
-          new THREE.MeshStandardMaterial({ color: 0x3a6280, flatShading: true, roughness: 0.85 }));
-        rib.rotation.x = Math.PI / 2; rib.position.y = ry;
-        g.add(rib);
-      });
-      const brimBand = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.02, 6, 16),
-        new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.8 }));
-      brimBand.rotation.x = Math.PI / 2; brimBand.position.y = -0.01;
-      g.add(brimBand);
-      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.9 }));
-      pom.position.y = 0.14;
-      g.add(pom);
-      break;
-    }
-    case 3: { // リボン付き帽子
-      const hatMat = new THREE.MeshStandardMaterial({ color: 0xfbecc8, flatShading: true, roughness: 0.55 });
-      const hatShade = new THREE.MeshStandardMaterial({ color: 0xe8d2a0, flatShading: true, roughness: 0.6 });
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.018, 16), hatMat);
-      g.add(brim);
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.1, 12), hatMat);
-      crown.position.y = 0.06;
-      g.add(crown);
-      const crownTop = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 12), hatShade);
-      crownTop.position.y = 0.11;
-      g.add(crownTop);
-      const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x6b3a5c, flatShading: true, roughness: 0.45 });
-      [-0.08, 0.08].forEach(sx => {
-        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.08, 6), ribbonMat);
-        wing.position.set(sx, 0.03, 0.14);
-        wing.rotation.z = sx > 0 ? -1.0 : 1.0;
-        g.add(wing);
-      });
-      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), ribbonMat);
-      knot.position.set(0, 0.03, 0.14);
+      
+      const line = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.012, 6, 20), lineMat);
+      line.rotation.x = Math.PI / 2; line.position.y = 0.04;
+      g.add(line);
+      
+      // 後ろの結び目＆垂れ
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), knotMat);
+      knot.position.set(0, 0.04, -0.19);
       g.add(knot);
-      const knotHl = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6),
-        new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      knotHl.position.set(0.012, 0.038, 0.155);
-      g.add(knotHl);
+      [-0.03, 0.03].forEach((sx, i) => {
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.015), bandMat);
+        tail.position.set(sx, -0.03, -0.21);
+        tail.rotation.z = (i === 0 ? 0.2 : -0.2);
+        tail.rotation.x = 0.2;
+        g.add(tail);
+      });
       break;
     }
-    case 4: { // 羽根飾りの帽子
-      const hatMat = new THREE.MeshStandardMaterial({ color: 0x3a2e6b, flatShading: true, roughness: 0.4 });
-      const hatMatLight = new THREE.MeshStandardMaterial({ color: 0x5646a0, flatShading: true, roughness: 0.45 });
-      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
-      g.add(crown);
-      const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.018, 6, 16), hatMatLight);
-      crownBand.rotation.x = Math.PI / 2; crownBand.position.y = 0.05;
-      g.add(crownBand);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.21, 0.02, 16), hatMat);
-      brim.position.y = -0.01;
+    case 2: { // ★2: 狩人のフェザーハット (羽根飾り付きフェルト帽)
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0x2b580c, flatShading: false, roughness: 0.6 });
+      const bandMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, flatShading: false, roughness: 0.5 });
+      const featherMat1 = new THREE.MeshStandardMaterial({ color: 0xe63946, flatShading: false, roughness: 0.45 });
+      const featherMat2 = new THREE.MeshStandardMaterial({ color: 0xffb703, flatShading: false, roughness: 0.45 });
+      const broochMat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.5, roughness: 0.3 });
+
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 20), hatMat);
+      brim.position.y = 0.01;
       g.add(brim);
-      const featherMat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: true, roughness: 0.5 });
-      const featherMat2 = new THREE.MeshStandardMaterial({ color: 0xf0d090, flatShading: true, roughness: 0.5 });
-      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.22, 6), featherMat);
-      feather.position.set(0.1, 0.16, 0);
-      feather.rotation.z = -0.5;
-      g.add(feather);
-      const feather2 = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.13, 6), featherMat2);
-      feather2.position.set(0.13, 0.09, 0.02);
-      feather2.rotation.z = -0.75;
-      g.add(feather2);
-      const gemMat = new THREE.MeshStandardMaterial({ color: 0x2fb0d8, flatShading: true, metalness: 0.25, roughness: 0.3 });
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), gemMat);
-      gem.position.set(0, 0.02, 0.19);
-      g.add(gem);
-      addSparkles(g, 3, 0xc8b0ff, 0.19, 0.05);
+
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.14, 18), hatMat);
+      crown.position.y = 0.08;
+      g.add(crown);
+
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.018, 8, 20), bandMat);
+      band.rotation.x = Math.PI / 2; band.position.y = 0.03;
+      g.add(band);
+
+      // 大きな羽根飾り (2本)
+      const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.26, 12), featherMat1);
+      f1.position.set(0.12, 0.20, 0.02);
+      f1.rotation.z = -0.45; f1.rotation.x = -0.15;
+      g.add(f1);
+
+      const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.18, 12), featherMat2);
+      f2.position.set(0.15, 0.15, 0.04);
+      f2.rotation.z = -0.65;
+      g.add(f2);
+
+      const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), broochMat);
+      brooch.position.set(0.13, 0.05, 0.06);
+      g.add(brooch);
       break;
     }
-    default: { // 王冠 (星5)
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.4, roughness: 0.3 });
-      const goldMatLight = new THREE.MeshStandardMaterial({ color: 0xf5d878, flatShading: true, metalness: 0.4, roughness: 0.3 });
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.09, 12), goldMat);
+    case 3: { // ★3: 聖騎士のシルバーバイザーヘルム (兜＋トサカ飾り毛)
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xc4cdd5, flatShading: false, metalness: 0.6, roughness: 0.25 });
+      const goldTrim = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.5, roughness: 0.3 });
+      const plumeMat = new THREE.MeshStandardMaterial({ color: 0x9e2a2b, flatShading: false, roughness: 0.55 });
+
+      // 兜ドーム
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.185, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), steelMat);
+      dome.position.y = 0.05; dome.castShadow = true;
+      g.add(dome);
+
+      // 兜バイザー
+      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.195, 0.08, 18, 1, true, -Math.PI * 0.4, Math.PI * 0.8), steelMat);
+      visor.position.set(0, 0.04, 0.02);
+      g.add(visor);
+
+      // 金トリムライン
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.015, 6, 20), goldTrim);
+      trim.rotation.x = Math.PI / 2; trim.position.y = 0.07;
+      g.add(trim);
+
+      // 兜のトサカプルーム(クレスト)
+      for (let i = 0; i < 6; i++) {
+        const zPos = -0.12 + i * 0.05;
+        const p = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.12, 8), plumeMat);
+        p.position.set(0, 0.18 + Math.sin(i / 5 * Math.PI) * 0.03, zPos);
+        p.rotation.x = -0.2 + i * 0.08;
+        g.add(p);
+      }
+      break;
+    }
+    case 4: { // ★4: 大魔導士の星月ウィザードハット (星月チャーム＋魔法粒子)
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0x3d1a78, flatShading: false, roughness: 0.55 });
+      const bandMat = new THREE.MeshStandardMaterial({ color: 0x8a2be2, flatShading: false, roughness: 0.5 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, flatShading: false, metalness: 0.55, roughness: 0.25 });
+
+      // つば広ブリム
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.03, 24), hatMat);
+      brim.position.y = 0.01; brim.rotation.x = -0.05;
+      g.add(brim);
+
+      // とんがりコーン(先端が少し曲がった魔女・魔法使い帽)
+      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.28, 20), hatMat);
+      cone1.position.set(0, 0.15, -0.02);
+      cone1.rotation.x = -0.15;
+      g.add(cone1);
+
+      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 16), hatMat);
+      cone2.position.set(0, 0.32, -0.1);
+      cone2.rotation.x = -0.55;
+      g.add(cone2);
+
+      // 金の三日月チャーム
+      const moon = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.014, 8, 16, Math.PI * 1.4), goldMat);
+      moon.position.set(0, 0.08, 0.18);
+      moon.rotation.z = 0.3;
+      g.add(moon);
+
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.02, 8, 24), bandMat);
+      band.rotation.x = Math.PI / 2 - 0.05; band.position.y = 0.03;
       g.add(band);
-      const bandTrim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.012, 6, 16), goldMatLight);
-      bandTrim.rotation.x = Math.PI / 2; bandTrim.position.y = 0.05;
-      g.add(bandTrim);
+
+      addSparkles(g, 4, 0xdfa0ff, 0.24, 0.15);
+      break;
+    }
+    default: { // ★5: 聖王のルミナス・クラウン (宝冠＋天使の光輪＋輝く宝玉)
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5b700, flatShading: false, metalness: 0.6, roughness: 0.2 });
+      const goldGleam = new THREE.MeshStandardMaterial({ color: 0xfff3b0, flatShading: false, metalness: 0.7, roughness: 0.15 });
+      const rubyMat = new THREE.MeshStandardMaterial({ color: 0xe63946, flatShading: false, metalness: 0.3, roughness: 0.2 });
+      const sapphireMat = new THREE.MeshStandardMaterial({ color: 0x00b4d8, flatShading: false, metalness: 0.3, roughness: 0.2 });
+
+      // 王冠ベース
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.09, 20), goldMat);
+      base.position.y = 0.04;
+      g.add(base);
+
+      // 王冠のトゲ (5本)
       for (let i = 0; i < 5; i++) {
         const ang = (i / 5) * Math.PI * 2;
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.09, 6), i % 2 === 0 ? goldMat : goldMatLight);
-        spike.position.set(Math.cos(ang) * 0.14, 0.09, Math.sin(ang) * 0.14);
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.13, 10), (i % 2 === 0 ? goldMat : goldGleam));
+        spike.position.set(Math.cos(ang) * 0.17, 0.13, Math.sin(ang) * 0.17);
         g.add(spike);
-        // 尖端の小さな飾り玉
-        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), gemMatForCrown());
-        tip.position.set(Math.cos(ang) * 0.14, 0.14, Math.sin(ang) * 0.14);
-        g.add(tip);
+
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.025), (i % 2 === 0 ? rubyMat : sapphireMat));
+        gem.position.set(Math.cos(ang) * 0.17, 0.20, Math.sin(ang) * 0.17);
+        g.add(gem);
       }
-      const gemMat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, metalness: 0.25, roughness: 0.25 });
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.038), gemMat);
-      gem.position.set(0, 0.03, 0.165);
-      g.add(gem);
-      addSparkles(g, 5, 0xfff2b8, 0.2, 0.08);
+
+      // 中央の巨大ダイヤモンドジュエル
+      const bigGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), rubyMat);
+      bigGem.position.set(0, 0.06, 0.19);
+      g.add(bigGem);
+
+      // 頭上に浮かぶ聖王の光輪 (Halo Ring)
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.25, 0.016, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfff07c, transparent: true, opacity: 0.85 })
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.set(0, 0.35, 0);
+      g.add(halo);
+
+      addSparkles(g, 6, 0xfff6a0, 0.26, 0.25);
       break;
     }
   }
   return g;
 }
 
-function gemMatForCrown() {
-  return new THREE.MeshStandardMaterial({ color: 0x5fd0e8, flatShading: true, metalness: 0.2, roughness: 0.3 });
-}
-
-/** 星1〜5のマフラーメッシュを生成 (「服」スロットの見た目) */
+/** 星1〜5の服・マントメッシュを生成 (劇的な見た目変化) */
 function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
   const g = new THREE.Group();
   switch (rarity) {
-    case 1: { // 布切れ
-      const mat = new THREE.MeshStandardMaterial({ color: 0xd8c8a0, flatShading: true, roughness: 0.85 });
-      const matShade = new THREE.MeshStandardMaterial({ color: 0xc0aa80, flatShading: true, roughness: 0.9 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 16), mat);
+    case 1: { // ★1: 旅人のアドベンチャースカーフ
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd88a38, flatShading: false, roughness: 0.65 });
+      const matTail = new THREE.MeshStandardMaterial({ color: 0xb56820, flatShading: false, roughness: 0.7 });
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 20), mat);
       g.add(ring);
-      // ほつれた端切れを1枚垂らして「巻いてる感」を出す
-      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.015), matShade);
-      flap.position.set(0.04, -0.11, 0.12); flap.rotation.z = 0.2;
-      g.add(flap);
+
+      // なびくスカーフのテール (2枚)
+      const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.018), matTail);
+      tail1.position.set(0.06, -0.12, 0.15); tail1.rotation.z = 0.2; tail1.rotation.x = -0.15;
+      g.add(tail1);
+      const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.018), matTail);
+      tail2.position.set(-0.02, -0.10, 0.16); tail2.rotation.z = -0.15; tail2.rotation.x = -0.2;
+      g.add(tail2);
       break;
     }
-    case 2: { // リボン結び
-      const mat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, roughness: 0.55 });
-      const matDark = new THREE.MeshStandardMaterial({ color: 0x9c1f1f, flatShading: true, roughness: 0.6 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.02, 6, 16), mat);
-      g.add(ring);
-      [-0.06, 0.06].forEach(sx => {
-        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.07, 6), mat);
-        wing.position.set(sx, 0, 0.15);
-        wing.rotation.z = sx > 0 ? -1.1 : 1.1;
-        g.add(wing);
+    case 2: { // ★2: 冒険者のショートケープ (肩掛けマント＋紋章ブローチ)
+      const capeMat = new THREE.MeshStandardMaterial({ color: 0x1d3557, flatShading: false, roughness: 0.65 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xe63946, flatShading: false, roughness: 0.6 });
+      const broochMat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.5, roughness: 0.3 });
+
+      const neck = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 8, 20), trimMat);
+      g.add(neck);
+
+      // 背中を覆うショートケープ
+      const cape = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.20, 0.32, 0.36, 16, 1, true, Math.PI * 0.4, Math.PI * 1.2),
+        capeMat
+      );
+      cape.position.set(0, -0.16, -0.04);
+      g.add(cape);
+
+      // 前の留め具ブローチ
+      const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), broochMat);
+      brooch.position.set(0, -0.02, 0.18);
+      g.add(brooch);
+      break;
+    }
+    case 3: { // ★3: 聖騎士のショルダーアーマー＆ロングマント
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xc4cdd5, flatShading: false, metalness: 0.6, roughness: 0.25 });
+      const goldTrim = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.5, roughness: 0.3 });
+      const capeMat  = new THREE.MeshStandardMaterial({ color: 0x2b4c7e, flatShading: false, roughness: 0.65 });
+
+      // 両肩のショルダープレート(肩当て)
+      [-0.28, 0.28].forEach((sx, i) => {
+        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), steelMat);
+        pauldron.position.set(sx, -0.02, 0);
+        pauldron.rotation.z = (i === 0 ? 0.35 : -0.35);
+        g.add(pauldron);
+
+        const pTrim = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.015, 6, 16), goldTrim);
+        pTrim.rotation.x = Math.PI / 2;
+        pTrim.position.set(sx, -0.02, 0);
+        pTrim.rotation.z = (i === 0 ? 0.35 : -0.35);
+        g.add(pTrim);
       });
-      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), matDark);
-      knot.position.set(0, 0, 0.15);
-      g.add(knot);
+
+      // 背中の長マント
+      const longCape = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.38, 0.62, 16, 1, true, Math.PI * 0.45, Math.PI * 1.1),
+        capeMat
+      );
+      longCape.position.set(0, -0.28, -0.08);
+      g.add(longCape);
+
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.025, 8, 20), goldTrim);
+      g.add(collar);
       break;
     }
-    case 3: { // 毛糸マフラー
-      const mat = new THREE.MeshStandardMaterial({ color: 0x4a7c3f, flatShading: true, roughness: 0.85 });
-      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true, roughness: 0.85 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 16), mat);
-      g.add(ring);
-      // 編み目のボーダー柄
-      [-0.09, 0.09].forEach(sy => {
-        const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 6, 16), stripeMat);
-        stripe.position.y = sy;
-        g.add(stripe);
+    case 4: { // ★4: 覇者のロイヤルファーマント (豪華毛皮襟＋真紅マント＋金鎖)
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: false, roughness: 0.85 });
+      const redCapeMat = new THREE.MeshStandardMaterial({ color: 0x800e13, flatShading: false, roughness: 0.55 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.55, roughness: 0.25 });
+
+      // 首周りのボリュームある毛皮(ファー)
+      const furRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 10, 20), furMat);
+      furRing.position.y = 0.01;
+      g.add(furRing);
+
+      // 真紅の長マント
+      const royalCape = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.44, 0.72, 18, 1, true, Math.PI * 0.38, Math.PI * 1.24),
+        redCapeMat
+      );
+      royalCape.position.set(0, -0.32, -0.08);
+      g.add(royalCape);
+
+      // 金の飾り鎖
+      const chain = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.012, 6, 16, Math.PI), goldMat);
+      chain.position.set(0, -0.04, 0.18);
+      chain.rotation.x = Math.PI * 0.35;
+      g.add(chain);
+
+      addSparkles(g, 4, 0xffd97d, 0.28, -0.15);
+      break;
+    }
+    default: { // ★5: 光輝のセラフィム・ウィングマント (純白マント＋背中の光の翼)
+      const whiteCapeMat = new THREE.MeshStandardMaterial({ color: 0xf8f9fa, flatShading: false, roughness: 0.5 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, flatShading: false, metalness: 0.6, roughness: 0.2 });
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: false, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0.2 });
+
+      // 純白の聖マント
+      const holyCape = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.46, 0.75, 18, 1, true, Math.PI * 0.35, Math.PI * 1.3),
+        whiteCapeMat
+      );
+      holyCape.position.set(0, -0.34, -0.08);
+      g.add(holyCape);
+
+      // 黄金の襟飾り
+      const holyCollar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 20), goldMat);
+      g.add(holyCollar);
+
+      // 背中に広がる光の翼 (エンジェルウィング 左右)
+      [-1, 1].forEach(side => {
+        const wingGroup = new THREE.Group();
+        wingGroup.position.set(side * 0.15, -0.02, -0.18);
+        wingGroup.rotation.y = side * 0.35;
+        wingGroup.rotation.z = side * -0.25;
+
+        for (let f = 0; f < 3; f++) {
+          const feather = new THREE.Mesh(
+            new THREE.ConeGeometry(0.06 - f * 0.01, 0.45 - f * 0.08, 12),
+            wingMat
+          );
+          feather.position.set(side * (0.16 + f * 0.08), 0.15 - f * 0.12, 0);
+          feather.rotation.z = side * (-0.8 - f * 0.25);
+          wingGroup.add(feather);
+        }
+        g.add(wingGroup);
       });
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.02), mat);
-      tail.position.set(0, -0.12, 0.15);
-      g.add(tail);
-      const fringe = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.03, 0.022), stripeMat);
-      fringe.position.set(0, -0.2, 0.15);
-      g.add(fringe);
-      break;
-    }
-    case 4: { // 毛皮マフラー
-      const mat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.75 });
-      const matShade = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, flatShading: true, roughness: 0.8 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.05, 8, 16), mat);
-      g.add(ring);
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), i % 2 === 0 ? mat : matShade);
-        tuft.position.set(Math.cos(ang) * 0.17, Math.sin(ang) * 0.17 * 0.3, 0);
-        g.add(tuft);
-      }
-      const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.03),
-        new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.3, roughness: 0.4 }));
-      clasp.position.set(0, -0.15, 0.11);
-      g.add(clasp);
-      break;
-    }
-    default: { // 宝石つきマフラー (星5)
-      const mat = new THREE.MeshStandardMaterial({ color: 0x6b3a5c, flatShading: true, roughness: 0.45 });
-      const matLight = new THREE.MeshStandardMaterial({ color: 0x8a5678, flatShading: true, roughness: 0.5 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 16), mat);
-      g.add(ring);
-      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.008, 6, 16),
-        new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.35, roughness: 0.3 }));
-      trim.position.y = 0.028;
-      g.add(trim);
-      const gemMat = new THREE.MeshStandardMaterial({ color: 0x2fb0d8, flatShading: true, metalness: 0.25, roughness: 0.25 });
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), gemMat);
-      gem.position.set(0, -0.14, 0.1);
-      g.add(gem);
-      const gemSmall1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.02), matLight);
-      gemSmall1.position.set(-0.09, -0.11, 0.11);
-      g.add(gemSmall1);
-      const gemSmall2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.02), matLight);
-      gemSmall2.position.set(0.09, -0.11, 0.11);
-      g.add(gemSmall2);
-      addSparkles(g, 4, 0xc8f0ff, 0.17, -0.02);
+
+      // 胸元の聖十字ジュエル
+      const crossJewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), goldMat);
+      crossJewel.position.set(0, -0.03, 0.21);
+      g.add(crossJewel);
+
+      addSparkles(g, 6, 0xffffff, 0.32, 0.05);
       break;
     }
   }
   return g;
 }
 
-/**
- * 星1〜5の足装備。頭(createHatMesh)・服(createScarfMesh)は星ごとにシルエットそのものが
- * 変わるのに対し、足だけはずっと同じ箱型ブーツのまま色(+星4以降の羽根)しか変えていなかった。
- * 「装備を変えても変化がわかりにくい」との指摘を受け、頭・服と同じ考え方で星ごとに
- * 形そのものを作り分ける(2026/08/17 全面書き直し)。
- * 星1=わらじ、星2=革のショートブーツ、星3=編み上げロングブーツ、
- * 星4=毛皮トリムのウィンターブーツ、星5=黄金の翼ブーツ。
- */
+/** 星1〜5の足装備メッシュを生成 (劇的な見た目変化) */
 function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
   const g = new THREE.Group();
   const addPair = (build: (side: number) => void) => { [-1, 1].forEach(side => build(side)); };
+
   switch (rarity) {
-    case 1: { // わらじ
-      const mat = new THREE.MeshStandardMaterial({ color: 0xd8b060, flatShading: true, roughness: 0.85 });
-      const strapMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true, roughness: 0.75 });
+    case 1: { // ★1: 旅人のレザースニーカー
+      const mat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, flatShading: false, roughness: 0.7 });
+      const soleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: false, roughness: 0.8 });
+      const laceMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: false, roughness: 0.6 });
+
       addPair((side: number) => {
-        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.29), mat);
-        sole.position.set(side * 0.13, 0.02, 0.045);
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.14, 0.26), mat);
+        shoe.position.set(side * 0.15, 0.07, 0.04);
+        g.add(shoe);
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.28), soleMat);
+        sole.position.set(side * 0.15, 0.02, 0.04);
         g.add(sole);
-        const strapA = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 0.03), strapMat);
-        strapA.position.set(side * 0.13, 0.06, -0.02);
-        strapA.rotation.y = 0.5;
-        g.add(strapA);
-        const strapB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 0.03), strapMat);
-        strapB.position.set(side * 0.13, 0.06, 0.08);
-        strapB.rotation.y = -0.5;
-        g.add(strapB);
+        const lace = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.02, 0.08), laceMat);
+        lace.position.set(side * 0.15, 0.14, 0.08);
+        g.add(lace);
       });
       break;
     }
-    case 2: { // 革のショートブーツ
-      const mat = new THREE.MeshStandardMaterial({ color: 0x3f7192, flatShading: true, roughness: 0.65 });
-      const accentMat = new THREE.MeshStandardMaterial({ color: 0xb9e8ff, flatShading: true, roughness: 0.5 });
-      const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: true, metalness: 0.3, roughness: 0.4 });
+    case 2: { // ★2: 冒険者のバックルショートブーツ
+      const mat = new THREE.MeshStandardMaterial({ color: 0x2b4c7e, flatShading: false, roughness: 0.6 });
+      const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.5, roughness: 0.3 });
+      const cuffMat = new THREE.MeshStandardMaterial({ color: 0x1b263b, flatShading: false, roughness: 0.7 });
+
       addPair((side: number) => {
-        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.3), mat);
-        boot.position.set(side * 0.13, 0.08, 0.045);
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.20, 0.28), mat);
+        boot.position.set(side * 0.15, 0.10, 0.04);
         g.add(boot);
-        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 10), accentMat);
+
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.02, 8, 16), cuffMat);
         cuff.rotation.x = Math.PI / 2;
-        cuff.position.set(side * 0.13, 0.16, 0.045);
+        cuff.position.set(side * 0.15, 0.20, 0.04);
         g.add(cuff);
-        const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.01), buckleMat);
-        buckle.position.set(side * 0.13, 0.09, 0.2);
+
+        const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), buckleMat);
+        buckle.position.set(side * 0.15, 0.12, 0.18);
         g.add(buckle);
       });
       break;
     }
-    case 3: { // 編み上げロングブーツ
-      const mat = new THREE.MeshStandardMaterial({ color: 0x5a9b62, flatShading: true, roughness: 0.6 });
-      const laceMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, flatShading: true, roughness: 0.6 });
-      const cuffMat = new THREE.MeshStandardMaterial({ color: 0xc8f0b0, flatShading: true, roughness: 0.55 });
+    case 3: { // ★3: 聖騎士のアイアングリーブ (金属脛当て＋装甲)
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xc4cdd5, flatShading: false, metalness: 0.6, roughness: 0.25 });
+      const goldTrim = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.5, roughness: 0.3 });
+
       addPair((side: number) => {
-        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.24, 0.28), mat);
-        boot.position.set(side * 0.13, 0.12, 0.04);
+        const greave = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.28, 0.28), steelMat);
+        greave.position.set(side * 0.15, 0.14, 0.04);
+        g.add(greave);
+
+        // 膝当てガード (ニーガード)
+        const knee = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), goldTrim);
+        knee.position.set(side * 0.15, 0.28, 0.13);
+        g.add(knee);
+
+        // 甲当てプレート
+        const toePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.04, 12), steelMat);
+        toePlate.position.set(side * 0.15, 0.04, 0.14);
+        g.add(toePlate);
+      });
+      break;
+    }
+    case 4: { // ★4: 王宮のゴールドトリムロングブーツ (金糸刺繍＋豪華折り返し)
+      const leatherMat = new THREE.MeshStandardMaterial({ color: 0x4a154b, flatShading: false, roughness: 0.55 });
+      const goldTrim = new THREE.MeshStandardMaterial({ color: 0xf5b700, flatShading: false, metalness: 0.6, roughness: 0.25 });
+      const furCuff = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: false, roughness: 0.8 });
+
+      addPair((side: number) => {
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.30, 0.29), leatherMat);
+        boot.position.set(side * 0.15, 0.15, 0.04);
         g.add(boot);
-        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.095, 0.04, 10), cuffMat);
-        cuff.position.set(side * 0.13, 0.24, 0.04);
+
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.08, 16), furCuff);
+        cuff.position.set(side * 0.15, 0.28, 0.04);
         g.add(cuff);
-        [0.06, 0.13, 0.2].forEach(y => {
-          const lace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.015, 0.02), laceMat);
-          lace.position.set(side * 0.13, y, 0.19);
-          g.add(lace);
-        });
-      });
-      break;
-    }
-    case 4: { // 毛皮トリムのウィンターブーツ
-      const mat = new THREE.MeshStandardMaterial({ color: 0x5a3f91, flatShading: true, roughness: 0.6 });
-      const furMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.8 });
-      const wingMat = new THREE.MeshStandardMaterial({ color: 0xe4c8ff, flatShading: true, roughness: 0.5 });
-      addPair((side: number) => {
-        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.2, 0.3), mat);
-        boot.position.set(side * 0.13, 0.1, 0.045);
-        g.add(boot);
-        for (let i = 0; i < 5; i++) {
-          const ang = (i / 5) * Math.PI - Math.PI / 2;
-          const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), furMat);
-          tuft.position.set(side * 0.13 + Math.cos(ang) * 0.09, 0.2, 0.045 + Math.sin(ang) * 0.09);
-          g.add(tuft);
-        }
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.32), wingMat);
-        wing.position.set(side * 0.13, 0.15, 0.09);
-        wing.rotation.z = side * -0.08;
-        g.add(wing);
-      });
-      break;
-    }
-    default: { // 星5: 黄金の翼ブーツ
-      const mat = new THREE.MeshStandardMaterial({ color: 0xd08a24, flatShading: true, metalness: 0.35, roughness: 0.35 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0xfff0a0, flatShading: true, metalness: 0.4, roughness: 0.3 });
-      const wingMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.45 });
-      const gemMat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, metalness: 0.25, roughness: 0.25 });
-      addPair((side: number) => {
-        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.3), mat);
-        boot.position.set(side * 0.13, 0.13, 0.045);
-        g.add(boot);
-        const trim = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.016, 6, 12), trimMat);
+
+        const trim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.015, 6, 16), goldTrim);
         trim.rotation.x = Math.PI / 2;
-        trim.position.set(side * 0.13, 0.26, 0.045);
+        trim.position.set(side * 0.15, 0.24, 0.04);
         g.add(trim);
-        const wingBig = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 6), wingMat);
-        wingBig.position.set(side * 0.13, 0.17, 0.13);
-        wingBig.rotation.z = side * -0.9;
-        wingBig.rotation.x = 0.3;
-        g.add(wingBig);
-        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), gemMat);
-        gem.position.set(side * 0.13, 0.1, 0.2);
+      });
+      break;
+    }
+    default: { // ★5: 神速のヘルメス・ウイングブーツ (黄金装甲＋羽ばたく立体翼)
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5b700, flatShading: false, metalness: 0.65, roughness: 0.2 });
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: false, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0.25 });
+      const rubyMat = new THREE.MeshStandardMaterial({ color: 0xe63946, flatShading: false, metalness: 0.3, roughness: 0.2 });
+
+      addPair((side: number) => {
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.30, 0.29), goldMat);
+        boot.position.set(side * 0.15, 0.15, 0.04);
+        g.add(boot);
+
+        // 両サイドに生える神速の翼
+        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.28, 12), wingMat);
+        wing.position.set(side * (0.15 + 0.12), 0.22, 0.02);
+        wing.rotation.z = side * -0.85;
+        wing.rotation.x = 0.3;
+        g.add(wing);
+
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), rubyMat);
+        gem.position.set(side * 0.15, 0.18, 0.17);
         g.add(gem);
       });
-      addSparkles(g, 4, 0xfff2b8, 0.2, 0.15);
+
+      addSparkles(g, 4, 0xfff6a0, 0.28, 0.1);
       break;
     }
   }

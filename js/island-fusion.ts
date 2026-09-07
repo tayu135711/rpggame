@@ -210,7 +210,7 @@ function renderFusionShopList() {
 
   fusionShopListEl.innerHTML = `
     <div class="shop-item-row" style="flex-direction:column; align-items:stretch; gap:10px;">
-      <div class="shop-item-name">🍲 食材合成</div>
+      <div class="shop-item-name">食材合成</div>
       <div class="shop-item-desc">なかま2体を かけあわせて、あたらしい なかまを 1体 うみだすよ(コイン${FUSION_COST_COINS}・かけあわせた2体は いなくなるよ)</div>
       <div class="fusion-slots-row">
         ${renderFusionSlotHtml(fusionSelectedA, 'A')}

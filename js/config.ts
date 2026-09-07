@@ -531,6 +531,13 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
 
 // 物語加入キャラ用のプロフィール。通常モンスター図鑑とは別枠で表示する。
 const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
+  'タケオ': {
+    name: 'タケオ', element: 'water', role: 'attack', roleName: '攻撃役',
+    title: '島を導く豪快なベテラン漁師',
+    description: '島の港で主人公を迎え、釣りの技と生き抜く知恵を授けてくれた師匠。\n麦わら帽子と愛用の釣り竿を背負い、かつて海を荒らした大物にも怯まない。\n豪快な笑い声の裏に、ある決意を秘めて旅を見守っている。',
+    skillName: '一本釣りスラッシュ',
+    skillDesc: '愛用の釣り竿で敵単体を豪快に引き寄せて斬りつける。',
+  },
   'スイートポテト': {
     name: 'スイートポテト', element: 'water', role: 'buff', roleName: '応援役',
     title: '記憶を抱いて歩く、やさしい行商人',

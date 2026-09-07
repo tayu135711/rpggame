@@ -401,7 +401,7 @@ function updateFoodPoisonBadge(): void {
   badgeEl.classList.toggle('severity-spoiled', isSpoiled);
   const labelEl = document.getElementById('food-poison-label');
   const iconEl  = document.getElementById('food-poison-icon');
-  if (iconEl) iconEl.textContent = isSpoiled ? '🤮' : '🤢';
+  if (iconEl) iconEl.textContent = '毒';
   if (labelEl) {
     const causeText = activeFoodPoison.causeName ? `${activeFoodPoison.causeName}で ` : '';
     labelEl.textContent = `${causeText}食中毒中… のこり${activeFoodPoison.ticksLeft}回`;

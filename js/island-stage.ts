@@ -67,6 +67,7 @@ function isIslandMenuOpen() {
     flexOpen('dex-new-registration') ||
     flexOpen('gacha-modal') ||
     flexOpen('inventory-modal') ||
+    flexOpen('fish-catch-modal') ||
     // 2026/08/14 追加: 桟橋の釣りでも「あわせ」リング中に歩いて離れられてしまっていたため、
     // main.js側のisFieldMenuOpen()と合わせてこちらにも入れる(fishing-ring-modalはblock表示)
     document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
@@ -768,7 +769,7 @@ function selectStage(st: any, tileEl: any) {
   const bossImgEl  = document.getElementById('stage-detail-boss-img')! as HTMLImageElement;
   const fallbackEl = document.getElementById('stage-detail-icon-fallback')!;
   const bossWrapEl = document.getElementById('stage-detail-boss-wrap')!;
-  fallbackEl.textContent = st.unlocked ? st.letter : '🔒';
+  fallbackEl.textContent = st.unlocked ? st.letter : '錠';
   fallbackEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
   bossWrapEl.style.background = bgImage
     ? `url('${bgImage}') center/cover no-repeat`
@@ -800,7 +801,7 @@ function selectStage(st: any, tileEl: any) {
     const lv = getStageLevelInfo(st.no);
     lvBadgeEl.textContent   = `推奨 Lv.${lv.recommended}`;
     lvBadgeEl.style.display = 'inline-block';
-    monsterLvEl.textContent   = `🐾 登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
+    monsterLvEl.textContent   = `登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
     monsterLvEl.style.display = 'block';
   } else {
     lvBadgeEl.style.display   = 'none';
@@ -958,7 +959,7 @@ function renderExStageSelectGrid() {
       ? EX_STAGE_COLOR_THEMES[i] : [0x9b1fd6, 0xff2d6b];
     const c1 = '#' + theme[0]!.toString(16).padStart(6, '0');
     const c2 = '#' + theme[1]!.toString(16).padStart(6, '0');
-    const statusIcon = st.cleared ? '🏆' : '⛩️';
+    const statusIcon = st.cleared ? '済' : '未';
     const tile = document.createElement('div');
     tile.className = 'stage-tile';
     tile.style.position = 'relative';
@@ -986,7 +987,7 @@ function selectExStage(exIdx: number, tileEl: any) {
     const c1 = '#' + theme[0]!.toString(16).padStart(6, '0');
     const c2 = '#' + theme[1]!.toString(16).padStart(6, '0');
 
-  document.getElementById('ex-stage-detail-icon')!.textContent = st.unlocked ? '誓' : '🔒';
+  document.getElementById('ex-stage-detail-icon')!.textContent = st.unlocked ? '誓' : '錠';
   document.getElementById('ex-stage-detail-icon')!.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
   document.getElementById('ex-stage-detail-name')!.textContent = st.unlocked ? ex.name : `EXステージ ${exIdx + 1}`;
 

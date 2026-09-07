@@ -67,9 +67,9 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
       ring.position.copy(targetMesh.position);
       ring.position.y += 0.06;
       bScene.add(ring);
-      const ringStart = performance.now();
+      const ringStart = battleNow();
       (function animateRing() {
-        const rt = (performance.now() - ringStart) / 420;
+        const rt = (battleNow() - ringStart) / 420;
         if (rt >= 1) { try { bScene.remove(ring); if (disposeFn) disposeFn(ring); } catch (e) {} ; return; }
         ring.scale.set(1 + rt * 1.6, 1 + rt * 1.6, 1);
         ring.material.opacity = 0.45 * (1 - rt);
@@ -83,9 +83,9 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
       ripple.position.copy(targetMesh.position);
       ripple.position.y += 0.02;
       bScene.add(ripple);
-      const rStart = performance.now();
+      const rStart = battleNow();
       (function animateRipple() {
-        const rt = (performance.now() - rStart) / 520;
+        const rt = (battleNow() - rStart) / 520;
         if (rt >= 1) { try { bScene.remove(ripple); if (disposeFn) disposeFn(ripple); } catch (e) {} ; return; }
         ripple.scale.set(1 + rt * 2.4, 1 + rt * 2.4, 1);
         ripple.material.opacity = 0.42 * (1 - rt);
@@ -103,9 +103,9 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
       vineGroup.position.copy(targetMesh.position);
       vineGroup.position.y += 0.35;
       bScene.add(vineGroup);
-      const vStart = performance.now();
+      const vStart = battleNow();
       (function animateVine() {
-        const vt = (performance.now() - vStart) / 620;
+        const vt = (battleNow() - vStart) / 620;
         if (vt >= 1) { try { bScene.remove(vineGroup); if (disposeFn) disposeFn(vineGroup); } catch (e) {} ; return; }
         vineGroup.children[0].rotation.z += 0.22;
         vineGroup.children[1].rotation.z -= 0.22;
@@ -120,9 +120,9 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
       voidOrb.position.copy(targetMesh.position);
       voidOrb.position.y += 0.3;
       bScene.add(voidOrb);
-      const dStart = performance.now();
+      const dStart = battleNow();
       (function animateVoid() {
-        const dt = (performance.now() - dStart) / 560;
+        const dt = (battleNow() - dStart) / 560;
         if (dt >= 1) { try { bScene.remove(voidOrb); if (disposeFn) disposeFn(voidOrb); } catch (e) {} ; return; }
         const s = 1.4 - dt * 1.1;
         voidOrb.scale.setScalar(Math.max(0.05, s));
@@ -142,9 +142,9 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
       rayGroup.position.copy(targetMesh.position);
       rayGroup.position.y += 0.3;
       bScene.add(rayGroup);
-      const lStart = performance.now();
+      const lStart = battleNow();
       (function animateRay() {
-        const lt = (performance.now() - lStart) / 460;
+        const lt = (battleNow() - lStart) / 460;
         if (lt >= 1) { try { bScene.remove(rayGroup); if (disposeFn) disposeFn(rayGroup); } catch (e) {} ; return; }
         rayGroup.rotation.z += 0.05;
         rayGroup.scale.setScalar(1 + lt * 0.8);
@@ -154,10 +154,10 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
     }
   }
 
-  const start    = performance.now();
+  const start    = battleNow();
   const duration = opts.skill ? 720 : 550;
   (function animateEffect() {
-    const t = (performance.now() - start) / duration;
+    const t = (battleNow() - start) / duration;
     if (t >= 1) { try { if (bScene) bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
     group.children.forEach((p: any) => {
       p.position.x += p.userData.vel.x * 0.016;
@@ -202,10 +202,10 @@ function spawnHealEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
   ring.position.y += 0.03;
   bScene.add(ring);
 
-  const start    = performance.now();
+  const start    = battleNow();
   const duration = 750;
   (function animateHeal() {
-    const t = (performance.now() - start) / duration;
+    const t = (battleNow() - start) / duration;
     const disposeFn = window.disposeModel;
     if (t >= 1) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
@@ -243,10 +243,10 @@ function spawnReviveEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
   beam.position.y += 0.9;
   bScene.add(beam);
 
-  const start    = performance.now();
+  const start    = battleNow();
   const duration = 800;
   (function animateBeam() {
-    const t = (performance.now() - start) / duration;
+    const t = (battleNow() - start) / duration;
     if (t >= 1) { try { bScene.remove(beam); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(beam); } catch (e) {} ; return; }
     beam.rotation.y += 0.1;
     beam.material.opacity = 0.5 * (1 - t);
@@ -279,10 +279,10 @@ function spawnSkillChargeEffect(model: any, element: string): void {
   group.position.copy(model.position);
   bScene.add(group);
 
-  const start    = performance.now();
+  const start    = battleNow();
   const duration = 560;
   (function animateCharge() {
-    const t = (performance.now() - start) / duration;
+    const t = (battleNow() - start) / duration;
     const disposeFn = window.disposeModel;
     if (t >= 1 || !bScene.children.includes(group)) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
@@ -303,12 +303,12 @@ function spawnSkillChargeEffect(model: any, element: string): void {
 /** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。 */
 function triggerSupportSkillMotion(mesh: any, role: string = 'buff'): void {
   if (!mesh) return;
-  const start = performance.now();
+  const start = battleNow();
   const baseY = mesh.position.y;
   const baseRot = mesh.rotation.z;
   const duration = role === 'revive' ? 1150 : 900;
   (function animateSupport() {
-    const t = Math.min(1, (performance.now() - start) / duration);
+    const t = Math.min(1, (battleNow() - start) / duration);
     const wave = Math.sin(t * Math.PI);
     if (role === 'buff') {
       mesh.position.y = baseY + wave * 0.16;
@@ -348,9 +348,9 @@ function spawnSupportSkillEffect(mesh: any, element: string, role: string = 'buf
   group.position.copy(mesh.position);
   group.position.y += 0.2;
   bScene.add(group);
-  const start = performance.now();
+  const start = battleNow();
   (function animateSupportEffect() {
-    const t = Math.min(1, (performance.now() - start) / 900);
+    const t = Math.min(1, (battleNow() - start) / 900);
     ring.rotation.z += role === 'debuff' ? -0.08 : 0.08;
     group.scale.setScalar(0.7 + t * 1.5);
     ring.material.opacity = 0.8 * (1 - t);
@@ -377,9 +377,9 @@ function triggerSweetPotatoCheerEffect(mesh: any): void {
   }
   group.position.copy(mesh.position);
   bScene.add(group);
-  const start = performance.now();
+  const start = battleNow();
   (function animateCheer() {
-    const t = Math.min(1, (performance.now() - start) / 1200);
+    const t = Math.min(1, (battleNow() - start) / 1200);
     petals.forEach(({ petal, angle }) => {
       const r = 0.45 + t * 1.35;
       petal.position.x = Math.cos(angle + t * 3) * r;
@@ -402,7 +402,7 @@ function triggerEnemyEnterAnimation(): void {
     const startScale = m.userData.baseScale || 1;
     m.scale.set(startScale * 3.5, startScale * 3.5, startScale * 3.5);
     m.userData.enterAnim = {
-      start: performance.now(), duration: 650,
+      start: battleNow(), duration: 650,
       from: startScale * 3.5, to: startScale,
     };
   });
@@ -457,7 +457,7 @@ function triggerAttackMotion(mesh: any, dir: { x: number; z: number }, type: str
   const duration = getAttackMotionDuration(type, isEnemyAttacker);
 
   mesh.userData.atkAnim = {
-    start:    performance.now(),
+    start:    battleNow(),
     duration,
     dir: atkDir,
     type,
@@ -730,9 +730,9 @@ function spawnUltimateWeaponFX(mesh: any, weaponKey: keyof typeof ULTIMATE_WEAPO
   spawnElementEffect(mesh, 'light', { offsetY: 0.5 });
 
   const duration = 1500;
-  const start = performance.now();
+  const start = battleNow();
   (function animate() {
-    const t = Math.min(1, (performance.now() - start) / duration);
+    const t = Math.min(1, (battleNow() - start) / duration);
 
     if (t < 0.28) {
       const tp = t / 0.28;
@@ -876,10 +876,10 @@ function spawnBreathBeamFX(mesh: any, element: string, dir: { x?: number; z?: nu
   group.add(outer);
 
   const duration = 1500;
-  const start = performance.now();
+  const start = battleNow();
   let firedShake = false;
   (function animate() {
-    const t = Math.min(1, (performance.now() - start) / duration);
+    const t = Math.min(1, (battleNow() - start) / duration);
     const chargeEnd = 0.35, fireEnd = 0.72;
 
     if (t < chargeEnd) {
@@ -894,9 +894,9 @@ function spawnBreathBeamFX(mesh: any, element: string, dir: { x?: number; z?: nu
       charge.material.opacity = 1 - tp * 0.6;
       core.scale.y = Math.max(0.0001, grow * fullLen);
       outer.scale.y = Math.max(0.0001, grow * fullLen);
-      const wobble = 1 + Math.sin(performance.now() * 0.045) * 0.12;
+      const wobble = 1 + Math.sin(battleNow() * 0.045) * 0.12;
       core.scale.x = core.scale.z = wobble;
-      outer.scale.x = outer.scale.z = 0.9 + Math.sin(performance.now() * 0.03) * 0.15;
+      outer.scale.x = outer.scale.z = 0.9 + Math.sin(battleNow() * 0.03) * 0.15;
       if (grow > 0.5 && !firedShake) {
         firedShake = true;
         triggerCameraShake(0.24);
@@ -921,7 +921,7 @@ function spawnBreathBeamFX(mesh: any, element: string, dir: { x?: number; z?: nu
 
 function triggerHitReaction(mesh: any, opts?: { big?: boolean; element?: ElementKey }) {
   if (!mesh) return;
-  mesh.userData.hitAnim = { start: performance.now(), duration: 400 };
+  mesh.userData.hitAnim = { start: battleNow(), duration: 400 };
   const big = opts && opts.big;
   triggerCameraShake(big ? 0.28 : 0.13);
   const flashColor = opts && opts.element
@@ -939,7 +939,7 @@ function triggerHitReaction(mesh: any, opts?: { big?: boolean; element?: Element
 
 function triggerDefendMotion(mesh: any) {
   if (!mesh) return;
-  mesh.userData.defendAnim = { start: performance.now(), duration: 700 };
+  mesh.userData.defendAnim = { start: battleNow(), duration: 700 };
 }
 
 /** 2026/09/03 追加: 敵が倒れた瞬間の消滅演出(縮小しながら少し浮き上がって消える)。
@@ -953,7 +953,7 @@ function triggerEnemyDefeatEffect(mesh: any, onComplete: () => void): void {
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => mats.push(m));
   });
   mats.forEach((m: any) => { m.transparent = true; });
-  mesh.userData.defeatAnim = { start: performance.now(), duration: 480, mats, onComplete };
+  mesh.userData.defeatAnim = { start: battleNow(), duration: 480, mats, onComplete };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
 }
 
@@ -969,7 +969,7 @@ function triggerFaintEffect(mesh: any): void {
   });
   mats.forEach((m: any) => { m.transparent = true; });
   mesh.userData.faintMats = mats;
-  mesh.userData.faintAnim = { start: performance.now(), duration: 500 };
+  mesh.userData.faintAnim = { start: battleNow(), duration: 500 };
 }
 
 /** ふっかつ時、faint演出を元に戻す */
@@ -996,7 +996,7 @@ function updateAttackMotions() {
     // 2026/09/03 追加: 撃破の消滅演出(縮小+フェード)。終わったらonCompleteで片付ける。
     if (mesh.userData.defeatAnim) {
       const da = mesh.userData.defeatAnim;
-      const t = Math.min(1, (performance.now() - da.start) / da.duration);
+      const t = Math.min(1, (battleNow() - da.start) / da.duration);
       const s = baseScale * (1 - t);
       mesh.scale.set(s, s, s);
       mesh.rotation.y += 0.3;
@@ -1015,7 +1015,7 @@ function updateAttackMotions() {
     if (mesh.userData.fainted) {
       if (mesh.userData.faintAnim) {
         const fa = mesh.userData.faintAnim;
-        const t = Math.min(1, (performance.now() - fa.start) / fa.duration);
+        const t = Math.min(1, (battleNow() - fa.start) / fa.duration);
         const ease = 1 - Math.pow(1 - t, 2);
         mesh.position.y = -0.16 * ease;
         mesh.rotation.x = 0.3 * ease;
@@ -1028,7 +1028,7 @@ function updateAttackMotions() {
     // Entrance animation
     if (mesh.userData.enterAnim) {
       const ea = mesh.userData.enterAnim;
-      const t  = Math.min(1, (performance.now() - ea.start) / ea.duration);
+      const t  = Math.min(1, (battleNow() - ea.start) / ea.duration);
       const ease = 1 - Math.pow(1 - t, 3);
       const s = ea.from + (ea.to - ea.from) * ease;
       mesh.scale.set(s, s, s);
@@ -1041,7 +1041,7 @@ function updateAttackMotions() {
 
     if (mesh.userData.atkAnim) {
       const a = mesh.userData.atkAnim;
-      const t = Math.min(1, (performance.now() - a.start) / a.duration);
+      const t = Math.min(1, (battleNow() - a.start) / a.duration);
 
       // 手足があるモデルなら腕の演出も少し入れる（振りかぶる・振り下ろすなど）
       if (mesh.userData.armL) {
@@ -1424,7 +1424,7 @@ function updateAttackMotions() {
       }
     } else if (mesh.userData.hitAnim) {
       const h = mesh.userData.hitAnim;
-      const t = Math.min(1, (performance.now() - h.start) / h.duration);
+      const t = Math.min(1, (battleNow() - h.start) / h.duration);
       const s = baseScale * (1 - Math.sin(t * Math.PI) * 0.15);
       mesh.scale.set(s, s, s);
       const shake = Math.sin(t * Math.PI * 6) * 0.06 * (1 - t);
@@ -1437,7 +1437,7 @@ function updateAttackMotions() {
       }
     } else if (mesh.userData.defendAnim) {
       const d = mesh.userData.defendAnim;
-      const t = Math.min(1, (performance.now() - d.start) / d.duration);
+      const t = Math.min(1, (battleNow() - d.start) / d.duration);
       const dip = Math.sin(t * Math.PI) * 0.14;
       const s   = baseScale * (1 + dip * 0.4);
       mesh.scale.set(s, s * (1 - dip * 0.5), s);
@@ -1451,7 +1451,7 @@ function updateAttackMotions() {
       }
     } else {
       // 待機中のブレスアニメーション (弦波ブリング)
-      const breathPhase = performance.now() / 1000;
+      const breathPhase = battleNow() / 1000;
       mesh.position.y = Math.sin(breathPhase * 1.4 + mesh.id) * 0.04
                       + Math.sin(breathPhase * 2.3 + mesh.id * 0.5) * 0.02;
       const breathScale = 1 + Math.sin(breathPhase * 1.2 + mesh.id) * 0.015;
@@ -1553,10 +1553,10 @@ function spawnOnigiriRainFX(targetMesh: any): void {
   group.position.set(targetMesh.position.x, 0, targetMesh.position.z);
   bScene.add(group);
 
-  const start = performance.now();
+  const start = battleNow();
   let shookOnce = false;
   (function animateOnigiriRain() {
-    const elapsed = performance.now() - start;
+    const elapsed = battleNow() - start;
     let allLanded = true;
     items.forEach(it => {
       if (!it.userData.landed) {

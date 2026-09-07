@@ -847,6 +847,8 @@ if (btnDiamondConfirmNo) {
 }
 
 function endBattle(): void {
+  // 2026/09 追加: ボス撃破スローモーション等が万一残っていた場合の保険。
+  if (typeof window.resetBattleTimeScale === 'function') window.resetBattleTimeScale();
   battleTutorialPracticeActive = false;
   const battleTutorialHint = document.getElementById('battle-tutorial-hint');
   if (battleTutorialHint) battleTutorialHint.style.display = 'none';
@@ -898,190 +900,96 @@ function showPostBattlePopups(onDone: () => void): void {
       cb();
     }
   };
-  showLevelUpResultsIfAny(afterBattleEnds);
-}
-
-/* ---------------------------------------------------------
-   レベルアップ演出: キャラの真正面にカメラを置いた3Dお披露目シーン
-   (2026/08/06 刷新: 以前はアイコン画像を並べたカードリストだったが、
-   レベルが上がったキャラをその場でジャンプ+バンザイさせつつ、
-   カメラもそのモーションにわずかに追従させる「お披露目」演出に変更した)
---------------------------------------------------------- */
-const levelupCanvas   = document.getElementById('levelup-canvas') as HTMLCanvasElement | null;
-const levelupScene    = new THREE.Scene();
-const levelupCamera   = new THREE.PerspectiveCamera(38, 1, 0.1, 30);
-const levelupRenderer = levelupCanvas
-  ? new THREE.WebGLRenderer({ canvas: levelupCanvas, antialias: true, alpha: true })
-  : null;
-if (levelupRenderer) levelupRenderer.setClearColor(0x000000, 0);
-
-levelupScene.add(new THREE.HemisphereLight(0xfff6dc, 0x8a5a3a, 1.0));
-const levelupKeyLight = new THREE.DirectionalLight(0xffedc0, 0.9);
-levelupKeyLight.position.set(2.5, 4, 3.5);
-levelupScene.add(levelupKeyLight);
-const levelupRimLight = new THREE.DirectionalLight(0xbfe0ff, 0.4);
-levelupRimLight.position.set(-3, 2, -3);
-levelupScene.add(levelupRimLight);
-
-// 足元の光の輪(パワーアップ感を出す簡単なリング。キャラごとにサイズを合わせる)
-const levelupGlowRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.55, 1, 32),
-  new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
-);
-levelupGlowRing.rotation.x = -Math.PI / 2;
-levelupScene.add(levelupGlowRing);
-
-let levelupCurrentModel: any = null;
-let levelupAnimTime: number     = 0;
-let levelupAnimFrameId: number | null  = null;
-let levelupRingBaseScale: number = 1;
-let levelupFrameCamY: number    = 1;
-
-function resizeLevelupCanvas(): void {
-  if (!levelupRenderer || !levelupCanvas) return;
-  const w = levelupCanvas.clientWidth  || 300;
-  const h = levelupCanvas.clientHeight || 300;
-  levelupRenderer.setSize(w, h, false);
-  levelupCamera.aspect = w / h;
-  levelupCamera.updateProjectionMatrix();
-}
-window.addEventListener('resize', resizeLevelupCanvas);
-
-/** fighter (トレーナー or パーティのモンスター) からお披露目用モデルを1体組み立てる */
-function buildLevelUpDisplayModel(fighter: Fighter): any {
-  const model = fighter.isTrainer
-    ? (typeof window.buildTrainerModel === 'function' ? window.buildTrainerModel({ clothed: !!(fighter.equips && fighter.equips['服']), hatless: !!(fighter.equips && fighter.equips['頭']), bootless: !!(fighter.equips && fighter.equips['足']) }) : new THREE.Group())
-    : (fighter.evolved && fighter.typeRef && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : (fighter.typeRef && fighter.typeRef.build ? fighter.typeRef.build({ ally: true }) : new THREE.Group()));
-  if (typeof window.attachEquipmentVisuals === 'function') window.attachEquipmentVisuals(model, fighter);
-  return model;
-}
-
-function _levelupCleanupModel(): void {
-  if (!levelupCurrentModel) return;
-  levelupScene.remove(levelupCurrentModel);
-  levelupCurrentModel.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-  });
-  levelupCurrentModel = null;
-}
-
-function _levelupAnimate(): void {
-  levelupAnimFrameId = requestAnimationFrame(_levelupAnimate);
-  levelupAnimTime += 0.016;
-  const model = levelupCurrentModel;
-  if (model) {
-    // ぴょんぴょん弾む「パワーアップ」モーション
-    const bounce = Math.abs(Math.sin(levelupAnimTime * 3.1)) * 0.16;
-    model.position.y  = bounce;
-    model.rotation.y  = Math.sin(levelupAnimTime * 1.5) * 0.22;
-    // 腕をあげてバンザイするポーズ(腕の参照を持つ人型モデルのみ。参照が無いモデルは無視される)
-    if (model.userData && model.userData.armL) model.userData.armL.rotation.z =  0.18 + 1.55 + Math.sin(levelupAnimTime * 3.1) * 0.15;
-    if (model.userData && model.userData.armR) model.userData.armR.rotation.z = -0.18 - 1.55 - Math.sin(levelupAnimTime * 3.1 + 0.4) * 0.15;
-    // カメラもキャラの弾みにわずかに追従させる(「モーションと一緒に動く」)
-    levelupCamera.position.y = levelupFrameCamY + bounce * 0.4;
-  }
-  levelupGlowRing.rotation.z += 0.006;
-  const ringPulse = 1 + Math.sin(levelupAnimTime * 2.4) * 0.06;
-  levelupGlowRing.scale.set(levelupRingBaseScale * ringPulse, levelupRingBaseScale * ringPulse, 1);
-  if (levelupRenderer) levelupRenderer.render(levelupScene, levelupCamera);
+  showBattleVictoryResults(afterBattleEnds);
 }
 
 /**
- * 戦闘に勝利したとき、レベルアップしたキャラがいれば「つよくなった！」演出画面を
- * 挟んでから onDone (通常は endBattle) を呼ぶ。誰もレベルアップしていなければ
- * 画面は出さずそのまま onDone を呼ぶ。(2026/08/03 追加、2026/08/06 3D演出に刷新)
+ * 戦闘勝利リザルト画面 (2026/09 刷新)。
+ * 以前はレベルアップしたキャラだけを1人ずつ3Dお披露目する演出だったが、
+ * 「個別ポップアップ廃止・パーティ全員の成長を1画面にまとめる」方針に合わせて、
+ * 獲得コイン・経験値と、パーティ全員(レベルアップしていないメンバーも含む)の
+ * アイコン・レベル・経験値バーを1つのクラシックRPGウィンドウにまとめて表示する。
+ * レベルアップしたメンバーには「LEVEL UP!」バッジとステータス上昇量、
+ * とくぎ習得・進化があればその場にバッジで表示する。
+ * 誰も戦えなかった(パーティが全員ボックス等で参加していない)場合はそのまま onDone を呼ぶ。
  */
-function showLevelUpResultsIfAny(onDone: () => void): void {
+function showBattleVictoryResults(onDone: () => void): void {
   const results: LevelUpResult[] = (typeof levelUpResultsQueue !== 'undefined') ? levelUpResultsQueue : [];
   if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
 
-  const modal = document.getElementById('levelup-modal');
-  if (!results.length || !modal || !levelupRenderer) { onDone(); return; }
+  const modal = document.getElementById('battle-victory-modal');
+  const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  if (!modal || !fighters.length) { onDone(); return; }
 
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function' && results.length) window.SFX.levelUp();
   // 2026/08/03追加、2026/08/04再復元: とくぎ解放があれば、レベルアップ音の少し後に専用の効果音を重ねる
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.skillReady === 'function' && results.some((r: LevelUpResult) => r.skillUnlocked)) {
     setTimeout(() => window.SFX.skillReady(), 260);
   }
 
-  modal.style.display = 'flex';
-  requestAnimationFrame(resizeLevelupCanvas);
-
-  const pagerEl = document.getElementById('levelup-pager');
-  if (pagerEl) {
-    pagerEl.innerHTML = results.length > 1
-      ? results.map((_, i) => `<span class="levelup-dot" data-i="${i}"></span>`).join('')
-      : '';
+  const gainedExp   = typeof window.lastBattleRewardExp   === 'number' ? window.lastBattleRewardExp   : 0;
+  const gainedCoins = typeof window.lastBattleRewardCoins === 'number' ? window.lastBattleRewardCoins : 0;
+  const rewardsEl = document.getElementById('battle-victory-rewards');
+  if (rewardsEl) {
+    rewardsEl.innerHTML = `コイン <span class="battle-victory-coin">+${gainedCoins}</span>　経験値 <span class="battle-victory-exp">+${gainedExp}</span>（なかま全員）`;
   }
-  const dots = pagerEl ? pagerEl.querySelectorAll('.levelup-dot') : [];
 
-  const nameEl    = document.getElementById('levelup-name');
-  const lvEl      = document.getElementById('levelup-lv');
-  const statsEl   = document.getElementById('levelup-stats');
-  const expInner  = document.getElementById('levelup-expbar-inner');
-  const badgesEl  = document.getElementById('levelup-badges');
-  const closeBtn  = document.getElementById('btn-levelup-close') as HTMLButtonElement | null;
+  const maxLv = typeof window.MAX_LEVEL === 'number' ? window.MAX_LEVEL : 50;
+  const listEl = document.getElementById('battle-victory-party-list');
+  if (listEl) {
+    listEl.innerHTML = fighters.map((f: Fighter) => {
+      const r = results.find((res: LevelUpResult) => res.fighter === f);
+      const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
+      const nextExp = (typeof window.calcNextExp === 'function') ? window.calcNextExp(f.level) : 0;
+      const pct = (f.level >= maxLv || !nextExp) ? 100 : Math.max(2, Math.min(100, Math.round((f.exp / nextExp) * 100)));
 
-  let idx = 0;
+      const lvLabel = r
+        ? `Lv.${r.startLevel} <span class="battle-victory-lv-arrow">→</span> <span class="battle-victory-lv-new">Lv.${f.level}</span>`
+        : `Lv.${f.level}`;
+      const levelUpBadge = r ? `<span class="battle-victory-levelup-badge">LEVEL UP!</span>` : '';
+      const statRow = r ? `<div class="battle-victory-stat-row">HP +${r.hpGrow}　こうげき +${r.atkGrow}</div>` : '';
+      const evolveBadge = r && r.evolved ? `<div class="battle-victory-badge evolve">しんか！</div>` : '';
+      const rarityBadge = r && r.rarityUp ? `<div class="battle-victory-badge rarity">★ レアリティ上昇！</div>` : '';
+      const skillBadge  = r && r.skillUnlocked
+        ? `<div class="battle-victory-badge skill">とくぎ${r.learnedSkill ? `「${escapeHtml(r.learnedSkill.name)}」` : ''} かいほう！</div>`
+        : '';
 
-  const showCard = (i: number) => {
-    idx = i;
-    const r = results[i];
-    if (!r) return;
-    const f = r.fighter;
+      return `
+        <div class="battle-victory-row${r ? ' leveled' : ''}">
+          <img class="battle-victory-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">
+          <div class="battle-victory-row-main">
+            <div class="battle-victory-row-top">
+              <span class="battle-victory-name">${escapeHtml(f.name)}</span>
+              <span class="battle-victory-lv">${lvLabel}</span>
+              ${levelUpBadge}
+            </div>
+            <div class="battle-victory-expbar-outer"><div class="battle-victory-expbar-inner" data-target-pct="${pct}" style="width:${r ? 0 : pct}%;"></div></div>
+            ${statRow}
+            ${evolveBadge}${rarityBadge}${skillBadge}
+          </div>
+        </div>
+      `;
+    }).join('');
 
-    _levelupCleanupModel();
-    const model = buildLevelUpDisplayModel(f);
-    levelupScene.add(model);
-    levelupCurrentModel = model;
+    // レベルアップしたメンバーの経験値バーだけ、0%から実際の値へアニメーションさせる
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        listEl.querySelectorAll('.battle-victory-expbar-inner').forEach((el: Element) => {
+          const bar = el as HTMLElement;
+          bar.style.width = `${bar.dataset.targetPct || '0'}%`;
+        });
+      }, 120);
+    });
+  }
 
-    // モデルのバウンディングボックスに合わせて、カメラをキャラの真正面に自動フレーミング
-    const box    = new THREE.Box3().setFromObject(model);
-    const size   = new THREE.Vector3(); box.getSize(size);
-    const center = new THREE.Vector3(); box.getCenter(center);
-    const dist   = Math.max(size.x, size.y, size.z, 0.5) * 1.6;
-    levelupFrameCamY = center.y + size.y * 0.06;
-    levelupCamera.position.set(center.x, levelupFrameCamY, center.z + dist);
-    levelupCamera.lookAt(center.x, center.y, center.z);
+  modal.style.display = 'flex';
 
-    levelupRingBaseScale = Math.max(size.x, size.z) * 0.6;
-    levelupGlowRing.scale.setScalar(levelupRingBaseScale);
-    levelupGlowRing.position.set(center.x, box.min.y + 0.01, center.z);
-
-    levelupAnimTime = 0;
-
-    // テキスト情報
-    const nextExp = (typeof window.calcNextExp === 'function') ? window.calcNextExp(f.level) : 0;
-    const maxLv = typeof window.MAX_LEVEL === 'number' ? window.MAX_LEVEL : 50;
-    const pct = (f.level >= maxLv || !nextExp) ? 100 : Math.max(2, Math.min(100, Math.round((f.exp / nextExp) * 100)));
-    if (nameEl) nameEl.textContent = f.name;
-    if (lvEl) lvEl.innerHTML = `Lv.${r.startLevel} <span class="levelup-arrow">→</span> <span class="levelup-lv-new">Lv.${f.level}</span>`;
-    if (statsEl) statsEl.textContent = `HP +${r.hpGrow}　こうげき +${r.atkGrow}`;
-    if (expInner) {
-      expInner.style.width = '0%';
-      requestAnimationFrame(() => {
-        setTimeout(() => { if (expInner) expInner.style.width = pct + '%'; }, 100);
-      });
-    }
-
-    const evolvedBadge = r.evolved  ? `<div class="levelup-badge evolve-badge">しんか！</div>` : '';
-    const rarityBadge  = r.rarityUp ? `<div class="levelup-badge rarity-badge">★ レアリティ上昇！</div>` : '';
-    const skillBadge   = r.skillUnlocked ? `<div class="levelup-badge skill-badge">🌟 とくぎ かいほう！</div>` : '';
-    if (badgesEl) badgesEl.innerHTML = evolvedBadge + rarityBadge + skillBadge;
-
-    dots.forEach((d: Element, di: number) => d.classList.toggle('active', di === i));
-    if (closeBtn) closeBtn.textContent = (i < results.length - 1) ? 'つぎへ' : 'つづける';
-  };
-
+  const closeBtn = document.getElementById('btn-battle-victory-close') as HTMLButtonElement | null;
   const onClose = () => {
-    if (idx < results.length - 1) { showCard(idx + 1); return; }
-    if (levelupAnimFrameId) { cancelAnimationFrame(levelupAnimFrameId); levelupAnimFrameId = null; }
-    _levelupCleanupModel();
     modal.style.display = 'none';
     if (closeBtn) closeBtn.removeEventListener('click', onClose);
 
-    // 2026/08/17 追加: 進化した仲間がいる場合、レベルアップ画面の後に専用進化演出を順次再生
+    // 2026/08/17 追加: 進化した仲間がいる場合、リザルト画面の後に専用進化演出を順次再生
     const evolvedEntries = results.filter((r: LevelUpResult) => r.evolved);
     if (evolvedEntries.length > 0) {
       showEvolutionSequence(evolvedEntries, 0, onDone);
@@ -1090,9 +998,6 @@ function showLevelUpResultsIfAny(onDone: () => void): void {
     }
   };
   if (closeBtn) closeBtn.addEventListener('click', onClose);
-
-  showCard(0);
-  if (!levelupAnimFrameId) _levelupAnimate();
 }
 
 /**
@@ -1392,7 +1297,7 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
         en.hp = Math.max(1, Math.round(en.maxHp * (skill.revivePct || 0)));
         const revivedMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(en) : en.mesh;
         if (revivedMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(revivedMesh);
-        log(`<span style="color:var(--gold); font-weight:bold;">✨ ${en.type.name} が ふっかつした！</span>`);
+        log(`<span style="color:var(--gold); font-weight:bold;">${en.type.name} が ふっかつした！</span>`);
       });
       updateHpBar();
       await wait(500);

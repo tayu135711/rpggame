@@ -313,7 +313,7 @@ function isFieldMenuOpen() {
     flexOpen('party-modal') ||
     flexOpen('dex-modal') ||
     flexOpen('dex-new-registration') ||
-    flexOpen('levelup-modal') ||
+    flexOpen('battle-victory-modal') ||
     flexOpen('inventory-modal') ||
     // 2026/08/14 追加(重要バグ): 学びの回廊(神社アリーナ)を全問正解でクリアすると
     // showShrineResult→exitShrineArena→openGachaModal の流れでフィールド(迷路)側に
@@ -607,6 +607,10 @@ function animate() {
   } else {
     // バトル中: 探索中のLvラベルは全て隠す
     for (const label of mapEnemyLabelPool) label.style.display = 'none';
+    // 2026/09 追加: スローモーション用の仮想時計(battle-scene.ts)を進める。
+    // この呼び出しはバトル中の分岐にしかないため、フィールド探索側の
+    // 挙動・タイミングには一切影響しない。
+    if (typeof updateBattleClock === 'function') updateBattleClock();
     updateAttackMotions();
     if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
     battleRenderer.render(battleScene, battleCamera);

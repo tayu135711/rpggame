@@ -351,9 +351,11 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   battleCameraActionLocked = true;
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, effectElement);
+  if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, skill.name, effectElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, effectElement);
-  if (fighter.isSweetPotatoAlly && typeof currentStageNo !== 'undefined' && currentStageNo === 13) {
+  if (fighter.isSweetPotatoAlly) {
     if (typeof window.triggerSweetPotatoCheerEffect === 'function') window.triggerSweetPotatoCheerEffect(model);
+    if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoHappy === 'function') (SFX as any).sweetPotatoHappy();
     if (typeof window.showToast === 'function') window.showToast('スイートポテトの声援が みんなの背中を押した！');
   }
   await wait(380);
@@ -381,7 +383,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.hp = Math.max(1, Math.round(f.maxHp * (skill.revivePct || 0)));
       const mesh = findModelFor(f);
       if (mesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(mesh);
-      log(`<span style="color:var(--gold); font-weight:bold;">✨ ${f.name} が ふっかつした！</span>`);
+      log(`<span style="color:var(--gold); font-weight:bold;">${f.name} が ふっかつした！</span>`);
     });
     if (!revived.length) log('たおれている みかたは いなかった。');
   }
@@ -476,6 +478,7 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(skillElement);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, skillElement);
+  if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, skill.name, skillElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, skillElement);
   await wait(400);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -545,7 +548,7 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
     const targetsToRevive = skill.reviveAll ? faintedAll : faintedAll.slice(0, 1);
     targetsToRevive.forEach((fainted: Fighter) => {
       fainted.hp = Math.max(1, Math.round(fainted.maxHp * (skill.revivePct || 0)));
-      log(`<span style="color:var(--gold); font-weight:bold;">✨ ${fainted.name} が ふっかつした！</span>`);
+      log(`<span style="color:var(--gold); font-weight:bold;">${fainted.name} が ふっかつした！</span>`);
       const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(fainted) : null;
       if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
     });
@@ -651,6 +654,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
   log(`<span style="color:var(--red);">${fighter.name}の 「${moveName}」！</span>`);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(moveName, ultElement);
+  if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, moveName, ultElement, true);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(ultElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, ultElement);
 
@@ -909,6 +913,13 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
       // ロジック上(battleState.enemies/enemyBattleModels)は既に上で切り離し済みなので、
       // 他の処理(次の敵の判定・ボス撃破シーケンス等)には一切影響しない。
       if (m) {
+        // 2026/09 追加: ボスが戦闘から消える瞬間(撃破/捕獲どちらも共通のこの経路を通る)だけ、
+        // 一瞬だけ時間の流れそのものをスローにする。defeatAnim(縮小+フェード)は
+        // battleNow()を参照するよう変更済みなので、この呼び出しだけで消滅演出が
+        // 自動的にスローモーションで再生される。通常のザコ敵撃破では発動しない。
+        if (e.isBoss && typeof window.setBattleSlowMotion === 'function') {
+          window.setBattleSlowMotion(0.22, 900);
+        }
         if (typeof window.triggerEnemyDefeatEffect === 'function') {
           window.triggerEnemyDefeatEffect(m, () => {
             try {
@@ -998,6 +1009,10 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   log(`コイン+${gainedCoins} を手に入れた！`);
   if (typeof window.coins === 'number') window.coins += gainedCoins;
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+  // 2026/09 追加: 統合バトル勝利リザルト画面(showBattleVictoryResults)に渡すため、
+  // 直近の獲得コイン・経験値をwindowに退避しておく
+  window.lastBattleRewardExp = gainedExp;
+  window.lastBattleRewardCoins = gainedCoins;
 
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => {
@@ -1117,7 +1132,11 @@ async function executeCapture(): Promise<void> {
     log(`コイン+${gainedCoins} を手に入れた！`);
     if (typeof window.coins === 'number') window.coins += gainedCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-    
+    // 2026/09 追加: 統合バトル勝利リザルト画面(showBattleVictoryResults)に渡すため、
+    // 直近の獲得コイン・経験値をwindowに退避しておく
+    window.lastBattleRewardExp = gainedExp;
+    window.lastBattleRewardCoins = gainedCoins;
+
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {
         if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);

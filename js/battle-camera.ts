@@ -177,7 +177,7 @@ const CAM_SHAKE_DURATION = 220;
 
 function triggerCameraShake(mag: number = 0.10): void {
   camShakeMag   = mag;
-  camShakeUntil = performance.now() + CAM_SHAKE_DURATION;
+  camShakeUntil = battleNow() + CAM_SHAKE_DURATION;
 }
 
 function updateCameraShake(): void {
@@ -208,7 +208,7 @@ function updateCameraShake(): void {
   battleCameraCurrentPos.lerp(targetPos, 0.09);
   battleCameraCurrentLook.lerp(targetLook, 0.09);
 
-  const now = performance.now();
+  const now = battleNow();
   const cam = window.battleCamera;
   if (cam) {
     if (now < camShakeUntil) {
@@ -238,6 +238,34 @@ function triggerBattleFlash(color: string = '#ffffff', peak: number = 0.45): voi
     flashEl.style.opacity    = '0';
   });
 }
+
+/* ---------------------------------------------------------
+   演出: 会心の一撃 (クリティカル) 専用エフェクト (2026/09 追加)
+   これまでは赤文字ポップアップとログの「会心の一撃！」だけだったので、
+   フラッシュ・カメラの一瞬のズームパンチ・「会心の一撃」カットインスタンプを
+   まとめて発火する。showDamagePopup(battle-scene.js)からcrit=trueの時だけ呼ばれる。
+--------------------------------------------------------- */
+function triggerCriticalHitEffect(): void {
+  triggerBattleFlash('#ff4a30', 0.55);
+  triggerCameraShake(0.2);
+
+  const canvasEl = document.getElementById('battle-canvas');
+  if (canvasEl) {
+    canvasEl.classList.remove('crit-punch');
+    void canvasEl.offsetWidth; // reflow でアニメーションを再スタートさせる
+    canvasEl.classList.add('crit-punch');
+  }
+
+  const stampEl = document.getElementById('crit-stamp');
+  if (stampEl) {
+    stampEl.classList.remove('show');
+    void stampEl.offsetWidth;
+    stampEl.classList.add('show');
+  }
+
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.critHit === 'function') window.SFX.critHit();
+}
+window.triggerCriticalHitEffect = triggerCriticalHitEffect;
 
 window.BATTLE_CAM_IDLE_POS = BATTLE_CAM_IDLE_POS;
 window.BATTLE_CAM_IDLE_LOOK = BATTLE_CAM_IDLE_LOOK;

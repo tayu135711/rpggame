@@ -11,6 +11,65 @@
 ========================================================= */
 
 /* ---------------------------------------------------------
+   バトル内タイムスケール (スローモーション用の仮想時計) (2026/09 追加)
+   目的: ボス撃破時などで「時間の流れそのもの」を遅くする。
+   battle-effects.js / battle-camera.js の各種演出(atkAnim/defeatAnim/
+   faintAnim/enterAnim/カメラシェイク等)は元々すべて performance.now() を
+   直接参照する「start時刻 + duration」方式で動いていたので、その参照先を
+   ここで管理する仮想時刻 battleNow() に差し替えるだけで、演出全体の
+   再生速度をまとめてコントロールできる。
+   setTimeoutベースの wait()(battle-ui.js)や SFX 再生には一切触れないので、
+   コマンド選択のテンポや効果音のピッチには影響しない。
+   main.js の animate() のうち「バトル中」の分岐からのみ毎フレーム
+   updateBattleClock() を呼ぶ設計にしており、フィールド探索側の分岐には
+   一切登場しないため、副作用はバトル演出の中だけに閉じている。
+--------------------------------------------------------- */
+let battleTimeScale: number = 1;
+let battleVirtualTime: number = performance.now();
+let battleClockLastReal: number = performance.now();
+let battleSlowMoUntilReal: number = 0; // 実時間でこのタイムスタンプまでスロー状態を維持する
+
+/** 毎フレーム(バトル中のみ)呼び出して仮想時計を進める。main.jsのanimate()から呼ぶ。 */
+function updateBattleClock(): void {
+  const nowReal = performance.now();
+  let realDt = nowReal - battleClockLastReal;
+  battleClockLastReal = nowReal;
+  if (realDt < 0) realDt = 0;
+  if (realDt > 250) realDt = 250; // タブが非アクティブだった場合等の巨大ジャンプを防ぐ
+  if (battleSlowMoUntilReal && nowReal >= battleSlowMoUntilReal) {
+    battleTimeScale = 1;
+    battleSlowMoUntilReal = 0;
+  }
+  battleVirtualTime += realDt * battleTimeScale;
+}
+
+/** バトル演出用の「現在時刻」。atkAnim/defeatAnim等のstart記録・経過時間の計算はすべてこれを使う。 */
+function battleNow(): number {
+  return battleVirtualTime;
+}
+
+/**
+ * バトル演出の時間の流れを scale 倍速にする(例: 0.22 = 通常の22%の速さ = スローモーション)。
+ * realDurationMs で指定した実時間が経過すると自動的に通常速度(1倍)へ戻る。
+ * ボス撃破演出などの一発演出専用。
+ */
+function setBattleSlowMotion(scale: number, realDurationMs: number): void {
+  battleTimeScale = scale;
+  battleSlowMoUntilReal = performance.now() + realDurationMs;
+}
+
+/** 即座に通常速度へ戻す(演出の中断・バトル終了時の保険用)。 */
+function resetBattleTimeScale(): void {
+  battleTimeScale = 1;
+  battleSlowMoUntilReal = 0;
+}
+
+window.updateBattleClock = updateBattleClock;
+window.battleNow = battleNow;
+window.setBattleSlowMotion = setBattleSlowMotion;
+window.resetBattleTimeScale = resetBattleTimeScale;
+
+/* ---------------------------------------------------------
    バトル用ミニ3Dシーン (敵が正面奥、味方が手前)
 --------------------------------------------------------- */
 const battleCanvas   = document.getElementById('battle-canvas') as HTMLCanvasElement | null;
@@ -627,7 +686,7 @@ function updateLockOnReticle(): void {
   const headY = 1.5 * (targetMesh.userData.baseScale || 1) + 0.3;
   lockOnReticle.position.set(targetMesh.position.x, targetMesh.position.y + headY, targetMesh.position.z);
 
-  const t = performance.now() / 1000;
+  const t = battleNow() / 1000;
   lockOnReticle.material.rotation = t * 1.6; // くるくる回転してロックオン感を出す
   const pulse = 1 + Math.sin(t * 4) * 0.07;
   lockOnReticle.scale.set(0.85 * pulse, 0.85 * pulse, 0.85 * pulse);
@@ -654,6 +713,10 @@ function showDamagePopup(dmg: number | string, big: boolean = false, heal: boole
   el.textContent = heal ? '+' + dmg : String(dmg);
   damagePopupContainer.appendChild(el);
   setTimeout(() => el.remove(), 1200);
+
+  // 2026/09 追加: 会心の一撃なら、赤文字ポップアップに加えてフラッシュ・カメラズーム・
+  // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。
+  if (crit && typeof window.triggerCriticalHitEffect === 'function') window.triggerCriticalHitEffect();
 }
 
 /** コンボヒットパーティクル (敵を倒した時のきらきら) */
@@ -718,6 +781,31 @@ function showSkillBanner(name: string, element: string): void {
   if (typeof window.SFX !== 'undefined') window.SFX.skillReady();
 }
 
+/* ---------------------------------------------------------
+   演出: とくぎ専用カットイン (2026/09 追加)
+   技名バナー(showSkillBanner)がテキストのみなのに対し、こちらは
+   使い手の顔アイコン(getFighterIconUrlのdataURL)を添えて画面斜めから
+   スライドインさせる、いわゆる「必殺技カットイン」演出。
+   バナー・光条バーストと同じ「とくぎ発動の瞬間」に併せて呼び出す想定。
+--------------------------------------------------------- */
+const skillCutinEl     = document.getElementById('skill-cutin');
+const skillCutinArtEl  = document.getElementById('skill-cutin-art');
+const skillCutinNameEl = document.getElementById('skill-cutin-name-text');
+
+function triggerSkillCutIn(fighter: any, name: string, element: string, big: boolean = false): void {
+  if (!skillCutinEl || !skillCutinArtEl || !skillCutinNameEl) return;
+  const elemColors = window.ELEMENT_EFFECT_COLORS || {};
+  const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
+  skillCutinEl.style.setProperty('--skill-color', color);
+  const iconUrl = (fighter && typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(fighter) : '';
+  skillCutinArtEl.style.backgroundImage = iconUrl ? `url(${iconUrl})` : 'none';
+  skillCutinNameEl.textContent = name;
+  skillCutinEl.classList.remove('show', 'big');
+  void skillCutinEl.offsetWidth; // reflow でアニメーションを再スタートさせる
+  if (big) skillCutinEl.classList.add('big');
+  skillCutinEl.classList.add('show');
+}
+
 window.battleCanvas = battleCanvas;
 window.battleScene = battleScene;
 window.battleCamera = battleCamera;
@@ -743,5 +831,6 @@ window.spawnVictoryParticles = spawnVictoryParticles;
 window.triggerShockwave = triggerShockwave;
 window.triggerSkillBurst = triggerSkillBurst;
 window.showSkillBanner = showSkillBanner;
+window.triggerSkillCutIn = triggerSkillCutIn;
 window.updateBattleBackground = updateBattleBackground;
 window.resizeBattleCanvas = resizeBattleCanvas;

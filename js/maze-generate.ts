@@ -440,7 +440,7 @@ function openChest(chest: MazeChest): void {
     if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
     if (typeof window.coins === 'number') window.coins += gotCoins;
 
-    const lootItems = [{ icon: '🪙', label: `コイン +${gotCoins}` }];
+    const lootItems = [{ icon: '金', label: `コイン +${gotCoins}` }];
     let msg = `たからばこを あけた！ コイン+${gotCoins}`;
     const dropChance = typeof window.CHEST_EQUIP_DROP_CHANCE === 'number' ? window.CHEST_EQUIP_DROP_CHANCE : 0.45;
     if (chest.isGolden || Math.random() < dropChance) {
@@ -451,15 +451,15 @@ function openChest(chest: MazeChest): void {
       if (newEquip) {
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(newEquip);
         msg += ` 「${newEquip.name}」も みつけた！`;
-        const EQUIP_PART_ICON: Record<string, string> = { '頭': '🎩', '服': '👕', '足': '👢' };
-        lootItems.push({ icon: EQUIP_PART_ICON[newEquip.part] || '⭐', label: newEquip.name });
+        const EQUIP_PART_ICON: Record<string, string> = { '頭': '頭', '服': '服', '足': '足' };
+        lootItems.push({ icon: EQUIP_PART_ICON[newEquip.part] || '装', label: newEquip.name });
       }
     }
     if (chest.isGolden && typeof collectStoryItem === 'function') {
       const gotItem = collectStoryItem(currentStageNo ?? 1);
       if (gotItem) {
         msg += ` 「${gotItem.name}」を てにいれた！`;
-        lootItems.push({ icon: '📜', label: gotItem.name });
+        lootItems.push({ icon: '証', label: gotItem.name });
       }
     }
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
@@ -891,10 +891,20 @@ function buildCorridorEntranceMarker(): any {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font = '92px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('⛩️', 64, 70);
+    // 2026/09 変更: 絵文字(⛩️)をやめ、鳥居の形をシンプルな図形として直接描く
+    ctx.strokeStyle = '#c8362a';
+    ctx.fillStyle = '#c8362a';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    // 2本の柱
+    ctx.beginPath();
+    ctx.moveTo(38, 30); ctx.lineTo(38, 100);
+    ctx.moveTo(90, 30); ctx.lineTo(90, 100);
+    ctx.stroke();
+    // 上の笠木(かさぎ)
+    ctx.fillRect(24, 26, 80, 10);
+    // その下の島木(しまぎ)
+    ctx.fillRect(30, 42, 68, 7);
   }
 
   const texture = new THREE.CanvasTexture(canvas);

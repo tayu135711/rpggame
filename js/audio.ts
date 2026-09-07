@@ -126,6 +126,18 @@ const SFX: Record<string, (...args: any[]) => void> = {
   // 胃袋・食中毒システム (2026/08/01 追加)
   eat()         { [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); }, // もぐもぐ
   poisonHit()   { sweep(180, 70, 0.3, 'sawtooth', 0.22); }, // 食中毒が発動した瞬間の不穏な音
+
+  // スイートポテト専用ボイス・SE
+  sweetPotatoChirp() {
+    sweep(784, 1174, 0.12, 'sine', 0.16);
+    beep(1318, 0.08, 'sine', 0.12, 0.08);
+  },
+  sweetPotatoHappy() {
+    [880, 1046, 1318, 1760].forEach((f, i) => beep(f, 0.1, 'sine', 0.15, i * 0.055));
+  },
+  sweetPotatoSad() {
+    [659, 523, 440].forEach((f, i) => beep(f, 0.16, 'sine', 0.12, i * 0.1));
+  },
 };
 
 
@@ -175,7 +187,7 @@ const btnMuteToggle = document.getElementById('btn-mute-toggle');
 if (btnMuteToggle) {
   btnMuteToggle.addEventListener('click', () => {
     setAudioMuted(!audioMuted);
-    btnMuteToggle.textContent = audioMuted ? '🔇' : '🔊';
+    btnMuteToggle.textContent = audioMuted ? 'OFF' : 'ON';
   if (!audioMuted && typeof SFX.cursor === 'function') SFX.cursor();
   });
 }

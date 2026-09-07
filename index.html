@@ -80,13 +80,13 @@
 
 <!-- スタミナ表示 (2026/07/26 追加) -->
 <div id="stamina-badge" class="tag-panel">
-  <span class="icon-stamina" title="胃袋">🍚</span>
+  <span class="icon-kanji-badge" title="胃袋">胃</span>
   <span id="stamina-count">3/3</span>
 </div>
 
 <!-- 食事回数バッジ (2026/08/14 追加) -->
 <div id="meal-count-badge" class="tag-panel">
-  <span class="icon-stamina" title="食事（1時間に3回まで）">🍽</span>
+  <span class="icon-kanji-badge" title="食事（1時間に3回まで）">食</span>
   <span id="meal-count">3/3</span>
 </div>
 
@@ -95,13 +95,13 @@
      画面から常に読み取れる場所が無かったため、発動中はずっと表示され続けるバッジを追加した。
      severity(EXPIRED/SPOILED)に応じて色・アイコンを変え、のこり回数もその場で見えるようにする。 -->
 <div id="food-poison-badge" class="tag-panel" style="display:none;">
-  <span class="icon-stamina" id="food-poison-icon" title="食中毒">🤢</span>
+  <span class="icon-kanji-badge" id="food-poison-icon" title="食中毒">毒</span>
   <span id="food-poison-label"></span>
 </div>
 
 <!-- ステージ11 残り時間バッジ (2026/08/15追加。stage11探索中だけ表示) -->
 <div id="stage11-timer-badge" class="tag-panel">
-  <span class="icon-stamina" title="のこり時間">⏳</span>
+  <span class="icon-kanji-badge" title="のこり時間">時</span>
   <span id="stage11-timer-count">3:00</span>
 </div>
 
@@ -111,7 +111,7 @@
 <div id="minimap-wrap">
   <div id="minimap-floor-label" class="display">ステージ</div>
   <canvas id="minimap-canvas" width="140" height="140"></canvas>
-  <button id="btn-minimap-zoom">🔍 拡大</button>
+  <button id="btn-minimap-zoom">拡大</button>
 </div>
 
 <!-- ミニマップ拡大表示 -->
@@ -145,6 +145,14 @@
     <div id="damage-popup-container"></div>
     <div id="skill-burst"></div>
     <div id="skill-banner"><span id="skill-banner-text"></span></div>
+    <!-- 2026/09 追加: 必殺技カットイン(顔アイコン+技名が斜めにスライドイン) -->
+    <div id="skill-cutin">
+      <div id="skill-cutin-bar"></div>
+      <div id="skill-cutin-art"></div>
+      <div id="skill-cutin-name"><span id="skill-cutin-name-text"></span></div>
+    </div>
+    <!-- 2026/09 追加: 会心の一撃カットインスタンプ -->
+    <div id="crit-stamp">会心の一撃！</div>
 
     <!-- 上部: タイトル -->
     <!-- 2026/08/04 修正: 以前はメニューボタン+ボーナス表示を1本の横長バーにまとめて画面上部中央に
@@ -279,7 +287,7 @@
     <button class="btn title-btn" id="btn-title-continue" style="background:var(--green);">つづきから</button>
     <button class="btn title-btn" id="btn-title-new" style="background:var(--red);">はじめから</button>
   </div>
-  <button id="btn-mute-toggle" title="サウンドON/OFF">🔊</button>
+  <button id="btn-mute-toggle" title="サウンドON/OFF">ON</button>
 </div>
 
 <!-- BGM再生用 (音源ファイルは別途 audio/ フォルダなどに追加して js/audio.ts の playBgm() から鳴らす想定) -->
@@ -304,11 +312,11 @@
   <!-- 通貨表示 -->
   <div id="island-currency">
     <div class="currency-badge">
-      <span class="icon-stamina" title="胃袋">🍚</span>
+      <span class="icon-kanji-badge" title="胃袋">胃</span>
       <span id="stamina-count-island">3/3</span>
     </div>
     <div class="currency-badge">
-      <span class="icon-stamina" title="食事（1時間に3回まで）">🍽</span>
+      <span class="icon-kanji-badge" title="食事（1時間に3回まで）">食</span>
       <span id="meal-count-island">3/3</span>
     </div>
     <div class="currency-badge">
@@ -320,7 +328,7 @@
       <span id="coin-count">0</span>
     </div>
     <div class="currency-badge fish-currency-badge" title="食べられる魚">
-      <span>🐟</span>
+      <span class="icon-fish"></span>
       <span id="fish-food-count">0</span>
     </div>
   </div>
@@ -354,11 +362,25 @@
 <div id="fishing-ring-modal">
   <div id="fishing-ring-box" class="tag-panel">
     <div id="fishing-ring-prompt">静かな水面を見つめる…</div>
-    <div id="fishing-ring-status" style="font-size:10px; font-weight:800; color:#3d6b7a; margin:5px 0;">🐟 食べられる魚: 0　🎣 えさ: 0こ</div>
+    <div id="fishing-ring-status" style="font-size:10px; font-weight:800; color:#3d6b7a; margin:5px 0;">食べられる魚: 0　えさ: 0こ</div>
     <div id="fishing-ring-wrap" style="display:none;">
       <div id="fishing-ring-el"></div>
     </div>
     <div id="fishing-ring-action">Zで そっと あわせる</div>
+  </div>
+</div>
+
+<!-- ========================================================
+     釣り成果お披露目カットイン (2026/09 追加)
+     竿を掲げて釣った魚種・サイズ・食べられる魚+1を見せる小さな専用パネル。
+======================================================== -->
+<div id="fish-catch-modal">
+  <div id="fish-catch-box" class="tag-panel">
+    <div class="modal-title display">つれた！</div>
+    <div id="fish-catch-name" class="display"></div>
+    <div id="fish-catch-size"></div>
+    <div id="fish-catch-food-count"></div>
+    <button class="btn capture" id="btn-fish-catch-close">つづける</button>
   </div>
 </div>
 
@@ -388,21 +410,17 @@
   </div>
 </div>
 
-<div id="levelup-modal">
-  <div id="levelup-box" class="tag-panel">
-    <div class="modal-title display">つよくなった！</div>
-    <div id="levelup-canvas-wrap">
-      <canvas id="levelup-canvas"></canvas>
-      <div id="levelup-badges"></div>
-    </div>
-    <div id="levelup-info">
-      <div id="levelup-name"></div>
-      <div id="levelup-lv"></div>
-      <div id="levelup-stats"></div>
-      <div class="levelup-expbar-outer"><div id="levelup-expbar-inner" class="levelup-expbar-inner"></div></div>
-    </div>
-    <div id="levelup-pager"></div>
-    <button class="btn capture" id="btn-levelup-close">つづける</button>
+<!-- ========================================================
+     統合バトル勝利リザルト画面 (2026/09 刷新)
+     以前はキャラ1人ごとに個別の3Dお披露目ポップアップを出していたが、
+     パーティ全員の成長を1画面にまとめて見せる形に変更した。
+======================================================== -->
+<div id="battle-victory-modal">
+  <div id="battle-victory-box" class="tag-panel">
+    <div class="modal-title display">VICTORY！ しょうり！</div>
+    <div id="battle-victory-rewards"></div>
+    <div id="battle-victory-party-list"></div>
+    <button class="btn capture" id="btn-battle-victory-close">つぎへ</button>
   </div>
 </div>
 
@@ -484,6 +502,38 @@
   </div>
 </div>
 
+<!-- ========================================================
+     3Dモデル鑑賞モード (Dex 3D Viewer) (2026/09/07 追加)
+======================================================== -->
+<div id="dex-viewer-modal" style="display:none;">
+  <div id="dex-viewer-box" class="tag-panel">
+    <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="dex-viewer-title">3Dモデルかんしょう</span>
+        <span id="dex-viewer-element-badge"></span>
+      </div>
+      <button class="btn" id="btn-dex-viewer-close" style="font-size:11px; padding:4px 10px; background:var(--ink); color:#fff;">✕ もどる</button>
+    </div>
+    <div id="dex-viewer-canvas-wrap">
+      <div id="dex-viewer-canvas-container"></div>
+      <div id="dex-viewer-hint" class="dex-viewer-hint-text">ドラッグで360°回転 ／ スクロール・ピンチで拡大縮小</div>
+      <div id="dex-viewer-effect-layer"></div>
+    </div>
+    <div id="dex-viewer-controls">
+      <div class="dex-viewer-btn-group">
+        <button class="btn dex-viewer-action-btn" id="btn-viewer-idle">たいき</button>
+        <button class="btn dex-viewer-action-btn" id="btn-viewer-attack">こうげき</button>
+        <button class="btn dex-viewer-action-btn" id="btn-viewer-happy">よろこぶ</button>
+        <button class="btn dex-viewer-action-btn" id="btn-viewer-blink">まばたき</button>
+      </div>
+      <div class="dex-viewer-btn-group" style="margin-top:6px;">
+        <button class="btn dex-viewer-util-btn" id="btn-viewer-auto-rotate">自動回転: ON</button>
+        <button class="btn dex-viewer-util-btn" id="btn-viewer-reset">正面に戻す</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ステージクリア演出 (2026/08/13 追加): 金の宝箱を開けた時に使う -->
 <div id="loot-reveal-modal">
   <div id="loot-reveal-box" class="tag-panel">
@@ -508,8 +558,8 @@
 ======================================================== -->
 <div id="shrine-quiz-modal" style="display:none;" role="dialog">
   <div id="shrine-quiz-box" class="tag-panel">
-    <div id="shrine-quiz-gate-no">🔴 🔴 🔴</div>
-    <div id="shrine-quiz-title">⛩️ まなびの鳥居</div>
+    <div id="shrine-quiz-gate-no"><span class="shrine-gate-dot"></span><span class="shrine-gate-dot"></span><span class="shrine-gate-dot"></span></div>
+    <div id="shrine-quiz-title">まなびの鳥居</div>
     <div id="shrine-quiz-question"></div>
     <div id="shrine-quiz-options"></div>
     <div id="shrine-quiz-result" style="display:none;"></div>
@@ -557,7 +607,7 @@
 ======================================================== -->
 <div id="shop-quiz-modal">
   <div id="shop-quiz-box" class="tag-panel">
-    <div id="shop-quiz-title">🐟 豆知識クイズ</div>
+    <div id="shop-quiz-title">豆知識クイズ</div>
     <div id="shop-quiz-question"></div>
     <div id="shop-quiz-options"></div>
     <div id="shop-quiz-result" style="display:none;"></div>
@@ -602,7 +652,7 @@
 
   <!-- 2026/08/14 追加: 証の祭壇(ステージ10)に一度でも足を踏み入れたら、
        毎回鳥居を歩いて選び直さなくても、ここから直接EXステージを選べるように -->
-  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">⛩️ EXステージに いどむ</button>
+  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">EXステージに いどむ</button>
 
   <button class="btn" id="btn-stage-select-exit">島にもどる</button>
 </div>
@@ -663,7 +713,7 @@
   <div id="takeo-tutorial-lock-label" class="display">タケオの せつめい中</div>
 </div>
 <div id="takeo-tutorial-cursor" aria-hidden="true">
-  <span id="takeo-tutorial-cursor-hand">☝</span>
+  <span id="takeo-tutorial-cursor-hand"></span>
   <span id="takeo-tutorial-cursor-label">ここを見てね</span>
 </div>
 
@@ -695,7 +745,7 @@
 <div id="fishing-start-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">つりざおを なげますか？</div>
   <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">えさを 1こ つかいます</div>
-  <div style="display:flex; justify-content:center; gap:8px; margin:-7px 0 13px; font-size:10px; font-weight:800; color:#3d6b7a;"><span id="fishing-rod-status">つりざお なし</span><span id="fishing-bait-status">えさ 0こ</span><span>🐟 <span id="fish-food-count-confirm">0</span></span></div>
+  <div style="display:flex; justify-content:center; gap:8px; margin:-7px 0 13px; font-size:10px; font-weight:800; color:#3d6b7a;"><span id="fishing-rod-status">つりざお なし</span><span id="fishing-bait-status">えさ 0こ</span><span>魚 <span id="fish-food-count-confirm">0</span></span></div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-fishing-start-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">なげる</button>
     <button class="btn" id="btn-fishing-start-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
@@ -864,7 +914,7 @@
 <div id="fusion-reveal-modal">
   <div id="fusion-reveal-mix-stage">
     <img id="fusion-reveal-icon-a" class="fusion-reveal-mix-icon" src="" alt="">
-    <div id="fusion-reveal-pot">🍲</div>
+    <div id="fusion-reveal-pot"><div id="fusion-reveal-pot-shape"></div></div>
     <img id="fusion-reveal-icon-b" class="fusion-reveal-mix-icon" src="" alt="">
   </div>
   <div id="fusion-reveal-suspense-text">まぜまぜ中……</div>

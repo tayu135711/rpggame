@@ -456,10 +456,10 @@ function gainExp(fighter: Fighter, amount: number): void {
       // 進化演出はモーダル側でもドラマチックに再生する
       if (typeof triggerScreenFlashGlobal === 'function') triggerScreenFlashGlobal('#fff3a6', 0.7);
       if (typeof triggerCameraShake === 'function') triggerCameraShake(0.14);
-      showToast(`✨ ${fighter.name} の すがたが かわった！`);
+      showToast(`${fighter.name} の すがたが かわった！`);
       if (typeof SFX !== 'undefined') SFX.evolve?.();
       if (typeof log === 'function' && document.getElementById('battle-overlay')?.style.display === 'flex') {
-        log(`<span style="color:var(--gold); font-weight:bold;">✨ ${fighter.name} に しんかした！</span>`);
+        log(`<span style="color:var(--gold); font-weight:bold;">${fighter.name} に しんかした！</span>`);
       }
     }
   }

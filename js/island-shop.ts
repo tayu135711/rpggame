@@ -163,12 +163,104 @@ shopCamera.position.set(0, 1.4, 3.6);
 shopCamera.lookAt(0, 0.8, -1.55);
 
 let sweetPotatoIdleTime = 0;
-/** スイートポテトの待機アニメ (ゆらゆら+たまに手を振るような動き) */
+let sweetPotatoBlinkTimer = 3.0;
+let sweetPotatoBlinkRemaining = 0;
+let sweetPotatoReactionType: 'none' | 'happy' | 'sad' | 'talk' = 'none';
+let sweetPotatoReactionTimer = 0;
+
+/** スイートポテトのインタラクティブ・リアクションを発動する */
+function triggerSweetPotatoReaction(type: 'happy' | 'sad' | 'talk') {
+  sweetPotatoReactionType = type;
+  if (type === 'happy') {
+    sweetPotatoReactionTimer = 0.8;
+    if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoHappy === 'function') {
+      (SFX as any).sweetPotatoHappy();
+    }
+  } else if (type === 'sad') {
+    sweetPotatoReactionTimer = 0.7;
+    if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoSad === 'function') {
+      (SFX as any).sweetPotatoSad();
+    }
+  } else if (type === 'talk') {
+    sweetPotatoReactionTimer = 0.5;
+    if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoChirp === 'function') {
+      (SFX as any).sweetPotatoChirp();
+    }
+  }
+}
+
+/** スイートポテトの待機アニメ (ゆったり呼吸 + 自然なまばたき + 首かしげ + リアクション) */
 function updateSweetPotatoIdle(dt: number) {
   sweetPotatoIdleTime += dt;
-  sweetPotatoNPC.position.y = Math.max(0, Math.sin(sweetPotatoIdleTime * 1.4)) * 0.04;
-  if (sweetPotatoNPC.userData.armR) {
-    sweetPotatoNPC.userData.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.1) * 0.12;
+  const ud = sweetPotatoNPC.userData;
+
+  // 1. まばたきタイマー制御
+  if (sweetPotatoBlinkRemaining > 0) {
+    sweetPotatoBlinkRemaining -= dt;
+    if (sweetPotatoBlinkRemaining <= 0) {
+      if (typeof ud.setBlink === 'function') ud.setBlink(false);
+    }
+  } else {
+    sweetPotatoBlinkTimer -= dt;
+    if (sweetPotatoBlinkTimer <= 0) {
+      if (typeof ud.setBlink === 'function') ud.setBlink(true);
+      sweetPotatoBlinkRemaining = 0.13;
+      sweetPotatoBlinkTimer = 2.5 + Math.random() * 2.5; // 次のまばたきまで2.5〜5.0秒
+    }
+  }
+
+  // 2. リアクション中の専用モーション
+  if (sweetPotatoReactionTimer > 0) {
+    sweetPotatoReactionTimer -= dt;
+    if (sweetPotatoReactionType === 'happy') {
+      // 喜んでピョンと跳ねる (2回バウンス + 両手バンザイパタパタ + にっこり笑顔)
+      const phase = (0.8 - sweetPotatoReactionTimer) / 0.8;
+      const hop = Math.abs(Math.sin(phase * Math.PI * 4)) * 0.12;
+      sweetPotatoNPC.position.y = hop;
+      if (typeof ud.setBlink === 'function') ud.setBlink(true); // にっこり目
+      if (ud.armL) ud.armL.rotation.z = 0.9 + Math.sin(phase * Math.PI * 6) * 0.2;
+      if (ud.armR) ud.armR.rotation.z = -0.9 - Math.sin(phase * Math.PI * 6) * 0.2;
+      if (ud.headGroup) ud.headGroup.rotation.z = Math.sin(phase * Math.PI * 4) * 0.1;
+      return;
+    } else if (sweetPotatoReactionType === 'sad') {
+      // しょんぼりうつむく (首を下げて少し傾げる)
+      const phase = (0.7 - sweetPotatoReactionTimer) / 0.7;
+      sweetPotatoNPC.position.y = 0;
+      if (ud.headGroup) {
+        ud.headGroup.rotation.x = 0.18 * Math.sin(phase * Math.PI);
+        ud.headGroup.rotation.z = 0.15 * Math.sin(phase * Math.PI);
+      }
+      if (ud.armL) ud.armL.rotation.z = 0.2;
+      if (ud.armR) ud.armR.rotation.z = -0.2;
+      return;
+    } else if (sweetPotatoReactionType === 'talk') {
+      // ぴょこっと小さくお辞儀 + 手を振る
+      const phase = (0.5 - sweetPotatoReactionTimer) / 0.5;
+      sweetPotatoNPC.position.y = Math.sin(phase * Math.PI) * 0.05;
+      if (ud.headGroup) ud.headGroup.rotation.x = Math.sin(phase * Math.PI) * 0.12;
+      if (ud.armR) ud.armR.rotation.x = Math.sin(phase * Math.PI * 2) * 0.4;
+      return;
+    }
+  }
+
+  // 3. 通常待機モーション
+  // 上下の優しい呼吸バウンス
+  sweetPotatoNPC.position.y = Math.sin(sweetPotatoIdleTime * 2.0) * 0.02;
+
+  // 首かしげ (headGroup)
+  if (ud.headGroup) {
+    ud.headGroup.rotation.z = Math.sin(sweetPotatoIdleTime * 0.9) * 0.06 + Math.sin(sweetPotatoIdleTime * 0.35) * 0.04;
+    ud.headGroup.rotation.x = Math.sin(sweetPotatoIdleTime * 1.8) * 0.025;
+  }
+
+  // 腕の自然なゆらめき
+  if (ud.armL) {
+    ud.armL.rotation.z = 0.4;
+    ud.armL.rotation.x = Math.cos(sweetPotatoIdleTime * 1.3) * 0.08;
+  }
+  if (ud.armR) {
+    ud.armR.rotation.z = -0.4;
+    ud.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.6) * 0.18;
   }
 }
 
@@ -323,6 +415,7 @@ function buyDecorationItem(itemKey: string): void {
   if (coins < DECORATION_ITEM_PRICE) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
     return;
   }
   coins -= DECORATION_ITEM_PRICE;
@@ -330,6 +423,7 @@ function buyDecorationItem(itemKey: string): void {
   updateCurrencyUI();
   showToast(`${itemDef.label}を 買った！`);
   if (shopDialogueEl) shopDialogueEl.textContent = '島の かざりつけ、たのしんでね！';
+  triggerSweetPotatoReaction('happy');
   if (typeof checkDecorationCollectionMilestones === 'function') checkDecorationCollectionMilestones();
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
@@ -414,7 +508,7 @@ function renderShopQuizRow() {
   return `
     <div class="shop-item-row">
       <div>
-        <div class="shop-item-name">🦑 豆知識クイズ</div>
+        <div class="shop-item-name">豆知識クイズ</div>
         <div class="shop-item-desc">正解すると コインかえさを もらえるよ (きょうの のこり ${remaining}かい)</div>
       </div>
       <button class="btn shop-buy-btn" id="btn-shop-quiz-start" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
@@ -441,7 +535,7 @@ function openShopQuiz() {
   const closeBtn = document.getElementById('btn-shop-quiz-close')!;
   if (!modal || !qEl || !optsEl) return;
 
-  titleEl.textContent  = '🦑 豆知識クイズ';
+  titleEl.textContent  = '豆知識クイズ';
   qEl.textContent      = quiz.question;
   resultEl.style.display  = 'none';
   closeBtn.style.display  = 'none';
@@ -541,6 +635,7 @@ function buyFishingRod() {
   if (coins < rod.price) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
     return;
   }
   coins -= rod.price;
@@ -551,6 +646,7 @@ function buyFishingRod() {
   updateCurrencyUI();
   showToast(`${rod.name} を 手に入れた！`);
   if (shopDialogueEl) shopDialogueEl.textContent = 'その竿なら いい魚が つれそうだね！';
+  triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
 }
@@ -559,6 +655,7 @@ function buyBait() {
   if (coins < BAIT_REFILL_PRICE) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
     return;
   }
   coins -= BAIT_REFILL_PRICE;
@@ -567,6 +664,7 @@ function buyBait() {
   updateCurrencyUI();
   showToast(`えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`);
   if (shopDialogueEl) shopDialogueEl.textContent = '新鮮なえさだよ、釣れるといいね！';
+  triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
 }
@@ -575,6 +673,7 @@ function buyPotion() {
   if (coins < POTION_PRICE) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
     return;
   }
   coins -= POTION_PRICE;
@@ -582,6 +681,7 @@ function buyPotion() {
   updateCurrencyUI();
   showToast('きずぐすりを 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！だいじに つかってね！';
+  triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
 }
@@ -590,6 +690,7 @@ function buyRevive() {
   if (coins < REVIVE_PRICE) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
     return;
   }
   coins -= REVIVE_PRICE;
@@ -597,6 +698,7 @@ function buyRevive() {
   updateCurrencyUI();
   showToast('ふっかつのくすりを 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'いざという時のお守りだよ。持っておいて損はないさ！';
+  triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
 }
@@ -606,6 +708,7 @@ function buyMpPotion() {
   if (coins < MP_POTION_PRICE) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
     return;
   }
   coins -= MP_POTION_PRICE;
@@ -613,6 +716,7 @@ function buyMpPotion() {
   updateCurrencyUI();
   showToast('MPのくすりを 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'とくぎを たくさん つかいたい時に どうぞ！';
+  triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
 }
@@ -624,6 +728,7 @@ function openItemShop() {
   itemShopTab = 'buy'; // 2026/08/13 追加: 入店するたびに購入タブから開始
   renderItemShopList();
   shopDialogueEl.textContent = SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)] ?? '';
+  triggerSweetPotatoReaction('talk');
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   // 2026/08/11 追加: dpad/はなすボタンがショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';

@@ -77,7 +77,7 @@ function renderBoxRoster() {
     // 2026/08/02 追加、2026/08/09 更新: 「冷蔵庫に入れている間は劣化がゆっくりになっている」ことを
     // 実際に見て確認できるように、鮮度対象の子にだけ保存中バッジを出す(見た目だけでなく機能していることの可視化)
     const isFreshTarget = (typeof isFreshnessTarget === 'function') && isFreshnessTarget(f);
-    const frozenBadge = isFreshTarget ? '<div style="font-size:6.5px; color:#2f8aa8; font-weight:800; line-height:1.3; margin-top:1px;">❄️保存中</div>' : '';
+    const frozenBadge = isFreshTarget ? '<div style="font-size:6.5px; color:#2f8aa8; font-weight:800; line-height:1.3; margin-top:1px;">保存中</div>' : '';
     return `
       <div class="box-room" onclick="actionCallFromBox(${index})">
         <span style="position:relative; display:inline-block;">
@@ -90,7 +90,7 @@ function renderBoxRoster() {
         ${frozenBadge}
         ${f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
           ? '<span style="font-size:8px; color:var(--plum); font-weight:800;">たべられない</span>'
-          : `<button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">🍽</button>`}
+          : `<button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">たべる</button>`}
       </div>
     `;
   }).join('') : '';
@@ -98,10 +98,10 @@ function renderBoxRoster() {
   el.innerHTML = `
     <div style="text-align:left;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:13px; color:var(--plum);">🧊 なかまの れいぞうこ (${box.length}体)</span>
+        <span class="display" style="font-size:13px; color:var(--plum);">なかまの れいぞうこ (${box.length}体)</span>
         <button class="btn" style="font-size:10px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
       </div>
-      <div style="font-size:9px; opacity:0.7; font-weight:700; margin-bottom:6px; color:#3d6b7a;">❄️ ここに入れている間は 鮮度の劣化がゆっくりになるよ</div>
+      <div style="font-size:9px; opacity:0.7; font-weight:700; margin-bottom:6px; color:#3d6b7a;">ここに入れている間は 鮮度の劣化がゆっくりになるよ</div>
       <div class="box-house-grid">
         ${rooms || '<div style="grid-column: span 5; text-align:center; padding:35px 0; font-size:11px; opacity:0.6; font-weight:700; color:#3d6b7a;">なにも 入っていないよ</div>'}
       </div>
@@ -160,7 +160,7 @@ window.openStatusView = function(fighterIdx: number) {
   const skillReady = level >= (typeof SKILL_UNLOCK_LEVEL !== 'undefined' ? SKILL_UNLOCK_LEVEL : 10);
   const evoInfo = (typeof getEvolutionInfo === 'function') ? getEvolutionInfo(fighter) : null;
   const evoText = evoInfo ? (evoInfo.evolved
-    ? `<div style="margin-top:8px; padding:6px 8px; background:#fffbeb; border:1px solid var(--gold); font-size:11px; font-weight:800; color:#b45309;">✨ 進化済み形態: ${evoInfo.evolvedName}</div>`
+    ? `<div style="margin-top:8px; padding:6px 8px; background:#fffbeb; border:1px solid var(--gold); font-size:11px; font-weight:800; color:#b45309;">進化済み形態: ${evoInfo.evolvedName}</div>`
     : `<div style="margin-top:8px; padding:6px 8px; background:#eff6ff; border:1px solid #60a5fa; font-size:11px; font-weight:800; color:#1d4ed8;">【進化】 しんか: Lv.${evoInfo.levelReq}で『${evoInfo.evolvedName}』にしんか！（あと${evoInfo.remainLv}Lv）</div>`
   ) : '';
 
@@ -203,9 +203,7 @@ window.openStatusView = function(fighterIdx: number) {
 };
 
 window.openEquipManager = function(fighterIdx) {
-  // 自動そうびボタンは、この装備変更画面でだけ表示する (2026/08/03 修正:
-  // 以前はパーティ一覧・ステータス画面でも常に出しっぱなしだったのを、
-  // 「装備変更のときだけ表示してほしい」という要望を受けて限定した)
+  // 自動そうびボタンは、この装備変更画面でだけ表示する
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = '';
 
@@ -219,16 +217,48 @@ window.openEquipManager = function(fighterIdx) {
   const equippedPreview = getFighterIconUrl(fighter);
   
   const parts: EquipPartKey[] = ['頭', '服', '足'];
+  
+  // 合計装備ボーナス計算
+  let totalHpBonus = 0;
+  let totalAtkBonus = 0;
+  parts.forEach(part => {
+    const item = fighter.equips?.[part];
+    if (item) {
+      totalHpBonus += item.hpBonus || 0;
+      totalAtkBonus += item.atkBonus || 0;
+    }
+  });
+
   const slotsHtml = parts.map(part => {
     const item = fighter.equips?.[part];
-    const itemInfo = item ? `<span style="color:var(--green);">${item.name}</span> (HP+${item.hpBonus} / ATK+${item.atkBonus})` : '<span style="opacity:0.6;">未そうび</span>';
+    const itemInfo = item 
+      ? `<div>
+           <div style="display:flex; align-items:center; gap:6px;">
+             <span style="font-weight:900; font-size:12px; color:var(--green);">${item.name}</span>
+             <span style="font-size:10px; color:#e0a83a; font-weight:800;">${'★'.repeat(item.rarity)}${'☆'.repeat(5 - item.rarity)}</span>
+           </div>
+           <div style="font-size:10px; font-weight:700; color:#555; margin-top:2px;">
+             HP <span style="color:#2b8a3e; font-weight:800;">+${item.hpBonus}</span> / ATK <span style="color:#d9480f; font-weight:800;">+${item.atkBonus}</span>
+           </div>
+         </div>`
+      : `<span style="font-size:11px; opacity:0.6; font-weight:700;">（未そうび）</span>`;
+
     const actionBtn = item 
-      ? `<button class="btn" style="font-size:10px; padding:4px 8px; background:var(--red); box-shadow:1px 1px 0 var(--ink);" onclick="actionUnequip(${fighterIdx}, '${part}')">はずす</button>`
-      : `<button class="btn" style="font-size:10px; padding:4px 8px; background:var(--green); box-shadow:1px 1px 0 var(--ink);" onclick="showEquipOptions(${fighterIdx}, '${part}')">そうび</button>`;
+      ? `<div style="display:flex; gap:4px;">
+           <button class="btn" style="font-size:10px; padding:4px 8px; background:var(--blue, #228be6); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="showEquipOptions(${fighterIdx}, '${part}')">へんこう</button>
+           <button class="btn" style="font-size:10px; padding:4px 8px; background:var(--red); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionUnequip(${fighterIdx}, '${part}')">はずす</button>
+         </div>`
+      : `<button class="btn" style="font-size:10px; padding:4px 10px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="showEquipOptions(${fighterIdx}, '${part}')">そうび</button>`;
       
     return `
-      <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed var(--ink); padding:8px 0;">
-        <span style="font-weight:800; font-size:12px;">${part}: ${itemInfo}</span>
+      <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed #d9bfd0; padding:8px 6px; background:#fff; border-radius:6px; margin-bottom:4px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; font-size:11px; font-weight:800; color:var(--plum); background:#fff; border:2px solid var(--ink); border-radius:4px; box-shadow:1px 1px 0 var(--ink);">${part}</span>
+          <div>
+            <div style="font-size:10px; font-weight:800; color:var(--plum);">${part}そうび</div>
+            ${itemInfo}
+          </div>
+        </div>
         ${actionBtn}
       </div>
     `;
@@ -236,13 +266,27 @@ window.openEquipManager = function(fighterIdx) {
 
   el.innerHTML = `
     <div style="text-align:left;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:14px; color:var(--plum);">${fighter.name} のそうび</span>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
+        <span class="display" style="font-size:14px; color:var(--plum);">${fighter.name} の着せ替え・そうび</span>
         <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
       </div>
-      <div style="display:flex; align-items:center; gap:10px; padding:8px; margin-bottom:8px; background:#fff8fb; border:1.5px solid var(--plum);">
-        <img src="${equippedPreview}" alt="${fighter.name} 装備中" style="width:88px; height:88px; object-fit:contain; image-rendering:auto; background:#fff; border:1px solid #d9bfd0;">
-        <div style="font-size:10px; line-height:1.7; text-align:left;"><b>現在のすがた</b><br>頭・服・足の装備が<br>ここに反映されます。</div>
+      <div style="display:flex; align-items:center; gap:12px; padding:10px; margin-bottom:10px; background:linear-gradient(135deg, #fff5f8 0%, #f3f0ff 100%); border:2px solid var(--plum); border-radius:8px; box-shadow:inset 0 1px 4px rgba(0,0,0,0.06);">
+        <div style="position:relative; width:100px; height:100px; background:radial-gradient(circle, #ffffff 40%, #f0e6f5 100%); border:2px solid #d9bfd0; border-radius:8px; display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 2px 6px rgba(0,0,0,0.1);">
+          <img src="${equippedPreview}" alt="${fighter.name} 装備中" style="width:96px; height:96px; object-fit:contain; image-rendering:auto;">
+          <span style="position:absolute; bottom:2px; right:4px; font-size:8px; font-weight:900; background:rgba(255,255,255,0.85); padding:1px 4px; border-radius:3px; color:var(--plum);">LIVE</span>
+        </div>
+        <div style="flex:1; font-size:11px; line-height:1.6; text-align:left;">
+          <div style="font-weight:900; font-size:12px; color:var(--plum); margin-bottom:2px;">現在のコーディネート</div>
+          <div style="font-size:10px; color:#555;">頭・服・足のそうびがリアルタイムに見た目へ反映されます！</div>
+          <div style="display:flex; gap:8px; margin-top:6px;">
+            <div style="background:#e6fcf5; border:1px solid #63e6be; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:800; color:#0ca678;">
+              HP合計 <span style="font-size:11px;">+${totalHpBonus}</span>
+            </div>
+            <div style="background:#fff4e6; border:1px solid #ffd43b; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:800; color:#e8590c;">
+              ATK合計 <span style="font-size:11px;">+${totalAtkBonus}</span>
+            </div>
+          </div>
+        </div>
       </div>
       <div>
         ${slotsHtml}
@@ -258,11 +302,13 @@ window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
     return;
   }
   unequipItem(fighter, part);
+  if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+  showToast(`${part}のそうびを はずした`);
   openEquipManager(fighterIdx);
 };
 
 window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void {
-  // アイテムを1つ選ぶだけの画面なので、自動そうびボタンはここでは隠す (2026/08/03 追加)
+  // アイテムを1つ選ぶだけの画面なので、自動そうびボタンはここでは隠す
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
 
@@ -273,6 +319,9 @@ window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void
   }
   const el = document.getElementById('party-roster')!;
   const currentPreview = getFighterIconUrl(fighter);
+  const currentItem = fighter.equips?.[part];
+  const curHpBonus = currentItem?.hpBonus || 0;
+  const curAtkBonus = currentItem?.atkBonus || 0;
   
   // 未装備の装備アイテムのうち、該当部位のものを探す
   const options = playerEquipInventory.filter(item => item.part === part && !item.equippedTo);
@@ -284,30 +333,44 @@ window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void
           equips: { ...(fighter.equips || {}), [part]: item } as FighterEquipSlots,
         };
         const afterPreview = getFighterIconUrl(previewFighter);
+        const hpDiff = item.hpBonus - curHpBonus;
+        const atkDiff = item.atkBonus - curAtkBonus;
+        const hpDiffText = hpDiff > 0 ? `<span style="color:#2b8a3e; font-weight:800;">(+${hpDiff})</span>` : hpDiff < 0 ? `<span style="color:#c92a2a; font-weight:800;">(${hpDiff})</span>` : `(±0)`;
+        const atkDiffText = atkDiff > 0 ? `<span style="color:#2b8a3e; font-weight:800;">(+${atkDiff})</span>` : atkDiff < 0 ? `<span style="color:#c92a2a; font-weight:800;">(${atkDiff})</span>` : `(±0)`;
+        
         return `
-        <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed var(--ink); padding:8px 0;">
-          <div style="display:flex; align-items:center; gap:7px; min-width:0;">
-            <div style="text-align:center; font-size:8px; font-weight:800; opacity:0.65;"><img src="${currentPreview}" style="width:42px; height:42px; object-fit:contain; display:block;">現在</div>
-            <span style="font-size:15px; font-weight:900;">→</span>
-            <div style="text-align:center; font-size:8px; font-weight:800; color:var(--green);"><img src="${afterPreview}" style="width:54px; height:54px; object-fit:contain; display:block; border:1px solid #b8d9c0;">装備後</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed #d9bfd0; padding:8px 6px; background:#fff; border-radius:6px; margin-bottom:5px; box-shadow:0 1px 2px rgba(0,0,0,0.04);">
+          <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+            <div style="text-align:center; font-size:8px; font-weight:800; opacity:0.65;">
+              <img src="${currentPreview}" style="width:38px; height:38px; object-fit:contain; display:block; border-radius:4px; background:#f5f5f5;">現在
+            </div>
+            <span style="font-size:14px; font-weight:900; color:var(--plum);">→</span>
+            <div style="text-align:center; font-size:8px; font-weight:900; color:var(--green);">
+              <img src="${afterPreview}" style="width:48px; height:48px; object-fit:contain; display:block; border:1.5px solid #63e6be; border-radius:6px; background:#f0fff4; box-shadow:0 1px 3px rgba(0,0,0,0.1);">試着
+            </div>
           </div>
-          <div style="display:flex; flex-direction:column; text-align:left; gap:2px;">
-            <span style="font-weight:800; font-size:12px; color:var(--green);">${item.name}</span>
-            <span style="font-size:9px; font-weight:700; opacity:0.8;">HP+${item.hpBonus} / ATK+${item.atkBonus} (${'★'.repeat(item.rarity)}${'☆'.repeat(5 - item.rarity)})</span>
+          <div style="display:flex; flex-direction:column; text-align:left; gap:2px; flex:1; margin:0 8px;">
+            <div style="display:flex; align-items:center; gap:4px;">
+              <span style="font-weight:900; font-size:11px; color:var(--green);">${item.name}</span>
+              <span style="font-size:9px; color:#e0a83a; font-weight:800;">${'★'.repeat(item.rarity)}</span>
+            </div>
+            <div style="font-size:9px; font-weight:700; color:#495057;">
+              HP <span style="font-weight:800;">+${item.hpBonus}</span> ${hpDiffText} / ATK <span style="font-weight:800;">+${item.atkBonus}</span> ${atkDiffText}
+            </div>
           </div>
-          <button class="btn" style="font-size:10px; padding:4px 8px; background:var(--green); box-shadow:1px 1px 0 var(--ink);" onclick="actionEquip(${fighterIdx}, ${item.id})">そうび</button>
+          <button class="btn" style="font-size:10px; padding:5px 10px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink); white-space:nowrap;" onclick="actionEquip(${fighterIdx}, ${item.id})">そうび</button>
         </div>
       `;
       }).join('')
-    : '<div style="padding:15px 0; text-align:center; font-size:12px; opacity:0.6; font-weight:700;">そうびできるアイテムがありません</div>';
+    : '<div style="padding:20px 0; text-align:center; font-size:12px; opacity:0.7; font-weight:700; background:#fff; border-radius:6px;">そうびできるアイテムがありません。<br><span style="font-size:10px; color:var(--plum);">ガチャや探索で手に入れよう！</span></div>';
 
   el.innerHTML = `
     <div style="text-align:left;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:13px; color:var(--plum);">${part}にそうびする</span>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
+        <span class="display" style="font-size:13px; color:var(--plum);">${fighter.name} の ${part} を着せ替え</span>
         <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="openEquipManager(${fighterIdx})">もどる</button>
       </div>
-      <div style="max-height:200px; overflow-y:auto;">
+      <div style="max-height:240px; overflow-y:auto; padding-right:2px;">
         ${optionsHtml}
       </div>
     </div>
@@ -323,6 +386,8 @@ window.actionEquip = function(fighterIdx: number, itemId: number) {
   const item = playerEquipInventory.find(eq => eq.id === itemId);
   if (item) {
     equipItem(fighter, item);
+    if (typeof SFX !== 'undefined' && SFX.skillReady) SFX.skillReady();
+    showToast(`${item.name} を そうびした！`);
   }
   openEquipManager(fighterIdx);
 };
@@ -420,12 +485,34 @@ function closeDexModal() {
 function renderDexGrid() {
   const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
-  const allyProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
+  const takeoProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
+  const sweetProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
   const sweetPotatoSeen = discovered.has('スイートポテト');
   const sweetPotatoJoined = typeof storyFlags !== 'undefined' && !!storyFlags.sweetPotatoJoined;
 
-  // スイートポテトはステージ13で markMonsterDiscovered 済みなので、発見数を二重加算しない。
-  dexProgressEl.textContent = `${discovered.size}/${ENEMY_TYPES.length + (allyProfile ? 1 : 0)} はっけん`;
+  const extraAllyCount = (takeoProfile ? 1 : 0) + (sweetProfile ? 1 : 0);
+  dexProgressEl.textContent = `${discovered.size}/${ENEMY_TYPES.length + extraAllyCount} はっけん`;
+
+  let allyCells = '';
+  if (takeoProfile) {
+    const iconUrl = getMonsterTypeIconUrl({ ...takeoProfile, build: buildTakeoNPC }, false);
+    allyCells += `
+      <div class="dex-cell" onclick="openTakeoDexDetail()">
+        <img class="dex-cell-icon" src="${iconUrl}" alt="タケオ">
+        <div class="dex-cell-num">No.TK</div>
+        <div class="dex-cell-name">タケオ</div>
+      </div>`;
+  }
+  if (sweetProfile) {
+    allyCells += `
+      <div class="dex-cell ${sweetPotatoSeen ? '' : 'dex-unknown'}" ${sweetPotatoSeen ? 'onclick="openSweetPotatoDexDetail()"' : ''}>
+        ${sweetPotatoSeen
+          ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...sweetProfile, build: buildSweetPotatoNPC }, false)}" alt="スイートポテト">`
+          : '<div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>'}
+        <div class="dex-cell-num">No.SP</div>
+        <div class="dex-cell-name">${sweetPotatoJoined ? 'スイートポテト' : '？？？'}</div>
+      </div>`;
+  }
 
   dexGridEl.innerHTML = ENEMY_TYPES.map((type, idx) => {
     const isCaught = caught.has(type.name);
@@ -446,15 +533,32 @@ function renderDexGrid() {
         <div class="dex-cell-num">No.${idx + 1}</div>
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
       </div>`;
-  }).join('') + (allyProfile ? `
-    <div class="dex-cell ${sweetPotatoSeen ? '' : 'dex-unknown'}" ${sweetPotatoSeen ? 'onclick="openSweetPotatoDexDetail()"' : ''}>
-      ${sweetPotatoSeen
-        ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...allyProfile, build: buildSweetPotatoNPC }, false)}" alt="スイートポテト">`
-        : '<div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>'}
-      <div class="dex-cell-num">No.SP</div>
-      <div class="dex-cell-name">${sweetPotatoJoined ? 'スイートポテト' : '？？？'}</div>
-    </div>` : '');
+  }).join('') + allyCells;
 }
+
+window.openTakeoDexDetail = function() {
+  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
+  if (!profile) return;
+  dexBoxEl.style.display = 'none';
+  dexDetailBoxEl.style.display = 'block';
+  const elemColor = ELEMENT_COLORS[profile.element] || '#888';
+  const elemName = ELEMENT_NAMES[profile.element] || '';
+  const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildTakeoNPC }, false);
+  dexDetailContentEl.innerHTML = `
+    <div style="font-size:11px; opacity:0.6; font-weight:800;">No.TK</div>
+    <img class="dex-detail-icon" src="${iconUrl}" alt="${profile.name}" style="cursor:pointer;" onclick="openTakeo3DViewer()" title="タップして3Dで見る">
+    <div class="dex-detail-name">${profile.name}</div>
+    <div style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:4px;">
+      <span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
+      <button class="dex-3d-btn" onclick="openTakeo3DViewer()">3Dでみる</button>
+    </div>
+    <div class="dex-detail-body">
+      <div class="dex-detail-catch-tip">${profile.roleName}：${profile.title}</div>
+      ${profile.description.replace(/\n/g, '<br>')}
+      <div style="margin-top:10px; font-weight:800; color:var(--plum);">専用技：${profile.skillName}</div>
+      <div>${profile.skillDesc}</div>
+    </div>`;
+};
 
 window.openSweetPotatoDexDetail = function() {
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
@@ -466,9 +570,12 @@ window.openSweetPotatoDexDetail = function() {
   const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildSweetPotatoNPC }, false);
   dexDetailContentEl.innerHTML = `
     <div style="font-size:11px; opacity:0.6; font-weight:800;">No.SP</div>
-    <img class="dex-detail-icon" src="${iconUrl}" alt="${profile.name}">
+    <img class="dex-detail-icon" src="${iconUrl}" alt="${profile.name}" style="cursor:pointer;" onclick="openSweetPotato3DViewer()" title="タップして3Dで見る">
     <div class="dex-detail-name">${profile.name}</div>
-    <span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
+    <div style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:4px;">
+      <span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
+      <button class="dex-3d-btn" onclick="openSweetPotato3DViewer()">3Dでみる</button>
+    </div>
     <div class="dex-detail-body">
       <div class="dex-detail-catch-tip">${profile.roleName}：${profile.title}</div>
       ${profile.description.replace(/\n/g, '<br>')}
@@ -500,7 +607,6 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
   const iconUrl = isCaught ? getMonsterTypeIconUrl(type, useEvolved) : getMonsterTypeIconUrl(type, false);
   const elemColor = (type.element ? ELEMENT_COLORS[type.element as ElementKey] : null) || '#888';
   const elemName  = (type.element ? ELEMENT_NAMES[type.element as ElementKey] : null) || '';
-  // 2026/08/17追加(仕様会議⑤): 推奨Lv。出現ステージが特定できない場合(進化後の姿など)は非表示
   const recommendedLv = (typeof getRecommendedLevelForMonster === 'function') ? getRecommendedLevelForMonster(idx) : null;
 
   let bodyHtml;
@@ -527,12 +633,19 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
       <div class="dex-detail-tab ${useEvolved ? 'active' : ''}" onclick="openDexDetail(${idx}, true)">進化後</div>
     </div>` : '';
 
+  const btn3DHtml = isCaught 
+    ? `<button class="dex-3d-btn" onclick="openMonster3DViewer(${idx}, ${useEvolved})">3Dでみる</button>`
+    : '';
+
   dexDetailContentEl.innerHTML = `
     <div style="font-size:11px; opacity:0.6; font-weight:800;">No.${idx + 1}</div>
-    <img class="dex-detail-icon" src="${iconUrl}" alt="${displayName}">
+    <img class="dex-detail-icon" src="${iconUrl}" alt="${displayName}" ${isCaught ? `style="cursor:pointer;" onclick="openMonster3DViewer(${idx}, ${useEvolved})" title="タップして3Dで見る"` : ''}>
     <div class="dex-detail-name">${displayName}</div>
-    ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}
-    ${recommendedLv != null ? `<span style="background:#fff; color:var(--ink); font-size:10px; padding:2px 8px; margin-left:4px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">推奨Lv ${recommendedLv}</span>` : ''}
+    <div style="display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">
+      ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}
+      ${recommendedLv != null ? `<span style="background:#fff; color:var(--ink); font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">推奨Lv ${recommendedLv}</span>` : ''}
+      ${btn3DHtml}
+    </div>
     ${tabsHtml}
     <div class="dex-detail-body">${bodyHtml}</div>
   `;
@@ -601,30 +714,56 @@ function updateInventoryUI() {
   if (!list) return;
   // 2026/08/11 修正: どうぐやで買える消費アイテム(きずぐすり/ふっかつのくすり/もういっかい)が
   // セーブデータには持っているのに、この「もちもの」一覧には表示されていなかったため追加。
-  const rows = [
-    { label: '食事（1時間）', value: (() => {
-        if (typeof checkDailyEatReset === 'function') checkDailyEatReset();
-        const cnt = (typeof dailyEatCount === 'number') ? dailyEatCount : 0;
-        const limit = (typeof DAILY_EAT_LIMIT === 'number') ? DAILY_EAT_LIMIT : 3;
-        return `${Math.max(0, limit - cnt)}/${limit}`;
-      })() },
-    { label: 'コイン', value: (typeof coins === 'number') ? coins : 0 },
-    { label: 'ダイヤ', value: (typeof diamonds === 'number') ? diamonds : 0 },
-    { label: '証', value: (typeof stageProofs === 'number') ? stageProofs : 0 },
-    { label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] },
-    { label: 'えさ', value: (typeof baitCount === 'number') ? baitCount : 0 },
-    { label: '食べられる魚', value: `<span id="fish-food-count-inventory">${(typeof fishFoodCount === 'number') ? fishFoodCount : 0}</span>ひき <button class="btn" style="font-size:9px; padding:3px 7px; margin-left:5px; background:var(--green);" onclick="requestEatFish()">食べる</button>` },
-    { label: '釣った累計', value: `<span id="fish-catch-total">${(typeof fishCount === 'number') ? fishCount : 0}</span>ひき` },
-    { label: 'きずぐすり', value: (typeof consumables !== 'undefined') ? consumables.potion : 0 },
-    { label: 'MPのくすり', value: (typeof consumables !== 'undefined') ? consumables.mpPotion : 0 },
-    { label: 'ふっかつのくすり', value: (typeof consumables !== 'undefined') ? consumables.revive : 0 },
-    { label: 'もういっかい！', value: (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0 },
+  // 2026/09 修正(視認性向上): 13行がすべて同じ見た目でずらっと並んでいて、通貨・釣り道具・
+  // 消費アイテムのどれがどれだか一覧性が低かったため、種類ごとに見出しで区切り、各行に
+  // 種類のわかるアイコンバッジを付けた。個数0のどうぐは行全体を薄くして「持っていない」が
+  // 一目でわかるようにする(食事・つりざお・食べられる魚・累計は0でも通常表示のままにする)。
+  const eatRemaining = (() => {
+    if (typeof checkDailyEatReset === 'function') checkDailyEatReset();
+    const cnt = (typeof dailyEatCount === 'number') ? dailyEatCount : 0;
+    const limit = (typeof DAILY_EAT_LIMIT === 'number') ? DAILY_EAT_LIMIT : 3;
+    return { left: Math.max(0, limit - cnt), limit };
+  })();
+
+  type InvRow = { icon: string; label: string; value: string; empty?: boolean };
+  const groups: { title: string; rows: InvRow[] }[] = [
+    {
+      title: '通貨・証',
+      rows: [
+        { icon: '<span class="icon-coin"></span>', label: 'コイン', value: String((typeof coins === 'number') ? coins : 0) },
+        { icon: '<span class="icon-diamond"></span>', label: 'ダイヤ', value: String((typeof diamonds === 'number') ? diamonds : 0) },
+        { icon: '<span class="icon-kanji-badge">証</span>', label: '証', value: String((typeof stageProofs === 'number') ? stageProofs : 0) },
+      ],
+    },
+    {
+      title: '食事・つり',
+      rows: [
+        { icon: '<span class="icon-kanji-badge">食</span>', label: '食事（1時間）', value: `${eatRemaining.left}/${eatRemaining.limit}` },
+        { icon: '<span class="icon-kanji-badge">竿</span>', label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] || 'なし' },
+        { icon: '<span class="icon-kanji-badge">餌</span>', label: 'えさ', value: String((typeof baitCount === 'number') ? baitCount : 0), empty: (typeof baitCount === 'number' ? baitCount : 0) <= 0 },
+        { icon: '<span class="icon-fish"></span>', label: '食べられる魚', value: `<span id="fish-food-count-inventory">${(typeof fishFoodCount === 'number') ? fishFoodCount : 0}</span>ひき <button class="btn" style="font-size:9px; padding:3px 7px; margin-left:5px; background:var(--green);" onclick="requestEatFish()">食べる</button>` },
+        { icon: '<span class="icon-fish"></span>', label: '釣った累計', value: `<span id="fish-catch-total">${(typeof fishCount === 'number') ? fishCount : 0}</span>ひき` },
+      ],
+    },
+    {
+      title: 'どうぐ',
+      rows: [
+        { icon: '<span class="icon-kanji-badge">傷</span>', label: 'きずぐすり', value: String((typeof consumables !== 'undefined') ? consumables.potion : 0), empty: !(typeof consumables !== 'undefined' && consumables.potion > 0) },
+        { icon: '<span class="icon-kanji-badge">MP</span>', label: 'MPのくすり', value: String((typeof consumables !== 'undefined') ? consumables.mpPotion : 0), empty: !(typeof consumables !== 'undefined' && consumables.mpPotion > 0) },
+        { icon: '<span class="icon-kanji-badge">復</span>', label: 'ふっかつのくすり', value: String((typeof consumables !== 'undefined') ? consumables.revive : 0), empty: !(typeof consumables !== 'undefined' && consumables.revive > 0) },
+        { icon: '<span class="icon-kanji-badge">再</span>', label: 'もういっかい！', value: String((typeof consumables !== 'undefined') ? consumables.catchInsurance : 0), empty: !(typeof consumables !== 'undefined' && consumables.catchInsurance > 0) },
+      ],
+    },
   ];
-  let html = rows.map(r => `
-    <div class="inventory-row">
-      <div class="inventory-row-label">${r.label}</div>
-      <div class="inventory-row-value">${r.value}</div>
-    </div>
+
+  let html = groups.map(g => `
+    <div class="inventory-section-title">${g.title}</div>
+    ${g.rows.map(r => `
+      <div class="inventory-row${r.empty ? ' empty' : ''}">
+        <div class="inventory-row-label">${r.icon}<span>${r.label}</span></div>
+        <div class="inventory-row-value">${r.value}</div>
+      </div>
+    `).join('')}
   `).join('');
 
   // 2026/09/01 追加: 島のデコレーションは、以前はスロットまで歩いて近づかないと
@@ -705,3 +844,451 @@ if (dexNewRegCloseBtn) {
     if (cb) cb();
   });
 }
+
+/* ---------------------------------------------------------
+   図鑑 3Dモデル鑑賞モード (Dex 3D Viewer) (2026/09/07 追加)
+--------------------------------------------------------- */
+interface Dex3DViewerConfig {
+  name: string;
+  element?: ElementKey | null;
+  buildFn: (opts?: { ally?: boolean }) => any;
+  isAlly?: boolean;
+}
+
+let _viewerScene: any = null;
+let _viewerCamera: any = null;
+let _viewerRenderer: any = null;
+let _viewerModel: any = null;
+let _viewerModelWrapper: any = null;
+let _viewerAnimId: number | null = null;
+let _viewerAutoRotate = true;
+let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
+let _viewerActionStartTime = 0;
+let _viewerBaseRadius = 3.0;
+
+// 球座標 (カメラ制御)
+let _spherical = { radius: 3.0, theta: 0, phi: Math.PI * 0.44 };
+let _targetCenter = new THREE.Vector3(0, 0, 0);
+
+// ドラッグ/タッチ操作
+let _isDragging = false;
+let _prevPointerX = 0;
+let _prevPointerY = 0;
+let _pinchStartDist = 0;
+let _startRadius = 3.0;
+
+const dexViewerModalEl = document.getElementById('dex-viewer-modal')!;
+const dexViewerContainerEl = document.getElementById('dex-viewer-canvas-container')!;
+const dexViewerCanvasWrapEl = document.getElementById('dex-viewer-canvas-wrap')!;
+const dexViewerTitleEl = document.getElementById('dex-viewer-title')!;
+const dexViewerElementBadgeEl = document.getElementById('dex-viewer-element-badge')!;
+const dexViewerCloseBtn = document.getElementById('btn-dex-viewer-close')!;
+const dexViewerAutoRotateBtn = document.getElementById('btn-viewer-auto-rotate')!;
+const dexViewerResetBtn = document.getElementById('btn-viewer-reset')!;
+
+const dexViewerActionBtns: Record<string, HTMLElement | null> = {
+  idle: document.getElementById('btn-viewer-idle'),
+  attack: document.getElementById('btn-viewer-attack'),
+  happy: document.getElementById('btn-viewer-happy'),
+  blink: document.getElementById('btn-viewer-blink'),
+};
+
+function initDex3DViewer() {
+  if (_viewerRenderer) return;
+
+  _viewerScene = new THREE.Scene();
+  
+  const width = dexViewerContainerEl.clientWidth || 360;
+  const height = dexViewerContainerEl.clientHeight || 280;
+
+  _viewerCamera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+  
+  _viewerRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  _viewerRenderer.setSize(width, height);
+  _viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  _viewerRenderer.outputEncoding = THREE.sRGBEncoding;
+  dexViewerContainerEl.appendChild(_viewerRenderer.domElement);
+
+  // ステージライティング
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.75);
+  hemiLight.position.set(0, 20, 0);
+  _viewerScene.add(hemiLight);
+
+  const dirLight1 = new THREE.DirectionalLight(0xfff5e6, 0.9);
+  dirLight1.position.set(5, 10, 7);
+  _viewerScene.add(dirLight1);
+
+  const dirLight2 = new THREE.DirectionalLight(0x88c0d0, 0.6);
+  dirLight2.position.set(-5, 6, -6);
+  _viewerScene.add(dirLight2);
+
+  const pointLight = new THREE.PointLight(0xffd43b, 0.6, 10);
+  pointLight.position.set(0, 0.2, 0);
+  _viewerScene.add(pointLight);
+
+  // ステージ台座 (光るサークルプレート)
+  const stageGroup = new THREE.Group();
+  
+  const baseGeo = new THREE.CylinderGeometry(1.6, 1.7, 0.1, 32);
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: 0x1e2030,
+    roughness: 0.4,
+    metalness: 0.6,
+  });
+  const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+  baseMesh.position.y = -0.05;
+  stageGroup.add(baseMesh);
+
+  const ringGeo = new THREE.RingGeometry(1.4, 1.58, 32);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xffd43b,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+  ringMesh.position.y = 0.01;
+  stageGroup.add(ringMesh);
+
+  const innerRingGeo = new THREE.RingGeometry(0.8, 0.85, 32);
+  innerRingGeo.rotateX(-Math.PI / 2);
+  const innerRingMat = new THREE.MeshBasicMaterial({
+    color: 0x63e6be,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.6,
+  });
+  const innerRingMesh = new THREE.Mesh(innerRingGeo, innerRingMat);
+  innerRingMesh.position.y = 0.01;
+  stageGroup.add(innerRingMesh);
+
+  _viewerScene.add(stageGroup);
+
+  // マウス/タッチ操作イベント登録
+  setupViewerControls();
+}
+
+function setupViewerControls() {
+  if (!dexViewerCanvasWrapEl) return;
+
+  dexViewerCanvasWrapEl.addEventListener('pointerdown', (e: PointerEvent) => {
+    _isDragging = true;
+    _prevPointerX = e.clientX;
+    _prevPointerY = e.clientY;
+    dexViewerCanvasWrapEl.setPointerCapture(e.pointerId);
+  });
+
+  dexViewerCanvasWrapEl.addEventListener('pointermove', (e: PointerEvent) => {
+    if (!_isDragging) return;
+    const deltaX = e.clientX - _prevPointerX;
+    const deltaY = e.clientY - _prevPointerY;
+    _prevPointerX = e.clientX;
+    _prevPointerY = e.clientY;
+
+    _spherical.theta -= deltaX * 0.01;
+    _spherical.phi = Math.max(0.1, Math.min(Math.PI * 0.48, _spherical.phi - deltaY * 0.01));
+  });
+
+  const endDrag = (e: PointerEvent) => {
+    if (_isDragging) {
+      _isDragging = false;
+      try { dexViewerCanvasWrapEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+  };
+  dexViewerCanvasWrapEl.addEventListener('pointerup', endDrag);
+  dexViewerCanvasWrapEl.addEventListener('pointercancel', endDrag);
+
+  // マウスホイールズーム
+  dexViewerCanvasWrapEl.addEventListener('wheel', (e: WheelEvent) => {
+    e.preventDefault();
+    const zoomFactor = e.deltaY > 0 ? 1.08 : 0.92;
+    _spherical.radius = Math.max(_viewerBaseRadius * 0.4, Math.min(_viewerBaseRadius * 2.5, _spherical.radius * zoomFactor));
+  }, { passive: false });
+
+  // タッチピンチズーム
+  dexViewerCanvasWrapEl.addEventListener('touchstart', (e: TouchEvent) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      _pinchStartDist = Math.hypot(dx, dy);
+      _startRadius = _spherical.radius;
+    }
+  });
+
+  dexViewerCanvasWrapEl.addEventListener('touchmove', (e: TouchEvent) => {
+    if (e.touches.length === 2 && _pinchStartDist > 0) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const scale = _pinchStartDist / Math.max(dist, 1);
+      _spherical.radius = Math.max(_viewerBaseRadius * 0.4, Math.min(_viewerBaseRadius * 2.5, _startRadius * scale));
+    }
+  }, { passive: false });
+}
+
+function updateViewerCamera() {
+  if (!_viewerCamera) return;
+
+  const sinPhi = Math.sin(_spherical.phi);
+  const cosPhi = Math.cos(_spherical.phi);
+  const sinTheta = Math.sin(_spherical.theta);
+  const cosTheta = Math.cos(_spherical.theta);
+
+  const x = _targetCenter.x + _spherical.radius * sinPhi * sinTheta;
+  const y = _targetCenter.y + _spherical.radius * cosPhi;
+  const z = _targetCenter.z + _spherical.radius * sinPhi * cosTheta;
+
+  _viewerCamera.position.set(x, y, z);
+  _viewerCamera.lookAt(_targetCenter.x, _targetCenter.y, _targetCenter.z);
+}
+
+function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
+  _viewerAction = action;
+  _viewerActionStartTime = performance.now() * 0.001;
+
+  Object.entries(dexViewerActionBtns).forEach(([k, btn]) => {
+    if (btn) btn.classList.toggle('active', k === action);
+  });
+
+  if (action === 'attack') {
+    if (typeof SFX !== 'undefined' && typeof SFX.attack === 'function') SFX.attack();
+  } else if (action === 'happy') {
+    if (typeof SFX !== 'undefined') {
+      if (typeof (SFX as any).sweetHappy === 'function') (SFX as any).sweetHappy();
+      else if (typeof SFX.skillReady === 'function') SFX.skillReady();
+    }
+    spawnViewerHeartEffect();
+  } else if (action === 'blink') {
+    if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
+  }
+}
+
+function spawnViewerHeartEffect() {
+  const layer = document.getElementById('dex-viewer-effect-layer');
+  if (!layer) return;
+  const heart = document.createElement('div');
+  heart.textContent = '★';
+  heart.style.position = 'absolute';
+  heart.style.left = `${40 + Math.random() * 20}%`;
+  heart.style.top = '60%';
+  heart.style.fontSize = '24px';
+  heart.style.color = 'var(--gold, #d4a017)';
+  heart.style.textShadow = '1px 1px 0 var(--ink)';
+  heart.style.pointerEvents = 'none';
+  heart.style.transition = 'transform 0.8s ease-out, opacity 0.8s ease-out';
+  heart.style.opacity = '1';
+  heart.style.transform = 'translateY(0) scale(0.6)';
+  layer.appendChild(heart);
+
+  requestAnimationFrame(() => {
+    heart.style.opacity = '0';
+    heart.style.transform = 'translateY(-60px) scale(1.4)';
+  });
+
+  setTimeout(() => { heart.remove(); }, 800);
+}
+
+function openDex3DViewer(config: Dex3DViewerConfig) {
+  initDex3DViewer();
+
+  // モーダルタイトル & 属性バッジ設定
+  dexViewerTitleEl.textContent = `${config.name}`;
+  if (config.element && ELEMENT_COLORS[config.element]) {
+    const elemColor = ELEMENT_COLORS[config.element];
+    const elemName = ELEMENT_NAMES[config.element] || '';
+    dexViewerElementBadgeEl.innerHTML = `<span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>`;
+  } else {
+    dexViewerElementBadgeEl.innerHTML = '';
+  }
+
+  // 以前のモデルをクリーンアップ
+  if (_viewerModelWrapper && _viewerScene) {
+    _viewerScene.remove(_viewerModelWrapper);
+    _viewerModelWrapper.traverse((o: any) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
+      }
+    });
+    _viewerModelWrapper = null;
+    _viewerModel = null;
+  }
+
+  // モデル構築
+  _viewerModel = config.buildFn({ ally: true });
+  _viewerModelWrapper = new THREE.Group();
+  _viewerModelWrapper.add(_viewerModel);
+
+  // バウンディングボックス測定＆中央配置
+  const box = new THREE.Box3().setFromObject(_viewerModel);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const maxDim = Math.max(size.x, size.y, size.z, 0.6);
+
+  // 接地補正: 最下部が y = 0 になるようオフセット
+  _viewerModel.position.set(-center.x, -box.min.y, -center.z);
+  _targetCenter.set(0, size.y * 0.48, 0);
+
+  _viewerBaseRadius = maxDim * 2.2;
+  _spherical.radius = _viewerBaseRadius;
+  _spherical.theta = 0;
+  _spherical.phi = Math.PI * 0.44;
+
+  _viewerScene.add(_viewerModelWrapper);
+
+  // 表示
+  dexViewerModalEl.style.display = 'flex';
+  
+  // レンダラーのリサイズ
+  const width = dexViewerContainerEl.clientWidth || 360;
+  const height = dexViewerContainerEl.clientHeight || 280;
+  _viewerCamera.aspect = width / height;
+  _viewerCamera.updateProjectionMatrix();
+  _viewerRenderer.setSize(width, height);
+
+  setViewerAction('idle');
+
+  // アニメーションループ開始
+  if (_viewerAnimId) cancelAnimationFrame(_viewerAnimId);
+  const animate = () => {
+    _viewerAnimId = requestAnimationFrame(animate);
+    const now = performance.now() * 0.001;
+
+    // 自動回転
+    if (_viewerAutoRotate && !_isDragging) {
+      _spherical.theta += 0.006;
+    }
+
+    // モーション処理
+    if (_viewerModelWrapper) {
+      const elapsed = now - _viewerActionStartTime;
+
+      if (_viewerAction === 'idle') {
+        // 自然な呼吸バウンス
+        const breath = Math.sin(now * 3.5);
+        _viewerModelWrapper.scale.set(1 + breath * 0.015, 1 + breath * 0.02, 1 + breath * 0.015);
+        _viewerModelWrapper.position.set(0, 0, 0);
+        _viewerModelWrapper.rotation.set(0, 0, 0);
+
+        // 表情 (あれば戻す)
+        if (_viewerModel.openEyesGroup && _viewerModel.blinkEyesGroup) {
+          const isBlink = Math.sin(now * 2) > 0.94;
+          _viewerModel.openEyesGroup.visible = !isBlink;
+          _viewerModel.blinkEyesGroup.visible = isBlink;
+        }
+      } else if (_viewerAction === 'attack') {
+        // 前方突進 ＆ アタック
+        if (elapsed < 0.6) {
+          const progress = elapsed / 0.6;
+          const attackT = Math.sin(progress * Math.PI);
+          _viewerModelWrapper.position.z = -attackT * 0.6;
+          _viewerModelWrapper.position.y = attackT * 0.2;
+          _viewerModelWrapper.rotation.y = attackT * 0.3;
+          _viewerModelWrapper.scale.set(1 + attackT * 0.1, 1 - attackT * 0.05, 1 + attackT * 0.1);
+        } else {
+          setViewerAction('idle');
+        }
+      } else if (_viewerAction === 'happy') {
+        // 2回ぴょんぴょんジャンプ＆回転
+        if (elapsed < 0.9) {
+          const jumpT = Math.abs(Math.sin(elapsed * Math.PI * 2.2));
+          _viewerModelWrapper.position.y = jumpT * 0.45;
+          _viewerModelWrapper.rotation.y = elapsed * Math.PI * 2.2;
+          _viewerModelWrapper.scale.set(1 - jumpT * 0.08, 1 + jumpT * 0.15, 1 - jumpT * 0.08);
+          if (_viewerModel.openEyesGroup && _viewerModel.blinkEyesGroup) {
+            _viewerModel.openEyesGroup.visible = false;
+            _viewerModel.blinkEyesGroup.visible = true;
+          }
+        } else {
+          setViewerAction('idle');
+        }
+      } else if (_viewerAction === 'blink') {
+        // まばたき・首かしげ
+        if (elapsed < 0.7) {
+          if (_viewerModel.openEyesGroup && _viewerModel.blinkEyesGroup) {
+            _viewerModel.openEyesGroup.visible = false;
+            _viewerModel.blinkEyesGroup.visible = true;
+          }
+          if (_viewerModel.headGroup) {
+            _viewerModel.headGroup.rotation.z = Math.sin(elapsed * Math.PI * 2) * 0.2;
+          }
+        } else {
+          if (_viewerModel.headGroup) _viewerModel.headGroup.rotation.z = 0;
+          setViewerAction('idle');
+        }
+      }
+    }
+
+    updateViewerCamera();
+    _viewerRenderer.render(_viewerScene, _viewerCamera);
+  };
+  animate();
+}
+
+function closeDex3DViewer() {
+  if (_viewerAnimId) {
+    cancelAnimationFrame(_viewerAnimId);
+    _viewerAnimId = null;
+  }
+  dexViewerModalEl.style.display = 'none';
+}
+
+// 外部連携用グローバル関数
+window.openMonster3DViewer = function(idx: number, isEvolved: boolean) {
+  const type = ENEMY_TYPES[idx];
+  if (!type) return;
+  const name = isEvolved && type.evolvedName ? type.evolvedName : type.name;
+  const buildFn = (isEvolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
+  openDex3DViewer({
+    name,
+    element: type.element as ElementKey,
+    buildFn,
+  });
+};
+
+window.openTakeo3DViewer = function() {
+  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
+  openDex3DViewer({
+    name: profile ? profile.name : 'タケオ',
+    element: profile?.element || 'water',
+    buildFn: buildTakeoNPC,
+    isAlly: true,
+  });
+};
+
+window.openSweetPotato3DViewer = function() {
+  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
+  openDex3DViewer({
+    name: profile ? profile.name : 'スイートポテト',
+    element: profile?.element || 'wood',
+    buildFn: buildSweetPotatoNPC,
+    isAlly: true,
+  });
+};
+
+// ビューアコントロールボタンのイベントリスナー
+if (dexViewerCloseBtn) dexViewerCloseBtn.addEventListener('click', closeDex3DViewer);
+
+if (dexViewerAutoRotateBtn) {
+  dexViewerAutoRotateBtn.addEventListener('click', () => {
+    _viewerAutoRotate = !_viewerAutoRotate;
+    dexViewerAutoRotateBtn.textContent = `自動回転: ${_viewerAutoRotate ? 'ON' : 'OFF'}`;
+  });
+}
+
+if (dexViewerResetBtn) {
+  dexViewerResetBtn.addEventListener('click', () => {
+    _spherical.radius = _viewerBaseRadius;
+    _spherical.theta = 0;
+    _spherical.phi = Math.PI * 0.44;
+    setViewerAction('idle');
+  });
+}
+
+if (dexViewerActionBtns.idle) dexViewerActionBtns.idle.addEventListener('click', () => setViewerAction('idle'));
+if (dexViewerActionBtns.attack) dexViewerActionBtns.attack.addEventListener('click', () => setViewerAction('attack'));
+if (dexViewerActionBtns.happy) dexViewerActionBtns.happy.addEventListener('click', () => setViewerAction('happy'));
+if (dexViewerActionBtns.blink) dexViewerActionBtns.blink.addEventListener('click', () => setViewerAction('blink'));
+

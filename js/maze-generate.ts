@@ -57,9 +57,31 @@ function scatterMazeDecorations(grid: MazeCell[][], cols: number, rows: number, 
 }
 
 /* ---------------------------------------------------------
-   迷路生成 (再帰バックトラッカー)
+   部屋(ルーム)データ構造 (2026/09 Phase 1追加: ダンジョン探索刷新)
+   迷路の中に開けた大広間・部屋を配置し、一本道迷路の単調さを解消する。
 --------------------------------------------------------- */
-function generateMaze(cols: number, rows: number): MazeCell[][] {
+interface MazeRoom {
+  r: number;
+  c: number;
+  w: number;
+  h: number;
+  centerR: number;
+  centerC: number;
+}
+
+let currentMazeRooms: MazeRoom[] = [];
+if (typeof window !== 'undefined') window.currentMazeRooms = currentMazeRooms;
+
+interface MazeGenerateOptions {
+  roomCount?: number;
+  minRoomSize?: number;
+  maxRoomSize?: number;
+}
+
+/* ---------------------------------------------------------
+   迷路生成 (ルーム＆コリドー + 再帰バックトラッカー)
+--------------------------------------------------------- */
+function generateMaze(cols: number, rows: number, opts: MazeGenerateOptions = {}): MazeCell[][] {
   const grid: MazeCell[][] = [];
   for (let r = 0; r < rows; r++) {
     const row: MazeCell[] = [];
@@ -76,11 +98,148 @@ function generateMaze(cols: number, rows: number): MazeCell[][] {
     { name: 'W', dr:  0, dc: -1, opp: 'E' },
   ];
 
+  function ensureMazeConnectivity(): void {
+    const reachable: boolean[][] = Array.from({ length: rows }, () => Array(cols).fill(false));
+    const queue = [{ r: 0, c: 0 }];
+    reachable[0]![0] = true;
+
+    while (queue.length) {
+      const cur = queue.shift()!;
+      const cell = grid[cur.r]![cur.c]!;
+      for (const d of dirs) {
+        if (!cell.walls[d.name]) {
+          const nr = cur.r + d.dr, nc = cur.c + d.dc;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !reachable[nr]![nc]) {
+            reachable[nr]![nc] = true;
+            queue.push({ r: nr, c: nc });
+          }
+        }
+      }
+    }
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!reachable[r]![c]) {
+          for (const d of dirs) {
+            const nr = r + d.dr, nc = c + d.dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && reachable[nr]![nc]) {
+              grid[r]![c]!.walls[d.name] = false;
+              grid[nr]![nc]!.walls[d.opp] = false;
+              queue.push({ r, c });
+              reachable[r]![c] = true;
+              while (queue.length) {
+                const qcur = queue.shift()!;
+                const qcell = grid[qcur.r]![qcur.c]!;
+                for (const qd of dirs) {
+                  if (!qcell.walls[qd.name]) {
+                    const qnr = qcur.r + qd.dr, qnc = qcur.c + qd.dc;
+                    if (qnr >= 0 && qnr < rows && qnc >= 0 && qnc < cols && !reachable[qnr]![qnc]) {
+                      reachable[qnr]![qnc] = true;
+                      queue.push({ r: qnr, c: qnc });
+                    }
+                  }
+                }
+              }
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 1. ルーム(大広間)の生成 (7x7以上のダンジョンで有効)
+  const rooms: MazeRoom[] = [];
+  const targetRoomCount = (typeof opts.roomCount === 'number')
+    ? opts.roomCount
+    : (cols >= 7 && rows >= 7 ? (cols >= 11 ? 3 : 2) : 0);
+
+  const minRoomSize = opts.minRoomSize ?? 2;
+  const maxRoomSize = opts.maxRoomSize ?? (cols >= 9 ? 3 : 2);
+
+  const maxAttempts = 30;
+  let attempts = 0;
+
+  while (rooms.length < targetRoomCount && attempts < maxAttempts) {
+    attempts++;
+    const rw = Math.floor(Math.random() * (maxRoomSize - minRoomSize + 1)) + minRoomSize;
+    const rh = Math.floor(Math.random() * (maxRoomSize - minRoomSize + 1)) + minRoomSize;
+
+    // (0,0) 付近のスタート地点を避けて配置
+    const rx = Math.floor(Math.random() * (cols - rw - 1)) + 1;
+    const ry = Math.floor(Math.random() * (rows - rh - 1)) + 1;
+
+    // 既存の部屋と重ならないかチェック (1セル以上の間隔)
+    const overlaps = rooms.some(rm => {
+      return !(rx + rw < rm.c - 1 || rx > rm.c + rm.w || ry + rh < rm.r - 1 || ry > rm.r + rm.h);
+    });
+
+    if (!overlaps) {
+      const newRoom: MazeRoom = {
+        r: ry,
+        c: rx,
+        w: rw,
+        h: rh,
+        centerR: ry + Math.floor(rh / 2),
+        centerC: rx + Math.floor(rw / 2),
+      };
+      rooms.push(newRoom);
+
+      // 部屋の内部セルを初期化（訪問済みにし、内部の壁を撤去）
+      for (let r = ry; r < ry + rh; r++) {
+        for (let c = rx; c < rx + rw; c++) {
+          grid[r]![c]!.visited = true;
+          if (r > ry) grid[r]![c]!.walls.N = false;
+          if (r < ry + rh - 1) grid[r]![c]!.walls.S = false;
+          if (c > rx) grid[r]![c]!.walls.W = false;
+          if (c < rx + rw - 1) grid[r]![c]!.walls.E = false;
+        }
+      }
+    }
+  }
+
+  currentMazeRooms = rooms;
+  if (typeof window !== 'undefined') window.currentMazeRooms = rooms;
+
+  // 2. 各部屋の外周壁に1〜2箇所の出入口(ドア)を開ける
+  const doorCandidates: { fromR: number; fromC: number; toR: number; toC: number; dir: MazeDirectionName; opp: MazeDirectionName }[] = [];
+  rooms.forEach(rm => {
+    const doors: typeof doorCandidates = [];
+    for (let r = rm.r; r < rm.r + rm.h; r++) {
+      for (let c = rm.c; c < rm.c + rm.w; c++) {
+        for (const d of dirs) {
+          const nr = r + d.dr, nc = c + d.dc;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !grid[nr]![nc]!.visited) {
+            doors.push({ fromR: r, fromC: c, toR: nr, toC: nc, dir: d.name, opp: d.opp });
+          }
+        }
+      }
+    }
+    if (doors.length > 0) {
+      const doorCount = Math.min(doors.length, Math.random() < 0.5 ? 2 : 1);
+      for (let i = 0; i < doorCount; i++) {
+        const idx = Math.floor(Math.random() * doors.length);
+        const chosen = doors.splice(idx, 1)[0]!;
+        grid[chosen.fromR]![chosen.fromC]!.walls[chosen.dir] = false;
+        grid[chosen.toR]![chosen.toC]!.walls[chosen.opp] = false;
+        doorCandidates.push(chosen);
+      }
+    }
+  });
+
+  // 3. 通路の迷路生成 (再帰バックトラッカー)
   const stack: { r: number; c: number }[] = [{ r: 0, c: 0 }];
   grid[0]![0]!.visited = true;
 
+  doorCandidates.forEach(d => {
+    if (!grid[d.toR]![d.toC]!.visited) {
+      grid[d.toR]![d.toC]!.visited = true;
+      stack.push({ r: d.toR, c: d.toC });
+    }
+  });
+
   while (stack.length) {
-    const cur       = stack[stack.length - 1]!;
+    const cur = stack[stack.length - 1]!;
     const neighbors: { r: number; c: number; dir: (typeof dirs)[number] }[] = [];
     for (const d of dirs) {
       const nr = cur.r + d.dr, nc = cur.c + d.dc;
@@ -96,8 +255,34 @@ function generateMaze(cols: number, rows: number): MazeCell[][] {
       stack.push({ r: next.r, c: next.c });
     } else {
       stack.pop();
+      if (stack.length === 0) {
+        for (let r = 0; r < rows; r++) {
+          let found = false;
+          for (let c = 0; c < cols; c++) {
+            if (!grid[r]![c]!.visited) {
+              for (const d of dirs) {
+                const nr = r + d.dr, nc = c + d.dc;
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr]![nc]!.visited) {
+                  grid[r]![c]!.walls[d.name] = false;
+                  grid[nr]![nc]!.walls[d.opp] = false;
+                  grid[r]![c]!.visited = true;
+                  stack.push({ r, c });
+                  found = true;
+                  break;
+                }
+              }
+            }
+            if (found) break;
+          }
+          if (found) break;
+        }
+      }
     }
   }
+
+  // 4. 完全連結性の保証
+  ensureMazeConnectivity();
+
   return grid;
 }
 

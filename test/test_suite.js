@@ -496,6 +496,72 @@ test('静的検査: vendorのThree.js(r128)に存在しないジオメトリAPI�
 });
 
 // ---------------------------------------------------------
+// 9. ダンジョン探索刷新 (Phase 1: ルーム生成・連結性) テスト
+// ---------------------------------------------------------
+console.log('\n--- 9. Dungeon Exploration & Room Generation Tests ---');
+
+const mazeRuntime = loadActualFunction('js/maze-generate.ts', 'generateMaze', {
+  currentMazeRooms: [],
+  window: { currentMazeRooms: [] },
+});
+const testGenerateMaze = mazeRuntime.invoke;
+
+test('generateMaze: 9x9迷路で部屋(ルーム)が生成され、全セルが連結している', () => {
+  const cols = 9;
+  const rows = 9;
+  const grid = testGenerateMaze(cols, rows, { roomCount: 2 });
+  const rooms = mazeRuntime.context.currentMazeRooms || [];
+
+  assert.ok(rooms.length >= 1, `部屋が少なくとも1つ生成されていること (実際: ${rooms.length})`);
+
+  // BFSでスタート (0, 0) から全セルに到達可能か検証
+  const dirs = [
+    { name: 'N', dr: -1, dc:  0 },
+    { name: 'S', dr:  1, dc:  0 },
+    { name: 'E', dr:  0, dc:  1 },
+    { name: 'W', dr:  0, dc: -1 },
+  ];
+  const reachable = Array.from({ length: rows }, () => Array(cols).fill(false));
+  const queue = [{ r: 0, c: 0 }];
+  reachable[0][0] = true;
+  let visitedCount = 0;
+
+  while (queue.length) {
+    const cur = queue.shift();
+    visitedCount++;
+    const cell = grid[cur.r][cur.c];
+    for (const d of dirs) {
+      if (!cell.walls[d.name]) {
+        const nr = cur.r + d.dr, nc = cur.c + d.dc;
+        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !reachable[nr][nc]) {
+          reachable[nr][nc] = true;
+          queue.push({ r: nr, c: nc });
+        }
+      }
+    }
+  }
+
+  assert.strictEqual(visitedCount, cols * rows, `全セル (${cols * rows}) に到達可能であること (実際: ${visitedCount})`);
+});
+
+test('generateMaze: 部屋内部の壁が撤去され、開けた空間になっている', () => {
+  const cols = 9;
+  const rows = 9;
+  const grid = testGenerateMaze(cols, rows, { roomCount: 2 });
+  const rooms = mazeRuntime.context.currentMazeRooms || [];
+
+  assert.ok(rooms.length >= 1);
+  const room = rooms[0];
+  if (room.w >= 2 && room.h >= 2) {
+    // 部屋内の隣接セル同士の間の壁が開いているか
+    const cell00 = grid[room.r][room.c];
+    const cell01 = grid[room.r][room.c + 1];
+    assert.strictEqual(cell00.walls.E, false, '部屋内部のE壁が開いていること');
+    assert.strictEqual(cell01.walls.W, false, '部屋内部のW壁が開いていること');
+  }
+});
+
+// ---------------------------------------------------------
 // テスト結果集計
 // ---------------------------------------------------------
 console.log('\n=====================================');
@@ -505,3 +571,4 @@ console.log('=====================================\n');
 if (failedTests > 0) {
   process.exit(1);
 }
+

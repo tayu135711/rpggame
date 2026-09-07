@@ -5,13 +5,20 @@
    方針:
    - 自分のドメインのファイル(HTML/CSS/JS/アイコン)は「インストール時に
      まとめてキャッシュ」しておき、次回以降はオフラインでも起動できるようにする。
+/* =========================================================
+   sw.js — Service Worker (PWA用オフラインキャッシュ)
+   2026/07/26 追加
+
+   方針:
+   - 自分のドメインのファイル(HTML/CSS/JS/アイコン)は「インストール時に
+     まとめてキャッシュ」しておき、次回以降はオフラインでも起動できるようにする。
    - three.js本体などの外部CDNは「まず取りに行って、失敗したらキャッシュを使う」
      (network-first)方式にして、更新があれば追従できるようにしている。
    - CACHE_NAMEの末尾のバージョン番号を上げると、古いキャッシュが破棄されて
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v20'; // 2026/09/07: とくぎカットイン・会心の一撃演出・ボス撃破スローモーションを追加。
+const CACHE_VERSION = 'v21'; // 2026/09/07: HTMLのNetwork-First化・PWAアセット整合性修正。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
@@ -85,7 +92,7 @@ const PRECACHE_URLS = [
   './icons/icon-192-maskable.png',
   './icons/icon-512-maskable.png',
   './icons/apple-touch-icon.png',
-  './images/backgrounds/BB_entrance001.png', // 2026/08/16 追加: ステージ9戦闘背景イラスト
+  './images/backgrounds/BB_entrance001.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -94,9 +101,6 @@ self.addEventListener('install', (event) => {
       .then((cache) => Promise.allSettled(
         PRECACHE_URLS.map((url) =>
           cache.add(url).catch((err) => {
-            // 1つのURLが404/失敗しても、cache.addAll()と違いSW全体のインストールを巻き込んで
-            // 失敗させない。今回のmain.ts 404バグ(旧ファイル名のまま放置されて新SWが永遠に
-            // インストールされず、古いSWが居座り続けた)の再発防止のための変更。
             console.warn(`[sw.js] precache失敗(無視して続行): ${url}`, err);
           })
         )
@@ -121,13 +125,30 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   // chrome-extension:// など http(s) 以外のスキームはキャッシュ対象外
-  // (拡張機能由来のリクエストがcache.put()に渡ると失敗するため、素通りさせる)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   const isSameOrigin = url.origin === self.location.origin;
 
+  // HTML/ナビゲーションリクエストは Network-First (オンラインなら常に最新のHTMLを取得し、古いハッシュの404を防ぐ)
+  const isHtmlRequest = req.mode === 'navigate' ||
+    req.destination === 'document' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('/index.html');
+
+  if (isHtmlRequest) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+        }
+        return res;
+      }).catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    );
+    return;
+  }
+
   if (isSameOrigin) {
-    // 自ドメイン: キャッシュ優先(オフラインでも即起動できるように)、
-    // 裏で最新版を取りに行ってキャッシュを更新する(stale-while-revalidate)
+    // 自ドメイン静的アセット: キャッシュ優先で返しつつ、最新版をバックグラウンドで取得
     event.respondWith(
       caches.match(req).then((cached) => {
         const networkFetch = fetch(req).then((res) => {
@@ -141,8 +162,7 @@ self.addEventListener('fetch', (event) => {
       })
     );
   } else {
-    // 外部CDN(three.js本体・フォントなど): ネットワーク優先、
-    // 失敗したらキャッシュにフォールバック
+    // 外部CDN(three.js本体・フォントなど): ネットワーク優先、失敗したらキャッシュにフォールバック
     event.respondWith(
       fetch(req).then((res) => {
         if (res && res.ok) {

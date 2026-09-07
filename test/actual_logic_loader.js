@@ -31,7 +31,33 @@ function extractFunction(source, functionName) {
   const start = source.search(new RegExp(`(?:async\\s+)?function\\s+${functionName}\\s*\\(`));
   if (start < 0) throw new Error(`Function not found: ${functionName}`);
 
-  const bodyStart = source.indexOf('{', start);
+  // 引数リストの '(' から ')' を抜けて本体の '{' を見つける
+  const paramStart = source.indexOf('(', start);
+  let paramDepth = 0;
+  let paramEnd = -1;
+  let inQuote = null;
+  let isEscaped = false;
+
+  for (let i = paramStart; i < source.length; i++) {
+    const ch = source[i];
+    if (inQuote) {
+      if (isEscaped) { isEscaped = false; continue; }
+      if (ch === '\\') { isEscaped = true; continue; }
+      if (ch === inQuote) inQuote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { inQuote = ch; continue; }
+    if (ch === '(') paramDepth++;
+    if (ch === ')') {
+      paramDepth--;
+      if (paramDepth === 0) {
+        paramEnd = i;
+        break;
+      }
+    }
+  }
+
+  const bodyStart = source.indexOf('{', paramEnd >= 0 ? paramEnd : start);
   let depth = 0;
   let quote = null;
   let escaped = false;

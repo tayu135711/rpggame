@@ -56,7 +56,10 @@ void bootstrap().catch((error) => {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      // 起動時にService Workerの更新を確認する
+      reg.update().catch(() => {});
+    }).catch(() => {
       // file:// で直接開いた場合などは登録できないが、ゲーム自体は起動する。
     });
   });

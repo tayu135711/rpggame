@@ -495,7 +495,7 @@ function renderDexGrid() {
 
   let allyCells = '';
   if (takeoProfile) {
-    const iconUrl = getMonsterTypeIconUrl({ ...takeoProfile, build: buildTakeoNPC }, false);
+    const iconUrl = getMonsterTypeIconUrl({ ...takeoProfile, build: buildTakeoNPC as any }, false);
     allyCells += `
       <div class="dex-cell" onclick="openTakeoDexDetail()">
         <img class="dex-cell-icon" src="${iconUrl}" alt="タケオ">
@@ -543,7 +543,7 @@ window.openTakeoDexDetail = function() {
   dexDetailBoxEl.style.display = 'block';
   const elemColor = ELEMENT_COLORS[profile.element] || '#888';
   const elemName = ELEMENT_NAMES[profile.element] || '';
-  const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildTakeoNPC }, false);
+  const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildTakeoNPC as any }, false);
   dexDetailContentEl.innerHTML = `
     <div style="font-size:11px; opacity:0.6; font-weight:800;">No.TK</div>
     <img class="dex-detail-icon" src="${iconUrl}" alt="${profile.name}" style="cursor:pointer;" onclick="openTakeo3DViewer()" title="タップして3Dで見る">
@@ -1009,21 +1009,29 @@ function setupViewerControls() {
   // タッチピンチズーム
   dexViewerCanvasWrapEl.addEventListener('touchstart', (e: TouchEvent) => {
     if (e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      _pinchStartDist = Math.hypot(dx, dy);
-      _startRadius = _spherical.radius;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      if (t0 && t1) {
+        const dx = t0.clientX - t1.clientX;
+        const dy = t0.clientY - t1.clientY;
+        _pinchStartDist = Math.hypot(dx, dy);
+        _startRadius = _spherical.radius;
+      }
     }
   });
 
   dexViewerCanvasWrapEl.addEventListener('touchmove', (e: TouchEvent) => {
     if (e.touches.length === 2 && _pinchStartDist > 0) {
-      e.preventDefault();
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      const scale = _pinchStartDist / Math.max(dist, 1);
-      _spherical.radius = Math.max(_viewerBaseRadius * 0.4, Math.min(_viewerBaseRadius * 2.5, _startRadius * scale));
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      if (t0 && t1) {
+        e.preventDefault();
+        const dx = t0.clientX - t1.clientX;
+        const dy = t0.clientY - t1.clientY;
+        const dist = Math.hypot(dx, dy);
+        const scale = _pinchStartDist / Math.max(dist, 1);
+        _spherical.radius = Math.max(_viewerBaseRadius * 0.4, Math.min(_viewerBaseRadius * 2.5, _startRadius * scale));
+      }
     }
   }, { passive: false });
 }
@@ -1242,9 +1250,9 @@ window.openMonster3DViewer = function(idx: number, isEvolved: boolean) {
   const name = isEvolved && type.evolvedName ? type.evolvedName : type.name;
   const buildFn = (isEvolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
   openDex3DViewer({
-    name,
-    element: type.element as ElementKey,
-    buildFn,
+    name: name || '',
+    element: (type.element as ElementKey) || 'nature',
+    buildFn: buildFn as any,
   });
 };
 
@@ -1252,8 +1260,8 @@ window.openTakeo3DViewer = function() {
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
   openDex3DViewer({
     name: profile ? profile.name : 'タケオ',
-    element: profile?.element || 'water',
-    buildFn: buildTakeoNPC,
+    element: profile?.element || 'light',
+    buildFn: buildTakeoNPC as any,
     isAlly: true,
   });
 };
@@ -1262,8 +1270,8 @@ window.openSweetPotato3DViewer = function() {
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
   openDex3DViewer({
     name: profile ? profile.name : 'スイートポテト',
-    element: profile?.element || 'wood',
-    buildFn: buildSweetPotatoNPC,
+    element: profile?.element || 'water',
+    buildFn: buildSweetPotatoNPC as any,
     isAlly: true,
   });
 };

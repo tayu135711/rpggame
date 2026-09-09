@@ -1225,19 +1225,23 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
   if (alive.length === 0) return;
 
   // ボスの全体攻撃必殺技 (2026/08/11 追加)
-  if (e.type.summonAllyIndices && !e.summonUsed && !e.isPhase2 && Math.random() < 0.22) {
+  // 2026/09/09 修正: 「全体攻撃が多すぎる」との指摘を受け、発動率を0.22→0.15に引き下げ
+  if (e.type.summonAllyIndices && !e.summonUsed && !e.isPhase2 && Math.random() < 0.15) {
     await performBossSummonAlly(e);
     return;
   }
   // 2026/09/08 修正: ボスがまだ強すぎるとの報告を受け、全体大ダメージ必殺技の
   // 発動率を0.25→0.18に引き下げ(平均4ターンに1回→平均5.5ターンに1回)
-  if (e.type.bodySlam && Math.random() < 0.18) {
+  // 2026/09/09 修正: 「全体攻撃が多すぎる」との指摘で、さらに0.18→0.12に引き下げ
+  // (平均5.5ターンに1回→平均8.3ターンに1回)
+  if (e.type.bodySlam && Math.random() < 0.12) {
     await performBossUltimate(e);
     return;
   }
   // 2026/09/09 追加: ザコ敵もまれに必殺技(全体大技)を使ってくる。特殊効果(デバフ等)は
   // 付与せず、ボスと同じ全体演出+ダメージのみ(ultimateEffect未設定なので自動的に効果なし)
-  if (!e.type.bodySlam && Math.random() < 0.05) {
+  // 2026/09/09 修正: 全体攻撃頻度の全体調整に合わせて0.05→0.03に引き下げ
+  if (!e.type.bodySlam && Math.random() < 0.03) {
     await performBossUltimate(e);
     return;
   }

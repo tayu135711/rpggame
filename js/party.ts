@@ -102,11 +102,14 @@ interface EvolutionInfo {
 }
 
 /* ---- トレーナー (プレイヤー本体のステータス) ---- */
+// 2026/09/09 修正: 「主人公・なかま側を強くしてやさしめに」との方針を受け、
+// 初期HP40→50(+25%)、初期ATK7→9(+約28%)に引き上げ。ステージ1ボス戦の
+// 事故率をさらに下げる狙い(ボス側の調整と合わせて両面から緩和)。
 const TRAINER: Fighter = {
   name: 'あなた',
   color: 0x2f6fd0,
-  hp: 40, maxHp: 40,
-  atk: 7,
+  hp: 50, maxHp: 50,
+  atk: 9,
   isTrainer: true,
   element: 'light', // 主人公は光属性
   skillProfile: {

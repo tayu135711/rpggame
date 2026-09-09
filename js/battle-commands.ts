@@ -1180,12 +1180,16 @@ async function executeCapture(): Promise<void> {
     const calcLv = (typeof window.calcCaptureLevel === 'function')
       ? window.calcCaptureLevel(rolledRarity, !!e.isBoss, currentStageNo ?? 1) : 1;
     const mpMax = typeof window.SKILL_MP_MAX !== 'undefined' ? window.SKILL_MP_MAX : 30;
+    // 2026/09/09 修正: 「主人公・なかま側を強くしてやさしめに」との方針を受け、
+    // 捕獲時のステータス計算を全体的に強化(HP×1.15、ATKの底上げ)。
+    // 例: captureBaseHp=36の個体は maxHp 36→41、atk 4+3.6=8→5+4=9 くらいの上昇。
+    const capturedMaxHp = Math.round(captureBaseHp * 1.15);
     const captured: Fighter = {
       name:    e.type.name,
       color:   e.type.color,
-      hp:      Math.round(captureBaseHp * 0.8),
-      maxHp:   captureBaseHp,
-      atk:     Math.round(4 + captureBaseHp / 10),
+      hp:      Math.round(capturedMaxHp * 0.8),
+      maxHp:   capturedMaxHp,
+      atk:     Math.round(5 + captureBaseHp / 9),
       typeRef: e.type,
       element: e.type.element,
       level:   calcLv,
@@ -1282,8 +1286,10 @@ async function executeCapture(): Promise<void> {
 /* ---------------------------------------------------------
    アイテム (きずぐすり) — シンプルな回復アイテム。
 --------------------------------------------------------- */
-let consumables = { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2 };
-const POTION_HEAL: number      = 40;
+// 2026/09/09 修正: 「主人公・なかま側を強くしてやさしめに」との方針で、
+// 初期所持数をきずぐすり3→4、ふっかつのくすり1→2に増量
+let consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2 };
+const POTION_HEAL: number      = 50; // 2026/09/09 修正: 「やさしめに」との方針で40→50に増量
 const REVIVE_HEAL_PCT: number  = 0.5;
 
 function renderItemPanel(): void {

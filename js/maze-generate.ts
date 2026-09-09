@@ -1391,10 +1391,16 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const bossHpMultStage1 = typeof window.BOSS_HP_MULT_STAGE1 !== 'undefined' ? window.BOSS_HP_MULT_STAGE1 : 4.5;
   const bossHpMultGeneral = typeof window.BOSS_HP_MULT !== 'undefined' ? window.BOSS_HP_MULT : 8.5;
   const hpMult = (currentStageNo === 1) ? bossHpMultStage1 : bossHpMultGeneral;
+  // 2026/09/09 追加: 「最初のケーキ王からクリアできない」との報告を受け、ATK倍率も
+  // HPと同様にステージ1だけ専用の低い値(BOSS_ATK_MULT_STAGE1)を使うようにした。
+  // Lv1の主人公・捕獲直後のなかまはHPが30〜42ほどしかなく、他ボスと同じ1.6倍だと
+  // 2発で戦闘不能になりかねなかったため。
+  const bossAtkMultStage1 = typeof window.BOSS_ATK_MULT_STAGE1 !== 'undefined' ? window.BOSS_ATK_MULT_STAGE1 : 1.0;
+  const atkMult = (currentStageNo === 1) ? bossAtkMultStage1 : 1.6;
   const bossScale = typeof window.BOSS_SCALE_MULT === 'number' ? window.BOSS_SCALE_MULT : 1.6;
   const bossType = Object.assign({}, baseType, {
     baseHp:      Math.round(baseType.baseHp * hpMult),
-    atk:         Math.round(baseType.atk * 1.6),
+    atk:         Math.round(baseType.atk * atkMult),
     battleScale: bossScale,
   });
   const mesh = baseType.build();

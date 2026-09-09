@@ -1062,8 +1062,11 @@ const BOSS_SCALE_MULT = 1.9;
  * 33%ほど引き下げて10に変更(ピークの28からは約64%減)。必殺技(全体大ダメージ
  * +全体デバフの複合技、平均4ターンに1回発生)と合わさると長期戦がかなり
  * つらくなるため、HP側を削って決着までのターン数を短くする方向で調整。
+ * 2026/09/09 修正: 「そもそもボスのHPが高すぎる」との指摘で、さらに30%引き下げて
+ * 7に変更(ピークの28からは約75%減)。合わせて全体攻撃の発動率も引き下げた
+ * (performEnemyAction参照)ため、HPと全体攻撃頻度の両面で決着までの負荷を減らす。
  */
-const BOSS_HP_MULT = 10;
+const BOSS_HP_MULT = 7;
 
 /**
  * ステージ1のボスだけの専用HP倍率 (2026/08/12 追加)。
@@ -1073,8 +1076,25 @@ const BOSS_HP_MULT = 10;
  * だけ、専用の低めの倍率(半分)を使うようにした。
  * (EXステージの「怒りのホールケーキ王」はステージ10側から挑む扱いになる
  *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
+ * 2026/09/09 修正: BOSS_HP_MULT本体を10→7に下げたのに合わせ、比率(0.75倍)を
+ * 保ったまま7.5→5.25に追随。
+ * 2026/09/09 再修正: 「そもそも最初のケーキ王からクリアできない」という報告で、
+ * ここをさらに5.25→4に引き下げ(baseHp70×4=280)。Lv1の主人公(HP40)・捕獲直後の
+ * なかま(HP30〜42ほど)にとって、決着まで13ターン前後かかる長期戦そのものが
+ * 事故率を上げていたため、まずは戦闘時間を短縮する方向で調整。
  */
-const BOSS_HP_MULT_STAGE1 = 7.5;
+const BOSS_HP_MULT_STAGE1 = 4;
+
+/**
+ * ステージ1のボスだけの専用ATK倍率 (2026/09/09 追加)。
+ * spawnBoss()は従来、HPだけステージ1を特別扱いしATKは他ボスと同じ1.6倍を
+ * 一律で掛けていた。ホールケーキ王の場合baseAtk11×1.6≒18となり、Lv1の
+ * 主人公(HP40)やなかま(HP30〜42ほど)にとっては2発で瀕死〜戦闘不能になる
+ * 威力だった。「最初のケーキ王からクリアできない」という報告を受け、
+ * ステージ1のボスだけATK倍率を1.6→1.0(素の値のまま)に下げ、初めての
+ * ボス戦での事故率を下げる。
+ */
+const BOSS_ATK_MULT_STAGE1 = 1.0;
 
 /**
  * 金の宝箱(ボス撃破報酬)から手に入る、ステージ固有の「ものがたりアイテム」
@@ -1263,6 +1283,7 @@ window.SKILL_MP_MAX = SKILL_MP_MAX;
 window.BGM_PATHS = BGM_PATHS;
 window.BOSS_HP_MULT = BOSS_HP_MULT;
 window.BOSS_HP_MULT_STAGE1 = BOSS_HP_MULT_STAGE1;
+window.BOSS_ATK_MULT_STAGE1 = BOSS_ATK_MULT_STAGE1;
 window.BOSS_PHASE2_CONFIGS = BOSS_PHASE2_CONFIGS;
 window.CAPTURE_LEVEL_BASE_STAGE1 = CAPTURE_LEVEL_BASE_STAGE1;
 window.CAPTURE_LEVEL_PER_STAGE = CAPTURE_LEVEL_PER_STAGE;

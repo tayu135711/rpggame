@@ -915,8 +915,9 @@ function setupBossArena(): void {
       scene.fog.far  = 22;
       scene.background.setHex(0x0e2024);
     }
-    if (hemi) hemi.intensity = 0.3;
-    if (sun) sun.intensity  = 0.12;
+    // 2026/09/08 修正: 全ボスの間の中で最も暗かったため引き上げ(hemi 0.3→0.45, sun 0.12→0.22)
+    if (hemi) hemi.intensity = 0.45;
+    if (sun) sun.intensity  = 0.22;
     wallMat.color.setHex(0x1a2e2a);
     mazeFloorMat.color.setHex(0x143038);
   } else if (currentStageNo === 7) {
@@ -951,8 +952,9 @@ function setupBossArena(): void {
       scene.fog.far  = 24;
       scene.background.setHex(0x140e18);
     }
-    if (hemi) hemi.intensity = 0.45;
-    if (sun) sun.intensity  = 0.25;
+    // 2026/09/08 修正: 他のボスの間と揃える形で少し引き上げ(hemi 0.45→0.55, sun 0.25→0.3)
+    if (hemi) hemi.intensity = 0.55;
+    if (sun) sun.intensity  = 0.3;
     wallMat.color.setHex(0x4a4854);
     mazeFloorMat.color.setHex(0x3a1420);
   } else {
@@ -1423,6 +1425,14 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
 --------------------------------------------------------- */
 function clearStageObjects(): void {
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
+  // 2026/09/09 追加(ダンジョン探索刷新 Phase2): applyStageMazeSize()でステージ別に
+  // window.MAZE_COLS/MAZE_ROWSを書き換えるようになったため、そのステージから離れた後も
+  // 値が残り続け、次に入った(サイズ指定のない)ステージの床・ミニマップ・座標変換が
+  // 前のステージのサイズのまま狂ってしまう問題があった。ステージ切り替えの起点である
+  // ここで毎回既定値(9x9)へ戻し、サイズを変えたいステージだけが直後に
+  // applyStageMazeSize()で上書きする、という一方向の流れに統一する。
+  window.MAZE_COLS = MAZE_COLS;
+  window.MAZE_ROWS = MAZE_ROWS;
   const scene = window.scene;
 
   mazeWallMeshes.forEach(m => { if (scene) scene.remove(m); disposeStageGeometry(m); });
@@ -1434,6 +1444,8 @@ function clearStageObjects(): void {
   stageDecorations = [];
   torches.forEach(t => { if (scene) scene.remove(t); disposeStageGeometry(t); });
   torches = [];
+  mazeWarpZones.forEach(z => { if (z.mesh) { if (scene) scene.remove(z.mesh); disposeStageGeometry(z.mesh); } });
+  mazeWarpZones = [];
   chests.forEach(c => { if (c.mesh) { if (scene) scene.remove(c.mesh); disposeStageGeometry(c.mesh); } });
   chests = [];
   healSpots.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
@@ -1596,8 +1608,10 @@ function setDungeonAtmosphere(): void {
     scene.fog.far  = 26;
     scene.background.setHex(0x140f18);
   }
-  if (hemi) hemi.intensity = 0.35;
-  if (sun) sun.intensity  = 0.15;
+  // 2026/09/08 修正: 「マップが暗すぎて見れない」との指摘を受け、雰囲気は保ちつつ
+  // 視認性を確保する方向に引き上げ(hemi 0.35→0.55, sun 0.15→0.3)
+  if (hemi) hemi.intensity = 0.55;
+  if (sun) sun.intensity  = 0.3;
 }
 
 /* ---------------------------------------------------------
@@ -2044,3 +2058,144 @@ function reloadCurrentStage(stageNo: number): void {
   }
 }
 window.reloadCurrentStage = reloadCurrentStage;
+
+/* ---------------------------------------------------------
+   ふしぎな渦 (ランダムワープポータル) — 2026/09/08 追加
+   「マップでランダムな位置にワープする機能」の要望と、マップのマンネリ化
+   対策(docs/dungeon-exploration-spec.md Phase3の地形ギミック)を兼ねる。
+   Phase1で導入した「ルーム(部屋)」が2つ以上あるマップにだけ、確率で
+   1箇所出現する。踏むと別の部屋へランダムに飛ばされる — 探索の近道にも
+   なるし、思わぬ場所に飛ばされる一発ギミックとしても機能する。
+--------------------------------------------------------- */
+interface MazeWarpZone {
+  x: number;
+  z: number;
+  r: number;
+  mesh: any;
+}
+
+let mazeWarpZones: MazeWarpZone[] = [];
+let mazeWarpSpawnedForGeneration: number = -1;
+let mazeWarpCooldownUntil: number = 0;
+
+/** 渦の見た目(2重リング+発光コア)を生成する */
+function buildWarpPortal(): any {
+  const g = new THREE.Group();
+
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x9a5fff, transparent: true, opacity: 0.85 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.09, 12, 28), ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.5;
+  g.add(ring);
+
+  const ring2Mat = new THREE.MeshBasicMaterial({ color: 0x5fe8ff, transparent: true, opacity: 0.6 });
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 10, 24), ring2Mat);
+  ring2.rotation.x = Math.PI / 2;
+  ring2.position.y = 0.5;
+  g.add(ring2);
+
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xf0e6ff });
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), coreMat);
+  core.position.y = 0.5;
+  g.add(core);
+
+  g.userData.ring  = ring;
+  g.userData.ring2 = ring2;
+  g.userData.phase = Math.random() * Math.PI * 2;
+  return g;
+}
+
+/**
+ * 現在のマップ(部屋が2つ以上あるルーム&コリドー型マップ限定)に、確率で
+ * 渦を1箇所だけ出現させる。mazeSceneGeneration(部屋/ステージ切替のたびに
+ * clearStageObjects()側でインクリメントされるカウンタ)を見て、同じ生成に
+ * つき1回だけ判定するようにしている。
+ */
+function trySpawnMazeWarpPortal(): void {
+  if (mazeWarpSpawnedForGeneration === mazeSceneGeneration) return;
+  mazeWarpSpawnedForGeneration = mazeSceneGeneration;
+
+  if (currentMapMode !== 'stage') return;
+  if (!currentMazeRooms || currentMazeRooms.length < 2) return; // 行き先が無いと意味が無い
+  if (Math.random() > 0.5) return; // 出現率50%。毎回あると「時々」感が薄れる
+
+  // 2026/09/08 修正: 「部屋0番を避ける」は配列の並び順(生成された順)が
+  // スタート地点からの近さと無関係だったため、実際には意図通りに機能していなかった。
+  // (0,0)セルから最も近い部屋を計算して、それだけを避けるようにした。
+  let nearestStartRoom = currentMazeRooms[0]!;
+  let nearestStartDist = Infinity;
+  currentMazeRooms.forEach(rm => {
+    const d = Math.hypot(rm.centerC - 0, rm.centerR - 0);
+    if (d < nearestStartDist) { nearestStartDist = d; nearestStartRoom = rm; }
+  });
+  const pool = currentMazeRooms.filter(rm => rm !== nearestStartRoom);
+  const room = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : currentMazeRooms[0]!;
+  const wx = cellToWorldX(room.centerC);
+  const wz = cellToWorldZ(room.centerR);
+
+  const portal = buildWarpPortal();
+  portal.position.set(wx, 0, wz);
+  if (window.scene) window.scene.add(portal);
+  stageDecorations.push(portal);
+  mazeWarpZones.push({ x: wx, z: wz, r: 1.1, mesh: portal });
+}
+
+/** 渦に踏み込んだプレイヤーを、他の部屋のどこかへランダムに送る */
+function triggerMazeWarp(fromZone: MazeWarpZone): void {
+  if (!currentMazeRooms || currentMazeRooms.length < 2) return;
+  const player = window.player;
+  if (!player) return;
+
+  // 自分が今いる部屋以外を優先して行き先にする(同じ場所に戻ってきても驚きが無いため)
+  const candidates = currentMazeRooms.filter(rm => {
+    const wx = cellToWorldX(rm.centerC), wz = cellToWorldZ(rm.centerR);
+    return Math.hypot(wx - fromZone.x, wz - fromZone.z) > 1.0;
+  });
+  const pool = candidates.length ? candidates : currentMazeRooms;
+  const dest = pool[Math.floor(Math.random() * pool.length)]!;
+  const dx = cellToWorldX(dest.centerC);
+  const dz = cellToWorldZ(dest.centerR);
+
+  mazeWarpCooldownUntil = performance.now() + 1200;
+  if (typeof window.showToast === 'function') window.showToast('ふしぎな渦に すいこまれた……！');
+  if (typeof SFX !== 'undefined' && SFX.warp) SFX.warp();
+  player.position.set(dx, 0, dz);
+  if (typeof fieldPartyModels !== 'undefined' && fieldPartyModels) {
+    fieldPartyModels.forEach((m: any, i: number) => {
+      m.position.set(dx + (Math.random() - 0.5) * 0.8, 0, dz + 1.0 + i * 0.6);
+    });
+  }
+}
+
+/** 渦のアニメーション更新+プレイヤーとの接触判定(毎フレーム呼び出す) */
+function updateMazeWarpZones(dt: number = 0.016): void {
+  trySpawnMazeWarpPortal();
+  if (!mazeWarpZones.length) return;
+
+  const t0 = performance.now() / 1000;
+  mazeWarpZones.forEach(z => {
+    if (!z.mesh) return;
+    z.mesh.rotation.y += dt * 1.4;
+    const pulse = 1 + Math.sin(t0 * 3 + z.mesh.userData.phase) * 0.12;
+    if (z.mesh.userData.ring) z.mesh.userData.ring.scale.set(pulse, pulse, 1);
+    if (z.mesh.userData.ring2) z.mesh.userData.ring2.scale.set(pulse, pulse, 1);
+  });
+
+  if (currentMapMode !== 'stage') return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (battleState) return;
+  if (performance.now() < mazeWarpCooldownUntil) return;
+
+  const player = window.player;
+  if (!player) return;
+
+  for (const zone of mazeWarpZones) {
+    const dist = Math.hypot(player.position.x - zone.x, player.position.z - zone.z);
+    if (dist < zone.r) {
+      triggerMazeWarp(zone);
+      return;
+    }
+  }
+}
+window.updateMazeWarpZones = updateMazeWarpZones;

@@ -78,18 +78,26 @@ function setupStage13Floor1() {
 
   withSeededRandom(STAGE13_F1_SEED, () => {
     clearStageObjects();
+    const stageMazeSize = applyStageMazeSize(13);
     setupMazeFloor();
     setSweetPotatoMemoryAtmosphere();
     wallMat.color.setHex(0x4a2735);
     mazeFloorMat.color.setHex(0x21131d);
 
-    const grid = generateMaze(MAZE_COLS, MAZE_ROWS);
-    braidMaze(grid, MAZE_COLS, MAZE_ROWS);
-    const bossCell = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
+    // 2026/09/09 修正(ダンジョン探索刷新 Phase2): 以前は生のMAZE_COLS/MAZE_ROWS
+    // (config.tsのconst、常に9)を直接参照していたため、applyStageMazeSize(13)で
+    // window.MAZE_COLS/MAZE_ROWSを7に変えても実際には反映されていなかった。
+    // 他ステージと同じくwindow経由で読み直す方式に統一する。
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : MAZE_COLS;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : MAZE_ROWS;
+
+    const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount });
+    braidMaze(grid, cols, rows);
+    const bossCell = findFarthestCell(grid, cols, rows);
     resetExploration(grid, 'ステージ13 (記憶の回廊)');
 
-    for (let r = 0; r < MAZE_ROWS; r++) {
-      for (let c = 0; c < MAZE_COLS; c++) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
         const cell = grid[r]![c]!;
         const x = cellToWorldX(c), z = cellToWorldZ(r);
         if (cell.walls.N) addWallSegment(x, z - CELL / 2, CELL, WALL_THICKNESS);
@@ -108,8 +116,8 @@ function setupStage13Floor1() {
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
     let spawned = 0, guard = 0;
     while (spawned < 8 && guard++ < 500) {
-      const r = Math.floor(Math.random() * MAZE_ROWS);
-      const c = Math.floor(Math.random() * MAZE_COLS);
+      const r = Math.floor(Math.random() * rows);
+      const c = Math.floor(Math.random() * cols);
       const key = `${r},${c}`;
       if (used.has(key) || !pool.length) continue;
       used.add(key);
@@ -126,12 +134,12 @@ function setupStage13Floor1() {
     const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
     if (healCell) spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
 
-    scatterMazeDecorations(grid, MAZE_COLS, MAZE_ROWS,
+    scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(0xd86a80) : buildRockClusterProp(0x574052),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
     for (let i = 0; i < 12; i++) {
-      const r = Math.floor(Math.random() * MAZE_ROWS);
-      const c = Math.floor(Math.random() * MAZE_COLS);
+      const r = Math.floor(Math.random() * rows);
+      const c = Math.floor(Math.random() * cols);
       spawnTorch(cellToWorldX(c) + (Math.random() - 0.5), cellToWorldZ(r) + (Math.random() - 0.5));
     }
   });
@@ -149,6 +157,7 @@ function setupStage13BossArena() {
   if (typeof playBgm === 'function') playBgm(getBossBgm(13));
   withSeededRandom(STAGE13_BOSS_SEED, () => {
     clearStageObjects();
+    applyStageMazeSize(13);
     setupMazeFloor();
     setSweetPotatoMemoryAtmosphere();
     scene.fog.far = 20;

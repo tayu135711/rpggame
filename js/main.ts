@@ -65,8 +65,11 @@ const sun = new THREE.DirectionalLight(0xfff6e0, 0.9);
 sun.position.set(15, 25, 10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left   = -30; sun.shadow.camera.right  = 30;
-sun.shadow.camera.top    =  30; sun.shadow.camera.bottom = -30;
+// 2026/09/09 修正(ダンジョン探索刷新 Phase2): 従来は全ステージ9x9固定(最大でも±22.5)を
+// 前提に±30で足りていたが、ステージ別サイズ可変化でステージ6を15x5(X方向最大±37.5)に
+// 広げたため、影のフラスタムが足りず通路の奥だけ影が消える箇所ができていた。±40へ拡張。
+sun.shadow.camera.left   = -40; sun.shadow.camera.right  = 40;
+sun.shadow.camera.top    =  40; sun.shadow.camera.bottom = -40;
 scene.add(sun);
 window.sun = sun; // 2026/08/28 追加: maze-generate.ts等の雰囲気演出がwindow.sun参照のため
 
@@ -426,6 +429,7 @@ function animate() {
     updateWalkAnimation(player, dt, dx !== 0 || dz !== 0);
     updateFieldFollowers(dt);
     updateTorches();
+    if (typeof updateMazeWarpZones === 'function') updateMazeWarpZones(dt);
     updateSeaStageFloor();
     updateHealSpots();
     updateHealSpotTrigger();

@@ -58,8 +58,10 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
   { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 65, atk: 19, catchMod: 0.6, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'あみめディバイド', ultimateMotion: 'dualblade',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
-    ultimateDesc: 'あみめもようの 双剣が きらめく。ときおり 急所を とらえ 会心の一撃に',
+    // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から spdDown に変更。双剣の乱舞で
+    // 目がくらみ反応が遅れる、という演出に合わせた
+    ultimateEffect: 'spdDown', debuffSpdMult: 0.65, debuffTurns: 2,
+    ultimateDesc: 'あみめもようの 双剣が きらめき乱舞する。まぶしさに 目がくらみ すばやさが さがる',
     evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
   // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
   { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 56, atk: 10, catchMod: 1.15, element: 'water',
@@ -69,8 +71,10 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 自然に収まる130へ修正(880×旧BOSS_HP_MULT28=24,640という異常なHPになっていた)
   { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 56, atk: 16, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ごうもうクラッシュ', ultimateMotion: 'pincer',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
-    ultimateDesc: 'ごうもうの ハサミで てき ぜんいんを はさみこむ。急所をとらえ 会心の一撃になることも',
+    // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から defDown に変更。ごうもうの
+    // ハサミで殻や装備を締め上げ、ダメージが通りやすくなる演出に合わせた
+    ultimateEffect: 'defDown', debuffDefMult: 1.35, debuffTurns: 2,
+    ultimateDesc: 'ごうもうの ハサミで てき ぜんいんを はさみこむ。よろいが軋み、ぼうぎょりょくが さがる',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
   { name: '水しぶきの分身', color: 0x6fd0e8, build: buildWaterEcho, baseHp: 80, atk: 15, catchMod: 1.0, element: 'water',
@@ -120,7 +124,8 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: '極上しゃぶしゃぶゆらり',   evolvedBuild: buildShabuShabuYurariEvolved },
   { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 113, atk: 30, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ようがんフレア', ultimateMotion: 'lavasword',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
+    // 2026/09/08 修正: 個性化の一環で、他のcritボスと数値が被らないよう発生率・倍率をやや上げた
+    ultimateEffect: 'crit', critChance: 0.45, critMult: 1.4,
     ultimateDesc: '灼熱の 溶岩の剣を ふるう。ときおり 会心の一撃で てきを こがす',
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
   // 2026/08/06 追加: ステージ8(パン屋さんの島)専用モンスター。テーマは「パン」
@@ -158,12 +163,15 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: '精鋭カニ衛兵隊長・弐',   evolvedBuild: buildCrabGuardTwoEvolved },
   { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, atk: 27, catchMod: 0.6, element: 'nature', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'ぐんきしんげき', ultimateMotion: 'naginata',
-    ultimateEffect: 'crit', critChance: 0.35, critMult: 1.3,
-    ultimateDesc: '大薙刀を 大きく振りかぶり、渾身の一閃。急所を狙い 会心の一撃になることも',
+    // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から debuff(こうげきダウン)に変更。
+    // 渾身の一閃を受けた衝撃で腕が痺れる、という演出に合わせた
+    ultimateEffect: 'debuff', debuffAtkMult: 0.78, debuffTurns: 2,
+    ultimateDesc: '大薙刀を 大きく振りかぶり、渾身の一閃。衝撃で 腕が痺れ こうげきりょくが さがる',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
   { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 230, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'apex', moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
-    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
+    // 2026/09/08 修正: apex(ラスボス格)なので他のcritボスより一段強い倍率に個性化
+    ultimateEffect: 'crit', critChance: 0.4, critMult: 1.5,
     ultimateDesc: '黄金の大バサミで てき ぜんいんを 挟みこむ。急所を狙い 会心の一撃になることも',
     // 2026/08/15追加(仕様会議⑧): 第2形態(真の姿)専用の必殺技。通常時の「おうごんのハサミ」とは
     // 別物として、専用の技名・演出文・セリフを持つ(performBossUltimate側でe.isPhase2を見て分岐)。

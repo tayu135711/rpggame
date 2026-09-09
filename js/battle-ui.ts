@@ -1229,7 +1229,15 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
     await performBossSummonAlly(e);
     return;
   }
-  if (e.type.bodySlam && Math.random() < 0.25) {
+  // 2026/09/08 修正: ボスがまだ強すぎるとの報告を受け、全体大ダメージ必殺技の
+  // 発動率を0.25→0.18に引き下げ(平均4ターンに1回→平均5.5ターンに1回)
+  if (e.type.bodySlam && Math.random() < 0.18) {
+    await performBossUltimate(e);
+    return;
+  }
+  // 2026/09/09 追加: ザコ敵もまれに必殺技(全体大技)を使ってくる。特殊効果(デバフ等)は
+  // 付与せず、ボスと同じ全体演出+ダメージのみ(ultimateEffect未設定なので自動的に効果なし)
+  if (!e.type.bodySlam && Math.random() < 0.05) {
     await performBossUltimate(e);
     return;
   }
@@ -1308,6 +1316,8 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
 
   let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.8 + Math.random() * 0.4)));
   if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
+  // 2026/09/08 追加: ボス自身の自己こうげき上昇(selfBuff)状態を反映
+  if ((e.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkBuffMult ?? 1));
   if (skill && skill.role === 'attack' && typeof skill.dmgMult === 'number') {
     dmg = Math.round(dmg * skill.dmgMult);
   }
@@ -1524,6 +1534,8 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
 
     let dmg = Math.max(1, Math.round((e.type.atk || 5) * (0.9 + Math.random() * 0.3)));
     if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
+    // 2026/09/08 追加: ボス自身の自己こうげき上昇(selfBuff)状態を反映
+    if ((e.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkBuffMult ?? 1));
 
     if (e.isPhase2 && e.type.phase2MoveName) dmg = Math.round(dmg * 1.25);
 
@@ -1539,11 +1551,14 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
     }
 
     let defended = false;
-    if (target.defending) {
-      dmg = Math.max(1, Math.round(dmg * defReduction));
-      defended = true;
+    // 2026/09/08 追加: trueDamage(ごうもうクラッシュ系)は「ぼうぎょ」もdefBuffも無視して押し潰す
+    if (e.type.ultimateEffect !== 'trueDamage') {
+      if (target.defending) {
+        dmg = Math.max(1, Math.round(dmg * defReduction));
+        defended = true;
+      }
+      if ((target.defBuffTurns ?? 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
     }
-    if ((target.defBuffTurns ?? 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
 
     let clothesGuard = false;
     if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
@@ -1585,6 +1600,84 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
       t.spdBuffTurns = (e.type.debuffTurns as number) || 2;
     });
     if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの すばやさが さがった！</span>`);
+  } else if (e.type.ultimateEffect === 'poison' || e.type.ultimateEffect === 'burn') {
+    // 2026/09/08 追加: 継続ダメージ(毒/やけど)状態。ラウンド終了時に
+    // finishRoundBookkeeping() 側で最大HPの一定割合を毎ターン削る。
+    const isBurn = e.type.ultimateEffect === 'burn';
+    const label  = (e.type.dotLabel as string) || (isBurn ? 'やけど' : 'どく');
+    survivors.forEach(t => {
+      t.dotTurns       = (e.type.dotTurns as number) || 3;
+      t.dotPctPerTurn  = (e.type.dotPctPerTurn as number) || 0.06;
+      t.dotLabel       = label;
+      t.dotColorVar    = isBurn ? '--red' : '--defend';
+    });
+    if (survivors.length > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">パーティ ぜんいんが 「${label}」状態になった！</span>`);
+  } else if (e.type.ultimateEffect === 'doubleStrike') {
+    // 2026/09/08 追加: 大バサミで二段構えの追撃。1発ずつは軽めだが着実に削る。
+    if (survivors.length > 0) {
+      log(`<span style="color:var(--red);">たたみかける ふりきり追撃！</span>`);
+      for (const target of survivors) {
+        if (target.hp <= 0) continue;
+        const targetModel = findModelFor(target);
+        let followDmg = Math.max(1, Math.round((e.type.atk || 5) * 0.45 * (0.9 + Math.random() * 0.3)));
+        if (target.defending) followDmg = Math.max(1, Math.round(followDmg * defReduction));
+        if ((target.defBuffTurns ?? 0) > 0) followDmg = Math.round(followDmg * (target.defBuffMult ?? 1));
+        target.hp = Math.max(0, target.hp - followDmg);
+        totalDmg += followDmg;
+        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2 });
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false);
+        if (target.hp <= 0) {
+          log(`${target.name} は たおれた！`);
+          if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+        }
+        await wait(60);
+      }
+    }
+  } else if (e.type.ultimateEffect === 'bind') {
+    // 2026/09/08 追加: 根っこに絡めとり、生存者の中から1体をランダムで拘束(次の行動を封じる)
+    if (survivors.length > 0) {
+      const boundTarget = survivors[Math.floor(Math.random() * survivors.length)]!;
+      boundTarget.bound = true;
+      log(`<span style="color:var(--dark);">${boundTarget.name}は 根っこに 絡めとられた！</span>`);
+    }
+  } else if (e.type.ultimateEffect === 'sleep') {
+    // 2026/09/08 追加: 全員に眠気(各自確率で1ターン行動不能)
+    const sleepChance = (e.type.sleepChance as number) || 0.4;
+    const sleepers = survivors.filter(() => Math.random() < sleepChance);
+    sleepers.forEach(t => { t.bound = true; });
+    if (sleepers.length > 0) {
+      log(`<span style="color:var(--dark);">${sleepers.map(t => t.name).join('、')}は ねむけに おそわれた！</span>`);
+    }
+  } else if (e.type.ultimateEffect === 'lifesteal') {
+    // 2026/09/08 追加: 与えたダメージの一部を自分のHPに変換して回復
+    const stealPct = (e.type.lifestealPct as number) || 0.5;
+    const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
+    e.hp = Math.min(e.maxHp, e.hp + healAmt);
+    updateHpBar();
+    log(`<span style="color:var(--defend);">${e.type.name}は とげから 体液を吸いとり ${healAmt} かいふくした！</span>`);
+  } else if (e.type.ultimateEffect === 'trueDamage') {
+    if (survivors.length > 0) log(`<span style="color:var(--dark);">ぼうぎょを ものともせず、力づくで 押しつぶした！</span>`);
+  } else if (e.type.ultimateEffect === 'guardUp') {
+    // 2026/09/08 追加: 自身のぼうぎょりょくを一時的に上げる(被ダメージ軽減)
+    e.defBuffMult  = (e.type.selfDefBuffMult as number) || 0.6;
+    e.defBuffTurns = (e.type.selfBuffTurns as number) || 3;
+    log(`<span style="color:var(--blue);">${e.type.name}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
+  } else if (e.type.ultimateEffect === 'selfBuff') {
+    // 2026/09/08 追加: 自身のこうげきりょくを一時的に上げる
+    e.atkBuffMult  = (e.type.selfAtkBuffMult as number) || 1.35;
+    e.atkBuffTurns = (e.type.selfBuffTurns as number) || 2;
+    log(`<span style="color:var(--red);">${e.type.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
+  } else if (e.type.ultimateEffect === 'dispel') {
+    // 2026/09/08 追加: パーティにかかっている強化効果をすべて打ち消す
+    let dispelled = false;
+    survivors.forEach(t => {
+      if ((t.atkBuffTurns || 0) > 0 || (t.defBuffTurns || 0) > 0 || (t.spdBuffTurns || 0) > 0 || (t.critBuffTurns || 0) > 0) dispelled = true;
+      t.atkBuffTurns = 0; t.atkBuffMult = 1;
+      t.defBuffTurns = 0; t.defBuffMult = 1;
+      t.spdBuffTurns = 0; t.spdBuffMult = 1;
+      t.critBuffTurns = 0; t.critBuffPct = 0;
+    });
+    if (dispelled) log(`<span style="color:var(--dark);">パーティの 強化効果が すべて 打ち消された…</span>`);
   } else if (isOnigiriUltimate && e.type.stunOnSurvive) {
     if (survivors.length > 0) {
       log(`<span style="color:var(--gold);">${e.type.name}「おれの ひっさつわざを たえるだと!!？？」</span>`);
@@ -1637,11 +1730,49 @@ function finishRoundBookkeeping(): void {
       }
     });
   }
+  // 2026/09/08 追加: 味方にかかった毒/やけど(継続ダメージ)のターン経過。
+  // 最大HPの一定割合を毎ターン削り、0以下にはしない(戦闘不能はふつうの攻撃に任せる)。
+  if (typeof window.getAllFighters === 'function') {
+    window.getAllFighters().forEach((f: Fighter) => {
+      if ((f.dotTurns || 0) > 0 && f.hp > 0) {
+        const dotDmg = Math.max(1, Math.round(f.maxHp * (f.dotPctPerTurn || 0.06)));
+        f.hp = Math.max(1, f.hp - dotDmg);
+        log(`<span style="color:var(${f.dotColorVar || '--defend'});">${f.name}は 「${f.dotLabel || 'どく'}」で ${dotDmg} のダメージを うけた！</span>`);
+        f.dotTurns = (f.dotTurns || 0) - 1;
+        if (f.dotTurns <= 0) { f.dotPctPerTurn = 0; f.dotLabel = undefined; }
+      }
+    });
+    updateAllyHpList();
+  }
   // 敵にかかった攻撃力低下のターン経過
   battleState.enemies.forEach((e: BattleEnemy) => {
     if ((e.atkDebuffTurns || 0) > 0) {
       e.atkDebuffTurns = (e.atkDebuffTurns || 0) - 1;
       if (e.atkDebuffTurns <= 0) e.atkDebuffMult = 1;
+    }
+  });
+  // 2026/09/08 追加: 敵にかかった毒/やけど(仲間になったボスの必殺技由来)のターン経過
+  battleState.enemies.forEach((e: BattleEnemy) => {
+    if ((e.dotTurns || 0) > 0 && e.hp > 0) {
+      const dotDmg = Math.max(1, Math.round(e.maxHp * (e.dotPctPerTurn || 0.06)));
+      e.hp = Math.max(0, e.hp - dotDmg);
+      log(`<span style="color:var(${e.dotColorVar || '--defend'});">${e.type.name}は 「${e.dotLabel || 'どく'}」で ${dotDmg} のダメージを うけた！</span>`);
+      e.dotTurns = (e.dotTurns || 0) - 1;
+      if (e.dotTurns <= 0) { e.dotPctPerTurn = 0; e.dotLabel = undefined; }
+      if (e.hp <= 0) handleEnemyDefeated(e);
+    }
+  });
+  updateHpBar();
+
+  // 2026/09/08 追加: 敵自身にかかった自己強化(guardUp/selfBuff)のターン経過
+  battleState.enemies.forEach((e: BattleEnemy) => {
+    if ((e.atkBuffTurns || 0) > 0) {
+      e.atkBuffTurns = (e.atkBuffTurns || 0) - 1;
+      if (e.atkBuffTurns <= 0) e.atkBuffMult = 1;
+    }
+    if ((e.defBuffTurns || 0) > 0) {
+      e.defBuffTurns = (e.defBuffTurns || 0) - 1;
+      if (e.defBuffTurns <= 0) e.defBuffMult = 1;
     }
   });
 

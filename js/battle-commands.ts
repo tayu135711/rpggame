@@ -120,6 +120,8 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
     const allOutCrit = Math.random() < fighterCritChance(f);
     if (allOutCrit) dmg = Math.round(dmg * 1.7);
+    // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
+    if ((target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
 
     target.hp -= dmg;
     totalDmg += dmg;
@@ -512,7 +514,9 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
     const targetElement: ElementKey = target.type.element || 'nature';
     const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[skillElement] : null;
     const targetAffinity = (affinityMap && typeof affinityMap[targetElement] === 'number') ? affinityMap[targetElement] : 1.0;
-    const targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
+    let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
+    // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
+    if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
     target.hp -= targetDmg;
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
@@ -701,6 +705,12 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       isCrit = true;
       dmg = Math.round(dmg * ((typeRef.critMult as number) || 1.7));
     }
+    // 2026/09/09 追加: おにぎりロード(onigiriRain)の威力補正を仲間版にも反映
+    if (typeRef.ultimateEffect === 'onigiriRain') {
+      dmg = Math.round(dmg * ((typeRef.ultimateDmgMult as number) || 1.7));
+    }
+    // 2026/09/08 追加: 相手ボスの自己ぼうぎょ上昇(guardUp)状態を反映(trueDamageは無視して押し切る)
+    if (typeRef.ultimateEffect !== 'trueDamage' && (target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
 
     target.hp -= dmg;
     totalDmg += dmg;
@@ -714,6 +724,83 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
 
   updateHpBar();
   log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
+
+  // 2026/09/08 追加: 仲間になったボスの必殺技でも、敵側だった時と同じ追加効果を発動できるようにする
+  const allySurvivors = targets.filter((t: BattleEnemy) => t.hp > 0);
+  if (typeRef.ultimateEffect === 'debuff') {
+    // 2026/09/09 追加: カニ衛兵隊長・参の「こうげきダウン」を仲間版にも反映
+    allySurvivors.forEach((t: BattleEnemy) => {
+      t.atkDebuffMult  = (typeRef.debuffAtkMult as number) || 0.7;
+      t.atkDebuffTurns = (typeRef.debuffTurns as number) || 2;
+    });
+    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの こうげきりょくが さがった！</span>`);
+  } else if (typeRef.ultimateEffect === 'defDown') {
+    // 2026/09/09 追加: カニ衛兵隊長・弐の「ぼうぎょダウン」を仲間版にも反映
+    allySurvivors.forEach((t: BattleEnemy) => {
+      t.defBuffMult  = (typeRef.debuffDefMult as number) || 1.4;
+      t.defBuffTurns = (typeRef.debuffTurns as number) || 2;
+    });
+    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの ぼうぎょりょくが さがった！</span>`);
+  } else if (typeRef.ultimateEffect === 'spdDown') {
+    // 2026/09/09 追加: マスクメロン将軍の「すばやさダウン」を仲間版にも反映
+    allySurvivors.forEach((t: BattleEnemy) => {
+      t.spdBuffMult  = (typeRef.debuffSpdMult as number) || 0.6;
+      t.spdBuffTurns = (typeRef.debuffTurns as number) || 2;
+    });
+    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの すばやさが さがった！</span>`);
+  } else if (typeRef.ultimateEffect === 'poison' || typeRef.ultimateEffect === 'burn') {
+    const isBurn = typeRef.ultimateEffect === 'burn';
+    const label  = (typeRef.dotLabel as string) || (isBurn ? 'やけど' : 'どく');
+    allySurvivors.forEach((t: BattleEnemy) => {
+      t.dotTurns      = (typeRef.dotTurns as number) || 3;
+      t.dotPctPerTurn = (typeRef.dotPctPerTurn as number) || 0.06;
+      t.dotLabel      = label;
+      t.dotColorVar   = isBurn ? '--red' : '--defend';
+    });
+    if (allySurvivors.length > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">てき ぜんいんが 「${label}」状態になった！</span>`);
+  } else if (typeRef.ultimateEffect === 'doubleStrike' && allySurvivors.length > 0) {
+    log(`<span style="color:var(--red);">たたみかける ふりきり追撃！</span>`);
+    for (const target of allySurvivors) {
+      if (target.hp <= 0) continue;
+      let followDmg = Math.max(1, Math.round(fighter.atk * 0.45 * (0.9 + Math.random() * 0.3)));
+      target.hp -= followDmg;
+      totalDmg += followDmg;
+      const tMesh2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh2, {});
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', false);
+      await wait(60);
+    }
+    updateHpBar();
+  } else if (typeRef.ultimateEffect === 'bind' && allySurvivors.length > 0) {
+    const boundTarget = allySurvivors[Math.floor(Math.random() * allySurvivors.length)]!;
+    boundTarget.bound = true;
+    log(`<span style="color:var(--dark);">${boundTarget.type.name}は 根っこに 絡めとられた！</span>`);
+  } else if (typeRef.ultimateEffect === 'sleep') {
+    const sleepChance = (typeRef.sleepChance as number) || 0.4;
+    const sleepers = allySurvivors.filter(() => Math.random() < sleepChance);
+    sleepers.forEach((t: BattleEnemy) => { t.bound = true; });
+    if (sleepers.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんに ねむけが おそいかかった！</span>`);
+  } else if (typeRef.ultimateEffect === 'lifesteal') {
+    const stealPct = (typeRef.lifestealPct as number) || 0.5;
+    const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
+    fighter.hp = Math.min(fighter.maxHp, fighter.hp + healAmt);
+    updateAllyHpList();
+    log(`<span style="color:var(--defend);">${fighter.name}は 体液を吸いとり ${healAmt} かいふくした！</span>`);
+  } else if (typeRef.ultimateEffect === 'guardUp') {
+    fighter.defBuffMult  = (typeRef.selfDefBuffMult as number) || 0.6;
+    fighter.defBuffTurns = (typeRef.selfBuffTurns as number) || 3;
+    log(`<span style="color:var(--blue);">${fighter.name}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
+  } else if (typeRef.ultimateEffect === 'selfBuff') {
+    fighter.atkBuffMult  = (typeRef.selfAtkBuffMult as number) || 1.35;
+    fighter.atkBuffTurns = (typeRef.selfBuffTurns as number) || 2;
+    log(`<span style="color:var(--red);">${fighter.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
+  } else if (typeRef.ultimateEffect === 'dispel') {
+    allySurvivors.forEach((t: BattleEnemy) => {
+      t.atkBuffTurns = 0; t.atkBuffMult = 1;
+      t.defBuffTurns = 0; t.defBuffMult = 1;
+    });
+    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てきの 強化効果が すべて 打ち消された…</span>`);
+  }
 
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
@@ -797,6 +884,8 @@ async function executeSingleAttack(fighter: Fighter, element: string | null): Pr
   } else if (affinity < 1.0) {
     log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   }
+  // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
+  if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
 
   e.hp -= dmg;
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0 });
@@ -903,6 +992,11 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
   }
 
   const idx = battleState.enemies.indexOf(e);
+  // 2026/09/09 修正: 総攻撃などで「ロックオン中の敵より手前」の敵が同じ行動中に倒されると、
+  // targetIdx(配列インデックス)がずれて、ロックオンしているつもりが別の敵に
+  // すり替わってしまうバグがあった。削除前に「今ロックオンしている敵そのもの」への
+  // 参照を退避しておき、配列がずれた後もその同じ敵を指すようインデックスを追跡し直す。
+  const trackedTarget = battleState.enemies[battleState.targetIdx];
   if (idx !== -1) {
     if (idx === battleState.targetIdx) battleState.isLockedOn = false;
     battleState.enemies.splice(idx, 1);
@@ -933,6 +1027,12 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
         }
       }
     }
+  }
+  if (trackedTarget && trackedTarget !== e) {
+    // 倒されたのが自分より手前の敵だった場合、trackedTargetは配列内で1つ前の
+    // インデックスにずれているはずなので、実際の現在位置を探して追従する。
+    const newIdx = battleState.enemies.indexOf(trackedTarget);
+    if (newIdx !== -1) battleState.targetIdx = newIdx;
   }
   if (battleState.targetIdx >= battleState.enemies.length) {
     battleState.targetIdx = Math.max(0, battleState.enemies.length - 1);

@@ -194,6 +194,19 @@ interface BattleEnemy {
   stunTurns?: number;
   isMimic?: boolean;
   summonUsed?: boolean;
+  // 2026/09/08 追加: 仲間になったボスが「毒/やけど」必殺技を使った際、敵側に付与する継続ダメージ状態
+  dotTurns?: number;
+  dotPctPerTurn?: number;
+  dotLabel?: string;
+  dotColorVar?: string;
+  // 2026/09/08 追加: ボスの自己強化必殺技(壱=ぼうぎょ上昇, マロンライダー=こうげき上昇)用
+  atkBuffMult?: number;
+  atkBuffTurns?: number;
+  defBuffMult?: number;
+  defBuffTurns?: number;
+  // 2026/09/09 追加: 仲間になったボスの「すばやさダウン」必殺技用
+  spdBuffMult?: number;
+  spdBuffTurns?: number;
   [key: string]: unknown;
 }
 

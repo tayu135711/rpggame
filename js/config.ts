@@ -143,6 +143,34 @@ const WALL_THICKNESS = 0.5;
  */
 const MAZE_BRAID_CHANCE = 0.18;
 
+/**
+ * 2026/09/09 追加(ダンジョン探索刷新 Phase2): 全ステージ一律9x9だった迷路サイズを
+ * ステージごとに変えられるようにする設定テーブル。仕様書 docs/dungeon-exploration-spec.md
+ * の「Phase 2: ステージごとのマップ形状・サイズの多様化」に対応。
+ * 未登録のステージは従来どおり MAZE_COLS/MAZE_ROWS (9x9) のまま。
+ * roomCountを省略した場合はgenerateMaze()側のサイズ基準デフォルト(7x7以上で2〜3部屋)に従う。
+ * タイマー制のステージ11(最終決戦)は難易度バランスに直結するため、この刷新では対象外としている。
+ */
+interface StageMazeSize {
+  cols: number;
+  rows: number;
+  roomCount?: number;
+}
+const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
+  1: { cols: 7, rows: 7 },  // 序盤: 迷いすぎずサクサク進める
+  2: { cols: 7, rows: 7 },  // 序盤: 同上
+  6: { cols: 15, rows: 5, roomCount: 0 }, // 渓谷・一本道型: 奥へ奥へ進む疾走感を優先し部屋は作らない
+  13: { cols: 7, rows: 7, roomCount: 1 }, // 「一本道に近い迷宮」という設定に合わせ、部屋は最小限に
+};
+/** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */
+function applyStageMazeSize(stageNo: number): StageMazeSize {
+  const size = STAGE_MAZE_SIZES[stageNo] || { cols: MAZE_COLS, rows: MAZE_ROWS };
+  window.MAZE_COLS = size.cols;
+  window.MAZE_ROWS = size.rows;
+  return size;
+}
+window.applyStageMazeSize = applyStageMazeSize;
+
 /* ---- プレイヤー / フィールド ---- */
 const PLAYER_SPEED   = 6.5;
 const ENCOUNTER_DIST = 1.6;
@@ -1029,8 +1057,13 @@ const BOSS_SCALE_MULT = 1.9;
  * 従来値(2.8)からちょうど10倍の28に引き上げた。EXステージのボスも
  * spawnBoss()を土台にしているため、この値を変えるだけで通常ボス・EXボスの
  * 両方に一律で反映される。
+ * 2026/08/17 修正: 上記28は逆に強すぎるとの指摘で45%カットの15に変更。
+ * 2026/09/08 修正: 15でもまだ「勝てない」というフィードバックのため、さらに
+ * 33%ほど引き下げて10に変更(ピークの28からは約64%減)。必殺技(全体大ダメージ
+ * +全体デバフの複合技、平均4ターンに1回発生)と合わさると長期戦がかなり
+ * つらくなるため、HP側を削って決着までのターン数を短くする方向で調整。
  */
-const BOSS_HP_MULT = 15;
+const BOSS_HP_MULT = 10;
 
 /**
  * ステージ1のボスだけの専用HP倍率 (2026/08/12 追加)。

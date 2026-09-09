@@ -61,6 +61,7 @@ function setupStage1Floor1(): void {
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage1);
   withSeededRandom(STAGE1_F1_SEED, () => {
     clearStageObjects();
+    applyStageMazeSize(1);
     setupMazeFloor();
     setDungeonAtmosphere();
 
@@ -234,6 +235,7 @@ function setupStage1Floor2(): void {
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage1);
   withSeededRandom(STAGE1_F2_SEED, () => {
     clearStageObjects();
+    applyStageMazeSize(1);
     setupMazeFloor();
     setDungeonAtmosphere();
 

@@ -224,6 +224,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '賞味期限はメーカーの検査結果に、さらに安全係数をかけて短めに表示されていることが多い。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: 'メーカーの検査結果に、さらに安全係数をかけて短めに表示されていることが多い数字。',
   },
   {
     id: 'salt-pickling',
@@ -357,7 +358,11 @@ function getLoadingTip(): KnowledgeEntry | null {
  * 新しいクイズ専用データを別途用意しなくても、既存の豆知識バンクだけで成立する。
  */
 function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQuestion | null {
-  const pool = KNOWLEDGE_BANK.filter(e => e.target && e.content);
+  // 2026/09/08 修正: format(用途の区別)を見ずにtarget/contentがあるだけで全項目を
+  // クイズ対象にしていたため、「図鑑・セリフのみ」指定(答えを隠す配慮がされていない
+  // 文章)の項目までクイズに出てしまい、選択肢の答えが問題文にそのまま書かれている
+  // ケースがあった(例: food-loss-scale)。format === 'クイズ'の項目だけに絞る。
+  const pool = KNOWLEDGE_BANK.filter(e => e.target && e.content && e.format === 'クイズ');
   const filteredPool = excludeTitles && excludeTitles.size > 0
     ? pool.filter(e => !excludeTitles.has(e.title))
     : pool;

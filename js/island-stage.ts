@@ -133,19 +133,29 @@ function updateIslandPlayer(dt: number) {
     // 中心線への射影(closestPointOnSegment)はプレイヤーが進もうとした方向も加味されるため、
     // 多少ズレても前進が止まらず、かつ海へはみ出すこともない。
     // 2026/08/16 追加: 港の桟橋(isOnPortDock)も釣り桟橋とまったく同じ扱いにする。
+    // 2026/09/09 修正(重要バグ): 上記までは「前フレームが桟橋レーン上だったか
+    // (wasOnFishingDock/wasOnPortDock)」で補正方法(レールへ寄せる/島中心へ縮める)を
+    // 切り替えていた。桟橋の入口はレーン判定(distanceToSegment <= 0.9)のギリギリ
+    // 境目にあたるため、斜めに歩くとこの判定が1フレームごとにオン/オフを行き来し、
+    // 「レールへの吸着」と「島中心への引き戻し」が交互に発生してその場でガクガク
+    // 震えて見えていた。前フレームの状態を見るのをやめ、今まさに歩こうとしている
+    // 位置(nx, nz)から見て一番近い有効な着地点(島の円境界上/釣り桟橋レール上/
+    // 港桟橋レール上のうち最短のもの)を毎フレーム同じ基準で選ぶことで、判定が
+    // フレームごとに切り替わること自体をなくす。
     if (dist > currentIslandRadius && !isOnFishingDock(nx, nz) && !isOnPortDock(nx, nz)) {
-      const wasOnFishingDock = isOnFishingDock(islandPlayer.position.x, islandPlayer.position.z);
-      const wasOnPortDock    = isOnPortDock(islandPlayer.position.x, islandPlayer.position.z);
-      if (wasOnFishingDock || wasOnPortDock) {
-        const rail = wasOnFishingDock
-          ? closestPointOnSegment(nx, nz, FISHING_DOCK_APPROACH_START.x, FISHING_DOCK_APPROACH_START.z, FISHING_DOCK_END.x, FISHING_DOCK_END.z)
-          : closestPointOnSegment(nx, nz, PORT_DOCK_APPROACH_START.x, PORT_DOCK_APPROACH_START.z, PORT_DOCK_END.x, PORT_DOCK_END.z);
-        nx = rail.x;
-        nz = rail.z;
-      } else {
-        nx *= currentIslandRadius / dist;
-        nz *= currentIslandRadius / dist;
-      }
+      const circlePoint = { x: nx * (currentIslandRadius / dist), z: nz * (currentIslandRadius / dist) };
+      const fishingRailPoint = closestPointOnSegment(nx, nz, FISHING_DOCK_APPROACH_START.x, FISHING_DOCK_APPROACH_START.z, FISHING_DOCK_END.x, FISHING_DOCK_END.z);
+      const portRailPoint = closestPointOnSegment(nx, nz, PORT_DOCK_APPROACH_START.x, PORT_DOCK_APPROACH_START.z, PORT_DOCK_END.x, PORT_DOCK_END.z);
+
+      let best = circlePoint;
+      let bestDist = Math.hypot(nx - circlePoint.x, nz - circlePoint.z);
+      const fishingDist = Math.hypot(nx - fishingRailPoint.x, nz - fishingRailPoint.z);
+      if (fishingDist < bestDist) { best = fishingRailPoint; bestDist = fishingDist; }
+      const portDist = Math.hypot(nx - portRailPoint.x, nz - portRailPoint.z);
+      if (portDist < bestDist) { best = portRailPoint; bestDist = portDist; }
+
+      nx = best.x;
+      nz = best.z;
     }
     islandPlayer.position.x = nx;
     islandPlayer.position.z = nz;

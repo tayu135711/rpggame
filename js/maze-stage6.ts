@@ -128,6 +128,7 @@ function setupStage6Floor1(): void {
   }
   withSeededRandom(STAGE6_F1_SEED, () => {
     clearStageObjects();
+    const stageMazeSize = applyStageMazeSize(6);
     setupMazeFloor();
     setHarborAtmosphere();
 
@@ -139,7 +140,7 @@ function setupStage6Floor1(): void {
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid      = generateMaze(cols, rows);
+    const grid      = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount });
     const stairCell = findFarthestCell(grid, cols, rows);
     braidMaze(grid, cols, rows);
     resetExploration(grid, 'ステージ6 (1かい)');
@@ -326,6 +327,7 @@ function setupStage6Floor2(): void {
   }
   withSeededRandom(STAGE6_F2_SEED, () => {
     clearStageObjects();
+    const stageMazeSize = applyStageMazeSize(6);
     setupMazeFloor();
     setHarborAtmosphere();
 
@@ -337,7 +339,7 @@ function setupStage6Floor2(): void {
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid     = generateMaze(cols, rows);
+    const grid     = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount });
     const bossCell = findFarthestCell(grid, cols, rows);
     const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
     braidMaze(grid, cols, rows);

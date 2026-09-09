@@ -178,9 +178,19 @@ if (mazeFloorTexture) {
 const mazeFloorMat = new THREE.MeshStandardMaterial({ map: mazeFloorTexture || undefined, roughness: 1 });
 let mazeFloorMesh: any = null;
 
-/** 迷路の広さに合わせた苔石だたみの床を敷く (ステージ開始時に呼ぶ) */
+/** 迷路の広さに合わせた苔石だたみの床を敷く (ステージ開始時に呼ぶ)
+ * 2026/09/09 修正(ダンジョン探索刷新 Phase2): 以前はスクリプト読み込み時に一度だけ
+ * 計算したmazeColsConst/mazeRowsConst(常に9x9基準)を使っていたため、
+ * ステージごとに迷路サイズを変えても床の広さが9x9のまま変わらなかった。
+ * 呼び出し時点のwindow.MAZE_COLS/MAZE_ROWSを毎回読み直し、床のテクスチャ繰り返し数・
+ * ジオメトリの両方をそのステージのサイズに合わせる。 */
 function setupMazeFloor(): void {
-  const geo = new THREE.PlaneGeometry(mazeColsConst * mazeCellConst + 2, mazeRowsConst * mazeCellConst + 2);
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : mazeColsConst;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : mazeRowsConst;
+  if (mazeFloorTexture) {
+    mazeFloorTexture.repeat.set(cols * 0.9, rows * 0.9);
+  }
+  const geo = new THREE.PlaneGeometry(cols * mazeCellConst + 2, rows * mazeCellConst + 2);
   mazeFloorMesh = new THREE.Mesh(geo, mazeFloorMat);
   mazeFloorMesh.rotation.x = -Math.PI / 2;
   mazeFloorMesh.position.y = 0.01; // 地面との重なり(Zファイティング)を防ぐ
@@ -292,7 +302,9 @@ function buildTorch(): any {
   flameInner.position.y = 1.32;
   g.add(flameInner);
 
-  const light = new THREE.PointLight(0xffaa55, 1.1, 6.5, 2);
+  // 2026/09/08 修正: 「マップが暗すぎる」との指摘で、松明の明るさ・届く距離を拡張
+  // (intensity 1.1→1.35, distance 6.5→8.5, decay 2→1.7でなめらかな減衰に)
+  const light = new THREE.PointLight(0xffaa55, 1.35, 8.5, 1.7);
   light.position.y = 1.3;
   g.add(light);
 
@@ -416,7 +428,13 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   if (!ctx || !currentMazeGrid) return;
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
-  const cell = size / cols;
+  // 2026/09/09 修正(ダンジョン探索刷新 Phase2): cols===rows前提でcell = size / cols を
+  // 縦横共通に使っていたため、縦横比の違うステージ(例: 15x5の渓谷型)だとマス目が
+  // 正方形からつぶれた長方形になり見づらかった。Math.max(cols, rows)基準の正方形マス目
+  // で描画し、余白はoffsetX/offsetYで中央寄せする。
+  const cell = size / Math.max(cols, rows);
+  const offsetX = (size - cols * cell) / 2;
+  const offsetY = (size - rows * cell) / 2;
   ctx.clearRect(0, 0, size, size);
   ctx.fillStyle = '#0c0a10';
   ctx.fillRect(0, 0, size, size);
@@ -424,7 +442,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (!exploredCells[r] || !exploredCells[r]![c]) continue;
-      const x = c * cell, y = r * cell;
+      const x = offsetX + c * cell, y = offsetY + r * cell;
 
       ctx.fillStyle = '#5a4c3e';
       ctx.fillRect(x, y, cell, cell);
@@ -448,7 +466,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     if (ch.opened || !ch.mesh) return;
     const { r, c } = worldToCell(ch.mesh.position.x, ch.mesh.position.z);
     if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
-    const x = c * cell + cell / 2, y = r * cell + cell / 2;
+    const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
     ctx.fillStyle = '#ffd24a';
     ctx.strokeStyle = '#2b1810';
     ctx.lineWidth = 1;
@@ -462,7 +480,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     if (!spot.mesh) return;
     const { r, c } = worldToCell(spot.mesh.position.x, spot.mesh.position.z);
     if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
-    const x = c * cell + cell / 2, y = r * cell + cell / 2;
+    const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
     ctx.fillStyle = '#6fe0d0';
     ctx.strokeStyle = '#0e5a50';
     ctx.lineWidth = 1;
@@ -480,7 +498,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     if (!e.isBoss || !e.alive || !e.mesh) return;
     const { r, c } = worldToCell(e.mesh.position.x, e.mesh.position.z);
     if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
-    const x = c * cell + cell / 2, y = r * cell + cell / 2;
+    const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
     ctx.fillStyle = '#ff4444';
     ctx.beginPath();
     ctx.moveTo(x, y - cell * 0.22);
@@ -495,7 +513,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     if (e.isBoss || !e.alive || !e.mesh) return;
     const { r, c } = worldToCell(e.mesh.position.x, e.mesh.position.z);
     if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
-    const x = c * cell + cell / 2, y = r * cell + cell / 2;
+    const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
     ctx.fillStyle = '#ff5050';
     ctx.beginPath();
     ctx.arc(x, y, cell * 0.12, 0, Math.PI * 2);
@@ -505,7 +523,7 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   // プレイヤー(現在地は常に表示)
   if (window.player) {
     const { r: pr, c: pc } = worldToCell(window.player.position.x, window.player.position.z);
-    const px = pc * cell + cell / 2, py = pr * cell + cell / 2;
+    const px = offsetX + pc * cell + cell / 2, py = offsetY + pr * cell + cell / 2;
     const angle = typeof playerAngle === 'number' ? playerAngle : 0;
     ctx.save();
     ctx.translate(px, py);

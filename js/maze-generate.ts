@@ -1388,9 +1388,17 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const enemyTypes = window.ENEMY_TYPES || [];
   const baseType = enemyTypes[enemyTypeIdx];
   if (!baseType) return;
-  const bossHpMultStage1 = typeof window.BOSS_HP_MULT_STAGE1 !== 'undefined' ? window.BOSS_HP_MULT_STAGE1 : 4.5;
+  const bossHpMultStage1 = typeof window.BOSS_HP_MULT_STAGE1 !== 'undefined' ? window.BOSS_HP_MULT_STAGE1 : 3;
+  const bossHpMultStage2 = typeof window.BOSS_HP_MULT_STAGE2 !== 'undefined' ? window.BOSS_HP_MULT_STAGE2 : 4.5;
+  const bossHpMultStage3 = typeof window.BOSS_HP_MULT_STAGE3 !== 'undefined' ? window.BOSS_HP_MULT_STAGE3 : 5;
   const bossHpMultGeneral = typeof window.BOSS_HP_MULT !== 'undefined' ? window.BOSS_HP_MULT : 8.5;
-  const hpMult = (currentStageNo === 1) ? bossHpMultStage1 : bossHpMultGeneral;
+  // 2026/09/10 修正: 「ステージ1だけでなく2・3のボスHPも下げてほしい」との要望を受け、
+  // ステージ1専用倍率だけだった分岐を1〜3まで拡張。EXステージ版(ステージ10経由で挑む扱いに
+  // なりcurrentStageNoが1〜3にならない)はこれまで通り対象外でBOSS_HP_MULTが使われる。
+  const hpMult = currentStageNo === 1 ? bossHpMultStage1
+    : currentStageNo === 2 ? bossHpMultStage2
+    : currentStageNo === 3 ? bossHpMultStage3
+    : bossHpMultGeneral;
   // 2026/09/09 追加: 「最初のケーキ王からクリアできない」との報告を受け、ATK倍率も
   // HPと同様にステージ1だけ専用の低い値(BOSS_ATK_MULT_STAGE1)を使うようにした。
   // Lv1の主人公・捕獲直後のなかまはHPが30〜42ほどしかなく、他ボスと同じ1.6倍だと

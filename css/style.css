@@ -10,6 +10,11 @@
   --green: #4a7c3f;
   --plum: #6b3a5c;
   --notch: 14px;
+  /* 2026/09/10 追加: バトルログ/状態バッジで「ぼうぎょ上昇」「すばやさ上昇」の色分けに
+     使われていたが定義自体が無く、フォールバック無しの var(--blue)/var(--purple) が
+     ずっと未定義値のまま=文字色が意図せず継承色になっていた(見た目上は動いていたので気づきにくいバグ) */
+  --blue: #3fa8e8;
+  --purple: #9a5cd8;
 
   /* 属性カラー */
   --fire: #c8361a;
@@ -983,6 +988,34 @@ html, body {
 .ap-bar-outer { flex:1; min-width:0; height:8px; background:#111; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); }
 .ap-inner { height:100%; background:#3fb8ff; transition:width 0.25s; }
 .ap-val { font-weight:900; font-size:12px; min-width:22px; text-align:right; }
+
+/* 2026/09/10 追加: 状態異常/バフの残りターン数バッジ(味方カード・敵HPバー・複数戦ターゲット行で共通利用) */
+.status-badges { display:flex; flex-wrap:wrap; gap:3px; margin-top:2px; }
+.status-badge {
+  display:inline-flex; align-items:center; gap:3px;
+  background: color-mix(in srgb, var(--badge-color) 30%, #1b1b1b);
+  border: 1.5px solid var(--badge-color);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.status-badge-turns {
+  background: var(--badge-color);
+  color: #1b1b1b;
+  border-radius: 50%;
+  min-width: 13px;
+  height: 13px;
+  font-size: 8px;
+  display:inline-flex; align-items:center; justify-content:center;
+}
+.status-badges.compact { margin-top: 3px; justify-content: center; }
+.status-badges.compact .status-badge { font-size: 8px; padding: 0 4px; }
+#enemy-status-badges { justify-content: center; margin-top: 4px; }
+#enemy-status-badges:empty { margin-top: 0; }
 
 
 /* EXPバー & 属性表示 */

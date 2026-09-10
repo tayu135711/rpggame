@@ -26,6 +26,10 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 2026/08/14 修正: 野生時は雑魚より強いボスらしいHP(baseHp)のままにしつつ、
   // 仲間にした後だけ同ステージの雑魚と同程度になるよう captureBaseHp を追加。
   // (捕獲時のステータス計算は type.captureBaseHp があればそちらを優先する仕様)
+  // 2026/09/10 方針確定: 元はステージ12の仮ボスだったが、マロンライダーへの差し替え後も
+  // STAGE_MOB_TYPE_IDX[12]の増援プールに残留させ「不気味な森の隠れた強敵」として公式化。
+  // 松明パズルの誤点灯ペナルティで強制出現し、バトル中の増援にも低確率で紛れ込む。
+  // captureRarityTier:'miniboss'・fleeResistance:0.9 はそのまま維持して重厚感を保つ。
   { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 38, atk: 10, catchMod: 0.7, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アースクラッシュ', ultimateMotion: 'fist',
     ultimateEffect: 'debuff', debuffAtkMult: 0.7, debuffTurns: 2,

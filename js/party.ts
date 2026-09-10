@@ -71,6 +71,12 @@ interface Fighter {
   defBuffTurns?: number;
   spdBuffMult?: number;
   spdBuffTurns?: number;
+  // 2026/09/10 追加: 仲間になったボスの「どく/やけど」必殺技で味方が受ける継続ダメージ状態
+  // (敵側は battle-scene.ts の BattleEnemy に同名フィールドが既にあった)
+  dotTurns?: number;
+  dotPctPerTurn?: number;
+  dotLabel?: string;
+  dotColorVar?: string;
 }
 
 /** レベルアップ演出画面向けの集計エントリ (キャラ1人につき1件) */

@@ -75,8 +75,20 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
   let totalDmg = 0;
   const perFighterLines: string[] = [];
 
+  // 2026/09/10 修正: ロックオン中に総攻撃を行い、その途中で(先に行動した仲間の一撃で)
+  // ロック対象の敵が倒れると、removeEnemyFromBattle()側が「ロック中の敵が消えた」と
+  // 判定してbattleState.isLockedOnをfalseに戻してしまい、まだ行動していない残りの
+  // 仲間の攻撃だけロックオンが外れて他の敵にばらけてしまうバグがあった
+  // (「総攻撃でも固定される」という設計意図に反する)。
+  // ループの外で「今回の総攻撃が始まった時点でロックしていた敵そのもの」を一度だけ
+  // 捕まえておき、以後はそのオブジェクトのhpだけを見て判定する(battleState.isLockedOnの
+  // 変化やtargetIdxのずれに影響されない)。
+  const lockedEnemyAtStart: BattleEnemy | null = battleState.isLockedOn
+    ? ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null)
+    : null;
+
   let enemyRotation = 0;
-  if (!battleState.isLockedOn) {
+  if (!lockedEnemyAtStart) {
     const lockedOnEnemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
     if (lockedOnEnemy) {
       const initialAlive = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
@@ -90,9 +102,10 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
     let target: BattleEnemy;
-    if (battleState.isLockedOn) {
-      const lockedNow = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
-      target = (lockedNow && lockedNow.hp > 0) ? lockedNow : aliveEnemies[enemyRotation % aliveEnemies.length]!;
+    if (lockedEnemyAtStart) {
+      // ロックしていた敵がまだ生きていれば最後まで集中攻撃。倒れていたら、
+      // ロックオンしていなかった場合と同じ「順番に狙う」フォールバックに合流する。
+      target = (lockedEnemyAtStart.hp > 0) ? lockedEnemyAtStart : aliveEnemies[enemyRotation % aliveEnemies.length]!;
     } else {
       target = aliveEnemies[enemyRotation % aliveEnemies.length]!;
     }
@@ -1183,13 +1196,18 @@ async function executeCapture(): Promise<void> {
     // 2026/09/09 修正: 「主人公・なかま側を強くしてやさしめに」との方針を受け、
     // 捕獲時のステータス計算を全体的に強化(HP×1.15、ATKの底上げ)。
     // 例: captureBaseHp=36の個体は maxHp 36→41、atk 4+3.6=8→5+4=9 くらいの上昇。
-    const capturedMaxHp = Math.round(captureBaseHp * 1.15);
+    // 2026/09/10 修正: この式をconfig.tsのcalcRecruitStats()に切り出し、合成(island-fusion.ts)
+    // と共有する形にした(以前は合成側だけこの強化が反映されておらず、同じcaptureBaseHpでも
+    // 合成産のほうが弱くなってしまうズレが生じていたため)。
+    const recruitStats = (typeof window.calcRecruitStats === 'function')
+      ? window.calcRecruitStats(captureBaseHp)
+      : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
     const captured: Fighter = {
       name:    e.type.name,
       color:   e.type.color,
-      hp:      Math.round(capturedMaxHp * 0.8),
-      maxHp:   capturedMaxHp,
-      atk:     Math.round(5 + captureBaseHp / 9),
+      hp:      recruitStats.hp,
+      maxHp:   recruitStats.maxHp,
+      atk:     recruitStats.atk,
       typeRef: e.type,
       element: e.type.element,
       level:   calcLv,

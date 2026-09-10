@@ -946,6 +946,26 @@ function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, st
   return Math.min(MAX_LEVEL, Math.max(1, level));
 }
 
+/**
+ * captureBaseHp(種族ごとの捕獲基準値)から、仲間になった直後のHP/ATKを算出する。
+ * (2026/09/10 追加) 元々は捕獲(battle-commands.ts)と合成(island-fusion.ts)に
+ * 別々に同じ内容の式が書かれていたが、2026/09/09の「捕獲時ステータス強化」
+ * (HP×1.15・ATKの底上げ)が捕獲側にしか反映されず、合成側だけ旧式のまま
+ * 据え置かれてしまっていた(同じcaptureBaseHp・同じレア度でも合成産のほうが
+ * 弱くなってしまうバグ)。今後この手の式のズレが再発しないよう、算出ロジックを
+ * ここ1箇所にまとめ、捕獲・合成の両方から呼び出す形にする。
+ * @param {number} captureBaseHp - 種族ごとの捕獲基準HP
+ * @returns {{ maxHp: number, hp: number, atk: number }}
+ */
+function calcRecruitStats(captureBaseHp: number): { maxHp: number; hp: number; atk: number } {
+  const maxHp = Math.round(captureBaseHp * 1.15);
+  return {
+    maxHp,
+    hp:  Math.round(maxHp * 0.8),
+    atk: Math.round(5 + captureBaseHp / 9),
+  };
+}
+
 /* =========================================================
    ステージ定義 (仕様書6-3確定: 食べ物テーマ全10ステージ)
 ========================================================= */
@@ -1082,8 +1102,23 @@ const BOSS_HP_MULT = 7;
  * ここをさらに5.25→4に引き下げ(baseHp70×4=280)。Lv1の主人公(HP40)・捕獲直後の
  * なかま(HP30〜42ほど)にとって、決着まで13ターン前後かかる長期戦そのものが
  * 事故率を上げていたため、まずは戦闘時間を短縮する方向で調整。
+ * 2026/09/10 再修正: 「もっと下げてほしい」との要望を受け、4→3にさらに引き下げ
+ * (baseHp70×3=210)。
  */
-const BOSS_HP_MULT_STAGE1 = 4;
+const BOSS_HP_MULT_STAGE1 = 3;
+
+/**
+ * ステージ2・3のボス専用HP倍率 (2026/09/10 追加)。
+ * ステージ1だけでなく「ステージ2・3のボスHPも下げてほしい」との要望を受けて追加。
+ * これまでステージ2以降は一律BOSS_HP_MULT(7)が使われていたが、序盤はまだ
+ * 主人公・なかまのレベルが低い(captureLevelはステージ2到達時点でLv.6、
+ * ステージ3到達時点でLv.11ほど)ため、ステージ1(3倍)→ステージ4以降(7倍)の
+ * 間をなめらかにつなぐ形で、ステージ2は4.5倍・ステージ3は5倍とする。
+ * (EXステージ版の羊羹将軍・マスクメロン将軍はステージ10側から挑む扱いになる
+ *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
+ */
+const BOSS_HP_MULT_STAGE2 = 4.5;
+const BOSS_HP_MULT_STAGE3 = 5;
 
 /**
  * ステージ1のボスだけの専用ATK倍率 (2026/09/09 追加)。
@@ -1184,6 +1219,8 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   8: [30, 31, 32, 33, 34],
   // 2026/08/15 追加: ステージ12(不気味な森)。専用モンスターは今後追加予定のため、
   // 森・闇属性で雰囲気の合う既存モンスターを再構成して流用している。
+  // 2026/09/10 追記: idx=5(もりのぬし)は仮ボスからマロンライダーへ差し替えた後も
+  // 意図的にここに残し、「不気味な森の隠れた強敵」として公式化(詳細はmodels-enemy-types.ts参照)。
   12: [0, 4, 5, 6, 12],
   // ステージ13の戦闘中の増援も、道中と同じ敵プールから選ぶ。
   13: [3, 6, 32, 34],
@@ -1283,6 +1320,8 @@ window.SKILL_MP_MAX = SKILL_MP_MAX;
 window.BGM_PATHS = BGM_PATHS;
 window.BOSS_HP_MULT = BOSS_HP_MULT;
 window.BOSS_HP_MULT_STAGE1 = BOSS_HP_MULT_STAGE1;
+window.BOSS_HP_MULT_STAGE2 = BOSS_HP_MULT_STAGE2;
+window.BOSS_HP_MULT_STAGE3 = BOSS_HP_MULT_STAGE3;
 window.BOSS_ATK_MULT_STAGE1 = BOSS_ATK_MULT_STAGE1;
 window.BOSS_PHASE2_CONFIGS = BOSS_PHASE2_CONFIGS;
 window.CAPTURE_LEVEL_BASE_STAGE1 = CAPTURE_LEVEL_BASE_STAGE1;

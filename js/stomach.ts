@@ -112,10 +112,13 @@ function requestEatFromBox(index: number): void {
   const fighter: Fighter = box[index]!;
   if (!fighter) return;
 
-  // スイートポテトは食料ではなく、物語上の仲間キャラクター。ボックスに
+  // スイートポテト/タケオは食料ではなく、物語上の仲間キャラクター。ボックスに
   // 入っていても「食べる」操作そのものを出さない/直接呼ばれても拒否する。
-  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト') {
-    showToast('スイートポテトは 食べられない なかまだよ');
+  // (2026/09/10 修正: タケオの除外が漏れており、パーティ満員時にボックスへ避難した
+  //  タケオが「たべる」ボタンから実際に食べられてしまうバグがあった)
+  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
+      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
+    showToast('スイートポテトや タケオは 食べられない なかまだよ');
     return;
   }
 
@@ -242,8 +245,12 @@ if (btnEatNo) {
 function performEat(index: number): void {
   const fighter: Fighter = box[index]!;
   if (!fighter) return;
-  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト') {
-    showToast('スイートポテトは 食べられない なかまだよ');
+  // 2026/09/10 修正: requestEatFromBox側のガードと同じ理由(タケオの除外漏れ)。
+  // performEatは直接呼ばれる経路(isEatConfirmSkippedToday時など)もあるため、
+  // ここでも二重チェックしておく。
+  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
+      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
+    showToast('スイートポテトや タケオは 食べられない なかまだよ');
     return;
   }
 

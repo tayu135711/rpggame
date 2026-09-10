@@ -361,7 +361,7 @@ function renderItemShopBuyRows() {
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
-        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 40} かいふく (のこり ${potionCount}こ)</div>
+        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)</div>
       </div>
       <button class="btn shop-buy-btn" id="btn-buy-potion">${POTION_PRICE}コインで買う</button>
     </div>

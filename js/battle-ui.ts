@@ -270,6 +270,55 @@ function updateCommandUI(): void {
   }
 }
 
+/**
+ * 2026/09/10 追加: これまで計算だけされていて画面に一切出ていなかった状態異常/バフの
+ * 「残りターン数」を、味方カード・敵HPバー・複数戦ターゲット行で共通して出すためのバッジHTML生成。
+ * Fighter(味方)・BattleEnemy(敵)のどちらも同名フィールドで持っているため同じ関数で扱える。
+ * @param compact trueだと敵ターゲット行など横幅が狭い場所向けに、ラベルのみ(ターン数は title属性のみ)にする
+ */
+function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, compact?: boolean): string {
+  if (!entity) return '';
+  const e: any = entity;
+  const badges: { label: string; turns: number | null; colorVar: string }[] = [];
+
+  // 2026/09/10 追加: 「ぼうぎょ」コマンドを選んだ後、このラウンドの残り時間ずっとどのキャラが
+  // ぼうぎょ中なのか画面から分からなかった問題も同じ根っこのバグなのであわせて表示する
+  // (defendingはターン数を持たないラウンド限定のフラグなのでturns:nullで「バッジは出すが丸数字は出さない」扱いにする)
+  if (e.defending) {
+    badges.push({ label: 'ぼうぎょ中', turns: null, colorVar: '--blue' });
+  }
+  if ((e.dotTurns || 0) > 0) {
+    badges.push({ label: e.dotLabel || 'どく', turns: e.dotTurns, colorVar: e.dotColorVar || '--defend' });
+  }
+  if ((e.atkDebuffTurns || 0) > 0) {
+    badges.push({ label: 'ATK↓', turns: e.atkDebuffTurns, colorVar: '--red' });
+  }
+  if ((e.atkBuffTurns || 0) > 0) {
+    badges.push({ label: 'ATK↑', turns: e.atkBuffTurns, colorVar: '--gold' });
+  }
+  if ((e.defBuffTurns || 0) > 0) {
+    // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ
+    const isDown = (e.defBuffMult ?? 1) > 1;
+    badges.push({ label: isDown ? 'DEF↓' : 'DEF↑', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue' });
+  }
+  if ((e.spdBuffTurns || 0) > 0) {
+    const isDown = (e.spdBuffMult ?? 1) < 1;
+    badges.push({ label: isDown ? 'SPD↓' : 'SPD↑', turns: e.spdBuffTurns, colorVar: isDown ? '--red' : '--purple' });
+  }
+  if ((e.critBuffTurns || 0) > 0) {
+    badges.push({ label: '会心↑', turns: e.critBuffTurns, colorVar: '--gold' });
+  }
+
+  if (!badges.length) return '';
+  return `<div class="status-badges${compact ? ' compact' : ''}">` +
+    badges.map(b =>
+      `<span class="status-badge" style="--badge-color:var(${b.colorVar});" title="${escapeHtml(b.label)}${b.turns != null ? ` のこり${b.turns}ターン` : ''}">` +
+        `${escapeHtml(b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">${b.turns}</span>` : ''}` +
+      `</span>`
+    ).join('') +
+    `</div>`;
+}
+
 function updateHpBar(): void {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
@@ -289,6 +338,8 @@ function updateHpBar(): void {
     enemyNameEl.textContent =
       e.type.name + (e.isBoss ? '(ボス)' : '') + (e.isPhase2 ? '(真の姿)' : '');
   }
+  const enemyStatusEl = document.getElementById('enemy-status-badges');
+  if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(e);
 
   // 2026/08/11 追加: ボスの第2形態(フォームチェンジ)の発動チェック。
   // battleStateにいる全ての敵について、HPが設定しきい値を下回った瞬間に一度だけ発動する。
@@ -336,10 +387,12 @@ function updateEnemyTargetRow(): void {
   row.style.display = 'flex';
   row.innerHTML = state.enemies.map((e: BattleEnemy, i: number) => {
     const pct = Math.max(0, e.hp / e.maxHp) * 100;
+    const statusBadges = getStatusBadgesHtml(e, true);
     return `
       <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}">
         <div class="enemy-target-name">${e.type.name}</div>
         <div class="hpbar-outer mini"><div class="hpbar-inner" style="width:${pct}%"></div></div>
+        ${statusBadges}
       </div>`;
   }).join('');
   row.querySelectorAll('.enemy-target-chip').forEach((chip: Element) => {
@@ -390,6 +443,7 @@ function updateAllyHpList(): void {
     const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
     const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
     const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
+    const statusBadges = getStatusBadgesHtml(f);
     return `
       <div class="ally-card${faintedCls}${activeCls}" data-name="${escapeHtml(f.name)}">
         <div class="ally-card-left">
@@ -408,6 +462,7 @@ function updateAllyHpList(): void {
             <div class="ap-bar-outer"><div class="ap-inner" style="width:${apPct}%"></div></div>
             <div class="ap-val">${Math.floor(apVal)}</div>
           </div>
+          ${statusBadges}
         </div>
       </div>`;
   }).join('');

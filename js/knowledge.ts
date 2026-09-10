@@ -167,6 +167,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '-18℃以下だと微生物はほぼ活動停止し、理論上腐らないが、乾燥・酸化による「冷凍焼け」は起こる。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '-18℃以下という庫内でいちばん低い温度帯。微生物の活動はほぼ止まり理論上は腐らないが、乾燥や酸化による劣化(いわゆる「焼け」)までは防げない場所。',
   },
   {
     id: 'door-pocket',
@@ -206,6 +207,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '消費期限は安全に食べられる期限で、賞味期限はおいしく食べられる期限。',
     usageIdeas: ['どうぐや店員のセリフ', '説明UI'],
     format: 'クイズ',
+    quizQuestion: 'その食品を「安全に食べられるか」と「おいしく食べられるか」で、意味も呼び名も違う2種類の期限表示。',
   },
   {
     id: 'expiration-unsealed',
@@ -215,6 +217,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: 'どちらの期限も未開封・正しい保存方法が前提。開封したら期限に関わらず早めに食べる必要がある。',
     usageIdeas: ['どうぐや店員のセリフ'],
     format: 'クイズ',
+    quizQuestion: 'どちらも未開封・正しい保存方法を守っていることが前提の数字で、開封後は関係なく早めに食べる必要がある、その2種類の期限表示。',
   },
   {
     id: 'best-before-margin',
@@ -261,6 +264,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '科学的には発酵も腐敗も微生物が食材を分解しているだけの同じプロセス。人間に都合が良い結果を発酵、悪い結果を腐敗と呼び分けている。',
     usageIdeas: ['発酵体の説明テキストの根拠'],
     format: 'クイズ',
+    quizQuestion: '科学的には全く同じ、微生物が食材を分解しているだけのプロセス。人間にとって都合が良いか悪いかで呼び方が変わる、良い面と悪い面をあわせ持つ現象のしくみ全体。',
   },
   {
     id: 'food-loss-scale',
@@ -279,6 +283,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '製造日〜賞味期限を3等分し、最初の3分の1を過ぎると入荷させない、次の3分の1で撤去、という日本独自の厳しい商慣習。',
     usageIdeas: ['どうぐや店員のセリフ'],
     format: 'クイズ',
+    quizQuestion: '製造日から期限までをある基準で区切り、最初の区切りを過ぎたら入荷させず、次の区切りで店頭から撤去するという、日本独自の厳しい商慣習。',
   },
   {
     id: 'honey-never-rots',
@@ -298,6 +303,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '水分活性が低すぎて微生物が繁殖できないため。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '水分活性が低すぎて微生物が繁殖できないため、理論上は賞味期限が存在しないとされる調味料のなかま。',
   },
   {
     id: 'rice-deteriorates',
@@ -307,6 +313,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '精米した瞬間から酸化が始まり、精米後2週間〜1ヶ月がおいしさのピークとされる。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: 'ある工程を経た瞬間から酸化が始まり、そこから2週間〜1ヶ月がおいしさのピークとされる生鮮食品。',
   },
   {
     id: 'egg-expiration',
@@ -316,6 +323,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '賞味期限は「生で安全に食べられる期限」。加熱すればそれを過ぎても食べられることが多く、生食文化自体が日本特有。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
+    quizQuestion: '賞味期限が「生で安全に食べられる期限」として設定されている、生食文化が特に発達した日本ならではの食材。',
   },
 ];
 

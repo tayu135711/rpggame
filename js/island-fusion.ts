@@ -153,9 +153,16 @@ function updateFusionShopProximity() {
   }
 }
 
-/** パーティ+ボックスの中から、合成に選べる仲間の一覧を返す(トレーナー本体は対象外) */
+/**
+ * パーティ+ボックスの中から、合成に選べる仲間の一覧を返す。
+ * トレーナー本体に加え、タケオ/スイートポテト(釣り等で恒久加入した特別枠の仲間)も対象外にする。
+ * (2026/09/10 修正: この2体だけ除外漏れがあり、合成の材料に選んで消してしまえてしまっていた。
+ *  進化(getEvolutionInfo)や食中毒(stomach.ts)では既に同じ理由で除外されている。
+ *  消してしまうと takeoRecruited 等のフラグは「恒久加入済み」のままなのに本人はもういない、
+ *  という矛盾した状態になり、以後タケオがボス戦のゲスト参戦演出にも二度と出てこなくなる。)
+ */
 function getFusionCandidates() {
-  return [...party, ...box];
+  return [...party, ...box].filter(f => !f.isTakeoAlly && !f.isSweetPotatoAlly);
 }
 
 let fusionCandidates: any[] = [];
@@ -324,12 +331,19 @@ function executeFusion() {
   const type = pickFusionResultType();
   const captureBaseHp = ((typeof type.captureBaseHp === 'number') ? type.captureBaseHp : type.baseHp) ?? 20;
   const fusedRarity = rarity as Rarity;
+  // 2026/09/10 修正: 以前はここだけ「maxHp=captureBaseHpそのまま・atk=4+captureBaseHp/10」という
+  // 旧式のまま据え置かれており、2026/09/09に捕獲側だけ強化された式(HP×1.15・ATK底上げ)との間で
+  // 実質的なステータスのズレが生じていた(同じcaptureBaseHp・同じレア度でも合成産のほうが弱い)。
+  // config.tsのcalcRecruitStats()に一本化し、捕獲と全く同じ式を使うようにした。
+  const recruitStats = (typeof window.calcRecruitStats === 'function')
+    ? window.calcRecruitStats(captureBaseHp)
+    : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
   const fused: Fighter = {
     name:    type.name ?? '(不明)',
     color:   type.color,
-    hp:      Math.round(captureBaseHp * 0.8),
-    maxHp:   captureBaseHp,
-    atk:     Math.round(4 + captureBaseHp / 10),
+    hp:      recruitStats.hp,
+    maxHp:   recruitStats.maxHp,
+    atk:     recruitStats.atk,
     typeRef: type,
     element: type.element,
     level:   calcCaptureLevel(fusedRarity, false, (typeof currentStageNo !== 'undefined' ? (currentStageNo ?? undefined) : 1)),

@@ -88,7 +88,7 @@ function renderBoxRoster() {
         <div class="box-room-lvl">Lv.${f.level}</div>
         <div style="font-size:7px; color:#e0a83a; line-height:1; transform:scale(0.9);">${stars}</div>
         ${frozenBadge}
-        ${f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
+        ${f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト' || f.isTakeoAlly || f.typeRef?.name === 'タケオ'
           ? '<span style="font-size:8px; color:var(--plum); font-weight:800;">たべられない</span>'
           : `<button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">たべる</button>`}
       </div>
@@ -167,8 +167,11 @@ window.openStatusView = function(fighterIdx: number) {
   // 2026/08/25 修正: この画面はスイートポテトのゲスト参戦フォームのプロフィール
   // (役割・専用技など)も表示する設計だったが、declaration自体が抜けており
   // 常に ReferenceError になっていたバグを修正(図鑑側のrenderDexGridと同じ取得方法に揃えた)。
-  const allyProfile = (typeof ALLY_DEX_PROFILES !== 'undefined' && fighter.isSweetPotatoAlly)
-    ? ALLY_DEX_PROFILES['スイートポテト']
+  // 2026/09/10 修正: タケオ側の分岐が漏れており、タケオのステータス画面だけ
+  // プロフィールカード(役割/専用技)が表示されなかったバグを修正。
+  const allyProfile = (typeof ALLY_DEX_PROFILES === 'undefined') ? null
+    : fighter.isSweetPotatoAlly ? ALLY_DEX_PROFILES['スイートポテト']
+    : fighter.isTakeoAlly ? ALLY_DEX_PROFILES['タケオ']
     : null;
 
   el.innerHTML = `

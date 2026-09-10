@@ -4,6 +4,8 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { loadActualFunction } = require('./actual_logic_loader');
 
 let passedTests = 0;
@@ -559,6 +561,150 @@ test('generateMaze: 部屋内部の壁が撤去され、開けた空間になっ
     assert.strictEqual(cell00.walls.E, false, '部屋内部のE壁が開いていること');
     assert.strictEqual(cell01.walls.W, false, '部屋内部のW壁が開いていること');
   }
+});
+
+// ---------------------------------------------------------
+// 10. 食材合成屋: 合成候補からの除外テスト (2026/09/10 追加)
+// ---------------------------------------------------------
+console.log('\n--- 10. Fusion Candidate Exclusion Tests ---');
+
+const fusionRuntime = loadActualFunction('js/island-fusion.ts', 'getFusionCandidates', {
+  party: [],
+  box: [],
+});
+const testGetFusionCandidates = fusionRuntime.invoke;
+
+test('合成候補: タケオ/スイートポテトはパーティにいても候補から除外される', () => {
+  const slime = { name: 'イチゴスライム' };
+  const takeo = { name: 'タケオ', isTakeoAlly: true };
+  const sweetPotato = { name: 'スイートポテト', isSweetPotatoAlly: true };
+  fusionRuntime.context.party = [slime, takeo];
+  fusionRuntime.context.box = [sweetPotato];
+
+  const candidates = testGetFusionCandidates();
+  assert.strictEqual(candidates.length, 1);
+  assert.strictEqual(candidates[0].name, 'イチゴスライム');
+});
+
+test('合成候補: 通常の仲間はパーティ・ボックスどちらでも候補に含まれる', () => {
+  const partySlime = { name: 'イチゴスライム' };
+  const boxSlime = { name: 'メロンスライム' };
+  fusionRuntime.context.party = [partySlime];
+  fusionRuntime.context.box = [boxSlime];
+
+  const candidates = testGetFusionCandidates();
+  assert.strictEqual(candidates.length, 2);
+  assert.strictEqual(candidates[0].name, 'イチゴスライム');
+  assert.strictEqual(candidates[1].name, 'メロンスライム');
+});
+
+// ---------------------------------------------------------
+// 11. 捕獲/合成の仲間ステータス計算 一致確認テスト (2026/09/10 追加)
+// ---------------------------------------------------------
+console.log('\n--- 11. Capture/Fusion Recruit Stats Consistency Tests ---');
+
+const recruitStatsRuntime = loadActualFunction('js/config.ts', 'calcRecruitStats');
+const testCalcRecruitStats = recruitStatsRuntime.invoke;
+
+test('calcRecruitStats: captureBaseHp=36で捕獲強化後の想定値(HP41/ATK9)になる', () => {
+  const stats = testCalcRecruitStats(36);
+  assert.strictEqual(stats.maxHp, 41);
+  assert.strictEqual(stats.atk, 9);
+  assert.strictEqual(stats.hp, Math.round(stats.maxHp * 0.8));
+});
+
+test('calcRecruitStats: 捕獲(battle-commands.ts)と合成(island-fusion.ts)が同じ式を共有している', () => {
+  const captureSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const fusionSrc   = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-fusion.ts'), 'utf8');
+  assert.ok(captureSrc.includes('window.calcRecruitStats'), '捕獲側がcalcRecruitStats()を呼んでいること');
+  assert.ok(fusionSrc.includes('window.calcRecruitStats'), '合成側がcalcRecruitStats()を呼んでいること');
+});
+
+// ---------------------------------------------------------
+// 12. 冷蔵庫(ボックス)でタケオ/スイートポテトを食べられない保護テスト (2026/09/10 追加)
+// ---------------------------------------------------------
+console.log('\n--- 12. Box Eat-Protection Tests (Takeo/SweetPotato) ---');
+
+test('requestEatFromBox: タケオ/スイートポテトの除外ガードが両方とも入っている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const requestFnMatch = src.match(/function requestEatFromBox[\s\S]*?\n}/);
+  const performFnMatch = src.match(/function performEat[\s\S]*?\n(?=\/\* -{5})/);
+  assert.ok(requestFnMatch, 'requestEatFromBox関数が見つかること');
+  assert.ok(performFnMatch, 'performEat関数が見つかること');
+  assert.ok(requestFnMatch[0].includes('isTakeoAlly'), 'requestEatFromBoxがisTakeoAllyを除外していること');
+  assert.ok(requestFnMatch[0].includes('isSweetPotatoAlly'), 'requestEatFromBoxがisSweetPotatoAllyを除外していること');
+  assert.ok(performFnMatch[0].includes('isTakeoAlly'), 'performEatがisTakeoAllyを除外していること');
+  assert.ok(performFnMatch[0].includes('isSweetPotatoAlly'), 'performEatがisSweetPotatoAllyを除外していること');
+});
+
+test('renderBoxRoster: ボックス画面の「たべる」ボタンがタケオ/スイートポテトどちらにも出ない', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const fnMatch = src.match(/function renderBoxRoster[\s\S]*?\nwindow\.renderBoxRoster/);
+  assert.ok(fnMatch, 'renderBoxRoster関数が見つかること');
+  assert.ok(fnMatch[0].includes('isTakeoAlly'), 'renderBoxRosterがisTakeoAllyを除外していること');
+  assert.ok(fnMatch[0].includes('isSweetPotatoAlly'), 'renderBoxRosterがisSweetPotatoAllyを除外していること');
+});
+
+// ---------------------------------------------------------
+// 13. 必殺技の個性化: ホールケーキ王 selfBuff 設定確認 (2026/09/10 追加)
+// ---------------------------------------------------------
+console.log('\n--- 13. Boss Ultimate Individualization Tests ---');
+
+test('ホールケーキ王: ultimateEffect=selfBuffが設定されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
+  const entryMatch = src.match(/\{ name: 'ホールケーキ王'[\s\S]*?evolvedBuild: buildCakeKingEvolved \}/);
+  assert.ok(entryMatch, 'ホールケーキ王のエントリが見つかること');
+  assert.ok(entryMatch[0].includes("ultimateEffect: 'selfBuff'"), 'ultimateEffectがselfBuffに設定されていること');
+  assert.ok(entryMatch[0].includes('selfAtkBuffMult'), 'selfAtkBuffMultが指定されていること');
+  assert.ok(entryMatch[0].includes('selfBuffTurns'), 'selfBuffTurnsが指定されていること');
+});
+
+// ---------------------------------------------------------
+// 14. 総攻撃: ロックオン中の的が途中で倒れてもばらけない確認 (2026/09/10 追加)
+// ---------------------------------------------------------
+console.log('\n--- 14. All-Out Attack Lock-On Consistency Tests ---');
+
+test('executeAllOutAttack: ループ内のターゲット選択がbattleState.isLockedOnではなく、開始時に捕まえたlockedEnemyAtStartを見ている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const fnMatch = src.match(/async function executeAllOutAttack[\s\S]*?\n}\n/);
+  assert.ok(fnMatch, 'executeAllOutAttack関数が見つかること');
+  const body = fnMatch[0];
+  assert.ok(body.includes('lockedEnemyAtStart'), 'ループ開始前にロック対象を1回だけ捕まえていること');
+  // ループの中(target選択部分)がbattleState.isLockedOnを直接見ていないこと
+  // (見てしまうと、ロック対象が総攻撃の途中で倒れた時にremoveEnemyFromBattle側の
+  //  isLockedOnリセットの影響を受けて、残りの仲間の攻撃だけ他の敵にばらけてしまう)
+  const loopStart = body.indexOf('for (const f of fighters)');
+  assert.ok(loopStart !== -1, 'for文が見つかること');
+  const loopHead = body.slice(loopStart, loopStart + 400);
+  assert.ok(!loopHead.includes('battleState.isLockedOn'), 'ループ内のターゲット選択でbattleState.isLockedOnを直接参照していないこと');
+});
+
+// ---------------------------------------------------------
+// 15. ステージ1〜3のボスHP調整 確認テスト (2026/09/10 追加)
+// ---------------------------------------------------------
+console.log('\n--- 15. Early-Stage Boss HP Tuning Tests ---');
+
+test('BOSS_HP_MULT_STAGE1/2/3: 序盤ほど低い倍率になっている(段階的な右肩上がり)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.ts'), 'utf8');
+  const s1 = src.match(/const BOSS_HP_MULT_STAGE1 = ([\d.]+);/);
+  const s2 = src.match(/const BOSS_HP_MULT_STAGE2 = ([\d.]+);/);
+  const s3 = src.match(/const BOSS_HP_MULT_STAGE3 = ([\d.]+);/);
+  const general = src.match(/const BOSS_HP_MULT = ([\d.]+);/);
+  assert.ok(s1 && s2 && s3 && general, '各倍率の定義が見つかること');
+  const [v1, v2, v3, vg] = [s1, s2, s3, general].map(m => parseFloat(m[1]));
+  assert.ok(v1 < v2, 'ステージ1の倍率がステージ2より低いこと');
+  assert.ok(v2 < v3, 'ステージ2の倍率がステージ3より低いこと');
+  assert.ok(v3 < vg, 'ステージ3の倍率がステージ4以降(一般値)より低いこと');
+});
+
+test('spawnBoss: currentStageNoが1/2/3の時にそれぞれ専用倍率を使う分岐がある', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
+  const fnMatch = src.match(/function spawnBoss[\s\S]*?const hpMult[\s\S]*?;/);
+  assert.ok(fnMatch, 'spawnBoss内のhpMult算出部が見つかること');
+  const body = fnMatch[0];
+  assert.ok(body.includes('bossHpMultStage1'), 'ステージ1の専用倍率を参照していること');
+  assert.ok(body.includes('bossHpMultStage2'), 'ステージ2の専用倍率を参照していること');
+  assert.ok(body.includes('bossHpMultStage3'), 'ステージ3の専用倍率を参照していること');
 });
 
 // ---------------------------------------------------------

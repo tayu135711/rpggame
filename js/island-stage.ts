@@ -376,10 +376,14 @@ window.playArrivalCutscene = playArrivalCutscene;
 
 /**
  * ステージ選択画面で「出発する」を押した後に挟む、港から船で少し沖へ出る短い演出
- * (2026/08/17 追加、たくあんたくの提案)。ステージへ行くたびに毎回見る演出になるため、
- * 周回のテンポを崩さないよう合計3.5秒前後(カメラ演出2.7秒+暗転0.6秒×2)に収めている。
- * カメラが船へ寄りながら少し沖へ進んだところで暗転し、その裏でステージ本編の
- * セットアップ(setupFn)を呼んでからフェードインする。
+ * (2026/08/17 追加、たくあんたくの提案。2026/09/10 追加: 乗船モーションを追加)。
+ * ステージへ行くたびに毎回見る演出になるため、周回のテンポを崩さないよう合計4.2秒前後
+ * (乗船0.7秒+カメラ演出2.7秒+暗転0.6秒×2)に収めている。
+ * まず桟橋に立っているプレイヤーが船に乗り込む短いモーションを挟み(この間カメラは
+ * 動かさず、乗り込む様子をそのまま見せる)、乗船が終わってから初めてカメラが船へ寄り
+ * つつ沖を見せるパンを始める。パン中はプレイヤーも船と同じだけ動かして甲板に立ったまま
+ * 一緒に沖へ進んでいるように見せ、そこで暗転してその裏でステージ本編のセットアップ
+ * (setupFn)を呼んでからフェードインする。
  * @param {function} setupFn - 暗転後に呼び出す、遷移先ステージのセットアップ関数
  */
 function playDepartureCutscene(setupFn: () => void) {
@@ -414,10 +418,50 @@ function playDepartureCutscene(setupFn: () => void) {
   const boatOriginalX = boat ? boat.position.x : null;
   const boatOriginalZ = boat ? boat.position.z : null;
 
+  // --- 乗船モーション(桟橋 → 船の甲板) ---------------------------------
+  // 呼び出し時点でプレイヤーは港の近く(dist<=2.2)に立って港の方を向いているので、
+  // そこから船の甲板の上、桟橋寄りの位置まで少し歩かせてから船を出す。
+  const BOARD_MS = 700; // 桟橋から船に乗り込むまでの時間
+  const playerBoardStart = islandPlayer.position.clone();
+  const playerBoardStartRotY = islandPlayer.rotation.y;
+  const boardTarget = new THREE.Vector3(
+    boatWorldPos.x - outX * 0.5, 0.4, boatWorldPos.z - outZ * 0.5
+  );
+  const boardAngle = Math.atan2(
+    boardTarget.x - playerBoardStart.x, boardTarget.z - playerBoardStart.z
+  );
+  let boardRotDiff = boardAngle - playerBoardStartRotY;
+  while (boardRotDiff < -Math.PI) boardRotDiff += Math.PI * 2;
+  while (boardRotDiff > Math.PI) boardRotDiff -= Math.PI * 2;
+
   const PAN_MS  = 2700; // カメラが船に寄って沖を見せるまでの時間
   const FADE_MS = 600;  // 暗転にかける時間(行き/戻りそれぞれ)
-  const t0 = performance.now();
   const lookNow = new THREE.Vector3();
+
+  function boardFrame(now: number) {
+    if (!openingCutscenePlaying) return; // 万一途中でスキップされた場合の保険
+    const elapsed = now - tBoard0;
+    const t = Math.min(1, elapsed / BOARD_MS);
+    const eased = 1 - Math.pow(1 - t, 2); // ease-out
+
+    // カメラはここでは動かさず、桟橋を歩いて船に乗り込む様子をそのまま見せる
+    islandPlayer.position.x = lerp(playerBoardStart.x, boardTarget.x, eased);
+    islandPlayer.position.z = lerp(playerBoardStart.z, boardTarget.z, eased);
+    // 歩いている感じを出す小刻みな上下動(乗り込み終わりで自然に収まる)
+    islandPlayer.position.y = lerp(playerBoardStart.y, boardTarget.y, eased)
+      + Math.abs(Math.sin(t * Math.PI * 4)) * 0.06 * (1 - t);
+    islandPlayer.rotation.y = playerBoardStartRotY + boardRotDiff * eased;
+
+    if (t < 1) {
+      requestAnimationFrame(boardFrame);
+    } else {
+      // 乗船が終わったところで、これまで通りの「沖へのパン」演出を始める
+      t0 = performance.now();
+      requestAnimationFrame(frame);
+    }
+  }
+  const tBoard0 = performance.now();
+  let t0 = 0; // frame() 側のパン演出の開始時刻。乗船完了時にセットする
 
   function frame(now: number) {
     if (!openingCutscenePlaying) return; // 万一途中でスキップされた場合の保険
@@ -435,6 +479,11 @@ function playDepartureCutscene(setupFn: () => void) {
       boat.position.z = boatOriginalZ + outZ * eased * 3.2;
       boat.position.y = Math.sin(elapsed * 0.006) * 0.05;
     }
+    // プレイヤーは乗船時に立った甲板の位置関係を保ったまま、船と同じだけ沖へ動かす
+    // (ここを更新しないと、船だけ動いてプレイヤーが桟橋に取り残されて見えてしまう)
+    islandPlayer.position.x = boardTarget.x + outX * eased * 3.2;
+    islandPlayer.position.z = boardTarget.z + outZ * eased * 3.2;
+    islandPlayer.position.y = boardTarget.y + Math.sin(elapsed * 0.006) * 0.05;
 
     if (panT < 1) {
       requestAnimationFrame(frame);
@@ -454,6 +503,10 @@ function playDepartureCutscene(setupFn: () => void) {
     setTimeout(() => {
       // 船を元の位置へ戻す(暗転中で見えないタイミングで戻すので違和感が出ない)
       if (boat) { boat.position.x = boatOriginalX; boat.position.z = boatOriginalZ; boat.position.y = 0; }
+      // プレイヤーも乗船前の位置へ戻しておく(島に戻る際は別途スポーン地点へ再配置されるが、
+      // 万一そこを通らない経路があっても桟橋の外に置き去りにならないようにする保険)
+      islandPlayer.position.copy(playerBoardStart);
+      islandPlayer.rotation.y = playerBoardStartRotY;
 
       setupFn();
       closeIslandOverlay();
@@ -469,7 +522,7 @@ function playDepartureCutscene(setupFn: () => void) {
     }, FADE_MS + 60);
   }
 
-  requestAnimationFrame(frame);
+  requestAnimationFrame(boardFrame);
 }
 window.playDepartureCutscene = playDepartureCutscene;
 
@@ -526,9 +579,6 @@ let lastStaminaTick = Date.now();
  */
 function regenStamina() {
   lastStaminaTick = Date.now();
-  // 2026/08/14 追加: 現実1時間経過によるリセットを、次に食べようとした瞬間だけでなく
-  // 毎フレームのバッジ表示にも反映させる(こまめに呼ばれても中身は軽い判定のみ)
-  if (typeof updateMealCountBadge === 'function') updateMealCountBadge();
 }
 
 /** スタミナを消費する (戦闘開始時に呼ぶ) */

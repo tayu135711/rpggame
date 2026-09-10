@@ -144,14 +144,18 @@ if (battleCanvas) {
 }
 
 // ライティング
-battleScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.0));
+// 2026/09/10 修正: ステージ別に空色・地色を変更できるよう変数として保持する(背景演出強化)。
+const battleHemiLight = new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.0);
+battleScene.add(battleHemiLight);
 const battleSun = new THREE.DirectionalLight(0xffffff, 0.8);
 battleSun.position.set(3, 5, 4);
 battleScene.add(battleSun);
 
 // バトルフロア(半透明)
+// 2026/09/10 修正: 地面テクスチャ(CanvasTexture)を貼れるようMeshStandardMaterialにmapを追加し、
+// 円の半径も3.6→5.0に広げて奥行き感を強化(背景演出強化)。
 const battleFloor = new THREE.Mesh(
-  new THREE.CircleGeometry(3.6, 24),
+  new THREE.CircleGeometry(5.0, 32),
   new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
 );
 battleFloor.rotation.x = -Math.PI / 2;
@@ -256,6 +260,205 @@ function populateBattleBgDecorations(stageNo: number): void {
     obj.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; }); // 遠景は影を落とさず軽量に
     battleBgGroup.add(obj);
   }
+}
+
+/* ---------------------------------------------------------
+   戦闘背景の演出強化: グラデーション空・地面テクスチャ・地平線ヘイズ・
+   ステージ別ライティング (2026/09/10 追加)
+   課題: 単色background+霧+弧状プロップの3要素だけでは空がのっぺりして
+        地面との境界が無く奥行き感が弱かった。
+   対応: 画像は使わず、頂点カラーのスカイドーム・CanvasTextureの地面・
+        地平線の薄いヘイズ帯・ステージ別ライト色の4点をこのブロックで追加する。
+        既存の霧(Fog)・弧状プロップ(populateBattleBgDecorations)は維持し、
+        あくまで空と地面の「隙間」を埋める追加演出として重ねる。
+--------------------------------------------------------- */
+interface StageSkyTheme {
+  skyTop: string;      // 空ドーム上部の色
+  skyHorizon: string;  // 空ドーム下部(地平線寄り)の色。霧・地平線ヘイズにも使う
+  groundInner: string; // 地面テクスチャの中心(近景)の色
+  groundOuter: string; // 地面テクスチャの外周(遠景)の色
+  hemiSky: string;     // HemisphereLightの空側の色
+  hemiGround: string;  // HemisphereLightの地面側の色
+  hemiIntensity: number;
+  sunColor: string;
+  sunIntensity: number;
+  groundOpacity?: number; // 省略時は0.9。ステージ11「闇(ほぼ透明)」用に低い値を指定できる
+}
+
+/** ステージ別の空・地面・ライティング配色表。表に無いステージはSTAGE_SKY_THEME_DEFAULTを使う。 */
+const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
+  1:  { skyTop: '#ffd9ec', skyHorizon: '#ff5f9e', groundInner: '#fff3f8', groundOuter: '#e6a8c4', hemiSky: '#ffe6f2', hemiGround: '#ff9fc6', hemiIntensity: 1.05, sunColor: '#ffffff', sunIntensity: 0.8 }, // ケーキ: 淡ピンク→濃ピンク、ピンク白大理石風の地面
+  2:  { skyTop: '#d8a878', skyHorizon: '#5a3a20', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8c8a0', hemiGround: '#6a4326', hemiIntensity: 0.9,  sunColor: '#ffdca0', sunIntensity: 0.8 }, // わがし: 暖茶色→深茶、木目風の暖色地面
+  3:  { skyTop: '#ffe066', skyHorizon: '#e8792a', groundInner: '#9fc45a', groundOuter: '#5a7a2a', hemiSky: '#fff2b8', hemiGround: '#7a9a3a', hemiIntensity: 1.0,  sunColor: '#fff0c0', sunIntensity: 0.85 }, // フルーツ: 橙黄→濃橙、草地風の地面
+  4:  { skyTop: '#ff8f5a', skyHorizon: '#b8241a', groundInner: '#e8c88a', groundOuter: '#b8905a', hemiSky: '#ffd8b0', hemiGround: '#b8503a', hemiIntensity: 1.0,  sunColor: '#ffcf9e', sunIntensity: 0.85 }, // カニ: 赤橙→深赤、砂地風の地面
+  5:  { skyTop: '#c9a0f0', skyHorizon: '#4a1a78', groundInner: '#8a6ad0', groundOuter: '#3a1a60', hemiSky: '#e0cdfa', hemiGround: '#4a2a78', hemiIntensity: 0.85, sunColor: '#d8c0ff', sunIntensity: 0.6 }, // 海の精霊: 紫→深紫、霊的な光る地面
+  6:  { skyTop: '#a8e0ec', skyHorizon: '#1a5a8a', groundInner: '#cfe8d8', groundOuter: '#2a6a8a', hemiSky: '#d8f0f6', hemiGround: '#1a4a70', hemiIntensity: 1.0,  sunColor: '#e8fbff', sunIntensity: 0.8 }, // 魚介: 水色→深青、海砂風の地面
+  7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#4a1408', hemiIntensity: 1.05, sunColor: '#ff9a5a', sunIntensity: 1.0 }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
+  8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 1.0,  sunColor: '#fff2c8', sunIntensity: 0.85 }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
+  11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#160a20', groundOuter: '#05030a', hemiSky: '#2a1848', hemiGround: '#05030a', hemiIntensity: 0.35, sunColor: '#6a4a9a', sunIntensity: 0.25, groundOpacity: 0.15 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
+  12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#243a2a', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#0a1410', hemiIntensity: 0.55, sunColor: '#7ab08a', sunIntensity: 0.4 }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
+  13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.9,  sunColor: '#ffcf9e', sunIntensity: 0.7 }, // スイートポテト: 夕焼け橙→紫、記憶の砂地
+};
+const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
+  skyTop: '#bcd4e8', skyHorizon: '#5f6870', groundInner: '#e8ecef', groundOuter: '#5f6870',
+  hemiSky: '#ffffff', hemiGround: '#ffd9ec', hemiIntensity: 1.0, sunColor: '#ffffff', sunIntensity: 0.8,
+};
+
+function getStageSkyTheme(stageNo: number): StageSkyTheme {
+  return STAGE_SKY_THEMES[stageNo] || STAGE_SKY_THEME_DEFAULT;
+}
+
+/** 0〜1の範囲でのsmoothstep(three.jsのバージョン差異を避けるための自前実装) */
+function battleSmoothstep(edge0: number, edge1: number, x: number): number {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+let battleSkySphere: any = null;
+
+/**
+ * ステージテーマに応じたグラデーション空(内側から見る球)を作る。
+ * 頂点カラーで上部(空色)→下部(地平線色)をなめらかに繋ぎ、地平線付近だけ
+ * 変化を急にすることで「空と地面の境界」をはっきり見せる。
+ */
+function buildBattleSkySphere(stageNo: number): any {
+  const theme = getStageSkyTheme(stageNo);
+  const radius = 40;
+  const geo = new THREE.SphereGeometry(radius, 24, 16);
+  const skyColor = new THREE.Color(theme.skyTop);
+  const horizonColor = new THREE.Color(theme.skyHorizon);
+  const pos = geo.attributes.position;
+  const colorArr: number[] = [];
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const t = THREE.MathUtils.clamp((y / radius + 1) / 2, 0, 1); // 0=球の底 1=球の天
+    const mixT = battleSmoothstep(0.34, 0.58, t); // 地平線付近(t=0.34〜0.58)だけ急に色が変わるようにする
+    tmp.copy(horizonColor).lerp(skyColor, mixT);
+    colorArr.push(tmp.r, tmp.g, tmp.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colorArr, 3));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = -20; // 一番奥、プロップより後ろに描く
+  mesh.position.set(0, 2, 0); // カメラの目線の高さ(y≒2.5)付近に地平線が来るよう少し持ち上げる
+  return mesh;
+}
+
+/** ステージテーマに応じた地面のグラデーションCanvasTextureを作る(斑点でうっすら質感も加える) */
+function buildBattleGroundTexture(stageNo: number): any {
+  const theme = getStageSkyTheme(stageNo);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+  grad.addColorStop(0, theme.groundInner);
+  grad.addColorStop(1, theme.groundOuter);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  // 木目・砂地・岩盤風の質感を出すための軽いムラ(色ではなく明暗のみ)
+  ctx.globalAlpha = 0.08;
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? '#ffffff' : '#000000';
+    const r = 4 + Math.random() * 10;
+    ctx.beginPath();
+    ctx.arc(Math.random() * 256, Math.random() * 256, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+let battleHorizonLine: any = null;
+
+/** 地平線付近を強調する薄い半透明ライン(遠景と地面の間に空気感を1本挟んで境界を強調する) */
+function buildBattleHorizonLine(stageNo: number): any {
+  const theme = getStageSkyTheme(stageNo);
+  const canvas = document.createElement('canvas');
+  canvas.width = 4; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.5, theme.skyHorizon);
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 4, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_HAZE_DEPTH_Z), 1.7);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(size.width, size.height * 0.22),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55 })
+  );
+  mesh.position.set(0, 1.9, BATTLE_BG_HAZE_DEPTH_Z + 1); // 目線の高さ付近に薄い帯を1本
+  return mesh;
+}
+
+/** ステージに応じてHemisphereLight/DirectionalLightの色・強度を変える(例: 森は緑よりの環境光) */
+function updateBattleStageLighting(stageNo: number): void {
+  const theme = getStageSkyTheme(stageNo);
+  battleHemiLight.color.set(theme.hemiSky);
+  battleHemiLight.groundColor.set(theme.hemiGround);
+  battleHemiLight.intensity = theme.hemiIntensity;
+  battleSun.color.set(theme.sunColor);
+  battleSun.intensity = theme.sunIntensity;
+}
+
+/** 通常時(島オーバーレイが見えているプレビュー等)向けの既定ライティングに戻す */
+function resetBattleStageLightingToDefault(): void {
+  battleHemiLight.color.set(0xffffff);
+  battleHemiLight.groundColor.set(0xffd9ec);
+  battleHemiLight.intensity = 1.0;
+  battleSun.color.set(0xffffff);
+  battleSun.intensity = 0.8;
+}
+
+let battleBgWisps: any[] = [];
+
+/** ステージ12「不気味な森」専用: 背景に浮遊する人魂のような光点を2〜3個追加する */
+function spawnBattleBgWisps(): void {
+  battleBgWisps = [];
+  if (!battleBgGroup) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(210,255,200,0.95)');
+  grad.addColorStop(0.4, 'rgba(140,220,150,0.55)');
+  grad.addColorStop(1, 'rgba(140,220,150,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  const positions = [
+    { x: -3.4, y: 2.6, z: -6.5 },
+    { x: 3.0, y: 3.4, z: -8.0 },
+    { x: 0.4, y: 4.0, z: -10.5 },
+  ];
+  positions.forEach((p, i) => {
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(0.9, 0.9, 0.9);
+    sprite.position.set(p.x, p.y, p.z);
+    sprite.userData.bobPhase = i * 2.1;
+    sprite.userData.baseY = p.y;
+    battleBgGroup.add(sprite);
+    battleBgWisps.push(sprite);
+  });
+}
+
+/** 浮遊光点をふわふわ上下・明滅させる(バトル中は毎フレームupdateLockOnReticle()から呼ばれる) */
+function updateBattleBgWisps(): void {
+  if (!battleBgWisps.length) return;
+  const t = battleNow() / 1000;
+  battleBgWisps.forEach((w: any) => {
+    if (!w) return;
+    w.position.y = w.userData.baseY + Math.sin(t * 0.8 + w.userData.bobPhase) * 0.35;
+    w.material.opacity = 0.6 + Math.sin(t * 1.3 + w.userData.bobPhase) * 0.3;
+  });
 }
 
 /* ---------------------------------------------------------
@@ -392,13 +595,20 @@ function updateBattleBackground(): void {
   battleScene.add(battleBgGroup);
   battleBgImagePlane = null;
   battleBgHazePlane  = null;
+  // 2026/09/10 追加: スカイドーム・地平線ヘイズ・浮遊光点もbattleBgGroupと一緒に作り直す
+  battleSkySphere    = null;
+  battleHorizonLine   = null;
+  battleBgWisps       = [];
 
   const currentStage: number = currentStageNo || 1;
   const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   if (bgImageUrl) {
     battleScene.background = new THREE.Color(0x000000);
+    battleFloor.material.map = null; // 描いた背景画像ステージではスカイドーム用の地面テクスチャを使わない
     battleFloor.material.color.setHex(0xffffff);
     battleFloor.material.opacity = 0.28;
+    battleFloor.material.needsUpdate = true;
+    resetBattleStageLightingToDefault();
     applyBattleBgImage(currentStage, bgImageUrl);
     populateBattleBgDecorations(currentStage);
     return;
@@ -409,20 +619,40 @@ function updateBattleBackground(): void {
   const islandVisible = islandOverlay ? islandOverlay.style.display !== 'none' : false;
   const stageColors = window.STAGE_THEME_COLORS;
   const defaultColors = window.STAGE_THEME_DEFAULT;
-  const [themeC1, themeC2] = (typeof stageColors !== 'undefined' && stageColors[currentStage])
+  const [themeC1] = (typeof stageColors !== 'undefined' && stageColors[currentStage])
     || (typeof defaultColors !== 'undefined' ? defaultColors : ['#9aa3ad', '#5f6870']);
   if (battleState && !islandVisible) {
-    const dark = new THREE.Color(themeC2);
-    battleScene.background = dark;
-    battleScene.fog = new THREE.Fog(dark.getHex(), 6, 14);
-    battleFloor.material.color.copy(dark).lerp(new THREE.Color(0xffffff), 0.3);
-    battleFloor.material.opacity = 0.85;
+    // 通常のバトル背景: グラデーション空(スカイドーム)+地面テクスチャ+地平線ヘイズ+ステージ別ライト
+    const theme = getStageSkyTheme(currentStage);
+    const horizon = new THREE.Color(theme.skyHorizon);
+    battleScene.background = horizon; // スカイドームの外側が万一見えた場合の保険用フォールバック色
+    battleScene.fog = new THREE.Fog(horizon.getHex(), 6, 14);
+
+    battleFloor.material.map = buildBattleGroundTexture(currentStage);
+    battleFloor.material.color.setHex(0xffffff);
+    battleFloor.material.opacity = typeof theme.groundOpacity === 'number' ? theme.groundOpacity : 0.9;
+    battleFloor.material.needsUpdate = true;
+
+    battleSkySphere = buildBattleSkySphere(currentStage);
+    battleBgGroup.add(battleSkySphere);
+
+    battleHorizonLine = buildBattleHorizonLine(currentStage);
+    if (battleHorizonLine) battleBgGroup.add(battleHorizonLine);
+
+    updateBattleStageLighting(currentStage);
+
+    if (currentStage === 12) spawnBattleBgWisps(); // 不気味な森だけ浮遊光点を追加
   } else {
+    // 島のオーバーレイがまだ見えている状態(バトル画面をちらっと見せるプレビュー的な場面)は
+    // 従来通りの明るい単色背景のままにする(スカイドーム等は不要)。
     const sky = new THREE.Color(themeC1).lerp(new THREE.Color(0x8fd0e8), 0.5);
     battleScene.background = sky;
     battleScene.fog = new THREE.Fog(sky.getHex(), 7, 15);
+    battleFloor.material.map = null;
     battleFloor.material.color.setHex(0xffffff);
     battleFloor.material.opacity = 0.35;
+    battleFloor.material.needsUpdate = true;
+    resetBattleStageLightingToDefault();
   }
   populateBattleBgDecorations(currentStage);
 }
@@ -454,6 +684,12 @@ function refreshBattleBgImagePlaneSize(): void {
     battleBgHazePlane.geometry.dispose();
     battleBgHazePlane.geometry = new THREE.PlaneGeometry(size.width, size.height);
     battleBgHazePlane.position.y = size.height * 0.28;
+  }
+  // 2026/09/10 追加: 地平線ヘイズ帯もキャンバスの縦横比変化に追従させる
+  if (battleHorizonLine) {
+    const size = computeCoveringPlaneSize(Math.abs(battleCameraBase.z - BATTLE_BG_HAZE_DEPTH_Z), 1.7);
+    battleHorizonLine.geometry.dispose();
+    battleHorizonLine.geometry = new THREE.PlaneGeometry(size.width, size.height * 0.22);
   }
 }
 
@@ -686,6 +922,9 @@ function buildLockOnReticleSprite(): any {
 
 /** 現在ターゲット中の敵の頭上にロックオン枠を表示・追従・回転させる */
 function updateLockOnReticle(): void {
+  // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
+  // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
+  updateBattleBgWisps();
   const targetMesh = battleState ? enemyBattleModels[battleState.targetIdx] : null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;

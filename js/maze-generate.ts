@@ -558,7 +558,15 @@ function collidesWithWalls(x: number, z: number, radius: number): boolean {
 /* ---------------------------------------------------------
    宝箱
 --------------------------------------------------------- */
-function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null): void {
+/**
+ * @param isGolden 見た目と報酬倍率(コイン多め・装備ドロップ確定/高レア寄り)だけを決める「金色」フラグ。
+ * @param isBossReward これがtrueの宝箱だけが、ものがたりアイテム(あかし)を渡し、島へ自動的に
+ *   送り返す(ボス撃破直後の金の宝箱専用)。スイッチ仕掛けや隠し部屋などの「見た目は金だが
+ *   探索中のおまけ報酬」の宝箱はisGoldenだけtrueにしてisBossRewardはfalseのままにする
+ *   (2026/09/10 追加: 以前はisGoldenだけで両方を兼ねていたため、探索中の金の宝箱を開けると
+ *   ステージクリア扱いで島に戻されてしまうバグがあった)。
+ */
+function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): void {
   if (id && openedChestIds.has(id)) return;
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
@@ -579,7 +587,7 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   marker.position.y = 1.8;
   mesh.add(marker);
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
-  chests.push({ mesh, opened: false, isGolden, id, isMimic: false });
+  chests.push({ mesh, opened: false, isGolden, id, isMimic: false, isBossReward });
 }
 
 function spawnMimicChest(x: number, z: number, id: string | null = null): void {
@@ -592,7 +600,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
   marker.position.y = 1.8;
   mesh.add(marker);
-  chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true });
+  chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true, isBossReward: false });
 }
 
 function openChest(chest: MazeChest): void {
@@ -640,7 +648,7 @@ function openChest(chest: MazeChest): void {
         lootItems.push({ icon: EQUIP_PART_ICON[newEquip.part] || '装', label: newEquip.name });
       }
     }
-    if (chest.isGolden && typeof collectStoryItem === 'function') {
+    if (chest.isBossReward && typeof collectStoryItem === 'function') {
       const gotItem = collectStoryItem(currentStageNo ?? 1);
       if (gotItem) {
         msg += ` 「${gotItem.name}」を てにいれた！`;
@@ -650,14 +658,14 @@ function openChest(chest: MazeChest): void {
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
-    if (chest.isGolden && currentMapMode === 'bossArena' && typeof showStageClearScreen === 'function') {
+    if (chest.isBossReward && currentMapMode === 'bossArena' && typeof showStageClearScreen === 'function') {
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
       showStageClearScreen(lootItems, () => {
         if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(300);
       });
     } else {
       if (typeof window.showToast === 'function') window.showToast(msg);
-      if (chest.isGolden && typeof window.scheduleBossReturn === 'function') {
+      if (chest.isBossReward && typeof window.scheduleBossReturn === 'function') {
         window.scheduleBossReturn(1600);
       }
     }

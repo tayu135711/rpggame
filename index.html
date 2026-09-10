@@ -84,12 +84,6 @@
   <span id="stamina-count">3/3</span>
 </div>
 
-<!-- 食事回数バッジ (2026/08/14 追加) -->
-<div id="meal-count-badge" class="tag-panel">
-  <span class="icon-kanji-badge" title="食事（1時間に3回まで）">食</span>
-  <span id="meal-count">3/3</span>
-</div>
-
 <!-- 食中毒ステータスバッジ (2026/08/16 追加・仕様会議⑪追補)
      いままでトースト通知が数秒おきに一瞬出るだけで、「今まさに食中毒中かどうか」が
      画面から常に読み取れる場所が無かったため、発動中はずっと表示され続けるバッジを追加した。
@@ -315,10 +309,6 @@
     <div class="currency-badge">
       <span class="icon-kanji-badge" title="胃袋">胃</span>
       <span id="stamina-count-island">3/3</span>
-    </div>
-    <div class="currency-badge">
-      <span class="icon-kanji-badge" title="食事（1時間に3回まで）">食</span>
-      <span id="meal-count-island">3/3</span>
     </div>
     <div class="currency-badge">
       <span class="icon-diamond"></span>
@@ -833,7 +823,6 @@
 <div id="eat-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
   <div id="eat-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">この子を 食べますか？</div>
   <div id="eat-confirm-desc" style="font-size:11px; opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
-  <div id="eat-confirm-meal-count" style="font-size:11px; opacity:0.75; margin-bottom:10px;">食事: 0/3</div>
   <label id="eat-confirm-skip-label" style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:10px; font-weight:700; margin-bottom:14px; cursor:pointer;">
     <input type="checkbox" id="eat-confirm-skip-today">
     今日はもう表示しない

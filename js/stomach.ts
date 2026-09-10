@@ -72,42 +72,6 @@ let eatConfirmOpen: boolean  = false;
 let eatConfirmIndex: number = -1;
 
 /** ボックスの「🍽」ボタンから呼ばれるエントリーポイント */
-// 2026/08/05 追加: 「1時間に3回まで」の食事回数制限。胃袋(スタミナ)の残量とは別に、
-// 現実1時間(HOUR_MS)ごとにリセットされる独立したカウンタ。
-// 胃袋に余裕があっても、3回食べたらそれ以上は食べられない(現実の食事回数に寄せた仕様)。
-let dailyEatCount: number = 0;
-let dailyEatWindowStart: number = Date.now();
-const DAILY_EAT_LIMIT = 3;
-
-/** 1時間経過していたら食事回数カウンタをリセットする */
-function checkDailyEatReset(): void {
-  if (Date.now() - dailyEatWindowStart >= HOUR_MS) {
-    dailyEatCount = 0;
-    dailyEatWindowStart = Date.now();
-  }
-}
-
-/**
- * 「食事」回数バッジを更新する (2026/08/14 追加)。
- * 上限に達するまでユーザーに何も知らせていなかった不親切さを解消するため、
- * フィールド・島マップそれぞれの常設バッジに残り回数を表示する。
- */
-function updateMealCountBadge(): void {
-  checkDailyEatReset();
-  const remaining = Math.max(0, DAILY_EAT_LIMIT - dailyEatCount);
-  const text = `${remaining}/${DAILY_EAT_LIMIT}`;
-  const fieldEl  = document.getElementById('meal-count');
-  const islandEl = document.getElementById('meal-count-island');
-  if (fieldEl)  fieldEl.textContent  = text;
-  if (islandEl) islandEl.textContent = text;
-  const fieldBadge  = document.getElementById('meal-count-badge');
-  const islandBadge = document.getElementById('meal-count-island')?.closest('.currency-badge');
-  if (fieldBadge)  fieldBadge.classList.toggle('low', remaining <= 0);
-  if (islandBadge) islandBadge.classList.toggle('low', remaining <= 0);
-}
-window.updateMealCountBadge = updateMealCountBadge;
-updateMealCountBadge();
-
 function requestEatFromBox(index: number): void {
   const fighter: Fighter = box[index]!;
   if (!fighter) return;
@@ -119,19 +83,6 @@ function requestEatFromBox(index: number): void {
   if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
       || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
     showToast('スイートポテトや タケオは 食べられない なかまだよ');
-    return;
-  }
-
-  // 2026/08/05 追加: 1時間に3回の食事回数制限。胃袋に余裕があっても、これ以上は食べさせない
-  // 2026/08/11 修正: 「また明日」という表現が、実際のリセット条件(現実1時間経過)と
-  // 食い違っていて分かりにくかったため、実際に何分待てば良いかを表示するようにした。
-  // 2026/08/14 再有効化: 上限に達するまで何も知らせない不親切さを、常設バッジ+確認
-  // ダイアログの残り回数表示(updateMealCountBadge/openEatConfirm)で解消した上で復活。
-  checkDailyEatReset();
-  if (dailyEatCount >= DAILY_EAT_LIMIT) {
-    const remainMs  = Math.max(0, HOUR_MS - (Date.now() - dailyEatWindowStart));
-    const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
-    showToast(`食事は1時間に${DAILY_EAT_LIMIT}回までだよ。あと約${remainMin}分で また食べられるようになるよ`);
     return;
   }
 
@@ -162,20 +113,12 @@ function requestEatFish(): void {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
     return;
   }
-  checkDailyEatReset();
-  if (dailyEatCount >= DAILY_EAT_LIMIT) {
-    const remainMin = Math.max(1, Math.ceil((HOUR_MS - (Date.now() - dailyEatWindowStart)) / 60000));
-    showToast(`食事は1時間に${DAILY_EAT_LIMIT}回までだよ。あと約${remainMin}分で また食べられるよ`);
-    return;
-  }
   if (typeof stamina !== 'undefined' && stamina >= MAX_STAMINA) {
     showToast('もう おなかいっぱいで 魚を食べられないよ');
     return;
   }
   fishFoodCount -= 1;
   window.fishFoodCount = fishFoodCount;
-  dailyEatCount += 1;
-  updateMealCountBadge();
   if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + STOMACH_EAT_RESTORE);
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof updateFishUI === 'function') updateFishUI();
@@ -204,14 +147,6 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
   // 消費期限切れの時だけ「今日はもう表示しない」を隠す(=毎回必ず聞く安全弁)
   if (eatConfirmSkipRow) eatConfirmSkipRow.style.display = forceConfirm ? 'none' : 'flex';
   if (eatConfirmSkipBox) eatConfirmSkipBox.checked = false;
-
-  // 2026/08/14 追加: 食べる前に残り回数がひと目でわかるようにする
-  checkDailyEatReset();
-  const mealCountEl = document.getElementById('eat-confirm-meal-count');
-  if (mealCountEl) {
-    const remaining = Math.max(0, DAILY_EAT_LIMIT - dailyEatCount);
-    mealCountEl.textContent = `食事: 残り ${remaining}/${DAILY_EAT_LIMIT}回`;
-  }
 
   eatConfirmPanelEl.style.display = 'block';
 }
@@ -263,11 +198,6 @@ function performEat(index: number): void {
 
   // 食中毒判定は「食べた瞬間」に内部で確定させる(結果は見せない)
   rollFoodPoisonSecretly(fighter);
-
-  // 2026/08/05 追加: 1日の食事回数カウンタを進める
-  checkDailyEatReset();
-  dailyEatCount++;
-  updateMealCountBadge();
 
   // ボックスから消滅させる
   box.splice(index, 1);
@@ -482,8 +412,7 @@ window.foodPoisonRewardMult = 1;
 --------------------------------------------------------- */
 // 2026/08/09 修正: 「現実のカレンダー日付が変わるまで再取得不可」だと、日付境界を
 // またぐタイミング次第で「胃袋0・ボックス0・非常食も使用済み」から一切抜け出せない
-// 詰み事故が起こり得た。DAILY_EAT_LIMITのリセットと同じ考え方で、実時間クールダウン
-// (EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん)に統一する。
+// 詰み事故が起こり得た。実時間クールダウン(EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん)に統一する。
 function isEmergencyFoodAvailableToday(): boolean {
   const lastAt = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;

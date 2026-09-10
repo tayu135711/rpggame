@@ -49,6 +49,7 @@ interface MazeChest {
   isGolden: boolean;
   id: string | null;
   isMimic: boolean;
+  isBossReward: boolean;
 }
 
 interface MazeBossGate {

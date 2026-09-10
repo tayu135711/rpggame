@@ -111,6 +111,13 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
     }
     enemyRotation++;
 
+    // 2026/09/10 修正: 総攻撃中、実際にダメージが入る相手(target)と、3Dレティクル・
+    // HPバーの「狙い先」チップ表示(battleState.targetIdx基準)がずれて見える不具合を修正。
+    // ダメージ計算(lockedEnemyAtStart優先/フォールバックローテーション)自体は変更せず、
+    // 表示用のtargetIdxだけ「今まさに攻撃している相手」に毎回追従させる。
+    const targetIdxNow = battleState.enemies.indexOf(target);
+    if (targetIdxNow !== -1) battleState.targetIdx = targetIdxNow;
+
     // 2026/08/16修正(仕様会議⑪続き): 食あたり判定はモーションを見せる前に行う
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
     if (impairment && (impairment.failed || impairment.missed)) {
@@ -1085,7 +1092,7 @@ function runBossVictorySequence(captured: boolean): void {
     }
     let chestSpawned = false;
     if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
-      window.spawnChest(0, -8, true);
+      window.spawnChest(0, -8, true, null, true);
       chestSpawned = true;
       if (typeof window.showToast === 'function') {
         window.showToast(captured

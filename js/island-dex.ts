@@ -721,13 +721,6 @@ function updateInventoryUI() {
   // 消費アイテムのどれがどれだか一覧性が低かったため、種類ごとに見出しで区切り、各行に
   // 種類のわかるアイコンバッジを付けた。個数0のどうぐは行全体を薄くして「持っていない」が
   // 一目でわかるようにする(食事・つりざお・食べられる魚・累計は0でも通常表示のままにする)。
-  const eatRemaining = (() => {
-    if (typeof checkDailyEatReset === 'function') checkDailyEatReset();
-    const cnt = (typeof dailyEatCount === 'number') ? dailyEatCount : 0;
-    const limit = (typeof DAILY_EAT_LIMIT === 'number') ? DAILY_EAT_LIMIT : 3;
-    return { left: Math.max(0, limit - cnt), limit };
-  })();
-
   type InvRow = { icon: string; label: string; value: string; empty?: boolean };
   const groups: { title: string; rows: InvRow[] }[] = [
     {
@@ -741,7 +734,6 @@ function updateInventoryUI() {
     {
       title: '食事・つり',
       rows: [
-        { icon: '<span class="icon-kanji-badge">食</span>', label: '食事（1時間）', value: `${eatRemaining.left}/${eatRemaining.limit}` },
         { icon: '<span class="icon-kanji-badge">竿</span>', label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] || 'なし' },
         { icon: '<span class="icon-kanji-badge">餌</span>', label: 'えさ', value: String((typeof baitCount === 'number') ? baitCount : 0), empty: (typeof baitCount === 'number' ? baitCount : 0) <= 0 },
         { icon: '<span class="icon-fish"></span>', label: '食べられる魚', value: `<span id="fish-food-count-inventory">${(typeof fishFoodCount === 'number') ? fishFoodCount : 0}</span>ひき <button class="btn" style="font-size:9px; padding:3px 7px; margin-left:5px; background:var(--green);" onclick="requestEatFish()">食べる</button>` },

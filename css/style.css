@@ -3968,6 +3968,7 @@ html.is-touch-device #mobile-action   { display: block; }
 }
 #gacha-result.reveal-pop { animation: gacha-result-pop 0.45s cubic-bezier(0.22, 1.6, 0.4, 1) forwards; }
 
+/* =========================================================
    パーティ編成ロスター
 ========================================================= */
 #party-roster {

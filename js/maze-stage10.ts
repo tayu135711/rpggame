@@ -287,7 +287,7 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
 
   let chestSpawned = false;
   if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
-    spawnChest(0, -8, true);
+    spawnChest(0, -8, true, null, true);
     chestSpawned = true;
     showToast(captured
       ? `${ex.name}を つかまえた！ 金の宝箱が出現した！ 取ってから祭壇にもどろう`

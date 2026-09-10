@@ -86,8 +86,6 @@ interface SaveData {
   takeoRecruited: boolean;
   fishingRodTier: number;
   baitCount: number;
-  dailyEatCount: number;
-  dailyEatWindowStart: number;
   dailyQuizCount: number;
   dailyQuizResetAt: number;
   discoveredMonsters: string[];
@@ -245,9 +243,6 @@ function buildSaveData(): SaveData {
     // 2026/08/04 追加: つりざお(3段階)・えさ
     fishingRodTier: (typeof fishingRodTier === 'number') ? fishingRodTier : 0,
     baitCount:      (typeof baitCount === 'number') ? baitCount : 0,
-    // 2026/08/05 追加: 1日3回までの食事回数制限
-    dailyEatCount:      (typeof dailyEatCount === 'number') ? dailyEatCount : 0,
-    dailyEatWindowStart: (typeof dailyEatWindowStart === 'number') ? dailyEatWindowStart : Date.now(),
     // 2026/08/05 追加: どうぐやの豆知識クイズ(1日の挑戦回数制限)
     dailyQuizCount:   (typeof dailyQuizCount === 'number') ? dailyQuizCount : 0,
     dailyQuizResetAt: (typeof dailyQuizResetAt === 'number') ? dailyQuizResetAt : Date.now(),
@@ -486,12 +481,6 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof baitCount !== 'undefined') baitCount = (typeof data.baitCount === 'number') ? data.baitCount : 0;
   window.fishingRodTier = (typeof fishingRodTier !== 'undefined') ? fishingRodTier : 0;
   window.baitCount      = (typeof baitCount !== 'undefined') ? baitCount : 0;
-  // --- 1日3回までの食事回数制限 (2026/08/05 追加) ---
-  if (typeof dailyEatCount !== 'undefined') dailyEatCount = (typeof data.dailyEatCount === 'number') ? data.dailyEatCount : 0;
-  if (typeof dailyEatWindowStart !== 'undefined') dailyEatWindowStart = (typeof data.dailyEatWindowStart === 'number') ? data.dailyEatWindowStart : Date.now();
-  // 2026/08/14 追加: ロード直後にバッジへ反映する(これが無いとセーブデータの回数が
-  // 画面に反映されず、リセットされるまで直前のプレイの表示が残ってしまう)
-  if (typeof updateMealCountBadge === 'function') updateMealCountBadge();
   // --- どうぐやの豆知識クイズ (2026/08/05 追加) ---
   if (typeof dailyQuizCount !== 'undefined') dailyQuizCount = (typeof data.dailyQuizCount === 'number') ? data.dailyQuizCount : 0;
   if (typeof dailyQuizResetAt !== 'undefined') dailyQuizResetAt = (typeof data.dailyQuizResetAt === 'number') ? data.dailyQuizResetAt : Date.now();

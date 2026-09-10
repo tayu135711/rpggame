@@ -992,28 +992,42 @@ function closeTitleScreen() {
   document.body.classList.remove('title-screen-active');
 }
 
+/** 「はじめから」確定後の実際の処理(確認ダイアログが無い/はいを押した後に呼ぶ) */
+function startNewGameConfirmed(): void {
+  if (typeof deleteSave === 'function') deleteSave();
+  if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
+  window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
+  closeTitleScreen();
+  // 2026/08/02 修正: 以前は島のフルUIが先に表示されてから会話が後からかぶる順序になっており、
+  // 「なぜもう島にいるのか」の文脈がないまま拠点画面を見せてしまっていた。
+  // 漂着カットシーン(黒画面→嵐→パン→会話→UIフェードイン)を経由するように変更。
+  if (typeof playArrivalCutscene === 'function') {
+    playArrivalCutscene();
+  } else if (typeof openIslandOverlay === 'function') {
+    openIslandOverlay();
+    if (typeof showDialogue === 'function' && STORY.opening) {
+      setTimeout(() => showDialogue(STORY.opening), 400);
+    }
+  }
+}
+
 if (btnTitleNew) {
   btnTitleNew.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
-    const proceed = (!btnTitleContinue || btnTitleContinue.disabled)
-      ? true
-      : confirm('セーブデータを けして、はじめから あそびますか？');
-    if (!proceed) return;
-    if (typeof deleteSave === 'function') deleteSave();
-    if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
-    window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
-    closeTitleScreen();
-    // 2026/08/02 修正: 以前は島のフルUIが先に表示されてから会話が後からかぶる順序になっており、
-    // 「なぜもう島にいるのか」の文脈がないまま拠点画面を見せてしまっていた。
-    // 漂着カットシーン(黒画面→嵐→パン→会話→UIフェードイン)を経由するように変更。
-    if (typeof playArrivalCutscene === 'function') {
-      playArrivalCutscene();
-    } else if (typeof openIslandOverlay === 'function') {
-      openIslandOverlay();
-      if (typeof showDialogue === 'function' && STORY.opening) {
-        setTimeout(() => showDialogue(STORY.opening), 400);
-      }
+    const needsConfirm = !!btnTitleContinue && !btnTitleContinue.disabled;
+    // 2026/09/10 修正: セーブデータ削除という取り返しのつかない操作の確認だけが
+    // ブラウザ標準のconfirm()のままで、ゲーム内の統一ConfirmDialogと見た目が
+    // 食い違って唐突に見えていたバグ対応。汎用ConfirmDialogに乗せ替えた。
+    if (!needsConfirm) {
+      startNewGameConfirmed();
+      return;
     }
+    openConfirmDialog({
+      message: 'セーブデータを けして、はじめから あそびますか？',
+      yesLabel: 'はじめから',
+      noLabel:  'やめる',
+      onYes: () => startNewGameConfirmed(),
+    });
   });
 }
 

@@ -384,10 +384,10 @@ const STORY: Record<string, any> = {
   // 目の前で困っている(記憶喪失の)主人公に、タケオが実際に語りかけている
   // 口調に書き直した(「他人事っぽい」との指摘への対応)。
   takeoIslandTutorial: [
-    { name: 'タケオ', text: 'さて……そんな行くあてもなさそうな顔してるし、まずは俺がこの島の歩き方を教えてやるよ。説明のあいだは大人しく話を聞いてろ。', tutorialTarget: '#takeo-tutorial-lock-label', tutorialCursorLabel: 'ここを読んでね' },
-    { name: 'タケオ', text: '歩くのはWASDか矢印キー、スマホなら左のスティックだ。人や物に近づいてZ・Enter・Spaceを押せば、話したり調べたりできるぞ。難しく考えるな、すぐ慣れる。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '黄色い道しるべを見てね' },
-    { name: 'タケオ', text: 'どうぐやと食材合成屋も広場にあるにはあるが、あそこはまだ開いてない。今使える場所だけ、俺が案内してやるよ。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '使える場所を案内' },
-    { name: 'タケオ', text: 'ほら、この黄色い道しるべについてこい。迷子になっても知らんぞ……なんてな、ちゃんと最後まで連れてってやるから安心しな。', tutorialTarget: '#island-guide-hint', tutorialCursorLabel: '道しるべをたどろう' },
+    { name: 'タケオ', text: 'さて……そんな行くあてもなさそうな顔してるし、まずは俺がこの島の歩き方を教えてやるよ。説明のあいだは大人しく話を聞いてろ。' },
+    { name: 'タケオ', text: '歩くのはWASDか矢印キー、スマホなら左のスティックだ。人や物に近づいてZ・Enter・Spaceを押せば、話したり調べたりできるぞ。難しく考えるな、すぐ慣れる。' },
+    { name: 'タケオ', text: 'どうぐやと食材合成屋も広場にあるにはあるが、あそこはまだ開いてない。今使える場所だけ、俺が案内してやるよ。' },
+    { name: 'タケオ', text: 'ほら、この黄色い道しるべについてこい。迷子になっても知らんぞ……なんてな、ちゃんと最後まで連れてってやるから安心しな。' },
   ],
   takeoWaypointFishing: [
     { name: 'タケオ', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。' },

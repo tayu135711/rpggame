@@ -75,6 +75,7 @@ interface SaveData {
   equipInventory: Omit<EquipItemLike, 'equippedTo'>[];
   stages: { no: number; unlocked: boolean }[];
   openedChests: string[];
+  pressedSwitches: string[];
   storyItems: string[];
   storyFlags: Record<string, boolean>;
   stamina: number;
@@ -219,6 +220,9 @@ function buildSaveData(): SaveData {
     stages: STAGES.map(st => ({ no: st.no, unlocked: st.unlocked })),
     // 2026/07/25 追加: 開封済みの宝箱は再訪しても二度と出現しないようにする
     openedChests: Array.from(openedChestIds),
+    // 2026/09/11 追加: 押したスイッチも開封済み宝箱と同じ考え方で保存し、
+    // 学びの回廊往復やページ再読み込みをまたいでも押した状態を保つ
+    pressedSwitches: (typeof pressedSwitchIds !== 'undefined') ? Array.from(pressedSwitchIds) : [],
     // 2026/07/27 追加: 集めたものがたりアイテム
     storyItems: (typeof storyItems !== 'undefined') ? Array.from(storyItems) : [],
     // 2026/07/26 追加: 見た会話(ストーリー)の記録
@@ -432,6 +436,11 @@ function loadGame(showMsg: boolean = true): boolean {
   // --- 開封済み宝箱 (2026/07/25 追加) ---
   if (typeof openedChestIds !== 'undefined') {
     openedChestIds = new Set(data.openedChests || []);
+  }
+
+  // --- 押したスイッチ (2026/09/11 追加) ---
+  if (typeof pressedSwitchIds !== 'undefined') {
+    pressedSwitchIds = new Set((data as any).pressedSwitches || []);
   }
 
   // --- ものがたりアイテム (2026/07/27 追加) ---

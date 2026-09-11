@@ -13,6 +13,8 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: 'ビターチョコおばけ',    evolvedBuild: buildChocoGhostEvolved },
   { name: 'ホールケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 70, atk: 11, catchMod: 0.6, element: 'light',
     fleeResistance: 0.82, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ホーリークリーム', ultimateMotion: 'scepter',
+    ultimateEffect: 'selfBuff', selfAtkBuffMult: 1.35, selfBuffTurns: 2,
+    ultimateDesc: '王の光をまとい、自身の こうげきりょくを 2ターン あげる',
     evolvedName: 'ホールケーキ大王',      evolvedBuild: buildCakeKingEvolved },
   { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 36, atk: 6, catchMod: 1.2, element: 'fire',
     fleeResistance: 0.24, moveName: 'ブレイズドーナツ',

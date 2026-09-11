@@ -593,9 +593,15 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   skillFocusCasterModel    = null;
   const skillBannerEl = document.getElementById('skill-banner');
   const skillBurstEl  = document.getElementById('skill-burst');
+  const skillCutinEl  = document.getElementById('skill-cutin');
   const damagePopupContainer = document.getElementById('damage-popup-container');
   if (skillBannerEl) skillBannerEl.classList.remove('show');
   if (skillBurstEl)  skillBurstEl.classList.remove('show');
+  // 2026/09/11 修正(バグ): 必殺技カットイン(#skill-cutin)は2026/09に追加された演出だが、
+  // このリセット処理はそれより前(2026/07/31)に書かれたため対象に含まれておらず、
+  // skill-banner/skill-burstと同じ「前の戦闘の演出が残る」不具合がskill-cutinにも
+  // そのまま起きていた(戦闘開始直後にバー・アイコン枠だけが一瞬/居座って見える)。
+  if (skillCutinEl) skillCutinEl.classList.remove('show', 'big');
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
 
   // ステージ4・9はボス戦だけ、タケオが一時的にゲスト参戦する

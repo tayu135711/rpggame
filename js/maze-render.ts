@@ -71,6 +71,7 @@ interface MazeSwitchButton {
   z: number;
   groupId: string | number;
   pressed: boolean;
+  id?: string | null;
 }
 
 interface MazeSwitchGate {
@@ -232,6 +233,13 @@ function disposeStageGeometry(mesh: any): void {
  * 開封済みの宝箱ID一覧 (2026/07/25 追加)
  */
 let openedChestIds: Set<string> = new Set<string>();
+
+/**
+ * 押下済みのスイッチボタンID一覧 (2026/09/11 追加)
+ * openedChestIdsと同じ考え方: clearStageObjects()では消えないため、学びの回廊(鳥居)から
+ * 戻ってステージが再セットアップされても、既に押したボタンは押されたまま復元できる。
+ */
+let pressedSwitchIds: Set<string> = new Set<string>();
 
 // ものがたりアイテム (2026/07/27 追加。金の宝箱から手に入る、ステージクリアの証)
 let storyItems: Set<string> = new Set<string>();

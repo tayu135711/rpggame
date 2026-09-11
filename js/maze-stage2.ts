@@ -192,7 +192,7 @@ function setupStage2Floor1(): void {
         const key = `${r},${c}`;
         if (chestUsed.has(key)) continue;
         chestUsed.add(key);
-        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage2-f1-switches');
+        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage2-f1-switches', `stage2-f1-switch-${r}-${c}`);
         buttonSpawned++;
       }
     }

@@ -474,15 +474,20 @@ function playDepartureCutscene(setupFn: () => void) {
     islandCamera.lookAt(lookNow);
 
     // 船も少しずつ沖へ滑り出していく
+    // 2026/09/11 修正: 以前は移動量(3.2)がカメラの見る先の移動量(LOOK_ENDまで8)に対して
+    // 小さすぎ、「船が沖へ進む」というよりカメラが沖の方を向くだけに見えてしまっていた。
+    // カメラの位置(CAM_END)は寄せたまま、船の移動量をLOOK_ENDに近づけて、
+    // その場でほぼ固定のカメラに対して船がはっきり奥へ進んでいくように見せる。
+    const SAIL_DIST = 6.4;
     if (boat) {
-      boat.position.x = boatOriginalX + outX * eased * 3.2;
-      boat.position.z = boatOriginalZ + outZ * eased * 3.2;
+      boat.position.x = boatOriginalX + outX * eased * SAIL_DIST;
+      boat.position.z = boatOriginalZ + outZ * eased * SAIL_DIST;
       boat.position.y = Math.sin(elapsed * 0.006) * 0.05;
     }
     // プレイヤーは乗船時に立った甲板の位置関係を保ったまま、船と同じだけ沖へ動かす
     // (ここを更新しないと、船だけ動いてプレイヤーが桟橋に取り残されて見えてしまう)
-    islandPlayer.position.x = boardTarget.x + outX * eased * 3.2;
-    islandPlayer.position.z = boardTarget.z + outZ * eased * 3.2;
+    islandPlayer.position.x = boardTarget.x + outX * eased * SAIL_DIST;
+    islandPlayer.position.z = boardTarget.z + outZ * eased * SAIL_DIST;
     islandPlayer.position.y = boardTarget.y + Math.sin(elapsed * 0.006) * 0.05;
 
     if (panT < 1) {

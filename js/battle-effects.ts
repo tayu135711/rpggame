@@ -22,15 +22,17 @@ interface EffectSpawnOpts {
   color?: number;
 }
 
-function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnOpts = {}): void {
+function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opts: EffectSpawnOpts = {}): void {
   if (!targetMesh || !element) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
-  const group = new THREE.Group();
+  const group: BattleObject3DLike = new THREE.Group();
   const skillBoost = opts.skill ? 1.8 : 1.0;
   const count = opts.skill ? (element === 'nature' ? 18 : element === 'water' ? 22 : 18)
                           : (element === 'nature' ? 9 : element === 'water' ? 12 : 10);
 
   for (let i = 0; i < count; i++) {
+    // THREE本体がany宣言のため、各Geometryコンストラクタの戻り値には型が無く、
+    // ここだけは@types/three無しでは実型を与えられない(意図的に残しているany)。
     let geo: any;
     if (element === 'fire')        geo = new THREE.ConeGeometry((0.05 + Math.random() * 0.04) * skillBoost, (0.2 + Math.random() * 0.14) * skillBoost, 6);
     else if (element === 'water')  geo = new THREE.SphereGeometry((0.045 + Math.random() * 0.035) * skillBoost, 6, 6);
@@ -39,7 +41,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
     else                           geo = new THREE.SphereGeometry(0.045 * skillBoost, 6, 6); // light
 
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
-    const p: any = new THREE.Mesh(geo, mat);
+    const p: BattleObject3DLike = new THREE.Mesh(geo, mat);
     const angle  = Math.random() * Math.PI * 2;
     const radius = Math.random() * (0.45 * skillBoost);
     p.position.set(Math.cos(angle) * radius, Math.random() * (0.4 * skillBoost), Math.sin(angle) * radius * 0.4);
@@ -62,7 +64,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
     if (element === 'fire') {
       const ringGeo = new THREE.RingGeometry(0.2, 0.4, 32);
       const ringMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-      const ring: any = new THREE.Mesh(ringGeo, ringMat);
+      const ring: BattleObject3DLike = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.copy(targetMesh.position);
       ring.position.y += 0.06;
@@ -78,7 +80,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
     } else if (element === 'water') {
       const rippleGeo = new THREE.RingGeometry(0.08, 0.2, 32);
       const rippleMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
-      const ripple: any = new THREE.Mesh(rippleGeo, rippleMat);
+      const ripple: BattleObject3DLike = new THREE.Mesh(rippleGeo, rippleMat);
       ripple.rotation.x = -Math.PI / 2;
       ripple.position.copy(targetMesh.position);
       ripple.position.y += 0.02;
@@ -92,7 +94,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
         requestAnimationFrame(animateRipple);
       })();
     } else if (element === 'nature') {
-      const vineGroup = new THREE.Group();
+      const vineGroup: BattleObject3DLike = new THREE.Group();
       for (let i = 0; i < 2; i++) {
         const ringGeo = new THREE.TorusGeometry(0.28, 0.018, 6, 24);
         const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 });
@@ -107,10 +109,10 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
       (function animateVine() {
         const vt = (battleNow() - vStart) / 620;
         if (vt >= 1) { try { bScene.remove(vineGroup); if (disposeFn) disposeFn(vineGroup); } catch (e) {} ; return; }
-        vineGroup.children[0].rotation.z += 0.22;
-        vineGroup.children[1].rotation.z -= 0.22;
+        vineGroup.children[0]!.rotation.z += 0.22;
+        vineGroup.children[1]!.rotation.z -= 0.22;
         vineGroup.scale.setScalar(1 + vt * 0.5);
-        vineGroup.children.forEach((r: any) => { r.material.opacity = 0.75 * (1 - vt); });
+        vineGroup.children.forEach((r) => { r.material.opacity = 0.75 * (1 - vt); });
         requestAnimationFrame(animateVine);
       })();
     } else if (element === 'dark') {
@@ -131,7 +133,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
         requestAnimationFrame(animateVoid);
       })();
     } else if (element === 'light') {
-      const rayGroup = new THREE.Group();
+      const rayGroup: BattleObject3DLike = new THREE.Group();
       for (let i = 0; i < 4; i++) {
         const rayGeo = new THREE.PlaneGeometry(0.06, 0.9);
         const rayMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
@@ -148,7 +150,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
         if (lt >= 1) { try { bScene.remove(rayGroup); if (disposeFn) disposeFn(rayGroup); } catch (e) {} ; return; }
         rayGroup.rotation.z += 0.05;
         rayGroup.scale.setScalar(1 + lt * 0.8);
-        rayGroup.children.forEach((r: any) => { r.material.opacity = 0.55 * (1 - lt); });
+        rayGroup.children.forEach((r) => { r.material.opacity = 0.55 * (1 - lt); });
         requestAnimationFrame(animateRay);
       })();
     }
@@ -159,7 +161,7 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
   (function animateEffect() {
     const t = (battleNow() - start) / duration;
     if (t >= 1) { try { if (bScene) bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
-    group.children.forEach((p: any) => {
+    group.children.forEach((p) => {
       p.position.x += p.userData.vel.x * 0.016;
       p.position.y += p.userData.vel.y * 0.016;
       p.position.z += p.userData.vel.z * 0.016;
@@ -171,14 +173,14 @@ function spawnElementEffect(targetMesh: any, element: string, opts: EffectSpawnO
   })();
 }
 
-function spawnHealEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
+function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const color = (typeof opts.color === 'number') ? opts.color : 0x5be07a;
-  const group = new THREE.Group();
+  const group: BattleObject3DLike = new THREE.Group();
   const count = 16;
   for (let i = 0; i < count; i++) {
-    const p: any = new THREE.Mesh(
+    const p: BattleObject3DLike = new THREE.Mesh(
       new THREE.SphereGeometry(0.035 + Math.random() * 0.02, 6, 6),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
     );
@@ -193,7 +195,7 @@ function spawnHealEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
   group.position.copy(mesh.position);
   bScene.add(group);
 
-  const ring: any = new THREE.Mesh(
+  const ring: BattleObject3DLike = new THREE.Mesh(
     new THREE.RingGeometry(0.1, 0.3, 28),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
   );
@@ -212,7 +214,7 @@ function spawnHealEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
       try { bScene.remove(ring); if (disposeFn) disposeFn(ring); } catch (e) {}
       return;
     }
-    group.children.forEach((p: any) => {
+    group.children.forEach((p) => {
       p.userData.angle += 0.06;
       p.position.x = Math.cos(p.userData.angle) * p.userData.radius * (1 - t * 0.3);
       p.position.z = Math.sin(p.userData.angle) * p.userData.radius * 0.6 * (1 - t * 0.3);
@@ -229,13 +231,13 @@ function spawnHealEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
  * ふっかつのくすり使用時の専用モーション (2026/08/03 追加)
  * きずぐすりより派手に: 金色の光の柱が上から降りてきて、粒子も多め・長め。
  */
-function spawnReviveEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
+function spawnReviveEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   spawnHealEffect(mesh, opts); // 足元の粒子演出は共通で使う
 
   const color = 0xffd24a;
-  const beam: any = new THREE.Mesh(
+  const beam: BattleObject3DLike = new THREE.Mesh(
     new THREE.CylinderGeometry(0.18, 0.35, 1.8, 16, 1, true),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
   );
@@ -255,17 +257,17 @@ function spawnReviveEffect(mesh: any, opts: EffectSpawnOpts = {}): void {
   })();
 }
 
-function spawnSkillChargeEffect(model: any, element: string): void {
+function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): void {
   const bScene = window.battleScene;
   if (!model || !bScene) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
   const count = 16;
-  const group = new THREE.Group();
+  const group: BattleObject3DLike = new THREE.Group();
 
   for (let i = 0; i < count; i++) {
     const geo = new THREE.SphereGeometry(0.035 + Math.random() * 0.025, 6, 6);
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
-    const p: any = new THREE.Mesh(geo, mat);
+    const p: BattleObject3DLike = new THREE.Mesh(geo, mat);
     const angle  = (i / count) * Math.PI * 2 + Math.random() * 0.4;
     const radius = 0.35 + Math.random() * 0.15;
     p.userData.angle  = angle;
@@ -288,7 +290,7 @@ function spawnSkillChargeEffect(model: any, element: string): void {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
       return;
     }
-    group.children.forEach((p: any) => {
+    group.children.forEach((p) => {
       p.userData.angle  += p.userData.speed * 0.016;
       p.userData.radius *= 0.965;
       p.position.x = Math.cos(p.userData.angle) * p.userData.radius;
@@ -301,7 +303,7 @@ function spawnSkillChargeEffect(model: any, element: string): void {
 }
 
 /** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。 */
-function triggerSupportSkillMotion(mesh: any, role: string = 'buff'): void {
+function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
   if (!mesh) return;
   const start = battleNow();
   const baseY = mesh.position.y;
@@ -333,13 +335,13 @@ function triggerSupportSkillMotion(mesh: any, role: string = 'buff'): void {
 }
 
 /** 支援技の役割を視覚的に分けるリング演出。 */
-function spawnSupportSkillEffect(mesh: any, element: string, role: string = 'buff'): void {
+function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff'): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df };
   const color = colors[role] || ELEMENT_EFFECT_COLORS[element] || 0xffffff;
-  const group = new THREE.Group();
-  const ring: any = new THREE.Mesh(
+  const group: BattleObject3DLike = new THREE.Group();
+  const ring: BattleObject3DLike = new THREE.Mesh(
     new THREE.TorusGeometry(role === 'revive' ? 0.42 : 0.34, 0.035, 8, 28),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 })
   );
@@ -360,13 +362,13 @@ function spawnSupportSkillEffect(mesh: any, element: string, role: string = 'buf
 }
 
 /** ステージ13限定。スイートポテトの応援を花びらと光の輪で強調する。 */
-function triggerSweetPotatoCheerEffect(mesh: any): void {
+function triggerSweetPotatoCheerEffect(mesh: BattleObject3DLike): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
-  const group = new THREE.Group();
-  const petals: any[] = [];
+  const group: BattleObject3DLike = new THREE.Group();
+  const petals: { petal: BattleObject3DLike; angle: number }[] = [];
   for (let i = 0; i < 8; i++) {
-    const petal: any = new THREE.Mesh(
+    const petal: BattleObject3DLike = new THREE.Mesh(
       new THREE.SphereGeometry(0.06, 8, 6),
       new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffd36e : 0xff9fca, transparent: true, opacity: 0.95 })
     );
@@ -396,7 +398,7 @@ function triggerSweetPotatoCheerEffect(mesh: any): void {
    演出: 入場ズームイン (バトル開始時に敵が飛び込んでくる演出)
 --------------------------------------------------------- */
 function triggerEnemyEnterAnimation(): void {
-  const enemyModels: any[] = window.enemyBattleModels || [];
+  const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
   enemyModels.forEach(m => {
     if (!m) return;
     const startScale = m.userData.baseScale || 1;
@@ -445,12 +447,12 @@ function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): n
 }
 window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
 
-function triggerAttackMotion(mesh: any, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null } = {}): void {
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null } = {}): void {
   if (!mesh) return;
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
 
-  const enemyModels: any[] = window.enemyBattleModels || [];
+  const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
   const isEnemyAttacker = enemyModels.includes(mesh);
   const atkDir = isEnemyAttacker ? { x: dir.x * 1.45, z: dir.z * 1.45 } : dir;
 
@@ -500,7 +502,7 @@ const ULTIMATE_WEAPON_CONFIGS = {
 };
 
 /** style:'slash'/'thrust'/'smash' 用の一体型武器メッシュを組み立てる */
-function buildUltimateWeaponMesh(weaponKey: string, color: number): any {
+function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject3DLike {
   const g = new THREE.Group();
   const mat = (c: number, opts: { metalness?: number; roughness?: number } = {}) => new THREE.MeshStandardMaterial({
     color: c, flatShading: true, metalness: opts.metalness ?? 0.35, roughness: opts.roughness ?? 0.5,
@@ -669,7 +671,7 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): any {
 /** style:'clamp' 用の左右2パーツ武器(ハサミ・ツメ)を組み立てる */
 function buildUltimateClampParts(weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS, color: number) {
   const gold = weaponKey === 'goldscissors';
-  const group = new THREE.Group();
+  const group: BattleObject3DLike = new THREE.Group();
   const arm = new THREE.Mesh(
     new THREE.CylinderGeometry(0.07, 0.08, 0.28, 8),
     new THREE.MeshStandardMaterial({ color: gold ? 0x8a6a18 : 0x6a4020, flatShading: true, roughness: gold ? 0.3 : 0.7, metalness: gold ? 0.6 : 0.05 })
@@ -704,7 +706,7 @@ function buildUltimateClampParts(weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS
  * @param {string} weaponKey - ULTIMATE_WEAPON_CONFIGSのキー(ボスのtype.ultimateMotion)
  * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
  */
-function spawnUltimateWeaponFX(mesh: any, weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS, dir: { x?: number; z?: number }) {
+function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS, dir: { x?: number; z?: number }) {
   const cfg = ULTIMATE_WEAPON_CONFIGS[weaponKey];
   if (!mesh || !cfg) return;
   const style = cfg.style;
@@ -832,7 +834,7 @@ function spawnUltimateWeaponFX(mesh: any, weaponKey: keyof typeof ULTIMATE_WEAPO
  * @param {string} element - 属性(ELEMENT_EFFECT_COLORSのキー。ビームの色に使う)
  * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
  */
-function spawnBreathBeamFX(mesh: any, element: string, dir: { x?: number; z?: number }) {
+function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?: number; z?: number }) {
   if (!mesh) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
 
@@ -848,7 +850,7 @@ function spawnBreathBeamFX(mesh: any, element: string, dir: { x?: number; z?: nu
   const fullLen = Math.max(0.5, Math.hypot(dx, dz, dy));
   const dirNorm = { x: dx / fullLen, y: dy / fullLen, z: dz / fullLen };
 
-  const group = new THREE.Group();
+  const group: BattleObject3DLike = new THREE.Group();
   group.position.set(muzzleX, muzzleY, muzzleZ);
   // ビームをdirNorm方向へ向ける(デフォルトで+Y軸方向のジオメトリを、目的の向きへ回転させる)
   const upAxis = new THREE.Vector3(0, 1, 0);
@@ -919,7 +921,7 @@ function spawnBreathBeamFX(mesh: any, element: string, dir: { x?: number; z?: nu
   })();
 }
 
-function triggerHitReaction(mesh: any, opts?: { big?: boolean; element?: ElementKey }) {
+function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey }) {
   if (!mesh) return;
   mesh.userData.hitAnim = { start: battleNow(), duration: 400 };
   const big = opts && opts.big;
@@ -937,7 +939,7 @@ function triggerHitReaction(mesh: any, opts?: { big?: boolean; element?: Element
   }
 }
 
-function triggerDefendMotion(mesh: any) {
+function triggerDefendMotion(mesh: BattleObject3DLike) {
   if (!mesh) return;
   mesh.userData.defendAnim = { start: battleNow(), duration: 700 };
 }
@@ -946,13 +948,13 @@ function triggerDefendMotion(mesh: any) {
  * ロジック上(battleState.enemies/enemyBattleModels)からは既に外れたモデルを受け取り、
  * アニメが終わったらonCompleteでシーンから片付ける。defeatingModelsに積んでおくことで
  * updateAttackMotions()のループに引き続き含める。 */
-function triggerEnemyDefeatEffect(mesh: any, onComplete: () => void): void {
+function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => void): void {
   if (!mesh) { onComplete(); return; }
-  const mats: any[] = [];
-  mesh.traverse((o: any) => {
-    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => mats.push(m));
+  const mats: BattleObject3DLike['material'][] = [];
+  mesh.traverse((o) => {
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
   });
-  mats.forEach((m: any) => { m.transparent = true; });
+  mats.forEach((m) => { m.transparent = true; });
   mesh.userData.defeatAnim = { start: battleNow(), duration: 480, mats, onComplete };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
 }
@@ -960,20 +962,20 @@ function triggerEnemyDefeatEffect(mesh: any, onComplete: () => void): void {
 /** 2026/09/03 追加: 味方がひんしになった瞬間の演出(その場に少し沈み、色が薄くなる)。
  * 撃破と違って盤面には残り続ける(ふっかつの可能性があるため)ので、状態はmesh.userData.fainted
  * に持たせ、ふっかつ時はtriggerReviveVisualで元に戻す。 */
-function triggerFaintEffect(mesh: any): void {
+function triggerFaintEffect(mesh: BattleObject3DLike): void {
   if (!mesh || mesh.userData.fainted) return;
   mesh.userData.fainted = true;
-  const mats: any[] = [];
-  mesh.traverse((o: any) => {
-    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => mats.push(m));
+  const mats: BattleObject3DLike['material'][] = [];
+  mesh.traverse((o) => {
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
   });
-  mats.forEach((m: any) => { m.transparent = true; });
+  mats.forEach((m) => { m.transparent = true; });
   mesh.userData.faintMats = mats;
   mesh.userData.faintAnim = { start: battleNow(), duration: 500 };
 }
 
 /** ふっかつ時、faint演出を元に戻す */
-function triggerReviveVisual(mesh: any): void {
+function triggerReviveVisual(mesh: BattleObject3DLike): void {
   if (!mesh) return;
   mesh.userData.fainted = false;
   delete mesh.userData.faintAnim;
@@ -1519,17 +1521,17 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 /* ---------------------------------------------------------
    おにぎりロード専用必殺技「おにぎりシャイニングバード」演出 (2026/08/15 追加)
 --------------------------------------------------------- */
-function spawnOnigiriRainFX(targetMesh: any): void {
+function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
   const bScene = window.battleScene;
   if (!targetMesh || !bScene) return;
-  const group = new THREE.Group();
+  const group: BattleObject3DLike = new THREE.Group();
   const riceMat = new THREE.MeshStandardMaterial({ color: 0xf5efe0, flatShading: true, roughness: 0.8 });
   const noriMat = new THREE.MeshStandardMaterial({ color: 0x14190f, flatShading: true, roughness: 0.9 });
 
   const count = 6 + Math.floor(Math.random() * 3); // 6〜8個
-  const items: any[] = [];
+  const items: BattleObject3DLike[] = [];
   for (let i = 0; i < count; i++) {
-    const onigiri: any = new THREE.Group();
+    const onigiri: BattleObject3DLike = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.2, 3, 1), riceMat);
     body.rotation.y = Math.random() * Math.PI;
     onigiri.add(body);

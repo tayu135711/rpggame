@@ -476,12 +476,42 @@ function buildSwitchButton(): any {
   return g;
 }
 
-/** ボタンを1つ配置する。同じgroupIdのボタン全てが押されると対応するゲートが開く */
-function spawnSwitchButton(x: number, z: number, groupId: string | number): void {
+/** ボタンの見た目を「押された状態」にする(演出込みのpressSwitchButtonと、演出無しの復元処理の共通部分) */
+function applySwitchButtonPressedVisual(btn: MazeSwitchButton): void {
+  btn.mesh.userData.pad.position.y = 0.20;
+  btn.mesh.userData.padMat.color.setHex(0x7ad06a);
+  btn.mesh.userData.padMat.emissive.setHex(0x1a4a10);
+  btn.mesh.userData.light.intensity = 1.1;
+}
+
+/** 指定groupIdの押下数がrequiredCountに達しているゲートを(演出無しで)開く */
+function tryOpenSwitchGatesSilently(groupId: string | number): void {
+  const pressedCount = switchButtons.filter(b => b.groupId === groupId && b.pressed).length;
+  for (const gate of switchGates) {
+    if (gate.opened || gate.groupId !== groupId) continue;
+    if (pressedCount >= gate.requiredCount) {
+      gate.opened = true;
+      removeRemovableWallSegment(gate.handle);
+    }
+  }
+}
+
+/**
+ * ボタンを1つ配置する。同じgroupIdのボタン全てが押されると対応するゲートが開く。
+ * idを渡しておくと、以前このidで既に押されていた場合(学びの回廊から戻った場合など)は
+ * 押された見た目・状態のまま復元される (2026/09/11 追加。openedChestIdsと同じ考え方)。
+ */
+function spawnSwitchButton(x: number, z: number, groupId: string | number, id: string | null = null): void {
   const mesh = buildSwitchButton();
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
-  switchButtons.push({ mesh, x, z, groupId, pressed: false });
+  const btn: MazeSwitchButton = { mesh, x, z, groupId, pressed: false, id };
+  switchButtons.push(btn);
+  if (id && pressedSwitchIds.has(id)) {
+    btn.pressed = true;
+    applySwitchButtonPressedVisual(btn);
+    tryOpenSwitchGatesSilently(groupId);
+  }
 }
 
 /**
@@ -493,22 +523,23 @@ function registerSwitchGate(handle: any, groupId: string | number, requiredCount
 
 function pressSwitchButton(btn: MazeSwitchButton): void {
   btn.pressed = true;
-  btn.mesh.userData.pad.position.y = 0.20;
-  btn.mesh.userData.padMat.color.setHex(0x7ad06a);
-  btn.mesh.userData.padMat.emissive.setHex(0x1a4a10);
-  btn.mesh.userData.light.intensity = 1.1;
+  applySwitchButtonPressedVisual(btn);
+  if (btn.id) pressedSwitchIds.add(btn.id);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
 
   const pressedCount = switchButtons.filter(b => b.groupId === btn.groupId && b.pressed).length;
+  let openedNow = false;
   for (const gate of switchGates) {
     if (gate.opened || gate.groupId !== btn.groupId) continue;
     if (pressedCount >= gate.requiredCount) {
       gate.opened = true;
       removeRemovableWallSegment(gate.handle);
-      if (typeof window.showToast === 'function') window.showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
+      openedNow = true;
     }
   }
-  if (!switchGates.some(g => g.groupId === btn.groupId && g.opened)) {
+  if (openedNow) {
+    if (typeof window.showToast === 'function') window.showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
+  } else {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
     if (need > 0 && typeof window.showToast === 'function') window.showToast(`ボタンを押した！ (のこり ${need}こ)`);
   }

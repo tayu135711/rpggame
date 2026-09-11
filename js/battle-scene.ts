@@ -88,16 +88,24 @@ interface BattleVector3Like {
   z: number;
   clone(): BattleVector3Like;
   project(camera: any): BattleVector3Like;
+  copy(v: BattleVector3Like): BattleVector3Like;
 }
 
+// 2026/09/11 追加: battle-effects.jsが使い捨てで生成するTHREE.Mesh/Group(演出用パーティクル・
+// リング・武器モデル等)もこのインターフェースで受けられるよう、scaleのx/y/z/setScalarと
+// material(THREE本体がany宣言のためany止まり)・childrenを追加。既存のキャラクターモデル
+// (allyModels/enemyBattleModels)側の扱いに影響はない(全フィールド実際のTHREE.Object3Dが持つもの)。
 interface BattleObject3DLike {
   id: number;
   position: BattleVector3Like & { set(x: number, y: number, z: number): void };
   rotation: { x: number; y: number; z: number };
-  scale: { set(x: number, y: number, z: number): void };
+  scale: { x: number; y: number; z: number; set(x: number, y: number, z: number): void; setScalar(s: number): void };
+  material: any;
+  quaternion?: any;
+  children: BattleObject3DLike[];
   userData: Record<string, any>;
   visible: boolean;
-  add(child: any): void;
+  add(...children: any[]): void;
   traverse(callback: (object: BattleObject3DLike) => void): void;
 }
 

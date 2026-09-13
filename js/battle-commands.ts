@@ -24,6 +24,19 @@ if (btnNormalAtk) {
   });
 }
 
+// 2026/09/11 追加: 「魔法のフォーク」コマンド。ステージ5で入手後、いつでも使える
+// (通常こうげきより強いが、1バトルにつき2回まで)。
+if (btnMagicFork) {
+  btnMagicFork.addEventListener('click', () => {
+    if (!battleState || btnMagicFork.disabled || !activeFighter) return;
+    const usesLeft = (typeof battleState.forkUsesRemaining === 'number') ? battleState.forkUsesRemaining : 0;
+    if (usesLeft <= 0) return;
+    battleState.forkUsesRemaining = usesLeft - 1;
+    const fighter = activeFighter;
+    queueAction(fighter, () => executeMagicForkAttack(fighter));
+  });
+}
+
 // 総攻撃: 自分 + まだ行動していない仲間全員をまとめて1回の行動として行動キューに積む
 if (btnAllOut) {
   btnAllOut.addEventListener('click', () => {
@@ -97,19 +110,25 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
     }
   }
 
+  // 2026/09/11 修正(バグ): ロックオン中に総攻撃の途中でロック対象が倒れた場合、以前は
+  // 「順番に狙う」フォールバックに合流させていたため、2人目以降の仲間がバラバラの敵を
+  // 1体ずつ攻撃してしまい、結局ばらけて見えていた(ロックオンした意味が無い、との指摘)。
+  // ロック中は「今まさに集中攻撃している相手」(focusTarget)を保持し、その相手が倒れた
+  // 瞬間だけ次の的を1回選び直して、以後また全員でその新しい相手に集中するように変更した。
+  let focusTarget: BattleEnemy | null = lockedEnemyAtStart;
+
   for (const f of fighters) {
     const aliveEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
     let target: BattleEnemy;
     if (lockedEnemyAtStart) {
-      // ロックしていた敵がまだ生きていれば最後まで集中攻撃。倒れていたら、
-      // ロックオンしていなかった場合と同じ「順番に狙う」フォールバックに合流する。
-      target = (lockedEnemyAtStart.hp > 0) ? lockedEnemyAtStart : aliveEnemies[enemyRotation % aliveEnemies.length]!;
+      if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0] ?? null;
+      target = focusTarget!;
     } else {
       target = aliveEnemies[enemyRotation % aliveEnemies.length]!;
+      enemyRotation++;
     }
-    enemyRotation++;
 
     // 2026/09/10 修正: 総攻撃中、実際にダメージが入る相手(target)と、3Dレティクル・
     // HPバーの「狙い先」チップ表示(battleState.targetIdx基準)がずれて見える不具合を修正。
@@ -372,8 +391,11 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  // 2026/09/11 修正(バグ): triggerSkillCutIn(顔アイコン付きの「必殺技カットイン」)は本来
+  // 必殺技専用の演出(仲間の必殺技はbig=trueで呼ばれている)だが、通常わざのここでも
+  // 誤って一緒に呼んでいたため、技名バナー(showSkillBanner)とカットインが同時に出て
+  // 名前表示が二重に見えてしまっていた。通常わざはバナーだけに戻す。
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, effectElement);
-  if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, skill.name, effectElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, effectElement);
   if (fighter.isSweetPotatoAlly) {
     if (typeof window.triggerSweetPotatoCheerEffect === 'function') window.triggerSweetPotatoCheerEffect(model);
@@ -498,9 +520,9 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  // 2026/09/11 修正(バグ): 同上。通常の攻撃わざでもカットインが二重に出ていたため削除。
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(skillElement);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, skillElement);
-  if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, skill.name, skillElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, skillElement);
   await wait(400);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -805,7 +827,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + healAmt);
     updateAllyHpList();
-    log(`<span style="color:var(--defend);">${fighter.name}は 体液を吸いとり ${healAmt} かいふくした！</span>`);
+    log(`<span style="color:var(--defend);">${fighter.name}は 力を吸いとり ${healAmt} かいふくした！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {
     fighter.defBuffMult  = (typeRef.selfDefBuffMult as number) || 0.6;
     fighter.defBuffTurns = (typeRef.selfBuffTurns as number) || 3;
@@ -815,9 +837,13 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     fighter.atkBuffTurns = (typeRef.selfBuffTurns as number) || 2;
     log(`<span style="color:var(--red);">${fighter.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'dispel') {
+    // 2026/09/11 修正: 敵側(battle-ui.ts)はatk/def/spd/critの4種すべてを打ち消すのに対し、
+    // 仲間側はatk/defの2種しか打ち消していない食い違いがあったため揃えた。
     allySurvivors.forEach((t: BattleEnemy) => {
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
+      t.spdBuffTurns = 0; t.spdBuffMult = 1;
+      t.critBuffTurns = 0; t.critBuffPct = 0;
     });
     if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てきの 強化効果が すべて 打ち消された…</span>`);
   }
@@ -949,6 +975,84 @@ async function executeSingleAttack(fighter: Fighter, element: string | null): Pr
 }
 window.executeSingleAttack = executeSingleAttack;
 
+/**
+ * 「魔法のフォーク」こうげき (2026/09/11 追加)。
+ * ステージ5で海の精霊からもらったフォークを使う特別なこうげき。いつでも使えるが
+ * 1バトルにつき2回まで(呼び出し前にbattleState.forkUsesRemainingを消費済みの前提)。
+ * とどめミニゲーム(showFinisherDrawMinigame)で「なぞりの勢い」を判定し、そのボーナス
+ * 倍率を通常こうげきより高い基礎倍率(FORK_BASE_MULT)にさらに掛け合わせる。
+ */
+async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
+  const FORK_BASE_MULT = 1.6; // 通常こうげき(倍率1.0相当)より明確に強くする基礎倍率
+  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  if (!e) return;
+
+  const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
+  if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
+    log(`<span style="color:var(--dark);">${fighter.name}は ${preImpairment.reasonText}</span>`);
+    await wait(500);
+    return;
+  }
+  if (preImpairment && preImpairment.flavorText) {
+    log(`<span style="color:#a08a3a;">${fighter.name}は ${preImpairment.flavorText}</span>`);
+  }
+
+  updateAllyHpList();
+  const model = findModelFor(fighter);
+  const targetMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+
+  log(`${fighter.name}は 魔法のフォークを 構えた……！`);
+  await wait(300);
+  if (!battleState) return;
+
+  // とどめミニゲームで「勢い」を判定し、その結果のボーナス倍率をダメージに反映する。
+  const tierMult: number = await new Promise(resolve => {
+    if (typeof window.showFinisherDrawMinigame === 'function') {
+      window.showFinisherDrawMinigame(() => {
+        resolve((typeof window.lastFinisherDrawBonusMult === 'number') ? window.lastFinisherDrawBonusMult : 1);
+      });
+    } else {
+      resolve(1);
+    }
+  });
+  if (!battleState) return;
+
+  if (typeof window.triggerAttackMotion === 'function') {
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
+  }
+  await wait(200);
+  if (!battleState) return;
+
+  let dmg = Math.max(1, Math.round((fighter.atk + Math.random() * 5) * FORK_BASE_MULT * tierMult));
+  if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
+  if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
+  if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
+  if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
+  const isBigHit = tierMult >= 1.4;
+
+  e.hp -= dmg;
+  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: isBigHit });
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit);
+  updateHpBar();
+  log(`<span style="color:var(--gold);">魔法のフォークで ${dmg} の ダメージ！</span>`);
+
+  if (e.hp <= 0) {
+    handleEnemyDefeated(e);
+    await wait(200);
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
+  }
+
+  await wait(180);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
+}
+window.executeMagicForkAttack = executeMagicForkAttack;
+
 /** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
 function unlockNextStageAndSave(): void {
   if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
@@ -970,7 +1074,13 @@ function unlockNextStageAndSave(): void {
       if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
     }
     setTimeout(() => {
-      if (nextStage.no === 2 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
+      // 2026/09/11 修正(バグ): どうぐやの実際の解放判定(isItemShopUnlocked)は2026/09/01の修正で
+      // 「ステージ3が解放されたか(=ステージ2クリア済みか)」を見る方式に変わったが、この通知・
+      // 見た目更新のトリガー条件だけが旧仕様(nextStage.no===2、ステージ1クリア時)のまま
+      // 取り残されていたため、実際にステージ2をクリアしてもどうぐやが解放された合図
+      // (トースト・見た目のくすみ解除)が一切出ないままになっていた(ダイヤショップ・
+      // 食材合成屋は定数ベースで正しく判定できていたのに、どうぐやだけ取り残されていた)。
+      if (nextStage.no === 3 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
         if (typeof window.showToast === 'function') window.showToast('どうぐやが 解放されました！');
         if (typeof window.refreshItemShopLockVisual === 'function') window.refreshItemShopLockVisual();
       }
@@ -1089,6 +1199,9 @@ function runBossVictorySequence(captured: boolean): void {
       window.getPlayerFighters().forEach((f: Fighter) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
       log(`しゅぎょうの せいかで、けいけんち+${TRAINING_BONUS_EXP}を みんなが えた！`);
       if (typeof window.showToast === 'function') window.showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
+      // 2026/09/11 追加: 海の精霊からもらう「魔法のフォーク」。マロンライダー撃破時の
+      // とどめミニゲーム(showFinisherDrawMinigame)を解放するフラグ。
+      if (typeof window.storyFlags !== 'undefined') window.storyFlags.hasMagicFork = true;
     }
     let chestSpawned = false;
     if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
@@ -1206,9 +1319,11 @@ async function executeCapture(): Promise<void> {
     // 2026/09/10 修正: この式をconfig.tsのcalcRecruitStats()に切り出し、合成(island-fusion.ts)
     // と共有する形にした(以前は合成側だけこの強化が反映されておらず、同じcaptureBaseHpでも
     // 合成産のほうが弱くなってしまうズレが生じていたため)。
+    // 2026/09/11 修正: ボス個体を捕獲した時だけ、calcRecruitStats()にisBoss=trueを渡して
+    // 雑魚より明確に一段強いステータスにする(「特別感が薄い」との指摘を受けての対応)。
     const recruitStats = (typeof window.calcRecruitStats === 'function')
-      ? window.calcRecruitStats(captureBaseHp)
-      : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
+      ? window.calcRecruitStats(captureBaseHp, !!e.isBoss)
+      : { maxHp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1)), hp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1) * 0.8), atk: Math.round((5 + captureBaseHp / 9) * (e.isBoss ? 1.2 : 1)) };
     const captured: Fighter = {
       name:    e.type.name,
       color:   e.type.color,

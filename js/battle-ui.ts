@@ -21,6 +21,9 @@ const btnCapture      = document.getElementById('btn-capture') as HTMLButtonElem
 const btnDefend       = document.getElementById('btn-defend') as HTMLButtonElement | null;
 const btnRun          = document.getElementById('btn-run') as HTMLButtonElement | null;
 const btnItem         = document.getElementById('btn-item') as HTMLButtonElement | null;
+// 2026/09/11 追加: 「魔法のフォーク」バトルコマンド
+const btnMagicFork    = document.getElementById('btn-magic-fork') as HTMLButtonElement | null;
+const magicForkCountEl = document.getElementById('magic-fork-count') as HTMLElement | null;
 const itemPanel       = document.getElementById('item-panel') as HTMLElement | null;
 const itemPanelList   = document.getElementById('item-panel-list') as HTMLElement | null;
 const btnItemClose    = document.getElementById('btn-item-close') as HTMLButtonElement | null;
@@ -76,6 +79,17 @@ function setActionButtons(enabled: boolean): void {
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) btnRun.disabled        = !enabled;
   if (btnItem) btnItem.disabled       = !enabled;
+  // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
+  // 入手後は、つかまえるコマンドと同じ要領で残り回数が尽きたらグレーアウトする。
+  if (btnMagicFork) {
+    const hasFork = typeof window.storyFlags !== 'undefined' && !!window.storyFlags.hasMagicFork;
+    btnMagicFork.style.display = hasFork ? '' : 'none';
+    if (hasFork) {
+      const usesLeft = (battleState && typeof battleState.forkUsesRemaining === 'number') ? battleState.forkUsesRemaining : 0;
+      btnMagicFork.disabled = !enabled || usesLeft <= 0;
+      if (magicForkCountEl) magicForkCountEl.textContent = `(${usesLeft})`;
+    }
+  }
   if (btnCmdBack) {
     const qCount = Array.isArray(queuedFighters) ? queuedFighters.length : 0;
     btnCmdBack.disabled = !enabled || qCount === 0;
@@ -637,7 +651,8 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   if (typeof window.markMonsterDiscovered === 'function') {
     group.forEach((e: BattleEnemy) => window.markMonsterDiscovered(e.type.name));
   }
-  battleState = { enemies: group, targetIdx: 0, isLockedOn: false }; // 2026/08/06: 初期状態はロックオンなし
+  // 2026/09/11 追加: 「魔法のフォーク」の1バトルあたりの残り使用回数(2回)。
+  battleState = { enemies: group, targetIdx: 0, isLockedOn: false, forkUsesRemaining: 2 }; // 2026/08/06: 初期状態はロックオンなし
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
   // 固定されたまま更新されず、maze-generate.ts側の「戦闘中は他の操作をブロックする」ガードが
   // 常にすり抜けてしまっていたバグの修正(allyModels/dialogueOpenと同じ再同期パターンに揃える)
@@ -1562,6 +1577,9 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
 
   log(`<span style="color:var(--red);">${e.type.name}の 「${moveName}」！</span>`);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(moveName, bossElement2);
+  // 2026/09/11 追加: 仲間になった後のボス必殺技(executeBossUltimateSkill)は顔アイコン付きの
+  // カットインまで出るのに、戦闘中の敵ボス本体の必殺技には無く格差があったため揃えた。
+  if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(e, moveName, bossElement2, true);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(bossElement2);
   if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, bossElement2, { skill: true, offsetY: 0.3 });
 
@@ -1719,7 +1737,7 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
     e.hp = Math.min(e.maxHp, e.hp + healAmt);
     updateHpBar();
-    log(`<span style="color:var(--defend);">${e.type.name}は とげから 体液を吸いとり ${healAmt} かいふくした！</span>`);
+    log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとり ${healAmt} かいふくした！</span>`);
   } else if (e.type.ultimateEffect === 'trueDamage') {
     if (survivors.length > 0) log(`<span style="color:var(--dark);">ぼうぎょを ものともせず、力づくで 押しつぶした！</span>`);
   } else if (e.type.ultimateEffect === 'guardUp') {
@@ -1868,3 +1886,115 @@ function finishRoundBookkeeping(): void {
 
   startRound();
 }
+
+/* ---------------------------------------------------------
+   「魔法のフォーク」とどめの一撃ミニゲーム (2026/09/11 追加)
+   マロンライダー撃破時、storyFlags.hasMagicForkが立っていれば
+   通常の勝利演出の代わりに一度だけ発生する。
+   判定方式: 描いた「内容」は一切見ず、制限時間内に引いた線の総距離
+   (勢い・量)だけをスコアにする。自由に描いてもらいつつ、認識失敗による
+   ストレスが起きないようにするための単純化。
+--------------------------------------------------------- */
+const FINISHER_DRAW_DURATION_MS = 2500;
+const FINISHER_DRAW_TIERS = [
+  { min: 0,    label: 'おしい！',   color: '#cfd8dc', bonusMult: 1.0 },
+  { min: 900,  label: 'まあまあ！', color: '#8fd0ff', bonusMult: 1.15 },
+  { min: 2200, label: '会心のとどめ！', color: '#ffb020', bonusMult: 1.4 },
+];
+
+function showFinisherDrawMinigame(onComplete: () => void): void {
+  const overlay   = document.getElementById('finisher-draw-overlay');
+  const canvas    = document.getElementById('finisher-draw-canvas') as HTMLCanvasElement | null;
+  const timerFill = document.getElementById('finisher-draw-timer-fill');
+  const resultEl  = document.getElementById('finisher-draw-result');
+  if (!overlay || !canvas || !timerFill || !resultEl) { onComplete(); return; }
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { onComplete(); return; }
+
+  // キャンバスの実ピクセルサイズをCSS表示サイズに合わせる(端末ごとの表示崩れ防止)
+  const rect = canvas.getBoundingClientRect();
+  canvas.width  = Math.max(1, Math.round(rect.width));
+  canvas.height = Math.max(1, Math.round(rect.height));
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#fff3d0';
+  ctx.shadowColor = '#ffb020';
+  ctx.shadowBlur = 8;
+
+  resultEl.classList.remove('show');
+  resultEl.textContent = '';
+  timerFill.style.transition = 'none';
+  timerFill.style.transform = 'scaleX(1)';
+  overlay.classList.add('show');
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.skillReady === 'function') window.SFX.skillReady();
+
+  let drawnLength = 0;
+  let drawing = false;
+  let lastX = 0, lastY = 0;
+  let finished = false;
+
+  function posFromEvent(ev: PointerEvent): { x: number; y: number } {
+    const r = canvas!.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  }
+  function onDown(ev: PointerEvent): void {
+    drawing = true;
+    const p = posFromEvent(ev);
+    lastX = p.x; lastY = p.y;
+    ctx!.beginPath();
+    ctx!.moveTo(p.x, p.y);
+  }
+  function onMove(ev: PointerEvent): void {
+    if (!drawing) return;
+    const p = posFromEvent(ev);
+    ctx!.lineTo(p.x, p.y);
+    ctx!.stroke();
+    drawnLength += Math.hypot(p.x - lastX, p.y - lastY);
+    lastX = p.x; lastY = p.y;
+  }
+  function onUp(): void { drawing = false; }
+
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+
+  // タイマーバーをCSSアニメーションで縮める(次フレームで transition を有効化)
+  requestAnimationFrame(() => {
+    timerFill.style.transition = `transform ${FINISHER_DRAW_DURATION_MS}ms linear`;
+    timerFill.style.transform = 'scaleX(0)';
+  });
+
+  const timeoutId = setTimeout(finish, FINISHER_DRAW_DURATION_MS);
+
+  function finish(): void {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timeoutId);
+    canvas!.removeEventListener('pointerdown', onDown);
+    canvas!.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+
+    let tier = FINISHER_DRAW_TIERS[0]!;
+    for (const t of FINISHER_DRAW_TIERS) { if (drawnLength >= t.min) tier = t; }
+    window.lastFinisherDrawBonusMult = tier.bonusMult;
+
+    resultEl!.textContent = tier.label;
+    (resultEl as HTMLElement).style.color = tier.color;
+    resultEl!.classList.add('show');
+    if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(tier.color, tier.bonusMult >= 1.4 ? 0.75 : 0.4);
+    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(tier.bonusMult >= 1.4 ? 0.3 : 0.15);
+    if (typeof window.SFX !== 'undefined') {
+      if (tier.bonusMult >= 1.4 && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
+      else if (typeof window.SFX.hit === 'function') window.SFX.hit();
+    }
+
+    setTimeout(() => {
+      overlay!.classList.remove('show');
+      onComplete();
+    }, 900);
+  }
+}
+window.showFinisherDrawMinigame = showFinisherDrawMinigame;

@@ -30,12 +30,35 @@ const islandCanvas   = document.getElementById('island-canvas')!;
 const islandScene    = new THREE.Scene();
 const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
 const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
+// 2026/09/11 追加: battle-scene.tsと同じ理由(モデル側は既にcastShadow=true済みなのに
+// レンダラー側でshadowMapが有効化されていなかった)で、村の広場にも影を追加。
+// 草地(islandGrass)の半径13.4がフェーズC時点の最大範囲なので、フラスタムはそれに合わせる。
+islandRenderer.shadowMap.enabled = true;
+islandRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+// 2026/09/11 追加: 戦闘シーンと同じ理由でブルームを追加(フィールド探索には既にあるのに
+// 村シーンには無かった見た目の差を埋める)。
+const islandComposer = new THREE.EffectComposer(islandRenderer);
+islandComposer.addPass(new THREE.RenderPass(islandScene, islandCamera));
+const islandBloomPass = new THREE.UnrealBloomPass(
+  new THREE.Vector2(400, 400),
+  0.6,   // strength
+  0.35,  // radius
+  0.82,  // threshold
+);
+islandComposer.addPass(islandBloomPass);
+window.islandComposer = islandComposer;
 
 // 2026/08/02 修正: オープニング演出(嵐→晴れ)で明暗を操作できるよう変数に格納
 const islandHemi = new THREE.HemisphereLight(0xeaf6ff, 0x2f6fae, 0.8);
 islandScene.add(islandHemi);
 const islandSun = new THREE.DirectionalLight(0xfff3d0, 0.5);
 islandSun.position.set(5, 8, 4);
+islandSun.castShadow = true;
+islandSun.shadow.mapSize.set(1024, 1024);
+islandSun.shadow.camera.left = -14.5; islandSun.shadow.camera.right = 14.5;
+islandSun.shadow.camera.top  =  14.5; islandSun.shadow.camera.bottom = -14.5;
+islandSun.shadow.camera.near = 0.5; islandSun.shadow.camera.far = 30;
 islandScene.add(islandSun);
 
 // 水面 (広場の外周を囲む)
@@ -53,6 +76,7 @@ const sand = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0xf0d89a, roughness: 1 })
 );
 sand.position.y = -0.16; // 表面がy=0になる高さ
+sand.receiveShadow = true;
 islandScene.add(sand);
 
 // 草地
@@ -61,6 +85,7 @@ const islandGrass = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0x6bc96b, roughness: 1 })
 );
 islandGrass.position.y = -0.11; // 砂浜よりわずかに高くZファイティング回避
+islandGrass.receiveShadow = true;
 islandScene.add(islandGrass);
 
 // 広場 (石畳。ガチャ/パーティの建物と噴水を囲む中央エリア)

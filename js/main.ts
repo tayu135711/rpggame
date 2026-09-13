@@ -348,7 +348,8 @@ function animate() {
 
   if (titleScreenOpen) {
     // タイトル画面表示中は入力を受け付けず、島マップを背景として映すだけにする
-    window.islandRenderer?.render(window.islandScene, window.islandCamera);
+    // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
+    window.islandComposer?.render();
     return;
   }
 
@@ -362,7 +363,8 @@ function animate() {
   if (islandVisible) {
     // 島マップ
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
-    window.islandRenderer?.render(window.islandScene, window.islandCamera);
+    // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
+    window.islandComposer?.render();
 
   } else if (shopVisible) {
     // どうぐや (2026/07/27 追加: 画面遷移した専用シーン)
@@ -617,7 +619,8 @@ function animate() {
     if (typeof updateBattleClock === 'function') updateBattleClock();
     updateAttackMotions();
     if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
-    battleRenderer.render(battleScene, battleCamera);
+    // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
+    battleComposer.render();
   }
 
   updateCamera();
@@ -850,11 +853,6 @@ function showGateConfirm() {
   });
 }
 
-function hideGateConfirm() {
-  if (bossGate) bossGate.promptOpen = false;
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
-}
-
 /* ---------------------------------------------------------
    宝箱を開けるか確認するダイアログ (2026/07/25 追加)
    以前は近づくだけで自動的に開封していたが、「あけますか？」を
@@ -885,15 +883,6 @@ function showChestConfirm(chest: any) {
       pendingChest = null;
     },
   });
-}
-
-function hideChestConfirm() {
-  // 2026/09/01 修正: 表示の開閉自体は汎用ConfirmDialog側が持つようになったため、
-  // ここでは連携用のローカル状態だけ後始末する(closeConfirmDialogはコールバックを
-  // 呼ばないので、呼び出し元から明示的にキャンセル操作の後始末として使う)。
-  if (pendingChest) pendingChest.promptOpen = false;
-  pendingChest = null;
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 /* ---------------------------------------------------------
@@ -929,12 +918,6 @@ function showHealSpotConfirm(spot: any) {
       pendingHealSpot = null;
     },
   });
-}
-
-function hideHealSpotConfirm() {
-  if (pendingHealSpot) pendingHealSpot.promptOpen = false;
-  pendingHealSpot = null;
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
 /* ---------------------------------------------------------

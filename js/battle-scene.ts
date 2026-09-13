@@ -80,6 +80,27 @@ const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
 const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas || undefined, antialias: true, alpha: true });
+// 2026/09/11 追加: モデル側(models-*.ts全般)は既にほぼ全メッシュにcastShadow=trueが
+// 付いているのに、battleRenderer側でshadowMapが一度も有効化されていなかったため、
+// 戦闘シーンだけ影が一切落ちず「のっぺり」して見えていた(フィールド探索のmain.tsの
+// rendererは既にshadowMap有効・地面もreceiveShadow=true済みで、ここだけ抜けていた)。
+// 戦闘アリーナは半径5.0の固定サイズなので、フラスタムをその範囲にぴったり絞って軽量に保つ。
+battleRenderer.shadowMap.enabled = true;
+battleRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+// 2026/09/11 追加: フィールド探索(main.ts)には既にUnrealBloomPass(明るい発光素材だけを
+// ふわっと光らせるポストエフェクト)が入っているのに、戦闘シーンには無く見た目の質に差が
+// あったため追加。閾値・強さはフィールド版と同じ値を踏襲(既に調整済みの値のため)。
+const battleComposer = new THREE.EffectComposer(battleRenderer);
+battleComposer.addPass(new THREE.RenderPass(battleScene, battleCamera));
+const battleBloomPass = new THREE.UnrealBloomPass(
+  new THREE.Vector2(460, 210),
+  0.6,   // strength
+  0.35,  // radius
+  0.82,  // threshold
+);
+battleComposer.addPass(battleBloomPass);
+window.battleComposer = battleComposer;
 
 // クリックで敵をロックオンできるようにする（3D上から直感的にターゲット選択）
 interface BattleVector3Like {
@@ -157,6 +178,11 @@ const battleHemiLight = new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.0);
 battleScene.add(battleHemiLight);
 const battleSun = new THREE.DirectionalLight(0xffffff, 0.8);
 battleSun.position.set(3, 5, 4);
+battleSun.castShadow = true;
+battleSun.shadow.mapSize.set(1024, 1024);
+battleSun.shadow.camera.left = -6; battleSun.shadow.camera.right = 6;
+battleSun.shadow.camera.top  =  6; battleSun.shadow.camera.bottom = -6;
+battleSun.shadow.camera.near = 0.5; battleSun.shadow.camera.far = 20;
 battleScene.add(battleSun);
 
 // バトルフロア(半透明)
@@ -168,6 +194,9 @@ const battleFloor = new THREE.Mesh(
 );
 battleFloor.rotation.x = -Math.PI / 2;
 battleFloor.position.z = -0.5;
+battleFloor.receiveShadow = true;
+// 2026/09/11 追記: opacity:0.35とかなり薄い半透明のため、影の映り方が薄く見える場合は
+// このopacity値を上げる方向で実機調整するとよい(影自体は上のshadowMap有効化で機能する)。
 battleScene.add(battleFloor);
 
 /* ---------------------------------------------------------
@@ -226,6 +255,7 @@ interface BattleState {
   enemies: BattleEnemy[];
   targetIdx: number;
   isLockedOn: boolean;
+  forkUsesRemaining?: number; // 2026/09/11 追加: 「魔法のフォーク」の1バトルあたりの残り使用回数
 }
 
 let battleBgGroup: any = null;
@@ -674,6 +704,7 @@ function resizeBattleCanvas(): void {
   const w = battleCanvas.clientWidth  || 460;
   const h = battleCanvas.clientHeight || 210;
   battleRenderer.setSize(w, h, false);
+  battleComposer.setSize(w, h);
   battleCamera.aspect = w / h;
   battleCamera.updateProjectionMatrix();
   refreshBattleBgImagePlaneSize();
@@ -1057,7 +1088,15 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   const elemColors = window.ELEMENT_EFFECT_COLORS || {};
   const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillCutinEl.style.setProperty('--skill-color', color);
-  const iconUrl = (fighter && typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(fighter) : '';
+  // 2026/09/11 追加: 敵ボス(BattleEnemy、.typeを持つ/.equipsを持たない)を渡された場合は
+  // fighterインスタンス専用のgetFighterIconUrl()(内部でfighter.equipsを参照するため敵には使えない)
+  // ではなく、種族(type)だけから作れるgetMonsterTypeIconUrl()を使う。
+  let iconUrl = '';
+  if (fighter && !fighter.equips && fighter.type && typeof window.getMonsterTypeIconUrl === 'function') {
+    iconUrl = window.getMonsterTypeIconUrl(fighter.type, !!fighter.isPhase2) || '';
+  } else if (fighter && typeof window.getFighterIconUrl === 'function') {
+    iconUrl = window.getFighterIconUrl(fighter);
+  }
   skillCutinArtEl.style.backgroundImage = iconUrl ? `url(${iconUrl})` : 'none';
   skillCutinNameEl.textContent = name;
   skillCutinEl.classList.remove('show', 'big');

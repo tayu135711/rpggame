@@ -148,6 +148,14 @@
     <!-- 2026/09 追加: 会心の一撃カットインスタンプ -->
     <div id="crit-stamp">会心の一撃！</div>
 
+    <!-- 2026/09/11 追加: 「魔法のフォーク」でとどめを刺すミニゲーム(自由描画式) -->
+    <div id="finisher-draw-overlay">
+      <div id="finisher-draw-prompt">フォークで 画面をなぞって とどめを刺せ！</div>
+      <div id="finisher-draw-timer-track"><div id="finisher-draw-timer-fill"></div></div>
+      <canvas id="finisher-draw-canvas"></canvas>
+      <div id="finisher-draw-result"></div>
+    </div>
+
     <!-- 上部: タイトル -->
     <!-- 2026/08/04 修正: 以前はメニューボタン+ボーナス表示を1本の横長バーにまとめて画面上部中央に
          固定していたため、ボス(特に縦に大きいモンスター)の頭が隠れてしまっていた。
@@ -218,6 +226,13 @@
       <button class="btn cmd all-out-btn" id="btn-all-out">
         <span class="cmd-icon icon-attack"></span>
         <span>総攻撃</span>
+      </button>
+      <!-- 2026/09/11 追加: 「魔法のフォーク」バトルコマンド。ステージ5で入手するまでは
+           非表示(display:none)にする。表示/非表示はセーブに紐づく一方向の解放なので、
+           「行動中のキャラで毎回グリッドが動く」問題(このコメント冒頭参照)には該当しない。 -->
+      <button class="btn cmd fork-btn" id="btn-magic-fork" style="display:none;">
+        <span class="cmd-icon icon-attack"></span>
+        <span>フォーク<span id="magic-fork-count"></span></span>
       </button>
       <button class="btn cmd item-btn" id="btn-item">
         <span class="cmd-icon icon-item"></span>

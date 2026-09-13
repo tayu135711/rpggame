@@ -1191,9 +1191,6 @@ function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
     },
   });
 }
-function hideCorridorGateConfirm(): void {
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
-}
 
 /** 入口への近接判定(毎フレーム呼び出す) */
 function updateCorridorEntranceProximity(): void {

@@ -384,10 +384,11 @@ function requestStartFishing() {
   }
   if (baitCount <= 0) {
     // 2026/08/17 強化: どうぐやが未解放の場合は「ステージを進めれば開く」と案内する
-    const shopStage = typeof STAGES !== 'undefined'
-      ? STAGES.find(s => s.no === 2)
-      : null;
-    const shopUnlocked = !shopStage || shopStage.unlocked;
+    // 2026/09/11 修正(バグ): ここだけ「stage2.unlocked(=ステージ1クリアで即true)」という
+    // 古い基準を使っていたため、実際の解放判定(isItemShopUnlocked、ステージ2クリアが必要)より
+    // 早いタイミングで「どうぐやで えさを買おう」と案内してしまい、行ってみるとまだ閉まっている
+    // という食い違いが起きていた。実際の判定関数に統一する。
+    const shopUnlocked = (typeof window !== 'undefined' && typeof window.isItemShopUnlocked === 'function') ? window.isItemShopUnlocked() : true;
     if (shopUnlocked) {
       showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     } else {

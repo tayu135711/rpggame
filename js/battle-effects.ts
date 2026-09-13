@@ -13,6 +13,24 @@ const ELEMENT_EFFECT_COLORS: Record<string, number> = {
   fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066,
 };
 
+/* ---------------------------------------------------------
+   イージング関数 (2026/09/11 追加)
+   これまで各演出が「t/duration」の生の線形補間(リニア)をそのまま座標・回転に
+   使っていたため、動きの緩急(タメ・スナップ感)が無く「のっぺり」と見える一因に
+   なっていた。作画原則(アニメーションの12原則)でいう「Slow In / Slow Out」を
+   安価に足すための共有ヘルパー。spawnUltimateWeaponFX から使用を開始し、今後の
+   新規演出もここに乗せていく想定。
+--------------------------------------------------------- */
+/** ゆっくり始まり、後半一気に加速する(振りかぶり・タメに向く) */
+function easeInCubic(t: number): number { return t * t * t; }
+/** 一気に加速し、後半でゆっくり止まる(打撃の減速・着地に向く) */
+function easeOutCubic(t: number): number { return 1 - Math.pow(1 - t, 3); }
+/** 目標値を少しだけ通り越してから戻る、跳ね返るような着地(オーバーシュート) */
+function easeOutBack(t: number): number {
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
 /** spawnElementEffect / spawnHealEffect / spawnReviveEffect で共有する演出オプション。
  * THREE本体はany宣言のため中身の値(色・座標等)はanyのままだが、opts自体の形は
  * 呼び出し側の実際の使い方(skill/offsetY/color)に合わせて固定した。 */
@@ -736,84 +754,111 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   (function animate() {
     const t = Math.min(1, (battleNow() - start) / duration);
 
+    // 2026/09/11 追加: 着弾の瞬間だけ一瞬だけ膨らませる「衝撃パルス」。
+    // スクワッシュ&ストレッチの簡易版で、カメラシェイク・フラッシュに視覚的な「重み」を足す。
+    const hitAt = group.userData.hitAt as number | undefined;
+    const impactPulse = (hitAt !== undefined && t - hitAt < 0.09) ? (1 - (t - hitAt) / 0.09) * 0.22 : 0;
+
     if (t < 0.28) {
-      const tp = t / 0.28;
+      // 予備動作: 素の線形ではなくeaseOutBack(少し行き過ぎてから収まる)にして、
+      // 武器が「ポン」と勢いよく現れるポップ感を出す。
+      const tp = easeOutBack(t / 0.28);
       group.scale.set(tp, tp, tp);
-      group.position.y = anchorY + (1 - tp) * 0.4;
+      group.position.y = anchorY + (1 - Math.min(1, tp)) * 0.4;
     } else if (style === 'slash') {
-      group.scale.set(1, 1, 1);
       const strikeEnd = 0.55;
       if (t < strikeEnd) {
-        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
+        const tp = easeInCubic(rawTp); // ゆっくり振りかぶり、最後に一気に振り抜く
+        group.scale.setScalar(1 + impactPulse);
         group.rotation.z = -0.9 + tp * 2.1;
         group.position.z = anchorZ + tp * 0.4;
-        if (tp > 0.75 && !group.userData.hit) {
+        if (rawTp > 0.75 && !group.userData.hit) {
           group.userData.hit = true;
+          group.userData.hitAt = t;
           triggerCameraShake(0.2);
           triggerBattleFlash('#ffffff', 0.4);
         }
       } else {
-        const tp = (t - strikeEnd) / (1 - strikeEnd);
+        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
+        const tp = easeOutCubic(rawTp); // 振り抜いた後は減速しながら収まる
         group.rotation.z = 1.2 - tp * 0.4;
         group.position.z = anchorZ + 0.4 - tp * 0.4;
-        group.scale.set(1 - tp * 0.4, 1 - tp * 0.4, 1 - tp * 0.4);
+        const fade = 1 - tp * 0.4;
+        group.scale.setScalar(fade + impactPulse);
       }
     } else if (style === 'thrust') {
-      group.scale.set(1, 1, 1);
       const strikeEnd = 0.5;
       if (t < strikeEnd) {
-        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
+        const tp = easeInCubic(rawTp); // ゆっくり構え、最後に鋭く突き出す
+        group.scale.setScalar(1 + impactPulse);
         group.position.z = anchorZ + tp * 0.7;
-        if (tp > 0.8 && !group.userData.hit) {
+        if (rawTp > 0.8 && !group.userData.hit) {
           group.userData.hit = true;
+          group.userData.hitAt = t;
           triggerCameraShake(0.2);
           triggerBattleFlash('#ffffff', 0.4);
         }
       } else {
-        const tp = (t - strikeEnd) / (1 - strikeEnd);
+        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
+        const tp = easeOutCubic(rawTp);
         group.position.z = anchorZ + 0.7 - tp * 0.7;
-        group.scale.set(1 - tp * 0.4, 1 - tp * 0.4, 1 - tp * 0.4);
+        const fade = 1 - tp * 0.4;
+        group.scale.setScalar(fade + impactPulse);
       }
     } else if (style === 'smash') {
-      group.scale.set(1, 1, 1);
       const strikeEnd = 0.5;
       if (t < strikeEnd) {
-        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
+        const tp = easeInCubic(rawTp); // 振り上げはゆっくり(タメ)
+        group.scale.setScalar(1 + impactPulse);
         group.position.y = anchorY + tp * 0.5;
         group.rotation.x = -tp * 0.8;
       } else {
-        const tp = (t - strikeEnd) / (1 - strikeEnd);
-        const drop = Math.pow(tp, 0.5);
+        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
+        // 2026/09/11 修正: 以前はMath.pow(tp,0.5)で「落下しはじめが一番速く、着地に
+        // 近づくほど減速する」逆向きのカーブになっていた(叩きつけなのに重力と逆の
+        // 挙動)。ハンマーが加速しながら振り下ろされるよう、べき指数を2.2に変更。
+        const drop = Math.pow(rawTp, 2.2);
         group.position.y = anchorY + 0.5 - drop * 0.9;
         group.rotation.x = -0.8 + drop * 1.0;
         if (drop > 0.85 && !group.userData.hit) {
           group.userData.hit = true;
+          group.userData.hitAt = t;
           triggerShockwave();
           triggerCameraShake(0.3);
           triggerBattleFlash('#ffffff', 0.4);
         }
-        if (tp > 0.85) {
-          const fp = (tp - 0.85) / 0.15;
-          group.scale.set(1 - fp, 1 - fp, 1 - fp);
+        let fade = 1;
+        if (rawTp > 0.85) {
+          const fp = (rawTp - 0.85) / 0.15;
+          fade = 1 - fp;
         }
+        group.scale.setScalar(fade + impactPulse);
       }
     } else if (style === 'clamp') {
       const openAngle = 0.55;
       const strikeEnd = 0.55;
       if (t < strikeEnd) {
-        const tp = (t - 0.28) / (strikeEnd - 0.28);
+        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
+        const tp = easeInCubic(rawTp); // 開いたまま溜めて、最後に一気に閉じる
         left.rotation.z = openAngle * (1 - tp) + 0.05 * tp;
         right.rotation.z = -openAngle * (1 - tp) - 0.05 * tp;
-        if (tp > 0.85 && !group.userData.hit) {
+        group.scale.setScalar(1 + impactPulse);
+        if (rawTp > 0.85 && !group.userData.hit) {
           group.userData.hit = true;
+          group.userData.hitAt = t;
           triggerCameraShake(0.22);
           triggerBattleFlash('#ffffff', 0.4);
         }
       } else {
-        const tp = (t - strikeEnd) / (1 - strikeEnd);
+        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
+        const tp = easeOutCubic(rawTp);
         left.rotation.z = 0.05 + tp * 0.3;
         right.rotation.z = -0.05 - tp * 0.3;
-        group.scale.set(1 - tp * 0.4, 1 - tp * 0.4, 1 - tp * 0.4);
+        const fade = 1 - tp * 0.4;
+        group.scale.setScalar(fade + impactPulse);
       }
     }
 
@@ -925,6 +970,12 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   if (!mesh) return;
   mesh.userData.hitAnim = { start: battleNow(), duration: 400 };
   const big = opts && opts.big;
+  // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
+  // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
+  // スローモーション基盤(setBattleSlowMotion)をそのまま流用できたため追加した。
+  // battleNow()を使う演出(atkAnim/hitAnim等)は全部この仮想時計に乗っているので、
+  // ここで一言呼ぶだけで攻撃モーション全体が一瞬止まる/粘るような効果になる。
+  if (typeof setBattleSlowMotion === 'function') setBattleSlowMotion(0.04, big ? 90 : 55);
   triggerCameraShake(big ? 0.28 : 0.13);
   const flashColor = opts && opts.element
     ? ({

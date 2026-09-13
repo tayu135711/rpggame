@@ -954,15 +954,23 @@ function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, st
  * 据え置かれてしまっていた(同じcaptureBaseHp・同じレア度でも合成産のほうが
  * 弱くなってしまうバグ)。今後この手の式のズレが再発しないよう、算出ロジックを
  * ここ1箇所にまとめ、捕獲・合成の両方から呼び出す形にする。
+ * 2026/09/11 追加: isBossを渡すと、仲間になったボスのステータスに追加ボーナスを乗せる。
+ * 従来はcaptureLevel側にだけボス用の底上げ(CAPTURE_LEVEL_BOSS_BONUS、+8レベル)があり、
+ * ステータス計算式(この関数)自体にはボス専用の補正が無かったため、同ステージの雑魚と
+ * captureBaseHpの差・レベル差だけに頼った間接的な強さしか出せておらず、「特別感が薄い」
+ * という指摘につながっていた。ここに直接ボーナス(HP/ATKともに+20%)を追加することで、
+ * 雑魚敵より明確に一段強い状態で仲間になるようにする。
  * @param {number} captureBaseHp - 種族ごとの捕獲基準HP
+ * @param {boolean} [isBoss] - ボス個体の捕獲/合成の場合はtrue
  * @returns {{ maxHp: number, hp: number, atk: number }}
  */
-function calcRecruitStats(captureBaseHp: number): { maxHp: number; hp: number; atk: number } {
-  const maxHp = Math.round(captureBaseHp * 1.15);
+function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { maxHp: number; hp: number; atk: number } {
+  const bossMult = isBoss ? 1.2 : 1;
+  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult);
   return {
     maxHp,
     hp:  Math.round(maxHp * 0.8),
-    atk: Math.round(5 + captureBaseHp / 9),
+    atk: Math.round((5 + captureBaseHp / 9) * bossMult),
   };
 }
 

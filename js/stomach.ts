@@ -459,8 +459,8 @@ function getStomachDepletedHelpMessage(): string {
 
   // 4. どうぐ屋でエサが買える場合 (コインあり)
   const currentCoins = Number(typeof coins !== 'undefined' ? coins : 0);
-  const shopStage = typeof STAGES !== 'undefined' ? STAGES.find(s => s.no === 2) : null;
-  const shopUnlocked = !shopStage || shopStage.unlocked;
+  // 2026/09/11 修正(バグ): 上と同じ理由で、実際の解放判定(isItemShopUnlocked)に統一する。
+  const shopUnlocked = (typeof window !== 'undefined' && typeof window.isItemShopUnlocked === 'function') ? window.isItemShopUnlocked() : true;
   if (shopUnlocked && currentCoins >= 10) {
     return '胃袋が空っぽ…どうぐ屋で「えさ」を買って、魚を釣って食べよう！';
   }

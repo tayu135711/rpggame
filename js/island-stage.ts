@@ -5,6 +5,7 @@ function resizeIslandCanvas() {
   const w = islandCanvas.clientWidth  || 400;
   const h = islandCanvas.clientHeight || 400;
   islandRenderer.setSize(w, h, false);
+  if (typeof islandComposer !== 'undefined') islandComposer.setSize(w, h);
   islandCamera.aspect = w / h;
   islandCamera.updateProjectionMatrix();
 }
@@ -176,7 +177,11 @@ function updateIslandPlayer(dt: number) {
   if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
 
   // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
-  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.3, 4.3));
+  // 2026/09/11 修正: 見下ろし角度が急(高さ3.3・奥行き4.3 → 真上から約34.5°)で、
+  // 建物の屋根ばかりが見えて村らしい立体感が出ない、との指摘を受けて調整。
+  // 高さを下げて奥行きを増やし、見下ろし角度を約20°まで浅くすることで、
+  // 建物の壁面(正面)がより多く見える、横からの見た目に近づけた。
+  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.4, 5.6));
   islandCamera.position.lerp(targetPos, 0.1);
   islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.35, 0)));
 }
@@ -434,6 +439,20 @@ function playDepartureCutscene(setupFn: () => void) {
   while (boardRotDiff < -Math.PI) boardRotDiff += Math.PI * 2;
   while (boardRotDiff > Math.PI) boardRotDiff -= Math.PI * 2;
 
+  // 2026/09/11 修正(バグ): 以前は乗船中カメラを一切動かしていなかったが、その位置は
+  // 「港の会話を始めた瞬間、たまたま向いていた通常探索中のアングル」でしかなく、
+  // 乗船シーン用に作られた画角ではなかったため、桟橋→船の移動がフレームに収まらず
+  // 「乗った気がしない」という指摘につながっていた(実際に動きはしているが、画角の
+  // せいで実感しにくい状態だった)。乗船フェーズ専用に、桟橋と船の両方が見える
+  // 横からのアングルを新設し、乗船中はそちらへ軽くパンするようにする。
+  const BOARD_CAM_START = islandCamera.position.clone();
+  const perpX = -outZ, perpZ = outX; // 沖方向(out)を90°回した、真横から見る向き
+  const boardMidpoint = new THREE.Vector3().lerpVectors(playerBoardStart, boardTarget, 0.5);
+  const BOARD_CAM_END = boatWorldPos.clone().add(new THREE.Vector3(perpX * 3.0 + outX * 0.4, 2.1, perpZ * 3.0 + outZ * 0.4));
+  const BOARD_LOOK_START = playerBoardStart.clone().add(new THREE.Vector3(0, 0.6, 0));
+  const BOARD_LOOK_END = boardMidpoint.clone().add(new THREE.Vector3(0, 0.5, 0));
+  const boardLookNow = new THREE.Vector3();
+
   const PAN_MS  = 2700; // カメラが船に寄って沖を見せるまでの時間
   const FADE_MS = 600;  // 暗転にかける時間(行き/戻りそれぞれ)
   const lookNow = new THREE.Vector3();
@@ -444,7 +463,12 @@ function playDepartureCutscene(setupFn: () => void) {
     const t = Math.min(1, elapsed / BOARD_MS);
     const eased = 1 - Math.pow(1 - t, 2); // ease-out
 
-    // カメラはここでは動かさず、桟橋を歩いて船に乗り込む様子をそのまま見せる
+    // 桟橋と船が両方フレームに入る専用アングルへ軽くパンしながら、
+    // 桟橋を歩いて船に乗り込む様子をはっきり見せる。
+    islandCamera.position.lerpVectors(BOARD_CAM_START, BOARD_CAM_END, eased);
+    boardLookNow.lerpVectors(BOARD_LOOK_START, BOARD_LOOK_END, eased);
+    islandCamera.lookAt(boardLookNow);
+
     islandPlayer.position.x = lerp(playerBoardStart.x, boardTarget.x, eased);
     islandPlayer.position.z = lerp(playerBoardStart.z, boardTarget.z, eased);
     // 歩いている感じを出す小刻みな上下動(乗り込み終わりで自然に収まる)
@@ -455,7 +479,10 @@ function playDepartureCutscene(setupFn: () => void) {
     if (t < 1) {
       requestAnimationFrame(boardFrame);
     } else {
-      // 乗船が終わったところで、これまで通りの「沖へのパン」演出を始める
+      // 乗船が終わったところで、これまで通りの「沖へのパン」演出を始める。
+      // CAM_START(沖パン側)は乗船後のカメラ位置(BOARD_CAM_END)から
+      // 自然に続くよう、ここで実際のカメラ位置に合わせて上書きする。
+      CAM_START.copy(islandCamera.position);
       t0 = performance.now();
       requestAnimationFrame(frame);
     }

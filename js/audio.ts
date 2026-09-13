@@ -75,15 +75,25 @@ function sweep(freqFrom: number, freqTo: number, duration: number, type: OscType
   osc.stop(t0 + duration + 0.03);
 }
 
+/** 指定した周波数を、耳につかない範囲(既定±7%)でわずかにランダムにずらす。
+ *  2026/09/11 追加: hit()等の高頻度SFXが毎回寸分違わず同じ音程で鳴ると、
+ *  連打しているうちに機械的でチープに聞こえてくる(音のマンネリ化)。
+ *  合成音源(発振器)ならではの利点として、freq自体を毎回わずかに揺らすだけで
+ *  実音源のピッチベンドに相当する効果を安価に得られる。 */
+function jitterFreq(freq: number, pct: number = 0.07): number {
+  return freq * (1 + (Math.random() * 2 - 1) * pct);
+}
+
 /** 効果音まとめ。SFX.hit() のように呼ぶ */
 const SFX: Record<string, (...args: any[]) => void> = {
-  cursor()      { beep(440, 0.035, 'square', 0.09); },
+  cursor()      { beep(jitterFreq(440, 0.03), 0.035, 'square', 0.09); },
   menu()        { beep(600, 0.05,  'square', 0.14); },
   cancel()      { beep(320, 0.06,  'square', 0.12); },
 
-  hit()         { beep(150, 0.09, 'square', 0.22); },
-  hitBig()      { sweep(280, 90, 0.18, 'square', 0.28); },
-  defend()      { beep(220, 0.1, 'triangle', 0.18); },
+  // 2026/09/11 修正: 戦闘中いちばん頻繁に鳴るhit/hitBigにピッチのゆらぎを追加。
+  hit()         { beep(jitterFreq(150), 0.09, 'square', 0.22); },
+  hitBig()      { sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
+  defend()      { beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
   heal()        { [523, 659, 784].forEach((f, i) => beep(f, 0.14, 'sine', 0.16, i * 0.07)); },
 
   captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
@@ -94,7 +104,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
   skillReady()  { sweep(220, 880, 0.32, 'sawtooth', 0.16); },
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
-  coin()        { beep(988, 0.06, 'square', 0.16); beep(1318, 0.08, 'square', 0.14, 0.05); },
+  coin()        { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); },
   chest()       { [523, 784, 1047].forEach((f, i) => beep(f, 0.12, 'triangle', 0.18, i * 0.08)); },
   gacha()       { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
   // ガチャの「タメ」演出用(2026/08/15追加・仕様会議⑩): ★の数が多いほど、駆け上がる音の

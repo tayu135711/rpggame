@@ -32,10 +32,12 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // STAGE_MOB_TYPE_IDX[12]の増援プールに残留させ「不気味な森の隠れた強敵」として公式化。
   // 松明パズルの誤点灯ペナルティで強制出現し、バトル中の増援にも低確率で紛れ込む。
   // captureRarityTier:'miniboss'・fleeResistance:0.9 はそのまま維持して重厚感を保つ。
+  // 2026/09/11 修正: 必殺技の個性化を継続。もりのぬしは「debuff」で他4体と被っていたため、
+  // 森の主らしい「根っこで からめとる」bindに変更(未使用効果の1つを割り当て)。
   { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 38, atk: 10, catchMod: 0.7, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アースクラッシュ', ultimateMotion: 'fist',
-    ultimateEffect: 'debuff', debuffAtkMult: 0.7, debuffTurns: 2,
-    ultimateDesc: '地面ごと ゆるがす だいちの一撃。てき ぜんいんの こうげきりょくを さげる',
+    ultimateEffect: 'bind',
+    ultimateDesc: '地面から するどい 木の根を のばし、てきの だれか一人を からめとる。からめとられると しばらく うごけなくなる',
     evolvedName: '大樹のぬし',            evolvedBuild: buildMushroomBossEvolved },
   // 2026/07/25 追加: ステージ2(わがしのしま)専用モンスター
   { name: '大福おばけ',     color: 0xfaf3e6, build: buildDaifukuGhost,        baseHp: 50, atk: 9, catchMod: 1.25, element: 'dark',
@@ -159,8 +161,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 2026/08/06 追加: ステージ9(カニロードの城)専用モンスター。ゲート連続のボスラッシュ構成
   { name: 'カニ衛兵隊長・壱', color: 0x3a2848, build: buildCrabGuardOne, baseHp: 220, atk: 28, catchMod: 0.6, element: 'dark', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'シールドプレス', ultimateMotion: 'towershield',
-    ultimateEffect: 'debuff', debuffAtkMult: 0.8, debuffTurns: 2,
-    ultimateDesc: '大盾を構え、そのまま てき ぜんいんへ 突進する。衝撃で こうげきりょくが さがる',
+    // 2026/09/11 修正: 「debuff」で他4体と被っていたため、盾持ちらしい「guardUp」(自身のぼうぎょ上昇)に変更。
+    ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
+    ultimateDesc: '大盾を 深く構えなおし、じっと踏みしめる。ぼうぎょりょくが 大きく 上がる',
     evolvedName: '精鋭カニ衛兵隊長・壱',   evolvedBuild: buildCrabGuardOneEvolved },
   { name: 'カニ衛兵隊長・弐', color: 0x1e3a5a, build: buildCrabGuardTwo, baseHp: 215, atk: 29, catchMod: 0.6, element: 'water', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'ダブルスピア', ultimateMotion: 'dualspear',
@@ -169,10 +172,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: '精鋭カニ衛兵隊長・弐',   evolvedBuild: buildCrabGuardTwoEvolved },
   { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, atk: 27, catchMod: 0.6, element: 'nature', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'ぐんきしんげき', ultimateMotion: 'naginata',
-    // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から debuff(こうげきダウン)に変更。
-    // 渾身の一閃を受けた衝撃で腕が痺れる、という演出に合わせた
-    ultimateEffect: 'debuff', debuffAtkMult: 0.78, debuffTurns: 2,
-    ultimateDesc: '大薙刀を 大きく振りかぶり、渾身の一閃。衝撃で 腕が痺れ こうげきりょくが さがる',
+    // 2026/09/11 修正: 「debuff」で他4体と被っていたため、長物を振るう隊長らしい「doubleStrike」(二段追撃)に変更。
+    ultimateEffect: 'doubleStrike',
+    ultimateDesc: '大薙刀を 二度、なぎ払う。かわしきれず たたみかけるように 追撃を うける',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
   { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 230, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'apex', moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
@@ -213,15 +215,17 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   //  13000→7150に連動して下がったが、この序列関係は維持されるよう調整済み)
   { name: 'マロンライダー', color: 0xcf8a2a, build: buildChestnutRiderBoss, baseHp: 540, captureBaseHp: 320, atk: 40, catchMod: 0.4, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'いがいがスパーク', ultimateMotion: 'breath',
-    ultimateEffect: 'debuff', debuffAtkMult: 0.75, debuffTurns: 2,
-    ultimateDesc: '大きく身をかがめて力を溜め、頭をもたげて 閃光の吐息を 一直線に放つ。まばゆさに ひるみ、こうげきりょくが さがる',
+    // 2026/09/11 修正: 「debuff」で他4体と被っていたため、真の最終ボス格らしい強めのCC「sleep」に変更。
+    ultimateEffect: 'sleep', sleepChance: 0.5,
+    ultimateDesc: '大きく身をかがめて力を溜め、頭をもたげて まばゆい閃光の吐息を 一直線に放つ。まばゆさに 目がくらみ、ねむけに おそわれることがある',
     evolvedName: '黄金マロンライダー',     evolvedBuild: buildChestnutRiderBossEvolved },
   // 2026/08/17 追加: ステージ13。スイートポテトの過去に巣食う「記憶の影」。
   // 新規モデルを急造せず、既存の重厚な羊羹将軍モデルを黒蜜の番人として再解釈する。
   { name: '黒蜜の記憶喰らい', color: 0x29152b, build: buildYokanGeneral, baseHp: 420, captureBaseHp: 250, atk: 37, catchMod: 0.4, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'くろみつ・リコール', ultimateMotion: 'sword',
-    ultimateEffect: 'debuff', debuffAtkMult: 0.65, debuffTurns: 2,
-    ultimateDesc: '甘い記憶を黒く染め、てき全員の こうげきりょくを さげる',
+    // 2026/09/11 修正: 「debuff」で他4体と被っていたため、「記憶を喰らう」名にぴったりの「lifesteal」に変更。
+    ultimateEffect: 'lifesteal', lifestealPct: 0.55,
+    ultimateDesc: '甘い記憶を黒く染め、てき全員から すこしずつ 力を吸いとって 自らの糧にする',
     evolvedName: '終幕の記憶喰らい', evolvedBuild: buildYokanGeneralEvolved },
 ];
 

@@ -708,6 +708,314 @@ test('spawnBoss: currentStageNoが1/2/3の時にそれぞれ専用倍率を使�
 });
 
 // ---------------------------------------------------------
+// 16. 2026/09/11 バグ修正の確認テスト
+// ---------------------------------------------------------
+console.log('\n--- 16. 2026-09-11 Bug Fix Tests ---');
+
+test('executeAllOutAttack: ロック対象が倒れた後もfocusTargetで新しい1体に集中攻撃が続く(バラバラに攻撃しない)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const fnMatch = src.match(/async function executeAllOutAttack[\s\S]*?\n}\n/);
+  assert.ok(fnMatch, 'executeAllOutAttack関数が見つかること');
+  const body = fnMatch[0];
+  assert.ok(body.includes('focusTarget'), 'focusTarget変数でロック中の集中攻撃対象を追跡していること');
+  assert.ok(/if \(!focusTarget \|\| focusTarget\.hp <= 0\) focusTarget = aliveEnemies\[0\]/.test(body),
+    '対象が倒れたら次の1体だけを選び直し、以後はそれに集中する形になっていること');
+});
+
+test('executeSupportSkill/executeAttackSkill: 通常わざではtriggerSkillCutIn(必殺技専用演出)を呼んでいない', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const supportStart = src.indexOf('async function executeSupportSkill');
+  const attackStart  = src.indexOf('async function executeSkillAttack');
+  const ultimateStart = src.indexOf('async function executeBossUltimateSkill');
+  assert.ok(supportStart !== -1 && attackStart !== -1 && ultimateStart !== -1, '3関数がいずれも見つかること');
+  const supportBody = src.slice(supportStart, attackStart);
+  const attackBody  = src.slice(attackStart, ultimateStart);
+  assert.ok(!supportBody.includes('window.triggerSkillCutIn('), 'executeSupportSkillはtriggerSkillCutInを呼ばないこと(バナーのみ)');
+  assert.ok(!attackBody.includes('window.triggerSkillCutIn('), 'executeSkillAttackはtriggerSkillCutInを呼ばないこと(バナーのみ)');
+  assert.ok(src.includes('showSkillBanner(skill.name, effectElement)'), 'executeSupportSkillは技名バナーは引き続き表示すること');
+});
+
+test('executeBossUltimateSkill(仲間の必殺技)は引き続きtriggerSkillCutInをbig=trueで呼んでいる', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const fnMatch = src.match(/async function executeBossUltimateSkill[\s\S]*?\n}\n/);
+  assert.ok(fnMatch, 'executeBossUltimateSkill関数が見つかること');
+  assert.ok(/triggerSkillCutIn\(fighter, moveName, ultElement, true\)/.test(fnMatch[0]),
+    '仲間の必殺技はbig=trueでカットインを呼んでいること');
+});
+
+test('unlockNextStageAndSave: どうぐや解放通知がnextStage.no===3(ステージ2クリア時)で発火する', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const fnMatch = src.match(/function unlockNextStageAndSave[\s\S]*?\n}\n/);
+  assert.ok(fnMatch, 'unlockNextStageAndSave関数が見つかること');
+  assert.ok(fnMatch[0].includes("nextStage.no === 3 && typeof window.isItemShopUnlocked"),
+    'どうぐや解放通知がnextStage.no===3で判定されていること(===2は誤り)');
+});
+
+test('calcRecruitStats: isBoss=trueを渡すとボーナス倍率でステータスが上がる', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.ts'), 'utf8');
+  const fnMatch = src.match(/function calcRecruitStats\([\s\S]*?\n}\n/);
+  assert.ok(fnMatch, 'calcRecruitStats関数が見つかること');
+  assert.ok(fnMatch[0].includes('isBoss'), 'isBoss引数を受け取ること');
+  const m = fnMatch[0].match(/const bossMult = isBoss \? ([\d.]+) : 1;/);
+  assert.ok(m, 'ボス用の倍率定数が定義されていること');
+  assert.ok(parseFloat(m[1]) > 1, 'ボス倍率が1より大きい(雑魚より強くなる)こと');
+});
+
+test('executeCapture: ボス捕獲時にcalcRecruitStatsへisBossを渡している', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  assert.ok(src.includes('window.calcRecruitStats(captureBaseHp, !!e.isBoss)'),
+    'calcRecruitStats呼び出しでe.isBossを渡していること');
+});
+
+// ---------------------------------------------------------
+// 17. 必殺技の個性化 続き (2026/09/11): debuff重複5体の差し替え確認
+// ---------------------------------------------------------
+console.log('\n--- 17. Boss Ultimate Individualization Tests (Part 2) ---');
+
+test('必殺技のdebuff重複が解消され、12種類中10種類が実際に使われている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
+  const effects = [...src.matchAll(/ultimateEffect: '([a-zA-Z]+)'/g)].map(m => m[1]);
+  const counts = {};
+  effects.forEach(e => { counts[e] = (counts[e] || 0) + 1; });
+  assert.ok((counts['debuff'] || 0) <= 1, `debuffの重複が無いこと(実際: ${counts['debuff'] || 0}体)`);
+  const distinctUsed = new Set(effects);
+  assert.ok(distinctUsed.size >= 10, `10種類以上の効果が使われていること(実際: ${distinctUsed.size}種類)`);
+});
+
+test('もりのぬし: ultimateEffect=bindに変更されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
+  const entryMatch = src.match(/\{ name: 'もりのぬし'[\s\S]*?evolvedBuild: buildMushroomBossEvolved \}/);
+  assert.ok(entryMatch, 'もりのぬしのエントリが見つかること');
+  assert.ok(entryMatch[0].includes("ultimateEffect: 'bind'"), 'ultimateEffectがbindに変更されていること');
+});
+
+test('カニ衛兵隊長・壱: ultimateEffect=guardUpに変更されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
+  const entryMatch = src.match(/\{ name: 'カニ衛兵隊長・壱'[\s\S]*?evolvedBuild: buildCrabGuardOneEvolved \}/);
+  assert.ok(entryMatch, 'カニ衛兵隊長・壱のエントリが見つかること');
+  assert.ok(entryMatch[0].includes("ultimateEffect: 'guardUp'"), 'ultimateEffectがguardUpに変更されていること');
+});
+
+test('カニ衛兵隊長・参: ultimateEffect=doubleStrikeに変更されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
+  const entryMatch = src.match(/\{ name: 'カニ衛兵隊長・参'[\s\S]*?evolvedBuild: buildCrabGuardThreeEvolved \}/);
+  assert.ok(entryMatch, 'カニ衛兵隊長・参のエントリが見つかること');
+  assert.ok(entryMatch[0].includes("ultimateEffect: 'doubleStrike'"), 'ultimateEffectがdoubleStrikeに変更されていること');
+});
+
+test('マロンライダー: ultimateEffect=sleepに変更されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
+  const entryMatch = src.match(/\{ name: 'マロンライダー'[\s\S]*?evolvedBuild: buildChestnutRiderBossEvolved \}/);
+  assert.ok(entryMatch, 'マロンライダーのエントリが見つかること');
+  assert.ok(entryMatch[0].includes("ultimateEffect: 'sleep'"), 'ultimateEffectがsleepに変更されていること');
+});
+
+test('黒蜜の記憶喰らい: ultimateEffect=lifestealに変更されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
+  const entryMatch = src.match(/\{ name: '黒蜜の記憶喰らい'[\s\S]*?evolvedBuild: buildYokanGeneralEvolved \}/);
+  assert.ok(entryMatch, '黒蜜の記憶喰らいのエントリが見つかること');
+  assert.ok(entryMatch[0].includes("ultimateEffect: 'lifesteal'"), 'ultimateEffectがlifestealに変更されていること');
+});
+
+test('lifestealのログ文言がボス固有の「とげ」表現ではなく汎用化されている', () => {
+  const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-ui.ts'), 'utf8');
+  const cmdSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  assert.ok(!uiSrc.includes('とげから 体液を吸いとり'), 'battle-ui.tsのlifestealログが汎用化されていること');
+  assert.ok(!cmdSrc.includes('体液を吸いとり'), 'battle-commands.tsのlifestealログが汎用化されていること');
+});
+
+test('仲間側のdispelが敵側と同じくatk/def/spd/critの4種を打ち消す', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const dispelIdx = src.indexOf("typeRef.ultimateEffect === 'dispel'");
+  assert.ok(dispelIdx !== -1, '仲間側dispel分岐が見つかること');
+  const body = src.slice(dispelIdx, dispelIdx + 500);
+  assert.ok(body.includes('spdBuffTurns') && body.includes('critBuffTurns'), 'spd/critバフも打ち消し対象に含まれていること');
+});
+
+// ---------------------------------------------------------
+// 18. 戦闘シーン・村シーンへの影(shadowMap)追加確認 (2026/09/11)
+// ---------------------------------------------------------
+console.log('\n--- 18. Battle/Village Shadow Setup Tests ---');
+
+test('battle-scene.ts: battleRendererでshadowMapが有効化され、battleSun/battleFloorも影対応している', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-scene.ts'), 'utf8');
+  assert.ok(src.includes('battleRenderer.shadowMap.enabled = true'), 'battleRenderer.shadowMap.enabled=trueが設定されていること');
+  assert.ok(src.includes('battleSun.castShadow = true'), 'battleSun.castShadow=trueが設定されていること');
+  assert.ok(src.includes('battleFloor.receiveShadow = true'), 'battleFloor.receiveShadow=trueが設定されていること');
+});
+
+test('island-scene.ts: islandRendererでshadowMapが有効化され、islandSun/islandGrass/sandも影対応している', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-scene.ts'), 'utf8');
+  assert.ok(src.includes('islandRenderer.shadowMap.enabled = true'), 'islandRenderer.shadowMap.enabled=trueが設定されていること');
+  assert.ok(src.includes('islandSun.castShadow = true'), 'islandSun.castShadow=trueが設定されていること');
+  assert.ok(src.includes('islandGrass.receiveShadow = true'), 'islandGrass.receiveShadow=trueが設定されていること');
+  assert.ok(src.includes('sand.receiveShadow = true'), 'sand.receiveShadow=trueが設定されていること');
+});
+
+test('battle-scene.ts: battleComposerでブルーム(UnrealBloomPass)が追加され、main.tsのレンダーループがcomposer経由になっている', () => {
+  const battleSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-scene.ts'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.ts'), 'utf8');
+  assert.ok(battleSrc.includes('new THREE.UnrealBloomPass'), 'battle-scene.tsにUnrealBloomPassが追加されていること');
+  assert.ok(battleSrc.includes('window.battleComposer = battleComposer'), 'battleComposerがwindowに公開されていること');
+  assert.ok(mainSrc.includes('battleComposer.render()'), 'main.tsのレンダーループがbattleComposer経由になっていること');
+});
+
+test('island-scene.ts: islandComposerでブルームが追加され、main.tsのレンダーループがcomposer経由になっている', () => {
+  const islandSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-scene.ts'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.ts'), 'utf8');
+  assert.ok(islandSrc.includes('new THREE.UnrealBloomPass'), 'island-scene.tsにUnrealBloomPassが追加されていること');
+  assert.ok(islandSrc.includes('window.islandComposer = islandComposer'), 'islandComposerがwindowに公開されていること');
+  const renderCalls = [...mainSrc.matchAll(/window\.islandComposer\?\.render\(\)/g)];
+  assert.strictEqual(renderCalls.length, 2, 'タイトル画面用・通常の島マップ用の両方の描画箇所がcomposer経由になっていること');
+});
+
+// ---------------------------------------------------------
+// 19. 必殺技武器演出のアニメーション原則強化 (2026/09/11)
+// ---------------------------------------------------------
+console.log('\n--- 19. Ultimate Weapon FX Animation Polish Tests ---');
+
+test('battle-effects.ts: イージング関数(easeInCubic/easeOutCubic/easeOutBack)が定義されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-effects.ts'), 'utf8');
+  assert.ok(src.includes('function easeInCubic'), 'easeInCubicが定義されていること');
+  assert.ok(src.includes('function easeOutCubic'), 'easeOutCubicが定義されていること');
+  assert.ok(src.includes('function easeOutBack'), 'easeOutBackが定義されていること(予備動作のポップ用)');
+});
+
+test('spawnUltimateWeaponFX: 全スタイル(slash/thrust/smash/clamp)がリニア補間ではなくイージングを使っている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-effects.ts'), 'utf8');
+  const fnStart = src.indexOf('function spawnUltimateWeaponFX');
+  const fnEnd = src.indexOf('\n}\n', fnStart);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok((body.match(/easeInCubic\(/g) || []).length >= 4, '振りかぶり(4スタイル分)にeaseInCubicが使われていること');
+  assert.ok((body.match(/easeOutCubic\(/g) || []).length >= 3, '振り抜き後の減速にeaseOutCubicが使われていること');
+  assert.ok(body.includes('easeOutBack('), '武器召喚のポップにeaseOutBackが使われていること');
+  assert.ok(body.includes('impactPulse'), '着弾時の衝撃パルス(簡易スクワッシュ)が追加されていること');
+});
+
+test('smashスタイルの振り下ろしが「加速するカーブ」に修正されている(以前は逆向きのMath.pow(tp,0.5)だった)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-effects.ts'), 'utf8');
+  assert.ok(!src.includes('Math.pow(tp, 0.5)') && !src.includes('Math.pow(rawTp, 0.5)'),
+    '減速カーブ(0.5乗)がもう使われていないこと');
+  assert.ok(src.includes('Math.pow(rawTp, 2.2)'), '加速カーブ(2.2乗)に変更されていること');
+});
+
+test('triggerHitReaction: ヒットストップ(setBattleSlowMotion)が全ての被弾に共通で追加されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-effects.ts'), 'utf8');
+  const fnStart = src.indexOf('function triggerHitReaction');
+  const fnEnd = src.indexOf('\n}\n', fnStart);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(body.includes('setBattleSlowMotion(0.04, big ? 90 : 55)'), 'big/通常でヒットストップの長さが変わること');
+});
+
+// ---------------------------------------------------------
+// 20. SFXピッチのゆらぎ追加確認 (2026/09/11)
+// ---------------------------------------------------------
+console.log('\n--- 20. SFX Pitch Jitter Tests ---');
+
+test('audio.ts: jitterFreqヘルパーが定義され、高頻度SFX(hit/hitBig/coin等)に使われている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'audio.ts'), 'utf8');
+  assert.ok(src.includes('function jitterFreq'), 'jitterFreqヘルパーが定義されていること');
+  assert.ok(/hit\(\)\s*{\s*beep\(jitterFreq\(150\)/.test(src), 'hit()にピッチのゆらぎが使われていること');
+  assert.ok(/hitBig\(\)\s*{\s*sweep\(jitterFreq/.test(src), 'hitBig()にピッチのゆらぎが使われていること');
+});
+
+// ---------------------------------------------------------
+// 21. 「魔法のフォーク」とどめミニゲーム (2026/09/11 追加)
+// ---------------------------------------------------------
+console.log('\n--- 21. Magic Fork Finisher Minigame Tests ---');
+
+test('story.ts: stage5BossVictoryに魔法のフォークの入手セリフが追加されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'story.ts'), 'utf8');
+  const start = src.indexOf('stage5BossVictory:');
+  const end = src.indexOf('],', start);
+  const body = src.slice(start, end);
+  assert.ok(body.includes('ふしぎな フォーク'), 'フォークについてのセリフが追加されていること');
+});
+
+test('battle-commands.ts: ステージ5クリア時にstoryFlags.hasMagicForkが立つ', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const idx = src.indexOf("currentStageNo === 5 && typeof window.gainExp");
+  assert.ok(idx !== -1, 'ステージ5専用処理が見つかること');
+  const body = src.slice(idx, idx + 700);
+  assert.ok(body.includes('window.storyFlags.hasMagicFork = true'), 'hasMagicForkフラグが立てられていること');
+});
+
+test('battle-commands.ts: btn-magic-forkコマンドが1バトルにつきforkUsesRemainingを消費して実行される', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const idx = src.indexOf('btnMagicFork.addEventListener');
+  assert.ok(idx !== -1, 'btnMagicForkのクリックハンドラが見つかること');
+  const body = src.slice(idx, idx + 500);
+  assert.ok(body.includes('battleState.forkUsesRemaining = usesLeft - 1'), '残り回数を消費していること');
+  assert.ok(body.includes('executeMagicForkAttack(fighter)'), 'executeMagicForkAttackを呼んでいること');
+});
+
+test('executeMagicForkAttack: 通常こうげきより高い基礎倍率(FORK_BASE_MULT)で、とどめミニゲームの結果を反映する', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const idx = src.indexOf('async function executeMagicForkAttack');
+  assert.ok(idx !== -1, 'executeMagicForkAttack関数が見つかること');
+  const body = src.slice(idx, idx + 2500);
+  assert.ok(/FORK_BASE_MULT\s*=\s*1\.6/.test(body), '基礎倍率が通常こうげき(1.0相当)より高いこと');
+  assert.ok(body.includes('window.showFinisherDrawMinigame'), 'とどめミニゲームを呼んでいること');
+  assert.ok(body.includes('tierMult'), 'ミニゲームの結果倍率をダメージに反映していること');
+});
+
+test('battle-ui.ts: setActionButtonsでフォークボタンの表示/残り回数/グレーアウトが管理されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-ui.ts'), 'utf8');
+  const idx = src.indexOf('function setActionButtons');
+  const body = src.slice(idx, idx + 1500);
+  assert.ok(body.includes('window.storyFlags.hasMagicFork'), 'hasMagicForkで表示を切り替えていること');
+  assert.ok(body.includes('battleState.forkUsesRemaining'), '残り回数を見ていること');
+  assert.ok(body.includes('usesLeft <= 0'), '残り回数が尽きたらグレーアウトすること');
+});
+
+test('battle-ui.ts: バトル開始時にforkUsesRemainingが2回にリセットされる', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-ui.ts'), 'utf8');
+  assert.ok(src.includes('forkUsesRemaining: 2'), 'バトル開始時に2回にリセットされていること');
+});
+
+test('battle-ui.ts: showFinisherDrawMinigameが「内容」ではなく描いた線の総距離だけで判定する単純な方式になっている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-ui.ts'), 'utf8');
+  assert.ok(src.includes('function showFinisherDrawMinigame'), 'showFinisherDrawMinigame関数が定義されていること');
+  assert.ok(src.includes('FINISHER_DRAW_TIERS'), '判定ティアが定義されていること');
+  assert.ok(src.includes('drawnLength += Math.hypot'), '描いた線の総距離を積算していること(形状認識ではない)');
+  assert.ok(src.includes("window.showFinisherDrawMinigame = showFinisherDrawMinigame"), 'windowに公開されていること');
+});
+
+test('index.html: フォークコマンドボタン・とどめミニゲーム用のオーバーレイ要素が追加されている', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(src.includes('id="btn-magic-fork"'), 'フォークコマンドボタンが存在すること');
+  assert.ok(src.includes('id="finisher-draw-overlay"'), 'オーバーレイ要素が存在すること');
+  assert.ok(src.includes('id="finisher-draw-canvas"'), '描画用canvasが存在すること');
+});
+
+// ---------------------------------------------------------
+// 22. デッドコード監査 (2026/09/11)
+// ---------------------------------------------------------
+console.log('\n--- 22. Dead Code Audit Tests ---');
+
+test('main.ts/maze-generate.ts: 2026/09/01のConfirmDialog共通化で不要になったhide*Confirm系の死んだ関数が削除されている', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.ts'), 'utf8');
+  const mazeSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
+  assert.ok(!mainSrc.includes('function hideGateConfirm'), 'hideGateConfirmが削除されていること');
+  assert.ok(!mainSrc.includes('function hideChestConfirm'), 'hideChestConfirmが削除されていること');
+  assert.ok(!mainSrc.includes('function hideHealSpotConfirm'), 'hideHealSpotConfirmが削除されていること');
+  assert.ok(!mazeSrc.includes('function hideCorridorGateConfirm'), 'hideCorridorGateConfirmが削除されていること');
+});
+
+test('island-stage.ts: 乗船モーション中もカメラが専用アングル(BOARD_CAM_END)へパンするようになっている(以前は完全に静止していた)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  const fnStart = src.indexOf('function playDepartureCutscene');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(body.includes('BOARD_CAM_START'), '乗船開始時のカメラ位置を保持していること');
+  assert.ok(body.includes('BOARD_CAM_END'), '乗船専用の着地アングルが定義されていること');
+  assert.ok(/islandCamera\.position\.lerpVectors\(BOARD_CAM_START, BOARD_CAM_END, eased\)/.test(body),
+    'boardFrame内でカメラがBOARD_CAM_ENDへパンしていること');
+  assert.ok(body.includes('CAM_START.copy(islandCamera.position)'),
+    '乗船完了後、沖パン用のCAM_STARTを実際のカメラ位置に合わせていること');
+});
+
+// ---------------------------------------------------------
 // テスト結果集計
 // ---------------------------------------------------------
 console.log('\n=====================================');

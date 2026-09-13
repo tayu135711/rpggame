@@ -68,6 +68,7 @@
     "js/models-stage9.ts",
     "js/models-stage11.ts",
     "js/models-stage12.ts",
+    "js/models-stage14-16.ts",
     "js/models-enemy-types.ts",
     "js/main.ts",
     "js/maze-stage9.ts",

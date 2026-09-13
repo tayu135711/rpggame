@@ -1,0 +1,504 @@
+/* =========================================================
+   models-stage14-16.ts — ステージ14(雪)+ステージ15(砂漠)+ステージ16(龍)専用モンスター
+   2026/09/13 新規追加。
+
+   ★このファイルの現在地(引き継ぎメモ)★
+   ・今回のセッションでは「3Dモデルのこだわり」を優先し、各ステージの
+     雑魚1体+ボス1体(計6体)のみを実装した。まだ ENEMY_TYPES への登録は
+     行っていない(baseHp/atk/catchMod/element/ultimateEffect等のバランス調整は
+     今後のセッションで詰める想定のため、あえて未確定のまま残している)。
+   ・残りの雑魚(ソフトクリーム・スライム/するめん/杏仁どうふスプライト)は
+     このファイルにまだ存在しない。次セッションで追加する。
+   ・tsconfig.json の include と src/main.ts の legacyScripts 配列には
+     このファイルを追加済み(models-stage12.tsの直後、models-enemy-types.tsの直前)。
+   ・opts.ally の使い分け(野生時は目が赤い/怖い、なかまになったら落ち着いた色)は
+     既存の羊羹将軍(buildYokanGeneral)などのボス級モンスターの慣習に合わせている。
+   ・Evolved版(buildXxxEvolved)は今回は未実装。ENEMY_TYPES登録時に既存の
+     「addAuraRingを足すだけ」パターンで追加する想定。
+========================================================= */
+
+
+/* ---------------------------------------------------------
+   ステージ14専用モンスター (ゆきのしま/かき氷・アイスクリーム系)
+   2026/09/13 追加。曲(雪ステージ.mp3, 143BPMと速いが音色は暗くくぐもった質感)の
+   分析結果から「静かで綺麗な雪山」ではなく「速い・不穏・見通しが悪い」方向で
+   世界観を作る方針(本人と合意済み)。
+--------------------------------------------------------- */
+
+/**
+ * こおりいちごの精 (水属性想定)
+ * かき氷のいちごシロップが人格化したような、半透明の赤いゼリー状の精霊。
+ * 豆知識: かき氷のシロップは色・名前が違っても中身の香料はほぼ同じ(レモン風味+着色料の違いだけ)。
+ */
+function buildIceStrawberrySpirit(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  // 半透明の氷いちごゼリー本体(氷らしい透明感を出すためtransparent+opacity)
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xe8455f, flatShading: true, roughness: 0.25,
+    transparent: true, opacity: 0.78,
+  });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.44, 1), bodyMat);
+  body.scale.set(1, 1.15, 1);
+  body.position.y = 0.48;
+  body.castShadow = true;
+  g.add(body);
+
+  // 氷の欠片(本体から角度をつけて突き出す、氷感の演出)
+  const iceMat = new THREE.MeshStandardMaterial({
+    color: 0xcfefff, flatShading: true, roughness: 0.15, metalness: 0.05,
+    transparent: true, opacity: 0.85,
+  });
+  const shardAngles = [
+    [0.32, 0.7, 0.1, 0.5], [-0.34, 0.55, -0.15, -0.6], [0.05, 0.85, -0.3, 0.9],
+  ];
+  shardAngles.forEach(([dx, dy, dz, rot]) => {
+    const shard = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.26, 5), iceMat);
+    shard.position.set(dx!, dy!, dz!);
+    shard.rotation.z = rot!;
+    shard.castShadow = true;
+    g.add(shard);
+  });
+
+  // てっぺんの本物のいちご(かき氷のトッピングらしさ)
+  const berryMat = new THREE.MeshStandardMaterial({ color: 0xd6304a, flatShading: true, roughness: 0.5 });
+  const berry = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.2, 8), berryMat);
+  berry.position.y = 0.98;
+  berry.rotation.x = Math.PI;
+  berry.castShadow = true;
+  g.add(berry);
+  const calyxMat = new THREE.MeshStandardMaterial({ color: 0x3a7a34, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.09, 4), calyxMat);
+    const angle = (i / 5) * Math.PI * 2;
+    leaf.position.set(Math.cos(angle) * 0.06, 1.06, Math.sin(angle) * 0.06);
+    leaf.rotation.x = Math.PI * 0.15;
+    g.add(leaf);
+  }
+
+  // 目(opts.ally: 野生時は少し冷たい印象の水色、なかま後は柔らかい色)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0x1a3a5a });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(ex, 0.5, 0.4);
+    g.add(eye);
+  });
+
+  // シロップのしずく(下にぽたりと垂れる演出)
+  const dripMat = new THREE.MeshStandardMaterial({
+    color: 0xd6304a, flatShading: true, transparent: true, opacity: 0.7,
+  });
+  const drip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 6), dripMat);
+  drip.position.set(0.1, 0.02, 0.32);
+  drip.rotation.x = Math.PI;
+  g.add(drip);
+
+  return g;
+}
+
+/**
+ * キーンとひめ (ステージ14ボス/水属性想定)
+ * かき氷の山がそのままドレスになった姫。「アイスクリーム頭痛」がモチーフ。
+ * 豆知識: 通称アイスクリーム頭痛は、冷たい物で喉の奥が急冷され、それを察知した
+ * 神経が脳への血流を勘違いして頭痛信号を出す現象(実際に脳が凍るわけではない)。
+ */
+function buildIceHeadachePrincess(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  // かき氷の山ドレス(白→薄水色→ピンクの3段、既存のカップケーキのフロスティング
+  // 積み上げパターンをドレスのシルエットに応用)
+  const moundColors = [0xffffff, 0xd8f0ff, 0xffd8e8];
+  let y = 0.05;
+  const moundRadii = [0.62, 0.46, 0.3];
+  moundRadii.forEach((r, i) => {
+    const moundMat = new THREE.MeshStandardMaterial({
+      color: moundColors[i], flatShading: true, roughness: 0.55,
+    });
+    const mound = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.3, 10), moundMat);
+    mound.position.y = y + (r * 1.3) / 2;
+    mound.castShadow = true;
+    g.add(mound);
+    if (i === 0) g.add(addOutline(mound, 0xb8d8e8, 1.05)); // 白すぎて溶け込むので縁取り
+    y += r * 1.05;
+  });
+
+  // いちごシロップのしずく(ドレスの表面を薄く覆う半透明の層)
+  const syrupMat = new THREE.MeshStandardMaterial({
+    color: 0xd6304a, flatShading: true, transparent: true, opacity: 0.35, roughness: 0.4,
+  });
+  const syrup = new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.5, 10), syrupMat);
+  syrup.position.y = 0.32;
+  g.add(syrup);
+
+  // 上半身
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe8d8, flatShading: true, roughness: 0.7 });
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), skinMat);
+  torso.position.y = y + 0.15;
+  torso.castShadow = true;
+  g.add(torso);
+  const headY = y + 0.5;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skinMat);
+  head.position.y = headY;
+  head.castShadow = true;
+  g.add(head);
+
+  // ほっぺ(冷たさで少し赤らんでいる)
+  const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff9ab0, flatShading: true });
+  [-0.13, 0.13].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), cheekMat);
+    cheek.position.set(ex, headY - 0.03, 0.18);
+    g.add(cheek);
+  });
+
+  // 目(opts.ally: 野生時は鋭い氷色、なかま後は落ち着いた色)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a2a2a : 0x2a8ac0 });
+  [-0.09, 0.09].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+    eye.position.set(ex, headY, 0.2);
+    g.add(eye);
+  });
+
+  // 氷の王冠(小さな氷柱を環状に並べる)
+  const crownMat = new THREE.MeshStandardMaterial({
+    color: 0xaee0ff, flatShading: true, roughness: 0.2, metalness: 0.1,
+  });
+  for (let i = 0; i < 7; i++) {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 5), crownMat);
+    const angle = (i / 7) * Math.PI * 2;
+    spike.position.set(Math.cos(angle) * 0.18, headY + 0.24, Math.sin(angle) * 0.18);
+    spike.castShadow = true;
+    g.add(spike);
+  }
+
+  // マント代わりの氷柱(肩から垂れ下がる、崩れる演出の土台として後で使える)
+  [-0.3, 0.3].forEach(ex => {
+    const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.4, 6), crownMat);
+    icicle.position.set(ex, y - 0.05, -0.15);
+    icicle.rotation.x = Math.PI;
+    icicle.castShadow = true;
+    g.add(icicle);
+  });
+
+  return g;
+}
+
+
+/* ---------------------------------------------------------
+   ステージ15専用モンスター (さばくのしま/乾物系)
+   2026/09/13 追加。曲(砂漠.wav)の音色の明るさ・ノイズ感が全曲中最大という
+   分析結果から、ギラつく日差し・砂嵐のジリジリした緊張感を意識した配色にした。
+--------------------------------------------------------- */
+
+/**
+ * 干し柿ゴーレム (属性未定/暫定nature)
+ * 表面に白い粉(柿霜)を吹いた干し柿がゴツゴツ固まった岩石タイプ。
+ * buildRockClusterPropの「ごろっとした塊」の質感を、生き物として組み直した。
+ * 豆知識: 表面の白い粉は「柿霜」と呼ばれる糖分の結晶で、カビではなく甘さの証。
+ */
+function buildDriedPersimmonGolem(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  // 干し柿本体(縦長の卵型、低ポリのIcosahedronで干し柿らしいゴツゴツ感を出す)
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb5651d, flatShading: true, roughness: 1 });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), bodyMat);
+  body.scale.set(0.95, 1.35, 0.95);
+  body.position.y = 0.58;
+  body.rotation.y = 0.4;
+  body.castShadow = true;
+  g.add(body);
+
+  // 柿霜(白い粉の結晶、daifukuおばけのきなこ粉パターンを流用)
+  const shisoMat = new THREE.MeshStandardMaterial({ color: 0xf0ead8, flatShading: true, roughness: 0.9 });
+  for (let i = 0; i < 14; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const h = 0.25 + Math.random() * 0.6;
+    const radius = 0.3 + Math.random() * 0.1;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.025 + Math.random() * 0.02, 5, 5), shisoMat);
+    dot.position.set(Math.cos(angle) * radius, h, Math.sin(angle) * radius * 0.8);
+    g.add(dot);
+  }
+
+  // へたの茎(ねじれた枝)
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 6), stemMat);
+  stem.position.y = 1.12;
+  stem.castShadow = true;
+  g.add(stem);
+
+  // へたの4枚葉(柿のヘタらしい十字配置)
+  const calyxMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  for (let i = 0; i < 4; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.05, 4), calyxMat);
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    leaf.position.set(Math.cos(angle) * 0.14, 0.98, Math.sin(angle) * 0.14);
+    leaf.rotation.x = Math.PI / 2;
+    leaf.rotation.z = angle;
+    g.add(leaf);
+  }
+
+  // 吊るし紐(干し柿らしく茎の上に輪を作る)
+  const stringMat = new THREE.MeshStandardMaterial({ color: 0xe8d8b0, roughness: 0.9 });
+  const stringLoop = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.014, 6, 10), stringMat);
+  stringLoop.position.y = 1.28;
+  stringLoop.rotation.x = Math.PI / 2;
+  g.add(stringLoop);
+
+  // 目・口(素朴な表情)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0x1a0a05 });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.position.set(ex, 0.62, 0.38);
+    g.add(eye);
+  });
+
+  return g;
+}
+
+/**
+ * こうやどうふ将軍 (属性未定/暫定nature、ボス/miniboss想定)
+ * 高野豆腐(凍み豆腐)をミイラのように包帯で巻いた武将。水を吸うと膨らむ特徴を
+ * 腰の水筒(ひょうたん)で示唆している。既存の羊羹将軍と同系統の「箱型ボディ+兜」
+ * 構成に合わせて作成。
+ * 豆知識: 高野豆腐は豆腐を凍結・乾燥させたもので、水で戻すと元の何倍にも膨らむ。
+ */
+function buildKoyaTofuGeneral(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  // 高野豆腐の本体(淡い黄褐色の箱型、表面はスポンジ状の小さな穴が特徴)
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe0c898, flatShading: true, roughness: 0.95 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 0.7), bodyMat);
+  body.position.y = 0.65;
+  body.castShadow = true;
+  g.add(body);
+
+  // スポンジ状の気泡(高野豆腐特有の小さな穴を暗い点で表現)
+  const poreMat = new THREE.MeshBasicMaterial({ color: 0x8a6a3a });
+  for (let i = 0; i < 16; i++) {
+    const pore = new THREE.Mesh(new THREE.SphereGeometry(0.02, 5, 5), poreMat);
+    pore.position.set(
+      (Math.random() - 0.5) * 0.9,
+      0.15 + Math.random() * 1.0,
+      0.36
+    );
+    g.add(pore);
+  }
+
+  // 包帯(ミイラ風、体に斜めに巻きつく帯)
+  const bandageMat = new THREE.MeshStandardMaterial({ color: 0xf0e8d8, flatShading: true, roughness: 0.85 });
+  const bandageAngles = [-0.5, 0, 0.5];
+  bandageAngles.forEach(rot => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.75), bandageMat);
+    band.position.y = 0.65 + rot * 0.3;
+    band.rotation.z = rot * 0.35;
+    band.castShadow = true;
+    g.add(band);
+  });
+
+  // 兜(羊羹将軍と同系統、色を乾いた素材感に変更)
+  const kabutoMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, flatShading: true, roughness: 0.7 });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), kabutoMat);
+  dome.position.y = 1.28;
+  dome.castShadow = true;
+  g.add(dome);
+
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xc8a838, metalness: 0.3, roughness: 0.5, flatShading: true });
+  const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 6, 12, Math.PI), goldMat);
+  crescent.position.set(0, 1.55, 0.05);
+  crescent.rotation.x = Math.PI / 2;
+  g.add(crescent);
+
+  // 目(opts.ally: 野生時は乾いた赤、なかま後は落ち着いた色)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a2a10 : 0xc03020 });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
+    eye.position.set(ex, 0.98, 0.37);
+    g.add(eye);
+  });
+
+  // 腰の水筒(ひょうたん型、「水を吸うと膨らむ」特徴の伏線プロップ)
+  const gourdMat = new THREE.MeshStandardMaterial({ color: 0x3a7ab0, flatShading: true, roughness: 0.4 });
+  const gourdLower = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), gourdMat);
+  gourdLower.position.set(0.4, 0.35, 0.25);
+  g.add(gourdLower);
+  const gourdUpper = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), gourdMat);
+  gourdUpper.position.set(0.4, 0.5, 0.25);
+  g.add(gourdUpper);
+
+  // 背中の軍旗(乾いた色調)
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 1.0, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5a4028 })
+  );
+  pole.position.set(0, 1.3, -0.4);
+  g.add(pole);
+  const flag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.4, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xb5651d, flatShading: true })
+  );
+  flag.position.set(0.16, 1.55, -0.4);
+  g.add(flag);
+
+  return g;
+}
+
+
+/* ---------------------------------------------------------
+   ステージ16専用モンスター (りゅうのしま/中華料理系)
+   2026/09/13 追加。曲(龍ステージ.mp3)はテンポが4曲中最も遅いが音圧(エネルギー量)は
+   最大という分析結果から、「速さより重さ・スケール」で押す方向性にした。
+--------------------------------------------------------- */
+
+/**
+ * 小籠包バクダン (火属性想定)
+ * 熱々のスープを皮の中に溜め込んだ小籠包。破裂すると熱湯攻撃を仕掛けてくる。
+ * 豆知識: 小籠包の皮の中身は常温でゼリー状に固まった「煮こごり」で、蒸すことで
+ * 再び熱いスープに戻る。
+ */
+function buildXiaolongbaoBomb(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  // ふっくらした皮の本体
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0e0c8, flatShading: true, roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 10), skinMat);
+  body.scale.set(1, 0.9, 1);
+  body.position.y = 0.44;
+  body.castShadow = true;
+  g.add(body);
+
+  // ひだ(小籠包特有の放射状のひだをてっぺんに並べる)
+  const pleatMat = new THREE.MeshStandardMaterial({ color: 0xe8d0a8, flatShading: true, roughness: 0.7 });
+  const pleatCount = 10;
+  for (let i = 0; i < pleatCount; i++) {
+    const pleat = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 4), pleatMat);
+    const angle = (i / pleatCount) * Math.PI * 2;
+    pleat.position.set(Math.cos(angle) * 0.1, 0.78, Math.sin(angle) * 0.1);
+    pleat.rotation.z = Math.cos(angle) * 0.35;
+    pleat.rotation.x = Math.sin(angle) * 0.35;
+    g.add(pleat);
+  }
+  // 中央のねじり結び目
+  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.1, 6), pleatMat);
+  knot.position.y = 0.88;
+  g.add(knot);
+
+  // 縫い目にうっすら光る熱の警告ライン(危険色)
+  const seamMat = new THREE.MeshBasicMaterial({ color: 0xff6a3a, transparent: true, opacity: 0.55 });
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.012, 6, 20), seamMat);
+  seam.position.y = 0.5;
+  seam.rotation.x = Math.PI / 2;
+  g.add(seam);
+
+  // 湯気(半透明の細い曲線シルエットを重ねて表現)
+  const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 });
+  [-0.1, 0.1].forEach((ex, idx) => {
+    const steam = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.015, 6, 10, Math.PI * 1.3), steamMat);
+    steam.position.set(ex, 1.0 + idx * 0.06, 0);
+    steam.rotation.z = idx === 0 ? 0.4 : -0.4;
+    g.add(steam);
+  });
+
+  // 目(opts.ally: 野生時は少し熱そうな赤み、なかま後は落ち着いた色)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2015 : 0x5a1005 });
+  [-0.14, 0.14].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.48, 0.4);
+    g.add(eye);
+  });
+
+  return g;
+}
+
+/**
+ * 龍鬚糖の化身 (ステージ16ボス/属性未定、captureRarityTier: 'miniboss'想定)
+ * 中華の伝統菓子「龍鬚糖(ドラゴンズビアードキャンディ)」がモチーフ。麦芽糖を
+ * 何千本もの極細の糸状に伸ばして作る飴で、その糸が龍のひげのように見えることから
+ * 名付けられた実在のお菓子。糸状の質感をそのまま「白い糸を無数に纏った龍」の
+ * ビジュアルに直結させた、このステージの目玉モンスター。
+ * 豆知識: 職人が飴を伸ばして畳んでを繰り返し、最終的に1万本以上の糸状にする
+ * 手作業のお菓子。糸の細さが職人の技術の証。
+ */
+function buildDragonBeardCandySpirit(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  // 胴体(龍らしい曲線シルエットをCatmullRomCurve3+TubeGeometryで作る。
+  // このプロジェクトで初めてTubeGeometryを使う箇所。既存の箱/球の組み合わせだけでは
+  // 「うねる龍」の曲線は表現しづらいための新規手法)
+  const bodyCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.3, 0.6),
+    new THREE.Vector3(0.25, 0.5, 0.25),
+    new THREE.Vector3(-0.2, 0.65, -0.1),
+    new THREE.Vector3(0.15, 0.8, -0.45),
+    new THREE.Vector3(-0.05, 1.0, -0.75),
+  ]);
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xfffaf0, flatShading: false, roughness: 0.35, metalness: 0.05,
+  });
+  const bodyTube = new THREE.Mesh(new THREE.TubeGeometry(bodyCurve, 32, 0.16, 8, false), bodyMat);
+  bodyTube.castShadow = true;
+  g.add(bodyTube);
+  g.add(addOutline(bodyTube, 0xd8c8a8, 1.06)); // 白いので視認性確保の縁取り
+
+  // 無数の糸(龍鬚糖らしい極細の飴の糸を、胴体に沿って放射状に何本も生やす)
+  const threadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, transparent: true, opacity: 0.85 });
+  const threadPoints = bodyCurve.getPoints(24);
+  threadPoints.forEach((pt: any, i: number) => {
+    if (i % 2 !== 0) return; // 密度を間引いて負荷を抑える
+    for (let j = 0; j < 3; j++) {
+      const angle = (j / 3) * Math.PI * 2 + i * 0.4;
+      const len = 0.1 + Math.random() * 0.12;
+      const thread = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.008, len, 4), threadMat);
+      thread.position.set(
+        pt.x + Math.cos(angle) * 0.17,
+        pt.y + Math.sin(angle) * 0.17 * 0.6,
+        pt.z
+      );
+      thread.rotation.z = angle + Math.PI / 2;
+      g.add(thread);
+    }
+  });
+
+  // 頭部(胴体の先端に配置)
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.35 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), headMat);
+  head.scale.set(1, 0.85, 1.3);
+  head.position.set(0, 0.3, 0.85);
+  head.castShadow = true;
+  g.add(head);
+  g.add(addOutline(head, 0xd8c8a8, 1.06));
+
+  // 角(細い円錐、飴細工らしいカーブ感を出すため2段に分けて傾ける)
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xe8c878, flatShading: true, roughness: 0.4 });
+  [-0.1, 0.1].forEach(ex => {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.22, 6), hornMat);
+    horn.position.set(ex, 0.52, 0.78);
+    horn.rotation.x = -0.4;
+    horn.rotation.z = ex > 0 ? 0.2 : -0.2;
+    g.add(horn);
+  });
+
+  // ひげ(頭部から伸びる長い飴の糸、龍鬚糖=「龍のひげ飴」という名前の由来を直接表現)
+  [-0.15, 0.15].forEach(ex => {
+    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.015, 0.5, 5), threadMat);
+    whisker.position.set(ex, 0.25, 1.05);
+    whisker.rotation.x = Math.PI / 2.3;
+    whisker.rotation.z = ex > 0 ? -0.3 : 0.3;
+    g.add(whisker);
+  });
+
+  // 目(opts.ally: 野生時は鋭い金色、なかま後は落ち着いた色)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a2a10 : 0xd4a838 });
+  [-0.1, 0.1].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
+    eye.position.set(ex, 0.34, 0.98);
+    g.add(eye);
+  });
+
+  // 中の落花生の粉フィリング(実物の龍鬚糖は落花生粉を中に包んで作る。半透明の胴体の
+  // 中心に見え隠れさせることで、実在のお菓子構造をさりげなく再現する豆知識演出)
+  const fillingMat = new THREE.MeshStandardMaterial({ color: 0xc89858, flatShading: true, roughness: 0.9 });
+  const filling = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), fillingMat);
+  filling.position.set(0.1, 0.62, -0.2);
+  g.add(filling);
+
+  return g;
+}

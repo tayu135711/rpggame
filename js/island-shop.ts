@@ -314,11 +314,6 @@ function updateItemShopProximity() {
     return;
   }
 
-  // ショップの方を向いている時だけ反応するようにする(許容角度±120度)
-  if (!isFacingTarget(ITEM_SHOP_POS, Math.PI * (120 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
-    return;
-  }
-
   if (isItemShopUnlocked()) {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
     if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !shopPromptAnswered && !isAnyIslandConfirmOpen()) {
@@ -921,16 +916,11 @@ function updateDiamondShopProximity() {
     islandPlayer.position.x - DIAMOND_SHOP_POS.x,
     islandPlayer.position.z - DIAMOND_SHOP_POS.z
   );
-  if (dist > 1.9) {
+  if (dist > 2.2) {
     diamondShopPromptAnswered = false;
     if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hideDiamondShopConfirm();
     return;
   }
-
-  // 2026/09/14 修正: どうぐやで発覚した「建物の当たり判定と反応範囲の間が狭く、
-  // 円形の建物に沿って斜めに近づくと向き判定がズレる」問題は同じ円形当たり判定の
-  // ダイヤショップにも起こり得るため、同じく角度を緩めておく(詳細はupdateItemShopProximity参照)。
-  if (!isFacingTarget(DIAMOND_SHOP_POS, Math.PI * (100 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) return;
 
   if (isDiamondShopUnlocked()) {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない

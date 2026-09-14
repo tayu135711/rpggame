@@ -126,16 +126,11 @@ function updateFusionShopProximity() {
     islandPlayer.position.z - FUSION_SHOP_POS.z
   );
   const confirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
-  if (dist > 1.9) {
+  if (dist > 2.2) {
     fusionShopPromptAnswered = false;
     if (confirmOpen) hideFusionShopConfirm();
     return;
   }
-
-  // 2026/09/14 修正: どうぐや(同じ半径1.15の円形当たり判定)で発覚した、建物の当たり判定と
-  // 反応範囲(1.9)の間が狭く斜め接近だと向き判定がズレる問題への対応で角度を緩める
-  // (詳細はisland-shop.ts側のupdateItemShopProximity参照)。
-  if (!isFacingTarget(FUSION_SHOP_POS, Math.PI * (100 / 180)) && !confirmOpen) return;
 
   if (isFusionShopUnlocked()) {
     if (!confirmOpen && !fusionShopPromptAnswered && !isAnyIslandConfirmOpen()) {

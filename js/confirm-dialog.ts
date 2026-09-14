@@ -32,6 +32,7 @@
 =========================================================== */
 
 interface ConfirmDialogOptions {
+  id?: string;
   message: string;
   yesLabel?: string;
   noLabel?: string;
@@ -40,6 +41,7 @@ interface ConfirmDialogOptions {
 }
 
 let confirmDialogOpen = false;
+let confirmDialogCurrentId: string | null = null;
 let confirmDialogYesCallback: (() => void) | null = null;
 let confirmDialogNoCallback: (() => void) | null = null;
 
@@ -52,6 +54,7 @@ const btnConfirmDialogNo     = document.getElementById('btn-generic-confirm-no')
 function openConfirmDialog(opts: ConfirmDialogOptions): void {
   confirmDialogOpen = true;
   window.confirmDialogOpen = true;
+  confirmDialogCurrentId   = opts.id || null;
   confirmDialogYesCallback = opts.onYes;
   confirmDialogNoCallback  = opts.onNo || null;
   if (confirmDialogMessageEl) confirmDialogMessageEl.textContent = opts.message;
@@ -62,10 +65,17 @@ function openConfirmDialog(opts: ConfirmDialogOptions): void {
 }
 window.openConfirmDialog = openConfirmDialog;
 
-/** ダイアログを閉じる(コールバックは呼ばない。はい/いいえのボタン処理内から使う想定) */
-function closeConfirmDialog(): void {
+/**
+ * ダイアログを閉じる。idが渡された場合は、現在開いているダイアログのidと一致するときのみ閉じる。
+ * (2026/09/14 修正: 他のプロキシミティ判定が勝手に別施設のダイアログを閉じてしまう無限ループを防止)
+ */
+function closeConfirmDialog(id?: string): void {
+  if (id && confirmDialogCurrentId && confirmDialogCurrentId !== id) {
+    return; // 他の施設が開いたダイアログなので閉じない
+  }
   confirmDialogOpen = false;
   window.confirmDialogOpen = false;
+  confirmDialogCurrentId   = null;
   confirmDialogYesCallback = null;
   confirmDialogNoCallback  = null;
   if (confirmDialogPanel) confirmDialogPanel.style.display = 'none';

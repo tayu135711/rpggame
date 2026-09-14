@@ -1223,6 +1223,7 @@ let portCooldownUntil   = 0;
 
 function showPortConfirm() {
   openConfirmDialog({
+    id: 'port',
     message: '船で ステージへ むかいますか？',
     yesLabel: 'のる',
     noLabel: 'やめる',
@@ -1231,7 +1232,7 @@ function showPortConfirm() {
   });
 }
 function hidePortConfirm() {
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('port');
 }
 
 function updatePortProximity() {

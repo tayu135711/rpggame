@@ -107,6 +107,7 @@ const FUSION_MERCHANT_LINES = [
 function showFusionShopConfirm() {
   if (!fusionShopUiReady) return;
   openConfirmDialog({
+    id: 'fusion-shop',
     message: '食材合成屋に 行きますか？',
     onYes: () => { openFusionShop(); },
     onNo:  () => { fusionShopPromptAnswered = true; },
@@ -114,7 +115,7 @@ function showFusionShopConfirm() {
 }
 
 function hideFusionShopConfirm() {
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('fusion-shop');
 }
 
 function updateFusionShopProximity() {

@@ -283,6 +283,7 @@ const SWEET_POTATO_LINES = [
 
 function showShopConfirm() {
   openConfirmDialog({
+    id: 'item-shop',
     message: 'どうぐやに 行きますか？',
     onYes: () => { openItemShop(); },
     onNo:  () => { shopPromptAnswered = true; }, // 離れるまでは再度たずねない
@@ -290,7 +291,7 @@ function showShopConfirm() {
 }
 
 function hideShopConfirm() {
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('item-shop');
 }
 
 // 2026/09/14 追加: 「どうぐやに近づいても何の反応もない(ダイアログすら出ない)」の調査用。
@@ -898,6 +899,7 @@ const SQUID_MERCHANT_LINES = [
 function showDiamondShopConfirm() {
   if (!diamondShopUiReady) return;
   openConfirmDialog({
+    id: 'diamond-shop',
     message: 'ダイヤのお店に 行きますか？',
     onYes: () => { openDiamondShop(); },
     onNo:  () => { diamondShopPromptAnswered = true; },
@@ -905,7 +907,7 @@ function showDiamondShopConfirm() {
 }
 
 function hideDiamondShopConfirm() {
-  if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('diamond-shop');
 }
 
 function updateDiamondShopProximity() {

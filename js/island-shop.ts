@@ -295,15 +295,20 @@ function hideShopConfirm() {
 
 // 2026/09/14 追加: 「どうぐやに近づいても何の反応もない(ダイアログすら出ない)」の調査用。
 // ロジックを読んだ限りダイヤショップ/合成屋と同じ作りで問題が見当たらなかったため、
-// 実機でどの条件で止まっているかを一度だけトーストで可視化する。原因が特定でき次第、
-// この一時デバッグ表示(itemShopDebugShown関連)は削除すること。
-let itemShopDebugShown = false;
+// 実機でどの条件で止まっているかをトーストで可視化する。原因が特定でき次第、
+// この一時デバッグ表示(itemShopDebugLastToastAt関連)は削除すること。
+// 2026/09/14 追加(2回目): 一度出たら消える「一度だけ」表示だと、歩いて近づく途中の
+// 1フレームしか見られず、値がその後どう変化するか(近づくほど収束するのか、
+// 常に大きくズレたままなのか)が分からなかった。一定間隔(400ms)ごとに出し直す
+// 「ほぼリアルタイム表示」に変更し、歩きながら数値の変化を目で追えるようにする。
+let itemShopDebugLastToastAt = 0;
+const ITEM_SHOP_DEBUG_THROTTLE_MS = 400;
 
 function updateItemShopProximity() {
   if (shopScreenEl.style.display === 'block') return;
   if (performance.now() < itemShopCooldownUntil) {
-    if (!itemShopDebugShown) {
-      itemShopDebugShown = true;
+    if (performance.now() - itemShopDebugLastToastAt > ITEM_SHOP_DEBUG_THROTTLE_MS) {
+      itemShopDebugLastToastAt = performance.now();
       showToast(`[調査用]どうぐや反応なし: クールダウン中(あと${Math.ceil((itemShopCooldownUntil - performance.now()) / 1000)}秒)`);
     }
     return;
@@ -314,7 +319,6 @@ function updateItemShopProximity() {
   );
   if (dist > 1.9) {
     shopPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
-    itemShopDebugShown = false; // 離れたら次に近づいた時にまたデバッグ表示できるようにする
     if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hideShopConfirm();
     return;
   }
@@ -328,8 +332,8 @@ function updateItemShopProximity() {
   // ±60度では厳しすぎるため、どうぐや/ダイヤショップ/食材合成屋の3店だけ緩めた
   // 角度(約±100度)を使うようにする。
   if (!isFacingTarget(ITEM_SHOP_POS, Math.PI * (100 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
-    if (!itemShopDebugShown) {
-      itemShopDebugShown = true;
+    if (performance.now() - itemShopDebugLastToastAt > ITEM_SHOP_DEBUG_THROTTLE_MS) {
+      itemShopDebugLastToastAt = performance.now();
       // 2026/09/14 追加: 角度を±100度まで緩めても再現したため、閾値の問題ではない
       // 可能性が高いと判断。実際のズレ角度・自機の向き・目標方角の生の数値を出して切り分ける。
       const angleToTarget = Math.atan2(ITEM_SHOP_POS.x - islandPlayer.position.x, ITEM_SHOP_POS.z - islandPlayer.position.z);
@@ -345,8 +349,8 @@ function updateItemShopProximity() {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
     if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !shopPromptAnswered && !isAnyIslandConfirmOpen()) {
       showShopConfirm();
-    } else if (!itemShopDebugShown) {
-      itemShopDebugShown = true;
+    } else if (performance.now() - itemShopDebugLastToastAt > ITEM_SHOP_DEBUG_THROTTLE_MS) {
+      itemShopDebugLastToastAt = performance.now();
       const otherDialogOpen = !!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen);
       showToast(`[調査用]どうぐや反応なし: 他ダイアログ表示中:${otherDialogOpen} 未回答フラグ:${shopPromptAnswered} 他確認画面:${isAnyIslandConfirmOpen()}`);
     }

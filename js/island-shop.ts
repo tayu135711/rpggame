@@ -320,7 +320,14 @@ function updateItemShopProximity() {
   }
 
   // 2026/08/01 修正: ショップの方を向いている時だけ反応するようにする
-  if (!isFacingTarget(ITEM_SHOP_POS) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
+  // 2026/09/14 修正(調査用トーストで根本原因を特定): 建物自体の当たり判定(半径1.15+余白0.42=1.57)と
+  // この反応範囲(1.9)の間が0.33しかない。向き判定はプレイヤーの「移動キー入力の向き」を
+  // そのまま見ているため、円形の建物に沿って斜めに滑り込みながら近づくと、入力方向(≒壁に
+  // 押し込もうとしている向き)と実際の立ち位置から見た建物への方角がズレてしまい、
+  // 建物のすぐ前にいるのに「向いていない」と判定されるケースがあった。デフォルトの
+  // ±60度では厳しすぎるため、どうぐや/ダイヤショップ/食材合成屋の3店だけ緩めた
+  // 角度(約±100度)を使うようにする。
+  if (!isFacingTarget(ITEM_SHOP_POS, Math.PI * (100 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
     if (!itemShopDebugShown) {
       itemShopDebugShown = true;
       showToast('[調査用]どうぐや反応なし: 建物の方を向いていないと判定されています');
@@ -940,7 +947,10 @@ function updateDiamondShopProximity() {
     return;
   }
 
-  if (!isFacingTarget(DIAMOND_SHOP_POS) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) return;
+  // 2026/09/14 修正: どうぐやで発覚した「建物の当たり判定と反応範囲の間が狭く、
+  // 円形の建物に沿って斜めに近づくと向き判定がズレる」問題は同じ円形当たり判定の
+  // ダイヤショップにも起こり得るため、同じく角度を緩めておく(詳細はupdateItemShopProximity参照)。
+  if (!isFacingTarget(DIAMOND_SHOP_POS, Math.PI * (100 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) return;
 
   if (isDiamondShopUnlocked()) {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない

@@ -45,10 +45,12 @@ interface StageDef {
   desc: string;
 }
 
-type SkillRole = 'attack' | 'heal' | 'buff' | 'debuff' | 'revive';
+// 2026/09/13 追加: 「挑発(ヘイト獲得)の盾役がほしい」との要望を受けtauntを追加。
+// 自分自身に「敵の通常攻撃を引き受ける」状態を付与する役割。
+type SkillRole = 'attack' | 'heal' | 'buff' | 'debuff' | 'revive' | 'taunt';
 type SkillTarget = 'single' | 'all';
 type SkillTargetKind = 'alive' | 'fainted';
-type SkillMotion = 'spin' | 'heal' | 'buff' | 'jump' | 'slash' | 'debuff' | 'smash' | 'revive';
+type SkillMotion = 'spin' | 'heal' | 'buff' | 'jump' | 'slash' | 'debuff' | 'smash' | 'revive' | 'guard';
 
 /** ELEMENT_SKILLS / ALLY_SKILL_PROFILES / EVOLVED_SKILL_PROFILES 共通の「とくぎ」定義。
  *  役割(role)ごとに使うフィールドが異なるため、あえて全項目オプショナルにしている。 */
@@ -75,6 +77,11 @@ interface SkillDef {
   targetKind?: SkillTargetKind;
   effectElement?: ElementKey;
   motion?: SkillMotion;
+  // 2026/09/13 追加(taunt役専用): 自分自身が何ターン敵の通常攻撃を引きつけるか。
+  tauntTurns?: number;
+  // taunt役が挑発と同時に受けるダメージを減らすための、自分専用の防御バフ倍率
+  // (全体防御バフのdefBuffMultとは別に、対象を自分1人だけに絞るためのフィールド)
+  selfDefBuffMult?: number;
 }
 
 /** 物語加入キャラ(スイートポテト等)の図鑑プロフィール */
@@ -516,16 +523,20 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
 const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ1〜3は、初めて仲間にした人でも役割を理解しやすいよう単体中心にする。
   'チョコおばけ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
-  'ドーナツリング':     { role: 'attack', name: 'ドーナツアタック', dmgMult: 1.2, mpCost: 7, effectElement: 'fire', motion: 'spin', desc: '敵1体に 炎のこうげき' },
+  // 2026/09/13 修正: 「支援役を増やしたい」との要望で攻撃役→回復役に変更
+  // (序盤唯一の回復役だったいちごタルト姫より前、ステージ1から回復技を使えるように)
+  'ドーナツリング':     { role: 'heal', name: 'ドーナツヒール', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   'いちごタルト姫':     { role: 'heal', name: 'いちごケア', healPct: 0.38, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   '抹茶ロール':         { role: 'buff', name: 'おちゃのまもり', defBuffMult: 0.78, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン守る' },
   '大福おばけ':         { role: 'attack', name: 'もちパンチ', dmgMult: 1.25, mpCost: 7, effectElement: 'dark', motion: 'jump', desc: '敵1体に 闇のこうげき' },
   'たい焼き忍者':       { role: 'attack', name: 'あんこしゅりけん', dmgMult: 1.2, mpCost: 7, effectElement: 'fire', motion: 'spin', desc: '敵1体に しゅりけん攻撃' },
   'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
   'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.25, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
-  'パイナップル鎧武者': { role: 'attack', name: 'パイン斬り', dmgMult: 1.35, mpCost: 8, effectElement: 'fire', motion: 'slash', desc: '敵1体に 強いこうげき' },
+  // 2026/09/13 修正: 名前どおりの「鎧武者」らしい盾役に変更(攻撃役→挑発役)
+  'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, mpCost: 8, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
   'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体の こうげき力を 下げる' },
-  'カニマン':           { role: 'attack', name: 'バブルカッター', dmgMult: 1.25, mpCost: 8, effectElement: 'water', motion: 'slash', desc: '単体に 水のこうげき' },
+  // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
+  'カニマン':           { role: 'taunt', name: 'ハサミがまえ', tauntTurns: 3, selfDefBuffMult: 0.6, mpCost: 8, effectElement: 'water', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
   'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', desc: 'てき全員に 大爆発' },
   'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.65, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: '単体に 会心を狙う一撃' },
@@ -548,7 +559,8 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   'ビターチョコおばけ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'spin', desc: 'てき全員に 強烈な闇のカカオ嵐' },
   'ダブルいちごタルト姫':     { role: 'heal', name: 'ロイヤルベリーヒール', healPct: 0.55, target: 'all', targetKind: 'alive', mpCost: 12, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 大きく回復' },
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
-  'ビッグクロー・カニマン':   { role: 'attack', name: 'メガシザーズ・クラッシュ', dmgMult: 1.75, mpCost: 12, effectElement: 'water', motion: 'smash', desc: '単体に 巨大ハサミの痛恨打' },
+  // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
+  'ビッグクロー・カニマン':   { role: 'taunt', name: '鋼のハサミがまえ', tauntTurns: 4, selfDefBuffMult: 0.45, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '自分が 4ターン 敵の こうげきを ひきつけ、うける ダメージも 大きく へらす' },
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 2.1, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の攻撃力と会心率を4ターン大アップ' },
   '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の攻撃力を 4ターン大ダウン' },
@@ -928,7 +940,7 @@ const CAPTURE_LEVEL_PER_STAGE    = 5;
 // ボス個体を捕獲/合成した場合は、同ステージの雑魚より一段強い状態で仲間になってほしいので
 // 上記のステージ基準値に対して定数ボーナスを乗せる(仕様書に明記が無かったため2026/08/15追加分。
 // 目安がずれていたら数値だけ調整すればOK)
-const CAPTURE_LEVEL_BOSS_BONUS   = 8;
+const CAPTURE_LEVEL_BOSS_BONUS   = 11; // 2026/09/13 修正: 「もっと強く」との要望で8→11に引き上げ
 
 /**
  * 捕獲したモンスターの初期レベルを、捕獲したステージ番号だけから算出する。
@@ -955,17 +967,19 @@ function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, st
  * 弱くなってしまうバグ)。今後この手の式のズレが再発しないよう、算出ロジックを
  * ここ1箇所にまとめ、捕獲・合成の両方から呼び出す形にする。
  * 2026/09/11 追加: isBossを渡すと、仲間になったボスのステータスに追加ボーナスを乗せる。
- * 従来はcaptureLevel側にだけボス用の底上げ(CAPTURE_LEVEL_BOSS_BONUS、+8レベル)があり、
+ * 従来はcaptureLevel側にだけボス用の底上げ(CAPTURE_LEVEL_BOSS_BONUS、当初+8レベル→
+ * 2026/09/13に+11レベルへ再調整)があり、
  * ステータス計算式(この関数)自体にはボス専用の補正が無かったため、同ステージの雑魚と
  * captureBaseHpの差・レベル差だけに頼った間接的な強さしか出せておらず、「特別感が薄い」
- * という指摘につながっていた。ここに直接ボーナス(HP/ATKともに+20%)を追加することで、
+ * という指摘につながっていた。ここに直接ボーナス(HP/ATKともに、当初+20%→2026/09/13に+30%へ
+ * 再調整)を追加することで、
  * 雑魚敵より明確に一段強い状態で仲間になるようにする。
  * @param {number} captureBaseHp - 種族ごとの捕獲基準HP
  * @param {boolean} [isBoss] - ボス個体の捕獲/合成の場合はtrue
  * @returns {{ maxHp: number, hp: number, atk: number }}
  */
 function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { maxHp: number; hp: number; atk: number } {
-  const bossMult = isBoss ? 1.2 : 1;
+  const bossMult = isBoss ? 1.3 : 1; // 2026/09/13 修正: 「もっと強く」との要望で1.2→1.3に引き上げ
   const maxHp = Math.round(captureBaseHp * 1.15 * bossMult);
   return {
     maxHp,

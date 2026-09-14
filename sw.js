@@ -18,8 +18,18 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v31'; // 2026/09/11: 乗船モーション中にカメラが専用アングルへパンするよう修正。
+const CACHE_VERSION = 'v32'; // 2026/09/13: どうぐや等の自動接近ダイアログが出ない問題の調査用に強制更新。cache.putの206エラーも修正。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
+
+// 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
+// 206 Partial Content (Rangeリクエストへの応答。audio要素のシーク時などに発生)を
+// そのままcache.put()に渡すと「Failed to execute 'put' on 'Cache': Partial response
+// (status code 206) is unsupported」というエラーで例外になる。res.okは200〜299を
+// 全部trueにしてしまう(206も含む)ため、既存の `if (res && res.ok)` だけではこれを
+// 弾けていなかった。
+function isCacheablePut(res) {
+  return !!res && res.ok && res.status !== 206;
+}
 
 // 自分のドメイン内で、起動に必要な最低限のファイル
 const PRECACHE_URLS = [
@@ -137,7 +147,7 @@ self.addEventListener('fetch', (event) => {
   if (isHtmlRequest) {
     event.respondWith(
       fetch(req).then((res) => {
-        if (res && res.ok) {
+        if (isCacheablePut(res)) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }
@@ -152,7 +162,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(req).then((cached) => {
         const networkFetch = fetch(req).then((res) => {
-          if (res && res.ok) {
+          if (isCacheablePut(res)) {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
           }
@@ -165,7 +175,7 @@ self.addEventListener('fetch', (event) => {
     // 外部CDN(three.js本体・フォントなど): ネットワーク優先、失敗したらキャッシュにフォールバック
     event.respondWith(
       fetch(req).then((res) => {
-        if (res && res.ok) {
+        if (isCacheablePut(res)) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }

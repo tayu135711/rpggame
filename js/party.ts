@@ -77,6 +77,9 @@ interface Fighter {
   dotPctPerTurn?: number;
   dotLabel?: string;
   dotColorVar?: string;
+  // 2026/09/13 追加: 「挑発(ヘイト獲得)」役の盾役とくぎ用。0より大きい間、敵の通常攻撃の
+  // ターゲットとして最優先で選ばれる(battle-ui.tsのperformEnemyAction参照)。
+  tauntTurns?: number;
 }
 
 /** レベルアップ演出画面向けの集計エントリ (キャラ1人につき1件) */

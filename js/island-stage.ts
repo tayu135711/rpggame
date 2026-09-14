@@ -761,6 +761,7 @@ function openIslandOverlay() {
   if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
+  checkStage5AftermathEvent();
   checkStage9EndingEvent();
 }
 
@@ -776,6 +777,18 @@ function checkStage4AftermathEvent() {
   showDialogueOnce('seenTakeoCurseAftermath', STORY.takeoCurseAftermath, () => {
     takeoNPC.visible = false;
   });
+}
+
+/**
+ * ステージ5クリア後、島に戻ってきた時に一度だけ再生される演出 (2026/09/13 追加)。
+ * タケオ不在のままスイートポテトが案内役を引き継いだことを、ここではっきりセリフで
+ * 確定させる。ステージ6(次のステージ)が解放済み = ステージ5クリア済みの目印として使う。
+ */
+function checkStage5AftermathEvent() {
+  const stage6 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 6) : null;
+  if (!stage6 || !stage6.unlocked) return;
+  if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
+  showDialogueOnce('seenStage5SweetPotatoGuide', STORY.stage5SweetPotatoGuideStart);
 }
 
 

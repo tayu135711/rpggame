@@ -954,6 +954,28 @@ html, body {
   overflow: hidden; /* 2026/07/31 修正: 中身が幅に収まらない場合でもカードの外へ数字がはみ出さないようにする保険 */
 }
 .ally-card.fainted { opacity: 0.45; }
+/* 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(敵も味方のときも)」との要望を受け、
+   ボス級モンスターに共通の豪華な金縁+光彩フレームを追加する。
+   (敵側は#enemy-hp-float、味方側は.ally-card、図鑑は.dex-cellにそれぞれ付与) */
+.tier-boss-frame {
+  border: 2px solid #f0c94a !important;
+  box-shadow: 0 0 0 2px #7a4a12, 0 0 10px 2px rgba(240,201,74,0.7), 3px 3px 0 var(--ink) !important;
+  position: relative;
+}
+.tier-boss-frame::before {
+  content: '★';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: #f0c94a;
+  text-shadow: 0 0 3px #7a4a12, 0 1px 0 var(--ink);
+  z-index: 2;
+  pointer-events: none;
+}
+.ally-card.tier-boss-frame { background: linear-gradient(180deg, rgba(58,40,10,0.94), rgba(20,15,20,0.94)); }
+.dex-cell.tier-boss-frame { background: linear-gradient(180deg, #fff6d9, var(--cream)); }
 .ally-card.active { background: linear-gradient(180deg,#fff8d9,#fff2b2); color: var(--ink); border-color: #d8b34a; transform: translateY(-6px); position: relative; }
 /* little red arrow indicator like the reference image */
 .ally-card.active::after {

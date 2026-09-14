@@ -322,6 +322,10 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if ((e.critBuffTurns || 0) > 0) {
     badges.push({ label: '会心↑', turns: e.critBuffTurns, colorVar: '--gold' });
   }
+  // 2026/09/13 追加: 挑発(ヘイト獲得)中の盾役を表示
+  if ((e.tauntTurns || 0) > 0) {
+    badges.push({ label: '挑発中', turns: e.tauntTurns, colorVar: '--blue' });
+  }
 
   if (!badges.length) return '';
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
@@ -352,6 +356,10 @@ function updateHpBar(): void {
     enemyNameEl.textContent =
       e.type.name + (e.isBoss ? '(ボス)' : '') + (e.isPhase2 ? '(真の姿)' : '');
   }
+  // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい」との要望で、ボス戦時は
+  // HPバーのカード自体に金縁+光彩フレームを付ける
+  const enemyHpFloatElForBoss = document.getElementById('enemy-hp-float');
+  if (enemyHpFloatElForBoss) enemyHpFloatElForBoss.classList.toggle('tier-boss-frame', !!e.isBoss);
   const enemyStatusEl = document.getElementById('enemy-status-badges');
   if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(e);
 
@@ -458,8 +466,11 @@ function updateAllyHpList(): void {
     const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
     const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
     const statusBadges = getStatusBadgesHtml(f);
+    // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(味方の時も)」との要望で、
+    // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
+    const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}" data-name="${escapeHtml(f.name)}">
+      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}" data-name="${escapeHtml(f.name)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
@@ -1324,7 +1335,12 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
 
   // 2026/08/14 修正: ヘイト(重み付き抽選)は「とくぎ」の話であって、敵の通常攻撃の
   // ターゲット選択はランダムのままでよいとのことだったため、元の完全ランダムに戻す
-  const target      = alive[Math.floor(Math.random() * alive.length)];
+  // 2026/09/13 追加: 「挑発(ヘイト獲得)の盾役がほしい」との要望を受け、tauntTurnsが
+  // 残っている味方がいる場合だけは例外として、敵の通常攻撃を最優先でそちらへ向ける。
+  const taunting    = alive.filter((f: Fighter) => (f.tauntTurns || 0) > 0);
+  const target      = taunting.length > 0
+    ? taunting[Math.floor(Math.random() * taunting.length)]
+    : alive[Math.floor(Math.random() * alive.length)];
   if (!target) return;
   const targetModel = findModelFor(target);
   const mesh        = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
@@ -1877,6 +1893,10 @@ function finishRoundBookkeeping(): void {
       if ((f.critBuffTurns || 0) > 0) {
         f.critBuffTurns = (f.critBuffTurns || 0) - 1;
         if (f.critBuffTurns <= 0) f.critBuffPct = 0;
+      }
+      // 2026/09/13 追加: 挑発(ヘイト獲得)状態のターン経過
+      if ((f.tauntTurns || 0) > 0) {
+        f.tauntTurns = (f.tauntTurns || 0) - 1;
       }
     });
   }

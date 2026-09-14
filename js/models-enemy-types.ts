@@ -25,16 +25,22 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: '抹茶ロール',     color: 0x4a7c3f, build: buildMatchaRoll,    baseHp: 40, atk: 6, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.5, moveName: 'リーフ抹茶',
     evolvedName: '特濃抹茶ロール',        evolvedBuild: buildMatchaRollEvolved },
-  // 2026/08/14 修正: 野生時は雑魚より強いボスらしいHP(baseHp)のままにしつつ、
-  // 仲間にした後だけ同ステージの雑魚と同程度になるよう captureBaseHp を追加。
+  // 2026/08/14 追加、2026/09/13 方針転換: 野生時は雑魚より強いボスらしいHP(baseHp)の
+  // ままにしつつ、仲間にした時の基準値を captureBaseHp として別に持たせる仕組み。
   // (捕獲時のステータス計算は type.captureBaseHp があればそちらを優先する仕様)
+  // 旧方針(2026/08/14〜)は「仲間にした後は同ステージの雑魚と同程度になるよう」低めに
+  // 揃えていたが、「捕獲後のボスが雑魚より弱い」というフィードバックを受けて撤回。
+  // 2026/09/13以降は、同ステージの雑魚敵(baseHpそのまま=captureBaseHp)の最大値より
+  // はっきり(目安+35〜50%)強くなるよう、各ボスのcaptureBaseHpを引き上げた。
+  // calcRecruitStats()側のボス専用ボーナス(+8レベル・HP/ATK+20%)はそのまま維持されるため、
+  // 両方が重なって「雑魚とは一段違う」強さになる。
   // 2026/09/10 方針確定: 元はステージ12の仮ボスだったが、マロンライダーへの差し替え後も
   // STAGE_MOB_TYPE_IDX[12]の増援プールに残留させ「不気味な森の隠れた強敵」として公式化。
   // 松明パズルの誤点灯ペナルティで強制出現し、バトル中の増援にも低確率で紛れ込む。
   // captureRarityTier:'miniboss'・fleeResistance:0.9 はそのまま維持して重厚感を保つ。
   // 2026/09/11 修正: 必殺技の個性化を継続。もりのぬしは「debuff」で他4体と被っていたため、
   // 森の主らしい「根っこで からめとる」bindに変更(未使用効果の1つを割り当て)。
-  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 38, atk: 10, catchMod: 0.7, element: 'nature',
+  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 58, atk: 10, catchMod: 0.7, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アースクラッシュ', ultimateMotion: 'fist',
     ultimateEffect: 'bind',
     ultimateDesc: '地面から するどい 木の根を のばし、てきの だれか一人を からめとる。からめとられると しばらく うごけなくなる',
@@ -49,7 +55,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'みたらし団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 58, atk: 10, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.3, moveName: 'だんごスピン',
     evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
-  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 60, atk: 16, catchMod: 0.65, element: 'dark',
+  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 86, atk: 16, catchMod: 0.65, element: 'dark',
     fleeResistance: 0.88, bodySlam: true, captureRarityTier: 'miniboss', moveName: '漆黒ようかんぎり', ultimateMotion: 'sword',
     ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
     ultimateDesc: '闇に とぎすまされた 一閃。ときおり てきに 会心の一撃を たたきこむ',
@@ -64,7 +70,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'ぶどう妖精トリオ', color: 0x7c4fae, build: buildGrapeFairyTrio,    baseHp: 70, atk: 14, catchMod: 1.1, element: 'dark',
     fleeResistance: 0.4, moveName: 'パープルミスト',
     evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
-  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 65, atk: 19, catchMod: 0.6, element: 'nature',
+  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 104, atk: 19, catchMod: 0.6, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'あみめディバイド', ultimateMotion: 'dualblade',
     // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から spdDown に変更。双剣の乱舞で
     // 目がくらみ反応が遅れる、という演出に合わせた
@@ -77,7 +83,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
   // 2026/08/12 修正: baseHp:880 は前後ステージ(115→140)から見て明らかな入力ミスだったため、
   // 自然に収まる130へ修正(880×旧BOSS_HP_MULT28=24,640という異常なHPになっていた)
-  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 56, atk: 16, catchMod: 0.55, element: 'water',
+  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 117, atk: 16, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ごうもうクラッシュ', ultimateMotion: 'pincer',
     // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から defDown に変更。ごうもうの
     // ハサミで殻や装備を締め上げ、ダメージが通りやすくなる演出に合わせた
@@ -109,7 +115,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: '金いくらの大群',     evolvedBuild: buildIkuraSwarmEvolved },
   // 2026/08/15 修正: デバフのバリエーションを増やす一環で、とげが「つらぬく」演出に
   // 合わせて こうげきダウン→ぼうぎょダウン(defDown) に変更
-  { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, captureBaseHp: 100, atk: 27, catchMod: 0.5, element: 'water',
+  { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, captureBaseHp: 189, atk: 27, catchMod: 0.5, element: 'water',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'とげとげインパクト', ultimateMotion: 'spikes',
     ultimateEffect: 'defDown', debuffDefMult: 1.4, debuffTurns: 2, spikeAttack: true,
     ultimateDesc: 'するどい とげの束で つらぬく。てき ぜんいんの ぼうぎょりょくを さげる',
@@ -130,7 +136,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'しゃぶしゃぶゆらり',   color: 0xffb0b8, build: buildShabuShabuYurari, baseHp: 100, atk: 17, catchMod: 1.2, element: 'water',
     fleeResistance: 0.5, moveName: 'ゆらゆらポン酢',
     evolvedName: '極上しゃぶしゃぶゆらり',   evolvedBuild: buildShabuShabuYurariEvolved },
-  { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 113, atk: 30, catchMod: 0.45, element: 'fire',
+  { name: '溶岩ステーキ王', color: 0x5a2818, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 225, atk: 30, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ようがんフレア', ultimateMotion: 'lavasword',
     // 2026/09/08 修正: 個性化の一環で、他のcritボスと数値が被らないよう発生率・倍率をやや上げた
     ultimateEffect: 'crit', critChance: 0.45, critMult: 1.4,
@@ -153,7 +159,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.4, moveName: 'ソルティランス',
     evolvedName: '岩塩の聖騎士プレッツェル',     evolvedBuild: buildPretzelKnightEvolved },
   // 2026/08/15 修正: 「大あくび」の名前どおり、あくびで眠気を誘う→すばやさダウン(spdDown)に変更
-  { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, captureBaseHp: 130, atk: 31, catchMod: 0.45, element: 'fire',
+  { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, captureBaseHp: 239, atk: 31, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'だいばくはつあくび', ultimateMotion: 'breadclub',
     ultimateEffect: 'spdDown', debuffSpdMult: 0.6, debuffTurns: 2,
     ultimateDesc: '大きなあくびで 眠気を まき散らす。てき ぜんいんの すばやさを さげる',
@@ -176,7 +182,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateEffect: 'doubleStrike',
     ultimateDesc: '大薙刀を 二度、なぎ払う。かわしきれず たたみかけるように 追撃を うける',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
-  { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 230, atk: 34, catchMod: 0.35, element: 'dark',
+  { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 306, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'apex', moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
     // 2026/09/08 修正: apex(ラスボス格)なので他のcritボスより一段強い倍率に個性化
     ultimateEffect: 'crit', critChance: 0.4, critMult: 1.5,
@@ -213,7 +219,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // (ステージ11、7,150)を上回る、正真正銘のポストゲーム最強格として設定している。
   // (2026/08/17: 全ボスHP-45%調整に伴いBOSS_HP_MULTが28→15、STAGE11_BOSS_HPも
   //  13000→7150に連動して下がったが、この序列関係は維持されるよう調整済み)
-  { name: 'マロンライダー', color: 0xcf8a2a, build: buildChestnutRiderBoss, baseHp: 540, captureBaseHp: 320, atk: 40, catchMod: 0.4, element: 'dark',
+  { name: 'マロンライダー', color: 0xcf8a2a, build: buildChestnutRiderBoss, baseHp: 540, captureBaseHp: 486, atk: 40, catchMod: 0.4, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'いがいがスパーク', ultimateMotion: 'breath',
     // 2026/09/11 修正: 「debuff」で他4体と被っていたため、真の最終ボス格らしい強めのCC「sleep」に変更。
     ultimateEffect: 'sleep', sleepChance: 0.5,
@@ -221,7 +227,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: '黄金マロンライダー',     evolvedBuild: buildChestnutRiderBossEvolved },
   // 2026/08/17 追加: ステージ13。スイートポテトの過去に巣食う「記憶の影」。
   // 新規モデルを急造せず、既存の重厚な羊羹将軍モデルを黒蜜の番人として再解釈する。
-  { name: '黒蜜の記憶喰らい', color: 0x29152b, build: buildYokanGeneral, baseHp: 420, captureBaseHp: 250, atk: 37, catchMod: 0.4, element: 'dark',
+  { name: '黒蜜の記憶喰らい', color: 0x29152b, build: buildYokanGeneral, baseHp: 420, captureBaseHp: 378, atk: 37, catchMod: 0.4, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'くろみつ・リコール', ultimateMotion: 'sword',
     // 2026/09/11 修正: 「debuff」で他4体と被っていたため、「記憶を喰らう」名にぴったりの「lifesteal」に変更。
     ultimateEffect: 'lifesteal', lifestealPct: 0.55,

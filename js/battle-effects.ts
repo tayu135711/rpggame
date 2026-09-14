@@ -330,7 +330,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   (function animateSupport() {
     const t = Math.min(1, (battleNow() - start) / duration);
     const wave = Math.sin(t * Math.PI);
-    if (role === 'buff') {
+    if (role === 'buff' || role === 'taunt') {
       mesh.position.y = baseY + wave * 0.16;
       mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.12 * wave;
     } else if (role === 'heal') {
@@ -356,7 +356,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
 function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff'): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
-  const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df };
+  const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df, taunt: 0x3a78d8 };
   const color = colors[role] || ELEMENT_EFFECT_COLORS[element] || 0xffffff;
   const group: BattleObject3DLike = new THREE.Group();
   const ring: BattleObject3DLike = new THREE.Mesh(

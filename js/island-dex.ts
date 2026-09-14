@@ -530,8 +530,11 @@ function renderDexGrid() {
     }
     const iconUrl = getMonsterTypeIconUrl(type as unknown as Parameters<typeof getMonsterTypeIconUrl>[0], false);
     const seenOnlyClass = isCaught ? '' : 'dex-seen-only';
+    // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい」との要望で、
+    // 図鑑でもボス/ミニボス級(captureRarityTierあり)のマスに金縁+光彩フレームを付ける
+    const bossTierClass = (type as any).captureRarityTier ? 'tier-boss-frame' : '';
     return `
-      <div class="dex-cell ${seenOnlyClass}" onclick="openDexDetail(${idx})">
+      <div class="dex-cell ${seenOnlyClass} ${bossTierClass}" onclick="openDexDetail(${idx})">
         <img class="dex-cell-icon" src="${iconUrl}" alt="${type.name}">
         <div class="dex-cell-num">No.${idx + 1}</div>
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>

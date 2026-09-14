@@ -467,6 +467,16 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     });
     log(`<span style="color:var(--purple);">みかた全員が すばやくなった！</span>`);
   }
+  // 2026/09/13 追加: 挑発(ヘイト獲得)の盾役とくぎ。自分自身に「敵の通常攻撃を
+  // 引きつける」状態と、任意で自分専用の被ダメージ軽減を付与する。
+  if (skill.tauntTurns) {
+    fighter.tauntTurns = skill.tauntTurns;
+    if (skill.selfDefBuffMult) {
+      fighter.defBuffMult = skill.selfDefBuffMult;
+      fighter.defBuffTurns = Math.max(fighter.defBuffTurns || 0, skill.tauntTurns);
+    }
+    log(`<span style="color:var(--blue);">${fighter.name}が てきの こうげきを ひきつけた！</span>`);
+  }
   const enemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (enemy && skill.atkDebuffMult) {
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];

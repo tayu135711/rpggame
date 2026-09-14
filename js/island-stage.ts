@@ -107,13 +107,16 @@ function updateIslandPlayer(dt: number) {
     // 障害物の角に沿ってすべるように移動できるようにする。
     let nx = islandPlayer.position.x;
     let nz = islandPlayer.position.z;
+    let movedX = false, movedZ = false;
     const tryX = nx + moveX;
     if (!collidesWithIslandObstacles(tryX, nz)) {
       nx = tryX;
+      movedX = true;
     }
     const tryZ = nz + moveZ;
     if (!collidesWithIslandObstacles(nx, tryZ)) {
       nz = tryZ;
+      movedZ = true;
     }
 
     const dist = Math.hypot(nx, nz);
@@ -160,7 +163,16 @@ function updateIslandPlayer(dt: number) {
     }
     islandPlayer.position.x = nx;
     islandPlayer.position.z = nz;
-    islandPlayer.rotation.y = Math.atan2(dx, dz);
+    // 2026/09/14 修正(どうぐや反応なしバグの根本原因): X/Z独立コリジョン(壁すべり)により、
+    // 例えばどうぐやの建物に向かって斜め方向に近づくと片軸だけがブロックされて
+    // 「実際に移動した方向」と「キー入力方向」がズレる。
+    // 従来は入力方向(dx/dz)でrotation.yを設定していたため、壁際でisFacingTargetが
+    // 「向いていない」と誤判定し続けていた。
+    // 修正: 実際に移動できた軸のmoveX/moveZでrotation.yを計算する。
+    // 両軸ともブロックされた(壁の真正面で動けない)場合のみ、入力方向にフォールバックする。
+    const facingDx = (movedX || movedZ) ? (movedX ? moveX : 0) : moveX;
+    const facingDz = (movedX || movedZ) ? (movedZ ? moveZ : 0) : moveZ;
+    islandPlayer.rotation.y = Math.atan2(facingDx, facingDz);
   }
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
   updateItemShopProximity();

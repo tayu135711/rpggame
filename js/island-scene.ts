@@ -38,13 +38,20 @@ islandRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 // 2026/09/11 追加: 戦闘シーンと同じ理由でブルームを追加(フィールド探索には既にあるのに
 // 村シーンには無かった見た目の差を埋める)。
+// 2026/09/14 修正: フィールド(main.ts)・戦闘(battle-scene.ts)と同じ0.6/0.35/0.82の値を
+// そのまま流用していたが、これは「昼のフィールドで空の輝度(約0.77)より上・マーカーより下」
+// という昼専用の調整値だった。島は夜シーンで、街灯の球体+足元の光だまりデカールが
+// 画面内に何個も同時に映る構図のため、同じ閾値でも1個ずつは正しく光っているつもりが
+// 面積として重なり合い、画面のほとんどが真っ白に飽和して見えていたと考えられる
+// (プレイヤー報告: 「島の光がまぶしすぎる」)。strengthを下げ、thresholdを上げて
+// 過飽和を抑える方向に調整。数値は実機未確認のため、見て強すぎ/弱すぎればここを再調整すること。
 const islandComposer = new THREE.EffectComposer(islandRenderer);
 islandComposer.addPass(new THREE.RenderPass(islandScene, islandCamera));
 const islandBloomPass = new THREE.UnrealBloomPass(
   new THREE.Vector2(400, 400),
-  0.6,   // strength
-  0.35,  // radius
-  0.82,  // threshold
+  0.3,   // strength (0.6→0.3)
+  0.3,   // radius (0.35→0.3)
+  0.9,   // threshold (0.82→0.9)
 );
 islandComposer.addPass(islandBloomPass);
 window.islandComposer = islandComposer;

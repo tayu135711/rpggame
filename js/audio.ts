@@ -87,7 +87,14 @@ function jitterFreq(freq: number, pct: number = 0.07): number {
 /** 効果音まとめ。SFX.hit() のように呼ぶ */
 const SFX: Record<string, (...args: any[]) => void> = {
   cursor()      { beep(jitterFreq(440, 0.03), 0.035, 'square', 0.09); },
-  menu()        { beep(600, 0.05,  'square', 0.14); },
+  // 2026/09/14 修正: 「はい/いいえ」確認ダイアログ(港の乗船確認・どうぐや入店確認など、
+  // ゲーム中いちばん頻繁に開く確認ダイアログ)のたびにこのmenu()が鳴るが、square波の
+  // 鋭いbeepがスマホのスピーカーだと「プルプルプルル」という電話の呼び出し音のように
+  // 聞こえるという報告を受けて調整。前回(09-13)はTTSのrate/pitchを疑って直したが、
+  // 確認ダイアログの文言はTTS(speakDialogueLine)を通していないため無関係だった。
+  // 本命はこちらの単発square波beepと判断し、triangle波の2音チャイムに差し替えて
+  // 電子ブザーっぽさを削った(実機未検証、変わらなければ引き続き要調査)。
+  menu()        { beep(660, 0.05, 'triangle', 0.13); beep(880, 0.06, 'triangle', 0.1, 0.045); },
   cancel()      { beep(320, 0.06,  'square', 0.12); },
 
   // 2026/09/11 修正: 戦闘中いちばん頻繁に鳴るhit/hitBigにピッチのゆらぎを追加。

@@ -293,25 +293,50 @@ function hideShopConfirm() {
   if (typeof closeConfirmDialog === 'function') closeConfirmDialog();
 }
 
+// 2026/09/14 追加: 「どうぐやに近づいても何の反応もない(ダイアログすら出ない)」の調査用。
+// ロジックを読んだ限りダイヤショップ/合成屋と同じ作りで問題が見当たらなかったため、
+// 実機でどの条件で止まっているかを一度だけトーストで可視化する。原因が特定でき次第、
+// この一時デバッグ表示(itemShopDebugShown関連)は削除すること。
+let itemShopDebugShown = false;
+
 function updateItemShopProximity() {
   if (shopScreenEl.style.display === 'block') return;
-  if (performance.now() < itemShopCooldownUntil) return;
+  if (performance.now() < itemShopCooldownUntil) {
+    if (!itemShopDebugShown) {
+      itemShopDebugShown = true;
+      showToast(`[調査用]どうぐや反応なし: クールダウン中(あと${Math.ceil((itemShopCooldownUntil - performance.now()) / 1000)}秒)`);
+    }
+    return;
+  }
   const dist = Math.hypot(
     islandPlayer.position.x - ITEM_SHOP_POS.x,
     islandPlayer.position.z - ITEM_SHOP_POS.z
   );
   if (dist > 1.9) {
     shopPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
+    itemShopDebugShown = false; // 離れたら次に近づいた時にまたデバッグ表示できるようにする
     if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hideShopConfirm();
     return;
   }
 
   // 2026/08/01 修正: ショップの方を向いている時だけ反応するようにする
-  if (!isFacingTarget(ITEM_SHOP_POS) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) return;
+  if (!isFacingTarget(ITEM_SHOP_POS) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
+    if (!itemShopDebugShown) {
+      itemShopDebugShown = true;
+      showToast('[調査用]どうぐや反応なし: 建物の方を向いていないと判定されています');
+    }
+    return;
+  }
 
   if (isItemShopUnlocked()) {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-    if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !shopPromptAnswered && !isAnyIslandConfirmOpen()) showShopConfirm();
+    if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !shopPromptAnswered && !isAnyIslandConfirmOpen()) {
+      showShopConfirm();
+    } else if (!itemShopDebugShown) {
+      itemShopDebugShown = true;
+      const otherDialogOpen = !!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen);
+      showToast(`[調査用]どうぐや反応なし: 他ダイアログ表示中:${otherDialogOpen} 未回答フラグ:${shopPromptAnswered} 他確認画面:${isAnyIslandConfirmOpen()}`);
+    }
   } else {
     itemShopCooldownUntil = performance.now() + 4000;
     showToast('どうぐやは ステージ2をクリアすると 開放されるよ！');

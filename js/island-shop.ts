@@ -301,47 +301,21 @@ function hideShopConfirm() {
 // 1フレームしか見られず、値がその後どう変化するか(近づくほど収束するのか、
 // 常に大きくズレたままなのか)が分からなかった。一定間隔(400ms)ごとに出し直す
 // 「ほぼリアルタイム表示」に変更し、歩きながら数値の変化を目で追えるようにする。
-let itemShopDebugLastToastAt = 0;
-const ITEM_SHOP_DEBUG_THROTTLE_MS = 400;
-
 function updateItemShopProximity() {
   if (shopScreenEl.style.display === 'block') return;
-  if (performance.now() < itemShopCooldownUntil) {
-    if (performance.now() - itemShopDebugLastToastAt > ITEM_SHOP_DEBUG_THROTTLE_MS) {
-      itemShopDebugLastToastAt = performance.now();
-      showToast(`[調査用]どうぐや反応なし: クールダウン中(あと${Math.ceil((itemShopCooldownUntil - performance.now()) / 1000)}秒)`);
-    }
-    return;
-  }
+  if (performance.now() < itemShopCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - ITEM_SHOP_POS.x,
     islandPlayer.position.z - ITEM_SHOP_POS.z
   );
-  if (dist > 1.9) {
+  if (dist > 2.2) {
     shopPromptAnswered = false; // 離れたら次にまた近づいた時にたずね直す
     if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hideShopConfirm();
     return;
   }
 
-  // 2026/08/01 修正: ショップの方を向いている時だけ反応するようにする
-  // 2026/09/14 修正(調査用トーストで根本原因を特定): 建物自体の当たり判定(半径1.15+余白0.42=1.57)と
-  // この反応範囲(1.9)の間が0.33しかない。向き判定はプレイヤーの「移動キー入力の向き」を
-  // そのまま見ているため、円形の建物に沿って斜めに滑り込みながら近づくと、入力方向(≒壁に
-  // 押し込もうとしている向き)と実際の立ち位置から見た建物への方角がズレてしまい、
-  // 建物のすぐ前にいるのに「向いていない」と判定されるケースがあった。デフォルトの
-  // ±60度では厳しすぎるため、どうぐや/ダイヤショップ/食材合成屋の3店だけ緩めた
-  // 角度(約±100度)を使うようにする。
-  if (!isFacingTarget(ITEM_SHOP_POS, Math.PI * (100 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
-    if (performance.now() - itemShopDebugLastToastAt > ITEM_SHOP_DEBUG_THROTTLE_MS) {
-      itemShopDebugLastToastAt = performance.now();
-      // 2026/09/14 追加: 角度を±100度まで緩めても再現したため、閾値の問題ではない
-      // 可能性が高いと判断。実際のズレ角度・自機の向き・目標方角の生の数値を出して切り分ける。
-      const angleToTarget = Math.atan2(ITEM_SHOP_POS.x - islandPlayer.position.x, ITEM_SHOP_POS.z - islandPlayer.position.z);
-      let diffDeg = (islandPlayer.rotation.y - angleToTarget) * 180 / Math.PI;
-      while (diffDeg < -180) diffDeg += 360;
-      while (diffDeg > 180) diffDeg -= 360;
-      showToast(`[調査用]どうぐや反応なし: ズレ${diffDeg.toFixed(0)}度(許容±100度) 自機${(islandPlayer.rotation.y * 180 / Math.PI).toFixed(0)}度 目標${(angleToTarget * 180 / Math.PI).toFixed(0)}度 距離${dist.toFixed(2)}`);
-    }
+  // ショップの方を向いている時だけ反応するようにする(許容角度±120度)
+  if (!isFacingTarget(ITEM_SHOP_POS, Math.PI * (120 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
     return;
   }
 
@@ -349,10 +323,6 @@ function updateItemShopProximity() {
     // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
     if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !shopPromptAnswered && !isAnyIslandConfirmOpen()) {
       showShopConfirm();
-    } else if (performance.now() - itemShopDebugLastToastAt > ITEM_SHOP_DEBUG_THROTTLE_MS) {
-      itemShopDebugLastToastAt = performance.now();
-      const otherDialogOpen = !!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen);
-      showToast(`[調査用]どうぐや反応なし: 他ダイアログ表示中:${otherDialogOpen} 未回答フラグ:${shopPromptAnswered} 他確認画面:${isAnyIslandConfirmOpen()}`);
     }
   } else {
     itemShopCooldownUntil = performance.now() + 4000;

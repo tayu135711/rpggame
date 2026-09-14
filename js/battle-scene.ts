@@ -88,16 +88,15 @@ const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas || undefin
 battleRenderer.shadowMap.enabled = true;
 battleRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-// 2026/09/11 追加: フィールド探索(main.ts)には既にUnrealBloomPass(明るい発光素材だけを
-// ふわっと光らせるポストエフェクト)が入っているのに、戦闘シーンには無く見た目の質に差が
-// あったため追加。閾値・強さはフィールド版と同じ値を踏襲(既に調整済みの値のため)。
+// 2026/09/11 追加: 戦闘シーンのブルームエフェクト
+// 2026/09/14 修正: 白飛びやまぶしすぎを抑えるため、strengthを控えめ(0.28)にしthresholdを0.88へ引き上げ
 const battleComposer = new THREE.EffectComposer(battleRenderer);
 battleComposer.addPass(new THREE.RenderPass(battleScene, battleCamera));
 const battleBloomPass = new THREE.UnrealBloomPass(
   new THREE.Vector2(460, 210),
-  0.6,   // strength
+  0.28,  // strength (過度な発光を抑える)
   0.35,  // radius
-  0.82,  // threshold
+  0.88,  // threshold (高輝度ピクセルのみに限定)
 );
 battleComposer.addPass(battleBloomPass);
 window.battleComposer = battleComposer;
@@ -174,9 +173,9 @@ if (battleCanvas) {
 
 // ライティング
 // 2026/09/10 修正: ステージ別に空色・地色を変更できるよう変数として保持する(背景演出強化)。
-const battleHemiLight = new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.0);
+const battleHemiLight = new THREE.HemisphereLight(0xffffff, 0xffd9ec, 0.75);
 battleScene.add(battleHemiLight);
-const battleSun = new THREE.DirectionalLight(0xffffff, 0.8);
+const battleSun = new THREE.DirectionalLight(0xffffff, 0.65);
 battleSun.position.set(3, 5, 4);
 battleSun.castShadow = true;
 battleSun.shadow.mapSize.set(1024, 1024);
@@ -190,7 +189,7 @@ battleScene.add(battleSun);
 // 円の半径も3.6→5.0に広げて奥行き感を強化(背景演出強化)。
 const battleFloor = new THREE.Mesh(
   new THREE.CircleGeometry(5.0, 32),
-  new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
+  new THREE.MeshStandardMaterial({ color: 0xe6e6e6, transparent: true, opacity: 0.35 })
 );
 battleFloor.rotation.x = -Math.PI / 2;
 battleFloor.position.z = -0.5;

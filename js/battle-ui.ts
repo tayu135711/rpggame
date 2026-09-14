@@ -1592,7 +1592,6 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
   }
 
   log(`<span style="color:var(--red);">${e.type.name}の 「${moveName}」！</span>`);
-  if (typeof window.showSkillBanner === 'function') window.showSkillBanner(moveName, bossElement2);
   // 2026/09/11 追加: 仲間になった後のボス必殺技(executeBossUltimateSkill)は顔アイコン付きの
   // カットインまで出るのに、戦闘中の敵ボス本体の必殺技には無く格差があったため揃えた。
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(e, moveName, bossElement2, true);

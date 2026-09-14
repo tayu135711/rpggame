@@ -709,7 +709,6 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   /* ---------- 1幕: 使い手へスナップカットして「ため」をしっかり見せる ---------- */
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
   log(`<span style="color:var(--red);">${fighter.name}の 「${moveName}」！</span>`);
-  if (typeof window.showSkillBanner === 'function') window.showSkillBanner(moveName, ultElement);
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, moveName, ultElement, true);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(ultElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, ultElement);

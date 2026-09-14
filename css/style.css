@@ -4356,6 +4356,7 @@ html.is-touch-device #mobile-action   { display: block; }
   height: 116px;
   transform: translateY(-50%);
   opacity: 0;
+  display: none;
   pointer-events: none;
   z-index: 41; /* skill-banner(40)より前面 */
   overflow: visible;
@@ -4403,6 +4404,7 @@ html.is-touch-device #mobile-action   { display: block; }
                0 0 16px var(--skill-color);
 }
 #skill-cutin.show {
+  display: block;
   animation: skill-cutin-fade 1.05s steps(1, end) forwards;
 }
 #skill-cutin.show #skill-cutin-bar {

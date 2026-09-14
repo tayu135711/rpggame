@@ -1247,9 +1247,15 @@ function updatePortProximity() {
     if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) hidePortConfirm();
     return;
   }
-  // 2026/08/01 修正: 港(船)の方を向いている時だけ反応するようにする
-  // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-  if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !portPromptAnswered && isFacingTarget(PORT_POS) && !isAnyIslandConfirmOpen()) {
+
+  // スマホの「はなす」ボタンや決定キー(Z/Enter/Space)が押されたら、いつでもダイアログを開く
+  const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
+  if (keyDown) {
+    portPromptAnswered = false;
+  }
+
+  const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
+  if (!isConfirmOpen && !portPromptAnswered && isFacingTarget(PORT_POS)) {
     // 2026/08/13 追加: タケオにまだ会っていない(オープニング直後)なら、船には乗せず引き止める
     if (typeof storyFlags !== 'undefined' && !storyFlags.metTakeo) {
       portPromptAnswered = true; // 離れるまでは連呼しない

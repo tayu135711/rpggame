@@ -315,9 +315,15 @@ function updateItemShopProximity() {
     return;
   }
 
+  // スマホの「はなす」ボタンや決定キー(Z/Enter/Space)が押されたら、いつでもダイアログを開く
+  const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
+  if (keyDown) {
+    shopPromptAnswered = false;
+  }
+
   if (isItemShopUnlocked()) {
-    // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-    if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !shopPromptAnswered && !isAnyIslandConfirmOpen()) {
+    const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
+    if (!isConfirmOpen && !shopPromptAnswered) {
       showShopConfirm();
     }
   } else {
@@ -924,9 +930,17 @@ function updateDiamondShopProximity() {
     return;
   }
 
+  // スマホの「はなす」ボタンや決定キー(Z/Enter/Space)が押されたら、いつでもダイアログを開く
+  const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
+  if (keyDown) {
+    diamondShopPromptAnswered = false;
+  }
+
   if (isDiamondShopUnlocked()) {
-    // 2026/08/11 修正: 他の確認ダイアログが出ている間は重ねて出さない
-    if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !diamondShopPromptAnswered && !isAnyIslandConfirmOpen()) showDiamondShopConfirm();
+    const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
+    if (!isConfirmOpen && !diamondShopPromptAnswered) {
+      showDiamondShopConfirm();
+    }
   } else {
     diamondShopCooldownUntil = performance.now() + 4000;
     showToast(`ダイヤショップは ステージ${DIAMOND_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);

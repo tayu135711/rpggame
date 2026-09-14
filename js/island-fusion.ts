@@ -133,8 +133,14 @@ function updateFusionShopProximity() {
     return;
   }
 
+  // スマホの「はなす」ボタンや決定キー(Z/Enter/Space)が押されたら、いつでもダイアログを開く
+  const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
+  if (keyDown) {
+    fusionShopPromptAnswered = false;
+  }
+
   if (isFusionShopUnlocked()) {
-    if (!confirmOpen && !fusionShopPromptAnswered && !isAnyIslandConfirmOpen()) {
+    if (!confirmOpen && !fusionShopPromptAnswered) {
       // 2026/08/14 追加: 解放後、初めて近づいたときだけ先に説明会話をはさむ
       // (タケオが島にいればタケオ、離脱済みならスイートポテトが代わりに説明する)
       if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopExplain

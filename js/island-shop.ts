@@ -330,7 +330,13 @@ function updateItemShopProximity() {
   if (!isFacingTarget(ITEM_SHOP_POS, Math.PI * (100 / 180)) && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
     if (!itemShopDebugShown) {
       itemShopDebugShown = true;
-      showToast('[調査用]どうぐや反応なし: 建物の方を向いていないと判定されています');
+      // 2026/09/14 追加: 角度を±100度まで緩めても再現したため、閾値の問題ではない
+      // 可能性が高いと判断。実際のズレ角度・自機の向き・目標方角の生の数値を出して切り分ける。
+      const angleToTarget = Math.atan2(ITEM_SHOP_POS.x - islandPlayer.position.x, ITEM_SHOP_POS.z - islandPlayer.position.z);
+      let diffDeg = (islandPlayer.rotation.y - angleToTarget) * 180 / Math.PI;
+      while (diffDeg < -180) diffDeg += 360;
+      while (diffDeg > 180) diffDeg -= 360;
+      showToast(`[調査用]どうぐや反応なし: ズレ${diffDeg.toFixed(0)}度(許容±100度) 自機${(islandPlayer.rotation.y * 180 / Math.PI).toFixed(0)}度 目標${(angleToTarget * 180 / Math.PI).toFixed(0)}度 距離${dist.toFixed(2)}`);
     }
     return;
   }

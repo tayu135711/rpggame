@@ -116,6 +116,7 @@ window.refreshPlayerFieldModel = function refreshPlayerFieldModel() {
 };
 
 let playerAngle = 0;
+let lastFieldFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイマー(島側と対の実装)
 
 /* ---------------------------------------------------------
    キー入力
@@ -415,6 +416,7 @@ function animate() {
       // 片方だけでも進めるならその分だけ進めるようにする。
       let nx = player.position.x;
       let nz = player.position.z;
+      const prevX = nx, prevZ = nz;
       const tryX = nx + moveX;
       if (!checkCollision(tryX, nz, 0.5) && !collidesWithWalls(tryX, nz, 0.4)) {
         nx = tryX;
@@ -427,6 +429,14 @@ function animate() {
       player.position.z = nz;
       playerAngle      = Math.atan2(dx, dz);
       player.rotation.y = playerAngle;
+      // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加(島側と同じ間引き方式)。
+      if (nx !== prevX || nz !== prevZ) {
+        const nowMs = performance.now();
+        if (nowMs - lastFieldFootstepAt > 280) {
+          lastFieldFootstepAt = nowMs;
+          if (typeof SFX !== 'undefined' && typeof SFX.footstep === 'function') SFX.footstep();
+        }
+      }
     }
     updateWalkAnimation(player, dt, dx !== 0 || dz !== 0);
     updateFieldFollowers(dt);

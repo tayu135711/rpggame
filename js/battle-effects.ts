@@ -966,8 +966,20 @@ function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?:
   })();
 }
 
+// 2026/09/16 追加: 攻撃モーション終了時に共通で差し込む「着地の弾み(バネの収束)」。
+// strengthは技の勢いに応じて呼び出し側で加減する(通常攻撃は控えめ、bodyslam等の
+// 大技は強め、など)。updateAttackMotions側のsettleAnim分岐が実際の見た目を担当する。
+function triggerSettleBounce(mesh: BattleObject3DLike, strength: number = 1): void {
+  if (!mesh) return;
+  mesh.userData.settleAnim = { start: battleNow(), duration: 320, strength };
+}
+window.triggerSettleBounce = triggerSettleBounce;
+
 function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey }) {
   if (!mesh) return;
+  // settleAnim(自分の攻撃モーション後の着地バウンド)が残っている状態で被弾した場合、
+  // 優先度の都合でhitAnimの表示が遅延しないよう先に消しておく。
+  delete mesh.userData.settleAnim;
   mesh.userData.hitAnim = { start: battleNow(), duration: 400 };
   const big = opts && opts.big;
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
@@ -977,6 +989,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   // ここで一言呼ぶだけで攻撃モーション全体が一瞬止まる/粘るような効果になる。
   if (typeof setBattleSlowMotion === 'function') setBattleSlowMotion(0.04, big ? 90 : 55);
   triggerCameraShake(big ? 0.28 : 0.13);
+  if (typeof window.HAPTICS !== 'undefined') (big ? window.HAPTICS.bigHit : window.HAPTICS.hit)();
   const flashColor = opts && opts.element
     ? ({
         fire: '#ff6b30', water: '#30a8ff', nature: '#50d050',
@@ -1065,6 +1078,10 @@ function updateAttackMotions() {
     }
 
     // 2026/09/03 追加: ひんし状態。faintAnim(遷移中)以外は静止させ、通常のブレス等は行わない。
+    // 2026/09/16 修正: 不透明度の着地点が0.45(中途半端に見える状態)だったため、
+    // 沈み込み+傾きと合わさって「半透明の幽霊が戦場に居座り続ける」ように見えてしまい、
+    // 「気持ち悪い」との指摘を受けた。0.15まで下げ、ほぼ見えない状態に寄せる
+    // (仲間が誰か分かる最低限の輪郭だけは残す)。
     if (mesh.userData.fainted) {
       if (mesh.userData.faintAnim) {
         const fa = mesh.userData.faintAnim;
@@ -1072,7 +1089,7 @@ function updateAttackMotions() {
         const ease = 1 - Math.pow(1 - t, 2);
         mesh.position.y = -0.16 * ease;
         mesh.rotation.x = 0.3 * ease;
-        (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1 - 0.55 * ease; });
+        (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1 - 0.85 * ease; });
         if (t >= 1) delete mesh.userData.faintAnim;
       }
       return;
@@ -1206,6 +1223,7 @@ function updateAttackMotions() {
           mesh.scale.set(baseScale, baseScale, baseScale);
           mesh.rotation.x = 0; mesh.rotation.y = enemyBattleModels.includes(mesh) ? 0 : Math.PI;
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.1);
         }
 
       } else if (a.type === 'bodyslam') {
@@ -1247,6 +1265,7 @@ function updateAttackMotions() {
           mesh.scale.set(baseScale, baseScale, baseScale);
           mesh.rotation.x = 0;
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.6);
         }
 
       } else if (a.type === 'spin') {
@@ -1280,6 +1299,7 @@ function updateAttackMotions() {
           mesh.scale.set(baseScale, baseScale, baseScale);
           mesh.rotation.y = enemyBattleModels.includes(mesh) ? 0 : Math.PI;
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
         }
 
       } else if (a.type === 'jump') {
@@ -1314,6 +1334,7 @@ function updateAttackMotions() {
           mesh.position.set(a.baseX, 0, a.baseZ);
           mesh.scale.set(baseScale, baseScale, baseScale);
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.2);
         }
 
       } else if (a.type === 'breath') {
@@ -1359,6 +1380,7 @@ function updateAttackMotions() {
           mesh.scale.set(baseScale, baseScale, baseScale);
           mesh.rotation.x = 0;
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.9);
         }
 
       } else if (a.type === 'wobble') {
@@ -1383,6 +1405,7 @@ function updateAttackMotions() {
           mesh.position.y = 0;
           mesh.rotation.z = 0;
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.8);
         }
       } else if (a.type === 'roll') {
         const windupEnd = 0.2;
@@ -1404,6 +1427,7 @@ function updateAttackMotions() {
           mesh.position.y = 0;
           mesh.rotation.x = 0;
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
         }
       } else {
         // 通常攻撃: 溜め(振りかぶり)→ 一気に繰り出す → 戻る、の3段階モーションに変更
@@ -1473,7 +1497,29 @@ function updateAttackMotions() {
           mesh.scale.set(baseScale, baseScale, baseScale);
           mesh.rotation.x = 0;
           delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.7);
         }
+      }
+    } else if (mesh.userData.settleAnim) {
+      // 2026/09/16 追加: 「着地オーバーシュート(動きの最後に少し行き過ぎて戻る、
+      // バネっぽい動き)がほしい」との要望を受けて追加。既存のatkAnim各分岐は
+      // どれも最後にt>=1でピッタリ基準位置/スケールへ戻すだけ(オーバーシュート無し)
+      // だったので、各分岐を書き換える代わりに、攻撃モーション終了時に共通で
+      // 差し込める「着地後のひと弾み」を1つだけ用意する方式にした。
+      // 減衰する正弦波(バネの動き)でスケールを基準値より一瞬だけ行き過ぎさせてから収束させる。
+      const sa = mesh.userData.settleAnim;
+      const t = Math.min(1, (battleNow() - sa.start) / sa.duration);
+      const decay = 1 - t;
+      const wobble = Math.sin(t * Math.PI * 2.4) * 0.07 * sa.strength * decay * decay;
+      const s = baseScale * (1 + wobble);
+      mesh.scale.set(s, s * (1 - wobble * 0.6), s);
+      mesh.position.x = bx;
+      mesh.position.z = bz;
+      mesh.position.y = Math.max(0, -wobble) * 0.5;
+      if (t >= 1) {
+        mesh.scale.set(baseScale, baseScale, baseScale);
+        mesh.position.set(bx, 0, bz);
+        delete mesh.userData.settleAnim;
       }
     } else if (mesh.userData.hitAnim) {
       const h = mesh.userData.hitAnim;
@@ -1658,3 +1704,37 @@ window.spawnOnigiriRainFX = spawnOnigiriRainFX;
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.ULTIMATE_WEAPON_CONFIGS = ULTIMATE_WEAPON_CONFIGS;
+
+// 2026/09/16 追加: 「コイン/経験値の獲得数字が一瞬で確定表示されるのは味気ない」との
+// 指摘を受けて追加した汎用カウントアップ演出。battleNow()(バトル中のスローモーション
+// 仮想時計)ではなく、実時間のperformance.now()で動かす — 戦闘終了後のリザルト画面で
+// 使う想定のため、バトル側のスロー状態に影響されたくない。
+// イージングは減速カーブ(ease-out)で、数字が「シャリシャリ」っと減速しながら止まる感じにする。
+function animateNumberCountUp(
+  el: HTMLElement,
+  target: number,
+  opts: { duration?: number; delay?: number; prefix?: string; suffix?: string } = {}
+): void {
+  if (!el) return;
+  const duration = opts.duration ?? 600;
+  const delay    = opts.delay ?? 0;
+  const prefix   = opts.prefix ?? '';
+  const suffix   = opts.suffix ?? '';
+  const run = () => {
+    const startTime = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3); // cubic ease-out
+      const value = Math.round(target * eased);
+      el.textContent = `${prefix}${value}${suffix}`;
+      if (t < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.textContent = `${prefix}${target}${suffix}`; // 誤差防止で最後にきっちり確定値へ
+      }
+    };
+    requestAnimationFrame(step);
+  };
+  if (delay > 0) setTimeout(run, delay); else run();
+}
+window.animateNumberCountUp = animateNumberCountUp;

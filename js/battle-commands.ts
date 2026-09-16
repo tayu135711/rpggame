@@ -1305,6 +1305,7 @@ async function executeCapture(): Promise<void> {
   if (Math.random() < chance) {
     log(`やった！ ${e.type.name} をつかまえた！`);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
+    if (typeof window.HAPTICS !== 'undefined') window.HAPTICS.capture();
 
     const rollFloor: (minRarity: Rarity) => Rarity = (typeof window.rollRarityWithFloor === 'function')
       ? window.rollRarityWithFloor

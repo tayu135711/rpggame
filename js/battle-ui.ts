@@ -628,6 +628,14 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   // そのまま起きていた(戦闘開始直後にバー・アイコン枠だけが一瞬/居座って見える)。
   if (skillCutinEl) skillCutinEl.classList.remove('show', 'big');
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
+  // 2026/09/17 修正(バグ・同種): ロックオン用レティクル(battle-scene.ts)は戦闘をまたいで
+  // 使い回すシングルトンなので、「初回表示時だけ瞬間ワープさせ、以降はなめらかに追従させる」
+  // 判定(userData.lastXがundefinedかどうか)がゲーム起動後いちばん最初の戦闘でしか
+  // 成立せず、2戦目以降は毎回、前の戦闘終了時に残っていた位置から新しい敵へなめらかに
+  // 寄っていく(=避けたかったはずの「テレポートして見える」見た目)になっていた。
+  // skill-banner等と同じく、戦闘開始のたびにここで追従状態をリセットする。
+  lockOnReticleTrackedMesh = null;
+  if (lockOnReticle && lockOnReticle.userData) delete lockOnReticle.userData.lastX;
 
   // ステージ4・9はボス戦だけ、タケオが一時的にゲスト参戦する
   // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)
@@ -707,6 +715,7 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   if (!enemy.isBoss && typeof window.playBgm === 'function' && window.BGM_PATHS) {
     window.playBgm(window.BGM_PATHS.battle);
   }
+  if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   if (overlay) overlay.style.display = 'flex';
   if (typeof window.resizeBattleCanvas === 'function') window.resizeBattleCanvas();
   // 2026/07/28 修正(重大バグ): フィールド探索用の「パーティ早見パネル」(#party-panel)が
@@ -940,6 +949,7 @@ function endBattle(): void {
   const battleTutorialHint = document.getElementById('battle-tutorial-hint');
   if (battleTutorialHint) battleTutorialHint.style.display = 'none';
   if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
+  if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal(220);
   if (overlay) overlay.style.display = 'none';
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
@@ -1009,6 +1019,7 @@ function showBattleVictoryResults(onDone: () => void): void {
   if (!modal || !fighters.length) { onDone(); return; }
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function' && results.length) window.SFX.levelUp();
+  if (results.length && typeof window.HAPTICS !== 'undefined') window.HAPTICS.levelUp();
   // 2026/08/03追加、2026/08/04再復元: とくぎ解放があれば、レベルアップ音の少し後に専用の効果音を重ねる
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.skillReady === 'function' && results.some((r: LevelUpResult) => r.skillUnlocked)) {
     setTimeout(() => window.SFX.skillReady(), 260);
@@ -1018,7 +1029,18 @@ function showBattleVictoryResults(onDone: () => void): void {
   const gainedCoins = typeof window.lastBattleRewardCoins === 'number' ? window.lastBattleRewardCoins : 0;
   const rewardsEl = document.getElementById('battle-victory-rewards');
   if (rewardsEl) {
-    rewardsEl.innerHTML = `コイン <span class="battle-victory-coin">+${gainedCoins}</span>　経験値 <span class="battle-victory-exp">+${gainedExp}</span>（なかま全員）`;
+    // 2026/09/16 修正: 「コイン/経験値の獲得数字が一瞬で確定表示されるのは味気ない」との
+    // 指摘を受け、0から目標値までシャリシャリ増えるカウントアップ表示に変更。
+    // 数字部分だけ後からJSで書き換えられるよう、値をspanのdata属性に持たせておく。
+    rewardsEl.innerHTML = `コイン <span class="battle-victory-coin" data-count-to="${gainedCoins}">+0</span>　経験値 <span class="battle-victory-exp" data-count-to="${gainedExp}">+0</span>（なかま全員）`;
+    if (typeof window.animateNumberCountUp === 'function') {
+      const coinEl = rewardsEl.querySelector('.battle-victory-coin') as HTMLElement | null;
+      const expEl  = rewardsEl.querySelector('.battle-victory-exp') as HTMLElement | null;
+      if (coinEl) window.animateNumberCountUp(coinEl, gainedCoins, { prefix: '+', duration: 700 });
+      if (expEl)  window.animateNumberCountUp(expEl,  gainedExp,  { prefix: '+', duration: 700, delay: 120 });
+    } else {
+      rewardsEl.innerHTML = `コイン <span class="battle-victory-coin">+${gainedCoins}</span>　経験値 <span class="battle-victory-exp">+${gainedExp}</span>（なかま全員）`;
+    }
   }
 
   const maxLv = typeof window.MAX_LEVEL === 'number' ? window.MAX_LEVEL : 50;

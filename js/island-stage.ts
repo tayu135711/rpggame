@@ -76,9 +76,35 @@ function isIslandMenuOpen() {
     (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen) ||
     // 2026/09/01 追加: デコレーションの「むき調整プレビュー」はA/D・矢印キーを回転に使うため、
     // 開いている間は通常の島移動を止めないと、回そうとした分だけ島を歩いてしまう。
-    (typeof decorationPreviewActive !== 'undefined' && decorationPreviewActive)
+    (typeof decorationPreviewActive !== 'undefined' && decorationPreviewActive) ||
+    // 2026/09/15 追加(重要バグ修正): 汎用ConfirmDialog(confirm-dialog.ts、どうぐや/ダイヤ
+    // ショップ/合成屋/港/宝箱/回復スポット等が共通で使う confirmDialogOpen)がここに
+    // 含まれていなかったため、「どうぐやに行きますか？」等が表示されている間もプレイヤーが
+    // 裏でWASD移動し続けられてしまっていた。近づいてダイアログが開いた直後、そのまま前進を
+    // 続けると各施設の updateXxxProximity() が次フレームで dist>2.2 を検出して即座に
+    // closeConfirmDialog() してしまい、「プルプルプルルと音は鳴るがダイアログが一瞬で消えて
+    // 見えない」という報告の原因になっていた。他のモーダルと同様にここへ追加し、
+    // ダイアログ表示中は島の移動そのものを止める。
+    (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) ||
+    // 2026/09/15 追加(同種バグの横展開調査で発見): 会話ウィンドウ(dialogueOpen、story.ts)は
+    // 画面下の小さなボックスで島シーン自体を覆わないため、この判定に入っていないと会話中も
+    // 裏でWASD移動できてしまう。迷路/フィールド側は main.ts の isFieldMenuOpen() 相当の判定に
+    // 既に dialogueOpen が入っているのに、島マップ側だけ抜けていた非対称を解消する。
+    // (updateTakeoProximity側のコメントは「showDialogue中はメインループ側で島の移動が止まる」
+    // 前提で書かれていたが、実際には止まっていなかった)
+    (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
+    // 2026/09/15 追加(同種): デコレーションの「かざれるアイテムを選んでね」一覧
+    // (decorationPickerOpen)も、同じ設置フローの後半にある「むき調整プレビュー」
+    // (decorationPreviewActive、既にここでブロック済み)と扱いを揃える。
+    (typeof decorationPickerOpen !== 'undefined' && decorationPickerOpen) ||
+    // 2026/09/15 追加(同種・予防的): 釣り開始確認(fishingStartConfirmOpen)は距離超過での
+    // 自動クローズこそ無い(ボタン操作待ち)ものの、表示中に歩き回れてしまう点は同じ穴。
+    // フィールド側(main.ts)の判定には元から入っており、島側だけ抜けていた。
+    (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen)
   );
 }
+
+let lastIslandFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイマー
 
 function updateIslandPlayer(dt: number) {
   if (openingCutscenePlaying) return;
@@ -165,6 +191,16 @@ function updateIslandPlayer(dt: number) {
     islandPlayer.position.z = nz;
     // 入力方向(dx, dz)の向きを向く
     islandPlayer.rotation.y = Math.atan2(dx, dz);
+    // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。実際に位置が動いた
+    // フレームだけ、一定間隔(280ms)ごとに軽い足音を鳴らす(毎フレーム鳴らすと
+    // うるさくなるため間引く)。
+    if (movedX || movedZ) {
+      const nowMs = performance.now();
+      if (nowMs - lastIslandFootstepAt > 280) {
+        lastIslandFootstepAt = nowMs;
+        if (typeof SFX !== 'undefined' && typeof SFX.footstep === 'function') SFX.footstep();
+      }
+    }
   }
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
   updateItemShopProximity();
@@ -720,6 +756,9 @@ function openIslandOverlay() {
   islandOverlayOpen = true;
   const stageGuideHintEl = document.getElementById('stage-guide-hint')!;
   if (stageGuideHintEl) stageGuideHintEl.style.display = 'none';
+  // 2026/09/16 追加: 「他のシーン遷移(島↔迷路等)にも画面フェードを広げてほしい」との
+  // 要望を受けて追加。戦闘開始/終了で使ったtriggerSceneFadeRevealをここでも使い回す。
+  if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   islandOverlayEl.style.display = 'flex';
   hudEl.style.display       = 'none';
   document.getElementById('stamina-badge')!.style.display = 'none';
@@ -800,6 +839,7 @@ function checkStage5AftermathEvent() {
 
 function closeIslandOverlay() {
   islandOverlayOpen = false;
+  if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   islandOverlayEl.style.display = 'none';
   hudEl.style.display       = 'block';
   document.getElementById('stamina-badge')!.style.display = 'flex';
@@ -1255,7 +1295,12 @@ function updatePortProximity() {
   }
 
   const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
-  if (!isConfirmOpen && !portPromptAnswered && isFacingTarget(PORT_POS)) {
+  // 2026/09/15 修正(横展開調査で発見): どうぐや/ダイヤショップ/合成屋は「近づいても
+  // 反応がない」バグの対策として過去に isFacingTarget() による向き判定を撤廃し、
+  // 距離だけで反応するように緩和済み(33811ca "Relax facing-angle check for island shops"等)。
+  // 港(updatePortProximity)だけこの緩和が漏れており、他の施設と違って「船の方を
+  // 向いていないと反応しない」ままだった。他施設と挙動を揃えるため撤廃する。
+  if (!isConfirmOpen && !portPromptAnswered) {
     // 2026/08/13 追加: タケオにまだ会っていない(オープニング直後)なら、船には乗せず引き止める
     if (typeof storyFlags !== 'undefined' && !storyFlags.metTakeo) {
       portPromptAnswered = true; // 離れるまでは連呼しない

@@ -4,6 +4,20 @@
 const partyModal = document.getElementById('party-modal')!;
 let explorationPartyLocked = false;
 
+// 2026/09/15 追加: 「だれが何をするか分からない」との要望を受け、一覧で役割が一目で
+// わかる小さなバッジを出す。役割の解決はとくぎパネルと同じgetFighterSkillInfo()を使い、
+// 表示専用の別ロジックを作って実際の技とズレることがないようにする。
+function getFighterRoleBadgeHtml(f: Fighter, opts: { compact?: boolean } = {}): string {
+  if (typeof getFighterSkillInfo !== 'function') return '';
+  const skill = getFighterSkillInfo(f);
+  const meta = skill && SKILL_ROLE_BADGES[skill.role as string];
+  if (!meta) return '';
+  if (opts.compact) {
+    return `<span title="${meta.label}" style="position:absolute; top:-2px; left:-2px; font-size:9px; background:${meta.color}; border:1px solid var(--ink); border-radius:50%; width:14px; height:14px; display:flex; align-items:center; justify-content:center; line-height:1;">${meta.icon}</span>`;
+  }
+  return `<span style="background:${meta.color}; color:#fff; font-size:8px; padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px; white-space:nowrap;">${meta.icon} ${meta.label}</span>`;
+}
+
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
   explorationPartyLocked = !!options.locked;
   // 2026/08/03 修正: 自動そうびボタンは装備変更画面(openEquipManager)でだけ表示したいので、
@@ -39,6 +53,7 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
         </div>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px; width:100%;">
           ${f.element ? `<span style="background:${ELEMENT_COLORS[f.element]}; color:#fff; font-size:8px; padding:1px 2px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px;">${ELEMENT_NAMES[f.element]}</span>` : ''}
+          ${getFighterRoleBadgeHtml(f)}
           ${(typeof getFreshnessBadgeHtml === 'function') ? getFreshnessBadgeHtml(f) : ''}
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:4px; width:100%; justify-content:flex-end;">
@@ -83,6 +98,7 @@ function renderBoxRoster() {
         <span style="position:relative; display:inline-block;">
           <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
           ${freshDot}
+          ${getFighterRoleBadgeHtml(f, { compact: true })}
         </span>
         <div class="box-room-name">${f.name}</div>
         <div class="box-room-lvl">Lv.${f.level}</div>

@@ -294,16 +294,17 @@ function hideShopConfirm() {
   if (typeof closeConfirmDialog === 'function') closeConfirmDialog('item-shop');
 }
 
-// 2026/09/14 追加: 「どうぐやに近づいても何の反応もない(ダイアログすら出ない)」の調査用。
-// ロジックを読んだ限りダイヤショップ/合成屋と同じ作りで問題が見当たらなかったため、
-// 実機でどの条件で止まっているかをトーストで可視化する。原因が特定でき次第、
-// この一時デバッグ表示(itemShopDebugLastToastAt関連)は削除すること。
-// 2026/09/14 追加(2回目): 一度出たら消える「一度だけ」表示だと、歩いて近づく途中の
-// 1フレームしか見られず、値がその後どう変化するか(近づくほど収束するのか、
-// 常に大きくズレたままなのか)が分からなかった。一定間隔(400ms)ごとに出し直す
-// 「ほぼリアルタイム表示」に変更し、歩きながら数値の変化を目で追えるようにする。
+// 2026/09/15 追記: 上記デバッグ調査時点(09/14)ではロジック単体を読んでも原因不明だったが、
+// 正体は isIslandMenuOpen() に confirmDialogOpen が入っておらず、ダイアログ表示中もプレイヤーが
+// 移動を続けられてしまい、次のフレームで dist>2.2 と判定されて即座に閉じていた、というものだった
+// (island-stage.ts の isIslandMenuOpen() を参照)。デバッグ用の一時コードは既に撤去済み。
 function updateItemShopProximity() {
   if (shopScreenEl.style.display === 'block') return;
+  // 2026/09/16 修正: 「未解放のショップは建物自体が表示されていないのに、近づくと
+  // 『ステージ2をクリアすると開放されるよ』という説明トーストだけ出るのは、
+  // 何もない場所でポップアップが出て不自然」との指摘を受け、未解放時は判定自体を
+  // 完全にスキップするようにした(建物が無い=そこには何も無い、という扱いに統一)。
+  if (!isItemShopUnlocked()) return;
   if (performance.now() < itemShopCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - ITEM_SHOP_POS.x,
@@ -321,14 +322,9 @@ function updateItemShopProximity() {
     shopPromptAnswered = false;
   }
 
-  if (isItemShopUnlocked()) {
-    const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
-    if (!isConfirmOpen && !shopPromptAnswered) {
-      showShopConfirm();
-    }
-  } else {
-    itemShopCooldownUntil = performance.now() + 4000;
-    showToast('どうぐやは ステージ2をクリアすると 開放されるよ！');
+  const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
+  if (!isConfirmOpen && !shopPromptAnswered) {
+    showShopConfirm();
   }
 }
 
@@ -919,6 +915,8 @@ function hideDiamondShopConfirm() {
 function updateDiamondShopProximity() {
   if (!diamondShopUiReady) return;
   if (diamondShopScreenEl.style.display === 'block') return;
+  // 2026/09/16 修正: どうぐやと同様、未解放時は判定自体をスキップする。
+  if (!isDiamondShopUnlocked()) return;
   if (performance.now() < diamondShopCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - DIAMOND_SHOP_POS.x,
@@ -936,14 +934,9 @@ function updateDiamondShopProximity() {
     diamondShopPromptAnswered = false;
   }
 
-  if (isDiamondShopUnlocked()) {
-    const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
-    if (!isConfirmOpen && !diamondShopPromptAnswered) {
-      showDiamondShopConfirm();
-    }
-  } else {
-    diamondShopCooldownUntil = performance.now() + 4000;
-    showToast(`ダイヤショップは ステージ${DIAMOND_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);
+  const isConfirmOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
+  if (!isConfirmOpen && !diamondShopPromptAnswered) {
+    showDiamondShopConfirm();
   }
 }
 

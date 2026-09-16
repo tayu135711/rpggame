@@ -121,6 +121,8 @@ function hideFusionShopConfirm() {
 function updateFusionShopProximity() {
   if (!fusionShopUiReady) return;
   if (fusionShopScreenEl.style.display === 'block') return;
+  // 2026/09/16 修正: どうぐや/ダイヤショップと同様、未解放時は判定自体をスキップする。
+  if (!isFusionShopUnlocked()) return;
   if (performance.now() < fusionShopCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - FUSION_SHOP_POS.x,
@@ -139,22 +141,17 @@ function updateFusionShopProximity() {
     fusionShopPromptAnswered = false;
   }
 
-  if (isFusionShopUnlocked()) {
-    if (!confirmOpen && !fusionShopPromptAnswered) {
-      // 2026/08/14 追加: 解放後、初めて近づいたときだけ先に説明会話をはさむ
-      // (タケオが島にいればタケオ、離脱済みならスイートポテトが代わりに説明する)
-      if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopExplain
-          && typeof showDialogueOnce === 'function' && typeof getFusionShopExplainLines === 'function') {
-        showDialogueOnce('seenFusionShopExplain', getFusionShopExplainLines(), () => {
-          if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !fusionShopPromptAnswered) showFusionShopConfirm();
-        });
-      } else {
-        showFusionShopConfirm();
-      }
+  if (!confirmOpen && !fusionShopPromptAnswered) {
+    // 2026/08/14 追加: 解放後、初めて近づいたときだけ先に説明会話をはさむ
+    // (タケオが島にいればタケオ、離脱済みならスイートポテトが代わりに説明する)
+    if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopExplain
+        && typeof showDialogueOnce === 'function' && typeof getFusionShopExplainLines === 'function') {
+      showDialogueOnce('seenFusionShopExplain', getFusionShopExplainLines(), () => {
+        if (!(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !fusionShopPromptAnswered) showFusionShopConfirm();
+      });
+    } else {
+      showFusionShopConfirm();
     }
-  } else {
-    fusionShopCooldownUntil = performance.now() + 4000;
-    showToast(`食材合成屋は ステージ${FUSION_SHOP_UNLOCK_STAGE}をクリアすると 開放されるよ！`);
   }
 }
 

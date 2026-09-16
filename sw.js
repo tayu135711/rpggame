@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v39'; // 2026/09/15: 各施設プロキシミティのガード条件シンプル化＆決定キー/はなすボタン直接起動対応。
+const CACHE_VERSION = 'v58'; // 2026/09/16: プリキャッシュ一覧の漏れ(models-stage14-16.js)を修正。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -61,6 +61,7 @@ const PRECACHE_URLS = [
   './js/models-stage9.js',
   './js/models-stage11.js',
   './js/models-stage12.js',
+  './js/models-stage14-16.js',
   './js/models-enemy-types.js',
   './js/story-entrance.js',
   './js/knowledge.js',

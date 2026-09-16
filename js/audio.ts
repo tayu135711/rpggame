@@ -101,6 +101,9 @@ const SFX: Record<string, (...args: any[]) => void> = {
   hit()         { beep(jitterFreq(150), 0.09, 'square', 0.22); },
   hitBig()      { sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
   defend()      { beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
+  // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。移動中に一定間隔で鳴らす、
+  // ごく短く控えめな「コッ」という低めの音。毎回わずかにピッチを揺らして単調さを消す。
+  footstep()    { beep(jitterFreq(110, 0.12), 0.045, 'square', 0.07); },
   heal()        { [523, 659, 784].forEach((f, i) => beep(f, 0.14, 'sine', 0.16, i * 0.07)); },
 
   captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
@@ -161,43 +164,123 @@ const SFX: Record<string, (...args: any[]) => void> = {
 /* ---------------------------------------------------------
    BGM (音源ファイルはユーザー側で用意する想定)
 --------------------------------------------------------- */
-function getBgmEl(): HTMLAudioElement | null {
-  return document.getElementById('bgm-player') as HTMLAudioElement | null;
+// 2026/09/16 修正: 「BGM切り替えがel.src差し替え→即playのハードカットで味気ない」との
+// 指摘を受け、クロスフェード対応に変更。#bgm-player と #bgm-player-2 の2つを交互に使い、
+// 再生中の側をフェードアウトしながら、もう片方に新しい曲をフェードインで重ねる。
+let bgmActiveSlot: 1 | 2 = 1;
+let bgmFadeToken = 0; // 短時間に連続で曲が切り替わった場合、古いフェードループを打ち切るための世代カウンタ
+
+function getBgmEl(slot: 1 | 2 = bgmActiveSlot): HTMLAudioElement | null {
+  return document.getElementById(slot === 1 ? 'bgm-player' : 'bgm-player-2') as HTMLAudioElement | null;
+}
+
+/** 指定した要素のvolumeを、指定ミリ秒かけて目標値へなめらかに変化させる。 */
+function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token: number, onDone?: () => void): void {
+  const from = el.volume;
+  const start = performance.now();
+  const step = (now: number) => {
+    if (token !== bgmFadeToken) return; // 途中で別の曲切り替えが割り込んだら打ち切る
+    const t = Math.min(1, (now - start) / duration);
+    el.volume = from + (to - from) * t;
+    if (t < 1) {
+      requestAnimationFrame(step);
+    } else if (onDone) {
+      onDone();
+    }
+  };
+  requestAnimationFrame(step);
 }
 
 /**
  * BGMを再生する。
  * @param src   - 音源ファイルのパス (例: 'audio/island.mp3')。省略時は現在の曲を再開するだけ。
  * @param loop - ループ再生するか (既定true。ステージクリア曲など1回だけ鳴らす場合はfalseを渡す)
+ * @param fadeMs - クロスフェードの長さ(ミリ秒)。0を渡すと従来通り即時切り替え。
  */
-function playBgm(src?: string, loop: boolean = true): void {
-  const el = getBgmEl();
-  if (!el) return;
-  const sourceChanged = !!src && el.getAttribute('data-src') !== src;
-  if (sourceChanged) {
-    el.src = src;
-    el.setAttribute('data-src', src);
+function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void {
+  const currentEl = getBgmEl();
+  if (!currentEl) return;
+  const sourceChanged = !!src && currentEl.getAttribute('data-src') !== src;
+
+  if (!sourceChanged) {
+    // 曲自体は変わらない(同じ曲の再開など)場合は、従来通りその場で再生するだけ。
+    currentEl.loop = loop;
+    currentEl.volume = audioMuted ? 0 : bgmVolume;
+    if (src) currentEl.currentTime = 0;
+    currentEl.play().catch(() => {});
+    return;
   }
-  el.loop = loop;
-  el.volume = audioMuted ? 0 : bgmVolume;
-  // 引数なしは現在の曲の再開なので、再生位置を先頭へ戻さない。
-  // 新しい曲、または同じ曲を明示指定した場合は従来どおり先頭から再生する。
-  if (src) el.currentTime = 0;
-  el.play().catch(() => { /* ユーザー操作前は再生をブロックされることがあるので無視 */ });
+
+  bgmFadeToken++;
+  const token = bgmFadeToken;
+  const nextSlot: 1 | 2 = bgmActiveSlot === 1 ? 2 : 1;
+  const nextEl = getBgmEl(nextSlot)!;
+  const prevEl = currentEl;
+
+  nextEl.loop = loop;
+  nextEl.setAttribute('data-src', src!);
+  nextEl.src = src!;
+  nextEl.currentTime = 0;
+  nextEl.volume = 0;
+  nextEl.play().catch(() => {});
+
+  const targetVol = audioMuted ? 0 : bgmVolume;
+  if (fadeMs > 0 && !audioMuted) {
+    fadeBgmVolume(nextEl, targetVol, fadeMs, token);
+    fadeBgmVolume(prevEl, 0, fadeMs, token, () => { prevEl.pause(); });
+  } else {
+    nextEl.volume = targetVol;
+    prevEl.pause();
+  }
+  bgmActiveSlot = nextSlot;
 }
 
 function stopBgm(): void {
-  const el = getBgmEl();
-  if (el) el.pause();
+  const a = getBgmEl(1);
+  const b = getBgmEl(2);
+  if (a) a.pause();
+  if (b) b.pause();
 }
 
 /** ミュート状態を切り替える。効果音・BGM両方に反映される */
 function setAudioMuted(v: boolean): void {
   audioMuted = v;
   window.audioMuted = v; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
-  const el = getBgmEl();
-  if (el) el.volume = audioMuted ? 0 : bgmVolume;
+  bgmFadeToken++; // 進行中のフェードがあれば打ち切り、ミュート状態を確実に反映する
+  // 2026/09/17 修正(バグ): 打ち切るだけだと、クロスフェードの最中にミュート操作が割り込んだ場合、
+  // フェードアウト中だった非アクティブ側の<audio>要素がpause()も音量確定もされないまま
+  // 取り残されてしまい、「ミュートしたのに古い曲が鳴り続ける」ことがあった
+  // (fadeBgmVolume側はtoken不一致を検知してループを止めるだけで、後始末はしていなかったため)。
+  // アクティブ側は従来どおり音量を確定させ、非アクティブ側(=本来鳴っていてはいけない側)は
+  // ここで無条件にpauseして音量も0に確定させ、確実に片付ける。
+  const activeEl = getBgmEl();
+  if (activeEl) activeEl.volume = audioMuted ? 0 : bgmVolume;
+  const inactiveEl = getBgmEl(bgmActiveSlot === 1 ? 2 : 1);
+  if (inactiveEl) { inactiveEl.volume = 0; inactiveEl.pause(); }
 }
+
+
+// 2026/09/16 追加: 「ハプティクス(振動)が一切無い」との指摣を受けて追加。
+// スマホでのプレイを想定し、ヒット/捕獲成功/レベルアップ等の節目で軽く振動させる。
+// SFXのミュート設定とは独立させている(振動はサウンドではないため、ミュート中でも鳴らす)。
+// iOS Safariはnavigator.vibrate未対応だが、featureテストで自動的に何もしないだけなので安全。
+function vibrate(pattern: number | number[]): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch { /* 対応していない環境では何もしない */ }
+}
+window.vibrate = vibrate;
+
+const HAPTICS = {
+  hit:      () => vibrate(12),
+  bigHit:   () => vibrate([18, 24, 30]),
+  capture:  () => vibrate([14, 50, 14, 50, 70]),
+  levelUp:  () => vibrate([12, 30, 12, 30, 40]),
+  faint:    () => vibrate([30, 40, 60]),
+};
+window.HAPTICS = HAPTICS;
 
 /* ミュートボタン */
 const btnMuteToggle = document.getElementById('btn-mute-toggle');

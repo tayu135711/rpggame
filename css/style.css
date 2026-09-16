@@ -2483,12 +2483,21 @@ html.is-touch-device #mobile-action   { display: block; }
   justify-content: center;
   background: rgba(43, 24, 16, 0.55);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  /* 2026/09/16 追加: 「モーダルの開閉が瞬間表示でハードカットに見える」との指摘を受け、
+     既存のdexRegistrationFadeIn(ずかん新規登録演出で使っているシンプルなopacityフェード)
+     を使い回す。display:none→flexへ切り替わるたび、animationは自動的に最初から再生される
+     ため、呼び出し側(JS)は一切変更不要。 */
+  animation: dexRegistrationFadeIn 0.18s ease;
 }
 
 #gacha-box, #party-box, #battle-victory-box, #shop-quiz-box, #inventory-box, #shrine-quiz-box, #shrine-result-box {
   width: min(360px, 88vw);
   padding: 20px;
   text-align: center;
+  /* 2026/09/16 追加: 背景のフェードだけだと箱がいきなり出てくるので、箱側にも
+     控えめな拡大しながらのポップインを足す(fish-catch-boxのような跳ねる演出ほど
+     主張しない、頻繁に開くモーダル向けの控えめな加減)。 */
+  animation: modal-box-pop-in 0.2s ease-out;
 }
 
 /* モンスターずかん (2026/08/04 追加) */
@@ -2501,6 +2510,7 @@ html.is-touch-device #mobile-action   { display: block; }
   justify-content: center;
   background: rgba(43, 24, 16, 0.55);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  animation: dexRegistrationFadeIn 0.18s ease;
 }
 #dex-box {
   width: min(560px, 92vw);
@@ -2509,6 +2519,7 @@ html.is-touch-device #mobile-action   { display: block; }
   text-align: center;
   display: flex;
   flex-direction: column;
+  animation: modal-box-pop-in 0.2s ease-out;
 }
 #dex-progress-count {
   font-size: 11px;
@@ -2627,11 +2638,13 @@ html.is-touch-device #mobile-action   { display: block; }
   background: rgba(20, 10, 15, 0.75);
   backdrop-filter: blur(4px);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  animation: dexRegistrationFadeIn 0.18s ease;
 }
 #dex-viewer-box {
   width: min(460px, 94vw);
   max-height: 90vh;
   padding: 16px;
+  animation: modal-box-pop-in 0.2s ease-out;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -2767,6 +2780,11 @@ html.is-touch-device #mobile-action   { display: block; }
 @keyframes dexRegistrationFadeIn {
   from { opacity: 0; }
   to   { opacity: 1; }
+}
+/* 2026/09/16 追加: モーダルの「箱」側の控えめなポップイン用(上記と対で使う)。 */
+@keyframes modal-box-pop-in {
+  from { opacity: 0; transform: scale(0.93); }
+  to   { opacity: 1; transform: scale(1); }
 }
 #dex-new-registration-box {
   width: min(340px, 88vw);
@@ -4099,6 +4117,52 @@ html.is-touch-device #mobile-action   { display: block; }
 }
 
 /* 2026/08/02 追加: 漂着オープニング演出用の黒フェード(15シート No.4) */
+/* 2026/09/16 追加: 起動時ローディング画面。z-indexはopening-fade(9999)よりさらに上にして、
+   常に最前面から始まり、読み込み完了後にフェードアウトして消える。 */
+#boot-loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--ink);
+  color: var(--cream);
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  opacity: 1;
+  transition: opacity 0.5s ease;
+  pointer-events: auto; /* 読み込み中は下の画面を触れないようにする */
+}
+#boot-loading-screen.boot-loading-done {
+  opacity: 0;
+  pointer-events: none;
+}
+#boot-loading-logo {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+#boot-loading-sub {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-bottom: 12px;
+}
+#boot-loading-bar-outer {
+  width: min(220px, 60vw);
+  height: 8px;
+  border-radius: 5px;
+  background: rgba(255,255,255,0.18);
+  overflow: hidden;
+}
+#boot-loading-bar {
+  width: 0%;
+  height: 100%;
+  background: var(--gold);
+  transition: width 0.18s ease-out;
+}
+
 #opening-fade {
   position: fixed;
   inset: 0;
@@ -4109,6 +4173,17 @@ html.is-touch-device #mobile-action   { display: block; }
   transition: opacity 1.4s ease;
 }
 #opening-fade.hidden { opacity: 0; }
+
+/* 2026/09/16 追加: 汎用シーン切り替え用フェード。opening-fadeと同じ見た目だが、
+   専用の.hiddenクラスは使わずJSから直接opacityを操作する(戦闘開始/終了などで再利用するため)。 */
+#scene-fade-overlay {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: 9997;
+  opacity: 0;
+  pointer-events: none;
+}
 
 #opening-sea-overlay {
   position: fixed;

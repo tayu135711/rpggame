@@ -29,29 +29,80 @@ const legacyScripts = [
 
 const configScript = import.meta.env.DEV ? 'js/config.ts' : 'js/config.js';
 
-function loadLegacyScript(relativePath: string): Promise<void> {
+/**
+ * 2026/09/16 修正: 「起動が遅い」との指摘を受けて修正。従来は
+ * 「1つ読み込んで実行が終わるまで次のscriptタグすら作らない」という完全な
+ * 直列処理だったため、60個近いファイルの分だけネットワーク往復が積み重なっていた。
+ * 依存関係上どうしても必要なのは「実行順序がdocument順(=このリストの順番)で
+ * 保たれること」であって、「ダウンロード自体も1本ずつ」である必要は無い。
+ * 動的に作ったscript要素でもasync=falseを指定すれば、ダウンロードはブラウザが
+ * 並列で行いつつ、実行(および実行直後に発火するonload)はDOM挿入順=このリストの
+ * 順番どおりになることがHTML仕様で保証されている。これを利用して、
+ * 「フェッチは並列・実行順序は従来どおり厳守」に変更した。
+ */
+function loadLegacyScriptsInOrder(paths: string[], onEachLoaded: () => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = new URL(relativePath, document.baseURI).href;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`Failed to load ${relativePath}`));
-    document.head.appendChild(script);
+    if (paths.length === 0) { resolve(); return; }
+    let remaining = paths.length;
+    let failed = false;
+    for (const relativePath of paths) {
+      const script = document.createElement('script');
+      script.src = new URL(relativePath, document.baseURI).href;
+      script.async = false; // ダウンロードは並列、実行順はdocument順(挿入順)を維持
+      script.onload = () => {
+        if (failed) return;
+        onEachLoaded();
+        remaining--;
+        if (remaining === 0) resolve();
+      };
+      script.onerror = () => {
+        if (failed) return;
+        failed = true;
+        reject(new Error(`Failed to load ${relativePath}`));
+      };
+      document.head.appendChild(script);
+    }
   });
 }
 
 async function bootstrap() {
-  for (const script of legacyScripts) {
-    const resolvedScript = script === 'js/config.ts'
+  // 2026/09/16 追加: 「起動時のローディング画面が無い」との指摘を受けて追加。
+  // ここは60個近いスクリプトを読み込む唯一の非同期処理なので、実際の
+  // 読み込み進捗(何個中何個読み終えたか)をそのまま#boot-loading-barの幅に
+  // 反映できる。演出のための見せかけの進捗ではなく、本当の進捗。
+  const barEl = document.getElementById('boot-loading-bar');
+  const total = legacyScripts.length;
+  let loaded = 0;
+  const resolvedPaths = legacyScripts.map((script) => (
+    script === 'js/config.ts'
       ? configScript
       : script.endsWith('.ts') && !import.meta.env.DEV
         ? script.replace(/\.ts$/, '.js')
-        : script;
-    await loadLegacyScript(resolvedScript);
+        : script
+  ));
+  await loadLegacyScriptsInOrder(resolvedPaths, () => {
+    loaded++;
+    if (barEl) barEl.style.width = `${Math.round((loaded / total) * 100)}%`;
+  });
+  const screenEl = document.getElementById('boot-loading-screen');
+  if (screenEl) {
+    screenEl.classList.add('boot-loading-done');
+    setTimeout(() => screenEl.remove(), 600); // フェード完了後にDOMから完全に取り除く
   }
 }
 
 void bootstrap().catch((error) => {
   console.error('ゲームの起動に失敗しました', error);
+  // 2026/09/16 追加: 読み込み失敗時にローディング画面が永遠に居座って何も
+  // 操作できなくなるのを避けるため、エラー時も一応消しておく。
+  // 2026/09/17 修正: フェード(class付与)だけでpointer-events:noneにはなるものの、
+  // 成功時のパス(下のbootstrap内)と違ってDOMからのremove()が抜けており、
+  // 見えない全画面divが永遠に残り続けていたため、成功時と同じ後始末を揃える。
+  const screenEl = document.getElementById('boot-loading-screen');
+  if (screenEl) {
+    screenEl.classList.add('boot-loading-done');
+    setTimeout(() => screenEl.remove(), 600);
+  }
 });
 
 if ('serviceWorker' in navigator) {

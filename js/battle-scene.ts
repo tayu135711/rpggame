@@ -918,6 +918,8 @@ function placeBattleModels(): void {
    ロックオン演出 (2026/07/28 追加)
 --------------------------------------------------------- */
 let lockOnReticle: any = null;
+let lockOnReticleTrackedMesh: any = null; // 2026/09/16 追加: ターゲット切り替え検出用
+let lockOnReacquireAt = 0;                // 2026/09/16 追加: 切り替わった瞬間の演出タイミング
 
 function buildLockOnReticleSprite(): any {
   const canvas = document.createElement('canvas');
@@ -966,6 +968,7 @@ function updateLockOnReticle(): void {
   const targetMesh = battleState ? enemyBattleModels[battleState.targetIdx] : null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;
+    lockOnReticleTrackedMesh = null;
     return;
   }
   if (!lockOnReticle) {
@@ -974,11 +977,40 @@ function updateLockOnReticle(): void {
   }
   lockOnReticle.visible = true;
   const headY = 1.5 * (targetMesh.userData.baseScale || 1) + 0.3;
-  lockOnReticle.position.set(targetMesh.position.x, targetMesh.position.y + headY, targetMesh.position.z);
+  const goalX = targetMesh.position.x;
+  const goalY = targetMesh.position.y + headY;
+  const goalZ = targetMesh.position.z;
+
+  // 2026/09/16 修正: 「総攻撃時にロックオンがしっかり一体の敵に向いているか怪しい」
+  // との指摘を受けて調査。総攻撃の集中攻撃ロジック自体は正しく同じ敵を狙い続けていたが、
+  // レティクルの表示側が毎フレーム targetMesh.position へ瞬間ワープ(position.set)して
+  // いたため、狙う敵が切り替わった瞬間(ロック対象が倒れて次の敵に切り替わる等)に
+  // レティクルが一瞬でテレポートし、「ふらついている/信用できない」ように見えていた。
+  // 敵が切り替わったフレームだけ検出し、以後は目標座標へなめらかに追従(lerp)させる。
+  const targetChanged = lockOnReticleTrackedMesh !== targetMesh;
+  if (targetChanged) {
+    lockOnReticleTrackedMesh = targetMesh;
+    lockOnReacquireAt = battleNow();
+    if (lockOnReticle.userData.lastX === undefined) {
+      // 初回表示時だけは補間せず即座に出す(バトル開始直後に画面端から
+      // ゆっくり飛んでくるように見えるのを避ける)。
+      lockOnReticle.position.set(goalX, goalY, goalZ);
+    }
+  }
+  const lerpT = 0.3; // 1フレームあたりの追従率。大きいほど速く追いつく
+  lockOnReticle.position.x += (goalX - lockOnReticle.position.x) * lerpT;
+  lockOnReticle.position.y += (goalY - lockOnReticle.position.y) * lerpT;
+  lockOnReticle.position.z += (goalZ - lockOnReticle.position.z) * lerpT;
+  lockOnReticle.userData.lastX = lockOnReticle.position.x;
 
   const t = battleNow() / 1000;
   lockOnReticle.material.rotation = t * 1.6; // くるくる回転してロックオン感を出す
-  const pulse = 1 + Math.sin(t * 4) * 0.07;
+  // 切り替え直後の短い間だけ、再ロックオンしたことが分かるようひと回り大きく
+  // パッと出してから通常のパルスへ戻す(サイズが唐突に変わるのではなく「捕捉し直した」
+  // という意味のある一瞬に見せるため)。
+  const sinceReacquire = battleNow() - lockOnReacquireAt;
+  const reacquirePunch = sinceReacquire < 220 ? (1 - sinceReacquire / 220) * 0.35 : 0;
+  const pulse = 1 + Math.sin(t * 4) * 0.07 + reacquirePunch;
   lockOnReticle.scale.set(0.85 * pulse, 0.85 * pulse, 0.85 * pulse);
 }
 

@@ -239,6 +239,28 @@ function triggerBattleFlash(color: string = '#ffffff', peak: number = 0.45): voi
   });
 }
 
+// 2026/09/16 追加: 「画面切り替えがハードカットで、フェードを挟むだけで演出された感が
+// 出るのでは」との要望を受けて追加。triggerBattleFlashと似ているが目的が違う:
+// battleFlashは「ある瞬間のインパクト」を伝える一瞬の光(peakから0へ即減衰)なのに対し、
+// こちらは「画面の切り替わり自体を隠す」ための黒つぶし→復帰。
+// 呼び出し側は「これを呼ぶ→(同じ関数内で)DOM表示切り替え→処理を続ける」という順で使う。
+// 実際の切り替えはJSが同期的に一瞬で終わるため、非同期化(async/await)はせず、
+// 「一瞬で真っ黒にする(transition:none)→次のフレームでゆっくり透明に戻す」という
+// 片道フェードだけで、体感上は自然な「暗転からの復帰」に見える。
+function triggerSceneFadeReveal(durationMs: number = 260): void {
+  const el = document.getElementById('scene-fade-overlay');
+  if (!el) return;
+  el.style.transition = 'none';
+  el.style.opacity = '1';
+  void el.offsetWidth; // reflowを挟んで、真っ黒な状態を一度確実に反映させる
+  requestAnimationFrame(() => {
+    el.style.transition = `opacity ${durationMs}ms ease-out`;
+    el.style.opacity = '0';
+  });
+}
+window.triggerSceneFadeReveal = triggerSceneFadeReveal;
+
+
 /* ---------------------------------------------------------
    演出: 会心の一撃 (クリティカル) 専用エフェクト (2026/09 追加)
    これまでは赤文字ポップアップとログの「会心の一撃！」だけだったので、

@@ -170,18 +170,27 @@ const SFX: Record<string, (...args: any[]) => void> = {
 let bgmActiveSlot: 1 | 2 = 1;
 let bgmFadeToken = 0; // 短時間に連続で曲が切り替わった場合、古いフェードループを打ち切るための世代カウンタ
 
+// HTMLMediaElement.volume は 0〜1 以外を受け付けない。
+// フェードの割り込みやブラウザ側の丸めで一時的に範囲外になっても、
+// その値をそのまま代入して IndexSizeError を起こさないようにする。
+function clampAudioVolume(value: number): number {
+  return Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+}
+
 function getBgmEl(slot: 1 | 2 = bgmActiveSlot): HTMLAudioElement | null {
   return document.getElementById(slot === 1 ? 'bgm-player' : 'bgm-player-2') as HTMLAudioElement | null;
 }
 
 /** 指定した要素のvolumeを、指定ミリ秒かけて目標値へなめらかに変化させる。 */
 function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token: number, onDone?: () => void): void {
-  const from = el.volume;
+  const from = clampAudioVolume(el.volume);
+  const target = clampAudioVolume(to);
+  const safeDuration = Math.max(1, duration);
   const start = performance.now();
   const step = (now: number) => {
     if (token !== bgmFadeToken) return; // 途中で別の曲切り替えが割り込んだら打ち切る
-    const t = Math.min(1, (now - start) / duration);
-    el.volume = from + (to - from) * t;
+    const t = Math.min(1, Math.max(0, (now - start) / safeDuration));
+    el.volume = clampAudioVolume(from + (target - from) * t);
     if (t < 1) {
       requestAnimationFrame(step);
     } else if (onDone) {
@@ -205,7 +214,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   if (!sourceChanged) {
     // 曲自体は変わらない(同じ曲の再開など)場合は、従来通りその場で再生するだけ。
     currentEl.loop = loop;
-    currentEl.volume = audioMuted ? 0 : bgmVolume;
+    currentEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
     if (src) currentEl.currentTime = 0;
     currentEl.play().catch(() => {});
     return;
@@ -224,7 +233,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   nextEl.volume = 0;
   nextEl.play().catch(() => {});
 
-  const targetVol = audioMuted ? 0 : bgmVolume;
+  const targetVol = clampAudioVolume(audioMuted ? 0 : bgmVolume);
   if (fadeMs > 0 && !audioMuted) {
     fadeBgmVolume(nextEl, targetVol, fadeMs, token);
     fadeBgmVolume(prevEl, 0, fadeMs, token, () => { prevEl.pause(); });
@@ -254,7 +263,7 @@ function setAudioMuted(v: boolean): void {
   // アクティブ側は従来どおり音量を確定させ、非アクティブ側(=本来鳴っていてはいけない側)は
   // ここで無条件にpauseして音量も0に確定させ、確実に片付ける。
   const activeEl = getBgmEl();
-  if (activeEl) activeEl.volume = audioMuted ? 0 : bgmVolume;
+  if (activeEl) activeEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
   const inactiveEl = getBgmEl(bgmActiveSlot === 1 ? 2 : 1);
   if (inactiveEl) { inactiveEl.volume = 0; inactiveEl.pause(); }
 }

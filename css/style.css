@@ -2081,6 +2081,28 @@ body.title-screen-active #mobile-action {
   .ally-card-element { font-size: 7px; padding: 0 3px; }
   #battle-actions { grid-template-columns: repeat(3, 1fr); gap: 5px; max-width: 340px; }
   .btn.cmd { width: 100%; padding: 6px 4px; font-size: 10px; height: 40px; }
+  /* スマホ戦闘HUD: ボーナス・敵HP・行動順を別レーンに分け、タイトルへの重なりを防ぐ */
+  #battle-top-bonus { top: 58px; left: 8px; max-width: 48vw; flex-direction: row; flex-wrap: wrap; gap: 3px; }
+  .battle-bonus-chip { padding: 3px 5px; border-radius: 6px; font-size: 8px; }
+  #battle-title { top: 104px; max-width: 82vw; padding: 4px 9px; font-size: 12px; }
+  #enemy-hp-float { top: 137px; width: min(330px, 84vw); padding: 4px 7px; }
+  #enemy-hp-float .hpbar-label { font-size: 11px; margin-bottom: 3px; }
+  #battle-queue-wrap { top: 58px; right: 8px; max-width: 43vw; padding: 3px 5px; gap: 4px; }
+  .queue-label { font-size: 9px; }
+  .queue-list { gap: 3px; }
+  .queue-item { width: 20px; height: 20px; }
+  #enemy-target-row { top: 190px; gap: 3px; max-width: 92vw; }
+  .enemy-target-chip { min-width: 58px; padding: 2px 4px; }
+  .enemy-target-name { font-size: 8px; }
+  #ally-hp-list { gap: 4px; padding: 3px 4px; }
+  .ally-card { width: 104px; min-width: 104px; padding: 4px 5px; gap: 4px; }
+  .ally-card-icon-wrap { width: 29px; height: 29px; }
+  .ally-card-icon { width: 23px; height: 23px; }
+  .ally-card-name { font-size: 9px; }
+  .hp-label, .ap-label, .ap-val { font-size: 8px; }
+  #battle-bottom-bar { padding: 3px 5px 6px; }
+  #battle-actions { gap: 4px; padding: 1px 1px 4px; }
+  .btn.cmd { height: 36px; padding: 4px 3px; font-size: 9px; }
 
   /* 2026/08/13: 以前は離れた場所に別の @media (max-width:700px) ブロックとして
      存在していた #island-menu-buttons / #island-currency / #party-panel 系のルールを
@@ -3467,7 +3489,7 @@ html.is-touch-device #mobile-action   { display: block; }
   .shop-item-row { gap:7px; padding:9px 8px; }
   #battle-log-history { left:6px; bottom:48px; width:72vw; max-height:88px; }
   .battle-log-history-entry { font-size:8px; }
-  #enemy-intent-row { top:194px; max-width:96vw; }
+  #enemy-intent-row { top:228px; max-width:96vw; }
   .enemy-intent-chip { min-width:82px; }
   #dex-grid { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:6px; }
   .dex-cell { min-width:0; }

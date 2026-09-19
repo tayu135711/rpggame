@@ -981,11 +981,33 @@ test('battle-ui.ts: showFinisherDrawMinigameが「内容」ではなく描いた
   assert.ok(src.includes("window.showFinisherDrawMinigame = showFinisherDrawMinigame"), 'windowに公開されていること');
 });
 
+test('battle-ui.ts: フォークなぞり用キャンバスは表示後にサイズを測る', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-ui.ts'), 'utf8');
+  const showIndex = src.indexOf("overlay.classList.add('show')");
+  const measureIndex = src.indexOf('const rect = canvas.getBoundingClientRect()', showIndex);
+  assert.ok(showIndex >= 0, 'ミニゲーム表示処理があること');
+  assert.ok(measureIndex > showIndex, 'display:none解除後にキャンバスサイズを測ること');
+});
+
 test('index.html: フォークコマンドボタン・とどめミニゲーム用のオーバーレイ要素が追加されている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(src.includes('id="btn-magic-fork"'), 'フォークコマンドボタンが存在すること');
   assert.ok(src.includes('id="finisher-draw-overlay"'), 'オーバーレイ要素が存在すること');
   assert.ok(src.includes('id="finisher-draw-canvas"'), '描画用canvasが存在すること');
+});
+
+test('島のやること帳: メニュー・モーダル・スクリプトが揃っている', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const todo = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-todo.ts'), 'utf8');
+  const islandStage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  const entry = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.ts'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  assert.ok(html.includes('id="btn-open-todo"'), '島メニューにやること帳ボタンがあること');
+  assert.ok(html.includes('id="todo-modal"'), 'やること帳モーダルがあること');
+  assert.ok(todo.includes('function renderTodoBook'), 'やること帳の描画処理があること');
+  assert.ok(entry.includes("'js/island-todo.ts'"), '起動スクリプト列に含まれていること');
+  assert.ok(islandStage.includes("flexOpen('todo-modal')"), '表示中に島の移動を停止すること');
+  assert.ok(sw.includes("'./js/island-todo.js'"), 'Service Workerの事前キャッシュに含まれていること');
 });
 
 // ---------------------------------------------------------
@@ -1025,4 +1047,3 @@ console.log('=====================================\n');
 if (failedTests > 0) {
   process.exit(1);
 }
-

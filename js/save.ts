@@ -281,7 +281,12 @@ function buildSaveData(): SaveData {
  */
 function saveGame(showMsg: boolean = true): boolean {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(buildSaveData()));
+    const nextData = JSON.stringify(buildSaveData());
+    const previous = localStorage.getItem(SAVE_KEY);
+    if (previous) localStorage.setItem(`${SAVE_KEY}_backup`, previous);
+    localStorage.setItem(SAVE_KEY, nextData);
+    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    updateSaveMeta();
     if (showMsg) { showToast('セーブしました！'); if (typeof SFX !== 'undefined') SFX.save?.(); }
     return true;
   } catch (err) {
@@ -570,8 +575,52 @@ function deleteSave(): void {
    セーブボタン
 --------------------------------------------------------- */
 const btnSaveGame = document.getElementById('btn-save-game');
+const btnRestoreSave = document.getElementById('btn-restore-save');
+updateSaveMeta();
 if (btnSaveGame) {
-  btnSaveGame.addEventListener('click', () => saveGame(true));
+  btnSaveGame.addEventListener('click', () => {
+    const button = btnSaveGame as HTMLButtonElement;
+    const original = button.textContent || 'セーブ';
+    const saved = saveGame(true);
+    if (saved) {
+      button.textContent = 'セーブ完了 ✓';
+      button.classList.add('save-complete');
+      window.setTimeout(() => {
+        button.textContent = original;
+        button.classList.remove('save-complete');
+      }, 1400);
+    }
+  });
+}
+
+btnRestoreSave?.addEventListener('click', () => {
+  let backup: string | null = null;
+  try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
+  if (!backup) { showToast('復元できる 直前のセーブがないよ'); return; }
+  if (!window.confirm('直前のセーブに戻しますか？\nいまの進行は、復元前のバックアップとして入れ替わります。')) return;
+  try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current) localStorage.setItem(`${SAVE_KEY}_backup`, current);
+    localStorage.setItem(SAVE_KEY, backup);
+    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    if (loadGame(true)) {
+      updateSaveMeta();
+      showToast('直前のセーブに復元しました！');
+    } else {
+      showToast('復元に しっぱいしました…');
+    }
+  } catch (err) {
+    console.error('バックアップ復元に失敗しました', err);
+    showToast('復元に しっぱいしました…');
+  }
+});
+
+function updateSaveMeta(): void {
+  const el = document.getElementById('save-meta');
+  if (!el) return;
+  const savedAt = Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0);
+  if (!savedAt) { el.textContent = ''; return; }
+  el.textContent = `最終セーブ ${new Date(savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 /* ---------------------------------------------------------

@@ -277,7 +277,16 @@ function renderSkillPanel(): void {
   const mpCost = skill.mpCost || 0;
   const notEnoughMp = (activeFighter.mp || 0) < mpCost;
   if (skillPanelNameEl) skillPanelNameEl.textContent = skill.name;
-  if (skillPanelDescEl) skillPanelDescEl.textContent = skill.desc || '';
+  const targetLabel = skill.aoe
+    ? '敵全体'
+    : skill.healPct && skill.target === 'all'
+      ? '味方全体'
+      : skill.targetKind
+        ? '味方1体'
+        : skill.role === 'attack' || skill.role === 'debuff'
+          ? '敵1体'
+          : '自分・味方';
+  if (skillPanelDescEl) skillPanelDescEl.textContent = `${skill.desc || ''}【対象：${targetLabel}】`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
   if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
 }

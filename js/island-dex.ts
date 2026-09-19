@@ -20,58 +20,60 @@ function getFighterRoleBadgeHtml(f: Fighter, opts: { compact?: boolean } = {}): 
 
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
   explorationPartyLocked = !!options.locked;
-  // 2026/08/03 修正: 自動そうびボタンは装備変更画面(openEquipManager)でだけ表示したいので、
-  // 一覧画面に戻ってきたタイミングでは隠す
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
   const openBoxBtnEl = document.getElementById('btn-open-box')!;
   if (openBoxBtnEl) openBoxBtnEl.style.display = explorationPartyLocked ? 'none' : '';
 
   const el = document.getElementById('party-roster')!;
-  const partyNotice = explorationPartyLocked ? '<div style="padding:6px 8px; margin-bottom:6px; background:#fff4d6; border:1px solid var(--gold); font-size:10px; font-weight:800;">探索中はパーティを入れ替えできません</div>' : '';
-  el.innerHTML = partyNotice + getAllFighters().map((f, index) => {
+  const fighters = getAllFighters();
+  const heading = explorationPartyLocked
+    ? '<div class="party-lock-notice">探索中はパーティを入れ替えできません</div>'
+    : '<div class="party-subtitle">戦闘に連れていく なかまたち</div>';
+  const cards = fighters.map((f, index) => {
     const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(f) : !!f.isTrainer;
     const headText = f.equips?.頭 ? f.equips.頭.name : 'なし';
     const bodyText = f.equips?.服 ? f.equips.服.name : 'なし';
     const legText = f.equips?.足 ? f.equips.足.name : 'なし';
-    const stars = (p: any) => p.rarity ? '★'.repeat(p.rarity) + '☆'.repeat(5 - p.rarity) : '';
-    
+    const stars = f.rarity ? '★'.repeat(f.rarity) + '☆'.repeat(5 - f.rarity) : '';
     const evoInfo = typeof getEvolutionInfo === 'function' ? getEvolutionInfo(f) : null;
     const evoBadge = evoInfo ? (evoInfo.evolved
-      ? '<div style="font-size:9px; color:#d97706; font-weight:800; margin-top:2px;">しんか済み (' + evoInfo.evolvedName + ')</div>'
-      : `<div style="font-size:9px; color:#2563eb; font-weight:800; margin-top:2px;">【進化】 あとLv.${evoInfo.remainLv}で『${evoInfo.evolvedName}』にしんか！</div>`
+      ? `<div class="roster-evolution done">進化済み：${evoInfo.evolvedName}</div>`
+      : `<div class="roster-evolution ready">進化まで あとLv.${evoInfo.remainLv}：${evoInfo.evolvedName}</div>`
     ) : '';
-
+    const hpPct = Math.max(0, Math.min(100, Math.round((f.hp / Math.max(1, f.maxHp)) * 100)));
     return `
-      <div class="roster-row" style="flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 6px;">
-        <div style="display:flex; align-items:center; width:100%; gap:8px;">
-          <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}" style="flex-shrink:0;">
-          <div style="min-width: 0; flex: 1; text-align: left;">
-            <div class="roster-name" style="width:100%; font-weight:800; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${f.name}</div>
-            <div style="font-size:10px; color:var(--ink); opacity:0.75; font-weight:800;">Lv.${f.level || 1}</div>
+      <article class="roster-card party-card">
+        <div class="roster-card-top">
+          <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
+          <div class="roster-card-identity">
+            <div class="roster-name-row"><strong class="roster-name">${f.name}</strong><span class="roster-level">Lv.${f.level || 1}</span></div>
+            <div class="roster-badges">
+              ${f.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[f.element]};">${ELEMENT_NAMES[f.element]}</span>` : ''}
+              ${getFighterRoleBadgeHtml(f)}
+              ${(typeof getFreshnessBadgeHtml === 'function') ? getFreshnessBadgeHtml(f) : ''}
+            </div>
+            <div class="roster-stars">${stars}</div>
           </div>
         </div>
-        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px; width:100%;">
-          ${f.element ? `<span style="background:${ELEMENT_COLORS[f.element]}; color:#fff; font-size:8px; padding:1px 2px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px;">${ELEMENT_NAMES[f.element]}</span>` : ''}
-          ${getFighterRoleBadgeHtml(f)}
-          ${(typeof getFreshnessBadgeHtml === 'function') ? getFreshnessBadgeHtml(f) : ''}
+        <div class="roster-card-stats">
+          <div class="roster-hp-row"><span>HP</span><strong>${Math.max(0, Math.ceil(f.hp))} / ${f.maxHp}</strong></div>
+          <div class="roster-hp-track"><span style="width:${hpPct}%;"></span></div>
+          <div class="roster-stat-grid"><span>ATK <strong>${f.atk}</strong></span><span>MP <strong>${typeof f.mp === 'number' ? `${Math.max(0, Math.ceil(f.mp))}/${f.maxMp}` : '—'}</strong></span></div>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:4px; width:100%; justify-content:flex-end;">
-            ${!f.isTrainer && !explorationPartyLocked ? `<button class="btn" style="font-size:9px; padding:4px 6px; box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="actionSendToBox(${index})">ボックスへ</button>` : ''}
-            <button class="btn" style="font-size:9px; padding:4px 6px; box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="openStatusView(${index})">ステータス</button>
-            ${equipmentAllowed
-              ? `<button class="btn" style="font-size:9px; padding:4px 6px; box-shadow:1px 1px 0 var(--ink); white-space:nowrap; width:auto;" onclick="openEquipManager(${index})">そうび変更</button>`
-              : '<span style="font-size:8px; color:#777; font-weight:800; white-space:nowrap;">装備対象外</span>'}
+        <div class="roster-equip-line"><span>装備</span><span>頭 ${headText}</span><span>服 ${bodyText}</span><span>足 ${legText}</span></div>
+        ${evoBadge}
+        <div class="roster-card-actions">
+          <button class="btn roster-action secondary" onclick="openStatusView(${index})">ステータス</button>
+          ${equipmentAllowed
+            ? `<button class="btn roster-action primary" onclick="openEquipManager(${index})">そうび変更</button>`
+            : '<span class="roster-action-disabled">装備対象外</span>'}
+          ${!f.isTrainer && !explorationPartyLocked ? `<button class="btn roster-action muted" onclick="actionSendToBox(${index})">ボックスへ</button>` : ''}
         </div>
-        <div class="roster-stats" style="width: 100%; text-align: left;">
-          <div style="color:#e0a83a; font-weight:800; font-size:10px; margin-bottom:2px;">${stars(f)}</div>
-          HP: ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} ・ ATK: ${f.atk}<br>
-          <span style="font-size:9px; opacity:0.8; font-weight:700;">頭: ${headText} | 服: ${bodyText} | 足: ${legText}</span>
-          ${evoBadge}
-        </div>
-      </div>
+      </article>
     `;
   }).join('');
+  el.innerHTML = `<div class="party-roster-heading"><span>なかまの一覧 <span class="party-count">${fighters.length}体</span></span>${heading}</div>${cards}`;
 }
 
 window.renderPartyRoster = renderPartyRoster;
@@ -79,6 +81,8 @@ window.renderPartyRoster = renderPartyRoster;
 /* ---------------------------------------------------------
    ボックス UI (4列ハウス風グリッド仕様)
 --------------------------------------------------------- */
+let boxSearchQuery = '';
+
 function renderBoxRoster() {
   if (explorationPartyLocked) {
     showToast('探索中は ボックスを ひらけません');
@@ -86,43 +90,76 @@ function renderBoxRoster() {
   }
   const el = document.getElementById('party-roster')!;
   
-  const rooms = box.length > 0 ? box.map((f, index) => {
+  const query = boxSearchQuery.trim().toLowerCase();
+  const filteredBox = box
+    .map((f, index) => ({ f, index }))
+    .filter(({ f }) => {
+      if (!query) return true;
+      const searchable = [
+        f.name,
+        f.typeRef?.name,
+        f.element ? ELEMENT_NAMES[f.element] : '',
+        typeof getFighterSkillInfo === 'function' ? getFighterSkillInfo(f)?.name : '',
+      ].filter(Boolean).join(' ').toLowerCase();
+      return searchable.includes(query);
+    });
+  const rooms = box.length > 0 ? filteredBox.map(({ f, index }) => {
     const stars = f.rarity ? '★'.repeat(f.rarity) : '';
     const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(f) : '';
     // 2026/08/02 追加、2026/08/09 更新: 「冷蔵庫に入れている間は劣化がゆっくりになっている」ことを
     // 実際に見て確認できるように、鮮度対象の子にだけ保存中バッジを出す(見た目だけでなく機能していることの可視化)
     const isFreshTarget = (typeof isFreshnessTarget === 'function') && isFreshnessTarget(f);
-    const frozenBadge = isFreshTarget ? '<div style="font-size:6.5px; color:#2f8aa8; font-weight:800; line-height:1.3; margin-top:1px;">保存中</div>' : '';
+    const frozenBadge = isFreshTarget ? '<span class="roster-badge fresh">冷蔵保存中</span>' : '';
+    const canEat = !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト' || f.isTakeoAlly || f.typeRef?.name === 'タケオ');
     return `
-      <div class="box-room" onclick="actionCallFromBox(${index})">
-        <span style="position:relative; display:inline-block;">
+      <article class="roster-card box-card">
+        <div class="roster-card-top">
           <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
-          ${freshDot}
-          ${getFighterRoleBadgeHtml(f, { compact: true })}
-        </span>
-        <div class="box-room-name">${f.name}</div>
-        <div class="box-room-lvl">Lv.${f.level}</div>
-        <div style="font-size:7px; color:#e0a83a; line-height:1; transform:scale(0.9);">${stars}</div>
-        ${frozenBadge}
-        ${f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト' || f.isTakeoAlly || f.typeRef?.name === 'タケオ'
-          ? '<span style="font-size:8px; color:var(--plum); font-weight:800;">たべられない</span>'
-          : `<button class="box-room-eat-btn" title="食べる" onclick="event.stopPropagation(); requestEatFromBox(${index});">たべる</button>`}
-      </div>
+          <div class="roster-card-identity">
+            <div class="roster-name-row"><strong class="roster-name">${f.name}</strong><span class="roster-level">Lv.${f.level || 1}</span></div>
+            <div class="roster-badges">
+              ${f.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[f.element]};">${ELEMENT_NAMES[f.element]}</span>` : ''}
+              ${getFighterRoleBadgeHtml(f)} ${freshDot} ${frozenBadge}
+            </div>
+            <div class="roster-stars">${stars}</div>
+          </div>
+        </div>
+        <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>ATK <strong>${f.atk}</strong></span></div>
+        <div class="box-card-note">${canEat ? '食べられる仲間' : '特別な仲間：食べられません'}</div>
+        <div class="roster-card-actions box-actions">
+          <button class="btn roster-action primary" onclick="actionCallFromBox(${index})">パーティへ</button>
+          ${canEat ? `<button class="btn roster-action eat" onclick="requestEatFromBox(${index})">たべる</button>` : ''}
+        </div>
+      </article>
     `;
   }).join('') : '';
 
   el.innerHTML = `
-    <div style="text-align:left;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:13px; color:var(--plum);">なかまの れいぞうこ (${box.length}体)</span>
-        <button class="btn" style="font-size:10px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
+    <div class="box-view">
+      <div class="box-view-heading">
+        <div><strong>なかまの れいぞうこ</strong><span class="party-count">${box.length}体</span></div>
+        <button class="btn roster-tab secondary" onclick="renderPartyRoster()">パーティへ</button>
       </div>
-      <div style="font-size:9px; opacity:0.7; font-weight:700; margin-bottom:6px; color:#3d6b7a;">ここに入れている間は 鮮度の劣化がゆっくりになるよ</div>
-      <div class="box-house-grid">
-        ${rooms || '<div style="grid-column: span 5; text-align:center; padding:35px 0; font-size:11px; opacity:0.6; font-weight:700; color:#3d6b7a;">なにも 入っていないよ</div>'}
+      <div class="box-view-note">ここにいる間は鮮度の劣化がゆっくりになるよ。カードのボタンから移動・食事ができます。</div>
+      <div class="box-search-row">
+        <label for="box-search-input">なかまを探す</label>
+        <input id="box-search-input" type="search" value="${escapeHtml(boxSearchQuery)}" placeholder="名前・属性・とくぎ">
+        <span class="box-search-count">${filteredBox.length}/${box.length}体</span>
+      </div>
+      <div class="box-house-grid roster-card-grid">
+        ${rooms || `<div class="box-empty-filter">${box.length ? '条件に合う なかまが いないよ' : 'なにも 入っていないよ'}</div>`}
       </div>
     </div>
   `;
+  const searchInput = document.getElementById('box-search-input') as HTMLInputElement | null;
+  searchInput?.addEventListener('input', () => {
+    boxSearchQuery = searchInput.value;
+    const cursor = searchInput.selectionStart ?? boxSearchQuery.length;
+    renderBoxRoster();
+    const refreshed = document.getElementById('box-search-input') as HTMLInputElement | null;
+    refreshed?.focus();
+    refreshed?.setSelectionRange(cursor, cursor);
+  });
 }
 window.renderBoxRoster = renderBoxRoster;
 
@@ -343,7 +380,13 @@ window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void
   const curAtkBonus = currentItem?.atkBonus || 0;
   
   // 未装備の装備アイテムのうち、該当部位のものを探す
-  const options = playerEquipInventory.filter(item => item.part === part && !item.equippedTo);
+  const options = playerEquipInventory
+    .filter(item => item.part === part && !item.equippedTo)
+    .sort((a, b) => (b.hpBonus + b.atkBonus) - (a.hpBonus + a.atkBonus) || b.rarity - a.rarity);
+  const currentScore = curHpBonus + curAtkBonus;
+  const bestScore = options.length > 0
+    ? Math.max(...options.map(item => item.hpBonus + item.atkBonus))
+    : currentScore;
   
   const optionsHtml = options.length > 0 
     ? options.map(item => {
@@ -354,6 +397,7 @@ window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void
         const afterPreview = getFighterIconUrl(previewFighter);
         const hpDiff = item.hpBonus - curHpBonus;
         const atkDiff = item.atkBonus - curAtkBonus;
+        const isRecommended = item.hpBonus + item.atkBonus === bestScore && bestScore > currentScore;
         const hpDiffText = hpDiff > 0 ? `<span style="color:#2b8a3e; font-weight:800;">(+${hpDiff})</span>` : hpDiff < 0 ? `<span style="color:#c92a2a; font-weight:800;">(${hpDiff})</span>` : `(±0)`;
         const atkDiffText = atkDiff > 0 ? `<span style="color:#2b8a3e; font-weight:800;">(+${atkDiff})</span>` : atkDiff < 0 ? `<span style="color:#c92a2a; font-weight:800;">(${atkDiff})</span>` : `(±0)`;
         
@@ -372,6 +416,7 @@ window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void
             <div style="display:flex; align-items:center; gap:4px;">
               <span style="font-weight:900; font-size:11px; color:var(--green);">${item.name}</span>
               <span style="font-size:9px; color:#e0a83a; font-weight:800;">${'★'.repeat(item.rarity)}</span>
+              ${isRecommended ? '<span style="font-size:8px; padding:2px 4px; color:#7c2d12; background:#ffedd5; border:1px solid #fb923c; border-radius:4px; font-weight:900;">おすすめ</span>' : ''}
             </div>
             <div style="font-size:9px; font-weight:700; color:#495057;">
               HP <span style="font-weight:800;">+${item.hpBonus}</span> ${hpDiffText} / ATK <span style="font-weight:800;">+${item.atkBonus}</span> ${atkDiffText}
@@ -389,6 +434,7 @@ window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void
         <span class="display" style="font-size:13px; color:var(--plum);">${fighter.name} の ${part} を着せ替え</span>
         <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="openEquipManager(${fighterIdx})">もどる</button>
       </div>
+      <div style="margin:-3px 0 8px; padding:6px 8px; background:#f0fff4; border:1px solid #63e6be; color:#176b3a; font-size:10px; font-weight:800; line-height:1.4;">HPとATKの合計が高い順に表示中。現在より強い候補には「おすすめ」を表示しています。</div>
       <div style="max-height:240px; overflow-y:auto; padding-right:2px;">
         ${optionsHtml}
       </div>
@@ -481,7 +527,9 @@ const dexBoxEl          = document.getElementById('dex-box')!;
 const dexDetailBoxEl    = document.getElementById('dex-detail-box')!;
 const dexGridEl         = document.getElementById('dex-grid')!;
 const dexProgressEl     = document.getElementById('dex-progress-count')!;
+const dexFilterBarEl    = document.getElementById('dex-filter-bar')!;
 const dexDetailContentEl = document.getElementById('dex-detail-content')!;
+let dexFilter = 'all';
 
 // 17シート No.12: 「図鑑説明(ギャップ演出)」に該当する子だけの一言キャッチ
 const DEX_GAP_CATCHPHRASES: Record<string, string> = {
@@ -510,7 +558,25 @@ function renderDexGrid() {
   const sweetPotatoJoined = typeof storyFlags !== 'undefined' && !!storyFlags.sweetPotatoJoined;
 
   const extraAllyCount = (takeoProfile ? 1 : 0) + (sweetProfile ? 1 : 0);
-  dexProgressEl.textContent = `${discovered.size}/${ENEMY_TYPES.length + extraAllyCount} はっけん`;
+  const totalDexCount = ENEMY_TYPES.length + extraAllyCount;
+  const caughtCount = Array.from(caught).filter(name => ENEMY_TYPES.some((type: any) => type.name === name)).length
+    + (sweetPotatoJoined ? 1 : 0) + (takeoProfile ? 1 : 0);
+  dexProgressEl.textContent = `発見 ${discovered.size}/${totalDexCount} ・捕獲 ${caughtCount}/${totalDexCount}`;
+
+  if (dexFilterBarEl) {
+    const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
+      .sort((a, b) => (a as number) - (b as number));
+    dexFilterBarEl.innerHTML = `<label for="dex-filter-select">表示：</label><select id="dex-filter-select">
+      <option value="all" ${dexFilter === 'all' ? 'selected' : ''}>すべて</option>
+      <option value="unseen" ${dexFilter === 'unseen' ? 'selected' : ''}>未発見のみ</option>
+      <option value="uncaught" ${dexFilter === 'uncaught' ? 'selected' : ''}>未捕獲のみ</option>
+      ${stageOptions.map(stage => `<option value="stage-${stage}" ${dexFilter === `stage-${stage}` ? 'selected' : ''}>ステージ${stage}</option>`).join('')}
+    </select>`;
+    (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
+      dexFilter = (event.target as HTMLSelectElement).value;
+      renderDexGrid();
+    });
+  }
 
   let allyCells = '';
   if (takeoProfile) {
@@ -533,15 +599,27 @@ function renderDexGrid() {
       </div>`;
   }
 
-  dexGridEl.innerHTML = ENEMY_TYPES.map((type, idx) => {
+  const filteredEnemyCells = ENEMY_TYPES.map((type, idx) => ({ type, idx })).filter(({ type, idx }) => {
+    const isSeen = discovered.has(type.name);
+    const isCaught = caught.has(type.name);
+    if (dexFilter === 'unseen') return !isSeen;
+    if (dexFilter === 'uncaught') return !isCaught;
+    if (dexFilter.startsWith('stage-')) {
+      return getMonsterHomeStage(idx) === Number(dexFilter.slice(6));
+    }
+    return true;
+  });
+  dexGridEl.innerHTML = filteredEnemyCells.map(({ type, idx }) => {
     const isCaught = caught.has(type.name);
     const isSeen   = discovered.has(type.name);
     if (!isSeen) {
+      const homeStage = typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null;
       return `
         <div class="dex-cell dex-unknown">
           <div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>
           <div class="dex-cell-num">No.${idx + 1}</div>
           <div class="dex-cell-name">？？？</div>
+          ${homeStage ? `<div class="dex-cell-home">出現:ステージ${homeStage}</div>` : ''}
         </div>`;
     }
     const iconUrl = getMonsterTypeIconUrl(type as unknown as Parameters<typeof getMonsterTypeIconUrl>[0], false);
@@ -555,7 +633,7 @@ function renderDexGrid() {
         <div class="dex-cell-num">No.${idx + 1}</div>
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
       </div>`;
-  }).join('') + allyCells;
+  }).join('') + (dexFilter === 'all' ? allyCells : '');
 }
 
 window.openTakeoDexDetail = function() {
@@ -1313,4 +1391,3 @@ if (dexViewerActionBtns.idle) dexViewerActionBtns.idle.addEventListener('click',
 if (dexViewerActionBtns.attack) dexViewerActionBtns.attack.addEventListener('click', () => setViewerAction('attack'));
 if (dexViewerActionBtns.happy) dexViewerActionBtns.happy.addEventListener('click', () => setViewerAction('happy'));
 if (dexViewerActionBtns.blink) dexViewerActionBtns.blink.addEventListener('click', () => setViewerAction('blink'));
-

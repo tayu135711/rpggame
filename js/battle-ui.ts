@@ -12,6 +12,7 @@
 --------------------------------------------------------- */
 const overlay        = document.getElementById('battle-overlay') as HTMLElement | null;
 const battleLog       = document.getElementById('battle-log') as HTMLElement | null;
+const battleLogHistory = document.getElementById('battle-log-history') as HTMLElement | null;
 const btnNormalAtk    = document.getElementById('btn-normal-atk') as HTMLButtonElement | null;
 const btnAllOut       = document.getElementById('btn-all-out') as HTMLButtonElement | null;
 // 2026/08/14 削除: 「おまかせ」コマンドをUIごと廃止したため btnAuto も撤去
@@ -46,6 +47,13 @@ let bossReturnScheduled: boolean = false;
 
 let battleLogHideTimer: ReturnType<typeof setTimeout> | null = null;
 function log(msg: string): void {
+  if (battleLogHistory) {
+    const entry = document.createElement('div');
+    entry.className = 'battle-log-history-entry';
+    entry.innerHTML = msg;
+    battleLogHistory.prepend(entry);
+    while (battleLogHistory.children.length > 6) battleLogHistory.lastElementChild?.remove();
+  }
   if (battleLog) {
     battleLog.innerHTML = msg;
     battleLog.classList.add('visible');
@@ -54,6 +62,24 @@ function log(msg: string): void {
   battleLogHideTimer = setTimeout(() => {
     if (battleLog) battleLog.classList.remove('visible');
   }, 2200);
+}
+
+/** 敵AIは実行時に抽選するため、断定ではなく次に起こり得る行動候補を表示する。 */
+function updateEnemyIntentPreview(): void {
+  const el = document.getElementById('enemy-intent-row');
+  if (!el || !battleState) return;
+  const alive = battleState.enemies.filter((e: BattleEnemy) => e.hp > 0);
+  if (!alive.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  el.innerHTML = alive.map((e: BattleEnemy) => {
+    let intent = '通常こうげき';
+    if ((e.stunTurns || 0) > 0) intent = 'うごけない';
+    else if (e.bound) intent = 'からみつきで うごけない';
+    else if (e.type?.summonAllyIndices && !e.summonUsed) intent = '通常こうげき／なかま召喚';
+    else if (e.type?.bodySlam) intent = '通常こうげき／全体ひっさつ';
+    else intent = '通常こうげき／まれに全体こうげき';
+    return `<span class="enemy-intent-chip"><strong>${escapeHtml(e.type?.name || 'てき')}</strong><small>候補：${escapeHtml(intent)}</small></span>`;
+  }).join('');
 }
 
 // 2026/07/30 追加: 「戦闘のテンポが速すぎる」との声を受けて、演出の「間」を
@@ -293,44 +319,44 @@ function updateCommandUI(): void {
 function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, compact?: boolean): string {
   if (!entity) return '';
   const e: any = entity;
-  const badges: { label: string; turns: number | null; colorVar: string }[] = [];
+  const badges: { label: string; description: string; turns: number | null; colorVar: string }[] = [];
 
   // 2026/09/10 追加: 「ぼうぎょ」コマンドを選んだ後、このラウンドの残り時間ずっとどのキャラが
   // ぼうぎょ中なのか画面から分からなかった問題も同じ根っこのバグなのであわせて表示する
   // (defendingはターン数を持たないラウンド限定のフラグなのでturns:nullで「バッジは出すが丸数字は出さない」扱いにする)
   if (e.defending) {
-    badges.push({ label: 'ぼうぎょ中', turns: null, colorVar: '--blue' });
+    badges.push({ label: 'ぼうぎょ中', description: 'このターンの受けるダメージを軽減', turns: null, colorVar: '--blue' });
   }
   if ((e.dotTurns || 0) > 0) {
-    badges.push({ label: e.dotLabel || 'どく', turns: e.dotTurns, colorVar: e.dotColorVar || '--defend' });
+    badges.push({ label: e.dotLabel || 'どく', description: '毎ターン継続ダメージ', turns: e.dotTurns, colorVar: e.dotColorVar || '--defend' });
   }
   if ((e.atkDebuffTurns || 0) > 0) {
-    badges.push({ label: 'ATK↓', turns: e.atkDebuffTurns, colorVar: '--red' });
+    badges.push({ label: 'ATK↓', description: '攻撃力ダウン', turns: e.atkDebuffTurns, colorVar: '--red' });
   }
   if ((e.atkBuffTurns || 0) > 0) {
-    badges.push({ label: 'ATK↑', turns: e.atkBuffTurns, colorVar: '--gold' });
+    badges.push({ label: 'ATK↑', description: '攻撃力アップ', turns: e.atkBuffTurns, colorVar: '--gold' });
   }
   if ((e.defBuffTurns || 0) > 0) {
     // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ
     const isDown = (e.defBuffMult ?? 1) > 1;
-    badges.push({ label: isDown ? 'DEF↓' : 'DEF↑', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue' });
+    badges.push({ label: isDown ? 'DEF↓' : 'DEF↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue' });
   }
   if ((e.spdBuffTurns || 0) > 0) {
     const isDown = (e.spdBuffMult ?? 1) < 1;
-    badges.push({ label: isDown ? 'SPD↓' : 'SPD↑', turns: e.spdBuffTurns, colorVar: isDown ? '--red' : '--purple' });
+    badges.push({ label: isDown ? 'SPD↓' : 'SPD↑', description: isDown ? '行動する速さがダウン' : '行動する速さがアップ', turns: e.spdBuffTurns, colorVar: isDown ? '--red' : '--purple' });
   }
   if ((e.critBuffTurns || 0) > 0) {
-    badges.push({ label: '会心↑', turns: e.critBuffTurns, colorVar: '--gold' });
+    badges.push({ label: '会心↑', description: '会心が出やすくなる', turns: e.critBuffTurns, colorVar: '--gold' });
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)中の盾役を表示
   if ((e.tauntTurns || 0) > 0) {
-    badges.push({ label: '挑発中', turns: e.tauntTurns, colorVar: '--blue' });
+    badges.push({ label: '挑発中', description: '敵から狙われやすい', turns: e.tauntTurns, colorVar: '--blue' });
   }
 
   if (!badges.length) return '';
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
     badges.map(b =>
-      `<span class="status-badge" style="--badge-color:var(${b.colorVar});" title="${escapeHtml(b.label)}${b.turns != null ? ` のこり${b.turns}ターン` : ''}">` +
+      `<span class="status-badge" tabindex="0" style="--badge-color:var(${b.colorVar});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
         `${escapeHtml(b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">${b.turns}</span>` : ''}` +
       `</span>`
     ).join('') +
@@ -608,6 +634,9 @@ function pushPlayerAwayFromEnemy(enemy: BattleEnemy, distance: number): void {
 }
 
 function actuallyStartBattle(enemy: BattleEnemy): void {
+  // 戦闘ログはその戦闘の振り返り用。前の戦闘の履歴を次へ持ち越さない。
+  if (battleLogHistory) battleLogHistory.innerHTML = '';
+  if (battleLog) { battleLog.innerHTML = ''; battleLog.classList.remove('visible'); }
   // 2026/07/31 修正(バグ): 技を発動中に戦闘が終了すると、まれに演出のカメラロックや
   // バナー表示がリセットされないまま残ってしまい、次の戦闘に入った瞬間に
   // 前の技の演出(カメラの寄り・バナー・光条バースト)が一瞬映ってしまうことがあった。
@@ -954,6 +983,8 @@ function endBattle(): void {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
+  const intentEl = document.getElementById('enemy-intent-row');
+  if (intentEl) { intentEl.innerHTML = ''; intentEl.style.display = 'none'; }
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
   takeoGuestActive = false; // タケオはあくまでゲスト参戦なので、戦闘が終わるたびに毎回外れる (2026/07/28 追加、2026/08/14 コメント更新)
@@ -1251,6 +1282,7 @@ async function resolveRound(): Promise<void> {
   if (queueListEl) queueListEl.innerHTML = '';
 
   const enemyActions = buildEnemyActions();
+  updateEnemyIntentPreview();
   // 2026/08/03 修正: 防御はスピードに関係なく必ず先行して効果を発揮させ、かつ
   // 複数人が防御を選んでいた場合は「そうこうげき」と同じように全員同時に
   // 防御の構えを取る演出にする
@@ -1693,7 +1725,7 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
     if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
     if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true);
     if (target.hp <= 0) {
       log(`${target.name} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
@@ -1745,7 +1777,7 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
         target.hp = Math.max(0, target.hp - followDmg);
         totalDmg += followDmg;
         if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2 });
-        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false);
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true);
         if (target.hp <= 0) {
           log(`${target.name} は たおれた！`);
           if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
@@ -1806,6 +1838,9 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
   }
 
   updateAllyHpList();
+  if (typeof window.showAreaDamageSummary === 'function') {
+    window.showAreaDamageSummary(totalDmg, targets.length);
+  }
   log(`パーティ ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
 
   const perTargetWaitMs = 70 * targets.length;
@@ -1953,6 +1988,11 @@ function showFinisherDrawMinigame(onComplete: () => void): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) { onComplete(); return; }
 
+  // 先に表示してからサイズを測る。display:none のまま測ると
+  // getBoundingClientRect() が 0x0 になり、内部キャンバスが 1x1 に設定されて
+  // 見た目の枠だけ表示されて線を描けなくなる。
+  overlay.classList.add('show');
+
   // キャンバスの実ピクセルサイズをCSS表示サイズに合わせる(端末ごとの表示崩れ防止)
   const rect = canvas.getBoundingClientRect();
   canvas.width  = Math.max(1, Math.round(rect.width));
@@ -1969,7 +2009,6 @@ function showFinisherDrawMinigame(onComplete: () => void): void {
   resultEl.textContent = '';
   timerFill.style.transition = 'none';
   timerFill.style.transform = 'scaleX(1)';
-  overlay.classList.add('show');
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.skillReady === 'function') window.SFX.skillReady();
 
   let drawnLength = 0;

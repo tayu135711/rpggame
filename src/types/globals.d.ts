@@ -118,6 +118,9 @@ declare global {
   var OFFLINE_DECAY_CAP_MS: number;
   // exStageState: EX_STAGESのmap結果。EX_STAGES自体は config.ts で定義済み。
   var exStageState: { unlocked: boolean; cleared: boolean }[];
+  function setDecorationMode(active: boolean): void;
+  function openHelpBook(): void;
+  function updateTodoAttentionBadge(): void;
   // consumables / POTION_HEAL / REVIVE_HEAL_PCT は battle-commands.ts で定義・実型定義済み。
   // escapeHtml / bossReturnTimeoutId / bossReturnScheduled は battle-ui.ts で定義・実型定義済み。
   // NOTE: EX_STAGES / discoveredMonsters / caughtMonsters / seenEvolvedMonsters /

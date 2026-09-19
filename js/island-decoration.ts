@@ -47,6 +47,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
+let decorationModeActive = false;
 
 // ランタイムのThree.jsオブジェクト参照(セーブしない。ロード後はrebuildIslandDecorationsFromStateで作り直す)
 let decorationSlotMarkers: Record<string, any> = {};   // slotId -> 空きスポットのマーカー(まだ何も置いていない時に表示)
@@ -122,6 +123,7 @@ function syncDecorationSlotsVisibility(): void {
       islandScene.add(mesh);
       decorationPlacedMeshes[slot.id] = mesh;
     } else {
+      if (!decorationModeActive) return;
       const marker = buildDecorationSlotMarker();
       marker.position.set(slot.x, 0, slot.z);
       islandScene.add(marker);
@@ -131,6 +133,24 @@ function syncDecorationSlotsVisibility(): void {
 }
 syncDecorationSlotsVisibility();
 window.syncDecorationSlotsVisibility = syncDecorationSlotsVisibility;
+
+function setDecorationMode(active: boolean): void {
+  decorationModeActive = active;
+  Object.keys(decorationSlotMarkers).forEach(id => {
+    if (!decorationModeActive) {
+      islandScene.remove(decorationSlotMarkers[id]);
+      delete decorationSlotMarkers[id];
+    }
+  });
+  if (decorationModeActive) syncDecorationSlotsVisibility();
+  if (decorationTalkHintEl && !decorationModeActive) decorationTalkHintEl.style.display = 'none';
+  const btn = document.getElementById('btn-decoration-mode');
+  if (btn) {
+    btn.textContent = decorationModeActive ? 'デコモード：ON' : 'デコモード：OFF';
+    btn.classList.toggle('active', decorationModeActive);
+  }
+}
+window.setDecorationMode = setDecorationMode;
 
 /**
  * セーブデータのロード後に呼ぶ。placedDecorations/decorationInventoryが上書きされた後、
@@ -193,6 +213,10 @@ const decorationTalkHintEl = document.getElementById('decoration-talk-hint');
 const decorationPickerPanel = document.getElementById('decoration-picker-panel');
 const decorationPickerList  = document.getElementById('decoration-picker-list');
 const btnDecorationCancel = document.getElementById('btn-decoration-cancel');
+const btnDecorationMode = document.getElementById('btn-decoration-mode');
+if (btnDecorationMode) {
+  btnDecorationMode.addEventListener('click', () => setDecorationMode(!decorationModeActive));
+}
 
 let decorationInteractKeyWasDown = false;
 let nearDecorationSlotId: string | null = null;
@@ -403,6 +427,11 @@ function removeDecoration(slotId: string): void {
 
 /** 毎フレーム呼ばれる接近判定。island-stage.tsのメインループから呼ばれる */
 function updateDecorationProximity(dt?: number): void {
+  if (!decorationModeActive) {
+    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+    decorationInteractKeyWasDown = false;
+    return;
+  }
   if (decorationPreviewActive) {
     // むき調整プレビュー中: ←/→(キーボードのA/D・矢印キー・ジョイスティック・画面ボタン、
     // すべてkeys['a']/keys['d']経由)を押している間、なめらかに回転させる。

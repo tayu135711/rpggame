@@ -218,6 +218,7 @@ function renderFusionShopList() {
   const canExecute = !!(fusionSelectedA && fusionSelectedB && fusionSelectedA !== fusionSelectedB);
 
   fusionShopListEl.innerHTML = `
+    <div class="fusion-shop-summary"><strong>合成する仲間を2体選んでね</strong><span>候補 ${fusionCandidates.length}体　・　料金 ${FUSION_COST_COINS}コイン</span></div>
     <div class="shop-item-row" style="flex-direction:column; align-items:stretch; gap:10px;">
       <div class="shop-item-name">食材合成</div>
       <div class="shop-item-desc">なかま2体を かけあわせて、あたらしい なかまを 1体 うみだすよ(コイン${FUSION_COST_COINS}・かけあわせた2体は いなくなるよ)</div>

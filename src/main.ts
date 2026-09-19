@@ -22,7 +22,7 @@ const legacyScripts = [
   'js/maze-stage7.ts', 'js/maze-stage8.ts', 'js/maze-stage9.ts',
   'js/maze-stage10.ts', 'js/maze-stage11.ts', 'js/maze-stage12.ts',
   'js/maze-stage13.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
-  'js/island-scene.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
+  'js/island-scene.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   'js/main.ts',
 ];
@@ -115,3 +115,57 @@ if ('serviceWorker' in navigator) {
     });
   });
 }
+
+// 2026/09/19: モーダルや確認画面の「戻り方」を統一する。
+// ゲーム中のキー操作を奪わないよう、EscapeはUIが開いている時だけ処理する。
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+
+  if (typeof window.closeConfirmDialog === 'function' && window.confirmDialogOpen) {
+    window.closeConfirmDialog();
+    event.preventDefault();
+    return;
+  }
+
+  const closeButtonIds = [
+    ['eat-confirm-panel', 'btn-eat-no'],
+    ['decoration-picker-panel', 'btn-decoration-cancel'],
+    ['decoration-rotate-panel', 'btn-decoration-rotate-cancel'],
+    ['help-modal', 'btn-help-close'],
+    ['todo-modal', 'btn-todo-close'],
+    ['inventory-modal', 'btn-inventory-close'],
+    ['party-modal', 'btn-party-close'],
+    ['dex-modal', 'btn-dex-close'],
+    ['dex-viewer-modal', 'btn-dex-viewer-close'],
+    ['shop-quiz-modal', 'btn-shop-quiz-close'],
+    ['fishing-ring-modal', 'btn-fish-ring-close'],
+    ['fish-catch-modal', 'btn-fish-catch-close'],
+  ];
+  for (const [panelId, buttonId] of closeButtonIds) {
+    if (!panelId || !buttonId) continue;
+    const panel = document.getElementById(panelId);
+    if (!panel || getComputedStyle(panel).display === 'none') continue;
+    const button = document.getElementById(buttonId) as HTMLButtonElement | null;
+    if (button && getComputedStyle(button).display !== 'none') {
+      button.click();
+      event.preventDefault();
+      return;
+    }
+  }
+
+  const stageClose = document.getElementById('btn-stage-detail-close') as HTMLButtonElement | null;
+  const stageBar = document.getElementById('stage-detail-bar');
+  if (stageClose && stageBar?.classList.contains('show')) {
+    stageClose.click();
+    event.preventDefault();
+    return;
+  }
+
+  const menuPanel = document.getElementById('island-menu-dropdown-panel');
+  const menuToggle = document.getElementById('btn-island-menu-toggle');
+  if (menuPanel?.classList.contains('open')) {
+    menuPanel.classList.remove('open');
+    menuToggle?.classList.remove('open');
+    event.preventDefault();
+  }
+});

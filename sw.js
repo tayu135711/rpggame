@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v58'; // 2026/09/16: プリキャッシュ一覧の漏れ(models-stage14-16.js)を修正。
+const CACHE_VERSION = 'v60'; // 2026/09/19: あそびかたヘルプを追加。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -91,6 +91,8 @@ const PRECACHE_URLS = [
   './js/island-fusion.js',
   './js/island-dex.js',
   './js/island-corridor.js',
+  './js/island-todo.js',
+  './js/island-help.js',
   './js/save.js',
   './js/battle-scene.js',
   './js/battle-camera.js',

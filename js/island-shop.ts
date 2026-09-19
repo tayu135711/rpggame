@@ -98,6 +98,13 @@ let itemShopCooldownUntil = 0;
 let shopPromptAnswered  = false; // 一度「いいえ」を選んだら、離れるまで再度たずねない
 const itemShopListEl = document.getElementById('item-shop-list')!;
 
+function renderPurchaseButton(id: string, price: number, label: string, currency: 'coins' | 'diamonds' = 'coins', extraClass = ''): string {
+  const balance = currency === 'diamonds' ? diamonds : coins;
+  const affordable = balance >= price;
+  const unit = currency === 'diamonds' ? 'ダイヤ' : 'コイン';
+  return `<button class="btn shop-buy-btn ${extraClass}${affordable ? '' : ' shop-buy-btn-unaffordable'}" id="${id}"${affordable ? '' : ' disabled'}>${label}${affordable ? '' : `（${unit}不足）`}</button>`;
+}
+
 /* --- どうぐや専用の3Dシーン (カウンターとスイートポテトNPC) --- */
 const shopCanvas   = document.getElementById('shop-canvas')!;
 const shopScene    = new THREE.Scene();
@@ -330,19 +337,26 @@ function updateItemShopProximity() {
 
 /** どうぐや画面の現在のタブ('buy'=購入する / 'sell'=売却する。2026/08/13 追加) */
 let itemShopTab = 'buy';
+let itemShopCategory = 'all';
 
 function renderItemShopList() {
   const tabsHtml = `
     <div class="shop-tab-bar">
       <button class="shop-tab-btn ${itemShopTab === 'buy'  ? 'active' : ''}" id="btn-item-shop-tab-buy">購入する</button>
       <button class="shop-tab-btn ${itemShopTab === 'sell' ? 'active' : ''}" id="btn-item-shop-tab-sell">売却する</button>
-    </div>`;
+    </div>
+    ${itemShopTab === 'buy' ? `<div class="shop-category-bar" aria-label="商品カテゴリ">
+      ${[['all','すべて'],['recovery','回復'],['fishing','釣り'],['decoration','デコ']].map(([key,label]) => `<button class="shop-category-btn ${itemShopCategory === key ? 'active' : ''}" data-category="${key}">${label}</button>`).join('')}
+    </div>` : ''}`;
   itemShopListEl.innerHTML = tabsHtml + (itemShopTab === 'sell' ? renderItemShopSellRows() : renderItemShopBuyRows());
 
   const tabBuyBtn  = document.getElementById('btn-item-shop-tab-buy')!;
   const tabSellBtn = document.getElementById('btn-item-shop-tab-sell')!;
   if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { itemShopTab = 'buy';  renderItemShopList(); });
   if (tabSellBtn) tabSellBtn.addEventListener('click', () => { itemShopTab = 'sell'; renderItemShopList(); });
+  itemShopListEl.querySelectorAll('.shop-category-btn').forEach(btn => {
+    btn.addEventListener('click', () => { itemShopCategory = (btn as HTMLElement).dataset.category || 'all'; renderItemShopList(); });
+  });
 
   if (itemShopTab === 'sell') {
     itemShopListEl.querySelectorAll('.btn-sell-equip').forEach(btn => {
@@ -358,36 +372,45 @@ function renderItemShopList() {
   const mpPotionBtn = document.getElementById('btn-buy-mp-potion')!;
   if (mpPotionBtn) mpPotionBtn.addEventListener('click', buyMpPotion);
   itemShopListEl.querySelectorAll('.btn-buy-decoration').forEach(btn => {
-    btn.addEventListener('click', () => buyDecorationItem((btn as HTMLElement).dataset.itemKey!));
+    btn.addEventListener('click', () => buyDecorationItem((btn as HTMLElement).id.replace('btn-buy-decoration-', '')));
   });
   bindFishingGearShopButtons();
+  itemShopListEl.querySelectorAll('.shop-item-row').forEach(row => {
+    const text = row.textContent || '';
+    const category = text.includes('くすり') ? 'recovery'
+      : text.includes('つりざお') || text.includes('えさ') ? 'fishing'
+        : row.classList.contains('shop-decoration-row') ? 'decoration' : 'all';
+    row.classList.toggle('shop-category-hidden', itemShopCategory !== 'all' && category !== itemShopCategory);
+  });
 }
 
 function renderItemShopBuyRows() {
   const potionCount = (typeof consumables !== 'undefined') ? consumables.potion : 0;
   const reviveCount = (typeof consumables !== 'undefined') ? consumables.revive : 0;
   const mpPotionCount = (typeof consumables !== 'undefined') ? consumables.mpPotion : 0;
+  const coinCount = typeof coins === 'number' ? coins : 0;
   return `
-    <div class="shop-item-row">
+    <div class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong> コイン</div>
+    <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
         <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)</div>
       </div>
-      <button class="btn shop-buy-btn" id="btn-buy-potion">${POTION_PRICE}コインで買う</button>
+      ${renderPurchaseButton('btn-buy-potion', POTION_PRICE, `${POTION_PRICE}コインで買う`)}
     </div>
-    <div class="shop-item-row">
+    <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">MPのくすり</div>
         <div class="shop-item-desc">なかま1体の MPを 全回復 (のこり ${mpPotionCount}こ)</div>
       </div>
-      <button class="btn shop-buy-btn" id="btn-buy-mp-potion">${MP_POTION_PRICE}コインで買う</button>
+      ${renderPurchaseButton('btn-buy-mp-potion', MP_POTION_PRICE, `${MP_POTION_PRICE}コインで買う`)}
     </div>
-    <div class="shop-item-row">
+    <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">ふっかつのくすり</div>
         <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
       </div>
-      <button class="btn shop-buy-btn" id="btn-buy-revive">${REVIVE_PRICE}コインで買う</button>
+      ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE, `${REVIVE_PRICE}コインで買う`)}
     </div>
     ${renderFishingGearShopRows()}
     ${renderDecorationShopRows()}`;
@@ -406,12 +429,12 @@ function renderDecorationShopRows(): string {
   const rows = DECORATION_ITEM_DEFS.map((def: any) => {
     const owned = (typeof decorationInventory !== 'undefined') ? (decorationInventory[def.key] || 0) : 0;
     return `
-    <div class="shop-item-row">
+    <div class="shop-item-row shop-decoration-row">
       <div>
         <div class="shop-item-name">${def.label}</div>
         <div class="shop-item-desc">島に かざれる家具 (のこり ${owned}こ)</div>
       </div>
-      <button class="btn shop-buy-btn btn-buy-decoration" data-item-key="${def.key}">${DECORATION_ITEM_PRICE}コインで買う</button>
+      ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, DECORATION_ITEM_PRICE, `${DECORATION_ITEM_PRICE}コインで買う`, 'coins', 'btn-buy-decoration')}
     </div>`;
   }).join('');
   return `<div class="shop-item-row shop-section-title">かざりもの</div>${rows}`;
@@ -602,16 +625,16 @@ function renderFishingGearShopRows() {
   if (nextTier < FISHING_ROD_TIERS.length) {
     const rod = FISHING_ROD_TIERS[nextTier]!;
     rows += `
-      <div class="shop-item-row">
+      <div class="shop-item-row shop-fishing-row">
         <div>
           <div class="shop-item-name">${rod.name}</div>
           <div class="shop-item-desc">えさ${rod.bundledBait}こ 付属。アタリが早く来て、あわせの猶予も長くなるよ</div>
         </div>
-        <button class="btn shop-buy-btn" id="btn-buy-rod">${rod.price}コインで買う</button>
+        ${renderPurchaseButton('btn-buy-rod', rod.price, `${rod.price}コインで買う`)}
       </div>`;
   } else {
     rows += `
-      <div class="shop-item-row">
+      <div class="shop-item-row shop-fishing-row">
         <div>
           <div class="shop-item-name">つりざお</div>
           <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！</div>
@@ -620,12 +643,12 @@ function renderFishingGearShopRows() {
   }
   if (fishingRodTier > 0) {
     rows += `
-      <div class="shop-item-row">
+      <div class="shop-item-row shop-fishing-row">
         <div>
           <div class="shop-item-name">えさ (${BAIT_REFILL_AMOUNT}こ入り)</div>
           <div class="shop-item-desc">釣りに使うえさ (のこり ${baitCount}こ)</div>
         </div>
-        <button class="btn shop-buy-btn" id="btn-buy-bait">${BAIT_REFILL_PRICE}コインで買う</button>
+        ${renderPurchaseButton('btn-buy-bait', BAIT_REFILL_PRICE, `${BAIT_REFILL_PRICE}コインで買う`)}
       </div>`;
   }
   return rows;
@@ -944,13 +967,16 @@ function renderDiamondShopList() {
   if (!diamondShopUiReady) return;
   const insuranceCount = (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0;
   diamondShopListEl.innerHTML = `
+    <div class="shop-wallet-note">所持ダイヤ：<strong>${typeof diamonds === 'number' ? diamonds : 0}</strong> こ</div>
+    <div class="shop-category-heading">つかまえるサポート</div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！</div>
         <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる(のこり ${insuranceCount}こ)</div>
       </div>
-      <button class="btn shop-buy-btn" id="btn-buy-catch-insurance">ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う</button>
+      ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
     </div>
+    <div class="shop-category-heading">おまけの豆知識</div>
     ${renderShopQuizRow()}`;
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance')!;
   if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);

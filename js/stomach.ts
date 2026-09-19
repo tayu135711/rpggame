@@ -62,6 +62,7 @@ function setEatConfirmSkippedToday(): void {
 --------------------------------------------------------- */
 const eatConfirmPanelEl  = document.getElementById('eat-confirm-panel') as HTMLElement;
 const eatConfirmTitleEl  = document.getElementById('eat-confirm-title') as HTMLElement;
+const eatConfirmStatsEl  = document.getElementById('eat-confirm-stats') as HTMLElement | null;
 const eatConfirmDescEl   = document.getElementById('eat-confirm-desc') as HTMLElement;
 const eatConfirmSkipRow  = document.getElementById('eat-confirm-skip-label') as HTMLElement | null;
 const eatConfirmSkipBox  = document.getElementById('eat-confirm-skip-today') as HTMLInputElement | null;
@@ -136,6 +137,12 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
   eatConfirmIndex = index;
 
   eatConfirmTitleEl.textContent = `${fighter.name} を 食べますか？`;
+  if (eatConfirmStatsEl) {
+    const before = typeof stamina === 'number' ? stamina : 0;
+    const after = Math.min(MAX_STAMINA, before + STOMACH_EAT_RESTORE);
+    const statusLabel = status === FRESHNESS_STATUS.FRESH ? '新鮮' : status === FRESHNESS_STATUS.EXPIRED ? '少し古い' : '消費期限切れ';
+    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
+  }
   if (status === FRESHNESS_STATUS.SPOILED) {
     eatConfirmDescEl.textContent = 'あれ、なんだか においが……ほんとうに 食べて だいじょうぶ？';
   } else if (status === FRESHNESS_STATUS.EXPIRED) {

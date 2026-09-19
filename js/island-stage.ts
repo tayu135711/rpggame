@@ -68,6 +68,7 @@ function isIslandMenuOpen() {
     flexOpen('dex-new-registration') ||
     flexOpen('gacha-modal') ||
     flexOpen('inventory-modal') ||
+    flexOpen('todo-modal') ||
     flexOpen('fish-catch-modal') ||
     // 2026/08/14 追加: 桟橋の釣りでも「あわせ」リング中に歩いて離れられてしまっていたため、
     // main.js側のisFieldMenuOpen()と合わせてこちらにも入れる(fishing-ring-modalはblock表示)
@@ -883,20 +884,39 @@ const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
 function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
-  // 未解放ステージは番号・名前・テーマも表示しない。
-  STAGES.filter(st => st.unlocked).forEach(st => {
+  STAGES.forEach(st => {
     const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
     const tile = document.createElement('div');
-    tile.className = 'stage-tile';
+    tile.className = `stage-tile${st.unlocked ? '' : ' locked'}`;
     tile.innerHTML = `
       <div class="stage-tile-art" style="background:linear-gradient(150deg, ${c1}, ${c2});">
-        <span class="stage-tile-letter">${st.letter}</span>
+        <span class="stage-tile-letter">${st.unlocked ? st.letter : '🔒'}</span>
         <span class="stage-tile-no">STAGE ${st.no}</span>
       </div>
-      <div class="stage-tile-name">${st.name}</div>`;
+      <div class="stage-tile-name">${st.unlocked ? st.name : `ステージ${st.no}`}</div>
+      ${st.unlocked ? '' : `<div class="stage-tile-lock-hint">${getStageUnlockHint(st.no)}</div>`}`;
     tile.addEventListener('click', () => selectStage(st, tile));
     stageSelectGridEl.appendChild(tile);
   });
+}
+
+function getStageUnlockHint(stageNo: number): string {
+  if (stageNo === 1) return 'さいしょから あそべるよ';
+  if (stageNo === 11) return 'ステージ10の 特別な条件で解放';
+  if (stageNo >= 12) return '前のステージを クリアして解放';
+  return `ステージ${stageNo - 1}を クリアして解放`;
+}
+
+function getStageCaution(stageNo: number): string {
+  const cautions: Record<number, string> = {
+    6: 'ギミック：潮の満ち引きで道や宝箱が変わります',
+    7: 'ギミック：熱がたまりやすい島です。長居に注意',
+    8: '注意：眠っている強敵が待ち構えています',
+    11: 'ギミック：残り時間に注意。灯りを集めて進みます',
+    12: 'ギミック：松明の順番と落とし穴に注意',
+    13: '注意：見つからないように進む場面があります',
+  };
+  return cautions[stageNo] || '';
 }
 
 function selectStage(st: any, tileEl: any) {
@@ -946,6 +966,8 @@ function selectStage(st: any, tileEl: any) {
   // 推奨Lv/登場モンスターLv帯 (2026/08/17 追加、仕様相談メモ対応)
   const lvBadgeEl    = document.getElementById('stage-detail-lv-badge')!;
   const monsterLvEl  = document.getElementById('stage-detail-monsterlv')!;
+  const readinessEl   = document.getElementById('stage-detail-readiness')!;
+  const cautionEl     = document.getElementById('stage-detail-caution')!;
   if (st.unlocked && typeof getStageLevelInfo === 'function') {
     const lv = getStageLevelInfo(st.no);
     lvBadgeEl.textContent   = `推奨 Lv.${lv.recommended}`;
@@ -957,9 +979,32 @@ function selectStage(st: any, tileEl: any) {
     monsterLvEl.style.display = 'none';
   }
 
+  if (readinessEl) {
+    if (st.unlocked && typeof TRAINER !== 'undefined') {
+      const fighters = [TRAINER, ...party];
+      const avgLevel = Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / Math.max(1, fighters.length));
+      const lowHpCount = fighters.filter((f: any) => f.hp < f.maxHp).length;
+      const emptyMpCount = fighters.filter((f: any) => typeof f.maxMp === 'number' && f.maxMp > 0 && f.mp <= 0).length;
+      const warnings: string[] = [];
+      if (lowHpCount > 0) warnings.push(`HPが満タンでない仲間 ${lowHpCount}体`);
+      if (emptyMpCount > 0) warnings.push(`MPが空の仲間 ${emptyMpCount}体`);
+      if (typeof stamina !== 'undefined' && stamina <= 0) warnings.push('胃袋が空っぽ');
+      readinessEl.className = warnings.length ? 'has-warning' : 'ready';
+      readinessEl.innerHTML = `<strong>出発前チェック</strong><span>パーティ平均Lv.${avgLevel}</span>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備OK</span>'}`;
+      readinessEl.style.display = 'flex';
+    } else {
+      readinessEl.style.display = 'none';
+    }
+  }
+  if (cautionEl) {
+    const caution = st.unlocked ? getStageCaution(st.no) : '';
+    cautionEl.textContent = caution;
+    cautionEl.style.display = caution ? 'block' : 'none';
+  }
+
   document.getElementById('stage-detail-name')!.textContent = st.unlocked ? `ステージ${st.no}: ${st.name}` : `ステージ${st.no}`;
-  document.getElementById('stage-detail-desc')!.textContent = st.unlocked ? st.desc : 'まだ たんけんできない…';
-  btnDepart.textContent = st.unlocked ? '出発する' : 'じゅんびちゅう';
+  document.getElementById('stage-detail-desc')!.textContent = st.unlocked ? st.desc : `まだ たんけんできない…\n${getStageUnlockHint(st.no)}`;
+  btnDepart.textContent = st.unlocked ? '出発する' : '条件を満たしてね';
   btnDepart.disabled    = !st.unlocked;
 
   // 2026/08/17 追加(仕様相談メモ・添付デザイン参考): 出発前のパーティの顔ぶれを

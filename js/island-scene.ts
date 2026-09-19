@@ -237,41 +237,10 @@ islandTreeSpots.forEach(([x, z]) => {
   islandScene.add(buildPalmTree(x!, z!, 0.9 + Math.random() * 0.3));
 });
 
-// 2026/09/16 追加: 「島マップの見た目の密度が低い(広場が空きすぎ)」との指摘を受けて追加。
-// 他のステージ用に既に用意されていた小道具(models-scenery.ts)を、新規モデル作成
-// 無しでそのまま流用する。これらはtrees/lamps/benchと同じく見た目のみで、
-// islandObstacles(衝突判定)には登録しない=歩行の邪魔にはならない。
-// 噴水(半径2.05+余白0.42)や各建物の周囲は避け、広場のまだ空いていた場所に散らす。
-const islandPlazaFlowerSpots: [number, number][] = [[2.0, 1.9], [-2.1, -1.9], [1.9, -2.3]];
-islandPlazaFlowerSpots.forEach(([x, z]) => {
-  const bed = buildFlowerBed(Math.random() < 0.5 ? 0xe85a5a : 0xf2a6c6);
-  bed.position.set(x, 0, z);
-  bed.rotation.y = Math.random() * Math.PI * 2;
-  islandScene.add(bed);
-});
-
-const parasol = buildParasolTable(0xe85a5a);
-parasol.position.set(-1.9, 0, 2.1);
-islandScene.add(parasol);
-
-[[2.6, -3.3], [-2.6, -3.1]].forEach(([x, z]) => {
-  const lantern = buildStoneLantern();
-  lantern.position.set(x!, 0, z!);
-  islandScene.add(lantern);
-});
-
-const cupcake = buildCupcakeProp();
-cupcake.position.set(0.9, 0, 2.9);
-islandScene.add(cupcake);
-
-const candyCane = buildCandyCaneProp();
-candyCane.position.set(-0.9, 0, 3.1);
-candyCane.rotation.y = Math.random() * Math.PI * 2;
-islandScene.add(candyCane);
-
-const berryBush = buildBerryBushProp();
-berryBush.position.set(3.2, 0, 0.8);
-islandScene.add(berryBush);
+// 2026/09/19: 島の密度を上げる目的で常設していた花壇・パラソル・灯籠などは撤去。
+// デコレーションモードのアイテムと同じ見た目の小道具を自動配置していたため、
+// プレイヤーが「自分で置いていない家具が勝手に置かれた」と受け取りやすかった。
+// 島の飾りは、デコレーションの配置状態(placedDecorations)だけが管理する。
 
 // 2026/09/01 追加(バグ修正): ISLAND_RADIUS(可動範囲=8.5)に対して草地の見た目半径が
 // 13.4〜13.7もあり、「歩けそうに見えるのに透明な壁で止まる」という報告があったため、

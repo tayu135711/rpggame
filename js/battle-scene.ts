@@ -1022,14 +1022,31 @@ const damagePopupContainer = document.getElementById('damage-popup-container');
 /**
  * バトル3D画面上にダメージ数値を浮かぶ
  */
-function showDamagePopup(dmg: number | string, big: boolean = false, heal: boolean = false, side: 'enemy' | 'ally' = 'enemy', crit: boolean = false): void {
+function showDamagePopup(
+  dmg: number | string,
+  big: boolean = false,
+  heal: boolean = false,
+  side: 'enemy' | 'ally' = 'enemy',
+  crit: boolean = false,
+  anchor: BattleObject3DLike | null = null,
+  areaTarget: boolean = false,
+): void {
   if (!damagePopupContainer) return;
   const el = document.createElement('div');
-  el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '') + (crit ? ' crit' : '');
-  const x = side === 'enemy'
-    ? 35 + Math.random() * 30
-    : 60 + Math.random() * 30;
-  const y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
+  el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '')
+    + (crit ? ' crit' : '') + (areaTarget ? ' area-target' : '');
+  let x = side === 'enemy' ? 35 + Math.random() * 30 : 60 + Math.random() * 30;
+  let y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
+  if (anchor && battleCanvas) {
+    const worldPos = anchor.position.clone();
+    worldPos.y += side === 'ally' ? 1.15 : 1.35;
+    const projected = projectToCanvasPos(worldPos);
+    const width = battleCanvas.clientWidth || battleCanvas.width || 1;
+    const height = battleCanvas.clientHeight || battleCanvas.height || 1;
+    x = Math.max(8, Math.min(92, (projected.x / width) * 100));
+    y = Math.max(10, Math.min(82, (projected.y / height) * 100));
+    el.style.transform = 'translate(-50%, -50%)';
+  }
   el.style.left = x + '%';
   el.style.top  = y + '%';
   el.textContent = heal ? '+' + dmg : String(dmg);
@@ -1039,6 +1056,16 @@ function showDamagePopup(dmg: number | string, big: boolean = false, heal: boole
   // 2026/09 追加: 会心の一撃なら、赤文字ポップアップに加えてフラッシュ・カメラズーム・
   // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。
   if (crit && typeof window.triggerCriticalHitEffect === 'function') window.triggerCriticalHitEffect();
+}
+
+/** 全体攻撃の個別表示を補足する、画面中央の合計ダメージ表示。 */
+function showAreaDamageSummary(totalDmg: number, targetCount: number): void {
+  if (!damagePopupContainer) return;
+  const el = document.createElement('div');
+  el.className = 'damage-popup area-summary';
+  el.textContent = `全体攻撃！　合計 ${totalDmg} ダメージ（${targetCount}人）`;
+  damagePopupContainer.appendChild(el);
+  setTimeout(() => el.remove(), 1400);
 }
 
 /** コンボヒットパーティクル (敵を倒した時のきらきら) */
@@ -1157,6 +1184,7 @@ window.clearBattleModels = clearBattleModels;
 window.placeBattleModels = placeBattleModels;
 window.updateLockOnReticle = updateLockOnReticle;
 window.showDamagePopup = showDamagePopup;
+window.showAreaDamageSummary = showAreaDamageSummary;
 window.spawnVictoryParticles = spawnVictoryParticles;
 window.triggerShockwave = triggerShockwave;
 window.triggerSkillBurst = triggerSkillBurst;

@@ -204,6 +204,7 @@
 
     <!-- 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) -->
     <div id="enemy-target-row"></div>
+    <div id="enemy-intent-row" aria-live="polite"></div>
 
     <!-- 行動キュー (このラウンドでこれから行動するメンバー) -->
     <div id="battle-queue-wrap">
@@ -215,6 +216,7 @@
 
     <!-- バトルログ (最小限の一行表示、スクロールなし) -->
     <div id="battle-log"></div>
+    <div id="battle-log-history" aria-label="戦闘ログ履歴"></div>
   </div>
 
   <!-- 下部UI: コマンド + 味方HPカード (常に画面内におさまる固定エリア)
@@ -364,9 +366,14 @@
         <button class="btn" id="btn-open-party">パーティ</button>
         <button class="btn" id="btn-open-dex">ずかん</button>
         <button class="btn" id="btn-open-inventory">もちもの</button>
+        <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
+        <button class="btn" id="btn-open-help">あそびかた</button>
+        <button class="btn" id="btn-decoration-mode">デコモード：OFF</button>
       </div>
     </div>
     <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
+    <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す">復元</button>
+    <span id="save-meta" aria-live="polite"></span>
   </div>
 
   <!-- 島3Dビュー -->
@@ -457,6 +464,34 @@
 </div>
 
 <!-- ========================================================
+     やること帳 (2026/09/19 追加)
+======================================================== -->
+<div id="todo-modal">
+  <div id="todo-box" class="tag-panel">
+    <div class="modal-title display">やること帳</div>
+    <div id="todo-summary"></div>
+    <div id="todo-list"></div>
+    <button class="btn capture" id="btn-todo-close">とじる</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     あそびかたヘルプ (2026/09/19 追加)
+======================================================== -->
+<div id="help-modal">
+  <div id="help-box" class="tag-panel">
+    <div class="modal-title display">あそびかた</div>
+    <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キーで歩きます。人や施設に近づいて、Z・Enter・Spaceで話す／調べる／入ります。</p></div>
+    <div class="help-section"><strong>たたかう</strong><p>「こうげき」は基本攻撃、「とくぎ」はMPを使う技です。技を選ぶと、対象と効果を確認できます。</p></div>
+    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時は食べられません。</p></div>
+    <div class="help-section"><strong>鮮度</strong><p>仲間はボックスにいる間、鮮度がゆっくり変化します。鮮度が悪い仲間を食べる時は、いつも確認が出ます。</p></div>
+    <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。</p></div>
+    <div class="help-section"><strong>デコモード</strong><p>島メニューの「デコモード」をONにすると、飾れる場所が表示されます。好きな家具を選び、向きを決めて設置します。</p></div>
+    <button class="btn capture" id="btn-help-close">とじる</button>
+  </div>
+</div>
+
+<!-- ========================================================
      ガチャモーダル
 ======================================================== -->
 <div id="gacha-modal">
@@ -502,6 +537,7 @@
       <span>モンスターずかん</span>
       <span id="dex-progress-count">0/0 はっけん</span>
     </div>
+    <div id="dex-filter-bar"></div>
     <div id="dex-grid"></div>
     <button class="btn" id="btn-dex-close">とじる</button>
   </div>
@@ -660,6 +696,8 @@
         <div id="stage-detail-info">
           <div id="stage-detail-desc"></div>
           <div id="stage-detail-monsterlv"></div>
+          <div id="stage-detail-readiness"></div>
+          <div id="stage-detail-caution"></div>
         </div>
         <div id="stage-detail-boss-wrap">
           <img id="stage-detail-boss-img" alt="">
@@ -852,6 +890,7 @@
 <!-- ボックスの子を食べるか確認するダイアログ (2026/08/01 追加。11_胃袋システム item8 / 12_食中毒システム item5) -->
 <div id="eat-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
   <div id="eat-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">この子を 食べますか？</div>
+  <div id="eat-confirm-stats"></div>
   <div id="eat-confirm-desc" style="font-size:11px; opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
   <label id="eat-confirm-skip-label" style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:10px; font-weight:700; margin-bottom:14px; cursor:pointer;">
     <input type="checkbox" id="eat-confirm-skip-today">

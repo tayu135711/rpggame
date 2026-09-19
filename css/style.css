@@ -3440,6 +3440,13 @@ html.is-touch-device #mobile-action   { display: block; }
      微調整だけに頼ると環境差で顔と被り続けていたため、パネル側でも
      はっきり余白を作る目的で30vhに縮小 */
   max-height: 30vh;
+  /* 2026/09/18 追加修正: box-sizingが既定のcontent-boxのままだったため、
+     上下padding(16px×2=32px)がmax-height:30vhの「外側」に上乗せされ、
+     実際の見た目の高さが30vhよりも常に32px高くなっていた。これが、
+     カメラ側だけを3回調整しても環境によって顔(スイートポテト)が
+     隠れる/見切れる報告が繰り返されていた実際の原因。border-boxにして
+     paddingをmax-height内に収め、指定どおりの高さに揃える。 */
+  box-sizing: border-box;
   overflow-y: auto;
   padding: 16px;
   z-index: 1;
@@ -3516,6 +3523,10 @@ html.is-touch-device #mobile-action   { display: block; }
   transform: translateX(-50%);
   width: min(420px, 90vw);
   max-height: 40vh;
+  /* 2026/09/19 追加: #shop-list-panel(どうぐや)と全く同じ原因(box-sizingが
+     既定のcontent-boxのままでpaddingがmax-height外に上乗せされる)で、
+     イカ商人も同様に見切れる可能性があったため、発生前に合わせて修正しておく。 */
+  box-sizing: border-box;
   overflow-y: auto;
   padding: 16px;
   z-index: 1;
@@ -3590,6 +3601,8 @@ html.is-touch-device #mobile-action   { display: block; }
   transform: translateX(-50%);
   width: min(420px, 90vw);
   max-height: 42vh;
+  /* 2026/09/19 追加: どうぐや・ダイヤショップと同じ理由(box-sizing未指定)の予防修正 */
+  box-sizing: border-box;
   overflow-y: auto;
   padding: 16px;
   z-index: 1;

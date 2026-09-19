@@ -1545,6 +1545,11 @@ function clearStageObjects(): void {
     switchGates.forEach(g => { if (g.handle) { if (scene) scene.remove(g.handle); disposeStageGeometry(g.handle); } });
     switchGates = [];
   }
+
+  // 2026/09/18追加: ステージ6の干潮/満潮バッジ(#stage6-tide-badge)がstopStage6TideCycle()
+  // を呼ぶ場所が無く、一度表示されると島マップ等に戻っても最後の表示("満潮"等)が
+  // 残り続けてしまうバグがあったため、ステージ離脱の共通処理であるここで必ず片付ける。
+  if (typeof window.stopStage6TideCycle === 'function') window.stopStage6TideCycle();
 }
 
 let stageSecretHintUntil: number       = 0;

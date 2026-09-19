@@ -65,9 +65,40 @@ function buildDecorationSlotMarker(): any {
   return g;
 }
 
-function isPhaseReached(minPhase: 'B' | 'C', currentRadius: number): boolean {
-  if (minPhase === 'B') return currentRadius >= ISLAND_RADIUS_PHASE_B;
-  return currentRadius >= ISLAND_RADIUS_PHASE_C;
+function isPhaseReached(minPhase: 'B' | 'C', clearedStages: number): boolean {
+  if (minPhase === 'B') return clearedStages >= DECORATION_UNLOCK_MILESTONE_B;
+  return clearedStages >= DECORATION_UNLOCK_MILESTONE_C;
+}
+
+/**
+ * 2026/09/19 追加: デコレーション解放マイルストーン到達時の報酬付与。
+ * 以前はrefreshIslandBoundary()経由の「フェーズが切り替わった、まさにその瞬間」
+ * (cleared === マイルストーン、の厳密一致)でしか付与されなかったため、マイルストーンの
+ * 値自体を後から変更すると、既にそれより先へ進んでいたプレイヤーには二度と当たらず
+ * 報酬を受け取れないままになってしまう問題があった。ここでは代わりに「未受領かどうか」を
+ * storyFlagsの専用フラグで管理し、条件(クリア数到達)を満たすたびに冪等にチェックする
+ * 方式に変更する。これにより、マイルストーンを引き下げた場合でも、まだ受け取っていない
+ * プレイヤーは次に島に戻った時点で正しく追いつける。
+ * (既にどうぐや等で先の恩恵を受け取っている旧プレイヤーへの二重付与は、
+ * 「所持数が全種0のときだけ渡す」チェックで防ぐ)
+ */
+function grantDecorationRewardIfDue(flagName: string, milestone: number): void {
+  if (typeof storyFlags === 'undefined') return;
+  if ((storyFlags as any)[flagName]) return;
+  const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
+  if (cleared < milestone) return;
+  (storyFlags as any)[flagName] = true;
+  const alreadyHasAll = DECORATION_ITEM_DEFS.every(def => (decorationInventory[def.key] || 0) > 0);
+  if (!alreadyHasAll) {
+    DECORATION_ITEM_DEFS.forEach(def => {
+      decorationInventory[def.key] = (decorationInventory[def.key] || 0) + 1;
+    });
+    if (typeof showToast === 'function') {
+      showToast('デコレーションアイテムを 1つずつ 手に入れた！ かざってみよう');
+    }
+    checkDecorationCollectionMilestones();
+  }
+  if (typeof saveGame === 'function') saveGame(false);
 }
 
 /**
@@ -75,9 +106,11 @@ function isPhaseReached(minPhase: 'B' | 'C', currentRadius: number): boolean {
  * (設置済みならプロップ、空きならマーカーを)追加する。何度呼んでも安全(冪等)。
  */
 function syncDecorationSlotsVisibility(): void {
-  const radius = getCurrentIslandRadius();
+  grantDecorationRewardIfDue('decorationRewardBGiven', DECORATION_UNLOCK_MILESTONE_B);
+  grantDecorationRewardIfDue('decorationRewardCGiven', DECORATION_UNLOCK_MILESTONE_C);
+  const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
   DECORATION_SLOTS.forEach(slot => {
-    if (!isPhaseReached(slot.minPhase, radius)) return;
+    if (!isPhaseReached(slot.minPhase, cleared)) return;
     if (decorationSlotMarkers[slot.id] || decorationPlacedMeshes[slot.id]) return; // 既に追加済み
 
     const placedKey = placedDecorations[slot.id];
@@ -114,23 +147,11 @@ window.rebuildIslandDecorationsFromState = rebuildIslandDecorationsFromState;
 
 /**
  * 島の可動範囲フェーズが切り替わった直後(refreshIslandBoundary経由)に呼ばれる。
- * フェーズB/Cへ到達した「その瞬間」だけ呼ばれるので、報酬を二重に配る心配はない。
+ * 2026/09/19 修正: デコレーション報酬の付与自体はマイルストーン変更に強い
+ * grantDecorationRewardIfDue()(syncDecorationSlotsVisibility内)に一本化したため、
+ * ここでは見た目の同期だけを行う(呼び出すだけでOK)。
  */
 function onIslandPhaseChanged(newRadius: number): void {
-  // 2026/09/02 修正: 島の広さが毎ステージクリアで連続的に変わるようになったため、
-  // 半径の完全一致比較(newRadius === ISLAND_RADIUS_PHASE_B等)は使えなくなった
-  // (浮動小数点の丸め誤差の問題に加え、そもそも「毎回すこしずつ変わる」設計だと
-  // 一致比較そのものが成立しない)。クリア済みステージ数(整数)での比較に変更する。
-  const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
-  if (cleared === ISLAND_GROWTH_MILESTONE_B || cleared === ISLAND_GROWTH_MILESTONE_C) {
-    DECORATION_ITEM_DEFS.forEach(def => {
-      decorationInventory[def.key] = (decorationInventory[def.key] || 0) + 1;
-    });
-    if (typeof showToast === 'function') {
-      showToast('デコレーションアイテムを 1つずつ 手に入れた！ かざってみよう');
-    }
-    checkDecorationCollectionMilestones();
-  }
   syncDecorationSlotsVisibility();
 }
 window.onIslandPhaseChanged = onIslandPhaseChanged;

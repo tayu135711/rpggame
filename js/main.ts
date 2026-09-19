@@ -461,7 +461,6 @@ function animate() {
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
     // 更新関数がどこからも呼ばれておらず、機能していなかった。ここで呼び出す。
     if (typeof updateStageInteractables === 'function') updateStageInteractables(dt);
-    if (typeof updateMazeFishingGate === 'function') updateMazeFishingGate();
     if (typeof updateSwitchButtons === 'function') updateSwitchButtons();
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
@@ -631,6 +630,19 @@ function animate() {
     if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     battleComposer.render();
+  }
+
+  // 2026/09/18 修正(重大バグ): updateMazeFishingGate()は元々「探索中(フィールド)」の
+  // 分岐内だけで呼ばれていたが、2026/08/14にisFieldMenuOpen()へ
+  // fishing-ring-modal(あわせ中のリング)のdisplay判定が追加されたことで、
+  // リングが表示されている間(=まさにZキーで「あわせ」を行いたい瞬間)は
+  // isFieldMenuOpen()がtrueになり、上のif/else if連鎖が「操作を止める」側の
+  // 分岐に入ってしまい、updateMazeFishingGate()自体が呼ばれず、Zキー判定
+  // (justPressed)が一切実行されなくなっていた。関数内部で既に
+  // dialogueOpen/confirmDialogOpen/fishingStartConfirmOpen/battleStateを
+  // 自前でガードしているため、ここで分岐の外に出して毎フレーム呼ぶことで解決する。
+  if (!islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible) {
+    if (typeof updateMazeFishingGate === 'function') updateMazeFishingGate();
   }
 
   updateCamera();

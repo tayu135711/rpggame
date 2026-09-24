@@ -241,14 +241,22 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   headGroup.add(openEyesGroup);
   headGroup.add(blinkEyesGroup);
 
-  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x221a22 });
+  const eyeWhiteMat  = new THREE.MeshBasicMaterial({ color: 0xf9fbff });
+  const irisMat      = new THREE.MeshBasicMaterial({ color: 0x4b93d1 });
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x17213a });
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const blinkEyeMat  = new THREE.MeshBasicMaterial({ color: 0x221a22 });
 
   [-0.16, 0.16].forEach(ex => {
-    // 開いた目
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), eyeMat);
-    eye.position.set(ex, 0.27, 0.42);
+    // 開いた目: 白目・青い虹彩・濃い瞳孔を重ね、近距離でも表情が読める目にする。
+    const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.086, 12, 12), eyeWhiteMat);
+    eyeWhite.position.set(ex, 0.27, 0.42);
+    openEyesGroup.add(eyeWhite);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), irisMat);
+    iris.position.set(ex, 0.27, 0.485);
+    openEyesGroup.add(iris);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 12), eyeMat);
+    eye.position.set(ex, 0.27, 0.525);
     openEyesGroup.add(eye);
     const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), highlightMat);
     hl1.position.set(ex + 0.024, 0.30, 0.48);
@@ -265,6 +273,14 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     blinkArc.position.set(ex, 0.26, 0.445);
     blinkArc.rotation.z = Math.PI;
     blinkEyesGroup.add(blinkArc);
+
+    const brow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.066, 0.009, 6, 12, Math.PI),
+      blinkEyeMat
+    );
+    brow.position.set(ex, 0.39, 0.445);
+    brow.rotation.z = Math.PI;
+    headGroup.add(brow);
   });
 
   // 口 (にっこり)

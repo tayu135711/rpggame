@@ -80,6 +80,10 @@ const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
 const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas || undefined, antialias: true, alpha: true });
+// Three.js r128互換の色管理。キャラの肌・食べ物系の彩度を自然に保つ。
+battleRenderer.outputEncoding = THREE.sRGBEncoding;
+battleRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+battleRenderer.toneMappingExposure = 1.08;
 // 2026/09/11 追加: モデル側(models-*.ts全般)は既にほぼ全メッシュにcastShadow=trueが
 // 付いているのに、battleRenderer側でshadowMapが一度も有効化されていなかったため、
 // 戦闘シーンだけ影が一切落ちず「のっぺり」して見えていた(フィールド探索のmain.tsの
@@ -868,6 +872,10 @@ function placeBattleModels(): void {
     const m = f.isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']) }) : new THREE.Object3D())
       : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
+    const allyAccent = typeof window.getCharacterAccentColor === 'function'
+      ? window.getCharacterAccentColor(f.typeRef?.element || (f.isTrainer ? 'light' : undefined), 0x86c9ff)
+      : 0x86c9ff;
+    if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x272447, accentColor: allyAccent, accentIntensity: 0.28 });
     if (typeof window.attachEquipmentVisuals === 'function') window.attachEquipmentVisuals(m, f);
     if (typeof window.getFreshnessTintHex === 'function') {
       const tint = window.getFreshnessTintHex(f);
@@ -897,6 +905,12 @@ function placeBattleModels(): void {
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
+      const enemyAccent = typeof window.getCharacterAccentColor === 'function'
+        ? window.getCharacterAccentColor(e.type?.element, 0xff617a)
+        : 0xff617a;
+      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, e.isBoss || e.isGuardBoss
+        ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
+        : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
       const bScale = (e.type?.battleScale || 1) * groupScale;

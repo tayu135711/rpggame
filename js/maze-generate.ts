@@ -711,6 +711,8 @@ function spawnMimic(x: number, z: number): void {
     skillProfile: { role: 'attack', name: 'かみつき', dmgMult: 1.25, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '宝箱の口でかみつく' },
   };
   const mesh = mimicType.build();
+  const mimicAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor('dark', 0xff617a) : 0xff617a;
+  if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: mimicAccent, accentIntensity: 0.55 });
   mesh.scale.set(1.25, 1.25, 1.25);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -1337,6 +1339,10 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   const type  = enemyTypes[randIdx];
   if (!type) return;
   const mesh  = type.build();
+  const guardAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(type.element, 0xffbd5b) : 0xffbd5b;
+  if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, opts.standGuard
+    ? { outlineColor: 0x2d2030, accentColor: guardAccent, accentIntensity: 0.48 }
+    : { outlineColor: 0x2d2030 });
   mesh.scale.set(1.3, 1.3, 1.3);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -1398,6 +1404,8 @@ function spawnTakeoEnemy(x: number, z: number): void {
     moveName: 'せいなるひかり',
   };
   const mesh = typeof takeoType.build === 'function' ? takeoType.build() : new THREE.Group();
+  const takeoAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor('light', 0xffd36b) : 0xffd36b;
+  if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: takeoAccent, accentIntensity: 0.5 });
   mesh.scale.set(1.3, 1.3, 1.3);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -1448,6 +1456,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
     battleScale: bossScale,
   });
   const mesh = baseType.build();
+  const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
+  if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
   mesh.scale.set(bossScale + 0.25, bossScale + 0.25, bossScale + 0.25);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);

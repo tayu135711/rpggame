@@ -204,6 +204,7 @@ function updateIslandPlayer(dt: number) {
     }
   }
   updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
+  if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
   updateItemShopProximity();
   updateDiamondShopProximity();
   updateFusionShopProximity();

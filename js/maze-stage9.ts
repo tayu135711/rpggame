@@ -157,3 +157,7 @@ function spawnStage9NextGate(next: 2 | 3 | 4) {
     nextAction: () => setupStage9Arena(next),
   });
 }
+
+// 2026/09/24 修正(バグ): island-stage.ts が window['setupStage'+no] で動的に関数を引くため、
+// const宣言ではwindowに自動で乗らない。Stage1〜8と同様にここで明示的に公開する。
+window.setupStage9 = setupStage9;

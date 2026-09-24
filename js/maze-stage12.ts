@@ -680,3 +680,7 @@ function setupStage12BossArena() {
     showToast('マロンライダーが 森の奥で 待ちうけている……');
   });
 }
+
+// 2026/09/24 修正(バグ): island-stage.ts が window['setupStage'+no] で動的に関数を引くため、
+// Stage1〜8と同様にここで明示的に公開する。
+window.setupStage12 = setupStage12;

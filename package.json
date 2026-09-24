@@ -12,6 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node test/test_suite.js",
+    "test:boot": "node test/test_boot_sequence.js",
     "check:window-sync": "node scripts/check-window-sync.js"
   },
   "repository": {
@@ -28,6 +29,7 @@
   "homepage": "https://github.com/tayu135711/rpggame#readme",
   "devDependencies": {
     "@types/node": "^26.2.0",
+    "jsdom": "^29.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.2.1"
   }

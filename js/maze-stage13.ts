@@ -185,3 +185,10 @@ function setupStage13BossArena() {
     setSweetPotatoStageGuide('記憶の祭壇：スイートポテトと力を合わせよう');
   });
 }
+
+// 2026/09/24 修正(バグ): island-stage.ts が window['setupStage'+no] で動的に関数を引くため、
+// Stage1〜8と同様にここで明示的に公開する。
+// setupStage13Floor1 も maze-generate.ts の reloadCurrentStage が
+// window['setupStage13Floor1'] として探すため、あわせて公開する。
+window.setupStage13      = setupStage13;
+window.setupStage13Floor1 = setupStage13Floor1;

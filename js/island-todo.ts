@@ -43,7 +43,7 @@ function todoEntries(): TodoEntry[] {
   entries.push({
     title: '宝箱を さがす',
     detail: `これまでに ${openedChestCount}個を 開けた`,
-    state: openedChestCount > 0 ? 'active' : 'active',
+    state: openedChestCount > 0 ? 'active' : 'locked',
     attention: false,
   });
 
@@ -51,7 +51,7 @@ function todoEntries(): TodoEntry[] {
   entries.push({
     title: '学びの回廊を クリアする',
     detail: `${corridorCount}ステージ分を クリア済み`,
-    state: corridorCount > 0 ? 'active' : 'active',
+    state: corridorCount > 0 ? 'active' : 'locked',
     attention: false,
   });
 

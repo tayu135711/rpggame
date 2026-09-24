@@ -37,6 +37,9 @@ const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerH
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 
 /* ---------------------------------------------------------
@@ -99,6 +102,7 @@ scene.add(ground);
    見た目(帽子・マフラー)もフィールド上にちゃんと反映する。
 --------------------------------------------------------- */
 const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'] });
+if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(player, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.32 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player, TRAINER);
 player.position.set(0, 0, 0);
 player.scale.set(0.82, 0.82, 0.82);
@@ -439,6 +443,7 @@ function animate() {
       }
     }
     updateWalkAnimation(player, dt, dx !== 0 || dz !== 0);
+    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
     updateFieldFollowers(dt);
     updateTorches();
     if (typeof updateMazeWarpZones === 'function') updateMazeWarpZones(dt);
@@ -593,6 +598,7 @@ function animate() {
 
       // 敷波浮遊 (Y軍バウンス)
       e.mesh.position.y = Math.sin(performance.now() / 400 + e.mesh.id) * 0.08;
+      if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)
       if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil) triggerEncounter(e);
@@ -628,6 +634,9 @@ function animate() {
     if (typeof updateBattleClock === 'function') updateBattleClock();
     updateAttackMotions();
     if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
+    if (typeof window.updateCharacterPresentation === 'function') {
+      [...(window.allyModels || []), ...(window.enemyBattleModels || [])].forEach((model: any) => window.updateCharacterPresentation(model, performance.now()));
+    }
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     battleComposer.render();
   }

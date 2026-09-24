@@ -854,3 +854,102 @@ function addOutline(mesh: any, color = 0x3a2e1a, scale = 1.06) {
   outline.rotation.copy(mesh.rotation);
   return outline;
 }
+
+/** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
+function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
+  if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;
+
+  const outlineColor = options?.outlineColor ?? 0x342338;
+  const outlineScale = options?.outlineScale ?? 1.025;
+  const meshes: any[] = [];
+
+  model.traverse((object: any) => {
+    if (!object || !object.isMesh || !object.geometry || object.userData?.characterOutline) return;
+    const type = object.geometry.type || '';
+    if (/Circle|Torus|Plane|Ring/i.test(type)) return;
+    meshes.push(object);
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material: any) => {
+      if (material && material.isMeshStandardMaterial) {
+        material.roughness = Math.min(0.88, Math.max(0.42, material.roughness ?? 0.65));
+      }
+    });
+  });
+
+  meshes.forEach((mesh: any) => {
+    if (!mesh.parent) return;
+    const outline = new THREE.Mesh(
+      // 元メッシュと頂点データを共有する。輪郭専用に複製すると敵の多いフロアで
+      // GPUメモリを余分に消費するため、見た目を変えずに負荷を抑える。
+      mesh.geometry,
+      new THREE.MeshBasicMaterial({ color: outlineColor, side: THREE.BackSide, depthWrite: false })
+    );
+    outline.name = `${mesh.name || 'character-part'}-ink`;
+    outline.userData.characterOutline = true;
+    outline.renderOrder = -1;
+    outline.position.copy(mesh.position);
+    outline.quaternion.copy(mesh.quaternion);
+    outline.scale.copy(mesh.scale).multiplyScalar(outlineScale);
+    mesh.parent.add(outline);
+  });
+
+  model.traverse((object: any) => {
+    if (object?.isMesh) { object.castShadow = true; object.receiveShadow = true; }
+  });
+
+  // 足元の実影だけでは、半透明の地面や明るいステージで浮いて見えることがある。
+  // 主人公は固有の影を持つため除外し、モンスター/NPCへ柔らかい接地影を補う。
+  const box = new THREE.Box3().setFromObject(model);
+  const center = box.getCenter(new THREE.Vector3());
+  const width = Math.max(0.45, box.max.x - box.min.x);
+  const depth = Math.max(0.35, box.max.z - box.min.z);
+  if (!model.userData.shadow) {
+    const contactShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.5, 24),
+      new THREE.MeshBasicMaterial({ color: 0x16101a, transparent: true, opacity: 0.19, depthWrite: false })
+    );
+    contactShadow.name = 'character-contact-shadow';
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.set(center.x, box.min.y + 0.012, center.z);
+    contactShadow.scale.set(width * 1.05, depth * 0.72, 1);
+    contactShadow.renderOrder = -2;
+    model.add(contactShadow);
+    model.userData.contactShadow = contactShadow;
+  }
+
+  // 強敵/主人公だけに小さな光輪を添える。ステータスUIと競合しないよう、通常敵には付けない。
+  if (options?.accentColor !== undefined) {
+    const radius = Math.max(width, depth) * 0.46;
+    const intensity = options.accentIntensity ?? 0.65;
+    const aura = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, Math.max(0.018, radius * 0.035), 6, 28),
+      new THREE.MeshBasicMaterial({ color: options.accentColor, transparent: true, opacity: intensity, depthWrite: false })
+    );
+    aura.name = 'character-accent-ring';
+    aura.rotation.x = Math.PI / 2;
+    aura.position.set(center.x, box.min.y + 0.025, center.z);
+    aura.renderOrder = -1;
+    model.add(aura);
+    model.userData.characterPresentation = {
+      aura, intensity, phase: Math.random() * Math.PI * 2, radius,
+    };
+  }
+  model.userData.characterPolishApplied = true;
+  return model;
+}
+
+/** 強敵・主人公の足元アクセントをゆっくり動かし、静止画のような硬さを和らげる。 */
+function updateCharacterPresentation(model: any, elapsedMs: number) {
+  const presentation = model?.userData?.characterPresentation;
+  if (!presentation?.aura) return;
+  const t = elapsedMs * 0.001 + presentation.phase;
+  presentation.aura.rotation.z = t * 0.65;
+  presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
+}
+
+/** 属性のエフェクト色を、キャラクターの控えめな足元アクセントにも流用する。 */
+function getCharacterAccentColor(element: string | undefined, fallback: number): number {
+  const palette = typeof window !== 'undefined' ? window.ELEMENT_EFFECT_COLORS : null;
+  const color = element && palette ? palette[element] : undefined;
+  return typeof color === 'number' ? color : fallback;
+}

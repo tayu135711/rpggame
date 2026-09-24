@@ -30,6 +30,9 @@ const islandCanvas   = document.getElementById('island-canvas')!;
 const islandScene    = new THREE.Scene();
 const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
 const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
+islandRenderer.outputEncoding = THREE.sRGBEncoding;
+islandRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+islandRenderer.toneMappingExposure = 1.03;
 // 2026/09/11 追加: battle-scene.tsと同じ理由(モデル側は既にcastShadow=true済みなのに
 // レンダラー側でshadowMapが有効化されていなかった)で、村の広場にも影を追加。
 // 草地(islandGrass)の半径13.4がフェーズC時点の最大範囲なので、フラスタムはそれに合わせる。
@@ -441,6 +444,7 @@ islandScene.add(islandPort);
 // 島プレイヤー (広場を向いてスタート)
 // 2026/08/06 修正: 「服」を装備していなければ裸で表示し、帽子・マフラーも反映する。
 const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'] });
+if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(islandPlayer, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.28 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
 islandPlayer.scale.set(0.42, 0.42, 0.42);
 islandPlayer.position.set(0, 0, 3.6);
@@ -451,6 +455,7 @@ islandScene.add(islandPlayer);
    タケオさん (島の案内役NPC。2026/07/26 追加。将来ボスになる予定)
 --------------------------------------------------------- */
 const takeoNPC = buildTakeoNPC();
+if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(takeoNPC, { outlineColor: 0x2d2030 });
 takeoNPC.scale.set(0.42, 0.42, 0.42);
 const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);

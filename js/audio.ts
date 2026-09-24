@@ -212,10 +212,10 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   const sourceChanged = !!src && currentEl.getAttribute('data-src') !== src;
 
   if (!sourceChanged) {
-    // 曲自体は変わらない(同じ曲の再開など)場合は、従来通りその場で再生するだけ。
+    // 2026/09/24 修正: BGMの切り替えがおかしい(同じ曲を再開するたびに最初からになる)問題を修正
     currentEl.loop = loop;
     currentEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
-    if (src) currentEl.currentTime = 0;
+    // if (src) currentEl.currentTime = 0; // ← 同じ曲の場合に最初から再生し直すのをやめる
     currentEl.play().catch(() => {});
     return;
   }

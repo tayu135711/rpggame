@@ -142,7 +142,11 @@ function setDecorationMode(active: boolean): void {
       delete decorationSlotMarkers[id];
     }
   });
-  if (decorationModeActive) syncDecorationSlotsVisibility();
+  if (decorationModeActive) {
+    syncDecorationSlotsVisibility();
+    // 2026/09/24 修正: デコモードが何かわからない問題への対応
+    if (typeof window.showToast === 'function') window.showToast('光っている場所に近づいてZキーで飾れます');
+  }
   if (decorationTalkHintEl && !decorationModeActive) decorationTalkHintEl.style.display = 'none';
   const btn = document.getElementById('btn-decoration-mode');
   if (btn) {

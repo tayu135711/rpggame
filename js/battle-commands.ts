@@ -1253,7 +1253,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
 
   if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();
 
-  const gainedExp = Math.round(e.type.baseHp * 0.5);
+  const gainedExp = Math.round(e.type.baseHp * 0.5 * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
   let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
   if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
@@ -1385,10 +1385,12 @@ async function executeCapture(): Promise<void> {
       const isFirstCatch = window.markMonsterCaught(e.type.name);
       if (isFirstCatch) {
         if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(e.type);
+        // 2026/09/24 追加: 図鑑コンプリート報酬のマイルストーン判定(新種のみで十分)
+        if (typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
       }
     }
 
-    const gainedExp = Math.round(e.type.baseHp * 0.5);
+    const gainedExp = Math.round(e.type.baseHp * 0.5 * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
     let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
     if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
     log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
@@ -1675,11 +1677,26 @@ if (btnRun) {
 
     if (Math.random() < runChance) {
       log('うまく にげきれた！');
+      // 2026/09/24 修正: 逃げるときに味方だけ映して逃げるモーションを追加
+      if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+      battleActionVariant = 'wide';
+      battleCameraActionLocked = true;
+      if (typeof window.getAllFighters === 'function') {
+        window.getAllFighters().forEach((f: Fighter) => {
+          const model = typeof window.findModelFor === 'function' ? window.findModelFor(f) : null;
+          if (model && typeof window.triggerAttackMotion === 'function') {
+            window.triggerAttackMotion(model, { x: 0, z: 1 }, 'normal', {}); // 手前方向へ走る
+          }
+        });
+      }
+
       const fledEnemy = e;
       setTimeout(() => {
         if (typeof window.pushEnemyAway === 'function') window.pushEnemyAway(fledEnemy);
+        battleActionVariant = 'default';
+        battleCameraActionLocked = false;
         endBattle();
-      }, 800);
+      }, 1200);
     } else {
       log('にげられなかった！ このラウンドは なにもできない…');
       await wait(1000);

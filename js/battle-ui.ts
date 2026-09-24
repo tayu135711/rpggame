@@ -85,7 +85,12 @@ function updateEnemyIntentPreview(): void {
 // 2026/07/30 追加: 「戦闘のテンポが速すぎる」との声を受けて、演出の「間」を
 // 全体的に伸ばすための倍率。個別のwait(ms)呼び出し側は変更せず、ここ一箇所で調整する。
 const BATTLE_PACE_MULT: number = 1.6;
-function wait(ms: number): Promise<void> { return new Promise(resolve => setTimeout(resolve, ms * BATTLE_PACE_MULT)); }
+// 2026/09/24 追加: 倍速機能とオートバトル
+window.isAutoBattle = false;
+window.battleTimeScale = 1.0;
+function wait(ms: number): Promise<void> { 
+  return new Promise(resolve => setTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
+}
 
 /** 現在ターゲット中の敵が「つかまえられない」相手(精霊の幻など)かどうか (2026/07/28 追加) */
 function isCurrentEnemyUncatchable(): boolean {
@@ -903,6 +908,11 @@ function nextActor(): void {
   // しまうので、現在の実習ステップの表示(次に押すべきボタンだけ有効)へ戻す。
   if (battleTutorialPracticeActive && typeof showBattleTutorialStep === 'function') {
     showBattleTutorialStep();
+  }
+  // 2026/09/24 追加: オートバトルON時は、ここで毎ラウンド自動的に行動を選ぶ
+  // (attemptAutoBattleActionはbattleTutorialPracticeActive/ゲストNPCの番を自分で除外する)
+  if (window.isAutoBattle && typeof attemptAutoBattleAction === 'function') {
+    attemptAutoBattleAction();
   }
 }
 
@@ -2078,3 +2088,48 @@ function showFinisherDrawMinigame(onComplete: () => void): void {
   }
 }
 window.showFinisherDrawMinigame = showFinisherDrawMinigame;
+// 2026/09/24 追加: オートバトルと倍速UIの実装
+// (2026/09/24 修正: 以前は「オート」トグルON時に一度だけ総攻撃ボタンを叩くだけの
+//  一回限りの処理で、2ラウンド目以降は自動化されず結局毎ターン操作が必要だった。
+//  nextActor()側にフックする方式に直し、以後の全ラウンドで自動的に行動が選ばれるようにした)
+const btnBattleAuto = document.getElementById('btn-battle-auto');
+const btnBattleSpeed = document.getElementById('btn-battle-speed');
+
+/**
+ * オートバトルON時、現在のコマンド選択中キャラの行動を自動で選ぶ。
+ * 可能なら総攻撃(そうこうげき)でまとめて済ませ、1人だけの場合は通常こうげきを選ぶ。
+ * 実習中(battleTutorialPracticeActive)やゲストNPCの番(既に別ロジックで自動処理済み)は対象外。
+ */
+function attemptAutoBattleAction(): void {
+  if (!window.isAutoBattle) return;
+  if (battleTutorialPracticeActive) return;
+  if (!battleState || !activeFighter || activeFighter.isGuestNPC) return;
+  if (btnAllOut && !btnAllOut.disabled) { btnAllOut.click(); return; }
+  if (btnNormalAtk && !btnNormalAtk.disabled) { btnNormalAtk.click(); return; }
+}
+
+if (btnBattleAuto) {
+  btnBattleAuto.addEventListener('click', () => {
+    window.isAutoBattle = !window.isAutoBattle;
+    btnBattleAuto.style.background = window.isAutoBattle ? 'rgba(255,165,0,0.8)' : 'rgba(0,0,0,0.5)';
+    btnBattleAuto.style.color = window.isAutoBattle ? '#000' : 'white';
+    // ONにした瞬間、既にコマンド入力待ちの状態なら即座に行動を選ぶ
+    attemptAutoBattleAction();
+  });
+}
+
+if (btnBattleSpeed) {
+  btnBattleSpeed.addEventListener('click', () => {
+    if (window.battleTimeScale === 1.0) {
+      window.battleTimeScale = 2.0;
+      btnBattleSpeed.textContent = 'x2.0';
+      btnBattleSpeed.style.background = 'rgba(255,165,0,0.8)';
+      btnBattleSpeed.style.color = '#000';
+    } else {
+      window.battleTimeScale = 1.0;
+      btnBattleSpeed.textContent = 'x1.0';
+      btnBattleSpeed.style.background = 'rgba(0,0,0,0.5)';
+      btnBattleSpeed.style.color = 'white';
+    }
+  });
+}

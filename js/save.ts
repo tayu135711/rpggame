@@ -99,6 +99,12 @@ interface SaveData {
   // 2026/09/01 追加: 島のデコレーションモード(所持アイテム数・スロットへの設置状況)
   decorationInventory: Record<string, number>;
   placedDecorations: Record<string, string>;
+  // 2026/09/24 追加: 図鑑コンプリート報酬(達成済みマイルストーン・累積ボーナス)
+  dexClaimedMilestones: number[];
+  dexHpBonus: number;
+  dexAtkBonus: number;
+  dexSpeedBonusMult: number;
+  dexExpBonusMult: number;
 }
 
 /**
@@ -271,6 +277,12 @@ function buildSaveData(): SaveData {
     // 2026/09/01 追加: 島のデコレーションモード(かざりアイテムの所持数・どのスロットに何を置いたか)
     decorationInventory: (typeof decorationInventory !== 'undefined') ? decorationInventory : {},
     placedDecorations: (typeof placedDecorations !== 'undefined') ? placedDecorations : {},
+    // 2026/09/24 追加: 図鑑コンプリート報酬
+    dexClaimedMilestones: (typeof dexClaimedMilestones !== 'undefined') ? Array.from(dexClaimedMilestones) : [],
+    dexHpBonus:        (typeof dexHpBonus === 'number') ? dexHpBonus : 0,
+    dexAtkBonus:       (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0,
+    dexSpeedBonusMult: (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1,
+    dexExpBonusMult:   (typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1,
   };
 }
 
@@ -506,6 +518,13 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof caughtCounts !== 'undefined') caughtCounts = (data.caughtCounts && typeof data.caughtCounts === 'object') ? data.caughtCounts : {};
   // 2026/08/04 追加: 学びの回廊クリア済みステージ
   if (typeof clearedCorridors !== 'undefined') clearedCorridors = new Set(Array.isArray(data.clearedCorridors) ? data.clearedCorridors : []);
+
+  // 2026/09/24 追加: 図鑑コンプリート報酬(達成済みマイルストーン・累積ボーナス)
+  if (typeof dexClaimedMilestones !== 'undefined') dexClaimedMilestones = new Set(Array.isArray(data.dexClaimedMilestones) ? data.dexClaimedMilestones : []);
+  if (typeof dexHpBonus !== 'undefined') dexHpBonus = (typeof data.dexHpBonus === 'number') ? data.dexHpBonus : 0;
+  if (typeof dexAtkBonus !== 'undefined') dexAtkBonus = (typeof data.dexAtkBonus === 'number') ? data.dexAtkBonus : 0;
+  if (typeof dexSpeedBonusMult !== 'undefined') dexSpeedBonusMult = (typeof data.dexSpeedBonusMult === 'number') ? data.dexSpeedBonusMult : 1;
+  if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = (typeof data.dexExpBonusMult === 'number') ? data.dexExpBonusMult : 1;
 
   // --- EXステージ(証の祭壇)の解放/クリア状況 (2026/08/10 追加) ---
   // 旧セーブデータ(このデータが無い)や、EX_STAGESの数が増減した場合にも安全なように、

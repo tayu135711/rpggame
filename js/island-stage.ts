@@ -75,6 +75,14 @@ function isIslandMenuOpen() {
     document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
     !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open') ||
     (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen) ||
+    // 2026/09/24 追加: 島で開く可能性のあるモーダルを追加
+    flexOpen('evolution-modal') ||
+    flexOpen('fusion-reveal-modal') ||
+    flexOpen('help-modal') ||
+    flexOpen('shop-quiz-modal') ||
+    flexOpen('shrine-quiz-modal') ||
+    flexOpen('shrine-result-modal') ||
+    flexOpen('dex-viewer-modal') ||
     // 2026/09/01 追加: デコレーションの「むき調整プレビュー」はA/D・矢印キーを回転に使うため、
     // 開いている間は通常の島移動を止めないと、回そうとした分だけ島を歩いてしまう。
     (typeof decorationPreviewActive !== 'undefined' && decorationPreviewActive) ||
@@ -113,7 +121,12 @@ function updateIslandPlayer(dt: number) {
   // 2026/08/11 追加: メニューが開いている間はプレイヤー移動・港や釣り場などの
   // 近接確認ダイアログの判定を止める(メニューの裏で移動してしまい、確認ダイアログが
   // メニューの上に脈絡なく飛び出すのを防ぐ)
-  if (isIslandMenuOpen()) return;
+  if (isIslandMenuOpen()) {
+    // 2026/09/24 修正: 釣りの「あわせ」中(fishing-ring-modal表示中)はZキー判定が必要なため、
+    // 移動をブロックしている間も釣りの更新判定だけは呼ぶ
+    if (typeof updateFishingProximity === 'function') updateFishingProximity();
+    return;
+  }
 
   let dx = 0, dz = 0;
   if (keys['w'] || keys['arrowup'])    dz -= 1;
@@ -124,8 +137,10 @@ function updateIslandPlayer(dt: number) {
   if (dx !== 0 || dz !== 0) {
     const len = Math.hypot(dx, dz);
     dx /= len; dz /= len;
-    const moveX = dx * ISLAND_PLAYER_SPEED * dt;
-    const moveZ = dz * ISLAND_PLAYER_SPEED * dt;
+    // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
+    const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
+    const moveX = dx * ISLAND_PLAYER_SPEED * dexSpeedMult * dt;
+    const moveZ = dz * ISLAND_PLAYER_SPEED * dexSpeedMult * dt;
 
     // 2026/08/12 修正: 従来はX/Zをまとめて1回だけ判定していたため、噴水や建物の
     // 縁に斜めに接触すると移動そのものが完全にキャンセルされ、壁沿いにすべる

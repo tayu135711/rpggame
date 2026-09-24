@@ -1025,11 +1025,14 @@ function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, st
  */
 function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { maxHp: number; hp: number; atk: number } {
   const bossMult = isBoss ? 1.3 : 1; // 2026/09/13 修正: 「もっと強く」との要望で1.2→1.3に引き上げ
-  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult);
+  // 2026/09/24 追加: 図鑑コンプリート報酬(dexHpBonus/dexAtkBonus)を新規なかまにも反映する
+  const hpBonus = (typeof dexHpBonus === 'number') ? dexHpBonus : 0;
+  const atkBonus = (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0;
+  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult) + hpBonus;
   return {
     maxHp,
     hp:  Math.round(maxHp * 0.8),
-    atk: Math.round((5 + captureBaseHp / 9) * bossMult),
+    atk: Math.round((5 + captureBaseHp / 9) * bossMult) + atkBonus,
   };
 }
 
@@ -1354,6 +1357,69 @@ function markMonsterDiscovered(name: string | null | undefined): void {
   if (!name) return;
   discoveredMonsters.add(name);
 }
+
+/* ---------------------------------------------------------
+   図鑑コンプリート報酬 (2026/09/24 追加)
+   捕獲(caughtMonsters)した「種族数」のマイルストーンごとに永続バフを1回だけ付与する。
+   全43種のうち無理のない間隔(10/20/30/40)で設定。
+--------------------------------------------------------- */
+interface DexMilestone {
+  count: number;
+  label: string;           // 達成時にトーストで見せる短い説明
+  hpBonus?: number;        // なかま全員(TRAINER含む)の最大HPに永続加算
+  atkBonus?: number;       // 同上・こうげき力
+  speedBonusMult?: number; // 探索時の移動速度への追加倍率(複数達成時は積算)
+  expBonusMult?: number;   // 戦闘で得られる経験値への倍率(複数達成時は積算)
+}
+const DEX_MILESTONES: DexMilestone[] = [
+  { count: 10, label: 'なかま全員の 最大HP +50！',        hpBonus: 50 },
+  { count: 20, label: 'あるく速さが 上がった！',           speedBonusMult: 1.15 },
+  { count: 30, label: 'なかま全員の こうげき力 +8！',       atkBonus: 8 },
+  { count: 40, label: '手に入る けいけんちが 1.2倍に！',    expBonusMult: 1.2 },
+];
+window.DEX_MILESTONES = DEX_MILESTONES;
+
+let dexClaimedMilestones: Set<number> = new Set();
+let dexHpBonus: number = 0;
+let dexAtkBonus: number = 0;
+let dexSpeedBonusMult: number = 1;
+let dexExpBonusMult: number = 1;
+
+/**
+ * 捕獲種族数を確認し、未達成のマイルストーンがあれば報酬を付与する。
+ * markMonsterCaught() 呼び出し後(捕獲成功時)に呼ぶ想定。
+ */
+function checkDexMilestones(): void {
+  if (typeof caughtMonsters === 'undefined') return;
+  const count = caughtMonsters.size;
+  for (const m of DEX_MILESTONES) {
+    if (count < m.count || dexClaimedMilestones.has(m.count)) continue;
+    dexClaimedMilestones.add(m.count);
+
+    const allFighters: Fighter[] = [];
+    if (typeof window.getAllFighters === 'function') allFighters.push(...window.getAllFighters());
+    if (Array.isArray(window.box)) allFighters.push(...window.box);
+
+    if (typeof m.hpBonus === 'number') {
+      dexHpBonus += m.hpBonus;
+      allFighters.forEach(f => { f.maxHp += m.hpBonus!; f.hp += m.hpBonus!; });
+    }
+    if (typeof m.atkBonus === 'number') {
+      dexAtkBonus += m.atkBonus;
+      allFighters.forEach(f => { f.atk += m.atkBonus!; });
+    }
+    if (typeof m.speedBonusMult === 'number') dexSpeedBonusMult *= m.speedBonusMult;
+    if (typeof m.expBonusMult === 'number') dexExpBonusMult *= m.expBonusMult;
+
+    if (typeof window.showToast === 'function') {
+      window.showToast(`📖 図鑑 ${m.count}種たっせい！ ${m.label}`);
+    }
+    if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+    if (typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  }
+}
+window.checkDexMilestones = checkDexMilestones;
 
 /* ---------------------------------------------------------
    学びの回廊 (2026/08/04 追加。16シート参照)

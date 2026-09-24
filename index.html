@@ -140,6 +140,11 @@
      バトルオーバーレイ
 ======================================================== -->
 <div id="battle-overlay">
+  <!-- 2026/09/24 追加: バトル中のオート/倍速設定 -->
+  <div id="battle-speed-controls" style="position:absolute; top:12px; right:12px; display:flex; gap:8px; z-index:50;">
+    <button id="btn-battle-auto" class="btn" style="padding: 4px 12px; font-size:14px; background: rgba(0,0,0,0.5); color:white;">オート</button>
+    <button id="btn-battle-speed" class="btn" style="padding: 4px 12px; font-size:14px; background: rgba(0,0,0,0.5); color:white;">x1.0</button>
+  </div>
   <div id="battle-tutorial-hint" class="tag-panel" style="display:none;"></div>
 
   <!-- バトル3Dビュー (フルスクリーン背景) -->

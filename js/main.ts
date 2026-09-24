@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    main.js — メインシーン初期化・プレイヤー制御・メインループ
    依存: 全JSファイル
    読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js → battle-*.js → main.js
@@ -338,7 +338,16 @@ function isFieldMenuOpen() {
     document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
     document.getElementById('retire-confirm-panel')?.style.display === 'block' ||
     (typeof minimapZoomOpen      !== 'undefined' && minimapZoomOpen) ||
-    (typeof eatConfirmOpen       !== 'undefined' && eatConfirmOpen)
+    (typeof eatConfirmOpen       !== 'undefined' && eatConfirmOpen) ||
+    // 2026/09/24 追加: 他にも裏で敵が動いてしまう判定漏れモーダルをすべて追加
+    flexOpen('fish-catch-modal') ||
+    flexOpen('evolution-modal') ||
+    flexOpen('dex-viewer-modal') ||
+    flexOpen('help-modal') ||
+    flexOpen('shrine-quiz-modal') ||
+    flexOpen('shrine-result-modal') ||
+    flexOpen('loot-reveal-modal') ||
+    flexOpen('stage-clear-modal')
   );
 }
 
@@ -411,7 +420,9 @@ function animate() {
       const len = Math.hypot(dx, dz);
       dx /= len; dz /= len;
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult;
+      // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
+      const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult;
       const moveX = dx * moveSpeed * dt;
       const moveZ = dz * moveSpeed * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
@@ -433,6 +444,7 @@ function animate() {
       player.position.z = nz;
       playerAngle      = Math.atan2(dx, dz);
       player.rotation.y = playerAngle;
+      window.playerAngle = playerAngle; // 2026/09/24 修正: maze-render.tsのミニマップがwindow.playerAngleを参照するため同期する
       // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加(島側と同じ間引き方式)。
       if (nx !== prevX || nz !== prevZ) {
         const nowMs = performance.now();

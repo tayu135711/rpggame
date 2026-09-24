@@ -37,8 +37,12 @@ function updateBattleClock(): void {
   if (realDt < 0) realDt = 0;
   if (realDt > 250) realDt = 250; // タブが非アクティブだった場合等の巨大ジャンプを防ぐ
   if (battleSlowMoUntilReal && nowReal >= battleSlowMoUntilReal) {
-    battleTimeScale = 1;
+    battleTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
     battleSlowMoUntilReal = 0;
+  }
+  // 2026/09/24 修正: スローモーション中以外は、倍速設定(window.battleTimeScale)に追従する
+  if (!battleSlowMoUntilReal) {
+    battleTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
   }
   battleVirtualTime += realDt * battleTimeScale;
 }

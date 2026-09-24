@@ -2,8 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { transform } from 'rolldown/experimental';
 import fs from 'node:fs';
 import path from 'node:path';
-
-const root = __dirname;
+const root = import.meta.dirname;
 
 /**
  * フェーズ2(2026/08/24〜): 従来はレガシースクリプトをバイト単位でそのままコピーし、

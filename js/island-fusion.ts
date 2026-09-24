@@ -363,6 +363,8 @@ function executeFusion() {
   let isFirstFusionCatch = false;
   if (typeof markMonsterCaught === 'function') {
     isFirstFusionCatch = markMonsterCaught(type.name);
+    // 2026/09/24 追加: 合成で新種を初捕獲した場合も図鑑コンプリート報酬の対象にする
+    if (isFirstFusionCatch && typeof checkDexMilestones === 'function') checkDexMilestones();
   }
 
   let placedIn = 'party';

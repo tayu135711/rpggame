@@ -4928,8 +4928,8 @@ html.is-touch-device #mobile-action   { display: block; }
   max-width: 360px;
   aspect-ratio: 1 / 1;
   border-radius: 18px;
-  background: rgba(255,255,255,0.12);
-  border: 3px dashed rgba(255,255,255,0.55);
+  background: rgba(20, 10, 40, 0.85); /* 2026/09/24 修正: 白っぽい背景だと白い線が見えなかったため暗色に変更 */
+  border: 3px dashed rgba(255, 220, 100, 0.8); /* 枠もゴールド系にして見やすく */
   touch-action: none;
 }
 #finisher-draw-result {

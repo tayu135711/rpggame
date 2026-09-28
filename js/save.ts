@@ -47,6 +47,19 @@ interface SerializedMonster extends SerializedFighterCommon {
   typeName: string;
   evolved: boolean;
   freshnessElapsedMs: number;
+  // 2026/09/25 追加: お絵かきで生まれた「はじめての仲間」(character-draw.ts)の復元用。
+  // ENEMY_TYPESに登録されていない一点物(名前も見た目もプレイヤーごとに違う)なので、
+  // 通常のtypeName検索では復元できない。isDrawnAllyがtrueの時だけ、見た目の再構成に
+  // 必要な情報(DrawnAllyVisual相当)をここに保存しておく。
+  isDrawnAlly?: boolean;
+  drawnPrimaryElement?: ElementKey;
+  drawnSecondaryElement?: ElementKey | null;
+  drawnPrimaryColor?: number;
+  drawnSecondaryColor?: number;
+  drawnAspect?: number;
+  drawnCoverage?: number;
+  drawnSpikeCount?: number;
+  drawnSkillName?: string;
 }
 
 /** 食中毒キューのシリアライズ形式 */
@@ -132,12 +145,26 @@ function serializeFighterCommon(f: Fighter): SerializedFighterCommon {
 
 /** 捕獲した仲間(party/box)をシリアライズする。ENEMY_TYPESのnameで種族を特定する */
 function serializeMonster(f: Fighter): SerializedMonster {
+  // 2026/09/25 追加: お絵かきの「はじめての仲間」は typeRef.drawnVisual に見た目情報が
+  // 乗っているので、それを保存用フィールドに展開する(無ければ何も足さない)。
+  const visual = (f.isDrawnAlly && f.typeRef) ? (f.typeRef.drawnVisual as DrawnAllyVisual | undefined) : undefined;
   return Object.assign(
     {
       typeName: f.isSweetPotatoAlly ? 'スイートポテト' : (f.typeRef ? f.typeRef.name : f.name) ?? f.name ?? '',
       evolved: !!f.evolved,
       // 鮮度システム (2026/08/01 追加): 未捕獲時代のセーブには無いのでフォールバックは読み込み側で行う
       freshnessElapsedMs: (typeof f.freshnessElapsedMs === 'number') ? f.freshnessElapsedMs : 0,
+      ...(f.isDrawnAlly && visual ? {
+        isDrawnAlly: true,
+        drawnPrimaryElement: visual.primaryElement,
+        drawnSecondaryElement: visual.secondaryElement,
+        drawnPrimaryColor: visual.primaryColor,
+        drawnSecondaryColor: visual.secondaryColor,
+        drawnAspect: visual.aspect,
+        drawnCoverage: visual.coverage,
+        drawnSpikeCount: visual.spikeCount,
+        drawnSkillName: f.typeRef?.skillProfile?.name,
+      } : {}),
     },
     serializeFighterCommon(f)
   );
@@ -156,8 +183,25 @@ function deserializeMonster(
   // 2026/08/02 追加、2026/08/03 復元: タケオ(恒久仲間化した場合)はENEMY_TYPESに登録されていない
   // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
   // 状態でセーブ→リロードすると型が見つからず消えてしまう。
-  const isTakeo = data.typeName === 'タケオ';
-  const isSweetPotato = data.typeName === 'スイートポテト';
+  // 2026/09/25 修正: 名前(typeName)だけでタケオ/スイートポテト判定していたため、もし
+  // お絵かきの「はじめての仲間」に「タケオ」「スイートポテト」とそのまま名付けた場合、
+  // リロード時に本物のタケオ/スイートポテト(専用モデル・専用ステータス)として誤って
+  // 復元されてしまうバグがあった。isDrawnAlly(保存時に明示的に立てるフラグ)を先に見ることで、
+  // 名前が偶然一致していてもお絵かきの仲間として正しく復元されるようにする。
+  const isDrawnAlly = !!data.isDrawnAlly;
+  const isTakeo = !isDrawnAlly && data.typeName === 'タケオ';
+  const isSweetPotato = !isDrawnAlly && data.typeName === 'スイートポテト';
+  // 2026/09/25 追加: お絵かきの「はじめての仲間」。名前はプレイヤーごとに違うので
+  // typeNameでは判別できず、専用フラグ(isDrawnAlly)で見分ける。
+  const drawnVisual: DrawnAllyVisual | null = isDrawnAlly ? {
+    primaryElement: data.drawnPrimaryElement || 'fire',
+    secondaryElement: data.drawnSecondaryElement ?? null,
+    primaryColor: (typeof data.drawnPrimaryColor === 'number') ? data.drawnPrimaryColor : 0xcccccc,
+    secondaryColor: (typeof data.drawnSecondaryColor === 'number') ? data.drawnSecondaryColor : 0x888888,
+    aspect: (typeof data.drawnAspect === 'number') ? data.drawnAspect : 1,
+    coverage: (typeof data.drawnCoverage === 'number') ? data.drawnCoverage : 0.5,
+    spikeCount: (typeof data.drawnSpikeCount === 'number') ? data.drawnSpikeCount : 2,
+  } : null;
   const type = isTakeo
     ? { name: 'タケオ', evolvedName: 'タケオ', color: 0xffffff, element: 'light',
         skillProfile: {
@@ -173,6 +217,17 @@ function deserializeMonster(
             desc: 'みかた全員の こうげき力と 会心率を 3ターン上げる',
           },
           build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel } satisfies FighterTypeRef
+    : (isDrawnAlly && drawnVisual)
+      ? { name: data.typeName, evolvedName: data.typeName, color: drawnVisual.primaryColor, element: drawnVisual.primaryElement,
+          drawnVisual,
+          skillProfile: {
+            role: 'attack', name: data.drawnSkillName || 'らくがきアタック', dmgMult: 1.25, mpCost: 8,
+            effectElement: drawnVisual.primaryElement, motion: 'smash',
+            desc: '自分で描いた、じぶんだけの必殺技',
+          },
+          build: (typeof buildDrawnAllyModel === 'function')
+            ? () => buildDrawnAllyModel(drawnVisual)
+            : buildTrainerModel } satisfies FighterTypeRef
     : ENEMY_TYPES.find(t => t.name === data.typeName);
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
 
@@ -192,6 +247,7 @@ function deserializeMonster(
     evolved: !!data.evolved,
     isTakeoAlly: isTakeo, // 識別用フラグ
     isSweetPotatoAlly: isSweetPotato,
+    isDrawnAlly, // 2026/09/25 追加: 識別用フラグ
     // MP (2026/07/27 追加。旧セーブデータには無いのでフォールバックする)
     mp:      (typeof data.mp === 'number') ? data.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
     maxMp:   (typeof data.maxMp === 'number') ? data.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
@@ -566,6 +622,9 @@ function loadGame(showMsg: boolean = true): boolean {
 
   updateCurrencyUI();
   updatePartyPanel();
+  // 2026/09/25 追加: 「おえかき小屋」ボタンの表示(使える/ロック中/使い切り)を、
+  // ロードしたストーリー進行(storyFlags/STAGES)に合わせて更新する。
+  if (typeof window.updateAllyDrawHutButtonLabel === 'function') window.updateAllyDrawHutButtonLabel();
   // 2026/08/06 追加: 「服」の装備状態(裸⇔着用)をフィールド上のプレイヤーモデルにも反映する
   if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
 

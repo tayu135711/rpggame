@@ -1,0 +1,763 @@
+/* =========================================================
+   character-draw.ts — 「はじめての仲間」お絵かきイベント
+   (2026/09/25 追加、同日 フェーズ2で本実装に差し替え)
+   依存: config.ts(ELEMENT_COLORS/ELEMENT_NAMES/calcRecruitStats/SKILL_MP_MAX),
+         party.ts(recruitDrawnAllyPermanently), story.ts(showDialogue),
+         save.ts(deserializeMonsterのisDrawnAlly分岐)
+
+   注意(2026/09/26): buildDrawnAllyModel()はここでは輪郭線(アウトライン)を一切
+   付けていない。輪郭は battle-scene.ts の placeBattleModels() が、味方の
+   typeRef.build()結果全員に enhanceCharacterModel() を一律で後付けする(接地影・
+   質感統一もこの時にまとめて付く)ため、ここで addOutline() 等を個別に呼ぶと
+   二重に輪郭が乗ってz-fightingの原因になる。フィールド追従・アイコン表示では
+   enhanceCharacterModel()は呼ばれない(他の全モンスターと同じ挙動)ため、
+   輪郭が付くのはバトル中の表示だけで正常。
+   読み込み順: party.ts の後、island-scene.ts より前 (index.html 参照)
+
+   ストーリー序盤、港でタケオに誘われて開く、プレイヤー自身の「はじめての仲間」を
+   お絵かきで作るイベント用モジュール。呼び出し元は island-scene.ts。
+
+   フェーズ2: キャンバスの実際の描画内容(色の分布・塗った範囲の形・線を引いた回数)を
+   getImageData()で解析し、ステータス・属性・3Dモデルの見た目(体色・アクセント色・
+   縦横比・大きさ・トゲの数)に反映する。解析結果(DrawnAllyVisual)はtypeRefと
+   セーブデータの両方に保存し、リロード後も同じ見た目で再構成できるようにしている
+   (save.tsのserializeMonster/deserializeMonster参照)。
+========================================================= */
+
+/** 解析結果から導いた、描いた仲間の見た目パラメータ。セーブデータにも保存する。 */
+interface DrawnAllyVisual {
+  primaryElement: ElementKey;       // 一番多く使われた色に対応する属性
+  secondaryElement: ElementKey | null; // 2番目に多い色(一定量以上使われていれば)
+  primaryColor: number;             // 体の色
+  secondaryColor: number;           // ほっぺ・トゲのアクセント色
+  aspect: number;                   // 描いた範囲の横/縦比(0.55〜1.8。大きいほど横長)
+  coverage: number;                 // 描き込みの多さ(0.15〜1)
+  spikeCount: number;               // ストローク(線を引いた回数)に応じたトゲの数(0〜6)
+}
+
+interface AllyDrawState {
+  drawing: boolean;
+  lastX: number;
+  lastY: number;
+  drawnLength: number; // 描いた線の総距離(「まだ何も描けてない」判定用の軽い指標)
+  strokeCount: number; // pointerdownの回数(=何回ペンを置いたか)
+  selectedElement: ElementKey; // 現在選んでいるペンの色
+}
+
+const ALLY_DRAW_MIN_LENGTH = 120;        // これ未満だと「まだ何も描けてない」扱いにする
+const ALLY_DRAW_SAMPLE_STRIDE = 3;       // ピクセル解析の間引き幅(軽量化のため)
+const ALLY_DRAW_COVERAGE_TARGET = 0.10;  // このくらいの塗り率で評価が最大になる基準値
+const ALLY_DRAW_SECONDARY_MIN_SHARE = 0.18; // 2番目の色を「使った」と認める最低シェア
+
+/**
+ * 2026/09/25 追加: 島の「おえかき小屋」(島メニュー内)で追加の仲間を描けるようになる、
+ * ストーリー進行の節目。最初の1体はタケオとの専用イベントで無料入手し、それとは別に、
+ * ここに定義した各ステージをクリアするたびに、追加でもう1体描けるようになる。
+ * 合計の上限は「最初の1体 + ここでの追加数(現状2つ)」。storyFlags自体は
+ * Record<string, boolean>なので、個数カウンタではなく専用のbooleanフラグを
+ * チャージごとに1つずつ用意する形にしている。
+ */
+interface AllyDrawExtraCharge {
+  requiredStageNo: number;    // このステージ番号をクリアすると解放される
+  usedFlag: string;           // storyFlagsのキー名(使用済みならtrue)
+  pendingRevealFlag: string;  // storyFlagsのキー名(解放演出をまだ見せていなければtrue。2026/09/27 追加)
+}
+const ALLY_DRAW_EXTRA_CHARGES: AllyDrawExtraCharge[] = [
+  { requiredStageNo: 5, usedFlag: 'drawnAllyExtra1Used', pendingRevealFlag: 'drawnAllyExtra1PendingReveal' },
+  { requiredStageNo: 9, usedFlag: 'drawnAllyExtra2Used', pendingRevealFlag: 'drawnAllyExtra2PendingReveal' },
+];
+// battle-commands.tsのunlockNextStageAndSave()から、解放演出のタイミング判定に使う
+// (どうぐや/ダイヤショップ/食材合成屋の解放通知と同じ場所・同じ書き方に揃えてある)。
+window.ALLY_DRAW_EXTRA_CHARGES = ALLY_DRAW_EXTRA_CHARGES;
+
+/**
+ * ステータスの強さの目安を「これまでにクリアしたステージ数」から連続的に決めるための
+ * 参照点。(stageNo, そのあたりの野生モンスターのcaptureBaseHp相場)のペアを、
+ * models-enemy-types.tsの実際の値から目視で拾って並べてある:
+ *   ステージ1: 32〜42(平均40くらい) / ステージ6: 92〜108(平均100くらい) /
+ *   ステージ9: 215〜225(平均220くらい、いずれもミニボス級) / ステージ13(終盤): 実測最大540
+ * これにより「おえかき小屋を早く使うか、後回しにして強くしてから使うか」を
+ * プレイヤーが選べる(後回しにするほど、その時点の相場に応じて強くなる)。
+ */
+const ALLY_DRAW_STAGE_BASEHP_POINTS: [number, number][] = [
+  [0, 40], [5, 100], [9, 220], [13, 480],
+];
+
+function getHighestClearedStageNo(): number {
+  const stages: StageDef[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : [];
+  let highestUnlocked = 1;
+  for (const s of stages) { if (s.unlocked && s.no > highestUnlocked) highestUnlocked = s.no; }
+  return Math.max(0, highestUnlocked - 1); // ステージNが解放済み = ステージN-1をクリア済み
+}
+
+/** クリア済みステージ数から、その時点の相場のcaptureBaseHpを線形補間で求める */
+function interpolateAllyDrawBaseHp(clearedStageNo: number): number {
+  const pts = ALLY_DRAW_STAGE_BASEHP_POINTS;
+  const first = pts[0]!;
+  if (clearedStageNo <= first[0]) return first[1];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const cur = pts[i]!, next = pts[i + 1]!;
+    if (clearedStageNo <= next[0]) {
+      const t = (clearedStageNo - cur[0]) / (next[0] - cur[0]);
+      return Math.round(cur[1] + (next[1] - cur[1]) * t);
+    }
+  }
+  return pts[pts.length - 1]![1];
+}
+
+/** 島の「おえかき小屋」が今使えるか(使えるなら該当チャージを、ロック中なら次の解放条件を返す) */
+function getAllyDrawHutStatus(): { available: AllyDrawExtraCharge | null; nextLocked: AllyDrawExtraCharge | null } {
+  const cleared = getHighestClearedStageNo();
+  for (const charge of ALLY_DRAW_EXTRA_CHARGES) {
+    const used = typeof storyFlags !== 'undefined' && !!storyFlags[charge.usedFlag];
+    if (used) continue;
+    if (cleared >= charge.requiredStageNo) return { available: charge, nextLocked: null };
+    return { available: null, nextLocked: charge };
+  }
+  return { available: null, nextLocked: null }; // 全チャージ使用済み
+}
+
+const allyDrawState: AllyDrawState = {
+  drawing: false, lastX: 0, lastY: 0, drawnLength: 0, strokeCount: 0, selectedElement: 'fire',
+};
+
+/** イベント完了時に呼ぶコールバック。startCharacterDrawEvent()で毎回差し替える */
+let allyDrawOnComplete: (() => void) | null = null;
+
+/** 属性ごとの必殺技の仮名 */
+const ALLY_DRAW_SKILL_NAMES: Record<ElementKey, string> = {
+  fire:   'ラクガキファイア',
+  water:  'ラクガキアクア',
+  nature: 'ラクガキグロウ',
+  dark:   'ラクガキシャドウ',
+  light:  'ラクガキビーム',
+};
+
+/** 名前を空欄で確定した場合のデフォルト名(判定された主属性ごと) */
+const ALLY_DRAW_DEFAULT_NAMES: Record<ElementKey, string> = {
+  fire:   'めらめらくん',
+  water:  'ぷにあくあ',
+  nature: 'はっぱもん',
+  dark:   'やみやみず',
+  light:  'ぴかっと',
+};
+
+function hexStrToNum(hex: string): number {
+  return parseInt(hex.replace('#', ''), 16);
+}
+
+/**
+ * 名前の入力値から、表示を壊しうるHTML特殊文字だけを取り除く。(2026/09/25 追加)
+ * fighter.nameは他ファイル(island-dex.ts等)の各所でエスケープ無しにinnerHTMLへ
+ * そのまま差し込まれている(既存コードの前提: 種族名は固定文字列なので今まで問題に
+ * ならなかった)。このイベントで初めて、プレイヤーが自由入力した文字列がfighter.name
+ * になるため、ここで先に無害化しておく。
+ */
+function sanitizeAllyName(raw: string): string {
+  // 2026/09/26 修正: 元は正規表現(/[<>&"']/g)で除去していたが、文字クラス内に
+  // ダブルクォートを含む書き方は、素朴な字句解析(test/actual_logic_loader.js。
+  // 文字列/コメントは判定するが正規表現リテラルは判定しない)を混乱させ、
+  // 「文字列の開始」と誤認されて関数抽出に失敗する原因になっていた。
+  // 同じ結果を、クォート文字を跨がないsplit/joinの繰り返しで実現する。
+  const unsafeChars = ['<', '>', '&', '"', "'"];
+  let result = raw;
+  for (const ch of unsafeChars) result = result.split(ch).join('');
+  return result;
+}
+
+/** 16進数カラーを指定量だけ明るく(正)/暗く(負)する。amtは-1〜1程度を想定 */
+function shadeColorHex(hex: number, amt: number): number {
+  const r = Math.max(0, Math.min(255, ((hex >> 16) & 255) + Math.round(255 * amt)));
+  const g = Math.max(0, Math.min(255, ((hex >> 8) & 255) + Math.round(255 * amt)));
+  const b = Math.max(0, Math.min(255, (hex & 255) + Math.round(255 * amt)));
+  return (r << 16) | (g << 8) | b;
+}
+
+/** キャンバスに描かれたピクセルを間引いてサンプリングし、色ごとの塗り数と描画範囲を集計する */
+function analyzeAllyCanvas(canvas: HTMLCanvasElement): {
+  totalInk: number; counts: Record<ElementKey, number>;
+  minX: number; maxX: number; minY: number; maxY: number; sampleArea: number;
+} {
+  const counts: Record<ElementKey, number> = { fire: 0, water: 0, nature: 0, dark: 0, light: 0 };
+  const empty = { totalInk: 0, counts, minX: 0, maxX: 0, minY: 0, maxY: 0, sampleArea: 1 };
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof ELEMENT_COLORS === 'undefined') return empty;
+
+  const elements: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
+  const palette = elements.map((el) => {
+    const n = hexStrToNum(ELEMENT_COLORS[el]);
+    return { el, r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  });
+
+  const { width, height } = canvas;
+  const img = ctx.getImageData(0, 0, width, height).data;
+  let totalInk = 0;
+  let minX = width, maxX = 0, minY = height, maxY = 0;
+  let sampled = 0;
+
+  for (let y = 0; y < height; y += ALLY_DRAW_SAMPLE_STRIDE) {
+    for (let x = 0; x < width; x += ALLY_DRAW_SAMPLE_STRIDE) {
+      sampled++;
+      const i = (y * width + x) * 4;
+      const a = img[i + 3] ?? 0;
+      if (a < 40) continue; // 透明=未着色部分はスキップ
+      totalInk++;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+
+      const r = img[i] ?? 0, g = img[i + 1] ?? 0, b = img[i + 2] ?? 0;
+      let best = palette[0]!;
+      let bestDist = Infinity;
+      for (const p of palette) {
+        const dr = r - p.r, dg = g - p.g, db = b - p.b;
+        const dist = dr * dr + dg * dg + db * db;
+        if (dist < bestDist) { bestDist = dist; best = p; }
+      }
+      counts[best.el] += 1;
+    }
+  }
+  return { totalInk, counts, minX, maxX, minY, maxY, sampleArea: Math.max(1, sampled) };
+}
+
+/** 色ごとの集計から、主属性・副属性(あれば)とそれぞれのシェアを決める */
+function pickDominantElements(counts: Record<ElementKey, number>, total: number): {
+  primary: ElementKey; secondary: ElementKey | null; primaryShare: number;
+} {
+  const order: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
+  const entries = order.map((el) => ({ el, n: counts[el] })).sort((a, b) => b.n - a.n);
+  const first = entries[0]!;
+  const second = entries[1];
+  const primaryShare = total > 0 ? first.n / total : 0;
+  const secondaryShare = (second && total > 0) ? second.n / total : 0;
+  return {
+    primary: first.n > 0 ? first.el : 'fire',
+    secondary: (second && secondaryShare >= ALLY_DRAW_SECONDARY_MIN_SHARE) ? second.el : null,
+    primaryShare,
+  };
+}
+
+/**
+ * 選んだ色・描いた範囲・線を引いた回数から、「ぷっくり」した仮の3Dモデルを作る。
+ * 体色(primaryColor)・アクセント色(secondaryColor)・縦横比(aspect)・大きさ(coverage)・
+ * トゲの数(spikeCount)は全てDrawnAllyVisualから決定的に計算しており、Math.random()は
+ * 使わない(セーブ/ロードや再描画のたびに見た目が変わらないようにするため)。
+ */
+function buildDrawnAllyModel(visual: DrawnAllyVisual): any {
+  const g = new THREE.Group();
+  const sizeMult = 0.86 + 0.3 * visual.coverage;
+  const aspect = visual.aspect;
+
+  // 2026/09/26 追加: 体の形を属性ごとに変える。バトルエフェクト(battle-effects.ts)の
+  // 属性別パーティクル形状(炎=円すい/水=球/しぜん=箱/やみ=八面体)と同じ形の言語を
+  // 使うことで、既存の見た目のルールと揃えてある。ひかりだけは対になる形が無かったので、
+  // やみ(八面体=8面)と対になる、より単純でとがった四面体(4面)を新しく割り当てた。
+  const bodyMat = new THREE.MeshStandardMaterial({ color: visual.primaryColor, flatShading: true });
+  let eyeY: number, cheekY: number;
+
+  if (visual.primaryElement === 'fire') {
+    // ほのお: 丸い胴体の上に炎の穂先(円すい)
+    const base = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), bodyMat);
+    base.position.set(0, 0.36 * sizeMult, 0);
+    base.scale.set(aspect * sizeMult, 0.8 * sizeMult, sizeMult);
+    base.castShadow = true;
+    g.add(base);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.46, 8), bodyMat);
+    flame.position.set(0, 0.78 * sizeMult, 0);
+    flame.scale.set(aspect, sizeMult, sizeMult);
+    g.add(flame);
+    eyeY = 0.48 * sizeMult; cheekY = 0.3 * sizeMult;
+  } else if (visual.primaryElement === 'water') {
+    // みず: しずく型(縦に伸びた球+先端の小さな円すい)
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), bodyMat);
+    drop.position.set(0, 0.5 * sizeMult, 0);
+    drop.scale.set(aspect * sizeMult, 1.15 * sizeMult, sizeMult);
+    drop.castShadow = true;
+    g.add(drop);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.2, 8), bodyMat);
+    tip.position.set(0, 0.96 * sizeMult, 0);
+    tip.scale.set(aspect, sizeMult, sizeMult);
+    g.add(tip);
+    eyeY = 0.52 * sizeMult; cheekY = 0.34 * sizeMult;
+  } else if (visual.primaryElement === 'nature') {
+    // しぜん: 丸い胴体+葉っぱ(箱を潰した形)が3枚
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 10), bodyMat);
+    body.position.set(0, 0.46 * sizeMult, 0);
+    body.scale.set(aspect * sizeMult, 0.92 * sizeMult, sizeMult);
+    body.castShadow = true;
+    g.add(body);
+    const leafMat = new THREE.MeshStandardMaterial({ color: visual.secondaryColor, flatShading: true });
+    for (let i = 0; i < 3; i++) {
+      const angle = (i / 3) * Math.PI * 2;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.04), leafMat);
+      leaf.position.set(Math.cos(angle) * 0.34 * aspect * sizeMult, 0.78 * sizeMult, Math.sin(angle) * 0.26 * sizeMult);
+      leaf.rotation.z = Math.cos(angle) * 0.7;
+      leaf.rotation.y = angle;
+      g.add(leaf);
+    }
+    eyeY = 0.48 * sizeMult; cheekY = 0.3 * sizeMult;
+  } else if (visual.primaryElement === 'dark') {
+    // やみ: 角ばった八面体ボディ
+    const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), bodyMat);
+    body.position.set(0, 0.5 * sizeMult, 0);
+    body.scale.set(aspect * sizeMult, 0.95 * sizeMult, sizeMult);
+    body.castShadow = true;
+    g.add(body);
+    eyeY = 0.52 * sizeMult; cheekY = 0.34 * sizeMult;
+  } else {
+    // ひかり: とがった四面体ボディ(やみの八面体と対になる、より単純でシャープな形)
+    const body = new THREE.Mesh(new THREE.TetrahedronGeometry(0.52, 0), bodyMat);
+    body.position.set(0, 0.48 * sizeMult, 0);
+    body.scale.set(aspect * sizeMult, 1.1 * sizeMult, sizeMult);
+    body.castShadow = true;
+    g.add(body);
+    eyeY = 0.5 * sizeMult; cheekY = 0.32 * sizeMult;
+  }
+
+  // ほっぺ(アクセントカラー = 混色があればその色、無ければ主色を少し暗くした色)
+  const cheekMat = new THREE.MeshBasicMaterial({ color: visual.secondaryColor });
+  [-0.28, 0.28].forEach((cx) => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.3 * sizeMult, 8, 8), cheekMat);
+    cheek.position.set(cx * aspect * sizeMult, cheekY, 0.32 * sizeMult);
+    cheek.scale.set(0.9, 0.9, 0.6);
+    g.add(cheek);
+  });
+
+  // 目
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.17, 0.17].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08 * sizeMult, 10, 10), eyeMat);
+    eye.position.set(ex * aspect * sizeMult, eyeY, 0.46 * sizeMult);
+    g.add(eye);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.026 * sizeMult, 6, 6), highlightMat);
+    hl.position.set((ex + 0.02) * aspect * sizeMult, eyeY + 0.03 * sizeMult, 0.5 * sizeMult);
+    g.add(hl);
+  });
+
+  // 手足(小さな丸い突起。形は属性を問わず共通にして、シルエットの違いが体だけに出るようにしている)
+  const limbMat = new THREE.MeshStandardMaterial({ color: visual.primaryColor, flatShading: true });
+  [[-0.4, 0.16], [0.4, 0.16]].forEach(([x, y]) => {
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.14 * sizeMult, 8, 8), limbMat);
+    arm.position.set(x! * aspect * sizeMult, y! * sizeMult, 0);
+    g.add(arm);
+  });
+  [[-0.2, 0.05], [0.2, 0.05]].forEach(([x, y]) => {
+    const leg = new THREE.Mesh(new THREE.SphereGeometry(0.15 * sizeMult, 8, 8), limbMat);
+    leg.position.set(x! * aspect * sizeMult, y! * sizeMult, 0);
+    g.add(leg);
+  });
+
+  // トゲ/突起(描いたストローク数に応じて0〜6個、アクセントカラー。均等配置で決定的)
+  const spikeMat = new THREE.MeshStandardMaterial({ color: visual.secondaryColor, flatShading: true });
+  for (let i = 0; i < visual.spikeCount; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09 * sizeMult, 0.22 * sizeMult, 6), spikeMat);
+    const r = 0.46 * sizeMult;
+    spike.position.set(Math.cos(angle) * r * aspect, eyeY + Math.sin(angle) * 0.18 * sizeMult, Math.sin(angle) * 0.12 * sizeMult);
+    spike.rotation.z = -angle;
+    g.add(spike);
+  }
+
+  return g;
+}
+
+/**
+ * 島メニューの「おえかき小屋」ボタンの表示を、今の状態(使える/ロック中/使い切り)に
+ * 合わせて更新する。(2026/09/25 追加)
+ * デコモードボタン(ラベルにON/OFFを出す)・パーティ画面のそうびボタン(対象外の時は
+ * 別表示に差し替える)と同じく、実際に押してトーストが出るまで分からない、という
+ * 状態をなくすための表示更新。
+ */
+function updateAllyDrawHutButtonLabel(): void {
+  const btn = document.getElementById('btn-open-ally-draw-hut');
+  if (!btn) return;
+  const status = getAllyDrawHutStatus();
+  if (status.available) {
+    btn.textContent = 'おえかき小屋';
+    btn.classList.remove('locked');
+  } else if (status.nextLocked) {
+    btn.textContent = `おえかき小屋(ステージ${status.nextLocked.requiredStageNo}クリアで解放)`;
+    btn.classList.add('locked');
+  } else {
+    btn.textContent = 'おえかき小屋(つかいきった)';
+    btn.classList.add('locked');
+  }
+}
+window.updateAllyDrawHutButtonLabel = updateAllyDrawHutButtonLabel;
+
+/**
+ * 「おえかき小屋」が新しく解放された直後、実際に島メニューを開いた瞬間に流す
+ * 一度きりの解放演出。(2026/09/27 追加)
+ * トースト単体だと「気づいたら解放されてた」になりがちなので、実際にボタンが
+ * 目に入るタイミングでキラッと光ってバウンドさせ、その場で気づけるようにしている。
+ * pendingRevealFlag(storyFlags)が立っているチャージがあれば演出を再生し、
+ * 見せ終わったらフラグを消費する。
+ */
+function playAllyDrawHutRevealIfPending(): void {
+  const btn = document.getElementById('btn-open-ally-draw-hut');
+  if (!btn || typeof storyFlags === 'undefined') return;
+
+  const pending = ALLY_DRAW_EXTRA_CHARGES.filter(c => !!storyFlags[c.pendingRevealFlag]);
+  if (pending.length === 0) return;
+
+  pending.forEach(c => { storyFlags[c.pendingRevealFlag] = false; });
+  if (typeof saveGame === 'function') saveGame(false);
+
+  // 既に再生中(.reveal)なら一旦外してから付け直し、アニメーションを最初から再生させる
+  btn.classList.remove('reveal');
+  void (btn as HTMLElement).offsetWidth; // reflowを挟んでCSSアニメーションを確実に再始動させる
+  btn.classList.add('reveal');
+  if (typeof showToast === 'function') showToast('おえかき小屋が キラッと光った……！');
+  setTimeout(() => btn.classList.remove('reveal'), 1700);
+}
+window.playAllyDrawHutRevealIfPending = playAllyDrawHutRevealIfPending;
+
+/** ally-draw-canvasの実ピクセルサイズをCSS表示サイズに合わせ直し、描画コンテキストを返す */
+function setupAllyDrawCanvas(): CanvasRenderingContext2D | null {
+  const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  // 先にモーダルを表示してからサイズを測る(display:noneのまま測ると0x0になる)
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.round(rect.width));
+  canvas.height = Math.max(1, Math.round(rect.height));
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = (typeof ELEMENT_COLORS !== 'undefined')
+    ? ELEMENT_COLORS[allyDrawState.selectedElement] : '#c8361a';
+  return ctx;
+}
+
+function posFromAllyDrawEvent(canvas: HTMLCanvasElement, ev: PointerEvent): { x: number; y: number } {
+  const r = canvas.getBoundingClientRect();
+  return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+}
+
+function updateAllyDrawHint(): void {
+  const hintEl = document.getElementById('ally-draw-hint');
+  if (!hintEl) return;
+  hintEl.textContent = (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH)
+    ? '色を選んで、キャンバスに描いてみよう(いろんな色を使ってもいいよ)'
+    : 'いい感じ！「できた！」を押して完成させよう';
+}
+
+/**
+ * お絵かきイベントを開始する(island-scene.tsから呼ばれる)。
+ * @param onComplete - 仲間がパーティに加入し、モーダルが閉じたあとに呼ばれる
+ */
+function startCharacterDrawEvent(onComplete: () => void): void {
+  const modal = document.getElementById('ally-draw-modal');
+  if (!modal) { onComplete(); return; } // モーダルが無い環境では機能自体をスキップする
+
+  allyDrawState.drawing = false;
+  allyDrawState.drawnLength = 0;
+  allyDrawState.strokeCount = 0;
+  allyDrawState.selectedElement = 'fire';
+  allyDrawOnComplete = onComplete;
+
+  const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
+  if (nameInput) nameInput.value = '';
+
+  document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
+    btn.classList.toggle('selected', (btn as HTMLElement).dataset.element === 'fire');
+  });
+  const labelEl = document.getElementById('ally-draw-element-label');
+  if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `いまのペンの色：${ELEMENT_NAMES.fire}`;
+
+  // 2026/09/27 追加: 前回の誕生リビール演出が万一残ったまま(タブを閉じた等の異常終了)でも
+  // 必ずお絵かきフォームから始められるよう、開始時に毎回リセットしておく。
+  const formEl = document.getElementById('ally-draw-form');
+  const revealEl = document.getElementById('ally-draw-reveal');
+  if (formEl) formEl.style.display = '';
+  if (revealEl) revealEl.classList.remove('show');
+
+  modal.classList.add('show');
+  const ctx = setupAllyDrawCanvas();
+  updateAllyDrawHint();
+  if (!ctx) { modal.classList.remove('show'); onComplete(); }
+}
+window.startCharacterDrawEvent = startCharacterDrawEvent;
+
+/**
+ * 「できた！」確定時: キャンバスを解析してステータス・属性・見た目を決定し、
+ * Fighterを組み立ててパーティに加入させる。
+ */
+/**
+ * 「できた！」で仲間が確定した直後、正式加入の前に一度だけ見せる誕生リビール。
+ * (2026/09/27 追加) 合成(#fusion-reveal-modal)のバースト→結果ポップと同じ見せ方
+ * (skill-burst-flash/fusion-result-popキーフレームを共有)に揃えてある。
+ * お絵かきフォーム部分(#ally-draw-form)を隠してリビール部分(#ally-draw-reveal)を
+ * 表示し、一定時間後に元に戻してonDoneを呼ぶ。要素が見つからない場合は演出を
+ * スキップして即座にonDoneを呼ぶ(旧セーブ/古いDOM構成でも壊れないための保険)。
+ */
+function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
+  const formEl    = document.getElementById('ally-draw-form');
+  const revealEl  = document.getElementById('ally-draw-reveal');
+  const burstEl   = document.getElementById('ally-draw-reveal-burst');
+  const iconEl    = document.getElementById('ally-draw-reveal-icon') as HTMLImageElement | null;
+  const nameEl    = document.getElementById('ally-draw-reveal-name');
+  const elementEl = document.getElementById('ally-draw-reveal-element');
+  if (!revealEl || !burstEl || !iconEl) { onDone(); return; }
+
+  if (formEl) formEl.style.display = 'none';
+  // 毎回頭から再生させるため、いったんshowクラスを外してからリフローを挟む
+  burstEl.classList.remove('show');
+  iconEl.classList.remove('show');
+  revealEl.classList.add('show');
+
+  iconEl.src = (typeof getFighterIconUrl === 'function') ? (getFighterIconUrl(fighter) || '') : '';
+  if (nameEl) nameEl.textContent = fighter.name;
+  const element = fighter.element as ElementKey | undefined;
+  if (elementEl) {
+    elementEl.textContent = (element && typeof ELEMENT_NAMES !== 'undefined')
+      ? `属性：${ELEMENT_NAMES[element]}` : '';
+  }
+  const glowHex = (element && typeof ELEMENT_COLORS !== 'undefined') ? ELEMENT_COLORS[element] : '#ffe066';
+  revealEl.style.setProperty('--ally-draw-glow-color', glowHex);
+  burstEl.style.setProperty('--ally-draw-burst-color', glowHex);
+
+  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+  void burstEl.offsetWidth; // 強制リフローでCSSアニメを確実に頭から再生させる
+  burstEl.classList.add('show');
+
+  setTimeout(() => {
+    iconEl.classList.add('show');
+    if (typeof SFX !== 'undefined' && SFX.captureSuccess) SFX.captureSuccess();
+  }, 250);
+
+  setTimeout(() => {
+    revealEl.classList.remove('show');
+    if (formEl) formEl.style.display = ''; // 次にこのイベントを開いた時のために戻す
+    onDone();
+  }, 2000);
+}
+
+function finishCharacterDraw(): void {
+  const modal = document.getElementById('ally-draw-modal');
+  const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
+  const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
+  if (!canvas) return;
+
+  const analysis = analyzeAllyCanvas(canvas);
+  const dom = pickDominantElements(analysis.counts, analysis.totalInk);
+
+  // 塗り率(サンプル数に対するインク比率) → coverage(0.15〜1)
+  const coverage = Math.max(0.15, Math.min(1, (analysis.totalInk / analysis.sampleArea) / ALLY_DRAW_COVERAGE_TARGET));
+  // 描いた範囲(バウンディングボックス)の縦横比 → aspect(0.55〜1.8)
+  const bboxW = Math.max(1, analysis.maxX - analysis.minX);
+  const bboxH = Math.max(1, analysis.maxY - analysis.minY);
+  const aspect = Math.max(0.55, Math.min(1.8, bboxW / bboxH));
+  // ペンを置いた回数(ストローク数) → トゲの数(0〜6)
+  const spikeCount = Math.max(0, Math.min(6, allyDrawState.strokeCount - 1));
+
+  const rawName = sanitizeAllyName(nameInput ? nameInput.value.trim() : '');
+  const name = rawName ? rawName.slice(0, 10) : (ALLY_DRAW_DEFAULT_NAMES[dom.primary] || 'じぶんの相棒');
+
+  // 2026/09/25 修正: 固定(ステージ1相当)だったのを、これまでにクリアしたステージ数に
+  // 応じて連続的に強くなるよう変更(おえかき小屋で追加の仲間を描けるようになったため、
+  // 終盤に描いても戦力になるようにする必要があった)。塗った面積(coverage)は、その
+  // 時点の相場の70%〜115%の幅として引き続き効かせている。
+  const clearedStageNo = (typeof getHighestClearedStageNo === 'function') ? getHighestClearedStageNo() : 0;
+  const stageMidBaseHp = (typeof interpolateAllyDrawBaseHp === 'function') ? interpolateAllyDrawBaseHp(clearedStageNo) : 40;
+  const effectiveBaseHp = Math.round(stageMidBaseHp * (0.7 + 0.45 * coverage));
+  const baseStats = (typeof calcRecruitStats === 'function')
+    ? calcRecruitStats(effectiveBaseHp, false)
+    : { maxHp: effectiveBaseHp, hp: effectiveBaseHp, atk: 6 };
+  let atk = baseStats.atk;
+  let maxHp = baseStats.maxHp;
+  if (dom.primaryShare >= 0.7) {
+    atk = Math.round(atk * 1.08);   // 一色に絞って描いた → とがった攻撃型
+  } else if (dom.secondary) {
+    maxHp = Math.round(maxHp * 1.06); // 色を混ぜて描いた → 手広いバランス(HP)型
+  }
+
+  const primaryColorHex = (typeof ELEMENT_COLORS !== 'undefined')
+    ? hexStrToNum(ELEMENT_COLORS[dom.primary]) : 0xcccccc;
+  const secondaryColorHex = dom.secondary
+    ? ((typeof ELEMENT_COLORS !== 'undefined') ? hexStrToNum(ELEMENT_COLORS[dom.secondary]) : 0x888888)
+    : shadeColorHex(primaryColorHex, -0.22);
+
+  const visual: DrawnAllyVisual = {
+    primaryElement: dom.primary,
+    secondaryElement: dom.secondary,
+    primaryColor: primaryColorHex,
+    secondaryColor: secondaryColorHex,
+    aspect,
+    coverage,
+    spikeCount,
+  };
+
+  const mpMax = (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30;
+  const skillName = ALLY_DRAW_SKILL_NAMES[dom.primary] || 'らくがきアタック';
+
+  const fighter: Fighter = {
+    name,
+    isTrainer: false,
+    isDrawnAlly: true,
+    color: primaryColorHex,
+    element: dom.primary,
+    typeRef: {
+      name,
+      color: primaryColorHex,
+      element: dom.primary,
+      build: () => buildDrawnAllyModel(visual),
+      drawnVisual: visual,
+      skillProfile: {
+        role: 'attack',
+        name: skillName,
+        dmgMult: 1.25,
+        mpCost: 8,
+        effectElement: dom.primary,
+        motion: 'smash',
+        desc: '自分で描いた、じぶんだけの必殺技',
+      },
+    },
+    // 2026/09/25 修正: 固定Lv1だったのを、captureBaseHpと同じ基準(クリア済みステージ数)
+    // からcalcCaptureLevel()で算出するよう変更。ステータスだけ強くてレベル表示が
+    // Lv1のまま、という見た目の矛盾を防ぐため。
+    level: (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1,
+    exp: 0,
+    hp: maxHp,
+    maxHp,
+    atk,
+    rarity: 2,
+    equips: { 頭: null, 服: null, 足: null },
+    mp: mpMax,
+    maxMp: mpMax,
+  };
+
+  if (typeof recruitDrawnAllyPermanently === 'function') recruitDrawnAllyPermanently(fighter);
+
+  const complete = allyDrawOnComplete;
+  allyDrawOnComplete = null;
+  playAllyDrawBirthReveal(fighter, () => {
+    if (modal) modal.classList.remove('show');
+    const outroLines = [
+      { name: 'タケオ', text: `おお、「${name}」か。いいじゃねぇか、お前らしい一体だ。` },
+      { name: 'タケオ', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
+    ];
+    if (typeof showDialogue === 'function') {
+      showDialogue(outroLines, () => { if (complete) complete(); });
+    } else if (complete) {
+      complete();
+    }
+  });
+}
+
+/* ---------------------------------------------------------
+   イベント配線
+   モーダル自体は常時DOMに存在する静的要素のため、リスナーはページ読み込み時に
+   一度だけ登録すればよい(開くたびの再登録は不要)。
+--------------------------------------------------------- */
+(function wireAllyDrawUI() {
+  const canvas   = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
+  const clearBtn = document.getElementById('btn-ally-draw-clear');
+  const doneBtn  = document.getElementById('btn-ally-draw-done');
+  const modal    = document.getElementById('ally-draw-modal');
+  if (!canvas || !clearBtn || !doneBtn || !modal) return;
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    allyDrawState.drawing = true;
+    allyDrawState.strokeCount += 1;
+    const p = posFromAllyDrawEvent(canvas, ev);
+    allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!allyDrawState.drawing) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const p = posFromAllyDrawEvent(canvas, ev);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    allyDrawState.drawnLength += Math.hypot(p.x - allyDrawState.lastX, p.y - allyDrawState.lastY);
+    allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
+    updateAllyDrawHint();
+  });
+  window.addEventListener('pointerup', () => { allyDrawState.drawing = false; });
+
+  document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = (btn as HTMLElement).dataset.element as ElementKey | undefined;
+      if (!el) return;
+      allyDrawState.selectedElement = el;
+      document.querySelectorAll('.ally-draw-swatch').forEach((b) => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      const ctx = canvas.getContext('2d');
+      if (ctx && typeof ELEMENT_COLORS !== 'undefined') ctx.strokeStyle = ELEMENT_COLORS[el];
+      const labelEl = document.getElementById('ally-draw-element-label');
+      if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `いまのペンの色：${ELEMENT_NAMES[el]}`;
+    });
+  });
+
+  clearBtn.addEventListener('click', () => {
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    allyDrawState.drawnLength = 0;
+    allyDrawState.strokeCount = 0;
+    updateAllyDrawHint();
+  });
+
+  doneBtn.addEventListener('click', () => {
+    if (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH) {
+      if (typeof showToast === 'function') showToast('まだ何も描けてないぞ。もう少し描いてみよう！');
+      return;
+    }
+    // 2026/09/25 追加: 「タケオ」「スイートポテト」という名前だと、本物のタケオ/
+    // スイートポテトと表示上ごっちゃになって紛らわしいので、予約名として弾く
+    // (セーブ/ロード自体はisDrawnAllyフラグで区別されるため誤動作はしないが、
+    //  同じ名前が2体並ぶのはプレイヤーが混乱するのでUI側でも防いでおく)。
+    // finishCharacterDraw()を呼ばず、モーダルは開いたまま名前を直せるようにする。
+    const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
+    const rawName = sanitizeAllyName(nameInput ? nameInput.value.trim() : '');
+    if (rawName === 'タケオ' || rawName === 'スイートポテト') {
+      if (typeof showToast === 'function') showToast('その名前は タケオたちと かぶっちゃうから、べつの名前にしてね');
+      return;
+    }
+    finishCharacterDraw();
+  });
+})();
+
+/* ---------------------------------------------------------
+   「おえかき小屋」(島メニュー) (2026/09/25 追加)
+   最初の1体はタケオとの専用イベントで無料入手。それとは別に、ストーリーの節目
+   (ALLY_DRAW_EXTRA_CHARGES参照)をクリアするたびに、島メニューからいつでも
+   追加の仲間を描けるようにする。
+--------------------------------------------------------- */
+document.getElementById('btn-open-ally-draw-hut')?.addEventListener('click', () => {
+  const status = getAllyDrawHutStatus();
+  if (!status.available) {
+    if (status.nextLocked) {
+      if (typeof showToast === 'function') {
+        showToast(`もっと冒険を進めると、また描けるようになるよ(ステージ${status.nextLocked.requiredStageNo}クリアで解放)`);
+      }
+    } else if (typeof showToast === 'function') {
+      showToast('もう、思いつく子は描ききっちゃったみたい。');
+    }
+    return;
+  }
+  const charge = status.available;
+  // 島メニューのドロップダウンは、パネル内のボタンクリックで自動的に閉じる
+  // (island-shop.tsの既存の汎用ハンドラ)ので、ここで個別に閉じる必要はない。
+  startCharacterDrawEvent(() => {
+    if (typeof storyFlags !== 'undefined') storyFlags[charge.usedFlag] = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    updateAllyDrawHutButtonLabel(); // 使い切った/次のロック状態を即座にボタンへ反映
+  });
+});
+
+// 2026/09/25 追加: メニューを開くたびに最新の状態(ステージ進行)を反映しておく。
+// (ロード直後の初期反映はsave.tsのloadGame末尾から呼ばれるupdateAllyDrawHutButtonLabel()側で行う)
+document.getElementById('btn-island-menu-toggle')?.addEventListener('click', () => {
+  updateAllyDrawHutButtonLabel();
+  playAllyDrawHutRevealIfPending(); // 2026/09/27 追加: 解放直後なら、ここでキラッと演出を見せる
+});
+updateAllyDrawHutButtonLabel(); // 新規ゲーム開始時点(セーブ未ロード)の初期表示

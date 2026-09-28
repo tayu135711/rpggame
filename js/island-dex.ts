@@ -110,7 +110,11 @@ function renderBoxRoster() {
     // 実際に見て確認できるように、鮮度対象の子にだけ保存中バッジを出す(見た目だけでなく機能していることの可視化)
     const isFreshTarget = (typeof isFreshnessTarget === 'function') && isFreshnessTarget(f);
     const frozenBadge = isFreshTarget ? '<span class="roster-badge fresh">冷蔵保存中</span>' : '';
-    const canEat = !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト' || f.isTakeoAlly || f.typeRef?.name === 'タケオ');
+    // 2026/09/25 追加: お絵かきの「はじめての仲間」も、タケオ/スイートポテトと同じ
+    // 「食べられない特別な仲間」枠として除外する(stomach.tsのrequestEatFromBoxと
+    //  同じ判定基準に揃えてある)。
+    const canEat = !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
+      || f.isTakeoAlly || f.typeRef?.name === 'タケオ' || f.isDrawnAlly);
     return `
       <article class="roster-card box-card">
         <div class="roster-card-top">

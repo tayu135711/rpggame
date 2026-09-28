@@ -28,6 +28,7 @@
     "js/stomach.ts",
     "js/save.ts",
     "js/party.ts",
+    "js/character-draw.ts",
     "js/confirm-dialog.ts",
     "js/island-scene.ts",
     "js/island-decoration.ts",

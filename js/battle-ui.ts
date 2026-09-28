@@ -1981,14 +1981,21 @@ function finishRoundBookkeeping(): void {
    (勢い・量)だけをスコアにする。自由に描いてもらいつつ、認識失敗による
    ストレスが起きないようにするための単純化。
 --------------------------------------------------------- */
-const FINISHER_DRAW_DURATION_MS = 2500;
+const FINISHER_DRAW_DURATION_MS = 4500; // 2026/09/25 修正: 2500→4500に延長(「もっと描く時間がほしい」要望)
+const FINISHER_DRAW_FLIGHT_MS = 550; // 描いた絵が敵まで飛んでいく演出の所要時間
+// 2026/09/25 修正: 描画時間が1.8倍(2500→4500ms)になった分、同じ勢いでも到達しやすく
+// なってしまうため、閾値も同じ比率で引き上げて体感難易度を維持している(900→1600 / 2200→4000)。
 const FINISHER_DRAW_TIERS = [
   { min: 0,    label: 'おしい！',   color: '#cfd8dc', bonusMult: 1.0 },
-  { min: 900,  label: 'まあまあ！', color: '#8fd0ff', bonusMult: 1.15 },
-  { min: 2200, label: '会心のとどめ！', color: '#ffb020', bonusMult: 1.4 },
+  { min: 1600, label: 'まあまあ！', color: '#8fd0ff', bonusMult: 1.15 },
+  { min: 4000, label: '会心のとどめ！', color: '#ffb020', bonusMult: 1.4 },
 ];
 
-function showFinisherDrawMinigame(onComplete: () => void): void {
+/**
+ * @param onComplete - ミニゲーム完了後に呼ばれる
+ * @param targetMesh - (2026/09/25 追加) 飛んでいく絵の着弾先。渡されなければ画面中央やや上に着弾する。
+ */
+function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): void {
   const overlay   = document.getElementById('finisher-draw-overlay');
   const canvas    = document.getElementById('finisher-draw-canvas') as HTMLCanvasElement | null;
   const timerFill = document.getElementById('finisher-draw-timer-fill');
@@ -2002,6 +2009,7 @@ function showFinisherDrawMinigame(onComplete: () => void): void {
   // getBoundingClientRect() が 0x0 になり、内部キャンバスが 1x1 に設定されて
   // 見た目の枠だけ表示されて線を描けなくなる。
   overlay.classList.add('show');
+  canvas.style.opacity = '1'; // 2026/09/25 追加: 前回の「飛んでいく」演出でフェードさせた分を必ず戻しておく
 
   // キャンバスの実ピクセルサイズをCSS表示サイズに合わせる(端末ごとの表示崩れ防止)
   const rect = canvas.getBoundingClientRect();
@@ -2071,20 +2079,66 @@ function showFinisherDrawMinigame(onComplete: () => void): void {
     for (const t of FINISHER_DRAW_TIERS) { if (drawnLength >= t.min) tier = t; }
     window.lastFinisherDrawBonusMult = tier.bonusMult;
 
-    resultEl!.textContent = tier.label;
-    (resultEl as HTMLElement).style.color = tier.color;
-    resultEl!.classList.add('show');
-    if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(tier.color, tier.bonusMult >= 1.4 ? 0.75 : 0.4);
-    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(tier.bonusMult >= 1.4 ? 0.3 : 0.15);
-    if (typeof window.SFX !== 'undefined') {
-      if (tier.bonusMult >= 1.4 && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
-      else if (typeof window.SFX.hit === 'function') window.SFX.hit();
+    // 2026/09/25 追加: 描いた絵そのものを切り出して、敵に向かって飛んでいく演出にする。
+    // キャンバスは非表示にして(次回開いた時のためopacityは後で戻す)、代わりに同じ見た目・
+    // 同じ位置の<img>を画面に重ね、CSS transitionで着弾地点まで飛ばす。
+    const snapshotUrl = canvas!.toDataURL('image/png');
+    const canvasRect = canvas!.getBoundingClientRect();
+    canvas!.style.opacity = '0';
+
+    let targetX = window.innerWidth / 2;
+    let targetY = window.innerHeight * 0.32;
+    if (targetMesh && typeof projectToCanvasPos === 'function' && window.battleCanvas) {
+      const p = projectToCanvasPos(targetMesh.position);
+      const battleRect = (window.battleCanvas as HTMLCanvasElement).getBoundingClientRect();
+      targetX = battleRect.left + p.x;
+      targetY = battleRect.top + p.y;
     }
 
+    const flyImg = document.createElement('img');
+    flyImg.src = snapshotUrl;
+    Object.assign(flyImg.style, {
+      position: 'fixed',
+      left: `${canvasRect.left}px`,
+      top: `${canvasRect.top}px`,
+      width: `${canvasRect.width}px`,
+      height: `${canvasRect.height}px`,
+      borderRadius: '18px',
+      zIndex: '65', // #finisher-draw-overlay(60)より前面
+      pointerEvents: 'none',
+      filter: `drop-shadow(0 0 14px ${tier.color})`,
+      transition: 'none',
+      transform: 'translate(0px, 0px) scale(1)',
+      opacity: '1',
+    });
+    document.body.appendChild(flyImg);
+
+    const dx = targetX - (canvasRect.left + canvasRect.width / 2);
+    const dy = targetY - (canvasRect.top + canvasRect.height / 2);
+    requestAnimationFrame(() => {
+      flyImg.style.transition = `transform ${FINISHER_DRAW_FLIGHT_MS}ms cubic-bezier(0.3,0,0.7,1), opacity ${FINISHER_DRAW_FLIGHT_MS}ms ease-in`;
+      flyImg.style.transform = `translate(${dx}px, ${dy}px) scale(0.22)`;
+      flyImg.style.opacity = '0.15';
+    });
+
     setTimeout(() => {
-      overlay!.classList.remove('show');
-      onComplete();
-    }, 900);
+      flyImg.remove();
+
+      resultEl!.textContent = tier.label;
+      (resultEl as HTMLElement).style.color = tier.color;
+      resultEl!.classList.add('show');
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(tier.color, tier.bonusMult >= 1.4 ? 0.75 : 0.4);
+      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(tier.bonusMult >= 1.4 ? 0.3 : 0.15);
+      if (typeof window.SFX !== 'undefined') {
+        if (tier.bonusMult >= 1.4 && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
+        else if (typeof window.SFX.hit === 'function') window.SFX.hit();
+      }
+
+      setTimeout(() => {
+        overlay!.classList.remove('show');
+        onComplete();
+      }, 900);
+    }, FINISHER_DRAW_FLIGHT_MS);
   }
 }
 window.showFinisherDrawMinigame = showFinisherDrawMinigame;

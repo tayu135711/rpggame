@@ -157,14 +157,18 @@ function updateFusionShopProximity() {
 
 /**
  * パーティ+ボックスの中から、合成に選べる仲間の一覧を返す。
- * トレーナー本体に加え、タケオ/スイートポテト(釣り等で恒久加入した特別枠の仲間)も対象外にする。
- * (2026/09/10 修正: この2体だけ除外漏れがあり、合成の材料に選んで消してしまえてしまっていた。
- *  進化(getEvolutionInfo)や食中毒(stomach.ts)では既に同じ理由で除外されている。
- *  消してしまうと takeoRecruited 等のフラグは「恒久加入済み」のままなのに本人はもういない、
- *  という矛盾した状態になり、以後タケオがボス戦のゲスト参戦演出にも二度と出てこなくなる。)
+ * トレーナー本体に加え、タケオ/スイートポテト(釣り等で恒久加入した特別枠の仲間)、
+ * お絵かきで作った「はじめての仲間」(character-draw.ts)も対象外にする。
+ * (2026/09/10 修正: タケオ/スイートポテトの除外漏れがあり、合成の材料に選んで消して
+ *  しまえてしまっていた。進化(getEvolutionInfo)や食中毒(stomach.ts)では既に同じ理由で
+ *  除外されている。消してしまうと takeoRecruited 等のフラグは「恒久加入済み」のままなのに
+ *  本人はもういない、という矛盾した状態になり、以後タケオがボス戦のゲスト参戦演出にも
+ *  二度と出てこなくなる。)
+ * (2026/09/25 追加: 同じ理由でお絵かきの仲間も除外。プレイヤー自身が描いた一点物なので、
+ *  合成素材として消えてしまうのは他の2体以上に取り返しがつかない。)
  */
 function getFusionCandidates() {
-  return [...party, ...box].filter(f => !f.isTakeoAlly && !f.isSweetPotatoAlly);
+  return [...party, ...box].filter(f => !f.isTakeoAlly && !f.isSweetPotatoAlly && !f.isDrawnAlly);
 }
 
 let fusionCandidates: any[] = [];

@@ -77,13 +77,18 @@ function requestEatFromBox(index: number): void {
   const fighter: Fighter = box[index]!;
   if (!fighter) return;
 
-  // スイートポテト/タケオは食料ではなく、物語上の仲間キャラクター。ボックスに
-  // 入っていても「食べる」操作そのものを出さない/直接呼ばれても拒否する。
+  // スイートポテト/タケオ/お絵かきの「はじめての仲間」は食料ではなく、物語上の
+  // 仲間キャラクター。ボックスに入っていても「食べる」操作そのものを出さない/
+  // 直接呼ばれても拒否する。
   // (2026/09/10 修正: タケオの除外が漏れており、パーティ満員時にボックスへ避難した
   //  タケオが「たべる」ボタンから実際に食べられてしまうバグがあった)
+  // (2026/09/25 修正: 同じ理由で、お絵かきで作った「はじめての仲間」も除外漏れして
+  //  いた。プレイヤー自身が描いた一点物のキャラクターなので、食料として消費されて
+  //  はいけない)
   if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
-      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
-    showToast('スイートポテトや タケオは 食べられない なかまだよ');
+      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ'
+      || fighter.isDrawnAlly) {
+    showToast('スイートポテトや タケオ、じぶんで描いた仲間は 食べられない なかまだよ');
     return;
   }
 

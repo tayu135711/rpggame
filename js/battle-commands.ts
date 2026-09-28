@@ -1031,7 +1031,7 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
     if (typeof window.showFinisherDrawMinigame === 'function') {
       window.showFinisherDrawMinigame(() => {
         resolve((typeof window.lastFinisherDrawBonusMult === 'number') ? window.lastFinisherDrawBonusMult : 1);
-      });
+      }, targetMesh);
     } else {
       resolve(1);
     }
@@ -1109,6 +1109,24 @@ function unlockNextStageAndSave(): void {
       if (typeof window.FUSION_SHOP_UNLOCK_STAGE !== 'undefined' && nextStage.no === window.FUSION_SHOP_UNLOCK_STAGE + 1) {
         if (typeof window.showToast === 'function') window.showToast('食材合成屋が 解放されました！');
         if (typeof window.refreshFusionShopLockVisual === 'function') window.refreshFusionShopLockVisual();
+      }
+      // 2026/09/26 追加: 「おえかき小屋」の追加チャージが解放された瞬間の通知。
+      // どうぐや等と同じ書き方(nextStage.noで判定→トースト→見た目更新)に揃えてある。
+      // ALLY_DRAW_EXTRA_CHARGES(character-draw.ts)の各requiredStageNoは「そのステージを
+      // クリアすると解放」なので、次のステージ(requiredStageNo+1)が解放された瞬間が
+      // 通知のタイミングになる。
+      // 2026/09/27 追加: トーストだけだと気づかれにくいので、実際に島メニューを開いた
+      // 瞬間にボタン自体が光る演出(playAllyDrawHutRevealIfPending、character-draw.ts)を
+      // 予約しておく。今この場では(戦闘中でボタンが見えないため)演出は再生しない。
+      if (Array.isArray(window.ALLY_DRAW_EXTRA_CHARGES)) {
+        const justUnlockedCharge = window.ALLY_DRAW_EXTRA_CHARGES.find(
+          (c: { requiredStageNo: number }) => nextStage.no === c.requiredStageNo + 1
+        );
+        if (justUnlockedCharge) {
+          if (typeof window.showToast === 'function') window.showToast('港の「おえかき小屋」で、あたらしい仲間を描けるようになった！');
+          if (typeof window.storyFlags !== 'undefined') window.storyFlags[justUnlockedCharge.pendingRevealFlag] = true;
+          if (typeof window.updateAllyDrawHutButtonLabel === 'function') window.updateAllyDrawHutButtonLabel();
+        }
       }
       // 2026/09/01 追加: 島の可動範囲フェーズ(A/B/C)がこの解放で変わったかどうかを確認し、
       // 変わっていれば境界岩リング・桟橋の食い込み開始点を作り直す。
@@ -1315,6 +1333,16 @@ async function executeCapture(): Promise<void> {
     log(`やった！ ${e.type.name} をつかまえた！`);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
     if (typeof window.HAPTICS !== 'undefined') window.HAPTICS.capture();
+    // 2026/09/27 追加: 今まで捕獲成功の見た目は「撃破と全く同じ縮小+フェード」
+    // (removeEnemyFromBattle共通経路)だけで、トースト以外に「倒した」と「なかまにした」を
+    // 視覚的に区別する演出が無かった。捕獲した個体の属性カラーで軽い光の粒子(きずぐすり等と
+    // 同じspawnHealEffect)を一瞬灯すことで、消える前に「友好的な締めくくり」を一目で伝える。
+    if (typeof window.spawnHealEffect === 'function' && e.mesh) {
+      const elementHex = (typeof window.ELEMENT_COLORS !== 'undefined' && e.type.element && window.ELEMENT_COLORS[e.type.element])
+        ? parseInt(String(window.ELEMENT_COLORS[e.type.element]).replace('#', ''), 16)
+        : 0xffe066;
+      window.spawnHealEffect(e.mesh, { color: elementHex });
+    }
 
     const rollFloor: (minRarity: Rarity) => Rarity = (typeof window.rollRarityWithFloor === 'function')
       ? window.rollRarityWithFloor

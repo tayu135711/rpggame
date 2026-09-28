@@ -44,6 +44,11 @@ interface Fighter {
   isTakeoAlly?: boolean;
   isSweetPotatoAlly?: boolean;
   isGuestNPC?: boolean;
+  // 2026/09/25 追加: タケオとのお絵かきイベント(character-draw.ts)で生まれた、
+  // プレイヤー自身が描いたオリジナルの「はじめての仲間」であることを示すフラグ。
+  // 捕獲モンスターと同じ扱い(装備不可・図鑑登録なし)の"普通の仲間"として振る舞うが、
+  // 将来イベント分岐(例:再訪演出)を作る時の判定用に用意しておく。
+  isDrawnAlly?: boolean;
   element?: ElementKey;
   skillProfile?: SkillDef;
   typeRef?: FighterTypeRef | null;
@@ -226,6 +231,27 @@ function recruitSweetPotatoPermanently(): Fighter | undefined {
   return fighter;
 }
 window.recruitSweetPotatoPermanently = recruitSweetPotatoPermanently;
+
+/**
+ * お絵かきイベント(character-draw.ts、タケオが港でプレイヤーに「はじめての仲間」を
+ * 描かせるイベント)で完成したFighterを、正式にパーティへ加入させる。(2026/09/25 追加)
+ * ステータス・typeRef(3Dモデル)の組み立てはcharacter-draw.ts側で完了させた状態の
+ * Fighterを受け取り、ここでは他のstory加入系(recruitTakeoPermanently等)と同じ
+ * 「パーティ/ボックスへの反映」だけを担当する。
+ */
+function recruitDrawnAllyPermanently(fighter: Fighter): void {
+  if (party.length < MAX_PARTY) {
+    party.push(fighter);
+    if (fighter.typeRef) addFieldFollower(fighter.typeRef);
+  } else if (typeof box !== 'undefined') {
+    // 通常は起こらない(お絵かきイベントは港到着直後=パーティが空の状態でしか発生しない)が、
+    // 念のため満員時はボックスへ。
+    box.push(fighter);
+  }
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+window.recruitDrawnAllyPermanently = recruitDrawnAllyPermanently;
 
 /** 捕獲した仲間のリスト (最大 MAX_PARTY 体) */
 const party: Fighter[] = [];
@@ -482,7 +508,10 @@ function gainExp(fighter: Fighter, amount: number): void {
  * パーティ画面やステータス画面で「あと何Lvで進化するか」を表示するのに使用。
  */
 function getEvolutionInfo(fighter: Fighter | null | undefined): EvolutionInfo | null {
-  if (!fighter || fighter.isTrainer || fighter.isTakeoAlly || fighter.isSweetPotatoAlly) return null;
+  // 2026/09/25 追加: お絵かきの「はじめての仲間」も進化対象外に統一
+  // (実際にはEVOLUTION_ALLOWED_NAMESにプレイヤーが付けた名前が一致することはまず無いが、
+  //  タケオ/スイートポテトと同じ「特別枠の仲間」として明示的に除外しておく)
+  if (!fighter || fighter.isTrainer || fighter.isTakeoAlly || fighter.isSweetPotatoAlly || fighter.isDrawnAlly) return null;
   const rawName = fighter.typeRef?.name || fighter.name;
   if (typeof EVOLUTION_ALLOWED_NAMES === 'undefined' || !EVOLUTION_ALLOWED_NAMES.has(rawName)) return null;
   if (fighter.evolved) {

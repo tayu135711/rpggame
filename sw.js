@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v61'; // 2026/09/19: 音量フェードの範囲外値を防止。
+const CACHE_VERSION = 'v62'; // 2026/09/19: 音量フェードの範囲外値を防止。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -83,6 +83,7 @@ const PRECACHE_URLS = [
   './js/party.js',
   './js/freshness.js',
   './js/stomach.js',
+  './js/character-draw.js', // 2026/09/28 追加
   './js/island-scene.js',
   './js/island-decoration.js',
   './js/island-fishing.js',

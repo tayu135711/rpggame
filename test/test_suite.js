@@ -598,6 +598,17 @@ test('合成候補: 通常の仲間はパーティ・ボックスどちらでも
   assert.strictEqual(candidates[1].name, 'メロンスライム');
 });
 
+test('合成候補: お絵かきで作った仲間(isDrawnAlly)も候補から除外される(2026/09/25 追加)', () => {
+  const slime = { name: 'イチゴスライム' };
+  const drawnAlly = { name: 'めらめらくん', isDrawnAlly: true };
+  fusionRuntime.context.party = [slime, drawnAlly];
+  fusionRuntime.context.box = [];
+
+  const candidates = testGetFusionCandidates();
+  assert.strictEqual(candidates.length, 1);
+  assert.strictEqual(candidates[0].name, 'イチゴスライム');
+});
+
 // ---------------------------------------------------------
 // 11. 捕獲/合成の仲間ステータス計算 一致確認テスト (2026/09/10 追加)
 // ---------------------------------------------------------
@@ -1035,6 +1046,289 @@ test('island-stage.ts: 乗船モーション中もカメラが専用アングル
     'boardFrame内でカメラがBOARD_CAM_ENDへパンしていること');
   assert.ok(body.includes('CAM_START.copy(islandCamera.position)'),
     '乗船完了後、沖パン用のCAM_STARTを実際のカメラ位置に合わせていること');
+});
+
+// ---------------------------------------------------------
+// 23. お絵かき仲間(character-draw.ts): 純粋関数テスト (2026/09/26 追加)
+// ---------------------------------------------------------
+console.log('\n--- 23. Ally Draw: Pure Helper Function Tests ---');
+
+const sanitizeNameRuntime = loadActualFunction('js/character-draw.ts', 'sanitizeAllyName');
+const testSanitizeAllyName = sanitizeNameRuntime.invoke;
+
+test('sanitizeAllyName: HTML特殊文字(< > & " \')だけを取り除く', () => {
+  assert.strictEqual(testSanitizeAllyName('<b>ぽち&"\'</b>'), 'bぽち/b');
+});
+
+test('sanitizeAllyName: 特殊文字を含まない普通の名前はそのまま通す', () => {
+  assert.strictEqual(testSanitizeAllyName('めらめらくん'), 'めらめらくん');
+});
+
+test('sanitizeAllyName: 空文字は空文字のまま', () => {
+  assert.strictEqual(testSanitizeAllyName(''), '');
+});
+
+const dominantRuntime = loadActualFunction('js/character-draw.ts', 'pickDominantElements', {
+  ALLY_DRAW_SECONDARY_MIN_SHARE: 0.18, // character-draw.tsの同名constと同じ値
+});
+const testPickDominantElements = dominantRuntime.invoke;
+
+test('pickDominantElements: 1色のみ塗った場合はその属性が主属性、副属性はnull', () => {
+  const result = testPickDominantElements({ fire: 100, water: 0, nature: 0, dark: 0, light: 0 }, 100);
+  assert.strictEqual(result.primary, 'fire');
+  assert.strictEqual(result.secondary, null);
+  assert.strictEqual(result.primaryShare, 1);
+});
+
+test('pickDominantElements: 2番目の色が閾値(18%)以上あれば副属性として認識する', () => {
+  // water 70 / nature 30 / 合計100 → nature share = 0.3 (>= 0.18)
+  const result = testPickDominantElements({ fire: 0, water: 70, nature: 30, dark: 0, light: 0 }, 100);
+  assert.strictEqual(result.primary, 'water');
+  assert.strictEqual(result.secondary, 'nature');
+});
+
+test('pickDominantElements: 2番目の色が閾値未満なら副属性はnullのまま', () => {
+  // water 90 / nature 10 / 合計100 → nature share = 0.1 (< 0.18)
+  const result = testPickDominantElements({ fire: 0, water: 90, nature: 10, dark: 0, light: 0 }, 100);
+  assert.strictEqual(result.primary, 'water');
+  assert.strictEqual(result.secondary, null);
+});
+
+test('pickDominantElements: 何も塗られていない(total=0)場合はfireにフォールバックする', () => {
+  const result = testPickDominantElements({ fire: 0, water: 0, nature: 0, dark: 0, light: 0 }, 0);
+  assert.strictEqual(result.primary, 'fire');
+  assert.strictEqual(result.secondary, null);
+  assert.strictEqual(result.primaryShare, 0);
+});
+
+// ---------------------------------------------------------
+// 24. お絵かき仲間: ステージ進行・おえかき小屋の解放テスト (2026/09/26 追加)
+// ---------------------------------------------------------
+console.log('\n--- 24. Ally Draw: Stage Progress & Hut Unlock Tests ---');
+
+const stageProgressRuntime = loadActualFunction('js/character-draw.ts', 'getHighestClearedStageNo', {
+  STAGES: [],
+});
+const testGetHighestClearedStageNo = stageProgressRuntime.invoke;
+
+test('getHighestClearedStageNo: 開始直後(ステージ1のみ解放)はクリア済み0扱い', () => {
+  stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 2, unlocked: false }];
+  assert.strictEqual(testGetHighestClearedStageNo(), 0);
+});
+
+test('getHighestClearedStageNo: ステージ6まで解放済みならクリア済み5', () => {
+  stageProgressRuntime.context.STAGES = [
+    { no: 1, unlocked: true }, { no: 2, unlocked: true }, { no: 3, unlocked: true },
+    { no: 4, unlocked: true }, { no: 5, unlocked: true }, { no: 6, unlocked: true },
+    { no: 7, unlocked: false },
+  ];
+  assert.strictEqual(testGetHighestClearedStageNo(), 5);
+});
+
+// getAllyDrawHutStatus()はALLY_DRAW_EXTRA_CHARGES(同ファイル内のconst)と
+// getHighestClearedStageNo()(同ファイル内の関数)を参照するため、
+// 両方をglobalsとして与える。getHighestClearedStageNoは上のruntimeの実装をそのまま
+// 呼び出すことで、モック関数ではなく実際のロジックを組み合わせてテストしている。
+const hutStatusRuntime = loadActualFunction('js/character-draw.ts', 'getAllyDrawHutStatus', {
+  storyFlags: {},
+  ALLY_DRAW_EXTRA_CHARGES: [
+    { requiredStageNo: 5, usedFlag: 'drawnAllyExtra1Used', pendingRevealFlag: 'drawnAllyExtra1PendingReveal' },
+    { requiredStageNo: 9, usedFlag: 'drawnAllyExtra2Used', pendingRevealFlag: 'drawnAllyExtra2PendingReveal' },
+  ],
+  getHighestClearedStageNo: () => stageProgressRuntime.invoke(),
+});
+const testGetAllyDrawHutStatus = hutStatusRuntime.invoke;
+
+test('getAllyDrawHutStatus: ステージ5クリア前はロック中(ステージ5クリアで解放と案内)', () => {
+  stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }];
+  hutStatusRuntime.context.storyFlags = {};
+  const status = testGetAllyDrawHutStatus();
+  assert.strictEqual(status.available, null);
+  assert.strictEqual(status.nextLocked.requiredStageNo, 5);
+});
+
+test('getAllyDrawHutStatus: ステージ5クリア後・未使用なら1つ目のチャージが使える', () => {
+  stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 6, unlocked: true }];
+  hutStatusRuntime.context.storyFlags = {};
+  const status = testGetAllyDrawHutStatus();
+  assert.strictEqual(status.available.requiredStageNo, 5);
+  assert.strictEqual(status.nextLocked, null);
+});
+
+test('getAllyDrawHutStatus: 1つ目を使用済み・ステージ9未満なら2つ目はロック中', () => {
+  stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 6, unlocked: true }];
+  hutStatusRuntime.context.storyFlags = { drawnAllyExtra1Used: true };
+  const status = testGetAllyDrawHutStatus();
+  assert.strictEqual(status.available, null);
+  assert.strictEqual(status.nextLocked.requiredStageNo, 9);
+});
+
+test('getAllyDrawHutStatus: 1つ目を使用済み・ステージ9クリア後なら2つ目が使える', () => {
+  stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 10, unlocked: true }];
+  hutStatusRuntime.context.storyFlags = { drawnAllyExtra1Used: true };
+  const status = testGetAllyDrawHutStatus();
+  assert.strictEqual(status.available.requiredStageNo, 9);
+});
+
+test('getAllyDrawHutStatus: 両方使用済みならavailable/nextLockedともnull(つかいきった扱い)', () => {
+  stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 10, unlocked: true }];
+  hutStatusRuntime.context.storyFlags = { drawnAllyExtra1Used: true, drawnAllyExtra2Used: true };
+  const status = testGetAllyDrawHutStatus();
+  assert.strictEqual(status.available, null);
+  assert.strictEqual(status.nextLocked, null);
+});
+
+const baseHpInterpRuntime = loadActualFunction('js/character-draw.ts', 'interpolateAllyDrawBaseHp', {
+  // ALLY_DRAW_STAGE_BASEHP_POINTS(character-draw.ts)と同じ値。表を変更した場合はここも
+  // 合わせて更新すること。
+  ALLY_DRAW_STAGE_BASEHP_POINTS: [[0, 40], [5, 100], [9, 220], [13, 480]],
+});
+const testInterpolateAllyDrawBaseHp = baseHpInterpRuntime.invoke;
+
+test('interpolateAllyDrawBaseHp: クリア済み0(ゲーム開始直後)は基準値40', () => {
+  assert.strictEqual(testInterpolateAllyDrawBaseHp(0), 40);
+});
+
+test('interpolateAllyDrawBaseHp: 定義済みの節目(ステージ9クリア相当)はテーブルの値そのまま(220)', () => {
+  assert.strictEqual(testInterpolateAllyDrawBaseHp(9), 220);
+});
+
+test('interpolateAllyDrawBaseHp: 節目の間は線形補間される(ステージ7クリア=5と9のちょうど中間)', () => {
+  // (7-5)/(9-5) = 0.5 → 100 + (220-100)*0.5 = 160
+  assert.strictEqual(testInterpolateAllyDrawBaseHp(7), 160);
+});
+
+test('interpolateAllyDrawBaseHp: 最後の節目より先はテーブル末尾の値で頭打ちになる', () => {
+  assert.strictEqual(testInterpolateAllyDrawBaseHp(99), 480);
+});
+
+// ---------------------------------------------------------
+// 25. お絵かき仲間: 過去の不具合修正の回帰防止テスト (2026/09/26 追加)
+// ---------------------------------------------------------
+console.log('\n--- 25. Ally Draw: Regression Guard Tests (past bugfixes) ---');
+
+test('island-scene.ts: 「はじめての仲間」イベントはパーティが空 かつ 未実施の時だけ発火する', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-scene.ts'), 'utf8');
+  assert.ok(src.includes("!storyFlags.drawnFirstAlly"),
+    '既読フラグが立っていれば再発火しないガードが残っていること');
+  assert.ok(src.includes('party.length === 0'),
+    'パーティが空の時しか発火しないガードが残っていること(既に仲間がいれば起動しない)');
+});
+
+test('character-draw.ts: 「タケオ」「スイートポテト」という名前は予約名として弾かれる', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
+  assert.ok(/rawName === 'タケオ' \|\| rawName === 'スイートポテト'/.test(src),
+    '本物のタケオ/スイートポテトと同名にする名付けを弾くチェックが残っていること');
+});
+
+test('save.ts: isDrawnAllyの判定がtypeName一致によるisTakeo/isSweetPotato判定より先に行われる(名前衝突バグの再発防止)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8');
+  const idxDrawnAlly = src.indexOf('const isDrawnAlly = !!data.isDrawnAlly;');
+  const idxTakeo = src.indexOf("const isTakeo = !isDrawnAlly && data.typeName === 'タケオ';");
+  const idxSweetPotato = src.indexOf("const isSweetPotato = !isDrawnAlly && data.typeName === 'スイートポテト';");
+  assert.ok(idxDrawnAlly >= 0, 'isDrawnAllyの判定行が存在すること');
+  assert.ok(idxTakeo > idxDrawnAlly,
+    'isDrawnAllyがisTakeoより先に判定されること(仲間の名前を「タケオ」にした場合の誤復元を防ぐ)');
+  assert.ok(idxSweetPotato > idxDrawnAlly,
+    'isDrawnAllyがisSweetPotatoより先に判定されること(仲間の名前を「スイートポテト」にした場合の誤復元を防ぐ)');
+});
+
+test('お絵かきの仲間(isDrawnAlly)が「たべる」「進化」の対象から除外されている(2026/09/25 バグ修正の回帰防止)', () => {
+  const dexSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const stomachSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const partySrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'party.ts'), 'utf8');
+  assert.ok(dexSrc.includes('|| f.isDrawnAlly)'),
+    'island-dex.tsのボックス「たべる」ボタン表示条件にisDrawnAlly除外が残っていること');
+  assert.ok(stomachSrc.includes('|| fighter.isDrawnAlly) {'),
+    'stomach.tsのrequestEatFromBox実行時ガードにisDrawnAlly除外が残っていること');
+  assert.ok(partySrc.includes('fighter.isTakeoAlly || fighter.isSweetPotatoAlly || fighter.isDrawnAlly) return null;'),
+    'party.tsのgetEvolutionInfoにisDrawnAlly除外が残っていること');
+});
+
+test('character-draw.ts: buildDrawnAllyModelはaddOutline()を直接呼ばない(battle-scene.tsのenhanceCharacterModel()と二重輪郭になるバグの回帰防止)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
+  const fnStart = src.indexOf('function buildDrawnAllyModel');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(!body.includes('addOutline('),
+    'buildDrawnAllyModel内でaddOutline()を呼んでいないこと(輪郭線はbattle-scene.tsが一括で付与する)');
+});
+
+test('おえかき小屋の解放演出(2026/09/27 追加)が、解放時のpendingRevealFlag設定と再生側で正しく対応している', () => {
+  const battleCmdSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
+  const drawSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
+  assert.ok(battleCmdSrc.includes('window.storyFlags[justUnlockedCharge.pendingRevealFlag] = true;'),
+    '解放の瞬間にpendingRevealFlagを立てる処理が残っていること');
+  assert.ok(drawSrc.includes('ALLY_DRAW_EXTRA_CHARGES.filter(c => !!storyFlags[c.pendingRevealFlag]);'),
+    'playAllyDrawHutRevealIfPendingがpendingRevealFlagを読んで演出を再生する処理が残っていること');
+  assert.ok(drawSrc.includes("storyFlags[c.pendingRevealFlag] = false;"),
+    '演出を見せた後にpendingRevealFlagを消費(false化)する処理が残っていること(毎回光り続けるのを防ぐ)');
+});
+
+test('お絵かきの仲間: 使用済みフラグは加入(saveGame)より前に立つ / ボックス内の食用判定から除外(2026/09/28 バグ修正の回帰防止)', () => {
+  const drawSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
+  const stomachSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const hookAt = drawSrc.indexOf('if (onRecruit) onRecruit();');
+  const recruitAt = drawSrc.indexOf('recruitDrawnAllyPermanently(fighter);');
+  assert.ok(hookAt > 0 && recruitAt > 0 && hookAt < recruitAt,
+    '加入前フック(onRecruit)が recruitDrawnAllyPermanently より先に呼ばれること(途中リロードで二重に描ける穴の防止)');
+  // 完了コールバック(第1引数)ではなく、加入前フック(第2引数)側でフラグを立てていること
+  assert.ok(/\}, \(\) => \{\n\s*\/\/ 加入と同じセーブに「使用済み」を乗せる[^\n]*\n\s*if \(typeof storyFlags !== 'undefined'\) storyFlags\[charge\.usedFlag\] = true;/.test(drawSrc),
+    'おえかき小屋の使用済みフラグは加入前フック側で立てること');
+  assert.ok(/if \(f\.isSweetPotatoAlly \|\| f\.isTakeoAlly \|\| f\.isDrawnAlly\) return false;/.test(stomachSrc),
+    'hasEdibleMonsterInBox が isDrawnAlly を除外していること(非常食が出ずに詰むのを防ぐ)');
+  const performEat = stomachSrc.slice(stomachSrc.indexOf('function performEat('), stomachSrc.indexOf('function performEat(') + 900);
+  assert.ok(performEat.includes('fighter.isDrawnAlly'), 'performEat の二重ガードにも isDrawnAlly があること');
+});
+
+test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラグが復元され、予約名(タケオ/スイートポテト)でも本物に化けない(2026/09/28 追加)', () => {
+  const globals = {
+    equipIdOf: (x) => (x ? x.id : null),
+    ENEMY_TYPES: [{ name: 'ホールケーキ王' }],
+    SKILL_MP_MAX: 30,
+    buildTrainerModel() { return 'trainer'; },
+    buildTakeoNPC() { return 'takeo'; },
+    buildSweetPotatoNPC() { return 'sweet-potato'; },
+    buildDrawnAllyModel(v) { return { drawn: v }; },
+  };
+  const common = loadActualFunction('js/save.ts', 'serializeFighterCommon', { ...globals });
+  const ser = loadActualFunction('js/save.ts', 'serializeMonster', { ...globals, serializeFighterCommon: common.invoke });
+  const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals });
+  const visual = { primaryElement: 'water', secondaryElement: 'fire', primaryColor: 0x1460b0, secondaryColor: 0xc8361a, aspect: 1.3, coverage: 0.6, spikeCount: 3 };
+  for (const name of ['ぷにあくあ', 'タケオ', 'スイートポテト']) {
+    const f = {
+      name, isTrainer: false, isDrawnAlly: true, element: 'water', level: 7, exp: 3, hp: 50, maxHp: 60, atk: 9, rarity: 2, mp: 20, maxMp: 30,
+      equips: { 頭: null, 服: null, 足: null },
+      typeRef: { name, color: 1, element: 'water', drawnVisual: visual, skillProfile: { name: 'ラクガキアクア' } },
+    };
+    const restored = de.invoke(JSON.parse(JSON.stringify(ser.invoke(f))), () => null);
+    assert.ok(restored, `${name}: 復元結果がnullでないこと`);
+    assert.strictEqual(restored.isDrawnAlly, true, `${name}: isDrawnAllyが復元されること`);
+    assert.strictEqual(!!restored.isTakeoAlly, false, `${name}: 本物のタケオに化けないこと`);
+    assert.strictEqual(!!restored.isSweetPotatoAlly, false, `${name}: 本物のスイートポテトに化けないこと`);
+    assert.strictEqual(restored.element, 'water', `${name}: 属性が復元されること`);
+    assert.strictEqual(restored.typeRef.drawnVisual.aspect, 1.3, `${name}: 見た目パラメータ(縦横比)が復元されること`);
+    assert.strictEqual(restored.typeRef.skillProfile.name, 'ラクガキアクア', `${name}: 必殺技名が復元されること`);
+  }
+});
+
+test('js/*.ts が全て、実際の起動経路(src/main.tsのlegacyScripts)とsw.jsのプリキャッシュに登録されている(2026/09/28 追加。character-draw.tsの読み込み漏れの回帰防止)', () => {
+  const root = path.join(__dirname, '..');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'main.ts'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const listBlock = mainSrc.match(/const legacyScripts = \[([\s\S]*?)\];/);
+  assert.ok(listBlock, 'src/main.ts に legacyScripts 配列があること');
+  const loaded = new Set([...listBlock[1].matchAll(/'(js\/[^']+\.ts)'/g)].map(m => m[1]));
+  const files = fs.readdirSync(path.join(root, 'js')).filter(f => f.endsWith('.ts'));
+  const notLoaded = files.filter(f => !loaded.has('js/' + f));
+  const notCached = files.filter(f => !swSrc.includes(`'./js/${f.replace(/\.ts$/, '.js')}'`));
+  assert.deepStrictEqual(notLoaded, [], `src/main.ts の legacyScripts に未登録のファイル(本番で未ロードになる): ${notLoaded.join(', ')}`);
+  assert.deepStrictEqual(notCached, [], `sw.js のプリキャッシュに未登録のファイル: ${notCached.join(', ')}`);
+  // character-draw.ts は party.ts/story.ts/config.ts の後、island-scene.ts/save.ts の前に読まれること
+  const order = [...loaded];
+  const at = (f) => order.indexOf(f);
+  assert.ok(at('js/party.ts') < at('js/character-draw.ts') && at('js/character-draw.ts') < at('js/island-scene.ts')
+    && at('js/character-draw.ts') < at('js/save.ts'), 'character-draw.ts の読み込み順が依存関係に合っていること');
 });
 
 // ---------------------------------------------------------

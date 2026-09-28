@@ -373,6 +373,7 @@
         <button class="btn" id="btn-open-inventory">もちもの</button>
         <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
         <button class="btn" id="btn-open-help">あそびかた</button>
+        <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
         <button class="btn" id="btn-decoration-mode">デコモード：OFF</button>
       </div>
     </div>
@@ -992,6 +993,49 @@
   </div>
 </div>
 
+<!-- ========================================================
+     「はじめての仲間」お絵かきイベント (2026/09/25 追加)
+     ストーリー序盤、港に着いた直後まだ仲間が一匹もいない時に、タケオが
+     「自分だけの仲間を描いてみよう」と誘う一度きりのイベント用モーダル。
+     ロジックは js/character-draw.ts。
+======================================================== -->
+<div id="ally-draw-modal">
+  <div id="ally-draw-panel" class="tag-panel">
+    <div id="ally-draw-title">じぶんだけの<br>「はじめての仲間」を描こう！</div>
+    <div id="ally-draw-form">
+      <canvas id="ally-draw-canvas"></canvas>
+      <div id="ally-draw-palette">
+        <button class="ally-draw-swatch selected" data-element="fire"   style="background:#c8361a;" title="炎"></button>
+        <button class="ally-draw-swatch"          data-element="water"  style="background:#1460b0;" title="水"></button>
+        <button class="ally-draw-swatch"          data-element="nature" style="background:#246e2e;" title="自然"></button>
+        <button class="ally-draw-swatch"          data-element="dark"   style="background:#5a24a0;" title="闇"></button>
+        <button class="ally-draw-swatch"          data-element="light"  style="background:#b07800;" title="光"></button>
+      </div>
+      <div id="ally-draw-element-label">属性：炎</div>
+      <div id="ally-draw-name-row">
+        <label for="ally-draw-name-input">なまえ（空欄でもOK）</label>
+        <input id="ally-draw-name-input" type="text" maxlength="10" placeholder="じぶんの相棒">
+      </div>
+      <div id="ally-draw-hint">色を選んで、キャンバスに描いてみよう</div>
+      <div id="ally-draw-buttons">
+        <button class="btn" id="btn-ally-draw-clear" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やりなおす</button>
+        <button class="btn" id="btn-ally-draw-done" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">できた！</button>
+      </div>
+    </div>
+    <!-- 2026/09/27 追加: 「できた！」の直後、正式加入する前に一度だけ見せる誕生リビール。
+         合成(#fusion-reveal-modal)のバースト→結果ポップと同じ見せ方(skill-burst-flash
+         キーフレーム共有)に揃えてある。ロジックは character-draw.ts の
+         playAllyDrawBirthReveal()。 -->
+    <div id="ally-draw-reveal">
+      <div id="ally-draw-reveal-burst"></div>
+      <img id="ally-draw-reveal-icon" alt="">
+      <div id="ally-draw-reveal-caption">なかまになった！</div>
+      <div id="ally-draw-reveal-name"></div>
+      <div id="ally-draw-reveal-element"></div>
+    </div>
+  </div>
+</div>
+
 <!-- 港で船に乗るか確認するダイアログ (2026/07/30 追加) -->
 <!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
@@ -1039,6 +1083,7 @@
      4. maze-generate.js  … 迷路: 生成アルゴリズム・壁・宝箱・回復地点・敵スポーン │ 旧 maze.js
      4. maze-stage1.js〜5.js … ステージ1〜5個別レイアウト                        ┘ (2026/08/03 分割)
      5. party.js          … パーティ管理・追従
+     5.5 character-draw.ts … 「はじめての仲間」お絵かきイベント (2026/09/25 追加)
      6. island-scene.ts / island-fishing.ts / island-stage.ts / island-shop.ts /
         island-fusion.ts / island-dex.ts / island-corridor.ts … 島の各機能
      7. save.ts           … セーブ/ロード (localStorage)
@@ -1099,6 +1144,7 @@
 <script src="js/party.ts"></script>
 <script src="js/freshness.ts"></script>
 <script src="js/stomach.ts"></script>
+<script src="js/character-draw.ts"></script>
 <script src="js/island-scene.ts"></script>
 <script src="js/island-decoration.ts"></script>
 <script src="js/island-fishing.ts"></script>

@@ -575,6 +575,22 @@ function updateIslandTutorialPractice() {
       islandTutorialStepIndex += 1;
     }
     refreshIslandTutorialGuide();
+
+    // 2026/09/25 追加: 港に着いた直後、まだ仲間が一匹もいなければ、タケオが
+    // 「自分だけの仲間を描いてみよう」と誘うイベントを一度だけ挟む(character-draw.ts)。
+    if (wp.isPort
+        && typeof storyFlags !== 'undefined' && !storyFlags.drawnFirstAlly
+        && typeof party !== 'undefined' && party.length === 0
+        && typeof STORY !== 'undefined' && STORY.takeoDrawAllyIntro
+        && typeof showDialogue === 'function'
+        && typeof startCharacterDrawEvent === 'function') {
+      showDialogue(STORY.takeoDrawAllyIntro, () => {
+        startCharacterDrawEvent(() => {
+          storyFlags.drawnFirstAlly = true;
+          if (typeof saveGame === 'function') saveGame(false);
+        });
+      });
+    }
   };
 
   if (typeof showDialogue === 'function' && lines) {

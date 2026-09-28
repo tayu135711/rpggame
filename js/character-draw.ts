@@ -132,7 +132,6 @@ let allyDrawOnComplete: (() => void) | null = null;
  * もう1体描けてしまう。加入と同じセーブにフラグを乗せるために使う。
  */
 let allyDrawOnRecruit: (() => void) | null = null;
-
 /** 属性ごとの必殺技の仮名 */
 const ALLY_DRAW_SKILL_NAMES: Record<ElementKey, string> = {
   fire:   'ラクガキファイア',

@@ -1330,7 +1330,6 @@ test('js/*.ts が全て、実際の起動経路(src/main.tsのlegacyScripts)とs
   assert.ok(at('js/party.ts') < at('js/character-draw.ts') && at('js/character-draw.ts') < at('js/island-scene.ts')
     && at('js/character-draw.ts') < at('js/save.ts'), 'character-draw.ts の読み込み順が依存関係に合っていること');
 });
-
 // ---------------------------------------------------------
 // テスト結果集計
 // ---------------------------------------------------------

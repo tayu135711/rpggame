@@ -32,7 +32,10 @@ const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
 const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
 islandRenderer.outputEncoding = THREE.sRGBEncoding;
 islandRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-islandRenderer.toneMappingExposure = 1.03;
+// 2026/09/28 修正: 「島がまぶしい」という報告を受けて全体的な露出を少し落とした(1.03→0.92)。
+// 光源の色・強さそのものの調整は下のislandHemi/islandSunと、島の入り江の空色(下記
+// islandScene.background)側で行っている。
+islandRenderer.toneMappingExposure = 0.92;
 // 2026/09/11 追加: battle-scene.tsと同じ理由(モデル側は既にcastShadow=true済みなのに
 // レンダラー側でshadowMapが有効化されていなかった)で、村の広場にも影を追加。
 // 草地(islandGrass)の半径13.4がフェーズC時点の最大範囲なので、フラスタムはそれに合わせる。
@@ -60,9 +63,17 @@ islandComposer.addPass(islandBloomPass);
 window.islandComposer = islandComposer;
 
 // 2026/08/02 修正: オープニング演出(嵐→晴れ)で明暗を操作できるよう変数に格納
-const islandHemi = new THREE.HemisphereLight(0xeaf6ff, 0x2f6fae, 0.8);
+// 2026/09/28 修正: 「島がまぶしい」という報告を受け、この「晴れ」到達点の色・強さを
+// 全体的に少し落とした(空の色0xeaf6ff→0xbfe0f5、太陽光0xfff3d0→0xffe9b8、
+// hemi強度0.8→0.62、太陽強度0.5→0.45)。island-stage.tsのオープニング演出
+// (嵐→晴れ)側のCLEAR_*定数も、同じ値に合わせて変更してある。
+const islandHemi = new THREE.HemisphereLight(0xbfe0f5, 0x2f6fae, 0.62);
 islandScene.add(islandHemi);
-const islandSun = new THREE.DirectionalLight(0xfff3d0, 0.5);
+// 空(3Dで描画されていない範囲)がキャンバスの透過を通して背景ページの色(#bfe3ff、
+// グラデーション無しの単色)にそのまま抜けてしまい、そこが「白っぽく眩しい」平面に
+// 見えていたため、hemi光の空色と揃えた色を明示的に設定する (2026/09/28 追加)
+islandScene.background = islandHemi.color.clone();
+const islandSun = new THREE.DirectionalLight(0xffe9b8, 0.45);
 islandSun.position.set(5, 8, 4);
 islandSun.castShadow = true;
 islandSun.shadow.mapSize.set(1024, 1024);
@@ -81,9 +92,10 @@ water.position.y = -0.08;
 islandScene.add(water);
 
 // 砂浜
+// 2026/09/28 修正: 「島がまぶしい」対策で、明るい光の下でも白飛びしにくいよう少し濃くした(0xf0d89a→0xdfc17a)
 const sand = new THREE.Mesh(
   new THREE.CylinderGeometry(14.2, 14.5, 0.3, 32),
-  new THREE.MeshStandardMaterial({ color: 0xf0d89a, roughness: 1 })
+  new THREE.MeshStandardMaterial({ color: 0xdfc17a, roughness: 1 })
 );
 sand.position.y = -0.16; // 表面がy=0になる高さ
 sand.receiveShadow = true;
@@ -101,9 +113,10 @@ islandScene.add(islandGrass);
 // 広場 (石畳。ガチャ/パーティの建物と噴水を囲む中央エリア)
 // ※ 以前は草地の表面(y=0.03)とぴったり同じ高さでZファイティング(ちらつき)していたため、
 //    明確に浮かせて重なりを解消 (2026/07/25 修正)
+// 2026/09/28 修正: 「島がまぶしい」対策で少し濃くした(0xdcd0b4→0xc7ba95)
 const islandPlaza = new THREE.Mesh(
   new THREE.CylinderGeometry(6.6, 6.7, 0.06, 28),
-  new THREE.MeshStandardMaterial({ color: 0xdcd0b4, roughness: 0.95 })
+  new THREE.MeshStandardMaterial({ color: 0xc7ba95, roughness: 0.95 })
 );
 islandPlaza.position.y = 0.02;
 islandScene.add(islandPlaza);

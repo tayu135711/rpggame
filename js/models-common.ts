@@ -865,6 +865,10 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
 
   model.traverse((object: any) => {
     if (!object || !object.isMesh || !object.geometry || object.userData?.characterOutline) return;
+    // 2026/09/28 追加: 描いた絵をそのまま貼ったメッシュ(character-draw.ts)は、絵自体に
+    // 縁取りを焼き込み済みで、常にカメラの方を向くよう自前で回転を制御しているため、
+    // ここで複製した輪郭メッシュ(向きが追従しない)を重ねると二重輪郭・ズレの原因になる。
+    if (object.userData?.skipCharacterPolish) return;
     const type = object.geometry.type || '';
     if (/Circle|Torus|Plane|Ring/i.test(type)) return;
     meshes.push(object);
@@ -894,7 +898,10 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   });
 
   model.traverse((object: any) => {
-    if (object?.isMesh) { object.castShadow = true; object.receiveShadow = true; }
+    // 2026/09/28 追加: 描いた絵のメッシュは影の投影パス(=別カメラ)でも自前の向き制御が
+    // 働いてしまい、実際の見た目と向きが食い違った影ができるため、影の投影自体をさせない
+    // (代わりにattachDrawnAllyArt()で足元の丸影を個別に用意してある)。
+    if (object?.isMesh && !object.userData?.skipCharacterPolish) { object.castShadow = true; object.receiveShadow = true; }
   });
 
   // 足元の実影だけでは、半透明の地面や明るいステージで浮いて見えることがある。

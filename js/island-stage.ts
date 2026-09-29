@@ -322,20 +322,25 @@ function playArrivalCutscene() {
   islandPlayer.scale.set(0.42, 0.42, 0.42);
 
   // 嵐直後を思わせる、暗く青みがかった照明から開始
+  // 2026/09/28 修正: 「島がまぶしい」対策でislandHemi/islandSunの既定値(island-scene.ts)を
+  // 落としたのに合わせて、この演出の「晴れ」到達点(CLEAR_*)も同じ値に変更。
   const STORM_HEMI_SKY = new THREE.Color(0x223244);
   const STORM_HEMI_GND = new THREE.Color(0x0f1620);
-  const CLEAR_HEMI_SKY = new THREE.Color(0xeaf6ff);
+  const CLEAR_HEMI_SKY = new THREE.Color(0xbfe0f5);
   const CLEAR_HEMI_GND = new THREE.Color(0x2f6fae);
   const STORM_SUN_COL  = new THREE.Color(0x3a4a66);
-  const CLEAR_SUN_COL  = new THREE.Color(0xfff3d0);
-  const STORM_HEMI_I = 0.35, CLEAR_HEMI_I = 0.8;
-  const STORM_SUN_I  = 0.12, CLEAR_SUN_I  = 0.5;
+  const CLEAR_SUN_COL  = new THREE.Color(0xffe9b8);
+  const STORM_HEMI_I = 0.35, CLEAR_HEMI_I = 0.62;
+  const STORM_SUN_I  = 0.12, CLEAR_SUN_I  = 0.45;
+  // 空(islandScene.background)も嵐の暗さに合わせておき、下のframe()内で一緒に晴れさせる
+  const STORM_BG = STORM_HEMI_SKY;
 
   islandHemi.color.copy(STORM_HEMI_SKY);
   islandHemi.groundColor.copy(STORM_HEMI_GND);
   islandHemi.intensity = STORM_HEMI_I;
   islandSun.color.copy(STORM_SUN_COL);
   islandSun.intensity = STORM_SUN_I;
+  if (islandScene.background) (islandScene.background as any).copy(STORM_BG);
 
   // カメラは海側の少し高い位置から開始し、砂浜のトレーナーへゆっくり寄っていく
   const CAM_START = new THREE.Vector3(0, 5.6, 15.2);
@@ -369,6 +374,9 @@ function playArrivalCutscene() {
       islandHemi.color.copy(STORM_HEMI_SKY).lerp(CLEAR_HEMI_SKY, ct);
       islandHemi.groundColor.copy(STORM_HEMI_GND).lerp(CLEAR_HEMI_GND, ct);
       islandSun.color.copy(STORM_SUN_COL).lerp(CLEAR_SUN_COL, ct);
+      // 空も光と一緒に晴れさせる(2026/09/28 追加。以前はislandScene.background自体が
+      // 未設定で、空にあたる部分がキャンバスの透過を通してページの背景色に抜けていた)
+      if (islandScene.background) (islandScene.background as any).copy(STORM_BG).lerp(CLEAR_HEMI_SKY, ct);
     }
 
     // ひとつ前のフレームから少しだけ揺れて、流れ着いた感じを強める

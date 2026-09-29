@@ -60,6 +60,9 @@ interface SerializedMonster extends SerializedFighterCommon {
   drawnCoverage?: number;
   drawnSpikeCount?: number;
   drawnSkillName?: string;
+  // 2026/09/28 追加: 描いた絵そのものを3Dの仲間として復元するための素材(DrawnAllyVisual.imageDataUrl/iconUrl参照)
+  drawnImageDataUrl?: string;
+  drawnIconUrl?: string;
 }
 
 /** 食中毒キューのシリアライズ形式 */
@@ -164,6 +167,8 @@ function serializeMonster(f: Fighter): SerializedMonster {
         drawnCoverage: visual.coverage,
         drawnSpikeCount: visual.spikeCount,
         drawnSkillName: f.typeRef?.skillProfile?.name,
+        drawnImageDataUrl: visual.imageDataUrl,
+        drawnIconUrl: visual.iconUrl,
       } : {}),
     },
     serializeFighterCommon(f)
@@ -201,7 +206,13 @@ function deserializeMonster(
     aspect: (typeof data.drawnAspect === 'number') ? data.drawnAspect : 1,
     coverage: (typeof data.drawnCoverage === 'number') ? data.drawnCoverage : 0.5,
     spikeCount: (typeof data.drawnSpikeCount === 'number') ? data.drawnSpikeCount : 2,
+    imageDataUrl: (typeof data.drawnImageDataUrl === 'string') ? data.drawnImageDataUrl : undefined,
+    iconUrl: (typeof data.drawnIconUrl === 'string') ? data.drawnIconUrl : undefined,
   } : null;
+  // 2026/09/28 追加: ロード直後(=実際にモデルが必要になるより前)に絵のデコードを始めておく。
+  // これが無いと、ロード後いちばん最初にこの仲間のモデルが必要になった瞬間だけ、
+  // 一瞬ブロブ→絵にすり替わる形になってしまう。
+  if (isDrawnAlly && drawnVisual && typeof preloadDrawnAllyArt === 'function') preloadDrawnAllyArt(drawnVisual);
   const type = isTakeo
     ? { name: 'タケオ', evolvedName: 'タケオ', color: 0xffffff, element: 'light',
         skillProfile: {

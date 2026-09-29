@@ -600,6 +600,12 @@ window.getPortraitIconUrl = getPortraitIconUrl;
 function getFighterIconUrl(fighter: Fighter): string {
   if (fighter._iconUrl) return fighter._iconUrl;
 
+  // 2026/09/28 追加: お絵かきの仲間は、3Dモデルをオフスクリーン撮影するのではなく、
+  // 描いた絵そのものを正方形に収めた完成済みアイコン(DrawnAllyVisual.iconUrl)をそのまま使う。
+  // 無い(=見た目を切り抜けなかった/旧セーブ)場合だけ、このあと従来通り3D撮影にフォールバックする。
+  const drawnVisual = (fighter.isDrawnAlly && fighter.typeRef) ? (fighter.typeRef.drawnVisual as DrawnAllyVisual | undefined) : undefined;
+  if (drawnVisual?.iconUrl) { fighter._iconUrl = drawnVisual.iconUrl; return drawnVisual.iconUrl; }
+
   const model = fighter.isTrainer
     ? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'] })
     : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));

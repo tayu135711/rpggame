@@ -1905,14 +1905,17 @@ function setSpiritAtmosphere(): void {
   const scene = window.scene;
   const hemi = window.hemi;
   const sun = window.sun;
+  // 2026/09/28 修正: 「ステージがまぶしい」報告を受けて調整。空・霧・環境光強度が揃って
+  // ほぼ白に近い色/最大値になっており、幻想的というより単に画面が白飛びして見えていた。
+  // 色味(氷/水の精霊らしい水色)は保ったまま、白すぎない濃さに寄せてある。
   if (scene && scene.fog) {
-    scene.fog.color.setHex(0xdff4f8);
+    scene.fog.color.setHex(0xb8dde6);
     scene.fog.near = 7;
     scene.fog.far  = 24;
-    scene.background.setHex(0xcdeef5);
+    scene.background.setHex(0x9ecbdc);
   }
-  if (hemi) hemi.intensity = 1.0;
-  if (sun) sun.intensity  = 0.5;
+  if (hemi) hemi.intensity = 0.7;
+  if (sun) sun.intensity  = 0.45;
 }
 
 /**

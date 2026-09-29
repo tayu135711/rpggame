@@ -859,7 +859,11 @@
      なっていた。新しく確認ダイアログを追加するときは、まずこれ(openConfirmDialog)を
      使えないか検討すること。既存の確認ダイアログは動作実績を優先してそのまま残してあるが、
      手を入れる機会があれば少しずつこちらへ寄せていきたい。 -->
-<div id="generic-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px; max-width:320px;">
+<!-- 2026/09/28 修正(バグ): タイトル画面(#title-screen, z-index:100)より背面(旧z-index:60)に
+     隠れてしまい、タイトルの「はじめから」から出す確認(セーブ消去確認)が見えるのに押せない
+     状態になっていた。このダイアログはゲーム中の他の確認(はい/いいえ)と違い、タイトル画面が
+     まだ表示されている段階でも出るため、タイトルより確実に手前(z-index:150)にしてある。 -->
+<div id="generic-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:150; text-align:center; padding:20px 26px; min-width:260px; max-width:320px;">
   <div class="display" id="generic-confirm-message" style="font-size:15px; margin-bottom:16px; color:var(--plum); white-space:pre-line;"></div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-generic-confirm-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>

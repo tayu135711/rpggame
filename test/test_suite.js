@@ -1331,8 +1331,103 @@ test('js/*.ts が全て、実際の起動経路(src/main.tsのlegacyScripts)とs
     && at('js/character-draw.ts') < at('js/save.ts'), 'character-draw.ts の読み込み順が依存関係に合っていること');
 });
 // ---------------------------------------------------------
-// テスト結果集計
+// X. お絵かきの仲間「そのまま3D化」・画面のまぶしさ修正 テスト (2026/09/28 追加)
 // ---------------------------------------------------------
+console.log('\n--- X. Drawn-Ally-As-Image & Brightness Fix Tests ---');
+
+test('index.html: タイトル画面の確認ダイアログ(#generic-confirm-panel)がタイトル画面(#title-screen)より前面にある(2026/09/28 バグ修正の回帰防止。以前はz-index:60<title-screenのz-index:100で、はじめから確認が押せなかった)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  const confirmMatch = html.match(/id="generic-confirm-panel"[^>]*z-index:\s*(\d+)/);
+  const titleMatch = css.match(/#title-screen\s*\{[^}]*z-index:\s*(\d+)/);
+  assert.ok(confirmMatch, '#generic-confirm-panel の z-index をindex.htmlから取得できること');
+  assert.ok(titleMatch, '#title-screen の z-index をcss/style.cssから取得できること');
+  const confirmZ = parseInt(confirmMatch[1], 10);
+  const titleZ = parseInt(titleMatch[1], 10);
+  assert.ok(confirmZ > titleZ,
+    `#generic-confirm-panel(z-index:${confirmZ})は#title-screen(z-index:${titleZ})より前面である必要がある`);
+});
+
+test('character-draw.ts: finishCharacterDraw()が描いた範囲を切り抜き、DrawnAllyVisual.imageDataUrl/iconUrlに保存する(2026/09/28 追加)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
+  const fnStart = src.indexOf('function finishCharacterDraw');
+  assert.ok(fnStart >= 0, 'finishCharacterDraw が見つかること');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(body.includes('cropDrawnAllyCanvas(canvas, analysis)'), '描いた範囲(analysis)をキャンバスから切り抜いていること');
+  assert.ok(body.includes('prepareDrawnAllyArt(cropped)'), '切り抜いた絵から3D化素材(art)を作っていること');
+  assert.ok(body.includes('imageDataUrl: drawnImageDataUrl') && body.includes('iconUrl: drawnIconUrl'),
+    'DrawnAllyVisualの中にimageDataUrl/iconUrlを含めていること');
+});
+
+test('character-draw.ts: buildDrawnAllyModel()は準備済みの絵(art)があればそれを使い、無ければ従来のブロブにフォールバックする(2026/09/28 追加。「描いたものがそのまま仲間になる」機能の中心)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
+  const fnStart = src.indexOf('function buildDrawnAllyModel(visual: DrawnAllyVisual)');
+  assert.ok(fnStart >= 0, '新しいbuildDrawnAllyModel(絵の有無で分岐する側)が見つかること');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(body.includes('isSafeDrawnAllyDataUrl(url)'), '保存されたdataURLの形式チェックをしていること');
+  assert.ok(body.includes('getDrawnAllyArt(url)'), '準備済みの絵(art)を優先的に使っていること');
+  assert.ok(body.includes('buildDrawnAllyBlobModel(visual)'), '絵がまだ無い/準備できていない場合に従来のブロブへフォールバックしていること');
+  assert.ok(body.includes('requestDrawnAllyArt('), 'まだデコードが終わっていない絵は非同期で読み込み、後から見た目を差し替えていること');
+});
+
+test('character-draw.ts: cropDrawnAllyCanvas()に渡すユーザーのdataURL(保存データ)はPNG形式チェックを通ってから使われる(isSafeDrawnAllyDataUrl)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
+  assert.ok(src.includes("function isSafeDrawnAllyDataUrl"), 'isSafeDrawnAllyDataUrlが定義されていること');
+  assert.ok(/\^data:image\\\/png;base64,\[A-Za-z0-9\+\/=\]\+\\\$/.test(src) || src.includes('data:image\\/png;base64,[A-Za-z0-9+/=]+$'),
+    'PNGのdataURL形式だけを許可する正規表現になっていること(セーブデータ改ざん・巨大データ対策)');
+});
+
+test('save.ts: DrawnAllyVisual.imageDataUrl/iconUrlの保存(serializeMonster)・復元(deserializeMonster)が実装されている(2026/09/28 追加)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8');
+  assert.ok(src.includes('drawnImageDataUrl: visual.imageDataUrl'), 'serializeMonsterでimageDataUrlを保存していること');
+  assert.ok(src.includes('drawnIconUrl: visual.iconUrl'), 'serializeMonsterでiconUrlを保存していること');
+  assert.ok(src.includes("(typeof data.drawnImageDataUrl === 'string') ? data.drawnImageDataUrl : undefined"),
+    'deserializeMonsterでimageDataUrlを復元していること');
+  assert.ok(src.includes("(typeof data.drawnIconUrl === 'string') ? data.drawnIconUrl : undefined"),
+    'deserializeMonsterでiconUrlを復元していること');
+  assert.ok(src.includes('preloadDrawnAllyArt(drawnVisual)'),
+    'ロード直後に絵のデコードを開始していること(戦闘・アイコン表示の直前に一瞬ブロブ→絵へすり替わるのを防ぐ)');
+});
+
+test('party.ts: getFighterIconUrl()はお絵かきの仲間について、3D撮影ではなく描いた絵そのもの(DrawnAllyVisual.iconUrl)を使う(2026/09/28 追加)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'party.ts'), 'utf8');
+  const fnStart = src.indexOf('function getFighterIconUrl');
+  assert.ok(fnStart >= 0, 'getFighterIconUrl が見つかること');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(body.includes('fighter.isDrawnAlly'), 'isDrawnAllyを判定していること');
+  assert.ok(body.includes('drawnVisual?.iconUrl'), 'DrawnAllyVisual.iconUrlを参照していること');
+  assert.ok(body.indexOf('drawnVisual?.iconUrl') < body.indexOf('buildTrainerModel'),
+    '3D撮影(buildTrainerModel等)より先にiconUrlの分岐で return していること');
+});
+
+test('models-common.ts: enhanceCharacterModel()はuserData.skipCharacterPolishなメッシュに輪郭・影を付けない(2026/09/28 追加。お絵かきの仲間の二重輪郭・向きのズレた影の回帰防止)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-common.ts'), 'utf8');
+  const fnStart = src.indexOf('function enhanceCharacterModel');
+  assert.ok(fnStart >= 0, 'enhanceCharacterModel が見つかること');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  const hits = (body.match(/skipCharacterPolish/g) || []).length;
+  assert.ok(hits >= 2, `輪郭付与・影付与の両方のtraverseでskipCharacterPolishを見ている必要がある(検出数: ${hits})`);
+});
+
+test('island-scene.ts: 島シーンにscene.backgroundが明示的に設定されている(2026/09/28 修正。alpha:trueで背景未設定だったため、空にあたる部分がページの背景色に透けて見えていた)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-scene.ts'), 'utf8');
+  assert.ok(/islandScene\.background\s*=/.test(src), 'islandScene.background への代入があること');
+});
+
+test('maze-generate.ts: setSpiritAtmosphere(ステージ5)の空・霧・環境光がほぼ白(0xeaf6ff相当)ではなくなっている(2026/09/28 修正。「ステージがまぶしい」報告への対応)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
+  const fnStart = src.indexOf('function setSpiritAtmosphere');
+  assert.ok(fnStart >= 0, 'setSpiritAtmosphere が見つかること');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(!/0xcdeef5|0xdff4f8/.test(body), '白に近い旧背景色/霧色(0xcdeef5, 0xdff4f8)が残っていないこと');
+  const hemiMatch = body.match(/hemi\.intensity\s*=\s*([0-9.]+)/);
+  assert.ok(hemiMatch && parseFloat(hemiMatch[1]) < 1.0, 'hemi.intensityが以前の1.0より下がっていること');
+});
 console.log('\n=====================================');
 console.log(`Total: ${passedTests + failedTests}, Passed: ${passedTests}, Failed: ${failedTests}`);
 console.log('=====================================\n');

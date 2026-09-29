@@ -19,7 +19,8 @@ function setupStage5(): void {
   setupStageVillage(5, {
     seed: STAGE5_VILLAGE_SEED,
     atmosphereFn: setSpiritAtmosphere,
-    wallColor: 0xcfe8f0,
+    // 2026/09/28 修正: 「ステージがまぶしい」報告を受けて、ほぼ白に近かった壁色を少し濃くした
+    wallColor: 0xa3c9d8,
     bgm: bgmPaths.village,
     withHouse: false,
     enterDungeon: setupStage5Floor1,
@@ -81,7 +82,8 @@ function setupStage5Floor1(): void {
     setupMazeFloor();
     setSpiritAtmosphere();
 
-    wallMat.color.setHex(0xcfe8f0);
+    // 2026/09/28 修正: 「ステージがまぶしい」報告を受けて、ほぼ白に近かった壁色を少し濃くした
+    wallMat.color.setHex(0xa3c9d8);
     mazeFloorMat.color.setHex(0x687478);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
@@ -224,7 +226,8 @@ function setupStage5Floor2(): void {
     setupMazeFloor();
     setSpiritAtmosphere();
 
-    wallMat.color.setHex(0xa8d8e8);
+    // 2026/09/28 修正: 「ステージがまぶしい」報告を受けて、ほぼ白に近かった壁色を少し濃くした
+    wallMat.color.setHex(0x82b8cc);
     mazeFloorMat.color.setHex(0x546c74);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;

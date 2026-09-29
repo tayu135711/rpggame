@@ -33,6 +33,10 @@ interface DrawnAllyVisual {
   aspect: number;                   // 描いた範囲の横/縦比(0.55〜1.8。大きいほど横長)
   coverage: number;                 // 描き込みの多さ(0.15〜1)
   spikeCount: number;               // ストローク(線を引いた回数)に応じたトゲの数(0〜6)
+  // 2026/09/28 追加: 描いた絵そのものを3Dの仲間として表示するための素材。
+  // imageDataUrlが無い(=旧セーブ)場合は、従来通りこの上のパラメータからブロブを組み立てる。
+  imageDataUrl?: string; // 描いた範囲を切り抜いたPNG(透過)。3D化・アイコンの元データ
+  iconUrl?: string;      // 一覧・カットイン用に、その絵を正方形に収めた完成済みアイコンPNG
 }
 
 interface AllyDrawState {
@@ -246,13 +250,462 @@ function pickDominantElements(counts: Record<ElementKey, number>, total: number)
   };
 }
 
+/* ---------------------------------------------------------
+   描いた絵をそのまま3Dの仲間にする (2026/09/28 追加)
+   drawing-battle(ラクガキ王国)の「絵 → ぷっくり立体」方式を移植したもの。
+   それまでは描いた絵の「色の分布・縦横比」だけを読み取って、属性ごとの決まった
+   形(しずく/炎/葉っぱ…)を作っていたため、何を描いても同じような見た目になっていた。
+   今回からは描いた絵そのものを切り抜いてテクスチャにし、風船のようにふくらませた
+   板ポリゴンに貼る。流れ:
+     1. 描いた範囲で切り抜く(cropDrawnAllyCanvas)
+     2. 閉じた線の内側を紙色で埋める(drawnAllyFillHoles)…中が透けないように
+     3. 暗い縁取りをつける(drawnAllyMakeSticker)…暗い背景でも輪郭が読める
+     4. 輪郭からの距離でふくらみ(高さ)を決めた格子メッシュを作る(drawnAllyBuildPuffData)
+   絵(PNG dataURL)と正方形アイコン(PNG dataURL)はセーブデータに保存し、リロード後も
+   描いた絵のまま復元する。絵を持たない旧セーブの仲間は従来の見た目(ブロブ)のまま。
+--------------------------------------------------------- */
+
+/** 閉じた線の内側を埋める紙色。キャンバスの紙色(#fffaf0)そのままだと3Dで白飛びして
+ *  まぶしいため、少し落ち着いた色にしてある(強すぎ/弱すぎなら実機を見てここで調整)。 */
+const DRAWN_ALLY_PAPER_RGB: [number, number, number] = [232, 221, 196];
+const DRAWN_ALLY_INK_COLOR = '#2b2540';   // 縁取りの色(戦闘のキャラ輪郭 0x272447 に合わせた濃紺)
+const DRAWN_ALLY_OUTLINE_PX = 3;          // 縁取りの太さ(px、保存する絵の解像度での値)
+const DRAWN_ALLY_IMG_MAX = 192;           // 保存する絵の長辺(px)。セーブ容量を抑えるための上限
+const DRAWN_ALLY_ICON_SIZE = 128;         // 一覧用アイコンの一辺(px)。既存の3Dアイコン(128px)と同じ
+const DRAWN_ALLY_BODY_SIZE = 1.15;        // 3D空間での絵の長辺(他のモンスターの体高が概ね1前後)
+const DRAWN_ALLY_PUFF = 0.95;             // ふくらみの強さ
+
+interface DrawnAllySticker { cv: HTMLCanvasElement; pad: number; w: number; h: number; }
+
+interface DrawnAllyPuffData {
+  cw: number; ch: number;   // テクスチャ(縁取り余白込み)のサイズ(px)
+  nvG: number;              // 片面の頂点数(表と裏で同じ数)
+  px: Float32Array; py: Float32Array; hgt: Float32Array; // 格子頂点のテクスチャ座標(px)とふくらみ(px)
+  idx: Uint16Array;         // 表面の三角形 + 裏面の三角形
+}
+
+interface DrawnAllyArt {
+  tex: HTMLCanvasElement;   // 貼り付けるテクスチャ(穴埋め+縁取り済み)
+  w: number; h: number;     // 絵そのもののサイズ(縁取りの余白を除く、px)
+  pad: number;              // 縁取りの余白(px)
+  puff: DrawnAllyPuffData;
+}
+
+/** dataURL → 準備済みの絵。同じ絵から何度もモデルを作る(戦闘のたび・アイコン等)ための使い回し */
+const drawnAllyArtCache = new Map<string, DrawnAllyArt>();
+/** 読み込み中の絵 → 読み込み完了時に呼ぶコールバック */
+const drawnAllyArtWaiting = new Map<string, Array<(art: DrawnAllyArt) => void>>();
+
+/** セーブデータ(localStorage)から読んだ文字列を<img>に渡す前の安全確認。PNGのdataURLだけ通す */
+function isSafeDrawnAllyDataUrl(s: unknown): s is string {
+  return typeof s === 'string' && s.length < 400000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s);
+}
+
+/** 箱型のぼかし(膨張/収縮)。線のすきまをふさぐ/ふくらませた分を元に戻すのに使う */
+function drawnAllyBoxDilate(m: Uint8Array, w: number, h: number, R: number, outside: number): Uint8Array {
+  const tmp = new Uint8Array(w * h), out = new Uint8Array(w * h);
+  const pre = new Int32Array(Math.max(w, h) + 1);
+  for (let y = 0; y < h; y++) {
+    pre[0] = 0;
+    for (let x = 0; x < w; x++) pre[x + 1] = pre[x]! + m[y * w + x]!;
+    for (let x = 0; x < w; x++) {
+      const lo = x - R, hi = x + R;
+      if (outside && (lo < 0 || hi >= w)) { tmp[y * w + x] = 1; continue; }
+      const a = Math.max(lo, 0), b = Math.min(hi, w - 1);
+      tmp[y * w + x] = (pre[b + 1]! - pre[a]!) > 0 ? 1 : 0;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    pre[0] = 0;
+    for (let y = 0; y < h; y++) pre[y + 1] = pre[y]! + tmp[y * w + x]!;
+    for (let y = 0; y < h; y++) {
+      const lo = y - R, hi = y + R;
+      if (outside && (lo < 0 || hi >= h)) { out[y * w + x] = 1; continue; }
+      const a = Math.max(lo, 0), b = Math.min(hi, h - 1);
+      out[y * w + x] = (pre[b + 1]! - pre[a]!) > 0 ? 1 : 0;
+    }
+  }
+  return out;
+}
+
+/**
+ * 線画の「閉じた輪の内側」を紙色で埋める。線だけの絵だと、立体にした時に中が透けて
+ * 向こう側の背景が見えてしまうため。小さなすきま(3px)は線がつながっているものとして扱い、
+ * 外側から届かない領域だけを内側とみなす(=途中で切れている線の絵は埋まらず、線のまま残る)。
+ */
+function drawnAllyFillHoles(src: HTMLCanvasElement): HTMLCanvasElement {
+  const w = src.width, h = src.height;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return src;
+  g.drawImage(src, 0, 0);
+  let id: ImageData;
+  try { id = g.getImageData(0, 0, w, h); } catch { return c; }
+  const d = id.data, n = w * h, R = 3;
+  const m0 = new Uint8Array(n);
+  for (let i = 0; i < n; i++) m0[i] = (d[i * 4 + 3] ?? 0) >= 100 ? 1 : 0;
+  const m1 = drawnAllyBoxDilate(m0, w, h, R, 0);            // すきまをふさぐ
+  const reach = new Uint8Array(n), stk = new Int32Array(n);
+  let sp = 0;
+  const push = (i: number): void => { if (!reach[i] && !m1[i]) { reach[i] = 1; stk[sp++] = i; } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (sp > 0) {
+    const i = stk[--sp]!, x = i % w, y = (i / w) | 0;
+    if (x > 0) push(i - 1);
+    if (x < w - 1) push(i + 1);
+    if (y > 0) push(i - w);
+    if (y < h - 1) push(i + w);
+  }
+  const notInside = new Uint8Array(n);
+  for (let i = 0; i < n; i++) notInside[i] = reach[i] ? 1 : 0;   // 外からたどりつけた=外側
+  const shrunk = drawnAllyBoxDilate(notInside, w, h, R, 1);       // ふくらませた分を元に戻す
+  const [pr, pg, pb] = DRAWN_ALLY_PAPER_RGB;
+  for (let i = 0; i < n; i++) {
+    if (shrunk[i]) continue;
+    const a = d[i * 4 + 3] ?? 0;
+    if (a >= 255) continue;
+    const t = a / 255, j = i * 4;
+    d[j]     = (d[j] ?? 0)     * t + pr * (1 - t);
+    d[j + 1] = (d[j + 1] ?? 0) * t + pg * (1 - t);
+    d[j + 2] = (d[j + 2] ?? 0) * t + pb * (1 - t);
+    d[j + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+
+/** 絵のまわりに縁取り(ステッカー風)をつける。縁取りの分だけ四方に余白(pad)が増える */
+function drawnAllyMakeSticker(src: HTMLCanvasElement, radius: number, color: string): DrawnAllySticker {
+  const w = src.width, h = src.height, pad = radius + 2;
+  const out = document.createElement('canvas');
+  out.width = w + pad * 2; out.height = h + pad * 2;
+  const oc = out.getContext('2d');
+  const sil = document.createElement('canvas');
+  sil.width = w; sil.height = h;
+  const sc = sil.getContext('2d');
+  if (!oc || !sc) return { cv: src, pad: 0, w, h };
+  sc.drawImage(src, 0, 0);
+  sc.globalCompositeOperation = 'source-in';   // 絵の形だけを縁取りの色で塗りつぶしたシルエット
+  sc.fillStyle = color;
+  sc.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16; i++) {                // シルエットを16方向にずらして重ねる=縁取り
+    const a = (i / 16) * Math.PI * 2;
+    oc.drawImage(sil, pad + Math.cos(a) * radius, pad + Math.sin(a) * radius);
+  }
+  oc.drawImage(src, pad, pad);
+  return { cv: out, pad, w, h };
+}
+
+/** 輪郭(透明部分)までの距離(px)。内側ほど大きい=ふくらみの高さの元になる */
+function drawnAllyDistField(mask: Uint8Array, w: number, h: number): Float32Array {
+  const INF = 1e9, d = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) d[i] = mask[i] ? INF : 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!d[i]) continue;
+      let v = d[i]!;
+      if (x > 0) v = Math.min(v, d[i - 1]! + 3);
+      if (y > 0) {
+        v = Math.min(v, d[i - w]! + 3);
+        if (x > 0) v = Math.min(v, d[i - w - 1]! + 4);
+        if (x < w - 1) v = Math.min(v, d[i - w + 1]! + 4);
+      }
+      d[i] = v;
+    }
+  }
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      if (!d[i]) continue;
+      let v = d[i]!;
+      if (x < w - 1) v = Math.min(v, d[i + 1]! + 3);
+      if (y < h - 1) {
+        v = Math.min(v, d[i + w]! + 3);
+        if (x < w - 1) v = Math.min(v, d[i + w + 1]! + 4);
+        if (x > 0) v = Math.min(v, d[i + w - 1]! + 4);
+      }
+      d[i] = v;
+    }
+  }
+  for (let i = 0; i < w * h; i++) d[i] = d[i]! >= INF / 2 ? 0 : d[i]! / 3;
+  return d;
+}
+
+/** 距離場をなめらかにする(ふくらみのカクつきを抑える)。箱型ぼかし */
+function drawnAllyBlurField(f: Float32Array, w: number, h: number, r: number): void {
+  const tmp = new Float32Array(w * h), pre = new Float32Array(Math.max(w, h) + 1);
+  for (let y = 0; y < h; y++) {
+    pre[0] = 0;
+    for (let x = 0; x < w; x++) pre[x + 1] = pre[x]! + f[y * w + x]!;
+    for (let x = 0; x < w; x++) {
+      const a = Math.max(0, x - r), b = Math.min(w - 1, x + r);
+      tmp[y * w + x] = (pre[b + 1]! - pre[a]!) / (b - a + 1);
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    pre[0] = 0;
+    for (let y = 0; y < h; y++) pre[y + 1] = pre[y]! + tmp[y * w + x]!;
+    for (let y = 0; y < h; y++) {
+      const a = Math.max(0, y - r), b = Math.min(h - 1, y + r);
+      f[y * w + x] = (pre[b + 1]! - pre[a]!) / (b - a + 1);
+    }
+  }
+}
+
+/** ステッカー化した絵から、ふくらませた格子メッシュの元データ(頂点位置・高さ・三角形)を作る */
+function drawnAllyBuildPuffData(st: DrawnAllySticker): DrawnAllyPuffData {
+  const cv = st.cv, cw = cv.width, ch = cv.height, n = cw * ch;
+  const mask = new Uint8Array(n);
+  try {
+    const d = cv.getContext('2d')!.getImageData(0, 0, cw, ch).data;
+    for (let i = 0; i < n; i++) mask[i] = (d[i * 4 + 3] ?? 0) >= 110 ? 1 : 0;
+  } catch { mask.fill(1); }   // 画素を読めない環境でも、板状に表示だけはできるようにする
+  const dist = drawnAllyDistField(mask, cw, ch);
+  drawnAllyBlurField(dist, cw, ch, 2);
+  const R = Math.max(8, Math.min(34, Math.min(st.w, st.h) * 0.3)); // ふちのまるみ(px)
+  // 積分画像: 格子のマスに絵の画素が1つでもあるか(=メッシュを張るか)を素早く調べる
+  const iw = cw + 1, ii = new Int32Array(iw * (ch + 1));
+  for (let y = 0; y < ch; y++) {
+    let row = 0;
+    for (let x = 0; x < cw; x++) { row += mask[y * cw + x]!; ii[(y + 1) * iw + x + 1] = ii[y * iw + x + 1]! + row; }
+  }
+  const cell = Math.max(4, Math.ceil(Math.max(cw, ch) / 44));
+  const GX = Math.ceil(cw / cell), GY = Math.ceil(ch / cell), nvG = (GX + 1) * (GY + 1);
+  const px = new Float32Array(nvG), py = new Float32Array(nvG), hgt = new Float32Array(nvG);
+  for (let j = 0; j <= GY; j++) {
+    for (let i = 0; i <= GX; i++) {
+      const k = j * (GX + 1) + i, x = Math.min(cw, i * cell), y = Math.min(ch, j * cell);
+      px[k] = x; py[k] = y;
+      const dd = dist[Math.min(ch - 1, y) * cw + Math.min(cw - 1, x)]!, t = Math.min(1, dd / R);
+      hgt[k] = R * Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t)));   // 円弧状のふくらみ
+    }
+  }
+  const front: number[] = [];
+  for (let j = 0; j < GY; j++) {
+    for (let i = 0; i < GX; i++) {
+      const x0 = i * cell, x1 = Math.min(cw, x0 + cell), y0 = j * cell, y1 = Math.min(ch, y0 + cell);
+      const cnt = ii[y1 * iw + x1]! - ii[y0 * iw + x1]! - ii[y1 * iw + x0]! + ii[y0 * iw + x0]!;
+      if (!cnt) continue;
+      const a = j * (GX + 1) + i, b = a + 1, c = a + GX + 1, d = c + 1;
+      front.push(a, c, b, b, c, d);
+    }
+  }
+  const L = front.length, idx = new Uint16Array(L * 2);
+  for (let k = 0; k < L; k += 3) {
+    idx[k] = front[k]!; idx[k + 1] = front[k + 1]!; idx[k + 2] = front[k + 2]!;
+    // 裏面: 同じ格子を向きを反転して、頂点番号をnvGずらして張る
+    idx[L + k] = front[k]! + nvG; idx[L + k + 1] = front[k + 2]! + nvG; idx[L + k + 2] = front[k + 1]! + nvG;
+  }
+  return { cw, ch, nvG, px, py, hgt, idx };
+}
+
+/** 切り抜いた絵(透明背景のキャンバス)から、3D化に必要な素材一式を作る */
+function prepareDrawnAllyArt(cropped: HTMLCanvasElement): DrawnAllyArt {
+  const filled = drawnAllyFillHoles(cropped);
+  const st = drawnAllyMakeSticker(filled, DRAWN_ALLY_OUTLINE_PX, DRAWN_ALLY_INK_COLOR);
+  return { tex: st.cv, w: st.w, h: st.h, pad: st.pad, puff: drawnAllyBuildPuffData(st) };
+}
+
+/** 準備済みの絵があれば即座に返す(無ければnull)。モデル生成は同期処理なので、これで見分ける */
+function getDrawnAllyArt(dataUrl: string): DrawnAllyArt | null {
+  return drawnAllyArtCache.get(dataUrl) ?? null;
+}
+
+/**
+ * dataURLから絵を読み込んで準備する(画像のデコードは非同期)。準備できたらonReadyを呼ぶ。
+ * 同じ絵の読み込み中に再度呼ばれた場合は、二重に読み込まずコールバックだけ足す。
+ */
+function requestDrawnAllyArt(dataUrl: string, onReady?: (art: DrawnAllyArt) => void): void {
+  const cached = drawnAllyArtCache.get(dataUrl);
+  if (cached) { if (onReady) onReady(cached); return; }
+  const waiting = drawnAllyArtWaiting.get(dataUrl);
+  if (waiting) { if (onReady) waiting.push(onReady); return; }
+  drawnAllyArtWaiting.set(dataUrl, onReady ? [onReady] : []);
+  const img = new Image();
+  img.onload = () => {
+    const callbacks = drawnAllyArtWaiting.get(dataUrl) ?? [];
+    drawnAllyArtWaiting.delete(dataUrl);
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const g = c.getContext('2d');
+      if (!g || c.width < 1 || c.height < 1) return;
+      g.drawImage(img, 0, 0);
+      const art = prepareDrawnAllyArt(c);
+      drawnAllyArtCache.set(dataUrl, art);
+      callbacks.forEach((cb) => cb(art));
+    } catch (e) {
+      console.warn('[character-draw] 描いた絵の3D化に失敗(従来の見た目のまま表示します):', e);
+    }
+  };
+  img.onerror = () => { drawnAllyArtWaiting.delete(dataUrl); };
+  img.src = dataUrl;
+}
+
+/** ロード直後に呼ぶ。実際にモデルが必要になる(戦闘・島の追従)より前に絵を準備しておく */
+function preloadDrawnAllyArt(visual: { imageDataUrl?: string } | null | undefined): void {
+  const url = visual?.imageDataUrl;
+  if (isSafeDrawnAllyDataUrl(url)) requestDrawnAllyArt(url);
+}
+
+/** 描いた範囲だけを切り抜き、長辺をDRAWN_ALLY_IMG_MAX以下に縮めたキャンバスを返す */
+function cropDrawnAllyCanvas(
+  canvas: HTMLCanvasElement,
+  bounds: { minX: number; maxX: number; minY: number; maxY: number }
+): HTMLCanvasElement | null {
+  const margin = 8; // 解析は間引き(3px刻み)なので、線の端が欠けないよう余裕をもたせる
+  const sx = Math.max(0, bounds.minX - margin), sy = Math.max(0, bounds.minY - margin);
+  const ex = Math.min(canvas.width, bounds.maxX + margin), ey = Math.min(canvas.height, bounds.maxY + margin);
+  const bw = ex - sx, bh = ey - sy;
+  if (bw < 4 || bh < 4) return null;
+  const scale = Math.min(1, DRAWN_ALLY_IMG_MAX / Math.max(bw, bh));
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(bw * scale));
+  out.height = Math.max(1, Math.round(bh * scale));
+  const g = out.getContext('2d');
+  if (!g) return null;
+  g.drawImage(canvas, sx, sy, bw, bh, 0, 0, out.width, out.height);
+  return out;
+}
+
+/** 一覧・カットイン用の正方形アイコン(透明背景のPNG)。3Dモデルの撮影ではなく描いた絵そのものを使う */
+function buildDrawnAllyIconUrl(art: DrawnAllyArt): string {
+  const S = DRAWN_ALLY_ICON_SIZE, margin = 8;
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  if (!g) return '';
+  const k = Math.min((S - margin * 2) / art.tex.width, (S - margin * 2) / art.tex.height);
+  const dw = art.tex.width * k, dh = art.tex.height * k;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(art.tex, (S - dw) / 2, (S - dh) / 2, dw, dh);
+  return c.toDataURL('image/png');
+}
+
+/**
+ * ふくらませた絵のメッシュを作る。表面は手前へ、裏面は奥へふくらむ(裏は少し控えめ)。
+ * 足元(絵の下端)がy=0、横は中央がx=0。呼ばれるたびに新しいジオメトリ/マテリアル/
+ * テクスチャを作る(battle-scene.tsのdisposeModelがmap込みで破棄するため、使い回さない)。
+ * 常にカメラの方を向く(Y軸まわりだけ)ようにしてある。戦闘の味方は敵の方(=カメラと反対)を
+ * 向いて配置されるため、そのままだと自分の絵ではなく裏側が見えてしまう。
+ */
+function buildDrawnAllyPuffyMesh(art: DrawnAllyArt): any {
+  const pd = art.puff, nvG = pd.nvG, nv = nvG * 2;
+  const sc = DRAWN_ALLY_BODY_SIZE / Math.max(art.w, art.h);
+  const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
+  for (let k = 0; k < nvG; k++) {
+    const x = pd.px[k]!, y = pd.py[k]!, hh = pd.hgt[k]! * sc * DRAWN_ALLY_PUFF;
+    const X = (x - pd.cw / 2) * sc, Y = (pd.ch - y) * sc - art.pad * sc;
+    const u = x / pd.cw, v = 1 - y / pd.ch, f = k * 3, b = (nvG + k) * 3;
+    pos[f] = X; pos[f + 1] = Y; pos[f + 2] = hh;
+    pos[b] = X; pos[b + 1] = Y; pos[b + 2] = -hh * 0.85;
+    uv[k * 2] = u; uv[k * 2 + 1] = v;
+    uv[(nvG + k) * 2] = u; uv[(nvG + k) * 2 + 1] = v;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(pd.idx, 1));
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+
+  const map = new THREE.CanvasTexture(art.tex);
+  map.encoding = THREE.sRGBEncoding;  // 描いた色をそのまま出すため。指定しないと白っぽく(まぶしく)見える
+  map.minFilter = THREE.LinearFilter;
+  map.generateMipmaps = false;
+  const mat = new THREE.MeshStandardMaterial({
+    map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0,
+    // 暗いステージでも絵が沈みすぎないよう、絵自身の色をほんの少しだけ自己発光させる
+    emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.16,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;                 // 向きを毎フレーム変えるので、視錐台の判定に任せない
+  mesh.userData.skipCharacterPolish = true;   // enhanceCharacterModel()の自動輪郭/影を付けさせない(縁取りはテクスチャに焼き込み済み)
+  mesh.name = 'drawn-ally-puffy';
+
+  const q = new THREE.Quaternion(), pq = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
+  const wp = new THREE.Vector3(), ws = new THREE.Vector3(), cp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  mesh.onBeforeRender = (_renderer: any, _scene: any, camera: any) => {
+    const parent = mesh.parent;
+    if (!parent) return;
+    parent.matrixWorld.decompose(wp, pq, ws);
+    cp.setFromMatrixPosition(camera.matrixWorld);
+    yawQ.setFromAxisAngle(up, Math.atan2(cp.x - wp.x, cp.z - wp.z));
+    // 親(モデル全体)の向きを打ち消して、世界座標でカメラの方を向くようにする
+    q.copy(pq).invert().multiply(yawQ);
+    mesh.quaternion.copy(q);
+    mesh.updateMatrix();
+    mesh.matrixWorld.multiplyMatrices(parent.matrixWorld, mesh.matrix);
+  };
+  return mesh;
+}
+
+/** モデル(Group)に、ふくらませた絵と足元の丸影を取り付ける */
+function attachDrawnAllyArt(g: any, art: DrawnAllyArt): void {
+  g.add(buildDrawnAllyPuffyMesh(art));
+  // 足元の丸影。enhanceCharacterModel()は userData.shadow か contactShadow があれば
+  // 自前の接地影を足さないので、二重に影が乗ることはない。
+  if (!g.userData.shadow && !g.userData.contactShadow) {
+    // 影は「大きい方の辺=DRAWN_ALLY_BODY_SIZE」を半径の基準にし、下のscale.set()で
+    // 縦横比ぶんだけ潰して楕円にする(自己レビューで見つけた無意味な式を整理 2026/09/29)
+    const r = DRAWN_ALLY_BODY_SIZE * 0.5;
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(r, 24),
+      new THREE.MeshBasicMaterial({ color: 0x16101a, transparent: true, opacity: 0.2, depthWrite: false })
+    );
+    shadow.name = 'drawn-ally-shadow';
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    shadow.scale.set(art.w >= art.h ? 1 : art.w / art.h, art.w >= art.h ? art.h / art.w : 1, 1);
+    shadow.renderOrder = -2;
+    g.add(shadow);
+    g.userData.shadow = shadow;
+  }
+  g.userData.drawnArtAttached = true;
+}
+
+/** 使い捨てモデル(ブロブ)の中身を破棄する */
+function disposeDrawnAllyObject(o: any): void {
+  o.traverse((n: any) => {
+    if (n.geometry) n.geometry.dispose();
+    if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m: any) => m.dispose());
+  });
+}
+
+/**
+ * 描いた仲間の3Dモデルを作る。描いた絵が準備できていればそれをふくらませて使い、
+ * 絵を持たない旧セーブの仲間、またはロード直後でまだ絵のデコードが終わっていない間は
+ * 従来のブロブの見た目にする(後者は準備ができ次第、同じGroupの中身を絵に差し替える)。
+ * Math.random()は使わない(見た目が呼ぶたびに変わらないように)。
+ */
+function buildDrawnAllyModel(visual: DrawnAllyVisual): any {
+  const g = new THREE.Group();
+  const url = visual.imageDataUrl;
+  if (!isSafeDrawnAllyDataUrl(url)) {
+    g.add(buildDrawnAllyBlobModel(visual));
+    return g;
+  }
+  const art = getDrawnAllyArt(url);
+  if (art) { attachDrawnAllyArt(g, art); return g; }
+  const fallback = buildDrawnAllyBlobModel(visual);
+  g.add(fallback);
+  requestDrawnAllyArt(url, (ready) => {
+    if (fallback.parent === g) { g.remove(fallback); disposeDrawnAllyObject(fallback); }
+    attachDrawnAllyArt(g, ready);
+  });
+  return g;
+}
+
 /**
  * 選んだ色・描いた範囲・線を引いた回数から、「ぷっくり」した仮の3Dモデルを作る。
  * 体色(primaryColor)・アクセント色(secondaryColor)・縦横比(aspect)・大きさ(coverage)・
  * トゲの数(spikeCount)は全てDrawnAllyVisualから決定的に計算しており、Math.random()は
  * 使わない(セーブ/ロードや再描画のたびに見た目が変わらないようにするため)。
  */
-function buildDrawnAllyModel(visual: DrawnAllyVisual): any {
+function buildDrawnAllyBlobModel(visual: DrawnAllyVisual): any {
   const g = new THREE.Group();
   const sizeMult = 0.86 + 0.3 * visual.coverage;
   const aspect = visual.aspect;
@@ -595,6 +1048,25 @@ function finishCharacterDraw(): void {
     ? ((typeof ELEMENT_COLORS !== 'undefined') ? hexStrToNum(ELEMENT_COLORS[dom.secondary]) : 0x888888)
     : shadeColorHex(primaryColorHex, -0.22);
 
+  // 2026/09/28 追加: 描いた範囲を切り抜いて、そのまま3Dの見た目にする素材を作る。
+  // ここでキャンバス(生の描画データ)から直接作れるので、dataURL化→<img>再デコードという
+  // 非同期の往復を待たずに済む(誕生演出の初回表示から、描いた絵そのものが出せる)。
+  // 何らかの理由で切り抜けなかった場合(cropped===null)はimageDataUrl/iconUrlを付けず、
+  // 従来通りbuildDrawnAllyBlobModel()のブロブ表示にフォールバックする。
+  let drawnImageDataUrl: string | undefined;
+  let drawnIconUrl: string | undefined;
+  const cropped = cropDrawnAllyCanvas(canvas, analysis);
+  if (cropped) {
+    try {
+      const art = prepareDrawnAllyArt(cropped);
+      drawnImageDataUrl = cropped.toDataURL('image/png');
+      drawnIconUrl = buildDrawnAllyIconUrl(art);
+      drawnAllyArtCache.set(drawnImageDataUrl, art);
+    } catch (e) {
+      console.warn('[character-draw] 描いた絵の3D化に失敗(従来の見た目で作成します):', e);
+    }
+  }
+
   const visual: DrawnAllyVisual = {
     primaryElement: dom.primary,
     secondaryElement: dom.secondary,
@@ -603,6 +1075,8 @@ function finishCharacterDraw(): void {
     aspect,
     coverage,
     spikeCount,
+    imageDataUrl: drawnImageDataUrl,
+    iconUrl: drawnIconUrl,
   };
 
   const mpMax = (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30;

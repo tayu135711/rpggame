@@ -30,12 +30,18 @@ const islandCanvas   = document.getElementById('island-canvas')!;
 const islandScene    = new THREE.Scene();
 const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
 const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
-islandRenderer.outputEncoding = THREE.sRGBEncoding;
-islandRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-// 2026/09/28 修正: 「島がまぶしい」という報告を受けて全体的な露出を少し落とした(1.03→0.92)。
-// 光源の色・強さそのものの調整は下のislandHemi/islandSunと、島の入り江の空色(下記
-// islandScene.background)側で行っている。
-islandRenderer.toneMappingExposure = 0.92;
+// 2026/09/30 修正(根本原因): 「島が白っぽくて見づらい」問題の正体は光の強さではなく色の出力設定だった。
+// このゲームの色(0x6bc96b等)は「画面にそのまま出したい色」として書かれているが、
+//  ① 各マテリアルでACESトーンマッピングがかかる(彩度を落とす)
+//  ② さらにブルームの最終描画(UnrealBloomPass.basic = MeshBasicMaterial)でも
+//     ACESトーンマッピング+sRGB変換(ガンマ)が二重にかかる
+// ため、実測で 灰色(128)→195 / 緑(107,201,107)→(195,208,193) とパステル化していた。
+// トーンマッピングを外し、出力もリニアにして「書いた色がそのまま出る」ようにした
+// (実測: 同じ単色パネルが 128 / (107,201,107) / (199,186,149) とぴったり一致)。
+// 明るさは下のislandHemi/islandSunの強さで決める(トーンマッピングでは調整しない)。
+islandRenderer.outputEncoding = THREE.LinearEncoding;
+islandRenderer.toneMapping = THREE.NoToneMapping;
+islandRenderer.toneMappingExposure = 1.0;
 // 2026/09/11 追加: battle-scene.tsと同じ理由(モデル側は既にcastShadow=true済みなのに
 // レンダラー側でshadowMapが有効化されていなかった)で、村の広場にも影を追加。
 // 草地(islandGrass)の半径13.4がフェーズC時点の最大範囲なので、フラスタムはそれに合わせる。
@@ -60,6 +66,13 @@ const islandBloomPass = new THREE.UnrealBloomPass(
   0.9,   // threshold (0.82→0.9)
 );
 islandComposer.addPass(islandBloomPass);
+// 2026/09/30 追加: ブルームの最終描画用マテリアルのトーンマッピングも明示的に切っておく
+// (上の「根本原因」コメント②)。今はrenderer側がNoToneMappingなので実質同じ結果になるが、
+// 将来トーンマッピングを戻したときに、ブルーム側だけ二重にかかって白っぽくなる再発を防ぐ保険。
+if (islandBloomPass.basic) {
+  islandBloomPass.basic.toneMapped = false;
+  islandBloomPass.basic.needsUpdate = true;
+}
 window.islandComposer = islandComposer;
 
 // 2026/08/02 修正: オープニング演出(嵐→晴れ)で明暗を操作できるよう変数に格納
@@ -67,13 +80,17 @@ window.islandComposer = islandComposer;
 // 全体的に少し落とした(空の色0xeaf6ff→0xbfe0f5、太陽光0xfff3d0→0xffe9b8、
 // hemi強度0.8→0.62、太陽強度0.5→0.45)。island-stage.tsのオープニング演出
 // (嵐→晴れ)側のCLEAR_*定数も、同じ値に合わせて変更してある。
-const islandHemi = new THREE.HemisphereLight(0xbfe0f5, 0x2f6fae, 0.62);
+// 2026/09/30 修正: トーンマッピング廃止に合わせて強さを再設定。
+// 上向きの面の合計 ≒ 空色×0.75 + 太陽×0.5×cos ≒ 0.95〜1.0 で「書いた色」に近く、
+// 白飛びも黒つぶれもしない明るさ。地面側の光(groundColor)は、影側の面が
+// 真っ青に沈まないよう、彩度の高い青(0x2f6fae)から中立寄りの灰青に変えた。
+const islandHemi = new THREE.HemisphereLight(0xbfe0f5, 0x9aa3ad, 0.75);
 islandScene.add(islandHemi);
 // 空(3Dで描画されていない範囲)がキャンバスの透過を通して背景ページの色(#bfe3ff、
 // グラデーション無しの単色)にそのまま抜けてしまい、そこが「白っぽく眩しい」平面に
 // 見えていたため、hemi光の空色と揃えた色を明示的に設定する (2026/09/28 追加)
 islandScene.background = islandHemi.color.clone();
-const islandSun = new THREE.DirectionalLight(0xffe9b8, 0.45);
+const islandSun = new THREE.DirectionalLight(0xffe9b8, 0.5);
 islandSun.position.set(5, 8, 4);
 islandSun.castShadow = true;
 islandSun.shadow.mapSize.set(1024, 1024);

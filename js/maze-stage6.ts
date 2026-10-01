@@ -49,8 +49,8 @@ function setHarborAtmosphere(): void {
       scene.fog.far  = 28;
     }
   }
-  if (hemi) hemi.intensity = 0.7;
-  if (sun) sun.intensity  = 0.4;
+  if (hemi) hemi.intensity = 0.82;
+  if (sun) sun.intensity  = 0.43; // 旧: hemi 0.7 / sun 0.4
 }
 window.setHarborAtmosphere = setHarborAtmosphere;
 

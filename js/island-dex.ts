@@ -1002,7 +1002,10 @@ function initDex3DViewer() {
   _viewerRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   _viewerRenderer.setSize(width, height);
   _viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  _viewerRenderer.outputEncoding = THREE.sRGBEncoding;
+  // 2026/09/30 修正: 島・フィールド・戦闘をリニア出力(トーンマッピングなし)にそろえたため、ここもそろえる。
+  // ここだけsRGB出力のままだと、同じモデルが図鑑でだけ明るく白っぽく見えてしまう。
+  _viewerRenderer.outputEncoding = THREE.LinearEncoding;
+  _viewerRenderer.toneMapping = THREE.NoToneMapping;
   dexViewerContainerEl.appendChild(_viewerRenderer.domElement);
 
   // ステージライティング

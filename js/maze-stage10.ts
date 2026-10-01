@@ -16,8 +16,8 @@ function setAltarAtmosphere() {
   scene.fog.near = 8;
   scene.fog.far  = 30;
   scene.background.setHex(0x140d1f);
-  hemi.intensity = 0.5;
-  sun.intensity  = 0.28;
+  hemi.intensity = 0.64;
+  sun.intensity  = 0.33; // 旧: hemi 0.5 / sun 0.28
 }
 
 /** EXステージの色違い強敵戦にふさわしい、やや禍々しい雰囲気 */
@@ -26,8 +26,8 @@ function setExArenaAtmosphere() {
   scene.fog.near = 7;
   scene.fog.far  = 24;
   scene.background.setHex(0x160810);
-  hemi.intensity = 0.45;
-  sun.intensity  = 0.22;
+  hemi.intensity = 0.59;
+  sun.intensity  = 0.28; // 旧: hemi 0.45 / sun 0.22
 }
 
 /** EXステージの状態(未解放/解放済み/クリア済み)に応じた鳥居の色 */

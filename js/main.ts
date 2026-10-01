@@ -37,9 +37,14 @@ const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerH
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+// 2026/09/30 修正: 「白っぽくて見づらい」の根本対応(島は同日に修正済み。island-scene.ts参照)。
+// ACESトーンマッピング+sRGB出力+ブルーム最終描画での二重適用により、実測で灰色(128)の床が
+// どんな光でも152〜218にほぼ固定されていた(暗いステージも明るいステージも同じ白っぽさ)。
+// トーンマッピングをやめ、リニア出力にして「書いた色・決めた光の強さ」がそのまま出るようにした。
+// 各ステージの光の強さ(hemi/sun)は、それに合わせて再設定(旧値は各行のコメントに残してある)。
+renderer.outputEncoding = THREE.LinearEncoding;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMappingExposure = 1.0;
 container.appendChild(renderer.domElement);
 
 /* ---------------------------------------------------------
@@ -56,15 +61,17 @@ const bloomPass = new THREE.UnrealBloomPass(
   0.82   // threshold — 空の輝度(約0.77)より上、黄色いマーカー等(約0.88)より下に設定
 );
 composer.addPass(bloomPass);
+bloomPass.basic.toneMapped = false; // ブルーム最終描画でのトーンマッピング二重適用を止める(上記参照)
+bloomPass.basic.needsUpdate = true;
 
 /* ---------------------------------------------------------
    ライティング
 --------------------------------------------------------- */
-const hemi = new THREE.HemisphereLight(0xffffff, 0x556b2f, 0.9);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x556b2f, 0.67); // 旧: 0.9(2026/09/30 色出力の見直しに合わせて再設定)
 scene.add(hemi);
 window.hemi = hemi; // 2026/08/28 追加: maze-generate.ts等の雰囲気演出がwindow.hemi参照のため
 
-const sun = new THREE.DirectionalLight(0xfff6e0, 0.9);
+const sun = new THREE.DirectionalLight(0xfff6e0, 0.55); // 旧: 0.9
 sun.position.set(15, 25, 10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -82,8 +89,8 @@ function resetFieldAtmosphere() {
   scene.fog.near = 30;
   scene.fog.far  = 70;
   scene.background.setHex(0x8fd0e8);
-  hemi.intensity = 0.9;
-  sun.intensity  = 0.9;
+  hemi.intensity = 0.67;
+  sun.intensity  = 0.55; // 旧: hemi 0.9 / sun 0.9
 }
 
 /* ---------------------------------------------------------

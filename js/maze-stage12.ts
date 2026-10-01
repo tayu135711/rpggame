@@ -50,8 +50,8 @@ function setEerieForestAtmosphere() {
   scene.fog.near = 6;
   scene.fog.far  = 22;
   scene.background.setHex(0x101a12);
-  hemi.intensity = 0.4;
-  sun.intensity  = 0.22;
+  hemi.intensity = 0.54;
+  sun.intensity  = 0.28; // 旧: hemi 0.4 / sun 0.22
 }
 
 /** 簡易的な針葉樹シルエット(共通版buildPineTreePropに統一。2026/08/15 修正: models-scenery.jsの

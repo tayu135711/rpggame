@@ -37,7 +37,7 @@ function setBakeryAtmosphere(): void {
     }
   }
   if (hemi) hemi.intensity = 0.8;
-  if (sun) sun.intensity  = 0.5;
+  if (sun) sun.intensity  = 0.45; // 旧: hemi 0.8 / sun 0.5
 }
 window.setBakeryAtmosphere = setBakeryAtmosphere;
 

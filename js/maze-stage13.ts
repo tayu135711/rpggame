@@ -23,8 +23,8 @@ function setSweetPotatoMemoryAtmosphere() {
   scene.fog.near = 7;
   scene.fog.far = 26;
   scene.background.setHex(0x1e1020);
-  hemi.intensity = 0.55;
-  sun.intensity = 0.3;
+  hemi.intensity = 0.69;
+  sun.intensity = 0.35; // 旧: hemi 0.55 / sun 0.3
 }
 
 function stage13EnemyIndices(names: string[]) {

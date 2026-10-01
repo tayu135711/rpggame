@@ -5,6 +5,16 @@
 
 const assert = require('assert');
 const fs = require('fs');
+// 2026/09/30 追加: Windows側の作業コピーはファイルごとにCRLF/LFが混在しており、
+// 「\n前提の正規表現」を使うテストが改行コードの違いだけで偽の失敗をしていた。
+// ソース(.ts/.js/.html/.css)を文字列で読むときは常にLFへ正規化して、この種の失敗を根本から防ぐ。
+(() => {
+  const rawRead = fs.readFileSync;
+  fs.readFileSync = function (p, ...rest) {
+    const r = rawRead.call(fs, p, ...rest);
+    return (typeof r === 'string' && typeof p === 'string' && /\.(ts|js|html|css)$/.test(p)) ? r.replace(/\r\n/g, '\n') : r;
+  };
+})();
 const path = require('path');
 const { loadActualFunction } = require('./actual_logic_loader');
 
@@ -1266,8 +1276,10 @@ test('おえかき小屋の解放演出(2026/09/27 追加)が、解放時のpend
 });
 
 test('お絵かきの仲間: 使用済みフラグは加入(saveGame)より前に立つ / ボックス内の食用判定から除外(2026/09/28 バグ修正の回帰防止)', () => {
-  const drawSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
-  const stomachSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  // 2026/09/30 修正: Windows側の作業コピーはCRLF改行のため、\n前提の正規表現が外れて偽の失敗になっていた。
+  // 改行コードに依存しないよう、読み込み時にLFへ正規化する。
+  const drawSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const stomachSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8').replace(/\r\n/g, '\n');
   const hookAt = drawSrc.indexOf('if (onRecruit) onRecruit();');
   const recruitAt = drawSrc.indexOf('recruitDrawnAllyPermanently(fighter);');
   assert.ok(hookAt > 0 && recruitAt > 0 && hookAt < recruitAt,
@@ -1279,6 +1291,81 @@ test('お絵かきの仲間: 使用済みフラグは加入(saveGame)より前�
     'hasEdibleMonsterInBox が isDrawnAlly を除外していること(非常食が出ずに詰むのを防ぐ)');
   const performEat = stomachSrc.slice(stomachSrc.indexOf('function performEat('), stomachSrc.indexOf('function performEat(') + 900);
   assert.ok(performEat.includes('fighter.isDrawnAlly'), 'performEat の二重ガードにも isDrawnAlly があること');
+});
+
+test('main.ts / battle-scene.ts: フィールドと戦闘もトーンマッピングなし・リニア出力で、ブルーム最終描画のtoneMappedも切っている(2026/09/30 修正。「白っぽくて見づらい」の回帰防止)', () => {
+  for (const [file, rend, bloom] of [['main.ts', 'renderer', 'bloomPass'], ['battle-scene.ts', 'battleRenderer', 'battleBloomPass']]) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8');
+    assert.ok(new RegExp(rend + '\\.toneMapping = THREE\\.NoToneMapping;').test(src), file + ': ' + rend + 'はNoToneMappingであること');
+    assert.ok(new RegExp(rend + '\\.outputEncoding = THREE\\.LinearEncoding;').test(src), file + ': ' + rend + 'の出力はLinearEncodingであること');
+    assert.ok(new RegExp(bloom + '\\.basic\\.toneMapped = false;').test(src), file + ': ' + bloom + '.basic.toneMapped=falseであること');
+    assert.ok(!/ACESFilmicToneMapping/.test(src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), file + ': コード上でACESFilmicToneMappingを使っていないこと');
+  }
+});
+
+test('island-dex.ts: 図鑑3Dビューワーも島・フィールド・戦闘と同じリニア出力(トーンマッピングなし)にそろっている(2026/09/30)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  assert.ok(/_viewerRenderer\.outputEncoding = THREE\.LinearEncoding;/.test(src), '図鑑ビューワーはLinearEncodingであること(sRGBのままだとモデルだけ明るく白っぽく見える)');
+  assert.ok(/_viewerRenderer\.toneMapping = THREE\.NoToneMapping;/.test(src), '図鑑ビューワーはNoToneMappingであること');
+  assert.ok(!/_viewerRenderer\.outputEncoding = THREE\.sRGBEncoding/.test(src), 'sRGBEncodingに戻っていないこと');
+});
+
+test('ステージ・戦闘の光の強さ(hemi+sun)が頂面の白飛びラインを超えていない(リニア出力前提。2026/09/30)', () => {
+  const dir = path.join(__dirname, '..', 'js');
+  const files = fs.readdirSync(dir).filter(f => /^(main|maze-generate|maze-stage\d+|battle-scene)\.ts$/.test(f));
+  const LIMIT = 1.4; // 頂面 = hemi + sun。これを超えると明るい色が白飛びする
+  let checked = 0;
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    // フィールド: hemi.intensity = X; の直後の sun.intensity = Y;
+    for (const m of src.matchAll(/hemi\.intensity\s*=\s*([0-9.]+);[^\n]*\n\s*(?:if \(sun\) )?sun\.intensity\s*=\s*([0-9.]+);/g)) {
+      checked++;
+      assert.ok(parseFloat(m[1]) + parseFloat(m[2]) <= LIMIT, f + ': hemi ' + m[1] + ' + sun ' + m[2] + ' が ' + LIMIT + ' を超えている(白飛びする)');
+    }
+    // 戦闘テーマ表: hemiIntensity: X, sunColor: '..', sunIntensity: Y
+    for (const m of src.matchAll(/hemiIntensity: ([0-9.]+),\s+sunColor: '[^']*',\s+sunIntensity: ([0-9.]+)/g)) {
+      checked++;
+      assert.ok(parseFloat(m[1]) + parseFloat(m[2]) <= LIMIT, f + ': テーマの hemi ' + m[1] + ' + sun ' + m[2] + ' が ' + LIMIT + ' を超えている');
+    }
+  }
+  assert.ok(checked >= 25, '光の設定を十分な数チェックできていること(実際: ' + checked + ')');
+});
+
+test('vite.config.ts / sw.js: ビルド時にsw.jsのCACHE_VERSIONへゲーム内容のハッシュを自動付与する(手動の上げ忘れ防止。2026/09/30)', () => {
+  const vite = fs.readFileSync(path.join(__dirname, '..', 'vite.config.ts'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  assert.ok(/const CACHE_VERSION = '[^']+'/.test(sw), 'sw.jsに `const CACHE_VERSION = \'...\'` の行があること(自動付与の書き換え対象)');
+  assert.ok(vite.includes('injectCacheVersionHash') && vite.includes('contentHashOfGameFiles'), 'vite.config.tsがハッシュ付与を行っていること');
+  assert.ok(/outputPath === 'sw\.js'/.test(vite), 'sw.jsの出力時にだけ書き換えていること');
+});
+
+test('battle-scene.ts: 戦闘演出の時間倍率はbattleAnimTimeScaleで、window.battleTimeScale(倍速設定)と名前が分かれている(2026/09/30)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-scene.ts'), 'utf8');
+  assert.ok(/let battleAnimTimeScale: number = 1;/.test(src), 'battleAnimTimeScaleが宣言されていること');
+  assert.ok(!/(?<!window\.)\bbattleTimeScale\b\s*=[^=]/.test(src), 'window.を付けない battleTimeScale への代入が残っていないこと(別物と取り違えやすいため)');
+});
+
+test('island-scene.ts: 島の描画はトーンマッピングなし・リニア出力で、ブルーム最終描画のtoneMappedも切っている(2026/09/30 修正。「島が白っぽくて見づらい」の回帰防止)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-scene.ts'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(/islandRenderer\.toneMapping = THREE\.NoToneMapping;/.test(src),
+    'islandRendererはNoToneMappingであること(ACESだと彩度が落ちて全体がパステル調に白っぽくなる)');
+  assert.ok(/islandRenderer\.outputEncoding = THREE\.LinearEncoding;/.test(src),
+    'islandRendererの出力はLinearEncodingであること(ブルームのブリット側でsRGB変換が二重にかかるのを防ぐ)');
+  assert.ok(/islandBloomPass\.basic\.toneMapped = false;/.test(src),
+    'ブルーム最終描画(UnrealBloomPass.basic)のtoneMappedを切っていること');
+  assert.ok(!/islandRenderer\.toneMapping = THREE\.ACESFilmicToneMapping/.test(src),
+    'ACESFilmicToneMappingが島に戻っていないこと');
+  // 開幕演出(嵐→晴れ)の到達点が島の既定値とズレていないこと(ズレると演出後に明るさが飛ぶ)
+  const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const hemi = src.match(/new THREE\.HemisphereLight\(0x[0-9a-f]+, (0x[0-9a-f]+), ([0-9.]+)\)/i);
+  const sun = src.match(/new THREE\.DirectionalLight\(0x[0-9a-f]+, ([0-9.]+)\)/i);
+  assert.ok(hemi && sun, 'islandHemi/islandSunの初期値が読み取れること');
+  const clearHemiI = stage.match(/CLEAR_HEMI_I = ([0-9.]+)/);
+  const clearSunI = stage.match(/CLEAR_SUN_I\s*= ([0-9.]+)/);
+  const clearGnd = stage.match(/CLEAR_HEMI_GND = new THREE\.Color\((0x[0-9a-f]+)\)/i);
+  assert.strictEqual(clearHemiI && clearHemiI[1], hemi[2], '晴れ到達点のHemisphere強さが島の既定値と一致すること');
+  assert.strictEqual(clearSunI && clearSunI[1], sun[1], '晴れ到達点のSun強さが島の既定値と一致すること');
+  assert.strictEqual(clearGnd && clearGnd[1].toLowerCase(), hemi[1].toLowerCase(), '晴れ到達点のgroundColorが島の既定値と一致すること');
 });
 
 test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラグが復元され、予約名(タケオ/スイートポテト)でも本物に化けない(2026/09/28 追加)', () => {
@@ -1428,6 +1515,66 @@ test('maze-generate.ts: setSpiritAtmosphere(ステージ5)の空・霧・環境�
   const hemiMatch = body.match(/hemi\.intensity\s*=\s*([0-9.]+)/);
   assert.ok(hemiMatch && parseFloat(hemiMatch[1]) < 1.0, 'hemi.intensityが以前の1.0より下がっていること');
 });
+
+// ---------------------------------------------------------
+// Y. 装備の見た目 差別化・「目が飛び出る」バグ修正 テスト (2026/09/29 追加)
+// ---------------------------------------------------------
+console.log('\n--- Y. Equipment Anchor & Per-Item Variant Tests ---');
+
+test('models-common.ts: findEquipHeadAnchor()は横幅の細い出っ張り(目のツノ・アホ毛等)を無視してモデル本体の頭頂部を探し、attachEquipmentVisualsがそれを使う(2026/09/29 修正。カニ系モンスター等で帽子が目の高さに来てしまうバグの回帰防止)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-common.ts'), 'utf8');
+  assert.ok(src.includes('function findEquipHeadAnchor'), 'findEquipHeadAnchorが定義されていること');
+  const fnStart = src.indexOf('function findEquipHeadAnchor');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(/minSpan/.test(body), '横幅の細さでフィルタする閾値(minSpan)があること');
+
+  const attachStart = src.indexOf('function attachEquipmentVisuals');
+  const attachEnd = src.indexOf('\nfunction ', attachStart + 10);
+  const attachBody = src.slice(attachStart, attachEnd);
+  assert.ok(attachBody.includes('findEquipHeadAnchor(model)'), 'attachEquipmentVisualsがfindEquipHeadAnchor()の結果を使っていること');
+  assert.ok(!/const topY\s*=\s*box\.max\.y/.test(attachBody), '以前の(box.max.yをそのまま頭頂部とみなす)判定に戻っていないこと');
+});
+
+test('models-common.ts: create{Hat,Scarf,Boots}Meshはvariantキーを受け取り、applyEquipVariant()で色を差し替えている(2026/09/29 追加。同じ★でも接頭語違いで見た目が同じだった問題への対応)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-common.ts'), 'utf8');
+  ['createHatMesh', 'createScarfMesh', 'createBootsMesh'].forEach((name) => {
+    const re = new RegExp(`function ${name}\\(rarity: 1 \\| 2 \\| 3 \\| 4 \\| 5, variantKey: string = 'base'\\)`);
+    assert.ok(re.test(src), `${name}がvariantKey引数(既定'base')を受け取ること`);
+  });
+  const applyCount = (src.match(/applyEquipVariant\(g,\s*'(hat|scarf|boots)'/g) || []).length;
+  assert.strictEqual(applyCount, 3, `hat/scarf/bootsの3箇所でapplyEquipVariant()を呼んでいる必要がある(検出数:${applyCount})`);
+});
+
+test('models-common.ts: attachEquipmentVisualsは各装備のname(接頭語)からgetEquipVariantKey()で見た目バリエーションを決めている(2026/09/29 追加)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-common.ts'), 'utf8');
+  const fnStart = src.indexOf('function attachEquipmentVisuals');
+  const fnEnd = src.indexOf('\nfunction ', fnStart + 10);
+  const body = src.slice(fnStart, fnEnd);
+  assert.ok(body.includes('getEquipVariantKey(headItem.name)'), '頭装備でgetEquipVariantKeyを使っていること');
+  assert.ok(body.includes('getEquipVariantKey(scarfItem.name)'), '服装備でgetEquipVariantKeyを使っていること');
+  assert.ok(body.includes('getEquipVariantKey(bootsItem.name)'), '足装備でgetEquipVariantKeyを使っていること');
+});
+
+test('models-common.ts: EQUIP_PREFIX_VARIANTはisland-shop.tsのEQUIP_PREFIXES(ガチャの装備名接頭語)を全て網羅している(2026/09/29 追加。新しい接頭語を追加したのに見た目バリエーション対応を忘れる、という抜け漏れの回帰防止)', () => {
+  const shopSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-shop.ts'), 'utf8');
+  const commonSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-common.ts'), 'utf8');
+
+  const prefixesBlockMatch = shopSrc.match(/const EQUIP_PREFIXES[^=]*=\s*\{([\s\S]*?)\n\};/);
+  assert.ok(prefixesBlockMatch, 'island-shop.tsにEQUIP_PREFIXESの定義が見つかること');
+  const allPrefixes = new Set();
+  for (const m of prefixesBlockMatch[1].matchAll(/'([^']+)'/g)) allPrefixes.add(m[1]);
+  assert.ok(allPrefixes.size >= 15, `EQUIP_PREFIXESから接頭語を抽出できること(検出数:${allPrefixes.size})`);
+
+  const variantBlockMatch = commonSrc.match(/const EQUIP_PREFIX_VARIANT[^=]*=\s*\{([\s\S]*?)\n\};/);
+  assert.ok(variantBlockMatch, 'models-common.tsにEQUIP_PREFIX_VARIANTの定義が見つかること');
+  const mappedPrefixes = new Set();
+  for (const m of variantBlockMatch[1].matchAll(/'([^']+)':\s*'/g)) mappedPrefixes.add(m[1]);
+
+  const missing = [...allPrefixes].filter((p) => !mappedPrefixes.has(p));
+  assert.strictEqual(missing.length, 0, `EQUIP_PREFIX_VARIANTに無い接頭語がある: ${missing.join(', ')}`);
+});
+
 console.log('\n=====================================');
 console.log(`Total: ${passedTests + failedTests}, Passed: ${passedTests}, Failed: ${failedTests}`);
 console.log('=====================================\n');

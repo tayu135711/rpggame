@@ -30,8 +30,10 @@ function setVoidAtmosphere() {
   scene.fog.near = 3;
   scene.fog.far  = 16;
   scene.background.setHex(0x05030a);
-  hemi.intensity = 0.28;
-  sun.intensity  = 0.12;
+  // 2026/09/30 修正: 色出力の見直し(リニア化)に伴い再設定。機械的な換算(0.36/0.18)だと、暗い紫の背景と
+  // 同化してプレイヤーがほぼ見えなくなったため、この虚無ステージだけ手動で持ち上げてある。
+  hemi.intensity = 0.67;
+  sun.intensity  = 0.32; // 旧: hemi 0.28 / sun 0.12
 }
 
 /** ステージ11の残り時間バッジ表示を更新する */

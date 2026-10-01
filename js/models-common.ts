@@ -290,8 +290,95 @@ function addSparkles(g: any, count: number, color: number, radius: number, yBase
   }
 }
 
-/** 星1〜5の頭装備メッシュを生成 (劇的な見た目変化) */
-function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
+/**
+ * 2026/09/29 追加: 装備アイテムは同じ★(レア度)でも「ボロい/ふつうの/みならいの」のように
+ * 3種類の接頭語(EQUIP_PREFIXES、island-shop.ts)からランダムに名付けられるが、見た目は
+ * ★(レア度)だけで決まっており、同じ★なら接頭語が違っても全く同じ見た目だった。
+ * ここでは接頭語を「見た目のバリエーション」(variantKey)に対応づけ、create*Mesh()が
+ * 組んだ後のメッシュの色味だけを変える。形(どの★でどんなデザインか)は変えない
+ * (=既存の「★ごとの劇的な見た目変化」という方針はそのまま守る)。
+ */
+const EQUIP_PREFIX_VARIANT: Record<string, string> = {
+  // ★1
+  'ボロい': 'worn', 'ふつうの': 'base', 'みならいの': 'novice',
+  // ★2
+  'がんじょうな': 'base', 'てつの': 'iron', 'ブロンズ': 'bronze',
+  // ★3 (「ぎんの」「シルバー」は同じ意味なので、どちらも★3本来の銀色のまま)
+  'かがやく': 'shine', 'ぎんの': 'base', 'シルバー': 'base',
+  // ★4 (「きんの」「ゴールド」も同じ意味なので同じバリエーションにまとめる)
+  'まほうの': 'base', 'きんの': 'gold', 'ゴールド': 'gold',
+  // ★5
+  'でんせつの': 'base', 'しんぴの': 'mystic', 'プラチナ': 'platinum',
+};
+
+/** アイテム名(例:「ボロいヘッドギア」)の先頭から接頭語を取り出し、variantKeyに変換する */
+function getEquipVariantKey(itemName: string | undefined | null): string {
+  if (!itemName) return 'base';
+  for (const prefix of Object.keys(EQUIP_PREFIX_VARIANT)) {
+    if (itemName.startsWith(prefix)) return EQUIP_PREFIX_VARIANT[prefix]!;
+  }
+  return 'base';
+}
+
+/**
+ * slot(頭/服/足) × rarity(1〜5) × variantKey(worn/novice/iron/bronze/shine/gold/mystic/platinum)
+ * ごとの色の差し替え表。create*Mesh側でg.userData.equipVariantMats = { primary, secondary, tertiary? }
+ * として渡された材質だけを塗り替える。表に無い組み合わせ(=variantKeyが'base')は無加工。
+ */
+const EQUIP_VARIANT_PALETTE: Record<string, { primary?: number; secondary?: number; tertiary?: number; metalness?: number }> = {
+  // --- ★1: ボロい(使い古した感じ)/みならいの(染めていない素朴な生地) ---
+  'hat1:worn':     { primary: 0x8a7a68, secondary: 0xd8cfc0 },
+  'hat1:novice':   { primary: 0xc9a86a, secondary: 0xfff6e0 },
+  'scarf1:worn':   { primary: 0x8a7a68, secondary: 0x6b5c4a },
+  'scarf1:novice': { primary: 0xc9a86a, secondary: 0xa88a5a },
+  'boots1:worn':   { primary: 0x6b5c4a, secondary: 0xd8cfc0 },
+  'boots1:novice': { primary: 0xc9a86a, secondary: 0xfff6e0 },
+  // --- ★2: てつの(鉄=グレーの金属)/ブロンズ(青銅色) ---
+  'hat2:iron':     { primary: 0x6b7280, secondary: 0x9aa3ad, metalness: 0.55 },
+  'hat2:bronze':   { primary: 0x8a5a2e, secondary: 0xc98a4b, metalness: 0.5 },
+  'scarf2:iron':   { primary: 0x555b61, secondary: 0x9aa3ad, metalness: 0.5 },
+  'scarf2:bronze': { primary: 0x5a3a1e, secondary: 0xc98a4b, metalness: 0.45 },
+  'boots2:iron':   { primary: 0x6b7280, secondary: 0x9aa3ad, metalness: 0.55 },
+  'boots2:bronze': { primary: 0x8a5a2e, secondary: 0xc98a4b, metalness: 0.5 },
+  // --- ★3: かがやく(既定の銀を、より明るく輝かせる) ---
+  'hat3:shine':    { primary: 0xdfe6ea, secondary: 0xffd76a, metalness: 0.75 },
+  'scarf3:shine':  { primary: 0xdfe6ea, secondary: 0xffd76a, metalness: 0.75 },
+  'boots3:shine':  { primary: 0xdfe6ea, secondary: 0xffd76a, metalness: 0.75 },
+  // --- ★4: きんの/ゴールド(金色) ---
+  'hat4:gold':     { primary: 0xd4a017, secondary: 0xf0c04a, metalness: 0.6 },
+  'scarf4:gold':   { primary: 0xd4a017, secondary: 0xf0c04a, metalness: 0.55 },
+  'boots4:gold':   { primary: 0xd4a017, secondary: 0xf0c04a, metalness: 0.6 },
+  // --- ★5: しんぴの(紫の神秘)/プラチナ(白銀) ---
+  'hat5:mystic':     { primary: 0x8a3fc0, secondary: 0xc79dff, tertiary: 0xc79dff },
+  'hat5:platinum':   { primary: 0xd8dee2, secondary: 0xf0f4f6, tertiary: 0xeaf3f6, metalness: 0.7 },
+  'scarf5:mystic':   { primary: 0x6a3fa0, secondary: 0xc79dff },
+  'scarf5:platinum': { primary: 0xf0f4f6, secondary: 0xd8dee2, metalness: 0.5 },
+  'boots5:mystic':   { primary: 0x8a3fc0, secondary: 0xc79dff },
+  'boots5:platinum': { primary: 0xd8dee2, secondary: 0xf0f4f6, metalness: 0.7 },
+};
+
+/** create*Mesh()が返したグループに対し、接頭語バリエーションぶんの色差し替えを適用する */
+function applyEquipVariant(g: any, slot: 'hat' | 'scarf' | 'boots', rarity: number, variantKey: string): void {
+  if (!variantKey || variantKey === 'base') return;
+  const tagged = g && g.userData && g.userData.equipVariantMats;
+  if (!tagged) return;
+  const palette = EQUIP_VARIANT_PALETTE[`${slot}${rarity}:${variantKey}`];
+  if (!palette) return;
+  (['primary', 'secondary', 'tertiary'] as const).forEach((key) => {
+    const mat = tagged[key];
+    const hex = palette[key];
+    if (mat && mat.color && typeof hex === 'number') mat.color.setHex(hex);
+  });
+  if (typeof palette.metalness === 'number') {
+    (['primary', 'secondary'] as const).forEach((key) => {
+      const mat = tagged[key];
+      if (mat && 'metalness' in mat) mat.metalness = palette.metalness!;
+    });
+  }
+}
+
+/** 星1〜5の頭装備メッシュを生成 (劇的な見た目変化)。variantKeyは同じ★内の接頭語違いの色差し替え用 */
+function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
   const g = new THREE.Group();
   switch (rarity) {
     case 1: { // ★1: 冒険者のバンダナ＆バイザー
@@ -318,6 +405,9 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
         tail.rotation.x = 0.2;
         g.add(tail);
       });
+      // 2026/09/29 追加: 同じ★1でも「ボロい/ふつうの/みならいの」で見た目を変えるための
+      // 差し替え対象タグ付け(見た目の呼び名は変えず、色だけ変わる)
+      g.userData.equipVariantMats = { primary: bandMat, secondary: lineMat };
       break;
     }
     case 2: { // ★2: 狩人のフェザーハット (羽根飾り付きフェルト帽)
@@ -353,6 +443,7 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), broochMat);
       brooch.position.set(0.13, 0.05, 0.06);
       g.add(brooch);
+      g.userData.equipVariantMats = { primary: hatMat, secondary: broochMat }; // 2026/09/29 追加
       break;
     }
     case 3: { // ★3: 聖騎士のシルバーバイザーヘルム (兜＋トサカ飾り毛)
@@ -383,6 +474,7 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
         p.rotation.x = -0.2 + i * 0.08;
         g.add(p);
       }
+      g.userData.equipVariantMats = { primary: steelMat, secondary: goldTrim }; // 2026/09/29 追加
       break;
     }
     case 4: { // ★4: 大魔導士の星月ウィザードハット (星月チャーム＋魔法粒子)
@@ -417,6 +509,7 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       g.add(band);
 
       addSparkles(g, 4, 0xdfa0ff, 0.24, 0.15);
+      g.userData.equipVariantMats = { primary: hatMat, secondary: bandMat }; // 2026/09/29 追加
       break;
     }
     default: { // ★5: 聖王のルミナス・クラウン (宝冠＋天使の光輪＋輝く宝玉)
@@ -448,23 +541,25 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       g.add(bigGem);
 
       // 頭上に浮かぶ聖王の光輪 (Halo Ring)
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.25, 0.016, 8, 24),
-        new THREE.MeshBasicMaterial({ color: 0xfff07c, transparent: true, opacity: 0.85 })
-      );
+      const haloMat = new THREE.MeshBasicMaterial({ color: 0xfff07c, transparent: true, opacity: 0.85 });
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.016, 8, 24), haloMat);
       halo.rotation.x = Math.PI / 2;
       halo.position.set(0, 0.35, 0);
       g.add(halo);
 
       addSparkles(g, 6, 0xfff6a0, 0.26, 0.25);
+      // 2026/09/29 追加: 「しんぴの」→紫、「プラチナ」→白銀 に差し替えられるよう、
+      // 光輪の色もtertiaryとしてタグ付けしておく
+      g.userData.equipVariantMats = { primary: goldMat, secondary: goldGleam, tertiary: haloMat };
       break;
     }
   }
+  applyEquipVariant(g, 'hat', rarity, variantKey);
   return g;
 }
 
-/** 星1〜5の服・マントメッシュを生成 (劇的な見た目変化) */
-function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
+/** 星1〜5の服・マントメッシュを生成 (劇的な見た目変化)。variantKeyは同じ★内の接頭語違いの色差し替え用 */
+function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
   const g = new THREE.Group();
   switch (rarity) {
     case 1: { // ★1: 旅人のアドベンチャースカーフ
@@ -481,6 +576,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.018), matTail);
       tail2.position.set(-0.02, -0.10, 0.16); tail2.rotation.z = -0.15; tail2.rotation.x = -0.2;
       g.add(tail2);
+      g.userData.equipVariantMats = { primary: mat, secondary: matTail }; // 2026/09/29 追加
       break;
     }
     case 2: { // ★2: 冒険者のショートケープ (肩掛けマント＋紋章ブローチ)
@@ -503,6 +599,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), broochMat);
       brooch.position.set(0, -0.02, 0.18);
       g.add(brooch);
+      g.userData.equipVariantMats = { primary: capeMat, secondary: trimMat }; // 2026/09/29 追加
       break;
     }
     case 3: { // ★3: 聖騎士のショルダーアーマー＆ロングマント
@@ -534,6 +631,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
 
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.025, 8, 20), goldTrim);
       g.add(collar);
+      g.userData.equipVariantMats = { primary: steelMat, secondary: goldTrim }; // 2026/09/29 追加
       break;
     }
     case 4: { // ★4: 覇者のロイヤルファーマント (豪華毛皮襟＋真紅マント＋金鎖)
@@ -561,6 +659,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       g.add(chain);
 
       addSparkles(g, 4, 0xffd97d, 0.28, -0.15);
+      g.userData.equipVariantMats = { primary: redCapeMat, secondary: goldMat }; // 2026/09/29 追加
       break;
     }
     default: { // ★5: 光輝のセラフィム・ウィングマント (純白マント＋背中の光の翼)
@@ -605,14 +704,16 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       g.add(crossJewel);
 
       addSparkles(g, 6, 0xffffff, 0.32, 0.05);
+      g.userData.equipVariantMats = { primary: whiteCapeMat, secondary: goldMat }; // 2026/09/29 追加
       break;
     }
   }
+  applyEquipVariant(g, 'scarf', rarity, variantKey);
   return g;
 }
 
-/** 星1〜5の足装備メッシュを生成 (劇的な見た目変化) */
-function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
+/** 星1〜5の足装備メッシュを生成 (劇的な見た目変化)。variantKeyは同じ★内の接頭語違いの色差し替え用 */
+function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
   const g = new THREE.Group();
   const addPair = (build: (side: number) => void) => { [-1, 1].forEach(side => build(side)); };
 
@@ -633,6 +734,7 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
         lace.position.set(side * 0.15, 0.14, 0.08);
         g.add(lace);
       });
+      g.userData.equipVariantMats = { primary: mat, secondary: soleMat }; // 2026/09/29 追加
       break;
     }
     case 2: { // ★2: 冒険者のバックルショートブーツ
@@ -654,6 +756,7 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
         buckle.position.set(side * 0.15, 0.12, 0.18);
         g.add(buckle);
       });
+      g.userData.equipVariantMats = { primary: mat, secondary: buckleMat }; // 2026/09/29 追加
       break;
     }
     case 3: { // ★3: 聖騎士のアイアングリーブ (金属脛当て＋装甲)
@@ -675,6 +778,7 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
         toePlate.position.set(side * 0.15, 0.04, 0.14);
         g.add(toePlate);
       });
+      g.userData.equipVariantMats = { primary: steelMat, secondary: goldTrim }; // 2026/09/29 追加
       break;
     }
     case 4: { // ★4: 王宮のゴールドトリムロングブーツ (金糸刺繍＋豪華折り返し)
@@ -696,6 +800,7 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
         trim.position.set(side * 0.15, 0.24, 0.04);
         g.add(trim);
       });
+      g.userData.equipVariantMats = { primary: leatherMat, secondary: goldTrim }; // 2026/09/29 追加
       break;
     }
     default: { // ★5: 神速のヘルメス・ウイングブーツ (黄金装甲＋羽ばたく立体翼)
@@ -721,14 +826,48 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5) {
       });
 
       addSparkles(g, 4, 0xfff6a0, 0.28, 0.1);
+      g.userData.equipVariantMats = { primary: goldMat, secondary: rubyMat }; // 2026/09/29 追加
       break;
     }
   }
+  applyEquipVariant(g, 'boots', rarity, variantKey);
   return g;
 }
 
 /**
- * fighterの装備(頭・服)をmodelに反映する。モデルのバウンディングボックス上端を頭位置とみなす。
+ * モデルの中から「頭(帽子を乗せるべき場所)」の実際のてっぺんを推定する。
+ * 2026/09/29 追加: 以前は単純にモデル全体のバウンディングボックス上端(box.max.y)を
+ * 頭の高さとして使っていたが、これだと目のツノ・触角・アホ毛のような「細くて背の高い
+ * 飾り」がそのまま頭の高さだと誤認識されてしまう。カニ系モンスター(にょきっと伸びた
+ * 目)に帽子を装備すると、目の高さに帽子が来て目が飛び出て見えるバグの原因はこれだった。
+ * ここではモデルを構成する各パーツの横幅(X-Z方向の広がり)も見て、モデル全体の最大幅の
+ * 一定割合(細い飾りとみなす閾値)より細いパーツは無視し、ある程度まとまった横幅を持つ
+ * パーツの中でいちばん高いものを「頭(本体)」とみなす。見つからない場合だけ、従来通り
+ * モデル全体のバウンディングボックス上端にフォールバックする。
+ */
+function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
+  const box = new THREE.Box3().setFromObject(model);
+  const overallWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+  const minSpan = overallWidth * 0.16; // これより細い出っ張りは「飾り」とみなして頭候補から除外する
+  let best: { y: number; x: number; z: number } | null = null;
+  const tmpBox = new THREE.Box3();
+  model.traverse((obj: any) => {
+    if (!obj || !obj.isMesh || !obj.geometry) return;
+    tmpBox.setFromObject(obj);
+    if (!isFinite(tmpBox.max.y)) return;
+    const span = Math.max(tmpBox.max.x - tmpBox.min.x, tmpBox.max.z - tmpBox.min.z);
+    if (span < minSpan) return; // 細い飾り(目のツノ・アホ毛・触角など)はスキップ
+    if (!best || tmpBox.max.y > best.y) {
+      best = { y: tmpBox.max.y, x: (tmpBox.min.x + tmpBox.max.x) / 2, z: (tmpBox.min.z + tmpBox.max.z) / 2 };
+    }
+  });
+  return best || { y: box.max.y, x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2 };
+}
+
+/**
+ * fighterの装備(頭・服・足)をmodelに反映する。findEquipHeadAnchor()で求めた「本体の頭頂部」を
+ * 基準に配置する(2026/09/29修正: 以前はモデル全体のバウンディングボックス上端を使っており、
+ * 目のツノ等が本体より高いモンスターで装備の位置がずれるバグがあった)。
  * party.js / battle-scene.js から、モデル生成直後に呼ぶ想定。
  * @param {THREE.Object3D} model
  * @param {object} fighter - equips.頭 / equips.服 を参照する
@@ -741,10 +880,11 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   if (!headItem && !scarfItem && !bootsItem) return;
 
   const box = new THREE.Box3().setFromObject(model);
-  const topY    = box.max.y;
-  const centerX = (box.min.x + box.max.x) / 2;
-  const centerZ = (box.min.z + box.max.z) / 2;
-  const headHeight = box.max.y - box.min.y;
+  const anchor  = findEquipHeadAnchor(model);
+  const topY    = anchor.y;
+  const centerX = anchor.x;
+  const centerZ = anchor.z;
+  const headHeight = topY - box.min.y;
 
   // 帽子/マフラーはトレーナー(身長約1.85)基準で作ってあるため、
   // モンスターなど体格が違うモデルに着けても違和感が出ないようスケールを合わせる。
@@ -752,20 +892,21 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   const fitScale = THREE.MathUtils.clamp(headHeight / REF_HEIGHT, 0.45, 1.6);
 
   if (headItem) {
-    const hat = createHatMesh((headItem.rarity || 1) as 1 | 2 | 3 | 4 | 5);
+    // 2026/09/29 追加: 同じ★でも「ボロい/てつの/きんの」等の接頭語で色を変える
+    const hat = createHatMesh((headItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(headItem.name));
     // 装備したことが一目で分かるよう、頭装備は少し大きめにする。
     hat.scale.setScalar(fitScale * (1.12 + (headItem.rarity || 1) * 0.035));
     hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
     model.add(hat);
   }
   if (scarfItem) {
-    const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5);
+    const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(scarfItem.name));
     scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
     scarf.position.set(centerX, box.min.y + headHeight * 0.78, centerZ);
     model.add(scarf);
   }
   if (bootsItem) {
-    const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5);
+    const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
     boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
     boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
     model.add(boots);

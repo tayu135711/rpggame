@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { transform } from 'rolldown/experimental';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 const root = import.meta.dirname;
 
 /**
@@ -27,6 +28,40 @@ async function stripTypesIfTs(absolutePath: string, outputPath: string): Promise
   return result.code;
 }
 
+/**
+ * 2026/09/30 追加: ゲーム本体(js/・css/・index.html)の中身から短いハッシュを作る。
+ * sw.js の CACHE_VERSION は手で上げる運用だったため、上げ忘れると端末に古い版が残り続けていた
+ * (例: 修正済みの症状が、古いキャッシュのせいで直っていないように見える)。
+ * ビルド時にこのハッシュを CACHE_VERSION の末尾へ自動で付けることで、コードが1文字でも
+ * 変われば必ずキャッシュが入れ替わるようにする(手動の版番号はそのまま残る=画像/音声だけの更新用)。
+ */
+function contentHashOfGameFiles(): string {
+  const hash = crypto.createHash('sha1');
+  const walk = (abs: string, rel: string): void => {
+    if (fs.statSync(abs).isDirectory()) {
+      for (const entry of fs.readdirSync(abs).sort()) walk(path.join(abs, entry), `${rel}/${entry}`);
+      return;
+    }
+    hash.update(rel);
+    // 改行コードの違い(CRLF/LF)だけでハッシュが変わらないよう、テキストはLFに揃えてから読む
+    const buf = fs.readFileSync(abs);
+    hash.update(/\.(ts|js|css|html)$/.test(abs) ? buf.toString('utf8').replace(/\r\n/g, '\n') : buf);
+  };
+  walk(path.join(root, 'js'), 'js');
+  walk(path.join(root, 'css'), 'css');
+  hash.update(fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n'));
+  return hash.digest('hex').slice(0, 8);
+}
+
+/** sw.js の `const CACHE_VERSION = 'v65';` を `'v65-<hash>'` に書き換える。見つからなければビルドを止める(黙って無効化しない)。 */
+function injectCacheVersionHash(swSource: string, hash: string): string {
+  const pattern = /(const CACHE_VERSION = ')([^']+)(')/;
+  if (!pattern.test(swSource)) {
+    throw new Error("[copy-legacy-assets] sw.js に `const CACHE_VERSION = '...'` の行が見つかりません(キャッシュ版の自動更新ができません)");
+  }
+  return swSource.replace(pattern, `$1$2-${hash}$3`);
+}
+
 function copyLegacyAssets(): Plugin {
   const directories = ['js', 'images', 'audio', 'icons'];
   // 2026/08/28 修正: manifest.jsonはpublic/へ移動し、Viteのpublicdirによる
@@ -41,6 +76,7 @@ function copyLegacyAssets(): Plugin {
     name: 'copy-legacy-assets',
     apply: 'build',
     async generateBundle() {
+      const gameHash = contentHashOfGameFiles();
       const emit = async (absolutePath: string, relativePath: string): Promise<void> => {
         const stat = fs.statSync(absolutePath);
         if (stat.isDirectory()) {
@@ -51,7 +87,10 @@ function copyLegacyAssets(): Plugin {
         }
         const normalizedPath = relativePath.replaceAll(path.sep, '/');
         const outputPath = normalizedPath.replace(/\.ts$/, '.js');
-        const source = await stripTypesIfTs(absolutePath, outputPath);
+        let source = await stripTypesIfTs(absolutePath, outputPath);
+        if (outputPath === 'sw.js') {
+          source = injectCacheVersionHash(Buffer.isBuffer(source) ? source.toString('utf8') : source, gameHash);
+        }
         this.emitFile({
           type: 'asset',
           fileName: outputPath,

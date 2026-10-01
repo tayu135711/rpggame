@@ -957,8 +957,8 @@ function setupBossArena(): void {
       scene.background.setHex(0x0e2024);
     }
     // 2026/09/08 修正: 全ボスの間の中で最も暗かったため引き上げ(hemi 0.3→0.45, sun 0.12→0.22)
-    if (hemi) hemi.intensity = 0.45;
-    if (sun) sun.intensity  = 0.22;
+    if (hemi) hemi.intensity = 0.59;
+    if (sun) sun.intensity  = 0.28; // 旧: hemi 0.45 / sun 0.22
     wallMat.color.setHex(0x1a2e2a);
     mazeFloorMat.color.setHex(0x143038);
   } else if (currentStageNo === 7) {
@@ -969,8 +969,8 @@ function setupBossArena(): void {
       scene.fog.far  = 20;
       scene.background.setHex(0x240a04);
     }
-    if (hemi) hemi.intensity = 0.55;
-    if (sun) sun.intensity  = 0.5;
+    if (hemi) hemi.intensity = 0.69;
+    if (sun) sun.intensity  = 0.52; // 旧: hemi 0.55 / sun 0.5
     wallMat.color.setHex(0x2a1008);
     mazeFloorMat.color.setHex(0x1c0a06);
   } else if (currentStageNo === 8) {
@@ -982,7 +982,7 @@ function setupBossArena(): void {
       scene.background.setHex(0x3a2410);
     }
     if (hemi) hemi.intensity = 0.75;
-    if (sun) sun.intensity  = 0.55;
+    if (sun) sun.intensity  = 0.49; // 旧: hemi 0.75 / sun 0.55
     wallMat.color.setHex(0x5a3e20);
     mazeFloorMat.color.setHex(0x3a2814);
   } else if (currentStageNo === 9) {
@@ -994,8 +994,8 @@ function setupBossArena(): void {
       scene.background.setHex(0x140e18);
     }
     // 2026/09/08 修正: 他のボスの間と揃える形で少し引き上げ(hemi 0.45→0.55, sun 0.25→0.3)
-    if (hemi) hemi.intensity = 0.55;
-    if (sun) sun.intensity  = 0.3;
+    if (hemi) hemi.intensity = 0.69;
+    if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
     wallMat.color.setHex(0x4a4854);
     mazeFloorMat.color.setHex(0x3a1420);
   } else {
@@ -1675,8 +1675,8 @@ function setDungeonAtmosphere(): void {
   }
   // 2026/09/08 修正: 「マップが暗すぎて見れない」との指摘を受け、雰囲気は保ちつつ
   // 視認性を確保する方向に引き上げ(hemi 0.35→0.55, sun 0.15→0.3)
-  if (hemi) hemi.intensity = 0.55;
-  if (sun) sun.intensity  = 0.3;
+  if (hemi) hemi.intensity = 0.69;
+  if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
 }
 
 /* ---------------------------------------------------------
@@ -1855,8 +1855,8 @@ function setForestAtmosphere(): void {
     scene.fog.far  = 24;
     scene.background.setHex(0x1c3016);
   }
-  if (hemi) hemi.intensity = 0.55;
-  if (sun) sun.intensity  = 0.3;
+  if (hemi) hemi.intensity = 0.69;
+  if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
 }
 
 /** 南国の明るい雰囲気に切り替える (2026/07/28 追加: ステージ3「フルーツパーラーのしま」用) */
@@ -1870,8 +1870,8 @@ function setBeachAtmosphere(): void {
     scene.fog.far  = 30;
     scene.background.setHex(0x6cc7d8);
   }
-  if (hemi) hemi.intensity = 0.85;
-  if (sun) sun.intensity  = 0.55;
+  if (hemi) hemi.intensity = 0.78;
+  if (sun) sun.intensity  = 0.46; // 旧: hemi 0.85 / sun 0.55
 }
 
 /** 荒波の海の雰囲気に切り替える (2026/07/28 追加: ステージ4「カニ軍団のしま」用) */
@@ -1885,8 +1885,8 @@ function setSeaAtmosphere(): void {
     scene.fog.far  = 27;
     scene.background.setHex(0x143848);
   }
-  if (hemi) hemi.intensity = 0.6;
-  if (sun) sun.intensity  = 0.35;
+  if (hemi) hemi.intensity = 0.74;
+  if (sun) sun.intensity  = 0.4; // 旧: hemi 0.6 / sun 0.35
 }
 
 /** ステージ4用: 地面をゆらゆら揺れる海面風に見せるための小さな変形を与える */
@@ -1914,8 +1914,8 @@ function setSpiritAtmosphere(): void {
     scene.fog.far  = 24;
     scene.background.setHex(0x9ecbdc);
   }
-  if (hemi) hemi.intensity = 0.7;
-  if (sun) sun.intensity  = 0.45;
+  if (hemi) hemi.intensity = 0.78;
+  if (sun) sun.intensity  = 0.46; // 旧: hemi 0.7 / sun 0.45
 }
 
 /**
@@ -2014,8 +2014,8 @@ function setShrineAtmosphere(): void {
   }
   if (typeof wallMat !== 'undefined')      wallMat.color.setHex(0x2b2b3d);
   if (typeof mazeFloorMat !== 'undefined') mazeFloorMat.color.setHex(0x1e1e2a);
-  if (hemi) hemi.intensity = 0.5;
-  if (sun) sun.intensity = 0.32;
+  if (hemi) hemi.intensity = 0.64;
+  if (sun) sun.intensity = 0.37; // 旧: hemi 0.5 / sun 0.32
 }
 
 let shrineGates: any[] = [];

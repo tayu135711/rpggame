@@ -33,8 +33,8 @@ function setGrillAtmosphere(): void {
       scene.fog.far  = 24;
     }
   }
-  if (hemi) hemi.intensity = 0.5;
-  if (sun) sun.intensity  = 0.3;
+  if (hemi) hemi.intensity = 0.64;
+  if (sun) sun.intensity  = 0.35; // 旧: hemi 0.5 / sun 0.3
 }
 window.setGrillAtmosphere = setGrillAtmosphere;
 

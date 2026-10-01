@@ -24,7 +24,11 @@
    updateBattleClock() を呼ぶ設計にしており、フィールド探索側の分岐には
    一切登場しないため、副作用はバトル演出の中だけに閉じている。
 --------------------------------------------------------- */
-let battleTimeScale: number = 1;
+// 2026/09/30 改名: 以前は倍速ボタン用の window.battleTimeScale と同じ名前(battleTimeScale)だったため、
+// 「どちらの値を読んでいるのか」が紛らわしかった。
+//   window.battleTimeScale … 倍速ボタンで切り替わる「ユーザー設定の倍率」(battle-ui.ts)
+//   battleAnimTimeScale    … 戦闘演出の仮想時計が実際に使う倍率(スローモーション中は上書きされる)
+let battleAnimTimeScale: number = 1;
 let battleVirtualTime: number = performance.now();
 let battleClockLastReal: number = performance.now();
 let battleSlowMoUntilReal: number = 0; // 実時間でこのタイムスタンプまでスロー状態を維持する
@@ -37,14 +41,14 @@ function updateBattleClock(): void {
   if (realDt < 0) realDt = 0;
   if (realDt > 250) realDt = 250; // タブが非アクティブだった場合等の巨大ジャンプを防ぐ
   if (battleSlowMoUntilReal && nowReal >= battleSlowMoUntilReal) {
-    battleTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
+    battleAnimTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
     battleSlowMoUntilReal = 0;
   }
   // 2026/09/24 修正: スローモーション中以外は、倍速設定(window.battleTimeScale)に追従する
   if (!battleSlowMoUntilReal) {
-    battleTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
+    battleAnimTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
   }
-  battleVirtualTime += realDt * battleTimeScale;
+  battleVirtualTime += realDt * battleAnimTimeScale;
 }
 
 /** バトル演出用の「現在時刻」。atkAnim/defeatAnim等のstart記録・経過時間の計算はすべてこれを使う。 */
@@ -58,13 +62,13 @@ function battleNow(): number {
  * ボス撃破演出などの一発演出専用。
  */
 function setBattleSlowMotion(scale: number, realDurationMs: number): void {
-  battleTimeScale = scale;
+  battleAnimTimeScale = scale;
   battleSlowMoUntilReal = performance.now() + realDurationMs;
 }
 
 /** 即座に通常速度へ戻す(演出の中断・バトル終了時の保険用)。 */
 function resetBattleTimeScale(): void {
-  battleTimeScale = 1;
+  battleAnimTimeScale = 1;
   battleSlowMoUntilReal = 0;
 }
 
@@ -85,9 +89,11 @@ battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
 const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas || undefined, antialias: true, alpha: true });
 // Three.js r128互換の色管理。キャラの肌・食べ物系の彩度を自然に保つ。
-battleRenderer.outputEncoding = THREE.sRGBEncoding;
-battleRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-battleRenderer.toneMappingExposure = 1.08;
+// 2026/09/30 修正: 島・フィールドと同じく、トーンマッピング+sRGB出力の二重適用による白っぽさを解消
+// (詳細は island-scene.ts / main.ts のコメント参照)。光の強さはステージテーマ表側で再設定済み。
+battleRenderer.outputEncoding = THREE.LinearEncoding;
+battleRenderer.toneMapping = THREE.NoToneMapping;
+battleRenderer.toneMappingExposure = 1.0;
 // 2026/09/11 追加: モデル側(models-*.ts全般)は既にほぼ全メッシュにcastShadow=trueが
 // 付いているのに、battleRenderer側でshadowMapが一度も有効化されていなかったため、
 // 戦闘シーンだけ影が一切落ちず「のっぺり」して見えていた(フィールド探索のmain.tsの
@@ -107,6 +113,8 @@ const battleBloomPass = new THREE.UnrealBloomPass(
   0.88,  // threshold (高輝度ピクセルのみに限定)
 );
 battleComposer.addPass(battleBloomPass);
+battleBloomPass.basic.toneMapped = false; // ブルーム最終描画でのトーンマッピング二重適用を止める
+battleBloomPass.basic.needsUpdate = true;
 window.battleComposer = battleComposer;
 
 // クリックで敵をロックオンできるようにする（3D上から直感的にターゲット選択）
@@ -181,9 +189,9 @@ if (battleCanvas) {
 
 // ライティング
 // 2026/09/10 修正: ステージ別に空色・地色を変更できるよう変数として保持する(背景演出強化)。
-const battleHemiLight = new THREE.HemisphereLight(0xffffff, 0xffd9ec, 0.75);
+const battleHemiLight = new THREE.HemisphereLight(0xffffff, 0xffd9ec, 0.71); // 旧: 0.75
 battleScene.add(battleHemiLight);
-const battleSun = new THREE.DirectionalLight(0xffffff, 0.65);
+const battleSun = new THREE.DirectionalLight(0xffffff, 0.52); // 旧: 0.65
 battleSun.position.set(3, 5, 4);
 battleSun.castShadow = true;
 battleSun.shadow.mapSize.set(1024, 1024);
@@ -332,21 +340,21 @@ interface StageSkyTheme {
 
 /** ステージ別の空・地面・ライティング配色表。表に無いステージはSTAGE_SKY_THEME_DEFAULTを使う。 */
 const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
-  1:  { skyTop: '#ffd9ec', skyHorizon: '#ff5f9e', groundInner: '#fff3f8', groundOuter: '#e6a8c4', hemiSky: '#ffe6f2', hemiGround: '#ff9fc6', hemiIntensity: 1.05, sunColor: '#ffffff', sunIntensity: 0.8 }, // ケーキ: 淡ピンク→濃ピンク、ピンク白大理石風の地面
-  2:  { skyTop: '#d8a878', skyHorizon: '#5a3a20', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8c8a0', hemiGround: '#6a4326', hemiIntensity: 0.9,  sunColor: '#ffdca0', sunIntensity: 0.8 }, // わがし: 暖茶色→深茶、木目風の暖色地面
-  3:  { skyTop: '#ffe066', skyHorizon: '#e8792a', groundInner: '#9fc45a', groundOuter: '#5a7a2a', hemiSky: '#fff2b8', hemiGround: '#7a9a3a', hemiIntensity: 1.0,  sunColor: '#fff0c0', sunIntensity: 0.85 }, // フルーツ: 橙黄→濃橙、草地風の地面
-  4:  { skyTop: '#ff8f5a', skyHorizon: '#b8241a', groundInner: '#e8c88a', groundOuter: '#b8905a', hemiSky: '#ffd8b0', hemiGround: '#b8503a', hemiIntensity: 1.0,  sunColor: '#ffcf9e', sunIntensity: 0.85 }, // カニ: 赤橙→深赤、砂地風の地面
-  5:  { skyTop: '#c9a0f0', skyHorizon: '#4a1a78', groundInner: '#8a6ad0', groundOuter: '#3a1a60', hemiSky: '#e0cdfa', hemiGround: '#4a2a78', hemiIntensity: 0.85, sunColor: '#d8c0ff', sunIntensity: 0.6 }, // 海の精霊: 紫→深紫、霊的な光る地面
-  6:  { skyTop: '#a8e0ec', skyHorizon: '#1a5a8a', groundInner: '#cfe8d8', groundOuter: '#2a6a8a', hemiSky: '#d8f0f6', hemiGround: '#1a4a70', hemiIntensity: 1.0,  sunColor: '#e8fbff', sunIntensity: 0.8 }, // 魚介: 水色→深青、海砂風の地面
-  7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#4a1408', hemiIntensity: 1.05, sunColor: '#ff9a5a', sunIntensity: 1.0 }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
-  8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 1.0,  sunColor: '#fff2c8', sunIntensity: 0.85 }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
-  11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#160a20', groundOuter: '#05030a', hemiSky: '#2a1848', hemiGround: '#05030a', hemiIntensity: 0.35, sunColor: '#6a4a9a', sunIntensity: 0.25, groundOpacity: 0.15 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
-  12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#243a2a', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#0a1410', hemiIntensity: 0.55, sunColor: '#7ab08a', sunIntensity: 0.4 }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
-  13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.9,  sunColor: '#ffcf9e', sunIntensity: 0.7 }, // スイートポテト: 夕焼け橙→紫、記憶の砂地
+  1:  { skyTop: '#ffd9ec', skyHorizon: '#ff5f9e', groundInner: '#fff3f8', groundOuter: '#e6a8c4', hemiSky: '#ffe6f2', hemiGround: '#ff9fc6', hemiIntensity: 0.75, sunColor: '#ffffff', sunIntensity: 0.49/*旧 1.05/0.8*/ }, // ケーキ: 淡ピンク→濃ピンク、ピンク白大理石風の地面
+  2:  { skyTop: '#d8a878', skyHorizon: '#5a3a20', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8c8a0', hemiGround: '#6a4326', hemiIntensity: 0.71,  sunColor: '#ffdca0', sunIntensity: 0.52/*旧 0.9/0.8*/ }, // わがし: 暖茶色→深茶、木目風の暖色地面
+  3:  { skyTop: '#ffe066', skyHorizon: '#e8792a', groundInner: '#9fc45a', groundOuter: '#5a7a2a', hemiSky: '#fff2b8', hemiGround: '#7a9a3a', hemiIntensity: 0.72,  sunColor: '#fff0c0', sunIntensity: 0.52/*旧 1/0.85*/ }, // フルーツ: 橙黄→濃橙、草地風の地面
+  4:  { skyTop: '#ff8f5a', skyHorizon: '#b8241a', groundInner: '#e8c88a', groundOuter: '#b8905a', hemiSky: '#ffd8b0', hemiGround: '#b8503a', hemiIntensity: 0.72,  sunColor: '#ffcf9e', sunIntensity: 0.52/*旧 1/0.85*/ }, // カニ: 赤橙→深赤、砂地風の地面
+  5:  { skyTop: '#c9a0f0', skyHorizon: '#4a1a78', groundInner: '#8a6ad0', groundOuter: '#3a1a60', hemiSky: '#e0cdfa', hemiGround: '#4a2a78', hemiIntensity: 0.76, sunColor: '#d8c0ff', sunIntensity: 0.48/*旧 0.85/0.6*/ }, // 海の精霊: 紫→深紫、霊的な光る地面
+  6:  { skyTop: '#a8e0ec', skyHorizon: '#1a5a8a', groundInner: '#cfe8d8', groundOuter: '#2a6a8a', hemiSky: '#d8f0f6', hemiGround: '#1a4a70', hemiIntensity: 0.73,  sunColor: '#e8fbff', sunIntensity: 0.51/*旧 1/0.8*/ }, // 魚介: 水色→深青、海砂風の地面
+  7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#4a1408', hemiIntensity: 0.68, sunColor: '#ff9a5a', sunIntensity: 0.54/*旧 1.05/1*/ }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
+  8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 0.72,  sunColor: '#fff2c8', sunIntensity: 0.52/*旧 1/0.85*/ }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
+  11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#160a20', groundOuter: '#05030a', hemiSky: '#2a1848', hemiGround: '#05030a', hemiIntensity: 0.48, sunColor: '#6a4a9a', sunIntensity: 0.3/*旧 0.35/0.25*/, groundOpacity: 0.15 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
+  12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#243a2a', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#0a1410', hemiIntensity: 0.69, sunColor: '#7ab08a', sunIntensity: 0.44/*旧 0.55/0.4*/ }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
+  13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.74,  sunColor: '#ffcf9e', sunIntensity: 0.5/*旧 0.9/0.7*/ }, // スイートポテト: 夕焼け橙→紫、記憶の砂地
 };
 const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
   skyTop: '#bcd4e8', skyHorizon: '#5f6870', groundInner: '#e8ecef', groundOuter: '#5f6870',
-  hemiSky: '#ffffff', hemiGround: '#ffd9ec', hemiIntensity: 1.0, sunColor: '#ffffff', sunIntensity: 0.8,
+  hemiSky: '#ffffff', hemiGround: '#ffd9ec', hemiIntensity: 0.73, sunColor: '#ffffff', sunIntensity: 0.51/*旧 1/0.8*/,
 };
 
 function getStageSkyTheme(stageNo: number): StageSkyTheme {
@@ -456,9 +464,9 @@ function updateBattleStageLighting(stageNo: number): void {
 function resetBattleStageLightingToDefault(): void {
   battleHemiLight.color.set(0xffffff);
   battleHemiLight.groundColor.set(0xffd9ec);
-  battleHemiLight.intensity = 1.0;
+  battleHemiLight.intensity = 0.73; // 旧: 1.0(STAGE_SKY_THEME_DEFAULTと同じ値に揃える)
   battleSun.color.set(0xffffff);
-  battleSun.intensity = 0.8;
+  battleSun.intensity = 0.51; // 旧: 0.8
 }
 
 let battleBgWisps: any[] = [];

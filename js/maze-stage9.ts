@@ -18,8 +18,8 @@ function setCastleAtmosphere() {
   scene.fog.near = 7;
   scene.fog.far  = 26;
   scene.background.setHex(0x180f20);
-  hemi.intensity = 0.55;
-  sun.intensity  = 0.3;
+  hemi.intensity = 0.69;
+  sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
 }
 
 /** 正方形の決戦アリーナの壁・松明を組み立てる共通処理 */

@@ -324,14 +324,17 @@ function playArrivalCutscene() {
   // 嵐直後を思わせる、暗く青みがかった照明から開始
   // 2026/09/28 修正: 「島がまぶしい」対策でislandHemi/islandSunの既定値(island-scene.ts)を
   // 落としたのに合わせて、この演出の「晴れ」到達点(CLEAR_*)も同じ値に変更。
+  // 2026/09/30 修正: island-scene.tsのトーンマッピング廃止(書いた色がそのまま出る出力)に合わせ、
+  // CLEAR_*をisland-scene.tsの既定値と揃え直した。嵐側(STORM_*)も、以前はガンマで持ち上がって
+  // 見えていた分を補うため少し強めにしてある(でないと出だしが真っ暗に近くなる)。
   const STORM_HEMI_SKY = new THREE.Color(0x223244);
   const STORM_HEMI_GND = new THREE.Color(0x0f1620);
   const CLEAR_HEMI_SKY = new THREE.Color(0xbfe0f5);
-  const CLEAR_HEMI_GND = new THREE.Color(0x2f6fae);
+  const CLEAR_HEMI_GND = new THREE.Color(0x9aa3ad);
   const STORM_SUN_COL  = new THREE.Color(0x3a4a66);
   const CLEAR_SUN_COL  = new THREE.Color(0xffe9b8);
-  const STORM_HEMI_I = 0.35, CLEAR_HEMI_I = 0.62;
-  const STORM_SUN_I  = 0.12, CLEAR_SUN_I  = 0.45;
+  const STORM_HEMI_I = 0.6, CLEAR_HEMI_I = 0.75;
+  const STORM_SUN_I  = 0.2, CLEAR_SUN_I  = 0.5;
   // 空(islandScene.background)も嵐の暗さに合わせておき、下のframe()内で一緒に晴れさせる
   const STORM_BG = STORM_HEMI_SKY;
 

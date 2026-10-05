@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v65'; // 2026/09/30: 島の白っぽさ修正(ACESトーンマッピング+ブルーム最終描画の二重ガンマを廃止し、書いた色がそのまま出る出力に)。
+const CACHE_VERSION = 'v75'; // 2026/09/30: 島の白っぽさ修正(ACESトーンマッピング+ブルーム最終描画の二重ガンマを廃止し、書いた色がそのまま出る出力に)。
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -80,6 +80,7 @@ const PRECACHE_URLS = [
   './js/maze-stage11.js',
   './js/maze-stage12.js',
   './js/maze-stage13.js',
+  './js/village-town.js', // 2026/10/01 追加: 村の刷新
   './js/party.js',
   './js/freshness.js',
   './js/stomach.js',

@@ -142,9 +142,9 @@ interface BattleTutorialStep {
 // (使えるようになった瞬間に一言トーストを出す形にした。battle-commands.js側)。
 // つかまえる/総攻撃/にげる・もどるも同様、初めて押した時にトーストのみ表示する。
 const BATTLE_TUTORIAL_STEPS: BattleTutorialStep[] = [
-  { selector: '#btn-normal-atk', label: 'ここを押してみよう', hint: '実習：「こうげき」は MPを使わない基本攻撃だ。押してみよう' },
-  { selector: '#btn-item',       label: 'ここを押してみよう', hint: '実習：「アイテム」は きずぐすりなどを使うコマンドだ。押してみよう' },
-  { selector: '#btn-defend',     label: 'ここを押してみよう', hint: '実習：「ぼうぎょ」は そのターンのダメージを軽くする。押してみよう' },
+  { selector: '#btn-normal-atk', label: 'こうげき', hint: '実習：「こうげき」は MPを使わない基本攻撃だ。押してみよう' },
+  { selector: '#btn-item',       label: 'アイテム', hint: '実習：「アイテム」は きずぐすりなどを使うコマンドだ。押してみよう' },
+  { selector: '#btn-defend',     label: 'ぼうぎょ', hint: '実習：「ぼうぎょ」は そのターンのダメージを軽くする。押してみよう' },
 ];
 
 /** ステージ1の最初の戦闘で、主要4コマンドを1つずつ実際に押してもらう。 */
@@ -160,14 +160,18 @@ function showBattleTutorialStep(): void {
   if (!step) { finishBattleTutorialPractice(); return; }
   const hint = document.getElementById('battle-tutorial-hint');
   if (hint) {
-    hint.textContent = step.hint;
+    // 2026/10/02 変更: 「実習 1/3：」と進み具合を出す
+    hint.textContent = step.hint.replace(/^実習：/, `実習 ${battleTutorialStepIndex + 1}/${BATTLE_TUTORIAL_STEPS.length}：`);
     hint.style.display = 'block';
   }
   setActionButtons(false);
   const targetBtn = document.querySelector(step.selector) as HTMLButtonElement | null;
   if (targetBtn) targetBtn.disabled = false;
   if (typeof window.updateTakeoTutorialCursor === 'function') {
-    window.updateTakeoTutorialCursor({ tutorialTarget: step.selector, tutorialCursorLabel: step.label });
+    window.updateTakeoTutorialCursor({
+      tutorialTarget: step.selector, tutorialCursorLabel: step.label,
+      tutorialMode: 'press', tutorialProgress: `${battleTutorialStepIndex + 1}/${BATTLE_TUTORIAL_STEPS.length}`,
+    });
   }
 }
 

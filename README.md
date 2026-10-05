@@ -6,7 +6,7 @@
 | カテゴリ | 現在の有効ファイル (編集対象) | 分割前の旧ファイル (編集禁止 / アーカイブ) |
 | :--- | :--- | :--- |
 | **3Dモデル** | js/models-common.js, js/models-trainer.js, js/models-scenery.js, js/models-stage*.js, js/models-enemy-types.js | js/models.js |
-| **迷路・ステージ** | js/maze-render.js, js/maze-generate.js, js/maze-stage1.js 〜 js/maze-stage13.js | js/maze.js |
+| **迷路・ステージ** | js/maze-render.js, js/maze-generate.js, js/maze-stage1.js 〜 js/maze-stage13.js, js/village-town.js (村の刷新: 店・家の中・隠し宝箱・ステージ1のチュートリアル。村を作るステージは `VILLAGE_TOWN_STAGES`、セリフは `VILLAGE_STORY`、色・明るさは `VILLAGE_LOOK`) | js/maze.js |
 | **バトル** | js/battle-scene.js, js/battle-camera.js, js/battle-effects.js, js/battle-ui.js, js/battle-commands.js | js/battle.js |
 | **システム** | js/config.js, js/audio.js, js/story.js, js/party.js, js/freshness.js, js/stomach.js, js/island-scene.js, js/island-fishing.js, js/island-stage.js, js/island-shop.js, js/island-fusion.js, js/island-dex.js, js/island-corridor.js, js/save.js, js/main.js | - |
 

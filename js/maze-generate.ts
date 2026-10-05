@@ -904,7 +904,12 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
     if (opts.floorColor != null) mazeFloorMat.color.setHex(opts.floorColor);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
-    const half = 6.5;
+    // 2026/10/01 変更: 村を刷新(village-town.ts)。広場+建物4軒を置くため 6.5→14 に拡大。
+    // ただし作るのは「特別なステージ」だけ(isVillageTownStage)。それ以外のステージと、
+    // village-town.tsが未ロードの環境では、従来どおりの小さな入口(6.5)のまま。
+    const useTown = typeof buildVillageTown === 'function'
+      && (typeof isVillageTownStage !== 'function' || isVillageTownStage(stageNo));
+    const half = useTown ? 14 : 6.5;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
     addWallSegment(0, -half, half * 2, wallThick);
     addWallSegment(0, half,  half * 2, wallThick);
@@ -923,6 +928,7 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
     });
 
     if (typeof opts.decorateFn === 'function') opts.decorateFn(startX, startZ, half);
+    if (useTown) buildVillageTown(stageNo, half);
 
     spawnBossGate(0, -(half - 1.5), {
       kind:  'stairs',
@@ -1518,6 +1524,7 @@ function clearStageObjects(): void {
   villagerNPCs = [];
   bossGate = null;
   obstacles.length = 0;
+  if (typeof resetVillageTown === 'function') resetVillageTown(); // 2026/10/01 追加: 村の刷新(village-town.ts)の状態・画面部品を片付ける
 
   if (mazeFishingGate && mazeFishingGate.marker) { if (scene) scene.remove(mazeFishingGate.marker); disposeStageGeometry(mazeFishingGate.marker); }
   mazeFishingGate = null;

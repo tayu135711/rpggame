@@ -13,6 +13,9 @@
     "preview": "vite preview",
     "test": "node test/test_suite.js",
     "test:boot": "node test/test_boot_sequence.js",
+    "test:village": "node test/test_village_town.js",
+    "test:village-reach": "node test/test_village_reach.js",
+    "test:tutorial-cursor": "node test/test_tutorial_cursor.js",
     "check:window-sync": "node scripts/check-window-sync.js"
   },
   "repository": {

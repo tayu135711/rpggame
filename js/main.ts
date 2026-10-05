@@ -337,6 +337,7 @@ function isFieldMenuOpen() {
     // 戦闘に入ってしまっていた。島側の isIslandMenuOpen() には元々入っており、
     // フィールド側だけ判定漏れだった。
     flexOpen('gacha-modal') ||
+    flexOpen('village-shop-modal') || // 2026/10/01 追加: 村のお店の購入画面
     // 2026/08/14 追加(重要バグ): 迷路内の釣りゲート(ステージ6)で「あわせ」の
     // タイミングリング(fishing-ring-modal)が出ている間もここに入れ忘れていたため、
     // 敵の徘徊・エンカウント判定が止まらず、リング操作中に敵とぶつかって強制的に
@@ -476,6 +477,7 @@ function animate() {
     if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
+    if (typeof updateVillageTown === 'function') updateVillageTown(); // 2026/10/01 追加: 村の刷新(建物の出入り・お店)
     if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
     if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
     if (typeof updateStage6Tide === 'function') updateStage6Tide();
@@ -506,7 +508,10 @@ function animate() {
       if (gateX === null || gateZ === null) return;
       const gateDist = Math.hypot(player.position.x - gateX, player.position.z - gateZ);
       if (gateDist < 2.0 && !gate.promptAnswered) {
-        showGateConfirm();
+        // 2026/10/01 追加: ステージ1の村のチュートリアル中は、やることを終えるまでゲートが開かない(village-town.ts)。
+        // 閉じている間はタケオが理由を話し、離れるまで再度は出さない
+        if (typeof window.villageGateBlocked === 'function' && window.villageGateBlocked()) gate.promptAnswered = true;
+        else showGateConfirm();
       } else if (gateDist > 3.2 && gate.promptAnswered) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
       }

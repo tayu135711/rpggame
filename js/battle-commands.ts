@@ -1073,6 +1073,9 @@ window.executeMagicForkAttack = executeMagicForkAttack;
 
 /** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
 function unlockNextStageAndSave(): void {
+  // 2026/10/01 追加: 「このステージのボスを倒したことがあるか」の記録(村が変わる条件。village-town.tsのvtIsCleared)。
+  // 開封済み宝箱IDと同じセーブ項目に乗るので、リロードしても残る。次のステージが無いステージ13でも判定できる。
+  if (typeof openedChestIds !== 'undefined' && currentStageNo != null) openedChestIds.add(`stage-cleared:${currentStageNo}`);
   if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
   const stages: StageDef[] = window.STAGES || [];
   const currentNo = currentStageNo ?? 1;
@@ -1477,9 +1480,41 @@ async function executeCapture(): Promise<void> {
 --------------------------------------------------------- */
 // 2026/09/09 修正: 「主人公・なかま側を強くしてやさしめに」との方針で、
 // 初期所持数をきずぐすり3→4、ふっかつのくすり1→2に増量
-let consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2 };
+// 2026/10/02 追加: きずぐすりの上位3段階(potionM/potionL/potionMax)。村のどうぐや(village-town.ts)で、先の村ほど強い薬が買える。
+// 旧セーブには無いキーなので、読み込み側(save.ts)で0に補う。
+let consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0 };
 const POTION_HEAL: number      = 50; // 2026/09/09 修正: 「やさしめに」との方針で40→50に増量
+
+/** きずぐすりの段階表。上から順に強い。full=trueは最大HPまで全回復。回復量や名前はここだけ変えればよい */
+// price=売値(0は既存の島のどうぐやの定数を使う基本の薬)。unlockStage=そのステージに着いたら、村と島のどうぐやで買える
+interface PotionTier { key: 'potion' | 'potionM' | 'potionL' | 'potionMax'; name: string; heal: number; full: boolean; price: number; unlockStage: number; }
+const POTION_TIERS: PotionTier[] = [
+  { key: 'potion',    name: 'きずぐすり',       heal: POTION_HEAL, full: false, price: 0,   unlockStage: 1  },
+  { key: 'potionM',   name: 'いいきずぐすり',   heal: 110,         full: false, price: 40,  unlockStage: 5  },
+  { key: 'potionL',   name: 'すごいきずぐすり', heal: 200,         full: false, price: 90,  unlockStage: 12 },
+  { key: 'potionMax', name: 'まんたんぐすり',   heal: 0,           full: true,  price: 180, unlockStage: 13 },
+];
+function consumableCount(key: string): number { return ((consumables as Record<string, number>)[key]) || 0; }
+function potionCount(key: string): number { return consumableCount(key); }
+/** そのステージに(解放されて)着いているか。ステージ1は最初から。村・島のどうぐやの品揃えの判定に使う */
+function isStageReachedNo(no: number): boolean {
+  if (no <= 1) return true;
+  const stages: any[] = (typeof window !== 'undefined' && window.STAGES) ? window.STAGES : [];
+  return stages.some(st => st.no === no && st.unlocked);
+}
+/** 薬tierが、対象に実際に回復させるHP量(全回復は最大HPまでの不足分) */
+function calcPotionHeal(tier: PotionTier, target: { hp: number; maxHp: number }): number {
+  return tier.full ? Math.max(0, target.maxHp - target.hp) : tier.heal;
+}
 const REVIVE_HEAL_PCT: number  = 0.5;
+
+/** ふっかつのくすりの段階表(2026/10/02 追加)。pct=復活したときのHP割合。ほかはPOTION_TIERSと同じ考え方 */
+interface ReviveTier { key: 'revive' | 'reviveM' | 'reviveMax'; name: string; pct: number; price: number; unlockStage: number; }
+const REVIVE_TIERS: ReviveTier[] = [
+  { key: 'revive',    name: 'ふっかつのくすり',         pct: REVIVE_HEAL_PCT, price: 0,   unlockStage: 1  },
+  { key: 'reviveM',   name: 'いいふっかつのくすり',     pct: 0.75,            price: 80,  unlockStage: 5  },
+  { key: 'reviveMax', name: 'せいなるふっかつのくすり', pct: 1.0,             price: 160, unlockStage: 12 },
+];
 
 function renderItemPanel(): void {
   const canUsePotion   = consumables.potion > 0 && !!battleState;
@@ -1496,16 +1531,34 @@ function renderItemPanel(): void {
         <span>きずぐすり (のこり${consumables.potion}) HP+${POTION_HEAL}</span>
         <button class="btn" id="btn-use-potion" ${canUsePotion ? '' : 'disabled'}>つかう</button>
       </div>
+      ${POTION_TIERS.slice(1).filter(t => potionCount(t.key) > 0).map(t => `
+      <div class="item-row">
+        <span>${t.name} (のこり${potionCount(t.key)}) ${t.full ? 'HP全回復' : 'HP+' + t.heal}</span>
+        <button class="btn" id="btn-use-${t.key}" ${battleState ? '' : 'disabled'}>つかう</button>
+      </div>`).join('')}
       <div class="item-row">
         <span>ふっかつのくすり (のこり${consumables.revive}) HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活</span>
         <button class="btn" id="btn-use-revive" ${canUseRevive ? '' : 'disabled'}>つかう</button>
       </div>
+      ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => `
+      <div class="item-row">
+        <span>${t.name} (のこり${consumableCount(t.key)}) HP${Math.round(t.pct * 100)}%で復活</span>
+        <button class="btn" id="btn-use-${t.key}" ${canUseRevive ? '' : 'disabled'}>つかう</button>
+      </div>`).join('')}
       <div class="item-row">
         <span>MPのくすり (のこり${consumables.mpPotion}) MP全回復</span>
         <button class="btn" id="btn-use-mp-potion" ${canUseMpPotion ? '' : 'disabled'}>つかう</button>
       </div>`;
     const useBtn = document.getElementById('btn-use-potion');
     if (useBtn) useBtn.addEventListener('click', () => openItemTargetSelect('potion'));
+    POTION_TIERS.slice(1).forEach(t => {
+      const tb = document.getElementById(`btn-use-${t.key}`);
+      if (tb) tb.addEventListener('click', () => openItemTargetSelect(t.key));
+    });
+    REVIVE_TIERS.slice(1).forEach(t => {
+      const rb = document.getElementById(`btn-use-${t.key}`);
+      if (rb) rb.addEventListener('click', () => openItemTargetSelect(t.key));
+    });
     const reviveBtn = document.getElementById('btn-use-revive');
     if (reviveBtn) reviveBtn.addEventListener('click', () => openItemTargetSelect('revive'));
     const mpBtn = document.getElementById('btn-use-mp-potion');
@@ -1519,13 +1572,14 @@ function renderItemPanel(): void {
 function openItemTargetSelect(kind: string): void {
   if (!battleState || !activeFighter) return;
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  const candidates = fighters.filter(f => kind === 'revive' ? f.hp <= 0 : f.hp > 0);
+  const isRevive = REVIVE_TIERS.some(t => t.key === kind);
+  const candidates = fighters.filter(f => isRevive ? f.hp <= 0 : f.hp > 0);
   if (candidates.length === 0) return;
 
   const itemPanelTitleEl = document.getElementById('item-panel-title');
   if (itemPanelTitleEl) {
     itemPanelTitleEl.textContent =
-      kind === 'revive' ? 'だれを ふっかつさせる？' : 'だれに つかう？';
+      isRevive ? 'だれを ふっかつさせる？' : 'だれに つかう？';
   }
 
   if (itemPanelList) {
@@ -1556,50 +1610,53 @@ function confirmItemTarget(kind: string, target: Fighter): void {
   if (!target || !battleState || !activeFighter) return;
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
-  if (kind === 'potion') {
-    if (consumables.potion <= 0) return;
-    consumables.potion--;
-    queueAction(activeFighter, () => performPotionHeal(target));
+  const potionTier = POTION_TIERS.find(t => t.key === kind);
+  if (potionTier) {
+    if (potionCount(potionTier.key) <= 0) return;
+    consumables[potionTier.key]--;
+    queueAction(activeFighter, () => performPotionHeal(target, potionTier));
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
     queueAction(activeFighter, () => performMpPotionHeal(target));
   } else {
-    if (consumables.revive <= 0) return;
-    consumables.revive--;
-    queueAction(activeFighter, () => performReviveHeal(target));
+    const reviveTier = REVIVE_TIERS.find(t => t.key === kind);
+    if (!reviveTier || consumableCount(reviveTier.key) <= 0) return;
+    consumables[reviveTier.key]--;
+    queueAction(activeFighter, () => performReviveHeal(target, reviveTier));
   }
 }
 
 /** きずぐすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
-async function performPotionHeal(target: Fighter): Promise<void> {
+async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIERS[0]!): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp <= 0) {
     const alive = fighters.filter(f => f.hp > 0);
     if (alive.length === 0) return;
     target = alive.reduce((a, b) => (a.hp / a.maxHp <= b.hp / b.maxHp ? a : b));
   }
-  target.hp = Math.min(target.maxHp, target.hp + POTION_HEAL);
+  const healAmount = calcPotionHeal(tier, target);
+  target.hp = Math.min(target.maxHp, target.hp + healAmount);
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(POTION_HEAL, false, true, 'ally');
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healAmount, false, true, 'ally');
   updateAllyHpList();
 
   await wait(500);
 }
 
 /** ふっかつのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
-async function performReviveHeal(target: Fighter): Promise<void> {
+async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIERS[0]!): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp > 0) {
     target = fighters.find(f => f.hp <= 0)!;
   }
   if (!target) return;
 
-  target.hp = Math.max(1, Math.round(target.maxHp * REVIVE_HEAL_PCT));
+  target.hp = Math.max(1, Math.round(target.maxHp * tier.pct));
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');

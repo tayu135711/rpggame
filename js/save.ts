@@ -111,7 +111,8 @@ interface SaveData {
   caughtCounts: Record<string, number>;
   clearedCorridors: number[];
   exStageState: SerializedExStageEntry[];
-  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number };
+  // 2026/10/02 追加: potionM/potionL/potionMax(上位のきずぐすり)。旧セーブには無いので任意項目
+  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number; potionM?: number; potionL?: number; potionMax?: number; reviveM?: number; reviveMax?: number };
   // 2026/09/01 追加: 島のデコレーションモード(所持アイテム数・スロットへの設置状況)
   decorationInventory: Record<string, number>;
   placedDecorations: Record<string, string>;
@@ -338,8 +339,8 @@ function buildSaveData(): SaveData {
     // 2026/08/10 追加: どうぐ屋で買う消費アイテム(きずぐすり/ふっかつのくすり/捕獲保険)の所持数
     // 2026/08/14 追加: MPのくすりもここに含める
     consumables: (typeof consumables !== 'undefined')
-      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion }
-      : { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2 },
+      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax }
+      : { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0 },
 
     // 2026/09/01 追加: 島のデコレーションモード(かざりアイテムの所持数・どのスロットに何を置いたか)
     decorationInventory: (typeof decorationInventory !== 'undefined') ? decorationInventory : {},
@@ -618,6 +619,12 @@ function loadGame(showMsg: boolean = true): boolean {
     consumables.catchInsurance = (data.consumables && typeof data.consumables.catchInsurance === 'number') ? data.consumables.catchInsurance : consumables.catchInsurance;
     // 2026/08/14 追加: MPのくすり。旧セーブデータには存在しないため、その場合は初期値(2個)のまま
     consumables.mpPotion = (data.consumables && typeof data.consumables.mpPotion === 'number') ? data.consumables.mpPotion : consumables.mpPotion;
+    // 2026/10/02 追加: 上位のきずぐすり。旧セーブデータには存在しないため、その場合は0個のまま
+    consumables.potionM = (data.consumables && typeof data.consumables.potionM === 'number') ? data.consumables.potionM : 0;
+    consumables.potionL = (data.consumables && typeof data.consumables.potionL === 'number') ? data.consumables.potionL : 0;
+    consumables.potionMax = (data.consumables && typeof data.consumables.potionMax === 'number') ? data.consumables.potionMax : 0;
+    consumables.reviveM = (data.consumables && typeof data.consumables.reviveM === 'number') ? data.consumables.reviveM : 0;
+    consumables.reviveMax = (data.consumables && typeof data.consumables.reviveMax === 'number') ? data.consumables.reviveMax : 0;
   }
 
   // --- 島のデコレーションモード (2026/09/01 追加) ---

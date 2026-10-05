@@ -845,6 +845,12 @@ function updateInventoryUI() {
       title: 'どうぐ',
       rows: [
         { icon: '<span class="icon-kanji-badge">傷</span>', label: 'きずぐすり', value: String((typeof consumables !== 'undefined') ? consumables.potion : 0), empty: !(typeof consumables !== 'undefined' && consumables.potion > 0) },
+        ...((typeof POTION_TIERS !== 'undefined' && typeof consumableCount === 'function')
+          ? POTION_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => ({ icon: '<span class="icon-kanji-badge">傷</span>', label: t.name, value: String(consumableCount(t.key)), empty: false }))
+          : []),
+        ...((typeof REVIVE_TIERS !== 'undefined' && typeof consumableCount === 'function')
+          ? REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => ({ icon: '<span class="icon-kanji-badge">復</span>', label: t.name, value: String(consumableCount(t.key)), empty: false }))
+          : []),
         { icon: '<span class="icon-kanji-badge">MP</span>', label: 'MPのくすり', value: String((typeof consumables !== 'undefined') ? consumables.mpPotion : 0), empty: !(typeof consumables !== 'undefined' && consumables.mpPotion > 0) },
         { icon: '<span class="icon-kanji-badge">復</span>', label: 'ふっかつのくすり', value: String((typeof consumables !== 'undefined') ? consumables.revive : 0), empty: !(typeof consumables !== 'undefined' && consumables.revive > 0) },
         { icon: '<span class="icon-kanji-badge">再</span>', label: 'もういっかい！', value: String((typeof consumables !== 'undefined') ? consumables.catchInsurance : 0), empty: !(typeof consumables !== 'undefined' && consumables.catchInsurance > 0) },

@@ -777,9 +777,15 @@
 <div id="takeo-tutorial-lock" aria-hidden="true">
   <div id="takeo-tutorial-lock-label" class="display">タケオの せつめい中</div>
 </div>
+<!-- 2026/10/02 変更: 指アイコンを、本物の指の形+対象を囲む光る枠+大きなラベルに作り直した(押す場面は「タップ！」、見るだけの場面は指なしの「見てね」)。
+     描き分けと位置合わせはstory.tsのupdateTakeoTutorialCursor()。 -->
+<div id="takeo-tutorial-ring" aria-hidden="true"></div>
 <div id="takeo-tutorial-cursor" aria-hidden="true">
-  <span id="takeo-tutorial-cursor-hand"></span>
-  <span id="takeo-tutorial-cursor-label">ここを見てね</span>
+  <span id="takeo-tutorial-cursor-hand"><svg viewBox="0 0 48 60" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="#2a1f33" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="#fff8ea"><path d="M17 9.5 A5.5 5.5 0 0 1 28 9.5 L28 25 C28 25 29.5 23.8 32 23.8 C34.2 23.8 35.6 24.6 36.2 25.4 C37.2 24.6 38.8 24.4 40.2 25 C42 25.7 42.8 27.4 42.8 29.5 L42.8 44 C42.8 51.5 38 56 30.5 56 L22.5 56 C15.5 56 11.5 52.5 9.2 47.5 L5.5 40 C4.5 38 5.8 35.8 8 35.6 C9.6 35.5 10.8 36.4 11.8 37.8 L17 43.5 Z"/><path d="M32 25 V33.5 M37.5 26.5 V33.5" fill="none" stroke-width="2.2"/></g></svg></span>
+  <span id="takeo-tutorial-cursor-box">
+    <span id="takeo-tutorial-cursor-progress"></span>
+    <span id="takeo-tutorial-cursor-label">ここを見てね</span>
+  </span>
 </div>
 
 <!-- ボスの間ゲート確認ダイアログ (2026/07/24 追加)
@@ -1145,6 +1151,7 @@
 <script src="js/maze-stage11.ts"></script>
 <script src="js/maze-stage12.ts"></script>
 <script src="js/maze-stage13.ts"></script>
+<script src="js/village-town.ts"></script>
 <script src="js/party.ts"></script>
 <script src="js/freshness.ts"></script>
 <script src="js/stomach.ts"></script>

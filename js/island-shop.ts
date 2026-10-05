@@ -371,17 +371,65 @@ function renderItemShopList() {
   if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
   const mpPotionBtn = document.getElementById('btn-buy-mp-potion')!;
   if (mpPotionBtn) mpPotionBtn.addEventListener('click', buyMpPotion);
+  if (typeof POTION_TIERS !== 'undefined' && typeof REVIVE_TIERS !== 'undefined') {
+    [...POTION_TIERS, ...REVIVE_TIERS].filter((t: any) => t.price > 0).forEach((t: any) => {
+      const tierBtn = document.getElementById(`btn-buy-${t.key}`);
+      if (tierBtn) tierBtn.addEventListener('click', () => buyTierItem(t.key));
+    });
+  }
   itemShopListEl.querySelectorAll('.btn-buy-decoration').forEach(btn => {
     btn.addEventListener('click', () => buyDecorationItem((btn as HTMLElement).id.replace('btn-buy-decoration-', '')));
   });
   bindFishingGearShopButtons();
   itemShopListEl.querySelectorAll('.shop-item-row').forEach(row => {
     const text = row.textContent || '';
-    const category = text.includes('くすり') ? 'recovery'
+    const category = (row.classList.contains('shop-recovery-row') || text.includes('くすり') || text.includes('ぐすり')) ? 'recovery'
       : text.includes('つりざお') || text.includes('えさ') ? 'fishing'
         : row.classList.contains('shop-decoration-row') ? 'decoration' : 'all';
     row.classList.toggle('shop-category-hidden', itemShopCategory !== 'all' && category !== itemShopCategory);
   });
+}
+
+/**
+ * 上位の薬の行(2026/10/02 追加)。きずぐすり・ふっかつのくすりの強い版を、そのステージに着いたら並べる。
+ * 並べる条件・回復量・値段は battle-commands.ts の POTION_TIERS / REVIVE_TIERS が持つ(村のどうぐやと共通)。
+ */
+function renderTierShopRows(family: 'potion' | 'revive'): string {
+  if (typeof POTION_TIERS === 'undefined' || typeof REVIVE_TIERS === 'undefined') return '';
+  const tiers: any[] = family === 'potion' ? POTION_TIERS : REVIVE_TIERS;
+  return tiers.filter(t => t.price > 0 && isStageReachedNo(t.unlockStage)).map(t => {
+    const desc = family === 'potion'
+      ? (t.full ? 'HPを ぜんぶ かいふく' : `HP+${t.heal} かいふく`)
+      : `たおれた なかまが HP${Math.round(t.pct * 100)}%で ふっかつ`;
+    return `
+    <div class="shop-item-row shop-recovery-row">
+      <div>
+        <div class="shop-item-name">${t.name}</div>
+        <div class="shop-item-desc">${desc} (のこり ${consumableCount(t.key)}こ)</div>
+      </div>
+      ${renderPurchaseButton(`btn-buy-${t.key}`, t.price, `${t.price}コインで買う`)}
+    </div>`;
+  }).join('');
+}
+
+/** 上位の薬を1個買う(きずぐすり系・ふっかつのくすり系 共通) */
+function buyTierItem(key: string): void {
+  const tier: any = [...POTION_TIERS, ...REVIVE_TIERS].find((t: any) => t.key === key);
+  if (!tier || !tier.price || !isStageReachedNo(tier.unlockStage)) return;
+  if (coins < tier.price) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
+  coins -= tier.price;
+  consumables[tier.key as keyof typeof consumables]++;
+  updateCurrencyUI();
+  showToast(`${tier.name}を 買った！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = 'とっておきの品だよ。ここぞという時に つかってね！';
+  triggerSweetPotatoReaction('happy');
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
 }
 
 function renderItemShopBuyRows() {
@@ -398,6 +446,7 @@ function renderItemShopBuyRows() {
       </div>
       ${renderPurchaseButton('btn-buy-potion', POTION_PRICE, `${POTION_PRICE}コインで買う`)}
     </div>
+    ${renderTierShopRows('potion')}
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">MPのくすり</div>
@@ -412,6 +461,7 @@ function renderItemShopBuyRows() {
       </div>
       ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE, `${REVIVE_PRICE}コインで買う`)}
     </div>
+    ${renderTierShopRows('revive')}
     ${renderFishingGearShopRows()}
     ${renderDecorationShopRows()}`;
 }

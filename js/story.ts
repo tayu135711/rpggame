@@ -105,7 +105,9 @@ function getDialoguePortraitUrl(speaker: string): string | null {
     '村の老人', 'パン屋のおじいさん', '南国のおばあ', '年老いた漁師',
     '港のおかみさん', '炭焼き職人', 'わがし屋の女将', '先代の修行者',
   ];
-  if (genericVillagers.includes(speaker) && typeof window.buildVillagerNPC === 'function') {
+  // 2026/10/02 追加: 村の刷新(village-town.ts)の住人(おばあさん・子ども)も共通の村人アイコンにする
+  const isTownResident = typeof window.isVillageTownSpeaker === 'function' && window.isVillageTownSpeaker(speaker);
+  if ((genericVillagers.includes(speaker) || isTownResident) && typeof window.buildVillagerNPC === 'function') {
     return window.getPortraitIconUrl('villager', window.buildVillagerNPC);
   }
 
@@ -273,31 +275,92 @@ function advanceDialogue(): void {
   if (typeof window.SFX !== 'undefined') window.SFX.cursor();
 }
 
-/** チュートリアル行に指定された操作対象へ、画面上の指カーソルを移動する。 */
+/** 直前に表示した行(画面サイズが変わったときに置き直すため)。 */
+let lastTutorialCursorLine: any = null;
+
+/** 操作の動詞。タッチ操作の端末は「タップ」、PCは「クリック」 */
+function tutorialTapVerb(): string {
+  try { return (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 'タップ' : 'クリック'; } catch (e) { return 'クリック'; }
+}
+
+/**
+ * チュートリアル行に指定された操作対象へ、画面上の「光る枠+指+ラベル」を出す。
+ * 2026/10/02 作り直し: 以前は黄色い丸に三角のアイコンが対象のふちに重なるだけで、
+ * 向きも「押すのか見るのか」も分からなかった。
+ *   tutorialMode: 'press' = 押してもらう場面(指あり・「タップ！「こうげき」」)
+ *                 省略/'look' = 見るだけの場面(指なし・「見てね：胃袋の残り」)
+ *   tutorialProgress: 「1/3」のような進み具合(押す場面で出す)
+ * 対象が画面の下半分にあれば指を上に置いて下向きに、上半分なら下に置いて上向きにする。
+ */
 function updateTakeoTutorialCursor(line: any): void {
+  lastTutorialCursorLine = line;
   const cursor = document.getElementById('takeo-tutorial-cursor');
+  const ring = document.getElementById('takeo-tutorial-ring');
   const label = document.getElementById('takeo-tutorial-cursor-label');
+  const progress = document.getElementById('takeo-tutorial-cursor-progress');
   if (!cursor) return;
   const selector = (line && typeof line === 'object') ? line.tutorialTarget : null;
   const target = selector ? document.querySelector(selector) : null;
   if (!target || (target as HTMLElement).offsetParent === null) {
     cursor.classList.remove('active');
+    if (ring) ring.classList.remove('active');
     return;
   }
   const rect = target.getBoundingClientRect();
-  const left = Math.max(8, Math.min(window.innerWidth - 190, rect.right - 6));
-  const top = Math.max(8, Math.min(window.innerHeight - 48, rect.top + rect.height * 0.35));
+  const press = line.tutorialMode === 'press';
+  const name: string = line.tutorialCursorLabel || '';
+
+  // 対象を囲む光る枠
+  if (ring) {
+    const pad = 5;
+    ring.style.left = `${rect.left - pad}px`;
+    ring.style.top = `${rect.top - pad}px`;
+    ring.style.width = `${rect.width + pad * 2}px`;
+    ring.style.height = `${rect.height + pad * 2}px`;
+    ring.classList.add('active');
+  }
+
+  // ラベルと進み具合
+  if (label) label.textContent = press ? `${tutorialTapVerb()}！${name ? `「${name}」` : ''}` : `見てね${name ? `：${name}` : ''}`;
+  if (progress) {
+    progress.textContent = line.tutorialProgress || '';
+    progress.classList.toggle('show', !!line.tutorialProgress);
+  }
+  cursor.classList.toggle('look', !press);
+
+  // 置く場所: 実際の大きさを測ってから、広いほう(下か上)に置く
+  cursor.classList.remove('above');
+  cursor.classList.add('active');
+  const w = cursor.offsetWidth, h = cursor.offsetHeight;
+  const gap = 10;
+  const spaceBelow = window.innerHeight - rect.bottom - gap;
+  const spaceAbove = rect.top - gap;
+  const above = spaceBelow < h && spaceAbove > spaceBelow;
+  cursor.classList.toggle('above', above);
+  const centerX = rect.left + rect.width / 2;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, centerX - w / 2));
+  const handX = Math.max(0, Math.min(Math.max(0, w - 40), centerX - left - 20));
+  const top = above ? Math.max(8, rect.top - gap - h) : Math.max(8, Math.min(window.innerHeight - h - 8, rect.bottom + gap));
+  cursor.style.setProperty('--hand-x', `${handX}px`);
   cursor.style.left = `${left}px`;
   cursor.style.top = `${top}px`;
-  if (label) label.textContent = line.tutorialCursorLabel || 'ここを見てね';
-  cursor.classList.add('active');
 }
+window.updateTakeoTutorialCursor = updateTakeoTutorialCursor;
 
 function hideTakeoTutorialCursor(): void {
+  lastTutorialCursorLine = null;
   const cursor = document.getElementById('takeo-tutorial-cursor');
+  const ring = document.getElementById('takeo-tutorial-ring');
   if (cursor) cursor.classList.remove('active');
+  if (ring) ring.classList.remove('active');
 }
 window.hideTakeoTutorialCursor = hideTakeoTutorialCursor;
+
+// 画面の向きや大きさが変わったら、指と枠を置き直す
+window.addEventListener('resize', () => {
+  const c = document.getElementById('takeo-tutorial-cursor');
+  if (c && c.classList.contains('active') && lastTutorialCursorLine) updateTakeoTutorialCursor(lastTutorialCursorLine);
+});
 
 if (dialogueBoxEl) {
   dialogueBoxEl.addEventListener('click', () => {
@@ -412,10 +475,13 @@ const STORY: Record<string, any> = {
 
   // 2026/08/17 追加: 島を出て初めてステージ1へ入った直後の実戦導入。
   // (胃袋の説明は島の実習ツアーで済んでいるため、ここでは繰り返さずステージ内容に絞る)
+  // 2026/10/01 変更: 村の刷新(village-town.ts)に合わせて、ゲートへ向かう前に村で準備する流れに変更。
+  // 初回だけ、どうぐや→おばあさんの家の宝箱を終えるまでゲートが開かない(village-town.tsのチュートリアル)。
   stage1VillageTutorial: [
-    { name: 'タケオ', text: 'ここが 最初の冒険の入口だ。まずは奥のゲートを目指そう。近づいて「はい」を選べば、ケーキのしまの探索が始まるぞ。' },
-    { name: 'タケオ', text: '歩きながら敵との戦いを覚えよう。敵の頭上の「！」が赤いときは、近づくと戦闘になるから気をつけな。' },
-    { name: 'タケオ', text: '分からなくなったら、画面の目的地表示とミニマップを見れば大丈夫だ。まずはゲートまで行ってみよう！' },
+    { name: 'タケオ', text: 'ここが 最初の冒険の入口だ。ゲートへ向かう前に、まずは村で準備を整えよう。' },
+    { name: 'タケオ', text: 'どうぐやを のぞいて、おばあさんの家の宝箱も 開けてみな。建物の入口に近づくと出る「Z」の表示を押せば(スマホはタップ)、中に入れるぞ。' },
+    { name: 'タケオ', text: '準備ができたら奥のゲートだ。近づいて「はい」を選べば、ケーキのしまの探索が始まる。' },
+    { name: 'タケオ', text: '探索中は、敵の頭上の「！」が赤いときに近づくと戦闘になるから気をつけな。分からなくなったら、画面の目的地表示とミニマップを見れば大丈夫だ。' },
   ],
 
   /** 記憶がないまま船に向かおうとした時に割りこむ引き止め (2026/08/13 追加) */

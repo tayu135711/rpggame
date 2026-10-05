@@ -33,7 +33,8 @@ function setupStage1(): void {
     enterDungeon: setupStage1Floor1,
     decorateFn: decorateStage1Village,
   });
-  setStage1Guide('ステージ1：まずは 奥のゲートへ');
+  // 2026/10/01 変更: 村のチュートリアル中は「村を見てまわろう」の案内(village-town.ts)。終わっていれば従来の文言
+  setStage1Guide(typeof window.getVillageTutorialGuide === 'function' ? window.getVillageTutorialGuide() : 'ステージ1：まずは 奥のゲートへ');
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1VillageTutorial) {
     if (typeof window.scopedStoryTimeout === 'function') {
       window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1VillageTutorial', window.STORY.stage1VillageTutorial), 400);

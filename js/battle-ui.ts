@@ -275,13 +275,12 @@ function updateCommandUI(): void {
           : null);
       const mpCost = (skill && skill.mpCost) || 0;
       const notEnoughMp = (activeFighter.mp || 0) < mpCost;
-      // 2026/08/01 修正: 属性ごとに色が変わるのをやめて全キャラ共通の skill-btn に統一
-      btnSkill.className = 'btn cmd skill-btn' + (notEnoughMp ? ' mp-short' : '');
-      // 2026/08/01 修正: 「アースクラッシュ (MP24)」のように長いスキル名+コストだと
-      // 108px幅のボタンでは読めない形にはみ出していたため、本文は「とくぎ」固定にする。
-      // スキルの正式名・MPコストはホバー時のtitleと、使用時のバナー表示(showSkillBanner)で分かる
-      if (skillTextEl) skillTextEl.textContent = 'とくぎ';
-      btnSkill.title = skill ? `${skill.name} (MP${mpCost})` : '';
+      // 2026/10/07 修正: 技名と属性アイコンをわかりやすく表示
+      const elemEmoji = activeFighter.element === 'fire' ? '🔥' : activeFighter.element === 'water' ? '💧' : activeFighter.element === 'nature' ? '🌿' : activeFighter.element === 'light' ? '✨' : activeFighter.element === 'dark' ? '💀' : '⚡';
+      if (skillTextEl) {
+        skillTextEl.textContent = skill ? `${elemEmoji}${skill.name}` : 'とくぎ';
+      }
+      btnSkill.title = skill ? `${skill.name} (消費MP: ${mpCost})` : '';
       btnSkill.disabled = notEnoughMp;
     } else {
       // Lv未到達で まだとくぎが使えない (2026/08/01 修正: 消すのではなくグレーアウトのみにする)
@@ -770,6 +769,15 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   // 通常戦闘は専用BGMに切り替える(ボス戦は既にボスの間でボスBGMが鳴っているのでそのまま)
   if (!enemy.isBoss && typeof window.playBgm === 'function' && window.BGM_PATHS) {
     window.playBgm(window.BGM_PATHS.battle);
+  }
+  // 2026/10/07 追加: 先制攻撃チャンス演出
+  if (window.isPreemptiveStrike) {
+    if (typeof window.showToast === 'function') {
+      window.showToast('⚡ せんせいこうげき チャンス！');
+    }
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.skillReady === 'function') {
+      window.SFX.skillReady();
+    }
   }
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   if (overlay) overlay.style.display = 'flex';
@@ -1327,6 +1335,12 @@ async function resolveRound(): Promise<void> {
     }
   });
 
+  // 2026/10/07 追加: 敵の背後からエンカウントした「先制攻撃チャンス」
+  if (window.isPreemptiveStrike) {
+    nonDefendActions.forEach(a => { a.speed += 5000; });
+    window.isPreemptiveStrike = false;
+  }
+
   const allActions = [...nonDefendActions, ...enemyActions].sort((a, b) => b.speed - a.speed);
   pendingActions = [];
   // 戻る操作のための queuedFighters スタックをリセットする（ラウンド実行後は不要）
@@ -1883,23 +1897,30 @@ function finishRoundBookkeeping(): void {
   const stillAlive = (typeof window.getPlayerFighters === 'function')
     ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
   if (!stillAlive) {
-    if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') window.SFX.wipe();
+    // 2026/10/07 修正: GAME OVER シネマティック演出
+    const gameOverEl = document.getElementById('game-over-overlay');
+    if (gameOverEl) {
+      gameOverEl.classList.add('show');
+    }
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.gameOver === 'function') {
+      window.SFX.gameOver();
+    } else if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') {
+      window.SFX.wipe();
+    }
     const penaltyRatio = typeof window.WIPE_PENALTY_COIN_RATIO === 'number' ? window.WIPE_PENALTY_COIN_RATIO : 0.2;
     const currentCoins = typeof window.coins === 'number' ? window.coins : 0;
     const lostCoins = Math.min(currentCoins, Math.round(currentCoins * penaltyRatio));
     if (typeof window.coins === 'number') window.coins -= lostCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-    log(lostCoins > 0
-      ? `みんな たおれてしまった…しまに はこばれた…(コイン-${lostCoins})`
-      : 'みんな たおれてしまった…しまに はこばれた…');
     setActionButtons(false);
     setTimeout(() => {
       endBattle();
+      if (gameOverEl) gameOverEl.classList.remove('show');
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
       if (typeof window.showToast === 'function') {
-        window.showToast(lostCoins > 0 ? `しまに はこばれた…コインを ${lostCoins} おとしてしまった` : 'しまに はこばれた…');
+        window.showToast(lostCoins > 0 ? '島のベッドで 目を覚ました…(コインを落としてしまった)' : '島のベッドで 目を覚ました…');
       }
-    }, 1600);
+    }, 2400);
     return;
   }
 

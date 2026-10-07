@@ -753,32 +753,11 @@ html, body {
    混乱のもとなので削除し、後方の定義だけを正として整理した。 */
 
 /* =========================================================
-   バトルログ (最新の1件だけを表示するフロート表示。スクロールなし)
+   バトルログ (2026/10/07 撤廃: 3Dポップアップ数値に一本化し、画面を広くクリアに)
 ========================================================= */
-#battle-log {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  max-width: min(520px, 92vw);
-  background: rgba(20,15,20,0.72);
-  border-radius: 999px;
-  padding: 6px 16px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  z-index: 3;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.25s ease;
+#battle-log, #battle-log-history {
+  display: none !important;
 }
-#battle-log.visible { opacity: 1; }
-#battle-log-history { position:absolute; left:10px; bottom:52px; width:min(300px,78vw); max-height:72px; overflow:hidden; display:flex; flex-direction:column; gap:2px; pointer-events:none; opacity:.78; z-index:3; }
-.battle-log-history-entry { padding:3px 6px; border-left:3px solid rgba(255,255,255,.55); background:rgba(20,15,20,.5); color:#fff; font-size:9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* =========================================================
    下部バー (味方HPカード + コマンド) — 常に画面内に収まる固定エリア
@@ -902,33 +881,9 @@ html, body {
 .btn:active  { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
-/* コマンドキュー UI (画面右上にフロート表示) */
-
-/* コマンドキューの積み重ね表示（queued-stack） */
-#queued-stack { display:flex; gap:6px; align-items:center; }
-.queued-chips {
-  width: 30px; height:30px; border-radius:6px; display:flex; align-items:center; justify-content:center;
-  font-weight:800; color:#fff; box-shadow: 2px 2px 0 var(--ink); border:2px solid var(--ink);
-  background: rgba(20,15,20,0.85); overflow:hidden;
-}
-.queued-chips-icon { width: 26px; height: 26px; object-fit: contain; }
-
+/* コマンドキュー UI (2026/10/07 撤廃: キャラカードのアクティブ発光に一本化し、右上の視界を開放) */
 #battle-queue-wrap {
-  position: absolute;
-  /* 2026/08/16 修正(重なりバグ): #btn-fullscreen-toggle(常時表示、top:14px+高さ40px、
-     z-index:200)が戦闘画面でも消えないため、その下(top:62px)まで避ける */
-  top: 62px;
-  right: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  /* 2026/10/07 修正: 明るい背景→ダーク半透明に変更。3Dシーンの上で浮いて見えず馴染むように */
-  background: rgba(20,15,20,0.78);
-  border: 2px solid rgba(255,255,255,0.18);
-  box-shadow: 2px 2px 0 rgba(0,0,0,0.4);
-  padding: 5px 10px;
-  z-index: 3;
-  max-width: 46vw;
+  display: none !important;
 }
 .queue-label {
   font-size: 11px;
@@ -2119,8 +2074,17 @@ body.title-screen-active #mobile-action {
   .hp-label, .ap-label, .ap-val { font-size: 9px; }
   .ally-card-level { font-size: 8px; }
   .ally-card-element { font-size: 7px; padding: 0 3px; }
-  #battle-actions { grid-template-columns: repeat(3, 1fr); gap: 5px; max-width: 340px; }
-  .btn.cmd { width: 100%; padding: 6px 4px; font-size: 10px; height: 40px; }
+  #battle-actions {
+    position: absolute;
+    right: 8px;
+    bottom: max(68px, calc(48px + env(safe-area-inset-bottom)));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 180px;
+    justify-content: flex-end;
+  }
+  .btn.cmd { min-width: 54px; height: 28px; padding: 3px 6px; font-size: 9px; }
   /* スマホ戦闘HUD: ボーナス・敵HP・行動順を別レーンに分け、タイトルへの重なりを防ぐ */
   #battle-top-bonus { top: 58px; left: 8px; max-width: 48vw; flex-direction: row; flex-wrap: wrap; gap: 3px; }
   .battle-bonus-chip { padding: 3px 5px; border-radius: 6px; font-size: 8px; }
@@ -3154,17 +3118,194 @@ html.is-touch-device #mobile-action   { display: block; }
   margin-bottom: 2px;
 }
 /* ステージクリア演出 (2026/08/13 追加) */
-#loot-reveal-modal, #stage-clear-modal {
+/* ステージクリア演出 (2026/08/13 追加) */
+#loot-reveal-modal, #stage-clear-modal, #chest-loot-modal {
   position: fixed;
   inset: 0;
   z-index: 47; /* dex-new-registration(45)より前面 */
   display: none;
   align-items: center;
   justify-content: center;
-  background: rgba(20, 10, 5, 0.72);
+  background: rgba(15, 10, 25, 0.72);
+  backdrop-filter: blur(4px);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
-  animation: dexRegistrationFadeIn 0.35s ease;
+  animation: dexRegistrationFadeIn 0.3s ease;
 }
+
+/* 宝箱アイテム獲得ポップアップ演出 */
+#chest-loot-box {
+  width: min(360px, 90vw);
+  padding: 20px 18px 16px;
+  text-align: center;
+  background: #fffdf8;
+  border: 3px solid #3d2b1f;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(255, 215, 0, 0.35);
+  animation: chestBoxPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+@keyframes chestBoxPop {
+  0% { transform: scale(0.65) translateY(24px); opacity: 0; }
+  70% { transform: scale(1.04) translateY(-4px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.chest-loot-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.chest-loot-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #78350f;
+  text-shadow: 0 1px 0 #fff;
+  letter-spacing: 0.04em;
+}
+
+.chest-loot-sparkle {
+  font-size: 16px;
+  animation: sparklePulse 1.2s infinite alternate ease-in-out;
+}
+
+@keyframes sparklePulse {
+  0% { transform: scale(0.9) rotate(-5deg); opacity: 0.7; }
+  100% { transform: scale(1.25) rotate(15deg); opacity: 1; }
+}
+
+#chest-loot-items-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.chest-loot-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fdfbf7;
+  border: 2px solid #e2d9cc;
+  box-shadow: 0 2px 6px rgba(60, 40, 20, 0.08);
+  animation: lootCardSlideIn 0.35s ease backwards;
+}
+
+@keyframes lootCardSlideIn {
+  0% { transform: translateX(-16px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+.chest-item-badge {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 900;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), 0 3px 6px rgba(0, 0, 0, 0.15);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+}
+
+.badge-coin {
+  background: linear-gradient(135deg, #fef08a 0%, #f59e0b 50%, #b45309 100%);
+  color: #78350f;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+
+.badge-equip-r1 {
+  background: linear-gradient(135deg, #f1f5f9 0%, #cbd5e1 100%);
+  color: #334155;
+}
+
+.badge-equip-r2 {
+  background: linear-gradient(135deg, #dcfce7 0%, #22c55e 100%);
+  color: #14532d;
+}
+
+.badge-equip-r3 {
+  background: linear-gradient(135deg, #dbeafe 0%, #3b82f6 100%);
+  color: #1e3a8a;
+}
+
+.badge-equip-r4 {
+  background: linear-gradient(135deg, #f3e8ff 0%, #a855f7 100%);
+  color: #581c87;
+}
+
+.badge-equip-r5 {
+  background: linear-gradient(135deg, #fef08a 0%, #eab308 50%, #f97316 100%);
+  color: #7c2d12;
+  box-shadow: 0 0 12px rgba(234, 179, 8, 0.6);
+}
+
+.badge-story {
+  background: linear-gradient(135deg, #fed7aa 0%, #f43f5e 100%);
+  color: #881337;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.4);
+}
+
+.chest-item-info {
+  flex: 1;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chest-item-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #27272a;
+}
+
+.chest-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.chest-loot-stars {
+  color: #f59e0b;
+  letter-spacing: 1px;
+  font-size: 12px;
+}
+
+.chest-item-stat-tag {
+  background: #e0f2fe;
+  color: #0369a1;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.btn-chest-ok {
+  width: 100%;
+  padding: 9px 0;
+  font-size: 14px;
+  font-weight: 800;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  color: #451a03;
+  border: 2px solid #78350f;
+  border-radius: 10px;
+  box-shadow: 0 3px 0 #78350f;
+  cursor: pointer;
+}
+
+.btn-chest-ok:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #78350f;
+}
+
 #loot-reveal-box, #stage-clear-box {
   width: min(340px, 88vw);
   padding: 22px;
@@ -4946,6 +5087,92 @@ html.is-touch-device #mobile-action   { display: block; }
   50%  { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-8deg); }
   80%  { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-8deg); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(0.85) rotate(-8deg); }
+}
+
+/* =========================================================
+   演出: ステージクリアバナー (2026/10/07 追加)
+========================================================= */
+#stage-clear-banner {
+  position: absolute;
+  top: 36%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 55;
+  text-align: center;
+  white-space: nowrap;
+}
+#stage-clear-banner.show {
+  animation: stage-clear-pop 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.stage-clear-title {
+  font-family: 'Mochiy Pop One', sans-serif;
+  font-size: 38px;
+  font-weight: 900;
+  color: #fff275;
+  letter-spacing: 2px;
+  text-shadow: 0 0 20px #ffaa00, 3px 3px 0 #7a4200, -2px -2px 0 #7a4200,
+               2px -2px 0 #7a4200, -2px 2px 0 #7a4200, 0 6px 12px rgba(0,0,0,0.6);
+  filter: drop-shadow(0 0 16px rgba(255, 215, 0, 0.8));
+}
+.stage-clear-sub {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 4px;
+  margin-top: 4px;
+  text-shadow: 0 0 8px rgba(0,0,0,0.8), 1.5px 1.5px 0 #000;
+}
+@keyframes stage-clear-pop {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(-6deg); }
+  18%  { opacity: 1; transform: translate(-50%, -50%) scale(1.22) rotate(2deg); }
+  28%  { opacity: 1; transform: translate(-50%, -50%) scale(1.0) rotate(0deg); }
+  82%  { opacity: 1; transform: translate(-50%, -50%) scale(1.0) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15) translateY(-20px); }
+}
+
+/* =========================================================
+   演出: ゲームオーバーオーバーレイ (2026/10/07 追加)
+========================================================= */
+#game-over-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 5, 8, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 100;
+  transition: opacity 0.8s ease;
+}
+#game-over-overlay.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+.game-over-box {
+  text-align: center;
+  transform: translateY(12px);
+  transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#game-over-overlay.show .game-over-box {
+  transform: translateY(0);
+}
+.game-over-title {
+  font-family: 'Mochiy Pop One', sans-serif;
+  font-size: 42px;
+  font-weight: 900;
+  color: #e63946;
+  letter-spacing: 3px;
+  text-shadow: 0 0 24px rgba(230, 57, 70, 0.6), 3px 3px 0 #2a0808;
+}
+.game-over-desc {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ccc;
+  letter-spacing: 2px;
+  margin-top: 10px;
 }
 
 /* =========================================================

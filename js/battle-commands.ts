@@ -1071,8 +1071,24 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
 }
 window.executeMagicForkAttack = executeMagicForkAttack;
 
+/** 2026/10/07 追加: ステージクリアバナーのポップ表示 + ファンファーレ */
+function showStageClearBanner(): void {
+  const el = document.getElementById('stage-clear-banner');
+  if (el) {
+    el.classList.remove('show');
+    void el.offsetWidth; // リフロー強制
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 2700);
+  }
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.stageClearFanfare === 'function') {
+    window.SFX.stageClearFanfare();
+  }
+}
+window.showStageClearBanner = showStageClearBanner;
+
 /** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
 function unlockNextStageAndSave(): void {
+  showStageClearBanner();
   // 2026/10/01 追加: 「このステージのボスを倒したことがあるか」の記録(村が変わる条件。village-town.tsのvtIsCleared)。
   // 開封済み宝箱IDと同じセーブ項目に乗るので、リロードしても残る。次のステージが無いステージ13でも判定できる。
   if (typeof openedChestIds !== 'undefined' && currentStageNo != null) openedChestIds.add(`stage-cleared:${currentStageNo}`);

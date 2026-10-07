@@ -134,6 +134,38 @@ const SFX: Record<string, (...args: any[]) => void> = {
   wipe()        { [400, 340, 280, 220].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.18, i * 0.18)); },
   flee()        { sweep(440, 900, 0.2, 'sine', 0.14); },
 
+  // 2026/10/07 追加: 拠点(島)帰還時の「全快ジングル」 (テテテテッ・テッ・テー♪)
+  inn() {
+    const melody = [523.25, 587.33, 659.25, 698.46, 783.99, 1046.50]; // C5, D5, E5, F5, G5, C6
+    melody.forEach((f, i) => {
+      const dur = i === melody.length - 1 ? 0.45 : 0.11;
+      const t = i * 0.105;
+      beep(f, dur, 'triangle', 0.22, t);
+      beep(f * 0.5, dur, 'sine', 0.15, t); // 低音ハーモニー
+    });
+  },
+
+  // 2026/10/07 追加: ステージクリア時のファンファーレ
+  stageClearFanfare() {
+    const notes = [523.25, 659.25, 783.99, 1046.50, 880.00, 1046.50];
+    notes.forEach((f, i) => {
+      const dur = i >= 4 ? 0.35 : 0.12;
+      const t = i * 0.11;
+      beep(f, dur, 'square', 0.22, t);
+      beep(f * 0.5, dur, 'triangle', 0.16, t);
+    });
+  },
+
+  // 2026/10/07 追加: 全滅時のゲームオーバーシネマティックSE
+  gameOver() {
+    const notes = [392.00, 369.99, 349.23, 311.13, 261.63]; // G4 -> F#4 -> F4 -> Eb4 -> C4 (哀愁の下降和音)
+    notes.forEach((f, i) => {
+      const t = i * 0.28;
+      beep(f, 0.45, 'sawtooth', 0.18, t);
+      beep(f * 0.5, 0.5, 'sine', 0.22, t);
+    });
+  },
+
   // エンカウント演出 (2026/08/15追加・仕様会議④): 「てれてれてれ…ジャジャーン」
   encounterJingle() {
     // てれてれてれ: 軽快な連続ブリップ

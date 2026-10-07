@@ -634,6 +634,103 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true, isBossReward: false });
 }
 
+interface ChestLootEntry {
+  type: 'coin' | 'equip' | 'story';
+  icon: string;
+  name: string;
+  badgeClass: string;
+  stars?: string;
+  statTag?: string;
+  subText?: string;
+}
+
+function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): void {
+  const modal = document.getElementById('chest-loot-modal');
+  const container = document.getElementById('chest-loot-items-container');
+  const closeBtn = document.getElementById('btn-chest-loot-close');
+  if (!modal || !container) {
+    if (onDone) onDone();
+    return;
+  }
+
+  container.innerHTML = '';
+  entries.forEach((item, index) => {
+    const card = document.createElement('div');
+    card.className = 'chest-loot-card';
+    card.style.animationDelay = `${index * 0.1}s`;
+
+    const badge = document.createElement('div');
+    badge.className = `chest-item-badge ${item.badgeClass}`;
+    badge.textContent = item.icon;
+
+    const info = document.createElement('div');
+    info.className = 'chest-item-info';
+
+    const name = document.createElement('div');
+    name.className = 'chest-item-name';
+    name.textContent = item.name;
+    info.appendChild(name);
+
+    if (item.stars || item.statTag || item.subText) {
+      const meta = document.createElement('div');
+      meta.className = 'chest-item-meta';
+      if (item.stars) {
+        const starsSpan = document.createElement('span');
+        starsSpan.className = 'chest-loot-stars';
+        starsSpan.textContent = item.stars;
+        meta.appendChild(starsSpan);
+      }
+      if (item.statTag) {
+        const tagSpan = document.createElement('span');
+        tagSpan.className = 'chest-item-stat-tag';
+        tagSpan.textContent = item.statTag;
+        meta.appendChild(tagSpan);
+      }
+      if (item.subText) {
+        const subSpan = document.createElement('span');
+        subSpan.style.color = '#71717a';
+        subSpan.textContent = item.subText;
+        meta.appendChild(subSpan);
+      }
+      info.appendChild(meta);
+    }
+
+    card.appendChild(badge);
+    card.appendChild(info);
+    container.appendChild(card);
+  });
+
+  modal.style.display = 'flex';
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') {
+    window.SFX.gacha();
+  }
+
+  let closed = false;
+  const handleClose = () => {
+    if (closed) return;
+    closed = true;
+    modal.style.display = 'none';
+    if (closeBtn) closeBtn.removeEventListener('click', handleClose);
+    modal.removeEventListener('click', handleOverlayClick);
+    window.removeEventListener('keydown', handleKeyClose);
+    if (onDone) onDone();
+  };
+
+  const handleOverlayClick = (e: MouseEvent) => {
+    if (e.target === modal) handleClose();
+  };
+
+  const handleKeyClose = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape' || e.key === 'z' || e.key === 'Z') {
+      handleClose();
+    }
+  };
+
+  if (closeBtn) closeBtn.addEventListener('click', handleClose);
+  modal.addEventListener('click', handleOverlayClick);
+  window.addEventListener('keydown', handleKeyClose);
+}
+
 function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
@@ -665,7 +762,16 @@ function openChest(chest: MazeChest): void {
     if (typeof window.coins === 'number') window.coins += gotCoins;
 
     const lootItems = [{ icon: '金', label: `コイン +${gotCoins}` }];
-    let msg = `たからばこを あけた！ コイン+${gotCoins}`;
+    const popupEntries: ChestLootEntry[] = [
+      {
+        type: 'coin',
+        icon: '🪙',
+        name: `ゴールド +${gotCoins}`,
+        badgeClass: 'badge-coin',
+        subText: `所持コイン: ${window.coins} G`
+      }
+    ];
+
     const dropChance = typeof window.CHEST_EQUIP_DROP_CHANCE === 'number' ? window.CHEST_EQUIP_DROP_CHANCE : 0.45;
     if (chest.isGolden || Math.random() < dropChance) {
       const rolledRarity = chest.isGolden
@@ -674,16 +780,34 @@ function openChest(chest: MazeChest): void {
       const newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
       if (newEquip) {
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(newEquip);
-        msg += ` 「${newEquip.name}」も みつけた！`;
-        const EQUIP_PART_ICON: Record<string, string> = { '頭': '頭', '服': '服', '足': '足' };
-        lootItems.push({ icon: EQUIP_PART_ICON[newEquip.part] || '装', label: newEquip.name });
+        const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
+        const partIcon = EQUIP_PART_ICON[newEquip.part] || '⚔️';
+        const rarityStars = '★'.repeat(newEquip.rarity || rolledRarity) + '☆'.repeat(Math.max(0, 5 - (newEquip.rarity || rolledRarity)));
+        const statLabel = newEquip.atk ? `ATK+${newEquip.atk}` : (newEquip.def ? `DEF+${newEquip.def}` : (newEquip.speed ? `SPD+${newEquip.speed}` : (newEquip.hp ? `HP+${newEquip.hp}` : '')));
+
+        lootItems.push({ icon: newEquip.part || '装', label: newEquip.name });
+        popupEntries.push({
+          type: 'equip',
+          icon: partIcon,
+          name: newEquip.name,
+          badgeClass: `badge-equip-r${Math.min(5, Math.max(1, newEquip.rarity || rolledRarity))}`,
+          stars: rarityStars,
+          statTag: statLabel || undefined,
+          subText: newEquip.part ? `[${newEquip.part}そうび]` : undefined
+        });
       }
     }
     if (chest.isBossReward && typeof collectStoryItem === 'function') {
       const gotItem = collectStoryItem(currentStageNo ?? 1);
       if (gotItem) {
-        msg += ` 「${gotItem.name}」を てにいれた！`;
         lootItems.push({ icon: '証', label: gotItem.name });
+        popupEntries.push({
+          type: 'story',
+          icon: '💎',
+          name: gotItem.name,
+          badgeClass: 'badge-story',
+          subText: '大事なアイテム'
+        });
       }
     }
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
@@ -695,10 +819,11 @@ function openChest(chest: MazeChest): void {
         if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(300);
       });
     } else {
-      if (typeof window.showToast === 'function') window.showToast(msg);
-      if (chest.isBossReward && typeof window.scheduleBossReturn === 'function') {
-        window.scheduleBossReturn(1600);
-      }
+      showChestLootPopup(popupEntries, () => {
+        if (chest.isBossReward && typeof window.scheduleBossReturn === 'function') {
+          window.scheduleBossReturn(1600);
+        }
+      });
     }
   }, 550);
 }

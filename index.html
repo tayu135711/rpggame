@@ -163,6 +163,18 @@
     <!-- 2026/09 追加: 会心の一撃カットインスタンプ -->
     <div id="crit-stamp">会心の一撃！</div>
 
+    <!-- 2026/10/07 追加: ステージクリアバナー & ゲームオーバーシネマティック -->
+    <div id="stage-clear-banner">
+      <div class="stage-clear-title">STAGE CLEAR!!</div>
+      <div class="stage-clear-sub">ステージクリア！</div>
+    </div>
+    <div id="game-over-overlay">
+      <div class="game-over-box">
+        <div class="game-over-title">GAME OVER</div>
+        <div class="game-over-desc">みんな たおれてしまった…</div>
+      </div>
+    </div>
+
     <!-- 2026/09/11 追加: 「魔法のフォーク」でとどめを刺すミニゲーム(自由描画式) -->
     <div id="finisher-draw-overlay">
       <div id="finisher-draw-prompt">フォークで 画面をなぞって とどめを刺せ！</div>
@@ -614,6 +626,21 @@
     <div id="stage-clear-stagename"></div>
     <div id="stage-clear-loot-list"></div>
     <button class="btn" id="btn-stage-clear-close">しまへ もどる</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     宝箱アイテム獲得ポップアップ演出 (Chest Loot Popup)
+======================================================== -->
+<div id="chest-loot-modal" style="display:none;" role="dialog" aria-label="たからばこ">
+  <div id="chest-loot-box" class="tag-panel">
+    <div class="chest-loot-header">
+      <div class="chest-loot-sparkle">✨</div>
+      <div class="modal-title display chest-loot-title" id="chest-loot-title">宝箱をあけた！</div>
+      <div class="chest-loot-sparkle">✨</div>
+    </div>
+    <div id="chest-loot-items-container"></div>
+    <button class="btn btn-chest-ok" id="btn-chest-loot-close">とじる</button>
   </div>
 </div>
 

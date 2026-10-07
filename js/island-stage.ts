@@ -139,8 +139,11 @@ function updateIslandPlayer(dt: number) {
     dx /= len; dz /= len;
     // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
     const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
-    const moveX = dx * ISLAND_PLAYER_SPEED * dexSpeedMult * dt;
-    const moveZ = dz * ISLAND_PLAYER_SPEED * dexSpeedMult * dt;
+    // 2026/10/07 追加: Bダッシュ
+    const isDashing = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+    const dashMult = isDashing ? 1.45 : 1.0;
+    const moveX = dx * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * dt;
+    const moveZ = dz * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * dt;
 
     // 2026/08/12 修正: 従来はX/Zをまとめて1回だけ判定していたため、噴水や建物の
     // 縁に斜めに接触すると移動そのものが完全にキャンセルされ、壁沿いにすべる
@@ -497,9 +500,14 @@ function playDepartureCutscene(setupFn: () => void) {
   const BOARD_MS = 700; // 桟橋から船に乗り込むまでの時間
   const playerBoardStart = islandPlayer.position.clone();
   const playerBoardStartRotY = islandPlayer.rotation.y;
+  // 船の甲板上面のワールド座標 (deck height: 0.34 + 0.05 = 0.39)
+  const deckHeight = 0.39;
   const boardTarget = new THREE.Vector3(
-    boatWorldPos.x - outX * 0.5, 0.4, boatWorldPos.z - outZ * 0.5
+    boatWorldPos.x - outX * 0.15,
+    boatWorldPos.y + deckHeight,
+    boatWorldPos.z - outZ * 0.15
   );
+  const sailDirectionAngle = Math.atan2(outX, outZ);
   const boardAngle = Math.atan2(
     boardTarget.x - playerBoardStart.x, boardTarget.z - playerBoardStart.z
   );
@@ -507,12 +515,7 @@ function playDepartureCutscene(setupFn: () => void) {
   while (boardRotDiff < -Math.PI) boardRotDiff += Math.PI * 2;
   while (boardRotDiff > Math.PI) boardRotDiff -= Math.PI * 2;
 
-  // 2026/09/11 修正(バグ): 以前は乗船中カメラを一切動かしていなかったが、その位置は
-  // 「港の会話を始めた瞬間、たまたま向いていた通常探索中のアングル」でしかなく、
-  // 乗船シーン用に作られた画角ではなかったため、桟橋→船の移動がフレームに収まらず
-  // 「乗った気がしない」という指摘につながっていた(実際に動きはしているが、画角の
-  // せいで実感しにくい状態だった)。乗船フェーズ専用に、桟橋と船の両方が見える
-  // 横からのアングルを新設し、乗船中はそちらへ軽くパンするようにする。
+  // 桟橋と船の両方が見える横からのアングルへパン
   const BOARD_CAM_START = islandCamera.position.clone();
   const perpX = -outZ, perpZ = outX; // 沖方向(out)を90°回した、真横から見る向き
   const boardMidpoint = new THREE.Vector3().lerpVectors(playerBoardStart, boardTarget, 0.5);
@@ -539,17 +542,18 @@ function playDepartureCutscene(setupFn: () => void) {
 
     islandPlayer.position.x = lerp(playerBoardStart.x, boardTarget.x, eased);
     islandPlayer.position.z = lerp(playerBoardStart.z, boardTarget.z, eased);
-    // 歩いている感じを出す小刻みな上下動(乗り込み終わりで自然に収まる)
+    // 歩いている感じを出す小刻みな上下動(乗り込み終わりで自然に甲板へ着地)
     islandPlayer.position.y = lerp(playerBoardStart.y, boardTarget.y, eased)
-      + Math.abs(Math.sin(t * Math.PI * 4)) * 0.06 * (1 - t);
-    islandPlayer.rotation.y = playerBoardStartRotY + boardRotDiff * eased;
+      + Math.abs(Math.sin(t * Math.PI * 4)) * 0.05 * (1 - t);
+    // 乗り込み中は進行方向へ回転、乗り込み完了間際に沖の出港方向へ身体を向ける
+    islandPlayer.rotation.y = lerp(playerBoardStartRotY + boardRotDiff * eased, sailDirectionAngle, t * t);
 
     if (t < 1) {
       requestAnimationFrame(boardFrame);
     } else {
-      // 乗船が終わったところで、これまで通りの「沖へのパン」演出を始める。
-      // CAM_START(沖パン側)は乗船後のカメラ位置(BOARD_CAM_END)から
-      // 自然に続くよう、ここで実際のカメラ位置に合わせて上書きする。
+      // 乗船が終わったところで、沖へのパン・出航演出を開始
+      islandPlayer.position.copy(boardTarget);
+      islandPlayer.rotation.y = sailDirectionAngle;
       CAM_START.copy(islandCamera.position);
       t0 = performance.now();
       requestAnimationFrame(frame);
@@ -569,21 +573,18 @@ function playDepartureCutscene(setupFn: () => void) {
     islandCamera.lookAt(lookNow);
 
     // 船も少しずつ沖へ滑り出していく
-    // 2026/09/11 修正: 以前は移動量(3.2)がカメラの見る先の移動量(LOOK_ENDまで8)に対して
-    // 小さすぎ、「船が沖へ進む」というよりカメラが沖の方を向くだけに見えてしまっていた。
-    // カメラの位置(CAM_END)は寄せたまま、船の移動量をLOOK_ENDに近づけて、
-    // その場でほぼ固定のカメラに対して船がはっきり奥へ進んでいくように見せる。
     const SAIL_DIST = 6.4;
+    const bobOffset = Math.sin(elapsed * 0.006) * 0.05;
     if (boat) {
       boat.position.x = boatOriginalX + outX * eased * SAIL_DIST;
       boat.position.z = boatOriginalZ + outZ * eased * SAIL_DIST;
-      boat.position.y = Math.sin(elapsed * 0.006) * 0.05;
+      boat.position.y = bobOffset;
     }
     // プレイヤーは乗船時に立った甲板の位置関係を保ったまま、船と同じだけ沖へ動かす
-    // (ここを更新しないと、船だけ動いてプレイヤーが桟橋に取り残されて見えてしまう)
     islandPlayer.position.x = boardTarget.x + outX * eased * SAIL_DIST;
     islandPlayer.position.z = boardTarget.z + outZ * eased * SAIL_DIST;
-    islandPlayer.position.y = boardTarget.y + Math.sin(elapsed * 0.006) * 0.05;
+    islandPlayer.position.y = boardTarget.y + bobOffset;
+    islandPlayer.rotation.y = sailDirectionAngle;
 
     if (panT < 1) {
       requestAnimationFrame(frame);
@@ -829,7 +830,11 @@ function openIslandOverlay() {
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof clearActiveFoodPoison === 'function') clearActiveFoodPoison();
-  if (healed) showToast('しまで やすんで、なかまが ぜんかいふくした！');
+  // 2026/10/07 修正: 島帰還時の全快ジングル(テテテテッ・テッ・テー♪)と演出
+  if (healed) {
+    if (typeof SFX !== 'undefined' && typeof SFX.inn === 'function') SFX.inn();
+    showToast('✨ しまの空気で やすんで、なかまの HP・MP がぜんかいふくした！');
+  }
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
   checkStage5AftermathEvent();

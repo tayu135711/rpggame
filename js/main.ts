@@ -355,6 +355,7 @@ function isFieldMenuOpen() {
     flexOpen('shrine-quiz-modal') ||
     flexOpen('shrine-result-modal') ||
     flexOpen('loot-reveal-modal') ||
+    flexOpen('chest-loot-modal') ||
     flexOpen('stage-clear-modal')
   );
 }
@@ -430,7 +431,10 @@ function animate() {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
       // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
       const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult;
+      // 2026/10/07 追加: Bダッシュ(Shift/Bキーで1.45倍速ダッシュ)
+      const isDashing = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+      const dashMult = isDashing ? 1.45 : 1.0;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult;
       const moveX = dx * moveSpeed * dt;
       const moveZ = dz * moveSpeed * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
@@ -456,7 +460,8 @@ function animate() {
       // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加(島側と同じ間引き方式)。
       if (nx !== prevX || nz !== prevZ) {
         const nowMs = performance.now();
-        if (nowMs - lastFieldFootstepAt > 280) {
+        const footstepInterval = isDashing ? 190 : 280;
+        if (nowMs - lastFieldFootstepAt > footstepInterval) {
           lastFieldFootstepAt = nowMs;
           if (typeof SFX !== 'undefined' && typeof SFX.footstep === 'function') SFX.footstep();
         }
@@ -625,7 +630,18 @@ function animate() {
       if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)
-      if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil) triggerEncounter(e);
+      if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil) {
+        // 2026/10/07 追加: 敵の背後から接触した場合に「先制こうげきチャンス！」
+        const enemyRotY = e.mesh.rotation.y || 0;
+        const enemyForwardX = Math.sin(enemyRotY);
+        const enemyForwardZ = Math.cos(enemyRotY);
+        const toPlayerX = player.position.x - e.mesh.position.x;
+        const toPlayerZ = player.position.z - e.mesh.position.z;
+        const dot = enemyForwardX * toPlayerX + enemyForwardZ * toPlayerZ;
+        // 敵の前方とプレイヤーの位置ベクトルの内積が負なら背後から接触
+        window.isPreemptiveStrike = !e.isBoss && dot < -0.3;
+        triggerEncounter(e);
+      }
     }
 
     // マップ探索中のモンスターLv表示 (2026/08/15追加・仕様会議④)

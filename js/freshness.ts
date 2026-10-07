@@ -82,12 +82,17 @@ function tickFreshness(fighter: Fighter): void {
     const inStage7Heat = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
     mult = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
   } else if (inBox) {
-    mult = (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
-    // 2026/08/15追加(仕様会議⑪): 腸炎ビブリオは低温に弱い実際の性質を反映して、
-    // 魚介系だけ冷蔵庫での劣化軽減効果を特に強くする(通常のさらに半分の速さでしか傷まない)
-    if (typeof getFoodCategory === 'function' && getFoodCategory(fighter) === (typeof FOOD_CATEGORY !== 'undefined' ? FOOD_CATEGORY.SEAFOOD : 'seafood')) {
-      mult *= 0.5;
+    // 2026/10/07 修正: 冷蔵庫(ボックス)预け中は鮮度が回復し、HP・MPも回復するリフレッシュ仕様！
+    const recoverRate = 1.5;
+    fighter.freshnessElapsedMs = Math.max(0, (fighter.freshnessElapsedMs || 0) - elapsed * recoverRate);
+    if (fighter.hp < fighter.maxHp) {
+      fighter.hp = Math.min(fighter.maxHp, fighter.hp + Math.max(1, fighter.maxHp * 0.1 * (elapsed / 5000)));
     }
+    if (typeof fighter.mp === 'number' && fighter.mp < fighter.maxMp) {
+      fighter.mp = Math.min(fighter.maxMp, fighter.mp + Math.max(1, fighter.maxMp * 0.1 * (elapsed / 5000)));
+    }
+    fighter.lastFreshnessTick = now;
+    return;
   }
 
   fighter.freshnessElapsedMs = (fighter.freshnessElapsedMs || 0) + elapsed * mult;

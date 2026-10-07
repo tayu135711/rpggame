@@ -890,7 +890,7 @@ function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?:
   // (2026/08/16 修正: 仲間になったマロンライダーが使う場合はdir.z<0=敵側を狙うため、
   //  味方陣形の座標に固定していると敵と反対方向に発射されてしまっていた)
   const aimingAtAllies = (dir.z || 0) > 0;
-  const targetX = 0, targetZ = aimingAtAllies ? 1.4 : -2.4, targetY = aimingAtAllies ? 0.65 : 0.75;
+  const targetX = 0, targetZ = aimingAtAllies ? (window.ALLY_BATTLE_Z ?? 0.2) : -2.4, targetY = aimingAtAllies ? 0.65 : 0.75;
   const dx = targetX - muzzleX, dz = targetZ - muzzleZ, dy = targetY - muzzleY;
   const fullLen = Math.max(0.5, Math.hypot(dx, dz, dy));
   const dirNorm = { x: dx / fullLen, y: dy / fullLen, z: dz / fullLen };

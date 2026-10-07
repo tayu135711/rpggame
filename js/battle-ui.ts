@@ -52,7 +52,7 @@ function log(msg: string): void {
     entry.className = 'battle-log-history-entry';
     entry.innerHTML = msg;
     battleLogHistory.prepend(entry);
-    while (battleLogHistory.children.length > 6) battleLogHistory.lastElementChild?.remove();
+    while (battleLogHistory.children.length > 3) battleLogHistory.lastElementChild?.remove(); // 2026/10/07: 6→3行(ごちゃつき対策)
   }
   if (battleLog) {
     battleLog.innerHTML = msg;
@@ -535,12 +535,12 @@ function updateBattleHeader(): void {
     ? window.STAGES.find((s: StageDef) => s.no === currentStageNo)
     : null;
   const stageName = stage ? stage.name : 'ステージ';
-  const chips = [
-    `${stageName}`,
-    'けいけんち +0%',
-    'ゴールド +0%',
-    'ドロップ +0%'
-  ];
+  // 2026/10/07 変更: 中身が無い「+0%」を3つ並べていたのをやめ、実際に効いているボーナスだけ出す。
+  // いま実際に効いているのは図鑑コンプリートの「けいけんち」だけ(ゴールド/ドロップのボーナスは未実装)。
+  const chips = [`${stageName}`];
+  const expMult = (typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1;
+  const expPct = Math.round((expMult - 1) * 100);
+  if (expPct > 0) chips.push(`けいけんち +${expPct}%`);
   topBonus.innerHTML = chips.map(text => `<div class="battle-bonus-chip">${escapeHtml(text)}</div>`).join('');
 }
 

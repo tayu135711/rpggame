@@ -141,7 +141,7 @@
 ======================================================== -->
 <div id="battle-overlay">
   <!-- 2026/09/24 追加: バトル中のオート/倍速設定 -->
-  <div id="battle-speed-controls" style="position:absolute; top:12px; right:12px; display:flex; gap:8px; z-index:50;">
+  <div id="battle-speed-controls" style="position:absolute; top:12px; right:calc(max(14px, env(safe-area-inset-right)) + 50px); display:flex; gap:8px; z-index:50;">
     <button id="btn-battle-auto" class="btn" style="padding: 4px 12px; font-size:14px; background: rgba(0,0,0,0.5); color:white;">オート</button>
     <button id="btn-battle-speed" class="btn" style="padding: 4px 12px; font-size:14px; background: rgba(0,0,0,0.5); color:white;">x1.0</button>
   </div>
@@ -188,9 +188,6 @@
       </button>
     </div>
     <div id="battle-top-bonus">
-      <div class="battle-bonus-chip">けいけんち +0%</div>
-      <div class="battle-bonus-chip">ゴールド +0%</div>
-      <div class="battle-bonus-chip">ドロップ +0%</div>
     </div>
     <div id="battle-title" class="display">やせいの ??? があらわれた！</div>
 
@@ -208,8 +205,13 @@
     </div>
 
     <!-- 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) -->
-    <div id="enemy-target-row"></div>
-    <div id="enemy-intent-row" aria-live="polite"></div>
+    <!-- 2026/10/07 修正: ターゲット行と「候補」札が別々の固定位置(top:160/196px)で、
+         ターゲット行の背が伸びる(HPバー・状態表示)と札が重なっていた。1つの縦並びの枠に入れて、
+         上から順に自然に積むようにした。位置の基準は #enemy-target-stack のtopだけ。 -->
+    <div id="enemy-target-stack">
+      <div id="enemy-target-row"></div>
+      <div id="enemy-intent-row" aria-live="polite"></div>
+    </div>
 
     <!-- 行動キュー (このラウンドでこれから行動するメンバー) -->
     <div id="battle-queue-wrap">

@@ -84,6 +84,12 @@ const battleCanvas   = document.getElementById('battle-canvas') as HTMLCanvasEle
 const battleScene    = new THREE.Scene();
 const battleCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
 const battleCameraBase = new THREE.Vector3(0, 2.5, 4.6);
+/** 味方の立ち位置(奥行き)。2026/10/07: 1.4→0.2に変更(奥へ下げた)。
+ *  1.4だとカメラに近すぎて、コマンド選択中(敵に注目するカメラ)に味方の体の下半分が画面の下に見切れていた。
+ *  攻撃モーションの大半は userData.baseZ からの相対で動くので、ここを変えれば追従する。
+ *  戦闘中の「味方の位置」を直書きする場所は window.ALLY_BATTLE_Z を使うこと。 */
+const ALLY_BATTLE_Z = 0.2;
+window.ALLY_BATTLE_Z = ALLY_BATTLE_Z;
 const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
@@ -897,7 +903,7 @@ function placeBattleModels(): void {
     }
     m.scale.set(scale, scale, scale);
     const px = (i - (n - 1) / 2) * spacing;
-    const pz = 1.4;
+    const pz = ALLY_BATTLE_Z;
     m.position.set(px, 0, pz);
     m.rotation.y        = Math.PI; // 敵の方向を向く
     m.userData.fighter   = f;

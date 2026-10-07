@@ -626,17 +626,27 @@ html, body {
 }
 
 /* 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) */
-#enemy-target-row {
+/* 2026/10/07: ターゲット行と「候補」札を縦に積む枠。位置の基準はここ(top)だけ */
+#enemy-target-stack {
   position: absolute;
-  top: 160px;
+  top: 168px;
   left: 50%;
   transform: translateX(-50%);
-  display: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 6px;
   z-index: 3;
+  max-width: 96vw;
+  pointer-events: none;
+}
+#enemy-target-stack > * { pointer-events: auto; }
+#enemy-target-row {
+  display: none;
+  gap: 6px;
   max-width: 90vw;
 }
-#enemy-intent-row { position:absolute; top:196px; left:50%; transform:translateX(-50%); display:none; gap:5px; z-index:3; max-width:92vw; overflow-x:auto; padding:2px; }
+#enemy-intent-row { display:none; gap:5px; max-width:92vw; overflow-x:auto; padding:2px; }
 .enemy-intent-chip { display:flex; flex-direction:column; gap:1px; min-width:92px; padding:4px 6px; border:1.5px solid var(--ink); border-radius:6px; background:rgba(255,246,218,.94); color:var(--ink); font-size:9px; text-align:center; box-shadow:1px 1px 0 rgba(40,25,20,.5); }
 .enemy-intent-chip small { font-size:8px; color:#704d36; white-space:nowrap; }
 
@@ -750,7 +760,7 @@ html, body {
   transition: opacity 0.25s ease;
 }
 #battle-log.visible { opacity: 1; }
-#battle-log-history { position:absolute; left:10px; bottom:52px; width:min(300px,78vw); max-height:112px; overflow:hidden; display:flex; flex-direction:column; gap:2px; pointer-events:none; opacity:.78; z-index:3; }
+#battle-log-history { position:absolute; left:10px; bottom:52px; width:min(300px,78vw); max-height:72px; overflow:hidden; display:flex; flex-direction:column; gap:2px; pointer-events:none; opacity:.78; z-index:3; }
 .battle-log-history-entry { padding:3px 6px; border-left:3px solid rgba(255,255,255,.55); background:rgba(20,15,20,.5); color:#fff; font-size:9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* =========================================================
@@ -2091,7 +2101,8 @@ body.title-screen-active #mobile-action {
   .queue-label { font-size: 9px; }
   .queue-list { gap: 3px; }
   .queue-item { width: 20px; height: 20px; }
-  #enemy-target-row { top: 190px; gap: 3px; max-width: 92vw; }
+  #enemy-target-stack { top: 190px; }
+  #enemy-target-row { gap: 3px; max-width: 92vw; }
   .enemy-target-chip { min-width: 58px; padding: 2px 4px; }
   .enemy-target-name { font-size: 8px; }
   #ally-hp-list { gap: 4px; padding: 3px 4px; }
@@ -3513,9 +3524,9 @@ html.is-touch-device #mobile-action   { display: block; }
   .btn, button { min-height:34px; }
   .shop-buy-btn { min-height:36px; padding:8px 10px; }
   .shop-item-row { gap:7px; padding:9px 8px; }
-  #battle-log-history { left:6px; bottom:48px; width:72vw; max-height:88px; }
+  #battle-log-history { left:6px; bottom:48px; width:72vw; max-height:58px; }
   .battle-log-history-entry { font-size:8px; }
-  #enemy-intent-row { top:228px; max-width:96vw; }
+  #enemy-intent-row { max-width:96vw; }
   .enemy-intent-chip { min-width:82px; }
   #dex-grid { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:6px; }
   .dex-cell { min-width:0; }

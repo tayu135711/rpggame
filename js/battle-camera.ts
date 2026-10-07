@@ -132,7 +132,7 @@ function showAllyModel(fighter: any, show: boolean = true): void {
   const base = m.userData.baseScale || 0.6;
   const highlightScale = base * 1.18;
   m.scale.set(highlightScale, highlightScale, highlightScale);
-  m.position.z = (m.userData.baseZ ?? 1.4) + 0.55;
+  m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) + 0.55;
   m.userData.highlighted = true;
 }
 
@@ -148,7 +148,7 @@ function highlightAllyModelsForAllOut(fighters: any[]): void {
     const base = m.userData.baseScale || 0.6;
     const highlightScale = base * 1.18;
     m.scale.set(highlightScale, highlightScale, highlightScale);
-    m.position.z = (m.userData.baseZ ?? 1.4) + 0.55;
+    m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) + 0.55;
     m.userData.highlighted = true;
   });
 }

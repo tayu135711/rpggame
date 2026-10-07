@@ -78,7 +78,10 @@ function updateEnemyIntentPreview(): void {
     else if (e.type?.summonAllyIndices && !e.summonUsed) intent = '通常こうげき／なかま召喚';
     else if (e.type?.bodySlam) intent = '通常こうげき／全体ひっさつ';
     else intent = '通常こうげき／まれに全体こうげき';
-    return `<span class="enemy-intent-chip"><strong>${escapeHtml(e.type?.name || 'てき')}</strong><small>候補：${escapeHtml(intent)}</small></span>`;
+    // 2026/10/07 修正: 敵名はターゲット行/HPバーに表示済みのため、候補札からは削除してすっきりさせる。
+    // 敵が複数の場合のみ、どの敵の候補かわかるように小さく名前を添える。
+    const namePrefix = alive.length > 1 ? `${escapeHtml(e.type?.name || 'てき')}：` : '';
+    return `<span class="enemy-intent-chip"><small>${namePrefix}候補：${escapeHtml(intent)}</small></span>`;
   }).join('');
 }
 
@@ -526,6 +529,21 @@ function updateAllyHpList(): void {
         </div>
       </div>`;
   }).join('');
+
+  // 2026/10/07 追加: 行動中キャラカードのタップで「とくぎ / こうげき」を直感発動
+  el.querySelectorAll('.ally-card').forEach((cardEl, i) => {
+    cardEl.addEventListener('click', () => {
+      const f = fighters[i];
+      if (!f || f.hp <= 0) return;
+      if (activeFighter === f) {
+        if (btnSkill && !btnSkill.disabled) {
+          btnSkill.click();
+        } else if (btnNormalAtk && !btnNormalAtk.disabled) {
+          btnNormalAtk.click();
+        }
+      }
+    });
+  });
 }
 
 function updateBattleHeader(): void {
@@ -912,11 +930,6 @@ function nextActor(): void {
   // しまうので、現在の実習ステップの表示(次に押すべきボタンだけ有効)へ戻す。
   if (battleTutorialPracticeActive && typeof showBattleTutorialStep === 'function') {
     showBattleTutorialStep();
-  }
-  // 2026/09/24 追加: オートバトルON時は、ここで毎ラウンド自動的に行動を選ぶ
-  // (attemptAutoBattleActionはbattleTutorialPracticeActive/ゲストNPCの番を自分で除外する)
-  if (window.isAutoBattle && typeof attemptAutoBattleAction === 'function') {
-    attemptAutoBattleAction();
   }
 }
 
@@ -2154,31 +2167,7 @@ window.showFinisherDrawMinigame = showFinisherDrawMinigame;
 // (2026/09/24 修正: 以前は「オート」トグルON時に一度だけ総攻撃ボタンを叩くだけの
 //  一回限りの処理で、2ラウンド目以降は自動化されず結局毎ターン操作が必要だった。
 //  nextActor()側にフックする方式に直し、以後の全ラウンドで自動的に行動が選ばれるようにした)
-const btnBattleAuto = document.getElementById('btn-battle-auto');
 const btnBattleSpeed = document.getElementById('btn-battle-speed');
-
-/**
- * オートバトルON時、現在のコマンド選択中キャラの行動を自動で選ぶ。
- * 可能なら総攻撃(そうこうげき)でまとめて済ませ、1人だけの場合は通常こうげきを選ぶ。
- * 実習中(battleTutorialPracticeActive)やゲストNPCの番(既に別ロジックで自動処理済み)は対象外。
- */
-function attemptAutoBattleAction(): void {
-  if (!window.isAutoBattle) return;
-  if (battleTutorialPracticeActive) return;
-  if (!battleState || !activeFighter || activeFighter.isGuestNPC) return;
-  if (btnAllOut && !btnAllOut.disabled) { btnAllOut.click(); return; }
-  if (btnNormalAtk && !btnNormalAtk.disabled) { btnNormalAtk.click(); return; }
-}
-
-if (btnBattleAuto) {
-  btnBattleAuto.addEventListener('click', () => {
-    window.isAutoBattle = !window.isAutoBattle;
-    btnBattleAuto.style.background = window.isAutoBattle ? 'rgba(255,165,0,0.8)' : 'rgba(0,0,0,0.5)';
-    btnBattleAuto.style.color = window.isAutoBattle ? '#000' : 'white';
-    // ONにした瞬間、既にコマンド入力待ちの状態なら即座に行動を選ぶ
-    attemptAutoBattleAction();
-  });
-}
 
 if (btnBattleSpeed) {
   btnBattleSpeed.addEventListener('click', () => {
@@ -2190,8 +2179,21 @@ if (btnBattleSpeed) {
     } else {
       window.battleTimeScale = 1.0;
       btnBattleSpeed.textContent = 'x1.0';
-      btnBattleSpeed.style.background = 'rgba(0,0,0,0.5)';
+      btnBattleSpeed.style.background = 'rgba(20,15,20,0.7)';
       btnBattleSpeed.style.color = 'white';
+    }
+  });
+}
+
+// 2026/10/07 追加: 戦闘画面(3Dキャンバス)タップで手動の「こうげき」を直感発動
+const battleStageWrapEl = document.getElementById('battle-stage-wrap');
+if (battleStageWrapEl) {
+  battleStageWrapEl.addEventListener('click', (e) => {
+    // ボタンやモーダル類のクリックでなければ通常攻撃を発動
+    const target = e.target as HTMLElement;
+    if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel')) return;
+    if (btnNormalAtk && !btnNormalAtk.disabled && activeFighter) {
+      btnNormalAtk.click();
     }
   });
 }

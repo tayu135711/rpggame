@@ -241,28 +241,29 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   headGroup.add(openEyesGroup);
   headGroup.add(blinkEyesGroup);
 
-  const eyeWhiteMat  = new THREE.MeshBasicMaterial({ color: 0xf9fbff });
+  const eyeWhiteMat  = new THREE.MeshBasicMaterial({ color: 0xdde4eb }); // 2026/10/07 修正: ブルーム閾値以下に抑えて発光を防止(旧0xf9fbff)
   const irisMat      = new THREE.MeshBasicMaterial({ color: 0x4b93d1 });
   const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x17213a });
-  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xeef3f8 }); // 2026/10/07 修正: 真っ白→やや落ち着いた白(旧0xffffff)
   const blinkEyeMat  = new THREE.MeshBasicMaterial({ color: 0x221a22 });
 
   [-0.16, 0.16].forEach(ex => {
-    // 開いた目: 白目・青い虹彩・濃い瞳孔を重ね、近距離でも表情が読める目にする。
-    const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.086, 12, 12), eyeWhiteMat);
-    eyeWhite.position.set(ex, 0.27, 0.42);
+    // 開いた目: 白目を小さめ、虹彩を大きめにして黒目がちのかわいい目にする。
+    // 2026/10/07 修正: 白目が大きく三白眼で「怖い顔」になっていたのを修正。
+    const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 12), eyeWhiteMat);
+    eyeWhite.position.set(ex, 0.27, 0.425);
     openEyesGroup.add(eyeWhite);
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), irisMat);
-    iris.position.set(ex, 0.27, 0.485);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 12), irisMat);
+    iris.position.set(ex, 0.27, 0.47);
     openEyesGroup.add(iris);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 12), eyeMat);
-    eye.position.set(ex, 0.27, 0.525);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), eyeMat);
+    eye.position.set(ex, 0.265, 0.50);
     openEyesGroup.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), highlightMat);
-    hl1.position.set(ex + 0.024, 0.30, 0.48);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), highlightMat);
+    hl1.position.set(ex + 0.018, 0.29, 0.48);
     openEyesGroup.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), highlightMat);
-    hl2.position.set(ex - 0.02, 0.24, 0.48);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 8), highlightMat);
+    hl2.position.set(ex - 0.014, 0.245, 0.48);
     openEyesGroup.add(hl2);
 
     // まばたき・にっこり目

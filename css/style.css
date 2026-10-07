@@ -592,16 +592,17 @@ html, body {
 
 #battle-title {
   position: absolute;
-  top: 70px;
+  top: 60px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 14px;
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 700;
   text-align: center;
   color: #fff;
-  text-shadow: 0 0 6px rgba(0,0,0,.8), 0 2px 2px rgba(0,0,0,.6);
-  background: rgba(20,15,20,0.45);
-  padding: 5px 16px;
+  text-shadow: 0 0 6px rgba(0,0,0,.8);
+  background: rgba(20,15,20,0.7);
+  border: 1px solid rgba(255,255,255,0.2);
+  padding: 4px 16px;
   border-radius: 999px;
   max-width: 90vw;
   white-space: nowrap;
@@ -609,20 +610,31 @@ html, body {
   text-overflow: ellipsis;
   z-index: 3;
   pointer-events: none;
+  animation: battle-title-fade 3.2s forwards;
+}
+
+@keyframes battle-title-fade {
+  0% { opacity: 0; transform: translate(-50%, -8px); }
+  15% { opacity: 1; transform: translate(-50%, 0); }
+  75% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -6px); pointer-events: none; display: none; }
 }
 
 /* 敵HP: 背景の上にフロート表示 (画面上部) */
+/* 2026/10/07 修正: ダーク半透明に変更して3Dシーンと馴染むようにする */
 #enemy-hp-float {
   position: absolute;
   top: 112px;
   left: 50%;
   transform: translateX(-50%);
   width: min(320px, 78vw);
-  background: rgba(255,250,240,0.92);
-  border: 2px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
+  background: rgba(20,15,20,0.82);
+  border: 2px solid rgba(255,255,255,0.18);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
   padding: 5px 10px;
   z-index: 3;
+  color: #fff;
+  border-radius: 8px;
 }
 
 /* 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) */
@@ -650,20 +662,23 @@ html, body {
 .enemy-intent-chip { display:flex; flex-direction:column; gap:1px; min-width:92px; padding:4px 6px; border:1.5px solid var(--ink); border-radius:6px; background:rgba(255,246,218,.94); color:var(--ink); font-size:9px; text-align:center; box-shadow:1px 1px 0 rgba(40,25,20,.5); }
 .enemy-intent-chip small { font-size:8px; color:#704d36; white-space:nowrap; }
 
+/* 2026/10/07 修正: ダーク系に統一して戦闘画面全体の統一感を持たせる */
 .enemy-target-chip {
-  background: rgba(255,250,240,0.9);
-  border: 2px solid var(--ink);
+  background: rgba(20,15,20,0.78);
+  border: 2px solid rgba(255,255,255,0.18);
   padding: 3px 8px;
   min-width: 68px;
   cursor: pointer;
   opacity: 0.72;
   transition: opacity 0.15s, transform 0.15s;
+  border-radius: 6px;
 }
 .enemy-target-chip:hover { opacity: 0.92; }
 .enemy-target-chip.active {
   opacity: 1;
   transform: translateY(-2px);
-  box-shadow: 2px 2px 0 var(--ink);
+  border-color: rgba(255,255,255,0.45);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
 }
 .enemy-target-name {
   font-size: 10px;
@@ -672,6 +687,7 @@ html, body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: #fff;
 }
 .hpbar-outer.mini {
   height: 5px;
@@ -687,14 +703,14 @@ html, body {
   font-size: 13px;
   font-weight: 800;
   margin-bottom: 4px;
-  color: var(--ink);
+  color: #fff; /* 2026/10/07 修正: ダーク背景に対応 */
 }
 
 /* 2026/08/03 追加: HPバー横の「HP」ラベル文字 */
 .hp-label-tag {
   font-size: 11px;
   font-weight: 800;
-  color: var(--red);
+  color: #ff6b6b; /* 2026/10/07 修正: 明るめの赤で視認性向上 */
   margin-right: 3px;
   letter-spacing: 0.5px;
 }
@@ -712,10 +728,11 @@ html, body {
 }
 
 .hpbar-outer {
-  background: #e6d8b8;
+  background: #1b1b1b; /* 2026/10/07 修正: ダークなスロット背景で緑バーを引き立たせる */
   height: 13px;
   overflow: hidden;
-  border: 2px solid var(--ink);
+  border: 1.5px solid rgba(255,255,255,0.25);
+  border-radius: 4px;
 }
 
 .hpbar-inner {
@@ -768,40 +785,45 @@ html, body {
 ========================================================= */
 #battle-bottom-bar {
   flex: 0 0 auto;
-  background: linear-gradient(180deg, rgba(20,15,20,0) 0%, rgba(20,15,20,0.28) 35%, rgba(20,15,20,0.4) 100%);
+  /* 2026/10/07 修正: 背景を少し濃くして3Dシーンとの区切りを明確にし、コマンドやカードを読みやすくする */
+  background: linear-gradient(180deg, rgba(20,15,20,0) 0%, rgba(20,15,20,0.45) 20%, rgba(20,15,20,0.6) 100%);
   padding: 4px 8px 10px;
 }
 
 /* =========================================================
    ボタン共通スタイル & 属性コマンド
 ========================================================= */
-/* コマンドエリア — 丸ボタンを横並びにして敵に注目させる */
-/* 2026/08/01 修正: 以前はflex-wrapで、ボタンの表示/非表示によって並びがガタガタ動いていた。
-   常に5列×2行の固定グリッドにして、使えないコマンドは「消える」のではなく「グレーアウトする」
-   だけにすることで、行動中のキャラが変わっても位置が動かないようにする */
+/* =========================================================
+   スマートアクションドック (2026/10/07 刷新: 画面下部占有型コマンドを廃止し、右下フロートドックへ)
+========================================================= */
 #battle-actions {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 2px 2px 6px;
+  position: absolute;
+  right: 14px;
+  bottom: 84px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 240px;
+  justify-content: flex-end;
+  z-index: 20;
+  pointer-events: auto;
 }
 
 .btn {
   background: #4a7ca8;
   color: #fff;
-  border: 2.5px solid var(--ink);
-  padding: 11px 20px;
+  border: 1.5px solid rgba(255,255,255,0.25);
+  padding: 8px 14px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
   font-family: inherit;
-  transition: transform 0.08s;
-  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.08s, filter 0.1s;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  border-radius: 8px;
 }
 
-/* コマンドボタン: グリッドの1マスにきっちり収まる横長ピル型 (2026/08/01 修正: 固定px幅→グリッド追従) */
+/* コマンドボタン: コンパクトな半透明ピル/カプセル型 */
 .btn.cmd {
   display: flex;
   align-items: center;
@@ -809,19 +831,19 @@ html, body {
   justify-content: center;
   font-size: 11px;
   flex-direction: row;
-  box-shadow: 2px 2px 0 var(--ink);
-  padding: 4px 6px;
-  border-radius: 19px;
-  width: 100%;
-  height: 38px;
-  background: linear-gradient(180deg, #dff4fb, #bfeefb);
-  color: #11506b;
-  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+  padding: 5px 10px;
+  border-radius: 20px;
+  width: auto;
+  min-width: 68px;
+  height: 32px;
+  background: rgba(30,40,55,0.85);
+  color: #fff;
+  font-weight: 800;
+  backdrop-filter: blur(4px);
 }
 
-/* ボタン内のラベルは文字数が変わっても幅が変化しないよう、1行に固定して省略する
-   (2026/07/30 追加: とくぎ名+MP消費など文字数が長い時にコマンド配置全体が
-   ガタガタ動いてしまっていたのを解消) */
+/* ボタン内のラベル */
 .btn.cmd span:not(.cmd-icon) {
   overflow: hidden;
   white-space: nowrap;
@@ -900,9 +922,10 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(255,250,240,0.92);
-  border: 2px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
+  /* 2026/10/07 修正: 明るい背景→ダーク半透明に変更。3Dシーンの上で浮いて見えず馴染むように */
+  background: rgba(20,15,20,0.78);
+  border: 2px solid rgba(255,255,255,0.18);
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.4);
   padding: 5px 10px;
   z-index: 3;
   max-width: 46vw;
@@ -910,7 +933,7 @@ html, body {
 .queue-label {
   font-size: 11px;
   font-weight: 800;
-  color: var(--ink);
+  color: #fff; /* 2026/10/07 修正: ダーク背景に合わせて白に */
 }
 .queue-list {
   display: flex;
@@ -946,63 +969,70 @@ html, body {
 #active-actor-label {
   font-size: 11px;
   font-weight: 800;
-  color: var(--ink);
+  color: #fff; /* 2026/10/07 修正: ダーク背景に合わせて白に */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 /* Ally card / battle bottom UI */
-#ally-hp-list { display:flex; gap:8px; justify-content:center; align-items:flex-end; padding:6px 10px; flex-wrap: wrap; }
+/* Ally card / battle bottom UI */
+#ally-hp-list { display:flex; gap:6px; justify-content:center; align-items:flex-end; padding:2px 6px; flex-wrap: wrap; }
 .ally-card {
-  background: linear-gradient(180deg, rgba(12,10,12,0.92), rgba(36,26,26,0.92));
+  background: rgba(18, 22, 30, 0.88);
   color: #fff;
-  border: 2px solid rgba(20,15,20,0.9);
-  width: 156px;
-  min-width: 156px;
-  border-radius: 10px;
-  padding: 6px 8px;
-  display:flex;
-  gap:8px;
-  align-items:center;
-  box-shadow: 3px 3px 0 var(--ink);
-  overflow: hidden; /* 2026/07/31 修正: 中身が幅に収まらない場合でもカードの外へ数字がはみ出さないようにする保険 */
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  width: 140px;
+  min-width: 130px;
+  border-radius: 8px;
+  padding: 4px 6px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  overflow: hidden;
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
 }
 .ally-card.fainted { opacity: 0.45; }
-/* 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(敵も味方のときも)」との要望を受け、
-   ボス級モンスターに共通の豪華な金縁+光彩フレームを追加する。
-   (敵側は#enemy-hp-float、味方側は.ally-card、図鑑は.dex-cellにそれぞれ付与) */
+/* ボス級モンスターのフレーム */
 .tier-boss-frame {
-  border: 2px solid #f0c94a !important;
-  box-shadow: 0 0 0 2px #7a4a12, 0 0 10px 2px rgba(240,201,74,0.7), 3px 3px 0 var(--ink) !important;
+  border: 1.5px solid #f0c94a !important;
+  box-shadow: 0 0 8px 1px rgba(240,201,74,0.5), 0 2px 6px rgba(0,0,0,0.4) !important;
   position: relative;
 }
 .tier-boss-frame::before {
   content: '★';
   position: absolute;
-  top: -9px;
+  top: -8px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 13px;
+  font-size: 11px;
   color: #f0c94a;
-  text-shadow: 0 0 3px #7a4a12, 0 1px 0 var(--ink);
+  text-shadow: 0 0 3px #7a4a12;
   z-index: 2;
   pointer-events: none;
 }
-.ally-card.tier-boss-frame { background: linear-gradient(180deg, rgba(58,40,10,0.94), rgba(20,15,20,0.94)); }
+.ally-card.tier-boss-frame { background: rgba(38, 28, 12, 0.92); }
 .dex-cell.tier-boss-frame { background: linear-gradient(180deg, #fff6d9, var(--cream)); }
-.ally-card.active { background: linear-gradient(180deg,#fff8d9,#fff2b2); color: var(--ink); border-color: #d8b34a; transform: translateY(-6px); position: relative; }
-/* little red arrow indicator like the reference image */
+.ally-card.active {
+  background: rgba(26, 42, 58, 0.95);
+  border-color: #50b0ff;
+  box-shadow: 0 0 10px rgba(80,176,255,0.6);
+  transform: translateY(-4px);
+  position: relative;
+}
 .ally-card.active::after {
   content: '';
   position: absolute;
-  left: 8px;
-  bottom: -8px;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
   width: 0; height: 0;
-  border-left: 8px solid transparent;
-  border-right: 8px solid transparent;
-  border-top: 8px solid #d84a3a; /* red arrow */
-  filter: drop-shadow(0 1px 0 rgba(0,0,0,0.25));
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 6px solid #50b0ff;
 }
 
 .ally-card-left { display:flex; flex-direction:column; align-items:center; gap:4px; }

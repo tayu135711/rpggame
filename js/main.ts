@@ -56,9 +56,9 @@ const composer = new THREE.EffectComposer(renderer);
 composer.addPass(new THREE.RenderPass(scene, camera));
 const bloomPass = new THREE.UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.6,   // strength
-  0.35,  // radius
-  0.82   // threshold — 空の輝度(約0.77)より上、黄色いマーカー等(約0.88)より下に設定
+  0.28,  // strength — 2026/10/07 修正: 0.6→0.28(光りすぎ・白飛び対策)
+  0.25,  // radius  — 2026/10/07 修正: 0.35→0.25(にじみの広がりも抑える)
+  0.92   // threshold — 2026/10/07 修正: 0.82→0.92(ほぼ自己発光素材だけが光る)
 );
 composer.addPass(bloomPass);
 bloomPass.basic.toneMapped = false; // ブルーム最終描画でのトーンマッピング二重適用を止める(上記参照)

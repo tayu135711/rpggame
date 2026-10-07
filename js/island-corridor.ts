@@ -14,6 +14,50 @@ let shrineQuizzes: any[]   = [];
 let shrineAnswers: any[]   = [];
 let shrineStageNo: number | null = null;
 
+/* ---------------------------------------------------------
+   学びの回廊の体験型ガイド (2026/10/07 追加)
+   村のこどもが口で説明するだけだった回廊を、初めて入るときだけ、指と光る枠で
+   「ここを押す」と順に案内して、実際に操作しながら覚えてもらう。
+     1/3 入場の確認で「はい」 → 2/3 最初のクイズで「こたえ」を選ぶ → 3/3 「つぎへ」
+   ・最初の1問が終わったら storyFlags.seenCorridorTutorial を記録して、以後は出さない
+   ・「いいえ」で戻った場合は記録しない(次に入るとき、もう一度案内する)
+   ・指の描画は story.ts の updateTakeoTutorialCursor() を使い回している
+--------------------------------------------------------- */
+const CORRIDOR_GUIDE_STEPS: Record<string, { selector: string; label: string; progress: string }> = {
+  enter:  { selector: '#btn-generic-confirm-yes', label: 'はい',   progress: '1/3' },
+  answer: { selector: '#shrine-quiz-options',     label: 'こたえ', progress: '2/3' },
+  next:   { selector: '#btn-shrine-quiz-next',    label: 'つぎへ', progress: '3/3' },
+};
+
+function corridorGuideActive(): boolean {
+  return typeof storyFlags !== 'undefined' && !storyFlags.seenCorridorTutorial;
+}
+
+/** 回廊ガイドの指を出す。step は 'enter' | 'answer' | 'next'。もう見たあとなら何もしない */
+function corridorGuideShow(step: string): void {
+  if (!corridorGuideActive()) return;
+  const s = CORRIDOR_GUIDE_STEPS[step];
+  if (!s || typeof window.updateTakeoTutorialCursor !== 'function') return;
+  window.updateTakeoTutorialCursor({
+    tutorialTarget: s.selector, tutorialCursorLabel: s.label,
+    tutorialMode: 'press', tutorialProgress: s.progress,
+  });
+}
+window.corridorGuideShow = corridorGuideShow;
+
+function corridorGuideHide(): void {
+  if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
+}
+window.corridorGuideHide = corridorGuideHide;
+
+/** 最初の1問を終えたとき(「つぎへ」を押したとき)に呼ぶ。以後ガイドは出さない */
+function corridorGuideFinish(): void {
+  corridorGuideHide();
+  if (typeof storyFlags === 'undefined' || storyFlags.seenCorridorTutorial) return;
+  storyFlags.seenCorridorTutorial = true;
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
 /**
  * 3問のクイズを重複なしで生成して shrineQuizzes に格納する
  * 2026/08/10 修正: KNOWLEDGE_BANKの残数が少ないステージだとgetRandomQuizQuestionが
@@ -76,12 +120,19 @@ function openShrineQuiz(questionIdx: number) {
   ).join('');
   modal.style.display = 'flex';
 
+  // 初回だけ: 最初のクイズで「こたえを選ぶ」場所を指で示す(2026/10/07 追加)
+  if (questionIdx === 0 && corridorGuideActive()) {
+    if (typeof showToast === 'function') showToast('3もん ぜんぶ せいかいすると ガチャが まわせるよ！');
+    corridorGuideShow('answer');
+  }
+
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       resultEl.style.display = 'block';
       nextBtn.style.display = 'inline-block';
+      if (questionIdx === 0) corridorGuideShow('next');
 
       const isCorrect = (chosen === quiz.correctAnswer);
       shrineAnswers[questionIdx] = isCorrect;
@@ -97,6 +148,7 @@ function openShrineQuiz(questionIdx: number) {
   });
 
   nextBtn.onclick = () => {
+    if (questionIdx === 0) corridorGuideFinish();
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
     window.dialogueOpen = false; // 2026/09/01 追加

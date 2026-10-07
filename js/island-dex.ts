@@ -1404,3 +1404,151 @@ if (dexViewerActionBtns.idle) dexViewerActionBtns.idle.addEventListener('click',
 if (dexViewerActionBtns.attack) dexViewerActionBtns.attack.addEventListener('click', () => setViewerAction('attack'));
 if (dexViewerActionBtns.happy) dexViewerActionBtns.happy.addEventListener('click', () => setViewerAction('happy'));
 if (dexViewerActionBtns.blink) dexViewerActionBtns.blink.addEventListener('click', () => setViewerAction('blink'));
+
+
+/* ---------------------------------------------------------
+   ボックス(冷蔵庫)の体験型ガイド (2026/10/07 追加)
+   村のおばあさんが口で説明するだけだったボックスを、島に戻ったとき一度だけ、
+   指と光る枠で「ここを押す」と順に案内して、実際に預けて・呼び戻してもらう。
+     1/5 メニュー → 2/5 パーティ → 3/5 なかまの「ボックスへ」
+       → 4/5 「ボックス」 → 5/5 カードの「パーティへ」(呼び戻して完了)
+   ・始まる条件: 村のチュートリアルを終えている(tutorial:village1:done)/まだ見ていない/
+     パーティに仲間が1体以上いる/ボックスが空
+     (村のチュートリアルは新規プレイでしか立たないので、昔のセーブの人には出ない)
+   ・押した結果の「状態」を見て次の指を決める方式(クリックを数えない)。
+     途中でパーティ画面を閉じても、開き直せば続きから案内する
+   ・ボックスは探索中は開けない(renderBoxRoster参照)ので、島に戻ったときの案内にしている
+   ・完了で storyFlags.seenBoxTutorial を記録して、以後は出さない
+   ・指の描画は story.ts の updateTakeoTutorialCursor() を使い回している
+--------------------------------------------------------- */
+const BOX_GUIDE_VILLAGE_DONE = 'tutorial:village1:done';
+
+interface BoxGuideStep { key: string; selector: string; label: string; progress: string; }
+
+let boxGuideActive = false;      // ガイドが進行中か
+let boxGuideSentOnce = false;    // 一度でも仲間をボックスに預けたか(=前半が終わったか)
+let boxGuideShownKey = '';       // いま画面に出している指の内容(同じなら描き直さない)
+let boxGuideToastShown = false;  // 「ここが冷蔵庫」の一言を出したか
+
+/** 島で操作できる状態か(会話・確認・チュートリアルツアー中は、他の案内を邪魔しない) */
+function boxGuideFieldIsFree(): boolean {
+  if (typeof islandOverlayOpen === 'undefined' || !islandOverlayOpen) return false;
+  if (window.dialogueOpen || window.confirmDialogOpen) return false;
+  const lock = document.getElementById('takeo-tutorial-lock');
+  if (lock && lock.classList.contains('active')) return false;
+  return true;
+}
+
+/** 始めてよいか */
+function boxGuideShouldStart(): boolean {
+  if (typeof storyFlags === 'undefined' || storyFlags.seenBoxTutorial) return false;
+  if (typeof openedChestIds === 'undefined' || !openedChestIds.has(BOX_GUIDE_VILLAGE_DONE)) return false;
+  if (explorationPartyLocked) return false;
+  if (party.length < 1) return false;
+  if (box.length > 0) {
+    // すでに自分でボックスを使っているので、案内は要らない
+    storyFlags.seenBoxTutorial = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    return false;
+  }
+  return true;
+}
+
+/** 画面の状態から、いま指すべき場所を決める。指す場所がなければ null */
+function boxGuideCurrentStep(): BoxGuideStep | null {
+  const modalOpen = partyModal.style.display === 'flex';
+  const inBoxView = !!document.querySelector('#party-roster .box-view');
+  const menuOpen = !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open');
+  const early = !boxGuideSentOnce; // 前半(まだ預けていない)だけ「n/5」を出す
+
+  if (!modalOpen) {
+    return menuOpen
+      ? { key: 'party',  selector: '#btn-open-party',         label: 'パーティ', progress: early ? '2/5' : '' }
+      : { key: 'menu',   selector: '#btn-island-menu-toggle', label: 'メニュー', progress: early ? '1/5' : '' };
+  }
+  if (!boxGuideSentOnce) {
+    if (inBoxView) {
+      // まだ預けていないのにボックス画面を開いた人は、パーティ画面へ戻してあげる
+      return { key: 'toParty', selector: '#party-roster .box-view-heading .roster-tab', label: 'パーティへ', progress: '' };
+    }
+    return { key: 'send', selector: '#party-roster .roster-action.muted', label: 'ボックスへ', progress: '3/5' };
+  }
+  // 後半: 預けたあと
+  if (inBoxView) {
+    return { key: 'call', selector: '#party-roster .box-card .roster-action.primary', label: 'パーティへ', progress: '5/5' };
+  }
+  return { key: 'openBox', selector: '#btn-open-box', label: 'ボックス', progress: '4/5' };
+}
+
+function boxGuideFinish(): void {
+  boxGuideActive = false;
+  boxGuideShownKey = '';
+  if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
+  if (typeof storyFlags !== 'undefined') storyFlags.seenBoxTutorial = true;
+  if (typeof showToast === 'function') showToast('ボックスは なかまの れいぞうこ！ あずけている間は 鮮度が ゆっくりしか へらないよ');
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** 0.4秒おきに画面の状態を見て、指を出す/動かす/消す */
+function boxGuideTick(): void {
+  if (!boxGuideActive) {
+    if (!boxGuideFieldIsFree() || !boxGuideShouldStart()) return;
+    boxGuideActive = true;
+    boxGuideSentOnce = false;
+    boxGuideShownKey = '';
+    boxGuideToastShown = false;
+  }
+
+  // 預けた/呼び戻したの判定(状態を見て決める)
+  if (box.length > 0) boxGuideSentOnce = true;
+  if (boxGuideSentOnce && box.length === 0) { boxGuideFinish(); return; }
+
+  // 他の案内(会話・確認・島ツアー)の最中は触らない。終わったら描き直せるよう記憶は消す
+  if (!boxGuideFieldIsFree()) { boxGuideShownKey = ''; return; }
+
+  // 預けた直後、ボックス画面を開いたとき一度だけ、冷蔵庫の一言を出す
+  if (boxGuideSentOnce && !boxGuideToastShown && document.querySelector('#party-roster .box-view')) {
+    boxGuideToastShown = true;
+    if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。あずけている間は 鮮度が ゆっくり へるよ');
+  }
+
+  const step = boxGuideCurrentStep();
+  const target = step ? document.querySelector(step.selector) as HTMLElement | null : null;
+  if (!step || !target || target.offsetParent === null) {
+    // 指す場所がまだ無い(画面を切り替え中など)。いったん消して待つ
+    if (boxGuideShownKey !== '') {
+      boxGuideShownKey = '';
+      if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
+    }
+    return;
+  }
+  let r = target.getBoundingClientRect();
+  // 一覧の下のほうにあって画面の外なら、見える位置までスクロールしてから指す
+  if (r.width > 0 && (r.top < 0 || r.bottom > window.innerHeight) && typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ block: 'center' });
+    r = target.getBoundingClientRect();
+  }
+  // 別のウィンドウ(ずかん等)が上にかぶさっていたら、指さずに待つ(指だけ浮いて見えるのを防ぐ)
+  if (r.width > 0 && typeof document.elementFromPoint === 'function') {
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!top || !(target === top || target.contains(top))) {
+      if (boxGuideShownKey !== '') {
+        boxGuideShownKey = '';
+        if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
+      }
+      return;
+    }
+  }
+  const key = `${step.key}|${Math.round(r.left)}|${Math.round(r.top)}|${Math.round(r.width)}|${Math.round(r.height)}`;
+  if (key === boxGuideShownKey) return;
+  boxGuideShownKey = key;
+  if (typeof window.updateTakeoTutorialCursor === 'function') {
+    window.updateTakeoTutorialCursor({
+      tutorialTarget: step.selector, tutorialCursorLabel: step.label,
+      tutorialMode: 'press', tutorialProgress: step.progress,
+    });
+  }
+}
+window.boxGuideTick = boxGuideTick;
+window.getBoxGuideState = () => ({ active: boxGuideActive, sentOnce: boxGuideSentOnce, shown: boxGuideShownKey });
+setInterval(boxGuideTick, 400);

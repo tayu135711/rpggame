@@ -1178,6 +1178,8 @@ function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
     message: '学びの回廊に 入場しますか？\n鳥居をくぐって 3つの クイズに 挑戦しよう',
     onYes: () => {
       c.promptOpen = false;
+      // 2026/10/07 追加: 入場の確認で出していた体験型ガイドの指を消す(次は最初のクイズで出る)
+      if (typeof window.corridorGuideHide === 'function') window.corridorGuideHide();
       if (typeof setupShrineArena !== 'function') return;
       const player = window.player;
       corridorReturnState = {
@@ -1196,8 +1198,11 @@ function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
     onNo: () => {
       c.promptAnswered = true;
       c.promptOpen = false;
+      if (typeof window.corridorGuideHide === 'function') window.corridorGuideHide();
     },
   });
+  // 2026/10/07 追加: 初めて入るときだけ、「はい」を指で示す体験型ガイド(island-corridor.ts)
+  if (typeof window.corridorGuideShow === 'function') window.corridorGuideShow('enter');
 }
 
 /** 入口への近接判定(毎フレーム呼び出す) */

@@ -64,25 +64,13 @@ function log(msg: string): void {
   }, 2200);
 }
 
-/** 敵AIは実行時に抽選するため、断定ではなく次に起こり得る行動候補を表示する。 */
+/** 敵の行動候補表示 (ユーザー要望により完全撤去) */
 function updateEnemyIntentPreview(): void {
   const el = document.getElementById('enemy-intent-row');
-  if (!el || !battleState) return;
-  const alive = battleState.enemies.filter((e: BattleEnemy) => e.hp > 0);
-  if (!alive.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
-  el.style.display = 'flex';
-  el.innerHTML = alive.map((e: BattleEnemy) => {
-    let intent = '通常こうげき';
-    if ((e.stunTurns || 0) > 0) intent = 'うごけない';
-    else if (e.bound) intent = 'からみつきで うごけない';
-    else if (e.type?.summonAllyIndices && !e.summonUsed) intent = '通常こうげき／なかま召喚';
-    else if (e.type?.bodySlam) intent = '通常こうげき／全体ひっさつ';
-    else intent = '通常こうげき／まれに全体こうげき';
-    // 2026/10/07 修正: 敵名はターゲット行/HPバーに表示済みのため、候補札からは削除してすっきりさせる。
-    // 敵が複数の場合のみ、どの敵の候補かわかるように小さく名前を添える。
-    const namePrefix = alive.length > 1 ? `${escapeHtml(e.type?.name || 'てき')}：` : '';
-    return `<span class="enemy-intent-chip"><small>${namePrefix}候補：${escapeHtml(intent)}</small></span>`;
-  }).join('');
+  if (el) {
+    el.innerHTML = '';
+    el.style.display = 'none';
+  }
 }
 
 // 2026/07/30 追加: 「戦闘のテンポが速すぎる」との声を受けて、演出の「間」を

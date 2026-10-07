@@ -189,48 +189,57 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   headGroup.position.set(0, 0.85, 0);
   g.add(headGroup);
 
-  // 頭本体
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16), skin);
+  // 頭本体 (滑らかな球体)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 20), skin);
   head.position.y = 0.29; head.castShadow = true;
   headGroup.add(head);
 
-  // 後頭部〜サイドの髪
+  // 後頭部〜サイドのふんわり髪
   const hairShell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.445, 20, 14, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, 0.82, 1.35),
+    new THREE.SphereGeometry(0.448, 24, 16, Math.PI / 2 + 0.6, Math.PI * 2 - 1.2, 0.65, 1.45),
     hairMat
   );
   hairShell.position.y = 0.29; hairShell.castShadow = true;
   headGroup.add(hairShell);
 
-  // 襟足の房
-  for (let i = -2; i <= 2; i++) {
-    const ang = Math.PI / 2 + 1.0 + (i + 2) * ((Math.PI * 2 - 2.0) / 4);
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 8), hairMat);
-    tuft.position.set(Math.cos(ang) * 0.43, 0.02, Math.sin(ang) * 0.43);
-    tuft.rotation.x = Math.PI;
-    headGroup.add(tuft);
-  }
+  // サイドの髪房 (左右の自然なもみあげ・サイドヘア)
+  [-0.38, 0.38].forEach(sx => {
+    const sideHair = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), hairMat);
+    sideHair.scale.set(0.6, 1.4, 0.8);
+    sideHair.position.set(sx, 0.22, 0.12);
+    sideHair.rotation.z = sx < 0 ? 0.15 : -0.15;
+    headGroup.add(sideHair);
+  });
+
+  // 襟足のふんわり丸み髪 (トゲトゲを廃止し、自然なボリューム感に)
+  [-0.2, 0, 0.2].forEach((sx, i) => {
+    const napeHair = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), hairMat);
+    napeHair.scale.set(1.1, 0.8, 0.9);
+    napeHair.position.set(sx, 0.08, -0.36 + Math.abs(sx) * 0.05);
+    headGroup.add(napeHair);
+  });
 
   // つむじの跳ねっ毛(アホ毛)
-  const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.24, 8), hairMat);
-  ahoge.position.set(0, 0.72, -0.1);
-  ahoge.rotation.x = -0.4;
+  const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.22, 8), hairMat);
+  ahoge.position.set(0, 0.72, -0.05);
+  ahoge.rotation.x = -0.35;
   headGroup.add(ahoge);
 
-  // 前髪
+  // 前髪 (額に沿ったやわらかな毛束)
   for (let i = -2; i <= 2; i++) {
-    const bang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 8), hairMat);
-    bang.position.set(i * 0.075, 0.45 - Math.abs(i) * 0.02, 0.36 + Math.abs(i) * 0.008);
-    bang.rotation.x = 0.5;
+    const bang = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), hairMat);
+    bang.scale.set(0.7, 1.2, 0.45);
+    bang.position.set(i * 0.072, 0.44 - Math.abs(i) * 0.02, 0.38 + (2 - Math.abs(i)) * 0.015);
+    bang.rotation.x = 0.25;
     bang.rotation.z = i * -0.08;
     headGroup.add(bang);
   }
 
-  // ほっぺの赤み
-  [-0.29, 0.29].forEach(ex => {
-    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.085, 16), blush);
-    cheek.position.set(ex, 0.23, 0.355);
-    cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
+  // ほっぺのふんわりチーク (顔の側面に綺麗に密着)
+  [-0.25, 0.25].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.072, 16), blush);
+    cheek.position.set(ex, 0.21, 0.36);
+    cheek.rotation.y = ex < 0 ? -0.6 : 0.6;
     headGroup.add(cheek);
   });
 
@@ -241,80 +250,106 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   headGroup.add(openEyesGroup);
   headGroup.add(blinkEyesGroup);
 
-  const eyeWhiteMat  = new THREE.MeshBasicMaterial({ color: 0xdde4eb }); // 2026/10/07 修正: ブルーム閾値以下に抑えて発光を防止(旧0xf9fbff)
-  const irisMat      = new THREE.MeshBasicMaterial({ color: 0x4b93d1 });
-  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x17213a });
-  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xeef3f8 }); // 2026/10/07 修正: 真っ白→やや落ち着いた白(旧0xffffff)
+  const eyeWhiteMat  = new THREE.MeshBasicMaterial({ color: 0xdce5ed }); // ブルーム発光防止
+  const irisMat      = new THREE.MeshBasicMaterial({ color: 0x3b82f6 }); // 澄んだ鮮やかなブルー
+  const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x182033 }); // アイライン・瞳孔
+  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }); // ツヤ
   const blinkEyeMat  = new THREE.MeshBasicMaterial({ color: 0x221a22 });
 
-  [-0.16, 0.16].forEach(ex => {
-    // 開いた目: 白目を小さめ、虹彩を大きめにして黒目がちのかわいい目にする。
-    // 2026/10/07 修正: 白目が大きく三白眼で「怖い顔」になっていたのを修正。
-    const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 12), eyeWhiteMat);
-    eyeWhite.position.set(ex, 0.27, 0.425);
-    openEyesGroup.add(eyeWhite);
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 12), irisMat);
-    iris.position.set(ex, 0.27, 0.47);
-    openEyesGroup.add(iris);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), eyeMat);
-    eye.position.set(ex, 0.265, 0.50);
-    openEyesGroup.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), highlightMat);
-    hl1.position.set(ex + 0.018, 0.29, 0.48);
-    openEyesGroup.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 8), highlightMat);
-    hl2.position.set(ex - 0.014, 0.245, 0.48);
-    openEyesGroup.add(hl2);
+  // 左右の目 (顔の球面に沿わせて配置し、横顔でも絶対に空中に飛び出さないようにする)
+  [-0.135, 0.135].forEach(ex => {
+    const eyeSocket = new THREE.Group();
+    // 頭の球面の法線にぴったり合わせる
+    const rotY = ex < 0 ? -0.32 : 0.32;
+    eyeSocket.position.set(ex, 0.27, 0.416);
+    eyeSocket.rotation.y = rotY;
+
+    // 白目
+    const eyeWhite = new THREE.Mesh(new THREE.CircleGeometry(0.062, 16), eyeWhiteMat);
+    eyeWhite.scale.set(1.0, 1.15, 1.0);
+    eyeSocket.add(eyeWhite);
+
+    // 上まつげ・アイライン
+    const lash = new THREE.Mesh(new THREE.TorusGeometry(0.060, 0.011, 6, 12, Math.PI * 0.75), eyeMat);
+    lash.position.set(0, 0.015, 0.001);
+    lash.rotation.z = Math.PI * 0.125;
+    eyeSocket.add(lash);
+
+    // 虹彩 (青い瞳)
+    const iris = new THREE.Mesh(new THREE.CircleGeometry(0.046, 16), irisMat);
+    iris.position.set(ex < 0 ? 0.006 : -0.006, -0.004, 0.001);
+    eyeSocket.add(iris);
+
+    // 瞳孔 (濃色コア)
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.030, 14), eyeMat);
+    pupil.position.set(ex < 0 ? 0.006 : -0.006, -0.002, 0.002);
+    eyeSocket.add(pupil);
+
+    // キラキラハイライト
+    const hl1 = new THREE.Mesh(new THREE.CircleGeometry(0.015, 10), highlightMat);
+    hl1.position.set(ex < 0 ? 0.020 : 0.008, 0.018, 0.003);
+    eyeSocket.add(hl1);
+
+    const hl2 = new THREE.Mesh(new THREE.CircleGeometry(0.008, 8), highlightMat);
+    hl2.position.set(ex < 0 ? -0.008 : -0.020, -0.016, 0.003);
+    eyeSocket.add(hl2);
+
+    openEyesGroup.add(eyeSocket);
 
     // まばたき・にっこり目
+    const blinkSocket = new THREE.Group();
+    blinkSocket.position.set(ex, 0.26, 0.416);
+    blinkSocket.rotation.y = rotY;
     const blinkArc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.055, 0.012, 8, 12, Math.PI),
+      new THREE.TorusGeometry(0.054, 0.012, 6, 12, Math.PI * 0.75),
       blinkEyeMat
     );
-    blinkArc.position.set(ex, 0.26, 0.445);
-    blinkArc.rotation.z = Math.PI;
-    blinkEyesGroup.add(blinkArc);
+    blinkArc.rotation.z = Math.PI * 1.125;
+    blinkSocket.add(blinkArc);
+    blinkEyesGroup.add(blinkSocket);
 
+    // まゆげ
     const brow = new THREE.Mesh(
-      new THREE.TorusGeometry(0.066, 0.009, 6, 12, Math.PI),
+      new THREE.TorusGeometry(0.052, 0.008, 6, 10, Math.PI * 0.5),
       blinkEyeMat
     );
-    brow.position.set(ex, 0.39, 0.445);
-    brow.rotation.z = Math.PI;
+    brow.position.set(ex, 0.375, 0.415);
+    brow.rotation.y = rotY;
+    brow.rotation.z = Math.PI * 1.25;
     headGroup.add(brow);
   });
 
-  // 口 (にっこり)
+  // 口 (ちいさなにっこりマウス)
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x9a483c });
   const mouth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.05, 0.013, 8, 12, Math.PI),
-    new THREE.MeshBasicMaterial({ color: 0x8a4a3a })
+    new THREE.TorusGeometry(0.042, 0.010, 6, 12, Math.PI * 0.6),
+    mouthMat
   );
-  mouth.position.set(0, 0.15, 0.44);
-  mouth.rotation.x = Math.PI;
+  mouth.position.set(0, 0.165, 0.422);
+  mouth.rotation.x = Math.PI * 0.95;
+  mouth.rotation.z = Math.PI;
   headGroup.add(mouth);
 
-  // 標準の帽子
+  // 標準の帽子 (スポーティなキャップ)
   if (!opts?.hatless) {
+    // クラウン (頭頂ドーム)
     const capTop = new THREE.Mesh(
-      new THREE.SphereGeometry(0.4, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.SphereGeometry(0.448, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
       capMat
     );
-    capTop.position.y = 0.57; capTop.castShadow = true;
+    capTop.position.y = 0.32; capTop.castShadow = true;
     headGroup.add(capTop);
 
-    const capPanel = new THREE.Mesh(
-      new THREE.SphereGeometry(0.405, 16, 10, -0.5, 1.0, 0, Math.PI * 0.4),
-      capBrimMat
-    );
-    capPanel.position.y = 0.57;
-    headGroup.add(capPanel);
-
-    const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), capBrimMat);
-    capButton.position.set(0, 0.87, 0);
+    // トップボタン
+    const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), capBrimMat);
+    capButton.position.set(0, 0.77, 0);
     headGroup.add(capButton);
 
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 24), capBrimMat);
-    brim.position.set(0, 0.59, 0.14); brim.castShadow = true;
+    // 前方にせり出すバイザー(つば)
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.032, 0.22), capBrimMat);
+    brim.position.set(0, 0.48, 0.36);
+    brim.rotation.x = 0.26;
+    brim.castShadow = true;
     headGroup.add(brim);
   }
 

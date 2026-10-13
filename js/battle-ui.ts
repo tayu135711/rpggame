@@ -54,7 +54,8 @@ function log(msg: string): void {
     battleLogHistory.prepend(entry);
     // 2026/10/07: 6→3行(ごちゃつき対策) → 2026/10/08: テキストログ復活に伴い、1ターンぶん(行動+ダメージ+効果)が
     // 読める4行にした(新しい順に上から並べ、古いものから消える)
-    while (battleLogHistory.children.length > 4) battleLogHistory.lastElementChild?.remove();
+    // 2026/10/13: 総攻撃(最大4人+合計)を1人1行で出すため、保持は6行に増やす。表示は札の高さぶんだけで、古い行は下で切れる
+    while (battleLogHistory.children.length > 6) battleLogHistory.lastElementChild?.remove();
   }
   if (battleLog) {
     battleLog.innerHTML = msg;
@@ -284,15 +285,19 @@ function updateCommandUI(): void {
       const notEnoughMp = (activeFighter.mp || 0) < mpCost;
       // 2026/10/07 修正: 技名と属性アイコンをわかりやすく表示
       const elemEmoji = activeFighter.element === 'fire' ? '🔥' : activeFighter.element === 'water' ? '💧' : activeFighter.element === 'nature' ? '🌿' : activeFighter.element === 'light' ? '✨' : activeFighter.element === 'dark' ? '💀' : '⚡';
+      // 2026/10/13 変更: ボタンの文字は他のコマンドと同じ「名前だけ」に揃え、「とくぎ！」にする
+      // (以前は属性の絵文字+とくぎ名で、ボタンの長さ・見た目が他とそろっていなかった)。
+      // とくぎ名・消費MPは title と、使ったときの戦闘ログ/とくぎパネルで分かる。
+      void elemEmoji;
       if (skillTextEl) {
-        skillTextEl.textContent = skill ? `${elemEmoji}${skill.name}` : 'とくぎ';
+        skillTextEl.textContent = 'とくぎ！';
       }
       btnSkill.title = skill ? `${skill.name} (消費MP: ${mpCost})` : '';
       btnSkill.disabled = notEnoughMp;
     } else {
       // Lv未到達で まだとくぎが使えない (2026/08/01 修正: 消すのではなくグレーアウトのみにする)
       btnSkill.className = 'btn cmd skill-btn mp-short';
-      if (skillTextEl) skillTextEl.textContent = 'とくぎ';
+      if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
       const unlockLv = (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
       btnSkill.title = `Lv.${unlockLv}で 使えるようになるよ`;
       btnSkill.disabled = true;
@@ -737,7 +742,10 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
   // 固定されたまま更新されず、maze-generate.ts側の「戦闘中は他の操作をブロックする」ガードが
   // 常にすり抜けてしまっていたバグの修正(allyModels/dialogueOpenと同じ再同期パターンに揃える)
+  flushPendingRecruits(); // 2026/10/13 追加: 万一前の戦闘の保留が残っていても取りこぼさない
   discardPendingActions(); // 2026/10/13 修正: 前の戦闘のキューが残っていたら、消費済みアイテムを返してから空にする
+  window.lastBattleRewardExp = 0;   // 2026/10/13 追加: リザルト用の獲得量は戦闘ごとに0から足し合わせる
+  window.lastBattleRewardCoins = 0;
   bossReturnScheduled = false;
   // 「つよくなった！」演出画面用の集計を、新しい戦闘のたびにリセットする (2026/08/03 追加)
   if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
@@ -1040,6 +1048,7 @@ function endBattle(): void {
   if (intentEl) { intentEl.innerHTML = ''; intentEl.style.display = 'none'; }
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
+  flushPendingRecruits(); // 2026/10/13 追加: 戦闘中につかまえた個体を、ここでパーティ/ボックスに加える
   takeoGuestActive = false; // タケオはあくまでゲスト参戦なので、戦闘が終わるたびに毎回外れる (2026/07/28 追加、2026/08/14 コメント更新)
   sweetPotatoGuestActive = false;
   sweetPotatoFighter = null;
@@ -1101,6 +1110,9 @@ function showBattleVictoryResults(onDone: () => void): void {
   const modal = document.getElementById('battle-victory-modal');
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!modal || !fighters.length) { onDone(); return; }
+  // 2026/10/13 追加: リザルトが表示される間(フェードイン中)、倒した敵のHPバーが VICTORY の文字に重なって見えていた
+  const enemyHpFloatOnVictory = document.getElementById('enemy-hp-float');
+  if (enemyHpFloatOnVictory) enemyHpFloatOnVictory.style.display = 'none';
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function' && results.length) window.SFX.levelUp();
   if (results.length && typeof window.HAPTICS !== 'undefined') window.HAPTICS.levelUp();

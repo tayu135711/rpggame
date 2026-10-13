@@ -167,7 +167,9 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
 
     target.hp -= dmg;
     totalDmg += dmg;
-    perFighterLines.push(impairment && impairment.flavorText ? `${f.name} ${dmg}ダメージ(${impairment.flavorText}）` : `${f.name} ${dmg}ダメージ`); // 2026/10/08: 「あなた 12」だけだと何の数字か分からなかった
+    // 2026/10/13 修正: 鮮度の注記(長文)を味方ぶん全部つないで1行にしていたため、ログの札からはみ出して読めなかった。
+    // 注記は短い一言にして、1人1行で出す(下の log 参照)
+    perFighterLines.push(impairment && impairment.flavorText ? `${f.name} ${dmg}ダメージ(だるそう)` : `${f.name} ${dmg}ダメージ`);
 
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false });
@@ -180,8 +182,9 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
     }
   }
 
-  log(perFighterLines.join('　/　'));
-  log(`<b>ごうけいダメージ: ${totalDmg}</b>`);
+  // 2026/10/13 修正: ログは新しい順に上から並ぶので、「合計」を先に出し、各人を逆順で出す(画面では 各人→合計 の順に読める)
+  log(`<b>そうこうげき ごうけい ${totalDmg}ダメージ</b>`);
+  for (let i = perFighterLines.length - 1; i >= 0; i--) log(perFighterLines[i]!);
 
   if (!battleState || battleState.enemies.length === 0) {
     await wait(200);
@@ -1351,8 +1354,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   // 2026/09 追加: 統合バトル勝利リザルト画面(showBattleVictoryResults)に渡すため、
   // 直近の獲得コイン・経験値をwindowに退避しておく
-  window.lastBattleRewardExp = gainedExp;
-  window.lastBattleRewardCoins = gainedCoins;
+  // 2026/10/13 修正: 複数の敵を倒した戦闘で、リザルトが最後の1体ぶんしか出ていなかった。戦闘中は足し合わせる(startBattleで0に戻す)
+  window.lastBattleRewardExp = (window.lastBattleRewardExp || 0) + gainedExp;
+  window.lastBattleRewardCoins = (window.lastBattleRewardCoins || 0) + gainedCoins;
 
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => {
@@ -1460,20 +1464,10 @@ async function executeCapture(): Promise<void> {
     };
     if (typeof window.initFreshness === 'function') window.initFreshness(captured);
 
-    const maxParty = typeof window.MAX_PARTY === 'number' ? window.MAX_PARTY : 3;
-    const partyList = window.party || [];
-    const boxList = window.box || [];
-
-    if (partyList.length < maxParty) {
-      partyList.push(captured);
-      if (typeof window.addFieldFollower === 'function') window.addFieldFollower(e.type);
-      if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
-      if (typeof window.showToast === 'function') window.showToast(`${e.type.name} が なかまになった！`);
-    } else {
-      boxList.push(captured);
-      if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
-      if (typeof window.showToast === 'function') window.showToast(`${e.type.name} が なかまになった！(パーティがいっぱいなので ボックスへ)`);
-    }
+    // 2026/10/13 変更: つかまえた直後に、この戦闘の味方リスト/勝利リザルトにアイコンが出てしまうのは不自然、との指摘。
+    // 戦闘中は「保留」にしておき、戦闘が終わるとき(endBattle → flushPendingRecruits)にパーティ/ボックスへ加える。
+    pendingRecruits.push({ fighter: captured, type: e.type });
+    log(`${e.type.name} を つかまえた！ バトルがおわると なかまになるよ`);
 
     const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')
       ? window.getMonsterKnowledgeLine(e.type.name, 'capture') : null;
@@ -1499,8 +1493,8 @@ async function executeCapture(): Promise<void> {
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     // 2026/09 追加: 統合バトル勝利リザルト画面(showBattleVictoryResults)に渡すため、
     // 直近の獲得コイン・経験値をwindowに退避しておく
-    window.lastBattleRewardExp = gainedExp;
-    window.lastBattleRewardCoins = gainedCoins;
+    window.lastBattleRewardExp = (window.lastBattleRewardExp || 0) + gainedExp; // 2026/10/13: 足し合わせ(同上)
+    window.lastBattleRewardCoins = (window.lastBattleRewardCoins || 0) + gainedCoins;
 
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {
@@ -1542,6 +1536,35 @@ async function executeCapture(): Promise<void> {
       }
     }
   }
+}
+
+/**
+ * 2026/10/13 追加: 戦闘中につかまえた個体の保留リスト。戦闘が終わるまではパーティにもボックスにも入れない
+ * (=味方リスト・勝利リザルト・経験値の対象に出ない)。endBattle / 次の戦闘開始時に flushPendingRecruits() で加える。
+ */
+let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
+
+/** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
+function flushPendingRecruits(): void {
+  if (!pendingRecruits.length) return;
+  const list = pendingRecruits;
+  pendingRecruits = [];
+  const maxParty = typeof window.MAX_PARTY === 'number' ? window.MAX_PARTY : 3;
+  const partyList = window.party || [];
+  const boxList = window.box || [];
+  list.forEach((r, i) => {
+    const toParty = partyList.length < maxParty;
+    if (toParty) {
+      partyList.push(r.fighter);
+      if (typeof window.addFieldFollower === 'function') window.addFieldFollower(r.type);
+    } else {
+      boxList.push(r.fighter);
+    }
+    const msg = toParty ? `${r.type.name} が なかまになった！` : `${r.type.name} が なかまになった！(パーティがいっぱいなので ボックスへ)`;
+    if (typeof window.showToast === 'function') setTimeout(() => window.showToast(msg), i * 900);
+  });
+  if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+  if (typeof window.saveGame === 'function') window.saveGame(false);
 }
 
 /* ---------------------------------------------------------

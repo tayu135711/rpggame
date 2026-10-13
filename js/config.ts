@@ -186,7 +186,8 @@ function applyStageMazeSize(stageNo: number): StageMazeSize {
 window.applyStageMazeSize = applyStageMazeSize;
 
 /* ---- プレイヤー / フィールド ---- */
-const PLAYER_SPEED   = 6.5;
+// 2026/10/13 変更: 主人公の移動が速すぎるとの指摘で 6.5 → 4.8(約25%ダウン)。ダッシュ(×1.45)・仲間の追従(FOLLOW_SPEED)も連動して遅くなる
+const PLAYER_SPEED   = 4.8;
 const ENCOUNTER_DIST = 1.6;
 
 /**
@@ -219,7 +220,7 @@ let   encounterGraceUntil  = 0;    // performance.now()がこの値を超える�
 const ISLAND_RADIUS_PHASE_A = 8.5;
 const ISLAND_RADIUS_PHASE_B = 11.0;
 const ISLAND_RADIUS_PHASE_C = 13.4;
-const ISLAND_PLAYER_SPEED   = 5.0;
+const ISLAND_PLAYER_SPEED   = 3.8; // 2026/10/13 変更: 5.0 → 3.8(迷路側と同じ割合で遅く)
 
 // 2026/09/02 追加: 「クリア済みステージ数」がいくつになったらB相当/C相当の広さに到達するか。
 // 旧実装の「FUSION_SHOP_UNLOCK_STAGE(=7)クリアでB」「ステージ12クリアでC」という
@@ -664,6 +665,15 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
    頭・服・足の3部位、レア度は星1〜5
 ========================================================= */
 const EQUIP_PARTS: EquipPartKey[] = ['頭', '服', '足'];
+
+/**
+ * 2026/10/13 追加: 装備名の部位名。服(上着)は、どの装備でも主人公本体の上着が青(0x2f6fd0)で表示されるのに、
+ * 名前が「みならいのウェア」だと見た目(青い上着)と書いてある内容が一致しない、との指摘で「ブルージャケット」にした。
+ * 島のガチャ(createEquipItem)と村の店(vtMakeEquip)で共通。
+ */
+const EQUIP_PART_NAMES: Record<string, string> = { '頭': 'ヘッドギア', '服': 'ブルージャケット', '足': 'ブーツ' };
+/** 旧名(〜2026/10/12)の末尾。セーブ読み込み時に新名へ直す */
+const LEGACY_BODY_EQUIP_SUFFIX = 'ウェア';
 
 /**
  * 宝箱から装備がドロップする確率 (2026/07/24 追加)

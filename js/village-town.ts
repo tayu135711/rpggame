@@ -734,11 +734,10 @@ function updateVillageTown(): void {
 function vtMakeEquip(rarity: Rarity, part: EquipPartKey, prefixIdx: number): any {
   const prefixes = EQUIP_PREFIXES[rarity];
   const prefix = prefixes[prefixIdx % prefixes.length]!;
-  const partName: Record<string, string> = { '頭': 'ヘッドギア', '服': 'ウェア', '足': 'ブーツ' };
   const bonus = EQUIP_STAT_BY_RARITY[rarity];
   return {
     id: performance.now() + Math.random(),
-    name: `${prefix}${partName[part] ?? 'そうび'}`,
+    name: `${prefix}${EQUIP_PART_NAMES[part] ?? 'そうび'}`, // 2026/10/13: 部位名は config.ts の EQUIP_PART_NAMES に集約
     part, rarity,
     hpBonus: bonus.hp, atkBonus: bonus.atk,
     equippedTo: null,

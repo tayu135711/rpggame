@@ -444,7 +444,13 @@ function loadGame(showMsg: boolean = true): boolean {
   // --- 装備インベントリを先に復元 (パーティ/トレーナーの装備リンクに必要) ---
   playerEquipInventory.length = 0;
   (data.equipInventory || []).forEach((it: Omit<EquipItemLike, 'equippedTo'>) => {
-    playerEquipInventory.push(Object.assign({}, it, { equippedTo: null }));
+    const loaded = Object.assign({}, it, { equippedTo: null });
+    // 2026/10/13 追加: 服の名前を「〜ウェア」→「〜ブルージャケット」に変えたので、旧セーブの名前も直す
+    // (接頭語は変わらないので、見た目のバリエーション判定には影響しない)
+    if (loaded.part === '服' && typeof loaded.name === 'string' && loaded.name.endsWith(LEGACY_BODY_EQUIP_SUFFIX)) {
+      loaded.name = loaded.name.slice(0, -LEGACY_BODY_EQUIP_SUFFIX.length) + EQUIP_PART_NAMES['服'];
+    }
+    playerEquipInventory.push(loaded);
   });
   const findEquip = (id: number | null | undefined) => (id == null) ? null : (playerEquipInventory.find(it => it.id === id) || null);
 

@@ -784,7 +784,8 @@ html, body {
   pointer-events: none;      /* 下のボタン操作をじゃましない */
 }
 #battle-log-history:empty { display: none; }
-.battle-log-history-entry { opacity: 0.6; }
+/* 2026/10/13 追加: 長い行で札が縦に伸びて下が切れないよう、1行に収めて はみ出しは「…」にする */
+.battle-log-history-entry { opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
 .battle-log-history-entry:first-child { opacity: 1; font-weight: 800; }
 /* 2026/10/08 追加: 横向きのスマホなど高さの低い画面では、文字と高さを小さくして敵の名前札・コマンドにかぶらないようにする */
 @media (max-height: 480px) {
@@ -912,6 +913,90 @@ html, body {
 
 .btn.capture { background: var(--plum); }
 .btn:hover   { filter: brightness(1.08); }
+
+/* =========================================================
+   2026/10/13 追加: 戦闘コマンドのデザイン統一
+   - 全ボタンを同じ大きさ(2列のグリッド)にそろえる(以前は文字の長さで幅がバラバラで、行ごとに列数も違った)
+   - アイコンは同じ枠(20px)・すべて白のCSS描画。「もどる」も文字の◀ではなくCSS描画にそろえた
+   - 色は「役割」で3グループ + 灰: こうげき系(こうげき/とくぎ/総攻撃/フォーク)=赤みの橙 /
+     たすけ系(アイテム/ぼうぎょ)=青 / つかまえる=紫 / にげる・もどる=灰
+   body + ID付きのセレクタで、上や下にある .btn.cmd / 各色クラス(.skill-btn 等)・スマホ用の指定より優先させる
+========================================================= */
+body #battle-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  justify-items: stretch;
+}
+#battle-actions .btn.cmd {
+  --cmd-bg: #3d4a63;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 4px 10px 4px 8px;
+  gap: 7px;
+  justify-content: flex-start;
+  border-radius: 18px;
+  font-size: 12px;
+  background: var(--cmd-bg);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+#battle-actions .btn.cmd.skill-btn,
+#battle-actions .btn.cmd.all-out-btn,
+#battle-actions .btn.cmd.fork-btn,
+#battle-actions #btn-normal-atk { --cmd-bg: #c4553a; }
+#battle-actions .btn.cmd.item-btn,
+#battle-actions .btn.cmd.defend-btn { --cmd-bg: #3f6fb0; }
+#battle-actions .btn.cmd.capture-btn { --cmd-bg: #7a4a8c; }
+#battle-actions .btn.cmd.run-btn,
+#battle-actions .btn.cmd.back-btn { --cmd-bg: #5a5a68; }
+#battle-actions .btn.cmd.skill-btn { background: var(--cmd-bg); }
+#battle-actions .btn.cmd .cmd-icon {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  font-size: 0;
+}
+#battle-actions .btn.cmd span:not(.cmd-icon) { flex: 1 1 auto; min-width: 0; text-align: left; }
+/* アイコン: すべて「20px四方の枠」(.cmd-icon)の中に ::before / ::after で描く(枠の大きさが変わらないので、種類が違ってもそろう)。色は白 */
+#battle-actions .cmd-icon {
+  position: relative;
+  border: 0; background: none; clip-path: none; transform: none; border-radius: 0;
+}
+#battle-actions .cmd-icon::before, #battle-actions .cmd-icon::after { content: ''; position: absolute; box-sizing: border-box; }
+/* こうげき: ▶ */
+#battle-actions .icon-attack::before { left: 4px; top: 3px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 12px solid #fff; }
+/* とくぎ: ✦ */
+#battle-actions .icon-skill::before { inset: 1px; background: #fff; clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%); }
+/* 総攻撃: ▶▶ */
+#battle-actions .icon-allout::before, #battle-actions .icon-allout::after { top: 4px; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 9px solid #fff; }
+#battle-actions .icon-allout::before { left: 1px; }
+#battle-actions .icon-allout::after  { left: 9px; }
+/* アイテム: びん */
+#battle-actions .icon-item::before { left: 4px; top: 6px; width: 12px; height: 13px; background: #fff; border-radius: 3px 3px 5px 5px; }
+#battle-actions .icon-item::after  { left: 7px; top: 2px; width: 6px; height: 5px; background: #fff; border-radius: 2px 2px 0 0; }
+/* ぼうぎょ: たて */
+#battle-actions .icon-shield::before { left: 3px; top: 2px; width: 14px; height: 16px; background: #fff; clip-path: polygon(50% 0%, 100% 22%, 100% 55%, 50% 100%, 0% 55%, 0% 22%); }
+/* つかまえる: ◎ */
+#battle-actions .icon-capture::before { left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; border: 3px solid #fff; }
+#battle-actions .icon-capture::after  { left: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+/* にげる: > */
+#battle-actions .icon-run::before { left: 3px; top: 5px; width: 10px; height: 10px; border-top: 3px solid #fff; border-right: 3px solid #fff; transform: rotate(45deg); }
+/* もどる: ◀ */
+#battle-actions .icon-back::before { left: 4px; top: 3px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-right: 12px solid #fff; }
+#battle-actions .icon-skill::after, #battle-actions .icon-attack::after, #battle-actions .icon-shield::after, #battle-actions .icon-run::after, #battle-actions .icon-back::after { content: none; }
+#battle-actions #capture-text { font-size: 11px; letter-spacing: -0.02em; }
+/* 小さい画面(スマホ横向き・縦向き): 同じ2列のまま、少し小さくする */
+@media (max-width: 700px), (max-height: 480px) {
+  body #battle-actions { width: 214px; max-width: calc(100vw - 16px); gap: 4px; padding: 0; }
+  #battle-actions .btn.cmd { height: 30px; padding: 3px 7px 3px 6px; gap: 5px; font-size: 10px; border-width: 1.5px; }
+  /* 枠は20pxのまま、描いた中身だけ0.8倍にする(枠を小さくすると二重に縮む) */
+  #battle-actions .btn.cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
+  #battle-actions #capture-text { font-size: 9.5px; }
+}
 .btn:active  { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 

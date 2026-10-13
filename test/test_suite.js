@@ -1868,6 +1868,111 @@ test('★1ぼうし: バンドは太く(高さ0.1以上)、両面描画で、正
   assert.ok(hat1.includes('THREE.DoubleSide') && hat1.includes('plate'));
 });
 
+// ---------------------------------------------------------
+// 15. 2026/10/13 戦闘ログ・リザルトの表示不具合の回帰防止
+// ---------------------------------------------------------
+console.log('\n--- 15. 2026/10/13 Battle Log / Result Regression Tests ---');
+
+const readSrc1013 = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
+
+test('総攻撃のログは、味方全員を1行につなげず1人1行で出し、合計は別の行にする', () => {
+  const cmd = readSrc1013('js/battle-commands.ts');
+  assert.ok(!cmd.includes("perFighterLines.join('　/　')"), '全員ぶんを1行につなげている');
+  assert.ok(/for \(let i = perFighterLines\.length - 1; i >= 0; i--\) log\(perFighterLines\[i\]!\);/.test(cmd));
+  assert.ok(!cmd.includes('体が だるそうで、いつもより') || !/perFighterLines\.push\([^)]*flavorText\}/.test(cmd), '長い鮮度の注記がログに入っている');
+});
+
+test('ログの札: 1行に収めて(nowrap+ellipsis)、保持は総攻撃(4人+合計)が入る6行', () => {
+  assert.ok(/\.battle-log-history-entry \{[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/.test(readSrc1013('css/style.css')));
+  assert.ok(readSrc1013('js/battle-ui.ts').includes('battleLogHistory.children.length > 6'));
+});
+
+test('リザルトの経験値/コインは、複数の敵を倒した戦闘では足し合わせ、戦闘開始で0に戻す', () => {
+  const cmd = readSrc1013('js/battle-commands.ts'), ui = readSrc1013('js/battle-ui.ts');
+  assert.strictEqual((cmd.match(/lastBattleRewardExp = \(window\.lastBattleRewardExp \|\| 0\) \+ gainedExp/g) || []).length, 2);
+  assert.strictEqual((cmd.match(/lastBattleRewardCoins = \(window\.lastBattleRewardCoins \|\| 0\) \+ gainedCoins/g) || []).length, 2);
+  assert.ok(/window\.lastBattleRewardExp = 0;[\s\S]{0,80}window\.lastBattleRewardCoins = 0;/.test(ui), '戦闘開始時のリセットがない');
+});
+
+test('勝利リザルトを出すとき、倒した敵のHPバー(#enemy-hp-float)を隠す', () => {
+  const ui = readSrc1013('js/battle-ui.ts');
+  const fn = ui.slice(ui.indexOf('function showBattleVictoryResults'), ui.indexOf("const results: LevelUpResult[]", ui.indexOf('function showBattleVictoryResults')) + 1200);
+  assert.ok(fn.includes("getElementById('enemy-hp-float')") && fn.includes("style.display = 'none'"));
+});
+
+test('捕獲した個体は戦闘中は保留にし、パーティ/ボックスへは戦闘終了(endBattle)で加える', () => {
+  const cmd = readSrc1013('js/battle-commands.ts'), ui = readSrc1013('js/battle-ui.ts');
+  const cap = cmd.slice(cmd.indexOf('async function executeCapture'), cmd.indexOf('let pendingRecruits'));
+  assert.ok(cap.includes('pendingRecruits.push('), '捕獲時に保留へ入れていない');
+  assert.ok(!/partyList\.push\(captured\)|boxList\.push\(captured\)/.test(cap), '捕獲した瞬間にパーティ/ボックスへ入れている');
+  const end = ui.slice(ui.indexOf('function endBattle'), ui.indexOf('function endBattle') + 2200);
+  assert.ok(end.includes('flushPendingRecruits()'), 'endBattleで加えていない');
+  assert.strictEqual((ui.match(/flushPendingRecruits\(\);/g) || []).length, 2, 'endBattleと戦闘開始の2か所で呼ぶ');
+});
+
+test('flushPendingRecruits: パーティに空きがあればパーティへ(フィールドの仲間も追加)、満員ならボックスへ入れ、保留を空にする', () => {
+  const party = [{}, {}];            // MAX_PARTY=3 → 空きは1
+  const box = [], followers = [], toasts = [];
+  const mk = (n) => ({ fighter: { name: n }, type: { name: n } });
+  const rt = loadActualFunction('js/battle-commands.ts', 'flushPendingRecruits', {
+    pendingRecruits: [mk('A'), mk('B')],
+    window: { MAX_PARTY: 3, party, box, addFieldFollower: (t) => followers.push(t.name),
+              updatePartyPanel() {}, saveGame() {}, showToast: (m) => toasts.push(m) },
+    setTimeout: (fn) => fn(),
+  });
+  rt.invoke();
+  assert.deepStrictEqual(party.map(f => f.name).filter(Boolean), ['A']);
+  assert.deepStrictEqual(box.map(f => f.name), ['B']);
+  assert.deepStrictEqual(followers, ['A']);
+  assert.ok(toasts[1].includes('ボックス'));
+  assert.strictEqual(rt.context.pendingRecruits.length, 0);
+});
+
+test('服の装備名は「ウェア」ではなく青い上着の見た目に合わせた「ブルージャケット」(島のガチャ・村の店で共通)', () => {
+  const cfg = readSrc1013('js/config.ts'), shop = readSrc1013('js/island-shop.ts'), vt = readSrc1013('js/village-town.ts');
+  assert.ok(cfg.includes("'服': 'ブルージャケット'"));
+  assert.ok(shop.includes('EQUIP_PART_NAMES[part]') && !shop.includes("'服': 'ウェア'"));
+  assert.ok(vt.includes('EQUIP_PART_NAMES[part]') && !vt.includes("'服': 'ウェア'"));
+  assert.ok(cfg.includes('0x2f6fd0') || readSrc1013('js/models-trainer.ts').includes('0x2f6fd0'), '本体の上着が青であること(名前の前提)');
+});
+
+test('旧セーブの「〜ウェア」(服)は読み込み時に「〜ブルージャケット」へ直る(接頭語はそのまま)', () => {
+  const save = readSrc1013('js/save.ts');
+  assert.ok(save.includes("loaded.part === '服'") && save.includes('endsWith(LEGACY_BODY_EQUIP_SUFFIX)'));
+  const suffix = 'ウェア', body = 'ブルージャケット';
+  const fix = (name) => name.endsWith(suffix) ? name.slice(0, -suffix.length) + body : name;
+  assert.strictEqual(fix('みならいのウェア'), 'みならいのブルージャケット');
+  assert.strictEqual(fix('ブロンズウェア'), 'ブロンズブルージャケット');
+  assert.strictEqual(fix('ふつうのヘッドギア'), 'ふつうのヘッドギア');
+});
+
+test('とくぎボタンの文字は、とくぎ名や属性絵文字ではなく「とくぎ！」(他のコマンドと同じ名前だけの表示)', () => {
+  const ui = readSrc1013('js/battle-ui.ts'), html = readSrc1013('index.html');
+  assert.ok(html.includes('<span id="skill-text">とくぎ！</span>'));
+  assert.ok(!/skillTextEl\.textContent = skill \?/.test(ui), 'とくぎ名を直接ボタンに出している');
+  assert.strictEqual((ui.match(/skillTextEl\.textContent = 'とくぎ！'/g) || []).length, 2, '解放済み/未解放のどちらも「とくぎ！」');
+});
+
+test('コマンドUIの統一: 2列グリッド・全ボタン同じ大きさ・アイコンは同じ枠で、とくぎ/総攻撃/もどるも専用アイコン(文字の◀を使わない)', () => {
+  const css = readSrc1013('css/style.css'), html = readSrc1013('index.html');
+  assert.ok(/body #battle-actions \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/.test(css));
+  assert.ok(css.includes('#battle-actions .btn.cmd .cmd-icon {\n  width: 20px;\n  height: 20px;'));
+  ['icon-skill', 'icon-allout', 'icon-back'].forEach(c => assert.ok(html.includes(c), `${c} がHTMLにない`));
+  assert.ok(!html.includes('<span class="cmd-icon">◀</span>'), '「もどる」が文字の◀のまま');
+  // 色は役割で統一: こうげき系は同じ色、たすけ系(アイテム/ぼうぎょ)も同じ色
+  const c = (sel) => (css.match(new RegExp(sel.replace(/[.#]/g, '\\$&') + '[^{]*\\{\\s*--cmd-bg: (#[0-9a-f]+)')) || [])[1];
+  assert.strictEqual(c('#battle-actions .btn.cmd.item-btn,\n#battle-actions .btn.cmd.defend-btn'), '#3f6fb0');
+});
+
+test('主人公の移動速度: 迷路は4.8・島は3.8(2026/10/13に約25%ダウン)で、仲間の追従は主人公より少し速いまま、敵の追跡(1.65)よりは速い', () => {
+  const cfg = readSrc1013('js/config.ts');
+  const num = (name) => Number((cfg.match(new RegExp('const ' + name + '\\s*=\\s*([0-9.]+)')) || [])[1]);
+  assert.strictEqual(num('PLAYER_SPEED'), 4.8);
+  assert.strictEqual(num('ISLAND_PLAYER_SPEED'), 3.8);
+  assert.ok(cfg.includes('const FOLLOW_SPEED = PLAYER_SPEED * 1.15;'));
+  assert.ok(num('PLAYER_SPEED') > 1.65 * 2, '敵の追跡速度(1.65)に対して遅すぎない');
+});
+
 console.log('\n=====================================');
 console.log(`Total: ${passedTests + failedTests}, Passed: ${passedTests}, Failed: ${failedTests}`);
 console.log('=====================================\n');

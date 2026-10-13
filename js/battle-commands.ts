@@ -10,8 +10,11 @@
 /* ---------------------------------------------------------
    コマンドの実行 (通常こうげき / 属性こうげき / つかまえる)
 --------------------------------------------------------- */
-function fighterCritChance(fighter: Fighter): number {
-  return (fighter && (fighter.critBuffTurns || 0) > 0) ? Math.min(0.9, fighter.critBuffPct || 0) : 0;
+function fighterCritChance(fighter: Fighter, skill?: SkillDef | null): number {
+  const buff = (fighter && (fighter.critBuffTurns || 0) > 0) ? (fighter.critBuffPct || 0) : 0;
+  // 2026/10/08 追加: とくぎ固有の会心率(critChance)を、会心バフに上乗せする
+  const own = (skill && typeof skill.critChance === 'number') ? skill.critChance : 0;
+  return Math.min(0.9, buff + own);
 }
 if (btnNormalAtk) {
   btnNormalAtk.addEventListener('click', () => {
@@ -164,7 +167,7 @@ async function executeAllOutAttack(fighters: Fighter[]): Promise<void> {
 
     target.hp -= dmg;
     totalDmg += dmg;
-    perFighterLines.push(impairment && impairment.flavorText ? `${f.name} ${dmg}(${impairment.flavorText}）` : `${f.name} ${dmg}`);
+    perFighterLines.push(impairment && impairment.flavorText ? `${f.name} ${dmg}ダメージ(${impairment.flavorText}）` : `${f.name} ${dmg}ダメージ`); // 2026/10/08: 「あなた 12」だけだと何の数字か分からなかった
 
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false });
@@ -258,7 +261,9 @@ function getFighterSkillInfo(fighter: Fighter): SkillDef | null {
     return {
       role: 'attack',
       name: (fighter.typeRef!.moveName as string) || `${fighter.name}の とくぎ`,
-      desc: (fighter.typeRef!.ultimateDesc as string) || `てき ぜんいんに、野生時と おなじ 必殺の 全体こうげき！`,
+      // 2026/10/08 変更: 味方になった後の説明が野生時と違う技(allyUltimateDesc)はそちらを優先する
+      desc: (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき ぜんいんに、野生時と おなじ 必殺の 全体こうげき！`,
+      aoe: true, // 2026/10/08 追加: 説明は「てき ぜんいん」なのに、パネルの対象ラベルが「敵1体」になっていた
       mpCost: (baseSkill && baseSkill.mpCost) || 12,
     };
   }
@@ -270,6 +275,23 @@ function getFighterSkillInfo(fighter: Fighter): SkillDef | null {
 }
 window.getFighterSkillInfo = getFighterSkillInfo;
 
+/**
+ * 2026/10/08 修正: とくぎパネルの「【対象：〇〇】」を、実際の対象の決まり方から作る。
+ * 以前の判定は「てき全員を下げる」デバフ(target:'all')が「敵1体」、「みかた全員」のバフ/回復が
+ * 「自分・味方」と出るなど、説明文と食い違う表示が13個のとくぎで出ていた。
+ * (実際の対象: aoe=敵全体 / debuffはtarget:'all'で敵全体・それ以外は敵1体 / attack=敵1体 /
+ *  taunt=自分 / target:'single'=味方1体 / それ以外の回復・バフ・復活=味方全体)
+ */
+function getSkillTargetLabel(skill: SkillDef): string {
+  if (skill.aoe) return '敵全体';
+  if (skill.role === 'debuff') return skill.target === 'all' ? '敵全体' : '敵1体';
+  if (skill.role === 'attack') return '敵1体';
+  if (skill.role === 'taunt') return '自分';
+  if (skill.target === 'single') return '味方1体';
+  return '味方全体';
+}
+window.getSkillTargetLabel = getSkillTargetLabel;
+
 function renderSkillPanel(): void {
   if (!activeFighter) return;
   const skill = getFighterSkillInfo(activeFighter);
@@ -277,16 +299,14 @@ function renderSkillPanel(): void {
   const mpCost = skill.mpCost || 0;
   const notEnoughMp = (activeFighter.mp || 0) < mpCost;
   if (skillPanelNameEl) skillPanelNameEl.textContent = skill.name;
-  const targetLabel = skill.aoe
-    ? '敵全体'
-    : skill.healPct && skill.target === 'all'
-      ? '味方全体'
-      : skill.targetKind
-        ? '味方1体'
-        : skill.role === 'attack' || skill.role === 'debuff'
-          ? '敵1体'
-          : '自分・味方';
-  if (skillPanelDescEl) skillPanelDescEl.textContent = `${skill.desc || ''}【対象：${targetLabel}】`;
+  const targetLabel = getSkillTargetLabel(skill);
+  // 2026/10/08 追加: バフ/デバフ/挑発の「◯ターン」は、使ったラウンドも1ターンに数える仕様
+  // (実測: 敵が先に動くと「敵の攻撃力を2ターン下げる」が実際には1回ぶんしか効かない場面がある)。
+  // 説明どおりの回数を期待させないよう、ターン数のある技にだけ注記を足す。
+  // 足止め(bindTarget)の「1ターン」は「敵の次の行動を1回飛ばす」意味で数え方が違うので対象外。
+  const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
+  const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
+  if (skillPanelDescEl) skillPanelDescEl.textContent = `${skill.desc || ''}${turnNote}【対象：${targetLabel}】`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
   if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
 }
@@ -296,12 +316,18 @@ if (btnSkill) {
     if (!battleState || btnSkill.disabled || !activeFighter) return;
     const unlockLv = typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10;
     if ((activeFighter.level || 1) < unlockLv) return;
-    // 2026/08/18 追加: とくぎがLv.10で解放されて初めて押せた瞬間に一言だけ教える
+    // 2026/10/08 追加: 最初の戦闘の実習(こうげき→とくぎ→アイテム→ぼうぎょ)の「とくぎ」ステップを進める
+    const inBattlePractice = typeof battleTutorialPracticeActive !== 'undefined' && battleTutorialPracticeActive;
+    if (typeof window.advanceBattleTutorialStep === 'function') {
+      window.advanceBattleTutorialStep('#btn-skill');
+    }
+    // 2026/08/18 追加: とくぎを初めて押した瞬間に一言だけ教える(2026/10/08: Lv.1から使える設計)
+    // 実習中は実習のヒントと重複するので、トーストは出さずに「見た」ことだけ記録する
     if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceSkill
         && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceSkillToast) {
       window.storyFlags.seenTakeoAdviceSkill = true;
       if (typeof window.saveGame === 'function') window.saveGame(false);
-      if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceSkillToast);
+      if (!inBattlePractice && typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceSkillToast);
     }
     const showing = skillPanel && skillPanel.style.display === 'block';
     if (showing) {
@@ -405,6 +431,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 誤って一緒に呼んでいたため、技名バナー(showSkillBanner)とカットインが同時に出て
   // 名前表示が二重に見えてしまっていた。通常わざはバナーだけに戻す。
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, effectElement);
+  logAction(fighter.name, skill.name); // 2026/10/08 追加: 戦闘ログ(テキスト)
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, effectElement);
   if (fighter.isSweetPotatoAlly) {
     if (typeof window.triggerSweetPotatoCheerEffect === 'function') window.triggerSweetPotatoCheerEffect(model);
@@ -423,11 +450,17 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     let healed = 0;
     selectedAllies.forEach(f => {
       const amount = Math.max(1, Math.round(f.maxHp * (skill.healPct || 0)));
+      const hpBefore = f.hp;
       if (f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + amount); healed++; }
+      // 2026/10/08 修正: 単体への回復でも「みかた全員」と出ていたので、対象とかいふく量を出す
+      if (selectedAllies.length === 1) {
+        if (f.hp > hpBefore) logHeal(f.name, f.hp - hpBefore);
+        else log(`<b>${f.name}</b> の HPは まんたんだ！`);
+      }
       const mesh = findModelFor(f);
       if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0x5be0ff });
     });
-    log(healed ? 'みかた全員の HPが かいふくした！' : 'みかた全員の HPは まんたんだ！');
+    if (selectedAllies.length !== 1) log(healed ? 'みかた全員の HPが かいふくした！' : 'みかた全員の HPは まんたんだ！');
   }
   if (skill.revivePct) {
     const fainted = selectedTarget ? [selectedTarget] : allies.filter(f => f.hp <= 0);
@@ -440,41 +473,46 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     });
     if (!revived.length) log('たおれている みかたは いなかった。');
   }
+  // 2026/10/08 修正(説明と実際の食い違い): 以下のバフ4種は、回復と違って選んだ味方(selectedAllies)ではなく
+  // 「生きている味方全員(living)」に付けていた。そのため「選んだ みかた1人を 2ターン守る」(抹茶ロール)や
+  // 「選んだ みかた1人を 2ターン速くする」(みたらし団子三兄弟)が、実際は全員に効いていた
+  // (全とくぎを実戦で撃って検出)。target:'single'のとくぎは選んだ1人だけに付ける。
+  const buffWho: string | null = (skill.target === 'single' && selectedAllies.length === 1 && selectedAllies[0]) ? selectedAllies[0].name : null;
   if (skill.atkBuffMult) {
-    living.forEach(f => {
+    selectedAllies.forEach(f => {
       f.atkBuffMult = skill.atkBuffMult;
       f.atkBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
     });
-    log(`<span style="color:var(--red);">みかた全員の こうげき力が 上がった！</span>`);
+    log(`<span style="color:var(--red);">${buffWho ? `${buffWho} の` : 'みかた全員の'} こうげき力が 上がった！</span>`);
   }
   if (skill.critBuffPct) {
-    living.forEach(f => {
+    selectedAllies.forEach(f => {
       f.critBuffPct = skill.critBuffPct;
       f.critBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
     });
-    log(`<span style="color:var(--gold);">みかた全員の 会心率が 上がった！</span>`);
+    log(`<span style="color:var(--gold);">${buffWho ? `${buffWho} の` : 'みかた全員の'} 会心率が 上がった！</span>`);
   }
   if (skill.defBuffMult) {
-    living.forEach(f => {
+    selectedAllies.forEach(f => {
       f.defBuffMult = skill.defBuffMult;
       f.defBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
     });
-    log(`<span style="color:var(--blue);">みかた全員が かたくなった！</span>`);
+    log(`<span style="color:var(--blue);">${buffWho ?? 'みかた全員'} が かたくなった！</span>`);
   }
   if (skill.spdBuffMult) {
-    living.forEach(f => {
+    selectedAllies.forEach(f => {
       f.spdBuffMult = skill.spdBuffMult;
       f.spdBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
     });
-    log(`<span style="color:var(--purple);">みかた全員が すばやくなった！</span>`);
+    log(`<span style="color:var(--purple);">${buffWho ?? 'みかた全員'} が すばやくなった！</span>`);
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)の盾役とくぎ。自分自身に「敵の通常攻撃を
   // 引きつける」状態と、任意で自分専用の被ダメージ軽減を付与する。
@@ -487,6 +525,14 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     log(`<span style="color:var(--blue);">${fighter.name}が てきの こうげきを ひきつけた！</span>`);
   }
   const enemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  // 2026/10/08 修正(説明と実際の食い違い): 足止め(bindTarget)の処理は「攻撃」役のとくぎ側にしか無く、
+  // 役割が「debuff」の大福おばけ「もちもちバインド」(説明:敵1体を1ターンうごけなくする)は
+  // MPを使うだけで何も起きず、たい焼き忍者「あんこ幻惑の術」も攻撃力ダウンだけで足止めが
+  // かかっていなかった。ここ(デバフ役)でも足止めをかける。
+  if (enemy && skill.bindTarget) {
+    enemy.bound = true;
+    log(`<b>${enemy.type.name}</b> は からみつかれて うごけなくなった！`);
+  }
   if (enemy && skill.atkDebuffMult) {
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
     targets.forEach((target: BattleEnemy) => {
@@ -500,7 +546,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   battleCameraActionLocked = false;
 }
 
-/** とくぎの実行 (Lv.10で解放。属性ごとに固有の追加効果を持つ) */
+/** とくぎの実行 (Lv.1から使える。属性ごとに固有の追加効果を持つ) */
 async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | null = null): Promise<void> {
   const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
   if (isCapturedBoss) {
@@ -542,6 +588,7 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   // 2026/09/11 修正(バグ): 同上。通常の攻撃わざでもカットインが二重に出ていたため削除。
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(skillElement);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, skillElement);
+  logAction(fighter.name, skill.name); // 2026/10/08 追加: 戦闘ログ(テキスト)
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, skillElement);
   await wait(400);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -563,7 +610,7 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
   if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
   if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
-  const skillCrit = Math.random() < fighterCritChance(fighter);
+  const skillCrit = Math.random() < fighterCritChance(fighter, skill);
   if (skillCrit) dmg = Math.round(dmg * 1.7);
 
   const targets = skill.aoe ? battleState.enemies.filter((en: BattleEnemy) => en.hp > 0) : [e];
@@ -579,6 +626,7 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
     // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
     if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
     target.hp -= targetDmg;
+    logDamage(target.type.name, targetDmg, skillCrit);
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
@@ -943,6 +991,8 @@ async function executeSingleAttack(fighter: Fighter, element: string | null): Pr
   const elementCrit = !!element && Math.random() < fighterCritChance(fighter);
   if (elementCrit) dmg = Math.round(dmg * 1.7);
 
+  // 2026/10/08 追加: 通常こうげきにはテキストが無く、何が起きたか分からなかった(属性わざは上で技名を出している)
+  if (!element) logAction(fighter.name, 'こうげき');
   if (affinity > 1.0) {
     log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   } else if (affinity < 1.0) {
@@ -952,6 +1002,7 @@ async function executeSingleAttack(fighter: Fighter, element: string | null): Pr
   if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
 
   e.hp -= dmg;
+  logDamage(e.type.name, dmg, normalCrit || elementCrit);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0 });
   if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
@@ -975,6 +1026,7 @@ async function executeSingleAttack(fighter: Fighter, element: string | null): Pr
     await wait(200);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     e.hp -= dmg;
+    logDamage(e.type.name, dmg);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, {});
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
     updateHpBar();
@@ -1378,7 +1430,8 @@ async function executeCapture(): Promise<void> {
     const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
     const calcLv = (typeof window.calcCaptureLevel === 'function')
       ? window.calcCaptureLevel(rolledRarity, !!e.isBoss, currentStageNo ?? 1) : 1;
-    const mpMax = typeof window.SKILL_MP_MAX !== 'undefined' ? window.SKILL_MP_MAX : 30;
+    // 2026/10/08 変更: 最大MPはレベルで伸びる(捕獲時のレベルcalcLvに応じた値)
+    const mpMax = typeof window.calcMaxMp === 'function' ? window.calcMaxMp(calcLv) : (typeof window.SKILL_MP_MAX !== 'undefined' ? window.SKILL_MP_MAX : 30);
     // 2026/09/09 修正: 「主人公・なかま側を強くしてやさしめに」との方針を受け、
     // 捕獲時のステータス計算を全体的に強化(HP×1.15、ATKの底上げ)。
     // 例: captureBaseHp=36の個体は maxHp 36→41、atk 4+3.6=8→5+4=9 くらいの上昇。
@@ -1630,16 +1683,19 @@ function confirmItemTarget(kind: string, target: Fighter): void {
   if (potionTier) {
     if (potionCount(potionTier.key) <= 0) return;
     consumables[potionTier.key]--;
-    queueAction(activeFighter, () => performPotionHeal(target, potionTier));
+    queueAction(activeFighter, () => performPotionHeal(target, potionTier),
+      { refund: () => { consumables[potionTier.key]++; } }); // 2026/10/13 追加: もどる/未実行で個数を返す
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
-    queueAction(activeFighter, () => performMpPotionHeal(target));
+    queueAction(activeFighter, () => performMpPotionHeal(target),
+      { refund: () => { consumables.mpPotion++; } });
   } else {
     const reviveTier = REVIVE_TIERS.find(t => t.key === kind);
     if (!reviveTier || consumableCount(reviveTier.key) <= 0) return;
     consumables[reviveTier.key]--;
-    queueAction(activeFighter, () => performReviveHeal(target, reviveTier));
+    queueAction(activeFighter, () => performReviveHeal(target, reviveTier),
+      { refund: () => { consumables[reviveTier.key]++; } });
   }
 }
 
@@ -1652,13 +1708,17 @@ async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIER
     target = alive.reduce((a, b) => (a.hp / a.maxHp <= b.hp / b.maxHp ? a : b));
   }
   const healAmount = calcPotionHeal(tier, target);
+  const hpBeforePotion = target.hp;
   target.hp = Math.min(target.maxHp, target.hp + healAmount);
+  // 2026/10/08 追加: 回復アイテムにはテキストが一切出ていなかった
+  if (target.hp > hpBeforePotion) logHeal(target.name, target.hp - hpBeforePotion);
+  else log(`<b>${target.name}</b> の HPは まんたんだった…`);
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healAmount, false, true, 'ally');
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally'); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
   updateAllyHpList();
 
   await wait(500);
@@ -1673,6 +1733,7 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   if (!target) return;
 
   target.hp = Math.max(1, Math.round(target.maxHp * tier.pct));
+  log(`<span style="color:var(--gold); font-weight:bold;">${target.name} が ふっかつした！ (HP ${target.hp})</span>`); // 2026/10/08 追加
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
@@ -1760,8 +1821,7 @@ if (btnRun) {
     }
 
     turnQueue      = [];
-    pendingActions = [];
-    queuedFighters = [];
+    discardPendingActions(); // 2026/10/13 修正: 逃走でキューを捨てるとき、選択済みアイテムの個数を返す
     activeFighter  = null;
 
     const partyLevels = (typeof window.getAllFighters === 'function')

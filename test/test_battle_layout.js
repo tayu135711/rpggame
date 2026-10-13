@@ -199,12 +199,14 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
   ev('window.startOpeningSequence = function () {};');
   if (errors.length) { console.log('スクリプト読み込みエラーあり'); process.exit(1); }
   try {
-    console.log('\n--- 敵カードと「候補」札の重なり ---');
+    console.log('\n--- 敵カードの並び(「候補」札=敵の行動予告は2026/10/07に撤去済み) ---');
     const stack = doc.getElementById('enemy-target-stack');
-    check('ターゲット行と「候補」札が、1つの縦並びの枠(#enemy-target-stack)に入っている', !!stack && stack.contains(doc.getElementById('enemy-target-row')) && stack.contains(doc.getElementById('enemy-intent-row')));
-    check('枠の中は、ターゲット行 → 「候補」札 の順(上から下)', stack && stack.children[0].id === 'enemy-target-row' && stack.children[1].id === 'enemy-intent-row');
+    // 2026/10/08 更新: 以前は「ターゲット行と候補札が1つの縦枠に入る」ことを確かめていたが、候補札は撤去されたので
+    // 「ターゲット行が枠に入っている」「候補札がHTMLに残っていない(復活して重なりが再発しない)」に変えた
+    check('ターゲット行が、縦並びの枠(#enemy-target-stack)に入っている', !!stack && stack.contains(doc.getElementById('enemy-target-row')));
+    check('撤去済みの「候補」札(#enemy-intent-row)が、index.htmlに残っていない', !doc.getElementById('enemy-intent-row'));
     const ruleOf = (sel) => { const m = css.match(new RegExp('(^|\\n)' + sel.replace(/[#.]/g, '\\$&') + '\\s*\\{[^}]*\\}')); return m ? m[0] : ''; };
-    check('「候補」札は固定位置(position:absolute)ではない(重なりの原因だった)', !/position\s*:\s*absolute/.test(ruleOf('#enemy-intent-row')), ruleOf('#enemy-intent-row'));
+    check('撤去済みの「候補」札のCSSは、表示されない(display:none)ままになっている', /display\s*:\s*none/.test(ruleOf('#enemy-intent-row')), ruleOf('#enemy-intent-row'));
     check('ターゲット行も固定位置ではない', !/position\s*:\s*absolute/.test(ruleOf('#enemy-target-row')), ruleOf('#enemy-target-row'));
     check('枠が縦並び(flex-direction:column)で、間にすき間(gap)がある', /flex-direction\s*:\s*column/.test(ruleOf('#enemy-target-stack')) && /gap\s*:\s*\d+px/.test(ruleOf('#enemy-target-stack')));
     check('「候補」札の位置を個別に指定する古い top 指定が、どこにも残っていない', !/#enemy-intent-row\s*\{[^}]*\btop\s*:/.test(css));
@@ -216,7 +218,7 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
         battleState = window.battleState;`);
     ev('updateEnemyTargetRow(); updateEnemyIntentPreview();');
     check('敵が複数のとき、ターゲット行に敵の数ぶんのカードが出る', stack.querySelectorAll('#enemy-target-row .enemy-target-chip').length === 2);
-    check('「候補」札も敵の数ぶん出て、同じ枠の中にある', stack.querySelectorAll('#enemy-intent-row .enemy-intent-chip').length === 2);
+    check('撤去済みの「候補」札は、敵が複数いても出てこない', doc.querySelectorAll('.enemy-intent-chip').length === 0);
     ev('battleState = null; window.battleState = null;');
 
     console.log('\n--- 右上のボタン ---');
@@ -239,9 +241,13 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     console.log('\n--- 戦闘ログ ---');
     ev('(function(){ const h = document.getElementById("battle-log-history"); if (h) h.innerHTML = ""; for (let i = 1; i <= 8; i++) log("ログ" + i); })();');
     const hist = doc.getElementById('battle-log-history');
-    check('履歴は直近3行だけ残る(8行流しても3行)', hist.children.length === 3, hist.children.length);
+    // 2026/10/08 更新: テキストログを復活させた(3Dの数値だけでは何が起きたか分からないため)。履歴は直近4行。
+    check('履歴は直近4行だけ残る(8行流しても4行)', hist.children.length === 4, hist.children.length);
     check('いちばん上(新しい順)は最後に流した行', hist.firstElementChild.textContent === 'ログ8', hist.firstElementChild.textContent);
-    check('履歴の高さ上限が3行ぶんに収まる(max-height 72px 以下)', Number((ruleOf('#battle-log-history').match(/max-height:\s*(\d+)px/) || [])[1]) <= 72, ruleOf('#battle-log-history'));
+    check('履歴の高さ上限が4行ぶんに収まる(max-height 112px 以下)', Number((ruleOf('#battle-log-history').match(/max-height:\s*(\d+)px/) || [])[1]) <= 112, ruleOf('#battle-log-history'));
+    check('履歴パネルは表示される(display:none になっていない。2026/10/07の撤廃を戻した回帰防止)', !/display\s*:\s*none/.test(ruleOf('#battle-log-history')), ruleOf('#battle-log-history'));
+    check('履歴パネルはボタン操作をじゃましない(pointer-events:none)', /pointer-events\s*:\s*none/.test(ruleOf('#battle-log-history')));
+    check('画面中央の一行バナー(#battle-log)は出さない(履歴パネルに一本化)', /display\s*:\s*none/.test(ruleOf('#battle-log')), ruleOf('#battle-log'));
 
     console.log('\n--- 味方の立ち位置 ---');
     check('立ち位置の定数 ALLY_BATTLE_Z があり、手前すぎない(0.5以下)', ev('ALLY_BATTLE_Z') <= 0.5, ev('ALLY_BATTLE_Z'));

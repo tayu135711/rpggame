@@ -72,6 +72,13 @@ interface SkillDef {
   defBuffMult?: number;
   spdBuffMult?: number;
   critBuffPct?: number;
+  // 2026/10/08 メモ: buffTurns / debuffTurns / tauntTurns の「◯ターン」は、そのとくぎを使ったラウンドも
+  // 1ターンに数える(ラウンド終了のたびに1減る)。そのため使う側が敵より遅いと、実際に効く回数は
+  // 説明より1回少ない。とくぎパネルには「※つかったターンも 数えるよ」と注記を出している。
+  // 足止め(bindTarget)の1ターンは「敵の次の行動を1回飛ばす」意味で、この数え方とは別。
+  // 2026/10/08 追加(attack役専用): この技を使った時だけ上乗せされる会心率(0〜1)。
+  // 「会心を狙う」と説明されていたまぐろ系の技に、実際には会心率の仕組みが無かったため追加
+  critChance?: number;
   buffTurns?: number;
   target?: SkillTarget;
   targetKind?: SkillTargetKind;
@@ -475,12 +482,17 @@ const ELEMENT_ATK_STAB = 1.25;
    とくぎ・しんか システム (2026/07/25 修正)
    全キャラ共通の固定レベルで、3つ目のコマンド「とくぎ」が解放される。
    仲間(捕獲したモンスター)は別途しんかレベルで見た目とステータスが強化される。
-   とくぎ解放(Lv20)を先に、しんか(Lv30)を後にすることで、
+   (2026/10/08: とくぎ解放はLv.1に変更。しんか(Lv30)の前から手札が増えている状態になる)
    「とくぎで手札が増える → その後しんかでさらに強くなる」という
    段階的な伸びを感じられるようにしている。
    数値はすべて暫定値(たたき台) — バランス調整の余地あり
 ========================================================= */
-const SKILL_UNLOCK_LEVEL = 10; // とくぎ解放レベル(全キャラ共通) — 2026/07/30 修正: 各所のコメントは元々Lv.10だったが定数だけ20になっており、とくぎがほぼ検証できない状態になっていたのを修正
+// 2026/10/08 設計変更: とくぎは最初(Lv.1)から全キャラが使える。以前はLv.10解放で、序盤の戦闘が
+// 「こうげき」「ぼうぎょ」だけの単調な内容になりがちだった。MP(最大30)とMPコストで使いすぎを
+// 防ぐ設計なので、Lv.1から使えても強すぎにはならない。
+// 値を1にしておけば、レベルアップ時の「とくぎ解放」バッジやUIのロック表示は自然に出なくなる
+// (startLevel < 解放Lv が成立しないため)。将来また解放Lvを設ける場合はここだけ変えればよい。
+const SKILL_UNLOCK_LEVEL = 1; // とくぎ解放レベル(全キャラ共通)
 const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ。プレイヤーはレアリティ成長で対応)
 
 // 進化は「特別な10体」に絞る。ボス・イベント限定キャラは進化対象にしない。
@@ -496,7 +508,17 @@ const EVOLUTION_ALLOWED_NAMES = new Set([
  * MPは戦闘中の通常こうげき/ぼうぎょのたびに少しずつ回復し、とくぎを使うとまとめて消費する。
  * いやしのいずみ(回復地点)でHPと一緒にMPも全回復する。
  */
-const SKILL_MP_MAX          = 30; // 最大MP(現状は固定値。将来レベルで伸ばす余地あり)
+const SKILL_MP_MAX          = 30; // Lv.1時点の最大MP(基準値)
+// 2026/10/08 追加: 最大MPはレベルで伸びる。とくぎをLv.1から使えるようにしたため、レベルが上がっても
+// 「とくぎの回数が増えない」と成長を感じにくくなる問題への対応。
+// 1レベルあたり +1.5(小数切り捨て): Lv1=30 / Lv10=43 / Lv30=73 / Lv50=103 / Lv100=178。
+// とくぎのMPコストは7〜15なので、おおむね「7〜8レベルごとにとくぎ1回ぶん」増える計算。
+// HPは1レベル+3〜5、ATKは+1〜2伸びるので、それらと並んで伸びる3つめの成長軸という位置づけ。
+const SKILL_MP_PER_LEVEL    = 1.5;
+function calcMaxMp(level: number): number {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  return SKILL_MP_MAX + Math.floor((lv - 1) * SKILL_MP_PER_LEVEL);
+}
 // 2026/07/28 変更: こうげき/ぼうぎょでのMP自動回復は廃止。MPは使うたびに減る一方で、
 // 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
 
@@ -563,7 +585,8 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体を 1ターン うごけなくする' },
   // バースト型: 足止め(1ターン)+ こうげき力ダウンを同時にかける、短時間で強く出る型。
   // 忍者らしい幻惑・撹乱のイメージ。
-  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 1, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', desc: '敵1体を 1ターン うごけなくし、こうげき力も 少し下げる' },
+  // 2026/10/13 修正: こうげきダウンを1→2ターンに。「使ったターンも数える」ため1だと、敵が先に動く場面で空振りしていた(足止めは1ターンのまま)
+  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', desc: '敵1体を 1ターン うごけなくし、こうげき力も 少し下げる' },
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
   'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', desc: '敵1体の こうげき力を 長く下げる' },
@@ -582,7 +605,10 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // (0.35→進化後0.85で、育てるほど復活率が上がる分かりやすい成長曲線にもなる)
   'プレッツェルの騎士': { role: 'revive', name: 'ソルティレスキュー', revivePct: 0.35, target: 'single', targetKind: 'fainted', mpCost: 10, effectElement: 'water', motion: 'revive', desc: 'たおれた みかた1人を HP35%で復活' },
   'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', desc: 'てき全員に 大爆発' },
-  'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.65, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: '単体に 会心を狙う一撃' },
+  // 2026/10/08 修正: 説明は「会心を狙う一撃」なのに会心率が一切かからない普通の高威力技だった。
+  // 会心率+30%を実装し、そのぶん基礎威力を1.65→1.4に下げた(期待ダメージはほぼ同じ=1.69。
+  // 「安定して強い」から「当たれば大きい賭け」の性格に変えた)
+  'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.4, critChance: 0.3, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: '単体に 会心を狙う一撃' },
   'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげき力を 3ターン上げる' },
   'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
@@ -606,7 +632,8 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
   'ビッグクロー・カニマン':   { role: 'taunt', name: '鋼のハサミがまえ', tauntTurns: 4, selfDefBuffMult: 0.45, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '自分が 4ターン 敵の こうげきを ひきつけ、うける ダメージも 大きく へらす' },
-  '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 2.1, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
+  // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
+  '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.5, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の攻撃力と会心率を4ターン大アップ' },
   '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の攻撃力を 4ターン大ダウン' },
   '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
@@ -628,7 +655,7 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
     title: '記憶を抱いて歩く、やさしい行商人',
     description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を黒蜜に喰われても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
     skillName: 'みんな応援！',
-    skillDesc: '味方全員の攻撃力と会心率を3ターン上げる。',
+    skillDesc: '味方全員の攻撃力と会心率を3ターン上げる(使ったターンも数える)。',
   },
 };
 
@@ -1450,6 +1477,8 @@ window.ELEMENT_AFFINITY = ELEMENT_AFFINITY;
 window.ELEMENT_SKILLS = ELEMENT_SKILLS;
 window.ALLY_SKILL_PROFILES = ALLY_SKILL_PROFILES;
 window.SKILL_MP_MAX = SKILL_MP_MAX;
+window.SKILL_MP_PER_LEVEL = SKILL_MP_PER_LEVEL;
+window.calcMaxMp = calcMaxMp;
 window.BGM_PATHS = BGM_PATHS;
 window.BOSS_HP_MULT = BOSS_HP_MULT;
 window.BOSS_HP_MULT_STAGE1 = BOSS_HP_MULT_STAGE1;

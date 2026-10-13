@@ -194,6 +194,12 @@ function deserializeMonster(
   // リロード時に本物のタケオ/スイートポテト(専用モデル・専用ステータス)として誤って
   // 復元されてしまうバグがあった。isDrawnAlly(保存時に明示的に立てるフラグ)を先に見ることで、
   // 名前が偶然一致していてもお絵かきの仲間として正しく復元されるようにする。
+  // 2026/10/08 追加: 最大MPがレベルで伸びる設計になったので、旧セーブ(最大MP30固定)も現在のレベルぶんまで
+  // 引き上げて復元する(増えたぶんは現在MPにも足す)。party.tsが無い環境(単体テスト)では従来どおり保存値を使う。
+  const mpFallback = (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30;
+  const mpRestored: { mp: number; maxMp: number } = (typeof resolveMpForLevel === 'function')
+    ? resolveMpForLevel(data.mp, data.maxMp, data.level)
+    : { mp: (typeof data.mp === 'number') ? data.mp : mpFallback, maxMp: (typeof data.maxMp === 'number') ? data.maxMp : mpFallback };
   const isDrawnAlly = !!data.isDrawnAlly;
   const isTakeo = !isDrawnAlly && data.typeName === 'タケオ';
   const isSweetPotato = !isDrawnAlly && data.typeName === 'スイートポテト';
@@ -217,8 +223,8 @@ function deserializeMonster(
   const type = isTakeo
     ? { name: 'タケオ', evolvedName: 'タケオ', color: 0xffffff, element: 'light',
         skillProfile: {
-          role: 'attack', name: 'タケオの一喝', dmgMult: 1.35, mpCost: 9,
-          effectElement: 'light', motion: 'smash', desc: '敵1体に 気合いのこうげき',
+          role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
+          effectElement: 'light', motion: 'slash', desc: '釣り竿で敵1体を ひきよせて 斬りつける',
         },
         build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel } satisfies FighterTypeRef
     : isSweetPotato
@@ -261,8 +267,8 @@ function deserializeMonster(
     isSweetPotatoAlly: isSweetPotato,
     isDrawnAlly, // 2026/09/25 追加: 識別用フラグ
     // MP (2026/07/27 追加。旧セーブデータには無いのでフォールバックする)
-    mp:      (typeof data.mp === 'number') ? data.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
-    maxMp:   (typeof data.maxMp === 'number') ? data.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30),
+    mp:      mpRestored.mp,
+    maxMp:   mpRestored.maxMp,
     equips:  { 頭: null, 服: null, 足: null },
     // 鮮度システム (2026/08/01 追加): 旧セーブには無いので 0(=新鮮) にフォールバック
     // タケオはFRESHNESS_TABLE未登録なのでどのみち鮮度の対象外になる(腐らない)
@@ -451,8 +457,13 @@ function loadGame(showMsg: boolean = true): boolean {
     TRAINER.exp    = data.trainer.exp;
     TRAINER.rarity = data.trainer.rarity;
     // MP (2026/07/27 追加。旧セーブデータには無いのでフォールバックする)
-    TRAINER.mp     = (typeof data.trainer.mp === 'number') ? data.trainer.mp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
-    TRAINER.maxMp  = (typeof data.trainer.maxMp === 'number') ? data.trainer.maxMp : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
+    // 2026/10/08 変更: 最大MPがレベルで伸びる設計になったので、旧セーブも現在のレベルぶんまで引き上げる
+    const trainerMpFallback = (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30;
+    const trainerMp: { mp: number; maxMp: number } = (typeof resolveMpForLevel === 'function')
+      ? resolveMpForLevel(data.trainer.mp, data.trainer.maxMp, data.trainer.level)
+      : { mp: (typeof data.trainer.mp === 'number') ? data.trainer.mp : trainerMpFallback, maxMp: (typeof data.trainer.maxMp === 'number') ? data.trainer.maxMp : trainerMpFallback };
+    TRAINER.mp     = trainerMp.mp;
+    TRAINER.maxMp  = trainerMp.maxMp;
     TRAINER.equips = { 頭: null, 服: null, 足: null };
     (['頭', '服', '足'] as const).forEach(part => {
       const item = findEquip(data.trainer.equips && data.trainer.equips[part]);

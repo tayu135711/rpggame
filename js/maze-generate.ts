@@ -783,7 +783,12 @@ function openChest(chest: MazeChest): void {
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
         const partIcon = EQUIP_PART_ICON[newEquip.part] || '⚔️';
         const rarityStars = '★'.repeat(newEquip.rarity || rolledRarity) + '☆'.repeat(Math.max(0, 5 - (newEquip.rarity || rolledRarity)));
-        const statLabel = newEquip.atk ? `ATK+${newEquip.atk}` : (newEquip.def ? `DEF+${newEquip.def}` : (newEquip.speed ? `SPD+${newEquip.speed}` : (newEquip.hp ? `HP+${newEquip.hp}` : '')));
+        // 2026/10/08 修正: 装備の実際の項目名は atkBonus / hpBonus(def・speedは存在しない)。
+        // 以前は存在しない atk/def/speed/hp を見ていたため、宝箱ポップアップの数値表示が常に空になっていた。
+        const statLabel = [
+          newEquip.atkBonus ? `ATK+${newEquip.atkBonus}` : '',
+          newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
+        ].filter(Boolean).join(' ');
 
         lootItems.push({ icon: newEquip.part || '装', label: newEquip.name });
         popupEntries.push({

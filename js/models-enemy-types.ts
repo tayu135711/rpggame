@@ -209,6 +209,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'おにぎりシャイニングバード', ultimateMotion: 'paddle',
     ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.35, stunOnSurvive: true,
     ultimateDesc: '武器を高々とかかげ、力を解放して 無数のおにぎりを 降らせる。耐えられると、動揺して 1ターン うごけなくなる',
+    // 2026/10/08 追加: 仲間になった後(味方のとくぎパネル)用の説明。「耐えられると動揺して動けなくなる」は
+    // ボス本人が自分を行動不能にする仕様で、味方版(executeBossUltimateSkill)には入っていないため、説明から外す
+    allyUltimateDesc: '武器を高々とかかげ、力を解放して 無数のおにぎりを 降らせる',
     evolvedName: '黄金おにぎりロード',     evolvedBuild: buildOnigiriLordEvolved },
 
   // 2026/08/16 追加: ステージ12(不気味な森)専用ボス。「もりのぬし」(idx5)の仮配置から

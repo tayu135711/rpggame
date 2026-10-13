@@ -345,6 +345,7 @@ function executeFusion() {
   const recruitStats = (typeof window.calcRecruitStats === 'function')
     ? window.calcRecruitStats(captureBaseHp)
     : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
+  const fusedLevel = calcCaptureLevel(fusedRarity, false, (typeof currentStageNo !== 'undefined' ? (currentStageNo ?? undefined) : 1));
   const fused: Fighter = {
     name:    type.name ?? '(不明)',
     color:   type.color,
@@ -353,12 +354,13 @@ function executeFusion() {
     atk:     recruitStats.atk,
     typeRef: type,
     element: type.element,
-    level:   calcCaptureLevel(fusedRarity, false, (typeof currentStageNo !== 'undefined' ? (currentStageNo ?? undefined) : 1)),
+    level:   fusedLevel,
     exp:     0,
     rarity:  fusedRarity,
     equips:  { 頭: null, 服: null, 足: null },
-    mp:      (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
-    maxMp:   (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    // 2026/10/08 変更: 最大MPはレベルで伸びる設計(合成で生まれた仲間もレベルに見合った最大MP)
+    mp:      mpMaxForLevel(fusedLevel),
+    maxMp:   mpMaxForLevel(fusedLevel),
   };
   if (typeof initFreshness === 'function') initFreshness(fused);
 

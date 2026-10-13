@@ -278,14 +278,24 @@ islandTreeSpots.forEach(([x, z]) => {
 // 2026/09/01 追加(バグ修正): ISLAND_RADIUS(可動範囲=8.5)に対して草地の見た目半径が
 // 13.4〜13.7もあり、「歩けそうに見えるのに透明な壁で止まる」という報告があったため、
 // 実際に歩ける範囲の外周に岩を並べて境界を目に見える形にする。
-// 港(約347°)・釣り桟橋(約312°)の方向だけは桟橋で外へ通り抜けられる必要があるため、
-// その付近(290°〜360°)には岩を置かず開けておく。
+// 港(約203°)・釣り桟橋(約312°)の方向だけは桟橋で外へ通り抜けられる必要があるため、
+// その付近(ISLAND_BOUNDARY_GAPS)には岩を置かず開けておく。
 //
 // 2026/09/01 追加(段階解放対応): 島の可動範囲がステージ進行でフェーズA→B→Cと
 // 広がるようになったため、境界岩リングも「読み込み時に一度だけ生成」ではなく、
 // フェーズが切り替わるたびに古い岩を撤去して新しい半径で作り直せる形にする。
-const ISLAND_BOUNDARY_GAP_FROM = 290; // 度 (釣り桟橋 約312° を含む)
-const ISLAND_BOUNDARY_GAP_TO   = 360; // 度 (港 約347° を含む)
+// 2026/10/08 変更: 港を約347°→約203°へ移したので、「あき」も2か所に分けた。
+//   ・釣り桟橋(約312°): 300〜326°(以前は港の方角も含めて290〜360°を丸ごと開けていた)
+//   ・港(約203°): 190〜216°(14°刻みの岩196°と210°が、桟橋の通路の両脇に来るため外す)
+// どちらも「その方角の桟橋で外へ通り抜けられる」ための開口なので、港/釣り桟橋を動かしたら必ず合わせること
+// (test_suite.js に、港の角度があきの中に入っているかの回帰テストがある)。
+const ISLAND_BOUNDARY_GAPS: Array<{ from: number; to: number }> = [
+  { from: 300, to: 326 }, // 釣り桟橋
+  { from: 190, to: 216 }, // 港
+];
+function isInIslandBoundaryGap(deg: number): boolean {
+  return ISLAND_BOUNDARY_GAPS.some(g => deg >= g.from && deg <= g.to);
+}
 let islandBoundaryRocks: any[] = []; // 現在配置中の境界岩(撤去用に参照を保持)
 
 function buildBoundaryRocks(radius: number): void {
@@ -311,7 +321,7 @@ function buildBoundaryRocks(radius: number): void {
 
   const boundaryRadius = radius + 0.15; // 可動範囲のすぐ外側
   for (let deg = 0; deg < 360; deg += 14) {
-    if (deg >= ISLAND_BOUNDARY_GAP_FROM && deg <= ISLAND_BOUNDARY_GAP_TO) continue;
+    if (isInIslandBoundaryGap(deg)) continue;
     const rad = deg * Math.PI / 180;
     const bx = Math.sin(rad) * boundaryRadius;
     const bz = Math.cos(rad) * boundaryRadius;
@@ -329,7 +339,7 @@ buildBoundaryRocks(getCurrentIslandRadius());
 /**
  * フェーズC(ステージ13解放=ポストゲーム)の最終エリア。見晴らし台+感謝の広場を、
  * 境界岩と同じ帯(半径13.4付近)の、デコレーションスロット(island-decoration.tsが使う
- * 60°/150°/210°)と重ならない位置に配置する。一度作ったら撤去しない(ポストゲームなので後戻りしない)。
+ * 60°/150°/222°)と重ならない位置に配置する。一度作ったら撤去しない(ポストゲームなので後戻りしない)。
  */
 let phaseCLandmarksBuilt = false;
 function buildPhaseCLandmarksIfNeeded(radius: number): void {
@@ -384,7 +394,7 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   const SPARKLE_COUNT = 24;
   for (let i = 0; i < SPARKLE_COUNT; i++) {
     const deg = (i / SPARKLE_COUNT) * 360;
-    if (deg >= ISLAND_BOUNDARY_GAP_FROM && deg <= ISLAND_BOUNDARY_GAP_TO) continue;
+    if (isInIslandBoundaryGap(deg)) continue;
     const rad = deg * Math.PI / 180;
     const sparkle: any = new THREE.Mesh(
       new THREE.SphereGeometry(0.06 + Math.random() * 0.04, 6, 6),
@@ -463,10 +473,23 @@ window.refreshIslandBoundary = refreshIslandBoundary;
 // 2026/08/16 修正: 「ステージ選択の船を左に置いてほしい」との要望で、南側は保ったまま
 // 島の左側(-x方向)へ移動。タケオさん(-3.6,7.2)・釣り桟橋(-9.5〜-13.5,8.5〜12.0)とは
 // 十分距離を取れる位置(x=-2.8)にした。
-const PORT_POS = { x: -2.8, z: 12.0 };
+// 2026/10/08 変更: 港を島の手前(南)から「左奥(北西)」へ移した。
+// 理由: 島の画面ではカメラが主人公の手前(南側)にあるため、手前(南)の港だと船がカメラの後ろに
+//       隠れて島の画面で一度も見えなかった(船が見えるのは出航演出だけ)。左奥なら、広場から
+//       奥に向かって歩く正面に桟橋と船が見える。ヒント文「左奥の 船」とも一致する。
+// 配置の根拠(角度は x=sin, z=cos 基準で約203°):
+//   ・外周の岩の並び(14°刻み)の196°と210°のちょうど真ん中(岩の「あき」は ISLAND_BOUNDARY_GAPS で確保)
+//   ・歩ける通路(幅±0.9)が、ガチャ・ダイヤショップの建物の当たり判定と、デコの置き場所に重ならない
+//     (デコ置き場所decoC3は 210°→222° に少しずらした。island-decoration.ts参照)
+//   ・島の中心から港までの距離は従来どおり約12.3(桟橋・歩ける通路・出航演出は全てここから計算される)
+const PORT_POS = { x: -4.8, z: -11.3 };
 const islandPort = buildPortDock();
 islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
-islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z) + Math.PI; // 桟橋が沖(島の外側)を向くように
+// 2026/10/08 修正(船が草地の上に置かれていた不具合): buildPortDock()の桟橋・船はローカル-z方向へ
+// 伸びる作りなので、-zがワールドの「沖(島の中心→PORT_POS方向)」を向くのが正しい。
+// 以前は末尾に + Math.PI が付いていて、桟橋と船が島の内側(草地の上)へ伸びていた
+// (釣り桟橋や isOnPortDock の歩ける範囲=沖側に+3.5 とも食い違っていた)。
+islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z);
 islandScene.add(islandPort);
 
 // 2026/08/16 修正: 上記と同じ理由で港の石灯籠も削除(デコレーションシステム導入まで保留)。

@@ -93,6 +93,7 @@ interface LevelUpResult {
   startLevel: number;
   hpGrow: number;
   atkGrow: number;
+  mpGrow: number; // 2026/10/08 追加: 最大MPの伸び(レベルで伸びる設計)
   evolved: boolean;
   rarityUp: boolean;
   newRarity: number | null;
@@ -157,8 +158,8 @@ function recruitTakeoPermanently(): Fighter {
     isTakeoAlly: true, // 識別用フラグ(セーブ/表示などで区別したい時のため)
     element: 'light',
     skillProfile: {
-      role: 'attack', name: 'タケオの一喝', dmgMult: 1.35, mpCost: 9,
-      effectElement: 'light', motion: 'smash', desc: '敵1体に 気合いのこうげき',
+      role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
+      effectElement: 'light', motion: 'slash', desc: '釣り竿で敵1体を ひきよせて 斬りつける',
     },
     typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },
     level: avgLevel,
@@ -170,8 +171,8 @@ function recruitTakeoPermanently(): Fighter {
     // タケオ/スイートポテトはストーリー加入(この関数)なので対象外。ここで直接指定する。
     rarity: 4,
     equips: { 頭: null, 服: null, 足: null },
-    mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
-    maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    mp: mpMaxForLevel(avgLevel),
+    maxMp: mpMaxForLevel(avgLevel),
   };
   if (party.length < MAX_PARTY) {
     party.push(fighter);
@@ -207,8 +208,8 @@ function buildSweetPotatoGuestFighter(): Fighter {
     level: avgLevel, exp: 0, hp: avgMaxHp + 8, maxHp: avgMaxHp + 8,
     // 2026/09/03 仕様決定: タケオと同じ「島の仲間たち」扱いでレア度★4固定(旧★2から変更)
     atk: avgAtk + 2, rarity: 4,
-    mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
-    maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    mp: mpMaxForLevel(avgLevel),
+    maxMp: mpMaxForLevel(avgLevel),
     equips: { 頭: null, 服: null, 足: null },
   };
 }
@@ -280,8 +281,8 @@ function buildTakeoGuestFighter(): Fighter {
     exp: 0,
     hp: avgMaxHp, maxHp: avgMaxHp,
     atk: avgAtk,
-    mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
-    maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+    mp: mpMaxForLevel(avgLevel),
+    maxMp: mpMaxForLevel(avgLevel),
     equips: { 頭: null, 服: null, 足: null },
   };
 }
@@ -395,6 +396,27 @@ let levelUpResultsQueue: LevelUpResult[] = [];
 let pendingDexNewRegistrations: any[] = [];
 
 
+/**
+ * 2026/10/08 追加: そのレベルでの最大MP(config.tsのcalcMaxMpのラッパー。
+ * テストなどconfig.tsを読み込まない環境でも落ちないよう、無ければ基準値にフォールバックする)
+ */
+function mpMaxForLevel(level: number): number {
+  if (typeof calcMaxMp === 'function') return calcMaxMp(level);
+  return (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30;
+}
+
+/**
+ * 2026/10/08 追加: セーブデータからMPを復元する。旧セーブ(最大MPが固定30のまま)でも、
+ * 現在のレベルに見合った最大MPまで引き上げ、増えたぶんは現在MPにも足す(読み込みで損をしない)。
+ */
+function resolveMpForLevel(savedMp: unknown, savedMaxMp: unknown, level: number): { mp: number; maxMp: number } {
+  const target = mpMaxForLevel(level || 1);
+  const baseMax = (typeof savedMaxMp === 'number') ? savedMaxMp : target;
+  const maxMp = Math.max(baseMax, target);
+  const baseMp = (typeof savedMp === 'number') ? savedMp : baseMax;
+  return { mp: Math.min(maxMp, baseMp + (maxMp - baseMax)), maxMp };
+}
+
 /** 経験値獲得とレベルアップ処理 */
 function gainExp(fighter: Fighter, amount: number): void {
   if (!fighter.level || fighter.level >= MAX_LEVEL) return;
@@ -405,6 +427,7 @@ function gainExp(fighter: Fighter, amount: number): void {
   const startLevel = fighter.level;
   let hpGrowTotal = 0, atkGrowTotal = 0;
   let leveledUp = false;
+  const maxMpBefore = fighter.maxMp;
   while (fighter.exp >= calcNextExp(fighter.level) && fighter.level < MAX_LEVEL) {
     fighter.exp -= calcNextExp(fighter.level);
     fighter.level++;
@@ -420,6 +443,18 @@ function gainExp(fighter: Fighter, amount: number): void {
     atkGrowTotal += atkGrow;
   }
   
+  // 2026/10/08 追加: 最大MPもレベルで伸ばす。増えたぶんは現在MPにも足す(全回復はしない:
+  // MPは「使うたびに減り、回復地点でしか戻らない」資源という設計を保つため)。
+  let mpGrowTotal = 0;
+  if (leveledUp && typeof maxMpBefore === 'number') {
+    const newMaxMp = mpMaxForLevel(fighter.level);
+    if (newMaxMp > maxMpBefore) {
+      mpGrowTotal = newMaxMp - maxMpBefore;
+      fighter.maxMp = newMaxMp;
+      fighter.mp = Math.min(newMaxMp, (fighter.mp || 0) + mpGrowTotal);
+    }
+  }
+
   if (leveledUp) {
     showToast(`${fighter.name} は レベル ${fighter.level} にあがった！`);
     if (typeof SFX !== 'undefined') SFX.levelUp?.();
@@ -429,11 +464,12 @@ function gainExp(fighter: Fighter, amount: number): void {
     // レベルアップ演出画面に載せる集計エントリ (キャラ1人につき1件、無ければ新規作成)
     let luEntry = levelUpResultsQueue.find(r => r.fighter === fighter);
     if (!luEntry) {
-      luEntry = { fighter, startLevel, hpGrow: 0, atkGrow: 0, evolved: false, rarityUp: false, newRarity: null, skillUnlocked: false };
+      luEntry = { fighter, startLevel, hpGrow: 0, atkGrow: 0, mpGrow: 0, evolved: false, rarityUp: false, newRarity: null, skillUnlocked: false };
       levelUpResultsQueue.push(luEntry);
     }
     luEntry.hpGrow += hpGrowTotal;
     luEntry.atkGrow += atkGrowTotal;
+    luEntry.mpGrow += mpGrowTotal;
 
     // 2026/08/03 追加(2026/08/04 再復元): とくぎ解放(Lv到達)の検出。レベルアップ演出画面に専用バッジを出す
     if (typeof SKILL_UNLOCK_LEVEL === 'number' && startLevel < SKILL_UNLOCK_LEVEL && fighter.level >= SKILL_UNLOCK_LEVEL) {
@@ -871,9 +907,12 @@ function equipItem(fighter: Fighter, item: EquipItemLike | null | undefined): bo
   fighter.hp = Math.min(fighter.maxHp, fighter.hp + item.hpBonus);
 
   // 2026/08/04 追加: 頭・服は見た目に反映されるため、装備し直したらアイコンを作り直す
-  if (part === '頭' || part === '服') fighter._iconUrl = null;
+  // 2026/10/08 修正: 足(ブーツ)も見た目に反映される(外す側は元から対象だった)ので、装備側も対象にする
+  if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null;
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
-  if (fighter.isTrainer && part === '服' && typeof window.refreshPlayerFieldModel === 'function') {
+  // 2026/10/08 修正: 頭・足も同様に即反映する。以前は「服」だけ作り直していたため、ぼうしやブーツを
+  // 付けても島の主人公に出ず(標準の帽子のまま)、外しても残り、次に服を着替えた瞬間に突然切り替わっていた
+  if (fighter.isTrainer && (part === '頭' || part === '服' || part === '足') && typeof window.refreshPlayerFieldModel === 'function') {
     window.refreshPlayerFieldModel();
   }
 
@@ -900,7 +939,8 @@ function unequipItem(fighter: Fighter, part: EquipPartKey): boolean {
   // すべての部位が見た目に反映されるため、外したらアイコンを作り直す
   if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null;
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
-  if (fighter.isTrainer && part === '服' && typeof window.refreshPlayerFieldModel === 'function') {
+  // 2026/10/08 修正: 頭・足も即反映する(装備側と同じ理由)
+  if (fighter.isTrainer && (part === '頭' || part === '服' || part === '足') && typeof window.refreshPlayerFieldModel === 'function') {
     window.refreshPlayerFieldModel();
   }
 

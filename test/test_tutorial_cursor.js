@@ -272,19 +272,22 @@ const doc = window.document;
     check('hideで、指も枠も消える', !cursor.classList.contains('active') && !ring.classList.contains('active'));
 
     // 8) 戦闘の練習の3ステップが、新しい形で呼ばれる
-    check('戦闘の練習の3ステップのラベルが、コマンド名(こうげき/アイテム/ぼうぎょ)になっている', ev('BATTLE_TUTORIAL_STEPS.map(s => s.label).join(",")') === 'こうげき,アイテム,ぼうぎょ', ev('BATTLE_TUTORIAL_STEPS.map(s => s.label).join(",")'));
+    check('戦闘の練習の4ステップのラベルが、コマンド名(こうげき/とくぎ/アイテム/ぼうぎょ)になっている(2026/10/08: とくぎを追加)', ev('BATTLE_TUTORIAL_STEPS.map(s => s.label).join(",")') === 'こうげき,とくぎ,アイテム,ぼうぎょ', ev('BATTLE_TUTORIAL_STEPS.map(s => s.label).join(",")'));
     ev('window.__calls = []; window.updateTakeoTutorialCursor = function (l) { window.__calls.push(l); };');
-    for (const id of ['btn-normal-atk', 'btn-item', 'btn-defend']) { if (!doc.getElementById(id)) { const b = doc.createElement('button'); b.id = id; doc.body.appendChild(b); } }
+    for (const id of ['btn-normal-atk', 'btn-skill', 'btn-item', 'btn-defend']) { if (!doc.getElementById(id)) { const b = doc.createElement('button'); b.id = id; doc.body.appendChild(b); } }
     ev('startBattleTutorialPractice();');
     const c0 = ev('window.__calls[0]');
-    check('実習1/3: 「押す」モードで、進み具合「1/3」を渡す', c0 && c0.tutorialMode === 'press' && c0.tutorialProgress === '1/3' && c0.tutorialCursorLabel === 'こうげき', JSON.stringify(c0));
-    check('実習のヒント表示に「実習 1/3：」が入る', doc.getElementById('battle-tutorial-hint').textContent.startsWith('実習 1/3：'), doc.getElementById('battle-tutorial-hint').textContent);
+    check('実習1/4: 「押す」モードで、進み具合「1/4」を渡す', c0 && c0.tutorialMode === 'press' && c0.tutorialProgress === '1/4' && c0.tutorialCursorLabel === 'こうげき', JSON.stringify(c0));
+    check('実習のヒント表示に「実習 1/4：」が入る', doc.getElementById('battle-tutorial-hint').textContent.startsWith('実習 1/4：'), doc.getElementById('battle-tutorial-hint').textContent);
     ev("advanceBattleTutorialStep('#btn-normal-atk');");
     const c1 = ev('window.__calls[1]');
-    check('実習2/3: 「アイテム」を指す', c1 && c1.tutorialProgress === '2/3' && c1.tutorialCursorLabel === 'アイテム', JSON.stringify(c1));
-    ev("advanceBattleTutorialStep('#btn-item');");
+    check('実習2/4: 「とくぎ」を指す', c1 && c1.tutorialProgress === '2/4' && c1.tutorialCursorLabel === 'とくぎ' && c1.tutorialTarget === '#btn-skill', JSON.stringify(c1));
+    ev("advanceBattleTutorialStep('#btn-skill');");
     const c2 = ev('window.__calls[2]');
-    check('実習3/3: 「ぼうぎょ」を指す', c2 && c2.tutorialProgress === '3/3' && c2.tutorialCursorLabel === 'ぼうぎょ', JSON.stringify(c2));
+    check('実習3/4: 「アイテム」を指す', c2 && c2.tutorialProgress === '3/4' && c2.tutorialCursorLabel === 'アイテム', JSON.stringify(c2));
+    ev("advanceBattleTutorialStep('#btn-item');");
+    const c3 = ev('window.__calls[3]');
+    check('実習4/4: 「ぼうぎょ」を指す', c3 && c3.tutorialProgress === '4/4' && c3.tutorialCursorLabel === 'ぼうぎょ', JSON.stringify(c3));
   } catch (e) {
     failed++; console.log('  [ERROR] ' + (e && e.stack || e));
   }

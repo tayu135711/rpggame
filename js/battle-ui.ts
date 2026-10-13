@@ -52,7 +52,9 @@ function log(msg: string): void {
     entry.className = 'battle-log-history-entry';
     entry.innerHTML = msg;
     battleLogHistory.prepend(entry);
-    while (battleLogHistory.children.length > 3) battleLogHistory.lastElementChild?.remove(); // 2026/10/07: 6→3行(ごちゃつき対策)
+    // 2026/10/07: 6→3行(ごちゃつき対策) → 2026/10/08: テキストログ復活に伴い、1ターンぶん(行動+ダメージ+効果)が
+    // 読める4行にした(新しい順に上から並べ、古いものから消える)
+    while (battleLogHistory.children.length > 4) battleLogHistory.lastElementChild?.remove();
   }
   if (battleLog) {
     battleLog.innerHTML = msg;
@@ -62,6 +64,21 @@ function log(msg: string): void {
   battleLogHideTimer = setTimeout(() => {
     if (battleLog) battleLog.classList.remove('visible');
   }, 2200);
+}
+
+/**
+ * 2026/10/08 追加: 戦闘ログ(テキスト)の定型行。3Dのダメージ数値だけでは「だれが何をして、
+ * だれにいくつ入ったのか」が分からない、との指摘への対応。
+ * 文言をここに集めておくことで、味方・敵・とくぎで書式がバラバラにならないようにする。
+ */
+function logAction(actor: string, move: string): void {
+  log(`<b>${actor}</b> の 「${move}」！`);
+}
+function logDamage(target: string, dmg: number, crit: boolean = false): void {
+  log(`<b>${target}</b> に <b style="color:var(--red);">${dmg}</b> ダメージ！${crit ? ' <span style="color:var(--red);">✦会心！</span>' : ''}`);
+}
+function logHeal(target: string, amount: number): void {
+  log(`<b>${target}</b> の HPが <b style="color:var(--green);">${amount}</b> かいふくした！`);
 }
 
 /** 敵の行動候補表示 (ユーザー要望により完全撤去) */
@@ -129,11 +146,13 @@ interface BattleTutorialStep {
 
 // 2026/08/18 追加: 「こうげき」だけの単発実習だったのを、実戦で覚えられる
 // 主要3コマンドを1つずつ実際に押しながら覚える形に拡張(仕様相談の結果)。
-// 「とくぎ」はLv.10まで使えないため、この初回戦闘の実習には含めない
-// (使えるようになった瞬間に一言トーストを出す形にした。battle-commands.js側)。
-// つかまえる/総攻撃/にげる・もどるも同様、初めて押した時にトーストのみ表示する。
+// 2026/10/08 変更: とくぎがLv.1から使える設計になったので、「とくぎ」も実習に加えた
+// (こうげき → とくぎ → アイテム → ぼうぎょ)。実習中に押した場合は、重複するので
+// 一言トーストは出さない(battle-commands.ts側。押したこと自体は「見た」として記録する)。
+// つかまえる/総攻撃/にげる・もどるは、従来どおり初めて押した時にトーストのみ表示する。
 const BATTLE_TUTORIAL_STEPS: BattleTutorialStep[] = [
   { selector: '#btn-normal-atk', label: 'こうげき', hint: '実習：「こうげき」は MPを使わない基本攻撃だ。押してみよう' },
+  { selector: '#btn-skill',      label: 'とくぎ',   hint: '実習：「とくぎ」は MPを使う強力なわざだ。押して中身を見てみよう' },
   { selector: '#btn-item',       label: 'アイテム', hint: '実習：「アイテム」は きずぐすりなどを使うコマンドだ。押してみよう' },
   { selector: '#btn-defend',     label: 'ぼうぎょ', hint: '実習：「ぼうぎょ」は そのターンのダメージを軽くする。押してみよう' },
 ];
@@ -718,7 +737,7 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
   // 固定されたまま更新されず、maze-generate.ts側の「戦闘中は他の操作をブロックする」ガードが
   // 常にすり抜けてしまっていたバグの修正(allyModels/dialogueOpenと同じ再同期パターンに揃える)
-  pendingActions = [];
+  discardPendingActions(); // 2026/10/13 修正: 前の戦闘のキューが残っていたら、消費済みアイテムを返してから空にする
   bossReturnScheduled = false;
   // 「つよくなった！」演出画面用の集計を、新しい戦闘のたびにリセットする (2026/08/03 追加)
   if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
@@ -818,6 +837,8 @@ interface PendingBattleAction {
   speed: number;
   run: () => Promise<void> | void;
   isDefend: boolean;
+  /** 2026/10/13 追加: アイテム行動を取り消したとき/実行されずに捨てられたときに、消費した個数を戻す処理 */
+  refund?: () => void;
 }
 let pendingActions: PendingBattleAction[] = [];
 let queuedFighters: Fighter[] = []; // プレイヤーがコマンドを選んだ順に積むスタック（戻る操作で使う）;
@@ -826,20 +847,29 @@ let queuedFighters: Fighter[] = []; // プレイヤーがコマンドを選ん�
  * コマンドを1つキューに積んで、次のなかまのコマンド選択に進む。
  * 全員選び終わったら resolveRound() が呼ばれて一斉に実行される。
  */
-function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean } = {}): void {
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void } = {}): void {
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, speed: getSpd(fighter), run, isDefend: !!opts.isDefend });
+  pendingActions.push({ fighter, speed: getSpd(fighter), run, isDefend: !!opts.isDefend, refund: opts.refund });
   queuedFighters.push(fighter);
   nextActor();
+}
+
+/** 2026/10/13 追加: 実行されずにキューを捨てるとき(逃走など)、消費済みのアイテムを返してから空にする */
+function discardPendingActions(): void {
+  pendingActions.forEach(a => { if (a.refund) a.refund(); });
+  pendingActions = [];
+  queuedFighters = [];
 }
 
 /** 直前にキューに入れた行動を取り消して、前のキャラへ戻す (UIの「もどる」ボタン用) */
 function undoLastQueuedAction(): void {
   if (queuedFighters.length === 0) return;
   // pendingActionsは同順で積まれているはずなので末尾を取り除く
-  pendingActions.pop();
+  // 2026/10/13 修正: アイテムは対象を選んだ時点で個数が減るので、取り消すときは返す
+  const undone = pendingActions.pop();
+  if (undone && undone.refund) undone.refund();
   const lastFighter = queuedFighters.pop();
   if (!lastFighter) return;
 
@@ -1110,7 +1140,7 @@ function showBattleVictoryResults(onDone: () => void): void {
         ? `Lv.${r.startLevel} <span class="battle-victory-lv-arrow">→</span> <span class="battle-victory-lv-new">Lv.${f.level}</span>`
         : `Lv.${f.level}`;
       const levelUpBadge = r ? `<span class="battle-victory-levelup-badge">LEVEL UP!</span>` : '';
-      const statRow = r ? `<div class="battle-victory-stat-row">HP +${r.hpGrow}　こうげき +${r.atkGrow}</div>` : '';
+      const statRow = r ? `<div class="battle-victory-stat-row">HP +${r.hpGrow}　こうげき +${r.atkGrow}${r.mpGrow > 0 ? `　MP +${r.mpGrow}` : ''}</div>` : '';
       const evolveBadge = r && r.evolved ? `<div class="battle-victory-badge evolve">しんか！</div>` : '';
       const rarityBadge = r && r.rarityUp ? `<div class="battle-victory-badge rarity">★ レアリティ上昇！</div>` : '';
       const skillBadge  = r && r.skillUnlocked
@@ -1341,20 +1371,27 @@ async function resolveRound(): Promise<void> {
     if (!battleState) return;
   }
 
-  for (const action of allActions) {
-    if (!battleState) return;
-    const enemiesLeft = battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
-    const alliesLeft  = (typeof window.getPlayerFighters === 'function')
-      ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
-    if (!enemiesLeft || !alliesLeft) break;
-    // 2026/08/03 修正(バグ): 味方がラウンド中(例:先に行動した敵の攻撃)で戦闘不能になった場合、
-    // すでに選んでいたコマンドを実行しないようにする。
-    if (action.fighter && action.fighter.hp <= 0) continue;
-    if (typeof action.run === 'function') await action.run();
-    // 2026/08/06 追加: 自分の行動が終わったら、次の行動(特に敵の攻撃)が始まる前に
-    // 即座に定位置へ戻す。
-    if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
-    await wait(500);
+  // 2026/10/13 追加: 敵が先に全滅した等で実行されなかったアイテム行動は、個数を返す
+  const executedActions = new Set<unknown>();
+  try {
+    for (const action of allActions) {
+      if (!battleState) return;
+      const enemiesLeft = battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
+      const alliesLeft  = (typeof window.getPlayerFighters === 'function')
+        ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
+      if (!enemiesLeft || !alliesLeft) break;
+      // 2026/08/03 修正(バグ): 味方がラウンド中(例:先に行動した敵の攻撃)で戦闘不能になった場合、
+      // すでに選んでいたコマンドを実行しないようにする。
+      if (action.fighter && action.fighter.hp <= 0) continue;
+      executedActions.add(action);
+      if (typeof action.run === 'function') await action.run();
+      // 2026/08/06 追加: 自分の行動が終わったら、次の行動(特に敵の攻撃)が始まる前に
+      // 即座に定位置へ戻す。
+      if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+      await wait(500);
+    }
+  } finally {
+    nonDefendActions.forEach(a => { if (a.refund && !executedActions.has(a)) a.refund(); });
   }
   if (!battleState) return;
   finishRoundBookkeeping();
@@ -1465,6 +1502,7 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
       en.defBuffMult = skill.defBuffMult;
       en.defBuffTurns = skill.buffTurns || 3;
     });
+    updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true });
     log(`<span style="color:var(--blue);">${e.type.name} は なかまを まもる たいせいを とった！</span>`);
     await wait(500);
@@ -1563,6 +1601,9 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
   }
 
   target.hp = Math.max(0, target.hp - dmg);
+  // 2026/10/08 追加: 敵の通常こうげきにはテキストが一切無く、何をされたか分からなかった
+  logAction(e.type.name, (skill && (skill as any).name) || 'こうげき');
+  logDamage(target.name, dmg);
   if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: enemyElement });
@@ -1842,11 +1883,13 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
     // 2026/09/08 追加: 自身のぼうぎょりょくを一時的に上げる(被ダメージ軽減)
     e.defBuffMult  = (e.type.selfDefBuffMult as number) || 0.6;
     e.defBuffTurns = (e.type.selfBuffTurns as number) || 3;
+    updateHpBar(); // 2026/10/08 追加: 敵バッジ(DEF↑)を即反映
     log(`<span style="color:var(--blue);">${e.type.name}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'selfBuff') {
     // 2026/09/08 追加: 自身のこうげきりょくを一時的に上げる
     e.atkBuffMult  = (e.type.selfAtkBuffMult as number) || 1.35;
     e.atkBuffTurns = (e.type.selfBuffTurns as number) || 2;
+    updateHpBar(); // 2026/10/08 追加: 敵バッジ(ATK↑)を即反映
     log(`<span style="color:var(--red);">${e.type.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'dispel') {
     // 2026/09/08 追加: パーティにかかっている強化効果をすべて打ち消す
@@ -1992,6 +2035,13 @@ function finishRoundBookkeeping(): void {
       }
     });
   }
+
+  // 2026/10/08 修正(「ATK/DEFの表示が1段階遅い」): 上のターン経過(バフ/デバフの残りターンを減らす処理)は、
+  // このラウンドで最後に画面を更新したupdateHpBar()/updateAllyHpList()より「後」に走っていたため、
+  // 実際の残りターンは2なのにバッジは3のまま、切れた後もバッジだけ次の更新まで残る、という遅れが出ていた。
+  // 減らし終わったここで画面を描き直す。
+  updateAllyHpList();
+  updateHpBar();
 
   const enemiesStillAlive = battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
   if (!enemiesStillAlive) return;

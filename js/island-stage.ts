@@ -493,19 +493,23 @@ function playDepartureCutscene(setupFn: () => void) {
 
   const boatOriginalX = boat ? boat.position.x : null;
   const boatOriginalZ = boat ? boat.position.z : null;
+  const boatTargetWorld = new THREE.Vector3(); // 出航中の船の目標位置(ワールド座標)の作業用
 
   // --- 乗船モーション(桟橋 → 船の甲板) ---------------------------------
   // 呼び出し時点でプレイヤーは港の近く(dist<=2.2)に立って港の方を向いているので、
   // そこから船の甲板の上、桟橋寄りの位置まで少し歩かせてから船を出す。
-  const BOARD_MS = 700; // 桟橋から船に乗り込むまでの時間
+  const BOARD_MS = 1100; // 桟橋から船に乗り込むまでの時間(桟橋を歩いて船まで行く様子が見えるように)
   const playerBoardStart = islandPlayer.position.clone();
   const playerBoardStartRotY = islandPlayer.rotation.y;
   // 船の甲板上面のワールド座標 (deck height: 0.34 + 0.05 = 0.39)
   const deckHeight = 0.39;
+  // 2026/10/08 修正: マスト(甲板中央の少し桟橋寄り)がプレイヤーの身体と重なって「頭からマストが生えて」
+  // 見えていたので、立ち位置をマストの手前(桟橋寄り=とも側)へ少しずらす。
+  const BOARD_STAND_OFFSET = 0.55;
   const boardTarget = new THREE.Vector3(
-    boatWorldPos.x - outX * 0.15,
+    boatWorldPos.x - outX * BOARD_STAND_OFFSET,
     boatWorldPos.y + deckHeight,
-    boatWorldPos.z - outZ * 0.15
+    boatWorldPos.z - outZ * BOARD_STAND_OFFSET
   );
   const sailDirectionAngle = Math.atan2(outX, outZ);
   const boardAngle = Math.atan2(
@@ -573,11 +577,25 @@ function playDepartureCutscene(setupFn: () => void) {
     islandCamera.lookAt(lookNow);
 
     // 船も少しずつ沖へ滑り出していく
+    // 2026/10/08 修正(船問題の根本原因): boat は islandPort(Y回転している)の子なので、
+    // boat.position はポートのローカル座標。そこへワールドの沖方向ベクトル(outX/outZ)を
+    // そのまま足していたため、ポートの回転ぶんだけ船とプレイヤーの進む向きがずれ、
+    // 出航の途中からプレイヤーが船の外(海の上)に取り残されていた。
+    // 船の目標位置は先にワールド座標で決め、parent.worldToLocal でローカルへ変換して反映する。
     const SAIL_DIST = 6.4;
     const bobOffset = Math.sin(elapsed * 0.006) * 0.05;
     if (boat) {
-      boat.position.x = boatOriginalX + outX * eased * SAIL_DIST;
-      boat.position.z = boatOriginalZ + outZ * eased * SAIL_DIST;
+      boatTargetWorld.set(
+        boatWorldPos.x + outX * eased * SAIL_DIST,
+        0,
+        boatWorldPos.z + outZ * eased * SAIL_DIST
+      );
+      if (boat.parent) {
+        boat.parent.updateWorldMatrix(true, false);
+        boat.parent.worldToLocal(boatTargetWorld);
+      }
+      boat.position.x = boatTargetWorld.x;
+      boat.position.z = boatTargetWorld.z;
       boat.position.y = bobOffset;
     }
     // プレイヤーは乗船時に立った甲板の位置関係を保ったまま、船と同じだけ沖へ動かす

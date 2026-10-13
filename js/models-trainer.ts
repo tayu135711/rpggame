@@ -22,6 +22,10 @@
  * @param {object} fighter TRAINERフィギュア(equipsを参照する)
  */
 function rebuildTrainerVisual(targetGroup: any, fighter: any) {
+  // 2026/10/08 修正: 作り直す前に、元のモデルに適用されていた仕上げ(輪郭・アクセント光)の設定を控えておく。
+  // 以前は作り直しで enhanceCharacterModel を呼んでいなかったため、服を着替えるたびに
+  // 主人公だけ輪郭が消えて平らな見た目になっていた(最初の組み立ては「仕上げ → 装備」の順)。
+  const polishOptions = targetGroup.userData && targetGroup.userData.polishOptions;
   while (targetGroup.children.length) {
     const child = targetGroup.children.pop();
     targetGroup.remove(child);
@@ -35,6 +39,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
     bootless: !!(fighter && fighter.equips && fighter.equips['足']),
   });
+  if (polishOptions && typeof enhanceCharacterModel === 'function') enhanceCharacterModel(fresh, polishOptions);
   if (typeof attachEquipmentVisuals === 'function' && fighter) attachEquipmentVisuals(fresh, fighter);
   while (fresh.children.length) {
     targetGroup.add(fresh.children[0]);
@@ -201,6 +206,19 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   );
   hairShell.position.y = 0.29; hairShell.castShadow = true;
   headGroup.add(hairShell);
+
+  // 2026/10/08 追加: 頭に装備(ぼうし等)を付けて標準の帽子を省いた時は、帽子に隠れていた頭頂部が
+  // 地肌の丸(白っぽいハゲた丸)のまま見えてしまい、小さなぼうしがその上にちょこんと載って変だった。
+  // 髪のドームで頭頂〜おでこの上までを覆う(標準の帽子を被っている時は帽子が隠すので不要)。
+  // 半径は後頭部の髪(0.448)よりわずかに大きくして、重なり部分のちらつきを避ける。
+  if (opts?.hatless) {
+    const hairTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.4485, 24, 14, 0, Math.PI * 2, 0, 1.05),
+      hairMat
+    );
+    hairTop.position.y = 0.29; hairTop.castShadow = true;
+    headGroup.add(hairTop);
+  }
 
   // サイドの髪房 (左右の自然なもみあげ・サイドヘア)
   [-0.38, 0.38].forEach(sx => {

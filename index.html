@@ -872,17 +872,19 @@
 <!-- むき調整パネル (2026/09/01 追加)。アイテム選択後、設置確定前にプレビューしながら向きを回せる。
      ←/→回転ボタンはaction-btn仕組みを流用しているため、キーボード(A/D・矢印キー)と
      ジョイスティック(左右倒し)も同じkeys['a']/keys['d']経由で自動的に効く。 -->
-<div id="decoration-rotate-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:18px 22px; min-width:260px; max-width:320px;">
-  <div class="display" style="font-size:15px; margin-bottom:2px; color:var(--plum);">むきを きめてね</div>
-  <div id="decoration-rotate-item-name" style="font-size:12px; font-weight:700; opacity:0.8; margin-bottom:10px;"></div>
-  <div style="display:flex; gap:14px; justify-content:center; margin-bottom:8px;">
-    <button class="btn action-btn" data-key="a" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:18px; padding:8px 16px;">↺</button>
-    <button class="btn action-btn" data-key="d" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:18px; padding:8px 16px;">↻</button>
+<!-- 2026/10/08 修正: 以前は画面中央(top:50%)に大きく出ていて、向きを回している飾り本体が
+     パネルの裏に隠れて見えなかった。画面下に寄せた横長の細いバーにして、飾りが見えるようにした。 -->
+<div id="decoration-rotate-panel" class="tag-panel" style="display:none; position:fixed; bottom:calc(14px + env(safe-area-inset-bottom, 0px)); left:50%; transform:translateX(-50%); z-index:60; text-align:center; padding:10px 14px; width:min(94vw, 470px); box-sizing:border-box;">
+  <div style="display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
+    <span class="display" style="font-size:14px; color:var(--plum);">むきを きめてね</span>
+    <span id="decoration-rotate-item-name" style="font-size:12px; font-weight:700; opacity:0.8;"></span>
+    <span style="font-size:11px; opacity:0.7;">(おしたままで まわるよ)</span>
   </div>
-  <div style="font-size:11px; opacity:0.75; margin-bottom:12px;">おしたままで まわるよ</div>
-  <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-decoration-rotate-confirm" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">これにする</button>
-    <button class="btn" id="btn-decoration-rotate-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  <div style="display:flex; gap:8px; justify-content:center; align-items:center;">
+    <button class="btn action-btn" data-key="a" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:20px; width:46px; height:46px; min-width:0; padding:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">↺</button>
+    <button class="btn action-btn" data-key="d" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:20px; width:46px; height:46px; min-width:0; padding:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">↻</button>
+    <button class="btn" id="btn-decoration-rotate-confirm" style="background:var(--green); box-shadow:2px 2px 0 var(--ink); padding:8px 14px;">これにする</button>
+    <button class="btn" id="btn-decoration-rotate-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink); padding:8px 14px;">やめる</button>
   </div>
 </div>
 

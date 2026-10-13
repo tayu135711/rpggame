@@ -232,18 +232,18 @@ test('scopedStoryTimeout: 島へ戻った(openIslandOverlay相当)場合も演�
 console.log('\n--- 2c. Departure Cutscene Math Tests ---');
 
 test('出港カットシーン: 沖方向ベクトルは単位ベクトルになる', () => {
-  const PORT_POS = { x: -2.8, z: 12.0 };
+  const PORT_POS = { x: -4.8, z: -11.3 }; // 2026/10/08: 島の左奥(北西)へ移動後の値に合わせた(js/island-scene.tsと同じ)
   const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
   const outX = PORT_POS.x / portLen, outZ = PORT_POS.z / portLen;
   const magnitude = Math.hypot(outX, outZ);
   assert.ok(Math.abs(magnitude - 1) < 1e-9, `magnitude should be ~1, got ${magnitude}`);
-  // 港の位置(x<0, z>0)と同じ向きになっているはず
+  // 港の位置(x<0, z<0 = 島の左奥)と同じ向きになっているはず(2026/10/08: 港を手前(z>0)から左奥へ移した)
   assert.ok(outX < 0);
-  assert.ok(outZ > 0);
+  assert.ok(outZ < 0);
 });
 
 test('出港カットシーン: 演出終了時に船の座標が元の位置へ正確に戻る', () => {
-  const PORT_POS = { x: -2.8, z: 12.0 };
+  const PORT_POS = { x: -4.8, z: -11.3 }; // 2026/10/08: 島の左奥(北西)へ移動後の値に合わせた(js/island-scene.tsと同じ)
   const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
   const outX = PORT_POS.x / portLen, outZ = PORT_POS.z / portLen;
 
@@ -1573,6 +1573,299 @@ test('models-common.ts: EQUIP_PREFIX_VARIANTはisland-shop.tsのEQUIP_PREFIXES(�
 
   const missing = [...allPrefixes].filter((p) => !mappedPrefixes.has(p));
   assert.strictEqual(missing.length, 0, `EQUIP_PREFIX_VARIANTに無い接頭語がある: ${missing.join(', ')}`);
+});
+
+// ---------------------------------------------------------
+// 13. 2026/10/08 の不具合修正の回帰防止
+//     (船の向き/MPのレベル成長/とくぎの説明と効果の食い違い/バッジ更新/戦闘ログ)
+// ---------------------------------------------------------
+console.log('\n--- 13. 2026/10/08 Regression Tests ---');
+const readSrc = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+
+test('最大MPはレベルで伸びる: Lv1=30 / Lv10=43 / Lv30=73 / Lv100=178 で、下がることがない', () => {
+  const calcMaxMp = loadActualFunction('js/config.ts', 'calcMaxMp', { SKILL_MP_MAX: 30, SKILL_MP_PER_LEVEL: 1.5 }).invoke;
+  assert.strictEqual([1, 2, 3, 10, 30, 100].map(calcMaxMp).join(','), '30,31,33,43,73,178');
+  assert.strictEqual(calcMaxMp(0), 30, 'Lv0や不正値でも基準値');
+  assert.strictEqual(calcMaxMp(undefined), 30);
+  for (let lv = 1; lv < 100; lv++) assert.ok(calcMaxMp(lv + 1) >= calcMaxMp(lv), `Lv${lv}→${lv + 1}で最大MPが下がっている`);
+});
+
+test('旧セーブ(最大MP30固定)は読み込み時に現在のレベルぶんまで引き上げ、増えたぶんは現在MPにも足す', () => {
+  const mpMaxForLevel = (lv) => 30 + Math.floor((lv - 1) * 1.5);
+  const resolveMpForLevel = loadActualFunction('js/party.ts', 'resolveMpForLevel', { mpMaxForLevel }).invoke;
+  // 別の実行環境(vm)で作られたオブジェクトなので、deepStrictEqualではなくJSON文字列で比べる
+  const r = (a, b, c) => JSON.stringify(resolveMpForLevel(a, b, c));
+  assert.strictEqual(r(10, 30, 20), JSON.stringify({ mp: 38, maxMp: 58 }));
+  assert.strictEqual(r(30, 30, 1), JSON.stringify({ mp: 30, maxMp: 30 }));
+  assert.strictEqual(r(undefined, undefined, 1), JSON.stringify({ mp: 30, maxMp: 30 }));
+  assert.strictEqual(r(undefined, undefined, 20), JSON.stringify({ mp: 58, maxMp: 58 }));
+  assert.strictEqual(r(5, 100, 10), JSON.stringify({ mp: 5, maxMp: 100 }), 'すでに十分大きい最大MPは下げない');
+});
+
+test('とくぎは最初(Lv.1)から使える(SKILL_UNLOCK_LEVEL = 1)', () => {
+  assert.match(readSrc('js/config.ts'), /const SKILL_UNLOCK_LEVEL = 1;/);
+});
+
+test('とくぎパネルの「対象」ラベルは、実際の対象から決まる(説明の「全員」と食い違わない)', () => {
+  const label = loadActualFunction('js/battle-commands.ts', 'getSkillTargetLabel', {}).invoke;
+  assert.strictEqual(label({ role: 'attack', aoe: true }), '敵全体');
+  assert.strictEqual(label({ role: 'attack' }), '敵1体');
+  assert.strictEqual(label({ role: 'debuff', target: 'all' }), '敵全体', 'てき全員を下げるデバフ');
+  assert.strictEqual(label({ role: 'debuff' }), '敵1体');
+  assert.strictEqual(label({ role: 'debuff', bindTarget: true, target: 'single' }), '敵1体');
+  assert.strictEqual(label({ role: 'heal', healPct: 0.3 }), '味方全体', 'みかた全員を回復(target未指定)');
+  assert.strictEqual(label({ role: 'buff', atkBuffMult: 1.3 }), '味方全体');
+  assert.strictEqual(label({ role: 'buff', defBuffMult: 0.7, target: 'single', targetKind: 'alive' }), '味方1体');
+  assert.strictEqual(label({ role: 'heal', healPct: 0.5, target: 'all', targetKind: 'alive' }), '味方全体');
+  assert.strictEqual(label({ role: 'revive', revivePct: 0.5, target: 'single', targetKind: 'fainted' }), '味方1体');
+  assert.strictEqual(label({ role: 'taunt', tauntTurns: 3 }), '自分');
+});
+
+test('とくぎ固有の会心率(critChance)が、会心バフに上乗せされ、上限は90%', () => {
+  const crit = loadActualFunction('js/battle-commands.ts', 'fighterCritChance', {}).invoke;
+  assert.strictEqual(crit({ critBuffTurns: 0, critBuffPct: 0.5 }, null), 0, 'バフが切れていれば0');
+  assert.strictEqual(crit({ critBuffTurns: 0 }, { critChance: 0.3 }), 0.3);
+  assert.ok(Math.abs(crit({ critBuffTurns: 2, critBuffPct: 0.18 }, { critChance: 0.3 }) - 0.48) < 1e-9);
+  assert.strictEqual(crit({ critBuffTurns: 2, critBuffPct: 0.8 }, { critChance: 0.5 }), 0.9);
+  assert.strictEqual(crit({ critBuffTurns: 2, critBuffPct: 0.18 }), 0.18, 'skill省略でも従来どおり');
+});
+
+test('説明に「会心」とあるまぐろ系の技には、実際に会心率(critChance)が設定されている', () => {
+  const cfg = readSrc('js/config.ts');
+  assert.match(cfg, /'まぐろ一太刀':[^\n]*critChance: 0\.3/);
+  assert.match(cfg, /'本まぐろ一太刀':[^\n]*critChance: 0\.5/);
+});
+
+test('単体対象のバフ(target:single)は、選んだ味方だけに付く(生きている味方全員(living)に付けていた不具合の回帰防止)', () => {
+  const src = readSrc('js/battle-commands.ts');
+  for (const k of ['atkBuffMult', 'critBuffPct', 'defBuffMult', 'spdBuffMult']) {
+    assert.match(src, new RegExp(`if \\(skill\\.${k}\\) \\{\\n    selectedAllies\\.forEach`), `${k}のバフが selectedAllies に付いていない`);
+  }
+});
+
+test('役割がdebuffのとくぎでも、足止め(bindTarget)が実際にかかる(大福おばけ・たい焼き忍者が空振りしていた不具合)', () => {
+  assert.match(readSrc('js/battle-commands.ts'), /if \(enemy && skill\.bindTarget\) \{\n\s+enemy\.bound = true;/);
+});
+
+test('ラウンド終了のバフ残りターン減算の「後」で、バッジ(ATK↑/DEF↑)を描き直している(表示が1段階遅れていた不具合)', () => {
+  const src = readSrc('js/battle-ui.ts');
+  const i = src.indexOf('const enemiesStillAlive');
+  assert.ok(i > 0);
+  const before = src.slice(Math.max(0, i - 400), i);
+  assert.match(before, /updateAllyHpList\(\);\n\s+updateHpBar\(\);/, 'ターン減算の直後に updateAllyHpList/updateHpBar が無い');
+});
+
+test('回復アイテム・ふっかつ薬・単体回復・足止めの結果が、戦闘ログ(テキスト)に出る', () => {
+  const src = readSrc('js/battle-commands.ts');
+  const potion = src.slice(src.indexOf('async function performPotionHeal'));
+  assert.match(potion.slice(0, 2500), /logHeal\(target\.name/);
+  const revive = src.slice(src.indexOf('async function performReviveHeal'));
+  assert.match(revive.slice(0, 2500), /が ふっかつした！/);
+  assert.match(src, /logDamage\(e\.type\.name, dmg, normalCrit \|\| elementCrit\)/, '通常こうげきのダメージ行');
+  assert.match(readSrc('js/battle-ui.ts'), /logAction\(e\.type\.name,/, '敵の通常こうげきの行動行');
+});
+
+test('ターン数のあるとくぎには「※つかったターンも 数えるよ」の注記が出る(足止めは対象外)', () => {
+  const src = readSrc('js/battle-commands.ts');
+  assert.match(src, /const countsCastTurn = !skill\.bindTarget && !!\(skill\.buffTurns \|\| skill\.debuffTurns \|\| skill\.tauntTurns\);/);
+  assert.match(src, /※つかったターンも 数えるよ/);
+});
+
+test('タケオのとくぎ名が、戦闘(party.ts/save.ts)とずかん(config.ts)で一致している', () => {
+  assert.match(readSrc('js/party.ts'), /name: '一本釣りスラッシュ'/);
+  assert.match(readSrc('js/save.ts'), /name: '一本釣りスラッシュ'/);
+  assert.match(readSrc('js/config.ts'), /skillName: '一本釣りスラッシュ'/);
+  for (const f of ['js/party.ts', 'js/save.ts', 'js/config.ts']) assert.ok(!readSrc(f).includes('タケオの一喝'), `${f} に古い名前が残っている`);
+});
+
+test('港の桟橋・船は海側(島の外側)へ伸びる向き(+Math.PI が付いて草地の上に置かれていた不具合の回帰防止)', () => {
+  const src = readSrc('js/island-scene.ts');
+  assert.match(src, /islandPort\.rotation\.y = Math\.atan2\(-PORT_POS\.x, -PORT_POS\.z\);/);
+  assert.ok(!/islandPort\.rotation\.y = [^\n]*Math\.PI/.test(src), '桟橋の向きに +Math.PI が付いている');
+});
+
+test('出航演出で、船はワールド座標で目標を決めてからローカルへ変換して動かす(プレイヤーが船から取り残された不具合)', () => {
+  const src = readSrc('js/island-stage.ts');
+  assert.match(src, /boat\.parent\.worldToLocal\(boatTargetWorld\)/);
+  assert.ok(!/boat\.position\.x = boatOriginalX \+ outX/.test(src), '船のローカル座標にワールドの沖方向をそのまま足している');
+});
+
+test('宝箱ポップアップの装備数値は、実在する項目(atkBonus/hpBonus)から作られる', () => {
+  const src = readSrc('js/maze-generate.ts');
+  assert.match(src, /newEquip\.atkBonus \? `ATK\+\$\{newEquip\.atkBonus\}`/);
+  assert.ok(!/newEquip\.(def|speed)\b/.test(src), '存在しない項目(def/speed)を見ている');
+});
+
+test('おにぎりロードを味方にした後の説明は、効かない「動揺して動けなくなる」を含まない(allyUltimateDesc)', () => {
+  assert.match(readSrc('js/models-enemy-types.ts'), /allyUltimateDesc: '[^']*(?<!動揺して)'/);
+  assert.ok(!/allyUltimateDesc: '[^']*動揺/.test(readSrc('js/models-enemy-types.ts')));
+  assert.match(readSrc('js/battle-commands.ts'), /allyUltimateDesc as string\) \|\| \(fighter\.typeRef!\.ultimateDesc as string\)/);
+});
+
+test('主人公の装備を付け外しすると、頭・服・足のどれでも島/フィールド上の見た目をすぐ作り直す(服以外は反映されなかった不具合)', () => {
+  const src = readSrc('js/party.ts');
+  const guard = /fighter\.isTrainer && \(part === '頭' \|\| part === '服' \|\| part === '足'\) && typeof window\.refreshPlayerFieldModel === 'function'/g;
+  assert.strictEqual((src.match(guard) || []).length, 2, 'equipItem と unequipItem の両方で、頭・服・足すべてを対象にしている');
+  assert.match(src, /if \(part === '頭' \|\| part === '服' \|\| part === '足'\) fighter\._iconUrl = null;\n\s+\/\/ 2026\/08\/06/, '足を装備した時もアイコンを作り直す');
+});
+
+test('主人公を作り直す時は、最初の組み立てと同じ順(輪郭などの仕上げ → 装備)で再構築する(作り直すと輪郭が消えていた不具合)', () => {
+  const trainer = readSrc('js/models-trainer.ts');
+  assert.match(trainer, /const polishOptions = targetGroup\.userData && targetGroup\.userData\.polishOptions;/);
+  const iEnhance = trainer.indexOf('enhanceCharacterModel(fresh, polishOptions)');
+  const iAttach = trainer.indexOf('attachEquipmentVisuals(fresh, fighter)');
+  assert.ok(iEnhance > 0 && iAttach > iEnhance, 'enhanceCharacterModel が attachEquipmentVisuals より先に呼ばれていない');
+  assert.match(readSrc('js/models-common.ts'), /model\.userData\.polishOptions = options \|\| \{\};/, '仕上げの設定をモデルに覚えさせている');
+});
+
+test('頭に装備を付けて標準の帽子を省く時は、頭頂部を髪のドームで覆う(地肌の白い丸が見えていた不具合)', () => {
+  const src = readSrc('js/models-trainer.ts');
+  assert.match(src, /if \(opts\?\.hatless\) \{\n\s+const hairTop = new THREE\.Mesh\(/);
+  assert.match(src, /headGroup\.add\(hairTop\);/);
+});
+
+test('横向きのスマホ(高さ480px以下)では、戦闘ログを敵の札の下の空きへ下げ、ボックスは説明文を隠して一覧を広げる(かぶり・窮屈さの回帰防止)', () => {
+  const css = readSrc('css/style.css');
+  assert.match(css, /@media \(max-height: 480px\) \{[^}]*?body #battle-log-history \{ top: 172px;/, '低い画面で戦闘ログを下げている');
+  assert.match(css, /@media \(max-height: 480px\) \{\s+body #party-roster \{ max-height: calc\(100vh - 118px\); \}\s+\.box-view-note \{ display: none; \}/, '低い画面でボックスの説明を隠し一覧を広げている');
+  assert.match(css, /#battle-log-history \{[^}]*width: min\(300px, 30vw\);/, '通常時のログ幅は30vw(敵の札にかぶらない)');
+});
+
+// ---- 港を島の左奥(北西)へ移した(2026/10/08)ことの回帰防止 ----
+// js/island-scene.ts / island-stage.ts / island-decoration.ts のソースから座標を読み取って、配置の前提を検査する
+function readPortLayout() {
+  const scene = readSrc('js/island-scene.ts');
+  const pm = scene.match(/const PORT_POS = \{ x: (-?[\d.]+), z: (-?[\d.]+) \};/);
+  assert.ok(pm, 'PORT_POS が読み取れない');
+  const port = { x: Number(pm[1]), z: Number(pm[2]) };
+  const gaps = [...scene.matchAll(/\{ from: (\d+), to: (\d+) \}/g)].map(m => ({ from: Number(m[1]), to: Number(m[2]) }));
+  const stage = readSrc('js/island-stage.ts');
+  const obstacles = [...stage.matchAll(/\{ x: (-?[\d.]+),\s+z: (-?[\d.]+),\s+r: ([\d.]+) \}/g)].map(m => ({ x: Number(m[1]), z: Number(m[2]), r: Number(m[3]) }));
+  const deco = readSrc('js/island-decoration.ts');
+  const slots = [...deco.matchAll(/\.\.\.slotPos\((\d+), ([\d.]+)\)/g)].map(m => {
+    const rad = Number(m[1]) * Math.PI / 180;
+    return { deg: Number(m[1]), x: Math.sin(rad) * Number(m[2]), z: Math.cos(rad) * Number(m[2]) };
+  });
+  return { port, gaps, obstacles, slots };
+}
+const distToSegment = (p, a, b) => {
+  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2));
+  return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
+};
+
+test('港は島の「左奥」(x<0 かつ z<0)にある: ヒント文「左奥の 船」と一致し、島の画面(カメラは手前側)で船が見える', () => {
+  const { port } = readPortLayout();
+  assert.ok(port.x < 0 && port.z < 0, `港が左奥でない: (${port.x}, ${port.z})`);
+  assert.match(readSrc('js/island-scene.ts'), /左奥の 船/);
+  const len = Math.hypot(port.x, port.z);
+  assert.ok(len > 11 && len < 14, `島の中心から港までの距離が想定外: ${len.toFixed(2)}`);
+});
+
+test('港の方角に、外周の岩の「あき」がある(桟橋の通路が岩でふさがれない)', () => {
+  const { port, gaps } = readPortLayout();
+  const deg = (Math.atan2(port.x, port.z) * 180 / Math.PI + 360) % 360; // x=sin, z=cos 基準
+  assert.ok(gaps.some(g => deg >= g.from && deg <= g.to), `港の角度 ${deg.toFixed(1)}° が岩のあき ${JSON.stringify(gaps)} に入っていない`);
+  // 14°刻みで岩を置く時、通路(幅±0.9=半径8.65で約±6°)にかかる岩はすべて外れていること
+  for (let rock = 0; rock < 360; rock += 14) {
+    const diff = Math.min(Math.abs(rock - deg), 360 - Math.abs(rock - deg));
+    if (diff <= 8) assert.ok(gaps.some(g => rock >= g.from && rock <= g.to), `通路に近い岩 ${rock}° があきから漏れている`);
+  }
+});
+
+test('港の歩ける通路(幅±0.9)は、建物の当たり判定とデコの置き場所に重ならない', () => {
+  const { port, obstacles, slots } = readPortLayout();
+  const len = Math.hypot(port.x, port.z), ux = port.x / len, uz = port.z / len;
+  const laneA = { x: ux * 7.5, z: uz * 7.5 };                 // 通路の始まり(島の半径-1)
+  const laneB = { x: ux * (len + 3.5), z: uz * (len + 3.5) }; // 通路の終わり(港の沖側+3.5)
+  const targets = obstacles.filter(o => !(Math.abs(o.x - port.x) < 1e-9 && Math.abs(o.z - port.z) < 1e-9) && o.x !== -3.6); // 港自身とタケオ(静止NPC)は除く
+  assert.ok(targets.length >= 3, `建物の障害物が読み取れていない(${targets.length}件)`);
+  for (const o of targets) {
+    const gap = distToSegment(o, laneA, laneB) - (o.r + 0.42) - 0.9;
+    assert.ok(gap >= 0, `通路が障害物 (${o.x}, ${o.z}) r=${o.r} に重なる(余裕 ${gap.toFixed(2)})`);
+  }
+  assert.strictEqual(slots.length, 7, 'デコの置き場所が7か所読み取れている');
+  for (const s of slots) {
+    const gap = distToSegment(s, laneA, laneB) - 1.3 - 0.9; // 置物の大きさ約1.3
+    assert.ok(gap >= 0, `通路がデコ置き場所 ${s.deg}° (${s.x.toFixed(1)}, ${s.z.toFixed(1)}) に重なる(余裕 ${gap.toFixed(2)})`);
+  }
+});
+
+// ---------------------------------------------------------
+// 14. 2026/10/13 アイテムが「もどる」で戻らない不具合の回帰防止
+// ---------------------------------------------------------
+console.log('\n--- 14. 2026/10/13 Item Refund Regression Tests ---');
+
+test('「もどる」で取り消した行動に refund があれば、消費したアイテムの個数が戻る', () => {
+  const consumables = { potionM: 3 };
+  const a = { name: 'A' }, b = { name: 'B' };
+  const rt = loadActualFunction('js/battle-ui.ts', 'undoLastQueuedAction', {
+    pendingActions: [{ fighter: a, run() {} }, { fighter: b, run() {}, refund: () => { consumables.potionM++; } }],
+    queuedFighters: [a, b], activeFighter: null, turnQueue: [],
+    window: {}, setActionButtons() {}, updateCommandUI() {},
+  });
+  rt.invoke();
+  assert.strictEqual(consumables.potionM, 4, '個数が戻っていない');
+  assert.strictEqual(rt.context.pendingActions.length, 1, '末尾の行動だけが外れる');
+  assert.strictEqual(rt.context.activeFighter.name, 'B');
+  rt.invoke(); // refund のない行動(こうげき等)を取り消してもエラーにならず、個数も変わらない
+  assert.strictEqual(consumables.potionM, 4);
+});
+
+test('逃走などでキューを捨てるときは、選択済みアイテムの個数を全部返してキューを空にする', () => {
+  const consumables = { potion: 1, mpPotion: 0 };
+  const rt = loadActualFunction('js/battle-ui.ts', 'discardPendingActions', {
+    pendingActions: [
+      { run() {}, refund: () => { consumables.potion++; } },
+      { run() {} },
+      { run() {}, refund: () => { consumables.mpPotion++; } },
+    ],
+    queuedFighters: [{}, {}, {}],
+  });
+  rt.invoke();
+  assert.strictEqual(consumables.potion, 2);
+  assert.strictEqual(consumables.mpPotion, 1);
+  assert.strictEqual(rt.context.pendingActions.length, 0);
+  assert.strictEqual(rt.context.queuedFighters.length, 0);
+});
+
+test('confirmItemTarget: きずぐすり各段階/MPぐすり/ふっかつ薬の3分岐すべてが refund を渡している', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const fn = src.slice(src.indexOf('function confirmItemTarget'), src.indexOf('async function performPotionHeal'));
+  assert.strictEqual((fn.match(/consumables\S*--;/g) || []).length, 3);
+  assert.strictEqual((fn.match(/refund:/g) || []).length, 3, '個数を減らす3か所すべてに refund が必要');
+  assert.ok(/consumables\[potionTier\.key\]\+\+/.test(fn) && /consumables\.mpPotion\+\+/.test(fn) && /consumables\[reviveTier\.key\]\+\+/.test(fn));
+});
+
+test('逃走・ラウンド実行(未実行行動)・新しい戦闘の開始でも、キューを捨てる前に refund を通す', () => {
+  const norm = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
+  const cmd = norm('js/battle-commands.ts'), ui = norm('js/battle-ui.ts');
+  assert.ok(cmd.includes('discardPendingActions();'), '逃走でキューを捨てる箇所が discardPendingActions を使っていない');
+  assert.ok(!/pendingActions\s*=\s*\[\];/.test(cmd), 'battle-commands.ts に返却なしでキューを空にする箇所が残っている');
+  assert.ok(ui.includes('executedActions') && /finally\s*{[^}]*refund/.test(ui), 'ラウンドで実行されなかったアイテム行動の返却がない');
+});
+
+test('きずぐすりの回復ポップアップは、名目の回復量ではなく実際に増えたHPを出す', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const fn = src.slice(src.indexOf('async function performPotionHeal'), src.indexOf('async function performReviveHeal'));
+  assert.ok(fn.includes('Math.max(0, target.hp - hpBeforePotion), false, true'), 'ポップアップが実際の増加量になっていない');
+  assert.ok(!fn.includes('showDamagePopup(healAmount'));
+});
+
+test('たい焼き忍者「あんこ幻惑の術」: こうげきダウンは2ターン(使ったターンも数えるため、1だと敵が先に動くと空振りする)で、足止めは付いたまま', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js/config.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const line = src.split('\n').find(l => l.includes("name: 'あんこ幻惑の術'"));
+  assert.ok(line, 'とくぎ定義が見つからない');
+  assert.ok(/bindTarget: true/.test(line) && /atkDebuffMult: 0\.8/.test(line));
+  assert.ok(/debuffTurns: 2/.test(line), `debuffTurnsが2でない: ${line}`);
+});
+
+test('★1ぼうし: バンドは太く(高さ0.1以上)、両面描画で、正面の目印プレートがある', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js/models-common.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const hat1 = src.slice(src.indexOf('case 1: { // ★1: 冒険者のバンダナ'), src.indexOf('case 2: { // ★2: 狩人'));
+  const h = Number((hat1.match(/CylinderGeometry\(0\.18, 0\.19, ([0-9.]+)/) || [])[1]);
+  assert.ok(h >= 0.1, `バンドが細い(高さ${h})`);
+  assert.ok(hat1.includes('THREE.DoubleSide') && hat1.includes('plate'));
 });
 
 console.log('\n=====================================');

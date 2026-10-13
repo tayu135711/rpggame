@@ -386,13 +386,24 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
       const lineMat = new THREE.MeshStandardMaterial({ color: 0xfffcf5, flatShading: false, roughness: 0.6 });
       const knotMat = new THREE.MeshStandardMaterial({ color: 0x1b4965, flatShading: false, roughness: 0.7 });
       
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.08, 20, 1, true), bandMat);
+      // 2026/10/13 修正: 高さ0.08の細い輪だけで、装備した実感がない(頭の上の細い線にしか見えない)との指摘。
+      // バンドを太く(0.08→0.15)・両面描画にし、白線を上下に2本、正面に目印のプレートを足した。
+      bandMat.side = THREE.DoubleSide;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.15, 20, 1, true), bandMat);
       band.position.y = 0.04;
       g.add(band);
       
-      const line = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.012, 6, 20), lineMat);
-      line.rotation.x = Math.PI / 2; line.position.y = 0.04;
-      g.add(line);
+      [0.105, -0.025].forEach(ly => {
+        const line = new THREE.Mesh(new THREE.TorusGeometry(ly > 0 ? 0.181 : 0.189, 0.012, 6, 20), lineMat);
+        line.rotation.x = Math.PI / 2; line.position.y = ly;
+        g.add(line);
+      });
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.075, 0.02), lineMat);
+      plate.position.set(0, 0.04, 0.188);
+      g.add(plate);
+      const plateMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.022), knotMat);
+      plateMark.position.set(0, 0.04, 0.202);
+      g.add(plateMark);
       
       // 後ろの結び目＆垂れ
       const knot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), knotMat);
@@ -999,6 +1010,10 @@ function addOutline(mesh: any, color = 0x3a2e1a, scale = 1.06) {
 /** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
 function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
   if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;
+  // 2026/10/08 追加: 仕上げの設定を覚えておく(装備の付け替えでモデルを作り直す rebuildTrainerVisual が、
+  // 作り直し後にも同じ輪郭・アクセントを付け直せるように。以前は作り直すと輪郭が全部消えていた)
+  model.userData = model.userData || {};
+  model.userData.polishOptions = options || {};
 
   const outlineColor = options?.outlineColor ?? 0x342338;
   const outlineScale = options?.outlineScale ?? 1.025;

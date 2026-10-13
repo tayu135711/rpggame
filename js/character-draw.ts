@@ -1079,7 +1079,9 @@ function finishCharacterDraw(): void {
     iconUrl: drawnIconUrl,
   };
 
-  const mpMax = (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30;
+  // 2026/10/08 変更: 最大MPはレベルで伸びる設計。レベルは下のcalcCaptureLevelと同じ値を使う
+  const drawnLevel = (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1;
+  const mpMax = (typeof calcMaxMp === 'function') ? calcMaxMp(drawnLevel) : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
   const skillName = ALLY_DRAW_SKILL_NAMES[dom.primary] || 'らくがきアタック';
 
   const fighter: Fighter = {
@@ -1107,7 +1109,7 @@ function finishCharacterDraw(): void {
     // 2026/09/25 修正: 固定Lv1だったのを、captureBaseHpと同じ基準(クリア済みステージ数)
     // からcalcCaptureLevel()で算出するよう変更。ステータスだけ強くてレベル表示が
     // Lv1のまま、という見た目の矛盾を防ぐため。
-    level: (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1,
+    level: drawnLevel,
     exp: 0,
     hp: maxHp,
     maxHp,

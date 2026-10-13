@@ -753,10 +753,44 @@ html, body {
    混乱のもとなので削除し、後方の定義だけを正として整理した。 */
 
 /* =========================================================
-   バトルログ (2026/10/07 撤廃: 3Dポップアップ数値に一本化し、画面を広くクリアに)
+   バトルログ
+   2026/10/07 撤廃(3Dポップアップ数値に一本化) → 2026/10/08 テキストログを復活:
+   数値だけでは「だれが何をして、だれにいくつ入ったのか」が分からない、との指摘。
+   画面中央に出る一行バナー(#battle-log)は他の演出と重なるので出さず、
+   左側の空きスペースに「直近4行の履歴」だけを小さな札として出す(新しい順・古いものから消える)。
 ========================================================= */
-#battle-log, #battle-log-history {
-  display: none !important;
+#battle-log { display: none !important; }
+#battle-log-history {
+  position: absolute;
+  left: 10px;
+  top: 92px;                 /* 左上のメニュー/ステージ札の下 */
+  z-index: 15;
+  width: min(300px, 30vw);   /* 2026/10/08: 36vw→30vw。横向きのスマホ(幅844)で、左端の敵の名前札にかぶっていた */
+  max-height: 112px;         /* 4行ぶん */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: rgba(255, 251, 240, 0.9);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+  pointer-events: none;      /* 下のボタン操作をじゃましない */
+}
+#battle-log-history:empty { display: none; }
+.battle-log-history-entry { opacity: 0.6; }
+.battle-log-history-entry:first-child { opacity: 1; font-weight: 800; }
+/* 2026/10/08 追加: 横向きのスマホなど高さの低い画面では、文字と高さを小さくして敵の名前札・コマンドにかぶらないようにする */
+@media (max-height: 480px) {
+  /* 上(y=88)に置くと、敵が1体の時の大きなHPカードにかぶるので、左側の空き(敵の札の下〜自分のカードの上)へ下げる */
+  /* body を付けて詳細度を上げ、後ろにあるスマホ用の @media(max-width)の指定に負けないようにする */
+  body #battle-log-history { top: 172px; width: min(250px, 30vw); max-height: 86px; padding: 5px 8px; font-size: 11px; gap: 2px; }
 }
 
 /* =========================================================
@@ -3695,8 +3729,8 @@ html.is-touch-device #mobile-action   { display: block; }
   .btn, button { min-height:34px; }
   .shop-buy-btn { min-height:36px; padding:8px 10px; }
   .shop-item-row { gap:7px; padding:9px 8px; }
-  #battle-log-history { left:6px; bottom:48px; width:72vw; max-height:58px; }
-  .battle-log-history-entry { font-size:8px; }
+  /* 2026/10/08: スマホでは小さめだが読める大きさで、左上寄りに出す(以前は8pxで画面下) */
+  #battle-log-history { left:6px; top:76px; width:56vw; max-height:84px; padding:5px 8px; font-size:11px; }
   #enemy-intent-row { max-width:96vw; }
   .enemy-intent-chip { min-width:82px; }
   #dex-grid { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:6px; }
@@ -4532,6 +4566,63 @@ html.is-touch-device #mobile-action   { display: block; }
 .box-card-note { margin-top: 7px; color: #3d6b7a; font-size: 8px; font-weight: 800; }
 .box-actions { gap: 4px; }
 .box-actions .roster-action { flex: 1 1 0; padding: 6px 4px; font-size: 9px; }
+
+/* =========================================================
+   2026/10/08 パーティ欄・ボックスの見やすさ改善
+   - 冷蔵庫の「棚板」背景の横線(.box-house-grid::before, 78pxごと)が、カード化したあとの
+     ボックスではカードの中身を横切って「取り消し線」のように見えていたので、カード表示では消す
+   - 名前に付いていた flex-shrink:0 が効いて「Lv.」がカードからはみ出していた
+   - 8〜10pxと小さすぎた文字(バッジ・ステータス・ボタン・注釈)を一回り大きくした
+   - 列数を幅に合わせて自動調整し、横スクロールが出ないようにした
+========================================================= */
+.box-house-grid.roster-card-grid {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-auto-rows: auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px;
+  overflow-x: hidden;
+}
+.box-house-grid.roster-card-grid::before { display: none; }
+.roster-card .roster-name { flex: 0 1 auto; }
+.roster-name-row { flex-wrap: wrap; row-gap: 0; }
+.roster-card { padding: 12px; }
+.roster-badge { font-size: 10px; padding: 2px 7px; }
+.roster-level { font-size: 12px; }
+.roster-stars { font-size: 12px; letter-spacing: 1px; color: #d19a1f; }
+.roster-card-stats.compact { font-size: 13px; padding: 7px 10px; }
+.roster-card-stats.compact strong { font-size: 14px; }
+.roster-hp-row { font-size: 12px; }
+.roster-hp-row strong { font-size: 13px; }
+.roster-hp-track { height: 8px; }
+.roster-stat-grid { font-size: 11px; }
+.roster-stat-grid strong { font-size: 13px; }
+.roster-equip-line { font-size: 10px; }
+.roster-evolution { font-size: 11px; }
+.roster-action { font-size: 12px; padding: 8px 10px; }
+.roster-action-disabled { font-size: 11px; }
+.party-subtitle, .party-lock-notice { font-size: 11px; }
+.party-count { font-size: 11px; }
+.box-view-heading { font-size: 15px; }
+.box-view-note { font-size: 11px; }
+.box-search-row { font-size: 11px; }
+.box-search-row input { font-size: 12px; }
+.box-empty-filter { font-size: 13px; }
+.box-card { padding: 11px; }
+.box-card .roster-icon { width: 54px; height: 54px; }
+.box-card .roster-name { font-size: 15px; }
+.box-card .roster-level { font-size: 12px; }
+.box-card .roster-stars { font-size: 12px; }
+.box-card-note { font-size: 11px; margin-top: 8px; }
+.box-actions .roster-action { font-size: 12px; padding: 8px 6px; }
+/* 2026/10/08 追加: 横向きのスマホなど高さの低い画面では、説明文を隠して一覧の領域を広げる
+   (以前は説明・検索欄で高さを使い切り、カードが1枚ぶん弱しか見えなかった) */
+@media (max-height: 480px) {
+  body #party-roster { max-height: calc(100vh - 118px); }
+  .box-view-note { display: none; }
+  .box-search-row { padding: 4px 8px; }
+  .box-house-grid.roster-card-grid { padding: 8px; gap: 8px; }
+}
 
 /* =========================================================
    演出: キャッチフラッシュ・トースト

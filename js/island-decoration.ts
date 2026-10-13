@@ -41,7 +41,9 @@ const DECORATION_SLOTS: DecorationSlot[] = [
   { id: 'decoB4', ...slotPos(230, 9.5), minPhase: 'B', label: '浜辺スポット(南西)' },
   { id: 'decoC1', ...slotPos(60, 12.3),  minPhase: 'C', label: '外周スポット(東)' },
   { id: 'decoC2', ...slotPos(150, 12.5), minPhase: 'C', label: '外周スポット(南)' },
-  { id: 'decoC3', ...slotPos(210, 12.2), minPhase: 'C', label: '外周スポット(西)' },
+  // 2026/10/08 変更: 210°→222°。港を島の左奥(約203°)へ移したため、210°だと桟橋の通路(幅±0.9)とほぼ重なる
+  //   (中心線から約1.5しか離れていない)。222°なら通路から約4離れる。置いてある飾りは、このスロットの位置に追従して動く
+  { id: 'decoC3', ...slotPos(222, 12.2), minPhase: 'C', label: '外周スポット(北西)' },
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
@@ -469,7 +471,8 @@ function updateDecorationProximity(dt?: number): void {
   const justPressed = keyDown && !decorationInteractKeyWasDown;
   decorationInteractKeyWasDown = keyDown;
 
-  if (!closestSlot) {
+  // 2026/10/08 追加: むき調整中は画面下に操作バーが出るので、「Zで かざる」の案内は隠す
+  if (!closestSlot || decorationPreviewActive) {
     if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
     return;
   }

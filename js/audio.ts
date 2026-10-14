@@ -75,6 +75,35 @@ function sweep(freqFrom: number, freqTo: number, duration: number, type: OscType
   osc.stop(t0 + duration + 0.03);
 }
 
+/**
+ * ノイズ(ザーッという音)を鳴らす。水しぶき・風切り音のように「音程のない音」用 (2026/10/13 追加: 釣りの効果音)。
+ * フィルターの周波数を freqFrom→freqTo へなめらかに動かすと、水がはねる/吹き抜ける感じになる。
+ * @param type 'lowpass'=こもった音(水しぶき) / 'bandpass'・'highpass'=シャッという風切り音
+ */
+function noiseBurst(duration: number, freqFrom: number, freqTo: number, type: BiquadFilterType = 'lowpass', startGain: number = 0.2, delay: number = 0): void {
+  if (audioMuted) return;
+  const ctx = ensureAudioCtx();
+  if (!ctx) return;
+  const t0 = ctx.currentTime + delay;
+  const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.setValueAtTime(freqFrom, t0);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqTo), t0 + duration);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime(Math.max(0.0001, startGain * sfxVolume), t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(t0);
+  src.stop(t0 + duration + 0.03);
+}
+
 /** 指定した周波数を、耳につかない範囲(既定±7%)でわずかにランダムにずらす。
  *  2026/09/11 追加: hit()等の高頻度SFXが毎回寸分違わず同じ音程で鳴ると、
  *  連打しているうちに機械的でチープに聞こえてくる(音のマンネリ化)。
@@ -177,6 +206,17 @@ const SFX: Record<string, (...args: any[]) => void> = {
 
   // 胃袋・食中毒システム (2026/08/01 追加)
   eat()         { [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); }, // もぐもぐ
+  // 2026/10/13 追加: 釣りの効果音(島の釣り場)。水の音はノイズ、アタリ・ピチピチは短いビープで合成する。
+  fishCast()    { noiseBurst(0.22, 1800, 5000, 'bandpass', 0.12); sweep(260, 700, 0.18, 'sine', 0.07); }, // ヒュッ(竿を振る)
+  fishSplash(power: number = 1) { // ぽちゃん・ざぱっ(powerが大きいほど大きな水音)
+    const p = Math.max(0.4, Math.min(2, power));
+    noiseBurst(0.18 + 0.12 * p, 2600, 450, 'lowpass', 0.14 * p);
+    beep(jitterFreq(190, 0.1), 0.12, 'sine', 0.1 * p, 0.02);
+  },
+  fishBite()    { beep(988, 0.07, 'triangle', 0.2); beep(1319, 0.1, 'triangle', 0.2, 0.08); }, // ピコッ(アタリ)
+  fishJump()    { sweep(320, 900, 0.22, 'sine', 0.13); },                                          // ピョーン(魚が跳ねる)
+  fishFlop()    { [0, 0.17, 0.33, 0.46, 0.57].forEach((d, i) => beep(jitterFreq(220 - i * 18, 0.08), 0.045, 'triangle', 0.15, d)); }, // ぺち・ぺち(桟橋でピチピチ)
+  fishFail()    { sweep(520, 190, 0.25, 'sine', 0.12); },                                          // しゅん(にげられた)
   poisonHit()   { sweep(180, 70, 0.3, 'sawtooth', 0.22); }, // 食中毒が発動した瞬間の不穏な音
 
   // スイートポテト専用ボイス・SE

@@ -99,6 +99,8 @@ interface SaveData {
   pendingFoodPoisons: SerializedPendingPoison[];
   fishCount: number;
   fishFoodCount: number;
+  // 2026/10/13 追加: 魚の種別在庫。旧セーブには無いので任意項目(フォールバックはfishFoodCount→アジ換算)
+  fishInventory?: Record<string, number>;
   takeoAffinity: number;
   takeoRecruited: boolean;
   fishingRodTier: number;
@@ -322,6 +324,8 @@ function buildSaveData(): SaveData {
     // 2026/08/02 追加、2026/08/03 復元: 釣り→タケオ好感度システム
     fishCount:      (typeof fishCount === 'number') ? fishCount : 0,
     fishFoodCount:  (typeof fishFoodCount === 'number') ? fishFoodCount : 0,
+    // 2026/10/13 追加: 魚の種別在庫
+    fishInventory:  (typeof fishInventory !== 'undefined') ? { ...fishInventory } : {},
     takeoAffinity:  (typeof takeoAffinity === 'number') ? takeoAffinity : 0,
     takeoRecruited: (typeof takeoRecruited === 'boolean') ? takeoRecruited : false,
     // 2026/08/04 追加: つりざお(3段階)・えさ
@@ -581,6 +585,19 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof fishFoodCount !== 'undefined') fishFoodCount = (typeof data.fishFoodCount === 'number')
     ? Math.max(0, data.fishFoodCount)
     : Math.max(0, fishCount); // 旧セーブは魚在庫=fishCountとして移行
+  // 2026/10/13 追加: 魚の種別在庫を復元。旧セーブには fishInventory が無いので、
+  // その場合は fishFoodCount 分をすべてアジとして扱い移行する。
+  if (typeof fishInventory !== 'undefined') {
+    if (data.fishInventory && typeof data.fishInventory === 'object') {
+      fishInventory = { ...data.fishInventory };
+    } else {
+      // 旧セーブ移行: fishFoodCount 分をアジに割り当て
+      fishInventory = fishFoodCount > 0 ? { 'アジ': fishFoodCount } : {};
+    }
+    // 在庫から合計を再計算して fishFoodCount と同期する
+    if (typeof syncFishCounts === 'function') syncFishCounts();
+    window.fishInventory = fishInventory;
+  }
   if (typeof takeoAffinity !== 'undefined') takeoAffinity = (typeof data.takeoAffinity === 'number') ? data.takeoAffinity : 0;
   if (typeof takeoRecruited !== 'undefined') takeoRecruited = !!data.takeoRecruited;
   window.fishCount = (typeof fishCount !== 'undefined') ? fishCount : 0;

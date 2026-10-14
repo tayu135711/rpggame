@@ -242,7 +242,8 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     ev('(function(){ const h = document.getElementById("battle-log-history"); if (h) h.innerHTML = ""; for (let i = 1; i <= 8; i++) log("ログ" + i); })();');
     const hist = doc.getElementById('battle-log-history');
     // 2026/10/08 更新: テキストログを復活させた(3Dの数値だけでは何が起きたか分からないため)。履歴は直近4行。
-    check('履歴は直近4行だけ残る(8行流しても4行)', hist.children.length === 4, hist.children.length);
+    // 2026/10/13 更新: 総攻撃(最大4人+合計)を1人1行で出すため、保持は6行に増やした。表示はmax-height:112pxで切る。
+    check('履歴は直近6行だけ残る(8行流しても6行)', hist.children.length === 6, hist.children.length);
     check('いちばん上(新しい順)は最後に流した行', hist.firstElementChild.textContent === 'ログ8', hist.firstElementChild.textContent);
     check('履歴の高さ上限が4行ぶんに収まる(max-height 112px 以下)', Number((ruleOf('#battle-log-history').match(/max-height:\s*(\d+)px/) || [])[1]) <= 112, ruleOf('#battle-log-history'));
     check('履歴パネルは表示される(display:none になっていない。2026/10/07の撤廃を戻した回帰防止)', !/display\s*:\s*none/.test(ruleOf('#battle-log-history')), ruleOf('#battle-log-history'));

@@ -3679,6 +3679,51 @@ html.is-touch-device #mobile-action   { display: block; }
   60%  { transform: scale(1.05); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
+/* 魚の絵 (2026/10 追加): 大きい魚ほど幅いっぱいに、小さい魚は小さく見える */
+#fish-catch-art {
+  height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 2px 0 6px;
+}
+.fish-art-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+  transform-origin: 50% 50%;
+}
+#fish-catch-modal.fish-catch-pop .fish-art-svg {
+  animation: fish-art-flop 0.9s ease-out 0.15s both;
+}
+@keyframes fish-art-flop {
+  0%   { transform: translateY(18px) rotate(-14deg); opacity: 0; }
+  35%  { transform: translateY(-10px) rotate(8deg); opacity: 1; }
+  60%  { transform: translateY(0) rotate(-5deg); }
+  80%  { transform: rotate(3deg); }
+  100% { transform: rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fish-catch-modal.fish-catch-pop .fish-art-svg { animation: none; }
+}
+/* レア魚: 金のフチ+光るリボン (ボスのカードの tier-boss-frame と同じ金色の考え方) */
+#fish-catch-rare {
+  display: none;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  background: #f2c230;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 2px 12px;
+  margin-bottom: 4px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+#fish-catch-box.fish-rare {
+  border-color: #f2c230;
+  box-shadow: 0 0 0 3px #f2c230, 0 0 18px 4px rgba(242, 194, 48, 0.7);
+}
 #fish-catch-name {
   font-size: 20px;
   color: var(--plum);

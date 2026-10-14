@@ -1169,6 +1169,12 @@ const STORY: Record<string, any> = {
   takeoFishGiftLate: [
     { name: 'タケオ', text: '……何度も何度も、律儀なやつだ。悪い気はせんな。' },
   ],
+  // 2026/10/13 追加: レア魚(ブリ・マグロなど)を渡した時の特別なセリフ。
+  // %FISH% は getTakeoFishGiftLines() 内で実際の魚名に置換する。
+  takeoFishGiftRare: [
+    { name: 'タケオ', text: '%FISH%だと……！？こいつは珍しい。……お前、相当やるな。' },
+  ],
+
   // 2026/08/19 追加: 好感度がTAKEO_RECRUIT_FISH_THRESHOLDに初めて到達した瞬間だけの特別な会話。
   // (正式加入とは別。あくまで「魚を渡し続けたご褒美」の一回きりイベント)
   takeoAffinityMilestone: [
@@ -1254,7 +1260,14 @@ const STORY: Record<string, any> = {
 };
 
 /** 魚をタケオに渡した時の会話行を、好感度(渡した回数)に応じて返す (2026/08/02 追加、2026/08/03 復元) */
-function getTakeoFishGiftLines(affinity: number): DialogueLine[] {
+function getTakeoFishGiftLines(affinity: number, rareFishName?: string): DialogueLine[] {
+  // 2026/10/13 追加: レア魚(ブリ・マグロなど)が渡された時は専用セリフを優先する
+  if (rareFishName && STORY.takeoFishGiftRare) {
+    return (STORY.takeoFishGiftRare as { name: string; text: string }[]).map(line => ({
+      ...line,
+      text: line.text.replace('%FISH%', rareFishName),
+    }));
+  }
   if (affinity <= 2) return STORY.takeoFishGiftEarly;
   if (affinity <= 4) return STORY.takeoFishGiftMid;
   return STORY.takeoFishGiftLate;

@@ -9,8 +9,12 @@ let fishCount     = 0;
 let fishFoodCount = 0;
 let takeoAffinity = 0;
 let takeoRecruited = false;
+// 2026/10/13 追加: 魚の種別在庫。{ アジ: 2, マグロ: 1, ... } 形式で保持する。
+// fishFoodCount は後方互換のために残し、常にこの合計値に揃える。
+let fishInventory: Record<string, number> = {};
 window.fishCount = fishCount; // (デバッグ確認用。実体はlet変数を直接参照する)
 window.fishFoodCount = fishFoodCount;
+window.fishInventory = fishInventory;
 
 function updateFishUI(): void {
   const food = Math.max(0, Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0));
@@ -31,6 +35,40 @@ function updateFishUI(): void {
   if (rodEl) rodEl.textContent = (typeof FISHING_ROD_NAMES !== 'undefined' && FISHING_ROD_NAMES[fishingRodTier || 0]) || 'つりざお なし';
 }
 window.updateFishUI = updateFishUI;
+
+/**
+ * 2026/10/13 追加: fishInventory の合計を fishFoodCount に同期し、window にも反映する。
+ * 在庫を変えた後は必ずこれを呼ぶ。
+ */
+function syncFishCounts(): void {
+  fishFoodCount = Object.values(fishInventory).reduce((s, n) => s + Math.max(0, n), 0);
+  window.fishFoodCount = fishFoodCount;
+  window.fishInventory = fishInventory;
+}
+window.syncFishCounts = syncFishCounts;
+
+/**
+ * 2026/10/13 追加: 在庫から魚を1匹取り出す。
+ * 消費優先順: weight が大きい(=普通の)魚から先に使い、レア魚(ブリ・マグロ)は後回し。
+ * 消費した魚の種エントリを返す(在庫なしの場合は null)。
+ * 戻り値の .eatRestore / .affinityBonus で種別ごとの効果量を取れる。
+ */
+function consumeOneFish(): typeof FISH_SPECIES[number] | null {
+  const total = Object.values(fishInventory).reduce((s, n) => s + Math.max(0, n), 0);
+  if (total <= 0) return null;
+  // FISH_SPECIES の順(weight降順)で最初に在庫がある魚を消費する
+  for (const sp of FISH_SPECIES) {
+    if ((fishInventory[sp.name] ?? 0) > 0) {
+      fishInventory[sp.name]! -= 1;
+      if (fishInventory[sp.name]! <= 0) delete fishInventory[sp.name];
+      syncFishCounts();
+      return sp;
+    }
+  }
+  return null;
+}
+window.consumeOneFish = consumeOneFish;
+
 
 /**
  * つりざお(3段階)とえさ (2026/08/04 追加)。
@@ -60,15 +98,17 @@ const BAIT_REFILL_AMOUNT = 5;
  * 釣り上げる魚の魚種テーブル (2026/09 追加: 釣り成果カットイン用)。
  * weightが大きいほど出やすい。sizeCmは種ごとの体長レンジで、つりざおの段階が
  * 上がるほど大きめのサイズが出やすくなるよう startFishing() 側で軽くゲタを履かせる。
+ * 2026/10/13 追加: eatRestore=食べた時の胃袋回復量、affinityBonus=タケオへ渡した時の好感度増加量。
+ * レア魚(weight<=6)ほど値が大きく、「レアを釣った価値」が実感できるバランスにしている。
  */
 const FISH_SPECIES = [
-  { name: 'アジ',   minCm: 15, maxCm: 28,  weight: 30 },
-  { name: 'イワシ', minCm: 10, maxCm: 20,  weight: 30 },
-  { name: 'サバ',   minCm: 20, maxCm: 35,  weight: 20 },
-  { name: 'タイ',   minCm: 25, maxCm: 45,  weight: 12 },
-  { name: 'ヒラメ', minCm: 20, maxCm: 40,  weight: 12 },
-  { name: 'ブリ',   minCm: 40, maxCm: 70,  weight: 6  },
-  { name: 'マグロ', minCm: 60, maxCm: 120, weight: 2  },
+  { name: 'アジ',   minCm: 15, maxCm: 28,  weight: 30, eatRestore: 1, affinityBonus: 1 },
+  { name: 'イワシ', minCm: 10, maxCm: 20,  weight: 30, eatRestore: 1, affinityBonus: 1 },
+  { name: 'サバ',   minCm: 20, maxCm: 35,  weight: 20, eatRestore: 2, affinityBonus: 1 },
+  { name: 'タイ',   minCm: 25, maxCm: 45,  weight: 12, eatRestore: 2, affinityBonus: 2 },
+  { name: 'ヒラメ', minCm: 20, maxCm: 40,  weight: 12, eatRestore: 2, affinityBonus: 2 },
+  { name: 'ブリ',   minCm: 40, maxCm: 70,  weight: 6,  eatRestore: 3, affinityBonus: 2 },
+  { name: 'マグロ', minCm: 60, maxCm: 120, weight: 2,  eatRestore: 4, affinityBonus: 3 },
 ];
 
 /** つりざおの段階に応じて魚種・サイズを抽選する */
@@ -86,6 +126,139 @@ function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
 }
 
 /**
+ * 魚の見た目 (2026/10 追加)。
+ * 魚1匹ぶんの絵(SVG)を「数値のレシピ」から描く関数 buildFishSvg() 1つで、7種すべてを描き分ける。
+ * 絵を7枚用意する代わりに、色・体の高さ・もよう・ヒレの大きさだけを種ごとに変える方式。
+ * UIの太い黒フチ(tag-panel)に合わせたスタイルなので、カットイン以外(持ち物・図鑑・イベント)にも
+ * そのまま使い回せる。魚は左向きで描く。
+ *   h        : 体の厚み(大きいほど太い・背が高い)
+ *   tailH    : 尾びれの開き / tailNotch: 尾びれの切れ込み(大きいほど三日月形)
+ *   dorsalH  : 背びれの高さ
+ *   accent   : 'line'=側線 / 'stripe'=太い帯 / 'spots'=点 / 'bands'=背中のしま / 'none'
+ *   flat     : true=ヒラメ型(ふちが全部ヒレ・目が片側に2つ)
+ *   finlets  : true=尾の手前の小さな黄色いヒレ(マグロ・サバ系)
+ */
+interface FishLook {
+  h: number; tailH: number; tailNotch: number; dorsalH: number;
+  back: string; belly: string; fin: string;
+  accent: 'line' | 'stripe' | 'spots' | 'bands' | 'none'; accentColor: string;
+  flat?: boolean; finlets?: boolean;
+}
+const FISH_LOOKS: Record<string, FishLook> = {
+  'アジ':   { h: 15, tailH: 15, tailNotch: 8,  dorsalH: 9,  back: '#5d93b5', belly: '#e6edf0', fin: '#8fb3c8', accent: 'line',   accentColor: '#e9c46a' },
+  'イワシ': { h: 11, tailH: 13, tailNotch: 7,  dorsalH: 7,  back: '#3b6f9e', belly: '#eef2f5', fin: '#7ea5c4', accent: 'spots',  accentColor: '#1f3a57' },
+  'サバ':   { h: 14, tailH: 15, tailNotch: 8,  dorsalH: 9,  back: '#3f7d8c', belly: '#f1efe6', fin: '#5f98a5', accent: 'bands',  accentColor: '#17323d', finlets: true },
+  'タイ':   { h: 23, tailH: 19, tailNotch: 7,  dorsalH: 14, back: '#e56a64', belly: '#f7cfc6', fin: '#f08a82', accent: 'spots',  accentColor: '#4aa8e0' },
+  'ヒラメ': { h: 21, tailH: 13, tailNotch: 3,  dorsalH: 0,  back: '#b69462', belly: '#e2cfa3', fin: '#8c6d3f', accent: 'spots',  accentColor: '#6d5230', flat: true },
+  'ブリ':   { h: 17, tailH: 20, tailNotch: 10, dorsalH: 10, back: '#3d6b8f', belly: '#f2f2ee', fin: '#e0b83a', accent: 'stripe', accentColor: '#f2c230' },
+  'マグロ': { h: 22, tailH: 29, tailNotch: 15, dorsalH: 12, back: '#1f3f6e', belly: '#c9d3dd', fin: '#2a4f86', accent: 'none',   accentColor: '#f2c230', finlets: true },
+};
+
+let fishSvgSerial = 0; // 同じ画面に複数の魚を出してもグラデーションIDがぶつからないようにする
+
+/** 魚1匹のSVG文字列を返す。魚種が未知なら食べられる魚(アジ)の見た目にする */
+function buildFishSvg(speciesName: string): string {
+  const L: FishLook = FISH_LOOKS[speciesName] || FISH_LOOKS['アジ']!;
+  const id = `fishg${++fishSvgSerial}`;
+  const INK = '#2b1810';
+  const cy = 40;
+  const h = L.h;
+
+  // 体(左端が口、右端が尾の付け根)。ふくらんだ紡錘形
+  const body =
+    `M22,${cy} C34,${cy - h * 1.05} 88,${cy - h * 1.05} 126,${cy - h * 0.28} ` +
+    `L126,${cy + h * 0.28} C88,${cy + h * 1.0} 34,${cy + h * 1.0} 22,${cy} Z`;
+
+  // 尾びれ(切れ込みが深いほど三日月形)
+  const tailTip = 152;
+  const tail =
+    `M122,${cy - 4} L${tailTip},${cy - L.tailH} L${tailTip - L.tailNotch},${cy} ` +
+    `L${tailTip},${cy + L.tailH} L122,${cy + 4} Z`;
+
+  // 背びれ・胸びれ
+  const dorsal = L.dorsalH > 0
+    ? `<path d="M58,${cy - h * 0.92} L72,${cy - h * 0.92 - L.dorsalH} L96,${cy - h * 0.8} Z" fill="${L.fin}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>`
+    : '';
+  const pectoral =
+    `<path d="M46,${cy + h * 0.25} L58,${cy + h * 0.25 + 9} L64,${cy + h * 0.3} Z" fill="${L.fin}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`;
+
+  // ヒラメ: 体のまわりを一周する「ふちヒレ」(体を縦に少し大きくして後ろに敷く)
+  const frill = L.flat
+    ? `<g transform="translate(0 ${cy}) scale(1 1.2) translate(0 ${-cy})"><path d="${body}" fill="${L.fin}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/></g>`
+    : '';
+
+  // 尾の手前の小さな黄色いヒレ(上下に4つずつ)
+  let finlets = '';
+  if (L.finlets) {
+    for (let i = 0; i < 4; i++) {
+      const x = 100 + i * 6;
+      const yTop = cy - h * (0.62 - i * 0.12);
+      const yBot = cy + h * (0.6 - i * 0.12);
+      finlets += `<path d="M${x},${yTop} l5,-5 l1,5 Z" fill="#f2c230" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`;
+      finlets += `<path d="M${x},${yBot} l5,5 l1,-5 Z" fill="#f2c230" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`;
+    }
+  }
+
+  // もよう(体の形にはみ出さないよう clipPath で切り抜く)
+  let accent = '';
+  const ac = L.accentColor;
+  if (L.accent === 'line') {
+    accent = `<path d="M50,${cy - h * 0.12} Q88,${cy - h * 0.3} 124,${cy - h * 0.08}" fill="none" stroke="${ac}" stroke-width="2.4" stroke-linecap="round"/>`;
+  } else if (L.accent === 'stripe') {
+    accent = `<path d="M30,${cy + h * 0.02} Q80,${cy - h * 0.18} 126,${cy - h * 0.02}" fill="none" stroke="${ac}" stroke-width="${Math.max(4, h * 0.3)}" stroke-linecap="butt"/>`;
+  } else if (L.accent === 'spots') {
+    const pts: Array<[number, number, number]> = L.flat
+      ? [[60, -0.45, 3.2], [78, 0.2, 3.8], [92, -0.5, 3], [104, 0.1, 3.4], [70, 0.55, 2.8], [88, 0.62, 2.6]]
+      : (speciesName === 'イワシ'
+        ? [[52, -0.1, 2], [62, -0.12, 2], [72, -0.12, 2], [82, -0.1, 2]]
+        : [[58, -0.55, 2.4], [70, -0.35, 2.4], [82, -0.6, 2.4], [94, -0.35, 2.2], [66, -0.7, 2], [104, -0.5, 2]]);
+    pts.forEach(([x, k, r]) => {
+      accent += `<circle cx="${x}" cy="${cy + h * k}" r="${r}" fill="${ac}"/>`;
+    });
+  } else if (L.accent === 'bands') {
+    for (let i = 0; i < 6; i++) {
+      const x = 48 + i * 12;
+      accent += `<path d="M${x},${cy - h * 1.0} q5,${h * 0.45} 0,${h * 0.9} t2,${h * 0.5}" fill="none" stroke="${ac}" stroke-width="2.2" stroke-linecap="round"/>`;
+    }
+  }
+
+  // 目・えらぶた・口
+  const eyes = L.flat
+    ? `<circle cx="38" cy="${cy - h * 0.35}" r="3.4" fill="#fff" stroke="${INK}" stroke-width="1.6"/><circle cx="37" cy="${cy - h * 0.35}" r="1.5" fill="${INK}"/>` +
+      `<circle cx="48" cy="${cy - h * 0.5}" r="3.4" fill="#fff" stroke="${INK}" stroke-width="1.6"/><circle cx="47" cy="${cy - h * 0.5}" r="1.5" fill="${INK}"/>`
+    : `<circle cx="37" cy="${cy - h * 0.2}" r="4" fill="#fff" stroke="${INK}" stroke-width="1.8"/><circle cx="36" cy="${cy - h * 0.2}" r="1.8" fill="${INK}"/>`;
+  const gill = `<path d="M52,${cy - h * 0.6} Q45,${cy} 52,${cy + h * 0.6}" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>`;
+  const mouth = `<path d="M23,${cy + 1} L30,${cy + 2}" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>`;
+
+  return (
+    `<svg class="fish-art-svg" viewBox="14 4 146 72" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${speciesName}">` +
+    `<defs>` +
+    `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="${L.back}"/><stop offset="0.56" stop-color="${L.back}"/>` +
+    `<stop offset="0.56" stop-color="${L.belly}"/><stop offset="1" stop-color="${L.belly}"/>` +
+    `</linearGradient>` +
+    `<clipPath id="${id}c"><path d="${body}"/></clipPath>` +
+    `</defs>` +
+    frill +
+    `<path d="${tail}" fill="${L.fin}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>` +
+    dorsal +
+    finlets +
+    `<path d="${body}" fill="url(#${id})" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>` +
+    `<g clip-path="url(#${id}c)">${accent}</g>` +
+    pectoral + gill + mouth + eyes +
+    `</svg>`
+  );
+}
+window.buildFishSvg = buildFishSvg;
+
+/** 出にくい魚(weightが小さい種)をレア扱いにする。ブリ・マグロが該当。将来の魚イベント用にも使える */
+function isRareFish(name: string): boolean {
+  const sp = FISH_SPECIES.find(f => f.name === name);
+  return !!sp && sp.weight <= 6;
+}
+window.isRareFish = isRareFish;
+
+/**
  * 釣り成果の「お披露目カットイン」(2026/09 追加)。竿を掲げて魚種・サイズ・
  * 食べられる魚+1をクラシックなRPGウィンドウで見せる。数秒後に自動で閉じるが、
  * タップ/クリックですぐ閉じてもよい。
@@ -99,6 +272,18 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
   const nameEl  = document.getElementById('fish-catch-name');
   const sizeEl  = document.getElementById('fish-catch-size');
   const countEl = document.getElementById('fish-catch-food-count');
+  // 魚の絵: 種類ごとに描き分け、サイズ(cm)が大きいほど大きく見せる(マグロ120cmで最大)
+  const artEl = document.getElementById('fish-catch-art');
+  if (artEl) {
+    artEl.innerHTML = buildFishSvg(catchInfo.name);
+    const scale = 0.5 + 0.5 * Math.sqrt(Math.min(1, catchInfo.sizeCm / 120));
+    (artEl.firstElementChild as HTMLElement | null)?.style.setProperty('width', `${Math.round(168 * scale)}px`);
+  }
+  const rare = isRareFish(catchInfo.name);
+  const boxEl = document.getElementById('fish-catch-box');
+  if (boxEl) boxEl.classList.toggle('fish-rare', rare);
+  const rareEl = document.getElementById('fish-catch-rare');
+  if (rareEl) rareEl.style.display = rare ? 'inline-block' : 'none';
   if (nameEl)  nameEl.textContent  = catchInfo.name;
   if (sizeEl)  sizeEl.textContent  = `${catchInfo.sizeCm}cm`;
   if (countEl) countEl.textContent = '食べられる魚 +1';
@@ -184,9 +369,7 @@ const FISHING_POS = {
   x: FISHING_DOCK_START.x + (FISHING_DOCK_END.x - FISHING_DOCK_START.x) * 0.78,
   z: FISHING_DOCK_START.z + (FISHING_DOCK_END.z - FISHING_DOCK_START.z) * 0.78,
 }; // 桟橋の先寄りに立って釣る(ダイヤショップ(-4.3,-4.2)・タケオ(-2.2,4.8)から十分離れている)
-const fishingSpotMarker = buildFishingSpotMarker();
-fishingSpotMarker.position.set(FISHING_POS.x, 0.1, FISHING_POS.z);
-islandScene.add(fishingSpotMarker);
+// (島の釣り場マーカーは廃止。下の「釣りの見た目」ブロックのウキ/竿/さざ波に置き換えた)
 
 // 2026/08/17 追加: 線分(a→b)上でpに最も近い点を返す。distanceToSegment()の
 // 距離計算と、桟橋レールへのスナップ処理(closestPointOnSegmentを直接使う側)の
@@ -281,6 +464,330 @@ function updateDockApproachPoints(): void {
 }
 window.updateDockApproachPoints = updateDockApproachPoints;
 
+// =====================================================================
+// 釣りの見た目 (2026/10 追加)
+// 旧: 桟橋の上に大きな赤白のウキ(マーカー)が直置きされ、竿も糸も無く「ウキだけ浮いている」見た目だった。
+// 新: ①ウキは小さくして、桟橋の先の「海」へ投げ入れる ②投げている間は手に竿を持つ
+//     ③竿先からウキまで糸を張る ④釣れたら魚が水面から跳ねて桟橋に飛び込み、そのあとカットインを出す
+//     ⑤何もしていない時は、釣り場の水面にさざ波だけを出して「ここで釣れるよ」の目印にする
+// ウキ・竿・糸・さざ波・魚のモデルはすべてこのブロックの中だけで完結している(迷路の釣りゲートは
+// 従来どおり buildFishingSpotMarker/animateFishingCastArc を使うので影響なし)。
+// =====================================================================
+const FISHING_WATER_Y = -0.08; // 島の海面の高さ(island-scene.tsのwaterと同じ)
+const FISHING_CAST_TARGET = (() => {
+  // 桟橋の先端のさらに沖(海の上)を、ウキの落ちる場所にする
+  const dx = FISHING_DOCK_END.x - FISHING_DOCK_START.x;
+  const dz = FISHING_DOCK_END.z - FISHING_DOCK_START.z;
+  const len = Math.hypot(dx, dz) || 1;
+  return { x: FISHING_DOCK_END.x + dx / len * 2.6, z: FISHING_DOCK_END.z + dz / len * 2.6 };
+})();
+const FISHING_BOBBER_REST_Y = FISHING_WATER_Y + 0.045; // ウキは半分だけ水に浸かる高さ
+
+/** 小さな赤白のウキ(アンテナ付き) */
+function buildFishingBobber(): any {
+  const g = new THREE.Group();
+  const red   = new THREE.MeshStandardMaterial({ color: 0xee3333, roughness: 0.4 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  const dark  = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8 });
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), red));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), white));
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.16, 6), dark);
+  stick.position.y = 0.11;
+  g.add(stick);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), red);
+  tip.position.y = 0.2;
+  g.add(tip);
+  return g;
+}
+const fishingBobber = buildFishingBobber();
+fishingBobber.visible = false;
+islandScene.add(fishingBobber);
+
+/** 釣り場の水面のさざ波(2本の輪が交互に広がる) */
+function makeFishingRipple(): any {
+  const m = new THREE.Mesh(
+    new THREE.RingGeometry(0.22, 0.27, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(FISHING_CAST_TARGET.x, FISHING_WATER_Y + 0.015, FISHING_CAST_TARGET.z);
+  islandScene.add(m);
+  return m;
+}
+const fishingSpotRipples = [makeFishingRipple(), makeFishingRipple()];
+
+/**
+ * つりざお。プレイヤー(0.42倍で表示)の右手にぶら下げる子オブジェクトなので、長さはプレイヤーの
+ * ローカル単位。tip(先端)までの長さ=FISHING_ROD_TIP_Y。回転は x軸(上下の傾き)だけを動かす。
+ */
+const FISHING_ROD_TIP_Y = 1.8;
+function buildFishingRodModel(): any {
+  const g = new THREE.Group();
+  const bamboo = new THREE.MeshStandardMaterial({ color: 0xc49a4a, flatShading: true, roughness: 0.7 });
+  const gripM  = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
+  const steel  = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, flatShading: true, metalness: 0.4, roughness: 0.5 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.032, 2.1, 6), bamboo);
+  shaft.position.y = 2.1 / 2 - 0.3;
+  g.add(shaft);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8), gripM);
+  grip.position.y = -0.02;
+  g.add(grip);
+  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 10), steel);
+  reel.rotation.z = Math.PI / 2;
+  reel.position.set(0.08, 0.14, 0);
+  g.add(reel);
+  return g;
+}
+const fishingRod = buildFishingRodModel();
+fishingRod.position.set(0.48, 0.42, 0.1); // 右手のあたり
+fishingRod.rotation.x = 1.0;
+fishingRod.visible = false;
+islandPlayer.add(fishingRod);
+
+/** 竿先 → ウキ(または跳ねる魚)へ張る糸。少したるませた折れ線 */
+const FISHING_LINE_SEG = 12;
+const fishingLineGeo = new THREE.BufferGeometry();
+fishingLineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((FISHING_LINE_SEG + 1) * 3), 3));
+const fishingLine = new THREE.Line(fishingLineGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }));
+fishingLine.frustumCulled = false;
+fishingLine.visible = false;
+islandScene.add(fishingLine);
+
+const _fishingTip = new THREE.Vector3();
+function getFishingRodTipWorld(): any {
+  islandPlayer.updateMatrixWorld(true);
+  _fishingTip.set(0, FISHING_ROD_TIP_Y, 0);
+  fishingRod.localToWorld(_fishingTip);
+  return _fishingTip;
+}
+
+/** 魚1匹の3Dモデル(鼻先が+x向き、全長およそ1.06)。色・太さ・もようは FISH_LOOKS のレシピから作る */
+function buildFish3D(speciesName: string): any {
+  const L: FishLook = FISH_LOOKS[speciesName] || FISH_LOOKS['アジ']!;
+  const g = new THREE.Group();
+  const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.55 });
+  const halfL = 0.42;
+  // ヒラメは平たい体(横に広く縦に薄い)、それ以外は縦長のしずく形
+  const halfH = L.flat ? L.h * 0.0069 * 0.3 : L.h * 0.0069;
+  const halfW = L.flat ? L.h * 0.0069 : L.h * 0.0069 * 0.75;
+
+  if (L.flat) { // ふちヒレ
+    const frill = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), mat(L.fin));
+    frill.scale.set(halfL * 1.04, halfH * 0.7, halfW * 1.22);
+    g.add(frill);
+  }
+  const top = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(L.back));
+  top.scale.set(halfL, halfH, halfW);
+  g.add(top);
+  const bottom = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat(L.belly));
+  bottom.scale.set(halfL, halfH, halfW);
+  g.add(bottom);
+
+  // 尾びれ(体の後ろ側の縦長ひし形)
+  const tailH = L.tailH * 0.0075;
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(tailH, 0.24, 4), mat(L.fin));
+  tail.rotation.z = -Math.PI / 2; // とがった先を体側(+x)へ向ける
+  tail.scale.z = L.flat ? 0.5 : 0.22;
+  tail.position.set(-halfL - 0.1, 0, 0);
+  g.add(tail);
+
+  // 背びれ・胸びれ
+  if (L.dorsalH > 0 && !L.flat) {
+    const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.05, L.dorsalH * 0.0075 * 2.2, 4), mat(L.fin));
+    dorsal.scale.z = 0.25;
+    dorsal.rotation.z = 0.5; // 少し後ろへ倒す
+    dorsal.position.set(0.0, halfH * 0.95 + L.dorsalH * 0.0075, 0);
+    g.add(dorsal);
+  }
+  [-1, 1].forEach(s => {
+    const pec = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.14, 4), mat(L.fin));
+    pec.scale.z = 0.25;
+    pec.rotation.z = 2.2;
+    pec.rotation.x = s * 0.5;
+    pec.position.set(0.1, -halfH * 0.35, s * halfW * 0.85);
+    g.add(pec);
+  });
+
+  // もよう
+  const accentM = mat(L.accentColor);
+  if (L.accent === 'stripe' || L.accent === 'line') {
+    const band = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 6), accentM);
+    const thick = L.accent === 'stripe' ? 0.14 : 0.06;
+    band.scale.set(halfL * 1.002, halfH * thick, halfW * 1.02);
+    band.position.y = L.accent === 'stripe' ? 0 : halfH * 0.12;
+    g.add(band);
+  } else if (L.accent === 'spots' || L.accent === 'bands') {
+    const xs = [0.2, 0.08, -0.06, -0.2, -0.3];
+    xs.forEach((x, i) => {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), accentM);
+      const r = halfH * (L.flat ? 0.9 : 0.16);
+      const bandy = L.accent === 'bands';
+      dot.scale.set(bandy ? r * 0.5 : r, r * 0.45, bandy ? r * 2.2 : r);
+      const k = Math.sqrt(Math.max(0, 1 - (x / halfL) * (x / halfL)));
+      const side = (i % 2 === 0 ? 1 : -1) * halfW * 0.4;
+      dot.position.set(x, halfH * k * 0.97, side);
+      g.add(dot);
+    });
+  }
+
+  // 目
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
+  const pupil = new THREE.MeshStandardMaterial({ color: 0x1a1210, flatShading: true });
+  const eyeR = Math.max(0.028, halfH * 0.22);
+  const eyeSpots: Array<[number, number, number]> = L.flat
+    ? [[0.3, halfH * 0.9, halfW * 0.28], [0.3, halfH * 0.9, -halfW * 0.28]]
+    : [[0.3, halfH * 0.35, halfW * 0.62], [0.3, halfH * 0.35, -halfW * 0.62]];
+  eyeSpots.forEach(([x, y, z]) => {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 8, 8), white);
+    e.position.set(x, y, z);
+    g.add(e);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.55, 6, 6), pupil);
+    p.position.set(x + eyeR * 0.35, y, z + Math.sign(z) * eyeR * 0.45);
+    g.add(p);
+  });
+  g.userData.flat = !!L.flat;
+  return g;
+}
+window.buildFish3D = buildFish3D;
+
+function disposeFishObject(obj: any): void {
+  if (!obj) return;
+  if (obj.parent) obj.parent.remove(obj);
+  obj.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+}
+
+/** 魚の実寸(世界の長さ)。マグロ120cmで約0.8、イワシ10cmで約0.35 */
+function fishWorldLength(sizeCm: number): number {
+  return 0.3 + 0.5 * Math.pow(Math.min(1, Math.max(0, sizeCm) / 120), 0.6);
+}
+
+/** 釣りの効果音を鳴らす(SFXが無い/該当音が無い環境でも落ちないようにする) */
+function playFishSfx(name: string, ...args: any[]): void {
+  if (typeof SFX !== 'undefined' && typeof SFX[name] === 'function') SFX[name](...args);
+}
+
+/** 水しぶき(輪+しぶき粒)+水音。見た目だけの一時オブジェクトで、終わったら自分で片付ける */
+function spawnFishingSplash(x: number, z: number, power = 1): void {
+  playFishSfx('fishSplash', power);
+  const objs: any[] = [];
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.12, 0.17, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, FISHING_WATER_Y + 0.02, z);
+  islandScene.add(ring);
+  objs.push(ring);
+  const drops: Array<{ m: any; vx: number; vy: number; vz: number }> = [];
+  const n = Math.round(7 * power);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.03 * (0.7 + 0.5 * power / 2), 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xdff6ff, transparent: true }));
+    m.position.set(x, FISHING_WATER_Y + 0.03, z);
+    islandScene.add(m);
+    objs.push(m);
+    const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+    const sp = 0.35 + Math.random() * 0.45 * power;
+    drops.push({ m, vx: Math.cos(a) * sp, vy: 1.4 + Math.random() * 1.0 * power, vz: Math.sin(a) * sp });
+  }
+  const start = performance.now();
+  const DUR = 700;
+  (function step() {
+    const t = (performance.now() - start) / DUR;
+    if (t >= 1) {
+      objs.forEach(o => { islandScene.remove(o); o.geometry.dispose(); o.material.dispose(); });
+      return;
+    }
+    const s = 1 + t * 5 * power;
+    ring.scale.set(s, s, s);
+    ring.material.opacity = 0.8 * (1 - t);
+    const sec = t * DUR / 1000;
+    drops.forEach(d => {
+      d.m.position.set(x + d.vx * sec, FISHING_WATER_Y + 0.03 + d.vy * sec - 4.9 * sec * sec, z + d.vz * sec);
+      d.m.material.opacity = 1 - t * t;
+    });
+    requestAnimationFrame(step);
+  })();
+}
+
+// ---- 釣りの演出の状態 ----
+interface FishingReel {
+  kind: 'success' | 'fail';
+  start: number;
+  fish: any;                                     // 'success' のときの魚モデル
+  land: { x: number; z: number; y: number };     // 魚が飛び込む桟橋上の位置
+  yaw: number;
+  scale: number;
+}
+let fishingCast: { start: number; dur: number; from: { x: number; y: number; z: number } } | null = null;
+let fishingReel: FishingReel | null = null;
+const FISH_CAST_MS = 600;
+const FISH_JUMP_MS = 850;  // 水面から桟橋に飛び込むまで
+const FISH_FLOP_MS = 700;  // 桟橋でピチピチする時間(この途中でカットインに切り替わる)
+const FISH_FAIL_MS = 380;  // 逃げられた時にウキが竿先へ戻る時間
+
+/** プレイヤーを釣り場の海の方へ向ける(ウキを投げる向きに竿が出るように) */
+function faceFishingTarget(): void {
+  islandPlayer.rotation.y = Math.atan2(
+    FISHING_CAST_TARGET.x - islandPlayer.position.x,
+    FISHING_CAST_TARGET.z - islandPlayer.position.z
+  );
+}
+
+/** 竿を振りかぶってウキを海へ投げる */
+function beginFishingCast(): void {
+  faceFishingTarget();
+  playFishSfx('fishCast');
+  fishingRod.rotation.x = 1.9;
+  fishingRod.visible = true;
+  const tip = getFishingRodTipWorld();
+  fishingCast = { start: performance.now(), dur: FISH_CAST_MS, from: { x: tip.x, y: tip.y, z: tip.z } };
+  fishingBobber.position.set(tip.x, tip.y, tip.z);
+  fishingBobber.visible = true;
+}
+
+/** 魚が水面から跳ねて桟橋へ飛び込む演出を始める。終わったらカットインを出す(onDone) */
+function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () => void): void {
+  const fish = buildFish3D(catchInfo.name);
+  const scale = fishWorldLength(catchInfo.sizeCm) / 1.06;
+  fish.scale.set(scale, scale, scale);
+  fish.rotation.order = 'YZX'; // 向き(y)→ピッチ(z)→ひねり(x) の順で効かせる
+  fish.position.set(FISHING_CAST_TARGET.x, FISHING_WATER_Y, FISHING_CAST_TARGET.z);
+  islandScene.add(fish);
+
+  // 着地点: プレイヤーの少し前。ただし必ず桟橋の板の上になるように線分へ寄せる
+  const fx = Math.sin(islandPlayer.rotation.y), fz = Math.cos(islandPlayer.rotation.y);
+  const wantX = islandPlayer.position.x + fx * 0.6, wantZ = islandPlayer.position.z + fz * 0.6;
+  const onDock = closestPointOnSegment(wantX, wantZ,
+    FISHING_DOCK_APPROACH_START.x, FISHING_DOCK_APPROACH_START.z, FISHING_DOCK_END.x, FISHING_DOCK_END.z);
+  const land = { x: onDock.x, z: onDock.z, y: 0.12 };
+  const yaw = Math.atan2(-(land.z - FISHING_CAST_TARGET.z), land.x - FISHING_CAST_TARGET.x);
+
+  fishingBobber.visible = false;
+  fishingReel = { kind: 'success', start: performance.now(), fish, land, yaw, scale };
+  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, 1.6);
+  playFishSfx('fishJump');
+  setTimeout(() => playFishSfx('fishFlop'), FISH_JUMP_MS); // 桟橋に着地した瞬間からピチピチ
+
+  setTimeout(() => {
+    if (fishingReel && fishingReel.fish === fish) fishingReel = null;
+    disposeFishObject(fish);
+    onDone();
+  }, FISH_JUMP_MS + FISH_FLOP_MS * 0.6);
+}
+
+/** 逃げられた時: ウキがしゅっと竿先へ戻ってくる */
+function beginFishingFailReel(): void {
+  playFishSfx('fishFail');
+  fishingReel = { kind: 'fail', start: performance.now(), fish: null, land: { x: 0, z: 0, y: 0 }, yaw: 0, scale: 1 };
+  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, 0.7);
+  const mine = fishingReel;
+  setTimeout(() => { if (fishingReel === mine) fishingReel = null; }, FISH_FAIL_MS);
+}
+
 /**
  * 釣り竿を投げるアニメーション (2026/08/15 追加)。
  * 「投げるところが見た目でわからない」との要望を受け、ウキ(マーカー)が
@@ -318,10 +825,132 @@ let fishingIdleTime = 0;
     });
   }
 }
-/** 釣り場マーカーのぷかぷか浮くアニメ */
+/**
+ * 釣りの見た目を毎フレーム更新する(旧: 釣り場マーカーのぷかぷかアニメ)。
+ * さざ波 → 竿の傾き → ウキの位置 → 糸 → 跳ねる魚、の順に、いまの状態(投げる/待つ/アタリ/釣れた/逃げた)で動かす。
+ */
 function updateFishingIdle(dt: number) {
   fishingIdleTime += dt;
-  fishingSpotMarker.position.y = 0.1 + Math.sin(fishingIdleTime * 2.0) * 0.05;
+  const now = performance.now();
+  const waiting = fishingState === 'waiting';
+  const bite    = fishingState === 'bite';
+  const cast    = fishingCast;
+  const reel    = fishingReel;
+  const active  = waiting || bite || !!cast || !!reel;
+
+  // --- 水面のさざ波: 待機中はゆっくり、アタリ中は速く ---
+  const period = bite ? 500 : (active ? 1800 : 2600);
+  fishingSpotRipples.forEach((r: any, i: number) => {
+    const ph = ((now / period) + i * 0.5) % 1;
+    const sc = 0.6 + ph * 1.3;
+    r.scale.set(sc, sc, sc);
+    r.material.opacity = (1 - ph) * (bite ? 0.75 : 0.45);
+  });
+
+  fishingRod.visible = active;
+  if (!active) {
+    fishingBobber.visible = false;
+    fishingLine.visible = false;
+    return;
+  }
+
+  // --- 竿の傾き(x軸): 振りかぶり→前へ / 待ち / アタリで引かれる / 釣り上げ ---
+  let theta = 1.0;
+  if (cast) {
+    const t = Math.min(1, (now - cast.start) / cast.dur);
+    theta = 1.9 - 1.1 * (1 - (1 - t) * (1 - t));
+  } else if (reel && reel.kind === 'success') {
+    const u = Math.min(1, (now - reel.start) / 700);
+    theta = 1.0 + 0.6 * (1 - u); // ぐいっと竿を立てて、ゆっくり戻す
+  } else if (bite) {
+    theta = 0.75 + Math.sin(now * 0.03) * 0.08;
+  } else if (waiting) {
+    theta = 0.9 + Math.sin(fishingIdleTime * 1.5) * 0.02;
+  }
+  fishingRod.rotation.x = theta;
+  const tip = getFishingRodTipWorld();
+  const tx = tip.x, ty = tip.y, tz = tip.z;
+
+  // --- ウキの位置 ---
+  let bx = FISHING_CAST_TARGET.x, by = FISHING_BOBBER_REST_Y, bz = FISHING_CAST_TARGET.z;
+  let bobberShown = true;
+  let sag = 0.14; // 糸のたるみ
+  if (cast) {
+    const t = Math.min(1, (now - cast.start) / cast.dur);
+    const e = 1 - (1 - t) * (1 - t);
+    bx = cast.from.x + (FISHING_CAST_TARGET.x - cast.from.x) * e;
+    bz = cast.from.z + (FISHING_CAST_TARGET.z - cast.from.z) * e;
+    by = cast.from.y + (FISHING_BOBBER_REST_Y - cast.from.y) * e + Math.sin(Math.PI * t) * 0.9;
+    sag = 0.08;
+    if (t >= 1) {
+      fishingCast = null;
+      spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, 0.8); // 着水
+    }
+  } else if (reel && reel.kind === 'fail') {
+    const t = Math.min(1, (now - reel.start) / FISH_FAIL_MS);
+    const e = t * t;
+    bx = FISHING_CAST_TARGET.x + (tx - FISHING_CAST_TARGET.x) * e;
+    bz = FISHING_CAST_TARGET.z + (tz - FISHING_CAST_TARGET.z) * e;
+    by = FISHING_BOBBER_REST_Y + (ty - FISHING_BOBBER_REST_Y) * e;
+    sag = 0.03;
+    bobberShown = t < 1;
+  } else if (reel && reel.kind === 'success') {
+    bobberShown = false; // 魚が主役になる
+  } else if (bite) {
+    by = FISHING_BOBBER_REST_Y - (0.5 + 0.5 * Math.sin(now * 0.03)) * 0.07; // ちょんちょん沈む
+    bx += Math.sin(now * 0.05) * 0.02;
+    sag = 0.02;
+  } else {
+    by = FISHING_BOBBER_REST_Y + Math.sin(fishingIdleTime * 2.0) * 0.012; // ぷかぷか
+  }
+  fishingBobber.visible = bobberShown;
+  fishingBobber.position.set(bx, by, bz);
+
+  // --- 跳ねる魚 ---
+  let ex = bx, ey = by + 0.18, ez = bz; // 糸の先: 通常はウキのアンテナの先
+  let lineShown = true;
+  if (reel && reel.kind === 'success' && reel.fish) {
+    const e = now - reel.start;
+    const fish = reel.fish;
+    const from = FISHING_CAST_TARGET;
+    if (e < FISH_JUMP_MS) {
+      const poseAt = (u: number) => ({
+        x: from.x + (reel.land.x - from.x) * u,
+        z: from.z + (reel.land.z - from.z) * u,
+        y: FISHING_WATER_Y + (reel.land.y - FISHING_WATER_Y) * u + 1.3 * 4 * u * (1 - u),
+      });
+      const t = e / FISH_JUMP_MS;
+      const p = poseAt(t), q = poseAt(Math.min(1, t + 0.03));
+      fish.position.set(p.x, p.y, p.z);
+      const vx = q.x - p.x, vz = q.z - p.z, vy = q.y - p.y;
+      fish.rotation.y = reel.yaw;
+      fish.rotation.z = Math.atan2(vy, Math.hypot(vx, vz)); // 鼻先を進行方向へ
+      fish.rotation.x = t * Math.PI * 4;                    // 空中でくるくる回転
+      ex = p.x; ey = p.y; ez = p.z;
+      sag = 0.04;
+    } else {
+      const u = Math.min(1, (e - FISH_JUMP_MS) / FISH_FLOP_MS);
+      const flat = !!fish.userData.flat;
+      fish.position.set(reel.land.x, reel.land.y + Math.abs(Math.sin(u * Math.PI * 4)) * 0.1 * (1 - u), reel.land.z);
+      fish.rotation.y = reel.yaw + Math.sin(u * 22) * 0.25;
+      fish.rotation.z = Math.sin(u * 17) * 0.18;
+      fish.rotation.x = (flat ? 0 : Math.PI / 2) + Math.sin(u * 30) * 0.2; // 横向きに寝て、びちびち
+      lineShown = false; // 着地したら糸は切れる
+    }
+  }
+
+  // --- 糸: 竿先 → ウキ(または魚)。まん中をたるませる ---
+  fishingLine.visible = lineShown;
+  if (lineShown) {
+    const arr = fishingLineGeo.attributes.position.array as Float32Array;
+    for (let i = 0; i <= FISHING_LINE_SEG; i++) {
+      const k = i / FISHING_LINE_SEG;
+      arr[i * 3]     = tx + (ex - tx) * k;
+      arr[i * 3 + 1] = ty + (ey - ty) * k - Math.sin(Math.PI * k) * sag;
+      arr[i * 3 + 2] = tz + (ez - tz) * k;
+    }
+    fishingLineGeo.attributes.position.needsUpdate = true;
+  }
 }
 
 // 'idle' (何もしていない) → 'waiting' (竿を投げて待機中) → 'bite' (食いついた、あわせ中)
@@ -419,8 +1048,8 @@ function startFishing() {
   const rod = FISHING_ROD_TIERS[fishingRodTier]!;
   fishingState = 'waiting';
   showToast('つりざおを なげた……');
-  // 2026/08/15 追加: 竿を投げる見た目の演出(ウキがプレイヤー側から釣りポイントへ飛ぶ)
-  animateFishingCastArc(fishingSpotMarker, islandPlayer.position.x, islandPlayer.position.z, FISHING_POS.x, FISHING_POS.z);
+  // 2026/08/15 追加、2026/10 作り直し: 竿を振りかぶって、ウキを桟橋の先の海へ投げ入れる演出
+  beginFishingCast();
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin); // アタリが来るまでの時間(ランダム、つりざおの段階で短縮)
   setTimeout(() => triggerFishingBite(rod), waitMs);
 }
@@ -450,6 +1079,7 @@ function triggerFishingBite(rod: any) {
     return;
   }
   fishingState = 'bite';
+  playFishSfx('fishBite');
   showToast('！！ なにか かかった！ Zで あわせろ！', { suspense: true, duration: 900 });
   openFishingRingUI(rod, (success: boolean) => landFish(success));
 }
@@ -490,23 +1120,40 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void) {
   }, rod.hitDurationMs);
 }
 
-/** 釣り成功/失敗時: 成功なら魚を1匹獲得する (2026/08/05 修正: 円形ゲージの判定結果を受け取る形に変更) */
+/**
+ * 釣り成功/失敗時: 成功なら魚を1匹獲得する (2026/08/05 修正: 円形ゲージの判定結果を受け取る形に変更)。
+ * 2026/10 変更: 成功時は、魚が水面から跳ねて桟橋に飛び込む演出を見せてからカットインを出す。
+ * 在庫の加算とセーブは演出より先に済ませる(演出中にリロードされても魚が消えない)。
+ */
 function landFish(success: boolean) {
   fishingState = 'idle';
-  fishingCooldownUntil = performance.now() + 900;
+  const now = performance.now();
   if (!success) {
+    fishingCooldownUntil = now + 900;
+    beginFishingFailReel();
     showToast('……にげられた');
     return;
   }
   fishCount += 1;
-  fishFoodCount += 1;
-  window.fishCount = fishCount;
-  window.fishFoodCount = fishFoodCount;
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
-  updateFishUI();
+  // 2026/10/13 変更: 種別在庫に加算してから合計(fishFoodCount)を同期する
   const catchInfo = pickFishCatch(fishingRodTier);
-  showFishCatchCutin(catchInfo);
+  fishInventory[catchInfo.name] = (fishInventory[catchInfo.name] ?? 0) + 1;
+  syncFishCounts();
+  window.fishCount = fishCount;
+  updateFishUI();
   if (typeof saveGame === 'function') saveGame(false);
+
+  const showResult = () => {
+    if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+    showFishCatchCutin(catchInfo);
+  };
+  if (!islandOverlayOpen) { // 島を離れていたら演出は見せられないので、すぐ結果だけ出す
+    showResult();
+    return;
+  }
+  // 演出が終わるまで次の釣りを始められないようにする
+  fishingCooldownUntil = now + FISH_JUMP_MS + FISH_FLOP_MS * 0.6 + 400;
+  beginFishJump(catchInfo, showResult);
 }
 
 /**

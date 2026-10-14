@@ -802,9 +802,20 @@ function updateTakeoProximity() {
   // 魚を持っている場合は、話しかけると自動的に1匹渡す(好感度が貯まる)。
   // タケオの正式加入はステージ12クリア報酬に変更したため、魚渡しだけでは加入しない。
   if (typeof fishFoodCount !== 'undefined' && fishFoodCount > 0 && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
-    fishFoodCount -= 1;
-    takeoAffinity = (typeof takeoAffinity === 'number' ? takeoAffinity : 0) + 1;
-    window.fishFoodCount = fishFoodCount;
+    // 2026/10/13 変更: 種別在庫(fishInventory)から消費し、魚種ごとの好感度増加量を使う
+    let bonus = 1; // フォールバック
+    let giftedName = '魚';
+    if (typeof consumeOneFish === 'function') {
+      const consumed = consumeOneFish();
+      if (consumed) {
+        bonus     = consumed.affinityBonus;
+        giftedName = consumed.name;
+      }
+    } else {
+      fishFoodCount -= 1;
+      window.fishFoodCount = fishFoodCount;
+    }
+    takeoAffinity = (typeof takeoAffinity === 'number' ? takeoAffinity : 0) + bonus;
     if (typeof updateFishUI === 'function') updateFishUI();
 
     // 2026/08/19 追加: 好感度がしきい値(TAKEO_RECRUIT_FISH_THRESHOLD)に初めて到達したら
@@ -822,7 +833,8 @@ function updateTakeoProximity() {
         showDialogue(STORY.takeoAffinityMilestone, () => showToast('タケオから ダイヤ+1 もらった！'));
       }
     } else if (typeof showDialogue === 'function' && typeof getTakeoFishGiftLines === 'function') {
-      showDialogue(getTakeoFishGiftLines(takeoAffinity));
+      // 2026/10/13 追加: レア魚(bonus>=2)の時は魚名を伝えてサプライズ感を出す
+      showDialogue(getTakeoFishGiftLines(takeoAffinity, bonus >= 2 ? giftedName : undefined));
     }
     if (typeof saveGame === 'function') saveGame(false);
     return;

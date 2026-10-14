@@ -123,17 +123,33 @@ function requestEatFish(): void {
     showToast('もう おなかいっぱいで 魚を食べられないよ');
     return;
   }
-  fishFoodCount -= 1;
-  window.fishFoodCount = fishFoodCount;
-  if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + STOMACH_EAT_RESTORE);
+  // 2026/10/13 変更: 種別在庫(fishInventory)から消費し、魚種ごとの回復量を使う
+  let restore = STOMACH_EAT_RESTORE; // フォールバック(consumeOneFishが無い場合)
+  let fishName = '魚';
+  if (typeof consumeOneFish === 'function') {
+    const consumed = consumeOneFish();
+    if (consumed) {
+      restore  = consumed.eatRestore;
+      fishName = consumed.name;
+    } else {
+      showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
+      return;
+    }
+  } else {
+    fishFoodCount -= 1;
+    window.fishFoodCount = fishFoodCount;
+  }
+  if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + restore);
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof updateFishUI === 'function') updateFishUI();
   if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
-  showToast('<span style="color:var(--green);">魚を むしゃむしゃ……食べた！胃袋がすこし回復した</span>');
+  showToast(`<span style="color:var(--green);">${fishName}を むしゃむしゃ……食べた！胃袋が <b>+${restore}</b> 回復した</span>`);
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof saveGame === 'function') saveGame(false);
 }
 window.requestEatFish = requestEatFish;
+
+
 
 function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: boolean): void {
   const fighter: Fighter = box[index]!;

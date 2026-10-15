@@ -144,7 +144,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
   coin()        { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); },
-  chest()       { [523, 784, 1047].forEach((f, i) => beep(f, 0.12, 'triangle', 0.18, i * 0.08)); },
+  chest()       { [440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07)); },
   gacha()       { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
   // ガチャの「タメ」演出用(2026/08/15追加・仕様会議⑩): ★の数が多いほど、駆け上がる音の
   // ステップ数と最終到達音の高さが上がり、盛り上がりが伝わるようにしている

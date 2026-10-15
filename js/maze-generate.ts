@@ -701,8 +701,8 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
   });
 
   modal.style.display = 'flex';
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') {
-    window.SFX.gacha();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
+    window.SFX.coin();
   }
 
   let closed = false;

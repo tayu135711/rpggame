@@ -1634,6 +1634,120 @@ test('とくぎパネルの「対象」ラベルは、実際の対象から決�
   assert.strictEqual(label({ role: 'taunt', tauntTurns: 3 }), '自分');
 });
 
+test('回復と復活の支援モーションは終了時にモデルのY回転を開始角度へ戻す', () => {
+  let now = 1000;
+  const frames = [];
+  const animate = loadActualFunction('js/battle-effects.ts', 'triggerSupportSkillMotion', {
+    battleNow: () => now,
+    requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+  }).invoke;
+  const mesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
+
+  animate(mesh, 'heal');
+  now += 900;
+  frames.shift()();
+  assert.strictEqual(mesh.rotation.y, Math.PI, '苺スライムの回復演出後に向きが戻る');
+
+  animate(mesh, 'revive');
+  now += 1150;
+  frames.shift()();
+  assert.strictEqual(mesh.rotation.y, Math.PI, '復活演出後も開始時の向きが保たれる');
+});
+
+test('ステージ4の乗っ取りは抵抗・沈黙・事後確認を順に描き、会話開始にも余白を置く', () => {
+  const src = readSrc('js/story.ts');
+  const victory = src.match(/stage4BossVictory:\s*\[([\s\S]*?)\n  \],/);
+  assert.ok(victory, 'ステージ4勝利会話があること');
+  const beats = ['黒いしぶき', '離れて！', '体が、勝手に', '波の音だけ', '覚えてない'];
+  const positions = beats.map(beat => victory[1].indexOf(beat));
+  assert.ok(positions.every(position => position >= 0), `必要な物語の拍があること: ${positions}`);
+  assert.ok(positions.every((position, index) => index === 0 || position > positions[index - 1]), '事件→抵抗→沈黙→事後確認の順になっている');
+  assert.match(readSrc('js/battle-commands.ts'), /victoryDialogueDelay = currentStageNo === 4 \? 1200 : 500;/, 'ステージ4では勝利直後に会話を始めず余韻を置く');
+});
+
+test('戦闘背景の配置乱数はステージごとに再現可能で、岩プロップ内部にも渡される', () => {
+  const createRandom = loadActualFunction('js/battle-scene.ts', 'createBattleBackgroundRandom').invoke;
+  const sequence = (stageNo) => {
+    const random = createRandom(stageNo);
+    return Array.from({ length: 12 }, () => random());
+  };
+  assert.deepStrictEqual(sequence(4), sequence(4), '同じステージの配置列は固定');
+  assert.notDeepStrictEqual(sequence(4), sequence(5), 'ステージが違えば配置列も変わる');
+  assert.match(readSrc('js/battle-scene.ts'), /buildRockClusterProp\(0x7a7266, random\)/, '岩の向きにもステージ固定の乱数を使う');
+});
+
+test('戦闘背景を作り直す前に、古い背景グループと床テクスチャを破棄する', () => {
+  const src = readSrc('js/battle-scene.ts');
+  const update = src.slice(src.indexOf('function updateBattleBackground'), src.indexOf('updateBattleBackground();'));
+  assert.match(update, /battleScene\.remove\(battleBgGroup\);\s*disposeModel\(battleBgGroup\);/);
+  assert.match(update, /battleFloor\.material\.map\.dispose\(\);\s*battleFloor\.material\.map = null;/);
+});
+
+test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控えめな開封演出にする', () => {
+  const html = readSrc('index.html');
+  assert.match(html, /id="chest-loot-title"[^>]*>宝箱をあけた<\/div>/);
+  assert.ok(!html.includes('chest-loot-sparkle'), '見出しの点滅アイコンがない');
+  const maze = readSrc('js/maze-generate.ts');
+  const popup = maze.slice(maze.indexOf('function showChestLootPopup'), maze.indexOf('function openChest'));
+  assert.match(popup, /window\.SFX\.coin\(\)/, '結果表示音は短いコイン音');
+  assert.ok(!popup.includes('window.SFX.gacha()'), 'ガチャの派手な音は鳴らさない');
+  assert.match(readSrc('js/audio.ts'), /chest\(\)\s*\{\s*\[440, 587, 698\][^\n]*0\.075/);
+  assert.match(readSrc('css/style.css'), /#chest-loot-box\s*\{[^}]*animation: chestBoxPop 0\.22s ease-out;/);
+});
+
+test('ステージ4以降のボスは戦闘画面上の登場カット後に会話と操作を開始する', () => {
+  const ui = readSrc('js/battle-ui.ts');
+  const start = ui.slice(ui.indexOf('function startBattle('), ui.indexOf('function triggerStoryBattleCutscene'));
+  assert.match(start, /if \(stageNo >= 4\) \{\s*actuallyStartBattle\(enemy, true\);[\s\S]*?playBossEntranceCinematic\(bossMesh, stageNo, showIntroDialogue\)/);
+  assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
+  assert.match(readSrc('js/battle-effects.ts'), /9: '深海の玉座から、カニロードが立ち上がる'/);
+  assert.match(readSrc('index.html'), /id="boss-entrance-cinematic"/);
+});
+
+test('カニロード登場カットは字幕を出し、終了時にモデル姿勢・カメラ・オーバーレイを戻す', () => {
+  let now = 1000;
+  let complete = false;
+  let cameraStarted = false, cameraEnded = false;
+  const frames = [];
+  const classes = new Set();
+  const allies = [{ visible: true }, { visible: false }];
+  const overlay = { classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) } };
+  const caption = { textContent: '' };
+  const runtime = loadActualFunction('js/battle-effects.ts', 'playBossEntranceCinematic', {
+    performance: { now: () => now },
+    requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    document: { getElementById: (id) => id === 'boss-entrance-cinematic' ? overlay : caption },
+    window: {
+      allyModels: allies,
+      beginBattleCameraCinematic: () => { cameraStarted = true; },
+      endBattleCameraCinematic: () => { cameraEnded = true; },
+      triggerBattleFlash: () => {}, triggerCameraShake: () => {},
+    },
+  }).invoke;
+  const mesh = {
+    userData: { baseScale: 2, baseX: 1, baseZ: -2 }, visible: false,
+    scale: { x: 2, setScalar(value) { this.x = value; } },
+    position: { x: 1, y: 0, z: -2, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    rotation: { y: 0.25 },
+  };
+
+  runtime(mesh, 9, () => { complete = true; });
+  assert.strictEqual(caption.textContent, '深海の玉座から、カニロードが立ち上がる');
+  assert.strictEqual(cameraStarted, true);
+  assert.strictEqual(mesh.scale.x, 0.07, '小さく現れてから拡大する');
+  assert.deepStrictEqual(allies.map(ally => ally.visible), [false, false], '登場中は味方を隠してボスを見せる');
+  let safety = 0;
+  while (frames.length && safety++ < 12) {
+    now += 350;
+    frames.shift()();
+  }
+  assert.strictEqual(complete, true, '登場カット完了後に会話へ進める');
+  assert.strictEqual(cameraEnded, true);
+  assert.deepStrictEqual(allies.map(ally => ally.visible), [true, false], '登場後に味方の元の表示状態へ戻す');
+  assert.deepStrictEqual([mesh.position.x, mesh.position.y, mesh.position.z, mesh.scale.x, mesh.rotation.y], [1, 0, -2, 2, 0.25]);
+  assert.strictEqual(classes.has('active'), false);
+});
+
 test('とくぎ固有の会心率(critChance)が、会心バフに上乗せされ、上限は90%', () => {
   const crit = loadActualFunction('js/battle-commands.ts', 'fighterCritChance', {}).invoke;
   assert.strictEqual(crit({ critBuffTurns: 0, critBuffPct: 0.5 }, null), 0, 'バフが切れていれば0');
@@ -1737,9 +1851,10 @@ test('頭に装備を付けて標準の帽子を省く時は、頭頂部を髪�
   assert.match(src, /headGroup\.add\(hairTop\);/);
 });
 
-test('横向きのスマホ(高さ480px以下)では、戦闘ログを敵の札の下の空きへ下げ、ボックスは説明文を隠して一覧を広げる(かぶり・窮屈さの回帰防止)', () => {
+test('戦闘ログは右上に置き、横向きのスマホでは敵HPカードを避けて3行に収める', () => {
   const css = readSrc('css/style.css');
-  assert.match(css, /@media \(max-height: 480px\) \{[^}]*?body #battle-log-history \{ top: 172px;/, '低い画面で戦闘ログを下げている');
+  assert.match(css, /#battle-log-history \{[^}]*right: 10px;[^}]*left: auto;[^}]*top: 58px;/, '通常画面では右上の操作ボタンの下に配置');
+  assert.match(css, /@media \(max-height: 480px\) \{[^}]*?body #battle-log-history \{ right: 6px; left: auto; top: 54px; width: min\(180px, 20vw\); max-height: 80px;/, '低い画面では右上のまま細く3行ぶんに抑える');
   assert.match(css, /@media \(max-height: 480px\) \{\s+body #party-roster \{ max-height: calc\(100vh - 118px\); \}\s+\.box-view-note \{ display: none; \}/, '低い画面でボックスの説明を隠し一覧を広げている');
   assert.match(css, /#battle-log-history \{[^}]*width: min\(300px, 30vw\);/, '通常時のログ幅は30vw(敵の札にかぶらない)');
 });

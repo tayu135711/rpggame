@@ -490,6 +490,36 @@ html, body {
   background: radial-gradient(circle at 50% 30%, rgba(255,148,58,.18), transparent 28%), linear-gradient(180deg, #17111d 0%, #241925 52%, #3a2d3a 100%);
 }
 
+#boss-entrance-cinematic {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  display: none;
+  pointer-events: none;
+  background: rgba(4, 14, 24, 0.12);
+}
+#boss-entrance-cinematic.active { display: block; animation: boss-entrance-fade 0.35s ease-out both; }
+.boss-entrance-letterbox { position: absolute; left: 0; right: 0; height: clamp(18px, 5vh, 42px); background: rgba(5, 9, 15, 0.88); }
+.boss-entrance-letterbox.top { top: 0; }
+.boss-entrance-letterbox.bottom { bottom: 0; }
+#boss-entrance-caption {
+  position: absolute;
+  left: 50%;
+  top: 7px;
+  transform: translateX(-50%);
+  max-width: min(88vw, 620px);
+  padding: 5px 14px;
+  color: #f4f0e5;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+}
+#boss-entrance-cinematic.active #boss-entrance-caption { animation: boss-caption-in 0.35s 0.25s ease-out forwards; }
+@keyframes boss-entrance-fade { from { background-color: rgba(4, 14, 24, 0); } to { background-color: rgba(4, 14, 24, 0.12); } }
+@keyframes boss-caption-in { from { opacity: 0; transform: translate(-50%, 5px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
 #battle-top-row {
   position: absolute;
   top: 10px;
@@ -757,13 +787,14 @@ html, body {
    2026/10/07 撤廃(3Dポップアップ数値に一本化) → 2026/10/08 テキストログを復活:
    数値だけでは「だれが何をして、だれにいくつ入ったのか」が分からない、との指摘。
    画面中央に出る一行バナー(#battle-log)は他の演出と重なるので出さず、
-   左側の空きスペースに「直近4行の履歴」だけを小さな札として出す(新しい順・古いものから消える)。
+  右上の操作ボタンの下に「直近4行の履歴」だけを小さな札として出す(新しい順・古いものから消える)。
 ========================================================= */
 #battle-log { display: none !important; }
 #battle-log-history {
   position: absolute;
-  left: 10px;
-  top: 92px;                 /* 左上のメニュー/ステージ札の下 */
+  right: 10px;
+  left: auto;
+  top: 58px;                 /* 右上の倍速操作の下 */
   z-index: 15;
   width: min(300px, 30vw);
   max-height: 112px;         /* 4行ぶん */
@@ -798,9 +829,9 @@ html, body {
 .battle-log-crit { color: #ff8b8b; font-weight: 900; }
 /* 2026/10/08 追加: 横向きのスマホなど高さの低い画面では、文字と高さを小さくして敵の名前札・コマンドにかぶらないようにする */
 @media (max-height: 480px) {
-  /* 上(y=88)に置くと、敵が1体の時の大きなHPカードにかぶるので、左側の空き(敵の札の下〜自分のカードの上)へ下げる */
+  /* 右上に保ちつつ3行に抑え、敵HPカード(top:137px)より上に収める */
   /* body を付けて詳細度を上げ、後ろにあるスマホ用の @media(max-width)の指定に負けないようにする */
-  body #battle-log-history { top: 172px; width: min(250px, 30vw); max-height: 86px; padding: 5px 8px; font-size: 11px; gap: 2px; }
+  body #battle-log-history { right: 6px; left: auto; top: 54px; width: min(180px, 20vw); max-height: 80px; padding: 5px 8px; font-size: 11px; gap: 2px; }
 }
 
 /* =========================================================
@@ -3293,21 +3324,31 @@ html.is-touch-device #mobile-action   { display: block; }
   animation: dexRegistrationFadeIn 0.3s ease;
 }
 
+#chest-loot-modal {
+  background: rgba(15, 10, 25, 0.58);
+  backdrop-filter: blur(2px);
+  animation: chestModalFadeIn 0.18s ease-out;
+}
+
+@keyframes chestModalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* 宝箱アイテム獲得ポップアップ演出 */
 #chest-loot-box {
   width: min(360px, 90vw);
   padding: 20px 18px 16px;
   text-align: center;
   background: #fffdf8;
-  border: 3px solid #3d2b1f;
-  border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(255, 215, 0, 0.35);
-  animation: chestBoxPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  border: 2px solid #6b5842;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  animation: chestBoxPop 0.22s ease-out;
 }
 
 @keyframes chestBoxPop {
-  0% { transform: scale(0.65) translateY(24px); opacity: 0; }
-  70% { transform: scale(1.04) translateY(-4px); opacity: 1; }
+  0% { transform: scale(0.97) translateY(6px); opacity: 0; }
   100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
@@ -3322,9 +3363,9 @@ html.is-touch-device #mobile-action   { display: block; }
 .chest-loot-title {
   font-size: 16px;
   font-weight: 900;
-  color: #78350f;
-  text-shadow: 0 1px 0 #fff;
-  letter-spacing: 0.04em;
+  color: #51483f;
+  text-shadow: none;
+  letter-spacing: 0;
 }
 
 .chest-loot-sparkle {
@@ -3352,12 +3393,12 @@ html.is-touch-device #mobile-action   { display: block; }
   border-radius: 12px;
   background: #fdfbf7;
   border: 2px solid #e2d9cc;
-  box-shadow: 0 2px 6px rgba(60, 40, 20, 0.08);
-  animation: lootCardSlideIn 0.35s ease backwards;
+  box-shadow: 0 1px 3px rgba(60, 40, 20, 0.06);
+  animation: lootCardSlideIn 0.2s ease-out backwards;
 }
 
 @keyframes lootCardSlideIn {
-  0% { transform: translateX(-16px); opacity: 0; }
+  0% { transform: translateY(4px); opacity: 0; }
   100% { transform: translateX(0); opacity: 1; }
 }
 
@@ -3404,13 +3445,13 @@ html.is-touch-device #mobile-action   { display: block; }
 .badge-equip-r5 {
   background: linear-gradient(135deg, #fef08a 0%, #eab308 50%, #f97316 100%);
   color: #7c2d12;
-  box-shadow: 0 0 12px rgba(234, 179, 8, 0.6);
+  box-shadow: 0 1px 4px rgba(120, 70, 15, 0.2);
 }
 
 .badge-story {
   background: linear-gradient(135deg, #fed7aa 0%, #f43f5e 100%);
   color: #881337;
-  box-shadow: 0 0 10px rgba(244, 63, 94, 0.4);
+  box-shadow: 0 1px 4px rgba(120, 40, 50, 0.2);
 }
 
 .chest-item-info {
@@ -3454,11 +3495,11 @@ html.is-touch-device #mobile-action   { display: block; }
   padding: 9px 0;
   font-size: 14px;
   font-weight: 800;
-  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
-  color: #451a03;
-  border: 2px solid #78350f;
-  border-radius: 10px;
-  box-shadow: 0 3px 0 #78350f;
+  background: linear-gradient(180deg, #ead69a 0%, #d7bd72 100%);
+  color: #403625;
+  border: 1.5px solid #806b42;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 #806b42;
   cursor: pointer;
 }
 
@@ -3902,7 +3943,7 @@ html.is-touch-device #mobile-action   { display: block; }
   .shop-buy-btn { min-height:36px; padding:8px 10px; }
   .shop-item-row { gap:7px; padding:9px 8px; }
   /* 2026/10/08: スマホでは小さめだが読める大きさで、左上寄りに出す(以前は8pxで画面下) */
-  #battle-log-history { left:6px; top:76px; width:56vw; max-height:84px; padding:5px 8px; font-size:11px; }
+  #battle-log-history { right:6px; left:auto; top:54px; width:56vw; max-height:80px; padding:5px 8px; font-size:11px; }
   #enemy-intent-row { max-width:96vw; }
   .enemy-intent-chip { min-width:82px; }
   #dex-grid { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:6px; }

@@ -287,15 +287,23 @@ let battleJustStarted: boolean = false;
 /**
  * ステージごとの戦闘背景プロップ (2026/08/15 追加)。
  */
-function getBattleBiomeBuilder(stageNo: number): (() => any) | null {
+function createBattleBackgroundRandom(stageNo: number): () => number {
+  let seed = (Math.imul(stageNo || 1, 0x45d9f3b) + 0x9e3779b9) >>> 0;
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+}
+
+function getBattleBiomeBuilder(stageNo: number, random: () => number): (() => any) | null {
   switch (stageNo) {
-    case 1: return () => Math.random() < 0.5 ? window.buildBerryBushProp(0x6a5a34, 0xff8fa8) : window.buildRockClusterProp(0xc9a878);
-    case 2: return () => Math.random() < 0.6 ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028);
-    case 3: return () => Math.random() < 0.6 ? window.buildBerryBushProp(0x5a7a2a, 0xffa83a) : window.buildLeafyTreeProp(0x8fbf4a, 0x8a5a2e);
-    case 5: return () => Math.random() < 0.5 ? window.buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : window.buildRockClusterProp(0x9fc4d4);
-    case 6: return () => window.buildRockClusterProp(0x7a7266);
-    case 7: return () => window.buildRockClusterProp(0x4a2a22);
-    case 8: return () => Math.random() < 0.5 ? window.buildLeafyTreeProp(0xd8a850, 0x6a4a28) : window.buildBerryBushProp(0x7a8a3a, 0xf0d888);
+    case 1: return () => random() < 0.5 ? window.buildBerryBushProp(0x6a5a34, 0xff8fa8) : window.buildRockClusterProp(0xc9a878, random);
+    case 2: return () => random() < 0.6 ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028);
+    case 3: return () => random() < 0.6 ? window.buildBerryBushProp(0x5a7a2a, 0xffa83a) : window.buildLeafyTreeProp(0x8fbf4a, 0x8a5a2e);
+    case 5: return () => random() < 0.5 ? window.buildLeafyTreeProp(0xbfe0e8, 0xd8e8ec) : window.buildRockClusterProp(0x9fc4d4, random);
+    case 6: return () => window.buildRockClusterProp(0x7a7266, random);
+    case 7: return () => window.buildRockClusterProp(0x4a2a22, random);
+    case 8: return () => random() < 0.5 ? window.buildLeafyTreeProp(0xd8a850, 0x6a4a28) : window.buildBerryBushProp(0x7a8a3a, 0xf0d888);
     case 12: return () => window.buildPineTreeProp(0x223a24, 0x2a2018);
     default: return null; // 海上(4)・城内(9)・祭壇(10)・深淵(11)などは今まで通り無地
   }
@@ -303,19 +311,20 @@ function getBattleBiomeBuilder(stageNo: number): (() => any) | null {
 
 /** 遠景プロップを弧状に並べる(2026/08/15 追加、上のgetBattleBiomeBuilderと対) */
 function populateBattleBgDecorations(stageNo: number): void {
-  const builder = (typeof getBattleBiomeBuilder === 'function') ? getBattleBiomeBuilder(stageNo) : null;
+  const random = createBattleBackgroundRandom(stageNo);
+  const builder = (typeof getBattleBiomeBuilder === 'function') ? getBattleBiomeBuilder(stageNo, random) : null;
   if (!builder || !battleBgGroup) return;
   const count = 6;
   for (let i = 0; i < count; i++) {
     const t     = i / (count - 1); // 0〜1
     const angle = (t - 0.5) * 2.0; // -1.0〜1.0 rad、カメラ正面に扇状に広げる
-    const dist  = 9 + Math.random() * 4;
+    const dist  = 9 + random() * 4;
     const obj = builder();
     if (!obj) continue;
     obj.position.set(Math.sin(angle) * dist, 0, -1.5 - Math.cos(angle) * dist);
-    const s = 1.1 + Math.random() * 0.6; // 遠景なので少し大きめにして存在感を出す
+    const s = 1.1 + random() * 0.6; // 遠景なので少し大きめにして存在感を出す
     obj.scale.set(s, s, s);
-    obj.rotation.y = Math.random() * Math.PI * 2;
+    obj.rotation.y = random() * Math.PI * 2;
     obj.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; }); // 遠景は影を落とさず軽量に
     battleBgGroup.add(obj);
   }
@@ -354,6 +363,7 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   6:  { skyTop: '#a8e0ec', skyHorizon: '#1a5a8a', groundInner: '#cfe8d8', groundOuter: '#2a6a8a', hemiSky: '#d8f0f6', hemiGround: '#1a4a70', hemiIntensity: 0.73,  sunColor: '#e8fbff', sunIntensity: 0.51/*旧 1/0.8*/ }, // 魚介: 水色→深青、海砂風の地面
   7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#4a1408', hemiIntensity: 0.68, sunColor: '#ff9a5a', sunIntensity: 0.54/*旧 1.05/1*/ }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
   8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 0.72,  sunColor: '#fff2c8', sunIntensity: 0.52/*旧 1/0.85*/ }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
+  10: { skyTop: '#c7f2df', skyHorizon: '#397d72', groundInner: '#d9ead0', groundOuter: '#436d65', hemiSky: '#e2fff0', hemiGround: '#47776b', hemiIntensity: 0.76, sunColor: '#fff1b8', sunIntensity: 0.5 }, // 証の祭壇: 青磁色の空と翡翠の床
   11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#160a20', groundOuter: '#05030a', hemiSky: '#2a1848', hemiGround: '#05030a', hemiIntensity: 0.48, sunColor: '#6a4a9a', sunIntensity: 0.3/*旧 0.35/0.25*/, groundOpacity: 0.15 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
   12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#243a2a', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#0a1410', hemiIntensity: 0.69, sunColor: '#7ab08a', sunIntensity: 0.44/*旧 0.55/0.4*/ }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
   13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.74,  sunColor: '#ffcf9e', sunIntensity: 0.5/*旧 0.9/0.7*/ }, // スイートポテト: 夕焼け橙→紫、記憶の砂地
@@ -365,6 +375,60 @@ const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
 
 function getStageSkyTheme(stageNo: number): StageSkyTheme {
   return STAGE_SKY_THEMES[stageNo] || STAGE_SKY_THEME_DEFAULT;
+}
+
+const STAGE_SKY_LANDMARK_COLORS: Record<number, number> = {
+  1: 0xffe8f2, 2: 0xffd995, 3: 0xffef9a, 4: 0xffa180,
+  5: 0xe4d5ff, 6: 0xbdeeff, 7: 0xffb06b, 8: 0xffe7a0,
+  10: 0xe6ffe9, 11: 0xb693e6, 12: 0xd3ffb4, 13: 0xffc0a6,
+};
+
+/** ステージの空に遠景の光輪を置き、空のグラデーションに視線の目印を加える。 */
+function buildBattleSkyLandmark(stageNo: number): any {
+  const group = new THREE.Group();
+  const accent = STAGE_SKY_LANDMARK_COLORS[stageNo] ?? 0xffffff;
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 48),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: stageNo === 11 ? 0.22 : 0.72, depthWrite: false })
+  );
+  disc.renderOrder = -18;
+  group.add(disc);
+
+  const ringCount = stageNo === 10 ? 3 : (stageNo === 5 || stageNo === 11 ? 2 : 1);
+  for (let i = 0; i < ringCount; i++) {
+    const inner = 1.32 + i * 0.2;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(inner, inner + 0.035, 64),
+      new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.58 / (i + 1), side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.z = i % 2 === 0 ? -0.16 : 0.16;
+    ring.renderOrder = -17;
+    group.add(ring);
+  }
+
+  group.position.set(-4.2, 0.8, -22);
+  return group;
+}
+
+/** 証の祭壇専用の遠景シルエット。地平線に石柱の門を置いて、背景に奥行きを加える。 */
+function buildBattleAltarBackdrop(): any {
+  const group = new THREE.Group();
+  const stone = new THREE.MeshStandardMaterial({ color: 0x397d72, transparent: true, opacity: 0.72, roughness: 0.9 });
+  const columns = [
+    { x: -3.6, height: 1.8 },
+    { x: 0, height: 2.7 },
+    { x: 3.6, height: 1.8 },
+  ];
+  columns.forEach(({ x, height }) => {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.2, height, 6), stone);
+    pillar.position.set(x, height / 2, 0);
+    group.add(pillar);
+  });
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.18, 0.24), stone);
+  lintel.position.set(0, 2.82, 0);
+  group.add(lintel);
+  group.position.z = -10;
+  return group;
 }
 
 /** 0〜1の範囲でのsmoothstep(three.jsのバージョン差異を避けるための自前実装) */
@@ -649,6 +713,11 @@ function applyBattleBgImage(stageNo: number, url: string): void {
 function updateBattleBackground(): void {
   if (battleBgGroup) {
     battleScene.remove(battleBgGroup);
+    disposeModel(battleBgGroup);
+  }
+  if (battleFloor.material.map) {
+    battleFloor.material.map.dispose();
+    battleFloor.material.map = null;
   }
   battleBgGroup = new THREE.Group();
   battleScene.add(battleBgGroup);
@@ -694,6 +763,8 @@ function updateBattleBackground(): void {
 
     battleSkySphere = buildBattleSkySphere(currentStage);
     battleBgGroup.add(battleSkySphere);
+    battleBgGroup.add(buildBattleSkyLandmark(currentStage));
+    if (currentStage === 10) battleBgGroup.add(buildBattleAltarBackdrop());
 
     battleHorizonLine = buildBattleHorizonLine(currentStage);
     if (battleHorizonLine) battleBgGroup.add(battleHorizonLine);

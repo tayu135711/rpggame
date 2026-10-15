@@ -150,6 +150,11 @@
   <!-- バトル3Dビュー (フルスクリーン背景) -->
   <div id="battle-stage-wrap">
     <canvas id="battle-canvas"></canvas>
+    <div id="boss-entrance-cinematic" aria-hidden="true">
+      <div class="boss-entrance-letterbox top"></div>
+      <div class="boss-entrance-letterbox bottom"></div>
+      <div id="boss-entrance-caption"></div>
+    </div>
     <div id="battle-flash"></div>
     <div id="battle-shockwave"></div>
     <div id="damage-popup-container"></div>
@@ -641,9 +646,7 @@
 <div id="chest-loot-modal" style="display:none;" role="dialog" aria-label="たからばこ">
   <div id="chest-loot-box" class="tag-panel">
     <div class="chest-loot-header">
-      <div class="chest-loot-sparkle">✨</div>
-      <div class="modal-title display chest-loot-title" id="chest-loot-title">宝箱をあけた！</div>
-      <div class="chest-loot-sparkle">✨</div>
+      <div class="modal-title display chest-loot-title" id="chest-loot-title">宝箱をあけた</div>
     </div>
     <div id="chest-loot-items-container"></div>
     <button class="btn btn-chest-ok" id="btn-chest-loot-close">とじる</button>

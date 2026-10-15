@@ -53,14 +53,14 @@ function buildLeafyTreeProp(leafHex = 0x4a8a3a, trunkHex = 0x5a4028) {
 }
 
 /** ごろっとした岩のかたまり。港・洞窟・グリル台っぽい無機質な雰囲気向け */
-function buildRockClusterProp(colorHex = 0x8a8a86) {
+function buildRockClusterProp(colorHex = 0x8a8a86, random: () => number = Math.random) {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: colorHex, flatShading: true, roughness: 1 });
   const sizes = [[0.5, 0, 0, 0], [0.32, 0.35, 0.1, 0.5], [0.26, -0.3, 0.08, -0.4]];
   sizes.forEach(([r, dx, dy, dz]) => {
     const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(r!, 0), mat);
     rock.position.set(dx!, r! * 0.6 + dy!, dz!);
-    rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+    rock.rotation.set(random() * Math.PI, random() * Math.PI, 0);
     rock.castShadow = true;
     g.add(rock);
   });

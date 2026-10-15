@@ -1345,10 +1345,11 @@ function runBossVictorySequence(captured: boolean): void {
   };
 
   if (lines && typeof window.showDialogueOnce === 'function') {
+    const victoryDialogueDelay = currentStageNo === 4 ? 1200 : 500;
     setTimeout(() => {
       if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene(currentStageNo ?? 1, 'victory');
       window.showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, proceed);
-    }, 500);
+    }, victoryDialogueDelay);
   } else {
     proceed();
   }

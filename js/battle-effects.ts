@@ -325,6 +325,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   if (!mesh) return;
   const start = battleNow();
   const baseY = mesh.position.y;
+  const baseRotY = mesh.rotation.y;
   const baseRot = mesh.rotation.z;
   const duration = role === 'revive' ? 1150 : 900;
   (function animateSupport() {
@@ -345,6 +346,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     }
     if (t >= 1) {
       mesh.position.y = baseY;
+      mesh.rotation.y = baseRotY;
       mesh.rotation.z = baseRot;
       return;
     }
@@ -426,6 +428,72 @@ function triggerEnemyEnterAnimation(): void {
       from: startScale * 3.5, to: startScale,
     };
   });
+}
+
+/** ステージ4以降のボス登場カット。ステージ9は深海からせり上がる専用演出にする。 */
+function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: number, onDone: () => void): void {
+  const overlay = document.getElementById('boss-entrance-cinematic');
+  const caption = document.getElementById('boss-entrance-caption');
+  const allies: BattleObject3DLike[] = window.allyModels || [];
+  const allyVisibility = allies.map(ally => ally.visible);
+  const complete = () => {
+    if (overlay) overlay.classList.remove('active');
+    allies.forEach((ally, i) => { ally.visible = allyVisibility[i] ?? true; });
+    if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
+    onDone();
+  };
+  if (!mesh) { complete(); return; }
+
+  const captions: Record<number, string> = {
+    4: '荒波を割り、ケガニマンが現れる',
+    5: '幻の水面から、海の精霊が姿を現す',
+    6: '深い潮の底から、うに大王が迫る',
+    7: '灼熱の海に、溶岩ステーキ王が現れる',
+    8: '静寂を破り、フランスパン将軍が目覚める',
+    9: '深海の玉座から、カニロードが立ち上がる',
+    11: '闇の奥で、おにぎりロードが目を覚ます',
+    12: '森の奥から、マロンライダーが現れる',
+    13: '記憶の夕焼けに、スイートポテトが立つ',
+  };
+  const isCrabLord = stageNo === 9;
+  const duration = isCrabLord ? 2600 : 1650;
+  const baseScale = mesh.userData.baseScale || 1;
+  const baseX = mesh.userData.baseX ?? mesh.position.x;
+  const baseY = mesh.position.y;
+  const baseZ = mesh.userData.baseZ ?? mesh.position.z;
+  const baseRotY = mesh.rotation.y;
+  if (caption) caption.textContent = captions[stageNo] || `${mesh.userData.fighter?.name || 'ボス'}が現れる`;
+  if (overlay) overlay.classList.add('active');
+  allies.forEach(ally => { ally.visible = false; });
+  mesh.visible = true;
+  mesh.scale.setScalar(baseScale * (isCrabLord ? 0.035 : 0.18));
+  mesh.position.set(baseX, baseY + (isCrabLord ? -1.7 : -0.45), baseZ + (isCrabLord ? 1.25 : 0.65));
+  if (typeof window.beginBattleCameraCinematic === 'function') {
+    window.beginBattleCameraCinematic(mesh, isCrabLord ? 6.8 : 4.8, isCrabLord ? 1.5 : 1.1);
+  }
+
+  const start = performance.now();
+  let impactTriggered = false;
+  (function animateEntrance() {
+    const t = Math.min(1, (performance.now() - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    mesh.scale.setScalar(baseScale * (isCrabLord ? 0.035 + eased * 0.965 : 0.18 + eased * 0.82));
+    mesh.position.set(baseX, baseY + (isCrabLord ? -1.7 : -0.45) * (1 - eased) + Math.sin(t * Math.PI) * 0.12, baseZ + (isCrabLord ? 1.25 : 0.65) * (1 - eased));
+    mesh.rotation.y = baseRotY + (1 - eased) * (isCrabLord ? 0.42 : 0.18);
+    if (!impactTriggered && t >= 0.68) {
+      impactTriggered = true;
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(isCrabLord ? '#153e59' : '#24485a', isCrabLord ? 0.32 : 0.2);
+      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(isCrabLord ? 0.12 : 0.06);
+    }
+    if (t < 1) {
+      requestAnimationFrame(animateEntrance);
+      return;
+    }
+    mesh.position.set(baseX, baseY, baseZ);
+    mesh.scale.setScalar(baseScale);
+    mesh.rotation.y = baseRotY;
+    complete();
+  })();
 }
 
 /* ---------------------------------------------------------
@@ -1697,6 +1765,7 @@ window.triggerSupportSkillMotion = triggerSupportSkillMotion;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
+window.playBossEntranceCinematic = playBossEntranceCinematic;
 window.WEAPON_MOTION_DURATIONS = WEAPON_MOTION_DURATIONS;
 window.ENEMY_NORMAL_MOTION_DURATION = ENEMY_NORMAL_MOTION_DURATION;
 window.ATTACK_MOTION_STRIKE_RATIOS = ATTACK_MOTION_STRIKE_RATIOS;

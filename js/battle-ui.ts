@@ -593,9 +593,27 @@ function startBattle(enemy: BattleEnemy): void {
   if (enemy.isBoss && typeof window.getBossIntroLines === 'function') {
     const lines = window.getBossIntroLines(currentStageNo ?? 1);
     if (lines && typeof window.showDialogueOnce === 'function') {
-      triggerStoryBattleCutscene(currentStageNo ?? 1, 'intro');
       pushPlayerAwayFromEnemy(enemy, 3.0); // 2026/07/30 追加: 会話中にモデルと重ならないよう距離を取る
-      window.showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => actuallyStartBattle(enemy));
+      const stageNo = currentStageNo ?? 1;
+      if (stageNo >= 4) {
+        actuallyStartBattle(enemy, true);
+        triggerStoryBattleCutscene(stageNo, 'intro');
+        const showIntroDialogue = () => {
+          window.showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
+            if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
+            startRound();
+          });
+        };
+        const bossMesh = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
+        if (typeof window.playBossEntranceCinematic === 'function') {
+          window.playBossEntranceCinematic(bossMesh, stageNo, showIntroDialogue);
+        } else {
+          showIntroDialogue();
+        }
+      } else {
+        triggerStoryBattleCutscene(stageNo, 'intro');
+        window.showDialogueOnce(`seenBossIntro_stage${stageNo}`, lines, () => actuallyStartBattle(enemy));
+      }
       return;
     }
   }
@@ -675,7 +693,7 @@ function pushPlayerAwayFromEnemy(enemy: BattleEnemy, distance: number): void {
   }
 }
 
-function actuallyStartBattle(enemy: BattleEnemy): void {
+function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
   // 戦闘ログはその戦闘の振り返り用。前の戦闘の履歴を次へ持ち越さない。
   if (battleLogHistory) battleLogHistory.innerHTML = '';
   if (battleLog) { battleLog.innerHTML = ''; battleLog.classList.remove('visible'); }
@@ -837,11 +855,12 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   battleJustStarted = true;
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   // 入場ズームイン演出
-  if (typeof window.triggerEnemyEnterAnimation === 'function') window.triggerEnemyEnterAnimation();
+  if (!deferRoundStart && typeof window.triggerEnemyEnterAnimation === 'function') window.triggerEnemyEnterAnimation();
   updateHpBar();
   updateAllyHpList();
   updateBattleHeader();
-  startRound();
+  if (deferRoundStart) setActionButtons(false);
+  else startRound();
 }
 
 /** このラウンドで全員が選んだ行動 (実行はまだ) — 2026/07/25 追加: 全員選択後に素早さ順で一斉実行するため */

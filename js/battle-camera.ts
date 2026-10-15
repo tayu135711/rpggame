@@ -115,6 +115,21 @@ function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number 
 let battleCameraMode: string = 'idle'; // 'idle' | 'action'
 const battleCameraCurrentPos  = BATTLE_CAM_IDLE_POS.clone();
 const battleCameraCurrentLook = BATTLE_CAM_IDLE_LOOK.clone();
+const battleCameraCinematicPos = new THREE.Vector3();
+const battleCameraCinematicLook = new THREE.Vector3();
+
+function beginBattleCameraCinematic(mesh: any, distance: number = 3.8, heightOffset: number = 1.1): void {
+  if (!mesh) return;
+  const bounds = new THREE.Box3().setFromObject(mesh);
+  const targetY = bounds.isEmpty() ? 1.1 : Math.min(3.2, Math.max(0.9, bounds.max.y * 0.58));
+  battleCameraCinematicPos.set(mesh.position.x, targetY + heightOffset, mesh.position.z + distance);
+  battleCameraCinematicLook.set(mesh.position.x, targetY, mesh.position.z);
+  battleCameraMode = 'cinematic';
+}
+
+function endBattleCameraCinematic(): void {
+  battleCameraMode = 'action';
+}
 
 function setBattleCameraMode(mode: string): void {
   battleCameraMode = mode;
@@ -182,7 +197,10 @@ function triggerCameraShake(mag: number = 0.10): void {
 
 function updateCameraShake(): void {
   let targetPos: any, targetLook: any;
-  if (battleCameraMode === 'action') {
+  if (battleCameraMode === 'cinematic') {
+    targetPos = battleCameraCinematicPos;
+    targetLook = battleCameraCinematicLook;
+  } else if (battleCameraMode === 'action') {
     if (battleActionVariant === 'skillFocus') {
       updateSkillFocusCameraTarget();
       targetPos = BATTLE_CAM_SKILLFOCUS_POS;
@@ -304,6 +322,8 @@ window.computeSizePullbackFromEnemyBounds = computeSizePullbackFromEnemyBounds;
 window.updateActionCameraForEnemyScale = updateActionCameraForEnemyScale;
 window.updateIdleCameraForEnemyCount = updateIdleCameraForEnemyCount;
 window.setBattleCameraMode = setBattleCameraMode;
+window.beginBattleCameraCinematic = beginBattleCameraCinematic;
+window.endBattleCameraCinematic = endBattleCameraCinematic;
 window.showAllyModel = showAllyModel;
 window.highlightAllyModelsForAllOut = highlightAllyModelsForAllOut;
 window.resetAllAllyPoses = resetAllAllyPoses;

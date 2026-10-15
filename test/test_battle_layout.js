@@ -238,17 +238,14 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('ゴールド/ドロップは(効果が無いので)出さない', !chips().join('').includes('ゴールド') && !chips().join('').includes('ドロップ'));
     ev('dexExpBonusMult = 1;');
 
-    console.log('\n--- 戦闘ログ ---');
-    ev('(function(){ const h = document.getElementById("battle-log-history"); if (h) h.innerHTML = ""; for (let i = 1; i <= 8; i++) log("ログ" + i); })();');
-    const hist = doc.getElementById('battle-log-history');
-    // 2026/10/08 更新: テキストログを復活させた(3Dの数値だけでは何が起きたか分からないため)。履歴は直近4行。
-    // 2026/10/13 更新: 総攻撃(最大4人+合計)を1人1行で出すため、保持は6行に増やした。表示はmax-height:112pxで切る。
-    check('履歴は直近6行だけ残る(8行流しても6行)', hist.children.length === 6, hist.children.length);
-    check('いちばん上(新しい順)は最後に流した行', hist.firstElementChild.textContent === 'ログ8', hist.firstElementChild.textContent);
-    check('履歴の高さ上限が4行ぶんに収まる(max-height 112px 以下)', Number((ruleOf('#battle-log-history').match(/max-height:\s*(\d+)px/) || [])[1]) <= 112, ruleOf('#battle-log-history'));
-    check('履歴パネルは表示される(display:none になっていない。2026/10/07の撤廃を戻した回帰防止)', !/display\s*:\s*none/.test(ruleOf('#battle-log-history')), ruleOf('#battle-log-history'));
-    check('履歴パネルはボタン操作をじゃましない(pointer-events:none)', /pointer-events\s*:\s*none/.test(ruleOf('#battle-log-history')));
-    check('画面中央の一行バナー(#battle-log)は出さない(履歴パネルに一本化)', /display\s*:\s*none/.test(ruleOf('#battle-log')), ruleOf('#battle-log'));
+    console.log('\n--- 行動ステータス ---');
+    const status = doc.getElementById('battle-action-status');
+    check('行動ステータスが下部バーにあり、スクロール履歴が残っていない', !!status && !doc.getElementById('battle-log-history'));
+    ev('setBattleActionStatus("あなた：こうげき中");');
+    check('通常行動は1つのステータス欄だけを更新する', status.textContent === 'あなた：こうげき中' && status.children.length === 0, status && status.textContent);
+    ev('setBattleActionStatus("なかまみんなで攻撃！：合計 123 ダメージ", "result");');
+    check('総攻撃後は合計ダメージの一行へ切り替わる', status.textContent.includes('合計 123 ダメージ') && status.dataset.tone === 'result', status && status.textContent);
+    check('戦闘ログ履歴の表示レイヤーは廃止されている', !doc.getElementById('battle-log-history'));
 
     console.log('\n--- 味方の立ち位置 ---');
     check('立ち位置の定数 ALLY_BATTLE_Z があり、手前すぎない(0.5以下)', ev('ALLY_BATTLE_Z') <= 0.5, ev('ALLY_BATTLE_Z'));

@@ -430,7 +430,37 @@ function triggerEnemyEnterAnimation(): void {
   });
 }
 
-/** ステージ4以降のボス登場カット。ステージ9は深海からせり上がる専用演出にする。 */
+interface BossEntranceProfile {
+  caption: string;
+  element: string;
+  duration: number;
+  cameraDistance: number;
+  cameraHeight: number;
+  startScale: number;
+  startX: number;
+  startY: number;
+  startZ: number;
+  turn: number;
+  motion: 'sweep' | 'surge' | 'float' | 'burst' | 'wake' | 'deep' | 'shadow' | 'forest' | 'memory';
+  flash: string;
+  flashPeak: number;
+  shake: number;
+}
+
+/** 舞台の空気に合わせ、登場方向・動き・衝撃色をボスごとに変える。 */
+const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
+  4:  { caption: '荒波を割り、ケガニマンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
+  5:  { caption: '幻の水面から、海の精霊が姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
+  6:  { caption: '深い潮の底から、うに大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
+  7:  { caption: '灼熱の海に、溶岩ステーキ王が現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
+  8:  { caption: '静寂を破り、フランスパン将軍が目覚める', element: 'fire', duration: 2000, cameraDistance: 4.9, cameraHeight: 1.15, startScale: 0.16, startX: 0, startY: -0.1, startZ: 0.3, turn: 1.1, motion: 'wake', flash: '#a2773d', flashPeak: 0.2, shake: 0.045 },
+  9:  { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25, turn: 0.42, motion: 'deep', flash: '#153e59', flashPeak: 0.32, shake: 0.12 },
+  11: { caption: '闇の奥で、おにぎりロードが目を覚ます', element: 'dark', duration: 2300, cameraDistance: 5.6, cameraHeight: 1.4, startScale: 0.015, startX: 0, startY: -0.35, startZ: 0.6, turn: -0.5, motion: 'shadow', flash: '#271943', flashPeak: 0.38, shake: 0.08 },
+  12: { caption: '森の奥から、マロンライダーが現れる', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: -1.1, startY: 0.2, startZ: 0.65, turn: -0.8, motion: 'forest', flash: '#203d25', flashPeak: 0.23, shake: 0.07 },
+  13: { caption: '記憶の夕焼けに、スイートポテトが立つ', element: 'light', duration: 2100, cameraDistance: 5.2, cameraHeight: 1.3, startScale: 0.025, startX: 0, startY: 0.55, startZ: 0.35, turn: 0.72, motion: 'memory', flash: '#70394e', flashPeak: 0.3, shake: 0.07 },
+};
+
+/** ステージ4以降のボス登場カット。登場方向・動き・着地エフェクトを舞台別にする。 */
 function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: number, onDone: () => void): void {
   const overlay = document.getElementById('boss-entrance-cinematic');
   const caption = document.getElementById('boss-entrance-caption');
@@ -444,46 +474,54 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   };
   if (!mesh) { complete(); return; }
 
-  const captions: Record<number, string> = {
-    4: '荒波を割り、ケガニマンが現れる',
-    5: '幻の水面から、海の精霊が姿を現す',
-    6: '深い潮の底から、うに大王が迫る',
-    7: '灼熱の海に、溶岩ステーキ王が現れる',
-    8: '静寂を破り、フランスパン将軍が目覚める',
-    9: '深海の玉座から、カニロードが立ち上がる',
-    11: '闇の奥で、おにぎりロードが目を覚ます',
-    12: '森の奥から、マロンライダーが現れる',
-    13: '記憶の夕焼けに、スイートポテトが立つ',
+  const profile = BOSS_ENTRANCE_PROFILES[stageNo] || {
+    caption: `${mesh.userData.fighter?.name || 'ボス'}が現れる`, element: 'light', duration: 1650,
+    cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.18, startX: 0, startY: -0.45, startZ: 0.65,
+    turn: 0.18, motion: 'surge' as const, flash: '#24485a', flashPeak: 0.2, shake: 0.06,
   };
-  const isCrabLord = stageNo === 9;
-  const duration = isCrabLord ? 2600 : 1650;
   const baseScale = mesh.userData.baseScale || 1;
   const baseX = mesh.userData.baseX ?? mesh.position.x;
   const baseY = mesh.position.y;
   const baseZ = mesh.userData.baseZ ?? mesh.position.z;
   const baseRotY = mesh.rotation.y;
-  if (caption) caption.textContent = captions[stageNo] || `${mesh.userData.fighter?.name || 'ボス'}が現れる`;
+  const baseRotZ = mesh.rotation.z;
+  const startX = baseX + profile.startX;
+  const startY = baseY + profile.startY;
+  const startZ = baseZ + profile.startZ;
+  if (caption) caption.textContent = profile.caption;
   if (overlay) overlay.classList.add('active');
   allies.forEach(ally => { ally.visible = false; });
   mesh.visible = true;
-  mesh.scale.setScalar(baseScale * (isCrabLord ? 0.035 : 0.18));
-  mesh.position.set(baseX, baseY + (isCrabLord ? -1.7 : -0.45), baseZ + (isCrabLord ? 1.25 : 0.65));
+  mesh.scale.setScalar(baseScale * profile.startScale);
+  mesh.position.set(startX, startY, startZ);
   if (typeof window.beginBattleCameraCinematic === 'function') {
-    window.beginBattleCameraCinematic(mesh, isCrabLord ? 6.8 : 4.8, isCrabLord ? 1.5 : 1.1);
+    window.beginBattleCameraCinematic(mesh, profile.cameraDistance, profile.cameraHeight);
   }
 
   const start = performance.now();
   let impactTriggered = false;
   (function animateEntrance() {
-    const t = Math.min(1, (performance.now() - start) / duration);
-    const eased = 1 - Math.pow(1 - t, 3);
-    mesh.scale.setScalar(baseScale * (isCrabLord ? 0.035 + eased * 0.965 : 0.18 + eased * 0.82));
-    mesh.position.set(baseX, baseY + (isCrabLord ? -1.7 : -0.45) * (1 - eased) + Math.sin(t * Math.PI) * 0.12, baseZ + (isCrabLord ? 1.25 : 0.65) * (1 - eased));
-    mesh.rotation.y = baseRotY + (1 - eased) * (isCrabLord ? 0.42 : 0.18);
+    const t = Math.min(1, (performance.now() - start) / profile.duration);
+    const eased = profile.motion === 'float' ? 1 - Math.pow(1 - t, 2) : 1 - Math.pow(1 - t, 3);
+    const hover = profile.motion === 'float' || profile.motion === 'memory' ? Math.sin(t * Math.PI * 1.5) * (1 - t) * 0.28 : 0;
+    const rebound = profile.motion === 'burst' ? Math.sin(t * Math.PI) * 0.14 : 0;
+    mesh.scale.setScalar(baseScale * (profile.startScale + (1 - profile.startScale) * eased + rebound));
+    const lateralMotion = profile.motion === 'sweep'
+      ? Math.sin(t * Math.PI) * 0.38
+      : profile.motion === 'forest' ? Math.sin(t * Math.PI * 2) * 0.16 : 0;
+    mesh.position.set(
+      baseX + profile.startX * (1 - eased) + lateralMotion,
+      baseY + profile.startY * (1 - eased) + hover + Math.sin(t * Math.PI) * (profile.motion === 'deep' ? 0.12 : 0.05),
+      baseZ + profile.startZ * (1 - eased)
+    );
+    const turnWobble = profile.motion === 'wake' || profile.motion === 'forest' ? Math.sin(t * Math.PI) * 0.12 : 0;
+    mesh.rotation.y = baseRotY + profile.turn * (1 - eased) + turnWobble;
+    mesh.rotation.z = baseRotZ + (profile.motion === 'sweep' ? Math.sin(t * Math.PI) * 0.16 : 0);
     if (!impactTriggered && t >= 0.68) {
       impactTriggered = true;
-      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(isCrabLord ? '#153e59' : '#24485a', isCrabLord ? 0.32 : 0.2);
-      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(isCrabLord ? 0.12 : 0.06);
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(profile.flash, profile.flashPeak);
+      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(profile.shake);
+      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, profile.element, { skill: true, offsetY: 0.45 });
     }
     if (t < 1) {
       requestAnimationFrame(animateEntrance);
@@ -492,6 +530,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
     mesh.position.set(baseX, baseY, baseZ);
     mesh.scale.setScalar(baseScale);
     mesh.rotation.y = baseRotY;
+    mesh.rotation.z = baseRotZ;
     complete();
   })();
 }
@@ -936,6 +975,89 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     }
     requestAnimationFrame(animate);
   })();
+}
+
+/** 魔法のフォーク専用攻撃: 味方の手元から敵へ飛び、舞台の属性で着弾する。 */
+function playMagicForkAttackEffect(
+  attacker: BattleObject3DLike | null,
+  target: BattleObject3DLike | null,
+  stageNo: number,
+  quality: number
+): Promise<void> {
+  return new Promise(resolve => {
+    const scene = window.battleScene;
+    if (!attacker || !target || !scene) { resolve(); return; }
+
+    const profile = BOSS_ENTRANCE_PROFILES[stageNo] || {
+      element: 'light', motion: 'surge' as const, flash: '#fff0a8', flashPeak: 0.36, shake: 0.14,
+    };
+    const elementColor = ELEMENT_EFFECT_COLORS[profile.element] || 0xffe066;
+    const shaftMaterial = new THREE.MeshStandardMaterial({ color: 0x98661f, metalness: 0.55, roughness: 0.35 });
+    const tineMaterial = new THREE.MeshStandardMaterial({
+      color: elementColor,
+      metalness: 0.58,
+      roughness: 0.28,
+      emissive: elementColor,
+      emissiveIntensity: quality >= 1.4 ? 0.28 : 0.12,
+    });
+    const fork = new THREE.Group();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.62, 8), shaftMaterial);
+    handle.position.y = -0.16;
+    fork.add(handle);
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.055, 0.065), tineMaterial);
+    crossbar.position.y = 0.22;
+    fork.add(crossbar);
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 0.065;
+      const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.021, 0.24, 6), tineMaterial);
+      tine.position.set(x, 0.36, 0);
+      fork.add(tine);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.021, 0.1, 6), tineMaterial);
+      tip.position.set(x, 0.52, 0);
+      fork.add(tip);
+    }
+    fork.traverse((obj: any) => { if (obj.isMesh) { obj.castShadow = false; obj.receiveShadow = false; } });
+
+    const from = {
+      x: attacker.position.x,
+      y: Math.max(0.85, attacker.position.y + 1.05),
+      z: attacker.position.z + 0.24,
+    };
+    const to = { x: target.position.x, y: 0.95, z: target.position.z };
+    const heading = Math.atan2(-(to.x - from.x), -(to.z - from.z));
+    fork.rotation.set(-Math.PI / 2, heading, 0);
+    fork.position.set(from.x, from.y, from.z);
+    scene.add(fork);
+
+    const duration = quality >= 1.4 ? 880 : 720;
+    const start = performance.now();
+    let impactTriggered = false;
+    (function animateFork() {
+      const t = Math.min(1, (performance.now() - start) / duration);
+      const eased = easeInCubic(t);
+      const arc = Math.sin(t * Math.PI) * (profile.motion === 'float' || profile.motion === 'deep' ? 1.0 : 0.48);
+      const side = profile.motion === 'sweep'
+        ? Math.sin(t * Math.PI) * 0.42
+        : profile.motion === 'forest' ? Math.sin(t * Math.PI * 2) * 0.24 : 0;
+      fork.position.set(from.x + (to.x - from.x) * eased + side, from.y + (to.y - from.y) * eased + arc, from.z + (to.z - from.z) * eased);
+      fork.rotation.y = heading + Math.sin(t * Math.PI) * (profile.motion === 'wake' || profile.motion === 'forest' ? 1.8 : 0.45);
+      fork.rotation.z = profile.motion === 'burst' ? t * 1.4 : Math.sin(t * Math.PI) * 0.25;
+      fork.scale.setScalar(0.72 + (quality >= 1.4 ? 0.22 : 0.08) * Math.sin(t * Math.PI));
+
+      if (!impactTriggered && t >= 0.94) {
+        impactTriggered = true;
+        if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.35 });
+        if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(profile.flash, quality >= 1.4 ? Math.min(0.58, profile.flashPeak + 0.12) : profile.flashPeak);
+        if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(quality >= 1.4 ? profile.shake + 0.08 : profile.shake * 0.65);
+      }
+      if (t < 1) { requestAnimationFrame(animateFork); return; }
+      try {
+        scene.remove(fork);
+        if (typeof window.disposeModel === 'function') window.disposeModel(fork);
+      } catch (e) { /* noop */ }
+      resolve();
+    })();
+  });
 }
 
 /**
@@ -1766,6 +1888,8 @@ window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
 window.playBossEntranceCinematic = playBossEntranceCinematic;
+window.BOSS_ENTRANCE_PROFILES = BOSS_ENTRANCE_PROFILES;
+window.playMagicForkAttackEffect = playMagicForkAttackEffect;
 window.WEAPON_MOTION_DURATIONS = WEAPON_MOTION_DURATIONS;
 window.ENEMY_NORMAL_MOTION_DURATION = ENEMY_NORMAL_MOTION_DURATION;
 window.ATTACK_MOTION_STRIKE_RATIOS = ATTACK_MOTION_STRIKE_RATIOS;
@@ -1777,6 +1901,8 @@ window.triggerFaintEffect = triggerFaintEffect;
 window.triggerReviveVisual = triggerReviveVisual;
 window.updateAttackMotions = updateAttackMotions;
 window.spawnOnigiriRainFX = spawnOnigiriRainFX;
+window.spawnUltimateWeaponFX = spawnUltimateWeaponFX;
+window.spawnBreathBeamFX = spawnBreathBeamFX;
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.ULTIMATE_WEAPON_CONFIGS = ULTIMATE_WEAPON_CONFIGS;

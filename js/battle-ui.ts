@@ -12,7 +12,7 @@
 --------------------------------------------------------- */
 const overlay        = document.getElementById('battle-overlay') as HTMLElement | null;
 const battleLog       = document.getElementById('battle-log') as HTMLElement | null;
-const battleLogHistory = document.getElementById('battle-log-history') as HTMLElement | null;
+const battleActionStatus = document.getElementById('battle-action-status') as HTMLElement | null;
 const btnNormalAtk    = document.getElementById('btn-normal-atk') as HTMLButtonElement | null;
 const btnAllOut       = document.getElementById('btn-all-out') as HTMLButtonElement | null;
 // 2026/08/14 削除: 「おまかせ」コマンドをUIごと廃止したため btnAuto も撤去
@@ -45,30 +45,17 @@ let turnQueue: Fighter[] = [];
 let activeFighter: Fighter | null = null;
 let bossReturnScheduled: boolean = false;
 
-let battleLogHideTimer: ReturnType<typeof setTimeout> | null = null;
+let battleCurrentActionActor = '';
+function setBattleActionStatus(message: string, tone: 'action' | 'result' | 'support' = 'action'): void {
+  if (!battleActionStatus) return;
+  battleActionStatus.innerHTML = message;
+  battleActionStatus.dataset.tone = tone;
+  if (tone === 'result') battleCurrentActionActor = '';
+}
+window.setBattleActionStatus = setBattleActionStatus;
+
 function log(msg: string): void {
-  if (battleLogHistory) {
-    const entry = document.createElement('div');
-    const tone = /連携攻撃|そうこうげき|フィニッシュ/.test(msg) ? 'coop'
-      : /会心/.test(msg) ? 'crit'
-      : /回復|かいふく|復活/.test(msg) ? 'support'
-      : /状態|上がった|下がった|どく|やけど|足止め/.test(msg) ? 'status' : 'normal';
-    entry.className = `battle-log-history-entry battle-log-${tone}`;
-    entry.innerHTML = msg;
-    battleLogHistory.prepend(entry);
-    // 2026/10/07: 6→3行(ごちゃつき対策) → 2026/10/08: テキストログ復活に伴い、1ターンぶん(行動+ダメージ+効果)が
-    // 読める4行にした(新しい順に上から並べ、古いものから消える)
-    // 2026/10/13: 総攻撃(最大4人+合計)を1人1行で出すため、保持は6行に増やす。表示は札の高さぶんだけで、古い行は下で切れる
-    while (battleLogHistory.children.length > 6) battleLogHistory.lastElementChild?.remove();
-  }
-  if (battleLog) {
-    battleLog.innerHTML = msg;
-    battleLog.classList.add('visible');
-  }
-  if (battleLogHideTimer) clearTimeout(battleLogHideTimer);
-  battleLogHideTimer = setTimeout(() => {
-    if (battleLog) battleLog.classList.remove('visible');
-  }, 2200);
+  setBattleActionStatus(msg, /ダメージ|回復|ふっかつ|ごうけい/.test(msg) ? 'result' : 'action');
 }
 
 /**
@@ -77,13 +64,16 @@ function log(msg: string): void {
  * 文言をここに集めておくことで、味方・敵・とくぎで書式がバラバラにならないようにする。
  */
 function logAction(actor: string, move: string): void {
-  log(`<span class="battle-log-actor">${actor}</span><span class="battle-log-arrow">▶</span><b> ${move}</b>`);
+  battleCurrentActionActor = actor;
+  setBattleActionStatus(`<span class="battle-log-actor">${actor}</span>：<b>${move}中</b>`);
 }
 function logDamage(target: string, dmg: number, crit: boolean = false): void {
-  log(`<b>${target}</b> に <b class="battle-log-damage">${dmg}</b> ダメージ！${crit ? ' <span class="battle-log-crit">✦ 会心！</span>' : ''}`);
+  const actor = battleCurrentActionActor ? `<span class="battle-log-actor">${battleCurrentActionActor}</span>の行動：` : '';
+  setBattleActionStatus(`${actor}<b>${target}</b>に <b class="battle-log-damage">${dmg}</b>ダメージ${crit ? ' <span class="battle-log-crit">✦ 会心！</span>' : ''}`, 'result');
 }
 function logHeal(target: string, amount: number): void {
-  log(`<b>${target}</b> の HPが <b class="battle-log-heal">${amount}</b> かいふくした！`);
+  const actor = battleCurrentActionActor ? `<span class="battle-log-actor">${battleCurrentActionActor}</span>：` : '';
+  setBattleActionStatus(`${actor}<b>${target}</b>の HPを <b class="battle-log-heal">${amount}</b>回復`, 'support');
 }
 
 /** 敵の行動候補表示 (ユーザー要望により完全撤去) */
@@ -695,8 +685,9 @@ function pushPlayerAwayFromEnemy(enemy: BattleEnemy, distance: number): void {
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
   // 戦闘ログはその戦闘の振り返り用。前の戦闘の履歴を次へ持ち越さない。
-  if (battleLogHistory) battleLogHistory.innerHTML = '';
   if (battleLog) { battleLog.innerHTML = ''; battleLog.classList.remove('visible'); }
+  battleCurrentActionActor = '';
+  setBattleActionStatus('');
   // 2026/07/31 修正(バグ): 技を発動中に戦闘が終了すると、まれに演出のカメラロックや
   // バナー表示がリセットされないまま残ってしまい、次の戦闘に入った瞬間に
   // 前の技の演出(カメラの寄り・バナー・光条バースト)が一瞬映ってしまうことがあった。
@@ -956,6 +947,8 @@ function nextActor(): void {
     return;
   }
   activeFighter = f;
+  battleCurrentActionActor = f.name;
+  setBattleActionStatus(`${f.name}の番です`);
   if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
 
   // タケオ(ゲストNPC)は操作させず、自動で通常こうげきを行う (2026/07/28 追加)
@@ -1752,7 +1745,7 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
     }
   }
 
-  log(`<span style="color:var(--red);">${e.type.name}の 「${moveName}」！</span>`);
+  logAction(e.type.name, moveName);
   // 2026/09/11 追加: 仲間になった後のボス必殺技(executeBossUltimateSkill)は顔アイコン付きの
   // カットインまで出るのに、戦闘中の敵ボス本体の必殺技には無く格差があったため揃えた。
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(e, moveName, bossElement2, true);

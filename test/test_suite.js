@@ -1700,7 +1700,15 @@ test('ステージ4以降のボスは戦闘画面上の登場カット後に会�
   const start = ui.slice(ui.indexOf('function startBattle('), ui.indexOf('function triggerStoryBattleCutscene'));
   assert.match(start, /if \(stageNo >= 4\) \{\s*actuallyStartBattle\(enemy, true\);[\s\S]*?playBossEntranceCinematic\(bossMesh, stageNo, showIntroDialogue\)/);
   assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
-  assert.match(readSrc('js/battle-effects.ts'), /9: '深海の玉座から、カニロードが立ち上がる'/);
+  const effects = readSrc('js/battle-effects.ts');
+  assert.match(effects, /9:\s*\{ caption: '深海の玉座から、カニロードが立ち上がる',[^\n]*motion: 'deep'/);
+  assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガニマンが現れる',[^\n]*motion: 'sweep'/);
+  assert.match(effects, /7:\s*\{ caption: '灼熱の海に、溶岩ステーキ王が現れる',[^\n]*motion: 'burst'/);
+  assert.match(effects, /12:\s*\{ caption: '森の奥から、マロンライダーが現れる',[^\n]*motion: 'forest'/);
+  [[4, 'sweep'], [5, 'float'], [6, 'surge'], [7, 'burst'], [8, 'wake'], [9, 'deep'], [11, 'shadow'], [12, 'forest'], [13, 'memory']].forEach(([stageNo, motion]) => {
+    assert.match(effects, new RegExp(`${stageNo}:\\s*\\{[^\\n]*motion: '${motion}'`), `ステージ${stageNo}に専用の登場モーションがある`);
+  });
+  assert.match(effects, /window\.spawnElementEffect\(mesh, profile\.element, \{ skill: true, offsetY: 0\.45 \}\)/);
   assert.match(readSrc('index.html'), /id="boss-entrance-cinematic"/);
 });
 
@@ -1714,6 +1722,11 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   const overlay = { classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) } };
   const caption = { textContent: '' };
   const runtime = loadActualFunction('js/battle-effects.ts', 'playBossEntranceCinematic', {
+    BOSS_ENTRANCE_PROFILES: {
+      9: { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600,
+        cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25,
+        turn: 0.42, motion: 'deep', flash: '#153e59', flashPeak: 0.32, shake: 0.12 },
+    },
     performance: { now: () => now },
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
     document: { getElementById: (id) => id === 'boss-entrance-cinematic' ? overlay : caption },
@@ -1746,6 +1759,35 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   assert.deepStrictEqual(allies.map(ally => ally.visible), [true, false], '登場後に味方の元の表示状態へ戻す');
   assert.deepStrictEqual([mesh.position.x, mesh.position.y, mesh.position.z, mesh.scale.x, mesh.rotation.y], [1, 0, -2, 2, 0.25]);
   assert.strictEqual(classes.has('active'), false);
+});
+
+test('島チュートリアルは釣り場・船の到着会話が終わるまで出発を許可しない', () => {
+  const runtime = loadActualFunction('js/island-scene.ts', 'isIslandTutorialReadyToDepart', {
+    islandTutorialWaypoints: [{ id: 'fishing' }, { id: 'port' }],
+    islandTutorialAwaitingDialogue: false,
+  });
+  const ready = runtime.invoke;
+  assert.strictEqual(ready(), false, '釣り場到着前は出発不可');
+  runtime.context.islandTutorialWaypoints = [{ id: 'port' }];
+  assert.strictEqual(ready(), false, '釣り場を終えて船へ向かう間も出発不可');
+  runtime.context.islandTutorialAwaitingDialogue = true;
+  runtime.context.islandTutorialWaypoints = null;
+  assert.strictEqual(ready(), false, '船到着の会話中も出発不可');
+  runtime.context.islandTutorialAwaitingDialogue = false;
+  assert.strictEqual(ready(), true, '船到着の会話後に出発できる');
+  const stage = readSrc('js/island-stage.ts');
+  assert.match(stage, /btnDepart\.addEventListener\('click', \(\) => \{\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
+  assert.match(stage, /function openStageSelectScreen\(\) \{\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
+});
+
+test('魔法のフォークはとどめ判定後に専用3D武器を飛ばし、命中演出後にダメージ処理へ進む', () => {
+  const commands = readSrc('js/battle-commands.ts');
+  const forkAttack = commands.slice(commands.indexOf('async function executeMagicForkAttack'), commands.indexOf('window.executeMagicForkAttack'));
+  assert.match(forkAttack, /await window\.playMagicForkAttackEffect\(model, targetMesh, currentStageNo \?\? 1, tierMult\);/);
+  assert.ok(forkAttack.indexOf('await window.playMagicForkAttackEffect') < forkAttack.indexOf('e.hp -= dmg'), 'フォークの命中演出がHP減算より先');
+  const effects = readSrc('js/battle-effects.ts');
+  assert.match(effects, /function playMagicForkAttackEffect\([\s\S]*?CylinderGeometry\(0\.025, 0\.04, 0\.62/);
+  assert.match(effects, /spawnElementEffect\(target, profile\.element, \{ skill: true, offsetY: 0\.35 \}\)/);
 });
 
 test('とくぎ固有の会心率(critChance)が、会心バフに上乗せされ、上限は90%', () => {
@@ -1851,12 +1893,14 @@ test('頭に装備を付けて標準の帽子を省く時は、頭頂部を髪�
   assert.match(src, /headGroup\.add\(hairTop\);/);
 });
 
-test('戦闘ログは右上に置き、横向きのスマホでは敵HPカードを避けて3行に収める', () => {
+test('行動ステータスは下部に一行で表示し、コマンドドック用の幅を残す', () => {
   const css = readSrc('css/style.css');
-  assert.match(css, /#battle-log-history \{[^}]*right: 10px;[^}]*left: auto;[^}]*top: 58px;/, '通常画面では右上の操作ボタンの下に配置');
-  assert.match(css, /@media \(max-height: 480px\) \{[^}]*?body #battle-log-history \{ right: 6px; left: auto; top: 54px; width: min\(180px, 20vw\); max-height: 80px;/, '低い画面では右上のまま細く3行ぶんに抑える');
+  const html = readSrc('index.html');
+  assert.ok(html.includes('id="battle-action-status"') && !html.includes('id="battle-log-history"'));
+  assert.match(css, /#battle-action-status\s*\{[^}]*height: 30px;[^}]*white-space: nowrap;/, 'ステータスは一行に固定');
+  assert.match(css, /#battle-action-status\s*\{[^}]*width: min\(720px, calc\(100% - 280px\)\)/, '通常画面で右下コマンドを避ける');
+  assert.match(css, /#battle-action-status\s*\{ width:calc\(100% - 206px\); height:25px;/, 'スマホでコマンド用の幅を残す');
   assert.match(css, /@media \(max-height: 480px\) \{\s+body #party-roster \{ max-height: calc\(100vh - 118px\); \}\s+\.box-view-note \{ display: none; \}/, '低い画面でボックスの説明を隠し一覧を広げている');
-  assert.match(css, /#battle-log-history \{[^}]*width: min\(300px, 30vw\);/, '通常時のログ幅は30vw(敵の札にかぶらない)');
 });
 
 // ---- 港を島の左奥(北西)へ移した(2026/10/08)ことの回帰防止 ----
@@ -2003,16 +2047,20 @@ console.log('\n--- 15. 2026/10/13 Battle Log / Result Regression Tests ---');
 
 const readSrc1013 = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
 
-test('総攻撃のログは、味方全員を1行につなげず1人1行で出し、合計は別の行にする', () => {
+test('総攻撃は個別ログを積まず、下部ステータスへ合計ダメージを表示する', () => {
   const cmd = readSrc1013('js/battle-commands.ts');
-  assert.ok(!cmd.includes("perFighterLines.join('　/　')"), '全員ぶんを1行につなげている');
-  assert.ok(/for \(let i = perFighterLines\.length - 1; i >= 0; i--\) log\(perFighterLines\[i\]!\);/.test(cmd));
-  assert.ok(!cmd.includes('体が だるそうで、いつもより') || !/perFighterLines\.push\([^)]*flavorText\}/.test(cmd), '長い鮮度の注記がログに入っている');
+  assert.ok(!cmd.includes('perFighterLines'), '総攻撃の個別履歴が残っている');
+  assert.match(cmd, /setBattleActionStatus\(`<b>なかまみんなで攻撃！：合計 \$\{totalDmg\} ダメージ<\/b>`, 'result'\)/);
+  assert.match(readSrc1013('js/battle-coop.ts'), /setBattleActionStatus\(`<b>なかまみんなで攻撃！：合計 \$\{total\} ダメージ<\/b>/);
 });
 
-test('ログの札: 1行に収めて(nowrap+ellipsis)、保持は総攻撃(4人+合計)が入る6行', () => {
-  assert.ok(/\.battle-log-history-entry \{[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/.test(readSrc1013('css/style.css')));
-  assert.ok(readSrc1013('js/battle-ui.ts').includes('battleLogHistory.children.length > 6'));
+test('戦闘状況はスクロール履歴を作らず、単一の行動ステータスに集約する', () => {
+  const ui = readSrc1013('js/battle-ui.ts');
+  assert.ok(!ui.includes('battleLogHistory'));
+  assert.ok(ui.includes('function setBattleActionStatus'));
+  const effects = readSrc1013('js/battle-effects.ts');
+  assert.ok(effects.includes('window.spawnUltimateWeaponFX = spawnUltimateWeaponFX;'), '敵ボスから武器演出を呼べる');
+  assert.ok(effects.includes('window.spawnBreathBeamFX = spawnBreathBeamFX;'), '敵ボスからブレス演出を呼べる');
 });
 
 test('リザルトの経験値/コインは、複数の敵を倒した戦闘では足し合わせ、戦闘開始で0に戻す', () => {

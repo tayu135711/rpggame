@@ -1110,6 +1110,7 @@ stageDetailBarEl.addEventListener('click', (e) => {
 });
 
 btnDepart.addEventListener('click', () => {
+  if (!guardTutorialPortDeparture()) return;
   if (!selectedStage || !selectedStage.unlocked) return;
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
@@ -1151,6 +1152,7 @@ btnDepart.addEventListener('click', () => {
 });
 
 function openStageSelectScreen() {
+  if (!guardTutorialPortDeparture()) return;
   selectedStage = null;
   stageDetailBarEl.classList.remove('show');
   renderStageSelectGrid();
@@ -1359,6 +1361,13 @@ function isAnyIslandConfirmOpen() {
 
 let portPromptAnswered  = false;
 let portCooldownUntil   = 0;
+
+function guardTutorialPortDeparture(): boolean {
+  if (typeof window.isIslandTutorialReadyToDepart !== 'function' || window.isIslandTutorialReadyToDepart()) return true;
+  portPromptAnswered = true;
+  if (typeof window.showToast === 'function') window.showToast('まずは 道しるべをたどって つり場へ行こう！');
+  return false;
+}
 
 function showPortConfirm() {
   openConfirmDialog({

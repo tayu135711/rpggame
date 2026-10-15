@@ -636,14 +636,9 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
 
   // --- 後片付けと結果 ---
   const total = plan.sum + plan.finisher;
-  if (plan.affinity > 1.0) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
-  else if (plan.affinity < 1.0) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
-  // ログは新しい順に上から並ぶので、「合計」を先に出し、内訳を逆順で出す(画面では 内訳→合計 の順に読める)
-  log(`<b>連携攻撃 ごうけい ${total}ダメージ</b>`);
-  if (plan.finisher > 0) log(`フィニッシュ ${plan.finisher}ダメージ`);
-  for (let i = plan.rows.length - 1; i >= 0; i--) {
-    const r = plan.rows[i]!;
-    if (!r.blocked) log(`${r.fighter.name} ${r.dmg}ダメージ`);
+  const affinityText = plan.affinity > 1.0 ? '（こうかばつぐん）' : plan.affinity < 1.0 ? '（いまひとつ）' : '';
+  if (typeof window.setBattleActionStatus === 'function') {
+    window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${total} ダメージ</b>${affinityText}`, 'result');
   }
 
   if (!battleState) return;

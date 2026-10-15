@@ -99,12 +99,12 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleActionVariant = 'wide';
   battleCameraActionLocked = true; // ワイド画面に固定する演出中は自動リセットを止める
-  log('パーティ ぜんいんの こうげき！');
+  if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus('なかまみんなで攻撃中！');
+  else log('パーティ ぜんいんの こうげき！');
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   let totalDmg = 0;
-  const perFighterLines: string[] = [];
 
   // 2026/09/10 修正: ロックオン中に総攻撃を行い、その途中で(先に行動した仲間の一撃で)
   // ロック対象の敵が倒れると、removeEnemyFromBattle()側が「ロック中の敵が消えた」と
@@ -158,7 +158,6 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     // 2026/08/16修正(仕様会議⑪続き): 食あたり判定はモーションを見せる前に行う
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
     if (impairment && (impairment.failed || impairment.missed)) {
-      perFighterLines.push(`${f.name}: ${impairment.reasonText}`);
       await wait(120);
       continue;
     }
@@ -182,10 +181,6 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
 
     target.hp -= dmg;
     totalDmg += dmg;
-    // 2026/10/13 修正: 鮮度の注記(長文)を味方ぶん全部つないで1行にしていたため、ログの札からはみ出して読めなかった。
-    // 注記は短い一言にして、1人1行で出す(下の log 参照)
-    perFighterLines.push(impairment && impairment.flavorText ? `${f.name} ${dmg}ダメージ(だるそう)` : `${f.name} ${dmg}ダメージ`);
-
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
@@ -197,9 +192,9 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     }
   }
 
-  // 2026/10/13 修正: ログは新しい順に上から並ぶので、「合計」を先に出し、各人を逆順で出す(画面では 各人→合計 の順に読める)
-  log(`<b>そうこうげき ごうけい ${totalDmg}ダメージ</b>`);
-  for (let i = perFighterLines.length - 1; i >= 0; i--) log(perFighterLines[i]!);
+  if (typeof window.setBattleActionStatus === 'function') {
+    window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${totalDmg} ダメージ</b>`, 'result');
+  }
 
   if (!battleState || battleState.enemies.length === 0) {
     await wait(200);
@@ -783,7 +778,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
 
   /* ---------- 1幕: 使い手へスナップカットして「ため」をしっかり見せる ---------- */
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
-  log(`<span style="color:var(--red);">${fighter.name}の 「${moveName}」！</span>`);
+  logAction(fighter.name, moveName);
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, moveName, ultElement, true);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(ultElement);
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, ultElement);
@@ -1108,10 +1103,14 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
   });
   if (!battleState) return;
 
-  if (typeof window.triggerAttackMotion === 'function') {
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
+  if (typeof window.playMagicForkAttackEffect === 'function') {
+    await window.playMagicForkAttackEffect(model, targetMesh, currentStageNo ?? 1, tierMult);
+  } else {
+    if (typeof window.triggerAttackMotion === 'function') {
+      window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
+    }
+    await wait(200);
   }
-  await wait(200);
   if (!battleState) return;
 
   let dmg = Math.max(1, Math.round((fighter.atk + Math.random() * 5) * FORK_BASE_MULT * tierMult));

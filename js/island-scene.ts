@@ -606,6 +606,11 @@ function currentIslandTutorialWaypoint() {
   return islandTutorialWaypoints[islandTutorialStepIndex];
 }
 
+function isIslandTutorialReadyToDepart(): boolean {
+  return !islandTutorialWaypoints && !islandTutorialAwaitingDialogue;
+}
+window.isIslandTutorialReadyToDepart = isIslandTutorialReadyToDepart;
+
 function updateIslandTutorialPractice() {
   const wp = currentIslandTutorialWaypoint();
   if (!wp || islandTutorialAwaitingDialogue) return;

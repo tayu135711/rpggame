@@ -783,55 +783,37 @@ html, body {
    混乱のもとなので削除し、後方の定義だけを正として整理した。 */
 
 /* =========================================================
-   バトルログ
-   2026/10/07 撤廃(3Dポップアップ数値に一本化) → 2026/10/08 テキストログを復活:
-   数値だけでは「だれが何をして、だれにいくつ入ったのか」が分からない、との指摘。
-   画面中央に出る一行バナー(#battle-log)は他の演出と重なるので出さず、
-  右上の操作ボタンの下に「直近4行の履歴」だけを小さな札として出す(新しい順・古いものから消える)。
+   行動ステータス
+   ログ履歴を積み上げず、現在の行動者・対象・結果を下部の一行に固定表示する。
 ========================================================= */
 #battle-log { display: none !important; }
-#battle-log-history {
-  position: absolute;
-  right: 10px;
-  left: auto;
-  top: 58px;                 /* 右上の倍速操作の下 */
-  z-index: 15;
-  width: min(300px, 30vw);
-  max-height: 112px;         /* 4行ぶん */
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 7px 10px;
+#battle-action-status {
   box-sizing: border-box;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: rgba(20, 18, 28, 0.9);
-  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4), 0 0 18px rgba(0, 0, 0, 0.2);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: #fff8e8;
-  pointer-events: none;      /* 下のボタン操作をじゃましない */
+  width: min(720px, calc(100% - 280px));
+  height: 30px;
+  margin: 0 0 4px 8px;
+  padding: 5px 10px;
+  overflow: hidden;
+  border-left: 3px solid #64bee3;
+  border-radius: 5px;
+  background: rgba(10, 18, 28, 0.84);
+  color: #f5f4ee;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
 }
-#battle-log-history:empty { display: none; }
-/* 2026/10/13 追加: 長い行で札が縦に伸びて下が切れないよう、1行に収めて はみ出しは「…」にする */
-.battle-log-history-entry { opacity: 0.62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; min-height: 20px; padding: 1px 7px; border-left: 4px solid #8b8794; text-shadow: 0 1px 1px #000; }
-.battle-log-history-entry:first-child { opacity: 1; font-weight: 800; }
-.battle-log-coop { border-left-color: #ff8a28; color: #fff0bd; }
-.battle-log-crit { border-left-color: #ff4b4b; color: #ffd0d0; }
-.battle-log-support { border-left-color: #49d58e; color: #d9ffe9; }
-.battle-log-status { border-left-color: #b998ff; color: #eadfff; }
-.battle-log-actor { color: #9ed8ff; font-weight: 900; }
-.battle-log-arrow { color: #ffc857; padding: 0 4px; }
+#battle-action-status:empty { visibility: hidden; }
+#battle-action-status[data-tone="result"] { border-left-color: #ffd166; }
+#battle-action-status[data-tone="support"] { border-left-color: #62d69b; }
 .battle-log-damage { color: #ff8f8f; font-size: 1.12em; }
 .battle-log-heal { color: #72efaa; font-size: 1.12em; }
 .battle-log-crit { color: #ff8b8b; font-weight: 900; }
-/* 2026/10/08 追加: 横向きのスマホなど高さの低い画面では、文字と高さを小さくして敵の名前札・コマンドにかぶらないようにする */
 @media (max-height: 480px) {
-  /* 右上に保ちつつ3行に抑え、敵HPカード(top:137px)より上に収める */
-  /* body を付けて詳細度を上げ、後ろにあるスマホ用の @media(max-width)の指定に負けないようにする */
-  body #battle-log-history { right: 6px; left: auto; top: 54px; width: min(180px, 20vw); max-height: 80px; padding: 5px 8px; font-size: 11px; gap: 2px; }
+  #battle-action-status { width: calc(100% - 190px); height: 25px; margin-left: 6px; padding: 3px 7px; font-size: 10px; line-height: 19px; }
 }
 
 /* =========================================================
@@ -3942,8 +3924,7 @@ html.is-touch-device #mobile-action   { display: block; }
   .btn, button { min-height:34px; }
   .shop-buy-btn { min-height:36px; padding:8px 10px; }
   .shop-item-row { gap:7px; padding:9px 8px; }
-  /* 2026/10/08: スマホでは小さめだが読める大きさで、左上寄りに出す(以前は8pxで画面下) */
-  #battle-log-history { right:6px; left:auto; top:54px; width:56vw; max-height:80px; padding:5px 8px; font-size:11px; }
+  #battle-action-status { width:calc(100% - 206px); height:25px; margin:0 0 3px 6px; padding:3px 6px; font-size:10px; line-height:19px; }
   #enemy-intent-row { max-width:96vw; }
   .enemy-intent-chip { min-width:82px; }
   #dex-grid { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:6px; }

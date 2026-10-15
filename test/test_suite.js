@@ -1031,6 +1031,19 @@ test('島のやること帳: メニュー・モーダル・スクリプトが揃
   assert.ok(sw.includes("'./js/island-todo.js'"), 'Service Workerの事前キャッシュに含まれていること');
 });
 
+test('島のやること帳: 達成報酬の定義と受取・既読バッジの制御が実装されている', () => {
+  const todo = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-todo.ts'), 'utf8');
+  assert.ok(todo.includes('interface TodoReward'), 'TodoReward インターフェースが定義されていること');
+  assert.ok(todo.includes('claimTodoReward'), '報酬受取関数 claimTodoReward が存在すること');
+  assert.ok(todo.includes('isTodoRewardClaimed'), '報酬受取判定 isTodoRewardClaimed が存在すること');
+  assert.ok(todo.includes('isTodoStateSeen'), '目標既読判定 isTodoStateSeen が存在すること');
+  assert.ok(todo.includes('todo-reward:'), '報酬受取フラグのプレフィックスが存在すること');
+  assert.ok(todo.includes('todo-seen:'), '既読フラグのプレフィックスが存在すること');
+  assert.ok(todo.includes('btn-todo-claim'), '受取ボタンのHTMLクラスが含まれること');
+  assert.ok(todo.includes('todo-reward-badge'), '未達成時の報酬予告バッジが含まれること');
+});
+
+
 // ---------------------------------------------------------
 // 22. デッドコード監査 (2026/09/11)
 // ---------------------------------------------------------

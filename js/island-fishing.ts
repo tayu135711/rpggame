@@ -791,7 +791,13 @@ function disposeFishObject(obj: any): void {
   if (obj.parent) obj.parent.remove(obj);
   obj.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
+    if (o.material) {
+      if (Array.isArray(o.material)) {
+        o.material.forEach((m: any) => m && m.dispose());
+      } else {
+        o.material.dispose();
+      }
+    }
   });
 }
 
@@ -829,12 +835,22 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
     const sp = 0.35 + Math.random() * 0.45 * power;
     drops.push({ m, vx: Math.cos(a) * sp, vy: 1.4 + Math.random() * 1.0 * power, vz: Math.sin(a) * sp });
   }
+  const cleanup = () => {
+    fishingAnimCleanups.delete(cleanup);
+    objs.forEach(o => {
+      if (o.parent) o.parent.remove(o);
+      if (o.geometry) o.geometry.dispose();
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      materials.forEach((material: any) => material && material.dispose());
+    });
+  };
+  fishingAnimCleanups.add(cleanup);
   const start = performance.now();
   const DUR = 700;
   (function step() {
     const t = (performance.now() - start) / DUR;
     if (t >= 1) {
-      objs.forEach(o => { islandScene.remove(o); o.geometry.dispose(); o.material.dispose(); });
+      cleanup();
       return;
     }
     const s = 1 + t * 5 * power;
@@ -845,7 +861,7 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
       d.m.position.set(x + d.vx * sec, FISHING_WATER_Y + 0.03 + d.vy * sec - 4.9 * sec * sec, z + d.vz * sec);
       d.m.material.opacity = 1 - t * t;
     });
-    requestAnimationFrame(step);
+    scheduleFishingAnimation(step);
   })();
 }
 
@@ -942,7 +958,7 @@ function animateFishingCastArc(marker: any, fromX: number, fromZ: number, toX: n
     marker.position.z = fromZ + (toZ - fromZ) * ease;
     marker.position.y = baseY + Math.sin(Math.PI * t) * 0.9; // 山なりに飛んで着水
     if (t < 1) {
-      requestAnimationFrame(step);
+      scheduleFishingAnimation(step);
     } else {
       marker.position.set(toX, baseY, toZ);
     }
@@ -1089,6 +1105,53 @@ function updateFishingIdle(dt: number) {
   }
 }
 
+const fishingAnimFrames = new Set<number>();
+const fishingAnimCleanups = new Set<() => void>();
+let fishingAnimGeneration = 0;
+
+function scheduleFishingAnimation(callback: () => void): void {
+  const generation = fishingAnimGeneration;
+  let frameId = 0;
+  frameId = requestAnimationFrame(() => {
+    fishingAnimFrames.delete(frameId);
+    if (generation !== fishingAnimGeneration) return;
+    callback();
+  });
+  fishingAnimFrames.add(frameId);
+}
+
+/** 釣りの演出用requestAnimationFrameを一括キャンセルする (2026/10/15 追加) */
+function cancelFishingAnims(): void {
+  fishingAnimGeneration++;
+  fishingAnimFrames.forEach(id => cancelAnimationFrame(id));
+  fishingAnimFrames.clear();
+  Array.from(fishingAnimCleanups).forEach(cleanup => cleanup());
+}
+
+/**
+ * 釣りを中断する (2026/10/15 追加)。
+ * waiting/bite 状態でプレイヤーが桎橋から離れたときに呼ぶ。
+ * タイマーと演出を片付け、竿とウキを非表示にしてidleに戻す。
+ * えさは消費済みなので戻さない。
+ */
+function cancelFishing(): void {
+  if (fishingState === 'idle' && fishingAnimFrames.size === 0 && fishingAnimCleanups.size === 0) return;
+  // bite中のリングUIを閉じる
+  if (fishingState === 'bite') {
+    const modal = document.getElementById('fishing-ring-modal');
+    if (modal) modal.style.display = 'none';
+    fishingRingCtrl = null;
+  }
+  fishingState = 'idle';
+  window.fishingState = fishingState;
+  fishingBobber.visible = false;
+  fishingLine.visible = false;
+  fishingRod.visible = false;
+  fishingCast = null;
+  fishingReel = null;
+  cancelFishingAnims();
+}
+
 // 'idle' (何もしていない) → 'waiting' (竿を投げて待機中) → 'bite' (食いついた、あわせ中)
 let fishingState        = 'idle';
 let fishingCooldownUntil = 0;
@@ -1183,6 +1246,7 @@ function startFishing() {
 
   const rod = FISHING_ROD_TIERS[fishingRodTier]!;
   fishingState = 'waiting';
+  window.fishingState = fishingState;
   showToast('つりざおを なげた……');
   // 2026/08/15 追加、2026/10 作り直し: 竿を振りかぶって、ウキを桟橋の先の海へ投げ入れる演出
   beginFishingCast();
@@ -1208,6 +1272,7 @@ function triggerFishingBite(rod: any) {
   if (!islandOverlayOpen) {
     // 島を離れてしまっていた場合は、リングを他画面に割り込ませず静かに逃がす
     fishingState = 'idle';
+    window.fishingState = fishingState;
     return;
   }
   if (isIslandMenuOpen()) {
@@ -1215,6 +1280,7 @@ function triggerFishingBite(rod: any) {
     return;
   }
   fishingState = 'bite';
+  window.fishingState = fishingState;
   playFishSfx('fishBite');
   showToast('！！ なにか かかった！ Zで あわせろ！', { suspense: true, duration: 900 });
   openFishingRingUI(rod, (success: boolean) => landFish(success));
@@ -1263,6 +1329,7 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void) {
  */
 function landFish(success: boolean) {
   fishingState = 'idle';
+  window.fishingState = fishingState;
   const now = performance.now();
   if (!success) {
     fishingCooldownUntil = now + 900;
@@ -1346,6 +1413,14 @@ function updateFishingProximity() {
     islandPlayer.position.z - FISHING_POS.z
   );
   const near = dist <= 1.9 && isFacingTarget(FISHING_POS);
+
+  // 2026/10/15 追加: 釣り待機中に桎橋から離れたら中断する
+  if ((fishingState === 'waiting' || fishingState === 'bite') && dist > 2.5) {
+    cancelFishing();
+    showToast('桎橋から 離れたので 釣りを やめた……');
+    return;
+  }
+
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
@@ -1392,3 +1467,5 @@ function updateFishingProximity() {
 // 2026/08/28 追加: const/letがwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.FISHING_ROD_TIERS = FISHING_ROD_TIERS;
 window.fishingStartConfirmOpen = fishingStartConfirmOpen;
+window.fishingState = fishingState;
+

@@ -988,7 +988,35 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   const headItem  = fighter.equips['頭'];
   const scarfItem = fighter.equips['服'];
   const bootsItem = fighter.equips['足'];
-  if (!headItem && !scarfItem && !bootsItem) return;
+
+  // 2026/10/15 追加: 既存の装備メッシュを削除してから新しい装備を付ける。
+  // 同一モデルに対して複数回呼ばれても二重表示にならないようにする。
+  // traverse中の削除を避けるため、先に対象を集めてから削除する。
+  const oldEquips: any[] = [];
+  model.traverse((child: any) => {
+    if (child.userData && child.userData.equipmentSlot) {
+      oldEquips.push(child);
+    }
+  });
+  oldEquips.forEach((old: any) => {
+    if (old.parent) old.parent.remove(old);
+    old.traverse((o: any) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) {
+          o.material.forEach((m: any) => m && m.dispose());
+        } else {
+          o.material.dispose();
+        }
+      }
+    });
+  });
+  // オーラリングの重複追加を防ぐためフラグもリセット
+  model.userData.equipTierAuraAdded = false;
+  if (!headItem && !scarfItem && !bootsItem) {
+    applyEquipTierTint(model, fighter);
+    return;
+  }
 
   const box = new THREE.Box3().setFromObject(model);
   const anchor  = findEquipHeadAnchor(model);

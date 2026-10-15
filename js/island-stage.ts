@@ -129,10 +129,13 @@ function updateIslandPlayer(dt: number) {
   }
 
   let dx = 0, dz = 0;
-  if (keys['w'] || keys['arrowup'])    dz -= 1;
-  if (keys['s'] || keys['arrowdown'])  dz += 1;
-  if (keys['a'] || keys['arrowleft'])  dx -= 1;
-  if (keys['d'] || keys['arrowright']) dx += 1;
+  const fishingMovementLocked = fishingState === 'waiting' || fishingState === 'bite';
+  if (!fishingMovementLocked) {
+    if (keys['w'] || keys['arrowup'])    dz -= 1;
+    if (keys['s'] || keys['arrowdown'])  dz += 1;
+    if (keys['a'] || keys['arrowleft']) dx -= 1;
+    if (keys['d'] || keys['arrowright']) dx += 1;
+  }
 
   if (dx !== 0 || dz !== 0) {
     const len = Math.hypot(dx, dz);
@@ -889,6 +892,7 @@ function checkStage5AftermathEvent() {
 
 
 function closeIslandOverlay() {
+  if (typeof cancelFishing === 'function') cancelFishing();
   islandOverlayOpen = false;
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   islandOverlayEl.style.display = 'none';

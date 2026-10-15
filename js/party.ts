@@ -647,6 +647,7 @@ function getFighterIconUrl(fighter: Fighter): string {
   const model = fighter.isTrainer
     ? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'] })
     : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+  if (!model) return '';
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
 
@@ -693,6 +694,7 @@ function getMonsterTypeIconUrl(
   if (type[cacheKey]) return type[cacheKey] as string;
 
   const model = (evolved && type.evolvedBuild) ? type.evolvedBuild({ ally: true }) : type.build({ ally: true });
+  if (!model) return '';
   _iconScene.add(model);
 
   const box    = new THREE.Box3().setFromObject(model);

@@ -510,6 +510,43 @@ let hookCheck;
 check('毎フレームのフック(updateAttackMotions): 連携中の味方は専用の動きの管理下にある(他のモーションに上書きされない)', hookCheck.sawPose && hookCheck.poseApplied, JSON.stringify(hookCheck));
 check('毎フレームのフック(updateCameraShake): 専用軌道のカメラ位置へ追従して、そちらを向く', hookCheck.camDist < 1.6 && hookCheck.camLooks, JSON.stringify(hookCheck));
 
+// --- 案A: 戦闘ごとの消費と持続の確認 ---
+ev(`
+  nutrientBuffer.length = 0;
+  addNutrient('protein');
+  resetActiveBattleNutrient();
+`);
+await ev('executeAllOutAttack(__fighters)');
+const bufferLenAfter1st = ev('nutrientBuffer.length');
+const activeAfter1st = ev('getActiveBattleNutrient()');
+ev('__logs.length = 0;');
+await ev('executeAllOutAttack(__fighters)');
+const bufferLenAfter2nd = ev('nutrientBuffer.length');
+const logsHadCoop2nd = __logsHas('連携攻撃');
+
+check('案A: 1回目の総攻撃で栄養を1つ消費し、その戦闘中は有効のまま持続する', bufferLenAfter1st === 0 && activeAfter1st === 'protein');
+check('案A: 同じ戦闘の2回目の総攻撃でも胃袋を追加消費せず連携攻撃になる', bufferLenAfter2nd === 0 && logsHadCoop2nd);
+
+ev('resetActiveBattleNutrient(); __logs.length = 0;');
+await ev('executeAllOutAttack(__fighters)');
+check('案A: 戦闘終了でリセットされ、次の戦闘で栄養が無ければ通常の総攻撃に戻る', !__logsHas('連携攻撃') && ev('getActiveBattleNutrient()') === null);
+
+// --- 段階2: 4栄養属性 + タケオ込み5人編成 ---
+ev(`
+  __fighters.push(__F('タケオ', 14), __F('5人目', 11));
+  __meshes.push(__mesh(3.0, 0.2, 0.6), __mesh(4.5, 0.2, 0.6));
+  findModelFor = (f) => __meshes[__fighters.indexOf(f)] || null;
+  window.findModelFor = findModelFor;
+`);
+for (const [nutrient, elementName] of [['protein', '炎'], ['mineral', '水'], ['vitamin', '自然'], ['fat', '闇']]) {
+  ev(`__enemy.hp = 100000; __logs.length = 0; __events.popups.length = 0; nutrientBuffer.length = 0; resetActiveBattleNutrient(); addNutrient('${nutrient}'); __clock.t = 300000;`);
+  await ev('executeAllOutAttack(__fighters)');
+  check(`${nutrient}の連携攻撃が${elementName}属性で5人ぶん実行される`,
+    __logsHas('連携攻撃') && __logsHas(elementName) && ev('__events.popups.length') === 6 &&
+    ev('__meshes.every(m => !m.userData.coopAnim)'));
+}
+ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
+
 out.forEach(line => console.log('  [' + line.slice(0, 4) + '] ' + line.slice(5)));
 const failed = out.filter(x => x.startsWith('FAIL')).length;
 console.log(`\n連携攻撃のテスト: ${out.length - failed}件 合格 / ${failed}件 不合格`);

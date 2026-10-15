@@ -72,6 +72,34 @@ const btnEatNo  = document.getElementById('btn-eat-no');
 let eatConfirmOpen: boolean  = false;
 let eatConfirmIndex: number = -1;
 
+/* ---------------------------------------------------------
+   食べたときのパーティHP回復 (2026/10/15 追加)
+   魚を食べると全員のHPがすこし回復(20%)、
+   仲間を食べると全員のHPがおおきく回復(50%)。
+   (消費期限切れで食中毒になる状態では回復しない)
+--------------------------------------------------------- */
+/** 生存している仲間(HP > 0 かつ HP < maxHp)がいるか */
+function canPartyHealOnEat(): boolean {
+  const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  return fighters.some(f => f.hp > 0 && f.hp < f.maxHp);
+}
+
+/** 食べたときのパーティ全員のHP回復。生存者(HP > 0)のHPを最大HPの指定割合ぶん回復 */
+function healPartyOnEat(ratio: number): number {
+  const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  let totalHealed = 0;
+  fighters.forEach(f => {
+    if (f.hp > 0 && f.hp < f.maxHp) {
+      const amount = Math.max(1, Math.round(f.maxHp * ratio));
+      const before = f.hp;
+      f.hp = Math.min(f.maxHp, f.hp + amount);
+      totalHealed += (f.hp - before);
+    }
+  });
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  return totalHealed;
+}
+
 /** ボックスの「🍽」ボタンから呼ばれるエントリーポイント */
 function requestEatFromBox(index: number): void {
   const fighter: Fighter = box[index]!;
@@ -92,11 +120,15 @@ function requestEatFromBox(index: number): void {
     return;
   }
 
-  // 2026/08/02 修正: 胃袋がMAX(3)の時にも食べられてしまっていた問題。
-  // 満腹の時点で弾き、確認ダイアログにも進ませない。
+  // 2026/10/15 更新: 胃袋がMAX(3)でも、仲間のHPが減っているか、永続強化がまだ伸びるなら食べられる。
+  // HP満タンかつ永続強化も上限(または対象外)のときだけ、無駄な食事を防ぐため弾く。
   if (typeof stamina !== 'undefined' && stamina >= MAX_STAMINA) {
-    showToast('もう おなかいっぱいで これ以上は 食べられないよ');
-    return;
+    const stat = (typeof getEatStatOfFighter === 'function') ? getEatStatOfFighter(fighter) : null;
+    const canBonus = stat ? (calcEatBonusGain(stat, fighter) > 0) : false;
+    if (!canPartyHealOnEat() && !canBonus) {
+      showToast('もう おなかいっぱいで HPもまんたんだよ');
+      return;
+    }
   }
 
   const status = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
@@ -128,8 +160,9 @@ function requestEatFish(kind?: FreshnessStatus): void {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
     return;
   }
-  if (typeof stamina !== 'undefined' && stamina >= MAX_STAMINA) {
-    showToast('もう おなかいっぱいで 魚を食べられないよ');
+  // 2026/10/15 更新: 胃袋がMAXでも、仲間のHPが減っていれば回復として食べられる
+  if (typeof stamina !== 'undefined' && stamina >= MAX_STAMINA && !canPartyHealOnEat()) {
+    showToast('もう おなかいっぱいで HPもまんたんだよ');
     return;
   }
 
@@ -191,6 +224,13 @@ function eatFishOfStatus(status: FreshnessStatus): void {
     fishNutrientNote = getNutrientToastNote('protein');
   }
 
+  // 2026/10/15 追加: 傷んでいない魚は、パーティ全員のHPがすこし回復(最大HPの20%)
+  let fishHealNote = '';
+  if (status !== FRESHNESS_STATUS.SPOILED) {
+    healPartyOnEat(0.2);
+    fishHealNote = '<br><span style="font-size:11px; color:var(--green);">なかま全員のHPが すこし回復した！</span>';
+  }
+
   if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + restore);
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof updateFishUI === 'function') updateFishUI();
@@ -199,10 +239,10 @@ function eatFishOfStatus(status: FreshnessStatus): void {
   eatFishToastTimers.forEach(clearTimeout);
   eatFishToastTimers = [];
   if (status === FRESHNESS_STATUS.FRESH) {
-    showToast(`<span style="color:var(--green);">${fishName}を むしゃむしゃ……食べた！新鮮で安心、胃袋が <b>+${restore}</b> 回復した</span>${fishNutrientNote}`, { duration: fishNutrientNote ? 3600 : undefined });
+    showToast(`<span style="color:var(--green);">${fishName}を むしゃむしゃ……食べた！新鮮で安心、胃袋が <b>+${restore}</b> 回復した</span>${fishHealNote}${fishNutrientNote}`, { duration: (fishNutrientNote || fishHealNote) ? 3600 : undefined });
   } else if (status === FRESHNESS_STATUS.EXPIRED) {
     // もうすぐ期限(消費期限型の警告段階)。まだ安全なので、「早めに食べて正解」と伝える
-    showToast(`<span style="color:#e0a83a;">${fishName}を むしゃむしゃ……食べた！もうすぐ期限だったから 早めに食べて 正解。胃袋が <b>+${restore}</b> 回復した</span>${fishNutrientNote}`, { duration: fishNutrientNote ? 3600 : 3000 });
+    showToast(`<span style="color:#e0a83a;">${fishName}を むしゃむしゃ……食べた！もうすぐ期限だったから 早めに食べて 正解。胃袋が <b>+${restore}</b> 回復した</span>${fishHealNote}${fishNutrientNote}`, { duration: (fishNutrientNote || fishHealNote) ? 3600 : 3000 });
   } else {
     // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
     showToast('……いただきます。', { suspense: true, duration: 500 });
@@ -233,7 +273,7 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
     const statusLabel = (typeof getFreshnessStatusName === 'function' && typeof getDeadlineType === 'function')
       ? getFreshnessStatusName(status, getDeadlineType(fighter))
       : (status === FRESHNESS_STATUS.FRESH ? '新鮮' : status === FRESHNESS_STATUS.EXPIRED ? '賞味期限切れ' : '消費期限切れ');
-    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
+    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span style="color:var(--green);">全員HP回復(50%)</span><span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
   }
   // 2026/10/13 変更: 期限の種類(消費期限型/賞味期限型)と残り時間を、確認の文面に出す
   const deadlineType: DeadlineType = (typeof getDeadlineType === 'function') ? getDeadlineType(fighter) : 'use';
@@ -319,6 +359,15 @@ function performEat(index: number): void {
     const gained = getNutrientOfFighter(fighter);
     addNutrient(gained);
     nutrientNote = getNutrientToastNote(gained);
+    // 2026/10/15 追加: 食べた仲間の食材カテゴリに応じて、主人公が永続的に強くなる
+    nutrientNote += getEatenBonusToastNote(grantEatenStatBonus(fighter));
+  }
+
+  // 2026/10/15 追加: 傷んでいない仲間を食べると、パーティ全員のHPがおおきく回復(最大HPの50%)
+  let eatHealNote = '';
+  if (!isSuspicious) {
+    healPartyOnEat(0.5);
+    eatHealNote = '<br><span style="font-size:11px; color:var(--green);">なかま全員のHPが おおきく回復した！</span>';
   }
 
   // ボックスから消滅させる
@@ -365,9 +414,9 @@ function performEat(index: number): void {
       const staleMsg = (freshnessDeadlineType === 'best')
         ? `${fighterName}を むしゃむしゃ……食べた！味は すこし おちていたけど、賞味期限切れなら だいじょうぶ。胃袋がすこし回復した`
         : `${fighterName}を むしゃむしゃ……食べた！もうすぐ消費期限だったから 早めに食べて 正解。胃袋がすこし回復した`;
-      showToast(`<span style="color:#e0a83a;">${staleMsg}</span>${nutrientNote}`, { duration: nutrientNote ? 3600 : undefined });
+      showToast(`<span style="color:#e0a83a;">${staleMsg}</span>${eatHealNote}${nutrientNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
     } else {
-      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>${nutrientNote}`, { duration: nutrientNote ? 3600 : undefined });
+      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>${eatHealNote}${nutrientNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
     }
   }, 1200);
 
@@ -383,21 +432,43 @@ function performEat(index: number): void {
    ・食べたもの(仲間/魚)が消費期限切れ(危険)のときは、食中毒だけで栄養は入らない
    ・栄養の割り当ては食材のジャンル(freshness.tsのFOOD_CATEGORY_TABLE)から決める:
        肉・魚介 → たんぱく質 / 果物 → ビタミン / それ以外(菓子・パン・栗など) → 炭水化物
-     (脂質・ミネラルを割り当てる食べ物は、設計メモで決めてから足す)
+     32体の割り当ては下の getNutrientOfFighter で個別に定義する。炭水化物は通常の総攻撃、
+     脂質・ビタミン・ミネラルはそれぞれ闇・自然・水の連携攻撃に対応する。
 --------------------------------------------------------- */
 type Nutrient = 'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral';
 const NUTRIENT_IDS: Nutrient[] = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
 const NUTRIENT_NAMES: Record<Nutrient, string> = {
   protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル',
 };
-/** 総攻撃の連携攻撃が実装済みの栄養と、その属性。ここに足すと、その栄養を食べたとき総攻撃が変わる */
-const NUTRIENT_ALLOUT_ELEMENT: Partial<Record<Nutrient, ElementKey>> = { protein: 'fire' };
+/** 総攻撃の連携攻撃が実装済みの栄養と、その属性。炭水化物は通常の総攻撃用として保持する */
+const NUTRIENT_ALLOUT_ELEMENT: Partial<Record<Nutrient, ElementKey>> = {
+  protein: 'fire', mineral: 'water', vitamin: 'nature', fat: 'dark',
+};
 /** 胃袋の中身(栄養)の最大数。あふれたら古いものから消える */
 const NUTRIENT_BUFFER_MAX = 3;
 let nutrientBuffer: Nutrient[] = [];
 
 /** 食べた仲間の主な栄養 */
 function getNutrientOfFighter(fighter: Fighter): Nutrient {
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  // 32体の食材モンスターに栄養を個別割り当てする。食材カテゴリは鮮度・食中毒判定用、
+  // こちらは胃袋に入る栄養と連携攻撃属性用なので、同じカテゴリ内でも差を持たせられる。
+  const assigned: Record<string, Nutrient> = {
+    'チョコおばけ': 'fat', 'ホールケーキ王': 'fat', 'ドーナツリング': 'fat',
+    'いちごタルト姫': 'fat', 'もりのぬし': 'fat',
+    '抹茶ロール': 'carb', '大福おばけ': 'carb', 'たい焼き忍者': 'carb',
+    'みたらし団子三兄弟': 'carb', '羊羹将軍': 'carb',
+    'いちごスライム': 'vitamin', 'パイナップル鎧武者': 'vitamin',
+    'ぶどう妖精トリオ': 'vitamin', 'マスクメロン将軍': 'vitamin',
+    'カニマン': 'protein', 'さけにぎり坊や': 'protein', 'たこやきボンバー': 'protein',
+    'まぐろ一太刀': 'protein', 'ケガ二マン': 'mineral', 'えびフライ兵士': 'mineral',
+    'いくらの大群': 'mineral', 'うに大王': 'mineral',
+    'ハンバーグ小僧': 'protein', 'ぎょうざ忍者': 'protein', 'からあげ番長': 'protein',
+    'うでぐるぐるソーセージ': 'protein', 'しゃぶしゃぶゆらり': 'protein', '溶岩ステーキ王': 'protein',
+    'くるくるクロワッサン': 'carb', 'メロンパンぼうや': 'carb',
+    'あんぱん地蔵': 'carb', 'くいしんぼうバゲット': 'carb',
+  };
+  if (name && assigned[name]) return assigned[name];
   const cat = (typeof getFoodCategory === 'function') ? getFoodCategory(fighter) : null;
   if (cat === FOOD_CATEGORY.MEAT || cat === FOOD_CATEGORY.SEAFOOD) return 'protein';
   if (cat === FOOD_CATEGORY.FRUIT) return 'vitamin';
@@ -429,6 +500,115 @@ function consumeNutrient(n: Nutrient): boolean {
   return true;
 }
 
+/**
+ * 現在の戦闘で発動中の連携攻撃の栄養 (2026/10/15 案A追加)
+ * 栄養1つで、その戦闘の間は何度でも連携攻撃ができる。
+ * 戦闘終了(endBattle)や戦闘開始で null にリセットされる。
+ */
+let activeBattleNutrient: Nutrient | null = null;
+
+function getActiveBattleNutrient(): Nutrient | null {
+  return activeBattleNutrient;
+}
+
+function setActiveBattleNutrient(n: Nutrient | null): void {
+  activeBattleNutrient = n;
+  updateAllOutNutrientUI();
+}
+
+function resetActiveBattleNutrient(): void {
+  activeBattleNutrient = null;
+  updateAllOutNutrientUI();
+}
+
+window.getActiveBattleNutrient = getActiveBattleNutrient;
+window.setActiveBattleNutrient = setActiveBattleNutrient;
+window.resetActiveBattleNutrient = resetActiveBattleNutrient;
+
+/* ---------------------------------------------------------
+   食べた仲間による、主人公の永続強化 (2026/10/15 追加)
+   仲間を食べると、その仲間の食材カテゴリに応じて主人公が永続的に強くなる(魚は対象外)。
+     肉 → こうげき / 魚介 → HP / 果物 → すばやさ / 乳製品・菓子 → MP
+   ・1回の上昇は(こうげき+1・HP+3・すばやさ+1・MP+2)を基本に、食べた仲間のレベルで最大1.5倍
+   ・種類ごとに上限あり(EAT_BONUS_CAP)。上限に達したら、それ以上は伸びない
+   ・消費期限切れ(食中毒の抽選に入る状態)で食べたときは強化なし(栄養と同じ扱い)
+   ・食材カテゴリが未登録の仲間(パン系など)は、いまは強化なし(後で決める)
+   ・こうげき/HP/MPは主人公の数値そのものに足す(セーブ済み)。すばやさだけは専用の値が
+     無いので getSpeed(battle-scene.ts)が eatenBonus.spd を足す。eatenBonus は上限管理と表示用
+--------------------------------------------------------- */
+type EatStat = 'atk' | 'hp' | 'spd' | 'mp';
+const EAT_STAT_IDS: EatStat[] = ['atk', 'hp', 'spd', 'mp'];
+const EAT_STAT_NAMES: Record<EatStat, string> = { atk: 'こうげき', hp: 'HP', spd: 'すばやさ', mp: 'MP' };
+const EAT_BONUS_BASE: Record<EatStat, number> = { atk: 1, hp: 3, spd: 1, mp: 2 };
+const EAT_BONUS_CAP: Record<EatStat, number> = { atk: 15, hp: 45, spd: 10, mp: 30 };
+const EAT_BONUS_MAX_MULT = 1.5;
+/** これまでに食べた仲間から受けた強化の合計(中身は書き換えるだけ。作り直さない) */
+const eatenBonus: Record<EatStat, number> = { atk: 0, hp: 0, spd: 0, mp: 0 };
+
+/** 食べた仲間が、主人公のどの数値を伸ばすか。対象外(カテゴリ未登録・パン系)は null */
+function getEatStatOfFighter(fighter: Fighter): EatStat | null {
+  const cat = (typeof getFoodCategory === 'function') ? getFoodCategory(fighter) : null;
+  if (cat === FOOD_CATEGORY.MEAT) return 'atk';
+  if (cat === FOOD_CATEGORY.SEAFOOD) return 'hp';
+  if (cat === FOOD_CATEGORY.FRUIT) return 'spd';
+  if (cat === FOOD_CATEGORY.DAIRY) return 'mp';
+  return null;
+}
+
+/** この仲間を食べたときの上昇量(レベルで1.0〜1.5倍、上限までの残りで頭打ち) */
+function calcEatBonusGain(stat: EatStat, fighter: Fighter): number {
+  const lv = Math.max(1, fighter.level || 1);
+  const evolveLv = (typeof EVOLVE_LEVEL === 'number') ? EVOLVE_LEVEL : 30;
+  const mult = 1 + (EAT_BONUS_MAX_MULT - 1) * Math.min(1, (lv - 1) / Math.max(1, evolveLv - 1));
+  const want = Math.max(1, Math.round(EAT_BONUS_BASE[stat] * mult));
+  return Math.max(0, Math.min(want, EAT_BONUS_CAP[stat] - eatenBonus[stat]));
+}
+
+/** 食べた仲間のぶん、主人公を強くする。結果を返す(対象外は null、上限で0なら gain=0) */
+function grantEatenStatBonus(fighter: Fighter): { stat: EatStat; gain: number } | null {
+  const stat = getEatStatOfFighter(fighter);
+  if (!stat) return null;
+  const gain = calcEatBonusGain(stat, fighter);
+  if (gain <= 0) return { stat, gain: 0 };
+  eatenBonus[stat] += gain;
+  if (stat === 'atk') {
+    TRAINER.atk += gain;
+  } else if (stat === 'hp') {
+    TRAINER.maxHp += gain;
+    TRAINER.hp += gain;
+  } else if (stat === 'mp') {
+    TRAINER.maxMp = (TRAINER.maxMp || 0) + gain;
+    TRAINER.mp = (TRAINER.mp || 0) + gain;
+  }
+  return { stat, gain };
+}
+
+/** セーブから復元(知らない値・壊れた値は0に。上限を超えていたら上限に収める) */
+function restoreEatenBonus(raw: unknown): void {
+  const src = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {};
+  for (const s of EAT_STAT_IDS) {
+    const v = Number(src[s]);
+    eatenBonus[s] = Number.isFinite(v) ? Math.max(0, Math.min(EAT_BONUS_CAP[s], Math.floor(v))) : 0;
+  }
+}
+
+/** 食べた時のトーストに添える一言(強化なしの仲間は空) */
+function getEatenBonusToastNote(r: { stat: EatStat; gain: number } | null): string {
+  if (!r) return '';
+  const name = EAT_STAT_NAMES[r.stat];
+  if (r.gain <= 0) {
+    return `<br><span style="font-size:11px; color:var(--gold);">あなたの ${name}は これいじょう のびないよ(さいだい)</span>`;
+  }
+  return `<br><span style="font-size:11px; color:var(--green);">あなたの ${name}が +${r.gain}！(たべたぶん ${eatenBonus[r.stat]}/${EAT_BONUS_CAP[r.stat]})</span>`;
+}
+
+/** パーティ画面の主人公カードに出す「たべたぶん」の行(まだ何も食べていなければ空) */
+function getEatenBonusHtml(): string {
+  const parts = EAT_STAT_IDS.filter(s => eatenBonus[s] > 0).map(s => `${EAT_STAT_NAMES[s]} +${eatenBonus[s]}`);
+  if (parts.length === 0) return '';
+  return `<div class="roster-equip-line"><span>たべたぶん</span><span>${parts.join(' / ')}</span></div>`;
+}
+
 /** 食べた時のトーストに添える一言。総攻撃が変わる栄養のときだけ出す(効果の無い栄養は静かに記録するだけ) */
 function getNutrientToastNote(n: Nutrient): string {
   const el = NUTRIENT_ALLOUT_ELEMENT[n];
@@ -441,7 +621,8 @@ function getNutrientToastNote(n: Nutrient): string {
 function updateAllOutNutrientUI(): void {
   const badge = document.getElementById('all-out-nutrient');
   if (!badge) return;
-  const n = pickAllOutNutrient();
+  const activeN = (typeof activeBattleNutrient !== 'undefined') ? activeBattleNutrient : null;
+  const n = activeN || pickAllOutNutrient();
   if (!n) {
     badge.style.display = 'none';
     badge.textContent = '';
@@ -451,7 +632,11 @@ function updateAllOutNutrientUI(): void {
   const el = NUTRIENT_ALLOUT_ELEMENT[n]!;
   const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
   badge.textContent = elName;
-  badge.title = `${NUTRIENT_NAMES[n]}の力: 総攻撃が ${elName}の 連携攻撃になる(使うと栄養を1つ使い切る)`;
+  if (activeN) {
+    badge.title = `${NUTRIENT_NAMES[n]}の力: この戦闘中は何度でも ${elName}の 連携攻撃になる！`;
+  } else {
+    badge.title = `${NUTRIENT_NAMES[n]}の力: 総攻撃が ${elName}の 連携攻撃になる(使うとその戦闘の間は何度でも連携攻撃)`;
+  }
   badge.style.display = 'inline-block';
 }
 window.updateAllOutNutrientUI = updateAllOutNutrientUI;

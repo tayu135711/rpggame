@@ -106,6 +106,7 @@ interface SaveData {
   fishStock?: { name: string; ageMs: number; cold: boolean }[];
   // 2026/10/14 追加: 胃袋の中身(食べた栄養。最大3つ)。旧セーブには無いので任意項目(無ければ空)
   nutrientBuffer?: string[];
+  eatenBonus?: Record<string, number>;
   takeoAffinity: number;
   takeoRecruited: boolean;
   fishingRodTier: number;
@@ -332,6 +333,8 @@ function buildSaveData(): SaveData {
     // 2026/10/13 追加: 魚の種別在庫
     fishInventory:  (typeof fishInventory !== 'undefined') ? { ...fishInventory } : {},
     nutrientBuffer: (typeof nutrientBuffer !== 'undefined') ? [...nutrientBuffer] : [],
+    // 2026/10/15 追加: 食べた仲間による主人公の永続強化(上限管理・表示用。数値そのものはtrainerに入っている)
+    eatenBonus:     (typeof eatenBonus !== 'undefined') ? { ...eatenBonus } : { atk: 0, hp: 0, spd: 0, mp: 0 },
     // 2026/10/13 追加: 魚の傷み。保存の直前までの経過を確定させてから書く(savedAtとの差がオフライン劣化になる)
     fishStock:      (typeof fishStock !== 'undefined')
       ? (typeof tickFish === 'function' && tickFish(), fishStock.map(f => ({ name: f.name, ageMs: f.ageMs, cold: !!f.cold })))
@@ -608,6 +611,8 @@ function loadGame(showMsg: boolean = true): boolean {
     nutrientBuffer = restoredNutrients.slice(-NUTRIENT_BUFFER_MAX);
     if (typeof updateAllOutNutrientUI === 'function') updateAllOutNutrientUI();
   }
+  // 2026/10/15 追加: 食べた仲間による永続強化。旧セーブには無いので、その場合は0から始まる
+  if (typeof restoreEatenBonus === 'function') restoreEatenBonus(data.eatenBonus);
 
   // 2026/10/13 変更: 本当の持ち物は fishStock(1匹ずつの傷みつき)。
   //   新しいセーブ … fishStock をそのまま復元し、アプリを閉じていた間の時間ぶんも傷ませる

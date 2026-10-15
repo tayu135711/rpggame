@@ -447,7 +447,9 @@ function gainExp(fighter: Fighter, amount: number): void {
   // MPは「使うたびに減り、回復地点でしか戻らない」資源という設計を保つため)。
   let mpGrowTotal = 0;
   if (leveledUp && typeof maxMpBefore === 'number') {
-    const newMaxMp = mpMaxForLevel(fighter.level);
+    // 2026/10/15 追加: 主人公は、食べた仲間で増えたMP(eatenBonus.mp)を土台に足したまま伸ばす
+    const eatenMp = (fighter.isTrainer && typeof eatenBonus !== 'undefined') ? eatenBonus.mp : 0;
+    const newMaxMp = mpMaxForLevel(fighter.level) + eatenMp;
     if (newMaxMp > maxMpBefore) {
       mpGrowTotal = newMaxMp - maxMpBefore;
       fighter.maxMp = newMaxMp;

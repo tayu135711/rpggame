@@ -666,6 +666,7 @@ function buildFishingRodModel(): any {
   return g;
 }
 const fishingRod = buildFishingRodModel();
+fishingRod.userData.isFishingRod = true;
 fishingRod.position.set(0.48, 0.42, 0.1); // 右手のあたり
 fishingRod.rotation.x = 1.0;
 fishingRod.visible = false;
@@ -681,7 +682,15 @@ fishingLine.visible = false;
 islandScene.add(fishingLine);
 
 const _fishingTip = new THREE.Vector3();
+function ensureFishingRodAttached(): void {
+  if (fishingRod.parent === islandPlayer) return;
+  // 装備変更やセーブロード後に親が差し替わっても、竿のローカル座標を保ったまま
+  // 主人公へ戻す。通常は rebuildTrainerVisual の保護分岐で発生しない安全弁。
+  if (fishingRod.parent) fishingRod.parent.remove(fishingRod);
+  islandPlayer.add(fishingRod);
+}
 function getFishingRodTipWorld(): any {
+  ensureFishingRodAttached();
   islandPlayer.updateMatrixWorld(true);
   _fishingTip.set(0, FISHING_ROD_TIP_Y, 0);
   fishingRod.localToWorld(_fishingTip);

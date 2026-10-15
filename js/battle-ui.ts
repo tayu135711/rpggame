@@ -49,7 +49,11 @@ let battleLogHideTimer: ReturnType<typeof setTimeout> | null = null;
 function log(msg: string): void {
   if (battleLogHistory) {
     const entry = document.createElement('div');
-    entry.className = 'battle-log-history-entry';
+    const tone = /連携攻撃|そうこうげき|フィニッシュ/.test(msg) ? 'coop'
+      : /会心/.test(msg) ? 'crit'
+      : /回復|かいふく|復活/.test(msg) ? 'support'
+      : /状態|上がった|下がった|どく|やけど|足止め/.test(msg) ? 'status' : 'normal';
+    entry.className = `battle-log-history-entry battle-log-${tone}`;
     entry.innerHTML = msg;
     battleLogHistory.prepend(entry);
     // 2026/10/07: 6→3行(ごちゃつき対策) → 2026/10/08: テキストログ復活に伴い、1ターンぶん(行動+ダメージ+効果)が
@@ -73,13 +77,13 @@ function log(msg: string): void {
  * 文言をここに集めておくことで、味方・敵・とくぎで書式がバラバラにならないようにする。
  */
 function logAction(actor: string, move: string): void {
-  log(`<b>${actor}</b> の 「${move}」！`);
+  log(`<span class="battle-log-actor">${actor}</span><span class="battle-log-arrow">▶</span><b> ${move}</b>`);
 }
 function logDamage(target: string, dmg: number, crit: boolean = false): void {
-  log(`<b>${target}</b> に <b style="color:var(--red);">${dmg}</b> ダメージ！${crit ? ' <span style="color:var(--red);">✦会心！</span>' : ''}`);
+  log(`<b>${target}</b> に <b class="battle-log-damage">${dmg}</b> ダメージ！${crit ? ' <span class="battle-log-crit">✦ 会心！</span>' : ''}`);
 }
 function logHeal(target: string, amount: number): void {
-  log(`<b>${target}</b> の HPが <b style="color:var(--green);">${amount}</b> かいふくした！`);
+  log(`<b>${target}</b> の HPが <b class="battle-log-heal">${amount}</b> かいふくした！`);
 }
 
 /** 敵の行動候補表示 (ユーザー要望により完全撤去) */
@@ -747,6 +751,7 @@ function actuallyStartBattle(enemy: BattleEnemy): void {
   window.lastBattleRewardExp = 0;   // 2026/10/13 追加: リザルト用の獲得量は戦闘ごとに0から足し合わせる
   window.lastBattleRewardCoins = 0;
   bossReturnScheduled = false;
+  if (typeof resetActiveBattleNutrient === 'function') resetActiveBattleNutrient(); // 2026/10/15 追加(案A)
   // 「つよくなった！」演出画面用の集計を、新しい戦闘のたびにリセットする (2026/08/03 追加)
   if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
   // 図鑑新規登録演出のキューも同様に新しい戦闘のたびリセットする (2026/08/06 追加)
@@ -1048,6 +1053,7 @@ function endBattle(): void {
   if (intentEl) { intentEl.innerHTML = ''; intentEl.style.display = 'none'; }
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
+  if (typeof resetActiveBattleNutrient === 'function') resetActiveBattleNutrient(); // 2026/10/15 追加(案A)
   flushPendingRecruits(); // 2026/10/13 追加: 戦闘中につかまえた個体を、ここでパーティ/ボックスに加える
   takeoGuestActive = false; // タケオはあくまでゲスト参戦なので、戦闘が終わるたびに毎回外れる (2026/07/28 追加、2026/08/14 コメント更新)
   sweetPotatoGuestActive = false;

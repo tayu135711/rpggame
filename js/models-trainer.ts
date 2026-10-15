@@ -26,14 +26,19 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
   // 以前は作り直しで enhanceCharacterModel を呼んでいなかったため、服を着替えるたびに
   // 主人公だけ輪郭が消えて平らな見た目になっていた(最初の組み立ては「仕上げ → 装備」の順)。
   const polishOptions = targetGroup.userData && targetGroup.userData.polishOptions;
-  while (targetGroup.children.length) {
-    const child = targetGroup.children.pop();
+  // 釣り竿は主人公グループの外部機能が参照する専用子オブジェクトなので、
+  // 主人公モデルの再構築(装備変更・ロード時など)でも親子関係とマテリアルを維持する。
+  const preservedChildren = targetGroup.children.filter((child: any) =>
+    child.userData && child.userData.isFishingRod === true
+  );
+  [...targetGroup.children].forEach((child: any) => {
+    if (preservedChildren.includes(child)) return;
     targetGroup.remove(child);
     child.traverse((o: any) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     });
-  }
+  });
   const fresh = buildTrainerModel({
     clothed: !!(fighter && fighter.equips && fighter.equips['服']),
     hatless: !!(fighter && fighter.equips && fighter.equips['頭']),

@@ -765,7 +765,7 @@ html, body {
   left: 10px;
   top: 92px;                 /* 左上のメニュー/ステージ札の下 */
   z-index: 15;
-  width: min(300px, 30vw);   /* 2026/10/08: 36vw→30vw。横向きのスマホ(幅844)で、左端の敵の名前札にかぶっていた */
+  width: min(300px, 30vw);
   max-height: 112px;         /* 4行ぶん */
   overflow: hidden;
   display: flex;
@@ -775,18 +775,27 @@ html, body {
   box-sizing: border-box;
   border: 2px solid var(--ink);
   border-radius: 10px;
-  background: rgba(255, 251, 240, 0.9);
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
-  font-size: 13px;
+  background: rgba(20, 18, 28, 0.9);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4), 0 0 18px rgba(0, 0, 0, 0.2);
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
-  color: var(--ink);
+  color: #fff8e8;
   pointer-events: none;      /* 下のボタン操作をじゃましない */
 }
 #battle-log-history:empty { display: none; }
 /* 2026/10/13 追加: 長い行で札が縦に伸びて下が切れないよう、1行に収めて はみ出しは「…」にする */
-.battle-log-history-entry { opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.battle-log-history-entry { opacity: 0.62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; min-height: 20px; padding: 1px 7px; border-left: 4px solid #8b8794; text-shadow: 0 1px 1px #000; }
 .battle-log-history-entry:first-child { opacity: 1; font-weight: 800; }
+.battle-log-coop { border-left-color: #ff8a28; color: #fff0bd; }
+.battle-log-crit { border-left-color: #ff4b4b; color: #ffd0d0; }
+.battle-log-support { border-left-color: #49d58e; color: #d9ffe9; }
+.battle-log-status { border-left-color: #b998ff; color: #eadfff; }
+.battle-log-actor { color: #9ed8ff; font-weight: 900; }
+.battle-log-arrow { color: #ffc857; padding: 0 4px; }
+.battle-log-damage { color: #ff8f8f; font-size: 1.12em; }
+.battle-log-heal { color: #72efaa; font-size: 1.12em; }
+.battle-log-crit { color: #ff8b8b; font-weight: 900; }
 /* 2026/10/08 追加: 横向きのスマホなど高さの低い画面では、文字と高さを小さくして敵の名前札・コマンドにかぶらないようにする */
 @media (max-height: 480px) {
   /* 上(y=88)に置くと、敵が1体の時の大きなHPカードにかぶるので、左側の空き(敵の札の下〜自分のカードの上)へ下げる */

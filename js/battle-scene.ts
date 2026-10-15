@@ -790,7 +790,8 @@ function getSpeed(entity: any): number {
   if (!entity) return 10;
   const spdMult = (entity.spdBuffTurns > 0 && entity.spdBuffMult) ? entity.spdBuffMult : 1;
   const freshnessSpdMult = (typeof window.getFreshnessEffects === 'function') ? window.getFreshnessEffects(entity).spdMult : 1;
-  if (entity.isTrainer) return (14 + Math.random() * 2) * spdMult;
+  // 2026/10/15 変更: 食べた仲間(果物)で増えたすばやさ(eatenBonus.spd)を足す
+  if (entity.isTrainer) return (14 + ((typeof eatenBonus !== 'undefined') ? eatenBonus.spd : 0) + Math.random() * 2) * spdMult;
   const atk = typeof entity.atk === 'number'
     ? entity.atk
     : ((entity.type && entity.type.atk) || (entity.typeRef && entity.typeRef.atk) || 5);

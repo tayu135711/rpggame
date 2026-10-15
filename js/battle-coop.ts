@@ -3,8 +3,7 @@
    内容: 食べた栄養(たんぱく質など)があるとき、総攻撃が約7秒の「連携攻撃」になる。
          味方が敵のまわりへ跳んでいって囲み、順番に突撃し、最後は頭上へ集まって
          炎の柱とともに叩きつける。カメラも専用の軌道で動く。
-   プロトタイプでは「たんぱく質 → 火」だけ。ほかの栄養は今までの総攻撃のまま
-   (動きの計算は属性に依存しないので、属性ごとの見た目はあとから差し替えるだけで増やせる)。
+   栄養ごとに炎・自然・闇・光の連携攻撃へ分岐し、柱・バナー・フラッシュの色も属性に合わせる。
    依存: battle-scene.ts(battleNow/battleScene) / battle-camera.ts / battle-effects.ts /
          battle-ui.ts(wait/log) / battle-commands.ts(executeAllOutAttack から呼ばれる) / stomach.ts(栄養)
    読み込み順: battle-commands.ts の後
@@ -60,6 +59,8 @@ interface CoopCtx {
   cz: number;
   /** 大きな敵のときにカメラを引く量(computeSizePullbackFromEnemyBounds) */
   pullback: number;
+  /** 栄養から決まる連携攻撃の属性。動きのスタイルにも使う */
+  element?: string;
 }
 interface CoopAllyCtx extends CoopCtx {
   /** 何番目の味方か / 参加人数 */
@@ -125,6 +126,10 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
   const ringZ = (angle: number, r: number) => c.cz + r * Math.cos(angle);
   const facing = (x: number, z: number) => Math.atan2(c.cx - x, c.cz - z); // 敵のほうを向く(モデルは+zが正面)
   const baseFacing = Math.PI;                  // 元の向き(敵側の-zを向く)
+  const element = c.element || 'fire';
+  const isNature = element === 'nature';
+  const isWater = element === 'water';
+  const isDark = element === 'dark';
 
   // --- 開始前 ---
   if (t <= 0) {
@@ -134,11 +139,13 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
   // --- ため: その場で炎をまとって少し膨らむ ---
   if (t < P.chargeEnd) {
     const p = t / P.chargeEnd;
+    const pulse = Math.sin(p * Math.PI * 3 + (isNature ? c.i * 0.7 : 0));
     return {
-      x: c.baseX,
-      y: 0.07 * Math.sin(p * Math.PI * 3),
+      x: c.baseX + (isNature ? 0.12 * Math.sin(p * Math.PI * 4 + c.i) : 0),
+      y: isNature ? 0.1 * Math.abs(pulse) : (isWater ? 0.05 * pulse : 0.07 * pulse),
       z: c.baseZ,
-      rotY: coopLerpAngle(baseFacing, facing(c.baseX, c.baseZ), coopEaseOut(p)),
+      rotY: coopLerpAngle(baseFacing, facing(c.baseX, c.baseZ), coopEaseOut(p))
+        + (isNature ? 0.35 * Math.sin(p * Math.PI * 4 + c.i) : 0),
       scale: c.baseScale * coopLerp(1, big, coopEaseOut(p)),
     };
   }
@@ -150,13 +157,24 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     const tz = ringZ(a0, R);
     const x = coopLerp(c.baseX, tx, p);
     const z = coopLerp(c.baseZ, tz, p);
-    return { x, y: 1.7 * 4 * p * (1 - p), z, rotY: facing(x, z), scale: c.baseScale * big };
+    const arcWave = Math.sin(p * Math.PI * 2 + c.i * 2.1) * Math.sin(p * Math.PI);
+    const dance = Math.sin(p * Math.PI * 2 + c.i) * Math.sin(p * Math.PI);
+    return {
+      x: x + (isNature ? 0.18 * dance : 0.06 * arcWave),
+      y: 1.7 * 4 * p * (1 - p) + (isNature ? 0.25 * Math.abs(dance) : 0),
+      z: z + (isWater ? 0.08 * arcWave : 0),
+      rotY: facing(x, z) + (isNature ? 0.8 * dance : 0.18 * arcWave), scale: c.baseScale * big,
+    };
   }
 
   // --- 乱舞: 輪になってゆっくり回りながら、自分の番で敵へ突撃して戻る ---
   if (t < P.gatherFrom) {
-    const sway = dir * 0.28 * Math.sin((Math.PI * (t - P.flyEnd)) / (P.gatherFrom - P.flyEnd));
-    const angle = a0 + sway;
+    const phase = (t - P.flyEnd) / (P.gatherFrom - P.flyEnd);
+    const danceEnvelope = Math.sin(Math.PI * phase);
+    const dance = danceEnvelope * Math.sin(t * 0.025 + c.i * 1.7);
+    const freeWave = danceEnvelope * Math.sin(t * 0.009 + c.i * 2.1);
+    const sway = dir * (isNature ? 0.42 : isWater ? 0.34 : 0.28) * Math.sin(Math.PI * phase);
+    const angle = a0 + sway + (isDark ? 0.14 * dance : 0) + 0.025 * freeWave;
     const s0 = coopStrikeStart(c.i, c.n);
     const q = (t - s0) / COOP_STRIKE_DURATION;
     let dash = 0;
@@ -165,10 +183,16 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
         ? Math.sin((q / COOP_STRIKE_IMPACT_AT) * (Math.PI / 2))            // 一気に踏み込む
         : coopEaseInOut(1 - (q - COOP_STRIKE_IMPACT_AT) / (1 - COOP_STRIKE_IMPACT_AT)); // ゆっくり戻る
     }
-    const r = R - (R - COOP_STRIKE_REACH) * dash;
+    const r = R - (R - COOP_STRIKE_REACH) * dash + 0.05 * freeWave;
     const x = ringX(angle, r);
     const z = ringZ(angle, r);
-    return { x, y: 0.35 * dash, z, rotY: facing(x, z), scale: c.baseScale * big * (1 + 0.12 * dash) };
+    return {
+      x: x + (isNature ? 0.2 * dance : isDark ? 0.12 * dance : 0),
+      y: 0.35 * dash + 0.08 * freeWave + (isNature ? 0.2 * Math.abs(dance) : isWater ? 0.12 * dance : 0),
+      z,
+      rotY: facing(x, z) + (isNature ? 1.25 * dance : isDark ? 0.9 * dance : 0),
+      scale: c.baseScale * big * (1 + 0.12 * dash + (isNature ? 0.04 * Math.abs(dance) : 0)),
+    };
   }
 
   // --- 集結: 螺旋を描きながら、敵の頭上へ集まる(回転が速くなる) ---
@@ -340,15 +364,21 @@ function removeCoopBanner(): void {
  * 既存のエフェクトと同じ「使い捨てGroupを自前のrAFループでアニメして最後に破棄する」方式。
  * 戻り値の関数を呼ぶと、途中でも即座に片付ける(戦闘が途中で終わったとき用)。
  */
-function spawnCoopFirePillar(cx: number, cz: number, startAt: number): () => void {
+function spawnCoopFirePillar(cx: number, cz: number, startAt: number, element: string = 'fire'): () => void {
   const bScene = window.battleScene;
   if (!bScene || typeof THREE === 'undefined') return () => {};
+  const palette: Record<string, { outer: number; core: number }> = {
+    fire: { outer: 0xff5a14, core: 0xffd070 }, nature: { outer: 0x35b85a, core: 0xc7ff82 },
+    dark: { outer: 0x7b35c9, core: 0xe0a0ff }, light: { outer: 0xffc928, core: 0xffffd0 },
+    water: { outer: 0x208fe8, core: 0xa8efff },
+  };
+  const colors = palette[element] || palette.fire;
   const group: BattleObject3DLike = new THREE.Group();
   const outerMat = new THREE.MeshBasicMaterial({
-    color: 0xff5a14, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    color: colors.outer, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const coreMat = new THREE.MeshBasicMaterial({
-    color: 0xffd070, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    color: colors.core, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const outer: BattleObject3DLike = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, 5, 18, 1, true), outerMat);
   const core: BattleObject3DLike = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 5.2, 14, 1, true), coreMat);
@@ -454,6 +484,15 @@ function coopSfx(name: string): void {
   const sfx = window.SFX as Record<string, unknown> | undefined;
   if (sfx && typeof sfx[name] === 'function') (sfx[name] as () => void)();
 }
+function coopElementSfx(name: string, element: string): void {
+  // 属性ごとに既存の短いSEを使い分け、連携攻撃の属性が音でも伝わるようにする。
+  if (name === 'skillReady') {
+    if (element === 'water') { coopSfx('heal'); return; }
+    if (element === 'nature') { coopSfx('gachaCharge'); return; }
+    if (element === 'dark') { coopSfx('gachaCharge'); return; }
+  }
+  coopSfx(name);
+}
 
 /**
  * 栄養つき総攻撃(連携攻撃)の実行。executeAllOutAttack から、栄養があるときだけ呼ばれる。
@@ -470,8 +509,15 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     return;
   }
 
-  // 栄養を使い切る(戦闘が途中で終わっても、使った分は戻らない)
-  consumeNutrient(nutrient);
+  // 2026/10/15 更新(案A): 栄養1つで、その戦闘の間は何度でも連携攻撃。
+  // 初回発動時に栄養を1つ使い切り、戦闘中(activeBattleNutrient)は追加消費なしで持続する。
+  const alreadyActive = (typeof getActiveBattleNutrient === 'function') && getActiveBattleNutrient() === nutrient;
+  if (!alreadyActive) {
+    consumeNutrient(nutrient);
+    if (typeof setActiveBattleNutrient === 'function') {
+      setActiveBattleNutrient(nutrient);
+    }
+  }
   const elementName = (window.ELEMENT_NAMES && window.ELEMENT_NAMES[element]) || element;
   const nutrientName = NUTRIENT_NAMES[nutrient];
 
@@ -489,7 +535,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   const cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
   const cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
   const pullback = (typeof window.computeSizePullbackFromEnemyBounds === 'function') ? window.computeSizePullbackFromEnemyBounds() : 0;
-  const ctx: CoopCtx = { cx, cz, pullback };
+  const ctx: CoopCtx = { cx, cz, pullback, element };
 
   log(`<b>そうこうげき！ ${nutrientName}の力で ${elementName}の 連携攻撃！</b>`);
 
@@ -508,7 +554,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     active: true, start, ctx,
     pos: new THREE.Vector3(), look: new THREE.Vector3(),
   };
-  const disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom);
+  const disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom, element);
 
   const cleanup = () => {
     meshes.forEach((m) => { if (m && m.userData.coopAnim) finishCoopAllyMesh(m); });
@@ -522,20 +568,22 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
 
   // --- 時刻どおりに起こす出来事 ---
   const events: { at: number; run: () => void }[] = [];
-  const flashOrange = (peak: number) => { if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ff8a28', peak); };
+  const elementColors: Record<string, string> = { fire: '#ff8a28', nature: '#63d86d', dark: '#b67cff', light: '#ffe36b', water: '#64c9ff' };
+  const elementColor = elementColors[element] || elementColors.fire;
+  const flashOrange = (peak: number) => { if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(elementColor, peak); };
   const shake = (mag: number) => { if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(mag); };
 
   // ため: 技名のバナーと、全員が炎をまとう
   events.push({ at: 0, run: () => {
-    showCoopBanner('そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, '#ff6a1a');
+    showCoopBanner('そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, elementColor);
     if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
-    coopSfx('skillReady');
+    coopElementSfx('skillReady', element);
   } });
   [0, 280, 560].forEach((at) => events.push({ at, run: () => {
     meshes.forEach((m) => { if (m && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, element, { skill: true, offsetY: 0.3 }); });
   } }));
   // 跳躍の合図
-  events.push({ at: COOP_PHASE.chargeEnd, run: () => { flashOrange(0.25); coopSfx('gachaCharge'); } });
+  events.push({ at: COOP_PHASE.chargeEnd, run: () => { flashOrange(0.25); coopElementSfx('gachaCharge', element); } });
 
   // 乱舞: 1人ずつの突撃。当たる瞬間にダメージを入れる
   plan.rows.forEach((row, i) => {
@@ -556,7 +604,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   });
 
   // 集結: 炎の柱が立つ
-  events.push({ at: COOP_PHASE.gatherFrom, run: () => { flashOrange(0.3); coopSfx('skillReady'); } });
+  events.push({ at: COOP_PHASE.gatherFrom, run: () => { flashOrange(0.3); coopElementSfx('skillReady', element); } });
   [0, 300, 600].forEach((d) => events.push({ at: COOP_PHASE.gatherFrom + d, run: () => {
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.2 });
   } }));
@@ -574,7 +622,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     }
     if (typeof window.triggerShockwave === 'function') window.triggerShockwave();
     shake(0.45);
-    if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ffb040', 0.85);
+    if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(elementColor, 0.85);
     coopSfx('hitBig');
   } });
 

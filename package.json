@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node test/test_suite.js && node test/test_battle_layout.js && node test/test_tutorial_cursor.js",
+    "test": "node test/test_suite.js && node test/test_battle_layout.js && node test/test_tutorial_cursor.js && node test/test_eat_bonus.js",
     "test:boot": "node test/test_boot_sequence.js",
     "test:village": "node test/test_village_town.js",
     "test:village-reach": "node test/test_village_reach.js",

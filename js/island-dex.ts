@@ -23,7 +23,10 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
   const openBoxBtnEl = document.getElementById('btn-open-box')!;
-  if (openBoxBtnEl) openBoxBtnEl.style.display = explorationPartyLocked ? 'none' : '';
+  if (openBoxBtnEl) {
+    openBoxBtnEl.style.display = '';
+    openBoxBtnEl.textContent = explorationPartyLocked ? 'ボックス(たべる)' : 'ボックス';
+  }
 
   const el = document.getElementById('party-roster')!;
   const fighters = getAllFighters();
@@ -62,6 +65,7 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
           <div class="roster-hp-track"><span style="width:${hpPct}%;"></span></div>
           <div class="roster-stat-grid"><span>ATK <strong>${f.atk}</strong></span><span>MP <strong>${typeof f.mp === 'number' ? `${Math.max(0, Math.ceil(f.mp))}/${f.maxMp}` : '—'}</strong></span></div>
         </div>
+        ${(f.isTrainer && typeof getEatenBonusHtml === 'function') ? getEatenBonusHtml() : ''}
         <div class="roster-equip-line"><span>装備</span><span>頭 ${headText}</span><span>服 ${bodyText}</span><span>足 ${legText}</span></div>
         ${evoBadge}
         <div class="roster-card-actions">
@@ -85,10 +89,6 @@ window.renderPartyRoster = renderPartyRoster;
 let boxSearchQuery = '';
 
 function renderBoxRoster() {
-  if (explorationPartyLocked) {
-    showToast('探索中は ボックスを ひらけません');
-    return;
-  }
   const el = document.getElementById('party-roster')!;
   
   const query = boxSearchQuery.trim().toLowerCase();
@@ -133,7 +133,9 @@ function renderBoxRoster() {
         <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>ATK <strong>${f.atk}</strong></span></div>
         <div class="box-card-note">${canEat ? '食べられる仲間' : '特別な仲間：食べられません'}</div>
         <div class="roster-card-actions box-actions">
-          <button class="btn roster-action primary" onclick="actionCallFromBox(${index})">パーティへ</button>
+          ${explorationPartyLocked
+            ? '<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>'
+            : `<button class="btn roster-action primary" onclick="actionCallFromBox(${index})">パーティへ</button>`}
           ${canEat ? `<button class="btn roster-action eat" onclick="requestEatFromBox(${index})">たべる</button>` : ''}
         </div>
       </article>
@@ -144,9 +146,9 @@ function renderBoxRoster() {
     <div class="box-view">
       <div class="box-view-heading">
         <div><strong>なかまの れいぞうこ</strong><span class="party-count">${box.length}体</span></div>
-        <button class="btn roster-tab secondary" onclick="renderPartyRoster()">パーティへ</button>
+        <button class="btn roster-tab secondary" onclick="renderPartyRoster({ locked: ${explorationPartyLocked} })">パーティへ</button>
       </div>
-      <div class="box-view-note">ここにいる間は鮮度の劣化がゆっくりになるよ。カードのボタンから移動・食事ができます。</div>
+      <div class="box-view-note">${explorationPartyLocked ? '探索中はパーティの入れ替えはできません。仲間を食べて胃袋やHPの回復ができます。' : 'ここにいる間は鮮度の劣化がゆっくりになるよ。カードのボタンから移動・食事ができます。'}</div>
       <div class="box-search-row">
         <label for="box-search-input">なかまを探す</label>
         <input id="box-search-input" type="search" value="${escapeHtml(boxSearchQuery)}" placeholder="名前・属性・とくぎ">
@@ -490,6 +492,13 @@ if (exploreMenuPartyBtn) {
   exploreMenuPartyBtn.addEventListener('click', () => {
     renderPartyRoster({ locked: true });
     partyModal.style.display = 'flex';
+  });
+}
+
+const exploreMenuInvBtn = document.getElementById('btn-explore-inventory');
+if (exploreMenuInvBtn) {
+  exploreMenuInvBtn.addEventListener('click', () => {
+    openInventoryModal();
   });
 }
 

@@ -69,6 +69,8 @@ if (btnAllOut) {
   });
 }
 
+declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promise<void>;
+
 /**
  * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
  * カメラは1人ずつ寄る演出をやめ、パーティ全体が見えるワイド画面(BATTLE_CAM_ACTION_POS_WIDE)
@@ -78,13 +80,15 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
   updateAllyHpList();
 
-  // 2026/10/14 追加: 栄養(いまは たんぱく質)を食べていれば、総攻撃は約7秒の「連携攻撃」になる
-  // (味方が敵を囲んで突撃し、炎の柱で締める。battle-coop.ts)。栄養を1つ使い切る。
+  // 2026/10/14 追加、2026/10/15 更新(案A): 栄養(たんぱく質など)があれば、総攻撃は約7秒の「連携攻撃」になる
+  // (味方が敵を囲んで突撃し、炎の柱で締める。battle-coop.ts)。
+  // 案A: 栄養1つで、その戦闘の間は何度でも連携攻撃(魚3匹で3戦闘ぶん)。
   // 演出に必要なものが揃わないときは、executeCoopAttack側から allowCoop=false でこの関数を呼び直す。
-  if (allowCoop && typeof pickAllOutNutrient === 'function' && typeof executeCoopAttack === 'function') {
-    const nutrient = pickAllOutNutrient();
-    if (nutrient) {
-      await executeCoopAttack(fighters, nutrient);
+  if (allowCoop && typeof executeCoopAttack === 'function') {
+    const activeNutrient = (typeof getActiveBattleNutrient === 'function') ? getActiveBattleNutrient() : null;
+    const availableNutrient = activeNutrient || ((typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null);
+    if (availableNutrient) {
+      await executeCoopAttack(fighters, availableNutrient);
       return;
     }
   }

@@ -8,6 +8,13 @@
    - パーティ在籍中は壁時計時間でそのまま劣化が進む。ボックス(冷蔵庫)预け中は
      完全停止ではなく FRIDGE_DECAY_MULT 倍のスロー劣化になる (2026/08/09 修正)
    - bestBeforeMs を超えると「賞味期限切れ」(EXPIRED)、useByMs を超えると「消費期限切れ」(SPOILED)
+   - 2026/10/13 変更: 2つの期限の「意味」を本物の制度に合わせた。
+       賞味期限切れ(EXPIRED) = おいしさ(品質)が落ちただけ。食べても安全。戦闘では少し元気がない(ATK-10%)だけで、症状は出ない
+       消費期限切れ(SPOILED) = 安全でない。食べると食中毒の抽選に入り、戦闘では食中毒の症状(食材ごと)が出る
+   - 2026/10/13 追加: 期限の種類(FRESHNESS_TABLEのdeadlineType)を食べ物ごとに持たせた。
+       消費期限型('use')  : 新鮮 → もうすぐ期限(まだ安全・品質も落ちない) → 消費期限切れ(危険)
+       賞味期限型('best') : 新鮮 → 賞味期限切れ(安全・味が落ちるだけ) → 傷んでいる(ずっと後。危険)
+     期限までの残り時間も表示する(消費期限まで あと12分 など。冷蔵庫の中なら進みが遅いぶん長く表示される)
    - トレーナー本体・ゲストNPC(タケオ)には適用しない(typeRefがFRESHNESS_TABLEに無いので自動的に対象外)
 ========================================================= */
 
@@ -57,6 +64,26 @@ function initFreshness(fighter: Fighter): void {
 }
 
 /**
+ * いま、この仲間の鮮度が「現実の1ミリ秒あたり何ミリ秒ぶん」進むか(劣化の進む速さ)。
+ *   パーティ在籍中 = 1倍 / ステージ7の熱の中 = STAGE7_HEAT_DECAY_MULT倍 / ボックス(冷蔵庫) = FRIDGE_DECAY_MULT倍
+ *   パーティにもボックスにもいない(戦闘中の一時ゲスト等) = 0(進めない)
+ * tickFreshness(実際に進める)と、期限までの残り時間の表示(getFreshnessDeadlineText)が同じ値を使う。
+ */
+function getFreshnessDecayMult(fighter: Fighter): number {
+  const inParty = (typeof party !== 'undefined') && party.indexOf(fighter) !== -1;
+  const inBox   = (typeof box   !== 'undefined') && box.indexOf(fighter)   !== -1;
+  if (inParty) {
+    // 2026/08/05 追加: ステージ7(焼肉の島)は溶岩グリルの熱で「真夏の暑さ」状態になっており、
+    // その最中(島に戻っていない間)だけ鮮度劣化がSTAGE7_HEAT_DECAY_MULT倍で進む
+    const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
+    const inStage7Heat = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
+    return inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
+  }
+  if (inBox) return (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
+  return 0;
+}
+
+/**
  * 経過した壁時計時間ぶんだけ freshnessElapsedMs を進める。
  * 【2026/08/09 修正】「ボックス(冷蔵庫)预け中は完全停止」だった仕様を、
  * 「冷蔵庫の中でも現実は少しずつ傷む」に合わせて FRIDGE_DECAY_MULT 倍のスロー劣化へ変更。
@@ -71,28 +98,21 @@ function tickFreshness(fighter: Fighter): void {
   const last = fighter.lastFreshnessTick || now;
   const elapsed = Math.max(0, now - last);
 
-  const inParty = (typeof party !== 'undefined') && party.indexOf(fighter) !== -1;
-  const inBox   = (typeof box   !== 'undefined') && box.indexOf(fighter)   !== -1;
+  const inBox = (typeof box !== 'undefined') && box.indexOf(fighter) !== -1;
+  const mult  = getFreshnessDecayMult(fighter);
 
-  let mult = 0; // パーティにもボックスにもいない(戦闘中の一時ゲスト等)場合は進めない
-  if (inParty) {
-    // 2026/08/05 追加: ステージ7(焼肉の島)は溶岩グリルの熱で「真夏の暑さ」状態になっており、
-    // その最中(島に戻っていない間)だけ鮮度劣化がSTAGE7_HEAT_DECAY_MULT倍で進む
-    const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
-    const inStage7Heat = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
-    mult = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
-  } else if (inBox) {
-    // 2026/10/07 修正: 冷蔵庫(ボックス)预け中は鮮度が回復し、HP・MPも回復するリフレッシュ仕様！
-    const recoverRate = 1.5;
-    fighter.freshnessElapsedMs = Math.max(0, (fighter.freshnessElapsedMs || 0) - elapsed * recoverRate);
+  if (inBox) {
+    // 2026/10/13 修正: 2026/10/07の「ボックスに入れると鮮度が回復する」仕様をやめ、鮮度は
+    // FRIDGE_DECAY_MULT倍のスロー劣化(=遅らせるだけ)に戻した。学びの回廊で教えている
+    // 「冷蔵庫は菌を殺すのではなく、増える速度を遅らせるだけ」と食い違っていたため。
+    // 傷んでしまった個体は、ボックスに入れても新鮮には戻らない。
+    // 一方、HP・MPの回復(ボックス=休憩所)は鮮度とは別物なのでそのまま残してある。
     if (fighter.hp < fighter.maxHp) {
       fighter.hp = Math.min(fighter.maxHp, fighter.hp + Math.max(1, fighter.maxHp * 0.1 * (elapsed / 5000)));
     }
     if (typeof fighter.mp === 'number' && fighter.mp < fighter.maxMp) {
       fighter.mp = Math.min(fighter.maxMp, fighter.mp + Math.max(1, fighter.maxMp * 0.1 * (elapsed / 5000)));
     }
-    fighter.lastFreshnessTick = now;
-    return;
   }
 
   fighter.freshnessElapsedMs = (fighter.freshnessElapsedMs || 0) + elapsed * mult;
@@ -121,6 +141,66 @@ function getFreshnessStatus(fighter: Fighter): FreshnessStatus {
   return FRESHNESS_STATUS.FRESH;
 }
 
+/* ---------------------------------------------------------
+   期限の種類・状態の名前・期限までの残り時間 (2026/10/13 追加)
+--------------------------------------------------------- */
+
+/** この仲間の期限の種類('use'=消費期限型 / 'best'=賞味期限型)。テーブルに無ければ安全側の'use' */
+function getDeadlineType(fighter: Fighter): DeadlineType {
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  const table = name ? FRESHNESS_TABLE[name] : undefined;
+  return table ? table.deadlineType : 'use';
+}
+
+/**
+ * 鮮度の状態の呼び名。期限の種類で中身が変わる(魚も'use'として同じ名前を使う)。
+ *   消費期限型: 新鮮 / もうすぐ期限 / 消費期限切れ
+ *   賞味期限型: 新鮮 / 賞味期限切れ / 傷んでいる
+ */
+function getFreshnessStatusName(status: FreshnessStatus, type: DeadlineType): string {
+  if (status === FRESHNESS_STATUS.SPOILED) return type === 'use' ? '消費期限切れ' : '傷んでいる';
+  if (status === FRESHNESS_STATUS.EXPIRED) return type === 'use' ? 'もうすぐ期限' : '賞味期限切れ';
+  return '新鮮';
+}
+
+/** 期限の長さ(ミリ秒)を「12分」「2時間10分」のように読みやすくする。100時間以上は丸める */
+function formatDeadlineDuration(ms: number): string {
+  const totalMin = Math.max(0, Math.ceil(ms / MINUTE_MS));
+  if (totalMin < 60) return `${totalMin}分`;
+  const h = Math.floor(totalMin / 60);
+  if (h >= 100) return '100時間以上';
+  const m = totalMin % 60;
+  return m > 0 ? `${h}時間${m}分` : `${h}時間`;
+}
+
+/**
+ * 表示用: この仲間の「期限の説明」を1行で返す(対象外は空文字)。
+ *   消費期限型の新鮮/もうすぐ期限 … 「消費期限まで あと12分」 / 賞味期限型の新鮮 … 「賞味期限まで あと45分」
+ *   賞味期限型の賞味期限切れ … 「賞味期限切れ(食べても安全・味は落ちる)」 / 消費期限切れ・傷んでいる … 「(食べると危険)」
+ * 残り時間は、いまの劣化の進み方(getFreshnessDecayMult)で割った「現実の時間」で出す。
+ * 冷蔵庫(ボックス)の中なら進みが10倍遅いぶん、残り時間が長く表示される(=冷蔵庫の効果が数字で見える)。
+ */
+function getFreshnessDeadlineText(fighter: Fighter): string {
+  if (!isFreshnessTarget(fighter)) return '';
+  const status = getFreshnessStatus(fighter);
+  const type = getDeadlineType(fighter);
+  if (status === FRESHNESS_STATUS.SPOILED) {
+    return type === 'use' ? '消費期限切れ(食べると危険)' : '傷んでいる(食べると危険)';
+  }
+  if (status === FRESHNESS_STATUS.EXPIRED && type === 'best') {
+    return '賞味期限切れ(食べても安全・味は落ちる)';
+  }
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  const table = FRESHNESS_TABLE[name!]!;
+  const deadlineMs = type === 'use' ? table.useByMs : table.bestBeforeMs;
+  const remainMs = Math.max(0, deadlineMs - (fighter.freshnessElapsedMs || 0));
+  const mult = getFreshnessDecayMult(fighter);
+  const realRemainMs = mult > 0 ? remainMs / mult : remainMs;
+  const label = type === 'use' ? '消費期限' : '賞味期限';
+  const note = mult > 0 && mult < 1 ? '(冷蔵中)' : (mult > 1 ? '(暑さで早まる)' : '');
+  return `${label}まで あと${formatDeadlineDuration(realRemainMs)}${note}`;
+}
+
 /** 現在の鮮度状態に応じたATK倍率を返す(通常攻撃・とくぎのダメージ計算に掛ける) */
 function getFreshnessAtkMult(fighter: Fighter): number {
   return getFreshnessEffects(fighter).atkMult;
@@ -139,7 +219,9 @@ function getFreshnessAtkMult(fighter: Fighter): number {
      じわじわ効くだるさ(乳製品・菓子。カテゴリ不明の個体もこの扱い) → ATK低下(従来路線)
      カビ毒(パン)               → 冷蔵・加熱どちらでも防げない特殊枠。今のところ該当する
                                     捕獲可能モンスターは存在しない(将来の「ステージ16」用に予約)
-   賞味期限切れ(EXPIRED)=軽度、消費期限切れ(SPOILED)=重度で症状の強さを段階分けする。
+   2026/10/13 変更: 症状が出るのは消費期限切れ(SPOILED)だけにした。以前は賞味期限切れ(EXPIRED)でも
+   軽い症状(命中率低下・行動失敗など)が出ていたが、賞味期限は「おいしく食べられる期限」で安全の
+   期限ではないので、豆知識で教えている内容と食い違っていた。賞味期限切れは品質低下(ATK-10%)のみ。
 ========================================================= */
 const FOOD_CATEGORY: Record<'DAIRY' | 'FRUIT' | 'SEAFOOD' | 'MEAT' | 'BREAD', FoodCategoryValue> =
   { DAIRY: 'dairy', FRUIT: 'fruit', SEAFOOD: 'seafood', MEAT: 'meat', BREAD: 'bread' };
@@ -182,22 +264,29 @@ function getFreshnessEffects(fighter: Fighter): FreshnessEffects {
   const base: FreshnessEffects = { atkMult: 1, spdMult: 1, missChance: 0, turnFailChance: 0 };
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.FRESH) return base;
-  const severe   = status === FRESHNESS_STATUS.SPOILED; // 消費期限切れ=重度症状
+  // 2026/10/13 変更: EXPIRED は安全なので、食中毒の症状(命中率低下・行動失敗・すばやさ低下)は出さない。
+  //   賞味期限型の賞味期限切れ = 「おいしさが落ちた」だけ → 少し元気がない(ATK-10%)
+  //   消費期限型の「もうすぐ期限」 = まだ傷んでいないので、品質も落ちない(何も起きない)
+  if (status === FRESHNESS_STATUS.EXPIRED) {
+    return getDeadlineType(fighter) === 'best' ? { ...base, atkMult: FRESHNESS_EXPIRED_ATK_MULT } : base;
+  }
+
+  // ここから先は消費期限切れ(SPOILED)。安全でないので、食材ごとの食中毒の症状が出る
   const category = getFoodCategory(fighter);
 
   switch (category) {
     case FOOD_CATEGORY.MEAT: // カンピロバクター/大腸菌: 長引く・行動不能もあり
-      return { atkMult: severe ? 0.85 : 0.94, spdMult: 1, missChance: 0, turnFailChance: severe ? 0.28 : 0.10 };
+      return { atkMult: 0.85, spdMult: 1, missChance: 0, turnFailChance: 0.28 };
     case FOOD_CATEGORY.SEAFOOD: // 腸炎ビブリオ: 発症が早い(発熱・視界ぼやけ)
-      return { atkMult: severe ? 0.85 : 0.94, spdMult: 1, missChance: severe ? 0.32 : 0.14, turnFailChance: 0 };
+      return { atkMult: 0.85, spdMult: 1, missChance: 0.32, turnFailChance: 0 };
     case FOOD_CATEGORY.FRUIT: // 赤痢菌: 下痢中心ですばやさ低下
-      return { atkMult: severe ? 0.9  : 0.97, spdMult: severe ? 0.6 : 0.85, missChance: 0, turnFailChance: 0 };
+      return { atkMult: 0.9, spdMult: 0.6, missChance: 0, turnFailChance: 0 };
     case FOOD_CATEGORY.BREAD: // カビ毒(マイコトキシン): 全身に効く「全部乗せ」の弱体化(現状は該当モンスターなし)
-      return { atkMult: severe ? 0.7 : 0.85, spdMult: severe ? 0.7 : 0.85, missChance: severe ? 0.2 : 0.1, turnFailChance: severe ? 0.15 : 0.06 };
+      return { atkMult: 0.7, spdMult: 0.7, missChance: 0.2, turnFailChance: 0.15 };
     case FOOD_CATEGORY.DAIRY:
     default:
       // カテゴリ未設定の個体も含め、従来通り「じわじわ効くATK低下」を基本にする
-      return { atkMult: severe ? FRESHNESS_SPOILED_ATK_MULT : FRESHNESS_EXPIRED_ATK_MULT, spdMult: 1, missChance: 0, turnFailChance: 0 };
+      return { atkMult: FRESHNESS_SPOILED_ATK_MULT, spdMult: 1, missChance: 0, turnFailChance: 0 };
   }
 }
 
@@ -213,6 +302,12 @@ function checkFreshnessImpairment(fighter: Fighter): FreshnessImpairment {
   const eff = getFreshnessEffects(fighter);
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.FRESH) return { failed: false, missed: false, flavorText: null };
+  // 2026/10/13 追加: EXPIRED は症状ではない(行動失敗や命中率低下は起こさない)。
+  // 賞味期限型の賞味期限切れだけ「味が落ちて元気がない」と一言添え、消費期限型の「もうすぐ期限」は何も言わない
+  if (status === FRESHNESS_STATUS.EXPIRED) {
+    const text = getDeadlineType(fighter) === 'best' ? '賞味期限が 切れて、すこし 元気が ない……' : null;
+    return { failed: false, missed: false, flavorText: text };
+  }
   if (eff.turnFailChance > 0 && Math.random() < eff.turnFailChance) {
     return { failed: true, missed: false, reasonText: '食あたりの はきけと はらいたで、うごけない……' };
   }
@@ -239,7 +334,8 @@ function checkFreshnessImpairment(fighter: Fighter): FreshnessImpairment {
 function getFreshnessTintHex(fighter: Fighter): FreshnessTint | null {
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.SPOILED) return { colorHex: 0x6a6a6a, emissiveHex: 0x2a2a2a, intensity: 0.55 }; // 重度: 濃いグレー
-  if (status === FRESHNESS_STATUS.EXPIRED) return { colorHex: 0x9a9a8a, emissiveHex: 0x3a3a30, intensity: 0.3 };  // 軽度: くすんだまだら
+  // 賞味期限型の賞味期限切れ: くすんだまだら(味が落ちた見た目)。消費期限型の「もうすぐ期限」はまだ傷んでいないので見た目は変えない
+  if (status === FRESHNESS_STATUS.EXPIRED && getDeadlineType(fighter) === 'best') return { colorHex: 0x9a9a8a, emissiveHex: 0x3a3a30, intensity: 0.3 };
   return null;
 }
 
@@ -254,10 +350,20 @@ function getFreshnessBadgeColor(fighter: Fighter): string {
 /** バッジ表示用の短いラベルを返す(対象外のfighterは空文字) */
 function getFreshnessLabel(fighter: Fighter): string {
   if (!isFreshnessTarget(fighter)) return '';
-  const status = getFreshnessStatus(fighter);
-  if (status === FRESHNESS_STATUS.SPOILED) return '消費期限切れ';
-  if (status === FRESHNESS_STATUS.EXPIRED) return '賞味期限切れ';
-  return '新鮮';
+  return getFreshnessStatusName(getFreshnessStatus(fighter), getDeadlineType(fighter));
+}
+
+/**
+ * 期限の説明1行のHTML片(「消費期限まで あと12分」など。対象外は空文字)。
+ * カードの名前の下などに置く。色は鮮度バッジと同じ(緑=新鮮/黄=もうすぐ期限・賞味期限切れ/赤=危険)。
+ */
+function getFreshnessDeadlineHtml(fighter: Fighter): string {
+  if (!isFreshnessTarget(fighter)) return '';
+  const text = getFreshnessDeadlineText(fighter);
+  if (!text) return '';
+  const color = getFreshnessBadgeColor(fighter);
+  // カードの名前の横(細い列)ではなく、カード全幅の行として置く前提。スマホの2列のボックスカードでも折り返しを少なくする
+  return `<div class="freshness-deadline" style="font-size:9px; font-weight:800; line-height:1.4; margin:7px 0 0;"><span style="display:inline-block; width:7px; height:7px; background:${color}; border:1px solid var(--ink); margin-right:4px;"></span>${text}</div>`;
 }
 
 /**
@@ -296,3 +402,8 @@ window.getFreshnessBadgeColor  = getFreshnessBadgeColor;
 window.getFreshnessLabel       = getFreshnessLabel;
 window.getFreshnessDotHtml     = getFreshnessDotHtml;
 window.getFreshnessBadgeHtml   = getFreshnessBadgeHtml;
+window.getDeadlineType         = getDeadlineType;
+window.getFreshnessStatusName  = getFreshnessStatusName;
+window.formatDeadlineDuration  = formatDeadlineDuration;
+window.getFreshnessDeadlineText = getFreshnessDeadlineText;
+window.getFreshnessDeadlineHtml = getFreshnessDeadlineHtml;

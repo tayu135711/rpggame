@@ -1,0 +1,608 @@
+/* =========================================================
+   battle-coop.ts — 栄養つき総攻撃「連携攻撃」 (2026/10/14 追加。プロトタイプ)
+   内容: 食べた栄養(たんぱく質など)があるとき、総攻撃が約7秒の「連携攻撃」になる。
+         味方が敵のまわりへ跳んでいって囲み、順番に突撃し、最後は頭上へ集まって
+         炎の柱とともに叩きつける。カメラも専用の軌道で動く。
+   プロトタイプでは「たんぱく質 → 火」だけ。ほかの栄養は今までの総攻撃のまま
+   (動きの計算は属性に依存しないので、属性ごとの見た目はあとから差し替えるだけで増やせる)。
+   依存: battle-scene.ts(battleNow/battleScene) / battle-camera.ts / battle-effects.ts /
+         battle-ui.ts(wait/log) / battle-commands.ts(executeAllOutAttack から呼ばれる) / stomach.ts(栄養)
+   読み込み順: battle-commands.ts の後
+
+   【構成】
+     1. 動きの計算(純粋関数。時間 t[ms] を渡すと姿勢/カメラ位置を返すだけ。テストしやすいよう副作用なし)
+          computeCoopAllyPose / computeCoopCamera
+     2. 毎フレームの反映(updateAttackMotions / updateCameraShake から呼ばれるフック)
+          applyCoopAllyPose / window.battleCinematic
+     3. 演出の部品(バナー・炎の柱)
+     4. 進行役 executeCoopAttack(ダメージの確定・イベントの時刻どおりの発火・後片付け)
+
+   【時間】 すべて battleNow()(倍速ボタンに追従する仮想時計)で測る。倍速にすると演出全体が縮む。
+   【流れ(通常速度で約7秒)】
+        0.0〜0.9  ため      … カメラが低く寄る。味方は炎をまとって膨らむ
+        0.9〜2.2  跳躍      … 味方が弧を描いて敵のまわりの輪へ飛んでいく。カメラは横へ回り込む
+        2.2〜5.0  乱舞      … 輪になって回りながら、1人ずつ突撃。当たるたびに揺れとフラッシュ
+        5.2〜6.1  集結      … 全員が螺旋を描いて敵の頭上へ集まり、炎の柱が立つ。カメラは引いて見上げる
+        6.1〜6.3  叩きつけ  … 一斉に落下。フィニッシュのダメージ(全員ぶんの合計の上乗せ)
+        6.3〜7.0  着地      … 元の位置へ弧を描いて戻る
+========================================================= */
+
+/** 連携攻撃の長さ(演出時間 ms) */
+const COOP_DURATION_MS = 7000;
+/** フィニッシュ(叩きつけ)の上乗せダメージ: 全員の合計ダメージの何割か。調整用 */
+const COOP_FINISH_BONUS_RATE = 0.5;
+/** 敵の中心から、味方が囲む輪までの半径 */
+const COOP_RING_RADIUS = 1.9;
+/** 突撃のとき、敵の中心にどこまで近づくか(半径) */
+const COOP_STRIKE_REACH = 0.95;
+/** 1人ぶんの突撃にかかる時間 ms */
+const COOP_STRIKE_DURATION = 520;
+/** 突撃のうち、攻撃が当たる瞬間(0〜1) */
+const COOP_STRIKE_IMPACT_AT = 0.45;
+/** 連携攻撃のあいだ、味方を等倍より大きく見せる倍率 */
+const COOP_ALLY_SCALE_BOOST = 1.18;
+
+/** 各場面の境界(ms) */
+const COOP_PHASE = {
+  chargeEnd:  900,   // ため → 跳躍
+  flyEnd:     2200,  // 跳躍 → 乱舞
+  strikeFrom: 2400,  // 最初の突撃の開始
+  strikeTo:   5000,  // 最後の突撃の終わり
+  gatherFrom: 5200,  // 集結の開始
+  gatherEnd:  6100,  // 集結 → 叩きつけ
+  slamEnd:    6300,  // 叩きつけ → 着地
+  end:        COOP_DURATION_MS,
+} as const;
+
+interface CoopCtx {
+  /** 狙う敵の中心(xz) */
+  cx: number;
+  cz: number;
+  /** 大きな敵のときにカメラを引く量(computeSizePullbackFromEnemyBounds) */
+  pullback: number;
+}
+interface CoopAllyCtx extends CoopCtx {
+  /** 何番目の味方か / 参加人数 */
+  i: number;
+  n: number;
+  /** 元の立ち位置と大きさ */
+  baseX: number;
+  baseZ: number;
+  baseScale: number;
+}
+interface CoopPose { x: number; y: number; z: number; rotY: number; scale: number; }
+interface CoopCameraPose { px: number; py: number; pz: number; lx: number; ly: number; lz: number; }
+
+function coopLerp(a: number, b: number, p: number): number { return a + (b - a) * p; }
+function coopClamp01(v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; }
+function coopEaseOut(t: number): number { return 1 - Math.pow(1 - coopClamp01(t), 3); }
+function coopEaseIn(t: number): number { const c = coopClamp01(t); return c * c * c; }
+function coopEaseInOut(t: number): number {
+  const c = coopClamp01(t);
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+/** 角度a→bを、近いほうまわりで補間する(ぐるっと逆回りしない) */
+function coopLerpAngle(a: number, b: number, p: number): number {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * p;
+}
+
+/**
+ * i番目の味方が囲む輪の上の角度(+z=カメラ側を0として、+xのほうへ正)。
+ * 敵の背中側は敵の体に隠れて見えないので、カメラ側の弧(約±100°)にだけ並べる。
+ */
+function coopRingAngle(i: number, n: number): number {
+  if (n <= 1) return 0;
+  const deg = -100 + (200 * i) / (n - 1);
+  return (deg * Math.PI) / 180;
+}
+
+/** i番目の味方の突撃の開始時刻(ms)。全員ぶんが COOP_PHASE.strikeFrom〜strikeTo に収まるように並べる */
+function coopStrikeStart(i: number, n: number): number {
+  const span = COOP_PHASE.strikeTo - COOP_PHASE.strikeFrom - COOP_STRIKE_DURATION;
+  if (n <= 1) return COOP_PHASE.strikeFrom + span / 2;
+  return COOP_PHASE.strikeFrom + (span * i) / (n - 1);
+}
+
+/** i番目の突撃で、攻撃が当たる瞬間の時刻(ms) */
+function coopStrikeImpactAt(i: number, n: number): number {
+  return coopStrikeStart(i, n) + COOP_STRIKE_DURATION * COOP_STRIKE_IMPACT_AT;
+}
+
+/**
+ * 【動きの計算】 連携攻撃が始まってから t ミリ秒後の、味方1人の姿勢を返す(副作用なし)。
+ * 場面の境目で位置が飛ばない(前の場面の最後=次の場面の最初)ように作ってある。
+ */
+function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
+  const P = COOP_PHASE;
+  const R = COOP_RING_RADIUS;
+  const big = COOP_ALLY_SCALE_BOOST;
+  const dir = (c.i % 2 === 0) ? 1 : -1;       // 回る向き(交互にして、輪がばらけて見えるようにする)
+  const a0 = coopRingAngle(c.i, c.n);
+  const ringX = (angle: number, r: number) => c.cx + r * Math.sin(angle);
+  const ringZ = (angle: number, r: number) => c.cz + r * Math.cos(angle);
+  const facing = (x: number, z: number) => Math.atan2(c.cx - x, c.cz - z); // 敵のほうを向く(モデルは+zが正面)
+  const baseFacing = Math.PI;                  // 元の向き(敵側の-zを向く)
+
+  // --- 開始前 ---
+  if (t <= 0) {
+    return { x: c.baseX, y: 0, z: c.baseZ, rotY: baseFacing, scale: c.baseScale };
+  }
+
+  // --- ため: その場で炎をまとって少し膨らむ ---
+  if (t < P.chargeEnd) {
+    const p = t / P.chargeEnd;
+    return {
+      x: c.baseX,
+      y: 0.07 * Math.sin(p * Math.PI * 3),
+      z: c.baseZ,
+      rotY: coopLerpAngle(baseFacing, facing(c.baseX, c.baseZ), coopEaseOut(p)),
+      scale: c.baseScale * coopLerp(1, big, coopEaseOut(p)),
+    };
+  }
+
+  // --- 跳躍: 弧を描いて、敵のまわりの輪の上の自分の位置へ ---
+  if (t < P.flyEnd) {
+    const p = coopEaseInOut((t - P.chargeEnd) / (P.flyEnd - P.chargeEnd));
+    const tx = ringX(a0, R);
+    const tz = ringZ(a0, R);
+    const x = coopLerp(c.baseX, tx, p);
+    const z = coopLerp(c.baseZ, tz, p);
+    return { x, y: 1.7 * 4 * p * (1 - p), z, rotY: facing(x, z), scale: c.baseScale * big };
+  }
+
+  // --- 乱舞: 輪になってゆっくり回りながら、自分の番で敵へ突撃して戻る ---
+  if (t < P.gatherFrom) {
+    const sway = dir * 0.28 * Math.sin((Math.PI * (t - P.flyEnd)) / (P.gatherFrom - P.flyEnd));
+    const angle = a0 + sway;
+    const s0 = coopStrikeStart(c.i, c.n);
+    const q = (t - s0) / COOP_STRIKE_DURATION;
+    let dash = 0;
+    if (q > 0 && q < 1) {
+      dash = q <= COOP_STRIKE_IMPACT_AT
+        ? Math.sin((q / COOP_STRIKE_IMPACT_AT) * (Math.PI / 2))            // 一気に踏み込む
+        : coopEaseInOut(1 - (q - COOP_STRIKE_IMPACT_AT) / (1 - COOP_STRIKE_IMPACT_AT)); // ゆっくり戻る
+    }
+    const r = R - (R - COOP_STRIKE_REACH) * dash;
+    const x = ringX(angle, r);
+    const z = ringZ(angle, r);
+    return { x, y: 0.35 * dash, z, rotY: facing(x, z), scale: c.baseScale * big * (1 + 0.12 * dash) };
+  }
+
+  // --- 集結: 螺旋を描きながら、敵の頭上へ集まる(回転が速くなる) ---
+  if (t < P.gatherEnd) {
+    const p = coopEaseOut((t - P.gatherFrom) / (P.gatherEnd - P.gatherFrom));
+    const angle = a0 + dir * 1.4 * p;
+    const r = coopLerp(R, 0.45, p);
+    const x = ringX(angle, r);
+    const z = ringZ(angle, r);
+    return {
+      x, y: 2.7 * p, z,
+      rotY: facing(x, z) + (t - P.gatherFrom) * 0.012,
+      scale: c.baseScale * (big + 0.35 * p),
+    };
+  }
+
+  // --- 叩きつけ: 頭上から一斉に落下 ---
+  const slamAngle = a0 + dir * 1.4;
+  if (t < P.slamEnd) {
+    const p = coopEaseIn((t - P.gatherEnd) / (P.slamEnd - P.gatherEnd));
+    const r = coopLerp(0.45, 0.15, p);
+    const x = ringX(slamAngle, r);
+    const z = ringZ(slamAngle, r);
+    return {
+      x, y: coopLerp(2.7, 0.25, p), z,
+      rotY: facing(x, z) + (P.gatherEnd - P.gatherFrom) * 0.012,
+      scale: c.baseScale * (big + 0.35 - 0.2 * p),
+    };
+  }
+
+  // --- 着地: 弧を描いて元の位置へ戻る ---
+  if (t < P.end) {
+    const p = coopEaseOut((t - P.slamEnd) / (P.end - P.slamEnd));
+    const sx = ringX(slamAngle, 0.15);
+    const sz = ringZ(slamAngle, 0.15);
+    const fromRot = facing(sx, sz) + (P.gatherEnd - P.gatherFrom) * 0.012;
+    return {
+      x: coopLerp(sx, c.baseX, p),
+      // 叩きつけの終わり(y=0.25)から始めて、弧を描いて地面へ(場面の境目で高さが飛ばないように0.25を引き継ぐ)
+      y: 0.25 * (1 - p) + 1.1 * Math.sin(p * Math.PI) * (1 - p * 0.2),
+      z: coopLerp(sz, c.baseZ, p),
+      rotY: coopLerpAngle(fromRot, baseFacing, p),
+      scale: c.baseScale * coopLerp(big + 0.15, 1, p),
+    };
+  }
+
+  return { x: c.baseX, y: 0, z: c.baseZ, rotY: baseFacing, scale: c.baseScale };
+}
+
+/**
+ * 【カメラの軌道】 連携攻撃が始まってから t ミリ秒後の、カメラの位置と見る先を返す(副作用なし)。
+ * 敵の中心(cx,cz)のまわりを、カメラ側(+z)の弧だけで回る(背中側まで回ると、背景の端が見えてしまうため)。
+ *   位置 = (cx + r·sinθ, y, cz + r·cosθ) / θ=0 が正面
+ */
+function computeCoopCamera(c: CoopCtx, t: number): CoopCameraPose {
+  const P = COOP_PHASE;
+  const pb = c.pullback;
+  const orbit = (theta: number, r: number, y: number, ly: number, lzOffset: number = 0): CoopCameraPose => ({
+    px: c.cx + (r + pb) * Math.sin(theta),
+    py: y + pb * 0.5,
+    pz: c.cz + (r + pb) * Math.cos(theta),
+    lx: c.cx, ly, lz: c.cz + lzOffset,
+  });
+  const SWING = 0.75; // 横へ回り込む最大の角度(約43°)
+
+  // ため: 低めの位置からゆっくり寄っていく
+  if (t < P.chargeEnd) {
+    const p = coopEaseOut(t / P.chargeEnd);
+    return orbit(0, coopLerp(6.4, 5.0, p), coopLerp(2.3, 1.45, p), 1.2, coopLerp(0.5, 0.2, p));
+  }
+  // 跳躍: 味方が飛んでいくのを追って、横へ回り込む
+  if (t < P.flyEnd) {
+    const p = coopEaseInOut((t - P.chargeEnd) / (P.flyEnd - P.chargeEnd));
+    return orbit(coopLerp(0, -SWING, p), coopLerp(5.0, 4.6, p), coopLerp(1.45, 1.9, p), 1.2, coopLerp(0.2, 0, p));
+  }
+  // 乱舞: 輪のまわりを、左から右へ半周するように回る(突撃のたびに近づいて、また戻る)
+  if (t < P.gatherFrom) {
+    const p = (t - P.flyEnd) / (P.gatherFrom - P.flyEnd);
+    const wob = Math.sin(p * Math.PI);
+    return orbit(coopLerp(-SWING, SWING, coopEaseInOut(p)), 4.6 - 0.5 * wob, 1.9 - 0.45 * wob, 1.2);
+  }
+  // 集結: 引きながら、真ん中へ戻る。見上げる角度になり、頭上に集まる味方と炎の柱を映す
+  if (t < P.gatherEnd) {
+    const p = coopEaseOut((t - P.gatherFrom) / (P.gatherEnd - P.gatherFrom));
+    return orbit(coopLerp(SWING, 0, p), coopLerp(4.6, 6.4, p), coopLerp(1.9, 0.75, p), coopLerp(1.2, 2.3, p));
+  }
+  // 叩きつけ: 一瞬だけ寄って、落下を追う
+  if (t < P.slamEnd) {
+    const p = coopEaseOut((t - P.gatherEnd) / (P.slamEnd - P.gatherEnd));
+    return orbit(0, coopLerp(6.4, 5.2, p), coopLerp(0.75, 1.0, p), coopLerp(2.3, 1.0, p));
+  }
+  // 着地: 通常のワイドな位置へ静かに戻る
+  const p = coopEaseInOut((t - P.slamEnd) / (P.end - P.slamEnd));
+  return orbit(0, coopLerp(5.2, 6.0, p), coopLerp(1.0, 2.5, p), 1.0);
+}
+
+window.computeCoopAllyPose = computeCoopAllyPose;
+window.computeCoopCamera = computeCoopCamera;
+window.coopStrikeImpactAt = coopStrikeImpactAt;
+
+/* ---------------------------------------------------------
+   毎フレームの反映 (updateAttackMotions / updateCameraShake から呼ばれる)
+--------------------------------------------------------- */
+
+/** 味方モデル1体に、連携攻撃の姿勢を反映する。終わったら元の位置・向き・大きさに戻して片付ける */
+function applyCoopAllyPose(mesh: BattleObject3DLike): void {
+  const a = mesh.userData.coopAnim as { start: number; ctx: CoopAllyCtx } | undefined;
+  if (!a) return;
+  const t = battleNow() - a.start;
+  if (t >= COOP_PHASE.end) {
+    finishCoopAllyMesh(mesh);
+    return;
+  }
+  const pose = computeCoopAllyPose(a.ctx, t);
+  mesh.position.set(pose.x, pose.y, pose.z);
+  mesh.rotation.y = pose.rotY;
+  mesh.scale.set(pose.scale, pose.scale, pose.scale);
+}
+window.applyCoopAllyPose = applyCoopAllyPose;
+
+/** 連携攻撃を終えた味方モデルを、待機の姿勢(元の位置・向き・大きさ)に戻す */
+function finishCoopAllyMesh(mesh: BattleObject3DLike): void {
+  const a = mesh.userData.coopAnim as { ctx: CoopAllyCtx } | undefined;
+  if (a) {
+    mesh.position.set(a.ctx.baseX, 0, a.ctx.baseZ);
+    mesh.scale.set(a.ctx.baseScale, a.ctx.baseScale, a.ctx.baseScale);
+  }
+  mesh.rotation.y = Math.PI;
+  mesh.rotation.x = 0;
+  delete mesh.userData.coopAnim;
+  if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.2);
+}
+
+/* ---------------------------------------------------------
+   演出の部品: バナー・炎の柱
+--------------------------------------------------------- */
+
+/** 画面中央の大きな文字(「そうこうげき！」)。見た目は style を直接指定(CSSファイルに依存しない) */
+function showCoopBanner(title: string, sub: string, color: string): void {
+  removeCoopBanner();
+  const el = document.createElement('div');
+  el.id = 'coop-banner';
+  el.style.cssText = 'position:fixed; left:0; right:0; top:16%; text-align:center; z-index:60; pointer-events:none;'
+    + 'opacity:0; transform:scale(1.7); transition:opacity 0.18s ease-out, transform 0.28s cubic-bezier(.2,1.4,.4,1);'
+    + 'font-weight:900; letter-spacing:0.06em; color:#fff;'
+    + `text-shadow: 0 0 10px ${color}, 0 0 24px ${color}, 3px 3px 0 #000, -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000;`;
+  const t = document.createElement('div');
+  t.style.cssText = 'font-size:clamp(28px, 9vw, 56px); line-height:1.1;';
+  t.textContent = title;
+  const s = document.createElement('div');
+  s.style.cssText = 'font-size:clamp(13px, 3.6vw, 20px); margin-top:6px;';
+  s.textContent = sub;
+  el.appendChild(t);
+  el.appendChild(s);
+  document.body.appendChild(el);
+  // 次のフレームで表示状態にして、transition(ぽんと出る)を発火させる
+  requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'scale(1)'; });
+  setTimeout(() => { el.style.transition = 'opacity 0.5s ease-in'; el.style.opacity = '0'; }, 1400);
+  setTimeout(() => el.remove(), 2000);
+}
+
+function removeCoopBanner(): void {
+  const old = document.getElementById('coop-banner');
+  if (old) old.remove();
+}
+
+/**
+ * 敵の足元に立つ炎の柱。集結の開始(5.2秒)に伸び始め、叩きつけ(6.2秒)でふくらんで弾け、7秒で消える。
+ * 既存のエフェクトと同じ「使い捨てGroupを自前のrAFループでアニメして最後に破棄する」方式。
+ * 戻り値の関数を呼ぶと、途中でも即座に片付ける(戦闘が途中で終わったとき用)。
+ */
+function spawnCoopFirePillar(cx: number, cz: number, startAt: number): () => void {
+  const bScene = window.battleScene;
+  if (!bScene || typeof THREE === 'undefined') return () => {};
+  const group: BattleObject3DLike = new THREE.Group();
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: 0xff5a14, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0xffd070, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const outer: BattleObject3DLike = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, 5, 18, 1, true), outerMat);
+  const core: BattleObject3DLike = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 5.2, 14, 1, true), coreMat);
+  outer.position.y = 2.5;
+  core.position.y = 2.6;
+  group.add(outer);
+  group.add(core);
+  group.position.set(cx, 0, cz);
+  group.scale.set(1, 0.02, 1);
+  bScene.add(group);
+
+  let alive = true;
+  const dispose = () => {
+    if (!alive) return;
+    alive = false;
+    try {
+      bScene.remove(group);
+      if (typeof window.disposeModel === 'function') window.disposeModel(group);
+    } catch (e) { /* noop */ }
+  };
+  (function animate() {
+    if (!alive) return;
+    const t = battleNow() - startAt;
+    if (t >= COOP_PHASE.end - COOP_PHASE.gatherFrom) { dispose(); return; }
+    const grow = coopEaseOut(t / (COOP_PHASE.gatherEnd - COOP_PHASE.gatherFrom));        // 立ち上がる
+    const burstT = (t - (COOP_PHASE.gatherEnd - COOP_PHASE.gatherFrom)) / 700;            // 叩きつけ以降
+    if (burstT < 0) {
+      group.scale.set(1 + 0.08 * Math.sin(t * 0.03), Math.max(0.02, grow), 1 + 0.08 * Math.sin(t * 0.03));
+      outerMat.opacity = 0.7 * grow;
+      coreMat.opacity = 0.9 * grow;
+    } else {
+      const b = coopClamp01(burstT);
+      group.scale.set(1 + 1.8 * b, 1 + 0.25 * b, 1 + 1.8 * b);   // 横へ弾ける
+      outerMat.opacity = 0.7 * (1 - b);
+      coreMat.opacity = 0.9 * (1 - b);
+    }
+    requestAnimationFrame(animate);
+  })();
+  return dispose;
+}
+
+/* ---------------------------------------------------------
+   進行役
+--------------------------------------------------------- */
+
+/** 狙う敵: いま狙っている敵(ロックオン/選択中)。生きていなければ最初の生存者 */
+function coopPickTarget(): BattleEnemy | null {
+  if (!battleState || !battleState.enemies) return null;
+  const alive = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
+  if (alive.length === 0) return null;
+  const cur = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  return (cur && cur.hp > 0) ? cur : alive[0]!;
+}
+
+interface CoopHitRow {
+  fighter: Fighter;
+  dmg: number;
+  crit: boolean;
+  /** 傷んだ仲間の症状などで、攻撃が出せなかった/それた */
+  blocked: boolean;
+  note: string;
+}
+
+/**
+ * 全員ぶんのダメージを、演出を始める前にまとめて確定させる(途中で敵が倒れても、
+ * 合計や内訳がぶれないように)。1人ぶんの式は通常の総攻撃と同じで、属性の相性と自属性ボーナスを掛ける。
+ */
+function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: string): { rows: CoopHitRow[]; sum: number; finisher: number; affinity: number } {
+  const enemyElement = target.type.element || 'light';
+  const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[element] : null;
+  const affinity = (affinityMap && typeof affinityMap[enemyElement] === 'number') ? affinityMap[enemyElement] : 1.0;
+  const stab = typeof window.ELEMENT_ATK_STAB === 'number' ? window.ELEMENT_ATK_STAB : 1.25;
+
+  const rows: CoopHitRow[] = fighters.map((f) => {
+    const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
+    if (impairment && (impairment.failed || impairment.missed)) {
+      return { fighter: f, dmg: 0, crit: false, blocked: true, note: impairment.reasonText || 'ふらふらで うまく うごけない' };
+    }
+    let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
+    if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
+    if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
+    if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
+    dmg = Math.round(dmg * affinity * stab);
+    const crit = Math.random() < fighterCritChance(f);
+    if (crit) dmg = Math.round(dmg * 1.7);
+    if ((target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
+    return { fighter: f, dmg: Math.max(1, dmg), crit, blocked: false, note: '' };
+  });
+  const sum = rows.reduce((acc, r) => acc + r.dmg, 0);
+  const finisher = sum > 0 ? Math.max(1, Math.round(sum * COOP_FINISH_BONUS_RATE)) : 0;
+  return { rows, sum, finisher, affinity };
+}
+
+/** 連携攻撃のあいだ、時刻 ms(開始からの演出時間)になるまで待つ。戦闘が終わっていたら false */
+async function coopWaitUntil(start: number, ms: number): Promise<boolean> {
+  while (battleState && (battleNow() - start) < ms) {
+    await wait(16);
+  }
+  return !!battleState;
+}
+
+function coopSfx(name: string): void {
+  const sfx = window.SFX as Record<string, unknown> | undefined;
+  if (sfx && typeof sfx[name] === 'function') (sfx[name] as () => void)();
+}
+
+/**
+ * 栄養つき総攻撃(連携攻撃)の実行。executeAllOutAttack から、栄養があるときだけ呼ばれる。
+ * 狙うのは「いま狙っている敵」1体への集中攻撃(演出の輪を作るため)。
+ */
+async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promise<void> {
+  const element = NUTRIENT_ALLOUT_ELEMENT[nutrient];
+  const target = coopPickTarget();
+  const tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
+  const meshes: (BattleObject3DLike | null)[] = fighters.map((f) => findModelFor(f) || null);
+  // 演出に必要なもの(属性・敵・敵のモデル・味方のモデル)が揃っていなければ、いつもの総攻撃にする
+  if (!element || !target || !tMesh || meshes.every((m) => !m)) {
+    await executeAllOutAttack(fighters, false);
+    return;
+  }
+
+  // 栄養を使い切る(戦闘が途中で終わっても、使った分は戻らない)
+  consumeNutrient(nutrient);
+  const elementName = (window.ELEMENT_NAMES && window.ELEMENT_NAMES[element]) || element;
+  const nutrientName = NUTRIENT_NAMES[nutrient];
+
+  updateAllyHpList();
+  battleActionVariant = 'wide';
+  battleCameraActionLocked = true;
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+
+  const targetIdxNow = battleState!.enemies.indexOf(target);
+  if (targetIdxNow !== -1) battleState!.targetIdx = targetIdxNow;
+
+  const plan = coopPlanDamage(fighters, target, element);
+  const n = fighters.length;
+  const cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
+  const cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
+  const pullback = (typeof window.computeSizePullbackFromEnemyBounds === 'function') ? window.computeSizePullbackFromEnemyBounds() : 0;
+  const ctx: CoopCtx = { cx, cz, pullback };
+
+  log(`<b>そうこうげき！ ${nutrientName}の力で ${elementName}の 連携攻撃！</b>`);
+
+  const start = battleNow();
+  // 味方の動き
+  meshes.forEach((m, i) => {
+    if (!m) return;
+    const baseScale = m.userData.baseScale || 0.6;
+    const baseX = (m.userData.baseX !== undefined) ? m.userData.baseX : m.position.x;
+    const baseZ = (m.userData.baseZ !== undefined) ? m.userData.baseZ : m.position.z;
+    delete m.userData.atkAnim;
+    m.userData.coopAnim = { start, ctx: { ...ctx, i, n, baseX, baseZ, baseScale } as CoopAllyCtx };
+  });
+  // カメラの動き(updateCameraShake が毎フレームこれを見て、位置を決める)
+  window.battleCinematic = {
+    active: true, start, ctx,
+    pos: new THREE.Vector3(), look: new THREE.Vector3(),
+  };
+  const disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom);
+
+  const cleanup = () => {
+    meshes.forEach((m) => { if (m && m.userData.coopAnim) finishCoopAllyMesh(m); });
+    if (window.battleCinematic) window.battleCinematic.active = false;
+    window.battleCinematic = null;
+    removeCoopBanner();
+    disposePillar();
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+  };
+
+  // --- 時刻どおりに起こす出来事 ---
+  const events: { at: number; run: () => void }[] = [];
+  const flashOrange = (peak: number) => { if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ff8a28', peak); };
+  const shake = (mag: number) => { if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(mag); };
+
+  // ため: 技名のバナーと、全員が炎をまとう
+  events.push({ at: 0, run: () => {
+    showCoopBanner('そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, '#ff6a1a');
+    if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
+    coopSfx('skillReady');
+  } });
+  [0, 280, 560].forEach((at) => events.push({ at, run: () => {
+    meshes.forEach((m) => { if (m && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, element, { skill: true, offsetY: 0.3 }); });
+  } }));
+  // 跳躍の合図
+  events.push({ at: COOP_PHASE.chargeEnd, run: () => { flashOrange(0.25); coopSfx('gachaCharge'); } });
+
+  // 乱舞: 1人ずつの突撃。当たる瞬間にダメージを入れる
+  plan.rows.forEach((row, i) => {
+    events.push({ at: coopStrikeImpactAt(i, n), run: () => {
+      if (row.blocked) {
+        log(`<span style="color:#a08a3a;">${row.fighter.name}は ${row.note}</span>`);
+        return;
+      }
+      target.hp -= row.dmg;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false });
+      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true });
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit);
+      shake(0.14);
+      flashOrange(0.28);
+      coopSfx('hit');
+      updateHpBar();
+    } });
+  });
+
+  // 集結: 炎の柱が立つ
+  events.push({ at: COOP_PHASE.gatherFrom, run: () => { flashOrange(0.3); coopSfx('skillReady'); } });
+  [0, 300, 600].forEach((d) => events.push({ at: COOP_PHASE.gatherFrom + d, run: () => {
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.2 });
+  } }));
+
+  // 叩きつけ: フィニッシュ
+  events.push({ at: COOP_PHASE.gatherEnd + 100, run: () => {
+    if (plan.finisher > 0) {
+      target.hp -= plan.finisher;
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false);
+      updateHpBar();
+    }
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true });
+    for (let k = 0; k < 3; k++) {
+      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.15 + k * 0.25 });
+    }
+    if (typeof window.triggerShockwave === 'function') window.triggerShockwave();
+    shake(0.45);
+    if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ffb040', 0.85);
+    coopSfx('hitBig');
+  } });
+
+  events.sort((a, b) => a.at - b.at);
+  for (const ev of events) {
+    if (!(await coopWaitUntil(start, ev.at))) { cleanup(); return; }
+    ev.run();
+  }
+  if (!(await coopWaitUntil(start, COOP_PHASE.end))) { cleanup(); return; }
+  cleanup();
+
+  // --- 後片付けと結果 ---
+  const total = plan.sum + plan.finisher;
+  if (plan.affinity > 1.0) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
+  else if (plan.affinity < 1.0) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
+  // ログは新しい順に上から並ぶので、「合計」を先に出し、内訳を逆順で出す(画面では 内訳→合計 の順に読める)
+  log(`<b>連携攻撃 ごうけい ${total}ダメージ</b>`);
+  if (plan.finisher > 0) log(`フィニッシュ ${plan.finisher}ダメージ`);
+  for (let i = plan.rows.length - 1; i >= 0; i--) {
+    const r = plan.rows[i]!;
+    if (!r.blocked) log(`${r.fighter.name} ${r.dmg}ダメージ`);
+  }
+
+  if (!battleState) return;
+  if (target.hp <= 0) handleEnemyDefeated(target);
+  if (!battleState || battleState.enemies.length === 0) {
+    await wait(200);
+  }
+}
+
+window.executeCoopAttack = executeCoopAttack;

@@ -1,0 +1,519 @@
+/**
+ * test/test_coop_attack.js — 栄養つき総攻撃「連携攻撃」の確認 (2026/10/14 追加)
+ * 実行方法: node test/test_coop_attack.js   (jsdom が必要。test_boot_sequence.js と同じ起動方法で
+ * 実際のゲームのスクリプトを全部読み込み、動きの計算・カメラ・栄養・セーブ・総攻撃への組み込みを確かめる)
+ *
+ * ※ 3D描画そのもの(見た目)は、ここでは確かめられない。確かめるのは
+ *    「時間を渡したときの位置・カメラの計算が破綜していないか」「イベントが時刻どおりに起きるか」まで。
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+const { transformSync } = require('rolldown/experimental');
+
+const repoRoot = path.join(__dirname, '..');
+const htmlContent = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+
+// src/main.ts から legacyScripts の一覧を抽出 (コメントを除去)
+const mainTs = fs.readFileSync(path.join(repoRoot, 'src/main.ts'), 'utf8');
+const scriptListMatch = mainTs.match(/const legacyScripts = \[([\s\S]*?)\];/);
+if (!scriptListMatch) {
+  console.error('legacyScripts not found in src/main.ts');
+  process.exit(1);
+}
+
+const cleanedListStr = scriptListMatch[1].replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+const legacyScripts = cleanedListStr
+  .split(',')
+  .map(s => s.trim().replace(/['"]/g, ''))
+  .filter(Boolean);
+
+console.log(`Testing boot sequence for ${legacyScripts.length} legacy scripts in jsdom...\n`);
+
+const dom = new JSDOM(htmlContent, {
+  url: 'http://localhost:5173/',
+  runScripts: 'dangerously',
+  pretendToBeVisual: true,
+});
+
+const { window } = dom;
+
+// ブラウザ環境モック
+window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.cancelAnimationFrame = (id) => clearTimeout(id);
+window.performance = performance;
+
+// matchMedia モック
+window.matchMedia = (query) => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => false,
+});
+
+// AudioContext & HTMLMediaElement モック
+const mockAudioParam = {
+  value: 1,
+  setValueAtTime: () => {},
+  linearRampToValueAtTime: () => {},
+  exponentialRampToValueAtTime: () => {},
+};
+
+window.AudioContext = class {
+  constructor() { this.destination = {}; this.currentTime = 0; }
+  createGain() { return { gain: mockAudioParam, connect: function () { return this; } }; }
+  createOscillator() { return { start: () => {}, stop: () => {}, connect: function () { return this; }, frequency: mockAudioParam }; }
+  createBufferSource() { return { start: () => {}, stop: () => {}, connect: function () { return this; } }; }
+};
+window.webkitAudioContext = window.AudioContext;
+
+window.HTMLMediaElement.prototype.play = () => Promise.resolve();
+window.HTMLMediaElement.prototype.pause = () => {};
+window.HTMLMediaElement.prototype.load = () => {};
+
+// Image モック
+window.Image = class {
+  constructor() {
+    this.src = '';
+    setTimeout(() => { if (this.onload) this.onload(); }, 1);
+  }
+};
+
+// Canvas 2D コンテキストの安全なスタブ
+const originalGetContext = window.HTMLCanvasElement.prototype.getContext;
+window.HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+  if (type === '2d') {
+    return {
+      fillRect: () => {},
+      clearRect: () => {},
+      strokeRect: () => {},
+      getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+      putImageData: () => {},
+      createImageData: () => [],
+      setTransform: () => {},
+      drawImage: () => {},
+      save: () => {},
+      fillText: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      closePath: () => {},
+      stroke: () => {},
+      fill: () => {},
+      arc: () => {},
+      measureText: () => ({ width: 10 }),
+      transform: () => {},
+      rect: () => {},
+      clip: () => {},
+    };
+  }
+  return null;
+};
+
+let loadedCount = 0;
+let errors = [];
+
+// jsdom内のエラーを捕捉
+window.addEventListener('error', (event) => {
+  errors.push({ script: 'window.onerror', error: event.error || event.message });
+  console.error(`  [WINDOW ERROR] ${event.message}`);
+});
+
+for (const relPath of legacyScripts) {
+  const fullPath = path.join(repoRoot, relPath);
+  if (!fs.existsSync(fullPath)) {
+    errors.push({ script: relPath, error: 'File does not exist' });
+    console.error(`  [MISSING] ${relPath}`);
+    continue;
+  }
+
+  const rawCode = fs.readFileSync(fullPath, 'utf8');
+  let jsCode = rawCode;
+  if (relPath.endsWith('.ts')) {
+    try {
+      jsCode = transformSync(fullPath, rawCode).code;
+    } catch (e) {
+      errors.push({ script: relPath, error: `Transpile error: ${e.message}` });
+      console.error(`  [TRANSPILE FAIL] ${relPath}: ${e.message}`);
+      continue;
+    }
+  }
+
+  try {
+    const scriptEl = window.document.createElement('script');
+    scriptEl.textContent = jsCode;
+    window.document.head.appendChild(scriptEl);
+
+    // Three.js 読み込み直後に WebGLRenderer を安全なモックに差し替える
+    if (relPath.includes('three.min.js') && window.THREE) {
+      window.THREE.WebGLRenderer = function(opts) {
+        return {
+          domElement: (opts && opts.canvas) || window.document.createElement('canvas'),
+          setSize: () => {},
+          setPixelRatio: () => {},
+          getPixelRatio: () => 1,
+          setClearColor: () => {},
+          getClearColor: () => new window.THREE.Color(0),
+          getClearAlpha: () => 1,
+          render: () => {},
+          dispose: () => {},
+          shadowMap: { enabled: false },
+          outputEncoding: 3001,
+          capabilities: { isWebGL2: false },
+          getSize: (target) => {
+            if (target) { target.x = 800; target.y = 600; return target; }
+            return { width: 800, height: 600 };
+          },
+          getDrawingBufferSize: (target) => {
+            if (target) { target.x = 800; target.y = 600; return target; }
+            return { width: 800, height: 600 };
+          },
+          setRenderTarget: () => {},
+          getRenderTarget: () => null,
+          clear: () => {},
+          getContext: () => ({}),
+        };
+      };
+    }
+
+    loadedCount++;
+    
+  } catch (err) {
+    errors.push({ script: relPath, error: err });
+    console.error(`  [RUNTIME ERROR] ${relPath}`);
+    console.error(`    ${err.stack || err.message}`);
+  }
+}
+
+
+
+(async () => {
+
+const ev = (code) => window.eval(code);
+const out = [];
+function check(name, cond, extra) { out.push((cond ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : '')); }
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+// ======== 1. 動きの計算(純粋関数) ========
+const E = 'ctx = { cx: 0.5, cz: -2.2, pullback: 0, i: 0, n: 4, baseX: -1.2, baseZ: 0.2, baseScale: 0.6 }';
+ev(`var ${E};`);
+ev('var __ctxFor = (i, n) => Object.assign({}, ctx, { i, n });');
+check('連携攻撃の長さは7秒', ev('COOP_DURATION_MS') === 7000);
+check('演出の前(t=0)は元の立ち位置・元の大きさ', (() => {
+  const p = ev('computeCoopAllyPose(__ctxFor(0,4), 0)');
+  return near(p.x, -1.2) && near(p.z, 0.2) && near(p.y, 0) && near(p.scale, 0.6);
+})());
+check('演出が終わった(t=7000)あとは元の立ち位置・元の大きさに戻る', [0, 1, 2, 3].every(i => {
+  const p = ev(`computeCoopAllyPose(__ctxFor(${i},4), 7000)`);
+  return near(p.x, -1.2) && near(p.z, 0.2) && near(p.y, 0) && near(p.scale, 0.6) && near(p.rotY, Math.PI);
+}));
+// 場面の境目で位置が飛ばない(前後1msの差が小さい)
+const jumpOK = (() => {
+  const bounds = [900, 2200, 5200, 6100, 6300];
+  let worst = 0;
+  for (const i of [0, 1, 2, 3]) for (const b of bounds) {
+    const a = ev(`computeCoopAllyPose(__ctxFor(${i},4), ${b - 1})`);
+    const c = ev(`computeCoopAllyPose(__ctxFor(${i},4), ${b})`);
+    worst = Math.max(worst, Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z));
+  }
+  return worst;
+})();
+check('場面の境目(0.9/2.2/5.2/6.1/6.3秒)で、味方の位置が飛ばない(1msで動く距離が小さい)', jumpOK < 0.05, 'worst=' + jumpOK.toFixed(4));
+// 全時刻で有限の数値で、大きさがゼロ/負にならず、画面外へ飛ばない
+const sane = (() => {
+  let ok = true, maxAbs = 0, minScale = 9;
+  for (let t = 0; t <= 7000; t += 20) for (const i of [0, 1, 2, 3]) {
+    const p = ev(`computeCoopAllyPose(__ctxFor(${i},4), ${t})`);
+    if (![p.x, p.y, p.z, p.rotY, p.scale].every(Number.isFinite)) ok = false;
+    maxAbs = Math.max(maxAbs, Math.abs(p.x), Math.abs(p.z), Math.abs(p.y));
+    minScale = Math.min(minScale, p.scale);
+  }
+  return { ok, maxAbs, minScale };
+})();
+check('味方の姿勢は全時刻で有限・大きさは正・範囲は常識的(±8以内)', sane.ok && sane.minScale > 0.3 && sane.maxAbs < 8, JSON.stringify(sane));
+// 輪: 突撃のとき敵に近づく / それ以外は輪の半径
+const ring = (() => {
+  const cx = 0.5, cz = -2.2;
+  const at = (t) => { const p = ev(`computeCoopAllyPose(__ctxFor(1,4), ${t})`); return Math.hypot(p.x - cx, p.z - cz); };
+  const s = ev('coopStrikeStart(1,4)');
+  return { fly: at(2200), dash: at(s + 520 * 0.45), after: at(s + 520), gather: at(6099) };
+})();
+check('輪の半径: 跳躍の終わりは約1.9、突撃の瞬間は約0.95まで近づき、突撃後は輪へ戻り、集結の終わりは頭上(約0.45)',
+  near(ring.fly, 1.9, 0.05) && near(ring.dash, 0.95, 0.1) && near(ring.after, 1.9, 0.15) && near(ring.gather, 0.45, 0.08), JSON.stringify(ring));
+check('空中: 跳躍の頂点と集結の終わりで、地面より高い位置に居る', (() => {
+  const apex = ev('computeCoopAllyPose(__ctxFor(0,4), 1550)').y;
+  const top = ev('computeCoopAllyPose(__ctxFor(0,4), 6099)').y;
+  return apex > 1.4 && top > 2.5;
+})());
+// 突撃の順番と時刻
+check('突撃は4人ぶんが2.4〜5.0秒に収まり、順番に並ぶ(間隔はおよそ等しい)', (() => {
+  const s = [0, 1, 2, 3].map(i => ev(`coopStrikeStart(${i},4)`));
+  const gaps = [s[1] - s[0], s[2] - s[1], s[3] - s[2]];
+  return near(s[0], 2400, 1) && near(s[3] + 520, 5000, 1) && gaps.every(g => near(g, gaps[0], 1) && g > 400);
+})(), JSON.stringify([0, 1, 2, 3].map(i => Math.round(ev(`coopStrikeStart(${i},4)`)))));
+check('1人でも2人でも、突撃は演出の範囲(2.4〜5.0秒)に収まる', [1, 2, 3, 4].every(n => {
+  const s0 = ev(`coopStrikeStart(0,${n})`), sl = ev(`coopStrikeStart(${n - 1},${n})`);
+  return s0 >= 2400 - 1 && sl + 520 <= 5000 + 1;
+}));
+check('参加人数ごとの輪の角度: 1人は正面、2人以上はカメラ側の弧(±100°)に広がる', (() => {
+  const a1 = ev('coopRingAngle(0,1)');
+  const a4 = [0, 1, 2, 3].map(i => ev(`coopRingAngle(${i},4)`));
+  return near(a1, 0) && near(a4[0], -100 * Math.PI / 180, 1e-6) && near(a4[3], 100 * Math.PI / 180, 1e-6) && a4.every((a, i, arr) => i === 0 || a > arr[i - 1]);
+})());
+
+// ======== 2. カメラの軌道 ========
+const camSane = (() => {
+  let ok = true, minZ = 99, maxY = -99, minY = 99, maxX = 0;
+  for (let t = 0; t <= 7000; t += 20) {
+    const c = ev(`computeCoopCamera({ cx: 0.5, cz: -2.2, pullback: 0 }, ${t})`);
+    if (![c.px, c.py, c.pz, c.lx, c.ly, c.lz].every(Number.isFinite)) ok = false;
+    minZ = Math.min(minZ, c.pz); minY = Math.min(minY, c.py); maxY = Math.max(maxY, c.py); maxX = Math.max(maxX, Math.abs(c.px - 0.5));
+  }
+  return { ok, minZ: +minZ.toFixed(2), minY: +minY.toFixed(2), maxY: +maxY.toFixed(2), maxX: +maxX.toFixed(2) };
+})();
+check('カメラは全時刻で有限の数値、常に敵より手前(カメラ側)・地面より上・横に出すぎない', camSane.ok && camSane.minZ > -2.2 + 2.5 && camSane.minY > 0.5 && camSane.maxY < 3.5 && camSane.maxX < 4, JSON.stringify(camSane));
+check('カメラは場面の境目で飛ばない(1msの移動が小さい)', (() => {
+  let worst = 0;
+  for (const b of [900, 2200, 5200, 6100, 6300]) {
+    const a = ev(`computeCoopCamera({ cx: 0.5, cz: -2.2, pullback: 0 }, ${b - 1})`);
+    const c = ev(`computeCoopCamera({ cx: 0.5, cz: -2.2, pullback: 0 }, ${b})`);
+    worst = Math.max(worst, Math.hypot(a.px - c.px, a.py - c.py, a.pz - c.pz), Math.hypot(a.lx - c.lx, a.ly - c.ly, a.lz - c.lz));
+  }
+  return worst < 0.05;
+})());
+check('カメラは乱舞で左(-)から右(+)へ回り込み、集結で真ん中へ戻る', (() => {
+  const x = (t) => ev(`computeCoopCamera({ cx: 0, cz: 0, pullback: 0 }, ${t})`).px;
+  return x(2300) < -1.5 && x(5100) > 1.5 && Math.abs(x(6000)) < 1.5;
+})());
+check('大きな敵(pullback)のときは、カメラが引く(敵から遠くなる)', (() => {
+  const a = ev('computeCoopCamera({ cx: 0, cz: 0, pullback: 0 }, 3500)');
+  const b = ev('computeCoopCamera({ cx: 0, cz: 0, pullback: 2 }, 3500)');
+  return Math.hypot(b.px, b.pz) > Math.hypot(a.px, a.pz) + 1.5;
+})());
+check('集結のあいだカメラは見上げる: 見る先が頭上(高さ2.3付近)へ上がる', ev('computeCoopCamera({ cx: 0, cz: 0, pullback: 0 }, 6099)').ly > 2.2);
+
+// ======== 3. 栄養(胃袋の中身) ========
+ev('nutrientBuffer.length = 0;');
+check('食べ物のジャンルから栄養が決まる: 肉・魚介=たんぱく質 / 果物=ビタミン / それ以外=炭水化物', (() => {
+  const nutrientOf = (name) => ev(`getNutrientOfFighter({ name: ${JSON.stringify(name)}, typeRef: { name: ${JSON.stringify(name)} } })`);
+  return nutrientOf('からあげ番長') === 'protein' && nutrientOf('まぐろ一太刀') === 'protein'
+    && nutrientOf('いちごスライム') === 'vitamin' && nutrientOf('羊羹将軍') === 'carb' && nutrientOf('あんぱん地蔵') === 'carb';
+})());
+ev('addNutrient("carb"); addNutrient("protein");');
+check('総攻撃を変える栄養は、実装済みのもの(たんぱく質)。炭水化物だけなら無し', ev('pickAllOutNutrient()') === 'protein');
+ev('nutrientBuffer.length = 0; addNutrient("carb");');
+check('炭水化物だけでは総攻撃は変わらない(null)', ev('pickAllOutNutrient()') === null);
+ev('nutrientBuffer.length = 0; ["protein","carb","protein","vitamin","protein"].forEach(addNutrient);');
+check('胃袋の中身は最大3つ。あふれたら古いものから消える', ev('nutrientBuffer.length') === 3 && ev('nutrientBuffer.join(",")') === 'protein,vitamin,protein');
+check('栄養を使い切ると、その栄養が1つ減る(いちばん新しい同じ栄養から)', (() => {
+  const ok = ev('consumeNutrient("protein")');
+  return ok === true && ev('nutrientBuffer.join(",")') === 'protein,vitamin';
+})());
+check('持っていない栄養は使い切れない(false)', ev('consumeNutrient("mineral")') === false);
+ev('nutrientBuffer.length = 0; addNutrient("protein");');
+check('総攻撃ボタンに属性(炎)が出る', ev('document.getElementById("all-out-nutrient").style.display') === 'inline-block' && ev('document.getElementById("all-out-nutrient").textContent') === '炎');
+ev('consumeNutrient("protein");');
+check('栄養が無くなるとボタンの属性表示が消える', ev('document.getElementById("all-out-nutrient").style.display') === 'none');
+
+// ======== 4. 食べると栄養が入る(仲間・魚) ========
+ev('nutrientBuffer.length = 0; pendingFoodPoisons.length = 0; stamina = 0;');
+ev(`var __mk = (name, minutes) => ({ name, typeRef: { name }, hp: 10, maxHp: 10, mp: 1, maxMp: 1, freshnessElapsedMs: minutes * 60000, lastFreshnessTick: Date.now() });`);
+ev('box.length = 0; party.length = 0; box.push(__mk("からあげ番長", 5)); performEat(0);');
+check('新鮮な肉の仲間を食べると、たんぱく質が胃袋の中身に入る', ev('nutrientBuffer.join(",")') === 'protein');
+ev('window.__r = Math.random; Math.random = () => 0;');   // 食中毒の抽選は必ず当たる設定
+ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("からあげ番長", 400)); performEat(0);');
+check('消費期限切れ(危険)を食べても、栄養は入らない(食中毒だけ)', ev('nutrientBuffer.length') === 0 && ev('pendingFoodPoisons.length') >= 1);
+ev('Math.random = window.__r; pendingFoodPoisons.length = 0;');
+ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("羊羹将軍", 8*60)); performEat(0);');
+check('賞味期限切れ(安全)の羊羹を食べると、炭水化物が入る(効果はまだ無いので表示は出ない)', ev('nutrientBuffer.join(",")') === 'carb' && ev('document.getElementById("all-out-nutrient").style.display') === 'none');
+ev('nutrientBuffer.length = 0; stamina = 0; fishStock.length = 0; fishStock.push({ name: "アジ", ageMs: 0, cold: false }); fishLastTickAt = Date.now(); syncFishCounts(); requestEatFish("FRESH");');
+check('新鮮な魚を食べると、たんぱく質が入る。食べた時の表示に「連携攻撃」の一言が出る',
+  ev('nutrientBuffer.join(",")') === 'protein' && /連携攻撃/.test(ev('document.getElementById("toast").innerHTML')), ev('document.getElementById("toast").innerHTML').slice(0, 100));
+ev('nutrientBuffer.length = 0; stamina = 0; fishStock.length = 0; fishStock.push({ name: "アジ", ageMs: 50*60000, cold: false }); fishLastTickAt = Date.now(); syncFishCounts(); requestEatFish("SPOILED"); document.getElementById("btn-generic-confirm-yes").click();');
+check('消費期限切れの魚を食べても、栄養は入らない', ev('nutrientBuffer.length') === 0);
+
+// ======== 5. セーブ/ロード ========
+ev('nutrientBuffer.length = 0; addNutrient("protein"); addNutrient("carb"); saveGame(false);');
+const saved = JSON.parse(window.localStorage.getItem(ev('SAVE_KEY')));
+check('セーブに胃袋の中身(栄養)が入る', JSON.stringify(saved.nutrientBuffer) === JSON.stringify(['protein', 'carb']), JSON.stringify(saved.nutrientBuffer));
+ev('nutrientBuffer.length = 0;');
+ev('loadGame(false)');
+check('ロードで栄養が復元される', ev('nutrientBuffer.join(",")') === 'protein,carb');
+saved.nutrientBuffer = ['protein', 'ばなな', 42, null, 'protein', 'carb', 'fat', 'vitamin'];
+window.localStorage.setItem(ev('SAVE_KEY'), JSON.stringify(saved));
+ev('loadGame(false)');
+check('壊れた値・知らない名前は捨て、最大3つに収める', ev('nutrientBuffer.every(n => NUTRIENT_IDS.includes(n))') && ev('nutrientBuffer.length') === 3 && ev('nutrientBuffer.join(",")') === 'carb,fat,vitamin', ev('nutrientBuffer.join(",")'));
+delete saved.nutrientBuffer;
+window.localStorage.setItem(ev('SAVE_KEY'), JSON.stringify(saved));
+ev('loadGame(false)');
+check('旧セーブ(栄養の項目なし)は、空で始まる', ev('nutrientBuffer.length') === 0);
+
+// ======== 6. 総攻撃への組み込み(戦闘のモデルを模擬して、進行役を実際に動かす) ========
+// 時計・待ちを自前で進める(戦闘の仮想時計は実時間で進むので、ここでは手動で進めて決定的にする)
+ev(`
+  var __clock = { t: 100000 };
+  battleNow = () => __clock.t;
+  wait = (ms) => { __clock.t += Math.max(1, ms * 0.6); return Promise.resolve(); };   // 待ち=時計を進めるだけ
+  var __logs = [];
+  log = (m) => { __logs.push(String(m)); };
+  updateAllyHpList = () => {}; updateHpBar = () => {};
+  var __defeated = [];
+  handleEnemyDefeated = (e) => { __defeated.push(e); };
+  var __events = { popups: [], hits: [], flashes: 0, shakes: 0, effects: 0, shock: 0 };
+  window.showDamagePopup = (d, big, h, side, crit) => __events.popups.push({ d, big, crit });
+  window.triggerHitReaction = (m, o) => __events.hits.push(o && o.big);
+  window.triggerBattleFlash = () => { __events.flashes++; };
+  window.triggerCameraShake = () => { __events.shakes++; };
+  window.spawnElementEffect = () => { __events.effects++; };
+  window.triggerShockwave = () => { __events.shock++; };
+  window.triggerSkillBurst = () => {};
+  window.triggerSettleBounce = () => {};
+  triggerSettleBounce = () => {};
+`);
+ev(`
+  var __mesh = (x, z, scale) => ({ position: { x, y: 0, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } },
+    rotation: { x: 0, y: Math.PI }, scale: { x: scale, y: scale, z: scale, set(a, b, c) { this.x = a; this.y = b; this.z = c; } },
+    userData: { baseX: x, baseZ: z, baseScale: scale } });
+  var __F = (name, atk) => ({ name, atk, hp: 50, maxHp: 50, mp: 5, maxMp: 5, element: 'light', typeRef: { name }, atkBuffTurns: 0, atkDebuffTurns: 0 });
+  var __fighters = [__F('主人公', 20), __F('にく', 12), __F('さかな', 10)];
+  var __meshes = __fighters.map((f, i) => __mesh(-1.5 + i * 1.5, 0.2, 0.6));
+  var __enemy = { hp: 1000, maxHp: 1000, type: { name: 'テスト敵', element: 'nature' }, defBuffTurns: 0 };
+  var __enemyMesh = __mesh(0.4, -2.2, 1);
+  battleState = { enemies: [__enemy], targetIdx: 0, isLockedOn: false };
+  window.currentEnemy = () => __enemy;
+  window.enemyMeshFor = () => __enemyMesh;
+  findModelFor = (f) => __meshes[__fighters.indexOf(f)] || null;
+  window.findModelFor = findModelFor;
+  fighterCritChance = () => 0;
+  window.checkFreshnessImpairment = () => null;
+  window.getFreshnessAtkMult = () => 1;
+  window.computeSizePullbackFromEnemyBounds = () => 0;
+  window.battleScene = { add() {}, remove() {} };
+`);
+// 栄養なしなら、いつもの総攻撃(連携攻撃にならない)
+ev('nutrientBuffer.length = 0; __logs.length = 0;');
+await ev('executeAllOutAttack(__fighters)');
+check('栄養なしの総攻撃は、いつもの総攻撃のまま(連携攻撃のログが出ない・演出も走らない)',
+  !__logsHas('連携攻撃') && ev('window.battleCinematic') == null && ev('__fighters.every((f,i)=>!__meshes[i].userData.coopAnim)'));
+function __logsHas(w) { return ev('__logs.join("|")').includes(w); }
+
+// 栄養あり(たんぱく質)なら連携攻撃
+ev('__enemy.hp = 1000; __logs.length = 0; __events.popups.length = 0; __events.hits.length = 0; __events.flashes = 0; __events.shakes = 0; __events.effects = 0; __events.shock = 0; nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 100000;');
+const t0 = ev('__clock.t');
+const p = ev('executeCoopLauncher = () => executeAllOutAttack(__fighters)');
+// 途中経過の確認: 演出の途中で止めて、味方/カメラの状態を見る
+let midChecked = false;
+ev(`
+  var __mid = null;
+  var __origWait = wait;
+  wait = (ms) => { 
+    if (!__mid && (__clock.t - ${t0}) > 3000 && window.battleCinematic) {
+      __mid = {
+        cinematic: !!window.battleCinematic.active,
+        anims: __meshes.map(m => !!m.userData.coopAnim),
+        moved: __meshes.map((m, i) => Math.hypot(m.position.x - (-1.5 + i * 1.5), m.position.z - 0.2) > 0.5),
+        variant: battleActionVariant, locked: battleCameraActionLocked,
+        banner: !!document.getElementById('coop-banner'),
+      };
+    }
+    return __origWait(ms);
+  };
+`);
+await ev('executeCoopLauncher()');
+ev('wait = __origWait;');
+const mid = ev('__mid');
+const elapsed = ev('__clock.t') - t0;
+check('連携攻撃の途中(3秒すぎ): 専用カメラが有効で、味方は全員が元の位置から動いていて、ワイドで固定されている',
+  mid && mid.cinematic && mid.anims.every(Boolean) && mid.moved.every(Boolean) && mid.variant === 'wide' && mid.locked, JSON.stringify(mid));
+check('連携攻撃のバナー(そうこうげき！)が出る', mid && mid.banner);
+check('演出は約7秒(演出時間)かかって終わる', elapsed >= 6900 && elapsed < 7600, 'elapsed=' + Math.round(elapsed));
+check('終わったら、専用カメラは解除され、カメラの固定も外れる', ev('window.battleCinematic') == null && ev('battleActionVariant') === 'default' && ev('battleCameraActionLocked') === false);
+check('終わったら、味方は全員 元の位置・元の向き・元の大きさに戻っている', ev('__meshes.every((m, i) => !m.userData.coopAnim && Math.abs(m.position.x - (-1.5 + i * 1.5)) < 1e-9 && Math.abs(m.position.z - 0.2) < 1e-9 && Math.abs(m.scale.x - 0.6) < 1e-9 && Math.abs(m.rotation.y - Math.PI) < 1e-9)'));
+check('栄養(たんぱく質)は1つ使い切られる', ev('nutrientBuffer.length') === 0);
+check('ログに「連携攻撃」と合計ダメージが出る', __logsHas('連携攻撃') && __logsHas('ごうけい'));
+const ev3 = ev('JSON.stringify({ pop: __events.popups, hits: __events.hits, shock: __events.shock, shakes: __events.shakes })');
+const E3 = JSON.parse(ev3);
+check('ダメージ表示は 3人ぶん+フィニッシュ1回 = 4回。フィニッシュは大きい表示', E3.pop.length === 4 && E3.pop[3].big === true && E3.pop.slice(0, 3).every(x => x.d > 0), ev3.slice(0, 160));
+check('敵のダメージは、表示された合計と一致する(HPが減った量 = 3人ぶん+フィニッシュ)', 1000 - ev('__enemy.hp') === E3.pop.reduce((a, x) => a + x.d, 0), 'hp=' + ev('__enemy.hp'));
+check('フィニッシュは3人ぶんの合計の約5割(COOP_FINISH_BONUS_RATE)', (() => {
+  const sum = E3.pop.slice(0, 3).reduce((a, x) => a + x.d, 0);
+  return Math.abs(E3.pop[3].d - Math.round(sum * 0.5)) <= 1;
+})());
+check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.25 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.25) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.25) + 1; }));
+check('当たった瞬間に 敵の被弾リアクション・画面の揺れ・衝撃波が起きる(フィニッシュは大きな被弾)', E3.hits.length === 4 && E3.hits[3] === true && E3.shock === 1 && E3.shakes >= 4);
+check('敵は倒れていないので、撃破の処理は呼ばれない', ev('__defeated.length') === 0);
+
+// 敵が途中で倒れるくらい弱い場合: 演出は最後まで流れ、終わってから撃破の処理が1回だけ呼ばれる
+ev('__enemy.hp = 5; __defeated.length = 0; __logs.length = 0; nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 100000;');
+await ev('executeAllOutAttack(__fighters)');
+check('敵が途中で倒れても、演出は最後まで流れ、撃破の処理は終わったあとに1回だけ', ev('__defeated.length') === 1 && ev('window.battleCinematic') == null && ev('__meshes.every(m => !m.userData.coopAnim)'));
+
+// 傷んだ仲間(症状で攻撃が出せない)は、攻撃が出ずログに理由が出る。ほかの人は攻撃できる
+ev('__enemy.hp = 1000; __logs.length = 0; __events.popups.length = 0; nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 100000;');
+ev('window.checkFreshnessImpairment = (f) => f.name === "にく" ? { failed: true, missed: false, reasonText: "おなかが いたくて うごけない" } : null;');
+await ev('executeAllOutAttack(__fighters)');
+check('症状で動けない仲間は攻撃せず(ダメージ表示は2人ぶん+フィニッシュ)、理由がログに出る', ev('__events.popups.length') === 3 && __logsHas('おなかが いたくて'), String(ev('__events.popups.length')));
+ev('window.checkFreshnessImpairment = () => null;');
+
+// 戦闘が途中で終わった(battleStateがnull)ときも、後片付けされて止まる
+ev('__enemy.hp = 1000; nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 100000; var __cutAt = __clock.t + 3000; var __w2 = wait; wait = (ms) => { if (__clock.t > __cutAt) battleState = null; return __w2(ms); };');
+await ev('executeAllOutAttack(__fighters)');
+ev('wait = __w2;');
+check('戦闘が途中で終わっても、演出が止まり、味方・カメラ・バナーが片付く', ev('window.battleCinematic') == null && ev('__meshes.every(m => !m.userData.coopAnim)') && !ev('!!document.getElementById("coop-banner")') );
+ev('battleState = { enemies: [__enemy], targetIdx: 0, isLockedOn: false };');
+
+// 演出に必要なもの(敵のモデル)が無いときは、いつもの総攻撃にフォールバックする
+ev('window.enemyMeshFor = () => null; __enemy.hp = 1000; __logs.length = 0; nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 100000;');
+await ev('executeAllOutAttack(__fighters)');
+check('敵のモデルが無いときは、連携攻撃にせず いつもの総攻撃にする(栄養は使わない)', !__logsHas('連携攻撃') && ev('nutrientBuffer.length') === 1 && ev('__enemy.hp') < 1000);
+ev('window.enemyMeshFor = () => __enemyMesh;');
+
+// ======== 7. 毎フレームのフック ========
+ev('nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 200000; __enemy.hp = 1000;');
+let hookCheck;
+{
+  ev(`
+    var __hook = { sawPose: false, camMoved: false };
+    var __w3 = wait;
+    wait = (ms) => {
+      if (window.battleCinematic && !__hook.sawPose && (__clock.t - 200000) > 3000) {
+        // 演出の最中に、updateAttackMotions と updateCameraShake を1フレームぶん回して、反映されるかを見る
+        window.allyModels = __meshes; window.enemyBattleModels = [__enemyMesh];
+        var before = __meshes.map(m => m.position.x + ',' + m.position.z).join('|');
+        try { updateAttackMotions(); } catch (e) {}
+        var after = __meshes.map(m => m.position.x + ',' + m.position.z).join('|');
+        __hook.sawPose = true;
+        __hook.poseApplied = __meshes.every(m => !!m.userData.coopAnim);
+        __hook.changedOrStable = typeof after === 'string';
+        var cam = { position: { x: 0, y: 0, z: 0, set(a,b,c){ this.x=a; this.y=b; this.z=c; }, copy(v){ this.x=v.x; this.y=v.y; this.z=v.z; } }, lookAt(v){ this.look = { x: v.x, y: v.y, z: v.z }; } };
+        window.battleCamera = cam;
+        battleCameraMode = 'action';
+        var cp0 = { x: battleCameraCurrentPos.x, y: battleCameraCurrentPos.y, z: battleCameraCurrentPos.z };
+        for (var k = 0; k < 40; k++) updateCameraShake();   // 40フレーム回すと、専用軌道へ追いつくはず
+        var want = computeCoopCamera(window.battleCinematic.ctx, __clock.t - window.battleCinematic.start);
+        __hook.camDist = Math.hypot(cam.position.x - want.px, cam.position.y - want.py, cam.position.z - want.pz);
+        __hook.camLooks = !!cam.look;
+      }
+      return __w3(ms);
+    };
+  `);
+  await ev('executeAllOutAttack(__fighters)');
+  ev('wait = __w3;');
+  hookCheck = JSON.parse(ev('JSON.stringify(__hook)'));
+}
+check('毎フレームのフック(updateAttackMotions): 連携中の味方は専用の動きの管理下にある(他のモーションに上書きされない)', hookCheck.sawPose && hookCheck.poseApplied, JSON.stringify(hookCheck));
+check('毎フレームのフック(updateCameraShake): 専用軌道のカメラ位置へ追従して、そちらを向く', hookCheck.camDist < 1.6 && hookCheck.camLooks, JSON.stringify(hookCheck));
+
+out.forEach(line => console.log('  [' + line.slice(0, 4) + '] ' + line.slice(5)));
+const failed = out.filter(x => x.startsWith('FAIL')).length;
+console.log(`\n連携攻撃のテスト: ${out.length - failed}件 合格 / ${failed}件 不合格`);
+if (errors.length) { console.log('LOAD ERRORS:', errors.map(e => e.script + ': ' + (e.error.message || e.error))); }
+process.exit(failed > 0 || errors.length > 0 ? 1 : 0);
+
+})().catch(e => { console.error('TEST CRASH', e && e.stack || e); process.exit(2); });

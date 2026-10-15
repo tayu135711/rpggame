@@ -205,8 +205,21 @@ function updateCameraShake(): void {
     targetLook = BATTLE_CAM_IDLE_LOOK;
   }
 
-  battleCameraCurrentPos.lerp(targetPos, 0.09);
-  battleCameraCurrentLook.lerp(targetLook, 0.09);
+  // 2026/10/14 追加: 連携攻撃(battle-coop.ts)の間は、専用のカメラ軌道が位置と見る先を決める。
+  // 軌道の計算は battle-coop.ts の computeCoopCamera(時間→位置)。追従を速め(0.3)て、動きに遅れないようにする
+  let camLerp = 0.09;
+  const cin = window.battleCinematic;
+  if (cin && cin.active && typeof window.computeCoopCamera === 'function') {
+    const cp = window.computeCoopCamera(cin.ctx, battleNow() - cin.start);
+    cin.pos.set(cp.px, cp.py, cp.pz);
+    cin.look.set(cp.lx, cp.ly, cp.lz);
+    targetPos = cin.pos;
+    targetLook = cin.look;
+    camLerp = 0.3;
+  }
+
+  battleCameraCurrentPos.lerp(targetPos, camLerp);
+  battleCameraCurrentLook.lerp(targetLook, camLerp);
 
   const now = battleNow();
   const cam = window.battleCamera;

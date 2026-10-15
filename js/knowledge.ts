@@ -29,6 +29,8 @@ interface QuizQuestion {
   question: string;
   correctAnswer: string;
   correctTitle: string;
+  /** 答え合わせのあとに見せる豆知識の本文(2026/10/14 追加。それまでは見出しだけで、学びの中身が伝わっていなかった) */
+  correctContent: string;
   options: string[];
 }
 
@@ -148,6 +150,26 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '抹茶の粉自体は保存が効くが、生クリームと合わさった瞬間に傷みやすくなる。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
+  },
+  {
+    id: 'blue-fish-histamine',
+    category: '個別食材',
+    target: '青魚(アジ・サバなど)',
+    title: 'ヒスタミンは焼いても消えない',
+    content: '常温に置いた青魚はヒスタミンが増える。ヒスタミンは加熱しても壊れないので、「焼けば安全」とは限らない。',
+    usageIdeas: ['ロード画面tips'],
+    format: 'クイズ',
+    quizQuestion: '常温に置くとヒスタミンが増える魚のなかま。ヒスタミンは加熱しても壊れないので、「焼けば安全」とは限らない。足が早いので釣ったらすぐ冷やしたい。',
+  },
+  {
+    id: 'vibrio-seafood',
+    category: '個別食材',
+    target: '腸炎ビブリオ',
+    title: '夏の魚介の食中毒の定番',
+    content: '海水にすむ菌で、夏の生の魚介が原因になりやすい。増える速さがとても速いが、真水や低温には弱いので、魚は釣ったらすぐ冷やして洗うのがコツ。',
+    usageIdeas: ['ロード画面tips'],
+    format: 'クイズ',
+    quizQuestion: '海水にすむ食中毒の原因菌で、夏の生の魚介が原因になりやすい。増える速さがとても速いが、真水や低温には弱い。',
   },
   {
     id: 'fridge-slowdown',
@@ -396,6 +418,7 @@ function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQu
     question: correct.quizQuestion || correct.content,
     correctAnswer: correct.target,
     correctTitle: correct.title,
+    correctContent: correct.content,
     options,
   };
 }

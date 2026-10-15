@@ -112,8 +112,17 @@ function requestEatFromBox(index: number): void {
 }
 window.requestEatFromBox = requestEatFromBox;
 
-/** 釣った魚を食べる。魚は仲間モンスターと違い、鮮度・食中毒判定の対象外。 */
-function requestEatFish(): void {
+/**
+ * 釣った魚を食べる。
+ * 2026/10/13 変更: 魚も傷むようになった。魚は傷みやすいので「消費期限型」(期限=安全の期限)。
+ *   ・新鮮 / もうすぐ期限(EXPIRED) … 食べても安全(もうすぐ期限は「早めに食べてね」の警告だけ)
+ *   ・消費期限切れ(SPOILED) … 食べる前に必ず確認を出し、食べた瞬間に食中毒の抽選をする
+ *     (結果は見せず、次の出発で発動 = rollFoodPoisonByStatus。仲間を食べた時と同じ仕組み)
+ * kind: 食べる魚の鮮度(FRESH/EXPIRED/SPOILED)。「もちもの」の鮮度ごとのボタンから渡される。
+ *       省略時は、いちばん新しい鮮度の魚を食べる。
+ */
+function requestEatFish(kind?: FreshnessStatus): void {
+  if (typeof tickFish === 'function') tickFish();
   const count = Math.max(0, Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0));
   if (count <= 0) {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
@@ -123,31 +132,90 @@ function requestEatFish(): void {
     showToast('もう おなかいっぱいで 魚を食べられないよ');
     return;
   }
-  // 2026/10/13 変更: 種別在庫(fishInventory)から消費し、魚種ごとの回復量を使う
-  let restore = STOMACH_EAT_RESTORE; // フォールバック(consumeOneFishが無い場合)
-  let fishName = '魚';
-  if (typeof consumeOneFish === 'function') {
-    const consumed = consumeOneFish();
-    if (consumed) {
-      restore  = consumed.eatRestore;
-      fishName = consumed.name;
-    } else {
-      showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
-      return;
-    }
-  } else {
-    fishFoodCount -= 1;
-    window.fishFoodCount = fishFoodCount;
+
+  // どの鮮度の魚を食べるか決める(省略時は新しい順)
+  const sum = (typeof getFishFreshnessSummary === 'function') ? getFishFreshnessSummary() : { fresh: count, expired: 0, spoiled: 0 };
+  const target: FreshnessStatus = (kind === FRESHNESS_STATUS.FRESH || kind === FRESHNESS_STATUS.EXPIRED || kind === FRESHNESS_STATUS.SPOILED)
+    ? kind
+    : (sum.fresh > 0 ? FRESHNESS_STATUS.FRESH : sum.expired > 0 ? FRESHNESS_STATUS.EXPIRED : FRESHNESS_STATUS.SPOILED);
+  const have = target === FRESHNESS_STATUS.FRESH ? sum.fresh : target === FRESHNESS_STATUS.EXPIRED ? sum.expired : sum.spoiled;
+  if (have <= 0) {
+    showToast('その魚は もう いないよ');
+    return;
   }
+
+  if (target !== FRESHNESS_STATUS.SPOILED) {
+    // 新鮮・もうすぐ期限の魚は安全なので、確認なしでそのまま食べる
+    eatFishOfStatus(target);
+    return;
+  }
+  // 消費期限切れの魚は、仲間(消費期限切れ)と同じく毎回かならず確認する(「今日はもう表示しない」は無し)
+  const message = 'あれ、なんだか においが……この魚は 消費期限が 切れているよ。ほんとうに 食べて だいじょうぶ？';
+  if (typeof openConfirmDialog === 'function') {
+    openConfirmDialog({
+      id: 'eat-fish',
+      message,
+      yesLabel: '食べる',
+      noLabel: 'やめる',
+      onYes: () => eatFishOfStatus(target),
+    });
+  } else {
+    eatFishOfStatus(target);
+  }
+}
+window.requestEatFish = requestEatFish;
+
+// 魚を食べた時の「むしゃむしゃ……」演出用タイマー(連打しても前の演出を打ち切って重ならないようにする)
+let eatFishToastTimers: ReturnType<typeof setTimeout>[] = [];
+
+/** 指定した鮮度の魚を1匹食べる本体(確認を通ったあとに呼ぶ) */
+function eatFishOfStatus(status: FreshnessStatus): void {
+  if (typeof consumeOneFish !== 'function') return;
+  // 確認ダイアログを開いている間に時間がたって、鮮度が変わっていることもある。
+  // 取り出す直前にもう一度、指定の鮮度の魚が残っているかを確かめる
+  const consumed = consumeOneFish('eat', status);
+  if (!consumed) {
+    showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
+    return;
+  }
+  const restore  = consumed.eatRestore;
+  const fishName = consumed.name;
+
+  // 食中毒の抽選は「食べた瞬間」に内部で確定させる(結果は見せない)。新鮮な魚は必ず安全
+  if (typeof rollFoodPoisonByStatus === 'function') rollFoodPoisonByStatus(status, fishName);
+
+  // 2026/10/14 追加: 傷んでいない魚は、たんぱく質として胃袋の中身に入る
+  let fishNutrientNote = '';
+  if (status !== FRESHNESS_STATUS.SPOILED) {
+    addNutrient('protein');
+    fishNutrientNote = getNutrientToastNote('protein');
+  }
+
   if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + restore);
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof updateFishUI === 'function') updateFishUI();
   if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
-  showToast(`<span style="color:var(--green);">${fishName}を むしゃむしゃ……食べた！胃袋が <b>+${restore}</b> 回復した</span>`);
+
+  eatFishToastTimers.forEach(clearTimeout);
+  eatFishToastTimers = [];
+  if (status === FRESHNESS_STATUS.FRESH) {
+    showToast(`<span style="color:var(--green);">${fishName}を むしゃむしゃ……食べた！新鮮で安心、胃袋が <b>+${restore}</b> 回復した</span>${fishNutrientNote}`, { duration: fishNutrientNote ? 3600 : undefined });
+  } else if (status === FRESHNESS_STATUS.EXPIRED) {
+    // もうすぐ期限(消費期限型の警告段階)。まだ安全なので、「早めに食べて正解」と伝える
+    showToast(`<span style="color:#e0a83a;">${fishName}を むしゃむしゃ……食べた！もうすぐ期限だったから 早めに食べて 正解。胃袋が <b>+${restore}</b> 回復した</span>${fishNutrientNote}`, { duration: fishNutrientNote ? 3600 : 3000 });
+  } else {
+    // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
+    showToast('……いただきます。', { suspense: true, duration: 500 });
+    eatFishToastTimers.push(setTimeout(() => {
+      showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
+    }, 700));
+    eatFishToastTimers.push(setTimeout(() => {
+      showToast(`${fishName}を むしゃむしゃ……食べた！胃袋が <b>+${restore}</b> 回復した`);
+    }, 1700));
+  }
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof saveGame === 'function') saveGame(false);
 }
-window.requestEatFish = requestEatFish;
 
 
 
@@ -161,15 +229,27 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
   if (eatConfirmStatsEl) {
     const before = typeof stamina === 'number' ? stamina : 0;
     const after = Math.min(MAX_STAMINA, before + STOMACH_EAT_RESTORE);
-    const statusLabel = status === FRESHNESS_STATUS.FRESH ? '新鮮' : status === FRESHNESS_STATUS.EXPIRED ? '少し古い' : '消費期限切れ';
+    // 2026/10/13 変更: 状態の呼び名は期限の種類で変わる(消費期限型=もうすぐ期限/消費期限切れ、賞味期限型=賞味期限切れ/傷んでいる)
+    const statusLabel = (typeof getFreshnessStatusName === 'function' && typeof getDeadlineType === 'function')
+      ? getFreshnessStatusName(status, getDeadlineType(fighter))
+      : (status === FRESHNESS_STATUS.FRESH ? '新鮮' : status === FRESHNESS_STATUS.EXPIRED ? '賞味期限切れ' : '消費期限切れ');
     eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
   }
+  // 2026/10/13 変更: 期限の種類(消費期限型/賞味期限型)と残り時間を、確認の文面に出す
+  const deadlineType: DeadlineType = (typeof getDeadlineType === 'function') ? getDeadlineType(fighter) : 'use';
+  const deadlineText = (typeof getFreshnessDeadlineText === 'function') ? getFreshnessDeadlineText(fighter) : '';
   if (status === FRESHNESS_STATUS.SPOILED) {
-    eatConfirmDescEl.textContent = 'あれ、なんだか においが……ほんとうに 食べて だいじょうぶ？';
+    eatConfirmDescEl.textContent = deadlineType === 'use'
+      ? 'あれ、なんだか においが……消費期限が 切れているよ。ほんとうに 食べて だいじょうぶ？'
+      : 'あれ、なんだか においが……傷んでいるみたい。ほんとうに 食べて だいじょうぶ？';
   } else if (status === FRESHNESS_STATUS.EXPIRED) {
-    eatConfirmDescEl.textContent = 'すこし 時間が たっているみたい……一度食べると もとにはもどせません';
+    // 賞味期限切れは「おいしさの期限切れ」。味は落ちているが、食べても安全。
+    // 消費期限型の「もうすぐ期限」は、まだ安全だけど早めに食べたほうがいい、という警告
+    eatConfirmDescEl.textContent = deadlineType === 'best'
+      ? '賞味期限が 切れているよ。味は 落ちているけど 食べても だいじょうぶ。一度食べると もとにはもどせません'
+      : `${deadlineText}。まだ安全だから、早めに食べるのは 正解！一度食べると もとにはもどせません`;
   } else {
-    eatConfirmDescEl.textContent = '一度食べると、もとにはもどせません';
+    eatConfirmDescEl.textContent = `${deadlineText ? deadlineText + '。' : ''}一度食べると、もとにはもどせません`;
   }
 
   // 消費期限切れの時だけ「今日はもう表示しない」を隠す(=毎回必ず聞く安全弁)
@@ -220,15 +300,26 @@ function performEat(index: number): void {
     return;
   }
 
-  // 2026/08/02 追加: 食中毒に「当たったかどうか」とは無関係に、鮮度が落ちた個体を
+  // 2026/08/02 追加: 食中毒に「当たったかどうか」とは無関係に、消費期限が切れた個体を
   // 食べた瞬間は一律で不穏な前兆トーストを出す。結果が見えないまま少しドキドキさせるための演出で、
   // 実際に食中毒が発動するかどうかの抽選(rollFoodPoisonSecretly)には一切影響しない。
+  // 2026/10/13 変更: 賞味期限切れ(味が落ちただけで安全)では不穏な前兆を出さない。
   const freshnessStatus = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
-  const isSuspicious = freshnessStatus !== FRESHNESS_STATUS.FRESH;
+  const isSuspicious = freshnessStatus === FRESHNESS_STATUS.SPOILED;
+  const isStale      = freshnessStatus === FRESHNESS_STATUS.EXPIRED;
+  const freshnessDeadlineType: DeadlineType = (typeof getDeadlineType === 'function') ? getDeadlineType(fighter) : 'use';
   const fighterName = fighter.name;
 
   // 食中毒判定は「食べた瞬間」に内部で確定させる(結果は見せない)
   rollFoodPoisonSecretly(fighter);
+
+  // 2026/10/14 追加: 消費期限切れ(危険)でなければ、食べた仲間の栄養が胃袋の中身に入る
+  let nutrientNote = '';
+  if (!isSuspicious) {
+    const gained = getNutrientOfFighter(fighter);
+    addNutrient(gained);
+    nutrientNote = getNutrientToastNote(gained);
+  }
 
   // ボックスから消滅させる
   box.splice(index, 1);
@@ -264,20 +355,106 @@ function performEat(index: number): void {
     if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
 
     if (isSuspicious) {
-      const warnColor = (freshnessStatus === FRESHNESS_STATUS.SPOILED) ? 'var(--red)' : '#e0a83a';
-      showToast(`<span style="color:${warnColor};">……なんだか ちょっと へんな においが した きがする……</span>`);
+      showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
       clearTimeout(eatWithTimers._toastTimer);
       eatWithTimers._toastTimer = setTimeout(() => {
         showToast(`${fighterName}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
       }, 900);
+    } else if (isStale) {
+      // 賞味期限型: 味が落ちただけで安全 / 消費期限型の「もうすぐ期限」: 早めに食べて正解
+      const staleMsg = (freshnessDeadlineType === 'best')
+        ? `${fighterName}を むしゃむしゃ……食べた！味は すこし おちていたけど、賞味期限切れなら だいじょうぶ。胃袋がすこし回復した`
+        : `${fighterName}を むしゃむしゃ……食べた！もうすぐ消費期限だったから 早めに食べて 正解。胃袋がすこし回復した`;
+      showToast(`<span style="color:#e0a83a;">${staleMsg}</span>${nutrientNote}`, { duration: nutrientNote ? 3600 : undefined });
     } else {
-      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>`);
+      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>${nutrientNote}`, { duration: nutrientNote ? 3600 : undefined });
     }
   }, 1200);
 
   if (typeof renderBoxRoster === 'function') renderBoxRoster();
   if (typeof saveGame === 'function') saveGame(false);
 }
+
+/* ---------------------------------------------------------
+   栄養 (2026/10/14 追加。プロトタイプ)
+   仲間や魚を食べると、その食べ物の主な栄養が「胃袋の中身」(nutrientBuffer、最大3つ)に入る。
+   総攻撃のとき、いちばん最近食べた栄養のうち効果が実装済みのもの(いまは たんぱく質=火 だけ)が
+   あれば、総攻撃が約7秒の「連携攻撃」(battle-coop.ts)になり、その栄養を1つ使い切る。
+   ・食べたもの(仲間/魚)が消費期限切れ(危険)のときは、食中毒だけで栄養は入らない
+   ・栄養の割り当ては食材のジャンル(freshness.tsのFOOD_CATEGORY_TABLE)から決める:
+       肉・魚介 → たんぱく質 / 果物 → ビタミン / それ以外(菓子・パン・栗など) → 炭水化物
+     (脂質・ミネラルを割り当てる食べ物は、設計メモで決めてから足す)
+--------------------------------------------------------- */
+type Nutrient = 'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral';
+const NUTRIENT_IDS: Nutrient[] = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
+const NUTRIENT_NAMES: Record<Nutrient, string> = {
+  protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル',
+};
+/** 総攻撃の連携攻撃が実装済みの栄養と、その属性。ここに足すと、その栄養を食べたとき総攻撃が変わる */
+const NUTRIENT_ALLOUT_ELEMENT: Partial<Record<Nutrient, ElementKey>> = { protein: 'fire' };
+/** 胃袋の中身(栄養)の最大数。あふれたら古いものから消える */
+const NUTRIENT_BUFFER_MAX = 3;
+let nutrientBuffer: Nutrient[] = [];
+
+/** 食べた仲間の主な栄養 */
+function getNutrientOfFighter(fighter: Fighter): Nutrient {
+  const cat = (typeof getFoodCategory === 'function') ? getFoodCategory(fighter) : null;
+  if (cat === FOOD_CATEGORY.MEAT || cat === FOOD_CATEGORY.SEAFOOD) return 'protein';
+  if (cat === FOOD_CATEGORY.FRUIT) return 'vitamin';
+  return 'carb';
+}
+
+/** 栄養を胃袋の中身に入れる(最大数を超えたら古いものから捨てる) */
+function addNutrient(n: Nutrient): void {
+  nutrientBuffer.push(n);
+  while (nutrientBuffer.length > NUTRIENT_BUFFER_MAX) nutrientBuffer.shift();
+  updateAllOutNutrientUI();
+}
+
+/** 総攻撃を変える栄養(いちばん最近食べた、効果が実装済みのもの)。無ければ null */
+function pickAllOutNutrient(): Nutrient | null {
+  for (let i = nutrientBuffer.length - 1; i >= 0; i--) {
+    const n = nutrientBuffer[i]!;
+    if (NUTRIENT_ALLOUT_ELEMENT[n]) return n;
+  }
+  return null;
+}
+
+/** 栄養を1つ使い切る(いちばん新しい同じ栄養から)。使えたら true */
+function consumeNutrient(n: Nutrient): boolean {
+  const idx = nutrientBuffer.lastIndexOf(n);
+  if (idx === -1) return false;
+  nutrientBuffer.splice(idx, 1);
+  updateAllOutNutrientUI();
+  return true;
+}
+
+/** 食べた時のトーストに添える一言。総攻撃が変わる栄養のときだけ出す(効果の無い栄養は静かに記録するだけ) */
+function getNutrientToastNote(n: Nutrient): string {
+  const el = NUTRIENT_ALLOUT_ELEMENT[n];
+  if (!el) return '';
+  const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
+  return `<br><span style="font-size:11px; color:var(--gold);">${NUTRIENT_NAMES[n]}を とりこんだ！ 総攻撃が ${elName}の 連携攻撃に！</span>`;
+}
+
+/** 戦闘の「総攻撃」ボタンに、いまの栄養で変わる属性を小さく出す(無ければ隠す) */
+function updateAllOutNutrientUI(): void {
+  const badge = document.getElementById('all-out-nutrient');
+  if (!badge) return;
+  const n = pickAllOutNutrient();
+  if (!n) {
+    badge.style.display = 'none';
+    badge.textContent = '';
+    badge.title = '';
+    return;
+  }
+  const el = NUTRIENT_ALLOUT_ELEMENT[n]!;
+  const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
+  badge.textContent = elName;
+  badge.title = `${NUTRIENT_NAMES[n]}の力: 総攻撃が ${elName}の 連携攻撃になる(使うと栄養を1つ使い切る)`;
+  badge.style.display = 'inline-block';
+}
+window.updateAllOutNutrientUI = updateAllOutNutrientUI;
 
 /* ---------------------------------------------------------
    食中毒: 判定 (食べた瞬間) と 発動 (次の出発タイミング)
@@ -289,12 +466,23 @@ let activeFoodPoison: ActiveFoodPoison | null = null;
 let foodPoisonTickAccumMs: number = 0;
 let foodPoisonShakeUntil: number  = 0;
 
-/** 食べた瞬間に呼ぶ。安全/食中毒を内部でこっそり決めてキューに積む(プレイヤーには見せない) */
+/** 食べた瞬間に呼ぶ(仲間を食べる時)。仲間の鮮度から食中毒の抽選をする */
 function rollFoodPoisonSecretly(fighter: Fighter): void {
   const status = (typeof getFreshnessStatus === 'function') ? getFreshnessStatus(fighter) : FRESHNESS_STATUS.FRESH;
-  if (status === FRESHNESS_STATUS.FRESH) return; // 新鮮なものを食べた場合は安全
+  rollFoodPoisonByStatus(status, fighter.name);
+}
 
-  const severityKey = (status === FRESHNESS_STATUS.SPOILED) ? 'SPOILED' : 'EXPIRED';
+/**
+ * 食べた瞬間に呼ぶ。安全/食中毒を内部でこっそり決めてキューに積む(プレイヤーには見せない)。
+ * 2026/10/13 追加: 仲間(rollFoodPoisonSecretly)と釣った魚(eatFishOfStatus)の両方から使えるように、
+ * 「鮮度と名前」だけを受け取る形に切り出した。発動の仕組み(次の出発で発動)は完全に共通。
+ */
+function rollFoodPoisonByStatus(status: FreshnessStatus, foodName?: string | null): void {
+  // 2026/10/13 変更: 食中毒の抽選に入るのは消費期限切れ(安全でない)だけ。
+  // 新鮮なものはもちろん、賞味期限切れ(おいしさが落ちただけ)も食べて安全。
+  if (status !== FRESHNESS_STATUS.SPOILED) return;
+
+  const severityKey = 'SPOILED';
   const cfg = FOOD_POISON_CONFIG[severityKey];
   if (Math.random() >= cfg.chance) return; // 抽選の結果セーフ
 
@@ -302,7 +490,7 @@ function rollFoodPoisonSecretly(fighter: Fighter): void {
     severityKey,
     // 2026/08/02 追加: 発動時に「何を食べたせいか」を名指しできるように、食べた個体の名前も控えておく
     // (原因と罰の結びつきが、潜伏期間のせいで弱くなりすぎるのを防ぐための対応)
-    name: fighter.name,
+    name: foodName || undefined,
     // 「発動が遅い」個体(賞味期限切れ)は50%の確率でさらに1回、出発を先送りする
     delayRemaining: (cfg.slowOnset && Math.random() < 0.5) ? 1 : 0,
   });
@@ -478,7 +666,10 @@ function getStomachDepletedHelpMessage(): string {
   }
 
   // 2. 食べられる魚を持っている場合
-  const fishFood = Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0);
+  // 2026/10/13 変更: 傷んだ魚(消費期限切れ)は「食べて回復しよう」と案内しない。傷んでいない魚の数で判断する
+  const fishFood = (typeof getEdibleFishCount === 'function')
+    ? getEdibleFishCount()
+    : Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0);
   if (fishFood > 0) {
     return '胃袋が空っぽ…「もちもの」の魚を食べて回復しよう！';
   }

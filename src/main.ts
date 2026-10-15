@@ -28,6 +28,8 @@ const legacyScripts = [
   'js/character-draw.ts',
   'js/island-scene.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
+  // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる
+  'js/battle-coop.ts',
   'js/main.ts',
 ];
 

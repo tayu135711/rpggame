@@ -256,6 +256,8 @@
       <button class="btn cmd all-out-btn" id="btn-all-out">
         <span class="cmd-icon icon-allout"></span>
         <span>総攻撃</span>
+        <!-- 2026/10/14 追加: 食べた栄養で総攻撃の属性が変わる時だけ、その属性を小さく出す(stomach.tsのupdateAllOutNutrientUI) -->
+        <span id="all-out-nutrient" style="display:none; margin-left:4px; padding:0 5px; font-size:10px; font-weight:900; color:#fff; background:#e8541c; border:1px solid var(--ink); border-radius:3px; vertical-align:middle;"></span>
       </button>
       <!-- 2026/09/11 追加: 「魔法のフォーク」バトルコマンド。ステージ5で入手するまでは
            非表示(display:none)にする。表示/非表示はセーブに紐づく一方向の解放なので、
@@ -504,8 +506,10 @@
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キーで歩きます。人や施設に近づいて、Z・Enter・Spaceで話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>「こうげき」は基本攻撃、「とくぎ」はMPを使う技です。技を選ぶと、対象と効果を確認できます。</p></div>
     <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時は食べられません。</p></div>
-    <div class="help-section"><strong>鮮度</strong><p>仲間はボックスにいる間、鮮度がゆっくり変化します。鮮度が悪い仲間を食べる時は、いつも確認が出ます。</p></div>
-    <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。</p></div>
+    <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
+    <div class="help-section"><strong>冷蔵庫(ボックス)</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んでしまったものは元に戻りません。傷む前に預けるのがコツです。</p></div>
+    <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
+    <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
     <div class="help-section"><strong>デコモード</strong><p>島メニューの「デコモード」をONにすると、飾れる場所が表示されます。好きな家具を選び、向きを決めて設置します。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>
@@ -1201,6 +1205,7 @@
 <script src="js/battle-effects.ts"></script>
 <script src="js/battle-ui.ts"></script>
 <script src="js/battle-commands.ts"></script>
+<script src="js/battle-coop.ts"></script>
 <script src="js/main.ts"></script>
 -->
 

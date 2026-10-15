@@ -104,8 +104,23 @@ interface AllyDexProfile {
 }
 
 /** 鮮度システムの1食材ぶんの賞味期限/消費期限(ms) */
+/**
+ * 期限の種類 (2026/10/13 追加。本物の食品表示の制度に合わせた)。
+ *   'use'  = 消費期限型。弁当・生菓子・生の魚介や肉など傷みやすい食べ物につく「安全に食べられる期限」。
+ *            新鮮 → もうすぐ期限(まだ安全) → 消費期限切れ(危険)
+ *   'best' = 賞味期限型。羊羹・チョコ・焼き菓子など傷みにくい食べ物につく「おいしく食べられる期限」。
+ *            新鮮 → 賞味期限切れ(安全・味が落ちるだけ) → 傷んでいる(ずっと後。危険)
+ * 現実の目安は「おおむね5日以内に傷む食べ物は消費期限」。FRESHNESS_TABLEの元の数値(現実換算)で、
+ * 消費期限が3日以内のものを'use'、10日以上のものを'best'にしている。
+ */
+type DeadlineType = 'use' | 'best';
+
 interface FreshnessEntry {
+  /** 期限の種類。'use'=消費期限型 / 'best'=賞味期限型 */
+  deadlineType: DeadlineType;
+  /** 'use': 「もうすぐ期限」の警告が出るまで / 'best': 賞味期限(これを過ぎると味が落ちる) */
   bestBeforeMs: number;
+  /** 'use': 消費期限(これを過ぎると危険) / 'best': 傷んで危険になるまで */
   useByMs: number;
 }
 
@@ -727,6 +742,8 @@ const STAGE7_HEAT_DECAY_MULT = 1.6;
 // コード側(freshness.js/save.js/party.js)は既に参照していたが、この定数の定義がマージ元に
 // 存在しなかった(未定義のため実質0倍=完全停止のまま動いてしまうバグ)。1/10のスロー劣化として定義。
 const FRIDGE_DECAY_MULT = 0.1;
+// ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
+//   ボックスのガイドの一言)。倍率を変えるときは、それらの文言も一緒に直すこと。
 const DAY_MS  = 24 * HOUR_MS;
 
 const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' } as const;
@@ -743,48 +760,48 @@ const FRESHNESS_SPOILED_ATK_MULT = 0.75;
 // 「現実の1日 ぶんの賞味期限 → ゲーム内では1時間」という統一倍率(24倍速)で
 // 変換しており、食品ごとの相対的な足の速さ(=現実の比率)はそのまま保っている。
 const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
-  'チョコおばけ':         { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
-  'ホールケーキ王':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
-  'ドーナツリング':       { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'いちごタルト姫':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
-  '抹茶ロール':           { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
-  'もりのぬし':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
-  '大福おばけ':           { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'たい焼き忍者':         { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
-  'みたらし団子三兄弟':   { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  '羊羹将軍':             { bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS }, // 元: 7日/21日
-  'いちごスライム':       { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
-  'パイナップル鎧武者':   { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
-  'ぶどう妖精トリオ':     { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'マスクメロン将軍':     { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
-  'カニマン':             { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
-  'ケガ二マン':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'チョコおばけ':         { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'ホールケーキ王':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'ドーナツリング':       { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'いちごタルト姫':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  '抹茶ロール':           { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'もりのぬし':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  '大福おばけ':           { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'たい焼き忍者':         { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'みたらし団子三兄弟':   { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  '羊羹将軍':             { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS }, // 元: 7日/21日
+  'いちごスライム':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'パイナップル鎧武者':   { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'ぶどう妖精トリオ':     { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'マスクメロン将軍':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'カニマン':             { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'ケガ二マン':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   // 水しぶきの分身・海の精霊(ステージ5)はそもそも捕獲不可のため未掲載(=鮮度対象外のまま)
 
   // ステージ6(魚介のしま) — 2026/08/05 追加(モデル追加時に登録し忘れていたぶんをまとめて追加)
-  'さけにぎり坊や':         { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
-  'たこやきボンバー':       { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'まぐろ一太刀':           { bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
-  'えびフライ兵士':         { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'いくらの大群':           { bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
-  'うに大王':               { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
+  'さけにぎり坊や':         { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
+  'たこやきボンバー':       { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'まぐろ一太刀':           { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
+  'えびフライ兵士':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'いくらの大群':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
+  'うに大王':               { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
 
   // ステージ7(焼肉のしま) — 2026/08/05 追加。溶岩グリルの熱で劣化がSTAGE7_HEAT_DECAY_MULT倍
   // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
-  'ハンバーグ小僧':         { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'ぎょうざ忍者':           { bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'からあげ番長':           { bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
-  'うでぐるぐるソーセージ': { bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS },     // 元: 1日/3日(加工肉なので長持ち)
-  'しゃぶしゃぶゆらり':     { bestBeforeMs: 15 * MINUTE_MS, useByMs: 35 * MINUTE_MS },  // 元: 6時間/14時間(薄切り生肉、全モンスター中もっとも足が早い)
-  '溶岩ステーキ王':         { bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },      // 元: 7日/21日(ボス格、厚切りでよく焼けているぶん長持ち)
+  'ハンバーグ小僧':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'ぎょうざ忍者':           { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'からあげ番長':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
+  'うでぐるぐるソーセージ': { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS },     // 元: 1日/3日(加工肉なので長持ち)
+  'しゃぶしゃぶゆらり':     { deadlineType: 'use', bestBeforeMs: 15 * MINUTE_MS, useByMs: 35 * MINUTE_MS },  // 元: 6時間/14時間(薄切り生肉、全モンスター中もっとも足が早い)
+  '溶岩ステーキ王':         { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },      // 元: 7日/21日(ボス格、厚切りでよく焼けているぶん長持ち)
 
   // ステージ12(不気味な森) — 2026/08/16 追加。栗は乾燥に強く日持ちする食材なので、
   // ボス格の中でも特に長めの数値にしている
-  'マロンライダー':         { bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },      // 元: 8日/24日(ボス格、栗は保存が利く)
+  'マロンライダー':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },      // 元: 8日/24日(ボス格、栗は保存が利く)
   // ステージ13追加モンスター。捕獲後も通常の食料モンスターとして鮮度管理する。
-  'あんぱん地蔵':           { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
-  'プレッツェルの騎士':     { bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
-  '黒蜜の記憶喰らい':       { bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  'あんぱん地蔵':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  'プレッツェルの騎士':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  '黒蜜の記憶喰らい':       { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
 };
 
 /**
@@ -819,7 +836,10 @@ const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で�
  * 一貫した脅威度を保つようにした(実際のダメージ量は activateFoodPoison() 側で算出)。
  */
 const FOOD_POISON_CONFIG: { EXPIRED: FoodPoisonTierConfig; SPOILED: FoodPoisonTierConfig } = {
-  EXPIRED: { // 賞味期限切れ個体を食べた場合
+  // 2026/10/13 変更: 賞味期限切れ(EXPIRED)は「おいしさの期限切れ」で安全には問題ないため、食べても
+  // 食中毒の抽選をしなくなった(rollFoodPoisonByStatusは消費期限切れ=SPOILEDだけ抽選する)。
+  // このEXPIRED設定は、変更前のセーブに残っている「発動待ちのEXPIRED食中毒」を正しく発動させるためだけに残してある。
+  EXPIRED: { // (旧)賞味期限切れ個体を食べた場合
     chance:        0.15,  // 発動確率 低め
     slowOnset:     true,  // 「発動が遅い」= 50%の確率でもう1回分、発動を先送りする
     hpDamagePercentPerTick: 0.05, // maxHpの5% × 3回 = 合計およそ15%

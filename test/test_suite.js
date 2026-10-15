@@ -1973,6 +1973,132 @@ test('主人公の移動速度: 迷路は4.8・島は3.8(2026/10/13に約25%ダ�
   assert.ok(num('PLAYER_SPEED') > 1.65 * 2, '敵の追跡速度(1.65)に対して遅すぎない');
 });
 
+// ---------------------------------------------------------
+// 26. 2026/10/13 魚の鮮度 / 冷蔵庫(ボックス)の仕様
+// ---------------------------------------------------------
+console.log('\n--- 26. 2026/10/13 Fish Freshness / Fridge Tests ---');
+
+const FISH_SPECIES_REAL = (() => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-fishing.ts'), 'utf8');
+  const block = src.match(/const FISH_SPECIES = \[[\s\S]*?\n\];/);
+  assert.ok(block, 'FISH_SPECIES の定義が見つかること');
+  return new Function('MINUTE_MS', `${block[0]}\nreturn FISH_SPECIES;`)(60000);
+})();
+const FRESH_STATUS_REAL = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' };
+const fishStatusOf = loadActualFunction('js/island-fishing.ts', 'getFishFreshnessStatus', {
+  FISH_SPECIES: FISH_SPECIES_REAL, FRESHNESS_STATUS: FRESH_STATUS_REAL,
+}).invoke;
+
+test('魚の鮮度: 青魚(アジ)は15分で「もうすぐ期限」、40分で消費期限切れ。釣った直後は新鮮', () => {
+  const m = 60000;
+  assert.strictEqual(fishStatusOf({ name: 'アジ', ageMs: 0, cold: false }), 'FRESH');
+  assert.strictEqual(fishStatusOf({ name: 'アジ', ageMs: 14 * m, cold: false }), 'FRESH');
+  assert.strictEqual(fishStatusOf({ name: 'アジ', ageMs: 15 * m, cold: false }), 'EXPIRED');
+  assert.strictEqual(fishStatusOf({ name: 'アジ', ageMs: 40 * m, cold: false }), 'SPOILED');
+});
+
+test('魚の鮮度: 白身(タイ)は青魚(アジ)より足が遅い。全7種に鮮度の時間が設定されている', () => {
+  const m = 60000;
+  assert.strictEqual(fishStatusOf({ name: 'タイ', ageMs: 29 * m, cold: false }), 'FRESH');
+  assert.strictEqual(fishStatusOf({ name: 'アジ', ageMs: 29 * m, cold: false }), 'EXPIRED');
+  assert.strictEqual(FISH_SPECIES_REAL.length, 7);
+  FISH_SPECIES_REAL.forEach(sp => {
+    assert.ok(sp.bestBeforeMs > 0 && sp.useByMs > sp.bestBeforeMs, `${sp.name} の期限の設定が正しいこと`);
+  });
+});
+
+test('魚の傷み: 常温は経過時間どおり、冷蔵庫の魚は FRIDGE_DECAY_MULT 倍(0.1)でゆっくり進む', () => {
+  const clock = { t: 1000000 };
+  const stock = [{ name: 'アジ', ageMs: 0, cold: false }, { name: 'アジ', ageMs: 0, cold: true }];
+  const rt = loadActualFunction('js/island-fishing.ts', 'tickFish', {
+    Date: { now: () => clock.t }, fishStock: stock, fishLastTickAt: clock.t, FRIDGE_DECAY_MULT: 0.1,
+  });
+  clock.t += 10 * 60000;
+  rt.invoke();
+  assert.strictEqual(stock[0].ageMs, 10 * 60000);
+  assert.ok(Math.abs(stock[1].ageMs - 60000) < 1, '冷蔵庫の魚は10分で1分ぶんだけ進む');
+});
+
+test('ボックスの仲間: 鮮度は回復せず0.1倍で進み、HP/MPは回復する(傷んだ個体は戻らない)', () => {
+  const clock = { t: 5000000 };
+  const f = { name: 'さけにぎり坊や', hp: 10, maxHp: 100, mp: 1, maxMp: 20,
+              freshnessElapsedMs: 10 * 60000, lastFreshnessTick: clock.t - 10 * 60000 };
+  const decayMult = loadActualFunction('js/freshness.ts', 'getFreshnessDecayMult', {
+    party: [], box: [f], FRIDGE_DECAY_MULT: 0.1, STAGE7_HEAT_DECAY_MULT: 1.6,
+    document: { getElementById: () => null },
+  }).invoke;
+  const rt = loadActualFunction('js/freshness.ts', 'tickFreshness', {
+    isFreshnessTarget: () => true, initFreshness: () => {}, Date: { now: () => clock.t },
+    party: [], box: [f], getFreshnessDecayMult: decayMult,
+  });
+  rt.invoke(f);
+  assert.ok(Math.abs(f.freshnessElapsedMs - 11 * 60000) < 1, '10分のあいだに鮮度の経過は +1分だけ進む(減らない)');
+  assert.ok(f.hp > 10 && f.mp > 1, 'HP/MPは回復する');
+});
+
+test('魚を食べる/渡す: 消費期限切れの魚だけ確認つき・食中毒の抽選あり、タケオには渡さない(ソース確認)', () => {
+  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const eatFn = stomach.slice(stomach.indexOf('function requestEatFish('), stomach.indexOf('window.requestEatFish'));
+  assert.ok(eatFn.includes('openConfirmDialog'), '新鮮でない魚は確認ダイアログを出す');
+  assert.ok(stomach.includes('rollFoodPoisonByStatus(status, fishName)'), '食べた魚も食中毒の抽選に入る');
+  const scene = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-scene.ts'), 'utf8');
+  assert.ok(scene.includes("consumeOneFish('gift')"), 'タケオへは gift モード(傷んだ魚は渡さない)で取り出す');
+});
+
+test('賞味期限切れ(おいしさの期限)は食べても安全: 食中毒の抽選は消費期限切れだけ、戦闘の症状も消費期限切れだけ', () => {
+  const pending = [];
+  const roll = loadActualFunction('js/stomach.ts', 'rollFoodPoisonByStatus', {
+    pendingFoodPoisons: pending, FRESHNESS_STATUS: FRESH_STATUS_REAL, Math: { random: () => 0 },
+    FOOD_POISON_CONFIG: { EXPIRED: { chance: 1, slowOnset: true }, SPOILED: { chance: 0.45, slowOnset: false } },
+  }).invoke;
+  roll('FRESH', 'アジ');
+  roll('EXPIRED', 'アジ'); // 抽選が必ず当たる設定(random=0)でも、賞味期限切れでは何も積まれない
+  assert.strictEqual(pending.length, 0);
+  roll('SPOILED', 'アジ');
+  assert.strictEqual(pending.length, 1);
+  assert.strictEqual(pending[0].severityKey, 'SPOILED');
+  assert.strictEqual(pending[0].name, 'アジ');
+
+  const table = { 'さけにぎり坊や': { deadlineType: 'use' }, '羊羹将軍': { deadlineType: 'best' } };
+  const deadlineType = loadActualFunction('js/freshness.ts', 'getDeadlineType', { FRESHNESS_TABLE: table }).invoke;
+  const effectsFor = (status, name) => loadActualFunction('js/freshness.ts', 'getFreshnessEffects', {
+    getFreshnessStatus: () => status, getFoodCategory: () => 'seafood', FRESHNESS_STATUS: FRESH_STATUS_REAL,
+    getDeadlineType: deadlineType,
+    FOOD_CATEGORY: { DAIRY: 'dairy', FRUIT: 'fruit', SEAFOOD: 'seafood', MEAT: 'meat', BREAD: 'bread' },
+    FRESHNESS_EXPIRED_ATK_MULT: 0.9, FRESHNESS_SPOILED_ATK_MULT: 0.75,
+  }).invoke({ name });
+  // 賞味期限型の賞味期限切れ = 味が落ちただけ(ATK-10%、症状なし)
+  assert.strictEqual(JSON.stringify(effectsFor('EXPIRED', '羊羹将軍')), JSON.stringify({ atkMult: 0.9, spdMult: 1, missChance: 0, turnFailChance: 0 }));
+  // 消費期限型の「もうすぐ期限」 = まだ傷んでいないので何も起きない
+  assert.strictEqual(JSON.stringify(effectsFor('EXPIRED', 'さけにぎり坊や')), JSON.stringify({ atkMult: 1, spdMult: 1, missChance: 0, turnFailChance: 0 }));
+  assert.ok(effectsFor('SPOILED', 'さけにぎり坊や').missChance > 0, '消費期限切れの魚介は命中率低下の症状が出る');
+});
+
+test('あそびかたヘルプ: 鮮度と期限・冷蔵庫・食中毒・魚の傷みを説明している(古い説明は残っていない)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const help = html.slice(html.indexOf('id="help-modal"'), html.indexOf('id="gacha-modal"'));
+  ['鮮度と期限', '冷蔵庫(ボックス)', '食中毒', '消費期限', '賞味期限', '10分の1', '元に戻りません', '魚の消費期限'].forEach(w => {
+    assert.ok(help.includes(w), `ヘルプに「${w}」の説明があること`);
+  });
+  assert.ok(!help.includes('いつも確認が出ます'), '「鮮度が悪い仲間を食べる時はいつも確認が出る」という古い説明は消えていること');
+});
+
+test('クイズの答え合わせ: 豆知識の本文(correctContent)を、まなびの鳥居とどうぐやの両方で見せる', () => {
+  const kb = fs.readFileSync(path.join(__dirname, '..', 'js', 'knowledge.ts'), 'utf8');
+  assert.ok(kb.includes('correctContent: correct.content'), 'getRandomQuizQuestionが本文を返す');
+  const corridor = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-corridor.ts'), 'utf8');
+  assert.strictEqual((corridor.match(/quizContentHtml\(quiz\.correctContent\)/g) || []).length, 2, '正解・不正解の両方で本文を出す');
+  const shop = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-shop.ts'), 'utf8');
+  assert.strictEqual((shop.match(/shopQuizContentHtml\(quiz\.correctContent\)/g) || []).length, 3, 'どうぐや: コイン・えさ・不正解の3か所で本文を出す');
+});
+
+test('豆知識: 魚まわりの2問(青魚のヒスタミン/腸炎ビブリオ)があり、問題文に答えが書かれていない', () => {
+  const kb = fs.readFileSync(path.join(__dirname, '..', 'js', 'knowledge.ts'), 'utf8');
+  ['blue-fish-histamine', 'vibrio-seafood'].forEach(id => assert.ok(kb.includes(`id: '${id}'`), `${id} があること`));
+  const q = (kb.match(/id: 'vibrio-seafood'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
+  assert.ok(q.length > 0 && !q.includes('腸炎ビブリオ'), 'クイズ文に答え(腸炎ビブリオ)が含まれない');
+});
+
 console.log('\n=====================================');
 console.log(`Total: ${passedTests + failedTests}, Passed: ${passedTests}, Failed: ${failedTests}`);
 console.log('=====================================\n');

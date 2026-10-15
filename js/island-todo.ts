@@ -67,7 +67,8 @@ function todoEntries(): TodoEntry[] {
 
   const rodTier = typeof fishingRodTier === 'number' ? fishingRodTier : 0;
   const bait = typeof baitCount === 'number' ? baitCount : 0;
-  const fishFood = typeof fishFoodCount === 'number' ? fishFoodCount : 0;
+  // 2026/10/13 変更: 傷んだ魚は「食べられる魚」に数えない
+  const fishFood = typeof getEdibleFishCount === 'function' ? getEdibleFishCount() : (typeof fishFoodCount === 'number' ? fishFoodCount : 0);
   entries.push({
     title: '釣りを 楽しむ',
     detail: `竿: ${rodTier > 0 ? `${rodTier}段階目` : 'なし'}・えさ ${bait}こ・食べられる魚 ${fishFood}ひき`,

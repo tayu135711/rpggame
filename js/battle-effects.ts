@@ -1109,6 +1109,13 @@ function updateAttackMotions() {
       return;
     }
 
+    // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(battle-coop.ts)。位置・向き・大きさを演出の計算どおりに
+    // 動かすので、他の動き(通常の攻撃モーションなど)は止めて、この味方はここで終わりにする。
+    if (mesh.userData.coopAnim) {
+      if (typeof window.applyCoopAllyPose === 'function') window.applyCoopAllyPose(mesh);
+      return;
+    }
+
     if (mesh.userData.atkAnim) {
       const a = mesh.userData.atkAnim;
       const t = Math.min(1, (battleNow() - a.start) / a.duration);

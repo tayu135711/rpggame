@@ -101,6 +101,11 @@ interface SaveData {
   fishFoodCount: number;
   // 2026/10/13 追加: 魚の種別在庫。旧セーブには無いので任意項目(フォールバックはfishFoodCount→アジ換算)
   fishInventory?: Record<string, number>;
+  // 2026/10/13 追加: 魚1匹ずつの傷みの進み(ageMs)と冷蔵庫に入れたか(cold)。
+  // 旧セーブには無いので任意項目(無ければ fishInventory の数だけ「いま釣れた魚」として読み込む)
+  fishStock?: { name: string; ageMs: number; cold: boolean }[];
+  // 2026/10/14 追加: 胃袋の中身(食べた栄養。最大3つ)。旧セーブには無いので任意項目(無ければ空)
+  nutrientBuffer?: string[];
   takeoAffinity: number;
   takeoRecruited: boolean;
   fishingRodTier: number;
@@ -326,6 +331,11 @@ function buildSaveData(): SaveData {
     fishFoodCount:  (typeof fishFoodCount === 'number') ? fishFoodCount : 0,
     // 2026/10/13 追加: 魚の種別在庫
     fishInventory:  (typeof fishInventory !== 'undefined') ? { ...fishInventory } : {},
+    nutrientBuffer: (typeof nutrientBuffer !== 'undefined') ? [...nutrientBuffer] : [],
+    // 2026/10/13 追加: 魚の傷み。保存の直前までの経過を確定させてから書く(savedAtとの差がオフライン劣化になる)
+    fishStock:      (typeof fishStock !== 'undefined')
+      ? (typeof tickFish === 'function' && tickFish(), fishStock.map(f => ({ name: f.name, ageMs: f.ageMs, cold: !!f.cold })))
+      : [],
     takeoAffinity:  (typeof takeoAffinity === 'number') ? takeoAffinity : 0,
     takeoRecruited: (typeof takeoRecruited === 'boolean') ? takeoRecruited : false,
     // 2026/08/04 追加: つりざお(3段階)・えさ
@@ -587,16 +597,47 @@ function loadGame(showMsg: boolean = true): boolean {
     : Math.max(0, fishCount); // 旧セーブは魚在庫=fishCountとして移行
   // 2026/10/13 追加: 魚の種別在庫を復元。旧セーブには fishInventory が無いので、
   // その場合は fishFoodCount 分をすべてアジとして扱い移行する。
-  if (typeof fishInventory !== 'undefined') {
-    if (data.fishInventory && typeof data.fishInventory === 'object') {
-      fishInventory = { ...data.fishInventory };
-    } else {
-      // 旧セーブ移行: fishFoodCount 分をアジに割り当て
-      fishInventory = fishFoodCount > 0 ? { 'アジ': fishFoodCount } : {};
+  // 2026/10/14 追加: 胃袋の中身(栄養)。知らない名前や壊れた値は捨てて、最大数に収める
+  if (typeof nutrientBuffer !== 'undefined') {
+    const restoredNutrients: Nutrient[] = [];
+    if (Array.isArray(data.nutrientBuffer)) {
+      (data.nutrientBuffer as string[]).forEach(n => {
+        if ((NUTRIENT_IDS as string[]).includes(n)) restoredNutrients.push(n as Nutrient);
+      });
     }
-    // 在庫から合計を再計算して fishFoodCount と同期する
+    nutrientBuffer = restoredNutrients.slice(-NUTRIENT_BUFFER_MAX);
+    if (typeof updateAllOutNutrientUI === 'function') updateAllOutNutrientUI();
+  }
+
+  // 2026/10/13 変更: 本当の持ち物は fishStock(1匹ずつの傷みつき)。
+  //   新しいセーブ … fishStock をそのまま復元し、アプリを閉じていた間の時間ぶんも傷ませる
+  //                  (冷蔵庫の魚は FRIDGE_DECAY_MULT 倍。長時間放置の事故を避けるため仲間と同じ頭打ち)
+  //   旧セーブ(fishStock無し) … fishInventory(種別の数)の数だけ「いま釣れた魚」として読み込む
+  //                  (傷みは0から。古いセーブの魚が、読み込んだ途端に傷んでいる事故を避ける)
+  //   さらに古いセーブ(fishInventoryも無し) … fishFoodCount 分をすべてアジとして扱う
+  if (typeof fishStock !== 'undefined') {
+    const restored: FishItem[] = [];
+    if (Array.isArray(data.fishStock)) {
+      const coldMult = (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
+      (data.fishStock as { name: string; ageMs: number; cold: boolean }[]).forEach(d => {
+        if (!d || typeof d.name !== 'string') return;
+        const cold = !!d.cold;
+        const base = (typeof d.ageMs === 'number' && d.ageMs > 0) ? d.ageMs : 0;
+        restored.push({ name: d.name, ageMs: base + offlineCappedMs * (cold ? coldMult : 1), cold });
+      });
+    } else {
+      const legacyCounts: Record<string, number> = (data.fishInventory && typeof data.fishInventory === 'object')
+        ? data.fishInventory
+        : (fishFoodCount > 0 ? { 'アジ': fishFoodCount } : {});
+      for (const name of Object.keys(legacyCounts)) {
+        const n = Math.max(0, Math.floor(Number(legacyCounts[name]) || 0));
+        for (let k = 0; k < n; k++) restored.push({ name, ageMs: 0, cold: false });
+      }
+    }
+    fishStock = restored;
+    fishLastTickAt = loadNow;
+    // 在庫から種別の数と合計を作り直して fishFoodCount と同期する
     if (typeof syncFishCounts === 'function') syncFishCounts();
-    window.fishInventory = fishInventory;
   }
   if (typeof takeoAffinity !== 'undefined') takeoAffinity = (typeof data.takeoAffinity === 'number') ? data.takeoAffinity : 0;
   if (typeof takeoRecruited !== 'undefined') takeoRecruited = !!data.takeoRecruited;

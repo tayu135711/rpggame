@@ -2,8 +2,13 @@
 /* ---------------------------------------------------------
    釣り場 (2026/08/02 追加、2026/08/03 復元。15シート/6シート ステージ6関連の先行実装)
    釣った魚はタケオに渡すと好感度が貯まり、しきい値でタケオが恒久的な仲間になる。
-   魚は捕獲した仲間モンスターとは別物として扱う(FRESHNESS_TABLE対象外=腐らない)ため、
+   魚は捕獲した仲間モンスターとは別物として扱う(FRESHNESS_TABLE対象外)ため、
    「焼けば安全」のような食中毒システムの回避ルートにはならない。
+   2026/10/13 変更: 魚も傷むようにした。釣った瞬間から1匹ずつ時間がたち(fishStock)、
+   「もうすぐ期限」(安全。早めに食べてね、の警告)・消費期限切れ(傷んでいる。安全でない)になる。
+   魚は傷みやすい食べ物なので、期限の種類は「消費期限型」。冷蔵庫に入れると傷みは
+   FRIDGE_DECAY_MULT倍のゆっくりになる(止まりはしない)。傷んだ魚を食べると、仲間を食べた時と
+   同じ遅延型の食中毒になる(stomach.tsのrollFoodPoisonByStatus)。魚は現実でも食中毒の定番。
 --------------------------------------------------------- */
 let fishCount     = 0;
 let fishFoodCount = 0;
@@ -11,7 +16,16 @@ let takeoAffinity = 0;
 let takeoRecruited = false;
 // 2026/10/13 追加: 魚の種別在庫。{ アジ: 2, マグロ: 1, ... } 形式で保持する。
 // fishFoodCount は後方互換のために残し、常にこの合計値に揃える。
+// 2026/10/13 変更: 本当の持ち物は fishStock(1匹ずつの経過時間つき)になった。
+// fishInventory / fishFoodCount は fishStock から作る「数だけの写し」なので、直接いじらず、
+// fishStock を変えたあとに syncFishCounts() を呼んで揃えること。
 let fishInventory: Record<string, number> = {};
+
+/** 釣った魚1匹。ageMs=釣ってからの傷みの進み(常温の1ミリ秒=1、冷蔵庫の中は0.1)、cold=冷蔵庫に入れたか */
+interface FishItem { name: string; ageMs: number; cold: boolean; }
+let fishStock: FishItem[] = [];
+// 傷みを最後に進めた時刻。tickFish()が呼ばれるたびに現在時刻へ更新する
+let fishLastTickAt: number = Date.now();
 window.fishCount = fishCount; // (デバッグ確認用。実体はlet変数を直接参照する)
 window.fishFoodCount = fishFoodCount;
 window.fishInventory = fishInventory;
@@ -37,32 +51,139 @@ function updateFishUI(): void {
 window.updateFishUI = updateFishUI;
 
 /**
- * 2026/10/13 追加: fishInventory の合計を fishFoodCount に同期し、window にも反映する。
- * 在庫を変えた後は必ずこれを呼ぶ。
+ * 2026/10/13 追加: fishStock から fishInventory(種別の数)と fishFoodCount(合計)を作り直し、
+ * window にも反映する。在庫(fishStock)を変えた後は必ずこれを呼ぶ。
  */
 function syncFishCounts(): void {
-  fishFoodCount = Object.values(fishInventory).reduce((s, n) => s + Math.max(0, n), 0);
+  const counts: Record<string, number> = {};
+  for (const f of fishStock) counts[f.name] = (counts[f.name] ?? 0) + 1;
+  fishInventory = counts;
+  fishFoodCount = fishStock.length;
   window.fishFoodCount = fishFoodCount;
   window.fishInventory = fishInventory;
 }
 window.syncFishCounts = syncFishCounts;
 
+/* ---------------------------------------------------------
+   魚の鮮度 (2026/10/13 追加)
+   「新鮮 → もうすぐ期限(EXPIRED。まだ安全) → 消費期限切れ(SPOILED。傷んでいる)」の3段階。
+   (仲間モンスターの内部名と揃えてあるだけで、魚の途中の段階は「賞味期限切れ」ではなく「もうすぐ期限」)
+   時間は現実の壁時計どおりに進む。冷蔵庫に入れた魚だけ FRIDGE_DECAY_MULT 倍でゆっくりになる。
+   ※ 呼ばれるたびに「前回からの経過」を足すだけなので、表示や食べる直前に tickFish() を
+     呼べば常に最新になる(定期実行は要らない)。
+--------------------------------------------------------- */
+
+/** 前回からの経過ぶん、全部の魚を傷ませる。冷蔵庫の魚は FRIDGE_DECAY_MULT 倍 */
+function tickFish(): void {
+  const now = Date.now();
+  const elapsed = Math.max(0, now - fishLastTickAt);
+  fishLastTickAt = now;
+  if (elapsed <= 0 || fishStock.length === 0) return;
+  const coldMult = (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
+  for (const f of fishStock) f.ageMs += elapsed * (f.cold ? coldMult : 1);
+}
+window.tickFish = tickFish;
+
+/** この魚の鮮度。種が不明(想定外の名前)なら傷まない扱いで FRESH を返す */
+function getFishFreshnessStatus(item: FishItem): FreshnessStatus {
+  const sp = FISH_SPECIES.find(s => s.name === item.name);
+  if (!sp) return FRESHNESS_STATUS.FRESH;
+  if (item.ageMs >= sp.useByMs)      return FRESHNESS_STATUS.SPOILED;
+  if (item.ageMs >= sp.bestBeforeMs) return FRESHNESS_STATUS.EXPIRED;
+  return FRESHNESS_STATUS.FRESH;
+}
+window.getFishFreshnessStatus = getFishFreshnessStatus;
+
+/** 鮮度ごとの匹数と、冷蔵庫の外にいる魚の数 */
+function getFishFreshnessSummary(): { fresh: number; expired: number; spoiled: number; warm: number; cold: number } {
+  tickFish();
+  const r = { fresh: 0, expired: 0, spoiled: 0, warm: 0, cold: 0 };
+  for (const f of fishStock) {
+    const st = getFishFreshnessStatus(f);
+    if (st === FRESHNESS_STATUS.SPOILED) r.spoiled++;
+    else if (st === FRESHNESS_STATUS.EXPIRED) r.expired++;
+    else r.fresh++;
+    if (f.cold) r.cold++; else r.warm++;
+  }
+  return r;
+}
+window.getFishFreshnessSummary = getFishFreshnessSummary;
+
 /**
- * 2026/10/13 追加: 在庫から魚を1匹取り出す。
- * 消費優先順: weight が大きい(=普通の)魚から先に使い、レア魚(ブリ・マグロ)は後回し。
- * 消費した魚の種エントリを返す(在庫なしの場合は null)。
- * 戻り値の .eatRestore / .affinityBonus で種別ごとの効果量を取れる。
+ * 傷んでいない魚のうち、消費期限がいちばん近い魚と、その期限までの「現実の時間」(ミリ秒)を返す。
+ * 冷蔵庫に入れた魚は進みが FRIDGE_DECAY_MULT 倍(遅い)なので、そのぶん長く出る(=冷蔵庫の効果が数字で見える)。
+ * 魚は傷みやすい消費期限型なので、見せる期限は「消費期限(useByMs)」。傷んでいる魚しかいなければ null。
  */
-function consumeOneFish(): typeof FISH_SPECIES[number] | null {
-  const total = Object.values(fishInventory).reduce((s, n) => s + Math.max(0, n), 0);
-  if (total <= 0) return null;
-  // FISH_SPECIES の順(weight降順)で最初に在庫がある魚を消費する
-  for (const sp of FISH_SPECIES) {
-    if ((fishInventory[sp.name] ?? 0) > 0) {
-      fishInventory[sp.name]! -= 1;
-      if (fishInventory[sp.name]! <= 0) delete fishInventory[sp.name];
-      syncFishCounts();
-      return sp;
+function getNearestFishDeadline(): { name: string; remainingMs: number; cold: boolean } | null {
+  tickFish();
+  const coldMult = (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
+  let best: { name: string; remainingMs: number; cold: boolean } | null = null;
+  for (const f of fishStock) {
+    if (getFishFreshnessStatus(f) === FRESHNESS_STATUS.SPOILED) continue;
+    const sp = FISH_SPECIES.find(s => s.name === f.name);
+    if (!sp) continue;
+    const rate = f.cold ? coldMult : 1;
+    const remain = Math.max(0, sp.useByMs - f.ageMs);
+    const real = rate > 0 ? remain / rate : remain;
+    if (!best || real < best.remainingMs) best = { name: f.name, remainingMs: real, cold: !!f.cold };
+  }
+  return best;
+}
+window.getNearestFishDeadline = getNearestFishDeadline;
+
+/** 食べても安全な魚(傷んでいない魚)の数。「魚を食べて胃袋を回復しよう」の案内に使う */
+function getEdibleFishCount(): number {
+  const s = getFishFreshnessSummary();
+  return s.fresh + s.expired;
+}
+window.getEdibleFishCount = getEdibleFishCount;
+
+/** 魚を1匹ずつ冷蔵庫に入れる。入れた瞬間までのぶんを確定させてから切り替える。戻り値=入れた匹数 */
+function putFishInFridge(): number {
+  tickFish();
+  let n = 0;
+  for (const f of fishStock) { if (!f.cold) { f.cold = true; n++; } }
+  return n;
+}
+window.putFishInFridge = putFishInFridge;
+
+/** 傷んでいる魚(消費期限切れ)をぜんぶ捨てる。戻り値=捨てた匹数 */
+function discardSpoiledFish(): number {
+  tickFish();
+  const before = fishStock.length;
+  fishStock = fishStock.filter(f => getFishFreshnessStatus(f) !== FRESHNESS_STATUS.SPOILED);
+  syncFishCounts();
+  return before - fishStock.length;
+}
+window.discardSpoiledFish = discardSpoiledFish;
+
+/**
+ * 2026/10/13 追加: 在庫から魚を1匹取り出す。取り出した魚の種エントリ(+鮮度)を返す(在庫なしの場合は null)。
+ * mode:
+ *   'eat'  … kind(FRESH/EXPIRED/SPOILED)の魚から選ぶ。kind省略時は「いちばん新しい鮮度の魚」。
+ *   'gift' … タケオ用。傷んでいない魚だけが対象で、古いほう(賞味期限切れ)から先に渡す。
+ * 同じ鮮度の中では、普通の魚(weightが大きい)から先に使い、レア魚(ブリ・マグロ)は後回し。
+ * 同じ種なら、傷みが進んでいる(古い)ほうから先に使う。
+ */
+function consumeOneFish(mode: 'eat' | 'gift' = 'eat', kind?: FreshnessStatus): (typeof FISH_SPECIES[number] & { status: FreshnessStatus }) | null {
+  tickFish();
+  if (fishStock.length === 0) return null;
+  const order: FreshnessStatus[] =
+    mode === 'gift' ? [FRESHNESS_STATUS.EXPIRED, FRESHNESS_STATUS.FRESH]
+    : kind          ? [kind]
+    :                 [FRESHNESS_STATUS.FRESH, FRESHNESS_STATUS.EXPIRED, FRESHNESS_STATUS.SPOILED];
+  for (const status of order) {
+    for (const sp of FISH_SPECIES) { // FISH_SPECIES の順(weight降順)
+      let pick = -1;
+      fishStock.forEach((f, i) => {
+        if (f.name !== sp.name || getFishFreshnessStatus(f) !== status) return;
+        if (pick < 0 || f.ageMs > fishStock[pick]!.ageMs) pick = i;
+      });
+      if (pick >= 0) {
+        fishStock.splice(pick, 1);
+        syncFishCounts();
+        return { ...sp, status };
+      }
     }
   }
   return null;
@@ -100,15 +221,21 @@ const BAIT_REFILL_AMOUNT = 5;
  * 上がるほど大きめのサイズが出やすくなるよう startFishing() 側で軽くゲタを履かせる。
  * 2026/10/13 追加: eatRestore=食べた時の胃袋回復量、affinityBonus=タケオへ渡した時の好感度増加量。
  * レア魚(weight<=6)ほど値が大きく、「レアを釣った価値」が実感できるバランスにしている。
+ * 2026/10/13 追加: bestBeforeMs=「もうすぐ期限」の警告が出るまでの時間(まだ安全)、useByMs=傷む(消費期限切れ)までの時間。
+ * 仲間モンスターの鮮度表(config.ts FRESHNESS_TABLE)と同じ「現実の1日=ゲーム内1時間」の圧縮で、
+ * 生ものの さけにぎり坊や/まぐろ一太刀(20分/50分)を基準にしている。
+ *   アジ・イワシ・サバ(青魚) … 足がいちばん早い(15分/40分)。現実でもヒスタミン食中毒の原因になる
+ *   タイ・ヒラメ(白身)       … 比較的もつ(30分/70分)
+ *   ブリ(25分/60分)・マグロ(20分/50分)
  */
 const FISH_SPECIES = [
-  { name: 'アジ',   minCm: 15, maxCm: 28,  weight: 30, eatRestore: 1, affinityBonus: 1 },
-  { name: 'イワシ', minCm: 10, maxCm: 20,  weight: 30, eatRestore: 1, affinityBonus: 1 },
-  { name: 'サバ',   minCm: 20, maxCm: 35,  weight: 20, eatRestore: 2, affinityBonus: 1 },
-  { name: 'タイ',   minCm: 25, maxCm: 45,  weight: 12, eatRestore: 2, affinityBonus: 2 },
-  { name: 'ヒラメ', minCm: 20, maxCm: 40,  weight: 12, eatRestore: 2, affinityBonus: 2 },
-  { name: 'ブリ',   minCm: 40, maxCm: 70,  weight: 6,  eatRestore: 3, affinityBonus: 2 },
-  { name: 'マグロ', minCm: 60, maxCm: 120, weight: 2,  eatRestore: 4, affinityBonus: 3 },
+  { name: 'アジ',   minCm: 15, maxCm: 28,  weight: 30, eatRestore: 1, affinityBonus: 1, bestBeforeMs: 15 * MINUTE_MS, useByMs: 40 * MINUTE_MS },
+  { name: 'イワシ', minCm: 10, maxCm: 20,  weight: 30, eatRestore: 1, affinityBonus: 1, bestBeforeMs: 15 * MINUTE_MS, useByMs: 40 * MINUTE_MS },
+  { name: 'サバ',   minCm: 20, maxCm: 35,  weight: 20, eatRestore: 2, affinityBonus: 1, bestBeforeMs: 15 * MINUTE_MS, useByMs: 40 * MINUTE_MS },
+  { name: 'タイ',   minCm: 25, maxCm: 45,  weight: 12, eatRestore: 2, affinityBonus: 2, bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  { name: 'ヒラメ', minCm: 20, maxCm: 40,  weight: 12, eatRestore: 2, affinityBonus: 2, bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  { name: 'ブリ',   minCm: 40, maxCm: 70,  weight: 6,  eatRestore: 3, affinityBonus: 2, bestBeforeMs: 25 * MINUTE_MS, useByMs: 60 * MINUTE_MS },
+  { name: 'マグロ', minCm: 60, maxCm: 120, weight: 2,  eatRestore: 4, affinityBonus: 3, bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
 ];
 
 /** つりざおの段階に応じて魚種・サイズを抽選する */
@@ -1135,9 +1262,11 @@ function landFish(success: boolean) {
     return;
   }
   fishCount += 1;
-  // 2026/10/13 変更: 種別在庫に加算してから合計(fishFoodCount)を同期する
+  // 2026/10/13 変更: 在庫(fishStock)に1匹足してから、種別の数と合計(fishFoodCount)を同期する。
+  // 釣り上げた瞬間から傷みが始まる(冷蔵庫には自分で入れる)。足す前に今までの魚の傷みを確定させておく
   const catchInfo = pickFishCatch(fishingRodTier);
-  fishInventory[catchInfo.name] = (fishInventory[catchInfo.name] ?? 0) + 1;
+  tickFish();
+  fishStock.push({ name: catchInfo.name, ageMs: 0, cold: false });
   syncFishCounts();
   window.fishCount = fishCount;
   updateFishUI();
@@ -1146,6 +1275,7 @@ function landFish(success: boolean) {
   const showResult = () => {
     if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
     showFishCatchCutin(catchInfo);
+    showFishSpoilHintOnce();
   };
   if (!islandOverlayOpen) { // 島を離れていたら演出は見せられないので、すぐ結果だけ出す
     showResult();
@@ -1154,6 +1284,47 @@ function landFish(success: boolean) {
   // 演出が終わるまで次の釣りを始められないようにする
   fishingCooldownUntil = now + FISH_JUMP_MS + FISH_FLOP_MS * 0.6 + 400;
   beginFishJump(catchInfo, showResult);
+}
+
+/** 「もちもの」の魚の冷蔵庫の行の「ぜんぶ入れる」ボタン。冷蔵庫は傷みを止めるのではなく遅らせるだけだと、その場で伝える */
+function putFishInFridgeAndRefresh(): void {
+  const n = putFishInFridge();
+  if (n <= 0) {
+    showToast('冷蔵庫に入れる魚は いないよ');
+    return;
+  }
+  showToast(`魚を ${n}ひき 冷蔵庫に入れた。傷みが ゆっくりになるよ(止まるわけじゃないよ)`, { duration: 3200 });
+  updateFishUI();
+  if (typeof updateInventoryUI === 'function') updateInventoryUI();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+window.putFishInFridgeAndRefresh = putFishInFridgeAndRefresh;
+
+/** 「もちもの」の「すてる」ボタン。傷んでいる魚(消費期限切れ)だけをぜんぶ捨てる */
+function discardSpoiledFishAndRefresh(): void {
+  const n = discardSpoiledFish();
+  if (n <= 0) {
+    showToast('すてる魚は いないよ');
+    return;
+  }
+  showToast(`傷んだ魚を ${n}ひき すてた`);
+  updateFishUI();
+  if (typeof updateInventoryUI === 'function') updateInventoryUI();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+window.discardSpoiledFishAndRefresh = discardSpoiledFishAndRefresh;
+
+/**
+ * 初めて魚を釣った時だけ、「魚は傷む・冷蔵庫に入れると長持ち」を一言で伝える (2026/10/13 追加)。
+ * カットイン(2.2秒で閉じる)と重ならないよう少し遅らせて出す。見たかどうかはセーブされる。
+ */
+function showFishSpoilHintOnce(): void {
+  if (typeof storyFlags === 'undefined' || storyFlags.seenFishSpoilHint) return;
+  storyFlags.seenFishSpoilHint = true;
+  setTimeout(() => {
+    showToast('魚は 時間が たつと 傷むよ。「もちもの」の 冷蔵庫に 入れておくと、傷みが ゆっくりになる！', { duration: 5200 });
+  }, 2500);
+  if (typeof saveGame === 'function') saveGame(false);
 }
 
 /**

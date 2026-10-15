@@ -801,12 +801,17 @@ function updateTakeoProximity() {
 
   // 魚を持っている場合は、話しかけると自動的に1匹渡す(好感度が貯まる)。
   // タケオの正式加入はステージ12クリア報酬に変更したため、魚渡しだけでは加入しない。
-  if (typeof fishFoodCount !== 'undefined' && fishFoodCount > 0 && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
-    // 2026/10/13 変更: 種別在庫(fishInventory)から消費し、魚種ごとの好感度増加量を使う
+  // 2026/10/13 変更: 渡せるのは傷んでいない魚だけ(傷んだ魚は渡さない)。古いほうから先に渡す。
+  const takeoNotRecruited = !(typeof takeoRecruited !== 'undefined' && takeoRecruited);
+  const giftableFishCount = (typeof getEdibleFishCount === 'function')
+    ? getEdibleFishCount()
+    : (typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0);
+  if (giftableFishCount > 0 && takeoNotRecruited) {
+    // 2026/10/13 変更: 種別在庫(fishStock)から消費し、魚種ごとの好感度増加量を使う
     let bonus = 1; // フォールバック
     let giftedName = '魚';
     if (typeof consumeOneFish === 'function') {
-      const consumed = consumeOneFish();
+      const consumed = consumeOneFish('gift');
       if (consumed) {
         bonus     = consumed.affinityBonus;
         giftedName = consumed.name;
@@ -836,6 +841,20 @@ function updateTakeoProximity() {
       // 2026/10/13 追加: レア魚(bonus>=2)の時は魚名を伝えてサプライズ感を出す
       showDialogue(getTakeoFishGiftLines(takeoAffinity, bonus >= 2 ? giftedName : undefined));
     }
+    if (typeof saveGame === 'function') saveGame(false);
+    return;
+  }
+
+  // 2026/10/13 追加: 持っている魚がぜんぶ傷んでいる時に話しかけたら、一度だけ教えてくれる。
+  // (毎回これだけだと他の会話が聞けなくなるので、見たあとは通常の会話に戻る)
+  if (takeoNotRecruited && typeof fishFoodCount !== 'undefined' && fishFoodCount > 0
+      && typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoSpoiledFish
+      && typeof showDialogue === 'function') {
+    storyFlags.seenTakeoSpoiledFish = true;
+    showDialogue([
+      { name: 'タケオ', text: 'おっ、魚か？……って、それ、もう傷んでるぞ。においで分かる。' },
+      { name: 'タケオ', text: 'さすがに俺でも腹を壊す。釣ったら冷蔵庫に入れて、早めに食べるのがコツだ。' },
+    ]);
     if (typeof saveGame === 'function') saveGame(false);
     return;
   }

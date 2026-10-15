@@ -597,6 +597,11 @@ function renderShopQuizRow() {
     </div>`;
 }
 
+/** 答え合わせに添える豆知識の本文(まなびの鳥居と同じ見せ方。2026/10/14 追加) */
+function shopQuizContentHtml(content?: string): string {
+  return (typeof quizContentHtml === 'function') ? quizContentHtml(content) : '';
+}
+
 /** クイズを開始する。問題は既存の豆知識バンクから自動生成(getRandomQuizQuestion)をそのまま使う */
 function openShopQuiz() {
   if (getRemainingQuizAttempts() <= 0) {
@@ -640,17 +645,17 @@ function openShopQuiz() {
           const coinReward = 15;
           coins += coinReward;
           if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">コイン +${coinReward}</span>`;
+          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">コイン +${coinReward}</span>${shopQuizContentHtml(quiz.correctContent)}`;
         } else {
           baitCount += 1;
           window.baitCount = baitCount;
-          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">えさ +1</span>`;
+          resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">えさ +1</span>${shopQuizContentHtml(quiz.correctContent)}`;
         }
         if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
       } else {
         resultEl.innerHTML =
           `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
-          `<span style="font-size:11px; opacity:0.8;">${escapeHtml(quiz.correctTitle)}: ${escapeHtml(quiz.question)}</span>`;
+          `<span style="font-size:11px; opacity:0.8;">${escapeHtml(quiz.correctTitle)}</span>${shopQuizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
       }
       if (typeof saveGame === 'function') saveGame(false);

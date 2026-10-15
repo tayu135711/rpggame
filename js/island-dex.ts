@@ -56,6 +56,7 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
             <div class="roster-stars">${stars}</div>
           </div>
         </div>
+        ${(typeof getFreshnessDeadlineHtml === 'function') ? getFreshnessDeadlineHtml(f) : ''}
         <div class="roster-card-stats">
           <div class="roster-hp-row"><span>HP</span><strong>${Math.max(0, Math.ceil(f.hp))} / ${f.maxHp}</strong></div>
           <div class="roster-hp-track"><span style="width:${hpPct}%;"></span></div>
@@ -128,6 +129,7 @@ function renderBoxRoster() {
             <div class="roster-stars">${stars}</div>
           </div>
         </div>
+        ${(typeof getFreshnessDeadlineHtml === 'function') ? getFreshnessDeadlineHtml(f) : ''}
         <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>ATK <strong>${f.atk}</strong></span></div>
         <div class="box-card-note">${canEat ? '食べられる仲間' : '特別な仲間：食べられません'}</div>
         <div class="roster-card-actions box-actions">
@@ -823,6 +825,45 @@ function updateInventoryUI() {
   // 種類のわかるアイコンバッジを付けた。個数0のどうぐは行全体を薄くして「持っていない」が
   // 一目でわかるようにする(食事・つりざお・食べられる魚・累計は0でも通常表示のままにする)。
   type InvRow = { icon: string; label: string; value: string; empty?: boolean };
+
+  // 2026/10/13 追加: 魚も傷むようになったので、鮮度ごと(新鮮/もうすぐ期限/消費期限切れ)に行を分け、
+  // 食べるボタンも鮮度ごとに用意する。「どの魚を食べるか」をプレイヤー自身が選べるようにして、
+  // 消費期限が切れた魚を食べて食中毒になるのは、自分で選んだ結果になるようにしている。
+  // (魚は傷みやすい消費期限型なので、途中の段階は「賞味期限切れ」ではなく「もうすぐ期限」)
+  // 魚の冷蔵庫の行では、まだ冷蔵庫に入れていない魚(外に出しっぱなしの魚)の数も見せる。
+  const fishBtn = (label: string, onclick: string, bg: string) =>
+    `<button class="btn" style="font-size:9px; padding:3px 7px; margin-left:5px; background:${bg};" onclick="${onclick}">${label}</button>`;
+  const fishRows: InvRow[] = [];
+  const fishSum = (typeof getFishFreshnessSummary === 'function') ? getFishFreshnessSummary() : null;
+  const fishIcon = '<span class="icon-fish"></span>';
+  if (!fishSum || (fishSum.fresh + fishSum.expired + fishSum.spoiled) === 0) {
+    fishRows.push({ icon: fishIcon, label: '食べられる魚', value: `<span id="fish-food-count-inventory">0</span>ひき ${fishBtn('食べる', 'requestEatFish()', 'var(--green)')}` });
+  } else {
+    if (fishSum.fresh > 0) {
+      fishRows.push({ icon: fishIcon, label: '魚(新鮮)', value: `${fishSum.fresh}ひき ${fishBtn('食べる', "requestEatFish('FRESH')", 'var(--green)')}` });
+    }
+    if (fishSum.expired > 0) {
+      fishRows.push({ icon: fishIcon, label: '魚(もうすぐ期限)', value: `${fishSum.expired}ひき ${fishBtn('食べる', "requestEatFish('EXPIRED')", '#e0a83a')}` });
+    }
+    if (fishSum.spoiled > 0) {
+      fishRows.push({ icon: fishIcon, label: '魚(消費期限切れ)', value: `${fishSum.spoiled}ひき ${fishBtn('食べる', "requestEatFish('SPOILED')", 'var(--red)')}${fishBtn('すてる', 'discardSpoiledFishAndRefresh()', '#888')}` });
+    }
+    const nearest = (typeof getNearestFishDeadline === 'function') ? getNearestFishDeadline() : null;
+    if (nearest) {
+      const dur = (typeof formatDeadlineDuration === 'function') ? formatDeadlineDuration(nearest.remainingMs) : '';
+      fishRows.push({
+        icon: '<span class="icon-kanji-badge">期</span>',
+        label: '魚の消費期限',
+        value: `いちばん近い ${nearest.name}：あと${dur}${nearest.cold ? '(冷蔵中)' : ''}`,
+      });
+    }
+    fishRows.push({
+      icon: '<span class="icon-kanji-badge">冷</span>',
+      label: '魚の冷蔵庫',
+      value: `${fishSum.cold}ひき入り ${fishSum.warm > 0 ? `(外に ${fishSum.warm}ひき) ${fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0')}` : ''}`,
+    });
+  }
+
   const groups: { title: string; rows: InvRow[] }[] = [
     {
       title: '通貨・証',
@@ -837,7 +878,7 @@ function updateInventoryUI() {
       rows: [
         { icon: '<span class="icon-kanji-badge">竿</span>', label: 'つりざお', value: FISHING_ROD_NAMES[(typeof fishingRodTier === 'number') ? fishingRodTier : 0] || 'なし' },
         { icon: '<span class="icon-kanji-badge">餌</span>', label: 'えさ', value: String((typeof baitCount === 'number') ? baitCount : 0), empty: (typeof baitCount === 'number' ? baitCount : 0) <= 0 },
-        { icon: '<span class="icon-fish"></span>', label: '食べられる魚', value: `<span id="fish-food-count-inventory">${(typeof fishFoodCount === 'number') ? fishFoodCount : 0}</span>ひき <button class="btn" style="font-size:9px; padding:3px 7px; margin-left:5px; background:var(--green);" onclick="requestEatFish()">食べる</button>` },
+        ...fishRows,
         { icon: '<span class="icon-fish"></span>', label: '釣った累計', value: `<span id="fish-catch-total">${(typeof fishCount === 'number') ? fishCount : 0}</span>ひき` },
       ],
     },
@@ -1485,7 +1526,7 @@ function boxGuideFinish(): void {
   boxGuideShownKey = '';
   if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
   if (typeof storyFlags !== 'undefined') storyFlags.seenBoxTutorial = true;
-  if (typeof showToast === 'function') showToast('ボックスは なかまの れいぞうこ！ あずけている間は 鮮度が ゆっくりしか へらないよ');
+  if (typeof showToast === 'function') showToast('ボックスは なかまの れいぞうこ！ 傷む速さが 10分の1に なるよ。でも、傷んだものは もとに もどらないよ', { duration: 4200 });
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -1509,7 +1550,7 @@ function boxGuideTick(): void {
   // 預けた直後、ボックス画面を開いたとき一度だけ、冷蔵庫の一言を出す
   if (boxGuideSentOnce && !boxGuideToastShown && document.querySelector('#party-roster .box-view')) {
     boxGuideToastShown = true;
-    if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。あずけている間は 鮮度が ゆっくり へるよ');
+    if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。カードの「あと◯◯」を見てね。あずけると 傷む速さが 10分の1で、のびるよ！', { duration: 4200 });
   }
 
   const step = boxGuideCurrentStep();

@@ -462,10 +462,19 @@ function loadGame(showMsg: boolean = true): boolean {
   playerEquipInventory.length = 0;
   (data.equipInventory || []).forEach((it: Omit<EquipItemLike, 'equippedTo'>) => {
     const loaded = Object.assign({}, it, { equippedTo: null });
-    // 2026/10/13 追加: 服の名前を「〜ウェア」→「〜ブルージャケット」に変えたので、旧セーブの名前も直す
-    // (接頭語は変わらないので、見た目のバリエーション判定には影響しない)
-    if (loaded.part === '服' && typeof loaded.name === 'string' && loaded.name.endsWith(LEGACY_BODY_EQUIP_SUFFIX)) {
-      loaded.name = loaded.name.slice(0, -LEGACY_BODY_EQUIP_SUFFIX.length) + EQUIP_PART_NAMES['服'];
+    // 装備モデル名をレア度別に整理したため、旧セーブの汎用部位名も現在の表示名へ直す。
+    if (loaded.part && typeof loaded.name === 'string') {
+      const part = loaded.part as EquipPartKey;
+      const rarity = Math.max(1, Math.min(5, Number(loaded.rarity) || 1)) as Rarity;
+      const oldSuffixes = [LEGACY_BODY_EQUIP_SUFFIX, EQUIP_PART_NAMES[part]];
+      // 旧「〜ウェア」セーブを明示的に扱い、他の旧汎用部位名も同じ規則で直す。
+      const isLegacyBodyName = loaded.part === '服' && loaded.name.endsWith(LEGACY_BODY_EQUIP_SUFFIX);
+      const oldSuffix = isLegacyBodyName
+        ? LEGACY_BODY_EQUIP_SUFFIX
+        : oldSuffixes.find(suffix => suffix && loaded.name.endsWith(suffix));
+      if (oldSuffix) {
+        loaded.name = loaded.name.slice(0, -oldSuffix.length) + getEquipPartDisplayName(part, rarity);
+      }
     }
     playerEquipInventory.push(loaded);
   });

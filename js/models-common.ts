@@ -357,6 +357,38 @@ const EQUIP_VARIANT_PALETTE: Record<string, { primary?: number; secondary?: numb
   'boots5:platinum': { primary: 0xd8dee2, secondary: 0xf0f4f6, metalness: 0.7 },
 };
 
+/** 装備メッシュ共通の仕上げ。低ポリでも輪郭と陰影がぼやけないよう、実モデルと同じ品質設定に揃える。 */
+function finishEquipmentMesh(g: any, slot: 'hat' | 'scarf' | 'boots', rarity: number): any {
+  g.userData.equipmentSlot = slot;
+  g.userData.equipmentRarity = rarity;
+  g.traverse((obj: any) => {
+    if (!obj || !obj.isMesh) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+    materials.forEach((material: any) => {
+      if (!material) return;
+      if ('flatShading' in material) material.flatShading = false;
+      if ('envMapIntensity' in material) material.envMapIntensity = 0.9;
+      material.needsUpdate = true;
+    });
+  });
+  return g;
+}
+
+/** 装備の主役になる宝石。小さくても正面の視線を拾うよう、金属台座とセットで作る。 */
+function addEquipmentGem(g: any, position: { x: number; y: number; z: number }, color: number, size = 0.035): void {
+  const mountMat = new THREE.MeshStandardMaterial({ color: 0x5b3a1f, metalness: 0.65, roughness: 0.28 });
+  const gemMat = new THREE.MeshStandardMaterial({ color, metalness: 0.25, roughness: 0.16, emissive: color, emissiveIntensity: 0.08 });
+  const mount = new THREE.Mesh(new THREE.TorusGeometry(size * 1.25, size * 0.18, 6, 12), mountMat);
+  mount.rotation.x = Math.PI / 2;
+  mount.position.set(position.x, position.y, position.z - size * 0.12);
+  g.add(mount);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(size, 1), gemMat);
+  gem.position.set(position.x, position.y, position.z);
+  g.add(gem);
+}
+
 /** create*Mesh()が返したグループに対し、接頭語バリエーションぶんの色差し替えを適用する */
 function applyEquipVariant(g: any, slot: 'hat' | 'scarf' | 'boots', rarity: number, variantKey: string): void {
   if (!variantKey || variantKey === 'base') return;
@@ -454,6 +486,7 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
       const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), broochMat);
       brooch.position.set(0.13, 0.05, 0.06);
       g.add(brooch);
+      addEquipmentGem(g, { x: 0.13, y: 0.05, z: 0.085 }, 0xffd166, 0.022);
       g.userData.equipVariantMats = { primary: hatMat, secondary: broochMat }; // 2026/09/29 追加
       break;
     }
@@ -476,6 +509,15 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
       const trim = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.015, 6, 20), goldTrim);
       trim.rotation.x = Math.PI / 2; trim.position.y = 0.07;
       g.add(trim);
+
+      // 頬当てと額の宝石で、単なる銀色の輪ではなく兜として読める輪郭にする。
+      [-1, 1].forEach(side => {
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.045), steelMat);
+        cheek.position.set(side * 0.16, -0.015, 0.035);
+        cheek.rotation.z = side * -0.18;
+        g.add(cheek);
+      });
+      addEquipmentGem(g, { x: 0, y: 0.09, z: 0.19 }, 0x55d6ff, 0.028);
 
       // 兜のトサカプルーム(クレスト)
       for (let i = 0; i < 6; i++) {
@@ -519,6 +561,11 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
       band.rotation.x = Math.PI / 2 - 0.05; band.position.y = 0.03;
       g.add(band);
 
+      const starCharm = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 1), goldMat);
+      starCharm.position.set(-0.19, 0.16, 0.12);
+      g.add(starCharm);
+      addEquipmentGem(g, { x: 0.12, y: 0.12, z: 0.18 }, 0xdca8ff, 0.022);
+
       addSparkles(g, 4, 0xdfa0ff, 0.24, 0.15);
       g.userData.equipVariantMats = { primary: hatMat, secondary: bandMat }; // 2026/09/29 追加
       break;
@@ -550,6 +597,7 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
       const bigGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), rubyMat);
       bigGem.position.set(0, 0.06, 0.19);
       g.add(bigGem);
+      addEquipmentGem(g, { x: 0, y: 0.06, z: 0.225 }, 0xff667d, 0.036);
 
       // 頭上に浮かぶ聖王の光輪 (Halo Ring)
       const haloMat = new THREE.MeshBasicMaterial({ color: 0xfff07c, transparent: true, opacity: 0.85 });
@@ -566,7 +614,7 @@ function createHatMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
     }
   }
   applyEquipVariant(g, 'hat', rarity, variantKey);
-  return g;
+  return finishEquipmentMesh(g, 'hat', rarity);
 }
 
 /** 星1〜5の服・マントメッシュを生成 (劇的な見た目変化)。variantKeyは同じ★内の接頭語違いの色差し替え用 */
@@ -576,9 +624,19 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
     case 1: { // ★1: 旅人のアドベンチャースカーフ
       const mat = new THREE.MeshStandardMaterial({ color: 0xd88a38, flatShading: false, roughness: 0.65 });
       const matTail = new THREE.MeshStandardMaterial({ color: 0xb56820, flatShading: false, roughness: 0.7 });
+      const claspMat = new THREE.MeshStandardMaterial({ color: 0xf3c969, flatShading: false, metalness: 0.35, roughness: 0.3 });
 
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 20), mat);
       g.add(ring);
+
+      // 首輪だけに見えないよう、胸元へ落ちる布と革留めを追加する。
+      const bib = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.035), matTail);
+      bib.position.set(0, -0.09, 0.16);
+      bib.rotation.x = -0.08;
+      g.add(bib);
+      const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 1), claspMat);
+      clasp.position.set(0, -0.015, 0.19);
+      g.add(clasp);
 
       // なびくスカーフのテール (2枚)
       const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.018), matTail);
@@ -610,6 +668,16 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
       const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), broochMat);
       brooch.position.set(0, -0.02, 0.18);
       g.add(brooch);
+      const hem = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.012, 6, 18, Math.PI * 1.15), trimMat);
+      hem.rotation.x = Math.PI / 2;
+      hem.position.set(0, -0.32, -0.04);
+      g.add(hem);
+      [-1, 1].forEach(side => {
+        const tab = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.035), trimMat);
+        tab.position.set(side * 0.15, -0.02, 0.16);
+        tab.rotation.z = side * 0.2;
+        g.add(tab);
+      });
       g.userData.equipVariantMats = { primary: capeMat, secondary: trimMat }; // 2026/09/29 追加
       break;
     }
@@ -642,6 +710,10 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
 
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.025, 8, 20), goldTrim);
       g.add(collar);
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 1), goldTrim);
+      crest.position.set(0, -0.08, 0.22);
+      g.add(crest);
+      addEquipmentGem(g, { x: 0, y: -0.08, z: 0.25 }, 0x62d9ff, 0.024);
       g.userData.equipVariantMats = { primary: steelMat, secondary: goldTrim }; // 2026/09/29 追加
       break;
     }
@@ -668,6 +740,14 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
       chain.position.set(0, -0.04, 0.18);
       chain.rotation.x = Math.PI * 0.35;
       g.add(chain);
+      const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 1), goldMat);
+      clasp.position.set(0, -0.04, 0.21);
+      g.add(clasp);
+      [-1, 1].forEach(side => {
+        const chainDrop = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), goldMat);
+        chainDrop.position.set(side * 0.12, -0.13, 0.17);
+        g.add(chainDrop);
+      });
 
       addSparkles(g, 4, 0xffd97d, 0.28, -0.15);
       g.userData.equipVariantMats = { primary: redCapeMat, secondary: goldMat }; // 2026/09/29 追加
@@ -713,6 +793,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
       const crossJewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), goldMat);
       crossJewel.position.set(0, -0.03, 0.21);
       g.add(crossJewel);
+      addEquipmentGem(g, { x: 0, y: -0.03, z: 0.255 }, 0x7be7ff, 0.032);
 
       addSparkles(g, 6, 0xffffff, 0.32, 0.05);
       g.userData.equipVariantMats = { primary: whiteCapeMat, secondary: goldMat }; // 2026/09/29 追加
@@ -720,7 +801,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
     }
   }
   applyEquipVariant(g, 'scarf', rarity, variantKey);
-  return g;
+  return finishEquipmentMesh(g, 'scarf', rarity);
 }
 
 /** 星1〜5の足装備メッシュを生成 (劇的な見た目変化)。variantKeyは同じ★内の接頭語違いの色差し替え用 */
@@ -744,6 +825,10 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
         const lace = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.02, 0.08), laceMat);
         lace.position.set(side * 0.15, 0.14, 0.08);
         g.add(lace);
+        const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), mat);
+        toeCap.scale.set(1, 0.62, 1.2);
+        toeCap.position.set(side * 0.15, 0.08, 0.17);
+        g.add(toeCap);
       });
       g.userData.equipVariantMats = { primary: mat, secondary: soleMat }; // 2026/09/29 追加
       break;
@@ -766,6 +851,10 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
         const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), buckleMat);
         buckle.position.set(side * 0.15, 0.12, 0.18);
         g.add(buckle);
+        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.012, 6, 16), buckleMat);
+        strap.rotation.x = Math.PI / 2;
+        strap.position.set(side * 0.15, 0.13, 0.04);
+        g.add(strap);
       });
       g.userData.equipVariantMats = { primary: mat, secondary: buckleMat }; // 2026/09/29 追加
       break;
@@ -788,6 +877,10 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
         const toePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.04, 12), steelMat);
         toePlate.position.set(side * 0.15, 0.04, 0.14);
         g.add(toePlate);
+        const shinStripe = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.012, 6, 12), goldTrim);
+        shinStripe.rotation.x = Math.PI / 2;
+        shinStripe.position.set(side * 0.15, 0.19, 0.04);
+        g.add(shinStripe);
       });
       g.userData.equipVariantMats = { primary: steelMat, secondary: goldTrim }; // 2026/09/29 追加
       break;
@@ -810,6 +903,9 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
         trim.rotation.x = Math.PI / 2;
         trim.position.set(side * 0.15, 0.24, 0.04);
         g.add(trim);
+        const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 1), goldTrim);
+        crest.position.set(side * 0.15, 0.16, 0.19);
+        g.add(crest);
       });
       g.userData.equipVariantMats = { primary: leatherMat, secondary: goldTrim }; // 2026/09/29 追加
       break;
@@ -834,6 +930,10 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
         const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), rubyMat);
         gem.position.set(side * 0.15, 0.18, 0.17);
         g.add(gem);
+        const ankleRing = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.012, 6, 16), rubyMat);
+        ankleRing.rotation.x = Math.PI / 2;
+        ankleRing.position.set(side * 0.15, 0.08, 0.04);
+        g.add(ankleRing);
       });
 
       addSparkles(g, 4, 0xfff6a0, 0.28, 0.1);
@@ -842,7 +942,7 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
     }
   }
   applyEquipVariant(g, 'boots', rarity, variantKey);
-  return g;
+  return finishEquipmentMesh(g, 'boots', rarity);
 }
 
 /**

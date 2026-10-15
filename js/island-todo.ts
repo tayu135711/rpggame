@@ -25,8 +25,20 @@ function todoStageCount(): number {
 
 function todoEntries(): TodoEntry[] {
   const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : [];
-  const cleared = todoStageCount();
-  const nextStage = stages.find(s => !s.unlocked);
+  // STAGES[].unlocked は「挑戦できる」の意味なので、全ステージが解放された直後は
+  // 最終ステージが未クリアでも nextStage が見つからない。クリア記録があるセーブでは
+  // stage-cleared:* を優先し、古いセーブでは従来の解放数をフォールバックに使う。
+  const mainStages = stages.filter(s => s.no !== 10);
+  const clearedStageIds = typeof openedChestIds !== 'undefined'
+    ? mainStages.filter(s => openedChestIds.has(`stage-cleared:${s.no}`))
+    : [];
+  const hasClearRecords = clearedStageIds.length > 0;
+  const cleared = hasClearRecords
+    ? clearedStageIds.length
+    : Math.min(todoStageCount(), Math.max(0, mainStages.length - 1));
+  const nextStage = hasClearRecords
+    ? mainStages.find(s => !openedChestIds.has(`stage-cleared:${s.no}`))
+    : mainStages.find(s => s.no > cleared);
   const entries: TodoEntry[] = [];
 
   if (nextStage) {
@@ -36,7 +48,7 @@ function todoEntries(): TodoEntry[] {
       state: 'active',
     });
   } else {
-    entries.push({ title: 'メインステージを すべて攻略', detail: `${cleared}/${stages.length} ステージクリア`, state: 'done' });
+    entries.push({ title: 'メインステージを すべて攻略', detail: `${cleared}/${mainStages.length} ステージクリア`, state: 'done' });
   }
 
   const openedChestCount = typeof openedChestIds !== 'undefined' ? openedChestIds.size : 0;

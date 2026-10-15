@@ -26,7 +26,8 @@ function createEquipItem(rarity: Rarity) {
   const part = EQUIP_PARTS[Math.floor(Math.random() * EQUIP_PARTS.length)]!;
   const prefixes = EQUIP_PREFIXES[rarity];
   const prefix = prefixes[Math.floor(Math.random() * prefixes.length)]!;
-  const equipName = `${prefix}${EQUIP_PART_NAMES[part]}`; // 2026/10/13: 部位名は config.ts の EQUIP_PART_NAMES に集約
+  const partName = getEquipPartDisplayName(part, rarity) || EQUIP_PART_NAMES[part];
+  const equipName = `${prefix}${partName}`;
   const bonus = EQUIP_STAT_BY_RARITY[rarity];
 
   return {

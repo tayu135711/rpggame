@@ -681,12 +681,19 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
 ========================================================= */
 const EQUIP_PARTS: EquipPartKey[] = ['頭', '服', '足'];
 
-/**
- * 2026/10/13 追加: 装備名の部位名。服(上着)は、どの装備でも主人公本体の上着が青(0x2f6fd0)で表示されるのに、
- * 名前が「みならいのウェア」だと見た目(青い上着)と書いてある内容が一致しない、との指摘で「ブルージャケット」にした。
- * 島のガチャ(createEquipItem)と村の店(vtMakeEquip)で共通。
- */
+/** 装備名のフォールバック部位名。古いセーブの読み込みにも使う。 */
 const EQUIP_PART_NAMES: Record<string, string> = { '頭': 'ヘッドギア', '服': 'ブルージャケット', '足': 'ブーツ' };
+
+/** レア度ごとの実モデル名。生成される名前を3Dモデルの形状と一致させる。 */
+const EQUIP_PART_DISPLAY_NAMES: Record<EquipPartKey, Record<Rarity, string>> = {
+  '頭': { 1: 'アドベンチャーバンダナ', 2: 'フェザーハット', 3: 'シルバーバイザーヘルム', 4: '星月ウィザードハット', 5: 'ルミナスクラウン' },
+  '服': { 1: 'アドベンチャースカーフ', 2: 'ショートケープ', 3: 'ロングマント', 4: 'ロイヤルマント', 5: 'セラフィムウィングマント' },
+  '足': { 1: 'レザースニーカー', 2: 'バックルショートブーツ', 3: 'アイアングリーブ', 4: 'ゴールドトリムロングブーツ', 5: 'ウイングブーツ' },
+};
+
+function getEquipPartDisplayName(part: EquipPartKey, rarity: Rarity): string {
+  return EQUIP_PART_DISPLAY_NAMES[part]?.[rarity] ?? EQUIP_PART_NAMES[part];
+}
 /** 旧名(〜2026/10/12)の末尾。セーブ読み込み時に新名へ直す */
 const LEGACY_BODY_EQUIP_SUFFIX = 'ウェア';
 

@@ -737,7 +737,7 @@ function vtMakeEquip(rarity: Rarity, part: EquipPartKey, prefixIdx: number): any
   const bonus = EQUIP_STAT_BY_RARITY[rarity];
   return {
     id: performance.now() + Math.random(),
-    name: `${prefix}${EQUIP_PART_NAMES[part] ?? 'そうび'}`, // 2026/10/13: 部位名は config.ts の EQUIP_PART_NAMES に集約
+    name: `${prefix}${getEquipPartDisplayName(part, rarity) || EQUIP_PART_NAMES[part]}`,
     part, rarity,
     hpBonus: bonus.hp, atkBonus: bonus.atk,
     equippedTo: null,

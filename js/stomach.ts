@@ -217,11 +217,12 @@ function eatFishOfStatus(status: FreshnessStatus): void {
   // 食中毒の抽選は「食べた瞬間」に内部で確定させる(結果は見せない)。新鮮な魚は必ず安全
   if (typeof rollFoodPoisonByStatus === 'function') rollFoodPoisonByStatus(status, fishName);
 
-  // 2026/10/14 追加: 傷んでいない魚は、たんぱく質として胃袋の中身に入る
+  // 2026/10/14 追加、2026/10/16 更新: 傷んでいない魚は魚種に応じた栄養として胃袋の中身に入る
   let fishNutrientNote = '';
   if (status !== FRESHNESS_STATUS.SPOILED) {
-    addNutrient('protein');
-    fishNutrientNote = getNutrientToastNote('protein');
+    const fishNutrient = getNutrientOfFish(fishName);
+    addNutrient(fishNutrient);
+    fishNutrientNote = getNutrientToastNote(fishNutrient);
   }
 
   // 2026/10/15 追加: 傷んでいない魚は、パーティ全員のHPがすこし回復(最大HPの20%)
@@ -427,11 +428,11 @@ function performEat(index: number): void {
 /* ---------------------------------------------------------
    栄養 (2026/10/14 追加。プロトタイプ)
    仲間や魚を食べると、その食べ物の主な栄養が「胃袋の中身」(nutrientBuffer、最大3つ)に入る。
-   総攻撃のとき、いちばん最近食べた栄養のうち効果が実装済みのもの(いまは たんぱく質=火 だけ)が
+   総攻撃のとき、いちばん最近食べた栄養のうち効果が実装済みのものが
    あれば、総攻撃が約7秒の「連携攻撃」(battle-coop.ts)になり、その栄養を1つ使い切る。
    ・食べたもの(仲間/魚)が消費期限切れ(危険)のときは、食中毒だけで栄養は入らない
-   ・栄養の割り当ては食材のジャンル(freshness.tsのFOOD_CATEGORY_TABLE)から決める:
-       肉・魚介 → たんぱく質 / 果物 → ビタミン / それ以外(菓子・パン・栗など) → 炭水化物
+   ・栄養の割り当ては食材のジャンル(freshness.tsのFOOD_CATEGORY_TABLE)から決める。
+     魚は魚種ごとの栄養表で、肉・魚介 → たんぱく質 / 果物 → ビタミン / それ以外(菓子・パン・栗など) → 炭水化物
      32体の割り当ては下の getNutrientOfFighter で個別に定義する。炭水化物は通常の総攻撃、
      脂質・ビタミン・ミネラルはそれぞれ闇・自然・水の連携攻撃に対応する。
 --------------------------------------------------------- */
@@ -444,6 +445,15 @@ const NUTRIENT_NAMES: Record<Nutrient, string> = {
 const NUTRIENT_ALLOUT_ELEMENT: Partial<Record<Nutrient, ElementKey>> = {
   protein: 'fire', mineral: 'water', vitamin: 'nature', fat: 'dark',
 };
+/** 釣った魚の主な栄養。魚種ごとに総攻撃の分岐を増やす。 */
+const FISH_NUTRIENT: Record<string, Nutrient> = {
+  'アジ': 'protein', 'イワシ': 'protein', 'サバ': 'protein',
+  'タイ': 'mineral', 'ヒラメ': 'mineral',
+  'ブリ': 'fat', 'マグロ': 'fat',
+};
+function getNutrientOfFish(name: string | null | undefined): Nutrient {
+  return (name && FISH_NUTRIENT[name]) || 'protein';
+}
 /** 胃袋の中身(栄養)の最大数。あふれたら古いものから消える */
 const NUTRIENT_BUFFER_MAX = 3;
 let nutrientBuffer: Nutrient[] = [];

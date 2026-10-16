@@ -620,6 +620,74 @@ html, body {
   pointer-events: none;
 }
 
+/* 総攻撃のアニメ演出レイヤー: 3Dの動きを邪魔せず、集中線と効果音のような文字だけを重ねる */
+#coop-anime-fx {
+  --coop-color: #ff8a28;
+  position: absolute;
+  inset: 0;
+  z-index: 38;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+}
+#coop-anime-fx.active { opacity: 1; }
+#coop-anime-fx .coop-speed-lines {
+  position: absolute;
+  inset: -35%;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg, transparent 0deg 5deg, color-mix(in srgb, var(--coop-color) 48%, transparent) 5.5deg 6deg, transparent 6.5deg 12deg);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 0 12%, #000 38%, transparent 74%);
+  mask-image: radial-gradient(ellipse at center, transparent 0 12%, #000 38%, transparent 74%);
+  transform: scale(.72) rotate(-8deg);
+}
+#coop-anime-fx.active .coop-speed-lines { animation: coop-speed-lines-in 1.2s ease-out infinite; }
+@keyframes coop-speed-lines-in {
+  0% { opacity: 0; transform: scale(.72) rotate(-8deg); }
+  25% { opacity: .85; }
+  100% { opacity: 0; transform: scale(1.18) rotate(8deg); }
+}
+#coop-anime-fx .coop-slash {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: min(38vw, 340px);
+  height: max(4px, .8vmin);
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #fff 20%, var(--coop-color) 55%, transparent);
+  filter: drop-shadow(0 0 8px var(--coop-color));
+  opacity: 0;
+  transform-origin: 0 50%;
+}
+#coop-anime-fx .slash-a { transform: translate(-50%, -50%) rotate(-24deg); }
+#coop-anime-fx .slash-b { transform: translate(-50%, -50%) rotate(10deg); width: min(30vw, 270px); }
+#coop-anime-fx .slash-c { transform: translate(-50%, -50%) rotate(42deg); width: min(24vw, 220px); }
+#coop-anime-fx.strike .coop-slash { animation: coop-slash-hit .34s cubic-bezier(.12,.8,.2,1) both; }
+#coop-anime-fx.strike .slash-b { animation-delay: .035s; }
+#coop-anime-fx.strike .slash-c { animation-delay: .07s; }
+@keyframes coop-slash-hit {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(.05) rotate(-24deg); }
+  18% { opacity: .95; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.45) rotate(-24deg); }
+}
+#coop-anime-fx .coop-finish-ring {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 14vmin;
+  height: 14vmin;
+  border: max(3px, .5vmin) solid var(--coop-color);
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.2);
+  box-shadow: 0 0 28px var(--coop-color), inset 0 0 18px var(--coop-color);
+}
+#coop-anime-fx .coop-finish-ring.show { animation: coop-finish-ring 1s ease-out both; }
+@keyframes coop-finish-ring {
+  0% { opacity: .95; transform: translate(-50%, -50%) scale(.2); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(5.5); }
+}
+#coop-anime-fx.finisher .coop-speed-lines { animation-duration: .65s; opacity: 1; }
+
 #battle-title {
   position: absolute;
   top: 60px;

@@ -183,15 +183,19 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
         ? Math.sin((q / COOP_STRIKE_IMPACT_AT) * (Math.PI / 2))            // 一気に踏み込む
         : coopEaseInOut(1 - (q - COOP_STRIKE_IMPACT_AT) / (1 - COOP_STRIKE_IMPACT_AT)); // ゆっくり戻る
     }
-    const r = R - (R - COOP_STRIKE_REACH) * dash + 0.05 * freeWave;
+    // 着弾の瞬間だけ輪の半径を少し超えて敵へ食い込ませ、急停止の反動を作る。
+    const impactSnap = (q > COOP_STRIKE_IMPACT_AT && q < COOP_STRIKE_IMPACT_AT + 0.18)
+      ? Math.sin(((q - COOP_STRIKE_IMPACT_AT) / 0.18) * Math.PI) : 0;
+    const r = R - (R - COOP_STRIKE_REACH) * dash - 0.18 * impactSnap + 0.05 * freeWave;
     const x = ringX(angle, r);
     const z = ringZ(angle, r);
     return {
       x: x + (isNature ? 0.2 * dance : isDark ? 0.12 * dance : 0),
       y: 0.35 * dash + 0.08 * freeWave + (isNature ? 0.2 * Math.abs(dance) : isWater ? 0.12 * dance : 0),
       z,
-      rotY: facing(x, z) + (isNature ? 1.25 * dance : isDark ? 0.9 * dance : 0),
-      scale: c.baseScale * big * (1 + 0.12 * dash + (isNature ? 0.04 * Math.abs(dance) : 0)),
+      rotY: facing(x, z) + (q > 0 && q < 1 ? (q < COOP_STRIKE_IMPACT_AT ? -0.22 : 0.34 * (1 - dash)) : 0)
+        + (isNature ? 1.25 * dance : isDark ? 0.9 * dance : 0),
+      scale: c.baseScale * big * (1 + 0.16 * dash + 0.08 * impactSnap + (isNature ? 0.04 * Math.abs(dance) : 0)),
     };
   }
 
@@ -352,6 +356,44 @@ function showCoopBanner(title: string, sub: string, color: string): void {
   requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'scale(1)'; });
   setTimeout(() => { el.style.transition = 'opacity 0.5s ease-in'; el.style.opacity = '0'; }, 1400);
   setTimeout(() => el.remove(), 2000);
+}
+
+/** 総攻撃専用のアニメ演出レイヤー。3D画面の上に集中線とインパクト文字を重ねる。 */
+function ensureCoopAnimeFx(color: string): HTMLElement | null {
+  const stage = document.getElementById('battle-stage-wrap');
+  if (!stage) return null;
+  let fx = document.getElementById('coop-anime-fx') as HTMLElement | null;
+  if (!fx) {
+    fx = document.createElement('div');
+    fx.id = 'coop-anime-fx';
+    fx.innerHTML = '<div class="coop-speed-lines"></div><div class="coop-slash slash-a"></div><div class="coop-slash slash-b"></div><div class="coop-slash slash-c"></div><div class="coop-finish-ring"></div>';
+    stage.appendChild(fx);
+  }
+  fx.style.setProperty('--coop-color', color);
+  fx.classList.add('active');
+  return fx;
+}
+
+function pulseCoopAnimeFx(color: string, finisher: boolean = false): void {
+  const fx = ensureCoopAnimeFx(color);
+  if (!fx) return;
+  fx.classList.remove('strike');
+  void fx.offsetWidth;
+  fx.classList.add('strike');
+  fx.classList.toggle('finisher', finisher);
+  if (finisher) {
+    const ring = fx.querySelector('.coop-finish-ring');
+    if (ring) {
+      ring.classList.remove('show');
+      void (ring as HTMLElement).offsetWidth;
+      ring.classList.add('show');
+    }
+  }
+}
+
+function removeCoopAnimeFx(): void {
+  const fx = document.getElementById('coop-anime-fx');
+  if (fx) fx.remove();
 }
 
 function removeCoopBanner(): void {
@@ -561,6 +603,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     if (window.battleCinematic) window.battleCinematic.active = false;
     window.battleCinematic = null;
     removeCoopBanner();
+    removeCoopAnimeFx();
     disposePillar();
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
@@ -576,6 +619,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   // ため: 技名のバナーと、全員が炎をまとう
   events.push({ at: 0, run: () => {
     showCoopBanner('そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, elementColor);
+    ensureCoopAnimeFx(elementColor);
     if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
     coopElementSfx('skillReady', element);
   } });
@@ -583,7 +627,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     meshes.forEach((m) => { if (m && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, element, { skill: true, offsetY: 0.3 }); });
   } }));
   // 跳躍の合図
-  events.push({ at: COOP_PHASE.chargeEnd, run: () => { flashOrange(0.25); coopElementSfx('gachaCharge', element); } });
+  events.push({ at: COOP_PHASE.chargeEnd, run: () => {
+    flashOrange(0.25);
+    pulseCoopAnimeFx(elementColor);
+    coopElementSfx('gachaCharge', element);
+  } });
 
   // 乱舞: 1人ずつの突撃。当たる瞬間にダメージを入れる
   plan.rows.forEach((row, i) => {
@@ -598,13 +646,18 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit);
       shake(0.14);
       flashOrange(0.28);
+      pulseCoopAnimeFx(elementColor);
       coopSfx('hit');
       updateHpBar();
     } });
   });
 
   // 集結: 炎の柱が立つ
-  events.push({ at: COOP_PHASE.gatherFrom, run: () => { flashOrange(0.3); coopElementSfx('skillReady', element); } });
+  events.push({ at: COOP_PHASE.gatherFrom, run: () => {
+    flashOrange(0.3);
+    pulseCoopAnimeFx(elementColor);
+    coopElementSfx('skillReady', element);
+  } });
   [0, 300, 600].forEach((d) => events.push({ at: COOP_PHASE.gatherFrom + d, run: () => {
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.2 });
   } }));
@@ -623,6 +676,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     if (typeof window.triggerShockwave === 'function') window.triggerShockwave();
     shake(0.45);
     if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(elementColor, 0.85);
+    pulseCoopAnimeFx(elementColor, true);
     coopSfx('hitBig');
   } });
 

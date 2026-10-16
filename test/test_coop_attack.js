@@ -305,6 +305,13 @@ check('食べ物のジャンルから栄養が決まる: 肉・魚介=たんぱ�
   return nutrientOf('からあげ番長') === 'protein' && nutrientOf('まぐろ一太刀') === 'protein'
     && nutrientOf('いちごスライム') === 'vitamin' && nutrientOf('羊羹将軍') === 'carb' && nutrientOf('あんぱん地蔵') === 'carb';
 })());
+check('魚種ごとに栄養が増える: 青魚=たんぱく質 / 白身魚=ミネラル / 脂の多い魚=脂質', (() => {
+  return ev('getNutrientOfFish("アジ")') === 'protein'
+    && ev('getNutrientOfFish("タイ")') === 'mineral'
+    && ev('getNutrientOfFish("ヒラメ")') === 'mineral'
+    && ev('getNutrientOfFish("ブリ")') === 'fat'
+    && ev('getNutrientOfFish("マグロ")') === 'fat';
+})());
 ev('addNutrient("carb"); addNutrient("protein");');
 check('総攻撃を変える栄養は、実装済みのもの(たんぱく質)。炭水化物だけなら無し', ev('pickAllOutNutrient()') === 'protein');
 ev('nutrientBuffer.length = 0; addNutrient("carb");');

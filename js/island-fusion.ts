@@ -648,7 +648,7 @@ async function executeEquipGachaPull(isPremium: boolean) {
   // ② 結果ポップイン。★4以上は画面フラッシュも添える
   playerEquipInventory.push(newEquip);
   const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
-  gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / ATK+${newEquip.atkBonus}`;
+  gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / 攻撃力+${newEquip.atkBonus}`;
   gachaResultEl.style.display = 'flex';
   gachaResultEl.classList.remove('reveal-pop');
   void gachaResultEl.offsetWidth; // アニメーション再トリガー

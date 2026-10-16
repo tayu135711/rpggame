@@ -152,7 +152,7 @@ function setDecorationMode(active: boolean): void {
   if (decorationTalkHintEl && !decorationModeActive) decorationTalkHintEl.style.display = 'none';
   const btn = document.getElementById('btn-decoration-mode');
   if (btn) {
-    btn.textContent = decorationModeActive ? 'デコモード：ON' : 'デコモード：OFF';
+    btn.textContent = decorationModeActive ? 'デコモード：オン' : 'デコモード：オフ';
     btn.classList.toggle('active', decorationModeActive);
   }
 }

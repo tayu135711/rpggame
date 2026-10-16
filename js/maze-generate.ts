@@ -786,7 +786,7 @@ function openChest(chest: MazeChest): void {
         // 2026/10/08 修正: 装備の実際の項目名は atkBonus / hpBonus(def・speedは存在しない)。
         // 以前は存在しない atk/def/speed/hp を見ていたため、宝箱ポップアップの数値表示が常に空になっていた。
         const statLabel = [
-          newEquip.atkBonus ? `ATK+${newEquip.atkBonus}` : '',
+          newEquip.atkBonus ? `攻撃力+${newEquip.atkBonus}` : '',
           newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
 

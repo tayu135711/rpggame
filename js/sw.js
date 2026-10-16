@@ -73,6 +73,7 @@ const PRECACHE_URLS = [
   './js/island-fusion.js',
   './js/island-dex.js',
   './js/island-corridor.js',
+  './js/island-discovery.js',
   './js/save.js',
   './js/battle-scene.js',
   './js/battle-camera.js',

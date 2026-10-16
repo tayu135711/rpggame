@@ -1861,7 +1861,7 @@ test('出航演出で、船はワールド座標で目標を決めてからロ�
 
 test('宝箱ポップアップの装備数値は、実在する項目(atkBonus/hpBonus)から作られる', () => {
   const src = readSrc('js/maze-generate.ts');
-  assert.match(src, /newEquip\.atkBonus \? `ATK\+\$\{newEquip\.atkBonus\}`/);
+  assert.match(src, /newEquip\.atkBonus \? `攻撃力\+\$\{newEquip\.atkBonus\}`/);
   assert.ok(!/newEquip\.(def|speed)\b/.test(src), '存在しない項目(def/speed)を見ている');
 });
 

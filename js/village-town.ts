@@ -463,13 +463,15 @@ function vtOuterPos(i: number, n: number, half: number, dist: number): { x: numb
 function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number): void {
   // 地面: 迷路の石の床を隠して、草(や砂)の地面に差し替える。色のまだらで平らな面の単調さを消す
   if (typeof mazeFloorMesh !== 'undefined' && mazeFloorMesh) mazeFloorMesh.visible = false;
-  vtPlane(120, 120, 0, 0, look.ground, 0.008);
+  // 迷路床(0.01)や元の地形と同じ高さに置くと、村の端や道の下で
+  // Zファイティングが起きるため、村の下地は少しだけ上げる。
+  vtPlane(120, 120, 0, 0, look.ground, 0.02);
   const flat = new THREE.CircleGeometry(1, 10);
   flat.rotateX(-Math.PI / 2);
   const lite: VtInst[] = [], dark: VtInst[] = [];
   for (let i = 0; i < 28; i++) {
     const r = 0.8 + Math.random() * 1.4;
-    (i % 2 ? dark : lite).push({ x: (Math.random() * 2 - 1) * (half - 1.5), y: 0.014, z: (Math.random() * 2 - 1) * (half - 1.5), sx: r, sz: r });
+    (i % 2 ? dark : lite).push({ x: (Math.random() * 2 - 1) * (half - 1.5), y: 0.034, z: (Math.random() * 2 - 1) * (half - 1.5), sx: r, sz: r });
   }
   vtInstanced(flat, vtShade(look.ground, 1.07), lite);
   vtInstanced(flat, vtShade(look.ground, 0.88), dark);
@@ -521,16 +523,16 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number): voi
 --------------------------------------------------------- */
 function vtBuildGround(th: VillageTheme, half: number): void {
   const road = 0xb59a78;
-  vtPlane(2.8, half * 2 - 2, 0, 0, road);                  // 大通り(南北)
-  vtPlane(half * 2 - 4, 2.2, 0, -1.0, road);               // 小道(東西・店の前)
-  vtPlane(half * 2 - 4, 2.0, 0, 9.2, road);                // 小道(東西・民家の前)
+  vtPlane(2.8, half * 2 - 2, 0, 0, road, 0.045);           // 大通り(南北)
+  vtPlane(half * 2 - 4, 2.2, 0, -1.0, road, 0.045);        // 小道(東西・店の前)
+  vtPlane(half * 2 - 4, 2.0, 0, 9.2, road, 0.045);         // 小道(東西・民家の前)
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(4.6, 32), vtMat(0xcdb894));
   plaza.rotation.x = -Math.PI / 2;
-  plaza.position.set(0, 0.04, 0);
+  plaza.position.set(0, 0.07, 0);
   vtAdd(plaza);
   const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.0, 32), vtMat(0x8d7a60));
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.045, 0);
+  ring.position.set(0, 0.075, 0);
   vtAdd(ring);
 
   const lamps: { x: number; z: number }[] = [], beds: { x: number; z: number }[] = [];
@@ -553,8 +555,8 @@ function vtKeeper(x: number, z: number): void {
 
 function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, outZ: number): { inX: number; inZ: number } {
   const cx = 70 + idx * 24, cz = 0, W = 10, D = 8;
-  vtPlane(W, D, cx, cz, 0x9a6b3f, 0.02);
-  vtPlane(4.4, 2.8, cx, cz + 0.8, th.roof, 0.03);
+  vtPlane(W, D, cx, cz, 0x9a6b3f, 0.045);
+  vtPlane(4.4, 2.8, cx, cz + 0.8, th.roof, 0.06);
   vtWall(cx, cz - D / 2 - 0.2, W + 0.8, 0.4, 2.8, th.wall);
   vtWall(cx - W / 2 - 0.2, cz, 0.4, D + 0.8, 2.8, th.wall);
   vtWall(cx + W / 2 + 0.2, cz, 0.4, D + 0.8, 2.8, th.wall);
@@ -781,7 +783,7 @@ function vtWares(kind: 'item' | 'arms', th: VillageTheme): VillageWare[] {
       name: `${def.tag}${sample.name}`,
       desc: locked
         ? 'この むらの ボスを たおすと ならぶよ'
-        : `${'★'.repeat(def.rarity)}  ${def.part}  HP+${sample.hpBonus}  ATK+${sample.atkBonus}`,
+        : `${'★'.repeat(def.rarity)}  ${def.part}  HP+${sample.hpBonus}  攻撃力+${sample.atkBonus}`,
       price: VILLAGE_EQUIP_PRICE[def.rarity] ?? 100,
       once: true,
       locked,

@@ -982,6 +982,7 @@ function placeBattleModels(): void {
     m.userData.baseScale = scale;
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
+    m.userData.baseRotationY = m.rotation.y;
     m.visible            = true;
     ensureModelArmNodes(m);
     battleScene.add(m);

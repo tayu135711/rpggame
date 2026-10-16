@@ -13,6 +13,67 @@ const ELEMENT_EFFECT_COLORS: Record<string, number> = {
   fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066,
 };
 
+/* 総攻撃は同じ形の粒子を短時間に大量生成するため、形状だけは属性ごとに共有する。
+ * Materialは演出ごとに透明度を変えるので共有せず、演出終了時に破棄する。
+ * これで1演出あたりのGeometry生成数を「粒子数個」から「属性ごとに1個」へ抑える。 */
+const elementParticleGeometryCache: Record<string, any> = {};
+function getElementParticleGeometry(element: string): any {
+  if (elementParticleGeometryCache[element]) return elementParticleGeometryCache[element];
+  let geo: any;
+  if (element === 'fire')        geo = new THREE.ConeGeometry(0.08, 0.26, 6);
+  else if (element === 'water')  geo = new THREE.SphereGeometry(0.07, 6, 6);
+  else if (element === 'nature') geo = new THREE.BoxGeometry(0.15, 0.15, 0.025);
+  else if (element === 'dark')   geo = new THREE.OctahedronGeometry(0.1);
+  else                           geo = new THREE.SphereGeometry(0.07, 6, 6);
+  elementParticleGeometryCache[element] = geo;
+  return geo;
+}
+
+function disposeElementParticleGroup(group: BattleObject3DLike, material: any): void {
+  const bScene = window.battleScene;
+  try { if (bScene) bScene.remove(group); } catch (e) {}
+  // GeometryはキャッシュしているためdisposeModel(group)を呼ばない。
+  try { if (material && typeof material.dispose === 'function') material.dispose(); } catch (e) {}
+}
+
+/** 戦闘途中終了(リタイア・全滅・次の戦闘への遷移)でも残さないための一時演出印。 */
+function markBattleTransient(node: BattleObject3DLike, keepGeometry: boolean = false): BattleObject3DLike {
+  node.userData = node.userData || {};
+  node.userData.battleTransient = true;
+  node.userData.keepTransientGeometry = keepGeometry;
+  return node;
+}
+
+function disposeBattleTransientNode(node: BattleObject3DLike): void {
+  const keepGeometry = !!node.userData?.keepTransientGeometry;
+  try { window.battleScene?.remove(node); } catch (e) {}
+  try {
+    node.traverse((o: any) => {
+      if (o.geometry && !keepGeometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+          if (m.map && typeof m.map.dispose === 'function') m.map.dispose();
+          if (typeof m.dispose === 'function') m.dispose();
+        });
+      }
+    });
+  } catch (e) {}
+}
+
+function clearBattleTransientEffects(): void {
+  const scene = window.battleScene;
+  if (scene) {
+    scene.children.slice().filter((node: any) => node.userData?.battleTransient)
+      .forEach((node: any) => disposeBattleTransientNode(node));
+  }
+  ['coop-banner', 'coop-anime-fx', 'battle-resource-callout'].forEach(id => document.getElementById(id)?.remove());
+  ['skill-banner', 'skill-burst', 'skill-cutin', 'boss-entrance-cinematic'].forEach(id => {
+    document.getElementById(id)?.classList.remove('show', 'active');
+  });
+  window.battleCinematic = null;
+}
+window.clearBattleTransientEffects = clearBattleTransientEffects;
+
 /* ---------------------------------------------------------
    イージング関数 (2026/09/11 追加)
    これまで各演出が「t/duration」の生の線形補間(リニア)をそのまま座標・回転に
@@ -43,23 +104,19 @@ interface EffectSpawnOpts {
 function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opts: EffectSpawnOpts = {}): void {
   if (!targetMesh || !element) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group(), true);
   const skillBoost = opts.skill ? 1.8 : 1.0;
   const count = opts.skill ? (element === 'nature' ? 18 : element === 'water' ? 22 : 18)
                           : (element === 'nature' ? 9 : element === 'water' ? 12 : 10);
+  const particleGeo = getElementParticleGeometry(element);
+  const particleMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
 
   for (let i = 0; i < count; i++) {
     // THREE本体がany宣言のため、各Geometryコンストラクタの戻り値には型が無く、
     // ここだけは@types/three無しでは実型を与えられない(意図的に残しているany)。
-    let geo: any;
-    if (element === 'fire')        geo = new THREE.ConeGeometry((0.05 + Math.random() * 0.04) * skillBoost, (0.2 + Math.random() * 0.14) * skillBoost, 6);
-    else if (element === 'water')  geo = new THREE.SphereGeometry((0.045 + Math.random() * 0.035) * skillBoost, 6, 6);
-    else if (element === 'nature') geo = new THREE.BoxGeometry(0.09 * skillBoost, 0.09 * skillBoost, 0.015 * skillBoost);
-    else if (element === 'dark')   geo = new THREE.OctahedronGeometry(0.07 * skillBoost);
-    else                           geo = new THREE.SphereGeometry(0.045 * skillBoost, 6, 6); // light
-
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
-    const p: BattleObject3DLike = new THREE.Mesh(geo, mat);
+    const p: BattleObject3DLike = new THREE.Mesh(particleGeo, particleMat);
+    const randomScale = (0.62 + Math.random() * 0.48) * skillBoost;
+    p.scale.setScalar(randomScale);
     const angle  = Math.random() * Math.PI * 2;
     const radius = Math.random() * (0.45 * skillBoost);
     p.position.set(Math.cos(angle) * radius, Math.random() * (0.4 * skillBoost), Math.sin(angle) * radius * 0.4);
@@ -82,7 +139,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
     if (element === 'fire') {
       const ringGeo = new THREE.RingGeometry(0.2, 0.4, 32);
       const ringMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-      const ring: BattleObject3DLike = new THREE.Mesh(ringGeo, ringMat);
+      const ring: BattleObject3DLike = markBattleTransient(new THREE.Mesh(ringGeo, ringMat));
       ring.rotation.x = -Math.PI / 2;
       ring.position.copy(targetMesh.position);
       ring.position.y += 0.06;
@@ -98,7 +155,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
     } else if (element === 'water') {
       const rippleGeo = new THREE.RingGeometry(0.08, 0.2, 32);
       const rippleMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
-      const ripple: BattleObject3DLike = new THREE.Mesh(rippleGeo, rippleMat);
+      const ripple: BattleObject3DLike = markBattleTransient(new THREE.Mesh(rippleGeo, rippleMat));
       ripple.rotation.x = -Math.PI / 2;
       ripple.position.copy(targetMesh.position);
       ripple.position.y += 0.02;
@@ -112,7 +169,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
         requestAnimationFrame(animateRipple);
       })();
     } else if (element === 'nature') {
-      const vineGroup: BattleObject3DLike = new THREE.Group();
+      const vineGroup: BattleObject3DLike = markBattleTransient(new THREE.Group());
       for (let i = 0; i < 2; i++) {
         const ringGeo = new THREE.TorusGeometry(0.28, 0.018, 6, 24);
         const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 });
@@ -136,7 +193,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
     } else if (element === 'dark') {
       const voidGeo = new THREE.SphereGeometry(0.5, 12, 12);
       const voidMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, wireframe: true });
-      const voidOrb = new THREE.Mesh(voidGeo, voidMat);
+      const voidOrb = markBattleTransient(new THREE.Mesh(voidGeo, voidMat));
       voidOrb.position.copy(targetMesh.position);
       voidOrb.position.y += 0.3;
       bScene.add(voidOrb);
@@ -151,7 +208,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
         requestAnimationFrame(animateVoid);
       })();
     } else if (element === 'light') {
-      const rayGroup: BattleObject3DLike = new THREE.Group();
+      const rayGroup: BattleObject3DLike = markBattleTransient(new THREE.Group());
       for (let i = 0; i < 4; i++) {
         const rayGeo = new THREE.PlaneGeometry(0.06, 0.9);
         const rayMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
@@ -178,14 +235,14 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
   const duration = opts.skill ? 720 : 550;
   (function animateEffect() {
     const t = (battleNow() - start) / duration;
-    if (t >= 1) { try { if (bScene) bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
+    if (t >= 1) { disposeElementParticleGroup(group, particleMat); return; }
+    particleMat.opacity = 0.95 * (1 - t);
     group.children.forEach((p) => {
       p.position.x += p.userData.vel.x * 0.016;
       p.position.y += p.userData.vel.y * 0.016;
       p.position.z += p.userData.vel.z * 0.016;
       p.userData.vel.y -= 0.05;
       p.rotation.x += 0.2; p.rotation.y += 0.15;
-      p.material.opacity = 0.95 * (1 - t);
     });
     requestAnimationFrame(animateEffect);
   })();
@@ -195,7 +252,7 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const color = (typeof opts.color === 'number') ? opts.color : 0x5be07a;
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const count = 16;
   for (let i = 0; i < count; i++) {
     const p: BattleObject3DLike = new THREE.Mesh(
@@ -213,10 +270,10 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
   group.position.copy(mesh.position);
   bScene.add(group);
 
-  const ring: BattleObject3DLike = new THREE.Mesh(
+  const ring: BattleObject3DLike = markBattleTransient(new THREE.Mesh(
     new THREE.RingGeometry(0.1, 0.3, 28),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
-  );
+  ));
   ring.rotation.x = -Math.PI / 2;
   ring.position.copy(mesh.position);
   ring.position.y += 0.03;
@@ -266,10 +323,10 @@ function spawnReviveEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {})
   spawnHealEffect(mesh, opts); // 足元の粒子演出は共通で使う
 
   const color = 0xffd24a;
-  const beam: BattleObject3DLike = new THREE.Mesh(
+  const beam: BattleObject3DLike = markBattleTransient(new THREE.Mesh(
     new THREE.CylinderGeometry(0.18, 0.35, 1.8, 16, 1, true),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
-  );
+  ));
   beam.position.copy(mesh.position);
   beam.position.y += 0.9;
   bScene.add(beam);
@@ -291,7 +348,7 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
   if (!model || !bScene) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
   const count = 16;
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
 
   for (let i = 0; i < count; i++) {
     const geo = new THREE.SphereGeometry(0.035 + Math.random() * 0.025, 6, 6);
@@ -336,6 +393,8 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   if (!mesh) return;
   const start = battleNow();
   const baseY = mesh.position.y;
+  const baseX = mesh.position.x;
+  const baseZ = mesh.position.z;
   const baseRotY = mesh.rotation.y;
   const baseRot = mesh.rotation.z;
   const duration = role === 'revive' ? 1150 : 900;
@@ -343,19 +402,32 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     const t = Math.min(1, (battleNow() - start) / duration);
     const wave = Math.sin(t * Math.PI);
     if (role === 'buff' || role === 'taunt') {
+      const reach = role === 'taunt' ? 0.38 : 0.28;
+      mesh.position.x = baseX + Math.sin(t * Math.PI) * 0.06;
+      mesh.position.z = baseZ + wave * reach;
       mesh.position.y = baseY + wave * 0.16;
       mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.12 * wave;
     } else if (role === 'heal') {
+      mesh.position.z = baseZ + wave * 0.16;
       mesh.position.y = baseY + wave * 0.24;
       mesh.rotation.y += 0.035;
     } else if (role === 'revive') {
+      mesh.position.z = baseZ + wave * 0.22;
       mesh.position.y = baseY - Math.sin(t * Math.PI) * 0.08 + wave * 0.12;
       mesh.rotation.y += 0.045;
+    } else if (role === 'debuff') {
+      // 弱体化は一歩引いてから、敵へ呪いを投げるように左右へ揺れる。
+      mesh.position.x = baseX - wave * 0.14;
+      mesh.position.z = baseZ - wave * 0.12;
+      mesh.position.y = baseY + Math.abs(Math.sin(t * Math.PI * 2)) * 0.05;
+      mesh.rotation.z = baseRot - wave * 0.18;
     } else {
       mesh.position.y = baseY + Math.sin(t * Math.PI * 2) * 0.06;
       mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 3) * 0.1;
     }
     if (t >= 1) {
+      mesh.position.x = baseX;
+      mesh.position.z = baseZ;
       mesh.position.y = baseY;
       mesh.rotation.y = baseRotY;
       mesh.rotation.z = baseRot;
@@ -371,7 +443,7 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   if (!mesh || !bScene) return;
   const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df, taunt: 0x3a78d8 };
   const color = colors[role] || ELEMENT_EFFECT_COLORS[element] || 0xffffff;
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const ring: BattleObject3DLike = new THREE.Mesh(
     new THREE.TorusGeometry(role === 'revive' ? 0.42 : 0.34, 0.035, 8, 28),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 })
@@ -396,7 +468,7 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
 function triggerSweetPotatoCheerEffect(mesh: BattleObject3DLike): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const petals: { petal: BattleObject3DLike; angle: number }[] = [];
   for (let i = 0; i < 8; i++) {
     const petal: BattleObject3DLike = new THREE.Mesh(
@@ -859,6 +931,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   } else {
     group = buildUltimateWeaponMesh(weaponKey, color);
   }
+  markBattleTransient(group);
   group.position.set(anchorX, anchorY, anchorZ);
   group.scale.set(0.001, 0.001, 0.001);
   if (style === 'slash') group.rotation.z = -0.9;
@@ -1011,7 +1084,7 @@ function playMagicForkAttackEffect(
       emissive: elementColor,
       emissiveIntensity: quality >= 1.4 ? 0.28 : 0.12,
     });
-    const fork = new THREE.Group();
+    const fork: any = markBattleTransient(new THREE.Group());
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.62, 8), shaftMaterial);
     handle.position.y = -0.16;
     fork.add(handle);
@@ -1096,7 +1169,7 @@ function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?:
   const fullLen = Math.max(0.5, Math.hypot(dx, dz, dy));
   const dirNorm = { x: dx / fullLen, y: dy / fullLen, z: dz / fullLen };
 
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   group.position.set(muzzleX, muzzleY, muzzleZ);
   // ビームをdirNorm方向へ向ける(デフォルトで+Y軸方向のジオメトリを、目的の向きへ回転させる)
   const upAxis = new THREE.Vector3(0, 1, 0);
@@ -1401,25 +1474,30 @@ function updateAttackMotions() {
         const strikeEnd = a.type === 'clamp' ? 0.55 : 0.5;
         if (t < windupEnd) {
           const tp = t / windupEnd;
-          mesh.position.x = a.baseX;
-          mesh.position.z = a.baseZ - tp * 0.12; // わずかに引いて構える
+          const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.12 : 0;
+          mesh.position.x = a.baseX + side;
+          mesh.position.z = a.baseZ - tp * (a.type === 'thrust' ? 0.18 : 0.12); // 技ごとに構えの深さを変える
           const s = baseScale * (1 - tp * 0.05);
           mesh.scale.set(s, s, s);
-          if (a.type === 'smash') mesh.rotation.x = -tp * 0.15;
+          if (a.type === 'smash') mesh.rotation.x = -tp * 0.2;
+          if (a.type === 'thrust') mesh.rotation.x = -tp * 0.08;
         } else if (t < strikeEnd) {
           const tp = (t - windupEnd) / (strikeEnd - windupEnd);
           const eased = 1 - Math.pow(1 - tp, 2);
-          mesh.position.x = a.baseX;
-          mesh.position.z = a.baseZ - 0.12 + eased * (a.type === 'clamp' ? 0.15 : 0.35);
+          const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.24 : 0;
+          mesh.position.x = a.baseX + side;
+          mesh.position.z = a.baseZ - (a.type === 'thrust' ? 0.18 : 0.12) + eased * (a.type === 'clamp' ? 0.15 : a.type === 'thrust' ? 0.46 : 0.35);
           const s = baseScale * (1 + eased * (a.type === 'clamp' ? 0.06 : 0.12));
           mesh.scale.set(s, s, s);
           if (a.type === 'smash') mesh.rotation.x = -0.15 + eased * 0.35;
-          if (a.type === 'slash') mesh.rotation.y = eased * (mesh.rotation.y < 0 ? -0.3 : 0.3);
+          if (a.type === 'smash') mesh.position.y = Math.sin(tp * Math.PI) * 0.12;
+          if (a.type === 'thrust') mesh.rotation.x = -0.08 + eased * 0.12;
+          if (a.type === 'slash') mesh.rotation.y = eased * (mesh.rotation.y < 0 ? -0.5 : 0.5);
         } else {
           const tp = (t - strikeEnd) / (1 - strikeEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
-          mesh.position.x = a.baseX;
-          const peak = a.type === 'clamp' ? 0.03 : 0.23;
+          mesh.position.x = a.baseX + (a.type === 'slash' ? 0.12 * (1 - easedBack) : 0);
+          const peak = a.type === 'clamp' ? 0.03 : a.type === 'thrust' ? 0.34 : 0.23;
           mesh.position.z = a.baseZ + peak * (1 - easedBack);
           const s = baseScale * (1 + (a.type === 'clamp' ? 0.06 : 0.12) * (1 - easedBack));
           mesh.scale.set(s, s, s);
@@ -1491,9 +1569,9 @@ function updateAttackMotions() {
         } else {
           const tp = (t - windupEnd) / (1 - windupEnd);
           const lunge = Math.sin(tp * Math.PI) * 0.85;
-          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          mesh.position.z = a.baseZ + a.dir.z * lunge + Math.sin(tp * Math.PI) * 0.12;
           mesh.position.x = a.baseX + a.dir.x * lunge;
-          mesh.rotation.y = -0.5 + tp * Math.PI * 4.5; // 勢いよく回転
+          mesh.rotation.y = -0.5 + tp * Math.PI * 5.5; // 技ごとに回転の勢いを強める
           const s = baseScale * (1 + Math.sin(tp * Math.PI) * 0.2);
           mesh.scale.set(s, s, s);
           if (tp > 0.45 && tp < 0.6 && !a.shockwaveTriggered) {
@@ -1525,7 +1603,7 @@ function updateAttackMotions() {
           const tp     = (t - crouchEnd) / (1 - crouchEnd);
           const lunge  = Math.sin(tp * Math.PI) * 0.7;
           const height = Math.sin(tp * Math.PI) * 0.85;
-          mesh.position.x = a.baseX + a.dir.x * lunge;
+          mesh.position.x = a.baseX + a.dir.x * lunge + Math.sin(tp * Math.PI) * 0.08;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           mesh.position.y = height;
           // 空中では少し縦に伸びる、着地直前は潰れる
@@ -1829,7 +1907,7 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
   const bScene = window.battleScene;
   if (!targetMesh || !bScene) return;
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const riceMat = new THREE.MeshStandardMaterial({ color: 0xf5efe0, flatShading: true, roughness: 0.8 });
   const noriMat = new THREE.MeshStandardMaterial({ color: 0x14190f, flatShading: true, roughness: 0.9 });
 

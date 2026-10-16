@@ -368,7 +368,8 @@ ev(`
   battleNow = () => __clock.t;
   wait = (ms) => { __clock.t += Math.max(1, ms * 0.6); return Promise.resolve(); };   // 待ち=時計を進めるだけ
   var __logs = [];
-  log = (m) => { __logs.push(String(m)); };
+  // TSのlexical bindingである内部関数logは外から代入できないため、実際のUIログ経路を監視する。
+  window.__battleStatusSink = (m) => { __logs.push(String(m)); };
   updateAllyHpList = () => {}; updateHpBar = () => {};
   var __defeated = [];
   handleEnemyDefeated = (e) => { __defeated.push(e); };
@@ -443,7 +444,7 @@ check('演出は約7秒(演出時間)かかって終わる', elapsed >= 6900 && 
 check('終わったら、専用カメラは解除され、カメラの固定も外れる', ev('window.battleCinematic') == null && ev('battleActionVariant') === 'default' && ev('battleCameraActionLocked') === false);
 check('終わったら、味方は全員 元の位置・元の向き・元の大きさに戻っている', ev('__meshes.every((m, i) => !m.userData.coopAnim && Math.abs(m.position.x - (-1.5 + i * 1.5)) < 1e-9 && Math.abs(m.position.z - 0.2) < 1e-9 && Math.abs(m.scale.x - 0.6) < 1e-9 && Math.abs(m.rotation.y - Math.PI) < 1e-9)'));
 check('栄養(たんぱく質)は1つ使い切られる', ev('nutrientBuffer.length') === 0);
-check('ログに「連携攻撃」と合計ダメージが出る', __logsHas('連携攻撃') && __logsHas('ごうけい'));
+check('ログに「連携攻撃」と合計ダメージが出る', __logsHas('連携攻撃') && __logsHas('合計'), ev('JSON.stringify(__logs)'));
 const ev3 = ev('JSON.stringify({ pop: __events.popups, hits: __events.hits, shock: __events.shock, shakes: __events.shakes })');
 const E3 = JSON.parse(ev3);
 check('ダメージ表示は 3人ぶん+フィニッシュ1回 = 4回。フィニッシュは大きい表示', E3.pop.length === 4 && E3.pop[3].big === true && E3.pop.slice(0, 3).every(x => x.d > 0), ev3.slice(0, 160));

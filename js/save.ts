@@ -31,6 +31,7 @@ interface EquipItemLike {
 
 /** トレーナー・仲間共通のシリアライズ形式 */
 interface SerializedFighterCommon {
+  appearance?: 'short' | 'cap' | 'ribbon';
   hp: number;
   maxHp: number;
   atk: number;
@@ -142,6 +143,7 @@ function equipIdOf(equipItem: EquipItemLike | null | undefined): number | null {
 /** トレーナー・仲間 共通のステータス部分をシリアライズする */
 function serializeFighterCommon(f: Fighter): SerializedFighterCommon {
   return {
+    ...(f.isTrainer ? { appearance: f.appearance || 'short' } : {}),
     hp: f.hp, maxHp: f.maxHp, atk: f.atk,
     level: f.level || 1, exp: f.exp || 0, rarity: f.rarity || 1,
     // MP (2026/07/27 追加: とくぎ使用に必要)
@@ -482,6 +484,7 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // --- トレーナー ---
   if (data.trainer) {
+    TRAINER.appearance = data.trainer.appearance === 'cap' || data.trainer.appearance === 'ribbon' ? data.trainer.appearance : 'short';
     TRAINER.hp     = data.trainer.hp;
     TRAINER.maxHp  = data.trainer.maxHp;
     TRAINER.atk    = data.trainer.atk;

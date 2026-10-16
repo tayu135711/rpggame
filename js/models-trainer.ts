@@ -43,6 +43,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     clothed: !!(fighter && fighter.equips && fighter.equips['服']),
     hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
     bootless: !!(fighter && fighter.equips && fighter.equips['足']),
+    appearance: fighter?.appearance,
   });
   if (polishOptions && typeof enhanceCharacterModel === 'function') enhanceCharacterModel(fresh, polishOptions);
   if (typeof attachEquipmentVisuals === 'function' && fighter) attachEquipmentVisuals(fresh, fighter);
@@ -53,15 +54,19 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
 }
 
 /**
- * @param {{ clothed?: boolean, hatless?: boolean, bootless?: boolean }} [opts] clothed=false で「服(スキン)」未装備の裸(上半身裸)状態にする
+ * @param {{ clothed?: boolean, hatless?: boolean, bootless?: boolean, appearance?: 'short'|'cap'|'ribbon' }} [opts] 主人公の初期外見
  *        (2026/08/06 追加: プレイヤーは服スロットが空のときは裸で表示する)
  *        hatless=true で、本体標準の帽子を省略する(2026/09/03 追加: 頭スロットに
  *        装備品がある場合、attachEquipmentVisualsが被せる帽子と二重に見えるバグの対策)
  *        bootless=true で、本体標準の靴を省略する(2026/09/03 追加: 足スロットの
  *        装備品と同様に二重表示になるバグの対策)
  */
-function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootless?: boolean }) {
+function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootless?: boolean; appearance?: 'short' | 'cap' | 'ribbon' }) {
   const clothed   = !opts || opts.clothed !== false;
+  // Keep the historic cap look for generic/NPC callers. The protagonist
+  // explicitly passes TRAINER.appearance, so only the protagonist's new-game
+  // choice changes the default visual.
+  const appearance = opts?.appearance || 'cap';
   const g         = new THREE.Group();
 
   // 主人公専用のプレミアム・マテリアル (滑らかシェーディング + 上品な質感)
@@ -74,7 +79,8 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   const soleMat   = new THREE.MeshStandardMaterial({ color: 0x222222, flatShading: false, roughness: 0.9 });
   const capMat    = new THREE.MeshStandardMaterial({ color: 0xd03030, flatShading: false, roughness: 0.55 });
   const capBrimMat= new THREE.MeshStandardMaterial({ color: 0x9c1f1f, flatShading: false, roughness: 0.6 });
-  const hairMat   = new THREE.MeshStandardMaterial({ color: 0x5a3a26, flatShading: false, roughness: 0.65 });
+  const hairColors = { short: 0x5a3a26, cap: 0x5a3a26, ribbon: 0x3b274a };
+  const hairMat   = new THREE.MeshStandardMaterial({ color: hairColors[appearance], flatShading: false, roughness: 0.65 });
   const beltMat   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: false, roughness: 0.7 });
   const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, flatShading: false, metalness: 0.4, roughness: 0.35 });
   const blush     = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.8 });
@@ -242,11 +248,13 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     headGroup.add(napeHair);
   });
 
-  // つむじの跳ねっ毛(アホ毛)
-  const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.22, 8), hairMat);
-  ahoge.position.set(0, 0.72, -0.05);
-  ahoge.rotation.x = -0.35;
-  headGroup.add(ahoge);
+  // 初期外見をすっきり見せるため、アホ毛はショート/リボンだけにする。
+  if (appearance !== 'cap') {
+    const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.16, 8), hairMat);
+    ahoge.position.set(0, 0.70, -0.05);
+    ahoge.rotation.x = -0.35;
+    headGroup.add(ahoge);
+  }
 
   // 前髪 (額に沿ったやわらかな毛束)
   for (let i = -2; i <= 2; i++) {
@@ -353,8 +361,8 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   mouth.rotation.z = Math.PI;
   headGroup.add(mouth);
 
-  // 標準の帽子 (スポーティなキャップ)
-  if (!opts?.hatless) {
+  // 標準の帽子 (スポーティなキャップ)。装備品との二重表示も避ける。
+  if (!opts?.hatless && appearance === 'cap') {
     // クラウン (頭頂ドーム)
     const capTop = new THREE.Mesh(
       new THREE.SphereGeometry(0.448, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
@@ -374,6 +382,21 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     brim.rotation.x = 0.26;
     brim.castShadow = true;
     headGroup.add(brim);
+  }
+
+  // リボン外見は帽子の代わりに、左右の耳元へ小さなリボンを置く。
+  if (!opts?.hatless && appearance === 'ribbon') {
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xd94b86, roughness: 0.55 });
+    [-1, 1].forEach(side => {
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), ribbonMat);
+      knot.position.set(side * 0.37, 0.53, 0.07);
+      headGroup.add(knot);
+      const bow = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), ribbonMat);
+      bow.scale.set(1.15, 0.58, 0.42);
+      bow.position.set(side * 0.43, 0.57, 0.08);
+      bow.rotation.z = side * 0.2;
+      headGroup.add(bow);
+    });
   }
 
   // ウォークアニメ・表情用に参照を保存

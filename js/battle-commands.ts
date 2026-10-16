@@ -86,7 +86,10 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   // 演出に必要なものが揃わないときは、executeCoopAttack側から allowCoop=false でこの関数を呼び直す。
   if (allowCoop && typeof executeCoopAttack === 'function') {
     const activeNutrient = (typeof getActiveBattleNutrient === 'function') ? getActiveBattleNutrient() : null;
-    const availableNutrient = activeNutrient || ((typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null);
+    // 胃袋にあとから入った栄養を優先する。同じステージ中でも食べ直せば
+    // 次の総攻撃の属性を切り替えられるようにする。
+    const bufferedNutrient = (typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null;
+    const availableNutrient = bufferedNutrient || activeNutrient;
     if (availableNutrient) {
       await executeCoopAttack(fighters, availableNutrient);
       return;
@@ -102,7 +105,11 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus('なかまみんなで攻撃中！');
   else log('パーティ ぜんいんの こうげき！');
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める
-  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  if (!battleState) {
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
+  }
 
   let totalDmg = 0;
 
@@ -454,6 +461,10 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   await wait(380);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(model, skill.role);
+  if (typeof window.setSkillCameraStyle === 'function') {
+    window.setSkillCameraStyle(skill.role === 'heal' ? 'wide' : skill.role === 'revive' ? 'medium' : skill.role === 'debuff' ? 'low' : 'close');
+  }
+  if (typeof window.triggerSkillCameraBeat === 'function') window.triggerSkillCameraBeat(skill.role === 'revive' ? 0.12 : 0.16);
   if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, effectElement, skill.role);
 
   const allies: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
@@ -609,6 +620,12 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   if (typeof window.triggerAttackMotion === 'function') {
     window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement });
   }
+  if (typeof window.setSkillCameraStyle === 'function') {
+    const cameraStyle = motionType === 'jump' || motionType === 'breath' ? 'wide'
+      : motionType === 'smash' || motionType === 'bodyslam' ? 'low' : motionType === 'spin' ? 'medium' : 'close';
+    window.setSkillCameraStyle(cameraStyle);
+  }
+  if (typeof window.triggerSkillCameraBeat === 'function') window.triggerSkillCameraBeat(motionType === 'smash' || motionType === 'bodyslam' ? 0.26 : 0.2);
   if (battleActionVariant === 'wide') {
     if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_WIDE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_WIDE);
     if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_WIDE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_WIDE);

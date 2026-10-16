@@ -35,6 +35,8 @@ type FighterEquipSlots = { [K in EquipPartKey]: EquipItemLike | null };
 /** トレーナー本体・捕獲した仲間・タケオ/スイートポテトのゲスト参戦フォーム共通の形 */
 interface Fighter {
   name: string;
+  /** 新規開始時に選んだ主人公の見た目。旧セーブはショートへフォールバック。 */
+  appearance?: 'short' | 'cap' | 'ribbon';
   typeName?: string;
   color?: number;
   hp: number;
@@ -128,6 +130,7 @@ interface EvolutionInfo {
 // 事故率をさらに下げる狙い(ボス側の調整と合わせて両面から緩和)。
 const TRAINER: Fighter = {
   name: 'あなた',
+  appearance: 'short',
   color: 0x2f6fd0,
   hp: 50, maxHp: 50,
   atk: 9,

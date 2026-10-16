@@ -235,6 +235,8 @@ function updateIslandPlayer(dt: number) {
   updateFishingProximity();
   updatePortIdle(dt);
   updateIslandTutorialPractice();
+  // 2026/10/16 追加: 島の隠し食材・採集依頼・時間帯限定の発見を更新する。
+  if (typeof window.updateIslandDiscoveries === 'function') window.updateIslandDiscoveries(dt);
   updatePortProximity();
   // 2026/09/01 追加: デコレーションスポットへの接近判定(空きなら設置、設置済みなら片付け)
   if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);

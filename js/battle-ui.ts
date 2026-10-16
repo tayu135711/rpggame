@@ -11,7 +11,6 @@
    バトルUI ヘルパー
 --------------------------------------------------------- */
 const overlay        = document.getElementById('battle-overlay') as HTMLElement | null;
-const battleLog       = document.getElementById('battle-log') as HTMLElement | null;
 const battleActionStatus = document.getElementById('battle-action-status') as HTMLElement | null;
 const btnNormalAtk    = document.getElementById('btn-normal-atk') as HTMLButtonElement | null;
 const btnAllOut       = document.getElementById('btn-all-out') as HTMLButtonElement | null;
@@ -35,9 +34,39 @@ const skillPanelDescEl = document.getElementById('skill-panel-desc') as HTMLElem
 const skillPanelMpEl   = document.getElementById('skill-panel-mp') as HTMLElement | null;
 const btnSkillUse      = document.getElementById('btn-skill-use') as HTMLButtonElement | null;
 const btnSkillClose    = document.getElementById('btn-skill-close') as HTMLButtonElement | null;
-const queueListEl     = document.getElementById('battle-queue-list') as HTMLElement | null;
-const activeActorLabel = document.getElementById('active-actor-label') as HTMLElement | null;
 const btnCmdBack      = document.getElementById('btn-cmd-back') as HTMLButtonElement | null;
+const battleMenuButton = document.getElementById('battle-menu-button') as HTMLButtonElement | null;
+const battleMenuPanel = document.getElementById('battle-menu-panel') as HTMLElement | null;
+const battleMenuBackdrop = document.getElementById('battle-menu-backdrop') as HTMLElement | null;
+const battleMenuClose = document.getElementById('btn-battle-menu-close') as HTMLButtonElement | null;
+const battleRetireButton = document.getElementById('btn-battle-retire') as HTMLButtonElement | null;
+
+function closeBattleMenu(): void {
+  if (battleMenuPanel) battleMenuPanel.style.display = 'none';
+  if (battleMenuBackdrop) battleMenuBackdrop.style.display = 'none';
+  battleMenuButton?.classList.remove('open');
+}
+
+function openBattleMenu(): void {
+  if (!battleMenuPanel) return;
+  battleMenuPanel.style.display = 'flex';
+  if (battleMenuBackdrop) battleMenuBackdrop.style.display = 'block';
+  battleMenuButton?.classList.add('open');
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+}
+
+// 戦闘中も、画面左上のメニューボタンから「何をする画面か」を確認できるようにする。
+battleMenuButton?.addEventListener('click', () => {
+  if (battleMenuPanel?.style.display === 'flex') closeBattleMenu();
+  else openBattleMenu();
+});
+battleMenuBackdrop?.addEventListener('click', closeBattleMenu);
+battleMenuClose?.addEventListener('click', closeBattleMenu);
+battleRetireButton?.addEventListener('click', () => {
+  closeBattleMenu();
+  const retireConfirm = document.getElementById('retire-confirm-panel');
+  if (retireConfirm) retireConfirm.style.display = 'block';
+});
 
 /** このラウンドでまだ行動していないメンバー(行動中のキャラは含まない) */
 let turnQueue: Fighter[] = [];
@@ -47,6 +76,8 @@ let bossReturnScheduled: boolean = false;
 
 let battleCurrentActionActor = '';
 function setBattleActionStatus(message: string, tone: 'action' | 'result' | 'support' = 'action'): void {
+  // テスト/デバッグ用。通常プレイでは未設定なので追加処理は発生しない。
+  if (typeof window.__battleStatusSink === 'function') window.__battleStatusSink(message, tone);
   if (!battleActionStatus) return;
   battleActionStatus.innerHTML = message;
   battleActionStatus.dataset.tone = tone;
@@ -220,7 +251,6 @@ window.advanceBattleTutorialStep = advanceBattleTutorialStep;
 function updateCommandUI(): void {
   if (!activeFighter) return;
 
-  if (activeActorLabel) activeActorLabel.textContent = `▶ ${activeFighter.name} の ばん`;
   // 戻るボタンは現在の状態で有効かどうか（既に何かをキューに入れている場合に有効）
   if (btnCmdBack) btnCmdBack.disabled = queuedFighters.length === 0;
 
@@ -298,33 +328,6 @@ function updateCommandUI(): void {
     }
   }
 
-  // キューリストの更新 (行動中キャラ → これから行動するキャラの順)
-  // 2026/08/03 修正: イニシャル文字表示 → キャラアイコン画像表示に変更
-  if (queueListEl) {
-    queueListEl.innerHTML = '';
-    const upcoming = [activeFighter, ...turnQueue];
-    upcoming.forEach((f: Fighter, i: number) => {
-      const item = document.createElement('div');
-      item.className = 'queue-item';
-      if (i === 0) item.classList.add('active');
-      const hexColor = typeof f.color === 'number' ? '#' + f.color.toString(16).padStart(6, '0') : '#ffffff';
-      item.style.backgroundColor = hexColor;
-      item.title = f.name || '';
-      const img = document.createElement('img');
-      img.className = 'queue-item-icon';
-      img.src = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
-      img.alt = f.name || '';
-      item.appendChild(img);
-      queueListEl.appendChild(item);
-    });
-  }
-  // queuedFighters を視覚的に示す（小さいスタック表示）
-  const queuedStackEl = document.getElementById('queued-stack');
-  if (queuedStackEl) {
-    queuedStackEl.innerHTML = queuedFighters.map((f: Fighter) =>
-      `<div class="queued-chips" title="${escapeHtml(f.name)}"><img class="queued-chips-icon" src="${(typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : ''}" alt="${escapeHtml(f.name)}"></div>`
-    ).join('');
-  }
 }
 
 /**
@@ -348,15 +351,15 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
     badges.push({ label: e.dotLabel || 'どく', description: '毎ターン継続ダメージ', turns: e.dotTurns, colorVar: e.dotColorVar || '--defend' });
   }
   if ((e.atkDebuffTurns || 0) > 0) {
-    badges.push({ label: 'ATK↓', description: '攻撃力ダウン', turns: e.atkDebuffTurns, colorVar: '--red' });
+    badges.push({ label: '攻撃力↓', description: '攻撃力ダウン', turns: e.atkDebuffTurns, colorVar: '--red' });
   }
   if ((e.atkBuffTurns || 0) > 0) {
-    badges.push({ label: 'ATK↑', description: '攻撃力アップ', turns: e.atkBuffTurns, colorVar: '--gold' });
+    badges.push({ label: '攻撃力↑', description: '攻撃力アップ', turns: e.atkBuffTurns, colorVar: '--gold' });
   }
   if ((e.defBuffTurns || 0) > 0) {
     // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ
     const isDown = (e.defBuffMult ?? 1) > 1;
-    badges.push({ label: isDown ? 'DEF↓' : 'DEF↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue' });
+    badges.push({ label: isDown ? '防御力↓' : '防御力↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue' });
   }
   if ((e.spdBuffTurns || 0) > 0) {
     const isDown = (e.spdBuffMult ?? 1) < 1;
@@ -684,8 +687,11 @@ function pushPlayerAwayFromEnemy(enemy: BattleEnemy, distance: number): void {
 }
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
+  // 前の戦闘から残った説明パネルや遮断レイヤーを状態遷移の起点で確実に閉じる。
+  closeBattleMenu();
+  if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
+  if (typeof window.resetBattleCameraState === 'function') window.resetBattleCameraState();
   // 戦闘ログはその戦闘の振り返り用。前の戦闘の履歴を次へ持ち越さない。
-  if (battleLog) { battleLog.innerHTML = ''; battleLog.classList.remove('visible'); }
   battleCurrentActionActor = '';
   setBattleActionStatus('');
   // 2026/07/31 修正(バグ): 技を発動中に戦闘が終了すると、まれに演出のカメラロックや
@@ -1051,9 +1057,21 @@ if (btnDiamondConfirmNo) {
 }
 
 function endBattle(): void {
+  closeBattleMenu();
+  if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
+  if (typeof window.resetBattleCameraState === 'function') window.resetBattleCameraState();
+  // ボス撃破後の自動帰還は、リタイアや別画面への遷移で戦闘だけ終了した場合も破棄する。
+  // 残すと、次の探索中に突然島へ戻される可能性がある。
+  if (bossReturnTimeoutId) {
+    clearTimeout(bossReturnTimeoutId);
+    bossReturnTimeoutId = null;
+  }
+  bossReturnScheduled = false;
   // 2026/09 追加: ボス撃破スローモーション等が万一残っていた場合の保険。
   if (typeof window.resetBattleTimeScale === 'function') window.resetBattleTimeScale();
   battleTutorialPracticeActive = false;
+  const retireConfirm = document.getElementById('retire-confirm-panel');
+  if (retireConfirm) retireConfirm.style.display = 'none';
   const battleTutorialHint = document.getElementById('battle-tutorial-hint');
   if (battleTutorialHint) battleTutorialHint.style.display = 'none';
   if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
@@ -1090,11 +1108,56 @@ function endBattle(): void {
   encounterGraceUntil = performance.now() + graceMs;
   resumeExplorationBgm();
 }
+window.endBattle = endBattle;
 
 /**
  * 戦闘終了後の演出をまとめて呼ぶ入り口 (2026/08/06 追加、同日中に順序を再修正)。
  * 「レベルアップ結果 → 戦闘終了(フィールドに戻る) → 図鑑の新規登録」の順で呼ぶ。
  */
+/**
+ * 勝利後、報酬画面へ切り替える前に味方を前へ出して短い勝利ポーズを見せる。
+ * 一度に全員を大きく動かすと画面が混みやすいため、1人ずつ焦点を渡す。
+ */
+function showVictoryTeamPoseSequence(onDone: () => void): void {
+  const fighters: Fighter[] = (typeof window.getAllFighters === 'function')
+    ? window.getAllFighters().filter((f: Fighter) => f.hp > 0)
+    : [];
+  if (!fighters.length) { onDone(); return; }
+
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+
+  let index = 0;
+  const showNextPose = () => {
+    if (index >= fighters.length) {
+      if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+      setBattleActionStatus('しょうり！', 'result');
+      setTimeout(onDone, 280);
+      return;
+    }
+
+    const poseIndex = index;
+    const fighter = fighters[index++];
+    if (!fighter) { onDone(); return; }
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
+    const findModelFn = window.findModelFor;
+    const model = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
+    if (model) {
+      // 仲間ごとに「胸を張る・武器を掲げる・跳ねる」印象を少しずつ変える。
+      // 大きな移動は避け、既存のモデルとカメラに負荷をかけない軽いポーズ差分にする。
+      const pose = poseIndex % 4;
+      if (pose === 0) model.rotation.z = -0.08;
+      else if (pose === 1) model.rotation.y += 0.16;
+      else if (pose === 2) model.position.y = 0.12;
+      else model.rotation.z = 0.08;
+    }
+    setBattleActionStatus(`${fighter.name}の しょうりポーズ！`, 'result');
+    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.035);
+    setTimeout(showNextPose, 380);
+  };
+  showNextPose();
+}
+
 function showPostBattlePopups(onDone: () => void): void {
   const afterBattleEnds = () => {
     onDone(); // 戦闘画面を閉じてフィールド/島に戻す
@@ -1109,7 +1172,7 @@ function showPostBattlePopups(onDone: () => void): void {
       cb();
     }
   };
-  showBattleVictoryResults(afterBattleEnds);
+  showVictoryTeamPoseSequence(() => showBattleVictoryResults(afterBattleEnds));
 }
 
 /**
@@ -1170,7 +1233,7 @@ function showBattleVictoryResults(onDone: () => void): void {
       const lvLabel = r
         ? `Lv.${r.startLevel} <span class="battle-victory-lv-arrow">→</span> <span class="battle-victory-lv-new">Lv.${f.level}</span>`
         : `Lv.${f.level}`;
-      const levelUpBadge = r ? `<span class="battle-victory-levelup-badge">LEVEL UP!</span>` : '';
+      const levelUpBadge = r ? `<span class="battle-victory-levelup-badge">レベルアップ！</span>` : '';
       const statRow = r ? `<div class="battle-victory-stat-row">${r.hpGrow > 0 ? `最大HP <b>${r.hpBefore ?? f.maxHp - r.hpGrow} → ${r.hpAfter ?? f.maxHp}</b>　` : ''}${r.atkGrow > 0 ? `こうげき <b>${r.atkBefore ?? f.atk - r.atkGrow} → ${r.atkAfter ?? f.atk}</b>` : ''}${r.mpGrow > 0 ? `　最大MP <b>${r.mpBefore ?? f.maxMp - r.mpGrow} → ${r.mpAfter ?? f.maxMp}</b>` : ''}</div>` : '';
       const evolveBadge = r && r.evolved ? `<div class="battle-victory-badge evolve">しんか！</div>` : '';
       const rarityBadge = r && r.rarityUp ? `<div class="battle-victory-badge rarity">★ レアリティ上昇！</div>` : '';
@@ -1362,8 +1425,6 @@ async function resolveRound(): Promise<void> {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   activeFighter = null;
-  if (activeActorLabel) activeActorLabel.textContent = '';
-  if (queueListEl) queueListEl.innerHTML = '';
 
   const enemyActions = buildEnemyActions();
   updateEnemyIntentPreview();
@@ -2263,12 +2324,12 @@ if (btnBattleSpeed) {
   btnBattleSpeed.addEventListener('click', () => {
     if (window.battleTimeScale === 1.0) {
       window.battleTimeScale = 2.0;
-      btnBattleSpeed.textContent = 'x2.0';
+      btnBattleSpeed.textContent = '速度 2.0倍';
       btnBattleSpeed.style.background = 'rgba(255,165,0,0.8)';
       btnBattleSpeed.style.color = '#000';
     } else {
       window.battleTimeScale = 1.0;
-      btnBattleSpeed.textContent = 'x1.0';
+      btnBattleSpeed.textContent = '速度 1.0倍';
       btnBattleSpeed.style.background = 'rgba(20,15,20,0.7)';
       btnBattleSpeed.style.color = 'white';
     }

@@ -421,7 +421,12 @@ function performEat(index: number): void {
     }
   }, 1200);
 
-  if (typeof renderBoxRoster === 'function') renderBoxRoster();
+  const rosterEl = document.getElementById('party-roster');
+  if (rosterEl?.classList.contains('split-roster') && typeof renderPartyRoster === 'function') {
+    renderPartyRoster({ locked: explorationPartyLocked });
+  } else if (typeof renderBoxRoster === 'function') {
+    renderBoxRoster();
+  }
   if (typeof saveGame === 'function') saveGame(false);
 }
 

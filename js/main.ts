@@ -108,7 +108,7 @@ scene.add(ground);
    2026/08/06 修正: 「服」を装備していなければ裸で表示する。頭・服の
    見た目(帽子・マフラー)もフィールド上にちゃんと反映する。
 --------------------------------------------------------- */
-const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'] });
+const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'], appearance: TRAINER.appearance });
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(player, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.32 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player, TRAINER);
 player.position.set(0, 0, 0);
@@ -1001,7 +1001,50 @@ let openingSequenceStarted = false;
 const titleScreenEl   = document.getElementById('title-screen');
 const btnTitleNew      = document.getElementById('btn-title-new') as HTMLButtonElement | null;
 const btnTitleContinue = document.getElementById('btn-title-continue') as HTMLButtonElement | null;
-const titleTipEl       = document.getElementById('title-sub');
+const btnTitleChapters  = document.getElementById('btn-title-chapters') as HTMLButtonElement | null;
+const titleTipEl       = document.getElementById('title-tip');
+
+type TrainerAppearance = 'short' | 'cap' | 'ribbon';
+const APPEARANCE_CHOICES: { id: TrainerAppearance; title: string; desc: string; icon: string; color: string }[] = [
+  { id: 'short', title: 'すっきりショート', desc: '帽子なしで、顔と表情がよく見える', icon: '✦', color: '#5b8fc5' },
+  { id: 'cap', title: 'スポーティキャップ', desc: '元気いっぱいの赤いキャップ', icon: '🧢', color: '#d94d43' },
+  { id: 'ribbon', title: 'パープルリボン', desc: '耳元のリボンで少しおしゃれに', icon: '🎀', color: '#a05bab' },
+];
+let pendingAppearanceDone: (() => void) | null = null;
+let selectedAppearance: TrainerAppearance = TRAINER.appearance || 'short';
+
+function openAppearanceChooser(onDone: () => void): void {
+  const modal = document.getElementById('appearance-modal');
+  const optionsEl = document.getElementById('appearance-options');
+  const startBtn = document.getElementById('btn-appearance-start');
+  if (!modal || !optionsEl || !startBtn) { onDone(); return; }
+  pendingAppearanceDone = onDone;
+  selectedAppearance = TRAINER.appearance || 'short';
+  optionsEl.innerHTML = APPEARANCE_CHOICES.map(choice => `<button class="appearance-choice ${choice.id === selectedAppearance ? 'selected' : ''}" data-appearance="${choice.id}" type="button">
+    <span class="appearance-choice-icon" style="--appearance-color:${choice.color};">${choice.icon}</span><span class="appearance-choice-copy"><strong>${choice.title}</strong><small>${choice.desc}</small></span><span class="appearance-check">✓</span>
+  </button>`).join('');
+  optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice').forEach(button => button.addEventListener('click', () => {
+    selectedAppearance = button.dataset.appearance as TrainerAppearance;
+    optionsEl.querySelectorAll('.appearance-choice').forEach(el => el.classList.toggle('selected', el === button));
+    TRAINER.appearance = selectedAppearance;
+    TRAINER._iconUrl = null;
+    if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+  }));
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden', 'false');
+  startBtn.onclick = () => {
+    modal.classList.remove('show');
+    modal.setAttribute('aria-hidden', 'true');
+    const done = pendingAppearanceDone;
+    pendingAppearanceDone = null;
+    if (done) done();
+  };
+}
+
+const settingsBtn = document.getElementById('btn-title-settings');
+const settingsModal = document.getElementById('audio-settings-modal');
+settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
+document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); });
 
 function refreshTitleTip() {
   if (!titleTipEl || typeof getLoadingTip !== 'function') return;
@@ -1018,19 +1061,24 @@ function startOpeningSequence(force = false) {
   openingSequenceStarted = true;
   if (!titleScreenOpen) return;
   if (btnTitleContinue && !btnTitleContinue.disabled) return;
-  closeTitleScreen();
-  if (typeof playArrivalCutscene === 'function') {
-    playArrivalCutscene();
-  } else if (typeof openIslandOverlay === 'function') {
-    openIslandOverlay();
-    if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
-      setTimeout(() => showDialogue(STORY.opening), 400);
+  openAppearanceChooser(() => {
+    closeTitleScreen();
+    if (typeof playArrivalCutscene === 'function') {
+      playArrivalCutscene();
+    } else if (typeof openIslandOverlay === 'function') {
+      openIslandOverlay();
+      if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
+        setTimeout(() => showDialogue(STORY.opening), 400);
+      }
     }
-  }
+  });
 }
 
 if (btnTitleContinue) {
   btnTitleContinue.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
+}
+if (btnTitleChapters) {
+  btnTitleChapters.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
 }
 
 if (typeof hasSaveData === 'function' && !hasSaveData()) {
@@ -1051,7 +1099,8 @@ function startNewGameConfirmed(): void {
   if (typeof deleteSave === 'function') deleteSave();
   if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
-  closeTitleScreen();
+  openAppearanceChooser(() => {
+    closeTitleScreen();
   // 2026/08/02 修正: 以前は島のフルUIが先に表示されてから会話が後からかぶる順序になっており、
   // 「なぜもう島にいるのか」の文脈がないまま拠点画面を見せてしまっていた。
   // 漂着カットシーン(黒画面→嵐→パン→会話→UIフェードイン)を経由するように変更。
@@ -1062,7 +1111,8 @@ function startNewGameConfirmed(): void {
     if (typeof showDialogue === 'function' && STORY.opening) {
       setTimeout(() => showDialogue(STORY.opening), 400);
     }
-  }
+    }
+  });
 }
 
 if (btnTitleNew) {
@@ -1092,6 +1142,17 @@ if (btnTitleContinue) {
     if (typeof loadGame === 'function') loadGame(false);
     closeTitleScreen();
     if (typeof openIslandOverlay === 'function') openIslandOverlay();
+  });
+}
+
+if (btnTitleChapters) {
+  btnTitleChapters.addEventListener('click', () => {
+    if (btnTitleChapters.disabled) return;
+    if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+    if (typeof loadGame === 'function') loadGame(false);
+    closeTitleScreen();
+    if (typeof openIslandOverlay === 'function') openIslandOverlay();
+    setTimeout(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); }, 250);
   });
 }
 

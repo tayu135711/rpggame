@@ -18,17 +18,81 @@ function getFighterRoleBadgeHtml(f: Fighter, opts: { compact?: boolean } = {}): 
   return `<span style="background:${meta.color}; color:#fff; font-size:8px; padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px; white-space:nowrap;">${meta.icon} ${meta.label}</span>`;
 }
 
+let boxSearchQuery = '';
+
+function getFilteredBoxMembers(): Array<{ f: Fighter; index: number }> {
+  const query = boxSearchQuery.trim().toLowerCase();
+  return box
+    .map((f, index) => ({ f, index }))
+    .filter(({ f }) => {
+      if (!query) return true;
+      const searchable = [
+        f.name,
+        f.typeRef?.name,
+        f.element ? ELEMENT_NAMES[f.element] : '',
+        typeof getFighterSkillInfo === 'function' ? getFighterSkillInfo(f)?.name : '',
+      ].filter(Boolean).join(' ').toLowerCase();
+      return searchable.includes(query);
+    });
+}
+
+/** パーティ画面の下段に常時表示する、コンパクトなボックス一覧。 */
+function renderInlineBoxSection(): string {
+  const filteredBox = getFilteredBoxMembers();
+  const cards = filteredBox.map(({ f, index }) => {
+    const canEat = !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
+      || f.isTakeoAlly || f.typeRef?.name === 'タケオ' || f.isDrawnAlly);
+    const frozenBadge = (typeof isFreshnessTarget === 'function' && isFreshnessTarget(f))
+      ? '<span class="roster-badge fresh">冷蔵保存中</span>' : '';
+    return `<article class="roster-card box-card inline-box-card">
+      <div class="roster-card-top">
+        <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
+        <div class="roster-card-identity">
+          <div class="roster-name-row"><strong class="roster-name">${f.name}</strong><span class="roster-level">Lv.${f.level || 1}</span></div>
+          <div class="roster-badges">${f.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[f.element]};">${ELEMENT_NAMES[f.element]}</span>` : ''}${getFighterRoleBadgeHtml(f)}${frozenBadge}</div>
+        </div>
+      </div>
+      <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>攻撃力 <strong>${f.atk}</strong></span></div>
+      <div class="box-card-note">${canEat ? '食べられる仲間' : '特別な仲間'}</div>
+      <div class="roster-card-actions box-actions">
+        ${explorationPartyLocked ? '<span class="roster-action-disabled">探索中入替不可</span>' : `<button class="btn roster-action primary" onclick="actionCallFromBox(${index})">パーティへ</button>`}
+        ${canEat ? `<button class="btn roster-action eat" onclick="requestEatFromBox(${index})">たべる</button>` : ''}
+      </div>
+    </article>`;
+  }).join('');
+  return `<section class="box-view inline-box-view">
+    <div class="inline-box-heading"><div><strong>ボックス</strong><span class="party-count">${box.length}体</span></div><span>冷蔵保存中のなかま</span></div>
+    <div class="box-search-row inline-box-search"><label for="inline-box-search-input">さがす</label><input id="inline-box-search-input" type="search" value="${escapeHtml(boxSearchQuery)}" placeholder="名前・属性・とくぎ"><span class="box-search-count">${filteredBox.length}/${box.length}</span></div>
+    <div class="inline-box-grid">${cards || `<div class="box-empty-filter">${box.length ? '条件に合う なかまが いないよ' : 'まだ なかまはいないよ'}</div>`}</div>
+  </section>`;
+}
+
+function bindInlineBoxSearch(): void {
+  const input = document.getElementById('inline-box-search-input') as HTMLInputElement | null;
+  input?.addEventListener('input', () => {
+    boxSearchQuery = input.value;
+    renderPartyRoster({ locked: explorationPartyLocked });
+    const refreshed = document.getElementById('inline-box-search-input') as HTMLInputElement | null;
+    refreshed?.focus();
+    refreshed?.setSelectionRange(boxSearchQuery.length, boxSearchQuery.length);
+  });
+}
+
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
   explorationPartyLocked = !!options.locked;
+  equipmentPreviewItemId = null;
+  equipmentSelectedPart = '頭';
+  document.getElementById('party-box')?.classList.remove('equipment-mode');
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
   const openBoxBtnEl = document.getElementById('btn-open-box')!;
   if (openBoxBtnEl) {
     openBoxBtnEl.style.display = '';
-    openBoxBtnEl.textContent = explorationPartyLocked ? 'ボックス(たべる)' : 'ボックス';
+    openBoxBtnEl.textContent = explorationPartyLocked ? 'ボックス詳細(たべる)' : 'ボックス詳細';
   }
 
   const el = document.getElementById('party-roster')!;
+  el.classList.add('split-roster');
   const fighters = getAllFighters();
   const heading = explorationPartyLocked
     ? '<div class="party-lock-notice">探索中はパーティを入れ替えできません</div>'
@@ -63,7 +127,7 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
         <div class="roster-card-stats">
           <div class="roster-hp-row"><span>HP</span><strong>${Math.max(0, Math.ceil(f.hp))} / ${f.maxHp}</strong></div>
           <div class="roster-hp-track"><span style="width:${hpPct}%;"></span></div>
-          <div class="roster-stat-grid"><span>ATK <strong>${f.atk}</strong></span><span>MP <strong>${typeof f.mp === 'number' ? `${Math.max(0, Math.ceil(f.mp))}/${f.maxMp}` : '—'}</strong></span></div>
+          <div class="roster-stat-grid"><span>攻撃力 <strong>${f.atk}</strong></span><span>MP <strong>${typeof f.mp === 'number' ? `${Math.max(0, Math.ceil(f.mp))}/${f.maxMp}` : '—'}</strong></span></div>
         </div>
         ${(f.isTrainer && typeof getEatenBonusHtml === 'function') ? getEatenBonusHtml() : ''}
         <div class="roster-equip-line"><span>装備</span><span>頭 ${headText}</span><span>服 ${bodyText}</span><span>足 ${legText}</span></div>
@@ -78,7 +142,8 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
       </article>
     `;
   }).join('');
-  el.innerHTML = `<div class="party-roster-heading"><span>なかまの一覧 <span class="party-count">${fighters.length}体</span></span>${heading}</div>${cards}`;
+  el.innerHTML = `<section class="party-section"><div class="party-roster-heading"><span>編成中のメンバー <span class="party-count">${fighters.length}体</span></span>${heading}</div><div class="party-card-grid">${cards}</div></section>${renderInlineBoxSection()}`;
+  bindInlineBoxSearch();
 }
 
 window.renderPartyRoster = renderPartyRoster;
@@ -86,10 +151,10 @@ window.renderPartyRoster = renderPartyRoster;
 /* ---------------------------------------------------------
    ボックス UI (4列ハウス風グリッド仕様)
 --------------------------------------------------------- */
-let boxSearchQuery = '';
 
 function renderBoxRoster() {
   const el = document.getElementById('party-roster')!;
+  el.classList.remove('split-roster');
   
   const query = boxSearchQuery.trim().toLowerCase();
   const filteredBox = box
@@ -130,7 +195,7 @@ function renderBoxRoster() {
           </div>
         </div>
         ${(typeof getFreshnessDeadlineHtml === 'function') ? getFreshnessDeadlineHtml(f) : ''}
-        <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>ATK <strong>${f.atk}</strong></span></div>
+        <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>攻撃力 <strong>${f.atk}</strong></span></div>
         <div class="box-card-note">${canEat ? '食べられる仲間' : '特別な仲間：食べられません'}</div>
         <div class="roster-card-actions box-actions">
           ${explorationPartyLocked
@@ -183,7 +248,9 @@ window.actionCallFromBox = function(index: number) {
     return;
   }
   moveToParty(fighter);
-  renderBoxRoster();
+  const rosterEl = document.getElementById('party-roster');
+  if (rosterEl?.classList.contains('split-roster')) renderPartyRoster({ locked: explorationPartyLocked });
+  else renderBoxRoster();
 };
 
 window.actionSendToBox = function(fighterIdx: number) {
@@ -251,7 +318,7 @@ window.openStatusView = function(fighterIdx: number) {
       </div>
       <div style="font-size:12px; line-height:2;">
         HP: ${Math.max(0, Math.ceil(fighter.hp))} / ${fighter.maxHp}<br>
-        ATK: ${fighter.atk}<br>
+        攻撃力: ${fighter.atk}<br>
         MP: ${mp} / ${maxMp}<br>
         ${nextExp ? `つぎのLvまで: ${Math.max(0, nextExp - exp)} (EXP ${exp}/${nextExp}・${expPct}%)` : 'さいだいレベル に とうたつ！'}<br>
         とくぎ: ${skillReady ? '解放ずみ' : `Lv.${SKILL_UNLOCK_LEVEL}で 解放`}
@@ -266,10 +333,31 @@ window.openStatusView = function(fighterIdx: number) {
   `;
 };
 
-window.openEquipManager = function(fighterIdx) {
-  // 自動そうびボタンは、この装備変更画面でだけ表示する
+let equipmentSelectedPart: EquipPartKey = '頭';
+let equipmentPreviewItemId: number | null = null;
+
+const EQUIP_PART_ICONS: Record<EquipPartKey, string> = { 頭: '🎩', 服: '🧥', 足: '👢' };
+const EQUIP_PART_LABELS: Record<EquipPartKey, string> = { 頭: 'あたま', 服: 'からだ', 足: 'あし' };
+
+function equipStars(rarity: number): string {
+  return `${'★'.repeat(rarity)}${'☆'.repeat(Math.max(0, 5 - rarity))}`;
+}
+
+function equipDiffHtml(diff: number): string {
+  if (diff > 0) return `<strong class="equip-diff up">+${diff}</strong>`;
+  if (diff < 0) return `<strong class="equip-diff down">${diff}</strong>`;
+  return '<strong class="equip-diff same">±0</strong>';
+}
+
+function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: EquipItemLike | null): Fighter {
+  return { ...fighter, _iconUrl: null, equips: { ...(fighter.equips || {}), [part]: item } as FighterEquipSlots };
+}
+
+window.openEquipManager = function(fighterIdx: number) {
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = '';
+  const partyBox = document.getElementById('party-box');
+  partyBox?.classList.add('equipment-mode');
 
   const fighter = getAllFighters()[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
@@ -278,85 +366,74 @@ window.openEquipManager = function(fighterIdx) {
     return;
   }
   const el = document.getElementById('party-roster')!;
-  const equippedPreview = getFighterIconUrl(fighter);
-  
   const parts: EquipPartKey[] = ['頭', '服', '足'];
-  
-  // 合計装備ボーナス計算
-  let totalHpBonus = 0;
-  let totalAtkBonus = 0;
-  parts.forEach(part => {
-    const item = fighter.equips?.[part];
-    if (item) {
-      totalHpBonus += item.hpBonus || 0;
-      totalAtkBonus += item.atkBonus || 0;
-    }
-  });
+  const currentItem = fighter.equips?.[equipmentSelectedPart] || null;
+  const options = playerEquipInventory
+    .filter(item => item.part === equipmentSelectedPart && !item.equippedTo)
+    .sort((a, b) => (b.hpBonus + b.atkBonus) - (a.hpBonus + a.atkBonus) || b.rarity - a.rarity);
+  const previewItem = equipmentPreviewItemId === null ? null : (options.find(item => item.id === equipmentPreviewItemId) || null);
+  const previewFighter = equipmentPreviewFighter(fighter, equipmentSelectedPart, previewItem || currentItem);
+  const currentPreview = getFighterIconUrl(fighter);
+  const afterPreview = getFighterIconUrl(previewFighter);
+  const currentHp = currentItem?.hpBonus || 0;
+  const currentAtk = currentItem?.atkBonus || 0;
+  const previewHp = previewItem?.hpBonus || currentHp;
+  const previewAtk = previewItem?.atkBonus || currentAtk;
+  const hpDiff = previewHp - currentHp;
+  const atkDiff = previewAtk - currentAtk;
+  const totalHp = parts.reduce((sum, part) => sum + (fighter.equips?.[part]?.hpBonus || 0), 0);
+  const totalAtk = parts.reduce((sum, part) => sum + (fighter.equips?.[part]?.atkBonus || 0), 0);
+  const isChanging = !!previewItem && previewItem.id !== currentItem?.id;
 
-  const slotsHtml = parts.map(part => {
-    const item = fighter.equips?.[part];
-    const itemInfo = item 
-      ? `<div>
-           <div style="display:flex; align-items:center; gap:6px;">
-             <span style="font-weight:900; font-size:12px; color:var(--green);">${item.name}</span>
-             <span style="font-size:10px; color:#e0a83a; font-weight:800;">${'★'.repeat(item.rarity)}${'☆'.repeat(5 - item.rarity)}</span>
-           </div>
-           <div style="font-size:10px; font-weight:700; color:#555; margin-top:2px;">
-             HP <span style="color:#2b8a3e; font-weight:800;">+${item.hpBonus}</span> / ATK <span style="color:#d9480f; font-weight:800;">+${item.atkBonus}</span>
-           </div>
-         </div>`
-      : `<span style="font-size:11px; opacity:0.6; font-weight:700;">（未そうび）</span>`;
-
-    const actionBtn = item 
-      ? `<div style="display:flex; gap:4px;">
-           <button class="btn" style="font-size:10px; padding:4px 8px; background:var(--blue, #228be6); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="showEquipOptions(${fighterIdx}, '${part}')">へんこう</button>
-           <button class="btn" style="font-size:10px; padding:4px 8px; background:var(--red); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionUnequip(${fighterIdx}, '${part}')">はずす</button>
-         </div>`
-      : `<button class="btn" style="font-size:10px; padding:4px 10px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="showEquipOptions(${fighterIdx}, '${part}')">そうび</button>`;
-      
-    return `
-      <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed #d9bfd0; padding:8px 6px; background:#fff; border-radius:6px; margin-bottom:4px;">
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span style="display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; font-size:11px; font-weight:800; color:var(--plum); background:#fff; border:2px solid var(--ink); border-radius:4px; box-shadow:1px 1px 0 var(--ink);">${part}</span>
-          <div>
-            <div style="font-size:10px; font-weight:800; color:var(--plum);">${part}そうび</div>
-            ${itemInfo}
-          </div>
-        </div>
-        ${actionBtn}
-      </div>
-    `;
+  const partyStrip = getAllFighters().map((member, index) => {
+    const allowed = typeof canUseEquipment === 'function' ? canUseEquipment(member) : !!member.isTrainer;
+    return `<button class="equip-party-member ${index === fighterIdx ? 'active' : ''} ${allowed ? '' : 'locked'}" ${allowed ? `onclick="openEquipManager(${index})"` : 'disabled'} title="${allowed ? 'この仲間を装備変更' : '装備対象外'}">
+      <img src="${getFighterIconUrl(member)}" alt="${member.name}"><span>${member.name}</span><small>Lv.${member.level || 1}</small>
+    </button>`;
   }).join('');
 
-  el.innerHTML = `
-    <div style="text-align:left;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:14px; color:var(--plum);">${fighter.name} の着せ替え・そうび</span>
-        <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
-      </div>
-      <div style="display:flex; align-items:center; gap:12px; padding:10px; margin-bottom:10px; background:linear-gradient(135deg, #fff5f8 0%, #f3f0ff 100%); border:2px solid var(--plum); border-radius:8px; box-shadow:inset 0 1px 4px rgba(0,0,0,0.06);">
-        <div style="position:relative; width:100px; height:100px; background:radial-gradient(circle, #ffffff 40%, #f0e6f5 100%); border:2px solid #d9bfd0; border-radius:8px; display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 2px 6px rgba(0,0,0,0.1);">
-          <img src="${equippedPreview}" alt="${fighter.name} 装備中" style="width:96px; height:96px; object-fit:contain; image-rendering:auto;">
-          <span style="position:absolute; bottom:2px; right:4px; font-size:8px; font-weight:900; background:rgba(255,255,255,0.85); padding:1px 4px; border-radius:3px; color:var(--plum);">LIVE</span>
-        </div>
-        <div style="flex:1; font-size:11px; line-height:1.6; text-align:left;">
-          <div style="font-weight:900; font-size:12px; color:var(--plum); margin-bottom:2px;">現在のコーディネート</div>
-          <div style="font-size:10px; color:#555;">頭・服・足のそうびがリアルタイムに見た目へ反映されます！</div>
-          <div style="display:flex; gap:8px; margin-top:6px;">
-            <div style="background:#e6fcf5; border:1px solid #63e6be; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:800; color:#0ca678;">
-              HP合計 <span style="font-size:11px;">+${totalHpBonus}</span>
-            </div>
-            <div style="background:#fff4e6; border:1px solid #ffd43b; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:800; color:#e8590c;">
-              ATK合計 <span style="font-size:11px;">+${totalAtkBonus}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div>
-        ${slotsHtml}
-      </div>
+  const partTabs = parts.map(part => {
+    const equipped = fighter.equips?.[part];
+    return `<button class="equip-part-tab ${part === equipmentSelectedPart ? 'active' : ''}" onclick="selectEquipPart(${fighterIdx}, '${part}')">
+      <span class="equip-part-icon">${EQUIP_PART_ICONS[part]}</span><span>${EQUIP_PART_LABELS[part]}</span><em>${equipped ? '装備中' : '空き'}</em>
+    </button>`;
+  }).join('');
+
+  const optionsHtml = options.length ? options.map(item => {
+    const selected = item.id === equipmentPreviewItemId;
+    const itemHpDiff = item.hpBonus - currentHp;
+    const itemAtkDiff = item.atkBonus - currentAtk;
+    return `<button class="equip-option-card ${selected ? 'selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', ${item.id})">
+      <span class="equip-option-icon">${EQUIP_PART_ICONS[item.part]}</span>
+      <span class="equip-option-main"><strong>${item.name}</strong><small>${equipStars(item.rarity)}</small><span>HP +${item.hpBonus}　攻撃力 +${item.atkBonus}</span></span>
+      <span class="equip-option-diffs">HP ${equipDiffHtml(itemHpDiff)}<br>攻撃 ${equipDiffHtml(itemAtkDiff)}</span>
+      ${selected ? '<span class="equip-selected-mark">試着中</span>' : ''}
+    </button>`;
+  }).join('') : '<div class="equip-empty">この部位の未装備アイテムはありません。<br><small>ガチャや探索で集めよう！</small></div>';
+
+  el.innerHTML = `<div class="equipment-screen">
+    <header class="equipment-screen-header"><div><div class="equipment-kicker">EQUIPMENT CHANGE</div><h2>装備変更</h2><p>${fighter.name}の装備を整えよう</p></div><div class="equipment-total-badges"><span>HP合計 <b>+${totalHp}</b></span><span>攻撃力合計 <b>+${totalAtk}</b></span></div></header>
+    <div class="equip-party-strip">${partyStrip}</div>
+    <div class="equip-workspace">
+      <aside class="equip-sidebar"><div class="equip-panel-label">装備する場所</div>${partTabs}<div class="equip-sidebar-note">候補を選ぶと中央で見た目を確認できます。<br>決定するまで装備は変わりません。</div></aside>
+      <main class="equip-character-panel"><div class="equip-character-stage"><div class="equip-stage-glow"></div><img class="equip-character-image" src="${afterPreview}" alt="${fighter.name} 装備プレビュー"><span class="equip-preview-ribbon">${isChanging ? '試着プレビュー' : '現在の姿'}</span></div><div class="equip-character-name"><strong>${fighter.name}</strong><span>Lv.${fighter.level || 1}</span></div><div class="equip-character-badges">${fighter.element ? `<span>${ELEMENT_NAMES[fighter.element]}属性</span>` : ''}<span>${EQUIP_PART_LABELS[equipmentSelectedPart]}を選択中</span></div><p class="equip-preview-help">装備の見た目は、装備したあと島や戦闘にも反映されます。</p></main>
+      <section class="equip-options-panel"><div class="equip-panel-heading"><div><strong>${EQUIP_PART_LABELS[equipmentSelectedPart]}の装備</strong><small>${options.length}個の候補</small></div><span>比較したいものを選択</span></div><div class="equip-options-list">${optionsHtml}</div></section>
+      <aside class="equip-compare-panel"><div class="equip-panel-label">装備比較</div><div class="equip-compare-item"><img src="${currentPreview}" alt="現在"><span>現在</span><strong>${currentItem?.name || 'なし'}</strong></div><div class="equip-compare-arrow">↓</div><div class="equip-compare-item preview"><img src="${afterPreview}" alt="変更後"><span>${isChanging ? '変更後' : 'そのまま'}</span><strong>${previewItem?.name || currentItem?.name || 'なし'}</strong></div><div class="equip-stat-compare"><div><span>最大HP</span>${equipDiffHtml(hpDiff)}</div><div><span>攻撃力</span>${equipDiffHtml(atkDiff)}</div></div>${isChanging ? `<button class="btn equip-confirm-button" onclick="actionEquip(${fighterIdx}, ${previewItem!.id})">この装備に決定</button>` : '<div class="equip-confirm-hint">左の候補から<br>試着してみよう</div>'}${currentItem ? `<button class="btn equip-unequip-button" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">この部位をはずす</button>` : ''}</aside>
     </div>
-  `;
+    <footer class="equipment-screen-footer"><button class="btn equip-back-button" onclick="renderPartyRoster()">← パーティへ戻る</button><span>装備を選んでから「この装備に決定」</span><button class="btn equip-close-button" onclick="document.getElementById('btn-party-close').click()">閉じる</button></footer>
+  </div>`;
+};
+
+window.selectEquipPart = function(fighterIdx: number, part: EquipPartKey): void {
+  equipmentSelectedPart = part;
+  equipmentPreviewItemId = null;
+  openEquipManager(fighterIdx);
+};
+
+window.selectEquipPreview = function(fighterIdx: number, part: EquipPartKey, itemId: number): void {
+  equipmentSelectedPart = part;
+  equipmentPreviewItemId = itemId;
+  openEquipManager(fighterIdx);
 };
 
 window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
@@ -368,86 +445,14 @@ window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
   unequipItem(fighter, part);
   if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
   showToast(`${part}のそうびを はずした`);
+  equipmentPreviewItemId = null;
   openEquipManager(fighterIdx);
 };
 
 window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void {
-  // アイテムを1つ選ぶだけの画面なので、自動そうびボタンはここでは隠す
-  const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
-  if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
-
-  const fighter = getAllFighters()[fighterIdx];
-  if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
-    showToast('そうびできるのは 主人公と タケオだけだよ');
-    return;
-  }
-  const el = document.getElementById('party-roster')!;
-  const currentPreview = getFighterIconUrl(fighter);
-  const currentItem = fighter.equips?.[part];
-  const curHpBonus = currentItem?.hpBonus || 0;
-  const curAtkBonus = currentItem?.atkBonus || 0;
-  
-  // 未装備の装備アイテムのうち、該当部位のものを探す
-  const options = playerEquipInventory
-    .filter(item => item.part === part && !item.equippedTo)
-    .sort((a, b) => (b.hpBonus + b.atkBonus) - (a.hpBonus + a.atkBonus) || b.rarity - a.rarity);
-  const currentScore = curHpBonus + curAtkBonus;
-  const bestScore = options.length > 0
-    ? Math.max(...options.map(item => item.hpBonus + item.atkBonus))
-    : currentScore;
-  
-  const optionsHtml = options.length > 0 
-    ? options.map(item => {
-        const previewFighter: Fighter = {
-          ...fighter, _iconUrl: null,
-          equips: { ...(fighter.equips || {}), [part]: item } as FighterEquipSlots,
-        };
-        const afterPreview = getFighterIconUrl(previewFighter);
-        const hpDiff = item.hpBonus - curHpBonus;
-        const atkDiff = item.atkBonus - curAtkBonus;
-        const isRecommended = item.hpBonus + item.atkBonus === bestScore && bestScore > currentScore;
-        const hpDiffText = hpDiff > 0 ? `<span style="color:#2b8a3e; font-weight:800;">(+${hpDiff})</span>` : hpDiff < 0 ? `<span style="color:#c92a2a; font-weight:800;">(${hpDiff})</span>` : `(±0)`;
-        const atkDiffText = atkDiff > 0 ? `<span style="color:#2b8a3e; font-weight:800;">(+${atkDiff})</span>` : atkDiff < 0 ? `<span style="color:#c92a2a; font-weight:800;">(${atkDiff})</span>` : `(±0)`;
-        
-        return `
-        <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px dashed #d9bfd0; padding:8px 6px; background:#fff; border-radius:6px; margin-bottom:5px; box-shadow:0 1px 2px rgba(0,0,0,0.04);">
-          <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-            <div style="text-align:center; font-size:8px; font-weight:800; opacity:0.65;">
-              <img src="${currentPreview}" style="width:38px; height:38px; object-fit:contain; display:block; border-radius:4px; background:#f5f5f5;">現在
-            </div>
-            <span style="font-size:14px; font-weight:900; color:var(--plum);">→</span>
-            <div style="text-align:center; font-size:8px; font-weight:900; color:var(--green);">
-              <img src="${afterPreview}" style="width:48px; height:48px; object-fit:contain; display:block; border:1.5px solid #63e6be; border-radius:6px; background:#f0fff4; box-shadow:0 1px 3px rgba(0,0,0,0.1);">試着
-            </div>
-          </div>
-          <div style="display:flex; flex-direction:column; text-align:left; gap:2px; flex:1; margin:0 8px;">
-            <div style="display:flex; align-items:center; gap:4px;">
-              <span style="font-weight:900; font-size:11px; color:var(--green);">${item.name}</span>
-              <span style="font-size:9px; color:#e0a83a; font-weight:800;">${'★'.repeat(item.rarity)}</span>
-              ${isRecommended ? '<span style="font-size:8px; padding:2px 4px; color:#7c2d12; background:#ffedd5; border:1px solid #fb923c; border-radius:4px; font-weight:900;">おすすめ</span>' : ''}
-            </div>
-            <div style="font-size:9px; font-weight:700; color:#495057;">
-              HP <span style="font-weight:800;">+${item.hpBonus}</span> ${hpDiffText} / ATK <span style="font-weight:800;">+${item.atkBonus}</span> ${atkDiffText}
-            </div>
-          </div>
-          <button class="btn" style="font-size:10px; padding:5px 10px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink); white-space:nowrap;" onclick="actionEquip(${fighterIdx}, ${item.id})">そうび</button>
-        </div>
-      `;
-      }).join('')
-    : '<div style="padding:20px 0; text-align:center; font-size:12px; opacity:0.7; font-weight:700; background:#fff; border-radius:6px;">そうびできるアイテムがありません。<br><span style="font-size:10px; color:var(--plum);">ガチャや探索で手に入れよう！</span></div>';
-
-  el.innerHTML = `
-    <div style="text-align:left;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:13px; color:var(--plum);">${fighter.name} の ${part} を着せ替え</span>
-        <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="openEquipManager(${fighterIdx})">もどる</button>
-      </div>
-      <div style="margin:-3px 0 8px; padding:6px 8px; background:#f0fff4; border:1px solid #63e6be; color:#176b3a; font-size:10px; font-weight:800; line-height:1.4;">HPとATKの合計が高い順に表示中。現在より強い候補には「おすすめ」を表示しています。</div>
-      <div style="max-height:240px; overflow-y:auto; padding-right:2px;">
-        ${optionsHtml}
-      </div>
-    </div>
-  `;
+  equipmentSelectedPart = part;
+  equipmentPreviewItemId = null;
+  openEquipManager(fighterIdx);
 };
 
 window.actionEquip = function(fighterIdx: number, itemId: number) {
@@ -459,6 +464,7 @@ window.actionEquip = function(fighterIdx: number, itemId: number) {
   const item = playerEquipInventory.find(eq => eq.id === itemId);
   if (item) {
     equipItem(fighter, item);
+    equipmentPreviewItemId = null;
     if (typeof SFX !== 'undefined' && SFX.skillReady) SFX.skillReady();
     showToast(`${item.name} を そうびした！`);
   }
@@ -529,6 +535,10 @@ if (retireCancelBtn) {
 if (retireConfirmBtn) {
   retireConfirmBtn.addEventListener('click', () => {
     retireConfirmEl.style.display = 'none';
+    // 戦闘中メニューからのリタイアでも、島へ移る前に戦闘の状態・カメラ・
+    // 一時エフェクトを通常の終了処理で片付ける。フィールド側のリタイアでは
+    // battleState が無いので、この呼び出しは何もせず安全に通過する。
+    if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
     openIslandOverlay();
     showToast('しまに もどったよ');
   });
@@ -1437,7 +1447,7 @@ if (dexViewerCloseBtn) dexViewerCloseBtn.addEventListener('click', closeDex3DVie
 if (dexViewerAutoRotateBtn) {
   dexViewerAutoRotateBtn.addEventListener('click', () => {
     _viewerAutoRotate = !_viewerAutoRotate;
-    dexViewerAutoRotateBtn.textContent = `自動回転: ${_viewerAutoRotate ? 'ON' : 'OFF'}`;
+    dexViewerAutoRotateBtn.textContent = `自動回転：${_viewerAutoRotate ? 'オン' : 'オフ'}`;
   });
 }
 
@@ -1479,6 +1489,14 @@ let boxGuideActive = false;      // ガイドが進行中か
 let boxGuideSentOnce = false;    // 一度でも仲間をボックスに預けたか(=前半が終わったか)
 let boxGuideShownKey = '';       // いま画面に出している指の内容(同じなら描き直さない)
 let boxGuideToastShown = false;  // 「ここが冷蔵庫」の一言を出したか
+let boxGuideTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopBoxGuideTimer(): void {
+  if (boxGuideTimer !== null) {
+    clearInterval(boxGuideTimer);
+    boxGuideTimer = null;
+  }
+}
 
 /** 島で操作できる状態か(会話・確認・チュートリアルツアー中は、他の案内を邪魔しない) */
 function boxGuideFieldIsFree(): boolean {
@@ -1531,6 +1549,7 @@ function boxGuideCurrentStep(): BoxGuideStep | null {
 }
 
 function boxGuideFinish(): void {
+  stopBoxGuideTimer();
   boxGuideActive = false;
   boxGuideShownKey = '';
   if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
@@ -1541,6 +1560,10 @@ function boxGuideFinish(): void {
 
 /** 0.4秒おきに画面の状態を見て、指を出す/動かす/消す */
 function boxGuideTick(): void {
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenBoxTutorial) {
+    stopBoxGuideTimer();
+    return;
+  }
   if (!boxGuideActive) {
     if (!boxGuideFieldIsFree() || !boxGuideShouldStart()) return;
     boxGuideActive = true;
@@ -1601,4 +1624,4 @@ function boxGuideTick(): void {
 }
 window.boxGuideTick = boxGuideTick;
 window.getBoxGuideState = () => ({ active: boxGuideActive, sentOnce: boxGuideSentOnce, shown: boxGuideShownKey });
-setInterval(boxGuideTick, 400);
+boxGuideTimer = setInterval(boxGuideTick, 400);

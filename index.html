@@ -143,7 +143,7 @@
 <div id="battle-overlay">
   <!-- 2026/09/24 追加 / 2026/10/07 修正: オートバトル撤廃、倍速切り替えのみ維持 -->
   <div id="battle-speed-controls" style="position:absolute; top:12px; right:calc(max(14px, env(safe-area-inset-right)) + 50px); display:flex; gap:8px; z-index:50;">
-    <button id="btn-battle-speed" class="btn" style="padding: 4px 12px; font-size:13px; background: rgba(20,15,20,0.7); border:1.5px solid rgba(255,255,255,0.2); border-radius:6px; color:white;">x1.0</button>
+    <button id="btn-battle-speed" class="btn" style="padding: 4px 12px; font-size:13px; background: rgba(20,15,20,0.7); border:1.5px solid rgba(255,255,255,0.2); border-radius:6px; color:white;">速度 1.0倍</button>
   </div>
   <div id="battle-tutorial-hint" class="tag-panel" style="display:none;"></div>
 
@@ -171,12 +171,12 @@
 
     <!-- 2026/10/07 追加: ステージクリアバナー & ゲームオーバーシネマティック -->
     <div id="stage-clear-banner">
-      <div class="stage-clear-title">STAGE CLEAR!!</div>
+      <div class="stage-clear-title">ステージクリア！</div>
       <div class="stage-clear-sub">ステージクリア！</div>
     </div>
     <div id="game-over-overlay">
       <div class="game-over-box">
-        <div class="game-over-title">GAME OVER</div>
+        <div class="game-over-title">ゲームオーバー</div>
         <div class="game-over-desc">みんな たおれてしまった…</div>
       </div>
     </div>
@@ -201,7 +201,7 @@
           <span></span>
           <span></span>
         </span>
-        <span class="menu-label">L</span>
+        <span class="menu-label">メニュー</span>
       </button>
     </div>
     <div id="battle-top-bonus">
@@ -229,16 +229,6 @@
       <div id="enemy-target-row"></div>
     </div>
 
-    <!-- 行動キュー (このラウンドでこれから行動するメンバー) -->
-    <div id="battle-queue-wrap">
-      <span class="queue-label display">こうどうじゅん</span>
-      <div id="battle-queue-list" class="queue-list"></div>
-      <div id="queued-stack" style="display:flex; gap:4px; margin-top:6px;"></div>
-      <span id="active-actor-label"></span>
-    </div>
-
-    <!-- バトルログ (最小限の一行表示、スクロールなし) -->
-    <div id="battle-log"></div>
   </div>
 
   <!-- 下部UI: コマンド + 味方HPカード (常に画面内におさまる固定エリア)
@@ -319,6 +309,32 @@
       <button class="btn" id="btn-skill-close">とじる</button>
     </div>
   </div>
+
+  <!-- 戦闘中メニュー。フィールドのメニューを開けないため、戦闘専用の説明をここにまとめる。 -->
+  <div id="battle-menu-backdrop" aria-hidden="true"></div>
+  <div id="battle-menu-panel" class="battle-help-panel" style="display:none;" role="dialog" aria-label="せんとうメニュー">
+    <div class="battle-help-title display">せんとうメニュー</div>
+    <div class="battle-help-section">
+      <strong>たたかいかた</strong>
+      <p>味方の行動を選ぶと、すばやさ順に行動します。全員の行動が終わると、てきの番です。</p>
+    </div>
+    <div class="battle-help-section">
+      <strong>コマンドの意味</strong>
+      <p><b>こうげき</b>：MPを使わない基本攻撃。<br><b>とくぎ</b>：MPを使う強力な技。回復・補助・属性攻撃など、仲間ごとに効果が違います。<br><b>アイテム</b>：HP・MPの回復や復活。<br><b>ぼうぎょ</b>：そのターンの被ダメージを減らします。</p>
+    </div>
+    <div class="battle-help-section">
+      <strong>属性と食べ物</strong>
+      <p>炎・水・自然は三すくみ、闇と光はおたがいに弱点です。食べ物を食べると、その栄養に応じた総攻撃がステージ中使えます。あとから食べた属性付きの食べ物で、次の総攻撃の属性を上書きできます。</p>
+    </div>
+    <div class="battle-help-section">
+      <strong>つかまえる・にげる</strong>
+      <p><b>つかまえる</b>は弱ったてきを仲間にするチャンスです。<b>にげる</b>は戦闘を離脱しますが、失敗することがあります。</p>
+    </div>
+    <div class="battle-help-buttons">
+      <button class="btn" id="btn-battle-retire" style="background:var(--red);">リタイア</button>
+      <button class="btn" id="btn-battle-menu-close">とじる</button>
+    </div>
+  </div>
 </div>
 
 <!-- ========================================================
@@ -327,15 +343,41 @@
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
 ======================================================== -->
 <div id="title-screen">
+  <div class="title-atmosphere" aria-hidden="true"><span class="title-spark spark-a">✦</span><span class="title-spark spark-b">✧</span><span class="title-spark spark-c">•</span><span class="title-cloud cloud-a"></span><span class="title-cloud cloud-b"></span></div>
+  <div class="title-topline"><span class="title-world-mark">NIIGATA FOOD ADVENTURE</span><span class="title-version">ver. 1.0</span></div>
   <div id="title-logo-wrap">
-    <div id="title-logo" class="display">捕獲RPG</div>
-    <div id="title-sub">〜 ケーキとわがしの しま 〜</div>
+    <div class="title-logo-badge">食べて、集めて、冒険する</div>
+    <div id="title-logo" class="display"><span>捕</span><span>獲</span><span>RPG</span></div>
+    <div id="title-sub">〜 ケーキと わがしの しま 〜</div>
+    <div class="title-copy">おいしい仲間と、まだ見ぬ島へ。</div>
   </div>
   <div id="title-menu">
-    <button class="btn title-btn" id="btn-title-continue" style="background:var(--green);">つづきから</button>
-    <button class="btn title-btn" id="btn-title-new" style="background:var(--red);">はじめから</button>
+    <button class="btn title-btn title-btn-primary" id="btn-title-continue"><span class="title-btn-icon">▶</span><span>つづきから</span><small>冒険を再開する</small></button>
+    <button class="btn title-btn title-btn-secondary" id="btn-title-new"><span class="title-btn-icon">✦</span><span>はじめから</span><small>新しい旅を始める</small></button>
+    <button class="btn title-btn title-btn-quiet" id="btn-title-chapters"><span class="title-btn-icon">▦</span><span>章を選ぶ</span><small>解放済みの章から遊ぶ</small></button>
+    <button class="btn title-btn title-btn-quiet" id="btn-title-settings"><span class="title-btn-icon">⚙</span><span>設定</span><small>音量などを調整する</small></button>
   </div>
-  <button id="btn-mute-toggle" title="サウンドON/OFF">ON</button>
+  <div class="title-bottom-panel"><div class="title-tip-label">TODAY'S DISCOVERY</div><div id="title-tip">島のどこかに、まだ知らない食べ物が眠っています。</div></div>
+  <button id="btn-mute-toggle" title="サウンド オン/オフ">♪ オン</button>
+</div>
+
+<!-- 新規開始時の主人公外見選択 -->
+<div id="appearance-modal" aria-hidden="true">
+  <div id="appearance-box" class="tag-panel">
+    <div class="appearance-heading"><span class="appearance-kicker">NEW ADVENTURE</span><h2>主人公の見た目をえらぶ</h2><p>あとから装備で着せ替えもできるよ</p></div>
+    <div id="appearance-options"></div>
+    <div class="appearance-footer"><span>選んだ見た目はセーブされます</span><button class="btn" id="btn-appearance-start" type="button">この見た目ではじめる</button></div>
+  </div>
+</div>
+
+<!-- タイトル画面の音量設定 -->
+<div id="audio-settings-modal" aria-hidden="true">
+  <div id="audio-settings-box" class="tag-panel">
+    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>サウンド設定</h2><p>音楽と効果音を別々に調整できます</p></div>
+    <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>
+    <label class="audio-setting-row"><span>効果音</span><input id="sfx-volume-range" type="range" min="0" max="100" step="1" value="50"><output id="sfx-volume-value">50%</output></label>
+    <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>
+  </div>
 </div>
 
 <!-- BGM再生用 (音源ファイルは別途 audio/ フォルダなどに追加して js/audio.ts の playBgm() から鳴らす想定) -->
@@ -352,6 +394,7 @@
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
   <div id="island-guide-hint" class="tag-panel">まずは タケオに 話しかけよう</div>
+  <div id="island-discovery-hint">Z / Enter / Space で しらべる</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
   <div id="fishing-talk-hint" style="display:none;">Z / Enter / Space で つりを する</div>
   <div id="corridor-talk-hint" style="display:none;">近づくと 学びの回廊への 入場を たずねられます</div>
@@ -394,7 +437,7 @@
         <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
         <button class="btn" id="btn-open-help">あそびかた</button>
         <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
-        <button class="btn" id="btn-decoration-mode">デコモード：OFF</button>
+        <button class="btn" id="btn-decoration-mode">デコモード：オフ</button>
       </div>
     </div>
     <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
@@ -473,7 +516,7 @@
 ======================================================== -->
 <div id="battle-victory-modal">
   <div id="battle-victory-box" class="tag-panel">
-    <div class="modal-title display">VICTORY！ しょうり！</div>
+    <div class="modal-title display">しょうり！</div>
     <div id="battle-victory-rewards"></div>
     <div id="battle-victory-party-list"></div>
     <button class="btn capture" id="btn-battle-victory-close">つぎへ</button>
@@ -614,7 +657,7 @@
         <button class="btn dex-viewer-action-btn" id="btn-viewer-blink">まばたき</button>
       </div>
       <div class="dex-viewer-btn-group" style="margin-top:6px;">
-        <button class="btn dex-viewer-util-btn" id="btn-viewer-auto-rotate">自動回転: ON</button>
+        <button class="btn dex-viewer-util-btn" id="btn-viewer-auto-rotate">自動回転：オン</button>
         <button class="btn dex-viewer-util-btn" id="btn-viewer-reset">正面に戻す</button>
       </div>
     </div>
@@ -1199,6 +1242,7 @@
 <script src="js/island-decoration.ts"></script>
 <script src="js/island-fishing.ts"></script>
 <script src="js/island-stage.ts"></script>
+<script src="js/island-discovery.ts"></script>
 <script src="js/island-shop.ts"></script>
 <script src="js/island-fusion.ts"></script>
 <script src="js/island-dex.ts"></script>

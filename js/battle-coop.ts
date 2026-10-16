@@ -435,7 +435,9 @@ function spawnCoopFirePillar(cx: number, cz: number, startAt: number, element: s
     water: { outer: 0x208fe8, core: 0xa8efff },
   };
   const colors = palette[element] || palette.fire;
-  const group: BattleObject3DLike = new THREE.Group();
+  const group: BattleObject3DLike = (typeof markBattleTransient === 'function')
+    ? markBattleTransient(new THREE.Group())
+    : new THREE.Group();
   const outerMat = new THREE.MeshBasicMaterial({
     color: colors.outer, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
   });
@@ -574,12 +576,14 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   // 2026/10/15 更新(案A) / 2026/10/16 更新: 栄養1つで、そのステージ中は何度でも連携攻撃。
   // 初回発動時に栄養を1つ使い切り、activeBattleNutrient(ステージ中の有効属性)は
   // 戦闘をまたいでも追加消費なしで持続する。島へ戻るとリセットされる。
-  const alreadyActive = (typeof getActiveBattleNutrient === 'function') && getActiveBattleNutrient() === nutrient;
-  if (!alreadyActive) {
+  // 胃袋に同じ栄養が残っている場合も、今回の総攻撃ぶんとして1つ消費する。
+  // これにより、ステージ中に別の食べ物を食べた場合は新しい属性へ上書きできる。
+  const bufferedNutrient = (typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null;
+  if (bufferedNutrient === nutrient && typeof consumeNutrient === 'function') {
     consumeNutrient(nutrient);
-    if (typeof setActiveBattleNutrient === 'function') {
-      setActiveBattleNutrient(nutrient);
-    }
+  }
+  if (typeof setActiveBattleNutrient === 'function') {
+    setActiveBattleNutrient(nutrient);
   }
   const elementName = (window.ELEMENT_NAMES && window.ELEMENT_NAMES[element]) || element;
   const nutrientName = NUTRIENT_NAMES[nutrient];

@@ -538,7 +538,7 @@ function renderItemShopSellRows() {
       <div class="shop-item-row">
         <div>
           <div class="shop-item-name">${eq.name}</div>
-          <div class="shop-item-desc">${stars} HP+${eq.hpBonus} ATK+${eq.atkBonus}</div>
+          <div class="shop-item-desc">${stars} HP+${eq.hpBonus} 攻撃力+${eq.atkBonus}</div>
         </div>
         <button class="btn shop-buy-btn btn-sell-equip" data-equip-id="${eq.id}">${price}コインで売る</button>
       </div>`;

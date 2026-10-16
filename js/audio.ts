@@ -12,8 +12,14 @@
 type OscType = OscillatorType; // 'sine' | 'square' | 'sawtooth' | 'triangle' (lib.dom.d.tsの標準型を再利用)
 
 let audioCtx: AudioContext | null = null;
-let sfxVolume: number  = 0.5;
-let bgmVolume: number  = 0.4;
+function readStoredAudioVolume(key: string, fallback: number): number {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+  } catch { return fallback; }
+}
+let sfxVolume: number  = readStoredAudioVolume('capture-rpg-sfx-volume', 0.5);
+let bgmVolume: number  = readStoredAudioVolume('capture-rpg-bgm-volume', 0.4);
 let audioMuted: boolean = false;
 
 function ensureAudioCtx(): AudioContext | null {
@@ -340,6 +346,21 @@ function setAudioMuted(v: boolean): void {
   if (inactiveEl) { inactiveEl.volume = 0; inactiveEl.pause(); }
 }
 
+/** タイトル画面の設定からBGM/効果音を個別変更する。 */
+function setAudioVolumes(next: { bgm?: number; sfx?: number }): void {
+  if (typeof next.bgm === 'number') bgmVolume = Math.min(1, Math.max(0, next.bgm));
+  if (typeof next.sfx === 'number') sfxVolume = Math.min(1, Math.max(0, next.sfx));
+  try {
+    localStorage.setItem('capture-rpg-bgm-volume', String(bgmVolume));
+    localStorage.setItem('capture-rpg-sfx-volume', String(sfxVolume));
+  } catch { /* localStorage不可環境でもゲーム音は使える */ }
+  const activeEl = getBgmEl();
+  if (activeEl) activeEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
+  window.audioVolumes = { bgm: bgmVolume, sfx: sfxVolume };
+}
+window.setAudioVolumes = setAudioVolumes;
+window.audioVolumes = { bgm: bgmVolume, sfx: sfxVolume };
+
 
 // 2026/09/16 追加: 「ハプティクス(振動)が一切無い」との指摣を受けて追加。
 // スマホでのプレイを想定し、ヒット/捕獲成功/レベルアップ等の節目で軽く振動させる。
@@ -368,10 +389,22 @@ const btnMuteToggle = document.getElementById('btn-mute-toggle');
 if (btnMuteToggle) {
   btnMuteToggle.addEventListener('click', () => {
     setAudioMuted(!audioMuted);
-    btnMuteToggle.textContent = audioMuted ? 'OFF' : 'ON';
+    btnMuteToggle.textContent = audioMuted ? 'オフ' : 'オン';
   if (!audioMuted && typeof SFX.cursor === 'function') SFX.cursor();
   });
 }
+
+const bgmRange = document.getElementById('bgm-volume-range') as HTMLInputElement | null;
+const sfxRange = document.getElementById('sfx-volume-range') as HTMLInputElement | null;
+const bgmValue = document.getElementById('bgm-volume-value');
+const sfxValue = document.getElementById('sfx-volume-value');
+function syncVolumeSettingLabels(): void {
+  if (bgmRange) { bgmRange.value = String(Math.round(bgmVolume * 100)); if (bgmValue) bgmValue.textContent = `${bgmRange.value}%`; }
+  if (sfxRange) { sfxRange.value = String(Math.round(sfxVolume * 100)); if (sfxValue) sfxValue.textContent = `${sfxRange.value}%`; }
+}
+syncVolumeSettingLabels();
+bgmRange?.addEventListener('input', () => { setAudioVolumes({ bgm: Number(bgmRange.value) / 100 }); syncVolumeSettingLabels(); });
+sfxRange?.addEventListener('input', () => { setAudioVolumes({ sfx: Number(sfxRange.value) / 100 }); syncVolumeSettingLabels(); });
 
 // 2026/08/28 追加: const/letがwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.SFX = SFX;

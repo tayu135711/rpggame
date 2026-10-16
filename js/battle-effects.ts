@@ -245,6 +245,17 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
   })();
 }
 
+function showBattleResourceCallout(title: string, detail: string, theme: 'heal' | 'revive' | 'mp'): void {
+  let el = document.getElementById('battle-resource-callout') as HTMLElement | null;
+  if (!el) { el = document.createElement('div'); el.id = 'battle-resource-callout'; document.body.appendChild(el); }
+  el.className = `battle-resource-callout ${theme}`;
+  el.innerHTML = `<strong>${title}</strong><span>${detail}</span>`;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  const withTimer = showBattleResourceCallout as typeof showBattleResourceCallout & { timer?: ReturnType<typeof setTimeout> };
+  clearTimeout(withTimer.timer);
+  withTimer.timer = setTimeout(() => el?.classList.remove('show'), 1500);
+}
+
 /**
  * ふっかつのくすり使用時の専用モーション (2026/08/03 追加)
  * きずぐすりより派手に: 金色の光の柱が上から降りてきて、粒子も多め・長め。
@@ -1881,6 +1892,7 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
 window.ELEMENT_EFFECT_COLORS = ELEMENT_EFFECT_COLORS;
 window.spawnElementEffect = spawnElementEffect;
 window.spawnHealEffect = spawnHealEffect;
+window.showBattleResourceCallout = showBattleResourceCallout;
 window.spawnReviveEffect = spawnReviveEffect;
 window.spawnSkillChargeEffect = spawnSkillChargeEffect;
 window.triggerSupportSkillMotion = triggerSupportSkillMotion;

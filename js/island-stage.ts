@@ -726,6 +726,8 @@ window.regenStamina        = regenStamina;
 window.consumeStamina      = consumeStamina;
 
 function openIslandOverlay() {
+  // 食べ物由来の総攻撃属性はステージ中だけ有効。島へ戻ったら次のステージ用に消去する。
+  if (typeof window.resetActiveBattleNutrient === 'function') window.resetActiveBattleNutrient();
   // 2026/08/17 追加(バグ対策): 島に戻る=ステージ探索の場面が終わるタイミングなので、
   // ここでも世代を進めておく。ステージ内でsetTimeout()予約されたストーリー演出が
   // 島に戻った後に誤発火するのを防ぐ (story.js の scopedStoryTimeout() を参照)。

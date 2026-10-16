@@ -760,7 +760,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   window.lastBattleRewardExp = 0;   // 2026/10/13 追加: リザルト用の獲得量は戦闘ごとに0から足し合わせる
   window.lastBattleRewardCoins = 0;
   bossReturnScheduled = false;
-  if (typeof resetActiveBattleNutrient === 'function') resetActiveBattleNutrient(); // 2026/10/15 追加(案A)
+  // 栄養総攻撃の有効属性は戦闘をまたいでステージ中は維持する。
+  // ステージ終了(openIslandOverlay)でだけリセットする。
   // 「つよくなった！」演出画面用の集計を、新しい戦闘のたびにリセットする (2026/08/03 追加)
   if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
   // 図鑑新規登録演出のキューも同様に新しい戦闘のたびリセットする (2026/08/06 追加)
@@ -1065,7 +1066,7 @@ function endBattle(): void {
   if (intentEl) { intentEl.innerHTML = ''; intentEl.style.display = 'none'; }
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
-  if (typeof resetActiveBattleNutrient === 'function') resetActiveBattleNutrient(); // 2026/10/15 追加(案A)
+  // 栄養総攻撃の属性は戦闘終了では消さない。食べた効果はステージ中続く。
   flushPendingRecruits(); // 2026/10/13 追加: 戦闘中につかまえた個体を、ここでパーティ/ボックスに加える
   takeoGuestActive = false; // タケオはあくまでゲスト参戦なので、戦闘が終わるたびに毎回外れる (2026/07/28 追加、2026/08/14 コメント更新)
   sweetPotatoGuestActive = false;
@@ -1170,7 +1171,7 @@ function showBattleVictoryResults(onDone: () => void): void {
         ? `Lv.${r.startLevel} <span class="battle-victory-lv-arrow">→</span> <span class="battle-victory-lv-new">Lv.${f.level}</span>`
         : `Lv.${f.level}`;
       const levelUpBadge = r ? `<span class="battle-victory-levelup-badge">LEVEL UP!</span>` : '';
-      const statRow = r ? `<div class="battle-victory-stat-row">HP +${r.hpGrow}　こうげき +${r.atkGrow}${r.mpGrow > 0 ? `　MP +${r.mpGrow}` : ''}</div>` : '';
+      const statRow = r ? `<div class="battle-victory-stat-row">${r.hpGrow > 0 ? `最大HP <b>${r.hpBefore ?? f.maxHp - r.hpGrow} → ${r.hpAfter ?? f.maxHp}</b>　` : ''}${r.atkGrow > 0 ? `こうげき <b>${r.atkBefore ?? f.atk - r.atkGrow} → ${r.atkAfter ?? f.atk}</b>` : ''}${r.mpGrow > 0 ? `　最大MP <b>${r.mpBefore ?? f.maxMp - r.mpGrow} → ${r.mpAfter ?? f.maxMp}</b>` : ''}</div>` : '';
       const evolveBadge = r && r.evolved ? `<div class="battle-victory-badge evolve">しんか！</div>` : '';
       const rarityBadge = r && r.rarityUp ? `<div class="battle-victory-badge rarity">★ レアリティ上昇！</div>` : '';
       const skillBadge  = r && r.skillUnlocked

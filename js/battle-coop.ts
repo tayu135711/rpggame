@@ -29,7 +29,9 @@
 /** 連携攻撃の長さ(演出時間 ms) */
 const COOP_DURATION_MS = 7000;
 /** フィニッシュ(叩きつけ)の上乗せダメージ: 全員の合計ダメージの何割か。調整用 */
-const COOP_FINISH_BONUS_RATE = 0.5;
+const COOP_FINISH_BONUS_RATE = 0.75;
+/** 属性付き総攻撃は、通常攻撃との差を明確にするため自属性補正を強める */
+const COOP_ELEMENT_STAB = 1.6;
 /** 敵の中心から、味方が囲む輪までの半径 */
 const COOP_RING_RADIUS = 1.9;
 /** 突撃のとき、敵の中心にどこまで近づくか(半径) */
@@ -189,10 +191,14 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     const r = R - (R - COOP_STRIKE_REACH) * dash - 0.18 * impactSnap + 0.05 * freeWave;
     const x = ringX(angle, r);
     const z = ringZ(angle, r);
+    // 半径は保ったまま、着弾時だけ横へ切り込み、上下と回転で「自分で殴った」反動を作る。
+    const sideStep = (0.12 * dash + 0.08 * impactSnap) * dir;
+    const sideX = Math.cos(angle) * sideStep;
+    const sideZ = -Math.sin(angle) * sideStep;
     return {
-      x: x + (isNature ? 0.2 * dance : isDark ? 0.12 * dance : 0),
-      y: 0.35 * dash + 0.08 * freeWave + (isNature ? 0.2 * Math.abs(dance) : isWater ? 0.12 * dance : 0),
-      z,
+      x: x + sideX + (isNature ? 0.2 * dance : isDark ? 0.12 * dance : 0),
+      y: 0.35 * dash + 0.08 * freeWave + (isNature ? 0.2 * Math.abs(dance) : isWater ? 0.12 * dance : 0) + 0.1 * impactSnap,
+      z: z + sideZ,
       rotY: facing(x, z) + (q > 0 && q < 1 ? (q < COOP_STRIKE_IMPACT_AT ? -0.22 : 0.34 * (1 - dash)) : 0)
         + (isNature ? 1.25 * dance : isDark ? 0.9 * dance : 0),
       scale: c.baseScale * big * (1 + 0.16 * dash + 0.08 * impactSnap + (isNature ? 0.04 * Math.abs(dance) : 0)),
@@ -276,7 +282,19 @@ function computeCoopCamera(c: CoopCtx, t: number): CoopCameraPose {
   if (t < P.gatherFrom) {
     const p = (t - P.flyEnd) / (P.gatherFrom - P.flyEnd);
     const wob = Math.sin(p * Math.PI);
-    return orbit(coopLerp(-SWING, SWING, coopEaseInOut(p)), 4.6 - 0.5 * wob, 1.9 - 0.45 * wob, 1.2);
+    // 乱舞中は着弾のたびに、カメラが一瞬だけ寄って少し振れる。
+    // 正確な人数を知らない純粋関数なので、攻撃列と重なる800ms周期の拍で表現する。
+    const phaseEnvelope = Math.sin(Math.PI * p);
+    const beat = Math.max(0, Math.sin((t - P.flyEnd - 200) * Math.PI / 800)) * phaseEnvelope;
+    const element = c.element || 'fire';
+    const elementSway = element === 'water' ? 0.035 : element === 'dark' ? 0.08 : element === 'light' ? 0.055 : 0.045;
+    return orbit(
+      coopLerp(-SWING, SWING, coopEaseInOut(p)) + elementSway * phaseEnvelope * Math.sin(t * 0.018) + 0.06 * beat,
+      4.6 - 0.5 * wob - 0.72 * beat,
+      1.9 - 0.45 * wob + 0.16 * beat,
+      1.2 + 0.12 * beat,
+      element === 'dark' ? -0.08 * beat : 0,
+    );
   }
   // 集結: 引きながら、真ん中へ戻る。見上げる角度になり、頭上に集まる味方と炎の柱を映す
   if (t < P.gatherEnd) {
@@ -358,18 +376,20 @@ function showCoopBanner(title: string, sub: string, color: string): void {
   setTimeout(() => el.remove(), 2000);
 }
 
-/** 総攻撃専用のアニメ演出レイヤー。3D画面の上に集中線とインパクト文字を重ねる。 */
-function ensureCoopAnimeFx(color: string): HTMLElement | null {
+/** 総攻撃専用のアニメ演出レイヤー。3D画面の上に集中線と斬撃軌跡を重ねる。 */
+function ensureCoopAnimeFx(color: string, element: string = 'fire'): HTMLElement | null {
   const stage = document.getElementById('battle-stage-wrap');
   if (!stage) return null;
   let fx = document.getElementById('coop-anime-fx') as HTMLElement | null;
   if (!fx) {
     fx = document.createElement('div');
     fx.id = 'coop-anime-fx';
-    fx.innerHTML = '<div class="coop-speed-lines"></div><div class="coop-slash slash-a"></div><div class="coop-slash slash-b"></div><div class="coop-slash slash-c"></div><div class="coop-finish-ring"></div>';
+    fx.innerHTML = '<div class="coop-speed-lines"></div><div class="coop-slash slash-a"></div><div class="coop-slash slash-b"></div><div class="coop-slash slash-c"></div><div class="coop-fire-bursts"><i class="coop-fire-burst"></i><i class="coop-fire-burst"></i><i class="coop-fire-burst"></i></div><div class="coop-water-waves"><i class="coop-water-wave"></i><i class="coop-water-wave"></i><i class="coop-water-wave"></i></div><div class="coop-nature-vines"><i></i><i></i><i></i><i></i></div><div class="coop-dark-void"><i></i><i></i><i></i></div><div class="coop-light-stars"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="coop-finish-ring"></div>';
     stage.appendChild(fx);
   }
   fx.style.setProperty('--coop-color', color);
+  fx.classList.remove('element-fire', 'element-water', 'element-nature', 'element-dark', 'element-light');
+  fx.classList.add(`element-${element}`);
   fx.classList.add('active');
   return fx;
 }
@@ -492,7 +512,7 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
   const enemyElement = target.type.element || 'light';
   const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[element] : null;
   const affinity = (affinityMap && typeof affinityMap[enemyElement] === 'number') ? affinityMap[enemyElement] : 1.0;
-  const stab = typeof window.ELEMENT_ATK_STAB === 'number' ? window.ELEMENT_ATK_STAB : 1.25;
+  const stab = COOP_ELEMENT_STAB;
 
   const rows: CoopHitRow[] = fighters.map((f) => {
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
@@ -551,8 +571,9 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     return;
   }
 
-  // 2026/10/15 更新(案A): 栄養1つで、その戦闘の間は何度でも連携攻撃。
-  // 初回発動時に栄養を1つ使い切り、戦闘中(activeBattleNutrient)は追加消費なしで持続する。
+  // 2026/10/15 更新(案A) / 2026/10/16 更新: 栄養1つで、そのステージ中は何度でも連携攻撃。
+  // 初回発動時に栄養を1つ使い切り、activeBattleNutrient(ステージ中の有効属性)は
+  // 戦闘をまたいでも追加消費なしで持続する。島へ戻るとリセットされる。
   const alreadyActive = (typeof getActiveBattleNutrient === 'function') && getActiveBattleNutrient() === nutrient;
   if (!alreadyActive) {
     consumeNutrient(nutrient);
@@ -619,7 +640,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   // ため: 技名のバナーと、全員が炎をまとう
   events.push({ at: 0, run: () => {
     showCoopBanner('そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, elementColor);
-    ensureCoopAnimeFx(elementColor);
+    ensureCoopAnimeFx(elementColor, element);
     if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
     coopElementSfx('skillReady', element);
   } });

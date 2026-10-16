@@ -197,7 +197,16 @@ function triggerCameraShake(mag: number = 0.10): void {
 
 function updateCameraShake(): void {
   let targetPos: any, targetLook: any;
-  if (battleCameraMode === 'cinematic') {
+  // 栄養つき総攻撃の専用カメラ。battle-coop.ts が登録する battleCinematic を
+  // ここで毎フレーム実際のカメラ座標へ反映する(以前は登録だけされていて死んでいた)。
+  const coopCinematic = window.battleCinematic;
+  if (coopCinematic && coopCinematic.active && typeof window.computeCoopCamera === 'function') {
+    const pose = window.computeCoopCamera(coopCinematic.ctx, battleNow() - coopCinematic.start);
+    coopCinematic.pos.set(pose.px, pose.py, pose.pz);
+    coopCinematic.look.set(pose.lx, pose.ly, pose.lz);
+    targetPos = coopCinematic.pos;
+    targetLook = coopCinematic.look;
+  } else if (battleCameraMode === 'cinematic') {
     targetPos = battleCameraCinematicPos;
     targetLook = battleCameraCinematicLook;
   } else if (battleCameraMode === 'action') {

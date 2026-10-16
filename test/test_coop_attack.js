@@ -448,11 +448,11 @@ const ev3 = ev('JSON.stringify({ pop: __events.popups, hits: __events.hits, shoc
 const E3 = JSON.parse(ev3);
 check('ダメージ表示は 3人ぶん+フィニッシュ1回 = 4回。フィニッシュは大きい表示', E3.pop.length === 4 && E3.pop[3].big === true && E3.pop.slice(0, 3).every(x => x.d > 0), ev3.slice(0, 160));
 check('敵のダメージは、表示された合計と一致する(HPが減った量 = 3人ぶん+フィニッシュ)', 1000 - ev('__enemy.hp') === E3.pop.reduce((a, x) => a + x.d, 0), 'hp=' + ev('__enemy.hp'));
-check('フィニッシュは3人ぶんの合計の約5割(COOP_FINISH_BONUS_RATE)', (() => {
+check('フィニッシュは3人ぶんの合計の約7.5割(COOP_FINISH_BONUS_RATE)', (() => {
   const sum = E3.pop.slice(0, 3).reduce((a, x) => a + x.d, 0);
-  return Math.abs(E3.pop[3].d - Math.round(sum * 0.5)) <= 1;
+  return Math.abs(E3.pop[3].d - Math.round(sum * 0.75)) <= 1;
 })());
-check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.25 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.25) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.25) + 1; }));
+check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.6 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.6) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.6) + 1; }));
 check('当たった瞬間に 敵の被弾リアクション・画面の揺れ・衝撃波が起きる(フィニッシュは大きな被弾)', E3.hits.length === 4 && E3.hits[3] === true && E3.shock === 1 && E3.shakes >= 4);
 check('敵は倒れていないので、撃破の処理は呼ばれない', ev('__defeated.length') === 0);
 

@@ -511,9 +511,9 @@ function consumeNutrient(n: Nutrient): boolean {
 }
 
 /**
- * 現在の戦闘で発動中の連携攻撃の栄養 (2026/10/15 案A追加)
- * 栄養1つで、その戦闘の間は何度でも連携攻撃ができる。
- * 戦闘終了(endBattle)や戦闘開始で null にリセットされる。
+ * 現在のステージで発動中の連携攻撃の栄養 (2026/10/15 案A / 2026/10/16 ステージ持続)
+ * 食べた栄養は最初の総攻撃で1つ消費するが、その属性はステージ中の次の戦闘にも引き継ぐ。
+ * 島へ戻る(openIslandOverlay)ときだけ null にリセットされる。
  */
 let activeBattleNutrient: Nutrient | null = null;
 
@@ -580,15 +580,22 @@ function grantEatenStatBonus(fighter: Fighter): { stat: EatStat; gain: number } 
   if (!stat) return null;
   const gain = calcEatBonusGain(stat, fighter);
   if (gain <= 0) return { stat, gain: 0 };
+  const before = stat === 'atk' ? TRAINER.atk : stat === 'hp' ? TRAINER.maxHp : stat === 'mp' ? TRAINER.maxMp : (typeof TRAINER.spd === 'number' ? TRAINER.spd : 0);
   eatenBonus[stat] += gain;
   if (stat === 'atk') {
     TRAINER.atk += gain;
   } else if (stat === 'hp') {
     TRAINER.maxHp += gain;
     TRAINER.hp += gain;
+  } else if (stat === 'spd') {
+    TRAINER.spd = (TRAINER.spd || 0) + gain;
   } else if (stat === 'mp') {
     TRAINER.maxMp = (TRAINER.maxMp || 0) + gain;
     TRAINER.mp = (TRAINER.mp || 0) + gain;
+  }
+  const after = stat === 'atk' ? TRAINER.atk : stat === 'hp' ? TRAINER.maxHp : stat === 'mp' ? TRAINER.maxMp : before + gain;
+  if (typeof window.showStatChangeOverlay === 'function') {
+    window.showStatChangeOverlay('食べた力が 身についた！', [{ label: `あなたの ${EAT_STAT_NAMES[stat]}`, before, after, gain }], 'eat');
   }
   return { stat, gain };
 }
@@ -643,9 +650,9 @@ function updateAllOutNutrientUI(): void {
   const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
   badge.textContent = elName;
   if (activeN) {
-    badge.title = `${NUTRIENT_NAMES[n]}の力: この戦闘中は何度でも ${elName}の 連携攻撃になる！`;
+    badge.title = `${NUTRIENT_NAMES[n]}の力: このステージ中は何度でも ${elName}の 連携攻撃になる！`;
   } else {
-    badge.title = `${NUTRIENT_NAMES[n]}の力: 総攻撃が ${elName}の 連携攻撃になる(使うとその戦闘の間は何度でも連携攻撃)`;
+    badge.title = `${NUTRIENT_NAMES[n]}の力: 総攻撃が ${elName}の 連携攻撃になる(食べたステージ中は何度でも連携攻撃)`;
   }
   badge.style.display = 'inline-block';
 }

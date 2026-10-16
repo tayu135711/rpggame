@@ -629,7 +629,10 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   const targets = skill.aoe ? battleState.enemies.filter((en: BattleEnemy) => en.hp > 0) : [e];
   let anyCritEffective = false, anyCritWeak = false;
 
-  const skillDmgMult = typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0;
+  // 攻撃系の特技は、通常攻撃との差が一目で分かるように基礎威力を底上げする。
+  // 回復・補助・弱体化系はこの分岐を通らないため、効果量は変わらない。
+  const SKILL_ATTACK_POWER_BONUS = 1.3;
+  const skillDmgMult = (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0) * SKILL_ATTACK_POWER_BONUS;
 
   targets.forEach((target: BattleEnemy) => {
     const targetElement: ElementKey = target.type.element || 'nature';
@@ -1757,6 +1760,7 @@ async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIER
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally'); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
+  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
   updateAllyHpList();
 
   await wait(500);
@@ -1778,6 +1782,7 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally');
+  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('復活！', `${target.name}　HP ${target.hp}/${target.maxHp}`, 'revive');
   updateAllyHpList();
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
@@ -1801,6 +1806,7 @@ async function performMpPotionHeal(target: Fighter): Promise<void> {
   const mpMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (mpMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mpMesh, { color: 0x5a8cff });
   log(`<span style="color:var(--blue);">${target.name}の MPが 全回復した！</span>`);
+  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
   updateAllyHpList();
 
   await wait(500);

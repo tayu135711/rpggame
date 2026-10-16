@@ -647,6 +647,7 @@ html, body {
   100% { opacity: 0; transform: scale(1.18) rotate(8deg); }
 }
 #coop-anime-fx .coop-slash {
+  --slash-angle: 0deg;
   position: absolute;
   left: 50%;
   top: 54%;
@@ -658,16 +659,16 @@ html, body {
   opacity: 0;
   transform-origin: 0 50%;
 }
-#coop-anime-fx .slash-a { transform: translate(-50%, -50%) rotate(-24deg); }
-#coop-anime-fx .slash-b { transform: translate(-50%, -50%) rotate(10deg); width: min(30vw, 270px); }
-#coop-anime-fx .slash-c { transform: translate(-50%, -50%) rotate(42deg); width: min(24vw, 220px); }
+#coop-anime-fx .slash-a { --slash-angle: -24deg; transform: translate(-50%, -50%) rotate(var(--slash-angle)); }
+#coop-anime-fx .slash-b { --slash-angle: 10deg; transform: translate(-50%, -50%) rotate(var(--slash-angle)); width: min(30vw, 270px); }
+#coop-anime-fx .slash-c { --slash-angle: 42deg; transform: translate(-50%, -50%) rotate(var(--slash-angle)); width: min(24vw, 220px); }
 #coop-anime-fx.strike .coop-slash { animation: coop-slash-hit .34s cubic-bezier(.12,.8,.2,1) both; }
 #coop-anime-fx.strike .slash-b { animation-delay: .035s; }
 #coop-anime-fx.strike .slash-c { animation-delay: .07s; }
 @keyframes coop-slash-hit {
-  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(.05) rotate(-24deg); }
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(.05) rotate(var(--slash-angle)); }
   18% { opacity: .95; }
-  100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.45) rotate(-24deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.45) rotate(var(--slash-angle)); }
 }
 #coop-anime-fx .coop-finish-ring {
   position: absolute;
@@ -687,6 +688,76 @@ html, body {
   100% { opacity: 0; transform: translate(-50%, -50%) scale(5.5); }
 }
 #coop-anime-fx.finisher .coop-speed-lines { animation-duration: .65s; opacity: 1; }
+
+/* 派手さの強化。追加のDOM/パーティクルは使わず、既存レイヤーの発光と変形だけを増幅する。 */
+#coop-anime-fx.finisher::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--coop-color) 42%, transparent), transparent 42%);
+  opacity: 0;
+  animation: coop-finisher-flash .52s ease-out both;
+}
+@keyframes coop-finisher-flash { 0% { opacity: 0; } 18% { opacity: .95; } 100% { opacity: 0; } }
+#coop-anime-fx.finisher .coop-slash { height: max(7px, 1.2vmin); filter: drop-shadow(0 0 13px var(--coop-color)); }
+#coop-anime-fx.finisher .coop-finish-ring { border-width: max(5px, .8vmin); box-shadow: 0 0 44px var(--coop-color), inset 0 0 28px var(--coop-color); }
+#coop-anime-fx.element-fire.finisher .coop-fire-bursts { filter: brightness(1.35) saturate(1.45); }
+#coop-anime-fx.element-fire.finisher .coop-fire-burst { width: 24vmin; height: 24vmin; border-width: max(5px,.7vmin); }
+#coop-anime-fx.element-water.finisher .coop-water-wave { border-width: max(3px,.55vmin); box-shadow: 0 0 28px #35bfff, 0 0 56px #baf4ff; }
+#coop-anime-fx.element-nature.finisher .coop-nature-vines i { width: 58vw; height: 3vmin; border-width: max(3px,.55vmin); filter: drop-shadow(0 0 13px #48d66a); }
+#coop-anime-fx.element-dark.finisher .coop-dark-void::before { width: 28vmin; height: 28vmin; border-width: max(5px,.8vmin); box-shadow: 0 0 34px #7b35c9, inset 0 0 24px #7b35c9; }
+#coop-anime-fx.element-dark.finisher .coop-dark-void::after { width: 15vmin; height: 15vmin; border-width: max(4px,.65vmin); }
+#coop-anime-fx.element-light.finisher .coop-light-stars i { width: max(3px,.8vmin); height: 34vmin; filter: drop-shadow(0 0 13px #fff3a0); }
+
+/* 属性別の総攻撃差分。炎は短い衝撃の連打、水は余韻のある波紋で見分ける。 */
+#coop-anime-fx .coop-fire-bursts, #coop-anime-fx .coop-water-waves { display: none; position: absolute; inset: 0; }
+#coop-anime-fx.element-fire .coop-fire-bursts, #coop-anime-fx.element-water .coop-water-waves { display: block; }
+.coop-fire-burst { position: absolute; left: 50%; top: 54%; width: 16vmin; height: 16vmin; border: max(3px,.45vmin) solid #ffd36a; border-radius: 50%; transform: translate(-50%,-50%) scale(.1); opacity: 0; filter: drop-shadow(0 0 10px #ff5a14); }
+.coop-fire-burst::before, .coop-fire-burst::after { content: ''; position: absolute; left: 50%; top: 50%; width: 150%; height: max(3px,.5vmin); background: linear-gradient(90deg, transparent, #fff4b0, transparent); transform: translate(-50%,-50%) rotate(45deg); }
+.coop-fire-burst::after { transform: translate(-50%,-50%) rotate(-45deg); }
+#coop-anime-fx.strike .coop-fire-burst { animation: coop-fire-orara .3s cubic-bezier(.1,.9,.2,1) both; }
+#coop-anime-fx.strike .coop-fire-burst:nth-child(2) { animation-delay: .08s; }
+#coop-anime-fx.strike .coop-fire-burst:nth-child(3) { animation-delay: .16s; }
+@keyframes coop-fire-orara { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.1); } 22% { opacity: 1; transform: translate(-50%,-50%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%,-50%) scale(2.2); } }
+.coop-water-wave { position: absolute; left: 50%; top: 56%; width: 13vmin; height: 7vmin; border: max(2px,.35vmin) solid #d7f7ff; border-radius: 50%; transform: translate(-50%,-50%) scale(.25); opacity: 0; box-shadow: 0 0 16px #35bfff; }
+#coop-anime-fx.active .coop-water-wave { animation: coop-water-flow 1.8s cubic-bezier(.2,.7,.2,1) infinite; }
+#coop-anime-fx.active .coop-water-wave:nth-child(2) { animation-delay: .4s; }
+#coop-anime-fx.active .coop-water-wave:nth-child(3) { animation-delay: .8s; }
+@keyframes coop-water-flow { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.25) rotate(-4deg); } 22% { opacity: .75; } 100% { opacity: 0; transform: translate(-50%,-50%) scale(3.2) rotate(8deg); } }
+
+/* 自然: 画面の端から蔓が伸び、中心へ巻きつく */
+#coop-anime-fx .coop-nature-vines, #coop-anime-fx .coop-dark-void, #coop-anime-fx .coop-light-stars { display: none; position: absolute; inset: 0; }
+#coop-anime-fx.element-nature .coop-nature-vines, #coop-anime-fx.element-dark .coop-dark-void, #coop-anime-fx.element-light .coop-light-stars { display: block; }
+.coop-nature-vines i { position: absolute; left: 50%; top: 55%; width: 42vw; height: 2.2vmin; border: max(2px,.35vmin) solid #baff82; border-left-color: transparent; border-right-color: transparent; border-radius: 50%; opacity: 0; transform: translate(-50%,-50%) rotate(var(--vine-angle)) scaleX(.1); filter: drop-shadow(0 0 7px #48d66a); }
+.coop-nature-vines i:nth-child(1) { --vine-angle: -28deg; }.coop-nature-vines i:nth-child(2) { --vine-angle: 16deg; }.coop-nature-vines i:nth-child(3) { --vine-angle: 55deg; }.coop-nature-vines i:nth-child(4) { --vine-angle: -62deg; }
+#coop-anime-fx.active .coop-nature-vines i { animation: coop-vine-wrap 1.7s cubic-bezier(.2,.8,.2,1) infinite; }
+#coop-anime-fx.active .coop-nature-vines i:nth-child(2) { animation-delay: .18s; } #coop-anime-fx.active .coop-nature-vines i:nth-child(3) { animation-delay: .36s; } #coop-anime-fx.active .coop-nature-vines i:nth-child(4) { animation-delay: .54s; }
+@keyframes coop-vine-wrap { 0% { opacity: 0; transform: translate(-50%,-50%) rotate(var(--vine-angle)) scaleX(.1) translateX(-18%); } 25% { opacity: .85; } 100% { opacity: 0; transform: translate(-50%,-50%) rotate(calc(var(--vine-angle) + 22deg)) scaleX(1.15) translateX(18%); } }
+
+/* 闇: 周囲の光を中心へ吸い込む逆向きの渦 */
+.coop-dark-void::before, .coop-dark-void::after { content: ''; position: absolute; left: 50%; top: 55%; width: 18vmin; height: 18vmin; border: max(3px,.55vmin) solid #d6a4ff; border-left-color: transparent; border-radius: 50%; transform: translate(-50%,-50%) rotate(0deg) scale(1.8); opacity: 0; box-shadow: 0 0 18px #7b35c9, inset 0 0 12px #7b35c9; }
+.coop-dark-void::after { width: 10vmin; height: 10vmin; border-color: #fff0ff; border-bottom-color: transparent; }
+#coop-anime-fx.active .coop-dark-void::before { animation: coop-void-pull 1.15s ease-in infinite; } #coop-anime-fx.active .coop-dark-void::after { animation: coop-void-pull .8s ease-in .15s infinite; }
+@keyframes coop-void-pull { 0% { opacity: 0; transform: translate(-50%,-50%) rotate(0) scale(2.1); } 25% { opacity: .85; } 100% { opacity: 0; transform: translate(-50%,-50%) rotate(-240deg) scale(.18); } }
+
+/* 光: 中心から一瞬だけ星形の放射が走る */
+.coop-light-stars i { position: absolute; left: 50%; top: 55%; width: max(2px,.55vmin); height: 22vmin; background: linear-gradient(transparent, #fff, #ffe36b, transparent); opacity: 0; transform-origin: 50% 100%; transform: translate(-50%,-100%) rotate(var(--star-angle)) scaleY(.1); filter: drop-shadow(0 0 7px #fff3a0); }
+.coop-light-stars i:nth-child(1) { --star-angle: 0deg; }.coop-light-stars i:nth-child(2) { --star-angle: 60deg; }.coop-light-stars i:nth-child(3) { --star-angle: 120deg; }.coop-light-stars i:nth-child(4) { --star-angle: 180deg; }.coop-light-stars i:nth-child(5) { --star-angle: 240deg; }.coop-light-stars i:nth-child(6) { --star-angle: 300deg; }
+#coop-anime-fx.active .coop-light-stars i { animation: coop-light-flare 1.05s ease-out infinite; }
+#coop-anime-fx.active .coop-light-stars i:nth-child(2) { animation-delay: .08s; } #coop-anime-fx.active .coop-light-stars i:nth-child(3) { animation-delay: .16s; } #coop-anime-fx.active .coop-light-stars i:nth-child(4) { animation-delay: .24s; } #coop-anime-fx.active .coop-light-stars i:nth-child(5) { animation-delay: .32s; } #coop-anime-fx.active .coop-light-stars i:nth-child(6) { animation-delay: .4s; }
+@keyframes coop-light-flare { 0% { opacity: 0; transform: translate(-50%,-100%) rotate(var(--star-angle)) scaleY(.1); } 20% { opacity: .95; } 100% { opacity: 0; transform: translate(-50%,-100%) rotate(var(--star-angle)) scaleY(1.2); } }
+
+/* 食事・レベルアップで「変化前 → 変化後」を中央に読ませるカード */
+.stat-change-overlay, .battle-resource-callout { position: fixed; left: 50%; top: 18%; z-index: 120; min-width: min(310px, 86vw); padding: 11px 14px; border: 2px solid var(--ink); border-radius: 12px; background: rgba(255,252,231,.97); box-shadow: 4px 4px 0 var(--ink), 0 0 24px rgba(255,214,72,.45); text-align: center; opacity: 0; pointer-events: none; transform: translate(-50%, -16px) scale(.9); }
+.stat-change-overlay.show, .battle-resource-callout.show { animation: stat-card-in .28s cubic-bezier(.2,1.4,.4,1) forwards; }
+.stat-change-overlay.level { border-color: #b94738; background: linear-gradient(180deg,#fff8bf,#fff0a1); }
+.stat-change-overlay.eat { border-color: #23835d; background: linear-gradient(180deg,#f2fff4,#d9f7e5); }
+.stat-change-title { font-size: 15px; font-weight: 900; color: var(--plum); margin-bottom: 7px; }
+.stat-change-row { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; font-size: 12px; font-weight: 800; text-align: right; }
+.stat-change-row span { text-align: left; }.stat-change-row b { color: #6e6870; }.stat-change-row i { font-style: normal; color: var(--plum); }.stat-change-row strong { color: #bf382e; font-size: 14px; }.stat-change-row em { font-style: normal; color: #21834e; }
+.battle-resource-callout { top: 33%; min-width: 230px; }
+.battle-resource-callout strong, .battle-resource-callout span { display: block; }.battle-resource-callout strong { font-size: 22px; }.battle-resource-callout span { margin-top: 4px; font-weight: 800; }.battle-resource-callout.heal { color: #147943; border-color: #2ca66f; background: #e9fff0; }.battle-resource-callout.revive { color: #8b5700; border-color: #e5a51c; background: #fff3bd; }.battle-resource-callout.mp { color: #245db7; border-color: #4f8de8; background: #e9f2ff; }
+@keyframes stat-card-in { 0% { opacity: 0; transform: translate(-50%,-16px) scale(.9); } 15% { opacity: 1; } 75% { opacity: 1; transform: translate(-50%,0) scale(1); } 100% { opacity: 0; transform: translate(-50%,-8px) scale(.98); } }
 
 #battle-title {
   position: absolute;
@@ -857,9 +928,10 @@ html, body {
 #battle-log { display: none !important; }
 #battle-action-status {
   box-sizing: border-box;
-  width: min(720px, calc(100% - 280px));
+  width: min(720px, calc(100% - 16px));
   height: 30px;
-  margin: 0 0 4px 8px;
+  margin: 0 auto 4px;
+  align-self: center;
   padding: 5px 10px;
   overflow: hidden;
   border-left: 3px solid #64bee3;
@@ -881,7 +953,7 @@ html, body {
 .battle-log-heal { color: #72efaa; font-size: 1.12em; }
 .battle-log-crit { color: #ff8b8b; font-weight: 900; }
 @media (max-height: 480px) {
-  #battle-action-status { width: calc(100% - 190px); height: 25px; margin-left: 6px; padding: 3px 7px; font-size: 10px; line-height: 19px; }
+  #battle-action-status { width: calc(100% - 16px); height: 25px; margin: 0 auto 3px; padding: 3px 7px; font-size: 10px; line-height: 19px; }
 }
 
 /* =========================================================
@@ -3992,7 +4064,7 @@ html.is-touch-device #mobile-action   { display: block; }
   .btn, button { min-height:34px; }
   .shop-buy-btn { min-height:36px; padding:8px 10px; }
   .shop-item-row { gap:7px; padding:9px 8px; }
-  #battle-action-status { width:calc(100% - 206px); height:25px; margin:0 0 3px 6px; padding:3px 6px; font-size:10px; line-height:19px; }
+  #battle-action-status { width:calc(100% - 16px); height:25px; margin:0 auto 3px; padding:3px 6px; font-size:10px; line-height:19px; }
   #enemy-intent-row { max-width:96vw; }
   .enemy-intent-chip { min-width:82px; }
   #dex-grid { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:6px; }

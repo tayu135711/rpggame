@@ -1893,13 +1893,13 @@ test('頭に装備を付けて標準の帽子を省く時は、頭頂部を髪�
   assert.match(src, /headGroup\.add\(hairTop\);/);
 });
 
-test('行動ステータスは下部に一行で表示し、コマンドドック用の幅を残す', () => {
+test('行動ステータスは下部中央に一行で表示する', () => {
   const css = readSrc('css/style.css');
   const html = readSrc('index.html');
   assert.ok(html.includes('id="battle-action-status"') && !html.includes('id="battle-log-history"'));
   assert.match(css, /#battle-action-status\s*\{[^}]*height: 30px;[^}]*white-space: nowrap;/, 'ステータスは一行に固定');
-  assert.match(css, /#battle-action-status\s*\{[^}]*width: min\(720px, calc\(100% - 280px\)\)/, '通常画面で右下コマンドを避ける');
-  assert.match(css, /#battle-action-status\s*\{ width:calc\(100% - 206px\); height:25px;/, 'スマホでコマンド用の幅を残す');
+  assert.match(css, /#battle-action-status\s*\{[^}]*width: min\(720px, calc\(100% - 16px\)\)[^}]*margin: 0 auto 4px;/, '通常画面で下部中央に寄せる');
+  assert.match(css, /#battle-action-status\s*\{ width:calc\(100% - 16px\); height:25px; margin:0 auto 3px;/, 'スマホでも下部中央に寄せる');
   assert.match(css, /@media \(max-height: 480px\) \{\s+body #party-roster \{ max-height: calc\(100vh - 118px\); \}\s+\.box-view-note \{ display: none; \}/, '低い画面でボックスの説明を隠し一覧を広げている');
 });
 

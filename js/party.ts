@@ -105,6 +105,12 @@ interface LevelUpResult {
   learnedSkill?: SkillDef | null;
   hpBoost?: number;
   atkBoost?: number;
+  hpBefore?: number;
+  hpAfter?: number;
+  atkBefore?: number;
+  atkAfter?: number;
+  mpBefore?: number;
+  mpAfter?: number;
 }
 
 /** getEvolutionInfo() の戻り値 */
@@ -425,6 +431,9 @@ function gainExp(fighter: Fighter, amount: number): void {
   fighter.exp += amount;
 
   const startLevel = fighter.level;
+  const hpBeforeLevel = fighter.maxHp;
+  const atkBeforeLevel = fighter.atk;
+  const mpBeforeLevel = fighter.maxMp;
   let hpGrowTotal = 0, atkGrowTotal = 0;
   let leveledUp = false;
   const maxMpBefore = fighter.maxMp;
@@ -466,12 +475,22 @@ function gainExp(fighter: Fighter, amount: number): void {
     // レベルアップ演出画面に載せる集計エントリ (キャラ1人につき1件、無ければ新規作成)
     let luEntry = levelUpResultsQueue.find(r => r.fighter === fighter);
     if (!luEntry) {
-      luEntry = { fighter, startLevel, hpGrow: 0, atkGrow: 0, mpGrow: 0, evolved: false, rarityUp: false, newRarity: null, skillUnlocked: false };
+      luEntry = { fighter, startLevel, hpGrow: 0, atkGrow: 0, mpGrow: 0, evolved: false, rarityUp: false, newRarity: null, skillUnlocked: false,
+        hpBefore: hpBeforeLevel, hpAfter: fighter.maxHp, atkBefore: atkBeforeLevel, atkAfter: fighter.atk,
+        mpBefore: mpBeforeLevel, mpAfter: fighter.maxMp };
       levelUpResultsQueue.push(luEntry);
     }
     luEntry.hpGrow += hpGrowTotal;
     luEntry.atkGrow += atkGrowTotal;
     luEntry.mpGrow += mpGrowTotal;
+    luEntry.hpAfter = fighter.maxHp;
+    luEntry.atkAfter = fighter.atk;
+    luEntry.mpAfter = fighter.maxMp;
+    showStatChangeOverlay(`${fighter.name} が レベルアップ！`, [
+      { label: '最大HP', before: luEntry.hpBefore ?? fighter.maxHp - hpGrowTotal, after: fighter.maxHp, gain: hpGrowTotal },
+      { label: 'こうげき', before: luEntry.atkBefore ?? fighter.atk - atkGrowTotal, after: fighter.atk, gain: atkGrowTotal },
+      ...(mpGrowTotal > 0 ? [{ label: '最大MP', before: luEntry.mpBefore ?? fighter.maxMp - mpGrowTotal, after: fighter.maxMp, gain: mpGrowTotal }] : []),
+    ], 'level');
 
     // 2026/08/03 追加(2026/08/04 再復元): とくぎ解放(Lv到達)の検出。レベルアップ演出画面に専用バッジを出す
     if (typeof SKILL_UNLOCK_LEVEL === 'number' && startLevel < SKILL_UNLOCK_LEVEL && fighter.level >= SKILL_UNLOCK_LEVEL) {
@@ -861,6 +880,25 @@ function showToast(msg: string, opts: ToastOptions = {}): void {
     t.classList.remove('suspense');
   }, opts.duration || 2200);
 }
+
+interface StatChangeRow { label: string; before: number; after: number; gain: number; }
+/** 数値の変化を一瞬のトーストではなく、現在値つきのカードで見せる共通演出。 */
+function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'level' | 'eat' = 'level'): void {
+  const valid = rows.filter(r => r.gain !== 0);
+  if (!valid.length) return;
+  let el = document.getElementById('stat-change-overlay') as HTMLElement | null;
+  if (!el) { el = document.createElement('div'); el.id = 'stat-change-overlay'; document.body.appendChild(el); }
+  el.className = `stat-change-overlay ${theme}`;
+  el.innerHTML = `<div class="stat-change-title">${title}</div>${valid.map(r => `
+    <div class="stat-change-row"><span>${r.label}</span><b>${r.before}</b><i>→</i><strong>${r.after}</strong><em>+${r.gain}</em></div>`).join('')}`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: ReturnType<typeof setTimeout> };
+  clearTimeout(withTimer.timer);
+  withTimer.timer = setTimeout(() => el?.classList.remove('show'), 3200);
+}
+window.showStatChangeOverlay = showStatChangeOverlay;
 
 /* ---------------------------------------------------------
    装備の装着・解除処理

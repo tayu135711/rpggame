@@ -183,12 +183,17 @@ function finishDialogueLine(): void {
 
 function renderDialogueLineText(text: string, speaker: string): void {
   if (!dialogueTextEl) return;
-  const shouldType = isProtagonistSpeaker(speaker) && !!text;
+  // 2026/10/16 追加: 設定の「文字の速さ」(はやい=0.45倍 / すぐ表示=0 / ふつう=1)
+  const typingSpeedScale = (typeof window.getTextSpeedScale === 'function') ? window.getTextSpeedScale() : 1;
+  const isProtagonistLine = isProtagonistSpeaker(speaker) && !!text;
+  const shouldType = isProtagonistLine && typingSpeedScale > 0;
   stopDialogueTyping();
   dialogueCurrentLineText = text || '';
   dialogueCurrentVisibleLength = 0;
   if (!shouldType) {
-    stopDialogueSpeech();
+    // 「すぐ表示」でも、主人公の声(読み上げ)は今までどおり流す。文字だけを1文字ずつ出さない
+    if (isProtagonistLine) speakDialogueLine(dialogueCurrentLineText, speaker);
+    else stopDialogueSpeech();
     dialogueTextEl.textContent = dialogueCurrentLineText;
     return;
   }
@@ -206,7 +211,7 @@ function renderDialogueLineText(text: string, speaker: string): void {
     dialogueCurrentVisibleLength += 1;
     dialogueTextEl.textContent = dialogueCurrentLineText.slice(0, dialogueCurrentVisibleLength);
     const prevChar = dialogueCurrentLineText[dialogueCurrentVisibleLength - 2] || '';
-    const delay = getDialogueTypingDelay(nextChar, prevChar);
+    const delay = getDialogueTypingDelay(nextChar, prevChar) * typingSpeedScale;
     dialogueTypingTimer = window.setTimeout(revealNextChar, delay);
   };
   revealNextChar();

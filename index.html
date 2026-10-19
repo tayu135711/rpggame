@@ -354,7 +354,6 @@
   <div id="title-menu">
     <button class="btn title-btn title-btn-primary" id="btn-title-continue"><span class="title-btn-icon">▶</span><span>つづきから</span><small>冒険を再開する</small></button>
     <button class="btn title-btn title-btn-secondary" id="btn-title-new"><span class="title-btn-icon">✦</span><span>はじめから</span><small>新しい旅を始める</small></button>
-    <button class="btn title-btn title-btn-quiet" id="btn-title-chapters"><span class="title-btn-icon">▦</span><span>章を選ぶ</span><small>解放済みの章から遊ぶ</small></button>
     <button class="btn title-btn title-btn-quiet" id="btn-title-settings"><span class="title-btn-icon">⚙</span><span>設定</span><small>音量などを調整する</small></button>
   </div>
   <div class="title-bottom-panel"><div class="title-tip-label">TODAY'S DISCOVERY</div><div id="title-tip">島のどこかに、まだ知らない食べ物が眠っています。</div></div>
@@ -373,7 +372,44 @@
 <!-- タイトル画面の音量設定 -->
 <div id="audio-settings-modal" aria-hidden="true">
   <div id="audio-settings-box" class="tag-panel">
-    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>サウンド設定</h2><p>音楽と効果音を別々に調整できます</p></div>
+    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>設定</h2><p>画質と音量を、この端末に合わせて調整できます</p></div>
+    <section class="settings-section" aria-label="画質">
+      <h3 class="settings-heading">画質</h3>
+      <div class="gfx-presets" role="group" aria-label="画質プリセット">
+        <button class="gfx-preset-btn" type="button" data-gfx-preset="light"><strong>かるい</strong><small>処理がおもい端末向け</small></button>
+        <button class="gfx-preset-btn" type="button" data-gfx-preset="normal"><strong>ふつう</strong><small>これまでと同じ</small></button>
+        <button class="gfx-preset-btn" type="button" data-gfx-preset="high"><strong>きれい</strong><small>性能の高いPC向け</small></button>
+      </div>
+      <p id="gfx-preset-note" class="gfx-note">いまの画質: ふつう</p>
+      <div class="gfx-row"><span class="gfx-label">解像度<small>大きいほどくっきり・おもい</small></span>
+        <div class="gfx-seg" data-gfx-key="renderScale"><button type="button" data-value="0.75">75%</button><button type="button" data-value="1">100%</button><button type="button" data-value="1.5">150%</button><button type="button" data-value="native">画面に合わせる</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">影<small>おもい端末は「なし」</small></span>
+        <div class="gfx-seg" data-gfx-key="shadow"><button type="button" data-value="off">なし</button><button type="button" data-value="normal">ふつう</button><button type="button" data-value="high">きれい</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">まぶしさ<small>光のにじみ。眩しい時は弱める</small></span>
+        <div class="gfx-seg" data-gfx-key="bloom"><button type="button" data-value="off">なし</button><button type="button" data-value="weak">よわい</button><button type="button" data-value="normal">ふつう</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">雰囲気<small>四隅を暗くして色味を整える</small></span>
+        <div class="gfx-seg" data-gfx-key="look"><button type="button" data-value="off">なし</button><button type="button" data-value="weak">よわい</button><button type="button" data-value="normal">ふつう</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">最大FPS<small>低いほど省電力</small></span>
+        <div class="gfx-seg" data-gfx-key="fpsLimit"><button type="button" data-value="30">30</button><button type="button" data-value="60">60</button><button type="button" data-value="0">制限なし</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">FPS表示<small>画面の左上に出す</small></span>
+        <div class="gfx-seg" data-gfx-key="showFps"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
+    </section>
+    <section class="settings-section" aria-label="あそびやすさ">
+      <h3 class="settings-heading">あそびやすさ</h3>
+      <div class="gfx-row"><span class="gfx-label">画面のゆれ<small>戦闘のカメラのゆれ</small></span>
+        <div class="gfx-seg" data-gfx-key="shake"><button type="button" data-value="off">なし</button><button type="button" data-value="weak">よわい</button><button type="button" data-value="normal">ふつう</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">画面のフラッシュ<small>攻撃や必殺技の光。まぶしい時に</small></span>
+        <div class="gfx-seg" data-gfx-key="flash"><button type="button" data-value="off">なし</button><button type="button" data-value="weak">よわい</button><button type="button" data-value="normal">ふつう</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">ヒットストップ<small>着弾の一瞬の止まり</small></span>
+        <div class="gfx-seg" data-gfx-key="hitStop"><button type="button" data-value="off">なし</button><button type="button" data-value="weak">よわい</button><button type="button" data-value="normal">ふつう</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">文字の速さ<small>主人公のセリフ</small></span>
+        <div class="gfx-seg" data-gfx-key="textSpeed"><button type="button" data-value="normal">ふつう</button><button type="button" data-value="fast">はやい</button><button type="button" data-value="instant">すぐ表示</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">文字の大きさ<small>会話ウィンドウ</small></span>
+        <div class="gfx-seg" data-gfx-key="textSize"><button type="button" data-value="normal">ふつう</button><button type="button" data-value="large">大きい</button><button type="button" data-value="xlarge">とても大きい</button></div></div>
+      <div class="gfx-row"><span class="gfx-label">カメラの距離<small>島とフィールド</small></span>
+        <div class="gfx-seg" data-gfx-key="cameraDistance"><button type="button" data-value="near">近い</button><button type="button" data-value="normal">ふつう</button><button type="button" data-value="far">遠い</button></div></div>
+    </section>
+    <h3 class="settings-heading">サウンド</h3>
     <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>
     <label class="audio-setting-row"><span>効果音</span><input id="sfx-volume-range" type="range" min="0" max="100" step="1" value="50"><output id="sfx-volume-value">50%</output></label>
     <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>
@@ -438,6 +474,7 @@
         <button class="btn" id="btn-open-help">あそびかた</button>
         <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
         <button class="btn" id="btn-decoration-mode">デコモード：オフ</button>
+        <button class="btn" id="btn-open-settings">設定</button>
       </div>
     </div>
     <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
@@ -1254,6 +1291,7 @@
 <script src="js/battle-ui.ts"></script>
 <script src="js/battle-commands.ts"></script>
 <script src="js/battle-coop.ts"></script>
+<script src="js/graphics-settings.ts"></script>
 <script src="js/main.ts"></script>
 -->
 

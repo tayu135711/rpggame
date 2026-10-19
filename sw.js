@@ -103,6 +103,7 @@ const PRECACHE_URLS = [
   './js/battle-ui.js',
   './js/battle-commands.js',
   './js/battle-coop.js',
+  './js/graphics-settings.js', // 2026/10/16 追加: 画質・FPS・まぶしさの設定
   './js/main.js',
   './icons/icon-192.png',
   './icons/icon-512.png',

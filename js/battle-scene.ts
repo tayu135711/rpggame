@@ -66,6 +66,24 @@ function setBattleSlowMotion(scale: number, realDurationMs: number): void {
   battleSlowMoUntilReal = performance.now() + realDurationMs;
 }
 
+/**
+ * 2026/10/16 追加: ヒットストップ(着弾の瞬間だけ、演出の時間をほぼ止める)。
+ * 以前は triggerHitReaction が setBattleSlowMotion(0.04, ...) を直接呼んでいたため、ボス撃破などの長いスローモーション
+ * (0.22倍で900ms)が動いている最中に被弾演出が入ると、短い止まりに「上書き」されて、その長い演出が途中で終わってしまう弱点があった。
+ * ここでは、より長いスローモーションが動いている間は上書きしない。また、強い攻撃ほど長く止める
+ * (通常55ms / 強い攻撃90ms / 会心150ms / 撃破110ms)ために、呼び出し側が時間を渡す。
+ * 設定の「ヒットストップ」(なし=0 / よわい=0.5 / ふつう=1)の倍率も掛ける。
+ */
+function triggerHitStop(realDurationMs: number): void {
+  const scale = (typeof window.getHitStopScale === 'function') ? window.getHitStopScale() : 1;
+  const ms = realDurationMs * scale;
+  if (ms <= 0) return;
+  const now = performance.now();
+  if (battleSlowMoUntilReal > now + ms) return;
+  battleAnimTimeScale = 0.04;
+  battleSlowMoUntilReal = now + ms;
+}
+
 /** 即座に通常速度へ戻す(演出の中断・バトル終了時の保険用)。 */
 function resetBattleTimeScale(): void {
   battleAnimTimeScale = 1;
@@ -355,7 +373,10 @@ interface StageSkyTheme {
 
 /** ステージ別の空・地面・ライティング配色表。表に無いステージはSTAGE_SKY_THEME_DEFAULTを使う。 */
 const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
-  1:  { skyTop: '#ffd9ec', skyHorizon: '#ff5f9e', groundInner: '#fff3f8', groundOuter: '#e6a8c4', hemiSky: '#ffe6f2', hemiGround: '#ff9fc6', hemiIntensity: 0.75, sunColor: '#ffffff', sunIntensity: 0.49/*旧 1.05/0.8*/ }, // ケーキ: 淡ピンク→濃ピンク、ピンク白大理石風の地面
+  // 2026/10/16 修正: groundInner が #fff3f8(ほぼ純白)だと、地面の明るさ(0.96)×光の合計(hemi0.75+sun0.49≒1.24)が1.0を超えて
+  // 画面の10%がほぼ真っ白に飛んでいた(全ステージの戦闘画面を計測して、このステージだけが突出: 他は0.2%以下)。
+  // ピンク白大理石風は保ったまま、中心を少し濃いピンクにして白飛びを避ける。
+  1:  { skyTop: '#ffd9ec', skyHorizon: '#ff5f9e', groundInner: '#efb4cc', groundOuter: '#d68db0', hemiSky: '#ffe6f2', hemiGround: '#ff9fc6', hemiIntensity: 0.75, sunColor: '#ffffff', sunIntensity: 0.49/*旧 1.05/0.8*/ }, // ケーキ: 淡ピンク→濃ピンク、ピンク白大理石風の地面
   2:  { skyTop: '#d8a878', skyHorizon: '#5a3a20', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8c8a0', hemiGround: '#6a4326', hemiIntensity: 0.71,  sunColor: '#ffdca0', sunIntensity: 0.52/*旧 0.9/0.8*/ }, // わがし: 暖茶色→深茶、木目風の暖色地面
   3:  { skyTop: '#ffe066', skyHorizon: '#e8792a', groundInner: '#9fc45a', groundOuter: '#5a7a2a', hemiSky: '#fff2b8', hemiGround: '#7a9a3a', hemiIntensity: 0.72,  sunColor: '#fff0c0', sunIntensity: 0.52/*旧 1/0.85*/ }, // フルーツ: 橙黄→濃橙、草地風の地面
   4:  { skyTop: '#ff8f5a', skyHorizon: '#b8241a', groundInner: '#e8c88a', groundOuter: '#b8905a', hemiSky: '#ffd8b0', hemiGround: '#b8503a', hemiIntensity: 0.72,  sunColor: '#ffcf9e', sunIntensity: 0.52/*旧 1/0.85*/ }, // カニ: 赤橙→深赤、砂地風の地面

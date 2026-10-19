@@ -1615,6 +1615,28 @@ body.title-screen-active #mobile-action {
 @media (max-width: 560px) { #appearance-options { grid-template-columns: 1fr; gap: 6px; }.appearance-choice { min-height: 0; flex-direction: row; justify-content: flex-start; padding: 8px 12px; text-align: left; }.appearance-choice-icon { width: 45px; height: 45px; flex: 0 0 45px; font-size: 24px; }.appearance-choice-copy { text-align: left; }.appearance-check { top: 50%; right: 10px; transform: translateY(-50%); }.appearance-footer { align-items: stretch; flex-direction: column; text-align: center; }.appearance-footer .btn { width: 100%; } }
 @media (max-width: 560px) { #title-screen::after { inset: 7px; border-radius: 12px; }.title-topline { top: max(15px, env(safe-area-inset-top)); left: 18px; right: 18px; font-size: 7px; }.title-version { display: none; } #title-logo-wrap { transform: translateY(-5vh); } #title-logo { font-size: min(62px, 19vw); } #title-sub { font-size: 11px; }.title-copy { font-size: 9px; }.title-btn { grid-template-columns: 26px 1fr; min-height: 44px; padding: 5px 11px; font-size: 14px; }.title-btn small { display: none; }.title-bottom-panel { left: 18px; right: 18px; bottom: max(14px, env(safe-area-inset-bottom)); width: auto; padding: 8px 11px; }.title-bottom-panel #title-tip { font-size: 9px; }.title-btn-quiet { min-height: 38px; }.title-btn-quiet .title-btn-icon { width: 22px; height: 22px; } }
 
+/* 2026/10/16 修正(実ブラウザ確認で見つけたタイトル画面の重なり・はみ出し)
+   ①胃袋バッジ(#stamina-badge)は#island-overlayの外にあるため、タイトルの半透明背景から透けて見えていた
+   ②ver.表記が右上の全画面ボタン(top/right 14px・40px角)の真下に隠れていた
+   ③ミュートボタンの「♪ オン」が円の中で2行に折り返していた
+   ④スマホ横向きなど高さの低い画面で、豆知識パネルが「章を選ぶ/設定」を覆い、ロゴ上部も画面外にはみ出していた */
+body.title-screen-active #stamina-badge { display: none !important; }
+@media (min-width: 561px) { .title-topline { right: max(68px, calc(env(safe-area-inset-right) + 68px)); } }
+#btn-mute-toggle { width: auto; min-width: 42px; padding: 0 11px; border-radius: 21px; white-space: nowrap; font-size: 11px; line-height: 1; }
+@media (max-height: 520px) {
+  #title-logo-wrap { transform: none; }
+  .title-logo-badge { margin-bottom: 2px; font-size: 9px; }
+  #title-logo { font-size: min(44px, 12vh); }
+  #title-sub { margin-top: 2px; font-size: 10px; }
+  .title-copy { display: none; }
+  #title-menu { gap: 5px; transform: none; }
+  .title-btn { min-height: 34px; padding: 3px 12px 3px 10px; font-size: 13px; }
+  .title-btn-icon { width: 22px; height: 22px; font-size: 12px; }
+  .title-bottom-panel { box-sizing: border-box; width: min(300px, calc(50vw - 200px)); padding: 7px 10px; }
+  .title-bottom-panel #title-tip { font-size: 9px; }
+}
+@media (max-height: 520px) and (max-width: 719px) { .title-bottom-panel { display: none; } }
+
 /* 2026/07/25 修正: 以前は中央に固定サイズの箱で表示していて周りに余白(枠外の背景)が
    見えてしまっていたため、3Dビューを画面いっぱいに広げ、UIはその上に重ねる形にした */
 #island-canvas-wrap {
@@ -6408,3 +6430,40 @@ html.is-touch-device #mobile-action   { display: block; }
 /* 2026/08/13: ここに #island-title 等の @media (min-width:701px) ブロックが
    もう1つ(1495行目のブロックと完全重複した内容で)存在していたため削除。
    デスクトップ表示の拡大指定は上の1495行目のブロックに一本化されている */
+
+
+/* =========================================================
+   2026/10/16 追加: 設定画面(画質・FPS・まぶしさ・画面のゆれ) — js/graphics-settings.ts
+   既存の #audio-settings-modal(タイトル/島メニュー共通)に、画質の項目を足したもの。
+   高さが足りない画面(スマホ横向きなど)では、ボックスの中だけがスクロールする。
+========================================================= */
+.settings-heading { margin: 16px 0 0; font-size: 13px; letter-spacing: .12em; color: #ffe48b; }
+.settings-section { display: block; }
+.gfx-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.gfx-preset-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px; border: 2px solid #466175; border-radius: 10px; background: rgba(255,255,255,.06); color: #eef6ff; font-family: inherit; cursor: pointer; }
+.gfx-preset-btn strong { font-size: 15px; }
+.gfx-preset-btn small { font-size: 10px; color: #b9cadb; line-height: 1.3; }
+.gfx-preset-btn.selected, .gfx-seg button.selected { border-color: #ffe48b; background: rgba(255,228,139,.2); color: #fff; }
+.gfx-note { margin: 8px 0 0; font-size: 12px; color: #b9cadb; text-align: center; }
+.gfx-row { display: grid; grid-template-columns: minmax(96px, 31%) 1fr; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 11px; border: 2px solid #466175; border-radius: 10px; background: rgba(255,255,255,.06); }
+.gfx-label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 700; color: #eef6ff; }
+.gfx-label small { font-size: 10px; font-weight: 400; color: #b9cadb; line-height: 1.3; }
+.gfx-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.gfx-seg button { flex: 1 1 auto; min-height: 34px; padding: 4px 10px; border: 2px solid #466175; border-radius: 8px; background: rgba(0,0,0,.25); color: #dbe8f5; font-family: inherit; font-size: 12px; cursor: pointer; }
+.gfx-preset-btn:focus-visible, .gfx-seg button:focus-visible { outline: 2px solid #ffe48b; outline-offset: 2px; }
+@media (max-width: 480px) {
+  .gfx-row { grid-template-columns: 1fr; gap: 6px; }
+  .gfx-label { flex-direction: row; align-items: baseline; gap: 8px; }
+}
+#gfx-fps { position: fixed; top: 2px; left: 4px; z-index: 500; display: none; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: #7dff9a; font: 700 11px/1.3 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }
+
+/* 2026/10/16 修正: #appearance-box / #audio-settings-box は box-sizing: content-box のまま max-height: min(680px, 92vh) を
+   指定していたため、余白(24px×2)+枠線(2px×2)の約52pxぶんが上乗せされ、高さの低い画面(スマホ横向きなど)で
+   画面の上下からはみ出していた。幅は変えず、高さの上限だけ余白ぶんを引く。
+   設定画面は項目が増えたので、広い画面ではスクロールなしで収まるよう上限を伸ばす。 */
+#appearance-box, #audio-settings-box { max-height: calc(min(680px, 92vh) - 52px); }
+#audio-settings-box { max-height: calc(min(920px, 92vh) - 52px); }
+
+/* 2026/10/16 追加: 設定「文字の大きさ」(js/graphics-settings.ts が --gfx-text-scale を 1 / 1.2 / 1.4 に設定する) */
+#dialogue-text { font-size: calc(14px * var(--gfx-text-scale, 1)); }
+#dialogue-name { font-size: calc(13px * var(--gfx-text-scale, 1)); }

@@ -16,14 +16,29 @@ interface IslandDiscoveryDef {
   rewardFish: string;
   time?: 'morning' | 'evening';
   questOnly?: boolean;
+  /** true なら足元に小さな丘(盛り上がり)を置き、ポイントをその上に乗せる */
+  hill?: boolean;
 }
 
+// 2026/10/16 修正(実ブラウザ確認): 島の可動範囲(getCurrentIslandRadius)は最初8.5で、ステージクリアごとに広がる。
+// 以前は半径に関係なく表示していたため、岩の外側で光って見えるのに歩いて行けないポイントがあった。
+// 「歩ける円の内側に、この余白ぶん入っている」ポイントだけを表示・採集可能にする。
+// (境界岩は半径+0.15に並ぶので、0.3以上内側なら岩に重ならない)
+const ISLAND_DISCOVERY_EDGE_MARGIN = 0.3;
+// 丘の見た目(半径・高さ)。プレイヤーの足が埋まりすぎないよう、ごく低くしてある。
+const ISLAND_DISCOVERY_HILL_RADIUS = 1.25;
+const ISLAND_DISCOVERY_HILL_HEIGHT = 0.15;
+
 const ISLAND_DISCOVERIES: IslandDiscoveryDef[] = [
-  // 半径8.5の序盤島でも届く位置に1つ置き、漂着直後から「探すと見つかる」を体験できるようにする。
+  // 半径8.5の序盤島でも届く位置に置き、漂着直後から「探すと見つかる」を体験できるようにする。
   { id: 'shoreSalt', name: '浜辺の天然塩', pos: { x: 6.7, z: 4.2 }, color: 0xf5f1d2, rewardFish: 'アジ' },
-  { id: 'hillBerry', name: '丘のあまい木の実', pos: { x: 9.0, z: 5.3 }, color: 0xe8756d, rewardFish: 'タイ', questOnly: true },
-  { id: 'morningHerb', name: '朝露ハーブ', pos: { x: 8.8, z: -8.1 }, color: 0x9ee88f, rewardFish: 'イワシ', time: 'morning' },
-  { id: 'eveningMoonfish', name: '月明かりの魚影', pos: { x: -1.0, z: -10.2 }, color: 0x8fc9ff, rewardFish: 'ブリ', time: 'evening' },
+  // 2026/10/16 修正: 依頼は漂着直後から受けられるのに、木の実は島の外(距離10.4)で2ステージクリアまで
+  // 届かなかった。序盤島の内側(距離7.6)へ移し、台詞どおり本当に「丘」を置いた。装飾スロットdecoC1とも離した。
+  { id: 'hillBerry', name: '丘のあまい木の実', pos: { x: 7.5, z: 1.3 }, color: 0xe8756d, rewardFish: 'タイ', questOnly: true, hill: true },
+  // 朝/夜限定の2つは、島が少し広がる(2ステージクリア・半径約9.2)と現れる位置。
+  // 座標は、建物・装飾スロット・港/釣り場の案内の道・境界の岩から離れた場所を探索して決めた。
+  { id: 'morningHerb', name: '朝露ハーブ', pos: { x: 4.9, z: -7.0 }, color: 0x9ee88f, rewardFish: 'イワシ', time: 'morning' },
+  { id: 'eveningMoonfish', name: '月明かりの魚影', pos: { x: -8.2, z: 2.5 }, color: 0x8fc9ff, rewardFish: 'ブリ', time: 'evening' },
 ];
 
 const islandDiscoveryGroup = new THREE.Group();
@@ -36,12 +51,19 @@ let islandDiscoveryTime = 0;
 function islandDiscoveryTimeSlot(): 'morning' | 'day' | 'evening' {
   const hour = new Date().getHours();
   if (hour >= 5 && hour < 10) return 'morning';
-  if (hour >= 18 || hour < 4) return 'evening';
+  // 2026/10/16 修正: 以前は hour < 4 だったため、4時台だけ朝でも夜でもない「昼」扱いになっていた。
+  if (hour >= 18 || hour < 5) return 'evening';
   return 'day';
 }
 
 function islandDiscoveryFlag(def: IslandDiscoveryDef): string {
   return `foundIslandDiscovery_${def.id}`;
+}
+
+/** 今の島の広さで、歩いて届く位置にあるか(島の外に光って見えるだけのポイントを作らない) */
+function isIslandDiscoveryReachable(def: IslandDiscoveryDef): boolean {
+  if (typeof getCurrentIslandRadius !== 'function') return true;
+  return Math.hypot(def.pos.x, def.pos.z) <= getCurrentIslandRadius() - ISLAND_DISCOVERY_EDGE_MARGIN;
 }
 
 function isIslandDiscoveryAvailable(def: IslandDiscoveryDef): boolean {
@@ -50,12 +72,24 @@ function isIslandDiscoveryAvailable(def: IslandDiscoveryDef): boolean {
   if (alreadyCollected) return false;
   if (def.questOnly && !(typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted)) return false;
   if (def.time && islandDiscoveryTimeSlot() !== def.time) return false;
-  return true;
+  return isIslandDiscoveryReachable(def);
 }
 
 function addIslandDiscoveryVisual(def: IslandDiscoveryDef): void {
   const root = new THREE.Group();
-  root.position.set(def.pos.x, 0.08, def.pos.z);
+  const lift = def.hill ? ISLAND_DISCOVERY_HILL_HEIGHT : 0;
+  root.position.set(def.pos.x, 0.08 + lift, def.pos.z);
+  if (def.hill) {
+    // 草地の表面(y≈0.03)から盛り上がる、ごく低い半球。見た目だけで当たり判定は無い。
+    const hill = new THREE.Mesh(
+      new THREE.SphereGeometry(ISLAND_DISCOVERY_HILL_RADIUS, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x86d884, roughness: 1 })
+    );
+    hill.scale.y = ISLAND_DISCOVERY_HILL_HEIGHT / ISLAND_DISCOVERY_HILL_RADIUS;
+    hill.position.set(def.pos.x, 0.03, def.pos.z);
+    hill.receiveShadow = true;
+    islandDiscoveryGroup.add(hill);
+  }
   const glow = new THREE.Mesh(
     new THREE.CylinderGeometry(0.42, 0.55, 0.035, 16),
     new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.3 })
@@ -76,6 +110,7 @@ function addIslandDiscoveryVisual(def: IslandDiscoveryDef): void {
   root.userData.glow = glow;
   root.userData.body = body;
   root.userData.def = def;
+  root.userData.lift = lift;
   root.visible = isIslandDiscoveryAvailable(def);
   islandDiscoveryGroup.add(root);
   islandDiscoveryVisuals.set(def.id, root);
@@ -85,7 +120,9 @@ ISLAND_DISCOVERIES.forEach(addIslandDiscoveryVisual);
 
 // 採集依頼をくれる小さな旅人。既存のNPCモデルに依存せず、読み込み順にも強い簡易モデルにする。
 const forageNpc = new THREE.Group();
-forageNpc.position.set(4.8, 0, 7.0);
+// 2026/10/16 修正: 以前の(4.8, 7.0)は島の縁(中心から8.49)ぎりぎりで、境界の岩のすぐそばだった。内側へ寄せる。
+const FORAGE_NPC_POS = { x: 4.3, z: 6.0 };
+forageNpc.position.set(FORAGE_NPC_POS.x, 0, FORAGE_NPC_POS.z);
 const forageBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.75, 10), new THREE.MeshStandardMaterial({ color: 0x5b82ae, roughness: 0.8 }));
 forageBody.position.y = 0.42;
 const forageHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffc89f, roughness: 0.8 }));
@@ -98,6 +135,8 @@ forageMarker.rotation.x = -Math.PI / 2;
 forageMarker.position.y = 0.04;
 forageNpc.add(forageMarker);
 islandScene.add(forageNpc);
+// 2026/10/16 修正: 当たり判定が無く通り抜けられた。他のNPC・建物と同じ円形の障害物として登録する。
+if (typeof islandObstacles !== 'undefined') islandObstacles.push({ x: FORAGE_NPC_POS.x, z: FORAGE_NPC_POS.z, r: 0.5 });
 
 function addDiscoveryFish(name: string): void {
   if (typeof fishStock === 'undefined') return;
@@ -131,7 +170,7 @@ function openForageQuest(): void {
     return;
   }
   if (storyFlags.islandForageQuestAccepted) {
-    showToast('旅人「丘の木の実を探してくれ！」');
+    showToast('旅人「島の東がわの丘に、あまい木の実があるよ！」');
     return;
   }
   storyFlags.islandForageQuestAccepted = true;
@@ -139,32 +178,51 @@ function openForageQuest(): void {
   if (typeof showDialogue === 'function') {
     showDialogue([
       { name: '旅のひろい屋', text: 'やあ！ この島には、時間や場所でしか見つからない食材があるんだ。' },
-      { name: '旅のひろい屋', text: '丘にある「あまい木の実」を見つけたら、ぼくに届けてくれないか？' },
+      { name: '旅のひろい屋', text: '島の東がわの、こんもりした丘に「あまい木の実」があるんだ。見つけたら、ぼくに届けてくれないか？' },
       { name: '旅のひろい屋', text: '見つけた食材は、魚と同じように食べたり仲間に渡したりできるよ。' },
     ]);
   }
 }
 
-function updateForageNpc(dt: number, near: boolean, keyDown: boolean): void {
+function islandDiscoveryDialogueBusy(): boolean {
+  return typeof dialogueOpen !== 'undefined' && !!dialogueOpen;
+}
+
+/** 旅人の見た目の更新と、話しかけの受付。近くにいて操作できる時だけ、案内文を返す */
+function updateForageNpc(dt: number, near: boolean, keyDown: boolean): string | null {
   islandDiscoveryTime += dt;
   forageNpc.position.y = Math.sin(islandDiscoveryTime * 1.8) * 0.025;
   forageMarker.scale.setScalar(1 + Math.sin(islandDiscoveryTime * 3.2) * 0.12);
   forageMarker.visible = !(typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestComplete);
+  if (!near || islandDiscoveryDialogueBusy()) return null;
+  if (keyDown && !islandDiscoveryKeyWasDown) openForageQuest();
+  return typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted
+    ? 'Z / Enter / Space で 依頼を確認'
+    : 'Z / Enter / Space で 話す';
+}
+
+/** 案内(#island-discovery-hint)を出す/消す。同じ文面なら書き換えない */
+function setIslandDiscoveryHint(text: string | null): void {
   const hint = document.getElementById('island-discovery-hint');
-  if (hint && near && !(typeof dialogueOpen !== 'undefined' && dialogueOpen)) {
-    hint.textContent = typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted
-      ? 'Z / Enter / Space で 依頼を確認'
-      : 'Z / Enter / Space で 話す';
-    hint.classList.add('show');
+  if (!hint) return;
+  if (text === null) {
+    hint.classList.remove('show');
+    return;
   }
-  if (near && keyDown && !islandDiscoveryKeyWasDown && !(typeof dialogueOpen !== 'undefined' && dialogueOpen)) openForageQuest();
+  if (hint.textContent !== text) hint.textContent = text;
+  hint.classList.add('show');
+}
+
+/** メニューが開いた時など、更新が止まる場面で案内だけが残らないように外から消す */
+function hideIslandDiscoveryHint(): void {
+  setIslandDiscoveryHint(null);
 }
 
 function updateIslandDiscoveries(dt: number): void {
   if (typeof islandPlayer === 'undefined') return;
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
   const nearNpc = Math.hypot(islandPlayer.position.x - forageNpc.position.x, islandPlayer.position.z - forageNpc.position.z) <= 1.65;
-  updateForageNpc(dt, nearNpc, keyDown);
+  const npcHint = updateForageNpc(dt, nearNpc, keyDown);
 
   let nearDiscovery: IslandDiscoveryDef | null = null;
   for (const def of ISLAND_DISCOVERIES) {
@@ -173,7 +231,7 @@ function updateIslandDiscoveries(dt: number): void {
     const available = isIslandDiscoveryAvailable(def);
     visual.visible = available;
     if (available) {
-      visual.position.y = 0.08 + Math.sin(islandDiscoveryTime * 2.8 + def.pos.x) * 0.04;
+      visual.position.y = 0.08 + visual.userData.lift + Math.sin(islandDiscoveryTime * 2.8 + def.pos.x) * 0.04;
       visual.rotation.y += dt * 0.9;
       visual.userData.body.rotation.y -= dt * 1.2;
       visual.userData.glow.scale.setScalar(1 + Math.sin(islandDiscoveryTime * 3 + def.pos.z) * 0.15);
@@ -182,18 +240,22 @@ function updateIslandDiscoveries(dt: number): void {
     }
   }
 
-  const hint = document.getElementById('island-discovery-hint');
-  if (hint && nearDiscovery && !(typeof dialogueOpen !== 'undefined' && dialogueOpen)) {
-    hint.textContent = `Z / Enter / Space で ${nearDiscovery.name}をひろう`;
-    hint.classList.add('show');
-  } else if (hint && !nearNpc) {
-    hint.classList.remove('show');
-  }
-  if (nearDiscovery && keyDown && !islandDiscoveryKeyWasDown && !(typeof dialogueOpen !== 'undefined' && dialogueOpen)) {
+  if (nearDiscovery && keyDown && !islandDiscoveryKeyWasDown && !islandDiscoveryDialogueBusy()) {
     completeIslandDiscovery(nearDiscovery);
+    nearDiscovery = null; // 拾った直後は案内を出さない
   }
   islandDiscoveryKeyWasDown = keyDown;
+
+  // 会話中(旅人に話しかけた直後を含む)は案内を出さない。会話ウィンドウと重なるため。
+  if (islandDiscoveryDialogueBusy()) {
+    setIslandDiscoveryHint(null);
+  } else if (nearDiscovery) {
+    setIslandDiscoveryHint(`Z / Enter / Space で ${nearDiscovery.name}をひろう`);
+  } else {
+    setIslandDiscoveryHint(npcHint);
+  }
 }
 
+window.hideIslandDiscoveryHint = hideIslandDiscoveryHint;
 window.updateIslandDiscoveries = updateIslandDiscoveries;
 

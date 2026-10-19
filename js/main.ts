@@ -294,7 +294,9 @@ if (btnFullscreenToggle) {
    カメラ追従 (フィールド見下ろし)
 --------------------------------------------------------- */
 function updateCamera() {
-  const camOffset = new THREE.Vector3(0, 9, 7);
+  // 2026/10/16 追加: 設定の「カメラの距離」(近い=0.85 / ふつう=1 / 遠い=1.2)
+  const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
+  const camOffset = new THREE.Vector3(0, 9, 7).multiplyScalar(camDistanceScale);
   const targetPos = player.position.clone().add(camOffset);
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {
@@ -367,6 +369,8 @@ const clock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
+  // 2026/10/16 追加: 設定の「最大FPS」で飛ばすフレームかどうか、FPS表示の更新(graphics-settings.ts)
+  if (typeof window.graphicsFrameGate === 'function' && window.graphicsFrameGate()) return;
   const dt = Math.min(clock.getDelta(), 0.05);
 
   if (titleScreenOpen) {
@@ -774,6 +778,9 @@ const mapEnemyLabelPool: HTMLElement[] = []; // 使い回し用のDOM要素プ�
 const screenFlashGlobalEl = document.getElementById('screen-flash-global');
 function triggerScreenFlashGlobal(color = '#ffffff', peak = 0.45) {
   if (!screenFlashGlobalEl) return;
+  // 2026/10/16 追加: 設定の「画面のフラッシュ」(なし=0 / よわい=0.5 / ふつう=1)
+  peak *= (typeof window.getFlashScale === 'function') ? window.getFlashScale() : 1;
+  if (peak <= 0.005) return;
   screenFlashGlobalEl.style.background = color;
   screenFlashGlobalEl.style.transition = 'none';
   screenFlashGlobalEl.style.opacity = String(peak);
@@ -792,6 +799,8 @@ function triggerScreenFlashGlobal(color = '#ffffff', peak = 0.45) {
 const canvasContainerEl = document.getElementById('canvas-container');
 function triggerFieldRumble(durationMs = 1400) {
   if (!canvasContainerEl) return;
+  // 2026/10/16 追加: 設定の「画面のゆれ」が「なし」なら、フィールドの地鳴りも止める(今までは戦闘のゆれだけが対象だった)
+  if (typeof window.getScreenShakeScale === 'function' && window.getScreenShakeScale() === 0) return;
   canvasContainerEl.classList.remove('field-rumble');
   void canvasContainerEl.offsetWidth; // reflow: アニメーションを確実に再スタートさせる
   canvasContainerEl.classList.add('field-rumble');
@@ -1001,7 +1010,6 @@ let openingSequenceStarted = false;
 const titleScreenEl   = document.getElementById('title-screen');
 const btnTitleNew      = document.getElementById('btn-title-new') as HTMLButtonElement | null;
 const btnTitleContinue = document.getElementById('btn-title-continue') as HTMLButtonElement | null;
-const btnTitleChapters  = document.getElementById('btn-title-chapters') as HTMLButtonElement | null;
 const titleTipEl       = document.getElementById('title-tip');
 
 type TrainerAppearance = 'short' | 'cap' | 'ribbon';
@@ -1077,9 +1085,6 @@ function startOpeningSequence(force = false) {
 if (btnTitleContinue) {
   btnTitleContinue.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
 }
-if (btnTitleChapters) {
-  btnTitleChapters.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
-}
 
 if (typeof hasSaveData === 'function' && !hasSaveData()) {
   setTimeout(() => startOpeningSequence(), 700);
@@ -1145,18 +1150,10 @@ if (btnTitleContinue) {
   });
 }
 
-if (btnTitleChapters) {
-  btnTitleChapters.addEventListener('click', () => {
-    if (btnTitleChapters.disabled) return;
-    if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
-    if (typeof loadGame === 'function') loadGame(false);
-    closeTitleScreen();
-    if (typeof openIslandOverlay === 'function') openIslandOverlay();
-    setTimeout(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); }, 250);
-  });
-}
-
 /* ---------------------------------------------------------
    起動
 --------------------------------------------------------- */
+// 2026/10/16 追加: 保存してある画質設定(解像度・影・ブルーム)を、フィールド/島/戦闘の描画へ反映する。
+// 3つの描画とフィールドの太陽(sun)が出来た後でないと反映できないので、起動の直前のここで1回呼ぶ。
+if (typeof window.applyGraphicsSettings === 'function') window.applyGraphicsSettings();
 animate();

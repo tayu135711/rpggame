@@ -1249,6 +1249,101 @@ function triggerSettleBounce(mesh: BattleObject3DLike, strength: number = 1): vo
 }
 window.triggerSettleBounce = triggerSettleBounce;
 
+/* ---------------------------------------------------------
+   演出: 着弾の土ぼこり (2026/10/16 追加)
+   攻撃が当たった足元から、ふわっと舞い上がって広がり、消えていく小さなほこり。
+   「キャラが地面に立っていて、そこに衝撃が伝わった」という接地感を出す(フラッシュやゆれは画面全体の演出で、
+   地面への衝撃は今まで表現が無かった)。色はステージの地面の色を明るくしたもの(白っぽい光の粒にならないよう、
+   不透明度は最大0.6に抑える)。battleNow()の仮想時計に乗せているので、ヒットストップ中はほこりも一緒に止まる。
+--------------------------------------------------------- */
+let battleDustTexture: any = null;
+
+function getBattleDustTexture(): any {
+  if (battleDustTexture) return battleDustTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.4)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  battleDustTexture = new THREE.CanvasTexture(canvas);
+  return battleDustTexture;
+}
+
+/**
+ * ほこりの色: 必ず地面と見分けがつくように、地面の明るさで向きを変える。
+ * 地面が明るいステージ(ステージ1のピンクなど)は、地面の色を少し暗く土っぽくした色。
+ * 地面が暗いステージは、地面の色に白を半分まぜた明るい色。(「地面の色を明るくしただけ」だと、明るい地面では背景に溶けて見えなかった)
+ */
+function getBattleDustColor(): any {
+  const stageNo = (typeof currentStageNo === 'number' && currentStageNo >= 1) ? currentStageNo : 1;
+  const theme = (typeof window.getStageSkyTheme === 'function') ? window.getStageSkyTheme(stageNo) : null;
+  const ground = new THREE.Color(theme ? theme.groundInner : '#d8d0c8');
+  const luminance = 0.2126 * ground.r + 0.7152 * ground.g + 0.0722 * ground.b;
+  if (luminance > 0.5) return ground.clone().multiplyScalar(0.55).lerp(new THREE.Color(0xa88a78), 0.35);
+  return ground.clone().lerp(new THREE.Color(0xffffff), 0.5);
+}
+
+function spawnImpactDust(mesh: BattleObject3DLike, strength: number = 1): void {
+  const bScene = window.battleScene;
+  const tex = getBattleDustTexture();
+  if (!bScene || !mesh || !tex) return;
+  const density = (typeof window.getEffectDensity === 'function') ? window.getEffectDensity() : 1;
+  const count = Math.max(3, Math.round((5 + 4 * strength) * density));
+  // 足元の外周から出す: 体の中心から出すと、不透明な体の中に隠れて見えない(2026/10/16に撮影で発見)。
+  // モデルの大きさ(足元の広がり)を測って、その外周に沿って並べる。
+  const box = new THREE.Box3().setFromObject(mesh);
+  const footprint = Math.max(0.35, Math.min(2.6, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.5));
+  const tint = getBattleDustColor();
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group(), true);
+  for (let i = 0; i < count; i++) {
+    const material = new THREE.SpriteMaterial({ map: tex, color: tint, transparent: true, opacity: 0, depthWrite: false });
+    const puff: BattleObject3DLike = new THREE.Sprite(material);
+    // 戦闘の地面は transparent なので、半透明どうしは「カメラから遠い順」に描かれる。ほこりは地面の中心より奥にあると
+    // 地面に上書きされて見えなくなる(2026/10/16に撮影で発見)。描画順を明示して、必ず地面の後に描く。
+    (puff as any).renderOrder = 12;
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.6;
+    puff.userData.x0 = Math.cos(angle) * footprint * 0.9;
+    puff.userData.z0 = Math.sin(angle) * footprint * 0.75;
+    puff.position.set(puff.userData.x0, 0.06, puff.userData.z0);
+    puff.userData.vx = Math.cos(angle) * (0.5 + Math.random() * 0.7) * strength;
+    puff.userData.vz = Math.sin(angle) * (0.5 + Math.random() * 0.7) * strength * 0.7 + 0.35; // カメラ側(+z)へ少し流す
+    puff.userData.vy = 0.35 + Math.random() * 0.45;
+    puff.userData.size0 = 0.16 + Math.random() * 0.1;
+    puff.userData.size1 = (0.65 + Math.random() * 0.45) * (0.8 + 0.3 * strength);
+    puff.scale.setScalar(puff.userData.size0);
+    group.add(puff);
+  }
+  group.position.set(mesh.position.x, 0, mesh.position.z);
+  bScene.add(group);
+
+  const start = battleNow();
+  const duration = 520;
+  (function animateDust() {
+    const t = (battleNow() - start) / duration;
+    if (t >= 1 || !(group as any).parent) {
+      try { bScene.remove(group); group.children.forEach((p: any) => p.material.dispose()); } catch (e) {}
+      return;
+    }
+    const ease = 1 - (1 - t) * (1 - t); // 最初に勢いよく広がり、だんだん落ち着く
+    const sec = duration / 1000;
+    group.children.forEach((p: any) => {
+      const u = p.userData;
+      // フレームレートに左右されないよう、開始位置+速度×(減速しながら進む距離)の式で毎回求める
+      p.position.x = u.x0 + u.vx * sec * ease * 0.6;
+      p.position.z = u.z0 + u.vz * sec * ease * 0.6;
+      p.position.y = 0.06 + u.vy * sec * ease * 0.6;
+      p.scale.setScalar(u.size0 + (u.size1 - u.size0) * ease);
+      p.material.opacity = 0.6 * Math.pow(1 - t, 1.5) * Math.min(1, t * 8);
+    });
+    requestAnimationFrame(animateDust);
+  })();
+}
+
 function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey }) {
   if (!mesh) return;
   // settleAnim(自分の攻撃モーション後の着地バウンド)が残っている状態で被弾した場合、
@@ -1261,7 +1356,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   // スローモーション基盤(setBattleSlowMotion)をそのまま流用できたため追加した。
   // battleNow()を使う演出(atkAnim/hitAnim等)は全部この仮想時計に乗っているので、
   // ここで一言呼ぶだけで攻撃モーション全体が一瞬止まる/粘るような効果になる。
-  if (typeof setBattleSlowMotion === 'function') setBattleSlowMotion(0.04, big ? 90 : 55);
+  if (typeof setBattleSlowMotion === 'function') triggerHitStop(big ? 90 : 55);
   triggerCameraShake(big ? 0.28 : 0.13);
   if (typeof window.HAPTICS !== 'undefined') (big ? window.HAPTICS.bigHit : window.HAPTICS.hit)();
   const flashColor = opts && opts.element
@@ -1271,6 +1366,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
       }[opts.element] || '#ffffff')
     : (big ? '#ffe36b' : '#ffffff');
   triggerBattleFlash(flashColor, big ? 0.7 : 0.42);
+  spawnImpactDust(mesh, big ? 1.5 : 1); // 2026/10/16 追加: 足元の土ぼこり
   if (typeof SFX !== 'undefined') {
     if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
     else if (!big && typeof SFX.hit === 'function') SFX.hit();
@@ -1295,6 +1391,8 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   mats.forEach((m) => { m.transparent = true; });
   mesh.userData.defeatAnim = { start: battleNow(), duration: 480, mats, onComplete };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
+  // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
+  triggerHitStop(110);
 }
 
 /** 2026/09/03 追加: 味方がひんしになった瞬間の演出(その場に少し沈み、色が薄くなる)。

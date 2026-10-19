@@ -30,6 +30,8 @@ const legacyScripts = [
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる
   'js/battle-coop.ts',
+  // 2026/10/16 追加: 画質・FPS・まぶしさ・画面のゆれの設定。島/戦闘の描画が出来た後、main.tsの末尾の初回適用より前
+  'js/graphics-settings.ts',
   'js/main.ts',
 ];
 

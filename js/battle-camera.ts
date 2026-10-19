@@ -239,7 +239,9 @@ let camShakeMag   = 0;
 const CAM_SHAKE_DURATION = 220;
 
 function triggerCameraShake(mag: number = 0.10): void {
-  camShakeMag   = mag;
+  // 2026/10/16 追加: 設定の「画面のゆれ」(なし=0 / よわい=0.5 / ふつう=1)を掛ける。画面酔いしやすい人向け
+  const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+  camShakeMag   = mag * shakeScale;
   camShakeUntil = battleNow() + CAM_SHAKE_DURATION;
 }
 
@@ -316,6 +318,9 @@ function updateCameraShake(): void {
 function triggerBattleFlash(color: string = '#ffffff', peak: number = 0.45): void {
   const flashEl = document.getElementById('battle-flash');
   if (!flashEl) return;
+  // 2026/10/16 追加: 設定の「画面のフラッシュ」(なし=0 / よわい=0.5 / ふつう=1)
+  peak *= (typeof window.getFlashScale === 'function') ? window.getFlashScale() : 1;
+  if (peak <= 0.005) return;
   flashEl.style.transition = 'none';
   flashEl.style.background = color;
   flashEl.style.opacity    = String(peak);
@@ -356,6 +361,8 @@ window.triggerSceneFadeReveal = triggerSceneFadeReveal;
 function triggerCriticalHitEffect(): void {
   triggerBattleFlash('#ff4a30', 0.55);
   triggerCameraShake(0.2);
+  // 2026/10/16 追加: 会心の一撃は、通常の着弾(55ms)・強い攻撃(90ms)より長く止めて、重さを出す
+  triggerHitStop(150);
 
   const canvasEl = document.getElementById('battle-canvas');
   if (canvasEl) {

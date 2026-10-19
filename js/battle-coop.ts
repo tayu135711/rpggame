@@ -84,6 +84,37 @@ function coopEaseInOut(t: number): number {
   const c = coopClamp01(t);
   return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
 }
+/**
+ * 2026/10/16 追加: 勢いよく動き出して、最後は静止で終わる動き。ただし最初は静止から滑らかに加速する。
+ * coopEaseOut は最初の1フレームで最大速度(平均の3倍)になるため、場面の頭で「ガクッ」と飛び出して見えた
+ * (集結の始まりで味方が9 u/s・カメラが14 u/s で急発進していた)。これは前半に動きを集中させつつ、速度0から立ち上がる。
+ */
+function coopEaseOutSoft(t: number): number {
+  const c = coopClamp01(t);
+  const u = 1 - Math.pow(1 - c, 1.6);
+  return u * u * (3 - 2 * u);
+}
+/** 静止から滑らかに加速し、最後は「平均の vEnd 倍」の速さで到達する(3次エルミート)。vEnd=0 なら smoothstep */
+function coopHermiteStart0(t: number, vEnd: number): number {
+  const c = coopClamp01(t);
+  return (3 * c * c - 2 * c * c * c) + vEnd * (c * c * c - c * c);
+}
+/**
+ * 突撃のときの体の傾き(ラジアン)。踏み込みで少し構え(-0.22)、着弾で打ち返して(+方向)、戻る。
+ * 以前は構えの開始・着弾・突撃の終わりで値が一瞬で飛んでいた(0→-0.22、-0.22→0、0.34→0)ので、
+ * 構えは立ち上がり、着弾は2〜3フレームで切り替え、終わりは0へ収束するようにつないだ。
+ */
+function coopStrikeLean(q: number, dash: number): number {
+  const pre = -0.22 * coopEaseOut(q / 0.2);
+  if (q < COOP_STRIKE_IMPACT_AT) return pre;
+  const post = 0.34 * (1 - dash) * (1 - coopEaseInOut((q - 0.75) / 0.25));
+  return coopLerp(-0.22, post, coopEaseInOut((q - COOP_STRIKE_IMPACT_AT) / 0.08));
+}
+
+/** 集結で積み上がる回転の合計(ラジアン)と、叩きつけの間に減速しながら足される回転。速度がつながるよう比で決める */
+const COOP_GATHER_SPIN = (COOP_PHASE.gatherEnd - COOP_PHASE.gatherFrom) * 0.012;
+const COOP_SLAM_SPIN = COOP_GATHER_SPIN * (COOP_PHASE.slamEnd - COOP_PHASE.gatherEnd) / (COOP_PHASE.gatherEnd - COOP_PHASE.gatherFrom);
+
 /** 角度a→bを、近いほうまわりで補間する(ぐるっと逆回りしない) */
 function coopLerpAngle(a: number, b: number, p: number): number {
   let d = (b - a) % (Math.PI * 2);
@@ -181,8 +212,9 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     const q = (t - s0) / COOP_STRIKE_DURATION;
     let dash = 0;
     if (q > 0 && q < 1) {
+      // 踏み込み: 静止から滑らかに加速し、着弾へ向かって速くなる(以前は最大速度でいきなり飛び出していた)
       dash = q <= COOP_STRIKE_IMPACT_AT
-        ? Math.sin((q / COOP_STRIKE_IMPACT_AT) * (Math.PI / 2))            // 一気に踏み込む
+        ? coopHermiteStart0(q / COOP_STRIKE_IMPACT_AT, 1.2)
         : coopEaseInOut(1 - (q - COOP_STRIKE_IMPACT_AT) / (1 - COOP_STRIKE_IMPACT_AT)); // ゆっくり戻る
     }
     // 着弾の瞬間だけ輪の半径を少し超えて敵へ食い込ませ、急停止の反動を作る。
@@ -199,7 +231,7 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
       x: x + sideX + (isNature ? 0.2 * dance : isDark ? 0.12 * dance : 0),
       y: 0.35 * dash + 0.08 * freeWave + (isNature ? 0.2 * Math.abs(dance) : isWater ? 0.12 * dance : 0) + 0.1 * impactSnap,
       z: z + sideZ,
-      rotY: facing(x, z) + (q > 0 && q < 1 ? (q < COOP_STRIKE_IMPACT_AT ? -0.22 : 0.34 * (1 - dash)) : 0)
+      rotY: facing(x, z) + (q > 0 && q < 1 ? coopStrikeLean(q, dash) : 0)
         + (isNature ? 1.25 * dance : isDark ? 0.9 * dance : 0),
       scale: c.baseScale * big * (1 + 0.16 * dash + 0.08 * impactSnap + (isNature ? 0.04 * Math.abs(dance) : 0)),
     };
@@ -207,14 +239,16 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
 
   // --- 集結: 螺旋を描きながら、敵の頭上へ集まる(回転が速くなる) ---
   if (t < P.gatherEnd) {
-    const p = coopEaseOut((t - P.gatherFrom) / (P.gatherEnd - P.gatherFrom));
+    const tau = (t - P.gatherFrom) / (P.gatherEnd - P.gatherFrom);
+    const p = coopEaseOutSoft(tau);
     const angle = a0 + dir * 1.4 * p;
     const r = coopLerp(R, 0.45, p);
     const x = ringX(angle, r);
     const z = ringZ(angle, r);
     return {
       x, y: 2.7 * p, z,
-      rotY: facing(x, z) + (t - P.gatherFrom) * 0.012,
+      // 回転は「回転が速くなる」とおり、静止から加速する(tau²)。以前は最初から一定の毎秒12rad(約690°)で回り、乱舞からの切り替わりで跳ねていた
+      rotY: facing(x, z) + COOP_GATHER_SPIN * tau * tau,
       scale: c.baseScale * (big + 0.35 * p),
     };
   }
@@ -222,13 +256,15 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
   // --- 叩きつけ: 頭上から一斉に落下 ---
   const slamAngle = a0 + dir * 1.4;
   if (t < P.slamEnd) {
-    const p = coopEaseIn((t - P.gatherEnd) / (P.slamEnd - P.gatherEnd));
+    const lin = (t - P.gatherEnd) / (P.slamEnd - P.gatherEnd);
+    const p = coopEaseIn(lin);
     const r = coopLerp(0.45, 0.15, p);
     const x = ringX(slamAngle, r);
     const z = ringZ(slamAngle, r);
     return {
       x, y: coopLerp(2.7, 0.25, p), z,
-      rotY: facing(x, z) + (P.gatherEnd - P.gatherFrom) * 0.012,
+      // 集結の回転が最大の速さのまま急に止まっていた(約24rad/s→0)。落下しながら減速して止まるようにつなぐ(速度が連続)
+      rotY: facing(x, z) + COOP_GATHER_SPIN + COOP_SLAM_SPIN * (1 - (1 - lin) * (1 - lin)),
       scale: c.baseScale * (big + 0.35 - 0.2 * p),
     };
   }
@@ -238,7 +274,7 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     const p = coopEaseOut((t - P.slamEnd) / (P.end - P.slamEnd));
     const sx = ringX(slamAngle, 0.15);
     const sz = ringZ(slamAngle, 0.15);
-    const fromRot = facing(sx, sz) + (P.gatherEnd - P.gatherFrom) * 0.012;
+    const fromRot = facing(sx, sz) + COOP_GATHER_SPIN + COOP_SLAM_SPIN;
     return {
       x: coopLerp(sx, c.baseX, p),
       // 叩きつけの終わり(y=0.25)から始めて、弧を描いて地面へ(場面の境目で高さが飛ばないように0.25を引き継ぐ)
@@ -298,12 +334,12 @@ function computeCoopCamera(c: CoopCtx, t: number): CoopCameraPose {
   }
   // 集結: 引きながら、真ん中へ戻る。見上げる角度になり、頭上に集まる味方と炎の柱を映す
   if (t < P.gatherEnd) {
-    const p = coopEaseOut((t - P.gatherFrom) / (P.gatherEnd - P.gatherFrom));
+    const p = coopEaseOutSoft((t - P.gatherFrom) / (P.gatherEnd - P.gatherFrom));
     return orbit(coopLerp(SWING, 0, p), coopLerp(4.6, 6.4, p), coopLerp(1.9, 0.75, p), coopLerp(1.2, 2.3, p));
   }
   // 叩きつけ: 一瞬だけ寄って、落下を追う
   if (t < P.slamEnd) {
-    const p = coopEaseOut((t - P.gatherEnd) / (P.slamEnd - P.gatherEnd));
+    const p = coopEaseOutSoft((t - P.gatherEnd) / (P.slamEnd - P.gatherEnd));
     return orbit(0, coopLerp(6.4, 5.2, p), coopLerp(0.75, 1.0, p), coopLerp(2.3, 1.0, p));
   }
   // 着地: 通常のワイドな位置へ静かに戻る

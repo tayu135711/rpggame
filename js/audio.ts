@@ -14,7 +14,12 @@ type OscType = OscillatorType; // 'sine' | 'square' | 'sawtooth' | 'triangle' (l
 let audioCtx: AudioContext | null = null;
 function readStoredAudioVolume(key: string, fallback: number): number {
   try {
-    const value = Number(localStorage.getItem(key));
+    const raw = localStorage.getItem(key);
+    // 2026/10/16 修正: 保存値が無い(初回起動)時、Number(null) が 0 になって「有効な値」と扱われ、
+    // 音楽も効果音も 0% で始まっていた(既定値の 0.4 / 0.5 に戻らなかった)。保存値が無い/空の時は既定値を使う。
+    // (本人が「0%」にした場合は '0' が保存されるので、そちらは0のまま尊重される)
+    if (raw === null || raw.trim() === '') return fallback;
+    const value = Number(raw);
     return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
   } catch { return fallback; }
 }

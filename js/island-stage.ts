@@ -79,6 +79,8 @@ function isIslandMenuOpen() {
     flexOpen('evolution-modal') ||
     flexOpen('fusion-reveal-modal') ||
     flexOpen('help-modal') ||
+    // 2026/10/16 追加: 設定モーダル(#audio-settings-modal)は style.display ではなく .show クラスで開くため別判定
+    !!document.getElementById('audio-settings-modal')?.classList.contains('show') ||
     flexOpen('shop-quiz-modal') ||
     flexOpen('shrine-quiz-modal') ||
     flexOpen('shrine-result-modal') ||
@@ -122,6 +124,8 @@ function updateIslandPlayer(dt: number) {
   // 近接確認ダイアログの判定を止める(メニューの裏で移動してしまい、確認ダイアログが
   // メニューの上に脈絡なく飛び出すのを防ぐ)
   if (isIslandMenuOpen()) {
+    // 2026/10/16 追加: メニューが開いている間は採集/旅人の更新が止まるため、直前に出ていた「ひろう」案内だけが残らないよう消す
+    if (typeof window.hideIslandDiscoveryHint === 'function') window.hideIslandDiscoveryHint();
     // 2026/09/24 修正: 釣りの「あわせ」中(fishing-ring-modal表示中)はZキー判定が必要なため、
     // 移動をブロックしている間も釣りの更新判定だけは呼ぶ
     if (typeof updateFishingProximity === 'function') updateFishingProximity();
@@ -246,7 +250,9 @@ function updateIslandPlayer(dt: number) {
   // 建物の屋根ばかりが見えて村らしい立体感が出ない、との指摘を受けて調整。
   // 高さを下げて奥行きを増やし、見下ろし角度を約20°まで浅くすることで、
   // 建物の壁面(正面)がより多く見える、横からの見た目に近づけた。
-  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.4, 5.6));
+  // 2026/10/16 追加: 設定の「カメラの距離」(近い=0.85 / ふつう=1 / 遠い=1.2)。追従の位置だけに掛け、演出用のカメラは変えない
+  const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
+  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.4, 5.6).multiplyScalar(camDistanceScale));
   islandCamera.position.lerp(targetPos, 0.1);
   islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.35, 0)));
 }

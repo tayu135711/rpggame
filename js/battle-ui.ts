@@ -2182,12 +2182,14 @@ function finishRoundBookkeeping(): void {
    「魔法のフォーク」とどめの一撃ミニゲーム (2026/09/11 追加)
    マロンライダー撃破時、storyFlags.hasMagicForkが立っていれば
    通常の勝利演出の代わりに一度だけ発生する。
-   判定方式: 描いた「内容」は一切見ず、制限時間内に引いた線の総距離
-   (勢い・量)だけをスコアにする。自由に描いてもらいつつ、認識失敗による
-   ストレスが起きないようにするための単純化。
+   判定方式: ひらがな一文字のガイドをなぞる。文字認識は行わず、
+   総距離と始点・終点・中央の大まかな形だけをゆるく確認する。
 --------------------------------------------------------- */
 const FINISHER_DRAW_DURATION_MS = 4500; // 2026/09/25 修正: 2500→4500に延長(「もっと描く時間がほしい」要望)
 const FINISHER_DRAW_FLIGHT_MS = 550; // 描いた絵が敵まで飛んでいく演出の所要時間
+const FINISHER_DRAW_PROMPTS = [
+  { char: 'く', points: [[0.68, 0.22], [0.56, 0.37], [0.43, 0.52], [0.56, 0.66], [0.69, 0.79]] },
+] as const;
 // 2026/09/25 修正: 描画時間が1.8倍(2500→4500ms)になった分、同じ勢いでも到達しやすく
 // なってしまうため、閾値も同じ比率で引き上げて体感難易度を維持している(900→1600 / 2200→4000)。
 const FINISHER_DRAW_TIERS = [
@@ -2228,6 +2230,24 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   ctx.shadowColor = '#ffb020';
   ctx.shadowBlur = 8;
 
+  const prompt = FINISHER_DRAW_PROMPTS[Math.floor(Math.random() * FINISHER_DRAW_PROMPTS.length)]!;
+  const guidePoints = prompt.points.map(([x, y]) => ({ x: x * canvas.width, y: y * canvas.height }));
+  const promptEl = document.getElementById('finisher-draw-prompt');
+  if (promptEl) promptEl.textContent = `フォークで「${prompt.char}」を なぞって とどめを刺せ！`;
+  ctx.save();
+  ctx.setLineDash([10, 10]);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(255, 210, 90, 0.48)';
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  guidePoints.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+  ctx.stroke();
+  ctx.restore();
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#fff3d0';
+  ctx.shadowColor = '#ffb020';
+  ctx.shadowBlur = 8;
+
   resultEl.classList.remove('show');
   resultEl.textContent = '';
   timerFill.style.transition = 'none';
@@ -2235,6 +2255,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.skillReady === 'function') window.SFX.skillReady();
 
   let drawnLength = 0;
+  const drawnPoints: { x: number; y: number }[] = [];
   let drawing = false;
   let lastX = 0, lastY = 0;
   let finished = false;
@@ -2247,6 +2268,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
     drawing = true;
     const p = posFromEvent(ev);
     lastX = p.x; lastY = p.y;
+    drawnPoints.push(p);
     ctx!.beginPath();
     ctx!.moveTo(p.x, p.y);
   }
@@ -2257,6 +2279,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
     ctx!.stroke();
     drawnLength += Math.hypot(p.x - lastX, p.y - lastY);
     lastX = p.x; lastY = p.y;
+    drawnPoints.push(p);
   }
   function onUp(): void { drawing = false; }
 
@@ -2286,6 +2309,24 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
 
     let tier = FINISHER_DRAW_TIERS[0]!;
     for (const t of FINISHER_DRAW_TIERS) { if (drawnLength >= t.min) tier = t; }
+    const nearestGuideDistance = (guide: { x: number; y: number }): number => {
+      if (!drawnPoints.length) return Infinity;
+      return Math.min(...drawnPoints.map(p => Math.hypot(p.x - guide.x, p.y - guide.y)));
+    };
+    const guideRadius = Math.max(34, Math.min(canvas!.width, canvas!.height) * 0.18);
+    const anchorsHit = guidePoints.filter(p => nearestGuideDistance(p) <= guideRadius).length;
+    const first = drawnPoints[0];
+    const last = drawnPoints[drawnPoints.length - 1];
+    const endpointHit = !!first && !!last && (
+      (Math.hypot(first.x - guidePoints[0]!.x, first.y - guidePoints[0]!.y) <= guideRadius
+        && Math.hypot(last.x - guidePoints[guidePoints.length - 1]!.x, last.y - guidePoints[guidePoints.length - 1]!.y) <= guideRadius)
+      || (Math.hypot(last.x - guidePoints[0]!.x, last.y - guidePoints[0]!.y) <= guideRadius
+        && Math.hypot(first.x - guidePoints[guidePoints.length - 1]!.x, first.y - guidePoints[guidePoints.length - 1]!.y) <= guideRadius)
+    );
+    const shapeMatched = anchorsHit >= 3 && endpointHit;
+    if (!shapeMatched && tier.bonusMult > 1.0) {
+      tier = FINISHER_DRAW_TIERS[Math.max(0, FINISHER_DRAW_TIERS.indexOf(tier) - 1)]!;
+    }
     window.lastFinisherDrawBonusMult = tier.bonusMult;
 
     // 2026/09/25 追加: 描いた絵そのものを切り出して、敵に向かって飛んでいく演出にする。

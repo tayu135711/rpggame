@@ -92,6 +92,7 @@ check('フォーク: ため→投てき→命中→余韻の4場面で、カメ�
 check('フォーク: ダメージ表示のため、命中の少しあとで解決し、余韻は続ける', /setTimeout\(settle, 110\)/.test(eff));
 check('フォーク: 専用の音(ため・投てき・命中)を鳴らす', ['forkCharge', 'forkThrow', 'forkHit'].every(n => new RegExp(`sfx\\('${n}'\\)`).test(eff)));
 check('フォーク: 戦闘が途中で終わっても片付く(戦闘が無ければ finish)', /if \(!window\.battleState\) \{ finish\(\); return; \}/.test(eff));
+check('フォーク: ひらがな一文字のガイドと、ゆるい形判定がある', /FINISHER_DRAW_PROMPTS/.test(ui) && /guidePoints/.test(ui) && /shapeMatched/.test(ui));
 
 /* ---- ロックオン ---- */
 console.log('\n[lock-on] ロックオン表示');

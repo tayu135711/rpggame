@@ -80,9 +80,10 @@ check('勝利リザルト・進化演出の表示中は、会話を始めずに�
 
 /* ---- タケオ ---- */
 console.log('\n[takeo] ストーリー上いない時は参戦しない');
-check('ステージ4のボスは、呪いの後日談(タケオが島を離れた後)の再戦では参戦しない', /if \(stageNo === 4\) return !storyFlagsNow\.seenTakeoCurseAftermath;/.test(ui));
-check('ステージ9のボスは、撃破の会話(タケオが去る)のあとの再戦では参戦しない', /if \(stageNo === 9\) return !storyFlagsNow\.seenBossVictory_stage9;/.test(ui));
+check('ステージ4のボスは、呪いの後日談(タケオが島を離れた後)の再戦では参戦しない', /function isTakeoStoryGuestAllowed\(stageNo: number \| null \| undefined, flags: any\)/.test(ui) && /if \(stageNo === 4\) return !flags\.seenTakeoCurseAftermath;/.test(ui));
+check('ステージ9のボスは、撃破の会話(タケオが去る)のあとの再戦では参戦しない', /if \(stageNo === 9\) return !flags\.seenBossVictory_stage9;/.test(ui));
 check('参戦の条件に takeoWithPartyInStory が使われている(ステージ1の同行は従来どおり)', /takeoAlreadyPermanent && takeoWithPartyInStory\(currentStageNo\)\) \|\| takeoStillTaggingAlongStage1/.test(ui));
+check('ステージ12は再会・導入会話のみで、タケオをボス戦へ追加しない', /enemy\.isBoss && \(currentStageNo === 4 \|\| currentStageNo === 9\)/.test(ui));
 
 /* ---- 魔法のフォーク ---- */
 console.log('\n[fork] 魔法のフォークの演出');

@@ -163,6 +163,14 @@ function setActionButtons(enabled: boolean): void {
   }
 }
 
+/** ストーリー上、タケオがその戦闘に同行しているかを一か所で判定する。 */
+function isTakeoStoryGuestAllowed(stageNo: number | null | undefined, flags: any): boolean {
+  if (stageNo === 4) return !flags.seenTakeoCurseAftermath;
+  if (stageNo === 9) return !flags.seenBossVictory_stage9;
+  return true;
+}
+window.isTakeoStoryGuestAllowed = isTakeoStoryGuestAllowed;
+
 let battleTutorialPracticeActive: boolean = false;
 let battleTutorialStepIndex: number = 0;
 
@@ -301,6 +309,7 @@ function updateCommandUI(): void {
   const skillReady = (activeFighter.level || 1) >= (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
   if (btnSkill) {
     const skillTextEl = document.getElementById('skill-text');
+    const skillElementBadge = document.getElementById('skill-element-badge');
     if (skillReady) {
       const skill = (typeof window.getFighterSkillInfo === 'function')
         ? window.getFighterSkillInfo(activeFighter)
@@ -314,7 +323,9 @@ function updateCommandUI(): void {
       // 2026/10/13 変更: ボタンの文字は他のコマンドと同じ「名前だけ」に揃え、「とくぎ！」にする
       // (以前は属性の絵文字+とくぎ名で、ボタンの長さ・見た目が他とそろっていなかった)。
       // とくぎ名・消費MPは title と、使ったときの戦闘ログ/とくぎパネルで分かる。
-      void elemEmoji;
+      btnSkill.className = `btn cmd skill-btn element-${activeFighter.element || 'normal'}`;
+      btnSkill.dataset.element = activeFighter.element || 'normal';
+      if (skillElementBadge) skillElementBadge.textContent = elemEmoji;
       if (skillTextEl) {
         skillTextEl.textContent = 'とくぎ！';
       }
@@ -322,7 +333,9 @@ function updateCommandUI(): void {
       btnSkill.disabled = notEnoughMp;
     } else {
       // Lv未到達で まだとくぎが使えない (2026/08/01 修正: 消すのではなくグレーアウトのみにする)
-      btnSkill.className = 'btn cmd skill-btn mp-short';
+      btnSkill.className = `btn cmd skill-btn mp-short element-${activeFighter.element || 'normal'}`;
+      btnSkill.dataset.element = activeFighter.element || 'normal';
+      if (skillElementBadge) skillElementBadge.textContent = '🔒';
       if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
       const unlockLv = (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
       btnSkill.title = `Lv.${unlockLv}で 使えるようになるよ`;
@@ -459,7 +472,8 @@ function updateEnemyTargetRow(): void {
     const pct = Math.max(0, e.hp / e.maxHp) * 100;
     const statusBadges = getStatusBadgesHtml(e, true);
     return `
-      <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}">
+      <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" title="${escapeHtml(e.type.name)}：HP ${Math.ceil(e.hp)}/${Math.ceil(e.maxHp)}${i === state.targetIdx ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.ceil(e.hp)}/${Math.ceil(e.maxHp)}${i === state.targetIdx ? ' ロック中' : ''}">
+        ${i === state.targetIdx ? '<span class="enemy-target-lock" aria-hidden="true">ロック中</span>' : ''}
         <div class="enemy-target-name">${e.type.name}</div>
         <div class="hpbar-outer mini"><div class="hpbar-inner" style="width:${pct}%"></div></div>
         ${statusBadges}
@@ -518,7 +532,7 @@ function updateAllyHpList(): void {
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}" data-name="${escapeHtml(f.name)}">
+      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(f.maxHp)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
@@ -739,12 +753,10 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   //  ・ステージ4のボス: 「呪いの後日談」(seenTakeoCurseAftermath)でタケオが島を離れたあとに再戦すると出ていた。
   //  ・ステージ9のボス: カニロード撃破の会話で「島には戻れそうにない」と去ったあとに再戦すると出ていた。
   //  初めて挑む=ストーリー上タケオが同行している間だけ、ゲスト参戦させる。
+  // ステージ12は再会・導入会話のみで、タケオはボス戦に参加しない。
   const storyFlagsNow: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags : {};
-  const takeoWithPartyInStory = (stageNo: number | null | undefined): boolean => {
-    if (stageNo === 4) return !storyFlagsNow.seenTakeoCurseAftermath;
-    if (stageNo === 9) return !storyFlagsNow.seenBossVictory_stage9;
-    return true;
-  };
+  const takeoWithPartyInStory = (stageNo: number | null | undefined): boolean =>
+    isTakeoStoryGuestAllowed(stageNo, storyFlagsNow);
   if (typeof window.buildTakeoGuestFighter === 'function' &&
       ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent && takeoWithPartyInStory(currentStageNo)) || takeoStillTaggingAlongStage1)) {
     takeoGuestActive = true;

@@ -1435,7 +1435,8 @@ async function executeCapture(): Promise<void> {
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureThrow === 'function') window.SFX.captureThrow();
 
   const flash = document.getElementById('catch-flash');
-  if (flash) flash.style.opacity = '0.6';
+  const flashScale = (typeof window.getFlashScale === 'function') ? window.getFlashScale() : 1;
+  if (flash) flash.style.opacity = String(0.6 * flashScale);
   await wait(150);
   if (flash) flash.style.opacity = '0';
   await wait(350);

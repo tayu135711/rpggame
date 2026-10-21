@@ -2221,6 +2221,16 @@ test('魚を食べる/渡す: 消費期限切れの魚だけ確認つき・食�
   assert.ok(scene.includes("consumeOneFish('gift')"), 'タケオへは gift モード(傷んだ魚は渡さない)で取り出す');
 });
 
+test('魚のもちもの: 魚種カードで絵・鮮度・栄養・魚種指定の食事を選べる', () => {
+  const dex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const fishing = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-fishing.ts'), 'utf8');
+  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  assert.ok(dex.includes('fish-inventory-grid') && dex.includes('buildFishSvg(sp.name)'), 'もちものに魚の絵を出すカードがある');
+  assert.ok(dex.includes('nutrientLabels') && dex.includes('魚をえらぶ'), '魚の栄養と用途をカードに表示する');
+  assert.ok(fishing.includes('getFishFreshnessSummaryForSpecies'), '魚種別の鮮度内訳を取得できる');
+  assert.ok(stomach.includes('window.requestEatFishSpecies'), '魚種を指定して食べられる');
+});
+
 test('賞味期限切れ(おいしさの期限)は食べても安全: 食中毒の抽選は消費期限切れだけ、戦闘の症状も消費期限切れだけ', () => {
   const pending = [];
   const roll = loadActualFunction('js/stomach.ts', 'rollFoodPoisonByStatus', {

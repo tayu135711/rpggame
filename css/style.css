@@ -890,6 +890,7 @@ html, body {
   border-radius: 6px;
 }
 .enemy-target-chip:hover { opacity: 0.92; }
+.enemy-target-chip[title] { cursor: pointer; }
 .enemy-target-chip.active {
   opacity: 1;
   transform: translateY(-2px);
@@ -1194,8 +1195,8 @@ body #battle-actions {
 #battle-actions #capture-text { font-size: 11px; letter-spacing: -0.02em; }
 /* 小さい画面(スマホ横向き・縦向き): 同じ2列のまま、少し小さくする */
 @media (max-width: 700px), (max-height: 480px) {
-  body #battle-actions { width: 214px; max-width: calc(100vw - 16px); gap: 4px; padding: 0; }
-  #battle-actions .btn.cmd { height: 30px; padding: 3px 7px 3px 6px; gap: 5px; font-size: 10px; border-width: 1.5px; }
+  body #battle-actions { width: 224px; max-width: calc(100vw - 16px); gap: 4px; padding: 0; }
+  #battle-actions .btn.cmd { height: 34px; min-height: 34px; padding: 3px 7px 3px 6px; gap: 5px; font-size: 10px; border-width: 1.5px; }
   /* 枠は20pxのまま、描いた中身だけ0.8倍にする(枠を小さくすると二重に縮む) */
   #battle-actions .btn.cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
   #battle-actions #capture-text { font-size: 9.5px; }
@@ -1261,6 +1262,9 @@ body #battle-actions {
   border-right: 6px solid transparent;
   border-top: 6px solid #50b0ff;
 }
+.ally-card.hp-state-low:not(.fainted) { border-color: #e8b43e; }
+.ally-card.hp-state-critical:not(.fainted) { border-color: #f05b57; box-shadow: inset 0 0 0 2px rgba(240,91,87,.6); }
+.ally-card.tier-boss-frame.hp-state-critical:not(.fainted) { border-color: #f05b57 !important; box-shadow: 0 0 0 2px #f0c94a, 0 0 0 4px rgba(240,91,87,.75), 0 0 8px 1px rgba(240,201,74,.45) !important; }
 
 .ally-card-left { display:flex; flex-direction:column; align-items:center; gap:4px; }
 .ally-card-icon-wrap { width:44px; height:44px; background: #fff; border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:2px solid var(--ink); }
@@ -1340,6 +1344,26 @@ body #battle-actions {
 .status-badges.compact .status-badge { font-size: 8px; padding: 0 4px; }
 #enemy-status-badges { justify-content: center; margin-top: 4px; }
 #enemy-status-badges:empty { margin-top: 0; }
+.enemy-target-chip { position: relative; }
+.enemy-target-chip.active { border-color: #ffd166; box-shadow: 0 0 0 2px rgba(255,209,102,.45), 2px 2px 0 var(--ink); }
+.enemy-target-lock { position: absolute; top: -7px; right: 4px; padding: 1px 4px; border: 1px solid var(--ink); border-radius: 5px; background: #ffd166; color: var(--ink); font-size: 7px; font-weight: 950; white-space: nowrap; }
+#enemy-target-row .status-badges.compact { max-height: 16px; overflow: hidden; }
+#enemy-target-row .status-badges.compact .status-badge:nth-child(n+3) { display: none; }
+#btn-skill { position: relative; }
+#skill-element-badge { display: inline-block; min-width: 14px; margin-right: 2px; font-size: 12px; line-height: 1; }
+#btn-skill.element-fire { border-color: #ef724e; background: linear-gradient(180deg, #fff0df, #ffd4b5); }
+#btn-skill.element-water { border-color: #4e9ed1; background: linear-gradient(180deg, #e6f8ff, #bfe4ee); }
+#btn-skill.element-nature { border-color: #5aab62; background: linear-gradient(180deg, #efffe8, #c9efc4); }
+#btn-skill.element-light { border-color: #d5a52b; background: linear-gradient(180deg, #fffbe1, #ffe79a); }
+#btn-skill.element-dark { border-color: #8c58bd; background: linear-gradient(180deg, #f4eaff, #d9c4eb); }
+#btn-skill.mp-short { filter: saturate(.35); }
+ .hp-state-critical .ally-card-name::before { content: '! '; color: #ff756d; font-weight: 950; }
+@media (max-width: 700px), (max-height: 480px) {
+  /* 詳細はtitle/aria-labelで確認できるため、画面端からはみ出す説明吹き出しを出さない */
+  .status-badge::after { display: none; }
+  #skill-element-badge { min-width: 12px; margin-right: 0; font-size: 10px; }
+  #battle-actions .btn.cmd { gap: 4px; }
+}
 
 #eat-confirm-stats { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; margin:-2px 0 10px; font-size:10px; font-weight:800; color:#5b4554; }
 #eat-confirm-stats > span { padding:3px 6px; background:#fff8df; border:1px solid #d9bfd0; border-radius:5px; }
@@ -1645,7 +1669,7 @@ body.title-screen-active #mobile-action {
   .appearance-choice-copy small { display: none; }
   .appearance-footer { padding-top: 8px; }
 }
-@media (max-width: 560px) { #title-screen::after { inset: 7px; border-radius: 12px; }.title-topline { top: max(15px, env(safe-area-inset-top)); left: 18px; right: 18px; font-size: 7px; }.title-version { display: none; } #title-logo-wrap { transform: translateY(-5vh); } #title-logo { font-size: min(62px, 19vw); } #title-sub { font-size: 11px; }.title-copy { font-size: 9px; }.title-btn { grid-template-columns: 26px 1fr; min-height: 44px; padding: 5px 11px; font-size: 14px; }.title-btn small { display: none; }.title-bottom-panel { left: 18px; right: 18px; bottom: max(14px, env(safe-area-inset-bottom)); width: auto; padding: 8px 11px; }.title-bottom-panel #title-tip { font-size: 9px; }.title-btn-quiet { min-height: 38px; }.title-btn-quiet .title-btn-icon { width: 22px; height: 22px; } }
+@media (max-width: 560px) { #title-screen::after { inset: 7px; border-radius: 12px; }.title-topline { top: max(15px, env(safe-area-inset-top)); left: 18px; right: 18px; font-size: 7px; }.title-version { display: none; } #title-logo-wrap { transform: translateY(-5vh); } #title-logo { font-size: min(62px, 19vw); } #title-sub { font-size: 11px; }.title-copy { font-size: 9px; }.title-btn { grid-template-columns: 26px 1fr; min-height: 44px; padding: 5px 11px; font-size: 14px; }.title-btn small { display: none; }.title-bottom-panel { left: 18px; right: 18px; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; padding: 7px 10px; transform: scale(.92); transform-origin: left bottom; }.title-bottom-panel #title-tip { font-size: 9px; }.title-btn-quiet { min-height: 38px; }.title-btn-quiet .title-btn-icon { width: 22px; height: 22px; } }
 
 /* 2026/10/16 修正(実ブラウザ確認で見つけたタイトル画面の重なり・はみ出し)
    ①胃袋バッジ(#stamina-badge)は#island-overlayの外にあるため、タイトルの半透明背景から透けて見えていた
@@ -3834,6 +3858,52 @@ html.is-touch-device #mobile-action   { display: block; }
   font-size: 12px;
   opacity: 0.85;
 }
+.fish-inventory-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 6px;
+  color: var(--plum);
+}
+.fish-inventory-heading strong { font-size: 13px; }
+.fish-inventory-heading span { font-size: 10px; opacity: .7; }
+.fish-inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.fish-inventory-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  grid-template-rows: auto auto auto;
+  gap: 3px 8px;
+  align-items: center;
+  padding: 7px 8px 8px;
+  background: linear-gradient(135deg, #fffdf5, #edf6f4);
+  border: 1.5px solid var(--ink);
+  border-radius: 9px;
+  box-shadow: 2px 2px 0 rgba(43,24,16,.22);
+  overflow: hidden;
+}
+.fish-inventory-card.warning { border-color: #d69b28; background: #fff9df; }
+.fish-inventory-card.spoiled { border-color: #c94d52; background: #fff0f0; }
+.fish-inventory-card.rare { background: linear-gradient(135deg, #fffbe2, #fff1b4); border-color: #d39b1f; }
+.fish-inventory-card.rare::after { content: '✦'; position: absolute; right: 7px; bottom: 3px; color: #d39b1f; font-size: 18px; opacity: .65; }
+.fish-inventory-top { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.fish-inventory-species { font-size: 13px; font-weight: 800; color: var(--ink); }
+.fish-inventory-count { color: var(--plum); font-weight: 800; font-size: 12px; }
+.fish-inventory-rare { margin-left: auto; color: #8b5b00; background: #f2c230; border: 1px solid var(--ink); border-radius: 8px; padding: 0 4px; font-size: 8px; font-weight: 800; }
+.fish-inventory-art { grid-row: 2 / span 2; width: 76px; height: 54px; display: flex; align-items: center; }
+.fish-inventory-art .fish-art-svg { width: 100%; height: 100%; }
+.fish-inventory-info { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fish-inventory-info span { font-size: 10px; color: var(--plum); }
+.fish-inventory-info .fish-inventory-nutrient { display: inline-block; width: fit-content; border-radius: 7px; padding: 1px 4px; font-size: 9px; font-weight: 800; color: var(--ink); background: #f4dfb7; }
+.fish-inventory-info .nutrient-mineral { background: #bfe4ee; }
+.fish-inventory-info .nutrient-fat { background: #d9c4eb; }
+.fish-inventory-info small { font-size: 9px; opacity: .72; }
+.fish-inventory-eat { grid-column: 2; justify-self: start; font-size: 10px; padding: 3px 10px; color: var(--ink); box-shadow: 1px 1px 0 var(--ink); }
 /* 2026/09 追加: 一覧の一番最初の見出しは、上に何も無いのに区切り線だけ浮くのを避ける */
 #inventory-list > .inventory-section-title:first-child {
   margin-top: 0;
@@ -4059,6 +4129,18 @@ html.is-touch-device #mobile-action   { display: block; }
   color: var(--plum);
   margin-bottom: 4px;
 }
+.fish-catch-nutrient {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink);
+  background: #f4dfb7;
+  border-radius: 9px;
+  padding: 2px 8px;
+  margin-bottom: 4px;
+}
+.fish-catch-nutrient.nutrient-水 { background: #bfe4ee; }
+.fish-catch-nutrient.nutrient-闇 { background: #d9c4eb; }
 #fish-catch-size {
   font-size: 15px;
   font-weight: 800;

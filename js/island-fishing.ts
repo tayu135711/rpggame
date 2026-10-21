@@ -109,6 +109,22 @@ function getFishFreshnessSummary(): { fresh: number; expired: number; spoiled: n
 }
 window.getFishFreshnessSummary = getFishFreshnessSummary;
 
+/** 魚種カード用。指定した魚だけの鮮度内訳を返す。 */
+function getFishFreshnessSummaryForSpecies(name: string): { fresh: number; expired: number; spoiled: number; warm: number; cold: number } {
+  tickFish();
+  const r = { fresh: 0, expired: 0, spoiled: 0, warm: 0, cold: 0 };
+  for (const f of fishStock) {
+    if (f.name !== name) continue;
+    const st = getFishFreshnessStatus(f);
+    if (st === FRESHNESS_STATUS.SPOILED) r.spoiled++;
+    else if (st === FRESHNESS_STATUS.EXPIRED) r.expired++;
+    else r.fresh++;
+    if (f.cold) r.cold++; else r.warm++;
+  }
+  return r;
+}
+window.getFishFreshnessSummaryForSpecies = getFishFreshnessSummaryForSpecies;
+
 /**
  * 傷んでいない魚のうち、消費期限がいちばん近い魚と、その期限までの「現実の時間」(ミリ秒)を返す。
  * 冷蔵庫に入れた魚は進みが FRIDGE_DECAY_MULT 倍(遅い)なので、そのぶん長く出る(=冷蔵庫の効果が数字で見える)。
@@ -165,7 +181,7 @@ window.discardSpoiledFish = discardSpoiledFish;
  * 同じ鮮度の中では、普通の魚(weightが大きい)から先に使い、レア魚(ブリ・マグロ)は後回し。
  * 同じ種なら、傷みが進んでいる(古い)ほうから先に使う。
  */
-function consumeOneFish(mode: 'eat' | 'gift' = 'eat', kind?: FreshnessStatus): (typeof FISH_SPECIES[number] & { status: FreshnessStatus }) | null {
+function consumeOneFish(mode: 'eat' | 'gift' = 'eat', kind?: FreshnessStatus, speciesName?: string): (typeof FISH_SPECIES[number] & { status: FreshnessStatus }) | null {
   tickFish();
   if (fishStock.length === 0) return null;
   const order: FreshnessStatus[] =
@@ -176,6 +192,7 @@ function consumeOneFish(mode: 'eat' | 'gift' = 'eat', kind?: FreshnessStatus): (
     for (const sp of FISH_SPECIES) { // FISH_SPECIES の順(weight降順)
       let pick = -1;
       fishStock.forEach((f, i) => {
+        if (speciesName && f.name !== speciesName) return;
         if (f.name !== sp.name || getFishFreshnessStatus(f) !== status) return;
         if (pick < 0 || f.ageMs > fishStock[pick]!.ageMs) pick = i;
       });
@@ -397,6 +414,7 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
     return;
   }
   const nameEl  = document.getElementById('fish-catch-name');
+  const nutrientEl = document.getElementById('fish-catch-nutrient');
   const sizeEl  = document.getElementById('fish-catch-size');
   const countEl = document.getElementById('fish-catch-food-count');
   // 魚の絵: 種類ごとに描き分け、サイズ(cm)が大きいほど大きく見せる(マグロ120cmで最大)
@@ -412,6 +430,15 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
   const rareEl = document.getElementById('fish-catch-rare');
   if (rareEl) rareEl.style.display = rare ? 'inline-block' : 'none';
   if (nameEl)  nameEl.textContent  = catchInfo.name;
+  const nutrientNames: Record<string, string> = {
+    アジ: '炎の栄養', イワシ: '炎の栄養', サバ: '炎の栄養',
+    タイ: '水の栄養', ヒラメ: '水の栄養', ブリ: '闇の栄養', マグロ: '闇の栄養',
+  };
+  if (nutrientEl) {
+    const nutrientKey = nutrientNames[catchInfo.name] || '通常の栄養';
+    nutrientEl.textContent = `食べると ${nutrientKey}`;
+    nutrientEl.className = `fish-catch-nutrient nutrient-${nutrientKey.slice(0, 1)}`;
+  }
   if (sizeEl)  sizeEl.textContent  = `${catchInfo.sizeCm}cm`;
   if (countEl) countEl.textContent = '食べられる魚 +1';
 

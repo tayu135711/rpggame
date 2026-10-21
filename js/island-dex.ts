@@ -855,18 +855,10 @@ function updateInventoryUI() {
   const fishRows: InvRow[] = [];
   const fishSum = (typeof getFishFreshnessSummary === 'function') ? getFishFreshnessSummary() : null;
   const fishIcon = '<span class="icon-fish"></span>';
+  let fishCardsHtml = '';
   if (!fishSum || (fishSum.fresh + fishSum.expired + fishSum.spoiled) === 0) {
     fishRows.push({ icon: fishIcon, label: '食べられる魚', value: `<span id="fish-food-count-inventory">0</span>ひき ${fishBtn('食べる', 'requestEatFish()', 'var(--green)')}` });
   } else {
-    if (fishSum.fresh > 0) {
-      fishRows.push({ icon: fishIcon, label: '魚(新鮮)', value: `${fishSum.fresh}ひき ${fishBtn('食べる', "requestEatFish('FRESH')", 'var(--green)')}` });
-    }
-    if (fishSum.expired > 0) {
-      fishRows.push({ icon: fishIcon, label: '魚(もうすぐ期限)', value: `${fishSum.expired}ひき ${fishBtn('食べる', "requestEatFish('EXPIRED')", '#e0a83a')}` });
-    }
-    if (fishSum.spoiled > 0) {
-      fishRows.push({ icon: fishIcon, label: '魚(消費期限切れ)', value: `${fishSum.spoiled}ひき ${fishBtn('食べる', "requestEatFish('SPOILED')", 'var(--red)')}${fishBtn('すてる', 'discardSpoiledFishAndRefresh()', '#888')}` });
-    }
     const nearest = (typeof getNearestFishDeadline === 'function') ? getNearestFishDeadline() : null;
     if (nearest) {
       const dur = (typeof formatDeadlineDuration === 'function') ? formatDeadlineDuration(nearest.remainingMs) : '';
@@ -881,6 +873,35 @@ function updateInventoryUI() {
       label: '魚の冷蔵庫',
       value: `${fishSum.cold}ひき入り ${fishSum.warm > 0 ? `(外に ${fishSum.warm}ひき) ${fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0')}` : ''}`,
     });
+
+    const nutrientLabels: Record<string, string> = {
+      protein: '炎の栄養', mineral: '水の栄養', fat: '闇の栄養', vitamin: '自然の栄養', carb: '通常の栄養',
+    };
+    const nutrientOf: Record<string, string> = {
+      アジ: 'protein', イワシ: 'protein', サバ: 'protein', タイ: 'mineral', ヒラメ: 'mineral', ブリ: 'fat', マグロ: 'fat',
+    };
+    const nutrientShort: Record<string, string> = {
+      protein: '炎', mineral: '水', fat: '闇', vitamin: '自然', carb: '通常',
+    };
+    const cardSpecies = (typeof FISH_SPECIES !== 'undefined' && typeof fishStock !== 'undefined')
+      ? FISH_SPECIES.filter(sp => fishStock.some(f => f.name === sp.name)) : [];
+    fishCardsHtml = `<div class="fish-inventory-heading"><strong>魚をえらぶ</strong><span>魚の絵を見て、食べる魚を決められるよ</span></div>
+      <div class="fish-inventory-grid">${cardSpecies.map(sp => {
+        const s = typeof getFishFreshnessSummaryForSpecies === 'function'
+          ? getFishFreshnessSummaryForSpecies(sp.name) : { fresh: 0, expired: 0, spoiled: 0, warm: 0, cold: 0 };
+        const total = s.fresh + s.expired + s.spoiled;
+        const state = s.fresh > 0 ? ['新鮮', 'fresh'] : s.expired > 0 ? ['もうすぐ期限', 'warning'] : ['消費期限切れ', 'spoiled'];
+        const nutrientKey = nutrientOf[sp.name] || 'protein';
+        const rare = typeof isRareFish === 'function' && isRareFish(sp.name);
+        const useText = `${sp.eatRestore}回復 / ${nutrientLabels[nutrientKey]}`;
+        const eatColor = s.spoiled === total ? 'var(--red)' : s.expired > 0 && s.fresh === 0 ? '#d69b28' : 'var(--green)';
+        return `<article class="fish-inventory-card ${state[1]} ${rare ? 'rare' : ''}" title="${sp.name}：${useText}">
+          <div class="fish-inventory-top"><span class="fish-inventory-species">${sp.name}</span><span class="fish-inventory-count">×${total}</span>${rare ? '<span class="fish-inventory-rare">★ レア</span>' : ''}</div>
+          <div class="fish-inventory-art">${buildFishSvg(sp.name)}</div>
+          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${state[0]}　${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>${sp.eatRestore}回復</small></div>
+          <button class="btn fish-inventory-eat" style="background:${eatColor};" onclick="requestEatFishSpecies('${sp.name}')">食べる</button>
+        </article>`;
+      }).join('')}</div>`;
   }
 
   const groups: { title: string; rows: InvRow[] }[] = [
@@ -926,6 +947,7 @@ function updateInventoryUI() {
         <div class="inventory-row-value">${r.value}</div>
       </div>
     `).join('')}
+    ${g.title === '食事・つり' ? fishCardsHtml : ''}
   `).join('');
 
   // 2026/09/01 追加: 島のデコレーションは、以前はスロットまで歩いて近づかないと

@@ -153,7 +153,7 @@ window.requestEatFromBox = requestEatFromBox;
  * kind: 食べる魚の鮮度(FRESH/EXPIRED/SPOILED)。「もちもの」の鮮度ごとのボタンから渡される。
  *       省略時は、いちばん新しい鮮度の魚を食べる。
  */
-function requestEatFish(kind?: FreshnessStatus): void {
+function requestEatFish(kind?: FreshnessStatus, speciesName?: string): void {
   if (typeof tickFish === 'function') tickFish();
   const count = Math.max(0, Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0));
   if (count <= 0) {
@@ -167,7 +167,9 @@ function requestEatFish(kind?: FreshnessStatus): void {
   }
 
   // どの鮮度の魚を食べるか決める(省略時は新しい順)
-  const sum = (typeof getFishFreshnessSummary === 'function') ? getFishFreshnessSummary() : { fresh: count, expired: 0, spoiled: 0 };
+  const sum = speciesName && typeof getFishFreshnessSummaryForSpecies === 'function'
+    ? getFishFreshnessSummaryForSpecies(speciesName)
+    : (typeof getFishFreshnessSummary === 'function' ? getFishFreshnessSummary() : { fresh: count, expired: 0, spoiled: 0 });
   const target: FreshnessStatus = (kind === FRESHNESS_STATUS.FRESH || kind === FRESHNESS_STATUS.EXPIRED || kind === FRESHNESS_STATUS.SPOILED)
     ? kind
     : (sum.fresh > 0 ? FRESHNESS_STATUS.FRESH : sum.expired > 0 ? FRESHNESS_STATUS.EXPIRED : FRESHNESS_STATUS.SPOILED);
@@ -179,7 +181,7 @@ function requestEatFish(kind?: FreshnessStatus): void {
 
   if (target !== FRESHNESS_STATUS.SPOILED) {
     // 新鮮・もうすぐ期限の魚は安全なので、確認なしでそのまま食べる
-    eatFishOfStatus(target);
+    eatFishOfStatus(target, speciesName);
     return;
   }
   // 消費期限切れの魚は、仲間(消費期限切れ)と同じく毎回かならず確認する(「今日はもう表示しない」は無し)
@@ -190,23 +192,24 @@ function requestEatFish(kind?: FreshnessStatus): void {
       message,
       yesLabel: '食べる',
       noLabel: 'やめる',
-      onYes: () => eatFishOfStatus(target),
+      onYes: () => eatFishOfStatus(target, speciesName),
     });
   } else {
-    eatFishOfStatus(target);
+    eatFishOfStatus(target, speciesName);
   }
 }
 window.requestEatFish = requestEatFish;
+window.requestEatFishSpecies = (speciesName: string) => requestEatFish(undefined, speciesName);
 
 // 魚を食べた時の「むしゃむしゃ……」演出用タイマー(連打しても前の演出を打ち切って重ならないようにする)
 let eatFishToastTimers: ReturnType<typeof setTimeout>[] = [];
 
 /** 指定した鮮度の魚を1匹食べる本体(確認を通ったあとに呼ぶ) */
-function eatFishOfStatus(status: FreshnessStatus): void {
+function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   if (typeof consumeOneFish !== 'function') return;
   // 確認ダイアログを開いている間に時間がたって、鮮度が変わっていることもある。
   // 取り出す直前にもう一度、指定の鮮度の魚が残っているかを確かめる
-  const consumed = consumeOneFish('eat', status);
+  const consumed = consumeOneFish('eat', status, speciesName);
   if (!consumed) {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
     return;

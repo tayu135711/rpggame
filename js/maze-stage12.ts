@@ -64,6 +64,7 @@ function buildEerieTree() {
 function setupStage12() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false);
+  clearStage12PitfallTimer();
   stage12ActiveRoom = null;
   stage12Wisps = []; // 前回の部屋の人魂参照が残らないようリセット
   stage12BogZones = [];
@@ -142,6 +143,7 @@ function setupStage12Room1() {
   currentStageNo   = 12;
   currentMapMode   = 'stage';
   stage12ActiveRoom = 'room1';
+  clearStage12PitfallTimer();
   if (typeof playBgm === 'function') playBgm(getStageBgm(12));
 
   withSeededRandom(STAGE12_ROOM1_SEED, () => {
@@ -323,12 +325,21 @@ function updateStage12TorchPuzzle() {
 let stage12Room2EntranceX = 0;
 let stage12Room2EntranceZ = 0;
 let stage12PitfallActive  = false; // 落下演出中は再トリガーしない
+let stage12PitfallTimer: ReturnType<typeof setInterval> | null = null;
+
+function clearStage12PitfallTimer(): void {
+  if (stage12PitfallTimer !== null) {
+    clearInterval(stage12PitfallTimer);
+    stage12PitfallTimer = null;
+  }
+  stage12PitfallActive = false;
+}
 
 function setupStage12Room2() {
   currentStageNo   = 12;
   currentMapMode   = 'stage';
   stage12ActiveRoom = 'room2';
-  stage12PitfallActive = false;
+  clearStage12PitfallTimer();
   if (typeof playBgm === 'function') playBgm(getStageBgm(12));
 
   withSeededRandom(STAGE12_ROOM2_SEED, () => {
@@ -468,14 +479,13 @@ function updateStage12Pitfall() {
       if (typeof SFX !== 'undefined' && SFX.hit) SFX.hit();
       const fallStartY = player.position.y;
       let t = 0;
-      const dropTimer = setInterval(() => {
+      stage12PitfallTimer = setInterval(() => {
         t += 1;
         player.position.y = fallStartY - t * 0.08;
         if (t >= 6) {
-          clearInterval(dropTimer);
+          clearStage12PitfallTimer();
           player.position.y = 0;
           player.position.set(stage12Room2EntranceX, 0, stage12Room2EntranceZ);
-          stage12PitfallActive = false;
         }
       }, 40);
       return;
@@ -495,6 +505,7 @@ function setupStage12Room3() {
   currentStageNo   = 12;
   currentMapMode   = 'stage';
   stage12ActiveRoom = 'room3';
+  clearStage12PitfallTimer();
   stage12BogZones = [];
   if (typeof playBgm === 'function') playBgm(getStageBgm(12));
 
@@ -586,6 +597,7 @@ function setupStage12Room3() {
 function setupStage12BossArena() {
   currentStageNo    = 12;
   currentMapMode    = 'bossArena';
+  clearStage12PitfallTimer();
   stage12ActiveRoom = null;
   stage12BogZones = [];
   if (typeof playBgm === 'function') playBgm(getBossBgm(12));

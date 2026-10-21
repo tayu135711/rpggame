@@ -76,7 +76,7 @@ const html = read('index.html');
 check('index.html に、プレビュー・性別・かみがたの入れ物と開始ボタンがある',
   ['appearance-preview-canvas', 'appearance-preview-fallback', 'appearance-preview-name', 'appearance-gender-options', 'appearance-options', 'btn-appearance-start'].every(id => html.includes(`id="${id}"`)));
 const mainJs = read('js/main.ts');
-check('main.ts から古い選択処理を取り除いている(appearance-chooser.ts に一本化)', !/function openAppearanceChooser/.test(mainJs) && /openAppearanceChooser\(/.test(mainJs));
+check('main.ts から古い選択処理を取り除いている(appearance-chooser.ts に一本化)', !/^\s*function openAppearanceChooser/m.test(mainJs) && /openAppearanceChooser\(/.test(mainJs));
 check('main.ts の主人公(フィールド)に gender と appearance を渡している', /buildTrainerModel\(\{[^}]*appearance: TRAINER\.appearance, gender: TRAINER\.gender/.test(mainJs));
 check('島の主人公・戦闘・パーティのアイコン・会話の顔のすべてに gender と appearance を渡している',
   /buildTrainerModel\(\{[^}]*appearance: TRAINER\.appearance, gender: TRAINER\.gender/.test(read('js/island-scene.ts'))

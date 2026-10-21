@@ -316,7 +316,7 @@ ev(`
   fishLastTickAt = Date.now(); syncFishCounts(); updateInventoryUI();
 `);
 const invHtml = ev('document.getElementById("inventory-list") ? document.getElementById("inventory-list").innerHTML : ""');
-check('もちもの: 魚(新鮮)/(もうすぐ期限)/(消費期限切れ)/魚の冷蔵庫 の行が出る', /魚\(新鮮\)/.test(invHtml) && /魚\(もうすぐ期限\)/.test(invHtml) && /魚\(消費期限切れ\)/.test(invHtml) && /魚の冷蔵庫/.test(invHtml), invHtml.length ? 'len=' + invHtml.length : 'inventory-list が見つからない');
+check('もちもの: 魚カードに新鮮/もうすぐ期限/消費期限切れと魚の冷蔵庫が出る', /新鮮/.test(invHtml) && /もうすぐ期限/.test(invHtml) && /消費期限切れ/.test(invHtml) && /魚の冷蔵庫/.test(invHtml) && /fish-inventory-card/.test(invHtml), invHtml.length ? 'len=' + invHtml.length : 'inventory-list が見つからない');
 
 // ---- 8. タケオに渡す ----
 ev(`fishStock.length = 0; fishStock.push({ name: 'アジ', ageMs: 50 * 60000, cold: false }); fishLastTickAt = Date.now(); syncFishCounts();`);

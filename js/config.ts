@@ -749,6 +749,14 @@ const STAGE7_HEAT_DECAY_MULT = 1.6;
 // コード側(freshness.js/save.js/party.js)は既に参照していたが、この定数の定義がマージ元に
 // 存在しなかった(未定義のため実質0倍=完全停止のまま動いてしまうバグ)。1/10のスロー劣化として定義。
 const FRIDGE_DECAY_MULT = 0.1;
+// 2026/10/21 追加: save.ts(ロード時のオフライン劣化)とstomach.ts(非常食)が typeof ガード付きで参照していたが、
+// 定義が無く(FRIDGE_DECAY_MULTと同じ「マージで定義が抜けた」パターン)、上限が一度も効いていなかった。
+// OFFLINE_DECAY_CAP_MS: アプリを閉じていた間の劣化の上限。30分にしてあるのは、ほとんどの仲間の
+//   消費期限(useByMs)が35分以上なので、「閉じていただけで消費期限切れ(傷んだ状態)になる」事故を防げる長さだから。
+//   (賞味期限切れまでは進むことがある。こちらは食べても安全)。長くしたいときはここだけ変える。
+// EMERGENCY_FOOD_COOLDOWN_MS: 非常食のクールダウン。従来のフォールバック値(HOUR_MS=ゲーム内1日)と同じ。
+const OFFLINE_DECAY_CAP_MS = 30 * MINUTE_MS;
+const EMERGENCY_FOOD_COOLDOWN_MS = HOUR_MS;
 // ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
 //   ボックスのガイドの一言)。倍率を変えるときは、それらの文言も一緒に直すこと。
 const DAY_MS  = 24 * HOUR_MS;
@@ -909,6 +917,9 @@ const BGM_PATHS: Record<string, string> = {
   boss9:      'audio/boss_alt3.mp3',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
   shrine:     'audio/boss2_wagashi.mp3', // 学びの回廊: 神社用BGM
+  // 2026/10/21 追加: stage10が未登録で、戦闘後やパーティ画面を閉じた時にステージ1(ケーキのしま)の曲へフォールバックしていた。
+  // 入口(maze-stage10.ts)で流しているshrineと同じ曲にそろえる。
+  stage10:    'audio/boss2_wagashi.mp3', // ステージ10 (証の祭壇) 探索中
   boss10:     'audio/strong_enemy.mp3',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
   stage11:    'audio/haunted_house.mp3', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
   boss11:     'audio/stage_generic2.mp3',// ステージ11ボス戦 (2026/08/12 追加・仮。専用トラックが用意でき次第差し替え予定)

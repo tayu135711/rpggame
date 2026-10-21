@@ -66,16 +66,8 @@ declare global {
   // なるため削除している。他ファイルがこれらの具体的な型を直接参照できるように
   // なるのは、それらのファイルも tsconfig の include に追加された時点から。
   // NOTE (2026/08/25): ENEMY_TYPES は models-enemy-types.ts で実型定義済みのため削除。
-  // NOTE (2026/08/24 フェーズ2作業中の発見): EMERGENCY_FOOD_COOLDOWN_MS は
-  // stomach.ts の2箇所で `typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number' ? ... : HOUR_MS`
-  // という防御的な参照のされ方をしているが、実際にはコード全体のどこにも
-  // このグローバル定数は定義されていない(config.ts にも存在しない)。
-  // つまり現状は常にHOUR_MS(1時間)にフォールバックしている。
-  // コメントには「EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん」という
-  // 意図が書かれているため、本来はDAY_MS等を使った専用定数を用意する
-  // 予定だったのが実装漏れになっている可能性が高い(既存の挙動なので、
-  // このフェーズ2の型付け作業では動作を変えずambient宣言だけ足している)。
-  var EMERGENCY_FOOD_COOLDOWN_MS: number | undefined;
+  // NOTE (2026/10/21): EMERGENCY_FOOD_COOLDOWN_MS / OFFLINE_DECAY_CAP_MS は
+  // js/config.ts に実型定義があるため、ここでは重複宣言しない。
 
   // Maze state and operations.
   // NOTE (2026/08/25): obstacles / stageDecorations / bossGate / torches / openedChestIds /
@@ -115,7 +107,6 @@ declare global {
   var stageProofs: number;
   // storyItems は maze-render.ts で実型定義済み。
   // lastStaminaTick は island-*.ts で実型定義済みのため削除。
-  var OFFLINE_DECAY_CAP_MS: number;
   // exStageState: EX_STAGESのmap結果。EX_STAGES自体は config.ts で定義済み。
   var exStageState: { unlocked: boolean; cleared: boolean }[];
   function setDecorationMode(active: boolean): void;

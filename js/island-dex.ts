@@ -890,7 +890,12 @@ function updateInventoryUI() {
         const s = typeof getFishFreshnessSummaryForSpecies === 'function'
           ? getFishFreshnessSummaryForSpecies(sp.name) : { fresh: 0, expired: 0, spoiled: 0, warm: 0, cold: 0 };
         const total = s.fresh + s.expired + s.spoiled;
-        const state = s.fresh > 0 ? ['新鮮', 'fresh'] : s.expired > 0 ? ['もうすぐ期限', 'warning'] : ['消費期限切れ', 'spoiled'];
+        const state = s.spoiled > 0 && s.fresh === 0 && s.expired === 0 ? ['消費期限切れ', 'spoiled'] : s.expired > 0 && s.fresh === 0 ? ['もうすぐ期限', 'warning'] : ['新鮮', 'fresh'];
+        const freshnessParts = [
+          s.fresh > 0 ? `新鮮×${s.fresh}` : '',
+          s.expired > 0 ? `もうすぐ期限×${s.expired}` : '',
+          s.spoiled > 0 ? `消費期限切れ×${s.spoiled}` : '',
+        ].filter(Boolean).join('　');
         const nutrientKey = nutrientOf[sp.name] || 'protein';
         const rare = typeof isRareFish === 'function' && isRareFish(sp.name);
         const useText = `${sp.eatRestore}回復 / ${nutrientLabels[nutrientKey]}`;
@@ -898,7 +903,7 @@ function updateInventoryUI() {
         return `<article class="fish-inventory-card ${state[1]} ${rare ? 'rare' : ''}" title="${sp.name}：${useText}">
           <div class="fish-inventory-top"><span class="fish-inventory-species">${sp.name}</span><span class="fish-inventory-count">×${total}</span>${rare ? '<span class="fish-inventory-rare">★ レア</span>' : ''}</div>
           <div class="fish-inventory-art">${buildFishSvg(sp.name)}</div>
-          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${state[0]}　${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>${sp.eatRestore}回復</small></div>
+          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${freshnessParts}</span><span class="fish-inventory-cold">${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>${sp.eatRestore}回復</small></div>
           <button class="btn fish-inventory-eat" style="background:${eatColor};" onclick="requestEatFishSpecies('${sp.name}')">食べる</button>
         </article>`;
       }).join('')}</div>`;

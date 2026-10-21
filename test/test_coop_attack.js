@@ -68,6 +68,8 @@ window.AudioContext = class {
   constructor() { this.destination = {}; this.currentTime = 0; }
   createGain() { return { gain: mockAudioParam, connect: function () { return this; } }; }
   createOscillator() { return { start: () => {}, stop: () => {}, connect: function () { return this; }, frequency: mockAudioParam }; }
+  createBuffer() { return { getChannelData: () => new Float32Array(1) }; }
+  createBiquadFilter() { return { type: 'lowpass', frequency: mockAudioParam, connect: function () { return this; } }; }
   createBufferSource() { return { start: () => {}, stop: () => {}, connect: function () { return this; } }; }
 };
 window.webkitAudioContext = window.AudioContext;

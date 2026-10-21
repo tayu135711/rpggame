@@ -32,6 +32,8 @@ const legacyScripts = [
   'js/battle-coop.ts',
   // 2026/10/16 追加: 画質・FPS・まぶしさ・画面のゆれの設定。島/戦闘の描画が出来た後、main.tsの末尾の初回適用より前
   'js/graphics-settings.ts',
+  // 2026/10/19 追加: 主人公の見た目選択(性別+3Dプレビュー)。models-trainer/party/audio より後、main.ts(呼び出し元)より前
+  'js/appearance-chooser.ts',
   'js/main.ts',
 ];
 

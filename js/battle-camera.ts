@@ -250,7 +250,14 @@ function updateCameraShake(): void {
   // 栄養つき総攻撃の専用カメラ。battle-coop.ts が登録する battleCinematic を
   // ここで毎フレーム実際のカメラ座標へ反映する(以前は登録だけされていて死んでいた)。
   const coopCinematic = window.battleCinematic;
-  if (coopCinematic && coopCinematic.active && typeof window.computeCoopCamera === 'function') {
+  // 2026/10/20 追加: compute(経過ms)を持つ演出(魔法のフォークなど)は、それで直接カメラ位置を決める
+  if (coopCinematic && coopCinematic.active && typeof coopCinematic.compute === 'function') {
+    const pose = coopCinematic.compute(battleNow() - coopCinematic.start);
+    coopCinematic.pos.set(pose.px, pose.py, pose.pz);
+    coopCinematic.look.set(pose.lx, pose.ly, pose.lz);
+    targetPos = coopCinematic.pos;
+    targetLook = coopCinematic.look;
+  } else if (coopCinematic && coopCinematic.active && typeof window.computeCoopCamera === 'function') {
     const pose = window.computeCoopCamera(coopCinematic.ctx, battleNow() - coopCinematic.start);
     coopCinematic.pos.set(pose.px, pose.py, pose.pz);
     coopCinematic.look.set(pose.lx, pose.ly, pose.lz);

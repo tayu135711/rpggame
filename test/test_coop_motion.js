@@ -44,8 +44,8 @@ function speedJump(sample, chans, t0, t1, isAngle) {
   }
   return best;
 }
-// 炎・水・光(自然と闇は、弾む/揺れるのが意図した動きなので、継ぎ目の確認からは外す)
-const STEADY = ['fire', 'water', 'light'];
+// 2026/10/20: 5属性すべて。以前は自然と闇が小刻みに揺れる動きだったため外していたが、震え(プルプル)をやめて全属性を確認する
+const STEADY = ['fire', 'water', 'nature', 'light', 'dark'];
 const worstAlly = (fn) => Math.max(...STEADY.flatMap(el => [0, 1, 2].map(i => fn(el, i))));
 const worstCam = (fn) => Math.max(...STEADY.flatMap(el => [0, 1.2].map(pb => fn(el, pb))));
 const P = api.COOP_PHASE;
@@ -92,6 +92,39 @@ check(`どの属性・どの味方も、1フレームの移動が0.8以下(叩�
   const c = allyCtx('fire', 0), f = (t) => api.computeCoopAllyPose(c, t).rotY;
   const vEnd = wrap(f(P.gatherEnd - 1) - f(P.gatherEnd - 2)) * 1000, vStart = wrap(f(P.gatherEnd + 2) - f(P.gatherEnd + 1)) * 1000;
   check(`集結の終わりと叩きつけの始まりで、回転の速さが連続している (${vEnd.toFixed(1)} → ${vStart.toFixed(1)} rad/s)`, Math.abs(vEnd - vStart) <= 3.0);
+}
+
+console.log('\n[coop] 小刻みに震えない(プルプルしない)。5属性ごとに別々の動きをする');
+{
+  // 2026/10/20: 時刻そのものに掛けた細かい揺れ(sin(t*0.025)等)をやめた。動く向きが反転する回数で「震え」を数える。
+  // 改善前(合計): 炎59 / 水67 / 自然179 / 光59 / 闇105。倍速は時間が縮むだけなので、この回数は倍速でも変わらない。
+  const reversals = (el, i) => {
+    let n = 0;
+    for (const ch of ['x', 'y', 'z', 'rotY', 'scale']) {
+      let prev = null, pv = 0;
+      for (let t = 0; t <= api.COOP_DURATION_MS; t += DT) {
+        const val = pose(el, i)(t)[ch];
+        if (prev !== null) { const v = val - prev; if (Math.abs(v) > 1e-4) { if (pv !== 0 && Math.sign(v) !== Math.sign(pv)) n++; pv = v; } }
+        prev = val;
+      }
+    }
+    return n;
+  };
+  const worstRev = Math.max(...STEADY.flatMap(el => [0, 1, 2].map(i => reversals(el, i))));
+  check(`どの属性・どの味方も、動きの向きが反転する回数が少ない (${worstRev} / 上限60 / 改善前最大179)`, worstRev <= 60);
+  // 5属性が、見た目にはっきり違う動きをする(同じ味方の突撃中の軌跡が、属性どうしで離れている)
+  const trace = (el) => { const s0 = api.coopStrikeStart(0, 3); const out = []; for (let k = 0; k <= 10; k++) { const p = pose(el, 0)(s0 + (k / 10) * api.COOP_STRIKE_DURATION); out.push([p.x, p.y, p.z, p.rotY, p.rotX || 0, p.rotZ || 0, p.scale]); } return out; };
+  const dist = (a, b) => Math.max(...a.map((r, k) => Math.hypot(...r.map((v, j) => v - b[k][j]))));
+  const els = ['fire', 'water', 'nature', 'light', 'dark'];
+  let minD = Infinity, pair = '';
+  for (let x = 0; x < els.length; x++) for (let y = x + 1; y < els.length; y++) { const d = dist(trace(els[x]), trace(els[y])); if (d < minD) { minD = d; pair = els[x] + '/' + els[y]; } }
+  check(`5属性の突撃は、どの2つを比べても姿勢がはっきり違う (最小の差 ${minD.toFixed(2)} [${pair}] / 下限0.5)`, minD >= 0.5);
+  // 宙返り・傾きを使う属性は、前転(rotX)・傾き(rotZ)が出て、終わると0へ戻る
+  const flip = pose('nature', 0), s0 = api.coopStrikeStart(0, 3);
+  const midX = flip(s0 + api.COOP_STRIKE_DURATION * 0.5).rotX, endX = flip(s0 + api.COOP_STRIKE_DURATION + 40).rotX;
+  check(`自然: 突撃の途中で前転し(rotX=${midX.toFixed(2)})、終わると元へ戻る(${endX.toFixed(2)})`, Math.abs(midX) > 1 && Math.abs(endX) < 1e-9);
+  const dk = pose('dark', 0);
+  check('闇: 突撃の途中でいったん姿を消し(scaleがほぼ0)、着弾のときには現れている', dk(s0 + api.COOP_STRIKE_DURATION * 0.2).scale < 0.35 * dk(s0 - 50).scale && dk(s0 + api.COOP_STRIKE_DURATION * 0.45).scale >= dk(s0 - 50).scale - 1e-9);
 }
 
 console.log('\n=====================================');

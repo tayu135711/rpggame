@@ -1525,7 +1525,10 @@ function boxGuideShouldStart(): boolean {
 /** 画面の状態から、いま指すべき場所を決める。指す場所がなければ null */
 function boxGuideCurrentStep(): BoxGuideStep | null {
   const modalOpen = partyModal.style.display === 'flex';
-  const inBoxView = !!document.querySelector('#party-roster .box-view');
+  // パーティ画面にもインラインのボックス一覧(.inline-box-view)が常に
+  // 描画される。これを「ボックス詳細」画面と数えると、3/5の「ボックスへ」
+  // を指す前に「パーティへ」へ分岐してしまう。
+  const inBoxView = !!document.querySelector('#party-roster .box-view:not(.inline-box-view)');
   const menuOpen = !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open');
   const early = !boxGuideSentOnce; // 前半(まだ預けていない)だけ「n/5」を出す
 
@@ -1580,7 +1583,8 @@ function boxGuideTick(): void {
   if (!boxGuideFieldIsFree()) { boxGuideShownKey = ''; return; }
 
   // 預けた直後、ボックス画面を開いたとき一度だけ、冷蔵庫の一言を出す
-  if (boxGuideSentOnce && !boxGuideToastShown && document.querySelector('#party-roster .box-view')) {
+  if (boxGuideSentOnce && !boxGuideToastShown
+      && document.querySelector('#party-roster .box-view:not(.inline-box-view)')) {
     boxGuideToastShown = true;
     if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。カードの「あと◯◯」を見てね。あずけると 傷む速さが 10分の1で、のびるよ！', { duration: 4200 });
   }

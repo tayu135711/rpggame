@@ -73,6 +73,8 @@ let turnQueue: Fighter[] = [];
 /** 現在コマンド選択中のキャラ */
 let activeFighter: Fighter | null = null;
 let bossReturnScheduled: boolean = false;
+/** 2026/10/20 追加: 宝箱が無いボス戦は、勝利リザルト(レベルアップ画面)を閉じてから島へ戻す。true の間は島へ戻る処理を保留している */
+let bossReturnAfterResults: boolean = false;
 
 let battleCurrentActionActor = '';
 function setBattleActionStatus(message: string, tone: 'action' | 'result' | 'support' = 'action'): void {
@@ -733,8 +735,18 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const takeoAlreadyPermanent = typeof takeoRecruited !== 'undefined' && takeoRecruited;
   const takeoStillTaggingAlongStage1 = currentStageNo === 1 && !takeoAlreadyPermanent &&
     !(typeof window.storyFlags !== 'undefined' && window.storyFlags.seenBossVictory_stage1);
+  // 2026/10/20 修正: ストーリー上タケオがいない時にも参戦していた。
+  //  ・ステージ4のボス: 「呪いの後日談」(seenTakeoCurseAftermath)でタケオが島を離れたあとに再戦すると出ていた。
+  //  ・ステージ9のボス: カニロード撃破の会話で「島には戻れそうにない」と去ったあとに再戦すると出ていた。
+  //  初めて挑む=ストーリー上タケオが同行している間だけ、ゲスト参戦させる。
+  const storyFlagsNow: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags : {};
+  const takeoWithPartyInStory = (stageNo: number | null | undefined): boolean => {
+    if (stageNo === 4) return !storyFlagsNow.seenTakeoCurseAftermath;
+    if (stageNo === 9) return !storyFlagsNow.seenBossVictory_stage9;
+    return true;
+  };
   if (typeof window.buildTakeoGuestFighter === 'function' &&
-      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent) || takeoStillTaggingAlongStage1)) {
+      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent && takeoWithPartyInStory(currentStageNo)) || takeoStillTaggingAlongStage1)) {
     takeoGuestActive = true;
     takeoFighter = window.buildTakeoGuestFighter();
   } else {
@@ -1067,6 +1079,7 @@ function endBattle(): void {
     bossReturnTimeoutId = null;
   }
   bossReturnScheduled = false;
+  bossReturnAfterResults = false;
   // 2026/09 追加: ボス撃破スローモーション等が万一残っていた場合の保険。
   if (typeof window.resetBattleTimeScale === 'function') window.resetBattleTimeScale();
   battleTutorialPracticeActive = false;
@@ -1122,45 +1135,60 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function')
     ? window.getAllFighters().filter((f: Fighter) => f.hp > 0)
     : [];
-  if (!fighters.length) { onDone(); return; }
+  const findModelFn = window.findModelFor;
+  const models: any[] = fighters
+    .map((f: Fighter) => (typeof findModelFn === 'function' ? findModelFn(f) : null))
+    .filter((m: any) => !!m);
+  if (!models.length) { onDone(); return; }
 
+  // 2026/10/20 作り直し: 全員がカメラへ振り返り、そろってジャンプして腕を上げる(動きの計算は battle-effects.ts の computeVictoryPose)。
+  // 以前は1人ずつ前へ出して体を少し傾けるだけで、背中を向けたまま揺れて見えるのが「変な感じ」だった。
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleActionVariant = 'wide';
   if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+  setBattleActionStatus('しょうり！', 'result');
 
-  let index = 0;
-  const showNextPose = () => {
-    if (index >= fighters.length) {
-      if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
-      setBattleActionStatus('しょうり！', 'result');
-      setTimeout(onDone, 280);
-      return;
-    }
+  const stagger: number = typeof window.VICTORY_POSE_STAGGER_MS === 'number' ? window.VICTORY_POSE_STAGGER_MS : 90;
+  const poseMs: number = typeof window.VICTORY_POSE_MS === 'number' ? window.VICTORY_POSE_MS : 1500;
+  const total = poseMs + stagger * (models.length - 1) + 120;
+  const start = battleNow();
+  models.forEach((m: any, i: number) => {
+    m.userData.victoryAnim = { start, delay: i * stagger, i };
+    // 最初のジャンプに合わせて、小さなきらめきを出す
+    setTimeout(() => {
+      if (m.userData.victoryAnim && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, 'light', { offsetY: 0.25 });
+    }, 280 + i * stagger);
+  });
 
-    const poseIndex = index;
-    const fighter = fighters[index++];
-    if (!fighter) { onDone(); return; }
-    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
-    const findModelFn = window.findModelFor;
-    const model = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
-    if (model) {
-      // 仲間ごとに「胸を張る・武器を掲げる・跳ねる」印象を少しずつ変える。
-      // 大きな移動は避け、既存のモデルとカメラに負荷をかけない軽いポーズ差分にする。
-      const pose = poseIndex % 4;
-      if (pose === 0) model.rotation.z = -0.08;
-      else if (pose === 1) model.rotation.y += 0.16;
-      else if (pose === 2) model.position.y = 0.12;
-      else model.rotation.z = 0.08;
-    }
-    setBattleActionStatus(`${fighter.name}の しょうりポーズ！`, 'result');
-    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.035);
-    setTimeout(showNextPose, 380);
+  const realStart = performance.now();
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    models.forEach((m: any) => {
+      delete m.userData.victoryAnim;
+      if (m.userData.armL && m.userData.armR) {
+        m.userData.armL.rotation.set(0, 0, 0);
+        m.userData.armR.rotation.set(0, 0, 0);
+      }
+    });
+    if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+    models.forEach((m: any) => { m.position.y = 0; });
+    setTimeout(onDone, 200);
   };
-  showNextPose();
+  // 演出の時計(battleNow)が遅くなっていても(スローモーションの名残)、実時間で最大4.5秒を超えて待たない
+  const poll = () => {
+    if (battleNow() - start >= total || performance.now() - realStart > (typeof window.VICTORY_REAL_CAP_MS === 'number' ? window.VICTORY_REAL_CAP_MS : 4500)) finish();
+    else requestAnimationFrame(poll);
+  };
+  requestAnimationFrame(poll);
 }
 
 function showPostBattlePopups(onDone: () => void): void {
   const afterBattleEnds = () => {
+    const returnToIsland = bossReturnAfterResults; // endBattle が false に戻すので、先に控える
     onDone(); // 戦闘画面を閉じてフィールド/島に戻す
+    if (returnToIsland) setTimeout(returnToIslandAfterBoss, 350); // リザルトを閉じたあとに島へ戻る(2026/10/20)
     if (typeof window.showDexRegistrationQueueThen === 'function') {
       window.showDexRegistrationQueueThen(() => {});
     }
@@ -1400,18 +1428,27 @@ let bossReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 /**
  * ボス撃破後、しばらくしてから島へ戻る。
  */
-function scheduleBossReturn(delayMs: number = 15000): void {
+function returnToIslandAfterBoss(): void {
+  try {
+    if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
+  } catch (err) {
+    const island = document.getElementById('island-overlay');
+    if (island) island.style.display = 'flex';
+  }
+  if (typeof window.showToast === 'function') window.showToast('しまに戻ってきた！');
+}
+
+function scheduleBossReturn(delayMs: number = 15000, deferUntilResults: boolean = false): void {
   bossReturnScheduled = true;
   if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
-  bossReturnTimeoutId = setTimeout(() => {
-    try {
-      if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
-    } catch (err) {
-      const island = document.getElementById('island-overlay');
-      if (island) island.style.display = 'flex';
-    }
-    if (typeof window.showToast === 'function') window.showToast('しまに戻ってきた！');
-  }, delayMs);
+  // 2026/10/21 修正: 帰還方法を待ち時間の長短で推測しない。
+  // 通常ボスの結果画面後帰還だけ、呼び出し側が明示的に指定する。
+  if (deferUntilResults) {
+    bossReturnAfterResults = true;
+    bossReturnTimeoutId = null;
+    return;
+  }
+  bossReturnTimeoutId = setTimeout(returnToIslandAfterBoss, delayMs);
 }
 
 /* ---------------------------------------------------------

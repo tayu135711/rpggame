@@ -1,3 +1,9 @@
+declare function showCoopBanner(title: string, sub: string, color: string): void;
+declare function ensureCoopAnimeFx(color: string, element?: string): HTMLElement | null;
+declare function pulseCoopAnimeFx(color: string, finisher?: boolean): void;
+declare function removeCoopBanner(): void;
+declare function removeCoopAnimeFx(): void;
+
 /* =========================================================
    battle-effects.js — バトル: 属性エフェクト・入場演出・攻撃モーション
    (旧 battle.js を分割 / 2026/08/03 リファクタ)
@@ -103,6 +109,8 @@ interface EffectSpawnOpts {
 
 function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opts: EffectSpawnOpts = {}): void {
   if (!targetMesh || !element) return;
+  // 2026/10/20 追加: 技の属性ごとの音(連携攻撃・フォーク中は専用の音を鳴らすので重ねない)
+  if (opts.skill && typeof SFX !== 'undefined' && typeof SFX.elementCast === 'function' && !(window.battleCinematic && window.battleCinematic.active)) SFX.elementCast(element);
   const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group(), true);
   const skillBoost = opts.skill ? 1.8 : 1.0;
@@ -191,9 +199,20 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
         requestAnimationFrame(animateVine);
       })();
     } else if (element === 'dark') {
-      const voidGeo = new THREE.SphereGeometry(0.5, 12, 12);
-      const voidMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, wireframe: true });
-      const voidOrb = markBattleTransient(new THREE.Mesh(voidGeo, voidMat));
+      // ワイヤーフレームだけでは線の網に見えて、闇の塊としての存在感が弱い。
+      // 半透明の核と、角度の違う輪郭リングを重ねて「中身のある球」にする。
+      const voidOrb = markBattleTransient(new THREE.Group());
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0x090313, transparent: true, opacity: 0.78 });
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), coreMat);
+      const rimMats: any[] = [];
+      voidOrb.add(core);
+      for (let i = 0; i < 3; i++) {
+        const rimMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+        rimMats.push(rimMat);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.43 + i * 0.035, 0.026, 6, 24), rimMat);
+        rim.rotation.set(i * 0.72, i * 1.05, i * 0.38);
+        voidOrb.add(rim);
+      }
       voidOrb.position.copy(targetMesh.position);
       voidOrb.position.y += 0.3;
       bScene.add(voidOrb);
@@ -204,7 +223,8 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
         const s = 1.4 - dt * 1.1;
         voidOrb.scale.setScalar(Math.max(0.05, s));
         voidOrb.rotation.y += 0.25;
-        voidOrb.material.opacity = 0.32 * (1 - dt);
+        coreMat.opacity = 0.78 * (1 - dt);
+        rimMats.forEach((rimMat, i) => { rimMat.opacity = (0.62 - i * 0.08) * (1 - dt); });
         requestAnimationFrame(animateVoid);
       })();
     } else if (element === 'light') {
@@ -682,6 +702,8 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   if (typeof variantFn === 'function') {
     battleActionVariant = variantFn(type);
   }
+  // 2026/10/20 追加: 攻撃の振りの音。連携攻撃・フォーク中は専用の音を鳴らすので重ねない
+  if (typeof SFX !== 'undefined' && typeof SFX.attack === 'function' && !(window.battleCinematic && window.battleCinematic.active)) SFX.attack(type);
 }
 
 /* ---------------------------------------------------------
@@ -1061,7 +1083,39 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   })();
 }
 
-/** 魔法のフォーク専用攻撃: 味方の手元から敵へ飛び、舞台の属性で着弾する。 */
+/* ---------------------------------------------------------
+   魔法のフォーク (2026/10/20 作り直し)
+   以前は、小さなフォークが0.7秒でふわっと飛んで当たるだけで、カメラも動かず「技」に見えなかった。
+   今は、カメラワークで4つの場面をつなぐ「必殺技」にした:
+     ① ため(0.72秒)  : 味方を横から寄りで映し、フォークが頭上に現れて回りながら光る。足元に輪。技名バナー。
+     ② 投てき(0.52秒): 飛んでいくフォークを後ろから追いかけるカメラ。光の尾を引き、スピード線が走る。
+     ③ 命中          : 一瞬止まり(ヒットストップ)、敵へ寄ったカメラが衝撃で揺れる。放射状の光とフラッシュ。
+     ④ 余韻(0.62秒)  : カメラがゆっくり元の位置へ戻る。
+   カメラは battleCinematic の compute(経過ms)で毎フレーム決める(総攻撃と同じ仕組み)。
+   ダメージ表示は「命中の瞬間」に出るよう、この関数は命中の少しあとで解決し、余韻はそのまま続ける。
+--------------------------------------------------------- */
+let forkGlowTexture: any = null;
+function getForkGlowTexture(): any {
+  if (forkGlowTexture) return forkGlowTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  }
+  forkGlowTexture = new THREE.CanvasTexture(canvas);
+  return forkGlowTexture;
+}
+
+const FORK_CHARGE_MS = 720;
+const FORK_THROW_MS = 520;
+const FORK_OUTRO_MS = 620;
+
+/** 魔法のフォーク専用攻撃: ため → 追いかけるカメラで投てき → 命中。戻り値は「命中の少しあと」に解決する。 */
 function playMagicForkAttackEffect(
   attacker: BattleObject3DLike | null,
   target: BattleObject3DLike | null,
@@ -1072,75 +1126,227 @@ function playMagicForkAttackEffect(
     const scene = window.battleScene;
     if (!attacker || !target || !scene) { resolve(); return; }
 
+    const strong = quality >= 1.4;
     const profile = BOSS_ENTRANCE_PROFILES[stageNo] || {
       element: 'light', motion: 'surge' as const, flash: '#fff0a8', flashPeak: 0.36, shake: 0.14,
     };
     const elementColor = ELEMENT_EFFECT_COLORS[profile.element] || 0xffe066;
+    const colorHex = '#' + elementColor.toString(16).padStart(6, '0');
     const shaftMaterial = new THREE.MeshStandardMaterial({ color: 0x98661f, metalness: 0.55, roughness: 0.35 });
     const tineMaterial = new THREE.MeshStandardMaterial({
-      color: elementColor,
-      metalness: 0.58,
-      roughness: 0.28,
-      emissive: elementColor,
-      emissiveIntensity: quality >= 1.4 ? 0.28 : 0.12,
+      color: elementColor, metalness: 0.58, roughness: 0.28,
+      emissive: elementColor, emissiveIntensity: strong ? 0.5 : 0.32,
     });
-    const fork: any = markBattleTransient(new THREE.Group());
+
+    // --- フォーク本体 (outer=位置と向き / spinner=軸まわりの回転) ---
+    const outer: any = markBattleTransient(new THREE.Group());
+    outer.rotation.order = 'YXZ';
+    const spinner: any = new THREE.Group();
+    outer.add(spinner);
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.62, 8), shaftMaterial);
     handle.position.y = -0.16;
-    fork.add(handle);
+    spinner.add(handle);
     const crossbar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.055, 0.065), tineMaterial);
     crossbar.position.y = 0.22;
-    fork.add(crossbar);
+    spinner.add(crossbar);
     for (let i = 0; i < 4; i++) {
       const x = (i - 1.5) * 0.065;
       const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.021, 0.24, 6), tineMaterial);
       tine.position.set(x, 0.36, 0);
-      fork.add(tine);
+      spinner.add(tine);
       const tip = new THREE.Mesh(new THREE.ConeGeometry(0.021, 0.1, 6), tineMaterial);
       tip.position.set(x, 0.52, 0);
-      fork.add(tip);
+      spinner.add(tip);
     }
-    fork.traverse((obj: any) => { if (obj.isMesh) { obj.castShadow = false; obj.receiveShadow = false; } });
+    // 後光(フォークの後ろでふくらむ光)
+    const haloMat = new THREE.SpriteMaterial({ map: getForkGlowTexture(), color: elementColor, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.0 });
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.y = 0.2;
+    halo.scale.set(1.4, 1.4, 1);
+    outer.add(halo);
+    outer.traverse((obj: any) => { if (obj.isMesh) { obj.castShadow = false; obj.receiveShadow = false; } });
+    outer.scale.setScalar(0.001);
+    scene.add(outer);
 
-    const from = {
-      x: attacker.position.x,
-      y: Math.max(0.85, attacker.position.y + 1.05),
-      z: attacker.position.z + 0.24,
-    };
+    // --- 光の尾(使い回す小さな光の玉) ---
+    const trail: any[] = [];
+    const TRAIL_N = 14;
+    for (let i = 0; i < TRAIL_N; i++) {
+      const m = new THREE.SpriteMaterial({ map: getForkGlowTexture(), color: elementColor, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+      const sp: any = markBattleTransient(new THREE.Sprite(m));
+      sp.scale.set(0.5, 0.5, 1);
+      sp.visible = false;
+      scene.add(sp);
+      trail.push({ sp, life: 0 });
+    }
+    let trailHead = 0;
+
+    // --- 足元の輪(ため) ---
+    const ringMat = new THREE.MeshBasicMaterial({ color: elementColor, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const ring: any = markBattleTransient(new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 40), ringMat));
+    ring.rotation.x = -Math.PI / 2;
+    scene.add(ring);
+
+    // --- 位置関係 ---
+    const ax = attacker.position.x, az = attacker.position.z;
+    const side = ax >= 0 ? -1 : 1; // 画面の中央側から撮る(闘技場の外が映らない)
+    const from = { x: ax, y: Math.max(0.85, attacker.position.y + 1.05), z: az + 0.1 };
+    const hover = { x: ax, y: from.y + 0.5, z: az + 0.05 };
     const to = { x: target.position.x, y: 0.95, z: target.position.z };
-    const heading = Math.atan2(-(to.x - from.x), -(to.z - from.z));
-    fork.rotation.set(-Math.PI / 2, heading, 0);
-    fork.position.set(from.x, from.y, from.z);
-    scene.add(fork);
+    const tx = to.x - from.x, tz = to.z - from.z;
+    const hLen = Math.hypot(tx, tz) || 1;
+    const dirH = { x: tx / hLen, z: tz / hLen };
+    const heading = Math.atan2(-tx, -tz);
+    const flightPos = (u: number) => {
+      const e = easeInCubic(u);
+      const arc = Math.sin(u * Math.PI) * 0.55;
+      return {
+        x: hover.x + (to.x - hover.x) * e,
+        y: hover.y + (to.y - hover.y) * e + arc,
+        z: hover.z + (to.z - hover.z) * e,
+      };
+    };
 
-    const duration = quality >= 1.4 ? 880 : 720;
-    const start = performance.now();
-    let impactTriggered = false;
-    (function animateFork() {
-      const t = Math.min(1, (performance.now() - start) / duration);
-      const eased = easeInCubic(t);
-      const arc = Math.sin(t * Math.PI) * (profile.motion === 'float' || profile.motion === 'deep' ? 1.0 : 0.48);
-      const side = profile.motion === 'sweep'
-        ? Math.sin(t * Math.PI) * 0.42
-        : profile.motion === 'forest' ? Math.sin(t * Math.PI * 2) * 0.24 : 0;
-      fork.position.set(from.x + (to.x - from.x) * eased + side, from.y + (to.y - from.y) * eased + arc, from.z + (to.z - from.z) * eased);
-      fork.rotation.y = heading + Math.sin(t * Math.PI) * (profile.motion === 'wake' || profile.motion === 'forest' ? 1.8 : 0.45);
-      fork.rotation.z = profile.motion === 'burst' ? t * 1.4 : Math.sin(t * Math.PI) * 0.25;
-      fork.scale.setScalar(0.72 + (quality >= 1.4 ? 0.22 : 0.08) * Math.sin(t * Math.PI));
+    const T_THROW = FORK_CHARGE_MS;
+    const T_IMPACT = FORK_CHARGE_MS + FORK_THROW_MS;
+    const T_END = T_IMPACT + FORK_OUTRO_MS;
+    const start = battleNow();
 
-      if (!impactTriggered && t >= 0.94) {
-        impactTriggered = true;
-        if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.35 });
-        if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(profile.flash, quality >= 1.4 ? Math.min(0.58, profile.flashPeak + 0.12) : profile.flashPeak);
-        if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(quality >= 1.4 ? profile.shake + 0.08 : profile.shake * 0.65);
+    // --- カメラ(battleCinematic: 毎フレーム battle-camera.ts が参照する) ---
+    const camPose = (t: number) => {
+      if (t < T_THROW) {
+        // ① 味方を横から寄りで。ゆっくり近づく
+        const p = easeOutCubic(Math.min(1, t / T_THROW));
+        const d = 2.7 - 0.7 * p;
+        return { px: ax + side * d, py: 1.0 + 0.2 * p, pz: az + 0.35, lx: ax, ly: 0.85 + 0.35 * p, lz: az - 0.15 };
       }
-      if (t < 1) { requestAnimationFrame(animateFork); return; }
-      try {
-        scene.remove(fork);
-        if (typeof window.disposeModel === 'function') window.disposeModel(fork);
-      } catch (e) { /* noop */ }
-      resolve();
+      if (t < T_IMPACT) {
+        // ② 飛んでいくフォークを、少し後ろ上から追いかける
+        const u = (t - T_THROW) / FORK_THROW_MS;
+        const f = flightPos(u);
+        return { px: f.x - dirH.x * 2.1 + side * 0.9, py: f.y + 0.8, pz: f.z - dirH.z * 2.1, lx: f.x + dirH.x * 1.6, ly: f.y - 0.05, lz: f.z + dirH.z * 1.6 };
+      }
+      // ③④ 命中: 敵へ寄る(衝撃でぐっと近づき、そのあとゆっくり引く)
+      const k = t - T_IMPACT;
+      const push = easeOutCubic(Math.min(1, k / 240));
+      const pull = k > 380 ? easeOutCubic(Math.min(1, (k - 380) / 240)) : 0;
+      const dist = 3.0 - 0.9 * push + 0.7 * pull;
+      return { px: to.x - side * 1.3, py: 1.0 + 0.2 * pull, pz: to.z + dist, lx: to.x, ly: 1.0, lz: to.z };
+    };
+    window.battleCinematic = {
+      active: true, start, compute: camPose,
+      pos: new THREE.Vector3(), look: new THREE.Vector3(),
+    };
+    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+
+    const sfx = (name: string) => { const f = window.SFX && window.SFX[name]; if (typeof f === 'function') f(); };
+    const flash = (color: string, peak: number) => { if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(color, peak); };
+    const cleanupFns: Array<() => void> = [];
+    let finished = false;
+    let resolved = false;
+    const settle = () => { if (!resolved) { resolved = true; resolve(); } };
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (window.battleCinematic) window.battleCinematic.active = false;
+      window.battleCinematic = null;
+      if (typeof removeCoopBanner === 'function') removeCoopBanner();
+      if (typeof removeCoopAnimeFx === 'function') removeCoopAnimeFx();
+      [outer, ring, ...trail.map(t => t.sp)].forEach((o: any) => {
+        try { scene.remove(o); if (typeof window.disposeModel === 'function') window.disposeModel(o); } catch (e) { /* noop */ }
+      });
+      cleanupFns.forEach(fn => { try { fn(); } catch (e) { /* noop */ } });
+      settle();
+    };
+
+    // ① の始まり: 技名・光・音
+    if (typeof showCoopBanner === 'function') showCoopBanner('魔法のフォーク！', 'うみの精霊の力が、フォークに宿る', colorHex);
+    if (typeof ensureCoopAnimeFx === 'function') ensureCoopAnimeFx(colorHex, profile.element);
+    sfx('forkCharge');
+    flash(colorHex, 0.18);
+
+    let threwSound = false;
+    let impacted = false;
+    let bannerRemoved = false;
+    (function frame() {
+      if (finished) return;
+      if (!window.battleState) { finish(); return; } // 戦闘が途中で終わったら片付けて終了
+      const t = battleNow() - start;
+
+      if (t < T_THROW) {
+        // ①: 頭上に現れ、回りながら大きくなって光る。足元に輪が広がる
+        const p = Math.min(1, t / T_THROW);
+        const grow = easeOutBack(Math.min(1, p * 1.25));
+        outer.position.set(hover.x, hover.y + 0.08 * Math.sin(p * Math.PI), hover.z);
+        const aim = Math.max(0, (p - 0.78) / 0.22); // 最後の0.15秒で、敵のほうへ向きを変える
+        const elev = Math.atan2(to.y - hover.y, hLen);
+        outer.rotation.set((-Math.PI / 2 + elev) * aim, heading * aim, 0);
+        spinner.rotation.y = p * p * 14;
+        outer.scale.setScalar(Math.max(0.001, (0.5 + (strong ? 0.75 : 0.6) * grow)));
+        haloMat.opacity = 0.55 * Math.min(1, p * 1.6);
+        halo.scale.setScalar(0.8 + 0.8 * p);
+        ring.position.set(ax, attacker.position.y + 0.06, az);
+        const rp = (p * 1.4) % 1;
+        ring.scale.setScalar(0.5 + 1.8 * rp);
+        ringMat.opacity = 0.85 * (1 - rp) * Math.min(1, p * 3);
+        if (typeof window.spawnElementEffect === 'function' && !(Math.floor(p * 10) % 4) && Math.random() < 0.18) window.spawnElementEffect(attacker, profile.element, { offsetY: 0.4 });
+      } else if (t < T_IMPACT) {
+        if (!bannerRemoved) { bannerRemoved = true; if (typeof removeCoopBanner === 'function') removeCoopBanner(); }
+        if (!threwSound) { threwSound = true; sfx('forkThrow'); flash('#ffffff', 0.22); if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1); }
+        // ②: 加速しながら飛ぶ。軸まわりに高速回転し、光の尾を引く
+        const u = (t - T_THROW) / FORK_THROW_MS;
+        const f = flightPos(u);
+        const nx = flightPos(Math.min(1, u + 0.02));
+        const elev = Math.atan2(nx.y - f.y, Math.hypot(nx.x - f.x, nx.z - f.z));
+        outer.position.set(f.x, f.y, f.z);
+        outer.rotation.set(-Math.PI / 2 + elev, heading, 0);
+        spinner.rotation.y += 0.9;
+        outer.scale.setScalar(strong ? 1.35 : 1.2);
+        haloMat.opacity = 0.5;
+        halo.scale.setScalar(1.3);
+        ringMat.opacity = Math.max(0, ringMat.opacity - 0.1);
+        const tr = trail[trailHead]; trailHead = (trailHead + 1) % TRAIL_N;
+        tr.sp.position.set(f.x, f.y, f.z); tr.sp.visible = true; tr.life = 1;
+        trail.forEach((it) => {
+          if (it.life <= 0) { it.sp.visible = false; return; }
+          it.life -= 0.085;
+          it.sp.material.opacity = Math.max(0, it.life) * 0.9;
+          const sc = 0.25 + it.life * 0.7;
+          it.sp.scale.set(sc, sc, 1);
+        });
+      } else {
+        if (!impacted) {
+          impacted = true;
+          // ③ 命中: 一瞬止まり、光が弾ける
+          if (typeof triggerHitStop === 'function') triggerHitStop(strong ? 150 : 110);
+          if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(strong ? 0.5 : 0.36);
+          flash('#ffffff', 0.5);
+          setTimeout(() => flash(colorHex, strong ? 0.6 : 0.42), 90);
+          if (typeof pulseCoopAnimeFx === 'function') pulseCoopAnimeFx(colorHex, true);
+          if (typeof window.triggerShockwave === 'function') window.triggerShockwave();
+          sfx('forkHit');
+          if (typeof window.spawnElementEffect === 'function') {
+            window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.35 });
+            setTimeout(() => window.spawnElementEffect && window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.6 }), 100);
+            setTimeout(() => window.spawnElementEffect && window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.15 }), 200);
+          }
+          outer.visible = false;
+          trail.forEach((it) => { it.sp.visible = false; });
+          // 地面に広がる衝撃の輪
+          ring.position.set(to.x, 0.06, to.z);
+          ring.scale.setScalar(0.4);
+          ringMat.opacity = 0.95;
+          setTimeout(settle, 110); // ダメージ表示は命中の瞬間に出す。余韻のカメラはこのまま続ける
+        }
+        const k = t - T_IMPACT;
+        ring.scale.setScalar(0.4 + (strong ? 4.2 : 3.2) * easeOutCubic(Math.min(1, k / 420)));
+        ringMat.opacity = 0.95 * Math.max(0, 1 - k / 420);
+        if (t >= T_END) { finish(); return; }
+      }
+      requestAnimationFrame(frame);
     })();
+    // 万一 battleNow が止まったままでも、実時間で最大6秒で片付ける
+    setTimeout(() => { if (!finished) finish(); }, (typeof window.FORK_REAL_CAP_MS === 'number') ? window.FORK_REAL_CAP_MS : 6000);
   });
 }
 
@@ -1423,6 +1629,59 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
 }
 
 /** 毎フレーム呼び出してバトルモデルのアニメを更新 */
+/* ---------------------------------------------------------
+   勝利ポーズ (2026/10/20 作り直し)
+   以前は、1人ずつ順番に前へ出して、体をわずかに傾けるだけだった。しかも味方は敵のほう(=カメラに背中)を
+   向いたままなので、背中が小さく揺れるだけに見え、「変な感じ」だった。
+   今は、全員がカメラへ振り返り、そろって2回ジャンプしながら両腕を上げる。
+   動きは「ポーズの進み具合」だけで決まる純粋関数(computeVictoryPose)。
+--------------------------------------------------------- */
+const VICTORY_POSE_MS = 1500;
+const VICTORY_POSE_STAGGER_MS = 90;
+
+interface VictoryPose { rotY: number; y: number; arm: number; spread: number; }
+
+/** t: ポーズが始まってからの時間 ms / i: 何番目の味方か(回る向きを交互にする) */
+function computeVictoryPose(t: number, i: number): VictoryPose {
+  const dir = (i % 2 === 0) ? 1 : -1;
+  const TURN = 280, HOP_FROM = 280, HOP_LEN = 500, HOPS = 2;
+  const hopEnd = HOP_FROM + HOP_LEN * HOPS;
+  if (t <= 0) return { rotY: Math.PI, y: 0, arm: 0, spread: 0 };
+  // ① カメラのほうへ振り返る(半回転。最後は静止)
+  const turnP = 1 - Math.pow(1 - Math.min(1, t / TURN), 3);
+  const rotY = Math.PI + dir * Math.PI * turnP;
+  // ② 両腕を上げる(振り返りながら上がり、ジャンプ中は上げたまま。最後にゆっくり下ろす)
+  const raise = Math.min(1, Math.max(0, (t - 120) / 220));
+  const lower = t > hopEnd ? Math.min(1, (t - hopEnd) / (VICTORY_POSE_MS - hopEnd)) : 0;
+  const arm = raise * (1 - lower);
+  // ③ 2回ジャンプ(着地ではy=0に戻る)
+  let y = 0;
+  if (t > HOP_FROM && t < hopEnd) y = 0.5 * Math.abs(Math.sin(Math.PI * (t - HOP_FROM) / HOP_LEN));
+  // 腕を左右へ開く量(ジャンプのたびにゆっくり1回開閉。細かく震えない)
+  const spread = arm * (0.2 + 0.18 * Math.abs(Math.sin(Math.PI * Math.max(0, t - HOP_FROM) / HOP_LEN)));
+  return { rotY, y, arm, spread };
+}
+
+/** 勝利ポーズ中の味方1体に、姿勢を反映する */
+function applyVictoryPose(mesh: BattleObject3DLike): void {
+  const v = mesh.userData.victoryAnim as { start: number; delay: number; i: number } | undefined;
+  if (!v) return;
+  const t = battleNow() - v.start - v.delay;
+  const pose = computeVictoryPose(t, v.i);
+  mesh.rotation.y = pose.rotY;
+  mesh.position.y = pose.y;
+  if (mesh.userData.armL && mesh.userData.armR) {
+    mesh.userData.armL.rotation.x = -2.9 * pose.arm;
+    mesh.userData.armR.rotation.x = -2.9 * pose.arm;
+    mesh.userData.armL.rotation.z = -pose.spread;
+    mesh.userData.armR.rotation.z =  pose.spread;
+  }
+}
+window.computeVictoryPose = computeVictoryPose;
+window.applyVictoryPose = applyVictoryPose;
+window.VICTORY_POSE_MS = VICTORY_POSE_MS;
+window.VICTORY_POSE_STAGGER_MS = VICTORY_POSE_STAGGER_MS;
+
 function updateAttackMotions() {
   const all = [...allyModels, ...enemyBattleModels.filter(Boolean), ...defeatingModels.filter(Boolean)];
   all.forEach(mesh => {
@@ -1485,6 +1744,11 @@ function updateAttackMotions() {
     // 動かすので、他の動き(通常の攻撃モーションなど)は止めて、この味方はここで終わりにする。
     if (mesh.userData.coopAnim) {
       if (typeof window.applyCoopAllyPose === 'function') window.applyCoopAllyPose(mesh);
+      return;
+    }
+    // 2026/10/20 追加: 勝利ポーズ(全員がカメラへ振り返り、ジャンプして腕を上げる)
+    if (mesh.userData.victoryAnim) {
+      applyVictoryPose(mesh);
       return;
     }
 

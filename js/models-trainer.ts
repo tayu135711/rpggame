@@ -44,6 +44,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
     bootless: !!(fighter && fighter.equips && fighter.equips['足']),
     appearance: fighter?.appearance,
+    gender: fighter?.gender,
   });
   if (polishOptions && typeof enhanceCharacterModel === 'function') enhanceCharacterModel(fresh, polishOptions);
   if (typeof attachEquipmentVisuals === 'function' && fighter) attachEquipmentVisuals(fresh, fighter);
@@ -54,19 +55,22 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
 }
 
 /**
- * @param {{ clothed?: boolean, hatless?: boolean, bootless?: boolean, appearance?: 'short'|'cap'|'ribbon' }} [opts] 主人公の初期外見
+ * @param {{ clothed?: boolean, hatless?: boolean, bootless?: boolean, appearance?: 'short'|'cap'|'ribbon', gender?: 'boy'|'girl' }} [opts] 主人公の初期外見
+ *        gender='girl' で、ボブヘア・長めのもみあげ・スカート・まつげ強めの女の子の見た目になる
+ *        (2026/10/19 追加。省略時は従来どおりの男の子=NPCなどの呼び出し元の見た目は変わらない)
  *        (2026/08/06 追加: プレイヤーは服スロットが空のときは裸で表示する)
  *        hatless=true で、本体標準の帽子を省略する(2026/09/03 追加: 頭スロットに
  *        装備品がある場合、attachEquipmentVisualsが被せる帽子と二重に見えるバグの対策)
  *        bootless=true で、本体標準の靴を省略する(2026/09/03 追加: 足スロットの
  *        装備品と同様に二重表示になるバグの対策)
  */
-function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootless?: boolean; appearance?: 'short' | 'cap' | 'ribbon' }) {
+function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootless?: boolean; appearance?: 'short' | 'cap' | 'ribbon'; gender?: 'boy' | 'girl' }) {
   const clothed   = !opts || opts.clothed !== false;
   // Keep the historic cap look for generic/NPC callers. The protagonist
   // explicitly passes TRAINER.appearance, so only the protagonist's new-game
   // choice changes the default visual.
   const appearance = opts?.appearance || 'cap';
+  const girl = opts?.gender === 'girl';
   const g         = new THREE.Group();
 
   // 主人公専用のプレミアム・マテリアル (滑らかシェーディング + 上品な質感)
@@ -150,6 +154,18 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     g.add(buckle);
   }
 
+  // 女の子: ズボンの上にスカートをかぶせる(脚はスカートの下から見える)。裾に白い縁取りを付ける
+  if (girl) {
+    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x34396b, flatShading: false, roughness: 0.7 });
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.6, 0.24, 24), skirtMat);
+    skirt.position.y = 0.27; skirt.castShadow = true;
+    g.add(skirt);
+    const hemMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: false, roughness: 0.6 });
+    const skirtHem = new THREE.Mesh(new THREE.TorusGeometry(0.595, 0.02, 6, 28), hemMat);
+    skirtHem.position.y = 0.155; skirtHem.rotation.x = Math.PI / 2;
+    g.add(skirtHem);
+  }
+
   // 4. 腕と手
   const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 12), clothed ? jacket : skin);
   armL.position.set(-0.42, 0.66, 0); armL.rotation.z = 0.18; armL.castShadow = true;
@@ -230,21 +246,39 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     hairTop.position.y = 0.29; hairTop.castShadow = true;
     headGroup.add(hairTop);
   }
+  // 2026/10/19 修正: キャップ以外の見た目(ショート/リボン)も、頭頂部に髪が無く肌色が丸見えだった
+  // (見た目選択に3Dプレビューを付けて発覚)。キャップをかぶる時は帽子が隠すので不要。
+  if (!opts?.hatless && appearance !== 'cap') {
+    // 前髪の生え際(約1.27rad)の手前まで広げる。1.05radだと前髪との間に肌が見え、強い光で白く飛ぶ
+    const hairCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.4485, 24, 14, 0, Math.PI * 2, 0, 1.22),
+      hairMat
+    );
+    hairCrown.position.y = 0.29; hairCrown.castShadow = true;
+    headGroup.add(hairCrown);
+  }
 
   // サイドの髪房 (左右の自然なもみあげ・サイドヘア)
+  // 女の子は、あご先まで届く長めの髪房にして、毛先を内側へ少し巻く(ボブ)
   [-0.38, 0.38].forEach(sx => {
-    const sideHair = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), hairMat);
-    sideHair.scale.set(0.6, 1.4, 0.8);
-    sideHair.position.set(sx, 0.22, 0.12);
-    sideHair.rotation.z = sx < 0 ? 0.15 : -0.15;
+    const sideHair = new THREE.Mesh(new THREE.SphereGeometry(girl ? 0.15 : 0.12, 12, 12), hairMat);
+    sideHair.scale.set(girl ? 0.75 : 0.6, girl ? 2.3 : 1.4, girl ? 1.0 : 0.8);
+    sideHair.position.set(sx, girl ? 0.08 : 0.22, girl ? 0.08 : 0.12);
+    sideHair.rotation.z = (sx < 0 ? 1 : -1) * (girl ? 0.08 : 0.15);
     headGroup.add(sideHair);
+    if (girl) {
+      const curl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), hairMat);
+      curl.scale.set(1.0, 0.7, 0.9);
+      curl.position.set(sx * 0.86, -0.09, 0.02);
+      headGroup.add(curl);
+    }
   });
 
   // 襟足のふんわり丸み髪 (トゲトゲを廃止し、自然なボリューム感に)
   [-0.2, 0, 0.2].forEach((sx, i) => {
-    const napeHair = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), hairMat);
-    napeHair.scale.set(1.1, 0.8, 0.9);
-    napeHair.position.set(sx, 0.08, -0.36 + Math.abs(sx) * 0.05);
+    const napeHair = new THREE.Mesh(new THREE.SphereGeometry(girl ? 0.17 : 0.14, 12, 12), hairMat);
+    napeHair.scale.set(1.1, girl ? 1.25 : 0.8, 0.9);
+    napeHair.position.set(sx, girl ? 0.02 : 0.08, -0.36 + Math.abs(sx) * 0.05);
     headGroup.add(napeHair);
   });
 
@@ -301,10 +335,17 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
     eyeSocket.add(eyeWhite);
 
     // 上まつげ・アイライン
-    const lash = new THREE.Mesh(new THREE.TorusGeometry(0.060, 0.011, 6, 12, Math.PI * 0.75), eyeMat);
+    const lash = new THREE.Mesh(new THREE.TorusGeometry(0.060, girl ? 0.017 : 0.011, 6, 12, Math.PI * 0.75), eyeMat);
     lash.position.set(0, 0.015, 0.001);
     lash.rotation.z = Math.PI * 0.125;
     eyeSocket.add(lash);
+    if (girl) {
+      // 目じりのまつげのはね
+      const flick = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.004), eyeMat);
+      flick.position.set(ex < 0 ? -0.062 : 0.062, 0.03, 0.002);
+      flick.rotation.z = ex < 0 ? 0.55 : -0.55;
+      eyeSocket.add(flick);
+    }
 
     // 虹彩 (青い瞳)
     const iris = new THREE.Mesh(new THREE.CircleGeometry(0.046, 16), irisMat);

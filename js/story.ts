@@ -74,9 +74,12 @@ function getDialoguePortraitUrl(speaker: string): string | null {
     const clothed = !!(trainerObj && trainerObj.equips && trainerObj.equips['服']);
     const hatless = !!(trainerObj && trainerObj.equips && trainerObj.equips['頭']);
     const bootless = !!(trainerObj && trainerObj.equips && trainerObj.equips['足']);
-    const key = 'trainer-' + (clothed ? 'clothed' : 'bare') + (hatless ? '-hatless' : '') + (bootless ? '-bootless' : '');
+    // 2026/10/19 修正: 選んだ見た目(かみ型・性別)が会話の顔に反映されていなかった。キャッシュのキーにも含める
+    const appearance = trainerObj ? trainerObj.appearance : undefined;
+    const gender = trainerObj ? trainerObj.gender : undefined;
+    const key = 'trainer-' + (clothed ? 'clothed' : 'bare') + (hatless ? '-hatless' : '') + (bootless ? '-bootless' : '') + '-' + (appearance || 'short') + '-' + (gender === 'girl' ? 'girl' : 'boy');
     return window.getPortraitIconUrl(key, () =>
-      window.buildTrainerModel({ clothed, hatless, bootless }));
+      window.buildTrainerModel({ clothed, hatless, bootless, appearance, gender }));
   }
 
   if (speaker === 'タケオ' && typeof window.buildTakeoNPC === 'function') {
@@ -222,6 +225,17 @@ function renderDialogueLineText(text: string, speaker: string): void {
  * @param lines - 会話行の配列または単一の会話行
  * @param onComplete - 全て表示し終えたら呼ばれるコールバック
  */
+/** 勝利リザルト(レベルアップのステータス)や進化演出を表示中か */
+function isBattleResultUiOpen(): boolean {
+  return ['battle-victory-modal', 'evolution-modal'].some(id => {
+    const el = document.getElementById(id);
+    if (!el) return false;
+    // どちらも JS が style.display を 'flex' にして表示する(class で開くものは .show)
+    const inline = el.style ? el.style.display : '';
+    return inline === 'flex' || inline === 'block' || !!(el.classList && el.classList.contains('show'));
+  });
+}
+
 function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => void): void {
   if (!lines) {
     if (onComplete) onComplete();
@@ -230,6 +244,12 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   const linesArray = Array.isArray(lines) ? lines.slice() : [lines];
   if (linesArray.length === 0) {
     if (onComplete) onComplete();
+    return;
+  }
+  // 2026/10/20 追加: レベルアップのステータス画面(勝利リザルト)や進化演出を表示している間は、会話を始めない。
+  // 会話は結果画面より手前(z-index 90 > 46)に出るため、始まると結果が隠れて、読む前に流れてしまっていた。閉じるまで待つ。
+  if (isBattleResultUiOpen()) {
+    setTimeout(() => showDialogue(lines, onComplete), 300);
     return;
   }
   stopDialogueTyping();
@@ -1009,14 +1029,12 @@ const STORY: Record<string, any> = {
     { name: 'おにぎりロード', text: 'カニロードが 食べ物の独占をやめたと聞いた。ならば、次に その力を試すのは この私だ。' },
     { name: 'あなた', text: '食べ物を独占するためじゃないなら、どうして戦うの？' },
     { name: 'おにぎりロード', text: '私は、強者が どこまで強くなれるかを 確かめたいだけだ。これは挑戦状。負けても、恨みはしない。' },
-    { name: 'タケオ', text: 'ずいぶん 勝手な話だが……ここまで来たなら、受けて立つしかねぇな。' },
     { name: 'おにぎりロード', text: 'いざ、いただきます……ではなく、勝負といこう！' },
   ],
   stage11BossVictory: [
     { name: 'おにぎりロード', text: '……見事だ。カニロードを越えた者の力、しかと味わった。' },
     { name: 'あなた', text: 'これで、もう島の食べ物を奪う人はいなくなるね。' },
     { name: 'おにぎりロード', text: '私は最初から奪うつもりはない。強くなった お前たちに、いつか また挑む。それまで、旅を続けるがいい。' },
-    { name: 'タケオ', text: '……妙なやつだが、悪いやつじゃなさそうだな。' },
     'おにぎりロードは、香ばしい匂いだけを残して 闇の奥へ消えていった。',
     'これは本筋の終わりではない。だが、次の旅へ進むための 新たな挑戦状だった。',
   ],

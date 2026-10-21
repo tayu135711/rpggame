@@ -104,6 +104,7 @@ const PRECACHE_URLS = [
   './js/battle-commands.js',
   './js/battle-coop.js',
   './js/graphics-settings.js', // 2026/10/16 追加: 画質・FPS・まぶしさの設定
+  './js/appearance-chooser.js', // 2026/10/19 追加: 主人公の見た目選択(性別+3Dプレビュー)
   './js/main.js',
   './icons/icon-192.png',
   './icons/icon-512.png',

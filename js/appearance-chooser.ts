@@ -1,0 +1,324 @@
+/* =========================================================
+   appearance-chooser.ts — 主人公の見た目選択 (2026/10/19 全面刷新)
+
+   これまでは「文字と絵文字のカード」だけで、選ぶとどんな見た目になるのか分からなかった。
+   ・左: 選んだ見た目の3Dプレビュー(ゆっくり左右に振り向き、まばたきもする)
+   ・右: ① 男の子/女の子  ② かみがた・かざり(3種類。それぞれ実際のモデルの絵つき)
+   選ぶたびにフィールド/島のモデルにも反映する(従来どおり refreshPlayerFieldModel)。
+   保存値は TRAINER.appearance / TRAINER.gender (save.ts)。旧セーブは ショート・男の子。
+
+   依存: models-trainer.ts(buildTrainerModel) / party.ts(TRAINER, getPortraitIconUrl) / audio.ts(SFX)
+   呼び出し元: main.ts の startNewGameConfirmed (「はじめから」)。
+========================================================= */
+
+/* <pure> */
+type TrainerAppearance = 'short' | 'cap' | 'ribbon';
+type TrainerGender = 'boy' | 'girl';
+
+interface AppearanceGenderDef { id: TrainerGender; label: string; mark: string; color: string; }
+interface AppearanceStyleDef { id: TrainerAppearance; title: Record<TrainerGender, string>; desc: Record<TrainerGender, string>; }
+
+const APPEARANCE_GENDERS: AppearanceGenderDef[] = [
+  { id: 'boy',  label: 'おとこのこ', mark: '♂', color: '#4b86d9' },
+  { id: 'girl', label: 'おんなのこ', mark: '♀', color: '#d9638f' },
+];
+
+const APPEARANCE_STYLES: AppearanceStyleDef[] = [
+  { id: 'short',
+    title: { boy: 'すっきりショート', girl: 'ふんわりボブ' },
+    desc:  { boy: '帽子なしで、顔がよく見える', girl: 'ゆれる髪で、顔がよく見える' } },
+  { id: 'cap',
+    title: { boy: 'スポーティキャップ', girl: 'スポーティキャップ' },
+    desc:  { boy: '元気いっぱいの赤いキャップ', girl: '元気いっぱいの赤いキャップ' } },
+  { id: 'ribbon',
+    title: { boy: 'パープルリボン', girl: 'パープルリボン' },
+    desc:  { boy: '耳元のリボンで少しおしゃれに', girl: '耳元のリボンで少しおしゃれに' } },
+];
+
+/** 保存値・不正値を必ず有効な値に直す(旧セーブ・壊れたセーブは ショート/男の子) */
+function sanitizeTrainerGender(v: unknown): TrainerGender { return v === 'girl' ? 'girl' : 'boy'; }
+function sanitizeTrainerAppearance(v: unknown): TrainerAppearance { return v === 'cap' || v === 'ribbon' ? v : 'short'; }
+
+function appearanceStyleDef(id: unknown): AppearanceStyleDef {
+  const key = sanitizeTrainerAppearance(id);
+  return APPEARANCE_STYLES.find(s => s.id === key) || APPEARANCE_STYLES[0];
+}
+function appearanceGenderDef(id: unknown): AppearanceGenderDef {
+  const key = sanitizeTrainerGender(id);
+  return APPEARANCE_GENDERS.find(g => g.id === key) || APPEARANCE_GENDERS[0];
+}
+/** プレビューの下に出す名前(例: 「おんなのこ / ふんわりボブ」) */
+function appearancePreviewName(gender: unknown, appearance: unknown): string {
+  const g = appearanceGenderDef(gender);
+  return `${g.label} / ${appearanceStyleDef(appearance).title[g.id]}`;
+}
+/** サムネイル画像のキャッシュキー(見た目の組み合わせごとに1枚) */
+function appearanceThumbKey(gender: unknown, appearance: unknown): string {
+  return `appearance-${sanitizeTrainerGender(gender)}-${sanitizeTrainerAppearance(appearance)}`;
+}
+/** 矢印キーで隣の選択肢へ移る(端で止まらずに反対側へ回る) */
+function appearanceStepIndex(current: number, delta: number, count: number): number {
+  if (count <= 0) return 0;
+  return ((current + delta) % count + count) % count;
+}
+/* </pure> */
+
+/* ---------------------------------------------------------
+   3Dプレビュー (専用の小さなレンダラ。モーダルを閉じたら破棄する)
+--------------------------------------------------------- */
+interface AppearancePreviewState {
+  renderer: any; scene: any; camera: any; model: any;
+  canvas: HTMLCanvasElement; raf: number; startedAt: number; reduced: boolean;
+  baseY: number; nextBlinkAt: number; blinkUntil: number;
+}
+let appearancePreview: AppearancePreviewState | null = null;
+let appearancePendingDone: (() => void) | null = null;
+let appearanceResizeHandler: (() => void) | null = null;
+
+function appearanceBuildModel(appearance: TrainerAppearance, gender: TrainerGender): any {
+  const model = buildTrainerModel({ clothed: true, appearance, gender });
+  // ゲーム中の主人公と同じ仕上げ(輪郭線・アクセント光)をかける
+  if (typeof window.enhanceCharacterModel === 'function') {
+    window.enhanceCharacterModel(model, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.3 });
+  }
+  return model;
+}
+
+function appearanceDisposeModel(model: any): void {
+  if (!model) return;
+  model.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
+  });
+}
+
+function appearanceFrameCamera(st: AppearancePreviewState): void {
+  const box = new THREE.Box3().setFromObject(st.model);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const fov = st.camera.fov * Math.PI / 180;
+  const aspect = Math.max(0.3, st.camera.aspect);
+  const distV = (size.y / 2) / Math.tan(fov / 2);
+  const distH = (size.x / 2) / (Math.tan(fov / 2) * aspect);
+  const dist = Math.max(distV, distH) * 1.2;
+  st.camera.position.set(center.x, center.y + size.y * 0.04, center.z + dist);
+  st.camera.lookAt(center.x, center.y, center.z);
+  st.camera.updateProjectionMatrix();
+}
+
+function appearanceResizePreview(): void {
+  const st = appearancePreview;
+  if (!st) return;
+  const host = st.canvas.parentElement;
+  const w = Math.max(60, host ? host.clientWidth : 200);
+  const h = Math.max(60, host ? host.clientHeight : 240);
+  st.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  st.renderer.setSize(w, h, false);
+  st.camera.aspect = w / h;
+  appearanceFrameCamera(st);
+}
+
+function appearanceSetPreviewModel(appearance: TrainerAppearance, gender: TrainerGender): void {
+  const st = appearancePreview;
+  if (!st) return;
+  if (st.model) { st.scene.remove(st.model); appearanceDisposeModel(st.model); }
+  st.model = appearanceBuildModel(appearance, gender);
+  st.baseY = st.model.position.y;
+  st.scene.add(st.model);
+  appearanceFrameCamera(st);
+}
+
+function appearanceTickPreview(now: number): void {
+  const st = appearancePreview;
+  if (!st) return;
+  const t = (now - st.startedAt) / 1000;
+  if (st.reduced) {
+    st.model.rotation.y = 0.3; // 動きを減らす設定: 少しだけ斜めを向いた静止画
+  } else {
+    st.model.rotation.y = Math.sin(t * 0.9) * 0.75; // 正面を中心に左右へ振り向く
+    st.model.position.y = st.baseY + Math.sin(t * 2.4) * 0.012;
+    const blinker = st.model.userData && st.model.userData.setBlink;
+    if (typeof blinker === 'function') {
+      if (now >= st.nextBlinkAt) { blinker(true); st.blinkUntil = now + 130; st.nextBlinkAt = now + 2400 + Math.random() * 2200; }
+      else if (st.blinkUntil && now >= st.blinkUntil) { blinker(false); st.blinkUntil = 0; }
+    }
+  }
+  st.renderer.render(st.scene, st.camera);
+  st.raf = requestAnimationFrame(appearanceTickPreview);
+}
+
+/** 3Dプレビューを始める。WebGLが使えないなどで失敗したら false(その場合は静止画で代用する) */
+function appearanceStartPreview(canvas: HTMLCanvasElement, appearance: TrainerAppearance, gender: TrainerGender): boolean {
+  appearanceStopPreview();
+  try {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setClearColor(0x000000, 0);
+    const scene = new THREE.Scene();
+    // 振り向いたときに肌が白く飛ばないよう、サムネイル(party.ts のアイコン撮影)より少し弱い光にする
+    // (描画は色の変換なしのリニア出力なので、光の合計が1を超えると肌色が白に潰れる)
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 0.78));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.34);
+    sun.position.set(1.5, 3, 4);
+    scene.add(sun);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const now = performance.now();
+    appearancePreview = { renderer, scene, camera, model: null, canvas, raf: 0, startedAt: now, reduced, baseY: 0, nextBlinkAt: now + 1800, blinkUntil: 0 };
+    appearanceSetPreviewModel(appearance, gender);
+    appearanceResizePreview();
+    appearancePreview.raf = requestAnimationFrame(appearanceTickPreview);
+    appearanceResizeHandler = () => appearanceResizePreview();
+    window.addEventListener('resize', appearanceResizeHandler);
+    return true;
+  } catch (e) {
+    appearanceStopPreview();
+    return false;
+  }
+}
+
+function appearanceStopPreview(): void {
+  if (appearanceResizeHandler) { window.removeEventListener('resize', appearanceResizeHandler); appearanceResizeHandler = null; }
+  const st = appearancePreview;
+  appearancePreview = null;
+  if (!st) return;
+  if (st.raf) cancelAnimationFrame(st.raf);
+  if (st.model) { st.scene.remove(st.model); appearanceDisposeModel(st.model); }
+  try { st.renderer.dispose(); if (st.renderer.forceContextLoss) st.renderer.forceContextLoss(); } catch (e) { /* noop */ }
+}
+
+/* ---------------------------------------------------------
+   サムネイル(カードの絵)。party.ts のアイコン撮影を流用する
+--------------------------------------------------------- */
+function appearanceThumbUrl(appearance: TrainerAppearance, gender: TrainerGender): string {
+  if (typeof getPortraitIconUrl !== 'function') return '';
+  return getPortraitIconUrl(appearanceThumbKey(gender, appearance), () => appearanceBuildModel(appearance, gender)) || '';
+}
+
+/* ---------------------------------------------------------
+   選択画面
+--------------------------------------------------------- */
+function openAppearanceChooser(onDone: () => void): void {
+  const modal = document.getElementById('appearance-modal');
+  const optionsEl = document.getElementById('appearance-options');
+  const genderEl = document.getElementById('appearance-gender-options');
+  const startBtn = document.getElementById('btn-appearance-start');
+  const canvas = document.getElementById('appearance-preview-canvas') as HTMLCanvasElement | null;
+  const fallback = document.getElementById('appearance-preview-fallback') as HTMLImageElement | null;
+  const nameEl = document.getElementById('appearance-preview-name');
+  if (!modal || !optionsEl || !genderEl || !startBtn) { onDone(); return; }
+
+  appearancePendingDone = onDone;
+  let gender: TrainerGender = sanitizeTrainerGender(TRAINER.gender);
+  let appearance: TrainerAppearance = sanitizeTrainerAppearance(TRAINER.appearance);
+  TRAINER.gender = gender;
+  TRAINER.appearance = appearance;
+
+  const playSelectSound = () => {
+    if (typeof SFX === 'undefined') return;
+    const fn = typeof SFX.cursor === 'function' ? SFX.cursor : SFX.menu;
+    if (typeof fn === 'function') fn();
+  };
+
+  const renderGenderButtons = () => {
+    genderEl.innerHTML = APPEARANCE_GENDERS.map(g => `<button class="appearance-gender ${g.id === gender ? 'selected' : ''}" data-gender="${g.id}" type="button" role="radio" aria-checked="${g.id === gender}" style="--appearance-color:${g.color};">
+      <span class="appearance-gender-mark" aria-hidden="true">${g.mark}</span><span>${g.label}</span>
+    </button>`).join('');
+  };
+
+  const renderStyleButtons = () => {
+    optionsEl.innerHTML = APPEARANCE_STYLES.map(s => {
+      const url = appearanceThumbUrl(s.id, gender);
+      const thumb = url ? `<img class="appearance-choice-thumb" src="${url}" alt="" draggable="false">` : `<span class="appearance-choice-thumb appearance-choice-thumb-empty" aria-hidden="true"></span>`;
+      return `<button class="appearance-choice ${s.id === appearance ? 'selected' : ''}" data-appearance="${s.id}" type="button" role="radio" aria-checked="${s.id === appearance}">
+        ${thumb}<span class="appearance-choice-copy"><strong>${s.title[gender]}</strong><small>${s.desc[gender]}</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+      </button>`;
+    }).join('');
+  };
+
+  const updatePreview = () => {
+    if (nameEl) nameEl.textContent = appearancePreviewName(gender, appearance);
+    if (appearancePreview) appearanceSetPreviewModel(appearance, gender);
+    else if (fallback) { fallback.src = appearanceThumbUrl(appearance, gender); }
+  };
+
+  /** 選んだ見た目をゲーム本体(フィールド/島/アイコン)へ反映する */
+  const applyToGame = () => {
+    TRAINER.gender = gender;
+    TRAINER.appearance = appearance;
+    TRAINER._iconUrl = null;
+    if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+  };
+
+  const selectGender = (next: TrainerGender) => {
+    if (next === gender) return;
+    gender = next;
+    playSelectSound();
+    renderGenderButtons();
+    renderStyleButtons(); // 絵と名前を、選んだ性別のものに入れ替える
+    updatePreview();
+    applyToGame();
+  };
+  const selectStyle = (next: TrainerAppearance) => {
+    if (next === appearance) return;
+    appearance = next;
+    playSelectSound();
+    optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice').forEach(el => {
+      const on = el.dataset.appearance === appearance;
+      el.classList.toggle('selected', on);
+      el.setAttribute('aria-checked', String(on));
+    });
+    updatePreview();
+    applyToGame();
+  };
+
+  // クリック(ボタンを作り直しても効くよう、親要素でまとめて受ける)
+  genderEl.onclick = (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('.appearance-gender');
+    if (btn) selectGender(sanitizeTrainerGender(btn.dataset.gender));
+  };
+  optionsEl.onclick = (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('.appearance-choice');
+    if (btn) selectStyle(sanitizeTrainerAppearance(btn.dataset.appearance));
+  };
+  // 矢印キーで隣の選択肢へ
+  const bindArrows = (groupEl: HTMLElement, selector: string, pick: (btn: HTMLButtonElement) => void) => {
+    groupEl.onkeydown = (ev) => {
+      const delta = (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') ? 1 : (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') ? -1 : 0;
+      if (!delta) return;
+      const buttons = Array.from(groupEl.querySelectorAll<HTMLButtonElement>(selector));
+      const cur = buttons.findIndex(b => b.classList.contains('selected'));
+      const next = buttons[appearanceStepIndex(cur < 0 ? 0 : cur, delta, buttons.length)];
+      if (!next) return;
+      ev.preventDefault();
+      pick(next);
+      const focusTarget = groupEl.querySelector<HTMLButtonElement>(`${selector}.selected`);
+      if (focusTarget) focusTarget.focus();
+    };
+  };
+  bindArrows(genderEl, '.appearance-gender', b => selectGender(sanitizeTrainerGender(b.dataset.gender)));
+  bindArrows(optionsEl, '.appearance-choice', b => selectStyle(sanitizeTrainerAppearance(b.dataset.appearance)));
+
+  renderGenderButtons();
+  renderStyleButtons();
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden', 'false');
+
+  // 表示してから(大きさが決まってから)プレビューを始める
+  const startPreview = () => {
+    const ok = !!canvas && appearanceStartPreview(canvas, appearance, gender);
+    if (canvas) canvas.style.display = ok ? 'block' : 'none';
+    if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = appearanceThumbUrl(appearance, gender); }
+    if (nameEl) nameEl.textContent = appearancePreviewName(gender, appearance);
+  };
+  requestAnimationFrame(startPreview);
+  applyToGame();
+
+  startBtn.onclick = () => {
+    appearanceStopPreview();
+    modal.classList.remove('show');
+    modal.setAttribute('aria-hidden', 'true');
+    const done = appearancePendingDone;
+    appearancePendingDone = null;
+    if (done) done();
+  };
+}

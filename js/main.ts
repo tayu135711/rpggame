@@ -108,7 +108,7 @@ scene.add(ground);
    2026/08/06 修正: 「服」を装備していなければ裸で表示する。頭・服の
    見た目(帽子・マフラー)もフィールド上にちゃんと反映する。
 --------------------------------------------------------- */
-const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'], appearance: TRAINER.appearance });
+const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'], appearance: TRAINER.appearance, gender: TRAINER.gender });
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(player, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.32 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player, TRAINER);
 player.position.set(0, 0, 0);
@@ -1006,48 +1006,13 @@ function showHealSpotConfirm(spot: any) {
    セーブデータが無い場合は「つづきから」を押せないようにする。
 --------------------------------------------------------- */
 let titleScreenOpen = true;
-let openingSequenceStarted = false;
 const titleScreenEl   = document.getElementById('title-screen');
 const btnTitleNew      = document.getElementById('btn-title-new') as HTMLButtonElement | null;
 const btnTitleContinue = document.getElementById('btn-title-continue') as HTMLButtonElement | null;
 const titleTipEl       = document.getElementById('title-tip');
 
-type TrainerAppearance = 'short' | 'cap' | 'ribbon';
-const APPEARANCE_CHOICES: { id: TrainerAppearance; title: string; desc: string; icon: string; color: string }[] = [
-  { id: 'short', title: 'すっきりショート', desc: '帽子なしで、顔と表情がよく見える', icon: '✦', color: '#5b8fc5' },
-  { id: 'cap', title: 'スポーティキャップ', desc: '元気いっぱいの赤いキャップ', icon: '🧢', color: '#d94d43' },
-  { id: 'ribbon', title: 'パープルリボン', desc: '耳元のリボンで少しおしゃれに', icon: '🎀', color: '#a05bab' },
-];
-let pendingAppearanceDone: (() => void) | null = null;
-let selectedAppearance: TrainerAppearance = TRAINER.appearance || 'short';
-
-function openAppearanceChooser(onDone: () => void): void {
-  const modal = document.getElementById('appearance-modal');
-  const optionsEl = document.getElementById('appearance-options');
-  const startBtn = document.getElementById('btn-appearance-start');
-  if (!modal || !optionsEl || !startBtn) { onDone(); return; }
-  pendingAppearanceDone = onDone;
-  selectedAppearance = TRAINER.appearance || 'short';
-  optionsEl.innerHTML = APPEARANCE_CHOICES.map(choice => `<button class="appearance-choice ${choice.id === selectedAppearance ? 'selected' : ''}" data-appearance="${choice.id}" type="button">
-    <span class="appearance-choice-icon" style="--appearance-color:${choice.color};">${choice.icon}</span><span class="appearance-choice-copy"><strong>${choice.title}</strong><small>${choice.desc}</small></span><span class="appearance-check">✓</span>
-  </button>`).join('');
-  optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice').forEach(button => button.addEventListener('click', () => {
-    selectedAppearance = button.dataset.appearance as TrainerAppearance;
-    optionsEl.querySelectorAll('.appearance-choice').forEach(el => el.classList.toggle('selected', el === button));
-    TRAINER.appearance = selectedAppearance;
-    TRAINER._iconUrl = null;
-    if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
-  }));
-  modal.classList.add('show');
-  modal.setAttribute('aria-hidden', 'false');
-  startBtn.onclick = () => {
-    modal.classList.remove('show');
-    modal.setAttribute('aria-hidden', 'true');
-    const done = pendingAppearanceDone;
-    pendingAppearanceDone = null;
-    if (done) done();
-  };
-}
+// 2026/10/19: 主人公の見た目選択(openAppearanceChooser)は js/appearance-chooser.ts へ移した(性別選択+3Dプレビューつきに刷新)。
+declare function openAppearanceChooser(onDone: () => void): void;
 
 const settingsBtn = document.getElementById('btn-title-settings');
 const settingsModal = document.getElementById('audio-settings-modal');
@@ -1064,31 +1029,13 @@ function refreshTitleTip() {
 if (typeof playBgm === 'function') playBgm(BGM_PATHS.title);
 refreshTitleTip();
 
-function startOpeningSequence(force = false) {
-  if (openingSequenceStarted && !force) return;
-  openingSequenceStarted = true;
-  if (!titleScreenOpen) return;
-  if (btnTitleContinue && !btnTitleContinue.disabled) return;
-  openAppearanceChooser(() => {
-    closeTitleScreen();
-    if (typeof playArrivalCutscene === 'function') {
-      playArrivalCutscene();
-    } else if (typeof openIslandOverlay === 'function') {
-      openIslandOverlay();
-      if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
-        setTimeout(() => showDialogue(STORY.opening), 400);
-      }
-    }
-  });
-}
-
 if (btnTitleContinue) {
   btnTitleContinue.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
 }
 
-if (typeof hasSaveData === 'function' && !hasSaveData()) {
-  setTimeout(() => startOpeningSequence(), 700);
-}
+// 2026/10/19 修正: セーブデータが無い初回起動でも、タイトル画面(メニュー・設定・豆知識)を必ず表示する。
+// 以前は起動0.7秒後に見た目選択が自動で開き、タイトルを飛ばしていた。
+// 初回は「つづきから」が無効になるだけで、「はじめから」を押すと見た目選択→漂着の導入へ進む。
 
 function closeTitleScreen() {
   titleScreenOpen = false;

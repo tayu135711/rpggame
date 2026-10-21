@@ -362,9 +362,21 @@
 
 <!-- 新規開始時の主人公外見選択 -->
 <div id="appearance-modal" aria-hidden="true">
-  <div id="appearance-box" class="tag-panel">
-    <div class="appearance-heading"><span class="appearance-kicker">NEW ADVENTURE</span><h2>主人公の見た目をえらぶ</h2><p>あとから装備で着せ替えもできるよ</p></div>
-    <div id="appearance-options"></div>
+  <div id="appearance-box" class="tag-panel" role="dialog" aria-modal="true" aria-labelledby="appearance-title">
+    <div class="appearance-heading"><span class="appearance-kicker">NEW ADVENTURE</span><h2 id="appearance-title">主人公の見た目をえらぶ</h2><p>あとから装備で着せ替えもできるよ</p></div>
+    <div class="appearance-body">
+      <div class="appearance-stage">
+        <canvas id="appearance-preview-canvas" aria-hidden="true"></canvas>
+        <img id="appearance-preview-fallback" alt="" hidden draggable="false">
+        <div id="appearance-preview-name" aria-live="polite"></div>
+      </div>
+      <div class="appearance-controls">
+        <div class="appearance-group-label" id="appearance-gender-label">① 男の子・女の子</div>
+        <div id="appearance-gender-options" role="radiogroup" aria-labelledby="appearance-gender-label"></div>
+        <div class="appearance-group-label" id="appearance-style-label">② かみがた・かざり</div>
+        <div id="appearance-options" role="radiogroup" aria-labelledby="appearance-style-label"></div>
+      </div>
+    </div>
     <div class="appearance-footer"><span>選んだ見た目はセーブされます</span><button class="btn" id="btn-appearance-start" type="button">この見た目ではじめる</button></div>
   </div>
 </div>

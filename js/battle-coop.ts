@@ -73,11 +73,13 @@ interface CoopAllyCtx extends CoopCtx {
   baseZ: number;
   baseScale: number;
 }
-interface CoopPose { x: number; y: number; z: number; rotY: number; scale: number; }
+interface CoopPose { x: number; y: number; z: number; rotY: number; scale: number; /** 前転(宙返り)・傾き。無ければ0 */ rotX?: number; rotZ?: number; }
 interface CoopCameraPose { px: number; py: number; pz: number; lx: number; ly: number; lz: number; }
 
 function coopLerp(a: number, b: number, p: number): number { return a + (b - a) * p; }
 function coopClamp01(v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; }
+/** 0→1 をなめらかに(両端の速さが0) */
+function coopSmooth(x: number): number { const c = x < 0 ? 0 : x > 1 ? 1 : x; return c * c * (3 - 2 * c); }
 function coopEaseOut(t: number): number { return 1 - Math.pow(1 - coopClamp01(t), 3); }
 function coopEaseIn(t: number): number { const c = coopClamp01(t); return c * c * c; }
 function coopEaseInOut(t: number): number {
@@ -160,58 +162,80 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
   const facing = (x: number, z: number) => Math.atan2(c.cx - x, c.cz - z); // 敵のほうを向く(モデルは+zが正面)
   const baseFacing = Math.PI;                  // 元の向き(敵側の-zを向く)
   const element = c.element || 'fire';
-  const isNature = element === 'nature';
+  const isFire = element === 'fire';
   const isWater = element === 'water';
+  const isNature = element === 'nature';
+  const isLight = element === 'light';
   const isDark = element === 'dark';
+  // 2026/10/20 修正: 以前は「時刻そのもの」に掛けた細かい揺れ(sin(t*0.025) など)を足していたため、
+  //   ・通常速度でも体が小刻みに震え、倍速にすると震えがさらに速くなって「プルプル」して見えた。
+  //   すべて「場面の進み具合(0〜1)」で決まるなめらかな動きに置き換えた(倍速にしても全体が縮むだけで、震えない)。
+  // 2026/10/20 追加: 5属性それぞれで動きを変えた。
+  //   炎=回転斬り / 水=波のように弧を描いて斬り込む / 自然=宙返りして上から飛びかかる /
+  //   光=高く舞い上がって斜めに急降下 / 闇=姿を消して横から現れる
 
   // --- 開始前 ---
   if (t <= 0) {
     return { x: c.baseX, y: 0, z: c.baseZ, rotY: baseFacing, scale: c.baseScale };
   }
 
-  // --- ため: その場で炎をまとって少し膨らむ ---
+  // --- ため: その場で力をためる(上下に1回だけ。場面の終わりでは必ず地面・正面に戻る) ---
   if (t < P.chargeEnd) {
     const p = t / P.chargeEnd;
-    const pulse = Math.sin(p * Math.PI * 3 + (isNature ? c.i * 0.7 : 0));
+    const bob = Math.sin(p * Math.PI);          // 0→1→0 を1回だけ
     return {
-      x: c.baseX + (isNature ? 0.12 * Math.sin(p * Math.PI * 4 + c.i) : 0),
-      y: isNature ? 0.1 * Math.abs(pulse) : (isWater ? 0.05 * pulse : 0.07 * pulse),
+      x: c.baseX,
+      y: (isNature ? 0.2 : isLight ? 0.32 : isWater ? 0.06 : isDark ? 0 : 0.1) * bob,
       z: c.baseZ,
-      rotY: coopLerpAngle(baseFacing, facing(c.baseX, c.baseZ), coopEaseOut(p))
-        + (isNature ? 0.35 * Math.sin(p * Math.PI * 4 + c.i) : 0),
-      scale: c.baseScale * coopLerp(1, big, coopEaseOut(p)),
+      rotY: coopLerpAngle(baseFacing, facing(c.baseX, c.baseZ), coopEaseOut(p)),
+      rotZ: isWater ? dir * 0.2 * bob : 0,
+      scale: c.baseScale * coopLerp(1, big, coopEaseOut(p)) * (isDark ? 1 - 0.1 * bob : 1),
     };
   }
 
   // --- 跳躍: 弧を描いて、敵のまわりの輪の上の自分の位置へ ---
   if (t < P.flyEnd) {
-    const p = coopEaseInOut((t - P.chargeEnd) / (P.flyEnd - P.chargeEnd));
+    const raw = (t - P.chargeEnd) / (P.flyEnd - P.chargeEnd);
+    const p = coopEaseInOut(raw);
     const tx = ringX(a0, R);
     const tz = ringZ(a0, R);
-    const x = coopLerp(c.baseX, tx, p);
-    const z = coopLerp(c.baseZ, tz, p);
-    const arcWave = Math.sin(p * Math.PI * 2 + c.i * 2.1) * Math.sin(p * Math.PI);
-    const dance = Math.sin(p * Math.PI * 2 + c.i) * Math.sin(p * Math.PI);
+    // 横ぶれは「進行方向に垂直」へ。属性ごとに大きさが違う
+    const dx = tx - c.baseX, dz = tz - c.baseZ;
+    const len = Math.hypot(dx, dz) || 1;
+    const px = -dz / len, pz = dx / len;
+    const arc = Math.sin(p * Math.PI);          // 0→1→0
+    const hopAbs = Math.abs(Math.sin(p * Math.PI * 2)); // 2回はねる
+    // 光は、まず真上へ舞い上がってから、斜めに降りてくる
+    const ph = isLight ? coopSmooth((raw - 0.2) / 0.8) : p;
+    const lat = isWater ? 0.5 * dir * Math.sin(p * Math.PI * 2) : isDark ? 0.7 * dir * arc : 0;
+    const x = coopLerp(c.baseX, tx, ph) + px * lat;
+    const z = coopLerp(c.baseZ, tz, ph) + pz * lat;
+    const y = isFire ? 1.7 * 4 * p * (1 - p)
+      : isWater ? 0.7 * 4 * p * (1 - p)
+      : isNature ? 1.15 * hopAbs
+      : isLight ? 2.4 * arc
+      : 0.12 * arc;
     return {
-      x: x + (isNature ? 0.18 * dance : 0.06 * arcWave),
-      y: 1.7 * 4 * p * (1 - p) + (isNature ? 0.25 * Math.abs(dance) : 0),
-      z: z + (isWater ? 0.08 * arcWave : 0),
-      rotY: facing(x, z) + (isNature ? 0.8 * dance : 0.18 * arcWave), scale: c.baseScale * big,
+      x, y, z,
+      rotY: facing(x, z) + (isWater ? -dir * 0.3 * Math.sin(p * Math.PI * 2) : 0),
+      rotX: isNature ? -0.5 * hopAbs : 0,
+      rotZ: isWater ? -dir * 0.35 * Math.sin(p * Math.PI * 2) : isDark ? dir * 0.3 * arc : 0,
+      scale: c.baseScale * big * (isDark ? 1 - 0.25 * arc : 1),
     };
   }
 
   // --- 乱舞: 輪になってゆっくり回りながら、自分の番で敵へ突撃して戻る ---
   if (t < P.gatherFrom) {
     const phase = (t - P.flyEnd) / (P.gatherFrom - P.flyEnd);
-    const danceEnvelope = Math.sin(Math.PI * phase);
-    const dance = danceEnvelope * Math.sin(t * 0.025 + c.i * 1.7);
-    const freeWave = danceEnvelope * Math.sin(t * 0.009 + c.i * 2.1);
-    const sway = dir * (isNature ? 0.42 : isWater ? 0.34 : 0.28) * Math.sin(Math.PI * phase);
-    const angle = a0 + sway + (isDark ? 0.14 * dance : 0) + 0.025 * freeWave;
+    // 輪全体がゆっくり左右へ揺れる(ゆっくりした1回の動き。細かく震えない)
+    const swayAmt = isNature || isWater ? 0.3 : isLight ? 0.18 : 0.24;
+    const sway = dir * swayAmt * Math.sin(Math.PI * phase);
     const s0 = coopStrikeStart(c.i, c.n);
     const q = (t - s0) / COOP_STRIKE_DURATION;
+    const inStrike = q > 0 && q < 1;
+    const qs = inStrike ? q : 0;
     let dash = 0;
-    if (q > 0 && q < 1) {
+    if (inStrike) {
       // 踏み込み: 静止から滑らかに加速し、着弾へ向かって速くなる(以前は最大速度でいきなり飛び出していた)
       dash = q <= COOP_STRIKE_IMPACT_AT
         ? coopHermiteStart0(q / COOP_STRIKE_IMPACT_AT, 1.2)
@@ -220,7 +244,29 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     // 着弾の瞬間だけ輪の半径を少し超えて敵へ食い込ませ、急停止の反動を作る。
     const impactSnap = (q > COOP_STRIKE_IMPACT_AT && q < COOP_STRIKE_IMPACT_AT + 0.18)
       ? Math.sin(((q - COOP_STRIKE_IMPACT_AT) / 0.18) * Math.PI) : 0;
-    const r = R - (R - COOP_STRIKE_REACH) * dash - 0.18 * impactSnap + 0.05 * freeWave;
+    // 突撃の間だけ 0→1→0。2乗にして、静止(速さ0)から立ち上がり、静止へ戻る(いきなり動き出さない)
+    const sinQ2 = Math.sin(Math.PI * qs) * Math.sin(Math.PI * qs);
+    const arcQ = sinQ2 * sinQ2;                 // 4乗: 加速も0から始まり、着弾の前後にぎゅっと集まる
+    const turn = coopSmooth(qs);                // 突撃の間に 0→1(1回転ぶん使う)
+
+    // 属性ごとの突撃の動き
+    let angleOff = 0, yy = 0.1 * impactSnap, rotXs = 0, rotZs = 0, spin = 0, scaleMul = 1 + 0.08 * impactSnap;
+    if (isFire) {            // 回転斬り: まっすぐ踏み込んで、1回転しながら斬る
+      yy += 0.35 * dash; spin = Math.PI * 2 * turn; scaleMul += 0.16 * dash;
+    } else if (isWater) {    // 波: 横へ大きく弧を描きながら斬り込み、体を傾ける
+      angleOff = dir * 0.85 * arcQ; yy += 0.14 * arcQ; rotZs = -dir * 0.5 * arcQ; scaleMul += 0.1 * dash;
+    } else if (isNature) {   // 宙返り: 上へ跳んで前転しながら、上から飛びかかる
+      yy += 0.95 * arcQ; rotXs = -Math.PI * 2 * turn; scaleMul += 0.06 * dash;
+    } else if (isLight) {    // 急降下: 高く舞い上がって、頭を下げて斜めに突き刺さる
+      yy += 1.5 * arcQ; rotXs = -0.85 * arcQ; scaleMul += 0.1 * dash;
+    } else if (isDark) {     // 影: いったん姿を消し、横へ回り込んで現れて斬る
+      angleOff = dir * 1.5 * arcQ; yy += 0.06 * arcQ; rotZs = dir * 0.4 * arcQ;
+      const vanish = coopSmooth((qs - 0.04) / 0.12) * (1 - coopSmooth((qs - 0.3) / 0.1));
+      scaleMul *= 1 - 0.9 * vanish;
+    }
+
+    const angle = a0 + sway + angleOff;
+    const r = R - (R - COOP_STRIKE_REACH) * dash - 0.18 * impactSnap;
     const x = ringX(angle, r);
     const z = ringZ(angle, r);
     // 半径は保ったまま、着弾時だけ横へ切り込み、上下と回転で「自分で殴った」反動を作る。
@@ -228,12 +274,13 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     const sideX = Math.cos(angle) * sideStep;
     const sideZ = -Math.sin(angle) * sideStep;
     return {
-      x: x + sideX + (isNature ? 0.2 * dance : isDark ? 0.12 * dance : 0),
-      y: 0.35 * dash + 0.08 * freeWave + (isNature ? 0.2 * Math.abs(dance) : isWater ? 0.12 * dance : 0) + 0.1 * impactSnap,
+      x: x + sideX,
+      y: yy,
       z: z + sideZ,
-      rotY: facing(x, z) + (q > 0 && q < 1 ? coopStrikeLean(q, dash) : 0)
-        + (isNature ? 1.25 * dance : isDark ? 0.9 * dance : 0),
-      scale: c.baseScale * big * (1 + 0.16 * dash + 0.08 * impactSnap + (isNature ? 0.04 * Math.abs(dance) : 0)),
+      rotY: facing(x, z) + (inStrike ? coopStrikeLean(q, dash) : 0) + spin,
+      rotX: rotXs,
+      rotZ: rotZs,
+      scale: c.baseScale * big * scaleMul,
     };
   }
 
@@ -323,12 +370,16 @@ function computeCoopCamera(c: CoopCtx, t: number): CoopCameraPose {
     const phaseEnvelope = Math.sin(Math.PI * p);
     const beat = Math.max(0, Math.sin((t - P.flyEnd - 200) * Math.PI / 800)) * phaseEnvelope;
     const element = c.element || 'fire';
-    const elementSway = element === 'water' ? 0.035 : element === 'dark' ? 0.08 : element === 'light' ? 0.055 : 0.045;
+    // 2026/10/20 修正: 時刻そのものに掛けた細かい揺れ(sin(t*0.018))を、場面の進み具合に合わせたゆっくりした1回の揺れへ。
+    // 倍速にしてもカメラが震えない。属性ごとに、味方の動き(跳ぶ・舞い上がる)を追う高さを変える。
+    const elementSway = element === 'water' ? 0.05 : element === 'dark' ? 0.04 : element === 'light' ? 0.03 : 0.035;
+    const camLift = element === 'light' ? 0.55 : element === 'nature' ? 0.28 : element === 'dark' ? -0.22 : 0;
+    const lookLift = element === 'light' ? 0.55 : element === 'nature' ? 0.3 : element === 'dark' ? -0.1 : 0;
     return orbit(
-      coopLerp(-SWING, SWING, coopEaseInOut(p)) + elementSway * phaseEnvelope * Math.sin(t * 0.018) + 0.06 * beat,
+      coopLerp(-SWING, SWING, coopEaseInOut(p)) + elementSway * Math.sin(p * Math.PI * 2) + 0.06 * beat,
       4.6 - 0.5 * wob - 0.72 * beat,
-      1.9 - 0.45 * wob + 0.16 * beat,
-      1.2 + 0.12 * beat,
+      1.9 - 0.45 * wob + 0.16 * beat + camLift * phaseEnvelope,
+      1.2 + 0.12 * beat + lookLift * phaseEnvelope,
       element === 'dark' ? -0.08 * beat : 0,
     );
   }
@@ -367,6 +418,8 @@ function applyCoopAllyPose(mesh: BattleObject3DLike): void {
   const pose = computeCoopAllyPose(a.ctx, t);
   mesh.position.set(pose.x, pose.y, pose.z);
   mesh.rotation.y = pose.rotY;
+  mesh.rotation.x = pose.rotX || 0;
+  mesh.rotation.z = pose.rotZ || 0;
   mesh.scale.set(pose.scale, pose.scale, pose.scale);
 }
 window.applyCoopAllyPose = applyCoopAllyPose;
@@ -380,6 +433,7 @@ function finishCoopAllyMesh(mesh: BattleObject3DLike): void {
   }
   mesh.rotation.y = Math.PI;
   mesh.rotation.x = 0;
+  mesh.rotation.z = 0;
   delete mesh.userData.coopAnim;
   if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.2);
 }
@@ -659,7 +713,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   };
   const disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom, element);
 
+  // 2026/10/20 追加: ロックオンの枠・足元の輪を、連携攻撃の属性の色にする(battle-scene.ts の updateLockOnReticle が見る)
+  window.lockOnTint = ({ fire: '#ff8a28', nature: '#63d86d', dark: '#b67cff', light: '#ffe36b', water: '#64c9ff' } as Record<string, string>)[element] || '#ff8a28';
+
   const cleanup = () => {
+    window.lockOnTint = null;
     meshes.forEach((m) => { if (m && m.userData.coopAnim) finishCoopAllyMesh(m); });
     if (window.battleCinematic) window.battleCinematic.active = false;
     window.battleCinematic = null;
@@ -694,8 +752,9 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     coopElementSfx('gachaCharge', element);
   } });
 
-  // 乱舞: 1人ずつの突撃。当たる瞬間にダメージを入れる
+  // 乱舞: 1人ずつの突撃。踏み込みの風切り音 → 当たる瞬間にダメージを入れる
   plan.rows.forEach((row, i) => {
+    events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('thrust'); } });
     events.push({ at: coopStrikeImpactAt(i, n), run: () => {
       if (row.blocked) {
         log(`<span style="color:#a08a3a;">${row.fighter.name}は ${row.note}</span>`);
@@ -708,7 +767,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
       shake(0.14);
       flashOrange(0.28);
       pulseCoopAnimeFx(elementColor);
-      coopSfx('hit');
+      coopSfx(row.crit ? 'critHit' : 'hit');
       updateHpBar();
     } });
   });

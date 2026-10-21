@@ -141,6 +141,67 @@ const SFX: Record<string, (...args: any[]) => void> = {
   hit()         { beep(jitterFreq(150), 0.09, 'square', 0.22); },
   hitBig()      { sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
   defend()      { beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
+
+  // 2026/10/20 追加: 「アクション(攻撃・技)の効果音が出ていない」との指摘で調査。
+  //   attack / critHit / pickup / select / warp は、呼び出す側(戦闘のカメラ・図鑑・迷路)には書いてあったのに、
+  //   このファイルに本体が無く、`typeof SFX.attack === 'function'` の確認で毎回すり抜けて無音になっていた(呼び出しだけ残った死んだコード)。
+  //   本体を足して鳴るようにした。あわせて、技の属性ごとの音(elementCast)と、魔法のフォーク用の音も追加。
+  /** 攻撃の振り(風切り音)。type: 'thrust'=鋭い突き / 'smash'・'bodyslam'・'roll'=重い一撃 / それ以外=ふつうの振り */
+  attack(type: string = 'normal') {
+    if (type === 'smash' || type === 'bodyslam' || type === 'roll') {
+      noiseBurst(0.2, 520, 150, 'lowpass', 0.2);
+      sweep(jitterFreq(150, 0.06), 70, 0.17, 'triangle', 0.2);
+    } else if (type === 'thrust') {
+      noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
+    } else {
+      noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
+    }
+  },
+  /** 会心の一撃: 鋭い打撃音+高い金属音 */
+  critHit() {
+    sweep(900, 180, 0.13, 'square', 0.26);
+    noiseBurst(0.1, 4200, 1500, 'highpass', 0.15);
+    beep(1320, 0.1, 'triangle', 0.18, 0.03);
+    beep(1760, 0.14, 'triangle', 0.14, 0.09);
+  },
+  /** 技を放つ音。属性ごとに違う: 炎=燃え上がる / 水=しぶき / 自然=葉ずれ / 光=きらめき / 闇=低い唸り */
+  elementCast(element: string = 'fire') {
+    if (element === 'water') {
+      sweep(480, 900, 0.22, 'sine', 0.14);
+      noiseBurst(0.3, 1600, 500, 'lowpass', 0.14);
+      beep(jitterFreq(1100, 0.05), 0.07, 'sine', 0.1, 0.12);
+    } else if (element === 'nature') {
+      noiseBurst(0.26, 3200, 1800, 'highpass', 0.1);
+      [523, 659, 784].forEach((f, i) => beep(f, 0.09, 'triangle', 0.11, i * 0.06));
+    } else if (element === 'light') {
+      [1047, 1319, 1568, 2093].forEach((f, i) => beep(f, 0.12, 'sine', 0.11, i * 0.05));
+      sweep(600, 2400, 0.28, 'triangle', 0.07);
+    } else if (element === 'dark') {
+      sweep(280, 70, 0.42, 'sawtooth', 0.16);
+      noiseBurst(0.36, 420, 120, 'lowpass', 0.16);
+    } else {
+      noiseBurst(0.34, 500, 2400, 'bandpass', 0.18);
+      sweep(180, 540, 0.3, 'sawtooth', 0.12);
+    }
+  },
+  // 魔法のフォーク: ため(きらめきが駆け上がる) → 投げる(風を切る) → 命中(重い一撃+澄んだ音)
+  forkCharge() {
+    sweep(420, 1500, 0.65, 'triangle', 0.12);
+    [880, 1175, 1568].forEach((f, i) => beep(f, 0.1, 'sine', 0.1, 0.18 + i * 0.12));
+  },
+  forkThrow() {
+    noiseBurst(0.32, 3600, 900, 'bandpass', 0.17);
+    sweep(1300, 320, 0.3, 'sine', 0.1);
+  },
+  forkHit() {
+    sweep(jitterFreq(300, 0.05), 80, 0.2, 'square', 0.3);
+    noiseBurst(0.16, 2800, 700, 'bandpass', 0.16);
+    [1319, 1760].forEach((f, i) => beep(f, 0.18, 'triangle', 0.14, 0.05 + i * 0.07));
+  },
+  // 迷路・図鑑で呼ばれていたが本体が無かったもの
+  pickup() { beep(jitterFreq(880, 0.03), 0.06, 'triangle', 0.13); beep(jitterFreq(1175, 0.03), 0.09, 'triangle', 0.12, 0.05); },
+  select() { beep(jitterFreq(520, 0.03), 0.06, 'triangle', 0.12); },
+  warp()   { sweep(300, 1400, 0.35, 'sine', 0.14); sweep(1400, 300, 0.3, 'triangle', 0.1, 0.3); },
   // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。移動中に一定間隔で鳴らす、
   // ごく短く控えめな「コッ」という低めの音。毎回わずかにピッチを揺らして単調さを消す。
   footstep()    { beep(jitterFreq(110, 0.12), 0.045, 'square', 0.07); },

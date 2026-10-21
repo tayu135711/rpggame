@@ -1358,7 +1358,9 @@ function runBossVictorySequence(captured: boolean): void {
       }
     }
     setTimeout(() => showPostBattlePopups(endBattle), 900);
-    scheduleBossReturn(chestSpawned ? 15000 : 1800);
+    // 宝箱なしの通常ボスだけは、勝利リザルトを閉じた後に島へ戻す。
+    // 待ち時間の長さで判定すると、EXボスや宝箱表示の短いタイマーまで巻き込む。
+    scheduleBossReturn(chestSpawned ? 15000 : 1800, !chestSpawned);
     log('ステージクリア！');
     unlockNextStageAndSave();
   };

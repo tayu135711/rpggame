@@ -920,12 +920,12 @@ test('smashスタイルの振り下ろしが「加速するカーブ」に修正
   assert.ok(src.includes('Math.pow(rawTp, 2.2)'), '加速カーブ(2.2乗)に変更されていること');
 });
 
-test('triggerHitReaction: ヒットストップ(setBattleSlowMotion)が全ての被弾に共通で追加されている', () => {
+test('triggerHitReaction: ヒットストップ(triggerHitStop)が全ての被弾に共通で追加されている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-effects.ts'), 'utf8');
   const fnStart = src.indexOf('function triggerHitReaction');
   const fnEnd = src.indexOf('\n}\n', fnStart);
   const body = src.slice(fnStart, fnEnd);
-  assert.ok(body.includes('setBattleSlowMotion(0.04, big ? 90 : 55)'), 'big/通常でヒットストップの長さが変わること');
+  assert.ok(body.includes('triggerHitStop(big ? 90 : 55)'), 'big/通常でヒットストップの長さが変わること');
 });
 
 // ---------------------------------------------------------

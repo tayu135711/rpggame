@@ -5,7 +5,7 @@
   "main": "sw.js",
   "directories": {
     "doc": "docs",
-    "test": "test"
+    "test": "test && node test/test_appearance_chooser.js && node test/test_battle_actions.js"
   },
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,8 @@
     "test:graphics": "node test/test_graphics_settings.js",
     "test:battle-quality": "node test/test_battle_quality.js",
     "test:coop-motion": "node test/test_coop_motion.js",
+    "test:appearance": "node test/test_appearance_chooser.js",
+    "test:actions": "node test/test_battle_actions.js",
     "test:e2e": "node scripts/e2e-first-five-minutes.mjs",
     "test:boot": "node test/test_boot_sequence.js",
     "test:village": "node test/test_village_town.js",

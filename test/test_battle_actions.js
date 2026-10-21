@@ -1,0 +1,102 @@
+/*
+  戦闘まわりの修正テスト (2026/10/20 追加)
+   ・効果音: 呼び出しているのに本体が無い(=無音になる死んだコード)が無い / 攻撃・会心・属性・フォークの音が定義されている
+   ・勝利ポーズ: 全員がカメラへ振り返り、跳ねて腕を上げ、最後は元へ戻る(細かく震えない)
+   ・ボス撃破後: 勝利リザルト(レベルアップ画面)を閉じてから島へ戻る / 結果表示中は会話を始めない
+   ・タケオ: ストーリー上いない時には戦闘に参戦しない
+   ・魔法のフォーク: カメラを動かす演出(ため→追跡→命中→戻り)で、ダメージ表示は命中の瞬間
+   ・ロックオン: 敵の大きさに合わせ、総攻撃中は属性の色になる
+*/
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+const files = fs.readdirSync(path.join(root, 'js')).filter(f => f.endsWith('.ts'));
+const allSrc = files.map(f => [f, read('js/' + f)]);
+
+/* ---- 効果音 ---- */
+console.log('\n[audio] 効果音: 呼んでいるのに本体が無い、を無くす');
+const audio = read('js/audio.ts');
+const sfxStart = audio.indexOf('const SFX');
+let depth = 0, i = audio.indexOf('{', sfxStart), j = i;
+for (; j < audio.length; j++) { if (audio[j] === '{') depth++; else if (audio[j] === '}') { depth--; if (depth === 0) break; } }
+const sfxBody = audio.slice(i + 1, j);
+const defined = new Set([...sfxBody.matchAll(/^  ([A-Za-z0-9_]+)\s*\(/gm)].map(m => m[1]));
+const used = new Map();
+for (const [f, src] of allSrc) {
+  if (f === 'audio.ts') continue;
+  for (const m of src.matchAll(/SFX(?:\?)?\.([A-Za-z0-9_]+)/g)) { if (!used.has(m[1])) used.set(m[1], f); }
+  for (const m of src.matchAll(/SFX\[['"]([A-Za-z0-9_]+)['"]\]/g)) { if (!used.has(m[1])) used.set(m[1], f); }
+  for (const m of src.matchAll(/(?:coopSfx|coopElementSfx)\(\s*['"]([A-Za-z0-9_]+)['"]/g)) { if (!used.has(m[1])) used.set(m[1], f); }
+}
+const missing = [...used.keys()].filter(k => !defined.has(k));
+check('コード中で呼ばれている効果音は、すべて audio.ts に本体がある', missing.length === 0, '本体が無い: ' + missing.map(k => `${k}(${used.get(k)})`).join(', '));
+['attack', 'critHit', 'elementCast', 'forkCharge', 'forkThrow', 'forkHit', 'pickup', 'select', 'warp'].forEach(k => check(`効果音 ${k} が定義されている`, defined.has(k)));
+const eff = read('js/battle-effects.ts');
+check('攻撃の振りで SFX.attack が鳴る(連携攻撃・フォーク中は重ねない)', /SFX\.attack\(type\)/.test(eff) && /battleCinematic && window\.battleCinematic\.active/.test(eff));
+check('技の属性ごとの音(elementCast)が、技のエフェクトで鳴る', /SFX\.elementCast\(element\)/.test(eff));
+check('総攻撃: 突撃ごとの風切り音と、会心の音がある', /SFX\.attack\('thrust'\)/.test(read('js/battle-coop.ts')) && /row\.crit \? 'critHit' : 'hit'/.test(read('js/battle-coop.ts')));
+
+/* ---- 勝利ポーズ ---- */
+console.log('\n[victory] 勝利ポーズ');
+const a = eff.indexOf('const VICTORY_POSE_MS'), b = eff.indexOf('/** 勝利ポーズ中の味方1体に、姿勢を反映する */');
+const vctx = {}; vm.createContext(vctx);
+vm.runInContext(transformSync('v.ts', eff.slice(a, b)).code + '\nthis.api={computeVictoryPose,VICTORY_POSE_MS,VICTORY_POSE_STAGGER_MS};', vctx);
+const V = vctx.api;
+const TAU = Math.PI * 2;
+const norm = (r) => ((r % TAU) + TAU) % TAU;
+const p0 = V.computeVictoryPose(0, 0), pEnd = V.computeVictoryPose(V.VICTORY_POSE_MS, 0), pMid = V.computeVictoryPose(700, 0);
+check('始まりは敵のほう(カメラに背中)を向いている', Math.abs(norm(p0.rotY) - Math.PI) < 1e-9 && p0.arm === 0 && p0.y === 0);
+check('振り返ったあとはカメラのほうを向く(どちら回りでも)', [0, 1].every(i => { const r = norm(V.computeVictoryPose(400, i).rotY); return r < 1e-6 || Math.abs(r - TAU) < 1e-6; }));
+check('回る向きが、味方ごとに交互になる', Math.sign(V.computeVictoryPose(100, 0).rotY - Math.PI) !== Math.sign(V.computeVictoryPose(100, 1).rotY - Math.PI));
+check('ジャンプ中は両腕が上がり、体が浮く', pMid.arm > 0.99 && V.computeVictoryPose(530, 0).y > 0.3);
+check('終わりは腕が下り、地面に戻る', pEnd.arm < 1e-9 && pEnd.y === 0);
+let maxY = 0, rev = 0, prev = null, pv = 0;
+for (let t = 0; t <= V.VICTORY_POSE_MS; t += 1000 / 60) {
+  const y = V.computeVictoryPose(t, 0).y; maxY = Math.max(maxY, y);
+  if (prev !== null) { const d = y - prev; if (Math.abs(d) > 1e-5) { if (pv && Math.sign(d) !== Math.sign(pv)) rev++; pv = d; } }
+  prev = y;
+}
+check(`ジャンプは2回で、細かく震えない (上下の向きの反転 ${rev}回 / 上限6) 高さ最大 ${maxY.toFixed(2)}`, rev <= 6 && maxY > 0.3 && maxY < 0.8);
+const ui = read('js/battle-ui.ts');
+const commands = read('js/battle-commands.ts');
+check('勝利の演出は、旧来の「1人ずつ順番に前へ出す」ではなく全員同時(振り返り・ジャンプ)', /victoryAnim = \{ start, delay: i \* stagger, i \}/.test(ui) && !/scale\.setScalar\(1\.18\)/.test(ui.slice(ui.indexOf('function showVictoryTeamPoseSequence'), ui.indexOf('function showPostBattlePopups'))));
+check('勝利ポーズは毎フレームの更新に組み込まれている(updateAttackMotions)', /mesh\.userData\.victoryAnim/.test(eff));
+
+/* ---- ボス撃破後の島への戻り・会話 ---- */
+console.log('\n[story] レベルアップ画面がストーリーに流されない');
+check('宝箱が無い通常ボス戦だけ、リザルトを閉じてから島へ戻る', /scheduleBossReturn\(chestSpawned \? 15000 : 1800, !chestSpawned\)/.test(commands) && /function scheduleBossReturn\(delayMs: number = 15000, deferUntilResults: boolean = false\)/.test(ui) && /if \(deferUntilResults\) \{\n\s+bossReturnAfterResults = true;/.test(ui) && /if \(returnToIsland\) setTimeout\(returnToIslandAfterBoss, 350\)/.test(ui));
+check('戦闘の終了(endBattle)で、戻りの保留を解除する', /bossReturnAfterResults = false;\n\s+\/\/ 2026\/09 追加: ボス撃破スローモーション/.test(ui));
+const story = read('js/story.ts');
+check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\)\) \{\n\s+setTimeout\(\(\) => showDialogue\(lines, onComplete\), 300\);/.test(story));
+
+/* ---- タケオ ---- */
+console.log('\n[takeo] ストーリー上いない時は参戦しない');
+check('ステージ4のボスは、呪いの後日談(タケオが島を離れた後)の再戦では参戦しない', /if \(stageNo === 4\) return !storyFlagsNow\.seenTakeoCurseAftermath;/.test(ui));
+check('ステージ9のボスは、撃破の会話(タケオが去る)のあとの再戦では参戦しない', /if \(stageNo === 9\) return !storyFlagsNow\.seenBossVictory_stage9;/.test(ui));
+check('参戦の条件に takeoWithPartyInStory が使われている(ステージ1の同行は従来どおり)', /takeoAlreadyPermanent && takeoWithPartyInStory\(currentStageNo\)\) \|\| takeoStillTaggingAlongStage1/.test(ui));
+
+/* ---- 魔法のフォーク ---- */
+console.log('\n[fork] 魔法のフォークの演出');
+const cam = read('js/battle-camera.ts');
+check('カメラは、compute(経過ms)を持つ演出を直接追従できる', /typeof coopCinematic\.compute === 'function'/.test(cam));
+check('フォーク: ため→投てき→命中→余韻の4場面で、カメラを動かす', /FORK_CHARGE_MS = 720/.test(eff) && /window\.battleCinematic = \{\s+active: true, start, compute: camPose/.test(eff) && /ため|追いかける/.test(eff));
+check('フォーク: ダメージ表示のため、命中の少しあとで解決し、余韻は続ける', /setTimeout\(settle, 110\)/.test(eff));
+check('フォーク: 専用の音(ため・投てき・命中)を鳴らす', ['forkCharge', 'forkThrow', 'forkHit'].every(n => new RegExp(`sfx\\('${n}'\\)`).test(eff)));
+check('フォーク: 戦闘が途中で終わっても片付く(戦闘が無ければ finish)', /if \(!window\.battleState\) \{ finish\(\); return; \}/.test(eff));
+
+/* ---- ロックオン ---- */
+console.log('\n[lock-on] ロックオン表示');
+const scene = read('js/battle-scene.ts');
+check('枠は敵の大きさ(バウンディングボックス)に合わせる', /new THREE\.Box3\(\)\.setFromObject\(targetMesh\)/.test(scene));
+check('枠・▼・足元の輪の3層で、総攻撃中は属性の色になる', /parts\.ringMat\.color\.set\(tint\)/.test(scene) && /window\.lockOnTint = \(/.test(read('js/battle-coop.ts')) && /window\.lockOnTint = null;/.test(read('js/battle-coop.ts')));
+
+console.log(`\nbattle actions test: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

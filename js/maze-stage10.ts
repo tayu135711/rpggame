@@ -61,6 +61,7 @@ let altarInteractKeyWasDown = false;
 let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 function setupStage10() {
+  (window as any).exBossReturnPending = false;
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
   currentStageNo = 10;
@@ -286,6 +287,7 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
   st.cleared = true;
 
   let chestSpawned = false;
+  (window as any).exBossReturnPending = true;
   if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
     spawnChest(0, -8, true, null, true);
     chestSpawned = true;

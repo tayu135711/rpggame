@@ -73,6 +73,7 @@ check('勝利ポーズは毎フレームの更新に組み込まれている(upd
 /* ---- ボス撃破後の島への戻り・会話 ---- */
 console.log('\n[story] レベルアップ画面がストーリーに流されない');
 check('宝箱が無い通常ボス戦だけ、リザルトを閉じてから島へ戻る', /scheduleBossReturn\(chestSpawned \? 15000 : 1800, !chestSpawned\)/.test(commands) && /function scheduleBossReturn\(delayMs: number = 15000, deferUntilResults: boolean = false\)/.test(ui) && /if \(deferUntilResults\) \{\n\s+bossReturnAfterResults = true;/.test(ui) && /if \(returnToIsland\) setTimeout\(returnToIslandAfterBoss, 350\)/.test(ui));
+check('EXボスの宝箱は汎用の島帰還タイマーを使わず、祭壇帰還だけに任せる', /exBossReturnPending/.test(read('js/maze-generate.ts')) && /\!exBossReturnPending/.test(read('js/maze-generate.ts')) && /exBossReturnPending = true/.test(read('js/maze-stage10.ts')));
 check('戦闘の終了(endBattle)で、戻りの保留を解除する', /bossReturnAfterResults = false;\n\s+\/\/ 2026\/09 追加: ボス撃破スローモーション/.test(ui));
 const story = read('js/story.ts');
 check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\)\) \{\n\s+setTimeout\(\(\) => showDialogue\(lines, onComplete\), 300\);/.test(story));

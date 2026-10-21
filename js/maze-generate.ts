@@ -818,14 +818,15 @@ function openChest(chest: MazeChest): void {
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
-    if (chest.isBossReward && currentMapMode === 'bossArena' && typeof showStageClearScreen === 'function') {
+    const exBossReturnPending = (window as any).exBossReturnPending === true;
+    if (chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending && typeof showStageClearScreen === 'function') {
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
       showStageClearScreen(lootItems, () => {
         if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(300);
       });
     } else {
       showChestLootPopup(popupEntries, () => {
-        if (chest.isBossReward && typeof window.scheduleBossReturn === 'function') {
+        if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
         }
       });

@@ -1212,7 +1212,20 @@ function showPostBattlePopups(onDone: () => void): void {
       cb();
     }
   };
-  showVictoryTeamPoseSequence(() => showBattleVictoryResults(afterBattleEnds));
+
+  const proceedToResults = () => {
+    // レベルアップした仲間がいれば、画像1の電波人間風ステータス画面を1人ずつ表示してじっくり確認
+    const results: LevelUpResult[] = (typeof levelUpResultsQueue !== 'undefined') ? [...levelUpResultsQueue] : [];
+    if (results.length > 0 && typeof window.showDenpaLevelUpSequence === 'function') {
+      window.showDenpaLevelUpSequence(results, 0, () => {
+        showBattleVictoryResults(afterBattleEnds);
+      });
+    } else {
+      showBattleVictoryResults(afterBattleEnds);
+    }
+  };
+
+  showVictoryTeamPoseSequence(proceedToResults);
 }
 
 /**

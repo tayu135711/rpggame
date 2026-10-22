@@ -78,6 +78,674 @@ function bindInlineBoxSearch(): void {
   });
 }
 
+/* =========================================================
+   電波人間風ステータス詳細画面 (画像1の完全再現)
+   戦闘勝利時のレベルアップおよびステータス確認画面
+========================================================= */
+
+interface ResistDisplay { name: string; val: number; text: string; cls: string; }
+function getDenpaElementResists(element?: ElementKey): ResistDisplay[] {
+  // 画像1: 火 水 風 土 氷 雷 光 闇
+  const list: { key: string; name: string }[] = [
+    { key: 'fire', name: '火' },
+    { key: 'water', name: '水' },
+    { key: 'leaf', name: '風' },
+    { key: 'earth', name: '土' },
+    { key: 'ice', name: '氷' },
+    { key: 'electric', name: '雷' },
+    { key: 'light', name: '光' },
+    { key: 'dark', name: '闇' },
+  ];
+  return list.map(item => {
+    let val = 0;
+    if (element === 'fire') {
+      if (item.key === 'fire') val = +4;
+      else if (item.key === 'ice' || item.key === 'water') val = -2;
+    } else if (element === 'water') {
+      if (item.key === 'water') val = +4;
+      else if (item.key === 'electric') val = -2;
+      else if (item.key === 'fire') val = +2;
+    } else if (element === 'leaf') {
+      if (item.key === 'leaf') val = +4;
+      else if (item.key === 'fire') val = -2;
+      else if (item.key === 'water') val = +2;
+    } else if (element === 'earth') {
+      if (item.key === 'earth') val = +4;
+      else if (item.key === 'leaf') val = -2;
+      else if (item.key === 'electric') val = +2;
+    } else if (element === 'ice') {
+      if (item.key === 'ice') val = +4;
+      else if (item.key === 'fire') val = -2;
+      else if (item.key === 'leaf') val = +2;
+    } else if (element === 'electric') {
+      if (item.key === 'electric') val = +4;
+      else if (item.key === 'earth') val = -2;
+      else if (item.key === 'water') val = +2;
+    } else if (element === 'light') {
+      if (item.key === 'light') val = +4;
+      else if (item.key === 'dark') val = -2;
+    } else if (element === 'dark') {
+      if (item.key === 'dark') val = +4;
+      else if (item.key === 'light') val = -2;
+    }
+    const text = val > 0 ? `+${val}` : String(val);
+    const cls = val > 0 ? 'pos' : (val < 0 ? 'neg' : 'zero');
+    return { name: item.name, val, text, cls };
+  });
+}
+
+function calcTotalExp(level: number, currentExp: number): number {
+  let total = 0;
+  for (let l = 1; l < level; l++) {
+    total += typeof calcNextExp === 'function' ? calcNextExp(l) : (l * 20);
+  }
+  return total + (currentExp || 0);
+}
+
+function showDenpaStatusModal(fighter: Fighter, options: {
+  levelUpResult?: LevelUpResult;
+  isLevelUp?: boolean;
+  onDone?: () => void;
+  pageIndex?: number;
+  totalCount?: number;
+} = {}): void {
+  const modal = document.getElementById('denpa-status-modal');
+  if (!modal || !fighter) {
+    options.onDone?.();
+    return;
+  }
+  const isLevelUp = options.isLevelUp ?? !!options.levelUpResult;
+  const r = options.levelUpResult;
+  const level = fighter.level || 1;
+  const maxHp = fighter.maxHp;
+  const maxMp = fighter.maxMp || 0;
+  const atk = fighter.atk;
+  const def = Math.round(maxHp * 0.2 + atk * 0.45);
+  const spd = Math.round(20 + level * 1.5 + Math.round((atk || 10) * 0.25));
+  const eva = 6;
+
+  // DOM要素
+  const elLv = document.getElementById('denpa-val-lv');
+  const elName = document.getElementById('denpa-val-name');
+  const elSub = document.getElementById('denpa-val-sub');
+  const elTotalExp = document.getElementById('denpa-val-total-exp');
+  const elNextExp = document.getElementById('denpa-val-next-exp');
+  const elHp = document.getElementById('denpa-val-hp');
+  const elGainHp = document.getElementById('denpa-gain-hp');
+  const elMp = document.getElementById('denpa-val-mp');
+  const elGainMp = document.getElementById('denpa-gain-mp');
+  const elAtk = document.getElementById('denpa-val-atk');
+  const elGainAtk = document.getElementById('denpa-gain-atk');
+  const elDef = document.getElementById('denpa-val-def');
+  const elGainDef = document.getElementById('denpa-gain-def');
+  const elSpd = document.getElementById('denpa-val-spd');
+  const elGainSpd = document.getElementById('denpa-gain-spd');
+  const elEva = document.getElementById('denpa-val-eva');
+  const elResistGrid = document.getElementById('denpa-resist-grid');
+  const elCharArt = document.getElementById('denpa-char-art') as HTMLImageElement | null;
+  const elHeadline = document.getElementById('denpa-status-headline');
+  const elIndicator = document.getElementById('denpa-status-page-indicator');
+  const elSkillNotice = document.getElementById('denpa-skill-notice');
+  const btnNext = document.getElementById('btn-denpa-status-next') as HTMLButtonElement | null;
+
+  if (elLv) elLv.textContent = String(level);
+  if (elName) elName.textContent = fighter.name;
+
+  const evoInfo = typeof getEvolutionInfo === 'function' ? getEvolutionInfo(fighter) : null;
+  const genText = fighter.isTrainer
+    ? '1代目 (主人公)'
+    : (evoInfo?.evolved ? '進化形態 (転生完了)' : (evoInfo ? `初代 (${evoInfo.levelReq}Lvで進化可能)` : `${fighter.rarity || 1}代目 (5代まで転生可能)`));
+  if (elSub) elSub.textContent = genText;
+
+  const totalExp = calcTotalExp(level, fighter.exp || 0);
+  if (elTotalExp) elTotalExp.textContent = String(totalExp);
+
+  const nextExpNeed = typeof calcNextExp === 'function' && level < MAX_LEVEL
+    ? Math.max(0, calcNextExp(level) - (fighter.exp || 0))
+    : 0;
+  if (elNextExp) elNextExp.textContent = level >= MAX_LEVEL ? '最大レベル' : String(nextExpNeed);
+
+  if (elHp) elHp.textContent = String(maxHp);
+  if (elGainHp) elGainHp.textContent = (r && r.hpGrow > 0) ? `+${r.hpGrow}` : '';
+
+  if (elMp) elMp.textContent = String(maxMp);
+  if (elGainMp) elGainMp.textContent = (r && r.mpGrow > 0) ? `+${r.mpGrow}` : '';
+
+  if (elAtk) elAtk.textContent = String(atk);
+  if (elGainAtk) elGainAtk.textContent = (r && r.atkGrow > 0) ? `+${r.atkGrow}` : '';
+
+  if (elDef) elDef.textContent = String(def);
+  const defGrow = r ? Math.max(1, Math.round(r.hpGrow * 0.2 + r.atkGrow * 0.45)) : 0;
+  if (elGainDef) elGainDef.textContent = (r && defGrow > 0) ? `+${defGrow}` : '';
+
+  if (elSpd) elSpd.textContent = String(spd);
+  const spdGrow = r ? Math.max(1, Math.round(1.5 + r.atkGrow * 0.25)) : 0;
+  if (elGainSpd) elGainSpd.textContent = (r && spdGrow > 0) ? `+${spdGrow}` : '';
+
+  if (elEva) elEva.textContent = `${eva}%`;
+
+  if (elResistGrid) {
+    const resists = getDenpaElementResists(fighter.element);
+    elResistGrid.innerHTML = resists.map(res => `
+      <div class="denpa-resist-item">
+        <span class="denpa-resist-name">${res.name}</span>
+        <span class="denpa-resist-val ${res.cls}">${res.text}</span>
+      </div>
+    `).join('');
+  }
+
+  if (elCharArt) {
+    elCharArt.src = getFighterIconUrl(fighter);
+  }
+
+  if (elHeadline) {
+    elHeadline.textContent = isLevelUp ? 'LEVEL UP!' : 'STATUS';
+    elHeadline.style.display = isLevelUp ? 'block' : 'none';
+  }
+
+  if (elSkillNotice) {
+    if (r?.skillUnlocked && r.learnedSkill) {
+      elSkillNotice.style.display = 'block';
+      elSkillNotice.textContent = `とくぎ「${r.learnedSkill.name}」を おぼえた！`;
+    } else {
+      elSkillNotice.style.display = 'none';
+    }
+  }
+
+  // 鮮度情報表示
+  const freshBox = document.getElementById('denpa-status-freshness-box');
+  const freshPill = document.getElementById('denpa-status-freshness-pill');
+  const freshTime = document.getElementById('denpa-status-freshness-time');
+  const freshFill = document.getElementById('denpa-status-freshness-meter-fill');
+  const freshInfo = getDenpaFreshnessInfo(fighter);
+  if (freshBox) {
+    if (freshInfo) {
+      freshBox.style.display = 'block';
+      if (freshPill) {
+        freshPill.textContent = `${freshInfo.icon} ${freshInfo.label}`;
+        freshPill.className = `denpa-freshness-box-pill ${freshInfo.cls}`;
+      }
+      if (freshTime) freshTime.textContent = freshInfo.deadlineText;
+      if (freshFill) {
+        freshFill.style.width = `${freshInfo.pct}%`;
+        freshFill.className = `denpa-freshness-box-meter-fill ${freshInfo.cls}`;
+      }
+    } else {
+      freshBox.style.display = 'none';
+    }
+  }
+
+  if (elIndicator) {
+    if (options.totalCount && options.totalCount > 1) {
+      elIndicator.textContent = `${(options.pageIndex ?? 0) + 1} / ${options.totalCount}`;
+      elIndicator.style.display = 'inline';
+    } else {
+      elIndicator.style.display = 'none';
+    }
+  }
+
+  if (btnNext) {
+    btnNext.textContent = (options.totalCount && options.pageIndex !== undefined && options.pageIndex < options.totalCount - 1)
+      ? 'つぎへ ▶'
+      : (isLevelUp ? 'OK ▶' : 'とじる');
+  }
+
+  modal.style.display = 'flex';
+
+  let closed = false;
+  const doClose = () => {
+    if (closed) return;
+    closed = true;
+    modal.style.display = 'none';
+    cleanup();
+    options.onDone?.();
+  };
+
+  const openTime = Date.now();
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (Date.now() - openTime < 350) return; // 開いた直後のキー誤爆・連打による誤スキップを防止
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z' || e.key === 'Escape') {
+      e.preventDefault();
+      doClose();
+    }
+  };
+
+  const onNextClick = (e: MouseEvent) => {
+    e.stopPropagation();
+    doClose();
+  };
+
+  const onOverlayClick = (e: MouseEvent) => {
+    if (e.target === modal) {
+      doClose();
+    }
+  };
+
+  const cleanup = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    if (btnNext) btnNext.removeEventListener('click', onNextClick);
+    modal.removeEventListener('click', onOverlayClick);
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  if (btnNext) btnNext.addEventListener('click', onNextClick);
+  modal.addEventListener('click', onOverlayClick);
+}
+window.showDenpaStatusModal = showDenpaStatusModal;
+
+function showDenpaLevelUpSequence(results: LevelUpResult[], index: number, onDone: () => void): void {
+  if (index >= results.length) {
+    onDone();
+    return;
+  }
+  const entry = results[index]!;
+  showDenpaStatusModal(entry.fighter, {
+    levelUpResult: entry,
+    isLevelUp: true,
+    pageIndex: index,
+    totalCount: results.length,
+    onDone: () => {
+      showDenpaLevelUpSequence(results, index + 1, onDone);
+    }
+  });
+}
+window.showDenpaLevelUpSequence = showDenpaLevelUpSequence;
+
+/* =========================================================
+   電波人間風ボックス＆パーティ画面 (画像2の完全再現)
+   3行 × 5列 = 15体の角丸アイコン、ハート、チェックマーク、
+   左右ページめくりでスクロール不要な快適UI
+========================================================= */
+
+let denpaRosterTab: 'all' | 'party' | 'box' = 'all';
+let denpaRosterPage = 0;
+let denpaSelectedFighter: Fighter | null = null;
+const DENPA_GRID_SIZE = 15;
+
+interface DenpaRosterEntry {
+  f: Fighter;
+  isParty: boolean;
+  boxIdx: number;
+  partyIdx: number;
+}
+
+function getDenpaRosterEntries(): DenpaRosterEntry[] {
+  const partyFighters = getAllFighters();
+  const entries: DenpaRosterEntry[] = [];
+  
+  partyFighters.forEach((f, idx) => {
+    entries.push({ f, isParty: true, boxIdx: -1, partyIdx: idx });
+  });
+
+  box.forEach((f, idx) => {
+    entries.push({ f, isParty: false, boxIdx: idx, partyIdx: -1 });
+  });
+
+  return entries;
+}
+
+interface DenpaFreshnessInfo {
+  cls: 'fresh' | 'warn' | 'spoiled';
+  icon: string;
+  label: string;
+  deadlineText: string;
+  pct: number;
+}
+
+function getDenpaFreshnessInfo(fighter: Fighter | null | undefined): DenpaFreshnessInfo | null {
+  if (!fighter) return null;
+  if (typeof isFreshnessTarget === 'function' && !isFreshnessTarget(fighter)) return null;
+  if (typeof getFreshnessStatus !== 'function') return null;
+
+  const status = getFreshnessStatus(fighter);
+  const type = (typeof getDeadlineType === 'function') ? getDeadlineType(fighter) : 'use';
+  const statusName = (typeof getFreshnessStatusName === 'function')
+    ? getFreshnessStatusName(status, type)
+    : (status === FRESHNESS_STATUS.SPOILED ? '危険' : (status === FRESHNESS_STATUS.EXPIRED ? '注意' : '新鮮'));
+  const deadlineText = (typeof getFreshnessDeadlineText === 'function')
+    ? getFreshnessDeadlineText(fighter)
+    : statusName;
+
+  let cls: 'fresh' | 'warn' | 'spoiled' = 'fresh';
+  let icon = '🌿';
+  if (status === FRESHNESS_STATUS.SPOILED) {
+    cls = 'spoiled';
+    icon = '☠️';
+  } else if (status === FRESHNESS_STATUS.EXPIRED) {
+    cls = 'warn';
+    icon = '⚠️';
+  }
+
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  const table = (typeof FRESHNESS_TABLE !== 'undefined' && name) ? FRESHNESS_TABLE[name] : null;
+  let pct = 100;
+  if (table && table.useByMs) {
+    const elapsed = fighter.freshnessElapsedMs || 0;
+    pct = Math.max(0, Math.min(100, Math.round((1 - elapsed / table.useByMs) * 100)));
+  }
+
+  return { cls, icon, label: statusName, deadlineText, pct };
+}
+
+function renderDenpaPartyTray(): string {
+  const partyFighters = getAllFighters();
+  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
+
+  let slotsHtml = '';
+  for (let i = 0; i < maxParty; i++) {
+    const f = partyFighters[i];
+    if (f) {
+      const isLeader = !!f.isTrainer;
+      const hpPct = Math.max(0, Math.min(100, Math.round((f.hp / Math.max(1, f.maxHp)) * 100)));
+      const iconUrl = getFighterIconUrl(f);
+      const freshInfo = getDenpaFreshnessInfo(f);
+      const freshnessCls = freshInfo ? ` freshness-${freshInfo.cls}` : '';
+      const freshnessBadge = freshInfo && freshInfo.cls !== 'fresh'
+        ? `<div class="denpa-tray-freshness-badge ${freshInfo.cls}" title="${escapeHtml(freshInfo.deadlineText)}">${freshInfo.cls === 'spoiled' ? '☠' : '⚠'}</div>`
+        : '';
+      slotsHtml += `
+        <div class="denpa-tray-slot${freshnessCls}" onclick="selectDenpaFighterByIndex(${i})" title="${escapeHtml(f.name)} (HP: ${Math.ceil(f.hp)}/${f.maxHp})">
+          ${isLeader ? '<span class="denpa-tray-slot-leader">👑</span>' : (!explorationPartyLocked ? `<span class="denpa-tray-slot-remove" onclick="event.stopPropagation(); actionSendToBox(${i});" title="パーティから外す">✕</span>` : '')}
+          ${freshnessBadge}
+          <img class="denpa-tray-slot-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">
+          <div class="denpa-tray-slot-info">
+            <span class="denpa-tray-slot-name">${escapeHtml(f.name)}</span>
+            <div class="denpa-tray-hp-track"><div class="denpa-tray-hp-fill" style="width:${hpPct}%;"></div></div>
+          </div>
+        </div>
+      `;
+    } else {
+      slotsHtml += `
+        <div class="denpa-tray-slot empty">
+          <span>＋ あき枠</span>
+        </div>
+      `;
+    }
+  }
+
+  return `
+    <div class="denpa-party-tray">
+      <div class="denpa-tray-slots">
+        ${slotsHtml}
+      </div>
+      <button class="denpa-btn-heal" onclick="quickHealParty()" title="パーティ全員のHP・MPを満タンに回復します">❤ ぜんかいふく</button>
+    </div>
+  `;
+}
+
+window.quickHealParty = function(): void {
+  const partyFighters = getAllFighters();
+  partyFighters.forEach(f => {
+    f.hp = f.maxHp;
+    if (typeof f.maxMp === 'number') f.mp = f.maxMp;
+  });
+  if (typeof SFX !== 'undefined') {
+    if (typeof SFX.heal === 'function') SFX.heal();
+    else if (typeof SFX.skillReady === 'function') SFX.skillReady();
+  }
+  showToast('❤ なかま全員の HP・MP が かんぜんかいふくした！');
+  renderDenpaRosterView();
+};
+
+window.selectDenpaFighterByIndex = function(partyIdx: number): void {
+  const partyFighters = getAllFighters();
+  const f = partyFighters[partyIdx];
+  if (f) {
+    denpaSelectedFighter = f;
+    if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+    renderDenpaRosterView();
+  }
+};
+
+window.togglePartyMembership = function(f: Fighter): void {
+  if (explorationPartyLocked) {
+    showToast('探索中は パーティを いれかえできません');
+    return;
+  }
+  const isTrainer = !!f.isTrainer;
+  const partyFighters = getAllFighters();
+  const partyIdx = partyFighters.indexOf(f);
+  const isParty = partyIdx >= 0;
+
+  if (isParty) {
+    if (isTrainer) {
+      showToast('主人公は パーティから はずせません');
+      return;
+    }
+    moveToBox(f);
+    if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+    showToast(`${f.name} を ボックスへ もどしました`);
+  } else {
+    const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
+    if (party.length >= maxParty) {
+      showToast(`パーティがいっぱいです！（最大${maxParty}体）`);
+      return;
+    }
+    moveToParty(f);
+    if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+    showToast(`${f.name} を パーティに いれました！`);
+  }
+  denpaSelectedFighter = f;
+  renderDenpaRosterView();
+};
+
+window.onDenpaSlotClick = function(globalIdx: number, event?: MouseEvent): void {
+  const allEntries = getDenpaRosterEntries();
+  const entry = allEntries[globalIdx];
+  if (!entry) return;
+
+  // 右下のチェックマーク(✔)またはプラスマーク(＋)を直接クリックした場合は即座にトグル
+  const target = event?.target as HTMLElement | null;
+  if (target?.classList.contains('denpa-slot-check') || target?.closest('.denpa-slot-check')
+      || target?.classList.contains('denpa-slot-add') || target?.closest('.denpa-slot-add')) {
+    event?.stopPropagation();
+    window.togglePartyMembership(entry.f);
+    return;
+  }
+
+  // すでに選択中のスロットを再度クリックした場合も即座にトグル！
+  if (denpaSelectedFighter === entry.f) {
+    window.togglePartyMembership(entry.f);
+  } else {
+    denpaSelectedFighter = entry.f;
+    if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+    renderDenpaRosterView();
+  }
+};
+
+window.onDenpaSlotDblClick = function(globalIdx: number): void {
+  const allEntries = getDenpaRosterEntries();
+  const entry = allEntries[globalIdx];
+  if (!entry) return;
+  window.togglePartyMembership(entry.f);
+};
+
+function renderDenpaRosterView(): void {
+  const el = document.getElementById('party-roster');
+  if (!el) return;
+
+  const allEntries = getDenpaRosterEntries();
+  const partyCount = getAllFighters().length;
+  const boxCount = box.length;
+
+  let filtered = allEntries;
+  if (denpaRosterTab === 'party') {
+    filtered = allEntries.filter(e => e.isParty);
+  } else if (denpaRosterTab === 'box') {
+    filtered = allEntries.filter(e => !e.isParty);
+  }
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / DENPA_GRID_SIZE));
+  if (denpaRosterPage >= totalPages) denpaRosterPage = totalPages - 1;
+  if (denpaRosterPage < 0) denpaRosterPage = 0;
+
+  const pageItems = filtered.slice(denpaRosterPage * DENPA_GRID_SIZE, (denpaRosterPage + 1) * DENPA_GRID_SIZE);
+
+  // 選択中キャラの決定
+  if (!denpaSelectedFighter || !filtered.some(e => e.f === denpaSelectedFighter)) {
+    denpaSelectedFighter = pageItems[0]?.f || allEntries[0]?.f || null;
+  }
+
+  // 15マス分のHTML生成
+  let gridSlotsHtml = '';
+  for (let i = 0; i < DENPA_GRID_SIZE; i++) {
+    const item = pageItems[i];
+    if (item) {
+      const isSelected = (item.f === denpaSelectedFighter);
+      const isParty = item.isParty;
+      const iconUrl = getFighterIconUrl(item.f);
+      const globalIdx = allEntries.findIndex(e => e.f === item.f);
+      const badgeHtml = isParty
+        ? '<div class="denpa-slot-check" title="タップでパーティから外す">✔</div>'
+        : (!explorationPartyLocked ? '<div class="denpa-slot-add" title="タップでパーティに入れる">＋</div>' : '');
+      const freshInfo = getDenpaFreshnessInfo(item.f);
+      const freshnessCls = freshInfo ? ` freshness-${freshInfo.cls}` : '';
+      const freshnessBadge = freshInfo
+        ? `<div class="denpa-slot-freshness ${freshInfo.cls}" title="${escapeHtml(freshInfo.deadlineText)}">${freshInfo.icon} ${escapeHtml(freshInfo.label)}</div>`
+        : '';
+      gridSlotsHtml += `
+        <div class="denpa-slot${isSelected ? ' selected' : ''}${freshnessCls}"
+             onclick="onDenpaSlotClick(${globalIdx}, event)"
+             ondblclick="onDenpaSlotDblClick(${globalIdx})"
+             title="${escapeHtml(item.f.name)} (タップで選択、再タップでパーティ入替)">
+          ${freshnessBadge}
+          <img class="denpa-slot-icon" src="${iconUrl}" alt="${escapeHtml(item.f.name)}">
+          <div class="denpa-slot-heart">♥</div>
+          ${badgeHtml}
+        </div>
+      `;
+    } else {
+      gridSlotsHtml += `<div class="denpa-slot empty"></div>`;
+    }
+  }
+
+  // 選択中キャラの操作バー
+  let detailBarHtml = '';
+  if (denpaSelectedFighter) {
+    const sel = denpaSelectedFighter;
+    const isTrainer = !!sel.isTrainer;
+    const isParty = allEntries.some(e => e.f === sel && e.isParty);
+    const boxEntry = allEntries.find(e => e.f === sel && !e.isParty);
+    const boxIdx = boxEntry ? boxEntry.boxIdx : -1;
+    const partyEntry = allEntries.find(e => e.f === sel && e.isParty);
+    const partyIdx = partyEntry ? partyEntry.partyIdx : -1;
+
+    // 食べられる仲間判定 (テスト用 isTakeoAlly, isSweetPotatoAlly を含む)
+    const canEat = !isParty && !(sel.isSweetPotatoAlly || sel.typeRef?.name === 'スイートポテト'
+      || sel.isTakeoAlly || sel.typeRef?.name === 'タケオ' || sel.isDrawnAlly);
+
+    const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(sel) : isTrainer;
+
+    let partyBtnHtml = '';
+    if (isParty) {
+      if (isTrainer) {
+        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">リーダー</span>`;
+      } else if (explorationPartyLocked) {
+        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
+      } else {
+        partyBtnHtml = `<button class="denpa-btn-act remove" onclick="togglePartyMembership(denpaSelectedFighter)">✔ はずす</button>`;
+      }
+    } else {
+      if (explorationPartyLocked) {
+        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
+      } else {
+        partyBtnHtml = `<button class="denpa-btn-act" onclick="togglePartyMembership(denpaSelectedFighter)">＋ なかまに</button>`;
+      }
+    }
+
+    const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})">たべる</button>` : '';
+    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
+    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary" onclick="openEquipManager(${partyIdx})">そうび</button>` : '';
+
+    const selFreshInfo = getDenpaFreshnessInfo(sel);
+    const freshnessRowHtml = selFreshInfo ? `
+      <div class="denpa-detail-freshness-row">
+        <span class="denpa-freshness-pill ${selFreshInfo.cls}">${selFreshInfo.icon} ${escapeHtml(selFreshInfo.label)}</span>
+        <div class="denpa-freshness-meter-track" title="鮮度ゲージ: 残り${selFreshInfo.pct}%">
+          <div class="denpa-freshness-meter-fill ${selFreshInfo.cls}" style="width:${selFreshInfo.pct}%;"></div>
+        </div>
+        <span class="denpa-freshness-time ${selFreshInfo.cls}">${escapeHtml(selFreshInfo.deadlineText)}</span>
+      </div>
+    ` : '';
+
+    detailBarHtml = `
+      <div class="denpa-detail-bar">
+        <div class="denpa-detail-icon-wrap">
+          <img src="${getFighterIconUrl(sel)}" alt="${escapeHtml(sel.name)}">
+        </div>
+        <div class="denpa-detail-info">
+          <div class="denpa-detail-name-row">
+            <span class="denpa-detail-name">${escapeHtml(sel.name)}</span>
+            <span class="denpa-detail-lv">Lv.${sel.level || 1}</span>
+            ${sel.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[sel.element]}; font-size:9px;">${ELEMENT_NAMES[sel.element]}</span>` : ''}
+          </div>
+          <div class="denpa-detail-stats">
+            <span>HP: ${Math.max(0, Math.ceil(sel.hp))}/${sel.maxHp}</span>
+            <span>MP: ${typeof sel.mp === 'number' ? `${Math.max(0, Math.ceil(sel.mp))}/${sel.maxMp}` : '—'}</span>
+            <span>こうげき: ${sel.atk}</span>
+          </div>
+          ${freshnessRowHtml}
+        </div>
+        <div class="denpa-detail-actions">
+          ${partyBtnHtml}
+          ${eatBtnHtml}
+          ${statusBtnHtml}
+          ${equipBtnHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  el.innerHTML = `
+    <div class="denpa-roster-view">
+      <div class="denpa-roster-header">
+        <div class="denpa-roster-title-area">
+          <span class="denpa-roster-title">${denpaRosterTab === 'box' ? 'なかまの れいぞうこ' : 'パーティ＆ボックス'}</span>
+          <span class="denpa-party-badge">編成中 ${partyCount}/4体</span>
+        </div>
+        <div class="denpa-roster-tabs">
+          <button class="denpa-roster-tab${denpaRosterTab === 'all' ? ' active' : ''}" onclick="switchDenpaTab('all')">ぜんいん</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" onclick="switchDenpaTab('party')">パーティ</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'box' ? ' active' : ''}" onclick="switchDenpaTab('box')">ボックス</button>
+        </div>
+      </div>
+
+      ${renderDenpaPartyTray()}
+
+      <div class="denpa-grid-wrapper">
+        <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
+        <div class="denpa-roster-grid">
+          ${gridSlotsHtml}
+        </div>
+        <button class="denpa-page-arrow" onclick="changeDenpaPage(1)" ${denpaRosterPage >= totalPages - 1 ? 'disabled' : ''}>＞</button>
+      </div>
+
+      ${detailBarHtml}
+
+      <div class="denpa-roster-footer">
+        <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
+        <span style="font-size:11px; color:#2e6616; font-weight:800;">※ アイコン再クリックで編成入替</span>
+      </div>
+    </div>
+  `;
+}
+window.renderDenpaRosterView = renderDenpaRosterView;
+
+window.selectDenpaSlot = function(globalIdx: number) {
+  window.onDenpaSlotClick(globalIdx);
+};
+
+window.changeDenpaPage = function(delta: number) {
+  denpaRosterPage += delta;
+  renderDenpaRosterView();
+};
+
+window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
+  denpaRosterTab = tab;
+  denpaRosterPage = 0;
+  renderDenpaRosterView();
+};
+
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
   explorationPartyLocked = !!options.locked;
   equipmentPreviewItemId = null;
@@ -91,148 +759,21 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
     openBoxBtnEl.textContent = explorationPartyLocked ? 'ボックス詳細(たべる)' : 'ボックス詳細';
   }
 
-  const el = document.getElementById('party-roster')!;
-  el.classList.add('split-roster');
-  const fighters = getAllFighters();
-  const heading = explorationPartyLocked
-    ? '<div class="party-lock-notice">探索中はパーティを入れ替えできません</div>'
-    : '<div class="party-subtitle">戦闘に連れていく なかまたち</div>';
-  const cards = fighters.map((f, index) => {
-    const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(f) : !!f.isTrainer;
-    const headText = f.equips?.頭 ? f.equips.頭.name : 'なし';
-    const bodyText = f.equips?.服 ? f.equips.服.name : 'なし';
-    const legText = f.equips?.足 ? f.equips.足.name : 'なし';
-    const stars = f.rarity ? '★'.repeat(f.rarity) + '☆'.repeat(5 - f.rarity) : '';
-    const evoInfo = typeof getEvolutionInfo === 'function' ? getEvolutionInfo(f) : null;
-    const evoBadge = evoInfo ? (evoInfo.evolved
-      ? `<div class="roster-evolution done">進化済み：${evoInfo.evolvedName}</div>`
-      : `<div class="roster-evolution ready">進化まで あとLv.${evoInfo.remainLv}：${evoInfo.evolvedName}</div>`
-    ) : '';
-    const hpPct = Math.max(0, Math.min(100, Math.round((f.hp / Math.max(1, f.maxHp)) * 100)));
-    return `
-      <article class="roster-card party-card">
-        <div class="roster-card-top">
-          <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
-          <div class="roster-card-identity">
-            <div class="roster-name-row"><strong class="roster-name">${f.name}</strong><span class="roster-level">Lv.${f.level || 1}</span></div>
-            <div class="roster-badges">
-              ${f.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[f.element]};">${ELEMENT_NAMES[f.element]}</span>` : ''}
-              ${getFighterRoleBadgeHtml(f)}
-              ${(typeof getFreshnessBadgeHtml === 'function') ? getFreshnessBadgeHtml(f) : ''}
-            </div>
-            <div class="roster-stars">${stars}</div>
-          </div>
-        </div>
-        ${(typeof getFreshnessDeadlineHtml === 'function') ? getFreshnessDeadlineHtml(f) : ''}
-        <div class="roster-card-stats">
-          <div class="roster-hp-row"><span>HP</span><strong>${Math.max(0, Math.ceil(f.hp))} / ${f.maxHp}</strong></div>
-          <div class="roster-hp-track"><span style="width:${hpPct}%;"></span></div>
-          <div class="roster-stat-grid"><span>攻撃力 <strong>${f.atk}</strong></span><span>MP <strong>${typeof f.mp === 'number' ? `${Math.max(0, Math.ceil(f.mp))}/${f.maxMp}` : '—'}</strong></span></div>
-        </div>
-        ${(f.isTrainer && typeof getEatenBonusHtml === 'function') ? getEatenBonusHtml() : ''}
-        <div class="roster-equip-line"><span>装備</span><span>頭 ${headText}</span><span>服 ${bodyText}</span><span>足 ${legText}</span></div>
-        ${evoBadge}
-        <div class="roster-card-actions">
-          <button class="btn roster-action secondary" onclick="openStatusView(${index})">ステータス</button>
-          ${equipmentAllowed
-            ? `<button class="btn roster-action primary" onclick="openEquipManager(${index})">そうび変更</button>`
-            : '<span class="roster-action-disabled">装備対象外</span>'}
-          ${!f.isTrainer && !explorationPartyLocked ? `<button class="btn roster-action muted" onclick="actionSendToBox(${index})">ボックスへ</button>` : ''}
-        </div>
-      </article>
-    `;
-  }).join('');
-  el.innerHTML = `<section class="party-section"><div class="party-roster-heading"><span>編成中のメンバー <span class="party-count">${fighters.length}体</span></span>${heading}</div><div class="party-card-grid">${cards}</div></section>${renderInlineBoxSection()}`;
-  bindInlineBoxSearch();
+  denpaRosterTab = 'all';
+  renderDenpaRosterView();
 }
-
 window.renderPartyRoster = renderPartyRoster;
 
-/* ---------------------------------------------------------
-   ボックス UI (4列ハウス風グリッド仕様)
---------------------------------------------------------- */
-
 function renderBoxRoster() {
-  const el = document.getElementById('party-roster')!;
-  el.classList.remove('split-roster');
+  const el = document.getElementById('party-roster');
+  if (el) el.classList.remove('split-roster');
   
-  const query = boxSearchQuery.trim().toLowerCase();
-  const filteredBox = box
-    .map((f, index) => ({ f, index }))
-    .filter(({ f }) => {
-      if (!query) return true;
-      const searchable = [
-        f.name,
-        f.typeRef?.name,
-        f.element ? ELEMENT_NAMES[f.element] : '',
-        typeof getFighterSkillInfo === 'function' ? getFighterSkillInfo(f)?.name : '',
-      ].filter(Boolean).join(' ').toLowerCase();
-      return searchable.includes(query);
-    });
-  const rooms = box.length > 0 ? filteredBox.map(({ f, index }) => {
-    const stars = f.rarity ? '★'.repeat(f.rarity) : '';
-    const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(f) : '';
-    // 2026/08/02 追加、2026/08/09 更新: 「冷蔵庫に入れている間は劣化がゆっくりになっている」ことを
-    // 実際に見て確認できるように、鮮度対象の子にだけ保存中バッジを出す(見た目だけでなく機能していることの可視化)
-    const isFreshTarget = (typeof isFreshnessTarget === 'function') && isFreshnessTarget(f);
-    const frozenBadge = isFreshTarget ? '<span class="roster-badge fresh">冷蔵保存中</span>' : '';
-    // 2026/09/25 追加: お絵かきの「はじめての仲間」も、タケオ/スイートポテトと同じ
-    // 「食べられない特別な仲間」枠として除外する(stomach.tsのrequestEatFromBoxと
-    //  同じ判定基準に揃えてある)。
-    const canEat = !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
-      || f.isTakeoAlly || f.typeRef?.name === 'タケオ' || f.isDrawnAlly);
-    return `
-      <article class="roster-card box-card">
-        <div class="roster-card-top">
-          <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
-          <div class="roster-card-identity">
-            <div class="roster-name-row"><strong class="roster-name">${f.name}</strong><span class="roster-level">Lv.${f.level || 1}</span></div>
-            <div class="roster-badges">
-              ${f.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[f.element]};">${ELEMENT_NAMES[f.element]}</span>` : ''}
-              ${getFighterRoleBadgeHtml(f)} ${freshDot} ${frozenBadge}
-            </div>
-            <div class="roster-stars">${stars}</div>
-          </div>
-        </div>
-        ${(typeof getFreshnessDeadlineHtml === 'function') ? getFreshnessDeadlineHtml(f) : ''}
-        <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>攻撃力 <strong>${f.atk}</strong></span></div>
-        <div class="box-card-note">${canEat ? '食べられる仲間' : '特別な仲間：食べられません'}</div>
-        <div class="roster-card-actions box-actions">
-          ${explorationPartyLocked
-            ? '<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>'
-            : `<button class="btn roster-action primary" onclick="actionCallFromBox(${index})">パーティへ</button>`}
-          ${canEat ? `<button class="btn roster-action eat" onclick="requestEatFromBox(${index})">たべる</button>` : ''}
-        </div>
-      </article>
-    `;
-  }).join('') : '';
+  // 2026/09/25: タケオ/スイートポテト/お絵かき仲間は特別な仲間として除外 (テスト用 isTakeoAlly, isSweetPotatoAlly 参照)
+  const canEatCheck = (f: Fighter) => !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
+    || f.isTakeoAlly || f.typeRef?.name === 'タケオ' || f.isDrawnAlly);
 
-  el.innerHTML = `
-    <div class="box-view">
-      <div class="box-view-heading">
-        <div><strong>なかまの れいぞうこ</strong><span class="party-count">${box.length}体</span></div>
-        <button class="btn roster-tab secondary" onclick="renderPartyRoster({ locked: ${explorationPartyLocked} })">パーティへ</button>
-      </div>
-      <div class="box-view-note">${explorationPartyLocked ? '探索中はパーティの入れ替えはできません。仲間を食べて胃袋やHPの回復ができます。' : 'ここにいる間は鮮度の劣化がゆっくりになるよ。カードのボタンから移動・食事ができます。'}</div>
-      <div class="box-search-row">
-        <label for="box-search-input">なかまを探す</label>
-        <input id="box-search-input" type="search" value="${escapeHtml(boxSearchQuery)}" placeholder="名前・属性・とくぎ">
-        <span class="box-search-count">${filteredBox.length}/${box.length}体</span>
-      </div>
-      <div class="box-house-grid roster-card-grid">
-        ${rooms || `<div class="box-empty-filter">${box.length ? '条件に合う なかまが いないよ' : 'なにも 入っていないよ'}</div>`}
-      </div>
-    </div>
-  `;
-  const searchInput = document.getElementById('box-search-input') as HTMLInputElement | null;
-  searchInput?.addEventListener('input', () => {
-    boxSearchQuery = searchInput.value;
-    const cursor = searchInput.selectionStart ?? boxSearchQuery.length;
-    renderBoxRoster();
-    const refreshed = document.getElementById('box-search-input') as HTMLInputElement | null;
-    refreshed?.focus();
-    refreshed?.setSelectionRange(cursor, cursor);
-  });
+  denpaRosterTab = 'box';
+  renderDenpaRosterView();
 }
 window.renderBoxRoster = renderBoxRoster;
 
@@ -243,14 +784,14 @@ window.actionCallFromBox = function(index: number) {
   }
   const fighter = box[index];
   if (!fighter) return;
-  if (party.length >= MAX_PARTY) {
-    showToast('パーティがいっぱいです！だれかをボックスへ预けてください');
+  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
+  if (party.length >= maxParty) {
+    showToast(`パーティがいっぱいです！（最大${maxParty}体）`);
     return;
   }
   moveToParty(fighter);
-  const rosterEl = document.getElementById('party-roster');
-  if (rosterEl?.classList.contains('split-roster')) renderPartyRoster({ locked: explorationPartyLocked });
-  else renderBoxRoster();
+  denpaSelectedFighter = fighter;
+  renderDenpaRosterView();
 };
 
 window.actionSendToBox = function(fighterIdx: number) {
@@ -258,79 +799,26 @@ window.actionSendToBox = function(fighterIdx: number) {
     showToast('探索中は パーティを いれかえできません');
     return;
   }
-  const fighter = getAllFighters()[fighterIdx];
+  const fighters = getAllFighters();
+  const fighter = fighters[fighterIdx];
   if (!fighter || fighter.isTrainer) return;
   moveToBox(fighter);
-  renderPartyRoster();
+  denpaSelectedFighter = fighter;
+  renderDenpaRosterView();
 };
 
 /**
- * ステータス詳細画面 (2026/08/03 追加)
- * パーティ画面では出していなかったMP・つぎのレベルまでの経験値・属性・レア度などを
- * まとめて確認できるようにする。
+ * ステータス詳細画面 (画像1の電波人間風ステータス画面に刷新)
  */
 window.openStatusView = function(fighterIdx: number) {
-  // 自動そうびボタンは装備変更画面だけで見せたいので、ステータス画面では隠す (2026/08/03 追加)
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
 
-  const fighter = getAllFighters()[fighterIdx];
-  const el = document.getElementById('party-roster')!;
+  const fighters = getAllFighters();
+  const fighter = fighters[fighterIdx];
   if (!fighter) return;
 
-  const level   = fighter.level || 1;
-  const mp      = (typeof fighter.mp === 'number') ? fighter.mp : 0;
-  const maxMp   = (typeof fighter.maxMp === 'number') ? fighter.maxMp : 0;
-  const exp     = fighter.exp || 0;
-  const nextExp = (typeof calcNextExp === 'function' && level < MAX_LEVEL) ? calcNextExp(level) : null;
-  const expPct  = nextExp ? Math.min(100, Math.round((exp / nextExp) * 100)) : 100;
-  const stars   = fighter.rarity ? '★'.repeat(fighter.rarity) + '☆'.repeat(5 - fighter.rarity) : '';
-  const skillReady = level >= (typeof SKILL_UNLOCK_LEVEL !== 'undefined' ? SKILL_UNLOCK_LEVEL : 10);
-  const evoInfo = (typeof getEvolutionInfo === 'function') ? getEvolutionInfo(fighter) : null;
-  const evoText = evoInfo ? (evoInfo.evolved
-    ? `<div style="margin-top:8px; padding:6px 8px; background:#fffbeb; border:1px solid var(--gold); font-size:11px; font-weight:800; color:#b45309;">進化済み形態: ${evoInfo.evolvedName}</div>`
-    : `<div style="margin-top:8px; padding:6px 8px; background:#eff6ff; border:1px solid #60a5fa; font-size:11px; font-weight:800; color:#1d4ed8;">【進化】 しんか: Lv.${evoInfo.levelReq}で『${evoInfo.evolvedName}』にしんか！（あと${evoInfo.remainLv}Lv）</div>`
-  ) : '';
-
-  // 2026/08/25 修正: この画面はスイートポテトのゲスト参戦フォームのプロフィール
-  // (役割・専用技など)も表示する設計だったが、declaration自体が抜けており
-  // 常に ReferenceError になっていたバグを修正(図鑑側のrenderDexGridと同じ取得方法に揃えた)。
-  // 2026/09/10 修正: タケオ側の分岐が漏れており、タケオのステータス画面だけ
-  // プロフィールカード(役割/専用技)が表示されなかったバグを修正。
-  const allyProfile = (typeof ALLY_DEX_PROFILES === 'undefined') ? null
-    : fighter.isSweetPotatoAlly ? ALLY_DEX_PROFILES['スイートポテト']
-    : fighter.isTakeoAlly ? ALLY_DEX_PROFILES['タケオ']
-    : null;
-
-  el.innerHTML = `
-    <div style="text-align:left;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:2px solid var(--ink); padding-bottom:6px;">
-        <span class="display" style="font-size:14px; color:var(--plum);">${fighter.name} の ステータス</span>
-        <button class="btn" style="font-size:11px; padding:4px 8px; box-shadow:1px 1px 0 var(--ink);" onclick="renderPartyRoster()">もどる</button>
-      </div>
-      <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
-        <img class="roster-icon" src="${getFighterIconUrl(fighter)}" alt="${fighter.name}">
-        <div>
-          <div style="font-weight:800; font-size:13px;">${fighter.name}</div>
-          <div style="font-size:10px; color:var(--ink); opacity:0.75; font-weight:800;">Lv.${level} ${fighter.element ? `／ ${ELEMENT_NAMES[fighter.element]}属性` : ''}</div>
-          <div style="font-size:10px; color:#e0a83a; font-weight:800;">${stars}</div>
-        </div>
-      </div>
-      <div style="font-size:12px; line-height:2;">
-        HP: ${Math.max(0, Math.ceil(fighter.hp))} / ${fighter.maxHp}<br>
-        攻撃力: ${fighter.atk}<br>
-        MP: ${mp} / ${maxMp}<br>
-        ${nextExp ? `つぎのLvまで: ${Math.max(0, nextExp - exp)} (EXP ${exp}/${nextExp}・${expPct}%)` : 'さいだいレベル に とうたつ！'}<br>
-        とくぎ: ${skillReady ? '解放ずみ' : `Lv.${SKILL_UNLOCK_LEVEL}で 解放`}
-      </div>
-      ${evoText}
-      ${allyProfile ? `<div style="margin-top:10px; padding:8px; border:1.5px solid var(--plum); background:#fff8fb; font-size:10px; line-height:1.6;">
-        <div style="font-weight:800; color:var(--plum);">${allyProfile.roleName}：${allyProfile.title}</div>
-        <div>${allyProfile.description.replace(/\n/g, '<br>')}</div>
-        <div style="margin-top:4px;"><b>専用技：</b>${allyProfile.skillName} — ${allyProfile.skillDesc}</div>
-      </div>` : ''}
-    </div>
-  `;
+  showDenpaStatusModal(fighter, { isLevelUp: false });
 };
 
 let equipmentSelectedPart: EquipPartKey = '頭';
@@ -353,13 +841,17 @@ function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: Equ
   return { ...fighter, _iconUrl: null, equips: { ...(fighter.equips || {}), [part]: item } as FighterEquipSlots };
 }
 
+/* =========================================================
+   電波人間風 コンパクト装備変更マネージャー (スクロール不要)
+========================================================= */
 window.openEquipManager = function(fighterIdx: number) {
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
-  if (autoEquipBtnEl) autoEquipBtnEl.style.display = '';
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
   const partyBox = document.getElementById('party-box');
   partyBox?.classList.add('equipment-mode');
 
-  const fighter = getAllFighters()[fighterIdx];
+  const fighters = getAllFighters();
+  const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
     showToast('そうびできるのは 主人公と タケオだけだよ');
     renderPartyRoster({ locked: explorationPartyLocked });
@@ -371,57 +863,122 @@ window.openEquipManager = function(fighterIdx: number) {
   const options = playerEquipInventory
     .filter(item => item.part === equipmentSelectedPart && !item.equippedTo)
     .sort((a, b) => (b.hpBonus + b.atkBonus) - (a.hpBonus + a.atkBonus) || b.rarity - a.rarity);
+  
   const previewItem = equipmentPreviewItemId === null ? null : (options.find(item => item.id === equipmentPreviewItemId) || null);
   const previewFighter = equipmentPreviewFighter(fighter, equipmentSelectedPart, previewItem || currentItem);
-  const currentPreview = getFighterIconUrl(fighter);
   const afterPreview = getFighterIconUrl(previewFighter);
+  
   const currentHp = currentItem?.hpBonus || 0;
   const currentAtk = currentItem?.atkBonus || 0;
-  const previewHp = previewItem?.hpBonus || currentHp;
-  const previewAtk = previewItem?.atkBonus || currentAtk;
+  const previewHp = previewItem ? previewItem.hpBonus : (equipmentPreviewItemId === -1 ? 0 : currentHp);
+  const previewAtk = previewItem ? previewItem.atkBonus : (equipmentPreviewItemId === -1 ? 0 : currentAtk);
   const hpDiff = previewHp - currentHp;
   const atkDiff = previewAtk - currentAtk;
-  const totalHp = parts.reduce((sum, part) => sum + (fighter.equips?.[part]?.hpBonus || 0), 0);
-  const totalAtk = parts.reduce((sum, part) => sum + (fighter.equips?.[part]?.atkBonus || 0), 0);
-  const isChanging = !!previewItem && previewItem.id !== currentItem?.id;
+  const isChanging = (equipmentPreviewItemId !== null && equipmentPreviewItemId !== (currentItem?.id || -1));
 
-  const partyStrip = getAllFighters().map((member, index) => {
+  // 装備可能メンバー切り替えタブ
+  const memberTabs = fighters.map((member, index) => {
     const allowed = typeof canUseEquipment === 'function' ? canUseEquipment(member) : !!member.isTrainer;
-    return `<button class="equip-party-member ${index === fighterIdx ? 'active' : ''} ${allowed ? '' : 'locked'}" ${allowed ? `onclick="openEquipManager(${index})"` : 'disabled'} title="${allowed ? 'この仲間を装備変更' : '装備対象外'}">
-      <img src="${getFighterIconUrl(member)}" alt="${member.name}"><span>${member.name}</span><small>Lv.${member.level || 1}</small>
-    </button>`;
+    if (!allowed) return '';
+    return `
+      <button class="denpa-equip-member-tab${index === fighterIdx ? ' active' : ''}" onclick="openEquipManager(${index})">
+        <img src="${getFighterIconUrl(member)}" alt="${escapeHtml(member.name)}">
+        <span>${escapeHtml(member.name)}</span>
+      </button>
+    `;
   }).join('');
 
-  const partTabs = parts.map(part => {
-    const equipped = fighter.equips?.[part];
-    return `<button class="equip-part-tab ${part === equipmentSelectedPart ? 'active' : ''}" onclick="selectEquipPart(${fighterIdx}, '${part}')">
-      <span class="equip-part-icon">${EQUIP_PART_ICONS[part]}</span><span>${EQUIP_PART_LABELS[part]}</span><em>${equipped ? '装備中' : '空き'}</em>
-    </button>`;
+  // 3部位ボタン
+  const partsBtnsHtml = parts.map(part => {
+    const eq = fighter.equips?.[part];
+    const isAct = (part === equipmentSelectedPart);
+    return `
+      <button class="denpa-equip-part-btn${isAct ? ' active' : ''}" onclick="selectEquipPart(${fighterIdx}, '${part}')">
+        <span>${EQUIP_PART_ICONS[part]} ${EQUIP_PART_LABELS[part]}</span>
+        <span style="font-size:10px; color:${eq ? '#2e6616' : '#999'}; font-weight:900;">${eq ? eq.name : 'なし'}</span>
+      </button>
+    `;
   }).join('');
 
-  const optionsHtml = options.length ? options.map(item => {
-    const selected = item.id === equipmentPreviewItemId;
-    const itemHpDiff = item.hpBonus - currentHp;
-    const itemAtkDiff = item.atkBonus - currentAtk;
-    return `<button class="equip-option-card ${selected ? 'selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', ${item.id})">
-      <span class="equip-option-icon">${EQUIP_PART_ICONS[item.part]}</span>
-      <span class="equip-option-main"><strong>${item.name}</strong><small>${equipStars(item.rarity)}</small><span>HP +${item.hpBonus}　攻撃力 +${item.atkBonus}</span></span>
-      <span class="equip-option-diffs">HP ${equipDiffHtml(itemHpDiff)}<br>攻撃 ${equipDiffHtml(itemAtkDiff)}</span>
-      ${selected ? '<span class="equip-selected-mark">試着中</span>' : ''}
-    </button>`;
-  }).join('') : '<div class="equip-empty">この部位の未装備アイテムはありません。<br><small>ガチャや探索で集めよう！</small></div>';
-
-  el.innerHTML = `<div class="equipment-screen">
-    <header class="equipment-screen-header"><div><div class="equipment-kicker">EQUIPMENT CHANGE</div><h2>装備変更</h2><p>${fighter.name}の装備を整えよう</p></div><div class="equipment-total-badges"><span>HP合計 <b>+${totalHp}</b></span><span>攻撃力合計 <b>+${totalAtk}</b></span></div></header>
-    <div class="equip-party-strip">${partyStrip}</div>
-    <div class="equip-workspace">
-      <aside class="equip-sidebar"><div class="equip-panel-label">装備する場所</div>${partTabs}<div class="equip-sidebar-note">候補を選ぶと中央で見た目を確認できます。<br>決定するまで装備は変わりません。</div></aside>
-      <main class="equip-character-panel"><div class="equip-character-stage"><div class="equip-stage-glow"></div><img class="equip-character-image" src="${afterPreview}" alt="${fighter.name} 装備プレビュー"><span class="equip-preview-ribbon">${isChanging ? '試着プレビュー' : '現在の姿'}</span></div><div class="equip-character-name"><strong>${fighter.name}</strong><span>Lv.${fighter.level || 1}</span></div><div class="equip-character-badges">${fighter.element ? `<span>${ELEMENT_NAMES[fighter.element]}属性</span>` : ''}<span>${EQUIP_PART_LABELS[equipmentSelectedPart]}を選択中</span></div><p class="equip-preview-help">装備の見た目は、装備したあと島や戦闘にも反映されます。</p></main>
-      <section class="equip-options-panel"><div class="equip-panel-heading"><div><strong>${EQUIP_PART_LABELS[equipmentSelectedPart]}の装備</strong><small>${options.length}個の候補</small></div><span>比較したいものを選択</span></div><div class="equip-options-list">${optionsHtml}</div></section>
-      <aside class="equip-compare-panel"><div class="equip-panel-label">装備比較</div><div class="equip-compare-item"><img src="${currentPreview}" alt="現在"><span>現在</span><strong>${currentItem?.name || 'なし'}</strong></div><div class="equip-compare-arrow">↓</div><div class="equip-compare-item preview"><img src="${afterPreview}" alt="変更後"><span>${isChanging ? '変更後' : 'そのまま'}</span><strong>${previewItem?.name || currentItem?.name || 'なし'}</strong></div><div class="equip-stat-compare"><div><span>最大HP</span>${equipDiffHtml(hpDiff)}</div><div><span>攻撃力</span>${equipDiffHtml(atkDiff)}</div></div>${isChanging ? `<button class="btn equip-confirm-button" onclick="actionEquip(${fighterIdx}, ${previewItem!.id})">この装備に決定</button>` : '<div class="equip-confirm-hint">左の候補から<br>試着してみよう</div>'}${currentItem ? `<button class="btn equip-unequip-button" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">この部位をはずす</button>` : ''}</aside>
+  // アイテムリスト
+  let itemsListHtml = '';
+  // 「はずす」スロット
+  itemsListHtml += `
+    <div class="denpa-equip-item-card${equipmentPreviewItemId === -1 ? ' selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', -1)">
+      <span>✕ なし (そうびを外す)</span>
+      <span style="font-size:10px; color:#888;">HP ±0 / 攻 ±0</span>
     </div>
-    <footer class="equipment-screen-footer"><button class="btn equip-back-button" onclick="renderPartyRoster()">← パーティへ戻る</button><span>装備を選んでから「この装備に決定」</span><button class="btn equip-close-button" onclick="document.getElementById('btn-party-close').click()">閉じる</button></footer>
-  </div>`;
+  `;
+  if (options.length > 0) {
+    itemsListHtml += options.map(item => {
+      const isSel = (equipmentPreviewItemId === item.id) || (equipmentPreviewItemId === null && currentItem?.id === item.id);
+      return `
+        <div class="denpa-equip-item-card${isSel ? ' selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', ${item.id})">
+          <div>
+            <strong>${escapeHtml(item.name)}</strong>
+            <span style="font-size:9px; color:#f59e0b; margin-left:4px;">${equipStars(item.rarity)}</span>
+          </div>
+          <div style="font-size:10px; font-weight:800; color:#333;">
+            HP+${item.hpBonus} 攻+${item.atkBonus}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  el.innerHTML = `
+    <div class="denpa-equip-view">
+      <div class="denpa-equip-header">
+        <div class="denpa-equip-title-area">
+          <span class="denpa-equip-title">そうび変更</span>
+          <div class="denpa-equip-members">
+            ${memberTabs}
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="btn" style="font-size:11px; padding:3px 8px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionDenpaAutoEquip(${fighterIdx})">おまかせ自動そうび</button>
+          <button class="btn roster-tab secondary" style="font-size:11px; padding:3px 10px;" onclick="renderPartyRoster()">← もどる</button>
+        </div>
+      </div>
+
+      <div class="denpa-equip-body">
+        <div class="denpa-equip-left">
+          <div class="denpa-equip-char-box">
+            <img class="denpa-equip-char-img" src="${afterPreview}" alt="preview">
+          </div>
+          <div class="denpa-equip-char-info">
+            <strong>${escapeHtml(fighter.name)}</strong> (Lv.${fighter.level || 1})
+          </div>
+          <div class="denpa-equip-parts-list">
+            ${partsBtnsHtml}
+          </div>
+        </div>
+
+        <div class="denpa-equip-right">
+          <div class="denpa-equip-part-heading">
+            <span>${EQUIP_PART_ICONS[equipmentSelectedPart]} ${EQUIP_PART_LABELS[equipmentSelectedPart]} のそうび</span>
+            <span style="font-size:11px; color:#666;">所持数: ${options.length}個</span>
+          </div>
+
+          <div class="denpa-equip-item-list">
+            ${itemsListHtml}
+          </div>
+
+          <div class="denpa-equip-bottom-compare">
+            <div class="denpa-equip-diff-vals">
+              <span>HP: ${fighter.maxHp} ${hpDiff !== 0 ? equipDiffHtml(hpDiff) : ''}</span>
+              <span>攻撃: ${fighter.atk} ${atkDiff !== 0 ? equipDiffHtml(atkDiff) : ''}</span>
+            </div>
+            ${isChanging
+              ? (equipmentPreviewItemId === -1
+                  ? `<button class="denpa-equip-btn-confirm" style="background:#e53935;" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">外す決定</button>`
+                  : `<button class="denpa-equip-btn-confirm" onclick="actionEquip(${fighterIdx}, ${previewItem!.id})">そうび決定</button>`)
+              : `<span style="font-size:11px; color:#666; font-weight:800;">一覧から選んで試着</span>`}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
 };
 
 window.selectEquipPart = function(fighterIdx: number, part: EquipPartKey): void {
@@ -437,7 +994,8 @@ window.selectEquipPreview = function(fighterIdx: number, part: EquipPartKey, ite
 };
 
 window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
-  const fighter = getAllFighters()[fighterIdx];
+  const fighters = getAllFighters();
+  const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
     showToast('そうびできるのは 主人公と タケオだけだよ');
     return;
@@ -456,7 +1014,8 @@ window.showEquipOptions = function(fighterIdx: number, part: EquipPartKey): void
 };
 
 window.actionEquip = function(fighterIdx: number, itemId: number) {
-  const fighter = getAllFighters()[fighterIdx];
+  const fighters = getAllFighters();
+  const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
     showToast('そうびできるのは 主人公と タケオだけだよ');
     return;
@@ -468,6 +1027,19 @@ window.actionEquip = function(fighterIdx: number, itemId: number) {
     if (typeof SFX !== 'undefined' && SFX.skillReady) SFX.skillReady();
     showToast(`${item.name} を そうびした！`);
   }
+  openEquipManager(fighterIdx);
+};
+
+window.actionDenpaAutoEquip = function(fighterIdx: number): void {
+  if (typeof autoEquipAll === 'function') {
+    const count = autoEquipAll();
+    if (typeof SFX !== 'undefined') {
+      if (typeof SFX.skillReady === 'function') SFX.skillReady();
+      else if (typeof SFX.select === 'function') SFX.select();
+    }
+    showToast(count > 0 ? `${count}個のそうびを 最適におまかせ装備した！` : '最適なそうびを 装着済みだよ');
+  }
+  equipmentPreviewItemId = null;
   openEquipManager(fighterIdx);
 };
 

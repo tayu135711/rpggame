@@ -893,16 +893,31 @@ function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'lev
   const valid = rows.filter(r => r.gain !== 0);
   if (!valid.length) return;
   let el = document.getElementById('stat-change-overlay') as HTMLElement | null;
-  if (!el) { el = document.createElement('div'); el.id = 'stat-change-overlay'; document.body.appendChild(el); }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'stat-change-overlay';
+    document.body.appendChild(el);
+  }
   el.className = `stat-change-overlay ${theme}`;
   el.innerHTML = `<div class="stat-change-title">${title}</div>${valid.map(r => `
     <div class="stat-change-row"><span>${r.label}</span><b>${r.before}</b><i>→</i><strong>${r.after}</strong><em>+${r.gain}</em></div>`).join('')}`;
+  el.classList.remove('hide');
   el.classList.remove('show');
   void el.offsetWidth;
   el.classList.add('show');
+  const hideOverlay = () => {
+    if (!el) return;
+    el.classList.add('hide');
+    setTimeout(() => {
+      el?.classList.remove('show', 'hide');
+    }, 320);
+  };
+  el.onclick = () => {
+    hideOverlay();
+  };
   const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: ReturnType<typeof setTimeout> };
   clearTimeout(withTimer.timer);
-  withTimer.timer = setTimeout(() => el?.classList.remove('show'), 3200);
+  withTimer.timer = setTimeout(hideOverlay, 3500);
 }
 window.showStatChangeOverlay = showStatChangeOverlay;
 

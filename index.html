@@ -561,6 +561,79 @@
 </div>
 
 <!-- ========================================================
+     電波人間風ステータス画面モーダル (画像1再現)
+     戦闘勝利時のレベルアップおよびステータス詳細確認用
+======================================================== -->
+<div id="denpa-status-modal" style="display:none;">
+  <div class="denpa-status-box">
+    <div class="denpa-status-left">
+      <div class="denpa-status-header">
+        <div class="denpa-status-header-top">
+          <span class="denpa-lv-badge">Lv.<span id="denpa-val-lv">--</span></span>
+          <span class="denpa-char-name" id="denpa-val-name">--</span>
+        </div>
+        <div class="denpa-gen-badge" id="denpa-val-sub">--</div>
+      </div>
+      <div class="denpa-exp-block">
+        <div class="denpa-stat-line"><span class="denpa-lbl">累計Ex.</span><span class="denpa-val" id="denpa-val-total-exp">--</span></div>
+        <div class="denpa-stat-line"><span class="denpa-lbl">次のLv. まで</span><span class="denpa-val" id="denpa-val-next-exp">--</span></div>
+      </div>
+      <div class="denpa-stats-list">
+        <div class="denpa-stat-row">
+          <span class="denpa-lbl">HP</span>
+          <span class="denpa-val"><span id="denpa-val-hp">--</span><span class="denpa-gain" id="denpa-gain-hp"></span></span>
+          <span class="denpa-lbl" style="margin-left:8px;">AP</span>
+          <span class="denpa-val"><span id="denpa-val-mp">--</span><span class="denpa-gain" id="denpa-gain-mp"></span></span>
+        </div>
+        <div class="denpa-stat-row">
+          <span class="denpa-lbl">こうげきりょく</span>
+          <span class="denpa-val"><span id="denpa-val-atk">--</span><span class="denpa-gain" id="denpa-gain-atk"></span></span>
+        </div>
+        <div class="denpa-stat-row">
+          <span class="denpa-lbl">ぼうぎょりょく</span>
+          <span class="denpa-val"><span id="denpa-val-def">--</span><span class="denpa-gain" id="denpa-gain-def"></span></span>
+        </div>
+        <div class="denpa-stat-row">
+          <span class="denpa-lbl">すばやさ</span>
+          <span class="denpa-val"><span id="denpa-val-spd">--</span><span class="denpa-gain" id="denpa-gain-spd"></span></span>
+        </div>
+        <div class="denpa-stat-row">
+          <span class="denpa-lbl">かいひりつ</span>
+          <span class="denpa-val" id="denpa-val-eva">6%</span>
+        </div>
+      </div>
+      <div class="denpa-resist-box">
+        <div class="denpa-resist-title">ぞくせい たいせい</div>
+        <div class="denpa-resist-grid" id="denpa-resist-grid"></div>
+      </div>
+      <div id="denpa-status-freshness-box" class="denpa-status-freshness-box" style="display:none;">
+        <div class="denpa-freshness-box-top">
+          <span class="denpa-freshness-box-title">鮮度</span>
+          <span class="denpa-freshness-box-pill" id="denpa-status-freshness-pill">--</span>
+          <span class="denpa-freshness-box-time" id="denpa-status-freshness-time">--</span>
+        </div>
+        <div class="denpa-freshness-box-meter-track">
+          <div class="denpa-freshness-box-meter-fill" id="denpa-status-freshness-meter-fill"></div>
+        </div>
+      </div>
+      <div id="denpa-skill-notice" style="margin-top:6px; font-size:11px; font-weight:800; color:#ffe666; text-align:center; display:none;"></div>
+    </div>
+    <div class="denpa-status-right">
+      <div class="denpa-light-aura">
+        <div class="denpa-aura-flare"></div>
+        <div class="denpa-aura-rays"></div>
+      </div>
+      <img class="denpa-char-art" id="denpa-char-art" src="" alt="character">
+      <div class="denpa-levelup-headline" id="denpa-status-headline">STATUS</div>
+    </div>
+    <div class="denpa-status-footer">
+      <span class="denpa-status-page-indicator" id="denpa-status-page-indicator"></span>
+      <button class="btn capture denpa-btn-next" id="btn-denpa-status-next">つぎへ ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================
      統合バトル勝利リザルト画面 (2026/09 刷新)
      以前はキャラ1人ごとに個別の3Dお披露目ポップアップを出していたが、
      パーティ全員の成長を1画面にまとめて見せる形に変更した。

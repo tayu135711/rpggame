@@ -480,15 +480,30 @@
     <div id="island-menu-dropdown">
       <button class="btn" id="btn-island-menu-toggle">メニュー ▾</button>
       <div id="island-menu-dropdown-panel">
-        <button class="btn" id="btn-open-party">パーティ</button>
-        <button class="btn" id="btn-open-dex">ずかん</button>
-        <button class="btn" id="btn-open-inventory">もちもの</button>
-        <button class="btn" id="btn-open-cooking">料理・おべんとう</button>
-        <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
-        <button class="btn" id="btn-open-help">あそびかた</button>
-        <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
-        <button class="btn" id="btn-decoration-mode">デコモード：オフ</button>
-        <button class="btn" id="btn-open-settings">設定</button>
+        <div class="island-menu-section">
+          <div class="island-menu-section-title">あそぶ</div>
+          <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
+          <button class="btn" id="btn-open-help">あそびかた</button>
+        </div>
+        <div class="island-menu-section">
+          <div class="island-menu-section-title">なかま</div>
+          <button class="btn" id="btn-open-party">パーティ</button>
+          <button class="btn" id="btn-open-dex">ずかん</button>
+          <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
+        </div>
+        <div class="island-menu-section">
+          <div class="island-menu-section-title">たべる・つくる</div>
+          <button class="btn" id="btn-open-inventory">もちもの</button>
+          <button class="btn island-menu-action" id="btn-open-cooking"><span>料理・おべんとう</span><span id="island-meal-status" class="island-menu-badge">未作成</span></button>
+        </div>
+        <div class="island-menu-section">
+          <div class="island-menu-section-title">しまを ととのえる</div>
+          <button class="btn" id="btn-decoration-mode">デコモード：オフ</button>
+        </div>
+        <div class="island-menu-section island-menu-section-last">
+          <div class="island-menu-section-title">そのほか</div>
+          <button class="btn" id="btn-open-settings">設定</button>
+        </div>
       </div>
     </div>
     <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
@@ -1388,8 +1403,31 @@
     <div class="modal-title display">料理・おべんとう</div>
     <p id="cooking-status" class="cooking-status"></p>
     <p class="cooking-help">魚や仲間の力をこめて、探索のおともを作ろう！</p>
+    <div id="cooking-flow" aria-label="料理のながれ">
+      <span data-flow="1">① えらぶ</span><i>›</i><span data-flow="2">② つくる</span><i>›</i><span data-flow="3">③ たべる</span>
+    </div>
     <div id="cooking-list"></div>
+    <div id="cooking-animation" aria-live="polite">
+      <div id="cooking-chef">👩‍🍳</div>
+      <div id="cooking-speech">おいしく なーれ！</div>
+      <div id="cooking-ingredients"><span id="cooking-ingredient-a">🐟</span><b>＋</b><span id="cooking-ingredient-b">🥕</span><b>＋</b><span id="cooking-ingredient-c">✨</span></div>
+      <div id="cooking-pot"><span class="cooking-pot-glow"></span><span id="cooking-pot-icon">🍲</span></div>
+      <div class="cooking-steam"><i>♨</i><i>♨</i><i>♨</i></div>
+      <div class="cooking-spark cooking-spark-a">✦</div><div class="cooking-spark cooking-spark-b">✧</div><div class="cooking-spark cooking-spark-c">✦</div>
+      <div id="cooking-animation-text">まぜまぜ中……</div>
+      <div id="cooking-burst"></div>
+      <div id="cooking-result"></div>
+    </div>
     <button class="btn" id="btn-cooking-close">とじる</button>
+  </div>
+</div>
+<div id="meal-eat-animation" aria-live="polite">
+  <div id="meal-eat-card">
+    <div id="meal-eat-character">😋</div>
+    <div id="meal-eat-bento">🍱</div>
+    <div id="meal-eat-chopsticks">🥢</div>
+    <div id="meal-eat-caption">おべんとうを ひろげて……</div>
+    <div class="meal-eat-hearts">♥　♥　♥</div>
   </div>
 </div>
 </body>

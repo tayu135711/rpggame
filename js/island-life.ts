@@ -38,27 +38,123 @@ function updateIslandLife(dt: number) {
   });
 }
 function getCookingMaterialCount() { return typeof fishFoodCount === 'number' ? fishFoodCount : 0; }
+function renderActiveMealStatus() {
+  const status = document.getElementById('island-meal-status');
+  if (!status) return;
+  if (!activeIslandMeal) {
+    status.textContent = '未作成';
+    status.className = 'island-menu-badge';
+    status.removeAttribute('title');
+    return;
+  }
+  status.textContent = `準備中 ${activeIslandMeal.uses}食`;
+  status.className = 'island-menu-badge ready';
+  status.title = `${activeIslandMeal.name}：${activeIslandMeal.description}`;
+}
+function setCookingFlowPhase(phase: number) {
+  const flow = document.getElementById('cooking-flow');
+  if (!flow) return;
+  flow.dataset.phase = String(phase);
+}
 function renderCookingModal() {
   const list = document.getElementById('cooking-list'); const status = document.getElementById('cooking-status'); if (!list || !status) return;
+  const animation = document.getElementById('cooking-animation');
+  const burst = document.getElementById('cooking-burst');
+  const result = document.getElementById('cooking-result');
+  const speech = document.getElementById('cooking-speech');
+  if (animation) { animation.className = ''; animation.style.display = ''; }
+  setCookingFlowPhase(1);
+  if (burst) burst.className = '';
+  if (result) result.textContent = '';
+  if (speech) speech.textContent = 'おいしく なーれ！';
+  list.style.removeProperty('display');
   status.textContent = `材料: 魚 ${typeof fishFoodCount === 'number' ? fishFoodCount : 0}匹　料理当番: ${typeof party !== 'undefined' ? party.length : 0}体`;
+  renderActiveMealStatus();
   list.innerHTML = MEAL_RECIPES.map((r, i) => `<button class="cooking-recipe" data-recipe="${i}"><span class="cooking-recipe-name">🍳 ${r.name}</span><span class="cooking-recipe-desc">${r.description}</span></button>`).join('');
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe').forEach(b => b.addEventListener('click', () => cookMeal(Number(b.dataset.recipe))));
 }
-function openCookingModal() { const modal = document.getElementById('cooking-modal'); if (!modal) return; renderCookingModal(); modal.style.display = 'flex'; }
+function openCookingModal() { const modal = document.getElementById('cooking-modal'); if (!modal) return; renderCookingModal(); setCookingButtonsDisabled(false); modal.style.display = 'flex'; }
 function closeCookingModal() { const modal = document.getElementById('cooking-modal'); if (modal) modal.style.display = 'none'; }
+function setCookingButtonsDisabled(disabled: boolean) {
+  const noMaterial = getCookingMaterialCount() <= 0;
+  document.querySelectorAll<HTMLButtonElement>('.cooking-recipe').forEach(b => { b.disabled = disabled || noMaterial; });
+  const close = document.getElementById('btn-cooking-close') as HTMLButtonElement | null;
+  if (close) close.disabled = disabled;
+}
+function setCookingDishVisual(index: number) {
+  const a = document.getElementById('cooking-ingredient-a');
+  const b = document.getElementById('cooking-ingredient-b');
+  const c = document.getElementById('cooking-ingredient-c');
+  const potIcon = document.getElementById('cooking-pot-icon');
+  const animation = document.getElementById('cooking-animation');
+  if (!a || !b || !c || !potIcon || !animation) return;
+  const visuals = ([
+    ['🐟', '🥕', '🌿', '🍱'],
+    ['🥬', '🥕', '🫧', '🍲'],
+    ['🍚', '🌟', '🌸', '🍙'],
+  ][index] || ['🐟', '🥕', '✨', '🍳']);
+  a.textContent = visuals[0]; b.textContent = visuals[1]; c.textContent = visuals[2];
+  potIcon.textContent = visuals[3]; animation.dataset.recipe = String(index);
+}
+function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, done: () => void) {
+  const animation = document.getElementById('cooking-animation');
+  const list = document.getElementById('cooking-list');
+  const text = document.getElementById('cooking-animation-text');
+  const result = document.getElementById('cooking-result');
+  const burst = document.getElementById('cooking-burst');
+  const speech = document.getElementById('cooking-speech');
+  if (!animation || !list || !text || !result || !burst) { done(); return; }
+  setCookingButtonsDisabled(true);
+  setCookingFlowPhase(2);
+  setCookingDishVisual(recipeIndex);
+  list.style.display = 'none'; animation.classList.add('show'); result.textContent = '';
+  if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+  text.textContent = '食材を いれて……'; if (speech) speech.textContent = 'いっくよー！';
+  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 420);
+  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha(); }, 1150);
+  window.setTimeout(() => {
+    text.textContent = 'できあがり！'; if (speech) speech.textContent = 'できたーっ！'; result.textContent = `${recipe.name}　${recipe.description}`; if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+    animation.classList.add('complete'); setCookingFlowPhase(3);
+  }, 1450);
+  window.setTimeout(() => { done(); }, 2050);
+}
 function cookMeal(index: number) {
   if (getCookingMaterialCount() <= 0) { showToast('魚の材料が たりません…'); return; }
   const recipe = MEAL_RECIPES[index]; if (!recipe) return;
-  if (typeof fishFoodCount === 'number' && fishFoodCount > 0) { fishFoodCount--; if (typeof updateFishUI === 'function') updateFishUI(); }
-  const meal = { ...recipe }; cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
-  showToast(`${meal.name}を つくった！ 探索前に効果が発動します`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
+  playCookingAnimation(recipe, index, () => {
+    if (typeof fishFoodCount === 'number' && fishFoodCount > 0) { fishFoodCount--; if (typeof updateFishUI === 'function') updateFishUI(); }
+    const meal = { ...recipe }; cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
+    renderActiveMealStatus();
+    showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
+  });
 }
-function consumeActiveMeal() { if (!activeIslandMeal) return; activeIslandMeal.uses--; if (activeIslandMeal.uses <= 0) { cookedMeals = cookedMeals.filter(m => m !== activeIslandMeal); activeIslandMeal = cookedMeals[0] || null; (window as any).cookingBuff = activeIslandMeal; } }
+function consumeActiveMeal() {
+  if (!activeIslandMeal) return;
+  const meal = activeIslandMeal;
+  playMealEatAnimation(meal);
+  showToast('おべんとうを ひろげて……', { suspense: true, duration: 550 });
+  window.setTimeout(() => showToast('いただきます！', { suspense: true, duration: 500 }), 550);
+  window.setTimeout(() => showToast(`${meal.name}を ぱくぱく……`), 1050);
+  meal.uses--;
+  if (meal.uses <= 0) { cookedMeals = cookedMeals.filter(m => m !== meal); activeIslandMeal = cookedMeals[0] || null; (window as any).cookingBuff = activeIslandMeal; }
+  renderActiveMealStatus();
+}
+function playMealEatAnimation(meal: IslandMeal) {
+  const overlay = document.getElementById('meal-eat-animation');
+  const caption = document.getElementById('meal-eat-caption');
+  if (!overlay || !caption) return;
+  overlay.className = 'show'; caption.textContent = `${meal.name}を ひろげて……`;
+  window.setTimeout(() => { caption.textContent = 'いただきます！'; overlay.classList.add('bite'); if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat(); }, 550);
+  window.setTimeout(() => { caption.textContent = 'ぱくぱく……おいしい！'; overlay.classList.add('happy'); if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat(); }, 1050);
+  window.setTimeout(() => { caption.textContent = '効果が みんなに とどいた！'; overlay.classList.add('finish'); }, 1500);
+  window.setTimeout(() => { overlay.className = ''; }, 2350);
+}
 function getCookingSaveState() { return { cookedMeals: cookedMeals.map(m => ({ ...m })), activeMealName: activeIslandMeal?.name || null }; }
 function restoreCookingSaveState(state: any) {
   cookedMeals = Array.isArray(state?.cookedMeals) ? state.cookedMeals.filter((m: any) => m && typeof m.name === 'string' && typeof m.uses === 'number') : [];
   activeIslandMeal = cookedMeals.find(m => m.name === state?.activeMealName) || cookedMeals[0] || null;
   (window as any).cookingBuff = activeIslandMeal;
+  renderActiveMealStatus();
 }
 document.getElementById('btn-open-cooking')?.addEventListener('click', openCookingModal);
 document.getElementById('btn-cooking-close')?.addEventListener('click', closeCookingModal);
@@ -68,3 +164,4 @@ document.getElementById('btn-cooking-close')?.addEventListener('click', closeCoo
 (window as any).consumeActiveMeal = consumeActiveMeal;
 (window as any).getCookingSaveState = getCookingSaveState;
 (window as any).restoreCookingSaveState = restoreCookingSaveState;
+renderActiveMealStatus();

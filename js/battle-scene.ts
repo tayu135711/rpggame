@@ -1125,7 +1125,12 @@ function updateLockOnReticle(): void {
   // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
   // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
   updateBattleBgWisps();
-  const targetMesh = battleState ? enemyBattleModels[battleState.targetIdx] : null;
+  // ロック対象の文字表示は残し、3D上の赤い照準マークだけを非表示にする。
+  // 攻撃対象のロジックや「ロック中」チップには影響させない。
+  if (lockOnReticle) lockOnReticle.visible = false;
+  lockOnReticleTrackedMesh = null;
+  return;
+  const targetMesh = battleState ? enemyBattleModels[battleState!.targetIdx]! : null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;
     lockOnReticleTrackedMesh = null;
@@ -1138,18 +1143,18 @@ function updateLockOnReticle(): void {
   lockOnReticle.visible = true;
   // 2026/10/20 変更: 枠は敵の「実際の大きさ」に合わせる(以前は頭の上に固定の高さで浮いていた)。
   // バウンディングボックスから、体の中心・高さ・幅を求め、枠は体を囲み、▼は頭上、輪は足元に置く。
-  const bbox = new THREE.Box3().setFromObject(targetMesh);
-  const bodySize = new THREE.Vector3(1, 1.5 * (targetMesh.userData.baseScale || 1), 1);
-  let centerY = targetMesh.position.y + 0.75 * (targetMesh.userData.baseScale || 1);
-  let topY = targetMesh.position.y + bodySize.y;
+  const bbox = new THREE.Box3().setFromObject(targetMesh!);
+  const bodySize = new THREE.Vector3(1, 1.5 * (targetMesh!.userData.baseScale || 1), 1);
+  let centerY = targetMesh!.position.y + 0.75 * (targetMesh!.userData.baseScale || 1);
+  let topY = targetMesh!.position.y + bodySize.y;
   if (!bbox.isEmpty()) {
     bbox.getSize(bodySize);
     centerY = (bbox.min.y + bbox.max.y) / 2;
     topY = bbox.max.y;
   }
-  const goalX = targetMesh.position.x;
+  const goalX = targetMesh!.position.x;
   const goalY = centerY;
-  const goalZ = targetMesh.position.z;
+  const goalZ = targetMesh!.position.z;
 
   // 2026/09/16 修正: 「総攻撃時にロックオンがしっかり一体の敵に向いているか怪しい」
   // との指摘を受けて調査。総攻撃の集中攻撃ロジック自体は正しく同じ敵を狙い続けていたが、
@@ -1157,9 +1162,9 @@ function updateLockOnReticle(): void {
   // いたため、狙う敵が切り替わった瞬間(ロック対象が倒れて次の敵に切り替わる等)に
   // レティクルが一瞬でテレポートし、「ふらついている/信用できない」ように見えていた。
   // 敵が切り替わったフレームだけ検出し、以後は目標座標へなめらかに追従(lerp)させる。
-  const targetChanged = lockOnReticleTrackedMesh !== targetMesh;
+  const targetChanged = lockOnReticleTrackedMesh !== targetMesh!;
   if (targetChanged) {
-    lockOnReticleTrackedMesh = targetMesh;
+    lockOnReticleTrackedMesh = targetMesh!;
     lockOnReacquireAt = battleNow();
     if (lockOnReticle.userData.lastX === undefined) {
       // 初回表示時だけは補間せず即座に出す(バトル開始直後に画面端から
@@ -1175,7 +1180,7 @@ function updateLockOnReticle(): void {
 
   const parts = lockOnReticle.userData.parts;
   if (!parts) return;
-  const scaleOfEnemy = targetMesh.userData.baseScale || 1;
+  const scaleOfEnemy = targetMesh!.userData.baseScale || 1;
   const nowMs = battleNow();
   const t = nowMs / 1000;
   // 色: 総攻撃中は属性の色、ふだんは赤
@@ -1204,7 +1209,7 @@ function updateLockOnReticle(): void {
   // ③ 足元の輪: 地面に置き、ゆっくり回る(総攻撃中は速く回って脈打つ)
   const ringSize = (Math.max(bodySize.x, bodySize.z) * 1.15 + 0.5) * (coopActive ? 1 + 0.07 * Math.sin(t * 9) : 1);
   parts.ring.scale.set(ringSize, ringSize, 1);
-  parts.ring.position.y = (targetMesh.position.y + 0.06) - lockOnReticle.position.y;
+  parts.ring.position.y = (targetMesh!.position.y + 0.06) - lockOnReticle.position.y;
   parts.ring.rotation.z = t * (coopActive ? 2.4 : 0.7);
   parts.ringMat.opacity = (coopActive ? 0.95 : 0.7) * (0.35 + 0.65 * eased);
 }

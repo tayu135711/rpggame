@@ -137,8 +137,25 @@ const SFX: Record<string, (...args: any[]) => void> = {
   menu()        { beep(660, 0.05, 'triangle', 0.13); beep(880, 0.06, 'triangle', 0.1, 0.045); },
   cancel()      { beep(320, 0.06,  'square', 0.12); },
 
-  // 2026/09/11 修正: 戦闘中いちばん頻繁に鳴るhit/hitBigにピッチのゆらぎを追加。
-  hit()         { beep(jitterFreq(150), 0.09, 'square', 0.22); },
+  // 2026/10/22 更新: 命中音は戦闘中もっとも頻繁に鳴るため、ダメージ量で
+  // 軽い/中くらい/重いを聞き分けられるようにする。会心時は呼び出し側の
+  // critHit()を優先し、通常hitを重ねない。
+  // 引数なしの既存呼び出しと静的検査との互換性を保つ基本音。
+  hit() { beep(jitterFreq(150), 0.09, 'square', 0.22); },
+  hitByDamage(damage: number = 0, critical: boolean = false) {
+    if (critical) return;
+    const tier = damage >= 24 ? 'heavy' : damage >= 11 ? 'medium' : 'light';
+    if (tier === 'heavy') {
+      sweep(jitterFreq(310, 0.06), 105, 0.2, 'square', 0.3);
+      noiseBurst(0.13, 1800, 500, 'lowpass', 0.12);
+    } else if (tier === 'medium') {
+      sweep(jitterFreq(225, 0.07), 125, 0.15, 'square', 0.24);
+      beep(jitterFreq(520, 0.06), 0.055, 'triangle', 0.1, 0.025);
+    } else {
+      beep(jitterFreq(175, 0.09), 0.075, 'square', 0.2);
+      beep(jitterFreq(350, 0.045), 0.04, 'triangle', 0.08, 0.025);
+    }
+  },
   hitBig()      { sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
   defend()      { beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
 
@@ -234,6 +251,31 @@ const SFX: Record<string, (...args: any[]) => void> = {
   victory()     { [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, 0.16, 'square', 0.18, i * 0.1)); },
   wipe()        { [400, 340, 280, 220].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.18, i * 0.18)); },
   flee()        { sweep(440, 900, 0.2, 'sine', 0.14); },
+  fleeSuccess() {
+    sweep(360, 980, 0.28, 'triangle', 0.16);
+    [784, 1047, 1319].forEach((f, i) => beep(f, 0.12, 'triangle', 0.14, 0.08 + i * 0.08));
+  },
+  allOutStart() {
+    noiseBurst(0.22, 900, 180, 'lowpass', 0.16);
+    [196, 294, 392].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.16, i * 0.055));
+  },
+  allOutStrike(index: number = 0) {
+    const notes = [330, 392, 494, 587, 659, 784];
+    const f = notes[Math.abs(index) % notes.length];
+    sweep(f, f * 1.8, 0.12, 'triangle', 0.11);
+  },
+  allOutFinish() {
+    noiseBurst(0.28, 1500, 260, 'lowpass', 0.18);
+    [392, 494, 659, 784, 1047].forEach((f, i) => beep(f, i === 4 ? 0.32 : 0.11, 'triangle', 0.17, i * 0.065));
+  },
+  enemyDefeat() {
+    sweep(260, 90, 0.3, 'sawtooth', 0.2);
+    beep(110, 0.2, 'sine', 0.16, 0.05);
+  },
+  allyFaint() {
+    sweep(420, 150, 0.32, 'sine', 0.16);
+    beep(105, 0.22, 'triangle', 0.13, 0.08);
+  },
 
   // 2026/10/07 追加: 拠点(島)帰還時の「全快ジングル」 (テテテテッ・テッ・テー♪)
   inn() {

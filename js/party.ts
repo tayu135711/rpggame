@@ -877,6 +877,16 @@ interface ToastOptions {
 function showToast(msg: string, opts: ToastOptions = {}): void {
   const t = document.getElementById('toast')!;
   t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
+  // 2026/10/22: 戦闘中は画面下に味方のHPカードが並んでいるため、通常位置(下から24px)だと
+  // 「せんせいこうげき チャンス！」などのトーストがカードの名前やHPを隠していた。
+  // 戦闘中だけ、下部バー(味方カード+コマンド状況)の上端より少し上に出す。
+  const battleOverlayEl = document.getElementById('battle-overlay');
+  const battleBarEl = document.getElementById('battle-bottom-bar');
+  if (battleOverlayEl && battleBarEl && getComputedStyle(battleOverlayEl).display !== 'none') {
+    t.style.bottom = `${Math.round(window.innerHeight - battleBarEl.getBoundingClientRect().top + 12)}px`;
+  } else {
+    t.style.bottom = '';
+  }
   t.style.opacity = '1';
   t.classList.toggle('suspense', !!opts.suspense);
   const toastWithTimer = showToast as typeof showToast & { _timer?: ReturnType<typeof setTimeout> };

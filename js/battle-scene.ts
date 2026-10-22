@@ -1125,12 +1125,13 @@ function updateLockOnReticle(): void {
   // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
   // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
   updateBattleBgWisps();
-  // ロック対象の文字表示は残し、3D上の赤い照準マークだけを非表示にする。
-  // 攻撃対象のロジックや「ロック中」チップには影響させない。
-  if (lockOnReticle) lockOnReticle.visible = false;
-  lockOnReticleTrackedMesh = null;
-  return;
-  const targetMesh = battleState ? enemyBattleModels[battleState!.targetIdx]! : null;
+  // 2026/10/22: 通常の戦闘では3D上の赤い照準マークを出さない(誰を狙っているかは
+  // 「ロック中」チップと黄色い枠で分かる。赤い枠が味方や敵に被って見づらかったため)。
+  // 総攻撃の連携攻撃中(window.lockOnTint に属性色が入っている間)だけ、属性色の照準を出す。
+  // 以前はここに無条件のreturnが入っていて、総攻撃中の演出まで消えてしまい、
+  // その下の処理が全部到達不能コードになっていた。
+  const coopLockTint = (typeof window.lockOnTint === 'string' && window.lockOnTint) ? window.lockOnTint : null;
+  const targetMesh = (coopLockTint && battleState) ? enemyBattleModels[battleState!.targetIdx]! : null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;
     lockOnReticleTrackedMesh = null;

@@ -3044,10 +3044,16 @@ html.is-touch-device #mobile-action   { display: block; }
   animation: modal-box-pop-in 0.2s ease-out;
 }
 
+/* 2026/10/22 修正: 以前は箱ぜんたいがスクロールする作りで、項目が増えると「とじる」ボタンが
+   下に隠れてスクロールしないと出てこなかった。タイトルと「とじる」は固定し、一覧だけスクロールさせる。 */
 #todo-box {
+  display: flex;
+  flex-direction: column;
   max-height: 82vh;
-  overflow-y: auto;
+  overflow: hidden;
 }
+#todo-box .modal-title, #todo-summary { flex: 0 0 auto; }
+#todo-box #btn-todo-close { flex: 0 0 auto; align-self: center; min-width: 160px; }
 #help-box { width: min(420px, 90vw); max-height: 82vh; overflow-y: auto; text-align: left; }
 #cooking-modal { position: fixed; inset: 0; z-index: 47; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(6,17,30,.58); }
 #cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
@@ -3162,6 +3168,10 @@ html.is-touch-device #mobile-action   { display: block; }
   gap: 7px;
   margin-bottom: 14px;
   text-align: left;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px; /* スクロールバーがカードに被らないように */
 }
 .todo-entry {
   display: flex;
@@ -7124,7 +7134,9 @@ html.is-touch-device #mobile-action   { display: block; }
   gap: 6px;
   margin: 4px 0;
   flex: 1 1 auto;
-  min-height: 250px;
+  /* 2026/10/22: 以前は min-height:250px で、背の低い画面でもこの高さを確保しようとして
+     詳細バーを押し出していた。グリッドの高さは .denpa-roster-grid 側で決めるので、ここは縛らない。 */
+  min-height: 0;
 }
 .denpa-page-arrow {
   width: 32px;
@@ -7156,11 +7168,15 @@ html.is-touch-device #mobile-action   { display: block; }
 .denpa-roster-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  grid-template-rows: repeat(3, 1fr);
+  /* 2026/10/22 修正: 行を minmax(0,1fr) にして、スロットは「マスいっぱい」に広げる。
+     以前は高さ270px固定の中でスロットだけ aspect-ratio:1(横幅=高さ)にしていたため、
+     マスの高さ(約79px)より大きい約97pxの正方形が入り、縦に重なって
+     2段目以降の「消費期限切れ」札が隠れていた。高さは「#party-roster の高さ上限 − 他の部品の分」にして、背の低い画面でも詳細バーが見切れないようにする。 */
+  grid-template-rows: repeat(3, minmax(0, 1fr));
   gap: 7px;
   width: 100%;
   max-width: 530px;
-  height: 270px;
+  height: clamp(150px, calc(min(560px, 66vh) - 190px), 330px); /* #party-roster の高さ上限(min(560px,66vh))から、見出し・トレイ・詳細バー・フッターの分(約190px)を引いた残り */
   background: rgba(255, 255, 255, 0.4);
   padding: 7px;
   border-radius: 12px;
@@ -7171,7 +7187,10 @@ html.is-touch-device #mobile-action   { display: block; }
 /* 個別アイコンスロット (画像2の各角丸緑アイコン) */
 .denpa-slot {
   position: relative;
-  aspect-ratio: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   background: linear-gradient(135deg, #d3f3bb 0%, #a2de80 100%);
   border: 2.5px solid #4a9e29;
   border-radius: 14px;

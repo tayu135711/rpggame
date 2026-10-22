@@ -761,7 +761,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
         return;
       }
       target.hp -= row.dmg;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false });
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: row.dmg, critical: row.crit });
       if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit);
       shake(0.14);
@@ -798,6 +798,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(elementColor, 0.85);
     pulseCoopAnimeFx(elementColor, true);
     coopSfx('hitBig');
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutFinish === 'function') window.SFX.allOutFinish();
   } });
 
   events.sort((a, b) => a.at - b.at);

@@ -1550,7 +1550,7 @@ function spawnImpactDust(mesh: BattleObject3DLike, strength: number = 1): void {
   })();
 }
 
-function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey }) {
+function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean }) {
   if (!mesh) return;
   // settleAnim(自分の攻撃モーション後の着地バウンド)が残っている状態で被弾した場合、
   // 優先度の都合でhitAnimの表示が遅延しないよう先に消しておく。
@@ -1575,7 +1575,10 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   spawnImpactDust(mesh, big ? 1.5 : 1); // 2026/10/16 追加: 足元の土ぼこり
   if (typeof SFX !== 'undefined') {
     if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
-    else if (!big && typeof SFX.hit === 'function') SFX.hit();
+    else if (!big) {
+      if (typeof SFX.hitByDamage === 'function') SFX.hitByDamage(opts?.damage ?? 0, opts?.critical ?? false);
+      else if (typeof SFX.hit === 'function') SFX.hit();
+    }
   }
 }
 
@@ -1599,6 +1602,7 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
   triggerHitStop(110);
+  if (typeof SFX !== 'undefined' && typeof SFX.enemyDefeat === 'function') SFX.enemyDefeat();
 }
 
 /** 2026/09/03 追加: 味方がひんしになった瞬間の演出(その場に少し沈み、色が薄くなる)。
@@ -1614,6 +1618,7 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
   mats.forEach((m) => { m.transparent = true; });
   mesh.userData.faintMats = mats;
   mesh.userData.faintAnim = { start: battleNow(), duration: 500 };
+  if (typeof SFX !== 'undefined' && typeof SFX.allyFaint === 'function') SFX.allyFaint();
 }
 
 /** ふっかつ時、faint演出を元に戻す */

@@ -80,6 +80,7 @@ declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Pro
  */
 async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = true): Promise<void> {
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStart === 'function') window.SFX.allOutStart();
   updateAllyHpList();
 
   // 2026/10/14 追加、2026/10/15 更新(案A): 栄養(たんぱく質など)があれば、総攻撃は約7秒の「連携攻撃」になる
@@ -172,6 +173,9 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     }
 
     const model = findModelFor(f);
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStrike === 'function') {
+      window.SFX.allOutStrike(fighters.indexOf(f));
+    }
     if (model && typeof window.triggerAttackMotion === 'function') {
       window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
     }
@@ -191,7 +195,7 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     target.hp -= dmg;
     totalDmg += dmg;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false });
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
     updateHpBar();
 
@@ -204,6 +208,7 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   if (typeof window.setBattleActionStatus === 'function') {
     window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${totalDmg} ダメージ</b>`, 'result');
   }
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutFinish === 'function') window.SFX.allOutFinish();
 
   if (!battleState || battleState.enemies.length === 0) {
     await wait(200);
@@ -1924,6 +1929,7 @@ if (btnRun) {
         battleCameraActionLocked = false;
         endBattle();
       }, 1200);
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.fleeSuccess === 'function') window.SFX.fleeSuccess();
     } else {
       log('にげられなかった！ このラウンドは なにもできない…');
       await wait(1000);

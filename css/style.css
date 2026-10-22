@@ -2832,6 +2832,21 @@ html.is-touch-device #mobile-action   { display: block; }
   user-select: none;
 }
 
+/* 2026/10/22 追加: 会話中はストーリーに集中できるよう、島の看板・目的地・メニュー・セーブボタン・通貨等を自動非表示にする */
+body.dialogue-active #island-title,
+body.dialogue-active #island-hint,
+body.dialogue-active #island-destination-hint,
+body.dialogue-active #island-menu-buttons,
+body.dialogue-active #island-currency,
+body.dialogue-active #explore-menu-buttons,
+body.dialogue-active #mobile-controls,
+body.dialogue-active #mobile-action,
+body.dialogue-active #hud {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.2s ease;
+}
+
 /* 初回のタケオ講座中は、会話ウィンドウ以外の画面操作をロックする。 */
 #takeo-tutorial-lock {
   display: none;

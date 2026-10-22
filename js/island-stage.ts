@@ -119,6 +119,7 @@ let lastIslandFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイ�
 
 function updateIslandPlayer(dt: number) {
   if (openingCutscenePlaying) return;
+  if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
   refreshIslandTutorialGuide();
   // 2026/08/11 追加: メニューが開いている間はプレイヤー移動・港や釣り場などの
   // 近接確認ダイアログの判定を止める(メニューの裏で移動してしまい、確認ダイアログが
@@ -638,6 +639,7 @@ function playDepartureCutscene(setupFn: () => void) {
       islandPlayer.position.copy(playerBoardStart);
       islandPlayer.rotation.y = playerBoardStartRotY;
 
+      if (typeof window.consumeActiveMeal === 'function') window.consumeActiveMeal();
       setupFn();
       closeIslandOverlay();
       openingCutscenePlaying = false; // 通常の移動入力・カメラ追従を再開
@@ -1275,6 +1277,7 @@ if (btnExStageAction) {
       // 「出発する」と同じ手順(ステージ選択・島オーバーレイを閉じてから遷移)で祭壇の決戦アリーナへ
       closeExStageSelectScreen();
       closeStageSelectScreen();
+      if (typeof window.consumeActiveMeal === 'function') window.consumeActiveMeal();
       closeIslandOverlay();
       if (typeof enterExArena === 'function') enterExArena(selectedExIdx);
     } else {

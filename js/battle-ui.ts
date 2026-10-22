@@ -2212,15 +2212,21 @@ function finishRoundBookkeeping(): void {
 --------------------------------------------------------- */
 const FINISHER_DRAW_DURATION_MS = 4500; // 2026/09/25 修正: 2500→4500に延長(「もっと描く時間がほしい」要望)
 const FINISHER_DRAW_FLIGHT_MS = 550; // 描いた絵が敵まで飛んでいく演出の所要時間
+// 一筆書きでサッと気持ちよくなぞれるひらがなのバリエーション
 const FINISHER_DRAW_PROMPTS = [
-  { char: 'く', points: [[0.68, 0.22], [0.56, 0.37], [0.43, 0.52], [0.56, 0.66], [0.69, 0.79]] },
+  { char: 'く', points: [[0.68, 0.22], [0.55, 0.36], [0.42, 0.50], [0.55, 0.64], [0.68, 0.78]] },
+  { char: 'し', points: [[0.44, 0.20], [0.44, 0.44], [0.46, 0.68], [0.58, 0.78], [0.72, 0.68]] },
+  { char: 'つ', points: [[0.28, 0.34], [0.52, 0.28], [0.74, 0.36], [0.68, 0.60], [0.42, 0.74]] },
+  { char: 'へ', points: [[0.22, 0.68], [0.35, 0.50], [0.48, 0.32], [0.62, 0.50], [0.78, 0.68]] },
+  { char: 'て', points: [[0.28, 0.32], [0.50, 0.30], [0.72, 0.30], [0.48, 0.48], [0.38, 0.64], [0.56, 0.74], [0.72, 0.66]] },
+  { char: 'の', points: [[0.46, 0.34], [0.38, 0.52], [0.38, 0.70], [0.58, 0.72], [0.70, 0.54], [0.60, 0.36], [0.40, 0.46], [0.34, 0.64]] },
+  { char: 'ろ', points: [[0.34, 0.28], [0.66, 0.28], [0.42, 0.50], [0.66, 0.54], [0.66, 0.72], [0.38, 0.76]] },
 ] as const;
-// 2026/09/25 修正: 描画時間が1.8倍(2500→4500ms)になった分、同じ勢いでも到達しやすく
-// なってしまうため、閾値も同じ比率で引き上げて体感難易度を維持している(900→1600 / 2200→4000)。
+
 const FINISHER_DRAW_TIERS = [
-  { min: 0,    label: 'おしい！',   color: '#cfd8dc', bonusMult: 1.0 },
-  { min: 1600, label: 'まあまあ！', color: '#8fd0ff', bonusMult: 1.15 },
-  { min: 4000, label: '会心のとどめ！', color: '#ffb020', bonusMult: 1.4 },
+  { min: 0, label: 'おしい！',       color: '#cfd8dc', bonusMult: 1.0 },
+  { min: 1, label: 'まあまあ！',     color: '#8fd0ff', bonusMult: 1.15 },
+  { min: 2, label: '会心のとどめ！', color: '#ffb020', bonusMult: 1.4 },
 ];
 
 /**
@@ -2332,25 +2338,45 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
 
-    let tier = FINISHER_DRAW_TIERS[0]!;
-    for (const t of FINISHER_DRAW_TIERS) { if (drawnLength >= t.min) tier = t; }
+    // ガイド全体の長さを算出
+    let guideLength = 0;
+    for (let i = 1; i < guidePoints.length; i++) {
+      guideLength += Math.hypot(guidePoints[i]!.x - guidePoints[i - 1]!.x, guidePoints[i]!.y - guidePoints[i - 1]!.y);
+    }
+
     const nearestGuideDistance = (guide: { x: number; y: number }): number => {
       if (!drawnPoints.length) return Infinity;
       return Math.min(...drawnPoints.map(p => Math.hypot(p.x - guide.x, p.y - guide.y)));
     };
-    const guideRadius = Math.max(34, Math.min(canvas!.width, canvas!.height) * 0.18);
+    // タッチやマウスでもなぞりやすい十分な判定半径
+    const guideRadius = Math.max(38, Math.min(canvas!.width, canvas!.height) * 0.22);
     const anchorsHit = guidePoints.filter(p => nearestGuideDistance(p) <= guideRadius).length;
+    const anchorHitRatio = guidePoints.length > 0 ? anchorsHit / guidePoints.length : 0;
+
     const first = drawnPoints[0];
     const last = drawnPoints[drawnPoints.length - 1];
+    const startGuide = guidePoints[0]!;
+    const endGuide = guidePoints[guidePoints.length - 1]!;
     const endpointHit = !!first && !!last && (
-      (Math.hypot(first.x - guidePoints[0]!.x, first.y - guidePoints[0]!.y) <= guideRadius
-        && Math.hypot(last.x - guidePoints[guidePoints.length - 1]!.x, last.y - guidePoints[guidePoints.length - 1]!.y) <= guideRadius)
-      || (Math.hypot(last.x - guidePoints[0]!.x, last.y - guidePoints[0]!.y) <= guideRadius
-        && Math.hypot(first.x - guidePoints[guidePoints.length - 1]!.x, first.y - guidePoints[guidePoints.length - 1]!.y) <= guideRadius)
+      (Math.hypot(first.x - startGuide.x, first.y - startGuide.y) <= guideRadius * 1.3
+        && Math.hypot(last.x - endGuide.x, last.y - endGuide.y) <= guideRadius * 1.3)
+      || (Math.hypot(last.x - startGuide.x, last.y - startGuide.y) <= guideRadius * 1.3
+        && Math.hypot(first.x - endGuide.x, first.y - endGuide.y) <= guideRadius * 1.3)
     );
-    const shapeMatched = anchorsHit >= 3 && endpointHit;
-    if (!shapeMatched && tier.bonusMult > 1.0) {
-      tier = FINISHER_DRAW_TIERS[Math.max(0, FINISHER_DRAW_TIERS.indexOf(tier) - 1)]!;
+
+    // 文字の形に大まかになぞれているか (始点・終点とアンカー通過率)
+    const shapeMatched = anchorHitRatio >= 0.55 && (endpointHit || anchorHitRatio >= 0.8);
+    const lengthOk = drawnLength >= guideLength * 0.45;
+
+    let tier = FINISHER_DRAW_TIERS[0]!; // おしい！
+    if (shapeMatched && lengthOk) {
+      if (anchorHitRatio >= 0.8 && endpointHit) {
+        tier = FINISHER_DRAW_TIERS[2]!; // 会心のとどめ！
+      } else {
+        tier = FINISHER_DRAW_TIERS[1]!; // まあまあ！
+      }
+    } else {
+      tier = FINISHER_DRAW_TIERS[0]!; // おしい！
     }
     window.lastFinisherDrawBonusMult = tier.bonusMult;
 

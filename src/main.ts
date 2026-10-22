@@ -26,7 +26,7 @@ const legacyScripts = [
   // index.html側のscriptタグ(コメントアウト済み)ではなくこの一覧が実際の読み込み経路のため、
   // 本番では機能ごと未ロードになる。island-scene.ts/save.tsより前(依存: party.ts/story.ts/config.ts)。
   'js/character-draw.ts',
-  'js/island-scene.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
+  'js/island-scene.ts', 'js/island-life.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる
   'js/battle-coop.ts',

@@ -483,6 +483,7 @@
         <button class="btn" id="btn-open-party">パーティ</button>
         <button class="btn" id="btn-open-dex">ずかん</button>
         <button class="btn" id="btn-open-inventory">もちもの</button>
+        <button class="btn" id="btn-open-cooking">料理・おべんとう</button>
         <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
         <button class="btn" id="btn-open-help">あそびかた</button>
         <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
@@ -1382,5 +1383,14 @@
 <script src="js/main.ts"></script>
 -->
 
+<div id="cooking-modal" role="dialog" aria-label="料理・おべんとう">
+  <div id="cooking-box" class="tag-panel">
+    <div class="modal-title display">料理・おべんとう</div>
+    <p id="cooking-status" class="cooking-status"></p>
+    <p class="cooking-help">魚や仲間の力をこめて、探索のおともを作ろう！</p>
+    <div id="cooking-list"></div>
+    <button class="btn" id="btn-cooking-close">とじる</button>
+  </div>
+</div>
 </body>
 </html>

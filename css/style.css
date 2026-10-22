@@ -3036,6 +3036,15 @@ html.is-touch-device #mobile-action   { display: block; }
   overflow-y: auto;
 }
 #help-box { width: min(420px, 90vw); max-height: 82vh; overflow-y: auto; text-align: left; }
+#cooking-modal { position: fixed; inset: 0; z-index: 47; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(6,17,30,.58); }
+#cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
+.cooking-status { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--plum); }
+.cooking-help { margin: 0 0 12px; font-size: 11px; color: #5e6870; }
+#cooking-list { display: grid; gap: 8px; margin: 10px 0 14px; }
+.cooking-recipe { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 2px solid #d6a65c; border-radius: 12px; background: #fff8df; color: var(--ink); cursor: pointer; text-align: left; }
+.cooking-recipe:hover { transform: translateY(-1px); box-shadow: 2px 3px 0 rgba(80,50,30,.16); }
+.cooking-recipe-name { font-weight: 900; color: #8e4c27; }
+.cooking-recipe-desc { font-size: 11px; color: #6f6a62; }
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid #c8b3c5; border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }
 .help-section p { margin:0; font-size:10px; line-height:1.55; font-weight:700; opacity:0.84; }

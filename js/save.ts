@@ -132,6 +132,7 @@ interface SaveData {
   dexAtkBonus: number;
   dexSpeedBonusMult: number;
   dexExpBonusMult: number;
+  cooking?: { cookedMeals: any[]; activeMealName: string | null };
 }
 
 /**
@@ -377,6 +378,7 @@ function buildSaveData(): SaveData {
     dexAtkBonus:       (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0,
     dexSpeedBonusMult: (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1,
     dexExpBonusMult:   (typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1,
+    cooking: (typeof window.getCookingSaveState === 'function') ? window.getCookingSaveState() : { cookedMeals: [], activeMealName: null },
   };
 }
 
@@ -607,6 +609,8 @@ function loadGame(showMsg: boolean = true): boolean {
       name: p.name || null,
     }));
   }
+
+  if (typeof window.restoreCookingSaveState === 'function') window.restoreCookingSaveState(data.cooking || {});
 
   // --- 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元) ---
   if (typeof fishCount !== 'undefined') fishCount = (typeof data.fishCount === 'number') ? data.fishCount : 0;

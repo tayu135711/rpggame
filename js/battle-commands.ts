@@ -14,7 +14,9 @@ function fighterCritChance(fighter: Fighter, skill?: SkillDef | null): number {
   const buff = (fighter && (fighter.critBuffTurns || 0) > 0) ? (fighter.critBuffPct || 0) : 0;
   // 2026/10/08 追加: とくぎ固有の会心率(critChance)を、会心バフに上乗せする
   const own = (skill && typeof skill.critChance === 'number') ? skill.critChance : 0;
-  return Math.min(0.9, buff + own);
+  const meal = (typeof window !== 'undefined') ? (window as any).cookingBuff : null;
+  const mealCrit = meal && typeof meal.critBonus === 'number' ? meal.critBonus : 0;
+  return Math.min(0.9, buff + own + mealCrit);
 }
 if (btnNormalAtk) {
   btnNormalAtk.addEventListener('click', () => {

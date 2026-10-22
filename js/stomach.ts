@@ -694,7 +694,10 @@ function rollFoodPoisonByStatus(status: FreshnessStatus, foodName?: string | nul
 
   const severityKey = 'SPOILED';
   const cfg = FOOD_POISON_CONFIG[severityKey];
-  if (Math.random() >= cfg.chance) return; // 抽選の結果セーフ
+  const meal = (typeof window !== 'undefined') ? (window as any).cookingBuff : null;
+  const resist = meal && typeof meal.poisonResist === 'number' ? meal.poisonResist : 0;
+  const effectiveChance = cfg.chance * (resist >= 1 ? 0 : (resist > 0 ? 1 - resist : 1));
+  if (Math.random() >= effectiveChance) return; // 抽選の結果セーフ
 
   pendingFoodPoisons.push({
     severityKey,

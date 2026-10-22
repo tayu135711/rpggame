@@ -96,35 +96,38 @@ function getDenpaElementResists(element?: ElementKey): ResistDisplay[] {
     { key: 'light', name: '光' },
     { key: 'dark', name: '闇' },
   ];
+  // 図鑑表示では旧属性名(leaf/earth/ice/electric)も相性表に残っているため、
+  // 現行 ElementKey(nature)だけに絞った比較型にしない。
+  const displayElement = element as string;
   return list.map(item => {
     let val = 0;
-    if (element === 'fire') {
+    if (displayElement === 'fire') {
       if (item.key === 'fire') val = +4;
       else if (item.key === 'ice' || item.key === 'water') val = -2;
-    } else if (element === 'water') {
+    } else if (displayElement === 'water') {
       if (item.key === 'water') val = +4;
       else if (item.key === 'electric') val = -2;
       else if (item.key === 'fire') val = +2;
-    } else if (element === 'leaf') {
+    } else if (displayElement === 'leaf') {
       if (item.key === 'leaf') val = +4;
       else if (item.key === 'fire') val = -2;
       else if (item.key === 'water') val = +2;
-    } else if (element === 'earth') {
+    } else if (displayElement === 'earth') {
       if (item.key === 'earth') val = +4;
       else if (item.key === 'leaf') val = -2;
       else if (item.key === 'electric') val = +2;
-    } else if (element === 'ice') {
+    } else if (displayElement === 'ice') {
       if (item.key === 'ice') val = +4;
       else if (item.key === 'fire') val = -2;
       else if (item.key === 'leaf') val = +2;
-    } else if (element === 'electric') {
+    } else if (displayElement === 'electric') {
       if (item.key === 'electric') val = +4;
       else if (item.key === 'earth') val = -2;
       else if (item.key === 'water') val = +2;
-    } else if (element === 'light') {
+    } else if (displayElement === 'light') {
       if (item.key === 'light') val = +4;
       else if (item.key === 'dark') val = -2;
-    } else if (element === 'dark') {
+    } else if (displayElement === 'dark') {
       if (item.key === 'dark') val = +4;
       else if (item.key === 'light') val = -2;
     }

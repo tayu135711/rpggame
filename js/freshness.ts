@@ -203,7 +203,9 @@ function getFreshnessDeadlineText(fighter: Fighter): string {
 
 /** 現在の鮮度状態に応じたATK倍率を返す(通常攻撃・とくぎのダメージ計算に掛ける) */
 function getFreshnessAtkMult(fighter: Fighter): number {
-  return getFreshnessEffects(fighter).atkMult;
+  const base = getFreshnessEffects(fighter).atkMult;
+  const meal = (typeof window !== 'undefined') ? (window as any).cookingBuff : null;
+  return base * (meal && typeof meal.atkMult === 'number' ? meal.atkMult : 1);
 }
 
 /* =========================================================

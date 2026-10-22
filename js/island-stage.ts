@@ -918,6 +918,11 @@ function closeIslandOverlay() {
   const exploreMenu2 = document.getElementById('explore-menu-buttons')!; if (exploreMenu2) exploreMenu2.style.display = 'flex';
 }
 
+// battle-ui.ts のボス撃破後タイマーなど、別ファイルから島へ戻す経路で使う。
+// classic scriptでも暗黙にwindowへ載るとは限らないため、明示的に公開する。
+window.openIslandOverlay = openIslandOverlay;
+window.closeIslandOverlay = closeIslandOverlay;
+
 /* ---------------------------------------------------------
    ステージ選択画面 (2026/07/30 追加)
    港の船から入る、専用のフルスクリーン画面。ステージごとの絵札を

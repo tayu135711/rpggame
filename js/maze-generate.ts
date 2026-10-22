@@ -734,6 +734,7 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
 function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
+  const chestGeneration = mazeSceneGeneration;
   if (chest.isMimic) {
     if (chest.id) {
       openedChestIds.add(chest.id);
@@ -743,6 +744,7 @@ function openChest(chest: MazeChest): void {
     if (typeof window.showToast === 'function') window.showToast('ギギギ……その宝箱、動いた！？ ミミックだ！');
     if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
     setTimeout(() => {
+      if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
       if (window.scene) window.scene.remove(chest.mesh);
       if (typeof window.spawnMimic === 'function') window.spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
     }, 420);
@@ -756,6 +758,7 @@ function openChest(chest: MazeChest): void {
   }
 
   setTimeout(() => {
+    const sameScene = mazeSceneGeneration === chestGeneration;
     if (window.scene) window.scene.remove(chest.mesh);
     let gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
     if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
@@ -819,17 +822,20 @@ function openChest(chest: MazeChest): void {
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
     const exBossReturnPending = (window as any).exBossReturnPending === true;
-    if (chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending && typeof showStageClearScreen === 'function') {
+    if (sameScene && chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending && typeof showStageClearScreen === 'function') {
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
       showStageClearScreen(lootItems, () => {
         if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(300);
       });
-    } else {
+    } else if (sameScene) {
       showChestLootPopup(popupEntries, () => {
         if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
         }
       });
+    } else if (typeof window.showToast === 'function') {
+      // ステージを離れた後も報酬は確定させるが、古い画面のモーダルは持ち越さない。
+      window.showToast('宝箱の報酬を 手に入れた！');
     }
   }, 550);
 }

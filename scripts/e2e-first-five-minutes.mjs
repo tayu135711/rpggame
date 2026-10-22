@@ -1,9 +1,10 @@
 /* =========================================================
-   e2e-first-five-minutes.mjs — 「新規プレイヤーの最初の5分」を実ブラウザで自動で通す確認 (2026/10/19 追加)
+   e2e-first-five-minutes.mjs — 新規起動と画面遷移の実ブラウザ確認 (2026/10/19 追加)
 
    何ができるか:
      新規開始(保存データなし) → 見た目選択 → 漂着の導入 → 島 → 設定画面 → ステージ1 → 最初の戦闘で「こうげき」を押す
-     までを実際のChromiumで通し、各場面のスクリーンショットと結果表(report.md)を e2e-report/ に出す。
+     までを実際のChromiumで通し、釣り中の離脱・セーブ/ロード・キー解除・宝箱演出の持ち越しも確認する。
+     各場面のスクリーンショットと結果表(report.md)を e2e-report/ に出す。
      これで見つかるもの(2026/10/16に手作業の確認で実際に見つかった種類):
        ・JSエラー / 同じサーバーのファイルの読み込み失敗(404)
        ・音量が0%で始まる(保存値が無い初回起動)
@@ -84,7 +85,14 @@ async function runViewport(vp) {
   page.on('pageerror', e => problems.pageErrors.push(String(e).slice(0, 300)));
   page.on('console', m => { if (m.type() === 'error') { const t = m.text(); if (/Failed to load resource/.test(t)) problems.externalWarnings.push(t.slice(0, 160)); else problems.consoleErrors.push(t.slice(0, 300)); } });
   page.on('response', r => { if (r.status() >= 400 && r.url().startsWith(BASE)) problems.failedRequests.push(`${r.status()} ${r.url().replace(BASE, '')}`); });
-  page.on('requestfailed', r => { if (r.url().startsWith(BASE)) problems.failedRequests.push(`FAILED ${r.url().replace(BASE, '')}`); });
+  page.on('requestfailed', r => {
+    if (!r.url().startsWith(BASE)) return;
+    const failed = r.failure()?.errorText || '';
+    // BGM切替時に、再生中の音声をブラウザがERR_ABORTEDで中断することがある。
+    // 404はresponse側で検出できるため、実際の欠落と混同しないよう正常な音声中断だけ除外する。
+    if (/\.(mp3|wav)(\?|$)/i.test(r.url()) && failed === 'net::ERR_ABORTED') return;
+    problems.failedRequests.push(`FAILED ${r.url().replace(BASE, '')}${failed ? ` (${failed})` : ''}`);
+  });
 
   let n = 0;
   const shot = async (name) => { try { await page.screenshot({ path: path.join(dir, `${String(++n).padStart(2, '0')}-${name}.png`), timeout: 120000 }); } catch { /* 撮れなくても続行 */ } };
@@ -195,6 +203,28 @@ async function runViewport(vp) {
     return `箱 ${box.right - box.left}x${box.bottom - box.top}`;
   });
 
+  await step('釣り中に島を出ても、釣りの遅延演出が残らない', async () => {
+    const started = await ev(() => {
+      if (typeof startFishing !== 'function') return false;
+      fishingRodTier = Math.max(1, fishingRodTier || 0);
+      baitCount = Math.max(1, baitCount || 0);
+      startFishing();
+      closeIslandOverlay();
+      return true;
+    });
+    if (!started) throw new Error('startFishing が見つからない');
+    await sleep(2200);
+    const state = await ev(() => ({
+      fishingState,
+      island: islandOverlayOpen,
+      ring: document.getElementById('fishing-ring-modal')?.style.display || 'none',
+    }));
+    if (state.fishingState !== 'idle' || state.island || state.ring !== 'none') {
+      throw new Error(`釣り状態が残っている: ${JSON.stringify(state)}`);
+    }
+    return '島を出た後に釣り状態・リングUIが残らない';
+  });
+
   if (!process.env.E2E_SKIP_BATTLE) {
     await step('ステージ1へ(関数で出発)', async () => {
       await ev(() => { closeIslandOverlay(); reloadCurrentStage(1); });
@@ -203,6 +233,61 @@ async function runViewport(vp) {
       if (!ok) throw new Error('ステージ1が立ち上がらない');
       await shot('stage1');
       return 'ステージ1';
+    });
+
+    await step('セーブ/ロード: 変更したコインが保存状態へ戻る', async () => {
+      const result = await ev(() => {
+        if (typeof saveGame !== 'function' || typeof loadGame !== 'function') return null;
+        const savedCoins = coins;
+        coins = savedCoins + 17;
+        saveGame(false);
+        coins = 0;
+        loadGame(false);
+        return { expected: savedCoins + 17, actual: coins };
+      });
+      if (!result) throw new Error('saveGame/loadGame が見つからない');
+      if (result.actual !== result.expected) throw new Error(`ロード結果が不一致: ${JSON.stringify(result)}`);
+      return `コイン ${result.actual}`;
+    });
+
+    await step('入力: blur時に押しっぱなしキーが解除される', async () => {
+      await page.keyboard.down('Shift');
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      const stuck = await ev(() => Object.values(keys).some(Boolean));
+      await page.keyboard.up('Shift');
+      if (stuck) throw new Error('blur後もキー入力が残っている');
+      return 'blurで入力状態をクリア';
+    });
+
+    await step('宝箱: ステージ遷移後にミミック演出を持ち越さない', async () => {
+      const available = await ev(() => typeof openChest === 'function' && typeof THREE !== 'undefined');
+      if (!available) throw new Error('openChest が見つからない');
+      await ev(() => {
+        const oldGeneration = mazeSceneGeneration;
+        const oldMode = currentMapMode;
+        const oldSpawn = window.spawnMimic;
+        window.__e2eMimicCalls = 0;
+        window.spawnMimic = () => { window.__e2eMimicCalls += 1; };
+        const mesh = new THREE.Group();
+        mesh.position.set(0, 0, 0);
+        const chest = { id: null, opened: false, isMimic: true, mesh };
+        if (window.scene) window.scene.add(mesh);
+        openChest(chest);
+        mazeSceneGeneration = oldGeneration + 1;
+        window.mazeSceneGeneration = mazeSceneGeneration;
+        currentMapMode = 'corridor';
+        window.__e2eChestRestore = () => {
+          mazeSceneGeneration = oldGeneration;
+          window.mazeSceneGeneration = oldGeneration;
+          currentMapMode = oldMode;
+          window.spawnMimic = oldSpawn;
+        };
+      });
+      await sleep(700);
+      const calls = await ev(() => window.__e2eMimicCalls || 0);
+      await ev(() => { window.__e2eChestRestore?.(); delete window.__e2eChestRestore; delete window.__e2eMimicCalls; });
+      if (calls !== 0) throw new Error(`古い画面のミミックが生成された: ${calls}回`);
+      return '画面遷移後のミミック生成なし';
     });
 
     await step('最初の戦闘: タケオの説明のあと「こうげき」が押せる', async () => {
@@ -247,6 +332,19 @@ async function runViewport(vp) {
       }
       await shot('battle-attack');
       return `味方${before}人で攻撃 → ダメージ表示あり`;
+    });
+
+    await step('戦闘制御: 総攻撃ボタンとボス帰還タイマーが接続されている', async () => {
+      const state = await ev(() => ({
+        allOutButton: !!document.getElementById('btn-all-out'),
+        allOutHandler: typeof executeAllOutAttack === 'function',
+        bossReturnHandler: typeof scheduleBossReturn === 'function',
+        islandReturnHandler: typeof window.openIslandOverlay === 'function',
+      }));
+      if (!state.allOutButton || !state.allOutHandler || !state.bossReturnHandler || !state.islandReturnHandler) {
+        throw new Error(`戦闘制御の接続不足: ${JSON.stringify(state)}`);
+      }
+      return '総攻撃・ボス帰還の実装接続を確認';
     });
   }
 

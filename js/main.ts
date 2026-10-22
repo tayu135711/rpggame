@@ -136,6 +136,16 @@ const keys: Record<string, boolean> = {};
 window.keys = keys; // 2026/08/28 追加: maze-generate.ts等がwindow.keys参照のため(「しらべる」等が反応しないバグの原因だった)
 window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;  });
 window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
+// 2026/10/22 追加: Alt+Tab・別ウィンドウ・通知などでkeyupが届かないと、
+// Shift/BのダッシュやWASD/Zが押しっぱなしになる。フォーカスが戻る前に
+// 入力状態を全消去し、探索再開時に古いキー状態を持ち越さないようにする。
+function clearStuckInputKeys(): void {
+  Object.keys(keys).forEach(key => { keys[key] = false; });
+}
+window.addEventListener('blur', clearStuckInputKeys);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') clearStuckInputKeys();
+});
 
 /* ---------------------------------------------------------
    スマホ向け仮想ジョイスティック

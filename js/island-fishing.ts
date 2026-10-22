@@ -930,6 +930,7 @@ function beginFishingCast(): void {
 
 /** 魚が水面から跳ねて桟橋へ飛び込む演出を始める。終わったらカットインを出す(onDone) */
 function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () => void): void {
+  const animationGeneration = fishingAnimGeneration;
   const fish = buildFish3D(catchInfo.name);
   const scale = fishWorldLength(catchInfo.sizeCm) / 1.06;
   fish.scale.set(scale, scale, scale);
@@ -947,13 +948,23 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
 
   fishingBobber.visible = false;
   fishingReel = { kind: 'success', start: performance.now(), fish, land, yaw, scale };
-  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, 1.6);
-  playFishSfx('fishJump');
-  setTimeout(() => playFishSfx('fishFlop'), FISH_JUMP_MS); // 桟橋に着地した瞬間からピチピチ
-
-  setTimeout(() => {
+  const cleanupFish = () => {
+    fishingAnimCleanups.delete(cleanupFish);
     if (fishingReel && fishingReel.fish === fish) fishingReel = null;
     disposeFishObject(fish);
+  };
+  fishingAnimCleanups.add(cleanupFish);
+  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, 1.6);
+  playFishSfx('fishJump');
+  setTimeout(() => {
+    if (animationGeneration === fishingAnimGeneration && islandOverlayOpen && fishingReel?.fish === fish) {
+      playFishSfx('fishFlop');
+    }
+  }, FISH_JUMP_MS); // 桟橋に着地した瞬間からピチピチ
+
+  setTimeout(() => {
+    if (animationGeneration !== fishingAnimGeneration || !islandOverlayOpen || fishingReel?.fish !== fish) return;
+    cleanupFish();
     onDone();
   }, FISH_JUMP_MS + FISH_FLOP_MS * 0.6);
 }
@@ -1162,7 +1173,7 @@ function cancelFishingAnims(): void {
  * えさは消費済みなので戻さない。
  */
 function cancelFishing(): void {
-  if (fishingState === 'idle' && fishingAnimFrames.size === 0 && fishingAnimCleanups.size === 0) return;
+  if (fishingState === 'idle' && !fishingCast && !fishingReel && fishingAnimFrames.size === 0 && fishingAnimCleanups.size === 0) return;
   // bite中のリングUIを閉じる
   if (fishingState === 'bite') {
     const modal = document.getElementById('fishing-ring-modal');
@@ -1425,6 +1436,9 @@ function showFishSpoilHintOnce(): void {
   if (typeof storyFlags === 'undefined' || storyFlags.seenFishSpoilHint) return;
   storyFlags.seenFishSpoilHint = true;
   setTimeout(() => {
+    // 釣り直後に出航・戦闘・別画面へ移った場合、古い島専用案内を
+    // その画面へ持ち込まない。フラグは保存済みなので、表示を見逃しても再発しない。
+    if (!islandOverlayOpen) return;
     showToast('魚は 時間が たつと 傷むよ。「もちもの」の 冷蔵庫に 入れておくと、傷みが ゆっくりになる！', { duration: 5200 });
   }, 2500);
   if (typeof saveGame === 'function') saveGame(false);

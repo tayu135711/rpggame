@@ -467,18 +467,32 @@ function loadGame(showMsg: boolean = true): boolean {
   playerEquipInventory.length = 0;
   (data.equipInventory || []).forEach((it: Omit<EquipItemLike, 'equippedTo'>) => {
     const loaded = Object.assign({}, it, { equippedTo: null });
-    // 装備モデル名をレア度別に整理したため、旧セーブの汎用部位名も現在の表示名へ直す。
+    // 2026/10/22 修正: 装備名がセーブ/ロードを繰り返すたびに
+    // 「〜バックルショートバックルショート...」と増殖していた重大バグを修正。
+    // すでに破損した既存セーブデータも正規名称へ安全に自動修復する。
     if (loaded.part && typeof loaded.name === 'string') {
       const part = loaded.part as EquipPartKey;
       const rarity = Math.max(1, Math.min(5, Number(loaded.rarity) || 1)) as Rarity;
-      const oldSuffixes = [LEGACY_BODY_EQUIP_SUFFIX, EQUIP_PART_NAMES[part]];
-      // 旧「〜ウェア」セーブを明示的に扱い、他の旧汎用部位名も同じ規則で直す。
-      const isLegacyBodyName = loaded.part === '服' && loaded.name.endsWith(LEGACY_BODY_EQUIP_SUFFIX);
-      const oldSuffix = isLegacyBodyName
-        ? LEGACY_BODY_EQUIP_SUFFIX
-        : oldSuffixes.find(suffix => suffix && loaded.name.endsWith(suffix));
-      if (oldSuffix) {
-        loaded.name = loaded.name.slice(0, -oldSuffix.length) + getEquipPartDisplayName(part, rarity);
+      const currentPartName = getEquipPartDisplayName(part, rarity);
+      const commonPrefixes = ['ボロい', 'ふつうの', 'みならいの', 'がんじょうな', 'てつの', 'ブロンズ', 'かがやく', 'ぎんの', 'シルバー', 'まほうの', 'きんの', 'ゴールド', 'でんせつの', 'しんぴの', 'プラチナ', 'とっておき：'];
+      const matchedPrefix = commonPrefixes.find(p => loaded.name.startsWith(p)) || '';
+
+      // 壊れた増殖パターンの自動修復 (バックルショート等の重複)
+      if (loaded.name.includes('バックルショート') && loaded.name.split('バックルショート').length > 2) {
+        loaded.name = `${matchedPrefix}${currentPartName}`;
+      } else if (loaded.name.includes('ショートケープ') && loaded.name.split('ショートケープ').length > 2) {
+        loaded.name = `${matchedPrefix}${currentPartName}`;
+      } else if (loaded.name.includes('フェザーハット') && loaded.name.split('フェザーハット').length > 2) {
+        loaded.name = `${matchedPrefix}${currentPartName}`;
+      } else if (loaded.name.endsWith(currentPartName)) {
+        // すでに現在の新名称で終わっている場合は絶対に置換しない
+      } else if (loaded.part === '服' && loaded.name.endsWith(LEGACY_BODY_EQUIP_SUFFIX)) {
+        loaded.name = loaded.name.slice(0, -LEGACY_BODY_EQUIP_SUFFIX.length) + currentPartName;
+      } else {
+        const legacyFallback = EQUIP_PART_NAMES[part];
+        if (legacyFallback && loaded.name.endsWith(legacyFallback) && !loaded.name.endsWith(currentPartName)) {
+          loaded.name = loaded.name.slice(0, -legacyFallback.length) + currentPartName;
+        }
       }
     }
     playerEquipInventory.push(loaded);

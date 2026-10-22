@@ -897,8 +897,8 @@ window.openEquipManager = function(fighterIdx: number) {
     const isAct = (part === equipmentSelectedPart);
     return `
       <button class="denpa-equip-part-btn${isAct ? ' active' : ''}" onclick="selectEquipPart(${fighterIdx}, '${part}')">
-        <span>${EQUIP_PART_ICONS[part]} ${EQUIP_PART_LABELS[part]}</span>
-        <span style="font-size:10px; color:${eq ? '#2e6616' : '#999'}; font-weight:900;">${eq ? eq.name : 'なし'}</span>
+        <span class="denpa-part-label">${EQUIP_PART_ICONS[part]} ${EQUIP_PART_LABELS[part]}</span>
+        <span class="denpa-part-eq-name" style="color:${eq ? '#2e6616' : '#999'};" title="${eq ? escapeHtml(eq.name) : 'なし'}">${eq ? escapeHtml(eq.name) : 'なし'}</span>
       </button>
     `;
   }).join('');

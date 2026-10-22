@@ -7066,16 +7066,27 @@ html.is-touch-device #mobile-action   { display: block; }
 ========================================================= */
 #party-box {
   width: min(640px, 96vw) !important;
-  max-height: min(620px, 94vh) !important;
+  max-height: min(620px, 96vh) !important;
   display: flex;
   flex-direction: column;
-  padding: 12px 14px !important;
+  padding: 10px 14px !important;
   background: linear-gradient(180deg, #f3faec 0%, #e2f2d5 100%) !important;
   border: 3px solid #3c7d24 !important;
   border-radius: 16px !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), inset 0 0 16px rgba(100, 200, 80, 0.15) !important;
   overflow: hidden !important;
   box-sizing: border-box !important;
+}
+
+/* 2026/10/22 追加: グリッドビュー時は全体が1画面に収まる固定レイアウトのため縦スクロールバーを抑止 */
+#party-box:not(.equipment-mode) #party-roster {
+  max-height: none !important;
+  overflow: visible !important;
+  margin-bottom: 0 !important;
+}
+
+#party-box #btn-party-close {
+  margin-top: 4px !important;
 }
 
 /* グリッドビューヘッダー */
@@ -7169,16 +7180,14 @@ html.is-touch-device #mobile-action   { display: block; }
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   /* 2026/10/22 修正: 行を minmax(0,1fr) にして、スロットは「マスいっぱい」に広げる。
-     以前は高さ270px固定の中でスロットだけ aspect-ratio:1(横幅=高さ)にしていたため、
-     マスの高さ(約79px)より大きい約97pxの正方形が入り、縦に重なって
-     2段目以降の「消費期限切れ」札が隠れていた。高さは「#party-roster の高さ上限 − 他の部品の分」にして、背の低い画面でも詳細バーが見切れないようにする。 */
+     マスの高さ上限を240pxに抑えることで、縦スクロールバーを発生させず1画面にすっきり収める。 */
   grid-template-rows: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  gap: 6px;
   width: 100%;
   max-width: 530px;
-  height: clamp(150px, calc(min(560px, 66vh) - 190px), 330px); /* #party-roster の高さ上限(min(560px,66vh))から、見出し・トレイ・詳細バー・フッターの分(約190px)を引いた残り */
+  height: clamp(140px, calc(min(450px, 48vh) - 150px), 240px);
   background: rgba(255, 255, 255, 0.4);
-  padding: 7px;
+  padding: 6px;
   border-radius: 12px;
   border: 2px solid #9ecc80;
   box-sizing: border-box;
@@ -7558,21 +7567,26 @@ html.is-touch-device #mobile-action   { display: block; }
 .denpa-tray-slots {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex: 1 1 auto;
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.denpa-tray-slots::-webkit-scrollbar {
+  display: none;
 }
 .denpa-tray-slot {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   background: #ffffff;
   border: 2px solid #5a9e33;
   border-radius: 8px;
-  padding: 3px 6px;
+  padding: 2px 4px;
   cursor: pointer;
-  min-width: 82px;
+  min-width: 0;
   flex: 1 1 0;
   box-shadow: 0 1px 3px rgba(0,0,0,0.1);
   transition: transform 0.12s ease, border-color 0.12s ease;
@@ -7626,29 +7640,32 @@ html.is-touch-device #mobile-action   { display: block; }
   box-shadow: none;
 }
 .denpa-tray-slot-icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   object-fit: contain;
   flex-shrink: 0;
 }
 .denpa-tray-slot-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .denpa-tray-slot-name {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
   color: #2e6616;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 52px;
 }
 .denpa-tray-hp-track {
   width: 100%;
-  max-width: 46px;
-  height: 4px;
+  max-width: 42px;
+  height: 3.5px;
   background: #e0e0e0;
   border-radius: 2px;
   overflow: hidden;
@@ -7687,9 +7704,9 @@ html.is-touch-device #mobile-action   { display: block; }
   font-size: 11px;
 }
 .denpa-btn-heal {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
-  padding: 6px 10px;
+  padding: 4px 8px;
   background: linear-gradient(180deg, #ff6b81, #ee5253);
   color: #ffffff;
   border: 1.5px solid #ffffff;
@@ -7699,7 +7716,8 @@ html.is-touch-device #mobile-action   { display: block; }
   white-space: nowrap;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  flex-shrink: 0;
   transition: transform 0.12s ease;
 }
 .denpa-btn-heal:hover {
@@ -7763,7 +7781,7 @@ html.is-touch-device #mobile-action   { display: block; }
 }
 .denpa-equip-body {
   display: grid;
-  grid-template-columns: 190px 1fr;
+  grid-template-columns: minmax(195px, 215px) 1fr;
   gap: 10px;
   min-height: 270px;
 }
@@ -7812,7 +7830,8 @@ html.is-touch-device #mobile-action   { display: block; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 7px;
+  gap: 6px;
+  padding: 4px 6px;
   background: #ffffff;
   border: 2px solid #6cb347;
   border-radius: 8px;
@@ -7821,6 +7840,23 @@ html.is-touch-device #mobile-action   { display: block; }
   font-weight: 800;
   color: #265913;
   transition: all 0.12s ease;
+  box-sizing: border-box;
+  width: 100%;
+}
+.denpa-equip-part-btn .denpa-part-label {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-weight: 900;
+}
+.denpa-equip-part-btn .denpa-part-eq-name {
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  flex: 1 1 auto;
+  max-width: 115px;
 }
 .denpa-equip-part-btn.active {
   border-color: #ff9800;

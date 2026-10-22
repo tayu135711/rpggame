@@ -261,7 +261,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   allOutStrike(index: number = 0) {
     const notes = [330, 392, 494, 587, 659, 784];
-    const f = notes[Math.abs(index) % notes.length];
+    const f = notes[Math.abs(index) % notes.length] ?? 330;
     sweep(f, f * 1.8, 0.12, 'triangle', 0.11);
   },
   allOutFinish() {

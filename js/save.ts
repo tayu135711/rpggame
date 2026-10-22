@@ -819,6 +819,100 @@ function updateSaveMeta(): void {
 }
 
 /* ---------------------------------------------------------
+   セーブデータのエクスポート / インポート (ファイル入出力)
+--------------------------------------------------------- */
+function exportSaveToFile(): void {
+  try {
+    saveGame(false); // 最新の状態をセーブ
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) {
+      showToast('書き出せるセーブデータがありません');
+      return;
+    }
+    const blob = new Blob([raw], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const now = new Date();
+    const timestamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+    a.href = url;
+    a.download = `rpggame-save-${timestamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('セーブファイルを書き出しました！');
+  } catch (err) {
+    console.error('エクスポートに失敗しました', err);
+    showToast('ファイルの書き出しに しっぱいしました');
+  }
+}
+
+function importSaveFromFile(file: File): void {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const content = e.target?.result;
+      if (typeof content !== 'string') {
+        showToast('ファイルの読み込みに しっぱいしました');
+        return;
+      }
+      const data = JSON.parse(content);
+      // 基本的な構造チェック
+      if (!data || typeof data !== 'object' || (!data.trainer && !data.party && !data.coins && data.version === undefined)) {
+        showToast('セーブデータの形式が正しくありません');
+        return;
+      }
+
+      if (!window.confirm('選択したセーブデータを復元しますか？\n現在の進行状況は置き換えられます。')) {
+        return;
+      }
+
+      // 現在のセーブをバックアップ
+      const current = localStorage.getItem(SAVE_KEY);
+      if (current) localStorage.setItem(`${SAVE_KEY}_backup`, current);
+
+      localStorage.setItem(SAVE_KEY, content);
+      localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+
+      if (loadGame(true)) {
+        updateSaveMeta();
+        showToast('ファイルからセーブデータを復元しました！');
+        // もし島画面なら島の画面状態を同期
+        if (typeof renderPartyRoster === 'function') renderPartyRoster();
+        if (typeof renderBoxRoster === 'function') renderBoxRoster();
+        if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+      } else {
+        showToast('復元に しっぱいしました…');
+      }
+    } catch (err) {
+      console.error('インポートエラー', err);
+      showToast('有効なJSONセーブデータではありません');
+    }
+  };
+  reader.readAsText(file);
+}
+
+const btnExportSave = document.getElementById('btn-export-save');
+const btnImportSaveTrigger = document.getElementById('btn-import-save-trigger');
+const inputImportSave = document.getElementById('input-import-save') as HTMLInputElement | null;
+
+btnExportSave?.addEventListener('click', () => {
+  exportSaveToFile();
+});
+
+btnImportSaveTrigger?.addEventListener('click', () => {
+  inputImportSave?.click();
+});
+
+inputImportSave?.addEventListener('change', () => {
+  const file = inputImportSave.files?.[0];
+  if (file) {
+    importSaveFromFile(file);
+    inputImportSave.value = ''; // 次回同じファイルを選べるようにリセット
+  }
+});
+
+/* ---------------------------------------------------------
    離脱時オートセーブ
    (起動時の自動ロードは 2026/07/26 追加のタイトル画面が
     「つづきから」ボタンで明示的に行うようになったため、ここでは行わない)

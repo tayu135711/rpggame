@@ -879,6 +879,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
   const showNext = () => {
     if (!queue.length) {
       box.style.display = 'none';
+      if (btn) btn.onclick = null;
       onDone();
       return;
     }
@@ -889,9 +890,8 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
   };
 
-  if (btn && !btn._lootRevealBound) {
-    btn._lootRevealBound = true;
-    btn.addEventListener('click', showNext);
+  if (btn) {
+    btn.onclick = showNext;
   }
   showNext();
 }

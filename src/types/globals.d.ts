@@ -15,8 +15,17 @@ declare global {
     _lootRevealBound?: boolean;
   }
 
+
   interface Window {
     [key: string]: any;
+    // 主要なクロスファイルAPIの明示宣言
+    openIslandOverlay?: () => void;
+    closeIslandOverlay?: () => void;
+    saveGame?: (showMsg?: boolean) => boolean;
+    loadGame?: (showMsg?: boolean) => boolean;
+    showToast?: (msg: string) => void;
+    setBattleTimeout?: (fn: () => void, ms: number) => number;
+    clearAllBattleTimeouts?: () => void;
   }
 
   // Three.js r128 and vendor post-processing addons.

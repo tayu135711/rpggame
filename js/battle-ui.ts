@@ -124,8 +124,30 @@ const BATTLE_PACE_MULT: number = 1.6;
 // 2026/09/24 追加: 倍速機能とオートバトル
 window.isAutoBattle = false;
 window.battleTimeScale = 1.0;
+
+// 2026/10/22 追加: 戦闘スコープのタイマー一括管理
+// 戦闘が中断(逃走・リタイア・敗北・勝利)した際に、残存タイマーによる画面汚染や不正遷移を防ぐ
+const activeBattleTimeouts: number[] = [];
+function setBattleTimeout(fn: () => void, ms: number): number {
+  const id = window.setTimeout(() => {
+    const idx = activeBattleTimeouts.indexOf(id);
+    if (idx !== -1) activeBattleTimeouts.splice(idx, 1);
+    fn();
+  }, ms);
+  activeBattleTimeouts.push(id);
+  return id;
+}
+function clearAllBattleTimeouts(): void {
+  while (activeBattleTimeouts.length > 0) {
+    const id = activeBattleTimeouts.pop();
+    if (id !== undefined) clearTimeout(id);
+  }
+}
+window.setBattleTimeout = setBattleTimeout;
+window.clearAllBattleTimeouts = clearAllBattleTimeouts;
+
 function wait(ms: number): Promise<void> { 
-  return new Promise(resolve => setTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
+  return new Promise(resolve => setBattleTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
 }
 
 /** 現在ターゲット中の敵が「つかまえられない」相手(精霊の幻など)かどうか (2026/07/28 追加) */
@@ -1082,6 +1104,7 @@ if (btnDiamondConfirmNo) {
 
 function endBattle(): void {
   closeBattleMenu();
+  clearAllBattleTimeouts();
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
   if (typeof window.resetBattleCameraState === 'function') window.resetBattleCameraState();
   // ボス撃破後の自動帰還は、リタイアや別画面への遷移で戦闘だけ終了した場合も破棄する。

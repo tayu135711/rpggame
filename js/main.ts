@@ -1108,6 +1108,66 @@ if (btnTitleContinue) {
 }
 
 /* ---------------------------------------------------------
+   エラーバウンダリ (2026/10/22 追加)
+   ゲーム中に未処理の例外が発生した場合、画面を止めずに
+   「島に戻りますか？」のリカバリUIを表示する。
+   同じページでは最初の1回だけ表示し、連鎖エラーで
+   何度もダイアログが出ないようにする。
+--------------------------------------------------------- */
+{
+  let errorRecoveryShown = false;
+  function showErrorRecovery(errorInfo: string): void {
+    if (errorRecoveryShown) return;
+    errorRecoveryShown = true;
+    console.error('[エラーバウンダリ]', errorInfo);
+
+    // オーバーレイを動的に生成(HTMLに依存しない)
+    const overlay = document.createElement('div');
+    overlay.id = 'error-recovery-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;';
+    overlay.innerHTML = `<div style="background:#2a1f33;border:3px solid #ff6b6b;border-radius:14px;padding:24px;max-width:min(88vw,420px);color:#fff;text-align:center;font-family:sans-serif;">
+      <h2 style="margin:0 0 12px;font-size:1.2em;">⚠️ エラーが発生しました</h2>
+      <p style="margin:0 0 8px;font-size:.85em;color:#ccc;">ゲームを続けられなくなった可能性があります。</p>
+      <p style="margin:0 0 16px;font-size:.75em;color:#999;word-break:break-all;max-height:80px;overflow:auto;">${
+        errorInfo.replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 300)
+      }</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <button id="err-goto-island" style="background:var(--green,#4caf50);color:#fff;border:none;border-radius:8px;padding:10px 20px;font-size:1em;cursor:pointer;">🏝️ 島に戻る</button>
+        <button id="err-reload" style="background:#666;color:#fff;border:none;border-radius:8px;padding:10px 20px;font-size:1em;cursor:pointer;">🔄 リロード</button>
+        <button id="err-dismiss" style="background:transparent;color:#999;border:1px solid #666;border-radius:8px;padding:10px 20px;font-size:.9em;cursor:pointer;">このまま続ける</button>
+      </div>
+    </div>`;
+    document.body.appendChild(overlay);
+
+    overlay.querySelector('#err-goto-island')?.addEventListener('click', () => {
+      overlay.remove();
+      errorRecoveryShown = false;
+      try {
+        if (typeof saveGame === 'function') saveGame(false);
+        if (typeof openIslandOverlay === 'function') openIslandOverlay();
+      } catch { location.reload(); }
+    });
+    overlay.querySelector('#err-reload')?.addEventListener('click', () => {
+      try { if (typeof saveGame === 'function') saveGame(false); } catch { /* 保存できなくても続行 */ }
+      location.reload();
+    });
+    overlay.querySelector('#err-dismiss')?.addEventListener('click', () => {
+      overlay.remove();
+      errorRecoveryShown = false;
+    });
+  }
+
+  window.addEventListener('error', (e) => {
+    // リソース読み込みエラー(img/audio/scriptの404等)は無視し、実行時エラーだけ拾う
+    if (e.target && e.target !== window) return;
+    showErrorRecovery(e.message || String(e.error));
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    showErrorRecovery(String(e.reason));
+  });
+}
+
+/* ---------------------------------------------------------
    起動
 --------------------------------------------------------- */
 // 2026/10/16 追加: 保存してある画質設定(解像度・影・ブルーム)を、フィールド/島/戦闘の描画へ反映する。

@@ -199,6 +199,8 @@ function setupMazeFloor(): void {
   mazeFloorMesh.receiveShadow = true;
   if (window.scene) window.scene.add(mazeFloorMesh);
   stageDecorations.push(mazeFloorMesh);
+  const landmarkFn = (window as any).spawnStageThemeLandmark;
+  if (typeof landmarkFn === 'function') landmarkFn(cols, rows);
 }
 
 /* ---- シーン上のオブジェクトリスト (scene は main.js で定義) ---- */
@@ -208,6 +210,8 @@ let   mazeWallColliders: MazeWallCollider[] = [];
 let   stageDecorations: any[] = [];
 let   torches: any[]          = [];
 let   chests: MazeChest[]     = [];
+let   chestInteractKeyWasDown = false;
+let   chestHintUntil = 0;
 let   healSpots: MazeHealSpot[] = []; // { mesh, active } — active=trueの間は発動済み(再度離れるとfalseに戻る)
 let   bossGate: MazeBossGate | null = null;
 let   stageSecrets: MazeStageSecret[] = [];

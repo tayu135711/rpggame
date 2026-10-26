@@ -1225,18 +1225,106 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
       aura, intensity, phase: Math.random() * Math.PI * 2, radius,
     };
   }
+  // 表情が固定でも、呼吸とまばたきがあるだけで「置物感」が大きく減る。
+  // 既存モデルの顔パーツを作り直さず、暗色の小さな球体(目)だけを控えめに検出する。
+  const presentation = model.userData.characterPresentation || {};
+  const faceParts: any[] = [];
+  model.traverse((object: any) => {
+    if (!object?.isMesh || !object.geometry || object.userData?.characterOutline) return;
+    const type = object.geometry.type || '';
+    if (!/Sphere/i.test(type)) return;
+    const material = Array.isArray(object.material) ? object.material[0] : object.material;
+    const hex = material?.color?.getHex?.();
+    const radius = object.geometry.parameters?.radius;
+    if (typeof hex !== 'number' || typeof radius !== 'number' || radius > 0.13) return;
+    // 目に使う暗色だけ。頬・光・体色の小物は対象にしない。
+    if (hex > 0x555555) return;
+    faceParts.push({ mesh: object, baseY: object.scale.y });
+  });
+  model.userData.characterPresentation = {
+    ...presentation,
+    phase: presentation.phase ?? (model.id % 97) * 0.17,
+    baseRotationZ: model.rotation.z,
+    baseScale: model.scale.clone(),
+    faceParts,
+    nextBlinkAt: performance.now() + 1800 + (model.id % 1600),
+    blinkUntil: 0,
+    emotion: 'normal',
+    emotionUntil: 0,
+  };
   model.userData.characterPolishApplied = true;
   return model;
 }
 
-/** 強敵・主人公の足元アクセントをゆっくり動かし、静止画のような硬さを和らげる。 */
+/** 表情・呼吸・足元アクセントを更新し、静止画のような硬さを和らげる。 */
 function updateCharacterPresentation(model: any, elapsedMs: number) {
   const presentation = model?.userData?.characterPresentation;
-  if (!presentation?.aura) return;
+  if (!presentation) return;
   const t = elapsedMs * 0.001 + presentation.phase;
-  presentation.aura.rotation.z = t * 0.65;
-  presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
+  if (presentation.aura) {
+    presentation.aura.rotation.z = t * 0.65;
+    presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
+  }
+  // 攻撃・被弾・防御モーション中はそちらを優先して邪魔をしない。
+  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim;
+  if (!busy) {
+    const breath = Math.sin(t * 1.8) * 0.008;
+    model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * 0.006;
+    if (presentation.baseScale) {
+      model.scale.copy(presentation.baseScale);
+      model.scale.y *= (1 + breath);
+      model.scale.x *= (1 - breath * 0.35);
+    }
+  }
+
+  const now = elapsedMs;
+  if (now >= presentation.nextBlinkAt && presentation.blinkUntil <= now) {
+    presentation.blinkUntil = now + 105;
+  }
+  const blinking = presentation.blinkUntil > now;
+  presentation.faceParts?.forEach((part: any) => {
+    if (part.mesh) part.mesh.scale.y = part.baseY * (blinking ? 0.16 : 1);
+  });
+  if (presentation.blinkUntil > 0 && presentation.blinkUntil <= now) {
+    presentation.blinkUntil = 0;
+    presentation.nextBlinkAt = now + 2600 + ((model.id * 37) % 2200);
+  }
+
+  const chestAnim = model.userData.chestOpenAnim;
+  if (chestAnim) {
+    const p = Math.min(1, Math.max(0, (elapsedMs - chestAnim.start) / chestAnim.duration));
+    const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const arm = model.userData.armR;
+    if (arm) {
+      arm.rotation.x = chestAnim.baseArmX - Math.sin(Math.min(1, p * 1.35) * Math.PI) * (chestAnim.special ? 1.35 : 0.72);
+      arm.rotation.z = chestAnim.baseArmZ + Math.sin(p * Math.PI) * (chestAnim.special ? 0.14 : -0.08);
+    }
+    let angleDelta = chestAnim.targetY - chestAnim.baseY;
+    while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
+    while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+    model.rotation.y = chestAnim.baseY + angleDelta * eased;
+    if (chestAnim.rewardMesh) chestAnim.rewardMesh.rotation.y += 0.09;
+    if (p >= 1) {
+      if (arm) { arm.rotation.x = chestAnim.baseArmX; arm.rotation.z = chestAnim.baseArmZ; }
+      model.rotation.y = chestAnim.baseY;
+      if (chestAnim.rewardMesh) {
+        if (chestAnim.rewardMesh.parent) chestAnim.rewardMesh.parent.remove(chestAnim.rewardMesh);
+        if (typeof chestAnim.rewardMesh.geometry?.dispose === 'function') chestAnim.rewardMesh.geometry.dispose();
+        if (typeof chestAnim.rewardMesh.material?.dispose === 'function') chestAnim.rewardMesh.material.dispose();
+      }
+      delete model.userData.chestOpenAnim;
+    }
+  }
 }
+
+/** 戦闘演出から短い感情状態を渡すための共通入口。 */
+function setCharacterEmotion(model: any, emotion: string, durationMs = 500): void {
+  const presentation = model?.userData?.characterPresentation;
+  if (!presentation) return;
+  presentation.emotion = emotion;
+  presentation.emotionUntil = performance.now() + durationMs;
+}
+window.setCharacterEmotion = setCharacterEmotion;
 
 /** 属性のエフェクト色を、キャラクターの控えめな足元アクセントにも流用する。 */
 function getCharacterAccentColor(element: string | undefined, fallback: number): number {

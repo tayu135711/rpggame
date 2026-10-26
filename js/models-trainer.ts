@@ -1287,3 +1287,31 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
     u.armR.rotation.x *= 0.8;
   }
 }
+
+/** 宝箱操作用: 右手を伸ばす短い演出。金箱/証箱では手に光を掲げる。 */
+function playChestOpenAnimation(chest: any, special: boolean): void {
+  const player = (window as any).player;
+  if (!player?.userData?.armR) return;
+  const u = player.userData;
+  if (u.chestOpenAnim?.rewardMesh?.parent) u.chestOpenAnim.rewardMesh.parent.remove(u.chestOpenAnim.rewardMesh);
+  const currentY = player.rotation.y || 0;
+  const targetY = special
+    ? currentY + Math.PI
+    : Math.atan2(chest.mesh.position.x - player.position.x, chest.mesh.position.z - player.position.z);
+  let rewardMesh: any = null;
+  if (special) {
+    rewardMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.16, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xff8a18, emissiveIntensity: 0.75, flatShading: true })
+    );
+    rewardMesh.position.set(0, -0.4, 0.06);
+    rewardMesh.castShadow = true;
+    u.armR.add(rewardMesh);
+  }
+  u.chestOpenAnim = {
+    start: performance.now(), duration: special ? 1250 : 720,
+    special, baseY: currentY, targetY, baseArmX: u.armR.rotation.x,
+    baseArmZ: u.armR.rotation.z, rewardMesh,
+  };
+}
+window.playChestOpenAnimation = playChestOpenAnimation;

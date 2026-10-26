@@ -501,9 +501,13 @@ function tryOpenSwitchGatesSilently(groupId: string | number): void {
  * idを渡しておくと、以前このidで既に押されていた場合(学びの回廊から戻った場合など)は
  * 押された見た目・状態のまま復元される (2026/09/11 追加。openedChestIdsと同じ考え方)。
  */
-function spawnSwitchButton(x: number, z: number, groupId: string | number, id: string | null = null): void {
+function spawnSwitchButton(x: number, z: number, groupId: string | number, id: string | null = null, colorHex?: number): void {
   const mesh = buildSwitchButton();
   mesh.position.set(x, 0, z);
+  if (typeof colorHex === 'number' && mesh.userData.padMat) {
+    mesh.userData.padMat.color.setHex(colorHex);
+    mesh.userData.padMat.emissive.setHex(colorHex);
+  }
   if (window.scene) window.scene.add(mesh);
   const btn: MazeSwitchButton = { mesh, x, z, groupId, pressed: false, id };
   switchButtons.push(btn);
@@ -541,7 +545,14 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     if (typeof window.showToast === 'function') window.showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
   } else {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
-    if (need > 0 && typeof window.showToast === 'function') window.showToast(`ボタンを押した！ (のこり ${need}こ)`);
+    if (need > 0 && typeof window.showToast === 'function') {
+      const message = String(btn.groupId) === 'stage3-f1-fruit-colors'
+        ? `フルーツの色を見つけた！ (あと ${need}色)`
+        : String(btn.groupId) === 'stage5-f1-spirit-light'
+          ? `精霊の光が ともった！ (あと ${need}つ)`
+          : `ボタンを押した！ (のこり ${need}こ)`;
+      window.showToast(message);
+    }
   }
 }
 
@@ -758,6 +769,7 @@ function openChest(chest: MazeChest): void {
     }
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
     if (typeof window.showToast === 'function') window.showToast('ギギギ……その宝箱、動いた！？ ミミックだ！');
+    if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
     if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
     setTimeout(() => {
       if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
@@ -767,6 +779,7 @@ function openChest(chest: MazeChest): void {
     return;
   }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
+  if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward);
   if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
   if (chest.id) {
     openedChestIds.add(chest.id);
@@ -1097,6 +1110,209 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
     });
   });
 }
+
+/**
+ * 迷路に入った直後に、そのステージらしさを視覚で伝えるランドマーク。
+ * 既存の床・壁・敵配置とは独立した「見せ場」なので、迷路生成や攻略難度を変更しない。
+ * ステージごとに形を変え、単なる色違いの使い回しにならないようにする。
+ */
+function spawnStageThemeLandmark(cols: number, rows: number): void {
+  if (typeof currentStageNo !== 'number' || currentMapMode !== 'stage' || !window.scene) return;
+  const stageNo = currentStageNo;
+  if (stageNo === 10) return; // 祭壇は専用の建築物を持つ
+
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
+  const x = cellToWorldX(Math.max(1, cols - 2));
+  const z = cellToWorldZ(Math.max(1, Math.floor(rows * 0.2)));
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+
+  const baseColors: Record<number, number> = {
+    1: 0xffb36b, 2: 0xe8c58a, 3: 0xf05c74, 4: 0x4fa8bd, 5: 0x9be8ff,
+    6: 0x4a9eb4, 7: 0xe35b2d, 8: 0xd99a45, 9: 0xb34d5a, 11: 0x8e62d1,
+    12: 0x6fc59b, 13: 0xe77d70,
+  };
+  const accent = baseColors[stageNo] || 0xd6a447;
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x332b30, roughness: 0.9, flatShading: true });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.16, roughness: 0.7, flatShading: true });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 0.18, 10), baseMat);
+  base.position.y = 0.09;
+  base.castShadow = true;
+  group.add(base);
+
+  const addMesh = (mesh: any, y = 0.8, scale = 1): void => {
+    mesh.position.y = y;
+    mesh.scale.setScalar(scale);
+    mesh.castShadow = true;
+    group.add(mesh);
+  };
+  switch (stageNo) {
+    case 1: { // ケーキ：段々のスポンジとチェリー
+      addMesh(new THREE.CylinderGeometry(0.58, 0.68, 0.42, 10), 0.38);
+      addMesh(new THREE.CylinderGeometry(0.42, 0.5, 0.25, 10), 0.7);
+      const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: 0xd93358, emissive: 0x3a0710 }));
+      cherry.position.set(0, 1.0, 0); cherry.castShadow = true; group.add(cherry); break;
+    }
+    case 2: { // 和菓子：餅の輪と竹串
+      addMesh(new THREE.TorusGeometry(0.42, 0.16, 10, 20), 0.48);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.25, 8), new THREE.MeshStandardMaterial({ color: 0x8f5d2d }));
+      stick.rotation.z = 0.42; stick.position.set(0.28, 0.72, 0); group.add(stick); break;
+    }
+    case 3: { // フルーツ：三色の果実
+      [0xe84f5b, 0xf6bd3d, 0x62c76a].forEach((color, i) => {
+        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.12 }));
+        fruit.position.set((i - 1) * 0.34, 0.55 + (i === 1 ? 0.18 : 0), 0); fruit.castShadow = true; group.add(fruit);
+      }); break;
+    }
+    case 4: { // カニ：甲羅と左右の爪
+      addMesh(new THREE.SphereGeometry(0.55, 10, 6), 0.55, 1);
+      [-1, 1].forEach(side => {
+        const claw = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.07, 8, 12, Math.PI * 1.35), accentMat);
+        claw.rotation.z = side * 0.4; claw.position.set(side * 0.65, 0.62, 0); group.add(claw);
+      }); break;
+    }
+    case 5: case 11: { // 精霊/深淵：浮遊する結晶
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), accentMat);
+      crystal.rotation.set(0.2, 0.4, 0.1); crystal.position.y = 0.92; crystal.castShadow = true; group.add(crystal); break;
+    }
+    case 6: { // 港：浮き輪と係留杭
+      addMesh(new THREE.TorusGeometry(0.48, 0.12, 10, 20), 0.55);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x8b5a35 }));
+      pole.position.set(0, 0.7, 0); group.add(pole); break;
+    }
+    case 7: { // 焼肉：小さな鉄板と炭火
+      addMesh(new THREE.BoxGeometry(1.0, 0.18, 0.72), 0.42);
+      [-0.25, 0, 0.25].forEach(px => {
+        const coal = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: 0xff6a2d, emissive: 0xff2400, emissiveIntensity: 0.8 }));
+        coal.position.set(px, 0.62, 0); group.add(coal);
+      }); break;
+    }
+    case 8: { // パン：焼きたてのパン山
+      addMesh(new THREE.SphereGeometry(0.48, 10, 8), 0.56, 1.05);
+      const cut = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.55), new THREE.MeshStandardMaterial({ color: 0xffd88a }));
+      cut.rotation.z = -0.25; cut.position.set(0, 0.74, 0); group.add(cut); break;
+    }
+    case 9: { // 城：王冠
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.72, 5), accentMat);
+      crown.position.y = 0.75; crown.rotation.y = Math.PI / 5; crown.castShadow = true; group.add(crown); break;
+    }
+    case 12: { // 森：キノコと苔石
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.55, 8), new THREE.MeshStandardMaterial({ color: 0xd8c7a1 }));
+      stem.position.set(0, 0.4, 0); group.add(stem);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 6), accentMat);
+      cap.scale.y = 0.48; cap.position.set(0, 0.76, 0); group.add(cap); break;
+    }
+    case 13: { // スイートポテト：焼き芋の断面
+      // Three.js r128にはCapsuleGeometryがないため、球体を伸ばして代用する。
+      const potato = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshStandardMaterial({ color: 0xa84b3a, flatShading: true }));
+      potato.rotation.z = Math.PI / 2.3; potato.scale.set(1.5, 0.72, 0.72); potato.position.y = 0.55; potato.castShadow = true; group.add(potato);
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffc36c, emissive: 0xff6a2d, emissiveIntensity: 0.4 }));
+      glow.position.set(0, 0.58, 0.2); group.add(glow); break;
+    }
+    default: addMesh(new THREE.OctahedronGeometry(0.4, 0), accentMat, 1); break;
+  }
+
+  // 中央のシンボルだけでは遠目に似て見えるため、入口付近にだけ置く
+  // 「そのステージらしい小物の組み合わせ」も追加する。通路を塞がない位置に
+  // まとめ、当たり判定は持たせず、探索の視認性と雰囲気だけを変える。
+  const propMat = (color: number, emissive = 0x000000): any => new THREE.MeshStandardMaterial({
+    color, emissive, emissiveIntensity: emissive ? 0.35 : 0, roughness: 0.82, flatShading: true,
+  });
+  const addSideProp = (mesh: any, px: number, pz: number, py = 0.35): void => {
+    // geometryをそのまま渡した小物は、ステージの基調色でMesh化する。
+    const object = mesh && mesh.isBufferGeometry
+      ? new THREE.Mesh(mesh, propMat(accent))
+      : mesh;
+    object.position.set(px, py, pz);
+    object.castShadow = true;
+    group.add(object);
+  };
+  switch (stageNo) {
+    case 1: { // ケーキ屋の入口: クリーム柱とキャンドル
+      [-0.95, 0.95].forEach(px => addSideProp(new THREE.CylinderGeometry(0.11, 0.16, 0.7, 8), px, 0, 0.35));
+      [-0.95, 0.95].forEach(px => addSideProp(new THREE.SphereGeometry(0.12, 8, 6), px, 0, 0.78));
+      break;
+    }
+    case 2: { // 月見庭園: 竹垣の短い門
+      [-0.9, 0.9].forEach(px => addSideProp(new THREE.CylinderGeometry(0.08, 0.1, 1.2, 8), px, 0, 0.6));
+      addSideProp(new THREE.BoxGeometry(1.8, 0.08, 0.1), 0, 0, 1.08);
+      break;
+    }
+    case 3: { // フルーツパーラー: 色ガラスの三連台
+      [0xe84f5b, 0xf6bd3d, 0x62c76a].forEach((color, i) => {
+        addSideProp(new THREE.CylinderGeometry(0.14, 0.18, 0.65, 8), (i - 1) * 0.48, 0.65, 0.33);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), propMat(color, color));
+        addSideProp(orb, (i - 1) * 0.48, 0.65, 0.76);
+      });
+      break;
+    }
+    case 4: { // 潮だまり: 波止場の杭と浮き輪
+      [-0.95, 0.95].forEach(px => addSideProp(new THREE.CylinderGeometry(0.09, 0.12, 1.25, 8), px, 0, 0.62));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.09, 8, 18), propMat(0xffd35a));
+      addSideProp(ring, 0, 0.15, 0.62);
+      break;
+    }
+    case 5: { // 精霊の泉: 水面の輪と浮遊光
+      const pool = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.08, 8, 24), propMat(0x7ee8ff, 0x2b9bb7));
+      addSideProp(pool, 0, 0, 0.22);
+      [-0.58, 0.58].forEach(px => {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), propMat(0xd9fbff, 0x73dfff));
+        addSideProp(orb, px, 0.08, 1.35);
+      });
+      break;
+    }
+    case 6: { // 港: 木箱と網の杭
+      [-0.85, 0.85].forEach(px => addSideProp(new THREE.BoxGeometry(0.38, 0.38, 0.38), px, 0.05, 0.2));
+      addSideProp(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 8), 0, 0, 0.55);
+      break;
+    }
+    case 7: { // 焼肉: 炭火台と煙突
+      addSideProp(new THREE.BoxGeometry(1.35, 0.16, 0.65), 0, 0, 0.38);
+      [-0.35, 0, 0.35].forEach(px => addSideProp(new THREE.SphereGeometry(0.1, 8, 6), px, 0, 0.55));
+      addSideProp(new THREE.CylinderGeometry(0.12, 0.18, 0.9, 8), 0, 0, 1.05);
+      break;
+    }
+    case 8: { // パン工房: 小麦袋と焼き窯の煙
+      [-0.72, 0.72].forEach(px => addSideProp(new THREE.SphereGeometry(0.3, 8, 6), px, 0, 0.3));
+      addSideProp(new THREE.CylinderGeometry(0.16, 0.2, 0.75, 8), 0, 0, 0.7);
+      break;
+    }
+    case 9: { // 深海城: 二本の石柱
+      [-0.92, 0.92].forEach(px => addSideProp(new THREE.CylinderGeometry(0.16, 0.22, 1.5, 8), px, 0, 0.75));
+      addSideProp(new THREE.BoxGeometry(1.9, 0.16, 0.16), 0, 0, 1.35);
+      break;
+    }
+    case 11: { // 灯りの深淵: 低い灯籠と暗い光
+      [-0.72, 0.72].forEach(px => {
+        addSideProp(new THREE.CylinderGeometry(0.13, 0.18, 0.7, 8), px, 0, 0.35);
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), propMat(0xb9d8ff, 0x4a6dff));
+        addSideProp(lamp, px, 0, 0.82);
+      });
+      break;
+    }
+    case 12: { // 湿った森: きのこの群生
+      [-0.75, 0.65].forEach((px, i) => {
+        addSideProp(new THREE.CylinderGeometry(0.08, 0.13, 0.45 + i * 0.12, 8), px, 0.1, 0.25);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24 + i * 0.04, 8, 6), propMat(i ? 0x72d6b0 : 0x4e91d1, i ? 0x183d2d : 0x10243e));
+        cap.scale.y = 0.45;
+        addSideProp(cap, px, 0.1, 0.62 + i * 0.12);
+      });
+      break;
+    }
+    case 13: { // 記憶の焼き芋: 焼けた石と記憶のリボン
+      [-0.78, 0.78].forEach(px => addSideProp(new THREE.DodecahedronGeometry(0.25, 0), px, 0, 0.25));
+      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.035, 6, 18), propMat(0xd98bc8, 0x6b2c76));
+      ribbon.rotation.x = Math.PI / 2;
+      addSideProp(ribbon, 0, 0, 0.95);
+      break;
+    }
+    default: break;
+  }
+
+  window.scene.add(group);
+  stageDecorations.push(group);
+}
+window.spawnStageThemeLandmark = spawnStageThemeLandmark;
 
 function setupBossArena(): void {
   currentMapMode = 'bossArena';
@@ -1787,7 +2003,7 @@ function revealStageSecret(secret: MazeStageSecret): void {
   }
   if (secret.kind === 'chest') {
     spawnChest(secret.x, secret.z, false, secret.id);
-    if (typeof window.showToast === 'function') window.showToast('ひみつの たからばこを みつけた！');
+    if (typeof window.showToast === 'function') window.showToast(String(secret.message || 'ひみつの たからばこを みつけた！'));
   } else if (secret.kind === 'enemy') {
     spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
     if (typeof window.showToast === 'function') window.showToast('どこからか かくれたモンスターが あらわれた！');

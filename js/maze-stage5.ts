@@ -96,17 +96,35 @@ function setupStage5Floor1(): void {
     braidMaze(grid, cols, rows);
     resetExploration(grid, 'ステージ5 (1かい)');
 
+    // 精霊の光を2つ集める寄り道。階段へ向かう本線は塞がない。
+    const spiritGateCol = Math.max(1, Math.floor(cols * 0.65));
+    let spiritGateHandle: any = null;
+
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
+        if (cell.walls.N) {
+          if (r === 0 && c === spiritGateCol) {
+            spiritGateHandle = addRemovableWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
+          } else {
+            addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
+          }
+        }
         if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
         if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
         if (cell.walls.W) addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
       }
     }
+
+    const spiritRoomX = cellToWorldX(spiritGateCol);
+    const spiritRoomZ = cellToWorldZ(-1);
+    addWallSegment(spiritRoomX, spiritRoomZ - cellConst / 2, cellConst, wallThick);
+    addWallSegment(spiritRoomX - cellConst / 2, spiritRoomZ, wallThick, cellConst);
+    addWallSegment(spiritRoomX + cellConst / 2, spiritRoomZ, wallThick, cellConst);
+    spawnChest(spiritRoomX, spiritRoomZ, true, 'stage5-f1-spirit-sanctuary');
+    registerSwitchGate(spiritGateHandle, 'stage5-f1-spirit-light', 2);
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.5
@@ -145,7 +163,7 @@ function setupStage5Floor1(): void {
       nextAction: () => setupStage5Floor2(),
     });
 
-    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`, `-1,${spiritGateCol}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
@@ -169,6 +187,21 @@ function setupStage5Floor1(): void {
         chestUsed.add(key);
         placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage5-f1-secret-${r}-${c}` });
         break;
+      }
+    }
+
+    {
+      let lightCount = 0, lightGuard = 0;
+      while (lightCount < 2 && lightGuard < 500) {
+        lightGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key) || (r === 0 && c === spiritGateCol)) continue;
+        chestUsed.add(key);
+        const lightColors = [0x8de8ff, 0xd9a7ff];
+        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage5-f1-spirit-light', `stage5-f1-spirit-light-${lightCount}-${r}-${c}`, lightColors[lightCount]);
+        lightCount++;
       }
     }
 

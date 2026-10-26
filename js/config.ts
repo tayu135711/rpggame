@@ -1161,6 +1161,56 @@ const STAGES: StageDef[] = [
 ];
 
 /**
+ * ステージごとの「見た目」と迷路体験の設計台帳。
+ * 実装を各 maze-stage*.ts に分けても、ここで各ステージの個性を一覧できるようにする。
+ * propFamilies/signature は新ステージ追加時に色違いの再利用だけになっていないか検査する。
+ */
+interface StageVisualProfile {
+  stageNo: number;
+  signature: string;
+  atmosphere: string;
+  propFamilies: string[];
+  mazeConcept: string;
+}
+const STAGE_VISUAL_PROFILES: StageVisualProfile[] = [
+  { stageNo: 1,  signature: 'sugar-cake-village', atmosphere: '焼きたての甘い香り', propFamilies: ['ケーキ', 'キャンディ', '暖炉の灯り'], mazeConcept: '甘い香りを追う小部屋' },
+  { stageNo: 2,  signature: 'wagashi-moon-garden', atmosphere: '月明かりと和菓子の庭', propFamilies: ['もち', '竹垣', '小さな社'], mazeConcept: '押した順に甘味の道が開く' },
+  { stageNo: 3,  signature: 'fruit-parlor-color', atmosphere: '果汁がきらめく色彩の回廊', propFamilies: ['果実', 'グラス', '色ガラス'], mazeConcept: '色の違う道を選ぶ分かれ道' },
+  { stageNo: 4,  signature: 'crab-tide-bastion', atmosphere: '潮騒と甲殻の砦', propFamilies: ['カニの堤防', '潮だまり', '錨'], mazeConcept: '潮の音を頼りに進む海辺の道' },
+  { stageNo: 5,  signature: 'spirit-blue-sanctuary', atmosphere: '精霊の光が浮かぶ静かな海', propFamilies: ['水晶', '浮遊する光', '珊瑚'], mazeConcept: '光の目印をつなぐ静寂の迷路' },
+  { stageNo: 6,  signature: 'seafood-harbor-depths', atmosphere: '港の喧騒と深い青', propFamilies: ['木箱', '漁網', '浮き輪'], mazeConcept: '満ち引きで開く水路と隠し浜' },
+  { stageNo: 7,  signature: 'grill-lava-kitchen', atmosphere: '鉄板の熱気と煙', propFamilies: ['炭火', '鉄板', '換気煙突'], mazeConcept: '熱が上がる前に冷却地点を探す' },
+  { stageNo: 8,  signature: 'bakery-sleeping-oven', atmosphere: '小麦粉と焼きたての香り', propFamilies: ['パン籠', '小麦袋', '大きな窯'], mazeConcept: '音を立てず眠る強敵を避ける' },
+  { stageNo: 9,  signature: 'crab-king-undersea-castle', atmosphere: '深海の王城と赤い灯火', propFamilies: ['石柱', '王座の灯り', '甲殻の門'], mazeConcept: '四つの守りを越えて王へ近づく' },
+  { stageNo: 10, signature: 'proof-torii-altar', atmosphere: '証をささげる静かな祭壇', propFamilies: ['鳥居', '証の額', '紫の灯'], mazeConcept: '戦いではなく、知識と証を選ぶ' },
+  { stageNo: 11, signature: 'void-lantern-abyss', atmosphere: '灯りだけが残る深い闇', propFamilies: ['灯火', '黒い石', '光の器'], mazeConcept: '集めた灯りで闇の道を保つ' },
+  { stageNo: 12, signature: 'eerie-forest-mushroom', atmosphere: '湿った森と青緑の胞子', propFamilies: ['大樹', '倒木', '光るキノコ'], mazeConcept: '松明と足場を見極める森の三層' },
+  { stageNo: 13, signature: 'sweet-potato-memory', atmosphere: '夕焼け色の甘くほろ苦い記憶', propFamilies: ['焼き菓子', '記憶の灯', '紫の花'], mazeConcept: '見つけた記憶を追って進む隠れ道' },
+];
+function getStageVisualProfile(stageNo: number): StageVisualProfile | null {
+  return STAGE_VISUAL_PROFILES.find(profile => profile.stageNo === stageNo) || null;
+}
+function validateStageVisualProfiles(): string[] {
+  const issues: string[] = [];
+  const normalStageNos = STAGES.map(stage => stage.no);
+  const profilesByStage = new Map(STAGE_VISUAL_PROFILES.map(profile => [profile.stageNo, profile]));
+  const signatures = new Map<string, number>();
+  for (const stageNo of normalStageNos) {
+    const profile = profilesByStage.get(stageNo);
+    if (!profile) { issues.push(`stage${stageNo}: ビジュアルテーマがない`); continue; }
+    if (profile.propFamilies.length < 3) issues.push(`stage${stageNo}: オブジェクト系統が3種類未満`);
+    if (!profile.mazeConcept.trim()) issues.push(`stage${stageNo}: 迷路コンセプトがない`);
+    if (signatures.has(profile.signature)) issues.push(`stage${stageNo}: stage${signatures.get(profile.signature)}とビジュアル識別子が重複`);
+    signatures.set(profile.signature, stageNo);
+  }
+  return issues;
+}
+const STAGE_VISUAL_PROFILE_ISSUES = validateStageVisualProfiles();
+if (STAGE_VISUAL_PROFILE_ISSUES.length > 0) console.warn('[config] ステージビジュアル設定:', STAGE_VISUAL_PROFILE_ISSUES);
+window.getStageVisualProfile = getStageVisualProfile;
+window.validateStageVisualProfiles = validateStageVisualProfiles;
+
+/**
  * ステージ選択ポップアップ用: そのステージのモンスターのレベル目安を計算する
  * (2026/08/17 追加)。calcCaptureLevel/rollDisplayLevelForStageと同じ「ステージ基準値」の
  * 考え方をそのまま流用し、雑魚〜ボスのだいたいのレベル幅と、ポップアップに出す

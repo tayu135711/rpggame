@@ -154,6 +154,23 @@ function setupStage11() {
       lightSpawned++;
     }
 
+    // 灯りを集める本線とは別に、暗がりの奥へ寄り道した人だけが見つける記憶箱。
+    // ランダム配置だが、敵・宝箱・灯りとは重ならないようにする。
+    let memoryGuard = 0;
+    while (memoryGuard++ < 500) {
+      const r = Math.floor(Math.random() * MAZE_ROWS);
+      const c = Math.floor(Math.random() * MAZE_COLS);
+      const key = `${r},${c}`;
+      if (chestUsed.has(key)) continue;
+      chestUsed.add(key);
+      placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {
+        kind: 'chest',
+        id: `stage11-memory-${r}-${c}`,
+        message: '暗闇の奥で なくした記憶のかけらをみつけた！',
+      });
+      break;
+    }
+
     // 学びの回廊 入口 (16シート参照。他ステージ同様に1箇所)
     {
       let corridorGuard = 0;

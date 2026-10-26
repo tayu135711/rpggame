@@ -849,6 +849,7 @@ function updateFieldFollowers(dt: number): void {
     }
     // ふわふわ浮遊
     model.position.y = Math.sin(performance.now() / 400 + model.id) * 0.05;
+    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(model, performance.now());
     leaderPos = model.position;
   }
 }

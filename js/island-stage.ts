@@ -1248,8 +1248,9 @@ function selectStage(st: any, tileEl: any) {
   const discoveryEl = document.getElementById('stage-detail-discovery');
   if (discoveryEl) {
     const preview = STAGE_DISCOVERY_PREVIEWS[st.no];
+    const visualProfile = typeof window.getStageVisualProfile === 'function' ? window.getStageVisualProfile(st.no) : null;
     if (preview && st.unlocked) {
-      discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うかも</div><div class="stage-discovery-mood">${preview.mood}</div><div class="stage-discovery-foods">${preview.foods.map(food => `<span>${food}</span>`).join('')}</div><div class="stage-discovery-hint">${preview.hint}</div>`;
+      discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うかも</div><div class="stage-discovery-mood">${preview.mood}</div><div class="stage-discovery-foods">${preview.foods.map(food => `<span>${food}</span>`).join('')}</div>${visualProfile ? `<div class="stage-discovery-concept">迷路：${visualProfile.mazeConcept}</div>` : ''}<div class="stage-discovery-hint">${preview.hint}</div>`;
       discoveryEl.className = 'stage-discovery has-preview';
     } else {
       discoveryEl.innerHTML = '<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">解放すると、食材のヒントが見られるよ…</div>';

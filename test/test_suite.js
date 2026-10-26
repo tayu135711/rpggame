@@ -2408,6 +2408,66 @@ test('迷路の雰囲気: ステージごとのカメラ視点を用意する', 
   assert.ok(main.includes('currentStageNo') && main.includes('stageOffset'), '現在ステージに応じてカメラを切り替える');
 });
 
+test('ステージ個性: 全ステージに固有のビジュアル系統と迷路コンセプトがある', () => {
+  const config = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.ts'), 'utf8');
+  const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  assert.ok(config.includes('STAGE_VISUAL_PROFILES') && config.includes('validateStageVisualProfiles'), 'ステージ個性の台帳と検証がある');
+  assert.ok(config.includes('signature:') && config.includes('propFamilies:') && config.includes('mazeConcept:'), '背景・オブジェクト・迷路の識別情報がある');
+  assert.ok(stage.includes('getStageVisualProfile') && stage.includes('stage-discovery-concept'), '選択画面に迷路コンセプトを表示する');
+});
+
+test('ステージ3寄り道: 3色の果実ボタンで隠しパーラーを開く', () => {
+  const stage3 = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-stage3.ts'), 'utf8');
+  const maze = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
+  assert.ok(stage3.includes('stage3-f1-fruit-colors') && stage3.includes('stage3-f1-fruit-parlor'), '果実色ギミックと隠し報酬がある');
+  assert.ok(stage3.includes('fruitColors') && stage3.includes('spawnSwitchButton'), 'ボタンが3色で生成される');
+  assert.ok(stage3.includes('registerSwitchGate(fruitGateHandle'), '3色をそろえた時にゲートが開く');
+  assert.ok(maze.includes('colorHex?: number'), '既存ボタンにも影響しない色指定拡張がある');
+});
+
+test('ステージ4ギミック: 釣りで海路を開く仕組みが実マップから呼ばれる', () => {
+  const stage4 = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-stage4.ts'), 'utf8');
+  const maze = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
+  assert.ok(stage4.includes('placeMazeFishingGate') && stage4.includes('fishingSpot'), 'ステージ4で釣り場ゲートを配置する');
+  assert.ok(maze.includes('魚が つれた！ 道が ひらけた！'), '釣り成功時の結果が分かる');
+  assert.ok(maze.includes('Zで つりを する(魚を釣らないと この先へ進めない)'), '釣りの目的を近づいた時に説明する');
+});
+
+test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () => {
+  const stage5 = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-stage5.ts'), 'utf8');
+  const maze = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
+  assert.ok(stage5.includes('stage5-f1-spirit-light') && stage5.includes('stage5-f1-spirit-sanctuary'), '精霊の光ギミックと報酬部屋がある');
+  assert.ok(stage5.includes('lightCount < 2') && stage5.includes('registerSwitchGate(spiritGateHandle'), '2つの光を集めてゲートを開く');
+  assert.ok(maze.includes('精霊の光が ともった！'), '精霊の光の進行メッセージがある');
+});
+  test('ステージ11/13寄り道: 記憶をテーマにした隠し箱がある', () => {
+    const root = path.join(__dirname, '..');
+    const stage11 = fs.readFileSync(path.join(root, 'js/maze-stage11.ts'), 'utf8');
+    const stage13 = fs.readFileSync(path.join(root, 'js/maze-stage13.ts'), 'utf8');
+    assert(stage11.includes('stage11-memory-') && stage11.includes('なくした記憶のかけら'), 'ステージ11の記憶箱が定義されている');
+    assert(stage13.includes('stage13-memory-') && stage13.includes('思い出の箱'), 'ステージ13の思い出箱が定義されている');
+    assert(stage11.includes('placeHiddenStageSecret') && stage13.includes('placeHiddenStageSecret'), '両ステージが共通の調べる操作を使っている');
+  });
+  test('キャラクター表情: 共通のまばたき・呼吸・感情入口がある', () => {
+    const common = fs.readFileSync(path.join(__dirname, '..', 'js/models-common.ts'), 'utf8');
+    const effects = fs.readFileSync(path.join(__dirname, '..', 'js/battle-effects.ts'), 'utf8');
+    const party = fs.readFileSync(path.join(__dirname, '..', 'js/party.ts'), 'utf8');
+    assert(common.includes('faceParts') && common.includes('nextBlinkAt'), '目パーツのまばたき状態がある');
+    assert(common.includes('const breath ='), '待機中の呼吸アニメーションがある');
+    assert(common.includes('window.setCharacterEmotion'), '共通の感情入口が公開されている');
+    assert(effects.includes("setCharacterEmotion(mesh, 'hurt'"), '被弾時に表情状態を切り替える');
+    assert(party.includes('updateCharacterPresentation(model'), 'フィールドの仲間にも表情更新を適用する');
+  });
+  test('宝箱操作: 確認ダイアログなしでキー開封と手の演出につながる', () => {
+    const main = fs.readFileSync(path.join(__dirname, '..', 'js/main.ts'), 'utf8');
+    const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
+    const trainer = fs.readFileSync(path.join(__dirname, '..', 'js/models-trainer.ts'), 'utf8');
+    assert(main.includes('chestJustPressed') && main.includes('openChest(chest)'), '近接キーで直接開封する');
+    assert(!main.includes('showChestConfirm(chest)'), '通常の近接処理から確認ダイアログを外している');
+    assert(maze.includes('playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward)'), '特別箱で掲げる演出を呼ぶ');
+    assert(trainer.includes('u.armR.rotation.x') && trainer.includes('rewardMesh'), '右手と獲得アイテムの演出がある');
+  });
+
 test('島デコ: 設置済みデコを解放済みの空きスポットへ移動できる', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');

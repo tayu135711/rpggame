@@ -101,17 +101,36 @@ function setupStage3Floor1(): void {
     braidMaze(grid, cols, rows);
     resetExploration(grid, 'ステージ3 (1かい)');
 
+    // 赤・黄・緑の「色」を集めると、メイン進行とは別の隠しパーラーが開く。
+    const fruitGateCol = Math.max(1, Math.floor(cols / 2));
+    let fruitGateHandle: any = null;
+
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const cell = grid[r]![c]!;
         const cx   = cellToWorldX(c);
         const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
+        if (cell.walls.N) {
+          if (r === 0 && c === fruitGateCol) {
+            fruitGateHandle = addRemovableWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
+          } else {
+            addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
+          }
+        }
         if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
         if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
         if (cell.walls.W) addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
       }
     }
+
+    // 迷路の外側に、3色をそろえた時だけ入れる小さな隠しパーラーを作る。
+    const secretX = cellToWorldX(fruitGateCol);
+    const secretZ = cellToWorldZ(-1);
+    addWallSegment(secretX, secretZ - cellConst / 2, cellConst, wallThick);
+    addWallSegment(secretX - cellConst / 2, secretZ, wallThick, cellConst);
+    addWallSegment(secretX + cellConst / 2, secretZ, wallThick, cellConst);
+    spawnChest(secretX, secretZ, true, 'stage3-f1-fruit-parlor');
+    registerSwitchGate(fruitGateHandle, 'stage3-f1-fruit-colors', 3);
 
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.6
@@ -150,7 +169,7 @@ function setupStage3Floor1(): void {
       nextAction: () => setupStage3Floor2(),
     });
 
-    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`, `-1,${fruitGateCol}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
@@ -174,6 +193,21 @@ function setupStage3Floor1(): void {
         chestUsed.add(key);
         placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage3-f1-secret-${r}-${c}` });
         break;
+      }
+    }
+
+    {
+      let buttonSpawned = 0, buttonGuard = 0;
+      while (buttonSpawned < 3 && buttonGuard < 500) {
+        buttonGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        const key = `${r},${c}`;
+        if (chestUsed.has(key) || (r === 0 && c === fruitGateCol)) continue;
+        chestUsed.add(key);
+        const fruitColors = [0xe84f5b, 0xf6bd3d, 0x62c76a];
+        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage3-f1-fruit-colors', `stage3-f1-fruit-color-${buttonSpawned}-${r}-${c}`, fruitColors[buttonSpawned]);
+        buttonSpawned++;
       }
     }
 

@@ -1552,6 +1552,7 @@ function spawnImpactDust(mesh: BattleObject3DLike, strength: number = 1): void {
 
 function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean }) {
   if (!mesh) return;
+  if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(mesh, 'hurt', opts?.big ? 650 : 420);
   // settleAnim(自分の攻撃モーション後の着地バウンド)が残っている状態で被弾した場合、
   // 優先度の都合でhitAnimの表示が遅延しないよう先に消しておく。
   delete mesh.userData.settleAnim;

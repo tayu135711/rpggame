@@ -690,20 +690,27 @@ function animate() {
     // マップ探索中のモンスターLv表示 (2026/08/15追加・仕様会議④)
     if (typeof updateEnemyLevelLabels === 'function') updateEnemyLevelLabels();
 
-    // 宝箱: 近づいたら自動で開けず、「あけますか？」を確認する (2026/07/25 修正)
-    // 2026/09/01 修正: 汎用ConfirmDialogに移行したため confirmDialogOpen を見る
+    // 宝箱: 確認ダイアログを挟まず、近づいてZ/Enter/Spaceを押すだけで開ける。
+    // マウスへ手を伸ばさなくても探索を続けられるよう、通常箱も特別箱も同じ操作に統一する。
     if (typeof confirmDialogOpen === 'undefined' || !confirmDialogOpen) {
+      const chestKeyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+      const chestJustPressed = chestKeyDown && !chestInteractKeyWasDown;
+      chestInteractKeyWasDown = chestKeyDown;
       for (const chest of chests) {
         if (chest.opened) continue;
         const cd = Math.hypot(
           player.position.x - chest.mesh.position.x,
           player.position.z - chest.mesh.position.z
         );
-        if (cd < 1.4 && !chest.promptAnswered) {
-          showChestConfirm(chest);
-          break;
-        } else if (cd > 2.2 && chest.promptAnswered) {
-          chest.promptAnswered = false; // 十分離れたら再度たずねられるようにする
+        if (cd < 1.4) {
+          if (chestJustPressed) {
+            openChest(chest);
+            break;
+          }
+          if (performance.now() > chestHintUntil) {
+            chestHintUntil = performance.now() + 1800;
+            if (typeof showToast === 'function') showToast('Z / Enter / Spaceで あける');
+          }
         }
       }
     }

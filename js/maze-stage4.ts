@@ -84,6 +84,20 @@ function setupStage4(): void {
       spawnChest(spot.x, spot.z, false, `stage4-chest-${i}`);
     }
 
+    // 眠っていたステージ4専用ギミックを実際のマップへ接続する。
+    // 釣り場の周囲に短い防波堤を置き、魚を釣ると中央の海路が開く。
+    // ボスへの本線を塞がない寄り道ルートとして配置する。
+    {
+      const fishingSpot = randomOpenSpot(3.0);
+      if (fishingSpot && typeof placeMazeFishingGate === 'function') {
+        placed.push({ x: fishingSpot.x, z: fishingSpot.z, r: 2.4 });
+        placeMazeFishingGate(fishingSpot.x, fishingSpot.z, [
+          { cx: fishingSpot.x - 1.45, cz: fishingSpot.z, w: 0.5, d: 3.0 },
+          { cx: fishingSpot.x + 1.45, cz: fishingSpot.z, w: 0.5, d: 3.0 },
+        ]);
+      }
+    }
+
     {
       const spot = randomOpenSpot(2.6);
       if (spot) {

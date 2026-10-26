@@ -134,6 +134,23 @@ function setupStage13Floor1() {
     const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
     if (healCell) spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
 
+    // 記憶の回廊の脇道に、スイートポテトの思い出をしまった隠し箱を1つ置く。
+    // ボス直行の最短ルートには置かず、通常の寄り道探索で見つかる位置にする。
+    let memoryGuard = 0;
+    while (memoryGuard++ < 500) {
+      const r = Math.floor(Math.random() * rows);
+      const c = Math.floor(Math.random() * cols);
+      const key = `${r},${c}`;
+      if (used.has(key) || (r === 0 && c === 0) || (r === bossCell.r && c === bossCell.c)) continue;
+      used.add(key);
+      placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {
+        kind: 'chest',
+        id: `stage13-memory-${r}-${c}`,
+        message: '焼きいもの香りがする 思い出の箱をみつけた！',
+      });
+      break;
+    }
+
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(0xd86a80) : buildRockClusterProp(0x574052),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });

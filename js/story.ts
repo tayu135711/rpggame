@@ -485,7 +485,7 @@ const STORY: Record<string, any> = {
   ],
   takeoWaypointFishing: [
     { name: 'タケオ', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。' },
-    { name: 'タケオ', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、魚を食うか島に戻って回復しとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
+    { name: 'タケオ', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、魚を食うか、島のパーティ画面で出発前に回復しとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
   ],
   takeoTutorialPortReached: [
     { name: 'タケオ', text: 'おう、ちゃんとついてこられたな。見どころあるじゃねぇか。ここがステージへ出発する船だ。' },
@@ -909,7 +909,7 @@ const STORY: Record<string, any> = {
     { name: 'イカ商人', text: 'それじゃ、また お店で待ってるよ〜！' },
   ],
 
-  // ステージ5〜9: 未実装。プロット確定後、同じ形式(○○BossIntro / ○○BossVictory)で追加する。
+  // ステージ5〜9のボス会話は実装済み。ここでは主人公の口調を全ステージで揃える。
   // 2026/07/27 以降: ボスだけでなく { name: 'あなた', text: '…' } で主人公(ぼく口調)のセリフも挟むようにした。
 
   /**
@@ -1463,7 +1463,7 @@ function getBossVictoryLines(stageNo: number): DialogueLine[] | null {
  * 各ステージの村人セリフ (2026/08/05 ステージ1試作 → 2026/08/10 ステージ2〜8へ展開)
  * ステージ入口付近に立つ村人が、そのステージの背景ストーリーを語る。
  * ステージ9(カニロードの城)はボスラッシュ構成で「村」に相当する場所がないため対象外。
- * ステージ10・11は未実装のため未着手。
+ * ステージ10・11は入口用の村会話を持たないため、この表の対象外。
  */
 const STAGE_VILLAGE_DIALOGUES: Record<number, DialogueLine[]> = {
   1: [

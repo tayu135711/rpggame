@@ -772,7 +772,8 @@ if (partyPanelHeaderEl && partyPanelEl) {
    スタミナ制度 (2026/07/26 追加, 2026/08/01 胃袋システムへ移行)
    戦闘のたびに1消費し、0になると新しい戦闘に挑めなくなる。
    2026/08/01以降: 壁時計での自動回復・島にもどるだけでの全回復は廃止。
-   回復手段は「ボックスの子を食べる」「非常食」のみ(下記 regenStamina は現在は no-op)。
+   回復は食べ物、島のパーティ画面での出発前回復、いやしのいずみ、戦闘中の
+   回復技・回復アイテムで行う(下記 regenStamina は現在は no-op)。
 --------------------------------------------------------- */
 let stamina         = MAX_STAMINA;
 let lastStaminaTick = Date.now();
@@ -938,15 +939,9 @@ function openIslandOverlay() {
     syncIslandBoundaryVisuals(getCurrentIslandRadius());
   }
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(音楽が切り替わらないバグの原因)
-  const healed = healPartyFully();
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof clearActiveFoodPoison === 'function') clearActiveFoodPoison();
-  // 2026/10/07 修正: 島帰還時の全快ジングル(テテテテッ・テッ・テー♪)と演出
-  if (healed) {
-    if (typeof SFX !== 'undefined' && typeof SFX.inn === 'function') SFX.inn();
-    showToast('✨ しまの空気で やすんで、なかまの HP・MP がぜんかいふくした！');
-  }
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
   checkStage5AftermathEvent();

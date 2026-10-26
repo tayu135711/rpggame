@@ -658,12 +658,13 @@ test('requestEatFromBox: タケオ/スイートポテトの除外ガードが両
   assert.ok(performFnMatch[0].includes('isSweetPotatoAlly'), 'performEatがisSweetPotatoAllyを除外していること');
 });
 
-test('renderBoxRoster: ボックス画面の「たべる」ボタンがタケオ/スイートポテトどちらにも出ない', () => {
+test('ボックス詳細: 「たべる」ボタンがタケオ/スイートポテトどちらにも出ない', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
-  const fnMatch = src.match(/function renderBoxRoster[\s\S]*?\nwindow\.renderBoxRoster/);
-  assert.ok(fnMatch, 'renderBoxRoster関数が見つかること');
-  assert.ok(fnMatch[0].includes('isTakeoAlly'), 'renderBoxRosterがisTakeoAllyを除外していること');
-  assert.ok(fnMatch[0].includes('isSweetPotatoAlly'), 'renderBoxRosterがisSweetPotatoAllyを除外していること');
+  const fnMatch = src.match(/function renderDenpaRosterView[\s\S]*?\nwindow\.renderDenpaRosterView/);
+  assert.ok(fnMatch, 'renderDenpaRosterView関数が見つかること');
+  assert.ok(fnMatch[0].includes('isTakeoAlly'), 'ボックス詳細がisTakeoAllyを除外していること');
+  assert.ok(fnMatch[0].includes('isSweetPotatoAlly'), 'ボックス詳細がisSweetPotatoAllyを除外していること');
+  assert.ok(fnMatch[0].includes('isDrawnAlly'), 'ボックス詳細がお絵かき仲間を除外していること');
 });
 
 // ---------------------------------------------------------
@@ -1260,7 +1261,7 @@ test('お絵かきの仲間(isDrawnAlly)が「たべる」「進化」の対象�
   const dexSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
   const stomachSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
   const partySrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'party.ts'), 'utf8');
-  assert.ok(dexSrc.includes('|| f.isDrawnAlly)'),
+  assert.ok(dexSrc.includes('|| sel.isDrawnAlly)'),
     'island-dex.tsのボックス「たべる」ボタン表示条件にisDrawnAlly除外が残っていること');
   assert.ok(stomachSrc.includes('|| fighter.isDrawnAlly) {'),
     'stomach.tsのrequestEatFromBox実行時ガードにisDrawnAlly除外が残っていること');
@@ -1345,10 +1346,10 @@ test('ステージ・戦闘の光の強さ(hemi+sun)が頂面の白飛びライ�
 });
 
 test('vite.config.ts / sw.js: ビルド時にsw.jsのCACHE_VERSIONへゲーム内容のハッシュを自動付与する(手動の上げ忘れ防止。2026/09/30)', () => {
-  const vite = fs.readFileSync(path.join(__dirname, '..', 'vite.config.ts'), 'utf8');
+  const vite = fs.readFileSync(path.join(__dirname, '..', 'vite.config.mts'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   assert.ok(/const CACHE_VERSION = '[^']+'/.test(sw), 'sw.jsに `const CACHE_VERSION = \'...\'` の行があること(自動付与の書き換え対象)');
-  assert.ok(vite.includes('injectCacheVersionHash') && vite.includes('contentHashOfGameFiles'), 'vite.config.tsがハッシュ付与を行っていること');
+  assert.ok(vite.includes('injectCacheVersionHash') && vite.includes('contentHashOfGameFiles'), 'vite.config.mtsがハッシュ付与を行っていること');
   assert.ok(/outputPath === 'sw\.js'/.test(vite), 'sw.jsの出力時にだけ書き換えていること');
 });
 
@@ -1909,7 +1910,8 @@ test('行動ステータスは下部中央に一行で表示する', () => {
   assert.match(css, /#battle-action-status\s*\{[^}]*height: 30px;[^}]*white-space: nowrap;/, 'ステータスは一行に固定');
   assert.match(css, /#battle-action-status\s*\{[^}]*width: min\(720px, calc\(100% - 16px\)\)[^}]*margin: 0 auto 4px;/, '通常画面で下部中央に寄せる');
   assert.match(css, /#battle-action-status\s*\{ width:calc\(100% - 16px\); height:25px; margin:0 auto 3px;/, 'スマホでも下部中央に寄せる');
-  assert.match(css, /@media \(max-height: 480px\) \{\s+body #party-roster \{ max-height: calc\(100vh - 118px\); \}\s+\.box-view-note \{ display: none; \}/, '低い画面でボックスの説明を隠し一覧を広げている');
+  assert.match(css, /body #party-roster \{ max-height: calc\(100vh - 118px\); \}/, '低い画面でボックス一覧を広げている');
+  assert.doesNotMatch(css, /\.box-view-note\s*\{/, '廃止済みの旧ボックス説明CSSが残っていない');
 });
 
 // ---- 港を島の左奥(北西)へ移した(2026/10/08)ことの回帰防止 ----

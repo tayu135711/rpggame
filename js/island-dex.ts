@@ -18,66 +18,6 @@ function getFighterRoleBadgeHtml(f: Fighter, opts: { compact?: boolean } = {}): 
   return `<span style="background:${meta.color}; color:#fff; font-size:8px; padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px; white-space:nowrap;">${meta.icon} ${meta.label}</span>`;
 }
 
-let boxSearchQuery = '';
-
-function getFilteredBoxMembers(): Array<{ f: Fighter; index: number }> {
-  const query = boxSearchQuery.trim().toLowerCase();
-  return box
-    .map((f, index) => ({ f, index }))
-    .filter(({ f }) => {
-      if (!query) return true;
-      const searchable = [
-        f.name,
-        f.typeRef?.name,
-        f.element ? ELEMENT_NAMES[f.element] : '',
-        typeof getFighterSkillInfo === 'function' ? getFighterSkillInfo(f)?.name : '',
-      ].filter(Boolean).join(' ').toLowerCase();
-      return searchable.includes(query);
-    });
-}
-
-/** パーティ画面の下段に常時表示する、コンパクトなボックス一覧。 */
-function renderInlineBoxSection(): string {
-  const filteredBox = getFilteredBoxMembers();
-  const cards = filteredBox.map(({ f, index }) => {
-    const canEat = !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
-      || f.isTakeoAlly || f.typeRef?.name === 'タケオ' || f.isDrawnAlly);
-    const frozenBadge = (typeof isFreshnessTarget === 'function' && isFreshnessTarget(f))
-      ? '<span class="roster-badge fresh">冷蔵保存中</span>' : '';
-    return `<article class="roster-card box-card inline-box-card">
-      <div class="roster-card-top">
-        <img class="roster-icon" src="${getFighterIconUrl(f)}" alt="${f.name}">
-        <div class="roster-card-identity">
-          <div class="roster-name-row"><strong class="roster-name">${f.name}</strong><span class="roster-level">Lv.${f.level || 1}</span></div>
-          <div class="roster-badges">${f.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[f.element]};">${ELEMENT_NAMES[f.element]}</span>` : ''}${getFighterRoleBadgeHtml(f)}${frozenBadge}</div>
-        </div>
-      </div>
-      <div class="roster-card-stats compact"><span>HP <strong>${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</strong></span><span>攻撃力 <strong>${f.atk}</strong></span></div>
-      <div class="box-card-note">${canEat ? '食べられる仲間' : '特別な仲間'}</div>
-      <div class="roster-card-actions box-actions">
-        ${explorationPartyLocked ? '<span class="roster-action-disabled">探索中入替不可</span>' : `<button class="btn roster-action primary" onclick="actionCallFromBox(${index})">パーティへ</button>`}
-        ${canEat ? `<button class="btn roster-action eat" onclick="requestEatFromBox(${index})">たべる</button>` : ''}
-      </div>
-    </article>`;
-  }).join('');
-  return `<section class="box-view inline-box-view">
-    <div class="inline-box-heading"><div><strong>ボックス</strong><span class="party-count">${box.length}体</span></div><span>冷蔵保存中のなかま</span></div>
-    <div class="box-search-row inline-box-search"><label for="inline-box-search-input">さがす</label><input id="inline-box-search-input" type="search" value="${escapeHtml(boxSearchQuery)}" placeholder="名前・属性・とくぎ"><span class="box-search-count">${filteredBox.length}/${box.length}</span></div>
-    <div class="inline-box-grid">${cards || `<div class="box-empty-filter">${box.length ? '条件に合う なかまが いないよ' : 'まだ なかまはいないよ'}</div>`}</div>
-  </section>`;
-}
-
-function bindInlineBoxSearch(): void {
-  const input = document.getElementById('inline-box-search-input') as HTMLInputElement | null;
-  input?.addEventListener('input', () => {
-    boxSearchQuery = input.value;
-    renderPartyRoster({ locked: explorationPartyLocked });
-    const refreshed = document.getElementById('inline-box-search-input') as HTMLInputElement | null;
-    refreshed?.focus();
-    refreshed?.setSelectionRange(boxSearchQuery.length, boxSearchQuery.length);
-  });
-}
-
 /* =========================================================
    電波人間風ステータス詳細画面 (画像1の完全再現)
    戦闘勝利時のレベルアップおよびステータス確認画面
@@ -660,13 +600,13 @@ function renderDenpaRosterView(): void {
       } else if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act remove" onclick="togglePartyMembership(denpaSelectedFighter)">✔ はずす</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)">✔ はずす</button>`;
       }
     } else {
       if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act" onclick="togglePartyMembership(denpaSelectedFighter)">＋ なかまに</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)">＋ なかまに</button>`;
       }
     }
 
@@ -721,9 +661,9 @@ function renderDenpaRosterView(): void {
           <span class="denpa-party-badge">編成中 ${partyCount}/4体</span>
         </div>
         <div class="denpa-roster-tabs">
-          <button class="denpa-roster-tab${denpaRosterTab === 'all' ? ' active' : ''}" onclick="switchDenpaTab('all')">ぜんいん</button>
-          <button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" onclick="switchDenpaTab('party')">パーティ</button>
-          <button class="denpa-roster-tab${denpaRosterTab === 'box' ? ' active' : ''}" onclick="switchDenpaTab('box')">ボックス</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'all' ? ' active' : ''}" data-tab="all" onclick="switchDenpaTab('all')">ぜんいん</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" data-tab="party" onclick="switchDenpaTab('party')">パーティ</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'box' ? ' active' : ''}" data-tab="box" onclick="switchDenpaTab('box')">ボックス</button>
         </div>
       </div>
 
@@ -768,6 +708,9 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
   if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
   explorationPartyLocked = !!options.locked;
+  // 初回表示では主人公ではなく、実際に編成を入れ替えられる仲間を選択する。
+  // ボックス案内の「ボックスへ」操作も、この選択状態から開始できるようにする。
+  denpaSelectedFighter = party[0] || TRAINER;
   equipmentPreviewItemId = null;
   equipmentSelectedPart = '頭';
   document.getElementById('party-box')?.classList.remove('equipment-mode');
@@ -789,10 +732,6 @@ function renderBoxRoster() {
   const el = document.getElementById('party-roster');
   if (el) el.classList.remove('split-roster');
   
-  // 2026/09/25: タケオ/スイートポテト/お絵かき仲間は特別な仲間として除外 (テスト用 isTakeoAlly, isSweetPotatoAlly 参照)
-  const canEatCheck = (f: Fighter) => !(f.isSweetPotatoAlly || f.typeRef?.name === 'スイートポテト'
-    || f.isTakeoAlly || f.typeRef?.name === 'タケオ' || f.isDrawnAlly);
-
   denpaRosterTab = 'box';
   renderDenpaRosterView();
 }
@@ -2145,10 +2084,7 @@ function boxGuideShouldStart(): boolean {
 /** 画面の状態から、いま指すべき場所を決める。指す場所がなければ null */
 function boxGuideCurrentStep(): BoxGuideStep | null {
   const modalOpen = partyModal.style.display === 'flex';
-  // パーティ画面にもインラインのボックス一覧(.inline-box-view)が常に
-  // 描画される。これを「ボックス詳細」画面と数えると、3/5の「ボックスへ」
-  // を指す前に「パーティへ」へ分岐してしまう。
-  const inBoxView = !!document.querySelector('#party-roster .box-view:not(.inline-box-view)');
+  const inBoxView = !!document.querySelector('#party-roster .denpa-roster-view.denpa-tab-box');
   const menuOpen = !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open');
   const early = !boxGuideSentOnce; // 前半(まだ預けていない)だけ「n/5」を出す
 
@@ -2160,13 +2096,13 @@ function boxGuideCurrentStep(): BoxGuideStep | null {
   if (!boxGuideSentOnce) {
     if (inBoxView) {
       // まだ預けていないのにボックス画面を開いた人は、パーティ画面へ戻してあげる
-      return { key: 'toParty', selector: '#party-roster .box-view-heading .roster-tab', label: 'パーティへ', progress: '' };
+      return { key: 'toParty', selector: '#party-roster .denpa-roster-tab[data-tab="party"]', label: 'パーティへ', progress: '' };
     }
-    return { key: 'send', selector: '#party-roster .roster-action.muted', label: 'ボックスへ', progress: '3/5' };
+    return { key: 'send', selector: '#party-roster [data-box-guide="send"]', label: 'ボックスへ', progress: '3/5' };
   }
   // 後半: 預けたあと
   if (inBoxView) {
-    return { key: 'call', selector: '#party-roster .box-card .roster-action.primary', label: 'パーティへ', progress: '5/5' };
+    return { key: 'call', selector: '#party-roster [data-box-guide="call"]', label: 'パーティへ', progress: '5/5' };
   }
   return { key: 'openBox', selector: '#btn-open-box', label: 'ボックス', progress: '4/5' };
 }
@@ -2204,7 +2140,7 @@ function boxGuideTick(): void {
 
   // 預けた直後、ボックス画面を開いたとき一度だけ、冷蔵庫の一言を出す
   if (boxGuideSentOnce && !boxGuideToastShown
-      && document.querySelector('#party-roster .box-view:not(.inline-box-view)')) {
+      && document.querySelector('#party-roster .denpa-roster-view.denpa-tab-box')) {
     boxGuideToastShown = true;
     if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。カードの「あと◯◯」を見てね。あずけると 傷む速さが 10分の1で、のびるよ！', { duration: 4200 });
   }

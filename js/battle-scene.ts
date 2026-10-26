@@ -594,7 +594,7 @@ function spawnBattleBgWisps(): void {
   });
 }
 
-/** 浮遊光点をふわふわ上下・明滅させる(バトル中は毎フレームupdateLockOnReticle()から呼ばれる) */
+/** 浮遊光点をふわふわ上下・明滅させる(バトル中は毎フレーム更新する) */
 function updateBattleBgWisps(): void {
   if (!battleBgWisps.length) return;
   const t = battleNow() / 1000;

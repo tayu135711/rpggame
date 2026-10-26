@@ -716,7 +716,7 @@
     <div class="help-section"><strong>冷蔵庫(ボックス)</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んでしまったものは元に戻りません。傷む前に預けるのがコツです。</p></div>
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
     <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
-    <div class="help-section"><strong>デコモード</strong><p>島メニューの「デコモード」をONにすると、飾れる場所が表示されます。好きな家具を選び、向きを決めて設置します。</p></div>
+    <div class="help-section"><strong>デコモード</strong><p>島メニューの「島をデコる」を押すと上空から島を見下ろします。光るスポットをクリックし、家具を選んで、A/Dまたは左右キーで向きを決めて設置します。「もどる」で通常視点に戻ります。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>
 </div>
@@ -1081,7 +1081,7 @@
   </div>
 </div>
 
-<!-- デコレーションアイテムの選択パネル (2026/09/01 追加)。空きスポットに近づいてZキーで開く。
+<!-- デコレーションアイテムの選択パネル (2026/09/01 追加)。上空視点で光るスポットをクリックして開く。
      一覧はJS(island-decoration.ts)側で動的に生成する(所持数によって出し分けるため)。 -->
 <div id="decoration-picker-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:18px 22px; min-width:260px; max-width:320px;">
   <div class="display" style="font-size:15px; margin-bottom:10px; color:var(--plum);">なにを かざる？</div>

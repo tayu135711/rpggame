@@ -26,6 +26,17 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack() },
 ];
 
+// 見た目の大きさに合わせた歩行障害物半径。全家具を同じ半径にすると、
+// デコ部屋やパラソルのような大きい家具で通り抜けたり、小物の周りで
+// 必要以上に道を塞いだりする。
+const DECORATION_OBSTACLE_RADII: Record<string, number> = {
+  bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25,
+  lamppost: 0.48, parasol: 1.05, cratebuoy: 0.72,
+};
+function getDecorationObstacleRadius(itemKey: string): number {
+  return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
+}
+
 /** 飾り付けスポット(固定位置)。フェーズB/Cで新しく開ける帯の中に置き、既存の建物・木・桟橋とは重ならない角度・半径を選んである */
 interface DecorationSlot { id: string; x: number; z: number; minPhase: 'B' | 'C'; label: string; }
 function slotPos(deg: number, radius: number): { x: number; z: number } {
@@ -109,7 +120,11 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
   DECORATION_SLOTS.forEach(slot => {
     if (!(decorationSlotMarkers[slot.id] || decorationPlacedMeshes[slot.id])) return;
     const distance = Math.hypot(hit.x - slot.x, hit.z - slot.z);
-    if (distance <= 1.45 && distance < nearestDistance) {
+    const otherDistances = DECORATION_SLOTS
+      .filter(other => other.id !== slot.id)
+      .map(other => Math.hypot(slot.x - other.x, slot.z - other.z));
+    const selectionRadius = Math.max(0.75, Math.min(1.45, Math.min(...otherDistances, 3) * 0.45));
+    if (distance <= selectionRadius && distance < nearestDistance) {
       nearest = slot;
       nearestDistance = distance;
     }
@@ -205,7 +220,7 @@ function syncDecorationSlotsVisibility(): void {
       islandScene.add(mesh);
       decorationPlacedMeshes[slot.id] = mesh;
       if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-        (window as any).registerIslandDynamicObstacle(`deco:${slot.id}`, slot.x, slot.z, 0.72);
+        (window as any).registerIslandDynamicObstacle(`deco:${slot.id}`, slot.x, slot.z, getDecorationObstacleRadius(placedKey || itemDef.key));
       }
     } else {
       if (!decorationModeActive) return;
@@ -220,6 +235,19 @@ syncDecorationSlotsVisibility();
 window.syncDecorationSlotsVisibility = syncDecorationSlotsVisibility;
 
 function setDecorationMode(active: boolean): void {
+  if (!active && decorationModeActive && decorationPreviewActive) {
+    openConfirmDialog({
+      message: '回転内容を すてて もどりますか？',
+      yesLabel: 'すてる',
+      noLabel: 'つづける',
+      onYes: () => {
+        teardownDecorationPreview();
+        setDecorationMode(false);
+      },
+      onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },
+    });
+    return;
+  }
   decorationModeActive = active;
   decorationEditorCameraActive = active;
   document.body.classList.toggle('decoration-editing', active);
@@ -508,7 +536,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   islandScene.add(mesh);
   decorationPlacedMeshes[slotId] = mesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle(`deco:${slotId}`, slot.x, slot.z, 0.72);
+    (window as any).registerIslandDynamicObstacle(`deco:${slotId}`, slot.x, slot.z, getDecorationObstacleRadius(itemKey));
   }
 
   closeDecorationPicker();
@@ -551,30 +579,20 @@ function updateDecorationProximity(dt?: number): void {
   if (decorationModeActive) {
     updateDecorationEditorCamera(typeof dt === 'number' ? dt : 0.016);
     if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+    if (decorationPreviewActive) {
+      const step = DECORATION_ROTATE_SPEED * (typeof dt === 'number' ? dt : 0.016);
+      if (keys['a'] || keys['arrowleft']) decorationPreviewRotation -= step;
+      if (keys['d'] || keys['arrowright']) decorationPreviewRotation += step;
+      if (decorationPreviewMesh) decorationPreviewMesh.rotation.y = decorationPreviewRotation;
+      decorationInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+      return;
+    }
     decorationInteractKeyWasDown = false;
     return;
   }
-  if (!decorationModeActive) {
-    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
-    decorationInteractKeyWasDown = false;
-    return;
-  }
-  if (decorationPreviewActive) {
-    // むき調整プレビュー中: ←/→(キーボードのA/D・矢印キー・ジョイスティック・画面ボタン、
-    // すべてkeys['a']/keys['d']経由)を押している間、なめらかに回転させる。
-    const step = DECORATION_ROTATE_SPEED * (typeof dt === 'number' ? dt : 0.016);
-    if (keys['a'] || keys['arrowleft'])  decorationPreviewRotation -= step;
-    if (keys['d'] || keys['arrowright']) decorationPreviewRotation += step;
-    if (decorationPreviewMesh) decorationPreviewMesh.rotation.y = decorationPreviewRotation;
-    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
-    decorationInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-    return;
-  }
-  if (isAnyDecorationUiOpen()) {
-    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
-    decorationInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-    return;
-  }
+  if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+  decorationInteractKeyWasDown = false;
+  return;
 
   let closestSlot: DecorationSlot | null = null;
   let closestDist = Infinity;
@@ -593,15 +611,16 @@ function updateDecorationProximity(dt?: number): void {
   decorationInteractKeyWasDown = keyDown;
 
   // 2026/10/08 追加: むき調整中は画面下に操作バーが出るので、「Zで かざる」の案内は隠す
+  const hintEl = decorationTalkHintEl;
   if (!closestSlot || decorationPreviewActive) {
-    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+    if (hintEl !== null) hintEl!.style.display = 'none';
     return;
   }
 
   const occupied = !!placedDecorations[(closestSlot as DecorationSlot).id];
-  if (decorationTalkHintEl) {
-    decorationTalkHintEl.textContent = occupied ? 'Z / Enter / Space で かたづける' : 'Z / Enter / Space で かざる';
-    decorationTalkHintEl.style.display = 'block';
+  if (hintEl !== null) {
+    hintEl!.textContent = occupied ? 'Z / Enter / Space で かたづける' : 'Z / Enter / Space で かざる';
+    hintEl!.style.display = 'block';
   }
 
   if (!justPressed) return;
@@ -634,9 +653,9 @@ window.getDecorationInventorySummary = getDecorationInventorySummary;
 
 /** 現在のフェーズで解放済み、かつ何か設置されているスロットの一覧。「かざってある場所」欄に使う */
 function getPlacedDecorationSummary(): { slotId: string; slotLabel: string; itemLabel: string }[] {
-  const radius = getCurrentIslandRadius();
+  const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
   return DECORATION_SLOTS
-    .filter(slot => isPhaseReached(slot.minPhase, radius) && !!placedDecorations[slot.id])
+    .filter(slot => isPhaseReached(slot.minPhase, cleared) && !!placedDecorations[slot.id])
     .map(slot => {
       const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === placedDecorations[slot.id]);
       return { slotId: slot.id, slotLabel: slot.label, itemLabel: itemDef ? itemDef.label : '?' };

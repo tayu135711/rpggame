@@ -850,7 +850,7 @@ function updateFieldFollowers(dt: number): void {
 }
 
 /* ---------------------------------------------------------
-   パーティ全回復 (島に帰還時)
+   パーティ全回復 (出発前のパーティ画面・いやしのいずみ等から呼び出し)
 --------------------------------------------------------- */
 function healPartyFully(): boolean {
   const fighters  = getAllFighters();

@@ -952,16 +952,16 @@ const BGM_PATHS: Record<string, string> = {
   // 未使用だったplaza.mp3(広場/拠点系の曲)を採用。
   village:    'audio/plaza.mp3',        // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM
 
-  // --- 今はまだ未使用(今後のステージ/イベント用に確保) ---
+  // --- 予備・未使用の音源(将来のイベント用に確保) ---
   // 2026/09/03 整理: chestMimic/strongEnemy/desert/dragonStage/autumnForest/
   // stageGeneric1/superPeaceful/forestPlainは、その後stage6〜13/boss6〜13側で
   // 実際に使われるようになったため、下の「未使用」からは外した(値そのものは
   // getStageBgm/getBossBgm経由で参照され続けているのでキー自体は残す)。
-  chestMimic:    'audio/chest_mimic.mp3',     // 宝箱がミミックだった時の演出用(未実装)
+  chestMimic:    'audio/chest_mimic.mp3',     // 宝箱ミミック演出用の予備音源
   strongEnemy:   'audio/strong_enemy.mp3',    // boss6/boss9/boss10/boss12で使用中
   desert:        'audio/desert.mp3',          // stage7で使用中
   desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン(未使用)
-  snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用(未実装)
+  snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用の予備音源
   dragonStage:   'audio/dragon_stage.mp3',    // boss7で使用中
   mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン(未使用)
   autumnForest:  'audio/autumn_forest.mp3',   // stage13で使用中

@@ -759,15 +759,6 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // そのまま起きていた(戦闘開始直後にバー・アイコン枠だけが一瞬/居座って見える)。
   if (skillCutinEl) skillCutinEl.classList.remove('show', 'big');
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
-  // 2026/09/17 修正(バグ・同種): ロックオン用レティクル(battle-scene.ts)は戦闘をまたいで
-  // 使い回すシングルトンなので、「初回表示時だけ瞬間ワープさせ、以降はなめらかに追従させる」
-  // 判定(userData.lastXがundefinedかどうか)がゲーム起動後いちばん最初の戦闘でしか
-  // 成立せず、2戦目以降は毎回、前の戦闘終了時に残っていた位置から新しい敵へなめらかに
-  // 寄っていく(=避けたかったはずの「テレポートして見える」見た目)になっていた。
-  // skill-banner等と同じく、戦闘開始のたびにここで追従状態をリセットする。
-  lockOnReticleTrackedMesh = null;
-  if (lockOnReticle && lockOnReticle.userData) delete lockOnReticle.userData.lastX;
-
   // ステージ4・9はボス戦だけ、タケオが一時的にゲスト参戦する
   // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)
   // ステージ1は「クリアするまでずっと同行している」設定のため、ボス戦に限らず全戦闘に参戦させる

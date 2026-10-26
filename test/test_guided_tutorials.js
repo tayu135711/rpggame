@@ -277,7 +277,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         rarity: 2, isTrainer: false, equips: { 頭: null, 服: null, 足: null }, typeRef: { name }, freshness: 100 });
     `);
     const partyModal = doc.getElementById('party-modal');
-    const sendBtn = () => doc.querySelector('#party-roster .roster-action.muted');
+    const sendBtn = () => doc.querySelector('#party-roster [data-box-guide="send"]');
     const state = () => ev('window.getBoxGuideState()');
     const tick = () => ev('window.boxGuideTick()');
     const resetBoxWorld = () => {
@@ -324,7 +324,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('パーティ画面が開く(本物のボタン)', partyModal.style.display === 'flex');
     check('パーティ画面に「ボックスへ」ボタンが出ている', !!sendBtn());
     tick();
-    check('パーティ画面では「ボックスへ」を指す(3/5)', last().tutorialTarget === '#party-roster .roster-action.muted' && last().tutorialCursorLabel === 'ボックスへ' && last().tutorialProgress === '3/5', JSON.stringify(last()));
+    check('パーティ画面では「ボックスへ」を指す(3/5)', last().tutorialTarget === '#party-roster [data-box-guide="send"]' && last().tutorialCursorLabel === 'ボックスへ' && last().tutorialProgress === '3/5', JSON.stringify(last()));
 
     // 預ける
     sendBtn().click();
@@ -335,16 +335,16 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // ボックスを開く
     reset(); ev('window.__toasts.length = 0;');
     doc.getElementById('btn-open-box').click();
-    check('ボックス画面が開く(本物のボタン)', !!doc.querySelector('#party-roster .box-view'));
+    check('ボックス画面が開く(本物のボタン)', !!doc.querySelector('#party-roster .denpa-roster-view.denpa-tab-box'));
     tick();
-    check('ボックス画面では、カードの「パーティへ」を指す(5/5)', last().tutorialTarget === '#party-roster .box-card .roster-action.primary' && last().tutorialCursorLabel === 'パーティへ' && last().tutorialProgress === '5/5', JSON.stringify(last()));
+    check('ボックス画面では、カードの「パーティへ」を指す(5/5)', last().tutorialTarget === '#party-roster [data-box-guide="call"]' && last().tutorialCursorLabel === 'パーティへ' && last().tutorialProgress === '5/5', JSON.stringify(last()));
     check('ボックス画面を開いたとき、冷蔵庫の一言が出る', ev('window.__toasts.join("|")').includes('れいぞうこ'), ev('window.__toasts.join("|")'));
     const t1 = ev('window.__toasts.length'); tick(); tick();
     check('冷蔵庫の一言は一度だけ', ev('window.__toasts.length') === t1);
 
     // 呼び戻して完了
     ev('window.__toasts.length = 0;');
-    doc.querySelector('#party-roster .box-card .roster-action.primary').click();
+    doc.querySelector('#party-roster [data-box-guide="call"]').click();
     check('「パーティへ」で、仲間がパーティに戻った', ev('box.length') === 0 && ev('party.length') === 1);
     const hh = ev('window.__hide'); tick();
     check('呼び戻すと完了: 見たことが記録される(seenBoxTutorial)', ev('storyFlags.seenBoxTutorial') === true);
@@ -359,7 +359,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     resetBoxWorld(); ev('openedChestIds.add("tutorial:village1:done"); party.push(__mk("ことり"));'); reset();
     tick();
     ev('partyModal.style.display = "flex"; renderBoxRoster();'); tick();
-    check('預ける前にボックス画面を開いたら、「パーティへ」(戻るタブ)を指す', last().tutorialTarget === '#party-roster .box-view-heading .roster-tab' && last().tutorialCursorLabel === 'パーティへ', JSON.stringify(last()));
+    check('預ける前にボックス画面を開いたら、「パーティへ」(戻るタブ)を指す', last().tutorialTarget === '#party-roster .denpa-roster-tab[data-tab="party"]' && last().tutorialCursorLabel === 'パーティへ', JSON.stringify(last()));
     //   4b) 預けたあとパーティ画面を閉じる → 次に島を開いたとき続きから(メニューを指す・進み具合は出さない)
     ev('renderPartyRoster({ locked: false });'); tick();
     sendBtn().click(); tick();

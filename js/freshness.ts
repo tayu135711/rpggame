@@ -248,7 +248,10 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // ステージ7: 焼肉(肉類) — カンピロバクター/大腸菌イメージ、長引く・低確率で行動不能もあり
   'ハンバーグ小僧': FOOD_CATEGORY.MEAT, 'ぎょうざ忍者': FOOD_CATEGORY.MEAT, 'からあげ番長': FOOD_CATEGORY.MEAT,
   'うでぐるぐるソーセージ': FOOD_CATEGORY.MEAT, 'しゃぶしゃぶゆらり': FOOD_CATEGORY.MEAT, '溶岩ステーキ王': FOOD_CATEGORY.MEAT,
-  // パン(カビ毒)系は該当モンスターが今のところ存在しない(未実装)。対応表の仕組みだけ用意してある
+  // ステージ8: パン — カビ毒(マイコトキシン)を想定した全身症状
+  'くるくるクロワッサン': FOOD_CATEGORY.BREAD, 'メロンパンぼうや': FOOD_CATEGORY.BREAD,
+  'あんぱん地蔵': FOOD_CATEGORY.BREAD, 'くいしんぼうバゲット': FOOD_CATEGORY.BREAD,
+  'プレッツェルの騎士': FOOD_CATEGORY.BREAD, '大あくびフランスパン将軍': FOOD_CATEGORY.BREAD,
 };
 
 /** このfighterが食べた食材のジャンル(dairy/fruit/seafood/meat/bread)を返す。未登録ならnull */
@@ -283,7 +286,7 @@ function getFreshnessEffects(fighter: Fighter): FreshnessEffects {
       return { atkMult: 0.85, spdMult: 1, missChance: 0.32, turnFailChance: 0 };
     case FOOD_CATEGORY.FRUIT: // 赤痢菌: 下痢中心ですばやさ低下
       return { atkMult: 0.9, spdMult: 0.6, missChance: 0, turnFailChance: 0 };
-    case FOOD_CATEGORY.BREAD: // カビ毒(マイコトキシン): 全身に効く「全部乗せ」の弱体化(現状は該当モンスターなし)
+    case FOOD_CATEGORY.BREAD: // カビ毒(マイコトキシン): 全身に効く「全部乗せ」の弱体化
       return { atkMult: 0.7, spdMult: 0.7, missChance: 0.2, turnFailChance: 0.15 };
     case FOOD_CATEGORY.DAIRY:
     default:

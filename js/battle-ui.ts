@@ -655,6 +655,13 @@ function startBattle(enemy: BattleEnemy): void {
   // 先に actuallyStartBattle() でバトル画面を開き、その後で説明を挟む形に変更する。
   actuallyStartBattle(enemy);
 
+  // 最初の通常戦だけ、栄養の変化を戦闘HUDで見ながら覚えられるようにする。
+  // コマンドをロックせず、以後の「食べる」操作でチュートリアル文が進む方式にする。
+  if (!enemy.isBoss && currentStageNo === 1
+      && typeof window.startNutritionTutorial === 'function') {
+    window.startNutritionTutorial();
+  }
+
   const seenFirstBattleAdvice = typeof window.storyFlags !== 'undefined' && window.storyFlags.seenTakeoFirstBattleAdvice;
   if (!enemy.isBoss && !seenFirstBattleAdvice && typeof window.STORY !== 'undefined' && window.STORY.takeoFirstBattleAdvice && typeof window.showDialogueOnce === 'function') {
     setActionButtons(false); // 説明が終わるまで誤操作できないようにする
@@ -903,6 +910,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   updateHpBar();
   updateAllyHpList();
   updateBattleHeader();
+  if (typeof window.updateNutritionBattleUI === 'function') window.updateNutritionBattleUI();
   if (deferRoundStart) setActionButtons(false);
   else startRound();
 }

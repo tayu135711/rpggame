@@ -71,7 +71,7 @@ if (btnAllOut) {
   });
 }
 
-declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promise<void>;
+declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced?: boolean): Promise<void>;
 
 /**
  * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
@@ -94,7 +94,8 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     const bufferedNutrient = (typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null;
     const availableNutrient = bufferedNutrient || activeNutrient;
     if (availableNutrient) {
-      await executeCoopAttack(fighters, availableNutrient);
+      const balanced = typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition();
+      await executeCoopAttack(fighters, availableNutrient, balanced);
       return;
     }
   }

@@ -309,6 +309,46 @@ function closeEatConfirm(): void {
   eatConfirmPanelEl.style.display = 'none';
 }
 
+/**
+ * 仲間を食べるときの短い食卓演出(2026/10/26 追加)。
+ * 既存の島のおべんとう演出と同じ部品を使い、食べる操作だけを
+ * トーストの連続表示から「いただきます→むしゃむしゃ→ごちそうさま」
+ * の流れにする。新しいルールや選択肢は増やさない。
+ */
+let fighterEatAnimationTimers: ReturnType<typeof setTimeout>[] = [];
+
+function playFighterEatAnimation(fighterName: string, nutrientName: string = ''): void {
+  const overlay = document.getElementById('meal-eat-animation');
+  const caption = document.getElementById('meal-eat-caption');
+  const nutrient = document.getElementById('meal-eat-nutrient');
+  if (!overlay || !caption) return;
+
+  fighterEatAnimationTimers.forEach(clearTimeout);
+  fighterEatAnimationTimers = [];
+  overlay.className = 'show';
+  caption.textContent = `${fighterName}を お皿にのせて……`;
+  if (nutrient) {
+    nutrient.textContent = nutrientName ? `${nutrientName}を うけつぐ！` : '';
+    nutrient.className = nutrientName ? 'has-nutrient' : '';
+  }
+
+  fighterEatAnimationTimers.push(setTimeout(() => {
+    caption.textContent = '……いただきます。';
+    overlay.classList.add('bite');
+  }, 550));
+  fighterEatAnimationTimers.push(setTimeout(() => {
+    caption.textContent = 'むしゃむしゃ……';
+    overlay.classList.add('happy');
+  }, 1050));
+  fighterEatAnimationTimers.push(setTimeout(() => {
+    caption.textContent = nutrientName ? '栄養が 胃袋に はいった！' : 'ごちそうさま！';
+    overlay.classList.add('finish');
+  }, 1500));
+  fighterEatAnimationTimers.push(setTimeout(() => {
+    overlay.className = '';
+  }, 2350));
+}
+
 if (btnEatYes) {
   btnEatYes.addEventListener('click', () => {
     const index = eatConfirmIndex;
@@ -359,8 +399,10 @@ function performEat(index: number): void {
 
   // 2026/10/14 追加: 消費期限切れ(危険)でなければ、食べた仲間の栄養が胃袋の中身に入る
   let nutrientNote = '';
+  let gainedNutrient: Nutrient | null = null;
   if (!isSuspicious) {
     const gained = getNutrientOfFighter(fighter);
+    gainedNutrient = gained;
     addNutrient(gained);
     nutrientNote = getNutrientToastNote(gained);
     // 2026/10/15 追加: 食べた仲間の食材カテゴリに応じて、主人公が永続的に強くなる
@@ -384,6 +426,8 @@ function performEat(index: number): void {
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
 
   if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
+
+  playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '');
 
   // 2026/08/15追加(仕様会議⑪): 「食べる」演出に「いただきます」の儀式を追加。
   // 元々「捕獲したモンスターを、最終的には食べないといけない」という切なさをテーマとして
@@ -465,6 +509,219 @@ function getNutrientOfFish(name: string | null | undefined): Nutrient {
 /** 胃袋の中身(栄養)の最大数。あふれたら古いものから消える */
 const NUTRIENT_BUFFER_MAX = 3;
 let nutrientBuffer: Nutrient[] = [];
+let nutritionChangeNote = '';
+let nutritionTutorialActive = false;
+let nutritionTutorialStep = 0;
+
+/**
+ * 栄養バランスの判定結果(2026/10/26 追加)。
+ * 連携攻撃の属性(pickAllOutNutrient)とは役割を分け、こちらは
+ * 「胃袋の中身がからだにとってどういう状態か」だけを判定する。
+ */
+type NutritionBalanceState = 'empty' | 'insufficient' | 'balanced' | 'biased';
+interface NutritionAssessment {
+  state: NutritionBalanceState;
+  nutrients: Nutrient[];
+  missing: Nutrient[];
+  repeated: Nutrient[];
+  isBalanced: boolean;
+  recoveryNutrients: Nutrient[];
+}
+
+function isNutritionBufferBalanced(buffer: readonly Nutrient[]): boolean {
+  return buffer.length === NUTRIENT_BUFFER_MAX && new Set(buffer).size === NUTRIENT_BUFFER_MAX;
+}
+
+/** 栄養バランスを判定する純粋関数。画面やセーブには触れない。 */
+function assessNutrition(buffer: readonly Nutrient[]): NutritionAssessment {
+  const nutrients = buffer
+    .filter((n): n is Nutrient => NUTRIENT_IDS.includes(n as Nutrient))
+    .slice(-NUTRIENT_BUFFER_MAX);
+  const counts = new Map<Nutrient, number>();
+  nutrients.forEach((n) => counts.set(n, (counts.get(n) || 0) + 1));
+  const missing = NUTRIENT_IDS.filter(n => !counts.has(n));
+  const repeated = NUTRIENT_IDS.filter(n => (counts.get(n) || 0) >= 2);
+  const isBalanced = isNutritionBufferBalanced(nutrients);
+  const state: NutritionBalanceState = nutrients.length === 0
+    ? 'empty'
+    : nutrients.length < NUTRIENT_BUFFER_MAX
+      ? 'insufficient'
+      : isBalanced ? 'balanced' : 'biased';
+
+  // 次に1つ食べたとき、古い1つが押し出されてバランスが整う栄養。
+  const recoveryNutrients = NUTRIENT_IDS.filter((candidate) => {
+    const after = nutrients.slice(-(NUTRIENT_BUFFER_MAX - 1)).concat(candidate);
+    return isNutritionBufferBalanced(after);
+  });
+  return { state, nutrients, missing, repeated, isBalanced, recoveryNutrients };
+}
+
+/** 現在の3枠に、次の1つを足してバランスが整うかを判定する。 */
+function canRecoverNutritionBalance(buffer: readonly Nutrient[], next: Nutrient): boolean {
+  const nutrients = buffer
+    .filter((n): n is Nutrient => NUTRIENT_IDS.includes(n as Nutrient))
+    .slice(-NUTRIENT_BUFFER_MAX);
+  return isNutritionBufferBalanced(nutrients.slice(-(NUTRIENT_BUFFER_MAX - 1)).concat(next));
+}
+
+function isBalancedNutrition(buffer: readonly Nutrient[] = nutrientBuffer): boolean {
+  return assessNutrition(buffer).isBalanced;
+}
+
+function formatNutritionCounts(nutrients: readonly Nutrient[]): string {
+  const counts = new Map<Nutrient, number>();
+  nutrients.forEach((n) => counts.set(n, (counts.get(n) || 0) + 1));
+  return NUTRIENT_IDS
+    .filter((n) => counts.has(n))
+    .map((n) => `${NUTRIENT_NAMES[n]} ×${counts.get(n)}`)
+    .join('　');
+}
+
+function setNutritionChangeNote(before: NutritionAssessment, after: NutritionAssessment, added?: Nutrient): void {
+  if (added) {
+    if (after.isBalanced) {
+      nutritionChangeNote = '3種類そろった！ バランス総攻撃が使えるよ';
+    } else if (after.repeated.length > 0) {
+      nutritionChangeNote = `${NUTRIENT_NAMES[added]}が増えた。${after.repeated.map(n => NUTRIENT_NAMES[n]).join('・')}が重なっているよ`;
+    } else {
+      nutritionChangeNote = `${NUTRIENT_NAMES[added]}が増えた`;
+    }
+  } else if (before.isBalanced && !after.isBalanced) {
+    nutritionChangeNote = 'バランス総攻撃の力を1つ使ったよ';
+  }
+}
+
+function advanceNutritionTutorial(assessment: NutritionAssessment): void {
+  if (!nutritionTutorialActive) return;
+  if (assessment.isBalanced) {
+    nutritionTutorialActive = false;
+    nutritionTutorialStep = 3;
+    nutritionChangeNote = 'チュートリアル完了！ 3種類そろえると特別な総攻撃になるよ';
+    if (typeof window.storyFlags !== 'undefined') window.storyFlags.seenNutritionTutorial = true;
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+    return;
+  }
+  if (assessment.repeated.length > 0 && nutritionTutorialStep < 2) {
+    nutritionTutorialStep = 2;
+    nutritionChangeNote = '同じ栄養が重なると「偏り」になるよ。次はちがう栄養をためよう';
+  } else if (assessment.nutrients.length >= 1 && nutritionTutorialStep < 1) {
+    nutritionTutorialStep = 1;
+    nutritionChangeNote = '栄養を1つためたよ。同じ栄養を続けると偏りになるよ';
+  }
+}
+
+/** 最初の戦闘でだけ有効にする、栄養の操作ガイド。操作は止めず、実際の追加結果に反応する。 */
+function startNutritionTutorial(): void {
+  const flags = typeof window.storyFlags !== 'undefined' ? window.storyFlags : {};
+  if (flags.seenNutritionTutorial || nutritionTutorialActive) return;
+  nutritionTutorialActive = true;
+  nutritionTutorialStep = 0;
+  nutritionChangeNote = '食べた仲間や魚の栄養をためて、総攻撃を変えてみよう';
+  updateNutritionBattleUI();
+}
+
+function updateNutritionBattleUI(): void {
+  const panel = document.getElementById('battle-nutrition-feedback');
+  if (!panel) return;
+  const battleVisible = document.getElementById('battle-overlay')?.style.display !== 'none';
+  if (!battleVisible && !nutritionTutorialActive) {
+    panel.className = '';
+    panel.innerHTML = '';
+    return;
+  }
+  const assessment = assessNutrition(nutrientBuffer);
+  const slots = formatNutritionCounts(assessment.nutrients) || 'からっぽ';
+  const stateText = assessment.isBalanced
+    ? 'バランス総攻撃 OK'
+    : assessment.repeated.length > 0
+      ? '栄養が偏り中'
+      : assessment.nutrients.length < NUTRIENT_BUFFER_MAX
+        ? `あと ${NUTRIENT_BUFFER_MAX - assessment.nutrients.length}種類`
+        : '栄養をためよう';
+  const nextText = assessment.isBalanced
+    ? '総攻撃で使えるよ！'
+    : assessment.recoveryNutrients.length > 0
+      ? `あと ${assessment.recoveryNutrients.map(n => NUTRIENT_NAMES[n]).join(' / ')}`
+      : assessment.repeated.length > 0
+        ? `${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join('・')}を続けないでね`
+        : 'いろいろな食べ物をためよう';
+  panel.className = `show ${assessment.isBalanced ? 'balanced' : assessment.state === 'biased' ? 'biased' : ''}`;
+  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span><strong>${stateText}</strong></div><div class="battle-nutrition-slots">${slots}</div><div class="battle-nutrition-next">${nutritionChangeNote || nextText}</div>${nutritionTutorialActive ? '<div class="battle-nutrition-tutorial">食べるたびに ここが変わるよ</div>' : ''}`;
+}
+
+function escapeNutritionNoteText(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+}
+
+/** 栄養の小分類を、診断ではなく学習用のメモとして開く。 */
+function openNutritionNotes(): void {
+  const modal = document.getElementById('nutrition-note-modal');
+  const list = document.getElementById('nutrition-note-list');
+  if (!modal || !list || typeof getNutritionKnowledgeEntries !== 'function') return;
+  const entries = getNutritionKnowledgeEntries();
+  list.innerHTML = entries.map((entry) => `<article class="nutrition-note-entry"><h3>${escapeNutritionNoteText(entry.target)}</h3><strong>${escapeNutritionNoteText(entry.title)}</strong><p>${escapeNutritionNoteText(entry.content)}</p></article>`).join('');
+  modal.style.display = 'flex';
+}
+
+function closeNutritionNotes(): void {
+  const modal = document.getElementById('nutrition-note-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+window.openNutritionNotes = openNutritionNotes;
+window.closeNutritionNotes = closeNutritionNotes;
+document.getElementById('btn-nutrition-note-close')?.addEventListener('click', closeNutritionNotes);
+document.getElementById('nutrition-note-modal')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeNutritionNotes();
+});
+
+/** 栄養カルテの小さな表示を更新する(2026/10/26 追加)。 */
+function updateNutritionStatusUI(): void {
+  const panel = document.getElementById('nutrition-status-panel');
+  if (!panel) return;
+  const assessment = assessNutrition(nutrientBuffer);
+  const stateText: Record<NutritionBalanceState, string> = {
+    empty: 'まだ 栄養がないよ',
+    insufficient: `あと ${NUTRIENT_BUFFER_MAX - assessment.nutrients.length}つで バランス！`,
+    balanced: 'バランス ばっちり！',
+    biased: '栄養が かたよっているよ',
+  };
+  const stateClass = assessment.isBalanced ? 'balanced' : assessment.repeated.length > 0 ? 'biased' : 'low';
+  const visibleStateText = assessment.repeated.length > 0 && !assessment.isBalanced
+    ? stateText.biased
+    : stateText[assessment.state];
+  const counts = new Map<Nutrient, number>();
+  assessment.nutrients.forEach((n) => counts.set(n, (counts.get(n) || 0) + 1));
+  const chips = NUTRIENT_IDS.filter(n => counts.has(n)).map(n => `<span class="nutrition-chip nutrition-${n}">${NUTRIENT_NAMES[n]} ×${counts.get(n)}</span>`).join('');
+  const recovery = assessment.recoveryNutrients.length > 0
+    ? `<small>つぎは ${assessment.recoveryNutrients.map(n => NUTRIENT_NAMES[n]).join(' / ')} がおすすめ</small>`
+    : assessment.state === 'insufficient' ? '<small>いろいろな 食べ物を ためよう</small>' : '';
+  const biasNote = assessment.repeated.length > 0
+    ? `<small class="nutrition-bias-note">${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join(' / ')} が重なっています</small>`
+    : '';
+  const delta = nutritionChangeNote ? `<small class="nutrition-delta">${escapeNutritionNoteText(nutritionChangeNote)}</small>` : '';
+  panel.innerHTML = `<div class="nutrition-status-title"><span>栄養カルテ</span><strong class="nutrition-state-${stateClass}">${visibleStateText}</strong></div><div class="nutrition-chips">${chips || '<span class="nutrition-empty">からっぽ</span>'}</div>${delta}${biasNote}${recovery}<small class="nutrition-balance-rule">3枠すべて違うと バランス総攻撃！</small><button class="nutrition-note-button" type="button" onclick="openNutritionNotes()">栄養メモを読む</button>`;
+  panel.className = `nutrition-status-panel nutrition-state-${stateClass}`;
+  updateNutritionBattleUI();
+}
+
+window.updateNutritionStatusUI = updateNutritionStatusUI;
+window.startNutritionTutorial = startNutritionTutorial;
+window.updateNutritionBattleUI = updateNutritionBattleUI;
+window.getNutritionBuffer = () => nutrientBuffer.slice();
+window.getNutritionDisplayName = (n: string) => NUTRIENT_NAMES[n as Nutrient] || n;
+window.assessNutrition = assessNutrition;
+window.canRecoverNutritionBalance = canRecoverNutritionBalance;
+window.isBalancedNutrition = isBalancedNutrition;
+
+function announceNutritionTransition(before: NutritionAssessment, after: NutritionAssessment): void {
+  if (typeof window.showToast !== 'function') return;
+  if (!before.isBalanced && after.isBalanced) {
+    window.showToast('栄養が 3種類そろった！ バランス総攻撃が つかえるよ');
+  } else if (before.isBalanced && !after.isBalanced) {
+    window.showToast('バランス総攻撃の力を 1つつかったよ');
+  }
+}
 
 /** 食べた仲間の主な栄養 */
 function getNutrientOfFighter(fighter: Fighter): Nutrient {
@@ -495,8 +752,14 @@ function getNutrientOfFighter(fighter: Fighter): Nutrient {
 
 /** 栄養を胃袋の中身に入れる(最大数を超えたら古いものから捨てる) */
 function addNutrient(n: Nutrient): void {
+  const before = assessNutrition(nutrientBuffer);
   nutrientBuffer.push(n);
   while (nutrientBuffer.length > NUTRIENT_BUFFER_MAX) nutrientBuffer.shift();
+  const after = assessNutrition(nutrientBuffer);
+  setNutritionChangeNote(before, after, n);
+  advanceNutritionTutorial(after);
+  announceNutritionTransition(before, after);
+  updateNutritionStatusUI();
   updateAllOutNutrientUI();
 }
 
@@ -511,9 +774,14 @@ function pickAllOutNutrient(): Nutrient | null {
 
 /** 栄養を1つ使い切る(いちばん新しい同じ栄養から)。使えたら true */
 function consumeNutrient(n: Nutrient): boolean {
+  const before = assessNutrition(nutrientBuffer);
   const idx = nutrientBuffer.lastIndexOf(n);
   if (idx === -1) return false;
   nutrientBuffer.splice(idx, 1);
+  const after = assessNutrition(nutrientBuffer);
+  setNutritionChangeNote(before, after);
+  announceNutritionTransition(before, after);
+  updateNutritionStatusUI();
   updateAllOutNutrientUI();
   return true;
 }
@@ -644,6 +912,7 @@ function getNutrientToastNote(n: Nutrient): string {
 
 /** 戦闘の「総攻撃」ボタンに、いまの栄養で変わる属性を小さく出す(無ければ隠す) */
 function updateAllOutNutrientUI(): void {
+  updateNutritionStatusUI();
   const badge = document.getElementById('all-out-nutrient');
   if (!badge) return;
   const activeN = (typeof activeBattleNutrient !== 'undefined') ? activeBattleNutrient : null;

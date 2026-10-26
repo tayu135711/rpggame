@@ -2263,7 +2263,7 @@ test('賞味期限切れ(おいしさの期限)は食べても安全: 食中毒�
 test('あそびかたヘルプ: 鮮度と期限・冷蔵庫・食中毒・魚の傷みを説明している(古い説明は残っていない)', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const help = html.slice(html.indexOf('id="help-modal"'), html.indexOf('id="gacha-modal"'));
-  ['鮮度と期限', '冷蔵庫(ボックス)', '食中毒', '消費期限', '賞味期限', '10分の1', '元に戻りません', '魚の消費期限'].forEach(w => {
+  ['鮮度と期限', '冷蔵庫(ボックス)', '食中毒', '栄養とバランス', 'バランス総攻撃', '消費期限', '賞味期限', '10分の1', '元に戻りません', '魚の消費期限'].forEach(w => {
     assert.ok(help.includes(w), `ヘルプに「${w}」の説明があること`);
   });
   assert.ok(!help.includes('いつも確認が出ます'), '「鮮度が悪い仲間を食べる時はいつも確認が出る」という古い説明は消えていること');
@@ -2283,6 +2283,76 @@ test('豆知識: 魚まわりの2問(青魚のヒスタミン/腸炎ビブリオ
   ['blue-fish-histamine', 'vibrio-seafood'].forEach(id => assert.ok(kb.includes(`id: '${id}'`), `${id} があること`));
   const q = (kb.match(/id: 'vibrio-seafood'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
   assert.ok(q.length > 0 && !q.includes('腸炎ビブリオ'), 'クイズ文に答え(腸炎ビブリオ)が含まれない');
+});
+
+test('栄養の豆知識: 小分類と実在病名を学習用に分離し、ゲーム内診断にしない', () => {
+  const kb = fs.readFileSync(path.join(__dirname, '..', 'js', 'knowledge.ts'), 'utf8');
+  ['nutrition-iron-deficiency-anemia', 'nutrition-vitamin-c-scurvy', 'nutrition-vitamin-d-rickets'].forEach(id => {
+    assert.ok(kb.includes(`id: '${id}'`), `${id} があること`);
+  });
+  assert.ok(kb.includes('ゲーム内の「ミネラル」は鉄だけを表すものではなく'), 'ミネラルと鉄を同一視しない');
+  assert.ok(kb.includes('ゲーム内の「ビタミン」はビタミンCだけを表すものではなく'), 'ビタミンとビタミンCを同一視しない');
+  const ironQ = (kb.match(/id: 'nutrition-iron-deficiency-anemia'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
+  const vitaminCQ = (kb.match(/id: 'nutrition-vitamin-c-scurvy'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
+  assert.ok(ironQ && !ironQ.includes('鉄欠乏性貧血'), '鉄のクイズ文に答えが含まれない');
+  assert.ok(vitaminCQ && !vitaminCQ.includes('壊血病'), 'ビタミンCのクイズ文に答えが含まれない');
+});
+
+test('栄養メモ: パーティ画面から開け、通常の栄養判定とは分離されている', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  assert.ok(html.includes('id="nutrition-note-modal"') && html.includes('id="nutrition-note-list"'), '栄養メモの表示領域がある');
+  assert.ok(stomach.includes('function openNutritionNotes()') && stomach.includes('getNutritionKnowledgeEntries()'), '栄養知識を開く処理がある');
+  assert.ok(stomach.includes('これはゲーム内の診断ではなく') === false, '診断注意書きはHTML側で表示し、判定処理に混ぜない');
+});
+
+test('食べる演出: 受け継いだ栄養名を食卓演出へ渡せる', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  assert.ok(html.includes('id="meal-eat-nutrient"'), '食卓演出に栄養表示の領域がある');
+  assert.ok(stomach.includes('playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : \'\')'), '食べた栄養名を演出へ渡す');
+  assert.ok(css.includes('#meal-eat-nutrient.has-nutrient'), '栄養を受け継ぐ演出のアニメーションがある');
+});
+
+test('戦闘中の栄養フィードバック: 胃袋の数・不足・偏りを画面端に表示できる', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  assert.ok(html.includes('id="battle-nutrition-feedback"'), '戦闘中の栄養表示領域がある');
+  assert.ok(stomach.includes('function updateNutritionBattleUI()'), '戦闘中の栄養表示更新処理がある');
+  assert.ok(stomach.includes('×${counts.get(n)}'), '同じ栄養の個数を表示する');
+  assert.ok(stomach.includes('nutritionChangeNote'), '前回との差分を保持する');
+  assert.ok(css.includes('#battle-nutrition-feedback.show'), '栄養表示の表示スタイルがある');
+});
+
+test('最初の戦闘の栄養チュートリアル: 実際の栄養追加に反応して完了する', () => {
+  const battleUi = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-ui.ts'), 'utf8');
+  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  assert.ok(battleUi.includes('currentStageNo === 1') && battleUi.includes('startNutritionTutorial()'), 'ステージ1の戦闘開始時に案内する');
+  assert.ok(stomach.includes('advanceNutritionTutorial(after)'), '栄養追加結果でチュートリアルを進める');
+  assert.ok(stomach.includes('seenNutritionTutorial'), '一度完了したら再表示しない');
+});
+
+test('バランス総攻撃: 専用の短い栄養完成演出と、ボックスの情報整理がある', () => {
+  const coop = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-coop.ts'), 'utf8');
+  const effects = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-effects.ts'), 'utf8');
+  const islandDex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  assert.ok(coop.includes('showBalancedNutritionBurst') && coop.includes('shatterBalancedNutritionBurst'), 'バランス専用演出の開始と破砕がある');
+  assert.ok(effects.includes('balanced-nutrition-burst'), '戦闘終了時に専用演出を片付ける');
+  assert.ok(islandDex.includes('denpa-tab-${denpaRosterTab}'), 'ボックス/パーティの表示状態をCSSへ渡す');
+  assert.ok(css.includes('.denpa-tab-box .denpa-detail-stats { display: none; }'), 'ボックスでは細かい数値を詳細画面へ集約する');
+});
+
+test('出発前チェック: 島で食べる行動から最初の戦闘へ栄養案内がつながる', () => {
+  const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  assert.ok(stage.includes('出発前に食べると総攻撃が変わるよ'), '出発前に食べる案内がある');
+  assert.ok(stage.includes('getNutritionBuffer()'), '出発前チェックが現在の栄養枠を読む');
+  assert.ok(stomach.includes('window.getNutritionDisplayName'), '栄養名を画面間で共有できる');
+  assert.ok(css.includes('.readiness-nutrition'), '出発前の栄養案内の見た目がある');
 });
 
 console.log('\n=====================================');

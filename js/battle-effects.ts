@@ -72,7 +72,7 @@ function clearBattleTransientEffects(): void {
     scene.children.slice().filter((node: any) => node.userData?.battleTransient)
       .forEach((node: any) => disposeBattleTransientNode(node));
   }
-  ['coop-banner', 'coop-anime-fx', 'battle-resource-callout'].forEach(id => document.getElementById(id)?.remove());
+  ['coop-banner', 'coop-anime-fx', 'balanced-nutrition-burst', 'battle-resource-callout'].forEach(id => document.getElementById(id)?.remove());
   ['skill-banner', 'skill-burst', 'skill-cutin', 'boss-entrance-cinematic', 'boss-speech'].forEach(id => {
     document.getElementById(id)?.classList.remove('show', 'active');
   });

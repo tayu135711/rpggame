@@ -700,7 +700,7 @@ function renderDenpaRosterView(): void {
   }
 
   el.innerHTML = `
-    <div class="denpa-roster-view">
+    <div class="denpa-roster-view denpa-tab-${denpaRosterTab}">
       <div class="denpa-roster-header">
         <div class="denpa-roster-title-area">
           <span class="denpa-roster-title">${denpaRosterTab === 'box' ? 'なかまの れいぞうこ' : 'パーティ＆ボックス'}</span>
@@ -750,6 +750,7 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
 };
 
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
+  if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
   explorationPartyLocked = !!options.locked;
   equipmentPreviewItemId = null;
   equipmentSelectedPart = '頭';
@@ -768,6 +769,7 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
 window.renderPartyRoster = renderPartyRoster;
 
 function renderBoxRoster() {
+  if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
   const el = document.getElementById('party-roster');
   if (el) el.classList.remove('split-roster');
   

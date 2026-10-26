@@ -157,6 +157,7 @@
     </div>
     <div id="battle-flash"></div>
     <div id="battle-shockwave"></div>
+    <div id="battle-nutrition-feedback" role="status" aria-live="polite" aria-label="戦闘中の栄養状態"></div>
     <div id="damage-popup-container"></div>
     <div id="skill-burst"></div>
     <div id="skill-banner"><span id="skill-banner-text"></span></div>
@@ -704,6 +705,7 @@
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キーで歩きます。人や施設に近づいて、Z・Enter・Spaceで話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>「こうげき」は基本攻撃、「とくぎ」はMPを使う技です。技を選ぶと、対象と効果を確認できます。</p></div>
     <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時は食べられません。</p></div>
+    <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると「バランス総攻撃！」が使えます。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
     <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
     <div class="help-section"><strong>冷蔵庫(ボックス)</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んでしまったものは元に戻りません。傷む前に預けるのがコツです。</p></div>
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
@@ -745,8 +747,18 @@
         <button class="btn" id="btn-open-box" style="font-size:11px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックス</button>
       </div>
     </div>
+    <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
     <div id="party-roster"></div>
     <button class="btn" id="btn-party-close">とじる</button>
+  </div>
+</div>
+
+<div id="nutrition-note-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="nutrition-note-title">
+  <div class="nutrition-note-card">
+    <div class="modal-title display" id="nutrition-note-title">栄養メモ</div>
+    <p class="nutrition-note-warning">これはゲーム内の診断ではなく、食べ物と栄養を知るためのメモだよ。</p>
+    <div id="nutrition-note-list"></div>
+    <button class="btn" id="btn-nutrition-note-close" type="button">とじる</button>
   </div>
 </div>
 
@@ -1436,6 +1448,7 @@
     <div id="meal-eat-bento">🍱</div>
     <div id="meal-eat-chopsticks">🥢</div>
     <div id="meal-eat-caption">おべんとうを ひろげて……</div>
+    <div id="meal-eat-nutrient" aria-live="polite"></div>
     <div class="meal-eat-hearts">♥　♥　♥</div>
   </div>
 </div>

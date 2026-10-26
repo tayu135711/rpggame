@@ -466,8 +466,31 @@ function showCoopBanner(title: string, sub: string, color: string): void {
   setTimeout(() => el.remove(), 2000);
 }
 
+/** バランス総攻撃だけに出す短い栄養完成演出。文字と3枠だけで、既存のカットインを重くしない。 */
+function showBalancedNutritionBurst(): void {
+  const stage = document.getElementById('battle-stage-wrap');
+  if (!stage) return;
+  document.getElementById('balanced-nutrition-burst')?.remove();
+  const nutrientLabels: Record<string, string> = { protein: 'た', carb: '炭', fat: '脂', vitamin: 'ビ', mineral: 'ミ' };
+  const currentBuffer = typeof (window as any).getNutritionBuffer === 'function'
+    ? (window as any).getNutritionBuffer() as string[]
+    : [];
+  const slotLabels = currentBuffer.slice(-3).map((n) => nutrientLabels[n] || '?');
+  const el = document.createElement('div');
+  el.id = 'balanced-nutrition-burst';
+  el.innerHTML = `<strong>栄養バランス完成！</strong><div class="balanced-nutrition-slots">${slotLabels.map((label) => `<span>${label}</span>`).join('')}</div><small>みんなの力が ひとつになる！</small>`;
+  stage.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  window.setTimeout(() => el.classList.add('shatter'), 1250);
+  window.setTimeout(() => el.remove(), 2300);
+}
+
+function shatterBalancedNutritionBurst(): void {
+  document.getElementById('balanced-nutrition-burst')?.classList.add('shatter');
+}
+
 /** 総攻撃専用のアニメ演出レイヤー。3D画面の上に集中線と斬撃軌跡を重ねる。 */
-function ensureCoopAnimeFx(color: string, element: string = 'fire'): HTMLElement | null {
+function ensureCoopAnimeFx(color: string, element: string = 'fire', balanced: boolean = false): HTMLElement | null {
   const stage = document.getElementById('battle-stage-wrap');
   if (!stage) return null;
   let fx = document.getElementById('coop-anime-fx') as HTMLElement | null;
@@ -480,12 +503,13 @@ function ensureCoopAnimeFx(color: string, element: string = 'fire'): HTMLElement
   fx.style.setProperty('--coop-color', color);
   fx.classList.remove('element-fire', 'element-water', 'element-nature', 'element-dark', 'element-light');
   fx.classList.add(`element-${element}`);
+  fx.classList.toggle('balanced', balanced);
   fx.classList.add('active');
   return fx;
 }
 
-function pulseCoopAnimeFx(color: string, finisher: boolean = false): void {
-  const fx = ensureCoopAnimeFx(color);
+function pulseCoopAnimeFx(color: string, finisher: boolean = false, balanced: boolean = false, element: string = 'fire'): void {
+  const fx = ensureCoopAnimeFx(color, element, balanced);
   if (!fx) return;
   fx.classList.remove('strike');
   void fx.offsetWidth;
@@ -652,7 +676,7 @@ function coopElementSfx(name: string, element: string): void {
  * 栄養つき総攻撃(連携攻撃)の実行。executeAllOutAttack から、栄養があるときだけ呼ばれる。
  * 狙うのは「いま狙っている敵」1体への集中攻撃(演出の輪を作るため)。
  */
-async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promise<void> {
+async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced: boolean = false): Promise<void> {
   const element = NUTRIENT_ALLOUT_ELEMENT[nutrient];
   const target = coopPickTarget();
   const tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
@@ -676,7 +700,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     setActiveBattleNutrient(nutrient);
   }
   const elementName = (window.ELEMENT_NAMES && window.ELEMENT_NAMES[element]) || element;
-  const nutrientName = NUTRIENT_NAMES[nutrient];
+  const nutrientName = balanced ? 'バランス' : NUTRIENT_NAMES[nutrient];
 
   updateAllyHpList();
   battleActionVariant = 'wide';
@@ -713,11 +737,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   };
   const disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom, element);
 
-  // 2026/10/20 追加: ロックオンの枠・足元の輪を、連携攻撃の属性の色にする(battle-scene.ts の updateLockOnReticle が見る)
-  window.lockOnTint = ({ fire: '#ff8a28', nature: '#63d86d', dark: '#b67cff', light: '#ffe36b', water: '#64c9ff' } as Record<string, string>)[element] || '#ff8a28';
-
   const cleanup = () => {
-    window.lockOnTint = null;
     meshes.forEach((m) => { if (m && m.userData.coopAnim) finishCoopAllyMesh(m); });
     if (window.battleCinematic) window.battleCinematic.active = false;
     window.battleCinematic = null;
@@ -737,8 +757,9 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
 
   // ため: 技名のバナーと、全員が炎をまとう
   events.push({ at: 0, run: () => {
-    showCoopBanner('そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, elementColor);
-    ensureCoopAnimeFx(elementColor, element);
+    showCoopBanner(balanced ? 'バランス総攻撃！' : 'そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, balanced ? '#ffd34e' : elementColor);
+    ensureCoopAnimeFx(balanced ? '#ffd34e' : elementColor, element, balanced);
+    if (balanced) showBalancedNutritionBurst();
     if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
     coopElementSfx('skillReady', element);
   } });
@@ -748,7 +769,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   // 跳躍の合図
   events.push({ at: COOP_PHASE.chargeEnd, run: () => {
     flashOrange(0.25);
-    pulseCoopAnimeFx(elementColor);
+    pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
     coopElementSfx('gachaCharge', element);
   } });
 
@@ -766,7 +787,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit);
       shake(0.14);
       flashOrange(0.28);
-      pulseCoopAnimeFx(elementColor);
+      pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
       coopSfx(row.crit ? 'critHit' : 'hit');
       updateHpBar();
     } });
@@ -775,7 +796,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
   // 集結: 炎の柱が立つ
   events.push({ at: COOP_PHASE.gatherFrom, run: () => {
     flashOrange(0.3);
-    pulseCoopAnimeFx(elementColor);
+    pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
     coopElementSfx('skillReady', element);
   } });
   [0, 300, 600].forEach((d) => events.push({ at: COOP_PHASE.gatherFrom + d, run: () => {
@@ -784,6 +805,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
 
   // 叩きつけ: フィニッシュ
   events.push({ at: COOP_PHASE.gatherEnd + 100, run: () => {
+    if (balanced) shatterBalancedNutritionBurst();
     if (plan.finisher > 0) {
       target.hp -= plan.finisher;
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false);
@@ -796,7 +818,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient): Promi
     if (typeof window.triggerShockwave === 'function') window.triggerShockwave();
     shake(0.45);
     if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(elementColor, 0.85);
-    pulseCoopAnimeFx(elementColor, true);
+    pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, true, balanced, element);
     coopSfx('hitBig');
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutFinish === 'function') window.SFX.allOutFinish();
   } });

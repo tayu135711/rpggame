@@ -320,6 +320,22 @@ ev('nutrientBuffer.length = 0; addNutrient("carb");');
 check('炭水化物だけでは総攻撃は変わらない(null)', ev('pickAllOutNutrient()') === null);
 ev('nutrientBuffer.length = 0; ["protein","carb","protein","vitamin","protein"].forEach(addNutrient);');
 check('胃袋の中身は最大3つ。あふれたら古いものから消える', ev('nutrientBuffer.length') === 3 && ev('nutrientBuffer.join(",")') === 'protein,vitamin,protein');
+check('栄養3枠が異なるとバランス良好になる', (() => {
+  const a = ev('assessNutrition(["protein", "vitamin", "mineral"])');
+  return a.state === 'balanced' && a.isBalanced && a.repeated.length === 0;
+})());
+check('栄養が3枠未満なら不足状態になる', ev('assessNutrition(["protein", "vitamin"]).state') === 'insufficient');
+check('同じ栄養が続くと偏り状態になり、重複栄養を返す', (() => {
+  const a = ev('assessNutrition(["protein", "protein", "vitamin"])');
+  return a.state === 'biased' && a.repeated.join(',') === 'protein' && a.missing.includes('mineral');
+})());
+check('偏りから回復できる次の栄養を判定できる', ev('canRecoverNutritionBalance(["protein", "protein", "vitamin"], "mineral")') === true && ev('canRecoverNutritionBalance(["protein", "protein", "vitamin"], "fat")') === true);
+check('バランス総攻撃は通常の連携攻撃と見分けられる', (() => {
+  const source = fs.readFileSync(path.join(repoRoot, 'js/battle-coop.ts'), 'utf8');
+  return /balanced \? 'バランス総攻撃！' : 'そうこうげき！'/.test(source)
+    && /fx\.classList\.toggle\('balanced', balanced\)/.test(source);
+})());
+check('栄養カルテに3枠バランスのルールが表示される', /3枠すべて違うと バランス総攻撃！/.test(fs.readFileSync(path.join(repoRoot, 'js/stomach.ts'), 'utf8')));
 check('栄養を使い切ると、その栄養が1つ減る(いちばん新しい同じ栄養から)', (() => {
   const ok = ev('consumeNutrient("protein")');
   return ok === true && ev('nutrientBuffer.join(",")') === 'protein,vitamin';

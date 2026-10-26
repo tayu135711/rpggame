@@ -1130,8 +1130,20 @@ function selectStage(st: any, tileEl: any) {
       if (lowHpCount > 0) warnings.push(`HPが満タンでない仲間 ${lowHpCount}体`);
       if (emptyMpCount > 0) warnings.push(`MPが空の仲間 ${emptyMpCount}体`);
       if (typeof stamina !== 'undefined' && stamina <= 0) warnings.push('胃袋が空っぽ');
+      const nutritionAssessment = typeof window.assessNutrition === 'function' && typeof window.getNutritionBuffer === 'function'
+        ? window.assessNutrition(window.getNutritionBuffer())
+        : null;
+      const nutritionLine = nutritionAssessment
+        ? nutritionAssessment.isBalanced
+          ? '<span class="readiness-nutrition balanced">✓ 栄養バランスOK：総攻撃が特別版になる</span>'
+          : nutritionAssessment.repeated.length > 0
+            ? `<span class="readiness-nutrition biased">栄養：${nutritionAssessment.repeated.map((n: string) => typeof (window as any).getNutritionDisplayName === 'function' ? (window as any).getNutritionDisplayName(n) : n).join('・')}が重なり中</span>`
+            : nutritionAssessment.nutrients.length > 0
+              ? `<span class="readiness-nutrition">栄養：あと ${3 - nutritionAssessment.nutrients.length}つでバランス</span>`
+              : '<span class="readiness-nutrition empty">栄養：出発前に食べると総攻撃が変わるよ</span>'
+        : '';
       readinessEl.className = warnings.length ? 'has-warning' : 'ready';
-      readinessEl.innerHTML = `<strong>出発前チェック</strong><span>パーティ平均Lv.${avgLevel}</span>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備OK</span>'}`;
+      readinessEl.innerHTML = `<strong>出発前チェック</strong><span>パーティ平均Lv.${avgLevel}</span>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備OK</span>'}${nutritionLine}`;
       readinessEl.style.display = 'flex';
     } else {
       readinessEl.style.display = 'none';

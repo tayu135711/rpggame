@@ -680,6 +680,27 @@ html, body {
   opacity: 0;
 }
 #coop-anime-fx.active { opacity: 1; }
+#coop-anime-fx.balanced::after {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  border: max(2px, .35vmin) solid rgba(255, 211, 78, .65);
+  border-radius: 50%;
+  box-shadow: 0 0 22px rgba(255, 211, 78, .6), inset 0 0 22px rgba(255, 211, 78, .32);
+  opacity: .8;
+  animation: balanced-aura 1.5s ease-in-out infinite;
+}
+@keyframes balanced-aura {
+  0%, 100% { transform: scale(.9) rotate(0deg); opacity: .35; }
+  50% { transform: scale(1.04) rotate(8deg); opacity: .9; }
+}
+#coop-anime-fx.balanced .coop-slash {
+  background: linear-gradient(90deg, transparent, #fffde0 20%, #ffd34e 55%, transparent);
+  filter: drop-shadow(0 0 11px #ffd34e);
+}
+#coop-anime-fx.balanced .coop-speed-lines {
+  opacity: .9;
+}
 #coop-anime-fx .coop-speed-lines {
   position: absolute;
   inset: -35%;
@@ -2182,6 +2203,10 @@ body.title-screen-active #stamina-badge { display: none !important; }
 #stage-detail-readiness { display:none; flex-direction:column; gap:3px; margin-top:7px; padding:7px 9px; border:1.5px solid #63b7a4; border-radius:6px; background:#effcf7; color:#176b55; font-size:10px; font-weight:800; line-height:1.35; }
 #stage-detail-readiness.has-warning { border-color:#e0a83a; background:#fff8df; color:#8a5415; }
 #stage-detail-readiness strong { font-size:11px; }
+.readiness-nutrition { color:#3f7280; }
+.readiness-nutrition.balanced { color:#16804a; }
+.readiness-nutrition.biased { color:#ad651e; }
+.readiness-nutrition.empty { color:#876d28; }
 #stage-detail-caution { display:none; margin-top:6px; padding:6px 8px; border-left:4px solid #e0a83a; background:#fff8df; color:#8a5415; font-size:10px; font-weight:800; line-height:1.4; }
 
 /* 2026/08/17 追加: 出発前パーティのアバター列(主人公+なかま)。
@@ -3145,6 +3170,8 @@ body.dialogue-active #hud {
 #meal-eat-bento { position: relative; z-index: 2; margin: 15px auto 5px; width: fit-content; font-size: 62px; filter: drop-shadow(0 5px 2px rgba(80,40,20,.25)); }
 #meal-eat-chopsticks { position: absolute; right: 35px; top: 61px; font-size: 37px; transform: rotate(-20deg); opacity: .9; }
 #meal-eat-caption { position: relative; z-index: 3; color: #8e4c27; font-size: 14px; font-weight: 950; }
+#meal-eat-nutrient { position: relative; z-index: 3; min-height: 17px; margin-top: 4px; color: #8a641b; font-size: 11px; font-weight: 950; opacity: 0; transform: translateY(5px) scale(.8); }
+#meal-eat-nutrient.has-nutrient { animation: meal-nutrient-in .55s .08s cubic-bezier(.2,1.4,.4,1) forwards; }
 .meal-eat-hearts { margin-top: 8px; color: #e75263; font-size: 13px; letter-spacing: 5px; opacity: 0; }
 #meal-eat-animation.show #meal-eat-character { animation: meal-character-intro .55s ease-out both; }
 #meal-eat-animation.show #meal-eat-bento { animation: bento-present .55s .15s ease-out both; }
@@ -3162,6 +3189,7 @@ body.dialogue-active #hud {
 @keyframes character-bite { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-5px) rotate(4deg); } }
 @keyframes character-happy { from { transform: translateY(0) rotate(-8deg); } to { transform: translateY(-9px) rotate(8deg); } }
 @keyframes hearts-pop { from { opacity: 0; transform: translateY(7px) scale(.5); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes meal-nutrient-in { 0% { opacity: 0; transform: translateY(5px) scale(.8); } 55% { opacity: 1; transform: translateY(-2px) scale(1.08); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes meal-finish { to { opacity: 0; transform: scale(1.12); } }
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid #c8b3c5; border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }
@@ -5106,6 +5134,82 @@ body.dialogue-active #hud {
 /* =========================================================
    パーティ編成ロスター
 ========================================================= */
+#nutrition-status-panel {
+  margin: 6px 0 9px;
+  padding: 6px 8px;
+  border: 1.5px solid #c99c43;
+  border-radius: 8px;
+  background: rgba(255, 249, 211, .92);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 800;
+  text-align: left;
+}
+#nutrition-status-panel .nutrition-status-title { display: flex; justify-content: space-between; gap: 6px; }
+#nutrition-status-panel .nutrition-status-title strong { font-size: 9px; }
+#nutrition-status-panel .nutrition-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+#nutrition-status-panel .nutrition-chip,
+#nutrition-status-panel .nutrition-empty { padding: 2px 5px; border-radius: 5px; background: #fff; border: 1px solid #d9bfd0; }
+#nutrition-status-panel .nutrition-protein { border-color: #e98d6d; background: #fff0e8; }
+#nutrition-status-panel .nutrition-carb { border-color: #d7b44e; background: #fff7cf; }
+#nutrition-status-panel .nutrition-fat { border-color: #a98ad0; background: #f2ebff; }
+#nutrition-status-panel .nutrition-vitamin { border-color: #6fb779; background: #edffed; }
+#nutrition-status-panel .nutrition-mineral { border-color: #64a9c1; background: #e8f8ff; }
+#nutrition-status-panel small { display: block; margin-top: 5px; color: #6d5b3a; font-size: 9px; }
+#nutrition-status-panel .nutrition-bias-note { color: #a65f20; }
+#nutrition-status-panel .nutrition-balance-rule { color: #876d28; opacity: .9; }
+#nutrition-status-panel .nutrition-note-button {
+  display: block;
+  margin-top: 6px;
+  padding: 2px 6px;
+  border: 1px solid #b58a37;
+  border-radius: 5px;
+  background: #fffdf0;
+  color: #73541d;
+  font-size: 9px;
+  font-weight: 900;
+  cursor: pointer;
+}
+#nutrition-note-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(38, 24, 44, .42);
+}
+.nutrition-note-card {
+  width: min(410px, 94vw);
+  max-height: min(600px, 82vh);
+  overflow-y: auto;
+  padding: 16px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff9df;
+  box-shadow: 4px 5px 0 rgba(42, 24, 35, .35);
+}
+.nutrition-note-warning {
+  margin: 4px 0 10px;
+  color: #765f43;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+.nutrition-note-entry {
+  margin: 8px 0;
+  padding: 9px 10px;
+  border: 1px solid #d8bc75;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .72);
+}
+.nutrition-note-entry h3 { margin: 0 0 3px; color: #704728; font-size: 12px; }
+.nutrition-note-entry strong { color: #16804a; font-size: 10px; }
+.nutrition-note-entry p { margin: 4px 0 0; color: #4d4035; font-size: 10px; line-height: 1.6; }
+#nutrition-status-panel .nutrition-state-balanced { color: #16804a; }
+#nutrition-status-panel .nutrition-state-biased { color: #bb631a; }
+#nutrition-status-panel .nutrition-state-low { color: #6d6a76; }
+
 #party-roster {
   max-height: 480px;
   overflow-y: auto;
@@ -7739,6 +7843,243 @@ body.dialogue-active #hud {
 }
 .denpa-btn-heal:hover {
   transform: scale(1.05);
+}
+
+/* =========================================================
+   ボックス画面の最終レイアウト調整
+   - 画面の低い端末でも詳細・閉じる操作を押し出さない
+   - 重要な状態は点滅ではなく、色と文字で伝える
+   - 3×5グリッドは画面内に収め、一覧のスクロールを発生させない
+========================================================= */
+#party-box:not(.equipment-mode) {
+  max-height: calc(100vh - 24px) !important;
+  max-height: calc(100dvh - 24px) !important;
+}
+
+#party-box:not(.equipment-mode) #party-roster {
+  display: flex !important;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#party-box:not(.equipment-mode) .denpa-roster-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#party-box:not(.equipment-mode) .denpa-roster-header,
+#party-box:not(.equipment-mode) .denpa-party-tray,
+#party-box:not(.equipment-mode) .denpa-detail-bar,
+#party-box:not(.equipment-mode) .denpa-roster-footer {
+  flex: 0 0 auto;
+}
+
+#party-box:not(.equipment-mode) .denpa-grid-wrapper {
+  flex: 0 0 auto;
+  min-height: 0;
+  margin: 3px 0;
+}
+
+#party-box:not(.equipment-mode) .denpa-roster-grid {
+  height: clamp(168px, 38vh, 290px);
+  min-height: 0;
+}
+
+/* 選択・鮮度は静的なコントラストで示し、画面全体のちらつきを抑える */
+#party-box:not(.equipment-mode) .denpa-slot,
+#party-box:not(.equipment-mode) .denpa-slot.selected,
+#party-box:not(.equipment-mode) .denpa-slot:hover,
+#party-box:not(.equipment-mode) .denpa-slot-add:hover,
+#party-box:not(.equipment-mode) .denpa-slot-check:hover,
+#party-box:not(.equipment-mode) .denpa-tray-slot:hover,
+#party-box:not(.equipment-mode) .denpa-btn-act:hover,
+#party-box:not(.equipment-mode) .denpa-btn-heal:hover {
+  transform: none;
+}
+
+#party-box:not(.equipment-mode) .denpa-slot.selected {
+  border-width: 3px;
+  border-color: #d97706;
+  box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fef3c7;
+}
+
+#party-box:not(.equipment-mode) .denpa-slot.freshness-spoiled,
+#party-box:not(.equipment-mode) .denpa-slot-freshness.warn,
+#party-box:not(.equipment-mode) .denpa-slot-freshness.spoiled,
+#party-box:not(.equipment-mode) .denpa-freshness-pill.warn,
+#party-box:not(.equipment-mode) .denpa-freshness-pill.spoiled,
+#party-box:not(.equipment-mode) .denpa-tray-slot.freshness-spoiled {
+  animation: none;
+}
+
+#party-box:not(.equipment-mode) .denpa-slot.freshness-spoiled {
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.8), 0 0 0 2px rgba(190, 18, 60, 0.35);
+}
+
+#party-box:not(.equipment-mode) .denpa-slot-check {
+  animation: none;
+}
+
+@media (max-height: 700px) {
+  #party-box:not(.equipment-mode) {
+    padding: 7px 10px !important;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-roster-header {
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-party-tray {
+    margin-bottom: 3px;
+    padding: 3px 6px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-roster-grid {
+    height: clamp(150px, 33vh, 220px);
+    gap: 4px;
+    padding: 4px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-slot {
+    border-radius: 10px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-detail-bar {
+    gap: 6px;
+    padding: 4px 7px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-detail-icon-wrap {
+    width: 36px;
+    height: 36px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-detail-stats {
+    font-size: 9px;
+    gap: 5px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-btn-act {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  #party-box:not(.equipment-mode) .denpa-roster-title {
+    font-size: 13px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-roster-tab {
+    padding: 3px 5px;
+    font-size: 10px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-page-arrow {
+    width: 25px;
+    height: 44px;
+    font-size: 19px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-detail-bar {
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-detail-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-roster-footer span:last-child {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #party-box:not(.equipment-mode) *,
+  #party-box:not(.equipment-mode) *::before,
+  #party-box:not(.equipment-mode) *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =========================================================
+   栄養フィードバック / バランス総攻撃の短い達成演出
+========================================================= */
+#battle-nutrition-feedback {
+  position: absolute;
+  top: 68px;
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 31;
+  display: none;
+  width: min(230px, 42vw);
+  padding: 7px 9px;
+  border: 2px solid rgba(255, 239, 178, .86);
+  border-radius: 9px;
+  background: rgba(24, 20, 24, .78);
+  color: #fff9df;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.35;
+  pointer-events: none;
+}
+#battle-nutrition-feedback.show { display: block; }
+#battle-nutrition-feedback.balanced { border-color: #ffd34e; background: rgba(76, 55, 13, .88); }
+#battle-nutrition-feedback.biased { border-color: #e9a04b; }
+.battle-nutrition-title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.battle-nutrition-title strong { color: #ffe58b; font-size: 9px; }
+.battle-nutrition-slots { margin-top: 3px; color: #f7e7bf; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.battle-nutrition-next { margin-top: 3px; color: #fff; font-size: 9px; }
+.battle-nutrition-tutorial { margin-top: 3px; color: #9de2ff; font-size: 9px; }
+
+#balanced-nutrition-burst {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  z-index: 62;
+  width: min(300px, 74vw);
+  padding: 10px 14px;
+  border: 2px solid #ffe58b;
+  border-radius: 13px;
+  background: rgba(70, 45, 11, .9);
+  color: #fff8c7;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 8px) scale(.86);
+  box-shadow: 0 0 18px rgba(255, 211, 78, .5), inset 0 0 12px rgba(255, 239, 161, .18);
+  pointer-events: none;
+  transition: opacity .18s ease-out, transform .22s cubic-bezier(.2, 1.3, .4, 1), filter .3s ease;
+}
+#balanced-nutrition-burst.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#balanced-nutrition-burst.shatter { opacity: 0; transform: translate(-50%, -12px) scale(1.08); filter: blur(1px); }
+#balanced-nutrition-burst strong { display: block; font-size: clamp(17px, 4vw, 27px); letter-spacing: .06em; }
+#balanced-nutrition-burst small { display: block; margin-top: 4px; font-size: 10px; }
+.balanced-nutrition-slots { display: flex; justify-content: center; gap: 7px; margin-top: 7px; }
+.balanced-nutrition-slots span { display: grid; place-items: center; width: 25px; height: 25px; border: 2px solid #fff5bc; border-radius: 6px; background: #a97920; color: #fff; font-size: 11px; font-weight: 900; }
+
+/* ボックスの一覧は顔と状態・操作を優先し、数値はステータス画面へ集約する */
+.denpa-tab-box .denpa-detail-stats { display: none; }
+.nutrition-delta { color: #9b5b22; font-weight: 900; }
+
+@media (max-width: 600px) {
+  #battle-nutrition-feedback { top: 62px; right: 8px; width: min(205px, 53vw); font-size: 9px; }
+  .battle-nutrition-slots { font-size: 9px; }
+  #balanced-nutrition-burst { top: 30%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #balanced-nutrition-burst { transition: none; }
 }
 
 /* =========================================================

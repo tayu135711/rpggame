@@ -347,6 +347,36 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     format: 'クイズ',
     quizQuestion: '賞味期限が「生で安全に食べられる期限」として設定されている、生食文化が特に発達した日本ならではの食材。',
   },
+  {
+    id: 'nutrition-iron-deficiency-anemia',
+    category: '栄養のまめ知識',
+    target: '鉄欠乏性貧血',
+    title: '鉄は血液の材料のひとつ',
+    content: '鉄は赤血球のヘモグロビンなどをつくる材料のひとつ。不足が続くと、鉄欠乏性貧血につながることがある。ただし、ゲーム内の「ミネラル」は鉄だけを表すものではなく、これは学習用の代表例。',
+    usageIdeas: ['ロード画面tips', '学習の回廊'],
+    format: 'クイズ',
+    quizQuestion: '赤血球のヘモグロビンなどをつくる材料のひとつ。不足が続くと、ある貧血につながることがある栄養素は？',
+  },
+  {
+    id: 'nutrition-vitamin-c-scurvy',
+    category: '栄養のまめ知識',
+    target: '壊血病',
+    title: 'ビタミンC不足で起こる病気',
+    content: 'ビタミンCの重い不足が長く続くと、壊血病につながることがある。歯ぐきの腫れや出血、傷の治りにくさなどが知られている。ゲーム内の「ビタミン」はビタミンCだけを表すものではなく、これは学習用の代表例。',
+    usageIdeas: ['ロード画面tips', '学習の回廊'],
+    format: 'クイズ',
+    quizQuestion: '重い不足が長く続くと、歯ぐきの腫れや出血、傷の治りにくさにつながることがあるビタミンは？',
+  },
+  {
+    id: 'nutrition-vitamin-d-rickets',
+    category: '栄養のまめ知識',
+    target: 'ビタミンD欠乏性くる病',
+    title: '骨にはカルシウムだけでなくビタミンDも関わる',
+    content: 'ビタミンDはカルシウムやリンの吸収と骨の石灰化に関わる。不足が続くと、小児ではビタミンD欠乏性くる病、成人では骨軟化症につながることがある。ゲーム内の「ミネラル」や「ビタミン」だけで病気を診断する仕組みではない。',
+    usageIdeas: ['ロード画面tips', '学習の回廊'],
+    format: 'クイズ',
+    quizQuestion: 'カルシウムやリンの吸収と骨の石灰化に関わり、不足が続くと小児のくる病につながることがある栄養素は？',
+  },
 ];
 
 function getKnowledgeEntries(filters: KnowledgeFilter = {}): KnowledgeEntry[] {
@@ -368,6 +398,11 @@ function pickKnowledgeEntry(filters: KnowledgeFilter = {}): KnowledgeEntry | nul
 function getMonsterKnowledgeEntries(monsterName: string): KnowledgeEntry[] {
   if (!monsterName) return [];
   return getKnowledgeEntries({ target: monsterName });
+}
+
+/** 栄養の小分類を扱う学習用エントリ。ゲーム内の5分類や診断処理とは分離する。 */
+function getNutritionKnowledgeEntries(): KnowledgeEntry[] {
+  return getKnowledgeEntries({ category: '栄養のまめ知識' });
 }
 
 function getMonsterKnowledgeLine(monsterName: string, mode: 'capture' | 'dex' = 'capture'): string | null {
@@ -427,6 +462,7 @@ window.KNOWLEDGE_BANK = KNOWLEDGE_BANK;
 window.getKnowledgeEntries = getKnowledgeEntries;
 window.pickKnowledgeEntry = pickKnowledgeEntry;
 window.getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
+window.getNutritionKnowledgeEntries = getNutritionKnowledgeEntries;
 window.getMonsterKnowledgeLine = getMonsterKnowledgeLine;
 window.getLoadingTip = getLoadingTip;
 window.getRandomQuizQuestion = getRandomQuizQuestion;

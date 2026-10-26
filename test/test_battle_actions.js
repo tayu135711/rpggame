@@ -5,7 +5,7 @@
    ・ボス撃破後: 勝利リザルト(レベルアップ画面)を閉じてから島へ戻る / 結果表示中は会話を始めない
    ・タケオ: ストーリー上いない時には戦闘に参戦しない
    ・魔法のフォーク: カメラを動かす演出(ため→追跡→命中→戻り)で、ダメージ表示は命中の瞬間
-   ・ロックオン: 敵の大きさに合わせ、総攻撃中は属性の色になる
+   ・ロックオン: 敵の大きさに合わせ、総攻撃中も赤色で表示する
 */
 const fs = require('fs');
 const path = require('path');
@@ -99,7 +99,7 @@ check('フォーク: ひらがな一文字のガイドと、ゆるい形判定�
 console.log('\n[lock-on] ロックオン表示');
 const scene = read('js/battle-scene.ts');
 check('枠は敵の大きさ(バウンディングボックス)に合わせる', /new THREE\.Box3\(\)\.setFromObject\(targetMesh\)/.test(scene));
-check('枠・▼・足元の輪の3層で、総攻撃中は属性の色になる', /parts\.ringMat\.color\.set\(tint\)/.test(scene) && /window\.lockOnTint = \(/.test(read('js/battle-coop.ts')) && /window\.lockOnTint = null;/.test(read('js/battle-coop.ts')));
+check('枠・▼・足元の輪の3層で、総攻撃中も属性色に依存しない', /parts\.ringMat\.color\.set\(tint\)/.test(scene) && /const tint = '#ff3b3b'/.test(scene) && !/lockOnTint/.test(scene) && !/lockOnTint/.test(read('js/battle-coop.ts')));
 
 console.log(`\nbattle actions test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

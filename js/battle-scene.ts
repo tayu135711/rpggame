@@ -1052,8 +1052,8 @@ let lockOnReacquireAt = 0;                // 2026/09/16 追加: 切り替わっ�
  * 3つの層で「狙っている」ことを見せる:
  *   ① 四隅の枠   … 捕捉した瞬間に大きな枠がぎゅっと絞り込まれる(回転はしない。ゆっくり脈打つ)
  *   ② 頭上の▼    … 上下にゆれる目印。遠くからでも誰が狙われているか分かる
- *   ③ 足元の光る輪 … 地面に、ゆっくり回る点線の輪。総攻撃中は属性の色になり、速く回って脈打つ
- * 色は window.lockOnTint(総攻撃中だけ属性の色が入る)。無ければ赤。
+ *   ③ 足元の光る輪 … 地面に、ゆっくり回る点線の輪。総攻撃中は速く回って脈打つ
+ * 色は常に赤で、属性色とは分離する。
  */
 function makeLockOnTexture(draw: (ctx: CanvasRenderingContext2D, size: number) => void, size: number = 128): any {
   const canvas = document.createElement('canvas');
@@ -1125,13 +1125,10 @@ function updateLockOnReticle(): void {
   // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
   // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
   updateBattleBgWisps();
-  // 2026/10/22: 通常の戦闘では3D上の赤い照準マークを出さない(誰を狙っているかは
-  // 「ロック中」チップと黄色い枠で分かる。赤い枠が味方や敵に被って見づらかったため)。
-  // 総攻撃の連携攻撃中(window.lockOnTint に属性色が入っている間)だけ、属性色の照準を出す。
-  // 以前はここに無条件のreturnが入っていて、総攻撃中の演出まで消えてしまい、
-  // その下の処理が全部到達不能コードになっていた。
-  const coopLockTint = (typeof window.lockOnTint === 'string' && window.lockOnTint) ? window.lockOnTint : null;
-  const targetMesh = (coopLockTint && battleState) ? enemyBattleModels[battleState!.targetIdx]! : null;
+  // 2026/10/26: 総攻撃時の照準は属性色にせず、通常の赤で表示する。
+  // 通常の戦闘では従来どおり照準を表示せず、連携攻撃の間だけ表示する。
+  const coopActive = Boolean(window.battleCinematic?.active);
+  const targetMesh = (coopActive && battleState) ? enemyBattleModels[battleState!.targetIdx]! : null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;
     lockOnReticleTrackedMesh = null;
@@ -1144,7 +1141,7 @@ function updateLockOnReticle(): void {
   lockOnReticle.visible = true;
   // 2026/10/20 変更: 枠は敵の「実際の大きさ」に合わせる(以前は頭の上に固定の高さで浮いていた)。
   // バウンディングボックスから、体の中心・高さ・幅を求め、枠は体を囲み、▼は頭上、輪は足元に置く。
-  const bbox = new THREE.Box3().setFromObject(targetMesh!);
+  const bbox = new THREE.Box3().setFromObject(targetMesh);
   const bodySize = new THREE.Vector3(1, 1.5 * (targetMesh!.userData.baseScale || 1), 1);
   let centerY = targetMesh!.position.y + 0.75 * (targetMesh!.userData.baseScale || 1);
   let topY = targetMesh!.position.y + bodySize.y;
@@ -1184,9 +1181,8 @@ function updateLockOnReticle(): void {
   const scaleOfEnemy = targetMesh!.userData.baseScale || 1;
   const nowMs = battleNow();
   const t = nowMs / 1000;
-  // 色: 総攻撃中は属性の色、ふだんは赤
-  const tint = (typeof window.lockOnTint === 'string' && window.lockOnTint) ? window.lockOnTint : '#ff3b3b';
-  const coopActive = tint !== '#ff3b3b';
+  // 色は属性によらず、照準として読みやすい赤に統一する。
+  const tint = '#ff3b3b';
   parts.bracketMat.color.set(tint);
   parts.chevMat.color.set(tint);
   parts.ringMat.color.set(tint);

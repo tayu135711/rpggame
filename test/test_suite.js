@@ -2392,6 +2392,22 @@ test('初回導線: いまのおすすめを島メニューとヘルプの両方
   assert.ok(help.includes('help-current-guide-text') && help.includes('やること帳'), 'ヘルプを開いた時にもおすすめを更新する');
 });
 
+test('ステージ選択: 実際の探索画像と食材予告を詳細画面で見せる', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  assert.ok(html.includes('id="stage-detail-scene-preview"'), '探索画像の表示領域がある');
+  assert.ok(stage.includes('STAGE_BG_IMAGES') && stage.includes('stage-detail-scene-preview'), '実際のステージ背景を詳細画面へ渡す');
+  assert.ok(stage.includes('STAGE_DISCOVERY_PREVIEWS') && stage.includes('この島で出会うかも'), '食材の予告データがある');
+  assert.ok(css.includes('@keyframes stageSceneReveal'), 'ステージ画像の切り替え演出がある');
+});
+
+test('迷路の雰囲気: ステージごとのカメラ視点を用意する', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.ts'), 'utf8');
+  assert.ok(main.includes('STAGE_CAMERA_OFFSETS'), 'ステージ別カメラ設定がある');
+  assert.ok(main.includes('currentStageNo') && main.includes('stageOffset'), '現在ステージに応じてカメラを切り替える');
+});
+
 test('島デコ: 設置済みデコを解放済みの空きスポットへ移動できる', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');

@@ -2199,6 +2199,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#stage-detail-scene-preview { position: relative; height: 76px; border-bottom: 2px solid var(--ink); background-position: center; background-size: cover; overflow: hidden; }
+#stage-detail-scene-preview::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(15,10,20,.24)); pointer-events: none; }
+#stage-detail-scene-preview span { position: absolute; left: 13px; bottom: 9px; z-index: 1; padding: 3px 8px; border-radius: 999px; background: rgba(24,18,24,.72); color: #fff9ea; font-size: 9px; font-weight: 900; letter-spacing: .06em; text-shadow: 1px 1px 0 rgba(0,0,0,.35); }
+#stage-detail-scene-preview.has-image { animation: stageSceneReveal 500ms ease-out both; }
+@keyframes stageSceneReveal { from { opacity: .35; transform: scale(1.03); } to { opacity: 1; transform: scale(1); } }
 
 #stage-detail-lv-badge {
   flex: 0 0 auto;
@@ -2250,6 +2255,15 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 #stage-detail-info { flex: 1 1 auto; min-width: 0; text-align: left; }
 #stage-detail-name { font-size: 16px; color: var(--ink); margin-bottom: 6px; }
 #stage-detail-desc { font-size: 12.5px; color: var(--ink); opacity: 0.85; line-height: 1.6; margin-bottom: 10px; white-space: pre-line; }
+#stage-detail-discovery { margin: 0 0 9px; padding: 8px 9px; border: 1.5px solid #d6a447; border-radius: 8px; background: linear-gradient(135deg, #fff9df, #fff0c2); color: #65452a; }
+.stage-discovery-label { color: #a2651e; font-size: 9px; font-weight: 950; letter-spacing: .08em; }
+.stage-discovery-mood { margin-top: 2px; font-size: 11px; font-weight: 900; }
+.stage-discovery-foods { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.stage-discovery-foods span { padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,.82); border: 1px solid rgba(154,101,30,.35); font-size: 10px; font-weight: 850; }
+.stage-discovery-hint { margin-top: 5px; color: #8a5b27; font-size: 10px; font-weight: 750; line-height: 1.4; }
+.stage-discovery-locked { margin-top: 3px; color: #806d59; font-size: 10px; font-weight: 750; }
+#stage-detail-discovery.has-preview { animation: stageDiscoveryPulse 2.8s ease-in-out infinite; }
+@keyframes stageDiscoveryPulse { 0%,100% { box-shadow: 0 0 0 rgba(234,177,67,0); } 50% { box-shadow: 0 0 12px rgba(234,177,67,.28); } }
 #stage-detail-monsterlv {
   display: none;
   font-size: 11.5px;
@@ -2514,6 +2528,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
      (2026/08/17 追加: 見出しバー+左右2カラム+パーティアバター列構成に合わせて調整) */
   #stage-detail-card { width: min(320px, 100%); }
   #stage-detail-banner { padding: 8px 40px 8px 12px; }
+  #stage-detail-scene-preview { height: 62px; }
   #stage-detail-body { padding: 12px 14px 2px; gap: 10px; }
   #stage-detail-boss-wrap { width: 74px; height: 74px; }
   #stage-detail-icon-fallback { font-size: 24px; }

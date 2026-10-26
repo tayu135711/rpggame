@@ -1080,6 +1080,23 @@ const STAGE_THEME_COLORS: Record<number, string[]> = {
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
+/** ステージ選択時に見せる「食材の予告」。具体的な全報酬は伏せ、テーマと栄養の方向だけ伝える。 */
+const STAGE_DISCOVERY_PREVIEWS: Record<number, { mood: string; foods: string[]; hint: string }> = {
+  1:  { mood: 'ふわふわ甘い香り', foods: ['ケーキ', 'クリーム', 'いちご'], hint: '甘い食材が、どんな力になるか試してみよう！' },
+  2:  { mood: 'しっとり上品な甘さ', foods: ['あんこ', 'もち', 'お茶菓子'], hint: '落ち着いた甘さの中に、意外な栄養があるかも？' },
+  3:  { mood: '甘酸っぱい香りがいっぱい', foods: ['フルーツ', 'ジュース', 'パフェ'], hint: '色とりどりの食材で、栄養を組み合わせよう！' },
+  4:  { mood: '潮風とカニの気配', foods: ['カニ', 'えび', '海の幸'], hint: '海の食材は、仲間の力をどう変えるだろう？' },
+  5:  { mood: '静かな海に精霊の光', foods: ['しずく', '魚のひかり', '精霊の恵み'], hint: 'いつもと違う栄養のつながりが見つかるかも。' },
+  6:  { mood: '港にただよう磯の香り', foods: ['さけ', 'たこやき', 'まぐろ'], hint: '魚介の食材で、すばやい連携を狙おう！' },
+  7:  { mood: '熱気とおいしい煙', foods: ['ハンバーグ', 'ぎょうざ', 'ステーキ'], hint: '力強い食材。食べる順番も考えてみよう。' },
+  8:  { mood: '焼きたてパンの香り', foods: ['パン', 'ソーセージ', '焼き菓子'], hint: '長く旅をするなら、食材の扱いにも注目。' },
+  9:  { mood: '深い海の底、王の城', foods: ['カニロードのごちそう？', '海の秘宝', '？？？'], hint: 'ここでしか出会えない、特別な食材があるかも。' },
+  10: { mood: '証をたずさえて進む場所', foods: ['？？？', '？？？'], hint: '食材探しとは違う、次の冒険への準備をしよう。' },
+  11: { mood: '灯りの少ない深い場所', foods: ['？？？', '？？？'], hint: '暗闇の先で、物語の答えに近づく。' },
+  12: { mood: '木々の間から視線を感じる森', foods: ['栗', '木の実', '森の恵み'], hint: '保存に強い食材が、旅の助けになるかも。' },
+  13: { mood: '甘くて、ほろ苦い記憶', foods: ['スイートポテト', 'あんぱん', '焼き菓子'], hint: '食材に宿る記憶と、仲間の過去をたどろう。' },
+};
+
 function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
   STAGES.forEach(st => {
@@ -1107,9 +1124,15 @@ function getStageUnlockHint(stageNo: number): string {
 
 function getStageCaution(stageNo: number): string {
   const cautions: Record<number, string> = {
+    1: '探索の特徴：まずは道を覚えながら、宝箱を探してみよう',
+    2: '探索の特徴：小さな部屋をつなぐ、甘味めぐりの迷路',
+    3: '探索の特徴：分かれ道の先に、色鮮やかな発見が待っている',
+    4: '探索の特徴：潮風の通路。海の気配を追って進もう',
+    5: '探索の特徴：精霊の光を目印に、静かな海を進もう',
     6: 'ギミック：潮の満ち引きで道や宝箱が変わります',
     7: 'ギミック：熱がたまりやすい島です。長居に注意',
     8: '注意：眠っている強敵が待ち構えています',
+    9: '探索の特徴：城の奥へ進むほど、王の気配が近づきます',
     11: 'ギミック：残り時間に注意。灯りを集めて進みます',
     12: 'ギミック：松明の順番と落とし穴に注意',
     13: '注意：見つからないように進む場面があります',
@@ -1130,6 +1153,14 @@ function selectStage(st: any, tileEl: any) {
   const bannerEl = document.getElementById('stage-detail-banner')!;
   bannerEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
   const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
+  const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
+  if (scenePreviewEl) {
+    scenePreviewEl.style.background = bgImage
+      ? `linear-gradient(90deg, rgba(18,12,20,.64), rgba(18,12,20,.08)), url('${bgImage}') center/cover no-repeat`
+      : `linear-gradient(150deg, ${c1}, ${c2})`;
+    scenePreviewEl.classList.toggle('has-image', !!bgImage);
+    scenePreviewEl.querySelector('span')!.textContent = bgImage ? 'この島の探索風景' : 'まだ見えない探索風景';
+  }
 
   // ボスサムネ: そのステージのボスを、既存の3Dモデル→アイコン画像パイプラインで
   // 撮影したものをそのまま使う。取得できない(未解放/ボス無し)場合は絵文字アイコンにフォールバック
@@ -1214,6 +1245,17 @@ function selectStage(st: any, tileEl: any) {
 
   document.getElementById('stage-detail-name')!.textContent = st.unlocked ? `ステージ${st.no}: ${st.name}` : `ステージ${st.no}`;
   document.getElementById('stage-detail-desc')!.textContent = st.unlocked ? st.desc : `まだ たんけんできない…\n${getStageUnlockHint(st.no)}`;
+  const discoveryEl = document.getElementById('stage-detail-discovery');
+  if (discoveryEl) {
+    const preview = STAGE_DISCOVERY_PREVIEWS[st.no];
+    if (preview && st.unlocked) {
+      discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うかも</div><div class="stage-discovery-mood">${preview.mood}</div><div class="stage-discovery-foods">${preview.foods.map(food => `<span>${food}</span>`).join('')}</div><div class="stage-discovery-hint">${preview.hint}</div>`;
+      discoveryEl.className = 'stage-discovery has-preview';
+    } else {
+      discoveryEl.innerHTML = '<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">解放すると、食材のヒントが見られるよ…</div>';
+      discoveryEl.className = 'stage-discovery';
+    }
+  }
   btnDepart.textContent = st.unlocked ? '出発する' : '条件を満たしてね';
   btnDepart.disabled    = !st.unlocked;
 

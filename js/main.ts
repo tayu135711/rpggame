@@ -305,12 +305,24 @@ if (btnFullscreenToggle) {
 /* ---------------------------------------------------------
    カメラ追従 (フィールド見下ろし)
 --------------------------------------------------------- */
+// ステージの空気がカメラからも伝わるよう、要所だけ視点を変える。
+// 移動や迷路生成は共通のままなので、既存ステージの攻略感を壊さず差を出せる。
+const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> = {
+  5:  { x: -2.4, y: 10.4, z: 6.2 }, // 精霊：少し高く、海を見渡す
+  6:  { x:  3.2, y:  8.2, z: 6.4 }, // 魚介：横から港の奥行きを感じる
+  7:  { x:  0.0, y:  7.2, z: 5.1 }, // 焼肉：熱気の近い視点
+  9:  { x:  0.0, y: 10.8, z: 8.0 }, // 城：少し引いて全体を見せる
+  12: { x: -2.2, y: 10.0, z: 7.7 }, // 森：木々の間を見渡す
+  13: { x:  2.0, y:  8.8, z: 6.3 }, // 記憶：斜めから追う視点
+};
 function updateCamera() {
   // 2026/10/16 追加: 設定の「カメラの距離」(近い=0.85 / ふつう=1 / 遠い=1.2)
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
   const altarPullBack = (typeof currentMapMode !== 'undefined' && currentMapMode === 'altar') ? 1.8 : 1;
-  const camOffset = new THREE.Vector3(0, 9, 7).multiplyScalar(camDistanceScale * altarPullBack);
+  const stageOffset = typeof currentStageNo === 'number' ? STAGE_CAMERA_OFFSETS[currentStageNo] : null;
+  const camOffset = new THREE.Vector3(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
+    .multiplyScalar(camDistanceScale * altarPullBack);
   const targetPos = player.position.clone().add(camOffset);
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {

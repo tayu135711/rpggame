@@ -66,6 +66,7 @@ let decorationModeActive = false;
 let decorationSlotMarkers: Record<string, any> = {};   // slotId -> 空きスポットのマーカー(まだ何も置いていない時に表示)
 let decorationPlacedMeshes: Record<string, any> = {};  // slotId -> 設置済みプロップ
 let decorationSelectedSlotId: string | null = null;
+let decorationMoveSourceSlotId: string | null = null;
 let decorationEditorCameraActive = false;
 let decorationEditorPointerBound = false;
 
@@ -75,9 +76,11 @@ function setDecorationEditorSelection(slotId: string | null): void {
     decorationSlotMarkers[id].scale.setScalar(id === slotId ? 1.28 : 1);
   });
   const selectionEl = document.getElementById('decoration-editor-selection');
+  const moveBtn = document.getElementById('btn-decoration-editor-move') as HTMLElement | null;
   const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
   if (!slotId) {
     if (selectionEl) selectionEl.textContent = 'スポットをえらんでね';
+    if (moveBtn) moveBtn.style.display = 'none';
     if (removeBtn) removeBtn.style.display = 'none';
     return;
   }
@@ -85,6 +88,7 @@ function setDecorationEditorSelection(slotId: string | null): void {
   const placedKey = slot ? placedDecorations[slot.id] : null;
   const itemDef = placedKey ? DECORATION_ITEM_DEFS.find(def => def.key === placedKey) : null;
   if (selectionEl) selectionEl.textContent = itemDef ? `${slot?.label}：${itemDef.label}` : `${slot?.label}：なにもない`;
+  if (moveBtn) moveBtn.style.display = itemDef ? 'inline-flex' : 'none';
   if (removeBtn) removeBtn.style.display = itemDef ? 'inline-flex' : 'none';
 }
 
@@ -134,6 +138,20 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
     return;
   }
   const slotId = (nearest as DecorationSlot).id;
+  if (decorationMoveSourceSlotId) {
+    if (slotId === decorationMoveSourceSlotId) {
+      decorationMoveSourceSlotId = null;
+      setDecorationEditorSelection(slotId);
+      if (typeof showToast === 'function') showToast('移動を やめたよ');
+      return;
+    }
+    if (placedDecorations[slotId]) {
+      if (typeof showToast === 'function') showToast('空いているスポットを えらんでね');
+      return;
+    }
+    moveDecorationToSlot(decorationMoveSourceSlotId, slotId);
+    return;
+  }
   setDecorationEditorSelection(slotId);
   if (placedDecorations[slotId]) {
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
@@ -254,6 +272,7 @@ function setDecorationMode(active: boolean): void {
   if (typeof islandGuideGroup !== 'undefined' && islandGuideGroup) islandGuideGroup.visible = !active;
   if (active) bindDecorationEditorPointer();
   if (!active) {
+    decorationMoveSourceSlotId = null;
     setDecorationEditorSelection(null);
     if (decorationPreviewActive) teardownDecorationPreview();
     closeDecorationPicker();
@@ -353,8 +372,14 @@ if (btnDecorationMode) {
 }
 
 const btnDecorationEditorClose = document.getElementById('btn-decoration-editor-close');
+const btnDecorationEditorMove = document.getElementById('btn-decoration-editor-move');
 const btnDecorationEditorRemove = document.getElementById('btn-decoration-editor-remove');
 if (btnDecorationEditorClose) btnDecorationEditorClose.addEventListener('click', () => setDecorationMode(false));
+if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', () => {
+  if (!decorationSelectedSlotId || !placedDecorations[decorationSelectedSlotId]) return;
+  decorationMoveSourceSlotId = decorationSelectedSlotId;
+  if (typeof showToast === 'function') showToast('移動先の 空きスポットを クリックしてね');
+});
 if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click', () => {
   if (decorationSelectedSlotId) openDecorationRemoveConfirm(decorationSelectedSlotId);
 });
@@ -542,6 +567,46 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   closeDecorationPicker();
   setDecorationEditorSelection(slotId);
   if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！`);
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  checkDecorationCollectionMilestones();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** 設置済み家具を、解放済みの空きスポットへ移動する(所持数は変えない)。 */
+function moveDecorationToSlot(sourceSlotId: string, destinationSlotId: string): void {
+  const itemKey = placedDecorations[sourceSlotId];
+  const source = DECORATION_SLOTS.find(slot => slot.id === sourceSlotId);
+  const destination = DECORATION_SLOTS.find(slot => slot.id === destinationSlotId);
+  if (!itemKey || !source || !destination || placedDecorations[destinationSlotId]) return;
+  const cleared = typeof getIslandGrowthStageCount === 'function' ? getIslandGrowthStageCount() : -1;
+  if (!isPhaseReached(destination.minPhase, cleared)) {
+    if (typeof showToast === 'function') showToast('まだ 解放されていないスポットだよ');
+    return;
+  }
+  const mesh = decorationPlacedMeshes[sourceSlotId];
+  if (!mesh) return;
+  if (decorationSlotMarkers[destinationSlotId]) {
+    islandScene.remove(decorationSlotMarkers[destinationSlotId]);
+    delete decorationSlotMarkers[destinationSlotId];
+  }
+  delete placedDecorations[sourceSlotId];
+  placedDecorations[destinationSlotId] = itemKey;
+  delete decorationPlacedMeshes[sourceSlotId];
+  decorationPlacedMeshes[destinationSlotId] = mesh;
+  mesh.position.set(destination.x, 0, destination.z);
+  const sourceMarker = buildDecorationSlotMarker();
+  sourceMarker.position.set(source.x, 0, source.z);
+  islandScene.add(sourceMarker);
+  decorationSlotMarkers[sourceSlotId] = sourceMarker;
+  if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
+    (window as any).unregisterIslandDynamicObstacle(`deco:${sourceSlotId}`);
+  }
+  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+    (window as any).registerIslandDynamicObstacle(`deco:${destinationSlotId}`, destination.x, destination.z, getDecorationObstacleRadius(itemKey));
+  }
+  decorationMoveSourceSlotId = null;
+  setDecorationEditorSelection(destinationSlotId);
+  if (typeof showToast === 'function') showToast('家具を 移動したよ！');
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
   checkDecorationCollectionMilestones();
   if (typeof saveGame === 'function') saveGame(false);

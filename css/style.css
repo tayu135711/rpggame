@@ -2791,6 +2791,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   font-size: 12px;
 }
 .island-menu-section { display: flex; flex-direction: column; gap: 5px; padding-bottom: 9px; border-bottom: 1px solid rgba(63,44,39,.2); }
+.island-menu-now { margin: 0 0 9px; padding: 9px 10px; border-radius: 10px; background: #fff5c9; border: 1.5px solid #d5a84e; color: #5a392b; box-shadow: inset 0 1px 0 rgba(255,255,255,.75); }
+.island-menu-now-label { display: block; margin-bottom: 3px; color: #9a6525; font-size: 9px; font-weight: 950; letter-spacing: .08em; }
+.island-menu-now strong { display: block; font-size: 11px; line-height: 1.4; }
 .island-menu-section-last { padding-bottom: 0; border-bottom: 0; }
 .island-menu-section-title { padding: 0 4px 1px; color: #8a5b35; font-size: 10px; font-weight: 950; letter-spacing: .08em; }
 .island-menu-action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -3291,6 +3294,10 @@ body.dialogue-active #hud {
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid #c8b3c5; border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }
 .help-section p { margin:0; font-size:10px; line-height:1.55; font-weight:700; opacity:0.84; }
+.help-current-guide { margin: 0 0 9px; padding: 10px 12px; border-radius: 9px; background: #fff5c9; border: 1.5px solid #d5a84e; color: #5a392b; }
+.help-current-guide strong { display: block; margin-bottom: 3px; color: #9a6525; font-size: 12px; }
+.help-current-guide p { margin: 0; font-size: 11px; line-height: 1.5; font-weight: 800; }
+.help-summary { background: rgba(240,248,255,.9); border-color: #9cb9d3; }
 #help-box #btn-help-close { display:block; margin:12px auto 0; }
 #todo-attention-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; margin-left:2px; padding:0 4px; border-radius:999px; background:var(--red); color:#fff; font-size:9px; line-height:1; font-weight:900; vertical-align:middle; }
 #todo-attention-badge.empty { display:none; }
@@ -7506,7 +7513,7 @@ body.dialogue-active #hud {
 /* 下部コンパクト詳細バー (スクロールなしで収まる) */
 .denpa-detail-bar {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   background: #ffffff;
@@ -7515,23 +7522,6 @@ body.dialogue-active #hud {
   padding: 6px 10px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
   margin-top: 4px;
-}
-.denpa-detail-icon-wrap {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  background: #eef8e6;
-  border: 1.5px solid #7bb359;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-.denpa-detail-icon-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
 }
 .denpa-detail-info {
   display: flex;
@@ -8001,10 +7991,6 @@ body.dialogue-active #hud {
     padding: 4px 7px;
   }
 
-  #party-box:not(.equipment-mode) .denpa-detail-icon-wrap {
-    width: 36px;
-    height: 36px;
-  }
 
   #party-box:not(.equipment-mode) .denpa-detail-stats {
     font-size: 9px;
@@ -8034,7 +8020,7 @@ body.dialogue-active #hud {
   }
 
   #party-box:not(.equipment-mode) .denpa-detail-bar {
-    grid-template-columns: 38px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
   }
 

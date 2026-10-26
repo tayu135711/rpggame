@@ -289,14 +289,14 @@ test('魚を食べる: fishFoodCount が減少し胃袋(stamina)が回復する'
 });
 
 // ---------------------------------------------------------
-// 4. 装備可能キャラ制限テスト (主人公とタケオのみ)
+// 4. 装備可能キャラ制限テスト (主人公・タケオ・スイートポテト)
 // ---------------------------------------------------------
 console.log('\n--- 4. Equipment Restrictions Tests ---');
 
-test('装備制限: 主人公とタケオ以外には装備できない', () => {
+test('装備制限: 島の仲間3人以外には装備できない', () => {
   const isEquippableFighter = (fighter) => {
     if (!fighter) return false;
-    return !!(fighter.isTrainer || fighter.isTakeoAlly || fighter.typeName === 'タケオ' || fighter.name === 'タケオ');
+    return !!(fighter.isTrainer || fighter.isTakeoAlly || fighter.isSweetPotatoAlly || fighter.typeName === 'タケオ' || fighter.name === 'タケオ' || fighter.name === 'スイートポテト');
   };
 
   const trainer = { isTrainer: true, name: '主人公' };
@@ -306,7 +306,7 @@ test('装備制限: 主人公とタケオ以外には装備できない', () => 
 
   assert.strictEqual(isEquippableFighter(trainer), true);
   assert.strictEqual(isEquippableFighter(takeo), true);
-  assert.strictEqual(isEquippableFighter(sweetPotato), false);
+  assert.strictEqual(isEquippableFighter(sweetPotato), true);
   assert.strictEqual(isEquippableFighter(slime), false);
 });
 
@@ -1883,8 +1883,9 @@ test('おにぎりロードを味方にした後の説明は、効かない「�
 
 test('主人公の装備を付け外しすると、頭・服・足のどれでも島/フィールド上の見た目をすぐ作り直す(服以外は反映されなかった不具合)', () => {
   const src = readSrc('js/party.ts');
-  const guard = /fighter\.isTrainer && \(part === '頭' \|\| part === '服' \|\| part === '足'\) && typeof window\.refreshPlayerFieldModel === 'function'/g;
-  assert.strictEqual((src.match(guard) || []).length, 2, 'equipItem と unequipItem の両方で、頭・服・足すべてを対象にしている');
+  const guard = /fighter\.isTrainer && typeof window\.refreshPlayerFieldModel === 'function'/g;
+  assert.strictEqual((src.match(guard) || []).length, 2, 'equipItem と unequipItem の両方で主人公の見た目を作り直す');
+  assert.strictEqual((src.match(/else if \(typeof refreshFieldFollowerModel === 'function'\) refreshFieldFollowerModel\(fighter\);/g) || []).length, 2, 'equipItem と unequipItem の両方で仲間の見た目も作り直す');
   assert.match(src, /if \(part === '頭' \|\| part === '服' \|\| part === '足'\) fighter\._iconUrl = null;\n\s+\/\/ 2026\/08\/06/, '足を装備した時もアイコンを作り直す');
 });
 
@@ -2364,6 +2365,41 @@ test('出発前チェック: 島で食べる行動から最初の戦闘へ栄養
   assert.ok(stage.includes('getNutritionBuffer()'), '出発前チェックが現在の栄養枠を読む');
   assert.ok(stomach.includes('window.getNutritionDisplayName'), '栄養名を画面間で共有できる');
   assert.ok(css.includes('.readiness-nutrition'), '出発前の栄養案内の見た目がある');
+});
+
+test('島メニュー: 機能ごとの段階解放と解放時チュートリアルが定義されている', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const dex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const story = fs.readFileSync(path.join(__dirname, '..', 'js', 'story.ts'), 'utf8');
+  ['play', 'companions', 'food', 'decorate', 'other'].forEach(section => {
+    assert.ok(html.includes(`data-menu-section="${section}"`), `${section}カテゴリがある`);
+  });
+  assert.ok(dex.includes('ISLAND_MENU_UNLOCKS'), 'メニュー解放ルールがある');
+  assert.ok(dex.includes('getIslandGrowthStageCount() >= 1') && dex.includes('getIslandGrowthStageCount() >= 2'), '進行段階で解放される');
+  assert.ok(dex.includes('seenMenuUnlockDex') && dex.includes('seenMenuUnlockFood') && dex.includes('seenMenuUnlockCooking'), '各解放の既読フラグがある');
+  ['islandMenuUnlockDex', 'islandMenuUnlockFood', 'islandMenuUnlockCooking'].forEach(key => {
+    assert.ok(story.includes(`${key}: [`), `${key}の短い説明がある`);
+  });
+});
+
+test('初回導線: いまのおすすめを島メニューとヘルプの両方で確認できる', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const dex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const help = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-help.ts'), 'utf8');
+  assert.ok(html.includes('id="island-menu-now"') && html.includes('id="island-menu-now-text"'), '島メニューに現在のおすすめ表示がある');
+  assert.ok(html.includes('id="help-current-guide"') && html.includes('id="help-current-guide-text"'), 'ヘルプに現在のおすすめ表示がある');
+  assert.ok(dex.includes('function getIslandCurrentGuideText()') && dex.includes('getIslandGrowthStageCount'), '進行度に応じたおすすめを作る');
+  assert.ok(help.includes('help-current-guide-text') && help.includes('やること帳'), 'ヘルプを開いた時にもおすすめを更新する');
+});
+
+test('島デコ: 設置済みデコを解放済みの空きスポットへ移動できる', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');
+  assert.ok(html.includes('id="btn-decoration-editor-move"'), '場所をかえるボタンがある');
+  assert.ok(decoration.includes('decorationMoveSourceSlotId'), '移動元を保持する');
+  assert.ok(decoration.includes('空いているスポットを えらんでね'), '占有済みスポットへの誤移動を防ぐ');
+  assert.ok(decoration.includes('moveDecorationToSlot') && decoration.includes('registerIslandDynamicObstacle'), '移動後の配置と当たり判定を更新する');
+  assert.ok(decoration.includes('saveGame(false)'), '移動結果を保存する');
 });
 
 console.log('\n=====================================');

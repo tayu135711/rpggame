@@ -145,6 +145,47 @@ const ALLY_DRAW_SKILL_NAMES: Record<ElementKey, string> = {
   light:  'ラクガキビーム',
 };
 
+/** 描いた形・塗り方から、同じ属性でも違う戦い方になる特技を組み立てる。 */
+function buildDrawnAllySkill(
+  primary: ElementKey,
+  secondary: ElementKey | null,
+  primaryShare: number,
+  coverage: number,
+  aspect: number,
+  strokeCount: number,
+): SkillDef {
+  const effectElement = secondary || primary;
+  if (secondary && coverage >= 0.55) {
+    return {
+      role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.1,
+      buffTurns: 2, target: 'all', mpCost: 10, effectElement,
+      motion: 'buff', desc: 'いろんな色の力で、味方全員を2ターン応援する',
+    };
+  }
+  if (aspect >= 1.3) {
+    return {
+      role: 'attack', name: 'ひろがるラクガキ', dmgMult: 1.05, aoe: true,
+      mpCost: 10, effectElement, motion: 'smash', desc: '横に広い絵から、敵全体へ広がる攻撃',
+    };
+  }
+  if (aspect <= 0.72 || primaryShare >= 0.7) {
+    return {
+      role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.2,
+      mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、敵1体に会心を狙う一撃',
+    };
+  }
+  if (strokeCount >= 4) {
+    return {
+      role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true,
+      mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、敵1体の動きを止める',
+    };
+  }
+  return {
+    role: 'attack', name: ALLY_DRAW_SKILL_NAMES[primary] || 'らくがきアタック', dmgMult: 1.25,
+    mpCost: 8, effectElement: primary, motion: 'smash', desc: '自分で描いた、じぶんだけの必殺技',
+  };
+}
+
 /** 名前を空欄で確定した場合のデフォルト名(判定された主属性ごと) */
 const ALLY_DRAW_DEFAULT_NAMES: Record<ElementKey, string> = {
   fire:   'めらめらくん',
@@ -1082,7 +1123,7 @@ function finishCharacterDraw(): void {
   // 2026/10/08 変更: 最大MPはレベルで伸びる設計。レベルは下のcalcCaptureLevelと同じ値を使う
   const drawnLevel = (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1;
   const mpMax = (typeof calcMaxMp === 'function') ? calcMaxMp(drawnLevel) : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
-  const skillName = ALLY_DRAW_SKILL_NAMES[dom.primary] || 'らくがきアタック';
+  const drawnSkill = buildDrawnAllySkill(dom.primary, dom.secondary, dom.primaryShare, coverage, aspect, allyDrawState.strokeCount);
 
   const fighter: Fighter = {
     name,
@@ -1096,15 +1137,7 @@ function finishCharacterDraw(): void {
       element: dom.primary,
       build: () => buildDrawnAllyModel(visual),
       drawnVisual: visual,
-      skillProfile: {
-        role: 'attack',
-        name: skillName,
-        dmgMult: 1.25,
-        mpCost: 8,
-        effectElement: dom.primary,
-        motion: 'smash',
-        desc: '自分で描いた、じぶんだけの必殺技',
-      },
+      skillProfile: drawnSkill,
     },
     // 2026/09/25 修正: 固定Lv1だったのを、captureBaseHpと同じ基準(クリア済みステージ数)
     // からcalcCaptureLevel()で算出するよう変更。ステータスだけ強くてレベル表示が

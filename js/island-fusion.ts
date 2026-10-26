@@ -597,7 +597,7 @@ document.getElementById('btn-gacha-close')!.addEventListener('click', () => {
 
 document.getElementById('tab-equip')!.addEventListener('click', () => {
   currentGachaTab = 'equip';
-  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費して、星${REGULAR_GACHA_MIN_RARITY}以上確定の装備を1つひくよ`;
+  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費。島の成長に合わせた装備が1つ出るよ`;
 });
 
 document.getElementById('tab-premium')!.addEventListener('click', () => {
@@ -605,6 +605,15 @@ document.getElementById('tab-premium')!.addEventListener('click', () => {
   gachaResultEl.textContent =
     `プレミアムそうびガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}消費して、星${PREMIUM_GACHA_MIN_RARITY}以上確定の装備を1つひくよ`;
 });
+
+/** ダイヤショップからだけ開く特別星5ガチャ。通常のガチャ画面からは選べない。 */
+function openPremiumEquipGacha(): void {
+  currentGachaTab = 'premium';
+  gachaResultEl.textContent = `星5・栄養装備ガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}こ消費して、特別効果つき装備を1つひくよ`;
+  gachaModal.style.display = 'flex';
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
+}
+window.openPremiumEquipGacha = openPremiumEquipGacha;
 
 // でんぱガチャは廃止(仕様書5-5)。仲間の入手はバトル内の捕獲のみ。
 // ダイヤの使い道はプレミアムそうびガチャ(レア度保証)に一本化(仕様書5-13)
@@ -642,10 +651,13 @@ async function executeEquipGachaPull(isPremium: boolean) {
   if (pullBtn)  pullBtn.disabled  = true;
   if (closeBtn) closeBtn.disabled = true;
 
-  // 2026/08/04修正: 通常ガチャもrollRarity()(星1〜5フルレンジ)からrollRarityWithFloor(3)に変更。
-  // 星1・2は宝箱専用にする方針のため、ガチャ(通常・プレミアムとも)からは出さない
-  const rolledRarity = isPremium ? rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY) : rollRarityWithFloor(3);
-  const newEquip = createEquipItem(rolledRarity);
+  // 序盤から星4/5が連続して出ると、探索・宝箱・装備更新の楽しみが薄れるため、
+  // 通常ガチャは島の成長に合わせて上限を段階的に広げる。プレミアムは従来どおり保証を維持する。
+  const cleared = typeof getIslandGrowthStageCount === 'function' ? getIslandGrowthStageCount() : 0;
+  const rolledRarity = isPremium
+    ? rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY)
+    : (cleared < 2 ? rollRarityCapped(3) : cleared < 5 ? rollRarityWithFloor(2) : rollRarityWithFloor(REGULAR_GACHA_MIN_RARITY));
+  const newEquip = createEquipItem(rolledRarity, isPremium ? 'nutritionEcho' : undefined);
 
   // ① タメ演出: ★の数が多いほど、光る玉の演出が激しく・長く続く
   const chargeEl = document.getElementById('gacha-charge')!;
@@ -663,7 +675,8 @@ async function executeEquipGachaPull(isPremium: boolean) {
   // ② 結果ポップイン。★4以上は画面フラッシュも添える
   playerEquipInventory.push(newEquip);
   const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
-  gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / 攻撃力+${newEquip.atkBonus}`;
+  const specialLabel = typeof getEquipSpecialEffectLabel === 'function' ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
+  gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / 攻撃力+${newEquip.atkBonus}${specialLabel ? `<br><span style="color:var(--gold);">${specialLabel}</span>` : ''}`;
   gachaResultEl.style.display = 'flex';
   gachaResultEl.classList.remove('reveal-pop');
   void gachaResultEl.offsetWidth; // アニメーション再トリガー

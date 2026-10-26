@@ -496,27 +496,31 @@
     <div id="island-menu-dropdown">
       <button class="btn" id="btn-island-menu-toggle">メニュー ▾</button>
       <div id="island-menu-dropdown-panel">
-        <div class="island-menu-section">
+        <div id="island-menu-now" class="island-menu-now" role="status" aria-live="polite">
+          <span class="island-menu-now-label">いまのおすすめ</span>
+          <strong id="island-menu-now-text">パーティを確認して、島の外へ出よう</strong>
+        </div>
+        <div class="island-menu-section" data-menu-section="play">
           <div class="island-menu-section-title">あそぶ</div>
           <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
           <button class="btn" id="btn-open-help">あそびかた</button>
         </div>
-        <div class="island-menu-section">
+        <div class="island-menu-section" data-menu-section="companions">
           <div class="island-menu-section-title">なかま</div>
           <button class="btn" id="btn-open-party">パーティ</button>
           <button class="btn" id="btn-open-dex">ずかん</button>
           <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
         </div>
-        <div class="island-menu-section">
+        <div class="island-menu-section" data-menu-section="food">
           <div class="island-menu-section-title">たべる・つくる</div>
           <button class="btn" id="btn-open-inventory">もちもの</button>
           <button class="btn island-menu-action" id="btn-open-cooking"><span>料理・おべんとう</span><span id="island-meal-status" class="island-menu-badge">未作成</span></button>
         </div>
-        <div class="island-menu-section">
+        <div class="island-menu-section" data-menu-section="decorate">
           <div class="island-menu-section-title">しまを ととのえる</div>
           <button class="btn" id="btn-decoration-mode">島をデコる</button>
         </div>
-        <div class="island-menu-section island-menu-section-last">
+        <div class="island-menu-section island-menu-section-last" data-menu-section="other">
           <div class="island-menu-section-title">そのほか</div>
           <button class="btn" id="btn-open-settings">設定</button>
         </div>
@@ -708,6 +712,10 @@
 <div id="help-modal">
   <div id="help-box" class="tag-panel">
     <div class="modal-title display">あそびかた</div>
+    <div id="help-current-guide" class="help-current-guide" role="status" aria-live="polite">
+      <strong>いまのおすすめ</strong><p id="help-current-guide-text">パーティを確認して、島の外へ出よう。</p>
+    </div>
+    <div class="help-section help-summary"><strong>迷ったら</strong><p>島メニューの「やること帳」を開いて、上から1つずつ進めよう。新しい機能は、使えるようになった時に説明が出ます。</p></div>
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キーで歩きます。人や施設に近づいて、Z・Enter・Spaceで話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>「こうげき」は基本攻撃、「とくぎ」はMPを使う技です。技を選ぶと、対象と効果を確認できます。</p></div>
     <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時は食べられません。</p></div>
@@ -729,9 +737,9 @@
     <div class="modal-title display">そうびガチャ</div>
     <div id="gacha-tabs">
       <button class="btn" id="tab-equip">そうびガチャ (コイン30)</button>
-      <button class="btn" id="tab-premium">プレミアム (ダイヤ8)</button>
+      <button class="btn" id="tab-premium" style="display:none;">プレミアム</button>
     </div>
-    <div id="gacha-result">そうびガチャ: コインを300消費して、星3以上確定の装備を1つひくよ</div>
+    <div id="gacha-result">そうびガチャ: コインを300消費。島の成長に合わせた装備が1つ出るよ</div>
     <!-- 2026/08/15追加(仕様会議⑩): タメ演出用。ひいた瞬間に光る玉が出て、★の数に応じて
          回転スピード・光の強さ・長さが変わる -->
     <div id="gacha-charge"><div id="gacha-charge-core"></div></div>
@@ -1096,6 +1104,7 @@
     <span id="decoration-editor-selection">スポットをえらんでね</span>
   </div>
   <div class="decoration-editor-actions">
+    <button class="btn" id="btn-decoration-editor-move" style="display:none;">場所をかえる</button>
     <button class="btn" id="btn-decoration-editor-remove" style="display:none;">かたづける</button>
     <button class="btn" id="btn-decoration-editor-close">もどる</button>
   </div>

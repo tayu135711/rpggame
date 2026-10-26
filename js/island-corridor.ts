@@ -179,19 +179,21 @@ function finishShrineQuiz() {
   if (typeof saveGame === 'function') saveGame(false);
 
   if (correctCount === 3) {
+    coins += 120;
+    updateCurrencyUI();
+    if (typeof saveGame === 'function') saveGame(false);
     if (typeof shineShrineHonden === 'function') shineShrineHonden();
     showShrineResult(true, () => {
       exitShrineArena();
-      if (typeof openGachaModal === 'function') openGachaModal();
     }, null, correctCount);
   } else {
-    const equip = createEquipItem(rollRarityCapped(2));
-    playerEquipInventory.push(equip);
+    const rewardCoins = Math.max(30, correctCount * 30);
+    coins += rewardCoins;
     updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
     showShrineResult(false, () => {
       exitShrineArena();
-    }, equip.name, correctCount);
+    }, `${rewardCoins}コイン`, correctCount);
   }
 }
 window.finishShrineQuiz = finishShrineQuiz;
@@ -208,12 +210,12 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: 
   if (isFullClear) {
     icon.textContent = '★';
     title.textContent = '全問正解！';
-    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>本殿への道が 開かれた！';
+    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>知識の報酬として 120コイン！<br>本殿への道が 開かれた！';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   } else {
     icon.textContent = '宝';
     title.textContent = `${correctCount}問 正解！`;
-    body.innerHTML = `たからばこを みつけた！<br>「${equipName}」を てにいれた！`;
+    body.innerHTML = `知識の報酬として<br>「${equipName}」を てにいれた！`;
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   }
 

@@ -277,7 +277,13 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
     const statusLabel = (typeof getFreshnessStatusName === 'function' && typeof getDeadlineType === 'function')
       ? getFreshnessStatusName(status, getDeadlineType(fighter))
       : (status === FRESHNESS_STATUS.FRESH ? '新鮮' : status === FRESHNESS_STATUS.EXPIRED ? '賞味期限切れ' : '消費期限切れ');
-    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span style="color:var(--green);">全員HP回復(50%)</span><span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
+    const predictedNutrient = status === FRESHNESS_STATUS.SPOILED ? null : getNutrientOfFighter(fighter);
+    const nutrientPreview = predictedNutrient
+      ? `<span style="color:var(--gold);">栄養：${NUTRIENT_NAMES[predictedNutrient]}（${NUTRIENT_ROLE_TEXT[predictedNutrient]}）</span>`
+      : '<span style="color:var(--red);">傷んでいるため 栄養なし</span>';
+    const eatBonus = predictedNutrient ? getEatStatOfFighter(fighter) : null;
+    const bonusPreview = eatBonus ? `<span style="color:var(--green);">食べた力：あなたの ${EAT_STAT_NAMES[eatBonus]} が伸びる</span>` : '';
+    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span style="color:var(--green);">全員HP回復(50%)</span>${nutrientPreview}${bonusPreview}<span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
   }
   // 2026/10/13 変更: 期限の種類(消費期限型/賞味期限型)と残り時間を、確認の文面に出す
   const deadlineType: DeadlineType = (typeof getDeadlineType === 'function') ? getDeadlineType(fighter) : 'use';
@@ -485,8 +491,8 @@ function performEat(index: number): void {
    ・食べたもの(仲間/魚)が消費期限切れ(危険)のときは、食中毒だけで栄養は入らない
    ・栄養の割り当ては食材のジャンル(freshness.tsのFOOD_CATEGORY_TABLE)から決める。
      魚は魚種ごとの栄養表で、肉・魚介 → たんぱく質 / 果物 → ビタミン / それ以外(菓子・パン・栗など) → 炭水化物
-     32体の割り当ては下の getNutrientOfFighter で個別に定義する。炭水化物は通常の総攻撃、
-     脂質・ビタミン・ミネラルはそれぞれ闇・自然・水の連携攻撃に対応する。
+     32体の割り当ては下の getNutrientOfFighter で個別に定義する。5種類すべてが
+     炎・水・自然・闇・光の連携攻撃に対応する。
 --------------------------------------------------------- */
 type Nutrient = 'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral';
 const NUTRIENT_IDS: Nutrient[] = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
@@ -495,7 +501,14 @@ const NUTRIENT_NAMES: Record<Nutrient, string> = {
 };
 /** 総攻撃の連携攻撃が実装済みの栄養と、その属性。炭水化物は通常の総攻撃用として保持する */
 const NUTRIENT_ALLOUT_ELEMENT: Partial<Record<Nutrient, ElementKey>> = {
-  protein: 'fire', mineral: 'water', vitamin: 'nature', fat: 'dark',
+  protein: 'fire', mineral: 'water', vitamin: 'nature', fat: 'dark', carb: 'light',
+};
+const NUTRIENT_ROLE_TEXT: Record<Nutrient, string> = {
+  protein: '炎の連携攻撃',
+  mineral: '水の連携攻撃',
+  vitamin: '自然の連携攻撃',
+  fat: '闇の連携攻撃',
+  carb: '光の連携攻撃',
 };
 /** 釣った魚の主な栄養。魚種ごとに総攻撃の分岐を増やす。 */
 const FISH_NUTRIENT: Record<string, Nutrient> = {
@@ -777,6 +790,14 @@ function consumeNutrient(n: Nutrient): boolean {
   const before = assessNutrition(nutrientBuffer);
   const idx = nutrientBuffer.lastIndexOf(n);
   if (idx === -1) return false;
+  if (nutritionEchoCharges > 0 && hasNutritionEchoEquipment()) {
+    nutritionEchoCharges -= 1;
+    nutritionChangeNote = '星5装備「栄養の余韻」で 栄養がのこった！';
+    announceNutritionTransition(before, before);
+    updateNutritionStatusUI();
+    updateAllOutNutrientUI();
+    return true;
+  }
   nutrientBuffer.splice(idx, 1);
   const after = assessNutrition(nutrientBuffer);
   setNutritionChangeNote(before, after);
@@ -792,6 +813,12 @@ function consumeNutrient(n: Nutrient): boolean {
  * 島へ戻る(openIslandOverlay)ときだけ null にリセットされる。
  */
 let activeBattleNutrient: Nutrient | null = null;
+let nutritionEchoCharges = 1;
+
+function hasNutritionEchoEquipment(): boolean {
+  return typeof playerEquipInventory !== 'undefined'
+    && playerEquipInventory.some((item: EquipItemLike) => item.equippedTo && item.specialEffect === 'nutritionEcho');
+}
 
 function getActiveBattleNutrient(): Nutrient | null {
   return activeBattleNutrient;
@@ -804,6 +831,7 @@ function setActiveBattleNutrient(n: Nutrient | null): void {
 
 function resetActiveBattleNutrient(): void {
   activeBattleNutrient = null;
+  nutritionEchoCharges = 1;
   updateAllOutNutrientUI();
 }
 
@@ -906,8 +934,7 @@ function getEatenBonusHtml(): string {
 function getNutrientToastNote(n: Nutrient): string {
   const el = NUTRIENT_ALLOUT_ELEMENT[n];
   if (!el) return '';
-  const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
-  return `<br><span style="font-size:11px; color:var(--gold);">${NUTRIENT_NAMES[n]}を とりこんだ！ 総攻撃が ${elName}の 連携攻撃に！</span>`;
+  return `<br><span style="font-size:11px; color:var(--gold);">${NUTRIENT_NAMES[n]}を とりこんだ！ ${NUTRIENT_ROLE_TEXT[n]}になるよ</span>`;
 }
 
 /** 戦闘の「総攻撃」ボタンに、いまの栄養で変わる属性を小さく出す(無ければ隠す) */

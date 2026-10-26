@@ -22,7 +22,7 @@ const EQUIP_PREFIXES: Record<Rarity, string[]> = {
  * @param {number} rarity - 1〜5
  * @returns {object} 装備アイテム
  */
-function createEquipItem(rarity: Rarity) {
+function createEquipItem(rarity: Rarity, specialEffect?: string) {
   const part = EQUIP_PARTS[Math.floor(Math.random() * EQUIP_PARTS.length)]!;
   const prefixes = EQUIP_PREFIXES[rarity];
   const prefix = prefixes[Math.floor(Math.random() * prefixes.length)]!;
@@ -37,6 +37,7 @@ function createEquipItem(rarity: Rarity) {
     rarity: rarity,
     hpBonus: bonus.hp,
     atkBonus: bonus.atk,
+    specialEffect,
     equippedTo: null, // 誰にも装備されていない
   };
 }
@@ -77,7 +78,7 @@ function createEquipItem(rarity: Rarity) {
 // 学びの回廊側からも同じ処理を呼べるようにする。
 function openGachaModal() {
   currentGachaTab = 'equip';
-  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費して、星${REGULAR_GACHA_MIN_RARITY}以上確定の装備を1つひくよ`;
+  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費。島の成長に合わせた装備が1つ出るよ`;
   gachaModal.style.display = 'flex';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
 }
@@ -1036,6 +1037,14 @@ function renderDiamondShopList() {
     </div>`;
   const buyHtml = `
     <div class="shop-wallet-note">所持ダイヤ：<strong>${typeof diamonds === 'number' ? diamonds : 0}</strong> こ</div>
+    <div class="shop-item-row shop-section-title">特別装備</div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">星5・栄養装備ガチャ</div>
+        <div class="shop-item-desc">星5確定。固有効果「栄養の余韻」がつく装備を1つひくよ</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-special-equip-gacha', GACHA_COST_PREMIUM_EQUIP, `ダイヤ${GACHA_COST_PREMIUM_EQUIP}こでひく`, 'diamonds')}
+    </div>
     <div class="shop-item-row shop-section-title">つかまえるサポート</div>
     <div class="shop-item-row">
       <div>
@@ -1056,6 +1065,15 @@ function renderDiamondShopList() {
   if (tabQuizBtn) tabQuizBtn.addEventListener('click', () => { diamondShopTab = 'quiz'; renderDiamondShopList(); });
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance')!;
   if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);
+  const specialEquipBtn = document.getElementById('btn-buy-special-equip-gacha')!;
+  if (specialEquipBtn) specialEquipBtn.addEventListener('click', () => {
+    if (diamonds < GACHA_COST_PREMIUM_EQUIP) {
+      showToast('ダイヤが たりないよ！');
+      return;
+    }
+    closeDiamondShop();
+    if (typeof window.openPremiumEquipGacha === 'function') window.openPremiumEquipGacha();
+  });
   const quizBtn = document.getElementById('btn-shop-quiz-start')!;
   if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
 }

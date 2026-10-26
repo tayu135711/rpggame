@@ -299,6 +299,13 @@ const FOLLOW_SPEED = PLAYER_SPEED * 1.15;
 
 /* ---- ガチャコスト ---- */
 const GACHA_COST_PREMIUM_EQUIP = 3;   // ダイヤ消費(プレミアムそうびガチャ) 2026/08/04修正: 8→3(ダイヤは課金要素として位置づけるため、1回あたりの必要数は少なめに)
+const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
+  nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
+};
+function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
+  return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
+}
+window.getEquipSpecialEffectLabel = getEquipSpecialEffectLabel;
 
 /* ---------------------------------------------------------
    ダイヤの希少化 & ダイヤショップ (2026/08/02 追加・同日改訂。仕様書15シート)
@@ -324,7 +331,7 @@ const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
 const DIAMOND_CATCH_INSURANCE_PRICE  = 2; // 「もういっかい!」(捕獲保険)の価格(ダイヤ)
 const GACHA_COST_EQUIP         = 300; // コイン消費(通常そうびガチャ) 2026/08/04修正: 30→300(星3以上確定に変更したためコストを引き上げ)
 /** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
-const PREMIUM_GACHA_MIN_RARITY = 4; // 2026/08/04修正: 3→4(通常ガチャ=星3以上、プレミアム=星4以上、で差別化)
+const PREMIUM_GACHA_MIN_RARITY = 5; // ダイヤショップ限定。特別な星5装備だけを出す。
 const REGULAR_GACHA_MIN_RARITY = 3; // 2026/08/12 追加: island.js側で参照していたが定義漏れでReferenceErrorになっていたバグを修正(通常そうびガチャ=星3以上確定)
 
 /* =========================================================
@@ -1625,6 +1632,44 @@ function markMonsterCaught(name: string | null | undefined): boolean {
   caughtCounts[name] = (caughtCounts[name] || 0) + 1;
   return isFirstTime;
 }
+
+/** 新ステージ追加時の設定漏れを起動時に検出する。特殊ステージ10/11は別導線なので除外。 */
+function validateStageDefinitions(): string[] {
+  const issues: string[] = [];
+  for (const stage of STAGES) {
+    if (stage.no === 10 || stage.no === 11) continue;
+    // ステージ9は固定配置の待ち構え型で、増援用のランダム雑魚プールを持たない。
+    const hasFixedEncounter = stage.no === 9 && Object.values(MONSTER_HOME_STAGE_EXTRA).includes(9);
+    if (!STAGE_MOB_TYPE_IDX[stage.no]?.length && !hasFixedEncounter) issues.push(`stage${stage.no}: 敵編成(STAGE_MOB_TYPE_IDX)がない`);
+    if (STAGE_BOSS_TYPE_IDX[stage.no] == null) issues.push(`stage${stage.no}: ボス設定(STAGE_BOSS_TYPE_IDX)がない`);
+    if (!BGM_PATHS[`stage${stage.no}`] && !BGM_PATHS.stage1) issues.push(`stage${stage.no}: BGMがない`);
+  }
+  return issues;
+}
+const STAGE_DEFINITION_ISSUES = validateStageDefinitions();
+if (STAGE_DEFINITION_ISSUES.length > 0) console.warn('[config] ステージ設定漏れ:', STAGE_DEFINITION_ISSUES);
+window.validateStageDefinitions = validateStageDefinitions;
+
+/** ステージ追加・調整時に、推奨Lvが前の通常ステージより下がっていないか検出する。 */
+function validateStageDifficultyCurve(): string[] {
+  const issues: string[] = [];
+  const normalStages = STAGES.filter(stage => stage.no !== 10 && stage.no !== 11).sort((a, b) => a.no - b.no);
+  let previousRecommended = 0;
+  for (const stage of normalStages) {
+    const info = getStageLevelInfo(stage.no);
+    if (info.recommended < previousRecommended) {
+      issues.push(`stage${stage.no}: 推奨Lv(${info.recommended})が前ステージ(${previousRecommended})より低い`);
+    }
+    if (info.minLv > info.recommended || info.recommended > info.maxLv) {
+      issues.push(`stage${stage.no}: Lv範囲(${info.minLv}-${info.maxLv})と推奨Lv(${info.recommended})が不整合`);
+    }
+    previousRecommended = info.recommended;
+  }
+  return issues;
+}
+const STAGE_DIFFICULTY_ISSUES = validateStageDifficultyCurve();
+if (STAGE_DIFFICULTY_ISSUES.length > 0) console.warn('[config] ステージ難易度曲線:', STAGE_DIFFICULTY_ISSUES);
+window.validateStageDifficultyCurve = validateStageDifficultyCurve;
 
 // 2026/08/28 追加: 以下はconst宣言のためwindowに自動で乗らず、
 // 他ファイルからwindow.X経由で読んでいた箇所が常にundefinedを掴んでいたバグの一括修正。

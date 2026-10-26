@@ -26,6 +26,7 @@ interface EquipItemLike {
   rarity: number;
   hpBonus: number;
   atkBonus: number;
+  specialEffect?: string;
   equippedTo: Fighter | null;
 }
 
@@ -54,6 +55,7 @@ interface SerializedMonster extends SerializedFighterCommon {
   // 通常のtypeName検索では復元できない。isDrawnAllyがtrueの時だけ、見た目の再構成に
   // 必要な情報(DrawnAllyVisual相当)をここに保存しておく。
   isDrawnAlly?: boolean;
+  drawnSkillProfile?: SkillDef;
   drawnPrimaryElement?: ElementKey;
   drawnSecondaryElement?: ElementKey | null;
   drawnPrimaryColor?: number;
@@ -180,6 +182,7 @@ function serializeMonster(f: Fighter): SerializedMonster {
         drawnCoverage: visual.coverage,
         drawnSpikeCount: visual.spikeCount,
         drawnSkillName: f.typeRef?.skillProfile?.name,
+        drawnSkillProfile: f.typeRef?.skillProfile,
         drawnImageDataUrl: visual.imageDataUrl,
         drawnIconUrl: visual.iconUrl,
       } : {}),
@@ -250,7 +253,7 @@ function deserializeMonster(
     : (isDrawnAlly && drawnVisual)
       ? { name: data.typeName, evolvedName: data.typeName, color: drawnVisual.primaryColor, element: drawnVisual.primaryElement,
           drawnVisual,
-          skillProfile: {
+          skillProfile: data.drawnSkillProfile || {
             role: 'attack', name: data.drawnSkillName || 'らくがきアタック', dmgMult: 1.25, mpCost: 8,
             effectElement: drawnVisual.primaryElement, motion: 'smash',
             desc: '自分で描いた、じぶんだけの必殺技',
@@ -307,7 +310,7 @@ function buildSaveData(): SaveData {
     box:     box.map(serializeMonster),
     equipInventory: playerEquipInventory.map(it => ({
       id: it.id, name: it.name, part: it.part, rarity: it.rarity,
-      hpBonus: it.hpBonus, atkBonus: it.atkBonus,
+      hpBonus: it.hpBonus, atkBonus: it.atkBonus, specialEffect: it.specialEffect,
     })),
     stages: STAGES.map(st => ({ no: st.no, unlocked: st.unlocked })),
     // 2026/07/25 追加: 開封済みの宝箱は再訪しても二度と出現しないようにする

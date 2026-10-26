@@ -627,9 +627,6 @@ function renderDenpaRosterView(): void {
 
     detailBarHtml = `
       <div class="denpa-detail-bar">
-        <div class="denpa-detail-icon-wrap">
-          <img src="${getFighterIconUrl(sel)}" alt="${escapeHtml(sel.name)}">
-        </div>
         <div class="denpa-detail-info">
           <div class="denpa-detail-name-row">
             <span class="denpa-detail-name">${escapeHtml(sel.name)}</span>
@@ -881,6 +878,7 @@ window.openEquipManager = function(fighterIdx: number) {
           <div style="font-size:10px; font-weight:800; color:#333;">
             HP+${item.hpBonus} 攻+${item.atkBonus}
           </div>
+          ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<div style="font-size:9px; color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</div>` : ''}
         </div>
       `;
     }).join('');
@@ -1003,6 +1001,93 @@ window.actionDenpaAutoEquip = function(fighterIdx: number): void {
   openEquipManager(fighterIdx);
 };
 
+
+/* ---------------------------------------------------------
+   島メニューの段階解放
+   初回から全機能を並べると、プレイヤーが「今やること」を見失うため、
+   既存セーブにも適用できる進行条件でカテゴリ単位に表示する。
+--------------------------------------------------------- */
+const ISLAND_MENU_UNLOCKS = [
+  { buttonId: 'btn-open-party', sectionId: 'companions', unlocked: () => true },
+  { buttonId: 'btn-open-dex', sectionId: 'companions', unlocked: () =>
+    (typeof openedChestIds !== 'undefined' && openedChestIds.has('tutorial:village1:done')) ||
+    (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1) },
+  { buttonId: 'btn-open-ally-draw-hut', sectionId: 'companions', unlocked: () => {
+    if (typeof getAllyDrawHutStatus !== 'function') return false;
+    const status = getAllyDrawHutStatus();
+    return !!status?.available;
+  } },
+  { buttonId: 'btn-open-inventory', sectionId: 'food', unlocked: () =>
+    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
+  { buttonId: 'btn-open-cooking', sectionId: 'food', unlocked: () =>
+    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
+  { buttonId: 'btn-decoration-mode', sectionId: 'decorate', unlocked: () =>
+    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
+] as const;
+
+function getIslandCurrentGuideText(): string {
+  const cleared = typeof getIslandGrowthStageCount === 'function' ? getIslandGrowthStageCount() : 0;
+  if (cleared <= 0) return 'パーティを確認して、島の外へ出よう。';
+  if (cleared === 1) return 'もちものを見て、食べものを準備して出発しよう。';
+  if (cleared === 2) return '料理・おべんとうで、栄養をそろえて出発しよう。';
+  if (cleared < 5) return '栄養の組み合わせを試しながら、次の島を目指そう。';
+  return 'やること帳を確認して、未体験の機能を1つ試してみよう。';
+}
+
+function updateIslandMenuUnlocks(): void {
+  const visibleBySection: Record<string, boolean> = {};
+  ISLAND_MENU_UNLOCKS.forEach(rule => {
+    const button = document.getElementById(rule.buttonId);
+    const unlocked = rule.unlocked();
+    if (button) {
+      button.style.display = unlocked ? '' : 'none';
+      button.setAttribute('aria-hidden', unlocked ? 'false' : 'true');
+    }
+    if (unlocked) visibleBySection[rule.sectionId] = true;
+  });
+  document.querySelectorAll<HTMLElement>('[data-menu-section]').forEach(section => {
+    const sectionId = section.dataset.menuSection || '';
+    const alwaysVisible = sectionId === 'play' || sectionId === 'other';
+    section.style.display = alwaysVisible || !!visibleBySection[sectionId] ? '' : 'none';
+  });
+  const guide = document.getElementById('island-menu-now-text');
+  if (guide) guide.textContent = getIslandCurrentGuideText();
+}
+window.updateIslandMenuUnlocks = updateIslandMenuUnlocks;
+updateIslandMenuUnlocks();
+document.getElementById('btn-island-menu-toggle')?.addEventListener('click', updateIslandMenuUnlocks);
+
+const ISLAND_MENU_UNLOCK_TUTORIALS = [
+  { flag: 'seenMenuUnlockDex', storyKey: 'islandMenuUnlockDex', unlocked: () =>
+    typeof openedChestIds !== 'undefined' && openedChestIds.has('tutorial:village1:done') },
+  { flag: 'seenMenuUnlockFood', storyKey: 'islandMenuUnlockFood', unlocked: () =>
+    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
+  { flag: 'seenMenuUnlockCooking', storyKey: 'islandMenuUnlockCooking', unlocked: () =>
+    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
+] as const;
+let islandMenuUnlockTutorialTimer: ReturnType<typeof setTimeout> | null = null;
+
+function checkIslandMenuUnlockTutorials(): void {
+  updateIslandMenuUnlocks();
+  if (islandMenuUnlockTutorialTimer !== null) clearTimeout(islandMenuUnlockTutorialTimer);
+  const next = ISLAND_MENU_UNLOCK_TUTORIALS.find(rule =>
+    typeof storyFlags !== 'undefined' && !storyFlags[rule.flag] && rule.unlocked());
+  if (!next || typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
+  const waitForQuiet = () => {
+    islandMenuUnlockTutorialTimer = null;
+    if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+        (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
+      islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
+      return;
+    }
+    showDialogueOnce(next.flag, (STORY as any)[next.storyKey], () => {
+      updateIslandMenuUnlocks();
+      checkIslandMenuUnlockTutorials();
+    });
+  };
+  islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 900);
+}
+window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 
 document.getElementById('btn-open-party')!.addEventListener('click', () => {
   renderPartyRoster({ locked: false });

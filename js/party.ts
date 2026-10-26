@@ -235,7 +235,7 @@ function recruitSweetPotatoPermanently(): Fighter | undefined {
   fighter.mp = fighter.maxMp;
   if (party.length < MAX_PARTY) {
     party.push(fighter);
-    if (fighter.typeRef) addFieldFollower(fighter.typeRef);
+    if (fighter.typeRef) addFieldFollower(fighter.typeRef, fighter);
   } else if (typeof box !== 'undefined') {
     box.push(fighter);
   }
@@ -255,7 +255,7 @@ window.recruitSweetPotatoPermanently = recruitSweetPotatoPermanently;
 function recruitDrawnAllyPermanently(fighter: Fighter): void {
   if (party.length < MAX_PARTY) {
     party.push(fighter);
-    if (fighter.typeRef) addFieldFollower(fighter.typeRef);
+    if (fighter.typeRef) addFieldFollower(fighter.typeRef, fighter);
   } else if (typeof box !== 'undefined') {
     // 通常は起こらない(お絵かきイベントは港到着直後=パーティが空の状態でしか発生しない)が、
     // 念のため満員時はボックスへ。
@@ -357,7 +357,7 @@ function moveToParty(fighter: Fighter): boolean {
   party.push(fighter);
   // パーティに戻した瞬間から通常速度(ステージ7ならさらに加速)の劣化が始まる
   if (typeof fighter.freshnessElapsedMs === 'number') fighter.lastFreshnessTick = Date.now();
-  if (fighter.typeRef) addFieldFollower(fighter.typeRef);
+  if (fighter.typeRef) addFieldFollower(fighter.typeRef, fighter);
 
   updatePartyPanel();
   return true;
@@ -786,12 +786,13 @@ function updatePartyPanel(): void {
  * 新しい仲間のフィールド追従モデルを生成してシーンに追加する
  * @param {object} type - ENEMY_TYPES の要素 (または { build, color } を持つオブジェクト)
  */
-function addFieldFollower(type: FighterTypeRef): void {
+function addFieldFollower(type: FighterTypeRef, fighter?: Fighter): void {
   if (!type.build) return;
-  const m         = type.build({ ally: true });
+  const m         = type.build({ ally: true, hatless: !!fighter?.equips?.['頭'] });
   const behindDist = FOLLOW_GAP * (fieldPartyModels.length + 1);
   const angle      = player.rotation.y;
   m.scale.set(0.65, 0.65, 0.65);
+  if (fighter && typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(m, fighter);
   m.position.set(
     player.position.x - Math.sin(angle) * behindDist,
     0,
@@ -809,12 +810,15 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
   const idx = party.indexOf(fighter);
   if (idx === -1) return;
   const oldModel = fieldPartyModels[idx];
-  if (!oldModel || !fighter.typeRef || !fighter.typeRef.evolvedBuild) return;
+  if (!oldModel || !fighter.typeRef) return;
 
-  const newModel = fighter.typeRef.evolvedBuild({ ally: true });
+  const build = fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild : fighter.typeRef.build;
+  if (!build) return;
+  const newModel = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
   newModel.scale.set(0.65, 0.65, 0.65);
   newModel.position.copy(oldModel.position);
   newModel.rotation.y = oldModel.rotation.y;
+  if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(newModel, fighter);
 
   scene.remove(oldModel);
   oldModel.traverse((o: any) => {
@@ -951,7 +955,13 @@ window.showStatChangeOverlay = showStatChangeOverlay;
    装備の装着・解除処理
 --------------------------------------------------------- */
 function canUseEquipment(fighter: Fighter | null | undefined): boolean {
-  return !!fighter && !!(fighter.isTrainer || (fighter.isTakeoAlly && !fighter.isGuestNPC) || fighter.typeRef?.name === 'タケオ');
+  return !!fighter && !!(
+    fighter.isTrainer
+    || (fighter.isTakeoAlly && !fighter.isGuestNPC)
+    || (fighter.isSweetPotatoAlly && !fighter.isGuestNPC)
+    || fighter.typeRef?.name === 'タケオ'
+    || fighter.typeRef?.name === 'スイートポテト'
+  );
 }
 window.canUseEquipment = canUseEquipment;
 
@@ -1001,8 +1011,9 @@ function equipItem(fighter: Fighter, item: EquipItemLike | null | undefined): bo
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
   // 2026/10/08 修正: 頭・足も同様に即反映する。以前は「服」だけ作り直していたため、ぼうしやブーツを
   // 付けても島の主人公に出ず(標準の帽子のまま)、外しても残り、次に服を着替えた瞬間に突然切り替わっていた
-  if (fighter.isTrainer && (part === '頭' || part === '服' || part === '足') && typeof window.refreshPlayerFieldModel === 'function') {
-    window.refreshPlayerFieldModel();
+  if (part === '頭' || part === '服' || part === '足') {
+    if (fighter.isTrainer && typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+    else if (typeof refreshFieldFollowerModel === 'function') refreshFieldFollowerModel(fighter);
   }
 
   updatePartyPanel();
@@ -1029,8 +1040,9 @@ function unequipItem(fighter: Fighter, part: EquipPartKey): boolean {
   if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null;
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
   // 2026/10/08 修正: 頭・足も即反映する(装備側と同じ理由)
-  if (fighter.isTrainer && (part === '頭' || part === '服' || part === '足') && typeof window.refreshPlayerFieldModel === 'function') {
-    window.refreshPlayerFieldModel();
+  if (part === '頭' || part === '服' || part === '足') {
+    if (fighter.isTrainer && typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+    else if (typeof refreshFieldFollowerModel === 'function') refreshFieldFollowerModel(fighter);
   }
 
   updatePartyPanel();

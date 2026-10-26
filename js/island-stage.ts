@@ -947,6 +947,7 @@ function openIslandOverlay() {
   checkStage5AftermathEvent();
   checkStage9EndingEvent();
   checkShopRevealEvents(); // 2026/10/23 追加: 上のイベントが終わってから、新しく開いた店を紹介する
+  if (typeof window.checkIslandMenuUnlockTutorials === 'function') window.checkIslandMenuUnlockTutorials();
 }
 
 /**

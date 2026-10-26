@@ -471,12 +471,19 @@ function renderDenpaPartyTray(): string {
       <div class="denpa-tray-slots">
         ${slotsHtml}
       </div>
-      <button class="denpa-btn-heal" onclick="quickHealParty()" title="パーティ全員のHP・MPを満タンに回復します">❤ ぜんかいふく</button>
+      ${explorationPartyLocked
+        ? '<span class="denpa-heal-locked" title="探索中は回復できません">探索中は回復不可</span>'
+        : '<button class="denpa-btn-heal" onclick="quickHealParty()" title="出発前にパーティ全員のHP・MPを満タンに回復します">❤ 出発前に全回復</button>'}
     </div>
   `;
 }
 
 window.quickHealParty = function(): void {
+  if (explorationPartyLocked) {
+    showToast('探索中は回復できないよ。何かを食べるか、ボス戦前まで待とう');
+    renderDenpaRosterView();
+    return;
+  }
   const partyFighters = getAllFighters();
   partyFighters.forEach(f => {
     f.hp = f.maxHp;
@@ -583,6 +590,13 @@ function renderDenpaRosterView(): void {
   if (denpaRosterPage < 0) denpaRosterPage = 0;
 
   const pageItems = filtered.slice(denpaRosterPage * DENPA_GRID_SIZE, (denpaRosterPage + 1) * DENPA_GRID_SIZE);
+
+  const boxGuideHtml = denpaRosterTab === 'box' ? `
+    <div class="box-interaction-guide" role="status">
+      <span class="box-interaction-guide-icon">❄</span>
+      <span><strong>れいぞうこ ${boxCount}体</strong>　カードをタップして確認 ／ <b>たべる</b>で栄養とHPを受け継ぐ</span>
+    </div>
+  ` : '';
 
   // 選択中キャラの決定
   if (!denpaSelectedFighter || !filtered.some(e => e.f === denpaSelectedFighter)) {
@@ -712,6 +726,8 @@ function renderDenpaRosterView(): void {
           <button class="denpa-roster-tab${denpaRosterTab === 'box' ? ' active' : ''}" onclick="switchDenpaTab('box')">ボックス</button>
         </div>
       </div>
+
+      ${boxGuideHtml}
 
       ${renderDenpaPartyTray()}
 

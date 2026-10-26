@@ -141,6 +141,14 @@ let smoothIslandMoveZ = 0;
 
 function updateIslandPlayer(dt: number) {
   if (openingCutscenePlaying) return;
+  // デコモード中は主人公を止め、島全体を見下ろす編集カメラだけを更新する。
+  // 通常の近接判定や移動入力を通さないことで、編集画面の裏で歩いてしまうのを防ぐ。
+  if (decorationModeActive) {
+    smoothIslandMoveX = 0;
+    smoothIslandMoveZ = 0;
+    if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
+    return;
+  }
   if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
   refreshIslandTutorialGuide();
   // 2026/08/11 追加: メニューが開いている間はプレイヤー移動・港や釣り場などの

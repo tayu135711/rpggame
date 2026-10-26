@@ -514,7 +514,7 @@
         </div>
         <div class="island-menu-section">
           <div class="island-menu-section-title">しまを ととのえる</div>
-          <button class="btn" id="btn-decoration-mode">デコモード：オフ</button>
+          <button class="btn" id="btn-decoration-mode">島をデコる</button>
         </div>
         <div class="island-menu-section island-menu-section-last">
           <div class="island-menu-section-title">そのほか</div>
@@ -1087,6 +1087,18 @@
   <div class="display" style="font-size:15px; margin-bottom:10px; color:var(--plum);">なにを かざる？</div>
   <div id="decoration-picker-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
   <button class="btn" id="btn-decoration-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+</div>
+
+<!-- 島を見下ろして編集するデコレーションモードの操作バー。スポット選択後の操作だけを表示する。 -->
+<div id="decoration-editor-toolbar" class="decoration-editor-toolbar" style="display:none;">
+  <div class="decoration-editor-heading">
+    <span class="decoration-editor-title">島をデコる</span>
+    <span id="decoration-editor-selection">スポットをえらんでね</span>
+  </div>
+  <div class="decoration-editor-actions">
+    <button class="btn" id="btn-decoration-editor-remove" style="display:none;">かたづける</button>
+    <button class="btn" id="btn-decoration-editor-close">もどる</button>
+  </div>
 </div>
 
 <!-- むき調整パネル (2026/09/01 追加)。アイテム選択後、設置確定前にプレビューしながら向きを回せる。

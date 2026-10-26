@@ -54,6 +54,86 @@ let decorationModeActive = false;
 // ランタイムのThree.jsオブジェクト参照(セーブしない。ロード後はrebuildIslandDecorationsFromStateで作り直す)
 let decorationSlotMarkers: Record<string, any> = {};   // slotId -> 空きスポットのマーカー(まだ何も置いていない時に表示)
 let decorationPlacedMeshes: Record<string, any> = {};  // slotId -> 設置済みプロップ
+let decorationSelectedSlotId: string | null = null;
+let decorationEditorCameraActive = false;
+let decorationEditorPointerBound = false;
+
+function setDecorationEditorSelection(slotId: string | null): void {
+  decorationSelectedSlotId = slotId;
+  Object.keys(decorationSlotMarkers).forEach(id => {
+    decorationSlotMarkers[id].scale.setScalar(id === slotId ? 1.28 : 1);
+  });
+  const selectionEl = document.getElementById('decoration-editor-selection');
+  const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
+  if (!slotId) {
+    if (selectionEl) selectionEl.textContent = 'スポットをえらんでね';
+    if (removeBtn) removeBtn.style.display = 'none';
+    return;
+  }
+  const slot = DECORATION_SLOTS.find(s => s.id === slotId);
+  const placedKey = slot ? placedDecorations[slot.id] : null;
+  const itemDef = placedKey ? DECORATION_ITEM_DEFS.find(def => def.key === placedKey) : null;
+  if (selectionEl) selectionEl.textContent = itemDef ? `${slot?.label}：${itemDef.label}` : `${slot?.label}：なにもない`;
+  if (removeBtn) removeBtn.style.display = itemDef ? 'inline-flex' : 'none';
+}
+
+function updateDecorationEditorCamera(dt: number = 0.016): void {
+  if (!decorationEditorCameraActive) return;
+  const radius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  const height = Math.max(14, radius * 1.45);
+  const depth = Math.max(4.5, height * 0.34);
+  const targetPosition = new THREE.Vector3(0, height, depth);
+  const blend = 1 - Math.exp(-7 * Math.max(0.001, dt));
+  islandCamera.position.lerp(targetPosition, blend);
+  islandCamera.lookAt(new THREE.Vector3(0, 0, 0));
+}
+window.updateDecorationEditorCamera = updateDecorationEditorCamera;
+
+function selectDecorationSlotAtPointer(event: PointerEvent): void {
+  if (!decorationModeActive || decorationPickerOpen || decorationPreviewActive) return;
+  const canvas = document.getElementById('island-canvas') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const ndc = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(ndc, islandCamera);
+  const hit = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
+
+  let nearest: DecorationSlot | null = null;
+  let nearestDistance = Infinity;
+  DECORATION_SLOTS.forEach(slot => {
+    if (!(decorationSlotMarkers[slot.id] || decorationPlacedMeshes[slot.id])) return;
+    const distance = Math.hypot(hit.x - slot.x, hit.z - slot.z);
+    if (distance <= 1.45 && distance < nearestDistance) {
+      nearest = slot;
+      nearestDistance = distance;
+    }
+  });
+  if (!nearest) {
+    setDecorationEditorSelection(null);
+    return;
+  }
+  const slotId = (nearest as DecorationSlot).id;
+  setDecorationEditorSelection(slotId);
+  if (placedDecorations[slotId]) {
+    if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  } else {
+    openDecorationPicker(slotId);
+  }
+}
+
+function bindDecorationEditorPointer(): void {
+  if (decorationEditorPointerBound) return;
+  const canvas = document.getElementById('island-canvas');
+  if (!canvas) return;
+  canvas.addEventListener('pointerdown', selectDecorationSlotAtPointer);
+  decorationEditorPointerBound = true;
+}
 
 /** 空きスポットのマーカー(淡いピンクの光る輪) */
 function buildDecorationSlotMarker(): any {
@@ -141,6 +221,16 @@ window.syncDecorationSlotsVisibility = syncDecorationSlotsVisibility;
 
 function setDecorationMode(active: boolean): void {
   decorationModeActive = active;
+  decorationEditorCameraActive = active;
+  document.body.classList.toggle('decoration-editing', active);
+  if (typeof islandGuideGroup !== 'undefined' && islandGuideGroup) islandGuideGroup.visible = !active;
+  if (active) bindDecorationEditorPointer();
+  if (!active) {
+    setDecorationEditorSelection(null);
+    if (decorationPreviewActive) teardownDecorationPreview();
+    closeDecorationPicker();
+    if (typeof followIslandCamera === 'function') followIslandCamera(true);
+  }
   Object.keys(decorationSlotMarkers).forEach(id => {
     if (!decorationModeActive) {
       islandScene.remove(decorationSlotMarkers[id]);
@@ -149,13 +239,17 @@ function setDecorationMode(active: boolean): void {
   });
   if (decorationModeActive) {
     syncDecorationSlotsVisibility();
-    // 2026/09/24 修正: デコモードが何かわからない問題への対応
-    if (typeof window.showToast === 'function') window.showToast('光っている場所に近づいてZキーで飾れます');
+    const toolbar = document.getElementById('decoration-editor-toolbar');
+    if (toolbar) toolbar.style.display = 'flex';
+    if (typeof window.showToast === 'function') window.showToast('島を見下ろして、光るスポットをクリックしてね');
+  } else {
+    const toolbar = document.getElementById('decoration-editor-toolbar');
+    if (toolbar) toolbar.style.display = 'none';
   }
   if (decorationTalkHintEl && !decorationModeActive) decorationTalkHintEl.style.display = 'none';
   const btn = document.getElementById('btn-decoration-mode');
   if (btn) {
-    btn.textContent = decorationModeActive ? 'デコモード：オン' : 'デコモード：オフ';
+    btn.textContent = decorationModeActive ? 'デコモード：編集中' : '島をデコる';
     btn.classList.toggle('active', decorationModeActive);
   }
 }
@@ -229,6 +323,13 @@ const btnDecorationMode = document.getElementById('btn-decoration-mode');
 if (btnDecorationMode) {
   btnDecorationMode.addEventListener('click', () => setDecorationMode(!decorationModeActive));
 }
+
+const btnDecorationEditorClose = document.getElementById('btn-decoration-editor-close');
+const btnDecorationEditorRemove = document.getElementById('btn-decoration-editor-remove');
+if (btnDecorationEditorClose) btnDecorationEditorClose.addEventListener('click', () => setDecorationMode(false));
+if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click', () => {
+  if (decorationSelectedSlotId) openDecorationRemoveConfirm(decorationSelectedSlotId);
+});
 
 let decorationInteractKeyWasDown = false;
 let nearDecorationSlotId: string | null = null;
@@ -411,6 +512,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   }
 
   closeDecorationPicker();
+  setDecorationEditorSelection(slotId);
   if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！`);
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
   checkDecorationCollectionMilestones();
@@ -438,6 +540,7 @@ function removeDecoration(slotId: string): void {
   marker.position.set(slot.x, 0, slot.z);
   islandScene.add(marker);
   decorationSlotMarkers[slotId] = marker;
+  setDecorationEditorSelection(slotId);
 
   if (typeof showToast === 'function') showToast(`${itemDef ? itemDef.label : 'アイテム'}を かたづけたよ`);
   if (typeof saveGame === 'function') saveGame(false);
@@ -445,6 +548,12 @@ function removeDecoration(slotId: string): void {
 
 /** 毎フレーム呼ばれる接近判定。island-stage.tsのメインループから呼ばれる */
 function updateDecorationProximity(dt?: number): void {
+  if (decorationModeActive) {
+    updateDecorationEditorCamera(typeof dt === 'number' ? dt : 0.016);
+    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+    decorationInteractKeyWasDown = false;
+    return;
+  }
   if (!decorationModeActive) {
     if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
     decorationInteractKeyWasDown = false;

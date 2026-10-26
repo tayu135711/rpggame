@@ -1448,6 +1448,15 @@ test('index.html: タイトル画面の確認ダイアログ(#generic-confirm-pa
     `#generic-confirm-panel(z-index:${confirmZ})は#title-screen(z-index:${titleZ})より前面である必要がある`);
 });
 
+test('タイトル画面: 外周フレームを描画する疑似要素が無効化されている(2026/10/26追加)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  const frameReset = css.match(/#title-screen::after\s*\{([^}]*)\}/g) || [];
+  assert.ok(frameReset.some(rule => /content:\s*none\s*!important/.test(rule)),
+    '#title-screen::after は content:none!important で無効化されていること');
+  assert.ok(frameReset.some(rule => /box-shadow:\s*none\s*!important/.test(rule)),
+    '#title-screen::after の影も無効化されていること');
+});
+
 test('character-draw.ts: finishCharacterDraw()が描いた範囲を切り抜き、DrawnAllyVisual.imageDataUrl/iconUrlに保存する(2026/09/28 追加)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
   const fnStart = src.indexOf('function finishCharacterDraw');

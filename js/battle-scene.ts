@@ -1125,10 +1125,16 @@ function updateLockOnReticle(): void {
   // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
   // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
   updateBattleBgWisps();
-  // 2026/10/26: 総攻撃時の照準は属性色にせず、通常の赤で表示する。
-  // 通常の戦闘では従来どおり照準を表示せず、連携攻撃の間だけ表示する。
+  // 2026/10/26: 総攻撃時の赤い照準が画面を覆ってしまうため、表示を止める。
+  // ターゲット選択そのものは battle-commands.ts 側で継続しており、ここでは見た目だけを隠す。
   const coopActive = Boolean(window.battleCinematic?.active);
-  const targetMesh = (coopActive && battleState) ? enemyBattleModels[battleState!.targetIdx]! : null;
+  if (coopActive) {
+    if (lockOnReticle) lockOnReticle.visible = false;
+    lockOnReticleTrackedMesh = null;
+    return;
+  }
+  // 旧来の追従計算を残しているため型だけ明示する。総攻撃の表示は上で終了している。
+  const targetMesh: any = null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;
     lockOnReticleTrackedMesh = null;
@@ -1181,8 +1187,8 @@ function updateLockOnReticle(): void {
   const scaleOfEnemy = targetMesh!.userData.baseScale || 1;
   const nowMs = battleNow();
   const t = nowMs / 1000;
-  // 色は属性によらず、照準として読みやすい赤に統一する。
-  const tint = '#ff3b3b';
+  // この旧来の描画計算は現在の表示停止分岐から到達しない。
+  const tint = '#ffffff';
   parts.bracketMat.color.set(tint);
   parts.chevMat.color.set(tint);
   parts.ringMat.color.set(tint);
@@ -1203,12 +1209,12 @@ function updateLockOnReticle(): void {
   parts.chevron.position.y = (topY - centerY) + 0.32 + 0.07 * Math.sin(t * 4.2 + 1.2);
   parts.chevMat.opacity = 0.35 + 0.65 * eased;
 
-  // ③ 足元の輪: 地面に置き、ゆっくり回る(総攻撃中は速く回って脈打つ)
-  const ringSize = (Math.max(bodySize.x, bodySize.z) * 1.15 + 0.5) * (coopActive ? 1 + 0.07 * Math.sin(t * 9) : 1);
+  // ③ 足元の輪: 地面に置き、ゆっくり回る
+  const ringSize = Math.max(bodySize.x, bodySize.z) * 1.15 + 0.5;
   parts.ring.scale.set(ringSize, ringSize, 1);
   parts.ring.position.y = (targetMesh!.position.y + 0.06) - lockOnReticle.position.y;
-  parts.ring.rotation.z = t * (coopActive ? 2.4 : 0.7);
-  parts.ringMat.opacity = (coopActive ? 0.95 : 0.7) * (0.35 + 0.65 * eased);
+  parts.ring.rotation.z = t * 0.7;
+  parts.ringMat.opacity = 0.7 * (0.35 + 0.65 * eased);
 }
 
 /* ---------------------------------------------------------

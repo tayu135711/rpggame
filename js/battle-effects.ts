@@ -73,7 +73,7 @@ function clearBattleTransientEffects(): void {
       .forEach((node: any) => disposeBattleTransientNode(node));
   }
   ['coop-banner', 'coop-anime-fx', 'battle-resource-callout'].forEach(id => document.getElementById(id)?.remove());
-  ['skill-banner', 'skill-burst', 'skill-cutin', 'boss-entrance-cinematic'].forEach(id => {
+  ['skill-banner', 'skill-burst', 'skill-cutin', 'boss-entrance-cinematic', 'boss-speech'].forEach(id => {
     document.getElementById(id)?.classList.remove('show', 'active');
   });
   window.battleCinematic = null;

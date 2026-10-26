@@ -597,8 +597,24 @@ function collidesWithWalls(x: number, z: number, radius: number): boolean {
  *   (2026/09/10 追加: 以前はisGoldenだけで両方を兼ねていたため、探索中の金の宝箱を開けると
  *   ステージクリア扱いで島に戻されてしまうバグがあった)。
  */
+/**
+ * 2026/10/23 追加: この宝箱をミミックにするか。迷路に並ぶ「ふつうの宝箱」(…-chest-行-列 / stage4-chest-番号)だけが対象で、
+ * 奥の固定宝箱・金の宝箱・隠し宝箱・ボス報酬は対象外。id の文字列から決めるので、読み込み直しても同じ箱が同じ結果になる。
+ */
+function isMimicChestId(id: string | null, stageNo: number | null | undefined): boolean {
+  if (!id || typeof stageNo !== 'number') return false;
+  const first = (typeof MIMIC_FIRST_STAGE !== 'undefined') ? MIMIC_FIRST_STAGE : 3;
+  const oneIn = (typeof MIMIC_CHEST_ONE_IN !== 'undefined') ? MIMIC_CHEST_ONE_IN : 6;
+  if (stageNo < first || stageNo > 11) return false; // ステージ12は専用の偽宝箱を置いている
+  if (!/-chest-\d+(-\d+)?$/.test(id)) return false;
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) h = ((h * 33) ^ id.charCodeAt(i)) >>> 0;
+  return h % oneIn === 0;
+}
+
 function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): void {
   if (id && openedChestIds.has(id)) return;
+  if (!isGolden && !isBossReward && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return; }
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
   if (isGolden) {
@@ -831,6 +847,10 @@ function openChest(chest: MazeChest): void {
       showChestLootPopup(popupEntries, () => {
         if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
+        } else if (chest.isBossReward && exBossReturnPending && typeof (window as any).scheduleAltarReturn === 'function') {
+          // 2026/10/23 追加: EXボスの宝箱は、ポップアップを閉じたら祭壇へ戻す(以前は撃破から15秒の固定タイマーだけで、
+          // 宝箱を開けても戻る合図が無かった)
+          (window as any).scheduleAltarReturn(1200);
         }
       });
     } else if (typeof window.showToast === 'function') {
@@ -841,9 +861,11 @@ function openChest(chest: MazeChest): void {
 }
 
 function spawnMimic(x: number, z: number): void {
+  // 2026/10/23 変更: ステージに合わせた強さにする(ステージ12では従来どおり HP210・こうげき32)
+  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
   const mimicType = {
     name: 'ミミック', color: 0x5d3828, build: window.buildStage12Mimic || (() => new THREE.Group()),
-    baseHp: 210, atk: 32, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
+    baseHp: mimicStats.hp, atk: mimicStats.atk, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
     fleeResistance: 1, moveName: 'かみつき',
     skillProfile: { role: 'attack', name: 'かみつき', dmgMult: 1.25, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '宝箱の口でかみつく' },
   };
@@ -1464,6 +1486,8 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
   const emissive = new THREE.Color(emissiveHex);
   mesh.traverse((child: any) => {
     if (!child.isMesh || !child.material) return;
+    // 2026/10/23 追加: 強い色づけ(EXボス)のときは、輪郭線(黒い縁取り)まで染めない。染めると縁取りが消えて輪郭がぼやける
+    if (intensity > 0.4 && child.userData?.characterOutline) return;
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     mats.forEach((mat: any) => {
       if (mat.color) mat.color.lerp(tint, intensity);

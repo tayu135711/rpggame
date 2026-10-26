@@ -159,6 +159,7 @@ function openShrineQuiz(questionIdx: number) {
     if (questionIdx === 0) corridorGuideFinish();
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加
     if (questionIdx === 2) {
       finishShrineQuiz();
@@ -220,6 +221,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: 
   closeBtn.onclick = () => {
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加
     if (onClose) onClose();
   };

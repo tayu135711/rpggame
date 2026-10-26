@@ -218,8 +218,105 @@ function hideIslandDiscoveryHint(): void {
   setIslandDiscoveryHint(null);
 }
 
+/* ---------------------------------------------------------
+   見晴らし台 (2026/10/23 追加)
+   ステージ13解放後に島の西端へ現れる見晴らし台(island-scene.ts の buildPhaseCLandmarksIfNeeded)は、
+   以前は飾りで、近づいても何も起きなかった。いまは、階段の下で Z / Enter / Space を押すと
+   島ぜんたいを見わたして、「いま ひろえる採集ポイント」の場所に光の柱を立てる(約20秒)。
+   朝・夜だけの採集ポイント(朝露ハーブ・月明かりの魚影)は、いつ現れるかも教えてくれる。
+--------------------------------------------------------- */
+// 見晴らし台は島の西(x=-12.8)で中心を向いており、階段の下(島側)はおよそ x=-9.6。階段のすぐ手前に立った時だけ反応する
+const LOOKOUT_STAIR_POS = { x: -9.9, z: 0 };
+const LOOKOUT_TRIGGER_RADIUS = 1.5;
+const LOOKOUT_BEAM_SECONDS = 20;
+// kind: 'lookout'=見晴らし台で立てた採集ポイントの柱 / 'shop'=新しく解放された店を知らせる柱(店の紹介 checkShopRevealEvents から)
+const lookoutBeams: { mesh: any; def?: IslandDiscoveryDef; left: number; kind: 'lookout' | 'shop' }[] = [];
+
+/** 光の柱を1本つくって島に立てる(約7の高さ。どこからでも見える) */
+function createIslandBeam(x: number, z: number, color: number, seconds: number, kind: 'lookout' | 'shop', def?: IslandDiscoveryDef): void {
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.11, 7, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide })
+  );
+  beam.position.set(x, 3.6, z);
+  islandDiscoveryGroup.add(beam);
+  lookoutBeams.push({ mesh: beam, def, left: seconds, kind });
+}
+
+/** 新しい店の上に光の柱を立てる (2026/10/23 追加。店の紹介 checkShopRevealEvents から呼ぶ) */
+function spawnIslandShopBeam(x: number, z: number, color: number, seconds: number = 40): void {
+  createIslandBeam(x, z, color, seconds, 'shop');
+}
+
+function isLookoutBuilt(): boolean {
+  return typeof phaseCLandmarksBuilt !== 'undefined' && !!phaseCLandmarksBuilt;
+}
+
+/** まだひろっていない採集ポイントを「いま拾える」「あとで現れる」に分ける */
+function surveyIslandDiscoveries(): { now: IslandDiscoveryDef[]; later: IslandDiscoveryDef[] } {
+  const slot = islandDiscoveryTimeSlot();
+  const pending = ISLAND_DISCOVERIES.filter(def => {
+    const collected = islandDiscoveryCollected.has(def.id)
+      || (typeof storyFlags !== 'undefined' && !!storyFlags[islandDiscoveryFlag(def)]);
+    if (collected || !isIslandDiscoveryReachable(def)) return false;
+    if (def.questOnly && !(typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted)) return false;
+    return true;
+  });
+  return {
+    now: pending.filter(isIslandDiscoveryAvailable),
+    later: pending.filter(def => !!def.time && def.time !== slot),
+  };
+}
+
+function clearLookoutBeams(): void {
+  // 見晴らし台の柱だけ片付ける(新しい店を知らせる柱は残す)
+  for (let i = lookoutBeams.length - 1; i >= 0; i--) {
+    const b = lookoutBeams[i]!;
+    if (b.kind !== 'lookout') continue;
+    islandDiscoveryGroup.remove(b.mesh);
+    b.mesh.geometry?.dispose?.();
+    b.mesh.material?.dispose?.();
+    lookoutBeams.splice(i, 1);
+  }
+}
+
+function openLookoutSurvey(): void {
+  const { now, later } = surveyIslandDiscoveries();
+  const lines: DialogueLine[] = [{ name: '', text: '見晴らし台から、島ぜんたいが 見わたせる。' }];
+  clearLookoutBeams();
+  if (now.length) {
+    lines.push({ name: '', text: `いま ひろえそうな ものが ${now.length}か所 ある！ 光の柱が たっているところだ。（${now.map(d => d.name).join('、')}）` });
+    now.forEach(def => createIslandBeam(def.pos.x, def.pos.z, def.color, LOOKOUT_BEAM_SECONDS, 'lookout', def));
+  } else if (later.length) {
+    const when = (d: IslandDiscoveryDef) => d.time === 'morning' ? '朝(5〜10時)' : '夜(18〜5時)';
+    lines.push({ name: '', text: `いまは ひろえるものが 見あたらない。${later.map(d => `${when(d)}に ${d.name}`).join('、')}が 見つかりそうだ。` });
+  } else {
+    lines.push({ name: '', text: '島の ひろいものは ぜんぶ ひろったようだ。いい景色だ。' });
+  }
+  if (typeof showDialogue === 'function') showDialogue(lines);
+}
+
+/** 光の柱をゆらして、時間が来たら(または拾われたら)消す */
+function updateLookoutBeams(dt: number): void {
+  for (let i = lookoutBeams.length - 1; i >= 0; i--) {
+    const b = lookoutBeams[i]!;
+    b.left -= dt;
+    const gone = b.left <= 0 || (!!b.def && !isIslandDiscoveryAvailable(b.def));
+    if (gone) {
+      islandDiscoveryGroup.remove(b.mesh);
+      b.mesh.geometry?.dispose?.();
+      b.mesh.material?.dispose?.();
+      lookoutBeams.splice(i, 1);
+      continue;
+    }
+    const fade = Math.min(1, b.left / 3); // 最後の3秒でうすくなる
+    b.mesh.material.opacity = (0.4 + Math.sin(islandDiscoveryTime * 4 + i) * 0.12) * fade;
+  }
+}
+
 function updateIslandDiscoveries(dt: number): void {
   if (typeof islandPlayer === 'undefined') return;
+  updateLookoutBeams(dt);
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
   const nearNpc = Math.hypot(islandPlayer.position.x - forageNpc.position.x, islandPlayer.position.z - forageNpc.position.z) <= 1.65;
   const npcHint = updateForageNpc(dt, nearNpc, keyDown);
@@ -240,9 +337,17 @@ function updateIslandDiscoveries(dt: number): void {
     }
   }
 
+  let handledPress = false;
   if (nearDiscovery && keyDown && !islandDiscoveryKeyWasDown && !islandDiscoveryDialogueBusy()) {
     completeIslandDiscovery(nearDiscovery);
     nearDiscovery = null; // 拾った直後は案内を出さない
+    handledPress = true;
+  }
+  // 見晴らし台の階段の下(採集ポイントが近い時はそちらを優先)
+  const nearLookout = !nearDiscovery && !handledPress && isLookoutBuilt()
+    && Math.hypot(islandPlayer.position.x - LOOKOUT_STAIR_POS.x, islandPlayer.position.z - LOOKOUT_STAIR_POS.z) <= LOOKOUT_TRIGGER_RADIUS;
+  if (nearLookout && keyDown && !islandDiscoveryKeyWasDown && !islandDiscoveryDialogueBusy()) {
+    openLookoutSurvey();
   }
   islandDiscoveryKeyWasDown = keyDown;
 
@@ -251,6 +356,8 @@ function updateIslandDiscoveries(dt: number): void {
     setIslandDiscoveryHint(null);
   } else if (nearDiscovery) {
     setIslandDiscoveryHint(`Z / Enter / Space で ${nearDiscovery.name}をひろう`);
+  } else if (nearLookout) {
+    setIslandDiscoveryHint('Z / Enter / Space で 島を見わたす');
   } else {
     setIslandDiscoveryHint(npcHint);
   }
@@ -258,4 +365,5 @@ function updateIslandDiscoveries(dt: number): void {
 
 window.hideIslandDiscoveryHint = hideIslandDiscoveryHint;
 window.updateIslandDiscoveries = updateIslandDiscoveries;
+window.spawnIslandShopBeam = spawnIslandShopBeam; // 2026/10/23 追加: 店の紹介(island-stage.ts checkShopRevealEvents)から呼ぶ
 

@@ -871,9 +871,14 @@ function buildLookoutPlatform() {
   g.add(floor);
 
   // 上る階段(斜めの板)
-  const stair = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 1.6), woodMat);
-  stair.position.set(0, 0.5, -1.9);
-  stair.rotation.x = -0.55;
+  // 2026/10/23 修正: 以前は海側(-z)に付いていて、板の先も床の下で止まり、手すりでふさがれていた。
+  // このモデルは「+zが島の中心側」(island-scene.ts で lookoutRad+π 回転)なので、階段は島側(+z)に付け、
+  // 板の上端を床の手前の縁(z=1.35・床の上面y=1.21)にぴったり合わせる。
+  // 走り1.9・高さ1.15 → 板の長さ=√(1.9²+1.15²)≈2.22、傾き=atan(1.15/1.9)≈0.544rad
+  const stair = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 2.22), woodMat);
+  stair.position.set(0, 0.565, 2.3);
+  stair.rotation.x = 0.544;
+  stair.castShadow = true;
   g.add(stair);
 
   // 手すり(奥・手前)
@@ -881,9 +886,14 @@ function buildLookoutPlatform() {
   const railBack  = new THREE.Mesh(railFB, railMat);
   railBack.position.set(0, 1.5, -1.3);
   g.add(railBack);
-  const railFront = new THREE.Mesh(railFB, railMat);
-  railFront.position.set(0, 1.5, 1.3);
-  g.add(railFront);
+  // 手前(島側)は階段の上り口をあけるため、中央1.0ぶんをぬいた左右2本にする(2026/10/23)
+  const railFrontSide = new THREE.BoxGeometry(0.85, 0.5, 0.08);
+  const railFrontL = new THREE.Mesh(railFrontSide, railMat);
+  railFrontL.position.set(-0.925, 1.5, 1.3);
+  g.add(railFrontL);
+  const railFrontR = new THREE.Mesh(railFrontSide, railMat);
+  railFrontR.position.set(0.925, 1.5, 1.3);
+  g.add(railFrontR);
   // 手すり(左・右)
   const railLR = new THREE.BoxGeometry(0.08, 0.5, 2.7);
   const railLeft  = new THREE.Mesh(railLR, railMat);

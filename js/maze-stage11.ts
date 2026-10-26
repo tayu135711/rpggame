@@ -26,14 +26,16 @@ let   stage11LightOfferings: { mesh: any; x: number; z: number; collected: boole
  *  (見える距離自体は#stage11-vignetteの中央スポットライトが担うため、
  *   fogは固定値で「奥行きの暗さ」の演出だけに使う) */
 function setVoidAtmosphere() {
-  scene.fog.color.setHex(0x0a0612);
-  scene.fog.near = 3;
-  scene.fog.far  = 16;
-  scene.background.setHex(0x05030a);
+  // 2026/10/23 調整: 「暗すぎて見えない」との指摘を受け、霧を遠く・ライトを強め・背景/壁/床を少し明るくした
+  // (深淵らしい暗紫の雰囲気と「消えゆく灯り」のギミックはそのまま。旧: fog 3〜16 / hemi 0.67 / sun 0.32)
+  scene.fog.color.setHex(0x120a20);
+  scene.fog.near = 6;
+  scene.fog.far  = 28;
+  scene.background.setHex(0x0b0716);
   // 2026/09/30 修正: 色出力の見直し(リニア化)に伴い再設定。機械的な換算(0.36/0.18)だと、暗い紫の背景と
   // 同化してプレイヤーがほぼ見えなくなったため、この虚無ステージだけ手動で持ち上げてある。
-  hemi.intensity = 0.67;
-  sun.intensity  = 0.32; // 旧: hemi 0.28 / sun 0.12
+  hemi.intensity = 0.9;
+  sun.intensity  = 0.48; // 旧: hemi 0.28 / sun 0.12 → 2026/09/30: 0.67 / 0.32 → 2026/10/23: 0.9 / 0.48(合計1.38。白飛びライン1.4以内)
 }
 
 /** ステージ11の残り時間バッジ表示を更新する */
@@ -71,8 +73,8 @@ function setupStage11() {
     setupMazeFloor();
     setVoidAtmosphere();
 
-    wallMat.color.setHex(0x241432);
-    mazeFloorMat.color.setHex(0x140a1c);
+    wallMat.color.setHex(0x3d2552);
+    mazeFloorMat.color.setHex(0x26163a);
     if (minimapWrapEl) minimapWrapEl.style.display = ''; // 通常の迷路ステージなのでミニマップは表示する
 
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
@@ -257,9 +259,9 @@ function setupStage11BossArena() {
     setupMazeFloor();
     setVoidAtmosphere();
     // ボスの間は探索中と違い、灯りギミックの影響を受けない固定の薄暗さにする
-    scene.fog.far = 16;
-    wallMat.color.setHex(0x1c1024);
-    mazeFloorMat.color.setHex(0x0e0716);
+    scene.fog.far = 26;
+    wallMat.color.setHex(0x301c42);
+    mazeFloorMat.color.setHex(0x1c1030);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
     const arenaHalf = 14;

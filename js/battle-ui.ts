@@ -1105,6 +1105,7 @@ if (btnDiamondConfirmNo) {
 function endBattle(): void {
   closeBattleMenu();
   clearAllBattleTimeouts();
+  if (typeof window.hideBossSpeech === 'function') window.hideBossSpeech(); // 2026/10/23 追加: ボスのセリフが次の戦闘に残らないように
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
   if (typeof window.resetBattleCameraState === 'function') window.resetBattleCameraState();
   // ボス撃破後の自動帰還は、リタイアや別画面への遷移で戦闘だけ終了した場合も破棄する。
@@ -1651,6 +1652,8 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
   const skillChance = (e.isBoss && e.maxHp >= 300) ? 0.12 : 0.3;
   const skill = (Math.random() < skillChance && window.ELEMENT_SKILLS && e.type)
     ? window.ELEMENT_SKILLS[enemyElement] : null;
+  // 2026/10/23 追加: ボスは技を出しながらしゃべる(とくぎは必ず、通常こうげきは約半分。待たずに同時に出す)
+  if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, skill ? 'skill' : 'attack', skill ? 1 : 0.5);
 
   if (skill && skill.healPct) {
     // 水: 攻撃せず自己回復。専用モーションは無いため、従来どおりnormalモーションで代用する。
@@ -1893,6 +1896,8 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
   }
 
   logAction(e.type.name, moveName);
+  // 2026/10/23 追加: ボスはカットインと一緒にセリフをしゃべる(ふきだし。台詞は config.ts の BOSS_SPEECH_LINES)
+  if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, 'ultimate', 1, 2300);
   // 2026/09/11 追加: 仲間になった後のボス必殺技(executeBossUltimateSkill)は顔アイコン付きの
   // カットインまで出るのに、戦闘中の敵ボス本体の必殺技には無く格差があったため揃えた。
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(e, moveName, bossElement2, true);

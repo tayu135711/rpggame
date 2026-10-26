@@ -46,12 +46,14 @@ function spawnStage12Wisp(x: number, z: number, colorHex?: number) {
 
 /** 苔むした薄暗い森の雰囲気に切り替える */
 function setEerieForestAtmosphere() {
-  scene.fog.color.setHex(0x18241a);
-  scene.fog.near = 6;
-  scene.fog.far  = 22;
-  scene.background.setHex(0x101a12);
-  hemi.intensity = 0.54;
-  sun.intensity  = 0.28; // 旧: hemi 0.4 / sun 0.22
+  // 2026/10/23 調整: 「暗すぎる」との指摘を受け、霧を遠く・ライトを強め・背景を少し明るくした
+  // (旧: fog 6〜22 / hemi 0.54 / sun 0.28。苔むした薄暗い森の雰囲気は残す)
+  scene.fog.color.setHex(0x233629);
+  scene.fog.near = 10;
+  scene.fog.far  = 36;
+  scene.background.setHex(0x1a2a1c);
+  hemi.intensity = 0.9;
+  sun.intensity  = 0.48; // 合計1.38(頂面の白飛びライン1.4以内)
 }
 
 /** 簡易的な針葉樹シルエット(共通版buildPineTreePropに統一。2026/08/15 修正: models-scenery.jsの
@@ -152,8 +154,8 @@ function setupStage12Room1() {
     stage12BogZones = [];
     setupMazeFloor();
     setEerieForestAtmosphere();
-    wallMat.color.setHex(0x2e3a28);
-    mazeFloorMat.color.setHex(0x182212);
+    wallMat.color.setHex(0x42533a);
+    mazeFloorMat.color.setHex(0x25341b);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none'; // 手作りダンジョンなので通常のミニマップは使わない
 
     // 2026/08/16 修正(たくあんたく報告: 「部屋1・2の回廊自体を長くしてほしい」):
@@ -347,8 +349,8 @@ function setupStage12Room2() {
     stage12Wisps = []; // 前の部屋の人魂参照をリセット
     setupMazeFloor();
     setEerieForestAtmosphere();
-    wallMat.color.setHex(0x28321f);
-    mazeFloorMat.color.setHex(0x141c0f);
+    wallMat.color.setHex(0x3b4a30);
+    mazeFloorMat.color.setHex(0x212e17);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
     // 2026/08/16 修正(たくあんたく報告: 「部屋1・2の回廊自体を長くしてほしい」): 6→10に延長。
@@ -514,8 +516,8 @@ function setupStage12Room3() {
     stage12Wisps = []; // 前の部屋の人魂参照をリセット
     setupMazeFloor();
     setEerieForestAtmosphere();
-    wallMat.color.setHex(0x263420);
-    mazeFloorMat.color.setHex(0x121a0d);
+    wallMat.color.setHex(0x384a2e);
+    mazeFloorMat.color.setHex(0x1f2b15);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
     const halfW = 4.2, lenZ = 8, hubZ = 2, laneGap = 1.2;
@@ -607,9 +609,9 @@ function setupStage12BossArena() {
     stage12Wisps = []; // 前の部屋の人魂参照をリセット
     setupMazeFloor();
     setEerieForestAtmosphere();
-    scene.fog.far = 18;
-    wallMat.color.setHex(0x1e2818);
-    mazeFloorMat.color.setHex(0x101808);
+    scene.fog.far = 30; // 2026/10/23: 18→30(ボスの間も見通しを確保)
+    wallMat.color.setHex(0x33442a);
+    mazeFloorMat.color.setHex(0x1d2a10);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
 
     const arenaHalf = 12;

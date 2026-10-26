@@ -143,10 +143,12 @@ html, body {
   inset: 0;
   display: none;
   pointer-events: none;
+  /* 2026/10/23 調整: 「暗すぎる」との指摘を受け、見える範囲を広げて端も真っ黒にしない
+     (旧: 15%まで透明 → 45%で黒0.94。いまは30%まで透明 → 75%で黒0.78) */
   background: radial-gradient(circle at center,
     rgba(0,0,0,0) 0%,
-    rgba(0,0,0,0) 15%,
-    rgba(0,0,0,0.94) 45%
+    rgba(0,0,0,0) 30%,
+    rgba(0,0,0,0.78) 75%
   );
 }
 
@@ -2835,7 +2837,7 @@ html.is-touch-device #mobile-action   { display: block; }
 /* 2026/10/22 追加: 会話中はストーリーに集中できるよう、島の看板・目的地・メニュー・セーブボタン・通貨等を自動非表示にする */
 body.dialogue-active #island-title,
 body.dialogue-active #island-hint,
-body.dialogue-active #island-destination-hint,
+body.dialogue-active #island-guide-hint, /* 2026/10/23 修正: 実在するIDは island-guide-hint(以前の island-destination-hint はどこにも無かった) */
 body.dialogue-active #island-menu-buttons,
 body.dialogue-active #island-currency,
 body.dialogue-active #explore-menu-buttons,
@@ -7957,3 +7959,131 @@ body.dialogue-active #hud {
 }
 
 
+
+
+/* ボスのセリフ (2026/10/23 追加): ボスが技を出すとき、画面上(14%)にふきだしで台詞を出す。
+   技名バナー(38%)・カットイン(54%)より上なので重ならない。クリックは素通り(pointer-events:none) */
+#boss-speech {
+  position: absolute;
+  top: 14%;
+  left: 50%;
+  transform: translate(-50%, 10px) scale(0.92);
+  max-width: min(560px, 88vw);
+  padding: 10px 20px 12px;
+  background: #fff8e6;
+  color: #2b1a12;
+  border: 3px solid #2b1a12;
+  border-radius: 18px;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
+  font-family: 'Mochiy Pop One', sans-serif;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 42; /* skill-cutin(41)より前面 */
+  transition: opacity 0.16s ease-out, transform 0.16s ease-out;
+}
+#boss-speech.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#boss-speech::after { /* ふきだしのしっぽ(下向き) */
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  width: 0;
+  height: 0;
+  margin-left: -10px;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-top: 14px solid #2b1a12;
+}
+.boss-speech-name { display: block; margin-bottom: 2px; font-size: 12px; letter-spacing: 0.08em; color: #b3262d; }
+.boss-speech-text { display: block; font-size: 20px; line-height: 1.45; }
+@media (max-width: 700px) {
+  #boss-speech { padding: 8px 14px 10px; }
+  .boss-speech-text { font-size: 16px; }
+}
+
+
+/* 証の祭壇の案内パネル (2026/10/23 追加): 画面上部中央。もっている証と、近づいた鳥居の状態・次にすることを出す */
+#altar-info {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, 92vw);
+  padding: 10px 16px 12px;
+  background: rgba(255, 248, 230, 0.96);
+  color: #2b1a12;
+  border: 3px solid #2b1a12;
+  border-radius: 14px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+  text-align: center;
+  line-height: 1.5;
+  pointer-events: none;
+  z-index: 60;
+  display: none;
+}
+#altar-info .altar-info-name { font-size: 18px; font-weight: 800; }
+#altar-info .altar-info-status { font-size: 13px; color: #6a4a32; }
+#altar-info .altar-info-action { font-size: 15px; font-weight: 800; color: #b3262d; }
+#altar-info .altar-info-proof { margin-top: 2px; font-size: 13px; }
+#altar-info .altar-info-proof b { font-size: 16px; }
+@media (max-width: 700px) {
+  #altar-info { top: 8px; padding: 8px 12px 10px; }
+  #altar-info .altar-info-name { font-size: 15px; }
+  #altar-info .altar-info-action { font-size: 13px; }
+}
+
+/* EXステージ選択: 鍵のかかったステージ(2026/10/23 追加)。暗く見せるが、選べる(証をささげて解放できる) */
+.ex-stage-locked-tile { filter: saturate(0.35) brightness(0.85); }
+.ex-stage-locked-tile.selected { filter: none; }
+
+/* 祭壇の案内パネルの「もくひょう」行 (2026/10/23 追加) */
+#altar-info .altar-info-goal {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 2px dashed rgba(43, 26, 18, 0.35);
+  font-size: 13px;
+  font-weight: 800;
+  color: #1f5e44;
+}
+
+
+/* ダイヤショップ・食材合成屋を、どうぐやの見た目にそろえる (2026/10/23)
+   - 合成屋は「見えない・小さい」を直す: パネルを高くし、文字と仲間のアイコンを大きくした
+   - 同じ並び(タブ → 所持金 → 見出し → 行)にしたので、見出しなどは .shop-* の既存の見た目がそのまま使われる */
+#fusion-shop-list-panel { max-height: min(58vh, 560px); }
+#diamond-shop-list-panel { max-height: min(44vh, 420px); }
+#fusion-shop-list-panel .fusion-slots-row { margin: 2px 0 10px; }
+#fusion-shop-list-panel .fusion-slot-label { font-size: 11px; }
+#fusion-shop-list-panel .fusion-slot-empty-text { font-size: 12px; }
+#fusion-shop-list-panel .fusion-slot-icon { width: 52px; height: 52px; }
+#fusion-shop-list-panel .fusion-slot-name { font-size: 12px; }
+#fusion-shop-list-panel .fusion-slot-sub { font-size: 10.5px; }
+#fusion-shop-list-panel .fusion-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 7px; max-height: 24vh; margin-bottom: 10px; }
+#fusion-shop-list-panel .fusion-cell { padding: 6px 4px; }
+#fusion-shop-list-panel .fusion-cell-icon { width: 44px; height: 44px; }
+#fusion-shop-list-panel .fusion-cell-name { font-size: 11px; }
+#fusion-shop-list-panel .fusion-cell-sub { font-size: 10px; }
+#fusion-shop-list-panel .fusion-empty-msg { grid-column: 1 / -1; font-size: 12px; }
+#fusion-shop-list-panel .fusion-result-note { min-height: 16px; margin: -4px 0 8px; font-size: 12px; font-weight: 800; text-align: center; color: var(--plum); }
+
+/* 祭壇の案内パネルを、下・小さめにする (2026/10/23 変更)。上に出すと、鳥居の額(名札)に重なって読めなかった */
+#altar-info {
+  top: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: min(560px, calc(100vw - 300px));
+  padding: 7px 14px 8px;
+  border-radius: 12px;
+}
+#altar-info .altar-info-name { font-size: 16px; line-height: 1.35; }
+#altar-info .altar-info-status { font-size: 11.5px; font-weight: 700; color: #6a4a32; }
+#altar-info .altar-info-action { font-size: 13px; line-height: 1.4; }
+#altar-info .altar-info-goal { margin-top: 3px; padding-top: 3px; font-size: 11.5px; border-top-width: 1px; }
+#altar-info .altar-info-goal b { font-size: 14px; }
+@media (max-width: 700px), (max-aspect-ratio: 1/1) {
+  /* 縦向きのスマホ: 下には操作ボタンがあるので、画面の上に細く出す */
+  #altar-info { top: 8px; bottom: auto; left: 8px; right: 66px; width: auto; transform: none; padding: 5px 10px 6px; } /* 右上のメニューボタンに重ならない */
+  #altar-info .altar-info-status { display: block; margin-top: 1px; }
+  #altar-info .altar-info-name { font-size: 14px; }
+  #altar-info .altar-info-action { font-size: 12px; }
+}

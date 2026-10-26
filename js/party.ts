@@ -911,6 +911,22 @@ function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'lev
   el.className = `stat-change-overlay ${theme}`;
   el.innerHTML = `<div class="stat-change-title">${title}</div>${valid.map(r => `
     <div class="stat-change-row"><span>${r.label}</span><b>${r.before}</b><i>→</i><strong>${r.after}</strong><em>+${r.gain}</em></div>`).join('')}`;
+  // 2026/10/23 追加: 島では画面上の看板・操作ヒント・「つぎの目的地」の下に出して、重ならないようにする。
+  // 以前は画面の上から18%固定で、ウィンドウの大きさによっては「つぎの目的地」に重なっていた。
+  // 島以外(戦闘のレベルアップ等)はCSSの初期位置のまま。
+  el.style.top = '';
+  const islandEl = document.getElementById('island-overlay');
+  if (islandEl && islandEl.style.display !== 'none' && typeof islandOverlayOpen !== 'undefined' && islandOverlayOpen) {
+    let hudBottom = 0;
+    ['island-title', 'island-hint', 'island-guide-hint'].forEach(id => {
+      const hud = document.getElementById(id);
+      if (!hud) return;
+      const cs = getComputedStyle(hud);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      hudBottom = Math.max(hudBottom, hud.getBoundingClientRect().bottom);
+    });
+    if (hudBottom > 0) el.style.top = `${Math.max(window.innerHeight * 0.18, hudBottom + 14)}px`;
+  }
   el.classList.remove('hide');
   el.classList.remove('show');
   void el.offsetWidth;

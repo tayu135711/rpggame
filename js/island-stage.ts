@@ -130,6 +130,8 @@ function updateIslandPlayer(dt: number) {
     // 2026/09/24 修正: 釣りの「あわせ」中(fishing-ring-modal表示中)はZキー判定が必要なため、
     // 移動をブロックしている間も釣りの更新判定だけは呼ぶ
     if (typeof updateFishingProximity === 'function') updateFishingProximity();
+    // 2026/10/23 追加: 会話・メニュー中もカメラはプレイヤーを映し続ける(移動だけを止める)
+    followIslandCamera();
     return;
   }
 
@@ -246,15 +248,26 @@ function updateIslandPlayer(dt: number) {
   // 2026/09/01 追加: デコレーションスポットへの接近判定(空きなら設置、設置済みなら片付け)
   if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
 
-  // カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
-  // 2026/09/11 修正: 見下ろし角度が急(高さ3.3・奥行き4.3 → 真上から約34.5°)で、
-  // 建物の屋根ばかりが見えて村らしい立体感が出ない、との指摘を受けて調整。
-  // 高さを下げて奥行きを増やし、見下ろし角度を約20°まで浅くすることで、
-  // 建物の壁面(正面)がより多く見える、横からの見た目に近づけた。
-  // 2026/10/16 追加: 設定の「カメラの距離」(近い=0.85 / ふつう=1 / 遠い=1.2)。追従の位置だけに掛け、演出用のカメラは変えない
+  followIslandCamera();
+}
+
+/**
+ * カメラ追従 (広場全体を見渡せるよう少し高め・遠めに)
+ * 2026/09/11 修正: 見下ろし角度が急(高さ3.3・奥行き4.3 → 真上から約34.5°)で、
+ * 建物の屋根ばかりが見えて村らしい立体感が出ない、との指摘を受けて調整。
+ * 高さを下げて奥行きを増やし、見下ろし角度を約20°まで浅くすることで、
+ * 建物の壁面(正面)がより多く見える、横からの見た目に近づけた。
+ * 2026/10/16 追加: 設定の「カメラの距離」(近い=0.85 / ふつう=1 / 遠い=1.2)。追従の位置だけに掛け、演出用のカメラは変えない
+ * 2026/10/23 切り出し: 以前は updateIslandPlayer() の末尾にしか無く、会話・メニューが開いている間は
+ * 早期returnで一度も呼ばれなかった。船で出航した後のカメラ(沖の海を向いたまま)が残るため、
+ * 島に戻った直後に会話イベントが始まると、会話中ずっと海しか映らなかった。
+ * snap=true なら補間せずに即座に合わせる(島を開いた瞬間用)。
+ */
+function followIslandCamera(snap: boolean = false) {
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.4, 5.6).multiplyScalar(camDistanceScale));
-  islandCamera.position.lerp(targetPos, 0.1);
+  if (snap) islandCamera.position.copy(targetPos);
+  else islandCamera.position.lerp(targetPos, 0.1);
   islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.35, 0)));
 }
 // 他のクラシックスクリプトからも島シーンを確実に参照できるよう公開する。
@@ -801,6 +814,7 @@ function openIslandOverlay() {
     const sq = document.getElementById('shrine-quiz-modal')!;   if (sq) sq.style.display = 'none';
     const sr = document.getElementById('shrine-result-modal')!; if (sr) sr.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加: window側の再同期漏れ対策(gateConfirmOpen等と同様)
   }
   // 2026/08/10 追加: 証の祭壇(ステージ10)やEXステージの戦闘中にリタイアした場合も、
@@ -813,6 +827,7 @@ function openIslandOverlay() {
       altarReturnTimeoutId = null;
     }
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加
   }
   islandOverlayOpen = true;
@@ -846,6 +861,9 @@ function openIslandOverlay() {
   // 初期スポーン地点と同じ (0,0,3.6) に統一して解消する (2026/07/25 修正)
   islandPlayer.position.set(0, 0, 3.6);
   islandPlayer.rotation.y = Math.PI;
+  // 2026/10/23 追加: 出航演出のカメラ(沖の海を向いた位置)が残ったまま島に戻ると、最初の会話イベント中に
+  // 海しか映らなかった。島を開く瞬間にプレイヤーの後ろへ合わせる(漂着オープニングは直後に自前で上書きする)
+  followIslandCamera(true);
   resetFieldAtmosphere();
   refreshItemShopLockVisual();
   refreshDiamondShopLockVisual();
@@ -872,6 +890,58 @@ function openIslandOverlay() {
   checkStage4AftermathEvent();
   checkStage5AftermathEvent();
   checkStage9EndingEvent();
+  checkShopRevealEvents(); // 2026/10/23 追加: 上のイベントが終わってから、新しく開いた店を紹介する
+}
+
+/**
+ * 新しく開いた店の紹介 (2026/10/23 追加)。
+ * 以前は、店が解放されたことを知らせるのはステージクリア時の小さなトーストだけ(戦闘のリザルトの最中で見逃しやすい)で、
+ * 島に戻ると建物が黙って増えているだけだった。いまは島に戻って最初の1回だけ、
+ *   1) 新しい店の上に光の柱が立ち  2) 話し手(タケオ、島を離れたあとはスイートポテト)が場所と何ができる店かを話す。
+ * 会話は同時に2つ流れると後の方で上書きされるため、ステージ4の後日談などの既存イベントが終わって島が静かになるまで待つ。
+ * 既にその先まで進んでいるセーブ(店を前から知っている人)には出さず、黙って「見た」ことにする。
+ */
+const SHOP_REVEALS: { id: string; flag: string; stageNo: number; pos: { x: number; z: number }; color: number; visitedFlags: string[] }[] = [
+  { id: 'itemShop',    flag: 'seenShopReveal_itemShop',    stageNo: 3, pos: { x: 6.5,  z: -2.6 }, color: 0xffd24a, visitedFlags: [] },
+  { id: 'diamondShop', flag: 'seenShopReveal_diamondShop', stageNo: 5, pos: { x: 0,    z: -6.6 }, color: 0x66d9ff, visitedFlags: ['seenDiamondShopMerchantIntro'] },
+  { id: 'fusionShop',  flag: 'seenShopReveal_fusionShop',  stageNo: 8, pos: { x: -6.5, z: -2.6 }, color: 0xc77dff, visitedFlags: ['seenFusionShopExplain', 'seenFusionShopMerchantIntro'] },
+];
+let shopRevealWatchId: ReturnType<typeof setTimeout> | null = null;
+
+/** この店の解放から「ステージ1つぶん」より先まで進んでいる(=店を前から知っている)セーブか */
+function isShopRevealStale(r: { stageNo: number; visitedFlags: string[] }): boolean {
+  if (r.visitedFlags.some(f => typeof storyFlags !== 'undefined' && storyFlags[f])) return true;
+  const highest = (typeof STAGES !== 'undefined') ? Math.max(0, ...STAGES.filter(s => s.unlocked).map(s => s.no)) : 0;
+  return highest > r.stageNo + 1;
+}
+
+function isShopUnlockedForReveal(id: string): boolean {
+  if (id === 'itemShop') return typeof isItemShopUnlocked === 'function' && isItemShopUnlocked();
+  if (id === 'diamondShop') return typeof isDiamondShopUnlocked === 'function' && isDiamondShopUnlocked();
+  if (id === 'fusionShop') return typeof isFusionShopUnlocked === 'function' && isFusionShopUnlocked();
+  return false;
+}
+
+function checkShopRevealEvents() {
+  if (typeof storyFlags === 'undefined' || typeof showDialogueOnce !== 'function') return;
+  let next: typeof SHOP_REVEALS[number] | null = null;
+  for (const r of SHOP_REVEALS) {
+    if (storyFlags[r.flag] || !isShopUnlockedForReveal(r.id)) continue;
+    if (isShopRevealStale(r)) { storyFlags[r.flag] = true; continue; } // 前から知っている店は紹介しない
+    if (!next) next = r;
+  }
+  if (!next) return;
+  const target = next;
+  if (shopRevealWatchId !== null) clearTimeout(shopRevealWatchId);
+  const tick = () => {
+    shopRevealWatchId = null;
+    if (!islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
+    if (openingCutscenePlaying || isIslandMenuOpen()) { shopRevealWatchId = setTimeout(tick, 500); return; } // 会話・メニュー中は待つ
+    if (typeof window.spawnIslandShopBeam === 'function') window.spawnIslandShopBeam(target.pos.x, target.pos.z, target.color);
+    const lines = (typeof getShopRevealLines === 'function') ? getShopRevealLines(target.id) : [];
+    showDialogueOnce(target.flag, lines, () => checkShopRevealEvents()); // 次に紹介する店があれば続ける
+  };
+  shopRevealWatchId = setTimeout(tick, 900);
 }
 
 /**
@@ -1221,22 +1291,25 @@ function renderExStageSelectGrid() {
   exStageSelectGridEl.innerHTML = '';
   EX_STAGES.forEach((ex, i) => {
     const st = exStageState[i];
-    if (!st || !st.unlocked) return;
+    if (!st) return;
+    // 2026/10/23 修正: 以前は解放済みしか並べず、鍵のかかったステージは画面に出なかった。そのため
+    // 「証をささげて解放する」ボタン(selectExStage に実装済み)にこの画面からは届かず、祭壇まで歩く必要があった。
+    // 鍵のかかったステージも暗い見た目で並べ、選ぶと証をささげて解放できるようにする(ボス名は解放するまで伏せる)。
     const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[i])
       ? EX_STAGE_COLOR_THEMES[i] : [0x9b1fd6, 0xff2d6b];
-    const c1 = '#' + theme[0]!.toString(16).padStart(6, '0');
-    const c2 = '#' + theme[1]!.toString(16).padStart(6, '0');
-    const statusIcon = st.cleared ? '済' : '未';
+    const c1 = st.unlocked ? '#' + theme[0]!.toString(16).padStart(6, '0') : '#4a4a58';
+    const c2 = st.unlocked ? '#' + theme[1]!.toString(16).padStart(6, '0') : '#2a2a34';
+    const statusIcon = !st.unlocked ? '錠' : (st.cleared ? '済' : '未');
     const tile = document.createElement('div');
-    tile.className = 'stage-tile';
+    tile.className = st.unlocked ? 'stage-tile' : 'stage-tile ex-stage-locked-tile';
     tile.style.position = 'relative';
     tile.innerHTML = `
       <span class="ex-stage-tile-status">${statusIcon}</span>
       <div class="stage-tile-art" style="background:linear-gradient(150deg, ${c1}, ${c2});">
-        <span class="stage-tile-letter">誓</span>
+        <span class="stage-tile-letter">${st.unlocked ? '誓' : '錠'}</span>
         <span class="stage-tile-no">EX ${i + 1}</span>
       </div>
-      <div class="stage-tile-name">${ex.name}</div>`;
+      <div class="stage-tile-name">${st.unlocked ? ex.name : '？？？'}</div>`;
     tile.addEventListener('click', () => selectExStage(i, tile));
     exStageSelectGridEl.appendChild(tile);
   });
@@ -1265,8 +1338,10 @@ function selectExStage(exIdx: number, tileEl: any) {
     btnExStageAction.textContent = st.cleared ? 'もう一度いどむ' : 'いどむ';
     btnExStageAction.disabled = false;
   } else {
-    document.getElementById('ex-stage-detail-desc')!.textContent =
-      `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ(のこり: ${stageProofs}こ)`;
+    // 2026/10/23 変更: 証が足りないときは、どうすれば手に入るかも書く
+    document.getElementById('ex-stage-detail-desc')!.textContent = stageProofs >= EX_STAGE_PROOF_COST
+      ? `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ(いま ${stageProofs}こ もっている)`
+      : `証が たりないよ(いま ${stageProofs}こ)。ステージを クリアすると 証が もらえる`;
     btnExStageAction.textContent = '証をささげて解放する';
     btnExStageAction.disabled = stageProofs < EX_STAGE_PROOF_COST;
   }

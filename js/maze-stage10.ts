@@ -16,8 +16,10 @@ function setAltarAtmosphere() {
   scene.fog.near = 8;
   scene.fog.far  = 30;
   scene.background.setHex(0x140d1f);
-  hemi.intensity = 0.64;
-  sun.intensity  = 0.33; // 旧: hemi 0.5 / sun 0.28
+  // 2026/10/23 調整: 鳥居の額・ボスのシルエットが暗くて読めなかったため明るくした(合計1.35。白飛びライン1.4以内)。
+  // 旧: hemi 0.64 / sun 0.33
+  hemi.intensity = 0.9;
+  sun.intensity  = 0.45;
 }
 
 /** EXステージの色違い強敵戦にふさわしい、やや禍々しい雰囲気 */
@@ -39,7 +41,237 @@ function altarGateColorFor(exIdx: number) {
   return 0x5a5a66;                  // 灰: 未解放
 }
 
-/** 鳥居1本を、現在の状態に合わせた色で(再)構築してシーンに反映する */
+/**
+ * 鳥居の置き場所 (2026/10/23 変更): 本殿を背にした半円(アーチ)。
+ * 以前は幅5.2の鳥居を3間隔で一直線に並べていたため、隣どうしの柱と笠木が重なり合っていた。
+ * いまはプレイヤーが円の内側に立ち、9本ぜんぶが正面を向いて見える。
+ */
+const ALTAR_ARC_CENTER = { x: 0, z: 7 }; // 2026/10/23: z=5 → 7(中央の鳥居の額が画面の上端で切れないよう、アーチ全体を手前に寄せた)
+const ALTAR_ARC_RADIUS = 10.8; // 隣どうしの間隔が約3.5(鳥居の幅3.2)になり、隙間があく
+const ALTAR_ARC_HALF_SPAN = (75 * Math.PI) / 180;
+function altarGatePositionFor(i: number, n: number): { x: number; z: number; facing: number } {
+  const t = n <= 1 ? 0 : (i / (n - 1)) * 2 - 1; // -1 .. 1
+  const ang = t * ALTAR_ARC_HALF_SPAN;
+  const x = ALTAR_ARC_CENTER.x + Math.sin(ang) * ALTAR_ARC_RADIUS;
+  const z = ALTAR_ARC_CENTER.z - Math.cos(ang) * ALTAR_ARC_RADIUS;
+  return { x, z, facing: Math.atan2(ALTAR_ARC_CENTER.x - x, ALTAR_ARC_CENTER.z - z) }; // 円の中心(=プレイヤー側)を向く
+}
+
+const toCssHex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+
+/** 文字を描いた板(額)。lines は上から順の行。文字が板からはみ出す行は自動で縮める */
+function buildAltarPlaque(lines: { text: string; size: number; color: string }[], bg: string, border: string, w: number, h: number): any {
+  const W = 512, H = Math.round(512 * h / w);
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = border; ctx.lineWidth = 12; ctx.strokeRect(6, 6, W - 12, H - 12);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const slot = H / lines.length;
+  lines.forEach((ln, i) => {
+    let size = ln.size;
+    ctx.font = `bold ${size}px "M PLUS Rounded 1c", sans-serif`;
+    while (ctx.measureText(ln.text).width > W - 44 && size > 18) {
+      size -= 2;
+      ctx.font = `bold ${size}px "M PLUS Rounded 1c", sans-serif`;
+    }
+    ctx.fillStyle = ln.color;
+    ctx.fillText(ln.text, W / 2, slot * (i + 0.5));
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, transparent: true }));
+}
+
+/**
+ * 鳥居の中に立つ、そのEXボスの小さなモデル。
+ * 未解放=真っ黒なシルエット(誰なのかは解放するまで分からない) / 解放済み・クリア済み=そのEXの色違い。
+ */
+function buildAltarGateBoss(exIdx: number, revealed: boolean): any | null {
+  const ex = EX_STAGES[exIdx];
+  const baseType = (window as any).ENEMY_TYPES?.[ex?.bossTypeIdx ?? -1];
+  if (!ex || !baseType || typeof baseType.build !== 'function') return null;
+  const mesh = baseType.build();
+  try {
+    if (typeof enhanceCharacterModel === 'function') enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02 });
+  } catch (_e) { /* 輪郭線が付かなくても表示はできる */ }
+  const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[exIdx]) ? EX_STAGE_COLOR_THEMES[exIdx] : [0x9b1fd6, 0xff2d6b];
+  if (typeof applyColorVariantToMesh === 'function') {
+    if (revealed) {
+      const k = (typeof EX_COLOR_VARIANT_INTENSITY !== 'undefined') ? EX_COLOR_VARIANT_INTENSITY : 0.62;
+      applyColorVariantToMesh(mesh, theme[0], theme[1], k);
+    } else {
+      applyColorVariantToMesh(mesh, 0x101018, 0x000000, 0.95); // シルエット
+    }
+  }
+  // どのボスも同じくらいの高さ(1.7)・幅(2.0以内)に収めて、鳥居の中に立たせる
+  const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+  const k = Math.min(1.7 / Math.max(0.01, size.y), 2.0 / Math.max(0.01, size.x));
+  mesh.scale.multiplyScalar(k);
+  const box = new THREE.Box3().setFromObject(mesh);
+  mesh.position.y = 0.1 - box.min.y;
+  return mesh;
+}
+
+/**
+ * EXステージ1本ぶんの鳥居 (2026/10/23 新規)。EXボスごとに見た目が違い、状態がひと目で分かる。
+ *   未解放    : 灰色の柱・黒いボスのシルエット・鍵(南京錠)・「？？？」の額
+ *   解放済み  : そのEXの色の柱・色違いのボスが台座に立つ・光る台座・ボス名の額
+ *   クリア済み: 上に加えて、緑の台座と、くるくる回る金の星・「クリアずみ」の額
+ */
+function buildAltarExGate(exIdx: number): any {
+  const ex = EX_STAGES[exIdx]!;
+  const st = exStageState[exIdx];
+  const unlocked = !!st?.unlocked, cleared = !!st?.cleared;
+  const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[exIdx]) ? EX_STAGE_COLOR_THEMES[exIdx] : [0x9b1fd6, 0xff2d6b];
+  const g = new THREE.Group();
+
+  const pillarMat = new THREE.MeshStandardMaterial({ color: unlocked ? theme[0] : 0x4a4a56, roughness: 0.85, flatShading: true });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.9, flatShading: true });
+  [-1.2, 1.2].forEach(x => {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 3.4, 8), pillarMat);
+    pillar.position.set(x, 1.7, 0);
+    pillar.castShadow = true;
+    g.add(pillar);
+  });
+  const kasagi = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.26, 0.36), darkMat);
+  kasagi.position.set(0, 3.5, 0); kasagi.castShadow = true; g.add(kasagi);
+  const shimaki = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.18, 0.3), pillarMat);
+  shimaki.position.set(0, 3.27, 0); g.add(shimaki);
+  const nuki = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.14), pillarMat);
+  nuki.position.set(0, 2.75, 0); g.add(nuki);
+
+  // 額(名札): EX番号・ボス名・いま何ができるか
+  const costText = (typeof EX_STAGE_PROOF_COST !== 'undefined') ? EX_STAGE_PROOF_COST : 1;
+  const plaque = cleared
+    ? buildAltarPlaque([
+        { text: `EX${exIdx + 1}`, size: 62, color: '#1f5e44' },
+        { text: ex.name, size: 44, color: '#2b1a12' },
+        { text: 'クリアずみ ✔', size: 36, color: '#1f7a4f' },
+      ], '#dff7e8', '#2f9e6e', 2.5, 1.0)
+    : unlocked
+      ? buildAltarPlaque([
+          { text: `EX${exIdx + 1}`, size: 62, color: '#2b1a12' },
+          { text: ex.name, size: 44, color: '#2b1a12' },
+          { text: 'いどめる！', size: 36, color: '#b3262d' },
+        ], '#fff3d6', toCssHex(theme[0]!), 2.5, 1.0)
+      : buildAltarPlaque([
+          { text: `EX${exIdx + 1}`, size: 62, color: '#ffffff' },
+          { text: '？？？', size: 44, color: '#c9c9d6' },
+          { text: `証${costText}つで かいほう`, size: 34, color: '#ffd86b' },
+        ], '#3a3a46', '#6b6b7a', 2.5, 1.0);
+  plaque.position.set(0, 4.3, 0.2);
+  g.add(plaque);
+  [-0.9, 0.9].forEach(x => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.12), darkMat);
+    post.position.set(x, 3.74, 0.02);
+    g.add(post);
+  });
+
+  // 台座(解放済み=EXの色で光る / クリア済み=緑 / 未解放=暗い)
+  const ringColor = cleared ? 0x4dd0a0 : (unlocked ? theme[1] : 0x2a2a34);
+  const ring = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.0, 1.05, 0.1, 28),
+    new THREE.MeshStandardMaterial({ color: ringColor, emissive: unlocked ? ringColor : 0x000000, emissiveIntensity: unlocked ? 0.8 : 0, roughness: 0.6 })
+  );
+  ring.position.y = 0.05;
+  g.add(ring);
+
+  // 中のボス(解放するまではシルエット)
+  const mini = buildAltarGateBoss(exIdx, unlocked);
+  if (mini) { g.add(mini); g.userData.mini = mini; }
+
+  // 解放済み(まだ倒していない)の鳥居は、遠くからでも分かるように、そのEXの色の光の柱を立てる
+  if (unlocked && !cleared) {
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.55, 6.5, 18, 1, true),
+      new THREE.MeshBasicMaterial({ color: theme[1], transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide })
+    );
+    beam.position.y = 3.3;
+    g.add(beam);
+    g.userData.beam = beam;
+  }
+
+  if (!unlocked) {
+    // 鍵(南京錠)
+    const lock = new THREE.Group();
+    const lockMat = new THREE.MeshStandardMaterial({ color: 0xcaa04a, roughness: 0.4, metalness: 0.5 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.2), lockMat);
+    const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 8, 16, Math.PI), lockMat);
+    shackle.position.y = 0.2;
+    lock.add(body); lock.add(shackle);
+    lock.position.set(0, 1.2, 0.45);
+    g.add(lock);
+  }
+  if (cleared) {
+    // クリア済みの金の星
+    const star = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24),
+      new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xffb300, emissiveIntensity: 0.9, roughness: 0.3 })
+    );
+    star.position.y = 2.3;
+    g.add(star);
+    g.userData.star = star;
+  }
+  return g;
+}
+
+/** 鍵をあけた瞬間の演出(広がる光の輪が3つ)。毎フレーム animateAltarGates が進めて、終わったら片付ける */
+const altarUnlockEffects: { mesh: any; bornAt: number; delay: number }[] = [];
+const ALTAR_UNLOCK_EFFECT_SECONDS = 1.1;
+function playAltarGateUnlockEffect(exIdx: number) {
+  const gate = altarGates[exIdx];
+  if (!gate) return;
+  const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[exIdx]) ? EX_STAGE_COLOR_THEMES[exIdx] : [0x9b1fd6, 0xff2d6b];
+  const now = performance.now() * 0.001;
+  for (let k = 0; k < 3; k++) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.05, 40),
+      new THREE.MeshBasicMaterial({ color: theme[1], transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(gate.x, 0.12, gate.z);
+    scene.add(ring);
+    altarUnlockEffects.push({ mesh: ring, bornAt: now, delay: k * 0.18 });
+  }
+}
+
+/**
+ * 光の輪をすべて片付ける (2026/10/23 追加)。
+ * 輪は祭壇にいる間だけ animateAltarGates が進めて片付ける。鍵をあけた直後(約1秒以内)にアリーナへ入ったり、
+ * 祭壇を作り直したりすると、片付けられないまま輪がシーンに残り、アリーナの中に光る輪が浮いたままになっていた。
+ */
+function clearAltarUnlockEffects() {
+  while (altarUnlockEffects.length) {
+    const e = altarUnlockEffects.pop()!;
+    scene.remove(e.mesh);
+    e.mesh.geometry.dispose();
+    e.mesh.material.dispose();
+  }
+}
+
+/** 鳥居の中のボスをゆらゆら動かし、クリア済みの星を回し、光の柱をゆっくり明滅させる(毎フレーム) */
+function animateAltarGates() {
+  const t = performance.now() * 0.001;
+  altarGates.forEach((gate, i) => {
+    const ud = gate.mesh?.userData;
+    if (!ud) return;
+    if (ud.mini) ud.mini.rotation.y = Math.sin(t * 0.8 + i) * 0.7; // 正面を中心に左右へゆれる(額の文字といっしょに見える)
+    if (ud.star) { ud.star.rotation.y = t * 1.6; ud.star.position.y = 2.3 + Math.sin(t * 2.2 + i) * 0.07; }
+    if (ud.beam) ud.beam.material.opacity = 0.17 + Math.sin(t * 1.8 + i) * 0.06;
+  });
+  for (let i = altarUnlockEffects.length - 1; i >= 0; i--) {
+    const e = altarUnlockEffects[i]!;
+    const p = (t - e.bornAt - e.delay) / ALTAR_UNLOCK_EFFECT_SECONDS;
+    if (p >= 1) { scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.dispose(); altarUnlockEffects.splice(i, 1); continue; }
+    if (p < 0) continue;
+    e.mesh.scale.setScalar(1 + p * 3.2);
+    e.mesh.material.opacity = (1 - p) * 0.85;
+  }
+}
+
+/** 鳥居1本を、現在の状態に合わせて(再)構築してシーンに反映する */
 function refreshAltarGateVisual(exIdx: number) {
   const gate = altarGates[exIdx];
   if (!gate) return;
@@ -48,19 +280,21 @@ function refreshAltarGateVisual(exIdx: number) {
     const di = stageDecorations.indexOf(gate.mesh);
     if (di !== -1) stageDecorations.splice(di, 1);
   }
-  const mesh = buildShrineTorii(altarGateColorFor(exIdx));
+  const mesh = buildAltarExGate(exIdx);
   mesh.position.set(gate.x, 0, gate.z);
+  mesh.rotation.y = gate.facing;
   scene.add(mesh);
   stageDecorations.push(mesh);
   gate.mesh = mesh;
 }
 
 /** 祭壇ハブ (ステージ10の入り口。島から選ぶと必ずここから始まる) */
-let altarGates: { x: number; z: number; exIdx: number; mesh?: any }[] = [];
+let altarGates: { x: number; z: number; exIdx: number; facing: number; mesh?: any }[] = [];
 let altarInteractKeyWasDown = false;
 let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 function setupStage10() {
+  clearAltarUnlockEffects(); // 祭壇を作り直す前に、残っている光の輪を片付ける
   (window as any).exBossReturnPending = false;
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
@@ -95,60 +329,136 @@ function setupStage10() {
     honden.position.set(0, 0, -10);
     scene.add(honden);
     stageDecorations.push(honden);
+    // 2026/10/23 追加: 本殿は飾りだけだった。いまは「ここがゴール」と分かる額を掲げ、ステージ11が開いたら扉が光る
+    {
+      const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+      const clearedCount = exStageState.filter(s => s.cleared).length;
+      const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
+      const opened = !!(st11 && st11.unlocked);
+      const sign = buildAltarPlaque([
+        { text: '本殿', size: 54, color: opened ? '#7a4a00' : '#ffffff' },
+        { text: opened ? 'ステージ11が ひらいた！' : `強化ボス ${Math.min(clearedCount, needed)}/${needed} で 扉がひらく`, size: 34, color: opened ? '#7a4a00' : '#ffd86b' },
+      ], opened ? '#fff3c4' : '#3a3a46', opened ? '#d9a300' : '#6b6b7a', 3.6, 0.85);
+      sign.position.set(0, 3.15, -7.9);
+      scene.add(sign);
+      stageDecorations.push(sign);
+      const doorMat = honden.userData.door?.material;
+      if (opened && doorMat && doorMat.emissive) { doorMat.emissive.setHex(0xffc34d); doorMat.emissiveIntensity = 0.9; }
+    }
 
-    // EXステージ1〜7への鳥居を横一列に配置
+    // EXステージ1〜9への鳥居を、本殿を背にした半円(アーチ)に配置(2026/10/23: 以前は一直線で隣と重なっていた)
     altarGates = EX_STAGES.map((ex, i) => {
-      const x = (i - (EX_STAGES.length - 1) / 2) * 3;
-      const z = -5;
-      return { x, z, exIdx: i, mesh: null };
+      const p = altarGatePositionFor(i, EX_STAGES.length);
+      return { x: p.x, z: p.z, exIdx: i, facing: p.facing, mesh: null };
     });
-    altarGates.forEach((g, i) => {
-      const mesh = buildShrineTorii(altarGateColorFor(i));
-      mesh.position.set(g.x, 0, g.z);
-      scene.add(mesh);
-      stageDecorations.push(mesh);
-      g.mesh = mesh;
-    });
+    altarGates.forEach((g, i) => refreshAltarGateVisual(i));
 
-    player.position.set(0, 0, 8);
+    // 2026/10/23 変更: 開始位置を z=8 → 5(アーチの中心 z=7 のすこし奥)。以前は鳥居の列から遠く、画面の上端で切れて全体が見えなかった
+    player.position.set(0, 0, 5);
     player.rotation.y = Math.PI;
     fieldPartyModels.forEach((m, i) => {
       m.position.set(0, 0, 8 + 1.3 * (i + 1));
     });
 
     if (typeof showDialogueOnce === 'function') {
-      showDialogueOnce('stage10-intro', [
-        { name: '', text: '静かな祭壇。9つの鳥居が並び、奥には古い本殿がある。' },
-        { name: '', text: 'これまでのステージクリアで手に入れた「証」を ささげると、鳥居の先が開くようだ。' },
+      // 2026/10/23 変更: 「ここで何をすればいいか分からない」との指摘を受けて、手順が順番に分かる説明に作り直した。
+      // 旧キー 'stage10-intro' を見た人にも一度は読んでもらえるよう、キーを新しくしている。
+      const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+      showDialogueOnce('stage10-intro-v2', [
+        { name: '', text: '静かな祭壇。9つの鳥居が弧をえがいて並び、その奥に本殿がある。' },
+        { name: '', text: '鳥居は、ステージ1〜9のボスの「強化版」への入口。まだ鍵がかかっていて、ボスの かげだけが 見える。' },
+        { name: '', text: 'ステージをクリアして もらえる「証」を 1つ ささげると、鳥居の鍵が ひらく。鳥居に ちかづいて Z / Enter を おそう。' },
+        { name: '', text: `ひらいた鳥居に入って強化ボスに かてば、金の宝箱が てにはいる。${needed}体 たおすと、本殿の扉がひかって ステージ11が ひらく。` },
       ]);
     }
   });
 }
 
 /** 鳥居ごとの毎フレーム近接判定。近づいてZ/Enter/Spaceで調べる */
+/**
+ * 祭壇の案内パネル (2026/10/23 追加)。
+ * 以前は鳥居が同じ見た目で9本並ぶだけで、どれが何のステージか・証がいくつ要るか・いくつ持っているかが、
+ * Zを押して確認ダイアログが出るまで分からなかった。いまは画面上に常に「もっている証」と、
+ * 近づいた鳥居の名前・状態・次にすること(Zで何が起きるか)を出す。
+ */
+let altarInfoLastHtml = '';
+
+/** 「このステージで何を目指すのか」の1行。祭壇の案内パネルの下に、いつも出す */
+function getAltarGoalText(): string {
+  const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+  const cleared = exStageState.filter(s => s.cleared).length;
+  const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
+  if (st11 && st11.unlocked) return 'ステージ11は ひらいている！ 強化ボスには なんど でも いどめる';
+  return `強化ボスを ${needed}体 たおす（${Math.min(cleared, needed)}/${needed}）→ ステージ11が ひらく`;
+}
+function hideAltarInfoPanel() {
+  const el = document.getElementById('altar-info');
+  if (el) el.style.display = 'none';
+  altarInfoLastHtml = '';
+}
+function updateAltarInfoPanel(nearIdx: number | null) {
+  let el = document.getElementById('altar-info');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'altar-info';
+    document.body.appendChild(el);
+  }
+  const proofs = (typeof stageProofs === 'number') ? stageProofs : 0;
+  let html: string;
+  const ex = nearIdx !== null ? EX_STAGES[nearIdx] : null;
+  const st = nearIdx !== null ? exStageState[nearIdx] : null;
+  if (nearIdx !== null && ex && st) {
+    let status: string, action: string;
+    if (st.cleared) {
+      status = 'クリアずみ ✔'; action = 'Z / Enter: もう一度 いどむ';
+    } else if (st.unlocked) {
+      status = 'かいほうずみ（まだ たおしていない）'; action = 'Z / Enter: いどむ（かてば 金の宝箱）';
+    } else if (proofs >= EX_STAGE_PROOF_COST) {
+      status = '鍵がかかっている'; action = `Z / Enter: 証を${EX_STAGE_PROOF_COST}つ ささげて かいほうする`;
+    } else {
+      status = '鍵がかかっている'; action = `証が たりない（ステージを クリアすると 証が もらえる）`;
+    }
+    html = `<div class="altar-info-name">EX${nearIdx + 1}　${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status">　${status}</span></div>`
+         + `<div class="altar-info-action">${action}</div>`
+         + `<div class="altar-info-goal">証 <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+  } else {
+    html = `<div class="altar-info-name">証の祭壇<span class="altar-info-status">　証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
+         + `<div class="altar-info-action">鳥居に ちかづいて Z / Enter で しらべよう</div>`
+         + `<div class="altar-info-goal">証 <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+  }
+  if (html !== altarInfoLastHtml) { el.innerHTML = html; altarInfoLastHtml = html; }
+  el.style.display = 'block';
+}
+
 function updateAltarGateProximity() {
-  if (currentMapMode !== 'altar' || !altarGates.length) return;
-  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  if (currentMapMode !== 'altar' || !altarGates.length) { hideAltarInfoPanel(); return; }
+  animateAltarGates();
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { hideAltarInfoPanel(); return; }
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { hideAltarInfoPanel(); return; }
 
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
   const justPressed = keyDown && !altarInteractKeyWasDown;
   altarInteractKeyWasDown = keyDown;
 
+  // 2026/10/23 変更: 鳥居を半円に並べ直して隣との間隔が約3.3になったので、「最初に見つかった鳥居」ではなく
+  // 「いちばん近い鳥居(2.0以内)」を選ぶ(判定の円が隣と重なっても、目の前の鳥居が選ばれる)
   let hinted = false;
+  let nearIdx: number | null = null;
+  let nearDist = 2.0;
   for (const gate of altarGates) {
     const dist = Math.hypot(player.position.x - gate.x, player.position.z - gate.z);
-    if (dist < 2.2) {
-      hinted = true;
-      if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
-      if (justPressed) {
-        openAltarGatePrompt(gate.exIdx);
-        return;
-      }
-      break;
+    if (dist < nearDist) { nearDist = dist; nearIdx = gate.exIdx; }
+  }
+  if (nearIdx !== null) {
+    hinted = true;
+    if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
+    if (justPressed) {
+      openAltarGatePrompt(nearIdx);
+      return;
     }
   }
   if (!hinted && typeof updateCorridorHint === 'function') updateCorridorHint(false);
+  updateAltarInfoPanel(nearIdx);
 }
 
 /**
@@ -167,7 +477,7 @@ function openAltarGatePrompt(exIdx: number) {
     desc  = 'かてば きんの たからばこが てにはいる';
     action = () => enterExArena(exIdx);
   } else if (stageProofs >= EX_STAGE_PROOF_COST) {
-    label = `証を${EX_STAGE_PROOF_COST}つ ささげて「${ex.name}」を かいほうしますか？`;
+    label = `証を${EX_STAGE_PROOF_COST}つ ささげて「EX${exIdx + 1}（ステージ${ex.baseStage}のボスの強化版）」を かいほうしますか？`;
     desc  = `のこりの証: ${stageProofs}こ (一度かいほうすれば ずっと挑戦できます)`;
     action = () => unlockExStage(exIdx);
   } else {
@@ -195,6 +505,7 @@ function unlockExStage(exIdx: number) {
   if (typeof SFX !== 'undefined' && SFX.chest) SFX.chest();
   showToast(`「${ex.name}」を かいほうした！`);
   refreshAltarGateVisual(exIdx);
+  playAltarGateUnlockEffect(exIdx); // 2026/10/23 追加: 鍵がひらいた瞬間の光の輪
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -202,6 +513,7 @@ function unlockExStage(exIdx: number) {
 function enterExArena(exIdx: number) {
   const ex = EX_STAGES[exIdx];
   if (!ex) return;
+  clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない
   currentStageNo = 10;
   currentMapMode = 'bossArena';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.boss10 || BGM_PATHS.strongEnemy);
@@ -259,9 +571,10 @@ function spawnExBoss(x: number, z: number, exIdx: number) {
   // モデルにしか色違いがかかっておらず、実際のバトル画面では素の色に戻ってしまっていた)。
   const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[exIdx])
     ? EX_STAGE_COLOR_THEMES[exIdx] : [0x9b1fd6, 0xff2d6b];
-  e.colorVariant = { colorHex: theme[0], emissiveHex: theme[1] };
+  const exIntensity = (typeof EX_COLOR_VARIANT_INTENSITY !== 'undefined') ? EX_COLOR_VARIANT_INTENSITY : 0.62;
+  e.colorVariant = { colorHex: theme[0], emissiveHex: theme[1], intensity: exIntensity };
   if (typeof applyColorVariantToMesh === 'function') {
-    applyColorVariantToMesh(e.mesh, theme[0], theme[1]);
+    applyColorVariantToMesh(e.mesh, theme[0], theme[1], exIntensity);
   }
 }
 
@@ -292,11 +605,19 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
     spawnChest(0, -8, true, null, true);
     chestSpawned = true;
     showToast(captured
-      ? `${ex.name}を つかまえた！ 金の宝箱が出現した！ 取ってから祭壇にもどろう`
-      : `${ex.name}を たおした！ 金の宝箱が出現した！ 取ってから祭壇にもどろう`);
+      ? `${ex.name}を つかまえた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`
+      : `${ex.name}を たおした！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`);
   }
-  setTimeout(() => showPostBattlePopups(endBattle), 900);
-  scheduleAltarReturn(chestSpawned ? 15000 : 1800);
+  // 2026/10/23 修正(バグ): 以前は「撃破の瞬間から15秒後」に固定で祭壇へ戻していた。勝利ポーズ→レベルアップ→
+  // リザルト→宝箱まで歩く、で15秒を超えることが多く、宝箱を取る前に祭壇へ飛ばされたり、開けても戻る合図が
+  // 無かったりした。いまは「宝箱をあけてポップアップを閉じたら戻る」(maze-generate.ts)を基本にし、
+  // 宝箱が無いときだけ「リザルトを閉じたあと」に戻す。固定タイマーは取り忘れ・想定外のときの保険(3分)に回す。
+  if (chestSpawned) {
+    setTimeout(() => showPostBattlePopups(endBattle), 900);
+    scheduleAltarReturn(180000);
+  } else {
+    setTimeout(() => showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }), 900);
+  }
 
   if (!wasCleared) {
     const clearedCount = exStageState.filter(s => s.cleared).length;

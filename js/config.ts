@@ -698,6 +698,25 @@ function getEquipPartDisplayName(part: EquipPartKey, rarity: Rarity): string {
 const LEGACY_BODY_EQUIP_SUFFIX = 'ウェア';
 
 /**
+ * 装備名の増殖バグ(2026/10/22)で壊れた名前を元に戻す。
+ * 原因: 足の新しい名前(バックルショートブーツ/ゴールドトリムロングブーツ/ウイングブーツ)が
+ * 旧名の末尾「ブーツ」で終わるため、読み込みのたびに「ブーツ」を新名へ置き換えてしまい、
+ * 「〜バックルショート」の部分が1回ずつ増えていた(例: ブロンズバックルショートバックルショートブーツ)。
+ * 直し方: 末尾の旧名(ブーツ)を外した残りの末尾で、新名の頭の部分(unit)が2回以上続いていたら1回にまとめる。
+ * 接頭語が新名の頭と同じ名前(ゴールド+ゴールドトリムロングブーツ等)は、正規の名前なので変えない。
+ */
+function repairEquipNameRepeat(name: string, part: EquipPartKey, rarity: Rarity): string {
+  const legacy = EQUIP_PART_NAMES[part];
+  const current = getEquipPartDisplayName(part, rarity);
+  if (!legacy || !current || current === legacy || !current.endsWith(legacy) || !name.endsWith(legacy)) return name;
+  const unit = current.slice(0, -legacy.length);
+  if (!unit) return name;
+  let head = name.slice(0, -legacy.length);
+  while (head.endsWith(unit + unit)) head = head.slice(0, -unit.length);
+  return head + legacy;
+}
+
+/**
  * 宝箱から装備がドロップする確率 (2026/07/24 追加)
  * コイン(・時々ダイヤ)に加えて、一定確率で装備も一緒に手に入る
  */
@@ -1321,6 +1340,97 @@ const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
   [0x8a7a1f, 0xffe66b], // 8: 大あくびフランスパン将軍 → 濁った金
   [0x1a0d0d, 0xff1a1a], // 9: カニロード → 黒に近い赤黒
 ];
+/**
+ * ボスの戦闘中セリフ (2026/10/23 追加)。技を出すときに、ボスが画面上のふきだしでしゃべる。
+ * キーはボス名(EXボスの「怒りの」は外して引く)。attack=通常こうげき / skill=属性のとくぎ / ultimate=全体の必殺技。
+ * 無いボス・無い種類は 'default' の台詞を使う。台詞を足したいときはここに書くだけでよい。
+ */
+const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; ultimate?: string[] }> = {
+  default: {
+    attack: ['くらえっ！', 'おまえの ちからを みせてみろ！', 'この いちげきを うけてみよ！'],
+    skill: ['とっておきを みせてやる！', 'ほんきを だすぞ！'],
+    ultimate: ['これが わしの ひっさつわざだ！！', 'まとめて ふきとべっ！！'],
+  },
+  'ホールケーキ王': {
+    attack: ['ふわふわの いちげきを くらえ！', 'わたしの あまさに ひれふせ！'],
+    skill: ['ほんきの あまさを みせてやる！'],
+    ultimate: ['ぜんぶ クリームに つつんでやる！！', 'この あまさに おぼれるがいい！！'],
+  },
+  '羊羹将軍': {
+    attack: ['ずっしり おもい いちげきだ！', 'ようかんを なめるなよ！'],
+    skill: ['ねっとり かたまって もらおう！'],
+    ultimate: ['ぜんぐん とつげき！ ひとり のこらず かためてやる！！'],
+  },
+  'マスクメロン将軍': {
+    attack: ['みよ！ この あみめの かがやきを！', 'ひゃくまんえんの いちげきだ！'],
+    skill: ['たかい メロンの いかりを うけよ！'],
+    ultimate: ['さいこうきゅうの あまさで ひれふせ！！'],
+  },
+  'ケガ二マン': {
+    attack: ['チョキチョキ きりきざんでやる！', 'カニの ハサミは にがさんぞ！'],
+    skill: ['ハサミの ほんきを みせてやる！'],
+    ultimate: ['ぜんぶ まとめて チョキンだ！！'],
+  },
+  '海の精霊': {
+    attack: ['しずかに しずんでおゆき…', 'うみの いかりを きくがいい…'],
+    skill: ['しおの ながれに のまれなさい…'],
+    ultimate: ['なみに のまれて きえなさい…！！'],
+  },
+  'うに大王': {
+    attack: ['とげとげの おしおきだ！', 'わしの とげを あじわえ！'],
+    skill: ['とげの いかりを うけるがいい！'],
+    ultimate: ['おおしおの とげの あらしだ！！'],
+  },
+  '溶岩ステーキ王': {
+    attack: ['ジュワッと こんがり やいてやる！', 'あつあつの いちげきだ！'],
+    skill: ['もっと あぶって やろうか！'],
+    ultimate: ['ぜんぶ ウェルダンに してくれる！！'],
+  },
+  '大あくびフランスパン将軍': {
+    attack: ['ふあぁ… ねむいが こうげきだ…', 'かたい パンの いちげきだ！'],
+    skill: ['ふあぁ… ねむりの あとで しとめる…'],
+    ultimate: ['ねむる まえに… ふきとばす！！'],
+  },
+  'カニロード': {
+    attack: ['えいへいたちよ みておれ！', 'ロードの ハサミを うけよ！'],
+    skill: ['おうの ちからを みせてやろう！'],
+    ultimate: ['カニの おうの いかり、とくと みよ！！'],
+  },
+  'おにぎりロード': {
+    attack: ['むすんで ひらいて かいほうだ！', 'にぎりしめた ちからを みせる！'],
+    skill: ['ひかりの ちからを うけとれ！'],
+    ultimate: ['おにぎりの あめを ふらせてやる！！'],
+  },
+  'マロンライダー': {
+    attack: ['くりの ライドで ひきずってやる！', 'しっかり つかまってろよ！'],
+    skill: ['もっと スピードを あげるぜ！'],
+    ultimate: ['フルスロットルだ！ ついてこれるか！！'],
+  },
+  '黒蜜の記憶喰らい': {
+    attack: ['きおくごと あまく とかしてやる…', 'おまえの ゆめも いただこう…'],
+    skill: ['わすれてしまえ… ぜんぶ…'],
+    ultimate: ['すべての きおくを くらいつくす…！！'],
+  },
+};
+
+/**
+ * ミミック(宝箱に化けた敵)の設定 (2026/10/23 追加)。
+ * 以前はステージ12に1体いるだけだった。ステージ3以降の「ふつうの宝箱」の約1/6を、箱の名前(id)から
+ * 決まる形でミミックにする(同じ箱はいつ読み込んでも同じ結果・開けた箱は覚えている)。
+ * 強さはステージ12で従来どおり HP210・こうげき32 になる式(HP=60+12.5×ステージ、こうげき=8+2×ステージ)。
+ */
+const MIMIC_FIRST_STAGE = 3;
+const MIMIC_CHEST_ONE_IN = 6;
+function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+  const s = Math.max(1, Math.min(12, (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12));
+  return { hp: Math.round(60 + 12.5 * s), atk: 8 + 2 * s };
+}
+/**
+ * EXボスの色違いの強さ (2026/10/23 追加)。
+ * 通常の色違い(金色個体など)は applyColorVariantToMesh の初期値 0.28 =元の色が約7割残る淡い色づけ。
+ * EXボスは同じ淡さだと通常ボスとほとんど見分けがつかなかったため、元の色より新しい色が勝つ強さにする。
+ */
+const EX_COLOR_VARIANT_INTENSITY = 0.62;
 /** EXステージ1つの解放に必要な証の数 */
 const EX_STAGE_PROOF_COST = 1;
 /** ステージ11の解放に必要なEXステージクリア数 (2026/08/11 修正: EXステージが9つに増えたため5→7に引き上げ) */

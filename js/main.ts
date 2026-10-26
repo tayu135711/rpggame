@@ -306,7 +306,9 @@ if (btnFullscreenToggle) {
 function updateCamera() {
   // 2026/10/16 追加: 設定の「カメラの距離」(近い=0.85 / ふつう=1 / 遠い=1.2)
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
-  const camOffset = new THREE.Vector3(0, 9, 7).multiplyScalar(camDistanceScale);
+  // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
+  const altarPullBack = (typeof currentMapMode !== 'undefined' && currentMapMode === 'altar') ? 1.8 : 1;
+  const camOffset = new THREE.Vector3(0, 9, 7).multiplyScalar(camDistanceScale * altarPullBack);
   const targetPos = player.position.clone().add(camOffset);
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {
@@ -1160,6 +1162,9 @@ if (btnTitleContinue) {
   window.addEventListener('error', (e) => {
     // リソース読み込みエラー(img/audio/scriptの404等)は無視し、実行時エラーだけ拾う
     if (e.target && e.target !== window) return;
+    // 2026/10/23 追加: 「ResizeObserver loop …」はブラウザが画面の大きさの変化を通知しきれなかった時に出す無害な通知で、
+    // ゲームの不具合ではない(Chrome等で表示が変わった瞬間に出ることがある)。エラー画面を出すと遊びを止めてしまうので無視する。
+    if (/ResizeObserver loop/i.test(e.message || '')) return;
     showErrorRecovery(e.message || String(e.error));
   });
   window.addEventListener('unhandledrejection', (e) => {

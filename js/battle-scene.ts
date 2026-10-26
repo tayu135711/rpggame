@@ -267,7 +267,7 @@ interface BattleEnemy {
   isExBoss?: boolean;
   exIdx?: number;
   mesh?: any;
-  colorVariant?: { colorHex: number; emissiveHex?: number };
+  colorVariant?: { colorHex: number; emissiveHex?: number; intensity?: number };
   atkDebuffMult?: number;
   atkDebuffTurns?: number;
   bound?: boolean;
@@ -1032,7 +1032,7 @@ function placeBattleModels(): void {
       m.userData.baseZ     = pos.z;
       ensureModelArmNodes(m);
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
-        window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex);
+        window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);
       }
       battleScene.add(m);
       enemyBattleModels.push(m);
@@ -1390,6 +1390,56 @@ window.spawnVictoryParticles = spawnVictoryParticles;
 window.triggerShockwave = triggerShockwave;
 window.triggerSkillBurst = triggerSkillBurst;
 window.showSkillBanner = showSkillBanner;
+
+/* ---------------------------------------------------------
+   ボスのセリフ (2026/10/23 追加)
+   ボスが技を出すとき、画面上のふきだしで台詞をしゃべる(台詞は config.ts の BOSS_SPEECH_LINES)。
+   技名バナー(38%)・カットイン(54%)より上の14%に出すので重ならない。ふきだしは画面固定(モデルには追従しない)。
+--------------------------------------------------------- */
+let bossSpeechTimer: ReturnType<typeof setTimeout> | null = null;
+
+function pickBossSpeechLine(bossName: string, kind: 'attack' | 'skill' | 'ultimate'): string | null {
+  const table = (typeof BOSS_SPEECH_LINES !== 'undefined') ? BOSS_SPEECH_LINES : null;
+  if (!table) return null;
+  const key = bossName.replace(/^怒りの/, '');
+  const own = table[key]?.[kind] ?? table[key]?.attack;
+  const pool = (own && own.length) ? own : (table['default']?.[kind] ?? []);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)]! : null;
+}
+
+function hideBossSpeech(): void {
+  if (bossSpeechTimer) { clearTimeout(bossSpeechTimer); bossSpeechTimer = null; }
+  document.getElementById('boss-speech')?.classList.remove('show');
+}
+
+/** ボス(isBoss / isGuardBoss / isExBoss)だけがしゃべる。chance<1 のときはその確率でだけ出す(通常こうげきが毎回うるさくならないように) */
+function showBossSpeech(e: BattleEnemy, kind: 'attack' | 'skill' | 'ultimate', chance: number = 1, holdMs: number = 1900): void {
+  if (!e || !(e.isBoss || e.isGuardBoss || e.isExBoss)) return;
+  if (chance < 1 && Math.random() > chance) return;
+  const overlay = document.getElementById('battle-overlay');
+  if (!overlay) return;
+  const bossName = String(e.type?.name || '');
+  const line = pickBossSpeechLine(bossName, kind);
+  if (!line) return;
+  let el = document.getElementById('boss-speech');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'boss-speech';
+    el.innerHTML = '<span class="boss-speech-name"></span><span class="boss-speech-text"></span>';
+    overlay.appendChild(el);
+  }
+  const nameEl = el.querySelector('.boss-speech-name');
+  const textEl = el.querySelector('.boss-speech-text');
+  if (nameEl) nameEl.textContent = bossName;
+  if (textEl) textEl.textContent = `「${line}」`;
+  el.classList.remove('show');
+  void el.offsetWidth; // reflow でアニメーションを再スタートさせる
+  el.classList.add('show');
+  if (bossSpeechTimer) clearTimeout(bossSpeechTimer);
+  bossSpeechTimer = setTimeout(hideBossSpeech, holdMs);
+}
+window.showBossSpeech = showBossSpeech;
+window.hideBossSpeech = hideBossSpeech;
 window.triggerSkillCutIn = triggerSkillCutIn;
 window.updateBattleBackground = updateBattleBackground;
 window.resizeBattleCanvas = resizeBattleCanvas;

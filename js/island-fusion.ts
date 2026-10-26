@@ -221,20 +221,35 @@ function renderFusionShopList() {
 
   const canExecute = !!(fusionSelectedA && fusionSelectedB && fusionSelectedA !== fusionSelectedB);
 
+  // 2026/10/23 変更: どうぐやと同じ「所持金 → 行 → 購入ボタン」と見出しの形にそろえた。
+  // 以前は全体が1つの .shop-item-row(横並び用の枠)に入っていて、縦並びにしたせいで「食材合成」と説明文の間が
+  // 大きく空き、肝心のA/Bの枠・仲間の一覧・「がっせいする」ボタンがパネルの下に押し出されて見えなかった。
+  // 並びは「選んだ2体(A+B) → がっせいするボタン → 仲間の一覧」。決めるための枠とボタンを上に固定し、
+  // 長くなりうる仲間の一覧を下に置くことで、一覧が多くてもボタンが見えなくならない。
+  // 料金はボタンに書く(足りないときは「コイン不足」)。
+  const coinCount = (typeof coins === 'number') ? coins : 0;
+  const buyBtnHtml = !canExecute
+    ? `<button class="btn shop-buy-btn shop-buy-btn-unaffordable" id="btn-fusion-execute" disabled>仲間を2体えらんでね</button>`
+    : (typeof window.renderPurchaseButton === 'function'
+        ? window.renderPurchaseButton('btn-fusion-execute', FUSION_COST_COINS, `がっせいする（${FUSION_COST_COINS}コイン）`)
+        : `<button class="btn shop-buy-btn" id="btn-fusion-execute">がっせいする（${FUSION_COST_COINS}コイン）</button>`);
   fusionShopListEl.innerHTML = `
-    <div class="fusion-shop-summary"><strong>合成する仲間を2体選んでね</strong><span>候補 ${fusionCandidates.length}体　・　料金 ${FUSION_COST_COINS}コイン</span></div>
-    <div class="shop-item-row" style="flex-direction:column; align-items:stretch; gap:10px;">
-      <div class="shop-item-name">食材合成</div>
-      <div class="shop-item-desc">なかま2体を かけあわせて、あたらしい なかまを 1体 うみだすよ(コイン${FUSION_COST_COINS}・かけあわせた2体は いなくなるよ)</div>
-      <div class="fusion-slots-row">
-        ${renderFusionSlotHtml(fusionSelectedA, 'A')}
-        <div class="fusion-slots-plus">＋</div>
-        ${renderFusionSlotHtml(fusionSelectedB, 'B')}
+    <div class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong> コイン</div>
+    <div class="fusion-slots-row">
+      ${renderFusionSlotHtml(fusionSelectedA, 'A')}
+      <div class="fusion-slots-plus">＋</div>
+      ${renderFusionSlotHtml(fusionSelectedB, 'B')}
+    </div>
+    <div class="shop-item-row fusion-exec-row">
+      <div>
+        <div class="shop-item-name">食材合成</div>
+        <div class="shop-item-desc">2体を かけあわせて、あたらしい なかまを 1体 うみだすよ（かけあわせた2体は いなくなるよ）</div>
       </div>
-      <div class="fusion-grid">${gridHtml}</div>
-      <button class="btn shop-buy-btn" id="btn-fusion-execute" ${canExecute ? '' : 'disabled'}>がっせいする</button>
-      <div id="fusion-shop-result" style="font-size:11px; font-weight:700; min-height:14px; text-align:center;"></div>
-    </div>`;
+      ${buyBtnHtml}
+    </div>
+    <div id="fusion-shop-result" class="fusion-result-note"></div>
+    <div class="shop-item-row shop-section-title">なかまを タップして えらぶ（候補 ${fusionCandidates.length}体）</div>
+    <div class="fusion-grid">${gridHtml}</div>`;
 
   fusionShopListEl.querySelectorAll('.fusion-cell').forEach(cell => {
     cell.addEventListener('click', () => {

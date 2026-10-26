@@ -474,17 +474,12 @@ function loadGame(showMsg: boolean = true): boolean {
       const part = loaded.part as EquipPartKey;
       const rarity = Math.max(1, Math.min(5, Number(loaded.rarity) || 1)) as Rarity;
       const currentPartName = getEquipPartDisplayName(part, rarity);
-      const commonPrefixes = ['ボロい', 'ふつうの', 'みならいの', 'がんじょうな', 'てつの', 'ブロンズ', 'かがやく', 'ぎんの', 'シルバー', 'まほうの', 'きんの', 'ゴールド', 'でんせつの', 'しんぴの', 'プラチナ', 'とっておき：'];
-      const matchedPrefix = commonPrefixes.find(p => loaded.name.startsWith(p)) || '';
 
-      // 壊れた増殖パターンの自動修復 (バックルショート等の重複)
-      if (loaded.name.includes('バックルショート') && loaded.name.split('バックルショート').length > 2) {
-        loaded.name = `${matchedPrefix}${currentPartName}`;
-      } else if (loaded.name.includes('ショートケープ') && loaded.name.split('ショートケープ').length > 2) {
-        loaded.name = `${matchedPrefix}${currentPartName}`;
-      } else if (loaded.name.includes('フェザーハット') && loaded.name.split('フェザーハット').length > 2) {
-        loaded.name = `${matchedPrefix}${currentPartName}`;
-      } else if (loaded.name.endsWith(currentPartName)) {
+      // 壊れた増殖パターンの自動修復 (2026/10/23 汎用化: 星2だけでなく星4「ゴールドトリムロング」・
+      // 星5「ウイング」も同じ仕組みで増殖していたため、足の名前の繰り返しをまとめて1回に戻す)
+      loaded.name = repairEquipNameRepeat(loaded.name, part, rarity);
+
+      if (loaded.name.endsWith(currentPartName)) {
         // すでに現在の新名称で終わっている場合は絶対に置換しない
       } else if (loaded.part === '服' && loaded.name.endsWith(LEGACY_BODY_EQUIP_SUFFIX)) {
         loaded.name = loaded.name.slice(0, -LEGACY_BODY_EQUIP_SUFFIX.length) + currentPartName;

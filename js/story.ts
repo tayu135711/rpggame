@@ -256,6 +256,7 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   dialogueQueue      = linesArray;
   dialogueOnComplete = onComplete || null;
   dialogueOpen       = true;
+  document.body.classList.add('dialogue-active'); // 2026/10/23 追加: 会話中は島の看板・メニュー等を隠す(css/style.css)
   window.dialogueOpen = true; // 2026/09/01 追加: window.dialogueOpenが初回読み込み時のfalseで
   // 固定されたまま更新されず、maze-generate.ts側の「会話中は他の操作をブロックする」ガードが
   // 常にすり抜けてしまっていたバグの修正(gateConfirmOpen等と同じ再同期パターンに揃える)
@@ -269,6 +270,7 @@ function advanceDialogue(): void {
     stopDialogueTyping();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
     dialogueOpen = false;
+    document.body.classList.remove('dialogue-active'); // 2026/10/23 追加
     window.dialogueOpen = false; // 2026/09/01 追加
     hideTakeoTutorialCursor();
     const cb = dialogueOnComplete;
@@ -277,6 +279,9 @@ function advanceDialogue(): void {
     return;
   }
   const line = dialogueQueue.shift()!;
+  // 2026/10/23 追加: チュートリアルで画面の部品(胃袋の残り等)を指している行は、その部品が見えていないと
+  // 意味が無いので、その行の間だけ「会話中のHUD非表示」を解除する
+  document.body.classList.toggle('dialogue-active', !(typeof line === 'object' && !!line.tutorialTarget));
   const speaker = typeof line === 'string' ? '' : (line.name || '');
   const text    = typeof line === 'string' ? line : (line.text || '');
   updateTakeoTutorialCursor(line);
@@ -1365,6 +1370,59 @@ function getStage2SweetPotatoLines(): DialogueLine[] | DialogueLine {
 }
 
 /**
+ * 店が解放されたあと、島に戻って最初に流れる紹介会話 (2026/10/23 追加)。
+ * 以前は解放を小さなトースト(クリア画面の最中)で知らせるだけで、島に戻ると建物が黙って増えていた。
+ * 話し手は、タケオが島にいる間はタケオ、ステージ4の「呪いの後日談」で島を離れたあとは(食材合成屋の説明と同じく)
+ * スイートポテト。ステージ4クリア直後に開くダイヤショップは、ちょうどこの切り替わりの時期にあたる。
+ * 方角は、島の広場を手前(主人公の後ろのカメラ)から見たもの: どうぐや=右手 / 食材合成屋=左手 / ダイヤショップ=奥。
+ */
+const SHOP_REVEAL_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
+  itemShop: {
+    takeo: [
+      'おっ、広場の右手に 新しい店が できてるぞ！ 光の柱が 立ってるだろ？',
+      'あれが「どうぐや」だ。回復薬や 釣りの道具、島のかざりを コインで 買えるらしい。',
+      'いらなくなった 装備は 売ることも できるみたいだぜ。さっそく のぞいてみろよ！',
+    ],
+    sweet: [
+      '……広場の右手に、新しいお店が できてるよ。光の柱が 立ってるところ。',
+      'あれが「どうぐや」。回復薬や 釣りの道具、島のかざりが コインで 買えるんだって。',
+      'いらなくなった 装備は 売ることも できるみたい。ちょっと のぞいてみよっか。',
+    ],
+  },
+  diamondShop: {
+    takeo: [
+      'お、見ろよ。広場の奥に 見なれない店が できてるぞ！ 光の柱の ところだ。',
+      'あれは「ダイヤショップ」。ダイヤを使って 買い物する、ちょっと特別な店らしい。',
+      '捕獲を その場で成功あつかいにする「もういっかい！」が 売ってるんだと。ダイヤは貴重だから、ここぞという時に 使えよ！',
+    ],
+    sweet: [
+      '……広場の奥に、見なれないお店が できてるよ。光の柱の ところ。',
+      'あれが「ダイヤショップ」。ダイヤで 買い物をする、ちょっと特別なお店なんだって。',
+      '捕獲を その場で成功にできる「もういっかい！」が 売ってるみたい。ダイヤは貴重だから、ここぞという時に ね。',
+    ],
+  },
+  fusionShop: {
+    takeo: [
+      '広場の左手に 新しい店が できてるぞ！ 光の柱が 立ってる所だ。',
+      'あれは「食材合成屋」。近づいたら、くわしく 教えてやるよ。',
+    ],
+    sweet: [
+      '……広場の左手に、新しいお店が できてるよ。光の柱の ところ。',
+      'あれは「食材合成屋」。近づいたら、わたしが くわしく 説明するね。',
+    ],
+  },
+};
+
+/** 店の紹介会話を返す。タケオがまだ島にいればタケオ、いなければスイートポテトが話す */
+function getShopRevealLines(shopId: string): DialogueLine[] {
+  const t = SHOP_REVEAL_TEXT[shopId];
+  if (!t) return [];
+  const takeoAway = typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoCurseAftermath;
+  const name = takeoAway ? 'スイートポテト' : 'タケオ';
+  return (takeoAway ? t.sweet : t.takeo).map(text => ({ name, text }));
+}
+
+/**
  * 食材合成屋が解放されたとき、初めて近づいたタイミングで1度だけ表示する説明会話。
  * (2026/08/14 追加) 基本はタケオが説明するが、タケオがすでに島を離れている
  * (storyFlags.seenTakeoCurseAftermath === true) 場合は、代わりにスイートポテトが説明する。
@@ -1477,6 +1535,7 @@ window.getTakeoLines = getTakeoLines;
 window.showTakeoIslandTutorial = showTakeoIslandTutorial;
 window.getStage2SweetPotatoLines = getStage2SweetPotatoLines;
 window.getFusionShopExplainLines = getFusionShopExplainLines;
+window.getShopRevealLines = getShopRevealLines;
 window.getFusionShopMerchantIntroLines = getFusionShopMerchantIntroLines;
 window.getBossIntroLines = getBossIntroLines;
 window.getBossVictoryLines = getBossVictoryLines;

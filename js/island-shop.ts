@@ -1018,21 +1018,42 @@ function updateDiamondShopProximity() {
   }
 }
 
+/**
+ * ダイヤショップの画面 (2026/10/23 変更)
+ * どうぐやと同じ「タブ → 所持金 → 見出し → 商品の行」の並びにそろえた。以前は見出しの形(青い線)がどうぐやと違い、
+ * 買い物とおまけのクイズが1枚に混ざっていた。いまは「買う」と「豆知識クイズ」をタブで分ける。
+ */
+let diamondShopTab: 'buy' | 'quiz' = 'buy';
+
 function renderDiamondShopList() {
   if (!diamondShopUiReady) return;
   const insuranceCount = (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0;
-  diamondShopListEl.innerHTML = `
+  const remaining = getRemainingQuizAttempts();
+  const tabsHtml = `
+    <div class="shop-tab-bar">
+      <button class="shop-tab-btn ${diamondShopTab === 'buy'  ? 'active' : ''}" id="btn-diamond-shop-tab-buy">ダイヤで買う</button>
+      <button class="shop-tab-btn ${diamondShopTab === 'quiz' ? 'active' : ''}" id="btn-diamond-shop-tab-quiz">豆知識クイズ</button>
+    </div>`;
+  const buyHtml = `
     <div class="shop-wallet-note">所持ダイヤ：<strong>${typeof diamonds === 'number' ? diamonds : 0}</strong> こ</div>
-    <div class="shop-category-heading">つかまえるサポート</div>
+    <div class="shop-item-row shop-section-title">つかまえるサポート</div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！</div>
-        <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる(のこり ${insuranceCount}こ)</div>
+        <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる (のこり ${insuranceCount}こ)</div>
       </div>
       ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
-    </div>
-    <div class="shop-category-heading">おまけの豆知識</div>
+    </div>`;
+  const quizHtml = `
+    <div class="shop-wallet-note">きょうの のこり：<strong>${remaining}</strong> かい</div>
+    <div class="shop-item-row shop-section-title">おまけの豆知識</div>
     ${renderShopQuizRow()}`;
+  diamondShopListEl.innerHTML = tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : buyHtml);
+
+  const tabBuyBtn  = document.getElementById('btn-diamond-shop-tab-buy')!;
+  const tabQuizBtn = document.getElementById('btn-diamond-shop-tab-quiz')!;
+  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { diamondShopTab = 'buy';  renderDiamondShopList(); });
+  if (tabQuizBtn) tabQuizBtn.addEventListener('click', () => { diamondShopTab = 'quiz'; renderDiamondShopList(); });
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance')!;
   if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);
   const quizBtn = document.getElementById('btn-shop-quiz-start')!;
@@ -1060,6 +1081,7 @@ function openDiamondShop() {
   document.getElementById('island-overlay')!.style.display = 'none';
   diamondShopScreenEl.style.display = 'block';
   resizeDiamondShopCanvas();
+  diamondShopTab = 'buy'; // 入るたびに「買う」タブから(どうぐやと同じ)
   renderDiamondShopList();
   diamondShopDialogueEl.textContent = SQUID_MERCHANT_LINES[Math.floor(Math.random() * SQUID_MERCHANT_LINES.length)] ?? '';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
@@ -1089,6 +1111,7 @@ if (btnDiamondShopExit) {
   btnDiamondShopExit.addEventListener('click', closeDiamondShop);
 }
 
+window.renderPurchaseButton = renderPurchaseButton; // 2026/10/23 追加: 食材合成屋の「がっせいする」ボタンもどうぐやと同じ形にする
 window.diamondShopRenderer = diamondShopRenderer;
 window.diamondShopScene    = diamondShopScene;
 window.diamondShopCamera   = diamondShopCamera;

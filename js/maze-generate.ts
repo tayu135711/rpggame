@@ -624,6 +624,9 @@ function isMimicChestId(id: string | null, stageNo: number | null | undefined): 
 }
 
 function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): void {
+  // ボス報酬の金箱だけは従来IDがnullで、再訪時に再出現する余地があった。
+  // ステージ番号を含む固定IDにして、通常の開封済み箱と同じ保存経路へ乗せる。
+  if (isBossReward && !id) id = `stage${currentStageNo || 1}-boss-reward-chest`;
   if (id && openedChestIds.has(id)) return;
   if (!isGolden && !isBossReward && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return; }
 
@@ -794,6 +797,8 @@ function openChest(chest: MazeChest): void {
     if (typeof window.coins === 'number') window.coins += gotCoins;
 
     const lootItems = [{ icon: '金', label: `コイン +${gotCoins}` }];
+    let showcaseIcon = '🪙';
+    let showcaseName = `ゴールド +${gotCoins}`;
     const popupEntries: ChestLootEntry[] = [
       {
         type: 'coin',
@@ -832,6 +837,8 @@ function openChest(chest: MazeChest): void {
           statTag: statLabel || undefined,
           subText: newEquip.part ? `[${newEquip.part}そうび]` : undefined
         });
+        showcaseIcon = partIcon;
+        showcaseName = newEquip.name;
       }
     }
     if (chest.isBossReward && typeof collectStoryItem === 'function') {
@@ -845,7 +852,12 @@ function openChest(chest: MazeChest): void {
           badgeClass: 'badge-story',
           subText: '大事なアイテム'
         });
+        showcaseIcon = '💎';
+        showcaseName = gotItem.name;
       }
+    }
+    if (chest.isGolden || chest.isBossReward) {
+      if (typeof window.setChestRewardShowcase === 'function') window.setChestRewardShowcase(showcaseIcon, showcaseName);
     }
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.saveGame === 'function') window.saveGame(false);
@@ -870,7 +882,7 @@ function openChest(chest: MazeChest): void {
       // ステージを離れた後も報酬は確定させるが、古い画面のモーダルは持ち越さない。
       window.showToast('宝箱の報酬を 手に入れた！');
     }
-  }, 550);
+  }, (chest.isGolden || chest.isBossReward) ? 720 : 550);
 }
 
 function spawnMimic(x: number, z: number): void {
@@ -1099,6 +1111,7 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       m.position.set(startX, 0, startZ + 1.3 * (i + 1));
     });
 
+    decorateVillageVariation(stageNo, half);
     if (typeof opts.decorateFn === 'function') opts.decorateFn(startX, startZ, half);
     if (useTown) buildVillageTown(stageNo, half);
 
@@ -1109,6 +1122,62 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       nextAction: opts.enterDungeon,
     });
   });
+}
+
+/** 村の導線・施設は固定したまま、周囲の飾りだけをステージ固有シードで変える。 */
+function decorateVillageVariation(stageNo: number, half: number): void {
+  if (!window.scene) return;
+  const palette: Record<number, { main: number; accent: number }> = {
+    1: { main: 0xf1b16d, accent: 0xffe7a4 }, 2: { main: 0x7da95c, accent: 0xf5d17e },
+    3: { main: 0xe95d76, accent: 0xffd15c }, 4: { main: 0x4f9fb5, accent: 0xd7f4ff },
+    5: { main: 0x63c8d9, accent: 0xc3fbff }, 6: { main: 0x8a5b39, accent: 0x5eb7c7 },
+    7: { main: 0xc44e29, accent: 0xffa23e }, 8: { main: 0xd69a47, accent: 0xffd78c },
+    9: { main: 0x76536c, accent: 0xe5a55b }, 10: { main: 0x7968b5, accent: 0xf4d88b },
+    11: { main: 0x4a3667, accent: 0x8acbff }, 12: { main: 0x4c795c, accent: 0xb8e783 },
+    13: { main: 0x96576b, accent: 0xffbb7a },
+  };
+  const colors = palette[stageNo] ?? { main: 0xf1b16d, accent: 0xffe7a4 };
+  const makeMat = (color: number, emissive = 0): any => new THREE.MeshStandardMaterial({
+    color, emissive, emissiveIntensity: emissive ? 0.35 : 0, flatShading: true, roughness: 0.86,
+  });
+  const addGroup = (group: any, x: number, z: number, rotation: number): void => {
+    group.position.set(x, 0, z);
+    group.rotation.y = rotation;
+    window.scene!.add(group);
+    stageDecorations.push(group);
+  };
+  const count = 3 + (stageNo % 3);
+  for (let i = 0; i < count; i++) {
+    const angle = ((i + 0.5) / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.32;
+    const radius = Math.max(5.2, half - 1.5 - Math.random() * 1.4);
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const group = new THREE.Group();
+    if ((i + stageNo) % 3 === 0) {
+      // 食材の屋台。ステージごとに天幕と看板の色を変える。
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.72, 0.62), makeMat(colors.main));
+      body.position.y = 0.36; group.add(body);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.35, 4), makeMat(colors.accent));
+      roof.rotation.y = Math.PI / 4; roof.position.y = 0.95; group.add(roof);
+      addGroup(group, x, z, angle + Math.PI / 2);
+    } else if ((i + stageNo) % 3 === 1) {
+      // 村の目印になる木箱/植木。小さくして歩行ルートから外す。
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), makeMat(colors.main));
+      box.position.y = 0.29; group.add(box);
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), makeMat(colors.accent, colors.accent));
+      leaf.position.y = 0.88; group.add(leaf);
+      addGroup(group, x, z, angle);
+    } else {
+      // 小さな食材バスケット。村に「何かを探しに来た」感じを足す。
+      const basket = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.1, 8, 16), makeMat(colors.main));
+      basket.rotation.x = Math.PI / 2; basket.position.y = 0.22; group.add(basket);
+      [-0.18, 0.18].forEach(px => {
+        const food = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), makeMat(colors.accent, colors.accent));
+        food.position.set(px, 0.4, 0); group.add(food);
+      });
+      addGroup(group, x, z, angle);
+    }
+  }
 }
 
 /**
@@ -1140,7 +1209,14 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   base.castShadow = true;
   group.add(base);
 
-  const addMesh = (mesh: any, y = 0.8, scale = 1): void => {
+  const addMesh = (source: any, y = 0.8, scale = 1, material: any = accentMat): void => {
+    // Geometryを直接渡しても、必ず表示可能なMeshへ変換する。
+    // 以前はGeometryにposition/scaleを設定していたため、実ブラウザでも
+    // ステージ固有ランドマーク生成時に停止する状態になっていた。
+    const mesh = source && source.isBufferGeometry
+      ? new THREE.Mesh(source, material)
+      : source;
+    if (!mesh || !mesh.position || !mesh.scale) return;
     mesh.position.y = y;
     mesh.scale.setScalar(scale);
     mesh.castShadow = true;
@@ -1209,7 +1285,7 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
       const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffc36c, emissive: 0xff6a2d, emissiveIntensity: 0.4 }));
       glow.position.set(0, 0.58, 0.2); group.add(glow); break;
     }
-    default: addMesh(new THREE.OctahedronGeometry(0.4, 0), accentMat, 1); break;
+    default: addMesh(new THREE.OctahedronGeometry(0.4, 0), 0.8, 1, accentMat); break;
   }
 
   // 中央のシンボルだけでは遠目に似て見えるため、入口付近にだけ置く
@@ -1619,6 +1695,13 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any): void {
   const mesh = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC() : ((typeof window.buildTrainerModel === 'function') ? window.buildTrainerModel() : new THREE.Group());
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
+  const lines = Array.isArray(dialogueLines) ? dialogueLines : [dialogueLines];
+  const names = Array.from(new Set(lines
+    .filter((line: any) => line && typeof line === 'object' && typeof line.name === 'string')
+    .map((line: any) => line.name)));
+  mesh.userData.dialogueSpeakerNames = names;
+  const registry = ((window as any).dialogueSpeakerRegistry ||= []);
+  registry.push({ mesh, names });
   villagerNPCs.push({ mesh, dialogueLines, cooldownUntil: 0 });
 }
 
@@ -1627,7 +1710,7 @@ function updateVillagerIdle(dt: number): void {
   if (villagerNPCs.length === 0) return;
   const t0 = performance.now() / 1000;
   villagerNPCs.forEach(v => {
-    if (v.mesh) v.mesh.rotation.z = Math.sin(t0 * 1.1) * 0.03;
+    if (v.mesh && !v.mesh.userData.dialogueTalkAnim) v.mesh.rotation.z = Math.sin(t0 * 1.1) * 0.03;
   });
 }
 
@@ -1903,6 +1986,11 @@ function clearStageObjects(): void {
   corridorEntrances.forEach(c => { if (c.mesh) { if (scene) scene.remove(c.mesh); disposeStageGeometry(c.mesh); } });
   corridorEntrances = [];
   villagerNPCs.forEach(v => { if (v.mesh) { if (scene) scene.remove(v.mesh); disposeStageGeometry(v.mesh); } });
+  const registry = (window as any).dialogueSpeakerRegistry;
+  if (Array.isArray(registry)) {
+    const live = new Set(villagerNPCs.map(v => v.mesh));
+    (window as any).dialogueSpeakerRegistry = registry.filter((entry: any) => !live.has(entry.mesh));
+  }
   villagerNPCs = [];
   bossGate = null;
   obstacles.length = 0;

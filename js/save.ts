@@ -800,26 +800,38 @@ if (btnSaveGame) {
   });
 }
 
-btnRestoreSave?.addEventListener('click', () => {
-  let backup: string | null = null;
-  try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
-  if (!backup) { showToast('復元できる 直前のセーブがないよ'); return; }
-  if (!window.confirm('直前のセーブに戻しますか？\nいまの進行は、復元前のバックアップとして入れ替わります。')) return;
+function restoreSaveContent(content: string, successMessage: string): void {
   try {
     const current = localStorage.getItem(SAVE_KEY);
     if (current) localStorage.setItem(`${SAVE_KEY}_backup`, current);
-    localStorage.setItem(SAVE_KEY, backup);
+    localStorage.setItem(SAVE_KEY, content);
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
     if (loadGame(true)) {
       updateSaveMeta();
-      showToast('直前のセーブに復元しました！');
+      showToast(successMessage);
+      if (typeof renderPartyRoster === 'function') renderPartyRoster();
+      if (typeof renderBoxRoster === 'function') renderBoxRoster();
+      if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
     } else {
       showToast('復元に しっぱいしました…');
     }
   } catch (err) {
-    console.error('バックアップ復元に失敗しました', err);
+    console.error('セーブ復元に失敗しました', err);
     showToast('復元に しっぱいしました…');
   }
+}
+
+btnRestoreSave?.addEventListener('click', () => {
+  let backup: string | null = null;
+  try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
+  if (!backup) { showToast('復元できる 直前のセーブがないよ'); return; }
+  openConfirmDialog({
+    id: 'restore-backup',
+    message: '直前のセーブに戻しますか？\nいまの進行は、復元前のバックアップとして入れ替わります。',
+    yesLabel: '復元する',
+    noLabel: 'やめる',
+    onYes: () => restoreSaveContent(backup!, '直前のセーブに復元しました！'),
+  });
 });
 
 function updateSaveMeta(): void {
@@ -875,27 +887,13 @@ function importSaveFromFile(file: File): void {
         return;
       }
 
-      if (!window.confirm('選択したセーブデータを復元しますか？\n現在の進行状況は置き換えられます。')) {
-        return;
-      }
-
-      // 現在のセーブをバックアップ
-      const current = localStorage.getItem(SAVE_KEY);
-      if (current) localStorage.setItem(`${SAVE_KEY}_backup`, current);
-
-      localStorage.setItem(SAVE_KEY, content);
-      localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
-
-      if (loadGame(true)) {
-        updateSaveMeta();
-        showToast('ファイルからセーブデータを復元しました！');
-        // もし島画面なら島の画面状態を同期
-        if (typeof renderPartyRoster === 'function') renderPartyRoster();
-        if (typeof renderBoxRoster === 'function') renderBoxRoster();
-        if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-      } else {
-        showToast('復元に しっぱいしました…');
-      }
+      openConfirmDialog({
+        id: 'restore-import',
+        message: '選択したセーブデータを復元しますか？\n現在の進行状況は置き換えられます。',
+        yesLabel: '復元する',
+        noLabel: 'やめる',
+        onYes: () => restoreSaveContent(content, 'ファイルからセーブデータを復元しました！'),
+      });
     } catch (err) {
       console.error('インポートエラー', err);
       showToast('有効なJSONセーブデータではありません');

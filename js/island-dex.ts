@@ -1142,6 +1142,7 @@ const retireConfirmBtn  = document.getElementById('btn-retire-confirm')!;
 if (retireBtn) {
   retireBtn.addEventListener('click', () => {
     retireConfirmEl.style.display = 'block';
+    retireCancelBtn?.focus();
   });
 }
 if (retireCancelBtn) {
@@ -1160,6 +1161,19 @@ if (retireConfirmBtn) {
     showToast('しまに もどったよ');
   });
 }
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (retireConfirmEl?.style.display !== 'block') return;
+  const key = event.key.toLowerCase();
+  if (key === 'enter' || key === 'z' || key === ' ') {
+    event.preventDefault();
+    event.stopPropagation();
+    retireConfirmBtn?.click();
+  } else if (key === 'escape' || key === 'x') {
+    event.preventDefault();
+    event.stopPropagation();
+    retireCancelBtn?.click();
+  }
+}, true);
 
 /* ---------------------------------------------------------
    モンスターずかん (2026/08/04 追加。17シート参照)

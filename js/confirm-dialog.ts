@@ -61,6 +61,8 @@ function openConfirmDialog(opts: ConfirmDialogOptions): void {
   if (btnConfirmDialogYes) btnConfirmDialogYes.textContent = opts.yesLabel || 'はい';
   if (btnConfirmDialogNo)  btnConfirmDialogNo.textContent  = opts.noLabel  || 'いいえ';
   if (confirmDialogPanel) confirmDialogPanel.style.display = 'block';
+  // 確認画面を開いた直後は「はい」を選択状態にし、マウスへ移らなくても続けられるようにする。
+  (btnConfirmDialogYes as HTMLButtonElement | null)?.focus();
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
 window.openConfirmDialog = openConfirmDialog;
@@ -96,3 +98,24 @@ if (btnConfirmDialogNo) {
     if (cb) cb();
   });
 }
+
+// すべての汎用確認画面で同じキー操作を使えるようにする。
+// 宝箱のZ操作と揃え、決定: Enter/Z/Space、キャンセル: Escape/X とする。
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (!confirmDialogOpen) return;
+  const key = event.key.toLowerCase();
+  const isYes = key === 'enter' || key === 'z' || key === ' ';
+  const isNo = key === 'escape' || key === 'x';
+  if (!isYes && !isNo) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (isYes) {
+    const cb = confirmDialogYesCallback;
+    closeConfirmDialog();
+    if (cb) cb();
+  } else {
+    const cb = confirmDialogNoCallback;
+    closeConfirmDialog();
+    if (cb) cb();
+  }
+}, true);

@@ -1073,6 +1073,7 @@ function confirmDiamondPrompt(title: string, desc: string): Promise<boolean> {
     if (diamondConfirmTitleEl) diamondConfirmTitleEl.textContent = title;
     if (diamondConfirmDescEl) diamondConfirmDescEl.textContent  = desc;
     diamondConfirmPanelEl.style.display = 'block';
+    btnDiamondConfirmYes.focus();
     // セーフティネット: 何らかの理由でクリックが処理されなくても、20秒後には
     // 自動的に「使わない」を選んだことにして、ゲームが永久に止まらないようにする
     diamondConfirmWatchdog = setTimeout(() => {
@@ -1100,6 +1101,19 @@ if (btnDiamondConfirmNo) {
     if (r) r(false);
   });
 }
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (!diamondConfirmResolve || diamondConfirmPanelEl?.style.display !== 'block') return;
+  const key = event.key.toLowerCase();
+  if (key === 'enter' || key === 'z' || key === ' ') {
+    event.preventDefault();
+    event.stopPropagation();
+    btnDiamondConfirmYes?.click();
+  } else if (key === 'escape' || key === 'x') {
+    event.preventDefault();
+    event.stopPropagation();
+    btnDiamondConfirmNo?.click();
+  }
+}, true);
 
 function endBattle(): void {
   closeBattleMenu();

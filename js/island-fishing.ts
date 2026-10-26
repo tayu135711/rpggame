@@ -1220,6 +1220,7 @@ function showFishingStartConfirm(action: () => void) {
   // 固定されたまま更新されず、maze-generate.ts側の「釣りゲート開始確認中は他の操作をブロック
   // する」ガードが常にすり抜けてしまっていたバグの修正(gateConfirmOpen等と同じ再同期パターン)
   if (fishingStartConfirmPanel) fishingStartConfirmPanel.style.display = 'block';
+  btnFishingStartYes?.focus();
 }
 function hideFishingStartConfirm() {
   fishingStartConfirmOpen = false;
@@ -1240,6 +1241,19 @@ if (btnFishingStartNo) {
     hideFishingStartConfirm();
   });
 }
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (!fishingStartConfirmOpen) return;
+  const key = event.key.toLowerCase();
+  if (key === 'enter' || key === 'z' || key === ' ') {
+    event.preventDefault();
+    event.stopPropagation();
+    btnFishingStartYes?.click();
+  } else if (key === 'escape' || key === 'x') {
+    event.preventDefault();
+    event.stopPropagation();
+    btnFishingStartNo?.click();
+  }
+}, true);
 
 /** 島の桟橋で釣りを始めてよいか確認する(つりざお/えさが無ければ確認せずトースト案内のみ) */
 function requestStartFishing() {

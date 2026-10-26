@@ -127,6 +127,12 @@ function jitterFreq(freq: number, pct: number = 0.07): number {
 /** 効果音まとめ。SFX.hit() のように呼ぶ */
 const SFX: Record<string, (...args: any[]) => void> = {
   cursor()      { beep(jitterFreq(440, 0.03), 0.035, 'square', 0.09); },
+  /** 主人公以外の会話用。意味のある音声ではなく、短い「ほにゃ」系の声チップ。 */
+  dialogueBlip(pitch: number = 0) {
+    const base = 245 + Math.max(-55, Math.min(80, pitch));
+    beep(jitterFreq(base, 0.035), 0.055, 'triangle', 0.075);
+    beep(jitterFreq(base * 1.28, 0.04), 0.045, 'sine', 0.045, 0.035);
+  },
   // 2026/09/14 修正: 「はい/いいえ」確認ダイアログ(港の乗船確認・どうぐや入店確認など、
   // ゲーム中いちばん頻繁に開く確認ダイアログ)のたびにこのmenu()が鳴るが、square波の
   // 鋭いbeepがスマホのスピーカーだと「プルプルプルル」という電話の呼び出し音のように

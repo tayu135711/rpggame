@@ -112,6 +112,7 @@ function showDialogueWithEntrance(
       }
     },
   };
+  (window as any).getDialogueSpeakerModel = (name: string) => name === speaker ? mesh : null;
 }
 
 /** 毎フレーム呼び出す。歩み寄り/退場のアニメーションを進める(main.jsのanimateループから呼ぶ) */
@@ -147,6 +148,7 @@ function updateDialogueEntrance(dt: number): void {
       if (typeof window.scene !== 'undefined') window.scene.remove(state.mesh);
       const cb = state.onLeaveComplete;
       dialogueEntranceActive = null;
+      (window as any).getDialogueSpeakerModel = null;
       if (cb) cb();
     }
   }

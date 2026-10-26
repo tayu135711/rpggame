@@ -1358,6 +1358,7 @@ function openStageSelectScreen() {
   document.getElementById('island-overlay')!.style.display = 'none';
   stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
+  (btnStageSelectExit as HTMLButtonElement | null)?.focus();
   // 2026/08/14 追加: 証の祭壇(ステージ10)が解放済みのときだけ、EXステージへの近道ボタンを出す
   if (typeof btnOpenExStageSelect !== 'undefined' && btnOpenExStageSelect) {
     const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
@@ -1524,6 +1525,7 @@ function openExStageSelectScreen() {
   stageSelectScreenEl.style.display = 'none';
   exStageSelectScreenEl.style.display = 'block';
   exStageSelectOpen = true;
+  (btnExStageSelectExit as HTMLButtonElement | null)?.focus();
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';
 }
@@ -1543,6 +1545,20 @@ if (btnOpenExStageSelect) {
 if (btnExStageSelectExit) {
   btnExStageSelectExit.addEventListener('click', closeExStageSelectScreen);
 }
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  const key = event.key.toLowerCase();
+  if (key !== 'escape' && key !== 'x') return;
+  if (exStageSelectOpen) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeExStageSelectScreen();
+  } else if (stageSelectOpen) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeStageSelectScreen();
+    document.getElementById('island-overlay')!.style.display = 'block';
+  }
+}, true);
 
 /* ---------------------------------------------------------
    港 (船) との会話トリガー — 近づいて「はなす」でステージ選択画面へ

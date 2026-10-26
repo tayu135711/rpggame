@@ -1314,4 +1314,29 @@ function playChestOpenAnimation(chest: any, special: boolean): void {
     baseArmZ: u.armR.rotation.z, rewardMesh,
   };
 }
-window.playChestOpenAnimation = playChestOpenAnimation;
+if (typeof window !== 'undefined') window.playChestOpenAnimation = playChestOpenAnimation;
+
+/** 報酬が確定した後、掲げている光を実際の報酬名に差し替える。 */
+function setChestRewardShowcase(icon: string, name: string): void {
+  const player = (window as any).player;
+  const anim = player?.userData?.chestOpenAnim;
+  const reward = anim?.rewardMesh;
+  if (!reward || !name) return;
+  if (reward.userData.labelSprite?.parent) reward.userData.labelSprite.parent.remove(reward.userData.labelSprite);
+  const canvas = document.createElement('canvas');
+  canvas.width = 320; canvas.height = 88;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = 'rgba(35,24,30,0.88)';
+  ctx.roundRect(4, 4, 312, 80, 18); ctx.fill();
+  ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff4c7';
+  ctx.fillText(`${icon} ${name}`, 160, 44);
+  const texture = new THREE.CanvasTexture(canvas);
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  label.position.set(0, 0.34, 0);
+  label.scale.set(0.95, 0.26, 1);
+  reward.add(label);
+  reward.userData.labelSprite = label;
+}
+if (typeof window !== 'undefined') window.setChestRewardShowcase = setChestRewardShowcase;

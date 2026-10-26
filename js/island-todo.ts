@@ -267,6 +267,7 @@ function openTodoBook(): void {
   }
   renderTodoBook();
   todoModal.style.display = 'flex';
+  (todoCloseButton as HTMLButtonElement | null)?.focus();
 }
 
 function closeTodoBook(): void {
@@ -282,6 +283,14 @@ todoCloseButton?.addEventListener('click', closeTodoBook);
 todoModal?.addEventListener('click', (event) => {
   if (event.target === todoModal) closeTodoBook();
 });
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (todoModal?.style.display !== 'flex') return;
+  const key = event.key.toLowerCase();
+  if (key !== 'escape' && key !== 'x') return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeTodoBook();
+}, true);
 
 window.openTodoBook = openTodoBook;
 window.updateTodoAttentionBadge = updateTodoAttentionBadge;

@@ -307,6 +307,7 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
   if (eatConfirmSkipBox) eatConfirmSkipBox.checked = false;
 
   eatConfirmPanelEl.style.display = 'block';
+  (btnEatYes as HTMLButtonElement | null)?.focus();
 }
 
 function closeEatConfirm(): void {
@@ -371,6 +372,19 @@ if (btnEatNo) {
     closeEatConfirm();
   });
 }
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (!eatConfirmOpen) return;
+  const key = event.key.toLowerCase();
+  if (key === 'enter' || key === 'z' || key === ' ') {
+    event.preventDefault();
+    event.stopPropagation();
+    (btnEatYes as HTMLButtonElement | null)?.click();
+  } else if (key === 'escape' || key === 'x') {
+    event.preventDefault();
+    event.stopPropagation();
+    (btnEatNo as HTMLButtonElement | null)?.click();
+  }
+}, true);
 
 /* ---------------------------------------------------------
    実際に食べる処理

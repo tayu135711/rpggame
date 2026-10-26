@@ -45,6 +45,41 @@ let dialogueTypingActive: boolean = false;
 let dialogueCurrentLineText: string = '';
 let dialogueCurrentVisibleLength: number = 0;
 let dialogueSpeechUtterance: SpeechSynthesisUtterance | null = null;
+let dialogueBlipLastAt = 0;
+let dialogueSpeakerModel: any = null;
+
+function setDialogueSpeakerModel(speaker: string): void {
+  if (dialogueSpeakerModel?.userData) delete dialogueSpeakerModel.userData.dialogueTalkAnim;
+  dialogueSpeakerModel = null;
+  const resolver = (window as any).getDialogueSpeakerModel;
+  if (!isProtagonistSpeaker(speaker) && typeof resolver === 'function') {
+    try { dialogueSpeakerModel = resolver(speaker) || null; } catch { dialogueSpeakerModel = null; }
+  }
+  if (!dialogueSpeakerModel) {
+    const registry = (window as any).dialogueSpeakerRegistry;
+    if (Array.isArray(registry)) {
+      const entry = registry.find((item: any) => Array.isArray(item.names) && item.names.includes(speaker));
+      dialogueSpeakerModel = entry?.mesh || null;
+    }
+  }
+  (window as any).dialogueSpeakerModel = dialogueSpeakerModel;
+  if (dialogueSpeakerModel?.userData) {
+    dialogueSpeakerModel.userData.dialogueTalkAnim = {
+      baseY: dialogueSpeakerModel.position.y,
+      baseRotZ: dialogueSpeakerModel.rotation.z,
+      phase: (dialogueSpeakerModel.id % 37) * 0.12,
+    };
+  }
+}
+
+function playDialogueBlip(speaker: string, char: string): void {
+  if (!speaker || isProtagonistSpeaker(speaker) || !char || /\s|[。、！？…「」『』（）()]/.test(char)) return;
+  const now = performance.now();
+  if (now - dialogueBlipLastAt < 58) return;
+  dialogueBlipLastAt = now;
+  const pitch = ((speaker.length * 31 + dialogueCurrentVisibleLength * 17) % 90) - 35;
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') window.SFX.dialogueBlip(pitch);
+}
 
 const dialogueBoxEl      = document.getElementById('dialogue-box') as HTMLElement | null;
 const dialogueNameEl     = document.getElementById('dialogue-name') as HTMLElement | null;
@@ -189,14 +224,17 @@ function renderDialogueLineText(text: string, speaker: string): void {
   // 2026/10/16 追加: 設定の「文字の速さ」(はやい=0.45倍 / すぐ表示=0 / ふつう=1)
   const typingSpeedScale = (typeof window.getTextSpeedScale === 'function') ? window.getTextSpeedScale() : 1;
   const isProtagonistLine = isProtagonistSpeaker(speaker) && !!text;
-  const shouldType = isProtagonistLine && typingSpeedScale > 0;
+  const shouldType = !!text && typingSpeedScale > 0;
   stopDialogueTyping();
   dialogueCurrentLineText = text || '';
   dialogueCurrentVisibleLength = 0;
   if (!shouldType) {
     // 「すぐ表示」でも、主人公の声(読み上げ)は今までどおり流す。文字だけを1文字ずつ出さない
     if (isProtagonistLine) speakDialogueLine(dialogueCurrentLineText, speaker);
-    else stopDialogueSpeech();
+    else {
+      stopDialogueSpeech();
+      playDialogueBlip(speaker, dialogueCurrentLineText[0] || '');
+    }
     dialogueTextEl.textContent = dialogueCurrentLineText;
     return;
   }
@@ -213,8 +251,10 @@ function renderDialogueLineText(text: string, speaker: string): void {
     const nextChar = dialogueCurrentLineText[dialogueCurrentVisibleLength]!;
     dialogueCurrentVisibleLength += 1;
     dialogueTextEl.textContent = dialogueCurrentLineText.slice(0, dialogueCurrentVisibleLength);
+    if (!isProtagonistLine) playDialogueBlip(speaker, nextChar);
     const prevChar = dialogueCurrentLineText[dialogueCurrentVisibleLength - 2] || '';
-    const delay = getDialogueTypingDelay(nextChar, prevChar) * typingSpeedScale;
+    const baseDelay = getDialogueTypingDelay(nextChar, prevChar) * typingSpeedScale;
+    const delay = isProtagonistLine ? baseDelay : baseDelay * 1.45;
     dialogueTypingTimer = window.setTimeout(revealNextChar, delay);
   };
   revealNextChar();
@@ -272,6 +312,9 @@ function advanceDialogue(): void {
     dialogueOpen = false;
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加
     window.dialogueOpen = false; // 2026/09/01 追加
+    if (dialogueSpeakerModel?.userData) delete dialogueSpeakerModel.userData.dialogueTalkAnim;
+    dialogueSpeakerModel = null;
+    (window as any).dialogueSpeakerModel = null;
     hideTakeoTutorialCursor();
     const cb = dialogueOnComplete;
     dialogueOnComplete = null;
@@ -284,6 +327,7 @@ function advanceDialogue(): void {
   document.body.classList.toggle('dialogue-active', !(typeof line === 'object' && !!line.tutorialTarget));
   const speaker = typeof line === 'string' ? '' : (line.name || '');
   const text    = typeof line === 'string' ? line : (line.text || '');
+  setDialogueSpeakerModel(speaker);
   updateTakeoTutorialCursor(line);
   if (dialogueNameEl) {
     dialogueNameEl.textContent = speaker;
@@ -304,6 +348,19 @@ function advanceDialogue(): void {
   renderDialogueLineText(text, speaker);
   if (typeof window.SFX !== 'undefined') window.SFX.cursor();
 }
+
+/** 会話中の話者を軽く跳ねさせ、頭や右手を小さく動かす。 */
+function updateDialogueSpeakerAnimation(elapsedMs: number): void {
+  const model = dialogueSpeakerModel || (window as any).dialogueSpeakerModel;
+  if (!dialogueOpen || !model?.userData?.dialogueTalkAnim) return;
+  const u = model.userData.dialogueTalkAnim;
+  const t = elapsedMs * 0.001 + u.phase;
+  model.position.y = u.baseY + Math.abs(Math.sin(t * 4.2)) * 0.035;
+  model.rotation.z = u.baseRotZ + Math.sin(t * 2.1) * 0.018;
+  if (model.userData.headGroup) model.userData.headGroup.rotation.y = Math.sin(t * 2.4) * 0.04;
+  if (model.userData.armR) model.userData.armR.rotation.x = Math.sin(t * 3.1) * 0.08;
+}
+window.updateDialogueSpeakerAnimation = updateDialogueSpeakerAnimation;
 
 /** 直前に表示した行(画面サイズが変わったときに置き直すため)。 */
 let lastTutorialCursorLine: any = null;

@@ -2467,6 +2467,44 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     assert(maze.includes('playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward)'), '特別箱で掲げる演出を呼ぶ');
     assert(trainer.includes('u.armR.rotation.x') && trainer.includes('rewardMesh'), '右手と獲得アイテムの演出がある');
   });
+  test('会話演出: 主人公以外の声チップと話者アニメーションがある', () => {
+    const story = fs.readFileSync(path.join(__dirname, '..', 'js/story.ts'), 'utf8');
+    const audio = fs.readFileSync(path.join(__dirname, '..', 'js/audio.ts'), 'utf8');
+    const main = fs.readFileSync(path.join(__dirname, '..', 'js/main.ts'), 'utf8');
+    assert(story.includes('playDialogueBlip') && story.includes('!isProtagonistSpeaker'), '主人公以外の文字送りに声チップを付ける');
+    assert(audio.includes('dialogueBlip') && audio.includes("'triangle'"), 'ほにゃ系の短い合成音がある');
+    assert(story.includes('updateDialogueSpeakerAnimation') && story.includes('dialogueTalkAnim'), '話者の上下・首振りアニメーションがある');
+    assert(main.includes('updateDialogueSpeakerAnimation(performance.now())'), 'メインループから話者アニメーションを更新する');
+  });
+  test('会話話者: 通常配置の村人も話者モデルへ登録される', () => {
+    const story = fs.readFileSync(path.join(__dirname, '..', 'js/story.ts'), 'utf8');
+    const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
+    assert(story.includes('dialogueSpeakerRegistry') && story.includes('item.names.includes(speaker)'), '登録済み話者を検索する');
+    assert(maze.includes('dialogueSpeakerNames') && maze.includes('dialogueSpeakerRegistry'), '村人の会話名とモデルを登録する');
+  });
+  test('特別宝箱: 掲げるアイテム名を実報酬へ差し替える', () => {
+    const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
+    const trainer = fs.readFileSync(path.join(__dirname, '..', 'js/models-trainer.ts'), 'utf8');
+    assert(maze.includes('setChestRewardShowcase(showcaseIcon, showcaseName)'), '報酬確定後に展示内容を更新する');
+    assert(trainer.includes('setChestRewardShowcase') && trainer.includes('CanvasTexture'), '手元にアイコンと報酬名を表示する');
+  });
+  test('金の宝箱: ボス報酬にも固定IDが付き、再訪で復活しない', () => {
+    const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
+    assert(maze.includes("stage${currentStageNo || 1}-boss-reward-chest"), 'ボス報酬の金箱にステージ固定IDがある');
+    assert(maze.includes('if (id && openedChestIds.has(id)) return;'), '開封済みIDで生成を抑止する');
+  });
+  test('村マップ: 固定施設を保ったままシード付き装飾を変える', () => {
+    const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
+    assert(maze.includes('decorateVillageVariation(stageNo, half)'), '村生成時に変化装飾を呼ぶ');
+    assert(maze.includes('const count = 3 + (stageNo % 3)'), 'ステージごとに装飾数が変わる');
+    assert(maze.includes('Math.random() - 0.5'), 'シード付き乱数で配置角度/距離が変わる');
+  });
+  test('確認ダイアログ: マウスなしの決定/キャンセル操作がある', () => {
+    const confirm = fs.readFileSync(path.join(__dirname, '..', 'js/confirm-dialog.ts'), 'utf8');
+    assert(confirm.includes("key === 'enter' || key === 'z' || key === ' '"), 'Enter/Z/Spaceで決定できる');
+    assert(confirm.includes("key === 'escape' || key === 'x'"), 'Escape/Xでキャンセルできる');
+    assert(confirm.includes('.focus()'), '開いた直後に決定ボタンへフォーカスする');
+  });
 
 test('島デコ: 設置済みデコを解放済みの空きスポットへ移動できる', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');

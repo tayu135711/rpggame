@@ -398,6 +398,7 @@ function animate() {
   // 2026/10/16 追加: 設定の「最大FPS」で飛ばすフレームかどうか、FPS表示の更新(graphics-settings.ts)
   if (typeof window.graphicsFrameGate === 'function' && window.graphicsFrameGate()) return;
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (typeof window.updateDialogueSpeakerAnimation === 'function') window.updateDialogueSpeakerAnimation(performance.now());
 
   if (titleScreenOpen) {
     // タイトル画面表示中は入力を受け付けず、島マップと歩く主人公を背景として映す

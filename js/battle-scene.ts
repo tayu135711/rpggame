@@ -1125,16 +1125,10 @@ function updateLockOnReticle(): void {
   // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
   // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
   updateBattleBgWisps();
-  // 2026/10/26: 総攻撃時の赤い照準が画面を覆ってしまうため、表示を止める。
-  // ターゲット選択そのものは battle-commands.ts 側で継続しており、ここでは見た目だけを隠す。
   const coopActive = Boolean(window.battleCinematic?.active);
-  if (coopActive) {
-    if (lockOnReticle) lockOnReticle.visible = false;
-    lockOnReticleTrackedMesh = null;
-    return;
-  }
-  // 旧来の追従計算を残しているため型だけ明示する。総攻撃の表示は上で終了している。
-  const targetMesh: any = null;
+  const state = battleState || window.battleState;
+  const targetIndex = state && Number.isInteger(state.targetIdx) ? state.targetIdx : -1;
+  const targetMesh: any = targetIndex >= 0 ? enemyBattleModels[targetIndex] : null;
   if (!targetMesh) {
     if (lockOnReticle) lockOnReticle.visible = false;
     lockOnReticleTrackedMesh = null;
@@ -1187,8 +1181,9 @@ function updateLockOnReticle(): void {
   const scaleOfEnemy = targetMesh!.userData.baseScale || 1;
   const nowMs = battleNow();
   const t = nowMs / 1000;
-  // この旧来の描画計算は現在の表示停止分岐から到達しない。
-  const tint = '#ffffff';
+  // 総攻撃中も対象を見失わないよう、属性色とは分離した赤で表示する。
+  // 画面を覆いすぎないよう、演出中は少しだけ薄くする。
+  const tint = '#ff3b3b';
   parts.bracketMat.color.set(tint);
   parts.chevMat.color.set(tint);
   parts.ringMat.color.set(tint);
@@ -1201,20 +1196,20 @@ function updateLockOnReticle(): void {
   const pulse = 1 + Math.sin(t * 4.2) * 0.035;
   const bs = frame * (1.75 - 0.75 * eased) * pulse;
   parts.brackets.scale.set(bs, bs, 1);
-  parts.bracketMat.opacity = 0.25 + 0.75 * eased;
+  parts.bracketMat.opacity = (0.25 + 0.75 * eased) * (coopActive ? 0.72 : 1);
 
   // ② ▼: 枠の少し上で、ゆっくり上下にゆれる
   const cs = 0.32 * Math.min(1.5, 0.8 + scaleOfEnemy * 0.4);
   parts.chevron.scale.set(cs, cs, 1);
   parts.chevron.position.y = (topY - centerY) + 0.32 + 0.07 * Math.sin(t * 4.2 + 1.2);
-  parts.chevMat.opacity = 0.35 + 0.65 * eased;
+  parts.chevMat.opacity = (0.35 + 0.65 * eased) * (coopActive ? 0.72 : 1);
 
   // ③ 足元の輪: 地面に置き、ゆっくり回る
   const ringSize = Math.max(bodySize.x, bodySize.z) * 1.15 + 0.5;
   parts.ring.scale.set(ringSize, ringSize, 1);
   parts.ring.position.y = (targetMesh!.position.y + 0.06) - lockOnReticle.position.y;
   parts.ring.rotation.z = t * 0.7;
-  parts.ringMat.opacity = 0.7 * (0.35 + 0.65 * eased);
+  parts.ringMat.opacity = 0.7 * (0.35 + 0.65 * eased) * (coopActive ? 0.72 : 1);
 }
 
 /* ---------------------------------------------------------

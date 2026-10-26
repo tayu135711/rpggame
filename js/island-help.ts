@@ -21,6 +21,7 @@ function openHelpBook(): void {
             : 'やること帳を確認して、未体験の機能を1つ試してみよう。';
   }
   if (helpModal) helpModal.style.display = 'flex';
+  (helpCloseButton as HTMLButtonElement | null)?.focus();
 }
 
 function closeHelpBook(): void {
@@ -35,5 +36,13 @@ helpCloseButton?.addEventListener('click', closeHelpBook);
 helpModal?.addEventListener('click', (event) => {
   if (event.target === helpModal) closeHelpBook();
 });
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (helpModal?.style.display !== 'flex') return;
+  const key = event.key.toLowerCase();
+  if (key !== 'escape' && key !== 'x') return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeHelpBook();
+}, true);
 
 window.openHelpBook = openHelpBook;

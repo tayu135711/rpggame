@@ -80,6 +80,7 @@ function openGachaModal() {
   currentGachaTab = 'equip';
   gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費。島の成長に合わせた装備が1つ出るよ`;
   gachaModal.style.display = 'flex';
+  (document.getElementById('btn-gacha-close') as HTMLButtonElement | null)?.focus();
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
 }
 window.openGachaModal = openGachaModal;

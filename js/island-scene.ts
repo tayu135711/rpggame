@@ -514,6 +514,7 @@ const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;
 islandScene.add(takeoNPC);
+(window as any).getDialogueSpeakerModel = (speaker: string) => speaker === 'タケオ' ? takeoNPC : null;
 
 /* ---------------------------------------------------------
    チュートリアル導線 (2026/08/17 追加)

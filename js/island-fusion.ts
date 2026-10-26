@@ -595,6 +595,16 @@ document.getElementById('btn-gacha-close')!.addEventListener('click', () => {
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
 });
 
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  const key = event.key.toLowerCase();
+  if (gachaModal.style.display !== 'flex' || (key !== 'escape' && key !== 'x')) return;
+  const closeBtn = document.getElementById('btn-gacha-close') as HTMLButtonElement | null;
+  if (closeBtn?.disabled) return; // 抽選演出中は結果を壊さない
+  event.preventDefault();
+  event.stopPropagation();
+  closeBtn?.click();
+}, true);
+
 document.getElementById('tab-equip')!.addEventListener('click', () => {
   currentGachaTab = 'equip';
   gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費。島の成長に合わせた装備が1つ出るよ`;
@@ -611,6 +621,7 @@ function openPremiumEquipGacha(): void {
   currentGachaTab = 'premium';
   gachaResultEl.textContent = `星5・栄養装備ガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}こ消費して、特別効果つき装備を1つひくよ`;
   gachaModal.style.display = 'flex';
+  (document.getElementById('btn-gacha-close') as HTMLButtonElement | null)?.focus();
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
 }
 window.openPremiumEquipGacha = openPremiumEquipGacha;

@@ -30,9 +30,27 @@ const islandObstacles = [
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
   { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
+  // 広場の小道具も見た目と同じ位置で止まるようにする
+  { x: -3.8, z: 3.4, r: 0.32 }, { x: 3.8, z: 3.4, r: 0.32 },
+  { x: -3.8, z: -4.6, r: 0.32 }, { x: 3.8, z: -4.6, r: 0.32 },
+  { x: -2.6, z: 4.2, r: 0.82 }, { x: 2.6, z: 4.2, r: 0.82 },
+  // 常設のヤシの木。幹の根元だけを塞ぎ、通路は広く残す。
+  { x: 5.6, z: 2.4, r: 0.58 }, { x: -5.9, z: 2.0, r: 0.58 },
+  { x: 3.4, z: 5.4, r: 0.58 }, { x: -3.6, z: 5.6, r: 0.58 },
+  { x: 2.6, z: -6.0, r: 0.58 },
 ];
+const islandDynamicObstacles: Array<{ key: string; x: number; z: number; r: number }> = [];
+(window as any).registerIslandDynamicObstacle = (key: string, x: number, z: number, r: number) => {
+  const existing = islandDynamicObstacles.find(o => o.key === key);
+  if (existing) { existing.x = x; existing.z = z; existing.r = r; }
+  else islandDynamicObstacles.push({ key, x, z, r });
+};
+(window as any).unregisterIslandDynamicObstacle = (key: string) => {
+  const index = islandDynamicObstacles.findIndex(o => o.key === key);
+  if (index >= 0) islandDynamicObstacles.splice(index, 1);
+};
 function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
-  return islandObstacles.some(o => {
+  const hitsStatic = islandObstacles.some(o => {
     // 港の円形コリジョンは桟橋の上にもかかっていたため、見た目では通れる
     // 桟橋の入口〜船の手前で止まることがあった。桟橋レーン上では港の
     // オブジェクト衝突だけを無効にし、海へ出られる範囲は既存の桟橋判定に任せる。
@@ -44,6 +62,8 @@ function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
     if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z && !takeoNPC.visible) return false;
     return Math.hypot(x - o.x, z - o.z) < o.r + margin;
   });
+  if (hitsStatic) return true;
+  return islandDynamicObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
 }
 
 /* ---------------------------------------------------------
@@ -279,7 +299,8 @@ function updateIslandPlayer(dt: number) {
  */
 function followIslandCamera(snap: boolean = false) {
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
-  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.4, 5.6).multiplyScalar(camDistanceScale));
+  // 島の小道具が画面いっぱいに迫りすぎないよう、少し引いた視点にする。
+  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.8, 6.5).multiplyScalar(camDistanceScale));
   if (snap) islandCamera.position.copy(targetPos);
   else islandCamera.position.lerp(targetPos, 0.1);
   islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.35, 0)));

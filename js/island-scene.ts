@@ -263,8 +263,8 @@ refreshItemShopLockVisual();
 // ガチャの建物(-6.5,-2.6)からの距離が約0.22しかなく、建物モデルに木がめり込んで
 // 表示されていたため、建物と重ならない位置まで外側へ離した。
 const islandTreeSpots = [
-  [5.6, 2.4], [-5.9, 2.0], [8.2, -1.0], [-8.2, -1.0],
-  [3.4, 5.4], [-3.6, 5.6], [0.4, 6.6], [-1.4, -6.4], [2.6, -6.0],
+  [5.6, 2.4], [-5.9, 2.0],
+  [3.4, 5.4], [-3.6, 5.6], [-1.4, -6.4], [2.6, -6.0],
 ];
 islandTreeSpots.forEach(([x, z]) => {
   islandScene.add(buildPalmTree(x!, z!, 0.9 + Math.random() * 0.3));
@@ -328,7 +328,7 @@ function buildBoundaryRocks(radius: number): void {
     const boundaryRock = buildRockClusterProp();
     boundaryRock.position.set(bx, 0, bz);
     boundaryRock.rotation.y = Math.random() * Math.PI * 2;
-    const rs = 0.5 + Math.random() * 0.25;
+    const rs = 0.36 + Math.random() * 0.18;
     boundaryRock.scale.set(rs, rs, rs);
     islandScene.add(boundaryRock);
     islandBoundaryRocks.push(boundaryRock);
@@ -524,8 +524,8 @@ islandScene.add(takeoNPC);
 const islandGuideGroup = new THREE.Group();
 islandScene.add(islandGuideGroup);
 const islandGuideMaterials = {
-  takeo: new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.82 }),
-  port:  new THREE.MeshBasicMaterial({ color: 0x82e6c0, transparent: true, opacity: 0.82 }),
+  takeo: new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.58 }),
+  port:  new THREE.MeshBasicMaterial({ color: 0x82e6c0, transparent: true, opacity: 0.58 }),
 };
 const islandGuidePaths = { takeo: new THREE.Group(), port: new THREE.Group() };
 const islandGuideTargets = { takeo: new THREE.Group(), port: new THREE.Group() };
@@ -533,7 +533,7 @@ islandGuideGroup.add(islandGuidePaths.takeo, islandGuidePaths.port, islandGuideT
 
 function addIslandGuidePath(group: any, from: any, to: any, material: any) {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
-  const count = Math.max(2, Math.floor(distance / 1.15));
+  const count = Math.max(2, Math.floor(distance / 1.6));
   for (let i = 1; i <= count; i++) {
     const t = i / count;
     const tile = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.035, 8), material);

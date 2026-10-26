@@ -124,6 +124,9 @@ function syncDecorationSlotsVisibility(): void {
       mesh.rotation.y = Math.atan2(-slot.x, -slot.z); // 島の中心を向く
       islandScene.add(mesh);
       decorationPlacedMeshes[slot.id] = mesh;
+      if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+        (window as any).registerIslandDynamicObstacle(`deco:${slot.id}`, slot.x, slot.z, 0.72);
+      }
     } else {
       if (!decorationModeActive) return;
       const marker = buildDecorationSlotMarker();
@@ -164,7 +167,10 @@ window.setDecorationMode = setDecorationMode;
  */
 function rebuildIslandDecorationsFromState(): void {
   Object.keys(decorationSlotMarkers).forEach(id => islandScene.remove(decorationSlotMarkers[id]));
-  Object.keys(decorationPlacedMeshes).forEach(id => islandScene.remove(decorationPlacedMeshes[id]));
+  Object.keys(decorationPlacedMeshes).forEach(id => {
+    islandScene.remove(decorationPlacedMeshes[id]);
+    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(`deco:${id}`);
+  });
   decorationSlotMarkers = {};
   decorationPlacedMeshes = {};
   syncDecorationSlotsVisibility();
@@ -400,6 +406,9 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   mesh.rotation.y = (typeof rotationOverride === 'number') ? rotationOverride : Math.atan2(-slot.x, -slot.z);
   islandScene.add(mesh);
   decorationPlacedMeshes[slotId] = mesh;
+  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+    (window as any).registerIslandDynamicObstacle(`deco:${slotId}`, slot.x, slot.z, 0.72);
+  }
 
   closeDecorationPicker();
   if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！`);
@@ -421,6 +430,9 @@ function removeDecoration(slotId: string): void {
   if (decorationPlacedMeshes[slotId]) {
     islandScene.remove(decorationPlacedMeshes[slotId]);
     delete decorationPlacedMeshes[slotId];
+  }
+  if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
+    (window as any).unregisterIslandDynamicObstacle(`deco:${slotId}`);
   }
   const marker = buildDecorationSlotMarker();
   marker.position.set(slot.x, 0, slot.z);

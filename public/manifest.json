@@ -1,7 +1,7 @@
 {
-  "name": "捕獲RPG",
-  "short_name": "捕獲RPG",
-  "description": "フィールドを探索してモンスターを捕まえよう！ブラウザで遊べる3D捕獲RPG。",
+  "name": "くうたび",
+  "short_name": "くうたび",
+  "description": "食べて、集めて、栄養で仲間と強くなる食べもの冒険RPG。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

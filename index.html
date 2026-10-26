@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
-<title>捕獲RPGデモ</title>
-<meta name="description" content="Three.js製の捕獲RPGデモ。フィールドを探索して電波人間を捕まえよう！">
+<title>くうたび｜食べて、集めて、強くなる冒険RPG</title>
+<meta name="description" content="くうたび。食べて、集めて、栄養で仲間と強くなる食べもの冒険RPG。">
 
 <!-- ========================================================
      PWA (スマホでホーム画面に追加してアプリのように起動できるようにする)
@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="捕獲RPG">
+<meta name="apple-mobile-web-app-title" content="くうたび">
 
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -37,8 +37,8 @@
      bootstrap()が実際の読み込み進捗に応じて#boot-loading-barの幅を更新し、
      完了時にフェードアウトして自身を消す(src/main.ts参照)。 -->
 <div id="boot-loading-screen">
-  <div id="boot-loading-logo">捕獲RPG</div>
-  <div id="boot-loading-sub">〜 ケーキとわがしの しま 〜</div>
+  <div id="boot-loading-logo">くうたび</div>
+  <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
   <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
 </div>
 
@@ -347,10 +347,16 @@
 <div id="title-screen">
   <div class="title-atmosphere" aria-hidden="true"><span class="title-spark spark-a">✦</span><span class="title-spark spark-b">✧</span><span class="title-spark spark-c">•</span><span class="title-cloud cloud-a"></span><span class="title-cloud cloud-b"></span></div>
   <div class="title-topline"><span class="title-world-mark">NIIGATA FOOD ADVENTURE</span><span class="title-version">ver. 1.0</span></div>
+  <div class="title-hero-art" aria-hidden="true">
+    <div class="title-hero-sun">☼</div>
+    <div class="title-hero-hill hill-back"></div><div class="title-hero-hill hill-front"></div>
+    <div class="title-hero-food food-protein">た</div><div class="title-hero-food food-vitamin">ビ</div><div class="title-hero-food food-mineral">ミ</div>
+    <div class="title-hero-path"></div>
+  </div>
   <div id="title-logo-wrap">
-    <div class="title-logo-badge">食べて、集めて、冒険する</div>
-    <div id="title-logo" class="display"><span>捕</span><span>獲</span><span>RPG</span></div>
-    <div id="title-sub">〜 ケーキと わがしの しま 〜</div>
+    <div class="title-logo-badge">食べて、集めて、強くなる</div>
+    <div id="title-logo" class="display"><span>くう</span><span>たび</span></div>
+    <div id="title-sub">〜 栄養でつながる 食べもの冒険RPG 〜</div>
     <div class="title-copy">おいしい仲間と、まだ見ぬ島へ。</div>
   </div>
   <div id="title-menu">

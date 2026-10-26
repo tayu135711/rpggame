@@ -270,8 +270,26 @@ function followIslandCamera(snap: boolean = false) {
   else islandCamera.position.lerp(targetPos, 0.1);
   islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.35, 0)));
 }
+// 2026/10/26 追加: タイトル画面の背景プレビュー。本編と別の動画を読み込まず、
+// 既存の島シーンと主人公モデルを短い往復移動に使う。
+let titlePreviewClock = 0;
+function updateTitleIslandPreview(dt: number) {
+  titlePreviewClock += dt;
+  const t = titlePreviewClock;
+  const x = Math.sin(t * 0.32) * 2.5;
+  const z = 3.8 + Math.cos(t * 0.32) * 1.7;
+  const previous = islandPlayer.position.clone();
+  islandPlayer.position.set(x, 0, z);
+  islandPlayer.rotation.y = Math.atan2(x - previous.x, z - previous.z);
+  updateWalkAnimation(islandPlayer, dt, true);
+  if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
+  const target = islandPlayer.position.clone().add(new THREE.Vector3(0, 1.05, 5.8));
+  islandCamera.position.lerp(target, Math.min(1, dt * 3));
+  islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.42, 0)));
+}
 // 他のクラシックスクリプトからも島シーンを確実に参照できるよう公開する。
 window.updateIslandPlayer = updateIslandPlayer;
+(window as any).updateTitleIslandPreview = updateTitleIslandPreview;
 window.islandRenderer = islandRenderer;
 window.islandScene = islandScene;
 window.islandCamera = islandCamera;

@@ -386,7 +386,8 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
 
   if (titleScreenOpen) {
-    // タイトル画面表示中は入力を受け付けず、島マップを背景として映すだけにする
+    // タイトル画面表示中は入力を受け付けず、島マップと歩く主人公を背景として映す
+    if (typeof (window as any).updateTitleIslandPreview === 'function') (window as any).updateTitleIslandPreview(dt);
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     window.islandComposer?.render();
     return;

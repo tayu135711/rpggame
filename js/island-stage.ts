@@ -116,6 +116,8 @@ function isIslandMenuOpen() {
 }
 
 let lastIslandFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイマー
+let smoothIslandMoveX = 0;
+let smoothIslandMoveZ = 0;
 
 function updateIslandPlayer(dt: number) {
   if (openingCutscenePlaying) return;
@@ -144,9 +146,17 @@ function updateIslandPlayer(dt: number) {
     if (keys['d'] || keys['arrowright']) dx += 1;
   }
 
-  if (dx !== 0 || dz !== 0) {
-    const len = Math.hypot(dx, dz);
-    dx /= len; dz /= len;
+  let desiredDx = dx, desiredDz = dz;
+  if (desiredDx !== 0 || desiredDz !== 0) {
+    const len = Math.hypot(desiredDx, desiredDz);
+    desiredDx /= len; desiredDz /= len;
+  }
+  const moveBlend = 1 - Math.exp(-14 * dt);
+  smoothIslandMoveX += (desiredDx - smoothIslandMoveX) * moveBlend;
+  smoothIslandMoveZ += (desiredDz - smoothIslandMoveZ) * moveBlend;
+  dx = smoothIslandMoveX;
+  dz = smoothIslandMoveZ;
+  if (Math.hypot(dx, dz) > 0.001) {
     // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
     const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
     // 2026/10/07 追加: Bダッシュ
@@ -218,8 +228,12 @@ function updateIslandPlayer(dt: number) {
     }
     islandPlayer.position.x = nx;
     islandPlayer.position.z = nz;
-    // 入力方向(dx, dz)の向きを向く
-    islandPlayer.rotation.y = Math.atan2(dx, dz);
+    // 入力方向へ向きも補間し、方向転換をなめらかにする。
+    const targetAngle = Math.atan2(dx, dz);
+    let angleDelta = targetAngle - islandPlayer.rotation.y;
+    while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
+    while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+    islandPlayer.rotation.y += angleDelta * (1 - Math.exp(-18 * dt));
     // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。実際に位置が動いた
     // フレームだけ、一定間隔(280ms)ごとに軽い足音を鳴らす(毎フレーム鳴らすと
     // うるさくなるため間引く)。
@@ -231,7 +245,7 @@ function updateIslandPlayer(dt: number) {
       }
     }
   }
-  updateWalkAnimation(islandPlayer, dt, dx !== 0 || dz !== 0);
+  updateWalkAnimation(islandPlayer, dt, Math.hypot(dx, dz) > 0.05);
   if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
   updateItemShopProximity();
   updateDiamondShopProximity();

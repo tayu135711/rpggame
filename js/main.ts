@@ -127,6 +127,8 @@ window.refreshPlayerFieldModel = function refreshPlayerFieldModel() {
 };
 
 let playerAngle = 0;
+let smoothFieldMoveX = 0;
+let smoothFieldMoveZ = 0;
 let lastFieldFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイマー(島側と対の実装)
 
 /* ---------------------------------------------------------
@@ -438,13 +440,21 @@ function animate() {
     if (keys['a'] || keys['arrowleft'])  dx -= 1;
     if (keys['d'] || keys['arrowright']) dx += 1;
 
-    if (dx !== 0 || dz !== 0) {
+    let desiredDx = dx, desiredDz = dz;
+    if (desiredDx !== 0 || desiredDz !== 0) {
       if (typeof applyFoodPoisonMovementJitter === 'function') {
-        const jittered = applyFoodPoisonMovementJitter(dx, dz);
-        dx = jittered.dx; dz = jittered.dz;
+        const jittered = applyFoodPoisonMovementJitter(desiredDx, desiredDz);
+        desiredDx = jittered.dx; desiredDz = jittered.dz;
       }
-      const len = Math.hypot(dx, dz);
-      dx /= len; dz /= len;
+      const len = Math.hypot(desiredDx, desiredDz);
+      desiredDx /= len; desiredDz /= len;
+    }
+    const moveBlend = 1 - Math.exp(-14 * dt);
+    smoothFieldMoveX += (desiredDx - smoothFieldMoveX) * moveBlend;
+    smoothFieldMoveZ += (desiredDz - smoothFieldMoveZ) * moveBlend;
+    dx = smoothFieldMoveX;
+    dz = smoothFieldMoveZ;
+    if (Math.hypot(dx, dz) > 0.001) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
       // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
       const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
@@ -471,7 +481,11 @@ function animate() {
       }
       player.position.x = nx;
       player.position.z = nz;
-      playerAngle      = Math.atan2(dx, dz);
+      const targetAngle = Math.atan2(dx, dz);
+      let angleDelta = targetAngle - playerAngle;
+      while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
+      while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+      playerAngle += angleDelta * (1 - Math.exp(-18 * dt));
       player.rotation.y = playerAngle;
       window.playerAngle = playerAngle; // 2026/09/24 修正: maze-render.tsのミニマップがwindow.playerAngleを参照するため同期する
       // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加(島側と同じ間引き方式)。
@@ -484,7 +498,7 @@ function animate() {
         }
       }
     }
-    updateWalkAnimation(player, dt, dx !== 0 || dz !== 0);
+    updateWalkAnimation(player, dt, Math.hypot(dx, dz) > 0.05);
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
     updateFieldFollowers(dt);
     updateTorches();

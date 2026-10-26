@@ -1748,6 +1748,21 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 #title-screen::before { background:linear-gradient(180deg,rgba(110,220,227,.18),rgba(8,30,45,.28)),radial-gradient(ellipse at 50% 20%,rgba(255,255,255,.16),transparent 42%); }
 .title-hero-art { display:none; }
 
+/* 2026/10/26 タイトル画面の情報量整理 */
+#title-screen::after { display:none; }
+.title-bottom-panel { display:none !important; }
+.title-topline { color:rgba(255,247,208,.68); text-shadow:1px 2px 3px rgba(12,37,48,.45); }
+#title-logo-wrap { text-shadow:3px 4px 0 rgba(20,59,69,.62), 0 0 18px rgba(255,228,139,.22); }
+.title-logo-badge { box-shadow:0 3px 0 rgba(112,67,29,.28); }
+#title-menu { width:min(360px,34vw); gap:7px; }
+.title-btn { min-height:49px; padding:6px 14px 6px 11px; border:1.5px solid rgba(255,248,221,.55); border-radius:12px; box-shadow:2px 3px 0 rgba(12,45,58,.34); backdrop-filter:blur(3px); }
+.title-btn:hover:not(:disabled), .title-btn:focus-visible:not(:disabled) { transform:translateX(4px); }
+.title-btn-primary { border-color:rgba(255,241,178,.9); }
+.title-btn-secondary { border-color:rgba(184,240,229,.72); }
+.title-btn-quiet { border-color:rgba(205,226,228,.54); }
+.title-btn small { opacity:.72; }
+@media (max-width:760px) { #title-menu { width:auto; } }
+
 /* 2026/07/25 修正: 以前は中央に固定サイズの箱で表示していて周りに余白(枠外の背景)が
    見えてしまっていたため、3Dビューを画面いっぱいに広げ、UIはその上に重ねる形にした */
 #island-canvas-wrap {

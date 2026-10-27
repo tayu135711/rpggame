@@ -1270,6 +1270,19 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (!busy) {
     const breath = Math.sin(t * 1.8) * 0.008;
     model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * 0.006;
+    // バトルモデルは enhanceCharacterModel() の後で battle-scene.ts が
+    // battleScale を設定するため、presentation.baseScale は生成直後の
+    // 値(通常は1)のままになっている。これを毎フレームそのまま使うと、
+    // 攻撃中(バトル側の倍率)→待機中(1倍)の切り替えで急に巨大化する。
+    // バトル側が保持している基準倍率を、待機演出の基準にも同期する。
+    const battleBaseScale = model.userData.baseScale;
+    if (typeof battleBaseScale === 'number' && Number.isFinite(battleBaseScale)) {
+      if (!presentation.baseScale || presentation.baseScale.x !== battleBaseScale
+        || presentation.baseScale.y !== battleBaseScale || presentation.baseScale.z !== battleBaseScale) {
+        presentation.baseScale = presentation.baseScale || new THREE.Vector3();
+        presentation.baseScale.set(battleBaseScale, battleBaseScale, battleBaseScale);
+      }
+    }
     if (presentation.baseScale) {
       model.scale.copy(presentation.baseScale);
       model.scale.y *= (1 + breath);

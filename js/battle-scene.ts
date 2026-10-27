@@ -1125,6 +1125,14 @@ function updateLockOnReticle(): void {
   // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
   // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
   updateBattleBgWisps();
+
+  // 2026/10/27: 赤いロックオン演出は画面上で常時目立ちすぎるため停止する。
+  // isLockedOn / targetIdx 自体は、総攻撃などの攻撃対象固定に使うので維持する。
+  if (lockOnReticle) {
+    lockOnReticle.visible = false;
+  }
+  return;
+
   const coopActive = Boolean(window.battleCinematic?.active);
   const state = battleState || window.battleState;
   const targetIndex = state && Number.isInteger(state.targetIdx) ? state.targetIdx : -1;

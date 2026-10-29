@@ -1668,7 +1668,7 @@ test('ステージ4の乗っ取りは抵抗・沈黙・事後確認を順に描�
   const src = readSrc('js/story.ts');
   const victory = src.match(/stage4BossVictory:\s*\[([\s\S]*?)\n  \],/);
   assert.ok(victory, 'ステージ4勝利会話があること');
-  const beats = ['黒いしぶき', '離れて！', '体が、勝手に', '波の音だけ', '覚えてない'];
+  const beats = ['黒いしぶき', 'タケオ、大丈夫', '体が、勝手に', '波の音だけ', '覚えてない'];
   const positions = beats.map(beat => victory[1].indexOf(beat));
   assert.ok(positions.every(position => position >= 0), `必要な物語の拍があること: ${positions}`);
   assert.ok(positions.every((position, index) => index === 0 || position > positions[index - 1]), '事件→抵抗→沈黙→事後確認の順になっている');

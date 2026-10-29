@@ -976,11 +976,14 @@ function placeBattleModels(): void {
   const fighters: any[] = typeof getFightersFn === 'function' ? getFightersFn() : [];
   const n        = fighters.length;
   const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
-  const scale    = 0.6;
+  // 2026/10/29 調整: 手前の味方(特に主人公)が大きすぎて敵を遮っていたため、
+  // 主人公は0.44、仲間モンスターは0.48に縮小して画面の見晴らしを確保
+  const defaultScale = 0.48;
 
   fighters.forEach((f, i) => {
     const buildTrainerFn = window.buildTrainerModel;
-    const m = f.isTrainer
+    const isTrainer = Boolean(f.isTrainer);
+    const m = isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']), appearance: f.appearance, gender: f.gender }) : new THREE.Object3D())
       : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
     const allyAccent = typeof window.getCharacterAccentColor === 'function'
@@ -994,13 +997,14 @@ function placeBattleModels(): void {
         window.applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
       }
     }
-    m.scale.set(scale, scale, scale);
+    const currentScale = isTrainer ? 0.44 : defaultScale;
+    m.scale.set(currentScale, currentScale, currentScale);
     const px = (i - (n - 1) / 2) * spacing;
     const pz = ALLY_BATTLE_Z;
     m.position.set(px, 0, pz);
     m.rotation.y        = Math.PI; // 敵の方向を向く
     m.userData.fighter   = f;
-    m.userData.baseScale = scale;
+    m.userData.baseScale = currentScale;
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
     m.userData.baseRotationY = m.rotation.y;
@@ -1013,19 +1017,23 @@ function placeBattleModels(): void {
   // 敵モデル
   if (battleState && battleState.enemies) {
     const layout     = getEnemyLayout(battleState.enemies.length);
-    const groupScale = battleState.enemies.length > 1 ? 0.86 : 1;
+    // 2026/10/29 調整: 奥にいる敵(特にボス)が小さく見えがちだったため、
+    // ボスは1.5倍、一般敵も遠近感に合わせて1.2倍ベースに拡大
+    const groupScale = battleState.enemies.length > 1 ? 0.95 : 1.15;
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
       const enemyAccent = typeof window.getCharacterAccentColor === 'function'
         ? window.getCharacterAccentColor(e.type?.element, 0xff617a)
         : 0xff617a;
-      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, e.isBoss || e.isGuardBoss
+      const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss);
+      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, isBossType
         ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
         : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
-      const bScale = (e.type?.battleScale || 1) * groupScale;
+      const bossMultiplier = isBossType ? 1.5 : 1.0;
+      const bScale = (e.type?.battleScale || 1.0) * groupScale * bossMultiplier;
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;
       m.userData.baseX     = pos.x;
@@ -1064,160 +1072,22 @@ function makeLockOnTexture(draw: (ctx: CanvasRenderingContext2D, size: number) =
 }
 
 function buildLockOnReticleSprite(): any {
+  // 2026/10/29: 赤いロックオン枠(四隅のL字・頭上の逆三角・足元のリング)は
+  // 画面の視認性を損ねるため完全廃止。空のGroupを返し、描画しない。
   const group: any = new THREE.Group();
-
-  // ① 四隅の枠(白で描いて、色はマテリアルで付ける)
-  const bracketTex = makeLockOnTexture((ctx, S) => {
-    const c = S / 2, r = S * 0.36, len = S * 0.2;
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.shadowColor = 'rgba(255,255,255,0.9)'; ctx.shadowBlur = 8;
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 7;
-    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
-      const x = c + sx! * r, y = c + sy! * r;
-      ctx.beginPath(); ctx.moveTo(x - sx! * len, y); ctx.lineTo(x, y); ctx.lineTo(x, y - sy! * len); ctx.stroke();
-    });
-    ctx.shadowBlur = 0; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(c, c, 4, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill(); // 中心の点
-  });
-  const bracketMat = new THREE.SpriteMaterial({ map: bracketTex, transparent: true, depthTest: false });
-  const brackets = new THREE.Sprite(bracketMat);
-  brackets.renderOrder = 999;
-  group.add(brackets);
-
-  // ② 頭上の▼
-  const chevTex = makeLockOnTexture((ctx, S) => {
-    const c = S / 2;
-    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 6;
-    ctx.beginPath(); ctx.moveTo(c - S * 0.3, S * 0.3); ctx.lineTo(c + S * 0.3, S * 0.3); ctx.lineTo(c, S * 0.72); ctx.closePath();
-    ctx.fillStyle = '#ffffff'; ctx.fill();
-    ctx.shadowBlur = 0; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
-  }, 64);
-  const chevMat = new THREE.SpriteMaterial({ map: chevTex, transparent: true, depthTest: false });
-  const chevron = new THREE.Sprite(chevMat);
-  chevron.renderOrder = 999;
-  group.add(chevron);
-
-  // ③ 足元の光る輪(点線)
-  const ringTex = makeLockOnTexture((ctx, S) => {
-    const c = S / 2;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 7; ctx.lineCap = 'round';
-    const seg = 14;
-    for (let k = 0; k < seg; k++) {
-      const a0 = (k / seg) * Math.PI * 2, a1 = a0 + (Math.PI * 2 / seg) * 0.55;
-      ctx.beginPath(); ctx.arc(c, c, S * 0.44, a0, a1); ctx.stroke();
-    }
-    ctx.lineWidth = 3; ctx.globalAlpha = 0.65;
-    ctx.beginPath(); ctx.arc(c, c, S * 0.34, 0, Math.PI * 2); ctx.stroke();
-  }, 256);
-  const ringMat = new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.renderOrder = 4;
-  group.add(ring);
-
-  group.userData.parts = { brackets, bracketMat, chevron, chevMat, ring, ringMat };
+  group.visible = false;
   return group;
 }
 
-/** 現在ターゲット中の敵の頭上にロックオン枠を表示・追従・回転させる */
+/** 現在ターゲット中の敵の頭上にロックオン枠を表示・追従・回転させる (現在は背景演出の更新のみ行い、レティクルは描画しない) */
 function updateLockOnReticle(): void {
-  // 2026/09/10 追加: この関数はバトル中にmain.tsのanimate()から毎フレーム呼ばれているため、
-  // battle-scene.ts以外のファイルを変更せずに済むよう、背景の浮遊光点アニメもここで一緒に進める。
+  // 2026/09/10 追加: 背景の浮遊光点アニメを進める
   updateBattleBgWisps();
 
-  // 2026/10/27: 赤いロックオン演出は画面上で常時目立ちすぎるため停止する。
-  // isLockedOn / targetIdx 自体は、総攻撃などの攻撃対象固定に使うので維持する。
+  // 赤いロックオン枠・総攻撃時のレティクルは常時完全に非表示
   if (lockOnReticle) {
     lockOnReticle.visible = false;
   }
-  return;
-
-  const coopActive = Boolean(window.battleCinematic?.active);
-  const state = battleState || window.battleState;
-  const targetIndex = state && Number.isInteger(state.targetIdx) ? state.targetIdx : -1;
-  const targetMesh: any = targetIndex >= 0 ? enemyBattleModels[targetIndex] : null;
-  if (!targetMesh) {
-    if (lockOnReticle) lockOnReticle.visible = false;
-    lockOnReticleTrackedMesh = null;
-    return;
-  }
-  if (!lockOnReticle) {
-    lockOnReticle = buildLockOnReticleSprite();
-    battleScene.add(lockOnReticle);
-  }
-  lockOnReticle.visible = true;
-  // 2026/10/20 変更: 枠は敵の「実際の大きさ」に合わせる(以前は頭の上に固定の高さで浮いていた)。
-  // バウンディングボックスから、体の中心・高さ・幅を求め、枠は体を囲み、▼は頭上、輪は足元に置く。
-  const bbox = new THREE.Box3().setFromObject(targetMesh);
-  const bodySize = new THREE.Vector3(1, 1.5 * (targetMesh!.userData.baseScale || 1), 1);
-  let centerY = targetMesh!.position.y + 0.75 * (targetMesh!.userData.baseScale || 1);
-  let topY = targetMesh!.position.y + bodySize.y;
-  if (!bbox.isEmpty()) {
-    bbox.getSize(bodySize);
-    centerY = (bbox.min.y + bbox.max.y) / 2;
-    topY = bbox.max.y;
-  }
-  const goalX = targetMesh!.position.x;
-  const goalY = centerY;
-  const goalZ = targetMesh!.position.z;
-
-  // 2026/09/16 修正: 「総攻撃時にロックオンがしっかり一体の敵に向いているか怪しい」
-  // との指摘を受けて調査。総攻撃の集中攻撃ロジック自体は正しく同じ敵を狙い続けていたが、
-  // レティクルの表示側が毎フレーム targetMesh.position へ瞬間ワープ(position.set)して
-  // いたため、狙う敵が切り替わった瞬間(ロック対象が倒れて次の敵に切り替わる等)に
-  // レティクルが一瞬でテレポートし、「ふらついている/信用できない」ように見えていた。
-  // 敵が切り替わったフレームだけ検出し、以後は目標座標へなめらかに追従(lerp)させる。
-  const targetChanged = lockOnReticleTrackedMesh !== targetMesh!;
-  if (targetChanged) {
-    lockOnReticleTrackedMesh = targetMesh!;
-    lockOnReacquireAt = battleNow();
-    if (lockOnReticle.userData.lastX === undefined) {
-      // 初回表示時だけは補間せず即座に出す(バトル開始直後に画面端から
-      // ゆっくり飛んでくるように見えるのを避ける)。
-      lockOnReticle.position.set(goalX, goalY, goalZ);
-    }
-  }
-  const lerpT = 0.3; // 1フレームあたりの追従率。大きいほど速く追いつく
-  lockOnReticle.position.x += (goalX - lockOnReticle.position.x) * lerpT;
-  lockOnReticle.position.y += (goalY - lockOnReticle.position.y) * lerpT;
-  lockOnReticle.position.z += (goalZ - lockOnReticle.position.z) * lerpT;
-  lockOnReticle.userData.lastX = lockOnReticle.position.x;
-
-  const parts = lockOnReticle.userData.parts;
-  if (!parts) return;
-  const scaleOfEnemy = targetMesh!.userData.baseScale || 1;
-  const nowMs = battleNow();
-  const t = nowMs / 1000;
-  // 総攻撃中も対象を見失わないよう、属性色とは分離した赤で表示する。
-  // 画面を覆いすぎないよう、演出中は少しだけ薄くする。
-  const tint = '#ff3b3b';
-  parts.bracketMat.color.set(tint);
-  parts.chevMat.color.set(tint);
-  parts.ringMat.color.set(tint);
-
-  // ① 枠: 捕捉した瞬間に大きな枠が絞り込まれる(0.26秒)。そのあとはゆっくり脈打つ
-  const since = nowMs - lockOnReacquireAt;
-  const k = Math.max(0, Math.min(1, since / 260));
-  const eased = 1 - Math.pow(1 - k, 3);
-  const frame = Math.max(0.9, Math.min(4.6, Math.max(bodySize.x, bodySize.y) * 1.2 + 0.3));
-  const pulse = 1 + Math.sin(t * 4.2) * 0.035;
-  const bs = frame * (1.75 - 0.75 * eased) * pulse;
-  parts.brackets.scale.set(bs, bs, 1);
-  parts.bracketMat.opacity = (0.25 + 0.75 * eased) * (coopActive ? 0.72 : 1);
-
-  // ② ▼: 枠の少し上で、ゆっくり上下にゆれる
-  const cs = 0.32 * Math.min(1.5, 0.8 + scaleOfEnemy * 0.4);
-  parts.chevron.scale.set(cs, cs, 1);
-  parts.chevron.position.y = (topY - centerY) + 0.32 + 0.07 * Math.sin(t * 4.2 + 1.2);
-  parts.chevMat.opacity = (0.35 + 0.65 * eased) * (coopActive ? 0.72 : 1);
-
-  // ③ 足元の輪: 地面に置き、ゆっくり回る
-  const ringSize = Math.max(bodySize.x, bodySize.z) * 1.15 + 0.5;
-  parts.ring.scale.set(ringSize, ringSize, 1);
-  parts.ring.position.y = (targetMesh!.position.y + 0.06) - lockOnReticle.position.y;
-  parts.ring.rotation.z = t * 0.7;
-  parts.ringMat.opacity = 0.7 * (0.35 + 0.65 * eased) * (coopActive ? 0.72 : 1);
 }
 
 /* ---------------------------------------------------------

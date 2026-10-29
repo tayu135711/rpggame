@@ -1097,22 +1097,44 @@ const STAGE_DISCOVERY_PREVIEWS: Record<number, { mood: string; foods: string[]; 
   13: { mood: '甘くて、ほろ苦い記憶', foods: ['スイートポテト', 'あんぱん', '焼き菓子'], hint: '食材に宿る記憶と、仲間の過去をたどろう。' },
 };
 
+function updateStageSelectHud(): void {
+  const staminaEl = document.getElementById('stage-hud-stamina');
+  const coinsEl   = document.getElementById('stage-hud-coins');
+  const diaEl     = document.getElementById('stage-hud-diamonds');
+  if (staminaEl) staminaEl.textContent = `${(typeof stamina !== 'undefined') ? stamina : 0}/${(typeof MAX_STAMINA !== 'undefined') ? MAX_STAMINA : 3}`;
+  if (coinsEl)   coinsEl.textContent   = String((typeof coins !== 'undefined') ? coins : 0);
+  if (diaEl)     diaEl.textContent     = String((typeof diamonds !== 'undefined') ? diamonds : 0);
+}
+
 function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
-  STAGES.forEach(st => {
-    const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
-    const tile = document.createElement('div');
-    tile.className = `stage-tile${st.unlocked ? '' : ' locked'}`;
-    tile.innerHTML = `
-      <div class="stage-tile-art" style="background:linear-gradient(150deg, ${c1}, ${c2});">
-        <span class="stage-tile-letter">${st.unlocked ? st.letter : '🔒'}</span>
-        <span class="stage-tile-no">STAGE ${st.no}</span>
-      </div>
-      <div class="stage-tile-name">${st.unlocked ? st.name : `ステージ${st.no}`}</div>
-      ${st.unlocked ? '' : `<div class="stage-tile-lock-hint">${getStageUnlockHint(st.no)}</div>`}`;
-    tile.addEventListener('click', () => selectStage(st, tile));
-    stageSelectGridEl.appendChild(tile);
+  let firstSelectable: any = null;
+  let firstItemEl: any = null;
+
+  STAGES.forEach((st, idx) => {
+    const item = document.createElement('div');
+    const isCleared = Boolean((window as any).isStageCleared ? (window as any).isStageCleared(st.no) : (st.no === 1 ? true : st.unlocked));
+    item.className = `stage-list-item${st.unlocked ? '' : ' locked'}`;
+    item.innerHTML = `
+      <div class="stage-item-check${st.unlocked ? '' : ' locked-check'}">${st.unlocked ? (isCleared ? '✓' : st.no) : '🔒'}</div>
+      <div class="stage-item-text">${st.unlocked ? `${st.no}. ${st.name}` : `ステージ${st.no} (未解放)`}</div>
+    `;
+    item.addEventListener('click', () => {
+      if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+      selectStage(st, item);
+    });
+    stageSelectGridEl.appendChild(item);
+
+    if (st.unlocked && (!firstSelectable || (selectedStage && selectedStage.no === st.no))) {
+      firstSelectable = st;
+      firstItemEl = item;
+    }
   });
+
+  // 初期選択（最後に選んだステージまたは最初の解放済みステージ）
+  if (firstSelectable && firstItemEl) {
+    selectStage(firstSelectable, firstItemEl);
+  }
 }
 
 function getStageUnlockHint(stageNo: number): string {
@@ -1141,44 +1163,33 @@ function getStageCaution(stageNo: number): string {
 }
 
 function selectStage(st: any, tileEl: any) {
-  document.querySelectorAll('.stage-tile').forEach(d => d.classList.remove('selected'));
+  document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
   if (tileEl) tileEl.classList.add('selected');
   selectedStage = st;
   const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
 
-  // 2026/08/17 修正: 見出しバー(#stage-detail-banner)はステージ名+推奨Lvを
-  // 見せる色帯に変更したため、ここにはテーマカラーのグラデーションだけを敷く。
-  // 実際の戦闘背景イラスト(STAGE_BG_IMAGES)は、代わりに右側のサムネ枠の
-  // 背景として使う(添付デザインの「サムネ画像」に相当する見せ方)。
-  const bannerEl = document.getElementById('stage-detail-banner')!;
-  bannerEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
-  const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
+  // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & テーマカラー)
   const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
+  const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
   if (scenePreviewEl) {
     scenePreviewEl.style.background = bgImage
       ? `linear-gradient(90deg, rgba(18,12,20,.64), rgba(18,12,20,.08)), url('${bgImage}') center/cover no-repeat`
-      : `linear-gradient(150deg, ${c1}, ${c2})`;
+      : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!bgImage);
-    scenePreviewEl.querySelector('span')!.textContent = bgImage ? 'この島の探索風景' : 'まだ見えない探索風景';
+    const span = scenePreviewEl.querySelector('span');
+    if (span) span.textContent = bgImage ? 'この島の探索風景' : 'まだ見えない探索風景';
   }
 
-  // ボスサムネ: そのステージのボスを、既存の3Dモデル→アイコン画像パイプラインで
-  // 撮影したものをそのまま使う。取得できない(未解放/ボス無し)場合は絵文字アイコンにフォールバック
+  // ボスサムネ: そのステージのボスモデル画像
   const bossImgEl  = document.getElementById('stage-detail-boss-img')! as HTMLImageElement;
   const fallbackEl = document.getElementById('stage-detail-icon-fallback')!;
-  const bossWrapEl = document.getElementById('stage-detail-boss-wrap')!;
-  fallbackEl.textContent = st.unlocked ? st.letter : '錠';
+  fallbackEl.textContent = st.unlocked ? st.letter : '🔒';
   fallbackEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
-  bossWrapEl.style.background = bgImage
-    ? `url('${bgImage}') center/cover no-repeat`
-    : 'var(--paper)';
 
   let bossIconUrl = null;
   if (st.unlocked && typeof getStageIconMonsterType === 'function') {
     const bossType = getStageIconMonsterType(st.no);
     if (bossType && typeof getMonsterTypeIconUrl === 'function') {
-      // bossType(EnemyTypeLike)は build を必須プロパティとして持たないため、
-      // 静的にbuildの有無を保証できない。実体は必ずbuildを持つENEMY_TYPESの要素。
       try { bossIconUrl = getMonsterTypeIconUrl(bossType as unknown as Parameters<typeof getMonsterTypeIconUrl>[0]); } catch (e) { bossIconUrl = null; }
     }
   }
@@ -1192,17 +1203,26 @@ function selectStage(st: any, tileEl: any) {
     fallbackEl.style.display = 'flex';
   }
 
-  // 推奨Lv/登場モンスターLv帯 (2026/08/17 追加、仕様相談メモ対応)
+  // タイトルプレート
+  const titleNameEl = document.getElementById('stage-detail-name');
+  if (titleNameEl) {
+    titleNameEl.textContent = st.unlocked ? `${st.no}. ${st.name}` : `ステージ${st.no} (未解放)`;
+  }
+
+  // 推奨Lv/登場モンスターLv帯
   const lvBadgeEl    = document.getElementById('stage-detail-lv-badge')!;
   const monsterLvEl  = document.getElementById('stage-detail-monsterlv')!;
   const readinessEl   = document.getElementById('stage-detail-readiness')!;
   const cautionEl     = document.getElementById('stage-detail-caution')!;
+  const staminaCostEl = document.getElementById('stage-detail-stamina-cost');
+  if (staminaCostEl) staminaCostEl.textContent = String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1);
+
   if (st.unlocked && typeof getStageLevelInfo === 'function') {
     const lv = getStageLevelInfo(st.no);
     lvBadgeEl.textContent   = `推奨 Lv.${lv.recommended}`;
-    lvBadgeEl.style.display = 'inline-block';
+    lvBadgeEl.style.display = 'inline-flex';
     monsterLvEl.textContent   = `登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
-    monsterLvEl.style.display = 'block';
+    monsterLvEl.style.display = 'inline-flex';
   } else {
     lvBadgeEl.style.display   = 'none';
     monsterLvEl.style.display = 'none';
@@ -1215,23 +1235,23 @@ function selectStage(st: any, tileEl: any) {
       const lowHpCount = fighters.filter((f: any) => f.hp < f.maxHp).length;
       const emptyMpCount = fighters.filter((f: any) => typeof f.maxMp === 'number' && f.maxMp > 0 && f.mp <= 0).length;
       const warnings: string[] = [];
-      if (lowHpCount > 0) warnings.push(`HPが満タンでない仲間 ${lowHpCount}体`);
-      if (emptyMpCount > 0) warnings.push(`MPが空の仲間 ${emptyMpCount}体`);
-      if (typeof stamina !== 'undefined' && stamina <= 0) warnings.push('胃袋が空っぽ');
+      if (lowHpCount > 0) warnings.push(`HP残少 ${lowHpCount}体`);
+      if (emptyMpCount > 0) warnings.push(`MP空 ${emptyMpCount}体`);
+      if (typeof stamina !== 'undefined' && stamina <= 0) warnings.push('胃袋空っぽ');
       const nutritionAssessment = typeof window.assessNutrition === 'function' && typeof window.getNutritionBuffer === 'function'
         ? window.assessNutrition(window.getNutritionBuffer())
         : null;
       const nutritionLine = nutritionAssessment
         ? nutritionAssessment.isBalanced
-          ? '<span class="readiness-nutrition balanced">✓ 栄養バランスOK：総攻撃が特別版になる</span>'
+          ? '<span class="readiness-nutrition balanced">✓ 栄養バランスOK：総攻撃特別版</span>'
           : nutritionAssessment.repeated.length > 0
-            ? `<span class="readiness-nutrition biased">栄養：${nutritionAssessment.repeated.map((n: string) => typeof (window as any).getNutritionDisplayName === 'function' ? (window as any).getNutritionDisplayName(n) : n).join('・')}が重なり中</span>`
+            ? `<span class="readiness-nutrition biased">栄養：${nutritionAssessment.repeated.map((n: string) => typeof (window as any).getNutritionDisplayName === 'function' ? (window as any).getNutritionDisplayName(n) : n).join('・')}重なり中</span>`
             : nutritionAssessment.nutrients.length > 0
               ? `<span class="readiness-nutrition">栄養：あと ${3 - nutritionAssessment.nutrients.length}つでバランス</span>`
               : '<span class="readiness-nutrition empty">栄養：出発前に食べると総攻撃が変わるよ</span>'
         : '';
       readinessEl.className = warnings.length ? 'has-warning' : 'ready';
-      readinessEl.innerHTML = `<strong>出発前チェック</strong><span>パーティ平均Lv.${avgLevel}</span>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備OK</span>'}${nutritionLine}`;
+      readinessEl.innerHTML = `<strong>出発前チェック (平均Lv.${avgLevel})</strong>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備完了！</span>'}${nutritionLine}`;
       readinessEl.style.display = 'flex';
     } else {
       readinessEl.style.display = 'none';
@@ -1243,8 +1263,13 @@ function selectStage(st: any, tileEl: any) {
     cautionEl.style.display = caution ? 'block' : 'none';
   }
 
-  document.getElementById('stage-detail-name')!.textContent = st.unlocked ? `ステージ${st.no}: ${st.name}` : `ステージ${st.no}`;
-  document.getElementById('stage-detail-desc')!.textContent = st.unlocked ? st.desc : `まだ たんけんできない…\n${getStageUnlockHint(st.no)}`;
+  // 説明文
+  const descEl = document.getElementById('stage-detail-desc');
+  if (descEl) {
+    descEl.textContent = st.unlocked ? st.desc : `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`;
+  }
+
+  // 食材ヒント
   const discoveryEl = document.getElementById('stage-detail-discovery');
   if (discoveryEl) {
     const preview = STAGE_DISCOVERY_PREVIEWS[st.no];
@@ -1257,12 +1282,12 @@ function selectStage(st: any, tileEl: any) {
       discoveryEl.className = 'stage-discovery';
     }
   }
+
+  // 出発ボタン
   btnDepart.textContent = st.unlocked ? '出発する' : '条件を満たしてね';
   btnDepart.disabled    = !st.unlocked;
 
-  // 2026/08/17 追加(仕様相談メモ・添付デザイン参考): 出発前のパーティの顔ぶれを
-  // 主人公+なかま(最大MAX_PARTY人)のアバター列として見せる。図鑑・パーティ編成と
-  // 同じgetFighterIconUrl()をそのまま使い、専用の見た目は用意しない。
+  // 出発前パーティアイコン
   const partyRowEl = document.getElementById('stage-detail-party')!;
   if (partyRowEl) {
     partyRowEl.innerHTML = '';
@@ -1276,10 +1301,9 @@ function selectStage(st: any, tileEl: any) {
           img.src = getFighterIconUrl(f);
           img.alt = f.name || '';
           slot.appendChild(img);
-        } catch (e) { /* アイコン生成に失敗しても他のスロットの表示は継続する */ }
+        } catch (e) { /* アイコン生成エラー回避 */ }
         partyRowEl.appendChild(slot);
       });
-      // なかまが揃っていない残り枠は「空き」として点線の丸で見せる
       for (let i = fighters.length; i < MAX_PARTY + 1; i++) {
         const emptySlot = document.createElement('div');
         emptySlot.className = 'stage-detail-party-slot empty';
@@ -1291,22 +1315,23 @@ function selectStage(st: any, tileEl: any) {
     }
   }
 
-  stageDetailBarEl.classList.add('show');
+  if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
-// ポップアップを閉じる: ✕ボタン、またはカード外(バックドロップ)クリックで閉じる
-// (2026/08/17 追加。バーからポップアップ化したことで、明示的な閉じる手段が必要になったため)
-const btnStageDetailClose = document.getElementById('btn-stage-detail-close')!;
+// ポップアップを閉じる(互換性維持)
+const btnStageDetailClose = document.getElementById('btn-stage-detail-close');
 if (btnStageDetailClose) {
   btnStageDetailClose.addEventListener('click', () => {
-    stageDetailBarEl.classList.remove('show');
-    document.querySelectorAll('.stage-tile').forEach(d => d.classList.remove('selected'));
+    if (stageDetailBarEl) stageDetailBarEl.classList.remove('show');
+    document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
     selectedStage = null;
   });
 }
-stageDetailBarEl.addEventListener('click', (e) => {
-  if (e.target === stageDetailBarEl) btnStageDetailClose.click();
-});
+if (stageDetailBarEl) {
+  stageDetailBarEl.addEventListener('click', (e) => {
+    if (e.target === stageDetailBarEl && btnStageDetailClose) btnStageDetailClose.click();
+  });
+}
 
 btnDepart.addEventListener('click', () => {
   if (!guardTutorialPortDeparture()) return;
@@ -1353,12 +1378,19 @@ btnDepart.addEventListener('click', () => {
 function openStageSelectScreen() {
   if (!guardTutorialPortDeparture()) return;
   selectedStage = null;
-  stageDetailBarEl.classList.remove('show');
+  updateStageSelectHud();
   renderStageSelectGrid();
   document.getElementById('island-overlay')!.style.display = 'none';
   stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
   (btnStageSelectExit as HTMLButtonElement | null)?.focus();
+
+  // タブのメインをアクティブにする
+  const tabMain = document.getElementById('tab-stage-main');
+  const tabEx   = document.getElementById('tab-stage-ex');
+  if (tabMain) tabMain.classList.add('active');
+  if (tabEx)   tabEx.classList.remove('active');
+
   // 2026/08/14 追加: 証の祭壇(ステージ10)が解放済みのときだけ、EXステージへの近道ボタンを出す
   if (typeof btnOpenExStageSelect !== 'undefined' && btnOpenExStageSelect) {
     const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
@@ -1375,6 +1407,28 @@ function closeStageSelectScreen() {
   stageSelectOpen = false;
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');
   const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.removeProperty('display');
+}
+
+// タブ切り替えリスナー (2026/10/29 追加)
+const tabStageMainEl = document.getElementById('tab-stage-main');
+const tabStageExEl   = document.getElementById('tab-stage-ex');
+if (tabStageMainEl) {
+  tabStageMainEl.addEventListener('click', () => {
+    tabStageMainEl.classList.add('active');
+    if (tabStageExEl) tabStageExEl.classList.remove('active');
+    renderStageSelectGrid();
+  });
+}
+if (tabStageExEl) {
+  tabStageExEl.addEventListener('click', () => {
+    const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
+    if (st10 && st10.unlocked && typeof openExStageSelectScreen === 'function') {
+      closeStageSelectScreen();
+      openExStageSelectScreen();
+    } else {
+      if (typeof showToast === 'function') showToast('ステージ10をクリアすると エクストラが解放されるよ！');
+    }
+  });
 }
 
 if (btnStageSelectExit) {

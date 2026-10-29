@@ -938,47 +938,88 @@
      港から船に乗るとここに遷移する。ステージごとの絵札+説明を並べたグリッド。
 ======================================================== -->
 <div id="stage-select-screen">
-  <div id="stage-select-title" class="tag-panel display">ステージを えらぼう</div>
-  <div id="stage-select-grid"></div>
-
-  <!-- 2026/08/17 修正: 下部の細長いバーから、サムネ+推奨Lv+説明+登場モンスターLv帯を
-       まとめて見せる大きめのポップアップカードに変更(仕様相談メモより)。
-       2026/08/17 追加: 添付デザイン参考に、上部を色帯の見出しバー(ステージ名+推奨Lv)、
-       本文を「左に説明文・右にサムネ」の2カラムに再構成し、出発前パーティの
-       顔ぶれが一目でわかるアバター列を追加した。 -->
-  <div id="stage-detail-bar">
-    <div id="stage-detail-card" class="tag-panel">
-      <button id="btn-stage-detail-close" aria-label="とじる">✕</button>
-      <div id="stage-detail-banner">
-        <div id="stage-detail-name" class="display">ステージ1</div>
-        <div id="stage-detail-lv-badge"></div>
-      </div>
-      <div id="stage-detail-scene-preview">
-        <span>探索イメージ</span>
-      </div>
-      <div id="stage-detail-body">
-        <div id="stage-detail-info">
-          <div id="stage-detail-desc"></div>
-          <div id="stage-detail-discovery"></div>
-          <div id="stage-detail-monsterlv"></div>
-          <div id="stage-detail-readiness"></div>
-          <div id="stage-detail-caution"></div>
-        </div>
-        <div id="stage-detail-boss-wrap">
-          <img id="stage-detail-boss-img" alt="">
-          <div id="stage-detail-icon-fallback">?</div>
-        </div>
-      </div>
-      <div id="stage-detail-party"></div>
-      <button class="btn" id="btn-depart">出発する</button>
+  <!-- 2026/10/29 全面刷新: 参考デザインに合わせた冒険手帳/巻物型2カラムUI -->
+  <div id="stage-select-topbar">
+    <div id="stage-select-header-title">
+      <span class="adventure-badge">冒険</span>
+    </div>
+    <div id="stage-select-status-hud">
+      <div class="hud-pill"><span class="icon">🍱</span> 胃袋 <strong id="stage-hud-stamina">2/3</strong></div>
+      <div class="hud-pill"><span class="icon">🪙</span> <strong id="stage-hud-coins">50</strong></div>
+      <div class="hud-pill"><span class="icon">💎</span> <strong id="stage-hud-diamonds">0</strong></div>
     </div>
   </div>
 
-  <!-- 2026/08/14 追加: 証の祭壇(ステージ10)に一度でも足を踏み入れたら、
-       毎回鳥居を歩いて選び直さなくても、ここから直接EXステージを選べるように -->
-  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">EXステージに いどむ</button>
+  <!-- メイン手帳／羊皮紙ボード -->
+  <div id="stage-select-book-board">
+    <!-- ボード上部タブ -->
+    <div id="stage-select-tabs">
+      <div class="tab-lr lr-left">L</div>
+      <button class="stage-tab-btn active" id="tab-stage-main">メイン</button>
+      <button class="stage-tab-btn" id="tab-stage-ex">エクストラ</button>
+      <div class="tab-lr lr-right">R</div>
+    </div>
 
-  <button class="btn" id="btn-stage-select-exit">島にもどる</button>
+    <!-- 2カラムコンテンツ領域 -->
+    <div id="stage-select-content">
+      <!-- 左ペイン：ステージ一覧縦リスト -->
+      <div id="stage-list-pane">
+        <div id="stage-select-grid" class="stage-select-list"></div>
+      </div>
+
+      <!-- 中央仕切り線 -->
+      <div id="stage-pane-divider"></div>
+
+      <!-- 右ペイン：ステージ詳細プレビュー（常時表示型） -->
+      <div id="stage-detail-pane">
+        <!-- 上部：ワイドなステージ風景・ジオラマプレビュー -->
+        <div id="stage-preview-hero">
+          <div id="stage-detail-scene-preview">
+            <span>この島の探索風景</span>
+          </div>
+          <!-- ボスモデルや風景デコレーション -->
+          <div id="stage-preview-boss">
+            <img id="stage-detail-boss-img" alt="" />
+            <div id="stage-detail-icon-fallback">?</div>
+          </div>
+          <!-- 風景下部のステージ名プレート -->
+          <div id="stage-preview-title-plate">
+            <div id="stage-detail-name">ステージ1: ケーキのしま</div>
+          </div>
+        </div>
+
+        <!-- 中間：スペックバッジ列（胃袋、推奨Lv、出現モンスター） -->
+        <div id="stage-preview-badges">
+          <div class="badge-pill stamina-pill"><span class="label">胃袋</span> <strong id="stage-detail-stamina-cost">1</strong></div>
+          <div class="badge-pill lv-pill" id="stage-detail-lv-badge">推奨 Lv.1</div>
+          <div class="badge-pill monster-pill" id="stage-detail-monsterlv">登場モンスター: Lv.1〜14</div>
+        </div>
+
+        <!-- 本文：説明・食材ヒント・チェック -->
+        <div id="stage-preview-body">
+          <div id="stage-detail-desc" class="stage-desc-text"></div>
+          <div id="stage-detail-discovery"></div>
+          <div id="stage-detail-caution"></div>
+          <div id="stage-detail-readiness"></div>
+        </div>
+
+        <!-- 下部アクションバー：パーティアイコン ＋ 出発ボタン -->
+        <div id="stage-preview-footer">
+          <div id="stage-detail-party-wrap">
+            <div class="party-label">出発パーティ</div>
+            <div id="stage-detail-party"></div>
+          </div>
+          <button class="btn btn-depart-hero" id="btn-depart">出発する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 閉じる／島にもどるボタン -->
+  <button class="btn" id="btn-stage-select-exit">✕ 島にもどる</button>
+  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">EXステージに いどむ</button>
+  <!-- 旧モーダル互換用 -->
+  <div id="stage-detail-bar" style="display:none;"><button id="btn-stage-detail-close" aria-label="とじる"></button></div>
 </div>
 
 <!-- ========================================================

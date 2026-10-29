@@ -2058,264 +2058,542 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
    ステージ選択画面 (2026/07/30 追加)
    港の船から遷移するフルスクリーン画面。絵札グリッド+下部の詳細バー。
 ========================================================= */
+/* =========================================================
+   ステージ選択画面 (2026/10/29 全面刷新: 参考UI忠実再現)
+   巻物・冒険手帳スタイルの2カラム一体型UI。
+========================================================= */
 #stage-select-screen {
   display: none;
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: radial-gradient(circle at 50% 15%, rgba(255,255,255,.22), transparent 40%), linear-gradient(180deg, #1a5f8a 0%, #2f8ab0 45%, #bfeefb 100%);
-  padding-top: env(safe-area-inset-top);
-}
-
-#stage-select-title {
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 19px;
-  font-weight: 400;
-  color: var(--ink);
-  padding: 9px 24px;
-  z-index: 1;
-  /* 2026/08/11 修正(重大バグ): left:50%+transformで中央寄せする要素はwidth未指定だと、
-     ブラウザが「左端から画面端までの残り幅」を基準に縮小計算してしまうため、
-     スマホ幅では実際の見た目の半分程度しか横幅が無い扱いになり、文章が2行に折り返されて
-     いた。折り返された分だけ縦に伸び、下のステージ一覧タイルに被っていた(スクショで確認)。
-     width: max-content で常に文章の実際の幅にサイズを合わせ、折り返しを防ぐ */
-  width: max-content;
-  max-width: 90vw;
-  white-space: nowrap;
-}
-
-#stage-select-grid {
-  position: absolute;
-  top: 78px;
-  left: 0;
-  right: 0;
-  bottom: max(190px, calc(160px + env(safe-area-inset-bottom)));
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 14px;
-  padding: 6px 20px 20px;
-}
-
-.stage-tile {
-  border: 3px solid var(--ink);
-  background: var(--paper);
-  box-shadow: 4px 4px 0 var(--ink);
-  cursor: pointer;
-  transition: transform 0.08s;
+  background: radial-gradient(circle at 50% 12%, rgba(255,255,255,.32), transparent 48%),
+              linear-gradient(180deg, #1085c8 0%, #3ca8d8 35%, #76d3e8 70%, #d8f7ff 100%);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
   overflow: hidden;
-}
-.stage-tile:hover  { transform: translate(-2px, -2px); }
-.stage-tile:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-.stage-tile.selected { outline: 3px solid var(--red); outline-offset: 2px; }
-.stage-tile.locked { cursor: not-allowed; filter: saturate(0.5); opacity: 0.8; }
-.stage-tile-lock-hint { padding: 4px 5px 6px; color: #6b7280; font-size: 9px; font-weight: 800; line-height: 1.25; text-align: center; background: rgba(255,255,255,0.82); }
-
-.stage-tile-art {
-  height: 88px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  text-shadow: 2px 2px 0 rgba(0,0,0,0.25);
-}
-.stage-tile-letter { font-size: 30px; font-weight: 900; line-height: 1; }
-.stage-tile-no { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; margin-top: 3px; opacity: 0.9; }
-.stage-tile-name {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--ink);
-  text-align: center;
-  padding: 8px 6px;
-  line-height: 1.3;
+  user-select: none;
 }
 
-/* 2026/08/17 修正: 下部バー→中央ポップアップに変更。#stage-detail-barは
-   画面全体を覆う半透明バックドロップ、中に実際のカード(#stage-detail-card)を置く構成。 */
-#stage-detail-bar {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  background: rgba(12, 22, 32, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
-#stage-detail-bar.show {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-#stage-detail-card {
-  position: relative;
-  width: min(420px, 100%);
-  max-height: 86vh;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-bottom: 18px;
-  transform: translateY(10px);
-  transition: transform 0.18s ease;
-}
-#stage-detail-bar.show #stage-detail-card { transform: translateY(0); }
-
-#btn-stage-detail-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 2;
-  width: 30px;
-  height: 30px;
-  border: 2px solid var(--ink);
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: 900;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 2px 2px 0 var(--ink);
-}
-#btn-stage-detail-close:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-
-/* 2026/08/17 追加: 見出しバー(色帯)。ステージ名+推奨Lvを横並びで見せる、
-   添付デザイン参考の緑帯ヘッダー相当。 */
-#stage-detail-banner {
-  position: relative;
-  min-height: 46px;
-  border-bottom: 3px solid var(--ink);
+/* 上部ヘッダー（冒険タイトル、所持ステータス） */
+#stage-select-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 46px 10px 16px; /* 右側は✕ボタンとの重なり避け */
+  width: min(980px, 94vw);
+  margin: 8px auto 6px;
+  padding: 0 4px;
+}
+#stage-select-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.adventure-badge {
+  display: inline-block;
+  background: linear-gradient(180deg, #1aa4e8, #0e6db8);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  padding: 5px 18px;
+  border-radius: 8px;
+  border: 2px solid #fff;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.4);
+  letter-spacing: 0.1em;
+}
+
+#stage-select-status-hud {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#stage-select-status-hud .hud-pill {
+  background: rgba(14, 45, 75, 0.75);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255,255,255,0.35);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#stage-select-status-hud .hud-pill strong {
+  color: #ffe666;
+  font-weight: 900;
+}
+
+/* メイン手帳／羊皮紙ボード */
+#stage-select-book-board {
+  position: relative;
+  width: min(980px, 94vw);
+  height: calc(100vh - 84px);
+  max-height: 620px;
+  margin: 0 auto;
+  background: #fdfaf2;
+  border-radius: 20px;
+  border: 4px solid #fff;
+  box-shadow: 0 12px 36px rgba(0, 30, 60, 0.35), 0 3px 0 #b39b82, inset 0 0 40px rgba(220, 205, 180, 0.35);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
-#stage-detail-banner #stage-detail-name {
-  margin-bottom: 0;
+
+/* ボード上部タブ */
+#stage-select-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 16px 8px;
+  background: linear-gradient(180deg, #f2ead8 0%, #e6dac2 100%);
+  border-bottom: 2px solid #d4c4a6;
+}
+.tab-lr {
+  background: #46556e;
   color: #fff;
-  text-shadow: 1px 1px 0 rgba(0,0,0,0.35);
+  font-size: 11px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #7a8aa3;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
+}
+.stage-tab-btn {
+  background: #7ca8c4;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  padding: 6px 32px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.18);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.stage-tab-btn.active {
+  background: linear-gradient(180deg, #28b8e8, #0e8ec8);
+  box-shadow: 0 3px 8px rgba(14, 142, 200, 0.45), inset 0 1px 0 rgba(255,255,255,0.6);
+  transform: translateY(-1px);
+}
+.stage-tab-btn:hover:not(.active) {
+  background: #6896b4;
+}
+
+/* 2カラムコンテンツ領域 */
+#stage-select-content {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #faf6eb;
+}
+
+/* 左ペイン：ステージ一覧縦リスト */
+#stage-list-pane {
+  flex: 0 0 42%;
+  min-width: 260px;
+  height: 100%;
+  overflow-y: auto;
+  padding: 12px 14px 20px 18px;
+  box-sizing: border-box;
+}
+#stage-select-grid.stage-select-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  position: static;
+  padding: 0;
+  inset: auto;
+}
+
+/* ステージバーアイテム（参考画像の角丸長方形バー） */
+.stage-list-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #5dd4f5 0%, #30b6df 100%);
+  border: 2.5px solid #fff;
+  box-shadow: 0 3px 6px rgba(15, 80, 110, 0.22), inset 0 1px 0 rgba(255,255,255,0.7);
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.stage-list-item:hover {
+  transform: translateX(4px);
+  filter: brightness(1.05);
+}
+/* 選択中ステージ（鮮やかなゴールドイエロー＋赤いカーソル） */
+.stage-list-item.selected {
+  background: linear-gradient(180deg, #ffd84d 0%, #f7b21a 100%);
+  border-color: #fff;
+  box-shadow: 0 4px 10px rgba(180, 110, 10, 0.35), inset 0 1px 0 rgba(255,255,255,0.9);
+  color: #4a2800;
+  transform: translateX(6px);
+}
+.stage-list-item.selected::before {
+  content: '👉';
+  position: absolute;
+  left: -22px;
+  font-size: 18px;
+  animation: stageCursorBounce 0.8s ease-in-out infinite alternate;
+}
+@keyframes stageCursorBounce {
+  from { transform: translateX(0); }
+  to { transform: translateX(5px); }
+}
+
+/* クリア済みチェックマーク */
+.stage-item-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #28c26c;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  flex-shrink: 0;
+}
+.stage-item-check.locked-check {
+  background: #8b99a6;
+}
+
+/* ステージ番号＆名前テキスト */
+.stage-item-text {
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.18);
+}
+.stage-list-item.selected .stage-item-text {
+  color: #3b2005;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.6);
+}
+
+.stage-list-item.locked {
+  background: linear-gradient(180deg, #9eb2c2 0%, #859aa8 100%);
+  opacity: 0.85;
+  cursor: not-allowed;
+}
+
+/* 中央仕切り線 */
+#stage-pane-divider {
+  width: 3px;
+  background: linear-gradient(180deg, transparent 0%, #d8caa8 10%, #d8caa8 90%, transparent 100%);
+  flex-shrink: 0;
+  margin: 12px 0;
+}
+
+/* 右ペイン：ステージ詳細プレビュー（常時表示型） */
+#stage-detail-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: 12px 18px 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 上部：ワイドなステージ風景・ジオラマプレビュー */
+#stage-preview-hero {
+  position: relative;
+  height: 175px;
+  border-radius: 14px;
+  border: 3px solid #6b4d32;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.22);
+  overflow: hidden;
+  background: linear-gradient(160deg, #7ad8ff, #a5ea9b);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+#stage-detail-scene-preview {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: saturate(1.1);
+  transition: opacity 0.3s ease;
+}
+#stage-detail-scene-preview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(15,10,20,.24));
+  pointer-events: none;
+}
+#stage-detail-scene-preview span {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  z-index: 1;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(24,18,24,.72);
+  color: #fff9ea;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .06em;
+  text-shadow: 1px 1px 0 rgba(0,0,0,.35);
+}
+#stage-detail-scene-preview.has-image {
+  animation: stageSceneReveal 500ms ease-out both;
+}
+@keyframes stageSceneReveal {
+  from { opacity: .35; transform: scale(1.03); }
+  to { opacity: 1; transform: scale(1); }
+}
+#stage-preview-boss {
+  position: relative;
+  z-index: 2;
+  width: 140px;
+  height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 6px 12px rgba(0,0,0,0.35));
+  animation: stageBossFloat 3s ease-in-out infinite alternate;
+}
+@keyframes stageBossFloat {
+  from { transform: translateY(0); }
+  to { transform: translateY(-6px); }
+}
+#stage-detail-boss-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+#stage-detail-icon-fallback {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #ff5f9e;
+  color: #fff;
+  font-size: 32px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #fff;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+}
+
+/* 風景下部のステージ名プレート */
+#stage-preview-title-plate {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  background: linear-gradient(180deg, rgba(46, 26, 12, 0.75) 0%, rgba(32, 16, 8, 0.92) 100%);
+  padding: 6px 14px;
+  border-top: 1.5px solid rgba(255,255,255,0.25);
+}
+#stage-preview-title-plate #stage-detail-name {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.6);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#stage-detail-scene-preview { position: relative; height: 76px; border-bottom: 2px solid var(--ink); background-position: center; background-size: cover; overflow: hidden; }
-#stage-detail-scene-preview::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(15,10,20,.24)); pointer-events: none; }
-#stage-detail-scene-preview span { position: absolute; left: 13px; bottom: 9px; z-index: 1; padding: 3px 8px; border-radius: 999px; background: rgba(24,18,24,.72); color: #fff9ea; font-size: 9px; font-weight: 900; letter-spacing: .06em; text-shadow: 1px 1px 0 rgba(0,0,0,.35); }
-#stage-detail-scene-preview.has-image { animation: stageSceneReveal 500ms ease-out both; }
-@keyframes stageSceneReveal { from { opacity: .35; transform: scale(1.03); } to { opacity: 1; transform: scale(1); } }
 
-#stage-detail-lv-badge {
-  flex: 0 0 auto;
-  background: var(--gold);
-  border: 2px solid var(--ink);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 900;
-  padding: 4px 10px;
-  box-shadow: 2px 2px 0 var(--ink);
-  display: none;
-}
-
-/* 2026/08/17 追加: 本文を「左に説明文・右にサムネ」の2カラムにするラッパー */
-#stage-detail-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 16px 18px 4px;
-}
-
-#stage-detail-boss-wrap {
-  position: relative;
-  flex: 0 0 auto;
-  width: 96px;
-  height: 96px;
-  border: 3px solid var(--ink);
-  border-radius: 14px;
-  background: var(--paper);
-  box-shadow: 3px 3px 0 rgba(0,0,0,0.25);
+/* 中間：スペックバッジ列（胃袋、推奨Lv、出現モンスター） */
+#stage-preview-badges {
   display: flex;
   align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-#stage-detail-boss-img { width: 88%; height: 88%; object-fit: contain; display: none; }
-#stage-detail-icon-fallback {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 30px;
-  font-weight: 900;
-  text-shadow: 2px 2px 0 rgba(0,0,0,0.25);
-}
-
-#stage-detail-info { flex: 1 1 auto; min-width: 0; text-align: left; }
-#stage-detail-name { font-size: 16px; color: var(--ink); margin-bottom: 6px; }
-#stage-detail-desc { font-size: 12.5px; color: var(--ink); opacity: 0.85; line-height: 1.6; margin-bottom: 10px; white-space: pre-line; }
-#stage-detail-discovery { margin: 0 0 9px; padding: 8px 9px; border: 1.5px solid #d6a447; border-radius: 8px; background: linear-gradient(135deg, #fff9df, #fff0c2); color: #65452a; }
-.stage-discovery-label { color: #a2651e; font-size: 9px; font-weight: 950; letter-spacing: .08em; }
-.stage-discovery-mood { margin-top: 2px; font-size: 11px; font-weight: 900; }
-.stage-discovery-foods { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.stage-discovery-foods span { padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,.82); border: 1px solid rgba(154,101,30,.35); font-size: 10px; font-weight: 850; }
-.stage-discovery-concept { margin-top: 6px; padding-top: 5px; border-top: 1px dashed rgba(154,101,30,.4); color: #71491e; font-size: 10px; font-weight: 850; line-height: 1.4; }
-.stage-discovery-hint { margin-top: 5px; color: #8a5b27; font-size: 10px; font-weight: 750; line-height: 1.4; }
-.stage-discovery-locked { margin-top: 3px; color: #806d59; font-size: 10px; font-weight: 750; }
-#stage-detail-discovery.has-preview { animation: stageDiscoveryPulse 2.8s ease-in-out infinite; }
-@keyframes stageDiscoveryPulse { 0%,100% { box-shadow: 0 0 0 rgba(234,177,67,0); } 50% { box-shadow: 0 0 12px rgba(234,177,67,.28); } }
-#stage-detail-monsterlv {
-  display: none;
-  font-size: 11.5px;
-  color: var(--ink);
-  opacity: 0.75;
-  background: rgba(0,0,0,0.05);
-  border: 1.5px solid var(--ink);
-  padding: 4px 10px;
-  margin-bottom: 4px;
-}
-#stage-detail-readiness { display:none; flex-direction:column; gap:3px; margin-top:7px; padding:7px 9px; border:1.5px solid #63b7a4; border-radius:6px; background:#effcf7; color:#176b55; font-size:10px; font-weight:800; line-height:1.35; }
-#stage-detail-readiness.has-warning { border-color:#e0a83a; background:#fff8df; color:#8a5415; }
-#stage-detail-readiness strong { font-size:11px; }
-.readiness-nutrition { color:#3f7280; }
-.readiness-nutrition.balanced { color:#16804a; }
-.readiness-nutrition.biased { color:#ad651e; }
-.readiness-nutrition.empty { color:#876d28; }
-#stage-detail-caution { display:none; margin-top:6px; padding:6px 8px; border-left:4px solid #e0a83a; background:#fff8df; color:#8a5415; font-size:10px; font-weight:800; line-height:1.4; }
-
-/* 2026/08/17 追加: 出発前パーティのアバター列(主人公+なかま)。
-   添付デザインの「顔アイコンが並ぶ」演出を、実際のパーティ編成から生成する。 */
-#stage-detail-party {
-  display: none; /* パーティが1人もいない場合など、JS側で中身がある時だけflexにする */
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 4px 18px 2px;
+  gap: 8px;
   flex-wrap: wrap;
 }
+.badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  border: 1.5px solid rgba(0,0,0,0.15);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+.badge-pill.stamina-pill {
+  background: #ffd642;
+  color: #5c3b00;
+}
+.badge-pill.lv-pill {
+  background: #ffedd1;
+  color: #7a460b;
+}
+.badge-pill.monster-pill {
+  background: #e5f4fb;
+  color: #1a5b7e;
+}
+
+/* 本文：説明・食材ヒント・チェック */
+#stage-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+.stage-desc-text {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: #4a3625;
+  line-height: 1.55;
+  padding: 6px 10px;
+  background: #f4ecdc;
+  border-radius: 8px;
+  border-left: 4px solid #b38e65;
+}
+#stage-detail-discovery {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #fff7df, #ffeec4);
+  border: 1.5px solid #d8b056;
+  color: #5c3d18;
+}
+.stage-discovery-label {
+  font-size: 10px;
+  font-weight: 900;
+  color: #a86b18;
+  letter-spacing: 0.06em;
+}
+.stage-discovery-mood {
+  font-size: 12px;
+  font-weight: 900;
+  margin-top: 2px;
+}
+.stage-discovery-foods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.stage-discovery-foods span {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #d4a753;
+  font-size: 10px;
+  font-weight: 850;
+  color: #633f10;
+}
+.stage-discovery-concept, .stage-discovery-hint {
+  font-size: 10px;
+  font-weight: 750;
+  margin-top: 4px;
+  color: #7a501a;
+  line-height: 1.35;
+}
+
+#stage-detail-caution {
+  padding: 6px 9px;
+  border-left: 4px solid #e08e2f;
+  background: #fff3db;
+  color: #7d4208;
+  font-size: 10.5px;
+  font-weight: 800;
+  border-radius: 0 6px 6px 0;
+}
+#stage-detail-readiness {
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #ebfaf4;
+  border: 1.5px solid #5abf9b;
+  color: #12664e;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#stage-detail-readiness.has-warning {
+  background: #fff5e0;
+  border-color: #e3a236;
+  color: #8c520a;
+}
+.readiness-nutrition {
+  font-size: 9.5px;
+  font-weight: 750;
+  color: #2b7a63;
+}
+.readiness-nutrition.balanced {
+  color: #1a8848;
+  font-weight: 850;
+}
+.readiness-nutrition.biased {
+  color: #a85814;
+}
+.readiness-nutrition.empty {
+  color: #6a583e;
+}
+
+/* 下部アクションバー：パーティアイコン ＋ 出発ボタン */
+#stage-preview-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1.5px solid #e3d6be;
+  margin-top: auto;
+  flex-shrink: 0;
+}
+#stage-detail-party-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.party-label {
+  font-size: 10px;
+  font-weight: 900;
+  color: #8a735c;
+}
+#stage-detail-party {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .stage-detail-party-slot {
-  width: 46px;
-  height: 46px;
-  border: 2.5px solid var(--ink);
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: var(--paper);
-  box-shadow: 2px 2px 0 rgba(0,0,0,0.2);
+  border: 2px solid #5a402a;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.15);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  flex: 0 0 auto;
 }
-.stage-detail-party-slot img { width: 100%; height: 100%; object-fit: contain; }
+.stage-detail-party-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .stage-detail-party-slot.empty {
   opacity: 0.35;
   border-style: dashed;
@@ -2323,28 +2601,97 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .stage-detail-party-slot.empty::after {
   content: '?';
   font-weight: 900;
-  color: var(--ink);
+  font-size: 14px;
+  color: #5a402a;
+}
+
+/* 出発する特大ボタン */
+.btn-depart-hero {
+  background: linear-gradient(180deg, #ff8c2b 0%, #e8550d 100%);
+  color: #fff;
   font-size: 16px;
+  font-weight: 900;
+  padding: 10px 32px;
+  border-radius: 999px;
+  border: 2.5px solid #fff;
+  box-shadow: 0 4px 12px rgba(232, 85, 13, 0.45), inset 0 1px 0 rgba(255,255,255,0.6);
+  cursor: pointer;
+  letter-spacing: 0.08em;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+  transition: all 0.12s ease;
+}
+.btn-depart-hero:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 6px 16px rgba(232, 85, 13, 0.55);
+}
+.btn-depart-hero:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn-depart-hero:disabled {
+  background: #9aa7b0;
+  border-color: #ccc;
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
-#stage-detail-bar .btn {
-  display: block;
-  width: calc(100% - 40px);
-  margin: 14px auto 0;
-  font-size: 13px;
-  padding: 12px 0;
-  text-align: center;
-}
-
+/* 戻るボタン */
 #btn-stage-select-exit {
   position: absolute;
-  left: 50%;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  font-size: 13px;
-  padding: 9px 28px;
-  z-index: 1;
-  background: #5a5a68;
+  top: 14px;
+  right: max(16px, env(safe-area-inset-right));
+  background: rgba(18, 40, 65, 0.85);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255,255,255,0.4);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+  cursor: pointer;
+  z-index: 22;
+  transition: all 0.12s ease;
+}
+#btn-stage-select-exit:hover {
+  background: rgba(30, 60, 95, 0.95);
+  transform: scale(1.04);
+}
+
+/* スマホ用レスポンシブ (画面幅720px以下) */
+@media (max-width: 720px) {
+  #stage-select-book-board {
+    height: calc(100vh - 60px);
+    max-height: none;
+    border-radius: 14px;
+  }
+  #stage-select-content {
+    flex-direction: column;
+  }
+  #stage-list-pane {
+    flex: 0 0 40%;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+  #stage-pane-divider {
+    width: 100%;
+    height: 2px;
+    margin: 0;
+  }
+  #stage-detail-pane {
+    flex: 1 1 auto;
+    padding: 10px 12px;
+  }
+  #stage-preview-hero {
+    height: 120px;
+  }
+  #stage-preview-boss {
+    width: 90px;
+    height: 90px;
+  }
+  .btn-depart-hero {
+    font-size: 14px;
+    padding: 8px 20px;
+  }
 }
 
 /* 2026/08/14 追加: 通常のステージ選択画面から「EXステージに いどむ」ボタンで開ける、

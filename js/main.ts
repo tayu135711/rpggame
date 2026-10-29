@@ -112,7 +112,8 @@ const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(player, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.32 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player, TRAINER);
 player.position.set(0, 0, 0);
-player.scale.set(0.82, 0.82, 0.82);
+// 2026/10/29 調整: 迷路通路に対して大きすぎたため、0.82から0.55に縮小
+player.scale.set(0.55, 0.55, 0.55);
 scene.add(player);
 window.player = player; // 2026/08/28 追加: maze-generate.ts等11ファイルがwindow.player参照のため
 

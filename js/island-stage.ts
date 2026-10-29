@@ -307,11 +307,11 @@ function updateIslandPlayer(dt: number) {
  */
 function followIslandCamera(snap: boolean = false) {
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
-  // 島の小道具が画面いっぱいに迫りすぎないよう、少し引いた視点にする。
-  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 2.8, 6.5).multiplyScalar(camDistanceScale));
+  // 島の小道具や主人公が画面いっぱいに迫りすぎないよう、適度に引いた見下ろし視点にする。
+  const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.2, 7.2).multiplyScalar(camDistanceScale));
   if (snap) islandCamera.position.copy(targetPos);
   else islandCamera.position.lerp(targetPos, 0.1);
-  islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.35, 0)));
+  islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.28, 0)));
 }
 // 2026/10/26 追加: タイトル画面の背景プレビュー。本編と別の動画を読み込まず、
 // 既存の島シーンと主人公モデルを短い往復移動に使う。
@@ -893,29 +893,24 @@ function openIslandOverlay() {
     window.dialogueOpen = false; // 2026/09/01 追加
   }
   islandOverlayOpen = true;
-  const stageGuideHintEl = document.getElementById('stage-guide-hint')!;
+  const stageGuideHintEl = document.getElementById('stage-guide-hint');
   if (stageGuideHintEl) stageGuideHintEl.style.display = 'none';
-  // 2026/09/16 追加: 「他のシーン遷移(島↔迷路等)にも画面フェードを広げてほしい」との
-  // 要望を受けて追加。戦闘開始/終了で使ったtriggerSceneFadeRevealをここでも使い回す。
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
-  islandOverlayEl.style.display = 'flex';
-  hudEl.style.display       = 'none';
-  document.getElementById('stamina-badge')!.style.display = 'none';
-  // 2026/08/15 追加: ステージ11の「消えゆく灯り」演出(中央だけ見えるスポットライトと
-  // 残り時間バッジ)は、どの経路(タイムアウト送還・リタイア・ボス撃破)で島に
-  // 戻っても必ず消しておく。ここで片付けないと他ステージ・島の上でも画面が
-  // 暗いままになってしまう。
-  const stage11VignetteEl = document.getElementById('stage11-vignette')!;
+  if (islandOverlayEl) islandOverlayEl.style.display = 'flex';
+  if (hudEl) hudEl.style.display = 'none';
+  const stBadge = document.getElementById('stamina-badge');
+  if (stBadge) stBadge.style.display = 'none';
+  const stage11VignetteEl = document.getElementById('stage11-vignette');
   if (stage11VignetteEl) stage11VignetteEl.style.display = 'none';
-  const stage11TimerBadgeEl = document.getElementById('stage11-timer-badge')!;
+  const stage11TimerBadgeEl = document.getElementById('stage11-timer-badge');
   if (stage11TimerBadgeEl) stage11TimerBadgeEl.style.display = 'none';
-  // 2026/08/11 修正(重大バグ): 島の移動もフィールドと同じ keys[] を見ているため
-  // スマホの十字キーで動けるはずなのに、ここでdpadごと非表示にしていたため
-  // スマホ実機だと島の上で一切操作できなくなっていた。島でも表示したままにする。
-  partyPanelEl.style.display = 'none';
-  document.getElementById('minimap-wrap')!.style.display = 'none';
-  document.getElementById('minimap-zoom-overlay')!.style.display = 'none';
-  const exploreMenu1 = document.getElementById('explore-menu-buttons')!; if (exploreMenu1) exploreMenu1.style.display = 'none';
+  if (partyPanelEl) partyPanelEl.style.display = 'none';
+  const mmw = document.getElementById('minimap-wrap');
+  if (mmw) mmw.style.display = 'none';
+  const mmz = document.getElementById('minimap-zoom-overlay');
+  if (mmz) mmz.style.display = 'none';
+  const exploreMenu1 = document.getElementById('explore-menu-buttons');
+  if (exploreMenu1) exploreMenu1.style.display = 'none';
   minimapZoomOpen = false;
   resizeIslandCanvas();
   // 修正: 以前は (0,0,1.6) が噴水の当たり判定(半径2.05+余白0.42)の内側だったため、
@@ -1034,15 +1029,13 @@ function closeIslandOverlay() {
   if (typeof cancelFishing === 'function') cancelFishing();
   islandOverlayOpen = false;
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
-  islandOverlayEl.style.display = 'none';
-  hudEl.style.display       = 'block';
-  document.getElementById('stamina-badge')!.style.display = 'flex';
-  const mc2 = document.getElementById('mobile-controls')!; if (mc2) mc2.style.removeProperty('display');
-  // 2026/08/15 修正: 「探索時にパーティ画面が出るのはいらない」との要望を受け、
-  // 迷路探索中は常時表示しないようにした(以前はここで'block'にして毎回開いていた)。
-  // パーティの様子は探索メニュー(explore-menu-buttons)からいつでも確認できる。
-  partyPanelEl.style.display = 'none';
-  const exploreMenu2 = document.getElementById('explore-menu-buttons')!; if (exploreMenu2) exploreMenu2.style.display = 'flex';
+  if (islandOverlayEl) islandOverlayEl.style.display = 'none';
+  if (hudEl) hudEl.style.display = 'block';
+  const stBadge = document.getElementById('stamina-badge');
+  if (stBadge) stBadge.style.display = 'flex';
+  const mc2 = document.getElementById('mobile-controls'); if (mc2) mc2.style.removeProperty('display');
+  if (partyPanelEl) partyPanelEl.style.display = 'none';
+  const exploreMenu2 = document.getElementById('explore-menu-buttons'); if (exploreMenu2) exploreMenu2.style.display = 'flex';
 }
 
 // battle-ui.ts のボス撃破後タイマーなど、別ファイルから島へ戻す経路で使う。
@@ -1168,6 +1161,12 @@ function selectStage(st: any, tileEl: any) {
   selectedStage = st;
   const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
 
+  // 旧見出しバー互換
+  const legacyBannerEl = document.getElementById('stage-detail-banner');
+  if (legacyBannerEl) legacyBannerEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+  const legacyBossWrapEl = document.getElementById('stage-detail-boss-wrap');
+  if (legacyBossWrapEl) legacyBossWrapEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+
   // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & テーマカラー)
   const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
   const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
@@ -1181,10 +1180,12 @@ function selectStage(st: any, tileEl: any) {
   }
 
   // ボスサムネ: そのステージのボスモデル画像
-  const bossImgEl  = document.getElementById('stage-detail-boss-img')! as HTMLImageElement;
-  const fallbackEl = document.getElementById('stage-detail-icon-fallback')!;
-  fallbackEl.textContent = st.unlocked ? st.letter : '🔒';
-  fallbackEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+  const bossImgEl  = document.getElementById('stage-detail-boss-img') as HTMLImageElement | null;
+  const fallbackEl = document.getElementById('stage-detail-icon-fallback');
+  if (fallbackEl) {
+    fallbackEl.textContent = st.unlocked ? st.letter : '🔒';
+    fallbackEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+  }
 
   let bossIconUrl = null;
   if (st.unlocked && typeof getStageIconMonsterType === 'function') {
@@ -1193,14 +1194,16 @@ function selectStage(st: any, tileEl: any) {
       try { bossIconUrl = getMonsterTypeIconUrl(bossType as unknown as Parameters<typeof getMonsterTypeIconUrl>[0]); } catch (e) { bossIconUrl = null; }
     }
   }
-  if (bossIconUrl) {
-    bossImgEl.src = bossIconUrl;
-    bossImgEl.style.display  = 'block';
-    fallbackEl.style.display = 'none';
-  } else {
-    bossImgEl.removeAttribute('src');
-    bossImgEl.style.display  = 'none';
-    fallbackEl.style.display = 'flex';
+  if (bossImgEl) {
+    if (bossIconUrl) {
+      bossImgEl.src = bossIconUrl;
+      bossImgEl.style.display = 'block';
+      if (fallbackEl) fallbackEl.style.display = 'none';
+    } else {
+      bossImgEl.removeAttribute('src');
+      bossImgEl.style.display = 'none';
+      if (fallbackEl) fallbackEl.style.display = 'flex';
+    }
   }
 
   // タイトルプレート
@@ -1210,22 +1213,26 @@ function selectStage(st: any, tileEl: any) {
   }
 
   // 推奨Lv/登場モンスターLv帯
-  const lvBadgeEl    = document.getElementById('stage-detail-lv-badge')!;
-  const monsterLvEl  = document.getElementById('stage-detail-monsterlv')!;
-  const readinessEl   = document.getElementById('stage-detail-readiness')!;
-  const cautionEl     = document.getElementById('stage-detail-caution')!;
+  const lvBadgeEl    = document.getElementById('stage-detail-lv-badge');
+  const monsterLvEl  = document.getElementById('stage-detail-monsterlv');
+  const readinessEl   = document.getElementById('stage-detail-readiness');
+  const cautionEl     = document.getElementById('stage-detail-caution');
   const staminaCostEl = document.getElementById('stage-detail-stamina-cost');
   if (staminaCostEl) staminaCostEl.textContent = String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1);
 
   if (st.unlocked && typeof getStageLevelInfo === 'function') {
     const lv = getStageLevelInfo(st.no);
-    lvBadgeEl.textContent   = `推奨 Lv.${lv.recommended}`;
-    lvBadgeEl.style.display = 'inline-flex';
-    monsterLvEl.textContent   = `登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
-    monsterLvEl.style.display = 'inline-flex';
+    if (lvBadgeEl) {
+      lvBadgeEl.textContent = `推奨 Lv.${lv.recommended}`;
+      lvBadgeEl.style.display = 'inline-flex';
+    }
+    if (monsterLvEl) {
+      monsterLvEl.textContent = `登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
+      monsterLvEl.style.display = 'inline-flex';
+    }
   } else {
-    lvBadgeEl.style.display   = 'none';
-    monsterLvEl.style.display = 'none';
+    if (lvBadgeEl) lvBadgeEl.style.display = 'none';
+    if (monsterLvEl) monsterLvEl.style.display = 'none';
   }
 
   if (readinessEl) {
@@ -1380,8 +1387,9 @@ function openStageSelectScreen() {
   selectedStage = null;
   updateStageSelectHud();
   renderStageSelectGrid();
-  document.getElementById('island-overlay')!.style.display = 'none';
-  stageSelectScreenEl.style.display = 'block';
+  const io = document.getElementById('island-overlay');
+  if (io) io.style.display = 'none';
+  if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
   (btnStageSelectExit as HTMLButtonElement | null)?.focus();
 
@@ -1396,17 +1404,15 @@ function openStageSelectScreen() {
     const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
     btnOpenExStageSelect.style.display = (st10 && st10.unlocked) ? 'block' : 'none';
   }
-  // 2026/08/11 追加: dpad/はなすボタンはz-indexを引き上げた影響で、島以外の
-  // この手のフルスクリーンメニューの上にも浮いて出てきてしまうため明示的に隠す
-  const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
-  const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
 }
 
 function closeStageSelectScreen() {
-  stageSelectScreenEl.style.display = 'none';
+  if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'none';
   stageSelectOpen = false;
-  const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');
-  const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.removeProperty('display');
+  const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');
+  const ma = document.getElementById('mobile-action');   if (ma) ma.style.removeProperty('display');
 }
 
 // タブ切り替えリスナー (2026/10/29 追加)
@@ -1434,7 +1440,8 @@ if (tabStageExEl) {
 if (btnStageSelectExit) {
   btnStageSelectExit.addEventListener('click', () => {
     closeStageSelectScreen();
-    document.getElementById('island-overlay')!.style.display = 'block';
+    const io = document.getElementById('island-overlay');
+    if (io) io.style.display = 'block';
   });
 }
 
@@ -1494,25 +1501,38 @@ function selectExStage(exIdx: number, tileEl: any) {
     const c1 = '#' + theme[0]!.toString(16).padStart(6, '0');
     const c2 = '#' + theme[1]!.toString(16).padStart(6, '0');
 
-  document.getElementById('ex-stage-detail-icon')!.textContent = st.unlocked ? '誓' : '錠';
-  document.getElementById('ex-stage-detail-icon')!.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
-  document.getElementById('ex-stage-detail-name')!.textContent = st.unlocked ? ex.name : `EXステージ ${exIdx + 1}`;
+  const exIconEl = document.getElementById('ex-stage-detail-icon');
+  if (exIconEl) {
+    exIconEl.textContent = st.unlocked ? '誓' : '錠';
+    exIconEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+  }
+  const exNameEl = document.getElementById('ex-stage-detail-name');
+  if (exNameEl) exNameEl.textContent = st.unlocked ? ex.name : `EXステージ ${exIdx + 1}`;
 
+  const exDescEl = document.getElementById('ex-stage-detail-desc');
   if (st.unlocked) {
-    document.getElementById('ex-stage-detail-desc')!.textContent = st.cleared
-      ? 'クリア済み。もう一度いどんで、金の宝箱をねらおう'
-      : 'かてば きんの たからばこが てにはいる';
-    btnExStageAction.textContent = st.cleared ? 'もう一度いどむ' : 'いどむ';
-    btnExStageAction.disabled = false;
+    if (exDescEl) {
+      exDescEl.textContent = st.cleared
+        ? 'クリア済み。もう一度いどんで、金の宝箱をねらおう'
+        : 'かてば きんの たからばこが てにはいる';
+    }
+    if (btnExStageAction) {
+      btnExStageAction.textContent = st.cleared ? 'もう一度いどむ' : 'いどむ';
+      btnExStageAction.disabled = false;
+    }
   } else {
     // 2026/10/23 変更: 証が足りないときは、どうすれば手に入るかも書く
-    document.getElementById('ex-stage-detail-desc')!.textContent = stageProofs >= EX_STAGE_PROOF_COST
-      ? `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ(いま ${stageProofs}こ もっている)`
-      : `証が たりないよ(いま ${stageProofs}こ)。ステージを クリアすると 証が もらえる`;
-    btnExStageAction.textContent = '証をささげて解放する';
-    btnExStageAction.disabled = stageProofs < EX_STAGE_PROOF_COST;
+    if (exDescEl) {
+      exDescEl.textContent = stageProofs >= EX_STAGE_PROOF_COST
+        ? `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ(いま ${stageProofs}こ もっている)`
+        : `証が たりないよ(いま ${stageProofs}こ)。ステージを クリアすると 証が もらえる`;
+    }
+    if (btnExStageAction) {
+      btnExStageAction.textContent = '証をささげて解放する';
+      btnExStageAction.disabled = stageProofs < EX_STAGE_PROOF_COST;
+    }
   }
-  exStageDetailBarEl.classList.add('show');
+  if (exStageDetailBarEl) exStageDetailBarEl.classList.add('show');
 }
 
 if (btnExStageAction) {
@@ -1610,7 +1630,8 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
     closeStageSelectScreen();
-    document.getElementById('island-overlay')!.style.display = 'block';
+    const io = document.getElementById('island-overlay');
+    if (io) io.style.display = 'block';
   }
 }, true);
 

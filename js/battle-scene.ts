@@ -102,11 +102,10 @@ const battleCanvas   = document.getElementById('battle-canvas') as HTMLCanvasEle
 const battleScene    = new THREE.Scene();
 const battleCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
 const battleCameraBase = new THREE.Vector3(0, 2.5, 4.6);
-/** 味方の立ち位置(奥行き)。2026/10/07: 1.4→0.2に変更(奥へ下げた)。
- *  1.4だとカメラに近すぎて、コマンド選択中(敵に注目するカメラ)に味方の体の下半分が画面の下に見切れていた。
+/** 味方の立ち位置(奥行き)。2026/10/29: 手前ドアップ感を解消するため -0.1 に調整。
  *  攻撃モーションの大半は userData.baseZ からの相対で動くので、ここを変えれば追従する。
  *  戦闘中の「味方の位置」を直書きする場所は window.ALLY_BATTLE_Z を使うこと。 */
-const ALLY_BATTLE_Z = 0.2;
+const ALLY_BATTLE_Z = -0.1;
 window.ALLY_BATTLE_Z = ALLY_BATTLE_Z;
 const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
@@ -977,8 +976,9 @@ function placeBattleModels(): void {
   const n        = fighters.length;
   const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
   // 2026/10/29 調整: 手前の味方(特に主人公)が大きすぎて敵を遮っていたため、
-  // 主人公は0.44、仲間モンスターは0.48に縮小して画面の見晴らしを確保
-  const defaultScale = 0.48;
+  // 2026/10/29 調整: 主人公の頭部・体格が手前で巨大に見えるのを防ぐため0.28に縮小。
+  // 仲間モンスターも0.36に縮小して、画面奥の敵への見通しを大幅に向上させる。
+  const defaultScale = 0.36;
 
   fighters.forEach((f, i) => {
     const buildTrainerFn = window.buildTrainerModel;
@@ -997,7 +997,7 @@ function placeBattleModels(): void {
         window.applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
       }
     }
-    const currentScale = isTrainer ? 0.44 : defaultScale;
+    const currentScale = isTrainer ? 0.28 : defaultScale;
     m.scale.set(currentScale, currentScale, currentScale);
     const px = (i - (n - 1) / 2) * spacing;
     const pz = ALLY_BATTLE_Z;
@@ -1017,9 +1017,9 @@ function placeBattleModels(): void {
   // 敵モデル
   if (battleState && battleState.enemies) {
     const layout     = getEnemyLayout(battleState.enemies.length);
-    // 2026/10/29 調整: 奥にいる敵(特にボス)が小さく見えがちだったため、
-    // ボスは1.5倍、一般敵も遠近感に合わせて1.2倍ベースに拡大
-    const groupScale = battleState.enemies.length > 1 ? 0.95 : 1.15;
+    // 2026/10/29 調整: ボスが小さく見えていたため、ボスは1.85倍に大幅拡大。
+    // 一般敵も遠近感と視認性を考慮して1.25倍〜1.45倍に拡大。
+    const groupScale = battleState.enemies.length > 1 ? 1.25 : 1.45;
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
@@ -1032,7 +1032,7 @@ function placeBattleModels(): void {
         : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
-      const bossMultiplier = isBossType ? 1.5 : 1.0;
+      const bossMultiplier = isBossType ? 1.85 : 1.0;
       const bScale = (e.type?.battleScale || 1.0) * groupScale * bossMultiplier;
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;

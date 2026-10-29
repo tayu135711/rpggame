@@ -499,7 +499,8 @@ islandScene.add(islandPort);
 const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'], appearance: TRAINER.appearance, gender: TRAINER.gender });
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(islandPlayer, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.28 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
-islandPlayer.scale.set(0.42, 0.42, 0.42);
+// 2026/10/29 調整: 頭部・体格が画面に対して大きすぎたため、0.42から0.28に縮小して島の風景と自然に調和させる
+islandPlayer.scale.set(0.28, 0.28, 0.28);
 islandPlayer.position.set(0, 0, 3.6);
 islandPlayer.rotation.y = Math.PI;
 islandScene.add(islandPlayer);
@@ -509,7 +510,8 @@ islandScene.add(islandPlayer);
 --------------------------------------------------------- */
 const takeoNPC = buildTakeoNPC();
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(takeoNPC, { outlineColor: 0x2d2030 });
-takeoNPC.scale.set(0.42, 0.42, 0.42);
+// 2026/10/29 調整: 主人公の縮小に合わせて0.42から0.28に縮小
+takeoNPC.scale.set(0.28, 0.28, 0.28);
 const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;

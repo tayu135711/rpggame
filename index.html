@@ -1018,8 +1018,12 @@
   <!-- 閉じる／島にもどるボタン -->
   <button class="btn" id="btn-stage-select-exit">✕ 島にもどる</button>
   <button class="btn" id="btn-open-ex-stage-select" style="display:none;">EXステージに いどむ</button>
-  <!-- 旧モーダル互換用 -->
-  <div id="stage-detail-bar" style="display:none;"><button id="btn-stage-detail-close" aria-label="とじる"></button></div>
+  <!-- 旧モーダル互換用 (古いJSキャッシュ対策) -->
+  <div id="stage-detail-bar" style="display:none;">
+    <button id="btn-stage-detail-close" aria-label="とじる"></button>
+    <div id="stage-detail-banner"></div>
+    <div id="stage-detail-boss-wrap"></div>
+  </div>
 </div>
 
 <!-- ========================================================

@@ -1241,11 +1241,16 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     if (hex > 0x555555) return;
     faceParts.push({ mesh: object, baseY: object.scale.y });
   });
+
+  const initialBaseScale = (typeof model.userData?.baseScale === 'number' && Number.isFinite(model.userData.baseScale))
+    ? new THREE.Vector3(model.userData.baseScale, model.userData.baseScale, model.userData.baseScale)
+    : model.scale.clone();
+
   model.userData.characterPresentation = {
     ...presentation,
     phase: presentation.phase ?? (model.id % 97) * 0.17,
     baseRotationZ: model.rotation.z,
-    baseScale: model.scale.clone(),
+    baseScale: initialBaseScale,
     faceParts,
     nextBlinkAt: performance.now() + 1800 + (model.id % 1600),
     blinkUntil: 0,
@@ -1253,6 +1258,7 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     emotionUntil: 0,
   };
   model.userData.characterPolishApplied = true;
+  if (options) model.userData.polishOptions = options;
   return model;
 }
 
@@ -1265,22 +1271,20 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.aura.rotation.z = t * 0.65;
     presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
   }
-  // 攻撃・被弾・防御モーション中はそちらを優先して邪魔をしない。
-  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim;
+  // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
+  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim;
   if (!busy) {
     const breath = Math.sin(t * 1.8) * 0.008;
     model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * 0.006;
-    // バトルモデルは enhanceCharacterModel() の後で battle-scene.ts が
-    // battleScale を設定するため、presentation.baseScale は生成直後の
-    // 値(通常は1)のままになっている。これを毎フレームそのまま使うと、
-    // 攻撃中(バトル側の倍率)→待機中(1倍)の切り替えで急に巨大化する。
-    // バトル側が保持している基準倍率を、待機演出の基準にも同期する。
-    const battleBaseScale = model.userData.baseScale;
-    if (typeof battleBaseScale === 'number' && Number.isFinite(battleBaseScale)) {
-      if (!presentation.baseScale || presentation.baseScale.x !== battleBaseScale
-        || presentation.baseScale.y !== battleBaseScale || presentation.baseScale.z !== battleBaseScale) {
+    // 2026/10/30 改善: フィールド・島・戦闘の各モデルで保持している基準倍率(baseScale)を
+    // 待機・呼吸演出の基準にも確実に同期する。モデル生成直後(1倍)のまま呼吸アニメが
+    // 1倍へ戻してしまう問題を防ぐ。
+    const explicitBaseScale = model.userData.baseScale;
+    if (typeof explicitBaseScale === 'number' && Number.isFinite(explicitBaseScale) && explicitBaseScale > 0) {
+      if (!presentation.baseScale || presentation.baseScale.x !== explicitBaseScale
+        || presentation.baseScale.y !== explicitBaseScale || presentation.baseScale.z !== explicitBaseScale) {
         presentation.baseScale = presentation.baseScale || new THREE.Vector3();
-        presentation.baseScale.set(battleBaseScale, battleBaseScale, battleBaseScale);
+        presentation.baseScale.set(explicitBaseScale, explicitBaseScale, explicitBaseScale);
       }
     }
     if (presentation.baseScale) {

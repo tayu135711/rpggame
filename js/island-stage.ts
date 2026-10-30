@@ -408,7 +408,16 @@ function playArrivalCutscene() {
   islandPlayer.rotation.y = Math.PI;
   islandPlayer.rotation.x = Math.PI / 2.2; // 簡易的な「倒れている」表現
   islandPlayer.rotation.z = 0.12;
-  islandPlayer.scale.set(0.42, 0.42, 0.42);
+  // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
+  const introScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.28);
+  islandPlayer.scale.set(introScale, introScale, introScale);
+  islandPlayer.userData.baseScale = introScale;
+  if (islandPlayer.userData.characterPresentation) {
+    if (!islandPlayer.userData.characterPresentation.baseScale) {
+      islandPlayer.userData.characterPresentation.baseScale = new THREE.Vector3();
+    }
+    islandPlayer.userData.characterPresentation.baseScale.set(introScale, introScale, introScale);
+  }
 
   // 嵐直後を思わせる、暗く青みがかった照明から開始
   // 2026/09/28 修正: 「島がまぶしい」対策でislandHemi/islandSunの既定値(island-scene.ts)を
@@ -500,7 +509,16 @@ function playArrivalCutscene() {
       islandPlayer.rotation.x = 0;
       islandPlayer.rotation.z = 0;
       islandPlayer.position.set(0, 0, 3.6);
-      islandPlayer.scale.set(0.42, 0.42, 0.42);
+      // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
+      const endIntroScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.28);
+      islandPlayer.scale.set(endIntroScale, endIntroScale, endIntroScale);
+      islandPlayer.userData.baseScale = endIntroScale;
+      if (islandPlayer.userData.characterPresentation) {
+        if (!islandPlayer.userData.characterPresentation.baseScale) {
+          islandPlayer.userData.characterPresentation.baseScale = new THREE.Vector3();
+        }
+        islandPlayer.userData.characterPresentation.baseScale.set(endIntroScale, endIntroScale, endIntroScale);
+      }
       islandCamera.position.copy(CAM_END);
 
       openingCutscenePlaying = false; // ここから先は通常のカメラ追従・移動入力を許可

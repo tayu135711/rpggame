@@ -975,10 +975,13 @@ function placeBattleModels(): void {
   const fighters: any[] = typeof getFightersFn === 'function' ? getFightersFn() : [];
   const n        = fighters.length;
   const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
-  // 2026/10/29 調整: 手前の味方(特に主人公)が大きすぎて敵を遮っていたため、
-  // 2026/10/29 調整: 主人公の頭部・体格が手前で巨大に見えるのを防ぐため0.28に縮小。
-  // 仲間モンスターも0.36に縮小して、画面奥の敵への見通しを大幅に向上させる。
-  const defaultScale = 0.36;
+  // 2026/10/30 調整: 戦闘の味方の大きさを「主人公と同じくらい」を目安に約0.5前後に拡大。
+  // モンスターの元モデルの高さ(中央値約0.98、範囲0.3〜2.8)の極端なバラつきをマイルドに補正し、
+  // 主人公(高さ約1.7 * 0.28 = 0.476)と並んだときに自然なバランスになるようにする。
+  const trainerBattleScale = typeof PLAYER_BATTLE_SCALE !== 'undefined'
+    ? PLAYER_BATTLE_SCALE
+    : (window.PLAYER_BATTLE_SCALE ?? 0.28);
+  const defaultAllyScale = 0.50;
 
   fighters.forEach((f, i) => {
     const buildTrainerFn = window.buildTrainerModel;
@@ -997,7 +1000,22 @@ function placeBattleModels(): void {
         window.applyColorVariantToMesh(m, tint.colorHex, tint.emissiveHex, tint.intensity);
       }
     }
-    const currentScale = isTrainer ? 0.28 : defaultScale;
+
+    let calculatedScale = defaultAllyScale;
+    if (isTrainer) {
+      calculatedScale = trainerBattleScale;
+    } else {
+      // 仲間モンスター: 元モデルの高さを測り、極端な大小差をマイルドに補正(中央値0.98で約0.50)
+      const box = new THREE.Box3().setFromObject(m);
+      const rawH = box.max.y - box.min.y;
+      if (Number.isFinite(rawH) && rawH > 0.1) {
+        const targetRatio = 0.48 / rawH;
+        calculatedScale = defaultAllyScale * 0.65 + targetRatio * 0.35;
+        calculatedScale = Math.max(0.38, Math.min(0.60, calculatedScale));
+      }
+    }
+
+    const currentScale = calculatedScale;
     m.scale.set(currentScale, currentScale, currentScale);
     const px = (i - (n - 1) / 2) * spacing;
     const pz = ALLY_BATTLE_Z;
@@ -1005,6 +1023,12 @@ function placeBattleModels(): void {
     m.rotation.y        = Math.PI; // 敵の方向を向く
     m.userData.fighter   = f;
     m.userData.baseScale = currentScale;
+    if (m.userData.characterPresentation) {
+      if (!m.userData.characterPresentation.baseScale) {
+        m.userData.characterPresentation.baseScale = new THREE.Vector3();
+      }
+      m.userData.characterPresentation.baseScale.set(currentScale, currentScale, currentScale);
+    }
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
     m.userData.baseRotationY = m.rotation.y;
@@ -1017,9 +1041,9 @@ function placeBattleModels(): void {
   // 敵モデル
   if (battleState && battleState.enemies) {
     const layout     = getEnemyLayout(battleState.enemies.length);
-    // 2026/10/29 調整: ボスが小さく見えていたため、ボスは1.85倍に大幅拡大。
-    // 一般敵も遠近感と視認性を考慮して1.25倍〜1.45倍に拡大。
-    const groupScale = battleState.enemies.length > 1 ? 1.25 : 1.45;
+    // 2026/10/30 調整: ボスの過剰な巨大化(5倍超)を解消。
+    // 一般敵は遠近感を整えるため 1.05〜1.20倍、ボスは一般敵の約1.6〜1.8倍の適正サイズに調整。
+    const groupScale = battleState.enemies.length > 1 ? 1.05 : 1.20;
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
@@ -1032,10 +1056,23 @@ function placeBattleModels(): void {
         : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
-      const bossMultiplier = isBossType ? 1.85 : 1.0;
-      const bScale = (e.type?.battleScale || 1.0) * groupScale * bossMultiplier;
+      // ボスの場合、e.type?.battleScale に既に BOSS_SCALE_MULT(1.9) 等が設定されているため、
+      // 二重に倍率が掛け合わされて巨大化するのを防ぎ、迫力と画面収まりのバランスをとる
+      let bScale: number;
+      if (isBossType) {
+        const baseBossScale = e.type?.battleScale || 1.6;
+        bScale = baseBossScale * (battleState.enemies.length > 1 ? 1.0 : 1.1);
+      } else {
+        bScale = (e.type?.battleScale || 1.0) * groupScale;
+      }
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;
+      if (m.userData.characterPresentation) {
+        if (!m.userData.characterPresentation.baseScale) {
+          m.userData.characterPresentation.baseScale = new THREE.Vector3();
+        }
+        m.userData.characterPresentation.baseScale.set(bScale, bScale, bScale);
+      }
       m.userData.baseX     = pos.x;
       m.userData.baseZ     = pos.z;
       ensureModelArmNodes(m);

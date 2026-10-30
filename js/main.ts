@@ -112,8 +112,16 @@ const player = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(player, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.32 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(player, TRAINER);
 player.position.set(0, 0, 0);
-// 2026/10/29 調整: 迷路通路に対して大きすぎたため、0.82から0.55に縮小
-player.scale.set(0.55, 0.55, 0.55);
+// 2026/10/30 調整: config.ts の定数 PLAYER_FIELD_SCALE を使い、呼吸アニメーション同期用の baseScale を明示
+const fieldScale = typeof PLAYER_FIELD_SCALE !== 'undefined' ? PLAYER_FIELD_SCALE : (window.PLAYER_FIELD_SCALE ?? 0.55);
+player.scale.set(fieldScale, fieldScale, fieldScale);
+player.userData.baseScale = fieldScale;
+if (player.userData.characterPresentation) {
+  if (!player.userData.characterPresentation.baseScale) {
+    player.userData.characterPresentation.baseScale = new THREE.Vector3();
+  }
+  player.userData.characterPresentation.baseScale.set(fieldScale, fieldScale, fieldScale);
+}
 scene.add(player);
 window.player = player; // 2026/08/28 追加: maze-generate.ts等11ファイルがwindow.player参照のため
 

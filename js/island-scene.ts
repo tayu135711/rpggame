@@ -499,11 +499,20 @@ islandScene.add(islandPort);
 const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'], appearance: TRAINER.appearance, gender: TRAINER.gender });
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(islandPlayer, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.28 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
-// 2026/10/29 調整: 頭部・体格が画面に対して大きすぎたため、0.42から0.28に縮小して島の風景と自然に調和させる
-islandPlayer.scale.set(0.28, 0.28, 0.28);
+// 2026/10/30 調整: config.ts の定数 PLAYER_ISLAND_SCALE を使い、baseScaleを確実に同期
+const islandScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.28);
+islandPlayer.scale.set(islandScale, islandScale, islandScale);
+islandPlayer.userData.baseScale = islandScale;
+if (islandPlayer.userData.characterPresentation) {
+  if (!islandPlayer.userData.characterPresentation.baseScale) {
+    islandPlayer.userData.characterPresentation.baseScale = new THREE.Vector3();
+  }
+  islandPlayer.userData.characterPresentation.baseScale.set(islandScale, islandScale, islandScale);
+}
 islandPlayer.position.set(0, 0, 3.6);
 islandPlayer.rotation.y = Math.PI;
 islandScene.add(islandPlayer);
+window.islandPlayer = islandPlayer; // 2026/10/30 追加: main.ts/window.player と同様に他スクリプトから参照できるよう公開
 
 /* ---------------------------------------------------------
    タケオさん (島の案内役NPC。2026/07/26 追加。将来ボスになる予定)

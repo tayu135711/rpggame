@@ -205,6 +205,14 @@ window.applyStageMazeSize = applyStageMazeSize;
 const PLAYER_SPEED   = 4.8;
 const ENCOUNTER_DIST = 1.6;
 
+// 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する
+const PLAYER_FIELD_SCALE  = 0.55; // フィールド(迷路)の主人公サイズ
+const PLAYER_ISLAND_SCALE = 0.28; // 島(拠点)・島導入演出の主人公サイズ
+const PLAYER_BATTLE_SCALE = 0.28; // 戦闘の主人公サイズ
+window.PLAYER_FIELD_SCALE  = PLAYER_FIELD_SCALE;
+window.PLAYER_ISLAND_SCALE = PLAYER_ISLAND_SCALE;
+window.PLAYER_BATTLE_SCALE = PLAYER_BATTLE_SCALE;
+
 /**
  * 戦闘離脱後のエンカウント猶予 (2026/07/24 追加)
  * 「にげる」成功直後にすぐ同じ敵とまたエンカウントしてしまう問題への対応。

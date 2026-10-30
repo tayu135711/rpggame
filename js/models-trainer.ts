@@ -26,6 +26,21 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
   // 以前は作り直しで enhanceCharacterModel を呼んでいなかったため、服を着替えるたびに
   // 主人公だけ輪郭が消えて平らな見た目になっていた(最初の組み立ては「仕上げ → 装備」の順)。
   const polishOptions = targetGroup.userData && targetGroup.userData.polishOptions;
+
+  // 2026/10/30 修正(本命の修正): モデル再構築で大きさが1倍に戻ってしまわないよう、基準の大きさと演出状態を引き継ぐ
+  let savedBaseScale = targetGroup.userData?.baseScale
+    ?? targetGroup.userData?.characterPresentation?.baseScale?.x
+    ?? targetGroup.scale.x;
+  // 基準スケールが未設定または1倍の場合は、シーンごとの定数から特定を試みる
+  if ((!savedBaseScale || savedBaseScale === 1) && typeof window !== 'undefined') {
+    if (typeof window.player !== 'undefined' && targetGroup === window.player) {
+      savedBaseScale = window.PLAYER_FIELD_SCALE ?? 0.55;
+    } else if (typeof window.islandPlayer !== 'undefined' && targetGroup === window.islandPlayer) {
+      savedBaseScale = window.PLAYER_ISLAND_SCALE ?? 0.28;
+    }
+  }
+  const prevPresentation = targetGroup.userData && targetGroup.userData.characterPresentation;
+
   // 釣り竿は主人公グループの外部機能が参照する専用子オブジェクトなので、
   // 主人公モデルの再構築(装備変更・ロード時など)でも親子関係とマテリアルを維持する。
   const preservedChildren = targetGroup.children.filter((child: any) =>
@@ -46,12 +61,36 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     appearance: fighter?.appearance,
     gender: fighter?.gender,
   });
+
+  // 再構築したモデルの初期スケールとbaseScaleを退避した基準値に設定
+  if (savedBaseScale && Number.isFinite(savedBaseScale) && savedBaseScale > 0) {
+    fresh.scale.set(savedBaseScale, savedBaseScale, savedBaseScale);
+    fresh.userData.baseScale = savedBaseScale;
+  }
+
   if (polishOptions && typeof enhanceCharacterModel === 'function') enhanceCharacterModel(fresh, polishOptions);
   if (typeof attachEquipmentVisuals === 'function' && fighter) attachEquipmentVisuals(fresh, fighter);
   while (fresh.children.length) {
     targetGroup.add(fresh.children[0]);
   }
-  targetGroup.userData = fresh.userData;
+  targetGroup.userData = Object.assign({}, targetGroup.userData, fresh.userData);
+
+  if (savedBaseScale && Number.isFinite(savedBaseScale) && savedBaseScale > 0) {
+    targetGroup.userData.baseScale = savedBaseScale;
+    if (targetGroup.userData.characterPresentation) {
+      if (!targetGroup.userData.characterPresentation.baseScale) {
+        targetGroup.userData.characterPresentation.baseScale = new THREE.Vector3();
+      }
+      targetGroup.userData.characterPresentation.baseScale.set(savedBaseScale, savedBaseScale, savedBaseScale);
+      if (prevPresentation && typeof prevPresentation.phase === 'number') {
+        targetGroup.userData.characterPresentation.phase = prevPresentation.phase;
+      }
+    }
+    targetGroup.scale.set(savedBaseScale, savedBaseScale, savedBaseScale);
+  }
+  if (polishOptions) {
+    targetGroup.userData.polishOptions = polishOptions;
+  }
 }
 
 /**

@@ -975,13 +975,12 @@ function placeBattleModels(): void {
   const fighters: any[] = typeof getFightersFn === 'function' ? getFightersFn() : [];
   const n        = fighters.length;
   const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
-  // 2026/10/30 調整: 戦闘の味方の大きさを「主人公と同じくらい」を目安に約0.5前後に拡大。
-  // モンスターの元モデルの高さ(中央値約0.98、範囲0.3〜2.8)の極端なバラつきをマイルドに補正し、
-  // 主人公(高さ約1.7 * 0.28 = 0.476)と並んだときに自然なバランスになるようにする。
+  // 主人公・味方ともに小さく見えたため、戦闘中の表示サイズを引き上げる。
+  // モンスターの元モデルの高さの差は補正しつつ、元のシルエット差も残す。
   const trainerBattleScale = typeof PLAYER_BATTLE_SCALE !== 'undefined'
     ? PLAYER_BATTLE_SCALE
-    : (window.PLAYER_BATTLE_SCALE ?? 0.28);
-  const defaultAllyScale = 0.50;
+    : (window.PLAYER_BATTLE_SCALE ?? 0.45);
+  const defaultAllyScale = 0.68;
 
   fighters.forEach((f, i) => {
     const buildTrainerFn = window.buildTrainerModel;
@@ -1005,13 +1004,13 @@ function placeBattleModels(): void {
     if (isTrainer) {
       calculatedScale = trainerBattleScale;
     } else {
-      // 仲間モンスター: 元モデルの高さを測り、極端な大小差をマイルドに補正(中央値0.98で約0.50)
+      // 仲間モンスター: 元モデルの高さを測り、極端な大小差をマイルドに補正。
       const box = new THREE.Box3().setFromObject(m);
       const rawH = box.max.y - box.min.y;
       if (Number.isFinite(rawH) && rawH > 0.1) {
-        const targetRatio = 0.48 / rawH;
+        const targetRatio = 0.70 / rawH;
         calculatedScale = defaultAllyScale * 0.65 + targetRatio * 0.35;
-        calculatedScale = Math.max(0.38, Math.min(0.60, calculatedScale));
+        calculatedScale = Math.max(0.52, Math.min(0.80, calculatedScale));
       }
     }
 

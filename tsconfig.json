@@ -59,6 +59,7 @@
     "js/maze-stage8.ts",
     "js/models-common.ts",
     "js/models-trainer.ts",
+    "js/models-villagers.ts",
     "js/models-scenery.ts",
     "js/models-stage1.ts",
     "js/models-stage2-3.ts",

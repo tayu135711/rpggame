@@ -548,7 +548,8 @@ function vtBuildGround(th: VillageTheme, half: number): void {
    家の中(村の外れに作った小部屋)
 --------------------------------------------------------- */
 function vtKeeper(x: number, z: number): void {
-  const m = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC() : new THREE.Group();
+  // 2026/11/04 変更: 店主は老人ではなく「てんしゅ」の見た目(村ごとに男女・色が変わる)
+  const m = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC({ name: `てんしゅ${vtStageNo}` }) : new THREE.Group();
   m.position.set(x, 0, z);
   vtAdd(m);
 }

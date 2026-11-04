@@ -16,7 +16,11 @@ function islandLifeBuildModel(fighter: Fighter): any | null {
   const ref: any = fighter.typeRef; if (!ref) return null;
   const build = fighter.evolved && ref.evolvedBuild ? ref.evolvedBuild : ref.build;
   if (typeof build !== 'function') return null;
-  const model = build({ ally: true }); model.scale.set(0.48, 0.48, 0.48); return model;
+  const model = build({ ally: true });
+  // 2026/11/04 調整: config.ts の ISLAND_RESIDENT_SCALE を使う
+  // 2026/11/04 変更: 一律倍率をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。測れないときだけ ISLAND_RESIDENT_SCALE を使う
+  const s = typeof companionScaleFor === 'function' ? companionScaleFor(model, 'island') : (typeof ISLAND_RESIDENT_SCALE !== 'undefined' ? ISLAND_RESIDENT_SCALE : 0.48);
+  model.scale.set(s, s, s); return model;
 }
 function islandLifeDisposeModel(model: any) { model?.traverse((obj: any) => { if (obj.geometry) obj.geometry.dispose(); if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose?.()); }); }
 function syncIslandResidents() {

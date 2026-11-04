@@ -41,7 +41,7 @@ function decorateStage2Village(startX: number, startZ: number, half: number): vo
   const metSweetPotato = storyFlags.metSweetPotatoStage2;
   if (metSweetPotato) {
     if (typeof window.getStage2SweetPotatoLines === 'function') {
-      spawnVillagerNPC(3, 1.5, window.getStage2SweetPotatoLines);
+      spawnVillagerNPC(3, 1.5, window.getStage2SweetPotatoLines, 'スイートポテト');
     }
     return;
   }

@@ -146,7 +146,8 @@ function getDialoguePortraitUrl(speaker: string): string | null {
   // 2026/10/02 追加: 村の刷新(village-town.ts)の住人(おばあさん・子ども)も共通の村人アイコンにする
   const isTownResident = typeof window.isVillageTownSpeaker === 'function' && window.isVillageTownSpeaker(speaker);
   if ((genericVillagers.includes(speaker) || isTownResident) && typeof window.buildVillagerNPC === 'function') {
-    return window.getPortraitIconUrl('villager', window.buildVillagerNPC);
+    // 2026/11/04 変更: 3Dの見た目が人ごとに違うので、顔アイコンも名前ごとに作る(同じ人は3Dと同じ顔)
+    return window.getPortraitIconUrl('villager:' + speaker, () => window.buildVillagerNPC({ name: speaker }));
   }
 
   return null; // システム/そこ知れぬ飢え/？？？ 等は姿を出さない

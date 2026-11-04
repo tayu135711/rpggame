@@ -129,14 +129,19 @@ const forageHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new TH
 forageHead.position.y = 0.98;
 const forageHat = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xd86c4e, roughness: 0.7 }));
 forageHat.position.y = 1.28;
-forageNpc.add(forageBody, forageHead, forageHat);
+// 2026/11/04 調整: 体・頭・帽子だけを縮める(以前は縮尺なしで主人公の約3倍の背だった)。足元の光る輪(forageMarker)は縮めず、そのまま。
+const forageNpcScale = typeof ISLAND_FORAGE_NPC_SCALE !== 'undefined' ? ISLAND_FORAGE_NPC_SCALE : (window.ISLAND_FORAGE_NPC_SCALE ?? 0.45);
+const forageVisual = new THREE.Group();
+forageVisual.add(forageBody, forageHead, forageHat);
+forageVisual.scale.set(forageNpcScale, forageNpcScale, forageNpcScale);
+forageNpc.add(forageVisual);
 const forageMarker = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16), new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.95 }));
 forageMarker.rotation.x = -Math.PI / 2;
 forageMarker.position.y = 0.04;
 forageNpc.add(forageMarker);
 islandScene.add(forageNpc);
 // 2026/10/16 修正: 当たり判定が無く通り抜けられた。他のNPC・建物と同じ円形の障害物として登録する。
-if (typeof islandObstacles !== 'undefined') islandObstacles.push({ x: FORAGE_NPC_POS.x, z: FORAGE_NPC_POS.z, r: 0.5 });
+if (typeof islandObstacles !== 'undefined') islandObstacles.push({ x: FORAGE_NPC_POS.x, z: FORAGE_NPC_POS.z, r: 0.38 }); // 2026/11/04: 見た目を縮めたので当たり判定も0.5→0.38
 
 function addDiscoveryFish(name: string): void {
   if (typeof fishStock === 'undefined') return;

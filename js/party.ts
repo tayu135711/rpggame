@@ -791,7 +791,9 @@ function addFieldFollower(type: FighterTypeRef, fighter?: Fighter): void {
   const m         = type.build({ ally: true, hatless: !!fighter?.equips?.['頭'] });
   const behindDist = FOLLOW_GAP * (fieldPartyModels.length + 1);
   const angle      = player.rotation.y;
-  m.scale.set(0.65, 0.65, 0.65);
+  // 2026/11/04 変更: 一律0.65倍をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。装備の見た目を付ける前に測る
+  const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(m, 'field') : 0.65;
+  m.scale.set(followScale, followScale, followScale);
   if (fighter && typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(m, fighter);
   m.position.set(
     player.position.x - Math.sin(angle) * behindDist,
@@ -815,7 +817,8 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
   const build = fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild : fighter.typeRef.build;
   if (!build) return;
   const newModel = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
-  newModel.scale.set(0.65, 0.65, 0.65);
+  const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(newModel, 'field') : 0.65;
+  newModel.scale.set(followScale, followScale, followScale);
   newModel.position.copy(oldModel.position);
   newModel.rotation.y = oldModel.rotation.y;
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(newModel, fighter);

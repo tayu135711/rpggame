@@ -1691,14 +1691,26 @@ let villagerInteractKeyWasDown: boolean = false;
 /**
  * 迷路内に村人NPCを1体配置する。
  */
-function spawnVillagerNPC(x: number, z: number, dialogueLines: any): void {
-  const mesh = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC() : ((typeof window.buildTrainerModel === 'function') ? window.buildTrainerModel() : new THREE.Group());
-  mesh.position.set(x, 0, z);
-  if (window.scene) window.scene.add(mesh);
+function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?: string): void {
   const lines = Array.isArray(dialogueLines) ? dialogueLines : [dialogueLines];
   const names = Array.from(new Set(lines
     .filter((line: any) => line && typeof line === 'object' && typeof line.name === 'string')
     .map((line: any) => line.name)));
+  // 2026/11/04 変更: 話し手の名前で見た目を変える(以前は全員同じ老人モデルだった)。
+  // セリフが関数で名前が取れない場面(ステージ2のスイートポテト等)は、4つ目の引数で話し手を教える。
+  const lookName: string = speakerHint || (names[0] as string) || '';
+  let mesh: any;
+  if (lookName === 'スイートポテト' && typeof window.buildSweetPotatoNPC === 'function') {
+    mesh = window.buildSweetPotatoNPC();
+    const sp = typeof VILLAGER_HEIGHT_BY_KIND !== 'undefined' ? VILLAGER_HEIGHT_BY_KIND.man : 1.0;
+    const spBox = new THREE.Box3().setFromObject(mesh);
+    const spH = Math.max(0.1, spBox.max.y - Math.min(0, spBox.min.y));
+    mesh.scale.setScalar(sp / spH);
+  } else {
+    mesh = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC({ name: lookName }) : ((typeof window.buildTrainerModel === 'function') ? window.buildTrainerModel() : new THREE.Group());
+  }
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
   mesh.userData.dialogueSpeakerNames = names;
   const registry = ((window as any).dialogueSpeakerRegistry ||= []);
   registry.push({ mesh, names });

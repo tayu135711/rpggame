@@ -100,6 +100,21 @@ function healPartyOnEat(ratio: number): number {
   return totalHealed;
 }
 
+/**
+ * 2026/11/04 追加: 食べた仲間の鮮度(新鮮・食べ頃など)による「食べたときの強さ」の倍率。
+ * 永続強化の量と全員HP回復の割合に掛ける。対象外・鮮度システムが無い環境は1(従来どおり)。
+ */
+function getEatMultOfFighter(fighter: Fighter): number {
+  const q = (typeof getFreshnessQuality === 'function') ? getFreshnessQuality(fighter) : null;
+  return q ? q.eatMult : 1;
+}
+
+/** 仲間を1体食べたときの胃袋の回復量。食べ頃(追熟のピーク)なら +1 おまけ(胃袋は整数なので、強さの差はここで出す) */
+function getEatStomachRestore(fighter: Fighter): number {
+  const q = (typeof getFreshnessQuality === 'function') ? getFreshnessQuality(fighter) : null;
+  return STOMACH_EAT_RESTORE + (q && q.phase === 'peak' ? 1 : 0);
+}
+
 /** ボックスの「🍽」ボタンから呼ばれるエントリーポイント */
 function requestEatFromBox(index: number): void {
   const fighter: Fighter = box[index]!;
@@ -214,7 +229,9 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
     return;
   }
-  const restore  = consumed.eatRestore;
+  // 2026/11/04 追加: 魚も鮮度で食べたときの強さが変わる(魚は消費期限型。もうすぐ期限=85%)。胃袋の回復は最低1
+  const fishEatMult = (typeof getFreshnessEatMultByStatus === 'function') ? getFreshnessEatMultByStatus(status, 'use') : 1;
+  const restore  = Math.max(1, Math.round(consumed.eatRestore * Math.max(fishEatMult, 0.85)));
   const fishName = consumed.name;
 
   // 食中毒の抽選は「食べた瞬間」に内部で確定させる(結果は見せない)。新鮮な魚は必ず安全
@@ -231,7 +248,7 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   // 2026/10/15 追加: 傷んでいない魚は、パーティ全員のHPがすこし回復(最大HPの20%)
   let fishHealNote = '';
   if (status !== FRESHNESS_STATUS.SPOILED) {
-    healPartyOnEat(0.2);
+    healPartyOnEat(0.2 * fishEatMult); // 2026/11/04 変更: 鮮度で回復の割合が変わる(新鮮=20% / もうすぐ期限=17%)
     fishHealNote = '<br><span style="font-size:11px; color:var(--green);">なかま全員のHPが すこし回復した！</span>';
   }
 
@@ -272,7 +289,7 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
   eatConfirmTitleEl.textContent = `${fighter.name} を 食べますか？`;
   if (eatConfirmStatsEl) {
     const before = typeof stamina === 'number' ? stamina : 0;
-    const after = Math.min(MAX_STAMINA, before + STOMACH_EAT_RESTORE);
+    const after = Math.min(MAX_STAMINA, before + getEatStomachRestore(fighter));
     // 2026/10/13 変更: 状態の呼び名は期限の種類で変わる(消費期限型=もうすぐ期限/消費期限切れ、賞味期限型=賞味期限切れ/傷んでいる)
     const statusLabel = (typeof getFreshnessStatusName === 'function' && typeof getDeadlineType === 'function')
       ? getFreshnessStatusName(status, getDeadlineType(fighter))
@@ -282,8 +299,11 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
       ? `<span style="color:var(--gold);">栄養：${NUTRIENT_NAMES[predictedNutrient]}（${NUTRIENT_ROLE_TEXT[predictedNutrient]}）</span>`
       : '<span style="color:var(--red);">傷んでいるため 栄養なし</span>';
     const eatBonus = predictedNutrient ? getEatStatOfFighter(fighter) : null;
+    // 2026/11/04 追加: 鮮度の良い側(新鮮ボーナス・食べ頃・食べる力の倍率)を確認画面でも見せる
+    const eatQuality = (typeof getFreshnessQuality === 'function') ? getFreshnessQuality(fighter) : null;
+    const qualityPreview = (eatQuality && eatQuality.note) ? `<span style="color:var(--gold);">${eatQuality.note}</span>` : '';
     const bonusPreview = eatBonus ? `<span style="color:var(--green);">食べた力：あなたの ${EAT_STAT_NAMES[eatBonus]} が伸びる</span>` : '';
-    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span style="color:var(--green);">全員HP回復(50%)</span>${nutrientPreview}${bonusPreview}<span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
+    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span style="color:var(--green);">全員HP回復(${Math.round(50 * getEatMultOfFighter(fighter))}%)</span>${nutrientPreview}${bonusPreview}${qualityPreview}<span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
   }
   // 2026/10/13 変更: 期限の種類(消費期限型/賞味期限型)と残り時間を、確認の文面に出す
   const deadlineType: DeadlineType = (typeof getDeadlineType === 'function') ? getDeadlineType(fighter) : 'use';
@@ -417,6 +437,16 @@ function performEat(index: number): void {
   // 食中毒判定は「食べた瞬間」に内部で確定させる(結果は見せない)
   rollFoodPoisonSecretly(fighter);
 
+  // 2026/11/04 追加: 鮮度の良い側。食べる直前の段階(新鮮・食べ頃・まだ固い…)で、胃袋の回復量と一言を決める
+  const eatQuality = (typeof getFreshnessQuality === 'function') ? getFreshnessQuality(fighter) : null;
+  const eatStomachRestore = getEatStomachRestore(fighter);
+  let ripenessNote = '';
+  if (eatQuality && !isSuspicious) {
+    if (eatQuality.phase === 'peak') ripenessNote = '<br><span style="font-size:11px; color:var(--gold);">食べ頃だった！ ふだんより 力が みなぎる！</span>';
+    else if (eatQuality.phase === 'unripe') ripenessNote = '<br><span style="font-size:11px; color:#a09a5a;">まだ固かった…あと少し待てば 食べ頃だったかも</span>';
+    else if (eatQuality.phase === 'overripe') ripenessNote = '<br><span style="font-size:11px; color:#c9741a;">熟しすぎていた…食べ頃は 少し前だったみたい</span>';
+  }
+
   // 2026/10/14 追加: 消費期限切れ(危険)でなければ、食べた仲間の栄養が胃袋の中身に入る
   let nutrientNote = '';
   let gainedNutrient: Nutrient | null = null;
@@ -432,7 +462,7 @@ function performEat(index: number): void {
   // 2026/10/15 追加: 傷んでいない仲間を食べると、パーティ全員のHPがおおきく回復(最大HPの50%)
   let eatHealNote = '';
   if (!isSuspicious) {
-    healPartyOnEat(0.5);
+    healPartyOnEat(0.5 * getEatMultOfFighter(fighter)); // 2026/11/04 変更: 鮮度で強さが変わる(新鮮=50% / 食べ頃=75% / 賞味期限切れ=25%)
     eatHealNote = '<br><span style="font-size:11px; color:var(--green);">なかま全員のHPが おおきく回復した！</span>';
   }
 
@@ -441,7 +471,7 @@ function performEat(index: number): void {
 
   // 胃袋(スタミナ)を回復
   if (typeof stamina !== 'undefined') {
-    stamina = Math.min(MAX_STAMINA, stamina + STOMACH_EAT_RESTORE);
+    stamina = Math.min(MAX_STAMINA, stamina + eatStomachRestore);
   }
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
 
@@ -482,9 +512,9 @@ function performEat(index: number): void {
       const staleMsg = (freshnessDeadlineType === 'best')
         ? `${fighterName}を むしゃむしゃ……食べた！味は すこし おちていたけど、賞味期限切れなら だいじょうぶ。胃袋がすこし回復した`
         : `${fighterName}を むしゃむしゃ……食べた！もうすぐ消費期限だったから 早めに食べて 正解。胃袋がすこし回復した`;
-      showToast(`<span style="color:#e0a83a;">${staleMsg}</span>${eatHealNote}${nutrientNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
+      showToast(`<span style="color:#e0a83a;">${staleMsg}</span>${eatHealNote}${nutrientNote}${ripenessNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
     } else {
-      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>${eatHealNote}${nutrientNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
+      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>${eatHealNote}${nutrientNote}${ripenessNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
     }
   }, 1200);
 
@@ -888,7 +918,8 @@ function calcEatBonusGain(stat: EatStat, fighter: Fighter): number {
   const lv = Math.max(1, fighter.level || 1);
   const evolveLv = (typeof EVOLVE_LEVEL === 'number') ? EVOLVE_LEVEL : 30;
   const mult = 1 + (EAT_BONUS_MAX_MULT - 1) * Math.min(1, (lv - 1) / Math.max(1, evolveLv - 1));
-  const want = Math.max(1, Math.round(EAT_BONUS_BASE[stat] * mult));
+  // 2026/11/04 追加: 鮮度で食べたときの強さが変わる(新鮮=満額 / 食べ頃=1.5倍 / もうすぐ期限=85% / 賞味期限切れ=半分)。最低でも+1は入る
+  const want = Math.max(1, Math.round(EAT_BONUS_BASE[stat] * mult * getEatMultOfFighter(fighter)));
   return Math.max(0, Math.min(want, EAT_BONUS_CAP[stat] - eatenBonus[stat]));
 }
 

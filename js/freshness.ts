@@ -201,6 +201,75 @@ function getFreshnessDeadlineText(fighter: Fighter): string {
   return `${label}まで あと${formatDeadlineDuration(realRemainMs)}${note}`;
 }
 
+/* ---------------------------------------------------------
+   鮮度の「良い側」(2026/11/04 追加。数値は config.ts の FRESHNESS_*_MULT / FRESHNESS_EAT_MULT / RIPENING_TABLE)
+   これまでは悪くなる側(食中毒)だけが作り込まれていて、新鮮でいる得が無かった。
+   鮮度を7つの段階(FreshnessPhase)に分け、段階ごとに「戦闘のこうげき」と「食べたときの強さ」を変える。
+--------------------------------------------------------- */
+type FreshnessPhase = 'fresh' | 'unripe' | 'peak' | 'overripe' | 'aging' | 'stale' | 'spoiled';
+interface FreshnessQuality {
+  phase: FreshnessPhase;
+  atkMult: number;   // 戦闘のこうげき倍率(新鮮ボーナス込み)
+  eatMult: number;   // 食べたときの強さの倍率(永続強化・全員HP回復)
+  note: string;      // カードや確認画面に出す一言(危険なときは空。そちらは期限の文で伝える)
+}
+
+/** 状態(と期限の種類)だけから決まる「食べたときの強さ」の倍率。魚(fighterではない)も使う */
+function getFreshnessEatMultByStatus(status: FreshnessStatus, type: DeadlineType): number {
+  if (status === FRESHNESS_STATUS.SPOILED) return FRESHNESS_EAT_MULT.spoiled;
+  if (status === FRESHNESS_STATUS.EXPIRED) return type === 'best' ? FRESHNESS_EAT_MULT.stale : FRESHNESS_EAT_MULT.aging;
+  return FRESHNESS_EAT_MULT.fresh;
+}
+
+/** 鮮度の経過時間(ミリ秒)を、いまの劣化の速さで割って「現実の時間」にする(冷蔵中は長く、暑さで短く出る) */
+function freshnessRealMs(fighter: Fighter, gameMs: number): number {
+  const mult = getFreshnessDecayMult(fighter);
+  return mult > 0 ? gameMs / mult : gameMs;
+}
+
+/** 追熟の食べ頃の範囲を返す。追熟しない食材は null */
+function getRipening(fighter: Fighter): { peakStartMs: number; peakEndMs: number } | null {
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  return (name && typeof RIPENING_TABLE !== 'undefined' && RIPENING_TABLE[name]) || null;
+}
+
+/**
+ * この仲間の「鮮度の良い側の段階」を返す(対象外は null)。
+ *   新鮮 … こうげき+5% / 食べる力 満額
+ *   追熟する食材(マスクメロン将軍) … まだ固い → 食べ頃(こうげき+15%・食べる力1.5倍) → 熟しすぎ
+ *   もうすぐ期限(消費期限型) … ボーナスなし・食べる力85% / 賞味期限切れ(賞味期限型) … こうげき-10%・食べる力50%
+ *   消費期限切れ … 食中毒(強化も回復も無し)
+ */
+function getFreshnessQuality(fighter: Fighter): FreshnessQuality | null {
+  if (!isFreshnessTarget(fighter)) return null;
+  const status = getFreshnessStatus(fighter);
+  const type = getDeadlineType(fighter);
+  if (status === FRESHNESS_STATUS.SPOILED) {
+    return { phase: 'spoiled', atkMult: getFreshnessEffects(fighter).atkMult, eatMult: FRESHNESS_EAT_MULT.spoiled, note: '' };
+  }
+  if (status === FRESHNESS_STATUS.EXPIRED) {
+    if (type === 'best') {
+      return { phase: 'stale', atkMult: FRESHNESS_EXPIRED_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.stale, note: '味が落ちた(こうげき-10%・食べる力は半分)' };
+    }
+    return { phase: 'aging', atkMult: 1, eatMult: FRESHNESS_EAT_MULT.aging, note: '新鮮ボーナスは おわり(食べる力 85%)' };
+  }
+  // ここから新鮮(FRESH)。追熟する食材だけ「食べ頃」がある
+  const ripening = getRipening(fighter);
+  if (ripening) {
+    const elapsed = fighter.freshnessElapsedMs || 0;
+    if (elapsed < ripening.peakStartMs) {
+      const wait = formatDeadlineDuration(freshnessRealMs(fighter, ripening.peakStartMs - elapsed));
+      return { phase: 'unripe', atkMult: 1, eatMult: FRESHNESS_EAT_MULT.unripe, note: `まだ固い…あと${wait}で食べ頃(いま食べると力は7割)` };
+    }
+    if (elapsed < ripening.peakEndMs) {
+      const left = formatDeadlineDuration(freshnessRealMs(fighter, ripening.peakEndMs - elapsed));
+      return { phase: 'peak', atkMult: FRESHNESS_PEAK_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.peak, note: `食べ頃！ こうげき+15%・食べると力が1.5倍(あと${left})` };
+    }
+    return { phase: 'overripe', atkMult: FRESHNESS_FRESH_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.overripe, note: '熟しすぎ…そろそろ 傷みはじめる(こうげき+5%)' };
+  }
+  return { phase: 'fresh', atkMult: FRESHNESS_FRESH_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.fresh, note: '新鮮ボーナス こうげき+5%(食べる力は満額)' };
+}
+
 /** 現在の鮮度状態に応じたATK倍率を返す(通常攻撃・とくぎのダメージ計算に掛ける) */
 function getFreshnessAtkMult(fighter: Fighter): number {
   const base = getFreshnessEffects(fighter).atkMult;
@@ -268,7 +337,11 @@ function getFoodCategory(fighter: Fighter | null | undefined): FoodCategoryValue
 function getFreshnessEffects(fighter: Fighter): FreshnessEffects {
   const base: FreshnessEffects = { atkMult: 1, spdMult: 1, missChance: 0, turnFailChance: 0 };
   const status = getFreshnessStatus(fighter);
-  if (status === FRESHNESS_STATUS.FRESH) return base;
+  if (status === FRESHNESS_STATUS.FRESH) {
+    // 2026/11/04 追加: 新鮮なうちは小さな戦闘ボーナス(追熟の食材は食べ頃が最大)。getFreshnessQuality が無い環境(単体テスト等)は従来どおり等倍
+    const q = (typeof getFreshnessQuality === 'function') ? getFreshnessQuality(fighter) : null;
+    return q ? { ...base, atkMult: q.atkMult } : base;
+  }
   // 2026/10/13 変更: EXPIRED は安全なので、食中毒の症状(命中率低下・行動失敗・すばやさ低下)は出さない。
   //   賞味期限型の賞味期限切れ = 「おいしさが落ちた」だけ → 少し元気がない(ATK-10%)
   //   消費期限型の「もうすぐ期限」 = まだ傷んでいないので、品質も落ちない(何も起きない)
@@ -306,7 +379,11 @@ function getFreshnessEffects(fighter: Fighter): FreshnessEffects {
 function checkFreshnessImpairment(fighter: Fighter): FreshnessImpairment {
   const eff = getFreshnessEffects(fighter);
   const status = getFreshnessStatus(fighter);
-  if (status === FRESHNESS_STATUS.FRESH) return { failed: false, missed: false, flavorText: null };
+  if (status === FRESHNESS_STATUS.FRESH) {
+    // 2026/11/04 追加: 食べ頃(追熟のピーク)のときだけ一言。新鮮ボーナスは毎回は言わない(ログがうるさくなるため)
+    const q = (typeof getFreshnessQuality === 'function') ? getFreshnessQuality(fighter) : null;
+    return { failed: false, missed: false, flavorText: q && q.phase === 'peak' ? '食べ頃で、ちからが みなぎっている！' : null };
+  }
   // 2026/10/13 追加: EXPIRED は症状ではない(行動失敗や命中率低下は起こさない)。
   // 賞味期限型の賞味期限切れだけ「味が落ちて元気がない」と一言添え、消費期限型の「もうすぐ期限」は何も言わない
   if (status === FRESHNESS_STATUS.EXPIRED) {
@@ -367,8 +444,14 @@ function getFreshnessDeadlineHtml(fighter: Fighter): string {
   const text = getFreshnessDeadlineText(fighter);
   if (!text) return '';
   const color = getFreshnessBadgeColor(fighter);
+  // 2026/11/04 追加: 鮮度の良い側(新鮮ボーナス・食べ頃)を、期限の1行の下に一言で出す。鮮度を気にする理由が見えるようにする
+  const q = getFreshnessQuality(fighter);
+  const noteColors: Record<string, string> = { peak: '#c98a00', fresh: '#2f9a4f', overripe: '#c9741a', unripe: '#7a7a4a', aging: '#a07a2a', stale: '#a07a2a' };
+  const qualityLine = (q && q.note)
+    ? `<div class="freshness-quality" style="font-size:9px; font-weight:800; line-height:1.4; margin:2px 0 0; color:${noteColors[q.phase] || 'var(--ink)'};">${q.note}</div>`
+    : '';
   // カードの名前の横(細い列)ではなく、カード全幅の行として置く前提。スマホの2列のボックスカードでも折り返しを少なくする
-  return `<div class="freshness-deadline" style="font-size:9px; font-weight:800; line-height:1.4; margin:7px 0 0;"><span style="display:inline-block; width:7px; height:7px; background:${color}; border:1px solid var(--ink); margin-right:4px;"></span>${text}</div>`;
+  return `<div class="freshness-deadline" style="font-size:9px; font-weight:800; line-height:1.4; margin:7px 0 0;"><span style="display:inline-block; width:7px; height:7px; background:${color}; border:1px solid var(--ink); margin-right:4px;"></span>${text}</div>${qualityLine}`;
 }
 
 /**
@@ -412,3 +495,5 @@ window.getFreshnessStatusName  = getFreshnessStatusName;
 window.formatDeadlineDuration  = formatDeadlineDuration;
 window.getFreshnessDeadlineText = getFreshnessDeadlineText;
 window.getFreshnessDeadlineHtml = getFreshnessDeadlineHtml;
+window.getFreshnessQuality     = getFreshnessQuality;
+window.getFreshnessEatMultByStatus = getFreshnessEatMultByStatus;

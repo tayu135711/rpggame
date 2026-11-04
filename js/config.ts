@@ -207,11 +207,56 @@ const ENCOUNTER_DIST = 1.6;
 
 // 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する
 const PLAYER_FIELD_SCALE  = 0.55; // フィールド(迷路)の主人公サイズ
-const PLAYER_ISLAND_SCALE = 0.28; // 島(拠点)・島導入演出の主人公サイズ
+const PLAYER_ISLAND_SCALE = 0.36; // 島(拠点)・島導入演出の主人公サイズ(2026/11/04: 0.28では広場の小道具に対して小さすぎたため調整)
 const PLAYER_BATTLE_SCALE = 0.28; // 戦闘の主人公サイズ
 window.PLAYER_FIELD_SCALE  = PLAYER_FIELD_SCALE;
 window.PLAYER_ISLAND_SCALE = PLAYER_ISLAND_SCALE;
 window.PLAYER_BATTLE_SCALE = PLAYER_BATTLE_SCALE;
+
+// 2026/11/04 追加: 島の「周りのキャラ」のサイズも1か所で管理する。
+// 以前は主人公0.28・タケオ0.28・島の仲間0.48・旅のひろい屋は縮尺なし(=主人公の約3倍)とバラバラだった。
+// 実測(モデル素の高さ): 主人公1.69 / タケオ2.04(釣り竿込み) / 旅のひろい屋1.50。
+// 目安の「見た目の高さ」= 素の高さ × 倍率 → 主人公0.61 / タケオ0.73 / 旅のひろい屋0.68(大人は主人公より少し大きい)
+const ISLAND_TAKEO_SCALE        = PLAYER_ISLAND_SCALE; // タケオ: 主人公と同じ倍率(素の背が約1.2倍なので大人らしく少し大きく見える)
+const ISLAND_FORAGE_NPC_SCALE   = 0.45;                // 旅のひろい屋
+const ISLAND_RESIDENT_SCALE     = 0.48;                // 島で暮らす仲間モンスター
+
+// 2026/11/04 追加: 村人NPC(迷路・村・村の家の中)の見た目の高さ。主人公のフィールドの高さ(素の高さ1.69 × PLAYER_FIELD_SCALE)に対する比で決める。
+// 以前の村人は縮尺なしで高さ1.85 = 主人公(0.93)の約2倍だった。大人は主人公より少し大きく、子どもは小さく。
+// 主人公のサイズ(PLAYER_FIELD_SCALE)を変えれば村人も一緒に追従する。
+const VILLAGER_HEIGHT_BY_KIND = {
+  man:    +(1.69 * PLAYER_FIELD_SCALE * 1.16).toFixed(3),
+  woman:  +(1.69 * PLAYER_FIELD_SCALE * 1.10).toFixed(3),
+  elder:  +(1.69 * PLAYER_FIELD_SCALE * 1.07).toFixed(3),
+  granny: +(1.69 * PLAYER_FIELD_SCALE * 0.97).toFixed(3),
+  child:  +(1.69 * PLAYER_FIELD_SCALE * 0.84).toFixed(3),
+};
+window.VILLAGER_HEIGHT_BY_KIND = VILLAGER_HEIGHT_BY_KIND;
+
+// 2026/11/04 追加: 仲間モンスターの大きさを「素の高さ」からゆるくそろえる(フィールドの追従・島の仲間用)。
+// 以前は全員一律の倍率(フィールド0.65 / 島0.48)だったため、おにぎりロード(素の高さ2.83)を仲間にすると
+// 主人公の約2倍、くるくるクロワッサン(0.59)は主人公の半分以下になっていた。
+// 見た目の高さ = 中央値 × √(素の高さ ÷ 全モンスター中央値1.09) を min〜max に収める(大小差を半分の強さで残す)。
+// 高さは「主人公の高さ」に対する比で決めるので、主人公のサイズを変えれば仲間も一緒に追従する。戦闘中は battle-scene.ts 側で別に補正している。
+const COMPANION_HEIGHT_RATIO = {
+  field:  { median: 0.76, min: 0.45, max: 1.23 }, // 主人公(フィールド)の高さ0.93に対して
+  island: { median: 0.80, min: 0.52, max: 1.30 }, // 主人公(島)の高さに対して
+};
+const COMPANION_REF_RAW_HEIGHT = 1.09; // 全モンスター(43種)の素の高さの中央値(実測)
+function companionScaleFor(model: any, where: 'field' | 'island'): number {
+  const fallback = where === 'field' ? 0.65 : 0.48;
+  const ref = 1.69 * (where === 'field' ? PLAYER_FIELD_SCALE : PLAYER_ISLAND_SCALE);
+  const r = COMPANION_HEIGHT_RATIO[where];
+  const box = new THREE.Box3().setFromObject(model);
+  const rawH = box.max.y - Math.min(0, box.min.y);
+  if (!Number.isFinite(rawH) || rawH < 0.1) return fallback;
+  const h = Math.max(r.min * ref, Math.min(r.max * ref, r.median * ref * Math.sqrt(rawH / COMPANION_REF_RAW_HEIGHT)));
+  return h / rawH;
+}
+window.companionScaleFor = companionScaleFor;
+window.ISLAND_TAKEO_SCALE      = ISLAND_TAKEO_SCALE;
+window.ISLAND_FORAGE_NPC_SCALE = ISLAND_FORAGE_NPC_SCALE;
+window.ISLAND_RESIDENT_SCALE   = ISLAND_RESIDENT_SCALE;
 
 /**
  * 戦闘離脱後のエンカウント猶予 (2026/07/24 追加)
@@ -851,6 +896,34 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'あんぱん地蔵':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   'プレッツェルの騎士':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   '黒蜜の記憶喰らい':       { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+};
+
+/* ---------------------------------------------------------
+   鮮度の「良い側」(2026/11/04 追加)
+   これまでの鮮度は「悪くなったときの罰(食中毒など)」だけで、新鮮でいる理由が
+   「食中毒を避けること」しか無かった。新鮮なうちに得をする仕組みを足す:
+     ・戦闘: 新鮮なうちは こうげき+5%(もうすぐ期限になると消える / 賞味期限切れは-10%)
+     ・食べる: 食べたときの永続強化・全員HP回復の強さが鮮度で変わる(新鮮=満額 / もうすぐ期限=85% / 賞味期限切れ=50%)
+     ・食べ頃: 追熟する食材(RIPENING_TABLE。いまはマスクメロン将軍だけ)は、
+       「まだ固い → 食べ頃(最高) → 熟しすぎ」と変わる。ほかは新鮮なときが最高。
+       → 「待つか、今食べるか」を選ぶ理由になる。パイナップル・いちごは追熟しない(豆知識と同じ)
+   数値は下の定数だけ書き換えれば調整できる。
+--------------------------------------------------------- */
+const FRESHNESS_FRESH_ATK_MULT = 1.05; // 新鮮なうちの戦闘ボーナス(こうげき)
+const FRESHNESS_PEAK_ATK_MULT  = 1.15; // 食べ頃(追熟のピーク)の戦闘ボーナス
+/** 食べたときの強さ(永続強化・全員HP回復)の倍率。段階 = freshness.ts の FreshnessPhase */
+const FRESHNESS_EAT_MULT = {
+  peak: 1.5,     // 食べ頃
+  fresh: 1,      // 新鮮(満額)
+  overripe: 1,   // 熟しすぎ(まだ満額。ただし傷みはじめる)
+  unripe: 0.7,   // まだ固い
+  aging: 0.85,   // もうすぐ期限(消費期限型。まだ安全だが新鮮ボーナスは終わり)
+  stale: 0.5,    // 賞味期限切れ(賞味期限型。味が落ちた)
+  spoiled: 0,    // 消費期限切れ(食中毒の抽選。強化も回復も無し)
+} as const;
+/** 追熟する食材。peakStartMs〜peakEndMs が「食べ頃」(鮮度の経過時間。賞味期限より前に収める) */
+const RIPENING_TABLE: Record<string, { peakStartMs: number; peakEndMs: number }> = {
+  'マスクメロン将軍': { peakStartMs: 90 * MINUTE_MS, peakEndMs: 210 * MINUTE_MS }, // 賞味期限(4時間)の手前に食べ頃がある
 };
 
 /**

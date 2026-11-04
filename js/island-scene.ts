@@ -520,7 +520,9 @@ window.islandPlayer = islandPlayer; // 2026/10/30 追加: main.ts/window.player 
 const takeoNPC = buildTakeoNPC();
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(takeoNPC, { outlineColor: 0x2d2030 });
 // 2026/10/29 調整: 主人公の縮小に合わせて0.42から0.28に縮小
-takeoNPC.scale.set(0.28, 0.28, 0.28);
+// 2026/11/04 調整: config.ts の ISLAND_TAKEO_SCALE(主人公と同じ倍率)を使う
+const takeoIslandScale = typeof ISLAND_TAKEO_SCALE !== 'undefined' ? ISLAND_TAKEO_SCALE : (window.ISLAND_TAKEO_SCALE ?? 0.36);
+takeoNPC.scale.set(takeoIslandScale, takeoIslandScale, takeoIslandScale);
 const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;

@@ -6,8 +6,36 @@
         maze-render.js → maze-generate.js → maze-stage1〜5.js → party.js → ...
 ========================================================= */
 
-/* ---- 共有マテリアル ---- */
-const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a7863, flatShading: true, roughness: 1 });
+/* ---- 迷路のステージ別タイルテーマ ---- */
+interface MazeVisualTheme {
+  name: string;
+  wall: string;
+  floor: string;
+  mortar: string;
+  shade: string;
+  light: string;
+  accent: string;
+  pattern: 'brick' | 'moss' | 'sand' | 'wave' | 'ice' | 'shell' | 'ember' | 'pastry' | 'royal' | 'crystal' | 'shrine' | 'berry';
+  wallShape: 'frosting' | 'bamboo' | 'dune' | 'coral' | 'ice-spire' | 'shell-ridge' | 'flame' | 'bread' | 'battlement' | 'shrine-roof' | 'crystal' | 'canopy' | 'berry-arch';
+}
+
+const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
+  1:  { name: 'おかしのしま', wall: '#efb9a2', floor: '#d99a61', mortar: '#8b5146', shade: '#c98270', light: '#ffe1bc', accent: '#fff0d4', pattern: 'pastry', wallShape: 'frosting' },
+  2:  { name: 'わがしのしま', wall: '#73b866', floor: '#4d8c57', mortar: '#315b3c', shade: '#548d50', light: '#a9db7c', accent: '#e5c27b', pattern: 'moss', wallShape: 'bamboo' },
+  3:  { name: 'フルーツパーラー', wall: '#f0c35c', floor: '#e58a4d', mortar: '#9e533d', shade: '#d89347', light: '#ffe28a', accent: '#ee6d73', pattern: 'sand', wallShape: 'dune' },
+  4:  { name: 'カニ軍団のしま', wall: '#55b8cb', floor: '#287f9e', mortar: '#20566e', shade: '#398ba4', light: '#a6e5df', accent: '#ff8b67', pattern: 'wave', wallShape: 'coral' },
+  5:  { name: '海の精霊のしま', wall: '#a5e3eb', floor: '#648ac4', mortar: '#405b96', shade: '#80bdd7', light: '#e0ffff', accent: '#c4aaff', pattern: 'ice', wallShape: 'ice-spire' },
+  6:  { name: '魚介のしま', wall: '#d9a968', floor: '#4b9b9d', mortar: '#37686c', shade: '#b67c4d', light: '#f5d795', accent: '#d7f0c2', pattern: 'shell', wallShape: 'shell-ridge' },
+  7:  { name: 'やきもののしま', wall: '#d76b42', floor: '#873e32', mortar: '#542d2b', shade: '#a84a37', light: '#ffb35d', accent: '#ffe084', pattern: 'ember', wallShape: 'flame' },
+  8:  { name: 'パンのしま', wall: '#efc77a', floor: '#cf9050', mortar: '#96603e', shade: '#d5a35b', light: '#fff0b2', accent: '#e88e9c', pattern: 'pastry', wallShape: 'bread' },
+  9:  { name: 'カニのおしろ', wall: '#9b91bd', floor: '#685a86', mortar: '#433d67', shade: '#756997', light: '#d7c9f0', accent: '#e9a1a2', pattern: 'royal', wallShape: 'battlement' },
+  10: { name: '祭壇のま', wall: '#8d72af', floor: '#51467d', mortar: '#332c58', shade: '#69558e', light: '#c4a4e8', accent: '#f2b5d5', pattern: 'shrine', wallShape: 'shrine-roof' },
+  11: { name: '深淵のしま', wall: '#7656a0', floor: '#334f82', mortar: '#282a58', shade: '#493b7b', light: '#9f8be0', accent: '#66d5d1', pattern: 'crystal', wallShape: 'crystal' },
+  12: { name: '森のしま', wall: '#79ad5b', floor: '#527b43', mortar: '#344d36', shade: '#5e8c48', light: '#c2d979', accent: '#edc66b', pattern: 'moss', wallShape: 'canopy' },
+  13: { name: 'ベリーのしま', wall: '#c27691', floor: '#785171', mortar: '#51394f', shade: '#995b78', light: '#f2b1ad', accent: '#f4d18c', pattern: 'berry', wallShape: 'berry-arch' },
+};
+
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
 
 /** フィールド敵が参照するモンスター定義の最小形 */
 interface MazeEnemyType extends EnemyTypeLike {
@@ -115,45 +143,70 @@ interface MazeVillagerNPC {
 /* ---------------------------------------------------------
    苔むした石だたみ風テクスチャ (プロシージャル生成・外部画像なし)
 --------------------------------------------------------- */
-function createStoneTexture(mossy: boolean): any {
+function createStoneTexture(theme: MazeVisualTheme, wall: boolean): any {
   const size = 256;
   const cvs  = document.createElement('canvas');
   cvs.width = size; cvs.height = size;
   const ctx = cvs.getContext('2d');
   if (!ctx) return null;
 
-  // ベースの石色
-  ctx.fillStyle = '#6b6459';
+  const base = wall ? theme.wall : theme.floor;
+  const tileW = wall ? 48 : 40;
+  const tileH = wall ? 32 : 40;
+  ctx.fillStyle = theme.mortar;
   ctx.fillRect(0, 0, size, size);
+  const hash = (x: number, y: number) => {
+    const n = Math.sin((x + 1) * 127.1 + (y + 3) * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  for (let y = 0; y < size; y += tileH) {
+    const row = Math.floor(y / tileH);
+    const offset = wall && row % 2 ? tileW / 2 : 0;
+    for (let x = -tileW; x < size + tileW; x += tileW) {
+      const col = Math.floor((x + offset) / tileW);
+      const left = x + offset + 2;
+      const top = y + 2;
+      const width = tileW - 4;
+      const height = tileH - 4;
+      const variation = hash(col, row);
+      ctx.fillStyle = variation > 0.72 ? theme.light : variation < 0.22 ? theme.shade : base;
+      ctx.fillRect(left, top, width, height);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(left, top, width, Math.max(2, tileH * 0.08));
+      ctx.fillStyle = 'rgba(0,0,0,0.13)';
+      ctx.fillRect(left, top + height - 3, width, 3);
 
-  // 石ブロックの目地(レンガ状にずらして配置)
-  const blockSize = 32;
-  ctx.strokeStyle = 'rgba(38,33,27,0.55)';
-  ctx.lineWidth = 3;
-  for (let y = 0; y < size; y += blockSize) {
-    const offset = ((y / blockSize) % 2 === 0) ? 0 : blockSize / 2;
-    for (let x = -blockSize; x < size + blockSize; x += blockSize) {
-      ctx.strokeRect(x + offset, y, blockSize, blockSize);
-    }
-  }
-
-  // 石のムラ(明暗のパッチで質感を出す)
-  for (let i = 0; i < 150; i++) {
-    const x = Math.random() * size, y = Math.random() * size;
-    const r = 3 + Math.random() * 9;
-    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(28,24,20,0.18)' : 'rgba(160,150,130,0.14)';
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // 苔(緑の斑点)。下寄り・すきま寄りに多めに配置してリアルさを出す
-  if (mossy) {
-    for (let i = 0; i < 100; i++) {
-      const x = Math.random() * size;
-      const y = size * 0.35 + Math.random() * size * 0.65;
-      const r = 2 + Math.random() * 7;
-      const g = 90 + Math.floor(Math.random() * 60);
-      ctx.fillStyle = `rgba(35, ${g}, 40, ${0.25 + Math.random() * 0.35})`;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      if (hash(col + 11, row + 7) > 0.83) {
+        ctx.fillStyle = theme.accent;
+        if (theme.pattern === 'wave') {
+          ctx.globalAlpha = 0.48;
+          ctx.beginPath();
+          ctx.arc(left + width / 2, top + height / 2, Math.min(width, height) * 0.24, 0.15, Math.PI - 0.15);
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        } else if (theme.pattern === 'ice' || theme.pattern === 'crystal') {
+          ctx.globalAlpha = 0.5;
+          ctx.beginPath();
+          ctx.moveTo(left + width * 0.5, top + height * 0.24);
+          ctx.lineTo(left + width * 0.7, top + height * 0.5);
+          ctx.lineTo(left + width * 0.5, top + height * 0.76);
+          ctx.lineTo(left + width * 0.3, top + height * 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        } else if (theme.pattern === 'moss' || theme.pattern === 'berry') {
+          ctx.globalAlpha = 0.5;
+          ctx.beginPath();
+          ctx.arc(left + width * (0.25 + hash(col, row + 19) * 0.5), top + height * 0.58, Math.min(width, height) * 0.12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.globalAlpha = 0.45;
+          ctx.fillRect(left + width * 0.3, top + height * 0.35, width * 0.4, Math.max(2, height * 0.12));
+          ctx.globalAlpha = 1;
+        }
+      }
     }
   }
 
@@ -162,7 +215,8 @@ function createStoneTexture(mossy: boolean): any {
   return tex;
 }
 
-const wallStoneTexture = createStoneTexture(true);
+let activeMazeThemeStage = 1;
+let wallStoneTexture = createStoneTexture(MAZE_VISUAL_THEMES[1], true);
 if (wallStoneTexture) {
   wallStoneTexture.repeat.set(1.4, 1);
   wallMat.map = wallStoneTexture;
@@ -173,12 +227,81 @@ const mazeColsConst = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 
 const mazeRowsConst = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
 const mazeCellConst = typeof window.CELL === 'number' ? window.CELL : 4;
 
-const mazeFloorTexture = createStoneTexture(true);
+let mazeFloorTexture = createStoneTexture(MAZE_VISUAL_THEMES[1], false);
 if (mazeFloorTexture) {
   mazeFloorTexture.repeat.set(mazeColsConst * 0.9, mazeRowsConst * 0.9);
 }
-const mazeFloorMat = new THREE.MeshStandardMaterial({ map: mazeFloorTexture || undefined, roughness: 1 });
+const mazeFloorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: mazeFloorTexture || undefined, roughness: 1 });
 let mazeFloorMesh: any = null;
+let mazeThemeNeedsColorRefresh = false;
+
+function applyMazeVisualTheme(stageNo: number): void {
+  const theme = MAZE_VISUAL_THEMES[stageNo] || MAZE_VISUAL_THEMES[1];
+  if (activeMazeThemeStage !== stageNo) {
+    activeMazeThemeStage = stageNo;
+    const wallTexture = createStoneTexture(theme, true);
+    const floorTexture = createStoneTexture(theme, false);
+    if (wallTexture) {
+      wallTexture.repeat.set(1.4, 1);
+      wallStoneTexture?.dispose();
+      wallStoneTexture = wallTexture;
+      wallMat.map = wallTexture;
+    }
+    if (floorTexture) {
+      floorTexture.repeat.set(mazeFloorTexture?.repeat.x || mazeColsConst * 0.9, mazeFloorTexture?.repeat.y || mazeRowsConst * 0.9);
+      mazeFloorTexture?.dispose();
+      mazeFloorTexture = floorTexture;
+      mazeFloorMat.map = floorTexture;
+    }
+    wallMat.needsUpdate = true;
+    mazeFloorMat.needsUpdate = true;
+  }
+  wallMat.color.set(0xffffff);
+  mazeFloorMat.color.set(0xffffff);
+}
+window.applyMazeVisualTheme = applyMazeVisualTheme;
+
+function createMazeWallGeometry(width: number, height: number, depth: number): any {
+  const horizontal = Math.max(width, depth);
+  const thickness = Math.min(width, depth);
+  const theme = MAZE_VISUAL_THEMES[activeMazeThemeStage] || MAZE_VISUAL_THEMES[1];
+  const shape = new THREE.Shape();
+  const steps = 40;
+  const edgeFactor = (t: number) => Math.min(1, t * 5, (1 - t) * 5);
+  const topFactor = (t: number) => {
+    const wave = (cycles: number, phase = 0) => Math.sin((t * cycles + phase) * Math.PI * 2);
+    switch (theme.wallShape) {
+      case 'frosting': return 0.78 + 0.14 * (0.5 + 0.5 * wave(3)) - 0.06 * Math.max(0, wave(3) - 0.6);
+      case 'bamboo': return 0.78 + 0.2 * Math.pow(Math.max(0, wave(3, 0.25)), 0.55);
+      case 'dune': return 0.82 + 0.12 * (0.5 + 0.5 * wave(2, 0.15));
+      case 'coral': return 0.76 + 0.21 * Math.pow(Math.max(0, wave(3, 0.12)), 0.7);
+      case 'ice-spire': return 0.74 + 0.25 * (1 - Math.abs(2 * ((t * 3) % 1) - 1));
+      case 'shell-ridge': return 0.8 + 0.16 * Math.pow(Math.max(0, wave(2, 0.25)), 0.6);
+      case 'flame': return 0.76 + 0.24 * Math.pow(Math.max(0, wave(4, 0.18)), 0.45);
+      case 'bread': return 0.84 + 0.12 * Math.pow(Math.max(0, wave(2, 0.25)), 0.55);
+      case 'battlement': return Math.floor((t * 8) % 2) === 0 ? 1 : 0.78;
+      case 'shrine-roof': return 0.82 + 0.16 * Math.pow(Math.max(0, wave(3, 0.25)), 0.75);
+      case 'crystal': return 0.72 + 0.28 * (1 - Math.abs(2 * ((t * 4) % 1) - 1));
+      case 'canopy': return 0.8 + 0.17 * (0.5 + 0.5 * wave(2, 0.1));
+      case 'berry-arch': return 0.8 + 0.17 * Math.pow(Math.max(0, wave(3, 0.25)), 0.8);
+    }
+  };
+  shape.moveTo(-horizontal / 2, 0);
+  shape.lineTo(-horizontal / 2, height);
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = (t - 0.5) * horizontal;
+    const factor = 1 - edgeFactor(t) * (1 - topFactor(t));
+    shape.lineTo(x, height * factor);
+  }
+  shape.lineTo(horizontal / 2, 0);
+  shape.closePath();
+
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+  geometry.translate(0, 0, -thickness / 2);
+  return geometry;
+}
+window.createMazeWallGeometry = createMazeWallGeometry;
 
 /** 迷路の広さに合わせた苔石だたみの床を敷く (ステージ開始時に呼ぶ)
  * 2026/09/09 修正(ダンジョン探索刷新 Phase2): 以前はスクリプト読み込み時に一度だけ
@@ -189,6 +312,9 @@ let mazeFloorMesh: any = null;
 function setupMazeFloor(): void {
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : mazeColsConst;
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : mazeRowsConst;
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  applyMazeVisualTheme(stageNo);
+  mazeThemeNeedsColorRefresh = true;
   if (mazeFloorTexture) {
     mazeFloorTexture.repeat.set(cols * 0.9, rows * 0.9);
   }

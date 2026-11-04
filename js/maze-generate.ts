@@ -399,10 +399,24 @@ interface MazeRemovableWallHandle {
   collider: MazeWallCollider;
 }
 
+function createMazeWallSegmentMesh(width: number, wallH: number, depth: number): any {
+  const createGeometry = (window as any).createMazeWallGeometry;
+  const geometry = typeof createGeometry === 'function'
+    ? createGeometry(width, wallH, depth)
+    : new THREE.BoxGeometry(width, wallH, depth);
+  const mesh = new THREE.Mesh(geometry, wallMat);
+  if (depth > width) mesh.rotation.y = Math.PI / 2;
+  return mesh;
+}
+
 function addWallSegment(cx: number, cz: number, width: number, depth: number): void {
+  if (mazeThemeNeedsColorRefresh) {
+    applyMazeVisualTheme(typeof currentStageNo === 'number' ? currentStageNo : 1);
+    mazeThemeNeedsColorRefresh = false;
+  }
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, wallH, depth), wallMat);
-  mesh.position.set(cx, wallH / 2, cz);
+  const mesh = createMazeWallSegmentMesh(width, wallH, depth);
+  mesh.position.set(cx, 0, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
   if (window.scene) window.scene.add(mesh);
@@ -417,9 +431,13 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
  * 取り外し可能な壁セグメント (2026/08/04 追加: ステージ6の「釣りゲート」用)。
  */
 function addRemovableWallSegment(cx: number, cz: number, width: number, depth: number): MazeRemovableWallHandle {
+  if (mazeThemeNeedsColorRefresh) {
+    applyMazeVisualTheme(typeof currentStageNo === 'number' ? currentStageNo : 1);
+    mazeThemeNeedsColorRefresh = false;
+  }
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, wallH, depth), wallMat);
-  mesh.position.set(cx, wallH / 2, cz);
+  const mesh = createMazeWallSegmentMesh(width, wallH, depth);
+  mesh.position.set(cx, 0, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
   if (window.scene) window.scene.add(mesh);

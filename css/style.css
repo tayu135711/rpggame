@@ -3176,14 +3176,15 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .decoration-editor-toolbar {
   position: fixed;
   left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 18px));
   transform: translateX(-50%);
   z-index: 65;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  width: min(92vw, 650px);
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  width: min(96vw, 820px);
   padding: 10px 14px;
   box-sizing: border-box;
   color: #fff8dd;
@@ -3193,20 +3194,22 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   box-shadow: 0 5px 0 rgba(20, 35, 42, .45), 0 8px 24px rgba(0, 0, 0, .22);
   pointer-events: auto;
 }
-.decoration-editor-heading { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+.decoration-editor-heading { min-width: 0; flex: 1 1 300px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .decoration-editor-title { font-weight: 950; font-size: 15px; white-space: nowrap; }
-#decoration-editor-selection { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: .86; }
-.decoration-editor-actions { display: flex; flex: 0 0 auto; gap: 7px; }
+#decoration-editor-selection { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; font-size: 12px; opacity: .86; }
+.decoration-editor-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 7px; }
 .decoration-editor-actions .btn { padding: 7px 11px; font-size: 12px; }
 #btn-decoration-editor-remove { background: #b86a54; color: #fff; }
 #btn-decoration-editor-close { background: #f2c75c; color: #263641; }
 body.decoration-editing #island-canvas { cursor: crosshair; }
+body.decoration-editing #decoration-rotate-panel { bottom: max(112px, calc(env(safe-area-inset-bottom, 0px) + 104px)); }
 
 @media (max-width: 560px) {
-  .decoration-editor-toolbar { align-items: stretch; flex-direction: column; gap: 8px; padding: 9px 10px; }
+  .decoration-editor-toolbar { align-items: stretch; flex-direction: column; gap: 8px; padding: 9px 10px; bottom: max(16px, env(safe-area-inset-bottom)); }
   .decoration-editor-heading { justify-content: center; }
   .decoration-editor-actions { justify-content: center; }
   .decoration-editor-actions .btn { flex: 1 1 0; }
+  body.decoration-editing #decoration-rotate-panel { bottom: max(148px, calc(env(safe-area-inset-bottom, 0px) + 140px)); }
 }
 
 #btn-island-menu-toggle {
@@ -3569,6 +3572,15 @@ body.dialogue-active #hud {
 #todo-box #btn-todo-close { flex: 0 0 auto; align-self: center; min-width: 160px; }
 #help-box { width: min(420px, 90vw); max-height: 82vh; overflow-y: auto; text-align: left; }
 #cooking-modal { position: fixed; inset: 0; z-index: 47; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(6,17,30,.58); }
+#compost-modal { position: fixed; inset: 0; z-index: 47; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(6,17,30,.58); }
+#compost-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
+.compost-hill-art { margin: 4px auto 10px; font-size: 46px; line-height: 1.2; filter: drop-shadow(0 3px 0 rgba(68,86,42,.22)); }
+#compost-stage { color: #4a713c; font-weight: 900; }
+.compost-progress-track { margin: 10px 0; padding: 8px; border: 1px solid #d5c394; border-radius: 10px; background: linear-gradient(90deg, #d9e9bd var(--progress, 0%), #f7f0dc var(--progress, 0%)); color: #6d624e; font-size: 12px; font-weight: 800; }
+.compost-help { margin: 10px 0; color: #5e6870; font-size: 11px; line-height: 1.6; }
+#compost-ingredients { margin: 8px 0; padding: 8px; border-radius: 9px; background: #eaf5df; color: #45633d; font-weight: 900; }
+#compost-next { margin-bottom: 12px; color: #8a6743; font-size: 11px; }
+.denpa-btn-act.compost { background: #9b7748; color: #fff; }
 #cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
 .cooking-status { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--plum); }
 .cooking-help { margin: 0 0 12px; font-size: 11px; color: #5e6870; }

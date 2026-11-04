@@ -66,12 +66,15 @@ let decorationModeActive = false;
 let decorationSlotMarkers: Record<string, any> = {};   // slotId -> 空きスポットのマーカー(まだ何も置いていない時に表示)
 let decorationPlacedMeshes: Record<string, any> = {};  // slotId -> 設置済みプロップ
 let decorationSelectedSlotId: string | null = null;
+let decorationSelectedMovableId: string | null = null;
 let decorationMoveSourceSlotId: string | null = null;
+let decorationMoveSourceMovableId: string | null = null;
 let decorationEditorCameraActive = false;
 let decorationEditorPointerBound = false;
 
 function setDecorationEditorSelection(slotId: string | null): void {
   decorationSelectedSlotId = slotId;
+  decorationSelectedMovableId = null;
   Object.keys(decorationSlotMarkers).forEach(id => {
     decorationSlotMarkers[id].scale.setScalar(id === slotId ? 1.28 : 1);
   });
@@ -90,6 +93,44 @@ function setDecorationEditorSelection(slotId: string | null): void {
   if (selectionEl) selectionEl.textContent = itemDef ? `${slot?.label}：${itemDef.label}` : `${slot?.label}：なにもない`;
   if (moveBtn) moveBtn.style.display = itemDef ? 'inline-flex' : 'none';
   if (removeBtn) removeBtn.style.display = itemDef ? 'inline-flex' : 'none';
+}
+
+function getDecorationMovableTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
+  const getTargets = window.getIslandMovableDecorationTargets;
+  return typeof getTargets === 'function' ? getTargets() : [];
+}
+
+function canMoveDecorationTo(target: { id: string; radius: number }, x: number, z: number): boolean {
+  const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  const isBoundaryRock = target.id.startsWith('boundary-rock-');
+  if (!isBoundaryRock && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return false;
+
+  const fixedBuildings = [
+    { x: -6.5, z: -2.6, radius: 1.65 },
+    { x: 6.5, z: -2.6, radius: 1.65 },
+    { x: 0, z: -6.6, radius: 1.5 },
+  ];
+  if (fixedBuildings.some(building => Math.hypot(x - building.x, z - building.z) < target.radius + building.radius + 0.2)) return false;
+
+  if (getDecorationMovableTargets().some(other => other.id !== target.id
+      && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return false;
+
+  return true;
+}
+
+function setDecorationMovableSelection(id: string | null): void {
+  decorationSelectedSlotId = null;
+  decorationSelectedMovableId = id;
+  Object.keys(decorationSlotMarkers).forEach(slotId => {
+    decorationSlotMarkers[slotId].scale.setScalar(1);
+  });
+  const selectionEl = document.getElementById('decoration-editor-selection');
+  const moveBtn = document.getElementById('btn-decoration-editor-move') as HTMLElement | null;
+  const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
+  const target = id ? getDecorationMovableTargets().find(item => item.id === id) : null;
+  if (selectionEl) selectionEl.textContent = target ? `${target.label}（固定施設ではありません）` : 'スポットをえらんでね';
+  if (moveBtn) moveBtn.style.display = target ? 'inline-flex' : 'none';
+  if (removeBtn) removeBtn.style.display = 'none';
 }
 
 function updateDecorationEditorCamera(dt: number = 0.016): void {
@@ -118,6 +159,52 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
   raycaster.setFromCamera(ndc, islandCamera);
   const hit = new THREE.Vector3();
   if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
+
+  if (decorationMoveSourceMovableId) {
+    const source = getDecorationMovableTargets().find(item => item.id === decorationMoveSourceMovableId);
+    if (!source) {
+      decorationMoveSourceMovableId = null;
+      return;
+    }
+    if (Math.hypot(hit.x - source.x, hit.z - source.z) < 0.75) {
+      decorationMoveSourceMovableId = null;
+      setDecorationMovableSelection(source.id);
+      if (typeof showToast === 'function') showToast('移動を やめたよ');
+      return;
+    }
+    if (source.id !== 'fountain') {
+      const radius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() + 0.15 : 12;
+      const angle = Math.atan2(hit.x, hit.z);
+      hit.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
+    }
+    if (!canMoveDecorationTo(source, hit.x, hit.z)) {
+      if (typeof showToast === 'function') showToast('施設や ほかの飾りと ぶつからない場所をえらんでね');
+      return;
+    }
+    const move = window.moveIslandDecoration;
+    if (typeof move !== 'function' || !move(source.id, hit.x, hit.z)) {
+      if (typeof showToast === 'function') showToast('この飾りは 移動できないよ');
+      return;
+    }
+    decorationMoveSourceMovableId = null;
+    setDecorationMovableSelection(source.id);
+    if (typeof saveGame === 'function' && !saveGame(false)) {
+      if (typeof showToast === 'function') showToast('移動はできたけれど、セーブに しっぱいしました…');
+      return;
+    }
+    if (typeof showToast === 'function') showToast(`${source.label}を 移動したよ`);
+    return;
+  }
+
+  const movableTargets = getDecorationMovableTargets();
+  const nearestMovable = movableTargets
+    .map(target => ({ target, distance: Math.hypot(hit.x - target.x, hit.z - target.z) }))
+    .filter(item => item.distance <= item.target.radius + 0.35)
+    .sort((a, b) => a.distance - b.distance)[0];
+  if (nearestMovable) {
+    setDecorationMovableSelection(nearestMovable.target.id);
+    return;
+  }
 
   let nearest: DecorationSlot | null = null;
   let nearestDistance = Infinity;
@@ -273,6 +360,7 @@ function setDecorationMode(active: boolean): void {
   if (active) bindDecorationEditorPointer();
   if (!active) {
     decorationMoveSourceSlotId = null;
+    decorationMoveSourceMovableId = null;
     setDecorationEditorSelection(null);
     if (decorationPreviewActive) teardownDecorationPreview();
     closeDecorationPicker();
@@ -288,7 +376,7 @@ function setDecorationMode(active: boolean): void {
     syncDecorationSlotsVisibility();
     const toolbar = document.getElementById('decoration-editor-toolbar');
     if (toolbar) toolbar.style.display = 'flex';
-    if (typeof window.showToast === 'function') window.showToast('島を見下ろして、光るスポットをクリックしてね');
+    if (typeof window.showToast === 'function') window.showToast('家具・噴水・外周の岩をえらんで、場所をかえられるよ');
   } else {
     const toolbar = document.getElementById('decoration-editor-toolbar');
     if (toolbar) toolbar.style.display = 'none';
@@ -376,6 +464,15 @@ const btnDecorationEditorMove = document.getElementById('btn-decoration-editor-m
 const btnDecorationEditorRemove = document.getElementById('btn-decoration-editor-remove');
 if (btnDecorationEditorClose) btnDecorationEditorClose.addEventListener('click', () => setDecorationMode(false));
 if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', () => {
+  if (decorationSelectedMovableId) {
+    decorationMoveSourceMovableId = decorationSelectedMovableId;
+    if (typeof showToast === 'function') {
+      showToast(decorationSelectedMovableId === 'fountain'
+        ? '噴水の移動先をクリックしてね（お店の近くには置けないよ）'
+        : '岩を置きたい外周の場所をクリックしてね');
+    }
+    return;
+  }
   if (!decorationSelectedSlotId || !placedDecorations[decorationSelectedSlotId]) return;
   decorationMoveSourceSlotId = decorationSelectedSlotId;
   if (typeof showToast === 'function') showToast('移動先の 空きスポットを クリックしてね');

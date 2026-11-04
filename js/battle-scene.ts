@@ -1040,10 +1040,7 @@ function placeBattleModels(): void {
 
   // 敵モデル
   if (battleState && battleState.enemies) {
-    const layout     = getEnemyLayout(battleState.enemies.length);
-    // 2026/10/30 調整: ボスの過剰な巨大化(5倍超)を解消。
-    // 一般敵は遠近感を整えるため 1.05〜1.20倍、ボスは一般敵の約1.6〜1.8倍の適正サイズに調整。
-    const groupScale = battleState.enemies.length > 1 ? 1.05 : 1.20;
+    const layout = getEnemyLayout(battleState.enemies.length);
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
@@ -1056,15 +1053,18 @@ function placeBattleModels(): void {
         : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
-      // ボスの場合、e.type?.battleScale に既に BOSS_SCALE_MULT(1.9) 等が設定されているため、
-      // 二重に倍率が掛け合わされて巨大化するのを防ぎ、迫力と画面収まりのバランスをとる
-      let bScale: number;
-      if (isBossType) {
-        const baseBossScale = e.type?.battleScale || 1.6;
-        bScale = baseBossScale * (battleState.enemies.length > 1 ? 1.0 : 1.1);
-      } else {
-        bScale = (e.type?.battleScale || 1.0) * groupScale;
-      }
+      const bounds = new THREE.Box3().setFromObject(m);
+      const rawHeight = bounds.max.y - bounds.min.y;
+      const targetHeight = e.isMimic
+        ? 1.55
+        : isBossType
+          ? 2.35
+          : e.isGuardBoss
+            ? 1.95
+            : battleState.enemies.length > 1 ? 1.4 : 1.6;
+      const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
+        ? targetHeight / rawHeight
+        : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;
       if (m.userData.characterPresentation) {

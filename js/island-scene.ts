@@ -139,7 +139,8 @@ islandPlaza.position.y = 0.02;
 islandScene.add(islandPlaza);
 
 // 噴水 (広場中央)
-islandScene.add(buildIslandFountain());
+const islandFountain = buildIslandFountain();
+islandScene.add(islandFountain);
 
 // ガチャの建物 (向かって左。2026/07/27 修正: 大きすぎたので縮小)
 // 2026/08/13 修正: 誰も入れない書き割りだった問題への対応で「食材合成屋」として再利用する。
@@ -297,6 +298,12 @@ function isInIslandBoundaryGap(deg: number): boolean {
   return ISLAND_BOUNDARY_GAPS.some(g => deg >= g.from && deg <= g.to);
 }
 let islandBoundaryRocks: any[] = []; // 現在配置中の境界岩(撤去用に参照を保持)
+let islandBoundaryRockAngles: number[] = [];
+
+interface IslandMovableDecorationSaveState {
+  fountain?: { x: number; z: number };
+  boundaryRockAngles?: number[];
+}
 
 function buildBoundaryRocks(radius: number): void {
   // 前フェーズ分の岩を撤去してから作り直す
@@ -320,9 +327,12 @@ function buildBoundaryRocks(radius: number): void {
   islandBoundaryRocks = [];
 
   const boundaryRadius = radius + 0.15; // 可動範囲のすぐ外側
+  let rockIndex = 0;
   for (let deg = 0; deg < 360; deg += 14) {
     if (isInIslandBoundaryGap(deg)) continue;
-    const rad = deg * Math.PI / 180;
+    const angle = Number.isFinite(islandBoundaryRockAngles[rockIndex]) ? islandBoundaryRockAngles[rockIndex] : deg;
+    islandBoundaryRockAngles[rockIndex] = angle;
+    const rad = angle * Math.PI / 180;
     const bx = Math.sin(rad) * boundaryRadius;
     const bz = Math.cos(rad) * boundaryRadius;
     const boundaryRock = buildRockClusterProp();
@@ -332,9 +342,73 @@ function buildBoundaryRocks(radius: number): void {
     boundaryRock.scale.set(rs, rs, rs);
     islandScene.add(boundaryRock);
     islandBoundaryRocks.push(boundaryRock);
+    rockIndex++;
   }
 }
 buildBoundaryRocks(getCurrentIslandRadius());
+
+function getIslandMovableDecorationTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
+  return [
+    { id: 'fountain', label: '噴水', x: islandFountain.position.x, z: islandFountain.position.z, radius: 1.85 },
+    ...islandBoundaryRocks.map((rock, index) => ({
+      id: `boundary-rock-${index}`,
+      label: '外周の岩',
+      x: rock.position.x,
+      z: rock.position.z,
+      radius: 0.62,
+    })),
+  ];
+}
+
+function moveIslandDecoration(id: string, x: number, z: number): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  if (id === 'fountain') {
+    islandFountain.position.set(x, 0, z);
+    if (typeof window.registerIslandDynamicObstacle === 'function') {
+      window.registerIslandDynamicObstacle('island-fountain', x, z, 1.85);
+    }
+    return true;
+  }
+  const match = id.match(/^boundary-rock-(\d+)$/);
+  if (!match) return false;
+  const index = Number(match[1]);
+  const rock = islandBoundaryRocks[index];
+  if (!rock) return false;
+  const angle = Math.atan2(x, z) * 180 / Math.PI;
+  islandBoundaryRockAngles[index] = (angle + 360) % 360;
+  const radius = getCurrentIslandRadius() + 0.15;
+  const radians = islandBoundaryRockAngles[index] * Math.PI / 180;
+  rock.position.set(Math.sin(radians) * radius, 0, Math.cos(radians) * radius);
+  return true;
+}
+
+function getIslandMovableDecorationSaveState(): IslandMovableDecorationSaveState {
+  return {
+    fountain: { x: islandFountain.position.x, z: islandFountain.position.z },
+    boundaryRockAngles: [...islandBoundaryRockAngles],
+  };
+}
+
+function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationSaveState | null | undefined): void {
+  const fountain = state?.fountain;
+  if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.z)) {
+    islandFountain.position.set(fountain.x, 0, fountain.z);
+  }
+  if (Array.isArray(state?.boundaryRockAngles)) {
+    islandBoundaryRockAngles = state.boundaryRockAngles
+      .filter(angle => Number.isFinite(angle))
+      .map(angle => ((angle % 360) + 360) % 360);
+    buildBoundaryRocks(getCurrentIslandRadius());
+  }
+  if (typeof window.registerIslandDynamicObstacle === 'function') {
+    window.registerIslandDynamicObstacle('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.85);
+  }
+}
+window.getIslandMovableDecorationTargets = getIslandMovableDecorationTargets;
+window.moveIslandDecoration = moveIslandDecoration;
+window.getIslandMovableDecorationSaveState = getIslandMovableDecorationSaveState;
+window.restoreIslandMovableDecorationSaveState = restoreIslandMovableDecorationSaveState;
+window.registerIslandDynamicObstacle?.('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.85);
 
 /**
  * フェーズC(ステージ13解放=ポストゲーム)の最終エリア。見晴らし台+感謝の広場を、

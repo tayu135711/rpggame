@@ -24,7 +24,6 @@ if (typeof ResizeObserver !== 'undefined') {
 
 // 噴水・建物との簡易当たり判定 (2026/07/25 追加。円形の障害物として扱う)
 const islandObstacles = [
-  { x: 0,    z: 0,    r: 2.05 }, // 噴水
   { x: -6.5, z: -2.6, r: 1.15 }, // ガチャの建物
   { x: 6.5,  z: -2.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
@@ -49,6 +48,12 @@ const islandDynamicObstacles: Array<{ key: string; x: number; z: number; r: numb
   const index = islandDynamicObstacles.findIndex(o => o.key === key);
   if (index >= 0) islandDynamicObstacles.splice(index, 1);
 };
+const fountainTarget = typeof window.getIslandMovableDecorationTargets === 'function'
+  ? window.getIslandMovableDecorationTargets().find((target: any) => target.id === 'fountain')
+  : null;
+if (fountainTarget) {
+  (window as any).registerIslandDynamicObstacle('island-fountain', fountainTarget.x, fountainTarget.z, fountainTarget.radius);
+}
 function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
   const hitsStatic = islandObstacles.some(o => {
     // 港の円形コリジョンは桟橋の上にもかかっていたため、見た目では通れる

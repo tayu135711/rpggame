@@ -508,6 +508,7 @@
         <div class="island-menu-section" data-menu-section="companions">
           <div class="island-menu-section-title">なかま</div>
           <button class="btn" id="btn-open-party">パーティ</button>
+          <button class="btn" id="btn-open-compost">たい肥の丘</button>
           <button class="btn" id="btn-open-dex">ずかん</button>
           <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
         </div>
@@ -747,6 +748,22 @@
 
     <button class="btn capture" id="btn-gacha-pull">ひく</button>
     <button class="btn" id="btn-gacha-close">とじる</button>
+  </div>
+</div>
+
+<!-- たい肥の丘 -->
+<div id="compost-modal" role="dialog" aria-modal="true" aria-labelledby="compost-title">
+  <div id="compost-box" class="tag-panel">
+    <div class="modal-title display" id="compost-title">たい肥の丘</div>
+    <div class="compost-hill-art" aria-hidden="true">🌱</div>
+    <div id="compost-stage" aria-live="polite"></div>
+    <div class="compost-progress-track" role="progressbar" aria-label="つぎの成長まで" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="compost-progress"></div>
+    </div>
+    <p class="compost-help">消費期限が切れた仲間をボックスからたい肥にすると、丘が育つよ。賞味期限切れや、まだ食べられる仲間は使えないよ。</p>
+    <div id="compost-ingredients" aria-live="polite"></div>
+    <div id="compost-next"></div>
+    <button class="btn" id="btn-compost-close">とじる</button>
   </div>
 </div>
 

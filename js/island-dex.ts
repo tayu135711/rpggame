@@ -611,6 +611,9 @@ function renderDenpaRosterView(): void {
     }
 
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})">たべる</button>` : '';
+    const compostBtnHtml = denpaRosterTab === 'box' && boxIdx >= 0 && window.isCompostEligible?.(sel)
+      ? `<button class="denpa-btn-act compost" onclick="compostBoxMember(${boxIdx})">たい肥にする</button>`
+      : '';
     const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
     const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary" onclick="openEquipManager(${partyIdx})">そうび</button>` : '';
 
@@ -643,6 +646,7 @@ function renderDenpaRosterView(): void {
         <div class="denpa-detail-actions">
           ${partyBtnHtml}
           ${eatBtnHtml}
+          ${compostBtnHtml}
           ${statusBtnHtml}
           ${equipBtnHtml}
         </div>
@@ -1009,6 +1013,7 @@ window.actionDenpaAutoEquip = function(fighterIdx: number): void {
 --------------------------------------------------------- */
 const ISLAND_MENU_UNLOCKS = [
   { buttonId: 'btn-open-party', sectionId: 'companions', unlocked: () => true },
+  { buttonId: 'btn-open-compost', sectionId: 'companions', unlocked: () => true },
   { buttonId: 'btn-open-dex', sectionId: 'companions', unlocked: () =>
     (typeof openedChestIds !== 'undefined' && openedChestIds.has('tutorial:village1:done')) ||
     (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1) },

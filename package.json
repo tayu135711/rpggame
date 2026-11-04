@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node test/test_suite.js && node test/test_battle_layout.js && node test/test_tutorial_cursor.js && node test/test_eat_bonus.js && node test/test_island_discovery.js && node test/test_island_scale.js && node test/test_villager_looks.js && node test/test_graphics_settings.js && node test/test_battle_quality.js && node test/test_coop_motion.js && node test/test_20261023_fixes.js && node test/test_guided_tutorials.js",
+    "test": "node test/test_suite.js && node test/test_battle_layout.js && node test/test_tutorial_cursor.js && node test/test_eat_bonus.js && node test/test_island_discovery.js && node test/test_island_scale.js && node test/test_villager_looks.js && node test/test_graphics_settings.js && node test/test_battle_quality.js && node test/test_coop_motion.js && node test/test_20261023_fixes.js && node test/test_guided_tutorials.js && node test/test_island_compost.js && node test/test_battle_enemy_scale.js",
     "test:discovery": "node test/test_island_discovery.js",
     "test:graphics": "node test/test_graphics_settings.js",
     "test:battle-quality": "node test/test_battle_quality.js",

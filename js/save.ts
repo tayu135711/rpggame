@@ -135,6 +135,8 @@ interface SaveData {
   dexSpeedBonusMult: number;
   dexExpBonusMult: number;
   cooking?: { cookedMeals: any[]; activeMealName: string | null };
+  compost?: CompostSaveState;
+  islandMovableDecorations?: IslandMovableDecorationSaveState;
 }
 
 /**
@@ -382,6 +384,10 @@ function buildSaveData(): SaveData {
     dexSpeedBonusMult: (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1,
     dexExpBonusMult:   (typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1,
     cooking: (typeof window.getCookingSaveState === 'function') ? window.getCookingSaveState() : { cookedMeals: [], activeMealName: null },
+    compost: (typeof window.getCompostSaveState === 'function') ? window.getCompostSaveState() : { growth: 0, berries: 0, nuts: 0 },
+    islandMovableDecorations: (typeof window.getIslandMovableDecorationSaveState === 'function')
+      ? window.getIslandMovableDecorationSaveState()
+      : undefined,
   };
 }
 
@@ -623,6 +629,7 @@ function loadGame(showMsg: boolean = true): boolean {
   }
 
   if (typeof window.restoreCookingSaveState === 'function') window.restoreCookingSaveState(data.cooking || {});
+  if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(data.compost || {});
 
   // --- 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元) ---
   if (typeof fishCount !== 'undefined') fishCount = (typeof data.fishCount === 'number') ? data.fishCount : 0;
@@ -748,6 +755,9 @@ function loadGame(showMsg: boolean = true): boolean {
   }
   // ロードでスロットの設置状況が丸ごと入れ替わったので、島シーン上のマーカー/プロップも作り直す
   if (typeof window.rebuildIslandDecorationsFromState === 'function') window.rebuildIslandDecorationsFromState();
+  if (typeof window.restoreIslandMovableDecorationSaveState === 'function') {
+    window.restoreIslandMovableDecorationSaveState(data.islandMovableDecorations);
+  }
 
   updateCurrencyUI();
   updatePartyPanel();

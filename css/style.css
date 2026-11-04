@@ -2067,8 +2067,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: radial-gradient(circle at 50% 12%, rgba(255,255,255,.32), transparent 48%),
-              linear-gradient(180deg, #1085c8 0%, #3ca8d8 35%, #76d3e8 70%, #d8f7ff 100%);
+  background: radial-gradient(circle at 50% 12%, rgba(255,255,255,.7), transparent 48%),
+              linear-gradient(180deg, #f8f0df 0%, #efe2c9 55%, #e8d8bc 100%);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   box-sizing: border-box;
   overflow: hidden;
@@ -2108,7 +2108,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   gap: 8px;
 }
 #stage-select-status-hud .hud-pill {
-  background: rgba(14, 45, 75, 0.75);
+  background: rgba(79, 62, 43, 0.82);
   backdrop-filter: blur(4px);
   color: #fff;
   font-size: 12px;
@@ -2284,6 +2284,16 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   text-shadow: 1px 1px 0 rgba(255,255,255,0.6);
 }
 
+.stage-list-item.cleared:not(.selected) {
+  background: linear-gradient(180deg, #76d8a2 0%, #45bd7d 100%);
+}
+.stage-list-item.current:not(.selected) {
+  background: linear-gradient(180deg, #55c5ec 0%, #279bc8 100%);
+}
+.stage-list-item .stage-item-check.current-check {
+  background: #ff9a38;
+}
+
 .stage-list-item.locked {
   background: linear-gradient(180deg, #9eb2c2 0%, #859aa8 100%);
   opacity: 0.85;
@@ -2345,11 +2355,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   left: 12px;
   top: 10px;
   z-index: 1;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(24,18,24,.72);
+  background: rgba(24,18,24,.82);
   color: #fff9ea;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: .06em;
   text-shadow: 1px 1px 0 rgba(0,0,0,.35);
@@ -2361,39 +2371,62 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   from { opacity: .35; transform: scale(1.03); }
   to { opacity: 1; transform: scale(1); }
 }
-#stage-preview-boss {
-  position: relative;
+#stage-preview-art {
+  position: absolute;
   z-index: 2;
-  width: 140px;
-  height: 140px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 6px 12px rgba(0,0,0,0.35));
-  animation: stageBossFloat 3s ease-in-out infinite alternate;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stage-art-light) 68%, white), transparent 68%);
+  pointer-events: none;
 }
-@keyframes stageBossFloat {
-  from { transform: translateY(0); }
-  to { transform: translateY(-6px); }
+.stage-art-sun {
+  position: absolute;
+  top: 14%;
+  right: 15%;
+  color: #fff4ad;
+  font-size: 28px;
+  text-shadow: 0 0 16px rgba(255,255,230,.9);
+  animation: stageArtTwinkle 2.4s ease-in-out infinite alternate;
 }
-#stage-detail-boss-img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+.stage-art-land {
+  position: absolute;
+  bottom: 0;
+  border-radius: 50% 50% 0 0;
 }
-#stage-detail-icon-fallback {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: #ff5f9e;
-  color: #fff;
-  font-size: 32px;
-  font-weight: 900;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 3px solid #fff;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+.stage-art-land-back {
+  width: 76%;
+  height: 48%;
+  left: -8%;
+  background: color-mix(in srgb, var(--stage-art-light) 70%, white);
+  transform: rotate(-5deg);
+}
+.stage-art-land-front {
+  width: 82%;
+  height: 38%;
+  right: -10%;
+  background: color-mix(in srgb, var(--stage-art-dark) 58%, white);
+  transform: rotate(4deg);
+}
+.stage-art-prop {
+  position: absolute;
+  z-index: 1;
+  bottom: 18%;
+  display: block;
+  font-size: 40px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 3px rgba(20,25,30,.3));
+  animation: stageArtFloat 3s ease-in-out infinite alternate;
+}
+.stage-art-prop-left { left: 18%; font-size: 32px; animation-delay: -.8s; }
+.stage-art-prop-center { left: 43%; font-size: 48px; }
+.stage-art-prop-right { right: 17%; font-size: 36px; animation-delay: -1.5s; }
+@keyframes stageArtFloat {
+  from { transform: translateY(1px) rotate(-3deg); }
+  to { transform: translateY(-5px) rotate(3deg); }
+}
+@keyframes stageArtTwinkle {
+  from { opacity: .65; transform: scale(.9); }
+  to { opacity: 1; transform: scale(1.1); }
 }
 
 /* 風景下部のステージ名プレート */
@@ -2449,7 +2482,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   color: #1a5b7e;
 }
 
-/* 本文：説明・食材ヒント・チェック */
+/* 本文：短い説明を主役にし、詳細情報は必要なときだけ展開 */
 #stage-preview-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -2467,6 +2500,37 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   background: #f4ecdc;
   border-radius: 8px;
   border-left: 4px solid #b38e65;
+}
+#stage-select-extra-details {
+  flex: 0 0 auto;
+  border: 1px solid #dfcfb4;
+  border-radius: 8px;
+  background: #fffdf7;
+  color: #59452e;
+  font-size: 11px;
+}
+#stage-select-extra-details > summary {
+  padding: 8px 10px;
+  font-weight: 850;
+  cursor: pointer;
+  list-style-position: inside;
+}
+#stage-select-extra-details[open] {
+  padding-bottom: 8px;
+}
+#stage-select-extra-details[open] > summary {
+  margin-bottom: 8px;
+  border-bottom: 1px solid #eadfcf;
+}
+#stage-select-extra-details > :not(summary) {
+  margin-left: 8px;
+  margin-right: 8px;
+}
+.stage-extra-level {
+  font-size: 10px;
+  color: #58738a;
+  font-weight: 800;
+  margin-bottom: 6px;
 }
 #stage-detail-discovery {
   padding: 8px 10px;
@@ -2551,11 +2615,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   color: #6a583e;
 }
 
-/* 下部アクションバー：パーティアイコン ＋ 出発ボタン */
+/* 下部アクションバー */
 #stage-preview-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   padding-top: 8px;
   border-top: 1.5px solid #e3d6be;
@@ -2659,6 +2723,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 
 /* スマホ用レスポンシブ (画面幅720px以下) */
 @media (max-width: 720px) {
+  #stage-select-status-hud {
+    margin-right: 126px;
+  }
   #stage-select-book-board {
     height: calc(100vh - 60px);
     max-height: none;
@@ -2684,9 +2751,12 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   #stage-preview-hero {
     height: 120px;
   }
-  #stage-preview-boss {
-    width: 90px;
-    height: 90px;
+  .stage-art-prop { font-size: 32px; }
+  .stage-art-prop-left { font-size: 27px; }
+  .stage-art-prop-center { font-size: 39px; }
+  .stage-art-prop-right { font-size: 30px; }
+  #stage-select-extra-details > summary {
+    padding: 6px 8px;
   }
   .btn-depart-hero {
     font-size: 14px;

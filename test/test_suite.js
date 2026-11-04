@@ -2398,8 +2398,13 @@ test('ステージ選択: 実際の探索画像と食材予告を詳細画面で
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
   assert.ok(html.includes('id="stage-detail-scene-preview"'), '探索画像の表示領域がある');
   assert.ok(stage.includes('STAGE_BG_IMAGES') && stage.includes('stage-detail-scene-preview'), '実際のステージ背景を詳細画面へ渡す');
+  assert.ok(stage.includes('stage-preview-art') && stage.includes('stageArtSymbols'), 'ボスではなくステージ固有の風景モチーフを表示する');
+  assert.ok(stage.includes('if (!st.unlocked) return;'), '未解放ステージを一覧から省いて情報量を抑える');
+  assert.ok(stage.includes('stage-cleared:${st.no}') && stage.includes('nextStage?.unlocked'), 'クリア済みと挑戦可能を区別して表示する');
+  assert.ok(html.includes('id="stage-select-extra-details"'), '食材ヒントや出発準備を折りたたんで表示する');
   assert.ok(stage.includes('STAGE_DISCOVERY_PREVIEWS') && stage.includes('この島で出会うかも'), '食材の予告データがある');
   assert.ok(css.includes('@keyframes stageSceneReveal'), 'ステージ画像の切り替え演出がある');
+  assert.ok(css.includes('@keyframes stageArtFloat'), '風景モチーフに軽い動きをつける');
 });
 
 test('迷路の雰囲気: ステージごとのカメラ視点を用意する', () => {

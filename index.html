@@ -963,8 +963,6 @@
     </div>
     <div id="stage-select-status-hud">
       <div class="hud-pill"><span class="icon">🍱</span> 胃袋 <strong id="stage-hud-stamina">2/3</strong></div>
-      <div class="hud-pill"><span class="icon">🪙</span> <strong id="stage-hud-coins">50</strong></div>
-      <div class="hud-pill"><span class="icon">💎</span> <strong id="stage-hud-diamonds">0</strong></div>
     </div>
   </div>
 
@@ -995,10 +993,14 @@
           <div id="stage-detail-scene-preview">
             <span>この島の探索風景</span>
           </div>
-          <!-- ボスモデルや風景デコレーション -->
-          <div id="stage-preview-boss">
-            <img id="stage-detail-boss-img" alt="" />
-            <div id="stage-detail-icon-fallback">?</div>
+          <!-- ボスではなく、島のテーマを伝える小さな風景イラスト -->
+          <div id="stage-preview-art" aria-hidden="true">
+            <span class="stage-art-sun">✦</span>
+            <span class="stage-art-land stage-art-land-back"></span>
+            <span class="stage-art-land stage-art-land-front"></span>
+            <span class="stage-art-prop stage-art-prop-left"></span>
+            <span class="stage-art-prop stage-art-prop-center"></span>
+            <span class="stage-art-prop stage-art-prop-right"></span>
           </div>
           <!-- 風景下部のステージ名プレート -->
           <div id="stage-preview-title-plate">
@@ -1010,23 +1012,26 @@
         <div id="stage-preview-badges">
           <div class="badge-pill stamina-pill"><span class="label">胃袋</span> <strong id="stage-detail-stamina-cost">1</strong></div>
           <div class="badge-pill lv-pill" id="stage-detail-lv-badge">推奨 Lv.1</div>
-          <div class="badge-pill monster-pill" id="stage-detail-monsterlv">登場モンスター: Lv.1〜14</div>
         </div>
 
         <!-- 本文：説明・食材ヒント・チェック -->
         <div id="stage-preview-body">
           <div id="stage-detail-desc" class="stage-desc-text"></div>
-          <div id="stage-detail-discovery"></div>
-          <div id="stage-detail-caution"></div>
-          <div id="stage-detail-readiness"></div>
+          <details id="stage-select-extra-details">
+            <summary>食材のヒント・探索情報・出発前チェック</summary>
+            <div id="stage-detail-monsterlv" class="stage-extra-level"></div>
+            <div id="stage-detail-discovery"></div>
+            <div id="stage-detail-caution"></div>
+            <div id="stage-detail-readiness"></div>
+            <div id="stage-detail-party-wrap">
+              <div class="party-label">出発パーティ</div>
+              <div id="stage-detail-party"></div>
+            </div>
+          </details>
         </div>
 
-        <!-- 下部アクションバー：パーティアイコン ＋ 出発ボタン -->
+        <!-- 下部アクションバー：迷わず出発できるよう操作をひとつに絞る -->
         <div id="stage-preview-footer">
-          <div id="stage-detail-party-wrap">
-            <div class="party-label">出発パーティ</div>
-            <div id="stage-detail-party"></div>
-          </div>
           <button class="btn btn-depart-hero" id="btn-depart">出発する</button>
         </div>
       </div>

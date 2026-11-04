@@ -1126,28 +1126,45 @@ function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
   let firstSelectable: any = null;
   let firstItemEl: any = null;
+  let lastUnlocked: any = null;
+  let lastUnlockedItem: any = null;
 
-  STAGES.forEach((st, idx) => {
+  STAGES.forEach(st => {
+    if (!st.unlocked) return;
     const item = document.createElement('div');
-    const isCleared = Boolean((window as any).isStageCleared ? (window as any).isStageCleared(st.no) : (st.no === 1 ? true : st.unlocked));
-    item.className = `stage-list-item${st.unlocked ? '' : ' locked'}`;
+    const hasClearRecord = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage-cleared:${st.no}`);
+    const nextStage = STAGES.find(next => next.no === st.no + 1);
+    const isCleared = Boolean((window as any).isStageCleared
+      ? (window as any).isStageCleared(st.no)
+      : hasClearRecord || (st.no !== 10 && nextStage?.unlocked));
+    item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}`;
     item.innerHTML = `
-      <div class="stage-item-check${st.unlocked ? '' : ' locked-check'}">${st.unlocked ? (isCleared ? '✓' : st.no) : '🔒'}</div>
-      <div class="stage-item-text">${st.unlocked ? `${st.no}. ${st.name}` : `ステージ${st.no} (未解放)`}</div>
+      <div class="stage-item-check${isCleared ? '' : ' current-check'}">${isCleared ? '✓' : st.no}</div>
+      <div class="stage-item-text">${st.no}. ${st.name}</div>
     `;
     item.addEventListener('click', () => {
       if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
       selectStage(st, item);
     });
     stageSelectGridEl.appendChild(item);
+    lastUnlocked = st;
+    lastUnlockedItem = item;
 
-    if (st.unlocked && (!firstSelectable || (selectedStage && selectedStage.no === st.no))) {
+    if (selectedStage && selectedStage.no === st.no) {
+      firstSelectable = st;
+      firstItemEl = item;
+    } else if (!firstSelectable && !isCleared) {
       firstSelectable = st;
       firstItemEl = item;
     }
   });
 
-  // 初期選択（最後に選んだステージまたは最初の解放済みステージ）
+  if (!firstSelectable) {
+    firstSelectable = lastUnlocked;
+    firstItemEl = lastUnlockedItem;
+  }
+
+  // 初期選択（前回の選択、または最初の未クリアステージ）
   if (firstSelectable && firstItemEl) {
     selectStage(firstSelectable, firstItemEl);
   }
@@ -1179,6 +1196,9 @@ function getStageCaution(stageNo: number): string {
 }
 
 function selectStage(st: any, tileEl: any) {
+  if (selectedStage && selectedStage.no !== st.no) {
+    document.getElementById('stage-select-extra-details')?.removeAttribute('open');
+  }
   document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
   if (tileEl) tileEl.classList.add('selected');
   selectedStage = st;
@@ -1199,34 +1219,26 @@ function selectStage(st: any, tileEl: any) {
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!bgImage);
     const span = scenePreviewEl.querySelector('span');
-    if (span) span.textContent = bgImage ? 'この島の探索風景' : 'まだ見えない探索風景';
+    if (span) span.textContent = '島の探索風景';
   }
 
-  // ボスサムネ: そのステージのボスモデル画像
-  const bossImgEl  = document.getElementById('stage-detail-boss-img') as HTMLImageElement | null;
-  const fallbackEl = document.getElementById('stage-detail-icon-fallback');
-  if (fallbackEl) {
-    fallbackEl.textContent = st.unlocked ? st.letter : '🔒';
-    fallbackEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
-  }
-
-  let bossIconUrl = null;
-  if (st.unlocked && typeof getStageIconMonsterType === 'function') {
-    const bossType = getStageIconMonsterType(st.no);
-    if (bossType && typeof getMonsterTypeIconUrl === 'function') {
-      try { bossIconUrl = getMonsterTypeIconUrl(bossType as unknown as Parameters<typeof getMonsterTypeIconUrl>[0]); } catch (e) { bossIconUrl = null; }
-    }
-  }
-  if (bossImgEl) {
-    if (bossIconUrl) {
-      bossImgEl.src = bossIconUrl;
-      bossImgEl.style.display = 'block';
-      if (fallbackEl) fallbackEl.style.display = 'none';
-    } else {
-      bossImgEl.removeAttribute('src');
-      bossImgEl.style.display = 'none';
-      if (fallbackEl) fallbackEl.style.display = 'flex';
-    }
+  // ステージごとの風景モチーフを重ね、ボスではなく冒険先そのものを見せる。
+  const stageArtEl = document.getElementById('stage-preview-art');
+  const stageArtSymbols: Record<number, string[]> = {
+    1: ['🍰', '🍓', '🍬'], 2: ['🎋', '🍡', '🌙'], 3: ['🍊', '🍹', '🍇'],
+    4: ['🦀', '⚓', '🌊'], 5: ['🪸', '💎', '🫧'], 6: ['🐟', '🛟', '📦'],
+    7: ['🔥', '🍳', '🥩'], 8: ['🥖', '🍞', '🔥'], 9: ['🏰', '🦀', '🕯️'],
+    10: ['⛩️', '🕯️', '💜'], 11: ['🌑', '🏮', '✨'], 12: ['🌳', '🍄', '🌿'],
+    13: ['🍠', '🌇', '🌸'],
+  };
+  if (stageArtEl) {
+    stageArtEl.dataset.stage = String(st.no);
+    stageArtEl.style.setProperty('--stage-art-light', c1);
+    stageArtEl.style.setProperty('--stage-art-dark', c2);
+    stageArtSymbols[st.no]?.forEach((symbol, index) => {
+      const prop = stageArtEl.querySelector(`.stage-art-prop-${['left', 'center', 'right'][index]}`);
+      if (prop) prop.textContent = symbol;
+    });
   }
 
   // タイトルプレート

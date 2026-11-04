@@ -1143,8 +1143,8 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   model.userData = model.userData || {};
   model.userData.polishOptions = options || {};
 
-  const outlineColor = options?.outlineColor ?? 0x342338;
-  const outlineScale = options?.outlineScale ?? 1.025;
+  const outlineColor = options?.outlineColor ?? 0x261d2d;
+  const outlineScale = options?.outlineScale ?? 1.035;
   const meshes: any[] = [];
 
   model.traverse((object: any) => {
@@ -1170,7 +1170,7 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
       // 元メッシュと頂点データを共有する。輪郭専用に複製すると敵の多いフロアで
       // GPUメモリを余分に消費するため、見た目を変えずに負荷を抑える。
       mesh.geometry,
-      new THREE.MeshBasicMaterial({ color: outlineColor, side: THREE.BackSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: outlineColor, side: THREE.BackSide, depthWrite: false, toneMapped: false })
     );
     outline.name = `${mesh.name || 'character-part'}-ink`;
     outline.userData.characterOutline = true;
@@ -1225,10 +1225,13 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
       aura, intensity, phase: Math.random() * Math.PI * 2, radius,
     };
   }
-  // 表情が固定でも、呼吸とまばたきがあるだけで「置物感」が大きく減る。
-  // 既存モデルの顔パーツを作り直さず、暗色の小さな球体(目)だけを控えめに検出する。
+  // 表情が固定でも、目の光とまばたきがあるだけで「置物感」が大きく減る。
+  // 目らしい左右対称の組だけを選び、体の模様などを誤って動かさない。
   const presentation = model.userData.characterPresentation || {};
   const faceParts: any[] = [];
+  const eyeCandidates: any[] = [];
+  model.updateMatrixWorld(true);
+  const modelInverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
   model.traverse((object: any) => {
     if (!object?.isMesh || !object.geometry || object.userData?.characterOutline) return;
     const type = object.geometry.type || '';
@@ -1236,10 +1239,37 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
     const hex = material?.color?.getHex?.();
     const radius = object.geometry.parameters?.radius;
-    if (typeof hex !== 'number' || typeof radius !== 'number' || radius > 0.13) return;
-    // 目に使う暗色だけ。頬・光・体色の小物は対象にしない。
+    if (typeof hex !== 'number' || typeof radius !== 'number' || radius < 0.025 || radius > 0.13) return;
     if (hex > 0x555555) return;
-    faceParts.push({ mesh: object, baseY: object.scale.y });
+    const position = object.getWorldPosition(new THREE.Vector3()).applyMatrix4(modelInverse);
+    eyeCandidates.push({ mesh: object, position, radius });
+  });
+  const matchedEyes = new Set<any>();
+  eyeCandidates.forEach((eye, index) => {
+    if (matchedEyes.has(eye.mesh) || Math.abs(eye.position.x) < 0.005) return;
+    const match = eyeCandidates.slice(index + 1)
+      .filter(other => !matchedEyes.has(other.mesh)
+        && eye.position.x * other.position.x < 0
+        && Math.abs(eye.position.x + other.position.x) <= Math.max(0.025, eye.radius * 0.65)
+        && Math.abs(eye.position.y - other.position.y) <= Math.max(0.035, eye.radius * 0.75)
+        && Math.abs(eye.position.z - other.position.z) <= Math.max(0.04, eye.radius * 0.9)
+        && Math.min(eye.radius, other.radius) / Math.max(eye.radius, other.radius) >= 0.65)
+      .sort((a, b) => Math.abs(eye.position.y - a.position.y) + Math.abs(eye.position.z - a.position.z)
+        - Math.abs(eye.position.y - b.position.y) - Math.abs(eye.position.z - b.position.z))[0];
+    if (!match) return;
+    [eye, match].forEach(candidate => {
+      matchedEyes.add(candidate.mesh);
+      faceParts.push({ mesh: candidate.mesh, baseY: candidate.mesh.scale.y });
+      if (candidate.mesh.userData.characterEyeHighlight) return;
+      const highlight = new THREE.Mesh(
+        new THREE.SphereGeometry(candidate.radius * 0.22, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
+      );
+      highlight.name = 'character-eye-highlight';
+      highlight.userData.characterEyeHighlight = true;
+      highlight.position.set(-candidate.radius * 0.25, candidate.radius * 0.3, candidate.radius * 0.84);
+      candidate.mesh.add(highlight);
+    });
   });
 
   const initialBaseScale = (typeof model.userData?.baseScale === 'number' && Number.isFinite(model.userData.baseScale))

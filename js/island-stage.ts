@@ -414,7 +414,7 @@ function playArrivalCutscene() {
   islandPlayer.rotation.x = Math.PI / 2.2; // 簡易的な「倒れている」表現
   islandPlayer.rotation.z = 0.12;
   // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
-  const introScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.28);
+  const introScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.62);
   islandPlayer.scale.set(introScale, introScale, introScale);
   islandPlayer.userData.baseScale = introScale;
   if (islandPlayer.userData.characterPresentation) {
@@ -515,7 +515,7 @@ function playArrivalCutscene() {
       islandPlayer.rotation.z = 0;
       islandPlayer.position.set(0, 0, 3.6);
       // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
-      const endIntroScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.28);
+      const endIntroScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.62);
       islandPlayer.scale.set(endIntroScale, endIntroScale, endIntroScale);
       islandPlayer.userData.baseScale = endIntroScale;
       if (islandPlayer.userData.characterPresentation) {

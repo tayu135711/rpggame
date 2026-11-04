@@ -20,7 +20,7 @@ const hForage = RAW.forage * forage;
 check('倍率の定数がconfig.tsに全部ある', [player, forage, num('ISLAND_RESIDENT_SCALE')].every(Number.isFinite));
 check('タケオ・旅のひろい屋は、主人公より少し大きい(1.0〜1.4倍)大人の背', [hTakeo, hForage].every(h => h / hPlayer >= 1.0 && h / hPlayer <= 1.4));
 check('主人公の高さは、島の小道具(ベンチ等)に対して小さすぎない(0.5以上)', hPlayer >= 0.5);
-check('島の主人公はNPCとの見分けやすさを保って存在感のある高さ(0.8以上)', hPlayer >= 0.8);
+check('島の主人公は周囲に紛れない、視認しやすい高さ(1.0以上)', hPlayer >= 1.0);
 check('旅のひろい屋も主人公より小さくならず、大人NPCらしい高さ', hForage >= hPlayer && hForage <= hPlayer * 1.3);
 
 const scene = read('js/island-scene.ts'), disc = read('js/island-discovery.ts'), life = read('js/island-life.ts');

@@ -36,7 +36,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     if (typeof window.player !== 'undefined' && targetGroup === window.player) {
       savedBaseScale = window.PLAYER_FIELD_SCALE ?? 0.55;
     } else if (typeof window.islandPlayer !== 'undefined' && targetGroup === window.islandPlayer) {
-      savedBaseScale = window.PLAYER_ISLAND_SCALE ?? 0.28;
+      savedBaseScale = window.PLAYER_ISLAND_SCALE ?? 0.62;
     }
   }
   const prevPresentation = targetGroup.userData && targetGroup.userData.characterPresentation;

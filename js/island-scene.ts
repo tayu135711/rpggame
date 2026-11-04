@@ -251,8 +251,8 @@ refreshItemShopLockVisual();
   islandScene.add(lamp);
 });
 
-// ベンチ
-[[-2.6, 4.2, 0.15], [2.6, 4.2, -0.15]].forEach(([x, z, rot]) => {
+// 広場のベンチ。主人公の出現場所近くが家具で詰まらないよう、常設は1台に絞る。
+[[2.6, 4.2, -0.15]].forEach(([x, z, rot]) => {
   const bench = buildBench();
   bench.position.set(x, 0, z);
   bench.rotation.y = rot;
@@ -574,7 +574,7 @@ const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatle
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(islandPlayer, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.28 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
 // 2026/10/30 調整: config.ts の定数 PLAYER_ISLAND_SCALE を使い、baseScaleを確実に同期
-const islandScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.28);
+const islandScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.62);
 islandPlayer.scale.set(islandScale, islandScale, islandScale);
 islandPlayer.userData.baseScale = islandScale;
 if (islandPlayer.userData.characterPresentation) {

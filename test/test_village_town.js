@@ -574,6 +574,49 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
         && st.signA && st.signB && st.signA.length <= 6 && st.signB.length <= 6;
       check(`ステージ${n}の村のセリフ表が揃っている(看板は6文字以内)`, !!ok);
     }
+
+    // ---- 村を巡って材料を集める収穫祭イベント ----
+    ev(`openedChestIds.clear();
+        openedChestIds.add('stage-cleared:1');
+        window.showDialogue = function () {};
+        showDialogue = window.showDialogue;
+        window.showToast = function () {};
+        showToast = window.showToast;
+        window.saveGame = function () { return true; };
+        saveGame = window.saveGame;
+        coins = 100;
+        setupStage1();
+        dialogueOpen = false; window.dialogueOpen = false;`);
+    const festivalBoard = () => ev("vtTargets.find(t => t.label === 'かんばんを よむ')");
+    festivalBoard().onUse();
+    check('ステージ1クリア後、掲示板から収穫祭を始められる', ev("openedChestIds.has('harvest-festival:started')"));
+    const cakeBasket = ev("vtTargets.find(t => t.label === 'いちごを あつめる')");
+    check('ケーキむらにいちごの材料かごが出る', !!cakeBasket);
+    cakeBasket.onUse();
+    check('材料を拾うと進行が記録され、かごが消える', ev("openedChestIds.has('harvest-festival:pickup:1')") && ev("stageDecorations.find(o => o.name === 'harvest-festival-basket-1').visible === false"));
+    ev('setupStage5();');
+    const spiritBasket = ev("vtTargets.find(t => t.label === '精霊のしずくを あつめる')");
+    check('精霊のさとの村に2つ目の材料かごが出る', !!spiritBasket);
+    spiritBasket.onUse();
+    ev('setupStage6();');
+    const harborBasket = ev("vtTargets.find(t => t.label === '海の幸を あつめる')");
+    check('りょうしむらに3つ目の材料かごが出る', !!harborBasket);
+    harborBasket.onUse();
+    ev('setupStage1();');
+    festivalBoard().onUse();
+    check('3つ集めて掲示板に戻ると収穫祭が完成し、120コインを受け取る',
+      ev("openedChestIds.has('harvest-festival:complete')") && ev('coins') === 220, ev('coins'));
+    check('完成後はケーキむらに専用のおまつり飾りが残る',
+      ev("stageDecorations.some(o => o.name === 'harvest-festival-arch')"));
+    festivalBoard().onUse();
+    check('完成報酬は掲示板を再度調べても二重にもらえない', ev('coins') === 220, ev('coins'));
+    const festivalSaveKeys = ev("buildSaveData().openedChests.filter(id => id.startsWith('harvest-festival:'))");
+    check('開始・材料・完成の状態が既存のセーブ項目に保存される',
+      festivalSaveKeys.includes('harvest-festival:started')
+      && festivalSaveKeys.includes('harvest-festival:pickup:1')
+      && festivalSaveKeys.includes('harvest-festival:pickup:5')
+      && festivalSaveKeys.includes('harvest-festival:pickup:6')
+      && festivalSaveKeys.includes('harvest-festival:complete'), JSON.stringify(festivalSaveKeys));
   } catch (e) {
     failed++; console.log('  [ERROR] ' + (e && e.stack || e));
   }

@@ -52,6 +52,14 @@ const VILLAGE_TOWN_STAGES: number[] = [1, 5, 6, 12, 13];
 function isVillageTownStage(stageNo: number): boolean { return VILLAGE_TOWN_STAGES.includes(stageNo); }
 window.isVillageTownStage = isVillageTownStage;
 
+const HARVEST_FESTIVAL_START_KEY = 'harvest-festival:started';
+const HARVEST_FESTIVAL_COMPLETE_KEY = 'harvest-festival:complete';
+const HARVEST_FESTIVAL_STOPS: Record<number, { item: string; colors: number[] }> = {
+  1: { item: 'いちご', colors: [0xff4f77, 0xffd447, 0x6fbf6a] },
+  5: { item: '精霊のしずく', colors: [0x68d8f2, 0x9b8cff, 0xb9f4e8] },
+  6: { item: '海の幸', colors: [0xff9866, 0x67cce8, 0xffd447] },
+};
+
 /** そのステージのボスを倒したことがあるか。
  *  unlockNextStageAndSave()が書く記録(stage-cleared:N)を見る。この記録を足す前のセーブでも
  *  動くよう、「次のステージが解放済み」も合格にする(ステージ13のように次が無い場合は記録だけが頼り) */
@@ -987,6 +995,10 @@ function buildVillageTown(stageNo: number, half: number): void {
     x: -2.9, z: -6.6, r: 1.6, label: 'かんばんを よむ',
     onUse: () => {
       vtHideHint();
+      if (stageNo === 1) {
+        vtUseHarvestFestivalBoard(th, cleared);
+        return;
+      }
       if (typeof showDialogue === 'function') {
         showDialogue(vtTalk(`${th.name}の かんばん`, [
           '西の「どうぐや」では くすりを、東の「ぶきや」では そうびを うっているよ。',
@@ -1005,6 +1017,10 @@ function buildVillageTown(stageNo: number, half: number): void {
     spawnChest(spot[0]!, spot[1]!, true, `village-${stageNo}-thanks`);
     vtFestival(th);
   }
+  if (openedChestIds.has(HARVEST_FESTIVAL_START_KEY) && HARVEST_FESTIVAL_STOPS[stageNo]) {
+    vtAddHarvestBasket(stageNo, th);
+  }
+  if (openedChestIds.has(HARVEST_FESTIVAL_COMPLETE_KEY)) vtBuildHarvestFestivalDecor(th);
 
   if (typeof showToast === 'function') showToast(cleared ? 'むらが にぎやかに なっている！' : `${th.name}に ついた！`);
 }
@@ -1012,7 +1028,7 @@ function buildVillageTown(stageNo: number, half: number): void {
 /** 広場まわりで、障害物・村人・元からある飾りから一番離れられる場所を探す(お礼の宝箱用)。
  *  ステージごとに元の飾りの位置や大きさが違い(ステージ6は大きな荷箱が広場に並ぶ)、固定の座標だと
  *  宝箱が木や荷箱と重なるため。十分空いている場所が複数あるときは、右手前(3, 2)に近いほうを選ぶ。 */
-function vtFreeSpot(clear: number): number[] {
+function vtFreeSpot(clear: number): [number, number] {
   const plane = (d: any): boolean => d.isInstancedMesh || (d.isMesh && Math.abs(d.rotation.x + Math.PI / 2) < 0.01);
   const gap = (x: number, z: number): number => {
     let m = 99;
@@ -1022,7 +1038,7 @@ function vtFreeSpot(clear: number): number[] {
     return m;
   };
   const onFlowerBed = (x: number, z: number): boolean => [-2.5, 2.5].some(bx => Math.hypot(x - bx, z - 3.8) < 1.0);
-  let best = [3.2, 2.4], bestScore = -99;
+  let best: [number, number] = [3.2, 2.4], bestScore = -99;
   for (let x = -5; x <= 5; x += 0.5) {
     for (let z = -3.5; z <= 5; z += 0.5) {
       if (Math.abs(x) < 1.8 || onFlowerBed(x, z)) continue;  // 大通りと花壇は避ける
@@ -1031,6 +1047,127 @@ function vtFreeSpot(clear: number): number[] {
     }
   }
   return best;
+}
+
+function vtFestivalPickupKey(stageNo: number): string {
+  return `harvest-festival:pickup:${stageNo}`;
+}
+
+function vtFestivalCollectedCount(): number {
+  return Object.keys(HARVEST_FESTIVAL_STOPS)
+    .filter(stageNo => openedChestIds.has(vtFestivalPickupKey(Number(stageNo))))
+    .length;
+}
+
+function vtFestivalDialogue(name: string, lines: string[]): void {
+  if (typeof showDialogue === 'function') showDialogue(vtTalk(name, lines));
+}
+
+function vtAddHarvestBasket(stageNo: number, th: VillageTheme): void {
+  const stop = HARVEST_FESTIVAL_STOPS[stageNo];
+  if (!stop || openedChestIds.has(vtFestivalPickupKey(stageNo))) return;
+  const [x, z] = vtFreeSpot(0.7);
+  const basket = new THREE.Group();
+  basket.name = `harvest-festival-basket-${stageNo}`;
+  vtBox(basket, 1.0, 0.48, 0.72, 0, 0.34, 0, 0x9a6038);
+  vtBox(basket, 1.04, 0.08, 0.08, 0, 0.35, 0.38, 0xd8ad68);
+  vtBox(basket, 1.04, 0.08, 0.08, 0, 0.35, -0.38, 0xd8ad68);
+  stop.colors.forEach((color, i) => {
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), vtMat(color, color));
+    fruit.position.set((i - 1) * 0.3, 0.72, i === 1 ? 0 : 0.12);
+    basket.add(fruit);
+  });
+  basket.position.set(x, 0, z);
+  vtAdd(basket);
+  const obstacle = { x, z, r: 0.55 };
+  obstacles.push(obstacle);
+  vtTargets.push({
+    x, z, r: 1.8, label: `${stop.item}を あつめる`,
+    onUse: () => {
+      const key = vtFestivalPickupKey(stageNo);
+      if (openedChestIds.has(key)) return;
+      openedChestIds.add(key);
+      basket.visible = false;
+      const obstacleIndex = obstacles.indexOf(obstacle);
+      if (obstacleIndex >= 0) obstacles.splice(obstacleIndex, 1);
+      const saved = typeof saveGame === 'function' ? saveGame(false) : false;
+      if (!saved && typeof showToast === 'function') showToast('収穫祭の進みぐあいを セーブできませんでした…');
+      const count = vtFestivalCollectedCount();
+      if (typeof showToast === 'function') showToast(`${stop.item}を おまつりに届けた！ (${count}/${Object.keys(HARVEST_FESTIVAL_STOPS).length})`);
+    },
+  });
+}
+
+function vtStartHarvestFestival(th: VillageTheme): void {
+  if (openedChestIds.has(HARVEST_FESTIVAL_START_KEY)) return;
+  openedChestIds.add(HARVEST_FESTIVAL_START_KEY);
+  const saved = typeof saveGame === 'function' ? saveGame(false) : false;
+  if (!saved && typeof showToast === 'function') showToast('収穫祭の準備を セーブできませんでした…');
+  vtAddHarvestBasket(1, th);
+  vtFestivalDialogue('おまつり係', [
+    '村のみんなで「島の収穫祭」をひらきたいんだ。手伝ってくれる？',
+    'ケーキむらの いちご、精霊のさとの しずく、りょうしむらの 海の幸を集めてきてね。',
+    '材料かごは、それぞれの村の広場にあるよ。村に入ったら探してみよう！',
+    '3つそろったら、このかんばんに戻ってきてね。',
+  ]);
+}
+
+function vtCompleteHarvestFestival(): void {
+  if (openedChestIds.has(HARVEST_FESTIVAL_COMPLETE_KEY)) {
+    vtFestivalDialogue('おまつり係', ['収穫祭は大成功！ 村のみんなも、また来てくれるのを待ってるよ。']);
+    return;
+  }
+  const required = Object.keys(HARVEST_FESTIVAL_STOPS).length;
+  const collected = vtFestivalCollectedCount();
+  if (collected < required) {
+    const missing = Object.entries(HARVEST_FESTIVAL_STOPS)
+      .filter(([stageNo]) => !openedChestIds.has(vtFestivalPickupKey(Number(stageNo))))
+      .map(([, stop]) => stop.item);
+    vtFestivalDialogue('おまつり係', [
+      `材料は ${collected}/${required}こ 集まったよ。あと ${missing.join('と')} が必要なんだ。`,
+      'それぞれの村の広場を探してみてね！',
+    ]);
+    return;
+  }
+  openedChestIds.add(HARVEST_FESTIVAL_COMPLETE_KEY);
+  coins += 120;
+  const saved = typeof saveGame === 'function' ? saveGame(false) : false;
+  if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+  if (!saved && typeof showToast === 'function') showToast('収穫祭の報酬を セーブできませんでした…');
+  const th = VILLAGE_THEMES[1] ?? VILLAGE_THEME_DEFAULT;
+  vtBuildHarvestFestivalDecor(th);
+  vtFestivalDialogue('おまつり係', [
+    '材料がそろった！ 島の収穫祭、かいさいだー！',
+    'お礼に 120コインを受け取ってね。広場にも おまつりの飾りをつけたよ！',
+  ]);
+}
+
+function vtUseHarvestFestivalBoard(th: VillageTheme, cleared: boolean): void {
+  if (!cleared) {
+    vtFestivalDialogue('かんばん', ['ステージ1をクリアしたら、収穫祭の準備が始まるみたい。']);
+    return;
+  }
+  if (!openedChestIds.has(HARVEST_FESTIVAL_START_KEY)) {
+    vtStartHarvestFestival(th);
+    return;
+  }
+  vtCompleteHarvestFestival();
+}
+
+function vtBuildHarvestFestivalDecor(th: VillageTheme): void {
+  if (vtStageNo !== 1 || stageDecorations.some(obj => obj.name === 'harvest-festival-arch')) return;
+  const arch = new THREE.Group();
+  arch.name = 'harvest-festival-arch';
+  vtBox(arch, 0.18, 2.8, 0.18, -2.6, 1.4, 0, 0x8c633e);
+  vtBox(arch, 0.18, 2.8, 0.18, 2.6, 1.4, 0, 0x8c633e);
+  vtBox(arch, 5.4, 0.18, 0.18, 0, 2.8, 0, 0x8c633e);
+  [0xff6f91, 0xffd447, 0x6fd0ff, 0x8aff8a, th.accent].forEach((color, i) => {
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), vtMat(color, color));
+    lantern.position.set(-1.6 + i * 0.8, 2.2, 0);
+    arch.add(lantern);
+  });
+  arch.position.set(0, 0, 4.8);
+  vtAdd(arch);
 }
 
 /** クリア後の飾り: 街灯のあいだに旗のロープを渡す */

@@ -3272,14 +3272,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 #btn-decoration-editor-remove { background: #b86a54; color: #fff; }
 #btn-decoration-editor-close { background: #f2c75c; color: #263641; }
 body.decoration-editing #island-canvas { cursor: crosshair; }
-body.decoration-editing #decoration-rotate-panel { bottom: max(112px, calc(env(safe-area-inset-bottom, 0px) + 104px)); }
+body.decoration-editing #decoration-rotate-panel { bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 150px)); }
 
 @media (max-width: 560px) {
   .decoration-editor-toolbar { align-items: stretch; flex-direction: column; gap: 8px; padding: 9px 10px; bottom: max(16px, env(safe-area-inset-bottom)); }
   .decoration-editor-heading { justify-content: center; }
   .decoration-editor-actions { justify-content: center; }
   .decoration-editor-actions .btn { flex: 1 1 0; }
-  body.decoration-editing #decoration-rotate-panel { bottom: max(148px, calc(env(safe-area-inset-bottom, 0px) + 140px)); }
+  body.decoration-editing #decoration-rotate-panel { bottom: max(176px, calc(env(safe-area-inset-bottom, 0px) + 166px)); }
 }
 
 #btn-island-menu-toggle {
@@ -3716,34 +3716,33 @@ body.dialogue-active #hud {
 #cooking-animation[data-recipe="1"]::after { background: linear-gradient(180deg, #9cbd75, #668c5c); }
 #cooking-animation[data-recipe="2"] { background: radial-gradient(circle at 50% 42%, #fff5dd, #f3b8b4); }
 #cooking-animation[data-recipe="2"]::after { background: linear-gradient(180deg, #d9938f, #a95d67); }
-#meal-eat-animation { position: fixed; inset: 0; z-index: 260; display: none; align-items: center; justify-content: center; pointer-events: none; background: rgba(20,30,40,.16); }
+#meal-eat-animation { position: fixed; inset: 0; z-index: 260; display: none; align-items: flex-end; justify-content: center; padding: 18px 12px max(18px, env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: auto; background: rgba(20,30,40,.24); }
 #meal-eat-animation.show { display: flex; animation: meal-eat-fade-in .18s ease-out both; }
-#meal-eat-card { position: relative; width: min(285px, 76vw); min-height: 188px; padding: 20px 18px 15px; border: 3px solid #8e4c27; border-radius: 24px; background: radial-gradient(circle at 50% 34%, #fff8cf, #f2bd72); box-shadow: 5px 7px 0 rgba(70,35,20,.35), 0 0 35px rgba(255,224,102,.45); text-align: center; overflow: hidden; }
-#meal-eat-character { position: absolute; left: 25px; top: 27px; font-size: 43px; transform-origin: 50% 100%; }
-#meal-eat-bento { position: relative; z-index: 2; margin: 15px auto 5px; width: fit-content; font-size: 62px; filter: drop-shadow(0 5px 2px rgba(80,40,20,.25)); }
-#meal-eat-chopsticks { position: absolute; right: 35px; top: 61px; font-size: 37px; transform: rotate(-20deg); opacity: .9; }
-#meal-eat-caption { position: relative; z-index: 3; color: #8e4c27; font-size: 14px; font-weight: 950; }
-#meal-eat-nutrient { position: relative; z-index: 3; min-height: 17px; margin-top: 4px; color: #8a641b; font-size: 11px; font-weight: 950; opacity: 0; transform: translateY(5px) scale(.8); }
+#meal-eat-card { position: relative; display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 2px 13px; width: min(440px, calc(100vw - 24px)); min-height: 0; padding: 12px 17px; border: 2px solid #9a6b45; border-radius: 16px; background: linear-gradient(135deg, rgba(255,250,231,.98), rgba(243,225,186,.98)); box-shadow: 0 5px 18px rgba(44,34,25,.28); text-align: left; }
+.meal-eat-kicker { grid-column: 1 / -1; color: #795b3f; font-size: 10px; font-weight: 900; letter-spacing: .12em; }
+#meal-eat-bento { grid-column: 1; grid-row: 2 / span 3; margin: 0; font-size: 42px; filter: drop-shadow(0 3px 2px rgba(80,40,20,.2)); }
+.meal-eat-copy { grid-column: 2; min-width: 0; }
+#meal-eat-food { margin-bottom: 3px; color: #6d5943; font-size: 11px; font-weight: 800; }
+#meal-eat-caption { position: relative; z-index: 3; color: #68462d; font-size: 14px; font-weight: 900; line-height: 1.45; }
+#meal-eat-nutrient { position: relative; z-index: 3; min-height: 0; margin-top: 4px; color: #5d7140; font-size: 11px; font-weight: 900; opacity: 0; transform: translateY(5px); }
 #meal-eat-nutrient.has-nutrient { animation: meal-nutrient-in .55s .08s cubic-bezier(.2,1.4,.4,1) forwards; }
-.meal-eat-hearts { margin-top: 8px; color: #e75263; font-size: 13px; letter-spacing: 5px; opacity: 0; }
-#meal-eat-animation.show #meal-eat-character { animation: meal-character-intro .55s ease-out both; }
-#meal-eat-animation.show #meal-eat-bento { animation: bento-present .55s .15s ease-out both; }
-#meal-eat-animation.show #meal-eat-chopsticks { animation: chopstick-present .55s .35s ease-out both; }
-#meal-eat-animation.bite #meal-eat-bento { animation: bento-bite .42s ease-in-out infinite alternate; }
-#meal-eat-animation.bite #meal-eat-character { animation: character-bite .42s ease-in-out infinite alternate; }
-#meal-eat-animation.happy #meal-eat-character { animation: character-happy .65s ease-in-out infinite alternate; }
-#meal-eat-animation.happy .meal-eat-hearts { animation: hearts-pop .65s ease-out both; }
-#meal-eat-animation.finish #meal-eat-card { animation: meal-finish .55s ease-out forwards; }
+#meal-eat-animation.show #meal-eat-card { animation: meal-card-rise .42s cubic-bezier(.2,.8,.2,1) both; }
+#meal-eat-animation.show #meal-eat-bento { animation: bento-present .5s .08s ease-out both; }
+#meal-eat-animation.hands-together #meal-eat-card { box-shadow: 0 5px 18px rgba(44,34,25,.28), 0 0 0 4px rgba(242,218,162,.22); }
+#meal-eat-animation.bite #meal-eat-bento { animation: bento-bite .55s ease-in-out infinite alternate; }
+#meal-eat-animation.finish #meal-eat-card { animation: meal-finish .45s ease-out forwards; }
 @keyframes meal-eat-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes meal-character-intro { from { opacity: 0; transform: translateX(-30px) rotate(-18deg); } to { opacity: 1; transform: translateX(0) rotate(0); } }
+@keyframes meal-card-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes bento-present { from { opacity: 0; transform: translateY(28px) scale(.6) rotate(-12deg); } to { opacity: 1; transform: translateY(0) scale(1) rotate(0); } }
-@keyframes chopstick-present { from { opacity: 0; transform: translate(28px,-25px) rotate(30deg); } to { opacity: .9; transform: rotate(-20deg); } }
 @keyframes bento-bite { from { transform: translateX(-4px) rotate(-4deg) scale(1); } to { transform: translateX(5px) rotate(4deg) scale(1.05); } }
-@keyframes character-bite { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-5px) rotate(4deg); } }
-@keyframes character-happy { from { transform: translateY(0) rotate(-8deg); } to { transform: translateY(-9px) rotate(8deg); } }
-@keyframes hearts-pop { from { opacity: 0; transform: translateY(7px) scale(.5); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes meal-nutrient-in { 0% { opacity: 0; transform: translateY(5px) scale(.8); } 55% { opacity: 1; transform: translateY(-2px) scale(1.08); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes meal-finish { to { opacity: 0; transform: scale(1.12); } }
+@media (max-width: 520px) {
+  #meal-eat-animation { padding: 12px 8px max(12px, env(safe-area-inset-bottom)); }
+  #meal-eat-card { grid-template-columns: 42px minmax(0, 1fr); gap: 2px 9px; padding: 10px 12px; }
+  #meal-eat-bento { font-size: 34px; }
+  #meal-eat-caption { font-size: 12px; }
+}
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid #c8b3c5; border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }
 .help-section p { margin:0; font-size:10px; line-height:1.55; font-weight:700; opacity:0.84; }
@@ -6120,7 +6119,7 @@ body.dialogue-active #hud {
   pointer-events: none;
   /* 2026/08/19 修正(重大バグ): z-indexが未指定(=auto)だったため、
      #party-modal(40)や#evolution-modal(48)など「食べる」操作元のモーダルより
-     背面に回り、いただきます→むしゃむしゃ→結果発表のトースト演出が
+     背面に回り、食事の所作→結果発表のトースト演出が
      モーダルの下敷きになって一切見えなくなっていた。全モーダル(最大48)より
      確実に前面へ出るよう設定する。 */
   z-index: 96;
@@ -8497,6 +8496,91 @@ body.dialogue-active #hud {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* パーティ画面の操作を、カード選択と明示ボタンで迷わず行えるようにする。 */
+#party-box:not(.equipment-mode) .denpa-interaction-guide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin: 0 0 2px;
+  padding: 5px 8px;
+  border: 1px solid #b6d59c;
+  border-radius: 8px;
+  background: #f7fff0;
+  color: #35582b;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+#party-box:not(.equipment-mode) .denpa-interaction-guide i {
+  display: inline-flex;
+  width: 17px;
+  height: 17px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1;
+}
+
+#party-box:not(.equipment-mode) .denpa-guide-add { background: #389447; }
+#party-box:not(.equipment-mode) .denpa-guide-remove { background: #e23e62; }
+
+#party-box:not(.equipment-mode) .denpa-slot[role="button"]:focus-visible {
+  outline: 3px solid #245eaa;
+  outline-offset: 2px;
+  z-index: 6;
+}
+
+#party-box:not(.equipment-mode) .denpa-detail-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+#party-box:not(.equipment-mode) .denpa-roster-grid {
+  height: clamp(156px, 34vh, 260px);
+}
+
+#party-box:not(.equipment-mode) .denpa-btn-act {
+  min-height: 34px;
+  padding: 6px 9px;
+  line-height: 1.2;
+}
+
+@media (max-width: 520px) {
+  #party-box:not(.equipment-mode) .denpa-interaction-guide {
+    justify-content: flex-start;
+    gap: 3px 9px;
+    font-size: 10px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-btn-act {
+    min-height: 32px;
+    padding: 5px 7px;
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 700px) {
+  #party-box:not(.equipment-mode) .denpa-roster-grid {
+    height: clamp(128px, 25vh, 170px);
+  }
+
+  #party-box:not(.equipment-mode) .denpa-interaction-guide {
+    padding: 3px 6px;
+    gap: 3px 8px;
+    font-size: 10px;
+  }
+
+  #party-box:not(.equipment-mode) .denpa-roster-footer {
+    margin-top: 3px;
   }
 }
 

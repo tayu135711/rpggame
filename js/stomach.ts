@@ -239,9 +239,11 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
 
   // 2026/10/14 追加、2026/10/16 更新: 傷んでいない魚は魚種に応じた栄養として胃袋の中身に入る
   let fishNutrientNote = '';
+  let fishNutrientName = '';
   if (status !== FRESHNESS_STATUS.SPOILED) {
     const fishNutrient = getNutrientOfFish(fishName);
     addNutrient(fishNutrient);
+    fishNutrientName = NUTRIENT_NAMES[fishNutrient];
     fishNutrientNote = getNutrientToastNote(fishNutrient);
   }
 
@@ -255,7 +257,7 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + restore);
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof updateFishUI === 'function') updateFishUI();
-  if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
+  playFighterEatAnimation(fishName, fishNutrientName);
 
   eatFishToastTimers.forEach(clearTimeout);
   eatFishToastTimers = [];
@@ -266,7 +268,6 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
     showToast(`<span style="color:#e0a83a;">${fishName}を むしゃむしゃ……食べた！もうすぐ期限だったから 早めに食べて 正解。胃袋が <b>+${restore}</b> 回復した</span>${fishHealNote}${fishNutrientNote}`, { duration: (fishNutrientNote || fishHealNote) ? 3600 : 3000 });
   } else {
     // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
-    showToast('……いただきます。', { suspense: true, duration: 500 });
     eatFishToastTimers.push(setTimeout(() => {
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
     }, 700));
@@ -338,43 +339,68 @@ function closeEatConfirm(): void {
 
 /**
  * 仲間を食べるときの短い食卓演出(2026/10/26 追加)。
- * 既存の島のおべんとう演出と同じ部品を使い、食べる操作だけを
- * トーストの連続表示から「いただきます→むしゃむしゃ→ごちそうさま」
- * の流れにする。新しいルールや選択肢は増やさない。
+ * 手を合わせて感謝し、ゆっくり味わう所作を島の主人公モデルで見せる。
  */
 let fighterEatAnimationTimers: ReturnType<typeof setTimeout>[] = [];
+let fighterEatReturnDisplays: Array<{ element: HTMLElement; display: string }> = [];
 
 function playFighterEatAnimation(fighterName: string, nutrientName: string = ''): void {
-  const overlay = document.getElementById('meal-eat-animation');
-  const caption = document.getElementById('meal-eat-caption');
-  const nutrient = document.getElementById('meal-eat-nutrient');
-  if (!overlay || !caption) return;
-
   fighterEatAnimationTimers.forEach(clearTimeout);
   fighterEatAnimationTimers = [];
-  overlay.className = 'show';
-  caption.textContent = `${fighterName}を お皿にのせて……`;
-  if (nutrient) {
-    nutrient.textContent = nutrientName ? `${nutrientName}を うけつぐ！` : '';
-    nutrient.className = nutrientName ? 'has-nutrient' : '';
+  fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
+  fighterEatReturnDisplays = [];
+
+  const canShowPlayer = typeof window.playIslandPlayerEatingAnimation === 'function'
+    && window.playIslandPlayerEatingAnimation();
+  if (canShowPlayer) {
+    ['party-modal', 'inventory-modal'].forEach(id => {
+      const element = document.getElementById(id);
+      if (!element || getComputedStyle(element).display === 'none') return;
+      fighterEatReturnDisplays.push({ element, display: element.style.display });
+      element.style.display = 'none';
+    });
   }
 
-  fighterEatAnimationTimers.push(setTimeout(() => {
-    caption.textContent = '……いただきます。';
-    overlay.classList.add('bite');
-  }, 550));
-  fighterEatAnimationTimers.push(setTimeout(() => {
-    caption.textContent = 'むしゃむしゃ……';
-    overlay.classList.add('happy');
-  }, 1050));
-  fighterEatAnimationTimers.push(setTimeout(() => {
-    caption.textContent = nutrientName ? '栄養が 胃袋に はいった！' : 'ごちそうさま！';
-    overlay.classList.add('finish');
-  }, 1500));
-  fighterEatAnimationTimers.push(setTimeout(() => {
-    overlay.className = '';
-  }, 2350));
+  const overlay = document.getElementById('meal-eat-animation');
+  const caption = document.getElementById('meal-eat-caption');
+  const food = document.getElementById('meal-eat-food');
+  const nutrient = document.getElementById('meal-eat-nutrient');
+  if (food) food.textContent = fighterName;
+  if (nutrient) {
+    nutrient.textContent = '';
+    nutrient.className = '';
+  }
+  if (overlay && caption) {
+    overlay.className = 'show hands-together';
+    caption.textContent = '手を合わせて、命に感謝する……';
+    fighterEatAnimationTimers.push(setTimeout(() => {
+      caption.textContent = 'ひと口ずつ、たいせつに味わう……';
+      overlay.classList.remove('hands-together');
+      overlay.classList.add('bite');
+      if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
+    }, 1150));
+    fighterEatAnimationTimers.push(setTimeout(() => {
+      caption.textContent = '命をつないでくれて、ありがとう。';
+      overlay.classList.remove('bite');
+      overlay.classList.add('finish');
+      if (nutrient && nutrientName) {
+        nutrient.textContent = `受け継ぐ力：${nutrientName}`;
+        nutrient.className = 'has-nutrient';
+      }
+    }, 2050));
+    fighterEatAnimationTimers.push(setTimeout(() => {
+      overlay.className = '';
+      fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
+      fighterEatReturnDisplays = [];
+    }, 3200));
+  } else {
+    fighterEatAnimationTimers.push(setTimeout(() => {
+      fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
+      fighterEatReturnDisplays = [];
+    }, 3200));
+  }
 }
+window.playFighterEatAnimation = playFighterEatAnimation;
 
 if (btnEatYes) {
   btnEatYes.addEventListener('click', () => {
@@ -475,32 +501,16 @@ function performEat(index: number): void {
   }
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
 
-  if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
-
   playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '');
 
-  // 2026/08/15追加(仕様会議⑪): 「食べる」演出に「いただきます」の儀式を追加。
-  // 元々「捕獲したモンスターを、最終的には食べないといけない」という切なさをテーマとして
-  // あえて残す方針なので、演出を茶化さず、きちんと手を合わせる間を作ってから食べ始める。
-  showToast('……いただきます。', { suspense: true, duration: 500 });
-
-  // 2026/08/02 追加(仕様書11シート item13): そうびガチャの「溜めてから結果表示」を「食べる」にも流用。
-  // 「むしゃむしゃ……」で一拍(溜め)を作ってから、そうびガチャのレアリティ色分けと同じ発想で
-  // 安全(緑)/不穏(黄・赤)を色で出し分ける。抽選そのものへの影響は一切ない、見た目だけの演出。
+  // 食事の動きを見せたあとに、鮮度や栄養の結果を知らせる。
   const eatWithTimers = performEat as typeof performEat & {
-    _mushaTimer?: ReturnType<typeof setTimeout>;
     _revealTimer?: ReturnType<typeof setTimeout>;
     _toastTimer?: ReturnType<typeof setTimeout>;
   };
-  clearTimeout(eatWithTimers._mushaTimer);
-  eatWithTimers._mushaTimer = setTimeout(() => {
-    showToast('むしゃむしゃ……', { suspense: true, duration: 700 });
-  }, 500);
 
   clearTimeout(eatWithTimers._revealTimer);
   eatWithTimers._revealTimer = setTimeout(() => {
-    if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
-
     if (isSuspicious) {
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
       clearTimeout(eatWithTimers._toastTimer);

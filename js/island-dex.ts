@@ -493,21 +493,9 @@ window.onDenpaSlotClick = function(globalIdx: number, event?: MouseEvent): void 
     return;
   }
 
-  // すでに選択中のスロットを再度クリックした場合も即座にトグル！
-  if (denpaSelectedFighter === entry.f) {
-    window.togglePartyMembership(entry.f);
-  } else {
-    denpaSelectedFighter = entry.f;
-    if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
-    renderDenpaRosterView();
-  }
-};
-
-window.onDenpaSlotDblClick = function(globalIdx: number): void {
-  const allEntries = getDenpaRosterEntries();
-  const entry = allEntries[globalIdx];
-  if (!entry) return;
-  window.togglePartyMembership(entry.f);
+  denpaSelectedFighter = entry.f;
+  if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+  renderDenpaRosterView();
 };
 
 function renderDenpaRosterView(): void {
@@ -516,6 +504,7 @@ function renderDenpaRosterView(): void {
 
   const allEntries = getDenpaRosterEntries();
   const partyCount = getAllFighters().length;
+  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
   const boxCount = box.length;
 
   let filtered = allEntries;
@@ -534,7 +523,7 @@ function renderDenpaRosterView(): void {
   const boxGuideHtml = denpaRosterTab === 'box' ? `
     <div class="box-interaction-guide" role="status">
       <span class="box-interaction-guide-icon">❄</span>
-      <span><strong>れいぞうこ ${boxCount}体</strong>　カードをタップして確認 ／ <b>たべる</b>で栄養とHPを受け継ぐ</span>
+      <span><strong>ボックス ${boxCount}体</strong>　カードを選ぶと詳細を表示。下のボタンからパーティへ移動・食べる・たい肥にできます。</span>
     </div>
   ` : '';
 
@@ -562,9 +551,10 @@ function renderDenpaRosterView(): void {
         : '';
       gridSlotsHtml += `
         <div class="denpa-slot${isSelected ? ' selected' : ''}${freshnessCls}"
+             role="button" tabindex="0"
              onclick="onDenpaSlotClick(${globalIdx}, event)"
-             ondblclick="onDenpaSlotDblClick(${globalIdx})"
-             title="${escapeHtml(item.f.name)} (タップで選択、再タップでパーティ入替)">
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();onDenpaSlotClick(${globalIdx}, event)}"
+             aria-label="${escapeHtml(item.f.name)}、選択して詳細を表示">
           ${freshnessBadge}
           <img class="denpa-slot-icon" src="${iconUrl}" alt="${escapeHtml(item.f.name)}">
           <div class="denpa-slot-heart">♥</div>
@@ -600,22 +590,22 @@ function renderDenpaRosterView(): void {
       } else if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)">✔ はずす</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)">✓ パーティから外す</button>`;
       }
     } else {
       if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)">＋ なかまに</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)">＋ パーティへ入れる</button>`;
       }
     }
 
-    const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})">たべる</button>` : '';
+    const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
     const compostBtnHtml = denpaRosterTab === 'box' && boxIdx >= 0 && window.isCompostEligible?.(sel)
       ? `<button class="denpa-btn-act compost" onclick="compostBoxMember(${boxIdx})">たい肥にする</button>`
       : '';
-    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
-    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary" onclick="openEquipManager(${partyIdx})">そうび</button>` : '';
+    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータスを見る</button>`;
+    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary" onclick="openEquipManager(${partyIdx})">そうび変更</button>` : '';
 
     const selFreshInfo = getDenpaFreshnessInfo(sel);
     const freshnessRowHtml = selFreshInfo ? `
@@ -659,18 +649,24 @@ function renderDenpaRosterView(): void {
       <div class="denpa-roster-header">
         <div class="denpa-roster-title-area">
           <span class="denpa-roster-title">${denpaRosterTab === 'box' ? 'なかまの れいぞうこ' : 'パーティ＆ボックス'}</span>
-          <span class="denpa-party-badge">編成中 ${partyCount}/4体</span>
+          <span class="denpa-party-badge">パーティ ${partyCount}/${maxParty}体</span>
         </div>
         <div class="denpa-roster-tabs">
-          <button class="denpa-roster-tab${denpaRosterTab === 'all' ? ' active' : ''}" data-tab="all" onclick="switchDenpaTab('all')">ぜんいん</button>
-          <button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" data-tab="party" onclick="switchDenpaTab('party')">パーティ</button>
-          <button class="denpa-roster-tab${denpaRosterTab === 'box' ? ' active' : ''}" data-tab="box" onclick="switchDenpaTab('box')">ボックス</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'all' ? ' active' : ''}" data-tab="all" aria-pressed="${denpaRosterTab === 'all'}" onclick="switchDenpaTab('all')">全員 ${allEntries.length}</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" data-tab="party" aria-pressed="${denpaRosterTab === 'party'}" onclick="switchDenpaTab('party')">パーティ ${partyCount}</button>
+          <button class="denpa-roster-tab${denpaRosterTab === 'box' ? ' active' : ''}" data-tab="box" aria-pressed="${denpaRosterTab === 'box'}" onclick="switchDenpaTab('box')">ボックス ${boxCount}</button>
         </div>
       </div>
 
       ${boxGuideHtml}
 
       ${renderDenpaPartyTray()}
+
+      <div class="denpa-interaction-guide" role="note">
+        <span><b>カードを選ぶ</b> → 下に詳細</span>
+        <span><i class="denpa-guide-add">＋</i> パーティへ入れる</span>
+        <span><i class="denpa-guide-remove">✓</i> パーティから外す</span>
+      </div>
 
       <div class="denpa-grid-wrapper">
         <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
@@ -684,7 +680,7 @@ function renderDenpaRosterView(): void {
 
       <div class="denpa-roster-footer">
         <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
-        <span style="font-size:11px; color:#2e6616; font-weight:800;">※ アイコン再クリックで編成入替</span>
+        <span style="font-size:11px; color:#2e6616; font-weight:800;">仲間を選んでから、下のボタンで操作</span>
       </div>
     </div>
   `;
@@ -720,7 +716,7 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
   const openBoxBtnEl = document.getElementById('btn-open-box')!;
   if (openBoxBtnEl) {
     openBoxBtnEl.style.display = '';
-    openBoxBtnEl.textContent = explorationPartyLocked ? 'ボックス詳細(たべる)' : 'ボックス詳細';
+    openBoxBtnEl.textContent = explorationPartyLocked ? 'ボックスへ（たべる）' : 'ボックスを開く';
   }
 
   denpaRosterTab = 'all';

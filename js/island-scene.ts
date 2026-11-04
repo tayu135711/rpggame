@@ -245,18 +245,22 @@ function refreshItemShopLockVisual() {
 refreshItemShopLockVisual();
 
 // 街灯 (広場の四隅)
+const islandLamps: any[] = [];
 [[-3.8, 3.4], [3.8, 3.4], [-3.8, -4.6], [3.8, -4.6]].forEach(([x, z]) => {
   const lamp = buildLamppost();
   lamp.position.set(x, 0, z);
   islandScene.add(lamp);
+  islandLamps.push(lamp);
 });
 
 // 広場のベンチ。主人公の出現場所近くが家具で詰まらないよう、常設は1台に絞る。
+const islandBenches: any[] = [];
 [[2.6, 4.2, -0.15]].forEach(([x, z, rot]) => {
   const bench = buildBench();
   bench.position.set(x, 0, z);
   bench.rotation.y = rot;
   islandScene.add(bench);
+  islandBenches.push(bench);
 });
 
 // ヤシの木 (草地の外周に散らす)
@@ -267,8 +271,12 @@ const islandTreeSpots = [
   [5.6, 2.4], [-5.9, 2.0],
   [3.4, 5.4], [-3.6, 5.6], [-1.4, -6.4], [2.6, -6.0],
 ];
+const islandTrees: any[] = [];
 islandTreeSpots.forEach(([x, z]) => {
-  islandScene.add(buildPalmTree(x!, z!, 0.9 + Math.random() * 0.3));
+  const tree = buildPalmTree(x!, z!, 0.9 + Math.random() * 0.3);
+  tree.position.set(x!, 0, z!);
+  islandScene.add(tree);
+  islandTrees.push(tree);
 });
 
 // 2026/09/19: 島の密度を上げる目的で常設していた花壇・パラソル・灯籠などは撤去。
@@ -303,6 +311,7 @@ let islandBoundaryRockAngles: number[] = [];
 interface IslandMovableDecorationSaveState {
   fountain?: { x: number; z: number };
   boundaryRockAngles?: number[];
+  props?: Record<string, { x: number; z: number }>;
 }
 
 function buildBoundaryRocks(radius: number): void {
@@ -350,6 +359,27 @@ buildBoundaryRocks(getCurrentIslandRadius());
 function getIslandMovableDecorationTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
   return [
     { id: 'fountain', label: '噴水', x: islandFountain.position.x, z: islandFountain.position.z, radius: 1.85 },
+    ...islandLamps.map((lamp, index) => ({
+      id: `lamp-${index}`,
+      label: '街灯',
+      x: lamp.position.x,
+      z: lamp.position.z,
+      radius: 0.42,
+    })),
+    ...islandBenches.map((bench, index) => ({
+      id: `bench-${index}`,
+      label: 'ベンチ',
+      x: bench.position.x,
+      z: bench.position.z,
+      radius: 0.85,
+    })),
+    ...islandTrees.map((tree, index) => ({
+      id: `tree-${index}`,
+      label: 'ヤシの木',
+      x: tree.position.x,
+      z: tree.position.z,
+      radius: 0.7,
+    })),
     ...islandBoundaryRocks.map((rock, index) => ({
       id: `boundary-rock-${index}`,
       label: '外周の岩',
@@ -369,6 +399,20 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
     }
     return true;
   }
+  const propMatch = id.match(/^(lamp|bench|tree)-(\d+)$/);
+  if (propMatch) {
+    const [, type, indexText] = propMatch;
+    const index = Number(indexText);
+    const props = type === 'lamp' ? islandLamps : type === 'bench' ? islandBenches : islandTrees;
+    const prop = props[index];
+    if (!prop) return false;
+    prop.position.set(x, 0, z);
+    const radius = type === 'lamp' ? 0.42 : type === 'bench' ? 0.85 : 0.7;
+    if (typeof window.registerIslandDynamicObstacle === 'function') {
+      window.registerIslandDynamicObstacle(`island-decoration:${id}`, x, z, radius);
+    }
+    return true;
+  }
   const match = id.match(/^boundary-rock-(\d+)$/);
   if (!match) return false;
   const index = Number(match[1]);
@@ -383,9 +427,17 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
 }
 
 function getIslandMovableDecorationSaveState(): IslandMovableDecorationSaveState {
+  const props: Record<string, { x: number; z: number }> = {};
+  const savePropLocations = (prefix: string, objects: any[]) => objects.forEach((object, index) => {
+    props[`${prefix}-${index}`] = { x: object.position.x, z: object.position.z };
+  });
+  savePropLocations('lamp', islandLamps);
+  savePropLocations('bench', islandBenches);
+  savePropLocations('tree', islandTrees);
   return {
     fountain: { x: islandFountain.position.x, z: islandFountain.position.z },
     boundaryRockAngles: [...islandBoundaryRockAngles],
+    props,
   };
 }
 
@@ -393,6 +445,15 @@ function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationS
   const fountain = state?.fountain;
   if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.z)) {
     islandFountain.position.set(fountain.x, 0, fountain.z);
+  }
+  if (state?.props) {
+    Object.entries(state.props).forEach(([id, position]) => {
+      const match = id.match(/^(lamp|bench|tree)-(\d+)$/);
+      if (!match || !Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return;
+      const props = match[1] === 'lamp' ? islandLamps : match[1] === 'bench' ? islandBenches : islandTrees;
+      const prop = props[Number(match[2])];
+      if (prop) prop.position.set(position.x, 0, position.z);
+    });
   }
   if (Array.isArray(state?.boundaryRockAngles)) {
     islandBoundaryRockAngles = state.boundaryRockAngles
@@ -402,6 +463,8 @@ function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationS
   }
   if (typeof window.registerIslandDynamicObstacle === 'function') {
     window.registerIslandDynamicObstacle('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.85);
+    getIslandMovableDecorationTargets().filter(target => /^(lamp|bench|tree)-/.test(target.id))
+      .forEach(target => window.registerIslandDynamicObstacle(`island-decoration:${target.id}`, target.x, target.z, target.radius));
   }
 }
 window.getIslandMovableDecorationTargets = getIslandMovableDecorationTargets;

@@ -2321,9 +2321,18 @@ test('栄養メモ: パーティ画面から開け、通常の栄養判定とは
 test('食べる演出: 受け継いだ栄養名を食卓演出へ渡せる', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
+  const islandLife = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-life.ts'), 'utf8');
+  const islandStage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  assert.ok(html.includes('id="meal-eat-nutrient"'), '食卓演出に栄養表示の領域がある');
+  assert.ok(html.includes('id="meal-eat-food"') && html.includes('id="meal-eat-nutrient"'), '食べるものと受け継ぐ力を表示する');
   assert.ok(stomach.includes('playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : \'\')'), '食べた栄養名を演出へ渡す');
+  assert.ok(stomach.includes('手を合わせて、命に感謝する') && stomach.includes('ひと口ずつ、たいせつに味わう'), '食前の感謝から食べる所作へ順番に進む');
+  assert.ok(!stomach.includes('いただきます') && !islandLife.includes('いただきます'), '食事中に「いただきます」の文言は出さない');
+  assert.ok(stomach.includes('party-modal') && stomach.includes('inventory-modal') && stomach.includes('fighterEatReturnDisplays'), '3D所作を見せる間だけ操作画面を退け、終了後に戻す');
+  assert.ok(islandStage.includes('window.playIslandPlayerEatingAnimation') && islandStage.includes('leftRotation: [-0.08, 0, 1.0]') && islandStage.includes('leftRotation: [-0.52, 0, 0.95]'), '主人公の両腕を合わせ、口元へ運んでから元の姿勢へ戻す');
+  assert.ok(islandStage.includes('eyesClosed') && islandStage.includes('duration = 3200'), '感謝の間に目を閉じる演技があり、時間で確実に姿勢を戻す');
+  assert.ok(islandLife.includes('window.playFighterEatAnimation(meal.name, meal.description)'), 'おべんとうも同じ食事モーションを使う');
+  assert.ok(css.includes('#meal-eat-animation {') && css.includes('align-items: flex-end') && css.includes('.hands-together'), '主人公が見えるよう食卓案内を画面下に配置する');
   assert.ok(css.includes('#meal-eat-nutrient.has-nutrient'), '栄養を受け継ぐ演出のアニメーションがある');
 });
 
@@ -2355,6 +2364,16 @@ test('バランス総攻撃: 専用の短い栄養完成演出と、ボックス
   assert.ok(effects.includes('balanced-nutrition-burst'), '戦闘終了時に専用演出を片付ける');
   assert.ok(islandDex.includes('denpa-tab-${denpaRosterTab}'), 'ボックス/パーティの表示状態をCSSへ渡す');
   assert.ok(css.includes('.denpa-tab-box .denpa-detail-stats { display: none; }'), 'ボックスでは細かい数値を詳細画面へ集約する');
+});
+
+test('パーティ編成: できる操作を明示し、カード選択と編成操作を分ける', () => {
+  const islandDex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  assert.ok(islandDex.includes('denpa-interaction-guide') && islandDex.includes('カードを選ぶ'), 'カード選択と詳細表示の案内がある');
+  assert.ok(islandDex.includes('パーティへ入れる') && islandDex.includes('パーティから外す'), '編成へ加える・外す操作が文言で分かる');
+  assert.ok(islandDex.includes('aria-pressed=') && islandDex.includes('aria-label='), '選択中のタブと仲間カードにアクセシブルな状態・名前がある');
+  assert.ok(!islandDex.includes('再クリックで編成入替') && !islandDex.includes('ondblclick="onDenpaSlotDblClick'), 'カード再クリックの隠し操作がない');
+  assert.ok(css.includes('.denpa-interaction-guide') && css.includes('height: clamp(156px, 34vh, 260px)'), '案内を追加してもカード一覧が画面内に収まりやすい');
 });
 
 test('出発前チェック: 島で食べる行動から最初の戦闘へ栄養案内がつながる', () => {
@@ -2514,11 +2533,27 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
 test('島デコ: 設置済みデコを解放済みの空きスポットへ移動できる', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
   assert.ok(html.includes('id="btn-decoration-editor-move"'), '場所をかえるボタンがある');
   assert.ok(decoration.includes('decorationMoveSourceSlotId'), '移動元を保持する');
   assert.ok(decoration.includes('空いているスポットを えらんでね'), '占有済みスポットへの誤移動を防ぐ');
   assert.ok(decoration.includes('moveDecorationToSlot') && decoration.includes('registerIslandDynamicObstacle'), '移動後の配置と当たり判定を更新する');
   assert.ok(decoration.includes('saveGame(false)'), '移動結果を保存する');
+  const rotatePanel = html.match(/<div id="decoration-rotate-panel"[^>]*>/)?.[0] || '';
+  assert.ok(!rotatePanel.includes('bottom:'), '回転パネルの位置をインラインで固定しない');
+  assert.ok(css.includes('body.decoration-editing #decoration-rotate-panel { bottom: max(160px'), 'PCで操作バーの上に回転パネルを配置する');
+  assert.ok(css.includes('body.decoration-editing #decoration-rotate-panel { bottom: max(176px'), 'スマホで操作バーの上に回転パネルを配置する');
+});
+
+test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移動して保存できる', () => {
+  const scene = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-scene.ts'), 'utf8');
+  const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');
+  assert.ok(scene.includes("id: `lamp-${index}`") && scene.includes("id: `bench-${index}`") && scene.includes("id: `tree-${index}`"), '景観物が可動対象として登録される');
+  assert.ok(scene.includes('props: Record<string, { x: number; z: number }>') && scene.includes('props,') && scene.includes('state?.props'), '景観物の位置がセーブ・ロード対象になる');
+  assert.ok(scene.includes('island-decoration:${id}') && stage.includes('movableDecorationTargets.forEach'), '移動後の障害物位置も更新される');
+  assert.ok(decoration.includes('DECORATION_SLOTS.some') && decoration.includes('source.id.startsWith(\'boundary-rock-\')'), '固定スポットを避け、外周の岩だけ外周に沿って移動する');
+  assert.ok(scene.includes('islandShop.position.set(-6.5, 0, -2.6)') && scene.includes('islandHouse.position.set(6.5, 0, -2.6)'), '店や家の建物は移動対象に含めない');
 });
 
 console.log('\n=====================================');

@@ -776,7 +776,7 @@
       <span>パーティへんせい</span>
       <div style="display:flex; gap:4px;">
         <button class="btn" id="btn-auto-equip" style="font-size:11px; padding:4px 8px; background:var(--green); box-shadow:1.5px 1.5px 0 var(--ink);">自動そうび</button>
-        <button class="btn" id="btn-open-box" style="font-size:11px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックス</button>
+        <button class="btn" id="btn-open-box" style="font-size:11px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックスを開く</button>
       </div>
     </div>
     <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
@@ -1187,7 +1187,7 @@
      ジョイスティック(左右倒し)も同じkeys['a']/keys['d']経由で自動的に効く。 -->
 <!-- 2026/10/08 修正: 以前は画面中央(top:50%)に大きく出ていて、向きを回している飾り本体が
      パネルの裏に隠れて見えなかった。画面下に寄せた横長の細いバーにして、飾りが見えるようにした。 -->
-<div id="decoration-rotate-panel" class="tag-panel" style="display:none; position:fixed; bottom:calc(14px + env(safe-area-inset-bottom, 0px)); left:50%; transform:translateX(-50%); z-index:60; text-align:center; padding:10px 14px; width:min(94vw, 470px); box-sizing:border-box;">
+<div id="decoration-rotate-panel" class="tag-panel" style="display:none; position:fixed; left:50%; transform:translateX(-50%); z-index:60; text-align:center; padding:10px 14px; width:min(94vw, 470px); box-sizing:border-box;">
   <div style="display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
     <span class="display" style="font-size:14px; color:var(--plum);">むきを きめてね</span>
     <span id="decoration-rotate-item-name" style="font-size:12px; font-weight:700; opacity:0.8;"></span>
@@ -1543,12 +1543,13 @@
 </div>
 <div id="meal-eat-animation" aria-live="polite">
   <div id="meal-eat-card">
-    <div id="meal-eat-character">😋</div>
-    <div id="meal-eat-bento">🍱</div>
-    <div id="meal-eat-chopsticks">🥢</div>
-    <div id="meal-eat-caption">おべんとうを ひろげて……</div>
-    <div id="meal-eat-nutrient" aria-live="polite"></div>
-    <div class="meal-eat-hearts">♥　♥　♥</div>
+    <div class="meal-eat-kicker">食事の時間</div>
+    <div id="meal-eat-bento" aria-hidden="true">🍱</div>
+    <div class="meal-eat-copy">
+      <div id="meal-eat-food"></div>
+      <div id="meal-eat-caption">手を合わせて、命に感謝する……</div>
+      <div id="meal-eat-nutrient" aria-live="polite"></div>
+    </div>
   </div>
 </div>
 </body>

@@ -136,22 +136,16 @@ function consumeActiveMeal() {
   if (!activeIslandMeal) return;
   const meal = activeIslandMeal;
   playMealEatAnimation(meal);
-  showToast('おべんとうを ひろげて……', { suspense: true, duration: 550 });
-  window.setTimeout(() => showToast('いただきます！', { suspense: true, duration: 500 }), 550);
-  window.setTimeout(() => showToast(`${meal.name}を ぱくぱく……`), 1050);
   meal.uses--;
   if (meal.uses <= 0) { cookedMeals = cookedMeals.filter(m => m !== meal); activeIslandMeal = cookedMeals[0] || null; (window as any).cookingBuff = activeIslandMeal; }
   renderActiveMealStatus();
 }
 function playMealEatAnimation(meal: IslandMeal) {
-  const overlay = document.getElementById('meal-eat-animation');
-  const caption = document.getElementById('meal-eat-caption');
-  if (!overlay || !caption) return;
-  overlay.className = 'show'; caption.textContent = `${meal.name}を ひろげて……`;
-  window.setTimeout(() => { caption.textContent = 'いただきます！'; overlay.classList.add('bite'); if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat(); }, 550);
-  window.setTimeout(() => { caption.textContent = 'ぱくぱく……おいしい！'; overlay.classList.add('happy'); if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat(); }, 1050);
-  window.setTimeout(() => { caption.textContent = '効果が みんなに とどいた！'; overlay.classList.add('finish'); }, 1500);
-  window.setTimeout(() => { overlay.className = ''; }, 2350);
+  if (typeof window.playFighterEatAnimation === 'function') {
+    window.playFighterEatAnimation(meal.name, meal.description);
+  } else if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') {
+    SFX.eat();
+  }
 }
 function getCookingSaveState() { return { cookedMeals: cookedMeals.map(m => ({ ...m })), activeMealName: activeIslandMeal?.name || null }; }
 function restoreCookingSaveState(state: any) {

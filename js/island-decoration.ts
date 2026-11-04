@@ -109,11 +109,15 @@ function canMoveDecorationTo(target: { id: string; radius: number }, x: number, 
     { x: -6.5, z: -2.6, radius: 1.65 },
     { x: 6.5, z: -2.6, radius: 1.65 },
     { x: 0, z: -6.6, radius: 1.5 },
+    { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
+    { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
   ];
   if (fixedBuildings.some(building => Math.hypot(x - building.x, z - building.z) < target.radius + building.radius + 0.2)) return false;
 
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return false;
+
+  if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < target.radius + 0.9)) return false;
 
   return true;
 }
@@ -128,7 +132,7 @@ function setDecorationMovableSelection(id: string | null): void {
   const moveBtn = document.getElementById('btn-decoration-editor-move') as HTMLElement | null;
   const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
   const target = id ? getDecorationMovableTargets().find(item => item.id === id) : null;
-  if (selectionEl) selectionEl.textContent = target ? `${target.label}（固定施設ではありません）` : 'スポットをえらんでね';
+  if (selectionEl) selectionEl.textContent = target ? `${target.label}（移動できます）` : 'スポットをえらんでね';
   if (moveBtn) moveBtn.style.display = target ? 'inline-flex' : 'none';
   if (removeBtn) removeBtn.style.display = 'none';
 }
@@ -172,7 +176,7 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
       if (typeof showToast === 'function') showToast('移動を やめたよ');
       return;
     }
-    if (source.id !== 'fountain') {
+    if (source.id.startsWith('boundary-rock-')) {
       const radius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() + 0.15 : 12;
       const angle = Math.atan2(hit.x, hit.z);
       hit.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
@@ -469,7 +473,9 @@ if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', (
     if (typeof showToast === 'function') {
       showToast(decorationSelectedMovableId === 'fountain'
         ? '噴水の移動先をクリックしてね（お店の近くには置けないよ）'
-        : '岩を置きたい外周の場所をクリックしてね');
+        : decorationSelectedMovableId.startsWith('boundary-rock-')
+          ? '岩を置きたい外周の場所をクリックしてね'
+          : '移動先をクリックしてね（施設やほかの飾りの近くには置けないよ）');
     }
     return;
   }

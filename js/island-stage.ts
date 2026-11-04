@@ -29,14 +29,6 @@ const islandObstacles = [
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
   { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
-  // 広場の小道具も見た目と同じ位置で止まるようにする
-  { x: -3.8, z: 3.4, r: 0.32 }, { x: 3.8, z: 3.4, r: 0.32 },
-  { x: -3.8, z: -4.6, r: 0.32 }, { x: 3.8, z: -4.6, r: 0.32 },
-  { x: -2.6, z: 4.2, r: 0.82 }, { x: 2.6, z: 4.2, r: 0.82 },
-  // 常設のヤシの木。幹の根元だけを塞ぎ、通路は広く残す。
-  { x: 5.6, z: 2.4, r: 0.58 }, { x: -5.9, z: 2.0, r: 0.58 },
-  { x: 3.4, z: 5.4, r: 0.58 }, { x: -3.6, z: 5.6, r: 0.58 },
-  { x: 2.6, z: -6.0, r: 0.58 },
 ];
 const islandDynamicObstacles: Array<{ key: string; x: number; z: number; r: number }> = [];
 (window as any).registerIslandDynamicObstacle = (key: string, x: number, z: number, r: number) => {
@@ -48,12 +40,15 @@ const islandDynamicObstacles: Array<{ key: string; x: number; z: number; r: numb
   const index = islandDynamicObstacles.findIndex(o => o.key === key);
   if (index >= 0) islandDynamicObstacles.splice(index, 1);
 };
-const fountainTarget = typeof window.getIslandMovableDecorationTargets === 'function'
-  ? window.getIslandMovableDecorationTargets().find((target: any) => target.id === 'fountain')
-  : null;
-if (fountainTarget) {
-  (window as any).registerIslandDynamicObstacle('island-fountain', fountainTarget.x, fountainTarget.z, fountainTarget.radius);
-}
+const movableDecorationTargets = typeof window.getIslandMovableDecorationTargets === 'function'
+  ? window.getIslandMovableDecorationTargets()
+  : [];
+movableDecorationTargets.forEach((target: any) => {
+  const key = target.id === 'fountain' ? 'island-fountain' : `island-decoration:${target.id}`;
+  if (!target.id.startsWith('boundary-rock-')) {
+    (window as any).registerIslandDynamicObstacle(key, target.x, target.z, target.radius);
+  }
+});
 function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
   const hitsStatic = islandObstacles.some(o => {
     // 港の円形コリジョンは桟橋の上にもかかっていたため、見た目では通れる
@@ -143,9 +138,146 @@ function isIslandMenuOpen() {
 let lastIslandFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイマー
 let smoothIslandMoveX = 0;
 let smoothIslandMoveZ = 0;
+let islandPlayerEatAnimation: {
+  player: any;
+  startedAt: number;
+  leftPosition: [number, number, number];
+  leftRotation: [number, number, number];
+  rightPosition: [number, number, number];
+  rightRotation: [number, number, number];
+  headRotation: [number, number, number];
+  eyes: { open: boolean; blink: boolean };
+} | null = null;
+
+function playIslandPlayerEatingAnimation(): boolean {
+  const player = window.islandPlayer;
+  const userData = player?.userData;
+  if (!player || !userData?.armL || !userData?.armR || !userData?.headGroup) return false;
+  if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
+  islandPlayerEatAnimation = {
+    player,
+    startedAt: performance.now(),
+    leftPosition: [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z],
+    leftRotation: [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z],
+    rightPosition: [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z],
+    rightRotation: [userData.armR.rotation.x, userData.armR.rotation.y, userData.armR.rotation.z],
+    headRotation: [userData.headGroup.rotation.x, userData.headGroup.rotation.y, userData.headGroup.rotation.z],
+    eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
+  };
+  return true;
+}
+
+function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): void {
+  const animation = islandPlayerEatAnimation;
+  if (!animation) return;
+  const { player } = animation;
+  const userData = player.userData;
+  const restore = () => {
+    userData.armL.position.set(...animation.leftPosition);
+    userData.armL.rotation.set(...animation.leftRotation);
+    userData.armR.position.set(...animation.rightPosition);
+    userData.armR.rotation.set(...animation.rightRotation);
+    userData.headGroup.rotation.set(...animation.headRotation);
+    if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
+    if (userData.blinkEyes) userData.blinkEyes.visible = animation.eyes.blink;
+    islandPlayerEatAnimation = null;
+  };
+  if (restoreOnly) { restore(); return; }
+
+  const elapsed = now - animation.startedAt;
+  const duration = 3200;
+  if (elapsed >= duration) { restore(); return; }
+
+  const smooth = (t: number) => {
+    const clamped = Math.max(0, Math.min(1, t));
+    return clamped * clamped * (3 - 2 * clamped);
+  };
+  const mix = (from: number, to: number, t: number) => from + (to - from) * smooth(t);
+  const prayer = {
+    leftPosition: [-0.29, 0.77, 0.015],
+    leftRotation: [-0.08, 0, 1.0],
+    rightPosition: [0.29, 0.77, 0.015],
+    rightRotation: [-0.08, 0, -1.0],
+    headRotation: [animation.headRotation[0] + 0.22, animation.headRotation[1], animation.headRotation[2]],
+  };
+  const tasting = {
+    leftPosition: [-0.27, 0.99, 0.035],
+    leftRotation: [-0.52, 0, 0.95],
+    rightPosition: [0.27, 0.99, 0.035],
+    rightRotation: [-0.52, 0, -0.95],
+    headRotation: [animation.headRotation[0] + 0.05, animation.headRotation[1], animation.headRotation[2]],
+  };
+  const resting = {
+    leftPosition: animation.leftPosition,
+    leftRotation: animation.leftRotation,
+    rightPosition: animation.rightPosition,
+    rightRotation: animation.rightRotation,
+    headRotation: animation.headRotation,
+  };
+  let poseT = 0;
+  let fromPose = resting;
+  let toPose = prayer;
+  let pulse = 0;
+  if (elapsed < 700) {
+    poseT = elapsed / 700;
+  } else if (elapsed < 1250) {
+    poseT = 1;
+    fromPose = prayer;
+    toPose = prayer;
+    pulse = Math.sin(elapsed / 310) * 0.008;
+  } else if (elapsed < 1650) {
+    poseT = (elapsed - 1250) / 400;
+    fromPose = prayer;
+    toPose = tasting;
+  } else if (elapsed < 2350) {
+    poseT = 1;
+    fromPose = tasting;
+    toPose = tasting;
+    pulse = Math.sin((elapsed - 1650) / 125) * 0.018;
+  } else {
+    poseT = (elapsed - 2350) / (duration - 2350);
+    fromPose = tasting;
+    toPose = resting;
+  }
+
+  const applyPosition = (object: any, from: number[], target: number[], offset: number) => {
+    object.position.set(
+      mix(from[0], target[0], poseT) + offset,
+      mix(from[1], target[1], poseT) + Math.abs(offset) * 0.35,
+      mix(from[2], target[2], poseT)
+    );
+  };
+  const applyRotation = (object: any, from: number[], target: number[], offset: number) => {
+    object.rotation.set(
+      mix(from[0], target[0], poseT),
+      mix(from[1], target[1], poseT),
+      mix(from[2], target[2], poseT) + offset
+    );
+  };
+  applyPosition(userData.armL, fromPose.leftPosition, toPose.leftPosition, pulse);
+  applyPosition(userData.armR, fromPose.rightPosition, toPose.rightPosition, -pulse);
+  applyRotation(userData.armL, fromPose.leftRotation, toPose.leftRotation, pulse * 0.4);
+  applyRotation(userData.armR, fromPose.rightRotation, toPose.rightRotation, -pulse * 0.4);
+  userData.headGroup.rotation.set(
+    mix(fromPose.headRotation[0], toPose.headRotation[0], poseT) + (elapsed >= 1650 && elapsed < 2350 ? pulse * 1.5 : 0),
+    animation.headRotation[1],
+    animation.headRotation[2]
+  );
+  const eyesClosed = elapsed >= 350 && elapsed < 1450;
+  if (userData.openEyes) userData.openEyes.visible = eyesClosed ? false : animation.eyes.open;
+  if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed ? true : animation.eyes.blink;
+}
+window.playIslandPlayerEatingAnimation = playIslandPlayerEatingAnimation;
 
 function updateIslandPlayer(dt: number) {
+  updateIslandPlayerEatingAnimation(performance.now());
   if (openingCutscenePlaying) return;
+  if (islandPlayerEatAnimation) {
+    smoothIslandMoveX = 0;
+    smoothIslandMoveZ = 0;
+    if (!isIslandMenuOpen()) followIslandCamera();
+    return;
+  }
   // デコモード中は主人公を止め、島全体を見下ろす編集カメラだけを更新する。
   // 通常の近接判定や移動入力を通さないことで、編集画面の裏で歩いてしまうのを防ぐ。
   if (decorationModeActive) {

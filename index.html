@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>くうたび｜食べて、集めて、強くなる冒険RPG</title>
 <meta name="description" content="くうたび。食べて、集めて、栄養で仲間と強くなる食べもの冒険RPG。">
 
@@ -73,7 +73,7 @@
 <!-- リタイア確認パネル -->
 <div id="retire-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="modal-title display" style="margin-bottom:12px;">たんさくを やめて しまに もどる？</div>
-  <div style="font-size:11px; opacity:0.8; margin-bottom:14px;">ここまでの たんさくじょうきょうは うしなわれるよ</div>
+  <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:14px;">ここまでの たんさくじょうきょうは うしなわれるよ</div>
   <div style="display:flex; gap:8px; justify-content:center;">
     <button class="btn" id="btn-retire-cancel">やめる</button>
     <button class="btn" id="btn-retire-confirm" style="background:var(--red);">もどる</button>
@@ -83,7 +83,7 @@
 <!-- ダイヤショップアイテム確認パネル (捕獲保険「もういっかい!」など) -->
 <div id="diamond-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div id="diamond-confirm-title" class="modal-title display" style="margin-bottom:12px;"></div>
-  <div id="diamond-confirm-desc" style="font-size:11px; opacity:0.8; margin-bottom:14px;"></div>
+  <div id="diamond-confirm-desc" style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:14px;"></div>
   <div style="display:flex; gap:8px; justify-content:center;">
     <button class="btn" id="btn-diamond-confirm-no">やめる</button>
     <button class="btn" id="btn-diamond-confirm-yes" style="background:var(--red);">つかう</button>
@@ -255,7 +255,7 @@
         <span class="cmd-icon icon-allout"></span>
         <span>総攻撃</span>
         <!-- 2026/10/14 追加: 食べた栄養で総攻撃の属性が変わる時だけ、その属性を小さく出す(stomach.tsのupdateAllOutNutrientUI) -->
-        <span id="all-out-nutrient" style="display:none; margin-left:4px; padding:0 5px; font-size:10px; font-weight:900; color:#fff; background:#e8541c; border:1px solid var(--ink); border-radius:3px; vertical-align:middle;"></span>
+        <span id="all-out-nutrient" style="display:none; margin-left:4px; padding:0 5px; font-size:var(--fs-xs); font-weight:900; color:#fff; background:#e8541c; border:1px solid var(--ink); border-radius:3px; vertical-align:middle;"></span>
       </button>
       <!-- 2026/09/11 追加: 「魔法のフォーク」バトルコマンド。ステージ5で入手するまでは
            非表示(display:none)にする。表示/非表示はセーブに紐づく一方向の解放なので、
@@ -546,7 +546,7 @@
 <div id="fishing-ring-modal">
   <div id="fishing-ring-box" class="tag-panel">
     <div id="fishing-ring-prompt">静かな水面を見つめる…</div>
-    <div id="fishing-ring-status" style="font-size:10px; font-weight:800; color:#3d6b7a; margin:5px 0;">食べられる魚: 0　えさ: 0こ</div>
+    <div id="fishing-ring-status" style="font-size:var(--fs-xs); font-weight:800; color:#3d6b7a; margin:5px 0;">食べられる魚: 0　えさ: 0こ</div>
     <div id="fishing-ring-wrap" style="display:none;">
       <div id="fishing-ring-el"></div>
     </div>
@@ -653,7 +653,7 @@
           <div class="denpa-freshness-box-meter-fill" id="denpa-status-freshness-meter-fill"></div>
         </div>
       </div>
-      <div id="denpa-skill-notice" style="margin-top:6px; font-size:11px; font-weight:800; color:#ffe666; text-align:center; display:none;"></div>
+      <div id="denpa-skill-notice" style="margin-top:6px; font-size:var(--fs-xs); font-weight:800; color:#ffe666; text-align:center; display:none;"></div>
     </div>
     <div class="denpa-status-right">
       <div class="denpa-light-aura">
@@ -775,8 +775,8 @@
     <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center;">
       <span>パーティへんせい</span>
       <div style="display:flex; gap:4px;">
-        <button class="btn" id="btn-auto-equip" style="font-size:11px; padding:4px 8px; background:var(--green); box-shadow:1.5px 1.5px 0 var(--ink);">自動そうび</button>
-        <button class="btn" id="btn-open-box" style="font-size:11px; padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックスを開く</button>
+        <button class="btn" id="btn-auto-equip" style="font-size:var(--fs-xs); padding:4px 8px; background:var(--green); box-shadow:1.5px 1.5px 0 var(--ink);">自動そうび</button>
+        <button class="btn" id="btn-open-box" style="font-size:var(--fs-xs); padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックスを開く</button>
       </div>
     </div>
     <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
@@ -835,7 +835,7 @@
         <span id="dex-viewer-title">3Dモデルかんしょう</span>
         <span id="dex-viewer-element-badge"></span>
       </div>
-      <button class="btn" id="btn-dex-viewer-close" style="font-size:11px; padding:4px 10px; background:var(--ink); color:#fff;">✕ もどる</button>
+      <button class="btn" id="btn-dex-viewer-close" style="font-size:var(--fs-xs); padding:4px 10px; background:var(--ink); color:#fff;">✕ もどる</button>
     </div>
     <div id="dex-viewer-canvas-wrap">
       <div id="dex-viewer-canvas-container"></div>
@@ -1120,7 +1120,7 @@
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="gate-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div id="gate-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">ボスの間へ すすみますか？</div>
-  <div id="gate-confirm-desc" style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">この先に入ると、たおすまで もどれません</div>
+  <div id="gate-confirm-desc" style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">この先に入ると、たおすまで もどれません</div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-gate-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
     <button class="btn" id="btn-gate-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
@@ -1132,7 +1132,7 @@
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="corridor-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">学びの回廊に 入場しますか？</div>
-  <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">鳥居をくぐって 3つの クイズに 挑戦しよう</div>
+  <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">鳥居をくぐって 3つの クイズに 挑戦しよう</div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-corridor-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
     <button class="btn" id="btn-corridor-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
@@ -1142,8 +1142,8 @@
 <!-- 釣りざおを投げるか確認するダイアログ (2026/08/11 追加) -->
 <div id="fishing-start-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">つりざおを なげますか？</div>
-  <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">えさを 1こ つかいます</div>
-  <div style="display:flex; justify-content:center; gap:8px; margin:-7px 0 13px; font-size:10px; font-weight:800; color:#3d6b7a;"><span id="fishing-rod-status">つりざお なし</span><span id="fishing-bait-status">えさ 0こ</span><span>魚 <span id="fish-food-count-confirm">0</span></span></div>
+  <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">えさを 1こ つかいます</div>
+  <div style="display:flex; justify-content:center; gap:8px; margin:-7px 0 13px; font-size:var(--fs-xs); font-weight:800; color:#3d6b7a;"><span id="fishing-rod-status">つりざお なし</span><span id="fishing-bait-status">えさ 0こ</span><span>魚 <span id="fish-food-count-confirm">0</span></span></div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-fishing-start-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">なげる</button>
     <button class="btn" id="btn-fishing-start-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
@@ -1191,7 +1191,7 @@
   <div style="display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
     <span class="display" style="font-size:14px; color:var(--plum);">むきを きめてね</span>
     <span id="decoration-rotate-item-name" style="font-size:12px; font-weight:700; opacity:0.8;"></span>
-    <span style="font-size:11px; opacity:0.7;">(おしたままで まわるよ)</span>
+    <span style="font-size:var(--fs-xs); opacity:0.7;">(おしたままで まわるよ)</span>
   </div>
   <div style="display:flex; gap:8px; justify-content:center; align-items:center;">
     <button class="btn action-btn" data-key="a" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:20px; width:46px; height:46px; min-width:0; padding:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">↺</button>
@@ -1237,7 +1237,7 @@
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
 <div id="heal-spot-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">いやしのいずみ</div>
-  <div style="font-size:11px; opacity:0.8; margin-bottom:16px; font-weight:700;">やすんで なかま全員のHP/MPを 回復しますか？</div>
+  <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">やすんで なかま全員のHP/MPを 回復しますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
     <button class="btn" id="btn-heal-spot-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">やすむ</button>
     <button class="btn" id="btn-heal-spot-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
@@ -1249,8 +1249,8 @@
 <div id="eat-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
   <div id="eat-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">この子を 食べますか？</div>
   <div id="eat-confirm-stats"></div>
-  <div id="eat-confirm-desc" style="font-size:11px; opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
-  <label id="eat-confirm-skip-label" style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:10px; font-weight:700; margin-bottom:14px; cursor:pointer;">
+  <div id="eat-confirm-desc" style="font-size:var(--fs-xs); opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
+  <label id="eat-confirm-skip-label" style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:var(--fs-xs); font-weight:700; margin-bottom:14px; cursor:pointer;">
     <input type="checkbox" id="eat-confirm-skip-today">
     今日はもう表示しない
   </label>

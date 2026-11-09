@@ -13,9 +13,9 @@ function getFighterRoleBadgeHtml(f: Fighter, opts: { compact?: boolean } = {}): 
   const meta = skill && SKILL_ROLE_BADGES[skill.role as string];
   if (!meta) return '';
   if (opts.compact) {
-    return `<span title="${meta.label}" style="position:absolute; top:-2px; left:-2px; font-size:9px; background:${meta.color}; border:1px solid var(--ink); border-radius:50%; width:14px; height:14px; display:flex; align-items:center; justify-content:center; line-height:1;">${meta.icon}</span>`;
+    return `<span title="${meta.label}" style="position:absolute; top:-2px; left:-2px; font-size:var(--fs-xs); background:${meta.color}; border:1px solid var(--ink); border-radius:50%; width:14px; height:14px; display:flex; align-items:center; justify-content:center; line-height:1;">${meta.icon}</span>`;
   }
-  return `<span style="background:${meta.color}; color:#fff; font-size:8px; padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px; white-space:nowrap;">${meta.icon} ${meta.label}</span>`;
+  return `<span style="background:${meta.color}; color:#fff; font-size:var(--fs-xs); padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:2px; white-space:nowrap;">${meta.icon} ${meta.label}</span>`;
 }
 
 /* =========================================================
@@ -547,7 +547,7 @@ function renderDenpaRosterView(): void {
       const freshInfo = getDenpaFreshnessInfo(item.f);
       const freshnessCls = freshInfo ? ` freshness-${freshInfo.cls}` : '';
       const freshnessBadge = freshInfo
-        ? `<div class="denpa-slot-freshness ${freshInfo.cls}" title="${escapeHtml(freshInfo.deadlineText)}">${freshInfo.icon} ${escapeHtml(freshInfo.label)}</div>`
+        ? `<div class="denpa-slot-freshness ${freshInfo.cls}" title="${escapeHtml(freshInfo.deadlineText)}">${freshInfo.icon}<span class="denpa-slot-freshness-label">${escapeHtml(freshInfo.label)}</span></div>`
         : '';
       gridSlotsHtml += `
         <div class="denpa-slot${isSelected ? ' selected' : ''}${freshnessCls}"
@@ -586,15 +586,15 @@ function renderDenpaRosterView(): void {
     let partyBtnHtml = '';
     if (isParty) {
       if (isTrainer) {
-        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">リーダー</span>`;
+        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:var(--fs-xs); padding:4px 6px;">リーダー</span>`;
       } else if (explorationPartyLocked) {
-        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
+        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:var(--fs-xs); padding:4px 6px;">探索中入替不可</span>`;
       } else {
         partyBtnHtml = `<button class="denpa-btn-act remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)">✓ パーティから外す</button>`;
       }
     } else {
       if (explorationPartyLocked) {
-        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:10px; padding:4px 6px;">探索中入替不可</span>`;
+        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:var(--fs-xs); padding:4px 6px;">探索中入替不可</span>`;
       } else {
         partyBtnHtml = `<button class="denpa-btn-act" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)">＋ パーティへ入れる</button>`;
       }
@@ -624,7 +624,7 @@ function renderDenpaRosterView(): void {
           <div class="denpa-detail-name-row">
             <span class="denpa-detail-name">${escapeHtml(sel.name)}</span>
             <span class="denpa-detail-lv">Lv.${sel.level || 1}</span>
-            ${sel.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[sel.element]}; font-size:9px;">${ELEMENT_NAMES[sel.element]}</span>` : ''}
+            ${sel.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[sel.element]}; font-size:var(--fs-xs);">${ELEMENT_NAMES[sel.element]}</span>` : ''}
           </div>
           <div class="denpa-detail-stats">
             <span>HP: ${Math.max(0, Math.ceil(sel.hp))}/${sel.maxHp}</span>
@@ -680,7 +680,7 @@ function renderDenpaRosterView(): void {
 
       <div class="denpa-roster-footer">
         <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
-        <span style="font-size:11px; color:#2e6616; font-weight:800;">仲間を選んでから、下のボタンで操作</span>
+        <span style="font-size:var(--fs-xs); color:#2e6616; font-weight:800;">仲間を選んでから、下のボタンで操作</span>
       </div>
     </div>
   `;
@@ -863,7 +863,7 @@ window.openEquipManager = function(fighterIdx: number) {
   itemsListHtml += `
     <div class="denpa-equip-item-card${equipmentPreviewItemId === -1 ? ' selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', -1)">
       <span>✕ なし (そうびを外す)</span>
-      <span style="font-size:10px; color:#888;">HP ±0 / 攻 ±0</span>
+      <span style="font-size:var(--fs-xs); color:#888;">HP ±0 / 攻 ±0</span>
     </div>
   `;
   if (options.length > 0) {
@@ -873,12 +873,12 @@ window.openEquipManager = function(fighterIdx: number) {
         <div class="denpa-equip-item-card${isSel ? ' selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', ${item.id})">
           <div>
             <strong>${escapeHtml(item.name)}</strong>
-            <span style="font-size:9px; color:#f59e0b; margin-left:4px;">${equipStars(item.rarity)}</span>
+            <span style="font-size:var(--fs-xs); color:#f59e0b; margin-left:4px;">${equipStars(item.rarity)}</span>
           </div>
-          <div style="font-size:10px; font-weight:800; color:#333;">
+          <div style="font-size:var(--fs-xs); font-weight:800; color:#333;">
             HP+${item.hpBonus} 攻+${item.atkBonus}
           </div>
-          ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<div style="font-size:9px; color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</div>` : ''}
+          ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<div style="font-size:var(--fs-xs); color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</div>` : ''}
         </div>
       `;
     }).join('');
@@ -894,8 +894,8 @@ window.openEquipManager = function(fighterIdx: number) {
           </div>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
-          <button class="btn" style="font-size:11px; padding:3px 8px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionDenpaAutoEquip(${fighterIdx})">おまかせ自動そうび</button>
-          <button class="btn roster-tab secondary" style="font-size:11px; padding:3px 10px;" onclick="renderPartyRoster()">← もどる</button>
+          <button class="btn" style="font-size:var(--fs-xs); padding:3px 8px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionDenpaAutoEquip(${fighterIdx})">おまかせ自動そうび</button>
+          <button class="btn roster-tab secondary" style="font-size:var(--fs-xs); padding:3px 10px;" onclick="renderPartyRoster()">← もどる</button>
         </div>
       </div>
 
@@ -915,7 +915,7 @@ window.openEquipManager = function(fighterIdx: number) {
         <div class="denpa-equip-right">
           <div class="denpa-equip-part-heading">
             <span>${EQUIP_PART_ICONS[equipmentSelectedPart]} ${EQUIP_PART_LABELS[equipmentSelectedPart]} のそうび</span>
-            <span style="font-size:11px; color:#666;">所持数: ${options.length}個</span>
+            <span style="font-size:var(--fs-xs); color:#666;">所持数: ${options.length}個</span>
           </div>
 
           <div class="denpa-equip-item-list">
@@ -931,7 +931,7 @@ window.openEquipManager = function(fighterIdx: number) {
               ? (equipmentPreviewItemId === -1
                   ? `<button class="denpa-equip-btn-confirm" style="background:#e53935;" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">外す決定</button>`
                   : `<button class="denpa-equip-btn-confirm" onclick="actionEquip(${fighterIdx}, ${previewItem!.id})">そうび決定</button>`)
-              : `<span style="font-size:11px; color:#666; font-weight:800;">一覧から選んで試着</span>`}
+              : `<span style="font-size:var(--fs-xs); color:#666; font-weight:800;">一覧から選んで試着</span>`}
           </div>
         </div>
       </div>
@@ -1302,11 +1302,11 @@ window.openTakeoDexDetail = function() {
   const elemName = ELEMENT_NAMES[profile.element] || '';
   const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildTakeoNPC as any }, false);
   dexDetailContentEl.innerHTML = `
-    <div style="font-size:11px; opacity:0.6; font-weight:800;">No.TK</div>
+    <div style="font-size:var(--fs-xs); opacity:0.6; font-weight:800;">No.TK</div>
     <img class="dex-detail-icon" src="${iconUrl}" alt="${profile.name}" style="cursor:pointer;" onclick="openTakeo3DViewer()" title="タップして3Dで見る">
     <div class="dex-detail-name">${profile.name}</div>
     <div style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:4px;">
-      <span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
+      <span style="background:${elemColor}; color:#fff; font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
       <button class="dex-3d-btn" onclick="openTakeo3DViewer()">3Dでみる</button>
     </div>
     <div class="dex-detail-body">
@@ -1326,11 +1326,11 @@ window.openSweetPotatoDexDetail = function() {
   const elemName = ELEMENT_NAMES[profile.element] || '';
   const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildSweetPotatoNPC }, false);
   dexDetailContentEl.innerHTML = `
-    <div style="font-size:11px; opacity:0.6; font-weight:800;">No.SP</div>
+    <div style="font-size:var(--fs-xs); opacity:0.6; font-weight:800;">No.SP</div>
     <img class="dex-detail-icon" src="${iconUrl}" alt="${profile.name}" style="cursor:pointer;" onclick="openSweetPotato3DViewer()" title="タップして3Dで見る">
     <div class="dex-detail-name">${profile.name}</div>
     <div style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:4px;">
-      <span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
+      <span style="background:${elemColor}; color:#fff; font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>
       <button class="dex-3d-btn" onclick="openSweetPotato3DViewer()">3Dでみる</button>
     </div>
     <div class="dex-detail-body">
@@ -1380,7 +1380,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
     bodyHtml = `
       ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
       ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
-      <div style="margin-top:8px; font-size:10px; opacity:0.7;">これまでに ${count}匹 つかまえた</div>
+      <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 つかまえた</div>
     `;
   }
 
@@ -1395,12 +1395,12 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
     : '';
 
   dexDetailContentEl.innerHTML = `
-    <div style="font-size:11px; opacity:0.6; font-weight:800;">No.${idx + 1}</div>
+    <div style="font-size:var(--fs-xs); opacity:0.6; font-weight:800;">No.${idx + 1}</div>
     <img class="dex-detail-icon" src="${iconUrl}" alt="${displayName}" ${isCaught ? `style="cursor:pointer;" onclick="openMonster3DViewer(${idx}, ${useEvolved})" title="タップして3Dで見る"` : ''}>
     <div class="dex-detail-name">${displayName}</div>
     <div style="display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">
-      ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}
-      ${recommendedLv != null ? `<span style="background:#fff; color:var(--ink); font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">推奨Lv ${recommendedLv}</span>` : ''}
+      ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}
+      ${recommendedLv != null ? `<span style="background:#fff; color:var(--ink); font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">推奨Lv ${recommendedLv}</span>` : ''}
       ${btn3DHtml}
     </div>
     ${tabsHtml}
@@ -1483,7 +1483,7 @@ function updateInventoryUI() {
   // (魚は傷みやすい消費期限型なので、途中の段階は「賞味期限切れ」ではなく「もうすぐ期限」)
   // 魚の冷蔵庫の行では、まだ冷蔵庫に入れていない魚(外に出しっぱなしの魚)の数も見せる。
   const fishBtn = (label: string, onclick: string, bg: string) =>
-    `<button class="btn" style="font-size:9px; padding:3px 7px; margin-left:5px; background:${bg};" onclick="${onclick}">${label}</button>`;
+    `<button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; margin-left:5px; background:${bg};" onclick="${onclick}">${label}</button>`;
   const fishRows: InvRow[] = [];
   const fishSum = (typeof getFishFreshnessSummary === 'function') ? getFishFreshnessSummary() : null;
   const fishIcon = '<span class="icon-fish"></span>';
@@ -1612,10 +1612,10 @@ function updateInventoryUI() {
             <div class="inventory-row-label">
               <div style="display:flex; flex-direction:column; gap:2px;">
                 <span>${p.slotLabel}</span>
-                <span style="font-weight:600; opacity:0.75; font-size:11px;">${p.itemLabel}</span>
+                <span style="font-weight:600; opacity:0.75; font-size:var(--fs-xs);">${p.itemLabel}</span>
               </div>
             </div>
-            <div class="inventory-row-value"><button class="btn" style="font-size:9px; padding:3px 7px;" onclick="teleportToDecorationSlot('${p.slotId}')">行く</button></div>
+            <div class="inventory-row-value"><button class="btn" style="font-size:var(--fs-xs); padding:3px 7px;" onclick="teleportToDecorationSlot('${p.slotId}')">行く</button></div>
           </div>
         `).join('');
     }
@@ -1930,7 +1930,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   if (config.element && ELEMENT_COLORS[config.element]) {
     const elemColor = ELEMENT_COLORS[config.element];
     const elemName = ELEMENT_NAMES[config.element] || '';
-    dexViewerElementBadgeEl.innerHTML = `<span style="background:${elemColor}; color:#fff; font-size:10px; padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>`;
+    dexViewerElementBadgeEl.innerHTML = `<span style="background:${elemColor}; color:#fff; font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>`;
   } else {
     dexViewerElementBadgeEl.innerHTML = '';
   }

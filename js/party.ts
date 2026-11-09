@@ -754,7 +754,7 @@ function updatePartyPanel(): void {
   document.getElementById('party-count')!.textContent = String(party.length);
   const list = document.getElementById('party-list')!;
   const rows = getAllFighters().map(p => {
-    const elemBadge = p.element ? `<span style="background:${ELEMENT_COLORS[p.element]}; color:#fff; font-size:9px; padding:1px 3px; border:1.5px solid var(--ink); margin-left:4px; font-weight:800; border-radius:2px;">${ELEMENT_NAMES[p.element]}</span>` : '';
+    const elemBadge = p.element ? `<span style="background:${ELEMENT_COLORS[p.element]}; color:#fff; font-size:var(--fs-xs); padding:1px 3px; border:1.5px solid var(--ink); margin-left:4px; font-weight:800; border-radius:2px;">${ELEMENT_NAMES[p.element]}</span>` : '';
     const lvText = p.level ? `Lv.${p.level}` : '';
     const stars = p.rarity ? '★'.repeat(p.rarity) : '';
     const freshDot = (typeof getFreshnessDotHtml === 'function') ? getFreshnessDotHtml(p) : '';

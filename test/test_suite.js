@@ -2148,7 +2148,8 @@ test('コマンドUIの統一: 2列グリッド・全ボタン同じ大きさ・
   ['icon-skill', 'icon-allout', 'icon-back'].forEach(c => assert.ok(html.includes(c), `${c} がHTMLにない`));
   assert.ok(!html.includes('<span class="cmd-icon">◀</span>'), '「もどる」が文字の◀のまま');
   // 色は役割で統一: こうげき系は同じ色、たすけ系(アイテム/ぼうぎょ)も同じ色
-  const c = (sel) => (css.match(new RegExp(sel.replace(/[.#]/g, '\\$&') + '[^{]*\\{\\s*--cmd-bg: (#[0-9a-f]+)')) || [])[1];
+  // 2026/11/05 UI整理: 色を変数(var(--item))にしたので、変数の中身(:rootの定義)まで見て比べる
+  const c = (sel) => { let v = (css.match(new RegExp(sel.replace(/[.#]/g, '\\$&') + '[^{]*\\{\\s*--cmd-bg: ([^;]+);')) || [])[1]; const m = v && v.trim().match(/^var\((--[\w-]+)\)$/); if (m) v = (css.match(new RegExp('\\n\\s*' + m[1] + ':\\s*(#[0-9a-f]+)')) || [])[1]; return v && v.trim(); };
   assert.strictEqual(c('#battle-actions .btn.cmd.item-btn,\n#battle-actions .btn.cmd.defend-btn'), '#3f6fb0');
 });
 
@@ -2373,7 +2374,7 @@ test('パーティ編成: できる操作を明示し、カード選択と編成
   assert.ok(islandDex.includes('パーティへ入れる') && islandDex.includes('パーティから外す'), '編成へ加える・外す操作が文言で分かる');
   assert.ok(islandDex.includes('aria-pressed=') && islandDex.includes('aria-label='), '選択中のタブと仲間カードにアクセシブルな状態・名前がある');
   assert.ok(!islandDex.includes('再クリックで編成入替') && !islandDex.includes('ondblclick="onDenpaSlotDblClick'), 'カード再クリックの隠し操作がない');
-  assert.ok(css.includes('.denpa-interaction-guide') && css.includes('height: clamp(156px, 34vh, 260px)'), '案内を追加してもカード一覧が画面内に収まりやすい');
+  assert.ok(css.includes('.denpa-interaction-guide') && css.includes('height: clamp(156px, 29vh, 245px)'), '案内を追加してもカード一覧が画面内に収まりやすい');  // 2026/11/05 UI整理: 文字・ボタンを大きくした分、カード一覧の高さを 34vh → 29vh に詰めた
 });
 
 test('出発前チェック: 島で食べる行動から最初の戦闘へ栄養案内がつながる', () => {

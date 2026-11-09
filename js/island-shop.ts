@@ -658,7 +658,7 @@ function openShopQuiz() {
       } else {
         resultEl.innerHTML =
           `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
-          `<span style="font-size:11px; opacity:0.8;">${escapeHtml(quiz.correctTitle)}</span>${shopQuizContentHtml(quiz.correctContent)}`;
+          `<span style="font-size:var(--fs-xs); opacity:0.8;">${escapeHtml(quiz.correctTitle)}</span>${shopQuizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
       }
       if (typeof saveGame === 'function') saveGame(false);

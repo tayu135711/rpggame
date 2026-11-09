@@ -251,7 +251,7 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   let fishHealNote = '';
   if (status !== FRESHNESS_STATUS.SPOILED) {
     healPartyOnEat(0.2 * fishEatMult); // 2026/11/04 変更: 鮮度で回復の割合が変わる(新鮮=20% / もうすぐ期限=17%)
-    fishHealNote = '<br><span style="font-size:11px; color:var(--green);">なかま全員のHPが すこし回復した！</span>';
+    fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが すこし回復した！</span>';
   }
 
   if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + restore);
@@ -468,9 +468,9 @@ function performEat(index: number): void {
   const eatStomachRestore = getEatStomachRestore(fighter);
   let ripenessNote = '';
   if (eatQuality && !isSuspicious) {
-    if (eatQuality.phase === 'peak') ripenessNote = '<br><span style="font-size:11px; color:var(--gold);">食べ頃だった！ ふだんより 力が みなぎる！</span>';
-    else if (eatQuality.phase === 'unripe') ripenessNote = '<br><span style="font-size:11px; color:#a09a5a;">まだ固かった…あと少し待てば 食べ頃だったかも</span>';
-    else if (eatQuality.phase === 'overripe') ripenessNote = '<br><span style="font-size:11px; color:#c9741a;">熟しすぎていた…食べ頃は 少し前だったみたい</span>';
+    if (eatQuality.phase === 'peak') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:var(--gold);">食べ頃だった！ ふだんより 力が みなぎる！</span>';
+    else if (eatQuality.phase === 'unripe') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:#a09a5a;">まだ固かった…あと少し待てば 食べ頃だったかも</span>';
+    else if (eatQuality.phase === 'overripe') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:#c9741a;">熟しすぎていた…食べ頃は 少し前だったみたい</span>';
   }
 
   // 2026/10/14 追加: 消費期限切れ(危険)でなければ、食べた仲間の栄養が胃袋の中身に入る
@@ -489,7 +489,7 @@ function performEat(index: number): void {
   let eatHealNote = '';
   if (!isSuspicious) {
     healPartyOnEat(0.5 * getEatMultOfFighter(fighter)); // 2026/11/04 変更: 鮮度で強さが変わる(新鮮=50% / 食べ頃=75% / 賞味期限切れ=25%)
-    eatHealNote = '<br><span style="font-size:11px; color:var(--green);">なかま全員のHPが おおきく回復した！</span>';
+    eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが おおきく回復した！</span>';
   }
 
   // ボックスから消滅させる
@@ -973,9 +973,9 @@ function getEatenBonusToastNote(r: { stat: EatStat; gain: number } | null): stri
   if (!r) return '';
   const name = EAT_STAT_NAMES[r.stat];
   if (r.gain <= 0) {
-    return `<br><span style="font-size:11px; color:var(--gold);">あなたの ${name}は これいじょう のびないよ(さいだい)</span>`;
+    return `<br><span style="font-size:var(--fs-xs); color:var(--gold);">あなたの ${name}は これいじょう のびないよ(さいだい)</span>`;
   }
-  return `<br><span style="font-size:11px; color:var(--green);">あなたの ${name}が +${r.gain}！(たべたぶん ${eatenBonus[r.stat]}/${EAT_BONUS_CAP[r.stat]})</span>`;
+  return `<br><span style="font-size:var(--fs-xs); color:var(--green);">あなたの ${name}が +${r.gain}！(たべたぶん ${eatenBonus[r.stat]}/${EAT_BONUS_CAP[r.stat]})</span>`;
 }
 
 /** パーティ画面の主人公カードに出す「たべたぶん」の行(まだ何も食べていなければ空) */
@@ -989,7 +989,7 @@ function getEatenBonusHtml(): string {
 function getNutrientToastNote(n: Nutrient): string {
   const el = NUTRIENT_ALLOUT_ELEMENT[n];
   if (!el) return '';
-  return `<br><span style="font-size:11px; color:var(--gold);">${NUTRIENT_NAMES[n]}を とりこんだ！ ${NUTRIENT_ROLE_TEXT[n]}になるよ</span>`;
+  return `<br><span style="font-size:var(--fs-xs); color:var(--gold);">${NUTRIENT_NAMES[n]}を とりこんだ！ ${NUTRIENT_ROLE_TEXT[n]}になるよ</span>`;
 }
 
 /** 戦闘の「総攻撃」ボタンに、いまの栄養で変わる属性を小さく出す(無ければ隠す) */

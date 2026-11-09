@@ -32,7 +32,7 @@ const CORRIDOR_GUIDE_STEPS: Record<string, { selector: string; label: string; pr
 /** クイズの答え合わせに添える、豆知識の本文のHTML片(本文が無ければ空文字)。まなびの鳥居・どうぐやのクイズで共通 */
 function quizContentHtml(content?: string): string {
   if (!content) return '';
-  return `<span class="quiz-content" style="display:block; margin-top:6px; font-size:10px; line-height:1.55; font-weight:700; opacity:0.92;">${escapeHtml(content)}</span>`;
+  return `<span class="quiz-content" style="display:block; margin-top:6px; font-size:var(--fs-xs); line-height:1.55; font-weight:700; opacity:0.92;">${escapeHtml(content)}</span>`;
 }
 window.quizContentHtml = quizContentHtml;
 
@@ -149,7 +149,7 @@ function openShrineQuiz(questionIdx: number) {
         resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
       } else {
-        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:11px;">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
+        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
       }
     }, { once: true });

@@ -448,10 +448,10 @@ function getFreshnessDeadlineHtml(fighter: Fighter): string {
   const q = getFreshnessQuality(fighter);
   const noteColors: Record<string, string> = { peak: '#c98a00', fresh: '#2f9a4f', overripe: '#c9741a', unripe: '#7a7a4a', aging: '#a07a2a', stale: '#a07a2a' };
   const qualityLine = (q && q.note)
-    ? `<div class="freshness-quality" style="font-size:9px; font-weight:800; line-height:1.4; margin:2px 0 0; color:${noteColors[q.phase] || 'var(--ink)'};">${q.note}</div>`
+    ? `<div class="freshness-quality" style="font-size:var(--fs-xs); font-weight:800; line-height:1.4; margin:2px 0 0; color:${noteColors[q.phase] || 'var(--ink)'};">${q.note}</div>`
     : '';
   // カードの名前の横(細い列)ではなく、カード全幅の行として置く前提。スマホの2列のボックスカードでも折り返しを少なくする
-  return `<div class="freshness-deadline" style="font-size:9px; font-weight:800; line-height:1.4; margin:7px 0 0;"><span style="display:inline-block; width:7px; height:7px; background:${color}; border:1px solid var(--ink); margin-right:4px;"></span>${text}</div>${qualityLine}`;
+  return `<div class="freshness-deadline" style="font-size:var(--fs-xs); font-weight:800; line-height:1.4; margin:7px 0 0;"><span style="display:inline-block; width:7px; height:7px; background:${color}; border:1px solid var(--ink); margin-right:4px;"></span>${text}</div>${qualityLine}`;
 }
 
 /**
@@ -472,7 +472,7 @@ function getFreshnessBadgeHtml(fighter: Fighter): string {
   if (!isFreshnessTarget(fighter)) return '';
   const color = getFreshnessBadgeColor(fighter);
   const label = getFreshnessLabel(fighter);
-  return `<span style="background:${color}; color:#fff; font-size:8px; padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:3px; white-space:nowrap;">${label}</span>`;
+  return `<span style="background:${color}; color:#fff; font-size:var(--fs-xs); padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:3px; white-space:nowrap;">${label}</span>`;
 }
 
 // 他のファイルからも参照できるよう公開

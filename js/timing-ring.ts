@@ -1,4 +1,4 @@
-/**
+﻿/**
  * timing-ring.js (2026/08/05 追加)
  * 円形タイミングゲージ — 釣りの「あわせ」演出用の共通パーツ。
  *
@@ -29,7 +29,10 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
 
   const size = 108;
   const cx = size / 2, cy = size / 2, r = size / 2 - 10;
-  const zoneStartDeg = Math.random() * 360;
+  // 2026/11/09 調整: 針は0度(真上)から時計回りに回るため、開始直後に通り過ぎる・遠すぎて間に合わない事故を防ぐ。
+  // 目で針を追って合わせやすい 75度〜220度(2時半〜7時あたり)の範囲にターゲットゾーンを配置
+  const maxStart = Math.max(75, 240 - zoneSizeDeg);
+  const zoneStartDeg = 75 + Math.random() * (maxStart - 75);
   const svgNS = 'http://www.w3.org/2000/svg';
 
   function describeArc(startDeg: number, sweepDeg: number): string {
@@ -95,7 +98,8 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
   }
   function isInZone(angle: number): boolean {
     const norm = ((angle - zoneStartDeg) % 360 + 360) % 360;
-    return norm <= zoneSizeDeg;
+    // 針の線幅や視覚的な重なりを考慮し、前後に6度の心地よい判定マージンを持たせる
+    return norm <= zoneSizeDeg + 6 || norm >= 354;
   }
   function setPointerAngle(angleDeg: number): void {
     // 0度を真上として時計回りに座標を計算する(describeArcと同じ基準)

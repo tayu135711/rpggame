@@ -3554,7 +3554,13 @@ body.dialogue-active #island-currency,
 body.dialogue-active #explore-menu-buttons,
 body.dialogue-active #mobile-controls,
 body.dialogue-active #mobile-action,
-body.dialogue-active #hud {
+body.dialogue-active #hud,
+body.dialogue-active #stage-guide-hint,          /* 2026/11/09 追加: ステージ内ガイドヒントも会話中は非表示 */
+body.dialogue-active #villager-talk-hint,         /* 2026/11/09 追加: 村人話しかけヒントも同様 */
+body.dialogue-active #fishing-talk-hint,          /* 2026/11/09 追加: 釣りヒントも同様 */
+body.dialogue-active #takeo-talk-hint,            /* 2026/11/09 追加: タケオヒントも同様 */
+body.dialogue-active #island-discovery-hint,      /* 2026/11/09 追加: 発見ヒントも同様 */
+body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊ヒントも同様 */
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.2s ease;
@@ -4976,10 +4982,13 @@ body.dialogue-active #hud {
   pointer-events: none; /* 背景の3Dビューへの操作は妨げない(タップ判定はbox側だけで受ける) */
 }
 #fishing-ring-box {
-  width: min(220px, 70vw);
+  width: min(240px, 78vw);
+  margin: 0 auto;
   padding: 16px 18px;
   text-align: center;
   pointer-events: auto;
+  animation: dialogue-box-pop-in 0.16s ease-out !important;
+  box-shadow: 4px 6px 0 rgba(34, 22, 32, 0.45);
 }
 #fishing-ring-prompt {
   font-size: 13px;
@@ -9326,7 +9335,7 @@ body.dialogue-active #hud {
   font-size: var(--fs-sm);
   line-height: 1.6;
 }
-.modal-box:not(.modal-centered):not(#dialogue-box):not(.confirm-panel) {
+.modal-box:not(.modal-centered):not(#dialogue-box):not(.confirm-panel):not(#fishing-ring-box) {
   animation: modal-box-pop-in 0.2s ease-out;
 }
 @media (max-width: 560px) {

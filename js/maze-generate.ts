@@ -72,6 +72,9 @@ interface MazeRoom {
 let currentMazeRooms: MazeRoom[] = [];
 if (typeof window !== 'undefined') window.currentMazeRooms = currentMazeRooms;
 
+let isCurrentVillage: boolean = false;
+if (typeof window !== 'undefined') (window as any).isCurrentVillage = false;
+
 interface MazeGenerateOptions {
   roomCount?: number;
   minRoomSize?: number;
@@ -1100,6 +1103,8 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
 
   withSeededRandom(opts.seed, () => {
     clearStageObjects();
+    isCurrentVillage = true;
+    if (typeof window !== 'undefined') (window as any).isCurrentVillage = true;
     setupMazeFloor();
     if (typeof opts.atmosphereFn === 'function') opts.atmosphereFn();
     if (opts.wallColor  != null) wallMat.color.setHex(opts.wallColor);
@@ -2284,6 +2289,10 @@ function clearStageObjects(): void {
   torches = [];
   mazeWarpZones.forEach(z => { if (z.mesh) { if (scene) scene.remove(z.mesh); disposeStageGeometry(z.mesh); } });
   mazeWarpZones = [];
+  currentMazeRooms = [];
+  if (typeof window !== 'undefined') (window as any).currentMazeRooms = [];
+  isCurrentVillage = false;
+  if (typeof window !== 'undefined') (window as any).isCurrentVillage = false;
   chests.forEach(c => { if (c.mesh) { if (scene) scene.remove(c.mesh); disposeStageGeometry(c.mesh); } });
   chests = [];
   healSpots.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
@@ -2599,10 +2608,10 @@ function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | nu
     return;
   }
   mazeFishingState = 'bite';
-  if (typeof window.showToast === 'function') window.showToast('！！ なにか かかった！ Zで あわせろ！');
   if (typeof window.openFishingRingUI === 'function') {
     window.openFishingRingUI(rod, (success: boolean) => landMazeFish(success));
   } else {
+    if (typeof window.showToast === 'function') window.showToast('！！ なにか かかった！ Zで あわせろ！');
     landMazeFish(true);
   }
 }
@@ -2967,7 +2976,7 @@ function trySpawnMazeWarpPortal(): void {
   if (mazeWarpSpawnedForGeneration === mazeSceneGeneration) return;
   mazeWarpSpawnedForGeneration = mazeSceneGeneration;
 
-  if (currentMapMode !== 'stage') return;
+  if (currentMapMode !== 'stage' || isCurrentVillage) return;
   if (!currentMazeRooms || currentMazeRooms.length < 2) return; // 行き先が無いと意味が無い
   if (Math.random() > 0.5) return; // 出現率50%。毎回あると「時々」感が薄れる
 
@@ -2994,6 +3003,7 @@ function trySpawnMazeWarpPortal(): void {
 
 /** 渦に踏み込んだプレイヤーを、他の部屋のどこかへランダムに送る */
 function triggerMazeWarp(fromZone: MazeWarpZone): void {
+  if (isCurrentVillage) return;
   if (!currentMazeRooms || currentMazeRooms.length < 2) return;
   const player = window.player;
   if (!player) return;
@@ -3005,8 +3015,26 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
   });
   const pool = candidates.length ? candidates : currentMazeRooms;
   const dest = pool[Math.floor(Math.random() * pool.length)]!;
-  const dx = cellToWorldX(dest.centerC);
-  const dz = cellToWorldZ(dest.centerR);
+  let dx = cellToWorldX(dest.centerC);
+  let dz = cellToWorldZ(dest.centerR);
+
+  // 安全着地チェック: もし部屋の中心が壁や障害物に重なっている場合、安全な空き座標を探す
+  if (typeof collidesWithWalls === 'function' && collidesWithWalls(dx, dz, 0.45)) {
+    let foundSafe = false;
+    const offsets = [
+      [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6],
+      [1.0, 0], [-1.0, 0], [0, 1.0], [0, -1.0]
+    ];
+    for (const [ox, oz] of offsets) {
+      if (!collidesWithWalls(dx + ox, dz + oz, 0.45)) {
+        dx += ox;
+        dz += oz;
+        foundSafe = true;
+        break;
+      }
+    }
+    if (!foundSafe) return; // 壁内などへの不正ワープを防ぎ、プレイヤーが詰むのを防ぐ
+  }
 
   mazeWarpCooldownUntil = performance.now() + 1200;
   if (typeof window.showToast === 'function') window.showToast('ふしぎな渦に すいこまれた……！');
@@ -3021,6 +3049,13 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
 
 /** 渦のアニメーション更新+プレイヤーとの接触判定(毎フレーム呼び出す) */
 function updateMazeWarpZones(dt: number = 0.016): void {
+  if (currentMapMode !== 'stage' || isCurrentVillage) {
+    if (mazeWarpZones.length) {
+      mazeWarpZones.forEach(z => { if (z.mesh && window.scene) window.scene.remove(z.mesh); });
+      mazeWarpZones = [];
+    }
+    return;
+  }
   trySpawnMazeWarpPortal();
   if (!mazeWarpZones.length) return;
 

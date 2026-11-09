@@ -1334,7 +1334,7 @@ function triggerFishingBite(rod: any) {
   fishingState = 'bite';
   window.fishingState = fishingState;
   playFishSfx('fishBite');
-  showToast('！！ なにか かかった！ Zで あわせろ！', { suspense: true, duration: 900 });
+  // タイミングリングUI側に案内が出るため重複する全幅トーストは抑止して視界をクリアに保つ
   openFishingRingUI(rod, (success: boolean) => landFish(success));
 }
 

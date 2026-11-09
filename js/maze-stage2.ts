@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    maze-stage2.js — ステージ2: わがしのしま
    (旧 maze.js を分割 / 2026/08/03 リファクタ)
    依存: maze-render.js, maze-generate.js
@@ -232,6 +232,11 @@ function setupStage2Floor1(): void {
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+    }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(2, grid, cols, rows, usedCells);
     }
 
     if (typeof window.showDialogueOnce === 'function') {

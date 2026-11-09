@@ -120,8 +120,10 @@ ISLAND_DISCOVERIES.forEach(addIslandDiscoveryVisual);
 
 // 採集依頼をくれる小さな旅人。既存のNPCモデルに依存せず、読み込み順にも強い簡易モデルにする。
 const forageNpc = new THREE.Group();
-// 2026/10/16 修正: 以前の(4.8, 7.0)は島の縁(中心から8.49)ぎりぎりで、境界の岩のすぐそばだった。内側へ寄せる。
-const FORAGE_NPC_POS = { x: 4.3, z: 6.0 };
+// 2026/11/09 移動: 南側動線(4.3, 6.0)から外れ、たい肥の丘(6.4, 2.8)の隣・東の菜園エリア(7.2, 2.0)へ配置。
+// 以前は中央〜南への主要動線をふさぐ位置にいたため、通行の邪魔になっていた。
+// たい肥と採集依頼は「島の東エリア」でテーマが近いため、まとめると案内が自然になる。
+const FORAGE_NPC_POS = { x: 7.2, z: 2.0 };
 forageNpc.position.set(FORAGE_NPC_POS.x, 0, FORAGE_NPC_POS.z);
 const forageBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.75, 10), new THREE.MeshStandardMaterial({ color: 0x5b82ae, roughness: 0.8 }));
 forageBody.position.y = 0.42;
@@ -129,10 +131,30 @@ const forageHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new TH
 forageHead.position.y = 0.98;
 const forageHat = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xd86c4e, roughness: 0.7 }));
 forageHat.position.y = 1.28;
-// 2026/11/04 調整: 体・頭・帽子だけを縮める(以前は縮尺なしで主人公の約3倍の背だった)。足元の光る輪(forageMarker)は縮めず、そのまま。
+// 2026/11/09 追加: のっぺらぼうだった顔に目・口を追加して愛嬌のあるキャラクターにする。
+// 目(左右): 小さな黒い球。頭球の前面(z+)にオフセット。
+const forageEyeMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
+const forageEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), forageEyeMat);
+forageEyeL.position.set(-0.1, 0.98, 0.24);
+const forageEyeR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), forageEyeMat);
+forageEyeR.position.set(0.1, 0.98, 0.24);
+// 目の白目(ハイライト): 小さな白球を目の前に重ねる
+const forageEyeHighMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.3 });
+const forageEyeHL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), forageEyeHighMat);
+forageEyeHL.position.set(-0.08, 1.01, 0.265);
+const forageEyeHR = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), forageEyeHighMat);
+forageEyeHR.position.set(0.12, 1.01, 0.265);
+// 口: 小さなトーラス(ニッコリ笑顔)
+const forageSmile = new THREE.Mesh(
+  new THREE.TorusGeometry(0.075, 0.018, 6, 10, Math.PI),
+  new THREE.MeshStandardMaterial({ color: 0xb05030, roughness: 0.6 })
+);
+forageSmile.position.set(0, 0.87, 0.26);
+forageSmile.rotation.z = Math.PI; // 下向きの半円 → 笑顔
+// 2026/11/04 調整: 体・頭・帽子・顔を縮める(以前は縮尺なしで主人公の約3倍の背だった)。足元の光る輪(forageMarker)は縮めず、そのまま。
 const forageNpcScale = typeof ISLAND_FORAGE_NPC_SCALE !== 'undefined' ? ISLAND_FORAGE_NPC_SCALE : (window.ISLAND_FORAGE_NPC_SCALE ?? 0.45);
 const forageVisual = new THREE.Group();
-forageVisual.add(forageBody, forageHead, forageHat);
+forageVisual.add(forageBody, forageHead, forageHat, forageEyeL, forageEyeR, forageEyeHL, forageEyeHR, forageSmile);
 forageVisual.scale.set(forageNpcScale, forageNpcScale, forageNpcScale);
 forageNpc.add(forageVisual);
 const forageMarker = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16), new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.95 }));
@@ -141,6 +163,7 @@ forageMarker.position.y = 0.04;
 forageNpc.add(forageMarker);
 islandScene.add(forageNpc);
 // 2026/10/16 修正: 当たり判定が無く通り抜けられた。他のNPC・建物と同じ円形の障害物として登録する。
+// 2026/11/09 更新: 新位置(7.2, 2.0)に追従。
 if (typeof islandObstacles !== 'undefined') islandObstacles.push({ x: FORAGE_NPC_POS.x, z: FORAGE_NPC_POS.z, r: 0.38 }); // 2026/11/04: 見た目を縮めたので当たり判定も0.5→0.38
 
 function addDiscoveryFish(name: string): void {
@@ -168,6 +191,15 @@ function completeIslandDiscovery(def: IslandDiscoveryDef): void {
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
 }
 
+function isForageNpcAvailable(): boolean {
+  // 2026/11/09 調整: ゲーム開始直後は不要なNPCで島を狭く見せないよう、
+  // ステージ1クリア(島が一段階広がるタイミング)以降に来島するようにする。
+  if (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() < 1) {
+    return false;
+  }
+  return true;
+}
+
 function openForageQuest(): void {
   if (typeof storyFlags === 'undefined') return;
   if (storyFlags.islandForageQuestComplete) {
@@ -182,8 +214,9 @@ function openForageQuest(): void {
   if (typeof saveGame === 'function') saveGame(false);
   if (typeof showDialogue === 'function') {
     showDialogue([
-      { name: '旅のひろい屋', text: 'やあ！ この島には、時間や場所でしか見つからない食材があるんだ。' },
-      { name: '旅のひろい屋', text: '島の東がわの、こんもりした丘に「あまい木の実」があるんだ。見つけたら、ぼくに届けてくれないか？' },
+      { name: '旅のひろい屋', text: 'やあ！ この島が広がったと聞いて、旅の途中に寄ってみたんだ。' },
+      { name: '旅のひろい屋', text: 'この島には、時間や場所でしか見つからない珍しい食材があるんだよ。' },
+      { name: '旅のひろい屋', text: '東がわの、こんもりした丘に「あまい木の実」があるんだ。見つけたら、ぼくに届けてくれないか？' },
       { name: '旅のひろい屋', text: '見つけた食材は、魚と同じように食べたり仲間に渡したりできるよ。' },
     ]);
   }
@@ -322,9 +355,11 @@ function updateLookoutBeams(dt: number): void {
 function updateIslandDiscoveries(dt: number): void {
   if (typeof islandPlayer === 'undefined') return;
   updateLookoutBeams(dt);
+  const npcActive = isForageNpcAvailable();
+  forageNpc.visible = npcActive;
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const nearNpc = Math.hypot(islandPlayer.position.x - forageNpc.position.x, islandPlayer.position.z - forageNpc.position.z) <= 1.65;
-  const npcHint = updateForageNpc(dt, nearNpc, keyDown);
+  const nearNpc = npcActive && Math.hypot(islandPlayer.position.x - forageNpc.position.x, islandPlayer.position.z - forageNpc.position.z) <= 1.65;
+  const npcHint = npcActive ? updateForageNpc(dt, nearNpc, keyDown) : null;
 
   let nearDiscovery: IslandDiscoveryDef | null = null;
   for (const def of ISLAND_DISCOVERIES) {

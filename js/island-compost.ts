@@ -1,4 +1,4 @@
-interface CompostSaveState {
+﻿interface CompostSaveState {
   growth: number;
   berries: number;
   nuts: number;
@@ -12,7 +12,7 @@ let compostGrowthAnimationTimer: number | null = null;
 const COMPOST_STAGE_THRESHOLDS = [0, 1, 3, 6, 10];
 const COMPOST_STAGE_NAMES = ['土の丘', '草の丘', '花の丘', '実りのしげみ', '木の実の木'];
 const compostHill = new THREE.Group();
-compostHill.position.set(3.2, 0, 6.1);
+compostHill.position.set(6.4, 0, 2.8);
 islandScene.add(compostHill);
 
 function getCompostStage(growth: number = compostGrowth): number {
@@ -21,6 +21,14 @@ function getCompostStage(growth: number = compostGrowth): number {
     if (growth >= threshold) stage = index;
   });
   return stage;
+}
+
+function isCompostUnlocked(): boolean {
+  // 2026/11/09 調整: ゲーム開始直後は不要な土山で島を狭く見せないよう、ステージ1クリア(島拡張)で開放
+  if (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() < 1) {
+    return false;
+  }
+  return true;
 }
 
 function isCompostEligible(fighter: Fighter | null | undefined): fighter is Fighter {
@@ -58,6 +66,8 @@ function addCompostMesh(geometry: any, color: number, x: number, y: number, z: n
 
 function updateCompostHillAppearance(): void {
   disposeCompostHillContents();
+  compostHill.visible = isCompostUnlocked();
+  if (!compostHill.visible) return;
   const stage = getCompostStage();
   const mound = new THREE.Mesh(
     new THREE.SphereGeometry(0.9, 14, 8),
@@ -67,6 +77,17 @@ function updateCompostHillAppearance(): void {
   mound.position.y = 0.12;
   mound.receiveShadow = true;
   compostHill.add(mound);
+  // たい肥場を囲む素朴な木の杭 (菜園・たい肥場らしさを演出)
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 1.6 - 0.8;
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.045, 0.32, 6),
+      new THREE.MeshStandardMaterial({ color: 0x7c5a3c, roughness: 0.9 })
+    );
+    post.position.set(Math.cos(angle) * 1.15, 0.15, Math.sin(angle) * 0.92);
+    post.castShadow = true;
+    compostHill.add(post);
+  }
 
   if (stage >= 1) {
     for (let i = 0; i < 7; i++) {
@@ -238,3 +259,4 @@ window.isCompostEligible = isCompostEligible;
 window.compostBoxMember = compostBoxMember;
 window.getCompostSaveState = getCompostSaveState;
 window.restoreCompostSaveState = restoreCompostSaveState;
+window.updateCompostHillAppearance = updateCompostHillAppearance;

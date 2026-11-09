@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    maze-stage3.js — ステージ3: フルーツパーラーのしま
    (旧 maze.js を分割 / 2026/08/03 リファクタ)
    依存: maze-render.js, maze-generate.js
@@ -247,6 +247,11 @@ function setupStage3Floor1(): void {
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
     }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(3, grid, cols, rows, usedCells);
+    }
   });
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage3FloorOneMood) {
@@ -366,6 +371,11 @@ function setupStage3Floor2(): void {
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+    }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(3, grid, cols, rows, usedCells);
     }
   });
 

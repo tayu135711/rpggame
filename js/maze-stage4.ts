@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    maze-stage4.js — ステージ4: カニ軍団のしま
    (旧 maze.js を分割 / 2026/08/03 リファクタ)
    依存: maze-render.js, maze-generate.js
@@ -132,6 +132,11 @@ function setupStage4(): void {
       label: 'ケガ二マンが 待ちうけている…！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント(行き止まりを探してNPC配置)
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(4, null, 0, 0);
+    }
   });
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage4Intro) {
     if (typeof window.scopedStoryTimeout === 'function') {

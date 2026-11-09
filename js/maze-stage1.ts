@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    maze-stage1.js — ステージ1: ケーキのしま
    (旧 maze.js を分割 / 2026/08/03 リファクタ)
    依存: maze-render.js, maze-generate.js
@@ -214,6 +214,11 @@ function setupStage1Floor1(): void {
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+    }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(1, grid, cols, rows, usedCells);
     }
   });
 

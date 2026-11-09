@@ -1780,8 +1780,285 @@ function updateVillagerHint(visible: boolean): void {
 window.updateVillagerHint = updateVillagerHint;
 
 /* ---------------------------------------------------------
-   敵スポーン
+   迷宮内のモンスター会話イベント (2026/11/09 追加)
+   ステージ内の行き止まりや部屋にモンスターNPCペアを配置し、
+   話しかけるとモンスター同士の掛け合い／主人公とのやりとりが発生する。
+   バトルにはならない「友好的なモンスター」として出現し、
+   会話後に小さな回復アイテム(HP回復トースト)を贈る。
 --------------------------------------------------------- */
+
+/** 友好的モンスターNPCペアを迷路内の指定地点に配置する。
+ *  pairA / pairB それぞれにモンスター名とモデルビルダーが要る。
+ *  会話は pairA が話しかけられた時に開始し、ペアのやりとりを順に表示する。 */
+function spawnMonsterConvoNPCs(
+  x: number, z: number,
+  pairA: { name: string; buildFn: (() => any) | null },
+  pairB: { name: string; buildFn: (() => any) | null } | null,
+  dialogueLines: { name: string; text: string }[],
+  rewardHpPct: number = 0.08
+): void {
+  if (typeof spawnVillagerNPC !== 'function') return;
+
+  // pairA を中心(x, z)に配置
+  const makeMesh = (buildFn: (() => any) | null): any => {
+    if (buildFn) {
+      try {
+        const m = buildFn();
+        if (typeof window.enhanceCharacterModel === 'function') {
+          window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
+        }
+        m.scale.set(1.1, 1.1, 1.1);
+        // 友好的モンスターは緑色の「♪」マーカーを頭上に表示
+        const canvas = document.createElement('canvas');
+        canvas.width = 64; canvas.height = 64;
+        const ctx2d = canvas.getContext('2d');
+        if (ctx2d) {
+          ctx2d.font = 'bold 48px Arial';
+          ctx2d.textAlign = 'center';
+          ctx2d.textBaseline = 'middle';
+          ctx2d.fillStyle = '#44dd66';
+          ctx2d.fillText('♪', 32, 34);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+        sp.scale.set(0.9, 0.9, 1);
+        sp.position.y = 2.0;
+        m.add(sp);
+        return m;
+      } catch (_) { /* fall through */ }
+    }
+    // フォールバック: 丸い緑の豆粒キャラ
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 7), new THREE.MeshStandardMaterial({ color: 0x5bcd7a, roughness: 0.7 }));
+    body.position.y = 0.35;
+    g.add(body);
+    return g;
+  };
+
+  const meshA = makeMesh(pairA.buildFn);
+  meshA.position.set(x, 0, z);
+  if (window.scene) window.scene.add(meshA);
+
+  if (pairB) {
+    const meshB = makeMesh(pairB.buildFn);
+    meshB.position.set(x + 1.6, 0, z);
+    // pairBはセリフなし(姿だけ配置)、pairAに話しかけると両者の掛け合いが始まる
+    if (window.scene) window.scene.add(meshB);
+    stageDecorations.push(meshB); // クリアアップ時に回収
+  }
+
+  // 会話後にHP少し回復するラッパー
+  const linesWithReward = () => {
+    const player = window.player;
+    const party: any[] = window.party || [];
+    // 会話が終わったあとに回復トーストを出す(onCompleteは使えないので次フレームでチェックせず、
+    // 事前にセリフの末尾へ回復演出の説明を添えておく)
+    const rewardLine = {
+      name: '',
+      text: `（${pairA.name}は、あたたかい空気をわけてくれた。パーティ全員のHPが少し回復した！）`
+    };
+    const allLines = [...dialogueLines, rewardLine];
+    // 表示直前にHP回復
+    party.forEach((f: any) => {
+      if (f && typeof f.hp === 'number' && typeof f.maxHp === 'number') {
+        f.hp = Math.min(f.maxHp, f.hp + Math.ceil(f.maxHp * rewardHpPct));
+      }
+    });
+    if (typeof window.updateBattleUI === 'function') window.updateBattleUI();
+    return allLines;
+  };
+
+  const registry = ((window as any).dialogueSpeakerRegistry ||= []);
+  const names = Array.from(new Set(dialogueLines.map(l => l.name).filter(Boolean)));
+  meshA.userData.dialogueSpeakerNames = names;
+  registry.push({ mesh: meshA, names });
+  villagerNPCs.push({ mesh: meshA, dialogueLines: linesWithReward, cooldownUntil: 0 });
+  stageDecorations.push(meshA);
+}
+window.spawnMonsterConvoNPCs = spawnMonsterConvoNPCs;
+
+/* ---------------------------------------------------------
+   迷宮内モンスター会話: ステージ別スクリプト (2026/11/09 追加)
+   spawnStageMonsterDialogues(stageNo, grid, cols, rows) を各ステージ setup 後に呼ぶ。
+   startCell({ r, c })は主人公スタート位置(通常 0,0)を除外するために使う。
+--------------------------------------------------------- */
+const MONSTER_DIALOGUES: Record<number, {
+  pairA: { name: string; buildKey: string };
+  pairB: { name: string; buildKey: string } | null;
+  lines: { name: string; text: string }[];
+}[]> = {
+  1: [
+    {
+      pairA: { name: 'チョコおばけ',   buildKey: 'buildChocoGhost' },
+      pairB: { name: 'ドーナツリング', buildKey: 'buildDonutRing' },
+      lines: [
+        { name: 'チョコおばけ', text: 'ふわ〜ん。ねえねえ、きみってホントに「ドーナツ」なの？ どっちかというとリングだよね？' },
+        { name: 'ドーナツリング', text: 'うるさいっ！ ドーナツリングはひとつの名前だよ！ 分割するな！' },
+        { name: 'チョコおばけ', text: 'じゃあぼくは「チョコ・おばけ」って呼ばれてもいいの？' },
+        { name: 'ドーナツリング', text: '……ちょっと待って。それはちょっとかっこいいかも。' },
+        { name: 'あなた', text: '(ふたりは なかよさそうに たっていた。ちかよっても おこらなかった。)' },
+      ],
+    },
+  ],
+  2: [
+    {
+      pairA: { name: '大福おばけ',   buildKey: 'buildDaifukuGhost' },
+      pairB: { name: 'たい焼き忍者', buildKey: 'buildTaiyakiNinja' },
+      lines: [
+        { name: 'たい焼き忍者', text: 'ぬっ……おぬしも あんこ派か？' },
+        { name: '大福おばけ', text: 'もちろん！ あんこなしの大福なんて 大福じゃないもん。' },
+        { name: 'たい焼き忍者', text: 'うむ。しかしわが流派は カスタードも認めておる。異端ではない。' },
+        { name: '大福おばけ', text: 'カスタード……！？ それは……それは……もしかして おいしいやつ？' },
+        { name: 'たい焼き忍者', text: 'ぬっ。試してみよ。ふところに ひとつある。' },
+        { name: 'あなた', text: '(おふたりは あんこの問答を くりひろげていた。なんか ほっとする。)' },
+      ],
+    },
+  ],
+  3: [
+    {
+      pairA: { name: 'いちごスライム', buildKey: 'buildStrawberrySlime' },
+      pairB: { name: 'パイナップル鎧武者', buildKey: 'buildPineappleWarrior' },
+      lines: [
+        { name: 'パイナップル鎧武者', text: 'スライムよ。きさまの酸味は 何%か答えよ！' },
+        { name: 'いちごスライム', text: 'えっ……わかんない！ いちごだから あまずっぱいよ？' },
+        { name: 'パイナップル鎧武者', text: 'ぬぅ……わしは60%酸味じゃ。じゃあきさまは 甘さ何%か？' },
+        { name: 'いちごスライム', text: '100%！ いや……70%！ ……数えてないよ〜！' },
+        { name: 'パイナップル鎧武者', text: '……良い答えじゃ。正直な者は嫌いではない。ゆけ、旅人よ。' },
+        { name: 'あなた', text: '(フルーツ同士の 謎の問答だった。でも なぜか 元気が出てきた。)' },
+      ],
+    },
+  ],
+  4: [
+    {
+      pairA: { name: 'カニマン',   buildKey: 'buildCrabman' },
+      pairB: { name: 'ケガ二マン', buildKey: 'buildWoundedCrabman' },
+      lines: [
+        { name: 'ケガ二マン', text: 'やあ主人公。かにさんたちは いつでも怒ってるわけじゃないよ？' },
+        { name: 'カニマン', text: 'そうだ！ さっきも夕日を見て ちょっとしんみりしてたとこだ。' },
+        { name: 'ケガ二マン', text: 'さみしい時は ハサミを ちょっとだけ ひらくんだ。こうして。' },
+        { name: 'カニマン', text: '……見せてやるな。恥ずかしいじゃないか。' },
+        { name: 'あなた', text: '(カニたちの かわいらしい一面を 見た気がした。)' },
+      ],
+    },
+  ],
+  5: [
+    {
+      pairA: { name: '水しぶきの分身', buildKey: 'buildWaterSprite' },
+      pairB: null,
+      lines: [
+        { name: '水しぶきの分身', text: 'おぉ……旅人よ。こんなところまで来るとは。' },
+        { name: '水しぶきの分身', text: 'ここは 修行の場。でも きみは 戦わなくていい。ちょっと 一息ついて。' },
+        { name: '水しぶきの分身', text: 'わたしは 本体の 分身。でも 分身にも こころはあるよ？' },
+        { name: 'あなた', text: '(なんだか ふしぎと 心が おちついた。)' },
+      ],
+    },
+  ],
+  6: [
+    {
+      pairA: { name: 'さけにぎり坊や', buildKey: 'buildSalmonRiceball' },
+      pairB: { name: 'たこやきボンバー', buildKey: 'buildTakoyakiBomber' },
+      lines: [
+        { name: 'たこやきボンバー', text: 'ドゴォン！ ……あっ、びっくりしたか？ ごめんごめん、癖でやってしもた。' },
+        { name: 'さけにぎり坊や', text: 'ボンバーは爆発しながら挨拶するの、やめてほしいんだよね……。' },
+        { name: 'たこやきボンバー', text: 'じゃあ何て言えばええの？「やあ」？「こんにちは」？' },
+        { name: 'さけにぎり坊や', text: 'どっちでも！ 爆発しなければ！' },
+        { name: 'あなた', text: '(なんか ドタバタしてるけど なかよさそうだった。)' },
+      ],
+    },
+  ],
+  7: [
+    {
+      pairA: { name: 'ハンバーグ小僧', buildKey: 'buildHamburgerKid' },
+      pairB: { name: 'からあげ番長', buildKey: 'buildKaraagebanto' },
+      lines: [
+        { name: 'からあげ番長', text: 'やいやい！ からあげとハンバーグ、どっちがうまいか決着つけようじゃねぇか！' },
+        { name: 'ハンバーグ小僧', text: 'おれは永遠に「どっちもうまい」って言い続けるよ……。' },
+        { name: 'からあげ番長', text: 'それは……卑怯だぞ！！' },
+        { name: 'ハンバーグ小僧', text: 'だっておれがからあげだったら からあげって言うし、ハンバーグだからハンバーグって言うし……。' },
+        { name: 'からあげ番長', text: 'ぐぬぬ……! まあ……一理ある……。' },
+        { name: 'あなた', text: '(おなかがすいてきた。)' },
+      ],
+    },
+  ],
+  8: [
+    {
+      pairA: { name: 'くるくるクロワッサン', buildKey: 'buildCroissant' },
+      pairB: { name: 'メロンパンぼうや', buildKey: 'buildMelonPan' },
+      lines: [
+        { name: 'メロンパンぼうや', text: 'クロワッサンさん……ぼく、パン屋さんの中で 一番かっこいいのってだれだと思う？' },
+        { name: 'くるくるクロワッサン', text: 'くるくるしてる人！ つまりわたし！' },
+        { name: 'メロンパンぼうや', text: 'えっ……ぼく、格子模様がかっこいいと思ってたんだけど……。' },
+        { name: 'くるくるクロワッサン', text: 'そうよ！ 格子はかっこいい！ でもくるくるもかっこいい！ 両方正解！' },
+        { name: 'メロンパンぼうや', text: 'やったぁ……！ ぼくのあみ目が認められた……！' },
+        { name: 'あなた', text: '(パンたちは まぶしそうに笑っていた。)' },
+      ],
+    },
+  ],
+};
+
+/** 指定ステージのモンスター会話NPCを迷路内に配置する。
+ *  各ステージの setup 末尾から呼び出す。
+ *  usedCells: すでに使用済みのセルキー Set<string> (スタート・ボスゲートなど) */
+function spawnStageMonsterDialogues(
+  stageNo: number,
+  grid: MazeCell[][] | null,
+  cols: number,
+  rows: number,
+  usedCells?: Set<string>
+): void {
+  const defs = MONSTER_DIALOGUES[stageNo];
+  if (!defs || !defs.length) return;
+  if (!grid) return;
+  const used = usedCells ? new Set(usedCells) : new Set<string>();
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+
+  // 行き止まり(3方向が壁)のセルを探す
+  const deadEnds: { r: number; c: number }[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (used.has(`${r},${c}`)) continue;
+      const cell = grid[r]![c]!;
+      const wallCount = (['N', 'S', 'E', 'W'] as const).filter(d => cell.walls[d]).length;
+      if (wallCount >= 3) deadEnds.push({ r, c });
+    }
+  }
+  // 行き止まりが少ない場合は通常セルも候補にする
+  const candidates = deadEnds.length >= defs.length ? deadEnds : (() => {
+    const all: { r: number; c: number }[] = [];
+    for (let r = 1; r < rows; r++) for (let c = 1; c < cols; c++) {
+      if (!used.has(`${r},${c}`)) all.push({ r, c });
+    }
+    return all;
+  })();
+
+  // ランダムに選ぶ(seededRandが使える環境ではシード内なので決定論的)
+  const shuffled = [...candidates].sort(() => Math.random() - 0.5);
+
+  defs.forEach((def, i) => {
+    const spot = shuffled[i];
+    if (!spot) return;
+    const key = `${spot.r},${spot.c}`;
+    if (used.has(key)) return;
+    used.add(key);
+    const wx = (spot.c - (cols - 1) / 2) * cellConst;
+    const wz = (spot.r - (rows - 1) / 2) * cellConst;
+
+    const getBuildFn = (key: string): (() => any) | null => {
+      const fn = (window as any)[key];
+      return typeof fn === 'function' ? fn : null;
+    };
+
+    spawnMonsterConvoNPCs(
+      wx, wz,
+      { name: def.pairA.name, buildFn: getBuildFn(def.pairA.buildKey) },
+      def.pairB ? { name: def.pairB.name, buildFn: getBuildFn(def.pairB.buildKey) } : null,
+      def.lines,
+      0.08
+    );
+  });
+}
+window.spawnStageMonsterDialogues = spawnStageMonsterDialogues;
 function buildEnemyAlertMarker(isBoss: boolean = false): any {
   const canvas = document.createElement('canvas');
   canvas.width = 128;

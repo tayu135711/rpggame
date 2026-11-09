@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    maze-stage7.js — ステージ7: 焼肉のしま
    (2026/08/05 新規追加)
    依存: maze-render.js, maze-generate.js
@@ -239,6 +239,11 @@ function setupStage7Floor1(): void {
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
     }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(7, grid, cols, rows, usedCells);
+    }
   });
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage7FloorOneMood) {
@@ -360,6 +365,11 @@ function setupStage7Floor2(): void {
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+    }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(7, grid, cols, rows, usedCells);
     }
   });
 

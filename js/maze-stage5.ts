@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    maze-stage5.js — ステージ5: 海の精霊の修行の場
    (旧 maze.js を分割 / 2026/08/03 リファクタ)
    依存: maze-render.js, maze-generate.js
@@ -241,6 +241,11 @@ function setupStage5Floor1(): void {
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
     }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(5, grid, cols, rows, usedCells);
+    }
   });
 }
 window.setupStage5Floor1 = setupStage5Floor1;
@@ -355,6 +360,11 @@ function setupStage5Floor2(): void {
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+    }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(5, grid, cols, rows, usedCells);
     }
   });
 }

@@ -9266,12 +9266,20 @@ body.dialogue-active #hud {
 .modal-overlay.is-confirm,
 .modal-box.is-confirm { z-index: var(--z-confirm); }
 
+@keyframes modal-box-pop-in-centered {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.93); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
 .modal-centered {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   text-align: center;
+}
+.modal-centered.modal-box {
+  animation: modal-box-pop-in-centered 0.18s ease-out;
 }
 
 .confirm-panel {

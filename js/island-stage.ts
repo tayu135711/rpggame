@@ -1601,19 +1601,270 @@ function selectStage(st: any, tileEl: any) {
   const legacyBossWrapEl = document.getElementById('stage-detail-boss-wrap');
   if (legacyBossWrapEl) legacyBossWrapEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
 
-  // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & テーマカラー)
+// 2026/11/09 追加: 各ステージの探索風景ジオラマ(マップ背景 + モンスター2体 + 右側アングルカメラ)
+const stageDioramaUrlCache: Record<number, string> = {};
+
+// 各ステージの出現代表モンスター(ENEMY_TYPESのインデックス)
+const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
+  1:  [0, 3],   // ケーキのしま: チョコおばけ, いちごタルト姫
+  2:  [6, 7],   // わがしのしま: 大福おばけ, たい焼き忍者
+  3:  [10, 11], // フルーツパーラー: いちごスライム, パイナップル鎧武者
+  4:  [14, 15], // カニ軍団: カニマン, ケガ二マン
+  5:  [16, 17], // 海の精霊の修行の場: 水しぶきの分身, 海の精霊
+  6:  [18, 19], // 魚介のしま: さけにぎり坊や, たこやきボンバー
+  7:  [24, 26], // 焼肉のしま: ハンバーグ小僧, からあげ番長
+  8:  [30, 31], // パン屋さんの島: くるくるクロワッサン, メロンパンぼうや
+  9:  [36, 37], // カニロードの城: カニ衛兵隊長・壱, カニ衛兵隊長・弐
+  10: [9, 6],   // 証の祭壇: 羊羹将軍, 大福おばけ
+  11: [40, 0],  // ？？？: おにぎりロード, チョコおばけ
+  12: [5, 41],  // 不気味な森: もりのぬし, マロンライダー
+  13: [42, 8],  // スイートポテトの記憶: 黒蜜の記憶喰らい, みたらし団子三兄弟
+};
+
+// 各ステージのカメラワーク設定(右側視点をベースに、ステージごとの世界観に合わせてバリエーションを持たせる)
+interface StagePreviewCameraConfig {
+  camPos: [number, number, number];
+  lookAt: [number, number, number];
+  fov: number;
+  lightColor: number;
+  hemiSky: number;
+  hemiGround: number;
+  m1Pos: [number, number, number];
+  m1RotY: number;
+  m2Pos: [number, number, number];
+  m2RotY: number;
+}
+
+const DEFAULT_CAMERA_CONFIG: StagePreviewCameraConfig = {
+  camPos: [2.9, 1.45, 2.7],
+  lookAt: [0.1, 0.5, 0.1],
+  fov: 40,
+  lightColor: 0xfffaed,
+  hemiSky: 0xffffff,
+  hemiGround: 0x444455,
+  m1Pos: [0.45, 0, 0.45],
+  m1RotY: -Math.PI * 0.25,
+  m2Pos: [-0.85, 0, -0.2],
+  m2RotY: -Math.PI * 0.15,
+};
+
+const STAGE_PREVIEW_CAMERA_CONFIGS: Record<number, StagePreviewCameraConfig> = {
+  // ステージ1: ケーキのしま (右斜め・親しみやすいアイレベル)
+  1: {
+    camPos: [2.8, 1.4, 2.7], lookAt: [0.1, 0.5, 0.1], fov: 40,
+    lightColor: 0xfff6ec, hemiSky: 0xffe8f0, hemiGround: 0x553344,
+    m1Pos: [0.45, 0, 0.45], m1RotY: -Math.PI * 0.25,
+    m2Pos: [-0.85, 0, -0.2], m2RotY: -Math.PI * 0.15,
+  },
+  // ステージ2: わがしのしま (左斜め見下ろし・月明かりと和菓子庭園の優雅なアイソメ風)
+  2: {
+    camPos: [-2.9, 1.85, 2.7], lookAt: [0.1, 0.45, 0.0], fov: 38,
+    lightColor: 0xfff8ee, hemiSky: 0xeef5f0, hemiGround: 0x334433,
+    m1Pos: [-0.4, 0, 0.35], m1RotY: Math.PI * 0.25,
+    m2Pos: [0.75, 0, -0.25], m2RotY: Math.PI * 0.12,
+  },
+  // ステージ3: フルーツパーラーのしま (右サイド・シネマティック横長パノラマビュー)
+  3: {
+    camPos: [3.6, 1.1, 0.9], lookAt: [-0.1, 0.5, 0.0], fov: 42,
+    lightColor: 0xfff2dc, hemiSky: 0xfff5e6, hemiGround: 0x4a3250,
+    m1Pos: [0.55, 0, 0.15], m1RotY: -Math.PI * 0.35,
+    m2Pos: [-0.6, 0, -0.4], m2RotY: -Math.PI * 0.2,
+  },
+  // ステージ4: カニ軍団のしま (正面寄りローアングル・甲殻の砦と荒波に立ち向かう迫力)
+  4: {
+    camPos: [0.2, 0.82, 3.2], lookAt: [0.0, 0.7, 0.0], fov: 43,
+    lightColor: 0xfffaea, hemiSky: 0xe6f2ff, hemiGround: 0x223344,
+    m1Pos: [0.55, 0, 0.2], m1RotY: -Math.PI * 0.12,
+    m2Pos: [-0.55, 0, -0.15], m2RotY: Math.PI * 0.12,
+  },
+  // ステージ5: 海の精霊の修行の場 (左斜め・水底から精霊の光を見上げる神秘的ローアングル)
+  5: {
+    camPos: [-2.4, 0.95, 2.5], lookAt: [0.1, 0.65, 0.0], fov: 36,
+    lightColor: 0xdff4ff, hemiSky: 0xd6f0ff, hemiGround: 0x1a2e40,
+    m1Pos: [-0.3, 0, 0.4], m1RotY: Math.PI * 0.22,
+    m2Pos: [0.7, 0, -0.2], m2RotY: Math.PI * 0.15,
+  },
+  // ステージ6: 魚介のしま (ハイアングル鳥瞰・みなとの潮風と広がる荷揚げ場を見下ろす)
+  6: {
+    camPos: [2.2, 2.35, 2.8], lookAt: [0.0, 0.35, -0.1], fov: 39,
+    lightColor: 0xfffaed, hemiSky: 0xedf7ff, hemiGround: 0x334440,
+    m1Pos: [0.5, 0, 0.35], m1RotY: -Math.PI * 0.28,
+    m2Pos: [-0.65, 0, -0.3], m2RotY: -Math.PI * 0.14,
+  },
+  // ステージ7: 焼肉のしま (左サイド・熱気と煙が立ち込める迫力の鉄板ローアングル)
+  7: {
+    camPos: [-2.8, 0.85, 2.1], lookAt: [0.1, 0.65, -0.1], fov: 44,
+    lightColor: 0xffe2cc, hemiSky: 0xffd8c0, hemiGround: 0x552211,
+    m1Pos: [-0.4, 0, 0.45], m1RotY: Math.PI * 0.26,
+    m2Pos: [0.75, 0, -0.1], m2RotY: Math.PI * 0.16,
+  },
+  // ステージ8: パン屋さんの島 (正面寄り・焼きたてショーケースを覗き込むような温かみ)
+  8: {
+    camPos: [0.7, 1.25, 3.1], lookAt: [0.0, 0.5, 0.0], fov: 40,
+    lightColor: 0xfff3db, hemiSky: 0xfffaea, hemiGround: 0x4a3824,
+    m1Pos: [0.5, 0, 0.25], m1RotY: -Math.PI * 0.18,
+    m2Pos: [-0.6, 0, -0.2], m2RotY: Math.PI * 0.14,
+  },
+  // ステージ9: カニロードの城 (右奥へ続く深海城内アングル・重厚な衛兵の威圧感)
+  9: {
+    camPos: [2.85, 0.9, 2.3], lookAt: [-0.1, 0.72, 0.0], fov: 45,
+    lightColor: 0xebd6ff, hemiSky: 0x2d1a38, hemiGround: 0x140a1c,
+    m1Pos: [0.4, 0, 0.35], m1RotY: -Math.PI * 0.24,
+    m2Pos: [-0.75, 0, -0.2], m2RotY: -Math.PI * 0.15,
+  },
+  // ステージ10: 証の祭壇 (正面・鳥居と祭壇の奥行きを見せる厳かなシンメトリー構図)
+  10: {
+    camPos: [0.05, 1.35, 3.4], lookAt: [0.0, 0.55, 0.0], fov: 37,
+    lightColor: 0xf5eeff, hemiSky: 0xeee6fa, hemiGround: 0x332840,
+    m1Pos: [0.5, 0, 0.1], m1RotY: -Math.PI * 0.15,
+    m2Pos: [-0.5, 0, -0.25], m2RotY: Math.PI * 0.12,
+  },
+  // ステージ11: ？？？ (左斜め・漆黒の闇に浮かび上がるドラマチックな灯火スポットライト)
+  11: {
+    camPos: [-2.3, 1.2, 2.5], lookAt: [0.1, 0.52, -0.1], fov: 38,
+    lightColor: 0xfff0aa, hemiSky: 0x3a3045, hemiGround: 0x110c18,
+    m1Pos: [-0.3, 0, 0.35], m1RotY: Math.PI * 0.22,
+    m2Pos: [0.7, 0, -0.2], m2RotY: Math.PI * 0.15,
+  },
+  // ステージ12: 不気味な森 (右奥・木陰の隙間からモンスターと目が合うサスペンス風アングル)
+  12: {
+    camPos: [3.2, 1.3, 2.2], lookAt: [-0.1, 0.58, -0.1], fov: 41,
+    lightColor: 0xddf0e6, hemiSky: 0x22382e, hemiGround: 0x15241d,
+    m1Pos: [0.5, 0, 0.35], m1RotY: -Math.PI * 0.3,
+    m2Pos: [-0.7, 0, -0.25], m2RotY: -Math.PI * 0.16,
+  },
+  // ステージ13: スイートポテトの記憶 (左斜め・夕暮れの逆光があたたかく差し込むエモーショナルビュー)
+  13: {
+    camPos: [-2.4, 1.35, 2.7], lookAt: [0.1, 0.52, 0.0], fov: 39,
+    lightColor: 0xffe2ba, hemiSky: 0xffc499, hemiGround: 0x48242e,
+    m1Pos: [-0.35, 0, 0.35], m1RotY: Math.PI * 0.24,
+    m2Pos: [0.75, 0, -0.2], m2RotY: Math.PI * 0.14,
+  },
+};
+
+function getStagePreviewDioramaUrl(stageNo: number): string | null {
+  if (typeof THREE === 'undefined' || typeof document === 'undefined') return null;
+  if (stageDioramaUrlCache[stageNo]) return stageDioramaUrlCache[stageNo];
+
+  const enemyTypes = (window as any).ENEMY_TYPES;
+  if (!enemyTypes) return null;
+
+  const pair = STAGE_PREVIEW_MONSTERS[stageNo] || [0, 3];
+  const type1 = enemyTypes[pair[0]];
+  const type2 = enemyTypes[pair[1]];
+  if (!type1 || !type2) return null;
+
+  try {
+    const width = 480;
+    const height = 180;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setSize(width, height);
+    renderer.setClearColor(0x000000, 0);
+
+    const cfg = STAGE_PREVIEW_CAMERA_CONFIGS[stageNo] || DEFAULT_CAMERA_CONFIG;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(cfg.fov, width / height, 0.1, 40);
+
+    // ステージごとの右側カメラワーク
+    camera.position.set(...cfg.camPos);
+    camera.lookAt(...cfg.lookAt);
+
+    // ステージの世界観に合わせたライティング
+    const hemi = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, 1.25);
+    scene.add(hemi);
+    const dir = new THREE.DirectionalLight(cfg.lightColor, 1.2);
+    dir.position.set(4, 6, 3);
+    scene.add(dir);
+
+    // ステージごとのマップ背景(床 + 壁)
+    const theme = (typeof (window as any).MAZE_VISUAL_THEMES !== 'undefined')
+      ? (window as any).MAZE_VISUAL_THEMES[stageNo] || (window as any).MAZE_VISUAL_THEMES[1]
+      : null;
+    const floorColor = theme?.floor || 0xdd88aa;
+    const wallColor = theme?.wall || 0xbb5577;
+
+    // 地面(床)
+    const floorGeo = new THREE.PlaneGeometry(14, 14);
+    const floorMat = new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.85 });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = -0.01;
+    scene.add(floorMesh);
+
+    // 背景の壁(ブロック) — どのカメラアングル(左/正面/右)からでも背景が映えるよう半円弧状に配置
+    const wallGeo = new THREE.BoxGeometry(2, 2.4, 2);
+    const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.75 });
+    const wallPositions: [number, number, number][] = [
+      [-2.6, 1.2, -2.2],
+      [-0.9, 1.2, -2.8],
+      [0.9, 1.2, -2.8],
+      [2.6, 1.2, -2.2],
+      [-3.4, 1.2, -0.6],
+      [3.4, 1.2, -0.6],
+    ];
+    const walls = wallPositions.map(pos => {
+      const w = new THREE.Mesh(wallGeo, wallMat);
+      w.position.set(...pos);
+      scene.add(w);
+      return w;
+    });
+
+    // モンスター1体目(手前)
+    const m1 = type1.build ? type1.build() : null;
+    if (m1) {
+      m1.position.set(...cfg.m1Pos);
+      m1.rotation.y = cfg.m1RotY;
+      scene.add(m1);
+    }
+
+    // モンスター2体目(奥)
+    const m2 = type2.build ? type2.build() : null;
+    if (m2) {
+      m2.position.set(...cfg.m2Pos);
+      m2.rotation.y = cfg.m2RotY;
+      scene.add(m2);
+    }
+
+    renderer.render(scene, camera);
+    const dataUrl = canvas.toDataURL('image/png');
+    stageDioramaUrlCache[stageNo] = dataUrl;
+
+    // リソース破棄
+    renderer.dispose();
+    floorGeo.dispose();
+    floorMat.dispose();
+    wallGeo.dispose();
+    wallMat.dispose();
+    if (m1) m1.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
+    if (m2) m2.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
+
+    return dataUrl;
+  } catch (e) {
+    console.warn('Diorama render failed:', e);
+    return null;
+  }
+}
+
+  // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & 3Dマップジオラマ)
   const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
   const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
+  const dioramaUrl = st.unlocked ? getStagePreviewDioramaUrl(st.no) : null;
+  const activeBg = dioramaUrl || bgImage;
+
   if (scenePreviewEl) {
-    scenePreviewEl.style.background = bgImage
-      ? `linear-gradient(90deg, rgba(18,12,20,.64), rgba(18,12,20,.08)), url('${bgImage}') center/cover no-repeat`
+    scenePreviewEl.style.background = activeBg
+      ? `linear-gradient(90deg, rgba(18,12,20,.45), rgba(18,12,20,.05)), url('${activeBg}') center/cover no-repeat`
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
-    scenePreviewEl.classList.toggle('has-image', !!bgImage);
+    scenePreviewEl.classList.toggle('has-image', !!activeBg);
     const span = scenePreviewEl.querySelector('span');
     if (span) span.textContent = '島の探索風景';
   }
 
-  // ステージごとの風景モチーフを重ね、ボスではなく冒険先そのものを見せる。
+  // ステージごとの風景モチーフ (ジオラマ画像がある場合は非表示にしてクリアに見せる)
   const stageArtEl = document.getElementById('stage-preview-art');
   const stageArtSymbols: Record<number, string[]> = {
     1: ['🍰', '🍓', '🍬'], 2: ['🎋', '🍡', '🌙'], 3: ['🍊', '🍹', '🍇'],
@@ -1623,13 +1874,18 @@ function selectStage(st: any, tileEl: any) {
     13: ['🍠', '🌇', '🌸'],
   };
   if (stageArtEl) {
-    stageArtEl.dataset.stage = String(st.no);
-    stageArtEl.style.setProperty('--stage-art-light', c1);
-    stageArtEl.style.setProperty('--stage-art-dark', c2);
-    stageArtSymbols[st.no]?.forEach((symbol, index) => {
-      const prop = stageArtEl.querySelector(`.stage-art-prop-${['left', 'center', 'right'][index]}`);
-      if (prop) prop.textContent = symbol;
-    });
+    if (dioramaUrl) {
+      stageArtEl.style.display = 'none';
+    } else {
+      stageArtEl.style.display = '';
+      stageArtEl.dataset.stage = String(st.no);
+      stageArtEl.style.setProperty('--stage-art-light', c1);
+      stageArtEl.style.setProperty('--stage-art-dark', c2);
+      stageArtSymbols[st.no]?.forEach((symbol, index) => {
+        const prop = stageArtEl.querySelector(`.stage-art-prop-${['left', 'center', 'right'][index]}`);
+        if (prop) prop.textContent = symbol;
+      });
+    }
   }
 
   // タイトルプレート

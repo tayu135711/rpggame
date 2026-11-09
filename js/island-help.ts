@@ -20,12 +20,12 @@ function openHelpBook(): void {
             ? '栄養の組み合わせを試しながら、次の島を目指そう。'
             : 'やること帳を確認して、未体験の機能を1つ試してみよう。';
   }
-  if (helpModal) helpModal.style.display = 'flex';
+  if (helpModal) openModal('help-modal');
   (helpCloseButton as HTMLButtonElement | null)?.focus();
 }
 
 function closeHelpBook(): void {
-  if (helpModal) helpModal.style.display = 'none';
+  if (helpModal) closeModal('help-modal');
 }
 
 helpOpenButton?.addEventListener('click', (event) => {

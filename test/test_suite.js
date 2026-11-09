@@ -1436,15 +1436,20 @@ test('js/*.ts が全て、実際の起動経路(src/main.tsのlegacyScripts)とs
 // ---------------------------------------------------------
 console.log('\n--- X. Drawn-Ally-As-Image & Brightness Fix Tests ---');
 
-test('index.html: タイトル画面の確認ダイアログ(#generic-confirm-panel)がタイトル画面(#title-screen)より前面にある(2026/09/28 バグ修正の回帰防止。以前はz-index:60<title-screenのz-index:100で、はじめから確認が押せなかった)', () => {
+test('確認ダイアログ: 汎用確認はタイトル画面より前面にある', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  const confirmMatch = html.match(/id="generic-confirm-panel"[^>]*z-index:\s*(\d+)/);
-  const titleMatch = css.match(/#title-screen\s*\{[^}]*z-index:\s*(\d+)/);
-  assert.ok(confirmMatch, '#generic-confirm-panel の z-index をindex.htmlから取得できること');
-  assert.ok(titleMatch, '#title-screen の z-index をcss/style.cssから取得できること');
-  const confirmZ = parseInt(confirmMatch[1], 10);
-  const titleZ = parseInt(titleMatch[1], 10);
+  const confirmClassMatch = html.match(/id="generic-confirm-panel"[^>]*class="[^"]*\bconfirm-panel--generic\b/);
+  const confirmRuleMatch = css.match(/\.confirm-panel--generic\s*\{([^}]*)\}/);
+  const confirmTokenMatch = css.match(/--z-confirm:\s*(\d+)/);
+  const screenTokenMatch = css.match(/--z-screen:\s*(\d+)/);
+  assert.ok(confirmClassMatch, '#generic-confirm-panel に共通の確認クラスがあること');
+  assert.ok(confirmRuleMatch && /z-index:\s*calc\(var\(--z-confirm\)\s*\+\s*1\)/.test(confirmRuleMatch[1]),
+    '汎用確認は確認階層のひとつ上にあること');
+  assert.ok(confirmTokenMatch, '--z-confirm の値を取得できること');
+  assert.ok(screenTokenMatch, '--z-screen の値を取得できること');
+  const confirmZ = parseInt(confirmTokenMatch[1], 10) + 1;
+  const titleZ = parseInt(screenTokenMatch[1], 10);
   assert.ok(confirmZ > titleZ,
     `#generic-confirm-panel(z-index:${confirmZ})は#title-screen(z-index:${titleZ})より前面である必要がある`);
 });
@@ -2319,22 +2324,38 @@ test('栄養メモ: パーティ画面から開け、通常の栄養判定とは
   assert.ok(stomach.includes('これはゲーム内の診断ではなく') === false, '診断注意書きはHTML側で表示し、判定処理に混ぜない');
 });
 
-test('食べる演出: 受け継いだ栄養名を食卓演出へ渡せる', () => {
+test('食べる演出: 主人公の3D食事シーンと受け継いだ栄養名を表示できる', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
   const islandLife = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-life.ts'), 'utf8');
   const islandStage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  assert.ok(html.includes('id="meal-eat-food"') && html.includes('id="meal-eat-nutrient"'), '食べるものと受け継ぐ力を表示する');
+  const mealOverlay = html.slice(html.indexOf('<div id="meal-eat-animation"'));
+  assert.ok(html.includes('id="meal-eat-food"') && html.includes('id="meal-eat-nutrient"') && html.includes('id="meal-eat-stage"'), '食べるもの・受け継ぐ力・主人公の演出ステージを表示する');
+  assert.ok(!mealOverlay.includes('🍱') && !mealOverlay.includes('meal-eat-bento'), '食事演出に絵文字のお弁当を使わない');
   assert.ok(stomach.includes('playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : \'\')'), '食べた栄養名を演出へ渡す');
   assert.ok(stomach.includes('手を合わせて、命に感謝する') && stomach.includes('ひと口ずつ、たいせつに味わう'), '食前の感謝から食べる所作へ順番に進む');
   assert.ok(!stomach.includes('いただきます') && !islandLife.includes('いただきます'), '食事中に「いただきます」の文言は出さない');
   assert.ok(stomach.includes('party-modal') && stomach.includes('inventory-modal') && stomach.includes('fighterEatReturnDisplays'), '3D所作を見せる間だけ操作画面を退け、終了後に戻す');
   assert.ok(islandStage.includes('window.playIslandPlayerEatingAnimation') && islandStage.includes('leftRotation: [-0.08, 0, 1.0]') && islandStage.includes('leftRotation: [-0.52, 0, 0.95]'), '主人公の両腕を合わせ、口元へ運んでから元の姿勢へ戻す');
   assert.ok(islandStage.includes('eyesClosed') && islandStage.includes('duration = 3200'), '感謝の間に目を閉じる演技があり、時間で確実に姿勢を戻す');
+  assert.ok(islandStage.includes('function createIslandMealFood()') && islandStage.includes('new THREE.SphereGeometry(0.16') && islandStage.includes('isMealFood = true') && islandStage.includes('cameraFov: islandCamera.fov'), '3Dの食べ物を口元へ運び、食事シーン用カメラを復元する');
   assert.ok(islandLife.includes('window.playFighterEatAnimation(meal.name, meal.description)'), 'おべんとうも同じ食事モーションを使う');
-  assert.ok(css.includes('#meal-eat-animation {') && css.includes('align-items: flex-end') && css.includes('.hands-together'), '主人公が見えるよう食卓案内を画面下に配置する');
+  assert.ok(css.includes('#meal-eat-animation {') && css.includes('align-items: flex-end') && css.includes('.meal-eat-stage-ring') && css.includes('.hands-together'), '主人公の食事を見せるシネマティックなステージと案内を表示する');
   assert.ok(css.includes('#meal-eat-nutrient.has-nutrient'), '栄養を受け継ぐ演出のアニメーションがある');
+});
+
+test('料理演出: 主人公が鍋をかき混ぜ、絵文字に頼らず料理を見せる', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const islandLife = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-life.ts'), 'utf8');
+  const islandStage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  const cookingScene = html.slice(html.indexOf('<div id="cooking-modal"'), html.indexOf('<div id="meal-eat-animation"'));
+  assert.ok(!cookingScene.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u), '料理シーンの食材・調理役・鍋に絵文字を使わない');
+  assert.ok(islandLife.includes('window.playIslandPlayerCookingAnimation?.()') && islandLife.includes('is-cooking-scene'), '料理中は島の主人公を動かし、カメラ中心の演出に切り替える');
+  assert.ok(islandStage.includes('function createIslandCookingPot()') && islandStage.includes('function createIslandCookingSpoon()') && islandStage.includes('function updateIslandPlayerCookingAnimation'), '主人公が鍋とスプーンを使って調理する3Dモーションを用意する');
+  assert.ok(islandStage.includes('const duration = 3800') && islandLife.includes('}, 3800);'), '主人公の動作と料理演出を同期し、カメラ寄りの時間を確保する');
+  assert.ok(css.includes('#cooking-modal.is-cooking-scene') && css.includes('#cooking-pot-icon::before'), '料理中は島を見せるシネマティックなレイアウトとCSSの鍋を表示する');
 });
 
 test('戦闘中の栄養フィードバック: 胃袋の数・不足・偏りを画面端に表示できる', () => {
@@ -2391,7 +2412,7 @@ test('島メニュー: 機能ごとの段階解放と解放時チュートリア
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const dex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
   const story = fs.readFileSync(path.join(__dirname, '..', 'js', 'story.ts'), 'utf8');
-  ['play', 'companions', 'food', 'decorate', 'other'].forEach(section => {
+  ['common', 'play', 'system'].forEach(section => {
     assert.ok(html.includes(`data-menu-section="${section}"`), `${section}カテゴリがある`);
   });
   assert.ok(dex.includes('ISLAND_MENU_UNLOCKS'), 'メニュー解放ルールがある');

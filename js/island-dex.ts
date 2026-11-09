@@ -1008,21 +1008,21 @@ window.actionDenpaAutoEquip = function(fighterIdx: number): void {
    既存セーブにも適用できる進行条件でカテゴリ単位に表示する。
 --------------------------------------------------------- */
 const ISLAND_MENU_UNLOCKS = [
-  { buttonId: 'btn-open-party', sectionId: 'companions', unlocked: () => true },
-  { buttonId: 'btn-open-compost', sectionId: 'companions', unlocked: () => true },
-  { buttonId: 'btn-open-dex', sectionId: 'companions', unlocked: () =>
+  { buttonId: 'btn-open-party', sectionId: 'common', unlocked: () => true },
+  { buttonId: 'btn-open-compost', sectionId: 'play', unlocked: () => true },
+  { buttonId: 'btn-open-dex', sectionId: 'common', unlocked: () =>
     (typeof openedChestIds !== 'undefined' && openedChestIds.has('tutorial:village1:done')) ||
     (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1) },
-  { buttonId: 'btn-open-ally-draw-hut', sectionId: 'companions', unlocked: () => {
+  { buttonId: 'btn-open-ally-draw-hut', sectionId: 'play', unlocked: () => {
     if (typeof getAllyDrawHutStatus !== 'function') return false;
     const status = getAllyDrawHutStatus();
     return !!status?.available;
   } },
-  { buttonId: 'btn-open-inventory', sectionId: 'food', unlocked: () =>
+  { buttonId: 'btn-open-inventory', sectionId: 'common', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
-  { buttonId: 'btn-open-cooking', sectionId: 'food', unlocked: () =>
+  { buttonId: 'btn-open-cooking', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
-  { buttonId: 'btn-decoration-mode', sectionId: 'decorate', unlocked: () =>
+  { buttonId: 'btn-decoration-mode', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
 ] as const;
 
@@ -1048,7 +1048,7 @@ function updateIslandMenuUnlocks(): void {
   });
   document.querySelectorAll<HTMLElement>('[data-menu-section]').forEach(section => {
     const sectionId = section.dataset.menuSection || '';
-    const alwaysVisible = sectionId === 'play' || sectionId === 'other';
+    const alwaysVisible = sectionId === 'common' || sectionId === 'system';
     section.style.display = alwaysVisible || !!visibleBySection[sectionId] ? '' : 'none';
   });
   const guide = document.getElementById('island-menu-now-text');
@@ -1136,45 +1136,25 @@ if (autoEquipBtn) {
 }
 
 const retireBtn         = document.getElementById('btn-retire')!;
-const retireConfirmEl   = document.getElementById('retire-confirm-panel')!;
-const retireCancelBtn   = document.getElementById('btn-retire-cancel')!;
-const retireConfirmBtn  = document.getElementById('btn-retire-confirm')!;
 
-if (retireBtn) {
-  retireBtn.addEventListener('click', () => {
-    retireConfirmEl.style.display = 'block';
-    retireCancelBtn?.focus();
-  });
-}
-if (retireCancelBtn) {
-  retireCancelBtn.addEventListener('click', () => {
-    retireConfirmEl.style.display = 'none';
-  });
-}
-if (retireConfirmBtn) {
-  retireConfirmBtn.addEventListener('click', () => {
-    retireConfirmEl.style.display = 'none';
+function openRetireConfirmDialog(): void {
+  openConfirmDialog({
+    id: 'retire',
+    message: 'たんさくを やめて しまに もどる？\nここまでの たんさくじょうきょうは うしなわれるよ',
+    yesLabel: 'もどる',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    onYes: () => {
     // 戦闘中メニューからのリタイアでも、島へ移る前に戦闘の状態・カメラ・
     // 一時エフェクトを通常の終了処理で片付ける。フィールド側のリタイアでは
     // battleState が無いので、この呼び出しは何もせず安全に通過する。
-    if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
-    openIslandOverlay();
-    showToast('しまに もどったよ');
+      if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
+      openIslandOverlay();
+      showToast('しまに もどったよ');
+    },
   });
 }
-window.addEventListener('keydown', (event: KeyboardEvent) => {
-  if (retireConfirmEl?.style.display !== 'block') return;
-  const key = event.key.toLowerCase();
-  if (key === 'enter' || key === 'z' || key === ' ') {
-    event.preventDefault();
-    event.stopPropagation();
-    retireConfirmBtn?.click();
-  } else if (key === 'escape' || key === 'x') {
-    event.preventDefault();
-    event.stopPropagation();
-    retireCancelBtn?.click();
-  }
-}, true);
+if (retireBtn) retireBtn.addEventListener('click', openRetireConfirmDialog);
 
 /* ---------------------------------------------------------
    モンスターずかん (2026/08/04 追加。17シート参照)

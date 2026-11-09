@@ -192,7 +192,7 @@ html, body {
   font-size: 17px;
   cursor: pointer;
   box-shadow: 2px 2px 0 var(--ink);
-  z-index: 200;
+  z-index: var(--z-hud);
 }
 #btn-fullscreen-toggle:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
 
@@ -610,7 +610,7 @@ html, body {
 #battle-overlay {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: calc(var(--z-screen) + 1);
   display: none;
   flex-direction: column;
   color: var(--ink);
@@ -954,7 +954,7 @@ html, body {
 @keyframes coop-light-flare { 0% { opacity: 0; transform: translate(-50%,-100%) rotate(var(--star-angle)) scaleY(.1); } 20% { opacity: .95; } 100% { opacity: 0; transform: translate(-50%,-100%) rotate(var(--star-angle)) scaleY(1.2); } }
 
 /* 食事・レベルアップで「変化前 → 変化後」を中央に読ませるカード */
-.stat-change-overlay, .battle-resource-callout { position: fixed; left: 50%; top: 18%; z-index: 120; min-width: min(310px, 86vw); padding: 11px 14px; border: 2px solid var(--ink); border-radius: 12px; background: rgba(255,252,231,.97); box-shadow: 4px 4px 0 var(--ink), 0 0 24px rgba(255,214,72,.45); text-align: center; opacity: 0; pointer-events: none; transform: translate(-50%, -16px) scale(.9); transition: opacity .3s ease, transform .3s ease; }
+.stat-change-overlay, .battle-resource-callout { position: fixed; left: 50%; top: 18%; z-index: var(--z-toast); min-width: min(310px, 86vw); padding: 11px 14px; border: 2px solid var(--ink); border-radius: 12px; background: rgba(255,252,231,.97); box-shadow: 4px 4px 0 var(--ink), 0 0 24px rgba(255,214,72,.45); text-align: center; opacity: 0; pointer-events: none; transform: translate(-50%, -16px) scale(.9); transition: opacity .3s ease, transform .3s ease; }
 .stat-change-overlay.show, .battle-resource-callout.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); animation: stat-card-enter .32s cubic-bezier(.2,1.4,.4,1) forwards; cursor: pointer; }
 .stat-change-overlay.hide { opacity: 0; transform: translate(-50%, -8px) scale(.95); pointer-events: none; }
 .stat-change-overlay.level { border-color: var(--red); background: linear-gradient(180deg,var(--c-amber-50b),var(--c-amber-100b)); }
@@ -1640,7 +1640,7 @@ body #battle-actions {
 #island-overlay {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: var(--z-screen);
   background: radial-gradient(circle at 50% 42%, rgba(255,255,255,.2), transparent 32%), linear-gradient(180deg, var(--c-cyan-400) 0%, var(--c-gray-300) 55%, var(--c-green-200b) 100%);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
 }
@@ -1651,7 +1651,7 @@ body #battle-actions {
 #title-screen {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: calc(var(--z-screen) + 1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1781,7 +1781,7 @@ body.title-screen-active #mobile-action {
 .title-tip-label { margin-bottom: 4px; color: var(--c-amber-200); font-size: var(--fs-xs); font-weight: 950; letter-spacing: .18em; }.title-bottom-panel #title-tip { font-size: var(--fs-xs); font-weight: 800; line-height: 1.45; }
 
 /* 初回の主人公外見選択 */
-#appearance-modal, #audio-settings-modal { position: fixed; inset: 0; z-index: 220; display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim-strong); backdrop-filter: blur(7px) saturate(1.15); }
+#appearance-modal, #audio-settings-modal { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 1); display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim-strong); backdrop-filter: blur(7px) saturate(1.15); }
 #appearance-modal.show, #audio-settings-modal.show { display: flex; animation: modal-fade-in .18s ease-out; }
 #appearance-box, #audio-settings-box { width: min(650px, 94vw); max-height: min(680px, 92vh); overflow: auto; padding: 24px; border: 2px solid rgba(255,228,139,.58); border-radius: 18px; background: linear-gradient(145deg, var(--c-violet-950), var(--c-gray-950)); color: var(--c-amber-50); box-shadow: 8px 9px 0 rgba(2,10,18,.5), inset 0 1px 0 rgba(255,255,255,.1); }
 .appearance-heading { text-align: center; }.appearance-kicker { display: block; color: var(--c-amber-200); font-size: var(--fs-xs); font-weight: 950; letter-spacing: .22em; }
@@ -2203,7 +2203,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: var(--z-screen);
   background: radial-gradient(circle at 50% 12%, rgba(255,255,255,.7), transparent 48%),
               linear-gradient(180deg, var(--c-gray-50) 0%, var(--c-amber-200e) 55%, var(--c-amber-200e) 100%);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -2918,7 +2918,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: var(--z-screen);
   background: radial-gradient(circle at 50% 15%, rgba(255,255,255,.15), transparent 40%), linear-gradient(180deg, var(--c-violet-950) 0%, var(--c-purple-900) 45%, var(--item) 100%);
   padding-top: env(safe-area-inset-top);
 }
@@ -3385,7 +3385,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   left: 50%;
   bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 18px));
   transform: translateX(-50%);
-  z-index: 65;
+  z-index: var(--z-hud);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3534,7 +3534,7 @@ html.is-touch-device #mobile-action   { display: block; }
   transform: translateX(-50%);
   width: min(680px, 92vw);
   min-height: 100px;
-  z-index: 90;
+  z-index: var(--z-confirm);
   padding: 18px 24px 16px;
   cursor: pointer;
   user-select: none;
@@ -3560,7 +3560,7 @@ body.dialogue-active #hud {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 85;
+  z-index: var(--z-tutorial);
   background: rgba(19, 30, 48, 0.28);
   pointer-events: auto;
 }
@@ -3590,7 +3590,7 @@ body.dialogue-active #hud {
 #takeo-tutorial-cursor {
   display: none;
   position: fixed;
-  z-index: 95;
+  z-index: calc(var(--z-tutorial) + 2);
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
@@ -3641,7 +3641,7 @@ body.dialogue-active #hud {
 #takeo-tutorial-ring {
   display: none;
   position: fixed;
-  z-index: 94;
+  z-index: calc(var(--z-tutorial) + 1);
   pointer-events: none;
   border: 3px solid var(--c-orange-400);
   border-radius: 12px;
@@ -3744,7 +3744,7 @@ body.dialogue-active #hud {
 #gacha-modal, #party-modal, #battle-victory-modal, #shop-quiz-modal, #inventory-modal, #todo-modal, #help-modal, #shrine-quiz-modal, #shrine-result-modal {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-modal);
   display: none;
   align-items: center;
   justify-content: center;
@@ -3778,10 +3778,68 @@ body.dialogue-active #hud {
 #todo-box .modal-title, #todo-summary { flex: 0 0 auto; }
 #todo-box #btn-todo-close { flex: 0 0 auto; align-self: center; min-width: 160px; }
 #help-box { width: min(420px, 90vw); max-height: 82vh; overflow-y: auto; text-align: left; }
-#cooking-modal { position: fixed; inset: 0; z-index: 47; display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim); }
-#compost-modal { position: fixed; inset: 0; z-index: 47; display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim); }
+#cooking-modal { position: fixed; inset: 0; z-index: var(--z-modal); display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim); }
+#cooking-modal.is-cooking-scene { padding: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 43%, rgba(255,232,174,.22), rgba(17,25,34,.5) 52%, rgba(17,25,34,.84)); }
+#cooking-modal.is-cooking-scene #cooking-box { display: block; width: 100%; max-width: none; max-height: none; padding: 0; overflow: visible; border: 0; background: transparent; box-shadow: none; pointer-events: none; }
+#cooking-modal.is-cooking-scene .modal-title,
+#cooking-modal.is-cooking-scene .cooking-status,
+#cooking-modal.is-cooking-scene .cooking-help,
+#cooking-modal.is-cooking-scene #cooking-flow,
+#cooking-modal.is-cooking-scene #cooking-list,
+#cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
+#cooking-modal.is-cooking-scene #cooking-animation { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 24px)); margin: 0; transform: translateX(-50%); pointer-events: auto; }
+#compost-modal { position: fixed; inset: 0; z-index: var(--z-modal); display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim); }
+#cooking-modal.is-entering #cooking-box,
+#compost-modal.is-entering #compost-box { animation: scene-box-reveal .72s cubic-bezier(.18,.84,.24,1) both; }
 #compost-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
-.compost-hill-art { margin: 4px auto 10px; font-size: 46px; line-height: 1.2; filter: drop-shadow(0 3px 0 rgba(68,86,42,.22)); }
+.compost-hill-art {
+  position: relative;
+  height: 150px;
+  margin: 7px auto 12px;
+  overflow: hidden;
+  perspective: 700px;
+  border: 2px solid rgba(75,105,63,.42);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--c-cyan-200) 0%, var(--c-green-50) 62%, var(--c-green-300b) 63%, var(--c-green-400b) 100%);
+  box-shadow: inset 0 0 22px rgba(255,255,255,.32), 0 4px 0 rgba(72,91,55,.15);
+}
+.compost-camera { position: absolute; inset: 0; overflow: hidden; transform-style: preserve-3d; }
+.compost-sun { position: absolute; top: 14px; right: 42px; width: 25px; height: 25px; border-radius: 50%; background: var(--c-amber-200); box-shadow: 0 0 0 7px rgba(255,226,137,.2), 0 0 22px rgba(255,226,137,.72); }
+.compost-cloud { position: absolute; width: 54px; height: 12px; border-radius: 99px; background: rgba(255,255,255,.82); filter: drop-shadow(0 2px 2px rgba(76,108,97,.08)); }
+.compost-cloud::before, .compost-cloud::after { position: absolute; bottom: 3px; content: ''; border-radius: 50%; background: inherit; }
+.compost-cloud::before { left: 10px; width: 20px; height: 20px; }
+.compost-cloud::after { left: 27px; width: 15px; height: 15px; }
+.compost-cloud-a { top: 31px; left: 14%; animation: compost-cloud-drift 8s ease-in-out infinite alternate; }
+.compost-cloud-b { top: 54px; right: 17%; transform: scale(.7); animation: compost-cloud-drift 10s -2s ease-in-out infinite alternate-reverse; }
+.compost-far-hill { position: absolute; bottom: 24px; width: 72%; height: 52px; border-radius: 50% 50% 0 0; background: var(--c-green-400b); }
+.compost-far-hill-a { left: -21%; transform: rotate(-7deg); }
+.compost-far-hill-b { right: -25%; bottom: 21px; height: 64px; background: var(--c-green-500); transform: rotate(8deg); }
+.compost-soil-pile { position: absolute; left: 50%; bottom: 13px; width: 160px; height: 54px; transform: translateX(-50%); border: 2px solid rgba(92,62,43,.26); border-radius: 56% 48% 22% 24%; background: radial-gradient(ellipse at 34% 22%, var(--c-orange-400b), var(--c-brown-800b) 63%, var(--c-brown-950)); box-shadow: inset 0 7px 0 rgba(255,226,177,.17), 0 7px 0 rgba(54,91,48,.2); }
+.compost-face { position: absolute; top: 14px; left: 0; width: 100%; color: var(--c-amber-50b); font-size: 14px; font-weight: 900; letter-spacing: 8px; text-align: center; text-indent: 8px; text-shadow: 0 1px 2px rgba(65,40,28,.5); }
+.compost-sprout, .compost-flower, .compost-berries, .compost-tree { position: absolute; z-index: 2; opacity: 0; transform: translateY(14px) scale(.5); filter: drop-shadow(0 3px 2px rgba(46,70,38,.22)); }
+.compost-sprout { left: 22%; bottom: 47px; width: 31px; height: 28px; }
+.compost-sprout::before { position: absolute; left: 14px; bottom: 0; width: 4px; height: 18px; border-radius: 4px; background: var(--c-green-600); content: ''; }
+.compost-sprout::after { position: absolute; left: 3px; top: 3px; width: 15px; height: 9px; border-radius: 100% 0 100% 0; background: var(--c-green-400); content: ''; transform: rotate(12deg); box-shadow: 12px -4px 0 -1px var(--c-green-500); }
+.compost-flower { left: 66%; bottom: 54px; width: 29px; height: 29px; border-radius: 50%; background: radial-gradient(circle at 50% 18%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 82% 43%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 69% 78%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 31% 78%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 18% 43%, var(--c-rose-500) 0 5px, transparent 5.5px); }
+.compost-flower::after { position: absolute; left: 10px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-amber-300); content: ''; box-shadow: 0 1px 2px rgba(74,54,30,.25); }
+.compost-berries { left: 39%; bottom: 55px; width: 29px; height: 24px; background: radial-gradient(circle at 25% 63%, var(--c-red-500) 0 7px, transparent 7.5px), radial-gradient(circle at 55% 72%, var(--c-red-600) 0 8px, transparent 8.5px), radial-gradient(circle at 78% 58%, var(--c-red-400) 0 7px, transparent 7.5px); }
+.compost-berries::after { position: absolute; left: 8px; top: 0; width: 15px; height: 7px; border-radius: 100% 0 100% 0; background: var(--c-green-600); content: ''; transform: rotate(-12deg); }
+.compost-tree { left: 39%; bottom: 39px; width: 62px; height: 66px; transform-origin: 50% 100%; }
+.compost-tree::before { position: absolute; left: 27px; bottom: 0; width: 9px; height: 31px; border-radius: 4px; background: linear-gradient(90deg, var(--c-brown-700), var(--c-orange-400b)); content: ''; }
+.compost-tree::after { position: absolute; left: 4px; top: 0; width: 54px; height: 48px; border-radius: 48% 52% 43% 46%; background: radial-gradient(circle at 25% 61%, var(--c-green-400b) 0 15px, transparent 15.5px), radial-gradient(circle at 52% 35%, var(--c-green-300b) 0 19px, transparent 19.5px), radial-gradient(circle at 77% 62%, var(--c-green-500) 0 16px, transparent 16.5px); }
+.compost-hill-art.has-grass .compost-sprout,
+.compost-hill-art.has-flowers .compost-flower,
+.compost-hill-art.has-fruit .compost-berries,
+.compost-hill-art.has-tree .compost-tree { opacity: 1; transform: translateY(0) scale(1); transition: opacity .42s ease, transform .55s cubic-bezier(.2,1.4,.4,1); }
+.compost-hill-art.has-tree .compost-berries { opacity: 0; transform: translateY(8px) scale(.5); }
+.compost-hill-art.has-tree .compost-flower { left: 72%; }
+.compost-ground-grass { position: absolute; z-index: 1; bottom: 11px; width: 8px; height: 8px; border-radius: 1px 6px 1px 6px; background: var(--c-amber-100); opacity: .8; transform: rotate(38deg); }
+.compost-ground-grass-a { left: 20%; }
+.compost-ground-grass-b { right: 19%; background: var(--white); }
+#compost-modal.is-entering .compost-camera { animation: compost-camera-arrive 1.05s cubic-bezier(.2,.7,.2,1) both; }
+.compost-hill-art.is-growing .compost-camera { animation: compost-camera-grow 1.25s cubic-bezier(.18,.8,.25,1) both; }
+.compost-hill-art.is-growing .compost-soil-pile { animation: compost-mound-bloom .72s .1s cubic-bezier(.2,1.5,.4,1) both; }
+.compost-hill-art.is-growing .compost-tree { animation: compost-tree-grow .8s .18s cubic-bezier(.2,1.5,.4,1) both; }
 #compost-stage { color: var(--green); font-weight: 900; }
 .compost-progress-track { margin: 10px 0; padding: 8px; border: 1px solid var(--c-amber-300c); border-radius: 10px; background: linear-gradient(90deg, var(--c-green-200b) var(--progress, 0%), var(--c-amber-50) var(--progress, 0%)); color: var(--c-brown-800b); font-size: 12px; font-weight: 800; }
 .compost-help { margin: 10px 0; color: var(--c-gray-700); font-size: var(--fs-xs); line-height: 1.6; }
@@ -3802,33 +3860,48 @@ body.dialogue-active #hud {
 .cooking-recipe:hover { transform: translateY(-1px); box-shadow: 2px 3px 0 rgba(80,50,30,.16); }
 .cooking-recipe:disabled { cursor: not-allowed; opacity: .52; filter: saturate(.6); box-shadow: none; }
 .cooking-recipe:disabled::after { content: '材料が たりません'; align-self: flex-start; margin-top: 2px; color: var(--c-red-600b); font-size: var(--fs-xs); font-weight: 900; }
-.cooking-recipe-name { font-weight: 900; color: var(--c-brown-700); }
+.cooking-recipe-name { display: flex; align-items: center; gap: 7px; font-weight: 900; color: var(--c-brown-700); }
+.cooking-recipe-mark { position: relative; display: inline-block; flex: 0 0 19px; width: 19px; height: 19px; border: 2px solid var(--c-orange-600); border-radius: 50%; background: radial-gradient(circle, var(--c-amber-100) 0 32%, var(--white) 34% 100%); box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); }
+.cooking-recipe-mark::after { position: absolute; content: ''; left: 7px; top: -5px; width: 2px; height: 5px; border-radius: 2px; background: var(--c-brown-700); }
 .cooking-recipe-desc { font-size: var(--fs-xs); color: var(--c-gray-700); }
-#cooking-animation { display: none; position: relative; min-height: 178px; margin: 8px 0 14px; padding: 12px; border-radius: 14px; background: radial-gradient(circle at 50% 42%, var(--c-amber-50b), var(--c-amber-200d)); overflow: hidden; }
+#cooking-animation { display: none; position: relative; min-height: 178px; margin: 8px 0 14px; padding: 12px; border-radius: 14px; background: radial-gradient(circle at 50% 42%, var(--c-amber-50b), var(--c-amber-200d)); overflow: hidden; perspective: 760px; perspective-origin: 50% 35%; }
 #cooking-animation::before { content: ''; position: absolute; inset: 0 0 48px; opacity: .34; background: repeating-linear-gradient(45deg, rgba(255,255,255,.72) 0 11px, transparent 11px 22px), repeating-linear-gradient(-45deg, rgba(244,178,87,.25) 0 11px, transparent 11px 22px); }
 #cooking-animation::after { content: ''; position: absolute; left: -8%; right: -8%; bottom: 0; height: 53px; border-top: 4px solid rgba(142,76,39,.38); background: linear-gradient(180deg, var(--c-amber-400b), var(--c-orange-600)); box-shadow: inset 0 8px 0 rgba(255,219,137,.28); }
 #cooking-animation.show { display: block; animation: cooking-scene-in .22s ease-out both; }
-#cooking-chef { position: absolute; left: 20px; top: 18px; font-size: 31px; filter: drop-shadow(0 3px 1px rgba(90,50,20,.22)); transform-origin: 50% 100%; }
-#cooking-chef::after { content: '♪'; position: absolute; top: -13px; right: -10px; color: var(--c-orange-500); font-size: 15px; animation: music-note 1.1s ease-in-out infinite; }
-#cooking-animation.show #cooking-chef { animation: chef-bounce .8s ease-in-out infinite alternate; }
+#cooking-camera { position: relative; z-index: 1; min-height: 178px; transform-style: preserve-3d; }
+#cooking-animation.mixing #cooking-camera { animation: cooking-camera-orbit 1.15s ease-in-out infinite alternate; }
+#cooking-animation.complete #cooking-camera { animation: cooking-camera-finish .55s cubic-bezier(.18,.8,.25,1) both; }
+.cooking-scene-window { position: absolute; top: -4px; left: 5px; width: 54px; height: 48px; overflow: hidden; border: 3px solid rgba(255,255,255,.64); border-radius: 28px 28px 8px 8px; background: linear-gradient(180deg,var(--c-cyan-300) 0 55%,var(--c-green-300b) 56% 100%); box-shadow: 0 3px 0 rgba(115,82,47,.2); transform: translateZ(-24px); }
+.cooking-scene-window::before { position: absolute; right: -5px; bottom: -7px; width: 37px; height: 25px; content: ''; border-radius: 50% 50% 0 0; background: var(--c-green-500b); }
+.cooking-scene-window::after { position: absolute; top: 20px; left: 23px; width: 3px; height: 25px; content: ''; background: rgba(255,255,255,.75); box-shadow: -13px -9px rgba(255,255,255,.75); }
+.cooking-scene-window span { position: absolute; top: 8px; left: 9px; width: 12px; height: 12px; border-radius: 50%; background: var(--c-amber-200); box-shadow: 0 0 9px rgba(255,221,125,.8); }
+.cooking-scene-shelf { position: absolute; top: 58px; left: 0; width: 74px; height: 5px; border-radius: 4px; background: var(--c-brown-700); box-shadow: 0 3px 0 rgba(99,60,37,.16), 14px -9px 0 -1px var(--c-amber-400b), 42px -9px 0 -1px var(--c-green-400b); transform: translateZ(-12px); }
 #cooking-speech { position: absolute; top: 13px; right: 16px; padding: 5px 9px; border: 2px solid var(--c-brown-700); border-radius: 12px; background: var(--paper); color: var(--c-brown-700); font-size: var(--fs-xs); font-weight: 950; box-shadow: 2px 2px 0 rgba(90,50,20,.18); animation: speech-pop .45s ease-out both; }
 #cooking-speech::after { content: ''; position: absolute; left: 12px; bottom: -7px; width: 10px; height: 10px; background: var(--paper); border-right: 2px solid var(--c-brown-700); border-bottom: 2px solid var(--c-brown-700); transform: rotate(45deg); }
-#cooking-ingredients { display: flex; justify-content: center; align-items: center; gap: 10px; padding-top: 28px; font-size: 27px; transition: transform .35s ease; }
-#cooking-ingredients span { display: inline-block; filter: drop-shadow(0 3px 1px rgba(90,50,20,.2)); }
+#cooking-ingredients { display: flex; justify-content: center; align-items: center; gap: 10px; padding-top: 28px; font-size: var(--fs-xs); font-weight: 900; transition: transform .35s ease; }
+#cooking-ingredients span { display: inline-flex; min-width: 46px; height: 26px; align-items: center; justify-content: center; padding: 0 7px; border: 1.5px solid rgba(126,79,41,.38); border-radius: 999px; background: linear-gradient(135deg, var(--c-gray-50), var(--c-amber-200d)); color: var(--c-brown-700); box-shadow: 0 3px 7px rgba(90,50,20,.2); }
+#cooking-ingredient-a { --ingredient-accent: var(--c-orange-400b); }
+#cooking-ingredient-b { --ingredient-accent: var(--c-green-400b); }
+#cooking-ingredient-c { --ingredient-accent: var(--c-amber-400); }
+#cooking-ingredients span::before { width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--ingredient-accent); content: ''; box-shadow: 0 0 0 2px rgba(255,255,255,.75); }
 #cooking-ingredients b { font-size: 15px; color: var(--c-amber-600); }
 #cooking-animation.show #cooking-ingredient-a { animation: ingredient-drop-a .75s .12s both; }
 #cooking-animation.show #cooking-ingredient-b { animation: ingredient-drop-b .75s .24s both; }
 #cooking-animation.show #cooking-ingredient-c { animation: ingredient-drop-c .75s .36s both; }
 #cooking-ingredients b { font-size: 17px; color: var(--c-amber-600); }
 #cooking-animation.mixing #cooking-ingredients { animation: cooking-ingredients-mix .7s ease-in-out infinite; }
-#cooking-pot { position: relative; z-index: 1; margin: 12px auto 5px; width: 70px; font-size: 45px; filter: drop-shadow(0 4px 2px rgba(90,50,20,.25)); }
+#cooking-pot { position: relative; z-index: 1; margin: 12px auto 5px; width: 70px; height: 40px; filter: drop-shadow(0 4px 2px rgba(90,50,20,.25)); }
+#cooking-pot-icon { position: absolute; left: 9px; bottom: 1px; width: 52px; height: 27px; border: 3px solid var(--c-brown-700); border-top: 0; border-radius: 4px 4px 17px 17px; background: linear-gradient(180deg, var(--c-orange-400b) 0 38%, var(--c-red-600b) 39% 100%); }
+#cooking-pot-icon::before { position: absolute; left: -6px; top: -3px; width: 58px; height: 5px; border: 2px solid var(--c-brown-700); border-radius: 6px; background: var(--c-amber-400b); content: ''; }
+#cooking-pot-icon::after { position: absolute; left: 18px; top: 9px; width: 11px; height: 5px; border-radius: 50%; background: rgba(255,228,154,.75); content: ''; box-shadow: 9px -2px 0 -1px rgba(255,228,154,.68); }
+#cooking-pot::after { position: absolute; top: -10px; left: 0; width: 100%; color: var(--c-brown-700); content: attr(data-dish); font-size: var(--fs-xs); font-weight: 900; text-align: center; }
 .cooking-pot-glow { position: absolute; inset: 12px 3px 0; border-radius: 50%; background: var(--c-amber-200); filter: blur(12px); opacity: .35; z-index: -1; }
 #cooking-animation.mixing #cooking-pot { animation: cooking-pot-shake .32s ease-in-out infinite alternate; }
 #cooking-animation.mixing .cooking-steam i { animation-play-state: running; }
-.cooking-steam { position: absolute; left: 50%; top: 82px; display: flex; gap: 5px; transform: translateX(-50%); color: rgba(255,255,255,.88); font-size: 20px; pointer-events: none; }
-.cooking-steam i { display: block; opacity: 0; font-style: normal; animation: steam-rise 1.5s ease-out infinite paused; }
+.cooking-steam { position: absolute; left: 50%; top: 82px; display: flex; gap: 5px; transform: translateX(-50%); pointer-events: none; }
+.cooking-steam i { display: block; width: 7px; height: 16px; border: 2px solid rgba(255,255,255,.82); border-top-color: transparent; border-bottom-color: transparent; border-radius: 50%; opacity: 0; animation: steam-rise 1.5s ease-out infinite paused; }
 .cooking-steam i:nth-child(2) { animation-delay: .35s; }.cooking-steam i:nth-child(3) { animation-delay: .7s; }
-.cooking-spark { position: absolute; opacity: 0; color: var(--c-amber-100b); text-shadow: 0 0 8px var(--c-amber-400); font-size: 22px; }
+.cooking-spark { position: absolute; width: 16px; height: 16px; clip-path: polygon(50% 0, 62% 36%, 100% 50%, 62% 64%, 50% 100%, 38% 64%, 0 50%, 38% 36%); background: var(--c-amber-100b); filter: drop-shadow(0 0 8px var(--c-amber-400)); opacity: 0; }
 .cooking-spark-a { left: 23%; top: 78px; }.cooking-spark-b { right: 24%; top: 95px; }.cooking-spark-c { right: 31%; top: 42px; }
 #cooking-animation.mixing .cooking-spark { animation: spark-twinkle .75s ease-in-out infinite; }
 #cooking-animation-text { position: relative; z-index: 2; color: var(--c-brown-700); font-size: 12px; font-weight: 950; }
@@ -3837,48 +3910,68 @@ body.dialogue-active #hud {
 #cooking-burst { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%,-50%) scale(.1); opacity: 0; border-radius: 50%; background: repeating-conic-gradient(var(--c-amber-200b) 0deg 5deg, transparent 5deg 16deg); pointer-events: none; }
 #cooking-burst.show { animation: cooking-burst .55s ease-out forwards; }
 @keyframes cooking-scene-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes scene-box-reveal { from { opacity: .72; transform: translateY(18px) scale(.94); filter: blur(2px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
+@keyframes cooking-camera-orbit { from { transform: translate3d(-4px,2px,0) scale(1.015) rotateY(1.4deg); } to { transform: translate3d(5px,-3px,18px) scale(1.075) rotateY(-1.8deg); } }
+@keyframes cooking-camera-finish { 0% { transform: scale(1.08) translateY(-2px); } 65% { transform: scale(.97) translateY(2px); } 100% { transform: scale(1) translateY(0); } }
+@keyframes compost-camera-arrive { from { opacity: .5; transform: translate3d(0,12px,-35px) scale(.82) rotateX(7deg); } 72% { opacity: 1; transform: translate3d(0,-2px,8px) scale(1.04) rotateX(-1deg); } to { transform: translate3d(0,0,0) scale(1) rotateX(0); } }
+@keyframes compost-camera-grow { 0% { transform: scale(1) translateY(0); } 38% { transform: scale(1.16) translateY(-7px) rotate(-1deg); } 70% { transform: scale(1.1) translateY(-4px) rotate(1deg); } 100% { transform: scale(1) translateY(0) rotate(0); } }
+@keyframes compost-mound-bloom { 0% { transform: translateX(-50%) scale(.94, .72); } 70% { transform: translateX(-50%) scale(1.08, 1.18); } 100% { transform: translateX(-50%) scale(1); } }
+@keyframes compost-tree-grow { from { transform: translateY(10px) scale(.55); } 72% { transform: translateY(-3px) scale(1.12); } to { transform: translateY(0) scale(1); } }
+@keyframes compost-cloud-drift { from { translate: -5px 0; } to { translate: 8px 0; } }
+@keyframes transition-food-walk { 0%,100% { transform: translate(0,0) rotate(-7deg); } 50% { transform: translate(12px,-12px) rotate(7deg); } }
+@keyframes transition-sun-pulse { from { transform: scale(.92); opacity: .8; } to { transform: scale(1.08); opacity: 1; } }
 @keyframes cooking-ingredients-mix { 0%,100% { transform: translateX(-18px) rotate(-8deg); } 50% { transform: translateX(18px) rotate(8deg); } }
 @keyframes cooking-pot-shake { from { transform: rotate(-4deg) translateY(0); } to { transform: rotate(4deg) translateY(-3px); } }
 @keyframes cooking-burst { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.1); } 35% { opacity: .9; } 100% { opacity: 0; transform: translate(-50%,-50%) scale(1.8); } }
 @keyframes cooking-result-pop { to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes chef-bounce { from { transform: rotate(-5deg) translateY(0); } to { transform: rotate(5deg) translateY(-4px); } }
 @keyframes speech-pop { from { opacity: 0; transform: scale(.7) translateY(4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 @keyframes ingredient-drop-a { from { opacity: 0; transform: translate(-45px,-35px) rotate(-40deg) scale(.6); } 70% { transform: translate(4px,4px) rotate(8deg) scale(1.08); } to { opacity: 1; transform: translate(0,0) rotate(0) scale(1); } }
 @keyframes ingredient-drop-b { from { opacity: 0; transform: translateY(-40px) rotate(35deg) scale(.6); } 70% { transform: translateY(4px) rotate(-8deg) scale(1.08); } to { opacity: 1; transform: translateY(0) rotate(0) scale(1); } }
 @keyframes ingredient-drop-c { from { opacity: 0; transform: translate(45px,-35px) rotate(40deg) scale(.6); } 70% { transform: translate(-4px,4px) rotate(-8deg) scale(1.08); } to { opacity: 1; transform: translate(0,0) rotate(0) scale(1); } }
 @keyframes steam-rise { 0% { opacity: 0; transform: translateY(12px) scale(.7); } 25% { opacity: .8; } 100% { opacity: 0; transform: translateY(-34px) scale(1.25) rotate(12deg); } }
 @keyframes spark-twinkle { 0%,100% { opacity: 0; transform: scale(.5) rotate(0); } 50% { opacity: 1; transform: scale(1.25) rotate(20deg); } }
-@keyframes music-note { 0%,100% { opacity: 0; transform: translateY(4px) rotate(-8deg); } 45% { opacity: 1; } 100% { transform: translate(8px,-13px) rotate(10deg); } }
 #cooking-animation[data-recipe="1"] { background: radial-gradient(circle at 50% 42%, var(--c-green-50), var(--c-green-300b)); }
 #cooking-animation[data-recipe="1"]::after { background: linear-gradient(180deg, var(--c-green-300b), var(--green)); }
 #cooking-animation[data-recipe="2"] { background: radial-gradient(circle at 50% 42%, var(--c-amber-50), var(--c-amber-300c)); }
 #cooking-animation[data-recipe="2"]::after { background: linear-gradient(180deg, var(--c-red-400), var(--c-red-600b)); }
-#meal-eat-animation { position: fixed; inset: 0; z-index: 260; display: none; align-items: flex-end; justify-content: center; padding: 18px 12px max(18px, env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: auto; background: rgba(20,30,40,.24); }
+#meal-eat-animation { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 2); display: none; align-items: flex-end; justify-content: center; padding: 18px 12px max(18px, env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: auto; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, rgba(255,244,205,.08) 0%, rgba(27,39,49,.16) 35%, rgba(20,30,40,.76) 100%); }
 #meal-eat-animation.show { display: flex; animation: meal-eat-fade-in .18s ease-out both; }
-#meal-eat-card { position: relative; display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 2px 13px; width: min(440px, calc(100vw - 24px)); min-height: 0; padding: 12px 17px; border: 2px solid var(--c-amber-600); border-radius: 16px; background: linear-gradient(135deg, rgba(255,250,231,.98), rgba(243,225,186,.98)); box-shadow: 0 5px 18px rgba(44,34,25,.28); text-align: left; }
-.meal-eat-kicker { grid-column: 1 / -1; color: var(--c-brown-800b); font-size: var(--fs-xs); font-weight: 900; letter-spacing: .12em; }
-#meal-eat-bento { grid-column: 1; grid-row: 2 / span 3; margin: 0; font-size: 42px; filter: drop-shadow(0 3px 2px rgba(80,40,20,.2)); }
-.meal-eat-copy { grid-column: 2; min-width: 0; }
+#meal-eat-stage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.meal-eat-stage-glow { position: absolute; left: 50%; top: 42%; width: min(78vw, 560px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,228,151,.2), rgba(255,212,123,.06) 45%, transparent 72%); transform: translate(-50%, -50%); opacity: 0; }
+.meal-eat-stage-ring { position: absolute; left: 50%; top: 42%; width: min(58vw, 390px); aspect-ratio: 1; border: 1px solid rgba(255,239,197,.32); border-radius: 50%; box-shadow: 0 0 32px rgba(255,224,153,.12), inset 0 0 22px rgba(255,224,153,.08); transform: translate(-50%, -50%) scale(.78); opacity: 0; }
+.meal-eat-stage-ring-back { border-style: dashed; width: min(70vw, 470px); }
+.meal-eat-stage-ring-front { border-color: rgba(255,210,120,.48); }
+#meal-eat-card { position: relative; z-index: 1; display: block; width: min(440px, calc(100vw - 24px)); min-height: 0; padding: 13px 18px; border: 2px solid var(--c-amber-600); border-radius: 16px; background: linear-gradient(135deg, rgba(255,250,231,.97), rgba(243,225,186,.97)); box-shadow: 0 8px 26px rgba(25,20,19,.38), 0 0 0 1px rgba(255,255,255,.25); text-align: left; backdrop-filter: blur(7px); }
+.meal-eat-kicker { margin-bottom: 4px; color: var(--c-brown-800b); font-size: var(--fs-xs); font-weight: 900; letter-spacing: .12em; }
+.meal-eat-copy { min-width: 0; }
 #meal-eat-food { margin-bottom: 3px; color: var(--c-brown-800b); font-size: var(--fs-xs); font-weight: 800; }
 #meal-eat-caption { position: relative; z-index: 3; color: var(--c-brown-800); font-size: 14px; font-weight: 900; line-height: 1.45; }
 #meal-eat-nutrient { position: relative; z-index: 3; min-height: 0; margin-top: 4px; color: var(--green); font-size: var(--fs-xs); font-weight: 900; opacity: 0; transform: translateY(5px); }
 #meal-eat-nutrient.has-nutrient { animation: meal-nutrient-in .55s .08s cubic-bezier(.2,1.4,.4,1) forwards; }
 #meal-eat-animation.show #meal-eat-card { animation: meal-card-rise .42s cubic-bezier(.2,.8,.2,1) both; }
-#meal-eat-animation.show #meal-eat-bento { animation: bento-present .5s .08s ease-out both; }
+#meal-eat-animation.show .meal-eat-stage-glow { animation: meal-stage-glow 3.2s ease-out both; }
+#meal-eat-animation.show .meal-eat-stage-ring-back { animation: meal-stage-ring 3.2s .05s ease-out both; }
+#meal-eat-animation.show .meal-eat-stage-ring-front { animation: meal-stage-ring 3.2s .22s ease-out both; }
 #meal-eat-animation.hands-together #meal-eat-card { box-shadow: 0 5px 18px rgba(44,34,25,.28), 0 0 0 4px rgba(242,218,162,.22); }
-#meal-eat-animation.bite #meal-eat-bento { animation: bento-bite .55s ease-in-out infinite alternate; }
+#meal-eat-animation.bite .meal-eat-stage-glow { animation: meal-stage-bite .55s ease-in-out infinite alternate; }
 #meal-eat-animation.finish #meal-eat-card { animation: meal-finish .45s ease-out forwards; }
 @keyframes meal-eat-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes meal-card-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes bento-present { from { opacity: 0; transform: translateY(28px) scale(.6) rotate(-12deg); } to { opacity: 1; transform: translateY(0) scale(1) rotate(0); } }
-@keyframes bento-bite { from { transform: translateX(-4px) rotate(-4deg) scale(1); } to { transform: translateX(5px) rotate(4deg) scale(1.05); } }
+@keyframes meal-stage-glow { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.68); } 30% { opacity: .9; } 100% { opacity: .48; transform: translate(-50%, -50%) scale(1); } }
+@keyframes meal-stage-ring { 0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.78) rotate(-12deg); } 24%, 72% { opacity: .85; } 52% { transform: translate(-50%, -50%) scale(1.05) rotate(7deg); } }
+@keyframes meal-stage-bite { from { opacity: .46; transform: translate(-50%, -50%) scale(.95); } to { opacity: .86; transform: translate(-50%, -50%) scale(1.04); } }
 @keyframes meal-nutrient-in { 0% { opacity: 0; transform: translateY(5px) scale(.8); } 55% { opacity: 1; transform: translateY(-2px) scale(1.08); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes meal-finish { to { opacity: 0; transform: scale(1.12); } }
 @media (max-width: 520px) {
   #meal-eat-animation { padding: 12px 8px max(12px, env(safe-area-inset-bottom)); }
-  #meal-eat-card { grid-template-columns: 42px minmax(0, 1fr); gap: 2px 9px; padding: 10px 12px; }
-  #meal-eat-bento { font-size: 34px; }
+  #meal-eat-card { padding: 10px 12px; }
   #meal-eat-caption { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #meal-eat-animation.show .meal-eat-stage-glow,
+  #meal-eat-animation.show .meal-eat-stage-ring-back,
+  #meal-eat-animation.show .meal-eat-stage-ring-front,
+  #meal-eat-animation.bite .meal-eat-stage-glow { animation: none; opacity: .45; transform: translate(-50%, -50%); }
 }
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid var(--c-blue-400); border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }
@@ -3986,7 +4079,7 @@ body.dialogue-active #hud {
 #dex-modal {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-modal);
   display: none;
   align-items: center;
   justify-content: center;
@@ -4116,7 +4209,7 @@ body.dialogue-active #hud {
 #dex-viewer-modal {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: calc(var(--z-modal) + 1);
   display: none;
   align-items: center;
   justify-content: center;
@@ -4254,7 +4347,7 @@ body.dialogue-active #hud {
 #dex-new-registration {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: calc(var(--z-modal) + 1);
   display: none;
   align-items: center;
   justify-content: center;
@@ -4309,7 +4402,7 @@ body.dialogue-active #hud {
 #evolution-modal {
   position: fixed;
   inset: 0;
-  z-index: 48;
+  z-index: calc(var(--z-modal) + 1);
   display: none;
   align-items: center;
   justify-content: center;
@@ -4438,7 +4531,7 @@ body.dialogue-active #hud {
 #loot-reveal-modal, #stage-clear-modal, #chest-loot-modal {
   position: fixed;
   inset: 0;
-  z-index: 47; /* dex-new-registration(45)より前面 */
+  z-index: var(--z-modal); /* dex-new-registration(45)より前面 */
   display: none;
   align-items: center;
   justify-content: center;
@@ -4676,10 +4769,10 @@ body.dialogue-active #hud {
 .stage-clear-loot-icon { font-size: 18px; }
 
 /* バトル勝利リザルト画面 (2026/08/03 追加、2026/09 統合1画面リストに刷新) */
-#battle-victory-modal { z-index: 46; } /* バトル画面(z-index:30)より上に出す */
+#battle-victory-modal { z-index: var(--z-modal); } /* バトル画面(z-index:30)より上に出す */
 
 /* 2026/08/06 追加: もちものメニュー */
-#inventory-modal { z-index: 46; }
+#inventory-modal { z-index: var(--z-modal); }
 /* 2026/09/01 修正: 「かざりもの」欄の追加で行数が増えたため、縦にはみ出さないようスクロール対応 */
 #inventory-box { width: min(360px, 90vw); max-height: 82vh; overflow-y: auto; }
 #inventory-list { margin: 14px 0; display: flex; flex-direction: column; gap: 8px; }
@@ -4874,7 +4967,7 @@ body.dialogue-active #hud {
   top: 14%;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 48; /* 3Dの世界(島/迷路)より上、他のモーダルより下にならないよう高めに */
+  z-index: var(--z-modal); /* 3Dの世界(島/迷路)より上、他のモーダルより下にならないよう高めに */
   pointer-events: none; /* 背景の3Dビューへの操作は妨げない(タップ判定はbox側だけで受ける) */
 }
 #fishing-ring-box {
@@ -4912,7 +5005,7 @@ body.dialogue-active #hud {
 #fish-catch-modal {
   position: fixed;
   inset: 0;
-  z-index: 49; /* fishing-ring-modal(48)より上 */
+  z-index: calc(var(--z-modal) + 1); /* fishing-ring-modal(48)より上 */
   display: none;
   align-items: center;
   justify-content: center;
@@ -5166,6 +5259,33 @@ body.dialogue-active #hud {
    3Dシーン側のズレに関係なく確実に見える、固定位置の顔アイコンを追加することで
    根本的に解決する(3Dシーン側の見た目調整はそのまま残し、保険として重ねる形)。
 ========================================================= */
+.game-screen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-screen);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+
+.effect-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+
+.global-control { z-index: var(--z-hud); }
+
 .shop-npc-portrait {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
@@ -5184,16 +5304,19 @@ body.dialogue-active #hud {
 }
 .shop-npc-portrait img { width: 84%; height: 84%; object-fit: contain; display: none; }
 
-#shop-screen {
+#shop-screen, #diamond-shop-screen, #fusion-shop-screen {
   display: none; /* JSでblock/noneを切り替える */
   position: fixed;
   inset: 0;
-  z-index: 20;
-  background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.18), transparent 34%), linear-gradient(180deg, var(--c-amber-300c) 0%, var(--c-amber-200d) 55%, var(--cream) 100%);
+  z-index: var(--z-screen);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
 }
 
-#shop-canvas-wrap {
+.island-shop-screen { background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.18), transparent 34%), linear-gradient(180deg, var(--c-amber-300c) 0%, var(--c-amber-200d) 55%, var(--cream) 100%); }
+#diamond-shop-screen { background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.18), transparent 34%), linear-gradient(180deg, var(--c-purple-900) 0%, var(--water) 55%, var(--c-purple-100) 100%); }
+#fusion-shop-screen { background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.18), transparent 34%), linear-gradient(180deg, var(--c-brown-700) 0%, var(--c-orange-600) 55%, var(--c-amber-200d) 100%); }
+
+.shop-canvas-wrap {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -5201,9 +5324,9 @@ body.dialogue-active #hud {
   z-index: 0;
 }
 
-#shop-canvas { width: 100%; height: 100%; display: block; }
+.shop-canvas { width: 100%; height: 100%; display: block; }
 
-#shop-title {
+.shop-title {
   position: absolute;
   top: 20px;
   left: 50%;
@@ -5220,12 +5343,12 @@ body.dialogue-active #hud {
   white-space: nowrap;
 }
 
-#shop-dialogue {
+.shop-dialogue {
   position: absolute;
   top: 72px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(420px, 86vw);
+  width: min(430px, 86vw);
   padding: 12px 16px;
   font-size: 12.5px;
   font-weight: 700;
@@ -5234,7 +5357,7 @@ body.dialogue-active #hud {
   z-index: 1;
 }
 
-#shop-list-panel {
+.shop-list-panel {
   position: absolute;
   left: 50%;
   bottom: max(90px, calc(18px + env(safe-area-inset-bottom)));
@@ -5243,7 +5366,6 @@ body.dialogue-active #hud {
   /* 2026/08/16 修正(重なりバグ): 40vhだと画面中央付近まで届き、カメラ側の
      微調整だけに頼ると環境差で顔と被り続けていたため、パネル側でも
      はっきり余白を作る目的で30vhに縮小 */
-  max-height: 30vh;
   /* 2026/09/18 追加修正: box-sizingが既定のcontent-boxのままだったため、
      上下padding(16px×2=32px)がmax-height:30vhの「外側」に上乗せされ、
      実際の見た目の高さが30vhよりも常に32px高くなっていた。これが、
@@ -5256,7 +5378,7 @@ body.dialogue-active #hud {
   z-index: 1;
 }
 
-#btn-shop-exit {
+.shop-exit-button {
   position: absolute;
   left: 50%;
   bottom: max(20px, env(safe-area-inset-bottom));
@@ -5266,152 +5388,18 @@ body.dialogue-active #hud {
   z-index: 1;
   background: var(--red);
 }
+
+#shop-dialogue { width: min(420px, 86vw); }
+#shop-list-panel { max-height: 30vh; }
+#diamond-shop-list-panel { max-height: 40vh; }
+#fusion-shop-list-panel { max-height: 42vh; }
 
 /* =========================================================
    ダイヤショップ画面
 ========================================================= */
-#diamond-shop-screen {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.18), transparent 34%), linear-gradient(180deg, var(--c-purple-900) 0%, var(--water) 55%, var(--c-purple-100) 100%);
-  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
-}
-
-#diamond-shop-canvas-wrap {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-}
-
-#diamond-shop-canvas { width: 100%; height: 100%; display: block; }
-
-#diamond-shop-title {
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 19px;
-  font-weight: 400;
-  color: var(--ink);
-  padding: 9px 24px;
-  z-index: 1;
-  /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
-     折り返しバグ対策を一括適用(現状は固定文言だが将来の文言変更に備えて) */
-  width: max-content;
-  max-width: 90vw;
-  white-space: nowrap;
-}
-
-#diamond-shop-dialogue {
-  position: absolute;
-  top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(430px, 86vw);
-  padding: 12px 16px;
-  font-size: 12.5px;
-  font-weight: 700;
-  text-align: center;
-  color: var(--plum);
-  z-index: 1;
-}
-
-#diamond-shop-list-panel {
-  position: absolute;
-  left: 50%;
-  bottom: max(90px, calc(18px + env(safe-area-inset-bottom)));
-  transform: translateX(-50%);
-  width: min(420px, 90vw);
-  max-height: 40vh;
-  /* 2026/09/19 追加: #shop-list-panel(どうぐや)と全く同じ原因(box-sizingが
-     既定のcontent-boxのままでpaddingがmax-height外に上乗せされる)で、
-     イカ商人も同様に見切れる可能性があったため、発生前に合わせて修正しておく。 */
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: 16px;
-  z-index: 1;
-}
-
-#btn-diamond-shop-exit {
-  position: absolute;
-  left: 50%;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  font-size: 13px;
-  padding: 10px 34px;
-  z-index: 1;
-  background: var(--red);
-}
-
 /* =========================================================
    食材合成屋画面 (2026/08/13 追加)
 ========================================================= */
-#fusion-shop-screen {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.18), transparent 34%), linear-gradient(180deg, var(--c-brown-700) 0%, var(--c-orange-600) 55%, var(--c-amber-200d) 100%);
-  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
-}
-
-#fusion-shop-canvas-wrap {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-}
-
-#fusion-shop-canvas { width: 100%; height: 100%; display: block; }
-
-#fusion-shop-title {
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 19px;
-  font-weight: 400;
-  color: var(--ink);
-  padding: 9px 24px;
-  z-index: 1;
-  width: max-content;
-  max-width: 90vw;
-  white-space: nowrap;
-}
-
-#fusion-shop-dialogue {
-  position: absolute;
-  top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(430px, 86vw);
-  padding: 12px 16px;
-  font-size: 12.5px;
-  font-weight: 700;
-  text-align: center;
-  color: var(--plum);
-  z-index: 1;
-}
-
-#fusion-shop-list-panel {
-  position: absolute;
-  left: 50%;
-  bottom: max(90px, calc(18px + env(safe-area-inset-bottom)));
-  transform: translateX(-50%);
-  width: min(420px, 90vw);
-  max-height: 42vh;
-  /* 2026/09/19 追加: どうぐや・ダイヤショップと同じ理由(box-sizing未指定)の予防修正 */
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: 16px;
-  z-index: 1;
-}
-
 #fusion-shop-list-panel select.fusion-select {
   width: 100%;
   padding: 8px 10px;
@@ -5558,7 +5546,7 @@ body.dialogue-active #hud {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 44; /* fusion-shop-screen(20)より前面、dex-new-registration(45)より背面 */
+  z-index: var(--z-modal); /* fusion-shop-screen(20)より前面、dex-new-registration(45)より背面 */
   align-items: center;
   justify-content: center;
   background: var(--scrim-strong);
@@ -5867,7 +5855,7 @@ body.dialogue-active #hud {
 #nutrition-note-modal {
   position: fixed;
   inset: 0;
-  z-index: 210;
+  z-index: calc(var(--z-modal) + 1);
   align-items: center;
   justify-content: center;
   padding: 16px;
@@ -6220,7 +6208,7 @@ body.dialogue-active #hud {
   background: var(--white);
   opacity: 0;
   pointer-events: none;
-  z-index: 50;
+  z-index: var(--z-hud);
   transition: opacity 0.12s ease-out;
 }
 
@@ -6260,7 +6248,7 @@ body.dialogue-active #hud {
      背面に回り、食事の所作→結果発表のトースト演出が
      モーダルの下敷きになって一切見えなくなっていた。全モーダル(最大48)より
      確実に前面へ出るよう設定する。 */
-  z-index: 96;
+  z-index: var(--z-toast);
   border: 2px solid var(--paper);
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.3);
   /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
@@ -6286,7 +6274,7 @@ body.dialogue-active #hud {
 #boot-loading-screen {
   position: fixed;
   inset: 0;
-  z-index: 10000;
+  z-index: calc(var(--z-fade) + 3);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6327,11 +6315,49 @@ body.dialogue-active #hud {
   transition: width 0.18s ease-out;
 }
 
+#scene-transition-screen {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-fade) + 1);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 40%, var(--c-green-500b), var(--c-green-800));
+  color: var(--cream);
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  opacity: 0;
+  pointer-events: none;
+}
+#scene-transition-screen.is-active { display: flex; opacity: 1; pointer-events: auto; }
+#scene-transition-screen.is-exiting { opacity: 0; transition: opacity .32s ease; }
+#scene-transition-screen[data-scene="cooking"] { background: radial-gradient(ellipse at 50% 42%, var(--c-orange-600), var(--c-brown-950)); }
+#scene-transition-screen[data-scene="compost"] { background: radial-gradient(ellipse at 50% 42%, var(--c-green-500b), var(--c-green-800)); }
+.scene-transition-world { position: relative; width: min(460px, 88vw); height: min(260px, 37vh); min-height: 190px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); border-radius: 48% 48% 22px 22px; background: linear-gradient(180deg, rgba(164,222,230,.38), rgba(207,227,151,.15) 70%, rgba(96,133,61,.56)); box-shadow: inset 0 0 35px rgba(255,255,255,.16), 0 18px 45px rgba(18,30,17,.24); }
+.scene-transition-world::before { position: absolute; inset: 0; content: ''; opacity: .25; background: radial-gradient(circle at 20% 27%, white 0 2px, transparent 3px), radial-gradient(circle at 73% 37%, white 0 2px, transparent 3px), radial-gradient(circle at 55% 18%, white 0 1px, transparent 2px); }
+.scene-transition-sun { position: absolute; top: 16%; right: 18%; width: 30px; height: 30px; border-radius: 50%; background: var(--c-amber-200); box-shadow: 0 0 0 9px rgba(255,222,132,.12), 0 0 32px rgba(255,222,132,.48); animation: transition-sun-pulse 2.4s ease-in-out infinite alternate; }
+.scene-transition-hill { position: absolute; bottom: 20%; width: 75%; height: 42%; border-radius: 50% 50% 0 0; }
+.scene-transition-hill-back { left: -18%; background: rgba(157,205,123,.62); transform: rotate(-7deg); }
+.scene-transition-hill-front { right: -15%; bottom: 14%; background: rgba(103,157,83,.82); transform: rotate(9deg); }
+.scene-transition-path { position: absolute; bottom: -34%; left: 50%; width: 39%; height: 76%; border-radius: 50% 50% 0 0; background: linear-gradient(180deg,rgba(239,205,140,.9),rgba(174,122,75,.72)); transform: translateX(-50%) perspective(140px) rotateX(27deg); box-shadow: 0 -3px 0 rgba(255,239,197,.2); }
+.scene-transition-food { position: absolute; z-index: 1; right: 8%; bottom: 20%; left: 8%; height: 64px; }
+.scene-walker { position: absolute; bottom: 0; display: block; font-size: clamp(32px, 8vw, 46px); filter: drop-shadow(0 5px 2px rgba(30,44,23,.3)); animation: transition-food-walk 1.15s cubic-bezier(.36,.03,.62,.98) infinite; }
+.scene-walker-rice { left: 12%; animation-delay: -.72s; }
+.scene-walker-carrot { left: 40%; font-size: clamp(28px, 7vw, 40px); animation-delay: -.38s; }
+.scene-walker-fish { left: 68%; animation-delay: -.1s; }
+.scene-transition-copy { display: grid; gap: 6px; padding: 0 18px; text-align: center; text-shadow: 0 2px 6px rgba(0,0,0,.24); }
+.scene-transition-copy strong { font-size: clamp(18px, 5vw, 24px); font-weight: 900; letter-spacing: .04em; }
+.scene-transition-copy span { font-size: 13px; font-weight: 800; opacity: .88; }
+#scene-transition-screen[data-scene="cooking"] .scene-transition-world { background: linear-gradient(180deg,rgba(255,219,155,.34),rgba(181,110,56,.3) 68%,rgba(91,52,34,.5)); }
+#scene-transition-screen[data-scene="compost"] .scene-transition-world { background: linear-gradient(180deg,rgba(157,220,229,.32),rgba(206,229,157,.18) 68%,rgba(93,143,77,.55)); }
+
 #opening-fade {
   position: fixed;
   inset: 0;
   background: var(--black);
-  z-index: 9999;
+  z-index: calc(var(--z-fade) + 2);
   opacity: 1;
   pointer-events: none;
   transition: opacity 1.4s ease;
@@ -6344,7 +6370,7 @@ body.dialogue-active #hud {
   position: fixed;
   inset: 0;
   background: var(--black);
-  z-index: 9997;
+  z-index: var(--z-fade);
   opacity: 0;
   pointer-events: none;
 }
@@ -6352,7 +6378,7 @@ body.dialogue-active #hud {
 #opening-sea-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9998;
+  z-index: calc(var(--z-fade) + 1);
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(120deg, rgba(20, 80, 130, 0.18) 0%, rgba(255,255,255,0.14) 45%, rgba(34, 122, 172, 0.1) 100%);
@@ -6920,7 +6946,7 @@ body.dialogue-active #hud {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 97; /* #takeo-tutorial-cursor(96)より前面。ストーリー進行を止める一度きりのイベントのため最前面 */
+  z-index: var(--z-modal); /* #takeo-tutorial-cursor(96)より前面。ストーリー進行を止める一度きりのイベントのため最前面 */
   align-items: center;
   justify-content: center;
   background: var(--scrim-strong);
@@ -7416,7 +7442,7 @@ body.dialogue-active #hud {
   .gfx-row { grid-template-columns: 1fr; gap: 6px; }
   .gfx-label { flex-direction: row; align-items: baseline; gap: 8px; }
 }
-#gfx-fps { position: fixed; top: 2px; left: 4px; z-index: 500; display: none; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: var(--c-green-200); font: 700 12px/1.3 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }
+#gfx-fps { position: fixed; top: 2px; left: 4px; z-index: var(--z-tutorial); display: none; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: var(--c-green-200); font: 700 12px/1.3 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }
 
 /* 2026/10/16 修正: #appearance-box / #audio-settings-box は box-sizing: content-box のまま max-height: min(680px, 92vh) を
    指定していたため、余白(24px×2)+枠線(2px×2)の約52pxぶんが上乗せされ、高さの低い画面(スマホ横向きなど)で
@@ -7438,7 +7464,7 @@ body.dialogue-active #hud {
 #denpa-status-modal {
   position: fixed;
   inset: 0;
-  z-index: 2000;
+  z-index: calc(var(--z-modal) + 1);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8772,7 +8798,7 @@ body.dialogue-active #hud {
   position: absolute;
   left: 50%;
   top: 34%;
-  z-index: 62;
+  z-index: var(--z-hud);
   width: min(300px, 74vw);
   padding: 10px 14px;
   border: 2px solid var(--c-amber-100);
@@ -9085,7 +9111,7 @@ body.dialogue-active #hud {
   text-align: center;
   line-height: 1.5;
   pointer-events: none;
-  z-index: 60;
+  z-index: var(--z-hud);
   display: none;
 }
 #altar-info .altar-info-name { font-size: 18px; font-weight: 800; }
@@ -9186,7 +9212,27 @@ body.dialogue-active #hud {
 }
 .modal-overlay[hidden] { display: none; }
 .modal-overlay.is-strong { background: var(--scrim-strong); }
-.modal-overlay.is-confirm { z-index: var(--z-confirm); }
+.modal-overlay.is-confirm,
+.modal-box.is-confirm { z-index: var(--z-confirm); }
+
+.modal-centered {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.confirm-panel {
+  z-index: var(--z-confirm);
+  padding: 20px 26px;
+  min-width: 260px;
+}
+.confirm-panel--generic {
+  z-index: calc(var(--z-confirm) + 1);
+  max-width: 320px;
+}
+#eat-confirm-panel { min-width: 270px; }
 
 /* モーダルの箱: 紙タグ型パネル(.tag-panel と同じ形) + 出現アニメ */
 .modal-box {
@@ -9235,6 +9281,24 @@ body.dialogue-active #hud {
 
 @media (prefers-reduced-motion: reduce) {
   .modal-overlay, .modal-box { animation: none; }
+  #scene-transition-screen.is-active { animation: none; }
+  .scene-walker, .scene-transition-sun, .compost-cloud-a, .compost-cloud-b { animation: none; }
+  #cooking-animation.mixing #cooking-camera,
+  #cooking-animation.complete #cooking-camera,
+  #cooking-animation.mixing .cooking-steam i,
+  #cooking-animation.mixing .cooking-spark,
+  #cooking-animation.mixing #cooking-ingredients,
+  #cooking-animation.mixing #cooking-pot,
+  #compost-modal.is-entering .compost-camera,
+  .compost-hill-art.is-growing .compost-camera,
+  .compost-hill-art.is-growing .compost-soil-pile,
+  .compost-hill-art.is-growing .compost-tree { animation: none; }
+  .compost-hill-art.has-grass .compost-sprout,
+  .compost-hill-art.has-flowers .compost-flower,
+  .compost-hill-art.has-fruit .compost-berries,
+  .compost-hill-art.has-tree .compost-tree { transition: none; }
+  #cooking-modal.is-entering #cooking-box,
+  #compost-modal.is-entering #compost-box { animation: none; }
 }
 
 /* =========================================================

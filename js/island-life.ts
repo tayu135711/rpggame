@@ -67,6 +67,7 @@ function renderCookingModal() {
   const result = document.getElementById('cooking-result');
   const speech = document.getElementById('cooking-speech');
   if (animation) { animation.className = ''; animation.style.display = ''; }
+  document.getElementById('cooking-modal')?.classList.remove('is-cooking-scene');
   setCookingFlowPhase(1);
   if (burst) burst.className = '';
   if (result) result.textContent = '';
@@ -74,11 +75,23 @@ function renderCookingModal() {
   list.style.removeProperty('display');
   status.textContent = `材料: 魚 ${typeof fishFoodCount === 'number' ? fishFoodCount : 0}匹　料理当番: ${typeof party !== 'undefined' ? party.length : 0}体`;
   renderActiveMealStatus();
-  list.innerHTML = MEAL_RECIPES.map((r, i) => `<button class="cooking-recipe" data-recipe="${i}"><span class="cooking-recipe-name">🍳 ${r.name}</span><span class="cooking-recipe-desc">${r.description}</span></button>`).join('');
+  list.innerHTML = MEAL_RECIPES.map((r, i) => `<button class="cooking-recipe" data-recipe="${i}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span></button>`).join('');
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe').forEach(b => b.addEventListener('click', () => cookMeal(Number(b.dataset.recipe))));
 }
-function openCookingModal() { const modal = document.getElementById('cooking-modal'); if (!modal) return; renderCookingModal(); setCookingButtonsDisabled(false); modal.style.display = 'flex'; }
-function closeCookingModal() { const modal = document.getElementById('cooking-modal'); if (modal) modal.style.display = 'none'; }
+function openCookingModal() {
+  const modal = document.getElementById('cooking-modal');
+  if (!modal) return;
+  playScreenTransition('cooking', () => {
+    renderCookingModal();
+    setCookingButtonsDisabled(false);
+    openModal('cooking-modal');
+    modal.classList.remove('is-entering');
+    void modal.offsetWidth;
+    modal.classList.add('is-entering');
+    window.setTimeout(() => modal.classList.remove('is-entering'), 900);
+  });
+}
+function closeCookingModal() { closeModal('cooking-modal'); }
 function setCookingButtonsDisabled(disabled: boolean) {
   const noMaterial = getCookingMaterialCount() <= 0;
   document.querySelectorAll<HTMLButtonElement>('.cooking-recipe').forEach(b => { b.disabled = disabled || noMaterial; });
@@ -90,17 +103,21 @@ function setCookingDishVisual(index: number) {
   const b = document.getElementById('cooking-ingredient-b');
   const c = document.getElementById('cooking-ingredient-c');
   const potIcon = document.getElementById('cooking-pot-icon');
+  const pot = document.getElementById('cooking-pot');
   const animation = document.getElementById('cooking-animation');
-  if (!a || !b || !c || !potIcon || !animation) return;
+  if (!a || !b || !c || !potIcon || !pot || !animation) return;
   const visuals = ([
-    ['🐟', '🥕', '🌿', '🍱'],
-    ['🥬', '🥕', '🫧', '🍲'],
-    ['🍚', '🌟', '🌸', '🍙'],
-  ][index] || ['🐟', '🥕', '✨', '🍳']);
+    ['魚', '根菜', '香草', 'おむすび'],
+    ['葉もの', '根菜', 'だし', 'スープ'],
+    ['ごはん', '木の実', '花の香り', '炊きこみ'],
+  ][index] || ['魚', '根菜', '香草', '煮込み']);
   a.textContent = visuals[0]; b.textContent = visuals[1]; c.textContent = visuals[2];
-  potIcon.textContent = visuals[3]; animation.dataset.recipe = String(index);
+  pot.dataset.dish = visuals[3];
+  potIcon.setAttribute('aria-label', `${visuals[3]}の鍋`);
+  animation.dataset.recipe = String(index);
 }
 function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, done: () => void) {
+  const modal = document.getElementById('cooking-modal');
   const animation = document.getElementById('cooking-animation');
   const list = document.getElementById('cooking-list');
   const text = document.getElementById('cooking-animation-text');
@@ -111,16 +128,22 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, done: () 
   setCookingButtonsDisabled(true);
   setCookingFlowPhase(2);
   setCookingDishVisual(recipeIndex);
-  list.style.display = 'none'; animation.classList.add('show'); result.textContent = '';
+  list.style.display = 'none';
+  modal?.classList.add('is-cooking-scene');
+  animation.classList.add('show');
+  window.playIslandPlayerCookingAnimation?.();
+  result.textContent = '';
   if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
   text.textContent = '食材を いれて……'; if (speech) speech.textContent = 'いっくよー！';
-  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 420);
-  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha(); }, 1150);
+  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 650);
+  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha(); }, 1900);
   window.setTimeout(() => {
     text.textContent = 'できあがり！'; if (speech) speech.textContent = 'できたーっ！'; result.textContent = `${recipe.name}　${recipe.description}`; if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
     animation.classList.add('complete'); setCookingFlowPhase(3);
-  }, 1450);
-  window.setTimeout(() => { done(); }, 2050);
+  }, 2750);
+  window.setTimeout(() => {
+    done();
+  }, 3800);
 }
 function cookMeal(index: number) {
   if (getCookingMaterialCount() <= 0) { showToast('魚の材料が たりません…'); return; }

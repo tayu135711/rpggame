@@ -64,8 +64,7 @@ battleMenuBackdrop?.addEventListener('click', closeBattleMenu);
 battleMenuClose?.addEventListener('click', closeBattleMenu);
 battleRetireButton?.addEventListener('click', () => {
   closeBattleMenu();
-  const retireConfirm = document.getElementById('retire-confirm-panel');
-  if (retireConfirm) retireConfirm.style.display = 'block';
+  openRetireConfirmDialog();
 });
 
 /** このラウンドでまだ行動していないメンバー(行動中のキャラは含まない) */
@@ -1132,8 +1131,7 @@ function endBattle(): void {
   // 2026/09 追加: ボス撃破スローモーション等が万一残っていた場合の保険。
   if (typeof window.resetBattleTimeScale === 'function') window.resetBattleTimeScale();
   battleTutorialPracticeActive = false;
-  const retireConfirm = document.getElementById('retire-confirm-panel');
-  if (retireConfirm) retireConfirm.style.display = 'none';
+  closeConfirmDialog('retire');
   const battleTutorialHint = document.getElementById('battle-tutorial-hint');
   if (battleTutorialHint) battleTutorialHint.style.display = 'none';
   if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();

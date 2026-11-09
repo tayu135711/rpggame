@@ -30,6 +30,7 @@
     "js/party.ts",
     "js/character-draw.ts",
     "js/confirm-dialog.ts",
+    "js/modal-manager.ts",
     "js/island-scene.ts",
     "js/island-decoration.ts",
     "js/island-fishing.ts",

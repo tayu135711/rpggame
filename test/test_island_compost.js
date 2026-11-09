@@ -5,6 +5,8 @@ const { transformSync } = require('rolldown/experimental');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-compost.ts'), 'utf8');
 const code = transformSync('island-compost.ts', source).code;
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
 
 class Group {
   constructor() {
@@ -30,12 +32,24 @@ class Geometry {
   dispose() {}
 }
 const elements = new Map();
-const makeElement = () => ({
-  style: { display: '', setProperty() {} },
-  textContent: '',
-  setAttribute() {},
-  addEventListener() {},
-});
+const selectorElements = new Map();
+const makeElement = () => {
+  const classes = new Set();
+  return {
+    style: { display: '', setProperty() {} },
+    dataset: {},
+    classList: {
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+      toggle(name, force) { if (force) classes.add(name); else classes.delete(name); },
+      contains(name) { return classes.has(name); },
+    },
+    offsetWidth: 0,
+    textContent: '',
+    setAttribute(name, value) { this[name] = value; },
+    addEventListener() {},
+  };
+};
 const confirmCalls = [];
 const context = {
   THREE: {
@@ -52,9 +66,16 @@ const context = {
       if (!elements.has(id)) elements.set(id, makeElement());
       return elements.get(id);
     },
-    querySelector() { return makeElement(); },
+    querySelector(selector) {
+      if (!selectorElements.has(selector)) selectorElements.set(selector, makeElement());
+      return selectorElements.get(selector);
+    },
   },
-  window: {},
+  window: {
+    setTimeout() { return 1; },
+    clearTimeout() {},
+  },
+  playScreenTransition(scene, enter) { enter(); },
   box: [],
   party: [],
   FRESHNESS_STATUS: { SPOILED: 'SPOILED' },
@@ -100,5 +121,27 @@ check('確認後に対象の仲間だけがボックスから消え、丘が成�
 vm.runInContext('restoreCompostSaveState({ growth: 6, berries: 2, nuts: 1 })', context);
 check('丘の成長と食材在庫をセーブ状態から復元できる',
   JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 6, berries: 2, nuts: 1 }));
+const hillArt = selectorElements.get('.compost-hill-art');
+check('成長段階に応じて丘の植物・実り・木を切り替える',
+  hillArt.dataset.stage === '3' && hillArt.classList.contains('has-grass')
+  && hillArt.classList.contains('has-flowers') && hillArt.classList.contains('has-fruit')
+  && !hillArt.classList.contains('has-tree'));
+vm.runInContext('restoreCompostSaveState({ growth: 10, berries: 4, nuts: 3 })', context);
+check('最大段階では木の姿を表示する',
+  hillArt.dataset.stage === '4' && hillArt.classList.contains('has-tree'));
+check('画面切り替えに歩く食べ物の演出を用意する',
+  html.includes('id="scene-transition-screen"') && html.includes('scene-walker-rice')
+  && html.includes('scene-walker-carrot') && html.includes('scene-walker-fish')
+  && css.includes('@keyframes transition-food-walk'));
+check('料理とたい肥にそれぞれ奥行きのあるカメラ演出を用意する',
+  html.includes('id="cooking-camera"') && html.includes('class="compost-camera"')
+  && css.includes('@keyframes cooking-camera-orbit')
+  && css.includes('@keyframes compost-camera-grow'));
+const compostArt = html.slice(html.indexOf('<div class="compost-hill-art"'), html.indexOf('<div id="compost-stage"'));
+check('たい肥の丘は植物の絵文字ではなくCSSで描画する',
+  !/\p{Extended_Pictographic}/u.test(compostArt)
+  && css.includes('.compost-sprout::after')
+  && css.includes('.compost-flower::after')
+  && css.includes('.compost-tree::after'));
 
 console.log(`Passed: ${passed}`);

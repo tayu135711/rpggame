@@ -83,6 +83,7 @@ let openingCutscenePlaying = false;
 function isIslandMenuOpen() {
   const flexOpen = (id: string) => document.getElementById(id)?.style.display === 'flex';
   return (
+    isAnyModalOpen() ||
     flexOpen('party-modal') ||
     flexOpen('dex-modal') ||
     flexOpen('dex-new-registration') ||
@@ -146,14 +147,200 @@ let islandPlayerEatAnimation: {
   rightPosition: [number, number, number];
   rightRotation: [number, number, number];
   headRotation: [number, number, number];
+  playerRotation: [number, number, number];
+  cameraFov: number;
+  food: any;
   eyes: { open: boolean; blink: boolean };
 } | null = null;
+let islandPlayerCookingAnimation: {
+  player: any;
+  startedAt: number;
+  leftPosition: [number, number, number];
+  leftRotation: [number, number, number];
+  rightPosition: [number, number, number];
+  rightRotation: [number, number, number];
+  headRotation: [number, number, number];
+  playerRotation: [number, number, number];
+  cameraFov: number;
+  pot: any;
+  spoon: any;
+  eyes: { open: boolean; blink: boolean };
+} | null = null;
+
+function createIslandMealFood(): any {
+  const food = new THREE.Group();
+  food.userData.isMealFood = true;
+  const rice = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfff3d4, roughness: 0.82 })
+  );
+  rice.scale.set(0.82, 1, 0.68);
+  rice.castShadow = true;
+  food.add(rice);
+  const nori = new THREE.Mesh(
+    new THREE.BoxGeometry(0.19, 0.095, 0.025),
+    new THREE.MeshStandardMaterial({ color: 0x234d3a, roughness: 0.9 })
+  );
+  nori.position.set(0, -0.105, 0.01);
+  food.add(nori);
+  const filling = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe87555, roughness: 0.75 })
+  );
+  filling.position.set(0.015, 0.015, 0.09);
+  food.add(filling);
+  return food;
+}
+
+function createIslandCookingPot(): any {
+  const pot = new THREE.Group();
+  pot.userData.isMealCookingProp = true;
+  const bowl = new THREE.Mesh(
+    new THREE.SphereGeometry(0.35, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    new THREE.MeshStandardMaterial({ color: 0xc76c43, roughness: 0.55, metalness: 0.12 })
+  );
+  bowl.rotation.x = Math.PI;
+  bowl.position.y = 0.12;
+  bowl.castShadow = true;
+  pot.add(bowl);
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.31, 0.035, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0xf3bd74, roughness: 0.42, metalness: 0.22 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.18;
+  pot.add(rim);
+  const soup = new THREE.Mesh(
+    new THREE.CircleGeometry(0.27, 20),
+    new THREE.MeshStandardMaterial({ color: 0xf3c96c, roughness: 0.35, transparent: true, opacity: 0.94 })
+  );
+  soup.rotation.x = -Math.PI / 2;
+  soup.position.y = 0.19;
+  pot.add(soup);
+  const handles = new THREE.Mesh(
+    new THREE.TorusGeometry(0.33, 0.035, 6, 12, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0x7d4933, roughness: 0.64 })
+  );
+  handles.rotation.z = Math.PI / 2;
+  handles.position.y = 0.11;
+  pot.add(handles);
+  return pot;
+}
+
+function createIslandCookingSpoon(): any {
+  const spoon = new THREE.Group();
+  spoon.userData.isMealCookingProp = true;
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.026, 0.48, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe7c58a, roughness: 0.55 })
+  );
+  handle.position.y = -0.2;
+  spoon.add(handle);
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.085, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf4dbac, roughness: 0.48 })
+  );
+  head.scale.set(0.72, 0.42, 1);
+  head.position.y = 0.06;
+  spoon.add(head);
+  return spoon;
+}
+
+function restoreIslandPlayerCookingAnimation(): void {
+  const animation = islandPlayerCookingAnimation;
+  if (!animation) return;
+  const userData = animation.player.userData;
+  userData.armL.position.set(...animation.leftPosition);
+  userData.armL.rotation.set(...animation.leftRotation);
+  userData.armR.position.set(...animation.rightPosition);
+  userData.armR.rotation.set(...animation.rightRotation);
+  userData.headGroup.rotation.set(...animation.headRotation);
+  animation.player.rotation.set(...animation.playerRotation);
+  if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
+  if (userData.blinkEyes) userData.blinkEyes.visible = animation.eyes.blink;
+  [animation.pot, animation.spoon].forEach((prop: any) => {
+    animation.player.remove(prop);
+    prop.traverse((object: any) => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material.dispose());
+    });
+  });
+  islandCamera.fov = animation.cameraFov;
+  islandCamera.updateProjectionMatrix();
+  islandPlayerCookingAnimation = null;
+}
+
+function playIslandPlayerCookingAnimation(): boolean {
+  const player = window.islandPlayer;
+  const userData = player?.userData;
+  if (!player || !userData?.armL || !userData?.armR || !userData?.headGroup) return false;
+  if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
+  restoreIslandPlayerCookingAnimation();
+  const pot = createIslandCookingPot();
+  const spoon = createIslandCookingSpoon();
+  pot.position.set(0, 0.02, 0.72);
+  spoon.position.set(0.38, 0.98, 0.47);
+  player.add(pot, spoon);
+  islandPlayerCookingAnimation = {
+    player,
+    startedAt: performance.now(),
+    leftPosition: [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z],
+    leftRotation: [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z],
+    rightPosition: [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z],
+    rightRotation: [userData.armR.rotation.x, userData.armR.rotation.y, userData.armR.rotation.z],
+    headRotation: [userData.headGroup.rotation.x, userData.headGroup.rotation.y, userData.headGroup.rotation.z],
+    playerRotation: [player.rotation.x, player.rotation.y, player.rotation.z],
+    cameraFov: islandCamera.fov,
+    pot,
+    spoon,
+    eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
+  };
+  player.rotation.y = 0;
+  return true;
+}
+
+function updateIslandPlayerCookingAnimation(now: number): void {
+  const animation = islandPlayerCookingAnimation;
+  if (!animation) return;
+  const elapsed = now - animation.startedAt;
+  const duration = 3800;
+  if (elapsed >= duration) {
+    restoreIslandPlayerCookingAnimation();
+    return;
+  }
+  const smooth = (t: number) => {
+    const clamped = Math.max(0, Math.min(1, t));
+    return clamped * clamped * (3 - 2 * clamped);
+  };
+  const mix = (from: number, to: number, t: number) => from + (to - from) * smooth(t);
+  const userData = animation.player.userData;
+  const stirring = elapsed >= 650 && elapsed < 2350;
+  const finish = elapsed >= 2350;
+  const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionScale = reducedMotion ? 0.25 : 1;
+  const stir = stirring ? Math.sin((elapsed - 450) / 95) * 0.09 * motionScale : 0;
+  const reach = elapsed < 500 ? smooth(elapsed / 500) : finish ? 1 - smooth((elapsed - 3200) / 600) : 1;
+  const celebrate = finish ? Math.sin(Math.PI * smooth((elapsed - 2350) / 850)) * motionScale : 0;
+  userData.armL.position.set(mix(animation.leftPosition[0], -0.29, reach), mix(animation.leftPosition[1], 0.86, reach), mix(animation.leftPosition[2], 0.3, reach));
+  userData.armL.rotation.set(mix(animation.leftRotation[0], -0.38, reach), 0, mix(animation.leftRotation[2], 0.78, reach));
+  userData.armR.position.set(mix(animation.rightPosition[0], 0.37, reach), mix(animation.rightPosition[1], 0.91, reach) + celebrate * 0.34, mix(animation.rightPosition[2], 0.36, reach));
+  userData.armR.rotation.set(mix(animation.rightRotation[0], -0.72, reach) - stir * 0.3, stir, mix(animation.rightRotation[2], -0.62, reach) - celebrate * 1.1);
+  userData.headGroup.rotation.set(animation.headRotation[0] + (finish ? -0.02 : 0.09), animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
+  if (userData.openEyes) userData.openEyes.visible = finish ? animation.eyes.open : false;
+  if (userData.blinkEyes) userData.blinkEyes.visible = finish || !animation.eyes.blink;
+  animation.spoon.rotation.z = stir;
+  animation.spoon.rotation.x = -0.45 + Math.sin(elapsed / 140) * (stirring ? 0.12 : 0);
+  animation.pot.position.y = 0.02 + (stirring ? Math.abs(Math.sin(elapsed / 105)) * 0.025 : 0);
+}
+window.playIslandPlayerCookingAnimation = playIslandPlayerCookingAnimation;
 
 function playIslandPlayerEatingAnimation(): boolean {
   const player = window.islandPlayer;
   const userData = player?.userData;
   if (!player || !userData?.armL || !userData?.armR || !userData?.headGroup) return false;
   if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
+  const food = createIslandMealFood();
+  player.add(food);
   islandPlayerEatAnimation = {
     player,
     startedAt: performance.now(),
@@ -162,8 +349,12 @@ function playIslandPlayerEatingAnimation(): boolean {
     rightPosition: [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z],
     rightRotation: [userData.armR.rotation.x, userData.armR.rotation.y, userData.armR.rotation.z],
     headRotation: [userData.headGroup.rotation.x, userData.headGroup.rotation.y, userData.headGroup.rotation.z],
+    playerRotation: [player.rotation.x, player.rotation.y, player.rotation.z],
+    cameraFov: islandCamera.fov,
+    food,
     eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
   };
+  player.rotation.y = 0;
   return true;
 }
 
@@ -178,8 +369,16 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     userData.armR.position.set(...animation.rightPosition);
     userData.armR.rotation.set(...animation.rightRotation);
     userData.headGroup.rotation.set(...animation.headRotation);
+    player.rotation.set(...animation.playerRotation);
     if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
     if (userData.blinkEyes) userData.blinkEyes.visible = animation.eyes.blink;
+    player.remove(animation.food);
+    animation.food.traverse((object: any) => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material.dispose());
+    });
+    islandCamera.fov = animation.cameraFov;
+    islandCamera.updateProjectionMatrix();
     islandPlayerEatAnimation = null;
   };
   if (restoreOnly) { restore(); return; }
@@ -266,16 +465,32 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const eyesClosed = elapsed >= 350 && elapsed < 1450;
   if (userData.openEyes) userData.openEyes.visible = eyesClosed ? false : animation.eyes.open;
   if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed ? true : animation.eyes.blink;
+
+  const foodProgress = Math.max(0, Math.min(1, (elapsed - 450) / 850));
+  animation.food.visible = elapsed >= 450 && elapsed < 2380;
+  animation.food.position.set(
+    0.34 - foodProgress * 0.15,
+    0.82 + foodProgress * 0.46,
+    0.4 + foodProgress * 0.08
+  );
+  const biteProgress = Math.max(0, Math.min(1, (elapsed - 1900) / 400));
+  const biteScale = elapsed >= 1900 ? 1 - biteProgress : 1;
+  animation.food.scale.setScalar(Math.max(0.02, biteScale));
 }
 window.playIslandPlayerEatingAnimation = playIslandPlayerEatingAnimation;
 
 function updateIslandPlayer(dt: number) {
   updateIslandPlayerEatingAnimation(performance.now());
+  updateIslandPlayerCookingAnimation(performance.now());
   if (openingCutscenePlaying) return;
   if (islandPlayerEatAnimation) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
     if (!isIslandMenuOpen()) followIslandCamera();
+    return;
+  }
+  if (islandPlayerCookingAnimation) {
+    followIslandCamera();
     return;
   }
   // デコモード中は主人公を止め、島全体を見下ろす編集カメラだけを更新する。
@@ -443,6 +658,23 @@ function updateIslandPlayer(dt: number) {
  * snap=true なら補間せずに即座に合わせる(島を開いた瞬間用)。
  */
 function followIslandCamera(snap: boolean = false) {
+  if (islandPlayerEatAnimation) {
+    const closeUp = new THREE.Vector3(0, 1.65, 3.35);
+    const cameraTarget = islandPlayer.position.clone().add(closeUp);
+    islandCamera.position.lerp(cameraTarget, 0.14);
+    islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.92, 0)));
+    islandCamera.fov = 38;
+    islandCamera.updateProjectionMatrix();
+    return;
+  }
+  if (islandPlayerCookingAnimation) {
+    const closeUp = new THREE.Vector3(0, 1.62, 3.5);
+    islandCamera.position.lerp(islandPlayer.position.clone().add(closeUp), 0.12);
+    islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.77, 0.45)));
+    islandCamera.fov = 39;
+    islandCamera.updateProjectionMatrix();
+    return;
+  }
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   // 島の小道具や主人公が画面いっぱいに迫りすぎないよう、適度に引いた見下ろし視点にする。
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.2, 7.2).multiplyScalar(camDistanceScale));
@@ -454,6 +686,16 @@ function followIslandCamera(snap: boolean = false) {
 // 既存の島シーンと主人公モデルを短い往復移動に使う。
 let titlePreviewClock = 0;
 function updateTitleIslandPreview(dt: number) {
+  if (islandPlayerEatAnimation) {
+    updateIslandPlayerEatingAnimation(performance.now());
+    followIslandCamera();
+    return;
+  }
+  if (islandPlayerCookingAnimation) {
+    updateIslandPlayerCookingAnimation(performance.now());
+    followIslandCamera();
+    return;
+  }
   titlePreviewClock += dt;
   const t = titlePreviewClock;
   const x = Math.sin(t * 0.32) * 2.5;
@@ -988,16 +1230,9 @@ function openIslandOverlay() {
   }
   if (typeof bossReturnScheduled !== 'undefined') bossReturnScheduled = false;
 
-  // 2026/08/14 追加(防御): ボスの間・回廊入口・宝箱・いやしのいずみ・つり開始など
-  // フィールド上の「はい/いいえ」確認ダイアログ(z-index:60)は、状態変数の片付けに
-  // 漏れがあると display:block のまま残ることがあり、その場合 #island-overlay(z-index:20)
-  // より手前に浮いたまま出てしまう「変なポップ」の原因になる。島に戻るタイミングでは
-  // 常にこれらを閉じ、どの経路で島に戻っても迷子のダイアログが残らないようにする。
-  ['gate-confirm-panel', 'corridor-confirm-panel', 'chest-confirm-panel',
-   'heal-spot-confirm-panel', 'fishing-start-confirm-panel'].forEach(id => {
-    const el = document.getElementById(id)!;
-    if (el) el.style.display = 'none';
-  });
+  // 島へ戻るとき、操作中の釣り確認だけは残らないよう閉じる。
+  const fishingStartConfirm = document.getElementById('fishing-start-confirm-panel');
+  if (fishingStartConfirm) fishingStartConfirm.style.display = 'none';
   // 2026/08/14 追加(防御): 学びの回廊の鳥居ヒント(corridor-talk-hint)は
   // updateCorridorEntranceProximity()が「近づいた/離れた」でしか出し分けておらず、
   // 回廊クリア直後(入口のすぐ近く)に島へ戻ると display:block が残ったまま

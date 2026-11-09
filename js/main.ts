@@ -362,6 +362,7 @@ function checkCollision(x: number, z: number, radius: number) {
 function isFieldMenuOpen() {
   const flexOpen = (id: string) => document.getElementById(id)?.style.display === 'flex';
   return (
+    isAnyModalOpen() ||
     flexOpen('party-modal') ||
     flexOpen('dex-modal') ||
     flexOpen('dex-new-registration') ||
@@ -381,7 +382,7 @@ function isFieldMenuOpen() {
     // 戦闘へ突入し釣りが中断される、gacha-modalと同種のバグがあった。
     // (fishing-ring-modalはflex表示ではなくblock表示のため個別に判定する)
     document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
-    document.getElementById('retire-confirm-panel')?.style.display === 'block' ||
+    window.confirmDialogOpen ||
     (typeof minimapZoomOpen      !== 'undefined' && minimapZoomOpen) ||
     (typeof eatConfirmOpen       !== 'undefined' && eatConfirmOpen) ||
     // 2026/09/24 追加: 他にも裏で敵が動いてしまう判定漏れモーダルをすべて追加

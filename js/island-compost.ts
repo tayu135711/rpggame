@@ -7,6 +7,7 @@ interface CompostSaveState {
 let compostGrowth = 0;
 let compostBerries = 0;
 let compostNuts = 0;
+let compostGrowthAnimationTimer: number | null = null;
 
 const COMPOST_STAGE_THRESHOLDS = [0, 1, 3, 6, 10];
 const COMPOST_STAGE_NAMES = ['土の丘', '草の丘', '花の丘', '実りのしげみ', '木の実の木'];
@@ -115,7 +116,7 @@ function updateCompostHillAppearance(): void {
   }
 }
 
-function renderCompostModal(): void {
+function renderCompostModal(animateGrowth = false): void {
   const stage = getCompostStage();
   const status = document.getElementById('compost-stage');
   const progress = document.getElementById('compost-progress');
@@ -124,7 +125,24 @@ function renderCompostModal(): void {
   const next = document.getElementById('compost-next');
   const art = document.querySelector<HTMLElement>('.compost-hill-art');
   if (status) status.textContent = `${COMPOST_STAGE_NAMES[stage]}　たい肥 ${compostGrowth}こ`;
-  if (art) art.textContent = ['🟤', '🌱', '🌼', '🍓', '🌳'][stage];
+  if (art) {
+    art.dataset.stage = String(stage);
+    art.setAttribute('aria-label', `${COMPOST_STAGE_NAMES[stage]}のたい肥の丘`);
+    art.classList.toggle('has-grass', stage >= 1);
+    art.classList.toggle('has-flowers', stage >= 2);
+    art.classList.toggle('has-fruit', stage >= 3);
+    art.classList.toggle('has-tree', stage >= 4);
+    if (animateGrowth) {
+      art.classList.remove('is-growing');
+      void art.offsetWidth;
+      art.classList.add('is-growing');
+      if (compostGrowthAnimationTimer !== null) clearTimeout(compostGrowthAnimationTimer);
+      compostGrowthAnimationTimer = window.setTimeout(() => {
+        art.classList.remove('is-growing');
+        compostGrowthAnimationTimer = null;
+      }, 1400);
+    }
+  }
   if (progress) {
     const start = COMPOST_STAGE_THRESHOLDS[stage];
     const end = COMPOST_STAGE_THRESHOLDS[stage + 1];
@@ -142,8 +160,16 @@ function renderCompostModal(): void {
 }
 
 function openCompostModal(): void {
-  renderCompostModal();
-  document.getElementById('compost-modal')!.style.display = 'flex';
+  const modal = document.getElementById('compost-modal');
+  if (!modal) return;
+  playScreenTransition('compost', () => {
+    renderCompostModal();
+    modal.style.display = 'flex';
+    modal.classList.remove('is-entering');
+    void modal.offsetWidth;
+    modal.classList.add('is-entering');
+    window.setTimeout(() => modal.classList.remove('is-entering'), 1100);
+  });
 }
 
 function compostBoxMember(index: number): void {
@@ -172,7 +198,7 @@ function compostBoxMember(index: number): void {
       if (stage >= 2) compostBerries++;
       if (stage >= 3) compostNuts++;
       updateCompostHillAppearance();
-      renderCompostModal();
+      renderCompostModal(true);
       showToast(stage >= 3
         ? `${name}が丘の栄養になった！ 野いちごと木の実を ひろったよ`
         : stage >= 2
@@ -202,7 +228,11 @@ function restoreCompostSaveState(state: Partial<CompostSaveState> | null | undef
 updateCompostHillAppearance();
 document.getElementById('btn-open-compost')?.addEventListener('click', openCompostModal);
 document.getElementById('btn-compost-close')?.addEventListener('click', () => {
-  document.getElementById('compost-modal')!.style.display = 'none';
+  const modal = document.getElementById('compost-modal');
+  if (modal) {
+    modal.classList.remove('is-entering');
+    modal.style.display = 'none';
+  }
 });
 window.isCompostEligible = isCompostEligible;
 window.compostBoxMember = compostBoxMember;

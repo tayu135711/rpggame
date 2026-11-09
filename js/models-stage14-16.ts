@@ -3,17 +3,14 @@
    2026/09/13 新規追加。
 
    ★このファイルの現在地(引き継ぎメモ)★
-   ・今回のセッションでは「3Dモデルのこだわり」を優先し、各ステージの
-     雑魚1体+ボス1体(計6体)のみを実装した。まだ ENEMY_TYPES への登録は
-     行っていない(baseHp/atk/catchMod/element/ultimateEffect等のバランス調整は
-     今後のセッションで詰める想定のため、あえて未確定のまま残している)。
-   ・残りの雑魚(ソフトクリーム・スライム/するめん/杏仁どうふスプライト)は
-     このファイルにまだ存在しない。次セッションで追加する。
+   ・各ステージの雑魚2体+ボス1体(計9体)の3Dモデルを実装する。
+   ・ENEMY_TYPESへの登録は未実施。ステージ14〜16自体がまだSTAGESに無く、
+     baseHp/atk/catchMod/ultimateEffect等の設定と一緒に追加する。
    ・tsconfig.json の include と src/main.ts の legacyScripts 配列には
      このファイルを追加済み(models-stage12.tsの直後、models-enemy-types.tsの直前)。
    ・opts.ally の使い分け(野生時は目が赤い/怖い、なかまになったら落ち着いた色)は
      既存の羊羹将軍(buildYokanGeneral)などのボス級モンスターの慣習に合わせている。
-   ・Evolved版(buildXxxEvolved)は今回は未実装。ENEMY_TYPES登録時に既存の
+   ・Evolved版(buildXxxEvolved)は未実装。ENEMY_TYPES登録時に既存の
      「addAuraRingを足すだけ」パターンで追加する想定。
 ========================================================= */
 
@@ -92,6 +89,53 @@ function buildIceStrawberrySpirit(opts: { ally?: boolean } = {}) {
   drip.position.set(0.1, 0.02, 0.32);
   drip.rotation.x = Math.PI;
   g.add(drip);
+
+  return g;
+}
+
+/**
+ * ソフトクリーム・スライム (ステージ14雑魚/水属性想定)
+ * 雪山で溶けかけたソフトクリームが、コーンを引きずって歩き出した姿。
+ */
+function buildSoftServeSlime(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  const coneMat = new THREE.MeshStandardMaterial({ color: 0xc98a4a, flatShading: true, roughness: 0.9 });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.62, 8), coneMat);
+  cone.position.y = 0.34;
+  cone.rotation.x = Math.PI;
+  cone.castShadow = true;
+  g.add(cone);
+
+  const creamMat = new THREE.MeshStandardMaterial({
+    color: 0xfff1d8, flatShading: true, roughness: 0.38, metalness: 0.02,
+  });
+  const scoops = [
+    { x: 0, y: 0.68, z: 0, r: 0.32 },
+    { x: -0.13, y: 0.89, z: 0.02, r: 0.25 },
+    { x: 0.11, y: 1.05, z: -0.01, r: 0.19 },
+  ];
+  scoops.forEach(({ x, y, z, r }) => {
+    const scoop = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), creamMat);
+    scoop.position.set(x, y, z);
+    scoop.castShadow = true;
+    g.add(scoop);
+  });
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 8), creamMat);
+  tip.position.set(0.11, 1.23, -0.01);
+  g.add(tip);
+
+  const syrupMat = new THREE.MeshStandardMaterial({ color: 0xe8455f, flatShading: true, roughness: 0.4 });
+  const syrup = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), syrupMat);
+  syrup.position.set(0.17, 1.19, 0.13);
+  g.add(syrup);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xb51f38 });
+  [-0.105, 0.105].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
+    eye.position.set(ex, 0.72, 0.27);
+    g.add(eye);
+  });
 
   return g;
 }
@@ -255,6 +299,59 @@ function buildDriedPersimmonGolem(opts: { ally?: boolean } = {}) {
 }
 
 /**
+ * するめん (ステージ15雑魚/火属性想定)
+ * 炙られて丸まったするめ。裂けた足を広げ、砂嵐の中を泳ぐように進む。
+ */
+function buildSurumen(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  const squidMat = new THREE.MeshStandardMaterial({ color: 0xc98243, flatShading: true, roughness: 0.92 });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 0), squidMat);
+  body.scale.set(0.78, 1.15, 0.32);
+  body.position.y = 0.76;
+  body.rotation.z = -0.14;
+  body.castShadow = true;
+  g.add(body);
+
+  const finMat = new THREE.MeshStandardMaterial({ color: 0xe0a05c, flatShading: true, roughness: 0.9 });
+  [-1, 1].forEach(side => {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.38, 4), finMat);
+    fin.position.set(side * 0.29, 0.92, -0.02);
+    fin.rotation.z = side * -0.9;
+    fin.rotation.x = Math.PI / 2;
+    g.add(fin);
+  });
+
+  const legMat = new THREE.MeshStandardMaterial({ color: 0xa85d34, flatShading: true, roughness: 0.95 });
+  for (let i = 0; i < 6; i++) {
+    const side = i < 3 ? -1 : 1;
+    const row = i % 3;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.012, 0.48 - row * 0.04, 5), legMat);
+    leg.position.set(side * (0.12 + row * 0.06), 0.27, 0.12 - row * 0.09);
+    leg.rotation.z = side * (0.5 + row * 0.16);
+    leg.rotation.x = -0.2;
+    leg.castShadow = true;
+    g.add(leg);
+
+    const sucker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 6, 5),
+      new THREE.MeshBasicMaterial({ color: 0xf0c080 })
+    );
+    sucker.position.set(leg.position.x + side * 0.1, 0.1, leg.position.z + 0.08);
+    g.add(sucker);
+  }
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2015 : 0x6a140a });
+  [-0.105, 0.105].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.position.set(ex, 0.8, 0.29);
+    g.add(eye);
+  });
+
+  return g;
+}
+
+/**
  * こうやどうふ将軍 (属性未定/暫定nature、ボス/miniboss想定)
  * 高野豆腐(凍み豆腐)をミイラのように包帯で巻いた武将。水を吸うと膨らむ特徴を
  * 腰の水筒(ひょうたん)で示唆している。既存の羊羹将軍と同系統の「箱型ボディ+兜」
@@ -337,6 +434,50 @@ function buildKoyaTofuGeneral(opts: { ally?: boolean } = {}) {
   );
   flag.position.set(0.16, 1.55, -0.4);
   g.add(flag);
+
+  return g;
+}
+
+/**
+ * 杏仁どうふスプライト (ステージ16雑魚/水属性想定)
+ * 杏仁豆腐のひと切れにクコの実とミントを飾った、ぷるぷるした精霊。
+ */
+function buildAlmondTofuSprite(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  const tofuMat = new THREE.MeshStandardMaterial({
+    color: 0xfff4df, flatShading: true, roughness: 0.24,
+    transparent: true, opacity: 0.88,
+  });
+  const tofu = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.68, 0.7), tofuMat);
+  tofu.position.y = 0.48;
+  tofu.castShadow = true;
+  g.add(tofu);
+
+  const almondMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.5 });
+  const almond = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), almondMat);
+  almond.scale.set(1.2, 0.45, 0.72);
+  almond.position.set(-0.12, 0.86, 0.08);
+  g.add(almond);
+
+  const gojiMat = new THREE.MeshStandardMaterial({ color: 0xd6304a, flatShading: true, roughness: 0.55 });
+  const goji = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), gojiMat);
+  goji.scale.set(0.8, 1.25, 0.8);
+  goji.position.set(0.12, 0.86, 0.08);
+  g.add(goji);
+
+  const mintMat = new THREE.MeshStandardMaterial({ color: 0x4a9c4a, flatShading: true, roughness: 0.65 });
+  const mint = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 4), mintMat);
+  mint.position.set(0.2, 0.94, -0.02);
+  mint.rotation.z = -0.8;
+  g.add(mint);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0x5a1830 });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eye.position.set(ex, 0.5, 0.36);
+    g.add(eye);
+  });
 
   return g;
 }

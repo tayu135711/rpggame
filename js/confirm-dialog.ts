@@ -36,6 +36,7 @@ interface ConfirmDialogOptions {
   message: string;
   yesLabel?: string;
   noLabel?: string;
+  initialFocus?: 'yes' | 'no';
   onYes: () => void;
   onNo?: () => void;
 }
@@ -61,8 +62,9 @@ function openConfirmDialog(opts: ConfirmDialogOptions): void {
   if (btnConfirmDialogYes) btnConfirmDialogYes.textContent = opts.yesLabel || 'はい';
   if (btnConfirmDialogNo)  btnConfirmDialogNo.textContent  = opts.noLabel  || 'いいえ';
   if (confirmDialogPanel) confirmDialogPanel.style.display = 'block';
-  // 確認画面を開いた直後は「はい」を選択状態にし、マウスへ移らなくても続けられるようにする。
-  (btnConfirmDialogYes as HTMLButtonElement | null)?.focus();
+  // 確認画面を開いた直後に選択状態を置き、マウスへ移らなくても続けられるようにする。
+  const initialButton = opts.initialFocus === 'no' ? btnConfirmDialogNo : btnConfirmDialogYes;
+  (initialButton as HTMLButtonElement | null)?.focus();
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
 window.openConfirmDialog = openConfirmDialog;
@@ -72,7 +74,7 @@ window.openConfirmDialog = openConfirmDialog;
  * (2026/09/14 修正: 他のプロキシミティ判定が勝手に別施設のダイアログを閉じてしまう無限ループを防止)
  */
 function closeConfirmDialog(id?: string): void {
-  if (id && confirmDialogCurrentId && confirmDialogCurrentId !== id) {
+  if (id && confirmDialogCurrentId !== id) {
     return; // 他の施設が開いたダイアログなので閉じない
   }
   confirmDialogOpen = false;

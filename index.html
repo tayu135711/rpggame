@@ -36,7 +36,7 @@
      JSに一切依存せず素のHTML/CSSだけで最初のペイントから表示され、
      bootstrap()が実際の読み込み進捗に応じて#boot-loading-barの幅を更新し、
      完了時にフェードアウトして自身を消す(src/main.ts参照)。 -->
-<div id="boot-loading-screen">
+<div id="boot-loading-screen" class="modal-overlay">
   <div id="boot-loading-logo">くうたび</div>
   <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
   <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
@@ -71,22 +71,22 @@
 </div>
 
 <!-- リタイア確認パネル -->
-<div id="retire-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="retire-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="modal-title display" style="margin-bottom:12px;">たんさくを やめて しまに もどる？</div>
   <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:14px;">ここまでの たんさくじょうきょうは うしなわれるよ</div>
-  <div style="display:flex; gap:8px; justify-content:center;">
+  <div class="modal-actions">
     <button class="btn" id="btn-retire-cancel">やめる</button>
-    <button class="btn" id="btn-retire-confirm" style="background:var(--red);">もどる</button>
+    <button class="btn btn-danger" id="btn-retire-confirm">もどる</button>
   </div>
 </div>
 
 <!-- ダイヤショップアイテム確認パネル (捕獲保険「もういっかい!」など) -->
-<div id="diamond-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="diamond-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div id="diamond-confirm-title" class="modal-title display" style="margin-bottom:12px;"></div>
   <div id="diamond-confirm-desc" style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:14px;"></div>
-  <div style="display:flex; gap:8px; justify-content:center;">
+  <div class="modal-actions">
     <button class="btn" id="btn-diamond-confirm-no">やめる</button>
-    <button class="btn" id="btn-diamond-confirm-yes" style="background:var(--red);">つかう</button>
+    <button class="btn btn-danger" id="btn-diamond-confirm-yes">つかう</button>
   </div>
 </div>
 
@@ -121,8 +121,8 @@
 </div>
 
 <!-- ミニマップ拡大表示 -->
-<div id="minimap-zoom-overlay">
-  <div id="minimap-zoom-box" class="tag-panel">
+<div id="minimap-zoom-overlay" class="modal-overlay">
+  <div id="minimap-zoom-box" class="modal-box tag-panel">
     <div id="minimap-zoom-title" class="display">ちず</div>
     <canvas id="minimap-zoom-canvas" width="340" height="340"></canvas>
     <button class="btn" id="btn-minimap-zoom-close">とじる</button>
@@ -140,7 +140,7 @@
 <!-- ========================================================
      バトルオーバーレイ
 ======================================================== -->
-<div id="battle-overlay">
+<div id="battle-overlay" class="modal-overlay">
   <!-- 2026/09/24 追加 / 2026/10/07 修正: オートバトル撤廃、倍速切り替えのみ維持 -->
   <div id="battle-speed-controls" style="position:absolute; top:12px; right:calc(max(14px, env(safe-area-inset-right)) + 50px); display:flex; gap:8px; z-index:50;">
     <button id="btn-battle-speed" class="btn" style="padding: 4px 12px; font-size:13px; background: rgba(20,15,20,0.7); border:1.5px solid rgba(255,255,255,0.2); border-radius:6px; color:white;">速度 1.0倍</button>
@@ -175,7 +175,7 @@
       <div class="stage-clear-title">ステージクリア！</div>
       <div class="stage-clear-sub">ステージクリア！</div>
     </div>
-    <div id="game-over-overlay">
+    <div id="game-over-overlay" class="modal-overlay">
       <div class="game-over-box">
         <div class="game-over-title">ゲームオーバー</div>
         <div class="game-over-desc">みんな たおれてしまった…</div>
@@ -183,7 +183,7 @@
     </div>
 
     <!-- 2026/09/11 追加 / 2026/10/21 更新: 「魔法のフォーク」でひらがな一文字をなぞるミニゲーム -->
-    <div id="finisher-draw-overlay">
+    <div id="finisher-draw-overlay" class="modal-overlay">
       <div id="finisher-draw-prompt">フォークで 画面をなぞって とどめを刺せ！</div>
       <div id="finisher-draw-timer-track"><div id="finisher-draw-timer-fill"></div></div>
       <canvas id="finisher-draw-canvas"></canvas>
@@ -344,7 +344,7 @@
      起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
 ======================================================== -->
-<div id="title-screen">
+<div id="title-screen" class="modal-overlay">
   <div class="title-atmosphere" aria-hidden="true"><span class="title-spark spark-a">✦</span><span class="title-spark spark-b">✧</span><span class="title-spark spark-c">•</span><span class="title-cloud cloud-a"></span><span class="title-cloud cloud-b"></span></div>
   <div class="title-topline"><span class="title-world-mark">NIIGATA FOOD ADVENTURE</span><span class="title-version">ver. 1.0</span></div>
   <div class="title-hero-art" aria-hidden="true">
@@ -369,8 +369,8 @@
 </div>
 
 <!-- 新規開始時の主人公外見選択 -->
-<div id="appearance-modal" aria-hidden="true">
-  <div id="appearance-box" class="tag-panel" role="dialog" aria-modal="true" aria-labelledby="appearance-title">
+<div id="appearance-modal" class="modal-overlay" aria-hidden="true">
+  <div id="appearance-box" class="modal-box tag-panel" role="dialog" aria-modal="true" aria-labelledby="appearance-title">
     <div class="appearance-heading"><span class="appearance-kicker">NEW ADVENTURE</span><h2 id="appearance-title">主人公の見た目をえらぶ</h2><p>あとから装備で着せ替えもできるよ</p></div>
     <div class="appearance-body">
       <div class="appearance-stage">
@@ -390,8 +390,8 @@
 </div>
 
 <!-- タイトル画面の音量設定 -->
-<div id="audio-settings-modal" aria-hidden="true">
-  <div id="audio-settings-box" class="tag-panel">
+<div id="audio-settings-modal" class="modal-overlay" aria-hidden="true">
+  <div id="audio-settings-box" class="modal-box tag-panel">
     <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>設定</h2><p>画質と音量を、この端末に合わせて調整できます</p></div>
     <section class="settings-section" aria-label="画質">
       <h3 class="settings-heading">画質</h3>
@@ -455,7 +455,7 @@
 <!-- ========================================================
      島オーバーレイ (ステージ選択ハブ)
 ======================================================== -->
-<div id="island-overlay">
+<div id="island-overlay" class="modal-overlay">
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
   <div id="island-guide-hint" class="tag-panel">まずは タケオに 話しかけよう</div>
@@ -543,8 +543,8 @@
      島の釣り場・迷路内の釣りゲート(ステージ6)から共通で使う。
      画面全体を覆わない小さなパネルにして、3Dの世界を隠さないようにしている。
 ======================================================== -->
-<div id="fishing-ring-modal">
-  <div id="fishing-ring-box" class="tag-panel">
+<div id="fishing-ring-modal" class="modal-overlay">
+  <div id="fishing-ring-box" class="modal-box tag-panel">
     <div id="fishing-ring-prompt">静かな水面を見つめる…</div>
     <div id="fishing-ring-status" style="font-size:var(--fs-xs); font-weight:800; color:#3d6b7a; margin:5px 0;">食べられる魚: 0　えさ: 0こ</div>
     <div id="fishing-ring-wrap" style="display:none;">
@@ -558,8 +558,8 @@
      釣り成果お披露目カットイン (2026/09 追加)
      竿を掲げて釣った魚種・サイズ・食べられる魚+1を見せる小さな専用パネル。
 ======================================================== -->
-<div id="fish-catch-modal">
-  <div id="fish-catch-box" class="tag-panel">
+<div id="fish-catch-modal" class="modal-overlay">
+  <div id="fish-catch-box" class="modal-box tag-panel">
     <div class="modal-title display">つれた！</div>
     <div id="fish-catch-rare">★ レア！</div>
     <div id="fish-catch-art"></div>
@@ -579,8 +579,8 @@
 <!-- ========================================================
      進化専用モーダル (2026/08/17 追加)
 ======================================================== -->
-<div id="evolution-modal">
-  <div id="evolution-box" class="tag-panel">
+<div id="evolution-modal" class="modal-overlay">
+  <div id="evolution-box" class="modal-box tag-panel">
     <div id="evolution-stage-prompt" class="modal-title display">おや……？ ようすが……！</div>
     <div id="evolution-visual-wrap">
       <div id="evolution-light-aura"></div>
@@ -601,7 +601,7 @@
      電波人間風ステータス画面モーダル (画像1再現)
      戦闘勝利時のレベルアップおよびステータス詳細確認用
 ======================================================== -->
-<div id="denpa-status-modal" style="display:none;">
+<div id="denpa-status-modal" class="modal-overlay" style="display:none;">
   <div class="denpa-status-box">
     <div class="denpa-status-left">
       <div class="denpa-status-header">
@@ -675,8 +675,8 @@
      以前はキャラ1人ごとに個別の3Dお披露目ポップアップを出していたが、
      パーティ全員の成長を1画面にまとめて見せる形に変更した。
 ======================================================== -->
-<div id="battle-victory-modal">
-  <div id="battle-victory-box" class="tag-panel">
+<div id="battle-victory-modal" class="modal-overlay">
+  <div id="battle-victory-box" class="modal-box tag-panel">
     <div class="modal-title display">しょうり！</div>
     <div id="battle-victory-rewards"></div>
     <div id="battle-victory-party-list"></div>
@@ -687,8 +687,8 @@
 <!-- ========================================================
      もちものメニュー (2026/08/06 追加)
 ======================================================== -->
-<div id="inventory-modal">
-  <div id="inventory-box" class="tag-panel">
+<div id="inventory-modal" class="modal-overlay">
+  <div id="inventory-box" class="modal-box tag-panel">
     <div class="modal-title display">もちもの</div>
     <div id="inventory-list"></div>
     <button class="btn capture" id="btn-inventory-close">とじる</button>
@@ -698,8 +698,8 @@
 <!-- ========================================================
      やること帳 (2026/09/19 追加)
 ======================================================== -->
-<div id="todo-modal">
-  <div id="todo-box" class="tag-panel">
+<div id="todo-modal" class="modal-overlay">
+  <div id="todo-box" class="modal-box tag-panel">
     <div class="modal-title display">やること帳</div>
     <div id="todo-summary"></div>
     <div id="todo-list"></div>
@@ -710,8 +710,8 @@
 <!-- ========================================================
      あそびかたヘルプ (2026/09/19 追加)
 ======================================================== -->
-<div id="help-modal">
-  <div id="help-box" class="tag-panel">
+<div id="help-modal" class="modal-overlay">
+  <div id="help-box" class="modal-box tag-panel">
     <div class="modal-title display">あそびかた</div>
     <div id="help-current-guide" class="help-current-guide" role="status" aria-live="polite">
       <strong>いまのおすすめ</strong><p id="help-current-guide-text">パーティを確認して、島の外へ出よう。</p>
@@ -734,8 +734,8 @@
 <!-- ========================================================
      ガチャモーダル
 ======================================================== -->
-<div id="gacha-modal">
-  <div id="gacha-box" class="tag-panel">
+<div id="gacha-modal" class="modal-overlay">
+  <div id="gacha-box" class="modal-box tag-panel">
     <div class="modal-title display">そうびガチャ</div>
     <div id="gacha-tabs">
       <button class="btn" id="tab-equip">そうびガチャ (コイン30)</button>
@@ -752,8 +752,8 @@
 </div>
 
 <!-- たい肥の丘 -->
-<div id="compost-modal" role="dialog" aria-modal="true" aria-labelledby="compost-title">
-  <div id="compost-box" class="tag-panel">
+<div id="compost-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="compost-title">
+  <div id="compost-box" class="modal-box tag-panel">
     <div class="modal-title display" id="compost-title">たい肥の丘</div>
     <div class="compost-hill-art" aria-hidden="true">🌱</div>
     <div id="compost-stage" aria-live="polite"></div>
@@ -770,8 +770,8 @@
 <!-- ========================================================
      パーティ編成モーダル
 ======================================================== -->
-<div id="party-modal">
-  <div id="party-box" class="tag-panel">
+<div id="party-modal" class="modal-overlay">
+  <div id="party-box" class="modal-box tag-panel">
     <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center;">
       <span>パーティへんせい</span>
       <div style="display:flex; gap:4px;">
@@ -785,7 +785,7 @@
   </div>
 </div>
 
-<div id="nutrition-note-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="nutrition-note-title">
+<div id="nutrition-note-modal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="nutrition-note-title">
   <div class="nutrition-note-card">
     <div class="modal-title display" id="nutrition-note-title">栄養メモ</div>
     <p class="nutrition-note-warning">これはゲーム内の診断ではなく、食べ物と栄養を知るためのメモだよ。</p>
@@ -797,8 +797,8 @@
 <!-- ========================================================
      モンスター図鑑 (2026/08/04 追加。17シート参照)
 ======================================================== -->
-<div id="dex-modal">
-  <div id="dex-box" class="tag-panel">
+<div id="dex-modal" class="modal-overlay">
+  <div id="dex-box" class="modal-box tag-panel">
     <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center;">
       <span>モンスターずかん</span>
       <span id="dex-progress-count">0/0 はっけん</span>
@@ -807,7 +807,7 @@
     <div id="dex-grid"></div>
     <button class="btn" id="btn-dex-close">とじる</button>
   </div>
-  <div id="dex-detail-box" class="tag-panel" style="display:none;">
+  <div id="dex-detail-box" class="modal-box tag-panel" style="display:none;">
     <div id="dex-detail-content"></div>
     <button class="btn" id="btn-dex-detail-back">← いちらんに もどる</button>
   </div>
@@ -815,7 +815,7 @@
 
 <!-- 図鑑「新登録」演出画面 -->
 <div id="dex-new-registration">
-  <div id="dex-new-registration-box" class="tag-panel">
+  <div id="dex-new-registration-box" class="modal-box tag-panel">
     <div class="modal-title display">ずかんに とうろくされました！</div>
     <img id="dex-new-registration-icon" src="" alt="">
     <div id="dex-new-registration-name"></div>
@@ -828,8 +828,8 @@
 <!-- ========================================================
      3Dモデル鑑賞モード (Dex 3D Viewer) (2026/09/07 追加)
 ======================================================== -->
-<div id="dex-viewer-modal" style="display:none;">
-  <div id="dex-viewer-box" class="tag-panel">
+<div id="dex-viewer-modal" class="modal-overlay" style="display:none;">
+  <div id="dex-viewer-box" class="modal-box tag-panel">
     <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
       <div style="display:flex; align-items:center; gap:8px;">
         <span id="dex-viewer-title">3Dモデルかんしょう</span>
@@ -858,8 +858,8 @@
 </div>
 
 <!-- ステージクリア演出 (2026/08/13 追加): 金の宝箱を開けた時に使う -->
-<div id="loot-reveal-modal">
-  <div id="loot-reveal-box" class="tag-panel">
+<div id="loot-reveal-modal" class="modal-overlay">
+  <div id="loot-reveal-box" class="modal-box tag-panel">
     <div class="modal-title display">アイテムを げっと！</div>
     <div id="loot-reveal-icon"></div>
     <div id="loot-reveal-name"></div>
@@ -867,8 +867,8 @@
   </div>
 </div>
 
-<div id="stage-clear-modal">
-  <div id="stage-clear-box" class="tag-panel">
+<div id="stage-clear-modal" class="modal-overlay">
+  <div id="stage-clear-box" class="modal-box tag-panel">
     <div class="modal-title display">ステージクリア！</div>
     <div id="stage-clear-stagename"></div>
     <div id="stage-clear-loot-list"></div>
@@ -879,8 +879,8 @@
 <!-- ========================================================
      宝箱アイテム獲得ポップアップ演出 (Chest Loot Popup)
 ======================================================== -->
-<div id="chest-loot-modal" style="display:none;" role="dialog" aria-label="たからばこ">
-  <div id="chest-loot-box" class="tag-panel">
+<div id="chest-loot-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="たからばこ">
+  <div id="chest-loot-box" class="modal-box tag-panel">
     <div class="chest-loot-header">
       <div class="modal-title display chest-loot-title" id="chest-loot-title">宝箱をあけた</div>
     </div>
@@ -892,8 +892,8 @@
 <!-- ========================================================
      学びの回廊 神社クイズ (3Dアリーナ版・2026/08/10 採用)
 ======================================================== -->
-<div id="shrine-quiz-modal" style="display:none;" role="dialog">
-  <div id="shrine-quiz-box" class="tag-panel">
+<div id="shrine-quiz-modal" class="modal-overlay" style="display:none;" role="dialog">
+  <div id="shrine-quiz-box" class="modal-box tag-panel">
     <div id="shrine-quiz-gate-no"><span class="shrine-gate-dot"></span><span class="shrine-gate-dot"></span><span class="shrine-gate-dot"></span></div>
     <div id="shrine-quiz-title">まなびの鳥居</div>
     <div id="shrine-quiz-question"></div>
@@ -903,8 +903,8 @@
   </div>
 </div>
 
-<div id="shrine-result-modal" style="display:none;" role="dialog">
-  <div id="shrine-result-box" class="tag-panel">
+<div id="shrine-result-modal" class="modal-overlay" style="display:none;" role="dialog">
+  <div id="shrine-result-box" class="modal-box tag-panel">
     <div id="shrine-result-icon"></div>
     <div id="shrine-result-title" class="modal-title display"></div>
     <div id="shrine-result-body"></div>
@@ -916,7 +916,7 @@
      アイテムショップモーダル (2026/07/25 追加)
      もうひとつの家: ステージ2クリアで解放され、コインできずぐすりを買える
 ======================================================== -->
-<div id="shop-screen">
+<div id="shop-screen" class="modal-overlay">
   <div id="shop-canvas-wrap">
     <canvas id="shop-canvas"></canvas>
   </div>
@@ -941,8 +941,8 @@
      モーダル自体はどうぐや・ダイヤショップどちらの画面の上にも独立して重ねられる
      グローバルなポップアップなので、id(shop-quiz-*)は変更せずそのまま流用している。
 ======================================================== -->
-<div id="shop-quiz-modal">
-  <div id="shop-quiz-box" class="tag-panel">
+<div id="shop-quiz-modal" class="modal-overlay">
+  <div id="shop-quiz-box" class="modal-box tag-panel">
     <div id="shop-quiz-title">豆知識クイズ</div>
     <div id="shop-quiz-question"></div>
     <div id="shop-quiz-options"></div>
@@ -955,7 +955,7 @@
      ステージ選択画面 (2026/07/30 追加)
      港から船に乗るとここに遷移する。ステージごとの絵札+説明を並べたグリッド。
 ======================================================== -->
-<div id="stage-select-screen">
+<div id="stage-select-screen" class="modal-overlay">
   <!-- 2026/10/29 全面刷新: 参考デザインに合わせた冒険手帳/巻物型2カラムUI -->
   <div id="stage-select-topbar">
     <div id="stage-select-header-title">
@@ -1054,7 +1054,7 @@
      証の祭壇(ステージ10)まで毎回歩いて行かなくても、ここから
      直接EXステージの解放/挑戦ができるようにするための専用画面。
 ======================================================== -->
-<div id="ex-stage-select-screen">
+<div id="ex-stage-select-screen" class="modal-overlay">
   <div id="ex-stage-select-title" class="tag-panel display">EXステージを えらぼう</div>
   <div id="ex-stage-select-proof" class="tag-panel">証: <span id="ex-stage-select-proof-count">0</span>こ</div>
   <div id="ex-stage-select-progress" class="tag-panel"></div>
@@ -1078,7 +1078,7 @@
 ======================================================== -->
 <div id="catch-flash"></div>
 <!-- 汎用の画面フラッシュ(2026/08/15追加・仕様会議⑩: ガチャの高レア演出などで使う) -->
-<div id="screen-flash-global"></div>
+<div id="screen-flash-global" class="modal-overlay"></div>
 <div id="encounter-flash"></div>
 <div id="encounter-exclaim">！</div>
 <!-- マップ探索中、モンスターの頭上に表示するLvラベル (2026/08/15追加・仕様会議④) -->
@@ -1091,7 +1091,7 @@
      会話ウィンドウ (2026/07/26 追加: ストーリー演出用)
      タップ/クリックで次の行に進む。名前が無いナレーション行にも対応。
 ======================================================== -->
-<div id="dialogue-box" class="tag-panel">
+<div id="dialogue-box" class="modal-box tag-panel">
   <div id="dialogue-name-row">
     <img id="dialogue-portrait" alt="">
     <div id="dialogue-name"></div>
@@ -1118,55 +1118,65 @@
 <!-- ボスの間ゲート確認ダイアログ (2026/07/24 追加)
      2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="gate-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="gate-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div id="gate-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">ボスの間へ すすみますか？</div>
   <div id="gate-confirm-desc" style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">この先に入ると、たおすまで もどれません</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-gate-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
-    <button class="btn" id="btn-gate-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-gate-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+      <button class="btn btn-ok" id="btn-gate-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    </div>
   </div>
 </div>
 
 <!-- 学びの回廊 入口の確認ダイアログ (2026/08/11 追加)
      2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="corridor-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="corridor-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">学びの回廊に 入場しますか？</div>
   <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">鳥居をくぐって 3つの クイズに 挑戦しよう</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-corridor-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
-    <button class="btn" id="btn-corridor-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-corridor-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+      <button class="btn btn-ok" id="btn-corridor-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    </div>
   </div>
 </div>
 
 <!-- 釣りざおを投げるか確認するダイアログ (2026/08/11 追加) -->
-<div id="fishing-start-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="fishing-start-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">つりざおを なげますか？</div>
   <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">えさを 1こ つかいます</div>
   <div style="display:flex; justify-content:center; gap:8px; margin:-7px 0 13px; font-size:var(--fs-xs); font-weight:800; color:#3d6b7a;"><span id="fishing-rod-status">つりざお なし</span><span id="fishing-bait-status">えさ 0こ</span><span>魚 <span id="fish-food-count-confirm">0</span></span></div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-fishing-start-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">なげる</button>
-    <button class="btn" id="btn-fishing-start-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-fishing-start-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+      <button class="btn btn-ok" id="btn-fishing-start-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">なげる</button>
+    </div>
   </div>
 </div>
 
 <!-- 宝箱を開けるか確認するダイアログ (2026/07/25 追加)
      2026/09/01 追加(同日中に移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="chest-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="chest-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">たからばこを あけますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-chest-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">あける</button>
-    <button class="btn" id="btn-chest-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-chest-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+      <button class="btn btn-ok" id="btn-chest-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">あける</button>
+    </div>
   </div>
 </div>
 
 <!-- デコレーションアイテムの選択パネル (2026/09/01 追加)。上空視点で光るスポットをクリックして開く。
      一覧はJS(island-decoration.ts)側で動的に生成する(所持数によって出し分けるため)。 -->
-<div id="decoration-picker-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:18px 22px; min-width:260px; max-width:320px;">
+<div id="decoration-picker-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:18px 22px; min-width:260px; max-width:320px;">
   <div class="display" style="font-size:15px; margin-bottom:10px; color:var(--plum);">なにを かざる？</div>
   <div id="decoration-picker-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
-  <button class="btn" id="btn-decoration-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  <div class="modal-actions">
+    <button class="btn btn-danger" id="btn-decoration-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+  </div>
 </div>
 
 <!-- 島を見下ろして編集するデコレーションモードの操作バー。スポット選択後の操作だけを表示する。 -->
@@ -1187,7 +1197,7 @@
      ジョイスティック(左右倒し)も同じkeys['a']/keys['d']経由で自動的に効く。 -->
 <!-- 2026/10/08 修正: 以前は画面中央(top:50%)に大きく出ていて、向きを回している飾り本体が
      パネルの裏に隠れて見えなかった。画面下に寄せた横長の細いバーにして、飾りが見えるようにした。 -->
-<div id="decoration-rotate-panel" class="tag-panel" style="display:none; position:fixed; left:50%; transform:translateX(-50%); z-index:60; text-align:center; padding:10px 14px; width:min(94vw, 470px); box-sizing:border-box;">
+<div id="decoration-rotate-panel" class="modal-box tag-panel" style="display:none; position:fixed; left:50%; transform:translateX(-50%); z-index:60; text-align:center; padding:10px 14px; width:min(94vw, 470px); box-sizing:border-box;">
   <div style="display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
     <span class="display" style="font-size:14px; color:var(--plum);">むきを きめてね</span>
     <span id="decoration-rotate-item-name" style="font-size:12px; font-weight:700; opacity:0.8;"></span>
@@ -1196,8 +1206,10 @@
   <div style="display:flex; gap:8px; justify-content:center; align-items:center;">
     <button class="btn action-btn" data-key="a" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:20px; width:46px; height:46px; min-width:0; padding:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">↺</button>
     <button class="btn action-btn" data-key="d" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:20px; width:46px; height:46px; min-width:0; padding:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">↻</button>
-    <button class="btn" id="btn-decoration-rotate-confirm" style="background:var(--green); box-shadow:2px 2px 0 var(--ink); padding:8px 14px;">これにする</button>
-    <button class="btn" id="btn-decoration-rotate-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink); padding:8px 14px;">やめる</button>
+    <div class="modal-actions" style="margin-left:4px;">
+      <button class="btn btn-danger" id="btn-decoration-rotate-cancel" style="background:var(--red); box-shadow:2px 2px 0 var(--ink); padding:8px 14px;">やめる</button>
+      <button class="btn btn-ok" id="btn-decoration-rotate-confirm" style="background:var(--green); box-shadow:2px 2px 0 var(--ink); padding:8px 14px;">これにする</button>
+    </div>
   </div>
 </div>
 
@@ -1211,11 +1223,13 @@
      隠れてしまい、タイトルの「はじめから」から出す確認(セーブ消去確認)が見えるのに押せない
      状態になっていた。このダイアログはゲーム中の他の確認(はい/いいえ)と違い、タイトル画面が
      まだ表示されている段階でも出るため、タイトルより確実に手前(z-index:150)にしてある。 -->
-<div id="generic-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:150; text-align:center; padding:20px 26px; min-width:260px; max-width:320px;">
+<div id="generic-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:150; text-align:center; padding:20px 26px; min-width:260px; max-width:320px;">
   <div class="display" id="generic-confirm-message" style="font-size:15px; margin-bottom:16px; color:var(--plum); white-space:pre-line;"></div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-generic-confirm-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
-    <button class="btn" id="btn-generic-confirm-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-generic-confirm-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+      <button class="btn btn-ok" id="btn-generic-confirm-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    </div>
   </div>
 </div>
 
@@ -1223,11 +1237,13 @@
      2026/09/01 追加(同日中に移行): 上の汎用ConfirmDialogシステムに移行したため、
      このパネル自体はもう使われていない。撤去予定だが、他の確認ダイアログを移行する際の
      「移行前後の見た目を見比べる」参考として、しばらく残しておく。 -->
-<div id="decoration-remove-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="decoration-remove-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">かたづけますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-decoration-remove-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">かたづける</button>
-    <button class="btn" id="btn-decoration-remove-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-decoration-remove-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+      <button class="btn btn-ok" id="btn-decoration-remove-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">かたづける</button>
+    </div>
   </div>
 </div>
 
@@ -1235,18 +1251,20 @@
      宝箱と同じく「回復しますか？」を選べるようにして、通りすがりに気づかず消費(?)されるのを防ぐ)
      2026/09/01 追加(同日中に移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="heal-spot-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="heal-spot-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">いやしのいずみ</div>
   <div style="font-size:var(--fs-xs); opacity:0.8; margin-bottom:16px; font-weight:700;">やすんで なかま全員のHP/MPを 回復しますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-heal-spot-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">やすむ</button>
-    <button class="btn" id="btn-heal-spot-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-heal-spot-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+      <button class="btn btn-ok" id="btn-heal-spot-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">やすむ</button>
+    </div>
   </div>
 </div>
 
 
 <!-- ボックスの子を食べるか確認するダイアログ (2026/08/01 追加。11_胃袋システム item8 / 12_食中毒システム item5) -->
-<div id="eat-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
+<div id="eat-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:70; text-align:center; padding:20px 26px; min-width:270px;">
   <div id="eat-confirm-title" class="display" style="font-size:15px; margin-bottom:8px; color:var(--plum);">この子を 食べますか？</div>
   <div id="eat-confirm-stats"></div>
   <div id="eat-confirm-desc" style="font-size:var(--fs-xs); opacity:0.85; margin-bottom:10px; font-weight:700; line-height:1.5;">一度食べると、もとにはもどせません</div>
@@ -1255,37 +1273,43 @@
     今日はもう表示しない
   </label>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-eat-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">食べる</button>
-    <button class="btn" id="btn-eat-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-eat-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+      <button class="btn btn-ok" id="btn-eat-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">食べる</button>
+    </div>
   </div>
 </div>
 
 <!-- どうぐやに入るか確認するダイアログ (2026/07/28 追加) -->
 <!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="shop-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">どうぐやに 行きますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
-    <button class="btn" id="btn-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+      <button class="btn btn-ok" id="btn-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    </div>
   </div>
 </div>
 
 <!-- ダイヤショップに入るか確認するダイアログ -->
 <!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="diamond-shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="diamond-shop-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">ダイヤのお店に 行きますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-diamond-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
-    <button class="btn" id="btn-diamond-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-diamond-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+      <button class="btn btn-ok" id="btn-diamond-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    </div>
   </div>
 </div>
 
 <!-- ========================================================
      ダイヤショップ画面 (2026/08/03 追加)
 ======================================================== -->
-<div id="diamond-shop-screen">
+<div id="diamond-shop-screen" class="modal-overlay">
   <div id="diamond-shop-canvas-wrap">
     <canvas id="diamond-shop-canvas"></canvas>
   </div>
@@ -1301,11 +1325,13 @@
 <!-- 食材合成屋に入るか確認するダイアログ (2026/08/13 追加) -->
 <!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="fusion-shop-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="fusion-shop-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">食材合成屋に 行きますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-fusion-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
-    <button class="btn" id="btn-fusion-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-fusion-shop-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">いいえ</button>
+      <button class="btn btn-ok" id="btn-fusion-shop-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">はい</button>
+    </div>
   </div>
 </div>
 
@@ -1314,7 +1340,7 @@
      「ガチャの建物」に誰も入れなかった問題への対応として新設。
      手持ちの仲間2体をかけあわせて、ランダムな新しい仲間1体を生み出すミニゲーム。
 ======================================================== -->
-<div id="fusion-shop-screen">
+<div id="fusion-shop-screen" class="modal-overlay">
   <div id="fusion-shop-canvas-wrap">
     <canvas id="fusion-shop-canvas"></canvas>
   </div>
@@ -1328,7 +1354,7 @@
 </div>
 
 <!-- 2026/08/14 追加: 合成演出モーダル(混ぜ合わせ→バースト→結果発表) -->
-<div id="fusion-reveal-modal">
+<div id="fusion-reveal-modal" class="modal-overlay">
   <div id="fusion-reveal-mix-stage">
     <img id="fusion-reveal-icon-a" class="fusion-reveal-mix-icon" src="" alt="">
     <div id="fusion-reveal-pot"><div id="fusion-reveal-pot-shape"></div></div>
@@ -1351,7 +1377,7 @@
      「自分だけの仲間を描いてみよう」と誘う一度きりのイベント用モーダル。
      ロジックは js/character-draw.ts。
 ======================================================== -->
-<div id="ally-draw-modal">
+<div id="ally-draw-modal" class="modal-overlay">
   <div id="ally-draw-panel" class="tag-panel">
     <div id="ally-draw-title">じぶんだけの<br>「はじめての仲間」を描こう！</div>
     <div id="ally-draw-form">
@@ -1391,11 +1417,13 @@
 <!-- 港で船に乗るか確認するダイアログ (2026/07/30 追加) -->
 <!-- 2026/09/03 追加(移行): 汎用ConfirmDialog(generic-confirm-panel)に移行したため、
      このパネル自体はもう使われていない。他の確認ダイアログを移行する際の参考として残す。 -->
-<div id="port-confirm-panel" class="tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
+<div id="port-confirm-panel" class="modal-box tag-panel" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:60; text-align:center; padding:20px 26px; min-width:260px;">
   <div class="display" style="font-size:15px; margin-bottom:16px; color:var(--plum);">船で ステージへ むかいますか？</div>
   <div style="display:flex; gap:10px; justify-content:center;">
-    <button class="btn" id="btn-port-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">のる</button>
-    <button class="btn" id="btn-port-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-port-no" style="background:var(--red); box-shadow:2px 2px 0 var(--ink);">やめる</button>
+      <button class="btn btn-ok" id="btn-port-yes" style="background:var(--green); box-shadow:2px 2px 0 var(--ink);">のる</button>
+    </div>
   </div>
 </div>
 
@@ -1406,8 +1434,8 @@
 <!-- 2026/09/16 追加: 「画面フェード遷移がほしい」との要望を受けた汎用シーン切り替え用オーバーレイ。
      opening-fadeと違い常設で使い回す(class切り替えではなくopacityを直接JSから操作する)。
      まずは戦闘の開始/終了に使用。 -->
-<div id="scene-fade-overlay"></div>
-<div id="opening-sea-overlay"></div>
+<div id="scene-fade-overlay" class="modal-overlay"></div>
+<div id="opening-sea-overlay" class="modal-overlay"></div>
 
 <!-- ========================================================
      スマホ向け移動操作 (2026/07/26 追加 / 2026/08/13 十字キー→アナログジョイスティックに変更)
@@ -1518,8 +1546,8 @@
 <script src="js/main.ts"></script>
 -->
 
-<div id="cooking-modal" role="dialog" aria-label="料理・おべんとう">
-  <div id="cooking-box" class="tag-panel">
+<div id="cooking-modal" class="modal-overlay" role="dialog" aria-label="料理・おべんとう">
+  <div id="cooking-box" class="modal-box tag-panel">
     <div class="modal-title display">料理・おべんとう</div>
     <p id="cooking-status" class="cooking-status"></p>
     <p class="cooking-help">魚や仲間の力をこめて、探索のおともを作ろう！</p>

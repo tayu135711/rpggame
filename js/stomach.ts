@@ -725,8 +725,28 @@ function openNutritionNotes(): void {
   const modal = document.getElementById('nutrition-note-modal');
   const list = document.getElementById('nutrition-note-list');
   if (!modal || !list || typeof getNutritionKnowledgeEntries !== 'function') return;
+
+  const assessment = assessNutrition(nutrientBuffer);
+  const recoveryText = assessment.recoveryNutrients.length > 0
+    ? `つぎは ${assessment.recoveryNutrients.map(n => NUTRIENT_NAMES[n]).join(' / ')} がおすすめ！`
+    : assessment.state === 'insufficient' ? 'いろいろな食べ物をためしてみよう' : '3つの栄養がばっちり揃っています！';
+  const biasText = assessment.repeated.length > 0
+    ? `${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join(' / ')} が重なっています`
+    : '';
+
+  const headerHtml = `
+    <div class="nutrition-note-guide-card">
+      <div class="nutrition-balance-rule-title">⚡ ルール：3枠すべて違うと バランス総攻撃！</div>
+      <p style="margin:4px 0 6px; font-size:var(--fs-xs); color:var(--ink);">食べた仲間の栄養は胃袋に最大3つたまります。3枠がすべて異なる栄養（たんぱく質・炭水化物・ビタミン等）になると、戦闘中に大威力の「バランス総攻撃！」が使えます。</p>
+      <div class="nutrition-note-current-status">
+        <strong>現在の胃袋のアドバイス：</strong>
+        <span>${biasText ? biasText + '。' : ''}${recoveryText}</span>
+      </div>
+    </div>
+  `;
+
   const entries = getNutritionKnowledgeEntries();
-  list.innerHTML = entries.map((entry) => `<article class="nutrition-note-entry"><h3>${escapeNutritionNoteText(entry.target)}</h3><strong>${escapeNutritionNoteText(entry.title)}</strong><p>${escapeNutritionNoteText(entry.content)}</p></article>`).join('');
+  list.innerHTML = headerHtml + entries.map((entry) => `<article class="nutrition-note-entry"><h3>${escapeNutritionNoteText(entry.target)}</h3><strong>${escapeNutritionNoteText(entry.title)}</strong><p>${escapeNutritionNoteText(entry.content)}</p></article>`).join('');
   modal.style.display = 'flex';
 }
 
@@ -742,7 +762,7 @@ document.getElementById('nutrition-note-modal')?.addEventListener('click', (even
   if (event.target === event.currentTarget) closeNutritionNotes();
 });
 
-/** 栄養カルテの小さな表示を更新する(2026/10/26 追加)。 */
+/** 栄養カルテの小さな表示を更新する(2026/10/26 追加、2026/11/09 1行コンパクト化)。 */
 function updateNutritionStatusUI(): void {
   const panel = document.getElementById('nutrition-status-panel');
   if (!panel) return;
@@ -760,14 +780,19 @@ function updateNutritionStatusUI(): void {
   const counts = new Map<Nutrient, number>();
   assessment.nutrients.forEach((n) => counts.set(n, (counts.get(n) || 0) + 1));
   const chips = NUTRIENT_IDS.filter(n => counts.has(n)).map(n => `<span class="nutrition-chip nutrition-${n}">${NUTRIENT_NAMES[n]} ×${counts.get(n)}</span>`).join('');
-  const recovery = assessment.recoveryNutrients.length > 0
-    ? `<small>つぎは ${assessment.recoveryNutrients.map(n => NUTRIENT_NAMES[n]).join(' / ')} がおすすめ</small>`
-    : assessment.state === 'insufficient' ? '<small>いろいろな 食べ物を ためよう</small>' : '';
-  const biasNote = assessment.repeated.length > 0
-    ? `<small class="nutrition-bias-note">${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join(' / ')} が重なっています</small>`
-    : '';
-  const delta = nutritionChangeNote ? `<small class="nutrition-delta">${escapeNutritionNoteText(nutritionChangeNote)}</small>` : '';
-  panel.innerHTML = `<div class="nutrition-status-title"><span>栄養カルテ</span><strong class="nutrition-state-${stateClass}">${visibleStateText}</strong></div><div class="nutrition-chips">${chips || '<span class="nutrition-empty">からっぽ</span>'}</div>${delta}${biasNote}${recovery}<small class="nutrition-balance-rule">3枠すべて違うと バランス総攻撃！</small><button class="nutrition-note-button" type="button" onclick="openNutritionNotes()">栄養メモを読む</button>`;
+
+  // 2026/11/09 改修: 詳細や操作ボタンを押し下げないよう、カルテ本体は1行のコンパクト表示に集約。
+  // ルール(3枠すべて違うと バランス総攻撃！)やアドバイスは「栄養メモを読む」内で詳しく案内する。
+  panel.innerHTML = `
+    <div class="nutrition-status-compact">
+      <div class="nutrition-compact-main">
+        <span class="nutrition-status-title-badge">栄養カルテ</span>
+        <strong class="nutrition-state-${stateClass}">${visibleStateText}</strong>
+        <div class="nutrition-chips">${chips || '<span class="nutrition-empty">からっぽ</span>'}</div>
+      </div>
+      <button class="nutrition-note-button" type="button" onclick="openNutritionNotes()" title="栄養メモとルールを読む">栄養メモを読む</button>
+    </div>
+  `;
   panel.className = `nutrition-status-panel nutrition-state-${stateClass}`;
   updateNutritionBattleUI();
 }

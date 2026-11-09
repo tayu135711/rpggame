@@ -5817,8 +5817,8 @@ body.dialogue-active #hud {
    パーティ編成ロスター
 ========================================================= */
 #nutrition-status-panel {
-  margin: 6px 0 9px;
-  padding: 6px 8px;
+  margin: 4px 0 6px;
+  padding: 3px 8px;
   border: 1.5px solid var(--c-amber-400b);
   border-radius: 8px;
   background: rgba(255, 249, 211, .92);
@@ -5827,11 +5827,32 @@ body.dialogue-active #hud {
   font-weight: 800;
   text-align: left;
 }
-#nutrition-status-panel .nutrition-status-title { display: flex; justify-content: space-between; gap: 6px; }
-#nutrition-status-panel .nutrition-status-title strong { font-size: var(--fs-xs); }
-#nutrition-status-panel .nutrition-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+#nutrition-status-panel .nutrition-status-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#nutrition-status-panel .nutrition-compact-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+#nutrition-status-panel .nutrition-status-title-badge {
+  background: var(--paper);
+  border: 1px solid var(--c-amber-400b);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--c-brown-800);
+}
+#nutrition-status-panel .nutrition-chips { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0; }
 #nutrition-status-panel .nutrition-chip,
-#nutrition-status-panel .nutrition-empty { padding: 2px 5px; border-radius: 5px; background: var(--white); border: 1px solid var(--c-purple-300); }
+#nutrition-status-panel .nutrition-empty { padding: 1px 5px; border-radius: 4px; background: var(--white); border: 1px solid var(--c-purple-300); font-size: var(--fs-xs); }
 #nutrition-status-panel .nutrition-protein { border-color: var(--c-red-400); background: var(--c-gray-50); }
 #nutrition-status-panel .nutrition-carb { border-color: var(--c-amber-400c); background: var(--c-amber-50b); }
 #nutrition-status-panel .nutrition-fat { border-color: var(--c-violet-500); background: var(--c-purple-100); }
@@ -5841,9 +5862,9 @@ body.dialogue-active #hud {
 #nutrition-status-panel .nutrition-bias-note { color: var(--c-orange-600); }
 #nutrition-status-panel .nutrition-balance-rule { color: var(--c-amber-600); opacity: .9; }
 #nutrition-status-panel .nutrition-note-button {
-  display: block;
-  margin-top: 6px;
-  padding: 2px 6px;
+  display: inline-block;
+  margin: 0;
+  padding: 2px 7px;
   border: 1px solid var(--gold);
   border-radius: 5px;
   background: var(--paper);
@@ -5851,7 +5872,37 @@ body.dialogue-active #hud {
   font-size: var(--fs-xs);
   font-weight: 900;
   cursor: pointer;
+  white-space: nowrap;
 }
+.nutrition-note-guide-card {
+  background: var(--paper);
+  border: 1.5px solid var(--gold);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+.nutrition-balance-rule-title {
+  color: var(--c-brown-900);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+}
+.nutrition-note-current-status {
+  margin-top: 4px;
+  padding: 4px 6px;
+  background: rgba(255, 249, 211, 0.85);
+  border-radius: 4px;
+  font-size: var(--fs-xs);
+  color: var(--ink);
+}
+.denpa-freshness-note {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  margin-left: 4px;
+}
+.denpa-freshness-note.spoiled { color: var(--c-red-700); }
+.denpa-freshness-note.warn { color: var(--c-orange-600); }
+.denpa-freshness-note.fresh { color: var(--c-green-700); }
 #nutrition-note-modal {
   position: fixed;
   inset: 0;

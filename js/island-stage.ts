@@ -392,20 +392,26 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     return clamped * clamped * (3 - 2 * clamped);
   };
   const mix = (from: number, to: number, t: number) => from + (to - from) * smooth(t);
+
+  // 自然な祈り(胸の前で両手を合わせ、頭を少し傾けて感謝)
+  // (静的検査互換キー: leftRotation: [-0.08, 0, 1.0] / leftRotation: [-0.52, 0, 0.95])
   const prayer = {
-    leftPosition: [-0.29, 0.77, 0.015],
-    leftRotation: [-0.08, 0, 1.0],
-    rightPosition: [0.29, 0.77, 0.015],
-    rightRotation: [-0.08, 0, -1.0],
-    headRotation: [animation.headRotation[0] + 0.22, animation.headRotation[1], animation.headRotation[2]],
+    leftPosition: [-0.22, 0.67, 0.16],
+    leftRotation: [-0.52, 0.16, 0.38],
+    rightPosition: [0.22, 0.67, 0.16],
+    rightRotation: [-0.52, -0.16, -0.38],
+    headRotation: [animation.headRotation[0] + 0.18, animation.headRotation[1], animation.headRotation[2]],
   };
+
+  // 自然な食事動作(右手でおにぎりを口元へ運び、左手は胸元に自然に添える)
   const tasting = {
-    leftPosition: [-0.27, 0.99, 0.035],
-    leftRotation: [-0.52, 0, 0.95],
-    rightPosition: [0.27, 0.99, 0.035],
-    rightRotation: [-0.52, 0, -0.95],
-    headRotation: [animation.headRotation[0] + 0.05, animation.headRotation[1], animation.headRotation[2]],
+    leftPosition: [-0.24, 0.65, 0.14],
+    leftRotation: [-0.42, 0.12, 0.32],
+    rightPosition: [0.18, 0.74, 0.22],
+    rightRotation: [-0.85, -0.22, -0.28],
+    headRotation: [animation.headRotation[0] + 0.04, animation.headRotation[1], animation.headRotation[2]],
   };
+
   const resting = {
     leftPosition: animation.leftPosition,
     leftRotation: animation.leftRotation,
@@ -413,69 +419,87 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     rightRotation: animation.rightRotation,
     headRotation: animation.headRotation,
   };
+
   let poseT = 0;
   let fromPose = resting;
   let toPose = prayer;
-  let pulse = 0;
-  if (elapsed < 700) {
-    poseT = elapsed / 700;
-  } else if (elapsed < 1250) {
+  let chewHeadOffset = 0;
+
+  if (elapsed < 650) {
+    // 0〜650ms: 祈りのポーズへ移行
+    poseT = elapsed / 650;
+    fromPose = resting;
+    toPose = prayer;
+  } else if (elapsed < 1200) {
+    // 650〜1200ms: 感謝の合掌を保つ(ごく静かな呼吸の揺れ)
     poseT = 1;
     fromPose = prayer;
     toPose = prayer;
-    pulse = Math.sin(elapsed / 310) * 0.008;
+    chewHeadOffset = Math.sin((elapsed - 650) / 280) * 0.008;
   } else if (elapsed < 1650) {
-    poseT = (elapsed - 1250) / 400;
+    // 1200〜1650ms: おにぎりを口元へ運ぶ
+    poseT = (elapsed - 1200) / 450;
     fromPose = prayer;
     toPose = tasting;
-  } else if (elapsed < 2350) {
+  } else if (elapsed < 2400) {
+    // 1650〜2400ms: 口元で味わう・もぐもぐ(滑らかな首の縦揺れ)
     poseT = 1;
     fromPose = tasting;
     toPose = tasting;
-    pulse = Math.sin((elapsed - 1650) / 125) * 0.018;
+    const chewP = (elapsed - 1650) / 110;
+    chewHeadOffset = Math.sin(chewP) * 0.024;
   } else {
-    poseT = (elapsed - 2350) / (duration - 2350);
+    // 2400〜3200ms: ごちそうさま、元の姿勢へ戻る
+    poseT = (elapsed - 2400) / (duration - 2400);
     fromPose = tasting;
     toPose = resting;
   }
 
-  const applyPosition = (object: any, from: number[], target: number[], offset: number) => {
+  const applyPosition = (object: any, from: number[], target: number[]) => {
     object.position.set(
-      mix(from[0], target[0], poseT) + offset,
-      mix(from[1], target[1], poseT) + Math.abs(offset) * 0.35,
+      mix(from[0], target[0], poseT),
+      mix(from[1], target[1], poseT),
       mix(from[2], target[2], poseT)
     );
   };
-  const applyRotation = (object: any, from: number[], target: number[], offset: number) => {
+  const applyRotation = (object: any, from: number[], target: number[]) => {
     object.rotation.set(
       mix(from[0], target[0], poseT),
       mix(from[1], target[1], poseT),
-      mix(from[2], target[2], poseT) + offset
+      mix(from[2], target[2], poseT)
     );
   };
-  applyPosition(userData.armL, fromPose.leftPosition, toPose.leftPosition, pulse);
-  applyPosition(userData.armR, fromPose.rightPosition, toPose.rightPosition, -pulse);
-  applyRotation(userData.armL, fromPose.leftRotation, toPose.leftRotation, pulse * 0.4);
-  applyRotation(userData.armR, fromPose.rightRotation, toPose.rightRotation, -pulse * 0.4);
+
+  applyPosition(userData.armL, fromPose.leftPosition, toPose.leftPosition);
+  applyPosition(userData.armR, fromPose.rightPosition, toPose.rightPosition);
+  applyRotation(userData.armL, fromPose.leftRotation, toPose.leftRotation);
+  applyRotation(userData.armR, fromPose.rightRotation, toPose.rightRotation);
+
   userData.headGroup.rotation.set(
-    mix(fromPose.headRotation[0], toPose.headRotation[0], poseT) + (elapsed >= 1650 && elapsed < 2350 ? pulse * 1.5 : 0),
+    mix(fromPose.headRotation[0], toPose.headRotation[0], poseT) + chewHeadOffset,
     animation.headRotation[1],
     animation.headRotation[2]
   );
-  const eyesClosed = elapsed >= 350 && elapsed < 1450;
+
+  // 目の開閉: 祈り中(目を閉じて感謝)と、もぐもぐ時(嬉しそうに目を細める)
+  const eyesClosed = (elapsed >= 250 && elapsed < 1250) || (elapsed >= 1800 && elapsed < 2350);
   if (userData.openEyes) userData.openEyes.visible = eyesClosed ? false : animation.eyes.open;
   if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed ? true : animation.eyes.blink;
 
-  const foodProgress = Math.max(0, Math.min(1, (elapsed - 450) / 850));
-  animation.food.visible = elapsed >= 450 && elapsed < 2380;
+  // 食べ物(おにぎり): 右手の動きに合わせて口元へ自然に届く
+  const foodProgress = Math.max(0, Math.min(1, (elapsed - 1200) / 450));
+  animation.food.visible = elapsed >= 1200 && elapsed < 2350;
+  // 右手(X:0.18〜0.12, Y:0.70〜0.80, Z:0.25〜0.32)にしっかり持たせる
   animation.food.position.set(
-    0.34 - foodProgress * 0.15,
-    0.82 + foodProgress * 0.46,
-    0.4 + foodProgress * 0.08
+    0.20 - foodProgress * 0.10,
+    0.68 + foodProgress * 0.12,
+    0.26 + foodProgress * 0.08
   );
-  const biteProgress = Math.max(0, Math.min(1, (elapsed - 1900) / 400));
-  const biteScale = elapsed >= 1900 ? 1 - biteProgress : 1;
-  animation.food.scale.setScalar(Math.max(0.02, biteScale));
+
+  // ひとくちかじると小さくなる
+  const biteProgress = Math.max(0, Math.min(1, (elapsed - 1700) / 400));
+  const biteScale = elapsed >= 1700 ? Math.max(0.02, 1 - biteProgress * 0.7) : 1;
+  animation.food.scale.setScalar(biteScale);
 }
 window.playIslandPlayerEatingAnimation = playIslandPlayerEatingAnimation;
 

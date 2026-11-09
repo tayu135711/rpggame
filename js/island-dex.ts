@@ -317,6 +317,8 @@ function getDenpaRosterEntries(): DenpaRosterEntry[] {
   const entries: DenpaRosterEntry[] = [];
   
   partyFighters.forEach((f, idx) => {
+    // 2026/11/09 改修: 主人公(あなた)は上部の編成トレイのみに配置し、一覧からは除外して二重表示と誤操作を防ぐ
+    if (f.isTrainer) return;
     entries.push({ f, isParty: true, boxIdx: -1, partyIdx: idx });
   });
 
@@ -608,6 +610,11 @@ function renderDenpaRosterView(): void {
     const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary" onclick="openEquipManager(${partyIdx})">そうび変更</button>` : '';
 
     const selFreshInfo = getDenpaFreshnessInfo(sel);
+    const selFreshHint = selFreshInfo?.cls === 'spoiled'
+      ? '（消費期限切れ・食中毒注意）'
+      : selFreshInfo?.cls === 'warn'
+      ? '（賞味期限切れ・風味低下）'
+      : '（新鮮・能力万全）';
     const freshnessRowHtml = selFreshInfo ? `
       <div class="denpa-detail-freshness-row">
         <span class="denpa-freshness-pill ${selFreshInfo.cls}">${selFreshInfo.icon} ${escapeHtml(selFreshInfo.label)}</span>
@@ -615,6 +622,7 @@ function renderDenpaRosterView(): void {
           <div class="denpa-freshness-meter-fill ${selFreshInfo.cls}" style="width:${selFreshInfo.pct}%;"></div>
         </div>
         <span class="denpa-freshness-time ${selFreshInfo.cls}">${escapeHtml(selFreshInfo.deadlineText)}</span>
+        <span class="denpa-freshness-note ${selFreshInfo.cls}">${selFreshHint}</span>
       </div>
     ` : '';
 
@@ -666,6 +674,7 @@ function renderDenpaRosterView(): void {
         <span><b>カードを選ぶ</b> → 下に詳細</span>
         <span><i class="denpa-guide-add">＋</i> パーティへ入れる</span>
         <span><i class="denpa-guide-remove">✓</i> パーティから外す</span>
+        <span class="denpa-guide-legend">枠色: <span style="color:var(--c-green-700); font-weight:900;">🌿新鮮</span> / <span style="color:var(--c-orange-600); font-weight:900;">⚠️注意</span> / <span style="color:var(--c-red-600); font-weight:900;">☠️危険</span></span>
       </div>
 
       <div class="denpa-grid-wrapper">

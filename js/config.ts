@@ -206,8 +206,9 @@ const PLAYER_SPEED   = 4.8;
 const ENCOUNTER_DIST = 1.6;
 
 // 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する
-const PLAYER_FIELD_SCALE  = 0.55; // フィールド(迷路)の主人公サイズ
-const PLAYER_ISLAND_SCALE = 0.62; // 島(拠点)・島導入演出の主人公サイズ
+// 2026/11/09 調整: 探索時の視認性向上のため、主人公・NPC・仲間を一括で約30%拡大
+const PLAYER_FIELD_SCALE  = 0.72; // フィールド(迷路)の主人公サイズ (0.55→0.72)
+const PLAYER_ISLAND_SCALE = 0.78; // 島(拠点)・島導入演出の主人公サイズ (0.62→0.78)
 const PLAYER_BATTLE_SCALE = 0.45; // 戦闘の主人公サイズ
 window.PLAYER_FIELD_SCALE  = PLAYER_FIELD_SCALE;
 window.PLAYER_ISLAND_SCALE = PLAYER_ISLAND_SCALE;
@@ -219,8 +220,8 @@ window.PLAYER_BATTLE_SCALE = PLAYER_BATTLE_SCALE;
 // 目安の「見た目の高さ」= 素の高さ × 倍率 → 主人公1.05 / タケオ1.26 / 旅のひろい屋1.05。
 // 島の画面で主人公が小さく他人に見えるとの指摘を受け、主人公とNPCを見分けやすい大きさへ調整。
 const ISLAND_TAKEO_SCALE        = PLAYER_ISLAND_SCALE; // タケオ: 主人公と同じ倍率(素の背が約1.2倍なので大人らしく少し大きく見える)
-const ISLAND_FORAGE_NPC_SCALE   = 0.70;                // 旅のひろい屋
-const ISLAND_RESIDENT_SCALE     = 0.48;                // 島で暮らす仲間モンスター
+const ISLAND_FORAGE_NPC_SCALE   = 0.92;                // 旅のひろい屋 (0.70→0.92)
+const ISLAND_RESIDENT_SCALE     = 0.60;                // 島で暮らす仲間モンスター (0.48→0.60)
 
 // 2026/11/04 追加: 村人NPC(迷路・村・村の家の中)の見た目の高さ。主人公のフィールドの高さ(素の高さ1.69 × PLAYER_FIELD_SCALE)に対する比で決める。
 // 以前の村人は縮尺なしで高さ1.85 = 主人公(0.93)の約2倍だった。大人は主人公より少し大きく、子どもは小さく。

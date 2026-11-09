@@ -3526,7 +3526,12 @@ html.is-touch-device #mobile-action   { display: block; }
 /* =========================================================
    会話ウィンドウ (2026/07/26 追加)
 ========================================================= */
+@keyframes dialogue-box-pop-in {
+  from { opacity: 0; transform: translateX(-50%) scale(0.96); }
+  to   { opacity: 1; transform: translateX(-50%) scale(1); }
+}
 #dialogue-box {
+  animation: dialogue-box-pop-in 0.16s ease-out !important;
   display: none;
   position: fixed;
   left: 50%;
@@ -9278,8 +9283,14 @@ body.dialogue-active #hud {
   transform: translate(-50%, -50%);
   text-align: center;
 }
-.modal-centered.modal-box {
-  animation: modal-box-pop-in-centered 0.18s ease-out;
+.modal-centered.modal-box,
+.modal-centered,
+.confirm-panel,
+#generic-confirm-panel,
+#eat-confirm-panel,
+#diamond-confirm-panel,
+#fishing-start-confirm-panel {
+  animation: modal-box-pop-in-centered 0.18s ease-out !important;
 }
 
 .confirm-panel {
@@ -9314,6 +9325,8 @@ body.dialogue-active #hud {
   box-shadow: 4px 4px 0 var(--ink);
   font-size: var(--fs-sm);
   line-height: 1.6;
+}
+.modal-box:not(.modal-centered):not(#dialogue-box):not(.confirm-panel) {
   animation: modal-box-pop-in 0.2s ease-out;
 }
 @media (max-width: 560px) {

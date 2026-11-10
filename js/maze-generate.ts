@@ -3025,7 +3025,7 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
       [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6],
       [1.0, 0], [-1.0, 0], [0, 1.0], [0, -1.0]
     ];
-    for (const [ox, oz] of offsets) {
+    for (const [ox = 0, oz = 0] of offsets) {
       if (!collidesWithWalls(dx + ox, dz + oz, 0.45)) {
         dx += ox;
         dz += oz;

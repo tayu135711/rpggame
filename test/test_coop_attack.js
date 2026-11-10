@@ -315,9 +315,10 @@ check('魚種ごとに栄養が増える: 青魚=たんぱく質 / 白身魚=ミ
     && ev('getNutrientOfFish("マグロ")') === 'fat';
 })());
 ev('addNutrient("carb"); addNutrient("protein");');
-check('総攻撃を変える栄養は、実装済みのもの(たんぱく質)。炭水化物だけなら無し', ev('pickAllOutNutrient()') === 'protein');
+// 2026/10/15以降: 5栄養すべてに連携攻撃の属性がある(炭水化物=光)。いちばん新しい栄養が選ばれる
+check('総攻撃を変える栄養は、いちばん新しいもの(たんぱく質)', ev('pickAllOutNutrient()') === 'protein');
 ev('nutrientBuffer.length = 0; addNutrient("carb");');
-check('炭水化物だけでは総攻撃は変わらない(null)', ev('pickAllOutNutrient()') === null);
+check('炭水化物だけでも光の連携攻撃になる(carb)', ev('pickAllOutNutrient()') === 'carb');
 ev('nutrientBuffer.length = 0; ["protein","carb","protein","vitamin","protein"].forEach(addNutrient);');
 check('胃袋の中身は最大3つ。あふれたら古いものから消える', ev('nutrientBuffer.length') === 3 && ev('nutrientBuffer.join(",")') === 'protein,vitamin,protein');
 check('栄養3枠が異なるとバランス良好になる', (() => {
@@ -356,7 +357,7 @@ ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("か�
 check('消費期限切れ(危険)を食べても、栄養は入らない(食中毒だけ)', ev('nutrientBuffer.length') === 0 && ev('pendingFoodPoisons.length') >= 1);
 ev('Math.random = window.__r; pendingFoodPoisons.length = 0;');
 ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("羊羹将軍", 8*60)); performEat(0);');
-check('賞味期限切れ(安全)の羊羹を食べると、炭水化物が入る(効果はまだ無いので表示は出ない)', ev('nutrientBuffer.join(",")') === 'carb' && ev('document.getElementById("all-out-nutrient").style.display') === 'none');
+check('賞味期限切れ(安全)の羊羹を食べると、炭水化物が入る(光の連携攻撃の表示が出る)', ev('nutrientBuffer.join(",")') === 'carb' && ev('document.getElementById("all-out-nutrient").style.display') !== 'none');
 ev('nutrientBuffer.length = 0; stamina = 0; fishStock.length = 0; fishStock.push({ name: "アジ", ageMs: 0, cold: false }); fishLastTickAt = Date.now(); syncFishCounts(); requestEatFish("FRESH");');
 check('新鮮な魚を食べると、たんぱく質が入る。食べた時の表示に「連携攻撃」の一言が出る',
   ev('nutrientBuffer.join(",")') === 'protein' && /連携攻撃/.test(ev('document.getElementById("toast").innerHTML')), ev('document.getElementById("toast").innerHTML').slice(0, 100));

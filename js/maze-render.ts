@@ -216,7 +216,7 @@ function createStoneTexture(theme: MazeVisualTheme, wall: boolean): any {
 }
 
 let activeMazeThemeStage = 1;
-let wallStoneTexture = createStoneTexture(MAZE_VISUAL_THEMES[1], true);
+let wallStoneTexture = createStoneTexture(MAZE_VISUAL_THEMES[1]!, true);
 if (wallStoneTexture) {
   wallStoneTexture.repeat.set(1.4, 1);
   wallMat.map = wallStoneTexture;
@@ -227,7 +227,7 @@ const mazeColsConst = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 
 const mazeRowsConst = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
 const mazeCellConst = typeof window.CELL === 'number' ? window.CELL : 4;
 
-let mazeFloorTexture = createStoneTexture(MAZE_VISUAL_THEMES[1], false);
+let mazeFloorTexture = createStoneTexture(MAZE_VISUAL_THEMES[1]!, false);
 if (mazeFloorTexture) {
   mazeFloorTexture.repeat.set(mazeColsConst * 0.9, mazeRowsConst * 0.9);
 }
@@ -236,7 +236,7 @@ let mazeFloorMesh: any = null;
 let mazeThemeNeedsColorRefresh = false;
 
 function applyMazeVisualTheme(stageNo: number): void {
-  const theme = MAZE_VISUAL_THEMES[stageNo] || MAZE_VISUAL_THEMES[1];
+  const theme = (MAZE_VISUAL_THEMES[stageNo] || MAZE_VISUAL_THEMES[1])!;
   if (activeMazeThemeStage !== stageNo) {
     activeMazeThemeStage = stageNo;
     const wallTexture = createStoneTexture(theme, true);
@@ -264,7 +264,7 @@ window.applyMazeVisualTheme = applyMazeVisualTheme;
 function createMazeWallGeometry(width: number, height: number, depth: number): any {
   const horizontal = Math.max(width, depth);
   const thickness = Math.min(width, depth);
-  const theme = MAZE_VISUAL_THEMES[activeMazeThemeStage] || MAZE_VISUAL_THEMES[1];
+  const theme = (MAZE_VISUAL_THEMES[activeMazeThemeStage] || MAZE_VISUAL_THEMES[1])!;
   const shape = new THREE.Shape();
   const steps = 40;
   const edgeFactor = (t: number) => Math.min(1, t * 5, (1 - t) * 5);

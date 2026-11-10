@@ -374,7 +374,10 @@ function getDenpaFreshnessInfo(fighter: Fighter | null | undefined): DenpaFreshn
 
 function renderDenpaPartyTray(): string {
   const partyFighters = getAllFighters();
-  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
+  // MAX_PARTY は「主人公を除く仲間の上限」(config.ts)。主人公ぶんの1枠を足した数だけ枠を描く。
+  // 以前は主人公込みの数として扱っていたため、仲間の3体目が編成バーに出なかった。
+  // ゲスト参加(タケオ等)がいるときは getAllFighters() が上限を超えるので、人数ぶんは必ず枠を描く。
+  const maxParty = Math.max((typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) + 1, partyFighters.length);
 
   let slotsHtml = '';
   for (let i = 0; i < maxParty; i++) {
@@ -468,7 +471,7 @@ window.togglePartyMembership = function(f: Fighter): void {
     if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
     showToast(`${f.name} を ボックスへ もどしました`);
   } else {
-    const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
+    const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 3;
     if (party.length >= maxParty) {
       showToast(`パーティがいっぱいです！（最大${maxParty}体）`);
       return;
@@ -505,8 +508,9 @@ function renderDenpaRosterView(): void {
   if (!el) return;
 
   const allEntries = getDenpaRosterEntries();
-  const partyCount = getAllFighters().length;
-  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
+  // 仲間の人数(主人公は数えない)。上限 MAX_PARTY も主人公を除く仲間の数なので、同じ数え方でそろえる。
+  const partyCount = allEntries.filter(e => e.isParty).length;
+  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 3;
   const boxCount = box.length;
 
   let filtered = allEntries;
@@ -530,7 +534,8 @@ function renderDenpaRosterView(): void {
   ` : '';
 
   // 選択中キャラの決定
-  if (!denpaSelectedFighter || !filtered.some(e => e.f === denpaSelectedFighter)) {
+  // 主人公(あなた)は一覧に出さないので、編成バーで選んだときは一覧に居なくても選択を保つ
+  if (!denpaSelectedFighter || (!denpaSelectedFighter.isTrainer && !filtered.some(e => e.f === denpaSelectedFighter))) {
     denpaSelectedFighter = pageItems[0]?.f || allEntries[0]?.f || null;
   }
 
@@ -573,11 +578,11 @@ function renderDenpaRosterView(): void {
   if (denpaSelectedFighter) {
     const sel = denpaSelectedFighter;
     const isTrainer = !!sel.isTrainer;
-    const isParty = allEntries.some(e => e.f === sel && e.isParty);
+    const isParty = isTrainer || allEntries.some(e => e.f === sel && e.isParty);
     const boxEntry = allEntries.find(e => e.f === sel && !e.isParty);
     const boxIdx = boxEntry ? boxEntry.boxIdx : -1;
     const partyEntry = allEntries.find(e => e.f === sel && e.isParty);
-    const partyIdx = partyEntry ? partyEntry.partyIdx : -1;
+    const partyIdx = isTrainer ? getAllFighters().indexOf(sel) : (partyEntry ? partyEntry.partyIdx : -1);
 
     // 食べられる仲間判定 (テスト用 isTakeoAlly, isSweetPotatoAlly を含む)
     const canEat = !isParty && !(sel.isSweetPotatoAlly || sel.typeRef?.name === 'スイートポテト'
@@ -750,7 +755,7 @@ window.actionCallFromBox = function(index: number) {
   }
   const fighter = box[index];
   if (!fighter) return;
-  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 4;
+  const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 3;
   if (party.length >= maxParty) {
     showToast(`パーティがいっぱいです！（最大${maxParty}体）`);
     return;

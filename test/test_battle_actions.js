@@ -98,8 +98,9 @@ check('フォーク: ひらがな一文字のガイドと、ゆるい形判定�
 /* ---- ロックオン ---- */
 console.log('\n[lock-on] ロックオン表示');
 const scene = read('js/battle-scene.ts');
-check('枠は敵の大きさ(バウンディングボックス)に合わせる', /new THREE\.Box3\(\)\.setFromObject\(targetMesh\)/.test(scene));
-check('枠・▼・足元の輪の3層で、総攻撃中も属性色に依存しない', /parts\.ringMat\.color\.set\(tint\)/.test(scene) && /const tint = '#ff3b3b'/.test(scene) && !/lockOnTint/.test(scene) && !/lockOnTint/.test(read('js/battle-coop.ts')));
+// 2026/10/29: 赤いロックオン枠は視認性を損ねるため廃止(buildLockOnReticleSprite は空のGroupを返す)
+check('ロックオン枠は廃止済み: 作られるGroupは非表示で、中身を描かない', /function buildLockOnReticleSprite\(\)[\s\S]*?group\.visible = false;[\s\S]*?return group;/.test(scene) && !/new THREE\.Box3\(\)\.setFromObject\(targetMesh\)/.test(scene));
+check('updateLockOnReticle は常にレティクルを非表示にする(総攻撃中も表示しない)', /function updateLockOnReticle\(\)[\s\S]*?lockOnReticle\.visible = false;/.test(scene) && !/lockOnTint/.test(scene) && !/lockOnTint/.test(read('js/battle-coop.ts')));
 
 console.log(`\nbattle actions test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

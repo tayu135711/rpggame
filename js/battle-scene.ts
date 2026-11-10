@@ -1060,7 +1060,7 @@ function placeBattleModels(): void {
           ? 2.35
           : e.isGuardBoss
             ? 1.95
-            : battleState.enemies.length > 1 ? 1.4 : 1.6;
+            : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? targetHeight / rawHeight
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);

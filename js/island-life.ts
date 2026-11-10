@@ -25,7 +25,7 @@ function islandLifeBuildModel(fighter: Fighter): any | null {
 function islandLifeDisposeModel(model: any) { model?.traverse((obj: any) => { if (obj.geometry) obj.geometry.dispose(); if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose?.()); }); }
 function syncIslandResidents() {
   const current = (typeof party !== 'undefined' ? party : []).slice(0, 12);
-  for (let i = islandResidents.length - 1; i >= 0; i--) if (!current.includes(islandResidents[i].fighter)) { islandScene.remove(islandResidents[i].model); islandLifeDisposeModel(islandResidents[i].model); islandResidents.splice(i, 1); }
+  for (let i = islandResidents.length - 1; i >= 0; i--) { const resident = islandResidents[i]!; if (!current.includes(resident.fighter)) { islandScene.remove(resident.model); islandLifeDisposeModel(resident.model); islandResidents.splice(i, 1); } }
   current.forEach((fighter: Fighter, index: number) => {
     if (islandResidents.some(r => r.fighter === fighter)) return;
     const model = islandLifeBuildModel(fighter); if (!model) return;
@@ -111,8 +111,8 @@ function setCookingDishVisual(index: number) {
     ['葉もの', '根菜', 'だし', 'スープ'],
     ['ごはん', '木の実', '花の香り', '炊きこみ'],
   ][index] || ['魚', '根菜', '香草', '煮込み']);
-  a.textContent = visuals[0]; b.textContent = visuals[1]; c.textContent = visuals[2];
-  pot.dataset.dish = visuals[3];
+  a.textContent = visuals[0] ?? null; b.textContent = visuals[1] ?? null; c.textContent = visuals[2] ?? null;
+  pot.dataset.dish = visuals[3] ?? '';
   potIcon.setAttribute('aria-label', `${visuals[3]}の鍋`);
   animation.dataset.recipe = String(index);
 }

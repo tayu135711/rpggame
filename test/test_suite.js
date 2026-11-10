@@ -2398,6 +2398,17 @@ test('パーティ編成: できる操作を明示し、カード選択と編成
   assert.ok(css.includes('.denpa-interaction-guide') && css.includes('height: clamp(156px, 29vh, 245px)'), '案内を追加してもカード一覧が画面内に収まりやすい');  // 2026/11/05 UI整理: 文字・ボタンを大きくした分、カード一覧の高さを 34vh → 29vh に詰めた
 });
 
+test('パーティ編成: 人数は「主人公を除く仲間」で数え、一覧に居ない主人公も編成バーから選べる(回帰防止)', () => {
+  const islandDex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
+  const config = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.ts'), 'utf8');
+  assert.ok(config.includes('主人公を除く仲間のパーティ上限'), 'MAX_PARTY は主人公を除く仲間の上限');
+  assert.ok(/\(typeof MAX_PARTY === 'number' \? MAX_PARTY : 3\) \+ 1/.test(islandDex), '編成バーの枠数は 主人公+MAX_PARTY(仲間3体目が消えない)');
+  assert.ok(islandDex.includes('const partyCount = allEntries.filter(e => e.isParty).length;'), '人数表示は仲間だけを数える');
+  assert.ok(/Math\.max\(\(typeof MAX_PARTY === 'number' \? MAX_PARTY : 3\) \+ 1, partyFighters\.length\)/.test(islandDex), 'ゲスト参加で人数が増えても編成バーの枠からあふれない');
+  assert.ok(/!denpaSelectedFighter\.isTrainer && !filtered\.some/.test(islandDex), '主人公を編成バーで選んでも、選択が一覧の先頭に戻されない');
+  assert.ok(islandDex.includes('const isParty = isTrainer || allEntries.some'), '主人公の詳細はパーティ扱い(リーダー表示・そうび変更)');
+});
+
 test('出発前チェック: 島で食べる行動から最初の戦闘へ栄養案内がつながる', () => {
   const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
   const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');

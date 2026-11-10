@@ -548,7 +548,7 @@ function spawnCoopFirePillar(cx: number, cz: number, startAt: number, element: s
     dark: { outer: 0x7b35c9, core: 0xe0a0ff }, light: { outer: 0xffc928, core: 0xffffd0 },
     water: { outer: 0x208fe8, core: 0xa8efff },
   };
-  const colors = palette[element] || palette.fire;
+  const colors = (palette[element] || palette.fire)!;
   const group: BattleObject3DLike = (typeof markBattleTransient === 'function')
     ? markBattleTransient(new THREE.Group())
     : new THREE.Group();
@@ -751,7 +751,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // --- 時刻どおりに起こす出来事 ---
   const events: { at: number; run: () => void }[] = [];
   const elementColors: Record<string, string> = { fire: '#ff8a28', nature: '#63d86d', dark: '#b67cff', light: '#ffe36b', water: '#64c9ff' };
-  const elementColor = elementColors[element] || elementColors.fire;
+  const elementColor = (elementColors[element] || elementColors.fire)!;
   const flashOrange = (peak: number) => { if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(elementColor, peak); };
   const shake = (mag: number) => { if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(mag); };
 

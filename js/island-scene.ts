@@ -339,7 +339,8 @@ function buildBoundaryRocks(radius: number): void {
   let rockIndex = 0;
   for (let deg = 0; deg < 360; deg += 14) {
     if (isInIslandBoundaryGap(deg)) continue;
-    const angle = Number.isFinite(islandBoundaryRockAngles[rockIndex]) ? islandBoundaryRockAngles[rockIndex] : deg;
+    const savedAngle = islandBoundaryRockAngles[rockIndex];
+    const angle: number = typeof savedAngle === 'number' && Number.isFinite(savedAngle) ? savedAngle : deg;
     islandBoundaryRockAngles[rockIndex] = angle;
     const rad = angle * Math.PI / 180;
     const bx = Math.sin(rad) * boundaryRadius;

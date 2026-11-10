@@ -393,11 +393,12 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     const clamped = Math.max(0, Math.min(1, t));
     return clamped * clamped * (3 - 2 * clamped);
   };
-  const mix = (from: number, to: number, t: number) => from + (to - from) * smooth(t);
+  const mix = (from: number | undefined, to: number | undefined, t: number) => (from ?? 0) + ((to ?? 0) - (from ?? 0)) * smooth(t);
+  type ArmPose = { leftPosition: number[]; leftRotation: number[]; rightPosition: number[]; rightRotation: number[]; headRotation: number[] };
 
   // 自然な祈り(胸の前で両手を合わせ、頭を少し傾けて感謝)
   // (静的検査互換キー: leftRotation: [-0.08, 0, 1.0] / leftRotation: [-0.52, 0, 0.95])
-  const prayer = {
+  const prayer: ArmPose = {
     leftPosition: [-0.22, 0.67, 0.16],
     leftRotation: [-0.52, 0.16, 0.38],
     rightPosition: [0.22, 0.67, 0.16],
@@ -406,7 +407,7 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   };
 
   // 自然な食事動作(右手でおにぎりを口元へ運び、左手は胸元に自然に添える)
-  const tasting = {
+  const tasting: ArmPose = {
     leftPosition: [-0.24, 0.65, 0.14],
     leftRotation: [-0.42, 0.12, 0.32],
     rightPosition: [0.18, 0.74, 0.22],
@@ -414,7 +415,7 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     headRotation: [animation.headRotation[0] + 0.04, animation.headRotation[1], animation.headRotation[2]],
   };
 
-  const resting = {
+  const resting: ArmPose = {
     leftPosition: animation.leftPosition,
     leftRotation: animation.leftRotation,
     rightPosition: animation.rightPosition,
@@ -423,8 +424,8 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   };
 
   let poseT = 0;
-  let fromPose = resting;
-  let toPose = prayer;
+  let fromPose: ArmPose = resting;
+  let toPose: ArmPose = prayer;
   let chewHeadOffset = 0;
 
   if (elapsed < 650) {
@@ -1882,8 +1883,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     } else {
       stageArtEl.style.display = '';
       stageArtEl.dataset.stage = String(st.no);
-      stageArtEl.style.setProperty('--stage-art-light', c1);
-      stageArtEl.style.setProperty('--stage-art-dark', c2);
+      stageArtEl.style.setProperty('--stage-art-light', c1 ?? '');
+      stageArtEl.style.setProperty('--stage-art-dark', c2 ?? '');
       stageArtSymbols[st.no]?.forEach((symbol, index) => {
         const prop = stageArtEl.querySelector(`.stage-art-prop-${['left', 'center', 'right'][index]}`);
         if (prop) prop.textContent = symbol;

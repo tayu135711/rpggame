@@ -165,7 +165,7 @@ function renderCompostModal(animateGrowth = false): void {
     }
   }
   if (progress) {
-    const start = COMPOST_STAGE_THRESHOLDS[stage];
+    const start = COMPOST_STAGE_THRESHOLDS[stage] ?? 0;
     const end = COMPOST_STAGE_THRESHOLDS[stage + 1];
     const percentage = end === undefined ? 100 : Math.round(((compostGrowth - start) / (end - start)) * 100);
     progress.textContent = end === undefined

@@ -41,11 +41,11 @@ function sanitizeTrainerAppearance(v: unknown): TrainerAppearance { return v ===
 
 function appearanceStyleDef(id: unknown): AppearanceStyleDef {
   const key = sanitizeTrainerAppearance(id);
-  return APPEARANCE_STYLES.find(s => s.id === key) || APPEARANCE_STYLES[0];
+  return APPEARANCE_STYLES.find(s => s.id === key) || APPEARANCE_STYLES[0]!;
 }
 function appearanceGenderDef(id: unknown): AppearanceGenderDef {
   const key = sanitizeTrainerGender(id);
-  return APPEARANCE_GENDERS.find(g => g.id === key) || APPEARANCE_GENDERS[0];
+  return APPEARANCE_GENDERS.find(g => g.id === key) || APPEARANCE_GENDERS[0]!;
 }
 /** プレビューの下に出す名前(例: 「おんなのこ / ふんわりボブ」) */
 function appearancePreviewName(gender: unknown, appearance: unknown): string {

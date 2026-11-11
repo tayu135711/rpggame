@@ -161,6 +161,13 @@
   --c-purple-300: #d9c4eb;  /* ×3 */
   --c-purple-700: #7b35c9;  /* ×4 */
   --c-purple-900: #3b2a65;  /* ×1 */
+  /* 2026/11/11 追加: タイトル画面(最終版)で使う色。#hex の直書きをやめて、ここに集めた */
+  --c-gray-50c: #f4f8f6;  /* タイトルのメニュー文字 */
+  --c-amber-100c: #fff0b0;  /* タイトルのロゴ文字 */
+  --c-amber-100d: #ffe9a3;  /* タイトルの主メニュー文字 */
+  --c-amber-200f: #ffd45c;  /* タイトルの選択中マーク・ふち */
+  --c-teal-900: #12404d;  /* タイトルロゴのふち */
+  --c-teal-950: #0a2b36;  /* タイトルロゴの影 */
 }
 
 /* =========================================================
@@ -9441,13 +9448,13 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: flex-start; gap: 0 .06em; margin: 0;
   font-family: 'Mochiy Pop One', 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
   font-size: clamp(64px, 11vw, 156px); line-height: 1.02; letter-spacing: .03em; font-weight: 400;
-  color: #fff0b0;
-  -webkit-text-stroke: .09em #12404d; paint-order: stroke fill;
-  filter: drop-shadow(0 .05em 0 #0a2b36) drop-shadow(0 .07em .12em rgba(0,0,0,.4)) drop-shadow(0 0 .35em rgba(255,214,120,.38));
+  color: var(--c-amber-100c);
+  -webkit-text-stroke: .09em var(--c-teal-900); paint-order: stroke fill;
+  filter: drop-shadow(0 .05em 0 var(--c-teal-950)) drop-shadow(0 .07em .12em rgba(0,0,0,.4)) drop-shadow(0 0 .35em rgba(255,214,120,.38));
   animation: title-float 4.2s ease-in-out infinite;
 }
 #title-logo span, #title-logo span:first-child, #title-logo span:last-child { color: inherit; -webkit-text-stroke: inherit; text-shadow: none; white-space: nowrap; }
-#title-logo span:last-child { color: #ffffff; }
+#title-logo span:last-child { color: var(--white); }
 #title-sub {
   display: flex; align-items: center; gap: .9em; margin-top: 18px;
   color: rgba(255,246,214,.95); font-size: clamp(13px, 1.5vw, 19px); font-weight: 800; letter-spacing: .32em; text-shadow: 0 2px 6px rgba(0,20,30,.7);
@@ -9460,17 +9467,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   position: relative; display: flex; align-items: center; justify-content: flex-start;
   min-height: 52px; padding: 6px 18px 6px 38px; border: 0; border-left: 3px solid transparent; border-radius: 0 10px 10px 0;
   background: linear-gradient(90deg, rgba(8,30,44,.5), rgba(8,30,44,0)); box-shadow: none; backdrop-filter: none;
-  color: #f4f8f6; font-size: clamp(18px, 1.9vw, 24px); font-weight: 800; letter-spacing: .16em; text-align: left; text-shadow: 0 2px 5px rgba(0,16,26,.7);
+  color: var(--c-gray-50c); font-size: clamp(18px, 1.9vw, 24px); font-weight: 800; letter-spacing: .16em; text-align: left; text-shadow: 0 2px 5px rgba(0,16,26,.7);
   transition: background .18s, transform .18s, border-color .18s, color .18s;
 }
 #title-screen .title-btn::before { /* 選択中の目印(CSSの三角。記号文字は使わない) */
   content: ''; position: absolute; left: 14px; top: 50%; width: 0; height: 0; margin-top: -7px;
-  border-left: 11px solid #ffd45c; border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+  border-left: 11px solid var(--c-amber-200f); border-top: 7px solid transparent; border-bottom: 7px solid transparent;
   opacity: 0; transform: translateX(-8px); transition: opacity .18s, transform .18s;
 }
-#title-screen .title-btn.title-btn-primary { color: #ffe9a3; }
+#title-screen .title-btn.title-btn-primary { color: var(--c-amber-100d); }
 #title-screen .title-btn:hover:not(:disabled), #title-screen .title-btn:focus-visible:not(:disabled) {
-  transform: translateX(6px); outline: none; color: #fff; border-left-color: #ffd45c;
+  transform: translateX(6px); outline: none; color: var(--white); border-left-color: var(--c-amber-200f);
   background: linear-gradient(90deg, rgba(255,205,90,.34), rgba(255,205,90,0));
 }
 #title-screen .title-btn:hover:not(:disabled)::before, #title-screen .title-btn:focus-visible:not(:disabled)::before { opacity: 1; transform: translateX(0); }

@@ -602,11 +602,19 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
   let chestSpawned = false;
   (window as any).exBossReturnPending = true;
   if (typeof spawnChest === 'function' && currentMapMode === 'bossArena') {
-    spawnChest(0, -8, true, null, true);
-    chestSpawned = true;
-    showToast(captured
-      ? `${ex.name}を つかまえた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`
-      : `${ex.name}を たおした！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`);
+    // 2026/11/10 修正(バグ): 以前はEXボス5体が同じ宝箱ID(stage10-boss-reward-chest)を共有していたため、
+    // 1体目の宝箱を開けると2体目以降の宝箱が出なくなっていた。それでも「開けると祭壇にもどれるよ」と案内して
+    // 宝箱を待つ(保険タイマー3分)ので、祭壇へ戻れなかった。EXボスごとに別IDにし、出なかったときは宝箱なしの帰還にする。
+    chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true) !== false;
+    if (chestSpawned) {
+      showToast(captured
+        ? `${ex.name}を つかまえた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`
+        : `${ex.name}を たおした！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`);
+    } else {
+      showToast(captured
+        ? `${ex.name}を つかまえた！ (金の宝箱は もう取っているよ)`
+        : `${ex.name}を たおした！ (金の宝箱は もう取っているよ)`);
+    }
   }
   // 2026/10/23 修正(バグ): 以前は「撃破の瞬間から15秒後」に固定で祭壇へ戻していた。勝利ポーズ→レベルアップ→
   // リザルト→宝箱まで歩く、で15秒を超えることが多く、宝箱を取る前に祭壇へ飛ばされたり、開けても戻る合図が

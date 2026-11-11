@@ -224,6 +224,48 @@ test('scopedStoryTimeout: 島へ戻った(openIslandOverlay相当)場合も演�
   assert.strictEqual(fired, false);
 });
 
+// 2026/11/10 追加: ステージ開始の約0.35秒以内に戦闘を始めると、導入セリフが戦闘ボタンの上に重なっていた
+test('scopedStoryTimeout: 戦闘中は演出を出さず、戦闘が終わってから出す', () => {
+  timeoutRuntime.context.mazeSceneGeneration = 30;
+  timeoutRuntime.context.battleState = { enemies: [] };
+  let fired = false;
+  const queue = [];
+  timeoutRuntime.context.setTimeout = (run) => { queue.push(run); return 1; };
+  scopedStoryTimeout(() => { fired = true; }, 350);
+  queue.shift()();
+  assert.strictEqual(fired, false, '戦闘中にセリフが出た');
+  assert.strictEqual(queue.length, 1, '戦闘が終わるまで再確認の予約が残るはず');
+  queue.shift()();
+  assert.strictEqual(fired, false, '戦闘が続いている間は出さない');
+  timeoutRuntime.context.battleState = null; // endBattle() 相当
+  queue.shift()();
+  assert.strictEqual(fired, true, '戦闘が終わったら出る');
+});
+
+test('scopedStoryTimeout: 戦闘待ちの間に場面が変わったら、戦闘が終わっても演出は出さない', () => {
+  timeoutRuntime.context.mazeSceneGeneration = 40;
+  timeoutRuntime.context.battleState = { enemies: [] };
+  let fired = false;
+  const queue = [];
+  timeoutRuntime.context.setTimeout = (run) => { queue.push(run); return 1; };
+  scopedStoryTimeout(() => { fired = true; }, 350);
+  queue.shift()();
+  timeoutRuntime.context.mazeSceneGeneration = 41;
+  timeoutRuntime.context.battleState = null;
+  queue.shift()();
+  assert.strictEqual(fired, false);
+});
+
+test('scopedStoryTimeout: duringBattle:true の演出(ボスBGMの鳴らし直し)は戦闘中でも待たずに実行される', () => {
+  timeoutRuntime.context.mazeSceneGeneration = 50;
+  timeoutRuntime.context.battleState = { enemies: [] };
+  let fired = false;
+  timeoutRuntime.context.setTimeout = (run) => { run(); return 1; };
+  scopedStoryTimeout(() => { fired = true; }, 300, { duringBattle: true });
+  timeoutRuntime.context.battleState = null;
+  assert.strictEqual(fired, true);
+});
+
 // ---------------------------------------------------------
 // 2c. 出港カットシーン(playDepartureCutscene)の座標ロジックテスト
 // Three.js/DOMに依存する実際の演出は動かせないため、island-stage.ts内の実装と
@@ -2549,6 +2591,21 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
     assert(maze.includes("stage${currentStageNo || 1}-boss-reward-chest"), 'ボス報酬の金箱にステージ固定IDがある');
     assert(maze.includes('if (id && openedChestIds.has(id)) return;'), '開封済みIDで生成を抑止する');
+  });
+  // 2026/11/10 追加: クリア済みステージで金の宝箱が出ず、島(祭壇)へ戻れなくなる不具合の再発防止
+  test('金の宝箱: 開封済みで出さなかったときは false を返し、ボス撃破処理は「宝箱なし」の帰還にする', () => {
+    const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const cmds = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
+    assert(maze.includes('isBossReward: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す');
+    assert(maze.includes('if (id && openedChestIds.has(id)) return false;'), '開封済みなら false');
+    assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, null, true) !== false;"), '通常ボスは spawnChest の結果で宝箱の有無を決める');
+    assert(!/window\.spawnChest\(0, -8, true, null, true\);\n\s*chestSpawned = true;/.test(cmds), '出たかどうかを見ずに chestSpawned=true にしない');
+  });
+  test('EXボス: 宝箱IDはEXボスごとに別で、出なかったときは祭壇へ戻す(宝箱待ちにしない)', () => {
+    const ex = fs.readFileSync(path.join(__dirname, '..', 'js/maze-stage10.ts'), 'utf8').replace(/\r\n/g, '\n');
+    assert(ex.includes('`stage10-ex${exIdx}-boss-reward-chest`'), 'EXボスごとの固定ID');
+    assert(ex.includes('chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true) !== false;'), 'spawnChest の結果を使う');
+    assert(!/spawnChest\(0, -8, true, null, true\);\n\s*chestSpawned = true;/.test(ex), '出たかどうかを見ずに chestSpawned=true にしない');
   });
   test('村マップ: 固定施設を保ったままシード付き装飾を変える', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');

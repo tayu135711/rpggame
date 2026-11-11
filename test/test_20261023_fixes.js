@@ -164,7 +164,7 @@ test('ミミックの強さ: ステージ12では従来どおり HP210・こう�
   assert.ok(read('js/maze-generate.ts').includes('baseHp: mimicStats.hp, atk: mimicStats.atk'));
 });
 test('spawnChest が、ミミック対象の箱を spawnMimicChest へ回す(金・ボス報酬は除く)', () => {
-  assert.ok(read('js/maze-generate.ts').includes('if (!isGolden && !isBossReward && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return; }'));
+  assert.ok(read('js/maze-generate.ts').includes('if (!isGolden && !isBossReward && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }'));
 });
 
 // ---------------------------------------------------------

@@ -688,7 +688,7 @@ function triggerStoryBattleCutscene(stageNo: number, phase: string = 'intro'): v
   if (phase === 'intro' && typeof window.playBgm === 'function' && typeof window.getBossBgm === 'function') {
     const resumeBossBgm = () => window.playBgm(window.getBossBgm(stageNo));
     if (typeof window.scopedStoryTimeout === 'function') {
-      window.scopedStoryTimeout(resumeBossBgm, 300);
+      window.scopedStoryTimeout(resumeBossBgm, 300, { duringBattle: true }); // 戦闘中の演出なので、戦闘終了待ちにしない
     } else {
       setTimeout(resumeBossBgm, 300);
     }

@@ -2198,8 +2198,10 @@ function selectExStage(exIdx: number, tileEl: any) {
   const exDescEl = document.getElementById('ex-stage-detail-desc');
   if (st.unlocked) {
     if (exDescEl) {
+      // 2026/11/10 修正: 金の宝箱は1回だけ(開封済みなら再挑戦しても出ない)。出ないのに「ねらおう」と案内しない。
+      const exChestTaken = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage10-ex${exIdx}-boss-reward-chest`);
       exDescEl.textContent = st.cleared
-        ? 'クリア済み。もう一度いどんで、金の宝箱をねらおう'
+        ? (exChestTaken ? 'クリア済み。もう一度いどめるよ (金の宝箱は 取りずみ)' : 'クリア済み。もう一度いどんで、金の宝箱をねらおう')
         : 'かてば きんの たからばこが てにはいる';
     }
     if (btnExStageAction) {

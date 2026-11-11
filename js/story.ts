@@ -494,18 +494,30 @@ function showDialogueOnce(flagKey: string, lines: DialogueLine[] | DialogueLine,
 /**
  * setTimeout()でストーリー演出(showDialogue/showDialogueOnce等)を遅延実行するための
  * 安全なラッパー (2026/08/17 追加、バグ対策)。
+ *
+ * 2026/11/10 追加: 予約した時点では戦闘していなくても、待っている間に敵に触れて戦闘が始まることがある
+ * (ステージ入口の導入セリフは0.35〜0.4秒後に出すため、すぐ戦闘に入ると戦闘ボタンの上にセリフが重なっていた)。
+ * 戦闘中(battleStateがある間)は演出を出さずに待ち、戦闘が終わってから出す。見ていない演出なので捨てずに後で出す。
+ * 戦闘の中の演出(ボスBGMの鳴らし直しなど)は options.duringBattle: true を渡すと待たずに実行する。
  */
-function scopedStoryTimeout(callback: () => void, delay: number): number {
+function scopedStoryTimeout(callback: () => void, delay: number, options?: { duringBattle?: boolean }): number {
   const getGen = (): any => (typeof window !== 'undefined' ? window.mazeSceneGeneration : (globalThis as unknown as Window).mazeSceneGeneration);
+  const isBattleActive = (): boolean => !!(typeof window !== 'undefined' ? window.battleState : (globalThis as unknown as Window).battleState);
+  const waitsForBattleEnd = !(options && options.duringBattle);
   const scopedGeneration = typeof getGen() === 'number' ? getGen() : null;
-  return setTimeout(() => {
+  const run = (): void => {
     const nextGen = getGen();
     const changed = (scopedGeneration !== null)
       && (typeof nextGen === 'number')
       && nextGen !== scopedGeneration;
     if (changed) return; // 予約後に場面が切り替わっていたので、演出を出さずにキャンセル
+    if (waitsForBattleEnd && isBattleActive()) {
+      setTimeout(run, 400); // 戦闘中は出さない。戦闘が終わるまで(場面が変わるまで)待つ
+      return;
+    }
     callback();
-  }, delay) as unknown as number;
+  };
+  return setTimeout(run, delay) as unknown as number;
 }
 
 /* ---------------------------------------------------------

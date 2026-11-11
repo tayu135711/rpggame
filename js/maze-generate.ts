@@ -644,12 +644,14 @@ function isMimicChestId(id: string | null, stageNo: number | null | undefined): 
   return h % oneIn === 0;
 }
 
-function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): void {
+function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): boolean {
   // ボス報酬の金箱だけは従来IDがnullで、再訪時に再出現する余地があった。
   // ステージ番号を含む固定IDにして、通常の開封済み箱と同じ保存経路へ乗せる。
   if (isBossReward && !id) id = `stage${currentStageNo || 1}-boss-reward-chest`;
-  if (id && openedChestIds.has(id)) return;
-  if (!isGolden && !isBossReward && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return; }
+  // 2026/11/10 修正: 開封済みで出さなかったときは false を返す。呼び出し側(ボス撃破処理)が
+  // 「金の宝箱が出現した！」と案内して宝箱を開けるのを待ち続け、宝箱が無いのに島へ戻れなくなっていた。
+  if (id && openedChestIds.has(id)) return false;
+  if (!isGolden && !isBossReward && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
   if (isGolden) {
@@ -670,6 +672,7 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   mesh.add(marker);
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
   chests.push({ mesh, opened: false, isGolden, id, isMimic: false, isBossReward });
+  return true;
 }
 
 function spawnMimicChest(x: number, z: number, id: string | null = null): void {

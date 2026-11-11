@@ -353,26 +353,18 @@
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
 ======================================================== -->
 <div id="title-screen" class="game-screen">
-  <div class="title-atmosphere" aria-hidden="true"><span class="title-spark spark-a">✦</span><span class="title-spark spark-b">✧</span><span class="title-spark spark-c">•</span><span class="title-cloud cloud-a"></span><span class="title-cloud cloud-b"></span></div>
-  <div class="title-topline"><span class="title-world-mark">NIIGATA FOOD ADVENTURE</span><span class="title-version">ver. 1.0</span></div>
-  <div class="title-hero-art" aria-hidden="true">
-    <div class="title-hero-sun">☼</div>
-    <div class="title-hero-hill hill-back"></div><div class="title-hero-hill hill-front"></div>
-    <div class="title-hero-food food-protein">た</div><div class="title-hero-food food-vitamin">ビ</div><div class="title-hero-food food-mineral">ミ</div>
-    <div class="title-hero-path"></div>
-  </div>
+  <div class="title-motes" aria-hidden="true"></div>
   <div id="title-logo-wrap">
-    <div class="title-logo-badge">食べて、集めて、強くなる</div>
-    <div id="title-logo" class="display"><span>くう</span><span>たび</span></div>
-    <div id="title-sub">〜 栄養でつながる 食べもの冒険RPG 〜</div>
-    <div class="title-copy">おいしい仲間と、まだ見ぬ島へ。</div>
+    <h1 id="title-logo" class="display" aria-label="くうたび"><span>くう</span><span>たび</span></h1>
+    <div id="title-sub">食べて、集めて、強くなる</div>
   </div>
-  <div id="title-menu">
-    <button class="btn title-btn title-btn-primary" id="btn-title-continue"><span class="title-btn-icon">▶</span><span>つづきから</span><small>冒険を再開する</small></button>
-    <button class="btn title-btn title-btn-secondary" id="btn-title-new"><span class="title-btn-icon">✦</span><span>はじめから</span><small>新しい旅を始める</small></button>
-    <button class="btn title-btn title-btn-quiet" id="btn-title-settings"><span class="title-btn-icon">⚙</span><span>設定</span><small>音量などを調整する</small></button>
+  <div id="title-menu" role="menu">
+    <button class="btn title-btn title-btn-primary" id="btn-title-continue" role="menuitem"><span>つづきから</span></button>
+    <button class="btn title-btn title-btn-secondary" id="btn-title-new" role="menuitem"><span>はじめから</span></button>
+    <button class="btn title-btn title-btn-quiet" id="btn-title-settings" role="menuitem"><span>設定</span></button>
   </div>
-  <div class="title-bottom-panel"><div class="title-tip-label">TODAY'S DISCOVERY</div><div id="title-tip">島のどこかに、まだ知らない食べ物が眠っています。</div></div>
+  <div class="title-version-corner">ver. 1.0</div>
+  <div class="title-tip-hidden" hidden><div id="title-tip"></div></div>
   <button id="btn-mute-toggle" title="サウンド オン/オフ">♪ オン</button>
 </div>
 

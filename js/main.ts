@@ -1076,6 +1076,22 @@ const settingsModal = document.getElementById('audio-settings-modal');
 settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
 document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); });
 
+// 2026/11/11 追加: タイトル画面を ↑↓ で選び Enter で決められるようにする(ゲームらしい操作感)。
+// モーダル(設定・見た目選択・確認ダイアログ)が開いている間は何もしない。
+document.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (!titleScreenOpen || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  if (window.confirmDialogOpen) return;
+  if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
+  const items = Array.from(document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn')).filter(b => !b.disabled);
+  if (!items.length) return;
+  const cur = items.indexOf(document.activeElement as HTMLButtonElement);
+  const next = cur < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1)
+    : (cur + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+  e.preventDefault();
+  items[next]!.focus();
+  if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
+});
+
 function refreshTitleTip() {
   if (!titleTipEl || typeof getLoadingTip !== 'function') return;
   const tip = getLoadingTip();

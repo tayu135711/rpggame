@@ -9391,3 +9391,119 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 ========================================================= */
 html, body { touch-action: manipulation; }
 canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none; }
+
+/* =========================================================
+   2026/11/11 タイトル画面の刷新(くうたび)
+   ねらい: 「Unityで作ったゲーム」のような、ロゴと選択肢だけが並ぶ静かなタイトル。
+   ・右上のver.表記、ロゴ周りの飾り文字(✦ ✧ • ☼ と帯の吹き出し)、重なっていた説明文を全部撤去
+   ・ロゴは「くうたび」1行のまま、縁取り+立体の影+やわらかい光で見せる
+   ・メニューは文字だけの縦リスト(選択中は左に目印の三角と光の帯)。↑↓キー/Enterでも選べる
+   ・背面の島シーンはそのまま見せ、左だけ暗くして文字を読みやすくする(ビネット)
+   これより上の「タイトル」関連CSSは古い履歴として残してある。ここが最終版。
+========================================================= */
+#title-screen {
+  align-items: stretch; justify-content: flex-start;
+  background:
+    radial-gradient(ellipse at 50% 55%, transparent 45%, rgba(4,16,26,.55) 100%),
+    linear-gradient(90deg, rgba(5,20,32,.62) 0%, rgba(5,20,32,.28) 38%, transparent 62%),
+    linear-gradient(0deg, rgba(4,14,22,.5) 0%, transparent 32%);
+  backdrop-filter: none;
+}
+#title-screen::before, #title-screen::after { display: none; }
+#title-screen .title-hero-art, #title-screen .title-topline, #title-screen .title-bottom-panel { display: none !important; }
+
+/* ふわっと上がる光の粒(文字ではなく丸い光。記号の文字は使わない) */
+.title-motes { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.title-motes::before, .title-motes::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -20%; height: 120%;
+  background-repeat: no-repeat;
+  background-image:
+    radial-gradient(circle, rgba(255,240,190,.9) 0 2px, transparent 3px),
+    radial-gradient(circle, rgba(255,240,190,.7) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(255,255,255,.8) 0 2.5px, transparent 3.5px),
+    radial-gradient(circle, rgba(255,226,150,.8) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(255,255,255,.7) 0 2px, transparent 3px);
+  background-size: 22px 22px, 18px 18px, 26px 26px, 16px 16px, 20px 20px;
+  background-position: 12% 82%, 31% 64%, 58% 90%, 77% 70%, 90% 86%;
+  opacity: 0; animation: title-mote-rise 9s ease-in-out infinite;
+}
+.title-motes::after { background-position: 22% 70%, 44% 92%, 68% 66%, 84% 88%, 6% 60%; animation-delay: -4.5s; animation-duration: 11s; }
+@keyframes title-mote-rise {
+  0%   { opacity: 0;  transform: translateY(8%); }
+  25%  { opacity: .9; }
+  80%  { opacity: .5; }
+  100% { opacity: 0;  transform: translateY(-34%); }
+}
+
+/* ロゴ */
+#title-logo-wrap { position: absolute; left: 8%; top: 17%; width: 52%; z-index: 2; text-align: left; text-shadow: none; animation: title-rise .9s cubic-bezier(.2,.8,.2,1) both; }
+#title-logo {
+  display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: flex-start; gap: 0 .06em; margin: 0;
+  font-family: 'Mochiy Pop One', 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  font-size: clamp(64px, 11vw, 156px); line-height: 1.02; letter-spacing: .03em; font-weight: 400;
+  color: #fff0b0;
+  -webkit-text-stroke: .09em #12404d; paint-order: stroke fill;
+  filter: drop-shadow(0 .05em 0 #0a2b36) drop-shadow(0 .07em .12em rgba(0,0,0,.4)) drop-shadow(0 0 .35em rgba(255,214,120,.38));
+  animation: title-float 4.2s ease-in-out infinite;
+}
+#title-logo span, #title-logo span:first-child, #title-logo span:last-child { color: inherit; -webkit-text-stroke: inherit; text-shadow: none; white-space: nowrap; }
+#title-logo span:last-child { color: #ffffff; }
+#title-sub {
+  display: flex; align-items: center; gap: .9em; margin-top: 18px;
+  color: rgba(255,246,214,.95); font-size: clamp(13px, 1.5vw, 19px); font-weight: 800; letter-spacing: .32em; text-shadow: 0 2px 6px rgba(0,20,30,.7);
+}
+#title-sub::before { content: ''; width: clamp(28px, 4vw, 64px); height: 2px; background: linear-gradient(90deg, rgba(255,226,150,.95), rgba(255,226,150,0)); }
+
+/* メニュー(文字だけの縦リスト) */
+#title-menu { position: absolute; left: 8%; bottom: 11%; width: min(340px, 34vw); z-index: 3; display: flex; flex-direction: column; gap: 4px; transform: none; animation: title-rise .9s .25s cubic-bezier(.2,.8,.2,1) both; }
+#title-screen .title-btn {
+  position: relative; display: flex; align-items: center; justify-content: flex-start;
+  min-height: 52px; padding: 6px 18px 6px 38px; border: 0; border-left: 3px solid transparent; border-radius: 0 10px 10px 0;
+  background: linear-gradient(90deg, rgba(8,30,44,.5), rgba(8,30,44,0)); box-shadow: none; backdrop-filter: none;
+  color: #f4f8f6; font-size: clamp(18px, 1.9vw, 24px); font-weight: 800; letter-spacing: .16em; text-align: left; text-shadow: 0 2px 5px rgba(0,16,26,.7);
+  transition: background .18s, transform .18s, border-color .18s, color .18s;
+}
+#title-screen .title-btn::before { /* 選択中の目印(CSSの三角。記号文字は使わない) */
+  content: ''; position: absolute; left: 14px; top: 50%; width: 0; height: 0; margin-top: -7px;
+  border-left: 11px solid #ffd45c; border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+  opacity: 0; transform: translateX(-8px); transition: opacity .18s, transform .18s;
+}
+#title-screen .title-btn.title-btn-primary { color: #ffe9a3; }
+#title-screen .title-btn:hover:not(:disabled), #title-screen .title-btn:focus-visible:not(:disabled) {
+  transform: translateX(6px); outline: none; color: #fff; border-left-color: #ffd45c;
+  background: linear-gradient(90deg, rgba(255,205,90,.34), rgba(255,205,90,0));
+}
+#title-screen .title-btn:hover:not(:disabled)::before, #title-screen .title-btn:focus-visible:not(:disabled)::before { opacity: 1; transform: translateX(0); }
+#title-screen .title-btn:active:not(:disabled) { transform: translateX(3px); }
+#title-screen .title-btn:disabled { opacity: .34; cursor: not-allowed; }
+
+/* ver.は右上でなく、右下に小さく(ゲームタイトルの定番位置) */
+.title-version-corner { position: absolute; right: max(22px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 3; color: rgba(255,246,214,.6); font-size: 12px; font-weight: 800; letter-spacing: .14em; text-shadow: 0 1px 4px rgba(0,20,30,.7); }
+
+@keyframes title-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+
+/* 縦長・スマホ */
+@media (max-width: 760px) {
+  #title-screen { background: radial-gradient(ellipse at 50% 55%, transparent 40%, rgba(4,16,26,.55) 100%), linear-gradient(180deg, rgba(5,20,32,.5) 0%, transparent 40%, rgba(4,14,22,.62) 100%); }
+  #title-logo-wrap { left: 6%; right: 6%; top: 15%; width: auto; text-align: center; }
+  #title-logo { justify-content: center; font-size: min(26vw, 108px); }
+  #title-sub { justify-content: center; font-size: clamp(12px, 3.4vw, 16px); letter-spacing: .2em; }
+  #title-sub::before { display: none; }
+  #title-menu { left: 50%; right: auto; bottom: 9%; width: min(320px, 78vw); transform: translateX(-50%); animation-name: title-rise-center; }
+  #title-screen .title-btn { justify-content: center; padding-left: 18px; border-radius: 10px; background: rgba(8,30,44,.5); border-left: 0; }
+  #title-screen .title-btn::before { display: none; }
+  #title-screen .title-btn:hover:not(:disabled), #title-screen .title-btn:focus-visible:not(:disabled) { transform: none; background: rgba(255,205,90,.34); }
+}
+@keyframes title-rise-center { from { opacity: 0; transform: translate(-50%, 18px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* 横向きスマホなど高さが低い画面 */
+@media (max-height: 520px) and (min-width: 561px) {
+  #title-logo-wrap { top: 9%; }
+  #title-logo { font-size: min(76px, 17vh); }
+  #title-sub { margin-top: 6px; font-size: 12px; }
+  #title-menu { bottom: 8%; gap: 2px; }
+  #title-screen .title-btn { min-height: 40px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-motes::before, .title-motes::after, #title-logo, #title-logo-wrap, #title-menu { animation: none; }
+}

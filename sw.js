@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v101'; // 2026/11/09: 料理シーンを延長し、主人公モーションと同期
+const CACHE_VERSION = 'v102'; // 2026/11/11: タイトル画面の刷新(index.html/style.css/main.ts)。旧キャッシュを捨てさせる
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。

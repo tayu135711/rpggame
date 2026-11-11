@@ -2970,6 +2970,22 @@ function buildWarpPortal(): any {
 }
 
 /**
+ * 2026/11/11 追加: その座標が「迷路グリッドの内側」か。ふしぎな渦は迷路グリッド(部屋の座標)の世界でしか
+ * 成り立たないので、村・入口・回廊など「グリッド外の小さな場所」にいる時は発動させない/行き先にしない。
+ */
+function isInsideMazeGrid(x: number, z: number, margin: number = 1.5): boolean {
+  const minX = cellToWorldX(0) - margin, maxX = cellToWorldX(MAZE_COLS - 1) + margin;
+  const minZ = cellToWorldZ(0) - margin, maxZ = cellToWorldZ(MAZE_ROWS - 1) + margin;
+  return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+}
+
+/** 2026/11/11 追加: ゲート(ボスの間・階段)や回廊の入口に近い座標か。渦の設置/着地の候補から外す。 */
+function isNearWarpKeepout(x: number, z: number, r: number = 3.0): boolean {
+  if (bossGate && bossGate.x !== null && bossGate.z !== null && Math.hypot(x - bossGate.x, z - bossGate.z) < r) return true;
+  return corridorEntrances.some(c => c.mesh && Math.hypot(x - c.mesh.position.x, z - c.mesh.position.z) < r);
+}
+
+/**
  * 現在のマップ(部屋が2つ以上あるルーム&コリドー型マップ限定)に、確率で
  * 渦を1箇所だけ出現させる。mazeSceneGeneration(部屋/ステージ切替のたびに
  * clearStageObjects()側でインクリメントされるカウンタ)を見て、同じ生成に
@@ -2992,8 +3008,12 @@ function trySpawnMazeWarpPortal(): void {
     const d = Math.hypot(rm.centerC - 0, rm.centerR - 0);
     if (d < nearestStartDist) { nearestStartDist = d; nearestStartRoom = rm; }
   });
-  const pool = currentMazeRooms.filter(rm => rm !== nearestStartRoom);
-  const room = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : currentMazeRooms[0]!;
+  // 2026/11/11 変更: スタート地点の部屋・ゲート/回廊入口の近くの部屋は避ける。候補が無ければ渦は出さない
+  // (以前は候補が無いと currentMazeRooms[0] に無条件で置いていた)。
+  const pool = currentMazeRooms.filter(rm => rm !== nearestStartRoom
+    && !isNearWarpKeepout(cellToWorldX(rm.centerC), cellToWorldZ(rm.centerR)));
+  if (!pool.length) return;
+  const room = pool[Math.floor(Math.random() * pool.length)]!;
   const wx = cellToWorldX(room.centerC);
   const wz = cellToWorldZ(room.centerR);
 
@@ -3010,13 +3030,17 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
   if (!currentMazeRooms || currentMazeRooms.length < 2) return;
   const player = window.player;
   if (!player) return;
+  // 2026/11/11 追加: 迷路グリッドの外(村・入口の小部屋など)にいる時は飛ばさない
+  if (currentMapMode !== 'stage' || !isInsideMazeGrid(player.position.x, player.position.z)) return;
 
-  // 自分が今いる部屋以外を優先して行き先にする(同じ場所に戻ってきても驚きが無いため)
+  // 自分が今いる部屋以外を優先して行き先にする(同じ場所に戻ってきても驚きが無いため)。
+  // 2026/11/11 追加: ゲート/回廊入口の近くの部屋は行き先にしない(着地した瞬間に確認ダイアログが出る事故を防ぐ)。
   const candidates = currentMazeRooms.filter(rm => {
     const wx = cellToWorldX(rm.centerC), wz = cellToWorldZ(rm.centerR);
-    return Math.hypot(wx - fromZone.x, wz - fromZone.z) > 1.0;
+    return Math.hypot(wx - fromZone.x, wz - fromZone.z) > 1.0 && !isNearWarpKeepout(wx, wz);
   });
-  const pool = candidates.length ? candidates : currentMazeRooms;
+  if (!candidates.length) return; // 安全な行き先が無ければ飛ばない(以前は全部屋から選んでいた)
+  const pool = candidates;
   const dest = pool[Math.floor(Math.random() * pool.length)]!;
   let dx = cellToWorldX(dest.centerC);
   let dz = cellToWorldZ(dest.centerR);
@@ -3038,6 +3062,7 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
     }
     if (!foundSafe) return; // 壁内などへの不正ワープを防ぎ、プレイヤーが詰むのを防ぐ
   }
+  if (!isInsideMazeGrid(dx, dz)) return; // 2026/11/11 追加: 最終的な着地点がグリッドの外なら中止
 
   mazeWarpCooldownUntil = performance.now() + 1200;
   if (typeof window.showToast === 'function') window.showToast('ふしぎな渦に すいこまれた……！');
@@ -3079,6 +3104,7 @@ function updateMazeWarpZones(dt: number = 0.016): void {
 
   const player = window.player;
   if (!player) return;
+  if (!isInsideMazeGrid(player.position.x, player.position.z)) return; // 2026/11/11 追加
 
   for (const zone of mazeWarpZones) {
     const dist = Math.hypot(player.position.x - zone.x, player.position.z - zone.z);

@@ -1031,6 +1031,7 @@ function placeBattleModels(): void {
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
     m.userData.baseRotationY = m.rotation.y;
+    m.userData.battleIdleLife = 'ally'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印(models-common.ts)
     m.visible            = true;
     ensureModelArmNodes(m);
     battleScene.add(m);
@@ -1074,6 +1075,7 @@ function placeBattleModels(): void {
       }
       m.userData.baseX     = pos.x;
       m.userData.baseZ     = pos.z;
+      m.userData.battleIdleLife = 'enemy'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印
       ensureModelArmNodes(m);
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);

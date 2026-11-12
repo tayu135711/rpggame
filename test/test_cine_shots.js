@@ -1,0 +1,149 @@
+// 技のカット割り(cineCut)のテスト (2026/11/11)
+//  ・キャラの名前と技の種類から見せ方が決まる(同じ名前は同じ、違う名前は違う)
+//  ・顔のアップ=キャラの正面側から / 着弾=敵の手前から / 列=味方の正面から、カメラが置かれる
+//  ・終了(cineEnd)で画角・傾きが元に戻る
+//  ・技の流れ(battle-commands / battle-ui)に3カットが入り、途中で抜けても必ず終了する
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+
+const root = path.join(__dirname, '..');
+const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+
+// --- battle-camera.ts から カット割りの部分だけ取り出して動かす ---
+const cameraSrc = read('js/battle-camera.ts');
+const start = cameraSrc.indexOf('/* ---------------------------------------------------------\n   技のカット割り');
+const endMarker = 'window.cineProfileFor = cineProfileFor;';
+const end = cameraSrc.indexOf(endMarker);
+assert(start >= 0 && end > start, 'battle-camera.ts に技のカット割りの部分が見つからない');
+const block = cameraSrc.slice(start, end + endMarker.length);
+
+const context = { console, performance, setTimeout, Math };
+context.window = context;
+context.self = context;
+context.globalThis = context;
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(root, 'js/vendor/three.min.js'), 'utf8'), context, { filename: 'three' });
+const THREE = context.THREE;
+
+context.battleCameraCurrentPos = new THREE.Vector3();
+context.battleCameraCurrentLook = new THREE.Vector3();
+context.battleNow = () => 1000;
+context.hitStops = 0;
+context.triggerHitStop = () => { context.hitStops++; };
+context.triggerCameraShake = () => {};
+context.document = { getElementById: () => null, createElement: () => ({}) };
+context.battleCamera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 100);
+context.getFlashScale = () => 1;
+
+const out = transformSync('cine-block.ts', block);
+if (out.errors.length) throw new Error(out.errors.map(e => e.message).join('\n'));
+vm.runInContext(out.code, context, { filename: 'cine-block' });
+
+// 高さ0.9の箱を (x, 0, z) に置いたモデル
+function makeModel(x, z, h = 0.9, w = 0.5) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshBasicMaterial());
+  m.position.y = h / 2;
+  g.add(m);
+  g.position.set(x, 0, z);
+  g.updateMatrixWorld(true);
+  return g;
+}
+
+// 1. 見せ方はキャラごとに決まる
+const a1 = context.cineProfileFor('あなた', 'spin');
+const a2 = context.cineProfileFor('あなた', 'spin');
+assert.deepStrictEqual(a1, a2, '同じ名前なら毎回同じ見せ方になる');
+assert.strictEqual(a1.sideDir, 1, 'あなた は専用の設定(右から)');
+assert.strictEqual(context.cineProfileFor('タケオ', 'jump').sideDir, -1, 'タケオ は専用の設定(左から)');
+const names = ['プレッツェルの騎士', 'いちごスライム', 'たこやきおばけ', 'もりのぬし', 'チョコおばけ', 'マロンライダー'];
+const keys = names.map(n => JSON.stringify(context.cineProfileFor(n, 'normal')));
+assert(new Set(keys).size >= 5, '名前が違えば見せ方も違う(少なくとも5通り以上)');
+assert(context.cineProfileFor('x', 'spin').orbit > context.cineProfileFor('x', 'normal').orbit, '回転技は回り込む角度が大きい');
+assert.strictEqual(context.cineProfileFor('x', 'smash').impactLow, true, '重い技は下からあおる');
+
+// 2. 顔のアップ: 味方(-z向き)の正面側=カメラのzは本人より小さい、敵(+z向き)なら大きい
+const ally = makeModel(0, 0);
+context.cineCut('face', { name: 'あなた', motion: 'spin', element: 'fire', caster: ally, dur: 600 });
+assert.strictEqual(context.cineIsActive(), true, '顔のアップでカット割りが始まる');
+assert(context.battleCamera.position.z < ally.position.z - 0.5, '味方の顔のアップは本人の前(敵側)から撮る');
+assert(context.battleCamera.position.z > ally.position.z - 3, '顔のアップは近くから撮る');
+assert(Math.abs(context.battleCamera.position.y - 0.72) < 0.5, '顔のアップの高さは頭まわり');
+assert(context.battleCamera.fov < 50, '顔のアップは望遠(画角が狭い)');
+context.cineEnd();
+assert.strictEqual(context.cineIsActive(), false, 'cineEnd で終わる');
+// 操作待ちで「カメラの方へ向く」向きが残っていても、顔のカットでは敵の方向(基本の向き)に直して顔を映す
+const turned = makeModel(0, 0);
+turned.userData.baseRotationY = Math.PI;
+turned.userData.faceCameraYaw = 0.42;
+turned.rotation.y = 0.42;
+context.cineCut('face', { name: 'あなた', motion: 'normal', caster: turned });
+assert(Math.abs(turned.rotation.y - Math.PI) < 1e-6, '顔のカットでは本人を基本の向きにそろえる');
+assert.strictEqual(turned.userData.faceCameraYaw, undefined, '「カメラへ向く」指定は解除される');
+context.cineEnd();
+assert.strictEqual(context.battleCamera.fov, 50, 'cineEnd で画角が元に戻る');
+assert.strictEqual(context.battleCamera.up.x, 0, 'cineEnd で傾きが元に戻る');
+
+const foe = makeModel(0, -2.5, 1.4, 1.0);
+context.cineCut('face', { name: 'チョコおばけ', motion: 'bodyslam', caster: foe, facing: 1, dur: 600 });
+assert(context.battleCamera.position.z > foe.position.z + 0.5, '敵の顔のアップは本人の手前(味方側)から撮る');
+context.cineEnd();
+
+// 3. 着弾のアップ: 敵の手前(+z側)から。複数なら列全体が入る距離
+const foeA = makeModel(-1, -2.5, 1.4, 1.0), foeB = makeModel(1.2, -2.5, 1.4, 1.0);
+context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [foeA], power: 1.2 });
+const zOne = context.battleCamera.position.z;
+assert(zOne > foeA.position.z + 1, '着弾のアップは敵の手前から撮る');
+assert(context.battleCamera.position.y < 0.77, 'あおり(下から)のとき、カメラは敵の中心より低い');
+assert(context.hitStops >= 1, '着弾でヒットストップが入る');
+context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [foeA, foeB], power: 1.2 });
+assert(context.battleCamera.position.z >= zOne, '敵が2体なら引きぎみ(距離が同じか長い)');
+context.cineEnd();
+// 技を出した本人(味方)が居る場合: カメラは味方の列より前(敵側)に置く。踏み込んでいても元の位置(baseZ)を基準にする
+const striker = makeModel(0, -1.2); // 敵の近くまで踏み込んだ状態
+striker.userData.baseZ = 0.3;
+const bigFoe = makeModel(0, -2.5, 1.8, 1.4);
+context.cineCut('impact', { name: 'あなた', motion: 'normal', caster: striker, targets: [bigFoe], power: 1 });
+assert(context.battleCamera.position.z <= 0.3 - 0.55 + 1e-6, '着弾のアップは味方の列より前から撮る(味方の体で敵が隠れない)');
+assert(context.battleCamera.position.z > bigFoe.position.z + 0.5, '敵の手前から撮る');
+assert(context.battleCamera.fov > 36, '近いときは画角を広げて敵の全身を入れる');
+context.cineEnd();
+
+// 4. 味方の列を正面から(敵の全体技)
+const allyA = makeModel(-0.6, 0.3), allyB = makeModel(0.6, 0.3);
+context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [allyA, allyB], power: 1.5 });
+assert(context.battleCamera.position.z < allyA.position.z - 1.5, '味方の列は正面(敵側)から映す');
+assert(Math.abs(context.battleCamera.position.x) < 0.2, '列の中央から映す');
+context.cineEnd();
+
+// 5. 対象が無いときは何もしない(カメラを乗っ取らない)
+context.cineCut('face', { name: 'x' });
+assert.strictEqual(context.cineIsActive(), false, 'モデルが無ければカット割りは始まらない');
+context.cineCut('impact', { name: 'x', targets: [] });
+assert.strictEqual(context.cineIsActive(), false, '対象が空なら始まらない');
+
+// 6. 技の流れに3カットが入っていて、途中で抜けても必ず終わる
+const cmd = read('js/battle-commands.ts');
+const ui = read('js/battle-ui.ts');
+['face', 'side', 'impact'].forEach(kind => {
+  assert(cmd.includes(`cineCut('${kind}'`), `battle-commands.ts に ${kind} のカットがある`);
+});
+assert(/async function executeSkillAttack\([^)]*\)[^{]*\{\s*try \{\s*await executeSkillAttackCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(cmd),
+  '味方の技は finally で必ず cineEnd する');
+['face', 'side', 'row'].forEach(kind => {
+  assert(ui.includes(`cineCut('${kind}'`), `battle-ui.ts に ${kind} のカットがある`);
+});
+assert(/async function performBossUltimate\([^)]*\)[^{]*\{\s*try \{\s*await performBossUltimateCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(ui),
+  '敵の必殺技も finally で必ず cineEnd する');
+assert(/function resetBattleCameraState[\s\S]*?cineEnd\(\);/.test(cameraSrc), '戦闘カメラのリセットでカット割りも止まる');
+
+// 7. CSS: 色は変数だけ・黒帯/集中線/衝撃フレームがある
+const css = read('css/style.css');
+assert(css.includes('#cine-fx.on .cine-bar'), '黒帯のCSSがある');
+assert(css.includes('#battle-canvas.cine-impact'), '衝撃フレームのCSSがある');
+assert(css.includes('prefers-reduced-motion'), '動きを減らす設定への配慮がある');
+
+console.log('Cine shot tests passed: profiles, face/impact/row placement, cleanup, wiring.');

@@ -957,6 +957,7 @@ function undoLastQueuedAction(): void {
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   setActionButtons(true);
   updateCommandUI();
+  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter);
 }
 
 if (btnCmdBack) {
@@ -1027,6 +1028,7 @@ function nextActor(): void {
   if (skillPanel) skillPanel.style.display = 'none';
   setActionButtons(true);
   updateCommandUI();
+  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
   // 2026/08/18 追加: 実習中(battleTutorialPracticeActive)にラウンドが進んで
   // ここに戻ってきた場合、上のsetActionButtons(true)で全ボタンが解放されて
   // しまうので、現在の実習ステップの表示(次に押すべきボタンだけ有効)へ戻す。
@@ -1280,6 +1282,12 @@ function showBattleVictoryResults(onDone: () => void): void {
   const modal = document.getElementById('battle-victory-modal');
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!modal || !fighters.length) { onDone(); return; }
+  // 2026/11/11 追加: 勝利したら味方が全員カメラの方へ向き直って、にっこり顔になる
+  (window.allyModels || []).forEach((model: any) => {
+    if (!model || !model.userData) return;
+    if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(model, 'happy', 8000);
+    model.userData.faceCameraYaw = (model.userData.baseX ?? model.position.x) <= 0 ? 0.42 : -0.42;
+  });
   // 2026/10/13 追加: リザルトが表示される間(フェードイン中)、倒した敵のHPバーが VICTORY の文字に重なって見えていた
   const enemyHpFloatOnVictory = document.getElementById('enemy-hp-float');
   if (enemyHpFloatOnVictory) enemyHpFloatOnVictory.style.display = 'none';
@@ -1869,7 +1877,19 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
 /**
  * ボス専用: 全体攻撃の必殺技 (2026/08/11 追加、同日「シーンをしっかり入れる」要望で拡張)
  */
+/**
+ * 敵ボスの必殺技。2026/11/11: カット割り(顔のアップ→横から→味方の列を正面から)を追加した。
+ * 途中でどこから抜けても、最後に必ずカット割りを終えて通常のカメラへ戻す。
+ */
 async function performBossUltimate(e: BattleEnemy): Promise<void> {
+  try {
+    await performBossUltimateCore(e);
+  } finally {
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+  }
+}
+
+async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   const mesh    = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   const targets: Fighter[] = (typeof window.getAllFighters === 'function')
     ? window.getAllFighters().filter((f: Fighter) => f.hp > 0) : [];
@@ -1906,6 +1926,9 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
     }
   }
 
+  // 1カット目 = ボス本人の顔のアップ(敵は手前を向いているので、手前側から正面を撮る)
+  const ultCineInfo = { name: e.type.name, motion: (e.type.ultimateMotion === 'breath') ? 'breath' : 'bodyslam', element: bossElement2 };
+  if (typeof window.cineCut === 'function') window.cineCut('face', { ...ultCineInfo, caster: mesh, facing: 1, dur: 900 });
   logAction(e.type.name, moveName);
   // 2026/10/23 追加: ボスはカットインと一緒にセリフをしゃべる(ふきだし。台詞は config.ts の BOSS_SPEECH_LINES)
   if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, 'ultimate', 1, 2300);
@@ -1920,6 +1943,11 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
 
   /* ---------- 2幕: ワイドへ切り替えて全体攻撃を着弾させる ---------- */
   battleActionVariant = 'wide'; // パーティ全員入りのワイド画面(そうこうげきと同じ)へ切り替え
+  // 2カット目 = ボスと味方を横から追う
+  if (typeof window.cineCut === 'function') {
+    const firstAllyModel = findModelFor(targets[0] as Fighter);
+    window.cineCut('side', { ...ultCineInfo, caster: mesh, target: firstAllyModel, dur: 1000 });
+  }
   await wait(250);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
@@ -1943,6 +1971,11 @@ async function performBossUltimate(e: BattleEnemy): Promise<void> {
 
   let totalDmg = 0;
   const defReduction = typeof window.DEFEND_DAMAGE_REDUCTION === 'number' ? window.DEFEND_DAMAGE_REDUCTION : 0.5;
+  // 3カット目 = 味方の列を正面から映す(全員の顔とダメージ数字が同時に見える)
+  if (typeof window.cineCut === 'function') {
+    const allyRow = targets.map((t: Fighter) => findModelFor(t)).filter(Boolean);
+    window.cineCut('row', { ...ultCineInfo, targets: allyRow, power: 1.5, dur: 1000 });
+  }
   for (const target of targets) {
     if (target.hp <= 0) continue;
     const targetModel = findModelFor(target);

@@ -579,7 +579,19 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
 }
 
 /** とくぎの実行 (Lv.1から使える。属性ごとに固有の追加効果を持つ) */
+/**
+ * 味方のとくぎ(攻撃系)。2026/11/11: 技のカット割り(顔のアップ→横から追う→着弾のアップ)を追加した。
+ * 途中でどこから抜けても、最後に必ずカット割りを終えて通常のカメラへ戻す。
+ */
 async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | null = null): Promise<void> {
+  try {
+    await executeSkillAttackCore(fighter, selectedTarget);
+  } finally {
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+  }
+}
+
+async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter | null = null): Promise<void> {
   const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
   if (isCapturedBoss) {
     await executeBossUltimateSkill(fighter);
@@ -617,6 +629,10 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  // 2026/11/11 追加: 1カット目 = 技を出す本人の顔のアップ(キャラごとに角度・寄り方が変わる)
+  const cineMotion = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
+  const cineInfo = { name: fighter.name, motion: cineMotion, element: skillElement };
+  if (typeof window.cineCut === 'function') window.cineCut('face', { ...cineInfo, caster: model, dur: 620 });
   // 2026/09/11 修正(バグ): 同上。通常の攻撃わざでもカットインが二重に出ていたため削除。
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(skillElement);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, skillElement);
@@ -627,6 +643,10 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   const motionType = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
   if (typeof window.triggerAttackMotion === 'function') {
     window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement });
+  }
+  // 2カット目 = 技を出す本人と相手を横から追う(集中線つき)
+  if (typeof window.cineCut === 'function') {
+    window.cineCut('side', { ...cineInfo, motion: motionType, caster: model, target: (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : null, dur: 520 });
   }
   if (typeof window.setSkillCameraStyle === 'function') {
     const cameraStyle = motionType === 'jump' || motionType === 'breath' ? 'wide'
@@ -653,6 +673,12 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
 
   const targets = skill.aoe ? battleState.enemies.filter((en: BattleEnemy) => en.hp > 0) : [e];
   let anyCritEffective = false, anyCritWeak = false;
+
+  // 3カット目 = 着弾のアップ(全体技なら敵の列ぜんぶ)。衝撃フレーム・ヒットストップ・画面ゆれがここで入る
+  if (typeof window.cineCut === 'function') {
+    const hitMeshes = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
+    window.cineCut('impact', { ...cineInfo, caster: model, targets: hitMeshes, power: skillCrit ? 1.5 : (skill.aoe ? 0.9 : 1.1), dur: 720 });
+  }
 
   // 攻撃系の特技は、通常攻撃との差が一目で分かるように基礎威力を底上げする。
   // 回復・補助・弱体化系はこの分岐を通らないため、効果量は変わらない。
@@ -771,7 +797,8 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
     log('なかま全員の からだの へんかが もとにもどった！');
   }
 
-  await wait(180);
+  // 着弾のアップを少し見せてから通常のカメラへ戻る(カット割りが無いときは従来どおり)
+  await wait((typeof window.cineIsActive === 'function' && window.cineIsActive()) ? 520 : 180);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -806,6 +833,9 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
 
   /* ---------- 1幕: 使い手へスナップカットして「ため」をしっかり見せる ---------- */
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  const ultCineMotion = ((fighter.typeRef && fighter.typeRef.ultimateMotion) as string | undefined) === 'breath' ? 'breath' : 'bodyslam';
+  const ultCineInfo = { name: fighter.name, motion: ultCineMotion, element: ultElement };
+  if (typeof window.cineCut === 'function') window.cineCut('face', { ...ultCineInfo, caster: model, dur: 900 });
   logAction(fighter.name, moveName);
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(fighter, moveName, ultElement, true);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(ultElement);
@@ -818,6 +848,11 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   battleActionVariant = 'wide';
   if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_WIDE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_WIDE);
   if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_WIDE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_WIDE);
+  // 2カット目 = 横から追う(2幕のワイドの代わり。回り込みながら技の発動を映す)
+  if (typeof window.cineCut === 'function') {
+    const firstEnemy = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
+    window.cineCut('side', { ...ultCineInfo, caster: model, target: (firstEnemy && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(firstEnemy) : null, dur: 1100 });
+  }
   await wait(250);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
@@ -842,6 +877,11 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   const typeRef = fighter.typeRef || {};
   const targets = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
   let totalDmg = 0;
+  // 3カット目 = 着弾のアップ(敵の列ぜんぶ)
+  if (typeof window.cineCut === 'function') {
+    const ultHitMeshes = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
+    window.cineCut('impact', { ...ultCineInfo, caster: model, targets: ultHitMeshes, power: 1.5, dur: 900 });
+  }
   for (const target of targets) {
     if (target.hp <= 0) continue;
     let dmg = Math.max(1, Math.round(fighter.atk * (0.9 + Math.random() * 0.3)));
@@ -1796,6 +1836,7 @@ async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIER
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally'); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
+  if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();
 
   await wait(500);
@@ -1818,6 +1859,7 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally');
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('復活！', `${target.name}　HP ${target.hp}/${target.maxHp}`, 'revive');
+  if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();

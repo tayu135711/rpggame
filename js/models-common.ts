@@ -1135,6 +1135,89 @@ function addOutline(mesh: any, color = 0x3a2e1a, scale = 1.06) {
   return outline;
 }
 
+/**
+ * 2026/11/11 追加: 円板(CircleGeometry)で作られた目(白目+黒目+ハイライト)を、左右ペアで探す。
+ * 多くのモンスターは目を球ではなく円板で作っているため、従来のまばたき・ハイライト検出(球だけ)では
+ * 拾えず、顔が「ずっと同じ絵」のままだった。ここで見つけた目は、大きさ調整・まばたき・表情の対象にする。
+ * 位置はすべて model の座標系(modelInverse で変換した値)で扱う。
+ */
+function findDiscEyeSets(model: any, modelInverse: any): any[] {
+  const discs: any[] = [];
+  const modelScale = new THREE.Vector3();
+  model.getWorldScale(modelScale);
+  const modelScaleMax = Math.max(modelScale.x, modelScale.y, modelScale.z, 1e-6);
+  model.traverse((object: any) => {
+    if (!object?.isMesh || object.userData?.characterOutline || object.userData?.skipCharacterPolish) return;
+    if (object.geometry?.type !== 'CircleGeometry') return;
+    const material = Array.isArray(object.material) ? object.material[0] : object.material;
+    const hex = material?.color?.getHex?.();
+    const radius = object.geometry.parameters?.radius;
+    if (typeof hex !== 'number' || typeof radius !== 'number' || material.transparent) return;
+    const worldScale = new THREE.Vector3();
+    object.getWorldScale(worldScale);
+    const position = object.getWorldPosition(new THREE.Vector3()).applyMatrix4(modelInverse);
+    const r = radius * Math.max(worldScale.x, worldScale.y) / modelScaleMax;
+    const red = (hex >> 16) & 255, green = (hex >> 8) & 255, blue = hex & 255;
+    const lum = red * 0.299 + green * 0.587 + blue * 0.114;
+    discs.push({ mesh: object, position, r, white: lum >= 215 && Math.min(red, green, blue) >= 195, dark: lum <= 90 });
+  });
+  // 大きい白い円板を「白目」の候補にして、その上に重なる小さな黒/白の円板を黒目・ハイライトとして束ねる
+  const whites = discs.filter(d => d.white && d.r >= 0.04 && d.r <= 0.35).sort((a, b) => b.r - a.r);
+  const used = new Set<any>();
+  const eyes: any[] = [];
+  whites.forEach(white => {
+    if (used.has(white)) return;
+    const parts = [white];
+    let hasPupil = false;
+    discs.forEach(d => {
+      if (d === white || used.has(d) || d.r > white.r * 0.9) return;
+      const inside = Math.hypot(d.position.x - white.position.x, d.position.y - white.position.y) <= white.r * 1.05
+        && Math.abs(d.position.z - white.position.z) <= Math.max(0.12, white.r);
+      if (!inside) return;
+      if (d.dark) { parts.push(d); hasPupil = true; }
+      else if (d.white && d.r <= white.r * 0.5) parts.push(d);
+    });
+    if (!hasPupil) return;
+    parts.forEach(part => used.add(part));
+    eyes.push({ white, parts, center: white.position.clone(), r: white.r });
+  });
+  // 左右対称の組だけを採用(体の模様などを誤って動かさない)。中央にある一つ目は単独で採用。
+  const result: any[] = [];
+  const taken = new Set<any>();
+  eyes.forEach((eye, index) => {
+    if (taken.has(eye)) return;
+    if (Math.abs(eye.center.x) < 0.02) { taken.add(eye); result.push(eye); return; }
+    const mate = eyes.slice(index + 1).find(other => !taken.has(other)
+      && eye.center.x * other.center.x < 0
+      && Math.abs(eye.center.x + other.center.x) <= Math.max(0.03, Math.abs(eye.center.x) * 0.25)
+      && Math.abs(eye.center.y - other.center.y) <= Math.max(0.04, eye.r * 0.6)
+      && Math.abs(eye.center.z - other.center.z) <= 0.12
+      && Math.min(eye.r, other.r) / Math.max(eye.r, other.r) >= 0.8);
+    if (!mate) return;
+    taken.add(eye); taken.add(mate);
+    result.push(eye, mate);
+  });
+  return result;
+}
+
+/** 顔のバランス調整(2026/11/11): 目を大きく・少し下げて・左右の間隔を広げる。幼く見える配置にする。 */
+const FACE_EYE_SCALE = 1.25;    // 目(白目・黒目・ハイライト)の拡大率
+const FACE_EYE_LOWER = 0.3;     // 目の下げ幅(白目の半径に対する割合)
+const FACE_EYE_SPREAD = 1.06;   // 左右の間隔の広げ率
+function tuneDiscEyes(model: any, eyes: any[]): void {
+  const tmp = new THREE.Vector3();
+  eyes.forEach(eye => {
+    const center = new THREE.Vector3(eye.center.x * (Math.abs(eye.center.x) < 0.02 ? 1 : FACE_EYE_SPREAD), eye.center.y - eye.r * FACE_EYE_LOWER, eye.center.z);
+    eye.parts.forEach((part: any) => {
+      tmp.copy(part.position).sub(eye.center).multiplyScalar(FACE_EYE_SCALE).add(center);
+      const world = tmp.clone().applyMatrix4(model.matrixWorld);
+      if (part.mesh.parent) part.mesh.position.copy(part.mesh.parent.worldToLocal(world));
+      part.mesh.scale.multiplyScalar(FACE_EYE_SCALE);
+    });
+  });
+  model.updateMatrixWorld(true);
+}
+
 /** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
 function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
   if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;
@@ -1144,7 +1227,6 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   model.userData.polishOptions = options || {};
 
   const outlineColor = options?.outlineColor ?? 0x261d2d;
-  const outlineScale = options?.outlineScale ?? 1.035;
   const meshes: any[] = [];
 
   model.traverse((object: any) => {
@@ -1164,20 +1246,48 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     });
   });
 
+  // 2026/11/11 改善: 輪郭の太さと色を作り直した。
+  //  ・以前は「パーツの大きさの3.5%」だったため、小さいパーツ(手・耳・飾り)ほど線が細く消えていた。
+  //    キャラ全体の高さを基準に太さをそろえる(小さいパーツは太くなりすぎないよう上限あり)
+  //  ・色は全パーツ同じ濃い紫ではなく、パーツ自身の色を暗くして混ぜる(イラストの色つき線画の見え方)
+  //    これで「暗い体+暗い線」でも体との境目が出て、積み木のような単色の塊に見えにくくなる
+  const modelBounds = new THREE.Box3().setFromObject(model);
+  const modelHeight = Math.max(0.6, modelBounds.max.y - modelBounds.min.y);
+  const thicknessMult = options?.outlineScale ? Math.max(0.4, (options.outlineScale - 1) / 0.035) : 1;
+  const inkThickness = modelHeight * 0.03 * thicknessMult;
+  const inkMaterialCache = new Map<number, any>();
+  const getInkMaterial = (mesh: any) => {
+    const own = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const ownHex: number = own && own.color && typeof own.color.getHex === 'function' ? own.color.getHex() : -1;
+    const cached = inkMaterialCache.get(ownHex);
+    if (cached) return cached;
+    const ink = new THREE.Color(outlineColor);
+    if (ownHex >= 0) ink.lerp(own.color.clone().multiplyScalar(0.3), 0.45);
+    const material = new THREE.MeshBasicMaterial({ color: ink, side: THREE.BackSide, depthWrite: false, toneMapped: false });
+    inkMaterialCache.set(ownHex, material);
+    return material;
+  };
+
   meshes.forEach((mesh: any) => {
     if (!mesh.parent) return;
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    const partRadius = (mesh.geometry.boundingSphere?.radius ?? 0.3)
+      * Math.max(Math.abs(mesh.scale.x), Math.abs(mesh.scale.y), Math.abs(mesh.scale.z));
+    // 極小パーツ(ハイライト・粒)は輪郭なし。それ以外は太さを一定に保ちつつ、拡大率は 2%〜16% に収める
+    if (partRadius < 0.02) return;
+    const inkScale = 1 + Math.min(0.16, Math.max(0.02, inkThickness / partRadius));
     const outline = new THREE.Mesh(
       // 元メッシュと頂点データを共有する。輪郭専用に複製すると敵の多いフロアで
       // GPUメモリを余分に消費するため、見た目を変えずに負荷を抑える。
       mesh.geometry,
-      new THREE.MeshBasicMaterial({ color: outlineColor, side: THREE.BackSide, depthWrite: false, toneMapped: false })
+      getInkMaterial(mesh)
     );
     outline.name = `${mesh.name || 'character-part'}-ink`;
     outline.userData.characterOutline = true;
     outline.renderOrder = -1;
     outline.position.copy(mesh.position);
     outline.quaternion.copy(mesh.quaternion);
-    outline.scale.copy(mesh.scale).multiplyScalar(outlineScale);
+    outline.scale.copy(mesh.scale).multiplyScalar(inkScale);
     mesh.parent.add(outline);
   });
 
@@ -1272,6 +1382,17 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     });
   });
 
+  // 円板の目: 見つかったら大きさ調整をして、まばたき・表情の対象に加える。
+  // 主人公(userData.openEyes を持つ)は専用の目パーツ切り替えがあるので対象外。
+  if (!model.userData?.openEyes && !model.userData?.faceTuned) {
+    const discEyes = findDiscEyeSets(model, modelInverse);
+    if (discEyes.length) {
+      tuneDiscEyes(model, discEyes);
+      discEyes.forEach(eye => eye.parts.forEach((part: any) => faceParts.push({ mesh: part.mesh, baseY: part.mesh.scale.y })));
+      model.userData.faceTuned = true;
+    }
+  }
+
   const initialBaseScale = (typeof model.userData?.baseScale === 'number' && Number.isFinite(model.userData.baseScale))
     ? new THREE.Vector3(model.userData.baseScale, model.userData.baseScale, model.userData.baseScale)
     : model.scale.clone();
@@ -1304,8 +1425,19 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
   const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim;
   if (!busy) {
-    const breath = Math.sin(t * 1.8) * 0.008;
-    model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * 0.006;
+    // 2026/11/11 改善: 戦闘中のモデル(userData.battleIdleLife)は、待機の呼吸が0.8%と小さすぎて
+    // ほぼ静止画に見えていた。伸び縮み(スカッシュ&ストレッチ)と上下のゆれを大きくして「生きてる」感を出す。
+    //  敵は大きめ(軽くはずむ)、味方は控えめ(落ち着いて立つ)。体積が保たれるよう縦に伸びたら横は縮める。
+    const lively = model.userData.battleIdleLife;
+    const breathAmp = lively === 'enemy' ? 0.03 : lively ? 0.018 : 0.008;
+    const breath = Math.sin(t * (lively === 'enemy' ? 2.3 : 1.8)) * breathAmp;
+    if (lively) {
+      const bobAmp = lively === 'enemy' ? 0.03 : 0.012;
+      const bob = (Math.sin(t * (lively === 'enemy' ? 2.3 : 1.8) - 0.6) * 0.5 + 0.5) * bobAmp;
+      model.position.y += bob - (presentation.lastBob || 0);
+      presentation.lastBob = bob;
+    }
+    model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * (lively ? 0.014 : 0.006);
     // 2026/10/30 改善: フィールド・島・戦闘の各モデルで保持している基準倍率(baseScale)を
     // 待機・呼吸演出の基準にも確実に同期する。モデル生成直後(1倍)のまま呼吸アニメが
     // 1倍へ戻してしまう問題を防ぐ。
@@ -1320,8 +1452,19 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     if (presentation.baseScale) {
       model.scale.copy(presentation.baseScale);
       model.scale.y *= (1 + breath);
-      model.scale.x *= (1 - breath * 0.35);
+      model.scale.x *= (1 - breath * (lively ? 0.6 : 0.35));
+      if (lively) model.scale.z *= (1 - breath * 0.6);
     }
+    // 2026/11/11 追加: 「いま行動を選んでいる味方」は、カメラの方へ体を向けて顔を見せる(battle-camera.ts の setAllyCommandTurn)。
+    // 行動が始まると resetAllAllyPoses が向きを元(敵の方向)に戻すので、ここは待機中の向き変更だけを担当する。
+    if (typeof model.userData.faceCameraYaw === 'number') {
+      let diff = model.userData.faceCameraYaw - model.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      model.rotation.y += diff * 0.16;
+    }
+  } else if (model.userData.battleIdleLife) {
+    // 動作中は上下ゆれを一旦ゼロ扱いにする(動作側が position.y を直接決めるため、差分がずれて残らないように)
+    presentation.lastBob = 0;
   }
 
   const now = elapsedMs;
@@ -1329,9 +1472,21 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.blinkUntil = now + 105;
   }
   const blinking = presentation.blinkUntil > now;
+  // 2026/11/11 追加: これまで emotion('hurt'等)は保存されるだけで顔に反映されていなかった。
+  //   hurt  … 目をぎゅっと細める(ダメージを受けた顔)
+  //   happy … にっこり目(勝利・回復)。円板の目は半分閉じて笑った目に見せる
+  const emotion = presentation.emotionUntil > now ? presentation.emotion : 'normal';
+  const eyeSquash = blinking ? 0.16 : emotion === 'hurt' ? 0.3 : emotion === 'happy' ? 0.5 : 1;
   presentation.faceParts?.forEach((part: any) => {
-    if (part.mesh) part.mesh.scale.y = part.baseY * (blinking ? 0.16 : 1);
+    if (part.mesh) part.mesh.scale.y = part.baseY * eyeSquash;
   });
+  // 主人公・タケオ: 専用の「開いた目/にっこり目」の切り替え(blinking や happy でにっこり目、hurt は開いた目を細める)
+  if (model.userData.openEyes && model.userData.blinkEyes) {
+    const smile = blinking || emotion === 'happy';
+    model.userData.openEyes.visible = !smile;
+    model.userData.blinkEyes.visible = smile;
+    model.userData.openEyes.scale.y = emotion === 'hurt' ? 0.35 : 1;
+  }
   if (presentation.blinkUntil > 0 && presentation.blinkUntil <= now) {
     presentation.blinkUntil = 0;
     presentation.nextBlinkAt = now + 2600 + ((model.id * 37) % 2200);

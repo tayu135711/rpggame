@@ -9514,3 +9514,44 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 @media (prefers-reduced-motion: reduce) {
   .title-motes::before, .title-motes::after, #title-logo, #title-logo-wrap, #title-menu { animation: none; }
 }
+
+/* ===== 技のカット割り(2026/11/11 追加) =====
+   黒帯(上下から入る) / 集中線 / 着弾の衝撃フレーム。cineCut() が #cine-fx のクラスを切り替える */
+#cine-fx {
+  --cine-color: var(--white);
+  position: absolute;
+  inset: 0;
+  z-index: 37;
+  pointer-events: none;
+  overflow: hidden;
+}
+#cine-fx .cine-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: var(--black);
+  transition: height .16s ease-out;
+}
+#cine-fx .cine-bar.top { top: 0; }
+#cine-fx .cine-bar.bottom { bottom: 0; }
+#cine-fx.on .cine-bar { height: 7%; }
+#cine-fx .cine-lines {
+  position: absolute;
+  inset: -35%;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg, transparent 0deg 4deg, color-mix(in srgb, var(--cine-color) 55%, transparent) 4.4deg 5deg, transparent 5.4deg 10deg);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 0 22%, var(--black) 52%, transparent 82%);
+  mask-image: radial-gradient(ellipse at center, transparent 0 22%, var(--black) 52%, transparent 82%);
+}
+#cine-fx.lines .cine-lines { animation: cine-lines-in .7s ease-out infinite; }
+@keyframes cine-lines-in {
+  0% { opacity: 0; transform: scale(.8) rotate(-4deg); }
+  30% { opacity: .8; }
+  100% { opacity: 0; transform: scale(1.2) rotate(4deg); }
+}
+/* 着弾の一瞬だけ、画面の色を反転させて強く見せる(ほんの数フレーム) */
+#battle-canvas.cine-impact { filter: invert(1) contrast(1.35); }
+@media (prefers-reduced-motion: reduce) {
+  #cine-fx.lines .cine-lines { animation: none; opacity: .35; }
+}

@@ -9,10 +9,11 @@ const legacyScripts = [
   'js/vendor/three.min.js', 'js/vendor/EffectComposer.js',
   'js/vendor/RenderPass.js', 'js/vendor/ShaderPass.js',
   'js/vendor/CopyShader.js', 'js/vendor/LuminosityHighPassShader.js',
-  'js/vendor/UnrealBloomPass.js', 'js/timing-ring.ts', 'js/config.ts',
+  'js/vendor/UnrealBloomPass.js', 'js/vendor/GLTFLoader.js', 'js/timing-ring.ts', // 2026/11/12 追加: GLTFLoader(three r128 の examples/js 版。主人公の3Dモデル読み込み用)
+  'js/config.ts',
   'js/confirm-dialog.ts', // 2026/09/01 追加: 汎用「はい/いいえ」確認ダイアログ。どのファイルからも使えるよう早めに読み込む
   'js/modal-manager.ts',
-  'js/audio.ts', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts', 'js/models-villagers.ts',
+  'js/audio.ts', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts', 'js/models-blocky-hero.ts', 'js/models-villagers.ts',
   'js/models-scenery.ts', 'js/models-stage1.ts', 'js/models-stage2-3.ts',
   'js/models-stage4-5.ts', 'js/models-stage6.ts', 'js/models-stage7.ts',
   'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',

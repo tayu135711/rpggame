@@ -410,6 +410,10 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
 
 /** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。 */
 function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
+  // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
+  if (mesh && mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+    window.playBlockyHeroClip(mesh, 'emote-yes');
+  }
   if (!mesh) return;
   const start = battleNow();
   const baseY = mesh.position.y;
@@ -677,6 +681,10 @@ window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
 
 function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null } = {}): void {
   if (!mesh) return;
+  // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
+  if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+    window.playBlockyHeroClip(mesh, (type === 'jump' || type === 'spin') ? 'attack-kick-right' : 'attack-melee-right');
+  }
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
 

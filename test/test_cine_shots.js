@@ -119,6 +119,14 @@ assert(context.battleCamera.position.z < allyA.position.z - 1.5, '味方の列�
 assert(Math.abs(context.battleCamera.position.x) < 0.2, '列の中央から映す');
 context.cineEnd();
 
+// 4b. 回復・補助(soft): 味方の列は映すが、衝撃(ヒットストップ)は入れない
+const hsBefore = context.hitStops;
+context.cineCut('row', { name: 'くるくるクロワッサン', motion: 'normal', targets: [allyA, allyB], soft: true });
+assert.strictEqual(context.hitStops, hsBefore, '回復・補助のカットではヒットストップを入れない');
+assert(context.battleCamera.position.z < allyA.position.z - 1.5, '回復・補助でも味方を正面から映す');
+context.cineEnd();
+assert.notDeepStrictEqual(context.cineProfileFor('プレッツェルの騎士', 'normal'), context.cineProfileFor('くるくるクロワッサン', 'normal'), '仲間ごとに専用の見せ方がある');
+
 // 5. 対象が無いときは何もしない(カメラを乗っ取らない)
 context.cineCut('face', { name: 'x' });
 assert.strictEqual(context.cineIsActive(), false, 'モデルが無ければカット割りは始まらない');
@@ -131,6 +139,7 @@ const ui = read('js/battle-ui.ts');
 ['face', 'side', 'impact'].forEach(kind => {
   assert(cmd.includes(`cineCut('${kind}'`), `battle-commands.ts に ${kind} のカットがある`);
 });
+assert(cmd.includes("cineCut('row', { ...supportCineInfo"), '回復・補助のとくぎにも味方の列のカットがある');
 assert(/async function executeSkillAttack\([^)]*\)[^{]*\{\s*try \{\s*await executeSkillAttackCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(cmd),
   '味方の技は finally で必ず cineEnd する');
 ['face', 'side', 'row'].forEach(kind => {

@@ -280,6 +280,15 @@ const CINE_ELEMENT_COLOR: Record<string, string> = {
 const CINE_PROFILE_OVERRIDES: Record<string, Partial<CineProfile>> = {
   'あなた': { faceHeight: 0.06, faceSide: 0.2, tilt: 0.03, sideDir: 1, impactLow: true, fovFace: 34 },
   'タケオ': { faceHeight: -0.02, faceSide: -0.22, tilt: -0.05, sideDir: -1, impactLow: false, fovFace: 36 },
+  // 仲間モンスター: 役割や性格に合わせた見せ方(名前が一致するものだけ有効。ほかは自動で決まる)
+  'プレッツェルの騎士': { faceHeight: -0.1, faceSide: 0.1, tilt: 0, impactLow: true, fovFace: 33 },
+  '岩塩の聖騎士プレッツェル': { faceHeight: -0.12, faceSide: 0.08, tilt: 0, impactLow: true, fovFace: 32 },
+  'くるくるクロワッサン': { faceHeight: 0.12, faceSide: 0.12, tilt: 0.04, fovFace: 36 },
+  'いちごスライム': { faceDist: 0.85, faceHeight: 0.05, tilt: 0.07, fovFace: 37 },
+  'たい焼き忍者': { tilt: -0.1, sideDir: -1, orbit: 0.7, faceSide: -0.15 },
+  'ハンバーグ小僧': { faceDist: 0.9, impactLow: true, faceHeight: 0.0 },
+  '大福おばけ': { faceHeight: 0.1, faceSide: 0.0, tilt: 0.02, fovFace: 38 },
+  'スイートポテト': { faceHeight: 0.08, tilt: 0.08, faceSide: 0.18, fovFace: 36 },
 };
 function cineHash(text: string): number {
   let h = 2166136261;
@@ -367,7 +376,7 @@ function cineComputePose(now: number): void {
  *  'face'   … 技を出す人の顔のアップ(正面から)。opts.caster=モデル, opts.facing=-1(味方・既定)/+1(敵)
  *  'side'   … 技を出す人と相手を横から映す。opts.caster, opts.target
  *  'impact' … 着弾。opts.targets=相手のモデル(複数なら列全体を映す)。会心などで opts.power を上げると強く
- *  'row'    … 味方全員を正面から映す(敵の全体攻撃用)。opts.targets=味方のモデル
+ *  'row'    … 味方全員を正面から映す(敵の全体攻撃用)。opts.targets=味方のモデル。opts.soft=true で回復・補助用(衝撃なし)
  * opts.name=キャラ名(見せ方を決める), opts.motion=技の種類, opts.element=属性, opts.dur=ショットの長さ(ms)
  */
 function cineCut(kind: string, opts: any = {}): void {
@@ -386,8 +395,17 @@ function cineCut(kind: string, opts: any = {}): void {
     if (box.isEmpty()) return;
     const h = Math.max(0.5, box.max.y - box.min.y);
     const cx = (box.min.x + box.max.x) / 2, cz = opts.caster.position.z;
-    const headY = box.min.y + h * 0.74;
-    const dist = Math.max(1.0, h * 1.35) * profile.faceDist;
+    let headY = box.min.y + h * 0.74;
+    let dist = Math.max(1.0, h * 1.35) * profile.faceDist;
+    // 頭の部品を持つモデル(主人公の3Dモデルなど)は、頭の位置と大きさを基準にする(頭が全身の上の方に小さくあるため)
+    const headNode = opts.caster.userData && opts.caster.userData.cineUseHeadNode ? opts.caster.userData.head : null;
+    if (headNode && headNode.isObject3D) {
+      const hb = cineBounds([headNode]);
+      if (!hb.isEmpty()) {
+        headY = (hb.min.y + hb.max.y) / 2;
+        dist = Math.max(0.8, (hb.max.y - hb.min.y) * 5.0) * profile.faceDist; // 頭が画面の高さの3割強になる距離(肩までが入る)
+      }
+    }
     const y = headY + profile.faceHeight * h;
     const x = cx + profile.faceSide * h * (facing === -1 ? 1 : -1);
     fromPos = new THREE.Vector3(x, y, cz + facing * dist);
@@ -440,7 +458,7 @@ function cineCut(kind: string, opts: any = {}): void {
     toPos = new THREE.Vector3(cx, y + 0.02, box.min.z - dist * 0.9);
     fromLook = new THREE.Vector3(cx, y - 0.08, cz); toLook = fromLook.clone();
     fromFov = 46; toFov = 43;
-    dur = opts.dur || 900; lines = true; impact = true;
+    dur = opts.dur || 900; lines = !opts.soft; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
   } else {
     return;
   }

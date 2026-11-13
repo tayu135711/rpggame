@@ -454,6 +454,9 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
   if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  // 2026/11/11 追加: 回復・補助のとくぎも、1カット目は本人の顔のアップ(集中線や衝撃は出さない)
+  const supportCineInfo = { name: fighter.name, motion: 'normal', element: effectElement };
+  if (typeof window.cineCut === 'function') window.cineCut('face', { ...supportCineInfo, caster: model, dur: 520 });
   // 2026/09/11 修正(バグ): triggerSkillCutIn(顔アイコン付きの「必殺技カットイン」)は本来
   // 必殺技専用の演出(仲間の必殺技はbig=trueで呼ばれている)だが、通常わざのここでも
   // 誤って一緒に呼んでいたため、技名バナー(showSkillBanner)とカットインが同時に出て
@@ -478,6 +481,11 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   const allies: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const living = allies.filter(f => f.hp > 0);
   const selectedAllies = skill.target === 'single' && selectedTarget ? [selectedTarget] : living;
+  // 2カット目 = 効果を受ける味方を正面から映す(顔と回復の数字が見える)。相手の敵を弱らせる技(debuff)は対象外
+  if (typeof window.cineCut === 'function' && skill.role !== 'debuff') {
+    const supportMeshes = (skill.revivePct ? allies.filter(f => f.hp <= 0 || f === fighter) : selectedAllies).map(f => findModelFor(f)).filter(Boolean);
+    window.cineCut('row', { ...supportCineInfo, targets: supportMeshes.length ? supportMeshes : [model], soft: true, dur: 900 });
+  }
   if (skill.healPct) {
     let healed = 0;
     selectedAllies.forEach(f => {

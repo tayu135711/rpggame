@@ -985,7 +985,9 @@ function placeBattleModels(): void {
   fighters.forEach((f, i) => {
     const buildTrainerFn = window.buildTrainerModel;
     const isTrainer = Boolean(f.isTrainer);
-    const m = isTrainer
+    // 2026/11/12 追加: 主人公は、3Dモデル(Kenney Blocky Characters)が読み込めていればそれを使う。無ければ従来のモデル
+    const blockyHero = (isTrainer && typeof window.buildBlockyHeroModel === 'function') ? window.buildBlockyHeroModel({ fighter: f }) : null;
+    const m = blockyHero ? blockyHero : isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']), appearance: f.appearance, gender: f.gender }) : new THREE.Object3D())
       : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
     const allyAccent = typeof window.getCharacterAccentColor === 'function'

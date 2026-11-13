@@ -1041,7 +1041,9 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   if (scarfItem) {
     const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(scarfItem.name));
     scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
-    scarf.position.set(centerX, box.min.y + headHeight * 0.78, centerZ);
+    // 首の高さはモデルごとに違う(主人公の3Dモデルは首が低い)。モデルが equipScarfFrac を持っていればそれを使う
+    const scarfFrac = (typeof model.userData.equipScarfFrac === 'number') ? model.userData.equipScarfFrac : 0.78;
+    scarf.position.set(centerX, box.min.y + headHeight * scarfFrac, centerZ);
     model.add(scarf);
   }
   if (bootsItem) {
@@ -1415,6 +1417,8 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
 
 /** 表情・呼吸・足元アクセントを更新し、静止画のような硬さを和らげる。 */
 function updateCharacterPresentation(model: any, elapsedMs: number) {
+  // 2026/11/12 追加: 主人公の3Dモデル(models-blocky-hero.ts)の動き(AnimationMixer)を進める
+  if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, elapsedMs);
   const presentation = model?.userData?.characterPresentation;
   if (!presentation) return;
   const t = elapsedMs * 0.001 + presentation.phase;

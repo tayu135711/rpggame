@@ -112,9 +112,11 @@ function getDialoguePortraitUrl(speaker: string): string | null {
     // 2026/10/19 修正: 選んだ見た目(かみ型・性別)が会話の顔に反映されていなかった。キャッシュのキーにも含める
     const appearance = trainerObj ? trainerObj.appearance : undefined;
     const gender = trainerObj ? trainerObj.gender : undefined;
-    const key = 'trainer-' + (clothed ? 'clothed' : 'bare') + (hatless ? '-hatless' : '') + (bootless ? '-bootless' : '') + '-' + (appearance || 'short') + '-' + (gender === 'girl' ? 'girl' : 'boy');
+    const blockyHeroForPortrait = (typeof window.isBlockyHeroEnabled === 'function' && window.isBlockyHeroEnabled()) ? 'blocky-' + (trainerObj && trainerObj.skin ? trainerObj.skin : 'e') + '-' : '';
+    const key = blockyHeroForPortrait + 'trainer-' + (clothed ? 'clothed' : 'bare') + (hatless ? '-hatless' : '') + (bootless ? '-bootless' : '') + '-' + (appearance || 'short') + '-' + (gender === 'girl' ? 'girl' : 'boy');
     return window.getPortraitIconUrl(key, () =>
-      window.buildTrainerModel({ clothed, hatless, bootless, appearance, gender }));
+      (blockyHeroForPortrait && typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ skin: trainerObj ? trainerObj.skin : undefined }) : null)
+      ?? window.buildTrainerModel({ clothed, hatless, bootless, appearance, gender }));
   }
 
   if (speaker === 'タケオ' && typeof window.buildTakeoNPC === 'function') {

@@ -44,7 +44,8 @@ assert.strictEqual(context.isBlockyHeroEnabled(), false, '読み込み前は使�
 const fakeScene = new THREE.Group();
 const top = new THREE.Group(); top.name = 'character-a'; fakeScene.add(top);
 const rootNode = new THREE.Group(); rootNode.name = 'root'; top.add(rootNode);
-const sharedMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const baseTexture = new THREE.Texture();
+const sharedMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, map: baseTexture });
 ['leg-left', 'leg-right', 'torso', 'arm-left', 'arm-right', 'head'].forEach(n => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.4), sharedMaterial);
   m.name = n; rootNode.add(m);
@@ -78,8 +79,37 @@ assert.strictEqual(hero.userData.blockyCurrent.getClip().name, 'idle', '攻撃�
 context.playBlockyHeroClip(hero, 'no-such-clip');
 assert.strictEqual(hero.userData.blockyCurrent.getClip().name, 'idle', '無い動きを指定しても何も起きない');
 
+// 歩く/止まるで動きが切り替わる(models-trainer.ts の updateWalkAnimation を取り出して試す)
+const trainerText = read('js/models-trainer.ts');
+const walkStart = trainerText.indexOf('function updateWalkAnimation');
+const walkEnd = trainerText.indexOf('/** 宝箱操作用');
+assert(walkStart >= 0 && walkEnd > walkStart, 'updateWalkAnimation が見つかる');
+const walkOut = transformSync('walk.ts', trainerText.slice(walkStart, walkEnd));
+if (walkOut.errors.length) throw new Error(walkOut.errors.map(e => e.message).join('\n'));
+vm.runInContext(walkOut.code, context, { filename: 'walk' });
+context.playBlockyHeroClip(hero, 'idle', { loop: true });
+// 偽の clip に walk を足す(上の偽シーンには idle と攻撃だけがあるため)
+context.__walk = new THREE.AnimationClip('walk', 0.4, [track('head')]);
+vm.runInContext('blockyHero.clips.push(__walk);', context);
+const walkHero = context.buildBlockyHeroModel({});
+context.updateWalkAnimation(walkHero, 0.016, true);
+assert.strictEqual(walkHero.userData.blockyCurrent.getClip().name, 'walk', '移動中は walk の動きになる');
+context.updateWalkAnimation(walkHero, 0.016, false);
+assert.strictEqual(walkHero.userData.blockyCurrent.getClip().name, 'idle', '止まると idle の動きに戻る');
+const legacy = new THREE.Group();
+legacy.userData = { legL: new THREE.Group(), legR: new THREE.Group(), armL: new THREE.Group(), armR: new THREE.Group(), walkPhase: 0 };
+context.updateWalkAnimation(legacy, 0.1, true);
+assert(legacy.userData.walkPhase > 0 && Math.abs(legacy.userData.legL.rotation.x) > 0, '従来のモデルは今までどおり手足を振って歩く');
+
+// 島・フィールドの主人公の作り直し: 読み込みが終わっていれば refreshPlayerFieldModel を呼び、古い顔アイコンも捨てる
+let refreshed = 0;
+context.refreshPlayerFieldModel = () => { refreshed++; };
+context.TRAINER = { _iconUrl: 'old-icon' };
+context.applyBlockyHeroToPlayers(); // 選ばれている見た目の絵を読み込んでから作り直すので、結果は後で確認する(finish)
+
 // 止められる
 context.USE_BLOCKY_HERO = false;
+context.applyBlockyHeroToPlayers();
 assert.strictEqual(context.buildBlockyHeroModel(), null, 'window.USE_BLOCKY_HERO=false で従来のモデルに戻せる');
 
 // --- 3. 配線 ---
@@ -89,10 +119,61 @@ assert(iThree >= 0 && iLoader > iThree, 'GLTFLoader は three.min.js の後に�
 assert(iHero > iLoader && iHero > iTrainer, '主人公モデルは GLTFLoader とトレーナーモデルの後に読み込む');
 const sw = read('sw.js');
 ['./js/vendor/GLTFLoader.js', './js/models-blocky-hero.js', './images/models/blocky/character-e.glb', './images/models/blocky/Textures/texture-e.png'].forEach(u => assert(sw.includes(u), `sw.js のプリキャッシュに ${u} がある`));
+const trainerSrc = read('js/models-trainer.ts');
+assert(/window\.buildBlockyHeroModel\(\{ fighter \}\)/.test(trainerSrc) && trainerSrc.includes('blockyFresh ?? buildTrainerModel'), '主人公の作り直し(rebuildTrainerVisual)は3Dモデルを優先し、無ければ従来のモデル');
+assert(/isBlockyHero\) \{[\s\S]*?playBlockyHeroClip\(group, moving \? 'walk' : 'idle'/.test(trainerSrc), '歩く/待機の動きは moving で切り替える');
+assert(trainerSrc.includes("'interact-right'"), '宝箱を開ける動き(interact-right)がある');
+assert(/window\.applyBlockySkin\(targetGroup, fresh\.userData\.blockySkin\)/.test(trainerSrc), '作り直し(部品を移したあと)に、移し先へ見た目の絵をかけ直す');
+assert(/loadBlockyHeroAssets[\s\S]*?Promise\.race[\s\S]*?4000[\s\S]*?applyBlockyHeroToPlayers/.test(main), '起動時に3Dモデルの読み込みを最大4秒だけ待ち、終わったら主人公を差し替える');
+assert(read('js/party.ts').includes('window.buildBlockyHeroModel({ fighter })'), 'パーティ画面の顔アイコンも3Dモデルを使う');
+assert(read('js/story.ts').includes("blockyHeroForPortrait"), '会話の顔アイコンも3Dモデルを使う(キャッシュのキーも分ける)');
 const scene = read('js/battle-scene.ts');
 assert(/window\.buildBlockyHeroModel\(\{ fighter: f \}\)/.test(scene) && /const m = blockyHero \? blockyHero : isTrainer/.test(scene), '戦闘では3Dモデルを使い、無ければ従来のモデルへ');
 assert(read('js/models-common.ts').includes('updateBlockyHeroMixer'), '毎フレームの更新(updateCharacterPresentation)から動きを進める');
 const fx = read('js/battle-effects.ts');
 assert(fx.includes("'attack-kick-right'") && fx.includes("'emote-yes'"), '攻撃・補助の動きから3Dモデルの動きを流す');
 
-console.log('Blocky hero tests passed: asset, build, clips, fallback, wiring.');
+// --- 4. 見た目(18種類の絵) ---
+const skinIds = 'abcdefghijklmnopqr'.split('');
+assert.strictEqual(context.BLOCKY_SKINS.length, 18, '見た目は18種類');
+assert.strictEqual(context.BLOCKY_SKINS.map(k => k.id).join(''), skinIds.join(''), '見た目のidは a〜r');
+context.BLOCKY_SKINS.forEach(k => assert(k.label && k.label.length > 0, `見た目 ${k.id} に名前がある`));
+skinIds.forEach(id => {
+  assert(fs.existsSync(path.join(root, `images/models/blocky/Textures/texture-${id}.png`)), `絵 texture-${id}.png がある`);
+  assert(fs.existsSync(path.join(root, `images/models/blocky/Previews/character-${id}.png`)), `選択画面の絵 character-${id}.png がある`);
+});
+assert.strictEqual(context.sanitizeBlockySkin('j'), 'j', '正しい値はそのまま');
+['', 'z', 'ab', null, undefined, 5, 'E'].forEach(v => assert.strictEqual(context.sanitizeBlockySkin(v), 'e', `不正値 ${String(v)} は e になる`));
+
+// 絵の差し替え: 読み込み済みの絵があれば、作ったモデルの絵が差し替わり、ほかのモデル・元の絵は変わらない
+context.USE_BLOCKY_HERO = true;
+context.__skinTex = new THREE.Texture();
+vm.runInContext("blockySkinTextures['j'] = __skinTex;", context);
+const jHero = context.buildBlockyHeroModel({ fighter: { skin: 'j' } });
+const eHero = context.buildBlockyHeroModel({ fighter: { skin: 'e' } });
+const badHero = context.buildBlockyHeroModel({ fighter: { skin: 'zzz' } });
+assert.strictEqual(jHero.userData.blockySkin, 'j', 'モデルが見た目 j を覚えている');
+assert.strictEqual(eHero.userData.blockySkin, 'e', 'モデルが見た目 e を覚えている');
+assert.strictEqual(badHero.userData.blockySkin, 'e', '不正な見た目は e');
+
+const finish = () => {
+  assert.strictEqual(refreshed, 1, '読み込み済みなら島・フィールドの主人公を作り直す(止めているときの呼び出しは数えない)');
+  assert.strictEqual(context.TRAINER._iconUrl, undefined, 'パーティ画面の顔アイコンも作り直す');
+  const jMaps = []; jHero.traverse(o => { if (o.isMesh) jMaps.push(o.material.map); });
+  assert(jMaps.length === 6 && jMaps.every(m => m === context.__skinTex), 'j のモデルの全部品の絵が差し替わる');
+  const eMaps = []; eHero.traverse(o => { if (o.isMesh) eMaps.push(o.material.map); });
+  assert(eMaps.every(m => m === baseTexture), 'e のモデルの絵は元のまま');
+  assert.strictEqual(sharedMaterial.map, baseTexture, '元の材質(共有)の絵は変わらない');
+
+  // 配線
+  const saveSrc = read('js/save.ts');
+  assert(/skin: \/\^\[a-r\]\$\/\.test\(f\.skin/.test(saveSrc), 'セーブに見た目(skin)を書き出す');
+  assert(/TRAINER\.skin = \/\^\[a-r\]\$\/\.test\(data\.trainer\.skin/.test(saveSrc), 'ロード時は不正値・旧セーブを e にして読む');
+  assert(read('js/party.ts').includes("skin: 'e',"), 'TRAINER の初期の見た目は e');
+  const chooser = read('js/appearance-chooser.ts');
+  assert(chooser.includes('function openBlockySkinChooser') && chooser.includes("window.isBlockyHeroEnabled() && Array.isArray(window.BLOCKY_SKINS)"), '3Dモデルが使えるときは18種類の選択画面になる(使えないときは従来の画面)');
+  assert(read('css/style.css').includes('#appearance-options.skin-grid'), '18種類を並べるCSSがある');
+  console.log('Blocky hero tests passed: asset, build, clips, fallback, wiring, skins.');
+};
+// 絵の適用は Promise の後で行われる
+Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve()).then(finish).catch(e => { console.error(e); process.exit(1); });

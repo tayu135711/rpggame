@@ -96,6 +96,13 @@ async function bootstrap() {
     loaded++;
     if (barEl) barEl.style.width = `${Math.round((loaded / total) * 100)}%`;
   });
+  // 2026/11/12 追加: 主人公の3Dモデル(約110KB)の読み込みを少しだけ待つ(最大4秒)。待ち切れなくても起動はそのまま進み、
+  // 読み込みが終わった時点で島・フィールドの主人公が作り直される(models-blocky-hero.ts の applyBlockyHeroToPlayers)
+  const blockyLoader = (window as any).loadBlockyHeroAssets;
+  if (typeof blockyLoader === 'function') {
+    await Promise.race([blockyLoader(), new Promise((resolve) => setTimeout(resolve, 4000))]);
+    if (typeof (window as any).applyBlockyHeroToPlayers === 'function') (window as any).applyBlockyHeroToPlayers();
+  }
   const screenEl = document.getElementById('boot-loading-screen');
   if (screenEl) {
     screenEl.classList.add('boot-loading-done');

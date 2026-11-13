@@ -39,6 +39,7 @@ interface Fighter {
   appearance?: 'short' | 'cap' | 'ribbon';
   /** 主人公の性別(2026/10/19 追加)。旧セーブ・未設定は男の子。 */
   gender?: 'boy' | 'girl';
+  skin?: string; // 主人公の3Dモデルの見た目(a〜r。models-blocky-hero.ts)。既定は e
   typeName?: string;
   color?: number;
   hp: number;
@@ -134,6 +135,7 @@ const TRAINER: Fighter = {
   name: 'あなた',
   appearance: 'short',
   gender: 'boy',
+  skin: 'e',
   color: 0x2f6fd0,
   hp: 50, maxHp: 50,
   atk: 9,
@@ -670,7 +672,7 @@ function getFighterIconUrl(fighter: Fighter): string {
   if (drawnVisual?.iconUrl) { fighter._iconUrl = drawnVisual.iconUrl; return drawnVisual.iconUrl; }
 
   const model = fighter.isTrainer
-    ? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender })
+    ? ((typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter }) : null) ?? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender }))
     : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return '';
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映

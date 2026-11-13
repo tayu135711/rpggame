@@ -34,6 +34,7 @@ interface EquipItemLike {
 interface SerializedFighterCommon {
   appearance?: 'short' | 'cap' | 'ribbon';
   gender?: 'boy' | 'girl';
+  skin?: string; // 2026/11/12 追加: 主人公の3Dモデルの見た目(a〜r)。旧セーブには無いので e
   hp: number;
   maxHp: number;
   atk: number;
@@ -149,7 +150,7 @@ function equipIdOf(equipItem: EquipItemLike | null | undefined): number | null {
 /** トレーナー・仲間 共通のステータス部分をシリアライズする */
 function serializeFighterCommon(f: Fighter): SerializedFighterCommon {
   return {
-    ...(f.isTrainer ? { appearance: f.appearance || 'short', gender: f.gender === 'girl' ? 'girl' as const : 'boy' as const } : {}),
+    ...(f.isTrainer ? { appearance: f.appearance || 'short', gender: f.gender === 'girl' ? 'girl' as const : 'boy' as const, skin: /^[a-r]$/.test(f.skin || '') ? f.skin : 'e' } : {}),
     hp: f.hp, maxHp: f.maxHp, atk: f.atk,
     level: f.level || 1, exp: f.exp || 0, rarity: f.rarity || 1,
     // MP (2026/07/27 追加: とくぎ使用に必要)
@@ -507,7 +508,9 @@ function loadGame(showMsg: boolean = true): boolean {
   if (data.trainer) {
     TRAINER.appearance = data.trainer.appearance === 'cap' || data.trainer.appearance === 'ribbon' ? data.trainer.appearance : 'short';
     TRAINER.gender = data.trainer.gender === 'girl' ? 'girl' : 'boy'; // 2026/10/19 追加: 旧セーブには無いので男の子
+    TRAINER.skin = /^[a-r]$/.test(data.trainer.skin || '') ? data.trainer.skin : 'e'; // 2026/11/12 追加: 旧セーブには無いので e
     TRAINER._iconUrl = null; // 読み込んだ見た目でアイコンを作り直す
+    if (typeof window.applyBlockyHeroToPlayers === 'function') window.applyBlockyHeroToPlayers(); // 3Dモデルの見た目(絵)を読み込んで、主人公を作り直す
     TRAINER.hp     = data.trainer.hp;
     TRAINER.maxHp  = data.trainer.maxHp;
     TRAINER.atk    = data.trainer.atk;

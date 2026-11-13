@@ -9555,3 +9555,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 @media (prefers-reduced-motion: reduce) {
   #cine-fx.lines .cine-lines { animation: none; opacity: .35; }
 }
+
+/* ===== 主人公の見た目選択: 3Dモデルの18種類(2026/11/12 追加) ===== */
+#appearance-options.skin-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.appearance-skin { padding: 4px; }
+.appearance-skin .appearance-choice-thumb { width: 100%; height: auto; aspect-ratio: 1; }
+@media (max-width: 560px) { #appearance-options.skin-grid { grid-template-columns: repeat(6, 1fr); } }

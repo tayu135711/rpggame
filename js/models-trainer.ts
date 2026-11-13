@@ -54,7 +54,9 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     });
   });
-  const fresh = buildTrainerModel({
+  // 2026/11/12 追加: 3Dモデル(models-blocky-hero.ts)が使えるときは、主人公をそれで作り直す。無ければ従来のモデル
+  const blockyFresh = (typeof window.buildBlockyHeroModel === 'function') ? window.buildBlockyHeroModel({ fighter }) : null;
+  const fresh = blockyFresh ?? buildTrainerModel({
     clothed: !!(fighter && fighter.equips && fighter.equips['服']),
     hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
     bootless: !!(fighter && fighter.equips && fighter.equips['足']),
@@ -73,7 +75,15 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
   while (fresh.children.length) {
     targetGroup.add(fresh.children[0]);
   }
-  targetGroup.userData = Object.assign({}, targetGroup.userData, fresh.userData);
+  const mergedUserData = Object.assign({}, targetGroup.userData, fresh.userData);
+  // 作り直す前の種類のモデルにしか無い項目(消えた部品を指したままになる)を落とす
+  const staleKeys = blockyFresh
+    ? ['blinkEyes', 'openEyes', 'headGroup', 'mouth', 'setBlink', 'shadow', 'walkPhase']
+    : ['blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso'];
+  staleKeys.forEach((k) => { if (!(k in fresh.userData)) delete mergedUserData[k]; });
+  targetGroup.userData = mergedUserData;
+  // 見た目(絵)の差し替えは、部品を移す前の fresh に対して始まっているため、部品を受け取った targetGroup にもう一度かける
+  if (blockyFresh && typeof window.applyBlockySkin === 'function') window.applyBlockySkin(targetGroup, fresh.userData.blockySkin);
 
   if (savedBaseScale && Number.isFinite(savedBaseScale) && savedBaseScale > 0) {
     targetGroup.userData.baseScale = savedBaseScale;
@@ -1226,6 +1236,11 @@ function buildFusionMerchantNPC() {
  * @param {boolean} moving - 移動中かどうか
  */
 function updateWalkAnimation(group: any, dt: number, moving: boolean) {
+  // 2026/11/12 追加: 3Dモデルの主人公は、歩く/待機の動きを切り替えるだけ(手足は動きのデータが動かす)
+  if (group && group.userData && group.userData.isBlockyHero) {
+    if (typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(group, moving ? 'walk' : 'idle', { loop: true });
+    return;
+  }
   if (!group || !group.userData.legL) return;
   const u = group.userData;
   if (moving) {
@@ -1247,6 +1262,8 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
 function playChestOpenAnimation(chest: any, special: boolean): void {
   const player = (window as any).player;
   if (!player?.userData?.armR) return;
+  // 2026/11/12 追加: 3Dモデルの主人公は、手を伸ばす動き(interact-right)も流す
+  if (player.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(player, 'interact-right');
   const u = player.userData;
   if (u.chestOpenAnim?.rewardMesh?.parent) u.chestOpenAnim.rewardMesh.parent.remove(u.chestOpenAnim.rewardMesh);
   const currentY = player.rotation.y || 0;

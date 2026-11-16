@@ -2244,7 +2244,7 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const mesh = baseType.build();
   const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
-  mesh.scale.set(bossScale + 0.25, bossScale + 0.25, bossScale + 0.25);
+  mesh.scale.set(bossScale + 0.35, bossScale + 0.35, bossScale + 0.35);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
 

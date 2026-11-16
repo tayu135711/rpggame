@@ -352,13 +352,21 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '')
 
   const canShowPlayer = typeof window.playIslandPlayerEatingAnimation === 'function'
     && window.playIslandPlayerEatingAnimation();
-  if (canShowPlayer) {
-    ['party-modal', 'inventory-modal'].forEach(id => {
-      const element = document.getElementById(id);
-      if (!element || getComputedStyle(element).display === 'none') return;
-      fighterEatReturnDisplays.push({ element, display: element.style.display });
-      element.style.display = 'none';
-    });
+  // 魚や料理を食べる時、主人公の食事演出を邪魔しないよう開いているメニュー・モーダルを一時退避
+  const hideCandidateIds = [
+    'inventory-modal', 'party-modal', 'cooking-modal', 'fishing-ring-modal',
+    'fish-catch-modal', 'dex-modal', 'island-menu-dropdown-panel', 'eat-confirm-panel',
+    'fish-list-modal', 'island-menu-now'
+  ];
+  hideCandidateIds.forEach(id => {
+    const element = document.getElementById(id);
+    if (!element || getComputedStyle(element).display === 'none') return;
+    fighterEatReturnDisplays.push({ element, display: element.style.display });
+    element.style.display = 'none';
+  });
+  const menuToggle = document.getElementById('btn-island-menu-toggle');
+  if (menuToggle && menuToggle.classList.contains('open')) {
+    menuToggle.classList.remove('open');
   }
 
   const overlay = document.getElementById('meal-eat-animation');

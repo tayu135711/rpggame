@@ -1479,14 +1479,19 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
 
   const now = elapsedMs;
   if (now >= presentation.nextBlinkAt && presentation.blinkUntil <= now) {
-    presentation.blinkUntil = now + 105;
+    presentation.blinkUntil = now + 120;
+    // まばたき開始時に次のまばたき予定を未来へ進め、目が閉じっぱなしになるのを防ぐ
+    presentation.nextBlinkAt = now + 2800 + ((model.id * 37) % 2400);
   }
   const blinking = presentation.blinkUntil > now;
+  if (presentation.blinkUntil > 0 && presentation.blinkUntil <= now) {
+    presentation.blinkUntil = 0;
+  }
   // 2026/11/11 追加: これまで emotion('hurt'等)は保存されるだけで顔に反映されていなかった。
   //   hurt  … 目をぎゅっと細める(ダメージを受けた顔)
   //   happy … にっこり目(勝利・回復)。円板の目は半分閉じて笑った目に見せる
   const emotion = presentation.emotionUntil > now ? presentation.emotion : 'normal';
-  const eyeSquash = blinking ? 0.16 : emotion === 'hurt' ? 0.3 : emotion === 'happy' ? 0.5 : 1;
+  const eyeSquash = blinking ? 0.16 : emotion === 'hurt' ? 0.35 : emotion === 'happy' ? 0.5 : 1;
   presentation.faceParts?.forEach((part: any) => {
     if (part.mesh) part.mesh.scale.y = part.baseY * eyeSquash;
   });
@@ -1495,11 +1500,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     const smile = blinking || emotion === 'happy';
     model.userData.openEyes.visible = !smile;
     model.userData.blinkEyes.visible = smile;
-    model.userData.openEyes.scale.y = emotion === 'hurt' ? 0.35 : 1;
-  }
-  if (presentation.blinkUntil > 0 && presentation.blinkUntil <= now) {
-    presentation.blinkUntil = 0;
-    presentation.nextBlinkAt = now + 2600 + ((model.id * 37) % 2200);
+    model.userData.openEyes.scale.y = emotion === 'hurt' ? 0.4 : 1;
   }
 
   const chestAnim = model.userData.chestOpenAnim;

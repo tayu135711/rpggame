@@ -193,24 +193,24 @@ function buildCakeKing() {
 function buildDonutRing() {
   const g     = new THREE.Group();
   const donut = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.28, 10, 20),
+    new THREE.TorusGeometry(0.42, 0.22, 10, 20),
     new THREE.MeshStandardMaterial({ color: 0xe8a0c0, flatShading: true })
   );
   donut.rotation.x = Math.PI / 2;
-  donut.position.y = 0.5; donut.castShadow = true;
+  donut.position.y = 0.45; donut.castShadow = true;
   g.add(donut);
 
   const sprinkleColors = [0xffe45e, 0x5ed6ff, 0x7bd67a, 0xff6f91, 0xffffff];
   for (let i = 0; i < 14; i++) {
     const angle  = Math.random() * Math.PI * 2;
-    const radius = 0.3 + Math.random() * 0.5;
+    const radius = 0.24 + Math.random() * 0.36;
     const spr    = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 0.12, 5),
+      new THREE.CylinderGeometry(0.024, 0.024, 0.09, 5),
       new THREE.MeshStandardMaterial({ color: sprinkleColors[i % sprinkleColors.length] })
     );
     spr.position.set(
       Math.cos(angle) * radius,
-      0.68 + Math.random() * 0.08,
+      0.58 + Math.random() * 0.06,
       Math.sin(angle) * radius
     );
     spr.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
@@ -220,42 +220,42 @@ function buildDonutRing() {
   // 目 (2026/07/28 修正: 大きなキラキラ目+ハイライトに変更)
   const eyeMat       = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  [-0.16, 0.16].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
-    eye.position.set(ex, 0.52, 0.79);
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), eyeMat);
+    eye.position.set(ex, 0.46, 0.61);
     g.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), highlightMat);
-    hl1.position.set(ex + 0.02, 0.55, 0.85);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), highlightMat);
+    hl1.position.set(ex + 0.016, 0.48, 0.66);
     g.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), highlightMat);
-    hl2.position.set(ex - 0.018, 0.49, 0.85);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6), highlightMat);
+    hl2.position.set(ex - 0.014, 0.43, 0.66);
     g.add(hl2);
   });
 
   // ほっぺの赤み (2026/07/28 追加)
   const blush = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.55 });
-  [-0.32, 0.32].forEach(ex => {
-    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), blush);
-    cheek.position.set(ex, 0.42, 0.72);
+  [-0.26, 0.26].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.065, 12), blush);
+    cheek.position.set(ex, 0.38, 0.56);
     cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
     g.add(cheek);
   });
 
   // 口 (ぱくっと開けた元気な口, 2026/07/25 デザイン強化)
   const mouth = new THREE.Mesh(
-    new THREE.CircleGeometry(0.07, 12),
+    new THREE.CircleGeometry(0.058, 12),
     new THREE.MeshStandardMaterial({ color: 0x7a2030 })
   );
-  mouth.position.set(0, 0.35, 0.77);
+  mouth.position.set(0, 0.32, 0.60);
   g.add(mouth);
 
   // 焼き目のグラデーション風の焦げ目 (ドーナツらしい質感の強化)
   const glazeSpotMat = new THREE.MeshStandardMaterial({ color: 0xb8557a, flatShading: true });
   for (let i = 0; i < 5; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const radius = 0.35 + Math.random() * 0.35;
-    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.05 + Math.random() * 0.03, 8), glazeSpotMat);
-    spot.position.set(Math.cos(angle) * radius, 0.72 + Math.random() * 0.06, Math.sin(angle) * radius);
+    const radius = 0.26 + Math.random() * 0.28;
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.04 + Math.random() * 0.025, 8), glazeSpotMat);
+    spot.position.set(Math.cos(angle) * radius, 0.61 + Math.random() * 0.05, Math.sin(angle) * radius);
     spot.lookAt(spot.position.x * 2, 3, spot.position.z * 2);
     g.add(spot);
   }

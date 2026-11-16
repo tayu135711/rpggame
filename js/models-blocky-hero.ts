@@ -362,6 +362,7 @@ function buildBlockyHeroModel(opts?: any): any | null {
   g.add(root);
   const part = (name: string) => root.getObjectByName(name) || null;
   g.userData.head = part('head');
+  g.userData.headGroup = g.userData.head; // 島の食事・調理アニメーション等との互換性用
   g.userData.armL = part('arm-left');
   g.userData.armR = part('arm-right');
   g.userData.legL = part('leg-left');

@@ -1060,12 +1060,15 @@ function placeBattleModels(): void {
       const targetHeight = e.isMimic
         ? 1.55
         : isBossType
-          ? 2.35
+          ? 2.35 * (e.isBoss ? 1.45 : (e.isExBoss ? 1.5 : (e.isGuardBoss ? 1.18 : 1.38)))
           : e.isGuardBoss
             ? 1.95
             : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
+      const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+      // ドーナツリングなど扁平で横に広い敵が、高さ基準の拡大で巨大化しすぎないよう上限(クランプ)
+      const maxSpanScale = rawSpan > 0.1 ? 2.15 / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
-        ? targetHeight / rawHeight
+        ? Math.min(targetHeight / rawHeight, isBossType ? 999 : maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;

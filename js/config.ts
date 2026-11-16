@@ -225,13 +225,13 @@ const ISLAND_RESIDENT_SCALE     = 0.60;                // 島で暮らす仲間�
 
 // 2026/11/04 追加: 村人NPC(迷路・村・村の家の中)の見た目の高さ。主人公のフィールドの高さ(素の高さ1.69 × PLAYER_FIELD_SCALE)に対する比で決める。
 // 以前の村人は縮尺なしで高さ1.85 = 主人公(0.93)の約2倍だった。大人は主人公より少し大きく、子どもは小さく。
-// 主人公のサイズ(PLAYER_FIELD_SCALE)を変えれば村人も一緒に追従する。
+// 主人公のサイズ(PLAYER_FIELD_SCALE)を変えれば村人も一緒に追従する。(NPCの存在感を少し引き上げ)
 const VILLAGER_HEIGHT_BY_KIND = {
-  man:    +(1.69 * PLAYER_FIELD_SCALE * 1.16).toFixed(3),
-  woman:  +(1.69 * PLAYER_FIELD_SCALE * 1.10).toFixed(3),
-  elder:  +(1.69 * PLAYER_FIELD_SCALE * 1.07).toFixed(3),
-  granny: +(1.69 * PLAYER_FIELD_SCALE * 0.97).toFixed(3),
-  child:  +(1.69 * PLAYER_FIELD_SCALE * 0.84).toFixed(3),
+  man:    +(1.69 * PLAYER_FIELD_SCALE * 1.24).toFixed(3),
+  woman:  +(1.69 * PLAYER_FIELD_SCALE * 1.18).toFixed(3),
+  elder:  +(1.69 * PLAYER_FIELD_SCALE * 1.15).toFixed(3),
+  granny: +(1.69 * PLAYER_FIELD_SCALE * 1.04).toFixed(3),
+  child:  +(1.69 * PLAYER_FIELD_SCALE * 0.88).toFixed(3),
 };
 window.VILLAGER_HEIGHT_BY_KIND = VILLAGER_HEIGHT_BY_KIND;
 
@@ -1393,8 +1393,8 @@ const STAGE12_PITFALL_TRAPS: Array<{ x: number; z: number; r: number }> = [
 // ボス: マロンライダー(idx41)。2026/08/16追加、models-stage12.js参照。
 const STAGE12_BOSS_TYPE_IDX = 41;
 
-/** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用) */
-const BOSS_SCALE_MULT = 1.9;
+/** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用。ボスらしい迫力あるサイズに) */
+const BOSS_SCALE_MULT = 2.3;
 
 /**
  * ボスのHP倍率 (spawnBossでbaseHpに掛ける値)。

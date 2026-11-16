@@ -318,7 +318,19 @@ function cineProfileFor(name: string, motion: string): CineProfile {
   return Object.assign(p, CINE_PROFILE_OVERRIDES[name] || {});
 }
 
-interface CineShot { t0: number; dur: number; fromPos: any; toPos: any; fromLook: any; toLook: any; fromFov: number; toFov: number; tilt: number; }
+interface CineShot {
+  t0: number;
+  dur: number;
+  fromPos: any;
+  toPos: any;
+  fromLook: any;
+  toLook: any;
+  fromFov: number;
+  toFov: number;
+  tilt: number;
+  kind?: string;
+  power?: number;
+}
 const cine: { active: boolean; shot: CineShot | null; baseFov: number; expireAt: number; fx: boolean } =
   { active: false, shot: null, baseFov: 0, expireAt: 0, fx: false };
 const cinePos = new THREE.Vector3();
@@ -330,7 +342,46 @@ function cineBounds(objects: any[]): any {
   objects.forEach((o: any) => { if (o) box.expandByObject(o); });
   return box;
 }
-function cineEase(t: number): number { return 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3); }
+
+/**
+ * 技や攻撃のカメラワークに劇的な「緩急」をもたらすイージングカーブ。
+ * ショットの種類(着弾・顔アップ・横追従・全体列)に応じて、
+ * 急速な加速(スナップイン)・タメ(静止)・余韻(スムースアウト)のメリハリをつける。
+ */
+function cineEase(t: number, kind: string = 'default'): number {
+  const s = Math.min(1, Math.max(0, t));
+  if (kind === 'impact') {
+    // 着弾の緩急: 最初の18%で一気に85%まで急速ズームイン(急) → ヒットストップのタメ(静) → 余韻(緩)
+    if (s < 0.18) {
+      const p = s / 0.18;
+      return (1 - Math.pow(1 - p, 4)) * 0.85;
+    }
+    if (s < 0.45) {
+      const p = (s - 0.18) / 0.27;
+      return 0.85 + p * 0.05;
+    }
+    const p = (s - 0.45) / 0.55;
+    return 0.90 + (1 - Math.pow(1 - p, 2)) * 0.10;
+  }
+  if (kind === 'face') {
+    // 顔アップの緩急: 技開始で素早くスナップイン(急) → 気合を込めるタメ(緩)
+    if (s < 0.25) {
+      const p = s / 0.25;
+      return (1 - Math.pow(1 - p, 3)) * 0.65;
+    }
+    const p = (s - 0.25) / 0.75;
+    return 0.65 + Math.pow(p, 0.75) * 0.35;
+  }
+  if (kind === 'side') {
+    // 横追従の緩急: 突進の初動加速と接触前のグッと寄るダイナミクス
+    return Math.pow(s, 0.65) * 0.6 + (1 - Math.pow(1 - s, 2)) * 0.4;
+  }
+  if (kind === 'row') {
+    if (s < 0.22) return (1 - Math.pow(1 - (s / 0.22), 3)) * 0.72;
+    return 0.72 + ((s - 0.22) / 0.78) * 0.28;
+  }
+  return 1 - Math.pow(1 - s, 3);
+}
 
 /** 味方を敵の方向(基本の向き)へ戻す。操作待ちの「カメラへ向く」向きが残っていても、顔のカットで後頭部が映らないようにする */
 function cineFaceForward(model: any): void {
@@ -360,12 +411,22 @@ function cineFxClass(cls: string, on: boolean): void {
 function cineComputePose(now: number): void {
   const s = cine.shot;
   if (!s) return;
-  const e = cineEase((now - s.t0) / s.dur);
+  const elapsed = (now - s.t0) / s.dur;
+  const e = cineEase(elapsed, s.kind || 'default');
   cinePos.copy(s.fromPos).lerp(s.toPos, e);
   cineLook.copy(s.fromLook).lerp(s.toLook, e);
+
+  // 着弾の瞬間的なズームキック (ヒット時に一瞬画角をキュッと絞り、反動で余韻を残す)
+  let fovKick = 0;
+  if (s.kind === 'impact' && elapsed < 0.5) {
+    const p = elapsed / 0.5;
+    const power = s.power || 1;
+    fovKick = -Math.sin(p * Math.PI) * (2.8 * Math.min(1.5, power));
+  }
+
   const cam = window.battleCamera;
   if (cam) {
-    const fov = s.fromFov + (s.toFov - s.fromFov) * e;
+    const fov = s.fromFov + (s.toFov - s.fromFov) * e + fovKick;
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
   cineTiltNow = s.tilt;
@@ -424,10 +485,10 @@ function cineCut(kind: string, opts: any = {}): void {
     const y = headY + profile.faceHeight * h;
     const x = cx + profile.faceSide * h * (facing === -1 ? 1 : -1);
     fromPos = new THREE.Vector3(x, y, cz + facing * dist);
-    toPos = new THREE.Vector3(x * 0.85 + cx * 0.15, y, cz + facing * dist * 0.85);
+    toPos = new THREE.Vector3(x * 0.78 + cx * 0.22, y, cz + facing * dist * 0.78);
     fromLook = new THREE.Vector3(cx, headY - 0.02 * h, cz);
     toLook = fromLook.clone();
-    fromFov = profile.fovFace + 6; toFov = profile.fovFace;
+    fromFov = profile.fovFace + 6; toFov = profile.fovFace - 1;
     dur = opts.dur || 620;
   } else if (kind === 'side' && opts.caster) {
     const c = opts.caster.position, t = (opts.target && opts.target.position) ? opts.target.position : { x: c.x, z: c.z - 2.5 };
@@ -436,9 +497,9 @@ function cineCut(kind: string, opts: any = {}): void {
     const off = profile.sideDist + reach * 0.55;
     const a0 = 0, a1 = profile.orbit * profile.sideDir;
     const at = (a: number, y: number) => new THREE.Vector3(mx + Math.cos(a) * off * profile.sideDir, y, mz + Math.sin(a) * off);
-    fromPos = at(a0, 1.4); toPos = at(a1, 1.5);
+    fromPos = at(a0, 1.4); toPos = at(a1, 1.55);
     fromLook = new THREE.Vector3(mx, 0.75, mz); toLook = new THREE.Vector3(mx, 0.8, mz - reach * 0.1);
-    fromFov = 48; toFov = 44;
+    fromFov = 48; toFov = 42;
     dur = opts.dur || 520; lines = true;
   } else if (kind === 'impact' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);
@@ -455,10 +516,10 @@ function cineCut(kind: string, opts: any = {}): void {
     }
     const lowY = cy - (profile.impactLow ? 0.28 : -0.2) * h;
     fromPos = new THREE.Vector3(cx + profile.impactSide * w, lowY, box.max.z + dist);
-    toPos = new THREE.Vector3(cx + profile.impactSide * w * 0.6, lowY + (profile.impactLow ? 0.04 : -0.04) * h, box.max.z + dist * 0.88);
+    toPos = new THREE.Vector3(cx + profile.impactSide * w * 0.45, lowY + (profile.impactLow ? 0.06 : -0.06) * h, box.max.z + dist * 0.82);
     fromLook = new THREE.Vector3(cx, cy, cz); toLook = fromLook.clone();
     // 近いときは画角を広げて、敵の全身がおさまるようにする(近づくほど広角)
-    fromFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / dist)) * 180 / Math.PI)); toFov = fromFov - 3;
+    fromFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / dist)) * 180 / Math.PI)); toFov = fromFov - 5;
     dur = opts.dur || 700; lines = !opts.basic; impact = true; // basic=通常こうげき: 集中線は出さない
   } else if (kind === 'row' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);
@@ -470,9 +531,9 @@ function cineCut(kind: string, opts: any = {}): void {
     const dist = 1.9 + w * 0.5;
     const y = box.min.y + h * 0.62;
     fromPos = new THREE.Vector3(cx, y + 0.08, box.min.z - dist);
-    toPos = new THREE.Vector3(cx, y + 0.02, box.min.z - dist * 0.9);
+    toPos = new THREE.Vector3(cx, y + 0.01, box.min.z - dist * 0.86);
     fromLook = new THREE.Vector3(cx, y - 0.08, cz); toLook = fromLook.clone();
-    fromFov = 46; toFov = 43;
+    fromFov = 46; toFov = 41;
     dur = opts.dur || 900; lines = !opts.soft && !opts.basic; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
   } else {
     return;
@@ -481,7 +542,19 @@ function cineCut(kind: string, opts: any = {}): void {
   if (!cine.active) cine.baseFov = cam.fov;
   cine.active = true;
   cine.expireAt = now + 9000;
-  cine.shot = { t0: now, dur, fromPos, toPos, fromLook, toLook, fromFov, toFov, tilt: kind === 'face' ? profile.tilt : (kind === 'side' ? -profile.tilt * 1.4 : 0) };
+  cine.shot = {
+    t0: now,
+    dur,
+    fromPos,
+    toPos,
+    fromLook,
+    toLook,
+    fromFov,
+    toFov,
+    tilt: kind === 'face' ? profile.tilt : (kind === 'side' ? -profile.tilt * 1.4 : 0),
+    kind,
+    power: Number(opts.power ?? 1),
+  };
   cineComputePose(now);
   // 切り替えは一瞬(補間せずその場でカメラを置く)。着弾の数値ポップアップはこの位置を基準に出るため、すぐ反映する
   battleCameraCurrentPos.copy(cinePos);
@@ -597,23 +670,34 @@ function updateCameraShake(): void {
   }
 
   const now = battleNow();
-  if (now < skillCameraBeatUntil && battleActionVariant === 'skillFocus' && !cine.active) {
+  if (now < skillCameraBeatUntil) {
     const p = (skillCameraBeatUntil - now) / 260;
     const kick = Math.sin((1 - p) * Math.PI) * skillCameraBeatPower;
-    BATTLE_CAM_SKILL_BEAT_POS.copy(targetPos);
-    BATTLE_CAM_SKILL_BEAT_POS.z -= kick;
-    BATTLE_CAM_SKILL_BEAT_LOOK.copy(targetLook);
-    BATTLE_CAM_SKILL_BEAT_LOOK.z -= kick * 0.55;
-    targetPos = BATTLE_CAM_SKILL_BEAT_POS;
-    targetLook = BATTLE_CAM_SKILL_BEAT_LOOK;
+    if (cine.active && cine.shot) {
+      BATTLE_CAM_SKILL_BEAT_POS.copy(targetPos);
+      BATTLE_CAM_SKILL_BEAT_POS.z -= kick * 0.7;
+      targetPos = BATTLE_CAM_SKILL_BEAT_POS;
+    } else {
+      BATTLE_CAM_SKILL_BEAT_POS.copy(targetPos);
+      BATTLE_CAM_SKILL_BEAT_POS.z -= kick;
+      BATTLE_CAM_SKILL_BEAT_LOOK.copy(targetLook);
+      BATTLE_CAM_SKILL_BEAT_LOOK.z -= kick * 0.55;
+      targetPos = BATTLE_CAM_SKILL_BEAT_POS;
+      targetLook = BATTLE_CAM_SKILL_BEAT_LOOK;
+    }
     if (p < 0.05) skillCameraBeatPower = 0;
   }
   if (cine.active && cine.shot) {
     battleCameraCurrentPos.copy(targetPos);
     battleCameraCurrentLook.copy(targetLook);
   } else {
-    battleCameraCurrentPos.lerp(targetPos, 0.12);
-    battleCameraCurrentLook.lerp(targetLook, 0.12);
+    // 緩急のあるカメラワーク:
+    // アクション開始時(action/cinematic)は俊敏に標的を捉える(急: 0.22)
+    // 待機復帰時(idle)は余韻を残して滑らかに戻る(緩: 0.09)
+    const isReturningToIdle = (battleCameraMode === 'idle');
+    const lerpSpeed = isReturningToIdle ? 0.09 : (battleCameraMode === 'action' ? 0.22 : 0.16);
+    battleCameraCurrentPos.lerp(targetPos, lerpSpeed);
+    battleCameraCurrentLook.lerp(targetLook, lerpSpeed);
   }
 
   const cam = window.battleCamera;

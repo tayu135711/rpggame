@@ -67,12 +67,12 @@ check('保存データが無い/壊れている場合は既定値', [null, undef
 check('範囲外・型違いの値は、その項目だけ既定値に戻る',
   J(api.gfxSanitize({ renderScale: '9', shadow: 'ultra', bloom: 3, fpsLimit: 144, showFps: 'yes', shake: null })) === J(D));
 {
-  const all = { renderScale: '1.5', shadow: 'high', bloom: 'weak', look: 'weak', fpsLimit: 30, showFps: true, shake: 'off', flash: 'weak', hitStop: 'weak', textSpeed: 'instant', textSize: 'xlarge', cameraDistance: 'far' };
+  const all = { renderScale: '1.5', shadow: 'high', bloom: 'weak', look: 'weak', fpsLimit: 30, showFps: true, shake: 'off', flash: 'weak', hitStop: 'weak', cinema: 'weak', textSpeed: 'instant', textSize: 'xlarge', cameraDistance: 'far' };
   check('正しい値は保持される(すべての項目)', J(api.gfxSanitize(all)) === J(all));
 }
 check('設定を足す前の保存データ(新しい項目が無い)を読んでも、新しい項目は既定値で埋まる',
   J(api.gfxSanitize({ renderScale: '0.75', shadow: 'off', bloom: 'off', fpsLimit: 60, showFps: false, shake: 'normal' }))
-  === J({ renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 60, showFps: false, shake: 'normal', flash: 'normal', hitStop: 'normal', textSpeed: 'normal', textSize: 'normal', cameraDistance: 'normal' }));
+  === J({ renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 60, showFps: false, shake: 'normal', flash: 'normal', hitStop: 'normal', cinema: 'normal', textSpeed: 'normal', textSize: 'normal', cameraDistance: 'normal' }));
 check('保存データの fpsLimit が文字列の "60" でも読める', api.gfxSanitize({ fpsLimit: '60' }).fpsLimit === 60);
 
 console.log('\n[graphics-settings] FPS上限(画面の更新の速さごとの平均FPS)');
@@ -96,9 +96,9 @@ console.log('\n[graphics-settings] 配線');
 const html = read('index.html'), mainTs = read('js/main.ts'), srcMain = read('src/main.ts'), sw = read('sw.js'), stage = read('js/island-stage.ts'), cam = read('js/battle-camera.ts');
 check('設定画面に、プリセット3つと個別項目(画質6+あそびやすさ6)のボタンがある',
   (html.match(/data-gfx-preset="/g) || []).length === 3
-  && ['renderScale', 'shadow', 'bloom', 'look', 'fpsLimit', 'showFps', 'shake', 'flash', 'hitStop', 'textSpeed', 'textSize', 'cameraDistance'].every(k => html.includes(`data-gfx-key="${k}"`)));
+  && ['renderScale', 'shadow', 'bloom', 'look', 'fpsLimit', 'showFps', 'shake', 'flash', 'hitStop', 'cinema', 'textSpeed', 'textSize', 'cameraDistance'].every(k => html.includes(`data-gfx-key="${k}"`)));
 check('設定画面の個別項目の選択肢が、保存データの有効な値と一致している',
-  ['off', 'weak', 'normal'].every(v => ['bloom', 'look', 'shake', 'flash', 'hitStop'].every(k => new RegExp(`data-gfx-key="${k}"[^]*?data-value="${v}"`).test(html)))
+  ['off', 'weak', 'normal'].every(v => ['bloom', 'look', 'shake', 'flash', 'hitStop', 'cinema'].every(k => new RegExp(`data-gfx-key="${k}"[^]*?data-value="${v}"`).test(html)))
   && ['normal', 'fast', 'instant'].every(v => new RegExp(`data-gfx-key="textSpeed"[^]*?data-value="${v}"`).test(html))
   && ['normal', 'large', 'xlarge'].every(v => new RegExp(`data-gfx-key="textSize"[^]*?data-value="${v}"`).test(html))
   && ['near', 'normal', 'far'].every(v => new RegExp(`data-gfx-key="cameraDistance"[^]*?data-value="${v}"`).test(html)));

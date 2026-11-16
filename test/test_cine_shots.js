@@ -127,6 +127,48 @@ assert(context.battleCamera.position.z < allyA.position.z - 1.5, '回復・補�
 context.cineEnd();
 assert.notDeepStrictEqual(context.cineProfileFor('プレッツェルの騎士', 'normal'), context.cineProfileFor('くるくるクロワッサン', 'normal'), '仲間ごとに専用の見せ方がある');
 
+// 4c. 設定「技のカメラ演出」: なし / かんたん / ふつう
+const gateCount = () => (context.cineIsActive() ? 1 : 0);
+context.getCinemaLevel = () => 'off';
+context.cineCut('face', { name: 'あなた', motion: 'normal', caster: ally });
+context.cineCut('impact', { name: 'あなた', motion: 'normal', targets: [foeA] });
+assert.strictEqual(gateCount(), 0, '「なし」ではどのカットも出ない(従来のカメラのまま)');
+context.getCinemaLevel = () => 'weak';
+context.cineCut('face', { name: 'あなた', motion: 'normal', caster: ally });
+assert.strictEqual(gateCount(), 0, '「かんたん」では顔のアップは出ない');
+context.cineCut('side', { name: 'あなた', motion: 'normal', caster: ally, target: foeA });
+assert.strictEqual(gateCount(), 0, '「かんたん」では横から追うカットも出ない');
+context.cineCut('impact', { name: 'あなた', motion: 'normal', targets: [foeA], basic: true });
+assert.strictEqual(gateCount(), 0, '「かんたん」では通常こうげきの短いアップは出ない');
+context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [foeA] });
+assert.strictEqual(gateCount(), 1, '「かんたん」でも、技の着弾のアップは出る');
+context.cineEnd();
+context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [allyA, allyB] });
+assert.strictEqual(gateCount(), 1, '「かんたん」でも、敵の全体技の味方の列は出る');
+context.cineEnd();
+context.getCinemaLevel = () => 'normal';
+context.cineCut('impact', { name: 'あなた', motion: 'normal', targets: [foeA], basic: true });
+assert.strictEqual(gateCount(), 1, '「ふつう」では通常こうげきの短いアップも出る');
+context.cineEnd();
+delete context.getCinemaLevel;
+
+// 4d. 通常こうげき(basic)は、黒帯・集中線・色の反転を出さず、ヒットストップ・画面ゆれの軽い版だけ
+{
+  const fxClasses = new Set();
+  const fxEl = { classList: { toggle: (c, on) => { on ? fxClasses.add(c) : fxClasses.delete(c); }, add: c => fxClasses.add(c), remove: c => fxClasses.delete(c) }, style: { setProperty() {} }, set innerHTML(v) {} };
+  context.document = { getElementById: (id) => (id === 'cine-fx' ? fxEl : id === 'battle-stage-wrap' ? { appendChild() {} } : null), createElement: () => fxEl };
+  const stopsBefore = context.hitStops;
+  context.cineCut('impact', { name: 'あなた', motion: 'normal', targets: [foeA], basic: true, power: 0.55, dur: 380 });
+  assert(!fxClasses.has('on'), '通常こうげきの短いアップでは、黒帯を出さない');
+  assert(!fxClasses.has('lines'), '通常こうげきの短いアップでは、集中線を出さない');
+  assert(context.hitStops > stopsBefore, '軽いヒットストップは入る');
+  context.cineEnd();
+  context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [foeA], power: 1.2 });
+  assert(fxClasses.has('on') && fxClasses.has('lines'), '技の着弾のアップでは、黒帯と集中線が出る');
+  context.cineEnd();
+  context.document = { getElementById: () => null, createElement: () => ({}) };
+}
+
 // 5. 対象が無いときは何もしない(カメラを乗っ取らない)
 context.cineCut('face', { name: 'x' });
 assert.strictEqual(context.cineIsActive(), false, 'モデルが無ければカット割りは始まらない');
@@ -148,6 +190,11 @@ assert(/async function executeSkillAttack\([^)]*\)[^{]*\{\s*try \{\s*await execu
 assert(/async function performBossUltimate\([^)]*\)[^{]*\{\s*try \{\s*await performBossUltimateCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(ui),
   '敵の必殺技も finally で必ず cineEnd する');
 assert(/function resetBattleCameraState[\s\S]*?cineEnd\(\);/.test(cameraSrc), '戦闘カメラのリセットでカット割りも止まる');
+assert(/async function executeSingleAttack\([^)]*\)[^{]*\{\s*try \{\s*await executeSingleAttackCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(cmd), '通常こうげきも finally で必ず cineEnd する');
+assert(cmd.includes("basic: true"), '通常こうげきに短いアップ(basic)がある');
+assert(/async function performEnemyAction\([^)]*\)[^{]*\{\s*try \{\s*await performEnemyActionCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(ui), '敵の行動も finally で必ず cineEnd する');
+assert(ui.includes("cineCut('row', { name: e.type.name, motion: 'normal'") , '敵の通常こうげきに、攻撃を受ける味方の短いカットがある');
+assert(read('js/graphics-settings.ts').includes('window.getCinemaLevel') && read('index.html').includes('data-gfx-key="cinema"'), '設定に「技のカメラ演出」がある');
 
 // 7. CSS: 色は変数だけ・黒帯/集中線/衝撃フレームがある
 const css = read('css/style.css');

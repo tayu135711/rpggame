@@ -379,9 +379,24 @@ function cineComputePose(now: number): void {
  *  'row'    … 味方全員を正面から映す(敵の全体攻撃用)。opts.targets=味方のモデル。opts.soft=true で回復・補助用(衝撃なし)
  * opts.name=キャラ名(見せ方を決める), opts.motion=技の種類, opts.element=属性, opts.dur=ショットの長さ(ms)
  */
+/**
+ * 設定「技のカメラ演出」(なし / かんたん / ふつう)で、このカットを出すか決める。
+ *   なし    … 出さない(従来のカメラのまま)
+ *   かんたん … 着弾のアップと味方の列だけ(顔のアップ・横から追うカットと、通常こうげきの短いアップは出さない)
+ *   ふつう  … すべて
+ * opts.basic = 通常こうげき(毎ターン出る)の短いカット。「ふつう」のときだけ出す
+ */
+function cineLevelAllows(kind: string, opts: any): boolean {
+  const level = (typeof window.getCinemaLevel === 'function') ? window.getCinemaLevel() : 'normal';
+  if (level === 'off') return false;
+  if (level === 'weak') return !opts.basic && (kind === 'impact' || kind === 'row');
+  return true;
+}
+
 function cineCut(kind: string, opts: any = {}): void {
   const cam = window.battleCamera;
   if (!cam || typeof THREE === 'undefined') return;
+  if (!cineLevelAllows(kind, opts)) return;
   const now = battleNow();
   const profile = cineProfileFor(String(opts.name || ''), String(opts.motion || ''));
   const facing = opts.facing === 1 ? 1 : -1;
@@ -444,7 +459,7 @@ function cineCut(kind: string, opts: any = {}): void {
     fromLook = new THREE.Vector3(cx, cy, cz); toLook = fromLook.clone();
     // 近いときは画角を広げて、敵の全身がおさまるようにする(近づくほど広角)
     fromFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / dist)) * 180 / Math.PI)); toFov = fromFov - 3;
-    dur = opts.dur || 700; lines = true; impact = true;
+    dur = opts.dur || 700; lines = !opts.basic; impact = true; // basic=通常こうげき: 集中線は出さない
   } else if (kind === 'row' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);
     if (box.isEmpty()) return;
@@ -458,7 +473,7 @@ function cineCut(kind: string, opts: any = {}): void {
     toPos = new THREE.Vector3(cx, y + 0.02, box.min.z - dist * 0.9);
     fromLook = new THREE.Vector3(cx, y - 0.08, cz); toLook = fromLook.clone();
     fromFov = 46; toFov = 43;
-    dur = opts.dur || 900; lines = !opts.soft; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
+    dur = opts.dur || 900; lines = !opts.soft && !opts.basic; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
   } else {
     return;
   }
@@ -482,14 +497,14 @@ function cineCut(kind: string, opts: any = {}): void {
   if (fx) {
     const color = CINE_ELEMENT_COLOR[String(opts.element || '')] || 'var(--white)';
     fx.style.setProperty('--cine-color', color);
-    fx.classList.add('on');
+    fx.classList.toggle('on', !opts.basic); // 黒帯は、通常こうげきの短いカットでは出さない(毎ターン出るとうるさいため)
     fx.classList.toggle('lines', lines && flash > 0);
   }
   if (impact) {
     const power = Math.max(0.3, Math.min(1.6, Number(opts.power ?? 1)));
     if (typeof triggerHitStop === 'function') triggerHitStop(70 + 60 * power);
     triggerCameraShake(0.12 * power);
-    if (flash > 0) {
+    if (flash > 0 && !opts.basic) { // 通常こうげきの短いカットでは、色の反転・拡大は出さない
       const canvasEl = document.getElementById('battle-canvas');
       if (canvasEl) {
         canvasEl.classList.add('cine-impact');

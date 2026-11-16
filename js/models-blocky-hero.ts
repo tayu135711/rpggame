@@ -34,6 +34,19 @@ function sanitizeBlockySkin(v: unknown): string {
   return (typeof v === 'string' && /^[a-r]$/.test(v)) ? v : BLOCKY_DEFAULT_SKIN;
 }
 
+/**
+ * 素材の動きは、待機・歩きなどで「頭を左右に15度ずつ振る」動きが入っていて、常に首を振っているように見える。
+ * 読み込み時に、頭の動き(head の回転)を取り除く。うなずき・首振りで気持ちを表す動き(emote-*)だけは残す。
+ */
+const BLOCKY_HEAD_KEEP_CLIPS = ['emote-yes', 'emote-no'];
+function blockyStripHeadSway(clips: any[]): any[] {
+  return clips.map((clip: any) => {
+    if (BLOCKY_HEAD_KEEP_CLIPS.indexOf(clip.name) !== -1) return clip;
+    clip.tracks = clip.tracks.filter((track: any) => !/^head\./.test(track.name));
+    return clip;
+  });
+}
+
 const blockyHero: { scene: any; clips: any[]; loading: boolean; failed: boolean; promise: Promise<boolean> | null } = { scene: null, clips: [], loading: false, failed: false, promise: null };
 
 /** モデルを読み込む(1回だけ)。終わるまでは buildBlockyHeroModel が null を返す */
@@ -53,9 +66,10 @@ function loadBlockyHeroAssets(): Promise<boolean> {
         BLOCKY_HERO_URL,
         (gltf: any) => {
           blockyHero.scene = gltf.scene;
-          blockyHero.clips = gltf.animations || [];
+          blockyHero.clips = blockyStripHeadSway(gltf.animations || []);
           blockyHero.loading = false;
           resolve(true);
+          preloadBlockyOutfitTextures();
           applyBlockyHeroToPlayers(); // 起動後に読み込みが終わった場合も、島・フィールドの主人公を差し替える
         },
         undefined,
@@ -101,7 +115,10 @@ function loadBlockySkinTexture(skin: unknown): Promise<any> {
           tex.needsUpdate = true;
           blockySkinTextures[key] = tex;
           const trainer = (window as any).TRAINER;
-          if (trainer && trainer.skin === key) trainer._iconUrl = null; // 絵が届いたら、顔アイコンも作り直せるようにする
+          if (trainer) {
+            const used = blockyOutfitParts(trainer);
+            if (used.head === key || used.body === key || used.legs === key) trainer._iconUrl = null; // 絵が届いたら、顔アイコンも作り直せるようにする
+          }
           resolve(tex);
         },
         undefined,
@@ -116,12 +133,193 @@ function loadBlockySkinTexture(skin: unknown): Promise<any> {
 function applyBlockySkin(model: any, skin: unknown): void {
   const key = sanitizeBlockySkin(skin);
   model.userData.blockySkin = key;
-  loadBlockySkinTexture(key).then((tex: any) => {
-    if (!tex || model.userData.blockySkin !== key) return;
-    model.traverse((o: any) => {
-      if (o.isMesh && o.material && o.material.map) { o.material.map = tex; o.material.needsUpdate = true; } // 輪郭線の材質には絵が無いので対象外
-    });
+  applyBlockyParts(model, { head: key, body: key, legs: key }); // 全部位を同じ見た目にする(部品ごとの指定と同じ経路にして、読み込みの順番で絵が逆転しないようにする)
+}
+
+/**
+ * 部品ごとに、別の見た目の絵を貼る(頭と服と足を別々に着せ替えるための仕組み)。
+ *   head = 頭(顔・髪) / body = 胴と両腕(服) / legs = 両足(ズボン・靴)
+ * 18種類の絵は、頭・胴・腕・足の部分が展開図の別々の場所に描かれていて、部品ごとに別のメッシュなので、混ぜられる。
+ * 省略した部品は、モデル全体の見た目(userData.blockySkin)と同じ絵のまま。
+ */
+/* ---------------------------------------------------------
+   手の肌の色をそろえる (2026/11/14)
+   腕の絵には、袖と一緒に手の肌の色も描かれている。肌の色が違う服を着せると、顔と手の色が合わなくなる。
+   そこで、服の絵をコピーして、腕の部分の「肌の色」だけを、顔の見た目の肌の色に塗り替えた絵を作る(袖の色・模様はそのまま)。
+   ・肌の色は、腕のてっぺん(肌色の四角)の色から取る。ロボ・手袋など、肌色でない見た目は塗り替えない
+   ・濃淡(影)は残す。塗り替えた絵は、顔と服の組み合わせごとに1回だけ作って使い回す
+--------------------------------------------------------- */
+const BLOCKY_ARM_RECTS = [{ x: 771, y: 537, w: 251, h: 228 }, { x: 483, y: 537, w: 251, h: 228 }]; // 左腕・右腕の絵の範囲(展開図 1024x1024 内)
+const BLOCKY_ARM_CAP = { x: 864, y: 565 }; // 左腕のてっぺん(肌色の四角)の中心
+const BLOCKY_SKIN_DISTANCE = 70; // 「肌の色の仲間」とみなす色の距離(影の濃淡を含める)
+
+/** 肌色らしい色か(薄い桃色〜茶色)。ロボの灰色・ゾンビの緑・黄色い服・紺の服などは含めない */
+function isBlockySkinTone(r: number, g: number, b: number): boolean {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (max < 70) return false;
+  const sat = (max - min) / max;
+  let hue = 0;
+  if (max !== min) {
+    if (max === r) hue = 60 * (((g - b) / (max - min)) % 6);
+    else if (max === g) hue = 60 * ((b - r) / (max - min) + 2);
+    else hue = 60 * ((r - g) / (max - min) + 4);
+    if (hue < 0) hue += 360;
+  }
+  return hue >= 10 && hue <= 38 && sat >= 0.18 && sat <= 0.62;
+}
+
+/**
+ * 画素の並び(RGBA)の指定範囲で、from の色に近い色を to の色へ塗り替える。濃淡は残す(to + (元の色 − from))。
+ * 戻り値は塗り替えた画素の数。
+ */
+function blockyRecolorSkin(pixels: Uint8ClampedArray, width: number, rects: { x: number; y: number; w: number; h: number }[], from: number[], to: number[], distance: number): number {
+  let changed = 0;
+  rects.forEach((rc) => {
+    for (let y = rc.y; y < rc.y + rc.h; y++) {
+      for (let x = rc.x; x < rc.x + rc.w; x++) {
+        const i = (y * width + x) * 4;
+        if (pixels[i + 3]! === 0) continue;
+        const dr = pixels[i]! - from[0]!, dg = pixels[i + 1]! - from[1]!, db = pixels[i + 2]! - from[2]!;
+        if (Math.sqrt(dr * dr + dg * dg + db * db) > distance) continue;
+        pixels[i] = Math.max(0, Math.min(255, to[0]! + dr));
+        pixels[i + 1] = Math.max(0, Math.min(255, to[1]! + dg));
+        pixels[i + 2] = Math.max(0, Math.min(255, to[2]! + db));
+        changed++;
+      }
+    }
   });
+  return changed;
+}
+
+const blockyBodyTextureCache: Record<string, Promise<any>> = {};
+const blockyBodyTextureDone: Record<string, any> = {}; // 作り終えた絵(同期で使えるように)
+/**
+ * 顔の絵(headTex)と服の絵(bodyTex)から、服(胴・腕)に貼る絵を作る。顔と肌の色が違うときだけ、腕の肌の色を塗り替えた絵。
+ * 作れなければ元の服の絵をそのまま返す。2枚とも読み込み済みなら同期で作れる。
+ */
+function makeBlockyBodyTexture(headTex: any, bodyTex: any, cacheKey: string): any {
+  if (blockyBodyTextureDone[cacheKey]) return blockyBodyTextureDone[cacheKey];
+  const finish = (tex: any) => { blockyBodyTextureDone[cacheKey] = tex; return tex; };
+  {
+    if (!headTex || !bodyTex) return bodyTex;
+    try {
+      const draw = (tex: any) => {
+        const img = tex.image;
+        const w = (img && img.width) || 1024, h = (img && img.height) || 1024;
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true } as any);
+        ctx!.drawImage(img, 0, 0);
+        return { canvas, ctx: ctx!, w, h };
+      };
+      const head = draw(headTex);
+      const capAt = (c: { ctx: CanvasRenderingContext2D }) => Array.from(c.ctx.getImageData(BLOCKY_ARM_CAP.x, BLOCKY_ARM_CAP.y, 1, 1).data);
+      const toSkin = capAt(head), fromSkin = (() => { const b = draw(bodyTex); return capAt(b); })();
+      if (!isBlockySkinTone(toSkin[0]!, toSkin[1]!, toSkin[2]!) || !isBlockySkinTone(fromSkin[0]!, fromSkin[1]!, fromSkin[2]!)) return finish(bodyTex); // 肌色でない(ロボ・手袋など)
+      const gap = Math.hypot(toSkin[0]! - fromSkin[0]!, toSkin[1]! - fromSkin[1]!, toSkin[2]! - fromSkin[2]!);
+      if (gap < 12) return finish(bodyTex); // 肌の色がほぼ同じ
+      const body = draw(bodyTex);
+      const data = body.ctx.getImageData(0, 0, body.w, body.h);
+      blockyRecolorSkin(data.data, body.w, BLOCKY_ARM_RECTS, fromSkin, toSkin, BLOCKY_SKIN_DISTANCE);
+      body.ctx.putImageData(data, 0, 0);
+      const out = new THREE.CanvasTexture(body.canvas);
+      out.flipY = bodyTex.flipY; out.encoding = bodyTex.encoding; out.wrapS = bodyTex.wrapS; out.wrapT = bodyTex.wrapT;
+      out.magFilter = bodyTex.magFilter; out.minFilter = bodyTex.minFilter; out.anisotropy = bodyTex.anisotropy;
+      out.needsUpdate = true;
+      return finish(out);
+    } catch (_e) {
+      return finish(bodyTex); // 画素を読めない環境では、元の絵のまま
+    }
+  }
+}
+
+/** 服(胴・腕)の絵(非同期)。読み込みが終わってから makeBlockyBodyTexture で作る */
+function loadBlockyBodyTexture(headKey: string, bodyKey: string): Promise<any> {
+  if (headKey === bodyKey || typeof document === 'undefined') return loadBlockySkinTexture(bodyKey);
+  const cacheKey = `${headKey}>${bodyKey}`;
+  if (blockyBodyTextureCache[cacheKey]) return blockyBodyTextureCache[cacheKey]!;
+  blockyBodyTextureCache[cacheKey] = Promise.all([loadBlockySkinTexture(headKey), loadBlockySkinTexture(bodyKey)]).then(([headTex, bodyTex]: any[]) => makeBlockyBodyTexture(headTex, bodyTex, cacheKey));
+  return blockyBodyTextureCache[cacheKey]!;
+}
+
+/** すでに使える絵があれば返す(無ければ null)。顔アイコンや試着プレビューなど、同じ瞬間に撮る場面で使う */
+function blockyReadyTexture(group: string, headKey: string, key: string): any {
+  if (group !== 'body') return blockySkinTextures[key] || null;
+  if (headKey === key || typeof document === 'undefined') return blockySkinTextures[key] || null;
+  const cacheKey = `${headKey}>${key}`;
+  if (blockyBodyTextureDone[cacheKey]) return blockyBodyTextureDone[cacheKey];
+  const headTex = blockySkinTextures[headKey], bodyTex = blockySkinTextures[key];
+  return (headTex && bodyTex) ? makeBlockyBodyTexture(headTex, bodyTex, cacheKey) : null;
+}
+
+const BLOCKY_PART_NAMES: Record<string, string[]> = {
+  head: ['head'],
+  body: ['torso', 'arm-left', 'arm-right'],
+  legs: ['leg-left', 'leg-right'],
+};
+function applyBlockyParts(model: any, parts: { head?: string; body?: string; legs?: string }): void {
+  if (!model || !model.userData) return;
+  const base = sanitizeBlockySkin(model.userData.blockySkin);
+  const wanted: Record<string, string> = {
+    head: sanitizeBlockySkin(parts.head ?? base),
+    body: sanitizeBlockySkin(parts.body ?? base),
+    legs: sanitizeBlockySkin(parts.legs ?? base),
+  };
+  model.userData.blockyParts = wanted;
+  Object.keys(BLOCKY_PART_NAMES).forEach((group) => {
+    const key = wanted[group]!;
+    const setTexture = (tex: any) => {
+      if (!tex || !model.userData.blockyParts || model.userData.blockyParts[group] !== key) return; // 続けて別の絵が指定されていたら、そちらを優先
+      BLOCKY_PART_NAMES[group]!.forEach((name) => {
+        const mesh = model.getObjectByName(name);
+        if (mesh && mesh.isMesh && mesh.material && mesh.material.map) { mesh.material.map = tex; mesh.material.needsUpdate = true; }
+      });
+    };
+    // 読み込み済みなら、その場で貼る(顔アイコン・試着プレビューは、同じ瞬間に撮るので、あとから貼るのでは間に合わない)
+    const ready = blockyReadyTexture(group, wanted.head!, key);
+    if (ready) { setTexture(ready); return; }
+    // 服(胴・腕)は、顔の見た目と肌の色が違うとき、腕の肌の色を顔にそろえた絵にする
+    (group === 'body' ? loadBlockyBodyTexture(wanted.head!, key) : loadBlockySkinTexture(key)).then(setTexture);
+  });
+}
+
+/* ---------------------------------------------------------
+   装備で見た目が変わる (2026/11/13)
+   ・頭(顔・髪)  = 最初に選んだ見た目(TRAINER.skin)のまま
+   ・服の装備    = レア度1〜5で、胴と両腕の服が変わる(装備していなければ、選んだ見た目のまま)
+   ・足の装備    = レア度1〜5で、両足の服が変わる(同上)
+   ・頭の装備(帽子など)・マフラー・ブーツは、これまでどおり小物として上に重なる
+   ・どの見た目をどのレア度に当てるかは、下の表だけで変えられる。a〜r は BLOCKY_SKINS の id
+   ・手の肌の色は、顔の肌の色にそろえて塗り替える(上の「手の肌の色をそろえる」)ので、肌の色が違う服も使える
+   ・レア度が上がるほど「立派な服」になるように並べた(装備名の雰囲気: 1=冒険の入口 … 5=かがやく伝説)
+--------------------------------------------------------- */
+const BLOCKY_OUTFIT_BY_RARITY: { body: Record<number, string>; legs: Record<number, string> } = {
+  body: { 1: 'c', 2: 'p', 3: 'j', 4: 'q', 5: 'd' }, // 緑Tシャツ → 青いベスト → 制服 → スーツ → 黄色いヒーロー
+  legs: { 1: 'f', 2: 'p', 3: 'j', 4: 'q', 5: 'd' },
+};
+function blockyOutfitParts(fighter: any): { head: string; body: string; legs: string } {
+  const base = sanitizeBlockySkin(fighter && fighter.skin);
+  const eq = (fighter && fighter.equips) || {};
+  const pick = (slot: string, table: Record<number, string>): string => {
+    const item = eq[slot];
+    const rarity = item ? Number(item.rarity) : 0;
+    return (rarity >= 1 && rarity <= 5 && table[Math.round(rarity)]) ? table[Math.round(rarity)]! : base;
+  };
+  return { head: base, body: pick('服', BLOCKY_OUTFIT_BY_RARITY.body), legs: pick('足', BLOCKY_OUTFIT_BY_RARITY.legs) };
+}
+/** 装備の「みため」の名前(装備変更画面に出す)。3Dモデルの主人公の服・足だけ。それ以外は空 */
+function getBlockyEquipLookLabel(part: string, rarity: number): string {
+  if (!isBlockyHeroEnabled()) return '';
+  const table = part === '服' ? BLOCKY_OUTFIT_BY_RARITY.body : part === '足' ? BLOCKY_OUTFIT_BY_RARITY.legs : null;
+  const id = table ? table[Math.round(rarity)] : undefined;
+  const skin = id ? BLOCKY_SKINS.find((s) => s.id === id) : undefined;
+  return skin ? skin.label : '';
+}
+/** 装備の見た目に使う絵を、先にまとめて読み込む(装備を替えた瞬間に絵が間に合わず、顔アイコンが違う服で撮られないように) */
+function preloadBlockyOutfitTextures(): void {
+  const ids = new Set<string>();
+  [BLOCKY_OUTFIT_BY_RARITY.body, BLOCKY_OUTFIT_BY_RARITY.legs].forEach((t) => Object.keys(t).forEach((k) => ids.add(t[Number(k)]!)));
+  ids.forEach((id) => { loadBlockySkinTexture(id); });
 }
 
 /**
@@ -183,18 +381,24 @@ function buildBlockyHeroModel(opts?: any): any | null {
   blockyHero.clips.forEach((clip: any) => { actions[clip.name] = mixer.clipAction(clip); });
   g.userData.blockyMixer = mixer;
   g.userData.blockyActions = actions;
+  const rootNode = g.getObjectByName('root'); // 倒れる動きで寝かせる根元(ふっかつ時に元へ戻す)
+  if (rootNode) g.userData.blockyRootRest = { pos: rootNode.position.clone(), quat: rootNode.quaternion.clone() };
   g.userData.blockyCurrent = null;
   playBlockyHeroClip(g, 'idle', { loop: true });
   g.userData.blockySkin = skin;
-  if (skin !== BLOCKY_DEFAULT_SKIN) applyBlockySkin(g, skin);
+  // 頭は選んだ見た目、胴・足は装備のレア度の服(opts.fighter が無いとき=選択画面などは、選んだ見た目だけ)
+  const parts = blockyOutfitParts({ skin, equips: opts && opts.fighter ? opts.fighter.equips : undefined });
+  if (parts.head !== BLOCKY_DEFAULT_SKIN || parts.body !== BLOCKY_DEFAULT_SKIN || parts.legs !== BLOCKY_DEFAULT_SKIN) applyBlockyParts(g, parts);
+  else g.userData.blockyParts = parts;
   return g;
 }
 
 /**
  * 動きを切り替える。name は clip の名前('idle' 'walk' 'attack-melee-right' 'emote-yes' など)。
  * loop=false(既定)なら1回流して、終わったら idle に戻る。
+ * hold=true なら1回流して、最後の姿勢のまま止める(倒れる動き 'die' 用。idle には戻らない)。
  */
-function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean } = {}): void {
+function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean; hold?: boolean } = {}): void {
   const ud = model && model.userData;
   if (!ud || !ud.blockyMixer || !ud.blockyActions) return;
   const next = ud.blockyActions[name];
@@ -212,7 +416,7 @@ function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean } =
   if (prev && prev !== next) next.crossFadeFrom(prev, 0.08, false);
   next.play();
   ud.blockyCurrent = next;
-  if (!opts.loop) {
+  if (!opts.loop && !opts.hold) {
     const idle = ud.blockyActions['idle'];
     const mixer = ud.blockyMixer;
     const onFinished = (e: any) => {
@@ -228,10 +432,31 @@ function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean } =
   }
 }
 
+/** 釣り竿をつなぐ位置(主人公の右手のあたり)。従来のモデルの位置は island-fishing.ts 側の既定値 */
+const BLOCKY_HERO_ROD_POS = { x: 0.38, y: 0.22, z: 0.1 };
+
+/**
+ * 倒れる動き(die)から立ち姿へ戻す(ふっかつ用)。
+ * die の動きは、体の根元(root)を後ろへ倒して寝かせる。idle には root の動きが無いので、倒れた姿勢が残らないよう
+ * 作ったときの根元の位置・向きへ戻してから、待機の動きを流す。
+ */
+function resetBlockyHeroPose(model: any): void {
+  const ud = model && model.userData;
+  if (!ud || !ud.blockyMixer) return;
+  const rootNode = model.getObjectByName('root');
+  const rest = ud.blockyRootRest;
+  Object.keys(ud.blockyActions || {}).forEach((k) => { if (k !== 'idle' && ud.blockyActions[k].isRunning()) ud.blockyActions[k].stop(); });
+  if (rootNode && rest) { rootNode.position.copy(rest.pos); rootNode.quaternion.copy(rest.quat); }
+  ud.blockyCurrent = null;
+  playBlockyHeroClip(model, 'idle', { loop: true });
+}
+
 /** 毎フレーム呼ぶ(updateCharacterPresentation から)。elapsedMs は performance.now() */
 function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
   const ud = model && model.userData;
   if (!ud || !ud.blockyMixer) return;
+  // 勝利ポーズ(腕を手で上げる処理)のあいだは、動きのデータが腕を上書きしないよう止める
+  if (ud.blockyMixerPaused) { ud.blockyLastMs = elapsedMs; return; }
   const last = (typeof ud.blockyLastMs === 'number') ? ud.blockyLastMs : elapsedMs;
   ud.blockyLastMs = elapsedMs;
   const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
@@ -241,6 +466,7 @@ function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
 (window as any).loadBlockyHeroAssets = loadBlockyHeroAssets;
 (window as any).buildBlockyHeroModel = buildBlockyHeroModel;
 (window as any).playBlockyHeroClip = playBlockyHeroClip;
+(window as any).resetBlockyHeroPose = resetBlockyHeroPose;
 (window as any).updateBlockyHeroMixer = updateBlockyHeroMixer;
 (window as any).isBlockyHeroEnabled = isBlockyHeroEnabled;
 (window as any).applyBlockyHeroToPlayers = applyBlockyHeroToPlayers;
@@ -248,4 +474,12 @@ function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
 (window as any).sanitizeBlockySkin = sanitizeBlockySkin;
 (window as any).loadBlockySkinTexture = loadBlockySkinTexture;
 (window as any).applyBlockySkin = applyBlockySkin;
+(window as any).applyBlockyParts = applyBlockyParts;
+(window as any).blockyRecolorSkin = blockyRecolorSkin;
+(window as any).blockyStripHeadSway = blockyStripHeadSway;
+(window as any).isBlockySkinTone = isBlockySkinTone;
+(window as any).blockyOutfitParts = blockyOutfitParts;
+(window as any).getBlockyEquipLookLabel = getBlockyEquipLookLabel;
+(window as any).BLOCKY_OUTFIT_BY_RARITY = BLOCKY_OUTFIT_BY_RARITY;
+(window as any).BLOCKY_HERO_ROD_POS = BLOCKY_HERO_ROD_POS;
 loadBlockyHeroAssets();

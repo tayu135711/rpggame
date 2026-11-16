@@ -745,7 +745,7 @@ function updateVillageTown(): void {
 function vtMakeEquip(rarity: Rarity, part: EquipPartKey, prefixIdx: number): any {
   const prefixes = EQUIP_PREFIXES[rarity];
   const prefix = prefixes[prefixIdx % prefixes.length]!;
-  const bonus = EQUIP_STAT_BY_RARITY[rarity];
+  const bonus = getEquipStat(part, rarity); // 部位ごとの得意な能力(config.ts)
   return {
     id: performance.now() + Math.random(),
     name: `${prefix}${getEquipPartDisplayName(part, rarity) || EQUIP_PART_NAMES[part]}`,

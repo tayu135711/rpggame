@@ -1627,6 +1627,8 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
   mats.forEach((m) => { m.transparent = true; });
   mesh.userData.faintMats = mats;
   mesh.userData.faintAnim = { start: battleNow(), duration: 500 };
+  // 3Dモデルの主人公は、素材の「倒れる動き」(後ろへ倒れて寝る)を流して、最後の姿勢のまま止める
+  if (mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(mesh, 'die', { hold: true });
   if (typeof SFX !== 'undefined' && typeof SFX.allyFaint === 'function') SFX.allyFaint();
 }
 
@@ -1637,6 +1639,7 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   delete mesh.userData.faintAnim;
   mesh.position.y = 0;
   mesh.rotation.x = 0;
+  if (mesh.userData.isBlockyHero && typeof window.resetBlockyHeroPose === 'function') window.resetBlockyHeroPose(mesh); // 寝た姿勢から立ち姿へ
   (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1; });
   delete mesh.userData.faintMats;
   if (typeof spawnReviveEffect === 'function') spawnReviveEffect(mesh);
@@ -1682,6 +1685,8 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
   if (!v) return;
   const t = battleNow() - v.start - v.delay;
   const pose = computeVictoryPose(t, v.i);
+  // 3Dモデルの主人公: 腕を手で動かすので、動きのデータ(AnimationMixer)が腕を上書きしないよう止める
+  if (mesh.userData.isBlockyHero) mesh.userData.blockyMixerPaused = true;
   mesh.rotation.y = pose.rotY;
   mesh.position.y = pose.y;
   if (mesh.userData.armL && mesh.userData.armR) {
@@ -1732,8 +1737,11 @@ function updateAttackMotions() {
         const fa = mesh.userData.faintAnim;
         const t = Math.min(1, (battleNow() - fa.start) / fa.duration);
         const ease = 1 - Math.pow(1 - t, 2);
-        mesh.position.y = -0.16 * ease;
-        mesh.rotation.x = 0.3 * ease;
+        // 3Dモデルの主人公は、倒れる動き(素材)が体を寝かせるので、沈み込みと傾きは足さない(透明化だけ)
+        if (!mesh.userData.isBlockyHero) {
+          mesh.position.y = -0.16 * ease;
+          mesh.rotation.x = 0.3 * ease;
+        }
         (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1 - 0.85 * ease; });
         if (t >= 1) delete mesh.userData.faintAnim;
       }

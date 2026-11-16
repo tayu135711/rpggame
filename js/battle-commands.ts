@@ -1019,7 +1019,19 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
  * @param {object} fighter - 行動するキャラ
  * @param {string|null} element - 属性こうげきなら固有属性キー、通常こうげきなら null(無属性・等倍)
  */
+/**
+ * 通常こうげき。2026/11/15: 着弾の短いアップ(cineCut の basic)を追加した。
+ * どこで抜けても、最後に必ずカット割りを終えて通常のカメラへ戻す。
+ */
 async function executeSingleAttack(fighter: Fighter, element: string | null): Promise<void> {
+  try {
+    await executeSingleAttackCore(fighter, element);
+  } finally {
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+  }
+}
+
+async function executeSingleAttackCore(fighter: Fighter, element: string | null): Promise<void> {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
 
@@ -1090,6 +1102,10 @@ async function executeSingleAttack(fighter: Fighter, element: string | null): Pr
   // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
   if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
 
+  // 着弾の短いアップ(設定「技のカメラ演出」が「ふつう」のときだけ)
+  if (typeof window.cineCut === 'function') {
+    window.cineCut('impact', { name: fighter.name, motion: 'normal', element: element, caster: model, targets: [targetMesh].filter(Boolean), power: 0.55, dur: 380, basic: true });
+  }
   e.hp -= dmg;
   logDamage(e.type.name, dmg, normalCrit || elementCrit);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0 });

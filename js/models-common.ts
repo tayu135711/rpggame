@@ -1038,7 +1038,9 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
     model.add(hat);
   }
-  if (scarfItem) {
+  // 3Dモデルの主人公は、服・足の装備を「服の絵」で表す(blockyOutfitParts)ので、マント・ブーツの小物は出さない
+  // (出すと、円すい形のマントが脚にかぶさってスカートのように見えた)。帽子とオーラは従来どおり
+  if (scarfItem && !model.userData.isBlockyHero) {
     const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(scarfItem.name));
     scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
     // 首の高さはモデルごとに違う(主人公の3Dモデルは首が低い)。モデルが equipScarfFrac を持っていればそれを使う
@@ -1046,7 +1048,7 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     scarf.position.set(centerX, box.min.y + headHeight * scarfFrac, centerZ);
     model.add(scarf);
   }
-  if (bootsItem) {
+  if (bootsItem && !model.userData.isBlockyHero) {
     const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
     boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
     boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
@@ -1098,9 +1100,13 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
   if (tier <= 1) return; // 未装備 or レベル1は既定色のままでよい
   const palette = EQUIP_TIER_PALETTE[tier as 1 | 2 | 3 | 4 | 5];
   if (!palette) return;
-  if (tagged.main && tagged.main.color) tagged.main.color.setHex(palette.main);
-  if (tagged.alt  && tagged.alt.color)  tagged.alt.color.setHex(palette.alt);
-  if (tagged.trim && tagged.trim.color) tagged.trim.color.setHex(palette.trim);
+  if (model.userData.isBlockyHero) {
+    // 3Dモデルの主人公は、装備のレア度を服の絵(blockyOutfitParts)で表すので、色は掛けない(掛けても濁るだけだった)
+  } else {
+    if (tagged.main && tagged.main.color) tagged.main.color.setHex(palette.main);
+    if (tagged.alt  && tagged.alt.color)  tagged.alt.color.setHex(palette.alt);
+    if (tagged.trim && tagged.trim.color) tagged.trim.color.setHex(palette.trim);
+  }
   if (tier >= 5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
     // モデルごとに体格が違う(プレイヤー/タケオ)ため、足元の実際の横幅からリング半径を決める。
     const box = new THREE.Box3().setFromObject(model);

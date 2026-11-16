@@ -9074,6 +9074,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 .denpa-equip-item-card {
   display: flex;
+  flex-wrap: wrap; /* 2段目(いまより・みため・特殊効果)は下の段に回す */
   align-items: center;
   justify-content: space-between;
   background: var(--white);
@@ -9561,3 +9562,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .appearance-skin { padding: 4px; }
 .appearance-skin .appearance-choice-thumb { width: 100%; height: auto; aspect-ratio: 1; }
 @media (max-width: 560px) { #appearance-options.skin-grid { grid-template-columns: repeat(6, 1fr); } }
+
+/* ===== 装備変更画面の見やすさ(2026/11/14 追加) =====
+   部位の得意な能力(こうげき型など)・「いまより」の差・3Dモデルの主人公の「みため」の名前 */
+.equip-trait { color: var(--green); font-weight: 900; font-size: var(--fs-xs); margin-left: 4px; }
+.equip-vs { font-weight: 700; }
+.equip-sub { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; font-size: var(--fs-xs); }
+.equip-sub:empty { display: none; }
+.equip-look { font-size: var(--fs-xs); font-weight: 800; color: var(--c-purple-700); }

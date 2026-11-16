@@ -79,11 +79,18 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
   // 作り直す前の種類のモデルにしか無い項目(消えた部品を指したままになる)を落とす
   const staleKeys = blockyFresh
     ? ['blinkEyes', 'openEyes', 'headGroup', 'mouth', 'setBlink', 'shadow', 'walkPhase']
-    : ['blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso'];
+    : ['blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso', 'blockyParts', 'blockySkin'];
   staleKeys.forEach((k) => { if (!(k in fresh.userData)) delete mergedUserData[k]; });
   targetGroup.userData = mergedUserData;
+  // 釣り竿(外部機能が参照する専用の子)は、モデルごとに右手の位置が違うので、つなぎ直す
+  const rodChild = targetGroup.children.find((c: any) => c.userData && c.userData.isFishingRod);
+  if (rodChild) {
+    if (!rodChild.userData.defaultRodPos) rodChild.userData.defaultRodPos = rodChild.position.clone();
+    if (blockyFresh && window.BLOCKY_HERO_ROD_POS) rodChild.position.set(window.BLOCKY_HERO_ROD_POS.x, window.BLOCKY_HERO_ROD_POS.y, window.BLOCKY_HERO_ROD_POS.z);
+    else rodChild.position.copy(rodChild.userData.defaultRodPos);
+  }
   // 見た目(絵)の差し替えは、部品を移す前の fresh に対して始まっているため、部品を受け取った targetGroup にもう一度かける
-  if (blockyFresh && typeof window.applyBlockySkin === 'function') window.applyBlockySkin(targetGroup, fresh.userData.blockySkin);
+  if (blockyFresh && typeof window.applyBlockyParts === 'function') window.applyBlockyParts(targetGroup, fresh.userData.blockyParts || {});
 
   if (savedBaseScale && Number.isFinite(savedBaseScale) && savedBaseScale > 0) {
     targetGroup.userData.baseScale = savedBaseScale;

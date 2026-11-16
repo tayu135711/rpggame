@@ -1114,6 +1114,27 @@ const EQUIP_STAT_BY_RARITY: Record<Rarity, { hp: number; atk: number }> = {
 };
 
 /**
+ * 部位ごとの得意な能力 (2026/11/14 追加)
+ * レア度ごとの基本値(EQUIP_STAT_BY_RARITY)に部位ごとの倍率をかけて、装備の数値を決める。
+ *   あたま = こうげき型(攻撃力が高く、HPは低め) / からだ = たいりょく型(HPが高く、攻撃力は低め) / あし = バランス型(基本値のまま)
+ * これまでは3部位とも同じ数値で、どの部位がどう違うのか分からなかった。合計の強さはほぼ同じにしてある。
+ * ※すでに持っている装備・装備中の装備は、アイテムが自分の数値(hpBonus/atkBonus)を持っているので変わらない。新しく手に入る装備から。
+ */
+const EQUIP_PART_STAT_BIAS: Record<EquipPartKey, { hp: number; atk: number }> = {
+  '頭': { hp: 0.7, atk: 1.3 },
+  '服': { hp: 1.3, atk: 0.7 },
+  '足': { hp: 1.0, atk: 1.0 },
+};
+const EQUIP_PART_TRAIT_LABELS: Record<EquipPartKey, string> = { '頭': 'こうげき型', '服': 'たいりょく型', '足': 'バランス型' };
+function getEquipStat(part: EquipPartKey, rarity: Rarity): { hp: number; atk: number } {
+  const base = EQUIP_STAT_BY_RARITY[rarity];
+  const bias = EQUIP_PART_STAT_BIAS[part] || { hp: 1, atk: 1 };
+  return { hp: Math.max(1, Math.round(base.hp * bias.hp)), atk: Math.max(1, Math.round(base.atk * bias.atk)) };
+}
+window.getEquipStat = getEquipStat;
+window.EQUIP_PART_TRAIT_LABELS = EQUIP_PART_TRAIT_LABELS;
+
+/**
  * レア度別 装備の売却価格(コイン) (2026/08/13 追加)
  * どうぐやの「売却する」タブで使用。ガチャで再び引き直すより明確に割安になるよう、
  * GACHA_COST_EQUIP(星3以上確定300コイン)より十分低く設定し、

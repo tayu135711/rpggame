@@ -28,7 +28,7 @@ function createEquipItem(rarity: Rarity, specialEffect?: string) {
   const prefix = prefixes[Math.floor(Math.random() * prefixes.length)]!;
   const partName = getEquipPartDisplayName(part, rarity) || EQUIP_PART_NAMES[part];
   const equipName = `${prefix}${partName}`;
-  const bonus = EQUIP_STAT_BY_RARITY[rarity];
+  const bonus = getEquipStat(part, rarity); // 部位ごとの得意な能力(config.ts)
 
   return {
     id: performance.now() + Math.random(),

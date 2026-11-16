@@ -889,10 +889,14 @@ window.openEquipManager = function(fighterIdx: number) {
             <strong>${escapeHtml(item.name)}</strong>
             <span style="font-size:var(--fs-xs); color:#f59e0b; margin-left:4px;">${equipStars(item.rarity)}</span>
           </div>
-          <div style="font-size:var(--fs-xs); font-weight:800; color:#333;">
+          <div style="font-size:var(--fs-xs); font-weight:800; color:#333; white-space:nowrap;">
             HP+${item.hpBonus} 攻+${item.atkBonus}
           </div>
-          ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<div style="font-size:var(--fs-xs); color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</div>` : ''}
+          <div class="equip-sub">
+            ${isSel ? '' : `<span class="equip-vs">いまより HP ${equipDiffHtml(item.hpBonus - currentHp)} 攻 ${equipDiffHtml(item.atkBonus - currentAtk)}</span>`}
+            ${(typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
+            ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : ''}
+          </div>
         </div>
       `;
     }).join('');
@@ -928,7 +932,7 @@ window.openEquipManager = function(fighterIdx: number) {
 
         <div class="denpa-equip-right">
           <div class="denpa-equip-part-heading">
-            <span>${EQUIP_PART_ICONS[equipmentSelectedPart]} ${EQUIP_PART_LABELS[equipmentSelectedPart]} のそうび</span>
+            <span>${EQUIP_PART_ICONS[equipmentSelectedPart]} ${EQUIP_PART_LABELS[equipmentSelectedPart]} のそうび${(window.EQUIP_PART_TRAIT_LABELS && window.EQUIP_PART_TRAIT_LABELS[equipmentSelectedPart]) ? ` <span class="equip-trait">${window.EQUIP_PART_TRAIT_LABELS[equipmentSelectedPart]}</span>` : ''}</span>
             <span style="font-size:var(--fs-xs); color:#666;">所持数: ${options.length}個</span>
           </div>
 

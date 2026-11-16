@@ -45,13 +45,16 @@ const fakeScene = new THREE.Group();
 const top = new THREE.Group(); top.name = 'character-a'; fakeScene.add(top);
 const rootNode = new THREE.Group(); rootNode.name = 'root'; top.add(rootNode);
 const baseTexture = new THREE.Texture();
-const sharedMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, map: baseTexture });
+const sharedMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, map: baseTexture }); // 本物のglbの材質と同じ種類
 ['leg-left', 'leg-right', 'torso', 'arm-left', 'arm-right', 'head'].forEach(n => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.4), sharedMaterial);
   m.name = n; rootNode.add(m);
 });
 const track = (node) => new THREE.QuaternionKeyframeTrack(node + '.quaternion', [0, 0.4], [0, 0, 0, 1, 0, 0, 0, 1]);
 const clips = ['idle', 'attack-melee-right', 'attack-kick-right', 'emote-yes'].map(n => new THREE.AnimationClip(n, 0.4, [track('head'), track('arm-right')]));
+// 倒れる動き: 根元(root)を後ろへ90度倒す(本物の die と同じ向きの動き)
+const dieRoot = new THREE.QuaternionKeyframeTrack('root.quaternion', [0, 0.3], [0, 0, 0, 1, -Math.sin(Math.PI / 4), 0, 0, Math.cos(Math.PI / 4)]);
+clips.push(new THREE.AnimationClip('die', 0.3, [dieRoot]));
 vm.runInContext('blockyHero.scene = __scene; blockyHero.clips = __clips;', Object.assign(context, { __scene: fakeScene, __clips: clips }));
 
 assert.strictEqual(context.isBlockyHeroEnabled(), true, '読み込み済みなら使える');
@@ -101,6 +104,14 @@ legacy.userData = { legL: new THREE.Group(), legR: new THREE.Group(), armL: new 
 context.updateWalkAnimation(legacy, 0.1, true);
 assert(legacy.userData.walkPhase > 0 && Math.abs(legacy.userData.legL.rotation.x) > 0, '従来のモデルは今までどおり手足を振って歩く');
 
+// 勝利ポーズ中は動きのデータを止める(腕を手で動かすため)
+const pausedHero = context.buildBlockyHeroModel({});
+let pt = 5000; context.updateBlockyHeroMixer(pausedHero, pt);
+pausedHero.userData.blockyMixerPaused = true;
+const timeBefore = pausedHero.userData.blockyCurrent.time;
+pt += 100; context.updateBlockyHeroMixer(pausedHero, pt);
+assert.strictEqual(pausedHero.userData.blockyCurrent.time, timeBefore, '止めている間は動きが進まない');
+
 // 島・フィールドの主人公の作り直し: 読み込みが終わっていれば refreshPlayerFieldModel を呼び、古い顔アイコンも捨てる
 let refreshed = 0;
 context.refreshPlayerFieldModel = () => { refreshed++; };
@@ -123,10 +134,16 @@ const trainerSrc = read('js/models-trainer.ts');
 assert(/window\.buildBlockyHeroModel\(\{ fighter \}\)/.test(trainerSrc) && trainerSrc.includes('blockyFresh ?? buildTrainerModel'), '主人公の作り直し(rebuildTrainerVisual)は3Dモデルを優先し、無ければ従来のモデル');
 assert(/isBlockyHero\) \{[\s\S]*?playBlockyHeroClip\(group, moving \? 'walk' : 'idle'/.test(trainerSrc), '歩く/待機の動きは moving で切り替える');
 assert(trainerSrc.includes("'interact-right'"), '宝箱を開ける動き(interact-right)がある');
-assert(/window\.applyBlockySkin\(targetGroup, fresh\.userData\.blockySkin\)/.test(trainerSrc), '作り直し(部品を移したあと)に、移し先へ見た目の絵をかけ直す');
+assert(/window\.applyBlockyParts\(targetGroup, fresh\.userData\.blockyParts \|\| \{\}\)/.test(trainerSrc), '作り直し(部品を移したあと)に、移し先へ見た目(部品ごとの絵)をかけ直す');
 assert(/loadBlockyHeroAssets[\s\S]*?Promise\.race[\s\S]*?4000[\s\S]*?applyBlockyHeroToPlayers/.test(main), '起動時に3Dモデルの読み込みを最大4秒だけ待ち、終わったら主人公を差し替える');
 assert(read('js/party.ts').includes('window.buildBlockyHeroModel({ fighter })'), 'パーティ画面の顔アイコンも3Dモデルを使う');
 assert(read('js/story.ts').includes("blockyHeroForPortrait"), '会話の顔アイコンも3Dモデルを使う(キャッシュのキーも分ける)');
+assert(/window\.BLOCKY_HERO_ROD_POS/.test(trainerSrc) && trainerSrc.includes('defaultRodPos'), '釣り竿は、3Dモデルのときは専用の位置へ・従来のモデルでは元の位置へ');
+assert(/if \(model\.userData\.isBlockyHero\) \{[\s\S]*?色は掛けない/.test(read('js/models-common.ts')), '3Dモデルの主人公には装備レベルの色を掛けない(服の絵で表す)');
+assert(read('js/battle-effects.ts').includes('mesh.userData.blockyMixerPaused = true'), '勝利ポーズ中は3Dモデルの動きを止める');
+const commonSrc = read('js/models-common.ts');
+assert(/if \(scarfItem && !model\.userData\.isBlockyHero\)/.test(commonSrc) && /if \(bootsItem && !model\.userData\.isBlockyHero\)/.test(commonSrc), '3Dモデルの主人公には、服・足の小物(マント・ブーツ)を出さない(服の絵で表す)');
+assert(/if \(headItem\) \{[\s\S]*?createHatMesh/.test(commonSrc), '帽子は3Dモデルの主人公にも従来どおり付く');
 const scene = read('js/battle-scene.ts');
 assert(/window\.buildBlockyHeroModel\(\{ fighter: f \}\)/.test(scene) && /const m = blockyHero \? blockyHero : isTrainer/.test(scene), '戦闘では3Dモデルを使い、無ければ従来のモデルへ');
 assert(read('js/models-common.ts').includes('updateBlockyHeroMixer'), '毎フレームの更新(updateCharacterPresentation)から動きを進める');
@@ -156,7 +173,102 @@ assert.strictEqual(jHero.userData.blockySkin, 'j', 'モデルが見た目 j を�
 assert.strictEqual(eHero.userData.blockySkin, 'e', 'モデルが見た目 e を覚えている');
 assert.strictEqual(badHero.userData.blockySkin, 'e', '不正な見た目は e');
 
+// 部品ごとの絵: 頭=e、胴と両腕=j、両足=r
+context.__texR = new THREE.Texture();
+vm.runInContext("blockySkinTextures['r'] = __texR;", context);
+const mixHero = context.buildBlockyHeroModel({ fighter: { skin: 'e' } });
+context.applyBlockyParts(mixHero, { head: 'e', body: 'j', legs: 'r' });
+// --- 頭を左右に振り続ける動きを取り除く ---
+{
+  const q = (node) => new THREE.QuaternionKeyframeTrack(node + '.quaternion', [0, 0.5], [0, 0, 0, 1, 0, 0.13, 0, 0.99]);
+  const mk = (name) => new THREE.AnimationClip(name, 0.5, [q('head'), q('arm-right')]);
+  const out = context.blockyStripHeadSway([mk('idle'), mk('walk'), mk('attack-melee-right'), mk('emote-no'), mk('emote-yes')]);
+  const heads = (c) => c.tracks.filter(tr => tr.name.startsWith('head.')).length;
+  ['idle', 'walk', 'attack-melee-right'].forEach((n, i) => { assert.strictEqual(heads(out[i]), 0, `${n} から頭の動きが無くなる`); assert.strictEqual(out[i].tracks.length, 1, `${n} の腕の動きは残る`); });
+  assert.strictEqual(heads(out[3]), 1, 'emote-no(首を横に振る表現)は残す');
+  assert.strictEqual(heads(out[4]), 1, 'emote-yes(うなずく表現)は残す');
+}
+assert(read('js/models-blocky-hero.ts').includes('blockyHero.clips = blockyStripHeadSway('), '読み込んだ動きから頭の振れを取り除いて使う');
+
+// --- 倒れる動き(die): 最後の姿勢で止まり、ふっかつで立ち姿に戻る ---
+{
+  const dh = context.buildBlockyHeroModel({});
+  let now2 = 9000; context.updateBlockyHeroMixer(dh, now2);
+  context.playBlockyHeroClip(dh, 'die', { hold: true });
+  for (let i = 0; i < 12; i++) { now2 += 60; context.updateBlockyHeroMixer(dh, now2); } // 0.72秒(動きは0.3秒)
+  assert.strictEqual(dh.userData.blockyCurrent.getClip().name, 'die', '倒れる動きは終わっても idle に戻らず、最後の姿勢で止まる');
+  const rootNode = dh.getObjectByName('root');
+  assert(Math.abs(rootNode.quaternion.x) > 0.6, '根元が倒れた姿勢になっている');
+  context.resetBlockyHeroPose(dh);
+  assert.strictEqual(dh.userData.blockyCurrent.getClip().name, 'idle', 'ふっかつで idle に戻る');
+  now2 += 60; context.updateBlockyHeroMixer(dh, now2);
+  assert(Math.abs(rootNode.quaternion.x) < 1e-6 && Math.abs(rootNode.quaternion.w - 1) < 1e-6, '根元の向きが元に戻る(寝たまま残らない)');
+}
+const faintSrc = read('js/battle-effects.ts');
+assert(/isBlockyHero && typeof window\.playBlockyHeroClip === 'function'\) window\.playBlockyHeroClip\(mesh, 'die', \{ hold: true \}\)/.test(faintSrc), '倒れたとき、3Dモデルの主人公は die の動きを流す');
+assert(faintSrc.includes('window.resetBlockyHeroPose(mesh)'), 'ふっかつのとき、3Dモデルの主人公を立ち姿へ戻す');
+assert(/if \(!mesh\.userData\.isBlockyHero\) \{\s*mesh\.position\.y = -0\.16/.test(faintSrc), '3Dモデルの主人公には、沈み込みと傾きを足さない(素材の倒れる動きと二重にしない)');
+
+// --- 手の肌の色をそろえる ---
+assert.strictEqual(context.isBlockySkinTone(245, 209, 168), true, '薄い桃色は肌色');
+assert.strictEqual(context.isBlockySkinTone(139, 90, 64), true, '茶色は肌色');
+[[120, 120, 130], [90, 180, 120], [255, 190, 70], [60, 70, 120], [210, 80, 70]].forEach(c => assert.strictEqual(context.isBlockySkinTone(...c), false, `${c} は肌色でない(ロボ・ゾンビ・黄色い服・紺・赤い服)`));
+{
+  const W = 8, H = 4, px = new Uint8ClampedArray(W * H * 4);
+  const put = (x, y, r, g, b, a = 255) => { const i = (y * W + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = a; };
+  put(0, 0, 245, 209, 168);         // 範囲内の肌 → 塗り替わる
+  put(1, 0, 235, 190, 150);         // 範囲内の肌の影 → 濃淡を残して塗り替わる
+  put(2, 0, 60, 70, 120);           // 範囲内の袖(紺) → そのまま
+  put(3, 0, 245, 209, 168, 0);      // 透明 → そのまま
+  put(5, 2, 245, 209, 168);         // 範囲外の肌 → そのまま
+  const changed = context.blockyRecolorSkin(px, W, [{ x: 0, y: 0, w: 4, h: 2 }], [245, 209, 168], [139, 90, 64], 70);
+  assert.strictEqual(changed, 2, '範囲内の肌の2画素だけ塗り替える');
+  assert.deepStrictEqual(Array.from(px.slice(0, 3)), [139, 90, 64], '肌の色が目的の色になる');
+  assert.deepStrictEqual(Array.from(px.slice(4, 7)), [129, 71, 46], '濃淡(影)は残る');
+  assert.deepStrictEqual(Array.from(px.slice(8, 11)), [60, 70, 120], '袖の色は変わらない');
+  const j = (5 * 1 + 2 * W) * 4;
+  assert.deepStrictEqual(Array.from(px.slice(j, j + 3)), [245, 209, 168], '範囲外は変わらない');
+}
+
+// --- 装備のレア度で服・足が変わる ---
+const T = context.BLOCKY_OUTFIT_BY_RARITY;
+[1, 2, 3, 4, 5].forEach(r => {
+  assert(/^[a-r]$/.test(T.body[r]) && /^[a-r]$/.test(T.legs[r]), `レア度${r}の服・足の見た目が決まっている`);
+  assert(fs.existsSync(path.join(root, `images/models/blocky/Textures/texture-${T.body[r]}.png`)), `レア度${r}の服の絵がある`);
+  assert(fs.existsSync(path.join(root, `images/models/blocky/Textures/texture-${T.legs[r]}.png`)), `レア度${r}の足の絵がある`);
+});
+assert.strictEqual(new Set([1, 2, 3, 4, 5].map(r => T.body[r])).size, 5, '服はレア度ごとに全部違う見た目');
+assert.strictEqual(new Set([1, 2, 3, 4, 5].map(r => T.legs[r])).size, 5, '足もレア度ごとに全部違う見た目');
+const bare = context.blockyOutfitParts({ skin: 'a', equips: {} });
+assert.strictEqual(`${bare.head}${bare.body}${bare.legs}`, 'aaa', '装備なしは、選んだ見た目のまま');
+const dressed = context.blockyOutfitParts({ skin: 'a', equips: { '服': { rarity: 3 }, '足': { rarity: 5 }, '頭': { rarity: 5 } } });
+assert.strictEqual(dressed.head, 'a', '頭(顔・髪)は選んだ見た目のまま(頭の装備でも変わらない)');
+assert.strictEqual(dressed.body, T.body[3], '服の装備(レア度3)で胴と腕が変わる');
+assert.strictEqual(dressed.legs, T.legs[5], '足の装備(レア度5)で足が変わる');
+const onlyBody = context.blockyOutfitParts({ skin: 'a', equips: { '服': { rarity: 1 } } });
+assert.strictEqual(onlyBody.legs, 'a', '足の装備が無ければ、足は選んだ見た目のまま');
+const odd = context.blockyOutfitParts({ skin: 'zzz', equips: { '服': { rarity: 9 }, '足': { rarity: 'x' } } });
+assert.strictEqual(`${odd.head}${odd.body}${odd.legs}`, 'eee', '不正な見た目・レア度は、既定の見た目に落ちる');
+// モデルを作ると、装備の服が貼られる(絵が読み込み済みのとき)
+context.__tex3 = new THREE.Texture(); context.__tex5 = new THREE.Texture();
+vm.runInContext(`blockySkinTextures['${T.body[3]}'] = __tex3; blockySkinTextures['${T.legs[5]}'] = __tex5;`, context);
+const outfitHero = context.buildBlockyHeroModel({ fighter: { skin: 'e', equips: { '服': { rarity: 3 }, '足': { rarity: 5 } } } });
+// 読み込み済みの絵は、その場で貼られる(顔アイコン・試着プレビューは同じ瞬間に撮るので、あとから貼るのでは間に合わない)
+context.__texP = new THREE.Texture();
+vm.runInContext("blockySkinTextures['p'] = __texP;", context);
+const syncHero = context.buildBlockyHeroModel({ fighter: { skin: 'e', equips: { '服': { rarity: 2 } } } });
+assert.strictEqual(syncHero.getObjectByName('torso').material.map, context.__texP, '読み込み済みの絵は、モデルを作った直後に貼られている');
+assert.strictEqual(syncHero.getObjectByName('arm-left').material.map, context.__texP, '腕も同じ');
 const finish = () => {
+  const om = (n) => outfitHero.getObjectByName(n).material.map;
+  assert.strictEqual(om('head'), baseTexture, '頭は選んだ見た目(e)の絵のまま');
+  ['torso', 'arm-left', 'arm-right'].forEach(n => assert.strictEqual(om(n), context.__tex3, `${n} は服(レア度3)の絵`));
+  ['leg-left', 'leg-right'].forEach(n => assert.strictEqual(om(n), context.__tex5, `${n} は足(レア度5)の絵`));
+  const mapOf = (name) => mixHero.getObjectByName(name).material.map;
+  assert.strictEqual(mapOf('head'), baseTexture, '頭は e の絵');
+  ['torso', 'arm-left', 'arm-right'].forEach(n => assert.strictEqual(mapOf(n), context.__skinTex, `${n} は j の絵`));
+  ['leg-left', 'leg-right'].forEach(n => assert.strictEqual(mapOf(n), context.__texR, `${n} は r の絵`));
+  assert.strictEqual(mixHero.userData.blockyParts.body, 'j', '指定した部品の見た目を覚えている');
   assert.strictEqual(refreshed, 1, '読み込み済みなら島・フィールドの主人公を作り直す(止めているときの呼び出しは数えない)');
   assert.strictEqual(context.TRAINER._iconUrl, undefined, 'パーティ画面の顔アイコンも作り直す');
   const jMaps = []; jHero.traverse(o => { if (o.isMesh) jMaps.push(o.material.map); });

@@ -48,6 +48,7 @@ interface GfxSettings {
   shake: GfxLevel;
   flash: GfxLevel;
   hitStop: GfxLevel;
+  cinema: GfxLevel; // 技のカメラ演出(2026/11/15): なし / かんたん(着弾のアップだけ) / ふつう(顔のアップ・横から・着弾+通常こうげきの短いアップ)
   textSpeed: GfxTextSpeed;
   textSize: GfxTextSize;
   cameraDistance: GfxCameraDistance;
@@ -73,6 +74,7 @@ const GFX_DEFAULTS: GfxSettings = {
   shake: 'normal',
   flash: 'normal',
   hitStop: 'normal',
+  cinema: 'normal',
   textSpeed: 'normal',
   textSize: 'normal',
   cameraDistance: 'normal',
@@ -100,6 +102,7 @@ function gfxSanitize(raw: any): GfxSettings {
     shake: pick(GFX_LEVELS, src.shake, GFX_DEFAULTS.shake),
     flash: pick(GFX_LEVELS, src.flash, GFX_DEFAULTS.flash),
     hitStop: pick(GFX_LEVELS, src.hitStop, GFX_DEFAULTS.hitStop),
+    cinema: pick(GFX_LEVELS, src.cinema, GFX_DEFAULTS.cinema),
     textSpeed: pick(GFX_TEXT_SPEEDS, src.textSpeed, GFX_DEFAULTS.textSpeed),
     textSize: pick(GFX_TEXT_SIZES, src.textSize, GFX_DEFAULTS.textSize),
     cameraDistance: pick(GFX_CAMERA_DISTANCES, src.cameraDistance, GFX_DEFAULTS.cameraDistance),
@@ -466,6 +469,8 @@ window.getScreenShakeScale = (): number => gfxShakeScale(gfxSettings.shake);
 // battle-scene.ts の triggerHitStop / story.ts の文字送り / island-stage.ts・main.ts の追従カメラから使う倍率
 window.getHitStopScale = (): number => gfxHitStopScale(gfxSettings.hitStop);
 window.getFlashScale = (): number => gfxFlashScale(gfxSettings.flash);
+// battle-camera.ts の cineCut から使う「技のカメラ演出」の強さ(off / weak / normal)
+window.getCinemaLevel = (): GfxLevel => gfxSettings.cinema;
 // battle-effects.ts の着弾の土ぼこりなど、細かい演出の量(「かるい」では半分)
 window.getEffectDensity = (): number => (gfxDetectPreset(gfxSettings) === 'light' ? 0.5 : 1);
 window.getTextSpeedScale = (): number => gfxTextSpeedScale(gfxSettings.textSpeed);

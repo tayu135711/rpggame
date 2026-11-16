@@ -1604,7 +1604,19 @@ function buildEnemyActions(): { speed: number; run: () => Promise<void>; fighter
 }
 
 /** 敵1体分の行動を実行する (旧enemyCounterattackを複数体対応にしたもの) */
+/**
+ * 敵の行動(通常こうげき・技)。2026/11/15: 攻撃を受ける味方を正面から映す短いカット(cineCut の row・basic)を追加した。
+ * どこで抜けても、最後に必ずカット割りを終えて通常のカメラへ戻す。
+ */
 async function performEnemyAction(e: BattleEnemy): Promise<void> {
+  try {
+    await performEnemyActionCore(e);
+  } finally {
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+  }
+}
+
+async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (!battleState || e.hp <= 0) return;
 
   // 2026/08/15 追加: 必殺技「おにぎりシャイニングバード」に耐えられた反動で、
@@ -1805,6 +1817,10 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
   logDamage(target.name, dmg);
   if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
+  // 攻撃を受ける味方の顔が見える短いカット(設定「技のカメラ演出」が「ふつう」のときだけ)
+  if (typeof window.cineCut === 'function' && targetModel) {
+    window.cineCut('row', { name: e.type.name, motion: 'normal', element: enemyElement, targets: [targetModel], soft: true, power: 0.55, dur: 420, basic: true });
+  }
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: enemyElement });
   if (skill && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetModel, enemyElement, { skill: true });
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, useBodySlam, false, 'ally');

@@ -13,7 +13,8 @@ const COMPOST_STAGE_THRESHOLDS = [0, 1, 3, 6, 10];
 const COMPOST_STAGE_NAMES = ['土の丘', '草の丘', '花の丘', '実りのしげみ', '木の実の木'];
 const compostHill = new THREE.Group();
 compostHill.position.set(6.4, 0, 2.8);
-islandScene.add(compostHill);
+// 2026/11/16 変更: たい肥の丘はイベントステージ(実りのオアシス)へ移設するため、島(islandScene)へは追加しない
+(window as any).compostHill = compostHill;
 
 function getCompostStage(growth: number = compostGrowth): number {
   let stage = 0;
@@ -260,3 +261,5 @@ window.compostBoxMember = compostBoxMember;
 window.getCompostSaveState = getCompostSaveState;
 window.restoreCompostSaveState = restoreCompostSaveState;
 window.updateCompostHillAppearance = updateCompostHillAppearance;
+window.openCompostModal = openCompostModal;
+(window as any).compostHill = compostHill;

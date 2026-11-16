@@ -1309,6 +1309,13 @@ function openIslandOverlay() {
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加
   }
+  // 2026/11/16 追加: イベントステージ(実りのオアシス)から島へ戻る際のリセット
+  if (typeof currentMapMode !== 'undefined' && currentMapMode === 'eventGarden') {
+    currentMapMode = 'stage';
+    if (typeof (window as any).leaveEventGardenStage === 'function') {
+      (window as any).leaveEventGardenStage();
+    }
+  }
   islandOverlayOpen = true;
   const stageGuideHintEl = document.getElementById('stage-guide-hint');
   if (stageGuideHintEl) stageGuideHintEl.style.display = 'none';
@@ -1553,6 +1560,27 @@ function renderStageSelectGrid() {
       firstItemEl = item;
     }
   });
+
+  // 2026/11/16 追加: イベントステージ「実りのオアシス」への出港カード
+  const oasisItem = document.createElement('div');
+  oasisItem.className = 'stage-list-item cleared';
+  oasisItem.style.background = 'linear-gradient(135deg, rgba(74, 186, 110, 0.25), rgba(46, 148, 80, 0.35))';
+  oasisItem.style.border = '2px solid #4aba6e';
+  oasisItem.innerHTML = `
+    <div class="stage-item-check" style="background:#4aba6e;color:#fff;">★</div>
+    <div class="stage-item-text" style="color:#2a703b;font-weight:bold;">イベント: 実りのオアシス</div>
+  `;
+  oasisItem.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    closeStageSelectScreen();
+    closeIslandOverlay();
+    if (typeof (window as any).playDepartureCutscene === 'function' && typeof (window as any).setupEventStageGarden === 'function') {
+      (window as any).playDepartureCutscene((window as any).setupEventStageGarden);
+    } else if (typeof (window as any).setupEventStageGarden === 'function') {
+      (window as any).setupEventStageGarden();
+    }
+  });
+  stageSelectGridEl.appendChild(oasisItem);
 
   if (!firstSelectable) {
     firstSelectable = lastUnlocked;
@@ -2404,6 +2432,21 @@ function updatePortProximity() {
     showPortConfirm();
   }
 }
+
+// 2026/11/16 追加: たい肥モーダル内の「実りのオアシスへ行く」ボタン
+document.getElementById('btn-compost-go-oasis')?.addEventListener('click', () => {
+  const modal = document.getElementById('compost-modal');
+  if (modal) {
+    modal.classList.remove('is-entering');
+    modal.style.display = 'none';
+  }
+  closeIslandOverlay();
+  if (typeof (window as any).playDepartureCutscene === 'function' && typeof (window as any).setupEventStageGarden === 'function') {
+    (window as any).playDepartureCutscene((window as any).setupEventStageGarden);
+  } else if (typeof (window as any).setupEventStageGarden === 'function') {
+    (window as any).setupEventStageGarden();
+  }
+});
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.STAGE_THEME_COLORS = STAGE_THEME_COLORS;

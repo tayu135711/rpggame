@@ -893,7 +893,35 @@ function openChest(chest: MazeChest): void {
         if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(300);
       });
     } else if (sameScene) {
-      showChestLootPopup(popupEntries, () => {
+      // 2026/11/16 変更: 宝箱の開封メッセージを中央モーダルではなく、いつもの会話ダイアログ(下部)でテンポよく表示する
+      const chestDialogueLines: Array<{ name?: string; text: string }> = [
+        { name: '宝箱', text: '宝箱をあけた！' },
+        { name: '宝箱', text: `ゴールド +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins} G)` },
+      ];
+      if (newEquip) {
+        const stars = '★'.repeat(newEquip.rarity || 1);
+        const partName = newEquip.part ? `[${newEquip.part}] ` : '';
+        const statLabel = [
+          newEquip.atkBonus ? `攻撃力+${newEquip.atkBonus}` : '',
+          newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
+        ].filter(Boolean).join(' ');
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `そうび品 ${partName}「${newEquip.name}」(${stars}) を手に入れた！${statLabel ? '\n' + statLabel : ''}`
+        });
+      }
+      if (typeof gotItem !== 'undefined' && gotItem) {
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `だいじなもの「${gotItem.name}」を手に入れた！`
+        });
+      }
+
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
+        window.SFX.coin();
+      }
+
+      const onChestClosed = () => {
         if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
         } else if (chest.isBossReward && exBossReturnPending && typeof (window as any).scheduleAltarReturn === 'function') {
@@ -901,7 +929,13 @@ function openChest(chest: MazeChest): void {
           // 宝箱を開けても戻る合図が無かった)
           (window as any).scheduleAltarReturn(1200);
         }
-      });
+      };
+
+      if (typeof window.showDialogue === 'function') {
+        window.showDialogue(chestDialogueLines, onChestClosed);
+      } else {
+        showChestLootPopup(popupEntries, onChestClosed);
+      }
     } else if (typeof window.showToast === 'function') {
       // ステージを離れた後も報酬は確定させるが、古い画面のモーダルは持ち越さない。
       window.showToast('宝箱の報酬を 手に入れた！');

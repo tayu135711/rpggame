@@ -161,10 +161,13 @@ const forageMarker = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16),
 forageMarker.rotation.x = -Math.PI / 2;
 forageMarker.position.y = 0.04;
 forageNpc.add(forageMarker);
-islandScene.add(forageNpc);
-// 2026/10/16 修正: 当たり判定が無く通り抜けられた。他のNPC・建物と同じ円形の障害物として登録する。
-// 2026/11/09 更新: 新位置(7.2, 2.0)に追従。
-if (typeof islandObstacles !== 'undefined') islandObstacles.push({ x: FORAGE_NPC_POS.x, z: FORAGE_NPC_POS.z, r: 0.38 }); // 2026/11/04: 見た目を縮めたので当たり判定も0.5→0.38
+// 2026/11/16 変更: 旅のひろい屋はイベントステージ(実りのオアシス)へ移設するため、この島からは非表示・コリジョン除外にする
+// (オブジェクト定義・スケール定数はイベントステージ側やテストとの互換のためそのまま維持)
+forageNpc.visible = false;
+(window as any).forageNpc = forageNpc;
+(window as any).FORAGE_NPC_POS = FORAGE_NPC_POS;
+(window as any).openForageQuest = openForageQuest;
+(window as any).updateForageNpc = updateForageNpc;
 
 function addDiscoveryFish(name: string): void {
   if (typeof fishStock === 'undefined') return;
@@ -355,11 +358,9 @@ function updateLookoutBeams(dt: number): void {
 function updateIslandDiscoveries(dt: number): void {
   if (typeof islandPlayer === 'undefined') return;
   updateLookoutBeams(dt);
-  const npcActive = isForageNpcAvailable();
-  forageNpc.visible = npcActive;
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const nearNpc = npcActive && Math.hypot(islandPlayer.position.x - forageNpc.position.x, islandPlayer.position.z - forageNpc.position.z) <= 1.65;
-  const npcHint = npcActive ? updateForageNpc(dt, nearNpc, keyDown) : null;
+  // 2026/11/16 変更: ひろい屋はイベントステージへ移設したため、島では非表示・非対話にする
+  forageNpc.visible = false;
+  const npcHint = null;
 
   let nearDiscovery: IslandDiscoveryDef | null = null;
   for (const def of ISLAND_DISCOVERIES) {

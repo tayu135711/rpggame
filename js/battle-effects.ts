@@ -1560,27 +1560,28 @@ function spawnImpactDust(mesh: BattleObject3DLike, strength: number = 1): void {
 
 function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean }) {
   if (!mesh) return;
-  if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(mesh, 'hurt', opts?.big ? 650 : 420);
+  if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(mesh, 'hurt', opts?.big || opts?.critical ? 680 : 450);
   // settleAnim(自分の攻撃モーション後の着地バウンド)が残っている状態で被弾した場合、
   // 優先度の都合でhitAnimの表示が遅延しないよう先に消しておく。
   delete mesh.userData.settleAnim;
-  mesh.userData.hitAnim = { start: battleNow(), duration: 400 };
   const big = opts && opts.big;
+  const crit = opts && opts.critical;
+  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : 400, big, critical: crit };
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
   // スローモーション基盤(setBattleSlowMotion)をそのまま流用できたため追加した。
   // battleNow()を使う演出(atkAnim/hitAnim等)は全部この仮想時計に乗っているので、
   // ここで一言呼ぶだけで攻撃モーション全体が一瞬止まる/粘るような効果になる。
   if (typeof setBattleSlowMotion === 'function') triggerHitStop(big ? 90 : 55);
-  triggerCameraShake(big ? 0.28 : 0.13);
-  if (typeof window.HAPTICS !== 'undefined') (big ? window.HAPTICS.bigHit : window.HAPTICS.hit)();
+  triggerCameraShake(crit ? 0.36 : big ? 0.28 : 0.16);
+  if (typeof window.HAPTICS !== 'undefined') (big || crit ? window.HAPTICS.bigHit : window.HAPTICS.hit)();
   const flashColor = opts && opts.element
     ? ({
         fire: '#ff6b30', water: '#30a8ff', nature: '#50d050',
         dark: '#a050ff', light: '#ffe050',
       }[opts.element] || '#ffffff')
-    : (big ? '#ffe36b' : '#ffffff');
-  triggerBattleFlash(flashColor, big ? 0.7 : 0.42);
+    : (big || crit ? '#ffe36b' : '#ffffff');
+  triggerBattleFlash(flashColor, crit ? 0.8 : big ? 0.7 : 0.45);
   spawnImpactDust(mesh, big ? 1.5 : 1); // 2026/10/16 追加: 足元の土ぼこり
   if (typeof SFX !== 'undefined') {
     if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
@@ -1799,21 +1800,21 @@ function updateAttackMotions() {
             mesh.userData.armR.rotation.z =  0.25 * phase;
           } else {
             // normal / default: 新しい「溜め→リリース」のタイミングに合わせて
-            // 振りかぶってから一気に振り下ろす動きにする (2026/07/27 修正)
+            // 振りかぶってから一気に力強く振り下ろす動きにする
             const windupEnd  = 0.28;
             const releaseEnd = 0.55;
             let armSwing;
             if (t < windupEnd) {
-              armSwing = -(t / windupEnd) * 0.5; // 振りかぶる(後ろに引く)
+              armSwing = -(t / windupEnd) * 0.65; // より深く後ろに振りかぶる
             } else if (t < releaseEnd) {
               const tp = (t - windupEnd) / (releaseEnd - windupEnd);
-              armSwing = -0.5 + (1 - Math.pow(1 - tp, 2)) * 1.4; // 一気に振り下ろす
+              armSwing = -0.65 + (1 - Math.pow(1 - tp, 3)) * 1.75; // 一気に力強く振り下ろす！
             } else {
               const tp = (t - releaseEnd) / (1 - releaseEnd);
-              armSwing = 0.9 * (1 - tp); // ゆっくり戻す
+              armSwing = 1.1 * (1 - tp); // 余韻を残して戻す
             }
-            mesh.userData.armR.rotation.x = -armSwing * 0.9;
-            mesh.userData.armL.rotation.x = -armSwing * 0.45;
+            mesh.userData.armR.rotation.x = -armSwing * 1.1;
+            mesh.userData.armL.rotation.x = -armSwing * 0.55;
           }
 
           // 属性ごとの追加ポーズ (例: 火はより大きく振りかぶる、水はためて跳ぶ)
@@ -2143,24 +2144,24 @@ function updateAttackMotions() {
           const tp    = (t - windupEnd) / (releaseEnd - windupEnd);
           const eased = 1 - Math.pow(1 - tp, 2); // 一気に加速して繰り出す
           const lungeFrom = a.isEnemy ? 0.62 : -0.18; // 歩み寄り済みの位置(0.62)から一気に踏み込む
-          const lungeTo   = a.isEnemy ? 1.05 : 0.80;
+          const lungeTo   = a.isEnemy ? 1.05 : 1.02; // 味方の踏み込みを強化してしっかり敵を捉える
           const lunge = lungeFrom + eased * (lungeTo - lungeFrom);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           mesh.position.y = a.isEnemy ? Math.max(0, (1 - eased)) * 0.02 : 0;
-          const s = baseScale * (0.94 + eased * 0.22); // 繰り出す瞬間に少し膨らむ
+          const s = baseScale * (0.94 + eased * 0.24); // 繰り出す瞬間に力強く膨らむ
           mesh.scale.set(s, s, s);
-          mesh.rotation.x = -0.12 + eased * 0.22;
+          mesh.rotation.x = -0.12 + eased * 0.25;
         } else {
           const tp        = (t - releaseEnd) / (1 - releaseEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
-          const peak       = a.isEnemy ? 1.05 : 0.8; // 直前の踏み込みピークと合わせる(不連続な「ワープ」を防ぐ)
+          const peak       = a.isEnemy ? 1.05 : 1.02; // 直前の踏み込みピークと合わせる(不連続な「ワープ」を防ぐ)
           const lunge      = peak * (1 - easedBack);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
-          const s = baseScale * (1.16 - easedBack * 0.16);
+          const s = baseScale * (1.18 - easedBack * 0.18);
           mesh.scale.set(s, s, s);
-          mesh.rotation.x = 0.1 * (1 - easedBack);
+          mesh.rotation.x = 0.13 * (1 - easedBack);
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
@@ -2194,14 +2195,28 @@ function updateAttackMotions() {
     } else if (mesh.userData.hitAnim) {
       const h = mesh.userData.hitAnim;
       const t = Math.min(1, (battleNow() - h.start) / h.duration);
-      const s = baseScale * (1 - Math.sin(t * Math.PI) * 0.15);
-      mesh.scale.set(s, s, s);
-      const shake = Math.sin(t * Math.PI * 6) * 0.06 * (1 - t);
+      // 被弾時の衝撃スケール(潰れ・跳ね返り)
+      const squash = Math.sin(t * Math.PI);
+      const s = baseScale * (1 - squash * (h.critical ? 0.22 : h.big ? 0.18 : 0.14));
+      mesh.scale.set(s * (1 + squash * 0.12), s * (1 - squash * 0.15), s * (1 + squash * 0.12));
+
+      // 左右の衝撃ブレ
+      const shake = Math.sin(t * Math.PI * 6) * (h.critical ? 0.12 : h.big ? 0.09 : 0.06) * (1 - t);
       mesh.position.x = bx + shake;
-      mesh.position.z = bz;
+
+      // 衝撃のノックバック(敵は奥-zへ、味方は手前+zへのけぞって吹っ飛ぶ)
+      const dirZ = (bz < 0) ? -1 : 1;
+      const knockPower = h.critical ? 0.36 : h.big ? 0.26 : 0.18;
+      const knockEased = t < 0.22 ? (t / 0.22) : 1 - Math.pow((t - 0.22) / 0.78, 2);
+      mesh.position.z = bz + knockEased * knockPower * dirZ;
+
+      // 衝撃でのけぞる角度
+      mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.big ? 0.18 : 0.12) * dirZ;
+
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);
         mesh.position.set(bx, 0, bz);
+        mesh.rotation.x = 0;
         delete mesh.userData.hitAnim;
       }
     } else if (mesh.userData.defendAnim) {

@@ -392,7 +392,7 @@ function renderDenpaPartyTray(): string {
         ? `<div class="denpa-tray-freshness-badge ${freshInfo.cls}" title="${escapeHtml(freshInfo.deadlineText)}">${freshInfo.cls === 'spoiled' ? '☠' : '⚠'}</div>`
         : '';
       slotsHtml += `
-        <div class="denpa-tray-slot${freshnessCls}" onclick="selectDenpaFighterByIndex(${i})" title="${escapeHtml(f.name)} (HP: ${Math.ceil(f.hp)}/${f.maxHp})">
+        <div class="denpa-tray-slot${f === denpaSelectedFighter ? ' selected' : ''}${freshnessCls}" onclick="selectDenpaFighterByIndex(${i})" title="${escapeHtml(f.name)} (HP: ${Math.ceil(f.hp)}/${f.maxHp})">
           ${isLeader ? '<span class="denpa-tray-slot-leader">👑</span>' : (!explorationPartyLocked ? `<span class="denpa-tray-slot-remove" onclick="event.stopPropagation(); actionSendToBox(${i});" title="パーティから外す">✕</span>` : '')}
           ${freshnessBadge}
           <img class="denpa-tray-slot-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">
@@ -412,13 +412,19 @@ function renderDenpaPartyTray(): string {
   }
 
   return `
-    <div class="denpa-party-tray">
-      <div class="denpa-tray-slots">
-        ${slotsHtml}
+    <div class="denpa-party-tray-wrapper">
+      <div class="denpa-party-tray-title">
+        <span>⚔️ いま冒険へ行くパーティ (${partyFighters.length - 1}/${(typeof MAX_PARTY === 'number' ? MAX_PARTY : 3)}体)</span>
+        <span style="font-size:var(--fs-xs); opacity:0.85; font-weight:normal;">※最大3体まで連れて行けます</span>
       </div>
-      ${explorationPartyLocked
-        ? '<span class="denpa-heal-locked" title="探索中は回復できません">探索中は回復不可</span>'
-        : '<button class="denpa-btn-heal" onclick="quickHealParty()" title="出発前にパーティ全員のHP・MPを満タンに回復します">❤ 出発前に全回復</button>'}
+      <div class="denpa-party-tray">
+        <div class="denpa-tray-slots">
+          ${slotsHtml}
+        </div>
+        ${explorationPartyLocked
+          ? '<span class="denpa-heal-locked" title="探索中は回復できません">探索中は回復不可</span>'
+          : '<button class="denpa-btn-heal" onclick="quickHealParty()" title="出発前にパーティ全員のHP・MPを満タンに回復します">❤ 出発前に全回復</button>'}
+      </div>
     </div>
   `;
 }
@@ -526,6 +532,25 @@ function renderDenpaRosterView(): void {
 
   const pageItems = filtered.slice(denpaRosterPage * DENPA_GRID_SIZE, (denpaRosterPage + 1) * DENPA_GRID_SIZE);
 
+  const roleBannerHtml = `
+    <div class="roster-role-banner ${denpaRosterTab}-role" role="region" aria-label="画面の説明">
+      <div class="roster-role-header">
+        <span class="roster-role-icon">${denpaRosterTab === 'party' ? '⚔️' : (denpaRosterTab === 'box' ? '❄️' : '📋')}</span>
+        <strong class="roster-role-title">${
+          denpaRosterTab === 'party' ? '冒険パーティ（出撃メンバー）' :
+          denpaRosterTab === 'box' ? 'ボックス（島のお留守番・冷蔵庫）' :
+          'すべての仲間（パーティ＋ボックス）'
+        }</strong>
+        <button type="button" class="roster-role-help-btn" onclick="window.showPartyBoxDiffHelp()" title="パーティとボックスの違いを見る">❓ 違いってなに？</button>
+      </div>
+      <p class="roster-role-desc">${
+        denpaRosterTab === 'party' ? 'ダンジョン探索やバトルに一緒に出撃するスタメンです（最大3体＋あなた）。敵を倒すと経験値を得て成長します！' :
+        denpaRosterTab === 'box' ? '島でお留守番している仲間です。<b>「冷蔵庫」なので時間が経っても鮮度が落ちません！</b> いつでもパーティと交代できます。' :
+        '冒険に出る【⚔️パーティ】と、島でお留守番する【❄️ボックス】をまとめて確認・交代できます。'
+      }</p>
+    </div>
+  `;
+
   const boxGuideHtml = denpaRosterTab === 'box' ? `
     <div class="box-interaction-guide" role="status">
       <span class="box-interaction-guide-icon">❄</span>
@@ -556,15 +581,23 @@ function renderDenpaRosterView(): void {
       const freshnessBadge = freshInfo
         ? `<div class="denpa-slot-freshness ${freshInfo.cls}" title="${escapeHtml(freshInfo.deadlineText)}">${freshInfo.icon}<span class="denpa-slot-freshness-label">${escapeHtml(freshInfo.label)}</span></div>`
         : '';
+      const roleTagHtml = isParty
+        ? '<span class="denpa-slot-role-tag party">⚔️パーティ</span>'
+        : '<span class="denpa-slot-role-tag box">❄️ボックス</span>';
+      const selectedTagHtml = isSelected
+        ? '<div class="denpa-slot-selected-tag">👈 えらび中</div>'
+        : '';
       gridSlotsHtml += `
         <div class="denpa-slot${isSelected ? ' selected' : ''}${freshnessCls}"
              role="button" tabindex="0"
              onclick="onDenpaSlotClick(${globalIdx}, event)"
              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();onDenpaSlotClick(${globalIdx}, event)}"
              aria-label="${escapeHtml(item.f.name)}、選択して詳細を表示">
+          ${selectedTagHtml}
           ${freshnessBadge}
           <img class="denpa-slot-icon" src="${iconUrl}" alt="${escapeHtml(item.f.name)}">
           <div class="denpa-slot-heart">♥</div>
+          ${roleTagHtml}
           ${badgeHtml}
         </div>
       `;
@@ -593,17 +626,17 @@ function renderDenpaRosterView(): void {
     let partyBtnHtml = '';
     if (isParty) {
       if (isTrainer) {
-        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:var(--fs-xs); padding:4px 6px;">リーダー</span>`;
+        partyBtnHtml = `<span class="roster-action-disabled" style="font-size:var(--fs-xs); padding:4px 6px;">👑 リーダー</span>`;
       } else if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled" style="font-size:var(--fs-xs); padding:4px 6px;">探索中入替不可</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)">✓ パーティから外す</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)" title="この仲間をボックス（島でお留守番・鮮度キープ）に戻します">📦 ボックスへ（お留守番にする）</button>`;
       }
     } else {
       if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled" style="font-size:var(--fs-xs); padding:4px 6px;">探索中入替不可</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)">＋ パーティへ入れる</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)" title="この仲間を冒険パーティに入れます">⚔️ パーティへ（冒険に連れて行く）</button>`;
       }
     }
 
@@ -631,9 +664,17 @@ function renderDenpaRosterView(): void {
       </div>
     ` : '';
 
+    const currentRolePill = isParty
+      ? `<span class="denpa-detail-role-pill party">⚔️ 冒険パーティ中（出撃）</span>`
+      : `<span class="denpa-detail-role-pill box">❄️ ボックス待機中（お留守番・鮮度保持）</span>`;
+
     detailBarHtml = `
       <div class="denpa-detail-bar">
         <div class="denpa-detail-info">
+          <div class="denpa-detail-selection-hint">
+            <span class="denpa-selection-label">👇 えらんでいる仲間:</span>
+            ${currentRolePill}
+          </div>
           <div class="denpa-detail-name-row">
             <span class="denpa-detail-name">${escapeHtml(sel.name)}</span>
             <span class="denpa-detail-lv">Lv.${sel.level || 1}</span>
@@ -671,15 +712,25 @@ function renderDenpaRosterView(): void {
         </div>
       </div>
 
+      ${roleBannerHtml}
+
       ${boxGuideHtml}
 
       ${renderDenpaPartyTray()}
 
       <div class="denpa-interaction-guide" role="note">
-        <span><b>カードを選ぶ</b> → 下に詳細</span>
-        <span><i class="denpa-guide-add">＋</i> パーティへ入れる</span>
-        <span><i class="denpa-guide-remove">✓</i> パーティから外す</span>
-        <span class="denpa-guide-legend">枠色: <span style="color:var(--c-green-700); font-weight:900;">🌿新鮮</span> / <span style="color:var(--c-orange-600); font-weight:900;">⚠️注意</span> / <span style="color:var(--c-red-600); font-weight:900;">☠️危険</span></span>
+        <div class="denpa-guide-steps-flow">
+          <span class="denpa-step-badge"><span class="step-num">①</span> <b>カードを選ぶ</b></span>
+          <span class="denpa-step-arrow">➔</span>
+          <span class="denpa-step-badge"><span class="step-num">②</span> <b>下の詳細を確認</b></span>
+          <span class="denpa-step-arrow">➔</span>
+          <span class="denpa-step-badge"><span class="step-num">③</span> <b>ボタンで出撃/待機</b></span>
+        </div>
+        <div class="denpa-guide-legend-row">
+          <span><i class="denpa-guide-add">＋</i> パーティへ</span>
+          <span><i class="denpa-guide-remove">✓</i> ボックスへ</span>
+          <span class="denpa-guide-legend">枠色: <span style="color:var(--c-green-700); font-weight:900;">🌿新鮮</span> / <span style="color:var(--c-orange-600); font-weight:900;">⚠️注意</span> / <span style="color:var(--c-red-600); font-weight:900;">☠️危険</span></span>
+        </div>
       </div>
 
       <div class="denpa-grid-wrapper">
@@ -694,12 +745,25 @@ function renderDenpaRosterView(): void {
 
       <div class="denpa-roster-footer">
         <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
-        <span style="font-size:var(--fs-xs); color:#2e6616; font-weight:800;">仲間を選んでから、下のボタンで操作</span>
+        <span style="font-size:var(--fs-xs); color:var(--c-green-700); font-weight:800;">カードをタップして選択 ➔ 下のボタンで入れ替え</span>
       </div>
     </div>
   `;
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
+
+window.showPartyBoxDiffHelp = function(): void {
+  if (typeof (window as any).showDialogue === 'function') {
+    (window as any).showDialogue([
+      { name: '案内役', text: '【⚔️ パーティ】と【❄️ ボックス】の違いを説明するよ！' },
+      { name: '案内役', text: '【⚔️ パーティ（出撃チーム）】\nダンジョン探索やバトルに一緒に出かけるスタメンだよ（最大3体＋あなた）。\nモンスターと戦って経験値を得てレベルアップできるぞ！' },
+      { name: '案内役', text: '【❄️ ボックス（島のお留守番・冷蔵庫）】\n島で待機している仲間たちのお部屋だよ。\n「冷蔵庫」だから、時間が経っても【食べ物の鮮度が落ちない】のが最大の特徴！\nたい肥の丘にあげたり、冒険前にいつでも交代できるよ。' },
+      { name: '案内役', text: '【💡 入れ替えのやりかた】\n① 上の一覧から仲間をタップして選ぶ（「えらび中」マークがつくよ）\n② 下のボタン「⚔️ パーティへ」または「📦 ボックスへ」を押すだけ！' },
+    ]);
+  } else if (typeof (window as any).showToast === 'function') {
+    (window as any).showToast('パーティ＝冒険に出る仲間 / ボックス＝島でお留守番（鮮度が落ちない冷蔵庫）だよ');
+  }
+};
 
 window.selectDenpaSlot = function(globalIdx: number) {
   window.onDenpaSlotClick(globalIdx);

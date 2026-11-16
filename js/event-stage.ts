@@ -50,51 +50,6 @@ const eventGardenClouds: any[] = [];
 const eventGardenFoes: EventGardenFoe[] = [];
 const eventGardenParticles: any[] = [];
 
-/** ペルソナ風スタイリッシュカットインの表示 */
-function triggerPersonaCutin(title: string, desc: string, accentColor: string = 'rgb(255, 42, 85)'): void {
-  let cutEl = document.getElementById('persona-event-cutin');
-  if (!cutEl) {
-    cutEl = document.createElement('div');
-    cutEl.id = 'persona-event-cutin';
-    cutEl.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;z-index:99;opacity:0;';
-    cutEl.innerHTML = `
-      <div id="persona-cutin-band" style="background:#111111;border-top:5px solid var(--cutin-accent, rgb(255,42,85));border-bottom:5px solid rgb(255,200,61);width:125vw;padding:16px 0;transform:rotate(-7deg);box-shadow:0 0 35px rgba(0,0,0,0.85);display:flex;flex-direction:column;align-items:center;">
-        <div id="persona-cutin-title" style="font-size:clamp(22px, 5.2vw, 42px);font-weight:900;color:#ffffff;text-shadow:3px 3px 0 #000000;letter-spacing:2px;text-align:center;"></div>
-        <div id="persona-cutin-desc" style="font-size:clamp(13px, 2.6vw, 17px);font-weight:800;color:rgb(255,200,61);background:rgba(0,0,0,0.75);padding:4px 18px;border-radius:20px;margin-top:6px;border:1px solid rgb(255,200,61);text-align:center;"></div>
-      </div>
-    `;
-    document.body.appendChild(cutEl);
-  }
-
-  cutEl.style.setProperty('--cutin-accent', accentColor);
-  const titleEl = document.getElementById('persona-cutin-title');
-  const descEl = document.getElementById('persona-cutin-desc');
-  if (titleEl) titleEl.textContent = title;
-  if (descEl) descEl.textContent = desc;
-
-  // アニメーション再生
-  cutEl.style.transition = 'none';
-  cutEl.style.opacity = '1';
-  cutEl.style.transform = 'scale(1.3) skewX(-12deg)';
-
-  requestAnimationFrame(() => {
-    if (!cutEl) return;
-    cutEl.style.transition = 'transform 0.24s cubic-bezier(0.18, 0.89, 0.32, 1.28), opacity 0.2s';
-    cutEl.style.transform = 'scale(1) skewX(-4deg)';
-
-    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.hitBig === 'function') {
-      (window as any).SFX.hitBig();
-    }
-
-    setTimeout(() => {
-      if (!cutEl) return;
-      cutEl.style.transition = 'transform 0.38s ease-in, opacity 0.32s';
-      cutEl.style.transform = 'translateX(100vw) skewX(20deg)';
-      cutEl.style.opacity = '0';
-    }, 950);
-  });
-}
-
 /** パーティクル放出演出 */
 function spawnGardenBurst(x: number, y: number, z: number, colorHex: number = 0xffd23d): void {
   const scene = (window as any).scene;
@@ -221,8 +176,12 @@ function openHarvestTradeModal(): void {
         available.onTrade();
         if (typeof window.saveGame === 'function') window.saveGame(false);
 
-        // ペルソナ風カットイン発動！
-        triggerPersonaCutin('✨ ハーベスト・トレード！', `［実り交換］${available.name} を獲得！`, 'rgb(255, 200, 61)');
+        if (typeof window.showToast === 'function') {
+          window.showToast(`「${available.name}」を手に入れた！`);
+        }
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
+          window.SFX.coin();
+        }
 
         if (typeof window.showDialogue === 'function') {
           window.showDialogue([
@@ -235,6 +194,19 @@ function openHarvestTradeModal(): void {
   }
 }
 
+/** イベントステージの詳しいあそびかた説明ダイアログ */
+function showEventGardenHelpDialogue(onComplete?: () => void): void {
+  if (typeof window.showDialogue !== 'function') return;
+  window.showDialogue([
+    { name: '旅のひろい屋', text: '【実りのオアシス島】のあそびかたを説明するね！' },
+    { name: '旅のひろい屋', text: '①【海賊ゾンビをジャンプ退治！】\n島の外周をうろつくゾンビは、赤くプルプルふるえたあと急ダッシュしてくるよ！\nかわして上からジャンプで踏みつければ、先制撃退できるぞ。' },
+    { name: '旅のひろい屋', text: 'ゾンビを倒すと、ゴールド＋野いちご＋木の実が手に入るよ！ ゾンビは何度でも湧くからたくさん集められるんだ。' },
+    { name: '旅のひろい屋', text: '②【たい肥の丘（丘くん）を育成！】\n中央左の丘くんに消費期限切れの仲間を預けると、丘が育って野いちごや木の実を実らせるよ！' },
+    { name: '旅のひろい屋', text: '③【実りの物々交換！】\n集めた実りをぼくに渡してくれたら、ポーションや復活薬、限定装備「旅人の守り」と交換するよ！' },
+    { name: '旅のひろい屋', text: '④【島への帰りかた】\n南の桟橋にある船を調べるか、画面左上のリタイアボタンを押せば、いつでも自分の島へ戻れるよ。' }
+  ], onComplete);
+}
+
 /** 旅のひろい屋への話しかけ処理 */
 function talkToForageNpcInGarden(): void {
   if (typeof window.showDialogue !== 'function') return;
@@ -243,16 +215,25 @@ function talkToForageNpcInGarden(): void {
     ? window.getCompostSaveState()
     : { berries: 0, nuts: 0, growth: 0 };
 
-  const lines: Array<{ name: string; text: string }> = [
-    { name: '旅のひろい屋', text: 'ようこそ「実りのオアシス島」へ！ ここは海賊たちも実りを狙ってやってくるスリル満点な島なんだ。' },
-    { name: '旅のひろい屋', text: '外周にいる「海賊ゾンビ」は、赤くふるえたあと急にダッシュしてくるよ！' },
-    { name: '旅のひろい屋', text: '上からジャンプで踏みつければ、先制攻撃で撃退できるぞ！' },
-    { name: '旅のひろい屋', text: `丘くんやゾンビから手に入れた実りは、ぼくの貴重な道具と交換しよう！\n(所持: 野いちご ${compostState.berries}こ / 木の実 ${compostState.nuts}こ)` },
-  ];
-
-  window.showDialogue(lines, () => {
-    openHarvestTradeModal();
-  });
+  if (typeof window.openConfirmDialog === 'function') {
+    window.openConfirmDialog({
+      message: `旅のひろい屋「ようこそ実りのオアシス島へ！\n現在の所持実り: 野いちご ${compostState.berries}こ / 木の実 ${compostState.nuts}こ\n\nどうする？」`,
+      yesLabel: '実りを交換する',
+      noLabel: 'あそびかたを聞く',
+      onYes: () => {
+        openHarvestTradeModal();
+      },
+      onNo: () => {
+        showEventGardenHelpDialogue(() => {
+          openHarvestTradeModal();
+        });
+      }
+    });
+  } else {
+    showEventGardenHelpDialogue(() => {
+      openHarvestTradeModal();
+    });
+  }
 }
 
 /** たい肥の丘へのインタラクト処理 */
@@ -388,15 +369,11 @@ function defeatEventGardenFoe(f: EventGardenFoe, isJumpStomp: boolean): void {
   }
   if (typeof window.saveGame === 'function') window.saveGame(false);
 
-  // ペルソナ風カットイン演出！
-  if (isJumpStomp) {
-    triggerPersonaCutin('💥 デュプリケート・ストンプ！', `海賊ゾンビを踏みつけ撃破！ ゴールド+${earnedCoins} & 実りGET！`, 'rgb(255, 66, 66)');
-  } else {
-    triggerPersonaCutin('⚔️ 海賊ゾンビを撃退！', `ゴールド+${earnedCoins} & 実りを奪還！`, 'rgb(74, 186, 110)');
-  }
-
+  // 撃破トースト
   if (typeof window.showToast === 'function') {
-    window.showToast(`海賊ゾンビを撃退！ +${earnedCoins}G / 野いちご+1 / 木の実+1`);
+    window.showToast(isJumpStomp
+      ? `ナイスストンプ！ 海賊ゾンビ撃退！ +${earnedCoins}G / 野いちご+1 / 木の実+1`
+      : `海賊ゾンビを撃退！ +${earnedCoins}G / 野いちご+1 / 木の実+1`);
   }
 }
 
@@ -572,6 +549,15 @@ function setupEventStageGarden(): void {
     scene.add(boatSign);
     eventGardenDecorations.push(boatSign);
 
+    const guideSign = (window as any).buildAltarPlaque([
+      { text: '📖 あそびかたの手引き', size: 36, color: '#1b4d24' },
+      { text: 'Z / Enter で 読む', size: 26, color: '#3d7249' },
+    ], '#eef9ef', '#3d7249', 2.3, 0.7);
+    guideSign.position.set(-1.8, 0.9, 9.5);
+    guideSign.rotation.y = Math.PI / 6;
+    scene.add(guideSign);
+    eventGardenDecorations.push(guideSign);
+
     const mainSign = (window as any).buildAltarPlaque([
       { text: '★ 実りのオアシス島 ★', size: 42, color: '#1b4d24' },
       { text: '海賊ゾンビの急襲に注意！', size: 28, color: '#c8362a' },
@@ -675,11 +661,12 @@ function setupEventStageGarden(): void {
 
   // 初回訪問会話
   if (typeof (window as any).showDialogueOnce === 'function') {
-    (window as any).showDialogueOnce('seenEventStageGardenIntro_v2', [
-      { name: '', text: '緑と青い海にかこまれた「実りのオアシス島」に到着した！' },
-      { name: '', text: '中央には「たい肥の丘（丘くん）」と「旅のひろい屋」がいるが、外周には実りを狙う「海賊ゾンビ」が徘徊しているぞ！' },
-      { name: '', text: 'ゾンビは赤くブルブルふるえたあと、急ダッシュで追撃してくる！' },
-      { name: '', text: '上からジャンプで踏みつければ先制撃退！ 倒して奪還した実りをひろい屋に渡して、お宝と交換しよう！' },
+    (window as any).showDialogueOnce('seenEventStageGardenIntro_v3', [
+      { name: '案内', text: '【実りのオアシス島へ ようこそ！】\n緑の芝生と青い海にかこまれた、秘密のイベント島です。' },
+      { name: '案内', text: '①【海賊ゾンビをジャンプ退治！】\n島の外周をうろつくゾンビは、赤くプルプルふるえたあと急ダッシュしてきます！\nかわして上からジャンプで踏みつければ、先制撃退できます。\n倒すと大量のゴールドや、野いちご・木の実を落とします。' },
+      { name: '案内', text: '②【たい肥の丘（丘くん）を育成！】\n中央左の丘くんに消費期限切れの仲間を預けると、丘が育って野いちごや木の実が実ります。' },
+      { name: '案内', text: '③【旅のひろい屋で物々交換！】\n集めた実りを中央右のひろい屋に渡すと、ポーションや復活薬、限定装備「旅人の守り」と交換できます。' },
+      { name: '案内', text: '④【島への帰りかた】\n南の桟橋にある船を調べるか、画面左上のリタイアボタンを押せば、いつでも自分の島へ戻れます。' },
     ]);
   }
 }
@@ -779,14 +766,18 @@ function updateEventStageGarden(dt: number): void {
   });
 
   // ⑤ NPC・施設とのインタラクト距離チェック
-  const distCompost = Math.hypot(px - (-3.5), pz - 0.5);
-  const distForage  = Math.hypot(px - 3.5, pz - 0.5);
-  const distBoat    = Math.hypot(px - 0, pz - 9.5);
+  const distCompost  = Math.hypot(px - (-3.5), pz - 0.5);
+  const distForage   = Math.hypot(px - 3.5, pz - 0.5);
+  const distBoat     = Math.hypot(px - 0, pz - 9.5);
+  const distHelpSign = Math.hypot(px - (-1.8), pz - 9.5);
 
-  let target: 'compost' | 'forage' | 'boat' | null = null;
+  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | null = null;
   let hintText: string | null = null;
 
-  if (distCompost <= 2.2) {
+  if (distHelpSign <= 2.2) {
+    target = 'helpSign';
+    hintText = 'Z / Enter / Space で あそびかたの手引きを読む';
+  } else if (distCompost <= 2.2) {
     target = 'compost';
     hintText = 'Z / Enter / Space で 丘くんに話す (たい肥)';
   } else if (distForage <= 2.2) {
@@ -818,6 +809,8 @@ function updateEventStageGarden(dt: number): void {
   if (isKeyDown && !eventGardenKeyWasDown) {
     if ((window as any).dialogueOpen) {
       // 会話中は story.ts 側で処理
+    } else if (target === 'helpSign') {
+      showEventGardenHelpDialogue();
     } else if (target === 'compost') {
       interactWithCompostInGarden();
     } else if (target === 'forage') {
@@ -834,4 +827,3 @@ function updateEventStageGarden(dt: number): void {
 (window as any).updateEventStageGarden = updateEventStageGarden;
 (window as any).leaveEventGardenStage = leaveEventGardenStage;
 (window as any).openHarvestTradeModal = openHarvestTradeModal;
-(window as any).triggerPersonaCutin = triggerPersonaCutin;

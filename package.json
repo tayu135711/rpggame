@@ -25,8 +25,7 @@
     "test:tutorial-cursor": "node test/test_tutorial_cursor.js",
     "test:ui-foundation": "node test/test_ui_foundation.js",
     "test:party-layout": "node scripts/e2e-party-layout.mjs",
-    "check:window-sync": "node scripts/check-window-sync.js",
-    "test:sculpt-stage6-8": "node test/test_stage6_8_sculpt.js"
+    "check:window-sync": "node scripts/check-window-sync.js"
   },
   "repository": {
     "type": "git",

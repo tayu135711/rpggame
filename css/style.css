@@ -24,7 +24,7 @@
   --light: rgb(176,120,0);
   --capture: rgb(107,58,92);
   --defend: rgb(47,125,120);
-  --item: rgb(63,111,176);
+  --item: #3f6fb0;
 
   /* =======================================================
      2026/11/05 UI整理 フェーズ1: 共通トークン
@@ -2103,7 +2103,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 
 /* 2026/09/01 追加: デコレーションスポットのヒント(タケオヒントと同じ見た目、色はデコらしい桃色に) */
-rgb(221,238,204)oration-talk-hint {
+#decoration-talk-hint {
   position: absolute;
   bottom: 130px;
   left: 50%;
@@ -3410,20 +3410,20 @@ rgb(221,238,204)oration-talk-hint {
 }
 .decoration-editor-heading { min-width: 0; flex: 1 1 300px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .decoration-editor-title { font-weight: 950; font-size: 15px; white-space: nowrap; }
-rgb(221,238,204)oration-editor-selection { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; font-size: 12px; opacity: .86; }
+#decoration-editor-selection { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; font-size: 12px; opacity: .86; }
 .decoration-editor-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 7px; }
 .decoration-editor-actions .btn { padding: 7px 11px; font-size: 12px; }
 #btn-decoration-editor-remove { background: var(--c-red-600b); color: var(--white); }
 #btn-decoration-editor-close { background: var(--c-amber-200); color: var(--c-violet-950); }
 body.decoration-editing #island-canvas { cursor: crosshair; }
-body.decoration-editing rgb(221,238,204)oration-rotate-panel { bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 150px)); }
+body.decoration-editing #decoration-rotate-panel { bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 150px)); }
 
 @media (max-width: 560px) {
   .decoration-editor-toolbar { align-items: stretch; flex-direction: column; gap: 8px; padding: 9px 10px; bottom: max(16px, env(safe-area-inset-bottom)); }
   .decoration-editor-heading { justify-content: center; }
   .decoration-editor-actions { justify-content: center; }
   .decoration-editor-actions .btn { flex: 1 1 0; }
-  body.decoration-editing rgb(221,238,204)oration-rotate-panel { bottom: max(176px, calc(env(safe-area-inset-bottom, 0px) + 166px)); }
+  body.decoration-editing #decoration-rotate-panel { bottom: max(176px, calc(env(safe-area-inset-bottom, 0px) + 166px)); }
 }
 
 #btn-island-menu-toggle {

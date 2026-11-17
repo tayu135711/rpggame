@@ -787,10 +787,10 @@
 <div id="party-modal" class="modal-overlay">
   <div id="party-box" class="modal-box tag-panel">
     <div class="modal-title display" style="display:flex; justify-content:space-between; align-items:center;">
-      <span>パーティへんせい</span>
+      <span id="party-modal-title">パーティ編成</span>
       <div style="display:flex; gap:4px;">
         <button class="btn" id="btn-auto-equip" style="font-size:var(--fs-xs); padding:4px 8px; background:var(--green); box-shadow:1.5px 1.5px 0 var(--ink);">自動そうび</button>
-        <button class="btn" id="btn-open-box" style="font-size:var(--fs-xs); padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="renderBoxRoster()">ボックスを開く</button>
+        <button class="btn" id="btn-open-box" style="font-size:var(--fs-xs); padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="togglePartyBoxScreen()">📦 ボックスへ</button>
       </div>
     </div>
     <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
@@ -987,6 +987,7 @@
       <div class="tab-lr lr-left">L</div>
       <button class="stage-tab-btn active" id="tab-stage-main">メイン</button>
       <button class="stage-tab-btn" id="tab-stage-ex">エクストラ</button>
+      <button class="stage-tab-btn stage-tab-event" id="tab-stage-event">★ イベント</button>
       <div class="tab-lr lr-right">R</div>
     </div>
 

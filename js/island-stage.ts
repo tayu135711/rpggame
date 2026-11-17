@@ -1480,6 +1480,8 @@ const stageDetailBarEl    = document.getElementById('stage-detail-bar')!;
 const btnDepart           = document.getElementById('btn-depart')! as HTMLButtonElement;
 const btnStageSelectExit  = document.getElementById('btn-stage-select-exit')!;
 let selectedStage: any = null;
+let selectedEventStage = false;
+let stageSelectTab: 'main' | 'event' = 'main';
 
 // ステージごとのテーマカラー (絵札の背景グラデーションに使う。しまテーマに合わせた配色)
 const STAGE_THEME_COLORS: Record<number, string[]> = {
@@ -1524,8 +1526,120 @@ function updateStageSelectHud(): void {
   if (diaEl)     diaEl.textContent     = String((typeof diamonds !== 'undefined') ? diamonds : 0);
 }
 
+function selectEventStage(tileEl: HTMLElement): void {
+  selectedStage = null;
+  selectedEventStage = true;
+  document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
+  tileEl.classList.add('selected');
+  document.getElementById('stage-select-extra-details')?.removeAttribute('open');
+
+  const progress = typeof (window as any).getEventGardenSaveState === 'function'
+    ? (window as any).getEventGardenSaveState()
+    : { piratesDefeated: 0, bossCleared: false, bossWins: 0, claimedMilestones: [] };
+  const defeated = Math.max(0, Number(progress.piratesDefeated) || 0);
+  const bossCleared = !!progress.bossCleared;
+  const hero = document.getElementById('stage-preview-hero');
+  hero?.classList.add('event-stage-preview');
+  const scenePreview = document.getElementById('stage-detail-scene-preview');
+  if (scenePreview) {
+    scenePreview.classList.remove('has-image');
+    scenePreview.style.backgroundImage = 'none';
+    scenePreview.innerHTML = '<span>実りのオアシス島 / 3Dイベントステージ</span>';
+  }
+  const art = document.getElementById('stage-preview-art');
+  if (art) {
+    art.style.setProperty('--stage-art-light', '#a9e6ff');
+    art.style.setProperty('--stage-art-dark', '#369c67');
+    art.querySelectorAll('.stage-art-prop').forEach((el, i) => { el.textContent = ['🌴', '💧', '🏴‍☠️'][i] || ''; });
+  }
+
+  const setText = (id: string, value: string) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  };
+  setText('stage-detail-name', '★ 実りのオアシス');
+  setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
+  setText('stage-detail-lv-badge', 'イベント / 推奨 Lv.5〜');
+  setText('stage-detail-monsterlv', '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
+  setText('stage-detail-desc', '第1章「封じられた源泉」。海賊ゾンビに奪われたオアシスの源泉を取り戻そう。8体撃退後に現れる船長を倒せば、この章の物語はここで完結。クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。');
+  const bossWins = Math.max(0, Number(progress.bossWins) || 0);
+  const nextBossGoal = [3, 5, 10].find(n => n > bossWins && !(progress.claimedBossMilestones || []).includes(n));
+  setText('stage-detail-caution', bossCleared
+    ? `第1章クリア済み。船長再戦 ${bossWins}勝。次の特別報酬：${nextBossGoal ? `${nextBossGoal}勝` : '全達成'}。`
+    : `現在 ${defeated}/8体撃退。8体目で船長が出現。倒せばこの章の物語は完結し、以後は再戦チャレンジに挑めます。`);
+  const lvBadge = document.getElementById('stage-detail-lv-badge');
+  const monsterLv = document.getElementById('stage-detail-monsterlv');
+  if (lvBadge) lvBadge.style.display = 'inline-flex';
+  if (monsterLv) monsterLv.style.display = 'inline-flex';
+  const discovery = document.getElementById('stage-detail-discovery');
+  if (discovery) {
+    const claimed = Array.isArray(progress.claimedMilestones) ? progress.claimedMilestones : [];
+    const claimedBoss = Array.isArray(progress.claimedBossMilestones) ? progress.claimedBossMilestones : [];
+    discovery.className = 'stage-discovery has-preview event-discovery';
+    discovery.innerHTML = `
+      <div class="stage-discovery-label">第1章の目標とクリア後チャレンジ</div>
+      <div class="stage-discovery-mood">海賊を撃退して源泉を解放しよう。物語はこの章で完結！</div>
+      <div class="stage-discovery-foods"><span>海賊8体 → 船長戦</span><span>ジャンプで3回攻撃</span></div>
+      <div class="stage-discovery-hint">累積報酬：海賊5 / 15 / 30 / 50体（${claimed.length}/4）・船長3 / 5 / 10勝（${claimedBoss.length}/3）</div>
+    `;
+  }
+  const readiness = document.getElementById('stage-detail-readiness');
+  if (readiness) {
+    const fighters = typeof TRAINER !== 'undefined' ? [TRAINER, ...party] : [];
+    const average = fighters.length ? Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / fighters.length) : 1;
+    readiness.className = 'ready';
+    readiness.innerHTML = `<strong>出発前チェック（平均Lv.${average}）</strong><span>✓ 推奨Lv.5〜 / 報酬は進行状況に応じて永続保存</span>`;
+    readiness.style.display = 'flex';
+  }
+  const partyRow = document.getElementById('stage-detail-party');
+  if (partyRow && typeof TRAINER !== 'undefined' && typeof getFighterIconUrl === 'function') {
+    partyRow.innerHTML = '';
+    [TRAINER, ...party].forEach((fighter: any) => {
+      const slot = document.createElement('div');
+      slot.className = 'stage-detail-party-slot';
+      const img = document.createElement('img');
+      img.src = getFighterIconUrl(fighter);
+      img.alt = fighter.name || '';
+      slot.appendChild(img);
+      partyRow.appendChild(slot);
+    });
+    for (let i = party.length + 1; i < MAX_PARTY + 1; i++) {
+      const empty = document.createElement('div');
+      empty.className = 'stage-detail-party-slot empty';
+      partyRow.appendChild(empty);
+    }
+    partyRow.style.display = 'flex';
+  }
+  btnDepart.textContent = 'イベントへ出発';
+  btnDepart.disabled = false;
+  if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
+}
+
+function renderEventStageCard(): void {
+  const progress = typeof (window as any).getEventGardenSaveState === 'function'
+    ? (window as any).getEventGardenSaveState()
+    : { piratesDefeated: 0, bossCleared: false, bossWins: 0 };
+  const item = document.createElement('div');
+  item.className = 'stage-list-item event-stage-item cleared';
+  item.innerHTML = `
+    <div class="stage-item-check">★</div>
+    <div class="stage-item-text">実りのオアシス</div>
+    <span class="event-stage-progress-label">${progress.bossCleared ? `第1章クリア・船長${progress.bossWins || 0}勝` : `討伐 ${progress.piratesDefeated || 0}/8`}</span>
+  `;
+  item.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    selectEventStage(item);
+  });
+  stageSelectGridEl.appendChild(item);
+  selectEventStage(item);
+}
+
 function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
+  if (stageSelectTab === 'event') {
+    renderEventStageCard();
+    return;
+  }
   let firstSelectable: any = null;
   let firstItemEl: any = null;
   let lastUnlocked: any = null;
@@ -1560,27 +1674,6 @@ function renderStageSelectGrid() {
       firstItemEl = item;
     }
   });
-
-  // 2026/11/16 追加: イベントステージ「実りのオアシス」への出港カード
-  const oasisItem = document.createElement('div');
-  oasisItem.className = 'stage-list-item cleared';
-  oasisItem.style.background = 'linear-gradient(135deg, rgba(74, 186, 110, 0.25), rgba(46, 148, 80, 0.35))';
-  oasisItem.style.border = '2px solid #4aba6e';
-  oasisItem.innerHTML = `
-    <div class="stage-item-check" style="background:#4aba6e;color:#fff;">★</div>
-    <div class="stage-item-text" style="color:#2a703b;font-weight:bold;">イベント: 実りのオアシス</div>
-  `;
-  oasisItem.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-    closeStageSelectScreen();
-    closeIslandOverlay();
-    if (typeof (window as any).playDepartureCutscene === 'function' && typeof (window as any).setupEventStageGarden === 'function') {
-      (window as any).playDepartureCutscene((window as any).setupEventStageGarden);
-    } else if (typeof (window as any).setupEventStageGarden === 'function') {
-      (window as any).setupEventStageGarden();
-    }
-  });
-  stageSelectGridEl.appendChild(oasisItem);
 
   if (!firstSelectable) {
     firstSelectable = lastUnlocked;
@@ -1619,6 +1712,8 @@ function getStageCaution(stageNo: number): string {
 }
 
 function selectStage(st: any, tileEl: any) {
+  selectedEventStage = false;
+  document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
   if (selectedStage && selectedStage.no !== st.no) {
     document.getElementById('stage-select-extra-details')?.removeAttribute('open');
   }
@@ -2056,7 +2151,8 @@ if (stageDetailBarEl) {
 
 btnDepart.addEventListener('click', () => {
   if (!guardTutorialPortDeparture()) return;
-  if (!selectedStage || !selectedStage.unlocked) return;
+  const launchingEvent = selectedEventStage;
+  if (!launchingEvent && (!selectedStage || !selectedStage.unlocked)) return;
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof stamina !== 'undefined' && stamina <= 0) {
@@ -2074,6 +2170,15 @@ btnDepart.addEventListener('click', () => {
   // 食中毒システム (2026/08/01 追加): ステージへの出発タイミングで、食べたときに
   // 内部で確定させておいた食中毒の発動判定を行う (12_食中毒システム シート item2)
   if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
+  if (launchingEvent) {
+    const setupEvent = (window as any).setupEventStageGarden;
+    if (typeof setupEvent === 'function') {
+      playDepartureCutscene(setupEvent);
+    } else {
+      showToast('イベントステージを読み込めませんでした');
+    }
+    return;
+  }
   // 2026/08/11 追加: 島から改めてこのステージへ出発するたびに「学びの回廊、挑戦済みフラグ」を
   // リセットする。これにより、1階に再入場すれば回廊の鳥居がまた出るようになる
   // (逆に言うと、同じ1階に居続ける間は一度挑戦したら鳥居は消えたまま=無限周回防止)
@@ -2099,6 +2204,9 @@ btnDepart.addEventListener('click', () => {
 function openStageSelectScreen() {
   if (!guardTutorialPortDeparture()) return;
   selectedStage = null;
+  selectedEventStage = false;
+  stageSelectTab = 'main';
+  document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
   updateStageSelectHud();
   renderStageSelectGrid();
   const io = document.getElementById('island-overlay');
@@ -2110,8 +2218,10 @@ function openStageSelectScreen() {
   // タブのメインをアクティブにする
   const tabMain = document.getElementById('tab-stage-main');
   const tabEx   = document.getElementById('tab-stage-ex');
+  const tabEvent = document.getElementById('tab-stage-event');
   if (tabMain) tabMain.classList.add('active');
   if (tabEx)   tabEx.classList.remove('active');
+  if (tabEvent) tabEvent.classList.remove('active');
 
   // 2026/08/14 追加: 証の祭壇(ステージ10)が解放済みのときだけ、EXステージへの近道ボタンを出す
   if (typeof btnOpenExStageSelect !== 'undefined' && btnOpenExStageSelect) {
@@ -2132,10 +2242,15 @@ function closeStageSelectScreen() {
 // タブ切り替えリスナー (2026/10/29 追加)
 const tabStageMainEl = document.getElementById('tab-stage-main');
 const tabStageExEl   = document.getElementById('tab-stage-ex');
+const tabStageEventEl = document.getElementById('tab-stage-event');
 if (tabStageMainEl) {
   tabStageMainEl.addEventListener('click', () => {
+    stageSelectTab = 'main';
+    selectedEventStage = false;
     tabStageMainEl.classList.add('active');
-    if (tabStageExEl) tabStageExEl.classList.remove('active');
+    tabStageExEl?.classList.remove('active');
+    tabStageEventEl?.classList.remove('active');
+    document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
     renderStageSelectGrid();
   });
 }
@@ -2148,6 +2263,17 @@ if (tabStageExEl) {
     } else {
       if (typeof showToast === 'function') showToast('ステージ10をクリアすると エクストラが解放されるよ！');
     }
+  });
+}
+if (tabStageEventEl) {
+  tabStageEventEl.addEventListener('click', () => {
+    stageSelectTab = 'event';
+    selectedStage = null;
+    selectedEventStage = true;
+    tabStageMainEl?.classList.remove('active');
+    tabStageExEl?.classList.remove('active');
+    tabStageEventEl.classList.add('active');
+    renderStageSelectGrid();
   });
 }
 

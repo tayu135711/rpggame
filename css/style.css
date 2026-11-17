@@ -2,29 +2,29 @@
    CSS カスタムプロパティ (デザイントークン)
 ========================================================= */
 :root {
-  --ink: #2b1810;
-  --paper: #fffaf0;
-  --cream: #fbecc8;
-  --red: #c8362a;
-  --gold: #c98a2b;
-  --green: #4a7c3f;
-  --plum: #6b3a5c;
+  --ink: rgb(43,24,16);
+  --paper: rgb(255,250,240);
+  --cream: rgb(251,236,200);
+  --red: rgb(200,54,42);
+  --gold: rgb(201,138,43);
+  --green: rgb(74,124,63);
+  --plum: rgb(107,58,92);
   --notch: 14px;
   /* 2026/09/10 追加: バトルログ/状態バッジで「ぼうぎょ上昇」「すばやさ上昇」の色分けに
      使われていたが定義自体が無く、フォールバック無しの var(--blue)/var(--purple) が
      ずっと未定義値のまま=文字色が意図せず継承色になっていた(見た目上は動いていたので気づきにくいバグ) */
-  --blue: #3fa8e8;
-  --purple: #9a5cd8;
+  --blue: rgb(63,168,232);
+  --purple: rgb(154,92,216);
 
   /* 属性カラー */
-  --fire: #c8361a;
-  --water: #1460b0;
-  --nature: #246e2e;
-  --dark: #5a24a0;
-  --light: #b07800;
-  --capture: #6b3a5c;
-  --defend: #2f7d78;
-  --item: #3f6fb0;
+  --fire: rgb(200,54,26);
+  --water: rgb(20,96,176);
+  --nature: rgb(36,110,46);
+  --dark: rgb(90,36,160);
+  --light: rgb(176,120,0);
+  --capture: rgb(107,58,92);
+  --defend: rgb(47,125,120);
+  --item: rgb(63,111,176);
 
   /* =======================================================
      2026/11/05 UI整理 フェーズ1: 共通トークン
@@ -39,7 +39,7 @@
   --fs-lg: 20px;   /* 見出し */
   --fs-xl: 28px;   /* 画面タイトル・大きな数字 */
 
-  /* 暗幕(モーダルの背景)は2種類だけ。どちらも --ink(#2b1810) を透かした色 */
+  /* 暗幕(モーダルの背景)は2種類だけ。どちらも --ink(rgb(43,24,16)) を透かした色 */
   --scrim: rgba(43, 24, 16, 0.55);         /* ふつう: 後ろの画面がうっすら見える */
   --scrim-strong: rgba(43, 24, 16, 0.78);  /* 強め: 進化・結果表示など、演出に集中させたいとき */
 
@@ -68,106 +68,106 @@
      名前は「--c-色相-明るさ」。明るさは Tailwind と同じ向きで、50が一番明るく950が一番暗い。
      各行のあとの「×N」は、整理前にその色が使われていた回数。
   --------------------------------------------------------- */
-  --white: #ffffff;  /* ×170 */
-  --black: #000000;  /* ×6 */
+  --white: rgb(255,255,255);  /* ×170 */
+  --black: rgb(0,0,0);  /* ×6 */
   /* gray */
-  --c-gray-50: #fff8ea;  /* ×4 */
-  --c-gray-50b: #eef8fb;  /* ×2 */
-  --c-gray-100: #e1f2f6;  /* ×1 */
-  --c-gray-300: #b8ccd4;  /* ×1 */
-  --c-gray-700: #6e6870;  /* ×1 */
-  --c-gray-950: #1b1b1b;  /* ×4 */
+  --c-gray-50: rgb(255,248,234);  /* ×4 */
+  --c-gray-50b: rgb(238,248,251);  /* ×2 */
+  --c-gray-100: rgb(225,242,246);  /* ×1 */
+  --c-gray-300: rgb(184,204,212);  /* ×1 */
+  --c-gray-700: rgb(110,104,112);  /* ×1 */
+  --c-gray-950: rgb(27,27,27);  /* ×4 */
   /* brown */
-  --c-brown-700: #8e4c27;  /* ×8 */
-  --c-brown-800: #6b4a2a;  /* ×2 */
-  --c-brown-800b: #6a583e;  /* ×1 */
-  --c-brown-900: #4a2a00;  /* ×4 */
-  --c-brown-900b: #5a402a;  /* ×2 */
-  --c-brown-950: #2b1a12;  /* ×5 */
+  --c-brown-700: rgb(142,76,39);  /* ×8 */
+  --c-brown-800: rgb(107,74,42);  /* ×2 */
+  --c-brown-800b: rgb(106,88,62);  /* ×1 */
+  --c-brown-900: rgb(74,42,0);  /* ×4 */
+  --c-brown-900b: rgb(90,64,42);  /* ×2 */
+  --c-brown-950: rgb(43,26,18);  /* ×5 */
   /* red */
-  --c-red-400: #ff8b8b;  /* ×1 */
-  --c-red-500: #f05b57;  /* ×2 */
-  --c-red-500b: #ff5c1a;  /* ×1 */
-  --c-red-600: #f43f5e;  /* ×6 */
-  --c-red-600b: #be5b57;  /* ×2 */
-  --c-red-700: #be123c;  /* ×6 */
-  --c-red-900: #7a0000;  /* ×5 */
-  --c-red-950: #3a0808;  /* ×4 */
+  --c-red-400: rgb(255,139,139);  /* ×1 */
+  --c-red-500: rgb(240,91,87);  /* ×2 */
+  --c-red-500b: rgb(255,92,26);  /* ×1 */
+  --c-red-600: rgb(244,63,94);  /* ×6 */
+  --c-red-600b: rgb(190,91,87);  /* ×2 */
+  --c-red-700: rgb(190,18,60);  /* ×6 */
+  --c-red-900: rgb(122,0,0);  /* ×5 */
+  --c-red-950: rgb(58,8,8);  /* ×4 */
   /* rose */
-  --c-rose-500: #ff6b81;  /* ×1 */
-  --c-rose-900: #881337;  /* ×2 */
+  --c-rose-500: rgb(255,107,129);  /* ×1 */
+  --c-rose-900: rgb(136,19,55);  /* ×2 */
   /* orange */
-  --c-orange-400: #ff9800;  /* ×5 */
-  --c-orange-400b: #ff8a30;  /* ×3 */
-  --c-orange-500: #d97706;  /* ×7 */
-  --c-orange-600: #a8631f;  /* ×1 */
-  --c-orange-800: #7a4200;  /* ×4 */
+  --c-orange-400: rgb(255,152,0);  /* ×5 */
+  --c-orange-400b: rgb(255,138,48);  /* ×3 */
+  --c-orange-500: rgb(217,119,6);  /* ×7 */
+  --c-orange-600: rgb(168,99,31);  /* ×1 */
+  --c-orange-800: rgb(122,66,0);  /* ×4 */
   /* amber */
-  --c-amber-50: #fff8dc;  /* ×11 */
-  --c-amber-50b: #fff5c9;  /* ×3 */
-  --c-amber-100: #ffe48b;  /* ×4 */
-  --c-amber-100b: #fff2a8;  /* ×1 */
-  --c-amber-200: #ffd36c;  /* ×11 */
-  --c-amber-200b: #ffe066;  /* ×7 */
-  --c-amber-200c: #ffd34e;  /* ×3 */
-  --c-amber-200d: #f2ddb0;  /* ×1 */
-  --c-amber-200e: #e6dac2;  /* ×1 */
-  --c-amber-300: #fbbf24;  /* ×5 */
-  --c-amber-300b: #f2c230;  /* ×4 */
-  --c-amber-300c: #e8c99a;  /* ×1 */
-  --c-amber-300d: #d7bd72;  /* ×1 */
-  --c-amber-400: #f59e0b;  /* ×6 */
-  --c-amber-400b: #d6a65c;  /* ×2 */
-  --c-amber-400c: #e0a83a;  /* ×1 */
-  --c-amber-400d: #d39b24;  /* ×1 */
-  --c-amber-600: #9b7748;  /* ×1 */
+  --c-amber-50: rgb(255,248,220);  /* ×11 */
+  --c-amber-50b: rgb(255,245,201);  /* ×3 */
+  --c-amber-100: rgb(255,228,139);  /* ×4 */
+  --c-amber-100b: rgb(255,242,168);  /* ×1 */
+  --c-amber-200: rgb(255,211,108);  /* ×11 */
+  --c-amber-200b: rgb(255,224,102);  /* ×7 */
+  --c-amber-200c: rgb(255,211,78);  /* ×3 */
+  --c-amber-200d: rgb(242,221,176);  /* ×1 */
+  --c-amber-200e: rgb(230,218,194);  /* ×1 */
+  --c-amber-300: rgb(251,191,36);  /* ×5 */
+  --c-amber-300b: rgb(242,194,48);  /* ×4 */
+  --c-amber-300c: rgb(232,201,154);  /* ×1 */
+  --c-amber-300d: rgb(215,189,114);  /* ×1 */
+  --c-amber-400: rgb(245,158,11);  /* ×6 */
+  --c-amber-400b: rgb(214,166,92);  /* ×2 */
+  --c-amber-400c: rgb(224,168,58);  /* ×1 */
+  --c-amber-400d: rgb(211,155,36);  /* ×1 */
+  --c-amber-600: rgb(155,119,72);  /* ×1 */
   /* lime */
-  --c-lime-100: #fff54a;  /* ×2 */
+  --c-lime-100: rgb(255,245,74);  /* ×2 */
   /* green */
-  --c-green-50: #f1fbe9;  /* ×1 */
-  --c-green-200: #7dff9a;  /* ×1 */
-  --c-green-200b: #c9efc4;  /* ×1 */
-  --c-green-300: #4ade80;  /* ×5 */
-  --c-green-300b: #9ecc80;  /* ×4 */
-  --c-green-400: #22c55e;  /* ×3 */
-  --c-green-400b: #7cb359;  /* ×3 */
-  --c-green-400c: #59b878;  /* ×1 */
-  --c-green-500: #5a9e33;  /* ×3 */
-  --c-green-500b: #4caf50;  /* ×3 */
-  --c-green-600: #3b8a2e;  /* ×1 */
-  --c-green-700: #21834e;  /* ×1 */
-  --c-green-800: #265913;  /* ×7 */
+  --c-green-50: rgb(241,251,233);  /* ×1 */
+  --c-green-200: rgb(125,255,154);  /* ×1 */
+  --c-green-200b: rgb(201,239,196);  /* ×1 */
+  --c-green-300: rgb(74,222,128);  /* ×5 */
+  --c-green-300b: rgb(158,204,128);  /* ×4 */
+  --c-green-400: rgb(34,197,94);  /* ×3 */
+  --c-green-400b: rgb(124,179,89);  /* ×3 */
+  --c-green-400c: rgb(89,184,120);  /* ×1 */
+  --c-green-500: rgb(90,158,51);  /* ×3 */
+  --c-green-500b: rgb(76,175,80);  /* ×3 */
+  --c-green-600: rgb(59,138,46);  /* ×1 */
+  --c-green-700: rgb(33,131,78);  /* ×1 */
+  --c-green-800: rgb(38,89,19);  /* ×7 */
   /* teal */
-  --c-teal-700: #1a6b6b;  /* ×1 */
+  --c-teal-700: rgb(26,107,107);  /* ×1 */
   /* cyan */
-  --c-cyan-200: #b7dce8;  /* ×1 */
-  --c-cyan-300: #7bd3df;  /* ×1 */
-  --c-cyan-400: #75aaba;  /* ×2 */
-  --c-cyan-400b: #55bad5;  /* ×1 */
-  --c-cyan-700: #5b7782;  /* ×1 */
+  --c-cyan-200: rgb(183,220,232);  /* ×1 */
+  --c-cyan-300: rgb(123,211,223);  /* ×1 */
+  --c-cyan-400: rgb(117,170,186);  /* ×2 */
+  --c-cyan-400b: rgb(85,186,213);  /* ×1 */
+  --c-cyan-700: rgb(91,119,130);  /* ×1 */
   /* blue */
-  --c-blue-300: #a4c6ff;  /* ×2 */
-  --c-blue-400: #9eb2c2;  /* ×1 */
-  --c-blue-500: #859aa8;  /* ×1 */
-  --c-blue-600: #258bb3;  /* ×1 */
-  --c-blue-700: #466175;  /* ×8 */
-  --c-blue-800: #315565;  /* ×6 */
-  --c-blue-900: #21445a;  /* ×3 */
+  --c-blue-300: rgb(164,198,255);  /* ×2 */
+  --c-blue-400: rgb(158,178,194);  /* ×1 */
+  --c-blue-500: rgb(133,154,168);  /* ×1 */
+  --c-blue-600: rgb(37,139,179);  /* ×1 */
+  --c-blue-700: rgb(70,97,117);  /* ×8 */
+  --c-blue-800: rgb(49,85,101);  /* ×6 */
+  --c-blue-900: rgb(33,68,90);  /* ×3 */
   /* violet */
-  --c-violet-500: #5a8aff;  /* ×1 */
-  --c-violet-950: #2a2c3d;  /* ×1 */
+  --c-violet-500: rgb(90,138,255);  /* ×1 */
+  --c-violet-950: rgb(42,44,61);  /* ×1 */
   /* purple */
-  --c-purple-100: #f3e8ff;  /* ×2 */
-  --c-purple-300: #d9c4eb;  /* ×3 */
-  --c-purple-700: #7b35c9;  /* ×4 */
-  --c-purple-900: #3b2a65;  /* ×1 */
+  --c-purple-100: rgb(243,232,255);  /* ×2 */
+  --c-purple-300: rgb(217,196,235);  /* ×3 */
+  --c-purple-700: rgb(123,53,201);  /* ×4 */
+  --c-purple-900: rgb(59,42,101);  /* ×1 */
   /* 2026/11/11 追加: タイトル画面(最終版)で使う色。#hex の直書きをやめて、ここに集めた */
-  --c-gray-50c: #f4f8f6;  /* タイトルのメニュー文字 */
-  --c-amber-100c: #fff0b0;  /* タイトルのロゴ文字 */
-  --c-amber-100d: #ffe9a3;  /* タイトルの主メニュー文字 */
-  --c-amber-200f: #ffd45c;  /* タイトルの選択中マーク・ふち */
-  --c-teal-900: #12404d;  /* タイトルロゴのふち */
-  --c-teal-950: #0a2b36;  /* タイトルロゴの影 */
+  --c-gray-50c: rgb(244,248,246);  /* タイトルのメニュー文字 */
+  --c-amber-100c: rgb(255,240,176);  /* タイトルのロゴ文字 */
+  --c-amber-100d: rgb(255,233,163);  /* タイトルの主メニュー文字 */
+  --c-amber-200f: rgb(255,212,92);  /* タイトルの選択中マーク・ふち */
+  --c-teal-900: rgb(18,64,77);  /* タイトルロゴのふち */
+  --c-teal-950: rgb(10,43,54);  /* タイトルロゴの影 */
 }
 
 /* =========================================================
@@ -1271,7 +1271,7 @@ html, body {
 .btn.light-btn   { background: var(--light); color: var(--white); }
 /* 2026/08/01 追加: とくぎボタンを全キャラ共通の統一スタイルにする(属性色を廃止) */
 .btn.skill-btn   { background: linear-gradient(135deg, var(--defend), var(--c-teal-700)); color: var(--white); }
-/* 2026/08/01 修正(重大バグ): 背景色だけ変えて文字色(#11506bの濃紺)を変え忘れていたため、
+/* 2026/08/01 修正(重大バグ): 背景色だけ変えて文字色(rgb(17,80,107)の濃紺)を変え忘れていたため、
    暗い背景の上で文字がほぼ見えなくなっていた(にげる・つかまえる・アイテム・ぼうぎょが該当)。
    全て文字色を白に統一する */
 .btn.capture-btn { background: var(--capture); color: var(--white); }
@@ -2103,7 +2103,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 
 /* 2026/09/01 追加: デコレーションスポットのヒント(タケオヒントと同じ見た目、色はデコらしい桃色に) */
-#decoration-talk-hint {
+rgb(221,238,204)oration-talk-hint {
   position: absolute;
   bottom: 130px;
   left: 50%;
@@ -3410,20 +3410,20 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 .decoration-editor-heading { min-width: 0; flex: 1 1 300px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .decoration-editor-title { font-weight: 950; font-size: 15px; white-space: nowrap; }
-#decoration-editor-selection { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; font-size: 12px; opacity: .86; }
+rgb(221,238,204)oration-editor-selection { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; font-size: 12px; opacity: .86; }
 .decoration-editor-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 7px; }
 .decoration-editor-actions .btn { padding: 7px 11px; font-size: 12px; }
 #btn-decoration-editor-remove { background: var(--c-red-600b); color: var(--white); }
 #btn-decoration-editor-close { background: var(--c-amber-200); color: var(--c-violet-950); }
 body.decoration-editing #island-canvas { cursor: crosshair; }
-body.decoration-editing #decoration-rotate-panel { bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 150px)); }
+body.decoration-editing rgb(221,238,204)oration-rotate-panel { bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 150px)); }
 
 @media (max-width: 560px) {
   .decoration-editor-toolbar { align-items: stretch; flex-direction: column; gap: 8px; padding: 9px 10px; bottom: max(16px, env(safe-area-inset-bottom)); }
   .decoration-editor-heading { justify-content: center; }
   .decoration-editor-actions { justify-content: center; }
   .decoration-editor-actions .btn { flex: 1 1 0; }
-  body.decoration-editing #decoration-rotate-panel { bottom: max(176px, calc(env(safe-area-inset-bottom, 0px) + 166px)); }
+  body.decoration-editing rgb(221,238,204)oration-rotate-panel { bottom: max(176px, calc(env(safe-area-inset-bottom, 0px) + 166px)); }
 }
 
 #btn-island-menu-toggle {
@@ -9770,4 +9770,992 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   .denpa-slot-role-tag {
     display: none;
   }
+}
+
+/* ===== P5X風ポートレートカード (パーティタブ) =====
+   パーティ画面をペルソナ5X風の大型カード表示にする。
+   キャラが「ドーン！」と表示され、一目でパーティが分かる。 */
+
+/* カードのコンテナ */
+.party-portrait-cards-wrapper {
+  display: flex;
+  gap: 8px;
+  padding: 8px 4px;
+  justify-content: center;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 個々のカード */
+.party-portrait-card {
+  position: relative;
+  flex: 1 1 0;
+  max-width: 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg, linear-gradient(170deg, rgb(42,42,48) 0%, rgb(106,106,117) 65%, rgb(154,154,165) 100%));
+  border: 3px solid rgba(255, 255, 255, 0.3);
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.party-portrait-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.party-portrait-card.selected {
+  border-color: var(--c-amber-400);
+  box-shadow: 0 0 0 3px var(--c-amber-400), 0 8px 24px rgba(255, 180, 0, 0.35);
+  transform: translateY(-4px);
+}
+
+.party-portrait-card.leader {
+  flex: 1.15 1 0;
+}
+
+/* 順番/リーダーバッジ */
+.party-card-order {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: rgb(255,255,255);
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  border-radius: 6px;
+  letter-spacing: 0.04em;
+  z-index: 3;
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* 鮮度バッジ */
+.party-card-fresh-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  z-index: 3;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.party-card-fresh-badge.warn {
+  background: var(--c-amber-400);
+}
+.party-card-fresh-badge.spoiled {
+  background: var(--c-red-600);
+}
+
+/* ポートレート画像 */
+.party-card-portrait {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 8px 4px;
+  min-height: 0;
+}
+
+.party-card-portrait img {
+  width: 100%;
+  height: 100%;
+  max-height: clamp(100px, 22vh, 200px);
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
+}
+
+/* 名前・LV・HPバー */
+.party-card-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 6px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.party-card-name {
+  font-size: clamp(12px, 2.5vw, 14px);
+  font-weight: 900;
+  color: rgb(255,255,255);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.party-card-lv {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.party-card-hp-track {
+  width: 80%;
+  max-width: 100px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.party-card-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, rgb(74,222,128), rgb(34,197,94));
+  border-radius: 2px;
+  transition: width 0.2s ease;
+}
+
+/* 空き枠 */
+.party-portrait-card.empty {
+  background: rgba(0, 0, 0, 0.08);
+  border: 3px dashed rgba(100, 100, 100, 0.3);
+  box-shadow: none;
+  justify-content: center;
+  align-items: center;
+}
+
+.party-portrait-card.empty:hover {
+  background: rgba(0, 0, 0, 0.12);
+  border-color: var(--c-green-400b);
+  transform: translateY(-2px);
+}
+
+.party-card-empty-icon {
+  font-size: clamp(32px, 7vw, 48px);
+  color: rgba(100, 100, 100, 0.4);
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* ヒントテキスト */
+.party-cards-hint {
+  text-align: center;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--c-green-700);
+  padding: 4px 0 2px;
+  opacity: 0.8;
+}
+
+/* パーティタブ時: パーティトレイ・グリッド・フッターを非表示 */
+.denpa-tab-party .denpa-party-tray-wrapper,
+.denpa-tab-party .denpa-grid-wrapper,
+.denpa-tab-party .denpa-roster-footer,
+.denpa-tab-party .denpa-interaction-guide {
+  display: none;
+}
+
+/* パーティタブ時のモーダル高さ調整（カードが十分表示される余裕） */
+#party-box:not(.equipment-mode) .denpa-tab-party .party-portrait-cards-wrapper {
+  min-height: clamp(180px, 30vh, 320px);
+}
+
+/* スマホ対応 */
+@media (max-width: 560px) {
+  .party-portrait-cards-wrapper {
+    gap: 5px;
+    padding: 6px 2px;
+  }
+  .party-portrait-card {
+    border-radius: 10px;
+    border-width: 2px;
+  }
+  .party-card-portrait {
+    padding: 8px 4px 2px;
+  }
+  .party-card-portrait img {
+    max-height: clamp(80px, 18vh, 160px);
+  }
+  .party-card-info {
+    padding: 4px 4px 8px;
+  }
+  .party-card-order {
+    padding: 1px 5px;
+    font-size: 12px;
+    top: 4px;
+    left: 4px;
+  }
+}
+
+/* 低い画面の対応 */
+@media (max-height: 700px) {
+  .party-portrait-cards-wrapper {
+    padding: 4px 2px;
+  }
+  .party-card-portrait img {
+    max-height: clamp(70px, 16vh, 130px);
+  }
+  #party-box:not(.equipment-mode) .denpa-tab-party .party-portrait-cards-wrapper {
+    min-height: clamp(140px, 24vh, 240px);
+  }
+}
+
+
+/* くうたび UI改修: パーティ／冷蔵庫ボックスの画面差別化 */
+#party-box:not(.equipment-mode) .denpa-roster-tabs {
+  gap: 7px;
+  align-items: center;
+}
+#party-box:not(.equipment-mode) .denpa-roster-tab {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-weight: 900;
+}
+#party-box:not(.equipment-mode) .denpa-tab-party .denpa-roster-header {
+  border-bottom-color: rgba(221, 136, 48, .55);
+}
+#party-box:not(.equipment-mode) .denpa-tab-party .denpa-roster-title {
+  color: rgb(140,74,27);
+}
+#party-box:not(.equipment-mode) .denpa-tab-party .denpa-roster-tab.active {
+  background: linear-gradient(135deg, rgb(231,138,52), rgb(184,79,33));
+  border-color: rgb(255,240,213);
+}
+#party-box:not(.equipment-mode) .denpa-tab-box {
+  --box-ice-ink: rgb(36,90,114);
+  --box-ice-line: rgba(85, 166, 190, .65);
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-header {
+  border-bottom: 2px solid var(--box-ice-line);
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-title {
+  color: var(--box-ice-ink);
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-party-badge {
+  background: rgb(57,127,153);
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-tab {
+  border-color: rgb(120,184,201);
+  color: rgb(36,90,114);
+  background: rgba(255,255,255,.88);
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-tab.active {
+  color: rgb(255,255,255);
+  background: linear-gradient(135deg, rgb(98,191,208), rgb(52,127,157));
+  border-color: rgb(233,252,255);
+}
+.box-fridge-showcase {
+  position: relative;
+  flex: 0 0 auto;
+  margin: 2px 0 7px;
+  padding: 8px 10px 7px;
+  overflow: hidden;
+  border: 2px solid rgba(100, 174, 193, .72);
+  border-radius: 15px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.98), transparent 58%),
+    linear-gradient(160deg, rgb(246,254,255) 0%, rgb(217,241,245) 48%, rgb(185,223,232) 100%);
+  box-shadow: inset 0 0 22px rgba(255,255,255,.88), 0 4px 12px rgba(42, 105, 127, .16);
+}
+.box-fridge-showcase::before,
+.box-fridge-showcase::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 50%;
+  background: rgba(255,255,255,.6);
+  filter: blur(1px);
+}
+.box-fridge-showcase::before { width: 90px; height: 90px; top: -52px; left: 8%; }
+.box-fridge-showcase::after { width: 130px; height: 130px; bottom: -98px; right: 7%; }
+.box-fridge-heading,
+.box-fridge-caption,
+.box-fridge-more {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: rgb(36,90,114);
+  font-size: var(--fs-xs);
+  font-weight: 900;
+}
+.box-fridge-heading { padding: 0 2px 5px; letter-spacing: .04em; }
+.box-fridge-heading span:first-child { font-size: 13px; }
+.box-fridge-heading span:last-child { color: rgb(57,127,153); }
+.box-fridge-canvas {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: clamp(145px, 24vh, 205px);
+  border: 1px solid rgba(111, 174, 193, .6);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgb(233,251,255), rgb(199,232,238));
+  box-shadow: inset 0 2px 14px rgba(52, 119, 142, .16);
+}
+.box-fridge-fallback {
+  min-height: 96px;
+  align-items: center;
+  justify-content: center;
+  color: rgb(57,127,153);
+  font-weight: 900;
+}
+.box-fridge-fallback:not([hidden]) { display: flex; }
+.box-fridge-caption { justify-content: center; padding-top: 5px; color: rgb(71,119,137); font-weight: 800; }
+.box-fridge-more { justify-content: center; padding-top: 2px; color: rgb(49,116,140); }
+.denpa-tab-box .denpa-grid-wrapper { margin-top: 2px !important; }
+.denpa-tab-box .denpa-roster-grid { border: 1px solid rgba(101, 172, 192, .38); border-radius: 10px; background: rgba(238, 251, 253, .72); }
+.denpa-tab-box .denpa-slot { border-color: rgba(94, 166, 188, .58); background: rgba(255,255,255,.82); box-shadow: inset 0 0 8px rgba(129, 199, 213, .18); }
+.denpa-tab-box .denpa-slot.selected { border-color: rgb(45,145,173) !important; box-shadow: 0 0 0 2px rgba(255,255,255,.9), inset 0 0 0 2px rgba(92, 187, 209, .4) !important; }
+@media (max-height: 700px) {
+  .box-fridge-canvas { height: 135px; }
+  .box-fridge-showcase { padding: 5px 8px; margin-bottom: 3px; }
+  .box-fridge-caption { display: none; }
+}
+
+/* ステージ選択: 3つ目のイベントタブ */
+.stage-tab-event {
+  background: linear-gradient(180deg, rgb(248,213,109), rgb(217,154,39));
+  color: rgb(103,64,10);
+  border-color: rgb(255,246,207);
+  padding-left: 22px;
+  padding-right: 22px;
+}
+.stage-tab-event.active {
+  background: linear-gradient(180deg, rgb(255,233,140), rgb(199,137,24));
+  color: rgb(90,54,0);
+  box-shadow: 0 3px 10px rgba(176, 117, 16, .38), inset 0 1px 0 rgba(255,255,255,.8);
+}
+.stage-list-item.event-stage-item {
+  border-color: rgb(245,213,117);
+  background: linear-gradient(135deg, rgb(255,243,196), rgb(140,207,135));
+  color: rgb(100,69,21);
+}
+.stage-list-item.event-stage-item .stage-item-text { color: rgb(104,70,14); text-shadow: none; }
+#stage-preview-hero.event-stage-preview #stage-detail-scene-preview {
+  background: radial-gradient(ellipse at 50% 74%, rgba(78, 192, 112, .92), transparent 48%),
+              linear-gradient(160deg, rgb(143,216,255) 0%, rgb(227,247,255) 45%, rgb(66,167,212) 100%);
+}
+#stage-preview-hero.event-stage-preview #stage-preview-art {
+  background: radial-gradient(circle at 76% 20%, rgba(255,240,157,.9) 0 4%, transparent 5%),
+              linear-gradient(180deg, rgba(147,221,255,.15) 0 50%, rgba(39,153,96,.22) 100%);
+}
+#stage-preview-hero.event-stage-preview #stage-preview-art::after {
+  content: '🌴   💧   🏴‍☠️';
+  position: absolute;
+  inset: auto 0 17%;
+  text-align: center;
+  font-size: clamp(30px, 5vw, 48px);
+  letter-spacing: .35em;
+  filter: drop-shadow(0 4px 4px rgba(21,80,83,.25));
+}
+#stage-preview-hero.event-stage-preview .stage-art-sun { color: rgb(255,244,180); }
+@media (max-width: 700px) {
+  #stage-select-tabs { gap: 5px; padding-left: 7px; padding-right: 7px; }
+  .stage-tab-btn { padding: 6px 12px; font-size: 12px; }
+  .stage-tab-event { padding-left: 10px; padding-right: 10px; }
+  .tab-lr { padding: 2px 5px; }
+}
+
+/* イベントステージ「実りのオアシス」進行HUD */
+#event-garden-quest-hud {
+  position: fixed;
+  z-index: 36;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: min(300px, calc(100vw - 24px));
+  padding: 10px 13px;
+  border: 2px solid rgba(255,255,255,.88);
+  border-radius: 14px;
+  color: rgb(33,77,54);
+  background: linear-gradient(145deg, rgba(255,251,218,.96), rgba(218,246,219,.94));
+  box-shadow: 0 5px 18px rgba(25,75,48,.28), inset 0 1px 0 rgb(255,255,255);
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+.event-garden-quest-kicker { display:block; font-size: 12px; font-weight: 950; letter-spacing: .13em; color: rgb(83,132,86); }
+.event-garden-quest-title { display:block; margin: 2px 0 5px; font-size: 14px; font-weight: 950; }
+#event-garden-quest-status { font-size: 12px; line-height: 1.55; font-weight: 900; white-space: pre-line; }
+.event-garden-quest-rewards { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(75,130,82,.24); font-size: 12px; line-height:1.45; font-weight:800; color:rgb(84,120,91); }
+@media (max-width: 560px) {
+  #event-garden-quest-hud { top: max(8px, env(safe-area-inset-top)); right: 8px; width: min(225px, calc(100vw - 16px)); padding: 7px 9px; }
+  .event-garden-quest-title { font-size: 12px; }
+  #event-garden-quest-status { font-size: 12px; }
+}
+
+
+/* A案仕上げ: 大型ポートレートを画面の主役にし、詳細は選択後に下から開く */
+.party-portrait-card {
+  min-height: clamp(245px, 36vh, 350px);
+  max-width: 205px;
+  border-color: rgba(255,255,255,.48);
+  background-image: linear-gradient(180deg, rgba(255,255,255,.10), transparent 38%, rgba(0,0,0,.12));
+}
+.party-portrait-card.leader {
+  flex-grow: 1.18;
+  border-color: rgba(255,225,139,.92);
+  box-shadow: 0 5px 18px rgba(0,0,0,.34), inset 0 0 0 1px rgba(255,239,184,.38);
+}
+.party-card-order {
+  padding: 4px 9px;
+  font-size: 12px;
+  background: rgba(9,15,25,.78);
+  border-color: rgba(255,255,255,.46);
+}
+.party-card-portrait img {
+  max-height: clamp(145px, 27vh, 250px);
+  transform: scale(1.08);
+  transform-origin: center bottom;
+}
+.party-card-info {
+  padding-top: 9px;
+  padding-bottom: 12px;
+  background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.70) 24%);
+}
+.party-detail-close { min-width: 64px; }
+.denpa-tab-party .denpa-detail-bar {
+  position: relative;
+  border-color: rgba(223,137,47,.82);
+  background: linear-gradient(135deg, rgba(255,250,239,.99), rgba(255,255,255,.98));
+  box-shadow: 0 -8px 26px rgba(42,28,14,.16), 0 3px 12px rgba(42,28,14,.10);
+  animation: party-detail-slide-in .24s cubic-bezier(.2,.75,.2,1) both;
+}
+@keyframes party-detail-slide-in {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 560px) {
+  .party-portrait-card { min-height: clamp(215px, 30vh, 285px); }
+  .party-card-portrait img { max-height: clamp(130px, 23vh, 205px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .denpa-tab-party .denpa-detail-bar { animation: none; }
+}
+
+/* =========================================================
+   KUUTABI — Crafted UI pass
+   Visual direction: editorial game interface, restrained materials,
+   strong hierarchy. Avoid generic neon/gloss/gradient overload.
+========================================================= */
+#party-box:not(.equipment-mode) {
+  --kuutabi-ink: rgb(32,39,51);
+  --kuutabi-paper: rgb(243,240,232);
+  --kuutabi-line: rgba(32,39,51,.16);
+  width: min(820px, 95vw);
+  padding: 18px 20px 16px;
+  border: 1px solid rgba(255,255,255,.58);
+  border-radius: 18px;
+  color: var(--kuutabi-ink);
+  background: var(--kuutabi-paper);
+  box-shadow: 0 22px 64px rgba(9,17,28,.34), 0 3px 0 rgba(32,39,51,.18);
+}
+#party-box:not(.equipment-mode) > .modal-title {
+  margin: 0 0 10px; padding: 0 0 12px;
+  border-bottom: 1px solid var(--kuutabi-line);
+  color: var(--kuutabi-ink); font-size: clamp(20px, 3vw, 27px);
+  letter-spacing: .055em; text-shadow: none;
+}
+#party-box:not(.equipment-mode) .denpa-roster-view { gap: 10px; }
+#party-box:not(.equipment-mode) .denpa-roster-header { padding: 2px 2px 10px; border-bottom: 1px solid var(--kuutabi-line); }
+#party-box:not(.equipment-mode) .denpa-roster-title { color: var(--kuutabi-ink); font-size: 18px; letter-spacing: .035em; }
+#party-box:not(.equipment-mode) .denpa-party-badge { border: 1px solid rgba(32,39,51,.12); border-radius: 4px; background: rgb(230,225,213); color: rgb(82,91,103); box-shadow: none; }
+#party-box:not(.equipment-mode) .denpa-roster-tab { min-height: 34px; border: 1px solid rgba(32,39,51,.18); border-radius: 5px; background: rgb(255,253,248); color: rgb(75,85,98); box-shadow: none; transition: background .16s ease, color .16s ease, border-color .16s ease; }
+#party-box:not(.equipment-mode) .denpa-tab-party .denpa-roster-tab.active { border-color: rgb(155,66,43); background: rgb(155,66,43); color: rgb(255,250,241); }
+.party-portrait-cards-wrapper { gap: 12px; padding: 12px 2px 10px; }
+.party-portrait-card {
+  min-height: clamp(245px, 36vh, 350px); max-width: 220px;
+  border: 1px solid rgba(255,255,255,.34); border-radius: 8px 8px 5px 5px;
+  background-image: linear-gradient(180deg, rgba(10,15,24,.04), rgba(10,15,24,.10) 58%, rgba(10,15,24,.42));
+  box-shadow: 0 5px 14px rgba(14,20,30,.20), inset 0 0 0 1px rgba(255,255,255,.10);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.party-portrait-card:hover { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(14,20,30,.25); }
+.party-portrait-card.selected { border-color: rgb(232,193,106); outline: 2px solid rgb(232,193,106); outline-offset: 2px; box-shadow: 0 9px 22px rgba(14,20,30,.24); transform: translateY(-3px); }
+.party-portrait-card.leader { border-color: rgba(242,207,126,.9); }
+.party-card-order { top: 10px; left: 10px; padding: 4px 8px; border: 0; border-radius: 2px; background: rgba(18,24,34,.82); color: rgb(245,232,201); font-size: 12px; letter-spacing: .12em; backdrop-filter: none; }
+.party-card-portrait { padding: 18px 8px 0; }
+.party-card-portrait img { max-height: clamp(150px, 27vh, 245px); filter: drop-shadow(0 8px 9px rgba(0,0,0,.32)); transform: scale(1.04); }
+.party-card-info { padding: 10px 9px 13px; gap: 4px; background: linear-gradient(180deg, rgba(13,19,29,.02), rgba(13,19,29,.78) 38%); }
+.party-card-name { font-size: clamp(13px, 2.5vw, 16px); letter-spacing: .035em; }
+.party-card-lv { color: rgba(255,249,232,.82); font-size: 12px; letter-spacing: .12em; }
+.party-card-hp-track { height: 3px; width: 76%; border-radius: 0; background: rgba(255,255,255,.28); }
+.party-card-hp-fill { border-radius: 0; background: rgb(169,199,122); }
+.party-portrait-card.empty { border: 1px dashed rgba(58,68,79,.30); border-radius: 6px; clip-path: none; background: rgba(255,255,255,.32); box-shadow: none; }
+.party-card-empty-icon { color: rgba(56,66,78,.44); font-weight: 400; }
+.party-cards-hint { color: rgb(104,113,122); font-size: 12px; letter-spacing: .04em; }
+.denpa-tab-party .denpa-detail-bar { border: 1px solid rgba(32,39,51,.15); border-radius: 8px; background: rgb(255,253,248); box-shadow: 0 4px 14px rgba(24,31,40,.08); animation: none; }
+
+/* Box: a quiet refrigerated display case rather than a blue fantasy panel. */
+#party-box:not(.equipment-mode) .denpa-tab-box { --box-ice-ink: rgb(36,59,73); --box-ice-line: rgba(65,104,119,.28); }
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-title { color: rgb(36,59,73); }
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-tab.active { border-color: rgb(49,93,112); background: rgb(49,93,112); color: rgb(255,255,255); }
+.box-fridge-showcase { margin: 5px 0 10px; padding: 12px 13px 10px; border: 1px solid rgba(70,112,129,.36); border-radius: 7px; background: linear-gradient(180deg, rgb(232,240,241) 0%, rgb(213,226,228) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -18px 28px rgba(57,91,105,.08); }
+.box-fridge-showcase::before, .box-fridge-showcase::after { display: none; }
+.box-fridge-heading { color: rgb(41,73,88); letter-spacing: .07em; }
+.box-fridge-heading span:first-child { font-size: 12px; }
+.box-fridge-heading span:last-child { color: rgb(88,113,123); font-weight: 700; }
+.box-fridge-canvas { border: 1px solid rgba(59,91,105,.38); border-radius: 4px; background: linear-gradient(180deg, rgb(220,233,235), rgb(199,217,220)); box-shadow: inset 0 2px 12px rgba(40,66,78,.12), 0 1px 0 rgba(255,255,255,.85); }
+.box-fridge-caption { color: rgb(80,106,116); font-size: 12px; font-weight: 700; }
+.box-fridge-more { color: rgb(52,91,107); }
+.denpa-tab-box .denpa-roster-grid { border: 1px solid rgba(52,83,96,.20); border-radius: 6px; background: rgba(255,255,255,.58); }
+.denpa-tab-box .denpa-slot { border-color: rgba(65,104,119,.28); border-radius: 5px; background: rgba(250,253,252,.88); box-shadow: none; }
+.denpa-tab-box .denpa-slot.selected { border-color: rgb(49,93,112) !important; box-shadow: inset 0 0 0 1px rgb(49,93,112) !important; }
+
+/* Stage selection: restrained atlas/editorial styling; event accent is brass, not neon. */
+#stage-select-book-board { border: 1px solid rgba(255,255,255,.55); border-radius: 12px; background: rgb(241,238,229); box-shadow: 0 16px 42px rgba(20,31,42,.28), 0 2px 0 rgba(32,39,51,.20); }
+#stage-select-tabs { gap: 7px; padding: 12px 16px 10px; background: rgb(231,225,212); border-bottom: 1px solid rgba(47,55,63,.18); }
+.stage-tab-btn { padding: 8px 23px; border: 1px solid rgba(42,51,60,.18); border-radius: 4px; background: rgb(248,246,239); color: rgb(80,90,99); box-shadow: none; font-size: 12px; letter-spacing: .06em; }
+.stage-tab-btn.active { transform: none; border-color: rgb(56,93,101); background: rgb(56,93,101); color: rgb(255,255,255); box-shadow: inset 0 -2px rgba(0,0,0,.12); }
+.stage-tab-btn:hover:not(.active) { background: rgb(255,255,255); color: rgb(39,52,61); }
+.stage-tab-event, .stage-tab-event.active { border-color: rgb(169,138,76); background: rgb(233,223,200); color: rgb(107,85,43); box-shadow: none; }
+.stage-tab-event.active { background: rgb(154,121,64); color: rgb(255,250,240); }
+#stage-detail-pane { gap: 12px; }
+#stage-preview-hero { border: 1px solid rgba(34,46,52,.55); border-radius: 6px; box-shadow: 0 5px 16px rgba(22,32,38,.16); }
+#stage-preview-footer .btn-depart-hero { border: 1px solid rgb(124,74,49); border-radius: 4px; background: rgb(152,88,58); color: rgb(255,250,242); box-shadow: 0 2px 0 rgb(96,56,35); letter-spacing: .08em; }
+#stage-preview-footer .btn-depart-hero:hover { background: rgb(170,103,70); }
+@media (max-width: 560px) {
+  #party-box:not(.equipment-mode) { padding: 13px 11px 12px; border-radius: 13px; }
+  .party-portrait-cards-wrapper { gap: 7px; }
+  .party-portrait-card { min-height: clamp(210px, 31vh, 285px); }
+  .party-card-portrait img { max-height: clamp(125px, 22vh, 190px); }
+  #stage-select-tabs { padding: 8px 7px; gap: 4px; }
+  .stage-tab-btn { padding: 7px 10px; font-size: 12px; }
+}
+
+/* =========================================================
+   KUUTABI — Premium 3D Game Presentation / Pass 02
+   Focus: depth, cinematic readability, tactile controls and mobile-safe HUD.
+   No gameplay logic or canvas rendering code is changed in this pass.
+========================================================= */
+:root {
+  --kuutabi-night: rgb(16,26,36);
+  --kuutabi-deep: rgb(23,41,54);
+  --kuutabi-brass: rgb(215,181,111);
+  --kuutabi-cream: rgb(245,239,223);
+  --kuutabi-muted: rgb(158,176,180);
+  --kuutabi-glass: rgba(13, 28, 39, .78);
+  --kuutabi-hairline: rgba(239, 228, 198, .22);
+}
+
+/* Global interaction language: responsive but never bouncy or toy-like. */
+:where(button, .btn, [role="button"], .stage-tab-btn, .party-portrait-card, .denpa-slot) {
+  -webkit-tap-highlight-color: transparent;
+}
+:where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) {
+  transition-property: transform, filter, border-color, background-color, box-shadow;
+  transition-duration: .18s;
+  transition-timing-function: cubic-bezier(.2,.75,.25,1);
+}
+:where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot):focus-visible {
+  outline: 2px solid var(--kuutabi-brass);
+  outline-offset: 3px;
+}
+:where(button, .btn):active:not(:disabled) { filter: brightness(1.12); }
+
+/* Island: preserve the 3D canvas as the hero; grade the edges like a game camera. */
+#island-overlay { isolation: isolate; background: var(--kuutabi-night); }
+#island-canvas-wrap { overflow: hidden; }
+#island-canvas-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(5, 17, 25, .28) 0%, transparent 17%, transparent 76%, rgba(5, 17, 25, .32) 100%),
+    linear-gradient(90deg, rgba(5, 17, 25, .20), transparent 13%, transparent 87%, rgba(5, 17, 25, .20)),
+    radial-gradient(ellipse at 50% 48%, transparent 54%, rgba(5, 17, 25, .20) 100%);
+}
+#island-canvas { position: relative; z-index: 0; }
+
+#island-currency {
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  gap: 7px;
+  padding: 5px;
+  border: 1px solid rgba(239,228,198,.18);
+  border-radius: 8px;
+  background: rgba(10, 24, 34, .58);
+  box-shadow: 0 8px 28px rgba(0,0,0,.18);
+  backdrop-filter: blur(12px) saturate(1.12);
+}
+.currency-badge {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid rgba(239,228,198,.16);
+  border-radius: 5px;
+  background: rgba(245,239,223,.94);
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .025em;
+}
+#island-menu-buttons {
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+}
+#btn-island-menu-toggle {
+  min-height: 42px;
+  padding: 0 17px;
+  border: 1px solid rgba(246,231,190,.54);
+  border-radius: 6px;
+  background: rgba(12, 30, 42, .84);
+  color: var(--kuutabi-cream);
+  box-shadow: 0 6px 18px rgba(0,0,0,.24), inset 0 1px rgba(255,255,255,.10);
+  backdrop-filter: blur(12px);
+  letter-spacing: .08em;
+}
+#btn-island-menu-toggle:hover, #btn-island-menu-toggle.open {
+  border-color: var(--kuutabi-brass);
+  background: rgba(28, 53, 64, .94);
+  color: rgb(247,217,149);
+  transform: translateY(-1px);
+}
+#island-menu-dropdown-panel {
+  min-width: 252px;
+  padding: 13px;
+  gap: 12px;
+  border: 1px solid rgba(215,181,111,.52);
+  border-radius: 8px;
+  background: rgba(241, 237, 224, .97);
+  box-shadow: 0 18px 50px rgba(0,0,0,.34), inset 0 1px rgba(255,255,255,.8);
+  backdrop-filter: blur(16px);
+  transform-origin: top right;
+}
+#island-menu-dropdown-panel.open { animation: kuutabi-panel-in .2s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes kuutabi-panel-in {
+  from { opacity: 0; transform: translateY(-7px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+#island-menu-dropdown-panel .btn {
+  min-height: 40px;
+  border: 1px solid rgba(38,54,61,.14);
+  border-radius: 5px;
+  background: rgb(255,253,247);
+  color: rgb(38,56,64);
+  box-shadow: 0 1px 2px rgba(22,35,40,.06);
+  font-size: 12px;
+  letter-spacing: .025em;
+}
+#island-menu-dropdown-panel .btn:hover:not(:disabled) {
+  transform: translateX(2px);
+  border-color: rgba(150,112,52,.55);
+  background: rgb(245,236,216);
+}
+.island-menu-section { gap: 6px; padding-bottom: 11px; border-color: rgba(49,64,67,.15); }
+.island-menu-section-title { color: rgb(138,112,67); font-size: 12px; letter-spacing: .16em; }
+.island-menu-now {
+  padding: 11px 12px;
+  border: 1px solid rgba(171,133,65,.38);
+  border-radius: 5px;
+  background: linear-gradient(135deg, rgb(245,236,216), rgb(255,250,240));
+  box-shadow: none;
+}
+.island-menu-now-label { color: rgb(150,115,60); font-size: 12px; letter-spacing: .17em; }
+.island-menu-now strong { color: rgb(52,70,74); font-size: 12px; }
+
+/* Battle: floating tactical HUD with clear separation from the 3D action. */
+#battle-overlay { background: rgb(13,23,32); }
+#battle-stage-wrap {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(226,154,79,.12), transparent 43%),
+    linear-gradient(180deg, rgb(17,31,42) 0%, rgb(23,38,49) 55%, rgb(17,27,40) 100%);
+}
+#battle-stage-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(5,12,18,.28), transparent 22%, transparent 68%, rgba(5,12,18,.26));
+}
+#battle-canvas { position: relative; z-index: 0; }
+#battle-top-row, #battle-top-bonus { filter: drop-shadow(0 3px 8px rgba(0,0,0,.34)); }
+#battle-top-row .btn, #battle-menu-button {
+  border: 1px solid rgba(239,228,198,.35);
+  border-radius: 6px;
+  background: rgba(13,29,40,.78);
+  color: rgb(244,237,221);
+  box-shadow: 0 5px 16px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.09);
+  backdrop-filter: blur(10px);
+}
+.battle-bonus-chip {
+  padding: 5px 9px;
+  border: 1px solid rgba(239,228,198,.20);
+  border-radius: 4px;
+  background: rgba(13,29,40,.76);
+  color: rgb(242,230,201);
+  box-shadow: 0 3px 10px rgba(0,0,0,.18);
+  backdrop-filter: blur(8px);
+}
+#battle-bottom-bar {
+  padding: 7px 12px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(10,20,29,.02), rgba(10,20,29,.78) 24%, rgba(10,20,29,.94));
+}
+#battle-actions { right: max(16px, env(safe-area-inset-right)); bottom: max(88px, calc(env(safe-area-inset-bottom) + 82px)); }
+#battle-actions .btn.cmd {
+  border: 1px solid rgba(236,222,190,.34);
+  background: linear-gradient(180deg, rgba(39,59,70,.96), rgba(17,33,44,.96));
+  color: rgb(245,239,223);
+  box-shadow: 0 5px 15px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.10);
+  backdrop-filter: blur(10px);
+}
+#battle-actions .btn.cmd:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(225,190,117,.78);
+  filter: brightness(1.12);
+}
+#battle-actions .btn.cmd:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+#battle-action-status {
+  border: 1px solid rgba(239,228,198,.28);
+  border-left: 3px solid var(--kuutabi-brass);
+  border-radius: 5px;
+  background: rgba(13,28,39,.88);
+  color: rgb(245,239,223);
+  box-shadow: 0 8px 24px rgba(0,0,0,.24);
+  backdrop-filter: blur(10px);
+}
+
+/* Shared modals: premium glass scrim and calmer surfaces. */
+.modal-overlay {
+  background: rgba(5, 13, 19, .76);
+  backdrop-filter: blur(9px) saturate(.88);
+}
+.modal-box {
+  box-shadow: 0 28px 90px rgba(0,0,0,.46), 0 3px 0 rgba(13,25,32,.25);
+}
+
+/* Touch layouts: keep important HUD clear of camera controls and safe areas. */
+@media (max-width: 700px) {
+  #island-currency {
+    top: max(9px, env(safe-area-inset-top)); left: 9px;
+    gap: 4px; padding: 4px;
+  }
+  .currency-badge { min-height: 29px; padding: 4px 7px; gap: 4px; font-size: 12px; }
+  #island-menu-buttons { top: max(58px, calc(env(safe-area-inset-top) + 52px)); right: 10px; }
+  #btn-island-menu-toggle { min-height: 40px; padding: 0 13px; font-size: 12px; }
+  #island-menu-dropdown-panel { min-width: min(252px, calc(100vw - 20px)); max-height: min(66vh, 520px); }
+  #battle-actions { right: max(9px, env(safe-area-inset-right)); bottom: max(82px, calc(env(safe-area-inset-bottom) + 76px)); }
+  #battle-bottom-bar { padding-left: 7px; padding-right: 7px; }
+}
+@media (max-width: 420px) {
+  #island-currency { max-width: calc(100vw - 110px); flex-wrap: wrap; }
+  .currency-badge { padding: 3px 6px; font-size: 12px; }
+  #island-menu-dropdown-panel { right: -2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #island-menu-dropdown-panel.open { animation: none; }
+  :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms; }
+}
+
+/* =========================================================
+   KUUTABI — Unity-grade presentation pass 03
+   Art direction: keep the living 3D world visible; use a restrained
+   adventure-game HUD with warm brass, deep ocean ink and crisp hierarchy.
+   This pass is presentation-only and does not alter gameplay state.
+========================================================= */
+:root {
+  --kt-ink: rgb(16,38,50);
+  --kt-ink-soft: rgb(28,59,73);
+  --kt-paper: rgb(247,240,223);
+  --kt-gold: rgb(232,199,125);
+  --kt-gold-deep: rgb(157,115,56);
+  --kt-line: rgba(246, 231, 194, .32);
+  --kt-shadow: 0 12px 34px rgba(3, 14, 22, .30);
+}
+
+/* Title: make the world feel like a scene, not a darkened webpage. */
+#title-screen {
+  background:
+    linear-gradient(90deg, rgba(5, 19, 29, .82) 0%, rgba(5, 19, 29, .60) 28%, rgba(5, 19, 29, .12) 66%, rgba(5, 19, 29, .04) 100%),
+    linear-gradient(0deg, rgba(4, 15, 23, .72) 0%, transparent 38%, rgba(4, 15, 23, .10) 100%),
+    radial-gradient(ellipse at 18% 28%, rgba(225, 183, 100, .13), transparent 38%);
+}
+#title-logo-wrap { top: 13%; left: 7.5%; width: min(60%, 760px); }
+#title-logo {
+  font-size: clamp(72px, 12vw, 166px);
+  letter-spacing: .045em;
+  filter: drop-shadow(0 3px 0 rgb(24,60,67)) drop-shadow(0 8px 18px rgba(0,0,0,.52));
+}
+#title-sub {
+  margin-top: 20px;
+  font-size: clamp(13px, 1.35vw, 17px);
+  letter-spacing: .24em;
+  color: rgba(255, 246, 220, .94);
+}
+#title-menu {
+  left: 7.5%; bottom: max(9%, env(safe-area-inset-bottom));
+  width: min(370px, 34vw); gap: 7px;
+}
+#title-screen .title-btn {
+  min-height: 56px;
+  padding-left: 42px;
+  border-left-width: 2px;
+  border-radius: 0 7px 7px 0;
+  background: linear-gradient(90deg, rgba(8, 29, 42, .72), rgba(8, 29, 42, .18));
+  font-size: clamp(17px, 1.65vw, 21px);
+  letter-spacing: .13em;
+  text-shadow: 0 2px 6px rgba(0,0,0,.65);
+}
+#title-screen .title-btn::before { left: 16px; }
+#title-screen .title-btn.title-btn-primary {
+  color: rgb(255,231,168);
+  background: linear-gradient(90deg, rgba(153, 104, 42, .64), rgba(44, 51, 48, .20));
+}
+#title-screen .title-btn:hover:not(:disabled),
+#title-screen .title-btn:focus-visible:not(:disabled) {
+  border-left-color: rgb(242,210,141);
+  background: linear-gradient(90deg, rgba(190, 143, 69, .48), rgba(28, 50, 55, .10));
+  box-shadow: inset 0 0 24px rgba(255, 220, 145, .08);
+}
+.title-version-corner {
+  padding: 5px 9px;
+  border: 1px solid rgba(245, 225, 178, .22);
+  border-radius: 4px;
+  background: rgba(8, 25, 35, .42);
+  letter-spacing: .16em;
+}
+
+/* Field HUD: readable at a glance, with a consistent material language. */
+#island-currency {
+  padding: 6px;
+  border-radius: 7px;
+  border-color: rgba(245, 225, 178, .25);
+  background: linear-gradient(145deg, rgba(8, 27, 38, .78), rgba(13, 35, 44, .58));
+  box-shadow: 0 8px 26px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.08);
+}
+.currency-badge {
+  min-height: 34px;
+  border-radius: 4px;
+  border-color: rgba(48, 65, 64, .16);
+  background: linear-gradient(180deg, rgb(255,250,240), rgb(238,229,209));
+  color: rgb(32,57,67);
+  font-size: 13px;
+  font-weight: 900;
+}
+#btn-island-menu-toggle {
+  min-height: 44px;
+  padding-inline: 18px;
+  border-radius: 5px;
+  font-weight: 900;
+  letter-spacing: .12em;
+}
+#island-menu-dropdown-panel {
+  border-radius: 6px;
+  border-color: rgba(157, 115, 56, .48);
+  background: linear-gradient(155deg, rgba(250,247,237,.985), rgba(231,224,205,.985));
+  box-shadow: 0 20px 55px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.9);
+}
+#island-menu-dropdown-panel .btn {
+  min-height: 42px;
+  border-radius: 4px;
+  font-weight: 850;
+}
+#island-menu-dropdown-panel .btn:active:not(:disabled) { transform: translateY(1px); }
+.island-menu-section-title {
+  padding-left: 2px;
+  color: rgb(138,104,56);
+  font-size: 12px;
+  letter-spacing: .2em;
+}
+
+/* Battle stage: lift the action off the canvas without covering the actors. */
+#battle-stage-wrap {
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(235, 174, 94, .13), transparent 46%),
+    linear-gradient(180deg, rgb(12,28,40), rgb(23,44,55) 58%, rgb(16,29,41));
+}
+#battle-top-row { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); gap: 8px; }
+#battle-top-row .btn, #battle-menu-button {
+  min-height: 42px;
+  border-radius: 5px;
+  border-color: rgba(241, 220, 174, .42);
+  background: linear-gradient(180deg, rgba(27, 50, 62, .94), rgba(10, 27, 38, .94));
+  color: rgb(255,245,223);
+  letter-spacing: .04em;
+}
+#battle-top-bonus { top: 64px; left: max(12px, env(safe-area-inset-left)); gap: 5px; }
+.battle-bonus-chip {
+  border-radius: 3px;
+  border-color: rgba(241,220,174,.24);
+  background: rgba(8, 24, 34, .78);
+  color: rgb(245,232,201);
+  font-size: 12px;
+  letter-spacing: .06em;
+}
+#battle-bottom-bar {
+  background: linear-gradient(180deg, rgba(7,17,25,0), rgba(7,17,25,.76) 22%, rgba(7,17,25,.96));
+}
+#battle-actions .btn.cmd {
+  min-height: 46px;
+  border-radius: 5px;
+  border-color: rgba(235, 215, 177, .38);
+  background: linear-gradient(180deg, rgb(41,70,83), rgb(20,45,58));
+  color: rgb(255,244,220);
+  font-weight: 900;
+  letter-spacing: .045em;
+  box-shadow: 0 5px 0 rgba(3,13,20,.48), inset 0 1px rgba(255,255,255,.12);
+}
+#battle-actions .btn.cmd:hover:not(:disabled) {
+  border-color: rgb(232,199,125);
+  background: linear-gradient(180deg, rgb(58,93,103), rgb(27,59,72));
+}
+#battle-actions .btn.cmd:active:not(:disabled) { box-shadow: 0 2px 0 rgba(3,13,20,.48); }
+#battle-action-status {
+  border-radius: 4px;
+  border-left-width: 3px;
+  background: rgba(7, 22, 32, .94);
+  letter-spacing: .025em;
+}
+
+/* Consistent focus and motion rules for controller, keyboard and touch. */
+:where(button, .btn, [role="button"], .stage-tab-btn, .party-portrait-card, .denpa-slot):focus-visible {
+  outline: 2px solid rgb(241,209,141);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(241, 209, 141, .16);
+}
+:where(button, .btn):disabled { cursor: not-allowed; filter: saturate(.55); }
+@media (max-width: 760px) {
+  #title-screen {
+    background:
+      linear-gradient(180deg, rgba(4,17,27,.20), rgba(4,17,27,.08) 35%, rgba(4,17,27,.70) 100%),
+      radial-gradient(ellipse at 50% 25%, rgba(223,183,108,.12), transparent 44%);
+  }
+  #title-logo-wrap { top: 12%; }
+  #title-logo { font-size: min(25vw, 112px); }
+  #title-menu { bottom: max(8%, calc(env(safe-area-inset-bottom) + 16px)); width: min(340px, 82vw); }
+  #title-screen .title-btn { min-height: 49px; font-size: 17px; }
+  #island-currency { max-width: calc(100vw - 105px); }
+  .currency-badge { min-height: 30px; }
+}
+@media (max-width: 420px) {
+  #title-logo-wrap { top: 14%; }
+  #title-logo { font-size: min(23vw, 94px); }
+  #title-sub { margin-top: 13px; font-size: 12px; letter-spacing: .15em; }
+  #title-menu { bottom: max(7%, calc(env(safe-area-inset-bottom) + 10px)); width: min(310px, 86vw); }
+  #title-screen .title-btn { min-height: 46px; font-size: 15px; }
+  #battle-actions { gap: 6px; }
+  #battle-actions .btn.cmd { min-height: 42px; padding-inline: 10px; font-size: 12px; }
+}
+@media (max-height: 520px) and (min-width: 561px) {
+  #title-logo-wrap { top: 7%; }
+  #title-logo { font-size: min(68px, 16vh); }
+  #title-sub { margin-top: 8px; }
+  #title-menu { bottom: 5%; width: min(330px, 31vw); }
+  #title-screen .title-btn { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #title-logo { animation: none; }
+  #title-menu { animation: none; }
+  .title-motes::before, .title-motes::after { animation: none; opacity: .16; }
 }

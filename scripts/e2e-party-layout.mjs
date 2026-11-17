@@ -110,7 +110,9 @@ const SETUP_JS = ({ tab, boxCount }) => {
   for (let i = 0; i < boxCount; i++) box.push(make(types[i % types.length], i));
   document.getElementById('btn-open-party').click();
   window.switchDenpaTab(tab);
-  const first = document.querySelector('.denpa-roster-grid .denpa-slot');
+  const first = tab === 'party'
+    ? document.querySelector('.party-portrait-card:not(.empty)')
+    : document.querySelector('.denpa-roster-grid .denpa-slot');
   if (!first) throw new Error('一覧にカードが1枚も出ていません');
   first.click();
   return { party: party.length, box: box.length };

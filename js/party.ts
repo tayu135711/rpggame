@@ -68,6 +68,8 @@ interface Fighter {
   freshnessElapsedMs?: number;
   lastFreshnessTick?: number;
   _iconUrl?: string | null;
+  /** パーティ画面用の大型3Dポートレート(dataURL)キャッシュ。 */
+  _portraitUrl?: string | null;
   // 戦闘中の一時的な状態(ターン内でセット/クリアされる)
   defending?: boolean;
   bound?: boolean;
@@ -656,6 +658,75 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
   return url;
 }
 window.getPortraitIconUrl = getPortraitIconUrl;
+
+/* ---------------------------------------------------------
+   ポートレート撮影 (パーティ画面の大型カード用)
+   アイコンより大きいcanvas(192x320)で、少し下からの
+   ヒロイックアングルで撮影し、キャラの存在感を出す。
+--------------------------------------------------------- */
+const _portraitCanvas = document.createElement('canvas');
+_portraitCanvas.width  = 192;
+_portraitCanvas.height = 320;
+const _portraitRenderer = new THREE.WebGLRenderer({ canvas: _portraitCanvas, antialias: true, alpha: true });
+_portraitRenderer.setSize(192, 320, false);
+const _portraitScene = new THREE.Scene();
+_portraitScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.3));
+const _portraitSun = new THREE.DirectionalLight(0xfff5e0, 0.9);
+_portraitSun.position.set(1.5, 5, 4);
+_portraitScene.add(_portraitSun);
+const _portraitRim = new THREE.DirectionalLight(0x88c8ff, 0.5);
+_portraitRim.position.set(-3, 2, -2);
+_portraitScene.add(_portraitRim);
+const _portraitCamera = new THREE.PerspectiveCamera(28, 192 / 320, 0.1, 30);
+
+/**
+ * パーティ画面の大型ポートレートカード用の画像(dataURL)を返す。
+ * アイコンより大きく、ヒロイックアングルで撮影する。
+ */
+function getPartyPortraitUrl(fighter: Fighter): string {
+  if (fighter._portraitUrl) return fighter._portraitUrl;
+
+  // お絵かきの仲間はアイコン画像をそのまま使う
+  const drawnVisual = (fighter.isDrawnAlly && fighter.typeRef) ? (fighter.typeRef.drawnVisual as DrawnAllyVisual | undefined) : undefined;
+  if (drawnVisual?.iconUrl) { fighter._portraitUrl = drawnVisual.iconUrl; return drawnVisual.iconUrl; }
+
+  const model = fighter.isTrainer
+    ? ((typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter }) : null) ?? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender }))
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+  if (!model) return getFighterIconUrl(fighter); // フォールバック
+  if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
+  _portraitScene.add(model);
+
+  const box    = new THREE.Box3().setFromObject(model);
+  const size   = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const radius = Math.max(size.x, size.y, size.z, 0.4) * 0.7;
+
+  // ヒロイックアングル: 少し下から見上げ、やや斜め
+  _portraitCamera.position.set(
+    center.x + radius * 0.3,
+    center.y - size.y * 0.05,
+    center.z + radius * 2.0
+  );
+  _portraitCamera.lookAt(center.x, center.y + size.y * 0.08, center.z);
+  _portraitCamera.updateProjectionMatrix();
+
+  _portraitRenderer.setClearColor(0x000000, 0);
+  _portraitRenderer.clear();
+  _portraitRenderer.render(_portraitScene, _portraitCamera);
+  fighter._portraitUrl = _portraitCanvas.toDataURL('image/png');
+
+  _portraitScene.remove(model);
+  model.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
+    }
+  });
+
+  return fighter._portraitUrl;
+}
+window.getPartyPortraitUrl = getPartyPortraitUrl;
 
 /**
  * fighter (TRAINER または party の要素) の顔アイコン画像(dataURL)を返す。

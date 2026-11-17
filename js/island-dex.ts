@@ -303,6 +303,8 @@ window.showDenpaLevelUpSequence = showDenpaLevelUpSequence;
 let denpaRosterTab: 'all' | 'party' | 'box' = 'all';
 let denpaRosterPage = 0;
 let denpaSelectedFighter: Fighter | null = null;
+// A案: パーティ画面はポートレートを主役にし、詳細はカード選択後だけ下から表示する。
+let partyDetailOpen = false;
 const DENPA_GRID_SIZE = 15;
 
 interface DenpaRosterEntry {
@@ -453,9 +455,15 @@ window.selectDenpaFighterByIndex = function(partyIdx: number): void {
   const f = partyFighters[partyIdx];
   if (f) {
     denpaSelectedFighter = f;
+    if (denpaRosterTab === 'party') partyDetailOpen = true;
     if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
     renderDenpaRosterView();
   }
+};
+
+window.closePartyCardDetail = function(): void {
+  partyDetailOpen = false;
+  renderDenpaRosterView();
 };
 
 window.togglePartyMembership = function(f: Fighter): void {
@@ -487,6 +495,7 @@ window.togglePartyMembership = function(f: Fighter): void {
     showToast(`${f.name} を パーティに いれました！`);
   }
   denpaSelectedFighter = f;
+  partyDetailOpen = denpaRosterTab === 'party' && party.includes(f);
   renderDenpaRosterView();
 };
 
@@ -508,6 +517,207 @@ window.onDenpaSlotClick = function(globalIdx: number, event?: MouseEvent): void 
   if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
   renderDenpaRosterView();
 };
+
+interface BoxFridgeActor {
+  fighter: Fighter;
+  model: any;
+  baseX: number;
+  baseY: number;
+  baseZ: number;
+  phase: number;
+  walkRadiusX: number;
+  walkRadiusZ: number;
+  selectedRing: any;
+}
+
+let boxFridgeRenderer: any = null;
+let boxFridgeScene: any = null;
+let boxFridgeCamera: any = null;
+let boxFridgeFrame = 0;
+let boxFridgeStartAt = 0;
+let boxFridgeActors: BoxFridgeActor[] = [];
+let boxFridgeResizeObserver: ResizeObserver | null = null;
+
+function disposeBoxFridgeScene(): void {
+  if (boxFridgeFrame) cancelAnimationFrame(boxFridgeFrame);
+  boxFridgeFrame = 0;
+  boxFridgeResizeObserver?.disconnect();
+  boxFridgeResizeObserver = null;
+  if (boxFridgeScene) {
+    boxFridgeScene.traverse((object: any) => {
+      if (object.geometry) object.geometry.dispose?.();
+      if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material?.dispose?.());
+    });
+  }
+  if (boxFridgeRenderer) {
+    boxFridgeRenderer.renderLists?.dispose?.();
+    boxFridgeRenderer.dispose?.();
+  }
+  boxFridgeRenderer = null;
+  boxFridgeScene = null;
+  boxFridgeCamera = null;
+  boxFridgeActors = [];
+}
+
+function buildBoxFridgeFighterModel(fighter: Fighter): any {
+  if (fighter.isDrawnAlly && fighter.typeRef?.build) return fighter.typeRef.build({ ally: true });
+  if (fighter.evolved && fighter.typeRef?.evolvedBuild) return fighter.typeRef.evolvedBuild({ ally: true });
+  return fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips?.頭 }) || null;
+}
+
+function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
+  disposeBoxFridgeScene();
+  if (typeof THREE === 'undefined' || !canvas) return;
+
+  const width = Math.max(280, canvas.clientWidth || 560);
+  const height = Math.max(150, canvas.clientHeight || 190);
+  try {
+    boxFridgeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
+    boxFridgeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+    boxFridgeRenderer.setSize(width, height, false);
+    boxFridgeRenderer.outputEncoding = THREE.sRGBEncoding;
+    boxFridgeScene = new THREE.Scene();
+    boxFridgeScene.background = new THREE.Color(0xdff4f8);
+    boxFridgeScene.fog = new THREE.Fog(0xdff4f8, 15, 32);
+    boxFridgeCamera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
+    boxFridgeCamera.position.set(0, 5.4, 12.2);
+    boxFridgeCamera.lookAt(0, 1.65, -0.15);
+
+    boxFridgeScene.add(new THREE.HemisphereLight(0xffffff, 0x8caeb8, 1.45));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    keyLight.position.set(-4, 8, 6);
+    boxFridgeScene.add(keyLight);
+    const coolLight = new THREE.PointLight(0x9be7ff, 1.1, 18);
+    coolLight.position.set(0, 5.2, 2.4);
+    boxFridgeScene.add(coolLight);
+
+    const mat = (color: number, roughness = 0.78, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const shell = mat(0xeaf6f7, 0.5, 0.08);
+    const inner = mat(0xf7ffff, 0.8);
+    const shelfMat = mat(0xb9d8de, 0.38, 0.12);
+    const trim = mat(0x8fc4ce, 0.4, 0.18);
+    const glow = new THREE.MeshStandardMaterial({ color: 0xaff4ff, emissive: 0x6bcde0, emissiveIntensity: 0.45, roughness: 0.4 });
+    const addBox = (w: number, h: number, d: number, material: any, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      boxFridgeScene.add(mesh);
+      return mesh;
+    };
+
+    // 正面を開いた冷蔵庫の内装。側面・背面・天井・棚を立体的に組み立てる。
+    addBox(12.8, 8.2, 0.35, shell, 0, 3.9, -3.1);
+    addBox(0.36, 8.1, 6.7, shell, -6.2, 3.9, 0.05);
+    addBox(0.36, 8.1, 6.7, shell, 6.2, 3.9, 0.05);
+    addBox(12.2, 0.32, 6.6, shell, 0, 7.85, 0.05);
+    addBox(12.2, 0.35, 6.6, shell, 0, -0.02, 0.05);
+    addBox(11.9, 0.18, 5.8, inner, 0, 0.18, -0.02);
+    addBox(11.7, 0.16, 5.8, shelfMat, 0, 2.55, -0.15);
+    addBox(11.7, 0.16, 5.8, shelfMat, 0, 4.85, -0.15);
+    // 棚の前縁と青白い庫内灯
+    addBox(11.8, 0.12, 0.18, trim, 0, 2.66, 2.72);
+    addBox(11.8, 0.12, 0.18, trim, 0, 4.96, 2.72);
+    addBox(0.12, 5.9, 0.08, glow, -5.72, 4.0, 2.65);
+    addBox(0.12, 5.9, 0.08, glow, 5.72, 4.0, 2.65);
+    // 奥のパネルに冷気のラインを追加
+    for (let i = 0; i < 7; i++) {
+      const line = addBox(0.025, 5.6, 0.035, glow, -4.8 + i * 1.6, 3.9, -2.88);
+      line.material = glow;
+    }
+
+    const positions: Array<[number, number, number]> = [
+      [-4.2, 0.42, 0.9], [-1.45, 0.42, 0.55], [1.45, 0.42, 0.55], [4.2, 0.42, 0.9],
+      [-4.2, 2.78, 0.9], [-1.45, 2.78, 0.55], [1.45, 2.78, 0.55], [4.2, 2.78, 0.9],
+    ];
+    const showFighters = box.slice(0, 8);
+    showFighters.forEach((fighter, index) => {
+      const model = buildBoxFridgeFighterModel(fighter);
+      if (!model) return;
+      if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      bounds.getSize(size);
+      if (size.y > 0) model.scale.setScalar(Math.min(1, 1.08 / size.y));
+      const scaledBounds = new THREE.Box3().setFromObject(model);
+      const point = positions[index];
+      if (!point) return;
+      const baseY = point[1] - scaledBounds.min.y;
+      const baseX = point[0];
+      const baseZ = -0.12 + point[2] * 0.15;
+      model.position.set(baseX, baseY, baseZ);
+      model.rotation.y = (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);
+      boxFridgeScene.add(model);
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.57, 24),
+        new THREE.MeshBasicMaterial({ color: 0x4ebdd2, transparent: true, opacity: fighter === denpaSelectedFighter ? 0.9 : 0, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(baseX, point[1] + 0.03, baseZ);
+      boxFridgeScene.add(ring);
+      boxFridgeActors.push({
+        fighter, model, baseX, baseY, baseZ,
+        phase: index * 1.47,
+        walkRadiusX: 0.24 + (index % 3) * 0.045,
+        walkRadiusZ: 0.10 + (index % 2) * 0.035,
+        selectedRing: ring,
+      });
+    });
+
+    if (box.length > 8) {
+      const moreText = document.getElementById('box-fridge-more');
+      if (moreText) moreText.textContent = `ほか ${box.length - 8}体は下の一覧で確認できます`;
+    }
+
+    const resize = () => {
+      if (!boxFridgeRenderer || !boxFridgeCamera) return;
+      const w = Math.max(280, canvas.clientWidth || 560);
+      const h = Math.max(150, canvas.clientHeight || 190);
+      boxFridgeRenderer.setSize(w, h, false);
+      boxFridgeCamera.aspect = w / h;
+      boxFridgeCamera.updateProjectionMatrix();
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      boxFridgeResizeObserver = new ResizeObserver(resize);
+      boxFridgeResizeObserver.observe(canvas);
+    }
+    boxFridgeStartAt = performance.now();
+    const render = () => {
+      if (!boxFridgeRenderer || !boxFridgeScene || !boxFridgeCamera) return;
+      const partyModalEl = document.getElementById('party-modal');
+      if (!document.body.contains(canvas) || (partyModalEl && partyModalEl.style.display === 'none') || denpaRosterTab !== 'box') {
+        disposeBoxFridgeScene();
+        return;
+      }
+      const t = (performance.now() - boxFridgeStartAt) / 1000;
+      boxFridgeActors.forEach(actor => {
+        // 棚の同じ段の中で小さな楕円ルートを歩く。行き先に合わせて向きを変え、
+        // 足どりのリズムに合わせて上下・左右へ揺らす。
+        const walkPhase = t * 0.82 + actor.phase;
+        const nextX = actor.baseX + Math.sin(walkPhase) * actor.walkRadiusX;
+        const nextZ = actor.baseZ + Math.cos(walkPhase * 0.72) * actor.walkRadiusZ;
+        const dx = nextX - actor.model.position.x;
+        const dz = nextZ - actor.model.position.z;
+        actor.model.position.x = nextX;
+        actor.model.position.z = nextZ;
+        actor.model.position.y = actor.baseY + Math.abs(Math.sin(walkPhase * 6.2)) * 0.075;
+        if (Math.abs(dx) + Math.abs(dz) > 0.0005) actor.model.rotation.y = Math.atan2(dx, dz);
+        actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
+        const selected = actor.fighter === denpaSelectedFighter;
+        actor.selectedRing.material.opacity = selected ? 0.92 : 0;
+        actor.selectedRing.position.x = actor.model.position.x;
+        actor.selectedRing.position.z = actor.model.position.z;
+      });
+      boxFridgeRenderer.render(boxFridgeScene, boxFridgeCamera);
+      boxFridgeFrame = requestAnimationFrame(render);
+    };
+    render();
+  } catch (error) {
+    console.warn('ボックスの3D冷蔵庫シーンを初期化できませんでした', error);
+    disposeBoxFridgeScene();
+    const fallback = canvas.parentElement?.querySelector('.box-fridge-fallback') as HTMLElement | null;
+    if (fallback) fallback.hidden = false;
+  }
+}
 
 function renderDenpaRosterView(): void {
   const el = document.getElementById('party-roster');
@@ -539,7 +749,8 @@ function renderDenpaRosterView(): void {
     : denpaRosterTab === 'box'
     ? { icon: '❄️', title: 'ボックス', text: '島でおるすばんの仲間です。冷蔵庫で傷む速さが10分の1になります（止まりはしません）。冒険には出られず、経験値ももらえません。' }
     : { icon: '📋', title: 'ぜんいん', text: '⚔️パーティ＝冒険に出る　❄️ボックス＝島でおるすばん' };
-  const roleBannerHtml = `
+  // パーティタブ時はバナー不要（カードで十分伝わる）
+  const roleBannerHtml = denpaRosterTab === 'party' ? '' : `
     <div class="roster-role-banner ${denpaRosterTab}-role" role="region" aria-label="この画面の説明">
       <span class="roster-role-icon">${roleInfo.icon}</span>
       <p class="roster-role-desc"><strong>${roleInfo.title}</strong>　${roleInfo.text}</p>
@@ -550,10 +761,77 @@ function renderDenpaRosterView(): void {
   // 選択中キャラの決定
   // 主人公(あなた)は一覧に出さないので、編成バーで選んだときは一覧に居なくても選択を保つ
   if (!denpaSelectedFighter || (!denpaSelectedFighter.isTrainer && !filtered.some(e => e.f === denpaSelectedFighter))) {
-    denpaSelectedFighter = pageItems[0]?.f || allEntries[0]?.f || null;
+    // ボックスが空のときに、別画面のパーティメンバーを誤選択しない。
+    denpaSelectedFighter = pageItems[0]?.f || (denpaRosterTab === 'box' ? null : allEntries[0]?.f || null);
   }
 
-  // 15マス分のHTML生成
+  // ========== パーティタブ: P5X風ポートレートカード ==========
+  let partyCardsHtml = '';
+  if (denpaRosterTab === 'party') {
+    const partyFighters = getAllFighters();
+    const maxSlots = Math.max((typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) + 1, partyFighters.length);
+    // 属性ごとの背景グラデーション色
+    const ELEMENT_CARD_GRADIENTS: Record<string, string> = {
+      fire:   'linear-gradient(170deg, #3a1008 0%, #8b2010 35%, #c84520 65%, #ff7a3d 100%)',
+      water:  'linear-gradient(170deg, #0a1a3a 0%, #0f3870 35%, #1a60b0 65%, #3a9eff 100%)',
+      nature: 'linear-gradient(170deg, #0a2810 0%, #1a5028 35%, #2a7840 65%, #4aaf60 100%)',
+      dark:   'linear-gradient(170deg, #1a0a30 0%, #3a1870 35%, #5a28a8 65%, #8a50e0 100%)',
+      light:  'linear-gradient(170deg, #3a2800 0%, #7a5500 35%, #b08000 65%, #ffc040 100%)',
+    };
+    const defaultGrad = 'linear-gradient(170deg, #2a2a30 0%, #4a4a55 35%, #6a6a75 65%, #9a9aa5 100%)';
+
+    for (let i = 0; i < maxSlots; i++) {
+      const f = partyFighters[i];
+      if (f) {
+        const isLeader = !!f.isTrainer;
+        const isSelected = partyDetailOpen && (f === denpaSelectedFighter);
+        const hpPct = Math.max(0, Math.min(100, Math.round((f.hp / Math.max(1, f.maxHp)) * 100)));
+        const portraitUrl = typeof getPartyPortraitUrl === 'function' ? getPartyPortraitUrl(f) : getFighterIconUrl(f);
+        const elemGrad = f.element ? (ELEMENT_CARD_GRADIENTS[f.element] || defaultGrad) : defaultGrad;
+        const freshInfo = getDenpaFreshnessInfo(f);
+        const freshBadge = freshInfo && freshInfo.cls !== 'fresh'
+          ? `<div class="party-card-fresh-badge ${freshInfo.cls}">${freshInfo.icon}</div>`
+          : '';
+        const orderLabel = isLeader ? '👑 LEADER' : (['1st', '2nd', '3rd', '4th'][i - 1] || `${i}th`);
+        const partyIdx = i;
+
+        partyCardsHtml += `
+          <div class="party-portrait-card${isSelected ? ' selected' : ''}${isLeader ? ' leader' : ''}"
+               style="--card-bg: ${elemGrad};"
+               onclick="selectDenpaFighterByIndex(${partyIdx})"
+               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDenpaFighterByIndex(${partyIdx});}"
+               role="button" tabindex="0"
+               aria-expanded="${isSelected && partyDetailOpen}"
+               aria-label="${escapeHtml(f.name)}、${orderLabel}、Lv.${f.level || 1}">
+            <div class="party-card-order">${orderLabel}</div>
+            ${freshBadge}
+            <div class="party-card-portrait">
+              <img src="${portraitUrl}" alt="${escapeHtml(f.name)}" draggable="false">
+            </div>
+            <div class="party-card-info">
+              <span class="party-card-name">${escapeHtml(f.name)}</span>
+              <span class="party-card-lv">Lv.${f.level || 1}</span>
+              <div class="party-card-hp-track"><div class="party-card-hp-fill" style="width:${hpPct}%"></div></div>
+            </div>
+          </div>
+        `;
+      } else {
+        partyCardsHtml += `
+          <div class="party-portrait-card empty" role="button" tabindex="0"
+               onclick="switchDenpaTab('box')"
+               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchDenpaTab('box');}"
+               aria-label="空き枠 — ボックスから追加">
+            <div class="party-card-empty-icon">＋</div>
+            <div class="party-card-info">
+              <span class="party-card-name" style="opacity:0.6;">あき枠</span>
+            </div>
+          </div>
+        `;
+      }
+    }
+  }
+
+  // 15マス分のHTML生成 (all / box タブ用)
   let gridSlotsHtml = '';
   for (let i = 0; i < DENPA_GRID_SIZE; i++) {
     const item = pageItems[i];
@@ -599,7 +877,7 @@ function renderDenpaRosterView(): void {
 
   // 選択中キャラの操作バー(画面の下に固定。ここに「入れる／外す」の大きなボタンが出る)
   let detailBarHtml = '';
-  if (denpaSelectedFighter) {
+  if (denpaSelectedFighter && (denpaRosterTab !== 'party' || partyDetailOpen)) {
     const sel = denpaSelectedFighter;
     const isTrainer = !!sel.isTrainer;
     const isParty = isTrainer || allEntries.some(e => e.f === sel && e.isParty);
@@ -686,6 +964,7 @@ function renderDenpaRosterView(): void {
           ${compostBtnHtml}
           ${statusBtnHtml}
           ${equipBtnHtml}
+          ${denpaRosterTab === 'party' ? '<button class="denpa-btn-act secondary party-detail-close" onclick="closePartyCardDetail()" aria-label="詳細を閉じる">閉じる</button>' : ''}
         </div>
       </div>
     `;
@@ -696,37 +975,57 @@ function renderDenpaRosterView(): void {
       <div class="denpa-roster-scroll">
         <div class="denpa-roster-header">
           <div class="denpa-roster-title-area">
-            <span class="denpa-roster-title">${denpaRosterTab === 'box' ? 'なかまの れいぞうこ' : 'パーティ＆ボックス'}</span>
+            <span class="denpa-roster-title">${denpaRosterTab === 'box' ? 'ボックス（れいぞうこ）' : denpaRosterTab === 'party' ? 'パーティ編成' : 'なかま一覧'}</span>
             <span class="denpa-party-badge">パーティ ${partyCount}/${maxParty}体</span>
           </div>
           <div class="denpa-roster-tabs">
-            <button class="denpa-roster-tab${denpaRosterTab === 'all' ? ' active' : ''}" data-tab="all" aria-pressed="${denpaRosterTab === 'all'}" onclick="switchDenpaTab('all')">全員 ${allEntries.length}</button>
-            <button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" data-tab="party" aria-pressed="${denpaRosterTab === 'party'}" onclick="switchDenpaTab('party')">⚔️ パーティ ${partyCount}</button>
-            <button class="denpa-roster-tab${denpaRosterTab === 'box' ? ' active' : ''}" data-tab="box" aria-pressed="${denpaRosterTab === 'box'}" onclick="switchDenpaTab('box')">❄️ ボックス ${boxCount}</button>
+            ${denpaRosterTab === 'box'
+              ? `<button class="denpa-roster-tab" data-tab="party" aria-label="パーティへ戻る" onclick="renderPartyRoster({ locked: explorationPartyLocked })">← パーティへ戻る</button>
+                 <button class="denpa-roster-tab active" data-tab="box" aria-pressed="true">📦 ボックス ${boxCount}</button>`
+              : `<button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" data-tab="party" aria-pressed="${denpaRosterTab === 'party'}" onclick="switchDenpaTab('party')">⚔️ パーティ ${partyCount}</button>
+                 <button class="denpa-roster-tab" data-tab="box" aria-label="ボックスを開く" onclick="renderBoxRoster()">📦 ボックスへ ${boxCount}</button>`}
           </div>
         </div>
 
         ${roleBannerHtml}
 
-        ${renderDenpaPartyTray()}
-
-        <div class="denpa-interaction-guide" role="note">👆 カードを選ぶと、下に入れかえボタンが出るよ</div>
-
-        <div class="denpa-grid-wrapper">
-          <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
-          <div class="denpa-roster-grid">
-            ${gridSlotsHtml}
+        ${denpaRosterTab === 'party' ? `
+          <div class="party-portrait-cards-wrapper">
+            ${partyCardsHtml}
           </div>
-          <button class="denpa-page-arrow" onclick="changeDenpaPage(1)" ${denpaRosterPage >= totalPages - 1 ? 'disabled' : ''}>＞</button>
-        </div>
-        <div class="denpa-roster-footer">
-          <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
-        </div>
+          <div class="party-cards-hint">カードを選ぶと、下にステータスと操作が表示されます</div>
+        ` : `
+          ${denpaRosterTab === 'box' ? `
+            <section class="box-fridge-showcase" aria-label="冷蔵庫の中で過ごす仲間たち">
+              <div class="box-fridge-heading"><span>❄️ ひんやり冷蔵庫</span><span>${boxCount}体 おるすばん中</span></div>
+              <canvas id="box-fridge-canvas" class="box-fridge-canvas" aria-label="冷蔵庫の中を仲間たちが歩き回る3Dシーン"></canvas>
+              <div class="box-fridge-fallback" hidden>❄️ 冷蔵庫の中で仲間たちがおるすばん中</div>
+              <div class="box-fridge-caption">仲間たちはここでひと休み。鮮度の減りはパーティの10分の1です。</div>
+              <div id="box-fridge-more" class="box-fridge-more"></div>
+            </section>
+          ` : renderDenpaPartyTray()}
+
+          <div class="denpa-interaction-guide" role="note">仲間を選ぶと、下に入れかえ・詳細ボタンが表示されます</div>
+
+          <div class="denpa-grid-wrapper">
+            <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
+            <div class="denpa-roster-grid">
+              ${gridSlotsHtml}
+            </div>
+            <button class="denpa-page-arrow" onclick="changeDenpaPage(1)" ${denpaRosterPage >= totalPages - 1 ? 'disabled' : ''}>＞</button>
+          </div>
+          <div class="denpa-roster-footer">
+            <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
+          </div>
+        `}
       </div>
 
       ${detailBarHtml}
     </div>
   `;
+  const fridgeCanvas = el.querySelector('#box-fridge-canvas') as HTMLCanvasElement | null;
+  if (fridgeCanvas) initBoxFridgeScene(fridgeCanvas);
+  else disposeBoxFridgeScene();
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
 
@@ -753,8 +1052,14 @@ window.changeDenpaPage = function(delta: number) {
 };
 
 window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
-  denpaRosterTab = tab;
+  if (tab === 'box') { renderBoxRoster(); return; }
+  if (tab === 'party') { renderPartyRoster({ locked: explorationPartyLocked }); return; }
+  denpaRosterTab = 'all';
   denpaRosterPage = 0;
+  const titleEl = document.getElementById('party-modal-title');
+  if (titleEl) titleEl.textContent = 'なかま一覧';
+  const openBoxBtnEl = document.getElementById('btn-open-box');
+  if (openBoxBtnEl) openBoxBtnEl.textContent = '📦 ボックスへ';
   renderDenpaRosterView();
 };
 
@@ -763,19 +1068,22 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
   explorationPartyLocked = !!options.locked;
   // 初回表示では主人公ではなく、実際に編成を入れ替えられる仲間を選択する。
   // ボックス案内の「ボックスへ」操作も、この選択状態から開始できるようにする。
-  denpaSelectedFighter = party[0] || TRAINER;
+  denpaSelectedFighter = TRAINER;
+  partyDetailOpen = false;
   equipmentPreviewItemId = null;
   equipmentSelectedPart = '頭';
   document.getElementById('party-box')?.classList.remove('equipment-mode');
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
-  if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = explorationPartyLocked ? 'none' : '';
+  const titleEl = document.getElementById('party-modal-title');
+  if (titleEl) titleEl.textContent = 'パーティ編成';
   const openBoxBtnEl = document.getElementById('btn-open-box')!;
   if (openBoxBtnEl) {
     openBoxBtnEl.style.display = '';
-    openBoxBtnEl.textContent = explorationPartyLocked ? 'ボックスへ（たべる）' : 'ボックスを開く';
+    openBoxBtnEl.textContent = '📦 ボックスへ';
   }
 
-  denpaRosterTab = 'all';
+  denpaRosterTab = 'party';
   renderDenpaRosterView();
 }
 window.renderPartyRoster = renderPartyRoster;
@@ -784,11 +1092,24 @@ function renderBoxRoster() {
   if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
   const el = document.getElementById('party-roster');
   if (el) el.classList.remove('split-roster');
-  
+  const titleEl = document.getElementById('party-modal-title');
+  if (titleEl) titleEl.textContent = 'ボックス（れいぞうこ）';
+  const autoEquipBtnEl = document.getElementById('btn-auto-equip');
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
+  const openBoxBtnEl = document.getElementById('btn-open-box');
+  if (openBoxBtnEl) openBoxBtnEl.textContent = '← パーティへ戻る';
   denpaRosterTab = 'box';
+  partyDetailOpen = false;
+  denpaRosterPage = 0;
+  denpaSelectedFighter = box[0] || null;
   renderDenpaRosterView();
 }
 window.renderBoxRoster = renderBoxRoster;
+
+window.togglePartyBoxScreen = function(): void {
+  if (denpaRosterTab === 'box') renderPartyRoster({ locked: explorationPartyLocked });
+  else renderBoxRoster();
+};
 
 window.actionCallFromBox = function(index: number) {
   if (explorationPartyLocked) {
@@ -1157,6 +1478,7 @@ document.getElementById('btn-open-party')!.addEventListener('click', () => {
 });
 
 document.getElementById('btn-party-close')!.addEventListener('click', () => {
+  disposeBoxFridgeScene();
   partyModal.style.display = 'none';
   // 2026/08/03 修正: 探索中に開いた場合は島のBGMに切り替えず、そのステージのBGMに戻す
   if (typeof playBgm === 'function') {

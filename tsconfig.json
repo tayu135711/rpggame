@@ -3,7 +3,8 @@
     "target": "ES2021",
     "lib": [
       "ES2021",
-      "DOM"
+      "DOM",
+      "DOM.Iterable"
     ],
     "useDefineForClassFields": true,
     "module": "ESNext",
@@ -73,9 +74,11 @@
     "js/models-stage1.ts",
     "js/models-stage2-3.ts",
     "js/models-stage4-5.ts",
+    "js/models-stage4-5-sculpt.ts",
     "js/models-stage6.ts",
     "js/models-stage7.ts",
     "js/models-stage8.ts",
+    "js/models-stage6-8-sculpt.ts",
     "js/models-stage9.ts",
     "js/models-stage11.ts",
     "js/models-stage12.ts",

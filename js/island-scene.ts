@@ -108,6 +108,49 @@ water.rotation.x = -Math.PI / 2;
 water.position.y = -0.08;
 islandScene.add(water);
 
+/* ---------------------------------------------------------
+   海面の微細な波紋
+   島の外周にごく控えめな波紋を流し、静止画のように見える水面へ
+   小さな環境アニメーションを加える。描画負荷を抑えるため少数の
+   RingGeometryだけを使い、既存の島レンダラー・画質設定をそのまま利用。
+--------------------------------------------------------- */
+const islandOceanRipples: Array<{ mesh: any; phase: number; radius: number; angle: number; speed: number }> = [];
+const islandRippleGeometry = new THREE.RingGeometry(0.12, 0.18, 20);
+const islandRippleMaterial = new THREE.MeshBasicMaterial({
+  color: 0xc5efff,
+  transparent: true,
+  opacity: 0.18,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+for (let i = 0; i < 7; i++) {
+  const mesh = new THREE.Mesh(islandRippleGeometry, islandRippleMaterial);
+  const angle = (i / 7) * Math.PI * 2 + 0.24;
+  const radius = 15.2 + (i % 3) * 2.25;
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(Math.cos(angle) * radius, -0.052, Math.sin(angle) * radius);
+  mesh.renderOrder = 2;
+  mesh.scale.setScalar(0.65 + (i % 2) * 0.18);
+  islandScene.add(mesh);
+  islandOceanRipples.push({ mesh, phase: (i / 7) * Math.PI * 2, radius, angle, speed: 0.34 + (i % 3) * 0.045 });
+}
+let islandAtmosphereTime = 0;
+function updateIslandAtmosphere(dt: number): void {
+  islandAtmosphereTime += Math.min(Math.max(dt, 0), 0.05);
+  islandOceanRipples.forEach((ripple) => {
+    const phase = (islandAtmosphereTime * ripple.speed + ripple.phase) % (Math.PI * 2);
+    const progress = (phase / (Math.PI * 2));
+    const scale = 0.55 + progress * 1.75;
+    ripple.mesh.scale.setScalar(scale);
+    ripple.mesh.material.opacity = 0.2 * Math.sin(progress * Math.PI);
+    // 波紋は海岸線の外側をゆっくり漂い、島の周囲に奥行きをつくる。
+    const drift = Math.sin(islandAtmosphereTime * 0.11 + ripple.phase) * 0.18;
+    ripple.mesh.position.x = Math.cos(ripple.angle) * (ripple.radius + drift);
+    ripple.mesh.position.z = Math.sin(ripple.angle) * (ripple.radius + drift);
+  });
+}
+(window as any).updateIslandAtmosphere = updateIslandAtmosphere;
+
 // 砂浜
 // 2026/09/28 修正: 「島がまぶしい」対策で、明るい光の下でも白飛びしにくいよう少し濃くした(0xf0d89a→0xdfc17a)
 const sand = new THREE.Mesh(

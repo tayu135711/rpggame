@@ -2646,6 +2646,38 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   assert.ok(scene.includes('islandShop.position.set(-6.5, 0, -2.6)') && scene.includes('islandHouse.position.set(6.5, 0, -2.6)'), '店や家の建物は移動対象に含めない');
 });
 
+
+// 2026/11/17 追加: くうたび パーティA案・冷蔵庫3D・イベント周回の回帰防止
+{
+  const dex = fs.readFileSync(path.join(__dirname, '..', 'js/island-dex.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const party = fs.readFileSync(path.join(__dirname, '..', 'js/party.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'css/style.css'), 'utf8').replace(/\r\n/g, '\n');
+  const event = fs.readFileSync(path.join(__dirname, '..', 'js/event-stage.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const save = fs.readFileSync(path.join(__dirname, '..', 'js/save.ts'), 'utf8').replace(/\r\n/g, '\n');
+
+  test('パーティA案: 3Dポートレートは192×320で撮影し、属性背景・LEADER・順番を表示する', () => {
+    assert(party.includes('_portraitCanvas.width  = 192') && party.includes('_portraitCanvas.height = 320'), 'ポートレート撮影サイズが192×320');
+    assert(dex.includes('👑 LEADER') && dex.includes("['1st', '2nd', '3rd', '4th'][i - 1]"), 'リーダーと仲間の順番を正しく表示する');
+    assert(dex.includes('ELEMENT_CARD_GRADIENTS') && dex.includes('party-portrait-card empty'), '属性別背景と＋の空き枠がある');
+  });
+  test('パーティA案: 初期表示はカード中心、選択すると詳細が開き、閉じられる', () => {
+    assert(dex.includes('partyDetailOpen = false;'), '初期状態で詳細を閉じる');
+    assert(dex.includes("denpaRosterTab !== 'party' || partyDetailOpen"), 'パーティ画面では選択後だけ詳細バーを表示する');
+    assert(dex.includes('window.closePartyCardDetail') && dex.includes('party-detail-close'), '詳細を閉じる操作がある');
+    assert(dex.includes("if (denpaRosterTab === 'party') partyDetailOpen = true;"), 'カード選択で詳細を開く');
+  });
+  test('ボックス3D: 冷蔵庫内の仲間は棚ごとの経路を歩き、進行方向へ向きを変える', () => {
+    assert(dex.includes('box-fridge-showcase') && dex.includes('box-fridge-canvas'), '冷蔵庫シーンを表示する');
+    assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
+    assert(dex.includes('Math.atan2(dx, dz)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
+  });
+  test('イベント第1章: 船長撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
+    assert(event.includes('【第1章 完】実りのオアシスの物語はここで完結'), 'ボス撃破で章の物語が完結する');
+    assert(event.includes('claimedBossMilestones') && event.includes('{ count: 3, coins: 500') && event.includes('{ count: 5, coins: 1000') && event.includes('{ count: 10, coins: 2500'), '船長3/5/10勝の段階報酬がある');
+    assert(save.includes('claimedBossMilestones?: number[]'), '新しい達成済み報酬をセーブデータに含める');
+  });
+}
+
 console.log('\n=====================================');
 console.log(`Total: ${passedTests + failedTests}, Passed: ${passedTests}, Failed: ${failedTests}`);
 console.log('=====================================\n');

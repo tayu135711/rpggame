@@ -24,6 +24,7 @@
     "test:village-reach": "node test/test_village_reach.js",
     "test:tutorial-cursor": "node test/test_tutorial_cursor.js",
     "test:ui-foundation": "node test/test_ui_foundation.js",
+    "test:party-layout": "node scripts/e2e-party-layout.mjs",
     "check:window-sync": "node scripts/check-window-sync.js"
   },
   "repository": {

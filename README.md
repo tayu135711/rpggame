@@ -127,6 +127,13 @@ npm run test:village
 npm run test:village-reach
 ```
 
+パーティ画面の見た目の崩れ検査(PC幅1280×720とスマホ幅390×844で、操作ボタンの帯が画面内に収まり、「とじる」と重ならず、一覧をスクロールしても動かないことを確認)。先に`npm run build`が必要です。ブラウザを使うため`npm test`には含めていません。
+
+```bash
+npm run build
+npm run test:party-layout
+```
+
 ## ファイル構成
 
 | 場所 | 内容 |

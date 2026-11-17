@@ -73,6 +73,8 @@ let eventGardenBoss: any = null;
 let eventGardenBossHp = 3;
 let eventGardenBossCooldown = 0;
 let eventGardenBossPromptCooldown = 0;
+let eventGardenKillsSinceBoss = 0; // 船長を倒してから撃退した海賊ゾンビの数(再戦の登場条件。この訪問中だけ数える)
+const EVENT_GARDEN_BOSS_REMATCH_KILLS = 8;
 let eventGardenQuestHud: HTMLElement | null = null;
 
 function getEventGardenSaveState(): EventGardenSaveState {
@@ -366,6 +368,7 @@ function leaveEventGardenStage(): void {
   unmountEventGardenQuestHud();
   eventGardenBoss = null;
   eventGardenBossHp = 3;
+  eventGardenKillsSinceBoss = 0;
   eventGardenBossCooldown = 0;
 
   // 装飾メッシュ・浮島・海面の片付け
@@ -479,14 +482,25 @@ function defeatEventGardenFoe(f: EventGardenFoe, isJumpStomp: boolean): void {
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   if (typeof window.saveGame === 'function') window.saveGame(false);
 
-  // 8体撃退で船長が源泉を守る姿を現す。
-  if (eventGardenProgress.piratesDefeated >= 8 && eventGardenBoss) {
-    eventGardenBoss.visible = true;
-    if (eventGardenProgress.piratesDefeated === 8 && typeof window.showDialogue === 'function') {
-      window.showDialogue([
-        { name: '案内', text: '海賊ゾンビを8体撃退した！源泉を封じていたカビカビ船長が姿を現した！' },
-        { name: 'カビカビ船長', text: 'ここから先は通さんぞ！ジャンプで3回、ワシを踏みつけてみろ！' },
-      ]);
+  // 初回: 8体撃退で船長が現れる。クリア後: 船長を倒してから8体撃退するたびに再戦にやってくる。
+  // (2026/11/17 修正: 倒した直後の1体で、体力0の船長がすぐ復活して1回踏むだけで毎回報酬が出る不具合)
+  if (eventGardenBoss && !eventGardenBoss.visible) {
+    const isFirstAppearance = !eventGardenProgress.bossCleared;
+    if (!isFirstAppearance) eventGardenKillsSinceBoss++;
+    const appears = isFirstAppearance ? eventGardenProgress.piratesDefeated >= 8 : eventGardenKillsSinceBoss >= EVENT_GARDEN_BOSS_REMATCH_KILLS;
+    if (appears) {
+      eventGardenBossHp = 3;
+      eventGardenBossCooldown = 1.5;
+      (eventGardenBoss.userData.hpOrbs || []).forEach((orb: any) => { orb.visible = true; });
+      eventGardenBoss.visible = true;
+      if (typeof window.showDialogue === 'function') {
+        window.showDialogue(isFirstAppearance ? [
+          { name: '案内', text: '海賊ゾンビを8体撃退した！源泉を封じていたカビカビ船長が姿を現した！' },
+          { name: 'カビカビ船長', text: 'ここから先は通さんぞ！ジャンプで3回、ワシを踏みつけてみろ！' },
+        ] : [
+          { name: 'カビカビ船長', text: 'リベンジに来たぞ！今度こそ負けん！（ジャンプで3回踏みつけよう）' },
+        ]);
+      }
     }
   }
   updateEventGardenQuestHud();
@@ -561,6 +575,7 @@ function defeatEventGardenBoss(): void {
   eventGardenBoss.visible = false;
   eventGardenProgress.bossCleared = true;
   eventGardenProgress.bossWins += 1;
+  eventGardenKillsSinceBoss = 0;
 
   const compostState = typeof window.getCompostSaveState === 'function'
     ? window.getCompostSaveState()
@@ -683,6 +698,7 @@ function setupEventStageGarden(): void {
 
   eventGardenBoss = null;
   eventGardenBossHp = 3;
+  eventGardenKillsSinceBoss = 0;
   eventGardenBossCooldown = 0;
   eventGardenBossPromptCooldown = 0;
   mountEventGardenQuestHud();

@@ -780,6 +780,7 @@ function renderDenpaRosterView(): void {
     };
     const defaultGrad = 'linear-gradient(170deg, #2a2a30 0%, #4a4a55 35%, #6a6a75 65%, #9a9aa5 100%)';
 
+    let boxGuidePickMarked = false; // 体験型ガイドが指す「最初の仲間カード」の目印(1枚だけ)
     for (let i = 0; i < maxSlots; i++) {
       const f = partyFighters[i];
       if (f) {
@@ -794,13 +795,14 @@ function renderDenpaRosterView(): void {
           : '';
         const orderLabel = isLeader ? '👑 LEADER' : (['1st', '2nd', '3rd', '4th'][i - 1] || `${i}th`);
         const partyIdx = i;
+        const boxGuidePickAttr = (!isLeader && !boxGuidePickMarked) ? (boxGuidePickMarked = true, ' data-box-guide="pick"') : '';
 
         partyCardsHtml += `
           <div class="party-portrait-card${isSelected ? ' selected' : ''}${isLeader ? ' leader' : ''}"
                style="--card-bg: ${elemGrad};"
                onclick="selectDenpaFighterByIndex(${partyIdx})"
                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDenpaFighterByIndex(${partyIdx});}"
-               role="button" tabindex="0"
+               role="button" tabindex="0"${boxGuidePickAttr}
                aria-expanded="${isSelected && partyDetailOpen}"
                aria-label="${escapeHtml(f.name)}、${orderLabel}、Lv.${f.level || 1}">
             <div class="party-card-order">${orderLabel}</div>
@@ -2559,6 +2561,10 @@ function boxGuideCurrentStep(): BoxGuideStep | null {
     if (inBoxView) {
       // まだ預けていないのにボックス画面を開いた人は、パーティ画面へ戻してあげる
       return { key: 'toParty', selector: '#party-roster .denpa-roster-tab[data-tab="party"]', label: 'パーティへ', progress: '' };
+    }
+    // 2026/11/17: パーティ画面の詳細パネルは閉じた状態で始まる。先に仲間のカードをタップしてもらう
+    if (!document.querySelector('#party-roster [data-box-guide="send"]')) {
+      return { key: 'pick', selector: '#party-roster [data-box-guide="pick"]', label: 'なかまを選ぶ', progress: '3/5' };
     }
     return { key: 'send', selector: '#party-roster [data-box-guide="send"]', label: 'ボックスへ', progress: '3/5' };
   }

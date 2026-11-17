@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v103'; // 2026/11/16: パーティ画面の作り直し・イベントステージ説明・島/宝箱の不具合修正。旧キャッシュを捨てさせる
+const CACHE_VERSION = 'v104'; // 2026/11/16: パーティ画面の作り直し・イベントステージ説明・島/宝箱の不具合修正。旧キャッシュを捨てさせる
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -74,6 +74,9 @@ const PRECACHE_URLS = [
   './js/models-stage11.js',
   './js/models-stage12.js',
   './js/models-stage14-16.js',
+  './js/models-stage4-5-sculpt.js',
+  './js/models-stage6-8-sculpt.js',
+  './js/models-stage9-16-sculpt.js',
   './js/models-enemy-types.js',
   './js/story-entrance.js',
   './js/knowledge.js',

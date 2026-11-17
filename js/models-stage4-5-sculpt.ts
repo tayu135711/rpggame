@@ -9,7 +9,7 @@
   };
   const sphere = (g: any,c:number,x:number,y:number,z:number,sx:number,sy:number,sz:number) => { const m=mesh(g,new T.SphereGeometry(1,12,10),material(c),x,y,z);m.scale.set(sx,sy,sz);return m; };
   const tube = (g:any,c:number,pts:number[][],r:number) => mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),18,r,7,false),material(c),0,0,0);
-  const wrap = (name:string, detail:(g:any)=>void) => { const original=w[name]; if(typeof original!=='function'||original.__sculpted45)return; const fn=function(...args:any[]){const g=original.apply(this,args);if(g&&g.add)detail(g);return g;};fn.__sculpted45=true;w[name]=fn; };
+  const wrap = (name:string, detail:(g:any)=>void) => { const original=w[name]; if(typeof original!=='function'||original.__sculpted45)return; const fn=function(this:any,...args:any[]){const g=original.apply(this,args);if(g&&g.add)detail(g);return g;};fn.__sculpted45=true;w[name]=fn; };
   // Crabman: articulated abdomen plates, knuckle joints, shell ridges and whisker-like feelers.
   wrap('buildCrabMan',g=>{
     for(let i=0;i<4;i++){const y=0.24+i*0.075;mesh(g,new T.BoxGeometry(0.38-i*0.045,0.045,0.055),material(0x8e3022,0.58),0,y,0.2,0,0,0);}

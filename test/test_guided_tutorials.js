@@ -322,7 +322,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // 本物のボタンを押して、パーティ画面を開く
     doc.getElementById('btn-open-party').click();
     check('パーティ画面が開く(本物のボタン)', partyModal.style.display === 'flex');
-    check('パーティ画面に「ボックスへ」ボタンが出ている', !!sendBtn());
+    // 2026/11/17: パーティ画面は詳細パネルを閉じて始まるので、まず仲間のカードを指す
+    tick();
+    check('パーティ画面では、まず仲間のカードを指す(3/5)', last().tutorialTarget === '#party-roster [data-box-guide="pick"]' && last().tutorialProgress === '3/5', JSON.stringify(last()));
+    const pickCard = doc.querySelector('#party-roster [data-box-guide="pick"]');
+    check('仲間のカードが1枚だけ目印つきで出ている', !!pickCard && doc.querySelectorAll('#party-roster [data-box-guide="pick"]').length === 1);
+    if (pickCard) pickCard.click();
+    check('カードを選ぶと「ボックスへ」ボタンが出ている', !!sendBtn());
     tick();
     check('パーティ画面では「ボックスへ」を指す(3/5)', last().tutorialTarget === '#party-roster [data-box-guide="send"]' && last().tutorialCursorLabel === 'ボックスへ' && last().tutorialProgress === '3/5', JSON.stringify(last()));
 
@@ -362,6 +368,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('預ける前にボックス画面を開いたら、「パーティへ」(戻るタブ)を指す', last().tutorialTarget === '#party-roster .denpa-roster-tab[data-tab="party"]' && last().tutorialCursorLabel === 'パーティへ', JSON.stringify(last()));
     //   4b) 預けたあとパーティ画面を閉じる → 次に島を開いたとき続きから(メニューを指す・進み具合は出さない)
     ev('renderPartyRoster({ locked: false });'); tick();
+    doc.querySelector('#party-roster [data-box-guide="pick"]').click(); // 詳細パネルは閉じて始まるので、先にカードを選ぶ
     sendBtn().click(); tick();
     ev('partyModal.style.display = "none";'); tick();
     check('預けたあとに画面を閉じたら、メニューを指す(続きから)', state().active && state().sentOnce && last().tutorialTarget === '#btn-island-menu-toggle' && last().tutorialProgress === '', JSON.stringify(last()));

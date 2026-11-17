@@ -9571,53 +9571,74 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .equip-sub:empty { display: none; }
 .equip-look { font-size: var(--fs-xs); font-weight: 800; color: var(--c-purple-700); }
 
-/* ===== パーティ＆ボックス画面 寄り添いUI改善 (2026/11/16) ===== */
+/* ===== パーティ＆ボックス画面 寄り添いUI改善 (2026/11/16) =====
+   ねらい
+   ① 操作ボタン(詳細バー)は画面の下に固定。説明が増えても、ボタンが画面の外へ押し出されない
+   ② 説明は各タブ1〜2行だけ。「パーティ＝緑 / ボックス＝青」の色で、どちらの話かを見分けやすくする
+   ③ 上の一覧だけがスクロールする(詳細バーと「とじる」は動かない) */
+#party-box:not(.equipment-mode) .denpa-roster-view {
+  overflow: hidden;
+}
+#party-box:not(.equipment-mode) .denpa-roster-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+#party-box:not(.equipment-mode) .denpa-detail-bar {
+  flex: 0 0 auto;
+  margin-top: 6px;
+  border-width: 3px;
+}
+.denpa-tab-box .denpa-detail-bar {
+  border-color: var(--c-blue-600);
+}
+
+/* 画面の説明(各タブ1〜2行) */
 .roster-role-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 3px 0 5px;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--c-green-50);
-  border: 1.5px solid var(--c-green-300);
-  line-height: 1.35;
+  border: 1.5px solid var(--c-green-300b);
+  line-height: 1.4;
 }
 .roster-role-banner.box-role {
-  background: var(--c-sky-50, rgba(224, 242, 254, 0.65));
-  border-color: var(--c-sky-300, rgba(125, 211, 252, 0.85));
-}
-.roster-role-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
+  background: var(--c-gray-50b);
+  border-color: var(--c-blue-600);
 }
 .roster-role-icon {
-  font-size: var(--fs-sm);
+  flex: 0 0 auto;
+  font-size: var(--fs-md);
   line-height: 1;
 }
-.roster-role-title {
+.roster-role-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
   font-size: var(--fs-xs);
-  font-weight: 900;
-  color: var(--c-green-900);
-  flex: 1;
+  font-weight: 700;
+  color: var(--ink);
 }
-.roster-role-banner.box-role .roster-role-title {
+.roster-role-desc strong {
+  color: var(--c-green-800);
+}
+.roster-role-banner.box-role .roster-role-desc strong {
   color: var(--c-blue-900);
 }
-.roster-role-desc {
-  margin: 0;
-  font-size: var(--fs-xs);
-  color: var(--c-gray-700);
-  line-height: 1.35;
-}
 .roster-role-help-btn {
+  flex: 0 0 auto;
   margin: 0;
-  padding: 2px 7px;
+  padding: 4px 8px;
   font-size: var(--fs-xs);
   font-weight: 800;
   border-radius: 10px;
   background: var(--white);
-  border: 1px solid var(--c-amber-400);
-  color: var(--c-amber-800);
+  border: 1.5px solid var(--c-amber-400);
+  color: var(--c-orange-800);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -9625,72 +9646,24 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   transform: translateY(1px);
 }
 
-.denpa-guide-steps-flow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  width: 100%;
-}
-.denpa-step-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: var(--fs-xs);
-  color: var(--c-green-900);
-}
-.denpa-step-badge .step-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: var(--c-green-600);
-  color: var(--white);
-  font-size: var(--fs-xs);
-  font-weight: 900;
-  line-height: 1;
-}
-.denpa-step-arrow {
-  color: var(--c-green-500);
-  font-weight: 900;
-  font-size: var(--fs-xs);
-}
-.denpa-guide-legend-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  font-size: var(--fs-xs);
-  flex-wrap: wrap;
-}
-
+/* えらび中のカード / 目印 */
 .denpa-slot-selected-tag {
   position: absolute;
   top: -6px;
   left: 50%;
   transform: translateX(-50%);
   background: var(--c-amber-400);
-  color: var(--c-amber-950);
+  color: var(--c-brown-950);
   font-size: var(--fs-xs);
   font-weight: 900;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 8px;
   border: 1px solid var(--white);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   white-space: nowrap;
   pointer-events: none;
   z-index: 7;
-  animation: denpa-select-bounce 1s infinite alternate ease-in-out;
 }
-@keyframes denpa-select-bounce {
-  0% { transform: translateX(-50%) translateY(0); }
-  100% { transform: translateX(-50%) translateY(-2px); }
-}
-
 .denpa-slot-role-tag {
   position: absolute;
   bottom: 2px;
@@ -9705,29 +9678,28 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   z-index: 4;
 }
 .denpa-slot-role-tag.party {
-  background: rgba(46, 125, 50, 0.88);
+  background: var(--c-green-600);
 }
 .denpa-slot-role-tag.box {
-  background: rgba(30, 136, 229, 0.88);
+  background: var(--c-blue-600);
+}
+.denpa-tray-slot.selected {
+  outline: 3px solid var(--c-amber-400);
+  outline-offset: 1px;
 }
 
-.denpa-detail-selection-hint {
-  display: flex;
+/* 詳細バー: いまどちらの仲間か + 大きな入れかえボタン */
+.denpa-detail-name-row {
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-.denpa-selection-label {
-  font-size: var(--fs-xs);
-  font-weight: 800;
-  color: var(--c-gray-600);
 }
 .denpa-detail-role-pill {
   font-size: var(--fs-xs);
   font-weight: 900;
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 10px;
   color: var(--white);
+  white-space: nowrap;
 }
 .denpa-detail-role-pill.party {
   background: var(--c-green-600);
@@ -9735,9 +9707,67 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .denpa-detail-role-pill.box {
   background: var(--c-blue-600);
 }
+.denpa-btn-act.swap {
+  min-height: 44px;
+  padding: 6px 16px;
+  font-size: var(--fs-sm);
+  font-weight: 900;
+  border-width: 2px;
+}
+.denpa-btn-act.swap.remove {
+  background: var(--c-blue-600);
+  border-color: var(--c-blue-800);
+}
+.denpa-swap-hint {
+  flex-basis: 100%;
+  order: 1;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--c-red-700);
+  text-align: right;
+}
+.denpa-detail-actions .roster-action-disabled {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  padding: 4px 6px;
+}
 
-.denpa-tray-slot.selected {
-  outline: 3px solid var(--c-amber-400);
-  outline-offset: 1px;
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.6);
+/* 一覧の最下段が半分切れないよう、背の低い画面ではマスを少し小さくする。新鮮なときは「新鮮」の表示だけで足りるので注釈は省く */
+#party-box:not(.equipment-mode) .denpa-roster-grid {
+  height: clamp(140px, 24vh, 250px);
+}
+.denpa-freshness-note.fresh {
+  display: none;
+}
+
+/* スマホ幅: タブを横いっぱいに3等分して折り返さない。補足の小さな文は省く */
+@media (max-width: 560px) {
+  #party-box:not(.equipment-mode) .denpa-roster-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  #party-box:not(.equipment-mode) .denpa-roster-tabs {
+    width: 100%;
+  }
+  #party-box:not(.equipment-mode) .denpa-roster-tab {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 4px 2px;
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+  }
+  .denpa-party-tray-title span:last-child {
+    display: none;
+  }
+}
+
+/* カードの枠の色でも見分けられるようにする(パーティ=緑 / ボックス=青)。スマホでは文字の目印を出さない */
+.denpa-slot.in-box {
+  border-color: var(--c-blue-600);
+}
+@media (max-width: 560px) {
+  .denpa-slot-role-tag {
+    display: none;
+  }
 }

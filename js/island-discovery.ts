@@ -360,7 +360,7 @@ function updateIslandDiscoveries(dt: number): void {
   updateLookoutBeams(dt);
   // 2026/11/16 変更: ひろい屋はイベントステージへ移設したため、島では非表示・非対話にする
   forageNpc.visible = false;
-  const npcHint = null;
+  const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
 
   let nearDiscovery: IslandDiscoveryDef | null = null;
   for (const def of ISLAND_DISCOVERIES) {
@@ -400,7 +400,7 @@ function updateIslandDiscoveries(dt: number): void {
   } else if (nearLookout) {
     setIslandDiscoveryHint('Z / Enter / Space で 島を見わたす');
   } else {
-    setIslandDiscoveryHint(npcHint);
+    setIslandDiscoveryHint(null);
   }
 }
 

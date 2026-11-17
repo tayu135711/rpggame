@@ -14,8 +14,11 @@
  *    消費期限の切れた仲間や、ゾンビから奪還した栄養を投入して丘を育てる。
  * 4. 旅のひろい屋（実りの物々交換所）:
  *    収穫した野いちご・木の実を、回復薬・復活薬・限定装備「旅人の守り」と物々交換！
- * 5. ペルソナ風スタイリッシュカットイン:
- *    先制アタックや物々交換成立時に、斜め帯とド派手な演出が炸裂！
+ * 5. あそびかたの手引き:
+ *    桟橋の「あそびかたの手引き」看板(Z / Enter)と、ひろい屋の「あそびかたを聞く」で
+ *    いつでも説明を読み返せる。初めて来た時は案内役が一度だけ説明する。
+ *
+ * 2026/11/16: 先制アタック・物々交換成立時の「ペルソナ風カットイン」は不要との要望で廃止した。
  */
 
 interface HarvestTradeItem {
@@ -41,7 +44,7 @@ interface EventGardenFoe {
 
 let eventGardenSceneActive = false;
 let eventGardenTime = 0;
-let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | null = null;
+let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | null = null;
 let eventGardenKeyWasDown = false;
 
 // イベントステージ用の装飾・島オブジェクト保持
@@ -309,10 +312,6 @@ function leaveEventGardenStage(): void {
     window.scene.remove(forageNpc);
     forageNpc.visible = false;
   }
-
-  // カットインUIを隠す
-  const cutEl = document.getElementById('persona-event-cutin');
-  if (cutEl) cutEl.style.opacity = '0';
 
   // 島のオーバーレイを開く
   if (typeof (window as any).openIslandOverlay === 'function') {

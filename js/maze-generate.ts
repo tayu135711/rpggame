@@ -834,11 +834,15 @@ function openChest(chest: MazeChest): void {
     ];
 
     const dropChance = typeof window.CHEST_EQUIP_DROP_CHANCE === 'number' ? window.CHEST_EQUIP_DROP_CHANCE : 0.45;
+    // 2026/11/16 修正: 開封ダイアログ(下の chestDialogueLines)でも使うので、ブロックの外で宣言する
+    // (以前はブロック内の const を外から参照しており、宝箱を開けるとエラーで止まっていた)
+    let newEquip: any = null;
+    let gotItem: any = null;
     if (chest.isGolden || Math.random() < dropChance) {
       const rolledRarity = chest.isGolden
         ? ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3)
         : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(2) : 2);
-      const newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
+      newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
       if (newEquip) {
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(newEquip);
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
@@ -866,7 +870,7 @@ function openChest(chest: MazeChest): void {
       }
     }
     if (chest.isBossReward && typeof collectStoryItem === 'function') {
-      const gotItem = collectStoryItem(currentStageNo ?? 1);
+      gotItem = collectStoryItem(currentStageNo ?? 1);
       if (gotItem) {
         lootItems.push({ icon: '証', label: gotItem.name });
         popupEntries.push({
@@ -910,7 +914,7 @@ function openChest(chest: MazeChest): void {
           text: `そうび品 ${partName}「${newEquip.name}」(${stars}) を手に入れた！${statLabel ? '\n' + statLabel : ''}`
         });
       }
-      if (typeof gotItem !== 'undefined' && gotItem) {
+      if (gotItem) {
         chestDialogueLines.push({
           name: '宝箱',
           text: `だいじなもの「${gotItem.name}」を手に入れた！`

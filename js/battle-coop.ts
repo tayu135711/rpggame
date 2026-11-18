@@ -624,11 +624,12 @@ interface CoopHitRow {
  * 全員ぶんのダメージを、演出を始める前にまとめて確定させる(途中で敵が倒れても、
  * 合計や内訳がぶれないように)。1人ぶんの式は通常の総攻撃と同じで、属性の相性と自属性ボーナスを掛ける。
  */
-function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: string): { rows: CoopHitRow[]; sum: number; finisher: number; affinity: number } {
+function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: string, comboMult: number = 1.0): { rows: CoopHitRow[]; sum: number; finisher: number; affinity: number } {
   const enemyElement = target.type.element || 'light';
   const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[element] : null;
   const affinity = (affinityMap && typeof affinityMap[enemyElement] === 'number') ? affinityMap[enemyElement] : 1.0;
   const stab = COOP_ELEMENT_STAB;
+  const cappedComboMult = Math.min(2.50, Math.max(1.0, comboMult));
 
   const rows: CoopHitRow[] = fighters.map((f) => {
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
@@ -639,7 +640,7 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
-    dmg = Math.round(dmg * affinity * stab);
+    dmg = Math.round(dmg * affinity * stab * cappedComboMult);
     const crit = Math.random() < fighterCritChance(f);
     if (crit) dmg = Math.round(dmg * 1.7);
     if ((target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
@@ -676,7 +677,117 @@ function coopElementSfx(name: string, element: string): void {
  * 栄養つき総攻撃(連携攻撃)の実行。executeAllOutAttack から、栄養があるときだけ呼ばれる。
  * 狙うのは「いま狙っている敵」1体への集中攻撃(演出の輪を作るため)。
  */
-async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced: boolean = false): Promise<void> {
+
+/* ---------------------------------------------------------
+   コンボ効果の適用 (第2段階 2026/11/18 追加)
+   演出のフィニッシュ(叩きつけ)後に呼び出す。
+   - 敵の攻撃力ダウン: Math.min で既存効果より強い方だけ残す(既存のとくぎには影響なし)
+   - 敵の防御力ダウン: 同様に Math.min(※味方・敵で向きが異なる点に注意)
+   - 味方攻撃力UP / 防御UP: バフターン上書き
+   - 全体HP回復
+   - 弱体解除 (atkDebuff / bound をリセット)
+   - 弱点ヒット: 弱点栄養と一致したときダメージを強化し、ザコ足止め / ボス攻撃ダウン
+   turns パラメータがない場合は 2T をデフォルトとする。
+   【注意】味方 defBuffMult 0.8 = 被ダメ20%減 / 敵 defBuffMult 1.15 = 被ダメ15%増 で向きが反対。
+--------------------------------------------------------- */
+function applyNutrientComboEffects(
+  comboPlan: any,
+  fighters: Fighter[],
+  target: BattleEnemy,
+  baseSum: number
+): { weaknessHit: boolean; bonusDmg: number; toastMsg: string } {
+  if (!comboPlan) return { weaknessHit: false, bonusDmg: 0, toastMsg: '' };
+
+  const turns = (comboPlan.turns != null) ? comboPlan.turns : 2;
+  const msgs: string[] = [];
+
+  // --- 味方へのバフ ---
+  if (comboPlan.atkBuff) {
+    fighters.forEach((f: Fighter) => {
+      if (f.hp <= 0) return;
+      f.atkBuffMult = comboPlan.atkBuff;
+      f.atkBuffTurns = turns;
+    });
+    msgs.push(`味方の攻撃力UP(${turns}T)`);
+  }
+  if (comboPlan.defBuff) {
+    fighters.forEach((f: Fighter) => {
+      if (f.hp <= 0) return;
+      f.defBuffMult = comboPlan.defBuff;
+      f.defBuffTurns = turns;
+    });
+    msgs.push(turns === 1 ? '被ダメ半減(1T)' : `味方の防御UP(${turns}T)`);
+  }
+
+  // --- 弱体解除 ---
+  if (comboPlan.cleanse) {
+    fighters.forEach((f: Fighter) => {
+      if (f.hp <= 0) return;
+      f.atkDebuffMult = 1;
+      f.atkDebuffTurns = 0;
+      (f as any).bound = false;
+    });
+    msgs.push('弱体解除！');
+  }
+
+  // --- HP回復 ---
+  if (comboPlan.healPct && comboPlan.healPct > 0) {
+    fighters.forEach((f: Fighter) => {
+      if (f.hp <= 0) return;
+      const amount = Math.max(1, Math.round(f.maxHp * comboPlan.healPct));
+      f.hp = Math.min(f.maxHp, f.hp + amount);
+    });
+    msgs.push(`全体HP${Math.round(comboPlan.healPct * 100)}%回復`);
+    if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  }
+
+  // --- 敵へのデバフ ---
+  if (comboPlan.atkDebuff) {
+    // 既存より強い方(=値が小さい方)だけ残す。既存のとくぎには影響しない。
+    const cur = target.atkDebuffMult ?? 1;
+    target.atkDebuffMult = Math.min(cur, comboPlan.atkDebuff);
+    target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, turns);
+    msgs.push(`敵の攻撃力ダウン(${turns}T)`);
+  }
+  if (comboPlan.defDebuff) {
+    // 敵の defBuffMult は 1.15 などで「大きいほど被ダメが増える」(味方と逆)
+    // 大きい方を残す(強いデバフを維持する)
+    const cur = target.defBuffMult ?? 1;
+    target.defBuffMult = Math.max(cur, comboPlan.defDebuff);
+    target.defBuffTurns = Math.max(target.defBuffTurns ?? 0, turns);
+    msgs.push(`敵の防御力ダウン(${turns}T)`);
+  }
+
+  // --- 弱点ヒット判定 ---
+  let weaknessHit = false;
+  let bonusDmg = 0;
+  if (typeof (window as any).getEnemyNutrientWeakness === 'function') {
+    const weak: string = (window as any).getEnemyNutrientWeakness(target.type);
+    const spent: string[] = comboPlan.nutrientsToSpend || [];
+    if (weak && spent.includes(weak)) {
+      weaknessHit = true;
+      // 弱点ボーナス: 合計ダメージの25%を追加
+      bonusDmg = Math.max(1, Math.round(baseSum * 0.25));
+      target.hp -= bonusDmg;
+      msgs.push(`弱点ヒット！（${weak} → +${bonusDmg}ダメージ）`);
+
+      // ザコ: 足止め / ボス: 攻撃力ダウン20%
+      if (target.isBoss) {
+        const curD = target.atkDebuffMult ?? 1;
+        target.atkDebuffMult = Math.min(curD, 0.80);
+        target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, 2);
+      } else {
+        (target as any).bound = true;
+      }
+    }
+  }
+
+  const toastMsg = msgs.join(' / ');
+  return { weaknessHit, bonusDmg, toastMsg };
+}
+window.applyNutrientComboEffects = applyNutrientComboEffects;
+
+async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced: boolean = false, comboPlan?: any): Promise<void> {
   const element = NUTRIENT_ALLOUT_ELEMENT[nutrient];
   const target = coopPickTarget();
   const tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
@@ -687,10 +798,13 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     return;
   }
 
-  // 2026/11/18 変更(消費制): 連携攻撃のたびに、使った栄養を胃袋から1つ消費する。
-  // (以前は「1つ食べればステージ中ずっと連携攻撃」だったが、食べたものを使う形に変えた)
-  // 演出に必要なものが揃わず通常の総攻撃に切り替わった場合は、上のreturnで抜けるので栄養は減らない。
-  if (typeof consumeNutrient === 'function') {
+  // 2026/11/18 変更(消費制 & コンボ対応):
+  // コンボプランがある場合はその消費栄養リストを消費し、無ければ単発1つ消費する。
+  if (comboPlan && Array.isArray(comboPlan.nutrientsToSpend) && comboPlan.nutrientsToSpend.length > 0) {
+    if (typeof consumeNutrient === 'function') {
+      comboPlan.nutrientsToSpend.forEach((n: Nutrient) => consumeNutrient(n));
+    }
+  } else if (typeof consumeNutrient === 'function') {
     consumeNutrient(nutrient);
   }
   const elementName = (window.ELEMENT_NAMES && window.ELEMENT_NAMES[element]) || element;
@@ -705,14 +819,20 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   const targetIdxNow = battleState!.enemies.indexOf(target);
   if (targetIdxNow !== -1) battleState!.targetIdx = targetIdxNow;
 
-  const plan = coopPlanDamage(fighters, target, element);
+  const comboMult = (comboPlan && typeof comboPlan.dmgMult === 'number') ? comboPlan.dmgMult : (balanced ? 1.20 : 1.00);
+  const plan = coopPlanDamage(fighters, target, element, comboMult);
   const n = fighters.length;
   const cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
   const cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
   const pullback = (typeof window.computeSizePullbackFromEnemyBounds === 'function') ? window.computeSizePullbackFromEnemyBounds() : 0;
   const ctx: CoopCtx = { cx, cz, pullback, element };
 
-  log(`<b>そうこうげき！ ${nutrientName}の力で ${elementName}の 連携攻撃！</b>`);
+  const isCombo = comboPlan && comboPlan.kind !== 'single';
+  if (isCombo) {
+    log(`<b>そうこうげき！ 【${comboPlan.name}】発動！ (${comboPlan.desc})</b>`);
+  } else {
+    log(`<b>そうこうげき！ ${nutrientName}の力で ${elementName}の 連携攻撃！</b>`);
+  }
 
   const start = battleNow();
   // 味方の動き
@@ -751,7 +871,10 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   // ため: 技名のバナーと、全員が炎をまとう
   events.push({ at: 0, run: () => {
-    showCoopBanner(balanced ? 'バランス総攻撃！' : 'そうこうげき！', `${nutrientName}の力 ── ${elementName}の連携攻撃`, balanced ? '#ffd34e' : elementColor);
+    const bannerTitle = isCombo ? `${comboPlan.name}！` : (balanced ? 'バランス総攻撃！' : 'そうこうげき！');
+    const bannerSub = isCombo ? `${comboPlan.desc} ── ${elementName}の連携攻撃` : `${nutrientName}の力 ── ${elementName}の連携攻撃`;
+    const bannerColor = isCombo ? (comboPlan.kind === 'full_course' ? '#ffd34e' : '#ff7a36') : (balanced ? '#ffd34e' : elementColor);
+    showCoopBanner(bannerTitle, bannerSub, bannerColor);
     ensureCoopAnimeFx(balanced ? '#ffd34e' : elementColor, element, balanced);
     if (balanced) showBalancedNutritionBurst();
     if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
@@ -826,10 +949,28 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   cleanup();
 
   // --- 後片付けと結果 ---
-  const total = plan.sum + plan.finisher;
+  // コンボ効果(バフ/デバフ/回復/弱点) を演出終了後に適用する
+  let bonusDmg = 0;
+  let weaknessHit = false;
+  if (comboPlan && isCombo && typeof applyNutrientComboEffects === 'function') {
+    const fx = applyNutrientComboEffects(comboPlan, fighters, target, plan.sum + plan.finisher);
+    bonusDmg = fx.bonusDmg;
+    weaknessHit = fx.weaknessHit;
+    if (fx.toastMsg && typeof window.showToast === 'function') {
+      window.showToast(fx.toastMsg);
+    }
+    if (bonusDmg > 0) {
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(bonusDmg, true, false, 'enemy', false);
+      updateHpBar();
+    }
+    updateAllyHpList();
+  }
+
+  const total = plan.sum + plan.finisher + bonusDmg;
   const affinityText = plan.affinity > 1.0 ? '（こうかばつぐん）' : plan.affinity < 1.0 ? '（いまひとつ）' : '';
+  const weaknessText = weaknessHit ? ' 【弱点ヒット！】' : '';
   if (typeof window.setBattleActionStatus === 'function') {
-    window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${total} ダメージ</b>${affinityText}`, 'result');
+    window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${total} ダメージ</b>${affinityText}${weaknessText}`, 'result');
   }
 
   if (!battleState) return;

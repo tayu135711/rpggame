@@ -717,11 +717,13 @@ function updateNutritionBattleUI(): void {
     }
     const el = NUTRIENT_ALLOUT_ELEMENT[n];
     const elName = el ? ((typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el) : '';
-    const isPicked = !pickedMarked && n === pickedForAllOut;
-    if (isPicked) pickedMarked = true;
+    const slotPickOrder = selectedNutrientSlotIndices.indexOf(i);
+    const isPicked = slotPickOrder !== -1 || (selectedNutrientSlotIndices.length === 0 && !pickedMarked && n === pickedForAllOut);
+    if (selectedNutrientSlotIndices.length === 0 && isPicked) pickedMarked = true;
+    const orderBadge = slotPickOrder !== -1 ? `<span class="slot-order">${slotPickOrder + 1}</span>` : '';
     slotButtons.push(
-      `<button type="button" class="battle-nutrition-slot nutrition-${n}${isPicked ? ' picked' : ''}" data-nutrient="${n}" aria-pressed="${isPicked}" onclick="selectAllOutNutrient('${n}')" title="${NUTRIENT_NAMES[n]}の力を 総攻撃で使う(使うと1つ消える)">` +
-      `<span class="slot-name">${NUTRIENT_NAMES[n]}</span>${elName ? `<span class="slot-el">${elName}</span>` : ''}</button>`
+      `<button type="button" class="battle-nutrition-slot nutrition-${n}${isPicked ? ' picked' : ''}" data-slot-idx="${i}" data-nutrient="${n}" aria-pressed="${isPicked}" onclick="toggleNutrientSlotSelection(${i})" title="${NUTRIENT_NAMES[n]} (タップで選択/解除)">` +
+      `${orderBadge}<span class="slot-name">${NUTRIENT_NAMES[n]}</span>${elName ? `<span class="slot-el">${elName}</span>` : ''}</button>`
     );
   }
   const slots = slotButtons.join('');
@@ -741,8 +743,16 @@ function updateNutritionBattleUI(): void {
       : assessment.repeated.length > 0
         ? `${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join('・')}を続けないでね`
         : 'いろいろな食べ物をためよう';
-  panel.className = `show ${assessment.isBalanced ? 'balanced' : assessment.state === 'biased' ? 'biased' : ''}`;
-  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span><strong>${stateText}</strong></div><div class="battle-nutrition-slots">${slots}</div><div class="battle-nutrition-next">${nutritionChangeNote || nextText}</div>${nutritionTutorialActive ? '<div class="battle-nutrition-tutorial">食べるたびに ここが変わるよ</div>' : ''}`;
+  const plan = getNutrientComboPlan();
+  let allOutBtnHtml = '';
+  if (plan && plan.ready) {
+    const isCombo = plan.kind !== 'single';
+    const btnLabel = isCombo ? `🔥 特殊必殺技！【${plan.name}】` : `⚔️ 特殊必殺技！総攻撃`;
+    allOutBtnHtml = `<div class="nutrition-allout-wrap"><button type="button" id="btn-nutrition-all-out" class="nutrition-all-out-trigger${isCombo ? ' is-combo' : ''}" onclick="triggerAllOutFromNutrition()" title="胃袋の栄養を消費して特殊必殺技を発動！">${btnLabel}</button></div>`;
+  }
+
+  panel.className = `show ${assessment.isBalanced ? 'balanced' : assessment.state === 'biased' ? 'biased' : ''}${plan ? ' has-allout-ready' : ''}`;
+  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span><strong>${stateText}</strong></div><div class="battle-nutrition-slots">${slots}</div>${allOutBtnHtml}<div class="battle-nutrition-next">${nutritionChangeNote || nextText}</div>${nutritionTutorialActive ? '<div class="battle-nutrition-tutorial">食べるたびに ここが変わるよ</div>' : ''}`;
 }
 
 function escapeNutritionNoteText(value: string): string {
@@ -891,6 +901,262 @@ function addNutrient(n: Nutrient): void {
  */
 let selectedAllOutNutrient: Nutrient | null = null;
 
+
+interface NutrientComboDef {
+  id: string;
+  name: string;
+  desc: string;
+  dmgMult: number;
+  ready: boolean;
+  atkBuff?: number;
+  defBuff?: number;
+  atkDebuff?: number;
+  defDebuff?: number;
+  healPct?: number;
+  cleanse?: boolean;
+}
+
+/**
+ * 栄養コンボ定数表 (2026/11/18 追加)
+ * 2つの栄養、または3種バランス(フルコース)を消費して発動する。
+ * 第1段階では効果が動くコンボ(ready: true)のみ選択可能とし、
+ * バフ・回復メイン(ready: false)は「じゅんびちゅう」としてボタンを無効化する。
+ *
+ * 【第2段階への注意点】
+ * - 味方の defBuffMult (0.8 = 被ダメ20%カット) と 敵の defBuffMult (1.15 = 被ダメ15%増加) は向きが反対なので取り違えないこと。
+ * - 敵の攻撃力ダウンは、既存のとくぎには手を加えず、コンボからの付与時のみ安全比較(Math.min)で適用すること。
+ */
+const NUTRIENT_COMBO_TABLE: Record<string, NutrientComboDef> = {
+  'carb+protein':    { id: 'muscle_charge',  name: '筋力チャージ',      desc: 'ダメージ 1.60倍', dmgMult: 1.60, ready: true },
+  'double':          { id: 'double',         name: 'ダブル',           desc: 'ダメージ 1.50倍', dmgMult: 1.50, ready: true },
+  'full_course':     { id: 'full_course',    name: 'フルコース',       desc: 'ダメージ 2.00倍 + 全体回復35% + 敵攻撃ダウン', dmgMult: 2.00, healPct: 0.35, atkDebuff: 0.75, ready: true },
+  'fat+protein':     { id: 'stamina_boost',  name: 'スタミナブースト',  desc: '味方攻撃力UP(2T)', dmgMult: 1.15, atkBuff: 1.15,   ready: true },
+  'carb+fat':        { id: 'calorie_over',   name: 'カロリーオーバー',  desc: '敵防御力ダウン(2T)', dmgMult: 1.15, defDebuff: 1.15, ready: true },
+  'protein+vitamin': { id: 'protect_meat',   name: 'プロテクトミート',  desc: '味方防御力UP(2T)', dmgMult: 1.15, defBuff: 0.80,   ready: true },
+  'mineral+protein': { id: 'calcium_bone',   name: 'カルシウムボーン',  desc: '敵攻撃力ダウン(2T)', dmgMult: 1.15, atkDebuff: 0.75, ready: true },
+  'carb+vitamin':    { id: 'energy_supply',  name: 'エナジーサプライ',  desc: '全体HP15%回復',   dmgMult: 1.15, healPct: 0.15,   ready: true },
+  'carb+mineral':    { id: 'electrolyte',    name: '電解質チャージ',    desc: '全体弱体解除',    dmgMult: 1.15, cleanse: true,   ready: true },
+  'fat+vitamin':     { id: 'glossy_guard',   name: 'ツヤツヤガード',    desc: '被ダメ半減(1T)',  dmgMult: 1.00, defBuff: 0.50, turns: 1, ready: true },
+  'fat+mineral':     { id: 'deep_salt',      name: 'ディープソルト',    desc: '敵攻撃力ダウン(2T)', dmgMult: 1.10, atkDebuff: 0.75, ready: true },
+  'mineral+vitamin': { id: 'refresh',        name: 'リフレッシュ',      desc: '弱体解除+HP25%回復', dmgMult: 1.00, healPct: 0.25, cleanse: true, ready: true },
+};
+
+/** 敵の主要な個別弱点定義 */
+const ENEMY_SPECIFIC_WEAKNESS: Record<string, Nutrient> = {
+  '羊羹将軍': 'mineral',
+  'カビカビ船長': 'vitamin',
+  'ホールケーキ王': 'mineral',
+  'キングサーモン': 'fat',
+  '大福おばけ': 'mineral',
+  'くるくるクロワッサン': 'protein',
+  'パイナップル鎧武者': 'fat',
+  'もりのぬし': 'protein',
+  '黒蜜の記憶喰らい': 'vitamin',
+};
+
+const NUTRIENT_ICONS: Record<Nutrient, string> = {
+  protein: '🍖',
+  carb: '🌾',
+  fat: '🧈',
+  vitamin: '🥕',
+  mineral: '🧂',
+};
+
+function getEnemyNutrientWeakness(enemyType: any): Nutrient {
+  if (!enemyType) return 'carb';
+  const name = enemyType.name || '';
+  if (ENEMY_SPECIFIC_WEAKNESS[name]) return ENEMY_SPECIFIC_WEAKNESS[name]!;
+
+  const cat = enemyType.foodCategory;
+  if (typeof FOOD_CATEGORY !== 'undefined') {
+    if (cat === FOOD_CATEGORY.MEAT) return 'fat';
+    if (cat === FOOD_CATEGORY.SEAFOOD) return 'vitamin';
+    if (cat === FOOD_CATEGORY.SWEETS || cat === FOOD_CATEGORY.BREAD) return 'mineral';
+    if (cat === FOOD_CATEGORY.FRUIT || cat === FOOD_CATEGORY.VEGETABLE) return 'protein';
+  }
+  const el = enemyType.element;
+  if (el === 'fire') return 'mineral';
+  if (el === 'nature') return 'protein';
+  if (el === 'water') return 'fat';
+  if (el === 'dark') return 'carb';
+  return 'vitamin';
+}
+
+function triggerAllOutFromNutrition(): void {
+  const btnAllOut = document.getElementById('btn-all-out');
+  if (btnAllOut && !btnAllOut.disabled) {
+    btnAllOut.click();
+  } else if (typeof window.showToast === 'function') {
+    window.showToast('仲間が2人以上 行動できるときに使えるよ！');
+  }
+}
+
+window.getEnemyNutrientWeakness = getEnemyNutrientWeakness;
+window.NUTRIENT_ICONS = NUTRIENT_ICONS;
+window.triggerAllOutFromNutrition = triggerAllOutFromNutrition;
+
+
+/** コンボ×弱点のダメージ乗算上限 (フルコース2.00×弱点1.25 = 2.50 が収まる値) */
+const COMBO_WEAKNESS_MULT_CAP = 2.50;
+
+/** 選択されている胃袋スロットのインデックス配列 (0〜2) */
+let selectedNutrientSlotIndices: number[] = [];
+
+interface NutrientComboPlan {
+  kind: 'single' | 'combo' | 'full_course';
+  name: string;
+  desc: string;
+  dmgMult: number;
+  primaryNutrient: Nutrient;
+  primaryElement: ElementKey;
+  nutrientsToSpend: Nutrient[];
+  ready: boolean;
+  isBalanced: boolean;
+}
+
+function getNutrientComboPlan(): NutrientComboPlan | null {
+  const validIndices = selectedNutrientSlotIndices.filter(i => i >= 0 && i < nutrientBuffer.length);
+  const isBalancedState = isBalancedNutrition(nutrientBuffer);
+
+  // 1. 未選択: 直近の栄養 (1つ消費)
+  if (validIndices.length === 0) {
+    const picked = pickAllOutNutrient();
+    if (!picked) return null;
+    const el = NUTRIENT_ALLOUT_ELEMENT[picked] || 'fire';
+    return {
+      kind: 'single',
+      name: isBalancedState ? 'バランス総攻撃' : `${NUTRIENT_NAMES[picked]}の連携攻撃`,
+      desc: isBalancedState ? 'バランス良好！' : '',
+      dmgMult: isBalancedState ? 1.20 : 1.00,
+      primaryNutrient: picked,
+      primaryElement: el,
+      nutrientsToSpend: [picked],
+      ready: true,
+      isBalanced: isBalancedState,
+    };
+  }
+
+  // 2. 1つ選択: その栄養で単発 (1つ消費)
+  if (validIndices.length === 1) {
+    const n = nutrientBuffer[validIndices[0]!]!;
+    const el = NUTRIENT_ALLOUT_ELEMENT[n] || 'fire';
+    return {
+      kind: 'single',
+      name: isBalancedState ? 'バランス総攻撃' : `${NUTRIENT_NAMES[n]}の連携攻撃`,
+      desc: isBalancedState ? 'バランス良好！' : '',
+      dmgMult: isBalancedState ? 1.20 : 1.00,
+      primaryNutrient: n,
+      primaryElement: el,
+      nutrientsToSpend: [n],
+      ready: true,
+      isBalanced: isBalancedState,
+    };
+  }
+
+  // 3. 2つ選択: コンボ (2つ消費)
+  if (validIndices.length === 2) {
+    const n1 = nutrientBuffer[validIndices[0]!]!;
+    const n2 = nutrientBuffer[validIndices[1]!]!;
+    const primaryEl = NUTRIENT_ALLOUT_ELEMENT[n1] || 'fire';
+
+    if (n1 === n2) {
+      const def = NUTRIENT_COMBO_TABLE['double']!;
+      return {
+        kind: 'combo',
+        name: `ダブル${NUTRIENT_NAMES[n1]}`,
+        desc: def.desc,
+        dmgMult: def.dmgMult,
+        primaryNutrient: n1,
+        primaryElement: primaryEl,
+        nutrientsToSpend: [n1, n2],
+        ready: def.ready,
+        isBalanced: false,
+      };
+    }
+
+    const key = [n1, n2].sort().join('+');
+    const def = NUTRIENT_COMBO_TABLE[key];
+    if (def) {
+      return {
+        kind: 'combo',
+        name: def.name,
+        desc: def.desc,
+        dmgMult: def.dmgMult,
+        primaryNutrient: n1,
+        primaryElement: primaryEl,
+        nutrientsToSpend: [n1, n2],
+        ready: def.ready,
+        isBalanced: false,
+        atkBuff: def.atkBuff,
+        defBuff: def.defBuff,
+        atkDebuff: def.atkDebuff,
+        defDebuff: def.defDebuff,
+        healPct: def.healPct,
+        cleanse: def.cleanse,
+        turns: def.turns,
+        id: def.id,
+      };
+    }
+  }
+
+  // 4. 3つ選択: フルコース (3つ消費)
+  if (validIndices.length === 3) {
+    const n1 = nutrientBuffer[validIndices[0]!]!;
+    const n2 = nutrientBuffer[validIndices[1]!]!;
+    const n3 = nutrientBuffer[validIndices[2]!]!;
+    const distinct = new Set([n1, n2, n3]);
+    const primaryEl = NUTRIENT_ALLOUT_ELEMENT[n1] || 'fire';
+
+    if (distinct.size === 3) {
+      const def = NUTRIENT_COMBO_TABLE['full_course']!;
+      return {
+        kind: 'full_course',
+        name: def.name,
+        desc: def.desc,
+        dmgMult: def.dmgMult,
+        primaryNutrient: n1,
+        primaryElement: primaryEl,
+        nutrientsToSpend: [n1, n2, n3],
+        ready: def.ready,
+        isBalanced: true,
+        healPct: def.healPct,
+        atkDebuff: def.atkDebuff,
+        id: def.id,
+      };
+    }
+  }
+
+  return null;
+}
+
+function toggleNutrientSlotSelection(slotIdx: number): void {
+  if (slotIdx < 0 || slotIdx >= nutrientBuffer.length) return;
+  const existingIdx = selectedNutrientSlotIndices.indexOf(slotIdx);
+  if (existingIdx !== -1) {
+    selectedNutrientSlotIndices.splice(existingIdx, 1);
+  } else {
+    const isBalancedState = isBalancedNutrition(nutrientBuffer);
+    const maxSelect = (isBalancedState && nutrientBuffer.length >= 3) ? 3 : 2;
+    if (selectedNutrientSlotIndices.length >= maxSelect) {
+      selectedNutrientSlotIndices.shift();
+    }
+    selectedNutrientSlotIndices.push(slotIdx);
+  }
+
+  if (selectedNutrientSlotIndices.length > 0) {
+    const firstIdx = selectedNutrientSlotIndices[0]!;
+    selectedAllOutNutrient = nutrientBuffer[firstIdx] || null;
+  } else {
+    selectedAllOutNutrient = null;
+  }
+
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.select === 'function') window.SFX.select();
+  updateAllOutNutrientUI();
+}
+window.toggleNutrientSlotSelection = toggleNutrientSlotSelection;
+window.getNutrientComboPlan = getNutrientComboPlan;
+window.NUTRIENT_COMBO_TABLE = NUTRIENT_COMBO_TABLE;
+
 /** 総攻撃を変える栄養(選んだもの→無ければいちばん最近食べた、効果が実装済みのもの)。無ければ null */
 function pickAllOutNutrient(): Nutrient | null {
   if (selectedAllOutNutrient) {
@@ -931,17 +1197,18 @@ function consumeNutrient(n: Nutrient): boolean {
 
 /** 戦闘中の栄養パネルから、総攻撃に使う栄養を選ぶ(同じものをもう一度押すと解除=いちばん新しい栄養に戻る) */
 function selectAllOutNutrient(n: string | null): void {
-  const nutrient = (n && NUTRIENT_IDS.includes(n as Nutrient)) ? (n as Nutrient) : null;
-  if (nutrient && (!nutrientBuffer.includes(nutrient) || !NUTRIENT_ALLOUT_ELEMENT[nutrient])) return;
-  selectedAllOutNutrient = (nutrient && nutrient === selectedAllOutNutrient) ? null : nutrient;
-  const picked = pickAllOutNutrient();
-  if (picked) {
-    const el = NUTRIENT_ALLOUT_ELEMENT[picked]!;
-    const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
-    nutritionChangeNote = `${NUTRIENT_NAMES[picked]}の力を 総攻撃で使う → ${elName}の連携攻撃`;
+  if (!n) {
+    selectedNutrientSlotIndices = [];
+    selectedAllOutNutrient = null;
+    updateAllOutNutrientUI();
+    return;
   }
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.select === 'function') window.SFX.select();
-  updateAllOutNutrientUI();
+  const nutrient = NUTRIENT_IDS.includes(n as Nutrient) ? (n as Nutrient) : null;
+  if (!nutrient || !nutrientBuffer.includes(nutrient)) return;
+  const idx = nutrientBuffer.lastIndexOf(nutrient);
+  if (idx !== -1) {
+    toggleNutrientSlotSelection(idx);
+  }
 }
 window.selectAllOutNutrient = selectAllOutNutrient;
 
@@ -1076,24 +1343,48 @@ function getNutrientToastNote(n: Nutrient): string {
   return `<br><span style="font-size:var(--fs-xs); color:var(--gold);">${NUTRIENT_NAMES[n]}を とりこんだ！ ${NUTRIENT_ROLE_TEXT[n]}になるよ</span>`;
 }
 
-/** 戦闘の「総攻撃」ボタンに、いまの栄養で変わる属性を小さく出す(無ければ隠す) */
+/** 戦闘の「総攻撃」ボタンに、いまの栄養・コンボの属性や効果を小さく出す(無ければ隠す) */
 function updateAllOutNutrientUI(): void {
   updateNutritionStatusUI();
   const badge = document.getElementById('all-out-nutrient');
+  const btnAllOut = document.getElementById('btn-all-out') as HTMLButtonElement | null;
+  const plan = getNutrientComboPlan();
+
   if (!badge) return;
-  // 2026/11/18 変更(消費制): ボタンには「次の総攻撃で使う栄養」の属性を出す。使うと胃袋から1つ消える。
-  const n = pickAllOutNutrient();
-  if (!n) {
+  if (!plan) {
     badge.style.display = 'none';
     badge.textContent = '';
     badge.title = '';
     return;
   }
-  const el = NUTRIENT_ALLOUT_ELEMENT[n]!;
-  const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
-  badge.textContent = elName;
-  badge.title = `${NUTRIENT_NAMES[n]}の力を 1つ使って ${elName}の 連携攻撃！（右の栄養パネルで使う栄養を えらべるよ）`;
+  const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[plan.primaryElement]) || plan.primaryElement;
   badge.style.display = 'inline-block';
+
+  if (!plan.ready) {
+    badge.textContent = `【${plan.name}】じゅんびちゅう`;
+    badge.style.background = '#666';
+    badge.style.color = '#fff';
+    if (btnAllOut) btnAllOut.disabled = true;
+    nutritionChangeNote = `「${plan.name}」は じゅんびちゅう だよ（ほかの組み合わせを えらんでね）`;
+    return;
+  }
+
+  if (plan.kind === 'combo') {
+    badge.textContent = `${elName}【${plan.name} ×${plan.dmgMult.toFixed(2)}】`;
+    badge.style.background = '#d9480f';
+    badge.style.color = '#fff';
+    nutritionChangeNote = `コンボ発動！【${plan.name}】${plan.desc}（消費: ${plan.nutrientsToSpend.length}個）`;
+  } else if (plan.kind === 'full_course') {
+    badge.textContent = `${elName}【フルコース ×${plan.dmgMult.toFixed(2)}】`;
+    badge.style.background = '#ffd43b';
+    badge.style.color = '#000';
+    nutritionChangeNote = `最上位コンボ！【フルコース】${plan.desc}（消費: 3個）`;
+  } else {
+    badge.textContent = elName;
+    badge.style.background = '#e8541c';
+    badge.style.color = '#fff';
+    badge.title = `${NUTRIENT_NAMES[plan.primaryNutrient]}の力を 1つ使って ${elName}の 連携攻撃！`;
+  }
 }
 window.updateAllOutNutrientUI = updateAllOutNutrientUI;
 

@@ -97,5 +97,53 @@ console.log('--- おまつり屋台通り ---');
   ctx.nutrientBuffer.length = 0; ctx.nutrientBuffer.push('protein', 'fat', 'carb');
   check('バランス屋台: 3つともちがえば わたせて、3つとも消費される', ev('serveFestivalStall("balance")') === true && ctx.nutrientBuffer.length === 0);
 }
+
+{
+  // --- たい肥統合: おすそわけ機能のテスト ---
+  const { ctx, toasts, ev } = makeEnv();
+  const fighterSpoiled = { name: 'サバのすし', isTrainer: false, isGuestNPC: false, isDrawnAlly: false };
+  const fighterFresh = { name: '新鮮リンゴ', isTrainer: false, isGuestNPC: false, isDrawnAlly: false };
+  ctx.box = [fighterSpoiled, fighterFresh];
+  ctx.party = [];
+  ctx.isFreshnessTarget = (f) => true;
+  ctx.getDeadlineType = (f) => 'use';
+  ctx.FRESHNESS_STATUS = { SPOILED: 'spoiled', FRESH: 'fresh' };
+  ctx.getFreshnessStatus = (f) => f === fighterSpoiled ? 'spoiled' : 'fresh';
+  ctx.getFighterNutrient = (f) => 'protein';
+  ctx.openConfirmDialog = ({ onYes }) => onYes();
+
+  check('消費期限切れの仲間だけがおすそわけ対象になる', ev('isFestivalShareEligible(box[0])') === true && ev('isFestivalShareEligible(box[1])') === false);
+  
+  const beforeStamps = ev('getFestivalSaveState().totalServed');
+  ev('shareBoxMemberToFestival(0)');
+  check('おすそわけするとボックスから消え、スタンプ+1と栄養が胃袋に入る', ctx.box.length === 1 && ctx.box[0] === fighterFresh && ev('getFestivalSaveState().totalServed') === beforeStamps + 1 && ctx.nutrientBuffer.includes('protein'));
+  check('おすそわけ成功のトーストが表示される', toasts.some(t => t.includes('おすそわけした')));
+}
+
+{
+  // --- 旧セーブ(野いちご・木の実)の引き継ぎテスト ---
+  const { ctx, ev } = makeEnv();
+  ev('restoreFestivalSaveState({})');
+  ctx.compostOld = { growth: 6, berries: 5, nuts: 3 };
+  const res = ev('migrateHarvestToFestival(compostOld)');
+  // nuts: 3 -> 3スタンプ
+  // berries: 5 -> 2スタンプ + 100G
+  // growth: 6 -> 2スタンプ
+  // total: 7スタンプ, 100G
+  check('旧実りがスタンプとコインに換算される', res.stamps === 7 && res.coins === 100 && ev('getFestivalSaveState().totalServed') === 7 && ctx.coins === 100);
+  check('スタンプ5こ報酬(HPポーション×3)が自動で受取済みになる', ev('getFestivalSaveState().claimedStamps').includes(5) && ctx.window.playerInventory.potion >= 3);
+  check('旧実りの在庫は0になり二重移行されない', ctx.compostOld.berries === 0 && ctx.compostOld.nuts === 0 && ev('migrateHarvestToFestival(compostOld)').stamps === 0);
+}
+
+{
+  // --- スタンプ10個で限定装備「旅人の守り」 ---
+  const { ctx, ev } = makeEnv();
+  ev('restoreFestivalSaveState({ totalServed: 9 })');
+  const stall = ev('getFestivalTodayStalls().filter(s => s.need !== "balanced")[0]');
+  ctx.nutrientBuffer.push(...stall.need);
+  ev(`serveFestivalStall("${stall.id}")`);
+  const state = ev('getFestivalSaveState()');
+  check('スタンプ10こで限定装備「旅人の守り」がもらえる', state.totalServed === 10 && state.claimedStamps.includes(10) && ctx.window.playerEquipInventory.some(e => e.name === '旅人の守り'));
+}
 console.log(`\nおまつり屋台通りのテスト: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed ? 1 : 0);

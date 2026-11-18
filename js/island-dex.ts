@@ -950,8 +950,8 @@ function renderDenpaRosterView(): void {
     }
 
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
-    const compostBtnHtml = denpaRosterTab === 'box' && boxIdx >= 0 && window.isCompostEligible?.(sel)
-      ? `<button class="denpa-btn-act compost" onclick="compostBoxMember(${boxIdx})">たい肥にする</button>`
+    const shareBtnHtml = denpaRosterTab === 'box' && boxIdx >= 0 && (window.isFestivalShareEligible?.(sel) ?? window.isCompostEligible?.(sel))
+      ? `<button class="denpa-btn-act share compost" onclick="typeof shareBoxMemberToFestival === 'function' ? shareBoxMemberToFestival(${boxIdx}) : compostBoxMember(${boxIdx})" title="屋台におすそわけしてスタンプと栄養をもらう">屋台におすそわけ</button>`
       : '';
     const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
     const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary" onclick="openEquipManager(${partyIdx})">そうび変更</button>` : '';
@@ -997,7 +997,7 @@ function renderDenpaRosterView(): void {
           ${partyBtnHtml}
           ${swapHintHtml}
           ${eatBtnHtml}
-          ${compostBtnHtml}
+          ${shareBtnHtml}
           ${statusBtnHtml}
           ${equipBtnHtml}
           ${denpaRosterTab === 'party' ? '<button class="denpa-btn-act secondary party-detail-close" onclick="closePartyCardDetail()" aria-label="詳細を閉じる">閉じる</button>' : ''}

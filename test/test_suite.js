@@ -42,17 +42,44 @@ console.log('--- 1. Save / Load & Migration Tests ---');
 
 const migrateSaveData = loadActualFunction('js/save.ts', 'migrateSaveData').invoke;
 
-test('migrateSaveData: v1データをv2へマイグレーションできる', () => {
+test('migrateSaveData: v1データを最新バージョン(v3)へマイグレーションできる', () => {
   const v1Data = { version: 1, coins: 100, party: [] };
   const migrated = migrateSaveData(v1Data);
-  assert.strictEqual(migrated.version, 2);
+  assert.strictEqual(migrated.version, 3);
   assert.strictEqual(migrated.coins, 100);
+  assert.ok(typeof migrated.updatedAt === 'number');
 });
 
-test('migrateSaveData: version未指定(旧データ)もv2へマイグレーションされる', () => {
+test('migrateSaveData: version未指定(旧データ)も最新(v3)へマイグレーションされる', () => {
   const legacyData = { coins: 50 };
   const migrated = migrateSaveData(legacyData);
-  assert.strictEqual(migrated.version, 2);
+  assert.strictEqual(migrated.version, 3);
+});
+
+test('migrateSaveData: v2のたい肥実り(野いちご・木の実)がスタンプとコインへ移行される', () => {
+  const v2Data = { version: 2, coins: 100, compost: { growth: 6, berries: 5, nuts: 3 } };
+  const migrated = migrateSaveData(v2Data);
+  assert.strictEqual(migrated.version, 3);
+  assert.strictEqual(migrated.compost.berries, 0);
+  assert.strictEqual(migrated.compost.nuts, 0);
+  assert.strictEqual(migrated.festival.totalServed, 7); // nuts:3 + berries:2 + growth:2 = 7
+  assert.strictEqual(migrated.coins, 200); // 100 + 100(余り野いちご1個)
+  assert.strictEqual(migrated.festival.migratedHarvest, true);
+});
+
+test('migrateSaveData: 2回連続でマイグレーションしても結果が同じ(冪等性)', () => {
+  const data = { version: 2, coins: 100, compost: { growth: 6, berries: 5, nuts: 3 } };
+  const first = migrateSaveData(data);
+  const totalStamps1 = first.festival.totalServed;
+  const coins1 = first.coins;
+
+  // 2回目実行
+  const second = migrateSaveData(first);
+  assert.strictEqual(second.version, 3);
+  assert.strictEqual(second.festival.totalServed, totalStamps1);
+  assert.strictEqual(second.coins, coins1);
+  assert.strictEqual(second.compost.berries, 0);
+  assert.strictEqual(second.compost.nuts, 0);
 });
 
 // ---------------------------------------------------------

@@ -1099,7 +1099,7 @@ const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎ�
  * 土台(migrateSaveData関数)を導入するためバージョン番号を上げた。
  */
 const SAVE_KEY     = 'capture_rpg_save_v1';
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 /**
  * レア度別 装備ステータスボーナス (1個あたり)

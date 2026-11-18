@@ -319,28 +319,22 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
 function talkToForageNpcInGarden(): void {
   if (typeof window.showDialogue !== 'function') return;
 
-  const compostState = (typeof window.getCompostSaveState === 'function')
-    ? window.getCompostSaveState()
-    : { berries: 0, nuts: 0, growth: 0 };
-
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: `旅のひろい屋「ようこそ実りのオアシス島へ！\n現在の所持実り: 野いちご ${compostState.berries}こ / 木の実 ${compostState.nuts}こ\n\nどうする？」`,
-      yesLabel: '実りを交換する',
+      message: '旅のひろい屋「ようこそ実りのオアシス島へ！\n実りの物々交換は、おまつり屋台通りに統合されたんだ！\n集めた実りはスタンプに引き継がれたから、屋台通りをのぞいてみてね！」',
+      yesLabel: 'おまつり屋台通りへ',
       noLabel: 'あそびかたを聞く',
       onYes: () => {
-        openHarvestTradeModal();
+        if (typeof (window as any).openFestivalModal === 'function') {
+          (window as any).openFestivalModal();
+        }
       },
       onNo: () => {
-        showEventGardenHelpDialogue(() => {
-          openHarvestTradeModal();
-        });
+        showEventGardenHelpDialogue();
       }
     });
   } else {
-    showEventGardenHelpDialogue(() => {
-      openHarvestTradeModal();
-    });
+    showEventGardenHelpDialogue();
   }
 }
 

@@ -583,6 +583,149 @@ for (const [nutrient, elementName] of [['protein', '炎'], ['mineral', '水'], [
 }
 ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
 
+
+// --- 段階3: 栄養コンボ (2026/11/18 追加) ---
+ev(`
+  nutrientBuffer.length = 0;
+  nutrientBuffer.push('carb', 'protein');
+  selectedNutrientSlotIndices = [];
+`);
+check('未選択時は単発連携攻撃プランになる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').dmgMult === 1.00);
+
+ev('toggleNutrientSlotSelection(0);');
+check('1つ選択時はその栄養の単発連携攻撃になる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').primaryNutrient === 'carb');
+
+ev('toggleNutrientSlotSelection(1);');
+check('たんぱく質と炭水化物で「筋力チャージ」(1.60倍)コンボが判定される',
+  ev('getNutrientComboPlan()').kind === 'combo' &&
+  ev('getNutrientComboPlan()').name === '筋力チャージ' &&
+  ev('getNutrientComboPlan()').dmgMult === 1.60 &&
+  ev('getNutrientComboPlan()').ready === true);
+
+// 筋力チャージの実行テスト
+ev(`__enemy.hp = 100000; __logs.length = 0; __events.popups.length = 0; __clock.t = 400000;`);
+await ev('executeAllOutAttack(__fighters)');
+check('筋力チャージ発動で栄養が2つ消費され、ログにコンボ名が出る',
+  __logsHas('筋力チャージ') && ev('nutrientBuffer.length') === 0);
+
+// ダブル〇〇のテスト
+ev(`
+  nutrientBuffer.length = 0;
+  nutrientBuffer.push('protein', 'protein');
+  selectedNutrientSlotIndices = [];
+  toggleNutrientSlotSelection(0);
+  toggleNutrientSlotSelection(1);
+`);
+check('同じ栄養2つで「ダブルたんぱく質」(1.50倍)が判定される',
+  ev('getNutrientComboPlan()').kind === 'combo' &&
+  ev('getNutrientComboPlan()').name === 'ダブルたんぱく質' &&
+  ev('getNutrientComboPlan()').dmgMult === 1.50 &&
+  ev('getNutrientComboPlan()').ready === true);
+
+// フルコース(3消費)のテスト
+ev(`
+  nutrientBuffer.length = 0;
+  nutrientBuffer.push('protein', 'carb', 'vitamin');
+  selectedNutrientSlotIndices = [];
+  toggleNutrientSlotSelection(0);
+  toggleNutrientSlotSelection(1);
+  toggleNutrientSlotSelection(2);
+`);
+check('3種選択で「フルコース」(2.00倍)が判定される',
+  ev('getNutrientComboPlan()').kind === 'full_course' &&
+  ev('getNutrientComboPlan()').name === 'フルコース' &&
+  ev('getNutrientComboPlan()').dmgMult === 2.00 &&
+  ev('getNutrientComboPlan()').nutrientsToSpend.length === 3 &&
+  ev('getNutrientComboPlan()').ready === true);
+
+// 第2段階: 全コンボ ready:true になった (2026/11/18 第2段階実装で更新)
+ev(`
+  nutrientBuffer.length = 0;
+  nutrientBuffer.push('fat', 'vitamin');
+  selectedNutrientSlotIndices = [];
+  toggleNutrientSlotSelection(0);
+  toggleNutrientSlotSelection(1);
+`);
+check('第2段階実装後: ツヤツヤガード(fat+vitamin)はready:true(全コンボ解放済み)になる',
+  ev('getNutrientComboPlan()').name === 'ツヤツヤガード' &&
+  ev('getNutrientComboPlan()').ready === true);
+
+ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
+
+// --- 第2段階: コンボ効果 (バフ/デバフ/回復/弱点) のテスト ---
+// applyNutrientComboEffects が各効果を正しく適用するかを直接テスト
+{
+  // テスト用 fighters と target を作成
+  ev(`
+    var _f1 = { name: 'テスト1', hp: 50, maxHp: 100, atk: 10, spd: 10, atkBuffTurns: 0, atkBuffMult: 1, defBuffTurns: 0, defBuffMult: 1, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+    var _f2 = { name: 'テスト2', hp: 60, maxHp: 100, atk: 10, spd: 10, atkBuffTurns: 0, atkBuffMult: 1, defBuffTurns: 0, defBuffMult: 1, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+    var _target = { hp: 500, maxHp: 500, isBoss: false, atkDebuffMult: 1, atkDebuffTurns: 0, defBuffMult: 1, defBuffTurns: 0, type: { name: 'もりのぬし', element: 'nature' } };
+    var _fList = [_f1, _f2];
+  `);
+
+  // HP回復テスト(エナジーサプライ: carb+vitamin)
+  check('applyNutrientComboEffects: HP15%回復(エナジーサプライ)が全員に入る',
+    (() => {
+      ev(`
+        _f1.hp = 50; _f2.hp = 60;
+        var plan = { kind: 'combo', dmgMult: 1.15, healPct: 0.15, nutrientsToSpend: ['carb', 'vitamin'], ready: true };
+        applyNutrientComboEffects(plan, _fList, _target, 100);
+      `);
+      const hp1 = ev('_f1.hp');
+      const hp2 = ev('_f2.hp');
+      return hp1 > 50 && hp2 > 60;
+    })()
+  );
+
+  // 敵攻撃ダウンテスト(カルシウムボーン)
+  check('applyNutrientComboEffects: 敵攻撃力ダウン(0.75)が入る',
+    (() => {
+      ev(`
+        _target.atkDebuffMult = 1; _target.atkDebuffTurns = 0;
+        var plan2 = { kind: 'combo', dmgMult: 1.15, atkDebuff: 0.75, nutrientsToSpend: ['mineral', 'protein'], ready: true };
+        applyNutrientComboEffects(plan2, _fList, _target, 100);
+      `);
+      return ev('_target.atkDebuffMult') <= 0.75 && ev('_target.atkDebuffTurns') > 0;
+    })()
+  );
+
+  // 弱点ヒットテスト: もりのぬし の弱点は protein
+  check('applyNutrientComboEffects: もりのぬしにprotein含みコンボで弱点ヒット → ボーナスダメージあり',
+    (() => {
+      ev(`
+        _target.hp = 500; _target.bound = false;
+        var plan3 = { kind: 'combo', dmgMult: 1.60, nutrientsToSpend: ['carb', 'protein'], ready: true };
+        window._fxResult = applyNutrientComboEffects(plan3, _fList, _target, 100);
+      `);
+      return ev('_fxResult.weaknessHit') === true && ev('_fxResult.bonusDmg') > 0 && ev('_target.hp') < 500;
+    })()
+  );
+
+  // 弱点ヒットなしテスト
+  check('applyNutrientComboEffects: 弱点以外の栄養コンボでは弱点ヒットしない',
+    (() => {
+      ev(`
+        _target.hp = 500;
+        var plan4 = { kind: 'combo', dmgMult: 1.50, nutrientsToSpend: ['fat', 'fat'], ready: true };
+        window._fxResult2 = applyNutrientComboEffects(plan4, _fList, _target, 100);
+      `);
+      return ev('_fxResult2.weaknessHit') === false && ev('_fxResult2.bonusDmg') === 0;
+    })()
+  );
+
+  // 弱体解除テスト(リフレッシュ)
+  check('applyNutrientComboEffects: cleanse=trueで弱体解除される',
+    (() => {
+      ev(`
+        _f1.atkDebuffMult = 0.7; _f1.atkDebuffTurns = 2; _f1.bound = true;
+        var plan5 = { kind: 'combo', dmgMult: 1.00, healPct: 0.25, cleanse: true, nutrientsToSpend: ['mineral', 'vitamin'], ready: true };
+        applyNutrientComboEffects(plan5, _fList, _target, 100);
+      `);
+      return ev('_f1.atkDebuffMult') === 1 && ev('_f1.atkDebuffTurns') === 0 && ev('_f1.bound') === false;
+    })()
+  );
+}
+
 out.forEach(line => console.log('  [' + line.slice(0, 4) + '] ' + line.slice(5)));
 const failed = out.filter(x => x.startsWith('FAIL')).length;
 console.log(`\n連携攻撃のテスト: ${out.length - failed}件 合格 / ${failed}件 不合格`);

@@ -445,6 +445,26 @@ function updateHpBar(): void {
   const enemyStatusEl = document.getElementById('enemy-status-badges');
   if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(e);
 
+  // 2026/11/18 追加(第2段階): 敵HPバー横に弱点栄養バッジを表示
+  const weaknessBadgeEl = document.getElementById('enemy-weakness-badge');
+  if (weaknessBadgeEl && e.type) {
+    const NUTRIENT_BADGE_ICONS: Record<string, string> = {
+      protein: '🍖', carb: '🌾', fat: '🧈', vitamin: '🥕', mineral: '🧂',
+    };
+    const NUTRIENT_BADGE_NAMES: Record<string, string> = {
+      protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル',
+    };
+    if (typeof (window as any).getEnemyNutrientWeakness === 'function') {
+      const weak: string = (window as any).getEnemyNutrientWeakness(e.type);
+      const icon = NUTRIENT_BADGE_ICONS[weak] || '';
+      const name = NUTRIENT_BADGE_NAMES[weak] || weak;
+      weaknessBadgeEl.innerHTML = `<span class="weakness-label">弱点</span><span class="weakness-icon">${icon}</span><span class="weakness-name">${name}</span>`;
+      weaknessBadgeEl.style.display = 'inline-flex';
+    } else {
+      weaknessBadgeEl.style.display = 'none';
+    }
+  }
+
   // 2026/08/11 追加: ボスの第2形態(フォームチェンジ)の発動チェック。
   // battleStateにいる全ての敵について、HPが設定しきい値を下回った瞬間に一度だけ発動する。
   if (battleState && battleState.enemies) {

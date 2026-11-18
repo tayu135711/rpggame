@@ -71,7 +71,7 @@ if (btnAllOut) {
   });
 }
 
-declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced?: boolean): Promise<void>;
+declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced?: boolean, comboPlan?: any): Promise<void>;
 
 /**
  * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
@@ -92,10 +92,14 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     // 戦闘中の栄養パネルで選んだ栄養(選ばなければ いちばん最近食べたもの)を1つ消費して発動する。
     // 以前のように、1回使った栄養の属性がステージ中ずっと残ることはない。
     // 胃袋が空なら、ふつうの総攻撃になる。
-    const availableNutrient = (typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null;
+    const comboPlan = (typeof (window as any).getNutrientComboPlan === 'function') ? (window as any).getNutrientComboPlan() : null;
+    const availableNutrient = comboPlan ? comboPlan.primaryNutrient : ((typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null);
     if (availableNutrient) {
-      const balanced = typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition();
-      await executeCoopAttack(fighters, availableNutrient, balanced);
+      if (comboPlan && !comboPlan.ready) {
+        return; // じゅんびちゅうのコンボは発動しない
+      }
+      const balanced = comboPlan ? comboPlan.isBalanced : (typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition());
+      await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan);
       return;
     }
   }

@@ -11152,3 +11152,178 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     width: 100%;
   }
 }
+
+/* ---------------------------------------------------------
+   おまつり屋台通り・たい肥統合 (2026/11/18)
+--------------------------------------------------------- */
+.denpa-btn-act.share {
+  background: rgb(214, 120, 40);
+  color: rgb(255, 255, 255);
+  border: 2px solid rgb(168, 80, 20);
+  min-height: 40px;
+}
+.denpa-btn-act.share:hover {
+  background: rgb(230, 136, 56);
+}
+.festival-share-box {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .75);
+  border: 2px dashed rgb(214, 150, 80);
+}
+.festival-share-box.empty {
+  border-style: solid;
+  border-color: rgba(214, 170, 96, .5);
+  background: rgba(255, 255, 255, .45);
+}
+.festival-share-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.festival-share-head strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: rgb(140, 70, 20);
+}
+.festival-share-head span {
+  font-size: 12px;
+  font-weight: 800;
+  color: rgb(160, 100, 50);
+}
+.festival-share-desc,
+.festival-share-hint {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.5;
+  color: rgb(70, 50, 30);
+}
+.festival-share-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.festival-share-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgb(255, 252, 240);
+  border: 1px solid rgb(230, 200, 150);
+}
+.festival-share-name {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 900;
+  color: rgb(50, 40, 30);
+}
+.festival-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 4px 14px;
+  border-radius: 8px;
+  border: none;
+  background: rgb(214, 120, 40);
+  color: rgb(255, 255, 255);
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.festival-share-btn:hover {
+  background: rgb(230, 136, 56);
+}
+.festival-share-btn:active {
+  transform: translateY(1px);
+}
+
+/* ---------------------------------------------------------
+   栄養コンボ: 複数選択スロットのバッジ (2026/11/18)
+--------------------------------------------------------- */
+#battle-nutrition-feedback .battle-nutrition-slot .slot-order {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgb(255, 214, 102);
+  color: rgb(40, 22, 10);
+  margin-bottom: 2px;
+}
+#battle-nutrition-feedback .battle-nutrition-slot:has(.slot-order)::before {
+  display: none;
+}
+
+/* ---------------------------------------------------------
+   第2段階: 敵弱点バッジ + 特殊必殺技ボタン (2026/11/18)
+--------------------------------------------------------- */
+.enemy-weakness-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(220, 100, 20, 0.85);
+  color: rgb(255, 255, 255);
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.enemy-weakness-badge .weakness-label {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.enemy-weakness-badge .weakness-icon {
+  font-size: 14px;
+}
+.enemy-weakness-badge .weakness-name {
+  font-size: 12px;
+}
+
+/* 特殊必殺技ボタン (胃袋パネル内) */
+.nutrition-allout-wrap {
+  margin: 5px 0 2px;
+}
+.nutrition-all-out-trigger {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: rgb(200, 70, 10);
+  color: rgb(255, 255, 255);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: center;
+  letter-spacing: 0.03em;
+  transition: background 0.15s;
+}
+.nutrition-all-out-trigger:hover {
+  background: rgb(224, 90, 24);
+}
+.nutrition-all-out-trigger:active {
+  transform: translateY(1px);
+  background: rgb(180, 55, 5);
+}
+.nutrition-all-out-trigger.is-combo {
+  background: rgb(170, 40, 160);
+}
+.nutrition-all-out-trigger.is-combo:hover {
+  background: rgb(192, 56, 182);
+}
+#battle-nutrition-feedback.has-allout-ready {
+  border-color: rgb(220, 100, 20);
+}

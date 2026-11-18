@@ -87,6 +87,7 @@ interface SerializedExStageEntry {
 interface SaveData {
   version: number;
   savedAt: number;
+  updatedAt?: number;
   coins: number;
   diamonds: number;
   stageProofs: number;
@@ -140,7 +141,7 @@ interface SaveData {
   // 2026/11/17 追加: 実りのオアシスイベントの周回・ボス進行状況。旧セーブでは未設定。
   eventGarden?: { piratesDefeated: number; bossCleared: boolean; bossWins: number; claimedMilestones: number[]; claimedBossMilestones?: number[] };
   // 2026/11/18 追加: おまつり屋台通りの進行(きょう渡した屋台・スタンプ)。旧セーブでは未設定。
-  festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[] };
+  festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[]; migratedHarvest?: boolean };
   islandMovableDecorations?: IslandMovableDecorationSaveState;
 }
 
@@ -311,6 +312,7 @@ function buildSaveData(): SaveData {
   return {
     version: (typeof SAVE_VERSION !== 'undefined') ? SAVE_VERSION : 1,
     savedAt: Date.now(),
+    updatedAt: Date.now(),
     coins, diamonds, stageProofs,
     trainer: serializeFighterCommon(TRAINER),
     party:   party.map(serializeMonster),
@@ -442,13 +444,44 @@ function hasSaveData(): boolean {
  *   }
  */
 function migrateSaveData(data: SaveData): SaveData {
-  const v = typeof data.version === 'number' ? data.version : 1;
+  let v = typeof data.version === 'number' ? data.version : 1;
 
   if (v < 2) {
     // v1→v2: フィールドの追加のみ。構造変化なし。
     // 旧セーブに存在しない各フィールドはロード側ですでに個別フォールバック済みなので、
     // ここではバージョン番号だけ更新して「マイグレーション済み」とマークする。
     data.version = 2;
+    v = 2;
+  }
+
+  if (v < 3) {
+    // v2→v3: たい肥の実り(野いちご・木の実)をおまつりスタンプ・コインへ統合。
+    // docs/backend-spec.md に準拠し、updatedAt を付与。
+    if (data.compost && !data.festival?.migratedHarvest) {
+      const berries = Math.max(0, Math.floor(Number(data.compost.berries) || 0));
+      const nuts = Math.max(0, Math.floor(Number(data.compost.nuts) || 0));
+      const growth = Math.max(0, Math.floor(Number(data.compost.growth) || 0));
+      if (berries > 0 || nuts > 0 || growth > 0) {
+        if (!data.festival) {
+          data.festival = { day: '', servedToday: [], totalServed: 0, claimedStamps: [] };
+        }
+        const nutStamps = nuts;
+        const berryStamps = Math.floor(berries / 2);
+        const berryCoins = (berries % 2) * 100;
+        const growthStamps = Math.floor(growth / 3);
+        const totalStamps = nutStamps + berryStamps + growthStamps;
+        data.festival.totalServed = (data.festival.totalServed || 0) + totalStamps;
+        if (berryCoins > 0) data.coins = (data.coins || 0) + berryCoins;
+        data.festival.migratedHarvest = true;
+        data.compost.berries = 0;
+        data.compost.nuts = 0;
+      }
+    }
+    if (typeof (data as any).updatedAt !== 'number') {
+      (data as any).updatedAt = Date.now();
+    }
+    data.version = 3;
+    v = 3;
   }
 
   return data;
@@ -642,6 +675,13 @@ function loadGame(showMsg: boolean = true): boolean {
   // 2026/11/17 追加: 実りのオアシスの討伐数・ボス撃破・マイルストーンを復元。
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState(data.eventGarden || {});
   if (typeof window.restoreFestivalSaveState === 'function') window.restoreFestivalSaveState(data.festival || {});
+  // 2026/11/18 追加: 旧たい肥の実り(野いちご・木の実)をおまつりスタンプ・コインへ移行
+  if (typeof window.migrateHarvestToFestival === 'function' && data.compost) {
+    const mig = window.migrateHarvestToFestival(data.compost);
+    if (mig && mig.stamps > 0 && typeof window.showToast === 'function') {
+      window.showToast(`たい肥の実りをおまつりスタンプ+${mig.stamps}に引き継ぎました！`);
+    }
+  }
 
   // --- 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元) ---
   if (typeof fishCount !== 'undefined') fishCount = (typeof data.fishCount === 'number') ? data.fishCount : 0;

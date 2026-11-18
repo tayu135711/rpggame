@@ -64,12 +64,9 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     gender: fighter?.gender,
   });
 
-  // 再構築したモデルの初期スケールとbaseScaleを退避した基準値に設定
-  if (savedBaseScale && Number.isFinite(savedBaseScale) && savedBaseScale > 0) {
-    fresh.scale.set(savedBaseScale, savedBaseScale, savedBaseScale);
-    fresh.userData.baseScale = savedBaseScale;
-  }
-
+  // 2026/11/18 修正: fresh は等倍(1.0)の状態で enhance と attachEquipmentVisuals を行う。
+  // ここで fresh.scale を savedBaseScale に変えてしまうと、attachEquipmentVisuals 内部で頭の位置(findEquipHeadAnchor)や
+  // 帽子の大きさが二重に縮小され、targetGroup(既に savedBaseScale)に移された時に体内に埋もれてしまうバグを防止。
   if (polishOptions && typeof enhanceCharacterModel === 'function') enhanceCharacterModel(fresh, polishOptions);
   if (typeof attachEquipmentVisuals === 'function' && fighter) attachEquipmentVisuals(fresh, fighter);
   while (fresh.children.length) {

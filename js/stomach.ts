@@ -747,7 +747,8 @@ function updateNutritionBattleUI(): void {
   let allOutBtnHtml = '';
   if (plan && plan.ready) {
     const isCombo = plan.kind !== 'single';
-    const btnLabel = isCombo ? `🔥 特殊必殺技！【${plan.name}】` : `⚔️ 特殊必殺技！総攻撃`;
+    const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[plan.primaryElement]) || plan.primaryElement;
+    const btnLabel = isCombo ? `🔥 特殊必殺技！【${plan.name}】` : `⚔️ 特殊必殺技！総攻撃【${elName}】`;
     allOutBtnHtml = `<div class="nutrition-allout-wrap"><button type="button" id="btn-nutrition-all-out" class="nutrition-all-out-trigger${isCombo ? ' is-combo' : ''}" onclick="triggerAllOutFromNutrition()" title="胃袋の栄養を消費して特殊必殺技を発動！">${btnLabel}</button></div>`;
   }
 

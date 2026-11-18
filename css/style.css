@@ -10363,19 +10363,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 :where(button, .btn):active:not(:disabled) { filter: brightness(1.12); }
 
-/* Island: preserve the 3D canvas as the hero; grade the edges like a game camera. */
+/* Island: preserve the 3D canvas as the hero */
 #island-overlay { isolation: isolate; background: var(--kuutabi-night); }
 #island-canvas-wrap { overflow: hidden; }
 #island-canvas-wrap::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(5, 17, 25, .28) 0%, transparent 17%, transparent 76%, rgba(5, 17, 25, .32) 100%),
-    linear-gradient(90deg, rgba(5, 17, 25, .20), transparent 13%, transparent 87%, rgba(5, 17, 25, .20)),
-    radial-gradient(ellipse at 50% 48%, transparent 54%, rgba(5, 17, 25, .20) 100%);
+  display: none; /* 2026/11/18 修正: 画面端の黒いグラデーションを撤去し、クリアで明るい背景にする */
 }
 #island-canvas { position: relative; z-index: 0; }
 
@@ -10472,12 +10464,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     linear-gradient(180deg, rgb(17,31,42) 0%, rgb(23,38,49) 55%, rgb(17,27,40) 100%);
 }
 #battle-stage-wrap::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(5,12,18,.28), transparent 22%, transparent 68%, rgba(5,12,18,.26));
+  display: none; /* 2026/11/18 修正: 戦闘画面上下の黒いグラデーションを撤去し、クリアで明るい背景にする */
 }
 #battle-canvas { position: relative; z-index: 0; }
 #battle-top-row, #battle-top-bonus { filter: drop-shadow(0 3px 8px rgba(0,0,0,.34)); }
@@ -11326,4 +11313,13 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #battle-nutrition-feedback.has-allout-ready {
   border-color: rgb(220, 100, 20);
+}
+
+/* 2026/11/18: 総攻撃を右下のコマンドから完全に右上の胃袋パネルへ移行 */
+#battle-actions #btn-all-out {
+  display: none !important;
+}
+/* もどるボタンを2列分の幅に広げてグリッドのバランスを整える */
+#battle-actions #btn-cmd-back {
+  grid-column: 1 / -1;
 }

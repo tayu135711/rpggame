@@ -569,34 +569,48 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
   disposeBoxFridgeScene();
   if (typeof THREE === 'undefined' || !canvas) return;
 
-  const width = Math.max(280, canvas.clientWidth || 560);
-  const height = Math.max(150, canvas.clientHeight || 190);
+  // 2026/11/18 見直し: 冷蔵庫の中が白×白で仲間が見えず、画面も縦に長すぎて「ボックスの一覧」が下に押し出されていた。
+  //  ・庫内を中間色の青緑にして、白っぽい仲間(だんご・ケーキなど)がはっきり浮かぶようにした
+  //  ・仲間を大きく(高さ 1.08 → 1.4)し、カメラを寄せて棚の部分だけを映す
+  //  ・横長で背が低い画面は「1段の棚」、それ以外は「2段の棚」にする(低い画面で2段だと仲間が小さくなるため)
+  const width = Math.max(200, canvas.clientWidth || 560);
+  const height = Math.max(60, canvas.clientHeight || 120);
+  const aspect = width / height;
+  const shelfRows = aspect >= 2.3 ? 1 : 2;
   try {
     boxFridgeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
     boxFridgeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
     boxFridgeRenderer.setSize(width, height, false);
     boxFridgeRenderer.outputEncoding = THREE.sRGBEncoding;
     boxFridgeScene = new THREE.Scene();
-    boxFridgeScene.background = new THREE.Color(0xdff4f8);
-    boxFridgeScene.fog = new THREE.Fog(0xdff4f8, 15, 32);
-    boxFridgeCamera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
-    boxFridgeCamera.position.set(0, 5.4, 12.2);
-    boxFridgeCamera.lookAt(0, 1.65, -0.15);
+    boxFridgeScene.background = new THREE.Color(0x5f97a6);
 
-    boxFridgeScene.add(new THREE.HemisphereLight(0xffffff, 0x8caeb8, 1.45));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
-    keyLight.position.set(-4, 8, 6);
+    // カメラ: 1段=棚1段分(高さ約3.0)、2段=棚2段分(高さ約5.5)が画面にちょうど収まる距離に置く
+    const fov = 30;
+    const viewH = shelfRows === 1 ? 3.0 : 5.5;
+    const dist = viewH / (2 * Math.tan((fov / 2) * Math.PI / 180));
+    const viewW = viewH * aspect;
+    const lookY = shelfRows === 1 ? 1.45 : 2.6;
+    boxFridgeCamera = new THREE.PerspectiveCamera(fov, aspect, 0.1, 60);
+    boxFridgeCamera.position.set(0, lookY + (shelfRows === 1 ? 0.15 : 0.8), dist);
+    boxFridgeCamera.lookAt(0, lookY, 0);
+
+    boxFridgeScene.add(new THREE.HemisphereLight(0xffffff, 0x7aa3ae, 1.15));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    keyLight.position.set(-4, 8, 8);
     boxFridgeScene.add(keyLight);
-    const coolLight = new THREE.PointLight(0x9be7ff, 1.1, 18);
-    coolLight.position.set(0, 5.2, 2.4);
+    const coolLight = new THREE.PointLight(0xbdf3ff, 0.7, 24);
+    coolLight.position.set(0, 4.6, 4);
     boxFridgeScene.add(coolLight);
 
     const mat = (color: number, roughness = 0.78, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-    const shell = mat(0xeaf6f7, 0.5, 0.08);
-    const inner = mat(0xf7ffff, 0.8);
-    const shelfMat = mat(0xb9d8de, 0.38, 0.12);
-    const trim = mat(0x8fc4ce, 0.4, 0.18);
-    const glow = new THREE.MeshStandardMaterial({ color: 0xaff4ff, emissive: 0x6bcde0, emissiveIntensity: 0.45, roughness: 0.4 });
+    const backWall = mat(0x6fa5b4, 0.85);
+    const sideWall = mat(0x5f95a4, 0.85);
+    const ceiling = mat(0x7fb1be, 0.85);
+    const floorMat = mat(0xcfe6ec, 0.7);
+    const shelfMat = mat(0xd9eef2, 0.4, 0.1);
+    const trim = mat(0x2f6f82, 0.45, 0.2);
+    const glow = new THREE.MeshStandardMaterial({ color: 0xaff4ff, emissive: 0x6bcde0, emissiveIntensity: 0.55, roughness: 0.4 });
     const addBox = (w: number, h: number, d: number, material: any, x: number, y: number, z: number) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
       mesh.position.set(x, y, z);
@@ -604,60 +618,69 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
       return mesh;
     };
 
-    // 正面を開いた冷蔵庫の内装。側面・背面・天井・棚を立体的に組み立てる。
-    addBox(12.8, 8.2, 0.35, shell, 0, 3.9, -3.1);
-    addBox(0.36, 8.1, 6.7, shell, -6.2, 3.9, 0.05);
-    addBox(0.36, 8.1, 6.7, shell, 6.2, 3.9, 0.05);
-    addBox(12.2, 0.32, 6.6, shell, 0, 7.85, 0.05);
-    addBox(12.2, 0.35, 6.6, shell, 0, -0.02, 0.05);
-    addBox(11.9, 0.18, 5.8, inner, 0, 0.18, -0.02);
-    addBox(11.7, 0.16, 5.8, shelfMat, 0, 2.55, -0.15);
-    addBox(11.7, 0.16, 5.8, shelfMat, 0, 4.85, -0.15);
-    // 棚の前縁と青白い庫内灯
-    addBox(11.8, 0.12, 0.18, trim, 0, 2.66, 2.72);
-    addBox(11.8, 0.12, 0.18, trim, 0, 4.96, 2.72);
-    addBox(0.12, 5.9, 0.08, glow, -5.72, 4.0, 2.65);
-    addBox(0.12, 5.9, 0.08, glow, 5.72, 4.0, 2.65);
+    // 正面を開いた冷蔵庫の内装。横幅は画面に映る幅より少し広めにして、左右に背景が見えないようにする。
+    const shellW = viewW + 4;
+    addBox(shellW, 8.2, 0.35, backWall, 0, 3.9, -3.1);
+    addBox(0.36, 8.1, 6.7, sideWall, -shellW / 2, 3.9, 0.05);
+    addBox(0.36, 8.1, 6.7, sideWall, shellW / 2, 3.9, 0.05);
+    addBox(shellW, 0.32, 6.6, ceiling, 0, 7.85, 0.05);
+    addBox(shellW, 0.35, 6.6, floorMat, 0, -0.02, 0.05);
+    addBox(shellW - 0.4, 0.18, 5.8, floorMat, 0, 0.18, -0.02);
+    addBox(shellW - 0.6, 0.16, 5.8, shelfMat, 0, 2.55, -0.15);
+    addBox(shellW - 0.6, 0.16, 5.8, shelfMat, 0, 4.85, -0.15);
+    // 棚の前縁(濃い色で棚の高さが分かるように)と青白い庫内灯
+    addBox(shellW - 0.6, 0.12, 0.18, trim, 0, 2.66, 2.72);
+    addBox(shellW - 0.6, 0.12, 0.18, trim, 0, 4.96, 2.72);
+    addBox(shellW - 0.6, 0.1, 0.18, trim, 0, 0.12, 2.72);
     // 奥のパネルに冷気のラインを追加
-    for (let i = 0; i < 7; i++) {
-      const line = addBox(0.025, 5.6, 0.035, glow, -4.8 + i * 1.6, 3.9, -2.88);
-      line.material = glow;
+    const lineCount = Math.max(7, Math.round(shellW / 1.6));
+    for (let i = 0; i < lineCount; i++) {
+      addBox(0.025, 5.6, 0.035, glow, -shellW / 2 + 0.8 + i * ((shellW - 1.6) / Math.max(1, lineCount - 1)), 3.9, -2.88);
     }
 
-    const positions: Array<[number, number, number]> = [
-      [-4.2, 0.42, 0.9], [-1.45, 0.42, 0.55], [1.45, 0.42, 0.55], [4.2, 0.42, 0.9],
-      [-4.2, 2.78, 0.9], [-1.45, 2.78, 0.55], [1.45, 2.78, 0.55], [4.2, 2.78, 0.9],
-    ];
+    // 仲間の並べ方: 1段なら1列に最大8体、2段なら下の棚→上の棚へ4体ずつ。
     const showFighters = box.slice(0, 8);
+    const perShelf = shelfRows === 1 ? 8 : 4;
+    const shelfFeetY = shelfRows === 1 ? [0.35] : [0.35, 2.7];
+    const rowCount = Math.min(showFighters.length, perShelf);
+    const spacing = Math.min(2.5, (viewW - 1.8) / Math.max(1, Math.min(perShelf, Math.max(rowCount, 4))));
+    const targetH = Math.min(1.4, spacing * 0.6);
     showFighters.forEach((fighter, index) => {
+      const shelf = Math.floor(index / perShelf);
+      const slot = index % perShelf;
+      const inRow = Math.min(perShelf, showFighters.length - shelf * perShelf);
       const model = buildBoxFridgeFighterModel(fighter);
       if (!model) return;
       if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
       const bounds = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       bounds.getSize(size);
-      if (size.y > 0) model.scale.setScalar(Math.min(1, 1.08 / size.y));
+      // 高さだけでそろえると、横に広いキャラ(平たいケーキなど)が隣の仲間に重なるので、横幅の上限も設ける
+      if (size.y > 0) {
+        const widest = Math.max(size.x, size.z, 0.01);
+        model.scale.setScalar(Math.min(targetH / size.y, (spacing * 0.85) / widest));
+      }
       const scaledBounds = new THREE.Box3().setFromObject(model);
-      const point = positions[index];
-      if (!point) return;
-      const baseY = point[1] - scaledBounds.min.y;
-      const baseX = point[0];
-      const baseZ = -0.12 + point[2] * 0.15;
+      const feetY = shelfFeetY[shelf];
+      if (feetY === undefined) return;
+      const baseY = feetY - scaledBounds.min.y;
+      const baseX = (slot - (inRow - 1) / 2) * spacing;
+      const baseZ = 0.1 + (slot % 2) * 0.25;
       model.position.set(baseX, baseY, baseZ);
       model.rotation.y = (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);
       boxFridgeScene.add(model);
 
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.42, 0.57, 24),
-        new THREE.MeshBasicMaterial({ color: 0x4ebdd2, transparent: true, opacity: fighter === denpaSelectedFighter ? 0.9 : 0, side: THREE.DoubleSide })
+        new THREE.RingGeometry(targetH * 0.38, targetH * 0.52, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffc933, transparent: true, opacity: fighter === denpaSelectedFighter ? 0.95 : 0, side: THREE.DoubleSide })
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(baseX, point[1] + 0.03, baseZ);
+      ring.position.set(baseX, feetY + 0.03, baseZ);
       boxFridgeScene.add(ring);
       boxFridgeActors.push({
         fighter, model, baseX, baseY, baseZ,
         phase: index * 1.47,
-        walkRadiusX: 0.24 + (index % 3) * 0.045,
+        walkRadiusX: Math.min(0.24 + (index % 3) * 0.045, spacing * 0.12),
         walkRadiusZ: 0.10 + (index % 2) * 0.035,
         selectedRing: ring,
       });
@@ -665,15 +688,21 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
 
     if (box.length > 8) {
       const moreText = document.getElementById('box-fridge-more');
-      if (moreText) moreText.textContent = `ほか ${box.length - 8}体は下の一覧で確認できます`;
+      if (moreText) moreText.textContent = `ほか ${box.length - 8}体は上の一覧で確認できます`;
     }
 
     const resize = () => {
       if (!boxFridgeRenderer || !boxFridgeCamera) return;
-      const w = Math.max(280, canvas.clientWidth || 560);
-      const h = Math.max(150, canvas.clientHeight || 190);
+      const w = Math.max(200, canvas.clientWidth || 560);
+      const h = Math.max(60, canvas.clientHeight || 120);
+      const nextAspect = w / h;
+      // 棚の段数が変わる、または縦横比が大きく変わったときは、並べ直すために作り直す
+      if ((nextAspect >= 2.3 ? 1 : 2) !== shelfRows || Math.abs(nextAspect - aspect) / aspect > 0.25) {
+        initBoxFridgeScene(canvas);
+        return;
+      }
       boxFridgeRenderer.setSize(w, h, false);
-      boxFridgeCamera.aspect = w / h;
+      boxFridgeCamera.aspect = nextAspect;
       boxFridgeCamera.updateProjectionMatrix();
     };
     if (typeof ResizeObserver !== 'undefined') {
@@ -703,7 +732,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
         if (Math.abs(dx) + Math.abs(dz) > 0.0005) actor.model.rotation.y = Math.atan2(dx, dz);
         actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
         const selected = actor.fighter === denpaSelectedFighter;
-        actor.selectedRing.material.opacity = selected ? 0.92 : 0;
+        actor.selectedRing.material.opacity = selected ? 0.95 : 0;
         actor.selectedRing.position.x = actor.model.position.x;
         actor.selectedRing.position.z = actor.model.position.z;
       });
@@ -747,7 +776,7 @@ function renderDenpaRosterView(): void {
   const roleInfo = denpaRosterTab === 'party'
     ? { icon: '⚔️', title: 'パーティ', text: 'いっしょに冒険に出る仲間です。戦うと経験値がもらえます。' }
     : denpaRosterTab === 'box'
-    ? { icon: '❄️', title: 'ボックス', text: '島でおるすばんの仲間です。冷蔵庫で傷む速さが10分の1になります（止まりはしません）。冒険には出られず、経験値ももらえません。' }
+    ? { icon: '❄️', title: 'ボックス', text: '島でおるすばん中。傷む速さは10分の1（止まりはしません）。冒険と経験値はお休みです。' }
     : { icon: '📋', title: 'ぜんいん', text: '⚔️パーティ＝冒険に出る　❄️ボックス＝島でおるすばん' };
   // パーティタブ時はバナー不要（カードで十分伝わる）
   const roleBannerHtml = denpaRosterTab === 'party' ? '' : `
@@ -834,8 +863,13 @@ function renderDenpaRosterView(): void {
   }
 
   // 15マス分のHTML生成 (all / box タブ用)
+  // 2026/11/18: ボックスタブは仲間の人数に合わせて行数を決める(1〜3行)。5人なのに3行ぶんの空きマスを並べて、
+  // 冷蔵庫と合わせて一覧が画面の外へ押し出されていたため。行数は全ページの人数で決めて、ページを送っても高さが変わらないようにする。
+  const GRID_COLS = 5;
+  const boxGridRows = denpaRosterTab === 'box' ? Math.min(3, Math.max(1, Math.ceil(filtered.length / GRID_COLS))) : 3;
+  const gridSlotCount = denpaRosterTab === 'box' ? boxGridRows * GRID_COLS : DENPA_GRID_SIZE;
   let gridSlotsHtml = '';
-  for (let i = 0; i < DENPA_GRID_SIZE; i++) {
+  for (let i = 0; i < gridSlotCount; i++) {
     const item = pageItems[i];
     if (item) {
       const isSelected = (item.f === denpaSelectedFighter);
@@ -997,6 +1031,20 @@ function renderDenpaRosterView(): void {
           </div>
           <div class="party-cards-hint">カードを選ぶと、下にステータスと操作が表示されます</div>
         ` : `
+          ${denpaRosterTab === 'box' ? '' : renderDenpaPartyTray()}
+
+          <div class="denpa-interaction-guide" role="note">仲間を選ぶと、下に入れかえ・詳細ボタンが表示されます</div>
+
+          <div class="denpa-grid-wrapper">
+            <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
+            <div class="denpa-roster-grid"${denpaRosterTab === 'box' ? ` style="--grid-rows:${boxGridRows}" data-rows="${boxGridRows}"` : ''}>
+              ${gridSlotsHtml}
+            </div>
+            <button class="denpa-page-arrow" onclick="changeDenpaPage(1)" ${denpaRosterPage >= totalPages - 1 ? 'disabled' : ''}>＞</button>
+          </div>
+          <div class="denpa-roster-footer"${denpaRosterTab === 'box' && totalPages <= 1 ? ' hidden' : ''}>
+            <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
+          </div>
           ${denpaRosterTab === 'box' ? `
             <section class="box-fridge-showcase" aria-label="冷蔵庫の中で過ごす仲間たち">
               <div class="box-fridge-heading"><span>❄️ ひんやり冷蔵庫</span><span>${boxCount}体 おるすばん中</span></div>
@@ -1005,20 +1053,7 @@ function renderDenpaRosterView(): void {
               <div class="box-fridge-caption">仲間たちはここでひと休み。鮮度の減りはパーティの10分の1です。</div>
               <div id="box-fridge-more" class="box-fridge-more"></div>
             </section>
-          ` : renderDenpaPartyTray()}
-
-          <div class="denpa-interaction-guide" role="note">仲間を選ぶと、下に入れかえ・詳細ボタンが表示されます</div>
-
-          <div class="denpa-grid-wrapper">
-            <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
-            <div class="denpa-roster-grid">
-              ${gridSlotsHtml}
-            </div>
-            <button class="denpa-page-arrow" onclick="changeDenpaPage(1)" ${denpaRosterPage >= totalPages - 1 ? 'disabled' : ''}>＞</button>
-          </div>
-          <div class="denpa-roster-footer">
-            <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
-          </div>
+          ` : ''}
         `}
       </div>
 

@@ -11047,3 +11047,108 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .festival-stamps ul { margin: 0; padding-left: 0; list-style: none; font-size: 13px; font-weight: 800; line-height: 1.7; }
 .festival-stamps li.got { color: rgb(60, 130, 60); }
 .festival-stage-item .stage-item-check { font-size: 18px; }
+
+/* ===== ボックス画面の見直し (2026/11/18) =====
+   困りごと: 冷蔵庫の絵が縦に大きく、しかも白×白で仲間が見えにくかった。仲間の一覧は冷蔵庫の下に押し出されて、
+            スクロールしないと全員が見えなかった。
+   やったこと:
+   ① 一覧を上、冷蔵庫を下に入れ替え。冷蔵庫は「残りの高さ」だけを使う(足りないときは小さくなる)
+   ② 一覧は人数に合わせた行数だけ並べる(5人なら1行。--grid-rows は js/island-dex.ts が入れる)
+   ③ 上の見出しと同じ題「ボックス（れいぞうこ）」は隠し、パーティ人数とタブを1行にまとめる
+   ④ 冷蔵庫の下の説明は上の説明帯と同じ内容なので隠す。背の低い画面では「仲間を選ぶと…」の案内も隠す */
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-scroll {
+  display: flex;
+  flex-direction: column;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-scroll > * {
+  flex: 0 0 auto;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-title {
+  display: none;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-header {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 6px;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-title-area {
+  flex: 0 0 auto;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-tabs {
+  flex: 1 1 auto;
+  width: auto;
+  justify-content: flex-end;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-grid {
+  --slot-h: 60px;
+  grid-template-rows: repeat(var(--grid-rows, 3), minmax(0, 1fr));
+  height: calc(var(--grid-rows, 3) * var(--slot-h) + (var(--grid-rows, 3) - 1) * 6px + 16px);
+}
+.denpa-roster-footer[hidden] {
+  display: none;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-showcase {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  min-height: 96px;
+  max-height: 280px;
+  margin: 4px 0 2px;
+  padding: 6px;
+}
+/* 見出しは絵の左上に小さく重ねる(1行ぶんの高さを節約して、冷蔵庫の絵を大きく見せる) */
+#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-heading {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  padding: 0;
+  pointer-events: none;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-heading span:first-child {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(34, 76, 92, .78);
+  color: rgb(255, 255, 255);
+  font-size: 12px;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-heading span:last-child {
+  display: none;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-canvas {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 80px;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-caption {
+  display: none;
+}
+#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-more:empty {
+  display: none;
+}
+/* ボックスは開いた時点で先頭の仲間が選ばれ、操作ボタンが下に出ているので、「仲間を選ぶと…」の案内は要らない */
+#party-box:not(.equipment-mode) .denpa-tab-box .denpa-interaction-guide {
+  display: none;
+}
+@media (max-height: 700px) {
+  #party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-grid {
+    --slot-h: 54px;
+  }
+  /* 3行(11人以上)のときは、背の低い画面でも一覧が1画面に収まるよう少しだけ低くする */
+  #party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-grid[data-rows="3"] {
+    --slot-h: 46px;
+  }
+}
+/* スマホ幅: パーティ人数の札は隠し、「パーティへ戻る」と「ボックス」の2つのタブを横いっぱいに並べる(はみ出し防止) */
+@media (max-width: 460px) {
+  #party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-title-area {
+    display: none;
+  }
+  #party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-tabs {
+    width: 100%;
+  }
+}

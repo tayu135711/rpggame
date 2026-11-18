@@ -1632,6 +1632,25 @@ function renderEventStageCard(): void {
   });
   stageSelectGridEl.appendChild(item);
   selectEventStage(item);
+
+  // 2026/11/18 追加: おまつり屋台通り(戦わずに栄養をわたして遊ぶイベント)。選ぶと、そのまま屋台通りが開く。
+  if (typeof (window as any).openFestivalModal === 'function') {
+    const state = typeof (window as any).getFestivalSaveState === 'function'
+      ? (window as any).getFestivalSaveState()
+      : { servedToday: [], totalServed: 0 };
+    const festival = document.createElement('div');
+    festival.className = 'stage-list-item event-stage-item festival-stage-item';
+    festival.innerHTML = `
+      <div class="stage-item-check">🏮</div>
+      <div class="stage-item-text">おまつり屋台通り</div>
+      <span class="event-stage-progress-label">きょう ${state.servedToday.length}/3・スタンプ ${state.totalServed}</span>
+    `;
+    festival.addEventListener('click', () => {
+      if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+      (window as any).openFestivalModal();
+    });
+    stageSelectGridEl.appendChild(festival);
+  }
 }
 
 function renderStageSelectGrid() {

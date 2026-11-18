@@ -1392,7 +1392,6 @@ window.actionDenpaAutoEquip = function(fighterIdx: number): void {
 --------------------------------------------------------- */
 const ISLAND_MENU_UNLOCKS = [
   { buttonId: 'btn-open-party', sectionId: 'common', unlocked: () => true },
-  { buttonId: 'btn-open-compost', sectionId: 'play', unlocked: () => typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
   { buttonId: 'btn-open-dex', sectionId: 'common', unlocked: () =>
     (typeof openedChestIds !== 'undefined' && openedChestIds.has('tutorial:village1:done')) ||
     (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1) },

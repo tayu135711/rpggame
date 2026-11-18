@@ -112,6 +112,7 @@ const PRECACHE_URLS = [
   './js/island-corridor.js',
   './js/event-stage.js',
   './js/island-discovery.js',
+  './js/festival-stage.js',
   './js/island-todo.js',
   './js/island-help.js',
   './js/save.js',

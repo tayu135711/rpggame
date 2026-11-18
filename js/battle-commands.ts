@@ -88,11 +88,11 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   // 案A: 栄養1つで、その戦闘の間は何度でも連携攻撃(魚3匹で3戦闘ぶん)。
   // 演出に必要なものが揃わないときは、executeCoopAttack側から allowCoop=false でこの関数を呼び直す。
   if (allowCoop && typeof executeCoopAttack === 'function') {
-    const activeNutrient = (typeof getActiveBattleNutrient === 'function') ? getActiveBattleNutrient() : null;
-    // 胃袋にあとから入った栄養を優先する。同じステージ中でも食べ直せば
-    // 次の総攻撃の属性を切り替えられるようにする。
-    const bufferedNutrient = (typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null;
-    const availableNutrient = bufferedNutrient || activeNutrient;
+    // 2026/11/18 変更(消費制): 連携攻撃に使えるのは「いま胃袋にある栄養」だけ。
+    // 戦闘中の栄養パネルで選んだ栄養(選ばなければ いちばん最近食べたもの)を1つ消費して発動する。
+    // 以前のように、1回使った栄養の属性がステージ中ずっと残ることはない。
+    // 胃袋が空なら、ふつうの総攻撃になる。
+    const availableNutrient = (typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null;
     if (availableNutrient) {
       const balanced = typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition();
       await executeCoopAttack(fighters, availableNutrient, balanced);

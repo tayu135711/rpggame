@@ -14,7 +14,7 @@ assert.deepEqual(
   groups.map(group => [...group.querySelectorAll(':scope > button')].map(button => button.id)),
   [
     ['btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo'],
-    ['btn-open-cooking', 'btn-decoration-mode', 'btn-open-ally-draw-hut', 'btn-open-compost'],
+    ['btn-open-cooking', 'btn-decoration-mode', 'btn-open-ally-draw-hut'],
     ['btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save'],
   ],
 );
@@ -26,7 +26,6 @@ for (const [buttonId, sectionId] of [
   ['btn-open-party', 'common'],
   ['btn-open-inventory', 'common'],
   ['btn-open-dex', 'common'],
-  ['btn-open-compost', 'play'],
   ['btn-open-ally-draw-hut', 'play'],
   ['btn-open-cooking', 'play'],
   ['btn-decoration-mode', 'play'],

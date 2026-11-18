@@ -705,7 +705,26 @@ function updateNutritionBattleUI(): void {
     return;
   }
   const assessment = assessNutrition(nutrientBuffer);
-  const slots = formatNutritionCounts(assessment.nutrients) || 'からっぽ';
+  // 2026/11/18 変更: 胃袋の3枠を1つずつボタンで見せる。タップした栄養が、次の総攻撃で使う(消費する)栄養になる。
+  const pickedForAllOut = pickAllOutNutrient();
+  let pickedMarked = false;
+  const slotButtons: string[] = [];
+  for (let i = 0; i < NUTRIENT_BUFFER_MAX; i++) {
+    const n = assessment.nutrients[i];
+    if (!n) {
+      slotButtons.push('<span class="battle-nutrition-slot empty" aria-hidden="true">―</span>');
+      continue;
+    }
+    const el = NUTRIENT_ALLOUT_ELEMENT[n];
+    const elName = el ? ((typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el) : '';
+    const isPicked = !pickedMarked && n === pickedForAllOut;
+    if (isPicked) pickedMarked = true;
+    slotButtons.push(
+      `<button type="button" class="battle-nutrition-slot nutrition-${n}${isPicked ? ' picked' : ''}" data-nutrient="${n}" aria-pressed="${isPicked}" onclick="selectAllOutNutrient('${n}')" title="${NUTRIENT_NAMES[n]}の力を 総攻撃で使う(使うと1つ消える)">` +
+      `<span class="slot-name">${NUTRIENT_NAMES[n]}</span>${elName ? `<span class="slot-el">${elName}</span>` : ''}</button>`
+    );
+  }
+  const slots = slotButtons.join('');
   const stateText = assessment.isBalanced
     ? 'バランス総攻撃 OK'
     : assessment.repeated.length > 0
@@ -713,7 +732,9 @@ function updateNutritionBattleUI(): void {
       : assessment.nutrients.length < NUTRIENT_BUFFER_MAX
         ? `あと ${NUTRIENT_BUFFER_MAX - assessment.nutrients.length}種類`
         : '栄養をためよう';
-  const nextText = assessment.isBalanced
+  const nextText = pickedForAllOut
+    ? 'タップで 総攻撃に使う栄養を えらべるよ（使うと1つ消えるよ）'
+    : assessment.isBalanced
     ? '総攻撃で使えるよ！'
     : assessment.recoveryNutrients.length > 0
       ? `あと ${assessment.recoveryNutrients.map(n => NUTRIENT_NAMES[n]).join(' / ')}`
@@ -863,8 +884,21 @@ function addNutrient(n: Nutrient): void {
   updateAllOutNutrientUI();
 }
 
-/** 総攻撃を変える栄養(いちばん最近食べた、効果が実装済みのもの)。無ければ null */
+/**
+ * 2026/11/18 追加: 総攻撃に使う栄養を、戦闘中の「胃袋の栄養」パネルでプレイヤーが選べる。
+ * 選んだ栄養が胃袋にあるあいだはそれを使い、無くなったら(使い切った/押し出された)自動で解除して
+ * 「いちばん最近食べた栄養」に戻る。
+ */
+let selectedAllOutNutrient: Nutrient | null = null;
+
+/** 総攻撃を変える栄養(選んだもの→無ければいちばん最近食べた、効果が実装済みのもの)。無ければ null */
 function pickAllOutNutrient(): Nutrient | null {
+  if (selectedAllOutNutrient) {
+    if (nutrientBuffer.includes(selectedAllOutNutrient) && NUTRIENT_ALLOUT_ELEMENT[selectedAllOutNutrient]) {
+      return selectedAllOutNutrient;
+    }
+    selectedAllOutNutrient = null;
+  }
   for (let i = nutrientBuffer.length - 1; i >= 0; i--) {
     const n = nutrientBuffer[i]!;
     if (NUTRIENT_ALLOUT_ELEMENT[n]) return n;
@@ -886,6 +920,7 @@ function consumeNutrient(n: Nutrient): boolean {
     return true;
   }
   nutrientBuffer.splice(idx, 1);
+  if (selectedAllOutNutrient && !nutrientBuffer.includes(selectedAllOutNutrient)) selectedAllOutNutrient = null;
   const after = assessNutrition(nutrientBuffer);
   setNutritionChangeNote(before, after);
   announceNutritionTransition(before, after);
@@ -893,6 +928,22 @@ function consumeNutrient(n: Nutrient): boolean {
   updateAllOutNutrientUI();
   return true;
 }
+
+/** 戦闘中の栄養パネルから、総攻撃に使う栄養を選ぶ(同じものをもう一度押すと解除=いちばん新しい栄養に戻る) */
+function selectAllOutNutrient(n: string | null): void {
+  const nutrient = (n && NUTRIENT_IDS.includes(n as Nutrient)) ? (n as Nutrient) : null;
+  if (nutrient && (!nutrientBuffer.includes(nutrient) || !NUTRIENT_ALLOUT_ELEMENT[nutrient])) return;
+  selectedAllOutNutrient = (nutrient && nutrient === selectedAllOutNutrient) ? null : nutrient;
+  const picked = pickAllOutNutrient();
+  if (picked) {
+    const el = NUTRIENT_ALLOUT_ELEMENT[picked]!;
+    const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
+    nutritionChangeNote = `${NUTRIENT_NAMES[picked]}の力を 総攻撃で使う → ${elName}の連携攻撃`;
+  }
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.select === 'function') window.SFX.select();
+  updateAllOutNutrientUI();
+}
+window.selectAllOutNutrient = selectAllOutNutrient;
 
 /**
  * 現在のステージで発動中の連携攻撃の栄養 (2026/10/15 案A / 2026/10/16 ステージ持続)
@@ -1030,8 +1081,8 @@ function updateAllOutNutrientUI(): void {
   updateNutritionStatusUI();
   const badge = document.getElementById('all-out-nutrient');
   if (!badge) return;
-  const activeN = (typeof activeBattleNutrient !== 'undefined') ? activeBattleNutrient : null;
-  const n = activeN || pickAllOutNutrient();
+  // 2026/11/18 変更(消費制): ボタンには「次の総攻撃で使う栄養」の属性を出す。使うと胃袋から1つ消える。
+  const n = pickAllOutNutrient();
   if (!n) {
     badge.style.display = 'none';
     badge.textContent = '';
@@ -1041,11 +1092,7 @@ function updateAllOutNutrientUI(): void {
   const el = NUTRIENT_ALLOUT_ELEMENT[n]!;
   const elName = (typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el;
   badge.textContent = elName;
-  if (activeN) {
-    badge.title = `${NUTRIENT_NAMES[n]}の力: このステージ中は何度でも ${elName}の 連携攻撃になる！`;
-  } else {
-    badge.title = `${NUTRIENT_NAMES[n]}の力: 総攻撃が ${elName}の 連携攻撃になる(食べたステージ中は何度でも連携攻撃)`;
-  }
+  badge.title = `${NUTRIENT_NAMES[n]}の力を 1つ使って ${elName}の 連携攻撃！（右の栄養パネルで使う栄養を えらべるよ）`;
   badge.style.display = 'inline-block';
 }
 window.updateAllOutNutrientUI = updateAllOutNutrientUI;

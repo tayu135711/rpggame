@@ -334,7 +334,7 @@
     </div>
     <div class="battle-help-section">
       <strong>属性と食べ物</strong>
-      <p>炎・水・自然は三すくみ、闇と光はおたがいに弱点です。食べ物を食べると、その栄養に応じた総攻撃がステージ中使えます。あとから食べた属性付きの食べ物で、次の総攻撃の属性を上書きできます。</p>
+      <p>炎・水・自然は三すくみ、闇と光はおたがいに弱点です。食べ物を食べると胃袋に栄養がたまります。戦闘中は右の「胃袋の栄養」から使いたい栄養をタップで選べて、総攻撃のたびに選んだ栄養が1つ消費され、その属性の連携攻撃になります（例: 脂質→闇）。栄養が空のときはふつうの総攻撃です。</p>
     </div>
     <div class="battle-help-section">
       <strong>つかまえる・にげる</strong>
@@ -514,7 +514,6 @@
           <button class="btn island-menu-action" id="btn-open-cooking"><span>料理・おべんとう</span><span id="island-meal-status" class="island-menu-badge">未作成</span></button>
           <button class="btn" id="btn-decoration-mode">島をデコる</button>
           <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
-          <button class="btn" id="btn-open-compost">たい肥の丘</button>
         </div>
         <div class="island-menu-section island-menu-section-last" data-menu-section="system">
           <div class="island-menu-section-title">システム</div>
@@ -716,7 +715,7 @@
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キーで歩きます。人や施設に近づいて、Z・Enter・Spaceで話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>「こうげき」は基本攻撃、「とくぎ」はMPを使う技です。技を選ぶと、対象と効果を確認できます。</p></div>
     <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時は食べられません。</p></div>
-    <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると「バランス総攻撃！」が使えます。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
+    <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると「バランス総攻撃！」が使えます。おべんとうを食べても栄養が入ります。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
     <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
     <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります(+5%)。食べたときの強さ(主人公が強くなる量・全員のHP回復)も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、捕まえた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強(戦闘+15%・食べると力が1.5倍)ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
     <div class="help-section"><strong>冷蔵庫(ボックス)</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んでしまったものは元に戻りません。傷む前に預けるのがコツです。</p></div>
@@ -1417,6 +1416,7 @@
 <script src="js/island-dex.ts"></script>
 <script src="js/island-corridor.ts"></script>
 <script src="js/event-stage.ts"></script>
+<script src="js/festival-stage.ts"></script>
 <script src="js/save.ts"></script>
 <script src="js/battle-scene.ts"></script>
 <script src="js/battle-camera.ts"></script>
@@ -1433,6 +1433,7 @@
     <div class="modal-title display">料理・おべんとう</div>
     <p id="cooking-status" class="cooking-status"></p>
     <p class="cooking-help">魚や仲間の力をこめて、探索のおともを作ろう！</p>
+      <div id="cooking-tabs" class="cooking-tabs" role="tablist"><button type="button" class="cooking-tab active" role="tab" data-tab="make" aria-selected="true" onclick="setCookingTab('make')">つくる</button><button type="button" class="cooking-tab" role="tab" data-tab="bento" aria-selected="false" onclick="setCookingTab('bento')">おべんとう <span id="cooking-tab-bento-count">0</span></button></div>
     <div id="cooking-flow" aria-label="料理のながれ">
       <span data-flow="1">① えらぶ</span><i>›</i><span data-flow="2">② つくる</span><i>›</i><span data-flow="3">③ たべる</span>
     </div>

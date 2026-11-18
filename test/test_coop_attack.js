@@ -537,7 +537,7 @@ let hookCheck;
 check('毎フレームのフック(updateAttackMotions): 連携中の味方は専用の動きの管理下にある(他のモーションに上書きされない)', hookCheck.sawPose && hookCheck.poseApplied, JSON.stringify(hookCheck));
 check('毎フレームのフック(updateCameraShake): 専用軌道のカメラ位置へ追従して、そちらを向く', hookCheck.camDist < 1.6 && hookCheck.camLooks, JSON.stringify(hookCheck));
 
-// --- 案A: 戦闘ごとの消費と持続の確認 ---
+// --- 消費制(2026/11/18): 総攻撃のたびに栄養を1つ消費する。ステージ中の持続はしない ---
 ev(`
   nutrientBuffer.length = 0;
   addNutrient('protein');
@@ -545,18 +545,27 @@ ev(`
 `);
 await ev('executeAllOutAttack(__fighters)');
 const bufferLenAfter1st = ev('nutrientBuffer.length');
+const logsHadCoop1st = __logsHas('連携攻撃');
 const activeAfter1st = ev('getActiveBattleNutrient()');
 ev('__logs.length = 0;');
 await ev('executeAllOutAttack(__fighters)');
 const bufferLenAfter2nd = ev('nutrientBuffer.length');
 const logsHadCoop2nd = __logsHas('連携攻撃');
 
-check('案A: 1回目の総攻撃で栄養を1つ消費し、その戦闘中は有効のまま持続する', bufferLenAfter1st === 0 && activeAfter1st === 'protein');
-check('案A: 同じ戦闘の2回目の総攻撃でも胃袋を追加消費せず連携攻撃になる', bufferLenAfter2nd === 0 && logsHadCoop2nd);
+check('消費制: 1回目の総攻撃で栄養を1つ消費して連携攻撃になる(ステージ中の持続はしない)', bufferLenAfter1st === 0 && logsHadCoop1st && activeAfter1st === null);
+check('消費制: 栄養を使い切ったあとの2回目は、連携攻撃にならず通常の総攻撃になる', bufferLenAfter2nd === 0 && !logsHadCoop2nd);
 
-ev('resetActiveBattleNutrient(); __logs.length = 0;');
+// --- 使う栄養をパネルで選べる(2026/11/18) ---
+ev(`__enemy.hp = 100000; __logs.length = 0; nutrientBuffer.length = 0; resetActiveBattleNutrient(); addNutrient('fat'); addNutrient('protein'); __clock.t = 340000;`);
+check('選択: 何も選ばなければ、いちばん最近食べた栄養(たんぱく質)を使う', ev('pickAllOutNutrient()') === 'protein');
+ev(`selectAllOutNutrient('fat');`);
+check('選択: 脂質を選ぶと、次の総攻撃で使う栄養が脂質になる', ev('pickAllOutNutrient()') === 'fat');
+check('選択: 胃袋にない栄養は選べない', (ev(`selectAllOutNutrient('mineral'); pickAllOutNutrient()`) === 'fat'));
 await ev('executeAllOutAttack(__fighters)');
-check('案A: 戦闘終了でリセットされ、次の戦闘で栄養が無ければ通常の総攻撃に戻る', !__logsHas('連携攻撃') && ev('getActiveBattleNutrient()') === null);
+check('選択: 選んだ脂質(闇)で連携攻撃が出て、脂質だけが1つ消費される(たんぱく質は残る)',
+  __logsHas('闇') && __logsHas('連携攻撃') && JSON.stringify(ev('nutrientBuffer.slice()')) === JSON.stringify(['protein']));
+check('選択: 使い切った栄養の選択は自動で解除され、残りの栄養(たんぱく質)に戻る', ev('pickAllOutNutrient()') === 'protein');
+ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
 
 // --- 段階2: 4栄養属性 + タケオ込み5人編成 ---
 ev(`

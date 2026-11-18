@@ -687,17 +687,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     return;
   }
 
-  // 2026/10/15 更新(案A) / 2026/10/16 更新: 栄養1つで、そのステージ中は何度でも連携攻撃。
-  // 初回発動時に栄養を1つ使い切り、activeBattleNutrient(ステージ中の有効属性)は
-  // 戦闘をまたいでも追加消費なしで持続する。島へ戻るとリセットされる。
-  // 胃袋に同じ栄養が残っている場合も、今回の総攻撃ぶんとして1つ消費する。
-  // これにより、ステージ中に別の食べ物を食べた場合は新しい属性へ上書きできる。
-  const bufferedNutrient = (typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null;
-  if (bufferedNutrient === nutrient && typeof consumeNutrient === 'function') {
+  // 2026/11/18 変更(消費制): 連携攻撃のたびに、使った栄養を胃袋から1つ消費する。
+  // (以前は「1つ食べればステージ中ずっと連携攻撃」だったが、食べたものを使う形に変えた)
+  // 演出に必要なものが揃わず通常の総攻撃に切り替わった場合は、上のreturnで抜けるので栄養は減らない。
+  if (typeof consumeNutrient === 'function') {
     consumeNutrient(nutrient);
-  }
-  if (typeof setActiveBattleNutrient === 'function') {
-    setActiveBattleNutrient(nutrient);
   }
   const elementName = (window.ELEMENT_NAMES && window.ELEMENT_NAMES[element]) || element;
   const nutrientName = balanced ? 'バランス' : NUTRIENT_NAMES[nutrient];

@@ -139,6 +139,8 @@ interface SaveData {
   compost?: CompostSaveState;
   // 2026/11/17 追加: 実りのオアシスイベントの周回・ボス進行状況。旧セーブでは未設定。
   eventGarden?: { piratesDefeated: number; bossCleared: boolean; bossWins: number; claimedMilestones: number[]; claimedBossMilestones?: number[] };
+  // 2026/11/18 追加: おまつり屋台通りの進行(きょう渡した屋台・スタンプ)。旧セーブでは未設定。
+  festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[] };
   islandMovableDecorations?: IslandMovableDecorationSaveState;
 }
 
@@ -389,6 +391,7 @@ function buildSaveData(): SaveData {
     cooking: (typeof window.getCookingSaveState === 'function') ? window.getCookingSaveState() : { cookedMeals: [], activeMealName: null },
     compost: (typeof window.getCompostSaveState === 'function') ? window.getCompostSaveState() : { growth: 0, berries: 0, nuts: 0 },
     eventGarden: (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : undefined,
+    festival: (typeof window.getFestivalSaveState === 'function') ? window.getFestivalSaveState() : undefined,
     islandMovableDecorations: (typeof window.getIslandMovableDecorationSaveState === 'function')
       ? window.getIslandMovableDecorationSaveState()
       : undefined,
@@ -638,6 +641,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(data.compost || {});
   // 2026/11/17 追加: 実りのオアシスの討伐数・ボス撃破・マイルストーンを復元。
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState(data.eventGarden || {});
+  if (typeof window.restoreFestivalSaveState === 'function') window.restoreFestivalSaveState(data.festival || {});
 
   // --- 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元) ---
   if (typeof fishCount !== 'undefined') fishCount = (typeof data.fishCount === 'number') ? data.fishCount : 0;

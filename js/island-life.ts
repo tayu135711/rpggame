@@ -1,15 +1,28 @@
 /* 島で暮らす仲間と料理システム (2026/10/22) */
 interface IslandLifeResident { fighter: Fighter; model: any; home: { x: number; z: number }; target: { x: number; z: number }; wait: number; phase: number; }
-interface IslandMeal { name: string; description: string; atkMult: number; poisonResist: number; critBonus: number; uses: number; }
+interface IslandMeal { name: string; description: string; atkMult: number; poisonResist: number; critBonus: number; uses: number; nutrient?: Nutrient; }
 
 const islandResidents: IslandLifeResident[] = [];
 let cookedMeals: IslandMeal[] = [];
 let activeIslandMeal: IslandMeal | null = null;
+// 2026/11/18 作り直し: 料理はそれぞれ「栄養」を1つ持つ。出発時におべんとうを食べると、その栄養が胃袋に入り、
+// 戦闘の総攻撃(連携攻撃)で消費できる。5種類の栄養(炎・水・自然・闇・光)に1つずつ対応している。
 const MEAL_RECIPES: IslandMeal[] = [
-  { name: 'ぽかぽかおべんとう', description: '攻撃力が20%アップ', atkMult: 1.2, poisonResist: 0, critBonus: 0, uses: 1 },
-  { name: 'やさいスープ', description: '食中毒に強くなる', atkMult: 1, poisonResist: 0.5, critBonus: 0, uses: 1 },
-  { name: 'キラキラおにぎり', description: '会心率が15%アップ', atkMult: 1, poisonResist: 0, critBonus: 0.15, uses: 1 },
+  { name: 'ぽかぽかおべんとう', description: '攻撃力が20%アップ', atkMult: 1.2, poisonResist: 0, critBonus: 0, uses: 1, nutrient: 'protein' },
+  { name: 'やさいスープ', description: '食中毒に強くなる', atkMult: 1, poisonResist: 0.5, critBonus: 0, uses: 1, nutrient: 'vitamin' },
+  { name: 'キラキラおにぎり', description: '会心率が15%アップ', atkMult: 1, poisonResist: 0, critBonus: 0.15, uses: 1, nutrient: 'carb' },
+  { name: 'バターさかなソテー', description: '攻撃力10%・会心率5%アップ', atkMult: 1.1, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'fat' },
+  { name: 'うみのミネラルしる', description: '食中毒に少し強く、攻撃力5%アップ', atkMult: 1.05, poisonResist: 0.3, critBonus: 0, uses: 1, nutrient: 'mineral' },
 ];
+let cookingTab: 'make' | 'bento' = 'make';
+function getMealNutrientText(meal: IslandMeal): string {
+  if (!meal.nutrient) return '';
+  const nName = (typeof NUTRIENT_NAMES !== 'undefined' && NUTRIENT_NAMES[meal.nutrient]) || meal.nutrient;
+  const el = (typeof NUTRIENT_ALLOUT_ELEMENT !== 'undefined') ? NUTRIENT_ALLOUT_ELEMENT[meal.nutrient] : undefined;
+  const elName = el ? ((typeof ELEMENT_NAMES !== 'undefined' && ELEMENT_NAMES[el]) || el) : '';
+  return elName ? `${nName} → ${elName}の連携攻撃` : nName;
+}
+function escapeMealText(v: string): string { return v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c)); }
 
 function islandLifeRandomTarget(home: { x: number; z: number }) { const a = Math.random() * Math.PI * 2; const r = 1.2 + Math.random() * 3.2; return { x: home.x + Math.cos(a) * r, z: home.z + Math.sin(a) * r }; }
 function islandLifeBuildModel(fighter: Fighter): any | null {
@@ -60,6 +73,11 @@ function setCookingFlowPhase(phase: number) {
   if (!flow) return;
   flow.dataset.phase = String(phase);
 }
+function setCookingTab(tab: 'make' | 'bento') {
+  cookingTab = tab;
+  renderCookingModal();
+  setCookingButtonsDisabled(false);
+}
 function renderCookingModal() {
   const list = document.getElementById('cooking-list'); const status = document.getElementById('cooking-status'); if (!list || !status) return;
   const animation = document.getElementById('cooking-animation');
@@ -73,12 +91,29 @@ function renderCookingModal() {
   if (result) result.textContent = '';
   if (speech) speech.textContent = 'おいしく なーれ！';
   list.style.removeProperty('display');
-  status.textContent = `材料: 魚 ${typeof fishFoodCount === 'number' ? fishFoodCount : 0}匹　料理当番: ${typeof party !== 'undefined' ? party.length : 0}体`;
+  document.querySelectorAll<HTMLButtonElement>('#cooking-tabs .cooking-tab').forEach(t => {
+    const on = t.dataset.tab === cookingTab; t.classList.toggle('active', on); t.setAttribute('aria-selected', String(on));
+  });
+  const flow = document.getElementById('cooking-flow'); if (flow) flow.style.display = cookingTab === 'make' ? '' : 'none';
+  const bentoTabCount = document.getElementById('cooking-tab-bento-count'); if (bentoTabCount) bentoTabCount.textContent = String(cookedMeals.length);
   renderActiveMealStatus();
-  list.innerHTML = MEAL_RECIPES.map((r, i) => `<button class="cooking-recipe" data-recipe="${i}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span></button>`).join('');
+  if (cookingTab === 'bento') {
+    status.textContent = cookedMeals.length > 0 ? `もっているおべんとう ${cookedMeals.length}こ　出発すると「食べる」ぶんに ✓` : 'まだ おべんとうが ないよ';
+    list.innerHTML = cookedMeals.length === 0
+      ? '<div class="cooking-empty">「つくる」で 魚をつかって おべんとうを作ろう。<br>食べると 栄養が胃袋に入って、戦闘の総攻撃で使えるよ。</div>'
+      : cookedMeals.map((m, i) => `<button class="cooking-bento${m === activeIslandMeal ? ' is-next' : ''}" data-bento="${i}" aria-pressed="${m === activeIslandMeal}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.name)}${m === activeIslandMeal ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)}　のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${m.nutrient}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</button>`).join('');
+    list.querySelectorAll<HTMLButtonElement>('.cooking-bento').forEach(b => b.addEventListener('click', () => {
+      const meal = cookedMeals[Number(b.dataset.bento)]; if (!meal) return;
+      activeIslandMeal = meal; (window as any).cookingBuff = meal; renderCookingModal();
+    }));
+    return;
+  }
+  status.textContent = `材料: 魚 ${typeof fishFoodCount === 'number' ? fishFoodCount : 0}匹（1品につき1匹）　料理当番: ${typeof party !== 'undefined' ? party.length : 0}体`;
+  list.innerHTML = MEAL_RECIPES.map((r, i) => `<button class="cooking-recipe" data-recipe="${i}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span>${r.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${r.nutrient}">${escapeMealText(getMealNutrientText(r))}</span>` : ''}</button>`).join('');
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe').forEach(b => b.addEventListener('click', () => cookMeal(Number(b.dataset.recipe))));
 }
 function openCookingModal() {
+  cookingTab = 'make';
   const modal = document.getElementById('cooking-modal');
   if (!modal) return;
   playScreenTransition('cooking', () => {
@@ -159,6 +194,8 @@ function consumeActiveMeal() {
   if (!activeIslandMeal) return;
   const meal = activeIslandMeal;
   playMealEatAnimation(meal);
+  // おべんとうの栄養を胃袋へ入れる(総攻撃で消費できる)
+  if (meal.nutrient && typeof addNutrient === 'function') addNutrient(meal.nutrient);
   meal.uses--;
   if (meal.uses <= 0) { cookedMeals = cookedMeals.filter(m => m !== meal); activeIslandMeal = cookedMeals[0] || null; (window as any).cookingBuff = activeIslandMeal; }
   renderActiveMealStatus();
@@ -173,6 +210,8 @@ function playMealEatAnimation(meal: IslandMeal) {
 function getCookingSaveState() { return { cookedMeals: cookedMeals.map(m => ({ ...m })), activeMealName: activeIslandMeal?.name || null }; }
 function restoreCookingSaveState(state: any) {
   cookedMeals = Array.isArray(state?.cookedMeals) ? state.cookedMeals.filter((m: any) => m && typeof m.name === 'string' && typeof m.uses === 'number') : [];
+  // 栄養を持たない旧セーブのおべんとうは、同じ名前のレシピから栄養を補う
+  cookedMeals.forEach((m: IslandMeal) => { if (!m.nutrient) { const r = MEAL_RECIPES.find(x => x.name === m.name); if (r) m.nutrient = r.nutrient; } });
   activeIslandMeal = cookedMeals.find(m => m.name === state?.activeMealName) || cookedMeals[0] || null;
   (window as any).cookingBuff = activeIslandMeal;
   renderActiveMealStatus();

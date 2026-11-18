@@ -31,6 +31,7 @@
     "js/island-discovery.ts",
     "js/island-help.ts",
     "js/island-life.ts",
+    "js/festival-stage.ts",
     "js/island-todo.ts",
     "js/audio.ts",
     "js/freshness.ts",

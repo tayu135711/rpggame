@@ -700,7 +700,16 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   const box    = new THREE.Box3().setFromObject(model);
   const size   = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
-  const radius = Math.max(size.x, size.y, size.z, 0.4) * 0.7;
+  // 2026/11/18 修正: 以前はモデル最大寸法の0.7倍×2の距離から撮っていたため、縦画角28°・縦長(192x320)の枠では
+  // モデルの約4割しか写らず、横に広い仲間(もりのぬし・大福おばけ等)が見切れていた。
+  // 縦・横それぞれの画角から「全身が必ず収まる距離」を計算して撮影する。
+  const fitMargin = 1.14;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(_portraitCamera.fov / 2));
+  const tanH = tanV * _portraitCamera.aspect;
+  const halfH = Math.max(size.y, 0.4) / 2 + size.y * 0.08;
+  const halfW = Math.max(size.x, size.z, 0.4) / 2;
+  const fitDist = Math.max(halfH / tanV, halfW / tanH) * fitMargin + size.z / 2;
+  const radius = fitDist / 2;
 
   // ヒロイックアングル: 少し下から見上げ、やや斜め
   _portraitCamera.position.set(

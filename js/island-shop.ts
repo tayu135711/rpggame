@@ -943,8 +943,10 @@ if (diamondShopCanvas) {
   // 2026/08/16 修正: どうぐや・シャッフルさんの店で発覚した「顔が見えない」問題と、
   // カメラ設定(奥行き2.2・lookAt y:0.78)も目の高さ(y≈1.0)もほぼ同一だったため、
   // まだ報告はないが同じ原因で顔が隠れている可能性が高いと判断し、同じ修正を先回りで適用する。
-  diamondShopCamera.position.set(0, 1.35, 2.9);
-  diamondShopCamera.lookAt(0, 0.95, -1.55);
+  // 2026/11/18 修正: イカ商人がメニューパネルに覆いかぶさっていたため、カメラをさらに引いて
+  // 高く設定し、イカ商人の全身が見えるように調整。
+  diamondShopCamera.position.set(0, 1.65, 3.8);
+  diamondShopCamera.lookAt(0, 0.9, -1.55);
 }
 
 let squidMerchantIdleTime = 0;

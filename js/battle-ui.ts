@@ -458,7 +458,8 @@ function updateHpBar(): void {
       const weak: string = (window as any).getEnemyNutrientWeakness(e.type);
       const icon = NUTRIENT_BADGE_ICONS[weak] || '';
       const name = NUTRIENT_BADGE_NAMES[weak] || weak;
-      weaknessBadgeEl.innerHTML = `<span class="weakness-label">弱点</span><span class="weakness-icon">${icon}</span><span class="weakness-name">${name}</span>`;
+      // 2026/11/18 改善: 弱点の意味を説明するヒントを追加 (「弱点: 🧂ミネラル → 弱点総攻撃で大ダメージ！」)
+      weaknessBadgeEl.innerHTML = `<span class="weakness-label">弱点:</span><span class="weakness-icon">${icon}</span><span class="weakness-name">${name}</span><span class="weakness-tip">→弱点で総攻撃！大ダメージ！</span>`;
       weaknessBadgeEl.style.display = 'inline-flex';
     } else {
       weaknessBadgeEl.style.display = 'none';

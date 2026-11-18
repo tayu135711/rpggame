@@ -402,34 +402,35 @@ buildBoundaryRocks(getCurrentIslandRadius());
 
 function getIslandMovableDecorationTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
   return [
-    { id: 'fountain', label: '噴水', x: islandFountain.position.x, z: islandFountain.position.z, radius: 1.85 },
+    // 2026/11/18 修正: 衝突半径を20〜30%スリム化し、島の移動ストレスを軽減。
+    { id: 'fountain', label: '噴水', x: islandFountain.position.x, z: islandFountain.position.z, radius: 1.55 },
     ...islandLamps.map((lamp, index) => ({
       id: `lamp-${index}`,
       label: '街灯',
       x: lamp.position.x,
       z: lamp.position.z,
-      radius: 0.42,
+      radius: 0.32,
     })),
     ...islandBenches.map((bench, index) => ({
       id: `bench-${index}`,
       label: 'ベンチ',
       x: bench.position.x,
       z: bench.position.z,
-      radius: 0.85,
+      radius: 0.60,
     })),
     ...islandTrees.map((tree, index) => ({
       id: `tree-${index}`,
       label: 'ヤシの木',
       x: tree.position.x,
       z: tree.position.z,
-      radius: 0.7,
+      radius: 0.52,
     })),
     ...islandBoundaryRocks.map((rock, index) => ({
       id: `boundary-rock-${index}`,
       label: '外周の岩',
       x: rock.position.x,
       z: rock.position.z,
-      radius: 0.62,
+      radius: 0.45,
     })),
   ];
 }
@@ -439,7 +440,7 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
   if (id === 'fountain') {
     islandFountain.position.set(x, 0, z);
     if (typeof window.registerIslandDynamicObstacle === 'function') {
-      window.registerIslandDynamicObstacle('island-fountain', x, z, 1.85);
+      window.registerIslandDynamicObstacle('island-fountain', x, z, 1.55);
     }
     return true;
   }
@@ -451,7 +452,7 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
     const prop = props[index];
     if (!prop) return false;
     prop.position.set(x, 0, z);
-    const radius = type === 'lamp' ? 0.42 : type === 'bench' ? 0.85 : 0.7;
+    const radius = type === 'lamp' ? 0.32 : type === 'bench' ? 0.60 : 0.52;
     if (typeof window.registerIslandDynamicObstacle === 'function') {
       window.registerIslandDynamicObstacle(`island-decoration:${id}`, x, z, radius);
     }
@@ -506,7 +507,7 @@ function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationS
     buildBoundaryRocks(getCurrentIslandRadius());
   }
   if (typeof window.registerIslandDynamicObstacle === 'function') {
-    window.registerIslandDynamicObstacle('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.85);
+    window.registerIslandDynamicObstacle('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.55);
     getIslandMovableDecorationTargets().filter(target => /^(lamp|bench|tree)-/.test(target.id))
       .forEach(target => window.registerIslandDynamicObstacle(`island-decoration:${target.id}`, target.x, target.z, target.radius));
   }
@@ -515,7 +516,7 @@ window.getIslandMovableDecorationTargets = getIslandMovableDecorationTargets;
 window.moveIslandDecoration = moveIslandDecoration;
 window.getIslandMovableDecorationSaveState = getIslandMovableDecorationSaveState;
 window.restoreIslandMovableDecorationSaveState = restoreIslandMovableDecorationSaveState;
-window.registerIslandDynamicObstacle?.('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.85);
+window.registerIslandDynamicObstacle?.('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.55);
 
 /**
  * フェーズC(ステージ13解放=ポストゲーム)の最終エリア。見晴らし台+感謝の広場を、

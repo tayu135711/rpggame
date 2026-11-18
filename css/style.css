@@ -5412,7 +5412,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 
 #shop-dialogue { width: min(420px, 86vw); }
 #shop-list-panel { max-height: 30vh; }
-#diamond-shop-list-panel { max-height: 40vh; }
+/* 2026/11/18 修正: イカ商人がパネルに被らないよう高さを制限。カメラを引いた分
+   パネルは下側に収める (max-height を 40vh→32vh に縮小) */
+#diamond-shop-list-panel { max-height: 32vh; }
 #fusion-shop-list-panel { max-height: 42vh; }
 
 /* =========================================================
@@ -9217,7 +9219,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
    - 合成屋は「見えない・小さい」を直す: パネルを高くし、文字と仲間のアイコンを大きくした
    - 同じ並び(タブ → 所持金 → 見出し → 行)にしたので、見出しなどは .shop-* の既存の見た目がそのまま使われる */
 #fusion-shop-list-panel { max-height: min(58vh, 560px); }
-#diamond-shop-list-panel { max-height: min(44vh, 420px); }
+/* 2026/11/18 修正: カメラを引いた分 max-height を 44vh→36vh に縮小 */
+#diamond-shop-list-panel { max-height: min(36vh, 380px); }
 #fusion-shop-list-panel .fusion-slots-row { margin: 2px 0 10px; }
 #fusion-shop-list-panel .fusion-slot-label { font-size: var(--fs-xs); }
 #fusion-shop-list-panel .fusion-slot-empty-text { font-size: 12px; }
@@ -11276,6 +11279,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .enemy-weakness-badge .weakness-name {
   font-size: 12px;
 }
+/* 2026/11/18 追加: 弱点バッジのヒントテキスト */
+.enemy-weakness-badge .weakness-tip {
+  font-size: 11px;
+  opacity: 0.9;
+  margin-left: 2px;
+  font-weight: 900;
+  color: rgb(255, 220, 140);
+}
 
 /* 特殊必殺技ボタン (胃袋パネル内) */
 .nutrition-allout-wrap {
@@ -11313,6 +11324,37 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #battle-nutrition-feedback.has-allout-ready {
   border-color: rgb(220, 100, 20);
+}
+
+/* 2026/11/18: 弱点バッジ・弱点ヒント・弱点スロット強調 */
+#battle-nutrition-feedback .battle-nutrition-slot .slot-weak-badge {
+  display: block;
+  font-size: 11px;
+  font-weight: 900;
+  color: rgb(255, 80, 60);
+  line-height: 1.1;
+  margin-bottom: 1px;
+  animation: weak-badge-pulse 0.9s ease-in-out infinite alternate;
+}
+#battle-nutrition-feedback .battle-nutrition-slot.is-weakness {
+  border-color: rgb(255, 80, 60) !important;
+  box-shadow: 0 0 6px 2px rgba(255, 80, 60, .5);
+}
+@keyframes weak-badge-pulse {
+  from { opacity: 0.7; transform: scale(0.95); }
+  to   { opacity: 1.0; transform: scale(1.05); }
+}
+.battle-nutrition-weak-hint {
+  margin: 3px 0 0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgba(255, 60, 40, .18);
+  border: 1px solid rgb(255, 80, 60);
+  font-size: 12px;
+  color: rgb(255, 160, 100);
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.3;
 }
 
 /* 2026/11/18: 総攻撃を右下のコマンドから完全に右上の胃袋パネルへ移行 */

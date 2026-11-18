@@ -262,10 +262,13 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   eatFishToastTimers.forEach(clearTimeout);
   eatFishToastTimers = [];
   if (status === FRESHNESS_STATUS.FRESH) {
-    showToast(`<span style="color:var(--green);">${fishName}を むしゃむしゃ……食べた！新鮮で安心、胃袋が <b>+${restore}</b> 回復した</span>${fishHealNote}${fishNutrientNote}`, { duration: (fishNutrientNote || fishHealNote) ? 3600 : undefined });
+    // 2026/11/18 改善: トーストを1行に凝縮し、何が起きたかを一目で分かるように簡略化
+    const nutrientPart = fishNutrientNote ? ` / ${fishNutrientName}` : '';
+    showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${fishHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
   } else if (status === FRESHNESS_STATUS.EXPIRED) {
     // もうすぐ期限(消費期限型の警告段階)。まだ安全なので、「早めに食べて正解」と伝える
-    showToast(`<span style="color:#e0a83a;">${fishName}を むしゃむしゃ……食べた！もうすぐ期限だったから 早めに食べて 正解。胃袋が <b>+${restore}</b> 回復した</span>${fishHealNote}${fishNutrientNote}`, { duration: (fishNutrientNote || fishHealNote) ? 3600 : 3000 });
+    const nutrientPart = fishNutrientNote ? ` / ${fishNutrientName}` : '';
+    showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${nutrientPart}（早めに食べて正解）`, { duration: 2800 });
   } else {
     // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
     eatFishToastTimers.push(setTimeout(() => {
@@ -528,11 +531,14 @@ function performEat(index: number): void {
     } else if (isStale) {
       // 賞味期限型: 味が落ちただけで安全 / 消費期限型の「もうすぐ期限」: 早めに食べて正解
       const staleMsg = (freshnessDeadlineType === 'best')
-        ? `${fighterName}を むしゃむしゃ……食べた！味は すこし おちていたけど、賞味期限切れなら だいじょうぶ。胃袋がすこし回復した`
-        : `${fighterName}を むしゃむしゃ……食べた！もうすぐ消費期限だったから 早めに食べて 正解。胃袋がすこし回復した`;
-      showToast(`<span style="color:#e0a83a;">${staleMsg}</span>${eatHealNote}${nutrientNote}${ripenessNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
+        ? `🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}（賞味期限切れ・安全）`
+        : `🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}（早めに食べて正解）`;
+      const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}` : '';
+      showToast(`${staleMsg}${nutrientPart}${eatHealNote ? ' / HP回復' : ''}`, { duration: 2800 });
     } else {
-      showToast(`<span style="color:var(--green);">${fighterName}を むしゃむしゃ……食べた！新鮮で安心、胃袋がすこし回復した</span>${eatHealNote}${nutrientNote}${ripenessNote}`, { duration: (eatHealNote || nutrientNote) ? 3600 : undefined });
+      // 2026/11/18 改善: 仲間を食べた時のトーストも1行に凝縮し、直感的に
+      const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}` : '';
+      showToast(`🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     }
   }, 1200);
 
@@ -708,6 +714,10 @@ function updateNutritionBattleUI(): void {
   // 2026/11/18 変更: 胃袋の3枠を1つずつボタンで見せる。タップした栄養が、次の総攻撃で使う(消費する)栄養になる。
   const pickedForAllOut = pickAllOutNutrient();
   let pickedMarked = false;
+  // 2026/11/18 追加: 敵弱点栄養を取得して弱点バッジ表示に使う
+  const enemyWeakNutrient: string = (typeof window.getEnemyNutrientWeakness === 'function' && typeof battleState !== 'undefined' && battleState?.enemies?.length > 0)
+    ? (window as any).getEnemyNutrientWeakness(battleState.enemies.find((e: any) => e.hp > 0)?.type)
+    : '';
   const slotButtons: string[] = [];
   for (let i = 0; i < NUTRIENT_BUFFER_MAX; i++) {
     const n = assessment.nutrients[i];
@@ -721,9 +731,12 @@ function updateNutritionBattleUI(): void {
     const isPicked = slotPickOrder !== -1 || (selectedNutrientSlotIndices.length === 0 && !pickedMarked && n === pickedForAllOut);
     if (selectedNutrientSlotIndices.length === 0 && isPicked) pickedMarked = true;
     const orderBadge = slotPickOrder !== -1 ? `<span class="slot-order">${slotPickOrder + 1}</span>` : '';
+    // 2026/11/18 追加: この栄養が敵の弱点と一致する場合、「💥弱点！」バッジを表示
+    const isWeakMatch = enemyWeakNutrient && n === enemyWeakNutrient;
+    const weakBadge = isWeakMatch ? '<span class="slot-weak-badge">💥弱点！</span>' : '';
     slotButtons.push(
-      `<button type="button" class="battle-nutrition-slot nutrition-${n}${isPicked ? ' picked' : ''}" data-slot-idx="${i}" data-nutrient="${n}" aria-pressed="${isPicked}" onclick="toggleNutrientSlotSelection(${i})" title="${NUTRIENT_NAMES[n]} (タップで選択/解除)">` +
-      `${orderBadge}<span class="slot-name">${NUTRIENT_NAMES[n]}</span>${elName ? `<span class="slot-el">${elName}</span>` : ''}</button>`
+      `<button type="button" class="battle-nutrition-slot nutrition-${n}${isPicked ? ' picked' : ''}${isWeakMatch ? ' is-weakness' : ''}" data-slot-idx="${i}" data-nutrient="${n}" aria-pressed="${isPicked}" onclick="toggleNutrientSlotSelection(${i})" title="${NUTRIENT_NAMES[n]} (タップで選択/解除)${isWeakMatch ? ' ← 敵の弱点！大ダメージ！' : ''}">` +
+      `${orderBadge}${weakBadge}<span class="slot-name">${NUTRIENT_NAMES[n]}</span>${elName ? `<span class="slot-el">${elName}</span>` : ''}</button>`
     );
   }
   const slots = slotButtons.join('');
@@ -743,6 +756,10 @@ function updateNutritionBattleUI(): void {
       : assessment.repeated.length > 0
         ? `${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join('・')}を続けないでね`
         : 'いろいろな食べ物をためよう';
+  // 2026/11/18 追加: 敵の弱点と一致する栄養を持っているときは弱点ヒントを表示
+  const weakHintHtml = enemyWeakNutrient && assessment.nutrients.includes(enemyWeakNutrient as Nutrient)
+    ? `<div class="battle-nutrition-weak-hint">💥 弱点の栄養でこうげきすると 大ダメージ！</div>`
+    : '';
   const plan = getNutrientComboPlan();
   let allOutBtnHtml = '';
   if (plan && plan.ready) {
@@ -753,7 +770,7 @@ function updateNutritionBattleUI(): void {
   }
 
   panel.className = `show ${assessment.isBalanced ? 'balanced' : assessment.state === 'biased' ? 'biased' : ''}${plan ? ' has-allout-ready' : ''}`;
-  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span><strong>${stateText}</strong></div><div class="battle-nutrition-slots">${slots}</div>${allOutBtnHtml}<div class="battle-nutrition-next">${nutritionChangeNote || nextText}</div>${nutritionTutorialActive ? '<div class="battle-nutrition-tutorial">食べるたびに ここが変わるよ</div>' : ''}`;
+  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span><strong>${stateText}</strong></div><div class="battle-nutrition-slots">${slots}</div>${allOutBtnHtml}${weakHintHtml}<div class="battle-nutrition-next">${nutritionChangeNote || nextText}</div>${nutritionTutorialActive ? '<div class="battle-nutrition-tutorial">食べるたびに ここが変わるよ</div>' : ''}`;
 }
 
 function escapeNutritionNoteText(value: string): string {

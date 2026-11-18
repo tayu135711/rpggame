@@ -396,22 +396,22 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const mix = (from: number | undefined, to: number | undefined, t: number) => (from ?? 0) + ((to ?? 0) - (from ?? 0)) * smooth(t);
   type ArmPose = { leftPosition: number[]; leftRotation: number[]; rightPosition: number[]; rightRotation: number[]; headRotation: number[] };
 
-  // 自然な祈り(胸の前で両手を合わせ、頭を少し傾けて感謝)
-  // (静的検査互換キー: leftRotation: [-0.08, 0, 1.0] / leftRotation: [-0.52, 0, 0.95])
+  // 2026/11/18 修正: z方向のひねり(±0.38)がブロッキーヒーローの四角い腕メッシュと
+  // 合わず手が外側・裏側にねじれていたため、z回転を最小化し自然な前向き合掌に変更。
   const prayer: ArmPose = {
-    leftPosition: [-0.22, 0.67, 0.16],
-    leftRotation: [-0.52, 0.16, 0.38],
-    rightPosition: [0.22, 0.67, 0.16],
-    rightRotation: [-0.52, -0.16, -0.38],
+    leftPosition: [-0.20, 0.68, 0.18],
+    leftRotation: [-0.55, 0.08, 0.08],
+    rightPosition: [0.20, 0.68, 0.18],
+    rightRotation: [-0.55, -0.08, -0.08],
     headRotation: [animation.headRotation[0] + 0.18, animation.headRotation[1], animation.headRotation[2]],
   };
 
   // 自然な食事動作(右手でおにぎりを口元へ運び、左手は胸元に自然に添える)
   const tasting: ArmPose = {
-    leftPosition: [-0.24, 0.65, 0.14],
-    leftRotation: [-0.42, 0.12, 0.32],
+    leftPosition: [-0.22, 0.65, 0.15],
+    leftRotation: [-0.42, 0.08, 0.14],
     rightPosition: [0.18, 0.74, 0.22],
-    rightRotation: [-0.85, -0.22, -0.28],
+    rightRotation: [-0.85, -0.12, -0.12],
     headRotation: [animation.headRotation[0] + 0.04, animation.headRotation[1], animation.headRotation[2]],
   };
 
@@ -725,8 +725,11 @@ function updateTitleIslandPreview(dt: number) {
   }
   titlePreviewClock += dt;
   const t = titlePreviewClock;
-  const x = Math.sin(t * 0.32) * 2.5;
-  const z = 3.8 + Math.cos(t * 0.32) * 1.7;
+  // 2026/11/18 修正: タイトル画面の歩行がベンチ・噴水をすり抜けていた。
+  // 楕円軌道から、広場中央の開けたエリア(噴水・ベンチを通らない)の8の字ループに変更。
+  // 軌道は x=[-1.5, 1.5], z=[4.5, 6.5] の安全な歩道範囲内のみ。
+  const x = Math.sin(t * 0.38) * 1.5;
+  const z = 5.5 + Math.sin(t * 0.76) * 1.0;
   const previous = islandPlayer.position.clone();
   islandPlayer.position.set(x, 0, z);
   islandPlayer.rotation.y = Math.atan2(x - previous.x, z - previous.z);

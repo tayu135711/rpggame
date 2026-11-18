@@ -53,6 +53,14 @@ function makeModel(x, z, h = 0.9, w = 0.5) {
   return g;
 }
 
+// ショットの最後の姿勢まで時間を進めて、カメラに反映する(顔・横・列は いまのカメラ位置からなめらかに移るため)
+function settle(ms = 5000) {
+  context.cineComputePose(1000 + ms);
+  const p = vm.runInContext('cinePos', context), l = vm.runInContext('cineLook', context);
+  context.battleCamera.position.copy(p);
+  context.battleCamera.lookAt(l);
+}
+
 // 1. 見せ方はキャラごとに決まる
 const a1 = context.cineProfileFor('あなた', 'spin');
 const a2 = context.cineProfileFor('あなた', 'spin');
@@ -68,12 +76,13 @@ assert.strictEqual(context.cineProfileFor('x', 'smash').impactLow, true, '重い
 // 2. 顔のアップ: 味方(-z向き)の正面側=カメラのzは本人より小さい、敵(+z向き)なら大きい
 const ally = makeModel(0, 0);
 context.cineCut('face', { name: 'あなた', motion: 'spin', element: 'fire', caster: ally, dur: 600 });
+settle();
 assert.strictEqual(context.cineIsActive(), true, '顔のアップでカット割りが始まる');
 assert(context.battleCamera.position.z < ally.position.z - 0.5, '味方の顔のアップは本人の前(敵側)から撮る');
 assert(context.battleCamera.position.z > ally.position.z - 3, '顔のアップは近くから撮る');
 assert(Math.abs(context.battleCamera.position.y - 0.72) < 0.5, '顔のアップの高さは頭まわり');
 assert(context.battleCamera.fov < 50, '顔のアップは望遠(画角が狭い)');
-context.cineEnd();
+context.cineEnd(true);
 assert.strictEqual(context.cineIsActive(), false, 'cineEnd で終わる');
 // 操作待ちで「カメラの方へ向く」向きが残っていても、顔のカットでは敵の方向(基本の向き)に直して顔を映す
 const turned = makeModel(0, 0);
@@ -83,12 +92,13 @@ turned.rotation.y = 0.42;
 context.cineCut('face', { name: 'あなた', motion: 'normal', caster: turned });
 assert(Math.abs(turned.rotation.y - Math.PI) < 1e-6, '顔のカットでは本人を基本の向きにそろえる');
 assert.strictEqual(turned.userData.faceCameraYaw, undefined, '「カメラへ向く」指定は解除される');
-context.cineEnd();
-assert.strictEqual(context.battleCamera.fov, 50, 'cineEnd で画角が元に戻る');
+context.cineEnd(true);
+assert.strictEqual(context.battleCamera.fov, 50, 'cineEnd(true) で画角が一瞬で元に戻る');
 assert.strictEqual(context.battleCamera.up.x, 0, 'cineEnd で傾きが元に戻る');
 
 const foe = makeModel(0, -2.5, 1.4, 1.0);
 context.cineCut('face', { name: 'チョコおばけ', motion: 'bodyslam', caster: foe, facing: 1, dur: 600 });
+settle();
 assert(context.battleCamera.position.z > foe.position.z + 0.5, '敵の顔のアップは本人の手前(味方側)から撮る');
 context.cineEnd();
 
@@ -115,6 +125,7 @@ context.cineEnd();
 // 4. 味方の列を正面から(敵の全体技)
 const allyA = makeModel(-0.6, 0.3), allyB = makeModel(0.6, 0.3);
 context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [allyA, allyB], power: 1.5 });
+settle();
 assert(context.battleCamera.position.z < allyA.position.z - 1.5, '味方の列は正面(敵側)から映す');
 assert(Math.abs(context.battleCamera.position.x) < 0.2, '列の中央から映す');
 context.cineEnd();
@@ -122,6 +133,7 @@ context.cineEnd();
 // 4b. 回復・補助(soft): 味方の列は映すが、衝撃(ヒットストップ)は入れない
 const hsBefore = context.hitStops;
 context.cineCut('row', { name: 'くるくるクロワッサン', motion: 'normal', targets: [allyA, allyB], soft: true });
+settle();
 assert.strictEqual(context.hitStops, hsBefore, '回復・補助のカットではヒットストップを入れない');
 assert(context.battleCamera.position.z < allyA.position.z - 1.5, '回復・補助でも味方を正面から映す');
 context.cineEnd();
@@ -167,6 +179,102 @@ delete context.getCinemaLevel;
   assert(fxClasses.has('on') && fxClasses.has('lines'), '技の着弾のアップでは、黒帯と集中線が出る');
   context.cineEnd();
   context.document = { getElementById: () => null, createElement: () => ({}) };
+}
+
+// 4e. 緩急: 顔・横・列は いまのカメラ位置からなめらかに移る。着弾だけは一瞬で切り替える
+{
+  context.cineEnd(true);
+  context.battleNow = () => 1000;
+  context.battleCameraCurrentPos.set(1, 2, 3);
+  context.battleCameraCurrentLook.set(0, 1, 0);
+  context.battleCamera.fov = 50;
+  const caster = makeModel(0, 0);
+  context.cineCut('face', { name: 'あなた', motion: 'normal', caster, dur: 620 });
+  const p0 = context.battleCamera.position;
+  assert(Math.abs(p0.x - 1) < 1e-6 && Math.abs(p0.y - 2) < 1e-6 && Math.abs(p0.z - 3) < 1e-6, '顔のアップは、いまのカメラ位置から動き出す(パッと切り替えない)');
+  assert(Math.abs(context.battleCamera.fov - 50) < 1e-6, '画角も、いまの画角から動き出す');
+  context.cineComputePose(1000 + 210);
+  const mid = vm.runInContext('cinePos.clone()', context);
+  context.cineComputePose(1000 + 5000);
+  const fin = vm.runInContext('cinePos.clone()', context);
+  assert(mid.distanceTo(new THREE.Vector3(1, 2, 3)) > 0.05 && mid.distanceTo(fin) > 0.05, '途中は、元の位置と最終位置のあいだにいる');
+  context.cineEnd(true);
+  const tgt = makeModel(0, -2.5, 1.4, 1.0);
+  context.battleCameraCurrentPos.set(1, 2, 3);
+  context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [tgt], power: 1.2 });
+  assert(context.battleCamera.position.distanceTo(new THREE.Vector3(1, 2, 3)) > 1.0, '着弾のアップは一瞬で切り替わる(命中の瞬間を見せる)');
+  context.cineEnd(true);
+
+  // 終わりも急に戻さない: 画角はゆっくり元へ、傾きも少しずつ戻る
+  context.battleCamera.fov = 50;
+  context.cineCut('face', { name: 'タケオ', motion: 'normal', caster, dur: 620 });
+  context.cineComputePose(1000 + 5000);
+  const fovEnd = context.battleCamera.fov;
+  assert(fovEnd < 49, '顔のアップの最後は望遠になっている');
+  context.cineEnd();
+  assert.strictEqual(context.cineIsActive(), false, 'cineEnd で終わる');
+  assert(Math.abs(context.battleCamera.fov - fovEnd) < 1e-6, 'cineEnd の直後は、画角を急に戻さない');
+  context.cineUpdateRelease(1000 + 240);
+  const fovMid = context.battleCamera.fov;
+  assert(fovMid > fovEnd + 0.1 && fovMid < 50 - 0.1, '途中まで、ゆっくり戻っている');
+  context.cineUpdateRelease(1000 + 700);
+  assert(Math.abs(context.battleCamera.fov - 50) < 1e-6, '最後は元の画角に戻る');
+  for (let i = 0; i < 60; i++) context.cineUpdateRelease(1000 + 800 + i * 16);
+  assert(Math.abs(context.battleCamera.up.x) < 1e-3 && context.battleCamera.up.y > 0.999, '傾きもだんだん元に戻る');
+  assert.strictEqual(vm.runInContext('cineIsReturningSlow(1000 + 100)', context), true, '終了直後は通常カメラへゆっくり戻る');
+  assert.strictEqual(vm.runInContext('cineIsReturningSlow(1000 + 5000)', context), false, 'しばらくしたら通常の速さに戻る');
+  // 戦闘のリセットは一瞬で戻す
+  context.cineCut('face', { name: 'タケオ', motion: 'normal', caster, dur: 620 });
+  context.cineComputePose(1000 + 5000);
+  context.cineEnd(true);
+  assert.strictEqual(context.battleCamera.fov, 50, 'cineEnd(true) は一瞬で元に戻す');
+}
+
+// 4f. 敵の背中でカメラが隠れない: 間にモデルが入るなら、見える位置に置き直す
+{
+  const blockedBy = (cam, look, models, margin = 0.6) => {
+    const dir = look.clone().sub(cam); const len = dir.length(); dir.normalize();
+    const ray = new THREE.Ray(cam.clone(), dir);
+    return models.some(m => {
+      const b = new THREE.Box3().setFromObject(m);
+      const hit = new THREE.Vector3();
+      return b.containsPoint(cam) || (ray.intersectBox(b, hit) && cam.distanceTo(hit) < len - margin);
+    });
+  };
+  const aA = makeModel(-0.6, 1.0), aB = makeModel(0.6, 1.0);
+  const bigBack = makeModel(0, -1.3, 2.4, 2.2); // 敵の列の大きな敵(カメラが後ろに回ると体が画面をふさぐ)
+  context.allyModels = [aA, aB];
+  context.enemyBattleModels = [];
+  context.cineEnd(true);
+  context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [aA, aB], power: 1.5 });
+  settle();
+  const camNoOcc = context.battleCamera.position.clone();
+  context.cineEnd(true);
+  context.enemyBattleModels = [bigBack];
+  const lookC = new THREE.Vector3(0, 0.55, 1.0);
+  assert(blockedBy(camNoOcc, lookC, [bigBack]), '(前提)置き直さないと、大きな敵の体でカメラが隠れる配置になっている');
+  context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [aA, aB], power: 1.5 });
+  settle();
+  const camOcc = context.battleCamera.position.clone();
+  assert(!blockedBy(camOcc, lookC, [bigBack]), '敵の体が間に入らない位置にカメラを置き直す');
+  assert(camOcc.distanceTo(lookC) > 1.0, '映したい味方に寄りすぎない');
+  context.cineEnd(true);
+  // 映したい相手そのもの(targets)は邪魔ものとして扱わない
+  const t1 = makeModel(0, -2.5, 1.4, 1.0);
+  context.enemyBattleModels = [];
+  context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [t1], power: 1 });
+  const zFree = context.battleCamera.position.clone();
+  context.cineEnd(true);
+  context.enemyBattleModels = [t1];
+  context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [t1], power: 1 });
+  assert(context.battleCamera.position.distanceTo(zFree) < 1e-6, '映したい敵そのものは、よけの対象にならない');
+  context.cineEnd(true);
+  // ほかのモデルが無い/邪魔しないときは位置を変えない
+  context.allyModels = []; context.enemyBattleModels = [makeModel(5, -5, 1, 1)];
+  context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [t1], power: 1 });
+  assert(context.battleCamera.position.distanceTo(zFree) < 1e-6, '邪魔が無いなら置き直さない');
+  context.cineEnd(true);
+  delete context.allyModels; delete context.enemyBattleModels;
 }
 
 // 5. 対象が無いときは何もしない(カメラを乗っ取らない)

@@ -1748,6 +1748,24 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   13: [42, 8],  // スイートポテトの記憶: 黒蜜の記憶喰らい, みたらし団子三兄弟
 };
 
+// 2026/11/17 追加: 「そのステージにモンスターが住んでいる」感じを出すための群れ(手前の2体のうしろに並ぶ)。
+// ENEMY_TYPESのインデックス。ボス級は入れない。足りないステージは同じ種類を何体か並べる。
+const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
+  1:  [2, 4, 0, 3],
+  2:  [8, 6, 7],
+  3:  [12, 10, 11],
+  4:  [14, 15, 14, 15],
+  5:  [16, 16, 17],
+  6:  [20, 21, 22, 19],
+  7:  [25, 27, 28, 24],
+  8:  [32, 33, 34, 30],
+  9:  [38, 36, 37],
+  10: [6, 9, 6],
+  11: [0, 0, 40],
+  12: [41, 5, 41],
+  13: [8, 8, 42],
+};
+
 // 各ステージのカメラワーク設定(右側視点をベースに、ステージごとの世界観に合わせてバリエーションを持たせる)
 interface StagePreviewCameraConfig {
   camPos: [number, number, number];
@@ -1882,23 +1900,29 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   if (!type1 || !type2) return null;
 
   try {
-    const width = 480;
-    const height = 180;
+    // 2026/11/17: 画面では3:1・高解像度ディスプレイで約1000px幅に引き伸ばされるので、それに合わせて大きく撮る(以前は480x180でぼやけていた)
+    const width = 1080;
+    const height = 360;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setSize(width, height);
-    renderer.setClearColor(0x000000, 0);
 
     const cfg = STAGE_PREVIEW_CAMERA_CONFIGS[stageNo] || DEFAULT_CAMERA_CONFIG;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(cfg.fov, width / height, 0.1, 40);
 
     // ステージごとの右側カメラワーク
-    camera.position.set(...cfg.camPos);
-    camera.lookAt(...cfg.lookAt);
+    // 2026/11/17: 少し引いて撮る(モンスターが画面いっぱいになって島の雰囲気が見えなかったため)
+    const PULL_BACK = 1.3;
+    camera.position.set(
+      cfg.lookAt[0] + (cfg.camPos[0] - cfg.lookAt[0]) * PULL_BACK,
+      cfg.lookAt[1] + (cfg.camPos[1] - cfg.lookAt[1]) * PULL_BACK + 0.1,
+      cfg.lookAt[2] + (cfg.camPos[2] - cfg.lookAt[2]) * PULL_BACK,
+    );
+    camera.lookAt(cfg.lookAt[0], cfg.lookAt[1] + 0.1, cfg.lookAt[2]);
 
     // ステージの世界観に合わせたライティング
     const hemi = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, 1.25);
@@ -1913,6 +1937,10 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       : null;
     const floorColor = theme?.floor || 0xdd88aa;
     const wallColor = theme?.wall || 0xbb5577;
+    // 背景(空)とかすみ: ステージの明るい色と影色を混ぜて、奥行きが出るようにする
+    const skyColor = new THREE.Color(theme?.light || '#ffe1bc').lerp(new THREE.Color(theme?.shade || '#c98270'), 0.45);
+    renderer.setClearColor(skyColor, 1);
+    scene.fog = new THREE.Fog(skyColor, 6, 15);
 
     // 地面(床)
     const floorGeo = new THREE.PlaneGeometry(14, 14);
@@ -1921,6 +1949,12 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = -0.01;
     scene.add(floorMesh);
+    // ゆかのタイル目地(大きさと奥行きが伝わる)
+    const gridLines = new THREE.GridHelper(14, 14, theme?.mortar || '#8b5146', theme?.mortar || '#8b5146');
+    gridLines.position.y = 0.002;
+    (gridLines.material as any).transparent = true;
+    (gridLines.material as any).opacity = 0.3;
+    scene.add(gridLines);
 
     // 背景の壁(ブロック) — どのカメラアングル(左/正面/右)からでも背景が映えるよう半円弧状に配置
     const wallGeo = new THREE.BoxGeometry(2, 2.4, 2);
@@ -1933,11 +1967,16 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       [-3.4, 1.2, -0.6],
       [3.4, 1.2, -0.6],
     ];
-    const walls = wallPositions.map(pos => {
+    // 壁の上に、ステージの差し色のふちどり(ケーキのクリームのような見た目)
+    const capGeo = new THREE.BoxGeometry(2.1, 0.16, 2.1);
+    const capMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.6 });
+    wallPositions.forEach(pos => {
       const w = new THREE.Mesh(wallGeo, wallMat);
       w.position.set(...pos);
       scene.add(w);
-      return w;
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.set(pos[0], pos[1] + 1.2 + 0.04, pos[2]);
+      scene.add(cap);
     });
 
     // モンスター1体目(手前)
@@ -1956,8 +1995,72 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       scene.add(m2);
     }
 
+    // ---- 2026/11/17: 住んでいる感じ ----
+    // (a) 足もとの影 → 「そこに立っている」感じ
+    // (b) 手前の2体のうしろに、同じステージの仲間たちを散らして並べる
+    // (c) 地面に差し色の小さな落ちもの(クリームのつぶ・木の実など)を散らす
+    const crowd = new THREE.Group();
+    scene.add(crowd);
+    try { // 群れの組み立てで失敗しても、背景と手前の2体だけの画像は出せるようにする
+    let seed = (stageNo * 9301 + 49297) % 233280;
+    const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    const addBlobShadow = (obj: any) => {
+      const box = new THREE.Box3().setFromObject(obj);
+      const sx = box.max.x - box.min.x, sz = box.max.z - box.min.z;
+      const r = Math.max(0.2, Math.max(sx, sz) * 0.5 * 0.95);
+      const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
+      blob.rotation.x = -Math.PI / 2;
+      blob.position.set((box.max.x + box.min.x) / 2, 0.012, (box.max.z + box.min.z) / 2);
+      crowd.add(blob);
+    };
+    if (m1) addBlobShadow(m1);
+    if (m2) addBlobShadow(m2);
+
+    const camX = camera.position.x, camZ = camera.position.z;
+    const mainSpots: [number, number][] = [[cfg.m1Pos[0], cfg.m1Pos[2]], [cfg.m2Pos[0], cfg.m2Pos[2]]];
+    const crowdSpots: [number, number][] = [[-1.7, 0.8], [1.6, -0.9], [-0.1, -1.5], [1.5, 1.2], [-2.3, -0.5], [0.6, -2.0], [-1.1, 1.8], [2.4, 0.1]];
+    const crowdList = STAGE_PREVIEW_CROWD[stageNo] || [];
+    let spotIdx = 0;
+    crowdList.forEach((typeIdx) => {
+      const ct = enemyTypes[typeIdx];
+      if (!ct || typeof ct.build !== 'function') return;
+      // 手前の2体と近すぎる場所は飛ばす
+      let spot: [number, number] | null = null;
+      while (spotIdx < crowdSpots.length) {
+        const cand = crowdSpots[spotIdx++]!;
+        if (mainSpots.every(ms => Math.hypot(ms[0] - cand[0], ms[1] - cand[1]) > 0.95)) { spot = cand; break; }
+      }
+      if (!spot) return;
+      let cm: any = null;
+      try { cm = ct.build(); } catch (e) { cm = null; }
+      if (!cm) return;
+      // 大きすぎる個体はおさえる
+      const h = new THREE.Box3().setFromObject(cm).getSize(new THREE.Vector3()).y;
+      const sc = (h > 1.7 ? 1.7 / h : 1) * (0.88 + rnd() * 0.12);
+      cm.scale.multiplyScalar(sc);
+      cm.position.set(spot[0], 0, spot[1]);
+      // だいたいカメラの方を向きつつ、向きをばらけさせる
+      cm.rotation.y = Math.atan2(camX - spot[0], camZ - spot[1]) + (rnd() - 0.5) * 1.3;
+      crowd.add(cm);
+      addBlobShadow(cm);
+    });
+
+    const dropColors = [theme?.accent || '#fff0d4', theme?.light || '#ffe1bc', theme?.mortar || '#8b5146'];
+    for (let i = 0; i < 18; i++) {
+      const s = 0.07 + rnd() * 0.1;
+      const drop = new THREE.Mesh(
+        i % 3 === 0 ? new THREE.SphereGeometry(s, 8, 6) : new THREE.BoxGeometry(s * 1.6, s, s * 1.6),
+        new THREE.MeshStandardMaterial({ color: dropColors[i % dropColors.length], roughness: 0.7 }),
+      );
+      const ang = rnd() * Math.PI * 2, rad = 0.7 + rnd() * 2.6;
+      drop.position.set(Math.cos(ang) * rad, s * 0.5, Math.sin(ang) * rad - 0.3);
+      drop.rotation.y = rnd() * Math.PI;
+      crowd.add(drop);
+    }
+
+    } catch (crowdErr) { console.warn('Stage crowd failed:', crowdErr); }
     renderer.render(scene, camera);
-    const dataUrl = canvas.toDataURL('image/png');
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.9); // 背景を塗りつぶしたので、PNGより軽いJPEGで十分
     stageDioramaUrlCache[stageNo] = dataUrl;
 
     // リソース破棄
@@ -1966,6 +2069,11 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     floorMat.dispose();
     wallGeo.dispose();
     wallMat.dispose();
+    crowd.traverse((o: any) => { o.geometry?.dispose?.(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
+    capGeo.dispose();
+    capMat.dispose();
+    gridLines.geometry.dispose();
+    (gridLines.material as any).dispose();
     if (m1) m1.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
     if (m2) m2.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
 

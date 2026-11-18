@@ -36,8 +36,22 @@ interface EventGardenFoe {
   z: number;
   t: number;
   seed: number;
+  spawnCount: number; // 個体ごとの再出現回数。配置パターンを循環させる
   m: number;   // 0: 通常徘徊, 1: 予告タメ(赤ブルブル), 2: 急ダッシュ
   tm: number;  // モードタイマー
+  dashX: number; // 予告中に固定する突進方向X
+  dashZ: number; // 予告中に固定する突進方向Z
+  dashTravelled: number; // 今回の突進で進んだ距離
+  dashPattern: number; // 0:直線, 1:蛇行, 2:短距離高速
+  dashSide: number; // 蛇行方向
+  archetype: number; // 0:猛追型, 1:狡猾型, 2:短気型, 3:重装型
+  attackRange: number;
+  windupDuration: number;
+  recoveryDuration: number;
+  chaseSpeed: number;
+  coordinationCooldown: number; // 次の連携指示までの待ち時間
+  flankX: number; // 連携時に回り込む目標地点X
+  flankZ: number; // 連携時に回り込む目標地点Z
   arms: any[];
   alive: boolean;
 }
@@ -415,18 +429,122 @@ function leaveEventGardenStage(): void {
   }
 }
 
+/** プレイヤーの左右どちらかへ回り込む連携攻撃の待機地点。 */
+function getEventGardenFlankPoint(px: number, pz: number, leaderX: number, leaderZ: number, side: number, radius: number = 5.2): { x: number; z: number } {
+  const dx = px - leaderX;
+  const dz = pz - leaderZ;
+  const length = Math.hypot(dx, dz) || 1;
+  const nx = dx / length;
+  const nz = dz / length;
+  // リーダーの進行方向に対して左右へずらし、正面と側面から挟む。
+  return { x: px + (-nz * side * radius), z: pz + (nx * side * radius) };
+}
+
+/**
+ * 実りのオアシス用の敵隊形。
+ * 中央の施設・プレイヤー初期位置を避け、外周から違う角度で圧力をかける。
+ * 配置パターンは再出現ごとに循環し、同じ3体でも毎回同じ円形にならない。
+ */
+const EVENT_GARDEN_FORMATIONS = [
+  { name: 'ring', angles: [0, 120, 240], radii: [14.8, 15.6, 14.8] },
+  { name: 'wedge', angles: [-28, 0, 28], radii: [13.2, 15.0, 13.2] },
+  { name: 'flank', angles: [-72, 0, 72], radii: [15.8, 13.0, 15.8] },
+  { name: 'stagger', angles: [12, 132, 252], radii: [12.8, 16.2, 14.4] },
+  { name: 'ambush', angles: [150, 180, 210], radii: [14.2, 16.0, 14.2] },
+];
+const EVENT_GARDEN_FOE_MIN_DISTANCE = 2.25;
+const EVENT_GARDEN_FOE_MAX_RADIUS = 20.5;
+
+function getEventGardenSpawnPoint(f: EventGardenFoe): { x: number; z: number; formation: string } {
+  // spawnCountは配置を決める前の回数。初回の3体は同じ隊形に揃い、
+  // 個体が再出現するたびに、その個体だけ次の隊形へ進む。
+  const formationIndex = Math.max(0, f.spawnCount || 0) % EVENT_GARDEN_FORMATIONS.length;
+  const formation = EVENT_GARDEN_FORMATIONS[formationIndex]!;
+  const slot = ((Math.abs(f.seed) % formation.angles.length) + formation.angles.length) % formation.angles.length;
+  const rotation = ((Math.max(0, f.spawnCount || 0) * 37) % 360) * Math.PI / 180;
+  // 個体差は小さく固定し、同じ個体・同じ再出現回数なら必ず同じ位置になる。
+  const jitter = Math.sin((f.seed + 1) * 12.9898 + (f.spawnCount + 1) * 78.233) * 0.035;
+  const angle = (formation.angles[slot]! * Math.PI / 180) + rotation + jitter;
+  const radius = formation.radii[slot]! + Math.cos((f.seed + 2) * 4.17 + f.spawnCount) * 0.25;
+  return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius, formation: formation.name };
+}
+
+/** 敵同士の重なりをほどき、円形島の歩行可能な範囲へ戻す。 */
+function resolveEventGardenFoeSpacing(foes: EventGardenFoe[], iterations: number = 8): void {
+  const active = foes.filter(f => f.alive);
+  for (let pass = 0; pass < iterations; pass++) {
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i]!;
+      for (let j = i + 1; j < active.length; j++) {
+        const b = active[j]!;
+        let dx = b.x - a.x;
+        let dz = b.z - a.z;
+        let distance = Math.hypot(dx, dz);
+        if (distance >= EVENT_GARDEN_FOE_MIN_DISTANCE) continue;
+        if (distance < 0.0001) {
+          const fallback = ((Math.abs(a.seed * 31 + b.seed * 17) % 360) * Math.PI) / 180;
+          dx = Math.cos(fallback);
+          dz = Math.sin(fallback);
+          distance = 1;
+        }
+        const push = (EVENT_GARDEN_FOE_MIN_DISTANCE - distance) * 0.5;
+        const nx = dx / distance;
+        const nz = dz / distance;
+        a.x -= nx * push;
+        a.z -= nz * push;
+        b.x += nx * push;
+        b.z += nz * push;
+      }
+    }
+    for (const f of active) {
+      const radius = Math.hypot(f.x, f.z);
+      if (radius > EVENT_GARDEN_FOE_MAX_RADIUS && radius > 0) {
+        const scale = EVENT_GARDEN_FOE_MAX_RADIUS / radius;
+        f.x *= scale;
+        f.z *= scale;
+      }
+    }
+  }
+}
+
 /** 海賊ゾンビ1体をスポーン */
 function spawnEventGardenFoe(f: EventGardenFoe, angle?: number): void {
-  const a = angle ?? Math.random() * Math.PI * 2;
-  const radius = 13 + Math.random() * 4.5;
-  f.x = Math.cos(a) * radius;
-  f.z = Math.sin(a) * radius;
+  let x: number, z: number;
+  if (typeof angle === 'number') {
+    // 初回配置も均等な円形固定ではなく、個体ごとに半径を変える。
+    const radius = 13.2 + (Math.abs(f.seed) % 3) * 1.35;
+    x = Math.cos(angle) * radius;
+    z = Math.sin(angle) * radius;
+  } else {
+    const point = getEventGardenSpawnPoint(f);
+    x = point.x;
+    z = point.z;
+  }
+  f.x = x;
+  f.z = z;
+  f.spawnCount = (f.spawnCount || 0) + 1;
   f.t = 0;
   f.m = 0;
-  f.tm = 2.0 + Math.random() * 2.5;
+  f.tm = 1.6 + Math.random() * 1.4;
+  f.dashX = 0;
+  f.dashZ = 0;
+  f.dashTravelled = 0;
+  f.dashPattern = 0;
+  f.dashSide = 1;
+  // 個体のseedから戦闘気質を固定。再スポーンしても同じ性格を保つ。
+  f.archetype = Math.abs(f.seed) % 4;
+  f.attackRange = [10.5, 8.8, 12.0, 9.6][f.archetype];
+  f.windupDuration = [0.58, 0.88, 0.42, 1.05][f.archetype];
+  f.recoveryDuration = [0.82, 1.12, 1.48, 1.72][f.archetype];
+  f.chaseSpeed = [3.15, 2.55, 3.65, 2.25][f.archetype];
+  f.coordinationCooldown = 0;
+  f.flankX = f.x;
+  f.flankZ = f.z;
   f.alive = true;
   f.g.visible = true;
   f.g.position.set(f.x, 0, f.z);
+  f.g.rotation.y = Math.atan2(-f.x, -f.z);
+  f.g.userData.spawnCount = f.spawnCount;
 }
 
 /** 海賊ゾンビをジャンプで踏みつけた、または倒したときの処理 */
@@ -933,13 +1051,27 @@ function setupEventStageGarden(): void {
       z: 0,
       t: 0,
       seed: i,
+      spawnCount: 0,
       m: 0,
-      tm: 2.0 + Math.random() * 2,
+      tm: 1.6 + Math.random() * 1.4,
+      dashX: 0,
+      dashZ: 0,
+      dashTravelled: 0,
+      dashPattern: 0,
+      dashSide: 1,
+      archetype: Math.abs(i) % 4,
+      attackRange: [10.5, 8.8, 12.0, 9.6][Math.abs(i) % 4],
+      windupDuration: [0.58, 0.88, 0.42, 1.05][Math.abs(i) % 4],
+      recoveryDuration: [0.82, 1.12, 1.48, 1.72][Math.abs(i) % 4],
+      chaseSpeed: [3.15, 2.55, 3.65, 2.25][Math.abs(i) % 4],
+      coordinationCooldown: 0,
+      flankX: 0,
+      flankZ: 0,
       arms,
       alive: true,
     };
     eventGardenFoes.push(foe);
-    spawnEventGardenFoe(foe, (i / 3) * Math.PI * 2 + 0.8);
+    spawnEventGardenFoe(foe);
   }
 
   // ⑪ 8体撃退後に現れる章ボス。再訪時は進行状況を引き継ぎ、再戦できる。
@@ -1028,28 +1160,90 @@ function updateEventStageGarden(dt: number): void {
     const dz = pz - f.z;
     const dist = Math.hypot(dx, dz);
 
-    f.tm -= dt;
-    if (f.tm <= 0) {
-      // 0: 通常徘徊/追跡 (2.2〜3.5秒) ➔ 1: 予告タメ (0.6秒) ➔ 2: 猛スピード急ダッシュ (1.0秒)
-      f.m = (f.m + 1) % 3;
-      f.tm = [2.2 + Math.random() * 2.0, 0.6, 1.0][f.m]!;
+    // 0: 距離を詰める / 1: 方向を見せて予告 / 2: 狙いを固定した直線突進。
+    // 突進中にプレイヤーへ追尾し続けないことで、回避できる攻撃にする。
+    const frameDt = Math.min(Math.max(dt, 0), 0.05);
+    f.tm -= frameDt;
+    f.coordinationCooldown = Math.max(0, (f.coordinationCooldown || 0) - frameDt);
+    if (f.m === 0) {
+      if (dist <= f.attackRange && f.tm <= 0) {
+        const inv = dist > 0.001 ? 1 / dist : 0;
+        f.dashX = dx * inv;
+        f.dashZ = dz * inv;
+        f.dashTravelled = 0;
+        // 気質と再出現回数を組み合わせ、同じ個体でも攻撃に小さな変化をつける。
+        f.dashPattern = (f.archetype + f.spawnCount - 1) % 3;
+        f.dashSide = ((f.seed + f.spawnCount) % 2 === 0) ? 1 : -1;
+        f.m = 1;
+        f.tm = f.windupDuration;
+      } else if (f.tm <= 0) {
+        // 遠い間は追跡を続け、攻撃予告を連発しない。
+        f.tm = 0.35;
+      }
+    } else if (f.m === 1 && f.tm <= 0) {
+      f.m = 2;
+      f.tm = 0.68;
+    } else if (f.m === 2 && f.tm <= 0) {
+      f.m = 0;
+      f.tm = f.recoveryDuration + Math.random() * 0.28;
+    } else if (f.m === 3) {
+      // 連携役はプレイヤーの側面へ回り込み、到着後に少し遅れて突進する。
+      const flankDx = f.flankX - f.x;
+      const flankDz = f.flankZ - f.z;
+      const flankDist = Math.hypot(flankDx, flankDz);
+      const flankStep = Math.min(flankDist, 4.2 * frameDt);
+      if (flankDist > 0.001) {
+        f.x += (flankDx / flankDist) * flankStep;
+        f.z += (flankDz / flankDist) * flankStep;
+      }
+      if (flankDist <= 0.85 || f.tm <= 0) {
+        const aimX = px - f.x;
+        const aimZ = pz - f.z;
+        const aimLength = Math.hypot(aimX, aimZ) || 1;
+        f.dashX = aimX / aimLength;
+        f.dashZ = aimZ / aimLength;
+        f.dashTravelled = 0;
+        f.dashPattern = 0; // 挟み込み役は軌道を読みやすい直線攻撃
+        f.m = 1;
+        f.tm = Math.max(0.28, f.windupDuration * 0.72);
+      }
     }
 
-    const speed = [2.6, 0, 9.8][f.m]!;
     const bodyMesh = f.g.children[0];
 
     // 体色変化 & 震え演出
     if (bodyMesh && bodyMesh.material) {
-      bodyMesh.material.color.setHex(f.m === 1 ? 0xff3030 : f.m === 2 ? 0xff8a30 : 0x6b3fa0);
+      const warningColors = [0xff3030, 0xffb52e, 0xff4d75, 0x9b7cff];
+      bodyMesh.material.color.setHex(f.m === 1 ? warningColors[f.archetype] : f.m === 2 ? 0xff8a30 : f.m === 3 ? 0x35c9d0 : 0x6b3fa0);
     }
     // m=1 (予告タメ中) はスケールを激しく振動させて威圧
-    const shakeScale = f.m === 1 ? 1 + Math.sin(eventGardenTime * 35) * 0.14 : 1;
+    const shakeAmount = [0.14, 0.09, 0.19, 0.06][f.archetype];
+    const shakeScale = f.m === 1 ? 1 + Math.sin(eventGardenTime * (f.archetype === 2 ? 43 : 35)) * shakeAmount : 1;
     f.g.scale.set(shakeScale, shakeScale, shakeScale);
 
-    // プレイヤーに向かって移動
-    if (dist < 18 && dist > 0.1) {
-      f.x += (dx / dist) * speed * dt;
-      f.z += (dz / dist) * speed * dt;
+    // 通常時は距離に応じて速度を調整し、密着時の押し込みを防ぐ。
+    if (f.m === 0 && dist < 18 && dist > 1.65) {
+      const chaseSpeed = Math.min(f.chaseSpeed, 1.45 + Math.max(0, 18 - dist) * 0.12);
+      const step = Math.min(dist - 1.65, chaseSpeed * frameDt);
+      f.x += (dx / dist) * step;
+      f.z += (dz / dist) * step;
+    } else if (f.m === 2) {
+      // 個体ごとに攻撃を変える。蛇行型は横移動で回避しづらいが、軌道を読めば避けられる。
+      const maxDistance = (f.dashPattern === 2 ? 4.2 : 5.7) * (f.archetype === 3 ? 0.88 : f.archetype === 2 ? 1.12 : 1);
+      const dashSpeed = (f.dashPattern === 2 ? 10.5 : 8.4) * (f.archetype === 0 ? 1.08 : f.archetype === 3 ? 0.86 : f.archetype === 2 ? 1.16 : 0.94);
+      const previousProgress = Math.min(1, f.dashTravelled / maxDistance);
+      const step = Math.min(dashSpeed * frameDt, Math.max(0, maxDistance - f.dashTravelled));
+      f.x += f.dashX * step;
+      f.z += f.dashZ * step;
+      f.dashTravelled += step;
+      if (f.dashPattern === 1) {
+        const progress = Math.min(1, f.dashTravelled / maxDistance);
+        const previousWave = Math.sin(previousProgress * Math.PI * 2.2) * 0.72;
+        const currentWave = Math.sin(progress * Math.PI * 2.2) * 0.72;
+        const lateralStep = (currentWave - previousWave) * f.dashSide;
+        f.x += -f.dashZ * lateralStep;
+        f.z += f.dashX * lateralStep;
+      }
     }
 
     // 腕のゆらゆら揺れ
@@ -1058,17 +1252,50 @@ function updateEventStageGarden(dt: number): void {
     });
 
     f.g.position.set(f.x, Math.abs(Math.sin(eventGardenTime * 4 + f.seed)) * 0.18, f.z);
-    f.g.rotation.y = Math.atan2(dx, dz);
+    f.g.rotation.y = f.m === 2 ? Math.atan2(f.dashX, f.dashZ) : f.m === 3 ? Math.atan2(f.flankX - f.x, f.flankZ - f.z) : Math.atan2(dx, dz);
 
-    // 接触判定
-    if (dist < 1.35) {
+    // 接触判定は移動後の座標で再計算し、突進のすり抜けを抑える。
+    const contactDistance = Math.hypot(px - f.x, pz - f.z);
+    if (contactDistance < 1.35) {
       // 上からジャンプで踏みつけたか？
       const isStomp = py > 0.85;
       defeatEventGardenFoe(f, isStomp);
     }
   });
 
-  // ⑤ カビカビ船長：3回のジャンプ踏みつけで決着。
+  // ④-b 敵同士の連携攻撃：1体が正面攻撃を予告したら、別の1体が側面へ回り込む。
+  // 同時に多数が回り込んで理不尽にならないよう、リーダー1体につき連携役は最大1体。
+  const coordinatingLeader = eventGardenFoes.find(f => f.alive && f.m === 1 && f.coordinationCooldown <= 0);
+  if (coordinatingLeader) {
+    const flankers = eventGardenFoes.filter(f => f.alive && f !== coordinatingLeader && f.m === 0 && f.coordinationCooldown <= 0);
+    flankers.sort((a, b) => Math.hypot(a.x - coordinatingLeader.x, a.z - coordinatingLeader.z) - Math.hypot(b.x - coordinatingLeader.x, b.z - coordinatingLeader.z));
+    const flanker = flankers[0];
+    if (flanker) {
+      const side = ((coordinatingLeader.seed + flanker.seed + flanker.spawnCount) % 2 === 0) ? 1 : -1;
+      const flank = getEventGardenFlankPoint(px, pz, coordinatingLeader.x, coordinatingLeader.z, side);
+      flanker.flankX = flank.x;
+      flanker.flankZ = flank.z;
+      flanker.m = 3;
+      flanker.tm = 1.45; // 回り込みに時間制限を設け、長時間の足止めを防ぐ
+      flanker.coordinationCooldown = 5.0;
+      coordinatingLeader.coordinationCooldown = 5.0;
+    }
+  }
+
+  // ⑤ 敵同士の間隔と島の外周を補正。個別移動の後にまとめて解決することで、
+  // 配列の処理順に依存せず、同じフレーム内で互いの位置を参照できる。
+  resolveEventGardenFoeSpacing(eventGardenFoes);
+  eventGardenFoes.forEach(f => {
+    if (!f.alive) return;
+    f.g.position.x = f.x;
+    f.g.position.z = f.z;
+    // 突進中は固定した攻撃方向を維持し、通常時だけプレイヤーへ向き直る。
+    if (f.m === 2) f.g.rotation.y = Math.atan2(f.dashX, f.dashZ);
+    else if (f.m === 3) f.g.rotation.y = Math.atan2(f.flankX - f.x, f.flankZ - f.z);
+    else f.g.rotation.y = Math.atan2(px - f.x, pz - f.z);
+  });
+
+  // ⑥ カビカビ船長：3回のジャンプ踏みつけで決着。
   updateEventGardenBoss(dt, px, pz, py);
 
   // ⑥ NPC・施設とのインタラクト距離チェック

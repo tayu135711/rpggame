@@ -11281,7 +11281,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 /* 2026/11/18 追加: 弱点バッジのヒントテキスト */
 .enemy-weakness-badge .weakness-tip {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.9;
   margin-left: 2px;
   font-weight: 900;
@@ -11329,7 +11329,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* 2026/11/18: 弱点バッジ・弱点ヒント・弱点スロット強調 */
 #battle-nutrition-feedback .battle-nutrition-slot .slot-weak-badge {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   color: rgb(255, 80, 60);
   line-height: 1.1;

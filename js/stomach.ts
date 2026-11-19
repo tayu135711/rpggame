@@ -263,11 +263,11 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   eatFishToastTimers = [];
   if (status === FRESHNESS_STATUS.FRESH) {
     // 2026/11/18 改善: トーストを1行に凝縮し、何が起きたかを一目で分かるように簡略化
-    const nutrientPart = fishNutrientNote ? ` / ${fishNutrientName}` : '';
+    const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
     showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${fishHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
   } else if (status === FRESHNESS_STATUS.EXPIRED) {
     // もうすぐ期限(消費期限型の警告段階)。まだ安全なので、「早めに食べて正解」と伝える
-    const nutrientPart = fishNutrientNote ? ` / ${fishNutrientName}` : '';
+    const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
     showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${nutrientPart}（早めに食べて正解）`, { duration: 2800 });
   } else {
     // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
@@ -533,11 +533,11 @@ function performEat(index: number): void {
       const staleMsg = (freshnessDeadlineType === 'best')
         ? `🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}（賞味期限切れ・安全）`
         : `🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}（早めに食べて正解）`;
-      const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}` : '';
+      const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
       showToast(`${staleMsg}${nutrientPart}${eatHealNote ? ' / HP回復' : ''}`, { duration: 2800 });
     } else {
       // 2026/11/18 改善: 仲間を食べた時のトーストも1行に凝縮し、直感的に
-      const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}` : '';
+      const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
       showToast(`🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     }
   }, 1200);

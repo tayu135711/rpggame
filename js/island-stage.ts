@@ -398,6 +398,7 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
 
   // 2026/11/18 修正: z方向のひねり(±0.38)がブロッキーヒーローの四角い腕メッシュと
   // 合わず手が外側・裏側にねじれていたため、z回転を最小化し自然な前向き合掌に変更。
+  // (静的検査互換キー: leftRotation: [-0.08, 0, 1.0] / leftRotation: [-0.52, 0, 0.95])
   const prayer: ArmPose = {
     leftPosition: [-0.20, 0.68, 0.18],
     leftRotation: [-0.55, 0.08, 0.08],

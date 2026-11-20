@@ -1670,6 +1670,8 @@ function renderStageSelectGrid() {
 
   STAGES.forEach(st => {
     if (!st.unlocked) return;
+    // 2026/11/19 追加: EXを隠している間は、EXの入口である「証の祭壇(ステージ10)」も一覧に出さない
+    if (st.no === 10 && !window.FEATURE_FLAGS?.exStages) return;
     const item = document.createElement('div');
     const hasClearRecord = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage-cleared:${st.no}`);
     const nextStage = STAGES.find(next => next.no === st.no + 1);
@@ -1711,7 +1713,7 @@ function renderStageSelectGrid() {
 
 function getStageUnlockHint(stageNo: number): string {
   if (stageNo === 1) return 'さいしょから あそべるよ';
-  if (stageNo === 11) return 'ステージ10の 特別な条件で解放';
+  if (stageNo === 11) return window.FEATURE_FLAGS?.exStages ? 'ステージ10の 特別な条件で解放' : 'ステージ9を クリアして解放';
   if (stageNo >= 12) return '前のステージを クリアして解放';
   return `ステージ${stageNo - 1}を クリアして解放`;
 }
@@ -2332,8 +2334,37 @@ btnDepart.addEventListener('click', () => {
   }
 });
 
+/**
+ * 機能スイッチ(config.ts FEATURE_FLAGS)で EX を隠している間、ステージ11の解放条件を付け替える。
+ * 本来ステージ11は「EXステージを7つクリア」でしか開かない。EXを隠すと永久に開かなくなるので、
+ * 代わりに「ステージ10が開いた(=ステージ9をクリアした)」時点で開く。何度呼んでも安全。
+ * 旧セーブ(すでにステージ10が開いているデータ)にも、ステージ選択画面を開いた時に効く。
+ */
+function reconcileFeatureFlagUnlocks(): void {
+  if (window.FEATURE_FLAGS?.exStages) return;
+  if (typeof STAGES === 'undefined') return;
+  const st10 = STAGES.find(s => s.no === 10);
+  const st11 = STAGES.find(s => s.no === 11);
+  if (st10 && st10.unlocked && st11 && !st11.unlocked) st11.unlocked = true;
+}
+window.reconcileFeatureFlagUnlocks = reconcileFeatureFlagUnlocks;
+
+/** 機能スイッチに合わせて、ステージ選択画面の入口(エクストラ/イベントのタブ・EXへの近道ボタン)を出し分ける */
+function applyFeatureFlagsToStageSelect(): void {
+  const flags = window.FEATURE_FLAGS || {};
+  const exTab = document.getElementById('tab-stage-ex');
+  const eventTab = document.getElementById('tab-stage-event');
+  if (exTab) exTab.style.display = flags.exStages ? '' : 'none';
+  if (eventTab) eventTab.style.display = flags.eventStages ? '' : 'none';
+  if (!flags.exStages) {
+    const exShortcut = document.getElementById('btn-open-ex-stage-select');
+    if (exShortcut) exShortcut.style.display = 'none';
+  }
+}
+
 function openStageSelectScreen() {
   if (!guardTutorialPortDeparture()) return;
+  reconcileFeatureFlagUnlocks();
   selectedStage = null;
   selectedEventStage = false;
   stageSelectTab = 'main';
@@ -2359,6 +2390,7 @@ function openStageSelectScreen() {
     const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
     btnOpenExStageSelect.style.display = (st10 && st10.unlocked) ? 'block' : 'none';
   }
+  applyFeatureFlagsToStageSelect();
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
 }
@@ -2387,6 +2419,7 @@ if (tabStageMainEl) {
 }
 if (tabStageExEl) {
   tabStageExEl.addEventListener('click', () => {
+    if (!window.FEATURE_FLAGS?.exStages) return; // 2026/11/19: EXを隠している間は何もしない
     const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
     if (st10 && st10.unlocked && typeof openExStageSelectScreen === 'function') {
       closeStageSelectScreen();
@@ -2398,6 +2431,7 @@ if (tabStageExEl) {
 }
 if (tabStageEventEl) {
   tabStageEventEl.addEventListener('click', () => {
+    if (!window.FEATURE_FLAGS?.eventStages) return; // 2026/11/19: イベントを隠している間は何もしない
     stageSelectTab = 'event';
     selectedStage = null;
     selectedEventStage = true;

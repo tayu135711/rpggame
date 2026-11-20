@@ -11291,7 +11291,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* 特殊必殺技ボタン (胃袋パネル内) */
 .nutrition-allout-wrap {
   margin: 5px 0 2px;
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
 }
+/* 2026/11/19 整理: 特殊(広め)とふつう(狭め)を横並びにして、パネルの縦を節約する */
+.nutrition-allout-wrap.has-special .nutrition-all-out-trigger { flex: 2 1 0; min-width: 0; }
+.nutrition-allout-wrap.has-special .normal-all-out-trigger { flex: 1 1 0; min-width: 0; }
+.nutrition-allout-wrap:not(.has-special) .normal-all-out-trigger { flex: 1 1 100%; }
 .nutrition-all-out-trigger {
   display: block;
   width: 100%;
@@ -11316,11 +11323,62 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   transform: translateY(1px);
   background: rgb(180, 55, 5);
 }
+.nutrition-all-out-trigger.is-weak-hit {
+  box-shadow: 0 0 0 2px rgba(255, 220, 90, .9), 0 0 10px rgba(255, 190, 40, .7);
+}
 .nutrition-all-out-trigger.is-combo {
   background: rgb(170, 40, 160);
 }
 .nutrition-all-out-trigger.is-combo:hover {
   background: rgb(192, 56, 182);
+}
+/* 2026/11/19 追加: いまは使えない番(仲間が2人以上 行動できないとき)。押すと理由のトーストが出る */
+.nutrition-all-out-trigger.is-unavailable,
+.nutrition-all-out-trigger.is-unavailable:hover,
+.nutrition-all-out-trigger.is-unavailable:active,
+.normal-all-out-trigger.is-unavailable,
+.normal-all-out-trigger.is-unavailable:hover,
+.normal-all-out-trigger.is-unavailable:active {
+  background: rgb(92, 78, 70);
+  color: rgb(200, 190, 180);
+  transform: none;
+  cursor: not-allowed;
+}
+/* 2026/11/19 追加: 栄養が空でも押せる「ふつうの総攻撃」ボタン(栄養は使わない) */
+.normal-all-out-trigger {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 0;
+  padding: 4px 6px;
+  border: 1px solid rgba(255, 255, 255, .35);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .12);
+  color: rgb(255, 255, 255);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: center;
+}
+.normal-all-out-trigger:hover { background: rgba(255, 255, 255, .22); }
+.normal-all-out-trigger:active { transform: translateY(1px); }
+/* 2026/11/19 追加: 「選んだ栄養で何が起きるか / 弱点だと何が得か」の説明 */
+.battle-nutrition-plan {
+  margin: 4px 0 2px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, .28);
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: rgb(255, 255, 255);
+}
+.battle-nutrition-plan .plan-main { color: rgb(255, 226, 150); }
+.battle-nutrition-plan .plan-weak { margin-top: 2px; color: rgb(200, 215, 230); }
+.battle-nutrition-plan .plan-weak.hit {
+  color: rgb(255, 160, 100);
+  font-weight: 900;
 }
 #battle-nutrition-feedback.has-allout-ready {
   border-color: rgb(220, 100, 20);

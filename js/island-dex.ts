@@ -950,7 +950,8 @@ function renderDenpaRosterView(): void {
     }
 
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
-    const shareBtnHtml = denpaRosterTab === 'box' && boxIdx >= 0 && (window.isFestivalShareEligible?.(sel) ?? window.isCompostEligible?.(sel))
+    // 2026/11/19 変更: イベントを隠している間(FEATURE_FLAGS.eventStages=false)は「屋台におすそわけ」も出さない
+    const shareBtnHtml = window.FEATURE_FLAGS?.eventStages && denpaRosterTab === 'box' && boxIdx >= 0 && (window.isFestivalShareEligible?.(sel) ?? window.isCompostEligible?.(sel))
       ? `<button class="denpa-btn-act share compost" onclick="typeof shareBoxMemberToFestival === 'function' ? shareBoxMemberToFestival(${boxIdx}) : compostBoxMember(${boxIdx})" title="屋台におすそわけしてスタンプと栄養をもらう">屋台におすそわけ</button>`
       : '';
     const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
@@ -1945,7 +1946,8 @@ function updateInventoryUI() {
       rows: [
         { icon: '<span class="icon-coin"></span>', label: 'コイン', value: String((typeof coins === 'number') ? coins : 0) },
         { icon: '<span class="icon-diamond"></span>', label: 'ダイヤ', value: String((typeof diamonds === 'number') ? diamonds : 0) },
-        { icon: '<span class="icon-kanji-badge">証</span>', label: '証', value: String((typeof stageProofs === 'number') ? stageProofs : 0) },
+        // 2026/11/19 変更: 証はEXステージ用なので、EXを隠している間は表示しない
+        ...(window.FEATURE_FLAGS?.exStages ? [{ icon: '<span class="icon-kanji-badge">証</span>', label: '証', value: String((typeof stageProofs === 'number') ? stageProofs : 0) }] : []),
       ],
     },
     {

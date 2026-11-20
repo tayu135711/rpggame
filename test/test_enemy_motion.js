@@ -1,0 +1,276 @@
+/*
+  敵の技モーション: 得意な動き・遠距離の弾(bolt)のテスト (2026/11/19 追加)
+   ・敵ごとの「得意な動き」の表: 全43種が有効な動きだけを持ち、名前・属性で傾向が決まる。選び方が正しく配分される
+   ・タイミング: bolt の長さと、弾が当たる瞬間(=ダメージが入る瞬間)が決まっている
+   ・体の動き: 溜め→撃つ→余韻で、終わったら元の位置・向き・大きさに戻る
+   ・弾の演出: 発射口で光が大きくなり、狙った相手に向かって飛び、当たる瞬間に消える。片付けで何も残らない
+   ・つなぎ込み: 敵の通常攻撃が表から動きを選び、狙った相手を弾に渡している
+*/
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+const strip = (file, src) => transformSync(file, src).code;
+const THREE = require(path.join(root, 'js/vendor/three.min.js'));
+
+const fxSrc = read('js/battle-effects.ts');
+const between = (startMarker, endMarker) => {
+  const a = fxSrc.indexOf(startMarker);
+  const b = fxSrc.indexOf(endMarker, a);
+  if (a < 0 || b < 0) throw new Error('marker not found: ' + startMarker);
+  return fxSrc.slice(a, b);
+};
+
+/* ---------------------------------------------------------
+   1. 得意な動きの表
+--------------------------------------------------------- */
+console.log('\n[ENEMY_MOTION_RULES] 敵ごとの得意な動き');
+const poolSrc = between('type EnemyMotionPool', 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;') + 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;';
+const pctx = { window: {}, Math, Array, console };
+vm.createContext(pctx);
+vm.runInContext(strip('pool.ts', poolSrc) + '\nthis.api = { getEnemyMotionPool, pickEnemyNormalMotion, ENEMY_MOTION_RULES, ENEMY_MOTION_BY_ELEMENT, ENEMY_MOTION_DEFAULT };', pctx);
+const api = pctx.api;
+
+// 実際の敵の一覧(名前・属性)を、定義ファイルから読む
+const typesSrc = read('js/models-enemy-types.ts');
+const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: 0x[0-9a-fA-F]+, build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], element: m[2] }));
+check('敵の定義を43種読み取れている(確認が空振りしていない)', enemies.length === 43, String(enemies.length));
+
+const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
+const allPools = enemies.map(e => ({ e, pool: api.getEnemyMotionPool(e) }));
+check('全43種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
+const top = (pool) => [...pool].sort((a, b) => b[1] - a[1])[0][0];
+const poolOf = (name, element) => api.getEnemyMotionPool({ name, element });
+check('おばけ・妖精・精霊・姫などは、光の弾(bolt)が一番出やすい',
+  ['チョコおばけ', '大福おばけ', 'ぶどう妖精トリオ', '海の精霊', 'いちごタルト姫', '水しぶきの分身', 'しゃぶしゃぶゆらり', '黒蜜の記憶喰らい'].every(n => top(poolOf(n, 'dark')) === 'bolt'));
+check('忍者・一太刀は、跳ぶ/回るが中心(弾は撃たない)',
+  ['たい焼き忍者', 'ぎょうざ忍者', 'まぐろ一太刀'].every(n => ['jump', 'spin'].includes(top(poolOf(n, 'fire'))) && !poolOf(n, 'fire').some(([m]) => m === 'bolt')));
+check('丸いもの・くるくるしたものは、転がる(roll)が一番出やすい',
+  ['ドーナツリング', 'みたらし団子三兄弟', 'いくらの大群', 'たこやきボンバー', 'ハンバーグ小僧', 'うでぐるぐるソーセージ', 'くるくるクロワッサン', 'メロンパンぼうや', 'さけにぎり坊や', '抹茶ロール'].every(n => top(poolOf(n, 'fire')) === 'roll'));
+check('スライムは、ぷるぷる(wobble)が一番出やすい', top(poolOf('いちごスライム', 'water')) === 'wobble');
+check('カニは横ゆれ(wobble)が一番出やすい(カニ衛兵隊長も、将軍の枠より先にカニの枠に入る)',
+  ['カニマン', 'ケガ二マン', 'カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参'].every(n => top(poolOf(n, 'water')) === 'wobble'));
+check('将軍・騎士・兵士などは、どっしり踏み込む(normal)が一番出やすい',
+  ['羊羹将軍', 'パイナップル鎧武者', 'マスクメロン将軍', 'プレッツェルの騎士', 'えびフライ兵士', 'からあげ番長', 'あんぱん地蔵', 'くいしんぼうバゲット', '大あくびフランスパン将軍', 'マロンライダー'].every(n => top(poolOf(n, 'fire')) === 'normal'));
+check('名前が表に無い敵は、属性で傾向が決まる(闇・光は弾が出やすい)', poolOf('ないしょの敵', 'dark') === api.ENEMY_MOTION_BY_ELEMENT.dark && poolOf('ないしょの敵', 'light').some(([m]) => m === 'bolt'));
+check('名前も属性も無い敵は、これまでと同じ均等な5種類のランダム', poolOf('ないしょの敵', undefined) === api.ENEMY_MOTION_DEFAULT && api.ENEMY_MOTION_DEFAULT.map(p => p[0]).sort().join() === 'jump,normal,roll,spin,wobble' && api.ENEMY_MOTION_DEFAULT.every(p => p[1] === 2));
+check('敵が未指定(null)でも落ちない', api.getEnemyMotionPool(null) === api.ENEMY_MOTION_DEFAULT && VALID_MOTIONS.includes(api.pickEnemyNormalMotion(undefined, 0.5)));
+const kinds = new Set(allPools.map(({ pool }) => top(pool)));
+check('敵ごとの傾向がちゃんと分かれている(得意な動きが4種類以上に分散)', kinds.size >= 4, [...kinds].join());
+
+console.log('\n[pickEnemyNormalMotion] 選び方');
+const casterPool = poolOf('チョコおばけ', 'dark');
+check('rand=0 は表の先頭、rand=1に近い値は末尾', api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, 0) === casterPool[0][0] && api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, 0.999999) === casterPool[casterPool.length - 1][0]);
+check('範囲外のrandでも落ちない(負・1以上)', VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, -3)) && VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, 7)));
+const counts = {};
+const N = 9000;
+for (let i = 0; i < N; i++) { const m = api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, (i + 0.5) / N); counts[m] = (counts[m] || 0) + 1; }
+const total = casterPool.reduce((s, p) => s + p[1], 0);
+check('出る割合が、表の数字どおり(おばけ: bolt 5/9, wobble 2/9, jump 1/9, normal 1/9)',
+  casterPool.every(([m, w]) => Math.abs((counts[m] || 0) / N - w / total) < 0.01), JSON.stringify(counts));
+
+/* ---------------------------------------------------------
+   2. タイミング
+--------------------------------------------------------- */
+console.log('\n[タイミング] bolt の長さと、弾が当たる瞬間');
+const timingSrc = between('const BOLT_MOTION = ', 'function getAttackMotionStrikeDelay') + fxSrc.slice(fxSrc.indexOf('function getAttackMotionStrikeDelay'), fxSrc.indexOf('window.getAttackMotionStrikeDelay'));
+const tctx = { window: {}, Math, console };
+vm.createContext(tctx);
+vm.runInContext(strip('timing.ts', timingSrc) + '\nthis.api = { BOLT_MOTION, getAttackMotionDuration, getAttackMotionStrikeDelay, ATTACK_MOTION_STRIKE_RATIOS };', tctx);
+const tm = tctx.api;
+check('bolt の長さは1700ms、弾が当たる(ダメージが入る)のは74%の時点=1258ms', tm.getAttackMotionDuration('bolt', true) === 1700 && tm.getAttackMotionStrikeDelay('bolt', true) === 1258);
+check('弾を撃つ瞬間(46%)は、当たる瞬間(74%)より前で、飛ぶ時間が十分ある(400ms以上)', tm.BOLT_MOTION.launch < tm.BOLT_MOTION.strike && (tm.BOLT_MOTION.strike - tm.BOLT_MOTION.launch) * tm.BOLT_MOTION.duration >= 400);
+check('表のすべての動きに、長さと当たる瞬間が決まっていて、当たる瞬間は長さの中に収まる',
+  VALID_MOTIONS.every(m => { const d = tm.getAttackMotionDuration(m, true), s = tm.getAttackMotionStrikeDelay(m, true); return d > 0 && s > 0 && s < d; }));
+check('他の動きの長さは変わっていない(spin 1450 / jump 1350 / breath 1900 / 敵のふつう 1650)',
+  tm.getAttackMotionDuration('spin', true) === 1450 && tm.getAttackMotionDuration('jump', true) === 1350 && tm.getAttackMotionDuration('breath', true) === 1900 && tm.getAttackMotionDuration('normal', true) === 1650);
+
+/* ---------------------------------------------------------
+   3. 体の動き (updateAttackMotions の bolt の枝を、本物のthree.jsのモデルで動かす)
+--------------------------------------------------------- */
+console.log('\n[updateAttackMotions] bolt の体の動き');
+const animStart = fxSrc.indexOf('function updateAttackMotions() {');
+const animEnd = fxSrc.indexOf('\n}\n', animStart) + 3;
+const animSrc = fxSrc.slice(animStart, animEnd);
+const clock = { t: 100000 };
+let shakes = 0, settles = 0;
+const actx = {
+  THREE, console, Math, window: {}, performance: { now: () => clock.t },
+  allyModels: [], enemyBattleModels: [], defeatingModels: [],
+  battleNow: () => clock.t,
+  BOLT_MOTION: tm.BOLT_MOTION,
+  triggerCameraShake: () => { shakes++; },
+  triggerSettleBounce: () => { settles++; },
+  spawnElementEffect: () => {},
+  applyVictoryPose: () => {},
+  updateCameraShake: () => {},
+  battleCameraActionLocked: false,
+};
+vm.createContext(actx);
+vm.runInContext(strip('anim.ts', animSrc) + '\nthis.update = updateAttackMotions;', actx);
+
+function makeEnemyMesh() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.8), new THREE.MeshBasicMaterial()));
+  g.position.set(0.5, 0, -1.2);
+  g.userData.baseX = 0.5; g.userData.baseZ = -1.2; g.userData.baseScale = 1;
+  g.userData.armL = new THREE.Object3D(); g.userData.armR = new THREE.Object3D();
+  return g;
+}
+const mesh = makeEnemyMesh();
+actx.enemyBattleModels.push(mesh);
+const DUR = tm.BOLT_MOTION.duration;
+mesh.userData.atkAnim = { start: clock.t, duration: DUR, dir: { x: 0, z: 1.45 }, type: 'bolt', baseX: 0.5, baseZ: -1.2, baseY: 0, meta: { element: 'dark' }, isEnemy: true };
+const at = (ratio) => { clock.t = mesh.userData.atkAnim ? mesh.userData.atkAnim.start + DUR * ratio : clock.t; actx.update(); };
+at(0.3);
+check('溜め: のけぞり(rotation.x<0)・少し浮く・少し大きくなる', mesh.rotation.x < -0.1 && mesh.position.y > 0.02 && mesh.scale.x > 1.02, `rot=${mesh.rotation.x} y=${mesh.position.y} s=${mesh.scale.x}`);
+check('溜め: 両腕を上げている(腕が大きく回る)', mesh.userData.armL.rotation.x < -0.8 && mesh.userData.armR.rotation.x < -0.8);
+check('溜め: 前へ突っ込まない(横にもずれない)', Math.abs(mesh.position.x - 0.5) < 1e-9 && mesh.position.z <= -1.2 + 1e-9);
+const rotBefore = mesh.rotation.x;
+at(0.5);
+check('撃つ瞬間: 反動で前のめり(のけぞりより前へ傾く)・カメラが少し揺れる', mesh.rotation.x > rotBefore && shakes >= 1, `rot=${mesh.rotation.x} shakes=${shakes}`);
+at(0.52); at(0.55);
+check('カメラの揺れは1回だけ(撃つたびに何度も揺れない)', shakes === 1, String(shakes));
+at(0.8);
+check('余韻: 元の姿勢に向かって戻っていく', Math.abs(mesh.rotation.x) < 0.24 && mesh.position.y === 0);
+at(1.0);
+check('終了: 位置・向き・大きさがぴったり元に戻り、アニメの状態が消える', mesh.position.x === 0.5 && mesh.position.y === 0 && mesh.position.z === -1.2 && mesh.rotation.x === 0 && mesh.scale.x === 1 && !mesh.userData.atkAnim && settles === 1);
+
+/* ---------------------------------------------------------
+   4. 弾の演出 (spawnBoltProjectileFX)
+--------------------------------------------------------- */
+console.log('\n[spawnBoltProjectileFX] 弾の演出');
+const fxFnStart = fxSrc.indexOf('function spawnBoltProjectileFX');
+const fxFnEnd = fxSrc.indexOf('window.spawnBoltProjectileFX', fxFnStart);
+const fxFnSrc = fxSrc.slice(fxFnStart, fxFnEnd);
+const scene = new THREE.Scene();
+const raf = [];
+let castSfx = [];
+const fctx = {
+  THREE, console, Math, Infinity, window: { battleScene: scene },
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
+  BOLT_MOTION: tm.BOLT_MOTION,
+  battleNow: () => clock.t,
+  markBattleTransient: (n) => { n.userData = n.userData || {}; n.userData.battleTransient = true; return n; },
+  SFX: { elementCast: (el) => castSfx.push(el) },
+  requestAnimationFrame: (fn) => { raf.push(fn); },
+};
+vm.createContext(fctx);
+vm.runInContext(strip('fx.ts', fxFnSrc) + '\nthis.spawn = spawnBoltProjectileFX;', fctx);
+const stepFx = () => { const fns = raf.splice(0); fns.forEach(f => f()); };
+
+const attacker = makeEnemyMesh();
+const victim = new THREE.Group(); victim.position.set(-1.4, 0, 1.8);
+clock.t = 500000;
+const t0 = clock.t;
+fctx.spawn(attacker, victim, 'dark');
+const orbOf = () => scene.children.find(c => c.userData && c.userData.battleTransient && c.children.length === 2);
+const orb = orbOf();
+check('発射口に光の玉が現れ(小さいところから)、敵の前・胸の高さにある', !!orb && orb.scale.x < 0.2 && orb.position.y > 0.5 && orb.position.z > attacker.userData.baseZ);
+check('弾と尾の2つの一時演出が、戦闘シーンに追加されている(戦闘終了の片付け対象)', scene.children.filter(c => c.userData && c.userData.battleTransient).length === 2);
+clock.t = t0 + DUR * 0.3; stepFx();
+check('溜めのあいだ、光の玉が大きくなる', orb.scale.x > 0.5, String(orb.scale.x));
+check('溜めのあいだは、まだ発射口にいて(動いていない)、発射音も鳴っていない', Math.abs(orb.position.x - 0.5) < 1e-6 && castSfx.length === 0);
+clock.t = t0 + DUR * 0.46 + 5; stepFx();
+check('撃つ瞬間に、属性の発射音が1回鳴る', castSfx.length === 1 && castSfx[0] === 'dark');
+clock.t = t0 + DUR * 0.6; stepFx();
+const mid = { x: orb.position.x, z: orb.position.z };
+check('飛行中: 発射口と相手のあいだにいる(相手の方向へ進んでいる)', mid.x < 0.5 && mid.x > -1.4 && mid.z > -0.7 && mid.z < 1.8, JSON.stringify(mid));
+check('飛行中: 光の粒の尾を引いている', scene.children.some(c => c.userData && c.userData.battleTransient && c.children.length > 0 && c.children.length !== 2) || scene.children.length >= 2);
+clock.t = t0 + DUR * 0.73; stepFx();
+check('当たる直前: 相手のすぐ近く(1以内)まで来ている', Math.hypot(orb.position.x - (-1.4), orb.position.z - 1.8) < 1.0, `d=${Math.hypot(orb.position.x + 1.4, orb.position.z - 1.8)}`);
+check('発射音は撃つ瞬間の1回だけ(飛行中に鳴り続けない)', castSfx.length === 1);
+clock.t = t0 + DUR * 0.74 + 100; stepFx(); stepFx();
+check('当たった後は、弾も尾も戦闘シーンから消えている(何も残らない)', scene.children.filter(c => c.userData && c.userData.battleTransient).length === 0, String(scene.children.length));
+check('消えたあと、アニメの更新が回り続けない(予約が空)', raf.length === 0, String(raf.length));
+
+// 戦闘が途中で終わって、一時演出が片付けられた場合: 弾の更新は止まり、エラーにならない
+const scene2 = new THREE.Scene(); fctx.window.battleScene = scene2;
+clock.t = 900000; const u0 = clock.t;
+fctx.spawn(attacker, victim, 'water');
+scene2.children.slice().forEach(c => scene2.remove(c)); // 片付け(clearBattleTransientEffects 相当)
+clock.t = u0 + 400; let threw = false; try { stepFx(); } catch (e) { threw = true; }
+check('戦闘が途中で終わって片付けられても、エラーにならず、更新も止まる', !threw && raf.length === 0);
+fctx.window.battleScene = scene;
+// 相手が分からないとき: まっすぐ前へ撃つ(エラーにならない)
+const scene3 = new THREE.Scene(); fctx.window.battleScene = scene3;
+clock.t = 1300000; const w0 = clock.t;
+let threw2 = false; try { fctx.spawn(attacker, null, 'fire'); clock.t = w0 + DUR * 0.7; stepFx(); } catch (e) { threw2 = true; }
+const orb3 = scene3.children.find(c => c.children.length === 2);
+check('狙う相手が分からないときも落ちず、まっすぐ前(+z)へ飛ぶ', !threw2 && !!orb3 && orb3.position.z > attacker.userData.baseZ + 0.5);
+check('バトルシーンが無いとき(シーン未準備)は何もせず落ちない', (() => { fctx.window.battleScene = undefined; try { fctx.spawn(attacker, victim, 'dark'); return true; } catch (e) { return false; } })());
+
+/* ---------------------------------------------------------
+   4b. 近接攻撃の向き直し (triggerAttackMotion)
+--------------------------------------------------------- */
+console.log('\n[triggerAttackMotion] 近接攻撃は、狙った相手の方向へ斜めに踏み込む');
+const trigStart = fxSrc.indexOf('/** 狙った相手の方向へ斜めに踏み込む動き');
+const trigEnd = fxSrc.indexOf('/* ---------------------------------------------------------\n   遠距離の弾の攻撃「bolt」の弾の演出');
+const trigSrc = fxSrc.slice(trigStart, trigEnd);
+let boltSpawns = 0;
+const enemyMeshes = [];
+const tctx2 = {
+  THREE, console, Math, performance: { now: () => 0 },
+  window: { enemyBattleModels: enemyMeshes },
+  battleNow: () => 0, battleActionVariant: 'default',
+  BOLT_MOTION: tm.BOLT_MOTION,
+  getAttackMotionDuration: tm.getAttackMotionDuration,
+  spawnBoltProjectileFX: () => { boltSpawns++; },
+};
+vm.createContext(tctx2);
+vm.runInContext(strip('trig.ts', trigSrc) + '\nthis.trigger = triggerAttackMotion; this.AIMABLE = ENEMY_AIMABLE_MOTIONS;', tctx2);
+const foe = makeEnemyMesh(); enemyMeshes.push(foe);        // 敵: (0.5, -1.2)
+const ally = new THREE.Group(); ally.position.set(-1.4, 0, 1.8); // 味方: 左前
+const allyRight = new THREE.Group(); allyRight.position.set(2.2, 0, 1.8);
+const dirOf = (m, type, target, attacker = foe) => { delete attacker.userData.atkAnim; tctx2.trigger(attacker, { x: 0, z: 1 }, type, { element: 'fire', targetMesh: target }); return attacker.userData.atkAnim.dir; };
+check('近接系の動きは、5種類(ふつう/回る/跳ぶ/ゆれる/転がる)だけが対象', tctx2.AIMABLE.slice().sort().join() === 'jump,normal,roll,spin,wobble');
+let d = dirOf(foe, 'roll', ally);
+check('左前の味方を狙うと、左(-x)へ斜めに踏み込む(前進の大きさは今までと同じ1.45)', d.x < 0 && Math.abs(d.z - 1.45) < 1e-9, JSON.stringify(d));
+d = dirOf(foe, 'roll', allyRight);
+check('右前の味方を狙うと、右(+x)へ斜めに踏み込む', d.x > 0, JSON.stringify(d));
+const farLeft = new THREE.Group(); farLeft.position.set(-9, 0, 1.8);
+d = dirOf(foe, 'jump', farLeft);
+check('横へのずれは、前進の半分までで頭打ち(隣の味方に突き抜けない)', Math.abs(d.x) <= 1.45 * 0.5 + 1e-9 && Math.abs(Math.abs(d.x) - 0.725) < 1e-9, JSON.stringify(d));
+const ahead = new THREE.Group(); ahead.position.set(0.5, 0, 1.8);
+d = dirOf(foe, 'normal', ahead);
+check('真正面の味方を狙うと、横にずれず今までどおり', Math.abs(d.x) < 1e-9 && Math.abs(d.z - 1.45) < 1e-9);
+check('5種類の近接系の動きすべてで向きが効く', ['normal', 'spin', 'jump', 'wobble', 'roll'].every(t => dirOf(foe, t, ally).x < 0));
+const behind = new THREE.Group(); behind.position.set(-1.4, 0, -1.0);
+d = dirOf(foe, 'roll', behind);
+check('相手が敵より後ろ・ほぼ同じ奥行き(toZ<=0.5)のときは、ずらさず今までどおり(ゼロ割や急な横滑りを避ける)', d.x === 0 && Math.abs(d.z - 1.45) < 1e-9);
+d = dirOf(foe, 'roll', null);
+check('狙う相手が分からないときは、今までどおりまっすぐ前', d.x === 0 && d.z > 1.4);
+d = dirOf(foe, 'slash', ally);
+check('武器の動き(slash)は、今までどおり(向きを変えない)', d.x === 0);
+d = dirOf(foe, 'bodyslam', ally);
+check('体当たり(bodyslam)も、今までどおり', d.x === 0);
+const alliedAttacker = new THREE.Group(); alliedAttacker.position.set(0, 0, 2); alliedAttacker.userData.baseX = 0; alliedAttacker.userData.baseZ = 2;
+d = dirOf(alliedAttacker, 'roll', ally, alliedAttacker);
+check('味方の攻撃は、向きを変えない(この変更は敵の攻撃だけ)', d.x === 0 && d.z === 1);
+boltSpawns = 0; dirOf(foe, 'bolt', ally);
+check('bolt のときは、弾の演出が呼ばれる(向きは弾が相手へ飛ぶので、体の向きは変えない)', boltSpawns === 1 && foe.userData.atkAnim.dir.x === 0);
+
+/* ---------------------------------------------------------
+   5. つなぎ込み
+--------------------------------------------------------- */
+console.log('\n[配線] 敵の通常攻撃・カメラ・窓公開');
+const uiSrc = read('js/battle-ui.ts');
+check('敵の通常攻撃は、表から動きを選び、狙った相手(targetModel)を弾に渡している',
+  /window\.pickEnemyNormalMotion\(e\.type, rand\)/.test(uiSrc) && /\{ element: e\.type \? e\.type\.element : null, targetMesh: targetModel \}/.test(uiSrc));
+check('表が使えない場合は、従来どおりの均等なランダムに戻る(保険)', /rand < 0\.2 \? 'spin' : rand < 0\.4 \? 'jump' : rand < 0\.6 \? 'wobble' : rand < 0\.8 \? 'roll' : 'normal'/.test(uiSrc));
+check('ダメージが入る瞬間は、これまでどおり getAttackMotionStrikeDelay(動きごとの当たる瞬間)で決まる', /getAttackMotionStrikeDelay\(motionUsed, true\)/.test(uiSrc));
+check('bolt のときカメラは「引き(wide)」で、弾が飛ぶ様子が見える', /case 'bolt': return 'wide';/.test(read('js/battle-camera.ts')));
+check('triggerAttackMotion は、bolt のときだけ弾の演出を始め、失敗してもダメージ処理を止めない', /if \(type === 'bolt'\) \{\n\s*try \{ spawnBoltProjectileFX\(mesh, \(meta && meta\.targetMesh\) \|\| null, \(meta && meta\.element\) \|\| 'light'\); \} catch \(e\)/.test(fxSrc));
+check('window に spawnBoltProjectileFX / pickEnemyNormalMotion / getEnemyMotionPool / ENEMY_MOTION_RULES が公開されている',
+  ['spawnBoltProjectileFX', 'pickEnemyNormalMotion', 'getEnemyMotionPool', 'ENEMY_MOTION_RULES'].every(n => new RegExp(`window\\.${n} = ${n};`).test(fxSrc)));
+
+console.log(`\nenemy motion test: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

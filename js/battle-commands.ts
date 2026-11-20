@@ -43,64 +43,100 @@ if (btnMagicFork) {
 }
 
 // 総攻撃: 自分 + まだ行動していない仲間全員をまとめて1回の行動として行動キューに積む
-if (btnAllOut) {
-  btnAllOut.addEventListener('click', () => {
-    if (!battleState || btnAllOut.disabled || !activeFighter) return;
-    // 2026/08/18 追加: 初めて「総攻撃」を押した時に一言だけ教える
-    if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceAllOut
-        && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceAllOutToast) {
-      window.storyFlags.seenTakeoAdviceAllOut = true;
-      if (typeof window.saveGame === 'function') window.saveGame(false);
-      if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceAllOutToast);
+//
+// 2026/11/19 修正: 総攻撃の入口を2つにはっきり分けた。
+//   ・コマンドの「総攻撃」ボタン      → いつでも「ふつうの総攻撃」(栄養は使わない・消費しない)
+//   ・胃袋パネルの「特殊必殺技」ボタン → 栄養を使う「連携攻撃/コンボ」(queueAllOut(true))
+// 以前はどちらも同じ処理に合流し、実行する瞬間の栄養の状態で中身が決まっていたため、
+//   - 特殊必殺技を押したのにふつうの総攻撃になる(押してから実行までに栄養の選択が変わる・準備中コンボで空振りなど)
+//   - 栄養が胃袋にあると、ふつうの総攻撃が出せない(コマンドボタンまで特殊扱い/準備中でグレーアウト)
+// が起きていた。特殊の場合は「押した瞬間の栄養プラン」を控えておき、実行時はそれを使う。
+function queueAllOut(special: boolean): boolean {
+  if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
+
+  // 特殊必殺技: 押した瞬間のプランを確定させる(実行までのあいだに栄養パネルを触られても変わらない)
+  let planSnapshot: any = null;
+  if (special) {
+    const livePlan = (typeof window.getNutrientComboPlan === 'function') ? window.getNutrientComboPlan() : null;
+    if (!livePlan || !livePlan.ready) {
+      if (typeof window.showToast === 'function') window.showToast('つかえる栄養が ないよ。胃袋に栄養をためよう！');
+      return false;
     }
-    const fightersToAct = [activeFighter, ...turnQueue];
-    const leadFighter = fightersToAct[0];
-    if (!leadFighter) return;
-    turnQueue = [];
-    setActionButtons(false);
-    const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
-    pendingActions.push({
-      fighter: leadFighter,
-      speed: Math.max(...fightersToAct.map(f => getSpd(f))),
-      run: () => executeAllOutAttack(fightersToAct),
-      isDefend: false,
-    });
-    queuedFighters.push(leadFighter);
-    log('パーティ そうこうげき！');
-    nextActor();
+    planSnapshot = { ...livePlan, nutrientsToSpend: [...livePlan.nutrientsToSpend] };
+  }
+
+  // 2026/08/18 追加: 初めて「総攻撃」を押した時に一言だけ教える
+  if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceAllOut
+      && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceAllOutToast) {
+    window.storyFlags.seenTakeoAdviceAllOut = true;
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+    if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceAllOutToast);
+  }
+  const fightersToAct = [activeFighter, ...turnQueue];
+  const leadFighter = fightersToAct[0];
+  if (!leadFighter) return false;
+  turnQueue = [];
+  setActionButtons(false);
+  const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
+  pendingActions.push({
+    fighter: leadFighter,
+    speed: Math.max(...fightersToAct.map(f => getSpd(f))),
+    // ふつう: allowCoop=false で、栄養の連携攻撃には絶対ならない / 特殊: 控えておいたプランで発動
+    run: () => executeAllOutAttack(fightersToAct, special, planSnapshot),
+    isDefend: false,
+  });
+  queuedFighters.push(leadFighter);
+  log(special ? 'パーティ 特殊必殺技！' : 'パーティ そうこうげき！');
+  nextActor();
+  return true;
+}
+window.queueAllOut = queueAllOut;
+
+if (btnAllOut) {
+  // コマンドの「総攻撃」= ふつうの総攻撃
+  btnAllOut.addEventListener('click', () => {
+    queueAllOut(false);
   });
 }
 
 declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced?: boolean, comboPlan?: any): Promise<void>;
+declare function canSpendNutrients(list: Nutrient[]): boolean;
 
 /**
  * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
  * カメラは1人ずつ寄る演出をやめ、パーティ全体が見えるワイド画面(BATTLE_CAM_ACTION_POS_WIDE)
  * に演出中ずっと固定する。(2026/08/02 追加)
  */
-async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = true): Promise<void> {
+async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = true, lockedPlan: any = null): Promise<void> {
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStart === 'function') window.SFX.allOutStart();
   updateAllyHpList();
 
   // 2026/10/14 追加、2026/10/15 更新(案A): 栄養(たんぱく質など)があれば、総攻撃は約7秒の「連携攻撃」になる
   // (味方が敵を囲んで突撃し、炎の柱で締める。battle-coop.ts)。
-  // 案A: 栄養1つで、その戦闘の間は何度でも連携攻撃(魚3匹で3戦闘ぶん)。
   // 演出に必要なものが揃わないときは、executeCoopAttack側から allowCoop=false でこの関数を呼び直す。
+  //
+  // 2026/11/19 変更: 連携攻撃になるのは「特殊必殺技」ボタン(allowCoop=true)のときだけ。
+  // コマンドの総攻撃ボタンは allowCoop=false で呼ぶので、胃袋に栄養があってもふつうの総攻撃になる。
+  // lockedPlan は、特殊必殺技ボタンを押した瞬間に控えたプラン(無ければ いまの選択から作る)。
   if (allowCoop && typeof executeCoopAttack === 'function') {
     // 2026/11/18 変更(消費制): 連携攻撃に使えるのは「いま胃袋にある栄養」だけ。
     // 戦闘中の栄養パネルで選んだ栄養(選ばなければ いちばん最近食べたもの)を1つ消費して発動する。
-    // 以前のように、1回使った栄養の属性がステージ中ずっと残ることはない。
-    // 胃袋が空なら、ふつうの総攻撃になる。
-    const comboPlan = (typeof (window as any).getNutrientComboPlan === 'function') ? (window as any).getNutrientComboPlan() : null;
+    const comboPlan = lockedPlan
+      ?? ((typeof (window as any).getNutrientComboPlan === 'function') ? (window as any).getNutrientComboPlan() : null);
     const availableNutrient = comboPlan ? comboPlan.primaryNutrient : ((typeof pickAllOutNutrient === 'function') ? pickAllOutNutrient() : null);
     if (availableNutrient) {
-      if (comboPlan && !comboPlan.ready) {
-        return; // じゅんびちゅうのコンボは発動しない
+      // 2026/11/19 修正: 以前は準備中(ready=false)のコンボだと、何もせずに return して
+      // 行動だけ消えていた。ここでは行動を無駄にせず、ふつうの総攻撃に切り替える。
+      const spendList: Nutrient[] = comboPlan ? comboPlan.nutrientsToSpend : [availableNutrient];
+      const stillHave = (typeof canSpendNutrients === 'function') ? canSpendNutrients(spendList) : true;
+      if (comboPlan && (comboPlan.ready === false || !stillHave)) {
+        log(stillHave ? 'このコンボは まだ じゅんびちゅう！ ふつうの総攻撃に なった' : '栄養が たりなくなったので ふつうの総攻撃に なった');
+      } else {
+        const balanced = comboPlan ? comboPlan.isBalanced : (typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition());
+        await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan);
+        return;
       }
-      const balanced = comboPlan ? comboPlan.isBalanced : (typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition());
-      await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan);
-      return;
     }
   }
 
@@ -1266,6 +1302,8 @@ function unlockNextStageAndSave(): void {
     // する「前」の半径を控えておき、あとで変化したかどうか比較する必要がある。
     const islandRadiusBeforeUnlock = (typeof window.getCurrentIslandRadius === 'function') ? window.getCurrentIslandRadius() : null;
     nextStage.unlocked = true;
+    // 2026/11/19 追加: EXを隠している間は、ステージ10(証の祭壇)が開いた時にステージ11も一緒に開く
+    if (typeof window.reconcileFeatureFlagUnlocks === 'function') window.reconcileFeatureFlagUnlocks();
     if (typeof window.diamonds !== 'undefined') {
       window.diamonds += 1;
       if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();

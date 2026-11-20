@@ -527,10 +527,10 @@ function spawnEventGardenFoe(f: EventGardenFoe, angle?: number): void {
   f.dashSide = 1;
   // 個体のseedから戦闘気質を固定。再スポーンしても同じ性格を保つ。
   f.archetype = Math.abs(f.seed) % 4;
-  f.attackRange = [10.5, 8.8, 12.0, 9.6][f.archetype];
-  f.windupDuration = [0.58, 0.88, 0.42, 1.05][f.archetype];
-  f.recoveryDuration = [0.82, 1.12, 1.48, 1.72][f.archetype];
-  f.chaseSpeed = [3.15, 2.55, 3.65, 2.25][f.archetype];
+  f.attackRange = [10.5, 8.8, 12.0, 9.6][f.archetype]!;
+  f.windupDuration = [0.58, 0.88, 0.42, 1.05][f.archetype]!;
+  f.recoveryDuration = [0.82, 1.12, 1.48, 1.72][f.archetype]!;
+  f.chaseSpeed = [3.15, 2.55, 3.65, 2.25][f.archetype]!;
   f.coordinationCooldown = 0;
   f.flankX = f.x;
   f.flankZ = f.z;
@@ -1054,10 +1054,10 @@ function setupEventStageGarden(): void {
       dashPattern: 0,
       dashSide: 1,
       archetype: Math.abs(i) % 4,
-      attackRange: [10.5, 8.8, 12.0, 9.6][Math.abs(i) % 4],
-      windupDuration: [0.58, 0.88, 0.42, 1.05][Math.abs(i) % 4],
-      recoveryDuration: [0.82, 1.12, 1.48, 1.72][Math.abs(i) % 4],
-      chaseSpeed: [3.15, 2.55, 3.65, 2.25][Math.abs(i) % 4],
+      attackRange: [10.5, 8.8, 12.0, 9.6][Math.abs(i) % 4]!,
+      windupDuration: [0.58, 0.88, 0.42, 1.05][Math.abs(i) % 4]!,
+      recoveryDuration: [0.82, 1.12, 1.48, 1.72][Math.abs(i) % 4]!,
+      chaseSpeed: [3.15, 2.55, 3.65, 2.25][Math.abs(i) % 4]!,
       coordinationCooldown: 0,
       flankX: 0,
       flankZ: 0,
@@ -1211,7 +1211,7 @@ function updateEventStageGarden(dt: number): void {
       bodyMesh.material.color.setHex(f.m === 1 ? warningColors[f.archetype] : f.m === 2 ? 0xff8a30 : f.m === 3 ? 0x35c9d0 : 0x6b3fa0);
     }
     // m=1 (予告タメ中) はスケールを激しく振動させて威圧
-    const shakeAmount = [0.14, 0.09, 0.19, 0.06][f.archetype];
+    const shakeAmount = [0.14, 0.09, 0.19, 0.06][f.archetype]!;
     const shakeScale = f.m === 1 ? 1 + Math.sin(eventGardenTime * (f.archetype === 2 ? 43 : 35)) * shakeAmount : 1;
     f.g.scale.set(shakeScale, shakeScale, shakeScale);
 

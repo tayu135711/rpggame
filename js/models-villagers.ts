@@ -107,12 +107,62 @@ const VILLAGER_DIMS: Record<VillagerKind, { legH: number; torsoH: number; top: n
   child:  { legH: 0.30, torsoH: 0.50, top: 0.28, bot: 0.36, headR: 0.40, lean: 0.00, armLen: 0.34 },
 };
 
+/* ---------------------------------------------------------
+   3Dブロックキャラを使う村人 (2026/11/19 追加)
+   主人公に選べなくなった見た目(models-blocky-hero.ts の BLOCKY_SKINS のうち BLOCKY_PLAYER_SKINS 以外)を、
+   男性の村人・男性の店主に再利用する。女性・おばあさん・子どもは従来のモデルのまま。
+   ・ブロックのモデルがまだ読み込めていない/使えないときは、従来の組み立てに戻る(壊れても今までどおり)
+   ・名前なし(従来の呼び出し)は従来の「村の老人」のまま
+--------------------------------------------------------- */
+const VILLAGER_BLOCKY_SKINS: Record<string, string> = {
+  '村の老人': 'i',            // はかせ
+  'パン屋のおじいさん': 'c',   // 緑Tシャツの人
+  '先代の修行者': 'r',         // 黒い忍者
+  '年老いた漁師': 'p',         // 青いベストの人
+  '炭焼き職人': 'k',           // 赤いシャツの人
+};
+/** 店主(男性)に、名前のハッシュで割り当てる見た目: スーツの人 / おまわりさん / 緑シャツの青年 */
+const VILLAGER_BLOCKY_KEEPER_SKINS = ['q', 'j', 'f'];
+(window as any).VILLAGER_BLOCKY_SKIN_IDS = [...Object.values(VILLAGER_BLOCKY_SKINS), ...VILLAGER_BLOCKY_KEEPER_SKINS];
+
+function villagerBlockySkin(name: string | undefined, look: VillagerLook): string | null {
+  if (!name) return null;
+  const preset = VILLAGER_BLOCKY_SKINS[name];
+  if (preset) return preset;
+  if (/店主|てんしゅ|主人|おやじ/.test(name) && look.kind === 'man') {
+    return VILLAGER_BLOCKY_KEEPER_SKINS[(villagerHash(name) >>> 3) % VILLAGER_BLOCKY_KEEPER_SKINS.length] ?? null;
+  }
+  return null;
+}
+
+/** ブロックキャラの村人を作る。使えないときは null(従来のモデルを使う) */
+function buildBlockyVillager(skin: string, kind: VillagerKind): any | null {
+  if (typeof window.buildBlockyHeroModel !== 'function') return null;
+  const m = window.buildBlockyHeroModel({ skin });
+  if (!m) return null;
+  // 村人の高さ(config.ts VILLAGER_HEIGHT_BY_KIND)にそろえる
+  const heights: any = (typeof VILLAGER_HEIGHT_BY_KIND !== 'undefined') ? VILLAGER_HEIGHT_BY_KIND : (window.VILLAGER_HEIGHT_BY_KIND ?? {});
+  const target: number = heights[kind] ?? 1.0;
+  const box = new THREE.Box3().setFromObject(m);
+  const h = Math.max(0.1, box.max.y - Math.min(0, box.min.y));
+  m.scale.setScalar(target / h);
+  m.traverse((o: any) => { if (o.isMesh) o.castShadow = true; });
+  m.userData.isBlockyVillager = true;
+  if (m.userData.blockyMixer) m.userData.blockyMixer.update(0); // 待機の動きの最初の姿勢にしておく(毎フレームの更新が無い場面用)
+  return m;
+}
+
 /**
  * 村人NPCを作る。
  * @param opts.name 話し手の名前(表にあれば個別デザイン。無ければ言葉とハッシュで決まる)。省略時は従来の「村の老人」
  */
 function buildVillagerNPC(opts?: { name?: string }) {
   const look = resolveVillagerLook(opts && opts.name);
+  const blockySkin = villagerBlockySkin(opts && opts.name, look);
+  if (blockySkin) {
+    const blockyNpc = buildBlockyVillager(blockySkin, look.kind);
+    if (blockyNpc) return blockyNpc;
+  }
   const d = VILLAGER_DIMS[look.kind];
   const mat = (color: number) => new THREE.MeshStandardMaterial({ color, flatShading: true });
   const skin = mat(look.skin), robe = mat(look.robe), trim = mat(look.trim);

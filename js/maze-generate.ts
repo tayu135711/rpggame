@@ -1786,7 +1786,12 @@ function updateVillagerIdle(dt: number): void {
   if (villagerNPCs.length === 0) return;
   const t0 = performance.now() / 1000;
   villagerNPCs.forEach(v => {
-    if (v.mesh && !v.mesh.userData.dialogueTalkAnim) v.mesh.rotation.z = Math.sin(t0 * 1.1) * 0.03;
+    // 2026/11/19 追加: ブロックキャラの村人は、待機の動き(idle)を進める。ゆらゆらの傾きは従来モデルだけ
+    if (v.mesh && v.mesh.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') {
+      window.updateBlockyHeroMixer(v.mesh, performance.now());
+    } else if (v.mesh && !v.mesh.userData.dialogueTalkAnim) {
+      v.mesh.rotation.z = Math.sin(t0 * 1.1) * 0.03;
+    }
   });
 }
 

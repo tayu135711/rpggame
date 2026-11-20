@@ -645,6 +645,12 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
 /* ---------------------------------------------------------
    アタックモーション
 --------------------------------------------------------- */
+/**
+ * 遠距離の弾の攻撃「bolt」のタイミング (2026/11/19 追加)。
+ * 全体の長さ / 弾を撃つ瞬間(全体の割合) / 弾が相手に当たる瞬間(=ダメージが入る瞬間・全体の割合)。
+ * モーション(updateAttackMotions)と弾の演出(spawnBoltProjectileFX)が、同じ値を見て動く。
+ */
+const BOLT_MOTION = { duration: 1700, launch: 0.46, strike: 0.74 };
 const WEAPON_MOTION_DURATIONS: Record<string, number> = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600 };
 const ENEMY_NORMAL_MOTION_DURATION = 1650;
 
@@ -653,6 +659,7 @@ function getAttackMotionDuration(type?: string, isEnemyAttacker?: boolean): numb
   if (type === 'spin')     return 1450;
   if (type === 'jump')     return 1350;
   if (type === 'breath')   return 1900;
+  if (type === 'bolt')     return BOLT_MOTION.duration;
   if (type && WEAPON_MOTION_DURATIONS[type]) return WEAPON_MOTION_DURATIONS[type];
   if ((type === 'normal' || type === undefined) && isEnemyAttacker) return ENEMY_NORMAL_MOTION_DURATION;
   return 1150;
@@ -667,6 +674,7 @@ const ATTACK_MOTION_STRIKE_RATIOS: Record<string, number> = {
   spin: 0.6, wobble: 0.625, roll: 0.6,
   jump: 0.85,
   breath: 0.42,
+  bolt: BOLT_MOTION.strike,
 };
 
 function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): number {
@@ -679,7 +687,10 @@ function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): n
 }
 window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
 
-function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null } = {}): void {
+/** 狙った相手の方向へ斜めに踏み込む動き(武器・体当たり・ブレス・bolt は、それぞれ専用の向きがあるので含めない) */
+const ENEMY_AIMABLE_MOTIONS = ['normal', 'spin', 'jump', 'wobble', 'roll'];
+
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
   if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
@@ -690,7 +701,17 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
 
   const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
   const isEnemyAttacker = enemyModels.includes(mesh);
-  const atkDir = isEnemyAttacker ? { x: dir.x * 1.45, z: dir.z * 1.45 } : dir;
+  let atkDir = isEnemyAttacker ? { x: dir.x * 1.45, z: dir.z * 1.45 } : dir;
+  // 2026/11/19 追加: 敵の近接系の動き(ふつう/回る/跳ぶ/ゆれる/転がる)は、狙った相手の方向へ少し斜めに踏み込む。
+  // 以前は、誰を狙っていてもまっすぐ前(+z)へ突っ込むだけで、「誰を攻撃しているか」が分かりにくかった。
+  // 横へのずれは控えめ(最大でも前進の半分)にして、隣の味方に突き抜けたり、見た目が大きく崩れないようにする。
+  if (isEnemyAttacker && meta && meta.targetMesh && meta.targetMesh.position && ENEMY_AIMABLE_MOTIONS.indexOf(type) !== -1) {
+    const toZ = meta.targetMesh.position.z - bz;
+    if (toZ > 0.5) {
+      const ratio = Math.max(-0.5, Math.min(0.5, (meta.targetMesh.position.x - bx) / toZ));
+      atkDir = { x: atkDir.z * ratio, z: atkDir.z };
+    }
+  }
 
   const duration = getAttackMotionDuration(type, isEnemyAttacker);
 
@@ -706,6 +727,11 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     isEnemy: isEnemyAttacker,
   };
 
+  // 2026/11/19 追加: 遠距離の弾の攻撃は、弾の演出(光を溜める→相手へ飛ぶ)を一緒に始める
+  if (type === 'bolt') {
+    try { spawnBoltProjectileFX(mesh, (meta && meta.targetMesh) || null, (meta && meta.element) || 'light'); } catch (e) { /* 演出が失敗しても、ダメージ処理は止めない */ }
+  }
+
   const variantFn = window.variantForMotion;
   if (typeof variantFn === 'function') {
     battleActionVariant = variantFn(type);
@@ -713,6 +739,154 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   // 2026/10/20 追加: 攻撃の振りの音。連携攻撃・フォーク中は専用の音を鳴らすので重ねない
   if (typeof SFX !== 'undefined' && typeof SFX.attack === 'function' && !(window.battleCinematic && window.battleCinematic.active)) SFX.attack(type);
 }
+
+/* ---------------------------------------------------------
+   遠距離の弾の攻撃「bolt」の弾の演出 (2026/11/19 追加)
+   敵が光を溜める → 弾を撃つ → 弾が「実際に狙った相手」へ飛んで当たる(当たる瞬間にダメージが入る)。
+   以前の敵の攻撃は、どの敵もまっすぐ前へ突っ込むだけで、狙った相手が誰なのか分かりにくかった。
+   ・弾=白い芯 + 属性色の光の玉。飛ぶあいだ、小さな光の粒の尾を引く
+   ・使い捨てのTHREE.Group(markBattleTransient)なので、戦闘が途中で終わっても残らない
+   ・失敗してもダメージ処理には影響しない(タイミングは getAttackMotionStrikeDelay が決める)
+--------------------------------------------------------- */
+function spawnBoltProjectileFX(mesh: BattleObject3DLike, targetMesh: BattleObject3DLike | null, element: string): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene) return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
+  const launchAt = BOLT_MOTION.duration * BOLT_MOTION.launch;
+  const hitAt    = BOLT_MOTION.duration * BOLT_MOTION.strike;
+
+  // 発射口: 敵の胸のあたり・少し前。狙う先: 相手の胸の高さ(相手が分からないときは、まっすぐ前)
+  const baseX = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
+  const baseZ = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
+  const box = new THREE.Box3().setFromObject(mesh);
+  const height = box.isEmpty() ? 1.2 : Math.max(0.6, box.max.y - box.min.y);
+  const muzzle = new THREE.Vector3(baseX, Math.min(1.7, Math.max(0.5, height * 0.62)), baseZ + 0.55);
+  const goal = (targetMesh && targetMesh.position)
+    ? new THREE.Vector3(targetMesh.position.x, 0.8, targetMesh.position.z)
+    : new THREE.Vector3(baseX, 0.8, baseZ + 3.2);
+
+  const orb: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 12), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false }));
+  orb.add(halo); orb.add(core);
+  orb.position.copy(muzzle);
+  orb.scale.setScalar(0.05);
+  bScene.add(orb);
+
+  const trailGroup: any = markBattleTransient(new THREE.Group());
+  bScene.add(trailGroup);
+  const TRAIL_LIFE_MS = 280;
+  const trail: { m: any; born: number }[] = [];
+  const trailGeo = new THREE.SphereGeometry(0.09, 6, 6);
+  const launchPos = new THREE.Vector3();
+  let launched = false;
+  let lastTrailAt = 0;
+  const start = battleNow();
+
+  const cleanup = () => {
+    try { bScene.remove(orb); bScene.remove(trailGroup); } catch (e) { /* noop */ }
+    try { core.geometry.dispose(); halo.geometry.dispose(); core.material.dispose(); halo.material.dispose(); trailGeo.dispose(); } catch (e) { /* noop */ }
+    trail.forEach(tr => { try { tr.m.material.dispose(); } catch (e) { /* noop */ } });
+  };
+
+  (function tick() {
+    const el = battleNow() - start;
+    // 戦闘が終わって、一時演出として片付けられていたら止める
+    if (!bScene.children.includes(orb) || el >= hitAt + 40) { cleanup(); return; }
+
+    if (el < launchAt) {
+      // 溜め: 小さい光が、脈打ちながら大きくなる
+      const p = el / launchAt;
+      const pulse = 1 + Math.sin(el * 0.03) * 0.09;
+      orb.scale.setScalar((0.15 + 0.85 * (1 - Math.pow(1 - p, 2))) * pulse);
+      orb.position.set(muzzle.x, muzzle.y + Math.sin(p * Math.PI) * 0.05, muzzle.z);
+    } else {
+      if (!launched) {
+        launched = true;
+        launchPos.copy(orb.position);
+        try { if (typeof SFX !== 'undefined' && typeof SFX.elementCast === 'function') SFX.elementCast(element); } catch (e) { /* noop */ }
+      }
+      // 飛ぶ: 相手へ向かって加速しながら、少し山なりに
+      const p = Math.min(1, (el - launchAt) / (hitAt - launchAt));
+      const e = p * p * (0.55 + 0.45 * p);
+      orb.position.x = launchPos.x + (goal.x - launchPos.x) * e;
+      orb.position.z = launchPos.z + (goal.z - launchPos.z) * e;
+      orb.position.y = launchPos.y + (goal.y - launchPos.y) * e + Math.sin(p * Math.PI) * 0.28;
+      orb.scale.setScalar(1 - 0.15 * p);
+      orb.rotation.y += 0.3;
+      if (el - lastTrailAt > 34) {
+        lastTrailAt = el;
+        const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false }));
+        m.position.copy(orb.position);
+        trailGroup.add(m);
+        trail.push({ m, born: el });
+      }
+    }
+    // 尾の粒は、だんだん小さく・薄くなって消える
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const tr = trail[i]!;
+      const life = (el - tr.born) / TRAIL_LIFE_MS;
+      if (life >= 1) { trailGroup.remove(tr.m); try { tr.m.material.dispose(); } catch (e) { /* noop */ } trail.splice(i, 1); continue; }
+      tr.m.material.opacity = 0.6 * (1 - life);
+      tr.m.scale.setScalar(1 - 0.7 * life);
+    }
+    requestAnimationFrame(tick);
+  })();
+}
+window.spawnBoltProjectileFX = spawnBoltProjectileFX;
+
+/* ---------------------------------------------------------
+   敵ごとの「得意な動き」 (2026/11/19 追加)
+   以前は、どの敵も通常攻撃の動きを「回る/跳ぶ/ゆれる/転がる/ふつう」から同じ確率でランダムに選んでいた。
+   ここで、敵の名前(と属性)から「らしい動き」の配分を決める。上から順に、最初に当てはまったものを使う。
+   同じ敵は いつも同じ傾向の動きになるので、敵を見分ける手がかりになる。表を書き換えるだけで調整できる。
+   動きの名前は triggerAttackMotion が扱うもの(spin/jump/wobble/roll/normal/bolt)だけ。数字は「出やすさ」(相対値)。
+--------------------------------------------------------- */
+type EnemyMotionPool = ReadonlyArray<readonly [string, number]>;
+const ENEMY_MOTION_RULES: ReadonlyArray<{ label: string; match: RegExp; pool: EnemyMotionPool }> = [
+  // おばけ・妖精・精霊・姫・分身など、ふわふわした魔法使い: 光の弾を撃つのが得意
+  { label: 'caster',  match: /おばけ|妖精|精霊|姫|分身|ゆらり|記憶喰らい/, pool: [['bolt', 5], ['wobble', 2], ['jump', 1], ['normal', 1]] },
+  // 忍者・剣客: 跳ぶ・回る素早い動き
+  { label: 'ninja',   match: /忍者|一太刀/, pool: [['jump', 4], ['spin', 4], ['normal', 1], ['roll', 1]] },
+  // スライム: ぷるぷる
+  { label: 'slime',   match: /スライム/, pool: [['wobble', 5], ['roll', 2], ['jump', 2]] },
+  // 丸いもの・くるくるしたもの: 転がる
+  { label: 'roller',  match: /ぐるぐる|くるくる|ドーナツ|団子|いくら|ボンバー|ハンバーグ|メロンパン|ロール|坊や|ぼうや|小僧/, pool: [['roll', 5], ['wobble', 2], ['spin', 2], ['jump', 1]] },
+  // カニ: 横ゆれ
+  { label: 'crab',    match: /カニ|ケガ/, pool: [['wobble', 4], ['normal', 3], ['roll', 1], ['jump', 1]] },
+  // 将軍・騎士・兵士など: どっしり踏み込む
+  { label: 'warrior', match: /将軍|鎧武者|騎士|兵士|衛兵|番長|地蔵|バゲット|ライダー/, pool: [['normal', 5], ['jump', 2], ['spin', 1]] },
+];
+/** 名前が表のどれにも当てはまらない敵は、属性で傾向を決める(それも無ければ、これまでと同じ均等なランダム) */
+const ENEMY_MOTION_BY_ELEMENT: Record<string, EnemyMotionPool> = {
+  dark:  [['bolt', 3], ['wobble', 2], ['jump', 2], ['normal', 2]],
+  light: [['bolt', 3], ['spin', 2], ['jump', 2], ['normal', 2]],
+  fire:  [['roll', 3], ['spin', 2], ['jump', 2], ['normal', 2]],
+  water: [['wobble', 3], ['bolt', 2], ['roll', 2], ['jump', 2]],
+};
+const ENEMY_MOTION_DEFAULT: EnemyMotionPool = [['spin', 2], ['jump', 2], ['wobble', 2], ['roll', 2], ['normal', 2]];
+
+function getEnemyMotionPool(enemyType: any): EnemyMotionPool {
+  const name: string = (enemyType && enemyType.name) || '';
+  for (const rule of ENEMY_MOTION_RULES) { if (rule.match.test(name)) return rule.pool; }
+  const byElement = enemyType && enemyType.element ? ENEMY_MOTION_BY_ELEMENT[enemyType.element as string] : undefined;
+  return byElement || ENEMY_MOTION_DEFAULT;
+}
+
+/** 敵の通常攻撃の動きを選ぶ。rand(0以上1未満)を渡せば結果が決まる(テスト用) */
+function pickEnemyNormalMotion(enemyType: any, rand: number = Math.random()): string {
+  const pool = getEnemyMotionPool(enemyType);
+  const total = pool.reduce((sum, p) => sum + p[1], 0);
+  let r = Math.min(0.999999, Math.max(0, rand)) * total;
+  for (const [motion, weight] of pool) {
+    if (r < weight) return motion;
+    r -= weight;
+  }
+  return pool[pool.length - 1]![0];
+}
+window.getEnemyMotionPool = getEnemyMotionPool;
+window.pickEnemyNormalMotion = pickEnemyNormalMotion;
+window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;
 
 /* ---------------------------------------------------------
    ボス必殺技: 専用武器の召喚モーション (2026/08/14 追加)
@@ -1798,6 +1972,15 @@ function updateAttackMotions() {
             // 少し外側にも広げる
             mesh.userData.armL.rotation.z = -0.25 * phase;
             mesh.userData.armR.rotation.z =  0.25 * phase;
+          } else if (a.type === 'bolt') {
+            // 2026/11/19 追加: 弾を撃つ前に両腕を上げて光を抱え、撃つ瞬間に前へ突き出す
+            const launch = BOLT_MOTION.launch;
+            const up = t < launch ? 1 - Math.pow(1 - t / launch, 2) : Math.max(0, 1 - (t - launch) / 0.22);
+            const thrust = (t >= launch && t < launch + 0.12) ? Math.sin(((t - launch) / 0.12) * Math.PI) * 0.6 : 0;
+            mesh.userData.armL.rotation.x = -(1.25 * up) + thrust;
+            mesh.userData.armR.rotation.x = -(1.25 * up) + thrust;
+            mesh.userData.armL.rotation.z = -0.35 * up;
+            mesh.userData.armR.rotation.z =  0.35 * up;
           } else {
             // normal / default: 新しい「溜め→リリース」のタイミングに合わせて
             // 振りかぶってから一気に力強く振り下ろす動きにする
@@ -2054,6 +2237,44 @@ function updateAttackMotions() {
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.9);
         }
 
+      } else if (a.type === 'bolt') {
+        // 2026/11/19 追加: 遠距離の弾の攻撃。溜め(のけぞって震える・大きくなる) → 撃つ(反動で前のめり) → 余韻。
+        // 弾そのものは spawnBoltProjectileFX が飛ばす。ここは敵の体の動きだけ。前に出ないので、その場から撃つ。
+        const launch = BOLT_MOTION.launch;
+        const shotEnd = launch + 0.12;
+        mesh.position.x = a.baseX;
+        if (t < launch) {
+          const tp = t / launch;
+          const e = 1 - Math.pow(1 - tp, 2);
+          mesh.rotation.x = -0.28 * e;
+          mesh.position.y = 0.1 * e + Math.sin(tp * Math.PI * 14) * 0.012 * tp; // 力をためて小刻みに震える
+          mesh.position.z = a.baseZ - a.dir.z * 0.1 * e;
+          const s = baseScale * (1 + 0.12 * e);
+          mesh.scale.set(s, s, s);
+        } else if (t < shotEnd) {
+          const tp = (t - launch) / (shotEnd - launch);
+          const e = 1 - Math.pow(1 - tp, 3);
+          mesh.rotation.x = -0.28 + 0.52 * e; // 撃った反動で前のめり
+          mesh.position.y = 0.1 * (1 - e);
+          mesh.position.z = a.baseZ - a.dir.z * 0.1 + a.dir.z * 0.3 * e;
+          const s = baseScale * (1.12 - 0.12 * e);
+          mesh.scale.set(s, s, s);
+          if (!a.boltKickDone) { a.boltKickDone = true; triggerCameraShake(0.06); }
+        } else {
+          const tp = (t - shotEnd) / (1 - shotEnd);
+          const e = 1 - Math.pow(1 - tp, 2);
+          mesh.rotation.x = 0.24 * (1 - e);
+          mesh.position.y = 0;
+          mesh.position.z = a.baseZ + a.dir.z * 0.2 * (1 - e);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.rotation.x = 0;
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.9);
+        }
       } else if (a.type === 'wobble') {
         const windupEnd = 0.25;
         if (t < windupEnd) {

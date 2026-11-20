@@ -354,7 +354,7 @@ interface BlockyChooserEls {
 }
 function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void {
   const { modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl } = els;
-  const skins: { id: string; label: string }[] = window.BLOCKY_SKINS;
+  /* 2026/11/19 変更: 選べるのは BLOCKY_PLAYER_SKINS(6種類)だけ。すでに別の見た目を使っているセーブは、その1つも並べて困らないようにする */ const skins: { id: string; label: string }[] = ((): { id: string; label: string }[] => { const base: { id: string; label: string }[] = window.BLOCKY_PLAYER_SKINS || window.BLOCKY_SKINS; const cur = window.sanitizeBlockySkin(TRAINER.skin); return base.some(s => s.id === cur) ? base : [...base, ...window.BLOCKY_SKINS.filter((s: { id: string }) => s.id === cur)]; })();
   appearancePendingDone = onDone;
   let skin: string = window.sanitizeBlockySkin(TRAINER.skin);
   TRAINER.skin = skin;

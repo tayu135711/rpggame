@@ -343,9 +343,14 @@ check('栄養を使い切ると、その栄養が1つ減る(いちばん新し�
 })());
 check('持っていない栄養は使い切れない(false)', ev('consumeNutrient("mineral")') === false);
 ev('nutrientBuffer.length = 0; addNutrient("protein");');
-check('総攻撃ボタンに属性(炎)が出る', ev('document.getElementById("all-out-nutrient").style.display') === 'inline-block' && ev('document.getElementById("all-out-nutrient").textContent') === '炎');
+// 2026/11/19 変更: コマンドの総攻撃ボタンは常にふつうの総攻撃。属性バッジは出さず、特殊必殺技は胃袋パネルのボタンに出す
+check('コマンドの総攻撃ボタンには栄養の属性バッジを出さない(ふつうの総攻撃のまま)', ev('document.getElementById("all-out-nutrient").style.display') === 'none');
+check('胃袋パネルに「特殊必殺技」ボタンが出て、属性(炎)が書いてある', (() => {
+  const b = window.document.getElementById('btn-nutrition-all-out');
+  return !!b && b.textContent.includes('特殊必殺技') && b.textContent.includes('炎');
+})());
 ev('consumeNutrient("protein");');
-check('栄養が無くなるとボタンの属性表示が消える', ev('document.getElementById("all-out-nutrient").style.display') === 'none');
+check('栄養が無くなると「特殊必殺技」ボタンも消える', !window.document.getElementById('btn-nutrition-all-out'));
 
 // ======== 4. 食べると栄養が入る(仲間・魚) ========
 ev('nutrientBuffer.length = 0; pendingFoodPoisons.length = 0; stamina = 0;');
@@ -357,7 +362,10 @@ ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("か�
 check('消費期限切れ(危険)を食べても、栄養は入らない(食中毒だけ)', ev('nutrientBuffer.length') === 0 && ev('pendingFoodPoisons.length') >= 1);
 ev('Math.random = window.__r; pendingFoodPoisons.length = 0;');
 ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("羊羹将軍", 8*60)); performEat(0);');
-check('賞味期限切れ(安全)の羊羹を食べると、炭水化物が入る(光の連携攻撃の表示が出る)', ev('nutrientBuffer.join(",")') === 'carb' && ev('document.getElementById("all-out-nutrient").style.display') !== 'none');
+check('賞味期限切れ(安全)の羊羹を食べると、炭水化物が入る(光の「特殊必殺技」ボタンが出る)', ev('nutrientBuffer.join(",")') === 'carb' && (() => {
+  const b = window.document.getElementById('btn-nutrition-all-out');
+  return !!b && b.textContent.includes('光');
+})());
 ev('nutrientBuffer.length = 0; stamina = 0; fishStock.length = 0; fishStock.push({ name: "アジ", ageMs: 0, cold: false }); fishLastTickAt = Date.now(); syncFishCounts(); requestEatFish("FRESH");');
 check('新鮮な魚を食べると、たんぱく質が入る。食べた時の表示に「連携攻撃」の一言が出る',
   ev('nutrientBuffer.join(",")') === 'protein' && /連携攻撃/.test(ev('document.getElementById("toast").innerHTML')), ev('document.getElementById("toast").innerHTML').slice(0, 100));
@@ -466,7 +474,9 @@ check('栄養(たんぱく質)は1つ使い切られる', ev('nutrientBuffer.len
 check('ログに「連携攻撃」と合計ダメージが出る', __logsHas('連携攻撃') && __logsHas('合計'), ev('JSON.stringify(__logs)'));
 const ev3 = ev('JSON.stringify({ pop: __events.popups, hits: __events.hits, shock: __events.shock, shakes: __events.shakes })');
 const E3 = JSON.parse(ev3);
-check('ダメージ表示は 3人ぶん+フィニッシュ1回 = 4回。フィニッシュは大きい表示', E3.pop.length === 4 && E3.pop[3].big === true && E3.pop.slice(0, 3).every(x => x.d > 0), ev3.slice(0, 160));
+// 敵の弱点がたんぱく質なら、弱点ボーナスの表示が最後に+1回(2026/11/19: 単発でも弱点が効く・弱点の判定バグ修正)
+const weakBonus3 = ev(`getEnemyNutrientWeakness(__enemy.type) === 'protein'`) ? 1 : 0;
+check('ダメージ表示は 3人ぶん+フィニッシュ1回 = 4回(+弱点ボーナス)。フィニッシュは大きい表示', E3.pop.length === 4 + weakBonus3 && E3.pop[3].big === true && E3.pop.slice(0, 3).every(x => x.d > 0), ev3.slice(0, 160));
 check('敵のダメージは、表示された合計と一致する(HPが減った量 = 3人ぶん+フィニッシュ)', 1000 - ev('__enemy.hp') === E3.pop.reduce((a, x) => a + x.d, 0), 'hp=' + ev('__enemy.hp'));
 check('フィニッシュは3人ぶんの合計の約7.5割(COOP_FINISH_BONUS_RATE)', (() => {
   const sum = E3.pop.slice(0, 3).reduce((a, x) => a + x.d, 0);
@@ -485,7 +495,7 @@ check('敵が途中で倒れても、演出は最後まで流れ、撃破の処�
 ev('__enemy.hp = 1000; __logs.length = 0; __events.popups.length = 0; nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 100000;');
 ev('window.checkFreshnessImpairment = (f) => f.name === "にく" ? { failed: true, missed: false, reasonText: "おなかが いたくて うごけない" } : null;');
 await ev('executeAllOutAttack(__fighters)');
-check('症状で動けない仲間は攻撃せず(ダメージ表示は2人ぶん+フィニッシュ)、理由がログに出る', ev('__events.popups.length') === 3 && __logsHas('おなかが いたくて'), String(ev('__events.popups.length')));
+check('症状で動けない仲間は攻撃せず(ダメージ表示は2人ぶん+フィニッシュ)、理由がログに出る', ev('__events.popups.length') === 3 + (ev(`getEnemyNutrientWeakness(__enemy.type) === 'protein'`) ? 1 : 0) && __logsHas('おなかが いたくて'), String(ev('__events.popups.length')));
 ev('window.checkFreshnessImpairment = () => null;');
 
 // 戦闘が途中で終わった(battleStateがnull)ときも、後片付けされて止まる
@@ -578,7 +588,8 @@ for (const [nutrient, elementName] of [['protein', '炎'], ['mineral', '水'], [
   ev(`__enemy.hp = 100000; __logs.length = 0; __events.popups.length = 0; nutrientBuffer.length = 0; resetActiveBattleNutrient(); addNutrient('${nutrient}'); __clock.t = 300000;`);
   await ev('executeAllOutAttack(__fighters)');
   check(`${nutrient}の連携攻撃が${elementName}属性で5人ぶん実行される`,
-    __logsHas('連携攻撃') && __logsHas(elementName) && ev('__events.popups.length') === 6 &&
+    // 5人ぶん+フィニッシュ=6回。敵の弱点がその栄養なら、弱点ボーナスの表示が+1回(2026/11/19: 単発でも弱点が効く)
+    __logsHas('連携攻撃') && __logsHas(elementName) && ev('__events.popups.length') === 6 + (ev(`getEnemyNutrientWeakness(__enemy.type) === '${nutrient}'`) ? 1 : 0) &&
     ev('__meshes.every(m => !m.userData.coopAnim)'));
 }
 ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
@@ -725,6 +736,174 @@ ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
     })()
   );
 }
+
+
+// ======== 8. 総攻撃の入口は2つ (2026/11/19 修正) ========
+// コマンドの「総攻撃」=いつでもふつう / 胃袋パネルの「特殊必殺技」=栄養を使う連携攻撃。混ざらないことを確かめる。
+ev(`
+  var __origNextActor = nextActor; var __origSetBtns = setActionButtons;
+  nextActor = () => {}; setActionButtons = () => {};
+  var __resetQueue = () => {
+    pendingActions = []; queuedFighters = [];
+    activeFighter = __fighters[0]; turnQueue = __fighters.slice(1);
+    document.getElementById('btn-all-out').disabled = false;
+    __logs.length = 0; __events.popups.length = 0; __enemy.hp = 100000; __clock.t += 100000;
+    battleState = { enemies: [__enemy], targetIdx: 0, isLockedOn: false };
+  };
+  var __cmdBtn = document.getElementById('btn-all-out');
+`);
+// (A) 胃袋に栄養があっても、コマンドの総攻撃はふつうの総攻撃で、栄養は減らない
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein'); addNutrient('carb'); __resetQueue();`);
+ev('__cmdBtn.click()');
+check('コマンドの総攻撃: 栄養があっても1回で行動キューに積まれる', ev('pendingActions.length') === 1 && ev('queuedFighters.length') === 1);
+await ev('pendingActions[0].run()');
+check('コマンドの総攻撃: 連携攻撃にならず(ログ・演出なし)、栄養も減らない',
+  !__logsHas('連携攻撃') && ev('window.battleCinematic') == null && ev('nutrientBuffer.join(",")') === 'protein,carb' && ev('__enemy.hp') < 100000);
+check('コマンドの総攻撃: ログは「そうこうげき」で、栄養の力のログではない', __logsHas('なかまみんなで攻撃'));
+
+// (B) 準備中コンボを選んでも、コマンドの総攻撃ボタンは押せなくならない
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); nutrientBuffer.push('protein','carb'); __resetQueue();
+    NUTRIENT_COMBO_TABLE['carb+protein'].ready = false; toggleNutrientSlotSelection(0); toggleNutrientSlotSelection(1); updateAllOutNutrientUI();`);
+check('準備中コンボを選んでも、コマンドの総攻撃ボタンはグレーアウトされない', ev('__cmdBtn.disabled') === false);
+ev('NUTRIENT_COMBO_TABLE["carb+protein"].ready = true; clearNutrientSelection();');
+
+// (C) 特殊必殺技: 押した瞬間のプランで発動する(実行までに栄養パネルを触っても変わらない)
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('fat'); addNutrient('protein'); __resetQueue(); updateNutritionBattleUI();`);
+ev('triggerAllOutFromNutrition()');
+check('特殊必殺技: 栄養があると1回で行動キューに積まれる', ev('pendingActions.length') === 1);
+ev('toggleNutrientSlotSelection(0)'); // 押したあとに、別の栄養(脂質)へ選択を変えてしまっても…
+await ev('pendingActions[0].run()');
+check('特殊必殺技: 押した瞬間に決めた栄養(たんぱく質=炎)で発動し、その1つだけ消費される(あとから選んだ脂質は残る)',
+  __logsHas('連携攻撃') && __logsHas('炎') && ev('nutrientBuffer.join(",")') === 'fat');
+check('特殊必殺技: 使ったあとはパネルの選択が解除されている(ずれた番号が残らない)', ev('selectedNutrientSlotIndices.length') === 0 && ev('selectedAllOutNutrient') === null);
+
+// (D) 特殊必殺技: コンボ(2消費)も、ふつうの攻撃にならず発動する
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); nutrientBuffer.push('carb','protein'); toggleNutrientSlotSelection(0); toggleNutrientSlotSelection(1); __resetQueue();`);
+ev('triggerAllOutFromNutrition()');
+await ev('pendingActions[0].run()');
+check('特殊必殺技: 2つ選んだコンボ(筋力チャージ)が発動して、栄養が2つ消費される', __logsHas('筋力チャージ') && ev('nutrientBuffer.length') === 0);
+
+// (E) 特殊必殺技: 栄養が空なら何も積まない(行動を無駄にしない)
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); __resetQueue();`);
+ev('triggerAllOutFromNutrition()');
+check('特殊必殺技: 栄養が空のときは、何も積まれず行動は消費されない', ev('pendingActions.length') === 0);
+
+// (F) 仲間が2人以上行動できない番(総攻撃ボタンが使えない)は、特殊必殺技も積まれない
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein'); __resetQueue(); __cmdBtn.disabled = true;`);
+ev('triggerAllOutFromNutrition()');
+check('総攻撃が使えない番は、特殊必殺技も積まれない', ev('pendingActions.length') === 0);
+ev('__cmdBtn.disabled = false;');
+
+// (G) 準備中コンボ/栄養が足りない控えは、何もせず消えず、ふつうの総攻撃に切り替わる(栄養は減らない)
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein'); addNutrient('carb'); __resetQueue();`);
+await ev(`executeAllOutAttack(__fighters, true, { kind: 'combo', name: 'テスト', desc: '', dmgMult: 1.15, primaryNutrient: 'protein', primaryElement: 'fire', nutrientsToSpend: ['protein', 'carb'], ready: false, isBalanced: false })`);
+check('準備中のコンボでも、行動は消えず ふつうの総攻撃になる(栄養は減らない)', __logsHas('じゅんびちゅう') && ev('__enemy.hp') < 100000 && ev('nutrientBuffer.join(",")') === 'protein,carb');
+ev(`__logs.length = 0; __enemy.hp = 100000;`);
+await ev(`executeAllOutAttack(__fighters, true, { kind: 'single', name: 'テスト', desc: '', dmgMult: 1, primaryNutrient: 'mineral', primaryElement: 'water', nutrientsToSpend: ['mineral'], ready: true, isBalanced: false })`);
+check('控えた栄養が もう胃袋に無いときは、ただで連携攻撃にならず ふつうの総攻撃になる', __logsHas('たりなくなった') && !__logsHas('連携攻撃！') && ev('__enemy.hp') < 100000);
+
+// (H) 栄養の数え方・選択リセット
+check('canSpendNutrients: 同じ栄養2つ(ダブル)は、2つ持っているときだけ使える', (() => {
+  ev(`nutrientBuffer.length = 0; nutrientBuffer.push('protein');`);
+  const one = ev(`canSpendNutrients(['protein','protein'])`);
+  ev(`nutrientBuffer.push('protein');`);
+  return one === false && ev(`canSpendNutrients(['protein','protein'])`) === true && ev(`canSpendNutrients([])`) === true;
+})());
+check('胃袋があふれて古い栄養が押し出されたら、選択はリセットされる', (() => {
+  ev(`nutrientBuffer.length = 0; clearNutrientSelection(); nutrientBuffer.push('protein','carb','fat'); toggleNutrientSlotSelection(0);`);
+  const before = ev('selectedNutrientSlotIndices.length') === 1;
+  ev(`addNutrient('vitamin');`);
+  return before && ev('selectedNutrientSlotIndices.length') === 0 && ev('nutrientBuffer.join(",")') === 'carb,fat,vitamin';
+})());
+
+// ======== 9. 栄養・弱点が何の役に立つかの見える化 (2026/11/19) ========
+ev(`
+  nextActor = () => {}; setActionButtons = () => {};
+  window.currentEnemy = () => __enemy;
+  __enemy.type = { name: 'テスト敵', element: 'nature', foodCategory: undefined };
+  __enemy.isBoss = false;
+`);
+// 弱点は敵ごとの個別表を使う(もりのぬし=たんぱく質)
+ev(`__enemy.type = { name: 'もりのぬし', element: 'nature' };`);
+// (a) 栄養が空でも「ふつうの総攻撃」ボタンがパネルにある
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); __resetQueue(); updateNutritionBattleUI();`);
+check('栄養が空でも、パネルに「ふつうの総攻撃」ボタンがあり、特殊必殺技ボタンは無い', !!window.document.getElementById('btn-normal-all-out') && !window.document.getElementById('btn-nutrition-all-out'));
+ev('document.getElementById("btn-normal-all-out").click()');
+check('「ふつうの総攻撃」ボタンで、栄養が空でも総攻撃が積まれる', ev('pendingActions.length') === 1);
+// (b) 整理後(2026/11/19): 弱点の長い説明はパネルに常時出さない。弱点の栄養を持っていなければ、ボタンに弱点の印も付かない
+check('弱点の栄養を持っていないとき、パネルに長い説明文は出ない(短く保つ)', (() => {
+  const html = window.document.getElementById('battle-nutrition-feedback').innerHTML;
+  return !html.includes('plan-weak') && !html.includes('+25%') && !html.includes('この敵の弱点');
+})());
+// (c) 弱点の栄養を選んでいるときは、ボタンに「💥弱点」の印が付く(くわしい効果は title と、攻撃後のメッセージ)
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('fat'); addNutrient('protein'); updateNutritionBattleUI();`);
+check('弱点の栄養(たんぱく質)を選んでいると、特殊必殺技ボタンに「💥弱点」の印と光る枠が付き、titleに効果が書いてある', (() => {
+  const b = window.document.getElementById('btn-nutrition-all-out');
+  return !!b && b.textContent.includes('💥弱点') && b.classList.contains('is-weak-hit') && b.title.includes('+25%') && b.title.includes('足止め') && b.textContent.includes('炎');
+})());
+check('単発の特殊必殺技は説明行を出さず、パネルが長くならない', !window.document.getElementById('battle-nutrition-feedback').innerHTML.includes('battle-nutrition-plan'));
+ev(`toggleNutrientSlotSelection(0); updateNutritionBattleUI();`); // 脂質を選ぶ
+check('弱点でない栄養(脂質)を選ぶと、「💥弱点」の印は消える', (() => {
+  const b = window.document.getElementById('btn-nutrition-all-out');
+  return !!b && !b.textContent.includes('💥弱点') && !b.classList.contains('is-weak-hit') && b.textContent.includes('闇');
+})());
+check('「ふつう総攻撃」ボタンは、特殊必殺技ボタンと同じ行(横並び)に入っている', (() => {
+  const wrap = window.document.getElementById('btn-normal-all-out').parentElement;
+  return wrap.classList.contains('has-special') && !!wrap.querySelector('#btn-nutrition-all-out');
+})());
+check('スロットのtitleに、その栄養を使うと何が起きるかが書いてある', (() => {
+  const slot = window.document.querySelector('#battle-nutrition-feedback .battle-nutrition-slots [title]');
+  return !!slot && slot.title.includes('使うと');
+})());
+check('敵HPバー横の弱点バッジは短い(効果の長い文はtitleだけ)', (() => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/battle-ui.ts'), 'utf8');
+  return !/weakness-tip/.test(src.replace(/\r\n/g, '\n').split('\n').filter(l => l.includes('weaknessBadgeEl.innerHTML')).join('')) && /weaknessBadgeEl\.title = /.test(src);
+})());
+// (d) 単発でも弱点が効く(追加ダメージ・足止め・日本語メッセージ)
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein'); __resetQueue(); __enemy.bound = false; window.__toasts = []; var __origToast = window.showToast; window.showToast = (m) => { window.__toasts.push(String(m)); };`);
+ev('triggerAllOutFromNutrition()');
+await ev('pendingActions[0].run()');
+check('単発でも、弱点の栄養を使うと弱点ヒット: 追加ダメージの表示が出て、ザコは足止めされる',
+  ev('__events.popups.length') === 7); // 5人ぶん+フィニッシュ=6回 + 弱点ボーナス1回
+check('弱点ヒットのメッセージは日本語で、効果が書いてある(「protein」などの内部名は出ない)', (() => {
+  const toast = ev('window.__toasts.join("|")');
+  return toast.includes('弱点ヒット') && toast.includes('たんぱく質') && toast.includes('足止め') && !/protein/.test(toast);
+})());
+check('単発の弱点ヒットで、敵が足止め状態になる', ev('__enemy.bound') === true);
+// (e) 弱点でない栄養では弱点ヒットしない
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('fat'); __resetQueue(); __enemy.bound = false; window.__toasts = [];`);
+ev('triggerAllOutFromNutrition()');
+await ev('pendingActions[0].run()');
+check('弱点でない栄養(脂質)では、弱点ヒットも足止めも起きない', !ev('window.__toasts.join("|")').includes('弱点ヒット') && ev('__enemy.bound') !== true);
+ev(`window.showToast = __origToast;`);
+
+// ======== 10. 敵の弱点の栄養 (2026/11/19 修正: 「未指定の敵が全員ミネラル」になっていたバグ) ========
+// 原因: 存在しない FOOD_CATEGORY.SWEETS と、敵の(未設定の)foodCategory を比べて「undefined === undefined」が真になっていた。
+{
+  const typesSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/models-enemy-types.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const realEnemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: 0x[0-9a-fA-F]+, build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], element: m[2] }));
+  check('(弱点の確認) 敵の定義を43種読み取れている', realEnemies.length === 43, String(realEnemies.length));
+  const weakOf = (e) => ev(`getEnemyNutrientWeakness(${JSON.stringify(e)})`);
+  check('個別に指定のある敵は、その指定どおり(羊羹将軍=ミネラル / もりのぬし=たんぱく質 / 黒蜜の記憶喰らい=ビタミン)',
+    weakOf({ name: '羊羹将軍', element: 'dark' }) === 'mineral' && weakOf({ name: 'もりのぬし', element: 'nature' }) === 'protein' && weakOf({ name: '黒蜜の記憶喰らい', element: 'dark' }) === 'vitamin');
+  check('指定が無い敵は、属性で決まる(炎=ミネラル / 自然=たんぱく質 / 水=脂質 / 闇=炭水化物 / 光=ビタミン)',
+    weakOf({ name: 'ないしょの敵', element: 'fire' }) === 'mineral' && weakOf({ name: 'ないしょの敵', element: 'nature' }) === 'protein' && weakOf({ name: 'ないしょの敵', element: 'water' }) === 'fat' && weakOf({ name: 'ないしょの敵', element: 'dark' }) === 'carb' && weakOf({ name: 'ないしょの敵', element: 'light' }) === 'vitamin');
+  check('【バグの再現防止】食べ物の種類が未設定の敵が、全員ミネラルにならない(自然の敵はたんぱく質、水の敵は脂質)',
+    weakOf({ name: 'ないしょの敵', element: 'nature', foodCategory: undefined }) === 'protein' && weakOf({ name: 'ないしょの敵', element: 'water', foodCategory: null }) === 'fat');
+  const dist = {};
+  realEnemies.forEach(e => { const w = weakOf(e); dist[w] = (dist[w] || 0) + 1; });
+  check('実際の43種の弱点が、5種類の栄養にばらけている(以前はほぼ全員ミネラル)', Object.keys(dist).length === 5, JSON.stringify(dist));
+  check('どの栄養も、全体の6割を超えない(ひとつの栄養に偏らない)', Math.max(...Object.values(dist)) <= Math.ceil(realEnemies.length * 0.6), JSON.stringify(dist));
+  check('弱点は、必ず5種類の栄養のどれか(未定義にならない)', realEnemies.every(e => ['protein', 'carb', 'fat', 'vitamin', 'mineral'].includes(weakOf(e))));
+  check('敵が未指定(null)でも落ちず、炭水化物になる', ev('getEnemyNutrientWeakness(null)') === 'carb');
+  check('食べ物の種類が分かる敵は、種類で決まる(肉=脂質 / 魚介=ビタミン / パン=ミネラル / くだもの=たんぱく質)', (() => {
+    const FC = ev('JSON.stringify(FOOD_CATEGORY)');
+    const c = JSON.parse(FC);
+    return weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.MEAT }) === 'fat' && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.SEAFOOD }) === 'vitamin'
+      && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.BREAD }) === 'mineral' && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.FRUIT }) === 'protein';
+  })());
+}
+ev(`nextActor = __origNextActor; setActionButtons = __origSetBtns; nutrientBuffer.length = 0; clearNutrientSelection();`);
 
 out.forEach(line => console.log('  [' + line.slice(0, 4) + '] ' + line.slice(5)));
 const failed = out.filter(x => x.startsWith('FAIL')).length;

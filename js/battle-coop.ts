@@ -766,19 +766,24 @@ function applyNutrientComboEffects(
     const spent: string[] = comboPlan.nutrientsToSpend || [];
     if (weak && spent.includes(weak)) {
       weaknessHit = true;
-      // 弱点ボーナス: 合計ダメージの25%を追加
-      bonusDmg = Math.max(1, Math.round(baseSum * 0.25));
+      // 弱点ボーナス: 合計ダメージの25%を追加 (割合は stomach.ts の NUTRIENT_WEAKNESS_BONUS_RATE)
+      bonusDmg = Math.max(1, Math.round(baseSum * NUTRIENT_WEAKNESS_BONUS_RATE));
       target.hp -= bonusDmg;
-      msgs.push(`弱点ヒット！（${weak} → +${bonusDmg}ダメージ）`);
+      // 2026/11/19 修正: 以前は「protein」など内部名がそのまま表示されていた。何が起きたかを日本語で具体的に出す。
+      const weakNameJa = NUTRIENT_NAMES[weak as Nutrient] || weak;
+      let weakExtra = '';
 
       // ザコ: 足止め / ボス: 攻撃力ダウン20%
       if (target.isBoss) {
         const curD = target.atkDebuffMult ?? 1;
         target.atkDebuffMult = Math.min(curD, 0.80);
         target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, 2);
+        weakExtra = '＆敵の攻撃力ダウン(2T)';
       } else {
         (target as any).bound = true;
+        weakExtra = '＆敵を足止め！';
       }
+      msgs.push(`💥弱点ヒット！ ${weakNameJa}が刺さって +${bonusDmg}ダメージ${weakExtra}`);
     }
   }
 
@@ -952,7 +957,9 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // コンボ効果(バフ/デバフ/回復/弱点) を演出終了後に適用する
   let bonusDmg = 0;
   let weaknessHit = false;
-  if (comboPlan && isCombo && typeof applyNutrientComboEffects === 'function') {
+  // 2026/11/19 修正: 以前はコンボのときだけ呼んでいたため、単発の連携攻撃で弱点の栄養を使っても
+  // 弱点ヒットが起きなかった(画面には「弱点で大ダメージ」と出ていたのに)。単発でも弱点判定をする。
+  if (comboPlan && typeof applyNutrientComboEffects === 'function') {
     const fx = applyNutrientComboEffects(comboPlan, fighters, target, plan.sum + plan.finisher);
     bonusDmg = fx.bonusDmg;
     weaknessHit = fx.weaknessHit;
@@ -968,7 +975,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   const total = plan.sum + plan.finisher + bonusDmg;
   const affinityText = plan.affinity > 1.0 ? '（こうかばつぐん）' : plan.affinity < 1.0 ? '（いまひとつ）' : '';
-  const weaknessText = weaknessHit ? ' 【弱点ヒット！】' : '';
+  const weaknessText = weaknessHit ? ` 【💥弱点ヒット！ +${bonusDmg}】` : '';
   if (typeof window.setBattleActionStatus === 'function') {
     window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${total} ダメージ</b>${affinityText}${weaknessText}`, 'result');
   }

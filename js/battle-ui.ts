@@ -299,6 +299,8 @@ function updateCommandUI(): void {
     const canAllOut = remainingActors >= 2;
     btnAllOut.disabled = !canAllOut;
     btnAllOut.title = canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
+    // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
+    document.querySelectorAll('#btn-nutrition-all-out, #btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut));
   }
 
   // つかまえる: プレイヤー(トレーナー)専用。仲間の番の時は常にグレーアウトして表示だけ残す
@@ -456,10 +458,13 @@ function updateHpBar(): void {
     };
     if (typeof (window as any).getEnemyNutrientWeakness === 'function') {
       const weak: string = (window as any).getEnemyNutrientWeakness(e.type);
+      // 2026/11/19 変更: 「大ダメージ」だけでは何が得か分からないので、実際の効果(割合・足止め)を書く
+      const effText = (typeof WEAKNESS_EFFECT_TEXT !== 'undefined') ? WEAKNESS_EFFECT_TEXT : '大ダメージ';
       const icon = NUTRIENT_BADGE_ICONS[weak] || '';
       const name = NUTRIENT_BADGE_NAMES[weak] || weak;
       // 2026/11/18 改善: 弱点の意味を説明するヒントを追加 (「弱点: 🧂ミネラル → 弱点総攻撃で大ダメージ！」)
-      weaknessBadgeEl.innerHTML = `<span class="weakness-label">弱点:</span><span class="weakness-icon">${icon}</span><span class="weakness-name">${name}</span><span class="weakness-tip">→弱点で総攻撃！大ダメージ！</span>`;
+      weaknessBadgeEl.innerHTML = `<span class="weakness-label">弱点:</span><span class="weakness-icon">${icon}</span><span class="weakness-name">${name}</span>`; // 2026/11/19 整理: 常時表示は短く。くわしい効果はマウスオーバー/長押し(title)と、攻撃後の結果メッセージで見せる
+      weaknessBadgeEl.title = `この敵は ${name} が弱点。胃袋の${name}を特殊必殺技で使うと、${effText}`;
       weaknessBadgeEl.style.display = 'inline-flex';
     } else {
       weaknessBadgeEl.style.display = 'none';
@@ -1799,14 +1804,14 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
     dmg = Math.round(dmg * 1.4); // のしかかりは強力
   } else {
+    // 2026/11/19 変更: 敵の名前・属性ごとの「得意な動き」から選ぶ(以前は全員が同じ確率でランダム)。
+    // 弾を撃つ動き(bolt)は、狙った相手(targetModel)へ飛ぶ。表は battle-effects.ts の ENEMY_MOTION_RULES
     const rand = Math.random();
-    motionUsed = rand < 0.2 ? 'spin'
-               : rand < 0.4 ? 'jump'
-               : rand < 0.6 ? 'wobble'
-               : rand < 0.8 ? 'roll'
-               : 'normal';
+    motionUsed = (typeof window.pickEnemyNormalMotion === 'function')
+      ? window.pickEnemyNormalMotion(e.type, rand)
+      : (rand < 0.2 ? 'spin' : rand < 0.4 ? 'jump' : rand < 0.6 ? 'wobble' : rand < 0.8 ? 'roll' : 'normal');
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: e.type ? e.type.element : null });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: e.type ? e.type.element : null, targetMesh: targetModel });
     }
   }
 

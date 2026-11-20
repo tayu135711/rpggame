@@ -29,6 +29,17 @@ const BLOCKY_SKINS: { id: string; label: string }[] = [
   { id: 'm', label: 'レンジャー' }, { id: 'n', label: 'はちまきの武闘家' }, { id: 'o', label: '緑の怪物' },
   { id: 'p', label: '青いベストの人' }, { id: 'q', label: 'スーツの人' }, { id: 'r', label: '黒い忍者' },
 ];
+/**
+ * 主人公として選べる見た目 (2026/11/19 追加)。
+ * 18種類は多すぎたので、選択画面に出すのは下の6種類だけにした(id を足し引きすれば増減できる)。
+ *   e 紫の冒険者(初期) / d 黄色いヒーロー / a 力じまんの旅人 / m レンジャー / n はちまきの武闘家 / b 赤シャツの青年
+ * ★ BLOCKY_SKINS(18種類)はそのまま残す。理由:
+ *   ・装備のレア度で変わる「服・足の見た目」に c / f / p / j / q / d の絵を使っている(BLOCKY_OUTFIT_BY_RARITY)
+ *   ・選ばれなかった見た目は、村人などのNPCに再利用している(models-villagers.ts の VILLAGER_BLOCKY_SKINS)
+ *   ・すでに別の見た目で遊んでいるセーブは、そのまま使い続けられる(sanitizeBlockySkin は a〜r を有効とする)
+ */
+const BLOCKY_PLAYER_SKIN_IDS = ['e', 'd', 'a', 'm', 'n', 'b'];
+const BLOCKY_PLAYER_SKINS: { id: string; label: string }[] = BLOCKY_SKINS.filter((s) => BLOCKY_PLAYER_SKIN_IDS.indexOf(s.id) !== -1);
 /** 保存値・不正値を必ず有効な見た目にする(旧セーブ・壊れたセーブは紫の冒険者) */
 function sanitizeBlockySkin(v: unknown): string {
   return (typeof v === 'string' && /^[a-r]$/.test(v)) ? v : BLOCKY_DEFAULT_SKIN;
@@ -319,6 +330,9 @@ function getBlockyEquipLookLabel(part: string, rarity: number): string {
 function preloadBlockyOutfitTextures(): void {
   const ids = new Set<string>();
   [BLOCKY_OUTFIT_BY_RARITY.body, BLOCKY_OUTFIT_BY_RARITY.legs].forEach((t) => Object.keys(t).forEach((k) => ids.add(t[Number(k)]!)));
+  // 2026/11/19 追加: NPCに使う見た目も先に読み込む(会話の顔アイコンが、絵の届く前に撮られて違う服にならないように)
+  const npcIds: string[] = (window as any).VILLAGER_BLOCKY_SKIN_IDS || [];
+  npcIds.forEach((id) => ids.add(id));
   ids.forEach((id) => { loadBlockySkinTexture(id); });
 }
 
@@ -472,6 +486,7 @@ function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
 (window as any).isBlockyHeroEnabled = isBlockyHeroEnabled;
 (window as any).applyBlockyHeroToPlayers = applyBlockyHeroToPlayers;
 (window as any).BLOCKY_SKINS = BLOCKY_SKINS;
+(window as any).BLOCKY_PLAYER_SKINS = BLOCKY_PLAYER_SKINS;
 (window as any).sanitizeBlockySkin = sanitizeBlockySkin;
 (window as any).loadBlockySkinTexture = loadBlockySkinTexture;
 (window as any).applyBlockySkin = applyBlockySkin;

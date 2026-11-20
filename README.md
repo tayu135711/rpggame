@@ -67,6 +67,8 @@ npm test
 
 セーブ・ロード、戦闘、チュートリアル、釣り、図鑑、グラフィック設定などの自動テストを実行します。
 
+個別に実行する場合は、`npm run test:feature-flags`（機能スイッチ・主人公の見た目・村人）と`npm run test:enemy-motion`（敵の技モーション）も使えます。
+
 ### 起動テスト
 
 ```bash
@@ -133,6 +135,22 @@ npm run test:village-reach
 npm run build
 npm run test:party-layout
 ```
+
+## 機能スイッチ（隠している機能）
+
+遊びの要素が多くなりすぎたため、一部の機能は消さずに**隠しています**（データ・セーブ・コードは残っています）。
+`js/config.ts`の`FEATURE_FLAGS`を`true`にすると、そのまま復活します。
+
+| スイッチ | 隠している機能 | 隠している間の挙動 |
+| --- | --- | --- |
+| `exStages` | EXステージ（証の祭壇・エクストラのタブ・証の表示） | ステージ11（最終決戦）は「ステージ9クリア」で開く |
+| `eventStages` | イベント（実りのオアシス島・おまつり屋台通り） | ステージ選択のイベントのタブと、ボックスの「屋台におすそわけ」を隠す |
+
+主人公の見た目の選択肢は`js/models-blocky-hero.ts`の`BLOCKY_PLAYER_SKIN_IDS`（6種類）で決まります。
+18種類の絵は、装備の服の見た目と村人（`js/models-villagers.ts`の`VILLAGER_BLOCKY_SKINS`）に使っているので消さないでください。
+
+敵の通常攻撃の「得意な動き」は`js/battle-effects.ts`の`ENEMY_MOTION_RULES`（名前で決まる表）と、
+`ENEMY_MOTION_BY_ELEMENT`（表に無い敵の属性別の傾向）で調整できます。遠距離の弾の動き`bolt`のタイミングは`BOLT_MOTION`です。
 
 ## ファイル構成
 

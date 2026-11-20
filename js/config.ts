@@ -1598,6 +1598,18 @@ const EX_STAGE_PROOF_COST = 1;
 const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
 
 /**
+ * 機能スイッチ (2026/11/19 追加)。
+ * 遊びの要素が多くなりすぎたので、まず「消す」のではなく「隠す」ことで整理する。
+ * データ(セーブ・ステージ定義・コード)は残るので、true に戻せばそのまま復活する。
+ *   exStages    : EXステージ(証の祭壇・エクストラのタブ・証の表示)
+ *   eventStages : イベント(実りのオアシス島・おまつり屋台通り)
+ * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
+ * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
+ */
+const FEATURE_FLAGS = { exStages: false, eventStages: false };
+window.FEATURE_FLAGS = FEATURE_FLAGS;
+
+/**
  * ボスの第2形態(フォームチェンジ)設定 (2026/08/11 追加)。
  * ENEMY_TYPESのインデックス → 設定。HPが triggerHpPct を下回った瞬間に一度だけ発動し、
  * 見た目(色・大きさ)と攻撃力が変化する。EXステージのボスも同じbossTypeIdxを

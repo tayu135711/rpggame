@@ -106,13 +106,16 @@ function todoEntries(): TodoEntry[] {
   const exUnlocked = exStates.filter(s => s.unlocked).length;
   const exCleared = exStates.filter(s => s.cleared).length;
   const exAvailable = stages.some(s => s.no === 10 && s.unlocked);
-  entries.push({
-    id: 'ex-stage',
-    title: '証の祭壇に 挑戦する',
-    detail: exAvailable ? `EXステージ 解放 ${exUnlocked}/${exStates.length}・クリア ${exCleared}/${exStates.length}` : 'ステージ10解放後に 挑戦できる',
-    state: exAvailable ? (exCleared === exStates.length && exStates.length > 0 ? 'done' : 'active') : 'locked',
-    reward: { type: 'diamond', amount: 50, label: 'ダイヤ×50' },
-  });
+  // 2026/11/19 変更: EXを隠している間(FEATURE_FLAGS.exStages=false)は、やること帳にも出さない
+  if (window.FEATURE_FLAGS?.exStages) {
+    entries.push({
+      id: 'ex-stage',
+      title: '証の祭壇に 挑戦する',
+      detail: exAvailable ? `EXステージ 解放 ${exUnlocked}/${exStates.length}・クリア ${exCleared}/${exStates.length}` : 'ステージ10解放後に 挑戦できる',
+      state: exAvailable ? (exCleared === exStates.length && exStates.length > 0 ? 'done' : 'active') : 'locked',
+      reward: { type: 'diamond', amount: 50, label: 'ダイヤ×50' },
+    });
+  }
 
   const rodTier = typeof fishingRodTier === 'number' ? fishingRodTier : 0;
   const bait = typeof baitCount === 'number' ? baitCount : 0;

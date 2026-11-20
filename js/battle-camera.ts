@@ -82,6 +82,7 @@ function variantForMotion(motionType: string): string {
     case 'bodyslam': return 'close';
     case 'jump': return 'medium';
     case 'breath': return 'wide';
+    case 'bolt': return 'wide'; // 2026/11/19 追加: 弾が相手へ飛ぶ様子が見えるように、引きで見せる
     case 'slash': case 'thrust': case 'clamp': case 'smash': return 'close';
     default: return 'default';
   }

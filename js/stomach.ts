@@ -996,6 +996,14 @@ const ENEMY_SPECIFIC_WEAKNESS: Record<string, Nutrient> = {
   'パイナップル鎧武者': 'fat',
   'もりのぬし': 'protein',
   '黒蜜の記憶喰らい': 'vitamin',
+  // 2026/11/20 追加: ステージ14〜16のボス(通常の敵は属性ルールのまま)
+  'キーンとひめ': 'vitamin',
+  '高野豆腐将軍': 'vitamin',
+  '龍のひげ飴の精': 'mineral',
+  // 菌王は段階ごとに弱点が変わる(胃袋の栄養を切りかえて戦う)。①炭水化物 → ②脂質 → ③ミネラル
+  'ベタベタ菌王': 'carb',
+  'ぷくぷく菌王': 'fat',
+  'のこりび菌王': 'mineral',
 };
 
 const NUTRIENT_ICONS: Record<Nutrient, string> = {

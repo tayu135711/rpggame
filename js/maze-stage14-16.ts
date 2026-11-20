@@ -1,0 +1,389 @@
+/* =========================================================
+   maze-stage14-16.ts — ステージ14〜16(最終章): 雪・砂漠・龍
+   2026/11/20 新規追加
+
+   ステージ13(maze-stage13.ts)と同じ「村 → 迷路 → ボスの間」の流れを、
+   3つのステージで共有する。新しい仕組みは足さず、色・敵・文言だけをテーマ表で切りかえる。
+     14 ひえひえの雪国     … 冷やす(菌は増えにくいが、死なない)  ボス: キーンとひめ
+     15 ほしがきの砂漠     … 干す  (水がないと菌は増えない)      ボス: 高野豆腐将軍
+     16 龍のひげ飴の谷     … 加熱  (菌をやっつける)              ボス: 龍のひげ飴の精(→ 菌王は別途)
+   ステージごとの関数(setupStage14 など)は、一番下で window に公開している。
+========================================================= */
+
+interface LateStageTheme {
+  no: number;
+  /** 村・迷路・ボスの間で使う乱数の種(毎回同じ地形にするため) */
+  villageSeed: number;
+  floorSeed: number;
+  bossSeed: number;
+  bossName: string;
+  mobNames: string[];
+  /** 空気感(霧・背景・明るさ) */
+  fog: number; fogNear: number; fogFar: number; bg: number; hemi: number; sun: number;
+  villageWall: number; villageFloor: number;
+  wall: number; floor: number; bossWall: number; bossFloor: number;
+  /** 飾りの色(光る結晶・岩・街灯) */
+  glow: number; rock: number;
+  introGuide: string; floorGuide: string; bossGuide: string;
+  gateLabel: string; gateDesc: string; mapLabel: string; secretMessage: string;
+  roomCount: number;
+}
+
+const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
+  14: {
+    no: 14, villageSeed: 1400100, floorSeed: 1400200, bossSeed: 1400300,
+    bossName: 'キーンとひめ',
+    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム'],
+    fog: 0xbcd6ea, fogNear: 9, fogFar: 32, bg: 0x9ec0dc, hemi: 0.95, sun: 0.55,
+    villageWall: 0x9fc2d8, villageFloor: 0xdbe9f3,
+    wall: 0xcfe6f5, floor: 0xe8f2fa, bossWall: 0x86a9c6, bossFloor: 0xc8dcec,
+    glow: 0x9fe3ff, rock: 0xb8c9d6,
+    introGuide: 'ひえひえの雪国：奥の門を目指そう',
+    floorGuide: 'こおりの回廊：ひえた道をたどって宮殿へ',
+    bossGuide: 'こおりの宮殿：キーンとひめに 立ちむかおう',
+    gateLabel: 'こおりの宮殿へ すすみますか？',
+    gateDesc: '「冷やしておけば安心」と 食べ物を ねむらせていた ひめの いる場所だ',
+    mapLabel: 'ステージ14 (こおりの回廊)',
+    secretMessage: 'こおりの中に ねむっていた 箱をみつけた！',
+    roomCount: 1,
+  },
+  15: {
+    no: 15, villageSeed: 1500100, floorSeed: 1500200, bossSeed: 1500300,
+    bossName: '高野豆腐将軍',
+    mobNames: ['干し柿ゴーレム', 'するめん'],
+    fog: 0xe6c48a, fogNear: 9, fogFar: 32, bg: 0xd9b072, hemi: 0.95, sun: 0.7,
+    villageWall: 0xc79a5a, villageFloor: 0xe3c58e,
+    wall: 0xc79a5a, floor: 0xe3c58e, bossWall: 0xa87a3e, bossFloor: 0xcfa96a,
+    glow: 0xffc36a, rock: 0xa8793f,
+    introGuide: 'ほしがきの砂漠：奥の門を目指そう',
+    floorGuide: 'かわいた砂の道：封印の門をさがそう',
+    bossGuide: '封印の門：高野豆腐将軍に 立ちむかおう',
+    gateLabel: '封印の門へ すすみますか？',
+    gateDesc: '「干せば増えない」と 菌王の ふういんを 守る 将軍の いる場所だ',
+    mapLabel: 'ステージ15 (かわいた砂の道)',
+    secretMessage: '砂に うまっていた 干物の箱を みつけた！',
+    roomCount: 1,
+  },
+  16: {
+    no: 16, villageSeed: 1600100, floorSeed: 1600200, bossSeed: 1600300,
+    bossName: '龍のひげ飴の精',
+    mobNames: ['杏仁豆腐の精', '小籠包ボム'],
+    fog: 0x3a1c1c, fogNear: 7, fogFar: 27, bg: 0x24100f, hemi: 0.72, sun: 0.4,
+    villageWall: 0x6a2a22, villageFloor: 0x3a1a14,
+    wall: 0x7a2a22, floor: 0x3a1a14, bossWall: 0x4a1a16, bossFloor: 0x24100c,
+    glow: 0xff6a4a, rock: 0x5a2a22,
+    introGuide: '龍のひげ飴の谷：奥の門を目指そう',
+    floorGuide: 'あめ細工の回廊：熱をたよりに奥へ',
+    bossGuide: '龍の谷の最奥：龍のひげ飴の精に 立ちむかおう',
+    gateLabel: '龍の谷の最奥へ すすみますか？',
+    gateDesc: 'さいごの ふういんを 守る 龍のひげ飴の精が いる場所だ',
+    mapLabel: 'ステージ16 (あめ細工の回廊)',
+    secretMessage: 'あめ細工の かげに かくれていた 箱を みつけた！',
+    roomCount: 1,
+  },
+};
+
+/* ---------------------------------------------------------
+   ステージ16の連戦: 龍のひげ飴の精 → 菌王「ビブリオ大王」3段階
+   ・ひげ飴の精を倒すと、ボスの間のまま次の形態が出る(クリア扱いは最後の1体を倒した時だけ)。
+   ・途中で島へ戻っても、倒した段階まではセーブ(openedChestIds の stage16-phase:N)に残り、
+     次に入ると続きの段階から始まる。クリア後は記録を消すので、やり直しは最初(ひげ飴)から。
+   ・battle-commands.ts の runBossVictorySequence から stage16BossDefeated() が呼ばれる。
+--------------------------------------------------------- */
+const STAGE16_BOSS_CHAIN = ['龍のひげ飴の精', 'ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
+const STAGE16_CHAIN_GUIDE = [
+  '龍の谷の最奥：龍のひげ飴の精に 立ちむかおう',
+  '菌王(1/3) ベタベタ菌王：弱点は 炭水化物',
+  '菌王(2/3) ぷくぷく菌王：弱点は 脂質',
+  '菌王(3/3) のこりび菌王：弱点は ミネラル',
+];
+let stage16ChainIdx = 0;
+
+function stage16SavedPhase(): number {
+  if (typeof openedChestIds === 'undefined') return 0;
+  for (let i = 3; i >= 1; i--) if (openedChestIds.has(`stage16-phase:${i}`)) return i;
+  return 0;
+}
+function stage16SetSavedPhase(phase: number) {
+  if (typeof openedChestIds === 'undefined') return;
+  for (let i = 1; i <= 3; i++) openedChestIds.delete(`stage16-phase:${i}`);
+  if (phase >= 1) openedChestIds.add(`stage16-phase:${phase}`);
+}
+
+/** ボスを倒した直後に呼ぶ。連戦の途中(次の形態がある)なら true を返し、クリア扱いにしない */
+function stage16BossDefeated(): boolean {
+  if (currentStageNo !== 16 || currentMapMode !== 'bossArena') return false;
+  stage16ChainIdx++;
+  if (stage16ChainIdx >= STAGE16_BOSS_CHAIN.length) {
+    stage16ChainIdx = 0;
+    stage16SetSavedPhase(0);
+    return false;
+  }
+  stage16SetSavedPhase(stage16ChainIdx);
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  return true;
+}
+
+/** 次の形態を、ボスの間に出す(endBattle のあとに呼ぶ) */
+function spawnStage16NextBoss() {
+  if (currentStageNo !== 16 || currentMapMode !== 'bossArena') return;
+  const name = STAGE16_BOSS_CHAIN[stage16ChainIdx];
+  const idx = ENEMY_TYPES.findIndex((e: any) => e.name === name);
+  if (idx < 0) return;
+  const key = `stage16KinPhase${stage16ChainIdx}`;
+  const spawn = () => {
+    spawnBoss(0, -5, idx);
+    setLateStageGuide(STAGE16_CHAIN_GUIDE[stage16ChainIdx] ?? '');
+  };
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any)[key]) {
+    showDialogueOnce(key, (STORY as any)[key], spawn);
+  } else {
+    spawn();
+  }
+}
+
+/** 最後の1体を倒したあと: 会話 → 麹の精が仲間になる → (続けて)通常のクリア処理 */
+function runStage16Finale(next: () => void) {
+  const done = () => { grantKojiSprite(); next(); };
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage16FinalVictory) {
+    showDialogueOnce('stage16FinalVictory', (STORY as any).stage16FinalVictory, done);
+  } else {
+    done();
+  }
+}
+
+/** 麹の精を仲間にする(捕獲と同じ作り方。戦闘が終わるときにパーティ/ボックスへ入る) */
+function grantKojiSprite() {
+  if (typeof openedChestIds === 'undefined' || openedChestIds.has('stage16-koji-joined')) return;
+  const type = ENEMY_TYPES.find((e: any) => e.name === '麹の精');
+  if (!type) return;
+  const rarity = 4;
+  const baseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : (type.baseHp as number);
+  const level = (typeof window.calcCaptureLevel === 'function') ? window.calcCaptureLevel(rarity, false, 16) : 1;
+  const mpMax = (typeof window.calcMaxMp === 'function') ? window.calcMaxMp(level) : 30;
+  const stats = (typeof window.calcRecruitStats === 'function')
+    ? window.calcRecruitStats(baseHp, false)
+    : { maxHp: Math.round(baseHp * 1.15), hp: Math.round(baseHp * 1.15 * 0.8), atk: Math.round(5 + baseHp / 9) };
+  const fighter: any = {
+    name: type.name, color: type.color, hp: stats.hp, maxHp: stats.maxHp, atk: stats.atk,
+    typeRef: type, element: type.element, level, exp: 0, rarity,
+    mp: mpMax, maxMp: mpMax, equips: { 頭: null, 服: null, 足: null },
+  };
+  if (typeof window.initFreshness === 'function') window.initFreshness(fighter);
+  pendingRecruits.push({ fighter, type } as any);
+  openedChestIds.add('stage16-koji-joined');
+  if (typeof window.markMonsterCaught === 'function') {
+    const first = window.markMonsterCaught(type.name);
+    if (first && typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(type);
+  }
+  if (typeof window.showToast === 'function') window.showToast('麹の精が なかまに なった！');
+}
+
+function lateStageTheme(no: number): LateStageTheme {
+  return LATE_STAGE_THEMES[no] ?? LATE_STAGE_THEMES[14]!;
+}
+
+function setLateStageGuide(text: string) {
+  const el = document.getElementById('stage-guide-hint');
+  if (!el) return;
+  el.textContent = text;
+  el.style.display = 'block';
+}
+
+function setLateStageAtmosphere(no: number) {
+  const t = lateStageTheme(no);
+  scene.fog.color.setHex(t.fog);
+  scene.fog.near = t.fogNear;
+  scene.fog.far = t.fogFar;
+  scene.background.setHex(t.bg);
+  hemi.intensity = t.hemi;
+  sun.intensity = t.sun;
+}
+
+function lateStageEnemyIndices(names: string[]) {
+  return names.map((name: string) => ENEMY_TYPES.findIndex((e: any) => e.name === name)).filter((i: number) => i >= 0);
+}
+
+function decorateLateStageVillage(no: number) {
+  const t = lateStageTheme(no);
+  // 村の広場に、ステージの色をした街灯・倒木・光る結晶を置く(ステージ13の村と同じ配置)。
+  [[-3.8, -1.8], [3.8, -1.6], [-4.4, 2.3], [4.3, 2.1]].forEach(([x, z], i) => {
+    const lamp = buildLamppost();
+    lamp.position.set(x, 0, z);
+    lamp.scale.setScalar(0.85 + (i % 2) * 0.08);
+    scene.add(lamp);
+    stageDecorations.push(lamp);
+  });
+  const log = buildFallenLogProp(t.rock, t.glow);
+  log.position.set(-2.4, 0, -2.6);
+  log.rotation.y = Math.PI * 0.5;
+  scene.add(log);
+  stageDecorations.push(log);
+  const crystal = buildGlowMushroomClusterProp(t.glow);
+  crystal.position.set(2.5, 0, -2.4);
+  scene.add(crystal);
+  stageDecorations.push(crystal);
+}
+
+function setupLateStage(no: number) {
+  const t = lateStageTheme(no);
+  captureUsesLeft = MAX_CAPTURE_USES;
+  setRaftVisual(false);
+  setLateStageGuide(t.introGuide);
+  setupStageVillage(no, {
+    atmosphereFn: () => setLateStageAtmosphere(no),
+    wallColor: t.villageWall,
+    floorColor: t.villageFloor,
+    bgm: BGM_PATHS.village,
+    seed: t.villageSeed,
+    decorateFn: () => decorateLateStageVillage(no),
+    enterDungeon: () => setupLateStageFloor1(no),
+  });
+  const introKey = `stage${no}Intro`;
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any)[introKey]) {
+    showDialogueOnce(introKey, (STORY as any)[introKey]);
+  }
+}
+
+function setupLateStageFloor1(no: number) {
+  const t = lateStageTheme(no);
+  currentStageNo = no;
+  currentMapMode = 'stage';
+  setLateStageGuide(t.floorGuide);
+  if (typeof playBgm === 'function') playBgm(getStageBgm(no));
+
+  withSeededRandom(t.floorSeed, () => {
+    clearStageObjects();
+    const stageMazeSize = applyStageMazeSize(no);
+    setupMazeFloor();
+    setLateStageAtmosphere(no);
+    wallMat.color.setHex(t.wall);
+    mazeFloorMat.color.setHex(t.floor);
+
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : MAZE_COLS;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : MAZE_ROWS;
+
+    const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount ?? t.roomCount });
+    braidMaze(grid, cols, rows);
+    const bossCell = findFarthestCell(grid, cols, rows);
+    resetExploration(grid, t.mapLabel);
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cell = grid[r]![c]!;
+        const x = cellToWorldX(c), z = cellToWorldZ(r);
+        if (cell.walls.N) addWallSegment(x, z - CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.S) addWallSegment(x, z + CELL / 2, CELL, WALL_THICKNESS);
+        if (cell.walls.E) addWallSegment(x + CELL / 2, z, WALL_THICKNESS, CELL);
+        if (cell.walls.W) addWallSegment(x - CELL / 2, z, WALL_THICKNESS, CELL);
+      }
+    }
+
+    const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
+    player.position.set(startX, 0, startZ);
+    player.rotation.y = 0;
+    fieldPartyModels.forEach((m, i) => m.position.set(startX, 0, startZ - 1.3 * (i + 1)));
+
+    const pool = lateStageEnemyIndices(t.mobNames);
+    const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
+    let spawned = 0, guard = 0;
+    while (spawned < 8 && guard++ < 500) {
+      const r = Math.floor(Math.random() * rows);
+      const c = Math.floor(Math.random() * cols);
+      const key = `${r},${c}`;
+      if (used.has(key) || !pool.length) continue;
+      used.add(key);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), pool);
+      spawned++;
+    }
+
+    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
+      label: t.gateLabel,
+      desc: t.gateDesc,
+      nextAction: () => setupLateStageBossArena(no),
+    });
+
+    const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
+    if (healCell) spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
+
+    // 寄り道の隠し箱を1つ(ボス直行の最短ルートには置かない)
+    let secretGuard = 0;
+    while (secretGuard++ < 500) {
+      const r = Math.floor(Math.random() * rows);
+      const c = Math.floor(Math.random() * cols);
+      const key = `${r},${c}`;
+      if (used.has(key) || (r === 0 && c === 0) || (r === bossCell.r && c === bossCell.c)) continue;
+      used.add(key);
+      placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {
+        kind: 'chest',
+        id: `stage${no}-secret-${r}-${c}`,
+        message: t.secretMessage,
+      });
+      break;
+    }
+
+    scatterMazeDecorations(grid, cols, rows,
+      () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow) : buildRockClusterProp(t.rock),
+      { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
+    for (let i = 0; i < 12; i++) {
+      const r = Math.floor(Math.random() * rows);
+      const c = Math.floor(Math.random() * cols);
+      spawnTorch(cellToWorldX(c) + (Math.random() - 0.5), cellToWorldZ(r) + (Math.random() - 0.5));
+    }
+  });
+
+  const floorKey = `stage${no}FloorIntro`;
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any)[floorKey]) {
+    scopedStoryTimeout(() => showDialogueOnce(floorKey, (STORY as any)[floorKey]), 400);
+  }
+}
+
+function setupLateStageBossArena(no: number) {
+  const t = lateStageTheme(no);
+  currentStageNo = no;
+  currentMapMode = 'bossArena';
+  if (typeof playBgm === 'function') playBgm(getBossBgm(no));
+  withSeededRandom(t.bossSeed, () => {
+    clearStageObjects();
+    applyStageMazeSize(no);
+    setupMazeFloor();
+    setLateStageAtmosphere(no);
+    scene.fog.far = 20;
+    wallMat.color.setHex(t.bossWall);
+    mazeFloorMat.color.setHex(t.bossFloor);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none';
+    const half = 12;
+    addWallSegment(0, -half, half * 2, WALL_THICKNESS);
+    addWallSegment(0, half, half * 2, WALL_THICKNESS);
+    addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
+    addWallSegment(half, 0, WALL_THICKNESS, half * 2);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5);
+      const crystal = buildGlowMushroomClusterProp(t.glow);
+      crystal.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
+      scene.add(crystal);
+      stageDecorations.push(crystal);
+    }
+    player.position.set(0, 0, 7);
+    player.rotation.y = Math.PI;
+    fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 7 + 1.3 * (i + 1)));
+    spawnHealSpot(0, 4);
+    if (no === 16) stage16ChainIdx = stage16SavedPhase();
+    const bossName = (no === 16) ? STAGE16_BOSS_CHAIN[stage16ChainIdx]! : t.bossName;
+    const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === bossName);
+    spawnBoss(0, -5, bossIdx >= 0 ? bossIdx : (STAGE_BOSS_TYPE_IDX[no] ?? 0));
+    setLateStageGuide(no === 16 ? (STAGE16_CHAIN_GUIDE[stage16ChainIdx] ?? t.bossGuide) : t.bossGuide);
+  });
+}
+
+// island-stage.ts が window['setupStage'+no] で、maze-generate.ts の reloadCurrentStage が
+// window['setupStage'+no+'Floor1'] で関数を動的に探すため、ステージごとに公開する(ステージ13と同じ)。
+window.stage16BossDefeated = stage16BossDefeated;
+window.spawnStage16NextBoss = spawnStage16NextBoss;
+window.runStage16Finale = runStage16Finale;
+window.grantKojiSprite = grantKojiSprite;
+[14, 15, 16].forEach((no) => {
+  window['setupStage' + no] = () => setupLateStage(no);
+  window['setupStage' + no + 'Floor1'] = () => setupLateStageFloor1(no);
+});

@@ -1771,6 +1771,9 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   11: [40, 0],  // ？？？: おにぎりロード, チョコおばけ
   12: [5, 41],  // 不気味な森: もりのぬし, マロンライダー
   13: [42, 8],  // スイートポテトの記憶: 黒蜜の記憶喰らい, みたらし団子三兄弟
+  14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
+  15: [48, 46], // ほしがきの砂漠: 高野豆腐将軍, 干し柿ゴーレム
+  16: [51, 49], // 龍のひげ飴の谷: 龍のひげ飴の精, 杏仁豆腐の精
 };
 
 // 2026/11/17 追加: 「そのステージにモンスターが住んでいる」感じを出すための群れ(手前の2体のうしろに並ぶ)。
@@ -1789,6 +1792,9 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   11: [0, 0, 40],
   12: [41, 5, 41],
   13: [8, 8, 42],
+  14: [43, 44, 43],
+  15: [46, 47, 46],
+  16: [49, 50, 49],
 };
 
 // 各ステージのカメラワーク設定(右側視点をベースに、ステージごとの世界観に合わせてバリエーションを持たせる)
@@ -1909,6 +1915,27 @@ const STAGE_PREVIEW_CAMERA_CONFIGS: Record<number, StagePreviewCameraConfig> = {
     lightColor: 0xffe2ba, hemiSky: 0xffc499, hemiGround: 0x48242e,
     m1Pos: [-0.35, 0, 0.35], m1RotY: Math.PI * 0.24,
     m2Pos: [0.75, 0, -0.2], m2RotY: Math.PI * 0.14,
+  },
+  // ステージ14: ひえひえの雪国 (右手前・澄んだ冷気が白く光る明るいアングル)
+  14: {
+    camPos: [2.7, 1.25, 2.6], lookAt: [-0.1, 0.55, -0.1], fov: 40,
+    lightColor: 0xdff3ff, hemiSky: 0xbfe3ff, hemiGround: 0x5a7a96,
+    m1Pos: [0.45, 0, 0.35], m1RotY: -Math.PI * 0.26,
+    m2Pos: [-0.7, 0, -0.2], m2RotY: -Math.PI * 0.14,
+  },
+  // ステージ15: ほしがきの砂漠 (左斜め・かわいた金色の光)
+  15: {
+    camPos: [-2.5, 1.3, 2.6], lookAt: [0.1, 0.55, -0.05], fov: 40,
+    lightColor: 0xffe0a8, hemiSky: 0xffd49a, hemiGround: 0x7a5a30,
+    m1Pos: [-0.4, 0, 0.35], m1RotY: Math.PI * 0.24,
+    m2Pos: [0.7, 0, -0.2], m2RotY: Math.PI * 0.14,
+  },
+  // ステージ16: 龍のひげ飴の谷 (正面やや下から・赤い熱気に浮かぶ最終章のアングル)
+  16: {
+    camPos: [0.4, 1.0, 3.0], lookAt: [0.0, 0.62, -0.1], fov: 42,
+    lightColor: 0xffb08a, hemiSky: 0xff8f6a, hemiGround: 0x3a1a18,
+    m1Pos: [0.55, 0, 0.35], m1RotY: -Math.PI * 0.2,
+    m2Pos: [-0.7, 0, -0.2], m2RotY: Math.PI * 0.16,
   },
 };
 

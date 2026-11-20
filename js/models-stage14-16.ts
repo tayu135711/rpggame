@@ -643,3 +643,229 @@ function buildDragonBeardCandySpirit(opts: { ally?: boolean } = {}) {
 
   return g;
 }
+
+
+/* ---------------------------------------------------------
+   ステージ16 最終ボス: 菌王「ビブリオ大王」(3段階) + いい菌の仲間「麹の精」
+   2026/11/20 追加。
+   ・菌王は1つの作りを色と飾りだけ変えた3段階(①ベタベタ ②ぷくぷく ③のこりび)。
+     ステージ9の衛兵隊長と同じ「同じ体つきの色違い」で、新しいモデルの数を増やさない。
+   ・モデル: 腸炎ビブリオ(海水の塩気を好み、増えるのがとても速い・真水と加熱に弱い菌)
+     をモチーフに、ブツブツのコロニー・長い鞭毛(しっぽ)・王冠をつけた。
+   ・麹の精: 米麹(白いふわふわのカビ)の精。同じ「菌」でも発酵で味噌・醤油・甘酒を作る「いい菌」。
+--------------------------------------------------------- */
+interface KinKingLook {
+  body: number; bump: number; eye: number; crown: number;
+  emissive: number; emissiveIntensity: number; scale: number;
+  drips: boolean; bubbles: boolean; flames: boolean;
+}
+
+function buildKinKingBase(look: KinKingLook, opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: look.body, flatShading: true, roughness: 0.45,
+    emissive: look.emissive, emissiveIntensity: look.emissiveIntensity,
+  });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), bodyMat);
+  body.scale.set(1.05, 0.92, 1.0);
+  body.position.y = 0.72;
+  body.castShadow = true;
+  g.add(body);
+
+  // 菌のコロニーのブツブツ
+  const bumpMat = new THREE.MeshStandardMaterial({ color: look.bump, flatShading: true, roughness: 0.5 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.3;
+    const lift = ((i % 3) - 1) * 0.2;
+    const bump = new THREE.Mesh(new THREE.SphereGeometry(0.09 + (i % 2) * 0.03, 8, 6), bumpMat);
+    bump.position.set(Math.cos(a) * 0.57, 0.72 + lift, Math.sin(a) * 0.57);
+    g.add(bump);
+  }
+
+  // 怒った目(白目+瞳)とまゆ
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : look.eye });
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x1c1018, flatShading: true });
+  [-1, 1].forEach(side => {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), whiteMat);
+    white.position.set(side * 0.22, 0.86, 0.5);
+    g.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), pupilMat);
+    pupil.position.set(side * 0.22, 0.85, 0.61);
+    g.add(pupil);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.05), browMat);
+    brow.position.set(side * 0.22, 1.01, 0.52);
+    brow.rotation.z = -side * 0.5;
+    g.add(brow);
+  });
+
+  // 大きな口と牙
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x2a0d18, flatShading: true });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 6), mouthMat);
+  mouth.scale.set(1.5, 0.55, 0.55);
+  mouth.position.set(0, 0.58, 0.54);
+  g.add(mouth);
+  const toothMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true });
+  [-0.13, -0.045, 0.045, 0.13].forEach(tx => {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), toothMat);
+    tooth.position.set(tx, 0.62, 0.62);
+    tooth.rotation.x = Math.PI;
+    g.add(tooth);
+  });
+
+  // 王冠
+  const crownMat = new THREE.MeshStandardMaterial({
+    color: look.crown, flatShading: true, roughness: 0.3, metalness: 0.4,
+  });
+  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.1, 10), crownMat);
+  crownBase.position.y = 1.32;
+  g.add(crownBase);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 6), crownMat);
+    spike.position.set(Math.cos(a) * 0.22, 1.47, Math.sin(a) * 0.22);
+    g.add(spike);
+  }
+
+  // 鞭毛(しっぽ): ビブリオ菌の特徴。うしろへ波うつ小さな玉の列
+  const tailMat = new THREE.MeshStandardMaterial({ color: look.bump, flatShading: true, roughness: 0.5 });
+  for (let k = 0; k < 7; k++) {
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(0.1 - k * 0.01, 8, 6), tailMat);
+    seg.position.set(Math.sin(k * 0.9) * 0.2, 0.5 - k * 0.03, -0.55 - k * 0.14);
+    g.add(seg);
+  }
+
+  // ①ベタベタ: 体の下へ垂れるどろどろ
+  if (look.drips) {
+    const dripMat = new THREE.MeshStandardMaterial({ color: look.body, flatShading: true, roughness: 0.3 });
+    [[-0.35, 0.34, 0.18], [0.1, 0.3, 0.42], [0.38, 0.36, -0.05], [-0.1, 0.32, -0.4], [0.28, 0.3, 0.3]].forEach(([x, y, z], i) => {
+      const h = 0.22 + (i % 3) * 0.08;
+      const drip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, h, 6), dripMat);
+      drip.position.set(x!, y! - h / 2 + 0.18, z!);
+      g.add(drip);
+    });
+  }
+  // ②ぷくぷく: ふくらむ泡
+  if (look.bubbles) {
+    const bubbleMat = new THREE.MeshStandardMaterial({
+      color: 0xbff6f0, flatShading: true, roughness: 0.15, transparent: true, opacity: 0.45,
+    });
+    [[-0.62, 1.0, 0.2, 0.17], [0.66, 0.9, 0.1, 0.2], [-0.5, 0.35, 0.45, 0.14], [0.55, 0.4, -0.3, 0.16], [0.05, 1.5, -0.3, 0.13], [-0.3, 0.2, -0.55, 0.12]].forEach(([x, y, z, r]) => {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r!, 10, 8), bubbleMat);
+      b.position.set(x!, y!, z!);
+      g.add(b);
+    });
+  }
+  // ③のこりび: 王冠の炎と、体を走る光るひび
+  if (look.flames) {
+    const flameMat = new THREE.MeshStandardMaterial({
+      color: 0xff9a2a, flatShading: true, emissive: 0xff5a10, emissiveIntensity: 0.9,
+    });
+    [[-0.18, 1.7, 0.0, 0.16], [0, 1.78, 0.0, 0.22], [0.18, 1.7, 0.0, 0.16], [0.0, 1.66, 0.18, 0.14]].forEach(([x, y, z, h]) => {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, h! * 1.6, 6), flameMat);
+      f.position.set(x!, y!, z!);
+      g.add(f);
+    });
+    const crackMat = new THREE.MeshStandardMaterial({
+      color: 0xffc04a, emissive: 0xff7a1a, emissiveIntensity: 1.0, flatShading: true,
+    });
+    [[-0.3, 0.45, 0.5, 0.5], [0.34, 0.95, 0.46, -0.6], [-0.1, 0.3, 0.55, 0.2]].forEach(([x, y, z, rz]) => {
+      const crack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.03), crackMat);
+      crack.position.set(x!, y!, z!);
+      crack.rotation.z = rz!;
+      g.add(crack);
+    });
+  }
+
+  g.scale.setScalar(look.scale);
+  return g;
+}
+
+/** ①ベタベタ菌王: 闇属性。紫黒いどろどろ。「つけない」(まず付着させない)の段階 */
+function buildKinKingSticky(opts: { ally?: boolean } = {}) {
+  return buildKinKingBase({
+    body: 0x5a2f6e, bump: 0x8a5aa0, eye: 0xff3a5a, crown: 0xc9a23a,
+    emissive: 0x2a0a3a, emissiveIntensity: 0.15, scale: 1.0,
+    drips: true, bubbles: false, flames: false,
+  }, opts);
+}
+/** ②ぷくぷく菌王: 水属性。青緑のふくらむ体。「増やさない」(菌が増える)の段階 */
+function buildKinKingPuffy(opts: { ally?: boolean } = {}) {
+  return buildKinKingBase({
+    body: 0x2f8f86, bump: 0x6fd0c4, eye: 0xffe14a, crown: 0xd9b84a,
+    emissive: 0x0a3a38, emissiveIntensity: 0.18, scale: 1.12,
+    drips: false, bubbles: true, flames: false,
+  }, opts);
+}
+/** ③のこりび菌王: 炎属性。熱でひびわれ、のこりびをまとう。「やっつける」(加熱)の段階 */
+function buildKinKingEmber(opts: { ally?: boolean } = {}) {
+  return buildKinKingBase({
+    body: 0x8a2a1c, bump: 0xd0562a, eye: 0xfff0a0, crown: 0xffc04a,
+    emissive: 0x4a0f06, emissiveIntensity: 0.5, scale: 1.2,
+    drips: false, bubbles: false, flames: true,
+  }, opts);
+}
+
+/**
+ * 麹の精 (いい菌の仲間 / 自然属性想定)
+ * 米麹の白いふわふわをまとった、ちいさな精。同じ「菌」でも、発酵で味噌・醤油・甘酒を作ってくれる味方。
+ * 豆知識: 麹は「ニホンコウジカビ」というカビの仲間。食べ物を傷ませる菌とは違い、
+ * 食べ物のうまみを増やす。日本の発酵食品(味噌・醤油・みりん・日本酒)は、麹がなければ作れない。
+ */
+function buildKojiSprite(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+
+  const furMat = new THREE.MeshStandardMaterial({ color: 0xfaf6e8, flatShading: true, roughness: 0.95 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), furMat);
+  body.position.y = 0.46;
+  body.castShadow = true;
+  g.add(body);
+  // 白いふわふわの毛玉
+  for (let i = 0; i < 16; i++) {
+    const t = i / 16;
+    const a = t * Math.PI * 2 * 3.0;
+    const h = 0.12 + t * 0.7;
+    const r = Math.sqrt(Math.max(0, 0.4 * 0.4 - (h - 0.46) * (h - 0.46))) * 1.0;
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.07 + (i % 3) * 0.015, 8, 6), furMat);
+    tuft.position.set(Math.cos(a) * r, h, Math.sin(a) * r);
+    g.add(tuft);
+  }
+  // 頭の上の稲穂(米)
+  const riceMat = new THREE.MeshStandardMaterial({ color: 0xe8d28a, flatShading: true, roughness: 0.7 });
+  [-0.1, 0, 0.1].forEach((rx, i) => {
+    const grain = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), riceMat);
+    grain.scale.set(0.8, 1.6, 0.8);
+    grain.position.set(rx, 0.98 + (i === 1 ? 0.05 : 0), 0);
+    grain.rotation.z = (i - 1) * -0.3;
+    g.add(grain);
+  });
+  // ほっぺ・目・口
+  const cheekMat = new THREE.MeshStandardMaterial({ color: 0xffc2c8, flatShading: true });
+  [-0.2, 0.2].forEach(cx => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), cheekMat);
+    cheek.scale.set(1, 0.7, 0.5);
+    cheek.position.set(cx, 0.4, 0.36);
+    g.add(cheek);
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0x3a2a1a });
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.52, 0.37);
+    g.add(eye);
+  });
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 12, Math.PI), eyeMat);
+  smile.position.set(0, 0.42, 0.39);
+  smile.rotation.z = Math.PI;
+  g.add(smile);
+  // 稲穂の手
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), riceMat);
+    arm.scale.set(1.5, 0.8, 0.8);
+    arm.position.set(side * 0.44, 0.42, 0.05);
+    arm.rotation.z = side * 0.5;
+    g.add(arm);
+  });
+
+  return g;
+}

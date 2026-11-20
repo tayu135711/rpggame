@@ -1,0 +1,129 @@
+/*
+  ステージ14〜16(最終章)の登録チェック (2026/11/20 追加)
+   ・STAGES / ボスの番号 / 雑魚の出現表 / 弱点 / 鮮度 / BGM / 島のプレビュー が、敵の名前とずれていない
+   ・BGMのファイルが audio/ に実在する
+   ・読み込み一覧(src/main.ts・index.html・tsconfig・sw.js)に迷路ファイルが登録されている
+   ・迷路ファイルのテーマ表の敵の名前が、実在する敵と一致する
+  どれも「ソースの文字を読むだけ」の確認なので、ゲーム本体は起動しない。
+*/
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+
+const config = read('js/config.ts');
+const typesSrc = read('js/models-enemy-types.ts');
+const stomach = read('js/stomach.ts');
+const island = read('js/island-stage.ts');
+const maze = read('js/maze-stage14-16.ts');
+
+// 敵の名前を並び順どおりに読む(配列の番号 = ENEMY_TYPES のインデックス)
+const body = typesSrc.slice(typesSrc.indexOf('const ENEMY_TYPES'));
+const names = [...body.matchAll(/\n  \{ name: '([^']+)'/g)].map(m => m[1]);
+const NEW = ['いちごかき氷の精', 'ソフトクリームスライム', 'キーンとひめ', '干し柿ゴーレム', 'するめん', '高野豆腐将軍', '杏仁豆腐の精', '小籠包ボム', '龍のひげ飴の精'];
+
+console.log('\n[敵の登録] idx 43〜51');
+check('ENEMY_TYPES の43〜51番が設計どおりの9体', NEW.every((n, i) => names[43 + i] === n), names.slice(43, 52).join(','));
+check('敵の名前に重複がない', new Set(names).size === names.length);
+
+console.log('\n[ステージの登録]');
+for (const no of [14, 15, 16]) {
+  check(`STAGES にステージ${no}があり、最初は未解放`, new RegExp(`\\{ no:${no},[^\\n]*unlocked:false`).test(config));
+  check(`ステージ${no}のビジュアル設定がある`, new RegExp(`stageNo: ${no}, signature:`).test(config));
+}
+const sigs = [...config.matchAll(/stageNo: \d+, signature: '([^']+)'/g)].map(m => m[1]);
+check('ビジュアル識別子が全ステージで重複しない', new Set(sigs).size === sigs.length);
+
+const bossMap = Object.fromEntries([...config.match(/const STAGE_BOSS_TYPE_IDX[^\n]*\{([^}]*)\}/)[1].matchAll(/(\d+):\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
+check('ステージ14のボス = キーンとひめ', names[bossMap[14]] === 'キーンとひめ', String(bossMap[14]));
+check('ステージ15のボス = 高野豆腐将軍', names[bossMap[15]] === '高野豆腐将軍', String(bossMap[15]));
+check('ステージ16のボス = 龍のひげ飴の精', names[bossMap[16]] === '龍のひげ飴の精', String(bossMap[16]));
+
+const mobBlock = config.slice(config.indexOf('const STAGE_MOB_TYPE_IDX'));
+const mobOf = (no) => (mobBlock.match(new RegExp(`\\n  ${no}: \\[([^\\]]*)\\]`)) || [, ''])[1].split(',').map(s => names[Number(s.trim())]);
+check('ステージ14の雑魚 = かき氷の精・ソフトクリームスライム', mobOf(14).join() === 'いちごかき氷の精,ソフトクリームスライム', mobOf(14).join());
+check('ステージ15の雑魚 = 干し柿ゴーレム・するめん', mobOf(15).join() === '干し柿ゴーレム,するめん', mobOf(15).join());
+check('ステージ16の雑魚 = 杏仁豆腐の精・小籠包ボム', mobOf(16).join() === '杏仁豆腐の精,小籠包ボム', mobOf(16).join());
+
+console.log('\n[弱点・鮮度・セリフ]');
+for (const n of ['キーンとひめ', '高野豆腐将軍', '龍のひげ飴の精']) {
+  check(`${n} の弱点が個別に決まっている`, stomach.includes(`'${n}': `));
+  check(`${n} のボスのセリフがある`, new RegExp(`\\n  '${n}': \\{\\n    attack:`).test(config));
+}
+for (const n of NEW) check(`${n} の鮮度(賞味期限)の設定がある`, new RegExp(`'${n}':\\s+\\{ deadlineType`).test(config));
+
+console.log('\n[BGM]');
+for (const key of ['stage14', 'boss14', 'stage15', 'boss15', 'stage16', 'boss16']) {
+  const m = config.match(new RegExp(`\\n  ${key}:\\s+'(audio/[^']+)'`));
+  check(`${key} のBGMが設定されている`, !!m);
+  if (m) check(`${key} のBGMファイル(${m[1]})が実在する`, fs.existsSync(path.join(root, m[1])));
+}
+
+console.log('\n[島のプレビュー]');
+for (const no of [14, 15, 16]) {
+  check(`ステージ${no}のプレビュー用モンスター・群れ・カメラがある`,
+    new RegExp(`\\n  ${no}: \\[\\d+, \\d+\\],`).test(island) && new RegExp(`\\n  ${no}: \\[\\d+, \\d+, \\d+\\],`).test(island) && new RegExp(`\\n  ${no}: \\{\\n    camPos`).test(island));
+}
+
+console.log('\n[迷路ファイルの登録]');
+check('src/main.ts の読み込み一覧に maze-stage14-16.ts', read('src/main.ts').includes("'js/maze-stage14-16.ts'"));
+check('index.html に maze-stage14-16.ts と models-stage14-16.ts', read('index.html').includes('js/maze-stage14-16.ts') && read('index.html').includes('js/models-stage14-16.ts'));
+check('tsconfig.json に maze-stage14-16.ts', read('tsconfig.json').includes('js/maze-stage14-16.ts'));
+check('sw.js のプリキャッシュに maze-stage14-16', read('sw.js').includes("./js/maze-stage14-16.js"));
+check('setupStage14〜16 と Floor1 が window に公開されている',
+  maze.includes("window['setupStage' + no] =") && maze.includes("window['setupStage' + no + 'Floor1'] =") && maze.includes('[14, 15, 16].forEach'));
+
+console.log('\n[迷路のテーマ表]');
+for (const no of [14, 15, 16]) {
+  const blk = maze.slice(maze.indexOf(`\n  ${no}: {`), maze.indexOf('\n  },', maze.indexOf(`\n  ${no}: {`)));
+  const boss = (blk.match(/bossName: '([^']+)'/) || [])[1];
+  const mobs = [...(blk.match(/mobNames: \[([^\]]*)\]/) || [, ''])[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  check(`ステージ${no}: ボス名(${boss})が実在し、STAGE_BOSS_TYPE_IDX と一致`, names.includes(boss) && names[bossMap[no]] === boss);
+  check(`ステージ${no}: 雑魚名が実在し、出現表と一致`, mobs.length === 2 && mobs.every(n => names.includes(n)) && mobs.join() === mobOf(no).join(), mobs.join());
+}
+
+
+console.log('\n[ステージ16の連戦: 菌王3段階 + 麹の精]');
+const KIN = ['ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
+check('ENEMY_TYPES の52〜55番が 菌王3段階 + 麹の精', KIN.every((n, i) => names[52 + i] === n) && names[55] === '麹の精', names.slice(52, 56).join(','));
+check('敵は全部で56種', names.length === 56, String(names.length));
+for (const n of KIN) {
+  const blk = typesSrc.slice(typesSrc.indexOf(`{ name: '${n}'`), typesSrc.indexOf(`{ name: '${n}'`) + 600);
+  check(`${n} はつかまえられない(uncatchable)`, /uncatchable: true/.test(blk));
+  check(`${n} の弱点が個別に決まっている`, stomach.includes(`'${n}': `));
+  check(`${n} のボスのセリフがある`, new RegExp(`\\n  '${n}': \\{\\n    attack:`).test(config));
+  check(`${n} の鮮度の設定がある`, new RegExp(`'${n}':\\s+\\{ deadlineType`).test(config));
+}
+check('菌王の弱点が段階ごとに変わる(炭水化物→脂質→ミネラル)',
+  stomach.includes("'ベタベタ菌王': 'carb'") && stomach.includes("'ぷくぷく菌王': 'fat'") && stomach.includes("'のこりび菌王': 'mineral'"));
+check('麹の精の鮮度の設定がある', /'麹の精':\s+\{ deadlineType/.test(config));
+check('図鑑の出現ステージに 52〜55 = ステージ16', /MONSTER_HOME_STAGE_EXTRA[^\n]*52: 16, 53: 16, 54: 16, 55: 16/.test(config));
+const chain = (maze.match(/const STAGE16_BOSS_CHAIN = \[([^\]]*)\]/) || [, ''])[1].split(',').map(s => s.trim().replace(/'/g, ''));
+check('連戦の順番 = ひげ飴の精 → 菌王①②③', chain.join() === ['龍のひげ飴の精', ...KIN].join(), chain.join());
+check('連戦の名前がすべて実在する敵', chain.every(n => names.includes(n)));
+const bc = read('js/battle-commands.ts');
+check('battle-commands.ts がステージ16の連戦を呼んでいる(途中は次の形態、最後は会話→クリア)',
+  bc.includes('window.stage16BossDefeated()') && bc.includes('window.spawnStage16NextBoss') && bc.includes('window.runStage16Finale(finishClear)'));
+check('連戦の関数が window に公開されている',
+  ['stage16BossDefeated', 'spawnStage16NextBoss', 'runStage16Finale', 'grantKojiSprite'].every(f => maze.includes(`window.${f} = ${f};`)));
+const models = read('js/models-stage14-16.ts');
+for (const f of ['buildKinKingSticky', 'buildKinKingPuffy', 'buildKinKingEmber', 'buildKojiSprite']) {
+  check(`${f} が定義され、敵の定義で使われている`, models.includes(`function ${f}(`) && typesSrc.includes(`build: ${f}`));
+}
+const story = read('js/story.ts');
+for (const key of ['stage14Intro', 'stage14FloorIntro', 'stage14BossIntro', 'stage14BossVictory',
+                   'stage15Intro', 'stage15FloorIntro', 'stage15BossIntro', 'stage15BossVictory',
+                   'stage16Intro', 'stage16FloorIntro', 'stage16BossIntro', 'stage16BossVictory',
+                   'stage16KinPhase1', 'stage16KinPhase2', 'stage16KinPhase3', 'stage16FinalVictory']) {
+  check(`ストーリー ${key} がある`, new RegExp(`\\n  ${key}: \\[`).test(story));
+}
+check('連戦の段階ごとの会話キー(KinPhase1〜3)が、spawn の順番と合っている',
+  maze.includes('`stage16KinPhase${stage16ChainIdx}`') && chain.length === 4);
+
+console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
+process.exit(failed ? 1 : 0);

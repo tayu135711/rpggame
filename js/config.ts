@@ -898,6 +898,21 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'あんぱん地蔵':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   'プレッツェルの騎士':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   '黒蜜の記憶喰らい':       { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  // 2026/11/20 追加: ステージ14〜16。冷たい物・汁物は短く、干し物(乾物)は長めにして「干す=日持ちする」を体感できるようにしている
+  'いちごかき氷の精':       { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
+  'ソフトクリームスライム': { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
+  'キーンとひめ':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
+  '干し柿ゴーレム':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  'するめん':               { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  '高野豆腐将軍':           { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  '杏仁豆腐の精':           { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
+  '小籠包ボム':             { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
+  '龍のひげ飴の精':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  // 2026/11/20 追加: 菌王3段階(つかまえられないが念のため)と、いい菌の仲間。発酵食品は日持ちが長い
+  'ベタベタ菌王':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
+  'ぷくぷく菌王':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
+  'のこりび菌王':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
+  '麹の精':                 { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
 };
 
 /* ---------------------------------------------------------
@@ -1036,6 +1051,13 @@ const BGM_PATHS: Record<string, string> = {
   boss12:     'audio/strong_enemy.mp3',  // ステージ12ボス戦(仮) (2026/08/15 追加・仮。専用トラックが用意でき次第差し替え予定)
   stage13:    'audio/autumn_forest.mp3', // ステージ13(スイートポテトの記憶)探索中
   boss13:     'audio/boss_alt2.mp3',    // ステージ13ボス戦
+  // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
+  stage14:    'audio/snow_stage.mp3',        // ステージ14(ひえひえの雪国)探索中
+  boss14:     'audio/mid_boss.mp3',          // ステージ14ボス(キーンとひめ)
+  stage15:    'audio/desert_line.mp3',       // ステージ15(ほしがきの砂漠)探索中。ステージ7の desert.mp3 とは別バージョン
+  boss15:     'audio/strong_enemy.mp3',      // ステージ15ボス(高野豆腐将軍)
+  stage16:    'audio/mysterious_forest.mp3', // ステージ16(龍のひげ飴の谷)探索中
+  boss16:     'audio/dragon_stage.mp3',      // ステージ16ボス(龍のひげ飴の精)
   // 2026/08/17 追加: 各ステージの「村(入口の安全エリア)」共通BGM。
   // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
   // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
@@ -1050,10 +1072,10 @@ const BGM_PATHS: Record<string, string> = {
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱ミミック演出用の予備音源
   strongEnemy:   'audio/strong_enemy.mp3',    // boss6/boss9/boss10/boss12で使用中
   desert:        'audio/desert.mp3',          // stage7で使用中
-  desertLine:    'audio/desert_line.mp3',     // 砂漠ステージ用 別バージョン(未使用)
-  snowStage:     'audio/snow_stage.mp3',      // 雪ステージ用の予備音源
+  desertLine:    'audio/desert_line.mp3',     // stage15で使用中
+  snowStage:     'audio/snow_stage.mp3',      // stage14で使用中
   dragonStage:   'audio/dragon_stage.mp3',    // boss7で使用中
-  mysteriousForest: 'audio/mysterious_forest.mp3', // 森ステージの別バージョン(未使用)
+  mysteriousForest: 'audio/mysterious_forest.mp3', // stage16で使用中
   autumnForest:  'audio/autumn_forest.mp3',   // stage13で使用中
   stageGeneric1: 'audio/stage_generic1.mp3',  // boss8で使用中(仮)
   superPeaceful: 'audio/super_peaceful.mp3',  // stage8で使用中
@@ -1262,6 +1284,11 @@ const STAGES: StageDef[] = [
   // 「たしか、あの森で財布を落とした気がする……」という話から始まる、タケオの財布探しの旅。
   { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？' },
   { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島' },
+  // 2026/11/20 追加: 最終章(ステージ14〜16)。食中毒予防の流れ(冷やす→干す→加熱)に重ねた構成。
+  // 14=雪(キーンとひめ) / 15=砂漠(高野豆腐将軍) / 16=龍(龍のひげ飴の精 → 菌王)。
+  { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。……あたたかい ものが ほしくなる' },
+  { no:15, name:'ほしがきの砂漠',     letter:'干', unlocked:false, desc:'からからに かわいた 風が ふく、ほしものの 砂漠。みずが とても たいせつ' },
+  { no:16, name:'龍のひげ飴の谷',     letter:'龍', unlocked:false, desc:'あつい 熱気と きんいろの あめ細工が つづく、龍の谷。この おくに、さいごの ふういんが ある' },
 ];
 
 /**
@@ -1290,6 +1317,9 @@ const STAGE_VISUAL_PROFILES: StageVisualProfile[] = [
   { stageNo: 11, signature: 'void-lantern-abyss', atmosphere: '灯りだけが残る深い闇', propFamilies: ['灯火', '黒い石', '光の器'], mazeConcept: '集めた灯りで闇の道を保つ' },
   { stageNo: 12, signature: 'eerie-forest-mushroom', atmosphere: '湿った森と青緑の胞子', propFamilies: ['大樹', '倒木', '光るキノコ'], mazeConcept: '松明と足場を見極める森の三層' },
   { stageNo: 13, signature: 'sweet-potato-memory', atmosphere: '夕焼け色の甘くほろ苦い記憶', propFamilies: ['焼き菓子', '記憶の灯', '紫の花'], mazeConcept: '見つけた記憶を追って進む隠れ道' },
+  { stageNo: 14, signature: 'snow-shaved-ice-plain', atmosphere: '澄んだ冷気ときらめく氷', propFamilies: ['氷の結晶', '雪だまり', '青白い灯り'], mazeConcept: 'ひえた道を進み、こおりの宮殿へ向かう' },
+  { stageNo: 15, signature: 'desert-dried-persimmon', atmosphere: '乾いた風と干された甘み', propFamilies: ['干し柿のれん', '砂丘の岩', 'だいだい色の灯り'], mazeConcept: 'からからの道をたどり、封印の門へ' },
+  { stageNo: 16, signature: 'dragon-whisker-candy-valley', atmosphere: '熱気と金色のあめ細工', propFamilies: ['あめ細工の柱', '赤い灯り', '龍の岩'], mazeConcept: '熱をたよりに、龍の谷の最奥をめざす' },
 ];
 function getStageVisualProfile(stageNo: number): StageVisualProfile | null {
   return STAGE_VISUAL_PROFILES.find(profile => profile.stageNo === stageNo) || null;
@@ -1465,7 +1495,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51 };
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -1572,6 +1602,38 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['わすれてしまえ… ぜんぶ…'],
     ultimate: ['すべての きおくを くらいつくす…！！'],
   },
+  // 2026/11/20 追加: ステージ14〜16のボス
+  'キーンとひめ': {
+    attack: ['キーン！ あたまが いたく なるでしょ？', 'ひえひえに してあげる！'],
+    skill: ['もっと つめたく なあれ…'],
+    ultimate: ['キーーーン！！ ぜんぶ こおらせるわ！！'],
+  },
+  '高野豆腐将軍': {
+    attack: ['ひからびるまで しぼってやる！', 'ぬくもりを すいとるのだ！'],
+    skill: ['ほしかためて みせよう…'],
+    ultimate: ['すべての うるおいを いただく！！'],
+  },
+  '龍のひげ飴の精': {
+    attack: ['ひげで からめとってあげる', 'あまい あまい ひげだよ…'],
+    skill: ['ねばねば とけないよ…'],
+    ultimate: ['ひげあめの らせんで とじこめる…！！'],
+  },
+  // 菌王「ビブリオ大王」3段階(2026/11/20)
+  'ベタベタ菌王': {
+    attack: ['ベタベタ くっついて やる！', 'つけつけ つけつけ…'],
+    skill: ['どこにでも ついてやる…'],
+    ultimate: ['ぜんぶ ベタベタに してやるわ！！'],
+  },
+  'ぷくぷく菌王': {
+    attack: ['ふえる ふえる ふえるぞ！', 'ぷくぷく ふくらむぞ！'],
+    skill: ['あっというまに ふえてやる…'],
+    ultimate: ['むげんに ふえて みせよう！！'],
+  },
+  'のこりび菌王': {
+    attack: ['のこりびで やいてやる！', 'ぐぐぐ…まだ きえぬ！'],
+    skill: ['ねつに よわいと おもうなよ…'],
+    ultimate: ['おなかピーピーに してくれる！！'],
+  },
 };
 
 /**
@@ -1652,6 +1714,10 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   12: [0, 4, 5, 6, 12],
   // ステージ13の戦闘中の増援も、道中と同じ敵プールから選ぶ。
   13: [3, 6, 32, 34],
+  // 2026/11/20 追加: ステージ14〜16。専用の雑魚2種ずつ(ボスはSTAGE_BOSS_TYPE_IDX)
+  14: [43, 44],
+  15: [46, 47],
+  16: [49, 50],
 };
 
 /* =========================================================
@@ -1664,7 +1730,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11 };
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 16, 53: 16, 54: 16, 55: 16 };
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {

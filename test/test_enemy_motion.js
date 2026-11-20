@@ -1,6 +1,6 @@
 /*
   敵の技モーション: 得意な動き・遠距離の弾(bolt)のテスト (2026/11/19 追加)
-   ・敵ごとの「得意な動き」の表: 全43種が有効な動きだけを持ち、名前・属性で傾向が決まる。選び方が正しく配分される
+   ・敵ごとの「得意な動き」の表: 全56種が有効な動きだけを持ち、名前・属性で傾向が決まる。選び方が正しく配分される
    ・タイミング: bolt の長さと、弾が当たる瞬間(=ダメージが入る瞬間)が決まっている
    ・体の動き: 溜め→撃つ→余韻で、終わったら元の位置・向き・大きさに戻る
    ・弾の演出: 発射口で光が大きくなり、狙った相手に向かって飛び、当たる瞬間に消える。片付けで何も残らない
@@ -42,11 +42,11 @@ const api = pctx.api;
 // 実際の敵の一覧(名前・属性)を、定義ファイルから読む
 const typesSrc = read('js/models-enemy-types.ts');
 const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: 0x[0-9a-fA-F]+, build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], element: m[2] }));
-check('敵の定義を43種読み取れている(確認が空振りしていない)', enemies.length === 43, String(enemies.length));
+check('敵の定義を56種読み取れている(確認が空振りしていない)', enemies.length === 56, String(enemies.length));
 
 const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
 const allPools = enemies.map(e => ({ e, pool: api.getEnemyMotionPool(e) }));
-check('全43種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
+check('全56種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
 const top = (pool) => [...pool].sort((a, b) => b[1] - a[1])[0][0];
 const poolOf = (name, element) => api.getEnemyMotionPool({ name, element });
 check('おばけ・妖精・精霊・姫などは、光の弾(bolt)が一番出やすい',

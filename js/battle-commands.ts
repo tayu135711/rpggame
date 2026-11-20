@@ -1439,7 +1439,28 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
 function runBossVictorySequence(captured: boolean): void {
   const lines = (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(currentStageNo ?? 1) : null;
 
+  // 2026/11/20 追加: ステージ16は「龍のひげ飴の精 → 菌王3段階」の連戦。途中の段階では
+  // クリア扱いにせず、次の形態をボスの間に出す。最後の1体を倒した時だけ、会話と麹の精の加入のあと通常のクリア処理へ。
   const proceed = () => {
+    if (currentStageNo === 16 && currentMapMode === 'bossArena' && typeof window.stage16BossDefeated === 'function') {
+      const hasNext = window.stage16BossDefeated();
+      if (hasNext) {
+        setTimeout(() => showPostBattlePopups(() => {
+          endBattle();
+          setTimeout(() => { if (typeof window.spawnStage16NextBoss === 'function') window.spawnStage16NextBoss(); }, 500);
+        }), 900);
+        log('……まだ、終わっていない！');
+        return;
+      }
+      if (typeof window.runStage16Finale === 'function') {
+        window.runStage16Finale(finishClear);
+        return;
+      }
+    }
+    finishClear();
+  };
+
+  const finishClear = () => {
     if (currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
         && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
       takeoRecruited = true;

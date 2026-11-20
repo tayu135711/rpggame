@@ -236,6 +236,55 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateEffect: 'lifesteal', lifestealPct: 0.55,
     ultimateDesc: '甘い記憶を黒く染め、てき全員から すこしずつ 力を吸いとって 自らの糧にする',
     evolvedName: '終幕の記憶喰らい', evolvedBuild: buildYokanGeneralEvolved },
+  // 2026/11/20 追加: ステージ14〜16(最終章)。idx 43〜51。
+  // ・通常の敵は専用の必殺技を持たない(既存の通常敵と同じ)。必殺技はボスだけ。
+  // ・進化形(evolvedName/evolvedBuild)は用意していない。進化できない仲間として扱われる。
+  // ・弱点: 通常の敵は属性ルール(炎=ミネラル/自然=たんぱく質/水=脂質/闇=炭水化物/光=ビタミン)、
+  //   ボスは stomach.ts の ENEMY_SPECIFIC_WEAKNESS。
+  // --- ステージ14 ひえひえの雪国(idx 43〜45) ---
+  { name: 'いちごかき氷の精',     color: 0xf4a6c0, build: buildIceStrawberrySpirit, baseHp: 150, atk: 24, catchMod: 1.0,  element: 'water',
+    fleeResistance: 0.25, moveName: 'シャリシャリふぶき' },
+  { name: 'ソフトクリームスライム', color: 0xfff1d6, build: buildSoftServeSlime,      baseHp: 155, atk: 25, catchMod: 1.05, element: 'water',
+    fleeResistance: 0.25, moveName: 'とろとろタックル' },
+  { name: 'キーンとひめ',         color: 0xbfe6ff, build: buildIceHeadachePrincess, baseHp: 450, captureBaseHp: 405, atk: 38, catchMod: 0.45, element: 'light',
+    fleeResistance: 0.93, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'キーンとアイスずつう', ultimateMotion: 'scepter',
+    ultimateEffect: 'sleep', sleepChance: 0.35,
+    ultimateDesc: '冷たい氷のかけらを いっきに はなつ。あたまが キーンと いたくなり、ふらふらして ねむけに おそわれることがある' },
+  // --- ステージ15 ほしがきの砂漠(idx 46〜48) ---
+  { name: '干し柿ゴーレム',       color: 0xc9772b, build: buildDriedPersimmonGolem, baseHp: 160, atk: 26, catchMod: 1.0,  element: 'nature',
+    fleeResistance: 0.3, moveName: 'ほしがきパンチ' },
+  { name: 'するめん',             color: 0xe6c79a, build: buildSurumen,             baseHp: 165, atk: 26, catchMod: 1.05, element: 'water',
+    fleeResistance: 0.3, moveName: 'するめんムチ' },
+  { name: '高野豆腐将軍',         color: 0xd9b46a, build: buildKoyaTofuGeneral,     baseHp: 480, captureBaseHp: 432, atk: 39, catchMod: 0.45, element: 'light',
+    fleeResistance: 0.94, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'しみこみぎり', ultimateMotion: 'sword',
+    ultimateEffect: 'lifesteal', lifestealPct: 0.5,
+    ultimateDesc: 'スポンジのような からだで てき全員の うるおいを すいとり、自らの 力に かえる' },
+  // --- ステージ16 龍のひげ飴の谷(idx 49〜51) ---
+  { name: '杏仁豆腐の精',         color: 0xf7f1e1, build: buildAlmondTofuSprite,    baseHp: 170, atk: 27, catchMod: 1.0,  element: 'water',
+    fleeResistance: 0.3, moveName: 'ぷるぷるアタック' },
+  { name: '小籠包ボム',           color: 0xe9c48a, build: buildXiaolongbaoBomb,     baseHp: 175, atk: 28, catchMod: 1.0,  element: 'fire',
+    fleeResistance: 0.3, moveName: 'あつあつスープばくだん' },
+  { name: '龍のひげ飴の精',       color: 0xe8b04a, build: buildDragonBeardCandySpirit, baseHp: 520, captureBaseHp: 468, atk: 40, catchMod: 0.45, element: 'fire',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ひげあめまとい', ultimateMotion: 'breath',
+    ultimateEffect: 'bind',
+    ultimateDesc: '細く のびた あめの ひげで、てきの だれか一人を からめとる。からめとられると しばらく うごけなくなる' },
+  // --- ステージ16 菌王「ビブリオ大王」3段階(idx 52〜54) + いい菌の仲間(idx 55) ---
+  // 龍のひげ飴の精を倒すと、①→②→③の順に連戦になる(maze-stage14-16.ts の STAGE16_BOSS_CHAIN)。
+  // 菌王はつかまえられない(uncatchable)。倒したあと、麹の精(idx 55)が仲間になる。
+  { name: 'ベタベタ菌王',         color: 0x5a2f6e, build: buildKinKingSticky, baseHp: 480, captureBaseHp: 432, atk: 40, catchMod: 0.3, element: 'dark',
+    uncatchable: true, fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'ベタベタつけつけ', ultimateMotion: 'fist',
+    ultimateEffect: 'defDown', debuffDefMult: 1.35, debuffTurns: 2,
+    ultimateDesc: 'ベタベタの 体を なすりつけ、てき ぜんいんに くっつく。よごれで ぼうぎょりょくが さがる' },
+  { name: 'ぷくぷく菌王',         color: 0x2f8f86, build: buildKinKingPuffy,  baseHp: 540, captureBaseHp: 486, atk: 42, catchMod: 0.3, element: 'water',
+    uncatchable: true, fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'ぷくぷくぞうしょく', ultimateMotion: 'fist',
+    ultimateEffect: 'selfBuff', selfAtkBuffMult: 1.35, selfBuffTurns: 2,
+    ultimateDesc: 'ぐんぐん ふえて、自身の こうげきりょくを 2ターン あげる' },
+  { name: 'のこりび菌王',         color: 0x8a2a1c, build: buildKinKingEmber,  baseHp: 600, captureBaseHp: 540, atk: 44, catchMod: 0.3, element: 'fire',
+    uncatchable: true, fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'おなかピーピーのいっぱつ', ultimateMotion: 'breath',
+    ultimateEffect: 'spdDown', debuffSpdMult: 0.65, debuffTurns: 2,
+    ultimateDesc: 'のこりびの 熱い息を ふきかける。おなかが ピーピーに なり、すばやさが さがる' },
+  { name: '麹の精',               color: 0xfaf6e8, build: buildKojiSprite,    baseHp: 170, atk: 28, catchMod: 1.0,  element: 'nature',
+    fleeResistance: 0.3, moveName: 'ふわふわはっこう' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

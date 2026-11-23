@@ -139,7 +139,7 @@ interface SaveData {
   cooking?: { cookedMeals: any[]; activeMealName: string | null };
   compost?: CompostSaveState;
   // 2026/11/17 追加: 実りのオアシスイベントの周回・ボス進行状況。旧セーブでは未設定。
-  eventGarden?: { piratesDefeated: number; bossCleared: boolean; bossWins: number; claimedMilestones: number[]; claimedBossMilestones?: number[] };
+  eventGarden?: { piratesDefeated: number; bossCleared: boolean; bossWins: number; claimedMilestones: number[]; claimedBossMilestones?: number[]; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[] };
   // 2026/11/18 追加: おまつり屋台通りの進行(きょう渡した屋台・スタンプ)。旧セーブでは未設定。
   festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[]; migratedHarvest?: boolean };
   islandMovableDecorations?: IslandMovableDecorationSaveState;

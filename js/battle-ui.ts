@@ -623,7 +623,7 @@ function updateBattleHeader(): void {
   const stage = (typeof window.STAGES !== 'undefined' && typeof currentStageNo === 'number')
     ? window.STAGES.find((s: StageDef) => s.no === currentStageNo)
     : null;
-  const stageName = stage ? stage.name : 'ステージ';
+  const stageName = stage ? stage.name : (EVENT_STAGE_NAMES[currentStageNo as number] ?? 'ステージ');
   // 2026/10/07 変更: 中身が無い「+0%」を3つ並べていたのをやめ、実際に効いているボーナスだけ出す。
   // いま実際に効いているのは図鑑コンプリートの「けいけんち」だけ(ゴールド/ドロップのボーナスは未実装)。
   const chips = [`${stageName}`];
@@ -1523,13 +1523,19 @@ let bossReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
  * ボス撃破後、しばらくしてから島へ戻る。
  */
 function returnToIslandAfterBoss(): void {
-  try {
-    if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
-  } catch (err) {
-    const island = document.getElementById('island-overlay');
-    if (island) island.style.display = 'flex';
-  }
-  if (typeof window.showToast === 'function') window.showToast('しまに戻ってきた！');
+  const openIsland = () => {
+    try {
+      if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
+    } catch (err) {
+      const island = document.getElementById('island-overlay');
+      if (island) island.style.display = 'flex';
+    }
+    if (typeof window.showToast === 'function') window.showToast('しまに戻ってきた！');
+  };
+  // 2026/11/20 追加: ステージ16を最後までクリアした初回だけ、島へ戻る前にエンディング(スタッフロール)を流す。
+  // 流している間も、閉じたあとに必ず openIsland が呼ばれる(ending.ts)。
+  if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(openIsland)) return;
+  openIsland();
 }
 
 function scheduleBossReturn(delayMs: number = 15000, deferUntilResults: boolean = false): void {

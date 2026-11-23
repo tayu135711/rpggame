@@ -1442,6 +1442,16 @@ function runBossVictorySequence(captured: boolean): void {
   // 2026/11/20 追加: ステージ16は「龍のひげ飴の精 → 菌王3段階」の連戦。途中の段階では
   // クリア扱いにせず、次の形態をボスの間に出す。最後の1体を倒した時だけ、会話と麹の精の加入のあと通常のクリア処理へ。
   const proceed = () => {
+    // 2026/11/21 追加: イベント難破船(ステージ番号101)のボスを倒した時は、会話 → 報酬・ブルーチーズの精 → 通常のクリア処理。
+    if (currentStageNo === 101 && currentMapMode === 'bossArena' && typeof window.runEventWreckFinale === 'function') {
+      window.runEventWreckFinale(finishClear);
+      return;
+    }
+    // 第2章「忘れられた倉庫」(ステージ番号102): 会話 → 報酬・梅干しの精 → 通常のクリア処理。
+    if (currentStageNo === 102 && currentMapMode === 'bossArena' && typeof window.runEventWarehouseFinale === 'function') {
+      window.runEventWarehouseFinale(finishClear);
+      return;
+    }
     if (currentStageNo === 16 && currentMapMode === 'bossArena' && typeof window.stage16BossDefeated === 'function') {
       const hasNext = window.stage16BossDefeated();
       if (hasNext) {

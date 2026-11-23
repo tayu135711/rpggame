@@ -988,7 +988,10 @@ const NUTRIENT_COMBO_TABLE: Record<string, NutrientComboDef> = {
 /** 敵の主要な個別弱点定義 */
 const ENEMY_SPECIFIC_WEAKNESS: Record<string, Nutrient> = {
   '羊羹将軍': 'mineral',
-  'カビカビ船長': 'vitamin',
+  // 2026/11/21 変更: ビタミン → ミネラル。イベント難破船で本物の戦闘のボスになったため。塩にはカビを抑える力がある(塩漬け・梅干し)
+  'カビカビ船長': 'mineral',
+  // 第2章のボス。ビタミン(野菜・果物)で、棚の奥に忘れられた食べ物たちの「新鮮さ」を取りもどす
+  'たな卸し大佐': 'vitamin',
   'ホールケーキ王': 'mineral',
   'キングサーモン': 'fat',
   '大福おばけ': 'mineral',

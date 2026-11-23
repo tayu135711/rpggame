@@ -913,6 +913,19 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'ぷくぷく菌王':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
   'のこりび菌王':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
   '麹の精':                 { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  // 2026/11/21 追加: イベント難破船。カビたパン・みかん・ハムは傷みやすく、ブルーチーズ(発酵・熟成)は日持ちが長い
+  'カビパン海賊':           { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  'カビみかん砲手':         { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  'カビハム見張り':         { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  'カビカビ船長':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
+  'ブルーチーズの精':       { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  // 第2章「忘れられた倉庫」: 賞味期限(best)と消費期限(use)のちがいを、そのまま鮮度の設定にしている
+  //  ・缶づめ・卵・保存食は「賞味期限」(おいしさの目安。日持ちする)  ・お弁当は「消費期限」(安全の期限。短い)
+  '期限切れ缶づめ兵':       { deadlineType: 'best', bestBeforeMs: 24 * HOUR_MS, useByMs: 72 * HOUR_MS },
+  '期限切れおべんとう兵':   { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 45 * MINUTE_MS },
+  '期限切れ卵兵':           { deadlineType: 'best', bestBeforeMs: 3 * HOUR_MS,  useByMs: 9 * HOUR_MS },
+  'たな卸し大佐':           { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  '梅干しの精':             { deadlineType: 'best', bestBeforeMs: 36 * HOUR_MS, useByMs: 96 * HOUR_MS },
 };
 
 /* ---------------------------------------------------------
@@ -1058,6 +1071,12 @@ const BGM_PATHS: Record<string, string> = {
   boss15:     'audio/strong_enemy.mp3',      // ステージ15ボス(高野豆腐将軍)
   stage16:    'audio/mysterious_forest.mp3', // ステージ16(龍のひげ飴の谷)探索中
   boss16:     'audio/dragon_stage.mp3',      // ステージ16ボス(龍のひげ飴の精)
+  // 2026/11/21 追加: イベント難破船(ステージ番号101)。音源は余っていないので、雰囲気の合う既存曲を使い回す
+  stage101:   'audio/haunted_house.mp3',     // 難破船の探索中
+  boss101:    'audio/boss_alt3.mp3',         // カビカビ船長
+  // 第2章「忘れられた倉庫」(ステージ番号102)。こちらも既存曲の使い回し
+  stage102:   'audio/stage_generic1.mp3',    // 倉庫の探索中
+  boss102:    'audio/boss1.mp3',             // たな卸し大佐
   // 2026/08/17 追加: 各ステージの「村(入口の安全エリア)」共通BGM。
   // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
   // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
@@ -1223,8 +1242,20 @@ const CAPTURE_LEVEL_BOSS_BONUS   = 11; // 2026/09/13 修正: 「もっと強く�
  * @param {number} [stageNo] - 捕獲時のステージ番号
  * @returns {number}
  */
+/**
+ * 番号が大きい特別ステージ(イベント)の「強さの目安」。値は、通常ステージの何番相当のレベルにするか。
+ * 敵のレベルは「1 + 5 × (ステージ番号 − 1)」で決まるため、番号をそのまま使うと 101 で Lv500 になってしまう。
+ * 99 = 実りのオアシスの島(踏みつけ)、101 = 難破船(本物の戦闘)。(2026/11/21 追加)
+ */
+const STAGE_LEVEL_ALIAS: Record<number, number> = { 99: 9, 101: 9, 102: 11 };
+/** イベントなどのステージ名(STAGES に載っていない番号の表示用) */
+const EVENT_STAGE_NAMES: Record<number, string> = { 99: '実りのオアシス', 101: 'カビた難破船', 102: '忘れられた倉庫' };
+/** 図鑑などで「出現:◯◯」と出す時の名前。番号が100以上は「イベント」 */
+function formatStageLabel(stageNo: number): string {
+  return stageNo >= 100 ? 'イベント' : `ステージ${stageNo}`;
+}
 function calcCaptureLevel(rarity: Rarity | null | undefined, isBoss: boolean, stageNo?: number): number {
-  const stage = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
+  const stage = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1;
   let level = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   if (isBoss) level += CAPTURE_LEVEL_BOSS_BONUS;
   return Math.min(MAX_LEVEL, Math.max(1, level));
@@ -1495,7 +1526,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 101: 59, 102: 64 };
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -1634,6 +1665,18 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['ねつに よわいと おもうなよ…'],
     ultimate: ['おなかピーピーに してくれる！！'],
   },
+  // イベント難破船のボス(2026/11/21)
+  'カビカビ船長': {
+    attack: ['ワシの 船に ようこそ！', 'カビ カビ カビ…！'],
+    skill: ['じめじめ ぬるぬる…いい あんばいだ…'],
+    ultimate: ['わすれられた ものの うらみを くらえ！！'],
+  },
+  // 第2章のボス(2026/11/21)
+  'たな卸し大佐': {
+    attack: ['期限を 見ろと いうのか！', 'スタンプを おしてやる！'],
+    skill: ['たな卸しの じかんだ…'],
+    ultimate: ['「期限切れ」の スタンプを くらえ！！'],
+  },
 };
 
 /**
@@ -1718,6 +1761,10 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   14: [43, 44],
   15: [46, 47],
   16: [49, 50],
+  // 2026/11/21 追加: イベント「実りのオアシス 第1章」の難破船(ステージ番号101。STAGES には載せない特別枠)
+  101: [56, 57, 58],
+  // 第2章「忘れられた倉庫」(ステージ番号102)
+  102: [61, 62, 63],
 };
 
 /* =========================================================
@@ -1730,7 +1777,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 16, 53: 16, 54: 16, 55: 16 };
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 16, 53: 16, 54: 16, 55: 16, 60: 101, 65: 102 };
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
@@ -1762,6 +1809,9 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   5: { id: 'spirit-droplet',    name: '精霊の加護のしずく', desc: '修行を終えたあなたに、海の精霊がそっと分けてくれたひとしずく。' },
   6: { id: 'uni-crown-spike',   name: 'うに大王の王冠のとげ', desc: '「よくぞ このとげを くぐり抜けたな…」と唸った、うに大王の金色のとげ。' },
   7: { id: 'lava-steak-fat',    name: '溶岩ステーキ王の脂身のかけら', desc: '「この暑さの中、よく最後まで もつな……」と唸った、まだほんのり熱いままの脂身。' },
+  // 2026/11/21 追加: イベント難破船(ステージ番号101)のボス報酬
+  102: { id: 'colonel-expired-stamp', name: 'たな卸し大佐の期限切れスタンプ', desc: '「期限を見ずに、しまいこんだだけだった……」。倉庫の主が最後に手放した、赤い「期限切れ」のスタンプ。押す前に、まず期限を見よう。' },
+  101: { id: 'moldy-captain-hat', name: 'カビカビ船長の三角帽', desc: '「ワシらも、食べてほしかっただけなのに……」。食べ残されて忘れられた食べ物たちの船長が、最後に残していった帽子。' },
 };
 
 /* ---------------------------------------------------------
@@ -1931,6 +1981,9 @@ window.MAZE_BRAID_CHANCE = MAZE_BRAID_CHANCE;
 window.STAGE_BOSS_TYPE_IDX = STAGE_BOSS_TYPE_IDX;
 window.STAGE_MOB_TYPE_IDX = STAGE_MOB_TYPE_IDX;
 window.STORY_ITEMS = STORY_ITEMS;
+window.STAGE_LEVEL_ALIAS = STAGE_LEVEL_ALIAS;
+window.EVENT_STAGE_NAMES = EVENT_STAGE_NAMES;
+window.formatStageLabel = formatStageLabel;
 
 // 2026/08/28 追加(2周目の洗い出しで発見): typeof window.X === 'number' のような比較を
 // 「書き込み」と誤判定していたため1周目で見逃していた分。MAZE_COLS/MAZE_ROWS/CELLは特に、

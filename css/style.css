@@ -11423,3 +11423,45 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-actions #btn-cmd-back {
   grid-column: 1 / -1;
 }
+
+
+/* =========================================================
+   エンディング(スタッフロール) 2026/11/20 追加 — js/ending.ts
+   黒い画面に、文字が下から上へゆっくり流れる。--ending-end は ending.ts が実際の高さから決める。
+========================================================= */
+:root {
+  --ending-bg: #05030a;        /* エンディングの黒い背景 */
+  --ending-text: #fff6e0;      /* 本文の文字色 */
+  --ending-accent: #ffd166;    /* タイトル・ボタンの黄色 */
+  --ending-sub: #9fd8ff;       /* 見出しの水色 */
+  --ending-btn-text: #3a2400;  /* 黄色いボタンの上の文字色 */
+}
+#ending-overlay {
+  position: fixed; inset: 0; z-index: calc(var(--z-fade) + 10);
+  background: var(--ending-bg); color: var(--ending-text); overflow: hidden;
+  display: flex; justify-content: center;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+#ending-overlay .ending-scroll {
+  width: min(560px, 90vw); text-align: center;
+  transform: translateY(100vh);
+  animation: ending-roll 60s linear forwards;
+}
+@keyframes ending-roll {
+  from { transform: translateY(100vh); }
+  to   { transform: translateY(var(--ending-end, -1200px)); }
+}
+#ending-overlay .ending-title { font-size: 1.7rem; font-weight: 800; letter-spacing: 0.08em; margin: 0 0 4.5rem; color: var(--ending-accent); line-height: 1.5; }
+#ending-overlay .ending-block { margin: 0 0 4rem; }
+#ending-overlay .ending-heading { font-size: 0.95rem; letter-spacing: 0.2em; color: var(--ending-sub); margin-bottom: 1rem; }
+#ending-overlay .ending-line { font-size: 1.25rem; line-height: 2; }
+#ending-overlay .ending-skip,
+#ending-overlay .ending-close {
+  position: absolute; right: 14px; top: calc(14px + env(safe-area-inset-top, 0px));
+  background: rgba(255,255,255,0.12); color: var(--ending-text); border: 1px solid rgba(255,255,255,0.35);
+  border-radius: 999px; padding: 8px 18px; font-size: 0.95rem; cursor: pointer;
+}
+#ending-overlay .ending-close {
+  right: auto; left: 50%; top: auto; bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); padding: 12px 28px; font-size: 1.1rem; background: var(--ending-accent); color: var(--ending-btn-text); border: none; font-weight: 700;
+}

@@ -2211,7 +2211,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
 }
 
 function rollDisplayLevelForStage(stageNo: number | null | undefined, isBoss: boolean): number {
-  const stage = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
+  const stage = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1;
   const base1 = typeof window.CAPTURE_LEVEL_BASE_STAGE1 !== 'undefined' ? window.CAPTURE_LEVEL_BASE_STAGE1 : 1;
   const perStage = typeof window.CAPTURE_LEVEL_PER_STAGE !== 'undefined' ? window.CAPTURE_LEVEL_PER_STAGE : 5;
   let base = base1 + perStage * (stage - 1);

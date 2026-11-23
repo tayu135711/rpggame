@@ -74,6 +74,7 @@ const PRECACHE_URLS = [
   './js/models-stage11.js',
   './js/models-stage12.js',
   './js/models-stage14-16.js',
+  './js/models-event-wreck.js',
   './js/models-stage4-5-sculpt.js',
   './js/models-stage6-8-sculpt.js',
   './js/models-stage9-16-sculpt.js',
@@ -96,6 +97,7 @@ const PRECACHE_URLS = [
   './js/maze-stage12.js',
   './js/maze-stage13.js',
   './js/maze-stage14-16.js',
+  './js/ending.js',
   './js/village-town.js', // 2026/10/01 追加: 村の刷新
   './js/party.js',
   './js/freshness.js',

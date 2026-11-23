@@ -17,13 +17,13 @@ const legacyScripts = [
   'js/models-scenery.ts', 'js/models-stage1.ts', 'js/models-stage2-3.ts',
   'js/models-stage4-5.ts', 'js/models-stage6.ts', 'js/models-stage7.ts',
   'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',
-  'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts', 'js/models-enemy-types.ts', 'js/story-entrance.ts',
+  'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-event-wreck.ts', 'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts', 'js/models-enemy-types.ts', 'js/story-entrance.ts',
   'js/knowledge.ts', 'js/maze-render.ts', 'js/maze-generate.ts',
   'js/maze-stage1.ts', 'js/maze-stage2.ts', 'js/maze-stage3.ts',
   'js/maze-stage4.ts', 'js/maze-stage5.ts', 'js/maze-stage6.ts',
   'js/maze-stage7.ts', 'js/maze-stage8.ts', 'js/maze-stage9.ts',
   'js/maze-stage10.ts', 'js/maze-stage11.ts', 'js/maze-stage12.ts',
-  'js/maze-stage13.ts', 'js/maze-stage14-16.ts', 'js/village-town.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
+  'js/maze-stage13.ts', 'js/maze-stage14-16.ts', 'js/ending.ts', 'js/village-town.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
   // 2026/09/28 追加: お絵かきイベント/おえかき小屋(character-draw.ts)。ここに無いと、
   // index.html側のscriptタグ(コメントアウト済み)ではなくこの一覧が実際の読み込み経路のため、
   // 本番では機能ごと未ロードになる。island-scene.ts/save.tsより前(依存: party.ts/story.ts/config.ts)。

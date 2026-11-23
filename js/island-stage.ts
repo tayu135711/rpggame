@@ -1583,7 +1583,7 @@ function selectEventStage(tileEl: HTMLElement): void {
     discovery.innerHTML = `
       <div class="stage-discovery-label">第1章の目標とクリア後チャレンジ</div>
       <div class="stage-discovery-mood">海賊を撃退して源泉を解放しよう。物語はこの章で完結！</div>
-      <div class="stage-discovery-foods"><span>海賊8体 → 船長戦</span><span>ジャンプで3回攻撃</span></div>
+      <div class="stage-discovery-foods"><span>海賊8体 → 船長戦</span><span>体当たりで3回攻撃</span></div>
       <div class="stage-discovery-hint">累積報酬：海賊5 / 15 / 30 / 50体（${claimed.length}/4）・船長3 / 5 / 10勝（${claimedBoss.length}/3）</div>
     `;
   }
@@ -2362,12 +2362,29 @@ btnDepart.addEventListener('click', () => {
 });
 
 /**
+ * 最終章(ステージ14〜16)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
+ * ステージの解放は本来「前のステージのボスを倒した瞬間」にだけ起きる。ステージ14〜16を足す前に
+ * ステージ13をクリア済みのセーブでは、その瞬間がもう過ぎているため、何もしないと14が開かないままになる。
+ * 何度呼んでも安全。(2026/11/20 追加)
+ */
+function reconcileLateStageUnlocks(): void {
+  if (typeof STAGES === 'undefined' || typeof openedChestIds === 'undefined') return;
+  for (let no = 13; no <= 15; no++) {
+    if (!openedChestIds.has(`stage-cleared:${no}`)) continue;
+    const next = STAGES.find(s => s.no === no + 1);
+    if (next && !next.unlocked) next.unlocked = true;
+  }
+}
+window.reconcileLateStageUnlocks = reconcileLateStageUnlocks;
+
+/**
  * 機能スイッチ(config.ts FEATURE_FLAGS)で EX を隠している間、ステージ11の解放条件を付け替える。
  * 本来ステージ11は「EXステージを7つクリア」でしか開かない。EXを隠すと永久に開かなくなるので、
  * 代わりに「ステージ10が開いた(=ステージ9をクリアした)」時点で開く。何度呼んでも安全。
  * 旧セーブ(すでにステージ10が開いているデータ)にも、ステージ選択画面を開いた時に効く。
  */
 function reconcileFeatureFlagUnlocks(): void {
+  if (typeof reconcileLateStageUnlocks === 'function') reconcileLateStageUnlocks();
   if (window.FEATURE_FLAGS?.exStages) return;
   if (typeof STAGES === 'undefined') return;
   const st10 = STAGES.find(s => s.no === 10);

@@ -91,7 +91,7 @@ for (const no of [14, 15, 16]) {
 console.log('\n[ステージ16の連戦: 菌王3段階 + 麹の精]');
 const KIN = ['ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
 check('ENEMY_TYPES の52〜55番が 菌王3段階 + 麹の精', KIN.every((n, i) => names[52 + i] === n) && names[55] === '麹の精', names.slice(52, 56).join(','));
-check('敵は全部で56種', names.length === 56, String(names.length));
+check('敵は全部で66種(イベントの第1章・第2章の10体を含む)', names.length === 66, String(names.length));
 for (const n of KIN) {
   const blk = typesSrc.slice(typesSrc.indexOf(`{ name: '${n}'`), typesSrc.indexOf(`{ name: '${n}'`) + 600);
   check(`${n} はつかまえられない(uncatchable)`, /uncatchable: true/.test(blk));

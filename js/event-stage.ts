@@ -9,7 +9,7 @@
  * 2. 海賊ゾンビの襲来:
  *    お宝と実りを狙って海賊ゾンビが徘徊！
  *    プレイヤーを見つけると赤くブルブル激しく震えてタメてから、急ダッシュで猛追してくる！
- *    上からジャンプで踏みつけるか戦闘で倒すと、大量コイン・野いちご・木の実をドロップ！
+ *    ぶつかって倒すと、コイン・野いちご・木の実をドロップ！
  * 3. たい肥の丘（丘くん）:
  *    消費期限の切れた仲間や、ゾンビから奪還した栄養を投入して丘を育てる。
  * 4. 旅のひろい屋（実りの物々交換所）:
@@ -58,7 +58,7 @@ interface EventGardenFoe {
 
 let eventGardenSceneActive = false;
 let eventGardenTime = 0;
-let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | null = null;
+let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | null = null;
 let eventGardenKeyWasDown = false;
 
 // イベントステージ用の装飾・島オブジェクト保持
@@ -75,6 +75,14 @@ interface EventGardenSaveState {
   bossWins: number;
   claimedMilestones: number[];
   claimedBossMilestones: number[];
+  /** 難破船のボス(本物のカビカビ船長)を倒した回数 */
+  wreckClears: number;
+  /** 難破船クリア回数の追加報酬(3・5・10回)のうち、受け取り済みのもの */
+  claimedWreckMilestones: number[];
+  /** 倉庫(第2章)のボス(たな卸し大佐)を倒した回数 */
+  warehouseClears: number;
+  /** 倉庫クリア回数の追加報酬(3・5・10回)のうち、受け取り済みのもの */
+  claimedWarehouseMilestones: number[];
 }
 let eventGardenProgress: EventGardenSaveState = {
   piratesDefeated: 0,
@@ -82,6 +90,10 @@ let eventGardenProgress: EventGardenSaveState = {
   bossWins: 0,
   claimedMilestones: [],
   claimedBossMilestones: [],
+  wreckClears: 0,
+  claimedWreckMilestones: [],
+  warehouseClears: 0,
+  claimedWarehouseMilestones: [],
 };
 let eventGardenBoss: any = null;
 let eventGardenBossHp = 3;
@@ -91,6 +103,16 @@ let eventGardenKillsSinceBoss = 0; // 船長を倒してから撃退した海賊
 const EVENT_GARDEN_BOSS_REMATCH_KILLS = 8;
 let eventGardenQuestHud: HTMLElement | null = null;
 
+// 難破船(船長の影を倒すと島の奥に現れる。本物のカビカビ船長がいる迷路への入口)。迷路はステージ番号101(maze-stage14-16.ts)
+const EVENT_WRECK_X = 8.5;
+const EVENT_WRECK_Z = -8.5;
+let eventGardenWreckBuilt = false;
+
+// 第2章「忘れられた倉庫」(難破船を1回クリアすると島の左奥に開く。迷路はステージ番号102)
+const EVENT_WAREHOUSE_X = -8.5;
+const EVENT_WAREHOUSE_Z = -8.5;
+let eventGardenWarehouseBuilt = false;
+
 function getEventGardenSaveState(): EventGardenSaveState {
   return {
     piratesDefeated: Math.max(0, Math.floor(eventGardenProgress.piratesDefeated || 0)),
@@ -98,6 +120,10 @@ function getEventGardenSaveState(): EventGardenSaveState {
     bossWins: Math.max(0, Math.floor(eventGardenProgress.bossWins || 0)),
     claimedMilestones: [...new Set(eventGardenProgress.claimedMilestones || [])],
     claimedBossMilestones: [...new Set(eventGardenProgress.claimedBossMilestones || [])],
+    wreckClears: Math.max(0, Math.floor(eventGardenProgress.wreckClears || 0)),
+    claimedWreckMilestones: [...new Set(eventGardenProgress.claimedWreckMilestones || [])],
+    warehouseClears: Math.max(0, Math.floor(eventGardenProgress.warehouseClears || 0)),
+    claimedWarehouseMilestones: [...new Set(eventGardenProgress.claimedWarehouseMilestones || [])],
   };
 }
 
@@ -111,6 +137,14 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
       : [],
     claimedBossMilestones: Array.isArray(raw.claimedBossMilestones)
       ? [...new Set(raw.claimedBossMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
+      : [],
+    wreckClears: Math.max(0, Math.floor(Number(raw.wreckClears) || 0)),
+    claimedWreckMilestones: Array.isArray(raw.claimedWreckMilestones)
+      ? [...new Set(raw.claimedWreckMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
+      : [],
+    warehouseClears: Math.max(0, Math.floor(Number(raw.warehouseClears) || 0)),
+    claimedWarehouseMilestones: Array.isArray(raw.claimedWarehouseMilestones)
+      ? [...new Set(raw.claimedWarehouseMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
       : [],
   };
   updateEventGardenQuestHud();
@@ -128,8 +162,10 @@ function updateEventGardenQuestHud(): void {
   const nextBossMilestone = [3, 5, 10].find(n => n > eventGardenProgress.bossWins && !eventGardenProgress.claimedBossMilestones.includes(n));
   const objective = bossUnlocked
     ? (eventGardenProgress.bossCleared
-      ? `★ 第1章クリア！源泉は解放された\n船長撃破 ${eventGardenProgress.bossWins}回 / 再戦可能`
-      : `⚔ カビカビ船長に挑戦！\nジャンプで踏みつけて HP ${eventGardenBossHp}/3`)
+      ? (eventGardenProgress.wreckClears >= 1
+        ? `★ 難破船クリア ${eventGardenProgress.wreckClears}回 / 倉庫クリア ${eventGardenProgress.warehouseClears}回\n島の左奥に「忘れられた倉庫」が開いている`
+        : `★ 船長の影を撃破！ 島の奥の難破船へ\n難破船クリア ${eventGardenProgress.wreckClears}回 / 影との再戦 ${eventGardenProgress.bossWins}回`)
+      : `⚔ 船長の影に挑戦！\n体当たりで HP ${eventGardenBossHp}/3`)
     : `海賊ゾンビを撃退 ${defeated}/8体\nあと ${Math.max(0, 8 - defeated)}体で船長が出現`;
   const pirateGoal = nextMilestone ? `次の討伐報酬：${nextMilestone}体` : '海賊討伐報酬コンプリート';
   const bossGoal = nextBossMilestone ? `船長討伐報酬：${eventGardenProgress.bossWins}/${nextBossMilestone}勝` : '船長討伐報酬コンプリート';
@@ -142,9 +178,9 @@ function mountEventGardenQuestHud(): void {
     hud.id = 'event-garden-quest-hud';
     hud.innerHTML = `
       <span class="event-garden-quest-kicker">EVENT EPISODE 01</span>
-      <strong class="event-garden-quest-title">実りのオアシス ― 源泉を取り戻せ</strong>
+      <strong class="event-garden-quest-title">実りのオアシス ― 難破船と倉庫</strong>
       <div id="event-garden-quest-status" aria-live="polite"></div>
-      <div class="event-garden-quest-rewards">海賊討伐 5 / 15 / 30 / 50体 ＋ 船長 3 / 5 / 10勝で追加報酬</div>
+      <div class="event-garden-quest-rewards">海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫 各3 / 5 / 10回で追加報酬</div>
     `;
     document.body.appendChild(hud);
     eventGardenQuestHud = hud;
@@ -307,10 +343,11 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
   if (typeof window.showDialogue !== 'function') return;
   const defeated = eventGardenProgress.piratesDefeated;
   window.showDialogue([
-    { name: '旅のひろい屋', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビたちが島の源泉を封じ、実りが少なくなってしまったんだ。船長を追い払い、源泉を取り戻してほしい！' },
-    { name: '旅のひろい屋', text: `①【海賊ゾンビを8体撃退】\n外周のゾンビを上からジャンプで踏みつけよう。現在 ${defeated}/8体。8体撃退すると、源泉の前にカビカビ船長が現れるよ！` },
-    { name: '旅のひろい屋', text: '②【カビカビ船長との決戦】\n船長にはジャンプ攻撃を3回当てよう。赤い目をよく見て、近づいたらタイミングよく踏みつけるんだ。倒せば源泉が解放され、この章の物語は完結するよ。' },
-    { name: '旅のひろい屋', text: '③【やりこみ報酬】\nゾンビ撃退5・15・30・50体で追加報酬！船長は何度でも再戦できて、3・5・10勝でも特別報酬がもらえるよ。再戦のたびにゴールドや実りも手に入るから、交換素材を集めよう。' },
+    { name: '旅のひろい屋', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビたちが島の源泉を封じ、実りが少なくなってしまったんだ。まず島を荒らす船長の影を追い払って、そのあと島の奥に現れる難破船で、本物のカビカビ船長を倒してほしい！' },
+    { name: '旅のひろい屋', text: `①【海賊ゾンビを8体撃退】\n外周のゾンビに体当たりしよう(ぶつかると倒せるよ)。現在 ${defeated}/8体。8体撃退すると、源泉の前に船長の影が現れるよ！` },
+    { name: '旅のひろい屋', text: '②【船長の影との戦い】\n影には体当たりを3回当てよう。近づいてぶつかると1回当たるよ。少し間をおいて、次を当てるんだ。倒すと、島の奥に難破船が現れるよ。' },
+    { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。倒すと源泉が戻って、いいカビの仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
     { name: '旅のひろい屋', text: '④【島の施設】\n丘くんに消費期限切れの仲間を預けて育てたり、ぼくと野いちご・木の実を交換したりもできるよ。南の船かリタイアボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
@@ -354,6 +391,236 @@ function interactWithCompostInGarden(): void {
   }
 }
 
+/** 難破船(島の奥に打ち上げられた海賊船)。船長の影を倒すと現れる。入口の操作は updateEventStageGarden */
+function buildEventWreck(scene: any): void {
+  if (eventGardenWreckBuilt || !scene) return;
+  eventGardenWreckBuilt = true;
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9, flatShading: true });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x4a3320, roughness: 0.9, flatShading: true });
+  // 船体(少しかたむいて、砂に打ち上げられている)
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.5, 2.3), woodMat);
+  hull.position.set(0, 0.7, 0);
+  hull.rotation.z = 0.1;
+  g.add(hull);
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.8, 4), woodMat);
+  bow.rotation.z = -Math.PI / 2;
+  bow.rotation.x = Math.PI / 4;
+  bow.position.set(3.2, 0.65, 0);
+  g.add(bow);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.12, 2.1), darkWoodMat);
+  deck.position.set(0, 1.5, 0);
+  deck.rotation.z = 0.1;
+  g.add(deck);
+  // 板の継ぎ目
+  [-1.8, -0.6, 0.6, 1.8].forEach(px => {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.4, 2.32), darkWoodMat);
+    plank.position.set(px, 0.7, 0);
+    plank.rotation.z = 0.1;
+    g.add(plank);
+  });
+  // マストとやぶれた帆
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.17, 4.4, 7), darkWoodMat);
+  mast.position.set(-0.4, 3.6, 0);
+  mast.rotation.z = 0.14;
+  g.add(mast);
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.2), new THREE.MeshStandardMaterial({ color: 0xe8dcc0, side: THREE.DoubleSide, roughness: 1 }));
+  sail.position.set(-0.5, 3.8, 0.05);
+  sail.rotation.z = 0.14;
+  g.add(sail);
+  // 入口(船体の穴)と緑に光るランタン
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x0c1410, roughness: 1 }));
+  door.position.set(0, 0.8, 1.2);
+  g.add(door);
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0x7dffc6 }));
+  lantern.position.set(1.0, 1.7, 1.2);
+  g.add(lantern);
+  // カビ(青緑の斑点)
+  const moldMat = new THREE.MeshStandardMaterial({ color: 0x4fae93, roughness: 1, flatShading: true });
+  [[-2.0, 1.0, 1.2], [1.8, 0.4, 1.2], [-1.0, 1.6, 1.0], [2.2, 1.5, 0.6], [-0.6, 0.3, 1.2], [0.8, 1.7, -0.8], [-2.2, 0.5, -1.2]].forEach(([x, y, z], i) => {
+    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.26 + (i % 3) * 0.08, 7, 6), moldMat);
+    spot.scale.set(1.3, 0.55, 1);
+    spot.position.set(x!, y!, z!);
+    g.add(spot);
+  });
+  g.position.set(EVENT_WRECK_X, 0, EVENT_WRECK_Z);
+  g.rotation.y = -Math.PI / 4; // 入口(+z側)が島の中心を向く
+  scene.add(g);
+  eventGardenDecorations.push(g);
+  if (typeof (window as any).buildAltarPlaque === 'function') {
+    const sign = (window as any).buildAltarPlaque([
+      { text: '難破船', size: 40, color: '#2a3a30' },
+      { text: 'Z / Enter で 乗りこむ', size: 24, color: '#4a6a58' },
+    ], '#e6f3e8', '#4f8a6a', 2.2, 0.7);
+    sign.position.set(EVENT_WRECK_X - 3.6, 0.9, EVENT_WRECK_Z + 3.6);
+    sign.rotation.y = -Math.PI / 4;
+    scene.add(sign);
+    eventGardenDecorations.push(sign);
+  }
+}
+
+/** 難破船の入口: 乗りこむと、島を出て迷路(ステージ番号101)が始まる */
+function enterEventWreck(): void {
+  const go = () => {
+    leaveEventGardenStage(false);
+    if (typeof (window as any).setupStage101Floor1 === 'function') (window as any).setupStage101Floor1();
+  };
+  if (typeof window.openConfirmDialog === 'function') {
+    window.openConfirmDialog({
+      message: '難破船に乗りこみますか？\n中は迷路で、奥には本物のカビカビ船長がいます。\n(おすすめ: ステージ9クリア以上)',
+      yesLabel: '乗りこむ',
+      noLabel: 'やめておく',
+      onYes: go,
+    });
+  } else {
+    go();
+  }
+}
+
+/** 忘れられた倉庫(第2章。難破船を1回クリアすると島の左奥に開く)。入口の操作は updateEventStageGarden */
+function buildEventWarehouse(scene: any): void {
+  if (eventGardenWarehouseBuilt || !scene) return;
+  eventGardenWarehouseBuilt = true;
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a929c, roughness: 0.9, flatShading: true });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x4a525c, roughness: 0.8, flatShading: true });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.7, flatShading: true });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.6, 3.4), wallMat);
+  body.position.y = 1.3;
+  g.add(body);
+  // かたむいた2枚の屋根
+  [-1, 1].forEach(sd => {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.15, 2.1), roofMat);
+    roof.position.set(0, 3.0, sd * 0.9);
+    roof.rotation.x = sd * 0.38;
+    g.add(roof);
+  });
+  // 大きな入口(両開きの扉)と、赤い「期限切れ」の帯
+  [-0.45, 0.45].forEach(dx => {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.0, 0.12), metalMat);
+    door.position.set(dx, 1.0, 1.72);
+    g.add(door);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, 0.06), new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.6, roughness: 0.4 }));
+    handle.position.set(dx * 0.35, 1.0, 1.8);
+    g.add(handle);
+  });
+  const band = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.26, 0.14), new THREE.MeshStandardMaterial({ color: 0xc8322a, roughness: 0.7 }));
+  band.position.set(0, 2.2, 1.74);
+  g.add(band);
+  // 外に積まれたダンボール箱
+  const crateMat = new THREE.MeshStandardMaterial({ color: 0xb98b5a, roughness: 0.9, flatShading: true });
+  [[-2.1, 0.4, 2.0, 0.8, 0.2], [-1.35, 0.3, 2.2, 0.6, -0.15], [-2.0, 1.1, 2.0, 0.6, 0.3], [2.1, 0.35, 2.1, 0.7, -0.2]].forEach(([x, y, z, sz, ry]) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(sz!, sz!, sz!), crateMat);
+    crate.position.set(x!, y!, z!);
+    crate.rotation.y = ry!;
+    g.add(crate);
+  });
+  // 琥珀色のランタン
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc86a }));
+  lantern.position.set(1.5, 2.0, 1.85);
+  g.add(lantern);
+  g.position.set(EVENT_WAREHOUSE_X, 0, EVENT_WAREHOUSE_Z);
+  g.rotation.y = Math.PI / 4; // 入口(+z側)が島の中心を向く
+  scene.add(g);
+  eventGardenDecorations.push(g);
+  if (typeof (window as any).buildAltarPlaque === 'function') {
+    const sign = (window as any).buildAltarPlaque([
+      { text: '忘れられた倉庫', size: 36, color: '#2a2e36' },
+      { text: 'Z / Enter で 入る', size: 24, color: '#5a6470' },
+    ], '#e8ecf0', '#6a7480', 2.4, 0.7);
+    sign.position.set(EVENT_WAREHOUSE_X + 3.6, 0.9, EVENT_WAREHOUSE_Z + 3.6);
+    sign.rotation.y = Math.PI / 4;
+    scene.add(sign);
+    eventGardenDecorations.push(sign);
+  }
+}
+
+/** 倉庫の入口: 入ると、島を出て迷路(ステージ番号102)が始まる */
+function enterEventWarehouse(): void {
+  const go = () => {
+    leaveEventGardenStage(false);
+    if (typeof (window as any).setupStage102Floor1 === 'function') (window as any).setupStage102Floor1();
+  };
+  if (typeof window.openConfirmDialog === 'function') {
+    window.openConfirmDialog({
+      message: '忘れられた倉庫に入りますか？\n中は迷路で、奥には倉庫の主「たな卸し大佐」がいます。\n(おすすめ: ステージ11クリア以上)',
+      yesLabel: '入る',
+      noLabel: 'やめておく',
+      onYes: go,
+    });
+  } else {
+    go();
+  }
+}
+
+/**
+ * イベント各章のボスを倒した時の報酬。初回は大きく、2回目以降は小さく、3・5・10回で追加報酬。
+ *   難破船(第1章 / カビカビ船長) と 倉庫(第2章 / たな卸し大佐) で、金額の表と、数える項目が別。
+ * 戦闘後の流れ(maze-stage14-16.ts の runEventWreckFinale / runEventWarehouseFinale)から呼ばれる。表示用のメッセージを返す。
+ */
+function grantEventChapterRewards(kind: 'wreck' | 'warehouse'): { firstClear: boolean; messages: string[] } {
+  const tables = {
+    wreck: {
+      label: '難破船', clearsKey: 'wreckClears', claimedKey: 'claimedWreckMilestones',
+      first: { coins: 1200, berries: 6, nuts: 5 }, repeat: { coins: 400, berries: 2, nuts: 1 },
+      milestones: [
+        { count: 3, coins: 600, berries: 4, nuts: 3 },
+        { count: 5, coins: 1200, berries: 6, nuts: 5 },
+        { count: 10, coins: 3000, berries: 12, nuts: 10 },
+      ],
+    },
+    warehouse: {
+      label: '倉庫', clearsKey: 'warehouseClears', claimedKey: 'claimedWarehouseMilestones',
+      first: { coins: 1800, berries: 8, nuts: 6 }, repeat: { coins: 600, berries: 3, nuts: 2 },
+      milestones: [
+        { count: 3, coins: 900, berries: 5, nuts: 4 },
+        { count: 5, coins: 1800, berries: 8, nuts: 6 },
+        { count: 10, coins: 4500, berries: 15, nuts: 12 },
+      ],
+    },
+  };
+  const t = tables[kind];
+  const progress: any = eventGardenProgress;
+  const firstClear = !(progress[t.clearsKey] > 0);
+  progress[t.clearsKey] = (progress[t.clearsKey] || 0) + 1;
+  if (!Array.isArray(progress[t.claimedKey])) progress[t.claimedKey] = [];
+  const compostState = typeof window.getCompostSaveState === 'function'
+    ? window.getCompostSaveState()
+    : { berries: 0, nuts: 0, growth: 0 };
+  const base = firstClear ? t.first : t.repeat;
+  let coins = base.coins;
+  compostState.berries += base.berries;
+  compostState.nuts += base.nuts;
+  compostState.growth += 2;
+  const messages: string[] = [`${t.label}クリア！ +${coins}G / 野いちご+${base.berries} / 木の実+${base.nuts}`];
+  for (const m of t.milestones) {
+    if (progress[t.clearsKey] >= m.count && !progress[t.claimedKey].includes(m.count)) {
+      progress[t.claimedKey].push(m.count);
+      coins += m.coins;
+      compostState.berries += m.berries;
+      compostState.nuts += m.nuts;
+      compostState.growth += 1;
+      messages.push(`★ ${t.label}${m.count}回クリア！ +${m.coins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
+    }
+  }
+  if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);
+  if (typeof window.coins === 'number') window.coins += coins;
+  if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  updateEventGardenQuestHud();
+  return { firstClear, messages };
+}
+
+/** 難破船(第1章)のクリア報酬 */
+function grantEventWreckClearRewards(): { firstClear: boolean; messages: string[] } {
+  return grantEventChapterRewards('wreck');
+}
+
+/** 倉庫(第2章)のクリア報酬 */
+function grantEventWarehouseClearRewards(): { firstClear: boolean; messages: string[] } {
+  return grantEventChapterRewards('warehouse');
+}
+
 /** 桟橋の船を調べて島へ戻る処理 */
 function returnToIslandFromGarden(): void {
   if (typeof window.openConfirmDialog === 'function') {
@@ -371,7 +638,7 @@ function returnToIslandFromGarden(): void {
 }
 
 /** イベントステージを片付けて島へ帰還する */
-function leaveEventGardenStage(): void {
+function leaveEventGardenStage(toIsland: boolean = true): void {
   eventGardenSceneActive = false;
   unmountEventGardenQuestHud();
   eventGardenBoss = null;
@@ -417,8 +684,8 @@ function leaveEventGardenStage(): void {
     forageNpc.visible = false;
   }
 
-  // 島のオーバーレイを開く
-  if (typeof (window as any).openIslandOverlay === 'function') {
+  // 島のオーバーレイを開く(難破船へ向かう時は開かない)
+  if (toIsland && typeof (window as any).openIslandOverlay === 'function') {
     (window as any).openIslandOverlay();
   }
 }
@@ -541,7 +808,7 @@ function spawnEventGardenFoe(f: EventGardenFoe, angle?: number): void {
   f.g.userData.spawnCount = f.spawnCount;
 }
 
-/** 海賊ゾンビをジャンプで踏みつけた、または倒したときの処理 */
+/** 海賊ゾンビに体当たりして倒したときの処理 */
 function defeatEventGardenFoe(f: EventGardenFoe, isJumpStomp: boolean): void {
   if (!f.alive) return;
   f.alive = false;
@@ -607,10 +874,10 @@ function defeatEventGardenFoe(f: EventGardenFoe, isJumpStomp: boolean): void {
       eventGardenBoss.visible = true;
       if (typeof window.showDialogue === 'function') {
         window.showDialogue(isFirstAppearance ? [
-          { name: '案内', text: '海賊ゾンビを8体撃退した！源泉を封じていたカビカビ船長が姿を現した！' },
-          { name: 'カビカビ船長', text: 'ここから先は通さんぞ！ジャンプで3回、ワシを踏みつけてみろ！' },
+          { name: '案内', text: '海賊ゾンビを8体撃退した！源泉を封じていた船長の影が姿を現した！' },
+          { name: '船長の影', text: 'ここから先は通さんぞ！体当たりで3回、ワシにぶつかってみろ！' },
         ] : [
-          { name: 'カビカビ船長', text: 'リベンジに来たぞ！今度こそ負けん！（ジャンプで3回踏みつけよう）' },
+          { name: '船長の影', text: 'リベンジに来たぞ！今度こそ負けん！（体当たりで3回ぶつかろう）' },
         ]);
       }
     }
@@ -621,12 +888,12 @@ function defeatEventGardenFoe(f: EventGardenFoe, isJumpStomp: boolean): void {
   if (typeof window.showToast === 'function') {
     window.showToast(isJumpStomp
       ? `ナイスストンプ！ 海賊ゾンビ撃退！ +${earnedCoins}G / 野いちご+1 / 木の実+1`
-      : `海賊ゾンビを撃退！ +${earnedCoins}G / 野いちご+1 / 木の実+1`);
+      : `海賊ゾンビを撃退！ +${earnedCoins}G / 野いちご+1 / 木の実+1`); // isJumpStomp は今は常に false(ジャンプ操作が無いため)。将来ジャンプを足した時のために残している
     if (milestoneMessage) window.showToast(milestoneMessage);
   }
 }
 
-/** 源泉を封じているイベントボスを作る。3回のジャンプ踏みつけで撃破できる。 */
+/** 源泉を封じているイベントボス(船長の影)を作る。3回の体当たりで撃破できる。 */
 function buildEventGardenBoss(scene: any): any {
   const group = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4b245f, roughness: 0.62 });
@@ -667,8 +934,8 @@ function buildEventGardenBoss(scene: any): any {
   }
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const plaque = (window as any).buildAltarPlaque([
-      { text: 'カビカビ船長', size: 34, color: '#fff4d7' },
-      { text: 'JUMP × 3', size: 23, color: '#ffcb65' },
+      { text: '船長の影', size: 34, color: '#fff4d7' },
+      { text: '体当たり × 3', size: 23, color: '#ffcb65' },
     ], '#43204e', '#e0a93c', 2.5, 0.72);
     plaque.position.set(0, 5.25, 0);
     group.add(plaque);
@@ -687,6 +954,7 @@ function defeatEventGardenBoss(): void {
   eventGardenBoss.visible = false;
   eventGardenProgress.bossCleared = true;
   eventGardenProgress.bossWins += 1;
+  if (firstClear && (window as any).scene) buildEventWreck((window as any).scene); // 難破船が島の奥に現れる
   eventGardenKillsSinceBoss = 0;
 
   const compostState = typeof window.getCompostSaveState === 'function'
@@ -728,23 +996,23 @@ function defeatEventGardenBoss(): void {
 
   if (typeof window.showDialogue === 'function') {
     window.showDialogue(firstClear ? [
-      { name: 'カビカビ船長', text: 'ぐわああっ！封印が解けちまった……！源泉の光を返す！' },
-      { name: '旅のひろい屋', text: '源泉が輝きを取り戻した！これでオアシスに実りが戻るね。ありがとう！' },
-      { name: '案内', text: '【第1章 完】実りのオアシスの物語はここで完結！海賊ゾンビの討伐報酬や船長との再戦は、これからも何度でも挑戦できるよ。' },
+      { name: '船長の影', text: 'ぐわああっ！……影が、ほどけていく……。' },
+      { name: '旅のひろい屋', text: '源泉の光が少しもどった！ でも、まだ完全じゃない。本物の船長は、島の奥に流れついた難破船にいるみたい。' },
+      { name: '案内', text: '島の奥に「難破船」が現れた！ 乗りこんで、本物のカビカビ船長を倒そう。(おすすめ: ステージ9クリア以上)' },
     ] : [
-      { name: 'カビカビ船長', text: 'また負けたぁ！だが、次こそは勝つぞ……！' },
+      { name: '船長の影', text: 'また負けたぁ！だが、次こそは勝つぞ……！' },
       { name: '旅のひろい屋', text: `再戦ありがとう！ ${rewardCoins}Gと実りを受け取ってね。` },
     ]);
   }
   if (typeof window.showToast === 'function') {
     window.showToast(firstClear
-      ? `第1章クリア！ +${rewardCoins}G / 野いちご+5 / 木の実+4`
+            ? `船長の影を撃破！ 難破船が現れた！ +${rewardCoins}G / 野いちご+5 / 木の実+4`
       : `船長再戦クリア！ +${rewardCoins}G / 野いちご+2 / 木の実+1`);
     bonusMessages.forEach(message => window.showToast(message));
   }
 }
 
-function updateEventGardenBoss(dt: number, px: number, pz: number, py: number): void {
+function updateEventGardenBoss(dt: number, px: number, pz: number): void {
   if (!eventGardenBoss) return;
   eventGardenBossCooldown = Math.max(0, eventGardenBossCooldown - dt);
   eventGardenBossPromptCooldown = Math.max(0, eventGardenBossPromptCooldown - dt);
@@ -761,7 +1029,10 @@ function updateEventGardenBoss(dt: number, px: number, pz: number, py: number): 
   const distance = Math.hypot(dx, dz);
   if (distance > 2.15 || eventGardenBossCooldown > 0) return;
 
-  if (py > 0.85) {
+  // 2026/11/21 修正: 以前は「ジャンプで上から踏む(プレイヤーの高さ > 0.85)」が条件だったが、
+  // このゲームにはジャンプ操作が無く、船長の影は永遠に倒せなかった。海賊ゾンビと同じく、ぶつかるだけで1回当たる
+  // (次に当たるまで 1.05 秒あく)。
+  {
     eventGardenBossHp = Math.max(0, eventGardenBossHp - 1);
     eventGardenBossCooldown = 1.05;
     eventGardenBoss.scale.set(1.12, 0.88, 1.12);
@@ -773,11 +1044,8 @@ function updateEventGardenBoss(dt: number, px: number, pz: number, py: number): 
     if (eventGardenBossHp <= 0) {
       defeatEventGardenBoss();
     } else if (typeof window.showToast === 'function') {
-      window.showToast(`ナイスストンプ！ 船長のHP ${eventGardenBossHp}/3`);
+      window.showToast(`ナイスヒット！ 船長の影のHP ${eventGardenBossHp}/3`);
     }
-  } else if (eventGardenBossPromptCooldown <= 0) {
-    eventGardenBossPromptCooldown = 2.2;
-    if (typeof window.showToast === 'function') window.showToast('カビカビ船長は強敵！ジャンプして上から踏みつけよう！');
   }
 }
 
@@ -949,6 +1217,13 @@ function setupEventStageGarden(): void {
   scene.add(boat);
   eventGardenDecorations.push(boat);
 
+  // 難破船(船長の影を倒したことがあれば最初から。初回は倒した瞬間に現れる)
+  eventGardenWreckBuilt = false;
+  if (eventGardenProgress.bossCleared) buildEventWreck(scene);
+  // 倉庫(第2章): 難破船を1回クリアしていれば開いている
+  eventGardenWarehouseBuilt = false;
+  if (eventGardenProgress.wreckClears >= 1) buildEventWarehouse(scene);
+
   // 看板
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const boatSign = (window as any).buildAltarPlaque([
@@ -1092,9 +1367,9 @@ function setupEventStageGarden(): void {
   // 初回訪問会話
   if (typeof (window as any).showDialogueOnce === 'function') {
     (window as any).showDialogueOnce('seenEventStageGardenIntro_v4', [
-      { name: '案内', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビが島の源泉を封じ、オアシスの実りを奪ってしまいました。船長を追い払い、源泉を取り戻そう！' },
-      { name: '案内', text: `まずは外周の海賊ゾンビを8体撃退。上からジャンプで踏みつけると倒せます。現在の累計は ${eventGardenProgress.piratesDefeated}体です。` },
-      { name: '案内', text: '8体撃退するとカビカビ船長が出現！ジャンプで3回踏みつければ、この章の物語は完結です。クリア後も海賊討伐5・15・30・50体、船長3・5・10勝の追加報酬を目指して何度でも挑戦できます。' },
+      { name: '案内', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビが島の源泉を封じ、オアシスの実りを奪ってしまいました。まず船長の影を追い払い、島の奥に現れる難破船で、本物の船長を倒そう！' },
+      { name: '案内', text: `まずは外周の海賊ゾンビを8体撃退。体当たり(ぶつかる)だけで倒せます。現在の累計は ${eventGardenProgress.piratesDefeated}体です。` },
+      { name: '案内', text: '8体撃退すると船長の影が出現！体当たりで3回ぶつかると、島の奥に難破船が現れます。難破船の中は迷路で、本物のカビカビ船長との戦いが待っています(おすすめ: ステージ9クリア以上)。難破船を1回クリアすると、島の左奥に第2章「忘れられた倉庫」が開きます(おすすめ: ステージ11クリア以上)。クリア後も、海賊討伐・影との再戦・難破船と倉庫のクリア報酬を目指して何度でも挑戦できます。' },
       { name: '案内', text: '島の施設も活用しよう。丘くんに仲間を預けて丘を育てたり、旅のひろい屋と野いちご・木の実を交換したりできます。南の船からいつでも帰還できます。' },
     ]);
   }
@@ -1251,9 +1526,8 @@ function updateEventStageGarden(dt: number): void {
     // 接触判定は移動後の座標で再計算し、突進のすり抜けを抑える。
     const contactDistance = Math.hypot(px - f.x, pz - f.z);
     if (contactDistance < 1.35) {
-      // 上からジャンプで踏みつけたか？
-      const isStomp = py > 0.85;
-      defeatEventGardenFoe(f, isStomp);
+      // ぶつかると倒せる(ジャンプ操作は無い)。
+      defeatEventGardenFoe(f, false);
     }
   });
 
@@ -1289,19 +1563,27 @@ function updateEventStageGarden(dt: number): void {
     else f.g.rotation.y = Math.atan2(px - f.x, pz - f.z);
   });
 
-  // ⑥ カビカビ船長：3回のジャンプ踏みつけで決着。
-  updateEventGardenBoss(dt, px, pz, py);
+  // ⑥ 船長の影：3回の体当たりで決着。
+  updateEventGardenBoss(dt, px, pz);
 
   // ⑥ NPC・施設とのインタラクト距離チェック
   const distCompost  = Math.hypot(px - (-3.5), pz - 0.5);
   const distForage   = Math.hypot(px - 3.5, pz - 0.5);
   const distBoat     = Math.hypot(px - 0, pz - 9.5);
   const distHelpSign = Math.hypot(px - (-1.8), pz - 9.5);
+  const distWreck    = eventGardenWreckBuilt ? Math.hypot(px - EVENT_WRECK_X, pz - EVENT_WRECK_Z) : Infinity;
+  const distWarehouse = eventGardenWarehouseBuilt ? Math.hypot(px - EVENT_WAREHOUSE_X, pz - EVENT_WAREHOUSE_Z) : Infinity;
 
-  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | null = null;
+  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | null = null;
   let hintText: string | null = null;
 
-  if (distHelpSign <= 2.2) {
+  if (distWreck <= 3.4) {
+    target = 'wreck';
+    hintText = 'Z / Enter / Space で 難破船に乗りこむ';
+  } else if (distWarehouse <= 3.4) {
+    target = 'warehouse';
+    hintText = 'Z / Enter / Space で 倉庫に入る';
+  } else if (distHelpSign <= 2.2) {
     target = 'helpSign';
     hintText = 'Z / Enter / Space で あそびかたの手引きを読む';
   } else if (distCompost <= 2.2) {
@@ -1342,6 +1624,10 @@ function updateEventStageGarden(dt: number): void {
       interactWithCompostInGarden();
     } else if (target === 'forage') {
       talkToForageNpcInGarden();
+    } else if (target === 'wreck') {
+      enterEventWreck();
+    } else if (target === 'warehouse') {
+      enterEventWarehouse();
     } else if (target === 'boat') {
       returnToIslandFromGarden();
     }
@@ -1354,3 +1640,5 @@ function updateEventStageGarden(dt: number): void {
 (window as any).updateEventStageGarden = updateEventStageGarden;
 (window as any).leaveEventGardenStage = leaveEventGardenStage;
 (window as any).openHarvestTradeModal = openHarvestTradeModal;
+(window as any).grantEventWreckClearRewards = grantEventWreckClearRewards;
+(window as any).grantEventWarehouseClearRewards = grantEventWarehouseClearRewards;

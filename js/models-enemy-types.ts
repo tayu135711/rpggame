@@ -285,6 +285,38 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateDesc: 'のこりびの 熱い息を ふきかける。おなかが ピーピーに なり、すばやさが さがる' },
   { name: '麹の精',               color: 0xfaf6e8, build: buildKojiSprite,    baseHp: 170, atk: 28, catchMod: 1.0,  element: 'nature',
     fleeResistance: 0.3, moveName: 'ふわふわはっこう' },
+  // --- イベント「実りのオアシス 第1章」難破船(idx 56〜60) ---
+  // テーマは「食べ残されて忘れられた食べ物」と、カビ。難易度の目安はステージ9前後(STAGE_LEVEL_ALIAS)。
+  // 弱点は属性ルール(闇=炭水化物/光=ビタミン/自然=たんぱく質)で、食べ物の栄養と対応させてある。
+  // ボスの弱点は stomach.ts の ENEMY_SPECIFIC_WEAKNESS(ミネラル=塩はカビを抑える)。
+  // 進化形は用意していない。
+  { name: 'カビパン海賊',         color: 0xd9a05b, build: buildMoldyBreadPirate,     baseHp: 130, atk: 21, catchMod: 1.1,  element: 'dark',
+    fleeResistance: 0.25, moveName: 'カビカビカトラス' },
+  { name: 'カビみかん砲手',       color: 0xf08a24, build: buildMoldyMandarinGunner,  baseHp: 135, atk: 22, catchMod: 1.1,  element: 'light',
+    fleeResistance: 0.25, moveName: 'みかんほうだん' },
+  { name: 'カビハム見張り',       color: 0xe58a9a, build: buildMoldyHamLookout,      baseHp: 140, atk: 22, catchMod: 1.1,  element: 'nature',
+    fleeResistance: 0.25, moveName: 'ぼうえんきょうごつん' },
+  { name: 'カビカビ船長',         color: 0x2f5f55, build: buildMoldyCaptain,         baseHp: 360, captureBaseHp: 324, atk: 34, catchMod: 0.45, element: 'fire',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ぬるぬるカビぎり', ultimateMotion: 'sword',
+    ultimateEffect: 'defDown', debuffDefMult: 1.3, debuffTurns: 2,
+    ultimateDesc: '忘れられた食べ物たちの うらみを こめた カビを ふりまく。あびると ぼうぎょりょくが さがる' },
+  { name: 'ブルーチーズの精',     color: 0xf5d66b, build: buildBlueCheeseSprite,     baseHp: 175, atk: 28, catchMod: 1.0,  element: 'water',
+    fleeResistance: 0.3, moveName: 'あおかびアタック' },
+  // --- 第2章「忘れられた倉庫」(idx 61〜65) ---
+  // テーマは「賞味期限と消費期限のちがい」。難易度の目安はステージ11前後(STAGE_LEVEL_ALIAS の 102)。
+  // 弱点: 缶づめ=ミネラル(炎) / おべんとう=炭水化物(闇) / 卵=たんぱく質(自然)。ボスは stomach.ts でビタミン。進化形は無し。
+  { name: '期限切れ缶づめ兵',     color: 0xb8c0c8, build: buildExpiredCanSoldier,    baseHp: 150, atk: 25, catchMod: 1.1,  element: 'fire',
+    fleeResistance: 0.25, moveName: 'カンカンやりづき' },
+  { name: '期限切れおべんとう兵', color: 0x7a2a22, build: buildExpiredBentoSoldier,  baseHp: 150, atk: 25, catchMod: 1.1,  element: 'dark',
+    fleeResistance: 0.25, moveName: 'ぎゅうぎゅうタックル' },
+  { name: '期限切れ卵兵',         color: 0xf3e2c4, build: buildExpiredEggGuard,      baseHp: 155, atk: 26, catchMod: 1.1,  element: 'nature',
+    fleeResistance: 0.25, moveName: 'わりたてパンチ' },
+  { name: 'たな卸し大佐',         color: 0xb98b5a, build: buildInventoryColonel,     baseHp: 400, captureBaseHp: 360, atk: 38, catchMod: 0.45, element: 'light',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'たな卸しチェック', ultimateMotion: 'fist',
+    ultimateEffect: 'spdDown', debuffSpdMult: 0.7, debuffTurns: 2,
+    ultimateDesc: '「期限切れ」の 大きな スタンプを おしつける。おされると 動きが にぶくなる' },
+  { name: '梅干しの精',           color: 0xc2303a, build: buildUmeboshiSprite,       baseHp: 180, atk: 29, catchMod: 1.0,  element: 'fire',
+    fleeResistance: 0.3, moveName: 'すっぱアタック' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

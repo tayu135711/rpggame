@@ -2698,8 +2698,10 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
     assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
     assert(dex.includes('Math.atan2(dx, dz)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
   });
-  test('イベント第1章: 船長撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
-    assert(event.includes('【第1章 完】実りのオアシスの物語はここで完結'), 'ボス撃破で章の物語が完結する');
+  test('イベント第1章: 船長の影を倒すと難破船が現れ、難破船のボス撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
+    // 2026/11/21 変更: 踏みつけの「船長の影」は前半。本物のカビカビ船長は難破船の迷路(ステージ番号101)で戦い、そこで章が完結する。
+    assert(event.includes('島の奥に「難破船」が現れた！') && event.includes('buildEventWreck((window as any).scene)'), '船長の影を倒すと難破船が現れる');
+    assert(event.includes('function grantEventWreckClearRewards') && event.includes('wreckClears'), '難破船のボス撃破で報酬と達成回数が記録される');
     assert(event.includes('claimedBossMilestones') && event.includes('{ count: 3, coins: 500') && event.includes('{ count: 5, coins: 1000') && event.includes('{ count: 10, coins: 2500'), '船長3/5/10勝の段階報酬がある');
     assert(save.includes('claimedBossMilestones?: number[]'), '新しい達成済み報酬をセーブデータに含める');
   });

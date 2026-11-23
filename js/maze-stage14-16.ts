@@ -8,6 +8,11 @@
      15 ほしがきの砂漠     … 干す  (水がないと菌は増えない)      ボス: 高野豆腐将軍
      16 龍のひげ飴の谷     … 加熱  (菌をやっつける)              ボス: 龍のひげ飴の精(→ 菌王は別途)
    ステージごとの関数(setupStage14 など)は、一番下で window に公開している。
+
+   2026/11/21 追加: イベント「実りのオアシス 第1章」の難破船(ステージ番号101)と、第2章の倉庫(102)も、同じ型で作っている。
+     102 忘れられた倉庫(期限切れの食べ物) … 難破船を1回クリアすると、島の左奥に入口が開く。ボスはたな卸し大佐。
+     101 難破船(カビた海賊船)  … 島(event-stage.ts)から入り、迷路 → ボス(カビカビ船長)。村は無い。
+     ステージ番号101は STAGES には載せない特別枠(強さの目安は config.ts の STAGE_LEVEL_ALIAS)。
 ========================================================= */
 
 interface LateStageTheme {
@@ -81,6 +86,40 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     secretMessage: 'あめ細工の かげに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
+  101: {
+    no: 101, villageSeed: 0, floorSeed: 1010200, bossSeed: 1010300,
+    bossName: 'カビカビ船長',
+    mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り'],
+    fog: 0x1d3a33, fogNear: 7, fogFar: 26, bg: 0x10241f, hemi: 0.75, sun: 0.4,
+    villageWall: 0x5a4a2e, villageFloor: 0x3a2f1e,
+    wall: 0x6b5a3a, floor: 0x3d3222, bossWall: 0x4a3a24, bossFloor: 0x2a2418,
+    glow: 0x6fe0b8, rock: 0x4a5a42,
+    introGuide: '難破船：船長室を目指そう',
+    floorGuide: '難破船の船内：カビの道をたどって船長室へ',
+    bossGuide: '船長室：カビカビ船長に立ちむかおう',
+    gateLabel: '船長室へ すすみますか？',
+    gateDesc: '食べ残されて 忘れられた 食べ物たちの 船長が いる場所だ',
+    mapLabel: 'イベント (難破船の船内)',
+    secretMessage: '船底に かくれていた 箱を みつけた！',
+    roomCount: 1,
+  },
+  102: {
+    no: 102, villageSeed: 0, floorSeed: 1020200, bossSeed: 1020300,
+    bossName: 'たな卸し大佐',
+    mobNames: ['期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵'],
+    fog: 0x2a2f36, fogNear: 8, fogFar: 28, bg: 0x1a1e24, hemi: 0.8, sun: 0.45,
+    villageWall: 0x5a6470, villageFloor: 0x2e3238,
+    wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
+    glow: 0xffc86a, rock: 0x9a6f42,
+    introGuide: '忘れられた倉庫：奥の事務室を目指そう',
+    floorGuide: '倉庫の棚の間：期限切れの食べ物の道をたどろう',
+    bossGuide: '倉庫の事務室：たな卸し大佐に立ちむかおう',
+    gateLabel: '事務室へ すすみますか？',
+    gateDesc: '期限を見ずに しまいこんだ 倉庫の主が いる場所だ',
+    mapLabel: 'イベント (忘れられた倉庫)',
+    secretMessage: '棚のうらに かくれていた 箱を みつけた！',
+    roomCount: 1,
+  },
 };
 
 /* ---------------------------------------------------------
@@ -144,7 +183,11 @@ function spawnStage16NextBoss() {
 
 /** 最後の1体を倒したあと: 会話 → 麹の精が仲間になる → (続けて)通常のクリア処理 */
 function runStage16Finale(next: () => void) {
-  const done = () => { grantKojiSprite(); next(); };
+  const done = () => {
+    grantKojiSprite();
+    if (typeof window.queueEnding === 'function') window.queueEnding(); // 島へ戻る時にエンディングを流す(初回のみ)
+    next();
+  };
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage16FinalVictory) {
     showDialogueOnce('stage16FinalVictory', (STORY as any).stage16FinalVictory, done);
   } else {
@@ -152,14 +195,16 @@ function runStage16Finale(next: () => void) {
   }
 }
 
-/** 麹の精を仲間にする(捕獲と同じ作り方。戦闘が終わるときにパーティ/ボックスへ入る) */
-function grantKojiSprite() {
-  if (typeof openedChestIds === 'undefined' || openedChestIds.has('stage16-koji-joined')) return;
-  const type = ENEMY_TYPES.find((e: any) => e.name === '麹の精');
+/**
+ * 仲間にする(捕獲と同じ作り方。戦闘が終わるときにパーティ/ボックスへ入る)。
+ * joinedMarker は「もう仲間にした」記録(openedChestIds に入るのでセーブされる)。二重に仲間にならない。
+ */
+function grantRecruitByName(typeName: string, joinedMarker: string, rarity: number = 4) {
+  if (typeof openedChestIds === 'undefined' || openedChestIds.has(joinedMarker)) return;
+  const type = ENEMY_TYPES.find((e: any) => e.name === typeName);
   if (!type) return;
-  const rarity = 4;
   const baseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : (type.baseHp as number);
-  const level = (typeof window.calcCaptureLevel === 'function') ? window.calcCaptureLevel(rarity, false, 16) : 1;
+  const level = (typeof window.calcCaptureLevel === 'function') ? window.calcCaptureLevel(rarity as any, false, currentStageNo ?? 16) : 1;
   const mpMax = (typeof window.calcMaxMp === 'function') ? window.calcMaxMp(level) : 30;
   const stats = (typeof window.calcRecruitStats === 'function')
     ? window.calcRecruitStats(baseHp, false)
@@ -171,12 +216,49 @@ function grantKojiSprite() {
   };
   if (typeof window.initFreshness === 'function') window.initFreshness(fighter);
   pendingRecruits.push({ fighter, type } as any);
-  openedChestIds.add('stage16-koji-joined');
+  openedChestIds.add(joinedMarker);
   if (typeof window.markMonsterCaught === 'function') {
     const first = window.markMonsterCaught(type.name);
     if (first && typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(type);
   }
-  if (typeof window.showToast === 'function') window.showToast('麹の精が なかまに なった！');
+  if (typeof window.showToast === 'function') window.showToast(`${type.name}が なかまに なった！`);
+}
+
+/** 麹の精を仲間にする(ステージ16のクリア報酬) */
+function grantKojiSprite() {
+  grantRecruitByName('麹の精', 'stage16-koji-joined');
+}
+
+/** 倉庫(イベント第2章)の最後: 会話 → 報酬(コイン・実り)と梅干しの精 → (続けて)通常のクリア処理 */
+function runEventWarehouseFinale(next: () => void) {
+  const done = () => {
+    let messages: string[] = [];
+    if (typeof window.grantEventWarehouseClearRewards === 'function') messages = window.grantEventWarehouseClearRewards().messages;
+    grantRecruitByName('梅干しの精', 'event-warehouse-ume-joined');
+    if (typeof window.showToast === 'function') messages.forEach(m => window.showToast(m));
+    next();
+  };
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage102FinalVictory) {
+    showDialogueOnce('stage102FinalVictory', (STORY as any).stage102FinalVictory, done);
+  } else {
+    done();
+  }
+}
+
+/** 難破船(イベント)の最後: 会話 → 報酬(コイン・実り)とブルーチーズの精 → (続けて)通常のクリア処理 */
+function runEventWreckFinale(next: () => void) {
+  const done = () => {
+    let messages: string[] = [];
+    if (typeof window.grantEventWreckClearRewards === 'function') messages = window.grantEventWreckClearRewards().messages;
+    grantRecruitByName('ブルーチーズの精', 'event-wreck-cheese-joined');
+    if (typeof window.showToast === 'function') messages.forEach(m => window.showToast(m));
+    next();
+  };
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage101FinalVictory) {
+    showDialogueOnce('stage101FinalVictory', (STORY as any).stage101FinalVictory, done);
+  } else {
+    done();
+  }
 }
 
 function lateStageTheme(no: number): LateStageTheme {
@@ -383,7 +465,13 @@ window.stage16BossDefeated = stage16BossDefeated;
 window.spawnStage16NextBoss = spawnStage16NextBoss;
 window.runStage16Finale = runStage16Finale;
 window.grantKojiSprite = grantKojiSprite;
+window.grantRecruitByName = grantRecruitByName;
+window.runEventWreckFinale = runEventWreckFinale;
+window.runEventWarehouseFinale = runEventWarehouseFinale;
 [14, 15, 16].forEach((no) => {
   window['setupStage' + no] = () => setupLateStage(no);
   window['setupStage' + no + 'Floor1'] = () => setupLateStageFloor1(no);
 });
+// イベント難破船(ステージ番号101)は村が無く、島(event-stage.ts)の入口から迷路へ入る。
+window.setupStage101Floor1 = () => setupLateStageFloor1(101);
+window.setupStage102Floor1 = () => setupLateStageFloor1(102); // 第2章「忘れられた倉庫」

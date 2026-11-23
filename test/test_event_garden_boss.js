@@ -33,5 +33,61 @@ test('撃退数・船長勝利・受け取り済み報酬はセーブに入り�
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8'), /restoreEventGardenSaveState\(data\.eventGarden/);
 });
 
+
+// ---- 2026/11/21 追加: 船長の影は「ジャンプ操作が無くても」倒せる(以前は倒せないバグだった) ----
+// このゲームにはジャンプ操作が無く、プレイヤーの高さ(py)はいつも0。以前は「py > 0.85」でないと当たらず、
+// 船長の影が永遠に倒せなかった(=難破船にも行けなかった)。
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+test('船長の影の判定に「プレイヤーの高さ(ジャンプ)」を条件にしていない', () => {
+  assert.ok(!/py\s*>\s*0\.\d+/.test(src), 'event-stage.ts に高さの条件(py > ...)が残っている');
+  assert.doesNotMatch(src, /function updateEventGardenBoss\([^)]*py/);
+});
+test('地面にいる(高さ0の)ままぶつかるだけで、船長の影は3回で倒れる', () => {
+  const start = src.indexOf('function updateEventGardenBoss');
+  const fnSrc = src.slice(start, src.indexOf('\n}\n', start) + 3);
+  const hpOrbs = [{ visible: true }, { visible: true }, { visible: true }];
+  const log = { defeated: 0, toasts: [] };
+  const ctx = {
+    eventGardenBoss: { visible: true, position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 }, scale: { set() {} }, children: [], userData: { hpOrbs } },
+    eventGardenBossHp: 3, eventGardenBossCooldown: 0, eventGardenBossPromptCooldown: 0, eventGardenTime: 0,
+    spawnGardenBurst() {}, updateEventGardenQuestHud() {},
+    defeatEventGardenBoss() { log.defeated++; },
+    window: { setTimeout: () => 0, showToast: (m) => log.toasts.push(m) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(transformSync(path.join(__dirname, '..', 'js', 'event-stage.ts'), fnSrc).code, ctx);
+  const step = (dt) => ctx.updateEventGardenBoss(dt, 0.8, 0.6); // 距離1.0(2.15以内)。高さの引数は無い
+  step(0.016);
+  assert.strictEqual(ctx.eventGardenBossHp, 2, '1回ぶつかると HP 3 → 2');
+  step(0.016);
+  assert.strictEqual(ctx.eventGardenBossHp, 2, '当たった直後は(1.05秒の間)次が当たらない');
+  step(1.1);
+  assert.strictEqual(ctx.eventGardenBossHp, 1, '間をおいて2回目で HP 1');
+  step(1.1);
+  assert.strictEqual(ctx.eventGardenBossHp, 0, '3回目で HP 0');
+  assert.strictEqual(log.defeated, 1, '倒した処理(defeatEventGardenBoss)が1回だけ呼ばれる');
+  assert.ok(hpOrbs.every(o => o.visible === false), '体力玉が全部消える');
+  assert.ok(log.toasts.some(m => m.includes('船長の影のHP 2/3')), 'ヒットの表示が出る');
+});
+test('遠く(2.15より離れている)ではぶつからない', () => {
+  const start = src.indexOf('function updateEventGardenBoss');
+  const fnSrc = src.slice(start, src.indexOf('\n}\n', start) + 3);
+  const ctx = {
+    eventGardenBoss: { visible: true, position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 }, scale: { set() {} }, children: [], userData: { hpOrbs: [] } },
+    eventGardenBossHp: 3, eventGardenBossCooldown: 0, eventGardenBossPromptCooldown: 0, eventGardenTime: 0,
+    spawnGardenBurst() {}, updateEventGardenQuestHud() {}, defeatEventGardenBoss() {}, window: { setTimeout: () => 0, showToast() {} },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(transformSync(path.join(__dirname, '..', 'js', 'event-stage.ts'), fnSrc).code, ctx);
+  ctx.updateEventGardenBoss(0.016, 5, 5);
+  assert.strictEqual(ctx.eventGardenBossHp, 3);
+});
+test('説明文に「ジャンプ」を要求する文言が残っていない(ジャンプ操作が無いため)', () => {
+  const texts = [src, fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8')].join('\n');
+  const bad = texts.split('\n').filter(l => /ジャンプ/.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l) && !/isJumpStomp/.test(l));
+  assert.deepStrictEqual(bad, [], bad.join('\n'));
+});
+
 console.log(`\n船長の再戦テスト: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed ? 1 : 0);

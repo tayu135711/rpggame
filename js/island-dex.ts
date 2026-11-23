@@ -1626,7 +1626,7 @@ function renderDexGrid() {
       <option value="all" ${dexFilter === 'all' ? 'selected' : ''}>すべて</option>
       <option value="unseen" ${dexFilter === 'unseen' ? 'selected' : ''}>未発見のみ</option>
       <option value="uncaught" ${dexFilter === 'uncaught' ? 'selected' : ''}>未捕獲のみ</option>
-      ${stageOptions.map(stage => `<option value="stage-${stage}" ${dexFilter === `stage-${stage}` ? 'selected' : ''}>ステージ${stage}</option>`).join('')}
+      ${stageOptions.map(stage => `<option value="stage-${stage}" ${dexFilter === `stage-${stage}` ? 'selected' : ''}>${formatStageLabel(stage as number)}</option>`).join('')}
     </select>`;
     (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
       dexFilter = (event.target as HTMLSelectElement).value;
@@ -1675,7 +1675,7 @@ function renderDexGrid() {
           <div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>
           <div class="dex-cell-num">No.${idx + 1}</div>
           <div class="dex-cell-name">？？？</div>
-          ${homeStage ? `<div class="dex-cell-home">出現:ステージ${homeStage}</div>` : ''}
+          ${homeStage ? `<div class="dex-cell-home">出現:${formatStageLabel(homeStage)}</div>` : ''}
         </div>`;
     }
     const iconUrl = getMonsterTypeIconUrl(type as unknown as Parameters<typeof getMonsterTypeIconUrl>[0], false);

@@ -82,6 +82,7 @@
     "js/models-stage11.ts",
     "js/models-stage12.ts",
     "js/models-stage14-16.ts",
+    "js/models-event-wreck.ts",
     "js/models-stage4-5-sculpt.ts",
     "js/models-stage6-8-sculpt.ts",
     "js/models-stage9-16-sculpt.ts",
@@ -93,6 +94,7 @@
     "js/maze-stage12.ts",
     "js/maze-stage13.ts",
     "js/maze-stage14-16.ts",
+    "js/ending.ts",
     "js/village-town.ts",
     "js/event-stage.ts"
   ]

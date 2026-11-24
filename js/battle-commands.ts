@@ -146,11 +146,7 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleActionVariant = 'wide';
   battleCameraActionLocked = true; // ワイド画面に固定する演出中は自動リセットを止める
-  if (typeof (window as any).triggerScreenFlashGlobal === 'function') {
-    (window as any).triggerScreenFlashGlobal('#ffffff', 0.22);
-  }
-  if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.14);
-  if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus('なかまぜんいんで総攻撃！');
+  if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus('なかまみんなで攻撃中！');
   else log('パーティ ぜんいんの こうげき！');
   await wait(350); // カメラが切り替わってから一拍おいて攻撃を始める
   if (!battleState) {
@@ -225,7 +221,7 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
       window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
     }
     battleActionVariant = 'wide';
-    await wait(125);
+    await wait(160);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
     let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
@@ -242,31 +238,12 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
-    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(allOutCrit ? 0.16 : 0.08);
     updateHpBar();
 
     if (target.hp <= 0) {
       handleEnemyDefeated(target);
       if (!battleState || battleState.enemies.length === 0) break;
     }
-  }
-
-  // 2026/11/24 強化: 総攻撃の爽快感を出すフィニッシュ連携演出(白金フラッシュ・強カメラ揺れ・大ヒット音・フィニッシュダメージ)
-  const remainingEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
-  if (remainingEnemies.length > 0) {
-    const finTarget = (focusTarget && focusTarget.hp > 0) ? focusTarget : remainingEnemies[0]!;
-    const finBonusDmg = Math.max(5, Math.round(fighters.reduce((acc, f) => acc + (f.atk || 10), 0) * 0.25));
-    finTarget.hp -= finBonusDmg;
-    totalDmg += finBonusDmg;
-    const finMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(finTarget) : finTarget.mesh;
-    if (typeof (window as any).triggerScreenFlashGlobal === 'function') {
-      (window as any).triggerScreenFlashGlobal('#ffd700', 0.4);
-    }
-    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.32);
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(finMesh, { big: true, damage: finBonusDmg, critical: true });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(finBonusDmg, false, false, 'enemy', true);
-    updateHpBar();
-    if (finTarget.hp <= 0) handleEnemyDefeated(finTarget);
   }
 
   if (typeof window.setBattleActionStatus === 'function') {

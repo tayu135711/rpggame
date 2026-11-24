@@ -67,29 +67,6 @@ const eventGardenClouds: any[] = [];
 const eventGardenFoes: EventGardenFoe[] = [];
 const eventGardenParticles: any[] = [];
 
-function addKenneyEventModel(parent: any, path: string, height: number, x: number, y: number, z: number, scale = 1, rotation = 0): void {
-  const loader = (window as any).loadKenneyStageModel;
-  if (typeof loader !== 'function') return;
-  loader(path, height).then((source: any) => {
-    if (!source) return;
-    const model = source.clone(true);
-    model.position.set(x, y, z);
-    model.rotation.y = rotation;
-    model.scale.multiplyScalar(scale);
-    model.traverse((child: any) => {
-      if (!child.isMesh) return;
-      child.castShadow = true;
-      child.receiveShadow = true;
-      if (child.material) {
-        child.material = Array.isArray(child.material)
-          ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
-          : (child.material.clone ? child.material.clone() : child.material);
-      }
-    });
-    parent.add(model);
-  });
-}
-
 
 /** 実りのオアシスイベントの長期進行。旧セーブデータでは初期値を使う。 */
 interface EventGardenSaveState {
@@ -470,18 +447,6 @@ function buildEventWreck(scene: any): void {
   g.rotation.y = -Math.PI / 4; // 入口(+z側)が島の中心を向く
   scene.add(g);
   eventGardenDecorations.push(g);
-  // 旧手組み船体は判定用参照を残し、表示だけKenneyパーツへ刷新する。
-  g.visible = false;
-  const kenneyWreck = new THREE.Group();
-  kenneyWreck.name = 'kenney-event-wreck';
-  kenneyWreck.position.set(EVENT_WRECK_X, 0, EVENT_WRECK_Z);
-  kenneyWreck.rotation.y = -Math.PI / 4;
-  scene.add(kenneyWreck);
-  eventGardenDecorations.push(kenneyWreck);
-  addKenneyEventModel(kenneyWreck, 'platformer/platform-fortified.glb', 1.7, 0, 0.25, 0, 1.8, 0.08);
-  addKenneyEventModel(kenneyWreck, 'platformer/platform.glb', 1.2, 0, 1.15, 0, 1.55, 0.08);
-  [-1.8, -0.6, 0.8, 1.9].forEach((x, i) => addKenneyEventModel(kenneyWreck, 'platformer/crate.glb', 0.8, x, 0.35 + (i % 2) * 0.65, 1.55, 0.75, i * 0.3));
-  [-1.5, 1.35].forEach((x, i) => addKenneyEventModel(kenneyWreck, 'platformer/barrel.glb', 1.0, x, 0.5, -1.1, 0.8, i * 0.6));
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const sign = (window as any).buildAltarPlaque([
       { text: '難破船', size: 40, color: '#2a3a30' },
@@ -558,20 +523,6 @@ function buildEventWarehouse(scene: any): void {
   g.rotation.y = Math.PI / 4; // 入口(+z側)が島の中心を向く
   scene.add(g);
   eventGardenDecorations.push(g);
-  g.visible = false;
-  const kenneyWarehouse = new THREE.Group();
-  kenneyWarehouse.name = 'kenney-event-warehouse';
-  kenneyWarehouse.position.set(EVENT_WAREHOUSE_X, 0, EVENT_WAREHOUSE_Z);
-  kenneyWarehouse.rotation.y = Math.PI / 4;
-  scene.add(kenneyWarehouse);
-  eventGardenDecorations.push(kenneyWarehouse);
-  addKenneyEventModel(kenneyWarehouse, 'urban/wall-a-garage.glb', 3.2, 0, 0, 0, 1.35, 0);
-  addKenneyEventModel(kenneyWarehouse, 'urban/wall-a-roof.glb', 1.5, 0, 3.0, 0, 1.35, 0);
-  [-2.4, -1.6, 1.9, 2.6].forEach((x, i) => addKenneyEventModel(kenneyWarehouse, 'platformer/crate.glb', 0.85, x, 0.4 + (i % 2) * 0.7, 2.0, 0.85, i * 0.25));
-  addKenneyEventModel(kenneyWarehouse, 'platformer/barrel.glb', 1.0, 2.5, 0.5, 1.2, 0.9, 0.4);
-  [-4.0, -1.0, 2.0, 5.0].forEach((x) => addKenneyEventModel(kenneyWarehouse, 'train/railroad-straight.glb', 0.24, x, 0.04, -2.6, 1.0, 0));
-  addKenneyEventModel(kenneyWarehouse, 'train/train-locomotive-a.glb', 1.5, -3.0, 0.2, -2.6, 0.7, 0);
-  addKenneyEventModel(kenneyWarehouse, 'train/train-carriage-box.glb', 1.2, 0.0, 0.2, -2.6, 0.7, 0);
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const sign = (window as any).buildAltarPlaque([
       { text: '忘れられた倉庫', size: 36, color: '#2a2e36' },
@@ -1150,7 +1101,6 @@ function setupEventStageGarden(): void {
   islandGround.receiveShadow = true;
   scene.add(islandGround);
   eventGardenDecorations.push(islandGround);
-  islandGround.visible = false;
 
   // 浮島底面の岩コーン (下向き)
   const bottomRock = new THREE.Mesh(
@@ -1161,7 +1111,6 @@ function setupEventStageGarden(): void {
   bottomRock.rotation.x = Math.PI;
   scene.add(bottomRock);
   eventGardenDecorations.push(bottomRock);
-  bottomRock.visible = false;
 
   // 広大に広がる青い海面
   const ocean = new THREE.Mesh(
@@ -1172,7 +1121,6 @@ function setupEventStageGarden(): void {
   ocean.rotation.x = -Math.PI / 2;
   scene.add(ocean);
   eventGardenDecorations.push(ocean);
-  ocean.visible = false;
 
   // ③ 外周のヤシの木・オアシスツリー (14本)
   for (let i = 0; i < 14; i++) {
@@ -1200,7 +1148,6 @@ function setupEventStageGarden(): void {
     treeGroup.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     scene.add(treeGroup);
     eventGardenDecorations.push(treeGroup);
-    treeGroup.visible = false;
   }
 
   // ④ 地面に散りばめられた80個のカラフルな小花
@@ -1214,7 +1161,6 @@ function setupEventStageGarden(): void {
     fl.position.set(Math.cos(a) * r, 0.1, Math.sin(a) * r);
     scene.add(fl);
     eventGardenDecorations.push(fl);
-    fl.visible = false;
   }
 
   // ⑤ 空を漂うふわふわ雲 (12個)
@@ -1242,7 +1188,6 @@ function setupEventStageGarden(): void {
   pond.position.set(0, 0.03, -2.0);
   scene.add(pond);
   eventGardenDecorations.push(pond);
-  pond.visible = false;
 
   const sandRing = new THREE.Mesh(
     new THREE.RingGeometry(4.0, 5.2, 28),
@@ -1252,7 +1197,6 @@ function setupEventStageGarden(): void {
   sandRing.position.set(0, 0.025, -2.0);
   scene.add(sandRing);
   eventGardenDecorations.push(sandRing);
-  sandRing.visible = false;
 
   // ⑦ 桟橋と小舟 (手前 z=9.5)
   const dock = new THREE.Mesh(
@@ -1262,7 +1206,6 @@ function setupEventStageGarden(): void {
   dock.position.set(0, 0.12, 9.5);
   scene.add(dock);
   eventGardenDecorations.push(dock);
-  dock.visible = false;
 
   const boat = new THREE.Mesh(
     new THREE.ConeGeometry(0.8, 2.0, 4),
@@ -1273,21 +1216,6 @@ function setupEventStageGarden(): void {
   boat.position.set(0, 0.2, 12.2);
   scene.add(boat);
   eventGardenDecorations.push(boat);
-  boat.visible = false;
-
-  // イベント島の地面・自然・水辺もKenneyモデルで再構成する。
-  const kenneyEventIsland = new THREE.Group();
-  kenneyEventIsland.name = 'kenney-event-oasis-environment';
-  scene.add(kenneyEventIsland);
-  eventGardenDecorations.push(kenneyEventIsland);
-  addKenneyEventModel(kenneyEventIsland, 'platformer/platform.glb', 0.7, 0, 0, 0, 8.5, 0);
-  addKenneyEventModel(kenneyEventIsland, 'nature/cliff_block_stone.glb', 4.0, 0, -3.0, 0, 5.5, 0);
-  [[-8, -5], [-5, 5], [5, 5], [8, -4], [0, 7]].forEach(([x, z], i) => {
-    addKenneyEventModel(kenneyEventIsland, i % 2 ? 'forest/tree-high.glb' : 'nature/tree_oak.glb', 4.2, x!, 0, z!, 0.9 + (i % 2) * 0.15, i * 0.7);
-  });
-  [['food/apple.glb', -4, -3], ['food/orange.glb', 4, -3], ['food/cake.glb', 0, 4], ['food/pie.glb', -6, 2]].forEach(([path, x, z], i) => {
-    addKenneyEventModel(kenneyEventIsland, path as string, 1.8, x as number, 0, z as number, 0.9, i * 0.4);
-  });
 
   // 難破船(船長の影を倒したことがあれば最初から。初回は倒した瞬間に現れる)
   eventGardenWreckBuilt = false;

@@ -504,8 +504,6 @@ const FISHING_DOCK_END   = { x: -13.5, z: 12.0 }; // 水面に張り出す先端
   const dock = buildFishingDock(Math.hypot(dx, dz));
   dock.position.set(FISHING_DOCK_START.x, 0, FISHING_DOCK_START.z);
   dock.rotation.y = Math.atan2(dx, dz);
-  // 島の景観刷新時は、釣り場の判定だけを残して表示をKenney景観へ譲る。
-  if ((window as any).islandUseKenneyEnvironment) dock.visible = false;
   islandScene.add(dock);
 }
 

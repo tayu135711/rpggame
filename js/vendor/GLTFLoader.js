@@ -1022,9 +1022,7 @@
 
 			}
 
-			// KenneyのGLBは標準UV(セット0)を明示するため、texCoord=0を
-			// 未対応のカスタムUVとして警告しない。セット1以降だけ警告する。
-			if ( transform.texCoord !== undefined && transform.texCoord !== 0 ) {
+			if ( transform.texCoord !== undefined ) {
 
 				console.warn( 'THREE.GLTFLoader: Custom UV sets in "' + this.name + '" extension not yet supported.' );
 

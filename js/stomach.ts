@@ -785,9 +785,9 @@ function updateNutritionBattleUI(): void {
     const weakMark = willHitWeak ? ' 💥弱点' : '';
     const btnLabel = isCombo ? `🔥 特殊必殺技【${plan.name}】${weakMark}` : `⚔️ 特殊必殺技【${elName}】${weakMark}`;
     const weakTitle = willHitWeak ? `　💥この敵の弱点！ ${WEAKNESS_EFFECT_TEXT}` : '';
-    specialBtnHtml = `<button type="button" id="btn-nutrition-all-out" class="nutrition-all-out-trigger${isCombo ? ' is-combo' : ''}${unavailable ? ' is-unavailable' : ''}${willHitWeak ? ' is-weak-hit' : ''}" onclick="triggerAllOutFromNutrition()" title="胃袋の栄養を消費して特殊必殺技を発動！${weakTitle}"><span class="allout-btn-main">${btnLabel}</span><span class="allout-btn-sub">胃袋のチカラで連携奥義！</span></button>`;
+    specialBtnHtml = `<button type="button" id="btn-nutrition-all-out" class="nutrition-all-out-trigger${isCombo ? ' is-combo' : ''}${unavailable ? ' is-unavailable' : ''}${willHitWeak ? ' is-weak-hit' : ''}" onclick="triggerAllOutFromNutrition()" title="胃袋の栄養を消費して特殊必殺技を発動！${weakTitle}">${btnLabel}</button>`;
   }
-  const normalBtnHtml = `<button type="button" id="btn-normal-all-out" class="normal-all-out-trigger${unavailable ? ' is-unavailable' : ''}" onclick="triggerNormalAllOut()" title="栄養を使わない、ふつうの総攻撃（栄養は減らないよ）"><span class="allout-btn-main">⚔️ そうこうげき</span><span class="allout-btn-sub">なかまぜんいんで一斉突撃！</span></button>`;
+  const normalBtnHtml = `<button type="button" id="btn-normal-all-out" class="normal-all-out-trigger${unavailable ? ' is-unavailable' : ''}" onclick="triggerNormalAllOut()" title="栄養を使わない、ふつうの総攻撃（栄養は減らないよ）">⚔️ ふつう総攻撃</button>`;
   const allOutBtnHtml = `<div class="nutrition-allout-wrap${specialBtnHtml ? ' has-special' : ''}">${specialBtnHtml}${normalBtnHtml}</div>`;
   const weakHintHtml = '';
 

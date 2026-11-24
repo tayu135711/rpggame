@@ -181,93 +181,6 @@ const islandPlaza = new THREE.Mesh(
 islandPlaza.position.y = 0.02;
 islandScene.add(islandPlaza);
 
-/* ---------------------------------------------------------
-   Kenney island dressing
-   GLBは見た目だけを担当し、既存の施設判定・移動障害物・セーブ座標は
-   そのまま残す。ロード失敗時は従来の手組みモデルをフォールバックにする。
---------------------------------------------------------- */
-const ISLAND_MODEL_ROOT = 'images/models/island/';
-// 後続の島機能スクリプトにも、環境表示をKenneyへ委譲することを通知する。
-(window as any).islandUseKenneyEnvironment = true;
-const islandGLTFLoader: any = (THREE as any).GLTFLoader
-  ? new (THREE as any).GLTFLoader()
-  : null;
-
-function prepareIslandGLTF(root: any, targetHeight: number): any {
-  const box = new THREE.Box3().setFromObject(root);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  if (size.y > 0.001) root.scale.setScalar(targetHeight / size.y);
-  root.position.x -= center.x * root.scale.x;
-  root.position.z -= center.z * root.scale.z;
-  root.position.y -= box.min.y * root.scale.y;
-  root.traverse((child: any) => {
-    if (!child.isMesh) return;
-    child.castShadow = true;
-    child.receiveShadow = true;
-    // GLTFの共有マテリアルをインスタンスごとに分離し、ロック表示の
-    // グレー化が別の施設やcloneへ波及しないようにする。
-    if (child.material) {
-      child.material = Array.isArray(child.material)
-        ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
-        : (child.material.clone ? child.material.clone() : child.material);
-      const materials = Array.isArray(child.material) ? child.material : [child.material];
-      materials.forEach((mat: any) => {
-        // Kenneyの一部GLBはmetallicFactor=1で出力されるため、LinearEncodingの
-        // フィールド照明では木や石が黒く沈む。景観用モデルは非金属の拡散材に戻す。
-        if (mat && typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.08);
-        if (mat && typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.72);
-      });
-    }
-  });
-  return root;
-}
-
-function loadIslandGLTF(path: string, targetHeight: number): Promise<any | null> {
-  if (!islandGLTFLoader) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    islandGLTFLoader.load(`${ISLAND_MODEL_ROOT}${path}`, (result: any) => {
-      resolve(prepareIslandGLTF(result.scene || result.scenes?.[0], targetHeight));
-    }, undefined, () => resolve(null));
-  });
-}
-
-function cloneIslandModel(source: any): any {
-  const clone = source.clone(true);
-  clone.traverse((child: any) => {
-    if (!child.isMesh || !child.material) return;
-    child.material = Array.isArray(child.material)
-      ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
-      : (child.material.clone ? child.material.clone() : child.material);
-  });
-  return clone;
-}
-
-function collectIslandModelMaterials(root: any, bucket: any[]): void {
-  root.traverse((child: any) => {
-    if (!child.isMesh || !child.material) return;
-    const materials = Array.isArray(child.material) ? child.material : [child.material];
-    materials.forEach((mat: any) => {
-      if (mat && mat.color) bucket.push({ mat, hex: mat.color.getHex() });
-    });
-  });
-}
-
-function addIslandFoodLandmark(path: string, position: [number, number, number], scale: number): void {
-  loadIslandGLTF(path, 2.2).then((model) => {
-    if (!model) return;
-    model.position.set(position[0], position[1], position[2]);
-    model.scale.multiplyScalar(scale);
-    model.rotation.y = -0.25;
-    islandScene.add(model);
-  });
-}
-
-// 広場に「食べ物の島」らしい見どころを追加。歩行判定には登録しない。
-addIslandFoodLandmark('food/cake.glb', [-2.0, 0, -0.8], 1.15);
-addIslandFoodLandmark('food/donut-sprinkles.glb', [2.0, 0, -0.5], 0.95);
-addIslandFoodLandmark('food/apple.glb', [0.9, 0, 2.2], 0.8);
-
 // 噴水 (広場中央)
 const islandFountain = buildIslandFountain();
 islandScene.add(islandFountain);
@@ -317,21 +230,6 @@ islandDiamondShop.traverse((child: any) => {
   }
 });
 
-// Kenneyの建物モデル。座標は既存の表示モデルと完全に同じで、
-// 施設のPos定数や近接判定には一切使わない。
-let islandShopModel: any = null;
-let islandHouseModel: any = null;
-let islandDiamondShopModel: any = null;
-const islandShopModelColors: any[] = [];
-const islandHouseModelColors: any[] = [];
-const islandDiamondShopModelColors: any[] = [];
-
-function applyIslandModelLockVisual(model: any, colors: any[], unlocked: boolean): void {
-  if (!model) return;
-  colors.forEach(({ mat, hex }) => mat.color.setHex(unlocked ? hex : 0x8a8378));
-  model.visible = unlocked;
-}
-
 /** ステージ4をクリア済みか (ダイヤショップの解放条件) */
 function isDiamondShopUnlocked() {
   const st = STAGES.find(s => s.no === DIAMOND_SHOP_UNLOCK_STAGE + 1);
@@ -345,10 +243,9 @@ function refreshDiamondShopLockVisual() {
   islandDiamondShopOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
   });
-  applyIslandModelLockVisual(islandDiamondShopModel, islandDiamondShopModelColors, unlocked);
   // 2026/09/01 追加: 未解放の建物は「灰色にくすませる」だけでなく、建物そのものを
   // 島に見せないようにする(アイランド計画: 解放前の建物は表示しない方針)。
-  islandDiamondShop.visible = false;
+  islandDiamondShop.visible = unlocked;
 }
 refreshDiamondShopLockVisual();
 
@@ -365,8 +262,7 @@ function refreshFusionShopLockVisual() {
   islandShopOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
   });
-  applyIslandModelLockVisual(islandShopModel, islandShopModelColors, unlocked);
-  islandShop.visible = false;
+  islandShop.visible = unlocked;
 }
 refreshFusionShopLockVisual();
 
@@ -387,43 +283,9 @@ function refreshItemShopLockVisual() {
   islandHouseOriginalColors.forEach(({ mat, hex }) => {
     mat.color.setHex(unlocked ? hex : 0x8a8378);
   });
-  applyIslandModelLockVisual(islandHouseModel, islandHouseModelColors, unlocked);
-  islandHouse.visible = false;
+  islandHouse.visible = unlocked;
 }
 refreshItemShopLockVisual();
-
-loadIslandGLTF('building/building-market.glb', 3.8).then((model) => {
-  if (!model) return;
-  islandShopModel = model;
-  model.position.copy(islandShop.position);
-  model.rotation.y = islandShop.rotation.y;
-  model.scale.multiplyScalar(1.15);
-  collectIslandModelMaterials(model, islandShopModelColors);
-  islandShop.visible = false;
-  islandScene.add(model);
-  applyIslandModelLockVisual(model, islandShopModelColors, isFusionShopUnlocked());
-});
-loadIslandGLTF('building/building-house.glb', 3.8).then((model) => {
-  if (!model) return;
-  islandHouseModel = model;
-  model.position.copy(islandHouse.position);
-  model.rotation.y = islandHouse.rotation.y;
-  model.scale.multiplyScalar(1.15);
-  collectIslandModelMaterials(model, islandHouseModelColors);
-  islandHouse.visible = false;
-  islandScene.add(model);
-  applyIslandModelLockVisual(model, islandHouseModelColors, isItemShopUnlocked());
-});
-loadIslandGLTF('castle/tower-square.glb', 4.2).then((model) => {
-  if (!model) return;
-  islandDiamondShopModel = model;
-  model.position.copy(islandDiamondShop.position);
-  model.scale.multiplyScalar(0.88);
-  collectIslandModelMaterials(model, islandDiamondShopModelColors);
-  islandDiamondShop.visible = false;
-  islandScene.add(model);
-  applyIslandModelLockVisual(model, islandDiamondShopModelColors, isDiamondShopUnlocked());
-});
 
 // 街灯 (広場の四隅)
 const islandLamps: any[] = [];
@@ -458,50 +320,6 @@ islandTreeSpots.forEach(([x, z]) => {
   tree.position.set(x!, 0, z!);
   islandScene.add(tree);
   islandTrees.push(tree);
-});
-
-// 木・低木・花は1回だけロードし、同じGLBをcloneして配置する。
-// これによりスマホでも同一アセットの読み込み回数を増やさない。
-loadIslandGLTF('nature/tree_detailed.glb', 4.0).then((treeSource) => {
-  if (!treeSource) return;
-  islandTrees.forEach((fallbackTree, index) => {
-    const [x, z] = islandTreeSpots[index]!;
-    const tree = cloneIslandModel(treeSource);
-    tree.position.set(x!, 0, z!);
-    tree.rotation.y = (index * 1.73) % (Math.PI * 2);
-    tree.scale.multiplyScalar(0.72 + (index % 3) * 0.08);
-    islandScene.add(tree);
-    fallbackTree.visible = false;
-  });
-});
-loadIslandGLTF('nature/plant_bushDetailed.glb', 0.9).then((bushSource) => {
-  if (!bushSource) return;
-  [[-8.0, 1.0], [8.0, 0.7], [-7.3, 5.0], [7.4, 4.4], [-1.0, -8.0], [4.8, -7.0]].forEach(([x, z], index) => {
-    const bush = cloneIslandModel(bushSource);
-    bush.position.set(x, 0, z);
-    bush.rotation.y = index * 0.9;
-    bush.scale.multiplyScalar(0.72 + (index % 2) * 0.12);
-    islandScene.add(bush);
-  });
-});
-loadIslandGLTF('nature/flower_redA.glb', 0.55).then((flowerSource) => {
-  if (!flowerSource) return;
-  [[-8.4, -1.4], [8.2, -1.0], [-6.8, 6.2], [6.6, 6.0], [0.5, -8.2]].forEach(([x, z], index) => {
-    const flower = cloneIslandModel(flowerSource);
-    flower.position.set(x, 0, z);
-    flower.rotation.y = index * 1.4;
-    islandScene.add(flower);
-  });
-});
-loadIslandGLTF('nature/rock_largeA.glb', 1.0).then((rockSource) => {
-  if (!rockSource) return;
-  [[-10.2, 3.1], [10.0, 2.8], [-4.0, -9.4], [3.4, -9.0]].forEach(([x, z], index) => {
-    const rock = cloneIslandModel(rockSource);
-    rock.position.set(x, 0, z);
-    rock.rotation.y = index * 1.2;
-    rock.scale.multiplyScalar(0.62 + (index % 2) * 0.18);
-    islandScene.add(rock);
-  });
 });
 
 // 2026/09/19: 島の密度を上げる目的で常設していた花壇・パラソル・灯籠などは撤去。
@@ -581,111 +399,6 @@ function buildBoundaryRocks(radius: number): void {
   }
 }
 buildBoundaryRocks(getCurrentIslandRadius());
-
-/* ---------------------------------------------------------
-   Full Kenney environment replacement
-   ここから下の環境表示は旧Cylinder/手組みプロップを一切使わず、
-   KenneyのGLBだけで島の床・道・自然景観を構成する。移動判定用の
-   既存配列は残すが、見た目のオブジェクトは非表示にする。
---------------------------------------------------------- */
-const islandKenneyTerrain = new THREE.Group();
-islandKenneyTerrain.name = 'kenney-island-terrain';
-islandScene.add(islandKenneyTerrain);
-
-function hideLegacyIslandEnvironment(): void {
-  [water, sand, islandGrass, islandPlaza, islandFountain, islandShop, islandHouse,
-    islandDiamondShop, ...islandLamps, ...islandBenches, ...islandTrees,
-    ...islandBoundaryRocks].forEach((object: any) => { if (object) object.visible = false; });
-}
-hideLegacyIslandEnvironment();
-
-function addKenneyClone(parent: any, source: any, x: number, z: number, scale = 1, rotation = 0): any {
-  const model = cloneIslandModel(source);
-  model.position.set(x, 0, z);
-  model.rotation.y = rotation;
-  model.scale.multiplyScalar(scale);
-  parent.add(model);
-  return model;
-}
-
-function loadKenneyTerrain(): void {
-  // 六角形の草タイルを円形に敷き詰め、手組みの丸い地面を廃止する。
-  // grass.glbの実寸は約1.0 x 1.15なので、モデルを縮小して疎に置くと
-  // タイル間に海や旧地面が見えてしまう。六角形の実寸に合わせて配置する。
-  const tileStepX = 0.86;
-  const tileStepZ = 1.15;
-  loadIslandGLTF('terrain/grass.glb', 1.0).then((grassSource) => {
-    if (!grassSource) return;
-    for (let x = -13; x <= 13; x += tileStepX) {
-      for (let z = -13; z <= 13; z += tileStepZ) {
-        if (Math.hypot(x, z) > 13.1) continue;
-        const tile = addKenneyClone(islandKenneyTerrain, grassSource, x + ((Math.round(z / tileStepZ) & 1) ? tileStepX * 0.5 : 0), z, 1.02, (x + z) * 0.03);
-        // grass.glbの共通カラーマップには白/黒/赤/青のパレット領域があり、
-        // r128のUV変換では地面が色パッチ状になるため、島の床は自然な緑に固定する。
-        tile.traverse((child: any) => {
-          if (!child.isMesh || !child.material) return;
-          const materials = Array.isArray(child.material) ? child.material : [child.material];
-          materials.forEach((mat: any) => {
-            if (!mat) return;
-            if (mat.map) mat.map = null;
-            if (mat.color) mat.color.set(0x3e9a68);
-            mat.roughness = 0.9;
-            mat.needsUpdate = true;
-          });
-        });
-      }
-    }
-  });
-  // 周囲の海もKenneyの水タイルで統一する。
-  loadIslandGLTF('terrain/water-island.glb', 0.36).then((waterSource) => {
-    if (!waterSource) return;
-    for (let x = -18; x <= 18; x += 3.5) {
-      for (let z = -18; z <= 18; z += 3.5) {
-        if (Math.hypot(x, z) < 13.5 || Math.hypot(x, z) > 20.5) continue;
-        addKenneyClone(islandKenneyTerrain, waterSource, x, z, 1.25, (x - z) * 0.015);
-      }
-    }
-  });
-  // 中央広場から各施設へ伸びるKenney道路。従来の石畳Cylinderは使わない。
-  loadIslandGLTF('terrain/path-straight.glb', 0.22).then((pathSource) => {
-    if (!pathSource) return;
-    const paths: Array<[number, number, number]> = [];
-    for (let z = 3.0; z >= -6.0; z -= 1.25) paths.push([0, z, 0]);
-    for (let x = -1.25; x >= -6.0; x -= 1.25) paths.push([x, 0, Math.PI / 2]);
-    for (let x = 1.25; x <= 6.0; x += 1.25) paths.push([x, 0, Math.PI / 2]);
-    paths.forEach(([x, z, rotation]) => addKenneyClone(islandKenneyTerrain, pathSource, x, z, 1.15, rotation));
-  });
-  loadIslandGLTF('terrain/path-corner.glb', 0.22).then((cornerSource) => {
-    if (!cornerSource) return;
-    addKenneyClone(islandKenneyTerrain, cornerSource, -1.25, 0, 1.15, 0);
-    addKenneyClone(islandKenneyTerrain, cornerSource, 1.25, 0, 1.15, Math.PI / 2);
-  });
-}
-loadKenneyTerrain();
-
-// 神社/ガチャ/港もKenneyの完成建築へ置き換える。座標は表示専用で、既存判定は別系統。
-loadIslandGLTF('building/building-castle.glb', 4.4).then((model) => {
-  if (!model) return;
-  model.position.set(0, 0, 0);
-  model.scale.multiplyScalar(0.72);
-  islandScene.add(model);
-});
-loadIslandGLTF('building/building-wizard-tower.glb', 3.6).then((model) => {
-  if (!model) return;
-  model.position.set(-4.3, 0, -1.6);
-  model.scale.multiplyScalar(0.78);
-  islandScene.add(model);
-});
-
-// 食材市場として見えるよう、広場から外周までフードモデルを分散配置する。
-[
-  ['food/bread.glb', [-4.7, 0, 1.7], 0.7],
-  ['food/pie.glb', [4.5, 0, 1.7], 0.65],
-  ['food/cupcake.glb', [-7.8, 0, -3.5], 0.8],
-  ['food/ice-cream.glb', [7.8, 0, -3.4], 0.85],
-  ['food/watermelon.glb', [-5.5, 0, -7.0], 0.72],
-  ['food/pineapple.glb', [5.7, 0, -7.0], 0.72],
-].forEach(([path, position, scale]) => addIslandFoodLandmark(path as string, position as [number, number, number], scale as number));
 
 function getIslandMovableDecorationTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
   return [
@@ -820,26 +533,11 @@ function buildPhaseCLandmarksIfNeeded(radius: number): void {
   lookout.position.set(Math.sin(lookoutRad) * 12.8, 0, Math.cos(lookoutRad) * 12.8);
   lookout.rotation.y = lookoutRad + Math.PI; // 島の中心を向く
   islandScene.add(lookout);
-  lookout.visible = false;
-  loadIslandGLTF('building/building-dock.glb', 2.2).then((model) => {
-    if (!model) return;
-    model.position.copy(lookout.position);
-    model.rotation.y = lookout.rotation.y;
-    model.scale.multiplyScalar(0.8);
-    islandScene.add(model);
-  });
 
   const plazaRad = 0;
   const plaza = buildGratitudePlaza();
   plaza.position.set(Math.sin(plazaRad) * 12.6, 0, Math.cos(plazaRad) * 12.6);
   islandScene.add(plaza);
-  plaza.visible = false;
-  loadIslandGLTF('building/building-castle.glb', 2.8).then((model) => {
-    if (!model) return;
-    model.position.copy(plaza.position);
-    model.scale.multiplyScalar(0.52);
-    islandScene.add(model);
-  });
 }
 
 /**
@@ -975,15 +673,6 @@ islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
 // (釣り桟橋や isOnPortDock の歩ける範囲=沖側に+3.5 とも食い違っていた)。
 islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z);
 islandScene.add(islandPort);
-// 港の判定・出航演出は既存の島ポートを参照するため残すが、表示はKenney建築へ交換する。
-islandPort.visible = false;
-loadIslandGLTF('building/building-port.glb', 3.4).then((model) => {
-  if (!model) return;
-  model.position.set(PORT_POS.x, 0, PORT_POS.z);
-  model.rotation.y = islandPort.rotation.y;
-  model.scale.multiplyScalar(0.9);
-  islandScene.add(model);
-});
 
 // 2026/08/16 修正: 上記と同じ理由で港の石灯籠も削除(デコレーションシステム導入まで保留)。
 

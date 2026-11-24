@@ -71,38 +71,6 @@ if (fusionShopCanvas) {
   // 同じ考え方でカメラを引いて頭を上寄りにフレーミングし直す。
   fusionShopCamera.position.set(0, 1.35, 2.9);
   fusionShopCamera.lookAt(0, 0.95, -1.55);
-
-  // 合成屋の内装をKenneyの床・ダンジョン壁・食材オブジェで刷新。
-  const fusionKenneyEnvironment = new THREE.Group();
-  fusionKenneyEnvironment.name = 'kenney-fusion-shop-interior';
-  fusionShopScene.add(fusionKenneyEnvironment);
-  const fusionKenneyLoader = (window as any).loadKenneyStageModel;
-  if (typeof fusionKenneyLoader === 'function') {
-    Promise.all([
-      fusionKenneyLoader('retro-fantasy/floor.glb', 0.35),
-      fusionKenneyLoader('retro-fantasy/wall-fortified.glb', 2.7),
-      fusionKenneyLoader('food/cake.glb', 0.9),
-      fusionKenneyLoader('food/bread.glb', 0.75),
-    ]).then(([floor, wall, cake, bread]: any[]) => {
-      if (!floor || !wall || !cake || !bread) return;
-      const clone = (source: any, x: number, y: number, z: number, scale = 1, rot = 0) => {
-        const model = source.clone(true);
-        model.position.set(x, y, z);
-        model.scale.multiplyScalar(scale);
-        model.rotation.y = rot;
-        model.traverse((child: any) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
-        fusionKenneyEnvironment.add(model);
-      };
-      clone(floor, 0, -0.08, 0, 1.25);
-      clone(wall, -2.3, 0, -2.55, 1.15);
-      clone(wall, 0, 0, -2.55, 1.15);
-      clone(wall, 2.3, 0, -2.55, 1.15);
-      clone(cake, -2.8, 0.5, -2.15, 0.8);
-      clone(bread, 2.75, 0.45, -2.15, 0.85, 0.25);
-      fusionShopFloor.visible = false;
-      fusionShopBackWall.visible = false;
-    }).catch(() => {});
-  }
 }
 
 let fusionMerchantIdleTime = 0;

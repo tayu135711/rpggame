@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v109'; // 2026/11/24: Kenney GLBが参照する相対テクスチャを追加。旧キャッシュを捨てさせる
+const CACHE_VERSION = 'v110'; // 2026/11/24: 一時503になった未使用テクスチャを事前キャッシュから除外
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -200,7 +200,6 @@ const PRECACHE_URLS = [
   './images/models/stages/urban/Textures/tiles.png',
   './images/models/stages/urban/Textures/treeA.png',
   './images/models/stages/urban/Textures/treeB.png',
-  './images/models/stages/urban/Textures/truck_alien.png',
   './images/models/stages/urban/Textures/truck.png',
   './images/models/stages/urban/Textures/wall_garage.png',
   './images/models/stages/urban/Textures/wall_lines.png',

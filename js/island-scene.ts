@@ -610,14 +610,16 @@ function addKenneyClone(parent: any, source: any, x: number, z: number, scale = 
 
 function loadKenneyTerrain(): void {
   // 六角形の草タイルを円形に敷き詰め、手組みの丸い地面を廃止する。
-  // 厚みを抑え、タイル同士の隙間が見えない密度にする。
-  const tileStep = 1.35;
-  loadIslandGLTF('terrain/grass.glb', 0.28).then((grassSource) => {
+  // grass.glbの実寸は約1.0 x 1.15なので、モデルを縮小して疎に置くと
+  // タイル間に海や旧地面が見えてしまう。六角形の実寸に合わせて配置する。
+  const tileStepX = 0.86;
+  const tileStepZ = 1.15;
+  loadIslandGLTF('terrain/grass.glb', 1.0).then((grassSource) => {
     if (!grassSource) return;
-    for (let x = -13; x <= 13; x += tileStep) {
-      for (let z = -13; z <= 13; z += tileStep) {
+    for (let x = -13; x <= 13; x += tileStepX) {
+      for (let z = -13; z <= 13; z += tileStepZ) {
         if (Math.hypot(x, z) > 13.1) continue;
-        const tile = addKenneyClone(islandKenneyTerrain, grassSource, x + ((Math.round(z / tileStep) & 1) ? tileStep * 0.5 : 0), z, 0.96, (x + z) * 0.03);
+        const tile = addKenneyClone(islandKenneyTerrain, grassSource, x + ((Math.round(z / tileStepZ) & 1) ? tileStepX * 0.5 : 0), z, 1.02, (x + z) * 0.03);
         // grass.glbの共通カラーマップには白/黒/赤/青のパレット領域があり、
         // r128のUV変換では地面が色パッチ状になるため、島の床は自然な緑に固定する。
         tile.traverse((child: any) => {

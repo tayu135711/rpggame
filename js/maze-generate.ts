@@ -403,12 +403,16 @@ interface MazeRemovableWallHandle {
 }
 
 function createMazeWallSegmentMesh(width: number, wallH: number, depth: number): any {
-  const createGeometry = (window as any).createMazeWallGeometry;
-  const geometry = typeof createGeometry === 'function'
-    ? createGeometry(width, wallH, depth)
-    : new THREE.BoxGeometry(width, wallH, depth);
-  const mesh = new THREE.Mesh(geometry, wallMat);
+  // 当たり判定はaddWallSegment側で従来どおり矩形登録する。
+  // 表示だけをKenney GLBの分割cloneへ委譲し、手組みExtrudeGeometryは使わない。
+  // 旧テーマ検証用のcreateMazeWallGeometryはmaze-render.tsに保持する。
+  const mesh = new THREE.Group();
+  mesh.userData.kenneyWallSegment = true;
   if (depth > width) mesh.rotation.y = Math.PI / 2;
+  const visualFn = (window as any).addKenneyWallVisual;
+  if (typeof visualFn === 'function') {
+    visualFn(mesh, width, wallH, depth, typeof currentStageNo === 'number' ? currentStageNo : 1);
+  }
   return mesh;
 }
 
@@ -1177,7 +1181,11 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
 
     decorateVillageVariation(stageNo, half);
     if (typeof opts.decorateFn === 'function') opts.decorateFn(startX, startZ, half);
-    if (useTown) buildVillageTown(stageNo, half);
+    if (useTown) {
+      const kenneyTownFn = (window as any).spawnKenneyVillageTown;
+      if (typeof kenneyTownFn === 'function') kenneyTownFn(stageNo, half);
+      else buildVillageTown(stageNo, half);
+    }
 
     spawnBossGate(0, -(half - 1.5), {
       kind:  'stairs',
@@ -1190,6 +1198,11 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
 
 /** 村の導線・施設は固定したまま、周囲の飾りだけをステージ固有シードで変える。 */
 function decorateVillageVariation(stageNo: number, half: number): void {
+  const kenneyVillageFn = (window as any).spawnKenneyVillageDecorations;
+  if (typeof kenneyVillageFn === 'function') {
+    kenneyVillageFn(stageNo, half);
+    return;
+  }
   if (!window.scene) return;
   const palette: Record<number, { main: number; accent: number }> = {
     1: { main: 0xf1b16d, accent: 0xffe7a4 }, 2: { main: 0x7da95c, accent: 0xf5d17e },
@@ -1531,6 +1544,8 @@ function setupBossArena(): void {
   addWallSegment(0, arenaHalf, arenaHalf * 2, wallThick);
   addWallSegment(-arenaHalf, 0, wallThick, arenaHalf * 2);
   addWallSegment(arenaHalf, 0, wallThick, arenaHalf * 2);
+  const kenneyArenaFn = (window as any).spawnKenneyBossArenaDecorations;
+  if (typeof kenneyArenaFn === 'function' && typeof currentStageNo === 'number') kenneyArenaFn(currentStageNo);
 
   const player = window.player;
   if (player) {

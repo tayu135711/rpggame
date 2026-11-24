@@ -230,6 +230,22 @@ html, body {
   box-shadow: 4px 4px 0 var(--ink);
 }
 
+/* Kenney Fantasy UI Borders: 会話・戦闘結果・ショップなど重要パネルを
+   ゲーム内3D景観と同じKenney系の装飾へ寄せる。48px素材を9-sliceで再利用。 */
+#dialogue-box,
+.modal-box.tag-panel,
+#hud.tag-panel,
+#party-panel.tag-panel,
+.island-shop-screen .tag-panel {
+  border-color: transparent;
+  border-width: 5px;
+  border-image-source: url('../images/ui/fantasy/panel-border-000.png');
+  border-image-slice: 12 fill;
+  border-image-width: 5px;
+  border-image-repeat: stretch;
+  box-shadow: 5px 5px 0 rgba(23, 27, 45, .58);
+}
+
 /* =========================================================
    HUD (フィールド操作ガイド)
 ========================================================= */
@@ -8847,21 +8863,22 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   right: max(12px, env(safe-area-inset-right));
   z-index: 31;
   display: none;
-  width: min(230px, 42vw);
-  padding: 7px 9px;
-  border: 2px solid rgba(255, 239, 178, .86);
-  border-radius: 9px;
-  background: rgba(24, 20, 24, .78);
+  width: min(236px, 44vw);
+  padding: 8px 10px;
+  border: 2px solid rgba(255, 214, 102, .88);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(32, 20, 26, .94), rgba(16, 10, 14, .97));
   color: var(--c-amber-50);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .55), inset 0 0 16px rgba(0, 0, 0, .6);
   font-size: var(--fs-xs);
   font-weight: 800;
   line-height: 1.35;
   pointer-events: none;
 }
 #battle-nutrition-feedback.show { display: block; }
-#battle-nutrition-feedback.balanced { border-color: var(--c-amber-200c); background: rgba(76, 55, 13, .88); }
-#battle-nutrition-feedback.biased { border-color: var(--c-amber-400c); }
+#battle-nutrition-feedback.balanced { border-color: rgb(255, 209, 102); background: linear-gradient(180deg, rgba(68, 48, 14, .95), rgba(36, 24, 6, .98)); box-shadow: 0 0 14px rgba(255, 209, 102, .4), inset 0 0 16px rgba(0, 0, 0, .6); }
+#battle-nutrition-feedback.biased { border-color: rgba(255, 140, 60, .9); }
 .battle-nutrition-title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .battle-nutrition-title strong { color: var(--c-amber-100); font-size: var(--fs-xs); }
 .battle-nutrition-slots { margin-top: 3px; color: var(--cream); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -11292,77 +11309,155 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .nutrition-allout-wrap {
   margin: 5px 0 2px;
   display: flex;
-  gap: 4px;
+  margin: 6px 0 4px;
+  gap: 5px;
   align-items: stretch;
 }
-/* 2026/11/19 整理: 特殊(広め)とふつう(狭め)を横並びにして、パネルの縦を節約する */
-.nutrition-allout-wrap.has-special .nutrition-all-out-trigger { flex: 2 1 0; min-width: 0; }
+/* 2026/11/19 整理、2026/11/24 刷新: パーティ編成風スタイリッシュ＆Kenneyファンタジー調デザイン */
+.nutrition-allout-wrap.has-special .nutrition-all-out-trigger { flex: 1.4 1 0; min-width: 0; }
 .nutrition-allout-wrap.has-special .normal-all-out-trigger { flex: 1 1 0; min-width: 0; }
 .nutrition-allout-wrap:not(.has-special) .normal-all-out-trigger { flex: 1 1 100%; }
+
+.normal-all-out-trigger,
 .nutrition-all-out-trigger {
-  display: block;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
   width: 100%;
-  min-height: 40px;
-  padding: 6px 8px;
-  border: none;
-  border-radius: 8px;
-  background: rgb(200, 70, 10);
-  color: rgb(255, 255, 255);
-  font-size: 12px;
-  font-weight: 900;
+  min-height: 44px;
+  padding: 5px 8px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  /* パーティ編成のようなシャープなスラント(斜めカット) */
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   cursor: pointer;
   touch-action: manipulation;
   text-align: center;
-  letter-spacing: 0.03em;
-  transition: background 0.15s;
+  overflow: hidden;
+  transition: transform 0.16s cubic-bezier(.2,.75,.25,1), filter 0.16s ease, box-shadow 0.16s ease;
+}
+
+/* ふつう総攻撃: パーティ編成の深紅〜漆黒グラデーション＋金色アクセント */
+.normal-all-out-trigger {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, .24) 0%, rgba(255, 255, 255, 0) 36%),
+    linear-gradient(135deg, rgb(185, 28, 42) 0%, rgb(110, 15, 24) 55%, rgb(40, 6, 12) 100%);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .45), inset 0 0 12px rgba(0, 0, 0, .6);
+  color: rgb(255, 255, 255);
+}
+
+/* 金色のボトムアクセントバー（パーティ編成の選択時・リーダー枠と同じP5X風ライン） */
+.normal-all-out-trigger::after,
+.nutrition-all-out-trigger::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, rgb(255, 224, 102), rgb(255, 159, 28));
+  z-index: 3;
+}
+
+/* ホバー・アクティブ時の躍動感（持ち上がり＆シマー光沢） */
+.normal-all-out-trigger:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.15) saturate(1.1);
+  box-shadow: 0 5px 12px rgba(185, 28, 42, .45), inset 0 0 10px rgba(255, 220, 120, .3);
+}
+.normal-all-out-trigger:active {
+  transform: translateY(1px);
+  filter: brightness(0.95);
+}
+
+/* 特殊必殺技ボタン（単発: 鮮烈な炎橙/エレメント、コンボ: 豪快なパープルゴールド） */
+.nutrition-all-out-trigger {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, .28) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(135deg, rgb(220, 75, 15) 0%, rgb(150, 40, 5) 60%, rgb(70, 15, 2) 100%);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .45), inset 0 0 12px rgba(0, 0, 0, .6);
+  color: rgb(255, 255, 255);
+}
+.nutrition-all-out-trigger.is-combo {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, .32) 0%, rgba(255, 255, 255, 0) 42%),
+    linear-gradient(135deg, rgb(185, 38, 175) 0%, rgb(120, 18, 115) 55%, rgb(55, 8, 55) 100%);
 }
 .nutrition-all-out-trigger:hover {
-  background: rgb(224, 90, 24);
+  transform: translateY(-2px);
+  filter: brightness(1.15) saturate(1.1);
 }
 .nutrition-all-out-trigger:active {
   transform: translateY(1px);
-  background: rgb(180, 55, 5);
 }
 .nutrition-all-out-trigger.is-weak-hit {
-  box-shadow: 0 0 0 2px rgba(255, 220, 90, .9), 0 0 10px rgba(255, 190, 40, .7);
+  box-shadow: 0 0 0 2px rgb(255, 224, 102), 0 0 14px rgba(255, 210, 40, .85);
+  animation: pulse-weakness 1.4s infinite alternate ease-in-out;
 }
-.nutrition-all-out-trigger.is-combo {
-  background: rgb(170, 40, 160);
+@keyframes pulse-weakness {
+  0% { filter: brightness(1); }
+  100% { filter: brightness(1.2) drop-shadow(0 0 6px rgba(255, 215, 0, 0.8)); }
 }
-.nutrition-all-out-trigger.is-combo:hover {
-  background: rgb(192, 56, 182);
+
+/* ボタン内部のテキストデザイン（パーティ編成風タイポグラフィ） */
+.allout-btn-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 2px rgb(0, 0, 0);
+  line-height: 1.2;
 }
-/* 2026/11/19 追加: いまは使えない番(仲間が2人以上 行動できないとき)。押すと理由のトーストが出る */
-.nutrition-all-out-trigger.is-unavailable,
-.nutrition-all-out-trigger.is-unavailable:hover,
-.nutrition-all-out-trigger.is-unavailable:active,
+.allout-btn-icon {
+  font-size: 14px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+.allout-btn-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(255, 224, 130);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  line-height: 1.1;
+  margin-top: 1px;
+}
+/* 2つ並ぶときはサブテキストを非表示にしてコンパクトに */
+.nutrition-allout-wrap.has-special .allout-btn-sub {
+  display: none;
+}
+.nutrition-allout-wrap.has-special .allout-btn-main {
+  font-size: 12px;
+}
+
+/* 使用不可時（行動キャラが1人以下のとき） */
 .normal-all-out-trigger.is-unavailable,
 .normal-all-out-trigger.is-unavailable:hover,
-.normal-all-out-trigger.is-unavailable:active {
-  background: rgb(92, 78, 70);
-  color: rgb(200, 190, 180);
-  transform: none;
+.normal-all-out-trigger.is-unavailable:active,
+.nutrition-all-out-trigger.is-unavailable,
+.nutrition-all-out-trigger.is-unavailable:hover,
+.nutrition-all-out-trigger.is-unavailable:active {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, .06) 0%, rgba(255, 255, 255, 0) 36%),
+    linear-gradient(135deg, rgb(75, 68, 68) 0%, rgb(48, 42, 42) 60%, rgb(28, 25, 25) 100%);
+  color: rgb(185, 175, 175);
   cursor: not-allowed;
+  transform: none;
+  filter: grayscale(0.5);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, .5);
 }
-/* 2026/11/19 追加: 栄養が空でも押せる「ふつうの総攻撃」ボタン(栄養は使わない) */
-.normal-all-out-trigger {
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  margin-top: 0;
-  padding: 4px 6px;
-  border: 1px solid rgba(255, 255, 255, .35);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .12);
-  color: rgb(255, 255, 255);
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-  touch-action: manipulation;
-  text-align: center;
+.normal-all-out-trigger.is-unavailable::after,
+.nutrition-all-out-trigger.is-unavailable::after {
+  background: rgba(255, 255, 255, .15);
 }
-.normal-all-out-trigger:hover { background: rgba(255, 255, 255, .22); }
-.normal-all-out-trigger:active { transform: translateY(1px); }
+.normal-all-out-trigger.is-unavailable .allout-btn-sub,
+.nutrition-all-out-trigger.is-unavailable .allout-btn-sub {
+  color: rgb(150, 140, 140);
+}
 /* 2026/11/19 追加: 「選んだ栄養で何が起きるか / 弱点だと何が得か」の説明 */
 .battle-nutrition-plan {
   margin: 4px 0 2px;
@@ -11415,13 +11510,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   line-height: 1.3;
 }
 
-/* 2026/11/18: 総攻撃を右下のコマンドから完全に右上の胃袋パネルへ移行 */
-#battle-actions #btn-all-out {
-  display: none !important;
-}
-/* もどるボタンを2列分の幅に広げてグリッドのバランスを整える */
-#battle-actions #btn-cmd-back {
-  grid-column: 1 / -1;
+/* 総攻撃ボタンを右下のコマンドメニューで常に分かりやすく表示 */
+#battle-actions .btn.cmd.all-out-btn {
+  border-color: rgba(255, 214, 102, .75);
 }
 
 

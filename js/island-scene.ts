@@ -617,7 +617,20 @@ function loadKenneyTerrain(): void {
     for (let x = -13; x <= 13; x += tileStep) {
       for (let z = -13; z <= 13; z += tileStep) {
         if (Math.hypot(x, z) > 13.1) continue;
-        addKenneyClone(islandKenneyTerrain, grassSource, x + ((Math.round(z / tileStep) & 1) ? tileStep * 0.5 : 0), z, 0.96, (x + z) * 0.03);
+        const tile = addKenneyClone(islandKenneyTerrain, grassSource, x + ((Math.round(z / tileStep) & 1) ? tileStep * 0.5 : 0), z, 0.96, (x + z) * 0.03);
+        // grass.glbの共通カラーマップには白/黒/赤/青のパレット領域があり、
+        // r128のUV変換では地面が色パッチ状になるため、島の床は自然な緑に固定する。
+        tile.traverse((child: any) => {
+          if (!child.isMesh || !child.material) return;
+          const materials = Array.isArray(child.material) ? child.material : [child.material];
+          materials.forEach((mat: any) => {
+            if (!mat) return;
+            if (mat.map) mat.map = null;
+            if (mat.color) mat.color.set(0x3e9a68);
+            mat.roughness = 0.9;
+            mat.needsUpdate = true;
+          });
+        });
       }
     }
   });

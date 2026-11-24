@@ -629,6 +629,19 @@ function setupMazeFloor(): void {
       for (let r = 0; r < rows; r++) {
         const tile = cloneKenneyStageModel(source);
         fitKenneyStageFootprint(tile, mazeCellConst * 1.05, mazeCellConst * 1.05);
+        // Kenneyの共通colormapには黒いパレット領域も含まれるため、床を
+        // そのままUV展開するとステージ上に黒い三角形が出ることがある。
+        // 床だけはテーマ色の単色材質にして、壁・小物のテクスチャ感は残す。
+        tile.traverse((child: any) => {
+          if (!child.isMesh || !child.material) return;
+          const materials = Array.isArray(child.material) ? child.material : [child.material];
+          materials.forEach((mat: any) => {
+            if (!mat) return;
+            if (mat.map) mat.map = null;
+            if (mat.color) mat.color.set(MAZE_VISUAL_THEMES[stageNo]?.floor || 0x8f7890);
+            mat.needsUpdate = true;
+          });
+        });
         tile.position.set(cellToWorldX(c), 0, cellToWorldZ(r));
         mazeFloorMesh.add(tile);
       }

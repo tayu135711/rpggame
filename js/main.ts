@@ -103,6 +103,39 @@ ground.rotation.x  = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
+/*
+   2026/11/24: フィールド地面をKenneyタイルへ刷新。
+   groundはロジック上の参照を残したまま、GLBが正常に読み込めた時だけ
+   見た目を置き換える。読み込み失敗時は従来メッシュへ戻れるため、
+   オフライン初回起動や古いキャッシュでも操作不能にはならない。
+*/
+const kenneyFieldTerrain = new THREE.Group();
+kenneyFieldTerrain.name = 'kenney-field-terrain';
+scene.add(kenneyFieldTerrain);
+const fieldKenneyLoader = (window as any).loadKenneyStageModel;
+if (typeof fieldKenneyLoader === 'function') {
+  fieldKenneyLoader('nature/ground_grass.glb', 0.32).then((source: any) => {
+    if (!source) return;
+    for (let ix = -3; ix <= 3; ix++) {
+      for (let iz = -3; iz <= 3; iz++) {
+        const tile = source.clone(true);
+        const size = new THREE.Box3().setFromObject(tile).getSize(new THREE.Vector3());
+        if (size.x > 0.001) tile.scale.x *= 10 / size.x;
+        if (size.z > 0.001) tile.scale.z *= 10 / size.z;
+        tile.position.set(ix * 10, 0, iz * 10);
+        tile.traverse((child: any) => {
+          if (child.isMesh) {
+            child.castShadow = false;
+            child.receiveShadow = true;
+          }
+        });
+        kenneyFieldTerrain.add(tile);
+      }
+    }
+    ground.visible = false;
+  }).catch(() => {});
+}
+
 /* ---------------------------------------------------------
    プレイヤー (トレーナーモデル)
    2026/08/06 修正: 「服」を装備していなければ裸で表示する。頭・服の

@@ -524,6 +524,7 @@ function addKenneyWallVisual(container: any, width: number, wallH: number, depth
 (window as any).addKenneyWallVisual = addKenneyWallVisual;
 
 (window as any).loadKenneyStageModel = loadKenneyStageModel;
+(window as any).getKenneyStageVisualSet = getStageKenneyVisualSet;
 (window as any).spawnKenneyStageLandmark = spawnKenneyStageLandmark;
 (window as any).spawnKenneyVillageDecorations = spawnKenneyVillageDecorations;
 (window as any).spawnKenneyVillageTown = spawnKenneyVillageTown;

@@ -1761,6 +1761,7 @@ function selectStage(st: any, tileEl: any) {
 
 // 2026/11/09 追加: 各ステージの探索風景ジオラマ(マップ背景 + モンスター2体 + 右側アングルカメラ)
 const stageDioramaUrlCache: Record<number, string> = {};
+const stageDioramaKenneySources: Record<number, { floor: any; wall: any; prop: any }> = {};
 
 // 各ステージの出現代表モンスター(ENEMY_TYPESのインデックス)
 const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
@@ -2014,6 +2015,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     (gridLines.material as any).opacity = 0.3;
     scene.add(gridLines);
 
+    const legacyWalls: any[] = [];
+
     // 背景の壁(ブロック) — どのカメラアングル(左/正面/右)からでも背景が映えるよう半円弧状に配置
     const wallGeo = new THREE.BoxGeometry(2, 2.4, 2);
     const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.75 });
@@ -2032,9 +2035,11 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       const w = new THREE.Mesh(wallGeo, wallMat);
       w.position.set(...pos);
       scene.add(w);
+      legacyWalls.push(w);
       const cap = new THREE.Mesh(capGeo, capMat);
       cap.position.set(pos[0], pos[1] + 1.2 + 0.04, pos[2]);
       scene.add(cap);
+      legacyWalls.push(cap);
     });
 
     // モンスター1体目(手前)
@@ -2117,6 +2122,43 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     }
 
     } catch (crowdErr) { console.warn('Stage crowd failed:', crowdErr); }
+
+    // Kenney版ジオラマ背景。敵・群れは従来どおりこの画像専用に生成し、
+    // 背景だけをステージテーマのGLBへ置き換えることで、プレビューの情報量を増やす。
+    const kenney = stageDioramaKenneySources[stageNo];
+    if (kenney) {
+      const environment = new THREE.Group();
+      environment.name = `kenney-stage-diorama-${stageNo}`;
+      const fit = (model: any, width: number, depth: number) => {
+        const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+        if (size.x > 0.001) model.scale.x *= width / size.x;
+        if (size.z > 0.001) model.scale.z *= depth / size.z;
+      };
+      for (let x = -2; x <= 2; x++) {
+        const tile = kenney.floor.clone(true);
+        fit(tile, 2.9, 2.9);
+        tile.position.set(x * 2.85, -0.02, 0);
+        environment.add(tile);
+      }
+      [-2.8, -0.95, 0.95, 2.8].forEach((x, index) => {
+        const wall = kenney.wall.clone(true);
+        fit(wall, 1.8, 1.3);
+        wall.position.set(x, 0, -2.8 - (index % 2) * 0.25);
+        wall.rotation.y = index % 2 ? 0.05 : -0.05;
+        environment.add(wall);
+      });
+      [[-2.3, 0.1], [2.25, -0.3], [0, -2.0]].forEach(([x, z], index) => {
+        const prop = kenney.prop.clone(true);
+        prop.position.set(x, 0, z);
+        prop.scale.multiplyScalar(index === 2 ? 0.7 : 0.55);
+        prop.rotation.y = index * 1.7;
+        environment.add(prop);
+      });
+      scene.add(environment);
+      floorMesh.visible = false;
+      gridLines.visible = false;
+      legacyWalls.forEach((wall) => { wall.visible = false; });
+    }
     renderer.render(scene, camera);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.9); // 背景を塗りつぶしたので、PNGより軽いJPEGで十分
     stageDioramaUrlCache[stageNo] = dataUrl;
@@ -2142,6 +2184,27 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   }
 }
 
+function prepareStageDioramaKenney(stageNo: number, previewEl: HTMLElement | null): void {
+  const loader = (window as any).loadKenneyStageModel;
+  const getSet = (window as any).getKenneyStageVisualSet;
+  if (typeof loader !== 'function' || typeof getSet !== 'function') return;
+  const set = getSet(stageNo);
+  Promise.all([
+    loader(set.floor, 0.8),
+    loader(set.wall, 2.2),
+    loader(set.props[0], 1.6),
+  ]).then(([floor, wall, prop]: any[]) => {
+    if (!floor || !wall || !prop) return;
+    stageDioramaKenneySources[stageNo] = { floor, wall, prop };
+    delete stageDioramaUrlCache[stageNo];
+    const url = getStagePreviewDioramaUrl(stageNo);
+    if (url && previewEl && selectedStage?.no === stageNo) {
+      previewEl.style.background = `linear-gradient(90deg, rgba(18,12,20,.45), rgba(18,12,20,.05)), url('${url}') center/cover no-repeat`;
+      previewEl.classList.add('has-image');
+    }
+  }).catch(() => {});
+}
+
   // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & 3Dマップジオラマ)
   const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
   const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
@@ -2153,6 +2216,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       ? `linear-gradient(90deg, rgba(18,12,20,.45), rgba(18,12,20,.05)), url('${activeBg}') center/cover no-repeat`
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!activeBg);
+    if (st.unlocked) prepareStageDioramaKenney(st.no, scenePreviewEl);
     const span = scenePreviewEl.querySelector('span');
     if (span) span.textContent = '島の探索風景';
   }

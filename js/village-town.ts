@@ -950,6 +950,14 @@ window.getVillageTutorialGuide = vtTutorialGuideText;
    村の組み立て(setupStageVillage()から呼ばれる)
 --------------------------------------------------------- */
 function buildVillageTown(stageNo: number, half: number): void {
+  // Kenney建物ローダーが利用できる実行経路では、旧手組みの町を作らない。
+  // 判定・NPC・チュートリアル状態はこの関数の外側で維持されるため、
+  // ここは見た目のフォールバック選択だけを担当する。
+  const kenneyTown = (window as any).spawnKenneyVillageTown;
+  if (typeof kenneyTown === 'function') {
+    kenneyTown(stageNo, half);
+    return;
+  }
   const th = VILLAGE_THEMES[stageNo] ?? VILLAGE_THEME_DEFAULT;
   vtActive = true;
   vtStageNo = stageNo;

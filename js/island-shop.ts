@@ -133,6 +133,7 @@ const shopBackWall = new THREE.Mesh(
 );
 shopBackWall.position.set(0, 1.9, -2.6);
 shopScene.add(shopBackWall);
+const shopLegacyMeshes: any[] = [shopFloor, shopBackWall];
 
 // 棚に並んだ商品風の箱 (雰囲気づくり)
 [[-3.0, -2.35, 0xe89858], [3.0, -2.35, 0x8ac06a], [-3.4, -2.4, 0xd85a5a]].forEach(([x, z, hex]) => {
@@ -142,6 +143,7 @@ shopScene.add(shopBackWall);
   );
   crate.position.set(x, 0.25, z);
   shopScene.add(crate);
+  shopLegacyMeshes.push(crate);
 });
 
 // カウンター (2026/07/27 修正: スイートポテトをちびキャラ化したのに合わせて低めにし、
@@ -170,6 +172,41 @@ shopScene.add(sweetPotatoNPC);
 // 2本立てで、ピクセル単位の微調整に頼らず根本的に余白を作る。
 shopCamera.position.set(0, 1.4, 3.6);
 shopCamera.lookAt(0, 0.8, -1.55);
+
+// 店内の背景・棚・商品をKenney GLBで刷新。NPCと購入処理は既存のまま残す。
+const shopKenneyEnvironment = new THREE.Group();
+shopKenneyEnvironment.name = 'kenney-item-shop-interior';
+shopScene.add(shopKenneyEnvironment);
+const shopKenneyLoader = (window as any).loadKenneyStageModel;
+if (typeof shopKenneyLoader === 'function') {
+  Promise.all([
+    shopKenneyLoader('building/floor.glb', 0.35),
+    shopKenneyLoader('building/wall-window-square.glb', 2.7),
+    shopKenneyLoader('building/roof-flat-square.glb', 1.2),
+    shopKenneyLoader('platformer/crate.glb', 0.8),
+    shopKenneyLoader('food/apple.glb', 0.65),
+  ]).then(([floor, wall, roof, crate, apple]: any[]) => {
+    if (!floor || !wall || !roof || !crate || !apple) return;
+    const clone = (source: any, x: number, y: number, z: number, scale = 1, rot = 0) => {
+      const model = source.clone(true);
+      model.position.set(x, y, z);
+      model.scale.multiplyScalar(scale);
+      model.rotation.y = rot;
+      model.traverse((child: any) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
+      shopKenneyEnvironment.add(model);
+    };
+    clone(floor, 0, -0.08, 0, 1.25);
+    clone(wall, -2.3, 0, -2.5, 1.2);
+    clone(wall, 0, 0, -2.5, 1.2);
+    clone(wall, 2.3, 0, -2.5, 1.2);
+    clone(roof, 0, 2.7, -2.45, 1.3);
+    clone(crate, -2.7, 0, -2.0, 0.9, 0.15);
+    clone(crate, 2.7, 0, -2.0, 0.9, -0.15);
+    clone(apple, -2.7, 0.65, -2.0, 0.75);
+    clone(apple, 2.7, 0.65, -2.0, 0.75);
+    shopLegacyMeshes.forEach((mesh) => { mesh.visible = false; });
+  }).catch(() => {});
+}
 
 let sweetPotatoIdleTime = 0;
 let sweetPotatoBlinkTimer = 3.0;
@@ -947,6 +984,37 @@ if (diamondShopCanvas) {
   // 高く設定し、イカ商人の全身が見えるように調整。
   diamondShopCamera.position.set(0, 1.65, 3.8);
   diamondShopCamera.lookAt(0, 0.9, -1.55);
+
+  // ダイヤショップも簡易プリミティブ背景から、城壁と結晶のKenney内装へ。
+  const diamondKenneyEnvironment = new THREE.Group();
+  diamondKenneyEnvironment.name = 'kenney-diamond-shop-interior';
+  diamondShopScene.add(diamondKenneyEnvironment);
+  const diamondKenneyLoader = (window as any).loadKenneyStageModel;
+  if (typeof diamondKenneyLoader === 'function') {
+    Promise.all([
+      diamondKenneyLoader('castle/ground.glb', 0.35),
+      diamondKenneyLoader('castle/wall.glb', 2.7),
+      diamondKenneyLoader('tower-defense/detail-crystal-large.glb', 1.25),
+    ]).then(([floor, wall, crystal]: any[]) => {
+      if (!floor || !wall || !crystal) return;
+      const clone = (source: any, x: number, y: number, z: number, scale = 1, rot = 0) => {
+        const model = source.clone(true);
+        model.position.set(x, y, z);
+        model.scale.multiplyScalar(scale);
+        model.rotation.y = rot;
+        model.traverse((child: any) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
+        diamondKenneyEnvironment.add(model);
+      };
+      clone(floor, 0, -0.08, 0, 1.25);
+      clone(wall, -2.3, 0, -2.55, 1.15);
+      clone(wall, 0, 0, -2.55, 1.15);
+      clone(wall, 2.3, 0, -2.55, 1.15);
+      clone(crystal, -2.6, 0, -2.0, 0.75, 0.2);
+      clone(crystal, 2.55, 0, -2.0, 0.7, -0.3);
+      diamondShopFloor.visible = false;
+      diamondShopBackWall.visible = false;
+    }).catch(() => {});
+  }
 }
 
 let squidMerchantIdleTime = 0;

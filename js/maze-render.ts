@@ -288,6 +288,12 @@ function prepareStageKenneyModel(root: any, targetHeight: number): any {
       child.material = Array.isArray(child.material)
         ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
         : (child.material.clone ? child.material.clone() : child.material);
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach((mat: any) => {
+        // 景観用Kenney素材は金属反射よりも、ステージ照明下の色再現を優先する。
+        if (mat && typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.08);
+        if (mat && typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.72);
+      });
     }
   });
   return root;

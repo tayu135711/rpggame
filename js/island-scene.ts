@@ -211,6 +211,13 @@ function prepareIslandGLTF(root: any, targetHeight: number): any {
       child.material = Array.isArray(child.material)
         ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
         : (child.material.clone ? child.material.clone() : child.material);
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach((mat: any) => {
+        // Kenneyの一部GLBはmetallicFactor=1で出力されるため、LinearEncodingの
+        // フィールド照明では木や石が黒く沈む。景観用モデルは非金属の拡散材に戻す。
+        if (mat && typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.08);
+        if (mat && typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.72);
+      });
     }
   });
   return root;
@@ -603,12 +610,14 @@ function addKenneyClone(parent: any, source: any, x: number, z: number, scale = 
 
 function loadKenneyTerrain(): void {
   // 六角形の草タイルを円形に敷き詰め、手組みの丸い地面を廃止する。
-  loadIslandGLTF('terrain/grass.glb', 0.48).then((grassSource) => {
+  // 厚みを抑え、タイル同士の隙間が見えない密度にする。
+  const tileStep = 1.35;
+  loadIslandGLTF('terrain/grass.glb', 0.28).then((grassSource) => {
     if (!grassSource) return;
-    for (let x = -12; x <= 12; x += 2.35) {
-      for (let z = -12; z <= 12; z += 2.35) {
+    for (let x = -13; x <= 13; x += tileStep) {
+      for (let z = -13; z <= 13; z += tileStep) {
         if (Math.hypot(x, z) > 13.1) continue;
-        addKenneyClone(islandKenneyTerrain, grassSource, x + ((Math.round(z / 2.35) & 1) ? 1.17 : 0), z, 1, (x + z) * 0.03);
+        addKenneyClone(islandKenneyTerrain, grassSource, x + ((Math.round(z / tileStep) & 1) ? tileStep * 0.5 : 0), z, 0.96, (x + z) * 0.03);
       }
     }
   });

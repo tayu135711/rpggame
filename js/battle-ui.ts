@@ -756,6 +756,27 @@ function pushPlayerAwayFromEnemy(enemy: BattleEnemy, distance: number): void {
   }
 }
 
+/**
+ * 味方1体の「戦闘中だけの状態」を、すべて元に戻す。(2026/11/21 追加)
+ *
+ * 以前は、戦闘開始時に「攻撃力ダウン・束縛・会心バフ」だけを戻していた。そのため、ボスの必殺技で付いた
+ * 「ぼうぎょ↓」「すばやさ↓」「毒・やけど」や、自分にかけた攻撃・ぼうぎょ・すばやさのバフ、挑発が、
+ * 戦闘が終わってもターンが残ったまま、次の戦闘に持ち越されていた(連戦のボスで特に目立つ)。
+ * 戦闘中だけの状態を新しく足した時は、ここにも必ず足す(test/test_battle_state_reset.js が見張っている)。
+ */
+function resetFighterBattleStatus(f: Fighter): void {
+  f.defending = false;
+  f.bound = false;
+  f.atkDebuffMult = 1; f.atkDebuffTurns = 0;
+  f.atkBuffMult = 1;   f.atkBuffTurns = 0;
+  f.defBuffMult = 1;   f.defBuffTurns = 0;
+  f.spdBuffMult = 1;   f.spdBuffTurns = 0;
+  f.critBuffPct = 0;   f.critBuffTurns = 0;
+  f.dotTurns = 0; f.dotPctPerTurn = 0; f.dotLabel = undefined; f.dotColorVar = undefined;
+  f.tauntTurns = 0;
+}
+window.resetFighterBattleStatus = resetFighterBattleStatus;
+
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
   // 前の戦闘から残った説明パネルや遮断レイヤーを状態遷移の起点で確実に閉じる。
   closeBattleMenu();
@@ -841,12 +862,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
   // 図鑑新規登録演出のキューも同様に新しい戦闘のたびリセットする (2026/08/06 追加)
   if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
-  // 状態異常のリセット (前回のバトルの束縛・攻撃力低下を持ち越さない)
+  // 状態異常・バフのリセット (前回のバトルの束縛・攻撃力低下・ぼうぎょ↓・すばやさ↓・毒・やけどなどを持ち越さない)
   if (typeof window.getAllFighters === 'function') {
-    window.getAllFighters().forEach((f: Fighter) => {
-      f.atkDebuffMult = 1; f.atkDebuffTurns = 0; f.bound = false;
-      f.critBuffPct = 0; f.critBuffTurns = 0;
-    });
+    window.getAllFighters().forEach(resetFighterBattleStatus);
   }
   group.forEach((e: BattleEnemy) => { e.atkDebuffMult = 1; e.atkDebuffTurns = 0; e.bound = false; });
 
@@ -1174,6 +1192,9 @@ function endBattle(): void {
   window.battleState = null; // 2026/09/01 追加
   // 栄養総攻撃の属性は戦闘終了では消さない。食べた効果はステージ中続く。
   flushPendingRecruits(); // 2026/10/13 追加: 戦闘中につかまえた個体を、ここでパーティ/ボックスに加える
+  // 2026/11/21 追加: 戦闘中だけの状態(ぼうぎょ↓・すばやさ↓・毒・やけど・バフなど)は、戦闘が終わったらその場で消す。
+  // (開始時にも消すが、終わった直後の画面や次の探索に、残ったターンを持ち越さないための二重の安全策)
+  if (typeof window.getAllFighters === 'function') window.getAllFighters().forEach(resetFighterBattleStatus);
   takeoGuestActive = false; // タケオはあくまでゲスト参戦なので、戦闘が終わるたびに毎回外れる (2026/07/28 追加、2026/08/14 コメント更新)
   sweetPotatoGuestActive = false;
   sweetPotatoFighter = null;

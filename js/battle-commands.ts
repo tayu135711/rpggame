@@ -1530,6 +1530,10 @@ function runBossVictorySequence(captured: boolean): void {
 
 /** 敵を倒したときの共通処理 (経験値・コイン獲得・ステージクリア判定) */
 function handleEnemyDefeated(e: BattleEnemy): void {
+  // 2026/11/21 追加: 同じ敵について2回呼ばれても、経験値・コイン・ボス撃破の処理が二重にならないようにする。
+  // (ボス撃破の処理が2回走ると、ステージ16の連戦の段階が1つ飛んだり、報酬や宝箱が二重になったりする)
+  if ((e as any).defeatHandled) return;
+  (e as any).defeatHandled = true;
   log(`${e.type.name} をたおした！`);
 
   if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();

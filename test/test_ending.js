@@ -86,6 +86,13 @@ const maze = read('js/maze-stage14-16.ts');
 check('ステージ16の最後の1体のあとに、エンディングを予約する', /grantKojiSprite\(\);\s*\n\s*if \(typeof window\.queueEnding === 'function'\) window\.queueEnding\(\)/.test(maze));
 check('src/main.ts・index.html・tsconfig・sw.js に ending が登録されている',
   read('src/main.ts').includes("'js/ending.ts'") && read('index.html').includes('js/ending.ts') && read('tsconfig.json').includes('js/ending.ts') && read('sw.js').includes('./js/ending.js'));
+check('島を開く処理(openIslandOverlay)でも予約を確認する(自力で島へ戻っても、予約が別のボス撃破まで持ち越されない)', (() => {
+  const isl = read('js/island-stage.ts');
+  const fn = isl.slice(isl.indexOf('function openIslandOverlay()'));
+  const hook = fn.indexOf('window.playEndingIfPending(() => openIslandOverlay())');
+  const timerClear = fn.indexOf('clearTimeout(bossReturnTimeoutId)');
+  return hook > 0 && timerClear > 0 && timerClear < hook; // 保険タイマーを解除したあとに流す(エンディング中に二重に島が開かない)
+})());
 const css = read('css/style.css');
 check('CSS に #ending-overlay と流れるアニメーションがある', css.includes('#ending-overlay') && css.includes('@keyframes ending-roll'));
 

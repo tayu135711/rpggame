@@ -1261,6 +1261,12 @@ function openIslandOverlay() {
   }
   if (typeof bossReturnScheduled !== 'undefined') bossReturnScheduled = false;
 
+  // 2026/11/21 追加(バグ対策): ステージ16を初めてクリアしたあとの「エンディング」の予約が残っていれば、島を開く前に流す。
+  // エンディングは本来「ボス撃破後に島へ戻る処理(returnToIslandAfterBoss)」から流れるが、宝箱を待たずに
+  // リタイア等で自力で島へ戻ると、その処理を通らない。予約だけが残ると、あとで別のボスを倒した時に
+  // 突然エンディングが出てしまう(上の保険タイマーの件と同じ種類の持ち越し)。閉じたあとに、もう一度この関数が呼ばれる。
+  if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(() => openIslandOverlay())) return;
+
   // 島へ戻るとき、操作中の釣り確認だけは残らないよう閉じる。
   const fishingStartConfirm = document.getElementById('fishing-start-confirm-panel');
   if (fishingStartConfirm) fishingStartConfirm.style.display = 'none';

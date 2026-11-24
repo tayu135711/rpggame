@@ -1384,7 +1384,7 @@ window.validateStageVisualProfiles = validateStageVisualProfiles;
  * @returns {{recommended:number, minLv:number, maxLv:number}}
  */
 function getStageLevelInfo(stageNo: number): { recommended: number; minLv: number; maxLv: number } {
-  const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 1;
+  const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1; // 2026/11/21: イベントの番号(99・101・102)は通常ステージ相当に読み替える
   const base     = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   const bossBase = base + CAPTURE_LEVEL_BOSS_BONUS;
   return {

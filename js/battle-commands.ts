@@ -1452,6 +1452,10 @@ function runBossVictorySequence(captured: boolean): void {
       window.runEventWarehouseFinale(finishClear);
       return;
     }
+    if (currentStageNo === 104 && currentMapMode === 'bossArena' && typeof window.runEventSpaceStationFinale === 'function') {
+      window.runEventSpaceStationFinale(finishClear);
+      return;
+    }
     if (currentStageNo === 16 && currentMapMode === 'bossArena' && typeof window.stage16BossDefeated === 'function') {
       const hasNext = window.stage16BossDefeated();
       if (hasNext) {

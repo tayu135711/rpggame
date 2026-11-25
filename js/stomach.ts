@@ -1048,7 +1048,7 @@ function getEnemyNutrientWeakness(enemyType: any): Nutrient {
  */
 function triggerAllOutFromNutrition(): void {
   const btnAllOut = document.getElementById('btn-all-out') as HTMLButtonElement | null;
-  if (!btnAllOut || btnAllOut.disabled || typeof window.queueAllOut !== 'function') {
+  if (!btnAllOut || btnAllOut.disabled || typeof window.queueNormalAllOut !== 'function') {
     if (typeof window.showToast === 'function') {
       window.showToast('いまは つかえないよ（仲間が2人以上 まだ行動できる番に つかえるよ）');
     }
@@ -1066,7 +1066,7 @@ function triggerNormalAllOut(): void {
     }
     return;
   }
-  window.queueAllOut(false);
+  window.queueNormalAllOut();
 }
 window.triggerNormalAllOut = triggerNormalAllOut;
 

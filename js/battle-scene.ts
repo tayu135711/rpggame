@@ -221,6 +221,9 @@ battleSun.shadow.mapSize.set(1024, 1024);
 battleSun.shadow.camera.left = -6; battleSun.shadow.camera.right = 6;
 battleSun.shadow.camera.top  =  6; battleSun.shadow.camera.bottom = -6;
 battleSun.shadow.camera.near = 0.5; battleSun.shadow.camera.far = 20;
+// 戦闘中のカメラ移動でも影の境界を安定させる。
+battleSun.shadow.normalBias = 0.025;
+battleSun.shadow.bias = -0.00015;
 battleScene.add(battleSun);
 
 // バトルフロア(半透明)

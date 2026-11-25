@@ -1,6 +1,6 @@
 /*
   機能スイッチ(EX・イベントを隠す)と、主人公の見た目の絞り込み・余った見た目のNPC再利用のテスト (2026/11/19 追加)
-   ・FEATURE_FLAGS: EX・イベントは既定で隠れている。隠している間、ステージ11が「ステージ10が開いた時点」で開く
+   ・FEATURE_FLAGS: EXは既定で隠し、イベントは公開する。EXを隠している間、ステージ11が「ステージ10が開いた時点」で開く
    ・ステージ選択画面: エクストラ/イベントのタブとEXの近道ボタンが隠れる
    ・主人公の見た目: 選べるのは6種類。ただし18種類は残る(装備の服の見た目・NPC・旧セーブで使うため)
    ・NPC: 余った見た目が村人・男性の店主に割り当たる。ブロックのモデルが使えないときは従来の村人に戻る
@@ -25,8 +25,8 @@ const strip = (file, src) => transformSync(file, src).code;
 console.log('\n[FEATURE_FLAGS] 既定値');
 const cfgSrc = read('js/config.ts');
 const flagsDecl = cfgSrc.match(/const FEATURE_FLAGS = \{([^}]*)\};/);
-check('config.ts に FEATURE_FLAGS があり、EX・イベントは既定で隠れている(false)',
-  !!flagsDecl && /exStages:\s*false/.test(flagsDecl[1]) && /eventStages:\s*false/.test(flagsDecl[1]));
+check('config.ts に FEATURE_FLAGS があり、EXは隠しイベントは公開する',
+  !!flagsDecl && /exStages:\s*false/.test(flagsDecl[1]) && /eventStages:\s*true/.test(flagsDecl[1]));
 check('FEATURE_FLAGS は window に公開されている', /window\.FEATURE_FLAGS = FEATURE_FLAGS;/.test(cfgSrc));
 
 const stageSrc = read('js/island-stage.ts');

@@ -2511,6 +2511,103 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 #stage-detail-scene-preview.has-image {
   animation: stageSceneReveal 500ms ease-out both;
 }
+
+/* ステージ選択時の偵察HUD。背景ジオラマを隠さず、選択した瞬間だけ緊張感を足す。 */
+#stage-preview-scanline {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: .28;
+  background: repeating-linear-gradient(180deg, transparent 0 8px, rgba(255,255,255,.11) 9px, transparent 10px);
+  mix-blend-mode: screen;
+  animation: stageScanline 4.2s linear infinite;
+}
+#stage-preview-threat-hud {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid rgba(255,215,130,.68);
+  border-radius: 5px;
+  background: rgba(18,12,20,.78);
+  color: var(--c-amber-50);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: .08em;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.16), 0 3px 10px rgba(0,0,0,.24);
+}
+#stage-threat-level { color: var(--c-amber-200); }
+.stage-threat-signal {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c-amber-200);
+  box-shadow: 0 0 0 0 rgba(255,76,61,.8);
+  animation: stageThreatPulse 1.35s ease-out infinite;
+}
+#stage-preview-library-mark {
+  position: absolute;
+  left: 12px;
+  bottom: 43px;
+  z-index: 5;
+  padding: 2px 6px;
+  border-left: 2px solid rgba(255,215,130,.8);
+  background: rgba(18,12,20,.58);
+  color: var(--c-amber-50b);
+  font: 800 12px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: .1em;
+}
+#stage-preview-alert {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 43px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--c-amber-100);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: .05em;
+  text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  pointer-events: none;
+}
+#stage-preview-alert > span:first-child { color: var(--c-orange-400b); animation: stageAlertBlink 1s steps(2,end) infinite; }
+#stage-preview-hero::before,
+#stage-preview-hero::after {
+  content: '';
+  position: absolute;
+  z-index: 5;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  border-color: rgba(255,218,139,.8);
+  border-style: solid;
+}
+#stage-preview-hero::before { top: 7px; left: 7px; border-width: 2px 0 0 2px; }
+#stage-preview-hero::after { top: 7px; right: 7px; border-width: 2px 2px 0 0; }
+#stage-preview-hero[data-threat="CRITICAL"] #stage-preview-threat-hud,
+#stage-preview-hero[data-threat="HIGH"] #stage-preview-threat-hud,
+#stage-preview-hero[data-threat="EVENT"] #stage-preview-threat-hud {
+  border-color: rgba(255,115,83,.9);
+}
+#stage-preview-hero[data-threat="CRITICAL"] .stage-threat-signal,
+#stage-preview-hero[data-threat="HIGH"] .stage-threat-signal,
+#stage-preview-hero[data-threat="EVENT"] .stage-threat-signal {
+  background: var(--c-red-500);
+}
+#stage-preview-hero.stage-preview-locked #stage-preview-scanline,
+#stage-preview-hero.stage-preview-locked #stage-preview-alert { opacity: .48; }
+@keyframes stageScanline { from { transform: translateY(-18px); } to { transform: translateY(18px); } }
+@keyframes stageThreatPulse { 0% { box-shadow: 0 0 0 0 rgba(255,76,61,.75); } 70% { box-shadow: 0 0 0 6px rgba(255,76,61,0); } 100% { box-shadow: 0 0 0 0 rgba(255,76,61,0); } }
+@keyframes stageAlertBlink { 50% { opacity: .35; } }
 @keyframes stageSceneReveal {
   from { opacity: .35; transform: scale(1.03); }
   to { opacity: 1; transform: scale(1); }

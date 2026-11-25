@@ -1536,6 +1536,31 @@ function updateStageSelectHud(): void {
   if (diaEl)     diaEl.textContent     = String((typeof diamonds !== 'undefined') ? diamonds : 0);
 }
 
+function updateStagePreviewTension(stageNo: number, unlocked: boolean, isEvent = false): void {
+  const hero = document.getElementById('stage-preview-hero');
+  if (!hero) return;
+  const threat = !unlocked ? 'LOCKED' : isEvent ? 'EVENT' : stageNo >= 9 ? 'CRITICAL' : stageNo >= 7 ? 'HIGH' : stageNo >= 4 ? 'ALERT' : 'WATCH';
+  const label = !unlocked ? '封鎖中' : isEvent ? 'イベント警戒' : '偵察シグナル';
+  const level = !unlocked ? '進入不可' : isEvent ? '特別警戒' : stageNo >= 9 ? '最終警戒' : stageNo >= 7 ? '高警戒' : stageNo >= 4 ? '警戒' : '監視';
+  const alert = !unlocked
+    ? '⚠ 解放条件を確認 — 進入ルート封鎖中'
+    : isEvent
+      ? '⚠ 限定エリアを検出 — 作戦内容を確認しよう'
+      : stageNo >= 9
+        ? '⚠ 強い敵影を確認 — 装備と栄養を再確認'
+        : '⚠ 敵影を確認 — 出発準備を整えよう';
+  hero.dataset.threat = threat;
+  hero.classList.toggle('stage-preview-locked', !unlocked);
+  const setText = (id: string, text: string) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+  setText('stage-threat-label', label);
+  setText('stage-threat-level', level);
+  setText('stage-preview-alert-text', alert.replace(/^⚠\s*/, ''));
+  setText('stage-preview-library-mark', isEvent ? 'KENNEY EVENT KIT / THREE.JS' : 'THREE.JS DIORAMA');
+}
+
 function selectEventStage(tileEl: HTMLElement): void {
   selectedStage = null;
   selectedEventStage = true;
@@ -1550,6 +1575,7 @@ function selectEventStage(tileEl: HTMLElement): void {
   const bossCleared = !!progress.bossCleared;
   const hero = document.getElementById('stage-preview-hero');
   hero?.classList.add('event-stage-preview');
+  updateStagePreviewTension(104, true, true);
   const scenePreview = document.getElementById('stage-detail-scene-preview');
   if (scenePreview) {
     scenePreview.classList.remove('has-image');
@@ -1744,7 +1770,9 @@ function getStageCaution(stageNo: number): string {
 
 function selectStage(st: any, tileEl: any) {
   selectedEventStage = false;
-  document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
+  const hero = document.getElementById('stage-preview-hero');
+  hero?.classList.remove('event-stage-preview');
+  updateStagePreviewTension(st.no, !!st.unlocked);
   if (selectedStage && selectedStage.no !== st.no) {
     document.getElementById('stage-select-extra-details')?.removeAttribute('open');
   }

@@ -301,6 +301,11 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
       addEventKenneyProp(group, 104, 'wall-window.glb', 2.1, i * 3.2, -rows * CELL * 0.5 - 0.7, 0.9, 0);
       addEventKenneyProp(group, 104, 'pipe.glb', 0.7, i * 3.2, rows * CELL * 0.5 + 0.8, 1.1, Math.PI / 2);
     }
+    // 管制室の外周を壁パネルでつなぎ、床タイルだけに見えないようにする。
+    for (let i = -3; i <= 3; i++) {
+      addEventKenneyProp(group, 104, 'wall.glb', 1.7, i * 2.1, -rows * CELL * 0.5 - 0.45, 0.95, 0);
+      addEventKenneyProp(group, 104, 'wall.glb', 1.7, i * 2.1, rows * CELL * 0.5 + 0.45, 0.95, Math.PI);
+    }
     addEventKenneyProp(group, 104, 'computer-system.glb', 1.2, -5.4, -5.0, 1.0, 0.2);
     addEventKenneyProp(group, 104, 'table-display-planet.glb', 1.5, 5.0, -4.8, 0.9, -0.3);
     addEventKenneyProp(group, 104, 'door-double-closed.glb', 2.4, 0, rows * CELL * 0.5 + 1.0, 1.0, Math.PI);

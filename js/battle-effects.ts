@@ -81,6 +81,57 @@ function clearBattleTransientEffects(): void {
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
 /* ---------------------------------------------------------
+   Kenney Food Kit の通常総攻撃用ツール
+   攻撃の瞬間だけ調理器具を持たせ、装備や次の戦闘へ残さない。
+--------------------------------------------------------- */
+const KENNEY_ALL_OUT_PROPS = ['cooking-fork.glb', 'cooking-knife.glb', 'cooking-spatula.glb'];
+const kenneyAllOutPropCache: Record<string, any | null> = {};
+const kenneyAllOutPropLoads: Record<string, Promise<any | null>> = {};
+
+function loadKenneyAllOutProp(file: string): Promise<any | null> {
+  if (Object.prototype.hasOwnProperty.call(kenneyAllOutPropCache, file)) return Promise.resolve(kenneyAllOutPropCache[file]);
+  if (kenneyAllOutPropLoads[file]) return kenneyAllOutPropLoads[file];
+  const loader = (typeof THREE !== 'undefined' && typeof (THREE as any).GLTFLoader === 'function')
+    ? new (THREE as any).GLTFLoader() : null;
+  if (!loader) { kenneyAllOutPropCache[file] = null; return Promise.resolve(null); }
+  kenneyAllOutPropLoads[file] = new Promise((resolve) => {
+    loader.load(`images/models/battle/${file}`, (result: any) => {
+      const source = result?.scene || result?.scenes?.[0] || null;
+      kenneyAllOutPropCache[file] = source;
+      resolve(source);
+    }, undefined, () => { kenneyAllOutPropCache[file] = null; resolve(null); });
+  });
+  return kenneyAllOutPropLoads[file];
+}
+
+function preloadKenneyAllOutProps(): Promise<void> {
+  return Promise.all(KENNEY_ALL_OUT_PROPS.map((file) => loadKenneyAllOutProp(file))).then(() => undefined);
+}
+
+function attachKenneyAllOutProp(model: BattleObject3DLike, fighterIndex: number): BattleObject3DLike | null {
+  const file: string = KENNEY_ALL_OUT_PROPS[fighterIndex % KENNEY_ALL_OUT_PROPS.length] ?? 'cooking-fork.glb';
+  const source = kenneyAllOutPropCache[file];
+  if (!model || !source || typeof source.clone !== 'function') return null;
+  const prop = source.clone(true) as BattleObject3DLike;
+  prop.userData = prop.userData || {};
+  prop.userData.battleTransient = true;
+  prop.scale?.set?.(0.32, 0.32, 0.32);
+  prop.position?.set?.(0.28, 0.72, -0.28);
+  if (prop.rotation) { prop.rotation.x = -0.35; prop.rotation.y = 0.15; prop.rotation.z = -0.55; }
+  model.add?.(prop);
+  return prop;
+}
+
+function removeKenneyAllOutProp(model: BattleObject3DLike, prop: BattleObject3DLike | null): void {
+  if (!model || !prop) return;
+  try { (model as any).remove?.(prop); } catch (e) { /* noop */ }
+}
+
+window.preloadKenneyAllOutProps = preloadKenneyAllOutProps;
+window.attachKenneyAllOutProp = attachKenneyAllOutProp;
+window.removeKenneyAllOutProp = removeKenneyAllOutProp;
+
+/* ---------------------------------------------------------
    イージング関数 (2026/09/11 追加)
    これまで各演出が「t/duration」の生の線形補間(リニア)をそのまま座標・回転に
    使っていたため、動きの緩急(タメ・スナップ感)が無く「のっぺり」と見える一因に

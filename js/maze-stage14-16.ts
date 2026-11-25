@@ -230,8 +230,37 @@ function addEventKenneyProp(parent: any, stageNo: number, file: string, height: 
   });
 }
 
-function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number): void {
-  if (stageNo !== 102 && stageNo !== 103 && stageNo !== 104) return;
+function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: boolean): void {
+  loadEventKenneyModel(102, 'wall-low.glb', 0.95).then((source) => {
+    if (!source || !parent) return;
+    const model = cloneEventKenneyModel(source);
+    // wall-low はローカルZ方向が壁の長手。迷路セル幅に合わせて、
+    // 既存の当たり判定を変えずにKenney外観だけを重ねる。
+    model.scale.x *= 1.8;
+    model.scale.z *= (CELL * 0.92) / 2;
+    model.rotation.y = horizontal ? Math.PI / 2 : 0;
+    model.position.set(x, 0, z);
+    parent.add(model);
+  });
+}
+
+function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, rows: number): void {
+  if (!grid || cols <= 0 || rows <= 0) return;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r]?.[c];
+      if (!cell) continue;
+      const x = cellToWorldX(c), z = cellToWorldZ(r);
+      if (cell.walls.N) addEventKenneyMazeWall(parent, x, z - CELL / 2, true);
+      if (cell.walls.S) addEventKenneyMazeWall(parent, x, z + CELL / 2, true);
+      if (cell.walls.W) addEventKenneyMazeWall(parent, x - CELL / 2, z, false);
+      if (cell.walls.E) addEventKenneyMazeWall(parent, x + CELL / 2, z, false);
+    }
+  }
+}
+
+function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number): any {
+  if (stageNo !== 102 && stageNo !== 103 && stageNo !== 104) return null;
   const group = new THREE.Group();
   group.name = `kenney-event-${stageNo}-environment`;
   group.position.y = 0.025;
@@ -252,22 +281,13 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
   });
 
   if (stageNo === 102) {
-    // Kenney Train Kitを「端に置いた飾り」ではなく、線路・列車・倉庫外周で
-    // ステージ全体の導線を作る。迷路の床と重ならないよう、壁の外周へ寄せる。
+    // 迷路の壁は後から生成されるため、列車は外周の駅に限定する。
+    // 屋根や柱を迷路内へ置くとカメラを塞ぐので、背景のランドマークだけにする。
     const stationZ = -rows * CELL * 0.5 - 1.1;
-    for (let i = -3; i <= 3; i++) {
-      addEventKenneyProp(group, 102, 'railroad-straight.glb', 0.34, i * 2.6, stationZ, 1.0, 0);
-      addEventKenneyProp(group, 102, 'wall-low.glb', 1.25, i * 2.6, rows * CELL * 0.5 + 0.8, 1.05, 0);
-    }
-    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 1.45, -3.6, stationZ, 0.9, 0);
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, -0.5, stationZ, 0.9, 0);
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 2.8, stationZ, 0.9, 0);
-    [-1, 1].forEach(side => {
-      addEventKenneyProp(group, 102, 'column-thin.glb', 2.8, side * (cols * CELL * 0.5 + 0.7), -rows * CELL * 0.2, 1.1, 0);
-      addEventKenneyProp(group, 102, 'column-thin.glb', 2.8, side * (cols * CELL * 0.5 + 0.7), rows * CELL * 0.25, 1.1, 0);
-    });
-    addEventKenneyProp(group, 102, 'roof-flat-square.glb', 1.8, -cols * CELL * 0.5 - 1.5, -rows * CELL * 0.25, 1.35, Math.PI / 2);
-    addEventKenneyProp(group, 102, 'roof-flat-square.glb', 1.8, cols * CELL * 0.5 + 1.5, -rows * CELL * 0.25, 1.35, Math.PI / 2);
+    for (let i = -2; i <= 2; i++) addEventKenneyProp(group, 102, 'railroad-straight.glb', 0.24, i * 2.0, stationZ, 0.8, 0);
+    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 1.15, -2.2, stationZ, 0.72, 0);
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0.95, 0.2, stationZ, 0.68, 0);
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0.95, 2.3, stationZ, 0.68, 0);
   } else if (stageNo === 103) {
     addEventKenneyProp(group, 103, 'cake.glb', 2.4, -5.4, -5.2, 1.0, 0.2);
     addEventKenneyProp(group, 103, 'pie.glb', 1.8, 5.2, -4.8, 1.0, -0.3);
@@ -285,6 +305,7 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
     addEventKenneyProp(group, 104, 'table-display-planet.glb', 1.5, 5.0, -4.8, 0.9, -0.3);
     addEventKenneyProp(group, 104, 'door-double-closed.glb', 2.4, 0, rows * CELL * 0.5 + 1.0, 1.0, Math.PI);
   }
+  return group;
 }
 
 /* ---------------------------------------------------------
@@ -509,10 +530,11 @@ function setupLateStageFloor1(no: number) {
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : MAZE_COLS;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : MAZE_ROWS;
-    spawnEventKenneyEnvironment(no, cols, rows);
+    const eventKenneyEnvironment = spawnEventKenneyEnvironment(no, cols, rows);
 
     const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount ?? t.roomCount });
     braidMaze(grid, cols, rows);
+    if (no === 102) spawnEventKenneyMazeWalls(eventKenneyEnvironment, grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
     resetExploration(grid, t.mapLabel);
 

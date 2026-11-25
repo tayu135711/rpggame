@@ -10645,6 +10645,46 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms; }
 }
 
+/* スマホは横画面を基本にする。縦持ちでも操作不能にはせず案内だけを出す。 */
+#orientation-hint { display: none; }
+#app-update-hint {
+  position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 10001;
+  display: none; align-items: center; gap: 10px; transform: translateX(-50%);
+  padding: 9px 11px 9px 14px; border: 1px solid var(--c-amber-300d); border-radius: 8px;
+  background: rgba(13,23,32,.94); color: var(--c-amber-50); box-shadow: 0 8px 24px rgba(0,0,0,.28);
+  font-size: 13px; font-weight: 800; white-space: nowrap;
+}
+#app-update-hint.show { display: flex; }
+#btn-apply-app-update { min-height: 44px; padding: 5px 10px; border: 1px solid var(--c-amber-200); border-radius: 5px; background: var(--c-amber-200); color: var(--c-brown-900); font-weight: 900; }
+@media (orientation: portrait) and (max-width: 760px) {
+  #orientation-hint {
+    position: fixed; inset: 0; z-index: 10000; display: flex;
+    flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 24px; background: rgba(13,23,32,.94); color: var(--c-amber-50);
+    text-align: center; font-size: 16px;
+  }
+  #orientation-hint span { max-width: 280px; font-size: 13px; line-height: 1.6; color: var(--c-amber-100); }
+  .orientation-hint-icon { font-size: 56px; line-height: 1; color: var(--c-amber-200); animation: orientationNudge 1.8s ease-in-out infinite; }
+}
+@keyframes orientationNudge { 0%,100% { transform: rotate(0) scale(1); } 50% { transform: rotate(90deg) scale(1.08); } }
+
+/* 横持ちの小型端末では、選択画面を左右2ペインに保つ。 */
+@media (orientation: landscape) and (max-height: 600px) {
+  .game-screen { padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  #stage-select-topbar { min-height: 42px; padding: 4px 8px; }
+  #stage-select-book-board { height: calc(100dvh - 58px); min-height: 0; }
+  #stage-select-content { grid-template-columns: minmax(150px, .42fr) minmax(0, 1fr); min-height: 0; }
+  #stage-list-pane { overflow-y: auto; }
+  #stage-detail-pane { padding: 8px 12px 10px; gap: 7px; }
+  #stage-preview-hero { height: clamp(130px, 34dvh, 205px); }
+  #stage-preview-footer .btn { min-height: 42px; }
+  #battle-bottom-bar { min-height: 52px; }
+  #battle-actions { bottom: max(58px, calc(env(safe-area-inset-bottom) + 52px)); }
+  #mobile-controls { bottom: max(6px, env(safe-area-inset-bottom)); }
+  #island-menu-dropdown-panel { max-height: 76dvh; overflow-y: auto; }
+  .modal-box, .panel-box { max-height: 92dvh; overflow-y: auto; }
+}
+
 /* =========================================================
    KUUTABI — Unity-grade presentation pass 03
    Art direction: keep the living 3D world visible; use a restrained

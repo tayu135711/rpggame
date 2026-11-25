@@ -2444,6 +2444,7 @@ function openStageSelectScreen() {
   if (!guardTutorialPortDeparture()) return;
   reconcileFeatureFlagUnlocks();
   selectedStage = null;
+  (window as any).beginGameRuntimeScope?.('stage-select');
   selectedEventStage = false;
   stageSelectTab = 'main';
   document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');

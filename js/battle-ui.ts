@@ -778,6 +778,8 @@ function resetFighterBattleStatus(f: Fighter): void {
 window.resetFighterBattleStatus = resetFighterBattleStatus;
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
+  // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
+  (window as any).beginGameRuntimeScope?.('battle');
   // 前の戦闘から残った説明パネルや遮断レイヤーを状態遷移の起点で確実に閉じる。
   closeBattleMenu();
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
@@ -1161,6 +1163,7 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
 }, true);
 
 function endBattle(): void {
+  (window as any).gameRuntime?.cancel?.('battle');
   closeBattleMenu();
   clearAllBattleTimeouts();
   if (typeof window.hideBossSpeech === 'function') window.hideBossSpeech(); // 2026/10/23 追加: ボスのセリフが次の戦闘に残らないように

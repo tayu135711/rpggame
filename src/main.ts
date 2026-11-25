@@ -9,7 +9,7 @@ const legacyScripts = [
   'js/vendor/three.min.js', 'js/vendor/EffectComposer.js',
   'js/vendor/RenderPass.js', 'js/vendor/ShaderPass.js',
   'js/vendor/CopyShader.js', 'js/vendor/LuminosityHighPassShader.js',
-  'js/vendor/UnrealBloomPass.js', 'js/vendor/GLTFLoader.js', 'js/timing-ring.ts', // 2026/11/12 追加: GLTFLoader(three r128 の examples/js 版。主人公の3Dモデル読み込み用)
+  'js/vendor/UnrealBloomPass.js', 'js/vendor/GLTFLoader.js', 'js/timing-ring.ts', 'js/runtime-lifecycle.ts', // 共通ライフサイクル基盤
   'js/config.ts',
   'js/confirm-dialog.ts', // 2026/09/01 追加: 汎用「はい/いいえ」確認ダイアログ。どのファイルからも使えるよう早めに読み込む
   'js/modal-manager.ts',
@@ -124,10 +124,34 @@ void bootstrap().catch((error) => {
 });
 
 if ('serviceWorker' in navigator) {
+  sessionStorage.removeItem('app-update-reloaded');
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').then((reg) => {
       // 起動時にService Workerの更新を確認する
       reg.update().catch(() => {});
+      const showUpdateHint = (worker: ServiceWorker | null) => {
+        const hint = document.getElementById('app-update-hint');
+        const button = document.getElementById('btn-apply-app-update');
+        if (!hint || !button || !worker) return;
+        hint.classList.add('show');
+        button.onclick = () => {
+          button.setAttribute('disabled', 'true');
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        };
+      };
+      if (reg.waiting) showUpdateHint(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdateHint(worker);
+        });
+      });
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (sessionStorage.getItem('app-update-reloaded') === '1') return;
+        sessionStorage.setItem('app-update-reloaded', '1');
+        window.location.reload();
+      });
     }).catch(() => {
       // file:// で直接開いた場合などは登録できないが、ゲーム自体は起動する。
     });

@@ -2688,4 +2688,7 @@ function boxGuideTick(): void {
 }
 window.boxGuideTick = boxGuideTick;
 window.getBoxGuideState = () => ({ active: boxGuideActive, sentOnce: boxGuideSentOnce, shown: boxGuideShownKey });
-boxGuideTimer = setInterval(boxGuideTick, 400);
+const boxGuideRuntime = (window as any).gameRuntime?.scope?.('box-guide');
+boxGuideTimer = boxGuideRuntime
+  ? boxGuideRuntime.interval(boxGuideTick, 400)
+  : setInterval(boxGuideTick, 400);

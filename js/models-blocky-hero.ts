@@ -388,6 +388,22 @@ function addFoodHeroAccessories(model: any): void {
   model.userData.foodHeroAccessories = { apron, satchel, cap };
 }
 
+/**
+ * 料理人コスチュームの小物を装備状態に合わせて表示する。
+ * 固定衣装にはせず、頭装備でコック帽、服装備でエプロン・料理マーク・腰ポーチを表示する。
+ * 小物そのものはモデルごとに一度だけ作り、visibleだけを切り替えるので、着せ替えで二重化しない。
+ */
+function syncFoodHeroAccessories(model: any, fighter?: any): void {
+  const accessories = model?.userData?.foodHeroAccessories;
+  if (!accessories) return;
+  const equips = fighter?.equips || {};
+  const hasHead = !!equips['頭'];
+  const hasBody = !!equips['服'];
+  if (accessories.cap) accessories.cap.visible = hasHead;
+  if (accessories.apron) accessories.apron.visible = hasBody;
+  if (accessories.satchel) accessories.satchel.visible = hasBody;
+}
+
 /* ---------------------------------------------------------
    装備で見た目が変わる (2026/11/13)
    ・頭(顔・髪)  = 最初に選んだ見た目(TRAINER.skin)のまま
@@ -500,6 +516,7 @@ function buildBlockyHeroModel(opts?: any): any | null {
   if (parts.head !== BLOCKY_DEFAULT_SKIN || parts.body !== BLOCKY_DEFAULT_SKIN || parts.legs !== BLOCKY_DEFAULT_SKIN) applyBlockyParts(g, parts);
   else g.userData.blockyParts = parts;
   addFoodHeroAccessories(g);
+  syncFoodHeroAccessories(g, opts && opts.fighter);
   return g;
 }
 
@@ -590,6 +607,7 @@ function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
 (window as any).blockyStripHeadSway = blockyStripHeadSway;
 (window as any).isBlockySkinTone = isBlockySkinTone;
 (window as any).blockyOutfitParts = blockyOutfitParts;
+(window as any).syncFoodHeroAccessories = syncFoodHeroAccessories;
 (window as any).getBlockyEquipLookLabel = getBlockyEquipLookLabel;
 (window as any).BLOCKY_OUTFIT_BY_RARITY = BLOCKY_OUTFIT_BY_RARITY;
 (window as any).BLOCKY_HERO_ROD_POS = BLOCKY_HERO_ROD_POS;

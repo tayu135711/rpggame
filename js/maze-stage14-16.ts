@@ -252,11 +252,22 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
   });
 
   if (stageNo === 102) {
-    for (let i = -2; i <= 2; i++) addEventKenneyProp(group, 102, 'railroad-straight.glb', 0.34, i * 3.2, -rows * CELL * 0.5 - 1.1, 1.0, 0);
-    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 1.45, -3.4, -rows * CELL * 0.5 - 1.1, 0.8, 0);
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 0.0, -rows * CELL * 0.5 - 1.1, 0.8, 0);
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 3.0, -rows * CELL * 0.5 - 1.1, 0.8, 0);
-    addEventKenneyProp(group, 102, 'roof-flat-square.glb', 1.8, -cols * CELL * 0.5 - 1.5, 0, 1.1, Math.PI / 2);
+    // Kenney Train Kitを「端に置いた飾り」ではなく、線路・列車・倉庫外周で
+    // ステージ全体の導線を作る。迷路の床と重ならないよう、壁の外周へ寄せる。
+    const stationZ = -rows * CELL * 0.5 - 1.1;
+    for (let i = -3; i <= 3; i++) {
+      addEventKenneyProp(group, 102, 'railroad-straight.glb', 0.34, i * 2.6, stationZ, 1.0, 0);
+      addEventKenneyProp(group, 102, 'wall-low.glb', 1.25, i * 2.6, rows * CELL * 0.5 + 0.8, 1.05, 0);
+    }
+    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 1.45, -3.6, stationZ, 0.9, 0);
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, -0.5, stationZ, 0.9, 0);
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 2.8, stationZ, 0.9, 0);
+    [-1, 1].forEach(side => {
+      addEventKenneyProp(group, 102, 'column-thin.glb', 2.8, side * (cols * CELL * 0.5 + 0.7), -rows * CELL * 0.2, 1.1, 0);
+      addEventKenneyProp(group, 102, 'column-thin.glb', 2.8, side * (cols * CELL * 0.5 + 0.7), rows * CELL * 0.25, 1.1, 0);
+    });
+    addEventKenneyProp(group, 102, 'roof-flat-square.glb', 1.8, -cols * CELL * 0.5 - 1.5, -rows * CELL * 0.25, 1.35, Math.PI / 2);
+    addEventKenneyProp(group, 102, 'roof-flat-square.glb', 1.8, cols * CELL * 0.5 + 1.5, -rows * CELL * 0.25, 1.35, Math.PI / 2);
   } else if (stageNo === 103) {
     addEventKenneyProp(group, 103, 'cake.glb', 2.4, -5.4, -5.2, 1.0, 0.2);
     addEventKenneyProp(group, 103, 'pie.glb', 1.8, 5.2, -4.8, 1.0, -0.3);

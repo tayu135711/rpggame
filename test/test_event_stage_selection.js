@@ -1,0 +1,22 @@
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const stage = fs.readFileSync(path.join(root, 'js/island-stage.ts'), 'utf8');
+const config = fs.readFileSync(path.join(root, 'js/config.ts'), 'utf8');
+const maze = fs.readFileSync(path.join(root, 'js/maze-stage14-16.ts'), 'utf8');
+const event = fs.readFileSync(path.join(root, 'js/event-stage.ts'), 'utf8');
+const checks = [
+  ['イベントタブに101〜104の直接カードがある', stage.includes('directEvents') && [101, 102, 103, 104].every(n => stage.includes(`no: ${n}`))],
+  ['直接イベントは対応するFloor1へ出発する', stage.includes("setupStage' + selectedEventStageNo + 'Floor1")],
+  ['イベント全解放フラグが有効', config.includes('allEventStages: true')],
+  ['全解放時も島に4つの入口が生成される', event.includes('allEventStages && !eventGardenWreckBuilt') && event.includes('allEventStages && !eventGardenWarehouseBuilt') && event.includes('allEventStages && !eventGardenMarketBuilt') && event.includes('allEventStages && !eventGardenStationBuilt')],
+  ['102がKenney列車・壁・柱・屋根で構成される', maze.includes("'railroad-straight.glb'") && maze.includes("'train-locomotive-a.glb'") && maze.includes("'wall-low.glb'") && maze.includes("'column-thin.glb'") && maze.includes("'roof-flat-square.glb")],
+  ['イベントプレビューに専用敵ペアと明るいカメラ設定がある', stage.includes('101: [56, 57]') && stage.includes('102: [61, 62]') && stage.includes('104: [18, 19]') && stage.includes('PULL_BACK = stageNo >= 100 ? 0.96')],
+];
+let failed = 0;
+for (const [label, ok] of checks) {
+  if (ok) console.log(`  [PASS] ${label}`);
+  else { console.error(`  [FAIL] ${label}`); failed++; }
+}
+console.log(`イベントステージ選択テスト: ${checks.length - failed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

@@ -1491,6 +1491,7 @@ const btnDepart           = document.getElementById('btn-depart')! as HTMLButton
 const btnStageSelectExit  = document.getElementById('btn-stage-select-exit')!;
 let selectedStage: any = null;
 let selectedEventStage = false;
+let selectedEventStageNo: number | null = null;
 let stageSelectTab: 'main' | 'event' = 'main';
 
 // ステージごとのテーマカラー (絵札の背景グラデーションに使う。しまテーマに合わせた配色)
@@ -1539,6 +1540,7 @@ function updateStageSelectHud(): void {
 function selectEventStage(tileEl: HTMLElement): void {
   selectedStage = null;
   selectedEventStage = true;
+  selectedEventStageNo = null;
   document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
   tileEl.classList.add('selected');
   document.getElementById('stage-select-extra-details')?.removeAttribute('open');
@@ -1661,6 +1663,65 @@ function renderEventStageCard(): void {
     });
     stageSelectGridEl.appendChild(festival);
   }
+
+  const directEvents = [
+    { no: 101, name: 'カビた難破船', desc: 'Kenney船舶素材で構成された難破船の迷路。船長室を目指そう。', enemies: 'カビパン海賊・カビみかん砲手' },
+    { no: 102, name: '忘れられた倉庫', desc: 'Kenney列車・線路・倉庫素材で刷新した物流ステージ。期限切れの敵が待ち受ける。', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
+    { no: 103, name: 'おかし工房の市場', desc: 'Kenney Food Kitのケーキ・パイ・パンが並ぶ、おかし工房の迷路。', enemies: 'くるくるクロワッサン・メロンパンぼうや' },
+    { no: 104, name: '星くず宇宙ステーション', desc: 'Kenney宇宙ステーション素材で構成された回廊。中央管制室を目指そう。', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
+  ];
+  directEvents.forEach((event) => {
+    const card = document.createElement('div');
+    card.className = 'stage-list-item event-stage-item direct-event-stage';
+    card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>Kenney景観 / ${event.enemies}</small>`;
+    card.addEventListener('click', () => selectDirectEventStage(event.no, card));
+    stageSelectGridEl.appendChild(card);
+  });
+}
+
+function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
+  selectedStage = null;
+  selectedEventStage = true;
+  selectedEventStageNo = stageNo;
+  document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
+  tileEl.classList.add('selected');
+  document.getElementById('stage-select-extra-details')?.removeAttribute('open');
+  const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
+  const descriptions: Record<number, string> = {
+    101: 'Kenney船舶素材で構成された難破船の迷路。船長室を目指そう。',
+    102: 'Kenney列車・線路・倉庫素材で刷新した物流ステージ。期限切れの敵が待ち受ける。',
+    103: 'Kenney Food Kitのケーキ・パイ・パンが並ぶ、おかし工房の迷路。',
+    104: 'Kenney宇宙ステーション素材で構成された回廊。中央管制室を目指そう。',
+  };
+  const scenePreview = document.getElementById('stage-detail-scene-preview');
+  const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
+    ? (window as any).getStagePreviewDioramaUrl(stageNo)
+    : null;
+  if (scenePreview) {
+    scenePreview.style.background = diorama
+      ? `url('${diorama}') center/cover no-repeat`
+      : 'linear-gradient(135deg, #33485c, #121820)';
+    scenePreview.classList.toggle('has-image', !!diorama);
+    scenePreview.innerHTML = `<span>敵編成プレビュー / ${names[stageNo]}</span>`;
+  }
+  document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
+  const setText = (id: string, value: string) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+  setText('stage-detail-name', `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}`);
+  setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
+  setText('stage-detail-lv-badge', `イベント / 推奨 Lv.${stageNo === 102 ? 11 : stageNo === 104 ? 12 : stageNo === 103 ? 8 : 9}〜`);
+  setText('stage-detail-monsterlv', 'Kenney景観 / 敵モデル2体を表示中');
+  setText('stage-detail-desc', descriptions[stageNo] ?? 'イベントステージへ出発できます。');
+  const lv = document.getElementById('stage-detail-lv-badge');
+  const monster = document.getElementById('stage-detail-monsterlv');
+  if (lv) lv.style.display = 'inline-flex';
+  if (monster) monster.style.display = 'inline-flex';
+  const readiness = document.getElementById('stage-detail-readiness');
+  if (readiness) { readiness.className = 'ready'; readiness.innerHTML = '<strong>実機確認用：解放済み</strong><span>Kenneyステージへ直接出発できます</span>'; readiness.style.display = 'flex'; }
+  const discovery = document.getElementById('stage-detail-discovery');
+  if (discovery) { discovery.className = 'stage-discovery has-preview'; discovery.innerHTML = '<div class="stage-discovery-label">イベントステージ</div><div class="stage-discovery-mood">敵モデルを大きく見せた3Dプレビュー</div><div class="stage-discovery-hint">出発すると実際のKenney景観ステージを確認できます</div>'; }
+  btnDepart.textContent = 'イベントへ出発';
+  btnDepart.disabled = false;
+  if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
 function renderStageSelectGrid() {
@@ -1744,6 +1805,7 @@ function getStageCaution(stageNo: number): string {
 
 function selectStage(st: any, tileEl: any) {
   selectedEventStage = false;
+  selectedEventStageNo = null;
   document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
   if (selectedStage && selectedStage.no !== st.no) {
     document.getElementById('stage-select-extra-details')?.removeAttribute('open');
@@ -1780,6 +1842,10 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
   15: [48, 46], // ほしがきの砂漠: 高野豆腐将軍, 干し柿ゴーレム
   16: [51, 49], // 龍のひげ飴の谷: 龍のひげ飴の精, 杏仁豆腐の精
+  101: [56, 57], // カビた難破船
+  102: [61, 62], // 忘れられた倉庫
+  103: [30, 31], // おかし工房の市場
+  104: [18, 19], // 星くず宇宙ステーション
 };
 
 // 2026/11/17 追加: 「そのステージにモンスターが住んでいる」感じを出すための群れ(手前の2体のうしろに並ぶ)。
@@ -1943,6 +2009,10 @@ const STAGE_PREVIEW_CAMERA_CONFIGS: Record<number, StagePreviewCameraConfig> = {
     m1Pos: [0.55, 0, 0.35], m1RotY: -Math.PI * 0.2,
     m2Pos: [-0.7, 0, -0.2], m2RotY: Math.PI * 0.16,
   },
+  101: { camPos: [2.7, 1.5, 3.4], lookAt: [0, .62, 0], fov: 36, lightColor: 0xd9ffe9, hemiSky: 0x9bc8b1, hemiGround: 0x20352e, m1Pos: [.48, 0, .25], m1RotY: -.25, m2Pos: [-.62, 0, -.18], m2RotY: -.12 },
+  102: { camPos: [3.0, 1.8, 3.8], lookAt: [0, .58, 0], fov: 34, lightColor: 0xffe7bd, hemiSky: 0xb8c5d1, hemiGround: 0x343b45, m1Pos: [.46, 0, .2], m1RotY: -.2, m2Pos: [-.58, 0, -.18], m2RotY: -.1 },
+  103: { camPos: [2.8, 1.45, 3.2], lookAt: [0, .58, 0], fov: 35, lightColor: 0xfff0cf, hemiSky: 0xffd7aa, hemiGround: 0x624334, m1Pos: [.45, 0, .22], m1RotY: -.24, m2Pos: [-.62, 0, -.2], m2RotY: -.15 },
+  104: { camPos: [2.9, 1.7, 3.7], lookAt: [0, .62, 0], fov: 34, lightColor: 0xd6f3ff, hemiSky: 0x7da9d1, hemiGround: 0x17243b, m1Pos: [.46, 0, .2], m1RotY: -.2, m2Pos: [-.62, 0, -.16], m2RotY: -.12 },
 };
 
 function getStagePreviewDioramaUrl(stageNo: number): string | null {
@@ -1974,7 +2044,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
     // ステージごとの右側カメラワーク
     // 2026/11/17: 少し引いて撮る(モンスターが画面いっぱいになって島の雰囲気が見えなかったため)
-    const PULL_BACK = 1.3;
+    const PULL_BACK = stageNo >= 100 ? 0.96 : 1.3;
     camera.position.set(
       cfg.lookAt[0] + (cfg.camPos[0] - cfg.lookAt[0]) * PULL_BACK,
       cfg.lookAt[1] + (cfg.camPos[1] - cfg.lookAt[1]) * PULL_BACK + 0.1,
@@ -1983,9 +2053,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     camera.lookAt(cfg.lookAt[0], cfg.lookAt[1] + 0.1, cfg.lookAt[2]);
 
     // ステージの世界観に合わせたライティング
-    const hemi = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, 1.25);
+    const hemi = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, stageNo >= 100 ? 1.55 : 1.25);
     scene.add(hemi);
-    const dir = new THREE.DirectionalLight(cfg.lightColor, 1.2);
+    const dir = new THREE.DirectionalLight(cfg.lightColor, stageNo >= 100 ? 1.55 : 1.2);
     dir.position.set(4, 6, 3);
     scene.add(dir);
 
@@ -2141,6 +2211,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     return null;
   }
 }
+
+  // イベントタブの直接プレビューからも同じ高解像度ジオラマを使う。
+  (window as any).getStagePreviewDioramaUrl = getStagePreviewDioramaUrl;
 
   // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & 3Dマップジオラマ)
   const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
@@ -2337,6 +2410,15 @@ btnDepart.addEventListener('click', () => {
   // 内部で確定させておいた食中毒の発動判定を行う (12_食中毒システム シート item2)
   if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
   if (launchingEvent) {
+    if (selectedEventStageNo !== null) {
+      const setupFn = window['setupStage' + selectedEventStageNo + 'Floor1'];
+      if (typeof setupFn === 'function') {
+        playDepartureCutscene(setupFn);
+      } else {
+        showToast('イベントステージを読み込めませんでした');
+      }
+      return;
+    }
     const setupEvent = (window as any).setupEventStageGarden;
     if (typeof setupEvent === 'function') {
       playDepartureCutscene(setupEvent);

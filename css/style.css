@@ -10146,6 +10146,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   color: rgb(100,69,21);
 }
 .stage-list-item.event-stage-item .stage-item-text { color: rgb(104,70,14); text-shadow: none; }
+.stage-list-item.direct-event-stage { grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: auto auto; }
+.stage-list-item.direct-event-stage small { grid-column: 2; color: var(--c-brown-700); font-size: 12px; line-height: 1.35; }
 #stage-preview-hero.event-stage-preview #stage-detail-scene-preview {
   background: radial-gradient(ellipse at 50% 74%, rgba(78, 192, 112, .92), transparent 48%),
               linear-gradient(160deg, rgb(143,216,255) 0%, rgb(227,247,255) 45%, rgb(66,167,212) 100%);

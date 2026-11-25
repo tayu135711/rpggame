@@ -963,6 +963,9 @@ function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
   let best: { y: number; x: number; z: number } | null = null;
   const tmpBox = new THREE.Box3();
   model.traverse((obj: any) => {
+    // 主人公の料理人小物(コック帽など)は、頭装備を乗せる基準の「本体の頭頂部」には含めない。
+    // 含めると、頭装備がコック帽のさらに上へずれて二重帽子のように見える。
+    if (obj.userData && obj.userData.isFoodHeroAccessory) return;
     if (!obj || !obj.isMesh || !obj.geometry) return;
     tmpBox.setFromObject(obj);
     if (!isFinite(tmpBox.max.y)) return;

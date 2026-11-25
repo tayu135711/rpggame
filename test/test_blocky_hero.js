@@ -279,6 +279,7 @@ const finish = () => {
   assert(jHero.getObjectByName('food-hero-apron'), '料理人エプロンが主人公に付く');
   assert(jHero.getObjectByName('food-hero-satchel'), '料理人ポーチが主人公に付く');
   assert(jHero.getObjectByName('food-hero-chef-cap'), '料理人コック帽が主人公に付く');
+  assert(/isFoodHeroAccessory/.test(read('js/models-common.ts')), '料理人小物は頭装備の位置計測から除外される');
   assert.strictEqual(sharedMaterial.map, baseTexture, '元の材質(共有)の絵は変わらない');
 
   // 配線

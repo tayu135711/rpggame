@@ -101,7 +101,6 @@ async function bootstrap() {
   const blockyLoader = (window as any).loadBlockyHeroAssets;
   if (typeof blockyLoader === 'function') {
     await Promise.race([blockyLoader(), new Promise((resolve) => setTimeout(resolve, 4000))]);
-    if (typeof (window as any).applyBlockyHeroToPlayers === 'function') (window as any).applyBlockyHeroToPlayers();
   }
   const screenEl = document.getElementById('boot-loading-screen');
   if (screenEl) {

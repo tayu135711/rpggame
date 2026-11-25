@@ -1651,9 +1651,9 @@ function renderEventStageCard(): void {
     const festival = document.createElement('div');
     festival.className = 'stage-list-item event-stage-item festival-stage-item';
     festival.innerHTML = `
-      <div class="stage-item-check">🏮</div>
-      <div class="stage-item-text">おまつり屋台通り</div>
-      <span class="event-stage-progress-label">きょう ${state.servedToday.length}/3・スタンプ ${state.totalServed}</span>
+      <div class="festival-card-scene" aria-hidden="true"><span>🏮</span><b>屋台</b><span>🏮</span></div>
+      <div class="festival-card-copy"><div class="stage-item-text">おまつり屋台通り</div><small>栄養をわたして、ごほうびを集める会場</small><span class="event-stage-progress-label">きょう ${state.servedToday.length}/3・スタンプ ${state.totalServed}</span></div>
+      <div class="stage-item-check">›</div>
     `;
     festival.addEventListener('click', () => {
       if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();

@@ -11038,6 +11038,50 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .festival-stamps li.got { color: rgb(60, 130, 60); }
 .festival-stage-item .stage-item-check { font-size: 18px; }
 
+/* 屋台通りは、一覧でも「会場へ入る」カードとして見えるようにする。 */
+.stage-list-item.festival-stage-item {
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center;
+  padding: 8px 12px; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(180deg, var(--c-amber-50) 0%, var(--c-amber-100) 100%);
+  border: 2px solid var(--c-red-400); color: var(--c-brown-900);
+  box-shadow: 0 4px 0 rgba(122, 66, 0, .18);
+}
+.festival-stage-item:hover { transform: translateY(-2px); filter: none; box-shadow: 0 6px 0 rgba(122, 66, 0, .2); }
+.festival-card-scene {
+  grid-column: 1 / -1; display: flex; align-items: end; justify-content: center; gap: 18px;
+  height: 58px; padding: 0 12px; border-radius: 12px 12px 5px 5px; overflow: hidden;
+  color: var(--c-brown-950); background: linear-gradient(180deg, var(--c-violet-950) 0 45%, var(--c-red-900) 46% 58%, var(--c-orange-500) 59% 100%);
+  box-shadow: inset 0 -9px 0 rgba(74, 42, 0, .22);
+}
+.festival-card-scene span { align-self: start; font-size: 24px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.festival-card-scene b { padding: 8px 12px 7px; border-radius: 8px 8px 0 0; background: var(--c-amber-200); font-size: 12px; box-shadow: 0 -4px 0 var(--c-red-700); }
+.festival-card-copy { min-width: 0; }
+.festival-card-copy small { display: block; margin-top: 2px; color: var(--c-brown-800); font-size: 12px; font-weight: 800; }
+.festival-stage-item .event-stage-progress-label { display: block; margin-top: 3px; color: var(--c-red-700); font-size: 12px; font-weight: 900; }
+.festival-stage-item > .stage-item-check { grid-column: 2; grid-row: 2; width: 28px; height: 28px; background: var(--c-red-600b); font-size: 27px; line-height: 20px; }
+
+/* 屋台モーダル上部の会場ジオラマ */
+.festival-stage-scene {
+  position: relative; height: 132px; margin: -16px -16px 12px; overflow: hidden;
+  border-bottom: 3px solid var(--c-red-700); background: var(--c-violet-950);
+}
+.festival-scene-sky { position: absolute; inset: 0; background: radial-gradient(circle at 50% 5%, var(--c-amber-200b) 0 3%, transparent 4%), linear-gradient(180deg, var(--c-violet-950) 0 48%, var(--c-red-900) 49% 60%, var(--c-orange-500) 61%); }
+.festival-scene-lanterns { position: absolute; inset: 8px 9% auto; display: flex; justify-content: space-between; font-size: 25px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.festival-scene-lanterns i { font-style: normal; animation: festivalLanternFloat 2.2s ease-in-out infinite alternate; }
+.festival-scene-lanterns i:nth-child(2n) { animation-delay: -.7s; }
+@keyframes festivalLanternFloat { to { transform: translateY(4px); } }
+.festival-scene-stalls { position: absolute; left: 8%; right: 8%; bottom: 28px; display: flex; justify-content: space-around; align-items: end; gap: 7px; }
+.festival-scene-stalls b { flex: 1; padding: 9px 3px 7px; border-radius: 8px 8px 2px 2px; color: var(--c-brown-950); background: var(--c-amber-200); border-top: 6px solid var(--c-red-700); text-align: center; font-size: 12px; box-shadow: 0 4px 0 rgba(43,26,18,.35); }
+.festival-scene-stalls b:nth-child(2n) { background: var(--c-green-300b); border-top-color: var(--c-blue-700); }
+.festival-scene-path { position: absolute; left: 20%; right: 20%; bottom: -22px; height: 64px; display: flex; justify-content: space-around; padding-top: 8px; border-radius: 50% 50% 0 0; background: var(--c-amber-200d); color: var(--c-orange-500); font-size: 15px; }
+.festival-scene-sign { position: absolute; right: 12px; bottom: 7px; padding: 3px 8px; border-radius: 999px; color: var(--c-amber-50); background: rgba(43,26,18,.75); font-size: 12px; font-weight: 900; }
+@media (max-width: 430px) {
+  .festival-card-scene { gap: 8px; }
+  .festival-card-scene b { padding-left: 7px; padding-right: 7px; }
+  .festival-scene-stalls { left: 4%; right: 4%; }
+  .festival-scene-stalls b { font-size: 12px; }
+}
+
 /* ===== ボックス画面の見直し (2026/11/18) =====
    困りごと: 冷蔵庫の絵が縦に大きく、しかも白×白で仲間が見えにくかった。仲間の一覧は冷蔵庫の下に押し出されて、
             スクロールしないと全員が見えなかった。

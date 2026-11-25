@@ -957,10 +957,26 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
  * モデル全体のバウンディングボックス上端にフォールバックする。
  */
 function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
+  model.updateMatrixWorld?.(true);
+  const toModelLocal = (point: any) => model.worldToLocal ? model.worldToLocal(point.clone()) : point;
+  // ブロック型主人公は頭が独立ノードなので、装飾品や髪を含む全体の上端ではなく
+  // 頭ノードそのものを基準にする。これで帽子が浮いたり、頭の上にめり込んだりしない。
+  const headNode = model?.userData?.isBlockyHero ? model.userData.head : null;
+  if (headNode) {
+    const headBox = new THREE.Box3().setFromObject(headNode);
+    if (Number.isFinite(headBox.max.y)) {
+      return toModelLocal(new THREE.Vector3(
+        (headBox.min.x + headBox.max.x) / 2,
+        headBox.max.y,
+        (headBox.min.z + headBox.max.z) / 2,
+      ));
+    }
+  }
   const box = new THREE.Box3().setFromObject(model);
   const overallWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
   const minSpan = overallWidth * 0.16; // これより細い出っ張りは「飾り」とみなして頭候補から除外する
   let best: { y: number; x: number; z: number } | null = null;
+  let bestWorldY = -Infinity;
   const tmpBox = new THREE.Box3();
   model.traverse((obj: any) => {
     // 主人公の料理人小物(コック帽など)は、頭装備を乗せる基準の「本体の頭頂部」には含めない。
@@ -971,11 +987,22 @@ function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
     if (!isFinite(tmpBox.max.y)) return;
     const span = Math.max(tmpBox.max.x - tmpBox.min.x, tmpBox.max.z - tmpBox.min.z);
     if (span < minSpan) return; // 細い飾り(目のツノ・アホ毛・触角など)はスキップ
-    if (!best || tmpBox.max.y > best.y) {
-      best = { y: tmpBox.max.y, x: (tmpBox.min.x + tmpBox.max.x) / 2, z: (tmpBox.min.z + tmpBox.max.z) / 2 };
+    if (!best || tmpBox.max.y > bestWorldY) {
+      const local = toModelLocal(new THREE.Vector3(
+        (tmpBox.min.x + tmpBox.max.x) / 2,
+        tmpBox.max.y,
+        (tmpBox.min.z + tmpBox.max.z) / 2,
+      ));
+      best = { y: local.y, x: local.x, z: local.z };
+      bestWorldY = tmpBox.max.y;
     }
   });
-  return best || { y: box.max.y, x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2 };
+  if (best) return best;
+  return toModelLocal(new THREE.Vector3(
+    (box.min.x + box.max.x) / 2,
+    box.max.y,
+    (box.min.z + box.max.z) / 2,
+  ));
 }
 
 /**
@@ -1021,7 +1048,12 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     return;
   }
 
+  model.updateMatrixWorld?.(true);
   const box = new THREE.Box3().setFromObject(model);
+  // setFromObject はワールド座標を返すため、装備を子に追加する前にモデル座標へ戻す。
+  // フィールド仲間の縮尺変更後に帽子・靴がずれる原因になっていた。
+  const modelWorldInverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  box.applyMatrix4(modelWorldInverse);
   const anchor  = findEquipHeadAnchor(model);
   const topY    = anchor.y;
   const centerX = anchor.x;

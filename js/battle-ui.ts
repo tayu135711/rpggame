@@ -117,9 +117,8 @@ function updateEnemyIntentPreview(): void {
   }
 }
 
-// 2026/07/30 追加: 「戦闘のテンポが速すぎる」との声を受けて、演出の「間」を
-// 全体的に伸ばすための倍率。個別のwait(ms)呼び出し側は変更せず、ここ一箇所で調整する。
-const BATTLE_PACE_MULT: number = 1.6;
+// 2026/11/25 修正: 攻撃演出が瞬間的に流れないよう、カメラ切替・命中の間を少し長めに取る。
+const BATTLE_PACE_MULT: number = 1.9;
 // 2026/09/24 追加: 倍速機能とオートバトル
 window.isAutoBattle = false;
 window.battleTimeScale = 1.0;
@@ -152,10 +151,22 @@ function wait(ms: number): Promise<void> {
 /** 現在ターゲット中の敵が「つかまえられない」相手(精霊の幻など)かどうか (2026/07/28 追加) */
 function isCurrentEnemyUncatchable(): boolean {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
-  return !!(e && e.type && e.type.uncatchable);
+  const stage1Boss = currentStageNo === 1 && !!e?.isBoss;
+  return !!(e && e.type && (e.type.uncatchable || stage1Boss));
 }
 
 function setActionButtons(enabled: boolean): void {
+  // 敵の大きなHPパネルは、コマンドを選ぶ時間だけ表示する。
+  // 行動中は中央の敵モデルと演出を見やすくするため隠す。
+  const enemyHpFloatEl = document.getElementById('enemy-hp-float');
+  if (enemyHpFloatEl) {
+    enemyHpFloatEl.dataset.commandSelect = enabled ? 'true' : 'false';
+    if (!enabled) {
+      enemyHpFloatEl.style.display = 'none';
+    } else if (battleState && battleState.enemies.length <= 1) {
+      enemyHpFloatEl.style.display = 'block';
+    }
+  }
   if (btnNormalAtk) btnNormalAtk.disabled  = !enabled;
   if (btnAllOut) btnAllOut.disabled = !enabled;
   if (btnSkill) btnSkill.disabled      = !enabled;
@@ -316,7 +327,9 @@ function updateCommandUI(): void {
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
       if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
-      btnCapture.title = 'まぼろしの相手は つかまえられない';
+      btnCapture.title = (currentStageNo === 1 && (typeof window.currentEnemy === 'function') && window.currentEnemy()?.isBoss)
+        ? 'ステージ1のボスは いまは つかまえられない'
+        : 'まぼろしの相手は つかまえられない';
       btnCapture.classList.add('mp-short');
       btnCapture.disabled = true;
     } else {
@@ -436,10 +449,8 @@ function updateHpBar(): void {
     bar.className   = 'hpbar-inner' + (pct < 0.25 ? ' critical' : pct < 0.5 ? ' low' : '');
   }
   const enemyNameEl = document.getElementById('enemy-name');
-  if (enemyNameEl && e.type) {
-    enemyNameEl.textContent =
-      e.type.name + (e.isBoss ? '(ボス)' : '') + (e.isPhase2 ? '(真の姿)' : '');
-  }
+  // 敵名は中央のモデル上のカードには出さず、ログ/ダメージ文だけで伝える。
+  if (enemyNameEl) enemyNameEl.textContent = '';
   // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい」との要望で、ボス戦時は
   // HPバーのカード自体に金縁+光彩フレームを付ける
   const enemyHpFloatElForBoss = document.getElementById('enemy-hp-float');
@@ -447,28 +458,12 @@ function updateHpBar(): void {
   const enemyStatusEl = document.getElementById('enemy-status-badges');
   if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(e);
 
-  // 2026/11/18 追加(第2段階): 敵HPバー横に弱点栄養バッジを表示
+  // 弱点栄養は戦闘UIには表示しない(内部の弱点判定・総攻撃効果は維持)。
   const weaknessBadgeEl = document.getElementById('enemy-weakness-badge');
-  if (weaknessBadgeEl && e.type) {
-    const NUTRIENT_BADGE_ICONS: Record<string, string> = {
-      protein: '🍖', carb: '🌾', fat: '🧈', vitamin: '🥕', mineral: '🧂',
-    };
-    const NUTRIENT_BADGE_NAMES: Record<string, string> = {
-      protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル',
-    };
-    if (typeof (window as any).getEnemyNutrientWeakness === 'function') {
-      const weak: string = (window as any).getEnemyNutrientWeakness(e.type);
-      // 2026/11/19 変更: 「大ダメージ」だけでは何が得か分からないので、実際の効果(割合・足止め)を書く
-      const effText = (typeof WEAKNESS_EFFECT_TEXT !== 'undefined') ? WEAKNESS_EFFECT_TEXT : '大ダメージ';
-      const icon = NUTRIENT_BADGE_ICONS[weak] || '';
-      const name = NUTRIENT_BADGE_NAMES[weak] || weak;
-      // 2026/11/18 改善: 弱点の意味を説明するヒントを追加 (「弱点: 🧂ミネラル → 弱点総攻撃で大ダメージ！」)
-      weaknessBadgeEl.innerHTML = `<span class="weakness-label">弱点:</span><span class="weakness-icon">${icon}</span><span class="weakness-name">${name}</span>`; // 2026/11/19 整理: 常時表示は短く。くわしい効果はマウスオーバー/長押し(title)と、攻撃後の結果メッセージで見せる
-      weaknessBadgeEl.title = `この敵は ${name} が弱点。胃袋の${name}を特殊必殺技で使うと、${effText}`;
-      weaknessBadgeEl.style.display = 'inline-flex';
-    } else {
-      weaknessBadgeEl.style.display = 'none';
-    }
+  if (weaknessBadgeEl) {
+    weaknessBadgeEl.innerHTML = '';
+    weaknessBadgeEl.style.display = 'none';
+    weaknessBadgeEl.removeAttribute('title');
   }
 
   // 2026/08/11 追加: ボスの第2形態(フォームチェンジ)の発動チェック。
@@ -485,7 +480,8 @@ function updateHpBar(): void {
   // (2026/07/30 追加: HPバーが2つ表示されて見づらいとの指摘を受けて修正)
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
   if (enemyHpFloatEl) {
-    enemyHpFloatEl.style.display = (battleState && battleState.enemies.length > 1) ? 'none' : 'block';
+    const commandSelectVisible = enemyHpFloatEl.dataset.commandSelect === 'true';
+    enemyHpFloatEl.style.display = (battleState && battleState.enemies.length <= 1 && commandSelectVisible) ? 'block' : 'none';
   }
   updateEnemyTargetRow();
 
@@ -778,6 +774,9 @@ function resetFighterBattleStatus(f: Fighter): void {
 window.resetFighterBattleStatus = resetFighterBattleStatus;
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
+  // 前のゲームオーバー演出が遅延終了中でも、次の戦闘へ表示を持ち越さない。
+  const staleGameOver = document.getElementById('game-over-overlay');
+  if (staleGameOver) staleGameOver.classList.remove('show');
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
   (window as any).beginGameRuntimeScope?.('battle');
   // 前の戦闘から残った説明パネルや遮断レイヤーを状態遷移の起点で確実に閉じる。
@@ -1041,6 +1040,11 @@ function nextActor(): void {
   if (f.bound) {
     log(`${f.name} は からみつかれて うごけない！`);
     f.bound = false;
+    nextActor();
+    return;
+  }
+  // 戦闘不能になった味方がキューに残っていた場合は、行動選択へ進めない。
+  if (f.hp <= 0) {
     nextActor();
     return;
   }
@@ -1636,6 +1640,8 @@ async function resolveRound(): Promise<void> {
       // 2026/08/03 修正(バグ): 味方がラウンド中(例:先に行動した敵の攻撃)で戦闘不能になった場合、
       // すでに選んでいたコマンドを実行しないようにする。
       if (action.fighter && action.fighter.hp <= 0) continue;
+      // 捕獲・撃破で戦闘から外れた敵の予約行動も実行しない。
+      if (action.enemy && (action.enemy.hp <= 0 || action.enemy.alive === false)) continue;
       executedActions.add(action);
       if (typeof action.run === 'function') await action.run();
       // 2026/08/06 追加: 自分の行動が終わったら、次の行動(特に敵の攻撃)が始まる前に
@@ -1651,12 +1657,12 @@ async function resolveRound(): Promise<void> {
 }
 
 /** 生きている敵それぞれの行動を1つずつ組み立てる */
-function buildEnemyActions(): { speed: number; run: () => Promise<void>; fighter?: undefined }[] {
+function buildEnemyActions(): { speed: number; run: () => Promise<void>; fighter?: undefined; enemy?: BattleEnemy }[] {
   if (!battleState) return [];
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((e: BattleEnemy) => (e.type?.spd as number) || 10);
   return battleState.enemies
     .filter((e: BattleEnemy) => e.hp > 0)
-    .map((e: BattleEnemy) => ({ speed: getSpd(e) as number, run: () => performEnemyAction(e) }));
+    .map((e: BattleEnemy) => ({ speed: getSpd(e) as number, run: () => performEnemyAction(e), enemy: e }));
 }
 
 /** 敵1体分の行動を実行する (旧enemyCounterattackを複数体対応にしたもの) */
@@ -1673,7 +1679,7 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
 }
 
 async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
-  if (!battleState || e.hp <= 0) return;
+  if (!battleState || e.hp <= 0 || e.alive === false) return;
 
   // 2026/08/15 追加: 必殺技「おにぎりシャイニングバード」に耐えられた反動で、
   // 1ターン動けなくなる(stunOnSurvive)。ボスの通常攻撃・必殺技どちらも封じる
@@ -1731,7 +1737,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   const mesh        = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
-  await wait(400); // 敵の行動も一拍おいてから繰り出す
+  await wait(520); // 敵の行動も一拍おいてから繰り出す
   if (!battleState) return;
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
@@ -1750,11 +1756,15 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     await wait(280);
     if (!battleState) return;
     const healAmt = Math.round(e.maxHp * skill.healPct);
+    const hpBefore = e.hp;
     e.hp = Math.min(e.maxHp, e.hp + healAmt);
+    if (e.hp > hpBefore && typeof window.spawnHealEffect === 'function') {
+      window.spawnHealEffect(mesh, { color: 0x5be0ff });
+    }
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healAmt, false, true, 'enemy');
     updateHpBar();
-    await wait(400);
+    await wait(500);
     return;
   }
   // 2026/08/20 追加: 自然(なかまをまもる)は敵全員をかたくする防御バフ。
@@ -2010,7 +2020,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(bossElement2);
   if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, bossElement2, { skill: true, offsetY: 0.3 });
 
-  await wait(900); // クローズアップ・バナー・バーストをしっかり見せる「ため」の間
+  await wait(1050); // クローズアップ・バナー・バーストをしっかり見せる「ため」の間
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   /* ---------- 2幕: ワイドへ切り替えて全体攻撃を着弾させる ---------- */
@@ -2020,7 +2030,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     const firstAllyModel = findModelFor(targets[0] as Fighter);
     window.cineCut('side', { ...ultCineInfo, caster: mesh, target: firstAllyModel, dur: 1000 });
   }
-  await wait(250);
+  await wait(430); // 敵へ焦点を移した直後に、次の動作を見せるための間
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   const ultimateMotion = e.type.ultimateMotion as string | undefined;

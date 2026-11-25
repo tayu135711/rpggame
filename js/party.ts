@@ -66,6 +66,7 @@ interface Fighter {
   maxMp: number;
   evolved?: boolean;
   freshnessElapsedMs?: number;
+  freshnessDecayMult?: number;
   lastFreshnessTick?: number;
   _iconUrl?: string | null;
   /** パーティ画面用の大型3Dポートレート(dataURL)キャッシュ。 */
@@ -951,6 +952,11 @@ function healPartyFully(): boolean {
     if (typeof f.mp === 'number') f.mp = f.maxMp;
   });
   updatePartyPanel();
+  if (needsHeal && typeof window.spawnWhiteHealRing === 'function') {
+    [window.player, ...fieldPartyModels].filter(Boolean).forEach((model: any) => {
+      window.spawnWhiteHealRing(model);
+    });
+  }
   return needsHeal;
 }
 

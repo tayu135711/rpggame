@@ -904,6 +904,21 @@ function getEnemyLayout(count: number): { x: number; z: number }[] {
  */
 function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
   if (seedEnemy.isBoss) return [seedEnemy];
+  // ステージ固有のイベント敵は、通常のランダム増援ではなく指定数の同じ敵で出す。
+  if (typeof (seedEnemy as any).eventGroupSize === 'number') {
+    const count = Math.max(1, Math.floor((seedEnemy as any).eventGroupSize));
+    const eventGroup = [seedEnemy];
+    for (let i = 1; i < count; i++) {
+      const type = seedEnemy.type;
+      eventGroup.push({ type, hp: type.baseHp, maxHp: type.baseHp,
+        alive: true, isBoss: false, mesh: null,
+        isGuardBoss: !!seedEnemy.isGuardBoss,
+        atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+        eventStoryKey: (seedEnemy as any).eventStoryKey,
+      } as BattleEnemy);
+    }
+    return eventGroup;
+  }
   const roll = Math.random();
   const extraCount = roll < 0.45 ? 0 : (roll < 0.8 ? 1 : 2); // 45%単体 / 35%2体 / 20%3体
   const group = [seedEnemy];

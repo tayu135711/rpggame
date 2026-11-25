@@ -205,6 +205,29 @@ window.applyStageMazeSize = applyStageMazeSize;
 const PLAYER_SPEED   = 4.8;
 const ENCOUNTER_DIST = 1.6;
 
+// 2026/11/25: B/Shiftダッシュを無限使用から共通ゲージ制へ変更。
+// 島と迷路で同じ残量を使うため、場所を移動しても「走り続けられる」状態にならない。
+const DASH_STAMINA_MAX = 100;
+const DASH_STAMINA_DRAIN_PER_SEC = 34;
+const DASH_STAMINA_RECOVER_PER_SEC = 24;
+let dashStamina = DASH_STAMINA_MAX;
+function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): boolean {
+  const canDash = wantsDash && isMoving && dashStamina > 0.5;
+  if (canDash) dashStamina = Math.max(0, dashStamina - DASH_STAMINA_DRAIN_PER_SEC * Math.max(0, dt));
+  else dashStamina = Math.min(DASH_STAMINA_MAX, dashStamina + DASH_STAMINA_RECOVER_PER_SEC * Math.max(0, dt));
+  const badge = document.getElementById('dash-stamina-badge');
+  const fill = document.getElementById('dash-stamina-fill') as HTMLElement | null;
+  const count = document.getElementById('dash-stamina-count');
+  const ratio = dashStamina / DASH_STAMINA_MAX;
+  if (fill) fill.style.width = `${Math.round(ratio * 100)}%`;
+  if (count) count.textContent = `${Math.ceil(dashStamina)}/${DASH_STAMINA_MAX}`;
+  badge?.classList.toggle('low', ratio < 0.25);
+  badge?.classList.toggle('empty', ratio <= 0.001);
+  return canDash;
+}
+window.updateDashStamina = updateDashStamina;
+window.getDashStamina = () => dashStamina;
+
 // 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する
 // 2026/11/09 調整: 探索時の視認性向上のため、主人公・NPC・仲間を一括で約30%拡大
 const PLAYER_FIELD_SCALE  = 0.72; // フィールド(迷路)の主人公サイズ (0.55→0.72)
@@ -408,6 +431,7 @@ const RARITY_TOTAL   = RARITY_WEIGHTS.reduce((a, b) => a + b, 0); // = 100
  * ひねりのある仕様。捕獲成功時に星5(最高レアリティ)が確定する。
  */
 const DISCOUNT_STICKER_CHANCE = 0.08; // 雑魚敵の8%につく(ボスにはつけない)
+const DISCOUNT_STICKER_EXP_MULT = 8; // レア個体はメタルスライムのように経験値が多い
 
 function rollRarity(): Rarity {
   let r = Math.random() * RARITY_TOTAL;
@@ -2012,3 +2036,4 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 window.BOSS_SCALE_MULT = BOSS_SCALE_MULT;
 window.BOSS_CATCH_PENALTY = BOSS_CATCH_PENALTY;
 window.DISCOUNT_STICKER_CHANCE = DISCOUNT_STICKER_CHANCE;
+window.DISCOUNT_STICKER_EXP_MULT = DISCOUNT_STICKER_EXP_MULT;

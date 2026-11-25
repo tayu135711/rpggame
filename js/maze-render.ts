@@ -64,6 +64,8 @@ interface MazeEnemy {
   wanderTarget?: any;
   wanderTimer: number;
   isDiscountSticker?: boolean;
+  fleeWhenSpotted?: boolean;
+  fleeSpeedMult?: number;
   chaseSpeedMult?: number;
   displayLevel?: number;
   enemyTypeIdx?: number;
@@ -327,6 +329,9 @@ function setupMazeFloor(): void {
   stageDecorations.push(mazeFloorMesh);
   const landmarkFn = (window as any).spawnStageThemeLandmark;
   if (typeof landmarkFn === 'function') landmarkFn(cols, rows);
+  if (typeof (window as any).scheduleSafeStagePropObstacles === 'function') {
+    (window as any).scheduleSafeStagePropObstacles();
+  }
 }
 
 /* ---- シーン上のオブジェクトリスト (scene は main.js で定義) ---- */

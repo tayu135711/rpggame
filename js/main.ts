@@ -489,12 +489,16 @@ function animate() {
     smoothFieldMoveZ += (desiredDz - smoothFieldMoveZ) * moveBlend;
     dx = smoothFieldMoveX;
     dz = smoothFieldMoveZ;
-    if (Math.hypot(dx, dz) > 0.001) {
+    const movingInput = Math.hypot(dx, dz) > 0.001;
+    if (movingInput) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
       // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
       const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
       // 2026/10/07 追加: Bダッシュ(Shift/Bキーで1.45倍速ダッシュ)
-      const isDashing = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+      const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+      const isDashing = typeof window.updateDashStamina === 'function'
+        ? window.updateDashStamina(dt, wantsDash, true)
+        : wantsDash;
       const dashMult = isDashing ? 1.45 : 1.0;
       const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult;
       const moveX = dx * moveSpeed * dt;
@@ -533,6 +537,7 @@ function animate() {
         }
       }
     }
+    if (!movingInput && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
     updateWalkAnimation(player, dt, Math.hypot(dx, dz) > 0.05);
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
     updateFieldFollowers(dt);
@@ -613,9 +618,10 @@ function animate() {
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       );
       // 一度見つけた敵は、視界から少し外れても近距離だけ追跡を維持する。
-      const isChasing = canSeePlayer || (e.wasChasing && dirLen < 3.6 && isLineOfSightClear(
+      const isFleeing = !!e.fleeWhenSpotted && canSeePlayer && dirLen < 6.5;
+      const isChasing = !isFleeing && (canSeePlayer || (e.wasChasing && dirLen < 3.6 && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
-      ));
+      )));
 
       // 追跡モードの記憶が切り替わったときに「！」マーカーを切り替える
       if (isChasing !== e.wasChasing) {
@@ -666,7 +672,9 @@ function animate() {
       } else if (!e.isGuardBoss) {
         // === 彺徨モード: 従来通りにランダム彺徨 ===
         e.wanderTimer -= dt;
-        if (e.wanderTimer <= 0) {
+        if (isFleeing) {
+          e.wanderTimer = 0;
+        } else if (e.wanderTimer <= 0) {
           e.wanderTimer = 2 + Math.random() * 3;
           e.wanderTarget.set(
             e.mesh.position.x + (Math.random() - 0.5) * 6,
@@ -674,15 +682,14 @@ function animate() {
             e.mesh.position.z + (Math.random() - 0.5) * 6
           );
         }
-        const dir = new THREE.Vector3(
-          e.wanderTarget.x - e.mesh.position.x,
-          0,
-          e.wanderTarget.z - e.mesh.position.z
-        );
+        const dir = isFleeing
+          ? new THREE.Vector3(e.mesh.position.x - player.position.x, 0, e.mesh.position.z - player.position.z)
+          : new THREE.Vector3(e.wanderTarget.x - e.mesh.position.x, 0, e.wanderTarget.z - e.mesh.position.z);
         if (dir.length() > 0.1) {
           dir.normalize();
-          const enx = e.mesh.position.x + dir.x * WANDER_SPEED * dt;
-          const enz = e.mesh.position.z + dir.z * WANDER_SPEED * dt;
+          const moveSpeed = isFleeing ? WANDER_SPEED * 1.55 * (e.fleeSpeedMult || 1) : WANDER_SPEED;
+          const enx = e.mesh.position.x + dir.x * moveSpeed * dt;
+          const enz = e.mesh.position.z + dir.z * moveSpeed * dt;
           if (!collidesWithWalls(enx, enz, 0.65)) {
             e.mesh.position.x = enx;
             e.mesh.position.z = enz;
@@ -791,6 +798,13 @@ let encounterLocked = false; // エンカウント連発防止フラグ
 function triggerEncounter(e: any) {
   if (encounterLocked) return;
   encounterLocked = true;
+
+  // ステージ固有のイベント敵に接触した時点で、イベント開始済みとして保存する。
+  // 逃走・再入場で同じイベントが何度も初回扱いになるのを防ぐ。
+  if (e?.eventStoryKey && typeof window.storyFlags !== 'undefined') {
+    window.storyFlags[e.eventStoryKey] = true;
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  }
 
   if (typeof SFX !== 'undefined' && SFX.encounterJingle) SFX.encounterJingle();
 

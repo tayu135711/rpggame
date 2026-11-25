@@ -113,6 +113,16 @@
   <span id="stamina-count">3/3</span>
 </div>
 
+<!-- ダッシュゲージ: B/Shiftで消費し、走っていない間に回復する -->
+<div id="dash-stamina-badge" class="tag-panel" aria-label="ダッシュスタミナ">
+  <span class="icon-kanji-badge dash-icon" title="ダッシュ">走</span>
+  <div class="dash-stamina-copy">
+    <span>ダッシュ</span>
+    <div class="dash-stamina-track"><div id="dash-stamina-fill"></div></div>
+  </div>
+  <span id="dash-stamina-count">100/100</span>
+</div>
+
 <!-- 食中毒ステータスバッジ (2026/08/16 追加・仕様会議⑪追補)
      いままでトースト通知が数秒おきに一瞬出るだけで、「今まさに食中毒中かどうか」が
      画面から常に読み取れる場所が無かったため、発動中はずっと表示され続けるバッジを追加した。
@@ -1036,6 +1046,15 @@
         <div id="stage-preview-badges">
           <div class="badge-pill stamina-pill"><span class="label">胃袋</span> <strong id="stage-detail-stamina-cost">1</strong></div>
           <div class="badge-pill lv-pill" id="stage-detail-lv-badge">推奨 Lv.1</div>
+        </div>
+
+        <!-- 風景だけでなく、出現する敵を名前で確認できるようにする -->
+        <div id="stage-preview-enemies" aria-live="polite">
+          <div class="stage-preview-enemies-heading">
+            <span>このステージに出現</span>
+            <small id="stage-preview-map-label">探索マップ</small>
+          </div>
+          <div id="stage-preview-enemy-list"></div>
         </div>
 
         <!-- 本文：説明・食材ヒント・チェック -->

@@ -46,6 +46,8 @@ function scatterMazeDecorations(grid: MazeCell[][], cols: number, rows: number, 
 
       const pick = closedDirs[Math.floor(Math.random() * closedDirs.length)]!;
       const obj  = buildFn();
+      obj.userData = obj.userData || {};
+      obj.userData.mazePropObstacleCandidate = true;
       const s    = minS + Math.random() * (maxS - minS);
       obj.scale.set(s, s, s);
       obj.rotation.y = Math.random() * Math.PI * 2;
@@ -725,6 +727,38 @@ function addSafePropObstacles(candidates: PropObstacleCandidate[], keyPoints: Ma
   return added;
 }
 window.addSafePropObstacles = addSafePropObstacles;
+
+/**
+ * ステージ1〜13の迷路装飾を、通行可能性を確認してから当たり判定へ登録する。
+ * setupMazeFloorから遅延実行し、各ステージが敵・宝箱・ボス門を配置し終えた後に評価する。
+ */
+function scheduleSafeStagePropObstacles(): void {
+  const generation = mazeSceneGeneration;
+  const stageNo = currentStageNo;
+  if (stageNo < 1 || stageNo > 13 || currentMapMode !== 'stage') return;
+  setTimeout(() => {
+    if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== 'stage') return;
+    const candidates: { x: number; z: number; r: number }[] = [];
+    stageDecorations.filter((obj: any) => obj?.userData?.mazePropObstacleCandidate).forEach((obj: any) => {
+      obj.updateWorldMatrix?.(true, true);
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.isEmpty()) return;
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      if (size.y < 0.45) return;
+      const r = Math.min(0.9, Math.max(0.25, Math.min(size.x, size.z) * 0.35));
+      candidates.push({ x: center.x, z: center.z, r });
+    });
+    if (!candidates.length || typeof addSafePropObstacles !== 'function') return;
+    const keyPoints: { x: number; z: number }[] = [];
+    if (window.player) keyPoints.push({ x: window.player.position.x, z: window.player.position.z });
+    enemies.forEach((enemy: any) => { if (enemy.mesh) keyPoints.push({ x: enemy.mesh.position.x, z: enemy.mesh.position.z }); });
+    chests.forEach((chest: any) => { if (chest.mesh) keyPoints.push({ x: chest.mesh.position.x, z: chest.mesh.position.z }); });
+    if (bossGate && bossGate.x !== null && bossGate.z !== null) keyPoints.push({ x: bossGate.x, z: bossGate.z });
+    if (keyPoints.length) addSafePropObstacles(candidates, keyPoints);
+  }, 0);
+}
+window.scheduleSafeStagePropObstacles = scheduleSafeStagePropObstacles;
 
 /* ---------------------------------------------------------
    宝箱
@@ -2265,16 +2299,51 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
   });
 }
 
+/** 光らせず、スーパーの値引きシールらしさだけでレア個体を知らせる。 */
+function addDiscountStickerToMesh(mesh: any): void {
+  if (!mesh || typeof document === 'undefined') return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 160; canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.save();
+  ctx.translate(80, 48);
+  ctx.rotate(-0.12);
+  ctx.fillStyle = '#e73632';
+  ctx.strokeStyle = '#fff5c7';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(-72, -32, 144, 64, 12);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff5c7';
+  ctx.font = '900 27px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('値引き', 0, -5);
+  ctx.font = '900 18px sans-serif';
+  ctx.fillText('レア！', 0, 19);
+  ctx.restore();
+  const sticker = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
+  sticker.name = 'discount-sticker';
+  sticker.scale.set(0.95, 0.57, 1);
+  sticker.position.set(0, 1.05, 0.58);
+  mesh.add(sticker);
+  mesh.userData.discountSticker = sticker;
+}
+
 interface SpawnEnemyOptions {
   standGuard?: boolean;
+  displayName?: string;
+  eventGroupSize?: number;
+  eventStoryKey?: string;
 }
 
 function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: SpawnEnemyOptions = {}): void {
   const randIdx = allowedIndices[Math.floor(Math.random() * allowedIndices.length)];
   if (randIdx === undefined) return;
   const enemyTypes = window.ENEMY_TYPES || [];
-  const type  = enemyTypes[randIdx];
-  if (!type) return;
+  const baseType  = enemyTypes[randIdx];
+  if (!baseType) return;
+  const type = opts.displayName ? { ...baseType, name: opts.displayName } : baseType;
   const mesh  = type.build();
   const guardAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(type.element, 0xffbd5b) : 0xffbd5b;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, opts.standGuard
@@ -2296,11 +2365,12 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
 
   const stickerChance = typeof window.DISCOUNT_STICKER_CHANCE === 'number' ? window.DISCOUNT_STICKER_CHANCE : 0.08;
   const isDiscountSticker = !standGuard && Math.random() < stickerChance;
-  if (isDiscountSticker) {
-    applyColorVariantToMesh(mesh, 0xffcf4d, 0xff8a3d);
-  }
+  if (isDiscountSticker) addDiscountStickerToMesh(mesh);
 
-  const chaseSpeedMult = Math.max(0.7, Math.min(1.35, 1.5 - type.baseHp / 150));
+  const chaseSpeedMult = Math.max(0.58, Math.min(1.55,
+    (1.5 - type.baseHp / 150) * (0.78 + Math.random() * 0.45)));
+  const fleeWhenSpotted = isDiscountSticker && Math.random() < 0.55;
+  const fleeSpeedMult = fleeWhenSpotted ? 1.05 + Math.random() * 0.45 : 1;
 
   enemies.push({
     mesh, type,
@@ -2313,6 +2383,10 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
     isDiscountSticker,
+    fleeWhenSpotted,
+    fleeSpeedMult,
+    eventGroupSize: opts.eventGroupSize,
+    eventStoryKey: opts.eventStoryKey,
     chaseSpeedMult,
     displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
   });
@@ -2395,7 +2469,9 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const mesh = baseType.build();
   const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
-  mesh.scale.set(bossScale + 0.35, bossScale + 0.35, bossScale + 0.35);
+  // 探索中も雑魚と見分けられるよう、ボスはフィールド上でも大きく表示する。
+  const fieldBossScale = Math.max(2.45, bossScale + 0.85);
+  mesh.scale.set(fieldBossScale, fieldBossScale, fieldBossScale);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
 

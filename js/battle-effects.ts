@@ -76,6 +76,9 @@ function clearBattleTransientEffects(): void {
   ['skill-banner', 'skill-burst', 'skill-cutin', 'boss-entrance-cinematic', 'boss-speech'].forEach(id => {
     document.getElementById(id)?.classList.remove('show', 'active');
   });
+  // 会心演出も前の戦闘から持ち越さない。スタンプとキャンバスのパン状態を同時に戻す。
+  document.getElementById('crit-stamp')?.classList.remove('show');
+  document.getElementById('battle-canvas')?.classList.remove('crit-punch');
   window.battleCinematic = null;
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
@@ -156,6 +159,46 @@ interface EffectSpawnOpts {
   skill?: boolean;
   offsetY?: number;
   color?: number;
+}
+
+/**
+ * 回復した対象の足元に白いリングを表示する共通演出。
+ * 対象自身の子にすることで、戦闘・フィールドのどちらでも座標系を
+ * 個別に意識せず、移動中のキャラクターにも追従できるようにする。
+ */
+function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
+  if (!targetMesh) return;
+  const ring: BattleObject3DLike = new THREE.Mesh(
+    new THREE.RingGeometry(0.28, 0.38, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(0, 0.04, 0);
+  targetMesh.add(ring);
+
+  const start = performance.now();
+  const duration = 850;
+  (function animateWhiteHealRing() {
+    const t = (performance.now() - start) / duration;
+    if (t >= 1) {
+      try {
+        targetMesh.remove(ring);
+        ring.geometry?.dispose?.();
+        ring.material?.dispose?.();
+      } catch (e) {}
+      return;
+    }
+    const eased = 1 - Math.pow(1 - t, 2);
+    ring.scale.setScalar(1 + eased * 1.9);
+    ring.material.opacity = 0.9 * (1 - t);
+    requestAnimationFrame(animateWhiteHealRing);
+  })();
 }
 
 function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opts: EffectSpawnOpts = {}): void {
@@ -323,6 +366,7 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const color = (typeof opts.color === 'number') ? opts.color : 0x5be07a;
+  spawnWhiteHealRing(mesh);
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const count = 16;
   for (let i = 0; i < count; i++) {
@@ -341,15 +385,6 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
   group.position.copy(mesh.position);
   bScene.add(group);
 
-  const ring: BattleObject3DLike = markBattleTransient(new THREE.Mesh(
-    new THREE.RingGeometry(0.1, 0.3, 28),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
-  ));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.copy(mesh.position);
-  ring.position.y += 0.03;
-  bScene.add(ring);
-
   const start    = battleNow();
   const duration = 750;
   (function animateHeal() {
@@ -357,7 +392,6 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
     const disposeFn = window.disposeModel;
     if (t >= 1) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
-      try { bScene.remove(ring); if (disposeFn) disposeFn(ring); } catch (e) {}
       return;
     }
     group.children.forEach((p) => {
@@ -367,8 +401,6 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
       p.position.y += p.userData.riseSpeed * 0.016;
       p.material.opacity = 0.9 * (1 - t);
     });
-    ring.scale.setScalar(1 + t * 1.8);
-    ring.material.opacity = 0.5 * (1 - t);
     requestAnimationFrame(animateHeal);
   })();
 }
@@ -509,6 +541,35 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       return;
     }
     requestAnimationFrame(animateSupport);
+  })();
+}
+
+/** アイテム使用モーション。主人公は右手を上げ、仲間は2回ジャンプする。 */
+function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = false): void {
+  if (!mesh) return;
+  if (isTrainer && mesh.userData?.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+    // Kenneyモデルの右手を前に上げる「使う」動き。
+    window.playBlockyHeroClip(mesh, 'interact-right');
+    return;
+  }
+
+  // 従来モデルや仲間は、アイテムを掲げる代わりに2段ジャンプで使用を明示する。
+  const baseY = mesh.position.y;
+  const baseRot = mesh.rotation.z;
+  const start = battleNow();
+  const duration = 1050;
+  (function animateItemUse() {
+    if (!mesh || !mesh.position) return;
+    const t = Math.min(1, (battleNow() - start) / duration);
+    const jump = Math.max(0, Math.sin(t * Math.PI * 4));
+    mesh.position.y = baseY + jump * 0.22;
+    mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.035;
+    if (t >= 1) {
+      mesh.position.y = baseY;
+      mesh.rotation.z = baseRot;
+      return;
+    }
+    requestAnimationFrame(animateItemUse);
   })();
 }
 
@@ -2641,10 +2702,12 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
 window.ELEMENT_EFFECT_COLORS = ELEMENT_EFFECT_COLORS;
 window.spawnElementEffect = spawnElementEffect;
 window.spawnHealEffect = spawnHealEffect;
+window.spawnWhiteHealRing = spawnWhiteHealRing;
 window.showBattleResourceCallout = showBattleResourceCallout;
 window.spawnReviveEffect = spawnReviveEffect;
 window.spawnSkillChargeEffect = spawnSkillChargeEffect;
 window.triggerSupportSkillMotion = triggerSupportSkillMotion;
+window.triggerItemUseMotion = triggerItemUseMotion;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;

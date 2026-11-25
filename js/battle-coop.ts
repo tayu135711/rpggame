@@ -63,6 +63,8 @@ interface CoopCtx {
   pullback: number;
   /** 栄養から決まる連携攻撃の属性。動きのスタイルにも使う */
   element?: string;
+  /** 単体栄養の役割に合わせた動き。コンボは従来の属性モーションを使う。 */
+  motionStyle?: string;
 }
 interface CoopAllyCtx extends CoopCtx {
   /** 何番目の味方か / 参加人数 */
@@ -167,6 +169,9 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
   const isNature = element === 'nature';
   const isLight = element === 'light';
   const isDark = element === 'dark';
+  const motionStyle = c.motionStyle || '';
+  const isSmashStyle = motionStyle === 'smash';
+  const isHealStyle = motionStyle === 'heal' || motionStyle === 'cleanse';
   // 2026/10/20 修正: 以前は「時刻そのもの」に掛けた細かい揺れ(sin(t*0.025) など)を足していたため、
   //   ・通常速度でも体が小刻みに震え、倍速にすると震えがさらに速くなって「プルプル」して見えた。
   //   すべて「場面の進み具合(0〜1)」で決まるなめらかな動きに置き換えた(倍速にしても全体が縮むだけで、震えない)。
@@ -185,7 +190,7 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     const bob = Math.sin(p * Math.PI);          // 0→1→0 を1回だけ
     return {
       x: c.baseX,
-      y: (isNature ? 0.2 : isLight ? 0.32 : isWater ? 0.06 : isDark ? 0 : 0.1) * bob,
+      y: (isSmashStyle ? 0.16 : isHealStyle ? 0.42 : isNature ? 0.2 : isLight ? 0.32 : isWater ? 0.06 : isDark ? 0 : 0.1) * bob,
       z: c.baseZ,
       rotY: coopLerpAngle(baseFacing, facing(c.baseX, c.baseZ), coopEaseOut(p)),
       rotZ: isWater ? dir * 0.2 * bob : 0,
@@ -207,10 +212,12 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     const hopAbs = Math.abs(Math.sin(p * Math.PI * 2)); // 2回はねる
     // 光は、まず真上へ舞い上がってから、斜めに降りてくる
     const ph = isLight ? coopSmooth((raw - 0.2) / 0.8) : p;
-    const lat = isWater ? 0.5 * dir * Math.sin(p * Math.PI * 2) : isDark ? 0.7 * dir * arc : 0;
+    const lat = isHealStyle ? 0.9 * dir * Math.sin(p * Math.PI * 2) : isWater ? 0.5 * dir * Math.sin(p * Math.PI * 2) : isDark ? 0.7 * dir * arc : 0;
     const x = coopLerp(c.baseX, tx, ph) + px * lat;
     const z = coopLerp(c.baseZ, tz, ph) + pz * lat;
-    const y = isFire ? 1.7 * 4 * p * (1 - p)
+    const y = isSmashStyle ? 2.55 * 4 * p * (1 - p)
+      : isHealStyle ? 1.05 * 4 * p * (1 - p)
+      : isFire ? 1.7 * 4 * p * (1 - p)
       : isWater ? 0.7 * 4 * p * (1 - p)
       : isNature ? 1.15 * hopAbs
       : isLight ? 2.4 * arc
@@ -218,8 +225,8 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     return {
       x, y, z,
       rotY: facing(x, z) + (isWater ? -dir * 0.3 * Math.sin(p * Math.PI * 2) : 0),
-      rotX: isNature ? -0.5 * hopAbs : 0,
-      rotZ: isWater ? -dir * 0.35 * Math.sin(p * Math.PI * 2) : isDark ? dir * 0.3 * arc : 0,
+      rotX: isSmashStyle ? -0.9 * hopAbs : isNature ? -0.5 * hopAbs : 0,
+      rotZ: isHealStyle ? -dir * 0.55 * Math.sin(p * Math.PI * 2) : isWater ? -dir * 0.35 * Math.sin(p * Math.PI * 2) : isDark ? dir * 0.3 * arc : 0,
       scale: c.baseScale * big * (isDark ? 1 - 0.25 * arc : 1),
     };
   }
@@ -251,7 +258,11 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
 
     // 属性ごとの突撃の動き
     let angleOff = 0, yy = 0.1 * impactSnap, rotXs = 0, rotZs = 0, spin = 0, scaleMul = 1 + 0.08 * impactSnap;
-    if (isFire) {            // 回転斬り: まっすぐ踏み込んで、1回転しながら斬る
+    if (isSmashStyle) {      // 炭水化物: 高く跳んで、体重を乗せてごりごり叩きつける
+      yy += 0.62 * arcQ; rotXs = -Math.PI * 1.35 * turn; scaleMul += 0.22 * dash;
+    } else if (isHealStyle) { // 脂質/ビタミン: 大きな弧を描く回復の波を味方から敵へ送る
+      angleOff = dir * 1.05 * arcQ; yy += 0.36 * arcQ; rotZs = -dir * 0.7 * arcQ; scaleMul += 0.04 * dash;
+    } else if (isFire) {     // 回転斬り: まっすぐ踏み込んで、1回転しながら斬る
       yy += 0.35 * dash; spin = Math.PI * 2 * turn; scaleMul += 0.16 * dash;
     } else if (isWater) {    // 波: 横へ大きく弧を描きながら斬り込み、体を傾ける
       angleOff = dir * 0.85 * arcQ; yy += 0.14 * arcQ; rotZs = -dir * 0.5 * arcQ; scaleMul += 0.1 * dash;
@@ -830,7 +841,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   const cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
   const cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
   const pullback = (typeof window.computeSizePullbackFromEnemyBounds === 'function') ? window.computeSizePullbackFromEnemyBounds() : 0;
-  const ctx: CoopCtx = { cx, cz, pullback, element };
+  const ctx: CoopCtx = { cx, cz, pullback, element, motionStyle: (!balanced && comboPlan?.kind === 'single') ? comboPlan.motionStyle : undefined };
 
   const isCombo = comboPlan && comboPlan.kind !== 'single';
   if (isCombo) {

@@ -831,10 +831,10 @@ function updateCameraShake(): void {
     battleCameraCurrentLook.copy(targetLook);
   } else {
     // 緩急のあるカメラワーク:
-    // アクション開始時(action/cinematic)は俊敏に標的を捉える(急: 0.22)
+    // アクション開始時も標的を追える速さに留め、ズーム先を見失わないようにする
     // 待機復帰時(idle)は余韻を残して滑らかに戻る(緩: 0.09)
     const isReturningToIdle = (battleCameraMode === 'idle');
-    let lerpSpeed = isReturningToIdle ? 0.09 : (battleCameraMode === 'action' ? 0.22 : 0.16);
+    let lerpSpeed = isReturningToIdle ? 0.09 : (battleCameraMode === 'action' ? 0.15 : 0.13);
     // カットが終わった直後は、通常カメラへゆっくり戻る(2026/11/17: 急に引き戻されて目が回るため)
     if (cineIsReturningSlow(now)) lerpSpeed = Math.min(lerpSpeed, 0.1);
     battleCameraCurrentPos.lerp(targetPos, lerpSpeed);

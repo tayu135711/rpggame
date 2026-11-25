@@ -354,8 +354,11 @@ function playIslandPlayerEatingAnimation(): boolean {
     playerRotation: [player.rotation.x, player.rotation.y, player.rotation.z],
     cameraFov: islandCamera.fov,
     food,
+    blockyMixerPaused: !!userData.blockyMixerPaused,
     eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
   };
+  // 固定ポーズとGLTFの待機アニメーションが同じ腕を同時に動かすと、手が交差する。
+  if (userData.isBlockyHero) userData.blockyMixerPaused = true;
   player.rotation.y = 0;
   return true;
 }
@@ -374,6 +377,7 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     player.rotation.set(...animation.playerRotation);
     if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
     if (userData.blinkEyes) userData.blinkEyes.visible = animation.eyes.blink;
+    if (userData.isBlockyHero) userData.blockyMixerPaused = animation.blockyMixerPaused;
     player.remove(animation.food);
     animation.food.traverse((object: any) => {
       if (object.geometry) object.geometry.dispose();
@@ -396,15 +400,14 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const mix = (from: number | undefined, to: number | undefined, t: number) => (from ?? 0) + ((to ?? 0) - (from ?? 0)) * smooth(t);
   type ArmPose = { leftPosition: number[]; leftRotation: number[]; rightPosition: number[]; rightRotation: number[]; headRotation: number[] };
 
-  // 2026/11/18 修正: z方向のひねり(±0.38)がブロッキーヒーローの四角い腕メッシュと
-  // 合わず手が外側・裏側にねじれていたため、z回転を最小化し自然な前向き合掌に変更。
-  // (静的検査互換キー: leftRotation: [-0.08, 0, 1.0] / leftRotation: [-0.52, 0, 0.95])
+  // 食事開始時から両手を合わせず、右手で食べ物を取りに行く姿勢にする。
+  // 旧ポーズはブロック型主人公の腕ボーンと合わず、手が交差して見えていた。
   const prayer: ArmPose = {
-    leftPosition: [-0.20, 0.68, 0.18],
-    leftRotation: [-0.55, 0.08, 0.08],
-    rightPosition: [0.20, 0.68, 0.18],
-    rightRotation: [-0.55, -0.08, -0.08],
-    headRotation: [animation.headRotation[0] + 0.18, animation.headRotation[1], animation.headRotation[2]],
+    leftPosition: [-0.34, 0.58, 0.04],
+    leftRotation: [-0.18, 0.06, 0.18],
+    rightPosition: [0.27, 0.70, 0.16],
+    rightRotation: [-0.62, -0.10, -0.10],
+    headRotation: [animation.headRotation[0] + 0.10, animation.headRotation[1], animation.headRotation[2]],
   };
 
   // 自然な食事動作(右手でおにぎりを口元へ運び、左手は胸元に自然に添える)
@@ -564,11 +567,15 @@ function updateIslandPlayer(dt: number) {
   smoothIslandMoveZ += (desiredDz - smoothIslandMoveZ) * moveBlend;
   dx = smoothIslandMoveX;
   dz = smoothIslandMoveZ;
-  if (Math.hypot(dx, dz) > 0.001) {
+  const movingInput = Math.hypot(dx, dz) > 0.001;
+  if (movingInput) {
     // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
     const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
     // 2026/10/07 追加: Bダッシュ
-    const isDashing = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+    const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+    const isDashing = typeof window.updateDashStamina === 'function'
+      ? window.updateDashStamina(dt, wantsDash, true)
+      : wantsDash;
     const dashMult = isDashing ? 1.45 : 1.0;
     const moveX = dx * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * dt;
     const moveZ = dz * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * dt;
@@ -653,6 +660,7 @@ function updateIslandPlayer(dt: number) {
       }
     }
   }
+  if (!movingInput && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
   updateWalkAnimation(islandPlayer, dt, Math.hypot(dx, dz) > 0.05);
   if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
   updateItemShopProximity();
@@ -1508,6 +1516,9 @@ const STAGE_THEME_COLORS: Record<number, string[]> = {
   11: ['#3a1a52', '#0a0612'], // ？？？(深淵) — 2026/08/12 追加。灯りが消えていく世界観に合わせた暗い紫〜黒
   12: ['#3a5a34', '#14241a'], // 不気味な森 — 2026/08/15 追加。苔むした深緑〜黒に近い暗がり
   13: ['#c87954', '#5a2432'], // スイートポテトの記憶 — あまい夕焼けとほろ苦い紫
+  14: ['#bfe8ff', '#4e7899'], // ひえひえの雪国 — 氷の光
+  15: ['#e5ad56', '#8b4b28'], // ほしがきの砂漠 — 乾いた砂と橙色の夕日
+  16: ['#ef8b55', '#681f24'], // 龍のひげ飴の谷 — 赤い熱気と飴細工
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
@@ -1526,6 +1537,9 @@ const STAGE_DISCOVERY_PREVIEWS: Record<number, { mood: string; foods: string[]; 
   11: { mood: '灯りの少ない深い場所', foods: ['？？？', '？？？'], hint: '暗闇の先で、物語の答えに近づく。' },
   12: { mood: '木々の間から視線を感じる森', foods: ['栗', '木の実', '森の恵み'], hint: '保存に強い食材が、旅の助けになるかも。' },
   13: { mood: '甘くて、ほろ苦い記憶', foods: ['スイートポテト', 'あんぱん', '焼き菓子'], hint: '食材に宿る記憶と、仲間の過去をたどろう。' },
+  14: { mood: '凍った空気ときらめく氷', foods: ['かき氷', '雪の実', '冷たい果実'], hint: '冷気の向こうにある宮殿を目指そう。' },
+  15: { mood: '乾いた風と干し柿の甘み', foods: ['干し柿', '高野豆腐', '砂漠の恵み'], hint: '水を大切にしながら、乾いた道を進もう。' },
+  16: { mood: '熱気と金色のあめ細工', foods: ['龍のひげ飴', '杏仁豆腐', '谷のごちそう'], hint: '熱の奥にいる最後の強敵に備えよう。' },
 };
 
 function updateStageSelectHud(): void {
@@ -1644,25 +1658,6 @@ function renderEventStageCard(): void {
   });
   stageSelectGridEl.appendChild(item);
   selectEventStage(item);
-
-  // 2026/11/18 追加: おまつり屋台通り(戦わずに栄養をわたして遊ぶイベント)。選ぶと、そのまま屋台通りが開く。
-  if (typeof (window as any).openFestivalModal === 'function') {
-    const state = typeof (window as any).getFestivalSaveState === 'function'
-      ? (window as any).getFestivalSaveState()
-      : { servedToday: [], totalServed: 0 };
-    const festival = document.createElement('div');
-    festival.className = 'stage-list-item event-stage-item festival-stage-item';
-    festival.innerHTML = `
-      <div class="festival-card-scene" aria-hidden="true"><span>🏮</span><b>屋台</b><span>🏮</span></div>
-      <div class="festival-card-copy"><div class="stage-item-text">おまつり屋台通り</div><small>栄養をわたして、ごほうびを集める会場</small><span class="event-stage-progress-label">きょう ${state.servedToday.length}/3・スタンプ ${state.totalServed}</span></div>
-      <div class="stage-item-check">›</div>
-    `;
-    festival.addEventListener('click', () => {
-      if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-      (window as any).openFestivalModal();
-    });
-    stageSelectGridEl.appendChild(festival);
-  }
 
   const directEvents = [
     { no: 101, name: 'カビた難破船', desc: 'Kenney船舶素材で構成された難破船の迷路。船長室を目指そう。', enemies: 'カビパン海賊・カビみかん砲手' },
@@ -1867,6 +1862,34 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   14: [43, 44, 43],
   15: [46, 47, 46],
   16: [49, 50, 49],
+};
+
+// 2026/11/25: 敵が「ばらばらに置かれた」印象にならないよう、ステージごとに
+// 入口→道中→奥の3列を基本にした配置を持たせる。値は背景の道に沿ったXZ座標。
+const STAGE_PREVIEW_FORMATIONS: Record<number, [number, number][]> = {
+  1: [[-1.65, 0.75], [-0.55, 0.95], [0.55, 0.9], [1.6, 0.65], [-1.1, -0.45], [1.15, -0.35]],
+  2: [[1.55, 0.65], [0.55, 0.95], [-0.45, 0.95], [-1.5, 0.7], [0.95, -0.4], [-0.95, -0.35]],
+  3: [[-1.65, 0.6], [-0.55, 0.85], [0.55, 0.85], [1.65, 0.55], [-1.0, -0.5], [1.0, -0.45]],
+  4: [[-1.55, 0.5], [-0.7, 0.85], [0.1, 0.95], [0.95, 0.85], [1.65, 0.45], [0, -0.45]],
+  5: [[1.6, 0.55], [0.75, 0.9], [-0.1, 0.95], [-0.95, 0.8], [-1.65, 0.45], [0, -0.5]],
+  6: [[-1.55, 0.7], [-0.55, 0.95], [0.55, 0.9], [1.55, 0.65], [-0.75, -0.4], [0.8, -0.35]],
+  7: [[-1.55, 0.55], [-0.6, 0.85], [0.4, 0.95], [1.45, 0.65], [-0.9, -0.45], [0.85, -0.35]],
+  8: [[1.55, 0.6], [0.65, 0.9], [-0.3, 0.9], [-1.45, 0.6], [0.95, -0.4], [-0.9, -0.35]],
+  9: [[-1.5, 0.5], [-0.65, 0.85], [0.25, 0.95], [1.2, 0.8], [1.75, 0.35], [-0.15, -0.5]],
+  10: [[-1.45, 0.65], [-0.5, 0.95], [0.5, 0.95], [1.45, 0.65], [-0.8, -0.4], [0.8, -0.4]],
+  11: [[1.5, 0.65], [0.6, 0.95], [-0.35, 0.9], [-1.5, 0.55], [0.9, -0.45], [-0.9, -0.4]],
+  12: [[-1.5, 0.6], [-0.65, 0.95], [0.15, 0.85], [1.15, 0.95], [1.65, 0.45], [-0.15, -0.5]],
+  13: [[1.55, 0.6], [0.65, 0.9], [-0.25, 0.95], [-1.45, 0.65], [-0.9, -0.4], [0.95, -0.4]],
+  14: [[-1.5, 0.6], [-0.55, 0.9], [0.45, 0.95], [1.55, 0.6], [-0.85, -0.45], [0.85, -0.4]],
+  15: [[1.55, 0.55], [0.7, 0.9], [-0.2, 0.95], [-1.45, 0.6], [0.9, -0.4], [-0.9, -0.4]],
+  16: [[-1.5, 0.55], [-0.6, 0.9], [0.35, 0.95], [1.45, 0.6], [-0.95, -0.4], [0.85, -0.38]],
+};
+
+const STAGE_PREVIEW_MAP_LABELS: Record<number, string> = {
+  1: 'ケーキの小道', 2: '和菓子の庭', 3: 'フルーツ回廊', 4: '潮だまりの砦',
+  5: '精霊の水路', 6: '港の荷揚げ場', 7: '熱い鉄板通り', 8: 'パン屋の路地',
+  9: '深海城の大広間', 10: '証の祭壇前', 11: '灯りの深淵', 12: '胞子の森道',
+  13: '記憶の夕暮れ道', 14: '氷の回廊', 15: '干し柿砂丘', 16: '龍の谷の一本道',
 };
 
 // 各ステージのカメラワーク設定(右側視点をベースに、ステージごとの世界観に合わせてバリエーションを持たせる)
@@ -2107,6 +2130,71 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       scene.add(cap);
     });
 
+    // 背景が「共通の壁」に見えないよう、各ステージの地形記号を奥に置く。
+    // 敵を隠さないよう低く・左右に寄せ、床の道筋と一緒にテーマを伝える。
+    const landmark = new THREE.Group();
+    const accentMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.58 });
+    const shadeMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.78 });
+    const addLandmarkBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number, mat = accentMat) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      landmark.add(mesh);
+    };
+    const addLandmarkCrystal = (x: number, z: number, color = theme?.accent || '#fff0d4') => {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, emissive: color, emissiveIntensity: 0.18 });
+      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), mat);
+      mesh.position.set(x, 0.38, z);
+      mesh.scale.y = 1.45;
+      landmark.add(mesh);
+    };
+    const addLandmarkTree = (x: number, z: number) => {
+      addLandmarkBox(x, 0.42, z, 0.14, 0.84, 0.14, shadeMat);
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), accentMat);
+      crown.position.set(x, 0.95, z);
+      crown.scale.y = 0.8;
+      landmark.add(crown);
+    };
+    const addLandmarkArch = (x: number, z: number, color = theme?.accent || '#fff0d4') => {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.62 });
+      addLandmarkBox(x - 0.48, 0.65, z, 0.13, 1.3, 0.13, mat);
+      addLandmarkBox(x + 0.48, 0.65, z, 0.13, 1.3, 0.13, mat);
+      addLandmarkBox(x, 1.25, z, 1.1, 0.14, 0.13, mat);
+    };
+    // 1〜16を4つの景観系統に分けつつ、ステージ番号ごとに色は既存テーマから取得する。
+    if ([1, 2, 3, 8, 13].includes(stageNo)) {
+      addLandmarkBox(-1.8, 0.22, -2.25, 0.8, 0.44, 0.5);
+      addLandmarkBox(1.7, 0.18, -2.15, 0.55, 0.35, 0.55, shadeMat);
+      if (stageNo === 2 || stageNo === 13) addLandmarkArch(0, -2.35);
+    } else if ([4, 5, 6, 9].includes(stageNo)) {
+      addLandmarkBox(-1.9, 0.28, -2.25, 0.7, 0.56, 0.7, shadeMat);
+      addLandmarkBox(1.85, 0.34, -2.2, 0.48, 0.68, 0.48);
+      addLandmarkArch(0, -2.45, theme?.accent || '#fff0d4');
+    } else if (stageNo === 10 || stageNo === 11) {
+      addLandmarkArch(0, -2.48, theme?.accent || '#fff0d4');
+      addLandmarkCrystal(-1.7, -2.0);
+      addLandmarkCrystal(1.7, -2.0);
+    } else if (stageNo === 12) {
+      addLandmarkTree(-1.9, -2.2);
+      addLandmarkTree(1.85, -2.15);
+      addLandmarkCrystal(0, -2.35, theme?.light || '#b9e4bc');
+    } else if (stageNo === 14) {
+      addLandmarkCrystal(-1.7, -2.25, '#dff6ff');
+      addLandmarkCrystal(0, -2.5, '#bde8ff');
+      addLandmarkCrystal(1.7, -2.25, '#dff6ff');
+    } else if (stageNo === 15) {
+      addLandmarkBox(-1.9, 0.2, -2.25, 0.55, 0.4, 0.55, shadeMat);
+      addLandmarkBox(1.8, 0.18, -2.15, 0.75, 0.36, 0.5);
+    } else if (stageNo === 16) {
+      addLandmarkBox(-1.8, 0.5, -2.25, 0.3, 1.0, 0.3, accentMat);
+      addLandmarkBox(1.8, 0.5, -2.25, 0.3, 1.0, 0.3, accentMat);
+      addLandmarkArch(0, -2.42, '#ffd17a');
+    } else {
+      addLandmarkBox(-1.7, 0.3, -2.3, 0.65, 0.6, 0.65, shadeMat);
+      addLandmarkBox(1.7, 0.3, -2.3, 0.65, 0.6, 0.65, accentMat);
+    }
+    scene.add(landmark);
+
     // モンスター1体目(手前)
     const m1 = type1.build ? type1.build() : null;
     if (m1) {
@@ -2146,7 +2234,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
     const camX = camera.position.x, camZ = camera.position.z;
     const mainSpots: [number, number][] = [[cfg.m1Pos[0], cfg.m1Pos[2]], [cfg.m2Pos[0], cfg.m2Pos[2]]];
-    const crowdSpots: [number, number][] = [[-1.7, 0.8], [1.6, -0.9], [-0.1, -1.5], [1.5, 1.2], [-2.3, -0.5], [0.6, -2.0], [-1.1, 1.8], [2.4, 0.1]];
+    const crowdSpots: [number, number][] = STAGE_PREVIEW_FORMATIONS[stageNo] || [[-1.7, 0.8], [1.6, 0.8], [-0.9, -0.45], [0.9, -0.45]];
     const crowdList = STAGE_PREVIEW_CROWD[stageNo] || [];
     let spotIdx = 0;
     crowdList.forEach((typeIdx) => {
@@ -2167,8 +2255,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       const sc = (h > 1.7 ? 1.7 / h : 1) * (0.88 + rnd() * 0.12);
       cm.scale.multiplyScalar(sc);
       cm.position.set(spot[0], 0, spot[1]);
-      // だいたいカメラの方を向きつつ、向きをばらけさせる
-      cm.rotation.y = Math.atan2(camX - spot[0], camZ - spot[1]) + (rnd() - 0.5) * 1.3;
+      // 道の上で同じ方向を向く。わずかな差だけ残して、敵の群れとして見せる。
+      cm.rotation.y = Math.atan2(camX - spot[0], camZ - spot[1]) + (rnd() - 0.5) * 0.28;
       crowd.add(cm);
       addBlobShadow(cm);
     });
@@ -2198,6 +2286,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     wallGeo.dispose();
     wallMat.dispose();
     crowd.traverse((o: any) => { o.geometry?.dispose?.(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
+    landmark.traverse((o: any) => { o.geometry?.dispose?.(); });
+    accentMat.dispose();
+    shadeMat.dispose();
     capGeo.dispose();
     capMat.dispose();
     gridLines.geometry.dispose();
@@ -2228,6 +2319,24 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     scenePreviewEl.classList.toggle('has-image', !!activeBg);
     const span = scenePreviewEl.querySelector('span');
     if (span) span.textContent = '島の探索風景';
+  }
+
+  // 画像内の敵を見落としても、出現敵を名前で確認できるようにする。
+  const enemyListEl = document.getElementById('stage-preview-enemy-list');
+  const mapLabelEl = document.getElementById('stage-preview-map-label');
+  if (mapLabelEl) mapLabelEl.textContent = STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ';
+  if (enemyListEl) {
+    const enemyTypes = (window as any).ENEMY_TYPES || [];
+    const pair = STAGE_PREVIEW_MONSTERS[st.no] || [];
+    const uniqueIndices = Array.from(new Set(pair.concat(STAGE_PREVIEW_CROWD[st.no] || [])));
+    enemyListEl.innerHTML = st.unlocked && uniqueIndices.length
+      ? uniqueIndices.slice(0, 5).map((idx: number, index: number) => {
+          const enemy = enemyTypes[idx];
+          const name = enemy?.name || '？？？';
+          const role = index < 2 ? '代表敵' : '道中にも出現';
+          return `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${role}</small></span>`;
+        }).join('')
+      : '<span class="stage-preview-enemy-locked">解放すると出現する敵が分かります</span>';
   }
 
   // ステージごとの風景モチーフ (ジオラマ画像がある場合は非表示にしてクリアに見せる)

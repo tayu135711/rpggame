@@ -77,9 +77,10 @@ function getFreshnessDecayMult(fighter: Fighter): number {
     // その最中(島に戻っていない間)だけ鮮度劣化がSTAGE7_HEAT_DECAY_MULT倍で進む
     const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
     const inStage7Heat = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
-    return inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
+    const base = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
+    return base * (fighter.freshnessDecayMult || 1);
   }
-  if (inBox) return (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
+  if (inBox) return ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0) * (fighter.freshnessDecayMult || 1);
   return 0;
 }
 

@@ -313,6 +313,36 @@ function setupStage2Floor2(): void {
     });
 
     const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+
+    // 2026/11/25 追加: 2階の「もち兵隊」は説明文だけで終わっていたため、
+    // 入口から少し進んだ通路に実際のイベント敵として配置する。
+    // 接触すると同じ見た目・名前の3体編成で戦闘になり、接触済みフラグを保存する。
+    const storyFlags = window.storyFlags || {};
+    if (!storyFlags.seenStage2MochiGuardBattle) {
+      const distances = bfsDistances(grid, cols, rows, 0, 0);
+      let guardCell: { r: number; c: number } | null = null;
+      for (const targetDist of [2, 3, 1]) {
+        for (let r = 0; r < rows && !guardCell; r++) {
+          for (let c = 0; c < cols && !guardCell; c++) {
+            if (distances[r]![c] !== targetDist) continue;
+            const key = `${r},${c}`;
+            if (!usedCells.has(key)) guardCell = { r, c };
+          }
+        }
+        if (guardCell) break;
+      }
+      if (guardCell) {
+        const key = `${guardCell.r},${guardCell.c}`;
+        usedCells.add(key);
+        spawnEnemy(cellToWorldX(guardCell.c), cellToWorldZ(guardCell.r), [6], {
+          standGuard: true,
+          displayName: 'もち兵隊',
+          eventGroupSize: 3,
+          eventStoryKey: 'seenStage2MochiGuardBattle',
+        });
+      }
+    }
+
     let spawned = 0, guard = 0;
     while (spawned < 10 && guard < 500) {
       guard++;

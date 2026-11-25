@@ -382,8 +382,8 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '')
     nutrient.className = '';
   }
   if (overlay && caption) {
-    overlay.className = 'show hands-together';
-    caption.textContent = '手を合わせて、命に感謝する……';
+    overlay.className = 'show';
+    caption.textContent = '食べ物を手に取る……';
     fighterEatAnimationTimers.push(setTimeout(() => {
       caption.textContent = 'ひと口ずつ、たいせつに味わう……';
       overlay.classList.remove('hands-together');
@@ -954,7 +954,18 @@ interface NutrientComboDef {
   healPct?: number;
   cleanse?: boolean;
   turns?: number;
+  motionStyle?: 'rush' | 'smash' | 'heal' | 'cleanse' | 'break';
 }
+
+// 栄養1つだけでも、属性を変えるだけの総攻撃にならないよう役割を分ける。
+// 「何を食べたか」が、威力・支援効果・モーションのすべてに反映される。
+const NUTRIENT_SINGLE_TABLE: Record<Nutrient, NutrientComboDef> = {
+  protein: { id: 'protein_rush', name: 'たんぱく質ラッシュ', desc: '味方攻撃力UP(2T)', dmgMult: 1.25, atkBuff: 1.12, motionStyle: 'rush', ready: true },
+  carb:    { id: 'carb_smash', name: '炭水化物ごりごりアタック', desc: '大ダメージ', dmgMult: 1.65, motionStyle: 'smash', ready: true },
+  fat:     { id: 'fat_recovery', name: '脂質リカバリー', desc: '味方全体HP28%回復', dmgMult: 0.78, healPct: 0.28, motionStyle: 'heal', ready: true },
+  vitamin: { id: 'vitamin_cleanse', name: 'ビタミンリフレッシュ', desc: '全体HP12%回復＋弱体解除', dmgMult: 0.95, healPct: 0.12, cleanse: true, motionStyle: 'cleanse', ready: true },
+  mineral: { id: 'mineral_break', name: 'ミネラルブレイク', desc: '敵の防御力ダウン(2T)', dmgMult: 1.08, defDebuff: 1.18, motionStyle: 'break', ready: true },
+};
 
 /**
  * 栄養コンボ定数表 (2026/11/18 追加)
@@ -1115,6 +1126,29 @@ interface NutrientComboPlan {
   healPct?: number;
   cleanse?: boolean;
   turns?: number;
+  motionStyle?: 'rush' | 'smash' | 'heal' | 'cleanse' | 'break';
+}
+
+function buildSingleNutrientPlan(n: Nutrient, balanced: boolean): NutrientComboPlan {
+  const el = NUTRIENT_ALLOUT_ELEMENT[n] || 'fire';
+  const def = NUTRIENT_SINGLE_TABLE[n];
+  return {
+    kind: 'single',
+    name: balanced ? 'バランス総攻撃' : def.name,
+    desc: balanced ? 'バランス良好！' : def.desc,
+    dmgMult: balanced ? 1.20 : def.dmgMult,
+    primaryNutrient: n,
+    primaryElement: el,
+    nutrientsToSpend: [n],
+    ready: true,
+    isBalanced: balanced,
+    id: balanced ? undefined : def.id,
+    atkBuff: balanced ? undefined : def.atkBuff,
+    defDebuff: balanced ? undefined : def.defDebuff,
+    healPct: balanced ? undefined : def.healPct,
+    cleanse: balanced ? undefined : def.cleanse,
+    motionStyle: balanced ? undefined : def.motionStyle,
+  };
 }
 
 function getNutrientComboPlan(): NutrientComboPlan | null {
@@ -1125,35 +1159,13 @@ function getNutrientComboPlan(): NutrientComboPlan | null {
   if (validIndices.length === 0) {
     const picked = pickAllOutNutrient();
     if (!picked) return null;
-    const el = NUTRIENT_ALLOUT_ELEMENT[picked] || 'fire';
-    return {
-      kind: 'single',
-      name: isBalancedState ? 'バランス総攻撃' : `${NUTRIENT_NAMES[picked]}の連携攻撃`,
-      desc: isBalancedState ? 'バランス良好！' : '',
-      dmgMult: isBalancedState ? 1.20 : 1.00,
-      primaryNutrient: picked,
-      primaryElement: el,
-      nutrientsToSpend: [picked],
-      ready: true,
-      isBalanced: isBalancedState,
-    };
+    return buildSingleNutrientPlan(picked, isBalancedState);
   }
 
   // 2. 1つ選択: その栄養で単発 (1つ消費)
   if (validIndices.length === 1) {
     const n = nutrientBuffer[validIndices[0]!]!;
-    const el = NUTRIENT_ALLOUT_ELEMENT[n] || 'fire';
-    return {
-      kind: 'single',
-      name: isBalancedState ? 'バランス総攻撃' : `${NUTRIENT_NAMES[n]}の連携攻撃`,
-      desc: isBalancedState ? 'バランス良好！' : '',
-      dmgMult: isBalancedState ? 1.20 : 1.00,
-      primaryNutrient: n,
-      primaryElement: el,
-      nutrientsToSpend: [n],
-      ready: true,
-      isBalanced: isBalancedState,
-    };
+    return buildSingleNutrientPlan(n, isBalancedState);
   }
 
   // 3. 2つ選択: コンボ (2つ消費)

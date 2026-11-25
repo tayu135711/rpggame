@@ -30,6 +30,15 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="title-screen-active">
+<div id="orientation-hint" role="status" aria-live="polite">
+  <div class="orientation-hint-icon" aria-hidden="true">↔</div>
+  <strong>横画面で遊んでね</strong>
+  <span>画面を横向きにすると、フィールドと戦闘が見やすくなります</span>
+</div>
+<div id="app-update-hint" role="status" aria-live="polite">
+  <span>新しいバージョンがあります</span>
+  <button id="btn-apply-app-update" type="button">更新する</button>
+</div>
 <!-- 2026/09/16 追加: 「起動時のローディング画面が無い」との指摘を受けて追加。
      src/main.tsのbootstrap()が60個近いレガシースクリプトを順番に読み込む間、
      真っ白/真っ黒な画面が見えてしまわないよう最初から覆っておく静的な起動画面。

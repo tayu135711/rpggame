@@ -1275,21 +1275,32 @@
   <div id="ally-draw-panel" class="tag-panel">
     <div id="ally-draw-title">じぶんだけの<br>「はじめての仲間」を描こう！</div>
     <div id="ally-draw-form">
+      <div id="ally-draw-guide"><span class="ally-draw-guide-icon">✦</span><span>色と筆をえらんで、キャンバスに相棒を描こう</span></div>
       <canvas id="ally-draw-canvas"></canvas>
-      <div id="ally-draw-palette">
+      <div class="ally-draw-section-title">色をえらぶ</div>
+      <div id="ally-draw-palette" aria-label="描画色">
         <button class="ally-draw-swatch selected" data-element="fire"   style="background:#c8361a;" title="炎"></button>
         <button class="ally-draw-swatch"          data-element="water"  style="background:#1460b0;" title="水"></button>
         <button class="ally-draw-swatch"          data-element="nature" style="background:#246e2e;" title="自然"></button>
         <button class="ally-draw-swatch"          data-element="dark"   style="background:#5a24a0;" title="闇"></button>
         <button class="ally-draw-swatch"          data-element="light"  style="background:#b07800;" title="光"></button>
       </div>
-      <div id="ally-draw-element-label">属性：炎</div>
+      <div id="ally-draw-section-title-brush" class="ally-draw-section-title">筆をえらぶ</div>
+      <div id="ally-draw-brushes" aria-label="筆の種類">
+        <button type="button" class="ally-draw-brush selected" data-brush="marker"><span>●</span><small>マーカー</small></button>
+        <button type="button" class="ally-draw-brush" data-brush="pencil"><span>✎</span><small>えんぴつ</small></button>
+        <button type="button" class="ally-draw-brush" data-brush="crayon"><span>▰</span><small>クレヨン</small></button>
+        <button type="button" class="ally-draw-brush" data-brush="spray"><span>⁙</span><small>スプレー</small></button>
+        <button type="button" class="ally-draw-brush" data-brush="stamp"><span>✦</span><small>スタンプ</small></button>
+      </div>
+      <div id="ally-draw-element-label">色：炎　筆：マーカー</div>
       <div id="ally-draw-name-row">
         <label for="ally-draw-name-input">なまえ（空欄でもOK）</label>
         <input id="ally-draw-name-input" type="text" maxlength="10" placeholder="じぶんの相棒">
       </div>
-      <div id="ally-draw-hint">色を選んで、キャンバスに描いてみよう</div>
+      <div id="ally-draw-hint">色と筆をえらんで、キャンバスに描いてみよう</div>
       <div id="ally-draw-buttons">
+        <button class="btn btn-subtle" id="btn-ally-draw-undo" type="button" disabled>1手もどす</button>
         <button class="btn btn-danger" id="btn-ally-draw-clear">やりなおす</button>
         <button class="btn btn-ok" id="btn-ally-draw-done">できた！</button>
       </div>

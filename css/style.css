@@ -11461,6 +11461,61 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   background: rgba(255,255,255,0.12); color: var(--ending-text); border: 1px solid rgba(255,255,255,0.35);
   border-radius: 999px; padding: 8px 18px; font-size: 0.95rem; cursor: pointer;
 }
+
+/* お絵描き小屋刷新: 描く場所を主役にし、色・筆・操作を段階的に選べるUI */
+#ally-draw-panel {
+  width: min(560px, 100%);
+  max-height: 94vh;
+  padding: 20px 22px 22px;
+  gap: 12px;
+  border: 3px solid var(--ink);
+  border-radius: 22px;
+  background: linear-gradient(145deg, var(--paper) 0%, var(--c-amber-50) 100%);
+  box-shadow: 8px 8px 0 rgba(43, 37, 64, 0.28), 0 18px 40px rgba(22, 18, 36, 0.3);
+}
+#ally-draw-title { font-size: 20px; letter-spacing: .02em; }
+#ally-draw-guide {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; padding: 8px 12px; box-sizing: border-box;
+  border-radius: 12px; color: var(--ink); background: rgba(255,255,255,.62);
+  font-size: var(--fs-xs); font-weight: 800;
+}
+.ally-draw-guide-icon { color: var(--c-orange-500); font-size: 18px; }
+#ally-draw-canvas {
+  max-width: 390px; border: 3px solid var(--ink); border-radius: 18px;
+  background-color: var(--paper);
+  background-image: linear-gradient(rgba(43,37,64,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(43,37,64,.07) 1px, transparent 1px);
+  background-size: 24px 24px; box-shadow: 5px 5px 0 var(--ink); cursor: crosshair;
+}
+.ally-draw-section-title {
+  width: 100%; margin-top: 2px; color: var(--plum); font-size: var(--fs-xs);
+  font-weight: 900; text-align: left; letter-spacing: .08em;
+}
+#ally-draw-palette { gap: 12px; }
+.ally-draw-swatch { width: 40px; height: 40px; border-width: 3px; box-shadow: 3px 3px 0 var(--ink); }
+.ally-draw-swatch::after { content: ''; display: block; width: 8px; height: 8px; margin: 14px auto 0; border-radius: 50%; background: rgba(255,255,255,.65); }
+#ally-draw-brushes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; width: 100%; }
+.ally-draw-brush {
+  min-height: 58px; padding: 6px 3px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; border: 2px solid rgba(43,37,64,.42); border-radius: 10px; background: rgba(255,255,255,.72);
+  color: var(--ink); cursor: pointer; font-family: inherit; transition: transform .12s, background .12s, border-color .12s;
+}
+.ally-draw-brush span { font-size: 20px; line-height: 1; }
+.ally-draw-brush small { font-size: 12px; font-weight: 800; }
+.ally-draw-brush:hover { transform: translateY(-2px); }
+.ally-draw-brush.selected { border-color: var(--plum); background: var(--c-amber-100); box-shadow: 0 0 0 3px rgba(255,255,255,.8), 0 0 0 5px var(--plum); }
+#ally-draw-element-label { padding: 5px 12px; border-radius: 999px; background: rgba(43,37,64,.09); font-size: var(--fs-xs); font-weight: 800; opacity: 1; }
+#ally-draw-buttons { width: 100%; justify-content: stretch; }
+#ally-draw-buttons .btn { flex: 1; min-height: 44px; }
+#btn-ally-draw-undo { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
+#btn-ally-draw-undo:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 430px) {
+  #ally-draw-panel { padding: 16px 14px 18px; border-radius: 16px; }
+  #ally-draw-title { font-size: 17px; }
+  #ally-draw-brushes { gap: 4px; }
+  .ally-draw-brush { min-height: 54px; }
+  .ally-draw-brush small { font-size: 12px; }
+}
 #ending-overlay .ending-close {
   right: auto; left: 50%; top: auto; bottom: calc(40px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%); padding: 12px 28px; font-size: 1.1rem; background: var(--ending-accent); color: var(--ending-btn-text); border: none; font-weight: 700;

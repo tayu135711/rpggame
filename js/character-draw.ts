@@ -46,7 +46,17 @@ interface AllyDrawState {
   drawnLength: number; // 描いた線の総距離(「まだ何も描けてない」判定用の軽い指標)
   strokeCount: number; // pointerdownの回数(=何回ペンを置いたか)
   selectedElement: ElementKey; // 現在選んでいるペンの色
+  selectedBrush: AllyDrawBrushId;
 }
+
+type AllyDrawBrushId = 'marker' | 'pencil' | 'crayon' | 'spray' | 'stamp';
+const ALLY_DRAW_BRUSH_NAMES: Record<AllyDrawBrushId, string> = {
+  marker: 'マーカー', pencil: 'えんぴつ', crayon: 'クレヨン', spray: 'スプレー', stamp: 'スタンプ',
+};
+const ALLY_DRAW_BRUSHES: Record<AllyDrawBrushId, { width: number; alpha: number }> = {
+  marker: { width: 9, alpha: 1 }, pencil: { width: 4, alpha: 0.78 }, crayon: { width: 17, alpha: 0.72 },
+  spray: { width: 5, alpha: 0.55 }, stamp: { width: 18, alpha: 0.9 },
+};
 
 const ALLY_DRAW_MIN_LENGTH = 120;        // これ未満だと「まだ何も描けてない」扱いにする
 const ALLY_DRAW_SAMPLE_STRIDE = 3;       // ピクセル解析の間引き幅(軽量化のため)
@@ -122,8 +132,9 @@ function getAllyDrawHutStatus(): { available: AllyDrawExtraCharge | null; nextLo
 }
 
 const allyDrawState: AllyDrawState = {
-  drawing: false, lastX: 0, lastY: 0, drawnLength: 0, strokeCount: 0, selectedElement: 'fire',
+  drawing: false, lastX: 0, lastY: 0, drawnLength: 0, strokeCount: 0, selectedElement: 'fire', selectedBrush: 'marker',
 };
+const allyDrawUndoStack: Array<{ image: ImageData; drawnLength: number; strokeCount: number }> = [];
 
 /** イベント完了時に呼ぶコールバック。startCharacterDrawEvent()で毎回差し替える */
 let allyDrawOnComplete: (() => void) | null = null;
@@ -929,10 +940,69 @@ function setupAllyDrawCanvas(): CanvasRenderingContext2D | null {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 9;
-  ctx.strokeStyle = (typeof ELEMENT_COLORS !== 'undefined')
-    ? ELEMENT_COLORS[allyDrawState.selectedElement] : '#c8361a';
+  applyAllyDrawBrush(ctx);
   return ctx;
+}
+
+function applyAllyDrawBrush(ctx: CanvasRenderingContext2D): void {
+  const brush = ALLY_DRAW_BRUSHES[allyDrawState.selectedBrush];
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = brush.width; ctx.globalAlpha = brush.alpha;
+  ctx.strokeStyle = (typeof ELEMENT_COLORS !== 'undefined') ? ELEMENT_COLORS[allyDrawState.selectedElement] : '#c8361a';
+  ctx.shadowBlur = allyDrawState.selectedBrush === 'crayon' ? 1.5 : 0;
+  ctx.shadowColor = ctx.strokeStyle;
+}
+
+function drawAllyBrushMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  const brush = allyDrawState.selectedBrush;
+  if (brush === 'stamp') {
+    ctx.save();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 4;
+      const r = i % 2 === 0 ? 11 : 5;
+      const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    applyAllyDrawBrush(ctx);
+    return;
+  }
+  if (brush === 'spray') {
+    ctx.save(); ctx.fillStyle = ctx.strokeStyle; ctx.globalAlpha = 0.45;
+    for (let i = 0; i < 9; i++) {
+      const a = (i * 2.399) % (Math.PI * 2), r = (i % 4) * 3.2 + 1;
+      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore(); applyAllyDrawBrush(ctx); return;
+  }
+  ctx.lineTo(x, y); ctx.stroke();
+}
+
+function saveAllyDrawUndoPoint(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx || canvas.width <= 0 || canvas.height <= 0 || typeof ctx.getImageData !== 'function') return;
+  try {
+    allyDrawUndoStack.push({ image: ctx.getImageData(0, 0, canvas.width, canvas.height), drawnLength: allyDrawState.drawnLength, strokeCount: allyDrawState.strokeCount - 1 });
+    if (allyDrawUndoStack.length > 20) allyDrawUndoStack.shift();
+  } catch (e) { /* canvasが利用できない環境では戻る機能だけ無効 */ }
+  const undo = document.getElementById('btn-ally-draw-undo') as HTMLButtonElement | null;
+  if (undo) undo.disabled = allyDrawUndoStack.length === 0;
+}
+
+function undoAllyDraw(): void {
+  const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
+  const ctx = canvas?.getContext('2d');
+  const snapshot = allyDrawUndoStack.pop();
+  if (!canvas || !ctx || !snapshot) return;
+  ctx.putImageData(snapshot.image, 0, 0);
+  allyDrawState.drawnLength = snapshot.drawnLength;
+  allyDrawState.strokeCount = snapshot.strokeCount;
+  const undo = document.getElementById('btn-ally-draw-undo') as HTMLButtonElement | null;
+  if (undo) undo.disabled = allyDrawUndoStack.length === 0;
+  updateAllyDrawHint();
 }
 
 function posFromAllyDrawEvent(canvas: HTMLCanvasElement, ev: PointerEvent): { x: number; y: number } {
@@ -964,6 +1034,8 @@ function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void)
   allyDrawState.drawnLength = 0;
   allyDrawState.strokeCount = 0;
   allyDrawState.selectedElement = 'fire';
+  allyDrawState.selectedBrush = 'marker';
+  allyDrawUndoStack.length = 0;
   allyDrawOnComplete = onComplete;
   allyDrawOnRecruit = onRecruit || null;
 
@@ -1194,16 +1266,18 @@ function finishCharacterDraw(): void {
     allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    saveAllyDrawUndoPoint(canvas);
+    applyAllyDrawBrush(ctx);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
+    if (allyDrawState.selectedBrush === 'stamp' || allyDrawState.selectedBrush === 'spray') drawAllyBrushMark(ctx, p.x, p.y);
   });
   canvas.addEventListener('pointermove', (ev) => {
     if (!allyDrawState.drawing) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const p = posFromAllyDrawEvent(canvas, ev);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
+    drawAllyBrushMark(ctx, p.x, p.y);
     allyDrawState.drawnLength += Math.hypot(p.x - allyDrawState.lastX, p.y - allyDrawState.lastY);
     allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
     updateAllyDrawHint();
@@ -1221,9 +1295,22 @@ function finishCharacterDraw(): void {
       document.querySelectorAll('.ally-draw-swatch').forEach((b) => b.classList.remove('selected'));
       btn.classList.add('selected');
       const ctx = canvas.getContext('2d');
-      if (ctx && typeof ELEMENT_COLORS !== 'undefined') ctx.strokeStyle = ELEMENT_COLORS[el];
+      if (ctx) applyAllyDrawBrush(ctx);
       const labelEl = document.getElementById('ally-draw-element-label');
-      if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `いまのペンの色：${ELEMENT_NAMES[el]}`;
+      if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `色：${ELEMENT_NAMES[el]}　筆：${ALLY_DRAW_BRUSH_NAMES[allyDrawState.selectedBrush]}`;
+    });
+  });
+
+  document.querySelectorAll('.ally-draw-brush').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const brush = (btn as HTMLElement).dataset.brush as AllyDrawBrushId | undefined;
+      if (!brush || !ALLY_DRAW_BRUSHES[brush]) return;
+      allyDrawState.selectedBrush = brush;
+      document.querySelectorAll('.ally-draw-brush').forEach((b) => b.classList.toggle('selected', b === btn));
+      const ctx = canvas.getContext('2d');
+      if (ctx) applyAllyDrawBrush(ctx);
+      const labelEl = document.getElementById('ally-draw-element-label');
+      if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `色：${ELEMENT_NAMES[allyDrawState.selectedElement]}　筆：${ALLY_DRAW_BRUSH_NAMES[brush]}`;
     });
   });
 
@@ -1232,8 +1319,13 @@ function finishCharacterDraw(): void {
     if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     allyDrawState.drawnLength = 0;
     allyDrawState.strokeCount = 0;
+    allyDrawUndoStack.length = 0;
+    const undo = document.getElementById('btn-ally-draw-undo') as HTMLButtonElement | null;
+    if (undo) undo.disabled = true;
     updateAllyDrawHint();
   });
+
+  document.getElementById('btn-ally-draw-undo')?.addEventListener('click', undoAllyDraw);
 
   doneBtn.addEventListener('click', () => {
     if (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH) {

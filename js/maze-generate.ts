@@ -618,6 +618,114 @@ function collidesWithWalls(x: number, z: number, radius: number): boolean {
   return false;
 }
 
+/** 飾りにつける丸い当たり判定の候補(中心 x,z と半径 r)。実際の判定は主人公の半径(0.5)が足される */
+interface PropObstacleCandidate { x: number; z: number; r: number; }
+/** どんな飾りを置いても「行けなくならない」ようにしたい地点(出発点・ボス・敵・宝箱など) */
+interface MazeKeyPoint { x: number; z: number; }
+
+/**
+ * 2026/11/25 追加: 飾り(岩・キノコ・小物)に丸い当たり判定(obstacles)を足す。ただし「詰まない」ことを確かめてから足す。
+ * 当たり判定を足したせいで通路がふさがる・出発点やボスに行けなくなる、が起きないよう、1つずつ次を確かめる:
+ *   ・重要地点(keyPoints)から、判定の輪まで十分あいている
+ *   ・仮に足した状態で、出発点(keyPoints[0])から行ける場所が「その輪の分だけ」しか減らない(=どこも切り離されない)
+ *   ・足す前に行けた重要地点に、足したあとも行ける
+ * 条件を満たさない飾りには当たり判定をつけない(見た目だけ。すり抜けられる)。
+ * 行ける場所と無関係な飾り(壁の外など)にも付けない。足せた個数を返す。
+ * 壁との判定は main.ts と同じ 0.4、丸型障害物との判定は 0.5 で、0.25 刻みの格子で調べる。
+ */
+function addSafePropObstacles(candidates: PropObstacleCandidate[], keyPoints: MazeKeyPoint[]): number {
+  if (!candidates || candidates.length === 0 || !keyPoints || keyPoints.length === 0 || mazeWallColliders.length === 0) return 0;
+  const WALL_R = 0.4;
+  const PLAYER_R = 0.5;
+  const STEP = 0.25;
+  const KEY_GAP = 0.7;
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const w of mazeWallColliders) {
+    minX = Math.min(minX, w.minX); maxX = Math.max(maxX, w.maxX);
+    minZ = Math.min(minZ, w.minZ); maxZ = Math.max(maxZ, w.maxZ);
+  }
+  minX -= 1; minZ -= 1; maxX += 1; maxZ += 1;
+  const nx = Math.floor((maxX - minX) / STEP) + 1;
+  const nz = Math.floor((maxZ - minZ) / STEP) + 1;
+  const total = nx * nz;
+  if (total > 600000) return 0;
+  const blocked = new Uint8Array(total);
+
+  // 円(中心 ox,oz・半径 reach)に重なる格子点をふさぐ。newly があれば「新しくふさいだ点」を入れる
+  const markCircle = (ox, oz, reach, newly) => {
+    const i0 = Math.max(0, Math.floor((ox - reach - minX) / STEP)), i1 = Math.min(nx - 1, Math.ceil((ox + reach - minX) / STEP));
+    const j0 = Math.max(0, Math.floor((oz - reach - minZ) / STEP)), j1 = Math.min(nz - 1, Math.ceil((oz + reach - minZ) / STEP));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = minX + i * STEP - ox, dz = minZ + j * STEP - oz;
+        if (dx * dx + dz * dz >= reach * reach) continue;
+        const k = j * nx + i;
+        if (!blocked[k]) { blocked[k] = 1; if (newly) newly.push(k); }
+      }
+    }
+  };
+  // 壁(四角)は、四角の外側 WALL_R までをふさぐ(collidesWithWalls と同じ判定)
+  for (const w of mazeWallColliders) {
+    const i0 = Math.max(0, Math.floor((w.minX - WALL_R - minX) / STEP)), i1 = Math.min(nx - 1, Math.ceil((w.maxX + WALL_R - minX) / STEP));
+    const j0 = Math.max(0, Math.floor((w.minZ - WALL_R - minZ) / STEP)), j1 = Math.min(nz - 1, Math.ceil((w.maxZ + WALL_R - minZ) / STEP));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const x = minX + i * STEP, z = minZ + j * STEP;
+        const dx = x - Math.max(w.minX, Math.min(x, w.maxX)), dz = z - Math.max(w.minZ, Math.min(z, w.maxZ));
+        if (dx * dx + dz * dz < WALL_R * WALL_R) blocked[j * nx + i] = 1;
+      }
+    }
+  }
+  obstacles.forEach((o) => markCircle(o.x, o.z, o.r + PLAYER_R, null));
+
+  const nodeOf = (x, z) => {
+    const i = Math.round((x - minX) / STEP), j = Math.round((z - minZ) / STEP);
+    return (i < 0 || j < 0 || i >= nx || j >= nz) ? -1 : j * nx + i;
+  };
+  const queue = new Int32Array(total);
+  const flood = (startK) => {
+    const seen = new Uint8Array(total);
+    if (startK < 0 || blocked[startK]) return { count: 0, seen };
+    let head = 0, tail = 0;
+    queue[tail++] = startK; seen[startK] = 1;
+    while (head < tail) {
+      const k = queue[head++];
+      const i = k % nx;
+      if (i > 0 && !blocked[k - 1] && !seen[k - 1]) { seen[k - 1] = 1; queue[tail++] = k - 1; }
+      if (i < nx - 1 && !blocked[k + 1] && !seen[k + 1]) { seen[k + 1] = 1; queue[tail++] = k + 1; }
+      if (k >= nx && !blocked[k - nx] && !seen[k - nx]) { seen[k - nx] = 1; queue[tail++] = k - nx; }
+      if (k + nx < total && !blocked[k + nx] && !seen[k + nx]) { seen[k + nx] = 1; queue[tail++] = k + nx; }
+    }
+    return { count: tail, seen };
+  };
+
+  const startK = nodeOf(keyPoints[0]!.x, keyPoints[0]!.z);
+  let state = flood(startK);
+  if (state.count === 0) return 0; // 出発点がふさがっていて確かめられない → 何も足さない(安全側)
+  const keyNodes = keyPoints.map((p) => nodeOf(p.x, p.z));
+  const keyWasReachable = keyNodes.map((k) => k >= 0 && state.seen[k] === 1);
+
+  let added = 0;
+  for (const cand of candidates) {
+    const reach = cand.r + PLAYER_R;
+    if (keyPoints.some((p) => Math.hypot(p.x - cand.x, p.z - cand.z) < reach + KEY_GAP)) continue;
+    const newly = [];
+    markCircle(cand.x, cand.z, reach, newly);
+    const undo = () => { for (const k of newly) blocked[k] = 0; };
+    const reachedNow = newly.filter((k) => state.seen[k] === 1).length;
+    if (reachedNow === 0) { undo(); continue; } // 行ける場所と関係ない(壁の外など)
+    const after = flood(startK);
+    const keepsKeys = keyNodes.every((k, idx) => !keyWasReachable[idx] || (k >= 0 && after.seen[k] === 1));
+    if (after.count < state.count - reachedNow || !keepsKeys) { undo(); continue; } // どこかを切り離す → つけない
+    obstacles.push({ x: cand.x, z: cand.z, r: cand.r });
+    state = after;
+    added++;
+  }
+  return added;
+}
+window.addSafePropObstacles = addSafePropObstacles;
+
 /* ---------------------------------------------------------
    宝箱
 --------------------------------------------------------- */

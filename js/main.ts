@@ -351,9 +351,15 @@ function updateCamera() {
 /* ---------------------------------------------------------
    丸型障害物との衝突判定 (現状は装飾岩のみ使用)
 --------------------------------------------------------- */
-function checkCollision(x: number, z: number, radius: number) {
+function checkCollision(x: number, z: number, radius: number, fromX?: number, fromZ?: number) {
   for (const o of obstacles) {
-    if (Math.hypot(x - o.x, z - o.z) < radius + o.r) return true;
+    const dist = Math.hypot(x - o.x, z - o.z);
+    if (dist < radius + o.r) {
+      // 2026/11/25 追加(詰み防止): すでに輪の内側にいる(出現・ワープ・押し出しなどで入ってしまった)ときは、
+      // 外へ向かう動きだけは許す。以前は内側から出る動きまで止めて、その場から動けなくなった。
+      if (typeof fromX === 'number' && typeof fromZ === 'number' && dist > Math.hypot(fromX - o.x, fromZ - o.z) + 1e-6) continue;
+      return true;
+    }
   }
   return false;
 }
@@ -501,11 +507,11 @@ function animate() {
       let nz = player.position.z;
       const prevX = nx, prevZ = nz;
       const tryX = nx + moveX;
-      if (!checkCollision(tryX, nz, 0.5) && !collidesWithWalls(tryX, nz, 0.4)) {
+      if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4)) {
         nx = tryX;
       }
       const tryZ = nz + moveZ;
-      if (!checkCollision(nx, tryZ, 0.5) && !collidesWithWalls(nx, tryZ, 0.4)) {
+      if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4)) {
         nz = tryZ;
       }
       player.position.x = nx;

@@ -167,21 +167,84 @@ const eventKenneyLoader: any = (typeof THREE !== 'undefined' && (THREE as any).G
   : null;
 const eventKenneyCache: Record<string, Promise<any | null>> = {};
 
-function loadEventKenneyModel(stageNo: number, file: string, targetHeight: number): Promise<any | null> {
-  const key = `${stageNo}/${file}|${targetHeight}`;
+/**
+ * 2026/11/25 修正: サイズの決め方を選べるようにした(以前は「高さ」だけ)。
+ *   'height' … 高さを target にそろえる(床・壁など、高さが意味を持つもの)
+ *   'max'    … 一番長い辺を target にそろえる(パン・パイのような薄いものが巨大化しない)
+ *   'native' … 元のサイズのまま(target は無視)。線路と電車のように、ほかのモデルとの大きさの比を保ちたいとき
+ * いずれも縦横同じ倍率(一様スケール)。
+ */
+type EventKenneyFit = 'height' | 'max' | 'native';
+
+/* ---------------------------------------------------------
+   飾り・小物の当たり判定 (2026/11/25 追加)
+   以前は岩・キノコ・Kenney小物のどれも当たり判定が無く、すり抜けられた。
+   見た目の大きさ(バウンディングボックス)から丸い当たり判定を作り、maze-generate.ts の addSafePropObstacles で
+   「通路をふさがない・どこにも行けなくならない」ことを確かめてから足す(足せない飾りは見た目だけ)。
+--------------------------------------------------------- */
+/** これより低い飾り(パン・パイ・線路など)は、歩いて越える扱いで当たり判定をつけない */
+const PROP_OBSTACLE_MIN_HEIGHT = 0.45;
+/** 見た目の大きさに対する当たり判定の大きさ(少し小さめにして、角に引っかかりにくくする) */
+const PROP_OBSTACLE_SHRINK = 0.8;
+/** 1つの飾りの当たり判定の半径の上限(巨大な飾りで通路をふさがない) */
+const PROP_OBSTACLE_MAX_RADIUS = 1.0;
+/** どんな飾りを置いても行けなくならないようにしたい地点。ステージを作るたびに作り直す(先頭は出発点) */
+let eventPropKeyPoints: { x: number; z: number }[] = [];
+
+/** 飾り1つ分の丸い当たり判定の候補。細長いものは、長い向きに丸を並べる(最大3つ) */
+function propObstacleCandidates(obj: any): { x: number; z: number; r: number }[] {
+  if (!obj || typeof THREE === 'undefined') return [];
+  obj.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(obj);
+  if (box.isEmpty()) return [];
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  if (size.y < PROP_OBSTACLE_MIN_HEIGHT) return [];
+  const wx = size.x * PROP_OBSTACLE_SHRINK, wz = size.z * PROP_OBSTACLE_SHRINK;
+  const r = Math.min(PROP_OBSTACLE_MAX_RADIUS, Math.max(0.25, Math.min(wx, wz) / 2));
+  const longAlongX = wx >= wz;
+  const longLen = Math.max(wx, wz);
+  const count = Math.min(3, Math.max(1, Math.round(longLen / (r * 2))));
+  const out: { x: number; z: number; r: number }[] = [];
+  for (let k = 0; k < count; k++) {
+    const t = count === 1 ? 0 : (k / (count - 1) - 0.5) * Math.max(0, longLen - r * 2);
+    out.push({ x: center.x + (longAlongX ? t : 0), z: center.z + (longAlongX ? 0 : t), r });
+  }
+  return out;
+}
+
+/** 飾りの一覧に、安全確認つきで当たり判定を足す */
+function addPropObstaclesFor(objects: any[]): void {
+  if (typeof addSafePropObstacles !== 'function') return;
+  const candidates: { x: number; z: number; r: number }[] = [];
+  objects.forEach((obj) => propObstacleCandidates(obj).forEach((c) => candidates.push(c)));
+  if (candidates.length) addSafePropObstacles(candidates, eventPropKeyPoints);
+}
+
+function loadEventKenneyModel(stageNo: number, file: string, target: number, fit: EventKenneyFit = 'height'): Promise<any | null> {
+  const key = `${stageNo}/${file}|${fit}:${target}`;
   if (eventKenneyCache[key]) return eventKenneyCache[key];
   eventKenneyCache[key] = new Promise((resolve) => {
     if (!eventKenneyLoader) { resolve(null); return; }
-    eventKenneyLoader.load(`images/models/events/${stageNo}/${file}`, (result: any) => {
+    const url = `images/models/events/${stageNo}/${file}`;
+    eventKenneyLoader.load(url, (result: any) => {
       const root = result.scene || result.scenes?.[0];
       if (!root) { resolve(null); return; }
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      if (size.y > 0.001 && targetHeight > 0) root.scale.setScalar(targetHeight / size.y);
-      root.position.x -= center.x * root.scale.x;
-      root.position.z -= center.z * root.scale.z;
-      root.position.y -= box.min.y * root.scale.y;
+      let fitScale = 1;
+      if (fit === 'height' && size.y > 0.001 && target > 0) fitScale = target / size.y;
+      else if (fit === 'max' && target > 0) {
+        const longest = Math.max(size.x, size.y, size.z);
+        if (longest > 0.001) fitScale = target / longest;
+      }
+      root.scale.setScalar(fitScale);
+      // 中心(x,z)と足元(y)をそろえる補正は root の中に閉じ込め、外側の pivot は置く側が自由に動かせるようにする
+      // (以前は補正が root.position に入っていて、配置時の position.set() で消えていた)
+      root.position.x -= center.x * fitScale;
+      root.position.z -= center.z * fitScale;
+      root.position.y -= box.min.y * fitScale;
       root.traverse((child: any) => {
         if (!child.isMesh) return;
         child.castShadow = true;
@@ -196,8 +259,16 @@ function loadEventKenneyModel(stageNo: number, file: string, targetHeight: numbe
           if (mat && typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.72);
         });
       });
-      resolve(root);
-    }, undefined, () => resolve(null));
+      const pivot = new THREE.Group();
+      pivot.name = `kenney-event-${stageNo}-${file}`;
+      pivot.add(root);
+      resolve(pivot);
+    }, undefined, (err: any) => {
+      // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
+      console.warn(`[event-kenney] 読み込み失敗: ${url}`, err);
+      delete eventKenneyCache[key];
+      resolve(null);
+    });
   });
   return eventKenneyCache[key];
 }
@@ -219,42 +290,43 @@ function fitEventKenneyFootprint(model: any, width: number, depth: number): void
   if (size.z > 0.001) model.scale.z *= depth / size.z;
 }
 
-function addEventKenneyProp(parent: any, stageNo: number, file: string, height: number, x: number, z: number, scale = 1, rotation = 0): void {
-  loadEventKenneyModel(stageNo, file, height).then((source) => {
+function addEventKenneyProp(parent: any, stageNo: number, file: string, target: number, x: number, z: number, scale = 1, rotation = 0, fit: EventKenneyFit = 'max'): void {
+  loadEventKenneyModel(stageNo, file, target, fit).then((source) => {
     if (!source || !parent.parent) return;
     const model = cloneEventKenneyModel(source);
     model.position.set(x, 0, z);
     model.rotation.y = rotation;
     model.scale.multiplyScalar(scale);
     parent.add(model);
+    addPropObstaclesFor([model]); // 読み込みは非同期。置いたあとで、通路をふさがない場合だけ当たり判定をつける
   });
 }
 
-function addEventKenneyMazeWall(parent: any, stageNo: number, x: number, z: number, horizontal: boolean): void {
-  loadEventKenneyModel(stageNo, 'wall-low.glb', 0.95).then((source) => {
+function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: boolean): void {
+  loadEventKenneyModel(102, 'wall-low.glb', 0, 'native').then((source) => {
     if (!source || !parent) return;
     const model = cloneEventKenneyModel(source);
-    // wall-low はローカルZ方向が壁の長手。迷路セル幅に合わせて、
-    // 既存の当たり判定を変えずにKenney外観だけを重ねる。
-    model.scale.x *= 1.8;
-    model.scale.z *= (CELL * 0.92) / 2;
+    // wall-low は元が 厚み0.1 × 高さ1.2 × 長さ2.0(長手がローカルZ)。
+    // 縦横を別々の倍率で伸ばすと形がゆがむので、長さが1マス(CELL)になる一様スケールだけで合わせる。
+    // 既存の当たり判定は変えず、Kenney外観だけを重ねる。
+    model.scale.setScalar(CELL / 2);
     model.rotation.y = horizontal ? Math.PI / 2 : 0;
     model.position.set(x, 0, z);
     parent.add(model);
   });
 }
 
-function spawnEventKenneyMazeWalls(parent: any, stageNo: number, grid: any[][], cols: number, rows: number): void {
+function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, rows: number): void {
   if (!grid || cols <= 0 || rows <= 0) return;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const cell = grid[r]?.[c];
       if (!cell) continue;
       const x = cellToWorldX(c), z = cellToWorldZ(r);
-      if (cell.walls.N) addEventKenneyMazeWall(parent, stageNo, x, z - CELL / 2, true);
-      if (cell.walls.S) addEventKenneyMazeWall(parent, stageNo, x, z + CELL / 2, true);
-      if (cell.walls.W) addEventKenneyMazeWall(parent, stageNo, x - CELL / 2, z, false);
-      if (cell.walls.E) addEventKenneyMazeWall(parent, stageNo, x + CELL / 2, z, false);
+      if (cell.walls.N) addEventKenneyMazeWall(parent, x, z - CELL / 2, true);
+      if (cell.walls.S) addEventKenneyMazeWall(parent, x, z + CELL / 2, true);
+      if (cell.walls.W) addEventKenneyMazeWall(parent, x - CELL / 2, z, false);
+      if (cell.walls.E) addEventKenneyMazeWall(parent, x + CELL / 2, z, false);
     }
   }
 }
@@ -274,7 +346,7 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
       for (let c = 0; c < cols; c++) {
         const tile = cloneEventKenneyModel(source);
         fitEventKenneyFootprint(tile, CELL * 1.02, CELL * 1.02);
-        tile.position.set(cellToWorldX(c), 0, cellToWorldZ(r));
+        tile.position.set(cellToWorldX(c), -0.105, cellToWorldZ(r)); // 上面を足元より+0.02に(group自体が+0.025)
         group.add(tile);
       }
     }
@@ -284,10 +356,12 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
     // 迷路の壁は後から生成されるため、列車は外周の駅に限定する。
     // 屋根や柱を迷路内へ置くとカメラを塞ぐので、背景のランドマークだけにする。
     const stationZ = -rows * CELL * 0.5 - 1.1;
-    for (let i = -2; i <= 2; i++) addEventKenneyProp(group, 102, 'railroad-straight.glb', 0.24, i * 2.0, stationZ, 0.8, 0);
-    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 1.15, -2.2, stationZ, 0.72, 0);
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0.95, 0.2, stationZ, 0.68, 0);
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0.95, 2.3, stationZ, 0.68, 0);
+    // 線路(1.0×4.0)と電車(1.2〜1.4幅)は元から同じ縮尺。共通の倍率で揃える(以前は線路だけ約4倍大きく、地面にも沈んでいた)
+    const TRAIN_SET_SCALE = 0.5;
+    for (let i = -2; i <= 2; i++) addEventKenneyProp(group, 102, 'railroad-straight.glb', 0, i * 2.0, stationZ, TRAIN_SET_SCALE, 0, 'native');
+    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 0, -2.2, stationZ, TRAIN_SET_SCALE, 0, 'native');
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0, 0.2, stationZ, TRAIN_SET_SCALE, 0, 'native');
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0, 2.3, stationZ, TRAIN_SET_SCALE, 0, 'native');
   } else if (stageNo === 103) {
     addEventKenneyProp(group, 103, 'cake.glb', 2.4, -5.4, -5.2, 1.0, 0.2);
     addEventKenneyProp(group, 103, 'pie.glb', 1.8, 5.2, -4.8, 1.0, -0.3);
@@ -300,11 +374,6 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
     for (let i = -2; i <= 2; i++) {
       addEventKenneyProp(group, 104, 'wall-window.glb', 2.1, i * 3.2, -rows * CELL * 0.5 - 0.7, 0.9, 0);
       addEventKenneyProp(group, 104, 'pipe.glb', 0.7, i * 3.2, rows * CELL * 0.5 + 0.8, 1.1, Math.PI / 2);
-    }
-    // 管制室の外周を壁パネルでつなぎ、床タイルだけに見えないようにする。
-    for (let i = -3; i <= 3; i++) {
-      addEventKenneyProp(group, 104, 'wall.glb', 1.7, i * 2.1, -rows * CELL * 0.5 - 0.45, 0.95, 0);
-      addEventKenneyProp(group, 104, 'wall.glb', 1.7, i * 2.1, rows * CELL * 0.5 + 0.45, 0.95, Math.PI);
     }
     addEventKenneyProp(group, 104, 'computer-system.glb', 1.2, -5.4, -5.0, 1.0, 0.2);
     addEventKenneyProp(group, 104, 'table-display-planet.glb', 1.5, 5.0, -4.8, 0.9, -0.3);
@@ -539,9 +608,7 @@ function setupLateStageFloor1(no: number) {
 
     const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount ?? t.roomCount });
     braidMaze(grid, cols, rows);
-    if ((no === 102 || no === 103) && eventKenneyEnvironment) {
-      spawnEventKenneyMazeWalls(eventKenneyEnvironment, no, grid, cols, rows);
-    }
+    if (no === 102) spawnEventKenneyMazeWalls(eventKenneyEnvironment, grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
     resetExploration(grid, t.mapLabel);
 
@@ -584,6 +651,7 @@ function setupLateStageFloor1(no: number) {
     if (healCell) spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
 
     // 寄り道の隠し箱を1つ(ボス直行の最短ルートには置かない)
+    let secretPos: { x: number; z: number } | null = null;
     let secretGuard = 0;
     while (secretGuard++ < 500) {
       const r = Math.floor(Math.random() * rows);
@@ -591,6 +659,7 @@ function setupLateStageFloor1(no: number) {
       const key = `${r},${c}`;
       if (used.has(key) || (r === 0 && c === 0) || (r === bossCell.r && c === bossCell.c)) continue;
       used.add(key);
+      secretPos = { x: cellToWorldX(c), z: cellToWorldZ(r) };
       placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {
         kind: 'chest',
         id: `stage${no}-secret-${r}-${c}`,
@@ -599,9 +668,20 @@ function setupLateStageFloor1(no: number) {
       break;
     }
 
+    // 当たり判定をつけても「行けなくならない」地点: 出発点・仲間・ボス・回復・隠し箱・敵
+    const keyPoints: { x: number; z: number }[] = [{ x: startX, z: startZ }];
+    fieldPartyModels.forEach((_m, i) => keyPoints.push({ x: startX, z: startZ - 1.3 * (i + 1) }));
+    keyPoints.push({ x: cellToWorldX(bossCell.c), z: cellToWorldZ(bossCell.r) });
+    if (healCell) keyPoints.push({ x: cellToWorldX(healCell.c), z: cellToWorldZ(healCell.r) });
+    if (secretPos) keyPoints.push(secretPos);
+    enemies.forEach((e: any) => { const p = e && e.mesh && e.mesh.position; if (p) keyPoints.push({ x: p.x, z: p.z }); });
+    eventPropKeyPoints = keyPoints; // 非同期で読み込まれる Kenney 小物もこれを使う
+
+    const decoStart = stageDecorations.length;
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow) : buildRockClusterProp(t.rock),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
+    addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
@@ -647,6 +727,9 @@ function setupLateStageBossArena(no: number) {
     player.rotation.y = Math.PI;
     fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 7 + 1.3 * (i + 1)));
     spawnHealSpot(0, 4);
+    // 当たり判定をつけても行けなくならない地点: 出発点・仲間・回復・ボス
+    eventPropKeyPoints = [{ x: 0, z: 7 }, ...fieldPartyModels.map((_m, i) => ({ x: 0, z: 7 + 1.3 * (i + 1) })), { x: 0, z: 4 }, { x: 0, z: -5 }];
+    addPropObstaclesFor(stageDecorations.filter((d) => d && d.name !== `kenney-event-${no}-environment`)); // 水晶(キノコ)。Kenney 小物は読み込み後に別途
     if (no === 16) stage16ChainIdx = stage16SavedPhase();
     const bossName = (no === 16) ? STAGE16_BOSS_CHAIN[stage16ChainIdx]! : t.bossName;
     const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === bossName);

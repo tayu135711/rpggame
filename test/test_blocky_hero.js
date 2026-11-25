@@ -186,7 +186,11 @@ context.applyBlockyParts(mixHero, { head: 'e', body: 'j', legs: 'r' });
   const mk = (name) => new THREE.AnimationClip(name, 0.5, [q('head'), q('arm-right')]);
   const out = context.blockyStripHeadSway([mk('idle'), mk('walk'), mk('attack-melee-right'), mk('emote-no'), mk('emote-yes')]);
   const heads = (c) => c.tracks.filter(tr => tr.name.startsWith('head.')).length;
-  ['idle', 'walk', 'attack-melee-right'].forEach((n, i) => { assert.strictEqual(heads(out[i]), 0, `${n} から頭の動きが無くなる`); assert.strictEqual(out[i].tracks.length, 1, `${n} の腕の動きは残る`); });
+  ['idle', 'walk', 'attack-melee-right'].forEach((n, i) => { assert.strictEqual(heads(out[i]), 0, `${n} から頭の動きが無くなる`); });
+  // 待機(idle)は腕も振れ続けて「手をぶらぶら」に見えるので、腕の動きも取り除く。歩き・攻撃の腕の動きは残す
+  assert.strictEqual(out[0].tracks.length, 0, 'idle から腕の動きも無くなる(戦闘中に手がぶらぶらしない)');
+  ['walk', 'attack-melee-right'].forEach((n, i) => { assert.strictEqual(out[i + 1].tracks.length, 1, `${n} の腕の動きは残る`); });
+  assert.strictEqual(out[3].tracks.length, 2, 'emote-no は頭も腕もそのまま');
   assert.strictEqual(heads(out[3]), 1, 'emote-no(首を横に振る表現)は残す');
   assert.strictEqual(heads(out[4]), 1, 'emote-yes(うなずく表現)は残す');
 }

@@ -50,10 +50,17 @@ function sanitizeBlockySkin(v: unknown): string {
  * 読み込み時に、頭の動き(head の回転)を取り除く。うなずき・首振りで気持ちを表す動き(emote-*)だけは残す。
  */
 const BLOCKY_HEAD_KEEP_CLIPS = ['emote-yes', 'emote-no'];
+/**
+ * 2026/11/25 追加: 待機(idle)の動きは、両腕が 30度ずつ・1.33秒周期で前後に振れ続ける(素材の実測)。
+ * 戦闘中ずっと立っている間「手をぶらぶらさせている」ように見えるので、待機の腕の動きも取り除く。
+ * 歩き・攻撃・うなずきなどの腕の動きはそのまま(胴の小さな呼吸の動きも残す)。
+ */
+const BLOCKY_STILL_ARM_CLIPS = ['idle'];
 function blockyStripHeadSway(clips: any[]): any[] {
   return clips.map((clip: any) => {
     if (BLOCKY_HEAD_KEEP_CLIPS.indexOf(clip.name) !== -1) return clip;
-    clip.tracks = clip.tracks.filter((track: any) => !/^head\./.test(track.name));
+    const stripArms = BLOCKY_STILL_ARM_CLIPS.indexOf(clip.name) !== -1;
+    clip.tracks = clip.tracks.filter((track: any) => !/^head\./.test(track.name) && !(stripArms && /^arm-(left|right)\./.test(track.name)));
     return clip;
   });
 }

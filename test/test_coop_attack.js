@@ -835,21 +835,34 @@ check('弱点の栄養を持っていないとき、パネルに長い説明文�
   const html = window.document.getElementById('battle-nutrition-feedback').innerHTML;
   return !html.includes('plan-weak') && !html.includes('+25%') && !html.includes('この敵の弱点');
 })());
-// (c) 弱点の栄養を選んでいるときは、ボタンに「💥弱点」の印が付く(くわしい効果は title と、攻撃後のメッセージ)
+// (c) 弱点の栄養を選んでいるときは、ボタンに「弱点」の印が付く(くわしい効果は title と、攻撃後のメッセージ)
 ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('fat'); addNutrient('protein'); updateNutritionBattleUI();`);
-check('弱点の栄養(たんぱく質)を選んでいると、特殊必殺技ボタンに「💥弱点」の印と光る枠が付き、titleに効果が書いてある', (() => {
+check('弱点の栄養(たんぱく質)を選んでいると、特殊必殺技ボタンに「弱点」の印と光る枠が付き、titleに効果が書いてある', (() => {
   const b = window.document.getElementById('btn-nutrition-all-out');
-  return !!b && b.textContent.includes('💥弱点') && b.classList.contains('is-weak-hit') && b.title.includes('+25%') && b.title.includes('足止め') && b.textContent.includes('炎');
+  return !!b && b.textContent.includes('弱点') && b.classList.contains('is-weak-hit') && b.title.includes('+25%') && b.title.includes('足止め') && b.textContent.includes('炎');
 })());
 check('単発の特殊必殺技は説明行を出さず、パネルが長くならない', !window.document.getElementById('battle-nutrition-feedback').innerHTML.includes('battle-nutrition-plan'));
 ev(`toggleNutrientSlotSelection(0); updateNutritionBattleUI();`); // 脂質を選ぶ
-check('弱点でない栄養(脂質)を選ぶと、「💥弱点」の印は消える', (() => {
+check('弱点でない栄養(脂質)を選ぶと、「弱点」の印は消える', (() => {
   const b = window.document.getElementById('btn-nutrition-all-out');
-  return !!b && !b.textContent.includes('💥弱点') && !b.classList.contains('is-weak-hit') && b.textContent.includes('闇');
+  return !!b && !b.textContent.includes('弱点') && !b.classList.contains('is-weak-hit') && b.textContent.includes('闇');
 })());
 check('「ふつう総攻撃」ボタンは、特殊必殺技ボタンと同じ行(横並び)に入っている', (() => {
   const wrap = window.document.getElementById('btn-normal-all-out').parentElement;
   return wrap.classList.contains('has-special') && !!wrap.querySelector('#btn-nutrition-all-out');
+})());
+// 2026/11/25 総攻撃パネルの見た目刷新: 絵文字は使わず(見た目はCSSで描く)、倍率は「×1.50」と大きく見せる。「特殊必殺技」は小さな見出し、技名は大きく
+check('パネルの文字に絵文字が出ない', !/\p{Extended_Pictographic}/u.test(window.document.getElementById('battle-nutrition-feedback').textContent));
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('fat'); addNutrient('fat'); toggleNutrientSlotSelection(0); toggleNutrientSlotSelection(1); updateNutritionBattleUI();`);
+check('ダブル(脂質×2)を選ぶと、倍率が「×1.50」と大きく出て、ボタンは見出し「特殊必殺技」+技名の2段になる', (() => {
+  const panel = window.document.getElementById('battle-nutrition-feedback');
+  const mult = panel.querySelector('.plan-mult b');
+  const b = window.document.getElementById('btn-nutrition-all-out');
+  return !!mult && mult.textContent === '×1.50' && !!b && b.querySelector('.btn-cap').textContent === '特殊必殺技' && b.querySelector('.btn-main').textContent.length > 0;
+})());
+check('「栄養が偏り中」などの状態文言と、常時の説明行は出さない(出来事のメモだけ出す)', (() => {
+  const text = window.document.getElementById('battle-nutrition-feedback').textContent;
+  return !text.includes('栄養が偏り中') && !text.includes('えらべるよ') && !text.includes('食べるたびに');
 })());
 check('スロットのtitleに、その栄養を使うと何が起きるかが書いてある', (() => {
   const slot = window.document.querySelector('#battle-nutrition-feedback .battle-nutrition-slots [title]');

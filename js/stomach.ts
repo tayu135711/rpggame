@@ -740,31 +740,17 @@ function updateNutritionBattleUI(): void {
     const isPicked = slotPickOrder !== -1 || (selectedNutrientSlotIndices.length === 0 && !pickedMarked && n === pickedForAllOut);
     if (selectedNutrientSlotIndices.length === 0 && isPicked) pickedMarked = true;
     const orderBadge = slotPickOrder !== -1 ? `<span class="slot-order">${slotPickOrder + 1}</span>` : '';
-    // 2026/11/18 追加: この栄養が敵の弱点と一致する場合、「💥弱点！」バッジを表示
+    // 2026/11/18 追加: この栄養が敵の弱点と一致する場合、「弱点」バッジを表示
     const isWeakMatch = enemyWeakNutrient && n === enemyWeakNutrient;
-    const weakBadge = isWeakMatch ? '<span class="slot-weak-badge">💥弱点！</span>' : '';
+    const weakBadge = isWeakMatch ? '<span class="slot-weak-badge">弱点</span>' : '';
     slotButtons.push(
       `<button type="button" class="battle-nutrition-slot nutrition-${n}${isPicked ? ' picked' : ''}${isWeakMatch ? ' is-weakness' : ''}" data-slot-idx="${i}" data-nutrient="${n}" aria-pressed="${isPicked}" onclick="toggleNutrientSlotSelection(${i})" title="${NUTRIENT_NAMES[n]}: 使うと${NUTRIENT_ROLE_TEXT[n]} (タップで選択/解除)${isWeakMatch ? ' ← 敵の弱点！使うと' + WEAKNESS_EFFECT_TEXT : ''}">` +
       `${orderBadge}${weakBadge}<span class="slot-name">${NUTRIENT_NAMES[n]}</span>${elName ? `<span class="slot-el">${elName}</span>` : ''}</button>`
     );
   }
   const slots = slotButtons.join('');
-  const stateText = assessment.isBalanced
-    ? 'バランス総攻撃 OK'
-    : assessment.repeated.length > 0
-      ? '栄養が偏り中'
-      : assessment.nutrients.length < NUTRIENT_BUFFER_MAX
-        ? `あと ${NUTRIENT_BUFFER_MAX - assessment.nutrients.length}種類`
-        : '栄養をためよう';
-  const nextText = pickedForAllOut
-    ? 'タップで 総攻撃に使う栄養を えらべるよ（使うと1つ消えるよ）'
-    : assessment.isBalanced
-    ? '総攻撃で使えるよ！'
-    : assessment.recoveryNutrients.length > 0
-      ? `あと ${assessment.recoveryNutrients.map(n => NUTRIENT_NAMES[n]).join(' / ')}`
-      : assessment.repeated.length > 0
-        ? `${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join('・')}を続けないでね`
-        : 'いろいろな食べ物をためよう';
+  // 2026/11/25 整理: 状態の文言はバランスがそろったときだけ出す(偏り・あと◯種類は、スロットの並びで分かるので出さない)
+  const stateText = assessment.isBalanced ? 'バランスOK' : '';
   const plan = getNutrientComboPlan();
 
   // 2026/11/19 整理: 常時表示は短く。効果のくわしい説明は「スロット長押し(title)」と「攻撃後の結果メッセージ」に任せる。
@@ -772,7 +758,13 @@ function updateNutritionBattleUI(): void {
   //   ・コンボ: 効果の説明(desc)だけ1行出す(単発は、ボタンの属性表示で足りるので説明行なし)
   const elNameOf = (el: string) => (typeof ELEMENT_NAMES !== 'undefined' && (ELEMENT_NAMES as any)[el]) || el;
   const willHitWeak = !!(plan && enemyWeakNutrient && plan.nutrientsToSpend.includes(enemyWeakNutrient as Nutrient));
-  const planInfoHtml = (plan && plan.ready && plan.kind !== 'single') ? `<div class="battle-nutrition-plan"><div class="plan-main">${plan.desc}</div></div>` : '';
+  // 2026/11/25 変更: 「ダメージ 1.50倍」は「×1.50」と大きく見せる(倍率以外の効果文はそのまま1行)
+  const planMultMatch = (plan && plan.ready && plan.kind !== 'single') ? /^ダメージ\s*([0-9.]+)倍(?:\s*\+\s*)?(.*)$/.exec(plan.desc) : null;
+  const planInfoHtml = (plan && plan.ready && plan.kind !== 'single')
+    ? (planMultMatch
+      ? `<div class="battle-nutrition-plan"><div class="plan-main"><span class="plan-mult"><small>ダメージ</small><b>×${planMultMatch[1]}</b></span>${planMultMatch[2] ? `<span class="plan-extra">${planMultMatch[2]}</span>` : ''}</div></div>`
+      : `<div class="battle-nutrition-plan"><div class="plan-main"><span class="plan-extra">${plan.desc}</span></div></div>`)
+    : '';
 
   // 2026/11/19 追加: 総攻撃を右下コマンドから右上パネルへ移したため、栄養が空でも押せる「ふつう総攻撃」ボタンをここに常設する(特殊と横並び)。
   // 仲間が2人以上 行動できない番(ほかの子がぼうぎょ済みなど)は、押せない見た目にする。
@@ -782,17 +774,21 @@ function updateNutritionBattleUI(): void {
   if (plan && plan.ready) {
     const isCombo = plan.kind !== 'single';
     const elName = elNameOf(plan.primaryElement);
-    const weakMark = willHitWeak ? ' 💥弱点' : '';
-    const btnLabel = isCombo ? `🔥 特殊必殺技【${plan.name}】${weakMark}` : `⚔️ 特殊必殺技【${elName}】${weakMark}`;
-    const weakTitle = willHitWeak ? `　💥この敵の弱点！ ${WEAKNESS_EFFECT_TEXT}` : '';
+    // 2026/11/25 変更: 絵文字をやめ、「特殊必殺技」を小さな見出し、技名(または属性)を大きく見せる。弱点は小さな札で見せる
+    const weakMark = willHitWeak ? '<span class="btn-weak">弱点</span>' : '';
+    const mainName = isCombo ? plan.name : elName;
+    const btnLabel = `<span class="btn-cap">特殊必殺技</span><span class="btn-main${String(mainName).length > 6 ? ' is-xlong' : String(mainName).length > 5 ? ' is-long' : ''}">${mainName}</span>${weakMark}`;
+    const weakTitle = willHitWeak ? `　この敵の弱点！ ${WEAKNESS_EFFECT_TEXT}` : '';
     specialBtnHtml = `<button type="button" id="btn-nutrition-all-out" class="nutrition-all-out-trigger${isCombo ? ' is-combo' : ''}${unavailable ? ' is-unavailable' : ''}${willHitWeak ? ' is-weak-hit' : ''}" onclick="triggerAllOutFromNutrition()" title="胃袋の栄養を消費して特殊必殺技を発動！${weakTitle}">${btnLabel}</button>`;
   }
-  const normalBtnHtml = `<button type="button" id="btn-normal-all-out" class="normal-all-out-trigger${unavailable ? ' is-unavailable' : ''}" onclick="triggerNormalAllOut()" title="栄養を使わない、ふつうの総攻撃（栄養は減らないよ）">⚔️ ふつう総攻撃</button>`;
+  const normalBtnHtml = `<button type="button" id="btn-normal-all-out" class="normal-all-out-trigger${unavailable ? ' is-unavailable' : ''}" onclick="triggerNormalAllOut()" title="栄養を使わない、ふつうの総攻撃（栄養は減らないよ）"><span class="btn-cap">ふつう</span><span class="btn-main">総攻撃</span></button>`;
   const allOutBtnHtml = `<div class="nutrition-allout-wrap${specialBtnHtml ? ' has-special' : ''}">${specialBtnHtml}${normalBtnHtml}</div>`;
   const weakHintHtml = '';
 
   panel.className = `show ${assessment.isBalanced ? 'balanced' : assessment.state === 'biased' ? 'biased' : ''}${plan ? ' has-allout-ready' : ''}`;
-  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span><strong>${stateText}</strong></div><div class="battle-nutrition-slots">${slots}</div>${planInfoHtml}${allOutBtnHtml}${weakHintHtml}<div class="battle-nutrition-next">${nutritionChangeNote || nextText}</div>${nutritionTutorialActive ? '<div class="battle-nutrition-tutorial">食べるたびに ここが変わるよ</div>' : ''}`;
+  const stateHtml = stateText ? `<strong>${stateText}</strong>` : '';
+  const noteHtml = nutritionChangeNote ? `<div class="battle-nutrition-next">${nutritionChangeNote}</div>` : '';
+  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span>${stateHtml}</div><div class="battle-nutrition-slots">${slots}</div>${planInfoHtml}${allOutBtnHtml}${weakHintHtml}${noteHtml}`;
 }
 
 function escapeNutritionNoteText(value: string): string {
@@ -1048,7 +1044,7 @@ function getEnemyNutrientWeakness(enemyType: any): Nutrient {
  */
 function triggerAllOutFromNutrition(): void {
   const btnAllOut = document.getElementById('btn-all-out') as HTMLButtonElement | null;
-  if (!btnAllOut || btnAllOut.disabled || typeof window.queueNormalAllOut !== 'function') {
+  if (!btnAllOut || btnAllOut.disabled || typeof window.queueAllOut !== 'function') {
     if (typeof window.showToast === 'function') {
       window.showToast('いまは つかえないよ（仲間が2人以上 まだ行動できる番に つかえるよ）');
     }

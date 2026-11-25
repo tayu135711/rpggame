@@ -2615,7 +2615,7 @@ if (battleStageWrapEl) {
   battleStageWrapEl.addEventListener('click', (e) => {
     // ボタンやモーダル類のクリックでなければ通常攻撃を発動
     const target = e.target as HTMLElement;
-    if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel')) return;
+    if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel, #battle-nutrition-feedback')) return;
     if (btnNormalAtk && !btnNormalAtk.disabled && activeFighter) {
       btnNormalAtk.click();
     }

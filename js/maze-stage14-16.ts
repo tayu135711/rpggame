@@ -10,7 +10,8 @@
    ステージごとの関数(setupStage14 など)は、一番下で window に公開している。
 
    2026/11/21 追加: イベント「実りのオアシス 第1章」の難破船(ステージ番号101)と、第2章の倉庫(102)も、同じ型で作っている。
-     102 忘れられた倉庫(期限切れの食べ物) … 難破船を1回クリアすると、島の左奥に入口が開く。ボスはたな卸し大佐。
+  102 忘れられた倉庫(期限切れの食べ物) … 難破船を1回クリアすると、島の左奥に入口が開く。ボスはたな卸し大佐。
+  103 おかし工房の市場 … 倉庫の先に開く、食材と工房をテーマにしたボーナス迷路。
      101 難破船(カビた海賊船)  … 島(event-stage.ts)から入り、迷路 → ボス(カビカビ船長)。村は無い。
      ステージ番号101は STAGES には載せない特別枠(強さの目安は config.ts の STAGE_LEVEL_ALIAS)。
 ========================================================= */
@@ -120,7 +121,135 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     secretMessage: '棚のうらに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
+  103: {
+    no: 103, villageSeed: 0, floorSeed: 1030200, bossSeed: 1030300,
+    bossName: '大あくびフランスパン将軍',
+    mobNames: ['くるくるクロワッサン', 'メロンパンぼうや', 'あんぱん地蔵', 'くいしんぼうバゲット'],
+    fog: 0xf1d6a8, fogNear: 8, fogFar: 30, bg: 0xd79a61, hemi: 0.95, sun: 0.65,
+    villageWall: 0xc47a42, villageFloor: 0xf1d09b,
+    wall: 0xb8693d, floor: 0xf0c47a, bossWall: 0x8f4d31, bossFloor: 0xe3a15e,
+    glow: 0xffe09b, rock: 0x98704c,
+    introGuide: 'おかし工房の市場：甘い香りの奥へ進もう',
+    floorGuide: '工房の迷路：食材の箱を避けて奥へ進もう',
+    bossGuide: '工房の大窯：大あくびフランスパン将軍に挑もう',
+    gateLabel: '工房の大窯へ すすみますか？',
+    gateDesc: '焼きたての香りを守る フランスパン将軍が いる場所だ',
+    mapLabel: 'イベント (おかし工房の市場)',
+    secretMessage: '市場の棚の奥に かくれていた おかし箱をみつけた！',
+    roomCount: 1,
+  },
 };
+
+/* ---------------------------------------------------------
+   イベント102/103 Kenney景観
+   既存の迷路セル・壁コリジョン・敵配置は変更せず、床と外周の装飾だけを
+   イベント専用GLBで重ねる。読み込みに失敗しても従来の床へ戻れる構成にする。
+--------------------------------------------------------- */
+const eventKenneyLoader: any = (typeof THREE !== 'undefined' && (THREE as any).GLTFLoader)
+  ? new (THREE as any).GLTFLoader()
+  : null;
+const eventKenneyCache: Record<string, Promise<any | null>> = {};
+
+function loadEventKenneyModel(stageNo: number, file: string, targetHeight: number): Promise<any | null> {
+  const key = `${stageNo}/${file}|${targetHeight}`;
+  if (eventKenneyCache[key]) return eventKenneyCache[key];
+  eventKenneyCache[key] = new Promise((resolve) => {
+    if (!eventKenneyLoader) { resolve(null); return; }
+    eventKenneyLoader.load(`images/models/events/${stageNo}/${file}`, (result: any) => {
+      const root = result.scene || result.scenes?.[0];
+      if (!root) { resolve(null); return; }
+      const box = new THREE.Box3().setFromObject(root);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      if (size.y > 0.001 && targetHeight > 0) root.scale.setScalar(targetHeight / size.y);
+      root.position.x -= center.x * root.scale.x;
+      root.position.z -= center.z * root.scale.z;
+      root.position.y -= box.min.y * root.scale.y;
+      root.traverse((child: any) => {
+        if (!child.isMesh) return;
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (!child.material) return;
+        child.material = Array.isArray(child.material)
+          ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
+          : (child.material.clone ? child.material.clone() : child.material);
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach((mat: any) => {
+          if (mat && typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.08);
+          if (mat && typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.72);
+        });
+      });
+      resolve(root);
+    }, undefined, () => resolve(null));
+  });
+  return eventKenneyCache[key];
+}
+
+function cloneEventKenneyModel(source: any): any {
+  const clone = source.clone(true);
+  clone.traverse((child: any) => {
+    if (!child.isMesh || !child.material) return;
+    child.material = Array.isArray(child.material)
+      ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
+      : (child.material.clone ? child.material.clone() : child.material);
+  });
+  return clone;
+}
+
+function fitEventKenneyFootprint(model: any, width: number, depth: number): void {
+  const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+  if (size.x > 0.001) model.scale.x *= width / size.x;
+  if (size.z > 0.001) model.scale.z *= depth / size.z;
+}
+
+function addEventKenneyProp(parent: any, stageNo: number, file: string, height: number, x: number, z: number, scale = 1, rotation = 0): void {
+  loadEventKenneyModel(stageNo, file, height).then((source) => {
+    if (!source || !parent.parent) return;
+    const model = cloneEventKenneyModel(source);
+    model.position.set(x, 0, z);
+    model.rotation.y = rotation;
+    model.scale.multiplyScalar(scale);
+    parent.add(model);
+  });
+}
+
+function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number): void {
+  if (stageNo !== 102 && stageNo !== 103) return;
+  const group = new THREE.Group();
+  group.name = `kenney-event-${stageNo}-environment`;
+  group.position.y = 0.025;
+  scene.add(group);
+  stageDecorations.push(group);
+
+  const floorFile = 'floor.glb';
+  loadEventKenneyModel(stageNo, floorFile, 0.12).then((source) => {
+    if (!source || !group.parent) return;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = cloneEventKenneyModel(source);
+        fitEventKenneyFootprint(tile, CELL * 1.02, CELL * 1.02);
+        tile.position.set(cellToWorldX(c), 0, cellToWorldZ(r));
+        group.add(tile);
+      }
+    }
+  });
+
+  if (stageNo === 102) {
+    for (let i = -2; i <= 2; i++) addEventKenneyProp(group, 102, 'railroad-straight.glb', 0.34, i * 3.2, -rows * CELL * 0.5 - 1.1, 1.0, 0);
+    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 1.45, -3.4, -rows * CELL * 0.5 - 1.1, 0.8, 0);
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 0.0, -rows * CELL * 0.5 - 1.1, 0.8, 0);
+    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 3.0, -rows * CELL * 0.5 - 1.1, 0.8, 0);
+    addEventKenneyProp(group, 102, 'roof-flat-square.glb', 1.8, -cols * CELL * 0.5 - 1.5, 0, 1.1, Math.PI / 2);
+  } else {
+    addEventKenneyProp(group, 103, 'cake.glb', 2.4, -5.4, -5.2, 1.0, 0.2);
+    addEventKenneyProp(group, 103, 'pie.glb', 1.8, 5.2, -4.8, 1.0, -0.3);
+    addEventKenneyProp(group, 103, 'bread.glb', 1.6, -5.0, 5.0, 1.0, 0.6);
+    addEventKenneyProp(group, 103, 'apple.glb', 1.2, 5.0, 4.8, 1.0, 0);
+    addEventKenneyProp(group, 103, 'tree_oak.glb', 3.0, -cols * CELL * 0.5 - 1.5, -rows * CELL * 0.5 - 1.5, 0.8, 0.2);
+    addEventKenneyProp(group, 103, 'tree_oak.glb', 3.0, cols * CELL * 0.5 + 1.5, rows * CELL * 0.5 + 1.5, 0.8, -0.4);
+    addEventKenneyProp(group, 103, 'rock_largeA.glb', 1.0, -cols * CELL * 0.5 - 0.8, rows * CELL * 0.5, 0.8, 0);
+  }
+}
 
 /* ---------------------------------------------------------
    ステージ16の連戦: 龍のひげ飴の精 → 菌王「ビブリオ大王」3段階
@@ -344,6 +473,7 @@ function setupLateStageFloor1(no: number) {
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : MAZE_COLS;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : MAZE_ROWS;
+    spawnEventKenneyEnvironment(no, cols, rows);
 
     const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount ?? t.roomCount });
     braidMaze(grid, cols, rows);
@@ -435,6 +565,7 @@ function setupLateStageBossArena(no: number) {
     mazeFloorMat.color.setHex(t.bossFloor);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
     const half = 12;
+    spawnEventKenneyEnvironment(no, 6, 6);
     addWallSegment(0, -half, half * 2, WALL_THICKNESS);
     addWallSegment(0, half, half * 2, WALL_THICKNESS);
     addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
@@ -475,3 +606,4 @@ window.runEventWarehouseFinale = runEventWarehouseFinale;
 // イベント難破船(ステージ番号101)は村が無く、島(event-stage.ts)の入口から迷路へ入る。
 window.setupStage101Floor1 = () => setupLateStageFloor1(101);
 window.setupStage102Floor1 = () => setupLateStageFloor1(102); // 第2章「忘れられた倉庫」
+window.setupStage103Floor1 = () => setupLateStageFloor1(103); // 第3章「おかし工房の市場」

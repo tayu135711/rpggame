@@ -58,7 +58,7 @@ interface EventGardenFoe {
 
 let eventGardenSceneActive = false;
 let eventGardenTime = 0;
-let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | null = null;
+let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | null = null;
 let eventGardenKeyWasDown = false;
 
 // イベントステージ用の装飾・島オブジェクト保持
@@ -112,6 +112,11 @@ let eventGardenWreckBuilt = false;
 const EVENT_WAREHOUSE_X = -8.5;
 const EVENT_WAREHOUSE_Z = -8.5;
 let eventGardenWarehouseBuilt = false;
+
+// 第3章「おかし工房の市場」(イベント103)の入口
+const EVENT_MARKET_X = 8.5;
+const EVENT_MARKET_Z = -0.5;
+let eventGardenMarketBuilt = false;
 
 function getEventGardenSaveState(): EventGardenSaveState {
   return {
@@ -544,6 +549,60 @@ function enterEventWarehouse(): void {
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
       message: '忘れられた倉庫に入りますか？\n中は迷路で、奥には倉庫の主「たな卸し大佐」がいます。\n(おすすめ: ステージ11クリア以上)',
+      yesLabel: '入る',
+      noLabel: 'やめておく',
+      onYes: go,
+    });
+  } else {
+    go();
+  }
+}
+
+/** おかし工房の市場(イベント103)入口。迷路側の床・装飾はGLBで構成する。 */
+function buildEventMarket(scene: any): void {
+  if (eventGardenMarketBuilt || !scene) return;
+  eventGardenMarketBuilt = true;
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xc47a42, roughness: 0.9, flatShading: true });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x7b3d2b, roughness: 0.85, flatShading: true });
+  const signMat = new THREE.MeshStandardMaterial({ color: 0xffd86a, roughness: 0.8, flatShading: true });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.4, 2.8), wallMat);
+  body.position.y = 1.2;
+  g.add(body);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.18, 3.2), roofMat);
+  roof.position.y = 2.55;
+  roof.rotation.z = 0.04;
+  g.add(roof);
+  const doorway = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.7, 0.14), new THREE.MeshStandardMaterial({ color: 0x3c211b, roughness: 1 }));
+  doorway.position.set(0, 0.85, 1.43);
+  g.add(doorway);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.65, 0.12), signMat);
+  sign.position.set(0, 2.05, 1.52);
+  g.add(sign);
+  g.position.set(EVENT_MARKET_X, 0, EVENT_MARKET_Z);
+  g.rotation.y = Math.PI / 2;
+  scene.add(g);
+  eventGardenDecorations.push(g);
+  if (typeof (window as any).buildAltarPlaque === 'function') {
+    const plaque = (window as any).buildAltarPlaque([
+      { text: 'おかし工房の市場', size: 34, color: '#5d321f' },
+      { text: 'Z / Enter で 入る', size: 24, color: '#8d5a2b' },
+    ], '#fff0b8', '#c8843d', 2.8, 0.7);
+    plaque.position.set(EVENT_MARKET_X - 2.8, 0.9, EVENT_MARKET_Z + 2.5);
+    plaque.rotation.y = Math.PI / 2;
+    scene.add(plaque);
+    eventGardenDecorations.push(plaque);
+  }
+}
+
+function enterEventMarket(): void {
+  const go = () => {
+    leaveEventGardenStage(false);
+    if (typeof (window as any).setupStage103Floor1 === 'function') (window as any).setupStage103Floor1();
+  };
+  if (typeof window.openConfirmDialog === 'function') {
+    window.openConfirmDialog({
+      message: 'おかし工房の市場に入りますか？\n食材と工房の迷路を抜けて、奥の大窯を目指します。',
       yesLabel: '入る',
       noLabel: 'やめておく',
       onYes: go,
@@ -1223,6 +1282,8 @@ function setupEventStageGarden(): void {
   // 倉庫(第2章): 難破船を1回クリアしていれば開いている
   eventGardenWarehouseBuilt = false;
   if (eventGardenProgress.wreckClears >= 1) buildEventWarehouse(scene);
+  eventGardenMarketBuilt = false;
+  if (eventGardenProgress.warehouseClears >= 1) buildEventMarket(scene);
 
   // 看板
   if (typeof (window as any).buildAltarPlaque === 'function') {
@@ -1573,8 +1634,9 @@ function updateEventStageGarden(dt: number): void {
   const distHelpSign = Math.hypot(px - (-1.8), pz - 9.5);
   const distWreck    = eventGardenWreckBuilt ? Math.hypot(px - EVENT_WRECK_X, pz - EVENT_WRECK_Z) : Infinity;
   const distWarehouse = eventGardenWarehouseBuilt ? Math.hypot(px - EVENT_WAREHOUSE_X, pz - EVENT_WAREHOUSE_Z) : Infinity;
+  const distMarket = eventGardenMarketBuilt ? Math.hypot(px - EVENT_MARKET_X, pz - EVENT_MARKET_Z) : Infinity;
 
-  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | null = null;
+  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | null = null;
   let hintText: string | null = null;
 
   if (distWreck <= 3.4) {
@@ -1583,6 +1645,9 @@ function updateEventStageGarden(dt: number): void {
   } else if (distWarehouse <= 3.4) {
     target = 'warehouse';
     hintText = 'Z / Enter / Space で 倉庫に入る';
+  } else if (distMarket <= 3.4) {
+    target = 'market';
+    hintText = 'Z / Enter / Space で おかし工房に入る';
   } else if (distHelpSign <= 2.2) {
     target = 'helpSign';
     hintText = 'Z / Enter / Space で あそびかたの手引きを読む';
@@ -1628,6 +1693,8 @@ function updateEventStageGarden(dt: number): void {
       enterEventWreck();
     } else if (target === 'warehouse') {
       enterEventWarehouse();
+    } else if (target === 'market') {
+      enterEventMarket();
     } else if (target === 'boat') {
       returnToIslandFromGarden();
     }

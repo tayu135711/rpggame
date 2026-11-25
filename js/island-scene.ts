@@ -94,6 +94,9 @@ const islandSun = new THREE.DirectionalLight(0xffe9b8, 0.5);
 islandSun.position.set(5, 8, 4);
 islandSun.castShadow = true;
 islandSun.shadow.mapSize.set(1024, 1024);
+// 島のカメラ追従時に街灯・建物の影が細かく点滅しないようにする。
+islandSun.shadow.normalBias = 0.025;
+islandSun.shadow.bias = -0.00015;
 islandSun.shadow.camera.left = -14.5; islandSun.shadow.camera.right = 14.5;
 islandSun.shadow.camera.top  =  14.5; islandSun.shadow.camera.bottom = -14.5;
 islandSun.shadow.camera.near = 0.5; islandSun.shadow.camera.far = 30;

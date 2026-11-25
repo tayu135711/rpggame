@@ -1709,11 +1709,11 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * 遊びの要素が多くなりすぎたので、まず「消す」のではなく「隠す」ことで整理する。
  * データ(セーブ・ステージ定義・コード)は残るので、true に戻せばそのまま復活する。
  *   exStages    : EXステージ(証の祭壇・エクストラのタブ・証の表示)
- *   eventStages : イベント(実りのオアシス島・おまつり屋台通り)
+ *   eventStages : イベント(実りのオアシス島・おまつり屋台通り・星くず宇宙ステーション)
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
  */
-const FEATURE_FLAGS = { exStages: false, eventStages: false };
+const FEATURE_FLAGS = { exStages: false, eventStages: true };
 window.FEATURE_FLAGS = FEATURE_FLAGS;
 
 /**

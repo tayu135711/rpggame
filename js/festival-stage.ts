@@ -377,6 +377,17 @@ function festivalEscape(v: string): string {
   return v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
 }
 
+/** 屋台通りを「一覧のタブ」ではなく、入場する会場として見せる共通ビジュアル。 */
+function festivalSceneMarkup(): string {
+  return `<div class="festival-stage-scene" role="img" aria-label="提灯と屋台が並ぶおまつり会場">
+    <div class="festival-scene-sky"></div>
+    <div class="festival-scene-lanterns"><i>🏮</i><i>🏮</i><i>🏮</i><i>🏮</i><i>🏮</i></div>
+    <div class="festival-scene-stalls"><b>おでん</b><b>かき氷</b><b>やきとり</b><b>くだもの</b></div>
+    <div class="festival-scene-path"><span>✦</span><span>✦</span><span>✦</span></div>
+    <div class="festival-scene-sign">きょうの屋台 3けん</div>
+  </div>`;
+}
+
 function ensureFestivalModal(): HTMLElement {
   let modal = document.getElementById('festival-modal');
   if (modal) return modal;
@@ -454,6 +465,7 @@ function renderFestivalModal(): void {
   }
 
   boxEl.innerHTML =
+    festivalSceneMarkup() +
     '<h2 class="festival-title">おまつり屋台通り</h2>' +
     `<p class="festival-lead">屋台はまいにち 3けんが入れかわるよ。胃袋の栄養をわたして、ごほうびをもらおう！（1けん1日1回）</p>` +
     `<div class="festival-stomach"><span class="festival-label">いまの胃袋</span>${stomachHtml}</div>` +

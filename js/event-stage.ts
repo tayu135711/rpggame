@@ -58,7 +58,7 @@ interface EventGardenFoe {
 
 let eventGardenSceneActive = false;
 let eventGardenTime = 0;
-let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | null = null;
+let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | null = null;
 let eventGardenKeyWasDown = false;
 
 // イベントステージ用の装飾・島オブジェクト保持
@@ -83,6 +83,9 @@ interface EventGardenSaveState {
   warehouseClears: number;
   /** 倉庫クリア回数の追加報酬(3・5・10回)のうち、受け取り済みのもの */
   claimedWarehouseMilestones: number[];
+  /** 星くず宇宙ステーション(第4章)のクリア回数 */
+  stationClears: number;
+  claimedStationMilestones: number[];
 }
 let eventGardenProgress: EventGardenSaveState = {
   piratesDefeated: 0,
@@ -94,6 +97,8 @@ let eventGardenProgress: EventGardenSaveState = {
   claimedWreckMilestones: [],
   warehouseClears: 0,
   claimedWarehouseMilestones: [],
+  stationClears: 0,
+  claimedStationMilestones: [],
 };
 let eventGardenBoss: any = null;
 let eventGardenBossHp = 3;
@@ -118,6 +123,11 @@ const EVENT_MARKET_X = 8.5;
 const EVENT_MARKET_Z = -0.5;
 let eventGardenMarketBuilt = false;
 
+// 第4章「星くず宇宙ステーション」(倉庫を1回クリアすると開く)
+const EVENT_STATION_X = -8.5;
+const EVENT_STATION_Z = 8.5;
+let eventGardenStationBuilt = false;
+
 function getEventGardenSaveState(): EventGardenSaveState {
   return {
     piratesDefeated: Math.max(0, Math.floor(eventGardenProgress.piratesDefeated || 0)),
@@ -129,6 +139,8 @@ function getEventGardenSaveState(): EventGardenSaveState {
     claimedWreckMilestones: [...new Set(eventGardenProgress.claimedWreckMilestones || [])],
     warehouseClears: Math.max(0, Math.floor(eventGardenProgress.warehouseClears || 0)),
     claimedWarehouseMilestones: [...new Set(eventGardenProgress.claimedWarehouseMilestones || [])],
+    stationClears: Math.max(0, Math.floor(eventGardenProgress.stationClears || 0)),
+    claimedStationMilestones: [...new Set(eventGardenProgress.claimedStationMilestones || [])],
   };
 }
 
@@ -151,6 +163,10 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
     claimedWarehouseMilestones: Array.isArray(raw.claimedWarehouseMilestones)
       ? [...new Set(raw.claimedWarehouseMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
       : [],
+    stationClears: Math.max(0, Math.floor(Number(raw.stationClears) || 0)),
+    claimedStationMilestones: Array.isArray(raw.claimedStationMilestones)
+      ? [...new Set(raw.claimedStationMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
+      : [],
   };
   updateEventGardenQuestHud();
 }
@@ -168,7 +184,9 @@ function updateEventGardenQuestHud(): void {
   const objective = bossUnlocked
     ? (eventGardenProgress.bossCleared
       ? (eventGardenProgress.wreckClears >= 1
-        ? `★ 難破船クリア ${eventGardenProgress.wreckClears}回 / 倉庫クリア ${eventGardenProgress.warehouseClears}回\n島の左奥に「忘れられた倉庫」が開いている`
+        ? (eventGardenProgress.stationClears >= 1
+          ? `★ 倉庫クリア ${eventGardenProgress.warehouseClears}回 / 宇宙ステーション ${eventGardenProgress.stationClears}回\n星くず宇宙ステーションを制覇した！`
+          : `★ 難破船クリア ${eventGardenProgress.wreckClears}回 / 倉庫クリア ${eventGardenProgress.warehouseClears}回\n島の左奥に「忘れられた倉庫」が開いている`)
         : `★ 船長の影を撃破！ 島の奥の難破船へ\n難破船クリア ${eventGardenProgress.wreckClears}回 / 影との再戦 ${eventGardenProgress.bossWins}回`)
       : `⚔ 船長の影に挑戦！\n体当たりで HP ${eventGardenBossHp}/3`)
     : `海賊ゾンビを撃退 ${defeated}/8体\nあと ${Math.max(0, 8 - defeated)}体で船長が出現`;
@@ -183,9 +201,9 @@ function mountEventGardenQuestHud(): void {
     hud.id = 'event-garden-quest-hud';
     hud.innerHTML = `
       <span class="event-garden-quest-kicker">EVENT EPISODE 01</span>
-      <strong class="event-garden-quest-title">実りのオアシス ― 難破船と倉庫</strong>
+      <strong class="event-garden-quest-title">実りのオアシス ― 難破船・倉庫・星くず宇宙ステーション</strong>
       <div id="event-garden-quest-status" aria-live="polite"></div>
-      <div class="event-garden-quest-rewards">海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫 各3 / 5 / 10回で追加報酬</div>
+      <div class="event-garden-quest-rewards">海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫・宇宙ステーション 各3 / 5 / 10回で追加報酬</div>
     `;
     document.body.appendChild(hud);
     eventGardenQuestHud = hud;
@@ -353,6 +371,7 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
     { name: '旅のひろい屋', text: '②【船長の影との戦い】\n影には体当たりを3回当てよう。近づいてぶつかると1回当たるよ。少し間をおいて、次を当てるんだ。倒すと、島の奥に難破船が現れるよ。' },
     { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。倒すと源泉が戻って、いいカビの仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
+    { name: '旅のひろい屋', text: '⑤【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室のうに大王を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '④【島の施設】\n丘くんに消費期限切れの仲間を預けて育てたり、ぼくと野いちご・木の実を交換したりもできるよ。南の船かリタイアボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
@@ -612,12 +631,60 @@ function enterEventMarket(): void {
   }
 }
 
+/** 星くず宇宙ステーション(イベント104)の入口。倉庫クリア後に開く。 */
+function buildEventSpaceStation(scene: any): void {
+  if (eventGardenStationBuilt || !scene) return;
+  eventGardenStationBuilt = true;
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.5, 3.4), new THREE.MeshStandardMaterial({ color: 0x355a7d, roughness: 0.72, metalness: 0.18 }));
+  hull.position.y = 1.25;
+  g.add(hull);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.16, 8, 24), new THREE.MeshStandardMaterial({ color: 0x68d9ff, emissive: 0x164b75, emissiveIntensity: 0.8, roughness: 0.45 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 2.7;
+  g.add(ring);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.7, 0.14), new THREE.MeshBasicMaterial({ color: 0x8cecff }));
+  door.position.set(0, 0.85, 1.75);
+  g.add(door);
+  g.position.set(EVENT_STATION_X, 0, EVENT_STATION_Z);
+  g.rotation.y = -Math.PI / 4;
+  scene.add(g);
+  eventGardenDecorations.push(g);
+  if (typeof (window as any).buildAltarPlaque === 'function') {
+    const plaque = (window as any).buildAltarPlaque([
+      { text: '星くず宇宙ステーション', size: 30, color: '#d9f7ff' },
+      { text: 'Z / Enter で ドッキング', size: 22, color: '#7edcff' },
+    ], '#16314e', '#4aa9d8', 3.0, 0.72);
+    plaque.position.set(EVENT_STATION_X + 3.4, 0.9, EVENT_STATION_Z + 3.2);
+    plaque.rotation.y = -Math.PI / 4;
+    scene.add(plaque);
+    eventGardenDecorations.push(plaque);
+  }
+}
+
+function enterEventSpaceStation(): void {
+  const go = () => {
+    leaveEventGardenStage(false);
+    if (typeof (window as any).setupStage104Floor1 === 'function') (window as any).setupStage104Floor1();
+  };
+  if (typeof window.openConfirmDialog === 'function') {
+    window.openConfirmDialog({
+      message: '星くず宇宙ステーションにドッキングしますか？\n中央管制室には、星を集めて逃げた うに大王がいるよ。',
+      yesLabel: 'ドッキングする',
+      noLabel: 'やめておく',
+      onYes: go,
+    });
+  } else {
+    go();
+  }
+}
+
 /**
  * イベント各章のボスを倒した時の報酬。初回は大きく、2回目以降は小さく、3・5・10回で追加報酬。
  *   難破船(第1章 / カビカビ船長) と 倉庫(第2章 / たな卸し大佐) で、金額の表と、数える項目が別。
  * 戦闘後の流れ(maze-stage14-16.ts の runEventWreckFinale / runEventWarehouseFinale)から呼ばれる。表示用のメッセージを返す。
  */
-function grantEventChapterRewards(kind: 'wreck' | 'warehouse'): { firstClear: boolean; messages: string[] } {
+function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station'): { firstClear: boolean; messages: string[] } {
   const tables = {
     wreck: {
       label: '難破船', clearsKey: 'wreckClears', claimedKey: 'claimedWreckMilestones',
@@ -635,6 +702,15 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse'): { firstClear: bo
         { count: 3, coins: 900, berries: 5, nuts: 4 },
         { count: 5, coins: 1800, berries: 8, nuts: 6 },
         { count: 10, coins: 4500, berries: 15, nuts: 12 },
+      ],
+    },
+    station: {
+      label: '宇宙ステーション', clearsKey: 'stationClears', claimedKey: 'claimedStationMilestones',
+      first: { coins: 2400, berries: 10, nuts: 8 }, repeat: { coins: 800, berries: 4, nuts: 3 },
+      milestones: [
+        { count: 3, coins: 1200, berries: 6, nuts: 5 },
+        { count: 5, coins: 2400, berries: 10, nuts: 8 },
+        { count: 10, coins: 6000, berries: 20, nuts: 16 },
       ],
     },
   };
@@ -679,6 +755,23 @@ function grantEventWreckClearRewards(): { firstClear: boolean; messages: string[
 function grantEventWarehouseClearRewards(): { firstClear: boolean; messages: string[] } {
   return grantEventChapterRewards('warehouse');
 }
+
+/** 星くず宇宙ステーション(第4章)のクリア報酬 */
+function grantEventStationClearRewards(): { firstClear: boolean; messages: string[] } {
+  return grantEventChapterRewards('station');
+}
+
+function runEventSpaceStationFinale(next: () => void): void {
+  const reward = grantEventStationClearRewards();
+  const done = () => { next(); };
+  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && (window.STORY as any).stage104FinalVictory) {
+    window.showDialogueOnce('stage104FinalVictory', (window.STORY as any).stage104FinalVictory, done);
+  } else {
+    done();
+  }
+  reward.messages.forEach((message) => { if (typeof window.showToast === 'function') window.showToast(message); });
+}
+window.runEventSpaceStationFinale = runEventSpaceStationFinale;
 
 /** 桟橋の船を調べて島へ戻る処理 */
 function returnToIslandFromGarden(): void {
@@ -1284,6 +1377,8 @@ function setupEventStageGarden(): void {
   if (eventGardenProgress.wreckClears >= 1) buildEventWarehouse(scene);
   eventGardenMarketBuilt = false;
   if (eventGardenProgress.warehouseClears >= 1) buildEventMarket(scene);
+  eventGardenStationBuilt = false;
+  if (eventGardenProgress.warehouseClears >= 1) buildEventSpaceStation(scene);
 
   // 看板
   if (typeof (window as any).buildAltarPlaque === 'function') {
@@ -1635,8 +1730,9 @@ function updateEventStageGarden(dt: number): void {
   const distWreck    = eventGardenWreckBuilt ? Math.hypot(px - EVENT_WRECK_X, pz - EVENT_WRECK_Z) : Infinity;
   const distWarehouse = eventGardenWarehouseBuilt ? Math.hypot(px - EVENT_WAREHOUSE_X, pz - EVENT_WAREHOUSE_Z) : Infinity;
   const distMarket = eventGardenMarketBuilt ? Math.hypot(px - EVENT_MARKET_X, pz - EVENT_MARKET_Z) : Infinity;
+  const distStation = eventGardenStationBuilt ? Math.hypot(px - EVENT_STATION_X, pz - EVENT_STATION_Z) : Infinity;
 
-  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | null = null;
+  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | null = null;
   let hintText: string | null = null;
 
   if (distWreck <= 3.4) {
@@ -1648,6 +1744,9 @@ function updateEventStageGarden(dt: number): void {
   } else if (distMarket <= 3.4) {
     target = 'market';
     hintText = 'Z / Enter / Space で おかし工房に入る';
+  } else if (distStation <= 3.4) {
+    target = 'station';
+    hintText = 'Z / Enter / Space で 宇宙ステーションにドッキング';
   } else if (distHelpSign <= 2.2) {
     target = 'helpSign';
     hintText = 'Z / Enter / Space で あそびかたの手引きを読む';
@@ -1695,6 +1794,8 @@ function updateEventStageGarden(dt: number): void {
       enterEventWarehouse();
     } else if (target === 'market') {
       enterEventMarket();
+    } else if (target === 'station') {
+      enterEventSpaceStation();
     } else if (target === 'boat') {
       returnToIslandFromGarden();
     }

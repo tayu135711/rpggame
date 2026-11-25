@@ -138,6 +138,23 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     secretMessage: '市場の棚の奥に かくれていた おかし箱をみつけた！',
     roomCount: 1,
   },
+  104: {
+    no: 104, villageSeed: 0, floorSeed: 1040200, bossSeed: 1040300,
+    bossName: 'うに大王',
+    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム', 'カニマン', 'ケガ二マン'],
+    fog: 0x182b48, fogNear: 8, fogFar: 30, bg: 0x081426, hemi: 0.82, sun: 0.5,
+    villageWall: 0x345274, villageFloor: 0x15243a,
+    wall: 0x31506b, floor: 0x182b42, bossWall: 0x203a5b, bossFloor: 0x0d1b31,
+    glow: 0x63d9ff, rock: 0x476582,
+    introGuide: '星くず宇宙ステーション：中央管制室を目指そう',
+    floorGuide: '宇宙ステーションの回廊：星の信号を追って進もう',
+    bossGuide: '中央管制室：うに大王に立ちむかおう',
+    gateLabel: '中央管制室へ すすみますか？',
+    gateDesc: '海の星を集めて宇宙へ逃げた うに大王がいる場所だ',
+    mapLabel: 'イベント (星くず宇宙ステーション)',
+    secretMessage: '管制室の端末のうらに ひみつの星くず箱をみつけた！',
+    roomCount: 2,
+  },
 };
 
 /* ---------------------------------------------------------
@@ -214,7 +231,7 @@ function addEventKenneyProp(parent: any, stageNo: number, file: string, height: 
 }
 
 function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number): void {
-  if (stageNo !== 102 && stageNo !== 103) return;
+  if (stageNo !== 102 && stageNo !== 103 && stageNo !== 104) return;
   const group = new THREE.Group();
   group.name = `kenney-event-${stageNo}-environment`;
   group.position.y = 0.025;
@@ -240,7 +257,7 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
     addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 0.0, -rows * CELL * 0.5 - 1.1, 0.8, 0);
     addEventKenneyProp(group, 102, 'train-carriage-box.glb', 1.2, 3.0, -rows * CELL * 0.5 - 1.1, 0.8, 0);
     addEventKenneyProp(group, 102, 'roof-flat-square.glb', 1.8, -cols * CELL * 0.5 - 1.5, 0, 1.1, Math.PI / 2);
-  } else {
+  } else if (stageNo === 103) {
     addEventKenneyProp(group, 103, 'cake.glb', 2.4, -5.4, -5.2, 1.0, 0.2);
     addEventKenneyProp(group, 103, 'pie.glb', 1.8, 5.2, -4.8, 1.0, -0.3);
     addEventKenneyProp(group, 103, 'bread.glb', 1.6, -5.0, 5.0, 1.0, 0.6);
@@ -248,6 +265,14 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
     addEventKenneyProp(group, 103, 'tree_oak.glb', 3.0, -cols * CELL * 0.5 - 1.5, -rows * CELL * 0.5 - 1.5, 0.8, 0.2);
     addEventKenneyProp(group, 103, 'tree_oak.glb', 3.0, cols * CELL * 0.5 + 1.5, rows * CELL * 0.5 + 1.5, 0.8, -0.4);
     addEventKenneyProp(group, 103, 'rock_largeA.glb', 1.0, -cols * CELL * 0.5 - 0.8, rows * CELL * 0.5, 0.8, 0);
+  } else {
+    for (let i = -2; i <= 2; i++) {
+      addEventKenneyProp(group, 104, 'wall-window.glb', 2.1, i * 3.2, -rows * CELL * 0.5 - 0.7, 0.9, 0);
+      addEventKenneyProp(group, 104, 'pipe.glb', 0.7, i * 3.2, rows * CELL * 0.5 + 0.8, 1.1, Math.PI / 2);
+    }
+    addEventKenneyProp(group, 104, 'computer-system.glb', 1.2, -5.4, -5.0, 1.0, 0.2);
+    addEventKenneyProp(group, 104, 'table-display-planet.glb', 1.5, 5.0, -4.8, 0.9, -0.3);
+    addEventKenneyProp(group, 104, 'door-double-closed.glb', 2.4, 0, rows * CELL * 0.5 + 1.0, 1.0, Math.PI);
   }
 }
 
@@ -607,3 +632,4 @@ window.runEventWarehouseFinale = runEventWarehouseFinale;
 window.setupStage101Floor1 = () => setupLateStageFloor1(101);
 window.setupStage102Floor1 = () => setupLateStageFloor1(102); // 第2章「忘れられた倉庫」
 window.setupStage103Floor1 = () => setupLateStageFloor1(103); // 第3章「おかし工房の市場」
+window.setupStage104Floor1 = () => setupLateStageFloor1(104); // 第4章「星くず宇宙ステーション」

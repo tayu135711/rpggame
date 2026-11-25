@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v106'; // 2026/11/25: イベント102/103のKenney試作モデルを追加
+const CACHE_VERSION = 'v107'; // 2026/11/25: イベント104のKenney宇宙ステーションモデルを追加
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -71,6 +71,14 @@ const PRECACHE_URLS = [
   './images/models/events/103/tree_oak.glb',
   './images/models/events/103/rock_largeA.glb',
   './images/models/events/103/Textures/colormap.png',
+  './images/models/events/104/floor.glb',
+  './images/models/events/104/wall.glb',
+  './images/models/events/104/wall-window.glb',
+  './images/models/events/104/computer-system.glb',
+  './images/models/events/104/table-display-planet.glb',
+  './images/models/events/104/pipe.glb',
+  './images/models/events/104/door-double-closed.glb',
+  './images/models/events/104/Textures/colormap.png',
   './js/timing-ring.js',
   './js/config.js',
   './js/confirm-dialog.js',

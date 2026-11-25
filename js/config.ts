@@ -1247,9 +1247,9 @@ const CAPTURE_LEVEL_BOSS_BONUS   = 11; // 2026/09/13 修正: 「もっと強く�
  * 敵のレベルは「1 + 5 × (ステージ番号 − 1)」で決まるため、番号をそのまま使うと 101 で Lv500 になってしまう。
  * 99 = 実りのオアシスの島(踏みつけ)、101 = 難破船(本物の戦闘)。(2026/11/21 追加)
  */
-const STAGE_LEVEL_ALIAS: Record<number, number> = { 99: 9, 101: 9, 102: 11 };
+const STAGE_LEVEL_ALIAS: Record<number, number> = { 99: 9, 101: 9, 102: 11, 103: 8 };
 /** イベントなどのステージ名(STAGES に載っていない番号の表示用) */
-const EVENT_STAGE_NAMES: Record<number, string> = { 99: '実りのオアシス', 101: 'カビた難破船', 102: '忘れられた倉庫' };
+const EVENT_STAGE_NAMES: Record<number, string> = { 99: '実りのオアシス', 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場' };
 /** 図鑑などで「出現:◯◯」と出す時の名前。番号が100以上は「イベント」 */
 function formatStageLabel(stageNo: number): string {
   return stageNo >= 100 ? 'イベント' : `ステージ${stageNo}`;

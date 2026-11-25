@@ -18,7 +18,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v105'; // 2026/11/22: 最終章(ステージ14〜16)・エンディング・イベント第1〜2章・戦闘状態の持ち越しの修正。旧キャッシュを捨てさせる
+const CACHE_VERSION = 'v106'; // 2026/11/25: イベント102/103のKenney試作モデルを追加
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -53,6 +53,24 @@ const PRECACHE_URLS = [
   './images/models/blocky/Textures/texture-p.png',
   './images/models/blocky/Textures/texture-q.png',
   './images/models/blocky/Textures/texture-j.png',
+  './images/models/events/102/floor.glb',
+  './images/models/events/102/wall-low.glb',
+  './images/models/events/102/roof-flat-square.glb',
+  './images/models/events/102/column-thin.glb',
+  './images/models/events/102/railroad-straight.glb',
+  './images/models/events/102/train-locomotive-a.glb',
+  './images/models/events/102/train-carriage-box.glb',
+  './images/models/events/102/Textures/colormap.png',
+  './images/models/events/103/floor.glb',
+  './images/models/events/103/wall-low.glb',
+  './images/models/events/103/roof-flat-square.glb',
+  './images/models/events/103/cake.glb',
+  './images/models/events/103/pie.glb',
+  './images/models/events/103/bread.glb',
+  './images/models/events/103/apple.glb',
+  './images/models/events/103/tree_oak.glb',
+  './images/models/events/103/rock_largeA.glb',
+  './images/models/events/103/Textures/colormap.png',
   './js/timing-ring.js',
   './js/config.js',
   './js/confirm-dialog.js',

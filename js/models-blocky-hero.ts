@@ -294,6 +294,100 @@ function applyBlockyParts(model: any, parts: { head?: string; body?: string; leg
   });
 }
 
+/**
+ * 「くうたび」専用の料理人冒険者らしさを足す小物。
+ * 本体の Kenney モデルや既存の部位名・アニメーションは変更せず、胴体/頭部の子として追加する。
+ * そのため、歩行・攻撃・カメラ演出・装備着せ替えとの互換性を保ったまま、主人公のシルエットを見分けやすくできる。
+ */
+function addFoodHeroAccessories(model: any): void {
+  if (!model || !model.userData || typeof THREE === 'undefined') return;
+  if (model.userData.foodHeroAccessories) return;
+  const torso: any = model.userData.torso;
+  const head: any = model.userData.head;
+  if (!torso || !head) return;
+
+  const apronMat = new THREE.MeshStandardMaterial({ color: 0xf4ead2, roughness: 0.82, metalness: 0.02 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x8d3f2f, roughness: 0.7, metalness: 0.02 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf1b84b, roughness: 0.55, metalness: 0.08 });
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xfff8e8, roughness: 0.9, metalness: 0.0 });
+
+  const torsoBox = new THREE.Box3().setFromObject(torso);
+  const torsoMin = torso.worldToLocal(torsoBox.min.clone());
+  const torsoMax = torso.worldToLocal(torsoBox.max.clone());
+  const torsoWidth = Math.max(0.18, Math.abs(torsoMax.x - torsoMin.x));
+  const torsoHeight = Math.max(0.25, Math.abs(torsoMax.y - torsoMin.y));
+  const torsoDepth = Math.max(0.12, Math.abs(torsoMax.z - torsoMin.z));
+  const torsoFront = Math.max(torsoMin.z, torsoMax.z);
+
+  const apron = new THREE.Group();
+  apron.name = 'food-hero-apron';
+  apron.position.set(0, torsoMin.y + torsoHeight * 0.48, torsoFront + torsoDepth * 0.045);
+  const apronBody = new THREE.Mesh(
+    new THREE.BoxGeometry(torsoWidth * 0.72, torsoHeight * 0.78, torsoDepth * 0.08),
+    apronMat,
+  );
+  apronBody.name = 'food-hero-apron-body';
+  apron.add(apronBody);
+  const apronBand = new THREE.Mesh(
+    new THREE.BoxGeometry(torsoWidth * 0.8, torsoHeight * 0.075, torsoDepth * 0.1),
+    trimMat,
+  );
+  apronBand.position.y = torsoHeight * 0.27;
+  apronBand.name = 'food-hero-apron-band';
+  apron.add(apronBand);
+  const pocket = new THREE.Mesh(
+    new THREE.BoxGeometry(torsoWidth * 0.34, torsoHeight * 0.16, torsoDepth * 0.095),
+    trimMat,
+  );
+  pocket.position.set(0, -torsoHeight * 0.19, torsoDepth * 0.05);
+  pocket.name = 'food-hero-apron-pocket';
+  apron.add(pocket);
+  const emblem = new THREE.Mesh(
+    new THREE.CylinderGeometry(Math.min(torsoWidth, torsoHeight) * 0.105, Math.min(torsoWidth, torsoHeight) * 0.105, torsoDepth * 0.07, 16),
+    goldMat,
+  );
+  emblem.rotation.x = Math.PI / 2;
+  emblem.position.set(0, torsoHeight * 0.08, torsoDepth * 0.08);
+  emblem.name = 'food-hero-emblem';
+  apron.add(emblem);
+  torso.add(apron);
+
+  const satchel = new THREE.Mesh(
+    new THREE.BoxGeometry(torsoWidth * 0.28, torsoHeight * 0.25, torsoDepth * 0.24),
+    trimMat,
+  );
+  satchel.name = 'food-hero-satchel';
+  satchel.position.set(torsoWidth * 0.58, -torsoHeight * 0.15, 0);
+  torso.add(satchel);
+
+  const headBox = new THREE.Box3().setFromObject(head);
+  const headMin = head.worldToLocal(headBox.min.clone());
+  const headMax = head.worldToLocal(headBox.max.clone());
+  const headWidth = Math.max(0.16, Math.abs(headMax.x - headMin.x));
+  const headHeight = Math.max(0.18, Math.abs(headMax.y - headMin.y));
+  const headDepth = Math.max(0.12, Math.abs(headMax.z - headMin.z));
+  const cap = new THREE.Group();
+  cap.name = 'food-hero-chef-cap';
+  cap.userData.isFoodHeroAccessory = true;
+  cap.position.set(0, Math.max(headMin.y, headMax.y) + headHeight * 0.05, 0);
+  const capRim = new THREE.Mesh(new THREE.CylinderGeometry(headWidth * 0.43, headWidth * 0.43, headHeight * 0.08, 12), capMat);
+  capRim.name = 'food-hero-chef-cap-rim';
+  cap.add(capRim);
+  const capCrown = new THREE.Mesh(new THREE.SphereGeometry(headWidth * 0.34, 12, 8), capMat);
+  capCrown.scale.y = 0.62;
+  capCrown.position.y = headHeight * 0.16;
+  capCrown.name = 'food-hero-chef-cap-crown';
+  cap.add(capCrown);
+  const capStripe = new THREE.Mesh(new THREE.BoxGeometry(headWidth * 0.58, headHeight * 0.055, headDepth * 0.055), trimMat);
+  capStripe.position.set(0, -headHeight * 0.005, headDepth * 0.34);
+  capStripe.name = 'food-hero-chef-cap-stripe';
+  cap.add(capStripe);
+  cap.traverse((o: any) => { o.userData.isFoodHeroAccessory = true; });
+  head.add(cap);
+
+  model.userData.foodHeroAccessories = { apron, satchel, cap };
+}
+
 /* ---------------------------------------------------------
    装備で見た目が変わる (2026/11/13)
    ・頭(顔・髪)  = 最初に選んだ見た目(TRAINER.skin)のまま
@@ -405,6 +499,7 @@ function buildBlockyHeroModel(opts?: any): any | null {
   const parts = blockyOutfitParts({ skin, equips: opts && opts.fighter ? opts.fighter.equips : undefined });
   if (parts.head !== BLOCKY_DEFAULT_SKIN || parts.body !== BLOCKY_DEFAULT_SKIN || parts.legs !== BLOCKY_DEFAULT_SKIN) applyBlockyParts(g, parts);
   else g.userData.blockyParts = parts;
+  addFoodHeroAccessories(g);
   return g;
 }
 

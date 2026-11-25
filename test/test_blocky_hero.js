@@ -271,10 +271,15 @@ const finish = () => {
   assert.strictEqual(mixHero.userData.blockyParts.body, 'j', '指定した部品の見た目を覚えている');
   assert.strictEqual(refreshed, 1, '読み込み済みなら島・フィールドの主人公を作り直す(止めているときの呼び出しは数えない)');
   assert.strictEqual(context.TRAINER._iconUrl, undefined, 'パーティ画面の顔アイコンも作り直す');
-  const jMaps = []; jHero.traverse(o => { if (o.isMesh) jMaps.push(o.material.map); });
-  assert(jMaps.length === 6 && jMaps.every(m => m === context.__skinTex), 'j のモデルの全部品の絵が差し替わる');
-  const eMaps = []; eHero.traverse(o => { if (o.isMesh) eMaps.push(o.material.map); });
-  assert(eMaps.every(m => m === baseTexture), 'e のモデルの絵は元のまま');
+  const coreParts = ['head', 'torso', 'arm-left', 'arm-right', 'leg-left', 'leg-right'];
+  const jMaps = coreParts.map(n => jHero.getObjectByName(n).material.map);
+  assert(jMaps.every(m => m === context.__skinTex), 'j のモデルの身体6部品の絵が差し替わる');
+  const eMaps = coreParts.map(n => eHero.getObjectByName(n).material.map);
+  assert(eMaps.every(m => m === baseTexture), 'e のモデルの身体6部品の絵は元のまま');
+  assert(jHero.getObjectByName('food-hero-apron'), '料理人エプロンが主人公に付く');
+  assert(jHero.getObjectByName('food-hero-satchel'), '料理人ポーチが主人公に付く');
+  assert(jHero.getObjectByName('food-hero-chef-cap'), '料理人コック帽が主人公に付く');
+  assert(/isFoodHeroAccessory/.test(read('js/models-common.ts')), '料理人小物は頭装備の位置計測から除外される');
   assert.strictEqual(sharedMaterial.map, baseTexture, '元の材質(共有)の絵は変わらない');
 
   // 配線

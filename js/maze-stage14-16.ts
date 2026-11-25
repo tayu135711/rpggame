@@ -230,8 +230,8 @@ function addEventKenneyProp(parent: any, stageNo: number, file: string, height: 
   });
 }
 
-function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: boolean): void {
-  loadEventKenneyModel(102, 'wall-low.glb', 0.95).then((source) => {
+function addEventKenneyMazeWall(parent: any, stageNo: number, x: number, z: number, horizontal: boolean): void {
+  loadEventKenneyModel(stageNo, 'wall-low.glb', 0.95).then((source) => {
     if (!source || !parent) return;
     const model = cloneEventKenneyModel(source);
     // wall-low はローカルZ方向が壁の長手。迷路セル幅に合わせて、
@@ -244,17 +244,17 @@ function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: b
   });
 }
 
-function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, rows: number): void {
+function spawnEventKenneyMazeWalls(parent: any, stageNo: number, grid: any[][], cols: number, rows: number): void {
   if (!grid || cols <= 0 || rows <= 0) return;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const cell = grid[r]?.[c];
       if (!cell) continue;
       const x = cellToWorldX(c), z = cellToWorldZ(r);
-      if (cell.walls.N) addEventKenneyMazeWall(parent, x, z - CELL / 2, true);
-      if (cell.walls.S) addEventKenneyMazeWall(parent, x, z + CELL / 2, true);
-      if (cell.walls.W) addEventKenneyMazeWall(parent, x - CELL / 2, z, false);
-      if (cell.walls.E) addEventKenneyMazeWall(parent, x + CELL / 2, z, false);
+      if (cell.walls.N) addEventKenneyMazeWall(parent, stageNo, x, z - CELL / 2, true);
+      if (cell.walls.S) addEventKenneyMazeWall(parent, stageNo, x, z + CELL / 2, true);
+      if (cell.walls.W) addEventKenneyMazeWall(parent, stageNo, x - CELL / 2, z, false);
+      if (cell.walls.E) addEventKenneyMazeWall(parent, stageNo, x + CELL / 2, z, false);
     }
   }
 }
@@ -300,6 +300,11 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
     for (let i = -2; i <= 2; i++) {
       addEventKenneyProp(group, 104, 'wall-window.glb', 2.1, i * 3.2, -rows * CELL * 0.5 - 0.7, 0.9, 0);
       addEventKenneyProp(group, 104, 'pipe.glb', 0.7, i * 3.2, rows * CELL * 0.5 + 0.8, 1.1, Math.PI / 2);
+    }
+    // 管制室の外周を壁パネルでつなぎ、床タイルだけに見えないようにする。
+    for (let i = -3; i <= 3; i++) {
+      addEventKenneyProp(group, 104, 'wall.glb', 1.7, i * 2.1, -rows * CELL * 0.5 - 0.45, 0.95, 0);
+      addEventKenneyProp(group, 104, 'wall.glb', 1.7, i * 2.1, rows * CELL * 0.5 + 0.45, 0.95, Math.PI);
     }
     addEventKenneyProp(group, 104, 'computer-system.glb', 1.2, -5.4, -5.0, 1.0, 0.2);
     addEventKenneyProp(group, 104, 'table-display-planet.glb', 1.5, 5.0, -4.8, 0.9, -0.3);
@@ -534,7 +539,9 @@ function setupLateStageFloor1(no: number) {
 
     const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount ?? t.roomCount });
     braidMaze(grid, cols, rows);
-    if (no === 102) spawnEventKenneyMazeWalls(eventKenneyEnvironment, grid, cols, rows);
+    if ((no === 102 || no === 103) && eventKenneyEnvironment) {
+      spawnEventKenneyMazeWalls(eventKenneyEnvironment, no, grid, cols, rows);
+    }
     const bossCell = findFarthestCell(grid, cols, rows);
     resetExploration(grid, t.mapLabel);
 

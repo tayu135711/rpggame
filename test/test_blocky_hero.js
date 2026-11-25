@@ -135,7 +135,9 @@ assert(/window\.buildBlockyHeroModel\(\{ fighter \}\)/.test(trainerSrc) && train
 assert(/isBlockyHero\) \{[\s\S]*?playBlockyHeroClip\(group, moving \? 'walk' : 'idle'/.test(trainerSrc), '歩く/待機の動きは moving で切り替える');
 assert(trainerSrc.includes("'interact-right'"), '宝箱を開ける動き(interact-right)がある');
 assert(/window\.applyBlockyParts\(targetGroup, fresh\.userData\.blockyParts \|\| \{\}\)/.test(trainerSrc), '作り直し(部品を移したあと)に、移し先へ見た目(部品ごとの絵)をかけ直す');
-assert(/loadBlockyHeroAssets[\s\S]*?Promise\.race[\s\S]*?4000[\s\S]*?applyBlockyHeroToPlayers/.test(main), '起動時に3Dモデルの読み込みを最大4秒だけ待ち、終わったら主人公を差し替える');
+assert(/loadBlockyHeroAssets[\s\S]*?Promise\.race[\s\S]*?4000/.test(main), '起動時に3Dモデルの読み込みを最大4秒だけ待つ');
+assert(!/Promise\.race[\s\S]*?applyBlockyHeroToPlayers/.test(main), '読み込み完了時の主人公差し替えはモデル側の完了コールバックに一本化し、起動処理で二重実行しない');
+assert(/resolve\(true\)[\s\S]*?applyBlockyHeroToPlayers\(\)/.test(read('js/models-blocky-hero.ts')), '3Dモデル読み込み完了時に主人公を差し替える');
 assert(read('js/party.ts').includes('window.buildBlockyHeroModel({ fighter })'), 'パーティ画面の顔アイコンも3Dモデルを使う');
 assert(read('js/story.ts').includes("blockyHeroForPortrait"), '会話の顔アイコンも3Dモデルを使う(キャッシュのキーも分ける)');
 assert(/window\.BLOCKY_HERO_ROD_POS/.test(trainerSrc) && trainerSrc.includes('defaultRodPos'), '釣り竿は、3Dモデルのときは専用の位置へ・従来のモデルでは元の位置へ');

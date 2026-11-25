@@ -10,7 +10,8 @@ const checks = [
   ['直接イベントは対応するFloor1へ出発する', stage.includes("setupStage' + selectedEventStageNo + 'Floor1")],
   ['イベント全解放フラグが有効', config.includes('allEventStages: true')],
   ['全解放時も島に4つの入口が生成される', event.includes('allEventStages && !eventGardenWreckBuilt') && event.includes('allEventStages && !eventGardenWarehouseBuilt') && event.includes('allEventStages && !eventGardenMarketBuilt') && event.includes('allEventStages && !eventGardenStationBuilt')],
-  ['102がKenney列車・壁・柱・屋根で構成される', maze.includes("'railroad-straight.glb'") && maze.includes("'train-locomotive-a.glb'") && maze.includes("'wall-low.glb'") && maze.includes("'column-thin.glb'") && maze.includes("'roof-flat-square.glb")],
+  // 柱・屋根は、迷路内に置くとカメラを塞ぐため意図的に使わない(maze-stage14-16.ts のコメント参照)。
+  ['102がKenney列車・線路・低い壁で構成され、柱・屋根は迷路に置かない', maze.includes("'railroad-straight.glb'") && maze.includes("'train-locomotive-a.glb'") && maze.includes("'train-carriage-box.glb'") && maze.includes("'wall-low.glb'") && !maze.includes("'column-thin.glb'") && !maze.includes("'roof-flat-square.glb'")],
   ['イベントプレビューに専用敵ペアと明るいカメラ設定がある', stage.includes('101: [56, 57]') && stage.includes('102: [61, 62]') && stage.includes('104: [18, 19]') && stage.includes('PULL_BACK = stageNo >= 100 ? 0.96')],
 ];
 let failed = 0;

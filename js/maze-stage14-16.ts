@@ -230,8 +230,8 @@ function addEventKenneyProp(parent: any, stageNo: number, file: string, height: 
   });
 }
 
-function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: boolean): void {
-  loadEventKenneyModel(102, 'wall-low.glb', 0.95).then((source) => {
+function addEventKenneyMazeWall(parent: any, stageNo: number, x: number, z: number, horizontal: boolean): void {
+  loadEventKenneyModel(stageNo, 'wall-low.glb', 0.95).then((source) => {
     if (!source || !parent) return;
     const model = cloneEventKenneyModel(source);
     // wall-low はローカルZ方向が壁の長手。迷路セル幅に合わせて、
@@ -244,17 +244,17 @@ function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: b
   });
 }
 
-function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, rows: number): void {
+function spawnEventKenneyMazeWalls(parent: any, stageNo: number, grid: any[][], cols: number, rows: number): void {
   if (!grid || cols <= 0 || rows <= 0) return;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const cell = grid[r]?.[c];
       if (!cell) continue;
       const x = cellToWorldX(c), z = cellToWorldZ(r);
-      if (cell.walls.N) addEventKenneyMazeWall(parent, x, z - CELL / 2, true);
-      if (cell.walls.S) addEventKenneyMazeWall(parent, x, z + CELL / 2, true);
-      if (cell.walls.W) addEventKenneyMazeWall(parent, x - CELL / 2, z, false);
-      if (cell.walls.E) addEventKenneyMazeWall(parent, x + CELL / 2, z, false);
+      if (cell.walls.N) addEventKenneyMazeWall(parent, stageNo, x, z - CELL / 2, true);
+      if (cell.walls.S) addEventKenneyMazeWall(parent, stageNo, x, z + CELL / 2, true);
+      if (cell.walls.W) addEventKenneyMazeWall(parent, stageNo, x - CELL / 2, z, false);
+      if (cell.walls.E) addEventKenneyMazeWall(parent, stageNo, x + CELL / 2, z, false);
     }
   }
 }
@@ -534,7 +534,9 @@ function setupLateStageFloor1(no: number) {
 
     const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount ?? t.roomCount });
     braidMaze(grid, cols, rows);
-    if (no === 102) spawnEventKenneyMazeWalls(eventKenneyEnvironment, grid, cols, rows);
+    if ((no === 102 || no === 103) && eventKenneyEnvironment) {
+      spawnEventKenneyMazeWalls(eventKenneyEnvironment, no, grid, cols, rows);
+    }
     const bossCell = findFarthestCell(grid, cols, rows);
     resetExploration(grid, t.mapLabel);
 

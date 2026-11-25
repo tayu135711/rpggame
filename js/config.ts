@@ -1713,7 +1713,7 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
  */
-const FEATURE_FLAGS = { exStages: false, eventStages: true };
+const FEATURE_FLAGS = { exStages: false, eventStages: true, allEventStages: true };
 window.FEATURE_FLAGS = FEATURE_FLAGS;
 
 /**

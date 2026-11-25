@@ -1371,14 +1371,19 @@ function setupEventStageGarden(): void {
 
   // 難破船(船長の影を倒したことがあれば最初から。初回は倒した瞬間に現れる)
   eventGardenWreckBuilt = false;
+  const allEventStages = !!(window as any).FEATURE_FLAGS?.allEventStages;
   if (eventGardenProgress.bossCleared) buildEventWreck(scene);
+  if (allEventStages && !eventGardenWreckBuilt) buildEventWreck(scene);
   // 倉庫(第2章): 難破船を1回クリアしていれば開いている
   eventGardenWarehouseBuilt = false;
   if (eventGardenProgress.wreckClears >= 1) buildEventWarehouse(scene);
+  if (allEventStages && !eventGardenWarehouseBuilt) buildEventWarehouse(scene);
   eventGardenMarketBuilt = false;
   if (eventGardenProgress.warehouseClears >= 1) buildEventMarket(scene);
+  if (allEventStages && !eventGardenMarketBuilt) buildEventMarket(scene);
   eventGardenStationBuilt = false;
   if (eventGardenProgress.warehouseClears >= 1) buildEventSpaceStation(scene);
+  if (allEventStages && !eventGardenStationBuilt) buildEventSpaceStation(scene);
 
   // 看板
   if (typeof (window as any).buildAltarPlaque === 'function') {

@@ -368,6 +368,7 @@ function addFoodHeroAccessories(model: any): void {
   const headDepth = Math.max(0.12, Math.abs(headMax.z - headMin.z));
   const cap = new THREE.Group();
   cap.name = 'food-hero-chef-cap';
+  cap.userData.isFoodHeroAccessory = true;
   cap.position.set(0, Math.max(headMin.y, headMax.y) + headHeight * 0.05, 0);
   const capRim = new THREE.Mesh(new THREE.CylinderGeometry(headWidth * 0.43, headWidth * 0.43, headHeight * 0.08, 12), capMat);
   capRim.name = 'food-hero-chef-cap-rim';
@@ -381,6 +382,7 @@ function addFoodHeroAccessories(model: any): void {
   capStripe.position.set(0, -headHeight * 0.005, headDepth * 0.34);
   capStripe.name = 'food-hero-chef-cap-stripe';
   cap.add(capStripe);
+  cap.traverse((o: any) => { o.userData.isFoodHeroAccessory = true; });
   head.add(cap);
 
   model.userData.foodHeroAccessories = { apron, satchel, cap };

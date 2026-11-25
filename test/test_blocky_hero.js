@@ -278,9 +278,21 @@ const finish = () => {
   assert(jMaps.every(m => m === context.__skinTex), 'j のモデルの身体6部品の絵が差し替わる');
   const eMaps = coreParts.map(n => eHero.getObjectByName(n).material.map);
   assert(eMaps.every(m => m === baseTexture), 'e のモデルの身体6部品の絵は元のまま');
-  assert(jHero.getObjectByName('food-hero-apron'), '料理人エプロンが主人公に付く');
-  assert(jHero.getObjectByName('food-hero-satchel'), '料理人ポーチが主人公に付く');
-  assert(jHero.getObjectByName('food-hero-chef-cap'), '料理人コック帽が主人公に付く');
+assert(jHero.getObjectByName('food-hero-apron'), '料理人エプロンの部品が主人公に付く');
+assert(jHero.getObjectByName('food-hero-satchel'), '料理人ポーチの部品が主人公に付く');
+assert(jHero.getObjectByName('food-hero-chef-cap'), '料理人コック帽の部品が主人公に付く');
+assert.strictEqual(jHero.getObjectByName('food-hero-apron').visible, false, '服未装備ではエプロンを固定表示しない');
+assert.strictEqual(jHero.getObjectByName('food-hero-satchel').visible, false, '服未装備ではポーチを固定表示しない');
+assert.strictEqual(jHero.getObjectByName('food-hero-chef-cap').visible, false, '頭未装備ではコック帽を固定表示しない');
+const chefHero = context.buildBlockyHeroModel({ fighter: { skin: 'j', equips: { '頭': { rarity: 1 }, '服': { rarity: 2 }, '足': null } } });
+assert.strictEqual(chefHero.getObjectByName('food-hero-apron').visible, true, '服装備時だけエプロンを表示する');
+assert.strictEqual(chefHero.getObjectByName('food-hero-satchel').visible, true, '服装備時だけポーチを表示する');
+assert.strictEqual(chefHero.getObjectByName('food-hero-chef-cap').visible, true, '頭装備時だけコック帽を表示する');
+assert.strictEqual(chefHero.getObjectByName('food-hero-apron').children.filter(o => o.name === 'food-hero-apron-body').length, 1, 'エプロン本体が二重化しない');
+context.syncFoodHeroAccessories(chefHero, { equips: { '頭': null, '服': null, '足': null } });
+assert.strictEqual(chefHero.getObjectByName('food-hero-apron').visible, false, '服を外すとエプロンが消える');
+assert.strictEqual(chefHero.getObjectByName('food-hero-satchel').visible, false, '服を外すとポーチが消える');
+assert.strictEqual(chefHero.getObjectByName('food-hero-chef-cap').visible, false, '頭を外すとコック帽が消える');
   assert(/isFoodHeroAccessory/.test(read('js/models-common.ts')), '料理人小物は頭装備の位置計測から除外される');
   assert.strictEqual(sharedMaterial.map, baseTexture, '元の材質(共有)の絵は変わらない');
 

@@ -82,7 +82,9 @@ function queueAllOut(special: boolean): boolean {
     fighter: leadFighter,
     speed: Math.max(...fightersToAct.map(f => getSpd(f))),
     // ふつう: allowCoop=false で、栄養の連携攻撃には絶対ならない / 特殊: 控えておいたプランで発動
-    run: () => executeAllOutAttack(fightersToAct, special, planSnapshot),
+    run: () => special
+      ? executeAllOutAttack(fightersToAct, true, planSnapshot)
+      : executeNormalAllOutAttack(fightersToAct),
     isDefend: false,
   });
   queuedFighters.push(leadFighter);
@@ -92,10 +94,18 @@ function queueAllOut(special: boolean): boolean {
 }
 window.queueAllOut = queueAllOut;
 
+// 通常総攻撃は栄養連携と別の公開入口にする。
+// 以前は queueAllOut(false) / executeAllOutAttack(..., false) という引数頼みで、
+// 胃袋パネル・コマンド・テストから通常版を直接追跡しにくかった。
+function queueNormalAllOut(): boolean {
+  return queueAllOut(false);
+}
+window.queueNormalAllOut = queueNormalAllOut;
+
 if (btnAllOut) {
   // コマンドの「総攻撃」= ふつうの総攻撃
   btnAllOut.addEventListener('click', () => {
-    queueAllOut(false);
+    queueNormalAllOut();
   });
 }
 
@@ -214,6 +224,8 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     }
 
     const model = findModelFor(f);
+    const kenneyProp = model && typeof window.attachKenneyAllOutProp === 'function'
+      ? window.attachKenneyAllOutProp(model, fighters.indexOf(f)) : null;
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStrike === 'function') {
       window.SFX.allOutStrike(fighters.indexOf(f));
     }
@@ -223,6 +235,9 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
     battleActionVariant = 'wide';
     await wait(160);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    if (typeof window.removeKenneyAllOutProp === 'function') {
+      window.removeKenneyAllOutProp(model, kenneyProp);
+    }
 
     let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
@@ -262,6 +277,13 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
+
+/** 栄養を使わない通常総攻撃。連携攻撃へ分岐しないことを名前でも保証する。 */
+async function executeNormalAllOutAttack(fighters: Fighter[]): Promise<void> {
+  if (typeof window.preloadKenneyAllOutProps === 'function') await window.preloadKenneyAllOutProps();
+  await executeAllOutAttack(fighters, false, null);
+}
+window.executeNormalAllOutAttack = executeNormalAllOutAttack;
 
 if (btnCapture) {
   btnCapture.addEventListener('click', () => {

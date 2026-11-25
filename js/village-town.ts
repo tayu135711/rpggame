@@ -283,7 +283,8 @@ function vtMat(color: number, emissive: number = 0): any {
   const hit = vtMatCache[key];
   if (hit) return hit;
   const m = new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9 });
-  if (emissive) { m.emissive.setHex(emissive); m.emissiveIntensity = 0.9; }
+  // 村の発光面がブルームの閾値を行き来して、カメラ移動時に白くちらつくのを防ぐ。
+  if (emissive) { m.emissive.setHex(emissive); m.emissiveIntensity = 0.55; }
   vtMatCache[key] = m;
   return m;
 }

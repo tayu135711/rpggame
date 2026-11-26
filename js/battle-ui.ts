@@ -134,12 +134,28 @@ const activeBattleTimeouts: number[] = [];
 // 「ゲームオーバー」を一瞬だけ再表示することがあった。
 let gameOverReturnTimeout: number | null = null;
 
-function hideGameOverOverlay(): void {
+/**
+ * ゲームオーバー画面を閉じる。
+ * immediate=true (既定): フェードさせず、その場で消す。新しい戦闘の開始時に使う。
+ *   (0.8秒かけてフェードアウトすると、戦闘開始直後に「ゲームオーバー」が薄く見えてしまう)
+ * immediate=false: CSS の transition でゆっくり消す。島へ戻るときの演出用。
+ *
+ * 2026/11/26 修正: 以前は el.style.opacity = '0' を直接書き込んでいた。インラインの指定は
+ * `#game-over-overlay.show { opacity: 1 }` より強いので、一度でも閉じると、
+ * 次のゲームオーバーでは .show を付けても画面に出なくなっていた。
+ * インラインの指定は書き込まず、クラスだけで表示/非表示を切り替える。
+ */
+function hideGameOverOverlay(immediate: boolean = true): void {
   const el = document.getElementById('game-over-overlay');
   if (!el) return;
+  if (immediate) el.style.transition = 'none';
   el.classList.remove('show');
-  el.style.opacity = '0';
-  el.style.pointerEvents = 'none';
+  if (immediate) {
+    void el.offsetWidth; // transition:none を反映してから外す
+    el.style.removeProperty('transition');
+  }
+  el.style.removeProperty('opacity');
+  el.style.removeProperty('pointer-events');
 }
 
 function setBattleTimeout(fn: () => void, ms: number): number {
@@ -827,6 +843,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const damagePopupContainer = document.getElementById('damage-popup-container');
   if (skillBannerEl) skillBannerEl.classList.remove('show');
   if (skillBurstEl)  skillBurstEl.classList.remove('show');
+  // 2026/11/26 追加: 前の戦闘のステージクリアバナー(2.6秒のCSSアニメ)が次の戦闘に重ならないようにする
+  document.getElementById('stage-clear-banner')?.classList.remove('show');
   // 2026/09/11 修正(バグ): 必殺技カットイン(#skill-cutin)は2026/09に追加された演出だが、
   // このリセット処理はそれより前(2026/07/31)に書かれたため対象に含まれておらず、
   // skill-banner/skill-burstと同じ「前の戦闘の演出が残る」不具合がskill-cutinにも
@@ -1197,6 +1215,15 @@ function endBattle(): void {
   closeBattleMenu();
   clearAllBattleTimeouts();
   if (typeof window.hideBossSpeech === 'function') window.hideBossSpeech(); // 2026/10/23 追加: ボスのセリフが次の戦闘に残らないように
+  // 2026/11/26 修正: ゲームオーバー演出の待ち中に、別の経路(リタイア等)で戦闘が終わった場合、
+  // 下の clearAllBattleTimeouts() が「島へ戻る」タイマーも消してしまい、ゲームオーバー画面が
+  // 出たまま残って、次の戦闘の開始時に一瞬だけ見えていた。ここで一緒に片付ける。
+  // (ゲームオーバーの正規の流れでは、タイマーの中で null にしてから呼ぶので、ここは通らない)
+  if (gameOverReturnTimeout !== null) {
+    window.clearTimeout(gameOverReturnTimeout);
+    gameOverReturnTimeout = null;
+    hideGameOverOverlay();
+  }
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
   if (typeof window.resetBattleCameraState === 'function') window.resetBattleCameraState();
   // ボス撃破後の自動帰還は、リタイアや別画面への遷移で戦闘だけ終了した場合も破棄する。
@@ -1284,7 +1311,7 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   models.forEach((m: any, i: number) => {
     m.userData.victoryAnim = { start, delay: i * stagger, i };
     // 最初のジャンプに合わせて、小さなきらめきを出す
-    setTimeout(() => {
+    setBattleTimeout(() => {
       if (m.userData.victoryAnim && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, 'light', { offsetY: 0.25 });
     }, 280 + i * stagger);
   });
@@ -1303,7 +1330,7 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
     });
     if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
     models.forEach((m: any) => { m.position.y = 0; });
-    setTimeout(onDone, 200);
+    setBattleTimeout(onDone, 200); // 勝利ポーズが終わる前に戦闘が中断されたら、リザルトへ進まない
   };
   // 演出の時計(battleNow)が遅くなっていても(スローモーションの名残)、実時間で最大4.5秒を超えて待たない
   const poll = () => {
@@ -2293,7 +2320,7 @@ function finishRoundBookkeeping(): void {
     gameOverReturnTimeout = setBattleTimeout(() => {
       gameOverReturnTimeout = null;
       endBattle();
-      hideGameOverOverlay();
+      hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
       if (typeof window.showToast === 'function') {
         window.showToast(lostCoins > 0 ? '島のベッドで 目を覚ました…(コインを落としてしまった)' : '島のベッドで 目を覚ました…');

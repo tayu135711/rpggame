@@ -411,9 +411,13 @@ function showBattleResourceCallout(title: string, detail: string, theme: 'heal' 
   el.className = `battle-resource-callout ${theme}`;
   el.innerHTML = `<strong>${title}</strong><span>${detail}</span>`;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  // 2026/11/26 修正: 生 setTimeout から setBattleTimeout に変更。
+  // 戦闘終了時に clearAllBattleTimeouts() で確実に消えるようにする。
+  // これにより、戦闘が素早く切り替わっても前の戦闘のポップアップが次の画面で消えることがなくなる。
   const withTimer = showBattleResourceCallout as typeof showBattleResourceCallout & { timer?: ReturnType<typeof setTimeout> };
   clearTimeout(withTimer.timer);
-  withTimer.timer = setTimeout(() => el?.classList.remove('show'), 1500);
+  const setBT = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
+  withTimer.timer = setBT(() => el?.classList.remove('show'), 1500) as ReturnType<typeof setTimeout>;
 }
 
 /**
@@ -2747,6 +2751,11 @@ function updateAttackMotions() {
 --------------------------------------------------------- */
 function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (!e || !e.isBoss || e.isPhase2 || e.hp > 0) return;
+  // 2026/11/26 追加: 「いま進行中の戦闘」に属していて、まだ戦闘から取り除かれていない敵だけを対象にする。
+  // 前の戦闘の敵オブジェクトや、すでに倒れて取り除かれた敵で、第2形態が誤発動しないようにする。
+  const currentBattle = window.battleState;
+  if (!currentBattle || !Array.isArray(currentBattle.enemies) || !currentBattle.enemies.includes(e)) return;
+  if (e.alive === false) return;
   const phase2Configs = window.BOSS_PHASE2_CONFIGS;
   if (typeof phase2Configs === 'undefined') return;
   const cfg = phase2Configs[e.enemyTypeIdx as number];
@@ -2790,8 +2799,13 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   const phase2Dialogue = Array.isArray(cfg.phase2Dialogue) ? cfg.phase2Dialogue : [];
   if (phase2Dialogue.length > 0) {
     (e as any).phase2DialogueShown = true;
+    // 2026/11/26 修正: 生 setTimeout から setBattleTimeout に変更。
+    // 戦闘終了/切り替え時に clearAllBattleTimeouts() で確実にキャンセルされるようにする。
+    // 以前は battleState チェックがあったものの、次の戦闘が始まると battleState が復活するため
+    // 「前の戦闘の第2形態セリフが次の戦闘に流れる」バグがあった。
+    const setBT = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
     phase2Dialogue.forEach((line: string, index: number) => {
-      setTimeout(() => {
+      setBT(() => {
         if (!window.battleState || e.alive === false || !e.isPhase2) return;
         if (typeof window.log === 'function') window.log(`<span style="color:var(--red);">${line}</span>`);
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') {

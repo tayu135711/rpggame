@@ -1381,7 +1381,10 @@ function showBossSpeech(e: BattleEnemy, kind: 'attack' | 'skill' | 'ultimate', c
   void el.offsetWidth; // reflow でアニメーションを再スタートさせる
   el.classList.add('show');
   if (bossSpeechTimer) clearTimeout(bossSpeechTimer);
-  bossSpeechTimer = setTimeout(hideBossSpeech, holdMs);
+  // 2026/11/26 修正: 戦闘スコープのタイマーにする。endBattle() の clearAllBattleTimeouts() と
+  // hideBossSpeech() の両方で確実に止まり、次の戦闘へ「消える演出」が持ち越されない。
+  const scopedTimeout = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
+  bossSpeechTimer = scopedTimeout(hideBossSpeech, holdMs) as unknown as ReturnType<typeof setTimeout>;
 }
 window.showBossSpeech = showBossSpeech;
 window.hideBossSpeech = hideBossSpeech;

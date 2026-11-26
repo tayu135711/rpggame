@@ -1472,6 +1472,9 @@ function checkStage5AftermathEvent() {
 function closeIslandOverlay() {
   if (typeof cancelFishing === 'function') cancelFishing();
   islandOverlayOpen = false;
+  // 2026/11/26 修正: 島の店紹介の待ちタイマーも、島を出るときに止める。
+  // 残っていると、ステージ探索に入ってから店紹介の会話が始まることがあった。
+  if (shopRevealWatchId !== null) { clearTimeout(shopRevealWatchId); shopRevealWatchId = null; }
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   if (islandOverlayEl) islandOverlayEl.style.display = 'none';
   if (hudEl) hudEl.style.display = 'block';

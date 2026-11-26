@@ -1338,6 +1338,17 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
 }
 window.executeMagicForkAttack = executeMagicForkAttack;
 
+/**
+ * 戦闘スコープのタイマー (2026/11/26 追加)。endBattle() の clearAllBattleTimeouts() で一緒に消える。
+ * 「戦闘が終わったら止めたい演出・遷移」にだけ使う。次のものには使わない:
+ *  ・トーストなどの通知、ステージ解放の反映 (戦闘が先に終わっても必ず実行したい)
+ *  ・自分で作った要素を片付ける remove() (消えると要素が残る)
+ */
+function battleScopedTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+  const scoped = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
+  return scoped(fn, ms) as unknown as ReturnType<typeof setTimeout>;
+}
+
 /** 2026/10/07 追加: ステージクリアバナーのポップ表示 + ファンファーレ */
 function showStageClearBanner(): void {
   const el = document.getElementById('stage-clear-banner');
@@ -1345,7 +1356,10 @@ function showStageClearBanner(): void {
     el.classList.remove('show');
     void el.offsetWidth; // リフロー強制
     el.classList.add('show');
-    setTimeout(() => el.classList.remove('show'), 2700);
+    // 2026/11/26 修正: 戦闘スコープのタイマーに変更。
+    // (バナーは CSS アニメーション自体が最後に透明になるので、途中でタイマーが消えても画面には残らない。
+    //  次の戦闘の開始時にも actuallyStartBattle() が念のため .show を外す)
+    battleScopedTimeout(() => el.classList.remove('show'), 2700);
   }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.stageClearFanfare === 'function') {
     window.SFX.stageClearFanfare();
@@ -1525,9 +1539,13 @@ function runBossVictorySequence(captured: boolean): void {
     if (currentStageNo === 16 && currentMapMode === 'bossArena' && typeof window.stage16BossDefeated === 'function') {
       const hasNext = window.stage16BossDefeated();
       if (hasNext) {
-        setTimeout(() => showPostBattlePopups(() => {
+        // 2026/11/26 修正: 生 setTimeout から戦闘スコープのタイマーへ変更。
+        // 戦闘が中断・切り替わったとき、前の戦闘のリザルトが次の画面で開かないようにする。
+        // (2026/11/26 午前の修正で `}), 900);` が二重になり構文エラーになっていたのも直した)
+        battleScopedTimeout(() => showPostBattlePopups(() => {
           endBattle();
-          setTimeout(() => { if (typeof window.spawnStage16NextBoss === 'function') window.spawnStage16NextBoss(); }, 500);
+          // endBattle() が戦闘タイマーを全部消したあとに予約するので、このタイマーは消されない
+          battleScopedTimeout(() => { if (typeof window.spawnStage16NextBoss === 'function') window.spawnStage16NextBoss(); }, 500);
         }), 900);
         log('……まだ、終わっていない！');
         return;
@@ -1579,7 +1597,7 @@ function runBossVictorySequence(captured: boolean): void {
         }
       }
     }
-    setTimeout(() => showPostBattlePopups(endBattle), 900);
+    battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     // 宝箱なしの通常ボスだけは、勝利リザルトを閉じた後に島へ戻す。
     // 待ち時間の長さで判定すると、EXボスや宝箱表示の短いタイマーまで巻き込む。
     scheduleBossReturn(chestSpawned ? 15000 : 1800, !chestSpawned);
@@ -1640,7 +1658,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
-    setTimeout(() => showPostBattlePopups(endBattle), 900);
+    battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
   }
 }
 
@@ -1786,7 +1804,7 @@ async function executeCapture(): Promise<void> {
     } else if (e.isBoss) {
       runBossVictorySequence(true);
     } else {
-      setTimeout(() => showPostBattlePopups(endBattle), 900);
+      battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
     log(`あ！ボールから ${e.type.name} が でてしまった…`);
@@ -2162,7 +2180,7 @@ if (btnRun) {
       }
 
       const fledEnemy = e;
-      setTimeout(() => {
+      battleScopedTimeout(() => {
         if (typeof window.pushEnemyAway === 'function') window.pushEnemyAway(fledEnemy);
         battleActionVariant = 'default';
         battleCameraActionLocked = false;

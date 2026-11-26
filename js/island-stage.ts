@@ -2101,34 +2101,56 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = -0.01;
     scene.add(floorMesh);
-    // ゆかのタイル目地(大きさと奥行きが伝わる)
+    // ゆかのタイル目地。以前は線が強く、未完成のデバッグ用グリッドのように
+    // 見えていたため、ステージの床色を主役にして目地は控えめにする。
     const gridLines = new THREE.GridHelper(14, 14, theme?.mortar || '#8b5146', theme?.mortar || '#8b5146');
     gridLines.position.y = 0.002;
     (gridLines.material as any).transparent = true;
-    (gridLines.material as any).opacity = 0.3;
+    (gridLines.material as any).opacity = 0.12;
     scene.add(gridLines);
 
-    // 背景の壁(ブロック) — どのカメラアングル(左/正面/右)からでも背景が映えるよう半円弧状に配置
-    const wallGeo = new THREE.BoxGeometry(2, 2.4, 2);
+    // 背景の壁。以前の高さ2.4の箱壁は、画面の大半を単色で埋めて
+    // 「グリッドの部屋」に見せてしまっていた。低い縁石・建物の土台程度にし、
+    // 奥の空とランドマークが見える高さへ下げる。
+    const wallGeo = new THREE.BoxGeometry(2.2, 0.72, 0.72);
     const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.75 });
     const wallPositions: [number, number, number][] = [
-      [-2.6, 1.2, -2.2],
-      [-0.9, 1.2, -2.8],
-      [0.9, 1.2, -2.8],
-      [2.6, 1.2, -2.2],
-      [-3.4, 1.2, -0.6],
-      [3.4, 1.2, -0.6],
+      [-2.6, 0.36, -2.45],
+      [-0.9, 0.36, -2.9],
+      [0.9, 0.36, -2.9],
+      [2.6, 0.36, -2.45],
+      [-3.4, 0.36, -0.75],
+      [3.4, 0.36, -0.75],
     ];
-    // 壁の上に、ステージの差し色のふちどり(ケーキのクリームのような見た目)
-    const capGeo = new THREE.BoxGeometry(2.1, 0.16, 2.1);
+    // 低い壁の上に、ステージの差し色のふちどりを置く。
+    const capGeo = new THREE.BoxGeometry(2.28, 0.12, 0.8);
     const capMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.6 });
     wallPositions.forEach(pos => {
       const w = new THREE.Mesh(wallGeo, wallMat);
       w.position.set(...pos);
       scene.add(w);
       const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(pos[0], pos[1] + 1.2 + 0.04, pos[2]);
+      cap.position.set(pos[0], pos[1] + 0.36 + 0.06, pos[2]);
       scene.add(cap);
+    });
+
+    // 手前から奥へ続く探索ルートを1本置く。敵を隠さない低い床面なので、
+    // 「どこを歩く島なのか」と「背景の壁」を同時に読み取りやすくする。
+    const routeMat = new THREE.MeshStandardMaterial({
+      color: theme?.shade || '#c98270',
+      roughness: 0.92,
+      transparent: true,
+      opacity: 0.5,
+    });
+    const route = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.15), routeMat);
+    route.rotation.x = -Math.PI / 2;
+    route.position.set(0, 0.006, 0.15);
+    scene.add(route);
+    const routeEdgeMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.8, transparent: true, opacity: 0.72 });
+    [-1.18, 1.18].forEach(x => {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 4.8), routeEdgeMat);
+      edge.position.set(x, 0.025, -0.25);
+      route.add(edge);
     });
 
     // 背景が「共通の壁」に見えないよう、各ステージの地形記号を奥に置く。
@@ -2286,6 +2308,10 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     floorMat.dispose();
     wallGeo.dispose();
     wallMat.dispose();
+    route.geometry.dispose();
+    routeMat.dispose();
+    routeEdgeMat.dispose();
+    route.traverse((o: any) => { if (o !== route) o.geometry?.dispose?.(); });
     crowd.traverse((o: any) => { o.geometry?.dispose?.(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
     landmark.traverse((o: any) => { o.geometry?.dispose?.(); });
     accentMat.dispose();

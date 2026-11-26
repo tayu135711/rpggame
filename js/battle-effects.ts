@@ -763,7 +763,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
  * モーション(updateAttackMotions)と弾の演出(spawnBoltProjectileFX)が、同じ値を見て動く。
  */
 const BOLT_MOTION = { duration: 1700, launch: 0.46, strike: 0.74 };
-const WEAPON_MOTION_DURATIONS: Record<string, number> = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600 };
+const WEAPON_MOTION_DURATIONS: Record<string, number> = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600, slap: 1450, claw: 1500, headbutt: 1450, doubleSlap: 1750 };
 const ENEMY_NORMAL_MOTION_DURATION = 1650;
 
 function getAttackMotionDuration(type?: string, isEnemyAttacker?: boolean): number {
@@ -782,7 +782,7 @@ const ATTACK_MOTION_STRIKE_RATIOS: Record<string, number> = {
   normal_enemy: 0.72,
   normal_ally:  0.55,
   thrust: 0.5, slash: 0.5, smash: 0.5, clamp: 0.55,
-  bodyslam: 0.65,
+  bodyslam: 0.65, slap: 0.68, claw: 0.64, headbutt: 0.72, doubleSlap: 0.62,
   spin: 0.6, wobble: 0.625, roll: 0.6,
   jump: 0.85,
   breath: 0.42,
@@ -800,7 +800,9 @@ function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): n
 window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
 
 /** 狙った相手の方向へ斜めに踏み込む動き(武器・体当たり・ブレス・bolt は、それぞれ専用の向きがあるので含めない) */
+// 既存の外部テスト・互換コード向けに、従来5種の一覧は維持する。
 const ENEMY_AIMABLE_MOTIONS = ['normal', 'spin', 'jump', 'wobble', 'roll'];
+const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'headbutt', 'doubleSlap'];
 
 function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null } = {}): void {
   if (!mesh) return;
@@ -817,7 +819,8 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   // 2026/11/19 追加: 敵の近接系の動き(ふつう/回る/跳ぶ/ゆれる/転がる)は、狙った相手の方向へ少し斜めに踏み込む。
   // 以前は、誰を狙っていてもまっすぐ前(+z)へ突っ込むだけで、「誰を攻撃しているか」が分かりにくかった。
   // 横へのずれは控えめ(最大でも前進の半分)にして、隣の味方に突き抜けたり、見た目が大きく崩れないようにする。
-  if (isEnemyAttacker && meta && meta.targetMesh && meta.targetMesh.position && ENEMY_AIMABLE_MOTIONS.indexOf(type) !== -1) {
+  if (isEnemyAttacker && meta && meta.targetMesh && meta.targetMesh.position
+      && (ENEMY_AIMABLE_MOTIONS.indexOf(type) !== -1 || ENEMY_SPECIAL_AIMABLE_MOTIONS.indexOf(type) !== -1)) {
     const toZ = meta.targetMesh.position.z - bz;
     if (toZ > 0.5) {
       const ratio = Math.max(-0.5, Math.min(0.5, (meta.targetMesh.position.x - bx) / toZ));
@@ -980,6 +983,30 @@ const ENEMY_MOTION_BY_ELEMENT: Record<string, EnemyMotionPool> = {
 };
 const ENEMY_MOTION_DEFAULT: EnemyMotionPool = [['spin', 2], ['jump', 2], ['wobble', 2], ['roll', 2], ['normal', 2]];
 
+type EnemyAttackVariantPool = ReadonlyArray<readonly [string, number]>;
+const ENEMY_ATTACK_VARIANT_RULES: ReadonlyArray<{ label: string; match: RegExp; pool: EnemyAttackVariantPool }> = [
+  // カニ・ハサミ系は左右の爪を交互に使う。通常の動き選択とは別のレイヤー。
+  { label: 'claw', match: /カニ|ケガ|うに|爪|ハサミ/, pool: [['claw', 5], ['doubleSlap', 2], ['normal', 3]] },
+  // 将軍・兵士系は片手の平手打ちと頭突きを混ぜる。
+  { label: 'warrior', match: /将軍|兵士|騎士|衛兵|番長|武者|ライダー|大佐/, pool: [['slap', 4], ['headbutt', 2], ['normal', 4]] },
+  // 丸い食べ物は手を広げた体当たり寄りの平手打ち。
+  { label: 'round', match: /団子|おばけ|スライム|ボンバー|坊や|ぼうや|パン/, pool: [['slap', 3], ['normal', 7]] },
+];
+
+function pickEnemyAttackVariant(enemyType: any, baseMotion: string, rand: number = Math.random()): string {
+  if (baseMotion !== 'normal') return baseMotion;
+  const name: string = (enemyType && enemyType.name) || '';
+  const rule = ENEMY_ATTACK_VARIANT_RULES.find(r => r.match.test(name));
+  if (!rule) return baseMotion;
+  const total = rule.pool.reduce((sum, p) => sum + p[1], 0);
+  let r = Math.min(0.999999, Math.max(0, rand)) * total;
+  for (const [motion, weight] of rule.pool) {
+    if (r < weight) return motion;
+    r -= weight;
+  }
+  return rule.pool[rule.pool.length - 1]![0];
+}
+
 function getEnemyMotionPool(enemyType: any): EnemyMotionPool {
   const name: string = (enemyType && enemyType.name) || '';
   for (const rule of ENEMY_MOTION_RULES) { if (rule.match.test(name)) return rule.pool; }
@@ -1000,6 +1027,7 @@ function pickEnemyNormalMotion(enemyType: any, rand: number = Math.random()): st
 }
 window.getEnemyMotionPool = getEnemyMotionPool;
 window.pickEnemyNormalMotion = pickEnemyNormalMotion;
+window.pickEnemyAttackVariant = pickEnemyAttackVariant;
 window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;
 
 /* ---------------------------------------------------------
@@ -2478,6 +2506,78 @@ function updateAttackMotions() {
           delete mesh.userData.atkAnim;
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
         }
+      } else if (a.type === 'slap' || a.type === 'claw' || a.type === 'headbutt' || a.type === 'doubleSlap') {
+        // 2026/11/26: 敵固有の近接攻撃。共通の振り下ろしだけにせず、
+        // 腕を「引く→手を出す→余韻で戻す」順に動かして、平手打ち・爪・頭突きを読み取れるようにする。
+        const windupEnd = a.type === 'headbutt' ? 0.28 : 0.30;
+        const strikeEnd = a.type === 'doubleSlap' ? 0.76 : 0.66;
+        if (t < windupEnd) {
+          const tp = t / windupEnd;
+          const eased = 1 - Math.pow(1 - tp, 2);
+          mesh.position.x = a.baseX - a.dir.x * eased * 0.18;
+          mesh.position.z = a.baseZ - a.dir.z * eased * 0.16;
+          mesh.position.y = a.type === 'headbutt' ? 0 : Math.sin(tp * Math.PI) * 0.035;
+          if (a.type === 'headbutt') {
+            mesh.rotation.x = -0.18 * eased;
+            mesh.scale.set(baseScale * (1 - eased * 0.06), baseScale * (1 - eased * 0.12), baseScale * (1 - eased * 0.06));
+          } else {
+            mesh.rotation.y = (enemyBattleModels.includes(mesh) ? 0 : Math.PI) + (a.type === 'claw' ? 0.16 : -0.12) * eased;
+            mesh.scale.set(baseScale * (1 - eased * 0.04), baseScale * (1 + eased * 0.035), baseScale * (1 - eased * 0.04));
+          }
+        } else if (t < strikeEnd) {
+          const tp = (t - windupEnd) / (strikeEnd - windupEnd);
+          const eased = 1 - Math.pow(1 - tp, 3);
+          const first = a.type !== 'doubleSlap' || tp < 0.5;
+          const beat = a.type === 'doubleSlap' ? (tp < 0.5 ? tp * 2 : (tp - 0.5) * 2) : tp;
+          const impact = Math.sin(Math.min(1, beat) * Math.PI);
+          const reach = a.type === 'headbutt' ? 1.04 : a.type === 'claw' ? 0.92 : 0.82;
+          mesh.position.x = a.baseX + a.dir.x * (reach * eased);
+          mesh.position.z = a.baseZ + a.dir.z * (reach * eased);
+          mesh.position.y = a.type === 'headbutt' ? Math.sin(beat * Math.PI) * 0.14 : impact * 0.045;
+          if (a.type === 'headbutt') {
+            mesh.rotation.x = -0.18 + eased * 0.42;
+            mesh.scale.set(baseScale * (1 + impact * 0.18), baseScale * (1 - impact * 0.08), baseScale * (1 + impact * 0.18));
+          } else if (mesh.userData.armL && mesh.userData.armR) {
+            if (a.type === 'claw') {
+              const claw = first ? impact : -impact;
+              mesh.userData.armL.rotation.x = -0.75 * eased + claw * 1.25;
+              mesh.userData.armR.rotation.x = -0.75 * eased - claw * 1.25;
+              mesh.userData.armL.rotation.z = 0.58 * eased;
+              mesh.userData.armR.rotation.z = -0.58 * eased;
+            } else {
+              const hand = first ? impact : -impact;
+              mesh.userData.armR.rotation.x = -0.45 * eased + hand * 1.55;
+              mesh.userData.armL.rotation.x = -0.20 * eased - hand * 0.35;
+              mesh.userData.armR.rotation.z = -0.38 * eased + hand * 0.34;
+              mesh.userData.armL.rotation.z = 0.18 * eased;
+            }
+          }
+          if (a.type === 'doubleSlap' && tp > 0.46 && tp < 0.54 && !a.firstStrikeFx) {
+            a.firstStrikeFx = true;
+            triggerCameraShake(0.08);
+          }
+          if (a.type === 'doubleSlap' && tp > 0.96 && !a.secondStrikeFx) {
+            a.secondStrikeFx = true;
+            triggerCameraShake(0.11);
+          }
+        } else {
+          const tp = (t - strikeEnd) / (1 - strikeEnd);
+          const easedBack = 1 - Math.pow(1 - tp, 3);
+          mesh.position.x = a.baseX + a.dir.x * 0.18 * (1 - easedBack);
+          mesh.position.z = a.baseZ + a.dir.z * 0.18 * (1 - easedBack);
+          mesh.position.y = Math.sin(tp * Math.PI) * 0.035;
+          mesh.rotation.x *= 1 - easedBack;
+          mesh.rotation.y = (enemyBattleModels.includes(mesh) ? 0 : Math.PI) + ((mesh.rotation.y || 0) - (enemyBattleModels.includes(mesh) ? 0 : Math.PI)) * (1 - easedBack);
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0;
+          mesh.rotation.y = enemyBattleModels.includes(mesh) ? 0 : Math.PI;
+          mesh.rotation.z = 0;
+          delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, a.type === 'headbutt' ? 1.0 : 0.8);
+        }
       } else {
         // 通常攻撃: 溜め(振りかぶり)→ 一気に繰り出す → 戻る、の3段階モーションに変更
         // (2026/07/27 修正: 以前は単調な往復の突進(sinカーブ1本)だけで、
@@ -2641,20 +2741,30 @@ function updateAttackMotions() {
 
 /* ---------------------------------------------------------
    ボスの第2形態(フォームチェンジ) (2026/08/11 追加)
-   HPが一定割合を下回った瞬間に一度だけ発動し、見た目(色・大きさ)と
-   攻撃力を変化させる。対象ボスの設定は config.js の BOSS_PHASE2_CONFIGS を参照。
+   初回の撃破ダメージを受けた瞬間に一度だけ発動し、いったん倒れた後に
+   見た目(色・大きさ)・攻撃力を変化させて復帰する。対象ボスの設定は
+   config.js の BOSS_PHASE2_CONFIGS を参照。
 --------------------------------------------------------- */
 function maybeTriggerBossPhase2(e: BattleEnemy): void {
-  if (!e || !e.isBoss || e.isPhase2 || e.hp <= 0) return;
+  if (!e || !e.isBoss || e.isPhase2 || e.hp > 0) return;
   const phase2Configs = window.BOSS_PHASE2_CONFIGS;
   if (typeof phase2Configs === 'undefined') return;
   const cfg = phase2Configs[e.enemyTypeIdx as number];
   if (!cfg) return;
-  if (e.hp / e.maxHp > cfg.triggerHpPct) return;
 
   e.isPhase2 = true;
+  e.alive = true;
+  // 第1形態は「倒された」ことを明確にしてから、第2形態のHPで復帰させる。
+  // reviveHpPct が未設定の既存ボスは50%復帰に統一する。
+  const reviveHpPct = (typeof (cfg as any).reviveHpPct === 'number')
+    ? (cfg as any).reviveHpPct : 0.5;
+  e.hp = Math.max(1, Math.round(e.maxHp * Math.max(0.1, Math.min(0.9, reviveHpPct))));
+  (e as any).defeatHandled = false;
   e.type = Object.assign({}, e.type, {
     atk: Math.round((e.type.atk || 0) * (cfg.atkMult || 1)),
+    phase2MoveName: cfg.phase2MoveName || e.type.phase2MoveName,
+    phase2UltimateDesc: cfg.phase2UltimateDesc || e.type.phase2UltimateDesc,
+    phase2Dialogue: cfg.phase2Dialogue || e.type.phase2Dialogue,
   });
 
   // 見た目の変化: バトル用モデルを再着色 + 一回り大きくする
@@ -2675,6 +2785,21 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(cfg.bannerText || `${e.type.name} 形態変化！`, 'fire');
   if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
   if (typeof window.log === 'function') window.log(cfg.logText || `<b>${e.type.name}の 様子が おかしい…！</b>`);
+  // 第2形態への移行時に専用台詞を一度だけ流す。主人公以外の会話と同じ
+  // 「ほにゃほにゃ」系の発声チップも、台詞ごとに鳴らす。
+  const phase2Dialogue = Array.isArray(cfg.phase2Dialogue) ? cfg.phase2Dialogue : [];
+  if (phase2Dialogue.length > 0) {
+    (e as any).phase2DialogueShown = true;
+    phase2Dialogue.forEach((line: string, index: number) => {
+      setTimeout(() => {
+        if (!window.battleState || e.alive === false || !e.isPhase2) return;
+        if (typeof window.log === 'function') window.log(`<span style="color:var(--red);">${line}</span>`);
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') {
+          window.SFX.dialogueBlip(index % 2 === 0 ? 0.05 : -0.04);
+        }
+      }, 360 + index * 620);
+    });
+  }
   if (typeof window.updateHpBar === 'function') window.updateHpBar();
 }
 
@@ -2769,6 +2894,9 @@ window.triggerEnemyDefeatEffect = triggerEnemyDefeatEffect;
 window.triggerFaintEffect = triggerFaintEffect;
 window.triggerReviveVisual = triggerReviveVisual;
 window.updateAttackMotions = updateAttackMotions;
+// battle-ui.ts のHP更新から呼ばれるフォームチェンジ判定を、実行時にも公開する。
+// これが無いと静的には第2形態の処理が存在していても、実戦では判定が常にスキップされる。
+window.maybeTriggerBossPhase2 = maybeTriggerBossPhase2;
 window.spawnOnigiriRainFX = spawnOnigiriRainFX;
 window.spawnUltimateWeaponFX = spawnUltimateWeaponFX;
 window.spawnBreathBeamFX = spawnBreathBeamFX;

@@ -183,11 +183,15 @@ function resetBattleCameraState(): void {
 }
 
 /**
- * 味方は常時表示のまま、指定したキャラだけ手前に踏み出して強調表示する。
+ * 指定した味方だけを、行動中の主役として一時表示する。
+ * コマンド選択中は敵を見やすくするため味方モデルを隠し、攻撃・回復などの
+ * 演出が始まったときだけこの関数で対象を表示する。
  */
 function showAllyModel(fighter: any, show: boolean = true): void {
   resetAllAllyPoses();
   if (!show || !fighter) return;
+  const allyList: any[] = window.allyModels || [];
+  allyList.forEach((ally: any) => { if (ally) ally.visible = false; });
   const findModelFn = window.findModelFor;
   const m = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
   if (!m) return;
@@ -195,6 +199,7 @@ function showAllyModel(fighter: any, show: boolean = true): void {
   const highlightScale = base * 1.18;
   m.scale.set(highlightScale, highlightScale, highlightScale);
   m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) + 0.55;
+  m.visible = true;
   m.userData.highlighted = true;
 }
 
@@ -203,6 +208,8 @@ function showAllyModel(fighter: any, show: boolean = true): void {
  */
 function highlightAllyModelsForAllOut(fighters: any[]): void {
   resetAllAllyPoses();
+  const allyList: any[] = window.allyModels || [];
+  allyList.forEach((ally: any) => { if (ally) ally.visible = false; });
   const findModelFn = window.findModelFor;
   fighters.forEach(f => {
     const m = typeof findModelFn === 'function' ? findModelFn(f) : null;
@@ -211,6 +218,7 @@ function highlightAllyModelsForAllOut(fighters: any[]): void {
     const highlightScale = base * 1.18;
     m.scale.set(highlightScale, highlightScale, highlightScale);
     m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) + 0.55;
+    m.visible = true;
     m.userData.highlighted = true;
   });
 }
@@ -257,6 +265,8 @@ window.setAllyCommandTurn = setAllyCommandTurn;
 
 function hideAllAllyModels(): void {
   resetAllAllyPoses();
+  const allyList: any[] = window.allyModels || [];
+  allyList.forEach((m: any) => { if (m) m.visible = false; });
 }
 
 /* ---------------------------------------------------------

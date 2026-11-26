@@ -77,12 +77,13 @@ function queueAllOut(special: boolean): boolean {
   const fightersToAct = [activeFighter, ...turnQueue];
   const leadFighter = fightersToAct[0];
   if (!leadFighter) return false;
-  // 総攻撃をキューへ積んだ瞬間のロック対象を保存する。
-  // 実行待ちの間に別のUI更新や敵撃破で targetIdx/isLockedOn が変わっても、
-  // 「押したときにロックしていた敵」を見失わないようにする。
-  const lockedTargetSnapshot: BattleEnemy | null = battleState.isLockedOn
-    ? (battleState.enemies[battleState.targetIdx] || null)
-    : null;
+  // 総攻撃をキューへ積んだ瞬間の選択対象を保存する。
+  // isLockedOn のフラグだけを条件にすると、UI更新や別処理で一瞬フラグが
+  // 外れた時に、総攻撃の途中で currentEnemy() が別の敵へ移ってしまう。
+  // 総攻撃は「その時点で選ばれている敵」に集中させる仕様として、targetIdxの
+  // 実体を必ず保存し、実行中はこの敵オブジェクトを使い続ける。
+  const lockedTargetSnapshot: BattleEnemy | null =
+    battleState.enemies[battleState.targetIdx] || battleState.enemies[0] || null;
   turnQueue = [];
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
@@ -120,7 +121,7 @@ if (btnAllOut) {
   });
 }
 
-declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced?: boolean, comboPlan?: any): Promise<void>;
+declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced?: boolean, comboPlan?: any, lockedTarget?: BattleEnemy | null): Promise<void>;
 declare function canSpendNutrients(list: Nutrient[]): boolean;
 
 /**
@@ -132,9 +133,12 @@ async function executeAllOutAttack(
   fighters: Fighter[],
   allowCoop: boolean = true,
   lockedPlan: any = null,
+  forcedTarget: BattleEnemy | null = null,
 ): Promise<void> {
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
-  const lockedTargetSnapshot = queuedAllOutLockedTarget;
+  // キュー経由だけでなく、特殊総攻撃のフォールバックからも対象を明示的に受け取る。
+  // ここを暗黙の currentEnemy() 任せにすると、途中の targetIdx 更新で別の敵へ移る。
+  const lockedTargetSnapshot = queuedAllOutLockedTarget || forcedTarget;
   queuedAllOutLockedTarget = null;
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStart === 'function') window.SFX.allOutStart();
   updateAllyHpList();
@@ -161,7 +165,7 @@ async function executeAllOutAttack(
         log(stillHave ? 'このコンボは まだ じゅんびちゅう！ ふつうの総攻撃に なった' : '栄養が たりなくなったので ふつうの総攻撃に なった');
       } else {
         const balanced = comboPlan ? comboPlan.isBalanced : (typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition());
-        await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan);
+        await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan, lockedTargetSnapshot);
         return;
       }
     }

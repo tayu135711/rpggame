@@ -283,6 +283,7 @@ html, body {
   transform: translate(-50%, -50%);
   filter: drop-shadow(0 3px 5px rgba(0,0,0,.55));
   transition: opacity .18s ease, filter .18s ease;
+  display: none;
 }
 #dash-stamina-badge.low { color: var(--red); }
 #dash-stamina-badge.empty {
@@ -4941,11 +4942,15 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   flex-direction: column;
 }
 #inventory-list {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 10px 0 12px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px 10px;
   align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .inventory-row {
   display: flex;
@@ -5044,7 +5049,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 
 /* 極端に低い画面だけは、ボタンを失わないため一覧部分を保護する。 */
 @media (max-height: 650px) {
-  #inventory-list { overflow-y: auto; min-height: 0; }
+  #inventory-box { max-height: calc(100vh - 12px); }
 }
 #battle-victory-box { width: min(420px, 92vw); max-height: 84vh; display: flex; flex-direction: column; }
 #battle-victory-rewards {

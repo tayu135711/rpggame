@@ -614,8 +614,9 @@ function spawnCoopFirePillar(cx: number, cz: number, startAt: number, element: s
 --------------------------------------------------------- */
 
 /** 狙う敵: いま狙っている敵(ロックオン/選択中)。生きていなければ最初の生存者 */
-function coopPickTarget(): BattleEnemy | null {
+function coopPickTarget(lockedTarget: BattleEnemy | null = null): BattleEnemy | null {
   if (!battleState || !battleState.enemies) return null;
+  if (lockedTarget && lockedTarget.hp > 0 && battleState.enemies.includes(lockedTarget)) return lockedTarget;
   const alive = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
   if (alive.length === 0) return null;
   const cur = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
@@ -803,14 +804,15 @@ function applyNutrientComboEffects(
 }
 window.applyNutrientComboEffects = applyNutrientComboEffects;
 
-async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced: boolean = false, comboPlan?: any): Promise<void> {
+async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced: boolean = false, comboPlan?: any, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const element = NUTRIENT_ALLOUT_ELEMENT[nutrient];
-  const target = coopPickTarget();
+  const target = coopPickTarget(lockedTarget);
   const tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
   const meshes: (BattleObject3DLike | null)[] = fighters.map((f) => findModelFor(f) || null);
   // 演出に必要なもの(属性・敵・敵のモデル・味方のモデル)が揃っていなければ、いつもの総攻撃にする
   if (!element || !target || !tMesh || meshes.every((m) => !m)) {
-    await executeAllOutAttack(fighters, false);
+    // 特殊総攻撃の準備不足で通常総攻撃へ戻る場合も、最初のロック対象を維持する。
+    await executeAllOutAttack(fighters, false, null, target || lockedTarget);
     return;
   }
 

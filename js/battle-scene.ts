@@ -1372,6 +1372,11 @@ function showBossSpeech(e: BattleEnemy, kind: 'attack' | 'skill' | 'ultimate', c
   const textEl = el.querySelector('.boss-speech-text');
   if (nameEl) nameEl.textContent = bossName;
   if (textEl) textEl.textContent = `「${line}」`;
+  // 主人公以外の発話は、意味のある音声ではなく短い「ほにゃほにゃ」系の
+  // 発声チップで統一する。ボスの吹き出しもストーリー会話と同じ扱いにする。
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') {
+    window.SFX.dialogueBlip(kind === 'ultimate' ? 0.05 : -0.03);
+  }
   el.classList.remove('show');
   void el.offsetWidth; // reflow でアニメーションを再スタートさせる
   el.classList.add('show');

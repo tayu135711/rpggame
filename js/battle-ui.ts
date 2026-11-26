@@ -1025,7 +1025,6 @@ function undoLastQueuedAction(): void {
   activeFighter = lastFighter;
 
   if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
-  if (typeof window.showAllyModel === 'function') window.showAllyModel(activeFighter, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   setActionButtons(true);
   updateCommandUI();
@@ -1674,6 +1673,9 @@ async function resolveRound(): Promise<void> {
       // 2026/08/06 追加: 自分の行動が終わったら、次の行動(特に敵の攻撃)が始まる前に
       // 即座に定位置へ戻す。
       if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+      // resetAllAllyPoses() は姿勢復帰のために visible=true にするので、
+      // 行動が終わったら次の行動まで味方モデルを隠して敵を主役に戻す。
+      if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
       await wait(500);
     }
   } finally {
@@ -1877,6 +1879,11 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     motionUsed = (typeof window.pickEnemyNormalMotion === 'function')
       ? window.pickEnemyNormalMotion(e.type, rand)
       : (rand < 0.2 ? 'spin' : rand < 0.4 ? 'jump' : rand < 0.6 ? 'wobble' : rand < 0.8 ? 'roll' : 'normal');
+    // 通常攻撃の「動き」選択とは別に、敵の系統ごとの手技(平手打ち・爪・頭突き等)を選ぶ。
+    // spin/jump/bolt などの個性ある動きはそのまま優先し、normal のときだけ差し替える。
+    if (motionUsed === 'normal' && typeof window.pickEnemyAttackVariant === 'function') {
+      motionUsed = window.pickEnemyAttackVariant(e.type, motionUsed, Math.random());
+    }
     if (typeof window.triggerAttackMotion === 'function') {
       window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: e.type ? e.type.element : null, targetMesh: targetModel });
     }
@@ -2027,9 +2034,13 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     log(`<span style="color:var(--red);">ちからを かいほうした！</span>`);
   }
 
-  if (e.isPhase2 && e.type.phase2Dialogue) {
+  if (e.isPhase2 && e.type.phase2Dialogue && !(e as any).phase2DialogueShown) {
+    (e as any).phase2DialogueShown = true;
     for (const line of e.type.phase2Dialogue as string[]) {
       log(`<span style="color:var(--red);">${line}</span>`);
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') {
+        window.SFX.dialogueBlip(0);
+      }
       await wait(550);
       if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     }
@@ -2329,7 +2340,10 @@ function finishRoundBookkeeping(): void {
       log(`<span style="color:var(${e.dotColorVar || '--defend'});">${e.type.name}は 「${e.dotLabel || 'どく'}」で ${dotDmg} のダメージを うけた！</span>`);
       e.dotTurns = (e.dotTurns || 0) - 1;
       if (e.dotTurns <= 0) { e.dotPctPerTurn = 0; e.dotLabel = undefined; }
-      if (e.hp <= 0) handleEnemyDefeated(e);
+      if (e.hp <= 0) {
+        if (typeof window.maybeTriggerBossPhase2 === 'function') window.maybeTriggerBossPhase2(e);
+        if (e.hp <= 0) handleEnemyDefeated(e);
+      }
     }
   });
   updateHpBar();

@@ -2031,12 +2031,21 @@ function openInventoryModal() {
   if (modal) modal.style.display = 'flex';
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
+function closeInventoryModal() {
+  const modal = document.getElementById('inventory-modal')!;
+  if (modal) modal.style.display = 'none';
+}
 const openInventoryBtn = document.getElementById('btn-open-inventory')!;
 if (openInventoryBtn) openInventoryBtn.addEventListener('click', openInventoryModal);
 const closeInventoryBtn = document.getElementById('btn-inventory-close')!;
-if (closeInventoryBtn) closeInventoryBtn.addEventListener('click', () => {
-  const modal = document.getElementById('inventory-modal')!;
-  if (modal) modal.style.display = 'none';
+if (closeInventoryBtn) closeInventoryBtn.addEventListener('click', closeInventoryModal);
+// 一覧をスクロールしている途中でも、Escまたは背景クリックで必ず戻れるようにする。
+document.getElementById('inventory-modal')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeInventoryModal();
+});
+document.addEventListener('keydown', (event) => {
+  const modal = document.getElementById('inventory-modal');
+  if (event.key === 'Escape' && modal?.style.display === 'flex') closeInventoryModal();
 });
 
 const exploreDexBtn = document.getElementById('btn-explore-dex')!;

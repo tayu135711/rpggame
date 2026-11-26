@@ -154,6 +154,9 @@ interface BossPhase2Config {
   displaySuffix: string;
   bannerText: string;
   logText: string;
+  phase2MoveName?: string;
+  phase2UltimateDesc?: string;
+  phase2Dialogue?: string[];
 }
 
 /* ---- 迷路パラメータ ---- */
@@ -223,6 +226,13 @@ function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): b
   const activeSegments = Math.ceil(ratio * segments.length);
   segments.forEach((segment, index) => segment.classList.toggle('spent', index >= activeSegments));
   if (count) count.textContent = 'B';
+  // ゲージは常時表示せず、実際にBダッシュが成立している間だけ出す。
+  // キーを押していても停止中・残量切れなら「ダッシュ中」ではないため隠す。
+  const showDashBadge = canDash && wantsDash && isMoving;
+  if (badge) {
+    badge.dataset.dashing = showDashBadge ? 'true' : 'false';
+    badge.style.display = showDashBadge ? 'grid' : 'none';
+  }
   badge?.classList.toggle('low', ratio < 0.25);
   badge?.classList.toggle('empty', ratio <= 0.001);
   if (ratio <= 0.001 && !dashWasEmpty && wantsDash && isMoving) {
@@ -242,11 +252,14 @@ window.updateDashGaugeAnchor = (target: any, camera: any) => {
   point.y += 1.25;
   point.project(camera);
   const visible = point.z > -1 && point.z < 1 && Math.abs(point.x) < 1.15 && Math.abs(point.y) < 1.15;
-  badge.style.display = visible ? 'grid' : 'none';
-  if (visible) {
-    badge.style.left = `${(point.x * 0.5 + 0.5) * window.innerWidth}px`;
-    badge.style.top = `${(-point.y * 0.5 + 0.5) * window.innerHeight}px`;
+  if (badge.dataset.dashing !== 'true' || !visible) {
+    badge.style.display = 'none';
+    return;
   }
+  badge.style.display = 'grid';
+  // キャラクターの頭上中央ではなく、右上に小さく出す(Bダッシュ中の目印)。
+  badge.style.left = `${(point.x * 0.5 + 0.5) * window.innerWidth + 28}px`;
+  badge.style.top = `${(-point.y * 0.5 + 0.5) * window.innerHeight - 28}px`;
 };
 
 // 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する
@@ -1768,9 +1781,51 @@ window.FEATURE_FLAGS = FEATURE_FLAGS;
  * ENEMY_TYPESのインデックス → 設定。HPが triggerHpPct を下回った瞬間に一度だけ発動し、
  * 見た目(色・大きさ)と攻撃力が変化する。EXステージのボスも同じbossTypeIdxを
  * 再利用しているため、対応するEXボスにも自動的に適用される。
- * まずはステージ9の最終ボス「カニロード」に実装。
+ * 序盤〜終盤の複数ボスに実装。ボスごとに色・倍率・第2形態の必殺技名を変える。
  */
 const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
+  9: { // 羊羹将軍
+    triggerHpPct: 0.45,
+    colorHex: 0x160a18,
+    emissiveHex: 0x8d2d78,
+    colorIntensity: 0.38,
+    scaleMult: 1.1,
+    atkMult: 1.28,
+    displaySuffix: '(黒糖覚醒)',
+    bannerText: '羊羹将軍 黒糖覚醒！',
+    logText: '<b>羊羹将軍の表面が割れ、黒糖の力が全身を駆けめぐる…！</b>',
+    phase2MoveName: '黒糖・十文字斬り',
+    phase2UltimateDesc: '黒糖の刃を十文字に振り抜き、パーティ全員を切り裂く',
+    phase2Dialogue: ['羊羹将軍「この甘さは、まだ序の口だ！」'],
+  },
+  13: { // マスクメロン将軍
+    triggerHpPct: 0.5,
+    colorHex: 0x31551f,
+    emissiveHex: 0xd8ff56,
+    colorIntensity: 0.42,
+    scaleMult: 1.12,
+    atkMult: 1.3,
+    displaySuffix: '(完熟)',
+    bannerText: 'マスクメロン将軍 完熟形態！',
+    logText: '<b>マスクメロン将軍の網目が金色に輝き、完熟の香りが戦場を満たす…！</b>',
+    phase2MoveName: '完熟メロン・クロス',
+    phase2UltimateDesc: '完熟の双刃を交差させ、全員へ強烈な斬撃を放つ',
+    phase2Dialogue: ['マスクメロン将軍「いちばん、おいしいところだ！」'],
+  },
+  23: { // うに大王
+    triggerHpPct: 0.5,
+    colorHex: 0x17102f,
+    emissiveHex: 0x7e61ff,
+    colorIntensity: 0.46,
+    scaleMult: 1.14,
+    atkMult: 1.3,
+    displaySuffix: '(開棘)',
+    bannerText: 'うに大王 すべての棘を開いた！',
+    logText: '<b>うに大王の棘が一斉に開き、海の底の怒りがあふれ出す…！</b>',
+    phase2MoveName: '開棘・スパイクレイン',
+    phase2UltimateDesc: '開いた棘を雨のように降らせ、全員を貫く',
+    phase2Dialogue: ['うに大王「近づくな…棘の数は、まだ増える！」'],
+  },
   39: { // カニロード
     triggerHpPct: 0.5,
     colorHex: 0x1a0805,
@@ -1781,6 +1836,23 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     displaySuffix: '(真の姿)',
     bannerText: 'カニロード 真の姿を あらわした！',
     logText: '<b>カニロードの こうらが ひび割れ、内側から まっ赤な いかりが あふれ出す…！</b>',
+    phase2MoveName: 'まっ赤な十文字ばさみ',
+    phase2UltimateDesc: '真の姿となったカニロードが、こうらの奥底からありったけの力をこめて繰り出す渾身の交差斬り',
+    phase2Dialogue: ['カニロード「……もう、てかげんは なしだ。」', 'カニロード「これでもくらえ！ 我が 最強技ッ！」'],
+  },
+  41: { // マロンライダー
+    triggerHpPct: 0.5,
+    colorHex: 0x3d1d0f,
+    emissiveHex: 0xff8a32,
+    colorIntensity: 0.48,
+    scaleMult: 1.16,
+    atkMult: 1.32,
+    displaySuffix: '(焦熱)',
+    bannerText: 'マロンライダー 焦熱形態！',
+    logText: '<b>マロンライダーの殻が赤熱し、焼けるような吐息をまとった…！</b>',
+    phase2MoveName: '焦熱マロンブレス',
+    phase2UltimateDesc: '焦熱の吐息を正面から放ち、パーティ全員を焼き払う',
+    phase2Dialogue: ['マロンライダー「この熱さに、耐えられるかな？」'],
   },
 };
 

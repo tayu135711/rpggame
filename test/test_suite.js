@@ -803,14 +803,14 @@ test('spawnBoss: currentStageNoが1/2/3の時にそれぞれ専用倍率を使�
 // ---------------------------------------------------------
 console.log('\n--- 16. 2026-09-11 Bug Fix Tests ---');
 
-test('executeAllOutAttack: ロック対象が倒れた後もfocusTargetで新しい1体に集中攻撃が続く(バラバラに攻撃しない)', () => {
+test('executeAllOutAttack: ロック対象が倒れた後は次の敵へ自動移動しない', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const fnMatch = src.match(/async function executeAllOutAttack[\s\S]*?\n}\n/);
   assert.ok(fnMatch, 'executeAllOutAttack関数が見つかること');
   const body = fnMatch[0];
   assert.ok(body.includes('focusTarget'), 'focusTarget変数でロック中の集中攻撃対象を追跡していること');
-  assert.ok(/if \(!focusTarget \|\| focusTarget\.hp <= 0\) focusTarget = aliveEnemies\[0\]/.test(body),
-    '対象が倒れたら次の1体だけを選び直し、以後はそれに集中する形になっていること');
+  assert.ok(/if \(!focusTarget \|\| focusTarget\.hp <= 0\) break;/.test(body),
+    '対象が倒れたら総攻撃をそこで終え、次の敵へ自動移動しないこと');
 });
 
 test('executeSupportSkill/executeAttackSkill: 通常わざではtriggerSkillCutIn(必殺技専用演出)を呼んでいない', () => {
@@ -1044,7 +1044,8 @@ test('executeMagicForkAttack: 通常こうげきより高い基礎倍率(FORK_BA
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const idx = src.indexOf('async function executeMagicForkAttack');
   assert.ok(idx !== -1, 'executeMagicForkAttack関数が見つかること');
-  const body = src.slice(idx, idx + 2500);
+  // 関数本体が長くなっても、残り回数の判定まで含めて確認する。
+  const body = src.slice(idx, idx + 4500);
   assert.ok(/FORK_BASE_MULT\s*=\s*1\.6/.test(body), '基礎倍率が通常こうげき(1.0相当)より高いこと');
   assert.ok(body.includes('window.showFinisherDrawMinigame'), 'とどめミニゲームを呼んでいること');
   assert.ok(body.includes('tierMult'), 'ミニゲームの結果倍率をダメージに反映していること');
@@ -1053,7 +1054,8 @@ test('executeMagicForkAttack: 通常こうげきより高い基礎倍率(FORK_BA
 test('battle-ui.ts: setActionButtonsでフォークボタンの表示/残り回数/グレーアウトが管理されている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-ui.ts'), 'utf8');
   const idx = src.indexOf('function setActionButtons');
-  const body = src.slice(idx, idx + 1500);
+  // setActionButtons本体が長くなっても、フォークの残り回数判定まで確認する。
+  const body = src.slice(idx, idx + 4500);
   assert.ok(body.includes('window.storyFlags.hasMagicFork'), 'hasMagicForkで表示を切り替えていること');
   assert.ok(body.includes('battleState.forkUsesRemaining'), '残り回数を見ていること');
   assert.ok(body.includes('usesLeft <= 0'), '残り回数が尽きたらグレーアウトすること');
@@ -2403,10 +2405,10 @@ test('食べる演出: 主人公の3D食事シーンと受け継いだ栄養名�
   assert.ok(html.includes('id="meal-eat-food"') && html.includes('id="meal-eat-nutrient"') && html.includes('id="meal-eat-stage"'), '食べるもの・受け継ぐ力・主人公の演出ステージを表示する');
   assert.ok(!mealOverlay.includes('🍱') && !mealOverlay.includes('meal-eat-bento'), '食事演出に絵文字のお弁当を使わない');
   assert.ok(stomach.includes('playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : \'\')'), '食べた栄養名を演出へ渡す');
-  assert.ok(stomach.includes('手を合わせて、命に感謝する') && stomach.includes('ひと口ずつ、たいせつに味わう'), '食前の感謝から食べる所作へ順番に進む');
+  assert.ok(stomach.includes("caption.textContent = '食べ物を手に取る……'") && stomach.includes('ひと口ずつ、たいせつに味わう'), '食べ物を手に取る所作から食べる所作へ順番に進む');
   assert.ok(!stomach.includes('いただきます') && !islandLife.includes('いただきます'), '食事中に「いただきます」の文言は出さない');
   assert.ok(stomach.includes('party-modal') && stomach.includes('inventory-modal') && stomach.includes('fighterEatReturnDisplays'), '3D所作を見せる間だけ操作画面を退け、終了後に戻す');
-  assert.ok(islandStage.includes('window.playIslandPlayerEatingAnimation') && islandStage.includes('leftRotation: [-0.08, 0, 1.0]') && islandStage.includes('leftRotation: [-0.52, 0, 0.95]'), '主人公の両腕を合わせ、口元へ運んでから元の姿勢へ戻す');
+  assert.ok(islandStage.includes('window.playIslandPlayerEatingAnimation') && islandStage.includes('leftRotation: [-0.18, 0.06, 0.18]') && islandStage.includes('leftRotation: [-0.42, 0.08, 0.14]') && islandStage.includes('rightRotation: [-0.85, -0.12, -0.12]'), '主人公が右手で食べ物を口元へ運び、左手は自然に添えてから元の姿勢へ戻す');
   assert.ok(islandStage.includes('eyesClosed') && islandStage.includes('duration = 3200'), '感謝の間に目を閉じる演技があり、時間で確実に姿勢を戻す');
   assert.ok(islandStage.includes('function createIslandMealFood()') && islandStage.includes('new THREE.SphereGeometry(0.16') && islandStage.includes('isMealFood = true') && islandStage.includes('cameraFov: islandCamera.fov'), '3Dの食べ物を口元へ運び、食事シーン用カメラを復元する');
   assert.ok(islandLife.includes('window.playFighterEatAnimation(meal.name, meal.description)'), 'おべんとうも同じ食事モーションを使う');

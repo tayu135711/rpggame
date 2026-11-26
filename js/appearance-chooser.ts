@@ -215,8 +215,9 @@ function openAppearanceChooser(onDone: () => void): void {
   // 2026/11/12 追加: 3Dモデルの主人公が使えるときは、18種類の見た目から選ぶ画面にする(性別・かみがたは、このモデルには無い)
   const genderLabelEl = document.getElementById('appearance-gender-label');
   const styleLabelEl = document.getElementById('appearance-style-label');
+  const currentEl = document.getElementById('appearance-current-selection');
   if (typeof window.isBlockyHeroEnabled === 'function' && window.isBlockyHeroEnabled() && Array.isArray(window.BLOCKY_SKINS)) {
-    openBlockySkinChooser({ modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl }, onDone);
+    openBlockySkinChooser({ modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl, currentEl }, onDone);
     return;
   }
   // 従来の選択画面(3Dモデルが読み込めなかったとき): 前回の表示を元に戻す
@@ -350,10 +351,10 @@ function openAppearanceChooser(onDone: () => void): void {
 interface BlockyChooserEls {
   modal: HTMLElement; optionsEl: HTMLElement; genderEl: HTMLElement; startBtn: HTMLElement;
   canvas: HTMLCanvasElement | null; fallback: HTMLImageElement | null; nameEl: HTMLElement | null;
-  genderLabelEl: HTMLElement | null; styleLabelEl: HTMLElement | null;
+  genderLabelEl: HTMLElement | null; styleLabelEl: HTMLElement | null; currentEl: HTMLElement | null;
 }
 function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void {
-  const { modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl } = els;
+  const { modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl, currentEl } = els;
   /* 2026/11/19 変更: 選べるのは BLOCKY_PLAYER_SKINS(6種類)だけ。すでに別の見た目を使っているセーブは、その1つも並べて困らないようにする */ const skins: { id: string; label: string }[] = ((): { id: string; label: string }[] => { const base: { id: string; label: string }[] = window.BLOCKY_PLAYER_SKINS || window.BLOCKY_SKINS; const cur = window.sanitizeBlockySkin(TRAINER.skin); return base.some(s => s.id === cur) ? base : [...base, ...window.BLOCKY_SKINS.filter((s: { id: string }) => s.id === cur)]; })();
   appearancePendingDone = onDone;
   let skin: string = window.sanitizeBlockySkin(TRAINER.skin);
@@ -362,13 +363,13 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
 
   genderEl.hidden = true;
   if (genderLabelEl) genderLabelEl.hidden = true;
-  if (styleLabelEl) styleLabelEl.textContent = `みためをえらぶ(${skins.length}しゅるい)`;
+  if (styleLabelEl) styleLabelEl.textContent = `② 見た目をえらぶ（${skins.length}しゅるい）`;
   optionsEl.classList.add('skin-grid');
 
   const labelOf = (id: string) => (skins.find(s => s.id === id) || skins[0]!).label;
   const renderButtons = () => {
-    optionsEl.innerHTML = skins.map(s => `<button class="appearance-choice appearance-skin ${s.id === skin ? 'selected' : ''}" data-skin="${s.id}" type="button" role="radio" aria-checked="${s.id === skin}" aria-label="${s.label}" title="${s.label}">
-      <img class="appearance-choice-thumb" src="images/models/blocky/Previews/character-${s.id}.png" alt="" draggable="false"><span class="appearance-check" aria-hidden="true">✓</span>
+    optionsEl.innerHTML = skins.map((s, i) => `<button class="appearance-choice appearance-skin ${s.id === skin ? 'selected' : ''}" data-skin="${s.id}" type="button" role="radio" aria-checked="${s.id === skin}" aria-label="${i + 1}番 ${s.label}" title="${s.label}">
+      <span class="appearance-choice-number" aria-hidden="true">${i + 1}</span><img class="appearance-choice-thumb" src="images/models/blocky/Previews/character-${s.id}.png" alt="${s.label}" draggable="false"><span class="appearance-choice-copy"><strong>${s.label}</strong><small>この見た目を選ぶ</small></span><span class="appearance-check" aria-hidden="true">✓</span>
     </button>`).join('');
   };
   const playSelectSound = () => {
@@ -378,7 +379,8 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
   };
   const updatePreview = () => {
     appearancePreviewSkin = skin;
-    if (nameEl) nameEl.textContent = labelOf(skin);
+    if (nameEl) nameEl.textContent = `選択中：${labelOf(skin)}`;
+    if (currentEl) currentEl.textContent = `選択中：${labelOf(skin)}　（${skins.findIndex(s => s.id === skin) + 1}番）`;
     if (appearancePreview) appearanceSetPreviewModel('short', 'boy');
   };
   /** 選んだ見た目をゲーム本体(フィールド/島/アイコン)へ反映する。絵が届いてから作り直す */
@@ -431,7 +433,7 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
     const ok = !!canvas && appearanceStartPreview(canvas, 'short', 'boy');
     if (canvas) canvas.style.display = ok ? 'block' : 'none';
     if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = `images/models/blocky/Previews/character-${skin}.png`; }
-    if (nameEl) nameEl.textContent = labelOf(skin);
+    if (nameEl) nameEl.textContent = `選択中：${labelOf(skin)}`;
   };
   requestAnimationFrame(startPreview);
   applyToGame();

@@ -830,15 +830,12 @@ function updateCameraShake(): void {
     battleCameraCurrentPos.copy(targetPos);
     battleCameraCurrentLook.copy(targetLook);
   } else {
-    // 緩急のあるカメラワーク:
-    // アクション開始時も標的を追える速さに留め、ズーム先を見失わないようにする
-    // 待機復帰時(idle)は余韻を残して滑らかに戻る(緩: 0.09)
-    const isReturningToIdle = (battleCameraMode === 'idle');
-    let lerpSpeed = isReturningToIdle ? 0.09 : (battleCameraMode === 'action' ? 0.15 : 0.13);
-    // カットが終わった直後は、通常カメラへゆっくり戻る(2026/11/17: 急に引き戻されて目が回るため)
-    if (cineIsReturningSlow(now)) lerpSpeed = Math.min(lerpSpeed, 0.1);
-    battleCameraCurrentPos.lerp(targetPos, lerpSpeed);
-    battleCameraCurrentLook.lerp(targetLook, lerpSpeed);
+    // 2026/11/26: カメラは「追いかけるように徐々に動く」のではなく、
+    // face / side / impact / idle の各カット開始時に切り替える。
+    // cineCut中はcineComputePoseが担当し、それ以外はこのスナップで次の場面を
+    // はっきり見せる。攻撃中に画面中央が流れ続ける見づらさを避ける。
+    battleCameraCurrentPos.copy(targetPos);
+    battleCameraCurrentLook.copy(targetLook);
   }
 
   const cam = window.battleCamera;

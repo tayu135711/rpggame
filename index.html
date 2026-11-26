@@ -113,14 +113,16 @@
   <span id="stamina-count">3/3</span>
 </div>
 
-<!-- ダッシュゲージ: B/Shiftで消費し、走っていない間に回復する -->
-<div id="dash-stamina-badge" class="tag-panel" aria-label="ダッシュスタミナ">
-  <span class="icon-kanji-badge dash-icon" title="ダッシュ">走</span>
-  <div class="dash-stamina-copy">
-    <span>ダッシュ</span>
-    <div class="dash-stamina-track"><div id="dash-stamina-fill"></div></div>
+<!-- ダッシュゲージ: B/Shiftで消費する、プレイヤー追従型の円形ゲージ -->
+<div id="dash-stamina-badge" class="dash-stamina-radial" aria-label="ダッシュスタミナ">
+  <div id="dash-stamina-ring" aria-hidden="true">
+    <span data-dash-segment="0"></span><span data-dash-segment="1"></span>
+    <span data-dash-segment="2"></span><span data-dash-segment="3"></span>
+    <span data-dash-segment="4"></span><span data-dash-segment="5"></span>
+    <span data-dash-segment="6"></span><span data-dash-segment="7"></span>
+    <span data-dash-segment="8"></span><span data-dash-segment="9"></span>
   </div>
-  <span id="dash-stamina-count">100/100</span>
+  <span id="dash-stamina-count" aria-label="ダッシュ残量">B</span>
 </div>
 
 <!-- 食中毒ステータスバッジ (2026/08/16 追加・仕様会議⑪追補)
@@ -402,6 +404,7 @@
         <div class="appearance-group-label" id="appearance-gender-label">① 男の子・女の子</div>
         <div id="appearance-gender-options" role="radiogroup" aria-labelledby="appearance-gender-label"></div>
         <div class="appearance-group-label" id="appearance-style-label">② かみがた・かざり</div>
+        <div id="appearance-current-selection" class="appearance-current-selection" aria-live="polite"></div>
         <div id="appearance-options" role="radiogroup" aria-labelledby="appearance-style-label"></div>
       </div>
     </div>
@@ -1305,32 +1308,34 @@
     <div id="ally-draw-form">
       <div id="ally-draw-guide"><span class="ally-draw-guide-icon">✦</span><span>色と筆をえらんで、キャンバスに相棒を描こう</span></div>
       <canvas id="ally-draw-canvas"></canvas>
-      <div class="ally-draw-section-title">色をえらぶ</div>
-      <div id="ally-draw-palette" aria-label="描画色">
+      <div id="ally-draw-controls">
+        <div class="ally-draw-section-title">色をえらぶ</div>
+        <div id="ally-draw-palette" aria-label="描画色">
         <button class="ally-draw-swatch selected" data-element="fire"   style="background:#c8361a;" title="炎"></button>
         <button class="ally-draw-swatch"          data-element="water"  style="background:#1460b0;" title="水"></button>
         <button class="ally-draw-swatch"          data-element="nature" style="background:#246e2e;" title="自然"></button>
         <button class="ally-draw-swatch"          data-element="dark"   style="background:#5a24a0;" title="闇"></button>
         <button class="ally-draw-swatch"          data-element="light"  style="background:#b07800;" title="光"></button>
-      </div>
-      <div id="ally-draw-section-title-brush" class="ally-draw-section-title">筆をえらぶ</div>
-      <div id="ally-draw-brushes" aria-label="筆の種類">
+        </div>
+        <div id="ally-draw-section-title-brush" class="ally-draw-section-title">筆をえらぶ</div>
+        <div id="ally-draw-brushes" aria-label="筆の種類">
         <button type="button" class="ally-draw-brush selected" data-brush="marker"><span>●</span><small>マーカー</small></button>
         <button type="button" class="ally-draw-brush" data-brush="pencil"><span>✎</span><small>えんぴつ</small></button>
         <button type="button" class="ally-draw-brush" data-brush="crayon"><span>▰</span><small>クレヨン</small></button>
         <button type="button" class="ally-draw-brush" data-brush="spray"><span>⁙</span><small>スプレー</small></button>
         <button type="button" class="ally-draw-brush" data-brush="stamp"><span>✦</span><small>スタンプ</small></button>
-      </div>
-      <div id="ally-draw-element-label">色：炎　筆：マーカー</div>
-      <div id="ally-draw-name-row">
+        </div>
+        <div id="ally-draw-element-label">色：炎　筆：マーカー</div>
+        <div id="ally-draw-name-row">
         <label for="ally-draw-name-input">なまえ（空欄でもOK）</label>
         <input id="ally-draw-name-input" type="text" maxlength="10" placeholder="じぶんの相棒">
-      </div>
-      <div id="ally-draw-hint">色と筆をえらんで、キャンバスに描いてみよう</div>
-      <div id="ally-draw-buttons">
+        </div>
+        <div id="ally-draw-hint">色と筆をえらんで、キャンバスに描いてみよう</div>
+        <div id="ally-draw-buttons">
         <button class="btn btn-subtle" id="btn-ally-draw-undo" type="button" disabled>1手もどす</button>
         <button class="btn btn-danger" id="btn-ally-draw-clear">やりなおす</button>
         <button class="btn btn-ok" id="btn-ally-draw-done">できた！</button>
+        </div>
       </div>
     </div>
     <!-- 2026/09/27 追加: 「できた！」の直後、正式加入する前に一度だけ見せる誕生リビール。

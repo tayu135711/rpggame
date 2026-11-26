@@ -211,22 +211,43 @@ const DASH_STAMINA_MAX = 100;
 const DASH_STAMINA_DRAIN_PER_SEC = 34;
 const DASH_STAMINA_RECOVER_PER_SEC = 24;
 let dashStamina = DASH_STAMINA_MAX;
+let dashWasEmpty = false;
 function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): boolean {
   const canDash = wantsDash && isMoving && dashStamina > 0.5;
   if (canDash) dashStamina = Math.max(0, dashStamina - DASH_STAMINA_DRAIN_PER_SEC * Math.max(0, dt));
   else dashStamina = Math.min(DASH_STAMINA_MAX, dashStamina + DASH_STAMINA_RECOVER_PER_SEC * Math.max(0, dt));
   const badge = document.getElementById('dash-stamina-badge');
-  const fill = document.getElementById('dash-stamina-fill') as HTMLElement | null;
   const count = document.getElementById('dash-stamina-count');
   const ratio = dashStamina / DASH_STAMINA_MAX;
-  if (fill) fill.style.width = `${Math.round(ratio * 100)}%`;
-  if (count) count.textContent = `${Math.ceil(dashStamina)}/${DASH_STAMINA_MAX}`;
+  const segments = document.querySelectorAll<HTMLElement>('[data-dash-segment]');
+  const activeSegments = Math.ceil(ratio * segments.length);
+  segments.forEach((segment, index) => segment.classList.toggle('spent', index >= activeSegments));
+  if (count) count.textContent = 'B';
   badge?.classList.toggle('low', ratio < 0.25);
   badge?.classList.toggle('empty', ratio <= 0.001);
+  if (ratio <= 0.001 && !dashWasEmpty && wantsDash && isMoving) {
+    if (typeof window.triggerDashExhaustion === 'function') window.triggerDashExhaustion();
+  }
+  dashWasEmpty = ratio <= 0.001;
   return canDash;
 }
 window.updateDashStamina = updateDashStamina;
 window.getDashStamina = () => dashStamina;
+
+// ダッシュゲージを3Dプレイヤーの頭上へ投影する。カメラが無い画面では現在位置を維持する。
+window.updateDashGaugeAnchor = (target: any, camera: any) => {
+  const badge = document.getElementById('dash-stamina-badge');
+  if (!badge || !target || !camera || typeof target.getWorldPosition !== 'function') return;
+  const point = target.getWorldPosition(new THREE.Vector3());
+  point.y += 1.25;
+  point.project(camera);
+  const visible = point.z > -1 && point.z < 1 && Math.abs(point.x) < 1.15 && Math.abs(point.y) < 1.15;
+  badge.style.display = visible ? 'grid' : 'none';
+  if (visible) {
+    badge.style.left = `${(point.x * 0.5 + 0.5) * window.innerWidth}px`;
+    badge.style.top = `${(-point.y * 0.5 + 0.5) * window.innerHeight}px`;
+  }
+};
 
 // 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する
 // 2026/11/09 調整: 探索時の視認性向上のため、主人公・NPC・仲間を一括で約30%拡大
@@ -431,7 +452,7 @@ const RARITY_TOTAL   = RARITY_WEIGHTS.reduce((a, b) => a + b, 0); // = 100
  * ひねりのある仕様。捕獲成功時に星5(最高レアリティ)が確定する。
  */
 const DISCOUNT_STICKER_CHANCE = 0.08; // 雑魚敵の8%につく(ボスにはつけない)
-const DISCOUNT_STICKER_EXP_MULT = 8; // レア個体はメタルスライムのように経験値が多い
+const DISCOUNT_STICKER_EXP_MULT = 30; // 3割引き個体は通常の3000%の経験値
 
 function rollRarity(): Rarity {
   let r = Math.random() * RARITY_TOTAL;
@@ -1482,6 +1503,8 @@ const STAGE12_BOSS_TYPE_IDX = 41;
 
 /** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用。ボスらしい迫力あるサイズに) */
 const BOSS_SCALE_MULT = 2.3;
+/** 探索中のボスは通常敵と見分けやすいよう、戦闘倍率よりさらに大きく表示する。 */
+const FIELD_BOSS_SCALE_MULT = 3.6;
 
 /**
  * ボスのHP倍率 (spawnBossでbaseHpに掛ける値)。
@@ -2034,6 +2057,7 @@ window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;
 window.HEAL_SPOT_RESET_DIST = HEAL_SPOT_RESET_DIST;
 window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 window.BOSS_SCALE_MULT = BOSS_SCALE_MULT;
+window.FIELD_BOSS_SCALE_MULT = FIELD_BOSS_SCALE_MULT;
 window.BOSS_CATCH_PENALTY = BOSS_CATCH_PENALTY;
 window.DISCOUNT_STICKER_CHANCE = DISCOUNT_STICKER_CHANCE;
 window.DISCOUNT_STICKER_EXP_MULT = DISCOUNT_STICKER_EXP_MULT;

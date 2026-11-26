@@ -540,6 +540,7 @@ function animate() {
     if (!movingInput && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
     updateWalkAnimation(player, dt, Math.hypot(dx, dz) > 0.05);
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
+    if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(player, camera);
     updateFieldFollowers(dt);
     updateTorches();
     if (typeof updateMazeWarpZones === 'function') updateMazeWarpZones(dt);

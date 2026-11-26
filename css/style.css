@@ -237,6 +237,8 @@ html, body {
   position: fixed;
   top: 14px;
   left: 14px;
+  max-width: min(360px, calc(100vw - 28px));
+  box-sizing: border-box;
   color: var(--ink);
   padding: 10px 16px;
   font-size: 13px;
@@ -248,8 +250,9 @@ html, body {
 /* スタミナ表示 (2026/07/26 追加) */
 #stamina-badge {
   position: fixed;
-  top: 14px;
-  left: 200px;
+  /* HUDの右隣ではなく、HUDの下へ積む。説明文が2行以上でも重ならない。 */
+  top: 82px;
+  left: 14px;
   color: var(--ink);
   padding: 8px 14px;
   font-size: 13px;
@@ -263,42 +266,77 @@ html, body {
 #stamina-badge.low { color: var(--red); }
 .icon-stamina { font-size: 14px; }
 
-/* B/Shiftダッシュ用の目視ゲージ。胃袋(stamina)とは別の、移動専用リソース。 */
+/* B/Shiftダッシュ用の目視ゲージ。プレイヤー頭上に追従する10分割の円形表示。 */
 #dash-stamina-badge {
   position: fixed;
-  top: 82px;
-  left: 14px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 172px;
-  padding: 6px 10px;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 850;
-  z-index: 4;
+  left: 50%;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  color: var(--c-amber-50);
+  font-size: 15px;
+  font-weight: 900;
+  z-index: 8;
   pointer-events: none;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.55));
+  transition: opacity .18s ease, filter .18s ease;
 }
 #dash-stamina-badge.low { color: var(--red); }
-#dash-stamina-badge.empty { opacity: .72; }
-.dash-icon { color: var(--c-blue-800); background: var(--c-cyan-200); }
-.dash-stamina-copy { flex: 1 1 auto; min-width: 0; }
-.dash-stamina-copy > span { display: block; line-height: 1.1; }
-.dash-stamina-track {
-  height: 8px;
-  margin-top: 4px;
-  overflow: hidden;
-  border: 1px solid var(--ink);
+#dash-stamina-badge.empty {
+  opacity: .92;
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.7));
+}
+#dash-stamina-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+#dash-stamina-ring span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 17px;
   border-radius: 5px;
-  background: rgba(20, 24, 32, .28);
+  background: var(--c-amber-200b);
+  box-shadow: 0 0 5px rgba(255, 223, 69, .9);
+  transform-origin: 50% 29px;
+  transform: translate(-50%, -50%) rotate(calc(var(--dash-i) * 36deg)) translateY(-21px);
+  transition: background .12s ease, box-shadow .12s ease;
 }
-#dash-stamina-fill {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, var(--c-cyan-400), var(--c-blue-600));
-  transition: width .12s linear, background .2s ease;
+#dash-stamina-ring span:nth-child(1) { --dash-i: 0; }
+#dash-stamina-ring span:nth-child(2) { --dash-i: 1; }
+#dash-stamina-ring span:nth-child(3) { --dash-i: 2; }
+#dash-stamina-ring span:nth-child(4) { --dash-i: 3; }
+#dash-stamina-ring span:nth-child(5) { --dash-i: 4; }
+#dash-stamina-ring span:nth-child(6) { --dash-i: 5; }
+#dash-stamina-ring span:nth-child(7) { --dash-i: 6; }
+#dash-stamina-ring span:nth-child(8) { --dash-i: 7; }
+#dash-stamina-ring span:nth-child(9) { --dash-i: 8; }
+#dash-stamina-ring span:nth-child(10) { --dash-i: 9; }
+#dash-stamina-ring span.spent {
+  background: var(--c-gray-950);
+  box-shadow: inset 0 0 2px rgba(255,255,255,.15);
 }
-#dash-stamina-badge.low #dash-stamina-fill { background: var(--red); }
+#dash-stamina-badge.low #dash-stamina-ring span:not(.spent) {
+  background: var(--c-red-500);
+  box-shadow: 0 0 5px rgba(255, 75, 65, .85);
+}
+#dash-stamina-badge #dash-stamina-count {
+  position: relative;
+  z-index: 1;
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(25, 30, 38, .88);
+  border: 2px solid rgba(255, 247, 205, .9);
+  color: var(--c-amber-50);
+}
 .icon-kanji-badge {
   display: inline-flex;
   align-items: center;
@@ -435,9 +473,10 @@ html, body {
 /* 探索中メニュー(パーティ・リタイア) (2026/08/03 追加) */
 #explore-menu-buttons {
   position: fixed;
-  top: 14px;
+  /* HUD・胃袋・ダッシュゲージの下から開始する。 */
+  top: 184px;
   left: 14px;
-  margin-top: 62px;
+  margin-top: 0;
   display: none;
   flex-direction: column;
   gap: 6px;
@@ -4892,14 +4931,28 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 
 /* 2026/08/06 追加: もちものメニュー */
 #inventory-modal { z-index: var(--z-modal); }
-/* 2026/09/01 修正: 「かざりもの」欄の追加で行数が増えたため、縦にはみ出さないようスクロール対応 */
-#inventory-box { width: min(360px, 90vw); max-height: 82vh; overflow-y: auto; }
-#inventory-list { margin: 14px 0; display: flex; flex-direction: column; gap: 8px; }
+/* 2026/11/26 更新: もちものは縦一列で長くなりすぎていたため、PCでは2列の一覧にする。
+   通常の画面高なら、タイトル・一覧・とじるまでを一画面に収める。 */
+#inventory-box {
+  width: min(820px, calc(100vw - 28px));
+  max-height: calc(100vh - 28px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+#inventory-list {
+  margin: 10px 0 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+  align-content: start;
+}
 .inventory-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  min-height: 44px;
+  padding: 6px 10px;
   background: var(--paper);
   border: 2px solid var(--ink);
   border-radius: 10px;
@@ -4916,7 +4969,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .inventory-row.empty .inventory-row-value { color: var(--ink); }
 /* 2026/09/01 追加: もちものメニュー内の「かざりもの」セクション見出し・空欄メッセージ */
 .inventory-section-title {
-  margin: 14px 0 4px;
+  grid-column: 1 / -1;
+  margin: 8px 0 1px;
   padding-top: 8px;
   border-top: 2px dashed var(--ink);
   font-weight: 800;
@@ -4924,6 +4978,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   opacity: 0.85;
 }
 .fish-inventory-heading {
+  grid-column: 1 / -1;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -4934,6 +4989,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .fish-inventory-heading strong { font-size: 13px; }
 .fish-inventory-heading span { font-size: var(--fs-xs); opacity: .7; }
 .fish-inventory-grid {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
@@ -4978,6 +5034,18 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   border-top: none;
 }
 .inventory-empty-note { font-size: 12px; opacity: 0.8; padding: 4px 2px 2px; }
+#inventory-box #btn-inventory-close { flex: 0 0 auto; align-self: center; min-width: 150px; }
+
+@media (max-width: 620px) {
+  #inventory-box { width: min(560px, calc(100vw - 18px)); max-height: calc(100vh - 18px); padding: 14px; }
+  #inventory-list { grid-template-columns: 1fr; }
+  .inventory-section-title, .fish-inventory-heading, .fish-inventory-grid { grid-column: 1; }
+}
+
+/* 極端に低い画面だけは、ボタンを失わないため一覧部分を保護する。 */
+@media (max-height: 650px) {
+  #inventory-list { overflow-y: auto; min-height: 0; }
+}
 #battle-victory-box { width: min(420px, 92vw); max-height: 84vh; display: flex; flex-direction: column; }
 #battle-victory-rewards {
   text-align: center;
@@ -9662,10 +9730,16 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 
 /* ===== 主人公の見た目選択: 3Dモデルの18種類(2026/11/12 追加) ===== */
-#appearance-options.skin-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.appearance-skin { padding: 4px; }
-.appearance-skin .appearance-choice-thumb { width: 100%; height: auto; aspect-ratio: 1; }
-@media (max-width: 560px) { #appearance-options.skin-grid { grid-template-columns: repeat(6, 1fr); } }
+#appearance-options.skin-grid { grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.appearance-current-selection { min-height: 26px; margin: -2px 0 5px; padding: 5px 8px; border: 1px solid rgba(255,211,108,.58); border-radius: 8px; background: rgba(255,211,108,.12); color: var(--c-amber-50); font-size: var(--fs-xs); font-weight: 950; }
+.appearance-skin { padding: 7px 5px 8px; }
+.appearance-skin .appearance-choice-thumb { width: 100%; height: 76px; aspect-ratio: auto; }
+.appearance-skin .appearance-choice-copy { width: 100%; }
+.appearance-skin .appearance-choice-copy strong { font-size: 12px; }
+.appearance-skin .appearance-choice-copy small { color: var(--c-blue-400); font-size: var(--fs-xs); }
+.appearance-choice-number { position: absolute; top: 5px; left: 6px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: rgba(9,20,35,.9); color: var(--c-amber-50); font-size: var(--fs-xs); font-weight: 950; }
+.appearance-skin.selected .appearance-choice-number { background: var(--c-amber-400c); color: var(--white); }
+@media (max-width: 560px) { #appearance-options.skin-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; }.appearance-skin .appearance-choice-thumb { height: 58px; }.appearance-skin .appearance-choice-copy small { display: none; }.appearance-current-selection { font-size: var(--fs-xs); } }
 
 /* ===== 装備変更画面の見やすさ(2026/11/14 追加) =====
    部位の得意な能力(こうげき型など)・「いまより」の差・3Dモデルの主人公の「みため」の名前 */
@@ -11651,15 +11725,27 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 
 /* お絵描き小屋刷新: 描く場所を主役にし、色・筆・操作を段階的に選べるUI */
 #ally-draw-panel {
-  width: min(560px, 100%);
-  max-height: 94vh;
-  padding: 20px 22px 22px;
+  width: min(900px, calc(100% - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
+  padding: 18px 22px 20px;
   gap: 12px;
   border: 3px solid var(--ink);
   border-radius: 22px;
   background: linear-gradient(145deg, var(--paper) 0%, var(--c-amber-50) 100%);
   box-shadow: 8px 8px 0 rgba(43, 37, 64, 0.28), 0 18px 40px rgba(22, 18, 36, 0.3);
 }
+#ally-draw-form {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, 340px);
+  grid-template-areas: "guide guide" "canvas controls";
+  align-items: center;
+  gap: 10px 18px;
+}
+#ally-draw-guide { grid-area: guide; }
+#ally-draw-canvas { grid-area: canvas; justify-self: center; width: min(100%, 520px); height: min(56vh, 520px); max-width: none; aspect-ratio: 1; }
+#ally-draw-controls { grid-area: controls; width: 100%; display: grid; gap: 7px; align-content: center; }
 #ally-draw-title { font-size: 20px; letter-spacing: .02em; }
 #ally-draw-guide {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -11697,7 +11783,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #btn-ally-draw-undo { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
 #btn-ally-draw-undo:disabled { opacity: .4; cursor: not-allowed; }
 @media (max-width: 430px) {
-  #ally-draw-panel { padding: 16px 14px 18px; border-radius: 16px; }
+  #ally-draw-panel { padding: 14px 12px 16px; border-radius: 16px; }
+  #ally-draw-form { grid-template-columns: 1fr; grid-template-areas: "guide" "canvas" "controls"; gap: 8px; }
+  #ally-draw-canvas { width: min(100%, 360px); height: min(42vh, 360px); }
+  #ally-draw-controls { gap: 5px; }
   #ally-draw-title { font-size: 17px; }
   #ally-draw-brushes { gap: 4px; }
   .ally-draw-brush { min-height: 54px; }

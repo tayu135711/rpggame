@@ -2303,11 +2303,11 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
 function addDiscountStickerToMesh(mesh: any): void {
   if (!mesh || typeof document === 'undefined') return;
   const canvas = document.createElement('canvas');
-  canvas.width = 160; canvas.height = 96;
+  canvas.width = 180; canvas.height = 96;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.save();
-  ctx.translate(80, 48);
+  ctx.translate(90, 48);
   ctx.rotate(-0.12);
   ctx.fillStyle = '#e73632';
   ctx.strokeStyle = '#fff5c7';
@@ -2318,13 +2318,13 @@ function addDiscountStickerToMesh(mesh: any): void {
   ctx.fillStyle = '#fff5c7';
   ctx.font = '900 27px sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('値引き', 0, -5);
-  ctx.font = '900 18px sans-serif';
-  ctx.fillText('レア！', 0, 19);
+  ctx.fillText('３割引き！', 0, -5);
+  ctx.font = '900 17px sans-serif';
+  ctx.fillText('EXP 3000％', 0, 19);
   ctx.restore();
   const sticker = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
   sticker.name = 'discount-sticker';
-  sticker.scale.set(0.95, 0.57, 1);
+  sticker.scale.set(1.06, 0.57, 1);
   sticker.position.set(0, 1.05, 0.58);
   mesh.add(sticker);
   mesh.userData.discountSticker = sticker;
@@ -2470,7 +2470,11 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
   // 探索中も雑魚と見分けられるよう、ボスはフィールド上でも大きく表示する。
-  const fieldBossScale = Math.max(2.45, bossScale + 0.85);
+  // フィールドの雑魚と同じ見た目の大きさにならないよう、戦闘用倍率とは分けて
+  // 探索中のボス専用倍率を使う。モデルごとの元サイズ差も吸収するため最低値を設ける。
+  const fieldBossScale = typeof window.FIELD_BOSS_SCALE_MULT === 'number'
+    ? window.FIELD_BOSS_SCALE_MULT
+    : Math.max(3.6, bossScale + 1.3);
   mesh.scale.set(fieldBossScale, fieldBossScale, fieldBossScale);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);

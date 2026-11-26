@@ -1243,10 +1243,19 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   // 2026/11/12 追加: 3Dモデルの主人公は、歩く/待機の動きを切り替えるだけ(手足は動きのデータが動かす)
   if (group && group.userData && group.userData.isBlockyHero) {
     if (typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(group, moving ? 'walk' : 'idle', { loop: true });
+    if (group.userData.dashExhaustionUntil > performance.now()) {
+      const t = performance.now() * 0.012;
+      group.rotation.z = Math.sin(t) * 0.035;
+      group.scale.y = 1 + Math.sin(t * 1.35) * 0.025;
+    } else {
+      group.rotation.z *= 0.85;
+      group.scale.y = 1;
+    }
     return;
   }
   if (!group || !group.userData.legL) return;
   const u = group.userData;
+  const exhausted = u.dashExhaustionUntil > performance.now();
   if (moving) {
     u.walkPhase += dt * 9;
     const swing = Math.sin(u.walkPhase) * 0.55;
@@ -1260,7 +1269,21 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
     u.armL.rotation.x *= 0.8;
     u.armR.rotation.x *= 0.8;
   }
+  if (exhausted) {
+    const breath = Math.sin(performance.now() * 0.012) * 0.18;
+    u.armL.rotation.x = -0.15 + breath;
+    u.armR.rotation.x = -0.15 - breath;
+    if (u.headGroup) u.headGroup.rotation.x = 0.12 + Math.abs(breath) * 0.18;
+    group.rotation.z = Math.sin(performance.now() * 0.009) * 0.025;
+  }
 }
+
+function triggerDashExhaustion(group?: any): void {
+  const target = group || (window as any).player || (window as any).islandPlayer;
+  if (!target?.userData) return;
+  target.userData.dashExhaustionUntil = performance.now() + 1400;
+}
+if (typeof window !== 'undefined') window.triggerDashExhaustion = triggerDashExhaustion;
 
 /** 宝箱操作用: 右手を伸ばす短い演出。金箱/証箱では手に光を掲げる。 */
 function playChestOpenAnimation(chest: any, special: boolean): void {

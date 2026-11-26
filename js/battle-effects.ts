@@ -837,6 +837,8 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     baseY: mesh.position.y,
     meta: meta || {},
     isEnemy: isEnemyAttacker,
+    bossUltimate: !!(meta as any)?.bossUltimate,
+    bossMotion: (meta as any)?.bossMotion || null,
   };
 
   // 2026/11/19 追加: 遠距離の弾の攻撃は、弾の演出(光を溜める→相手へ飛ぶ)を一緒に始める
@@ -2127,6 +2129,49 @@ function updateAttackMotions() {
               mesh.userData.armL.rotation.z += Math.sin(t * Math.PI) * 0.06;
               mesh.userData.armR.rotation.z -= Math.sin(t * Math.PI) * 0.06;
             }
+          }
+
+          // 2026/11/26: ボス必殺技は武器FXだけでなく、本人の構えも技ごとに変える。
+          // 「ためる→発動→余韻」の比率を共通にしつつ、剣/拳/はさみ/槍/ブレスで
+          // 腕の形を変えるため、遠目でもどのボス技か読み取りやすくする。
+          if (a.bossUltimate) {
+            const motion = a.bossMotion || a.type;
+            const charge = Math.min(1, t / 0.38);
+            const release = t < 0.62 ? 0 : Math.min(1, (t - 0.62) / 0.22);
+            const settle = Math.max(0, 1 - Math.max(0, t - 0.84) / 0.16);
+            if (motion === 'sword' || motion === 'dualblade' || motion === 'lavasword' || motion === 'naginata' || motion === 'goldscissors') {
+              mesh.userData.armR.rotation.x = -1.05 * charge + 1.35 * release;
+              mesh.userData.armL.rotation.x = -0.28 * charge + 0.35 * release;
+              mesh.userData.armR.rotation.z = -0.42 * charge;
+              mesh.userData.armL.rotation.z = 0.22 * charge;
+            } else if (motion === 'pincer') {
+              mesh.userData.armL.rotation.x = -0.72 * charge + 0.55 * release;
+              mesh.userData.armR.rotation.x = -0.72 * charge + 0.55 * release;
+              mesh.userData.armL.rotation.z = -0.58 * charge;
+              mesh.userData.armR.rotation.z = 0.58 * charge;
+            } else if (motion === 'spikes' || motion === 'dualspear' || motion === 'towershield') {
+              mesh.userData.armL.rotation.x = -0.92 * charge + 0.72 * release;
+              mesh.userData.armR.rotation.x = -0.92 * charge + 0.72 * release;
+              mesh.userData.armL.rotation.z = 0.16 * charge;
+              mesh.userData.armR.rotation.z = -0.16 * charge;
+            } else if (motion === 'breath') {
+              const open = Math.sin(Math.min(1, t / 0.62) * Math.PI * 0.5);
+              mesh.userData.armL.rotation.x = -0.48 * open;
+              mesh.userData.armR.rotation.x = -0.48 * open;
+              mesh.userData.armL.rotation.z = -0.5 * open;
+              mesh.userData.armR.rotation.z = 0.5 * open;
+            } else {
+              // fist / breadclub / paddle / scepter: 両腕を高く掲げて叩きつける。
+              mesh.userData.armL.rotation.x = -1.0 * charge + 1.1 * release;
+              mesh.userData.armR.rotation.x = -1.0 * charge + 1.1 * release;
+              mesh.userData.armL.rotation.z = -0.28 * charge;
+              mesh.userData.armR.rotation.z = 0.28 * charge;
+            }
+            // 発動後は一気に戻さず、最後の16%でゆっくり余韻を残す。
+            mesh.userData.armL.rotation.x *= settle;
+            mesh.userData.armR.rotation.x *= settle;
+            mesh.userData.armL.rotation.z *= settle;
+            mesh.userData.armR.rotation.z *= settle;
           }
         } catch (e) {
           // 何かのモデルでarmノードが違う構成でも落ちないよう防御

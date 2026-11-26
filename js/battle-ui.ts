@@ -118,7 +118,10 @@ function updateEnemyIntentPreview(): void {
 }
 
 // 2026/11/25 修正: 攻撃演出が瞬間的に流れないよう、カメラ切替・命中の間を少し長めに取る。
-const BATTLE_PACE_MULT: number = 1.9;
+// 2026/11/26: 攻撃後の余韻と、次のカットを読む時間をさらに確保する。
+// 画面上のモーション自体も battleAnimTimeScale 側で遅くするため、待機時間だけが
+// 不自然に長くならないよう、両方を同じ方向へ調整する。
+const BATTLE_PACE_MULT: number = 2.35;
 // 2026/09/24 追加: 倍速機能とオートバトル
 window.isAutoBattle = false;
 window.battleTimeScale = 1.0;
@@ -126,6 +129,19 @@ window.battleTimeScale = 1.0;
 // 2026/10/22 追加: 戦闘スコープのタイマー一括管理
 // 戦闘が中断(逃走・リタイア・敗北・勝利)した際に、残存タイマーによる画面汚染や不正遷移を防ぐ
 const activeBattleTimeouts: number[] = [];
+// 敗北演出の戻り処理だけは、以前 setTimeout のまま戦闘スコープ外に残っていた。
+// そのため、敗北直後に別のボス戦へ入ると古いコールバックが新しい画面へ
+// 「ゲームオーバー」を一瞬だけ再表示することがあった。
+let gameOverReturnTimeout: number | null = null;
+
+function hideGameOverOverlay(): void {
+  const el = document.getElementById('game-over-overlay');
+  if (!el) return;
+  el.classList.remove('show');
+  el.style.opacity = '0';
+  el.style.pointerEvents = 'none';
+}
+
 function setBattleTimeout(fn: () => void, ms: number): number {
   const id = window.setTimeout(() => {
     const idx = activeBattleTimeouts.indexOf(id);
@@ -641,6 +657,14 @@ function findModelFor(fighter: Fighter): any {
    バトル開始・終了
 --------------------------------------------------------- */
 function startBattle(enemy: BattleEnemy): void {
+  // ボス導入会話は実際の戦闘画面を開く前に始まる場合があるため、
+  // ここでも前の敗北演出を消しておく。actualStartBattle()だけだと、
+  // 会話中に古い「ゲームオーバー」が一瞬見える余地が残る。
+  if (gameOverReturnTimeout !== null) {
+    window.clearTimeout(gameOverReturnTimeout);
+    gameOverReturnTimeout = null;
+  }
+  hideGameOverOverlay();
   // ボス戦は開始前に一言、会話を挟む (初回のみ。2026/07/26 追加)
   if (enemy.isBoss && typeof window.getBossIntroLines === 'function') {
     const lines = window.getBossIntroLines(currentStageNo ?? 1);
@@ -774,9 +798,12 @@ function resetFighterBattleStatus(f: Fighter): void {
 window.resetFighterBattleStatus = resetFighterBattleStatus;
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
-  // 前のゲームオーバー演出が遅延終了中でも、次の戦闘へ表示を持ち越さない。
-  const staleGameOver = document.getElementById('game-over-overlay');
-  if (staleGameOver) staleGameOver.classList.remove('show');
+  // 前の敗北演出の遅延処理と表示を、新しい戦闘へ持ち越さない。
+  if (gameOverReturnTimeout !== null) {
+    window.clearTimeout(gameOverReturnTimeout);
+    gameOverReturnTimeout = null;
+  }
+  hideGameOverOverlay();
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
   (window as any).beginGameRuntimeScope?.('battle');
   // 前の戦闘から残った説明パネルや遮断レイヤーを状態遷移の起点で確実に閉じる。
@@ -2252,9 +2279,10 @@ function finishRoundBookkeeping(): void {
     if (typeof window.coins === 'number') window.coins -= lostCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     setActionButtons(false);
-    setTimeout(() => {
+    gameOverReturnTimeout = setBattleTimeout(() => {
+      gameOverReturnTimeout = null;
       endBattle();
-      if (gameOverEl) gameOverEl.classList.remove('show');
+      hideGameOverOverlay();
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
       if (typeof window.showToast === 'function') {
         window.showToast(lostCoins > 0 ? '島のベッドで 目を覚ました…(コインを落としてしまった)' : '島のベッドで 目を覚ました…');

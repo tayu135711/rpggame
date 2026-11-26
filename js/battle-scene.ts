@@ -28,6 +28,10 @@
 // 「どちらの値を読んでいるのか」が紛らわしかった。
 //   window.battleTimeScale … 倍速ボタンで切り替わる「ユーザー設定の倍率」(battle-ui.ts)
 //   battleAnimTimeScale    … 戦闘演出の仮想時計が実際に使う倍率(スローモーション中は上書きされる)
+// 通常時も少しゆっくり再生し、攻撃の構え・命中・余韻を追いやすくする。
+// 倍速ボタンの倍率はこの基準値に掛け合わせる。
+const BATTLE_ANIMATION_BASE_SCALE = 0.82;
+// 変数名は従来どおり独立させ、実際の通常速度は下の基準倍率を通して設定する。
 let battleAnimTimeScale: number = 1;
 let battleVirtualTime: number = performance.now();
 let battleClockLastReal: number = performance.now();
@@ -41,12 +45,12 @@ function updateBattleClock(): void {
   if (realDt < 0) realDt = 0;
   if (realDt > 250) realDt = 250; // タブが非アクティブだった場合等の巨大ジャンプを防ぐ
   if (battleSlowMoUntilReal && nowReal >= battleSlowMoUntilReal) {
-    battleAnimTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
+    battleAnimTimeScale = BATTLE_ANIMATION_BASE_SCALE * ((typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1);
     battleSlowMoUntilReal = 0;
   }
   // 2026/09/24 修正: スローモーション中以外は、倍速設定(window.battleTimeScale)に追従する
   if (!battleSlowMoUntilReal) {
-    battleAnimTimeScale = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1;
+    battleAnimTimeScale = BATTLE_ANIMATION_BASE_SCALE * ((typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1);
   }
   battleVirtualTime += realDt * battleAnimTimeScale;
 }
@@ -86,7 +90,7 @@ function triggerHitStop(realDurationMs: number): void {
 
 /** 即座に通常速度へ戻す(演出の中断・バトル終了時の保険用)。 */
 function resetBattleTimeScale(): void {
-  battleAnimTimeScale = 1;
+  battleAnimTimeScale = BATTLE_ANIMATION_BASE_SCALE;
   battleSlowMoUntilReal = 0;
 }
 

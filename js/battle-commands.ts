@@ -51,6 +51,8 @@ if (btnMagicFork) {
 //   - 特殊必殺技を押したのにふつうの総攻撃になる(押してから実行までに栄養の選択が変わる・準備中コンボで空振りなど)
 //   - 栄養が胃袋にあると、ふつうの総攻撃が出せない(コマンドボタンまで特殊扱い/準備中でグレーアウト)
 // が起きていた。特殊の場合は「押した瞬間の栄養プラン」を控えておき、実行時はそれを使う。
+let queuedAllOutLockedTarget: BattleEnemy | null = null;
+
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
 
@@ -75,6 +77,12 @@ function queueAllOut(special: boolean): boolean {
   const fightersToAct = [activeFighter, ...turnQueue];
   const leadFighter = fightersToAct[0];
   if (!leadFighter) return false;
+  // 総攻撃をキューへ積んだ瞬間のロック対象を保存する。
+  // 実行待ちの間に別のUI更新や敵撃破で targetIdx/isLockedOn が変わっても、
+  // 「押したときにロックしていた敵」を見失わないようにする。
+  const lockedTargetSnapshot: BattleEnemy | null = battleState.isLockedOn
+    ? (battleState.enemies[battleState.targetIdx] || null)
+    : null;
   turnQueue = [];
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
@@ -82,9 +90,12 @@ function queueAllOut(special: boolean): boolean {
     fighter: leadFighter,
     speed: Math.max(...fightersToAct.map(f => getSpd(f))),
     // ふつう: allowCoop=false で、栄養の連携攻撃には絶対ならない / 特殊: 控えておいたプランで発動
-    run: () => special
-      ? executeAllOutAttack(fightersToAct, true, planSnapshot)
-      : executeNormalAllOutAttack(fightersToAct),
+    run: () => {
+      queuedAllOutLockedTarget = lockedTargetSnapshot;
+      return special
+        ? executeAllOutAttack(fightersToAct, true, planSnapshot)
+        : executeNormalAllOutAttack(fightersToAct);
+    },
     isDefend: false,
   });
   queuedFighters.push(leadFighter);
@@ -117,8 +128,14 @@ declare function canSpendNutrients(list: Nutrient[]): boolean;
  * カメラは1人ずつ寄る演出をやめ、パーティ全体が見えるワイド画面(BATTLE_CAM_ACTION_POS_WIDE)
  * に演出中ずっと固定する。(2026/08/02 追加)
  */
-async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = true, lockedPlan: any = null): Promise<void> {
+async function executeAllOutAttack(
+  fighters: Fighter[],
+  allowCoop: boolean = true,
+  lockedPlan: any = null,
+): Promise<void> {
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
+  const lockedTargetSnapshot = queuedAllOutLockedTarget;
+  queuedAllOutLockedTarget = null;
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStart === 'function') window.SFX.allOutStart();
   updateAllyHpList();
 
@@ -175,9 +192,10 @@ async function executeAllOutAttack(fighters: Fighter[], allowCoop: boolean = tru
   // ループの外で「今回の総攻撃が始まった時点でロックしていた敵そのもの」を一度だけ
   // 捕まえておき、以後はそのオブジェクトのhpだけを見て判定する(battleState.isLockedOnの
   // 変化やtargetIdxのずれに影響されない)。
-  const lockedEnemyAtStart: BattleEnemy | null = battleState.isLockedOn
-    ? ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null)
-    : null;
+  const lockedEnemyAtStart: BattleEnemy | null = lockedTargetSnapshot
+    || (battleState.isLockedOn
+      ? ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null)
+      : null);
 
   let enemyRotation = 0;
   if (!lockedEnemyAtStart) {
@@ -948,7 +966,11 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   const bodyMotionType = ultimateMotion === 'breath' ? 'breath'
     : (ultimateMotion && window.ULTIMATE_WEAPON_CONFIGS ? window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam');
   if (typeof window.triggerAttackMotion === 'function') {
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, bodyMotionType, { element: ultElement });
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, bodyMotionType, {
+      element: ultElement,
+      bossUltimate: true,
+      bossMotion: ultimateMotion || bodyMotionType,
+    });
   }
   if (ultimateMotion === 'breath') {
     if (typeof window.spawnBreathBeamFX === 'function') window.spawnBreathBeamFX(model, ultElement, { x: 0, z: -1 });
@@ -1583,10 +1605,10 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();
 
   const rareExpMult = e.isDiscountSticker
-    ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 8)
+    ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
     : 1;
   const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
-  if (e.isDiscountSticker) log('値引きシールのレア個体！ 経験値が たくさん もらえる！');
+  if (e.isDiscountSticker) log('３割引き！ 経験値3000％！');
   let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
   if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
@@ -1672,7 +1694,7 @@ async function executeCapture(): Promise<void> {
       ? rollFloor(5)
       : rollCapture(e.type);
     if (e.isDiscountSticker) {
-      log(`値引きシールの個体だった……！ まさかの掘り出し物、星5確定だ！`);
+      log(`３割引き個体だった……！ まさかの掘り出し物、星5確定だ！`);
     }
     const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
     const calcLv = (typeof window.calcCaptureLevel === 'function')
@@ -1729,7 +1751,7 @@ async function executeCapture(): Promise<void> {
     }
 
     const rareExpMult = e.isDiscountSticker
-      ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 8)
+      ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
       : 1;
     const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
     let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;

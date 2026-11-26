@@ -1069,8 +1069,14 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     // 2026/09/29 追加: 同じ★でも「ボロい/てつの/きんの」等の接頭語で色を変える
     const hat = createHatMesh((headItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(headItem.name));
     // 装備したことが一目で分かるよう、頭装備は少し大きめにする。
-    hat.scale.setScalar(fitScale * (1.12 + (headItem.rarity || 1) * 0.035));
-    hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
+    // ブロック主人公は頭部のテクスチャ面が大きく、従来の汎用倍率だと
+    // 装備が顔の前へ沈み込んで「オレンジの箱」のように見えることがあった。
+    // 主人公だけ少し小さく、頭頂部より上へ置いて顔と装備の境界を残す。
+    const heroHatScale = model.userData.isBlockyHero
+      ? THREE.MathUtils.clamp(fitScale * 0.82, 0.52, 0.9)
+      : fitScale;
+    hat.scale.setScalar(heroHatScale * (1.12 + (headItem.rarity || 1) * 0.035));
+    hat.position.set(centerX, topY + (model.userData.isBlockyHero ? headHeight * 0.015 : -headHeight * 0.06), centerZ);
     model.add(hat);
   }
   // 3Dモデルの主人公は、服・足の装備を「服の絵」で表す(blockyOutfitParts)ので、マント・ブーツの小物は出さない

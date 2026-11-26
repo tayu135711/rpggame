@@ -663,6 +663,7 @@ function updateIslandPlayer(dt: number) {
   if (!movingInput && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
   updateWalkAnimation(islandPlayer, dt, Math.hypot(dx, dz) > 0.05);
   if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
+  if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(islandPlayer, islandCamera);
   updateItemShopProximity();
   updateDiamondShopProximity();
   updateFusionShopProximity();

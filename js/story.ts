@@ -295,6 +295,18 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
     setTimeout(() => showDialogue(lines, onComplete), 300);
     return;
   }
+  // 2026/11/26 追加: 会話の表示中にもう一度呼ばれたら、上書きせず「いまの会話の続き」として後ろに足す。
+  // 以前は dialogueQueue と dialogueOnComplete を丸ごと上書きしていたため、先の会話の残りの行と
+  // onComplete(ステージ解放・戦闘開始などの進行処理)が消えて、進行が止まることがあった。
+  // 結果画面待ちの再試行(上の300ms)が同時に2つ以上たまっていると、閉じた直後にこうなる。
+  if (dialogueOpen) {
+    const prevComplete = dialogueOnComplete;
+    dialogueQueue.push(...linesArray);
+    dialogueOnComplete = (prevComplete || onComplete)
+      ? () => { try { if (prevComplete) prevComplete(); } finally { if (onComplete) onComplete(); } }
+      : null;
+    return;
+  }
   stopDialogueTyping();
   dialogueQueue      = linesArray;
   dialogueOnComplete = onComplete || null;

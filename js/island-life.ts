@@ -184,7 +184,15 @@ function cookMeal(index: number) {
   if (getCookingMaterialCount() <= 0) { showToast('魚の材料が たりません…'); return; }
   const recipe = MEAL_RECIPES[index]; if (!recipe) return;
   playCookingAnimation(recipe, index, () => {
-    if (typeof fishFoodCount === 'number' && fishFoodCount > 0) { fishFoodCount--; if (typeof updateFishUI === 'function') updateFishUI(); }
+    // 2026/11/26 修正: fishFoodCount は fishStock から作る「数だけの写し」(island-fishing.ts)。
+    // 以前は fishFoodCount-- だけで在庫(fishStock)を減らしておらず、次に魚を釣る・食べる・ロードして
+    // syncFishCounts() が走ると、料理に使ったはずの魚が復活していた。在庫から1匹取り出して消費する。
+    if (typeof consumeOneFish === 'function') {
+      consumeOneFish('eat');
+    } else if (typeof fishFoodCount === 'number' && fishFoodCount > 0) {
+      fishFoodCount--; // 保険(在庫の部品が読み込まれていない環境)
+    }
+    if (typeof updateFishUI === 'function') updateFishUI();
     const meal = { ...recipe }; cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
     renderActiveMealStatus();
     showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);

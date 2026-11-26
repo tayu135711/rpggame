@@ -129,5 +129,123 @@ console.log('\n[第2形態は、いまの戦闘に属する敵だけで発動す
   check('第2形態は一度だけ(2回目は何もしない)', b.hp === 0);
 }
 
+console.log('\n[会話: 表示中にもう一度呼ばれても、先の会話の onComplete が消えない]');
+{
+  const make = (open) => {
+    const calls = { advance: 0 };
+    const t = loadActualFunction('js/story.ts', 'showDialogue', {
+      dialogueOpen: open, dialogueQueue: ['先の残り行'], dialogueOnComplete: null,
+      isBattleResultUiOpen: () => false, stopDialogueTyping: () => {}, advanceDialogue: () => { calls.advance++; },
+      document: { body: { classList: { add: () => {}, remove: () => {}, toggle: () => {} } } },
+      window: {}, dialogueBoxEl: null, setTimeout: () => 0,
+    });
+    return { t, calls };
+  };
+  const order = [];
+  let { t, calls } = make(true);
+  t.context.dialogueOnComplete = () => order.push('A');
+  t.invoke(['後の会話'], () => order.push('B'));
+  check('表示中に呼ぶと、後の会話の行は先の会話の後ろに足される(上書きしない)', t.context.dialogueQueue.join('|') === '先の残り行|後の会話');
+  check('表示中に呼んでも、会話を最初からやり直さない(advanceDialogue を呼ばない)', calls.advance === 0);
+  t.context.dialogueOnComplete();
+  check('会話が終わると、先の onComplete → 後の onComplete の順に両方呼ばれる', order.join(',') === 'A,B');
+
+  const order2 = [];
+  ({ t, calls } = make(true));
+  t.context.dialogueOnComplete = () => { order2.push('A'); throw new Error('A が失敗'); };
+  t.invoke('後の会話', () => order2.push('B'));
+  let thrown = false;
+  try { t.context.dialogueOnComplete(); } catch (e) { thrown = true; }
+  check('先の onComplete が例外を投げても、後の onComplete は呼ばれる', order2.join(',') === 'A,B' && thrown);
+
+  ({ t, calls } = make(true));
+  t.invoke(['後の会話']);
+  check('どちらにも onComplete が無ければ、onComplete は null のまま', t.context.dialogueOnComplete === null);
+
+  ({ t, calls } = make(false));
+  const fresh = () => {};
+  t.invoke(['新しい会話'], fresh);
+  check('表示中でなければ、従来どおり新しく始める(キューを置き換えて advanceDialogue を呼ぶ)',
+    t.context.dialogueQueue.join('|') === '新しい会話' && t.context.dialogueOnComplete === fresh && t.context.dialogueOpen === true && calls.advance === 1);
+}
+
+console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片付ける]');
+{
+  const ui = read('js/battle-ui.ts');
+  const end = fnSource(ui, 'endBattle');
+  check('endBattle が cancelBattleOverlays を呼ぶ', /cancelBattleOverlays\(\)/.test(end));
+  check('cancelBattleOverlays が、確認ダイアログとお絵かきの両方を片付ける',
+    /function cancelBattleOverlays\(\): void \{[\s\S]{0,200}cancelDiamondConfirmPrompt\(\)[\s\S]{0,100}finisherDrawAbort\(\)/.test(ui));
+
+  const make = () => {
+    const timers = new Map(); let nextId = 1; const listeners = new Set(); const raf = [];
+    const mkEl = () => ({ classes: new Set(), style: {}, classList: null });
+    const overlay = mkEl(), timerFill = mkEl(), resultEl = mkEl();
+    for (const el of [overlay, timerFill, resultEl]) el.classList = { add: (c) => el.classes.add(c), remove: (c) => el.classes.delete(c), contains: (c) => el.classes.has(c) };
+    const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+    const canvas = {
+      style: {}, width: 0, height: 0, getContext: () => ctx,
+      getBoundingClientRect: () => ({ left: 10, top: 10, width: 200, height: 200 }),
+      addEventListener: (n) => listeners.add('canvas:' + n), removeEventListener: (n) => listeners.delete('canvas:' + n),
+      toDataURL: () => 'data:image/png;base64,x',
+    };
+    const flyImgs = [];
+    const els = { 'finisher-draw-overlay': overlay, 'finisher-draw-canvas': canvas, 'finisher-draw-timer-fill': timerFill, 'finisher-draw-result': resultEl };
+    const fakeSet = (fn, ms) => { const id = nextId++; timers.set(id, { fn, ms }); return id; };
+    const fakeClear = (id) => { timers.delete(id); };
+    const win = {
+      innerWidth: 800, innerHeight: 600, setTimeout: fakeSet, clearTimeout: fakeClear,
+      addEventListener: (n) => listeners.add('window:' + n), removeEventListener: (n) => listeners.delete('window:' + n),
+      triggerBattleFlash: () => {}, triggerCameraShake: () => {},
+    };
+    const document = {
+      getElementById: (id) => els[id] || null,
+      createElement: () => { const img = { style: {}, removed: false, remove() { this.removed = true; } }; flyImgs.push(img); return img; },
+      body: { appendChild: () => {} },
+    };
+    const t = loadActualFunction('js/battle-ui.ts', 'showFinisherDrawMinigame', {
+      document, window: win, setTimeout: fakeSet, clearTimeout: fakeClear, requestAnimationFrame: (fn) => { raf.push(fn); },
+      FINISHER_DRAW_DURATION_MS: 4500, FINISHER_DRAW_FLIGHT_MS: 550, finisherDrawAbort: null,
+      FINISHER_DRAW_PROMPTS: [{ char: 'く', points: [[0.3, 0.3], [0.5, 0.5], [0.7, 0.7]] }],
+      FINISHER_DRAW_TIERS: [{ label: 'おしい！', color: '#ccc', bonusMult: 1.0 }, { label: 'まあまあ！', color: '#8cf', bonusMult: 1.15 }, { label: '会心！', color: '#fb2', bonusMult: 1.4 }],
+    });
+    return { t, timers, listeners, flyImgs, overlay, canvas, resultEl };
+  };
+  const runNext = (timers) => { const [id, tm] = [...timers.entries()][0]; timers.delete(id); tm.fn(); };
+
+  // 描いている最中に中断
+  let m = make(); let done = 0;
+  m.t.invoke(() => { done++; });
+  check('開始するとオーバーレイが出て、中断用の関数が登録される', m.overlay.classes.has('show') && typeof m.t.context.finisherDrawAbort === 'function');
+  m.t.context.finisherDrawAbort();
+  check('描いている最中に中断すると、オーバーレイが消え、制限時間タイマーとイベントが残らず、onComplete は呼ばれない',
+    !m.overlay.classes.has('show') && m.timers.size === 0 && m.listeners.size === 0 && done === 0 && m.t.context.finisherDrawAbort === null);
+
+  // 絵が飛んでいる最中に中断
+  m = make(); done = 0;
+  m.t.invoke(() => { done++; });
+  runNext(m.timers); // 制限時間切れ → 判定 → 飛んでいく演出を予約
+  check('制限時間が切れると、飛んでいく絵(img)が出て、飛翔のタイマーが予約される', m.flyImgs.length === 1 && m.timers.size === 1);
+  m.t.context.finisherDrawAbort();
+  check('飛んでいる最中に中断すると、絵(img)を消し、タイマーも全部止め、onComplete は呼ばれない',
+    m.flyImgs[0].removed === true && m.timers.size === 0 && !m.overlay.classes.has('show') && m.canvas.style.opacity === '1' && done === 0);
+
+  // 結果表示の最中に中断
+  m = make(); done = 0;
+  m.t.invoke(() => { done++; });
+  runNext(m.timers); runNext(m.timers); // 判定 → 飛翔が終わって結果表示、閉じるタイマーを予約
+  check('結果を表示している最中は、閉じるタイマーだけが残っている', m.resultEl.classes.has('show') && m.timers.size === 1);
+  m.t.context.finisherDrawAbort();
+  check('結果表示の最中に中断すると、結果もオーバーレイも消え、タイマーが止まり、onComplete は呼ばれない',
+    !m.resultEl.classes.has('show') && !m.overlay.classes.has('show') && m.timers.size === 0 && done === 0);
+
+  // 通常どおり最後まで遊ぶ
+  m = make(); done = 0;
+  m.t.invoke(() => { done++; });
+  runNext(m.timers); runNext(m.timers); runNext(m.timers);
+  check('通常どおり最後まで進むと、onComplete がちょうど1回呼ばれ、オーバーレイが閉じ、中断用の関数が外れる',
+    done === 1 && !m.overlay.classes.has('show') && m.timers.size === 0 && m.t.context.finisherDrawAbort === null);
+}
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

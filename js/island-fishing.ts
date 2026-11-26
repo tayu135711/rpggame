@@ -1178,7 +1178,7 @@ function cancelFishing(): void {
   if (fishingState === 'bite') {
     const modal = document.getElementById('fishing-ring-modal');
     if (modal) modal.style.display = 'none';
-    fishingRingCtrl = null;
+    disposeFishingRing(); // 2026/11/26 修正: null にするだけだと、針のアニメと制限時間タイマーが残っていた
   }
   fishingState = 'idle';
   window.fishingState = fishingState;
@@ -1195,6 +1195,20 @@ let fishingState        = 'idle';
 let fishingCooldownUntil = 0;
 let fishingInteractKeyWasDown = false;
 let fishingRingCtrl: any = null; // 円形タイミングゲージの制御オブジェクト (2026/08/05 追加)
+let fishingRingHitTimer: ReturnType<typeof setTimeout> | null = null; // あわせの制限時間タイマー (2026/11/26 追加: 以前は関数内のローカル変数で、中断しても消えなかった)
+
+/**
+ * 2026/11/26 追加: タイミングゲージを、制限時間タイマーごと片付ける。
+ * 以前は制限時間タイマーが消えず、中断→すぐ投げ直しをすると、古いタイマーが新しいゲージを
+ * 勝手に時間切れ(失敗)にしていた。また destroy() されず、針のアニメが回り続けていた。
+ */
+function disposeFishingRing(): void {
+  if (fishingRingHitTimer !== null) { clearTimeout(fishingRingHitTimer); fishingRingHitTimer = null; }
+  if (fishingRingCtrl) {
+    try { fishingRingCtrl.destroy(); } catch (err) { /* noop */ }
+    fishingRingCtrl = null;
+  }
+}
 const fishingTalkHintEl = document.getElementById('fishing-talk-hint')!;
 
 /**
@@ -1357,20 +1371,23 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void) {
   if (actionEl) actionEl.style.opacity = '1';
   modal.style.display = 'block';
 
-  let hitTimer: ReturnType<typeof setTimeout> | null = null;
-  fishingRingCtrl = createTimingRing(ringEl, {
+  disposeFishingRing(); // 前のゲージが残っていたら、タイマーごと先に片付ける
+  const ring = createTimingRing(ringEl, {
     durationMs: rod.ringSpinMs,
     zoneSizeDeg: rod.zoneSizeDeg,
     ringColor: '#c98a2b',
     onResult: (success: boolean) => {
-      if (hitTimer) clearTimeout(hitTimer);
+      if (fishingRingHitTimer !== null) { clearTimeout(fishingRingHitTimer); fishingRingHitTimer = null; }
       modal.style.display = 'none';
-      fishingRingCtrl = null;
+      if (fishingRingCtrl === ring) fishingRingCtrl = null;
       onResult(success);
     },
   });
-  hitTimer = setTimeout(() => {
-    if (fishingRingCtrl) fishingRingCtrl.timeout();
+  fishingRingCtrl = ring;
+  fishingRingHitTimer = setTimeout(() => {
+    fishingRingHitTimer = null;
+    // 自分が作ったゲージがまだ現役のときだけ時間切れにする(別のゲージを巻き込まない)
+    if (fishingRingCtrl === ring) ring.timeout();
   }, rod.hitDurationMs);
 }
 

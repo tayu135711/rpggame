@@ -153,6 +153,9 @@
   --c-blue-700: rgb(70,97,117);  /* ×8 */
   --c-blue-800: rgb(49,85,101);  /* ×6 */
   --c-blue-900: rgb(33,68,90);  /* ×3 */
+  --c-sky-400: rgb(107,184,255);  /* 行動順タイムライン: 味方の色 */
+  --c-red-450: rgb(255,91,105);  /* 行動順タイムライン: 敵の色 */
+  --c-navy-950: rgb(22,24,34);  /* 行動順タイムライン: NOWタグの文字 */
   /* violet */
   --c-violet-500: rgb(90,138,255);  /* ×1 */
   --c-violet-950: rgb(42,44,61);  /* ×1 */
@@ -11994,4 +11997,103 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #enemy-hp-float.tier-boss-frame {
     top: 86px;
   }
+}
+
+/* =========================================================
+   行動順タイムライン (#battle-turn-order)
+   ========================================================= */
+#battle-turn-order {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.turn-order-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  background: rgba(16, 18, 28, 0.84);
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-left: 4px solid var(--c-sky-400);
+  border-radius: 4px;
+  color: var(--white);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+  transform: skewX(-8deg);
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.turn-order-item.is-enemy {
+  border-left-color: var(--c-red-450);
+}
+
+.turn-order-item.is-current {
+  transform: skewX(-8deg) scale(1.08) translateX(4px);
+  border-color: var(--c-amber-200);
+  background: rgba(28, 32, 48, 0.96);
+  box-shadow: 0 0 10px rgba(255, 213, 107, 0.35), 2px 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+.turn-order-item > * {
+  transform: skewX(8deg);
+}
+
+.turn-order-tag {
+  font-size: var(--fs-xs);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  letter-spacing: 0.04em;
+}
+
+.turn-order-item.is-current .turn-order-tag {
+  background: var(--c-amber-200);
+  color: var(--c-navy-950);
+}
+
+.turn-order-name {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  #battle-turn-order {
+    top: 52px;
+    left: 8px;
+    gap: 3px;
+  }
+  .turn-order-item {
+    padding: 2px 6px 2px 3px;
+  }
+  .turn-order-name {
+    max-width: 72px;
+  }
+}
+
+/* =========================================================
+   シネマティック・ビネット（周辺暗転）
+   ========================================================= */
+#battle-stage-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+  background: radial-gradient(circle at center, transparent 48%, rgba(5, 8, 18, 0.72) 100%);
+  opacity: 0;
+  transition: opacity 0.22s ease-out;
+}
+
+#battle-stage-wrap.vignette-hit::after {
+  opacity: 1;
+  transition: opacity 0.04s ease-in;
 }

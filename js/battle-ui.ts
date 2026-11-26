@@ -117,11 +117,8 @@ function updateEnemyIntentPreview(): void {
   }
 }
 
-// 2026/11/25 修正: 攻撃演出が瞬間的に流れないよう、カメラ切替・命中の間を少し長めに取る。
-// 2026/11/26: 攻撃後の余韻と、次のカットを読む時間をさらに確保する。
-// 画面上のモーション自体も battleAnimTimeScale 側で遅くするため、待機時間だけが
-// 不自然に長くならないよう、両方を同じ方向へ調整する。
-const BATTLE_PACE_MULT: number = 2.35;
+// キレのあるテンポに合わせ、余計な待ち時間を圧縮する
+const BATTLE_PACE_MULT: number = 1.15;
 // 2026/09/24 追加: 倍速機能とオートバトル
 window.isAutoBattle = false;
 window.battleTimeScale = 1.0;
@@ -187,15 +184,41 @@ function isCurrentEnemyUncatchable(): boolean {
   return !!(e && e.type && (e.type.uncatchable || stage1Boss));
 }
 
+function clearTurnOrderTimeline(): void {
+  const el = document.getElementById('battle-turn-order');
+  if (!el) return;
+  el.innerHTML = '';
+  el.style.display = 'none';
+}
+
+function updateTurnOrderTimeline(
+  entries: { name: string; isEnemy: boolean }[],
+  currentIndex: number = 0
+): void {
+  const el = document.getElementById('battle-turn-order');
+  if (!el || !battleState) return;
+  const visible = entries.slice(currentIndex, currentIndex + 5);
+  if (visible.length === 0) {
+    clearTurnOrderTimeline();
+    return;
+  }
+  el.style.display = 'flex';
+  el.innerHTML = visible.map((item, idx) => {
+    const isCurrent = idx === 0;
+    const tag = isCurrent ? 'NOW' : 'NEXT';
+    return `<div class="turn-order-item${item.isEnemy ? ' is-enemy' : ''}${isCurrent ? ' is-current' : ''}">
+      <span class="turn-order-tag">${tag}</span>
+      <span class="turn-order-name">${escapeHtml(item.name)}</span>
+    </div>`;
+  }).join('');
+}
+
 function setActionButtons(enabled: boolean): void {
-  // 敵の大きなHPパネルは、コマンドを選ぶ時間だけ表示する。
-  // 行動中は中央の敵モデルと演出を見やすくするため隠す。
+  // 行動中も単体敵のHPバーは表示したままにして削れ方をリアルタイムに見せる
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
   if (enemyHpFloatEl) {
     enemyHpFloatEl.dataset.commandSelect = enabled ? 'true' : 'false';
-    if (!enabled) {
-      enemyHpFloatEl.style.display = 'none';
-    } else if (battleState && battleState.enemies.length <= 1) {
+    if (battleState && battleState.enemies.length <= 1) {
       enemyHpFloatEl.style.display = 'block';
     }
   }
@@ -1043,10 +1066,10 @@ function undoLastQueuedAction(): void {
   activeFighter = lastFighter;
 
   if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
-  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
   setActionButtons(true);
   updateCommandUI();
-  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter);
 }
 
 if (btnCmdBack) {
@@ -1111,18 +1134,25 @@ function nextActor(): void {
     return;
   }
 
-  // バトル開始直後の最初の選択ではカメラを引いたままにする
+  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
+  // コマンド選択中の行動順プレビュー（味方＋敵）を左上に表示
+  const previewEntries: { name: string; isEnemy: boolean }[] = [
+    { name: f.name, isEnemy: false },
+    ...turnQueue.filter((q: Fighter) => q && q.hp > 0).map((q: Fighter) => ({ name: q.name, isEnemy: false })),
+    ...(battleState.enemies || []).filter((e: BattleEnemy) => e.hp > 0).map((e: BattleEnemy) => ({ name: e.type.name, isEnemy: true })),
+  ];
+  updateTurnOrderTimeline(previewEntries, 0);
+  // コマンド選択時は操作キャラの斜め後ろ（肩越し）カメラへ滑らかに寄せる
   if (battleJustStarted) {
-    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
     battleJustStarted = false;
   } else {
-    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('idle');
+    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
   }
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   setActionButtons(true);
   updateCommandUI();
-  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
   // 2026/08/18 追加: 実習中(battleTutorialPracticeActive)にラウンドが進んで
   // ここに戻ってきた場合、上のsetActionButtons(true)で全ボタンが解放されて
   // しまうので、現在の実習ステップの表示(次に押すべきボタンだけ有効)へ戻す。
@@ -1196,6 +1226,22 @@ if (btnDiamondConfirmNo) {
     if (r) r(false);
   });
 }
+/**
+ * 2026/11/26 追加: 「もういっかい！」確認ダイアログを、回答待ちのまま強制的に閉じる。
+ * 戦闘が別の経路(リタイア等)で終わっても、ダイアログが画面に残ったり、20秒後のウォッチドッグが
+ * 戦闘終了後に動いたりしないよう、endBattle() から呼ぶ。待っていた処理には「使わない」を返す。
+ */
+function cancelDiamondConfirmPrompt(): void {
+  if (diamondConfirmWatchdog) { clearTimeout(diamondConfirmWatchdog); diamondConfirmWatchdog = null; }
+  if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'none';
+  const r = diamondConfirmResolve; diamondConfirmResolve = null;
+  if (r) r(false);
+}
+/** 戦闘が終わるときに、画面に残る確認ダイアログと必殺技お絵かき(中断)をまとめて片付ける。 */
+function cancelBattleOverlays(): void {
+  cancelDiamondConfirmPrompt();
+  if (finisherDrawAbort) finisherDrawAbort();
+}
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!diamondConfirmResolve || diamondConfirmPanelEl?.style.display !== 'block') return;
   const key = event.key.toLowerCase();
@@ -1215,6 +1261,7 @@ function endBattle(): void {
   closeBattleMenu();
   clearAllBattleTimeouts();
   if (typeof window.hideBossSpeech === 'function') window.hideBossSpeech(); // 2026/10/23 追加: ボスのセリフが次の戦闘に残らないように
+  cancelBattleOverlays(); // 2026/11/26 追加: 確認ダイアログ・お絵かきを片付ける
   // 2026/11/26 修正: ゲームオーバー演出の待ち中に、別の経路(リタイア等)で戦闘が終わった場合、
   // 下の clearAllBattleTimeouts() が「島へ戻る」タイマーも消してしまい、ゲームオーバー画面が
   // 出たまま残って、次の戦闘の開始時に一瞬だけ見えていた。ここで一緒に片付ける。
@@ -1248,6 +1295,7 @@ function endBattle(): void {
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
   const intentEl = document.getElementById('enemy-intent-row');
   if (intentEl) { intentEl.innerHTML = ''; intentEl.style.display = 'none'; }
+  clearTurnOrderTimeline();
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
   // 栄養総攻撃の属性は戦闘終了では消さない。食べた効果はステージ中続く。
@@ -1681,10 +1729,16 @@ async function resolveRound(): Promise<void> {
     if (!battleState) return;
   }
 
+  const timelineEntries = allActions.map(a => ({
+    name: a.fighter ? a.fighter.name : (a.enemy ? a.enemy.type.name : ''),
+    isEnemy: !a.fighter,
+  }));
+
   // 2026/10/13 追加: 敵が先に全滅した等で実行されなかったアイテム行動は、個数を返す
   const executedActions = new Set<unknown>();
   try {
-    for (const action of allActions) {
+    for (let actionIdx = 0; actionIdx < allActions.length; actionIdx++) {
+      const action = allActions[actionIdx]!;
       if (!battleState) return;
       const enemiesLeft = battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
       const alliesLeft  = (typeof window.getPlayerFighters === 'function')
@@ -1695,15 +1749,13 @@ async function resolveRound(): Promise<void> {
       if (action.fighter && action.fighter.hp <= 0) continue;
       // 捕獲・撃破で戦闘から外れた敵の予約行動も実行しない。
       if (action.enemy && (action.enemy.hp <= 0 || action.enemy.alive === false)) continue;
+      updateTurnOrderTimeline(timelineEntries, actionIdx);
       executedActions.add(action);
       if (typeof action.run === 'function') await action.run();
-      // 2026/08/06 追加: 自分の行動が終わったら、次の行動(特に敵の攻撃)が始まる前に
-      // 即座に定位置へ戻す。
+      // 行動が終わったら定位置へ戻しつつ、次の行動へ素早く繋ぐ
       if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
-      // resetAllAllyPoses() は姿勢復帰のために visible=true にするので、
-      // 行動が終わったら次の行動まで味方モデルを隠して敵を主役に戻す。
       if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
-      await wait(500);
+      await wait(160);
     }
   } finally {
     nonDefendActions.forEach(a => { if (a.refund && !executedActions.has(a)) a.refund(); });
@@ -1793,7 +1845,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   const mesh        = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
-  await wait(520); // 敵の行動も一拍おいてから繰り出す
+  if (typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
+  await wait(240); // 危険予兆を見せてから素早く攻撃へ移る
   if (!battleState) return;
 
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
@@ -1948,7 +2001,16 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (typeof window.cineCut === 'function' && targetModel) {
     window.cineCut('row', { name: e.type.name, motion: 'normal', element: enemyElement, targets: [targetModel], soft: true, power: 0.55, dur: 420, basic: true });
   }
-  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: enemyElement });
+  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { big: useBodySlam, element: enemyElement });
+  if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
+    (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85 });
+  }
+  if ((useBodySlam || skill) && typeof (window as any).triggerCameraFovPunch === 'function') {
+    (window as any).triggerCameraFovPunch(useBodySlam ? 1.0 : 0.7);
+  }
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitByDamage === 'function') {
+    window.SFX.hitByDamage(dmg, useBodySlam);
+  }
   if (skill && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetModel, enemyElement, { skill: true });
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, useBodySlam, false, 'ally');
   updateAllyHpList();
@@ -2435,6 +2497,8 @@ function finishRoundBookkeeping(): void {
 --------------------------------------------------------- */
 const FINISHER_DRAW_DURATION_MS = 4500; // 2026/09/25 修正: 2500→4500に延長(「もっと描く時間がほしい」要望)
 const FINISHER_DRAW_FLIGHT_MS = 550; // 描いた絵が敵まで飛んでいく演出の所要時間
+// 2026/11/26 追加: 遊んでいる最中のミニゲームを、戦闘終了時(endBattle)に中断して片付ける関数。onComplete は呼ばない。
+let finisherDrawAbort: (() => void) | null = null;
 // 一筆書きでサッと気持ちよくなぞれるひらがなのバリエーション
 const FINISHER_DRAW_PROMPTS = [
   { char: 'く', points: [[0.68, 0.22], [0.55, 0.36], [0.42, 0.50], [0.55, 0.64], [0.68, 0.78]] },
@@ -2513,6 +2577,9 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   let drawing = false;
   let lastX = 0, lastY = 0;
   let finished = false;
+  let flightTimer: number | null = null;
+  let resultTimer: number | null = null;
+  let flyImgEl: HTMLImageElement | null = null;
 
   function posFromEvent(ev: PointerEvent): { x: number; y: number } {
     const r = canvas!.getBoundingClientRect();
@@ -2551,6 +2618,23 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   });
 
   const timeoutId = setTimeout(finish, FINISHER_DRAW_DURATION_MS);
+
+  function abortDraw(): void {
+    finished = true;
+    finisherDrawAbort = null;
+    clearTimeout(timeoutId);
+    if (flightTimer !== null) { window.clearTimeout(flightTimer); flightTimer = null; }
+    if (resultTimer !== null) { window.clearTimeout(resultTimer); resultTimer = null; }
+    canvas!.removeEventListener('pointerdown', onDown);
+    canvas!.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    if (flyImgEl) { flyImgEl.remove(); flyImgEl = null; }
+    canvas!.style.opacity = '1';
+    resultEl!.classList.remove('show');
+    overlay!.classList.remove('show');
+  }
+  finisherDrawAbort = abortDraw;
 
   function finish(): void {
     if (finished) return;
@@ -2636,6 +2720,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
       opacity: '1',
     });
     document.body.appendChild(flyImg);
+    flyImgEl = flyImg;
 
     const dx = targetX - (canvasRect.left + canvasRect.width / 2);
     const dy = targetY - (canvasRect.top + canvasRect.height / 2);
@@ -2645,8 +2730,10 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
       flyImg.style.opacity = '0.15';
     });
 
-    setTimeout(() => {
+    flightTimer = window.setTimeout(() => {
+      flightTimer = null;
       flyImg.remove();
+      flyImgEl = null;
 
       resultEl!.textContent = tier.label;
       (resultEl as HTMLElement).style.color = tier.color;
@@ -2658,7 +2745,9 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
         else if (typeof window.SFX.hit === 'function') window.SFX.hit();
       }
 
-      setTimeout(() => {
+      resultTimer = window.setTimeout(() => {
+        resultTimer = null;
+        finisherDrawAbort = null;
         overlay!.classList.remove('show');
         onComplete();
       }, 900);

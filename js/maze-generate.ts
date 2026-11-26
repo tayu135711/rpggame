@@ -2550,7 +2550,9 @@ function clearStageObjects(): void {
   mazeFishingGate = null;
   mazeFishingState = 'idle';
 
-  if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) {
+  if (typeof disposeFishingRing === 'function') {
+    disposeFishingRing(); // 2026/11/26 修正: 制限時間タイマーごと片付ける(古いタイマーが次のゲージを巻き込まないように)
+  } else if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) {
     fishingRingCtrl.destroy();
     fishingRingCtrl = null;
   }

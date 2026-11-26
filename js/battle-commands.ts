@@ -298,7 +298,7 @@ async function executeAllOutAttack(
     return;
   }
 
-  await wait(180);
+  await wait(90);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -736,9 +736,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 2026/09/11 修正(バグ): 同上。通常の攻撃わざでもカットインが二重に出ていたため削除。
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(skillElement);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, skillElement);
+  if (typeof (window as any).triggerSkillCutIn === 'function') (window as any).triggerSkillCutIn(fighter, skill.name, skillElement, false);
   logAction(fighter.name, skill.name); // 2026/10/08 追加: 戦闘ログ(テキスト)
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, skillElement);
-  await wait(540); // 顔アップから攻撃開始へ切り替わる前の間
+  await wait(360); // 顔アップから攻撃開始へ切り替わる前の間
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
   if (typeof window.triggerAttackMotion === 'function') {
@@ -761,7 +762,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_MED) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_MED);
     if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_MED) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_MED);
   }
-  await wait(380); // 横カットを見せてから命中カットへ移る間
+  await wait(260); // 横カットを見せてから命中カットへ移る間
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
@@ -785,21 +786,73 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const SKILL_ATTACK_POWER_BONUS = 1.3;
   const skillDmgMult = (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0) * SKILL_ATTACK_POWER_BONUS;
 
-  targets.forEach((target: BattleEnemy) => {
+  const hitPlans = targets.map((target: BattleEnemy) => {
     const targetElement: ElementKey = target.type.element || 'nature';
     const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[skillElement] : null;
     const targetAffinity = (affinityMap && typeof affinityMap[targetElement] === 'number') ? affinityMap[targetElement] : 1.0;
     let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
     // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
     if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
-    target.hp -= targetDmg;
-    logDamage(target.type.name, targetDmg, skillCrit);
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: !skill.aoe });
-    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(skillCrit ? Math.round(targetDmg * 1.0) : targetDmg, true, false, 'enemy', skillCrit);
+    // 多段ヒット演出（合計ダメージは一切変えず、3連撃に分割して表示）
+    const hits: number[] = targetDmg >= 6
+      ? [
+          Math.max(1, Math.round(targetDmg * 0.28)),
+          Math.max(1, Math.round(targetDmg * 0.30)),
+          Math.max(1, targetDmg - Math.round(targetDmg * 0.28) - Math.round(targetDmg * 0.30)),
+        ]
+      : [targetDmg];
+    return { target, targetDmg, tMesh, hits };
+  });
+
+  const maxHits = hitPlans.reduce((mx, p) => Math.max(mx, p.hits.length), 1);
+  for (let hIdx = 0; hIdx < maxHits; hIdx++) {
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    const isFinalHit = hIdx === maxHits - 1;
+    hitPlans.forEach(({ target, tMesh, hits }) => {
+      if (hIdx >= hits.length) return;
+      const partDmg = hits[hIdx]!;
+      target.hp -= partDmg;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe });
+      if (typeof (window as any).spawnSlashArcFX === 'function') {
+        (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9 });
+      }
+      if (isFinalHit && typeof (window as any).spawnFinishPillarFX === 'function') {
+        (window as any).spawnFinishPillarFX(tMesh, skillElement);
+      }
+      if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true });
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && skillCrit);
+    });
+    if (typeof window.SFX !== 'undefined') {
+      if (isFinalHit) {
+        if (skillCrit && typeof window.SFX.critHit === 'function') window.SFX.critHit();
+        else if (typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
+      } else if (typeof window.SFX.hit === 'function') {
+        window.SFX.hit();
+      }
+    }
+    if (isFinalHit && typeof (window as any).triggerCameraFovPunch === 'function') {
+      (window as any).triggerCameraFovPunch(skillCrit ? 1.35 : 0.95);
+    }
+    if (isFinalHit && (skillCrit || skill.aoe) && typeof (window as any).triggerShockwave === 'function') {
+      (window as any).triggerShockwave();
+    }
+    if (isFinalHit) {
+      const stageWrap = document.getElementById('battle-stage-wrap');
+      if (stageWrap) {
+        stageWrap.classList.add('vignette-hit');
+        battleScopedTimeout(() => stageWrap.classList.remove('vignette-hit'), 220);
+      }
+    }
+    updateHpBar();
+    if (!isFinalHit) {
+      await wait(75);
+    }
+  }
+  hitPlans.forEach(({ target, targetDmg }) => {
+    logDamage(target.type.name, targetDmg, skillCrit);
   });
 
   if (anyCritEffective) {
@@ -1172,13 +1225,13 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
     if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
   }
-  await wait(350);
+  await wait(180);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
   if (typeof window.triggerAttackMotion === 'function') {
     window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
   }
-  await wait(200);
+  await wait(140);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   if (element) {
@@ -1215,6 +1268,12 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   e.hp -= dmg;
   logDamage(e.type.name, dmg, normalCrit || elementCrit);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0 });
+  if (typeof (window as any).spawnSlashArcFX === 'function') {
+    (window as any).spawnSlashArcFX(targetMesh, element || fighter.element || 'light', { scale: (normalCrit || elementCrit) ? 1.15 : 0.88 });
+  }
+  if ((normalCrit || elementCrit) && typeof (window as any).triggerCameraFovPunch === 'function') {
+    (window as any).triggerCameraFovPunch(0.85);
+  }
   if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
   updateHpBar();
@@ -1250,7 +1309,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     }
   }
 
-  await wait(180);
+  await wait(90);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -1332,7 +1391,7 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
     return;
   }
 
-  await wait(180);
+  await wait(90);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -1607,7 +1666,9 @@ function runBossVictorySequence(captured: boolean): void {
 
   if (lines && typeof window.showDialogueOnce === 'function') {
     const victoryDialogueDelay = currentStageNo === 4 ? 1200 : 500;
-    setTimeout(() => {
+    // 2026/11/26 修正: 生 setTimeout だと、待ち時間中に戦闘が終わっても(リタイア等)会話と proceed が走り、
+    // 終わった戦闘の後始末(帰還予約・宝箱)だけが実行されていた。戦闘スコープのタイマーにして endBattle で一緒に消す。
+    battleScopedTimeout(() => {
       if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene(currentStageNo ?? 1, 'victory');
       window.showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, proceed);
     }, victoryDialogueDelay);

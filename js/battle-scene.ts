@@ -28,9 +28,8 @@
 // 「どちらの値を読んでいるのか」が紛らわしかった。
 //   window.battleTimeScale … 倍速ボタンで切り替わる「ユーザー設定の倍率」(battle-ui.ts)
 //   battleAnimTimeScale    … 戦闘演出の仮想時計が実際に使う倍率(スローモーション中は上書きされる)
-// 通常時も少しゆっくり再生し、攻撃の構え・命中・余韻を追いやすくする。
-// 倍速ボタンの倍率はこの基準値に掛け合わせる。
-const BATTLE_ANIMATION_BASE_SCALE = 0.82;
+// キレのあるモーション再生速度（通常1.0倍）
+const BATTLE_ANIMATION_BASE_SCALE = 1.0;
 // 変数名は従来どおり独立させ、実際の通常速度は下の基準倍率を通して設定する。
 let battleAnimTimeScale: number = 1;
 let battleVirtualTime: number = performance.now();
@@ -976,17 +975,141 @@ function clearBattleModels(): void {
   window.defeatingModels = defeatingModels;
 }
 
-function ensureModelArmNodes(m: BattleObject3DLike): void {
+function extractModelTintColor(m: any): number {
+  let foundHex = 0xf7e9d7;
+  if (!m || typeof m.traverse !== 'function') return foundHex;
+  m.traverse((child: any) => {
+    if (foundHex !== 0xf7e9d7) return;
+    if (child && child.isMesh && child.material) {
+      const mat = Array.isArray(child.material) ? child.material[0] : child.material;
+      if (mat && mat.color && typeof mat.color.getHex === 'function') {
+        foundHex = mat.color.getHex();
+      }
+    }
+  });
+  return foundHex;
+}
+
+function buildMiniSwordMesh(): any {
+  const grp = new THREE.Group();
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe6f2ff, roughness: 0.25, metalness: 0.6 });
+  const hiltMat  = new THREE.MeshStandardMaterial({ color: 0xf0b840, roughness: 0.4, metalness: 0.4 });
+  const gripMat  = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.8 });
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.02), bladeMat);
+  blade.position.y = 0.24;
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.045), hiltMat);
+  guard.position.y = 0.05;
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.1, 8), gripMat);
+  grip.position.y = -0.01;
+  grp.add(blade, guard, grip);
+  grp.rotation.x = Math.PI * 0.42; // 前方へ構える角度
+  return grp;
+}
+
+function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withWeapon?: boolean } = {}): void {
   if (!m) return;
   if (!m.userData) m.userData = {};
   try {
-    if (!m.userData.armL) {
-      const aL = new THREE.Object3D(); aL.name = 'armL'; aL.position.set(0, 0.5, 0);
+    const needsArmL = !m.userData.armL;
+    const needsArmR = !m.userData.armR;
+    const needsLegL = !m.userData.legL;
+    const needsLegR = !m.userData.legR;
+    if (!needsArmL && !needsArmR) return;
+
+    // テスト用簡易モックや空Object3Dの場合は軽量ノードのみ
+    const hasMeshFn = typeof (m as any).traverse === 'function' && typeof THREE.Box3 === 'function';
+    let rawW = 0.8, rawH = 1.0, minY = 0;
+    let hasGeometry = false;
+    if (hasMeshFn) {
+      const savedScale = m.scale ? { x: m.scale.x, y: m.scale.y, z: m.scale.z } : { x: 1, y: 1, z: 1 };
+      if (m.scale && typeof m.scale.set === 'function') m.scale.set(1, 1, 1);
+      const box = new THREE.Box3().setFromObject(m);
+      if (m.scale && typeof m.scale.set === 'function') m.scale.set(savedScale.x, savedScale.y, savedScale.z);
+      if (!box.isEmpty()) {
+        rawW = Math.max(0.25, box.max.x - box.min.x);
+        rawH = Math.max(0.25, box.max.y - box.min.y);
+        minY = box.min.y;
+        hasGeometry = true;
+      }
+    }
+
+    if (!hasGeometry) {
+      if (needsArmL) {
+        const aL = new THREE.Object3D(); aL.name = 'armL'; aL.position.set(0, 0.5, 0);
+        m.add(aL); m.userData.armL = aL;
+      }
+      if (needsArmR) {
+        const aR = new THREE.Object3D(); aR.name = 'armR'; aR.position.set(0, 0.5, 0);
+        m.add(aR); m.userData.armR = aR;
+      }
+      return;
+    }
+
+    const nameStr = String(opts.name || '');
+    const isBlobLike = /スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉/.test(nameStr);
+    const bodyHex = extractModelTintColor(m);
+    const gloveColor = new THREE.Color(bodyHex).lerp(new THREE.Color(0xffffff), 0.45);
+    const limbMat = new THREE.MeshStandardMaterial({ color: gloveColor, roughness: 0.55, metalness: 0.05 });
+    const footMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(bodyHex).lerp(new THREE.Color(0x2a2438), 0.35), roughness: 0.65 });
+
+    const handR = Math.max(0.06, Math.min(0.16, Math.min(rawW, rawH) * 0.14));
+    const armLen = isBlobLike ? 0 : Math.max(0.08, Math.min(0.22, rawH * 0.18));
+    const shoulderY = minY + rawH * 0.48;
+    const shoulderX = Math.min(0.75, rawW * 0.46);
+
+    const makeCuteArm = (side: -1 | 1): any => {
+      const pivot = new THREE.Group();
+      pivot.name = side < 0 ? 'armL' : 'armR';
+      pivot.position.set(side * shoulderX, shoulderY, 0);
+      if (armLen > 0.01) {
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(handR * 0.58, handR * 0.7, armLen, 8), limbMat);
+        upper.position.set(side * handR * 0.4, -armLen * 0.45, 0);
+        upper.rotation.z = side * 0.25;
+        pivot.add(upper);
+      }
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(handR, 10, 10), limbMat);
+      hand.position.set(side * (handR * 0.6 + armLen * 0.18), -armLen * 0.85, handR * 0.3);
+      hand.scale.set(1.0, 0.92, 1.12);
+      pivot.add(hand);
+
+      if (side > 0) {
+        const sword = buildMiniSwordMesh();
+        const swordScale = Math.max(0.65, Math.min(1.4, rawH * 0.85));
+        sword.scale.set(swordScale, swordScale, swordScale);
+        sword.position.set(hand.position.x, hand.position.y, hand.position.z + handR * 0.5);
+        sword.visible = !!opts.withWeapon;
+        pivot.add(sword);
+        m.userData.weaponMesh = sword;
+      }
+      return pivot;
+    };
+
+    if (needsArmL) {
+      const aL = makeCuteArm(-1);
       m.add(aL); m.userData.armL = aL;
     }
-    if (!m.userData.armR) {
-      const aR = new THREE.Object3D(); aR.name = 'armR'; aR.position.set(0, 0.5, 0);
+    if (needsArmR) {
+      const aR = makeCuteArm(1);
       m.add(aR); m.userData.armR = aR;
+    }
+
+    // 浮遊・不定形系でなければ、足元にちょこんとした可愛い足を付ける
+    if (!isBlobLike && (needsLegL || needsLegR)) {
+      const footR = Math.max(0.06, Math.min(0.15, Math.min(rawW, rawH) * 0.13));
+      const legX = Math.min(0.4, rawW * 0.22);
+      const legY = minY + footR * 0.55;
+      const makeCuteLeg = (side: -1 | 1): any => {
+        const pivot = new THREE.Group();
+        pivot.name = side < 0 ? 'legL' : 'legR';
+        pivot.position.set(side * legX, legY, 0);
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(footR, 10, 8), footMat);
+        foot.scale.set(0.95, 0.72, 1.35);
+        foot.position.set(0, -footR * 0.15, footR * 0.25);
+        pivot.add(foot);
+        return pivot;
+      };
+      if (needsLegL) { const lL = makeCuteLeg(-1); m.add(lL); m.userData.legL = lL; }
+      if (needsLegR) { const lR = makeCuteLeg(1); m.add(lR); m.userData.legR = lR; }
     }
   } catch (e) { /* noop */ }
 }
@@ -1057,7 +1180,8 @@ function placeBattleModels(): void {
     m.userData.baseRotationY = m.rotation.y;
     m.userData.battleIdleLife = 'ally'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印(models-common.ts)
     m.visible            = true;
-    ensureModelArmNodes(m);
+    const isKnightOrWeaponAlly = /騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者/.test(String(f.name || ''));
+    ensureModelArmNodes(m, { name: f.name, withWeapon: isKnightOrWeaponAlly });
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -1103,7 +1227,8 @@ function placeBattleModels(): void {
       m.userData.baseX     = pos.x;
       m.userData.baseZ     = pos.z;
       m.userData.battleIdleLife = 'enemy'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印
-      ensureModelArmNodes(m);
+      const isWeaponEnemy = /騎士|剣|ナイト|海賊|ガード/.test(String(e.type?.name || ''));
+      ensureModelArmNodes(m, { name: e.type?.name, withWeapon: isWeaponEnemy });
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);
       }

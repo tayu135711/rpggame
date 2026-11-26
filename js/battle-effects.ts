@@ -166,6 +166,256 @@ interface EffectSpawnOpts {
  * 対象自身の子にすることで、戦闘・フィールドのどちらでも座標系を
  * 個別に意識せず、移動中のキャラクターにも追従できるようにする。
  */
+/** 敵の攻撃開始時に足元へ赤い危険予兆リングを収束させる */
+function spawnEnemyWarningRingFX(enemyMesh: BattleObject3DLike): void {
+  const bScene = window.battleScene;
+  if (!enemyMesh || !bScene || typeof THREE === 'undefined') return;
+  const group: any = markBattleTransient(new THREE.Group());
+  const ringGeo = new THREE.RingGeometry(0.55, 0.72, 28);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3b52, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  group.add(ring);
+  group.position.set(enemyMesh.position.x, 0.04, enemyMesh.position.z);
+  bScene.add(group);
+  const start = battleNow();
+  const dur = 260;
+  function tickWarn(): void {
+    const t = Math.min(1, (battleNow() - start) / dur);
+    const ease = 1 - Math.pow(1 - t, 2);
+    const sc = 1.45 - ease * 0.65;
+    group.scale.set(sc, 1, sc);
+    ringMat.opacity = 0.9 * (1 - Math.pow(t, 2));
+    if (t < 1 && window.battleState) {
+      requestAnimationFrame(tickWarn);
+    } else {
+      bScene.remove(group);
+      ringGeo.dispose();
+      ringMat.dispose();
+    }
+  }
+  requestAnimationFrame(tickWarn);
+}
+(window as any).spawnEnemyWarningRingFX = spawnEnemyWarningRingFX;
+
+/** 選択中味方の足元に表示する光のターンリング */
+let commandTurnRing: any = null;
+function updateCommandTurnRing(activeAllyMesh: BattleObject3DLike | null): void {
+  const bScene = window.battleScene;
+  if (!bScene || typeof THREE === 'undefined') return;
+  if (!activeAllyMesh || !window.battleState) {
+    if (commandTurnRing) commandTurnRing.visible = false;
+    return;
+  }
+  if (!commandTurnRing || !commandTurnRing.parent) {
+    const grp: any = markBattleTransient(new THREE.Group());
+    const ringGeo = new THREE.RingGeometry(0.46, 0.56, 32);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x6be8ff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    const innerGeo = new THREE.RingGeometry(0.32, 0.36, 24, 1, 0, Math.PI * 1.4);
+    const innerMat = new THREE.MeshBasicMaterial({ color: 0xffe47a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const inner = new THREE.Mesh(innerGeo, innerMat);
+    inner.rotation.x = -Math.PI / 2;
+    inner.position.y = 0.01;
+    grp.add(ring);
+    grp.add(inner);
+    grp.userData.ringMat = ringMat;
+    grp.userData.inner = inner;
+    bScene.add(grp);
+    commandTurnRing = grp;
+  }
+  const t = battleNow() * 0.0024;
+  commandTurnRing.visible = true;
+  commandTurnRing.position.set(activeAllyMesh.position.x, 0.03, activeAllyMesh.position.z);
+  const pulse = 1 + Math.sin(t * 2.0) * 0.06;
+  commandTurnRing.scale.set(pulse, 1, pulse);
+  if (commandTurnRing.userData.inner) {
+    commandTurnRing.userData.inner.rotation.z = t * 1.6;
+  }
+}
+
+/** 特技フィニッシュ時の光の柱バースト */
+function spawnFinishPillarFX(targetMesh: BattleObject3DLike, element: string = 'light'): void {
+  const bScene = window.battleScene;
+  if (!targetMesh || !bScene || typeof THREE === 'undefined') return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
+  const group: any = markBattleTransient(new THREE.Group());
+  const cylGeo = new THREE.CylinderGeometry(0.35, 0.62, 4.8, 16, 1, true);
+  const cylMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+  const cyl = new THREE.Mesh(cylGeo, cylMat);
+  cyl.position.y = 2.4;
+  group.add(cyl);
+
+  const coreGeo = new THREE.CylinderGeometry(0.14, 0.24, 5.2, 12, 1, true);
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false });
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.position.y = 2.6;
+  group.add(core);
+
+  group.position.set(targetMesh.position.x, 0, targetMesh.position.z);
+  bScene.add(group);
+  const start = battleNow();
+  const dur = 320;
+  function tickPillar(): void {
+    const t = Math.min(1, (battleNow() - start) / dur);
+    const ease = 1 - Math.pow(1 - t, 3);
+    group.scale.set(0.75 + ease * 0.65, 0.6 + ease * 0.6, 0.75 + ease * 0.65);
+    cylMat.opacity = 0.45 * (1 - t);
+    coreMat.opacity = 0.65 * (1 - t);
+    if (t < 1 && window.battleState) {
+      requestAnimationFrame(tickPillar);
+    } else {
+      bScene.remove(group);
+      cylGeo.dispose(); cylMat.dispose();
+      coreGeo.dispose(); coreMat.dispose();
+    }
+  }
+  requestAnimationFrame(tickPillar);
+}
+(window as any).spawnFinishPillarFX = spawnFinishPillarFX;
+
+/** ダッシュ踏み込み時のスピード粒子トレイル */
+function spawnDashTrailFX(mesh: BattleObject3DLike): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene || typeof THREE === 'undefined') return;
+  const density = (typeof window.getEffectDensity === 'function') ? window.getEffectDensity() : 1;
+  const count = Math.max(3, Math.round(6 * density));
+  const group: any = markBattleTransient(new THREE.Group());
+  const geo = new THREE.SphereGeometry(0.06, 6, 6);
+  const particles: { m: any; mat: any; vx: number; vy: number; vz: number; sx: number; sy: number; sz: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
+    const p = new THREE.Mesh(geo, mat);
+    const sx = mesh.position.x + (Math.random() - 0.5) * 0.45;
+    const sy = 0.22 + Math.random() * 0.65;
+    const sz = mesh.position.z + 0.15;
+    p.position.set(sx, sy, sz);
+    p.scale.set(0.6, 0.6, 2.2);
+    group.add(p);
+    particles.push({ m: p, mat, vx: (Math.random() - 0.5) * 0.6, vy: 0.15 + Math.random() * 0.35, vz: 1.4 + Math.random() * 1.1, sx, sy, sz });
+  }
+  bScene.add(group);
+  const start = battleNow();
+  const dur = 240;
+  function tickDash(): void {
+    const t = Math.min(1, (battleNow() - start) / dur);
+    const ease = 1 - Math.pow(1 - t, 2);
+    particles.forEach((pt) => {
+      pt.m.position.set(pt.sx + pt.vx * ease, pt.sy + pt.vy * ease, pt.sz + pt.vz * ease);
+      pt.mat.opacity = 0.85 * (1 - t);
+    });
+    if (t < 1 && window.battleState) {
+      requestAnimationFrame(tickDash);
+    } else {
+      bScene.remove(group);
+      particles.forEach((pt) => pt.mat.dispose());
+      geo.dispose();
+    }
+  }
+  requestAnimationFrame(tickDash);
+}
+
+/** 被弾時にモデルのマテリアルを一瞬だけ白く発光させるヒットフラッシュ */
+function triggerHitEmissiveFlash(mesh: BattleObject3DLike, big: boolean = false): void {
+  if (!mesh || typeof (mesh as any).traverse !== 'function' || typeof THREE === 'undefined') return;
+  const targets: { mat: any; origHex: number }[] = [];
+  (mesh as any).traverse((child: any) => {
+    if (!child || !child.isMesh || !child.material) return;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    mats.forEach((mat: any) => {
+      if (!mat || !mat.emissive || typeof mat.emissive.getHex !== 'function') return;
+      if (mat.userData && typeof mat.userData._origEmissiveHex !== 'number') {
+        mat.userData._origEmissiveHex = mat.emissive.getHex();
+      } else if (!mat.userData) {
+        mat.userData = { _origEmissiveHex: mat.emissive.getHex() };
+      }
+      targets.push({ mat, origHex: mat.userData._origEmissiveHex });
+    });
+  });
+  if (targets.length === 0) return;
+  const flashHex = big ? 0xffe89e : 0xffffff;
+  const start = battleNow();
+  const dur = big ? 110 : 75;
+  function tickFlash(): void {
+    const t = Math.min(1, (battleNow() - start) / dur);
+    if (t < 1 && window.battleState) {
+      const blend = 1 - t;
+      targets.forEach(({ mat, origHex }) => {
+        mat.emissive.setHex(origHex).lerp(new THREE.Color(flashHex), blend * 0.72);
+      });
+      requestAnimationFrame(tickFlash);
+    } else {
+      targets.forEach(({ mat, origHex }) => {
+        mat.emissive.setHex(origHex);
+      });
+    }
+  }
+  requestAnimationFrame(tickFlash);
+}
+
+/** 3D斬撃・打撃アーク軌跡 */
+function spawnSlashArcFX(targetMesh: BattleObject3DLike, element: string = 'light', opts: { angle?: number; scale?: number } = {}): void {
+  const bScene = window.battleScene;
+  if (!targetMesh || !bScene || typeof THREE === 'undefined') return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
+  const group: any = markBattleTransient(new THREE.Group());
+  const box = new THREE.Box3().setFromObject(targetMesh);
+  const cy = box.isEmpty() ? 0.9 : (box.min.y + box.max.y) * 0.52;
+  const radius = box.isEmpty() ? 0.85 : Math.max(0.7, (box.max.y - box.min.y) * 0.58) * (opts.scale || 1.0);
+
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.92,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const arcGeo = new THREE.RingGeometry(radius * 0.68, radius * 1.05, 24, 1, 0, Math.PI * 0.85);
+  const arcMesh = new THREE.Mesh(arcGeo, mat);
+  group.add(arcMesh);
+
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.95,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const coreGeo = new THREE.RingGeometry(radius * 0.82, radius * 0.96, 24, 1, 0.08, Math.PI * 0.72);
+  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+  group.add(coreMesh);
+
+  group.position.set(targetMesh.position.x, cy, targetMesh.position.z + 0.35);
+  const baseTilt = opts.angle !== undefined ? opts.angle : (Math.random() - 0.5) * 1.3;
+  group.rotation.set(0.18, 0, baseTilt);
+  bScene.add(group);
+
+  const start = battleNow();
+  const dur = 240;
+  function tickSlash(): void {
+    const t = Math.min(1, (battleNow() - start) / dur);
+    const eased = 1 - Math.pow(1 - t, 3);
+    group.rotation.z = baseTilt + eased * 1.15;
+    const sc = 0.72 + eased * 0.58;
+    group.scale.set(sc, sc, sc);
+    const alpha = Math.max(0, 1 - Math.pow(t, 1.6));
+    mat.opacity = 0.92 * alpha;
+    coreMat.opacity = 0.95 * alpha;
+    if (t < 1 && window.battleState) {
+      requestAnimationFrame(tickSlash);
+    } else {
+      bScene.remove(group);
+      arcGeo.dispose();
+      coreGeo.dispose();
+      mat.dispose();
+      coreMat.dispose();
+    }
+  }
+  requestAnimationFrame(tickSlash);
+}
+(window as any).spawnSlashArcFX = spawnSlashArcFX;
+
 function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
   if (!targetMesh) return;
   const ring: BattleObject3DLike = new THREE.Mesh(
@@ -851,6 +1101,8 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   // 2026/11/19 追加: 遠距離の弾の攻撃は、弾の演出(光を溜める→相手へ飛ぶ)を一緒に始める
   if (type === 'bolt') {
     try { spawnBoltProjectileFX(mesh, (meta && meta.targetMesh) || null, (meta && meta.element) || 'light'); } catch (e) { /* 演出が失敗しても、ダメージ処理は止めない */ }
+  } else if (!isEnemyAttacker) {
+    try { spawnDashTrailFX(mesh); } catch (e) { /* 演出失敗時も攻撃処理は止めない */ }
   }
 
   const variantFn = window.variantForMotion;
@@ -1887,6 +2139,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   const big = opts && opts.big;
   const crit = opts && opts.critical;
   mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : 400, big, critical: crit };
+  try { triggerHitEmissiveFlash(mesh, !!(big || crit)); } catch (e) { /* 発光失敗時も処理は継続 */ }
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
   // スローモーション基盤(setBattleSlowMotion)をそのまま流用できたため追加した。
@@ -2608,47 +2861,105 @@ function updateAttackMotions() {
             const s = baseScale * (1 + Math.sin(tp * Math.PI * 3.5) * 0.02); // 一歩ごとの軽い伸縮
             mesh.scale.set(s, s, s);
             mesh.rotation.x = 0;
+            // 歩み寄りに合わせて足も交互に動かす
+            if (mesh.userData.legL && mesh.userData.legR) {
+              const step = Math.sin(tp * Math.PI * 5.0) * 0.55;
+              mesh.userData.legL.rotation.x = step;
+              mesh.userData.legR.rotation.x = -step;
+            }
             // 腕の振りかぶりは、歩み寄りの終盤(直前)にまとめて行う
             if (mesh.userData.armL && tp > 0.7) {
               const swingTp = (tp - 0.7) / 0.3;
-              mesh.userData.armR.rotation.x = -swingTp * 0.5;
-              mesh.userData.armL.rotation.x = -swingTp * 0.25;
+              mesh.userData.armR.rotation.x = -swingTp * 0.85;
+              mesh.userData.armL.rotation.x = -swingTp * 0.45;
             }
           } else {
-            const pull = Math.sin(tp * Math.PI * 0.5) * 0.18; // ほんの少し後ろに溜める
+          if (a.isEnemy) {
+            const pull = Math.sin(tp * Math.PI * 0.5) * 0.16;
             mesh.position.x = a.baseX - a.dir.x * pull;
             mesh.position.z = a.baseZ - a.dir.z * pull;
-            const s = baseScale * (1 - tp * 0.06); // わずかに縮んで「溜め」を表現
+            const s = baseScale * (1 - tp * 0.05);
             mesh.scale.set(s, s, s);
-            mesh.rotation.x = -tp * 0.12;
+            mesh.rotation.x = -tp * 0.06;
+            if (mesh.userData.armR) mesh.userData.armR.rotation.x = -tp * 1.25;
+            if (mesh.userData.armL) mesh.userData.armL.rotation.x = -tp * 0.45;
+          } else {
+            // 味方は軽く身を沈め、右腕を大きく後ろへ振りかぶる
+            const pull = Math.sin(tp * Math.PI * 0.5) * 0.22;
+            mesh.position.x = a.baseX - a.dir.x * pull;
+            mesh.position.z = a.baseZ - a.dir.z * pull;
+            mesh.position.y = -Math.sin(tp * Math.PI * 0.5) * 0.04;
+            const s = baseScale * (1 - tp * 0.05);
+            mesh.scale.set(s * 1.03, s * 0.94, s * 1.03);
+            mesh.rotation.x = -tp * 0.08;
+            if (mesh.userData.armR) {
+              mesh.userData.armR.rotation.x = -tp * 1.45;
+              mesh.userData.armR.rotation.z = tp * 0.35;
+            }
+            if (mesh.userData.armL) {
+              mesh.userData.armL.rotation.x = tp * 0.45;
+            }
+            if (mesh.userData.legL && mesh.userData.legR) {
+              mesh.userData.legL.rotation.x = -tp * 0.35;
+              mesh.userData.legR.rotation.x = tp * 0.45;
+            }
           }
+        }
         } else if (t < releaseEnd) {
           const tp    = (t - windupEnd) / (releaseEnd - windupEnd);
-          const eased = 1 - Math.pow(1 - tp, 2); // 一気に加速して繰り出す
-          const lungeFrom = a.isEnemy ? 0.62 : -0.18; // 歩み寄り済みの位置(0.62)から一気に踏み込む
-          const lungeTo   = a.isEnemy ? 1.05 : 1.02; // 味方の踏み込みを強化してしっかり敵を捉える
+          const eased = 1 - Math.pow(1 - tp, 3); // 味方・敵ともに鋭い加速ダッシュで踏み込む
+          const lungeFrom = a.isEnemy ? 0.62 : -0.22;
+          const lungeTo   = a.isEnemy ? 1.18 : 1.32;
           const lunge = lungeFrom + eased * (lungeTo - lungeFrom);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
-          mesh.position.y = a.isEnemy ? Math.max(0, (1 - eased)) * 0.02 : 0;
-          const s = baseScale * (0.94 + eased * 0.24); // 繰り出す瞬間に力強く膨らむ
+          mesh.position.y = a.isEnemy ? Math.max(0, (1 - eased)) * 0.02 : Math.sin(tp * Math.PI) * 0.08;
+          const s = baseScale * (0.95 + eased * 0.18);
           mesh.scale.set(s, s, s);
-          mesh.rotation.x = -0.12 + eased * 0.25;
+          mesh.rotation.x = -0.06 + eased * 0.14; // 体ごと倒しすぎず腕の振りを主役にする
+          if (mesh.userData.armR) {
+            mesh.userData.armR.rotation.x = -1.45 + eased * 2.85; // 大きく前へ振り抜く
+            mesh.userData.armR.rotation.z = 0.35 - eased * 0.55;
+          }
+          if (mesh.userData.armL) {
+            mesh.userData.armL.rotation.x = 0.45 - eased * 0.95;
+          }
+          if (mesh.userData.legL && mesh.userData.legR) {
+            mesh.userData.legL.rotation.x = -0.35 + eased * 0.85;
+            mesh.userData.legR.rotation.x = 0.45 - eased * 0.85;
+          }
         } else {
           const tp        = (t - releaseEnd) / (1 - releaseEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
-          const peak       = a.isEnemy ? 1.05 : 1.02; // 直前の踏み込みピークと合わせる(不連続な「ワープ」を防ぐ)
+          const peak       = a.isEnemy ? 1.18 : 1.32;
           const lunge      = peak * (1 - easedBack);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
-          const s = baseScale * (1.18 - easedBack * 0.18);
+          // 味方は軽やかなバックステップの跳ね戻りで着地する
+          mesh.position.y = a.isEnemy ? 0 : Math.sin(tp * Math.PI) * 0.14;
+          const s = baseScale * (1.13 - easedBack * 0.13);
           mesh.scale.set(s, s, s);
-          mesh.rotation.x = 0.13 * (1 - easedBack);
+          mesh.rotation.x = 0.08 * (1 - easedBack);
+          if (mesh.userData.armR) {
+            mesh.userData.armR.rotation.x = 1.40 * (1 - easedBack);
+            mesh.userData.armR.rotation.z = -0.20 * (1 - easedBack);
+          }
+          if (mesh.userData.armL) {
+            mesh.userData.armL.rotation.x = -0.50 * (1 - easedBack);
+          }
+          if (mesh.userData.legL && mesh.userData.legR) {
+            mesh.userData.legL.rotation.x = 0.50 * (1 - easedBack);
+            mesh.userData.legR.rotation.x = -0.40 * (1 - easedBack);
+          }
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
           mesh.scale.set(baseScale, baseScale, baseScale);
           mesh.rotation.x = 0;
+          if (mesh.userData.armR) { mesh.userData.armR.rotation.x = 0; mesh.userData.armR.rotation.z = 0; }
+          if (mesh.userData.armL) { mesh.userData.armL.rotation.x = 0; mesh.userData.armL.rotation.z = 0; }
+          if (mesh.userData.legL) mesh.userData.legL.rotation.x = 0;
+          if (mesh.userData.legR) mesh.userData.legR.rotation.x = 0;
           delete mesh.userData.atkAnim;
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.7);
         }
@@ -2716,24 +3027,56 @@ function updateAttackMotions() {
         delete mesh.userData.defendAnim;
       }
     } else {
-      // 待機中のブレスアニメーション (弦波ブリング)
+      // 待機中のブレス・戦闘構えアニメーション
       const breathPhase = battleNow() / 1000;
-      mesh.position.y = Math.sin(breathPhase * 1.4 + mesh.id) * 0.04
-                      + Math.sin(breathPhase * 2.3 + mesh.id * 0.5) * 0.02;
-      const breathScale = 1 + Math.sin(breathPhase * 1.2 + mesh.id) * 0.015;
-      mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
-
-      // 腕があれば徐々にニュートラルに戻す（攻撃モーション後の戻り）
-      if (mesh.userData.armL) {
-        mesh.userData.armL.rotation.x *= 0.78;
-        mesh.userData.armR.rotation.x *= 0.78;
-        mesh.userData.armL.rotation.z *= 0.78;
-        mesh.userData.armR.rotation.z *= 0.78;
+      const isAllyIdle = allyModels.includes(mesh);
+      if (isAllyIdle) {
+        const activeBoost = mesh.userData.isCommandActive ? 1.35 : 1.0;
+        const bounce = Math.abs(Math.sin(breathPhase * 2.8 + mesh.id)) * 0.045 * activeBoost;
+        mesh.position.y = bounce;
+        const breathScale = 1 + Math.sin(breathPhase * 2.8 + mesh.id) * 0.018;
+        mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
+        mesh.rotation.x = mesh.userData.isCommandActive ? 0.06 : 0.02;
+        mesh.rotation.z = 0;
+        // 味方の待機構え: 腕を軽く構えてリズムに合わせて揺らす
+        if (mesh.userData.armL && mesh.userData.armR) {
+          const sway = Math.sin(breathPhase * 2.8 + mesh.id) * 0.16;
+          mesh.userData.armR.rotation.x = -0.35 + sway;
+          mesh.userData.armL.rotation.x = 0.22 - sway;
+          mesh.userData.armR.rotation.z = -0.14;
+          mesh.userData.armL.rotation.z = 0.14;
+        }
+        if (mesh.userData.legL && mesh.userData.legR) {
+          mesh.userData.legL.rotation.x *= 0.8;
+          mesh.userData.legR.rotation.x *= 0.8;
+        }
+      } else {
+        // 敵の待機モーション: 静止させず、手足をぶんぶん振って臨場感を出す
+        const enemyCycle = breathPhase * 4.2 + mesh.id;
+        mesh.position.y = Math.abs(Math.sin(enemyCycle * 0.7)) * 0.055;
+        const breathScale = 1 + Math.sin(enemyCycle) * 0.022;
+        mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
+        mesh.rotation.z = Math.sin(enemyCycle * 0.5) * 0.045;
+        mesh.rotation.x = Math.sin(enemyCycle) * 0.03;
+        if (mesh.userData.armL && mesh.userData.armR) {
+          const swing = Math.sin(enemyCycle) * 0.42;
+          mesh.userData.armL.rotation.x = swing;
+          mesh.userData.armR.rotation.x = -swing;
+          mesh.userData.armL.rotation.z = -0.22 + Math.cos(enemyCycle) * 0.12;
+          mesh.userData.armR.rotation.z = 0.22 - Math.cos(enemyCycle) * 0.12;
+        }
+        if (mesh.userData.legL && mesh.userData.legR) {
+          const step = Math.sin(enemyCycle) * 0.26;
+          mesh.userData.legL.rotation.x = -step;
+          mesh.userData.legR.rotation.x = step;
+        }
       }
     }
   });
 
-  // 全メッシュの更新が終わったあと、攻撃アニメがまだ残っているか調べる
+  // 全メッシュの更新が終わったあと、コマンド選択中の足元リングと攻撃アニメ状態を更新する
+  const activeCmdAlly = allyModels.find(m => m && m.visible && m.userData && m.userData.isCommandActive && !m.userData.atkAnim) || null;
+  if (typeof updateCommandTurnRing === 'function') updateCommandTurnRing(activeCmdAlly);
   const anyAtkLeft = [...allyModels, ...enemyBattleModels.filter(Boolean)].some(m => m && m.userData && m.userData.atkAnim);
   if (!anyAtkLeft && !battleCameraActionLocked) {
     // すべての攻撃アニメが終わったらカメラのアクションバリアントをリセット

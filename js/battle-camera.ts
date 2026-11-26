@@ -142,11 +142,37 @@ function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number 
   }
 }
 
-let battleCameraMode: string = 'idle'; // 'idle' | 'action'
+let battleCameraMode: string = 'idle'; // 'idle' | 'command' | 'action' | 'cinematic'
 const battleCameraCurrentPos  = BATTLE_CAM_IDLE_POS.clone();
 const battleCameraCurrentLook = BATTLE_CAM_IDLE_LOOK.clone();
 const battleCameraCinematicPos = new THREE.Vector3();
 const battleCameraCinematicLook = new THREE.Vector3();
+const BATTLE_CAM_COMMAND_POS  = new THREE.Vector3(1.1, 1.55, 1.75);
+const BATTLE_CAM_COMMAND_LOOK = new THREE.Vector3(0, 1.05, -2.1);
+let commandCameraCasterModel: any = null;
+
+function updateCommandShoulderCameraTarget(): void {
+  const m = commandCameraCasterModel;
+  if (!m) {
+    BATTLE_CAM_COMMAND_POS.copy(BATTLE_CAM_IDLE_POS);
+    BATTLE_CAM_COMMAND_LOOK.copy(BATTLE_CAM_IDLE_LOOK);
+    return;
+  }
+  const mx = (m.userData && typeof m.userData.baseX === 'number') ? m.userData.baseX : m.position.x;
+  const mz = (m.userData && typeof m.userData.baseZ === 'number') ? m.userData.baseZ : m.position.z;
+  const side = mx >= 0 ? 1 : -1;
+  // 操作中キャラの斜め後ろ（肩越し）から敵パーティを見据えるアングル
+  BATTLE_CAM_COMMAND_POS.set(mx + side * 0.95, 1.52, mz + 1.85);
+  const currentEnemyFn = (window as any).currentEnemy;
+  const enemyMeshFn = (window as any).enemyMeshFor;
+  const targetEnemy = typeof currentEnemyFn === 'function' ? currentEnemyFn() : null;
+  const targetMesh = targetEnemy && typeof enemyMeshFn === 'function' ? enemyMeshFn(targetEnemy) : null;
+  if (targetMesh && targetMesh.position) {
+    BATTLE_CAM_COMMAND_LOOK.set(targetMesh.position.x * 0.65, 1.02, targetMesh.position.z);
+  } else {
+    BATTLE_CAM_COMMAND_LOOK.set(0, 1.02, -2.1);
+  }
+}
 
 function beginBattleCameraCinematic(mesh: any, distance: number = 3.8, heightOffset: number = 1.1): void {
   if (!mesh) return;
@@ -175,30 +201,31 @@ function resetBattleCameraState(): void {
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
   skillFocusCasterModel = null;
+  commandCameraCasterModel = null;
   skillCameraBeatUntil = 0;
   skillCameraBeatPower = 0;
   camShakeUntil = 0;
   camShakeMag = 0;
+  camFovPunchUntil = 0;
+  camFovPunchMag = 0;
+  camFovPunchApplied = 0;
   cineEnd(true);
 }
 
 /**
- * 指定した味方だけを、行動中の主役として一時表示する。
- * コマンド選択中は敵を見やすくするため味方モデルを隠し、攻撃・回復などの
- * 演出が始まったときだけこの関数で対象を表示する。
+ * 指定した味方を、行動中の主役として強調表示する。
+ * 他の味方も3D空間上に常時表示したまま、行動中のキャラだけ少し前に踏み出す。
  */
 function showAllyModel(fighter: any, show: boolean = true): void {
   resetAllAllyPoses();
   if (!show || !fighter) return;
-  const allyList: any[] = window.allyModels || [];
-  allyList.forEach((ally: any) => { if (ally) ally.visible = false; });
   const findModelFn = window.findModelFor;
   const m = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
   if (!m) return;
   const base = m.userData.baseScale || 0.6;
-  const highlightScale = base * 1.18;
+  const highlightScale = base * 1.12;
   m.scale.set(highlightScale, highlightScale, highlightScale);
-  m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) + 0.55;
+  m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) - 0.22;
   m.visible = true;
   m.userData.highlighted = true;
 }
@@ -243,6 +270,7 @@ function resetAllAllyPoses(): void {
     }
     m.visible = true;
     m.userData.highlighted = false;
+    m.userData.isCommandActive = false;
     m.userData.faceCameraYaw = undefined; // 行動が始まる/次の人の番になったら、敵の方向へ戻す
   });
 }
@@ -256,17 +284,20 @@ function resetAllAllyPoses(): void {
 function setAllyCommandTurn(fighter: any): void {
   const findModelFn = window.findModelFor;
   const m = fighter && typeof findModelFn === 'function' ? findModelFn(fighter) : null;
+  commandCameraCasterModel = m || null;
   if (!m || !m.userData) return;
   const x = m.userData.baseX ?? m.position.x;
   // 左の味方は右寄り・右の味方は左寄りに向けて、2人が向き合うような配置にする
   m.userData.faceCameraYaw = x <= 0 ? 0.42 : -0.42;
+  // 選択中の味方をほんの少しだけ前へ出し、主役感を強める
+  m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) - 0.14;
+  m.userData.isCommandActive = true;
 }
 window.setAllyCommandTurn = setAllyCommandTurn;
 
 function hideAllAllyModels(): void {
+  // パーティ全員を常に3D空間へ表示し続けるため、待機ポーズに戻すのみにする
   resetAllAllyPoses();
-  const allyList: any[] = window.allyModels || [];
-  allyList.forEach((m: any) => { if (m) m.visible = false; });
 }
 
 /* ---------------------------------------------------------
@@ -760,6 +791,19 @@ window.cineProfileFor = cineProfileFor;
 let camShakeUntil = 0;
 let camShakeMag   = 0;
 const CAM_SHAKE_DURATION = 220;
+let camFovPunchUntil = 0;
+let camFovPunchMag   = 0;
+let camFovPunchApplied = 0;
+const CAM_FOV_PUNCH_DURATION = 190;
+
+/** 着弾の瞬間に画角(FOV)を一瞬だけ広げて元に戻す「FOVパンチ」演出 */
+function triggerCameraFovPunch(power: number = 1.0): void {
+  const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+  if (shakeScale <= 0) return;
+  camFovPunchMag = Math.max(1.5, Math.min(7.5, 4.2 * power)) * shakeScale;
+  camFovPunchUntil = battleNow() + CAM_FOV_PUNCH_DURATION;
+}
+(window as any).triggerCameraFovPunch = triggerCameraFovPunch;
 
 function triggerCameraShake(mag: number = 0.10): void {
   // 2026/10/16 追加: 設定の「画面のゆれ」(なし=0 / よわい=0.5 / ふつう=1)を掛ける。画面酔いしやすい人向け
@@ -795,6 +839,14 @@ function updateCameraShake(): void {
   } else if (battleCameraMode === 'cinematic') {
     targetPos = battleCameraCinematicPos;
     targetLook = battleCameraCinematicLook;
+  } else if (battleCameraMode === 'command') {
+    updateCommandShoulderCameraTarget();
+    // コマンド選択中に画面が完全に静止しないよう、ごくわずかなシネマティック呼吸揺らぎを加える
+    const driftT = battleNow() * 0.0014;
+    BATTLE_CAM_COMMAND_POS.x += Math.sin(driftT) * 0.035;
+    BATTLE_CAM_COMMAND_POS.y += Math.cos(driftT * 1.35) * 0.022;
+    targetPos = BATTLE_CAM_COMMAND_POS;
+    targetLook = BATTLE_CAM_COMMAND_LOOK;
   } else if (battleCameraMode === 'action') {
     if (battleActionVariant === 'skillFocus') {
       updateSkillFocusCameraTarget();
@@ -840,12 +892,10 @@ function updateCameraShake(): void {
     battleCameraCurrentPos.copy(targetPos);
     battleCameraCurrentLook.copy(targetLook);
   } else {
-    // 2026/11/26: カメラは「追いかけるように徐々に動く」のではなく、
-    // face / side / impact / idle の各カット開始時に切り替える。
-    // cineCut中はcineComputePoseが担当し、それ以外はこのスナップで次の場面を
-    // はっきり見せる。攻撃中に画面中央が流れ続ける見づらさを避ける。
-    battleCameraCurrentPos.copy(targetPos);
-    battleCameraCurrentLook.copy(targetLook);
+    // コマンド選択・待機・アクション間の遷移を滑らかに補間する
+    const camLerp = battleCameraMode === 'command' ? 0.14 : 0.22;
+    battleCameraCurrentPos.lerp(targetPos, camLerp);
+    battleCameraCurrentLook.lerp(targetLook, camLerp);
   }
 
   const cam = window.battleCamera;
@@ -863,6 +913,21 @@ function updateCameraShake(): void {
     }
     if (cine.active) cam.up.set(Math.sin(cineTiltNow), Math.cos(cineTiltNow), 0);
     else cineUpdateRelease(now);
+    // FOVパンチ（ベース画角からの一時オフセットとして安全に加算・減衰する）
+    if (camFovPunchApplied !== 0) {
+      cam.fov -= camFovPunchApplied;
+      camFovPunchApplied = 0;
+      cam.updateProjectionMatrix();
+    }
+    if (now < camFovPunchUntil) {
+      const fp = (camFovPunchUntil - now) / CAM_FOV_PUNCH_DURATION;
+      const offset = camFovPunchMag * Math.pow(fp, 2);
+      if (offset > 0.02) {
+        cam.fov += offset;
+        camFovPunchApplied = offset;
+        cam.updateProjectionMatrix();
+      }
+    }
     cam.lookAt(battleCameraCurrentLook);
   }
 }

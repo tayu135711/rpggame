@@ -121,6 +121,12 @@ void bootstrap().catch((error) => {
     screenEl.classList.add('boot-loading-done');
     setTimeout(() => screenEl.remove(), 600);
   }
+  // 失敗したことがユーザーに分かるよう、画面に案内を出す(何も出ないと壊れた画面だけが残るため)
+  const notice = document.createElement('div');
+  notice.setAttribute('role', 'alert');
+  notice.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;padding:12px 16px;background:#b00020;color:#fff;font-size:14px;text-align:center;';
+  notice.textContent = 'ゲームの読み込みに失敗しました。ページを再読み込みしてください。';
+  document.body.appendChild(notice);
 });
 
 if ('serviceWorker' in navigator) {

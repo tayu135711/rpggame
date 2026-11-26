@@ -5,7 +5,7 @@
   "main": "sw.js",
   "directories": {
     "doc": "docs",
-    "test": "test && node test/test_appearance_chooser.js && node test/test_battle_actions.js"
+    "test": "test"
   },
   "scripts": {
     "dev": "vite",
@@ -56,6 +56,6 @@
     "jsdom": "^29.1.1",
     "playwright-core": "^1.64.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.2.1"
   }
 }

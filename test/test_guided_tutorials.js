@@ -398,6 +398,11 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const grannyText = ev('VILLAGE_STORY[1].granny.join("\\n")');
     check('おばあさんが「島に戻ったらパーティから実際に預けてみて」と誘う', grannyText.includes('島に戻ったら') && grannyText.includes('パーティ'), grannyText);
     check('セリフ表は、ステージ1の「ボックス」の説明の直後に誘いが入る', ev('VILLAGE_STORY[1].granny.findIndex(t => t.includes("島に戻ったら"))') === ev('VILLAGE_STORY[1].granny.findIndex(t => t.includes("冷蔵庫みたいなもの")) + 1'));
+
+    console.log('\n--- 島チュートリアルのロック順 ---');
+    const cssSrc = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8').replace(/\r\n/g, '\n');
+    const lockBlock = (cssSrc.match(/#takeo-tutorial-lock \{[^}]*\}/) || [''])[0];
+    check('#takeo-tutorial-lock の z-index は会話ウィンドウ(--z-confirm)より小さく、タップで会話を進められる', /z-index:\s*calc\(var\(--z-confirm\)\s*-\s*1\)/.test(lockBlock), lockBlock);
   } catch (e) {
     failed++; console.log('  [ERROR] ' + (e && e.stack || e));
   }

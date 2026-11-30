@@ -293,6 +293,44 @@ assert.strictEqual(chefHero.getObjectByName('food-hero-apron').visible, true, '�
 assert.strictEqual(chefHero.getObjectByName('food-hero-satchel').visible, true, '服装備時だけポーチを表示する');
 assert.strictEqual(chefHero.getObjectByName('food-hero-chef-cap').visible, true, '頭装備時だけコック帽を表示する');
 assert.strictEqual(chefHero.getObjectByName('food-hero-apron').children.filter(o => o.name === 'food-hero-apron-body').length, 1, 'エプロン本体が二重化しない');
+// 2026/11/27 見直し: 小物の大きさは「胴・頭の部品そのもの」から決める。
+// (以前は子の腕・頭まで含めて測っていたため、エプロンが顔まで伸び、ポーチが腕の外へ浮いていた)
+// 本物の glb と同じ作り(腕と頭が胴の子・頭は 0.1 倍・胴は y 0.3〜1.2)の模型で、位置と大きさを確かめる
+{
+  const part = (name, w, h, d, x, y, z) => { const geo = new THREE.BoxGeometry(w, h, d); geo.translate(x, y, z); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial()); m.name = name; return m; };
+  const realTorso = part('torso', 0.8, 0.9, 0.6, 0, 0.75, 0); // y 0.3〜1.2
+  realTorso.position.set(0, 0.7, 0);
+  const realArmL = part('arm-left', 0.4, 1.1, 0.4, 0.2, -0.45, 0); realArmL.position.set(0.4, 1.1, -0.1);
+  const realArmR = part('arm-right', 0.4, 1.1, 0.4, -0.2, -0.45, 0); realArmR.position.set(-0.4, 1.1, -0.1);
+  const realHead = part('head', 8, 8, 8, 0, 4, 0); realHead.position.set(0, 1.2, 0); realHead.scale.setScalar(0.1);
+  realTorso.add(realArmL, realArmR, realHead);
+  const model = new THREE.Group(); model.add(realTorso);
+  model.userData = { torso: realTorso, head: realHead };
+  context.__realModel = model;
+  vm.runInContext('addFoodHeroAccessories(__realModel);', context);
+  model.updateMatrixWorld(true);
+  const wbox = (o) => new THREE.Box3().setFromObject(o);
+  const headB = wbox(realHead);
+  const apronB = wbox(model.getObjectByName('food-hero-apron-body'));
+  const bandB = wbox(model.getObjectByName('food-hero-apron-band'));
+  const pouchB = wbox(model.getObjectByName('food-hero-satchel'));
+  const capB = wbox(model.getObjectByName('food-hero-chef-cap'));
+  const armsB = wbox(realArmL).union(wbox(realArmR));
+  const torsoOnly = new THREE.Box3().setFromObject(new THREE.Mesh(realTorso.geometry)); // 胴の部品だけ(子を含まない): y 0.3〜1.2, x ±0.4
+  const eps = 1e-3;
+  assert(apronB.max.y <= torsoOnly.max.y + 0.7 + eps && apronB.max.y <= headB.min.y + eps, 'エプロンは顔(頭の部品)にかからない');
+  assert(apronB.min.y >= 1.0 - eps, 'エプロンは胴の下端(=足の付け根)より下へ出ない');
+  assert(apronB.max.x - apronB.min.x < 0.8, 'エプロンの幅は胴(0.8)より細い');
+  assert(apronB.max.y - apronB.min.y < 0.9, 'エプロンの高さは胴(0.9)より低い');
+  assert(bandB.max.y <= headB.min.y && bandB.min.y >= 1.0 - eps, '腰ひもは胴の高さの中にある');
+  assert(pouchB.min.x > armsB.min.x && pouchB.max.x < armsB.max.x, 'ポーチは両腕の外へ浮かない');
+  assert(Math.abs(pouchB.max.x) <= 0.4 + eps || Math.abs(pouchB.min.x) <= 0.4 + eps, 'ポーチは胴の幅の中に収まる');
+  assert(pouchB.min.y >= 1.0 - eps && pouchB.max.y <= headB.min.y, 'ポーチは胴の高さの中(頭より下)にある');
+  const headH = headB.max.y - headB.min.y;
+  assert(capB.max.y <= headB.max.y + eps, 'コック帽は頭の上へ出ない(頭装備の帽子と二重にならない)');
+  assert(capB.min.y >= headB.min.y - eps, 'コック帽は頭の部品の範囲にある');
+  assert(capB.max.x - capB.min.x < headB.max.x - headB.min.x + headH * 0.2, 'コック帽は頭より一回りしか大きくない');
+}
 context.syncFoodHeroAccessories(chefHero, { equips: { '頭': null, '服': null, '足': null } });
 assert.strictEqual(chefHero.getObjectByName('food-hero-apron').visible, false, '服を外すとエプロンが消える');
 assert.strictEqual(chefHero.getObjectByName('food-hero-satchel').visible, false, '服を外すとポーチが消える');

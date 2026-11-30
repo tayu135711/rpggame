@@ -254,6 +254,57 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('味方の配置は定数を使っている(1.4直書きが残っていない)', /const pz = ALLY_BATTLE_Z;/.test(sceneSrc) && !/const pz = 1\.4/.test(sceneSrc));
     const fxSrc = fs.readFileSync(path.join(repoRoot, 'js/battle-effects.ts'), 'utf8');
     check('敵の遠距離攻撃の狙い位置も、定数を使っている(味方へ向かうとき)', /aimingAtAllies \? \(window\.ALLY_BATTLE_Z \?\? 0\.2\)/.test(fxSrc));
+
+    // 2026/11/27 追加: 左上の重なり・ダッシュゲージ・戦闘テンポ
+    console.log('\n--- 左上の行動順 / ダッシュゲージ / 戦闘テンポ ---');
+    const cssSrc = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8').replace(/\r\n/g, '\n');
+    const turnRule = cssSrc.match(/#battle-turn-order \{\n  position: absolute;\n  \/\*[\s\S]*?\*\/\n  top: calc\(max\(12px, env\(safe-area-inset-top\)\) \+ (\d+)px\);/);
+    check('行動順は、メニューボタンとステージ名/ボーナス表示(最大2段)より下から始まる(PC幅)', !!turnRule && Number(turnRule[1]) >= 124, turnRule && turnRule[1]);
+    const turnMobile = cssSrc.match(/@media \(max-width: 700px\) \{\n  #battle-turn-order \{\n(?:    \/\*.*\*\/\n)?    top: (\d+)px;/);
+    check('行動順は、スマホ幅でもボーナス表示(top 58px から最大2行)より下から始まる', !!turnMobile && Number(turnMobile[1]) >= 112, turnMobile && turnMobile[1]);
+    check('ダッシュゲージの目盛りは、自分の中心で回す(輪が「B」の丸とずれず、半径が広がりすぎない)', /#dash-stamina-ring span \{[^}]*transform-origin: 50% 50%;/.test(cssSrc));
+    const dashScale = cssSrc.match(/#dash-stamina-badge \{[\s\S]*?transform: translate\(-50%, -50%\) scale\(([\d.]+)\);/);
+    check('ダッシュゲージは縮小されている(scale 0.9以下)', !!dashScale && Number(dashScale[1]) <= 0.9, dashScale && dashScale[1]);
+    const lockTag = cssSrc.match(/\.enemy-target-lock \{[^}]*\}/);
+    check('「ロック中」タグは敵の名前の上に被らず、枠の外(真上)に出る', !!lockTag && /bottom: calc\(100% - 2px\)/.test(lockTag[0]) && /top: auto/.test(lockTag[0]), lockTag && lockTag[0]);
+    const uiSrc2 = fs.readFileSync(path.join(repoRoot, 'js/battle-ui.ts'), 'utf8');
+    const base = Number((sceneSrc.match(/const BATTLE_ANIMATION_BASE_SCALE = ([\d.]+);/) || [])[1]);
+    const paceExpr = (uiSrc2.match(/const BATTLE_PACE_MULT: number = ([\d.]+) \/ ([\d.]+);/) || []);
+    check('戦闘モーションの基準速度は、以前(1.0)より遅い', base > 0 && base < 1, base);
+    check('待ち時間の倍率は、モーションの遅れと同じ比率で伸ばしてある(ズレ防止)', paceExpr.length === 3 && Math.abs(Number(paceExpr[2]) - base) < 1e-9, paceExpr.slice(1).join(' / '));
+    check('速度ボタンは 1.0 → 1.5 → 2.0 → 1.0 の順に切り替わる', /cur < 1\.25 \? 1\.5 : \(cur < 1\.75 \? 2\.0 : 1\.0\)/.test(uiSrc2));
+
+    // 2026/11/27 追加: スマホ横画面(高さが低い画面)で、栄養パネルがコマンドボタンに被らない
+    console.log('\n--- スマホ横画面: 栄養パネルとコマンドボタン ---');
+    const mobileBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 520px\) \{\n  body #battle-actions \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('高さ520px以下の横画面専用のブロックがある', mobileBlock.length > 200);
+    check('コマンドボタン群は、画面の下の端まで下げてある(右下の空きを使う)', /body #battle-actions \{\s*bottom: max\(10px,/.test(mobileBlock));
+    check('栄養パネルは、右上の速度ボタン(〜56px)の直下から始まり、大きくまとめてある(top 58〜64px)', (() => { const m = mobileBlock.match(/body #battle-nutrition-feedback \{\s*top: (\d+)px;/); return !!m && Number(m[1]) >= 56 && Number(m[1]) <= 64; })());
+    check('補足の文章(倍率・説明・弱点ヒント)は、狭い画面では隠す', /\.battle-nutrition-plan,[\s\S]*?\.battle-nutrition-next,[\s\S]*?\.battle-nutrition-weak-hint,[\s\S]*?display: none;/.test(mobileBlock));
+    check('「弱点」の札は、ボタンの中でなく右上に重ねる(ボタンが3段で高くならない)', /\.nutrition-all-out-trigger \.btn-weak \{\s*position: absolute;/.test(mobileBlock));
+    const tinyBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 370px\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('さらに低い横画面(370px以下)では、見出しも隠してパネルを小さくする', /\.battle-nutrition-title \{ display: none; \}/.test(tinyBlock));
+    const microBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 330px\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('極小の横画面(330px以下)では、使われていない「もどる」の行を隠して、ボタン群の高さを減らす', /#btn-cmd-back:disabled \{ display: none; \}/.test(microBlock));
+    const narrowPortrait = (cssSrc.match(/@media \(max-width: 420px\) and \(orientation: portrait\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('縦画面の細い幅では、行動順の幅を「画面幅−パネル幅」までに抑える', /body #battle-turn-order \{ max-width: calc\(100vw - \d+px\); \}/.test(narrowPortrait));
+
+    // 2026/11/27 追加: 狭いスマホ横画面で、敵のHPバー・選択チップを、行動順と栄養パネル/ボタンの「あいだ」の空きに置く
+    console.log('\n--- 敵のHPバー・選択チップの位置(狭い横画面) ---');
+    const centerBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 520px\) and \(max-width: 960px\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('横画面(高さ520px以下・幅960px以下)専用のブロックがある', centerBlock.length > 150);
+    check('HPバーは、枠線・余白込みの幅(border-box)で、左右の部品を避けた空きに置く', /body #enemy-hp-float \{[^}]*box-sizing: border-box;[^}]*left: calc\(168px \+ \(100vw - 462px\) \/ 2\);[^}]*width: min\(380px, calc\(100vw - 462px\)\);/.test(centerBlock));
+    check('選択チップの並びも、同じ空きの中心に置き、幅をその空きに収める', /body #enemy-target-stack \{[^}]*left: calc\(168px \+ \(100vw - 462px\) \/ 2\);[^}]*max-width: calc\(100vw - 462px\);/.test(centerBlock));
+    check('選択チップは、入りきらないときは折り返す', /body #enemy-target-row \{[^}]*flex-wrap: wrap;/.test(centerBlock));
+    const centerBlock700 = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 520px\) and \(max-width: 700px\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('幅700px以下では、行動順が細いので、空きの左端を150pxまで広げる', /left: calc\(138px \+ \(100vw - 432px\) \/ 2\);/.test(centerBlock700) && /width: min\(330px, calc\(100vw - 432px\)\);/.test(centerBlock700));
+    const portraitBlock = (cssSrc.match(/@media \(max-width: 420px\) and \(orientation: portrait\) \{\n  body #battle-turn-order \.turn-order-item:nth-child\(n\+4\)[\s\S]*?\n\}\n/) || [''])[0];
+    check('縦画面の細い幅では、行動順は上から3人までにして、下の選択チップに被らないようにする', /turn-order-item:nth-child\(n\+4\) \{ display: none; \}/.test(portraitBlock));
+    check('縦画面の細い幅では、ステージ名の表示を栄養パネルに被らない幅に収め、長い名前は「…」にする', /#battle-top-bonus \{ max-width: calc\(100vw - 76px - min\(205px, 53vw\)\); \}/.test(portraitBlock) && /text-overflow: ellipsis/.test(portraitBlock));
+    check('縦画面: 栄養パネルの補足文を隠して高さを縮め、HPバーと選択チップを栄養パネルの下へ移している',
+      /\.battle-nutrition-plan,[\s\S]*?display: none;/.test(portraitBlock) &&
+      /body #enemy-hp-float\s*\{ top: \d+px; \}/.test(portraitBlock) &&
+      /body #enemy-target-stack\s*\{ top: \d+px; \}/.test(portraitBlock));
   } catch (e) {
     failed++; console.log('  [ERROR] ' + (e && e.stack || e));
   }

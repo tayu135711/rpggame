@@ -1182,12 +1182,25 @@ function cancelFishing(): void {
   }
   fishingState = 'idle';
   window.fishingState = fishingState;
+  // 2026/11/27 修正: 「アタリ待ち」のタイマーが消されずに残っていた。桟橋を離れて中断したあと、すぐ投げ直すと、
+  // 前回の古いタイマーが新しい投げ直しの待ち時間の途中で発動して、すぐアタリが来てしまっていた。
+  clearFishingBiteTimer();
   fishingBobber.visible = false;
   fishingLine.visible = false;
   fishingRod.visible = false;
   fishingCast = null;
   fishingReel = null;
   cancelFishingAnims();
+}
+
+// アタリを待つタイマー(2026/11/27 追加)。中断・投げ直しのときに必ず消せるように、番号を持っておく
+let fishingBiteTimer: number | null = null;
+function clearFishingBiteTimer(): void {
+  if (fishingBiteTimer !== null) { window.clearTimeout(fishingBiteTimer); fishingBiteTimer = null; }
+}
+function scheduleFishingBite(rod: any, ms: number): void {
+  clearFishingBiteTimer(); // 古い予約が残っていたら先に消す(2重に予約しない)
+  fishingBiteTimer = window.setTimeout(() => { fishingBiteTimer = null; triggerFishingBite(rod); }, ms);
 }
 
 // 'idle' (何もしていない) → 'waiting' (竿を投げて待機中) → 'bite' (食いついた、あわせ中)
@@ -1317,7 +1330,7 @@ function startFishing() {
   // 2026/08/15 追加、2026/10 作り直し: 竿を振りかぶって、ウキを桟橋の先の海へ投げ入れる演出
   beginFishingCast();
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin); // アタリが来るまでの時間(ランダム、つりざおの段階で短縮)
-  setTimeout(() => triggerFishingBite(rod), waitMs);
+  scheduleFishingBite(rod, waitMs);
 }
 
 /**
@@ -1342,7 +1355,7 @@ function triggerFishingBite(rod: any) {
     return;
   }
   if (isIslandMenuOpen()) {
-    setTimeout(() => triggerFishingBite(rod), 300); // メニューが閉じるまで少し待って再チェック
+    scheduleFishingBite(rod, 300); // メニューが閉じるまで少し待って再チェック
     return;
   }
   fishingState = 'bite';

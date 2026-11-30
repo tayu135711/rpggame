@@ -302,10 +302,36 @@ function applyBlockyParts(model: any, parts: { head?: string; body?: string; leg
 }
 
 /**
- * 「くうたび」専用の料理人冒険者らしさを足す小物。
+ * 「くうたび」専用の料理人冒険者らしさを足す小物(エプロン・腰ポーチ・コック帽)。
  * 本体の Kenney モデルや既存の部位名・アニメーションは変更せず、胴体/頭部の子として追加する。
  * そのため、歩行・攻撃・カメラ演出・装備着せ替えとの互換性を保ったまま、主人公のシルエットを見分けやすくできる。
+ *
+ * 2026/11/27 見直し: 寸法を「胴・頭の部品そのものの大きさ(geometry)」から決めるようにした。
+ *   以前は Box3.setFromObject(torso) で測っていたが、これは子(両腕・頭)も含めた範囲になるため、
+ *   エプロンが頭の下半分(顔)まで伸びて顔を隠し、ポーチは腕の外へ浮いていた。
+ *   ・エプロン = 胸〜腰の前に貼る「胸当て」+首ひも+腰ひも。胴より少し細く、顔にはかからない。腰ひもは胴を一周する
+ *   ・ポーチ   = 腰ひもの左前に下げる小さなポーチ(胴の幅の中に収まり、腕の振りにも当たらない)
+ *   ・コック帽 = 頭に巻く白い帯(バンダナ型)。頭装備の帽子(createHatMesh)と同時に付いても二重帽子にならないよう、
+ *               頭の上へは出さない。ほかの部品と同じブロック調
  */
+const BLOCKY_TORSO_FALLBACK = { min: { x: -0.4, y: 0.3, z: -0.3 }, max: { x: 0.4, y: 1.2, z: 0.3 } }; // glb の胴の部品の大きさ
+const BLOCKY_HEAD_FALLBACK = { min: { x: -4, y: 0, z: -4 }, max: { x: 4, y: 8, z: 4 } }; // 頭の部品の大きさ(頭ノードは 0.1 倍されているので 8 = 0.8)
+
+/** 部品自身の大きさ(子を含まない)。取れなければ Kenney モデルの実寸を使う */
+function blockyOwnBounds(part: any, fallback: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } }) {
+  try {
+    const geo = part && part.geometry;
+    if (geo) {
+      if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') geo.computeBoundingBox();
+      const b = geo.boundingBox;
+      if (b && Number.isFinite(b.min.y) && Number.isFinite(b.max.y) && b.max.y > b.min.y) {
+        return { min: { x: b.min.x, y: b.min.y, z: b.min.z }, max: { x: b.max.x, y: b.max.y, z: b.max.z } };
+      }
+    }
+  } catch (_e) { /* 下の既定値を使う */ }
+  return fallback;
+}
+
 function addFoodHeroAccessories(model: any): void {
   if (!model || !model.userData || typeof THREE === 'undefined') return;
   if (model.userData.foodHeroAccessories) return;
@@ -317,78 +343,59 @@ function addFoodHeroAccessories(model: any): void {
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x8d3f2f, roughness: 0.7, metalness: 0.02 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xf1b84b, roughness: 0.55, metalness: 0.08 });
   const capMat = new THREE.MeshStandardMaterial({ color: 0xfff8e8, roughness: 0.9, metalness: 0.0 });
+  const box = (w: number, h: number, d: number, mat: any, name: string, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.name = name;
+    m.position.set(x, y, z);
+    return m;
+  };
 
-  const torsoBox = new THREE.Box3().setFromObject(torso);
-  const torsoMin = torso.worldToLocal(torsoBox.min.clone());
-  const torsoMax = torso.worldToLocal(torsoBox.max.clone());
-  const torsoWidth = Math.max(0.18, Math.abs(torsoMax.x - torsoMin.x));
-  const torsoHeight = Math.max(0.25, Math.abs(torsoMax.y - torsoMin.y));
-  const torsoDepth = Math.max(0.12, Math.abs(torsoMax.z - torsoMin.z));
-  const torsoFront = Math.max(torsoMin.z, torsoMax.z);
+  /* ---- 胴まわり(座標は胴の部品の中。幅 W・高さ H・奥行 D は胴そのものの大きさ) ---- */
+  const tb = blockyOwnBounds(torso, BLOCKY_TORSO_FALLBACK);
+  const W = tb.max.x - tb.min.x, H = tb.max.y - tb.min.y, D = tb.max.z - tb.min.z;
+  const midX = (tb.min.x + tb.max.x) / 2, midZ = (tb.min.z + tb.max.z) / 2;
+  const frontZ = tb.max.z; // 正面は +z
+  const yAt = (f: number) => tb.min.y + H * f; // 胴の下端(0)〜上端(1)の高さ
 
+  // エプロン: 胸当て。首元(0.9)から腰(0.1)まで、胴より少し細く、胴の表面にぴったり貼る
   const apron = new THREE.Group();
   apron.name = 'food-hero-apron';
-  apron.position.set(0, torsoMin.y + torsoHeight * 0.48, torsoFront + torsoDepth * 0.045);
-  const apronBody = new THREE.Mesh(
-    new THREE.BoxGeometry(torsoWidth * 0.72, torsoHeight * 0.78, torsoDepth * 0.08),
-    apronMat,
-  );
-  apronBody.name = 'food-hero-apron-body';
-  apron.add(apronBody);
-  const apronBand = new THREE.Mesh(
-    new THREE.BoxGeometry(torsoWidth * 0.8, torsoHeight * 0.075, torsoDepth * 0.1),
-    trimMat,
-  );
-  apronBand.position.y = torsoHeight * 0.27;
-  apronBand.name = 'food-hero-apron-band';
-  apron.add(apronBand);
-  const pocket = new THREE.Mesh(
-    new THREE.BoxGeometry(torsoWidth * 0.34, torsoHeight * 0.16, torsoDepth * 0.095),
-    trimMat,
-  );
-  pocket.position.set(0, -torsoHeight * 0.19, torsoDepth * 0.05);
-  pocket.name = 'food-hero-apron-pocket';
-  apron.add(pocket);
-  const emblem = new THREE.Mesh(
-    new THREE.CylinderGeometry(Math.min(torsoWidth, torsoHeight) * 0.105, Math.min(torsoWidth, torsoHeight) * 0.105, torsoDepth * 0.07, 16),
-    goldMat,
-  );
+  const bibH = H * 0.76, bibW = W * 0.62, bibT = D * 0.07;
+  apron.add(box(bibW, bibH, bibT, apronMat, 'food-hero-apron-body', midX, yAt(0.5), frontZ + bibT / 2 + 0.004));
+  // 首ひも: 胸当ての上端にかかる細い帯(胴の上端をまたいで後ろへ回る見立て)
+  apron.add(box(bibW * 0.78, H * 0.05, bibT * 1.5, trimMat, 'food-hero-apron-strap', midX, yAt(0.9), frontZ + bibT * 0.75 + 0.004));
+  // 腰ひも: 胴を一周する帯(胴より一回り大きく、前後左右どこから見ても胴に巻いてあるように見える)
+  apron.add(box(W * 1.04, H * 0.07, D * 1.08, trimMat, 'food-hero-apron-band', midX, yAt(0.32), midZ));
+  // 料理マーク(金のボタン): 胸の真ん中
+  const embR = Math.min(W, H) * 0.075;
+  const emblem = new THREE.Mesh(new THREE.CylinderGeometry(embR, embR, bibT * 1.2, 16), goldMat);
   emblem.rotation.x = Math.PI / 2;
-  emblem.position.set(0, torsoHeight * 0.08, torsoDepth * 0.08);
+  emblem.position.set(midX, yAt(0.66), frontZ + bibT * 1.1 + 0.004);
   emblem.name = 'food-hero-emblem';
   apron.add(emblem);
   torso.add(apron);
 
-  const satchel = new THREE.Mesh(
-    new THREE.BoxGeometry(torsoWidth * 0.28, torsoHeight * 0.25, torsoDepth * 0.24),
-    trimMat,
-  );
+  // 腰ポーチ: 腰ひもの左前に下げる小さな箱(胴の幅の内側。腕は胴の外側にあるので、振っても当たらない)
+  const satchel = new THREE.Group();
   satchel.name = 'food-hero-satchel';
-  satchel.position.set(torsoWidth * 0.58, -torsoHeight * 0.15, 0);
+  const pw = W * 0.18, ph = H * 0.2, pd = D * 0.2;
+  const pouchX = midX + W * 0.33; // 胸当て(幅 W*0.62)の左端あたり。胴の幅の中に収まる位置(腕を振っても当たらない)
+  satchel.add(box(pw, ph, pd, trimMat, 'food-hero-satchel-body', pouchX, yAt(0.2), frontZ + pd / 2 + 0.004));
+  satchel.add(box(pw * 1.06, ph * 0.3, pd * 1.12, goldMat, 'food-hero-satchel-flap', pouchX, yAt(0.2) + ph * 0.38, frontZ + pd * 0.56 + 0.004));
   torso.add(satchel);
 
-  const headBox = new THREE.Box3().setFromObject(head);
-  const headMin = head.worldToLocal(headBox.min.clone());
-  const headMax = head.worldToLocal(headBox.max.clone());
-  const headWidth = Math.max(0.16, Math.abs(headMax.x - headMin.x));
-  const headHeight = Math.max(0.18, Math.abs(headMax.y - headMin.y));
-  const headDepth = Math.max(0.12, Math.abs(headMax.z - headMin.z));
+  /* ---- 頭まわり(頭ノードは 0.1 倍。座標は頭の部品の中の単位=頭の幅が 8) ---- */
+  const hb = blockyOwnBounds(head, BLOCKY_HEAD_FALLBACK);
+  const hw = hb.max.x - hb.min.x, hh = hb.max.y - hb.min.y, hd = hb.max.z - hb.min.z;
+  const hmx = (hb.min.x + hb.max.x) / 2, hmz = (hb.min.z + hb.max.z) / 2;
+  // コック帽(バンダナ型): 額のすこし上に巻く白い帯+赤い縁。頭の上へは出さないので、頭装備の帽子と重ならない
   const cap = new THREE.Group();
   cap.name = 'food-hero-chef-cap';
-  cap.userData.isFoodHeroAccessory = true;
-  cap.position.set(0, Math.max(headMin.y, headMax.y) + headHeight * 0.05, 0);
-  const capRim = new THREE.Mesh(new THREE.CylinderGeometry(headWidth * 0.43, headWidth * 0.43, headHeight * 0.08, 12), capMat);
-  capRim.name = 'food-hero-chef-cap-rim';
-  cap.add(capRim);
-  const capCrown = new THREE.Mesh(new THREE.SphereGeometry(headWidth * 0.34, 12, 8), capMat);
-  capCrown.scale.y = 0.62;
-  capCrown.position.y = headHeight * 0.16;
-  capCrown.name = 'food-hero-chef-cap-crown';
-  cap.add(capCrown);
-  const capStripe = new THREE.Mesh(new THREE.BoxGeometry(headWidth * 0.58, headHeight * 0.055, headDepth * 0.055), trimMat);
-  capStripe.position.set(0, -headHeight * 0.005, headDepth * 0.34);
-  capStripe.name = 'food-hero-chef-cap-stripe';
-  cap.add(capStripe);
+  const bandY = hb.min.y + hh * 0.86;
+  const bandH = hh * 0.14;
+  cap.add(box(hw * 1.07, bandH, hd * 1.07, capMat, 'food-hero-chef-cap-rim', hmx, bandY, hmz));
+  // 赤い縁取り(帯の下の縁)。前後左右どこから見ても一周して見える
+  cap.add(box(hw * 1.09, bandH * 0.3, hd * 1.09, trimMat, 'food-hero-chef-cap-stripe', hmx, bandY - bandH * 0.5, hmz));
   cap.traverse((o: any) => { o.userData.isFoodHeroAccessory = true; });
   head.add(cap);
 

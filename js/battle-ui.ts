@@ -117,8 +117,10 @@ function updateEnemyIntentPreview(): void {
   }
 }
 
-// キレのあるテンポに合わせ、余計な待ち時間を圧縮する
-const BATTLE_PACE_MULT: number = 1.15;
+// 戦闘の待ち時間の倍率。
+// 2026/11/27: 動きが速すぎて分かりにくいとの指摘で、モーション側(battle-scene.ts の BATTLE_ANIMATION_BASE_SCALE を 1.0 → 0.75)と
+// 同じ比率(÷0.75)で待ち時間も伸ばした。動きだけ遅くして待ちが短いままだと、演出の途中で次の行動が始まってしまう。
+const BATTLE_PACE_MULT: number = 1.15 / 0.75;
 // 2026/09/24 追加: 倍速機能とオートバトル
 window.isAutoBattle = false;
 window.battleTimeScale = 1.0;
@@ -2763,16 +2765,18 @@ const btnBattleSpeed = document.getElementById('btn-battle-speed');
 
 if (btnBattleSpeed) {
   btnBattleSpeed.addEventListener('click', () => {
-    if (window.battleTimeScale === 1.0) {
-      window.battleTimeScale = 2.0;
-      btnBattleSpeed.textContent = '速度 2.0倍';
-      btnBattleSpeed.style.background = 'rgba(255,165,0,0.8)';
-      btnBattleSpeed.style.color = '#000';
-    } else {
-      window.battleTimeScale = 1.0;
-      btnBattleSpeed.textContent = '速度 1.0倍';
+    // 2026/11/27: 1.0 → 1.5 → 2.0 → 1.0 の3段階に変更。基準(1.0倍)を約3割ゆっくりにしたので、
+    // 以前の「通常」と同じくらいの速さが欲しいときは 1.5倍 を使う。
+    const cur = (typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1.0;
+    const next = cur < 1.25 ? 1.5 : (cur < 1.75 ? 2.0 : 1.0);
+    window.battleTimeScale = next;
+    btnBattleSpeed.textContent = `速度 ${next.toFixed(1)}倍`;
+    if (next === 1.0) {
       btnBattleSpeed.style.background = 'rgba(20,15,20,0.7)';
       btnBattleSpeed.style.color = 'white';
+    } else {
+      btnBattleSpeed.style.background = 'rgba(255,165,0,0.8)';
+      btnBattleSpeed.style.color = '#000';
     }
   });
 }

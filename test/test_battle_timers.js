@@ -247,5 +247,18 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
     done === 1 && !m.overlay.classes.has('show') && m.timers.size === 0 && m.t.context.finisherDrawAbort === null);
 }
 
+// 2026/11/27 追加: 釣りの「アタリ待ち」タイマー
+// 以前は番号を持たない setTimeout で、中断(桟橋を離れる)しても消えなかった。
+// 中断してすぐ投げ直すと、前回の古いタイマーが新しい待ち時間の途中で発動し、すぐアタリが来ていた。
+{
+  const fishing = read('js/island-fishing.ts');
+  const cancelBody = (fishing.match(/function cancelFishing\(\): void \{[\s\S]*?\n\}/) || [''])[0];
+  check('釣り: 中断(cancelFishing)でアタリ待ちタイマーを消す', /clearFishingBiteTimer\(\)/.test(cancelBody));
+  check('釣り: アタリ待ちの予約は、番号を持つ関数(scheduleFishingBite)だけを通す(生の setTimeout で triggerFishingBite を呼ばない)',
+    !/setTimeout\(\(\) => triggerFishingBite\(/.test(fishing) && (fishing.match(/scheduleFishingBite\(rod,/g) || []).length === 2);
+  check('釣り: 予約する前に、古い予約を必ず消す(2重に予約しない)',
+    /function scheduleFishingBite[\s\S]*?\{\s*clearFishingBiteTimer\(\);/.test(fishing));
+}
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

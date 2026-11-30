@@ -213,12 +213,27 @@ const ENCOUNTER_DIST = 1.6;
 const DASH_STAMINA_MAX = 100;
 const DASH_STAMINA_DRAIN_PER_SEC = 34;
 const DASH_STAMINA_RECOVER_PER_SEC = 24;
+// 2026/11/27 修正: スタミナが切れたあとにBを押し続けると、1フレーム回復するたびに「ダッシュ成立」に戻り、
+// すぐまた切れる、を毎フレーム繰り返していた(8秒間で約250回の切り替わり。移動速度が1.0倍と1.45倍で
+// ちらつき、ゲージも点滅し、息切れ演出も約50回やり直されていた)。
+// 息切れしたら、この値まで回復するまではダッシュできない(Bを押し続けていても歩きになる)。
+const DASH_STAMINA_RESUME = 25;
 let dashStamina = DASH_STAMINA_MAX;
 let dashWasEmpty = false;
+let dashExhausted = false; // 息切れ中(DASH_STAMINA_RESUME まで回復するまでダッシュ不可)
 function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): boolean {
-  const canDash = wantsDash && isMoving && dashStamina > 0.5;
-  if (canDash) dashStamina = Math.max(0, dashStamina - DASH_STAMINA_DRAIN_PER_SEC * Math.max(0, dt));
-  else dashStamina = Math.min(DASH_STAMINA_MAX, dashStamina + DASH_STAMINA_RECOVER_PER_SEC * Math.max(0, dt));
+  if (dashExhausted && dashStamina >= DASH_STAMINA_RESUME) dashExhausted = false;
+  const canDash = wantsDash && isMoving && !dashExhausted && dashStamina > 0.5;
+  if (canDash) {
+    dashStamina = Math.max(0, dashStamina - DASH_STAMINA_DRAIN_PER_SEC * Math.max(0, dt));
+    if (dashStamina <= 0.5) {
+      // 息切れ: ロックがかかった瞬間に1回だけ息切れ演出を出す(「完全に0」を待つと、0.5以下で止まって出ないことがある)
+      dashExhausted = true;
+      if (typeof window.triggerDashExhaustion === 'function') window.triggerDashExhaustion();
+    }
+  } else {
+    dashStamina = Math.min(DASH_STAMINA_MAX, dashStamina + DASH_STAMINA_RECOVER_PER_SEC * Math.max(0, dt));
+  }
   const badge = document.getElementById('dash-stamina-badge');
   const count = document.getElementById('dash-stamina-count');
   const ratio = dashStamina / DASH_STAMINA_MAX;
@@ -235,9 +250,6 @@ function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): b
   }
   badge?.classList.toggle('low', ratio < 0.25);
   badge?.classList.toggle('empty', ratio <= 0.001);
-  if (ratio <= 0.001 && !dashWasEmpty && wantsDash && isMoving) {
-    if (typeof window.triggerDashExhaustion === 'function') window.triggerDashExhaustion();
-  }
   dashWasEmpty = ratio <= 0.001;
   return canDash;
 }
@@ -258,8 +270,9 @@ window.updateDashGaugeAnchor = (target: any, camera: any) => {
   }
   badge.style.display = 'grid';
   // キャラクターの頭上中央ではなく、右上に小さく出す(Bダッシュ中の目印)。
-  badge.style.left = `${(point.x * 0.5 + 0.5) * window.innerWidth + 28}px`;
-  badge.style.top = `${(-point.y * 0.5 + 0.5) * window.innerHeight - 28}px`;
+  // 2026/11/27: ゲージを小さくしたので(輪の直径 約100px → 約55px)、キャラからのずらし量も約28px → 22pxにする
+  badge.style.left = `${(point.x * 0.5 + 0.5) * window.innerWidth + 22}px`;
+  badge.style.top = `${(-point.y * 0.5 + 0.5) * window.innerHeight - 22}px`;
 };
 
 // 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する

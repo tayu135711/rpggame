@@ -283,7 +283,9 @@ html, body {
   font-weight: 900;
   z-index: 8;
   pointer-events: none;
-  transform: translate(-50%, -50%);
+  /* 2026/11/27: 大きすぎるとの指摘で縮小。輪の回転中心のずれ(下の transform-origin)を直し、輪の半径を約41px → 26pxにして、
+     全体も .8 倍にした。輪の外側の直径は約100px → 約55px */
+  transform: translate(-50%, -50%) scale(.8);
   filter: drop-shadow(0 3px 5px rgba(0,0,0,.55));
   transition: opacity .18s ease, filter .18s ease;
   display: none;
@@ -307,8 +309,10 @@ html, body {
   border-radius: 5px;
   background: var(--c-amber-200b);
   box-shadow: 0 0 5px rgba(255, 223, 69, .9);
-  transform-origin: 50% 29px;
-  transform: translate(-50%, -50%) rotate(calc(var(--dash-i) * 36deg)) translateY(-21px);
+  /* 2026/11/27 修正: 回転の中心が目盛り自身の29px下(=バッジの下の端)になっていて、輪が「B」の丸より下にずれ、
+     半径も約41pxに広がっていた(輪の半径は下で26pxに決め直した)。目盛り自身の中心を回転の中心にして、バッジの中心に輪を合わせる */
+  transform-origin: 50% 50%;
+  transform: translate(-50%, -50%) rotate(calc(var(--dash-i) * 36deg)) translateY(-26px);
   transition: background .12s ease, box-shadow .12s ease;
 }
 #dash-stamina-ring span:nth-child(1) { --dash-i: 0; }
@@ -1600,7 +1604,8 @@ body #battle-actions {
 #enemy-status-badges:empty { margin-top: 0; }
 .enemy-target-chip { position: relative; }
 .enemy-target-chip.active { border-color: var(--c-amber-200); box-shadow: 0 0 0 2px rgba(255,209,102,.45), 2px 2px 0 var(--ink); }
-.enemy-target-lock { position: absolute; top: -7px; right: 4px; padding: 1px 4px; border: 1px solid var(--ink); border-radius: 5px; background: var(--c-amber-200); color: var(--ink); font-size: var(--fs-xs); font-weight: 950; white-space: nowrap; }
+/* 2026/11/27: 以前は top:-7px で、タグの下半分が敵の名前の上に被っていた。名前の枠の外(真上)に出す */
+.enemy-target-lock { position: absolute; top: auto; bottom: calc(100% - 2px); right: 4px; padding: 1px 4px; border: 1px solid var(--ink); border-radius: 5px; background: var(--c-amber-200); color: var(--ink); font-size: var(--fs-xs); font-weight: 950; white-space: nowrap; }
 #enemy-target-row .status-badges.compact { max-height: 16px; overflow: hidden; }
 #enemy-target-row .status-badges.compact .status-badge:nth-child(n+3) { display: none; }
 #btn-skill { position: relative; }
@@ -3717,12 +3722,13 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   transition: opacity 0.2s ease;
 }
 
-/* 初回のタケオ講座中は、会話ウィンドウ以外の画面操作をロックする。 */
+/* 初回のタケオ講座中は、会話ウィンドウ以外の画面操作をロックする。
+   会話ウィンドウ(--z-confirm)より背面に置き、タップで会話を進められるようにする。 */
 #takeo-tutorial-lock {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: var(--z-tutorial);
+  z-index: calc(var(--z-confirm) - 1);
   background: rgba(19, 30, 48, 0.28);
   pointer-events: auto;
 }
@@ -12004,7 +12010,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    ========================================================= */
 #battle-turn-order {
   position: absolute;
-  top: max(12px, env(safe-area-inset-top));
+  /* 2026/11/27: 以前は画面左上(top:12px)に置いていたため、同じ場所にある「メニュー」ボタンとステージ名/ボーナス表示を覆っていた。
+     メニュー行(約56px)+ステージ名/けいけんち(最大2段・約70px)の下から始める */
+  top: calc(max(12px, env(safe-area-inset-top)) + 134px);
   left: max(12px, env(safe-area-inset-left));
   z-index: 45;
   display: flex;
@@ -12067,7 +12075,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 
 @media (max-width: 700px) {
   #battle-turn-order {
-    top: 52px;
+    /* スマホ幅: メニュー行(top 12〜54)+ボーナス(top 58から、横並びで折り返して最大2行・約52px)の下 */
+    top: 118px;
     left: 8px;
     gap: 3px;
   }
@@ -12096,4 +12105,118 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-stage-wrap.vignette-hit::after {
   opacity: 1;
   transition: opacity 0.04s ease-in;
+}
+
+/* =========================================================
+   2026/11/27: スマホの横画面(高さが低い画面)で、右上の「胃袋の栄養」パネルが、右下のコマンドボタンの上に被っていた。
+   (例: 915×412 だと、パネルは上から74〜292px、ボタンは158〜354pxで、ほぼ全部が重なってボタンが押せなかった)
+   原因: パネルは約220px、ボタン群は約200pxあり、合計が画面の高さ(約410px)に入りきらないため。
+   直し方(高さ520px以下の横画面だけ。PC・縦画面・タブレットは今までどおり)。
+   ※ 文字は12px以上・ボタンは40px以上、というこのプロジェクトの基準(test_ui_foundation.js)は守ったまま、
+      「補足の文章を隠す」「ボタン群を画面の下の端まで下げる」「すき間を詰める」で高さを減らしている。
+     ・パネル: 見出し+栄養スロット+総攻撃ボタンだけにする(約110px)。補足の文章(倍率・説明・弱点ヒント)は隠す
+     ・コマンドボタン群: 画面の下の端まで下げる(右下は空いている)。ボタンの高さは40pxのまま
+   ========================================================= */
+@media (orientation: landscape) and (max-height: 520px) {
+  body #battle-actions {
+    bottom: max(10px, calc(env(safe-area-inset-bottom) + 6px));
+    gap: 3px;
+  }
+  body #battle-actions .btn.cmd { min-height: 40px; }
+
+  body #battle-nutrition-feedback {
+    top: 58px; /* 右上の速度ボタン(上から12〜56px)の下 */
+    width: min(236px, 42vw);
+    padding: 3px 8px 4px;
+  }
+  body #battle-nutrition-feedback .battle-nutrition-title { margin: 0 0 2px; line-height: 1.2; }
+  body #battle-nutrition-feedback .battle-nutrition-title span { padding: 0 10px 0 8px; line-height: 1.3; }
+  body #battle-nutrition-feedback .battle-nutrition-slots { gap: 3px; margin: 0 0 6px; }
+  /* 栄養スロットは48px、総攻撃ボタンは56pxに別のルールで広げられていた。基準の40pxまで詰める */
+  body #battle-nutrition-feedback .battle-nutrition-slot { min-height: 40px; padding: 2px 1px; }
+  body #battle-nutrition-feedback .nutrition-allout-wrap { margin-top: 0; }
+  body #battle-nutrition-feedback .nutrition-all-out-trigger,
+  body #battle-nutrition-feedback .normal-all-out-trigger { min-height: 40px; padding: 2px 6px; }
+  body #battle-nutrition-feedback .btn-main,
+  body #battle-nutrition-feedback .normal-all-out-trigger .btn-main { line-height: 1.1; }
+  /* 補足の文章(ダメージ倍率・栄養が変わる説明・弱点ヒント)は、狭い画面では隠す。ボタンとスロットで操作はできる */
+  body #battle-nutrition-feedback .battle-nutrition-plan,
+  body #battle-nutrition-feedback .battle-nutrition-next,
+  body #battle-nutrition-feedback .battle-nutrition-weak-hint,
+  body #battle-nutrition-feedback .battle-nutrition-tutorial { display: none; }
+  /* 「弱点」の札は、ボタンの中に並べると3段になって高くなる。ボタンの右上に重ねて出す */
+  body #battle-nutrition-feedback .nutrition-all-out-trigger { position: relative; }
+  body #battle-nutrition-feedback .nutrition-all-out-trigger .btn-weak {
+    position: absolute; top: -6px; right: 3px; margin: 0; padding: 0 4px; font-size: 12px; line-height: 1.2;
+  }
+}
+
+/* さらに低い横画面(高さ370px以下。360pxの横向きスマホ・小さめの古いスマホなど): 見出しも隠して、パネルを約100pxにする。
+   ボタン群との間は数pxしかないので、すき間も詰める */
+@media (orientation: landscape) and (max-height: 370px) {
+  body #battle-actions { bottom: 4px; gap: 2px; }
+  body #battle-nutrition-feedback { top: 56px; padding: 2px 7px 3px; }
+  body #battle-nutrition-feedback .battle-nutrition-title { display: none; }
+  body #battle-nutrition-feedback .battle-nutrition-slots { margin: 0 0 5px; }
+}
+
+/* 極小の横画面(高さ330px以下。568×320など): まだ足りないので、使われていない(押せない)「もどる」の行を隠して、
+   ボタン群の高さを4行→3行にする。「もどる」が押せる場面では、今までどおり表示される */
+@media (orientation: landscape) and (max-height: 330px) {
+  body #battle-actions #btn-cmd-back:disabled { display: none; }
+}
+
+/* 2026/11/27: 縦画面の細い幅(360px前後)で、行動順の一覧が右の「胃袋の栄養」パネルの左端に少し被っていた。
+   一覧の幅を「画面幅 − パネルの幅 − 余白」までにして、長い名前は「…」で省略する */
+@media (max-width: 420px) and (orientation: portrait) {
+  body #battle-turn-order { max-width: calc(100vw - 214px); }
+  body #battle-turn-order .turn-order-item { max-width: 100%; box-sizing: border-box; }
+  body #battle-turn-order .turn-order-name { max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* =========================================================
+   2026/11/27: 狭いスマホ横画面で、画面中央の「敵のHPバー」「敵の選択チップ」が、左の行動順・右の栄養パネル・右下のコマンドボタンに被っていた。
+   どちらも画面の真ん中(left:50%)に固定で、幅が330〜380px前後あるため、横幅が約960px以下だと左右の部品とぶつかる。
+   直し方: 左の行動順と、右の栄養パネル+ボタンの「あいだ」の空きに中心を移し、幅もその空きに収める(縦の位置は今までどおり)。
+     ・左の行動順の右端: 横幅701px以上は約180px、700px以下は約150px
+     ・右の栄養パネル+ボタンの幅: 約282px(パネルの傾き・枠・余白を含む)
+     ・ステージ枠は画面の左から12pxの位置にあるので、中心は「左端 + 空き/2 − 12」。HPバーは枠線・余白込みの幅(border-box)で計算する
+     ・選択チップは、入りきらないときは折り返す
+   ========================================================= */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
+  body #enemy-hp-float {
+    box-sizing: border-box;
+    left: calc(168px + (100vw - 462px) / 2);
+    width: min(380px, calc(100vw - 462px));
+  }
+  body #enemy-target-stack {
+    left: calc(168px + (100vw - 462px) / 2);
+    max-width: calc(100vw - 462px);
+  }
+  body #enemy-target-row { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
+  body #enemy-hp-float {
+    left: calc(138px + (100vw - 432px) / 2);
+    width: min(330px, calc(100vw - 432px));
+  }
+  body #enemy-target-stack {
+    left: calc(138px + (100vw - 432px) / 2);
+    max-width: calc(100vw - 432px);
+  }
+}
+
+/* 縦画面の細い幅: 行動順が5人だと、下の敵の選択チップに被る(行動順の位置を下げた副作用)。上から3人(今の人+次の2人)だけにする。
+   ステージ名などのボーナス表示は、右の栄養パネルに被らない幅までにして、長い名前は「…」で省略する */
+@media (max-width: 420px) and (orientation: portrait) {
+  body #battle-turn-order .turn-order-item:nth-child(n+4) { display: none; }
+  body #battle-top-bonus { max-width: calc(100vw - 76px - min(205px, 53vw)); }
+  body #battle-top-bonus > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
+  /* 縦画面: 栄養パネルの補足文を隠して高さを縮め、その下へHPバーと選択チップを移す */
+  body #battle-nutrition-feedback .battle-nutrition-plan,
+  body #battle-nutrition-feedback .battle-nutrition-next,
+  body #battle-nutrition-feedback .battle-nutrition-weak-hint,
+  body #battle-nutrition-feedback .battle-nutrition-tutorial { display: none; }
+  body #enemy-hp-float     { top: 235px; }
+  body #enemy-target-stack { top: 285px; }
 }

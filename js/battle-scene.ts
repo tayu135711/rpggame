@@ -28,8 +28,11 @@
 // 「どちらの値を読んでいるのか」が紛らわしかった。
 //   window.battleTimeScale … 倍速ボタンで切り替わる「ユーザー設定の倍率」(battle-ui.ts)
 //   battleAnimTimeScale    … 戦闘演出の仮想時計が実際に使う倍率(スローモーション中は上書きされる)
-// キレのあるモーション再生速度（通常1.0倍）
-const BATTLE_ANIMATION_BASE_SCALE = 1.0;
+// 戦闘モーションの再生速度(「速度 1.0倍」のときの基準)。
+// 2026/11/27: 「動きや間が速すぎて何が起きているか分かりにくい」との指摘で 1.0 → 0.75(約3割ゆっくり)。
+// 待ち時間(battle-ui.ts の BATTLE_PACE_MULT)も同じ比率で伸ばして、動きと間のズレを防いでいる。
+// 以前のテンポが好みなら、速度ボタンの「1.5倍」がほぼ同じ速さ。
+const BATTLE_ANIMATION_BASE_SCALE = 0.75;
 // 変数名は従来どおり独立させ、実際の通常速度は下の基準倍率を通して設定する。
 let battleAnimTimeScale: number = 1;
 let battleVirtualTime: number = performance.now();

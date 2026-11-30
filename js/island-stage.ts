@@ -1,4 +1,4 @@
-/* ---------------------------------------------------------
+﻿/* ---------------------------------------------------------
    島のリサイズ対応
 --------------------------------------------------------- */
 function resizeIslandCanvas() {
@@ -1664,15 +1664,15 @@ function renderEventStageCard(): void {
   selectEventStage(item);
 
   const directEvents = [
-    { no: 101, name: 'カビた難破船', desc: 'Kenney船舶素材で構成された難破船の迷路。船長室を目指そう。', enemies: 'カビパン海賊・カビみかん砲手' },
-    { no: 102, name: '忘れられた倉庫', desc: 'Kenney列車・線路・倉庫素材で刷新した物流ステージ。期限切れの敵が待ち受ける。', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
-    { no: 103, name: 'おかし工房の市場', desc: 'Kenney Food Kitのケーキ・パイ・パンが並ぶ、おかし工房の迷路。', enemies: 'くるくるクロワッサン・メロンパンぼうや' },
-    { no: 104, name: '星くず宇宙ステーション', desc: 'Kenney宇宙ステーション素材で構成された回廊。中央管制室を目指そう。', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
+    { no: 101, name: 'カビた難破船', desc: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', enemies: 'カビパン海賊・カビみかん砲手' },
+    { no: 102, name: '忘れられた倉庫', desc: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
+    { no: 103, name: 'おかし工房の市場', desc: 'パンとお菓子が生き物になった不思議な工房市場。甘い香りの裏に手ごわい敵が潜む。', enemies: 'くるくるクロワッサン・メロンパンぼうや' },
+    { no: 104, name: '星くず宇宙ステーション', desc: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
   ];
   directEvents.forEach((event) => {
     const card = document.createElement('div');
     card.className = 'stage-list-item event-stage-item direct-event-stage';
-    card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>Kenney景観 / ${event.enemies}</small>`;
+    card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>${event.enemies}</small>`;
     card.addEventListener('click', () => selectDirectEventStage(event.no, card));
     stageSelectGridEl.appendChild(card);
   });
@@ -1687,10 +1687,10 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   document.getElementById('stage-select-extra-details')?.removeAttribute('open');
   const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
   const descriptions: Record<number, string> = {
-    101: 'Kenney船舶素材で構成された難破船の迷路。船長室を目指そう。',
-    102: 'Kenney列車・線路・倉庫素材で刷新した物流ステージ。期限切れの敵が待ち受ける。',
-    103: 'Kenney Food Kitのケーキ・パイ・パンが並ぶ、おかし工房の迷路。',
-    104: 'Kenney宇宙ステーション素材で構成された回廊。中央管制室を目指そう。',
+    101: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。',
+    102: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。',
+    103: 'パンとお菓子が生き物になった不思議な工房市場。甘い香りの裏に手ごわい敵が潜む。',
+    104: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。',
   };
   const scenePreview = document.getElementById('stage-detail-scene-preview');
   const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
@@ -1708,16 +1708,38 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   setText('stage-detail-name', `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}`);
   setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
   setText('stage-detail-lv-badge', `イベント / 推奨 Lv.${stageNo === 102 ? 11 : stageNo === 104 ? 12 : stageNo === 103 ? 8 : 9}〜`);
-  setText('stage-detail-monsterlv', 'Kenney景観 / 敵モデル2体を表示中');
+  const monsterLabels: Record<number, string> = {
+    101: 'カビパン海賊 / カビみかん砲手',
+    102: '期限切れ缶づめ兵 / 期限切れおべんとう兵',
+    103: 'くるくるクロワッサン / メロンパンぼうや',
+    104: 'いちごかき氷の精 / ソフトクリームスライム',
+  };
+  setText('stage-detail-monsterlv', monsterLabels[stageNo] ?? '出現モンスター');
   setText('stage-detail-desc', descriptions[stageNo] ?? 'イベントステージへ出発できます。');
   const lv = document.getElementById('stage-detail-lv-badge');
   const monster = document.getElementById('stage-detail-monsterlv');
   if (lv) lv.style.display = 'inline-flex';
   if (monster) monster.style.display = 'inline-flex';
   const readiness = document.getElementById('stage-detail-readiness');
-  if (readiness) { readiness.className = 'ready'; readiness.innerHTML = '<strong>実機確認用：解放済み</strong><span>Kenneyステージへ直接出発できます</span>'; readiness.style.display = 'flex'; }
+  const readinessLabels: Record<number, string> = {
+    101: '推奨 Lv.9〜 / カビ海賊の船長を目指して出発しよう',
+    102: '推奨 Lv.11〜 / 期限切れ食材の大佐に挑もう',
+    103: '推奨 Lv.8〜 / おかし工房のボスをたおそう',
+    104: '推奨 Lv.12〜 / 宇宙ステーションの奥を目指そう',
+  };
+  if (readiness) { readiness.className = 'ready'; readiness.innerHTML = `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`; readiness.style.display = 'flex'; }
   const discovery = document.getElementById('stage-detail-discovery');
-  if (discovery) { discovery.className = 'stage-discovery has-preview'; discovery.innerHTML = '<div class="stage-discovery-label">イベントステージ</div><div class="stage-discovery-mood">敵モデルを大きく見せた3Dプレビュー</div><div class="stage-discovery-hint">出発すると実際のKenney景観ステージを確認できます</div>'; }
+  const discoveryTexts: Record<number, { mood: string; hint: string }> = {
+    101: { mood: 'カビた海賊団の根城、難破船の迷路を探索しよう', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
+    102: { mood: '廃線の先に広がる忘れられた食品倉庫', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
+    103: { mood: '焼きたてパンの香りに満ちた不思議な工房市場', hint: 'くるくるクロワッサンやメロンパンぼうやに注意。甘い敵ほど手強い！' },
+    104: { mood: '冷凍食材が漂う宇宙ステーションの長い回廊', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ進め。' },
+  };
+  if (discovery) {
+    const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターをつかまえてポケットに入れよう。' };
+    discovery.className = 'stage-discovery has-preview event-discovery';
+    discovery.innerHTML = `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">${dt.hint}</div>`;
+  }
   btnDepart.textContent = 'イベントへ出発';
   btnDepart.disabled = false;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');

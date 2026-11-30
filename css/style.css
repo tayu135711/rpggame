@@ -6515,6 +6515,11 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   max-width: min(560px, 90vw);
   text-align: center;
 }
+/* 戦闘中は画面下部の行動ステータス欄・味方HPカードに被らないよう上部中央へ逃がす */
+body:has(#battle-screen[style*="flex"]) #toast {
+  top: max(14px, env(safe-area-inset-top));
+  bottom: auto;
+}
 
 /* 2026/08/02 追加: 「食べる」ガチャ演出の「溜め」中に使う軽いパルス */
 @keyframes toast-suspense-pulse {

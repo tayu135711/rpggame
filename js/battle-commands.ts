@@ -298,7 +298,7 @@ async function executeAllOutAttack(
     return;
   }
 
-  await wait(90);
+  await wait(240);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -1261,9 +1261,12 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
   if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
 
-  // 着弾の短いアップ(設定「技のカメラ演出」が「ふつう」のときだけ)
-  if (typeof window.cineCut === 'function') {
+  // 着弾の短いアップは会心のときだけ(通常ヒットは引きカメラのまま揺れとズームで一連の動きを見せる)
+  if ((normalCrit || elementCrit) && typeof window.cineCut === 'function') {
     window.cineCut('impact', { name: fighter.name, motion: 'normal', element: element, caster: model, targets: [targetMesh].filter(Boolean), power: 0.55, dur: 380, basic: true });
+  } else {
+    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.08);
+    if (typeof (window as any).triggerCameraFovPunch === 'function') (window as any).triggerCameraFovPunch(0.35);
   }
   e.hp -= dmg;
   logDamage(e.type.name, dmg, normalCrit || elementCrit);
@@ -1309,7 +1312,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     }
   }
 
-  await wait(90);
+  await wait(240);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -1391,7 +1394,7 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
     return;
   }
 
-  await wait(90);
+  await wait(240);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }

@@ -893,7 +893,7 @@ function updateCameraShake(): void {
     battleCameraCurrentLook.copy(targetLook);
   } else {
     // コマンド選択・待機・アクション間の遷移を滑らかに補間する
-    const camLerp = battleCameraMode === 'command' ? 0.14 : 0.22;
+    const camLerp = battleCameraMode === 'command' ? 0.16 : 0.18;
     battleCameraCurrentPos.lerp(targetPos, camLerp);
     battleCameraCurrentLook.lerp(targetLook, camLerp);
   }

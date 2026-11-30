@@ -1999,9 +1999,11 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   logDamage(target.name, dmg);
   if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
-  // 攻撃を受ける味方の顔が見える短いカット(設定「技のカメラ演出」が「ふつう」のときだけ)
-  if (typeof window.cineCut === 'function' && targetModel) {
-    window.cineCut('row', { name: e.type.name, motion: 'normal', element: enemyElement, targets: [targetModel], soft: true, power: 0.55, dur: 420, basic: true });
+  // 強攻撃(体当たり・とくぎ)を受けるときだけ味方の正面カットを入れる。通常被弾は引きカメラのまま見せて視線飛びを防ぐ
+  if ((useBodySlam || skill) && typeof window.cineCut === 'function' && targetModel) {
+    window.cineCut('row', { name: e.type.name, motion: 'normal', element: enemyElement, targets: [targetModel], soft: true, power: 0.55, dur: 480, basic: true });
+  } else if (typeof window.triggerCameraShake === 'function') {
+    window.triggerCameraShake(0.1);
   }
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { big: useBodySlam, element: enemyElement });
   if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {

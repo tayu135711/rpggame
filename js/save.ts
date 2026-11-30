@@ -136,6 +136,7 @@ interface SaveData {
   dexAtkBonus: number;
   dexSpeedBonusMult: number;
   dexExpBonusMult: number;
+  dexCoinBonusMult?: number;
   cooking?: { cookedMeals: any[]; activeMealName: string | null };
   compost?: CompostSaveState;
   // 2026/11/17 追加: 実りのオアシスイベントの周回・ボス進行状況。旧セーブでは未設定。
@@ -390,6 +391,7 @@ function buildSaveData(): SaveData {
     dexAtkBonus:       (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0,
     dexSpeedBonusMult: (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1,
     dexExpBonusMult:   (typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1,
+    dexCoinBonusMult:  (typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1,
     cooking: (typeof window.getCookingSaveState === 'function') ? window.getCookingSaveState() : { cookedMeals: [], activeMealName: null },
     compost: (typeof window.getCompostSaveState === 'function') ? window.getCompostSaveState() : { growth: 0, berries: 0, nuts: 0 },
     eventGarden: (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : undefined,
@@ -763,6 +765,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof dexAtkBonus !== 'undefined') dexAtkBonus = (typeof data.dexAtkBonus === 'number') ? data.dexAtkBonus : 0;
   if (typeof dexSpeedBonusMult !== 'undefined') dexSpeedBonusMult = (typeof data.dexSpeedBonusMult === 'number') ? data.dexSpeedBonusMult : 1;
   if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = (typeof data.dexExpBonusMult === 'number') ? data.dexExpBonusMult : 1;
+  if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = (typeof data.dexCoinBonusMult === 'number') ? data.dexCoinBonusMult : 1;
 
   // --- EXステージ(証の祭壇)の解放/クリア状況 (2026/08/10 追加) ---
   // 旧セーブデータ(このデータが無い)や、EX_STAGESの数が増減した場合にも安全なように、

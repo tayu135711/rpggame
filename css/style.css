@@ -12225,3 +12225,31 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body #enemy-hp-float     { top: 235px; }
   body #enemy-target-stack { top: 285px; }
 }
+
+/* モーダル・戦闘UIの自然な出現トランジション */
+@keyframes ui-modal-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.modal-box {
+  animation: ui-modal-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes battle-hud-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+#battle-screen.battle-ui-entering #battle-bottom,
+#battle-screen.battle-ui-entering #enemy-hp-float,
+#battle-screen.battle-ui-entering #battle-nutrition-feedback,
+#battle-screen.battle-ui-entering #battle-turn-order {
+  animation: battle-hud-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-box,
+  #battle-screen.battle-ui-entering #battle-bottom,
+  #battle-screen.battle-ui-entering #enemy-hp-float,
+  #battle-screen.battle-ui-entering #battle-nutrition-feedback,
+  #battle-screen.battle-ui-entering #battle-turn-order {
+    animation: none;
+  }
+}

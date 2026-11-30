@@ -641,6 +641,9 @@ function buildDragonBeardCandySpirit(opts: { ally?: boolean } = {}) {
   filling.position.set(0.1, 0.62, -0.2);
   g.add(filling);
 
+  // ボスとしての存在感を出すため全体を1.4倍に調整
+  g.scale.setScalar(1.4);
+
   return g;
 }
 

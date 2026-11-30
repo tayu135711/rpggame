@@ -677,12 +677,13 @@ function updateBattleHeader(): void {
     ? window.STAGES.find((s: StageDef) => s.no === currentStageNo)
     : null;
   const stageName = stage ? stage.name : (EVENT_STAGE_NAMES[currentStageNo as number] ?? 'ステージ');
-  // 2026/10/07 変更: 中身が無い「+0%」を3つ並べていたのをやめ、実際に効いているボーナスだけ出す。
-  // いま実際に効いているのは図鑑コンプリートの「けいけんち」だけ(ゴールド/ドロップのボーナスは未実装)。
   const chips = [`${stageName}`];
   const expMult = (typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1;
   const expPct = Math.round((expMult - 1) * 100);
   if (expPct > 0) chips.push(`けいけんち +${expPct}%`);
+  const coinMult = (typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1;
+  const coinPct = Math.round((coinMult - 1) * 100);
+  if (coinPct > 0) chips.push(`コイン +${coinPct}%`);
   topBonus.innerHTML = chips.map(text => `<div class="battle-bonus-chip">${escapeHtml(text)}</div>`).join('');
 }
 
@@ -974,7 +975,13 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     }
   }
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
-  if (overlay) overlay.style.display = 'flex';
+  if (overlay) {
+    overlay.style.display = 'flex';
+    overlay.classList.remove('battle-ui-entering');
+    void overlay.offsetWidth;
+    overlay.classList.add('battle-ui-entering');
+    setTimeout(() => overlay.classList.remove('battle-ui-entering'), 360);
+  }
   if (typeof window.resizeBattleCanvas === 'function') window.resizeBattleCanvas();
   // 2026/07/28 修正(重大バグ): フィールド探索用の「パーティ早見パネル」(#party-panel)が
   // 戦闘開始時に隠されておらず、バトル画面の右側にずっと重なって表示され続けていた。

@@ -951,7 +951,22 @@ function openChest(chest: MazeChest): void {
   if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward);
   if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
   if (chest.id) {
+    const wasOpened = openedChestIds.has(chest.id);
     openedChestIds.add(chest.id);
+    if (!wasOpened) {
+      const unlockMap: Record<string, string> = {
+        'stage6-tide-niche-chest': 'カビた難破船',
+        'stage5-f1-spirit-sanctuary': '忘れられた倉庫',
+        'stage3-f1-fruit-parlor': 'おかし工房の市場',
+        'stage2-f1-switch-treasure': '星くず宇宙ステーション',
+      };
+      const unlockedName = unlockMap[chest.id];
+      if (unlockedName && typeof window.showToast === 'function') {
+        setTimeout(() => {
+          window.showToast(`★ 隠し宝箱の報酬で イベントステージ「${unlockedName}」が解放された！`);
+        }, 1200);
+      }
+    }
     if (typeof window.saveGame === 'function') window.saveGame(false);
   }
 
@@ -1593,6 +1608,7 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
 
   window.scene.add(group);
   stageDecorations.push(group);
+  maybeSpawnMysteryElder(cols, rows);
 }
 window.spawnStageThemeLandmark = spawnStageThemeLandmark;
 
@@ -1767,6 +1783,121 @@ function updateHealSpotTrigger(): void {
     }
   }
 }
+
+/* ---------------------------------------------------------
+   探索中ランダムイベント: 謎の老人 (ダブルアップチャレンジ)
+--------------------------------------------------------- */
+let mysteryElders: any[] = [];
+
+function spawnMysteryElder(x: number, z: number): void {
+  const mesh = (typeof window.buildVillagerNPC === 'function')
+    ? window.buildVillagerNPC({ name: '謎の老人' })
+    : ((typeof window.buildTrainerModel === 'function') ? window.buildTrainerModel() : new THREE.Group());
+  mesh.position.set(x, 0, z);
+  const ringGeo = new THREE.RingGeometry(0.5, 0.72, 24);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd700, side: THREE.DoubleSide, transparent: true, opacity: 0.75 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  mesh.add(ring);
+  if (window.scene) window.scene.add(mesh);
+  mysteryElders.push({ mesh, ring, promptOpen: false, promptAnswered: false, completed: false });
+}
+
+function maybeSpawnMysteryElder(cols: number, rows: number): void {
+  if (mysteryElders.length > 0) return;
+  if (typeof currentStageNo === 'number' && (currentStageNo <= 1 || currentStageNo >= 99)) return;
+  if (currentMapMode === 'bossArena' || isCurrentVillage) return;
+  if (cols < 7 || rows < 7) return;
+  if (Math.random() > 0.65) return; // 65%の確率で迷路内に登場
+
+  const used = new Set<string>(['0,0', `${rows - 1},${cols - 1}`]);
+  const candR = Math.max(1, Math.min(rows - 2, Math.floor(rows * (0.3 + Math.random() * 0.4))));
+  const candC = Math.max(1, Math.min(cols - 2, Math.floor(cols * (0.3 + Math.random() * 0.4))));
+  const cell = findNearbyFreeCell(candR, candC, used);
+  if (!cell) return;
+  spawnMysteryElder(cellToWorldX(cell.c), cellToWorldZ(cell.r));
+}
+
+function updateMysteryElderTrigger(): void {
+  if (mysteryElders.length === 0) return;
+  const t0 = performance.now() / 1000;
+  for (const elder of mysteryElders) {
+    if (elder.ring) elder.ring.rotation.z = t0 * 0.7;
+  }
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.battleLocked !== 'undefined' && window.battleLocked) return;
+  const player = window.player;
+  if (!player) return;
+
+  for (const elder of mysteryElders) {
+    if (elder.completed || elder.promptOpen || !elder.mesh) continue;
+    const dist = Math.hypot(player.position.x - elder.mesh.position.x, player.position.z - elder.mesh.position.z);
+    if (dist < 1.9 && !elder.promptAnswered) {
+      elder.promptOpen = true;
+      if (typeof window.openConfirmDialog === 'function') {
+        window.openConfirmDialog({
+          message: '謎の老人「ほっほっほ…運試しをせんかね？ 当たれば所持コインが倍増、ハズレなら手強い魔物と勝負じゃ！」',
+          yesLabel: 'ダブルアップに挑む',
+          noLabel: 'やめておく',
+          onYes: () => {
+            elder.promptOpen = false;
+            elder.completed = true;
+            if (window.scene && elder.mesh) window.scene.remove(elder.mesh);
+            if (Math.random() < 0.5) {
+              const curCoins = typeof window.coins === 'number' ? window.coins : 0;
+              const reward = Math.max(40, Math.min(500, curCoins));
+              if (typeof window.coins === 'number') window.coins += reward;
+              if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+              if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
+              if (typeof window.showToast === 'function') {
+                window.showToast(`🎉 大当たり！ 謎の老人から コイン +${reward} G をもらった！`);
+              }
+              if (typeof window.saveGame === 'function') window.saveGame(false);
+            } else {
+              if (typeof window.showToast === 'function') {
+                window.showToast('謎の老人「おっと、手強い魔物が目を覚ましたようじゃ！」');
+              }
+              const enemyTypes = window.ENEMY_TYPES || [];
+              const baseEnemy = enemies.find(e => e && e.alive && !e.isBoss)?.type
+                || enemyTypes[Math.min(enemyTypes.length - 1, Math.max(0, (currentStageNo || 2) * 3 - 1))];
+              if (baseEnemy && typeof (window as any).triggerEncounter === 'function') {
+                const strongType = {
+                  ...baseEnemy,
+                  name: `凶暴な${baseEnemy.name}`,
+                  baseHp: Math.round(baseEnemy.baseHp * 1.35),
+                  atk: Math.round(baseEnemy.atk * 1.15),
+                };
+                const specialEnemy = {
+                  mesh: null,
+                  type: strongType,
+                  hp: strongType.baseHp,
+                  maxHp: strongType.baseHp,
+                  alive: true,
+                  rewardCoinMult: 2.2,
+                  rewardExpMult: 1.5,
+                };
+                setTimeout(() => {
+                  (window as any).triggerEncounter(specialEnemy);
+                }, 450);
+              }
+            }
+          },
+          onNo: () => {
+            elder.promptOpen = false;
+            elder.promptAnswered = true;
+          },
+        });
+      }
+      break;
+    } else if (dist > 2.8 && elder.promptAnswered) {
+      elder.promptAnswered = false;
+    }
+  }
+}
+window.updateMysteryElderTrigger = updateMysteryElderTrigger;
+window.spawnMysteryElder = spawnMysteryElder;
 
 /* ---------------------------------------------------------
    学びの回廊 入口 (2026/08/04 追加)
@@ -2531,6 +2662,8 @@ function clearStageObjects(): void {
   chests = [];
   healSpots.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
   healSpots = [];
+  mysteryElders.forEach(e => { if (e.mesh) { if (scene) scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });
+  mysteryElders = [];
   stageSecrets.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
   stageSecrets = [];
   corridorEntrances.forEach(c => { if (c.mesh) { if (scene) scene.remove(c.mesh); disposeStageGeometry(c.mesh); } });

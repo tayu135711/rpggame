@@ -547,6 +547,7 @@ function animate() {
     updateSeaStageFloor();
     updateHealSpots();
     updateHealSpotTrigger();
+    if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger();
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
@@ -847,6 +848,7 @@ function triggerEncounter(e: any) {
     }, 460);
   }, 260);
 }
+window.triggerEncounter = triggerEncounter;
 
 /* ---------------------------------------------------------
    マップ探索中: モンスター頭上のLv表示ラベル (2026/08/15追加・仕様会議④)

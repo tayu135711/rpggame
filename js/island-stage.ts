@@ -1645,6 +1645,37 @@ function selectEventStage(tileEl: HTMLElement): void {
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
+function isEventStageUnlocked(stageNo: number): boolean {
+  if (window.FEATURE_FLAGS?.allEventStages) return true;
+  const chests = typeof openedChestIds !== 'undefined' ? openedChestIds : null;
+  const garden = typeof (window as any).getEventGardenSaveState === 'function'
+    ? (window as any).getEventGardenSaveState()
+    : null;
+  if (stageNo === 101) {
+    return !!(chests && chests.has('stage6-tide-niche-chest')) || !!(garden && garden.bossCleared);
+  }
+  if (stageNo === 102) {
+    return !!(chests && chests.has('stage5-f1-spirit-sanctuary')) || !!(garden && (garden.wreckClears || 0) >= 1);
+  }
+  if (stageNo === 103) {
+    return !!(chests && chests.has('stage3-f1-fruit-parlor'));
+  }
+  if (stageNo === 104) {
+    return !!(chests && (chests.has('stage2-f1-switch-treasure') || chests.has('stage-cleared:8'))) || !!(garden && (garden.warehouseClears || 0) >= 1);
+  }
+  return true;
+}
+
+function getEventStageUnlockHint(stageNo: number): string {
+  const hints: Record<number, string> = {
+    101: 'ステージ6の隠し宝箱、または「実りのオアシス」ボス撃破で解放',
+    102: 'ステージ5の隠し部屋「精霊の聖域」の宝箱、または「カビた難破船」クリアで解放',
+    103: 'ステージ3の隠し部屋「フルーツパーラー」の宝箱を開けると解放',
+    104: 'ステージ2のスイッチ部屋宝箱、またはステージ8クリアで解放',
+  };
+  return hints[stageNo] ?? '探索を進めると解放されます';
+}
+
 function renderEventStageCard(): void {
   const progress = typeof (window as any).getEventGardenSaveState === 'function'
     ? (window as any).getEventGardenSaveState()
@@ -1670,9 +1701,12 @@ function renderEventStageCard(): void {
     { no: 104, name: '星くず宇宙ステーション', desc: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
   ];
   directEvents.forEach((event) => {
+    const unlocked = isEventStageUnlocked(event.no);
     const card = document.createElement('div');
-    card.className = 'stage-list-item event-stage-item direct-event-stage';
-    card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>${event.enemies}</small>`;
+    card.className = `stage-list-item event-stage-item direct-event-stage${unlocked ? '' : ' locked'}`;
+    card.innerHTML = unlocked
+      ? `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>${event.enemies}</small>`
+      : `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>未解放（隠し宝箱や進行で解放）</small>`;
     card.addEventListener('click', () => selectDirectEventStage(event.no, card));
     stageSelectGridEl.appendChild(card);
   });
@@ -1727,7 +1761,17 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     103: '推奨 Lv.8〜 / おかし工房のボスをたおそう',
     104: '推奨 Lv.12〜 / 宇宙ステーションの奥を目指そう',
   };
-  if (readiness) { readiness.className = 'ready'; readiness.innerHTML = `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`; readiness.style.display = 'flex'; }
+  const unlocked = isEventStageUnlocked(stageNo);
+  if (readiness) {
+    if (unlocked) {
+      readiness.className = 'ready';
+      readiness.innerHTML = `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`;
+    } else {
+      readiness.className = 'not-ready';
+      readiness.innerHTML = `<strong>🔒 未解放のイベントステージ</strong><span>${getEventStageUnlockHint(stageNo)}</span>`;
+    }
+    readiness.style.display = 'flex';
+  }
   const discovery = document.getElementById('stage-detail-discovery');
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
     101: { mood: 'カビた海賊団の根城、難破船の迷路を探索しよう', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
@@ -1738,10 +1782,12 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   if (discovery) {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターをつかまえてポケットに入れよう。' };
     discovery.className = 'stage-discovery has-preview event-discovery';
-    discovery.innerHTML = `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">${dt.hint}</div>`;
+    discovery.innerHTML = unlocked
+      ? `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">${dt.hint}</div>`
+      : `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-mood">${getEventStageUnlockHint(stageNo)}</div><div class="stage-discovery-hint">条件を満たすとイベントタブからいつでも出発できるようになります。</div>`;
   }
-  btnDepart.textContent = 'イベントへ出発';
-  btnDepart.disabled = false;
+  btnDepart.textContent = unlocked ? 'イベントへ出発' : '未解放';
+  btnDepart.disabled = !unlocked;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 

@@ -1693,9 +1693,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   const rareExpMult = e.isDiscountSticker
     ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
     : 1;
-  const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
+  const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
   if (e.isDiscountSticker) log('３割引き！ 経験値3000％！');
-  let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+  let gainedCoins = Math.round((e.type.baseHp * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
   if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
   log(`コイン+${gainedCoins} を手に入れた！`);
@@ -1839,8 +1839,8 @@ async function executeCapture(): Promise<void> {
     const rareExpMult = e.isDiscountSticker
       ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
       : 1;
-    const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
-    let gainedCoins = Math.round(e.type.baseHp * 0.3) + 2;
+    const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
+    let gainedCoins = Math.round((e.type.baseHp * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
     if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
     log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
     log(`コイン+${gainedCoins} を手に入れた！`);

@@ -1103,7 +1103,7 @@ const BGM_PATHS: Record<string, string> = {
   shop:       'audio/shop.mp3',          // どうぐや
   gachaBox:   'audio/gacha_box.mp3',     // ガチャ/パーティ(ボックス)画面
   stage1:     'audio/stage1.mp3',        // ステージ1 (ケーキのしま) 1F/2F探索中
-  stage2:     'audio/stage2_forest.mp3', // ステージ2 (わがしのしま) 1F/2F探索中
+  stage2:     'audio/forest_plain.mp3',  // ステージ2 (わがしのしま) 1F/2F探索中
   stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
   battle:     'audio/battle.mp3',        // 通常戦闘 (ボス以外)
   boss1:      'audio/boss1.mp3',         // ステージ1ボス(ホールケーキ王)
@@ -1119,7 +1119,7 @@ const BGM_PATHS: Record<string, string> = {
   boss7:      'audio/dragon_stage.mp3',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
   // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
-  stage8:     'audio/super_peaceful.mp3', // ステージ8 (パン屋さんの島) 探索中。今まで未使用だった「とてものどかな曲」を、パン屋らしい穏やかさに合わせて採用
+  stage8:     'audio/title.mp3',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
   boss8:      'audio/stage_generic1.mp3', // ステージ8ボス(大あくびフランスパン将軍)。仮。専用トラックが用意でき次第差し替え予定
   stage9:     'audio/strong_enemy.mp3',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
   boss9:      'audio/boss_alt3.mp3',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
@@ -1154,7 +1154,7 @@ const BGM_PATHS: Record<string, string> = {
   // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
   // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
   // 未使用だったplaza.mp3(広場/拠点系の曲)を採用。
-  village:    'audio/plaza.mp3',        // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM
+  village:    'audio/island.mp3',       // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM(island.mp3と同一音源のため統合)
 
   // --- 予備・未使用の音源(将来のイベント用に確保) ---
   // 2026/09/03 整理: chestMimic/strongEnemy/desert/dragonStage/autumnForest/
@@ -1170,9 +1170,9 @@ const BGM_PATHS: Record<string, string> = {
   mysteriousForest: 'audio/mysterious_forest.mp3', // stage16で使用中
   autumnForest:  'audio/autumn_forest.mp3',   // stage13で使用中
   stageGeneric1: 'audio/stage_generic1.mp3',  // boss8で使用中(仮)
-  superPeaceful: 'audio/super_peaceful.mp3',  // stage8で使用中
-  forestPlain:   'audio/forest_plain.mp3',    // stage12で使用中
-  plaza:         'audio/plaza.mp3',           // 広場/拠点系の別BGM候補(2026/08/17: BGM_PATHS.village として村エリアに採用)
+  superPeaceful: 'audio/title.mp3',           // stage8で使用中(title.mp3へ統合)
+  forestPlain:   'audio/forest_plain.mp3',    // stage12・stage2で使用中
+  plaza:         'audio/island.mp3',          // villageで使用中(island.mp3へ統合)
 };
 
 /**
@@ -1786,7 +1786,7 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
  */
-const FEATURE_FLAGS = { exStages: false, eventStages: true, allEventStages: true };
+const FEATURE_FLAGS = { exStages: false, eventStages: true, allEventStages: false };
 window.FEATURE_FLAGS = FEATURE_FLAGS;
 
 /**
@@ -1980,12 +1980,15 @@ interface DexMilestone {
   atkBonus?: number;       // 同上・こうげき力
   speedBonusMult?: number; // 探索時の移動速度への追加倍率(複数達成時は積算)
   expBonusMult?: number;   // 戦闘で得られる経験値への倍率(複数達成時は積算)
+  coinBonusMult?: number;  // 戦闘で得られるコインへの倍率(複数達成時は積算)
 }
 const DEX_MILESTONES: DexMilestone[] = [
   { count: 10, label: 'なかま全員の 最大HP +50！',        hpBonus: 50 },
   { count: 20, label: 'あるく速さが 上がった！',           speedBonusMult: 1.15 },
   { count: 30, label: 'なかま全員の こうげき力 +8！',       atkBonus: 8 },
   { count: 40, label: '手に入る けいけんちが 1.2倍に！',    expBonusMult: 1.2 },
+  { count: 50, label: '手に入る コインが 1.3倍に！',        coinBonusMult: 1.3 },
+  { count: 60, label: 'なかま全員の 最大HP +80・こうげき +10！', hpBonus: 80, atkBonus: 10 },
 ];
 window.DEX_MILESTONES = DEX_MILESTONES;
 
@@ -1994,6 +1997,7 @@ let dexHpBonus: number = 0;
 let dexAtkBonus: number = 0;
 let dexSpeedBonusMult: number = 1;
 let dexExpBonusMult: number = 1;
+let dexCoinBonusMult: number = 1;
 
 /**
  * 捕獲種族数を確認し、未達成のマイルストーンがあれば報酬を付与する。
@@ -2020,6 +2024,7 @@ function checkDexMilestones(): void {
     }
     if (typeof m.speedBonusMult === 'number') dexSpeedBonusMult *= m.speedBonusMult;
     if (typeof m.expBonusMult === 'number') dexExpBonusMult *= m.expBonusMult;
+    if (typeof m.coinBonusMult === 'number') dexCoinBonusMult *= m.coinBonusMult;
 
     if (typeof window.showToast === 'function') {
       window.showToast(`📖 図鑑 ${m.count}種たっせい！ ${m.label}`);

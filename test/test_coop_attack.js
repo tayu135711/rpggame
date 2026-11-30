@@ -482,7 +482,7 @@ check('フィニッシュは3人ぶんの合計の約7.5割(COOP_FINISH_BONUS_RA
   const sum = E3.pop.slice(0, 3).reduce((a, x) => a + x.d, 0);
   return Math.abs(E3.pop[3].d - Math.round(sum * 0.75)) <= 1;
 })());
-check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.6 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.6) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.6) + 1; }));
+check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.6×単発倍率(1.25) 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.6 * 1.25) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.6 * 1.25) + 1; }));
 check('当たった瞬間に 敵の被弾リアクション・画面の揺れ・衝撃波が起きる(フィニッシュは大きな被弾)', E3.hits.length === 4 && E3.hits[3] === true && E3.shock === 1 && E3.shakes >= 4);
 check('敵は倒れていないので、撃破の処理は呼ばれない', ev('__defeated.length') === 0);
 
@@ -601,7 +601,7 @@ ev(`
   nutrientBuffer.push('carb', 'protein');
   selectedNutrientSlotIndices = [];
 `);
-check('未選択時は単発連携攻撃プランになる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').dmgMult === 1.00);
+check('未選択時は直近の栄養(protein)の単発連携攻撃プランになる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').primaryNutrient === 'protein' && ev('getNutrientComboPlan()').dmgMult === 1.25);
 
 ev('toggleNutrientSlotSelection(0);');
 check('1つ選択時はその栄養の単発連携攻撃になる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').primaryNutrient === 'carb');
@@ -868,9 +868,9 @@ check('スロットのtitleに、その栄養を使うと何が起きるかが�
   const slot = window.document.querySelector('#battle-nutrition-feedback .battle-nutrition-slots [title]');
   return !!slot && slot.title.includes('使うと');
 })());
-check('敵HPバー横の弱点バッジは短い(効果の長い文はtitleだけ)', (() => {
+check('敵HPバー横の弱点バッジは戦闘UIでは非表示(内部の弱点判定・総攻撃効果は維持)', (() => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/battle-ui.ts'), 'utf8');
-  return !/weakness-tip/.test(src.replace(/\r\n/g, '\n').split('\n').filter(l => l.includes('weaknessBadgeEl.innerHTML')).join('')) && /weaknessBadgeEl\.title = /.test(src);
+  return /weaknessBadgeEl\.style\.display\s*=\s*'none'/.test(src) && /weaknessBadgeEl\.removeAttribute\('title'\)/.test(src);
 })());
 // (d) 単発でも弱点が効く(追加ダメージ・足止め・日本語メッセージ)
 ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein'); __resetQueue(); __enemy.bound = false; window.__toasts = []; var __origToast = window.showToast; window.showToast = (m) => { window.__toasts.push(String(m)); };`);
@@ -895,7 +895,8 @@ ev(`window.showToast = __origToast;`);
 {
   const typesSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/models-enemy-types.ts'), 'utf8').replace(/\r\n/g, '\n');
   const realEnemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: 0x[0-9a-fA-F]+, build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], element: m[2] }));
-  check('(弱点の確認) 敵の定義を43種読み取れている', realEnemies.length === 43, String(realEnemies.length));
+  const enemyTypesCount = ev('ENEMY_TYPES.length');
+  check(`(弱点の確認) 敵の定義をENEMY_TYPES(${enemyTypesCount}種)と一致して読み取れている`, realEnemies.length === enemyTypesCount && realEnemies.length > 0, String(realEnemies.length));
   const weakOf = (e) => ev(`getEnemyNutrientWeakness(${JSON.stringify(e)})`);
   check('個別に指定のある敵は、その指定どおり(羊羹将軍=ミネラル / もりのぬし=たんぱく質 / 黒蜜の記憶喰らい=ビタミン)',
     weakOf({ name: '羊羹将軍', element: 'dark' }) === 'mineral' && weakOf({ name: 'もりのぬし', element: 'nature' }) === 'protein' && weakOf({ name: '黒蜜の記憶喰らい', element: 'dark' }) === 'vitamin');
@@ -905,7 +906,7 @@ ev(`window.showToast = __origToast;`);
     weakOf({ name: 'ないしょの敵', element: 'nature', foodCategory: undefined }) === 'protein' && weakOf({ name: 'ないしょの敵', element: 'water', foodCategory: null }) === 'fat');
   const dist = {};
   realEnemies.forEach(e => { const w = weakOf(e); dist[w] = (dist[w] || 0) + 1; });
-  check('実際の43種の弱点が、5種類の栄養にばらけている(以前はほぼ全員ミネラル)', Object.keys(dist).length === 5, JSON.stringify(dist));
+  check(`実際の${realEnemies.length}種の弱点が、5種類の栄養にばらけている(以前はほぼ全員ミネラル)`, Object.keys(dist).length === 5, JSON.stringify(dist));
   check('どの栄養も、全体の6割を超えない(ひとつの栄養に偏らない)', Math.max(...Object.values(dist)) <= Math.ceil(realEnemies.length * 0.6), JSON.stringify(dist));
   check('弱点は、必ず5種類の栄養のどれか(未定義にならない)', realEnemies.every(e => ['protein', 'carb', 'fat', 'vitamin', 'mineral'].includes(weakOf(e))));
   check('敵が未指定(null)でも落ちず、炭水化物になる', ev('getEnemyNutrientWeakness(null)') === 'carb');

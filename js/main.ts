@@ -364,6 +364,12 @@ function checkCollision(x: number, z: number, radius: number, fromX?: number, fr
   return false;
 }
 
+function isFieldPositionAllowed(x: number, z: number): boolean {
+  const isStage4Map = currentStageNo === 4 && currentMapMode === 'stage';
+  const isStage4Safe = (window as any).isStage4SafePosition;
+  return !isStage4Map || typeof isStage4Safe !== 'function' || isStage4Safe(x, z);
+}
+
 /* ---------------------------------------------------------
    探索中メニュー(パーティ・ずかん・リタイア確認・ミニマップ拡大など)が
    開いているかどうかの判定 (2026/08/06 追加)。
@@ -467,6 +473,8 @@ function animate() {
     if (typeof regenStamina === 'function') regenStamina();
     if (typeof updateChestAnimations === 'function') updateChestAnimations();
     if (typeof window.updateLateStageEventMechanic === 'function') window.updateLateStageEventMechanic(dt);
+    if (typeof (window as any).updateStage4RopeBridge === 'function') (window as any).updateStage4RopeBridge(dt);
+    if (typeof window.updateStage9CrestPuzzle === 'function') window.updateStage9CrestPuzzle();
     // 食中毒システム (2026/08/01 追加): このelse-if節自体が「戦闘中でない」場合にしか
     // 実行されないので、戦闘中は自然にtickが呼ばれず、発動が持ち越される
     if (typeof tickFoodPoisonEffect === 'function') tickFoodPoisonEffect(dt * 1000);
@@ -494,7 +502,12 @@ function animate() {
     const eventDrift = typeof window.getLateStageEventDrift === 'function'
       ? window.getLateStageEventDrift()
       : { dx: 0, dz: 0 };
-    const hasMovement = movingInput || Math.hypot(eventDrift.dx, eventDrift.dz) > 0.01;
+    const stage4Drift = typeof (window as any).getStage4RopeBridgeDrift === 'function'
+      ? (window as any).getStage4RopeBridgeDrift()
+      : { dx: 0, dz: 0 };
+    const driftX = eventDrift.dx + stage4Drift.dx;
+    const driftZ = eventDrift.dz + stage4Drift.dz;
+    const hasMovement = movingInput || Math.hypot(driftX, driftZ) > 0.01;
     if (hasMovement) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
       // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
@@ -506,8 +519,8 @@ function animate() {
         : wantsDash && movingInput;
       const dashMult = isDashing ? 1.45 : 1.0;
       const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult;
-      const moveX = (dx * moveSpeed + eventDrift.dx) * dt;
-      const moveZ = (dz * moveSpeed + eventDrift.dz) * dt;
+      const moveX = (dx * moveSpeed + driftX) * dt;
+      const moveZ = (dz * moveSpeed + driftZ) * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
       // 岩やコンテナ・壁の角に斜めに接触すると移動が完全にキャンセルされ、
       // すべるように避けられず操作性が悪かった。X軸・Z軸を別々に判定し、
@@ -545,7 +558,7 @@ function animate() {
       }
     }
     if (!hasMovement && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
-    updateWalkAnimation(player, dt, Math.hypot(dx * PLAYER_SPEED + eventDrift.dx, dz * PLAYER_SPEED + eventDrift.dz) > 0.05);
+    updateWalkAnimation(player, dt, Math.hypot(dx * PLAYER_SPEED + driftX, dz * PLAYER_SPEED + driftZ) > 0.05);
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
     if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(player, camera);
     updateFieldFollowers(dt);
@@ -658,7 +671,7 @@ function animate() {
           dir.normalize();
           const enx = e.mesh.position.x + dir.x * CHASE_SPEED * speedMult * dt;
           const enz = e.mesh.position.z + dir.z * CHASE_SPEED * speedMult * dt;
-          if (!collidesWithWalls(enx, enz, 0.65) && isLineOfSightClear(
+          if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz) && isLineOfSightClear(
             enx, enz, player.position.x, player.position.z
           )) {
             e.mesh.position.x = enx;
@@ -669,7 +682,7 @@ function animate() {
             const side = Math.random() < 0.5 ? 1 : -1;
             const ex2  = e.mesh.position.x + perp.x * side * CHASE_SPEED * speedMult * dt;
             const ez2  = e.mesh.position.z + perp.z * side * CHASE_SPEED * speedMult * dt;
-          if (!collidesWithWalls(ex2, ez2, 0.65) && isLineOfSightClear(
+          if (!collidesWithWalls(ex2, ez2, 0.65) && isFieldPositionAllowed(ex2, ez2) && isLineOfSightClear(
             ex2, ez2, player.position.x, player.position.z
           )) {
               e.mesh.position.x = ex2;
@@ -699,7 +712,7 @@ function animate() {
           const moveSpeed = isFleeing ? WANDER_SPEED * 1.55 * (e.fleeSpeedMult || 1) : WANDER_SPEED;
           const enx = e.mesh.position.x + dir.x * moveSpeed * dt;
           const enz = e.mesh.position.z + dir.z * moveSpeed * dt;
-          if (!collidesWithWalls(enx, enz, 0.65)) {
+          if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz)) {
             e.mesh.position.x = enx;
             e.mesh.position.z = enz;
           } else {

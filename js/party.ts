@@ -929,9 +929,15 @@ function updateFieldFollowers(dt: number): void {
     const dist = Math.hypot(dx, dz);
     if (dist > FOLLOW_GAP) {
       const move = Math.min(FOLLOW_SPEED * dt, dist - FOLLOW_GAP);
-      model.position.x += (dx / dist) * move;
-      model.position.z += (dz / dist) * move;
-      model.rotation.y  = Math.atan2(dx, dz);
+      const nextX = model.position.x + (dx / dist) * move;
+      const nextZ = model.position.z + (dz / dist) * move;
+      const isStage4Safe = (window as any).isStage4SafePosition;
+      const isStage4Map = currentStageNo === 4 && currentMapMode === 'stage';
+      if (!isStage4Map || typeof isStage4Safe !== 'function' || isStage4Safe(nextX, nextZ)) {
+        model.position.x = nextX;
+        model.position.z = nextZ;
+        model.rotation.y  = Math.atan2(dx, dz);
+      }
     }
     // ふわふわ浮遊
     model.position.y = Math.sin(performance.now() / 400 + model.id) * 0.05;

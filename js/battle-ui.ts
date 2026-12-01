@@ -95,9 +95,12 @@ function log(msg: string): void {
  * だれにいくつ入ったのか」が分からない、との指摘への対応。
  * 文言をここに集めておくことで、味方・敵・とくぎで書式がバラバラにならないようにする。
  */
-function logAction(actor: string, move: string): void {
+function logAction(actor: string, move: string, target?: string): void {
   battleCurrentActionActor = actor;
-  setBattleActionStatus(`<span class="battle-log-actor">${actor}</span>：<b>${move}中</b>`);
+  const actionText = target
+    ? `<b>${move}</b> <span class="battle-log-arrow">→</span> <b class="battle-log-target">${target}</b>`
+    : `<b>${move}中</b>`;
+  setBattleActionStatus(`<span class="battle-log-actor">${actor}</span>：${actionText}`);
 }
 function logDamage(target: string, dmg: number, crit: boolean = false): void {
   const actor = battleCurrentActionActor ? `<span class="battle-log-actor">${battleCurrentActionActor}</span>の行動：` : '';
@@ -2002,7 +2005,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   target.hp = Math.max(0, target.hp - dmg);
   // 2026/10/08 追加: 敵の通常こうげきにはテキストが一切無く、何をされたか分からなかった
-  logAction(e.type.name, (skill && (skill as any).name) || 'こうげき');
+  logAction(e.type.name, (skill && (skill as any).name) || 'こうげき', target.name);
   logDamage(target.name, dmg);
   if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
@@ -2149,7 +2152,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 1カット目 = ボス本人の顔のアップ(敵は手前を向いているので、手前側から正面を撮る)
   const ultCineInfo = { name: e.type.name, motion: (e.type.ultimateMotion === 'breath') ? 'breath' : 'bodyslam', element: bossElement2 };
   if (typeof window.cineCut === 'function') window.cineCut('face', { ...ultCineInfo, caster: mesh, facing: 1, dur: 900 });
-  logAction(e.type.name, moveName);
+  logAction(e.type.name, moveName, targets.length === 1 && targets[0] ? targets[0].name : 'みんな');
   // 2026/10/23 追加: ボスはカットインと一緒にセリフをしゃべる(ふきだし。台詞は config.ts の BOSS_SPEECH_LINES)
   if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, 'ultimate', 1, 2300);
   // 2026/09/11 追加: 仲間になった後のボス必殺技(executeBossUltimateSkill)は顔アイコン付きの

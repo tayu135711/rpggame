@@ -20,7 +20,7 @@ const BATTLE_CAM_ACTION_POS_WIDE  = BATTLE_CAM_ACTION_POS.clone().add(new THREE.
 const BATTLE_CAM_ACTION_LOOK_WIDE = BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.2));
 const BATTLE_CAM_ACTION_POS_CLOSE = BATTLE_CAM_ACTION_POS.clone().add(new THREE.Vector3(0, -0.2, -1.6));
 const BATTLE_CAM_ACTION_LOOK_CLOSE= BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.9));
-const BATTLE_CAM_ACTION_POS_MED   = BATTLE_CAM_ACTION_POS.clone().add(new THREE.Vector3(0, 0, 0.1, 0.6));
+const BATTLE_CAM_ACTION_POS_MED   = BATTLE_CAM_ACTION_POS.clone().add(new THREE.Vector3(0, 0.1, 0.6));
 const BATTLE_CAM_ACTION_LOOK_MED  = BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.1));
 let battleActionVariant: string = 'default'; // 'default' | 'wide' | 'close' | 'medium' | 'skillFocus'
 let battleCameraActionLocked: boolean = false;
@@ -89,28 +89,40 @@ function variantForMotion(motionType: string): string {
 }
 
 const NORMAL_ENEMY_HEIGHT_BASELINE = 1.6; // 等倍(battleScale未指定)の敵のだいたいの高さの目安
+const NORMAL_ENEMY_SPAN_BASELINE   = 2.2;
 const SIZE_PULLBACK_PER_HEIGHT     = 1.0; // 基準よりどれだけ高いかに対する引き量の係数(要調整ならここだけ変える)
 
 function computeSizePullbackFromEnemyBounds(): number {
-  let maxHeight = NORMAL_ENEMY_HEIGHT_BASELINE;
+  let maxPullback = 0;
   const enemyModels: any[] = window.enemyBattleModels || [];
   enemyModels.forEach((m: any) => {
     if (!m) return;
     const box = new THREE.Box3().setFromObject(m);
     if (box.isEmpty()) return;
     const h = box.max.y - box.min.y;
-    if (h > maxHeight) maxHeight = h;
+    const span = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    maxPullback = Math.max(
+      maxPullback,
+      Math.max(0, h - NORMAL_ENEMY_HEIGHT_BASELINE) * SIZE_PULLBACK_PER_HEIGHT,
+      Math.max(0, span - NORMAL_ENEMY_SPAN_BASELINE) * 0.65
+    );
   });
-  return Math.max(0, maxHeight - NORMAL_ENEMY_HEIGHT_BASELINE) * SIZE_PULLBACK_PER_HEIGHT;
+  return maxPullback;
 }
 
 function updateActionCameraForEnemyScale(sizePullback: number = 0): void {
   const basePos = window.battleCameraBase || new THREE.Vector3(0, 2.5, 4.6);
   const baseLook = window.battleCameraLookAt || new THREE.Vector3(0, 1.0, -1.2);
-  BATTLE_CAM_ACTION_POS.copy(basePos).add(new THREE.Vector3(0, sizePullback * 0.85, sizePullback));
-  BATTLE_CAM_ACTION_LOOK.copy(baseLook).add(new THREE.Vector3(0, sizePullback * 0.15, -sizePullback * 0.3));
-  BATTLE_CAM_ACTION_POS_WIDE.copy(basePos).add(new THREE.Vector3(0, sizePullback * 0.85, 2.4 + sizePullback));
-  BATTLE_CAM_ACTION_LOOK_WIDE.copy(baseLook).add(new THREE.Vector3(0, sizePullback * 0.15, 0.2 - sizePullback * 0.3));
+  const lift = sizePullback * 0.85;
+  const lookLift = sizePullback * 0.15;
+  BATTLE_CAM_ACTION_POS.copy(basePos).add(new THREE.Vector3(0, lift, sizePullback));
+  BATTLE_CAM_ACTION_LOOK.copy(baseLook).add(new THREE.Vector3(0, lookLift, -sizePullback * 0.3));
+  BATTLE_CAM_ACTION_POS_WIDE.copy(basePos).add(new THREE.Vector3(0, lift, 2.4 + sizePullback));
+  BATTLE_CAM_ACTION_LOOK_WIDE.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.2 - sizePullback * 0.3));
+  BATTLE_CAM_ACTION_POS_CLOSE.copy(basePos).add(new THREE.Vector3(0, -0.2 + lift, -1.6 + sizePullback));
+  BATTLE_CAM_ACTION_LOOK_CLOSE.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.9 - sizePullback * 0.3));
+  BATTLE_CAM_ACTION_POS_MED.copy(basePos).add(new THREE.Vector3(0, 0.1 + lift, 0.6 + sizePullback));
+  BATTLE_CAM_ACTION_LOOK_MED.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.1 - sizePullback * 0.3));
 }
 
 function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number | null = null, sizePullback: number = 0): void {
@@ -160,25 +172,66 @@ function updateCommandShoulderCameraTarget(): void {
   }
   const mx = (m.userData && typeof m.userData.baseX === 'number') ? m.userData.baseX : m.position.x;
   const mz = (m.userData && typeof m.userData.baseZ === 'number') ? m.userData.baseZ : m.position.z;
-  const side = mx >= 0 ? 1 : -1;
-  // 操作中キャラの斜め後ろ（肩越し）から敵パーティを見据えるアングル
-  BATTLE_CAM_COMMAND_POS.set(mx + side * 0.95, 1.52, mz + 1.85);
   const currentEnemyFn = (window as any).currentEnemy;
   const enemyMeshFn = (window as any).enemyMeshFor;
   const targetEnemy = typeof currentEnemyFn === 'function' ? currentEnemyFn() : null;
   const targetMesh = targetEnemy && typeof enemyMeshFn === 'function' ? enemyMeshFn(targetEnemy) : null;
   if (targetMesh && targetMesh.position) {
-    BATTLE_CAM_COMMAND_LOOK.set(targetMesh.position.x * 0.65, 1.02, targetMesh.position.z);
+    const bounds = new THREE.Box3().setFromObject(targetMesh);
+    const size = bounds.isEmpty() ? new THREE.Vector3(1.6, 1.6, 1.6) : bounds.getSize(new THREE.Vector3());
+    const center = bounds.isEmpty() ? targetMesh.position : bounds.getCenter(new THREE.Vector3());
+    const frame = calculateBattleCommandCameraTargets(
+      mx,
+      mz,
+      center.x,
+      center.y,
+      center.z,
+      size.y,
+      Math.max(size.x, size.z)
+    );
+    BATTLE_CAM_COMMAND_POS.set(frame.position.x, frame.position.y, frame.position.z);
+    BATTLE_CAM_COMMAND_LOOK.set(frame.look.x, frame.look.y, frame.look.z);
   } else {
+    const side = mx >= 0 ? 1 : -1;
+    BATTLE_CAM_COMMAND_POS.set(mx + side * 0.95, 1.52, mz + 1.85);
     BATTLE_CAM_COMMAND_LOOK.set(0, 1.02, -2.1);
   }
+}
+
+function calculateBattleCommandCameraTargets(
+  allyX: number,
+  allyZ: number,
+  enemyX: number,
+  enemyY: number,
+  enemyZ: number,
+  enemyHeight: number,
+  enemySpan: number
+): { position: { x: number; y: number; z: number }; look: { x: number; y: number; z: number } } {
+  const side = allyX >= 0 ? 1 : -1;
+  const heightPullback = Math.max(0, enemyHeight - NORMAL_ENEMY_HEIGHT_BASELINE) * 1.2;
+  const spanPullback = Math.max(0, enemySpan - NORMAL_ENEMY_SPAN_BASELINE) * 0.65;
+  const pullback = Math.min(4.5, Math.max(heightPullback, spanPullback));
+  return {
+    position: {
+      x: allyX + side * (0.95 + pullback * 0.3),
+      y: 1.52 + pullback * 0.3,
+      z: allyZ + 1.85 + pullback * 1.65,
+    },
+    look: {
+      x: enemyX * 0.65 + allyX * 0.35,
+      y: Math.min(2.4, Math.max(1.02, enemyY)),
+      z: enemyZ,
+    },
+  };
 }
 
 function beginBattleCameraCinematic(mesh: any, distance: number = 3.8, heightOffset: number = 1.1): void {
   if (!mesh) return;
   const bounds = new THREE.Box3().setFromObject(mesh);
   const targetY = bounds.isEmpty() ? 1.1 : Math.min(3.2, Math.max(0.9, bounds.max.y * 0.58));
-  battleCameraCinematicPos.set(mesh.position.x, targetY + heightOffset, mesh.position.z + distance);
+  const size = bounds.isEmpty() ? new THREE.Vector3() : bounds.getSize(new THREE.Vector3());
+  const framingDistance = Math.max(distance, size.y * 1.25, Math.max(size.x, size.z) * 1.1);
+  battleCameraCinematicPos.set(mesh.position.x, targetY + heightOffset, mesh.position.z + framingDistance);
   battleCameraCinematicLook.set(mesh.position.x, targetY, mesh.position.z);
   battleCameraMode = 'cinematic';
 }
@@ -499,6 +552,22 @@ function cineBounds(objects: any[]): any {
   return box;
 }
 
+function calculateCinematicSideCameraDistance(
+  midpointX: number,
+  midpointZ: number,
+  casterX: number,
+  casterZ: number,
+  sideDistance: number,
+  reach: number,
+  casterWidth: number,
+  casterHeight: number,
+  casterDepth: number
+): number {
+  const centerOffset = Math.hypot(casterX - midpointX, casterZ - midpointZ);
+  const casterRadius = Math.hypot(casterWidth, casterHeight, casterDepth) * 0.5;
+  return Math.max(sideDistance + reach * 0.55, centerOffset + casterRadius + 1);
+}
+
 /**
  * 技や攻撃のカメラワークに劇的な「緩急」をもたらすイージングカーブ。
  * ショットの種類(着弾・顔アップ・横追従・全体列)に応じて、
@@ -647,7 +716,19 @@ function cineCut(kind: string, opts: any = {}): void {
     const c = opts.caster.position, t = (opts.target && opts.target.position) ? opts.target.position : { x: c.x, z: c.z - 2.5 };
     const mx = (c.x + t.x) / 2, mz = (c.z + t.z) / 2;
     const reach = Math.abs(c.z - t.z);
-    const off = profile.sideDist + reach * 0.55;
+    const casterBounds = cineBounds([opts.caster]);
+    const casterSize = casterBounds.isEmpty() ? new THREE.Vector3(1.6, 1.6, 1.6) : casterBounds.getSize(new THREE.Vector3());
+    const off = calculateCinematicSideCameraDistance(
+      mx,
+      mz,
+      c.x,
+      c.z,
+      profile.sideDist,
+      reach,
+      casterSize.x,
+      casterSize.y,
+      casterSize.z
+    );
     const a0 = 0, a1 = profile.orbit * profile.sideDir;
     const at = (a: number, y: number) => new THREE.Vector3(mx + Math.cos(a) * off * profile.sideDir, y, mz + Math.sin(a) * off);
     fromPos = at(a0, 1.4); toPos = at(a1, 1.55);

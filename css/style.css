@@ -11094,6 +11094,23 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   background: rgba(7, 22, 32, .94);
   letter-spacing: .025em;
 }
+#battle-action-status {
+  width: min(840px, calc(100% - 24px));
+  height: auto;
+  min-height: 36px;
+  max-height: 48px;
+  padding: 6px 12px;
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.battle-log-target { color: rgb(255,226,161); }
+.battle-log-arrow { padding: 0 3px; color: rgb(232,199,125); }
 
 /* Consistent focus and motion rules for controller, keyboard and touch. */
 :where(button, .btn, [role="button"], .stage-tab-btn, .party-portrait-card, .denpa-slot):focus-visible {
@@ -11114,6 +11131,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #title-screen .title-btn { min-height: 49px; font-size: 17px; }
   #island-currency { max-width: calc(100vw - 105px); }
   .currency-badge { min-height: 30px; }
+}
+@media (max-height: 480px) {
+  #battle-action-status {
+    min-height: 30px;
+    max-height: 36px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
 }
 @media (max-width: 420px) {
   #title-logo-wrap { top: 14%; }

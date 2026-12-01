@@ -11,6 +11,38 @@
 ========================================================= */
 
 const STAGE9_ARENA_HALF = 9; // サブ決戦アリーナの半径(本当の最終決戦は14で、そちらより一回り小さい)
+const STAGE9_ROUTE_MARKER_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xe7bd65, transparent: true, opacity: 0.78 });
+const STAGE9_CREST_ORDER = [0, 1, 2];
+const STAGE9_CREST_POSITIONS = [
+  { x: 5.1, z: 4.2, label: '王冠', color: 0xf0c767 },
+  { x: -5.1, z: 0, label: '盾', color: 0x72b9e8 },
+  { x: -5.1, z: -5.1, label: 'カニ爪', color: 0xe98272 },
+];
+
+interface Stage9Crest {
+  mesh: any;
+  plate: any;
+  emblem: any;
+  activated: boolean;
+}
+
+let stage9Crests: Stage9Crest[] = [];
+let stage9CrestProgress = 0;
+let stage9CrestChestSpawned = false;
+let stage9CrestHintUntil = 0;
+let stage9CrestInteractUntil = 0;
+
+function calculateStage9CrestProgress(progress: number, pressed: number) {
+  if (pressed !== STAGE9_CREST_ORDER[progress]) {
+    return { progress: 0, correct: false, complete: false };
+  }
+  const nextProgress = progress + 1;
+  return {
+    progress: nextProgress,
+    correct: true,
+    complete: nextProgress === STAGE9_CREST_ORDER.length,
+  };
+}
 
 /** 石造りの玉座の間をイメージした、重々しく薄暗い雰囲気に切り替える */
 function setCastleAtmosphere() {
@@ -22,18 +54,125 @@ function setCastleAtmosphere() {
   sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
 }
 
-/** 正方形の決戦アリーナの壁・松明を組み立てる共通処理 */
-function buildStage9Arena(half: number) {
+function addStage9RouteStripe(x: number, z: number, width: number, depth: number): void {
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), STAGE9_ROUTE_MARKER_MATERIAL);
+  stripe.rotation.x = -Math.PI / 2;
+  stripe.position.set(x, 0.035, z);
+  stripe.receiveShadow = false;
+  scene.add(stripe);
+  stageDecorations.push(stripe);
+}
+
+function buildStage9Crests(): void {
+  stage9Crests = [];
+  stage9CrestProgress = 0;
+  stage9CrestChestSpawned = false;
+  stage9CrestHintUntil = 0;
+  stage9CrestInteractUntil = 0;
+
+  STAGE9_CREST_POSITIONS.forEach((position, index) => {
+    if (!position) return;
+    const color = new THREE.Color(position.color);
+    const mesh = new THREE.Group();
+    const plate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.72, 0.84, 0.18, 6),
+      new THREE.MeshStandardMaterial({ color: 0x4b4653, roughness: 0.8, metalness: 0.25 }),
+    );
+    plate.position.y = 0.12;
+    const emblemGeometry = index === 0
+      ? new THREE.ConeGeometry(0.34, 0.55, 5)
+      : index === 1
+        ? new THREE.OctahedronGeometry(0.34)
+        : new THREE.TorusGeometry(0.24, 0.11, 5, 8, Math.PI * 1.5);
+    const emblem = new THREE.Mesh(
+      emblemGeometry,
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.08, roughness: 0.55 }),
+    );
+    emblem.position.y = 0.48;
+    if (index === 0) emblem.rotation.y = Math.PI;
+    if (index === 2) emblem.rotation.x = Math.PI / 2;
+    mesh.add(plate, emblem);
+    mesh.position.set(position.x, 0, position.z);
+    if (scene) scene.add(mesh);
+    stageDecorations.push(mesh);
+    stage9Crests.push({ mesh, plate, emblem, activated: false });
+  });
+}
+
+function updateStage9CrestPuzzle(): void {
+  if (currentStageNo !== 9 || currentMapMode !== 'stage' || !stage9Crests.length || stage9CrestChestSpawned) return;
+  if (dialogueOpen || battleState) return;
+
+  const now = performance.now();
+  for (let i = 0; i < stage9Crests.length; i++) {
+    const crest = stage9Crests[i];
+    const position = STAGE9_CREST_POSITIONS[i];
+    if (!crest || !position || crest.activated) continue;
+    const distance = Math.hypot(player.position.x - position.x, player.position.z - position.z);
+    if (distance > 2.2) continue;
+    if ((keys['z'] || keys['enter']) && now > stage9CrestInteractUntil) {
+      stage9CrestInteractUntil = now + 800;
+      const result = calculateStage9CrestProgress(stage9CrestProgress, i);
+      if (!result.correct) {
+        stage9CrestProgress = 0;
+        stage9Crests.forEach((item) => {
+          item.activated = false;
+          item.plate.material.color.setHex(0x4b4653);
+          item.emblem.material.emissiveIntensity = 0.08;
+        });
+        showToast('紋章の順番が違う。王冠からやり直そう');
+        return;
+      }
+
+      stage9CrestProgress = result.progress;
+      crest.activated = true;
+      crest.plate.material.color.setHex(0x497b64);
+      crest.emblem.material.emissiveIntensity = 0.8;
+      if (result.complete) {
+        stage9CrestChestSpawned = true;
+        spawnChest(-5.4, 7.2, false, 'stage9-crest-cache');
+        showToast('三つの紋章が共鳴した！入口に隠し宝箱が現れた');
+      } else {
+        showToast(`${position.label}の紋章が光った`);
+      }
+      return;
+    }
+
+    if (now > stage9CrestHintUntil) {
+      stage9CrestHintUntil = now + 2200;
+      showToast(`${position.label}の紋章。Zで調べる`);
+    }
+    return;
+  }
+}
+
+/** 決戦アリーナの壁・松明を組み立てる。入口だけはS字の城壁通路にする。 */
+function buildStage9Arena(half: number, approach = false) {
   addWallSegment(0, -half, half * 2, WALL_THICKNESS);
   addWallSegment(0, half,  half * 2, WALL_THICKNESS);
   addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
   addWallSegment(half, 0,  WALL_THICKNESS, half * 2);
+  if (approach) {
+    const openingWidth = half * 0.65;
+    const partitionWidth = half * 2 - openingWidth;
+    const turnX = half * 0.55;
+    const firstGapWallCenter = -openingWidth / 2;
+    const secondGapWallCenter = openingWidth / 2;
+    addWallSegment(firstGapWallCenter, half * 0.24, partitionWidth, WALL_THICKNESS);
+    addWallSegment(secondGapWallCenter, -half * 0.24, partitionWidth, WALL_THICKNESS);
+
+    addStage9RouteStripe(turnX / 2, half * 0.72, turnX, 0.18);
+    addStage9RouteStripe(turnX, half * 0.27, 0.18, half * 0.9);
+    addStage9RouteStripe(0, 0, turnX * 2, 0.18);
+    addStage9RouteStripe(-turnX, -half * 0.28, 0.18, half * 0.74);
+    addStage9RouteStripe(-turnX / 2, -half * 0.66, turnX, 0.18);
+  }
   for (let i = 0; i < 6; i++) {
     const angle = (i / 6) * Math.PI * 2;
     spawnTorch(Math.cos(angle) * half * 0.75, Math.sin(angle) * half * 0.75);
   }
   // 装飾: 石柱・垂れ幕 (2026/08/13 追加。玉座の間らしい重厚さを出す)
-  if (typeof scatterThroneRoomPillars === 'function') scatterThroneRoomPillars(half);
+  if (!approach && typeof scatterThroneRoomPillars === 'function') scatterThroneRoomPillars(half);
 }
 
 /** ステージ9の入り口 (島から選ぶと必ずここから始まる) */
@@ -51,7 +190,8 @@ function setupStage9() {
     wallMat.color.setHex(0x585268);
     mazeFloorMat.color.setHex(0x3a1e2c);
 
-    buildStage9Arena(10);
+    buildStage9Arena(10, true);
+    buildStage9Crests();
 
     player.position.set(0, 0, 7);
     player.rotation.y = Math.PI;
@@ -70,6 +210,7 @@ function setupStage9() {
       showDialogueOnce('stage9-intro', [
         { name: '', text: '重々しい とびらの奥、玉座のまつ しろ。' },
         { name: '', text: 'ここは もう、食べ物のしまではない……' },
+        { name: '', text: '王冠・盾・カニ爪の紋章を順に調べると、隠し宝箱が現れる。' },
       ]);
     }
   });
@@ -161,3 +302,4 @@ function spawnStage9NextGate(next: 2 | 3 | 4) {
 // 2026/09/24 修正(バグ): island-stage.ts が window['setupStage'+no] で動的に関数を引くため、
 // const宣言ではwindowに自動で乗らない。Stage1〜8と同様にここで明示的に公開する。
 window.setupStage9 = setupStage9;
+window.updateStage9CrestPuzzle = updateStage9CrestPuzzle;

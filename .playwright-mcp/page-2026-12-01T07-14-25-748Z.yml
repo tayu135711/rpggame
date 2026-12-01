@@ -1,0 +1,77 @@
+- generic [active] [ref=f5e1]:
+  - button "⛶" [ref=f5e2] [cursor=pointer]
+  - generic [ref=f5e5]:
+    - generic [ref=f5e6]:
+      - heading "くうたび" [level=1] [ref=f5e7]:
+        - generic [ref=f5e8]: くう
+        - generic [ref=f5e9]: たび
+      - generic [ref=f5e10]: 食べて、集めて、強くなる
+    - menu [ref=f5e11]:
+      - menuitem "つづきから" [ref=f5e12] [cursor=pointer]
+      - menuitem "はじめから" [ref=f5e14] [cursor=pointer]
+      - menuitem "設定" [ref=f5e16] [cursor=pointer]
+    - generic [ref=f5e18]: ver. 1.0
+    - button "♪ オン" [ref=f5e19] [cursor=pointer]
+  - dialog "部屋コード対戦" [ref=f5e24]:
+    - generic [aria-hidden]:
+      - generic:
+        - generic: 会心の一撃！
+        - generic:
+          - generic: ステージクリア！
+          - generic: ステージクリア！
+        - generic:
+          - generic:
+            - generic: ゲームオーバー
+            - generic: みんな たおれてしまった…
+        - generic:
+          - button:
+            - generic: メニュー
+        - generic: HP
+    - banner [ref=f5e25]:
+      - heading "部屋コード対戦" [level=2] [ref=f5e26]
+      - button "対戦画面を閉じる" [ref=f5e27] [cursor=pointer]: とじる
+    - status [ref=f5e28]: 2ターン目 — 行動をえらんでください
+    - generic:
+      - generic:
+        - generic:
+          - heading "あなた — あなた" [level=3]
+          - generic:
+            - strong: 主人公 (nature)
+            - generic: HP 86/100
+            - progressbar "主人公 HP"
+            - generic: MP 20/20
+          - generic:
+            - strong: チョコおばけ (nature)
+            - generic: HP 100/100
+            - progressbar "チョコおばけ HP"
+            - generic: MP 20/20
+        - generic:
+          - heading "あいて — 相手" [level=3]
+          - generic:
+            - strong: 抹茶ロール (nature)
+            - generic: HP 78/100
+            - progressbar "抹茶ロール HP"
+            - generic: MP 20/20
+      - generic [ref=f5e29]:
+        - heading "このターンの行動" [level=3] [ref=f5e30]
+        - generic [ref=f5e31]:
+          - generic [ref=f5e32]:
+            - generic [ref=f5e33]: 主人公
+            - combobox "主人公の行動" [ref=f5e34]:
+              - option "こうげき" [selected]
+              - option "ぼうぎょ"
+            - combobox "主人公 のターゲット" [ref=f5e35]:
+              - option "抹茶ロール (HP 78)" [selected]
+          - generic [ref=f5e36]:
+            - generic [ref=f5e37]: チョコおばけ
+            - combobox "チョコおばけの行動" [ref=f5e38]:
+              - option "こうげき" [selected]
+              - option "ぼうぎょ"
+            - combobox "チョコおばけ のターゲット" [ref=f5e39]:
+              - option "抹茶ロール (HP 78)" [selected]
+        - button "行動を決定" [ref=f5e41] [cursor=pointer]
+        - list "対戦ログ" [ref=f5e42]:
+          - listitem [ref=f5e43]: 主人公 の こうげき！ 抹茶ロール に 10 ダメージ。
+          - listitem [ref=f5e44]: チョコおばけ の こうげき！ 抹茶ロール に 12 ダメージ。
+          - listitem [ref=f5e45]: 抹茶ロール の こうげき！ 主人公 に 14 ダメージ。
+  - generic: ！

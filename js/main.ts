@@ -435,14 +435,26 @@ function animate() {
     return;
   }
 
-  const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
+  const roomBattleActive = (window as any).isRoomBattlePresentationActive === true;
+  const islandVisible = !roomBattleActive && document.getElementById('island-overlay')?.style.display !== 'none';
   const shopVisible   = document.getElementById('shop-screen')?.style.display === 'block';
   // 2026/08/02 修正: ダイヤショップ画面がこの分岐に登録されておらず、開いても何も描画されない
   // (真っ暗な画面になる)バグがあったため追加。
   const diamondShopVisible = document.getElementById('diamond-shop-screen')?.style.display === 'block';
   // 2026/08/13 追加: 食材合成屋画面もここに登録しないと開いても真っ暗になる
   const fusionShopVisible = document.getElementById('fusion-shop-screen')?.style.display === 'block';
-  if (islandVisible) {
+  if (roomBattleActive) {
+    if (typeof updateBattleClock === 'function') updateBattleClock();
+    updateAttackMotions();
+    if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
+    if (typeof window.updateCharacterPresentation === 'function') {
+      [...(window.allyModels || []), ...(window.enemyBattleModels || [])].forEach((model: any) => {
+        window.updateCharacterPresentation(model, performance.now());
+      });
+    }
+    battleComposer.render();
+
+  } else if (islandVisible) {
     // 島マップ
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
     if (typeof window.updateIslandAtmosphere === 'function') window.updateIslandAtmosphere(dt);
@@ -794,7 +806,7 @@ function animate() {
   // (justPressed)が一切実行されなくなっていた。関数内部で既に
   // dialogueOpen/confirmDialogOpen/fishingStartConfirmOpen/battleStateを
   // 自前でガードしているため、ここで分岐の外に出して毎フレーム呼ぶことで解決する。
-  if (!islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible) {
+  if (!roomBattleActive && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible) {
     if (typeof updateMazeFishingGate === 'function') updateMazeFishingGate();
   }
 
@@ -802,7 +814,7 @@ function animate() {
   // 島・ショップ画面では専用Rendererだけを描画する。
   // 以前は見えていないフィールド用のcomposerまで毎フレーム動かしており、
   // bloom + 3D描画が二重に走って島マップやショップが重くなっていた。
-  const mainSceneVisible = !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
+  const mainSceneVisible = !roomBattleActive && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
   if (mainSceneVisible) composer.render();
 }
 
@@ -1081,6 +1093,50 @@ function showChestConfirm(chest: any) {
 --------------------------------------------------------- */
 let pendingHealSpot: any = null;
 
+function playSpringHealMotion(): void {
+  const model = window.player;
+  const u = model && model.userData;
+  if (!u) return;
+  if (!u.armL || !u.armR) {
+    if (u.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+      window.playBlockyHeroClip(model, 'interact-right');
+    }
+    return;
+  }
+
+  const saveRotation = (arm: any) => ({ x: arm.rotation.x, y: arm.rotation.y, z: arm.rotation.z });
+  const leftBase = saveRotation(u.armL);
+  const rightBase = saveRotation(u.armR);
+  const bodyBaseZ = model.rotation.z;
+  const startedAt = performance.now();
+  const duration = 1800;
+  const motionUntil = startedAt + duration;
+  u.fieldHealMotionUntil = motionUntil;
+  if (u.isBlockyHero) u.blockyMixerPaused = true;
+
+  const animate = () => {
+    if (u.fieldHealMotionUntil !== motionUntil) return;
+    const t = Math.min(1, (performance.now() - startedAt) / duration);
+    const smooth = (value: number) => value * value * (3 - 2 * value);
+    const lift = t < 0.28 ? smooth(t / 0.28) : t < 0.72 ? 1 : 1 - smooth((t - 0.72) / 0.28);
+    const shimmer = t > 0.2 && t < 0.78 ? Math.sin(t * Math.PI * 12) * 0.035 : 0;
+    u.armL.rotation.set(leftBase.x - 0.12 * lift, leftBase.y, leftBase.z - 2.45 * lift - shimmer);
+    u.armR.rotation.set(rightBase.x - 0.12 * lift, rightBase.y, rightBase.z + 2.45 * lift + shimmer);
+    model.rotation.z = bodyBaseZ + Math.sin(t * Math.PI) * 0.035;
+
+    if (t >= 1) {
+      u.armL.rotation.set(leftBase.x, leftBase.y, leftBase.z);
+      u.armR.rotation.set(rightBase.x, rightBase.y, rightBase.z);
+      model.rotation.z = bodyBaseZ;
+      u.fieldHealMotionUntil = 0;
+      if (u.isBlockyHero) u.blockyMixerPaused = false;
+      return;
+    }
+    requestAnimationFrame(animate);
+  };
+  requestAnimationFrame(animate);
+}
+
 function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
   spot.promptOpen = true;
@@ -1095,6 +1151,7 @@ function showHealSpotConfirm(spot: any) {
         s.promptOpen = false;
         s.promptAnswered = true;
         const healed = healPartyFully();
+        playSpringHealMotion();
         showToast(healed ? 'いやしのいずみで やすんだ！なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
       }
     },

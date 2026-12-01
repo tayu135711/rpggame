@@ -1,0 +1,18 @@
+- generic [active] [ref=e1]:
+  - generic:
+    - generic: くうたび
+    - generic: 〜 食べて、集めて、強くなる 〜
+  - button "⛶" [ref=e2] [cursor=pointer]
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - heading "くうたび" [level=1] [ref=e7]:
+        - generic [ref=e8]: くう
+        - generic [ref=e9]: たび
+      - generic [ref=e10]: 食べて、集めて、強くなる
+    - menu [ref=e11]:
+      - menuitem "つづきから" [disabled] [ref=e12]
+      - menuitem "はじめから" [ref=e14] [cursor=pointer]
+      - menuitem "設定" [ref=e16] [cursor=pointer]
+    - generic [ref=e18]: ver. 1.0
+    - button "♪ オン" [ref=e19] [cursor=pointer]
+  - generic: ！

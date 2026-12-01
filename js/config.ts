@@ -1527,10 +1527,10 @@ const STAGE12_PITFALL_TRAPS: Array<{ x: number; z: number; r: number }> = [
 // ボス: マロンライダー(idx41)。2026/08/16追加、models-stage12.js参照。
 const STAGE12_BOSS_TYPE_IDX = 41;
 
-/** ボスの見た目の大きさ倍率 (2026/07/27 追加。フィールド・バトル両方に適用。ボスらしい迫力あるサイズに) */
+/** ボスの敵データ互換用倍率。表示寸法は各シーンでモデル実寸から正規化する。 */
 const BOSS_SCALE_MULT = 2.3;
-/** 探索中のボスは通常敵と見分けやすいよう、戦闘倍率よりさらに大きく表示する。 */
-const FIELD_BOSS_SCALE_MULT = 3.6;
+/** 探索中のボスは、モデルごとの元サイズを補正してこの高さにそろえる。 */
+const FIELD_BOSS_TARGET_HEIGHT = 2.4;
 
 /**
  * ボスのHP倍率 (spawnBossでbaseHpに掛ける値)。
@@ -2147,7 +2147,7 @@ window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;
 window.HEAL_SPOT_RESET_DIST = HEAL_SPOT_RESET_DIST;
 window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 window.BOSS_SCALE_MULT = BOSS_SCALE_MULT;
-window.FIELD_BOSS_SCALE_MULT = FIELD_BOSS_SCALE_MULT;
+window.FIELD_BOSS_TARGET_HEIGHT = FIELD_BOSS_TARGET_HEIGHT;
 window.BOSS_CATCH_PENALTY = BOSS_CATCH_PENALTY;
 window.DISCOUNT_STICKER_CHANCE = DISCOUNT_STICKER_CHANCE;
 window.DISCOUNT_STICKER_EXP_MULT = DISCOUNT_STICKER_EXP_MULT;

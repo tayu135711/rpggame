@@ -299,9 +299,28 @@ assert(/async function performBossUltimate\([^)]*\)[^{]*\{\s*try \{\s*await perf
   '敵の必殺技も finally で必ず cineEnd する');
 assert(/function resetBattleCameraState[\s\S]*?cineEnd\(\);/.test(cameraSrc), '戦闘カメラのリセットでカット割りも止まる');
 assert(/async function executeSingleAttack\([^)]*\)[^{]*\{\s*try \{\s*await executeSingleAttackCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(cmd), '通常こうげきも finally で必ず cineEnd する');
+assert(cmd.includes('dur: motionTiming.strikeDelayMs') && cmd.includes('await wait(motionTiming.strikeDelayMs)'),
+  'スキルの横カットと命中は、モーションごとのストライク時刻に同期する');
+assert(cmd.includes('const faceShotMs = 440;') && cmd.includes('await wait(faceShotMs)'),
+  'スキル開始時は顔のカメラ移動を見せ切ってから攻撃へ移る');
+assert(cmd.includes('Math.max(impactHoldMs, motionStartAt + motionTiming.durationMs - battleNow())'),
+  '命中後もモーションの復帰が終わるまで演出を保持する');
+assert(cmd.includes('await wait(Math.max(240, latestMotionEndAt - battleNow()))'),
+  '総攻撃は最後の味方の攻撃モーション完了後にカメラを戻す');
 assert(cmd.includes("basic: true"), '通常こうげきに短いアップ(basic)がある');
 assert(/async function performEnemyAction\([^)]*\)[^{]*\{\s*try \{\s*await performEnemyActionCore[\s\S]*?finally \{\s*if \(typeof window\.cineEnd === 'function'\) window\.cineEnd\(\);/.test(ui), '敵の行動も finally で必ず cineEnd する');
 assert(ui.includes("cineCut('row', { name: e.type.name, motion: 'normal'") , '敵の通常こうげきに、攻撃を受ける味方の短いカットがある');
+assert(!cmd.includes('battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_WIDE)')
+  && !ui.includes('battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_CLOSE)')
+  && !cmd.includes('battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_WIDE)')
+  && !ui.includes('battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_CLOSE)'),
+  'ボス必殺技のカメラ切り替えは位置を即時コピーせず、遷移ブレンドを使う');
+assert(ui.includes('bossUltimate: true') && cmd.includes('bossUltimate: true'),
+  '敵・味方のボス必殺技が専用の身体モーションを有効にする');
+assert(ui.includes('getAttackMotionStrikeDelays(motionUsed, true)'),
+  '敵の二連打は、それぞれのモーション命中フレームで処理される');
+assert(ui.includes('while (battleNow() < strikeAt)'),
+  '最初のヒットストップ後も、二発目は仮想モーション時計の命中時刻を待つ');
 assert(read('js/graphics-settings.ts').includes('window.getCinemaLevel') && read('index.html').includes('data-gfx-key="cinema"'), '設定に「技のカメラ演出」がある');
 
 // 7. CSS: 色は変数だけ・黒帯/集中線/衝撃フレームがある

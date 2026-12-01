@@ -4,6 +4,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { transformSync } = require('rolldown/experimental');
 
+const battleSceneSource = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-scene.ts'), 'utf8');
+const styleSource = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+assert.match(battleSceneSource, /classList\.add\('room-battle-presentation'\)/);
+assert.match(battleSceneSource, /classList\.remove\('room-battle-presentation'\)/);
+assert.match(styleSource, /#battle-stage-wrap\.room-battle-presentation #enemy-hp-float\s*\{\s*display:\s*none\s*!important;/);
+
 const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'pvp-battle.ts'), 'utf8');
 const context = {
   ELEMENT_AFFINITY: {
@@ -18,10 +24,10 @@ const context = {
 };
 vm.createContext(context);
 vm.runInContext(
-  `${transformSync('pvp-battle.ts', source).code}\nthis.api = { resolvePvpRound, pvpRoundSeed };`,
+  `${transformSync('pvp-battle.ts', source).code}\nthis.api = { resolvePvpRound, pvpRoundSeed, pvpBuildModelDescriptor };`,
   context,
 );
-const { resolvePvpRound: resolve, pvpRoundSeed } = context.api;
+const { resolvePvpRound: resolve, pvpRoundSeed, pvpBuildModelDescriptor } = context.api;
 
 function fighter(name, overrides = {}) {
   return {
@@ -56,6 +62,38 @@ const repeated = resolve(initial, parentAction, childAction, 123456);
 assert.deepEqual(JSON.parse(JSON.stringify(first)), JSON.parse(JSON.stringify(repeated)));
 assert.equal(JSON.stringify(initial), unchanged, 'resolution must not mutate the input state');
 assert.equal(pvpRoundSeed(0x12345678, 0x87654321, 4), (((0x12345678 ^ 0x87654321) + 4) >>> 0));
+assert.equal(first.events.find((event) => event.type === 'damage').actionType, 'attack');
+assert.deepEqual(
+  JSON.parse(JSON.stringify(pvpBuildModelDescriptor({
+    name: 'trainer',
+    isTrainer: true,
+    appearance: 'cap',
+    gender: 'girl',
+    skin: 'm',
+  }))),
+  { kind: 'trainer', appearance: 'cap', gender: 'girl', skin: 'm' },
+);
+assert.deepEqual(
+  JSON.parse(JSON.stringify(pvpBuildModelDescriptor({
+    name: 'evolved',
+    typeRef: { name: 'チョコおばけ' },
+    evolved: true,
+  }))),
+  { kind: 'monster', typeName: 'チョコおばけ', evolved: true },
+);
+const modelRound = resolve(
+  state([fighter('trainer', {
+    model: { kind: 'trainer', appearance: 'cap', gender: 'girl', skin: 'm' },
+  })], [fighter('opponent')]),
+  parentAction,
+  childAction,
+  123,
+);
+assert.deepEqual(
+  JSON.parse(JSON.stringify(modelRound.state.parent.fighters[0].model)),
+  { kind: 'trainer', appearance: 'cap', gender: 'girl', skin: 'm' },
+  '3D model identity must survive deterministic round resolution',
+);
 
 const parentWinsTie = resolve(
   state([fighter('fast parent', { hp: 1, atk: 100 })], [fighter('fast child', { hp: 1, atk: 100 })]),

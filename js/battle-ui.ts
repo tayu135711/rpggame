@@ -1983,9 +1983,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
     ? window.getAttackMotionDuration(motionUsed, true) : 1150;
-  const strikeDelayMs = (typeof window.getAttackMotionStrikeDelay === 'function')
-    ? window.getAttackMotionStrikeDelay(motionUsed, true) : Math.round(totalMotionMs * 0.5);
-  await wait(strikeDelayMs);
+  const strikeDelays = typeof window.getAttackMotionStrikeDelays === 'function'
+    ? window.getAttackMotionStrikeDelays(motionUsed, true)
+    : [(typeof window.getAttackMotionStrikeDelay === 'function')
+      ? window.getAttackMotionStrikeDelay(motionUsed, true) : Math.round(totalMotionMs * 0.5)];
+  const strikeDelayMs = strikeDelays[strikeDelays.length - 1] ?? Math.round(totalMotionMs * 0.5);
+  const motionStartedAt = mesh?.userData?.atkAnim?.start ?? battleNow();
+  await wait(strikeDelays[0] ?? strikeDelayMs);
   if (!battleState) return;
 
   let defended = false;
@@ -2003,35 +2007,49 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     clothesGuard = true;
   }
 
-  target.hp = Math.max(0, target.hp - dmg);
   // 2026/10/08 追加: 敵の通常こうげきにはテキストが一切無く、何をされたか分からなかった
   logAction(e.type.name, (skill && (skill as any).name) || 'こうげき', target.name);
-  logDamage(target.name, dmg);
   if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
-  // 強攻撃(体当たり・とくぎ)を受けるときだけ味方の正面カットを入れる。通常被弾は引きカメラのまま見せて視線飛びを防ぐ
-  if ((useBodySlam || skill) && typeof window.cineCut === 'function' && targetModel) {
-    window.cineCut('row', { name: e.type.name, motion: 'normal', element: enemyElement, targets: [targetModel], soft: true, power: 0.55, dur: 480, basic: true });
-  } else if (typeof window.triggerCameraShake === 'function') {
-    window.triggerCameraShake(0.1);
-  }
-  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { big: useBodySlam, element: enemyElement });
-  if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
-    (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85 });
-  }
-  if ((useBodySlam || skill) && typeof (window as any).triggerCameraFovPunch === 'function') {
-    (window as any).triggerCameraFovPunch(useBodySlam ? 1.0 : 0.7);
-  }
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitByDamage === 'function') {
-    window.SFX.hitByDamage(dmg, useBodySlam);
-  }
-  if (skill && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetModel, enemyElement, { skill: true });
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, useBodySlam, false, 'ally');
-  updateAllyHpList();
+  const hitDamages = strikeDelays.length > 1
+    ? strikeDelays.map((_, index) => Math.floor(dmg / strikeDelays.length) + (index < dmg % strikeDelays.length ? 1 : 0))
+    : [dmg];
+  for (let hitIndex = 0; hitIndex < hitDamages.length; hitIndex++) {
+    if (hitIndex > 0) {
+      const strikeAt = motionStartedAt + strikeDelays[hitIndex]!;
+      while (battleNow() < strikeAt) {
+        await wait(Math.min(16, strikeAt - battleNow()));
+        if (!battleState) return;
+      }
+    }
+    const hitDamage = hitDamages[hitIndex]!;
+    if (hitDamage <= 0) continue;
+    target.hp = Math.max(0, target.hp - hitDamage);
+    logDamage(target.name, hitDamage);
+    // 強攻撃(体当たり・とくぎ)は1発目で短く寄り、通常被弾やコンボ中は引き画面を保つ。
+    if (hitIndex === 0 && (useBodySlam || skill) && typeof window.cineCut === 'function' && targetModel) {
+      window.cineCut('row', { name: e.type.name, motion: 'normal', element: enemyElement, targets: [targetModel], soft: true, power: 0.55, dur: 480, basic: true });
+    }
+    if (typeof window.triggerHitReaction === 'function') {
+      window.triggerHitReaction(targetModel, { big: useBodySlam, element: enemyElement, damage: hitDamage, sourceMesh: mesh });
+    }
+    if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
+      (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85 });
+    }
+    if (hitIndex === hitDamages.length - 1 && (useBodySlam || skill) && typeof (window as any).triggerCameraFovPunch === 'function') {
+      (window as any).triggerCameraFovPunch(useBodySlam ? 1.0 : 0.7);
+    }
+    if (hitIndex === 0 && skill && typeof window.spawnElementEffect === 'function') {
+      window.spawnElementEffect(targetModel, enemyElement, { skill: true });
+    }
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(hitDamage, useBodySlam, false, 'ally');
+    updateAllyHpList();
 
-  if (target.hp <= 0) {
-    log(`${target.name} は たおれた！`);
-    if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+    if (target.hp <= 0) {
+      log(`${target.name} は たおれた！`);
+      if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+      break;
+    }
   }
 
   if (skill && skill.bindTarget && target.hp > 0) {
@@ -2048,7 +2066,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     log(`${e.type.name} は ちからを とりもどした！`);
   }
 
-  await wait(Math.max(0, totalMotionMs - strikeDelayMs));
+  await wait(Math.max(0, totalMotionMs - strikeDelayMs) + 320);
 }
 
 /**
@@ -2117,14 +2135,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true; // 演出中はカメラの自動リセットを止める
 
-  /* ---------- 1幕: ボスへスナップカットして「ため」をしっかり見せる ---------- */
+  /* ---------- 1幕: ボスへ寄せて「ため」をしっかり見せる ---------- */
   battleActionVariant = 'close';
-  if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_CLOSE) {
-    window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_CLOSE);
-  }
-  if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_CLOSE) {
-    window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_CLOSE);
-  }
 
   const bossElement2: ElementKey = (e.type && e.type.element) || 'nature';
   const moveName = ((e.isPhase2 && e.type.phase2MoveName) ? e.type.phase2MoveName : (e.type.moveName || `${e.type.name}の とくぎ`)) as string;
@@ -2178,7 +2190,11 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   const bodyMotionType = ultimateMotion === 'breath' ? 'breath'
     : (ultimateMotion && window.ULTIMATE_WEAPON_CONFIGS ? window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : 'bodyslam');
   if (typeof window.triggerAttackMotion === 'function') {
-    window.triggerAttackMotion(mesh, { x: 0, z: 1 }, bodyMotionType, { element: bossElement2 });
+    window.triggerAttackMotion(mesh, { x: 0, z: 1 }, bodyMotionType, {
+      element: bossElement2,
+      bossUltimate: true,
+      bossMotion: ultimateMotion || bodyMotionType,
+    });
   }
   if (ultimateMotion === 'breath') {
     if (typeof window.spawnBreathBeamFX === 'function') window.spawnBreathBeamFX(mesh, bossElement2, { x: 0, z: 1 });
@@ -2243,7 +2259,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.name}に 大ダメージ！</span>`);
     if (defended) log(`<span style="color:var(--defend);">${target.name} は ぼうぎょして ダメージを おさえた！</span>`);
     if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${target.name}の 服が光った！ ダメージを おさえた！</span>`);
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true });
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true, sourceMesh: mesh });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true);
     if (target.hp <= 0) {
       log(`${target.name} は たおれた！`);
@@ -2295,7 +2311,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         if ((target.defBuffTurns ?? 0) > 0) followDmg = Math.round(followDmg * (target.defBuffMult ?? 1));
         target.hp = Math.max(0, target.hp - followDmg);
         totalDmg += followDmg;
-        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2 });
+        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, sourceMesh: mesh });
         if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true);
         if (target.hp <= 0) {
           log(`${target.name} は たおれた！`);

@@ -1,6 +1,45 @@
 type PvpSide = 'parent' | 'child';
 type PvpActionType = 'attack' | 'skill' | 'defend';
 
+interface PvpModelDescriptor {
+  kind: 'trainer' | 'monster' | 'generic';
+  typeName?: string;
+  evolved?: boolean;
+  appearance?: 'short' | 'cap' | 'ribbon';
+  gender?: 'boy' | 'girl';
+  skin?: string;
+  color?: number;
+}
+
+interface PvpModelSource {
+  name: string;
+  isTrainer?: boolean;
+  typeName?: string;
+  typeRef?: { name?: string } | null;
+  evolved?: boolean;
+  appearance?: 'short' | 'cap' | 'ribbon';
+  gender?: 'boy' | 'girl';
+  skin?: string;
+  color?: number;
+}
+
+function pvpBuildModelDescriptor(fighter: PvpModelSource): PvpModelDescriptor {
+  if (fighter.isTrainer) {
+    return {
+      kind: 'trainer',
+      appearance: fighter.appearance,
+      gender: fighter.gender,
+      skin: fighter.skin,
+    };
+  }
+  const typeName = fighter.typeRef?.name || fighter.typeName;
+  if (typeName) return { kind: 'monster', typeName, evolved: Boolean(fighter.evolved) };
+  return {
+    kind: 'generic',
+    color: Number.isInteger(fighter.color) ? fighter.color : undefined,
+  };
+}
+
 interface PvpSkill {
   id: string;
   name: string;
@@ -21,6 +60,7 @@ interface PvpFighter {
   spd: number;
   critChance: number;
   skills: PvpSkill[];
+  model?: PvpModelDescriptor;
   defending?: boolean;
 }
 
@@ -52,6 +92,7 @@ interface PvpEvent {
   critical?: boolean;
   affinity?: number;
   moveName?: string;
+  actionType?: PvpActionType;
   winner?: PvpSide | 'draw';
 }
 
@@ -198,6 +239,7 @@ function resolvePvpRound(
       critical,
       affinity,
       moveName: skill?.name || 'こうげき',
+      actionType: skill ? 'skill' : 'attack',
     });
     if (target.hp === 0) {
       events.push({ type: 'faint', side: side === 'parent' ? 'child' : 'parent', fighterIdx: action.targetIdx! });

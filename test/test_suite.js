@@ -995,7 +995,8 @@ test('spawnUltimateWeaponFX: 全スタイル(slash/thrust/smash/clamp)がリニ�
   const fnStart = src.indexOf('function spawnUltimateWeaponFX');
   const fnEnd = src.indexOf('\n}\n', fnStart);
   const body = src.slice(fnStart, fnEnd);
-  assert.ok((body.match(/easeInCubic\(/g) || []).length >= 4, '振りかぶり(4スタイル分)にeaseInCubicが使われていること');
+  assert.ok((body.match(/easeInCubic\(/g) || []).length >= 3, '斬撃・突き・はさみの振りかぶりにeaseInCubicが使われていること');
+  assert.ok(body.includes('const windupEnd = 0.4') && body.includes('Math.pow(rawTp, 2.2)'), 'smashはタメのあと加速して命中フレームへ落ちること');
   assert.ok((body.match(/easeOutCubic\(/g) || []).length >= 3, '振り抜き後の減速にeaseOutCubicが使われていること');
   assert.ok(body.includes('easeOutBack('), '武器召喚のポップにeaseOutBackが使われていること');
   assert.ok(body.includes('impactPulse'), '着弾時の衝撃パルス(簡易スクワッシュ)が追加されていること');

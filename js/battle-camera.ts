@@ -22,16 +22,25 @@ const BATTLE_CAM_ACTION_POS_CLOSE = BATTLE_CAM_ACTION_POS.clone().add(new THREE.
 const BATTLE_CAM_ACTION_LOOK_CLOSE= BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.9));
 const BATTLE_CAM_ACTION_POS_MED   = BATTLE_CAM_ACTION_POS.clone().add(new THREE.Vector3(0, 0.1, 0.6));
 const BATTLE_CAM_ACTION_LOOK_MED  = BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.1));
+const BATTLE_CAM_ROOM_POS = new THREE.Vector3(0, 2.2, 5.8);
+const BATTLE_CAM_ROOM_LOOK = new THREE.Vector3(0, 0.2, 0);
 let battleActionVariant: string = 'default'; // 'default' | 'wide' | 'close' | 'medium' | 'skillFocus'
 let battleCameraActionLocked: boolean = false;
 let skillFocusCasterModel: any = null;
 let skillCameraFocusStyle = 'close';
+let lastCameraInterpolationAt: number | null = null;
 const BATTLE_CAM_SKILLFOCUS_POS  = new THREE.Vector3();
 const BATTLE_CAM_SKILLFOCUS_LOOK = new THREE.Vector3();
 const BATTLE_CAM_SKILL_BEAT_POS  = new THREE.Vector3();
 const BATTLE_CAM_SKILL_BEAT_LOOK = new THREE.Vector3();
 let skillCameraBeatUntil = 0;
 let skillCameraBeatPower = 0;
+const BATTLE_CAMERA_COMMAND_TIME_CONSTANT_MS = 96;
+const BATTLE_CAMERA_DEFAULT_TIME_CONSTANT_MS = 84;
+
+function cameraInterpolationAlpha(deltaMs: number, timeConstantMs: number): number {
+  return 1 - Math.exp(-Math.max(0, deltaMs) / Math.max(1, timeConstantMs));
+}
 
 /** 特技の命中・発動瞬間に、カメラを一拍だけ寄せて攻撃感を出す。 */
 function triggerSkillCameraBeat(power: number = 0.18): void {
@@ -58,10 +67,8 @@ function setSkillCameraStyle(style: string = 'close'): void {
 }
 window.setSkillCameraStyle = setSkillCameraStyle;
 
-/**
- * とくぎ発動の瞬間、キャラ単独クローズアップへ「スナップカット」する。
- */
-function snapCameraToSkillFocus(fighter: any): void {
+/** 技の発動者をカメラの注目対象にする。現在のカメラ位置は補間で追従させる。 */
+function focusCameraOnSkill(fighter: any): void {
   const findModelFn = window.findModelFor;
   const model = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
   if (!model) return;
@@ -69,9 +76,9 @@ function snapCameraToSkillFocus(fighter: any): void {
   skillCameraFocusStyle = 'close';
   battleActionVariant   = 'skillFocus';
   updateSkillFocusCameraTarget();
-  battleCameraCurrentPos.copy(BATTLE_CAM_SKILLFOCUS_POS);
-  battleCameraCurrentLook.copy(BATTLE_CAM_SKILLFOCUS_LOOK);
 }
+window.focusCameraOnSkill = focusCameraOnSkill;
+window.snapCameraToSkillFocus = focusCameraOnSkill;
 
 /**
  * モーションタイプからカメラバリアントを決めるユーティリティ
@@ -125,6 +132,14 @@ function updateActionCameraForEnemyScale(sizePullback: number = 0): void {
   BATTLE_CAM_ACTION_LOOK_MED.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.1 - sizePullback * 0.3));
 }
 
+function updateRoomBattleCamera(allyCount: number, enemyCount: number): void {
+  const totalSpread = Math.max(1, allyCount) + Math.max(1, enemyCount);
+  const distance = totalSpread >= 7 ? 8.2 : totalSpread >= 5 ? 7.4 : totalSpread >= 3 ? 6.6 : 5.8;
+  BATTLE_CAM_ROOM_POS.set(0, 2.2 + Math.max(0, totalSpread - 4) * 0.08, distance);
+  BATTLE_CAM_ROOM_LOOK.set(0, 0.2, 0);
+}
+window.updateRoomBattleCamera = updateRoomBattleCamera;
+
 function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number | null = null, sizePullback: number = 0): void {
   let allyCount: number;
   if (allyCountArg === null) {
@@ -154,7 +169,7 @@ function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number 
   }
 }
 
-let battleCameraMode: string = 'idle'; // 'idle' | 'command' | 'action' | 'cinematic'
+let battleCameraMode: string = 'idle'; // 'idle' | 'command' | 'action' | 'room' | 'cinematic'
 const battleCameraCurrentPos  = BATTLE_CAM_IDLE_POS.clone();
 const battleCameraCurrentLook = BATTLE_CAM_IDLE_LOOK.clone();
 const battleCameraCinematicPos = new THREE.Vector3();
@@ -257,6 +272,7 @@ function resetBattleCameraState(): void {
   commandCameraCasterModel = null;
   skillCameraBeatUntil = 0;
   skillCameraBeatPower = 0;
+  lastCameraInterpolationAt = null;
   camShakeUntil = 0;
   camShakeMag = 0;
   camFovPunchUntil = 0;
@@ -946,12 +962,19 @@ function updateCameraShake(): void {
       targetPos = BATTLE_CAM_ACTION_POS;
       targetLook = BATTLE_CAM_ACTION_LOOK;
     }
+  } else if (battleCameraMode === 'room') {
+    targetPos = BATTLE_CAM_ROOM_POS;
+    targetLook = BATTLE_CAM_ROOM_LOOK;
   } else {
     targetPos = BATTLE_CAM_IDLE_POS;
     targetLook = BATTLE_CAM_IDLE_LOOK;
   }
 
   const now = battleNow();
+  const frameDeltaMs = lastCameraInterpolationAt === null
+    ? 1000 / 60
+    : Math.max(0, Math.min(100, now - lastCameraInterpolationAt));
+  lastCameraInterpolationAt = now;
   if (now < skillCameraBeatUntil) {
     const p = (skillCameraBeatUntil - now) / 260;
     const kick = Math.sin((1 - p) * Math.PI) * skillCameraBeatPower;
@@ -973,8 +996,11 @@ function updateCameraShake(): void {
     battleCameraCurrentPos.copy(targetPos);
     battleCameraCurrentLook.copy(targetLook);
   } else {
-    // コマンド選択・待機・アクション間の遷移を滑らかに補間する
-    const camLerp = battleCameraMode === 'command' ? 0.16 : 0.18;
+    // 経過時間ベースで補間し、フレームレートが違っても同じ速度で追従させる。
+    const timeConstant = battleCameraMode === 'command'
+      ? BATTLE_CAMERA_COMMAND_TIME_CONSTANT_MS
+      : BATTLE_CAMERA_DEFAULT_TIME_CONSTANT_MS;
+    const camLerp = cameraInterpolationAlpha(frameDeltaMs, timeConstant);
     battleCameraCurrentPos.lerp(targetPos, camLerp);
     battleCameraCurrentLook.lerp(targetLook, camLerp);
   }
@@ -1090,7 +1116,7 @@ window.battleCameraActionLocked = battleCameraActionLocked;
 window.battleCameraMode = battleCameraMode;
 window.battleCameraCurrentPos = battleCameraCurrentPos;
 window.battleCameraCurrentLook = battleCameraCurrentLook;
-window.snapCameraToSkillFocus = snapCameraToSkillFocus;
+window.focusCameraOnSkill = focusCameraOnSkill;
 window.variantForMotion = variantForMotion;
 window.computeSizePullbackFromEnemyBounds = computeSizePullbackFromEnemyBounds;
 window.updateActionCameraForEnemyScale = updateActionCameraForEnemyScale;

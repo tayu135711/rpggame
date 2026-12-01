@@ -1,0 +1,18 @@
+[  673936ms] [WARNING] [.WebGL-0x43ec00626000] GL_CONTEXT_LOST_KHR: glDebugMessageCallbackKHR: Context has been lost. @ http://127.0.0.1:5173/:1
+[  673938ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  673939ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  673939ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  673939ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  673939ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  673939ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  673939ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  673940ms] [WARNING] WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost @ http://127.0.0.1:5173/:1
+[  674386ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  674390ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  674393ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  674393ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  674393ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  674393ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  674394ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  674394ms] [LOG] THREE.WebGLRenderer: Context Lost. @ http://127.0.0.1:5173/js/vendor/three.min.js:6
+[  911764ms] [ERROR] WebSocket connection to 'ws://127.0.0.1:5173/?token=W_v6zum6iSOv' failed: Error during WebSocket handshake: Unexpected response code: 400 @ http://127.0.0.1:5173/@vite/client:959

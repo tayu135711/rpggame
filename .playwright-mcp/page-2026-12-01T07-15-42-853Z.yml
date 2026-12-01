@@ -1,0 +1,22 @@
+- generic [active] [ref=f7e1]:
+  - status [ref=f7e2]:
+    - generic [aria-hidden] [ref=f7e3]: ↔
+    - strong [ref=f7e4]: 横画面で遊んでね
+    - generic [ref=f7e5]: 画面を横向きにすると、フィールドと戦闘が見やすくなります
+  - generic:
+    - generic: くうたび
+    - generic: 〜 食べて、集めて、強くなる 〜
+  - button "⛶" [ref=f7e6] [cursor=pointer]
+  - generic [ref=f7e9]:
+    - generic [ref=f7e10]:
+      - heading "くうたび" [level=1] [ref=f7e11]:
+        - generic [ref=f7e12]: くう
+        - generic [ref=f7e13]: たび
+      - generic [ref=f7e14]: 食べて、集めて、強くなる
+    - menu [ref=f7e15]:
+      - menuitem "つづきから" [ref=f7e16] [cursor=pointer]
+      - menuitem "はじめから" [ref=f7e18] [cursor=pointer]
+      - menuitem "設定" [ref=f7e20] [cursor=pointer]
+    - generic [ref=f7e22]: ver. 1.0
+    - button "♪ オン" [ref=f7e23] [cursor=pointer]
+  - generic: ！

@@ -1240,6 +1240,7 @@ function buildFusionMerchantNPC() {
  * @param {boolean} moving - 移動中かどうか
  */
 function updateWalkAnimation(group: any, dt: number, moving: boolean) {
+  if (group?.userData?.fieldHealMotionUntil > performance.now()) return;
   // 2026/11/12 追加: 3Dモデルの主人公は、歩く/待機の動きを切り替えるだけ(手足は動きのデータが動かす)
   if (group && group.userData && group.userData.isBlockyHero) {
     if (typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(group, moving ? 'walk' : 'idle', { loop: true });

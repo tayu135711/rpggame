@@ -1035,30 +1035,59 @@ window.getAttackMotionDuration = getAttackMotionDuration;
 const ATTACK_MOTION_STRIKE_RATIOS: Record<string, number> = {
   normal_enemy: 0.72,
   normal_ally:  0.55,
-  thrust: 0.5, slash: 0.5, smash: 0.5, clamp: 0.55,
-  bodyslam: 0.65, slap: 0.68, claw: 0.64, headbutt: 0.72, doubleSlap: 0.62,
+  thrust: 0.5, slash: 0.5, smash: 0.56, clamp: 0.55,
+  bodyslam: 0.65, slap: 0.68, claw: 0.64, headbutt: 0.72, doubleSlap: 0.645,
   spin: 0.6, wobble: 0.625, roll: 0.6,
   jump: 0.85,
   breath: 0.42,
   bolt: BOLT_MOTION.strike,
 };
 
-function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): number {
-  const duration = getAttackMotionDuration(type, isEnemyAttacker);
-  const key = (type === 'normal' || type === undefined)
+const ATTACK_MOTION_MULTI_STRIKE_RATIOS: Record<string, number[]> = {
+  doubleSlap: [0.415, 0.645],
+};
+
+const ATTACK_MOTION_SOUND_RATIOS: Record<string, number> = {
+  normal_enemy: 0.64, normal_ally: 0.42,
+  slash: 0.38, thrust: 0.38, smash: 0.44, clamp: 0.42,
+  bodyslam: 0.54, slap: 0.52, claw: 0.48, headbutt: 0.61, doubleSlap: 0.34,
+  spin: 0.45, wobble: 0.45, roll: 0.42, jump: 0.76,
+  breath: 0.34, bolt: BOLT_MOTION.launch,
+};
+
+function getAttackMotionKey(type?: string, isEnemyAttacker?: boolean): string {
+  return type === 'normal' || type === undefined
     ? (isEnemyAttacker ? 'normal_enemy' : 'normal_ally')
     : type;
-  const ratio = ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5;
-  return Math.round(duration * ratio);
+}
+
+function getAttackMotionStrikeDelays(type?: string, isEnemyAttacker?: boolean): number[] {
+  const duration = getAttackMotionDuration(type, isEnemyAttacker);
+  const key = getAttackMotionKey(type, isEnemyAttacker);
+  const ratios = ATTACK_MOTION_MULTI_STRIKE_RATIOS[key]
+    || [ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5];
+  return ratios.map(ratio => Math.round(duration * ratio));
+}
+
+function getAttackMotionStrikeDelay(type?: string, isEnemyAttacker?: boolean): number {
+  const delays = getAttackMotionStrikeDelays(type, isEnemyAttacker);
+  return delays[delays.length - 1] ?? Math.round(getAttackMotionDuration(type, isEnemyAttacker) * 0.5);
 }
 window.getAttackMotionStrikeDelay = getAttackMotionStrikeDelay;
+window.getAttackMotionStrikeDelays = getAttackMotionStrikeDelays;
+
+function getAttackMotionSoundRatio(type?: string, isEnemyAttacker?: boolean): number {
+  const key = getAttackMotionKey(type, isEnemyAttacker);
+  return ATTACK_MOTION_SOUND_RATIOS[key] ?? Math.max(0.05, (ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5) - 0.12);
+}
+window.getAttackMotionSoundRatio = getAttackMotionSoundRatio;
 
 /** 狙った相手の方向へ斜めに踏み込む動き(武器・体当たり・ブレス・bolt は、それぞれ専用の向きがあるので含めない) */
 // 既存の外部テスト・互換コード向けに、従来5種の一覧は維持する。
 const ENEMY_AIMABLE_MOTIONS = ['normal', 'spin', 'jump', 'wobble', 'roll'];
 const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'headbutt', 'doubleSlap'];
 
-function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null } = {}): void {
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
   if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
@@ -1109,8 +1138,6 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   if (typeof variantFn === 'function') {
     battleActionVariant = variantFn(type);
   }
-  // 2026/10/20 追加: 攻撃の振りの音。連携攻撃・フォーク中は専用の音を鳴らすので重ねない
-  if (typeof SFX !== 'undefined' && typeof SFX.attack === 'function' && !(window.battleCinematic && window.battleCinematic.active)) SFX.attack(type);
 }
 
 /* ---------------------------------------------------------
@@ -1511,7 +1538,7 @@ function buildUltimateClampParts(weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS
 /**
  * ボスの必殺技演出: 専用武器を召喚して振るう。
  * mesh側のボディモーション(triggerAttackMotionのslash/thrust/clamp/smash)と
- * 同時に呼び出す想定(演出のタイミングを合わせるため、duration=1500msで統一)。
+ * 同時に呼び出し、同じ命中フレームで衝撃を出す。
  * @param {THREE.Object3D} mesh - 武器を振るうボスの3Dモデル
  * @param {string} weaponKey - ULTIMATE_WEAPON_CONFIGSのキー(ボスのtype.ultimateMotion)
  * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
@@ -1542,7 +1569,9 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   // 召喚のきらめき
   spawnElementEffect(mesh, 'light', { offsetY: 0.5 });
 
-  const duration = 1500;
+  const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
+  const duration = getAttackMotionDuration(style, isEnemyAttacker);
+  const strikeAt = getAttackMotionStrikeDelay(style, isEnemyAttacker) / duration;
   const start = battleNow();
   (function animate() {
     const t = Math.min(1, (battleNow() - start) / duration);
@@ -1559,21 +1588,14 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
       group.scale.set(tp, tp, tp);
       group.position.y = anchorY + (1 - Math.min(1, tp)) * 0.4;
     } else if (style === 'slash') {
-      const strikeEnd = 0.55;
-      if (t < strikeEnd) {
-        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
+      if (t < strikeAt) {
+        const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // ゆっくり振りかぶり、最後に一気に振り抜く
         group.scale.setScalar(1 + impactPulse);
         group.rotation.z = -0.9 + tp * 2.1;
         group.position.z = anchorZ + tp * 0.4;
-        if (rawTp > 0.75 && !group.userData.hit) {
-          group.userData.hit = true;
-          group.userData.hitAt = t;
-          triggerCameraShake(0.2);
-          triggerBattleFlash('#ffffff', 0.4);
-        }
       } else {
-        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
+        const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp); // 振り抜いた後は減速しながら収まる
         group.rotation.z = 1.2 - tp * 0.4;
         group.position.z = anchorZ + 0.4 - tp * 0.4;
@@ -1581,78 +1603,62 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         group.scale.setScalar(fade + impactPulse);
       }
     } else if (style === 'thrust') {
-      const strikeEnd = 0.5;
-      if (t < strikeEnd) {
-        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
+      if (t < strikeAt) {
+        const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // ゆっくり構え、最後に鋭く突き出す
         group.scale.setScalar(1 + impactPulse);
         group.position.z = anchorZ + tp * 0.7;
-        if (rawTp > 0.8 && !group.userData.hit) {
-          group.userData.hit = true;
-          group.userData.hitAt = t;
-          triggerCameraShake(0.2);
-          triggerBattleFlash('#ffffff', 0.4);
-        }
       } else {
-        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
+        const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp);
         group.position.z = anchorZ + 0.7 - tp * 0.7;
         const fade = 1 - tp * 0.4;
         group.scale.setScalar(fade + impactPulse);
       }
     } else if (style === 'smash') {
-      const strikeEnd = 0.5;
-      if (t < strikeEnd) {
-        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
-        const tp = easeInCubic(rawTp); // 振り上げはゆっくり(タメ)
+      const windupEnd = 0.4;
+      if (t < strikeAt) {
         group.scale.setScalar(1 + impactPulse);
-        group.position.y = anchorY + tp * 0.5;
-        group.rotation.x = -tp * 0.8;
+        if (t < windupEnd) {
+          const tp = easeOutCubic((t - 0.28) / (windupEnd - 0.28));
+          group.position.y = anchorY + tp * 0.5;
+          group.rotation.x = -tp * 0.8;
+        } else {
+          const rawTp = (t - windupEnd) / (strikeAt - windupEnd);
+          const drop = Math.pow(rawTp, 2.2);
+          group.position.y = anchorY + 0.5 - drop * 0.9;
+          group.rotation.x = -0.8 + drop;
+        }
       } else {
-        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
-        // 2026/09/11 修正: 以前はMath.pow(tp,0.5)で「落下しはじめが一番速く、着地に
-        // 近づくほど減速する」逆向きのカーブになっていた(叩きつけなのに重力と逆の
-        // 挙動)。ハンマーが加速しながら振り下ろされるよう、べき指数を2.2に変更。
-        const drop = Math.pow(rawTp, 2.2);
-        group.position.y = anchorY + 0.5 - drop * 0.9;
-        group.rotation.x = -0.8 + drop * 1.0;
-        if (drop > 0.85 && !group.userData.hit) {
-          group.userData.hit = true;
-          group.userData.hitAt = t;
-          triggerShockwave();
-          triggerCameraShake(0.3);
-          triggerBattleFlash('#ffffff', 0.4);
-        }
-        let fade = 1;
-        if (rawTp > 0.85) {
-          const fp = (rawTp - 0.85) / 0.15;
-          fade = 1 - fp;
-        }
-        group.scale.setScalar(fade + impactPulse);
+        const tp = easeOutCubic((t - strikeAt) / (1 - strikeAt));
+        group.position.y = anchorY - 0.4 * (1 - tp);
+        group.rotation.x = 0.2 * (1 - tp);
+        group.scale.setScalar(1 - tp * 0.4 + impactPulse);
       }
     } else if (style === 'clamp') {
       const openAngle = 0.55;
-      const strikeEnd = 0.55;
-      if (t < strikeEnd) {
-        const rawTp = (t - 0.28) / (strikeEnd - 0.28);
+      if (t < strikeAt) {
+        const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // 開いたまま溜めて、最後に一気に閉じる
         left.rotation.z = openAngle * (1 - tp) + 0.05 * tp;
         right.rotation.z = -openAngle * (1 - tp) - 0.05 * tp;
         group.scale.setScalar(1 + impactPulse);
-        if (rawTp > 0.85 && !group.userData.hit) {
-          group.userData.hit = true;
-          group.userData.hitAt = t;
-          triggerCameraShake(0.22);
-          triggerBattleFlash('#ffffff', 0.4);
-        }
       } else {
-        const rawTp = (t - strikeEnd) / (1 - strikeEnd);
+        const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp);
         left.rotation.z = 0.05 + tp * 0.3;
         right.rotation.z = -0.05 - tp * 0.3;
         const fade = 1 - tp * 0.4;
         group.scale.setScalar(fade + impactPulse);
       }
+    }
+
+    if (!group.userData.hit && t >= strikeAt) {
+      group.userData.hit = true;
+      group.userData.hitAt = strikeAt;
+      if (style === 'smash') triggerShockwave();
+      triggerCameraShake(style === 'smash' ? 0.3 : style === 'clamp' ? 0.22 : 0.2);
+      triggerBattleFlash('#ffffff', 0.4);
     }
 
     if (t >= 1) {
@@ -1934,7 +1940,7 @@ function playMagicForkAttackEffect(
  * ボス必殺技: 口から放つ光線(ブレス)攻撃の演出。2026/08/16 追加(マロンライダー用)。
  * spawnUltimateWeaponFX(武器を召喚して振るう)とは別系統で、代わりに「溜め→発射→減衰」の
  * 光の柱をボスの口元からパーティ全体へ向けて伸ばす。triggerAttackMotion側の'breath'モーション
- * (しゃがむ→頭をもたげる)と並行して呼び出す想定(呼び出し側はbattle-ui.js)。
+ * (しゃがむ→頭をもたげる)と並行して呼び出し、同じ命中フレームでビームの衝撃を出す。
  * @param {THREE.Object3D} mesh - ブレスを放つボスの3Dモデル
  * @param {string} element - 属性(ELEMENT_EFFECT_COLORSのキー。ビームの色に使う)
  * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
@@ -1982,12 +1988,15 @@ function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?:
   outer.scale.y = 0.0001;
   group.add(outer);
 
-  const duration = 1500;
+  const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
+  const duration = getAttackMotionDuration('breath', isEnemyAttacker);
+  const strikeAt = getAttackMotionStrikeDelay('breath', isEnemyAttacker) / duration;
   const start = battleNow();
   let firedShake = false;
   (function animate() {
     const t = Math.min(1, (battleNow() - start) / duration);
-    const chargeEnd = 0.35, fireEnd = 0.72;
+    const chargeEnd = Math.max(0.2, strikeAt - 0.1);
+    const fireEnd = Math.min(0.86, chargeEnd + (strikeAt - chargeEnd) / (0.5 / 1.8));
 
     if (t < chargeEnd) {
       const tp = t / chargeEnd;
@@ -2004,7 +2013,7 @@ function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?:
       const wobble = 1 + Math.sin(battleNow() * 0.045) * 0.12;
       core.scale.x = core.scale.z = wobble;
       outer.scale.x = outer.scale.z = 0.9 + Math.sin(battleNow() * 0.03) * 0.15;
-      if (grow > 0.5 && !firedShake) {
+      if (t >= strikeAt && !firedShake) {
         firedShake = true;
         triggerCameraShake(0.24);
         triggerBattleFlash('#f5ffe8', 0.5);
@@ -2130,7 +2139,7 @@ function spawnImpactDust(mesh: BattleObject3DLike, strength: number = 1): void {
   })();
 }
 
-function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean }) {
+function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; sourceMesh?: BattleObject3DLike | null }) {
   if (!mesh) return;
   if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(mesh, 'hurt', opts?.big || opts?.critical ? 680 : 450);
   // settleAnim(自分の攻撃モーション後の着地バウンド)が残っている状態で被弾した場合、
@@ -2138,7 +2147,13 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   delete mesh.userData.settleAnim;
   const big = opts && opts.big;
   const crit = opts && opts.critical;
-  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : 400, big, critical: crit };
+  const source = opts?.sourceMesh;
+  const dx = source && source.position ? mesh.position.x - source.position.x : 0;
+  const dz = source && source.position ? mesh.position.z - source.position.z : 0;
+  const distance = Math.hypot(dx, dz);
+  const directionX = distance > 0.001 ? dx / distance : 0;
+  const directionZ = distance > 0.001 ? dz / distance : ((mesh.userData.baseZ ?? mesh.position.z) < 0 ? -1 : 1);
+  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : 400, big, critical: crit, directionX, directionZ };
   try { triggerHitEmissiveFlash(mesh, !!(big || crit)); } catch (e) { /* 発光失敗時も処理は継続 */ }
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
@@ -2352,6 +2367,14 @@ function updateAttackMotions() {
       const a = mesh.userData.atkAnim;
       const t = Math.min(1, (battleNow() - a.start) / a.duration);
 
+      if (!a.attackSfxPlayed && t >= getAttackMotionSoundRatio(a.type, a.isEnemy)) {
+        a.attackSfxPlayed = true;
+        if (typeof SFX !== 'undefined' && typeof SFX.attack === 'function'
+            && (!(window.battleCinematic && window.battleCinematic.active) || a.bossUltimate)) {
+          SFX.attack(a.type);
+        }
+      }
+
       // 手足があるモデルなら腕の演出も少し入れる（振りかぶる・振り下ろすなど）
       if (mesh.userData.armL) {
         try {
@@ -2422,8 +2445,11 @@ function updateAttackMotions() {
           if (a.bossUltimate) {
             const motion = a.bossMotion || a.type;
             const charge = Math.min(1, t / 0.38);
-            const release = t < 0.62 ? 0 : Math.min(1, (t - 0.62) / 0.22);
-            const settle = Math.max(0, 1 - Math.max(0, t - 0.84) / 0.16);
+            const strikeAt = ATTACK_MOTION_STRIKE_RATIOS[a.type] ?? 0.5;
+            const releaseStart = Math.max(0.38, strikeAt - 0.16);
+            const release = t < releaseStart ? 0 : Math.min(1, (t - releaseStart) / Math.max(0.01, strikeAt - releaseStart));
+            const settleStart = Math.min(0.92, strikeAt + 0.08);
+            const settle = Math.max(0, 1 - Math.max(0, t - settleStart) / (1 - settleStart));
             if (motion === 'sword' || motion === 'dualblade' || motion === 'lavasword' || motion === 'naginata' || motion === 'goldscissors') {
               mesh.userData.armR.rotation.x = -1.05 * charge + 1.35 * release;
               mesh.userData.armL.rotation.x = -0.28 * charge + 0.35 * release;
@@ -2440,7 +2466,7 @@ function updateAttackMotions() {
               mesh.userData.armL.rotation.z = 0.16 * charge;
               mesh.userData.armR.rotation.z = -0.16 * charge;
             } else if (motion === 'breath') {
-              const open = Math.sin(Math.min(1, t / 0.62) * Math.PI * 0.5);
+              const open = Math.sin(Math.min(1, t / strikeAt) * Math.PI * 0.5);
               mesh.userData.armL.rotation.x = -0.48 * open;
               mesh.userData.armR.rotation.x = -0.48 * open;
               mesh.userData.armL.rotation.z = -0.5 * open;
@@ -2481,7 +2507,7 @@ function updateAttackMotions() {
         // 実際の武器プロップの見た目/振り方はspawnUltimateWeaponFX側が担当し、
         // ここではボス本体の「構え→踏み込み→戻り」のシンプルな身体動作だけを付ける。
         const windupEnd = 0.28;
-        const strikeEnd = a.type === 'clamp' ? 0.55 : 0.5;
+        const strikeEnd = a.type === 'clamp' ? 0.55 : a.type === 'smash' ? 0.56 : 0.5;
         if (t < windupEnd) {
           const tp = t / windupEnd;
           const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.12 : 0;
@@ -2659,8 +2685,7 @@ function updateAttackMotions() {
           mesh.scale.set(s * 1.1, s * (1.02 + rise * 0.08), s * 1.1); // 胸を張って少し伸び上がる
           if (tp > 0.05 && !a.shockwaveTriggered) {
             a.shockwaveTriggered = true;
-            triggerCameraShake(0.22);
-            triggerBattleFlash('#eaffe0', 0.4);
+            triggerCameraShake(0.06);
           }
         } else {
           const tp = (t - rearEnd) / (1 - rearEnd);
@@ -2809,11 +2834,11 @@ function updateAttackMotions() {
               mesh.userData.armL.rotation.z = 0.18 * eased;
             }
           }
-          if (a.type === 'doubleSlap' && tp > 0.46 && tp < 0.54 && !a.firstStrikeFx) {
+          if (a.type === 'doubleSlap' && tp >= 0.25 && !a.firstStrikeFx) {
             a.firstStrikeFx = true;
             triggerCameraShake(0.08);
           }
-          if (a.type === 'doubleSlap' && tp > 0.96 && !a.secondStrikeFx) {
+          if (a.type === 'doubleSlap' && tp >= 0.75 && !a.secondStrikeFx) {
             a.secondStrikeFx = true;
             triggerCameraShake(0.11);
           }
@@ -2874,16 +2899,6 @@ function updateAttackMotions() {
               mesh.userData.armL.rotation.x = -swingTp * 0.45;
             }
           } else {
-          if (a.isEnemy) {
-            const pull = Math.sin(tp * Math.PI * 0.5) * 0.16;
-            mesh.position.x = a.baseX - a.dir.x * pull;
-            mesh.position.z = a.baseZ - a.dir.z * pull;
-            const s = baseScale * (1 - tp * 0.05);
-            mesh.scale.set(s, s, s);
-            mesh.rotation.x = -tp * 0.06;
-            if (mesh.userData.armR) mesh.userData.armR.rotation.x = -tp * 1.25;
-            if (mesh.userData.armL) mesh.userData.armL.rotation.x = -tp * 0.45;
-          } else {
             // 味方は軽く身を沈め、右腕を大きく後ろへ振りかぶる
             const pull = Math.sin(tp * Math.PI * 0.5) * 0.22;
             mesh.position.x = a.baseX - a.dir.x * pull;
@@ -2904,7 +2919,6 @@ function updateAttackMotions() {
               mesh.userData.legR.rotation.x = tp * 0.45;
             }
           }
-        }
         } else if (t < releaseEnd) {
           const tp    = (t - windupEnd) / (releaseEnd - windupEnd);
           const eased = 1 - Math.pow(1 - tp, 3); // 味方・敵ともに鋭い加速ダッシュで踏み込む
@@ -2995,16 +3009,15 @@ function updateAttackMotions() {
 
       // 左右の衝撃ブレ
       const shake = Math.sin(t * Math.PI * 6) * (h.critical ? 0.12 : h.big ? 0.09 : 0.06) * (1 - t);
-      mesh.position.x = bx + shake;
-
-      // 衝撃のノックバック(敵は奥-zへ、味方は手前+zへのけぞって吹っ飛ぶ)
-      const dirZ = (bz < 0) ? -1 : 1;
+      const dirX = h.directionX ?? 0;
+      const dirZ = h.directionZ ?? (bz < 0 ? -1 : 1);
       const knockPower = h.critical ? 0.36 : h.big ? 0.26 : 0.18;
       const knockEased = t < 0.22 ? (t / 0.22) : 1 - Math.pow((t - 0.22) / 0.78, 2);
-      mesh.position.z = bz + knockEased * knockPower * dirZ;
+      mesh.position.x = bx + knockEased * knockPower * dirX - shake * dirZ;
+      mesh.position.z = bz + knockEased * knockPower * dirZ + shake * dirX;
 
       // 衝撃でのけぞる角度
-      mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.big ? 0.18 : 0.12) * dirZ;
+      mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.big ? 0.18 : 0.12) * (dirZ < 0 ? -1 : 1);
 
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);

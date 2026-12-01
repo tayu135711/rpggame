@@ -81,13 +81,20 @@ check('出る割合が、表の数字どおり(おばけ: bolt 5/9, wobble 2/9, 
    2. タイミング
 --------------------------------------------------------- */
 console.log('\n[タイミング] bolt の長さと、弾が当たる瞬間');
-const timingSrc = between('const BOLT_MOTION = ', 'function getAttackMotionStrikeDelay') + fxSrc.slice(fxSrc.indexOf('function getAttackMotionStrikeDelay'), fxSrc.indexOf('window.getAttackMotionStrikeDelay'));
+const timingSrc = between('const BOLT_MOTION = ', '/** 狙った相手の方向へ斜めに踏み込む動き');
 const tctx = { window: {}, Math, console };
 vm.createContext(tctx);
-vm.runInContext(strip('timing.ts', timingSrc) + '\nthis.api = { BOLT_MOTION, getAttackMotionDuration, getAttackMotionStrikeDelay, ATTACK_MOTION_STRIKE_RATIOS };', tctx);
+vm.runInContext(strip('timing.ts', timingSrc) + '\nthis.api = { BOLT_MOTION, getAttackMotionDuration, getAttackMotionStrikeDelay, getAttackMotionStrikeDelays, getAttackMotionSoundRatio, ATTACK_MOTION_STRIKE_RATIOS };', tctx);
 const tm = tctx.api;
 check('bolt の長さは1700ms、弾が当たる(ダメージが入る)のは74%の時点=1258ms', tm.getAttackMotionDuration('bolt', true) === 1700 && tm.getAttackMotionStrikeDelay('bolt', true) === 1258);
 check('弾を撃つ瞬間(46%)は、当たる瞬間(74%)より前で、飛ぶ時間が十分ある(400ms以上)', tm.BOLT_MOTION.launch < tm.BOLT_MOTION.strike && (tm.BOLT_MOTION.strike - tm.BOLT_MOTION.launch) * tm.BOLT_MOTION.duration >= 400);
+const doubleSlapDelays = tm.getAttackMotionStrikeDelays('doubleSlap', true);
+check('doubleSlap はモーションの2つの打撃頂点(41.5% / 64.5%)を命中フレームとして返す',
+  doubleSlapDelays.length === 2 && doubleSlapDelays[0] === 726 && doubleSlapDelays[1] === 1129);
+check('単一命中APIは、連続技なら最後の命中時刻を返す',
+  tm.getAttackMotionStrikeDelay('doubleSlap', true) === doubleSlapDelays[1]);
+check('攻撃音は開始時ではなく、溜めの後のリリース位置で鳴る',
+  tm.getAttackMotionSoundRatio('normal', false) > 0.28 && tm.getAttackMotionSoundRatio('normal', false) < 0.55);
 check('表のすべての動きに、長さと当たる瞬間が決まっていて、当たる瞬間は長さの中に収まる',
   VALID_MOTIONS.every(m => { const d = tm.getAttackMotionDuration(m, true), s = tm.getAttackMotionStrikeDelay(m, true); return d > 0 && s > 0 && s < d; }));
 check('他の動きの長さは変わっていない(spin 1450 / jump 1350 / breath 1900 / 敵のふつう 1650)',
@@ -107,13 +114,16 @@ const actx = {
   allyModels: [], enemyBattleModels: [], defeatingModels: [],
   battleNow: () => clock.t,
   BOLT_MOTION: tm.BOLT_MOTION,
+  getAttackMotionSoundRatio: tm.getAttackMotionSoundRatio,
   triggerCameraShake: () => { shakes++; },
   triggerSettleBounce: () => { settles++; },
   spawnElementEffect: () => {},
   applyVictoryPose: () => {},
   updateCameraShake: () => {},
   battleCameraActionLocked: false,
+  SFX: { attack: type => attackSfx.push(type) },
 };
+const attackSfx = [];
 vm.createContext(actx);
 vm.runInContext(strip('anim.ts', animSrc) + '\nthis.update = updateAttackMotions;', actx);
 
@@ -134,15 +144,58 @@ at(0.3);
 check('溜め: のけぞり(rotation.x<0)・少し浮く・少し大きくなる', mesh.rotation.x < -0.1 && mesh.position.y > 0.02 && mesh.scale.x > 1.02, `rot=${mesh.rotation.x} y=${mesh.position.y} s=${mesh.scale.x}`);
 check('溜め: 両腕を上げている(腕が大きく回る)', mesh.userData.armL.rotation.x < -0.8 && mesh.userData.armR.rotation.x < -0.8);
 check('溜め: 前へ突っ込まない(横にもずれない)', Math.abs(mesh.position.x - 0.5) < 1e-9 && mesh.position.z <= -1.2 + 1e-9);
+check('攻撃音は溜め中には鳴らない', attackSfx.length === 0);
 const rotBefore = mesh.rotation.x;
 at(0.5);
 check('撃つ瞬間: 反動で前のめり(のけぞりより前へ傾く)・カメラが少し揺れる', mesh.rotation.x > rotBefore && shakes >= 1, `rot=${mesh.rotation.x} shakes=${shakes}`);
+check('攻撃音は発射の瞬間に一度だけ鳴る', attackSfx.length === 1 && attackSfx[0] === 'bolt');
 at(0.52); at(0.55);
 check('カメラの揺れは1回だけ(撃つたびに何度も揺れない)', shakes === 1, String(shakes));
+check('攻撃音が後続フレームで重複しない', attackSfx.length === 1);
 at(0.8);
 check('余韻: 元の姿勢に向かって戻っていく', Math.abs(mesh.rotation.x) < 0.24 && mesh.position.y === 0);
 at(1.0);
 check('終了: 位置・向き・大きさがぴったり元に戻り、アニメの状態が消える', mesh.position.x === 0.5 && mesh.position.y === 0 && mesh.position.z === -1.2 && mesh.rotation.x === 0 && mesh.scale.x === 1 && !mesh.userData.atkAnim && settles === 1);
+
+/* ---------------------------------------------------------
+   3b. 被弾方向の反応
+--------------------------------------------------------- */
+console.log('\n[triggerHitReaction] 攻撃者の方向へ反応する');
+const hitFnStart = fxSrc.indexOf('function triggerHitReaction');
+const hitFnEnd = fxSrc.indexOf('\nfunction triggerDefendMotion', hitFnStart);
+const hitFnSrc = fxSrc.slice(hitFnStart, hitFnEnd);
+const hitCtx = {
+  window: {
+    HAPTICS: { hit: () => {}, bigHit: () => {} },
+    setCharacterEmotion: () => {},
+  },
+  battleNow: () => clock.t,
+  triggerHitEmissiveFlash: () => {},
+  triggerHitStop: () => {},
+  setBattleSlowMotion: () => {},
+  triggerCameraShake: () => {},
+  triggerBattleFlash: () => {},
+  spawnImpactDust: () => {},
+  SFX: { hitByDamage: () => {} },
+};
+vm.createContext(hitCtx);
+vm.runInContext(strip('hit.ts', hitFnSrc) + '\nthis.trigger = triggerHitReaction;', hitCtx);
+clock.t = 200000;
+const hitSource = new THREE.Group();
+hitSource.position.set(1, 0, 0);
+const hitTarget = new THREE.Group();
+hitTarget.position.set(0, 0, 0);
+hitTarget.userData.baseX = 0;
+hitTarget.userData.baseZ = 0;
+hitTarget.userData.baseScale = 1;
+hitCtx.trigger(hitTarget, { sourceMesh: hitSource });
+check('ヒット反応は攻撃者から離れる水平方向を保存する',
+  hitTarget.userData.hitAnim.directionX === -1 && hitTarget.userData.hitAnim.directionZ === 0);
+actx.allyModels.push(hitTarget);
+clock.t = 200088;
+actx.update();
+check('攻撃者が横にいるとき、被弾モデルも横へノックバックする', hitTarget.position.x < 0, String(hitTarget.position.x));
+actx.allyModels.pop();
 
 /* ---------------------------------------------------------
    4. 弾の演出 (spawnBoltProjectileFX)
@@ -207,6 +260,92 @@ let threw2 = false; try { fctx.spawn(attacker, null, 'fire'); clock.t = w0 + DUR
 const orb3 = scene3.children.find(c => c.children.length === 2);
 check('狙う相手が分からないときも落ちず、まっすぐ前(+z)へ飛ぶ', !threw2 && !!orb3 && orb3.position.z > attacker.userData.baseZ + 0.5);
 check('バトルシーンが無いとき(シーン未準備)は何もせず落ちない', (() => { fctx.window.battleScene = undefined; try { fctx.spawn(attacker, victim, 'dark'); return true; } catch (e) { return false; } })());
+
+/* ---------------------------------------------------------
+   4c. ボス武器の命中を本体モーションへ同期
+--------------------------------------------------------- */
+console.log('\n[spawnUltimateWeaponFX] ボス武器の命中同期');
+const weaponStart = fxSrc.indexOf('function spawnUltimateWeaponFX');
+const weaponEnd = fxSrc.indexOf('\n}\n', weaponStart) + 3;
+const weaponSrc = fxSrc.slice(weaponStart, weaponEnd);
+const weaponScene = new THREE.Scene();
+const weaponRaf = [];
+const weaponHits = [];
+const weaponBoss = new THREE.Group();
+weaponBoss.position.set(0, 0, -1);
+weaponBoss.userData.baseX = 0;
+weaponBoss.userData.baseZ = -1;
+const weaponClock = { t: 0 };
+const weaponCtx = {
+  THREE, Math, window: { enemyBattleModels: [weaponBoss] },
+  ULTIMATE_WEAPON_CONFIGS: { testHammer: { style: 'smash', color: 0xffffff } },
+  battleScene: weaponScene,
+  battleNow: () => weaponClock.t,
+  getAttackMotionDuration: tm.getAttackMotionDuration,
+  getAttackMotionStrikeDelay: tm.getAttackMotionStrikeDelay,
+  buildUltimateWeaponMesh: () => new THREE.Group(),
+  markBattleTransient: node => { node.userData.battleTransient = true; return node; },
+  spawnElementEffect: () => {},
+  easeOutBack: t => t,
+  easeInCubic: t => t * t * t,
+  easeOutCubic: t => 1 - Math.pow(1 - t, 3),
+  triggerShockwave: () => weaponHits.push('shockwave'),
+  triggerCameraShake: () => weaponHits.push('shake'),
+  triggerBattleFlash: () => weaponHits.push('flash'),
+  disposeModel: () => {},
+  requestAnimationFrame: fn => weaponRaf.push(fn),
+};
+vm.createContext(weaponCtx);
+vm.runInContext(strip('weapon.ts', weaponSrc) + '\nthis.spawn = spawnUltimateWeaponFX;', weaponCtx);
+weaponClock.t = 200000;
+weaponCtx.spawn(weaponBoss, 'testHammer', { x: 0, z: 1 });
+const hammer = weaponScene.children[0];
+const stepWeapon = ms => {
+  weaponClock.t = 200000 + ms;
+  weaponRaf.splice(0).forEach(fn => fn());
+};
+stepWeapon(tm.getAttackMotionStrikeDelay('smash', true) - 16);
+check('本体の命中フレームより前に、武器の衝撃が先走らない', !hammer.userData.hit && weaponHits.length === 0);
+stepWeapon(tm.getAttackMotionStrikeDelay('smash', true));
+check('ハンマーの衝撃・カメラ・フラッシュが本体の命中比率(56%)で同時に発生する',
+  hammer.userData.hit && hammer.userData.hitAt === 0.56 && weaponHits.join() === 'shockwave,shake,flash',
+  JSON.stringify({ hitAt: hammer.userData.hitAt, weaponHits }));
+
+const breathStart = fxSrc.indexOf('function spawnBreathBeamFX');
+const breathEnd = fxSrc.indexOf('\n}\n\n// 2026/09/16 追加: 攻撃モーション終了時', breathStart) + 3;
+const breathSrc = fxSrc.slice(breathStart, breathEnd);
+const breathScene = new THREE.Scene();
+const breathRaf = [];
+const breathImpacts = [];
+const breathBoss = new THREE.Group();
+breathBoss.userData.baseX = 0;
+breathBoss.userData.baseZ = -1;
+const breathCtx = {
+  THREE, Math, window: { enemyBattleModels: [breathBoss], ALLY_BATTLE_Z: 2 },
+  ELEMENT_EFFECT_COLORS: { nature: 0x4fae4f },
+  battleScene: breathScene,
+  battleNow: () => weaponClock.t,
+  getAttackMotionDuration: tm.getAttackMotionDuration,
+  getAttackMotionStrikeDelay: tm.getAttackMotionStrikeDelay,
+  markBattleTransient: node => { node.userData.battleTransient = true; return node; },
+  triggerCameraShake: () => breathImpacts.push('shake'),
+  triggerBattleFlash: () => breathImpacts.push('flash'),
+  disposeModel: () => {},
+  requestAnimationFrame: fn => breathRaf.push(fn),
+};
+vm.createContext(breathCtx);
+vm.runInContext(strip('breath.ts', breathSrc) + '\nthis.spawn = spawnBreathBeamFX;', breathCtx);
+weaponClock.t = 500000;
+breathCtx.spawn(breathBoss, 'nature', { x: 0, z: 1 });
+const stepBreath = ms => {
+  weaponClock.t = 500000 + ms;
+  breathRaf.splice(0).forEach(fn => fn());
+};
+stepBreath(tm.getAttackMotionStrikeDelay('breath', true) - 16);
+check('breath のビーム衝撃は本体の命中フレームより前に出ない', breathImpacts.length === 0);
+stepBreath(tm.getAttackMotionStrikeDelay('breath', true));
+check('breath のビーム衝撃と画面演出が本体の命中フレームに同期する',
+  breathImpacts.join() === 'shake,flash', breathImpacts.join());
 
 /* ---------------------------------------------------------
    4b. 近接攻撃の向き直し (triggerAttackMotion)

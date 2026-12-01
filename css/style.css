@@ -309,6 +309,180 @@
   background: rgba(43, 24, 16, 0.06);
 }
 
+.pvp-battle-stage {
+  display: none;
+}
+
+.pvp-overlay.is-battle {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.pvp-overlay.is-battle .pvp-dialog {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pvp-overlay.is-battle .pvp-battle-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.pvp-overlay.is-battle .pvp-battle-stage #battle-stage-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: none;
+}
+
+.pvp-overlay.is-battle .pvp-dialog-header {
+  position: absolute;
+  z-index: 4;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  color: var(--c-gray-50);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.pvp-overlay.is-battle .pvp-dialog-header .btn {
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: var(--c-gray-50);
+  background: rgba(22, 30, 40, 0.78);
+}
+
+.pvp-overlay.is-battle #pvp-room-status {
+  position: absolute;
+  z-index: 3;
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  left: max(14px, env(safe-area-inset-left));
+  max-width: calc(100vw - 28px);
+  min-height: 0;
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  color: var(--c-gray-50);
+  background: rgba(19, 28, 38, 0.78);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.pvp-overlay.is-battle #pvp-battle-panel:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+
+.pvp-overlay.is-battle .pvp-team-view {
+  position: absolute;
+  top: clamp(94px, 14vh, 142px);
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pvp-overlay.is-battle .pvp-team {
+  box-sizing: border-box;
+  width: min(100%, 340px);
+  max-height: min(28vh, 230px);
+  overflow: auto;
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: var(--c-gray-50);
+  background: rgba(22, 30, 40, 0.68);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(7px);
+}
+
+.pvp-overlay.is-battle .pvp-team:nth-child(2) {
+  justify-self: end;
+}
+
+.pvp-overlay.is-battle .pvp-fighter {
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 5px 0;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.pvp-overlay.is-battle .pvp-fighter progress {
+  height: 8px;
+}
+
+.pvp-overlay.is-battle .pvp-command-panel {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: max(14px, env(safe-area-inset-left));
+  max-height: min(43vh, 390px);
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 14px;
+  color: var(--c-gray-50);
+  background: rgba(19, 28, 38, 0.9);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+.pvp-overlay.is-battle .pvp-command-panel h3 {
+  margin: 0 0 8px;
+}
+
+.pvp-overlay.is-battle .pvp-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.pvp-overlay.is-battle .pvp-action-row {
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pvp-overlay.is-battle .pvp-action-row select {
+  min-width: 0;
+  background: var(--paper);
+}
+
+.pvp-command-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pvp-overlay.is-battle .pvp-battle-log {
+  max-height: 86px;
+  margin: 8px 0 0;
+  padding: 7px 8px 7px 28px;
+  color: var(--c-gray-50);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.pvp-overlay.is-battle .pvp-battle-log:empty {
+  display: none;
+}
+
 @media (max-width: 600px) {
   .pvp-team-view {
     grid-template-columns: 1fr;
@@ -321,6 +495,50 @@
   .pvp-action-row {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .pvp-overlay.is-battle .pvp-team-view {
+    top: 104px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .pvp-overlay.is-battle .pvp-team {
+    max-height: 24vh;
+    padding: 5px 6px;
+    font-size: var(--fs-xs);
+  }
+
+  .pvp-overlay.is-battle .pvp-command-panel {
+    max-height: 42vh;
+    padding: 9px;
+  }
+
+  .pvp-overlay.is-battle .pvp-team h3 {
+    font-size: var(--fs-xs);
+  }
+
+  .pvp-overlay.is-battle .pvp-fighter {
+    gap: 1px 4px;
+    padding: 2px 0;
+  }
+
+  .pvp-overlay.is-battle .pvp-fighter span:nth-of-type(2) {
+    display: none;
+  }
+
+  .pvp-overlay.is-battle .pvp-fighter progress {
+    height: 6px;
+  }
+
+  .pvp-overlay.is-battle .pvp-action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+
+  .pvp-overlay.is-battle .pvp-action-row span {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1253,6 +1471,10 @@ html, body {
   z-index: 3;
   color: var(--white);
   border-radius: 8px;
+}
+
+#battle-stage-wrap.room-battle-presentation #enemy-hp-float {
+  display: none !important;
 }
 
 /* 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) */
@@ -7580,52 +7802,83 @@ body:has(#battle-screen[style*="flex"]) #toast {
   left: 50%;
   bottom: 128px;
   transform: translateX(-50%);
-  width: min(300px, 84vw);
-  max-height: 40vh;
+  width: min(430px, calc(100vw - 24px));
+  max-height: min(46vh, 430px);
   overflow-y: auto;
-  background: var(--paper);
-  border: 2.5px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 10px 12px;
+  background: rgb(243, 240, 232);
+  border: 1px solid rgba(255,255,255,.62);
+  border-radius: 12px;
+  box-shadow: 0 16px 42px rgba(9,17,28,.38), 0 3px 0 rgba(32,39,51,.2);
+  padding: 14px 15px 12px;
   z-index: 5;
   display: none;
 }
 
 #item-panel-title {
-  font-size: 13px;
-  color: var(--plum);
-  text-align: center;
-  margin-bottom: 8px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid rgba(32,39,51,.16);
+  color: rgb(32,39,51);
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: .045em;
+  text-align: left;
 }
 
 #item-panel-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .item-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  background: var(--white);
-  border: 2px solid var(--ink);
-  padding: 6px 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink);
+  gap: 10px;
+  min-height: 58px;
+  padding: 8px 10px;
+  border: 1px solid rgba(32,39,51,.15);
+  border-radius: 7px;
+  background: rgb(255,253,248);
+  box-shadow: 0 3px 10px rgba(24,31,40,.08);
+  color: rgb(32,39,51);
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
 }
 
+.item-row-label { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.item-row-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 42px;
+  flex: 0 0 40px;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 4px;
+  background: linear-gradient(160deg, rgb(43,32,36), rgb(25,20,25));
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.2);
+  font-size: 21px;
+}
+.item-row-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.item-row-copy strong { font-size: 14px; line-height: 1.25; }
+.item-row-copy small { color: rgb(104,113,122); font-size: 12px; font-weight: 700; }
+.item-row:hover { transform: translateY(-1px); border-color: rgba(155,66,43,.38); box-shadow: 0 5px 13px rgba(24,31,40,.12); }
 .item-row .btn {
-  font-size: var(--fs-xs);
-  padding: 5px 10px;
-  box-shadow: 1.5px 1.5px 0 var(--ink);
-  background: var(--item);
+  flex: 0 0 auto;
+  min-width: 68px;
+  padding: 7px 10px;
+  border: 1px solid rgb(128,58,39);
+  border-radius: 4px;
+  background: rgb(155,66,43);
+  box-shadow: 0 2px 0 rgb(105,47,32);
+  color: rgb(255,250,241);
+  font-size: 12px;
+  font-weight: 900;
 }
 
-.item-row .btn:disabled { opacity: 0.4; }
+.item-row .btn:hover:not(:disabled) { background: rgb(174,79,53); }
+.item-row .btn:disabled { opacity: 0.42; box-shadow: none; }
 
 /* =========================================================
    とくぎ 説明ミニウィンドウ (2026/08/12 追加)
@@ -7702,32 +7955,41 @@ body:has(#battle-screen[style*="flex"]) #toast {
 #btn-skill-use:disabled { opacity: 0.4; }
 
 /* アイテムの対象(味方)選択リスト (2026/08/03 追加) */
-.item-target-row { justify-content: flex-start; }
+.item-target-row { justify-content: flex-start; min-height: 68px; }
 .item-target-icon {
-  width: 30px;
-  height: 30px;
+  width: 48px;
+  height: 52px;
   object-fit: contain;
-  background: var(--white);
-  border: 2px solid var(--ink);
-  border-radius: 6px;
+  padding: 3px;
+  background: linear-gradient(180deg, rgb(42,27,32), rgb(21,17,23));
+  border: 1px solid rgba(32,39,51,.18);
+  border-radius: 4px;
   flex-shrink: 0;
 }
-.item-target-name { flex: 1; font-size: var(--fs-xs); line-height: 1.4; }
-.item-target-hp { font-weight: 400; opacity: 0.75; font-size: var(--fs-xs); }
+.item-target-name { flex: 1; color: rgb(32,39,51); font-size: 14px; font-weight: 900; line-height: 1.4; }
+.item-target-hp { color: rgb(104,113,122); font-size: 12px; font-weight: 700; }
 #btn-item-target-back {
   width: 100%;
-  background: var(--ink);
-  color: var(--white);
-  font-size: var(--fs-xs);
-  padding: 6px 10px;
-  box-shadow: 1.5px 1.5px 0 var(--ink);
+  padding: 8px 10px;
+  border: 1px solid rgba(32,39,51,.2);
+  border-radius: 4px;
+  background: rgb(230,225,213);
+  box-shadow: none;
+  color: rgb(50,59,68);
+  font-size: 12px;
+  font-weight: 900;
 }
 
 #btn-item-close {
   width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(32,39,51,.2);
+  border-radius: 4px;
+  background: rgb(230,225,213);
+  box-shadow: none;
+  color: rgb(50,59,68);
   font-size: 12px;
-  padding: 6px;
-  box-shadow: 1.5px 1.5px 0 var(--ink);
+  font-weight: 900;
 }
 .box-house-grid {
   display: grid;

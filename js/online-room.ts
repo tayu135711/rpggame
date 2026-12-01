@@ -15,10 +15,14 @@ let pvpLocalActions: PvpAction[] | null = null;
 let pvpRemoteActions: PvpAction[] | null = null;
 let pvpParent = false;
 let pvpFinished = false;
+let pvpResolving = false;
+let pvpPresentationEpoch = 0;
+let pvpStageAnchor: Comment | null = null;
 
 const pvpOverlay = document.getElementById('pvp-room-overlay') as HTMLDivElement | null;
 const pvpSetup = document.getElementById('pvp-room-setup') as HTMLDivElement | null;
 const pvpBattle = document.getElementById('pvp-battle-panel') as HTMLDivElement | null;
+const pvpBattleStage = document.getElementById('pvp-battle-stage') as HTMLDivElement | null;
 const pvpCodeInput = document.getElementById('pvp-room-code') as HTMLInputElement | null;
 const pvpStatus = document.getElementById('pvp-room-status') as HTMLParagraphElement | null;
 const pvpTeamView = document.getElementById('pvp-team-view') as HTMLDivElement | null;
@@ -31,7 +35,35 @@ function pvpSetStatus(message: string): void {
   if (pvpStatus) pvpStatus.textContent = message;
 }
 
+function pvpMountBattleStage(): void {
+  const stage = document.getElementById('battle-stage-wrap');
+  if (!stage || !pvpBattleStage || !pvpOverlay) {
+    throw new Error('3D対戦画面を読み込めませんでした。ゲームを再読み込みしてください。');
+  }
+  if (!pvpStageAnchor) {
+    pvpStageAnchor = document.createComment('battle-stage-home');
+    stage.parentNode?.insertBefore(pvpStageAnchor, stage);
+  }
+  pvpBattleStage.appendChild(stage);
+  pvpOverlay.classList.add('is-battle');
+  window.requestAnimationFrame(() => window.resizeBattleCanvas?.());
+}
+
+function pvpExitBattleStage(): void {
+  pvpPresentationEpoch++;
+  if (typeof window.endRoomBattlePresentation === 'function') window.endRoomBattlePresentation();
+  const stage = document.getElementById('battle-stage-wrap');
+  if (stage && pvpStageAnchor?.parentNode) {
+    pvpStageAnchor.parentNode.insertBefore(stage, pvpStageAnchor.nextSibling);
+  }
+  pvpStageAnchor?.remove();
+  pvpStageAnchor = null;
+  pvpOverlay?.classList.remove('is-battle');
+  window.requestAnimationFrame(() => window.resizeBattleCanvas?.());
+}
+
 function pvpReset(): void {
+  pvpExitBattleStage();
   if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
   pvpTimeout = null;
   pvpRemoteNonce = null;
@@ -43,6 +75,7 @@ function pvpReset(): void {
   pvpRemoteActions = null;
   pvpParent = false;
   pvpFinished = false;
+  pvpResolving = false;
   if (pvpLog) pvpLog.replaceChildren();
   if (pvpBattle) pvpBattle.hidden = true;
   if (pvpSetup) pvpSetup.hidden = false;
@@ -119,6 +152,7 @@ function pvpBuildLocalTeam(): PvpTeam {
       spd: typeof fighter.spd === 'number' ? fighter.spd : 10,
       critChance: 0,
       skills: pvpSkills,
+      model: pvpBuildModelDescriptor(fighter),
     };
   });
   if (!pvpFighters.some((fighter) => fighter.hp > 0)) {
@@ -130,6 +164,39 @@ function pvpBuildLocalTeam(): PvpTeam {
 
 function pvpIsRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function pvpReadModelDescriptor(value: unknown, fallbackName: string): PvpModelDescriptor {
+  if (value === undefined) {
+    return pvpBuildModelDescriptor({ name: fallbackName, typeName: fallbackName });
+  }
+  if (!pvpIsRecord(value) || !['trainer', 'monster', 'generic'].includes(String(value.kind))) {
+    throw new Error('相手のキャラクター表示情報が正しくありません。');
+  }
+  if (value.kind === 'trainer') {
+    if ((value.appearance !== undefined && !['short', 'cap', 'ribbon'].includes(String(value.appearance)))
+        || (value.gender !== undefined && !['boy', 'girl'].includes(String(value.gender)))
+        || (value.skin !== undefined && (typeof value.skin !== 'string' || !/^[a-r]$/.test(value.skin)))) {
+      throw new Error('相手の主人公の見た目情報が正しくありません。');
+    }
+    return {
+      kind: 'trainer',
+      appearance: value.appearance as PvpModelDescriptor['appearance'],
+      gender: value.gender as PvpModelDescriptor['gender'],
+      skin: typeof value.skin === 'string' ? value.skin : undefined,
+    };
+  }
+  if (value.kind === 'monster') {
+    if (typeof value.typeName !== 'string' || value.typeName.length < 1 || value.typeName.length > 80
+        || typeof value.evolved !== 'boolean') {
+      throw new Error('相手のモンスター表示情報が正しくありません。');
+    }
+    return { kind: 'monster', typeName: value.typeName, evolved: value.evolved };
+  }
+  if (value.color !== undefined && (!Number.isInteger(value.color) || Number(value.color) < 0 || Number(value.color) > 0xffffff)) {
+    throw new Error('相手のキャラクター色が正しくありません。');
+  }
+  return { kind: 'generic', color: value.color === undefined ? undefined : Number(value.color) };
 }
 
 function pvpReadRemoteTeam(value: unknown): PvpTeam {
@@ -179,6 +246,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
       spd: Number(entry.spd),
       critChance: Number(entry.critChance),
       skills,
+      model: pvpReadModelDescriptor(entry.model, entry.name),
     };
   });
   if (!fighters.some((fighter) => fighter.hp > 0)) {
@@ -212,10 +280,22 @@ function pvpStartBattle(): void {
     child: pvpParent ? pvpRemoteTeam : pvpLocalTeam,
     round: 1,
   };
-  if (pvpSetup) pvpSetup.hidden = true;
-  if (pvpBattle) pvpBattle.hidden = false;
-  pvpSetStatus(`${pvpRemoteName} と対戦中 — 1ターン目`);
-  pvpRenderBattle();
+  try {
+    pvpMountBattleStage();
+    const ownTeam = pvpParent ? pvpBattleState.parent : pvpBattleState.child;
+    const otherTeam = pvpParent ? pvpBattleState.child : pvpBattleState.parent;
+    if (typeof window.startRoomBattlePresentation !== 'function') {
+      throw new Error('3D対戦の準備ができていません。ゲームを再読み込みしてください。');
+    }
+    window.startRoomBattlePresentation(ownTeam.fighters, otherTeam.fighters);
+    if (pvpSetup) pvpSetup.hidden = true;
+    if (pvpBattle) pvpBattle.hidden = false;
+    pvpSetStatus(`${pvpRemoteName} と対戦中 — 1ターン目`);
+    pvpRenderBattle();
+  } catch (error) {
+    pvpExitBattleStage();
+    throw error;
+  }
 }
 
 function pvpAppendLog(message: string): void {
@@ -223,6 +303,7 @@ function pvpAppendLog(message: string): void {
   const item = document.createElement('li');
   item.textContent = message;
   pvpLog.appendChild(item);
+  while (pvpLog.children.length > 40) pvpLog.firstElementChild?.remove();
   pvpLog.scrollTop = pvpLog.scrollHeight;
 }
 
@@ -348,8 +429,118 @@ function pvpCollectActions(): PvpAction[] {
   });
 }
 
+function pvpIsLocalSide(side: PvpSide): boolean {
+  return (side === 'parent') === pvpParent;
+}
+
+function pvpModelForSide(side: PvpSide, fighterIdx: number): any {
+  const models = pvpIsLocalSide(side) ? window.allyModels : window.enemyBattleModels;
+  const model = models?.[fighterIdx];
+  if (!model) throw new Error('3Dキャラクターを見つけられませんでした。');
+  return model;
+}
+
+function pvpWaitForBattleTime(duration: number, epoch: number): Promise<boolean> {
+  if (duration <= 0) return Promise.resolve(epoch === pvpPresentationEpoch && !pvpFinished);
+  return new Promise((resolve) => {
+    const start = window.battleNow();
+    const tick = () => {
+      if (epoch !== pvpPresentationEpoch || pvpFinished || !(window as any).isRoomBattlePresentationActive) {
+        resolve(false);
+      } else if (window.battleNow() - start >= duration) {
+        resolve(true);
+      } else {
+        window.requestAnimationFrame(tick);
+      }
+    };
+    window.requestAnimationFrame(tick);
+  });
+}
+
+async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<void> {
+  for (const event of result.events) {
+    if (epoch !== pvpPresentationEpoch || pvpFinished) return;
+    if (event.type === 'result') continue;
+    const team = event.side === 'parent' ? pvpBattleState!.parent : pvpBattleState!.child;
+    const fighter = team.fighters[event.fighterIdx];
+    if (!fighter) continue;
+
+    if (event.type === 'defend') {
+      pvpAppendLog(`${fighter.name} は ぼうぎょの構え！`);
+      const model = pvpModelForSide(event.side, event.fighterIdx);
+      window.setBattleCameraMode?.('action');
+      window.triggerDefendMotion?.(model);
+      if (!await pvpWaitForBattleTime(420, epoch)) return;
+      window.setBattleCameraMode?.('room');
+      continue;
+    }
+
+    if (event.type === 'damage') {
+      const targetSide: PvpSide = event.side === 'parent' ? 'child' : 'parent';
+      const targetTeam = targetSide === 'parent' ? pvpBattleState!.parent : pvpBattleState!.child;
+      const target = targetTeam.fighters[event.targetIdx!];
+      if (!target) continue;
+      const weakness = event.affinity! > 1 ? ' 効果ばつぐん！' : event.affinity! < 1 ? ' いまひとつ…' : '';
+      const critical = event.critical ? ' 会心！' : '';
+      pvpAppendLog(`${fighter.name} の ${event.moveName}！ ${target.name} に ${event.damage} ダメージ。${critical}${weakness}`);
+
+      const attackerModel = pvpModelForSide(event.side, event.fighterIdx);
+      const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
+      const isEnemyAttacker = !pvpIsLocalSide(event.side);
+      const motion = event.actionType === 'skill' ? 'bolt' : 'normal';
+      const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
+      const strikeDelay = window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
+      const duration = window.getAttackMotionDuration(motion, isEnemyAttacker);
+      window.setBattleCameraMode?.('action');
+      window.triggerAttackMotion(attackerModel, direction, motion, {
+        element: fighter.element,
+        targetMesh: targetModel,
+      });
+      if (!await pvpWaitForBattleTime(strikeDelay, epoch)) return;
+      window.triggerHitReaction(targetModel, {
+        big: Number(event.damage) >= 20 || Boolean(event.critical),
+        element: fighter.element,
+        damage: event.damage,
+        critical: event.critical,
+        sourceMesh: attackerModel,
+      });
+      window.showDamagePopup(
+        event.damage || 0,
+        Number(event.damage) >= 20,
+        false,
+        pvpIsLocalSide(targetSide) ? 'ally' : 'enemy',
+        Boolean(event.critical),
+        targetModel,
+      );
+      if (event.actionType === 'skill') window.triggerSkillCameraBeat?.(event.critical ? 0.26 : 0.16);
+      if (!await pvpWaitForBattleTime(Math.min(240, Math.max(0, duration - strikeDelay)), epoch)) return;
+      window.setBattleCameraMode?.('room');
+      continue;
+    }
+
+    if (event.type === 'faint') {
+      pvpAppendLog(`${fighter.name} は たおれた！`);
+      const model = pvpModelForSide(event.side, event.fighterIdx);
+      window.triggerFaintEffect?.(model);
+      if (!await pvpWaitForBattleTime(480, epoch)) return;
+    }
+  }
+
+  if (epoch !== pvpPresentationEpoch || !pvpBattleState) return;
+  pvpBattleState = result.state;
+  pvpLocalActions = null;
+  pvpRemoteActions = null;
+  pvpRenderBattle();
+  if (pvpBattleState.winner) {
+    const localWinner = (pvpBattleState.winner === 'parent') === pvpParent;
+    pvpFinish(localWinner ? '勝利！' : '敗北…');
+    return;
+  }
+  pvpSetStatus(`${pvpBattleState.round}ターン目 — 行動をえらんでください`);
+}
+
 function pvpResolveIfReady(): void {
-  if (!pvpBattleState || !pvpLocalActions || !pvpRemoteActions || pvpFinished) return;
+  if (!pvpBattleState || !pvpLocalActions || !pvpRemoteActions || pvpFinished || pvpResolving) return;
   if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
   pvpTimeout = null;
   try {
@@ -357,32 +548,16 @@ function pvpResolveIfReady(): void {
     const childActions = pvpParent ? pvpRemoteActions : pvpLocalActions;
     const roundSeed = pvpRoundSeed(pvpLocalNonce, pvpRemoteNonce!, pvpBattleState.round);
     const result = resolvePvpRound(pvpBattleState, parentActions, childActions, roundSeed);
-    pvpBattleState = result.state;
-    result.events.forEach((event) => {
-      const team = event.side === 'parent' ? pvpBattleState!.parent : pvpBattleState!.child;
-      const fighter = team.fighters[event.fighterIdx];
-      if (event.type === 'defend' && fighter) {
-        pvpAppendLog(`${fighter.name} は ぼうぎょの構え！`);
-      } else if (event.type === 'damage' && fighter) {
-        const targetTeam = event.side === 'parent' ? pvpBattleState!.child : pvpBattleState!.parent;
-        const target = targetTeam.fighters[event.targetIdx!]!;
-        const weakness = event.affinity! > 1 ? ' 効果ばつぐん！' : event.affinity! < 1 ? ' いまひとつ…' : '';
-        const critical = event.critical ? ' 会心！' : '';
-        pvpAppendLog(`${fighter.name} の ${event.moveName}！ ${target.name} に ${event.damage} ダメージ。${critical}${weakness}`);
-      } else if (event.type === 'faint' && fighter) {
-        pvpAppendLog(`${fighter.name} は たおれた！`);
-      }
-    });
-
-    pvpLocalActions = null;
-    pvpRemoteActions = null;
-    pvpRenderBattle();
-    if (pvpBattleState.winner) {
-      const localWinner = (pvpBattleState.winner === 'parent') === pvpParent;
-      pvpFinish(localWinner ? '勝利！' : '敗北…');
-      return;
-    }
-    pvpSetStatus(`${pvpBattleState.round}ターン目 — 行動をえらんでください`);
+    pvpResolving = true;
+    pvpSetStatus('行動を読み合い、戦闘の結果を反映しています…');
+    const epoch = pvpPresentationEpoch;
+    void pvpAnimateRound(result, epoch).then(
+      () => { pvpResolving = false; },
+      (error) => {
+        pvpResolving = false;
+        pvpAbort(error instanceof Error ? error.message : '対戦演出を再生できませんでした。');
+      },
+    );
   } catch (error) {
     pvpAbort(error instanceof Error ? error.message : '対戦を続けられません。');
   }
@@ -548,6 +723,7 @@ function pvpWarmBackend(): void {
 }
 
 function pvpClose(): void {
+  pvpExitBattleStage();
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
   if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
   pvpTimeout = null;

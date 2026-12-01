@@ -778,7 +778,8 @@ function updateBattleBackground(): void {
   const defaultColors = window.STAGE_THEME_DEFAULT;
   const [themeC1] = (typeof stageColors !== 'undefined' && stageColors[currentStage])
     || (typeof defaultColors !== 'undefined' ? defaultColors : ['#9aa3ad', '#5f6870']);
-  if (battleState && !islandVisible) {
+  const roomBattleActive = (window as any).isRoomBattlePresentationActive === true;
+  if ((battleState || roomBattleActive) && (!islandVisible || roomBattleActive)) {
     // 通常のバトル背景: グラデーション空(スカイドーム)+地面テクスチャ+地平線ヘイズ+ステージ別ライト
     const theme = getStageSkyTheme(currentStage);
     const horizon = new THREE.Color(theme.skyHorizon);
@@ -830,6 +831,7 @@ function resizeBattleCanvas(): void {
   battleCamera.updateProjectionMatrix();
   refreshBattleBgImagePlaneSize();
 }
+window.resizeBattleCanvas = resizeBattleCanvas;
 
 function refreshBattleBgImagePlaneSize(): void {
   if (battleBgImagePlane && battleBgImagePlane.material.map) {
@@ -1209,15 +1211,15 @@ function placeBattleModels(): void {
       const targetHeight = e.isMimic
         ? 1.55
         : isBossType
-          ? 2.35 * (e.isBoss ? 1.45 : (e.isExBoss ? 1.5 : (e.isGuardBoss ? 1.18 : 1.38)))
+          ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))
           : e.isGuardBoss
             ? 1.95
             : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
-      // ドーナツリングなど扁平で横に広い敵が、高さ基準の拡大で巨大化しすぎないよう上限(クランプ)
+      // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       const maxSpanScale = rawSpan > 0.1 ? 2.15 / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
-        ? Math.min(targetHeight / rawHeight, isBossType ? 999 : maxSpanScale)
+        ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;
@@ -1240,6 +1242,139 @@ function placeBattleModels(): void {
     });
   }
 }
+
+function buildRoomBattleFallbackModel(fighter: PvpFighter): any {
+  const group = new THREE.Group();
+  const color = Number.isInteger(fighter.model?.color)
+    ? fighter.model!.color!
+    : (window.getCharacterAccentColor?.(fighter.element, 0x86c9ff) ?? 0x86c9ff);
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 1), bodyMaterial);
+  body.position.y = 0.68;
+  group.add(body);
+
+  const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x29233a, roughness: 0.6 });
+  [-0.16, 0.16].forEach((x) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMaterial);
+    eye.position.set(x, 0.78, 0.45);
+    group.add(eye);
+  });
+  return group;
+}
+
+function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'): any {
+  const descriptor = fighter.model;
+  let model: any = null;
+  let isTrainer = descriptor?.kind === 'trainer';
+
+  if (isTrainer) {
+    const trainer = {
+      ...fighter,
+      isTrainer: true,
+      appearance: descriptor?.appearance || 'short',
+      gender: descriptor?.gender || 'boy',
+      skin: descriptor?.skin,
+    };
+    if (typeof window.buildBlockyHeroModel === 'function') {
+      model = window.buildBlockyHeroModel({ fighter: trainer });
+    }
+    if (!model && typeof window.buildTrainerModel === 'function') {
+      model = window.buildTrainerModel({
+        appearance: trainer.appearance,
+        gender: trainer.gender,
+      });
+    }
+  } else {
+    const typeName = descriptor?.typeName || fighter.name;
+    const type = (window.ENEMY_TYPES || []).find((entry: any) => entry.name === typeName);
+    if (type) {
+      model = descriptor?.evolved && type.evolvedBuild
+        ? type.evolvedBuild({ ally: side === 'ally' })
+        : type.build({ ally: side === 'ally' });
+    }
+  }
+  if (!model) model = buildRoomBattleFallbackModel(fighter);
+
+  const accent = typeof window.getCharacterAccentColor === 'function'
+    ? window.getCharacterAccentColor(fighter.element, side === 'ally' ? 0x86c9ff : 0xff617a)
+    : (side === 'ally' ? 0x86c9ff : 0xff617a);
+  if (typeof window.enhanceCharacterModel === 'function') {
+    window.enhanceCharacterModel(model, {
+      outlineColor: side === 'ally' ? 0x272447 : 0x2d2030,
+      accentColor: accent,
+      accentIntensity: 0.32,
+    });
+  }
+
+  const bounds = new THREE.Box3().setFromObject(model);
+  const rawHeight = bounds.max.y - bounds.min.y;
+  const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  const trainerScale = window.PLAYER_BATTLE_SCALE ?? 0.45;
+  const scale = isTrainer
+    ? trainerScale
+    : Math.max(0.48, Math.min(1.05, rawHeight > 0.1 ? Math.min(1.12 / rawHeight, 1.65 / Math.max(rawSpan, 0.1)) : 0.72));
+  model.scale.set(scale, scale, scale);
+
+  model.userData.fighter = fighter;
+  model.userData.baseScale = scale;
+  if (model.userData.characterPresentation) {
+    if (!model.userData.characterPresentation.baseScale) {
+      model.userData.characterPresentation.baseScale = new THREE.Vector3();
+    }
+    model.userData.characterPresentation.baseScale.set(scale, scale, scale);
+  }
+  model.userData.battleIdleLife = side;
+  model.userData.baseX = 0;
+  model.userData.baseZ = side === 'ally' ? 0.12 : -2.25;
+  ensureModelArmNodes(model, { name: fighter.name });
+  return model;
+}
+
+function startRoomBattlePresentation(ownTeam: PvpFighter[], otherTeam: PvpFighter[]): void {
+  (window as any).isRoomBattlePresentationActive = true;
+  document.getElementById('battle-stage-wrap')?.classList.add('room-battle-presentation');
+  clearBattleModels();
+  if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
+  updateBattleBackground();
+
+  const placeTeam = (fighters: PvpFighter[], side: 'ally' | 'enemy'): BattleObject3DLike[] => {
+    const spacing = Math.min(1.05, 4.6 / Math.max(fighters.length, 1));
+    return fighters.map((fighter, index) => {
+      const model = buildRoomBattleFighterModel(fighter, side);
+      const x = (index - (fighters.length - 1) / 2) * spacing;
+      const z = side === 'ally' ? 0.12 : -2.25;
+      model.position.set(x, 0, z);
+      model.rotation.y = side === 'ally' ? Math.PI : 0;
+      model.userData.baseX = x;
+      model.userData.baseZ = z;
+      model.userData.baseRotationY = model.rotation.y;
+      model.visible = true;
+      battleScene.add(model);
+      return model;
+    });
+  };
+
+  allyModels = placeTeam(ownTeam, 'ally');
+  enemyBattleModels = placeTeam(otherTeam, 'enemy');
+  window.allyModels = allyModels;
+  window.enemyBattleModels = enemyBattleModels;
+  window.updateRoomBattleCamera?.(ownTeam.length, otherTeam.length);
+  window.setBattleCameraMode?.('room');
+  resizeBattleCanvas();
+}
+
+function endRoomBattlePresentation(): void {
+  if (!(window as any).isRoomBattlePresentationActive) return;
+  (window as any).isRoomBattlePresentationActive = false;
+  document.getElementById('battle-stage-wrap')?.classList.remove('room-battle-presentation');
+  if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
+  clearBattleModels();
+  window.resetBattleCameraState?.();
+  updateBattleBackground();
+  resizeBattleCanvas();
+}
+window.startRoomBattlePresentation = startRoomBattlePresentation;
+window.endRoomBattlePresentation = endRoomBattlePresentation;
 
 /* ---------------------------------------------------------
    ロックオン演出 (2026/07/28 追加)

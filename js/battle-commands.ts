@@ -124,6 +124,16 @@ if (btnAllOut) {
 declare function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced?: boolean, comboPlan?: any, lockedTarget?: BattleEnemy | null): Promise<void>;
 declare function canSpendNutrients(list: Nutrient[]): boolean;
 
+function getAllyAttackMotionTiming(motionType: string): { durationMs: number; strikeDelayMs: number } {
+  const durationMs = typeof window.getAttackMotionDuration === 'function'
+    ? window.getAttackMotionDuration(motionType, false)
+    : 1150;
+  const strikeDelayMs = typeof window.getAttackMotionStrikeDelay === 'function'
+    ? window.getAttackMotionStrikeDelay(motionType, false)
+    : Math.round(durationMs * 0.55);
+  return { durationMs, strikeDelayMs };
+}
+
 /**
  * そうこうげきの実行: 参加する味方全員のモーションを同時に発火し、
  * カメラは1人ずつ寄る演出をやめ、パーティ全体が見えるワイド画面(BATTLE_CAM_ACTION_POS_WIDE)
@@ -187,6 +197,7 @@ async function executeAllOutAttack(
   }
 
   let totalDmg = 0;
+  let latestMotionEndAt = battleNow();
 
   // 2026/09/10 修正: ロックオン中に総攻撃を行い、その途中で(先に行動した仲間の一撃で)
   // ロック対象の敵が倒れると、removeEnemyFromBattle()側が「ロック中の敵が消えた」と
@@ -254,11 +265,14 @@ async function executeAllOutAttack(
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStrike === 'function') {
       window.SFX.allOutStrike(fighters.indexOf(f));
     }
+    const motionTiming = getAllyAttackMotionTiming('normal');
+    const motionStartAt = battleNow();
     if (model && typeof window.triggerAttackMotion === 'function') {
       window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', {});
     }
+    latestMotionEndAt = Math.max(latestMotionEndAt, motionStartAt + motionTiming.durationMs);
     battleActionVariant = 'wide';
-    await wait(160);
+    await wait(motionTiming.strikeDelayMs);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     if (typeof window.removeKenneyAllOutProp === 'function') {
       window.removeKenneyAllOutProp(model, kenneyProp);
@@ -276,7 +290,7 @@ async function executeAllOutAttack(
     target.hp -= dmg;
     totalDmg += dmg;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit });
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit, sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
     updateHpBar();
 
@@ -292,13 +306,13 @@ async function executeAllOutAttack(
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutFinish === 'function') window.SFX.allOutFinish();
 
   if (!battleState || battleState.enemies.length === 0) {
-    await wait(200);
+    await wait(Math.max(200, latestMotionEndAt - battleNow()));
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
     return;
   }
 
-  await wait(240);
+  await wait(Math.max(240, latestMotionEndAt - battleNow()));
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -540,7 +554,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
-  if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(fighter);
   // 2026/11/11 追加: 回復・補助のとくぎも、1カット目は本人の顔のアップ(集中線や衝撃は出さない)
   const supportCineInfo = { name: fighter.name, motion: 'normal', element: effectElement };
   if (typeof window.cineCut === 'function') window.cineCut('face', { ...supportCineInfo, caster: model, dur: 520 });
@@ -728,41 +742,36 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
-  if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(fighter);
   // 2026/11/11 追加: 1カット目 = 技を出す本人の顔のアップ(キャラごとに角度・寄り方が変わる)
   const cineMotion = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
   const cineInfo = { name: fighter.name, motion: cineMotion, element: skillElement };
-  if (typeof window.cineCut === 'function') window.cineCut('face', { ...cineInfo, caster: model, dur: 620 });
+  const faceShotMs = 440;
+  if (typeof window.cineCut === 'function') window.cineCut('face', { ...cineInfo, caster: model, dur: faceShotMs });
   // 2026/09/11 修正(バグ): 同上。通常の攻撃わざでもカットインが二重に出ていたため削除。
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(skillElement);
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(skill.name, skillElement);
   if (typeof (window as any).triggerSkillCutIn === 'function') (window as any).triggerSkillCutIn(fighter, skill.name, skillElement, false);
   logAction(fighter.name, skill.name); // 2026/10/08 追加: 戦闘ログ(テキスト)
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, skillElement);
-  await wait(360); // 顔アップから攻撃開始へ切り替わる前の間
+  await wait(faceShotMs); // 顔のカメラ移動を見せ切ってから、攻撃モーションへ移る
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
+  const motionTiming = getAllyAttackMotionTiming(motionType);
+  const motionStartAt = battleNow();
   if (typeof window.triggerAttackMotion === 'function') {
     window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement });
   }
   // 2カット目 = 技を出す本人と相手を横から追う(集中線つき)
   if (typeof window.cineCut === 'function') {
-    window.cineCut('side', { ...cineInfo, motion: motionType, caster: model, target: (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : null, dur: 520 });
+    window.cineCut('side', { ...cineInfo, motion: motionType, caster: model, target: (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : null, dur: motionTiming.strikeDelayMs });
   }
   if (typeof window.setSkillCameraStyle === 'function') {
     const cameraStyle = motionType === 'jump' || motionType === 'breath' ? 'wide'
       : motionType === 'smash' || motionType === 'bodyslam' ? 'low' : motionType === 'spin' ? 'medium' : 'close';
     window.setSkillCameraStyle(cameraStyle);
   }
-  if (typeof window.triggerSkillCameraBeat === 'function') window.triggerSkillCameraBeat(motionType === 'smash' || motionType === 'bodyslam' ? 0.26 : 0.2);
-  if (battleActionVariant === 'wide') {
-    if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_WIDE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_WIDE);
-    if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_WIDE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_WIDE);
-  } else if (battleActionVariant === 'medium') {
-    if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_MED) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_MED);
-    if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_MED) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_MED);
-  }
-  await wait(260); // 横カットを見せてから命中カットへ移る間
+  await wait(motionTiming.strikeDelayMs);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
@@ -780,6 +789,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     const hitMeshes = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
     window.cineCut('impact', { ...cineInfo, caster: model, targets: hitMeshes, power: skillCrit ? 1.5 : (skill.aoe ? 0.9 : 1.1), dur: 720 });
   }
+  if (typeof window.triggerSkillCameraBeat === 'function') window.triggerSkillCameraBeat(motionType === 'smash' || motionType === 'bodyslam' ? 0.26 : 0.2);
 
   // 攻撃系の特技は、通常攻撃との差が一目で分かるように基礎威力を底上げする。
   // 回復・補助・弱体化系はこの分岐を通らないため、効果量は変わらない。
@@ -815,7 +825,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       if (hIdx >= hits.length) return;
       const partDmg = hits[hIdx]!;
       target.hp -= partDmg;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe });
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, sourceMesh: model });
       if (typeof (window as any).spawnSlashArcFX === 'function') {
         (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9 });
       }
@@ -938,7 +948,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   }
   if (!e || e.hp <= 0) {
-    await wait(200);
+    await wait(Math.max(200, motionStartAt + motionTiming.durationMs - battleNow()));
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
     return;
@@ -961,7 +971,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   }
 
   // 着弾のアップを少し見せてから通常のカメラへ戻る(カット割りが無いときは従来どおり)
-  await wait((typeof window.cineIsActive === 'function' && window.cineIsActive()) ? 520 : 180);
+  const impactHoldMs = (typeof window.cineIsActive === 'function' && window.cineIsActive()) ? 520 : 180;
+  await wait(Math.max(impactHoldMs, motionStartAt + motionTiming.durationMs - battleNow()));
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -995,7 +1006,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   battleCameraActionLocked = true;
 
   /* ---------- 1幕: 使い手へスナップカットして「ため」をしっかり見せる ---------- */
-  if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+  if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(fighter);
   const ultCineMotion = ((fighter.typeRef && fighter.typeRef.ultimateMotion) as string | undefined) === 'breath' ? 'breath' : 'bodyslam';
   const ultCineInfo = { name: fighter.name, motion: ultCineMotion, element: ultElement };
   if (typeof window.cineCut === 'function') window.cineCut('face', { ...ultCineInfo, caster: model, dur: 900 });
@@ -1009,8 +1020,6 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
 
   /* ---------- 2幕: ワイドへ切り替えて全体攻撃を着弾させる ---------- */
   battleActionVariant = 'wide';
-  if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_WIDE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_WIDE);
-  if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_WIDE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_WIDE);
   // 2カット目 = 横から追う(2幕のワイドの代わり。回り込みながら技の発動を映す)
   if (typeof window.cineCut === 'function') {
     const firstEnemy = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
@@ -1072,7 +1081,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     totalDmg += dmg;
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.type.name}に 大ダメージ！</span>`);
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true });
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: model });
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, ultElement, { skill: true });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit);
     await wait(70);
@@ -1122,7 +1131,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       target.hp -= followDmg;
       totalDmg += followDmg;
       const tMesh2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh2, {});
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh2, { sourceMesh: model });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', false);
       await wait(60);
     }
@@ -1222,23 +1231,19 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     const moveName = (fighter.typeRef && fighter.typeRef.moveName) || `${elNames[element] || element}こうげき`;
     log(`${fighter.name}の 「${moveName}」！`);
     battleCameraActionLocked = true;
-    if (typeof window.snapCameraToSkillFocus === 'function') window.snapCameraToSkillFocus(fighter);
+    if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(fighter);
     if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(element);
   }
   await wait(180);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
+  const motionTiming = getAllyAttackMotionTiming(motionType);
+  let motionEndAt = battleNow() + motionTiming.durationMs;
   if (typeof window.triggerAttackMotion === 'function') {
     window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
   }
-  await wait(140);
+  await wait(motionTiming.strikeDelayMs);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-
-  if (element) {
-    battleActionVariant = 'close';
-    if (window.battleCameraCurrentPos && window.BATTLE_CAM_ACTION_POS_CLOSE) window.battleCameraCurrentPos.copy(window.BATTLE_CAM_ACTION_POS_CLOSE);
-    if (window.battleCameraCurrentLook && window.BATTLE_CAM_ACTION_LOOK_CLOSE) window.battleCameraCurrentLook.copy(window.BATTLE_CAM_ACTION_LOOK_CLOSE);
-  }
 
   let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
   if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
@@ -1270,7 +1275,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   }
   e.hp -= dmg;
   logDamage(e.type.name, dmg, normalCrit || elementCrit);
-  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0 });
+  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0, sourceMesh: model });
   if (typeof (window as any).spawnSlashArcFX === 'function') {
     (window as any).spawnSlashArcFX(targetMesh, element || fighter.element || 'light', { scale: (normalCrit || elementCrit) ? 1.15 : 0.88 });
   }
@@ -1283,7 +1288,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
-    await wait(200);
+    await wait(Math.max(200, motionEndAt - battleNow()));
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
     return;
@@ -1295,24 +1300,27 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--gold);">✦ ${fighter.name}の 王冠が輝いた！ もう1回こうげき！</span>`);
+    const followUpTiming = getAllyAttackMotionTiming('normal');
+    const followUpStartAt = battleNow();
+    motionEndAt = Math.max(motionEndAt, followUpStartAt + followUpTiming.durationMs);
     if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
-    await wait(200);
+    await wait(followUpTiming.strikeDelayMs);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     e.hp -= dmg;
     logDamage(e.type.name, dmg);
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, {});
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
     updateHpBar();
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
-      await wait(200);
+      await wait(Math.max(200, motionEndAt - battleNow()));
       battleActionVariant = 'default';
       battleCameraActionLocked = false;
       return;
     }
   }
 
-  await wait(240);
+  await wait(Math.max(240, motionEndAt - battleNow()));
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -1381,7 +1389,7 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
   const isBigHit = tierMult >= 1.4;
 
   e.hp -= dmg;
-  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: isBigHit });
+  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: isBigHit, sourceMesh: model });
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit);
   updateHpBar();
   log(`<span style="color:var(--gold);">魔法のフォークで ${dmg} の ダメージ！</span>`);
@@ -1973,29 +1981,24 @@ function renderItemPanel(): void {
   const itemPanelTitleEl = document.getElementById('item-panel-title');
   if (itemPanelTitleEl) itemPanelTitleEl.textContent = 'アイテム';
   if (itemPanelList) {
-    itemPanelList.innerHTML = `
+    const itemRow = (id: string, icon: string, name: string, detail: string, count: number, disabled: boolean) => `
       <div class="item-row">
-        <span>きずぐすり (のこり${consumables.potion}) HP+${POTION_HEAL}</span>
-        <button class="btn" id="btn-use-potion" ${canUsePotion ? '' : 'disabled'}>つかう</button>
-      </div>
-      ${POTION_TIERS.slice(1).filter(t => potionCount(t.key) > 0).map(t => `
-      <div class="item-row">
-        <span>${t.name} (のこり${potionCount(t.key)}) ${t.full ? 'HP全回復' : 'HP+' + t.heal}</span>
-        <button class="btn" id="btn-use-${t.key}" ${battleState ? '' : 'disabled'}>つかう</button>
-      </div>`).join('')}
-      <div class="item-row">
-        <span>ふっかつのくすり (のこり${consumables.revive}) HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活</span>
-        <button class="btn" id="btn-use-revive" ${canUseRevive ? '' : 'disabled'}>つかう</button>
-      </div>
-      ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => `
-      <div class="item-row">
-        <span>${t.name} (のこり${consumableCount(t.key)}) HP${Math.round(t.pct * 100)}%で復活</span>
-        <button class="btn" id="btn-use-${t.key}" ${canUseRevive ? '' : 'disabled'}>つかう</button>
-      </div>`).join('')}
-      <div class="item-row">
-        <span>MPのくすり (のこり${consumables.mpPotion}) MP全回復</span>
-        <button class="btn" id="btn-use-mp-potion" ${canUseMpPotion ? '' : 'disabled'}>つかう</button>
+        <span class="item-row-label">
+          <span class="item-row-icon" aria-hidden="true">${icon}</span>
+          <span class="item-row-copy"><strong>${name}</strong><small>のこり${count}　·　${detail}</small></span>
+        </span>
+        <button class="btn" id="${id}" ${disabled ? 'disabled' : ''}>つかう</button>
       </div>`;
+    itemPanelList.innerHTML = `
+      ${itemRow('btn-use-potion', '🧪', 'きずぐすり', `HP +${POTION_HEAL}`, consumables.potion, !canUsePotion)}
+      ${POTION_TIERS.slice(1).filter(t => potionCount(t.key) > 0).map(t =>
+        itemRow(`btn-use-${t.key}`, '🧪', t.name, t.full ? 'HP全回復' : `HP +${t.heal}`, potionCount(t.key), !battleState)
+      ).join('')}
+      ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活`, consumables.revive, !canUseRevive)}
+      ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
+        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseRevive)
+      ).join('')}
+      ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', 'MP全回復', consumables.mpPotion, !canUseMpPotion)}`;
     const useBtn = document.getElementById('btn-use-potion');
     if (useBtn) useBtn.addEventListener('click', () => openItemTargetSelect('potion'));
     POTION_TIERS.slice(1).forEach(t => {

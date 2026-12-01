@@ -561,6 +561,7 @@
 
 <div id="pvp-room-overlay" class="pvp-overlay" hidden>
   <section class="pvp-dialog" role="dialog" aria-modal="true" aria-labelledby="pvp-room-title">
+    <div id="pvp-battle-stage" class="pvp-battle-stage" aria-hidden="true"></div>
     <header class="pvp-dialog-header">
       <h2 id="pvp-room-title">部屋コード対戦</h2>
       <button class="btn" id="pvp-close" type="button" aria-label="対戦画面を閉じる">とじる</button>
@@ -577,11 +578,15 @@
     <p id="pvp-room-status" role="status" aria-live="polite">部屋を作るか、友だちのコードを入力してください。</p>
     <div id="pvp-battle-panel" hidden>
       <div id="pvp-team-view" class="pvp-team-view"></div>
-      <h3>このターンの行動</h3>
-      <div id="pvp-actions" class="pvp-actions"></div>
-      <button class="btn" id="pvp-submit-actions" type="button">行動を決定</button>
-      <button class="btn" id="pvp-return" type="button" hidden>島にもどる</button>
-      <ol id="pvp-battle-log" class="pvp-battle-log" aria-label="対戦ログ"></ol>
+      <div class="pvp-command-panel">
+        <h3>このターンの行動</h3>
+        <div id="pvp-actions" class="pvp-actions"></div>
+        <div class="pvp-command-buttons">
+          <button class="btn" id="pvp-submit-actions" type="button">行動を決定</button>
+          <button class="btn" id="pvp-return" type="button" hidden>島にもどる</button>
+        </div>
+        <ol id="pvp-battle-log" class="pvp-battle-log" aria-label="対戦ログ"></ol>
+      </div>
     </div>
   </section>
 </div>

@@ -1,0 +1,4 @@
+[    1509ms] [WARNING] THREE.GLTFLoader: Custom UV sets in "KHR_texture_transform" extension not yet supported. @ http://127.0.0.1:5173/@vite/client:368
+[    7500ms] [WARNING] THREE.GLTFLoader: Custom UV sets in "KHR_texture_transform" extension not yet supported. @ http://127.0.0.1:5173/@vite/client:368
+[  194234ms] [WARNING] THREE.GLTFLoader: Custom UV sets in "KHR_texture_transform" extension not yet supported. @ http://127.0.0.1:5173/@vite/client:368
+[  221264ms] [LOG] [vite] server connection lost. Polling for restart... @ http://127.0.0.1:5173/@vite/client:1090

@@ -2600,13 +2600,21 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const mesh = baseType.build();
   const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
-  // 探索中も雑魚と見分けられるよう、ボスはフィールド上でも大きく表示する。
-  // フィールドの雑魚と同じ見た目の大きさにならないよう、戦闘用倍率とは分けて
-  // 探索中のボス専用倍率を使う。モデルごとの元サイズ差も吸収するため最低値を設ける。
-  const fieldBossScale = typeof window.FIELD_BOSS_SCALE_MULT === 'number'
-    ? window.FIELD_BOSS_SCALE_MULT
-    : Math.max(3.6, bossScale + 1.3);
-  mesh.scale.set(fieldBossScale, fieldBossScale, fieldBossScale);
+  // モデルごとの元サイズをそろえ、探索中でも通常の敵よりひと目で大きく見せる。
+  const fieldBossBounds = new THREE.Box3().setFromObject(mesh);
+  const fieldBossHeight = fieldBossBounds.max.y - fieldBossBounds.min.y;
+  const fieldBossSpan = Math.max(
+    fieldBossBounds.max.x - fieldBossBounds.min.x,
+    fieldBossBounds.max.z - fieldBossBounds.min.z
+  );
+  const fieldBossTargetHeight = typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number'
+    ? window.FIELD_BOSS_TARGET_HEIGHT
+    : 2.4;
+  const fieldBossMaxSpan = 2.6;
+  const fieldBossScale = Number.isFinite(fieldBossHeight) && fieldBossHeight > 0.1
+    ? Math.min(fieldBossTargetHeight / fieldBossHeight, fieldBossSpan > 0.1 ? fieldBossMaxSpan / fieldBossSpan : 999)
+    : 2.0;
+  mesh.scale.setScalar(fieldBossScale);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
 

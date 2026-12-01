@@ -8,11 +8,14 @@ const render = fs.readFileSync(path.join(__dirname, '..', 'js/maze-render.ts'), 
 const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
 const themes = render.slice(render.indexOf('const MAZE_VISUAL_THEMES'), render.indexOf('const wallMat'));
 const stageEntries = [...themes.matchAll(/^\s*(\d+):\s*\{/gm)].map(match => Number(match[1]));
-const themeShapes = [...themes.matchAll(/wallShape: '([^']+)'/g)].map((match, index) => [index + 1, match[1]]);
+const themeShapes = [...themes.matchAll(/^\s*(\d+):\s*\{[^\n]*wallShape: '([^']+)'/gm)]
+  .map(match => [Number(match[1]), match[2]]);
+const expectedStages = [...Array.from({ length: 13 }, (_, index) => index + 1), 101, 102, 103, 104];
 
-assert.deepStrictEqual(stageEntries, Array.from({ length: 13 }, (_, index) => index + 1),
-  '全13ステージに個別の床・壁テーマがある');
-assert(/interface MazeVisualTheme/.test(render) && /pattern: 'brick' \| 'moss'/.test(render),
+assert.deepStrictEqual(stageEntries, expectedStages,
+  '通常13ステージとイベント101〜104に個別の床・壁テーマがある');
+assert(/interface MazeVisualTheme/.test(render) && /pattern: 'brick' \| 'moss'/.test(render)
+  && /'wreck' \| 'warehouse' \| 'market' \| 'space'/.test(render),
   '色だけでなくタイル模様もテーマごとに切り替える');
 assert(/function setupMazeFloor\(\): void[\s\S]*?applyMazeVisualTheme\(stageNo\)/.test(render),
   '床生成時に現在のステージテーマを反映する');
@@ -27,6 +30,9 @@ assert(/wallShape: 'frosting'/.test(themes) && /wallShape: 'crystal'/.test(theme
 assert(/function createMazeWallGeometry[\s\S]*?new THREE\.ExtrudeGeometry/.test(render)
   && /createMazeWallSegmentMesh[\s\S]*?createMazeWallGeometry/.test(maze),
   'ステージ固有の上端形状を壁ジオメトリへ適用する');
+const themedStages = new Set(themeShapes.map(([stage]) => stage));
+assert([101, 102, 103, 104].every(stage => themedStages.has(stage)),
+  '4つのイベント迷路が通常ステージ1のテーマへフォールバックしない');
 
 const threeContext = { console };
 vm.createContext(threeContext);
@@ -38,7 +44,7 @@ const wallBuilder = loadActualFunction('js/maze-render.ts', 'createMazeWallGeome
   activeMazeThemeStage: 1,
 });
 const geometrySignatures = [];
-for (let stage = 1; stage <= 13; stage++) {
+for (const stage of expectedStages) {
   wallBuilder.context.activeMazeThemeStage = stage;
   const geometry = wallBuilder.invoke(4, 2.5, 0.5);
   geometry.computeBoundingBox();
@@ -50,6 +56,6 @@ for (let stage = 1; stage <= 13; stage++) {
   geometrySignatures.push(Array.from(geometry.attributes.position.array).map(value => value.toFixed(3)).join(','));
   geometry.dispose();
 }
-assert.strictEqual(new Set(geometrySignatures).size, 13, '13ステージの壁シルエットがすべて異なる');
+assert.strictEqual(new Set(geometrySignatures).size, expectedStages.length, '通常・イベント各ステージの壁シルエットがすべて異なる');
 
-console.log('Maze visual theme tests passed: 13 palettes, tile patterns, and stage setup wiring.');
+console.log(`Maze visual theme tests passed: ${expectedStages.length} palettes, tile patterns, and stage setup wiring.`);

@@ -15,8 +15,8 @@ interface MazeVisualTheme {
   shade: string;
   light: string;
   accent: string;
-  pattern: 'brick' | 'moss' | 'sand' | 'wave' | 'ice' | 'shell' | 'ember' | 'pastry' | 'royal' | 'crystal' | 'shrine' | 'berry';
-  wallShape: 'frosting' | 'bamboo' | 'dune' | 'coral' | 'ice-spire' | 'shell-ridge' | 'flame' | 'bread' | 'battlement' | 'shrine-roof' | 'crystal' | 'canopy' | 'berry-arch';
+  pattern: 'brick' | 'moss' | 'sand' | 'wave' | 'ice' | 'shell' | 'ember' | 'pastry' | 'royal' | 'crystal' | 'shrine' | 'berry' | 'wreck' | 'warehouse' | 'market' | 'space';
+  wallShape: 'frosting' | 'bamboo' | 'dune' | 'coral' | 'ice-spire' | 'shell-ridge' | 'flame' | 'bread' | 'battlement' | 'shrine-roof' | 'crystal' | 'canopy' | 'berry-arch' | 'ship-hull' | 'storage-rack' | 'oven-arch' | 'orbit';
 }
 
 const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
@@ -33,6 +33,10 @@ const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
   11: { name: '深淵のしま', wall: '#7656a0', floor: '#334f82', mortar: '#282a58', shade: '#493b7b', light: '#9f8be0', accent: '#66d5d1', pattern: 'crystal', wallShape: 'crystal' },
   12: { name: '森のしま', wall: '#79ad5b', floor: '#527b43', mortar: '#344d36', shade: '#5e8c48', light: '#c2d979', accent: '#edc66b', pattern: 'moss', wallShape: 'canopy' },
   13: { name: 'ベリーのしま', wall: '#c27691', floor: '#785171', mortar: '#51394f', shade: '#995b78', light: '#f2b1ad', accent: '#f4d18c', pattern: 'berry', wallShape: 'berry-arch' },
+  101: { name: 'カビた難破船', wall: '#55736a', floor: '#183b3c', mortar: '#172c30', shade: '#35544e', light: '#87a79a', accent: '#5be0b8', pattern: 'wreck', wallShape: 'ship-hull' },
+  102: { name: '忘れられた倉庫', wall: '#a18a62', floor: '#584a36', mortar: '#382f26', shade: '#776243', light: '#cbb27b', accent: '#ec513e', pattern: 'warehouse', wallShape: 'storage-rack' },
+  103: { name: 'おかし工房の市場', wall: '#f0a74e', floor: '#8a492e', mortar: '#532d26', shade: '#c56c3a', light: '#ffd47c', accent: '#76bc65', pattern: 'market', wallShape: 'oven-arch' },
+  104: { name: '星くず宇宙ステーション', wall: '#42658d', floor: '#111d3b', mortar: '#10152e', shade: '#263d6e', light: '#80b9df', accent: '#f4dc77', pattern: 'space', wallShape: 'orbit' },
 };
 
 const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
@@ -203,6 +207,27 @@ function createStoneTexture(theme: MazeVisualTheme, wall: boolean): any {
           ctx.arc(left + width * (0.25 + hash(col, row + 19) * 0.5), top + height * 0.58, Math.min(width, height) * 0.12, 0, Math.PI * 2);
           ctx.fill();
           ctx.globalAlpha = 1;
+        } else if (theme.pattern === 'wreck') {
+          ctx.globalAlpha = 0.62;
+          ctx.fillRect(left + width * 0.08, top + height * 0.42, width * 0.84, 2);
+          ctx.fillRect(left + width * 0.2, top + height * 0.64, width * 0.6, 1);
+          ctx.globalAlpha = 1;
+        } else if (theme.pattern === 'warehouse') {
+          ctx.globalAlpha = 0.8;
+          ctx.fillRect(left + width * 0.58, top + height * 0.18, width * 0.3, height * 0.32);
+          ctx.globalAlpha = 1;
+        } else if (theme.pattern === 'market') {
+          ctx.globalAlpha = 0.58;
+          ctx.beginPath();
+          ctx.arc(left + width * 0.5, top + height * 0.5, Math.min(width, height) * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        } else if (theme.pattern === 'space') {
+          ctx.globalAlpha = 0.8;
+          ctx.fillRect(left + width * 0.47, top + height * 0.28, 2, 2);
+          ctx.fillRect(left + width * 0.26, top + height * 0.55, 1, 1);
+          ctx.fillRect(left + width * 0.72, top + height * 0.7, 1, 1);
+          ctx.globalAlpha = 1;
         } else {
           ctx.globalAlpha = 0.45;
           ctx.fillRect(left + width * 0.3, top + height * 0.35, width * 0.4, Math.max(2, height * 0.12));
@@ -286,6 +311,10 @@ function createMazeWallGeometry(width: number, height: number, depth: number): a
       case 'crystal': return 0.72 + 0.28 * (1 - Math.abs(2 * ((t * 4) % 1) - 1));
       case 'canopy': return 0.8 + 0.17 * (0.5 + 0.5 * wave(2, 0.1));
       case 'berry-arch': return 0.8 + 0.17 * Math.pow(Math.max(0, wave(3, 0.25)), 0.8);
+      case 'ship-hull': return 0.73 + 0.2 * (0.5 + 0.5 * wave(2, 0.12)) - 0.08 * Math.max(0, wave(5, 0.4));
+      case 'storage-rack': return Math.floor((t * 10) % 2) === 0 ? 0.92 : 0.72;
+      case 'oven-arch': return 0.78 + 0.18 * Math.pow(Math.max(0, wave(2, 0.2)), 0.6);
+      case 'orbit': return 0.7 + 0.3 * (0.5 + 0.5 * wave(6, 0.08));
     }
   };
   shape.moveTo(-horizontal / 2, 0);

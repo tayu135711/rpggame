@@ -466,6 +466,7 @@ function animate() {
     // フィールド探索
     if (typeof regenStamina === 'function') regenStamina();
     if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    if (typeof window.updateLateStageEventMechanic === 'function') window.updateLateStageEventMechanic(dt);
     // 食中毒システム (2026/08/01 追加): このelse-if節自体が「戦闘中でない」場合にしか
     // 実行されないので、戦闘中は自然にtickが呼ばれず、発動が持ち越される
     if (typeof tickFoodPoisonEffect === 'function') tickFoodPoisonEffect(dt * 1000);
@@ -490,19 +491,23 @@ function animate() {
     dx = smoothFieldMoveX;
     dz = smoothFieldMoveZ;
     const movingInput = Math.hypot(dx, dz) > 0.001;
-    if (movingInput) {
+    const eventDrift = typeof window.getLateStageEventDrift === 'function'
+      ? window.getLateStageEventDrift()
+      : { dx: 0, dz: 0 };
+    const hasMovement = movingInput || Math.hypot(eventDrift.dx, eventDrift.dz) > 0.01;
+    if (hasMovement) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
       // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
       const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
       // 2026/10/07 追加: Bダッシュ(Shift/Bキーで1.45倍速ダッシュ)
       const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
       const isDashing = typeof window.updateDashStamina === 'function'
-        ? window.updateDashStamina(dt, wantsDash, true)
-        : wantsDash;
+        ? window.updateDashStamina(dt, wantsDash && movingInput, movingInput)
+        : wantsDash && movingInput;
       const dashMult = isDashing ? 1.45 : 1.0;
       const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult;
-      const moveX = dx * moveSpeed * dt;
-      const moveZ = dz * moveSpeed * dt;
+      const moveX = (dx * moveSpeed + eventDrift.dx) * dt;
+      const moveZ = (dz * moveSpeed + eventDrift.dz) * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
       // 岩やコンテナ・壁の角に斜めに接触すると移動が完全にキャンセルされ、
       // すべるように避けられず操作性が悪かった。X軸・Z軸を別々に判定し、
@@ -520,13 +525,15 @@ function animate() {
       }
       player.position.x = nx;
       player.position.z = nz;
-      const targetAngle = Math.atan2(dx, dz);
-      let angleDelta = targetAngle - playerAngle;
-      while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
-      while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
-      playerAngle += angleDelta * (1 - Math.exp(-18 * dt));
-      player.rotation.y = playerAngle;
-      window.playerAngle = playerAngle; // 2026/09/24 修正: maze-render.tsのミニマップがwindow.playerAngleを参照するため同期する
+      if (movingInput) {
+        const targetAngle = Math.atan2(dx, dz);
+        let angleDelta = targetAngle - playerAngle;
+        while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
+        while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+        playerAngle += angleDelta * (1 - Math.exp(-18 * dt));
+        player.rotation.y = playerAngle;
+        window.playerAngle = playerAngle; // 2026/09/24 修正: maze-render.tsのミニマップがwindow.playerAngleを参照するため同期する
+      }
       // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加(島側と同じ間引き方式)。
       if (nx !== prevX || nz !== prevZ) {
         const nowMs = performance.now();
@@ -537,8 +544,8 @@ function animate() {
         }
       }
     }
-    if (!movingInput && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
-    updateWalkAnimation(player, dt, Math.hypot(dx, dz) > 0.05);
+    if (!hasMovement && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
+    updateWalkAnimation(player, dt, Math.hypot(dx * PLAYER_SPEED + eventDrift.dx, dz * PLAYER_SPEED + eventDrift.dz) > 0.05);
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
     if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(player, camera);
     updateFieldFollowers(dt);

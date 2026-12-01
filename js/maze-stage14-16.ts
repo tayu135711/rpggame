@@ -96,7 +96,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x6b5a3a, floor: 0x3d3222, bossWall: 0x4a3a24, bossFloor: 0x2a2418,
     glow: 0x6fe0b8, rock: 0x4a5a42,
     introGuide: '難破船：船長室を目指そう',
-    floorGuide: '難破船の船内：カビの道をたどって船長室へ',
+    floorGuide: '難破船：大波が横から押す。波の合間に船長室を目指そう',
     bossGuide: '船長室：カビカビ船長に立ちむかおう',
     gateLabel: '船長室へ すすみますか？',
     gateDesc: '食べ残されて 忘れられた 食べ物たちの 船長が いる場所だ',
@@ -113,7 +113,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
     glow: 0xffc86a, rock: 0x9a6f42,
     introGuide: '忘れられた倉庫：奥の事務室を目指そう',
-    floorGuide: '倉庫の棚の間：期限切れの食べ物の道をたどろう',
+    floorGuide: '倉庫：床のベルトに乗ると矢印の向きへ流される',
     bossGuide: '倉庫の事務室：たな卸し大佐に立ちむかおう',
     gateLabel: '事務室へ すすみますか？',
     gateDesc: '期限を見ずに しまいこんだ 倉庫の主が いる場所だ',
@@ -130,7 +130,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0xb8693d, floor: 0xf0c47a, bossWall: 0x8f4d31, bossFloor: 0xe3a15e,
     glow: 0xffe09b, rock: 0x98704c,
     introGuide: 'おかし工房の市場：甘い香りの奥へ進もう',
-    floorGuide: '工房の迷路：食材の箱を避けて奥へ進もう',
+    floorGuide: 'お菓子工房：赤い噴出口から周期的に熱風が吹く',
     bossGuide: '工房の大窯：大あくびフランスパン将軍に挑もう',
     gateLabel: '工房の大窯へ すすみますか？',
     gateDesc: '焼きたての香りを守る フランスパン将軍が いる場所だ',
@@ -147,7 +147,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x31506b, floor: 0x182b42, bossWall: 0x203a5b, bossFloor: 0x0d1b31,
     glow: 0x63d9ff, rock: 0x476582,
     introGuide: '星くず宇宙ステーション：中央管制室を目指そう',
-    floorGuide: '宇宙ステーションの回廊：星の信号を追って進もう',
+    floorGuide: '宇宙ステーション：光る輪の近くでは重力に引かれて回る',
     bossGuide: '中央管制室：うに大王に立ちむかおう',
     gateLabel: '中央管制室へ すすみますか？',
     gateDesc: '海の星を集めて宇宙へ逃げた うに大王がいる場所だ',
@@ -171,10 +171,217 @@ const eventKenneyCache: Record<string, Promise<any | null>> = {};
  * 2026/11/25 修正: サイズの決め方を選べるようにした(以前は「高さ」だけ)。
  *   'height' … 高さを target にそろえる(床・壁など、高さが意味を持つもの)
  *   'max'    … 一番長い辺を target にそろえる(パン・パイのような薄いものが巨大化しない)
- *   'native' … 元のサイズのまま(target は無視)。線路と電車のように、ほかのモデルとの大きさの比を保ちたいとき
+ *   'native' … 元のサイズのまま(target は無視)。ほかのモデルとの大きさの比を保ちたいとき
  * いずれも縦横同じ倍率(一様スケール)。
  */
 type EventKenneyFit = 'height' | 'max' | 'native';
+
+interface LateStageDriftZone {
+  x: number;
+  z: number;
+  dx?: number;
+  dz?: number;
+}
+
+let lateStageMechanicNo = 0;
+let lateStageMechanicElapsedMs = 0;
+let lateStageDriftZones: LateStageDriftZone[] = [];
+let lateStageMechanicMarkers: any[] = [];
+let lateStageMechanicMaterials: any[] = [];
+let lateStageMechanicWasWarning = false;
+let lateStageMechanicWasActive = false;
+let lateStageMechanicWasInside = false;
+
+function calculateLateStageEventDrift(
+  stageNo: number,
+  x: number,
+  z: number,
+  elapsedMs: number,
+  zones: LateStageDriftZone[],
+): { dx: number; dz: number } {
+  if (stageNo === 101) {
+    const phase = elapsedMs % 24000;
+    if (phase >= 14000 && phase < 19000) {
+      const direction = Math.floor(elapsedMs / 24000) % 2 === 0 ? 1 : -1;
+      return { dx: direction * 1.05, dz: 0 };
+    }
+  } else if (stageNo === 102) {
+    for (const zone of zones) {
+      if (Math.hypot(x - zone.x, z - zone.z) <= 1.9) {
+        return { dx: (zone.dx || 0) * 1.2, dz: (zone.dz || 0) * 1.2 };
+      }
+    }
+  } else if (stageNo === 103) {
+    const phase = elapsedMs % 14000;
+    if (phase >= 7200 && phase < 9800) {
+      for (const zone of zones) {
+        const dx = x - zone.x;
+        const dz = z - zone.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 0.1 && distance <= 2.8) {
+          return { dx: (dx / distance) * 1.35, dz: (dz / distance) * 1.35 };
+        }
+      }
+    }
+  } else if (stageNo === 104) {
+    for (const zone of zones) {
+      const dx = x - zone.x;
+      const dz = z - zone.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > 0.1 && distance <= 3.2) {
+        return { dx: (-dz / distance) * 0.85, dz: (dx / distance) * 0.85 };
+      }
+    }
+  }
+  return { dx: 0, dz: 0 };
+}
+
+function createLateStageMechanicMarker(x: number, z: number, color: number, arrowAngle?: number): any {
+  const marker = new THREE.Group();
+  const ringMaterial = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72 });
+  lateStageMechanicMaterials.push(ringMaterial);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(1.35, 0.08, 6, 24),
+    ringMaterial,
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.055;
+  marker.add(ring);
+  if (typeof arrowAngle === 'number') {
+    const arrowMaterial = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.86 });
+    lateStageMechanicMaterials.push(arrowMaterial);
+    [-0.75, 0, 0.75].forEach((offset) => {
+      const arrow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 0.62, 3),
+        arrowMaterial,
+      );
+      arrow.rotation.x = Math.PI / 2;
+      arrow.rotation.y = arrowAngle;
+      arrow.position.set(Math.sin(arrowAngle) * offset, 0.09, Math.cos(arrowAngle) * offset);
+      marker.add(arrow);
+    });
+  }
+  marker.position.set(x, 0, z);
+  marker.userData.ring = ring;
+  scene.add(marker);
+  stageDecorations.push(marker);
+  return marker;
+}
+
+function disposeLateStageEventMechanic(): void {
+  lateStageMechanicMaterials.forEach((material) => material.dispose());
+  lateStageMechanicMaterials = [];
+  lateStageMechanicMarkers = [];
+  lateStageDriftZones = [];
+  lateStageMechanicNo = 0;
+  lateStageMechanicElapsedMs = 0;
+  lateStageMechanicWasWarning = false;
+  lateStageMechanicWasActive = false;
+  lateStageMechanicWasInside = false;
+}
+
+function configureLateStageEventMechanic(
+  stageNo: number,
+  grid: any[][],
+  cols: number,
+  rows: number,
+  reserved: Set<string>,
+): void {
+  lateStageMechanicNo = stageNo;
+  lateStageMechanicElapsedMs = 0;
+  lateStageDriftZones = [];
+  lateStageMechanicMarkers = [];
+  lateStageMechanicWasWarning = false;
+  lateStageMechanicWasActive = false;
+  lateStageMechanicWasInside = false;
+  if (stageNo < 101 || stageNo > 104) return;
+
+  if (stageNo === 102 || stageNo === 103 || stageNo === 104) {
+    const candidates: { r: number; c: number; x: number; z: number }[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (reserved.has(`${r},${c}`)) continue;
+        const cell = grid[r]?.[c];
+        if (!cell) continue;
+        const openings = [cell.walls.N, cell.walls.S, cell.walls.E, cell.walls.W].filter((wall: boolean) => !wall).length;
+        if (openings < 1) continue;
+        candidates.push({ r, c, x: cellToWorldX(c), z: cellToWorldZ(r) });
+      }
+    }
+    candidates.sort((a, b) => {
+      const da = Math.hypot(a.c - (cols - 1) / 2, a.r - (rows - 1) / 2);
+      const db = Math.hypot(b.c - (cols - 1) / 2, b.r - (rows - 1) / 2);
+      return db - da;
+    });
+    const selected: typeof candidates = [];
+    while (candidates.length && selected.length < 2) {
+      const candidate = candidates.shift()!;
+      if (selected.every((other) => Math.hypot(candidate.x - other.x, candidate.z - other.z) >= CELL * 2)) {
+        selected.push(candidate);
+        reserved.add(`${candidate.r},${candidate.c}`);
+      }
+    }
+    lateStageDriftZones = selected.map((cell, index) => {
+      if (stageNo === 102) {
+        const direction = index === 0 ? { dx: 1, dz: 0 } : { dx: 0, dz: -1 };
+        lateStageMechanicMarkers.push(createLateStageMechanicMarker(cell.x, cell.z, 0xffb13b, direction.dx ? Math.PI / 2 : Math.PI));
+        return { x: cell.x, z: cell.z, ...direction };
+      }
+      const color = stageNo === 103 ? 0xff542e : 0x7deaff;
+      lateStageMechanicMarkers.push(createLateStageMechanicMarker(cell.x, cell.z, color));
+      return { x: cell.x, z: cell.z };
+    });
+  } else if (stageNo === 101) {
+    const centerX = cellToWorldX(Math.floor(cols / 2));
+    const centerZ = cellToWorldZ(Math.floor(rows / 2));
+    lateStageMechanicMarkers.push(createLateStageMechanicMarker(centerX, centerZ, 0x5be0b8));
+  }
+}
+
+function updateLateStageEventMechanic(dt: number): void {
+  if (currentMapMode !== 'stage' || currentStageNo !== lateStageMechanicNo || !lateStageMechanicNo) return;
+  lateStageMechanicElapsedMs += Math.max(0, dt) * 1000;
+  const playerRef = (window as any).player;
+  const inside = !!playerRef && lateStageDriftZones.some((zone) => Math.hypot(playerRef.position.x - zone.x, playerRef.position.z - zone.z) <= 3.2);
+  if (lateStageMechanicNo === 101 || lateStageMechanicNo === 103) {
+    const period = lateStageMechanicNo === 101 ? 24000 : 14000;
+    const phase = lateStageMechanicElapsedMs % period;
+    const warning = lateStageMechanicNo === 101 ? phase >= 11000 && phase < 14000 : phase >= 4600 && phase < 7200;
+    const active = lateStageMechanicNo === 101 ? phase >= 14000 && phase < 19000 : phase >= 7200 && phase < 9800;
+    if (warning && !lateStageMechanicWasWarning) {
+      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '船が大きく傾く……波がくる！' : 'オーブンが赤く光る……熱風に注意！');
+    }
+    if (active && !lateStageMechanicWasActive) {
+      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '大波！ 横から押し流される！' : '熱風が噴き出した！');
+    }
+    lateStageMechanicWasWarning = warning;
+    lateStageMechanicWasActive = active;
+  } else if (lateStageMechanicNo === 104 && inside && !lateStageMechanicWasInside) {
+    if (typeof window.showToast === 'function') window.showToast('重力の渦に近づいた！ その場で円を描くように引かれる……');
+  }
+  lateStageMechanicWasInside = inside;
+  lateStageMechanicMarkers.forEach((marker, index) => {
+    const ring = marker.userData.ring;
+    if (!ring) return;
+    const pulse = 0.5 + 0.5 * Math.sin(lateStageMechanicElapsedMs / 650 + index);
+    ring.material.opacity = 0.4 + pulse * 0.45;
+    ring.scale.setScalar(0.88 + pulse * 0.16);
+  });
+}
+
+(window as any).updateLateStageEventMechanic = updateLateStageEventMechanic;
+(window as any).disposeLateStageEventMechanic = disposeLateStageEventMechanic;
+(window as any).getLateStageEventDrift = () => {
+  const playerRef = (window as any).player;
+  if (!playerRef || currentMapMode !== 'stage' || currentStageNo !== lateStageMechanicNo) return { dx: 0, dz: 0 };
+  return calculateLateStageEventDrift(
+    lateStageMechanicNo,
+    playerRef.position.x,
+    playerRef.position.z,
+    lateStageMechanicElapsedMs,
+    lateStageDriftZones,
+  );
+};
 
 /* ---------------------------------------------------------
    飾り・小物の当たり判定 (2026/11/25 追加)
@@ -331,6 +538,51 @@ function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, row
   }
 }
 
+function buildEventWarehouseRack(): any {
+  const rack = new THREE.Group();
+  const frame = new THREE.MeshStandardMaterial({ color: 0x30363b, roughness: 0.82, metalness: 0.35 });
+  const shelf = new THREE.MeshStandardMaterial({ color: 0x72787a, roughness: 0.78, metalness: 0.2 });
+  const crateColors = [0x9b7042, 0x735338, 0xb18a52];
+  const addBox = (w: number, h: number, d: number, material: any, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    rack.add(mesh);
+    return mesh;
+  };
+  [-1.05, 0, 1.05].forEach((x) => addBox(0.12, 3.8, 0.12, frame, x, 1.9, 0));
+  [0.55, 1.65, 2.75].forEach((y) => addBox(2.2, 0.12, 0.68, shelf, 0, y, 0));
+  crateColors.forEach((color, i) => {
+    const material = new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true });
+    const x = i === 1 ? 0.45 : -0.5;
+    const y = i === 2 ? 2.15 : 1.05;
+    addBox(0.72, 0.72, 0.56, material, x, y, 0);
+    const label = addBox(0.28, 0.2, 0.025, new THREE.MeshBasicMaterial({ color: 0xd64b3f }), x, y + 0.08, 0.3);
+    label.name = 'warehouse-expired-label';
+  });
+  return rack;
+}
+
+function spawnEventWarehouseRacks(parent: any, cols: number, rows: number): void {
+  const extentX = cols * CELL * 0.5;
+  const extentZ = rows * CELL * 0.5;
+  const placements = [
+    { x: -extentX * 0.35, z: -extentZ - 1.3, rotation: 0 },
+    { x: extentX * 0.35, z: -extentZ - 1.3, rotation: 0 },
+    { x: -extentX * 0.35, z: extentZ + 1.3, rotation: Math.PI },
+    { x: extentX * 0.35, z: extentZ + 1.3, rotation: Math.PI },
+    { x: -extentX - 1.3, z: 0, rotation: Math.PI / 2 },
+    { x: extentX + 1.3, z: 0, rotation: -Math.PI / 2 },
+  ];
+  placements.forEach(({ x, z, rotation }) => {
+    const rack = buildEventWarehouseRack();
+    rack.position.set(x, 0, z);
+    rack.rotation.y = rotation;
+    parent.add(rack);
+  });
+}
+
 function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number): any {
   if (stageNo !== 102 && stageNo !== 103 && stageNo !== 104) return null;
   const group = new THREE.Group();
@@ -353,15 +605,7 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
   });
 
   if (stageNo === 102) {
-    // 迷路の壁は後から生成されるため、列車は外周の駅に限定する。
-    // 屋根や柱を迷路内へ置くとカメラを塞ぐので、背景のランドマークだけにする。
-    const stationZ = -rows * CELL * 0.5 - 1.1;
-    // 線路(1.0×4.0)と電車(1.2〜1.4幅)は元から同じ縮尺。共通の倍率で揃える(以前は線路だけ約4倍大きく、地面にも沈んでいた)
-    const TRAIN_SET_SCALE = 0.5;
-    for (let i = -2; i <= 2; i++) addEventKenneyProp(group, 102, 'railroad-straight.glb', 0, i * 2.0, stationZ, TRAIN_SET_SCALE, 0, 'native');
-    addEventKenneyProp(group, 102, 'train-locomotive-a.glb', 0, -2.2, stationZ, TRAIN_SET_SCALE, 0, 'native');
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0, 0.2, stationZ, TRAIN_SET_SCALE, 0, 'native');
-    addEventKenneyProp(group, 102, 'train-carriage-box.glb', 0, 2.3, stationZ, TRAIN_SET_SCALE, 0, 'native');
+    spawnEventWarehouseRacks(group, cols, rows);
   } else if (stageNo === 103) {
     addEventKenneyProp(group, 103, 'cake.glb', 2.4, -5.4, -5.2, 1.0, 0.2);
     addEventKenneyProp(group, 103, 'pie.glb', 1.8, 5.2, -4.8, 1.0, -0.3);
@@ -640,6 +884,8 @@ function setupLateStageFloor1(no: number) {
       spawnEnemy(cellToWorldX(c), cellToWorldZ(r), pool);
       spawned++;
     }
+
+    configureLateStageEventMechanic(no, grid, cols, rows, used);
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
       label: t.gateLabel,

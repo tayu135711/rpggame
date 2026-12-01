@@ -2633,6 +2633,7 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
 --------------------------------------------------------- */
 function clearStageObjects(): void {
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
+  if (typeof (window as any).disposeLateStageEventMechanic === 'function') (window as any).disposeLateStageEventMechanic();
   // 2026/09/09 追加(ダンジョン探索刷新 Phase2): applyStageMazeSize()でステージ別に
   // window.MAZE_COLS/MAZE_ROWSを書き換えるようになったため、そのステージから離れた後も
   // 値が残り続け、次に入った(サイズ指定のない)ステージの床・ミニマップ・座標変換が

@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v110'; // 2026/11/30: 台本(記憶喪失の廃止・14〜16の厚み)・最後の食卓・重複音声整理
+const CACHE_VERSION = 'v111'; // 2026/12/01: イベント迷路刷新・倉庫用未使用モデル整理
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -48,11 +48,6 @@ const PRECACHE_URLS = [
   './images/models/blocky/Textures/texture-j.png',
   './images/models/events/102/floor.glb',
   './images/models/events/102/wall-low.glb',
-  './images/models/events/102/roof-flat-square.glb',
-  './images/models/events/102/column-thin.glb',
-  './images/models/events/102/railroad-straight.glb',
-  './images/models/events/102/train-locomotive-a.glb',
-  './images/models/events/102/train-carriage-box.glb',
   './images/models/events/102/Textures/colormap.png',
   './images/models/events/103/floor.glb',
   './images/models/events/103/wall-low.glb',

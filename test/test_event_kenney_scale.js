@@ -41,23 +41,21 @@ function glbSize(file) {
   return [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
 }
 
-const trainScale = Number((/const TRAIN_SET_SCALE = ([0-9.]+)/.exec(maze) || [])[1]);
 const calls = [];
 for (const m of maze.matchAll(/addEventKenneyProp\(group, (\d+), '([^']+)', ([^;]*)\);/g)) {
   const args = m[3].split(',').map(a => a.trim());
   const [target, , , scale, , fit] = args;
   calls.push({
     stage: m[1], file: m[2], target: Number(target),
-    scale: scale === undefined ? 1 : (scale === 'TRAIN_SET_SCALE' ? trainScale : Number(scale)),
+    scale: scale === undefined ? 1 : Number(scale),
     fit: fit ? fit.replace(/'/g, '') : 'max',
   });
 }
 
 const checks = [];
-checks.push(['小物の配置が見つかる(14件以上)', calls.length >= 14]);
+checks.push([`市場・宇宙ステーションの小物配置が見つかる(${calls.length}件)`, calls.length >= 12]);
 
 let worst = { name: '', size: 0 };
-const trainScales = new Set();
 for (const c of calls) {
   const sz = glbSize(path.join(root, 'images/models/events', c.stage, c.file));
   let fitScale = 1;
@@ -65,10 +63,9 @@ for (const c of calls) {
   else if (c.fit === 'max') fitScale = c.target / Math.max(...sz);
   const finalMax = Math.max(...sz) * fitScale * c.scale;
   if (finalMax > worst.size) worst = { name: `${c.stage}/${c.file}`, size: finalMax };
-  if (/railroad|train-/.test(c.file)) { trainScales.add(`${c.fit}:${fitScale * c.scale}`); }
 }
 checks.push([`どの小物も最長辺が4m以内(最大: ${worst.name} ${worst.size.toFixed(2)}m)`, worst.size <= 4.0]);
-checks.push(['線路と電車は同じ倍率(縮尺がそろっている)', trainScales.size === 1 && Number.isFinite(trainScale)]);
+checks.push(['倉庫ステージは列車ではなく専用ラックでテーマを表現する', /function buildEventWarehouseRack/.test(maze) && !/railroad-straight\.glb|train-locomotive-a\.glb|train-carriage-box\.glb/.test(maze)]);
 
 checks.push(['読み込み補正を pivot(外側のグループ)で包んでいる', /const pivot = new THREE\.Group\(\);[\s\S]*?pivot\.add\(root\);\s*resolve\(pivot\)/.test(maze)]);
 const wallFn = /function addEventKenneyMazeWall[\s\S]*?\n}\n/.exec(maze)[0];

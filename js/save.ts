@@ -72,9 +72,27 @@ interface SerializedMonster extends SerializedFighterCommon {
 
 /** 食中毒キューのシリアライズ形式 */
 interface SerializedPendingPoison {
-  severityKey: string;
+  severityKey: 'EXPIRED' | 'SPOILED';
   delayRemaining: number;
   name: string | null;
+}
+
+function sanitizePendingFoodPoisons(value: unknown): SerializedPendingPoison[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry): SerializedPendingPoison[] => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return [];
+    const candidate = entry as Record<string, unknown>;
+    if (candidate.severityKey !== 'EXPIRED' && candidate.severityKey !== 'SPOILED') return [];
+    if (typeof candidate.delayRemaining !== 'number'
+        || !Number.isInteger(candidate.delayRemaining)
+        || candidate.delayRemaining < 0
+        || candidate.delayRemaining > 1) return [];
+    return [{
+      severityKey: candidate.severityKey,
+      delayRemaining: candidate.delayRemaining,
+      name: typeof candidate.name === 'string' ? candidate.name : null,
+    }];
+  });
 }
 
 /** EXステージ状態のシリアライズ形式 */
@@ -665,10 +683,10 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // --- 食中毒の発動待ちキュー (2026/08/02 追加) ---
   if (typeof pendingFoodPoisons !== 'undefined') {
-    pendingFoodPoisons = (data.pendingFoodPoisons || []).map((p: SerializedPendingPoison) => ({
+    pendingFoodPoisons = sanitizePendingFoodPoisons(data.pendingFoodPoisons).map(p => ({
       severityKey: p.severityKey,
-      delayRemaining: p.delayRemaining || 0,
-      name: p.name || null,
+      delayRemaining: p.delayRemaining,
+      name: p.name || undefined,
     }));
   }
 

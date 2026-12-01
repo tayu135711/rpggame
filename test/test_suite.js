@@ -41,6 +41,7 @@ console.log('=== RPG Game Automated Test Suite ===\n');
 console.log('--- 1. Save / Load & Migration Tests ---');
 
 const migrateSaveData = loadActualFunction('js/save.ts', 'migrateSaveData').invoke;
+const sanitizePendingFoodPoisons = loadActualFunction('js/save.ts', 'sanitizePendingFoodPoisons').invoke;
 
 test('migrateSaveData: v1データを最新バージョン(v3)へマイグレーションできる', () => {
   const v1Data = { version: 1, coins: 100, party: [] };
@@ -95,6 +96,23 @@ const storyRuntime = loadActualFunction('js/story.ts', 'showDialogueOnce', {
   saveGame: () => { mockSaved = true; },
 });
 const showDialogueOnce = storyRuntime.invoke;
+
+test('sanitizePendingFoodPoisons: 有効なキューだけを復元し、遅延値を検証する', () => {
+  const restored = sanitizePendingFoodPoisons([
+    { severityKey: 'SPOILED', delayRemaining: 0, name: 'サバ' },
+    { severityKey: 'EXPIRED', delayRemaining: 1, name: null },
+    { severityKey: 'UNKNOWN', delayRemaining: 0, name: '不明' },
+    { severityKey: 'SPOILED', delayRemaining: 2, name: '遅延しすぎ' },
+    { severityKey: 'SPOILED', delayRemaining: -1, name: '負の遅延' },
+    { severityKey: 'SPOILED', delayRemaining: 0.5, name: '小数の遅延' },
+    null,
+  ]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(restored)), [
+    { severityKey: 'SPOILED', delayRemaining: 0, name: 'サバ' },
+    { severityKey: 'EXPIRED', delayRemaining: 1, name: null },
+  ]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sanitizePendingFoodPoisons({}))), []);
+});
 
 test('showDialogueOnce: 会話完了後にフラグがセットされセーブされる', () => {
   storyRuntime.context.storyFlags = storyFlags = {};

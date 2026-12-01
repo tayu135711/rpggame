@@ -79,6 +79,59 @@ console.log('\n[初回だけ流れる]');
   check('一度見たあとは、予約しても流れない(2周目以降)', win.playEndingIfPending(() => after++) === false && after === 1);
 }
 
+console.log('\n[最後の食卓(スタッフロールの直前)]');
+{
+  // 会話システム(showDialogueOnce)は、story.ts と同じ約束(見たら即コールバック・見ていなければ会話→フラグ保存→コールバック)の替え玉で確認する
+  const { win, calls, doc } = makeWorld();
+  const shown = [];
+  win.STORY = { finalFeast: ['dummy-1', 'dummy-2'] };
+  win.BGM_PATHS = { title: 'audio/title.mp3', island: 'audio/island.mp3' };
+  let finishDialogue = null;
+  win.showDialogueOnce = (key, lines, cb) => {
+    if (win.storyFlags[key]) { cb && cb(); return; }
+    shown.push(key);
+    finishDialogue = () => { win.storyFlags[key] = true; cb && cb(); };
+  };
+  let after = 0;
+  win.queueEnding();
+  check('食卓がある時、予約があれば流れる(true)', win.playEndingIfPending(() => after++) === true);
+  check('先に食卓の会話が出て、まだスタッフロールは出ていない', shown.join() === 'finalFeast' && !doc.getElementById('ending-overlay') && after === 0);
+  check('食卓の間は、のどかな曲(island.mp3)が流れる', calls.bgm[0] === 'audio/island.mp3', calls.bgm.join());
+  finishDialogue();
+  check('会話が終わると、スタッフロールが出る(タイトル曲に切り替わる)', !!doc.getElementById('ending-overlay') && calls.bgm[calls.bgm.length - 1] === 'audio/title.mp3' && after === 0);
+  doc.querySelector('.ending-skip').click();
+  check('スタッフロールを閉じると、島へ戻る処理が1回だけ呼ばれる', after === 1);
+}
+{
+  // 食卓を見たあと(フラグあり)や、会話システムが無い時は、すぐスタッフロールへ進む
+  const { win, doc } = makeWorld();
+  win.STORY = { finalFeast: ['dummy'] };
+  win.storyFlags.finalFeast = true;
+  win.showDialogueOnce = (key, lines, cb) => { if (win.storyFlags[key]) { cb && cb(); return; } throw new Error('見た後は会話を出さない'); };
+  win.queueEnding();
+  check('食卓を見た後は、会話を出さずにスタッフロールへ進む', win.playEndingIfPending(() => {}) === true && !!doc.getElementById('ending-overlay'));
+}
+{
+  const { win, doc } = makeWorld(); // STORY も showDialogueOnce も無い世界
+  win.queueEnding();
+  check('会話システムが無くても、スタッフロールは流れる(食卓は飛ばす)', win.playEndingIfPending(() => {}) === true && !!doc.getElementById('ending-overlay'));
+}
+{
+  const story = read('js/story.ts');
+  const i = story.indexOf('  finalFeast: [');
+  const block = i >= 0 ? story.slice(i, story.indexOf('\n  ],', i)) : '';
+  const n = (block.match(/^\s{4}(\{|')/gm) || []).length;
+  check('台本 finalFeast がある(10〜20行)', i >= 0 && n >= 10 && n <= 20, String(n));
+  check('登場は、あなた・タケオ・スイートポテト・麹の精(4人固定)', ['あなた', 'タケオ', 'スイートポテト', '麹の精'].every(s => block.includes(`name: '${s}'`)));
+  check('4原則のうち「洗う」「加熱」「冷やす」が会話に出る', block.includes('手を洗') && block.includes('火を通') && block.includes('冷や'));
+  check('旅の目的(うまいもの探し)が回収される', block.includes('うまいものを探して'));
+  check('主人公のセリフに「ぼく」「わたし」が無い(性別に依存しない)', !/name: 'あなた', text: '[^']*(ぼく|わたし)/.test(block));
+  check('ending.ts が食卓(finalFeast)を、スタッフロールの前に出す', (() => {
+    const e = read('js/ending.ts');
+    return e.includes("showDialogueOnce('finalFeast'") && e.includes('playFinalFeastThen(() => showEnding(after))');
+  })());
+}
+
 console.log('\n[つなぎ込み]');
 const bui = read('js/battle-ui.ts');
 check('島へ戻る処理が、エンディングを流したあとに島を開く', bui.includes('window.playEndingIfPending(openIsland)') && bui.includes('const openIsland = () =>'));

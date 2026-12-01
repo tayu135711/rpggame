@@ -14,7 +14,7 @@ assert.deepEqual(
   groups.map(group => [...group.querySelectorAll(':scope > button')].map(button => button.id)),
   [
     ['btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo'],
-    ['btn-open-cooking', 'btn-decoration-mode', 'btn-open-ally-draw-hut'],
+    ['btn-open-cooking', 'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut'],
     ['btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save'],
   ],
 );

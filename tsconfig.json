@@ -26,6 +26,8 @@
     "js/config.ts",
     "js/appearance-chooser.ts",
     "js/battle-coop.ts",
+    "js/pvp-battle.ts",
+    "js/online-room.ts",
     "js/graphics-settings.ts",
     "js/island-compost.ts",
     "js/island-discovery.ts",

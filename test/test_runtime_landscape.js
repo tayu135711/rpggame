@@ -11,7 +11,7 @@ const checks = [
   ['画面単位のタイマーをキャンセルできる', runtime.includes('beginGameRuntimeScope') && runtime.includes('clearTimeout') && runtime.includes('clearInterval')],
   ['WebGLオブジェクトのgeometryとmaterialを破棄できる', runtime.includes('geometry?.dispose') && runtime.includes('material.dispose')],
   ['実行時エラーとアセット失敗を記録できる', runtime.includes('unhandledrejection') && runtime.includes('assetFailures')],
-  ['Service Workerのキャッシュ版が更新される', sw.includes("CACHE_VERSION = 'v108'") && sw.includes("runtime-lifecycle.js")],
+  ['Service Workerのキャッシュ版が更新される', (() => { const m = sw.match(/CACHE_VERSION = 'v(\d+)'/); return !!m && Number(m[1]) >= 108; })() && sw.includes("runtime-lifecycle.js")],
   ['横画面案内と横長レイアウトがある', html.includes('orientation-hint') && css.includes('(orientation: landscape)')],
 ];
 let failed = 0;

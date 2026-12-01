@@ -537,6 +537,7 @@
         <div class="island-menu-section" data-menu-section="play">
           <div class="island-menu-section-title">あそぶ・つくる</div>
           <button class="btn island-menu-action" id="btn-open-cooking"><span>料理・おべんとう</span><span id="island-meal-status" class="island-menu-badge">未作成</span></button>
+          <button class="btn" id="btn-open-pvp">部屋コード対戦</button>
           <button class="btn" id="btn-decoration-mode">島をデコる</button>
           <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
         </div>
@@ -556,6 +557,33 @@
   <div id="island-canvas-wrap">
     <canvas id="island-canvas"></canvas>
   </div>
+</div>
+
+<div id="pvp-room-overlay" class="pvp-overlay" hidden>
+  <section class="pvp-dialog" role="dialog" aria-modal="true" aria-labelledby="pvp-room-title">
+    <header class="pvp-dialog-header">
+      <h2 id="pvp-room-title">部屋コード対戦</h2>
+      <button class="btn" id="pvp-close" type="button" aria-label="対戦画面を閉じる">とじる</button>
+    </header>
+    <div id="pvp-room-setup">
+      <p>部屋を作ってコードを友だちに伝えるか、受け取ったコードを入力してください。</p>
+      <div class="pvp-room-controls">
+        <button class="btn" id="pvp-create-room" type="button">部屋を作る</button>
+        <label for="pvp-room-code">部屋コード</label>
+        <input id="pvp-room-code" type="text" inputmode="text" autocomplete="off" maxlength="4" placeholder="K7QX">
+        <button class="btn" id="pvp-join-room" type="button">部屋に入る</button>
+      </div>
+    </div>
+    <p id="pvp-room-status" role="status" aria-live="polite">部屋を作るか、友だちのコードを入力してください。</p>
+    <div id="pvp-battle-panel" hidden>
+      <div id="pvp-team-view" class="pvp-team-view"></div>
+      <h3>このターンの行動</h3>
+      <div id="pvp-actions" class="pvp-actions"></div>
+      <button class="btn" id="pvp-submit-actions" type="button">行動を決定</button>
+      <button class="btn" id="pvp-return" type="button" hidden>島にもどる</button>
+      <ol id="pvp-battle-log" class="pvp-battle-log" aria-label="対戦ログ"></ol>
+    </div>
+  </section>
 </div>
 
 <!-- ========================================================

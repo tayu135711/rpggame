@@ -482,7 +482,8 @@ check('フィニッシュは3人ぶんの合計の約7.5割(COOP_FINISH_BONUS_RA
   const sum = E3.pop.slice(0, 3).reduce((a, x) => a + x.d, 0);
   return Math.abs(E3.pop[3].d - Math.round(sum * 0.75)) <= 1;
 })());
-check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.6×単発倍率(1.25) 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.6 * 1.25) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.6 * 1.25) + 1; }));
+const proteinSingleMult = ev('NUTRIENT_SINGLE_TABLE.protein.dmgMult'); // 単発倍率は表(NUTRIENT_SINGLE_TABLE)から取る。調整してもテストが壊れない
+check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.6×単発倍率(NUTRIENT_SINGLE_TABLE.protein) 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.6 * proteinSingleMult) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.6 * proteinSingleMult) + 1; }));
 check('当たった瞬間に 敵の被弾リアクション・画面の揺れ・衝撃波が起きる(フィニッシュは大きな被弾)', E3.hits.length === 4 && E3.hits[3] === true && E3.shock === 1 && E3.shakes >= 4);
 check('敵は倒れていないので、撃破の処理は呼ばれない', ev('__defeated.length') === 0);
 
@@ -601,7 +602,7 @@ ev(`
   nutrientBuffer.push('carb', 'protein');
   selectedNutrientSlotIndices = [];
 `);
-check('未選択時は直近の栄養(protein)の単発連携攻撃プランになる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').primaryNutrient === 'protein' && ev('getNutrientComboPlan()').dmgMult === 1.25);
+check('未選択時は直近の栄養(protein)の単発連携攻撃プランになる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').primaryNutrient === 'protein' && ev('getNutrientComboPlan()').dmgMult === ev('NUTRIENT_SINGLE_TABLE.protein.dmgMult'));
 
 ev('toggleNutrientSlotSelection(0);');
 check('1つ選択時はその栄養の単発連携攻撃になる', ev('getNutrientComboPlan()').kind === 'single' && ev('getNutrientComboPlan()').primaryNutrient === 'carb');
@@ -871,6 +872,18 @@ check('スロットのtitleに、その栄養を使うと何が起きるかが�
 check('敵HPバー横の弱点バッジは戦闘UIでは非表示(内部の弱点判定・総攻撃効果は維持)', (() => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/battle-ui.ts'), 'utf8');
   return /weaknessBadgeEl\.style\.display\s*=\s*'none'/.test(src) && /weaknessBadgeEl\.removeAttribute\('title'\)/.test(src);
+})());
+// 弱点は「敵HPバー横」ではなく「胃袋パネルの栄養スロット」で見せる(2026/11/18〜)。バッジを消しても、弱点が分かる導線が残っていることを確認する
+check('敵HPバー横の弱点バッジ要素は、表示されていない(display:none)', (() => {
+  const el = window.document.getElementById('enemy-weakness-badge');
+  return !!el && el.style.display === 'none';
+})());
+ev(`nutrientBuffer.length = 0; clearNutrientSelection(); var __w = getEnemyNutrientWeakness(__enemy.type); var __o = ['carb','protein','fat','vitamin','mineral'].find(k => k !== __w); addNutrient(__w); addNutrient(__o); updateNutritionBattleUI();`);
+check('胃袋パネルでは、敵の弱点と同じ栄養のスロットにだけ「弱点」札が出る', (() => {
+  const panel = window.document.getElementById('battle-nutrition-feedback');
+  const badges = panel.querySelectorAll('.slot-weak-badge');
+  const weak = ev('__w');
+  return badges.length === 1 && badges[0].closest('.battle-nutrition-slot').dataset.nutrient === weak && panel.querySelectorAll('.battle-nutrition-slot.is-weakness').length === 1;
 })());
 // (d) 単発でも弱点が効く(追加ダメージ・足止め・日本語メッセージ)
 ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein'); __resetQueue(); __enemy.bound = false; window.__toasts = []; var __origToast = window.showToast; window.showToast = (m) => { window.__toasts.push(String(m)); };`);

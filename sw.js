@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v109'; // 2026/11/30: 重複音声整理・UI調整
+const CACHE_VERSION = 'v110'; // 2026/11/30: 台本(記憶喪失の廃止・14〜16の厚み)・最後の食卓・重複音声整理
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -145,6 +145,8 @@ const PRECACHE_URLS = [
   './js/battle-ui.js',
   './js/battle-commands.js',
   './js/battle-coop.js',
+  './js/pvp-battle.js',
+  './js/online-room.js',
   './js/graphics-settings.js', // 2026/10/16 追加: 画質・FPS・まぶしさの設定
   './js/appearance-chooser.js', // 2026/10/19 追加: 主人公の見た目選択(性別+3Dプレビュー)
   './js/main.js',

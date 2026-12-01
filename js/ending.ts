@@ -3,6 +3,7 @@
    2026/11/20 新規追加
 
    ・ステージ16の最後の1体(のこりび菌王)を倒し、麹の精が仲間になったあと、島へ戻る直前に1回だけ流れる。
+     (2026/11/30〜: その前に「最後の食卓」の会話 STORY.finalFeast を1回だけ挟む)
      (battle-ui.ts の returnToIslandAfterBoss が playEndingIfPending() を呼ぶ)
    ・流れたかどうかは storyFlags.endingSeen に保存する。2周目以降のステージ16クリアでは流れない。
    ・黒い画面に文字が下から上へ流れるだけの簡単なつくり。「スキップ」はいつでも押せる。
@@ -137,10 +138,21 @@ function queueEnding(): void {
 }
 
 /** 島へ戻る処理から呼ぶ。流す予定があれば流して true を返す(閉じた後に after が呼ばれる) */
+/**
+ * 2026/11/30 追加: スタッフロールの直前に、最後の食卓(STORY.finalFeast)を1回だけ流す。
+ * 会話システム(showDialogueOnce)と STORY.finalFeast が無い時、または既に見た時は、すぐスタッフロールへ進む。
+ */
+function playFinalFeastThen(next: () => void): void {
+  const canPlay = typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && !!(STORY as any).finalFeast;
+  if (!canPlay) { next(); return; }
+  if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined' && (BGM_PATHS as any).island) playBgm((BGM_PATHS as any).island);
+  showDialogueOnce('finalFeast', (STORY as any).finalFeast, next);
+}
+
 function playEndingIfPending(after: () => void): boolean {
   if (!endingPending) return false;
   endingPending = false;
-  showEnding(after);
+  playFinalFeastThen(() => showEnding(after));
   return true;
 }
 

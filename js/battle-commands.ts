@@ -156,6 +156,11 @@ async function executeAllOutAttack(
   // ここを暗黙の currentEnemy() 任せにすると、途中の targetIdx 更新で別の敵へ移る。
   const lockedTargetSnapshot = queuedAllOutLockedTarget || forcedTarget;
   queuedAllOutLockedTarget = null;
+  // 2026/12/02 修正: ロックしたかどうかも、ここで1回だけ取り出してすぐ false へ戻す。
+  // 以前は queuedAllOutWasLocked が残ったままだったので、次にロックしていない
+  // 総攻撃まで「ロック中の総攻撃」扱いになっていた。lockedTarget と同じ扱いにする。
+  const wasLockedAtStart = queuedAllOutWasLocked;
+  queuedAllOutWasLocked = false;
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStart === 'function') window.SFX.allOutStart();
   updateAllyHpList();
 
@@ -215,7 +220,7 @@ async function executeAllOutAttack(
   // 変化やtargetIdxのずれに影響されない)。
   // 2026/12/02 修正: 「ロック中の総攻撃」になるのは、押した瞬間に本当にロックオンしていた時だけ。
   // (以前は選択中の敵を必ず渡していたので、ロックしていなくても常にこの扱いになっていた)
-  const lockedEnemyAtStart: BattleEnemy | null = queuedAllOutWasLocked ? lockedTargetSnapshot : null;
+  const lockedEnemyAtStart: BattleEnemy | null = wasLockedAtStart ? lockedTargetSnapshot : null;
 
   let enemyRotation = 0;
   if (!lockedEnemyAtStart) {

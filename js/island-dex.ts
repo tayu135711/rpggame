@@ -1947,7 +1947,7 @@ function updateInventoryUI() {
         { icon: '<span class="icon-coin"></span>', label: 'コイン', value: String((typeof coins === 'number') ? coins : 0) },
         { icon: '<span class="icon-diamond"></span>', label: 'ダイヤ', value: String((typeof diamonds === 'number') ? diamonds : 0) },
         // 2026/11/19 変更: 証はEXステージ用なので、EXを隠している間は表示しない
-        ...(window.FEATURE_FLAGS?.exStages ? [{ icon: '<span class="icon-kanji-badge">証</span>', label: '証', value: String((typeof stageProofs === 'number') ? stageProofs : 0) }] : []),
+        ...(window.FEATURE_FLAGS?.exStages ? [{ icon: '<span class="icon-proof"></span>', label: '証', value: String((typeof stageProofs === 'number') ? stageProofs : 0) }] : []),
       ],
     },
     {

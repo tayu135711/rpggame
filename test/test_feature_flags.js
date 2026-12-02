@@ -78,7 +78,7 @@ check('ステージ11の解放ヒントが、EXを隠している間は「ステ
 check('やること帳の「証の祭壇に挑戦する」は、EXを隠している間は出ない', /if \(window\.FEATURE_FLAGS\?\.exStages\) \{\n\s*entries\.push\(\{\n\s*id: 'ex-stage'/.test(read('js/island-todo.ts')));
 const dexSrc = read('js/island-dex.ts');
 check('ボックスの「屋台におすそわけ」は、イベントを隠している間は出ない', /const shareBtnHtml = window\.FEATURE_FLAGS\?\.eventStages && /.test(dexSrc));
-check('プロフィールの「証」は、EXを隠している間は出ない', /\.\.\.\(window\.FEATURE_FLAGS\?\.exStages \? \[\{ icon: '<span class="icon-kanji-badge">証<\/span>'/.test(dexSrc));
+check('プロフィールの「証」は、EXを隠している間は出ない', /\.\.\.\(window\.FEATURE_FLAGS\?\.exStages \? \[\{ icon: '<span class="icon-proof"><\/span>'/.test(dexSrc));
 
 /* ---------------------------------------------------------
    2. 主人公の見た目

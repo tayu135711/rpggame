@@ -1,9 +1,27 @@
 const PVP_VERSION = 1;
 const PVP_TIMEOUT_MS = 60_000;
 const PVP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** 対戦のはじめの背景(通常戦闘のステージ番号。1 = ケーキのしま) */
+const PVP_DEFAULT_BG_STAGE = 1;
+
+type PvpOutcome = 'win' | 'lose' | 'draw';
+
+/** 自分のキャラクターの、カードに出す情報(相手には送らない) */
+interface PvpOwnMeta {
+  icon: string;
+  level: number;
+}
+
+/** 演出を見ている間に、相手が先に次のターンの行動を送ってきた場合の取り置き */
+interface PvpPendingCommand {
+  round: number;
+  actions: PvpAction[];
+}
 
 let pvpSocket: WebSocket | null = null;
 let pvpTimeout: number | null = null;
+let pvpDeadline = 0;
+let pvpTimerHandle: number | null = null;
 let pvpLocalNonce = 0;
 let pvpRemoteNonce: number | null = null;
 let pvpLocalName = '';
@@ -11,28 +29,58 @@ let pvpRemoteName = '';
 let pvpLocalTeam: PvpTeam | null = null;
 let pvpRemoteTeam: PvpTeam | null = null;
 let pvpBattleState: PvpBattleState | null = null;
+/** 画面に出しているHP/MP。演出中は1回の攻撃ごとに減らし、終わったら pvpBattleState と同じにする */
+let pvpView: PvpBattleState | null = null;
 let pvpLocalActions: PvpAction[] | null = null;
 let pvpRemoteActions: PvpAction[] | null = null;
+let pvpPendingRemote: PvpPendingCommand | null = null;
 let pvpParent = false;
 let pvpFinished = false;
 let pvpResolving = false;
 let pvpPresentationEpoch = 0;
 let pvpStageAnchor: Comment | null = null;
+let pvpBarAnchor: Comment | null = null;
+let pvpMovedButtons: Array<{ el: HTMLElement; display: string }> = [];
+let pvpSavedSkillClass = '';
+/** このターンに行動する(生きている)味方の番号と、すでに選んだ行動。通常戦闘と同じく1人ずつ順番に選ぶ */
+let pvpCmdOrder: number[] = [];
+let pvpCmdPicked: PvpAction[] = [];
+let pvpTargetIdx: number | null = null;
+let pvpOwnMeta: PvpOwnMeta[] = [];
+let pvpBgStage = PVP_DEFAULT_BG_STAGE;
 
 const pvpOverlay = document.getElementById('pvp-room-overlay') as HTMLDivElement | null;
 const pvpSetup = document.getElementById('pvp-room-setup') as HTMLDivElement | null;
 const pvpBattle = document.getElementById('pvp-battle-panel') as HTMLDivElement | null;
 const pvpBattleStage = document.getElementById('pvp-battle-stage') as HTMLDivElement | null;
+const pvpBottomHost = document.getElementById('pvp-bottom-host') as HTMLDivElement | null;
 const pvpCodeInput = document.getElementById('pvp-room-code') as HTMLInputElement | null;
 const pvpStatus = document.getElementById('pvp-room-status') as HTMLParagraphElement | null;
-const pvpTeamView = document.getElementById('pvp-team-view') as HTMLDivElement | null;
-const pvpActionsView = document.getElementById('pvp-actions') as HTMLDivElement | null;
-const pvpSubmitButton = document.getElementById('pvp-submit-actions') as HTMLButtonElement | null;
+const pvpTurnChip = document.getElementById('pvp-turn-chip') as HTMLDivElement | null;
+const pvpTimerChip = document.getElementById('pvp-timer-chip') as HTMLDivElement | null;
+const pvpBgButton = document.getElementById('pvp-bg-button') as HTMLButtonElement | null;
+const pvpBgPanel = document.getElementById('pvp-bg-panel') as HTMLDivElement | null;
+const pvpBgList = document.getElementById('pvp-bg-list') as HTMLDivElement | null;
+const pvpResult = document.getElementById('pvp-result') as HTMLDivElement | null;
+const pvpResultTitle = document.getElementById('pvp-result-title') as HTMLDivElement | null;
+const pvpResultMessage = document.getElementById('pvp-result-message') as HTMLDivElement | null;
 const pvpReturnButton = document.getElementById('pvp-return') as HTMLButtonElement | null;
 const pvpLog = document.getElementById('pvp-battle-log') as HTMLOListElement | null;
 
+/** 通常戦闘のコマンド欄のうち、対戦では使わないボタン(対戦中だけ隠す) */
+const PVP_UNUSED_COMMAND_IDS = ['btn-all-out', 'btn-item', 'btn-capture', 'btn-run', 'btn-magic-fork'];
+
 function pvpSetStatus(message: string): void {
   if (pvpStatus) pvpStatus.textContent = message;
+}
+
+function pvpEscapeHtml(value: unknown): string {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** 画面下の帯(通常戦闘の「行動ステータス」)に一言出す。相手の名前が入ることがあるのでエスケープする */
+function pvpActionStatus(message: string, tone: 'action' | 'result' | 'support' = 'action'): void {
+  if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus(pvpEscapeHtml(message), tone);
 }
 
 function pvpMountBattleStage(): void {
@@ -46,11 +94,67 @@ function pvpMountBattleStage(): void {
   }
   pvpBattleStage.appendChild(stage);
   pvpOverlay.classList.add('is-battle');
+  pvpMountCommandBar();
   window.requestAnimationFrame(() => window.resizeBattleCanvas?.());
+}
+
+/**
+ * 通常戦闘の下部コマンド欄(コマンドボタン+味方HPカード)を対戦画面へ移して使う。
+ * 同じ要素なので見た目は通常戦闘と完全に同じ。ただし中のボタンには通常戦闘の処理が
+ * 結び付いているため、キャプチャ段階で先にクリックを受け取り、対戦用の処理だけを動かす。
+ */
+function pvpMountCommandBar(): void {
+  const bar = document.getElementById('battle-bottom-bar');
+  if (!bar || !pvpBottomHost) {
+    throw new Error('対戦のコマンド欄を読み込めませんでした。ゲームを再読み込みしてください。');
+  }
+  if (!pvpBarAnchor) {
+    pvpBarAnchor = document.createComment('battle-bottom-bar-home');
+    bar.parentNode?.insertBefore(pvpBarAnchor, bar);
+    bar.addEventListener('click', pvpOnBarClick, true);
+    pvpMovedButtons = PVP_UNUSED_COMMAND_IDS.flatMap((id) => {
+      const el = document.getElementById(id);
+      return el ? [{ el, display: el.style.display }] : [];
+    });
+    pvpMovedButtons.forEach(({ el }) => { el.style.display = 'none'; });
+    pvpSavedSkillClass = document.getElementById('btn-skill')?.className || '';
+  }
+  pvpBottomHost.appendChild(bar);
+}
+
+function pvpExitCommandBar(): void {
+  const bar = document.getElementById('battle-bottom-bar');
+  if (!bar || !pvpBarAnchor) return;
+  bar.removeEventListener('click', pvpOnBarClick, true);
+  pvpBarAnchor.parentNode?.insertBefore(bar, pvpBarAnchor.nextSibling);
+  pvpBarAnchor.remove();
+  pvpBarAnchor = null;
+  pvpMovedButtons.forEach(({ el, display }) => { el.style.display = display; });
+  pvpMovedButtons = [];
+  const skillButton = document.getElementById('btn-skill') as HTMLButtonElement | null;
+  if (skillButton && pvpSavedSkillClass) skillButton.className = pvpSavedSkillClass;
+  const allyList = document.getElementById('ally-hp-list');
+  if (allyList) allyList.innerHTML = '';
+  const actionStatus = document.getElementById('battle-action-status');
+  if (actionStatus) {
+    actionStatus.textContent = '';
+    delete actionStatus.dataset.tone;
+  }
+  ['btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-cmd-back'].forEach((id) => {
+    const button = document.getElementById(id) as HTMLButtonElement | null;
+    if (button) button.disabled = false;
+  });
+  const enemyRow = document.getElementById('enemy-target-row');
+  if (enemyRow) {
+    enemyRow.innerHTML = '';
+    enemyRow.style.display = '';
+    enemyRow.removeEventListener('click', pvpOnEnemyRowClick);
+  }
 }
 
 function pvpExitBattleStage(): void {
   pvpPresentationEpoch++;
+  pvpExitCommandBar();
   if (typeof window.endRoomBattlePresentation === 'function') window.endRoomBattlePresentation();
   const stage = document.getElementById('battle-stage-wrap');
   if (stage && pvpStageAnchor?.parentNode) {
@@ -64,32 +168,68 @@ function pvpExitBattleStage(): void {
 
 function pvpReset(): void {
   pvpExitBattleStage();
-  if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
-  pvpTimeout = null;
+  pvpFinished = false;
+  pvpClearTimeout();
+  pvpStopTimerHud();
   pvpRemoteNonce = null;
   pvpRemoteName = '';
   pvpLocalTeam = null;
   pvpRemoteTeam = null;
   pvpBattleState = null;
+  pvpView = null;
   pvpLocalActions = null;
   pvpRemoteActions = null;
+  pvpPendingRemote = null;
   pvpParent = false;
-  pvpFinished = false;
   pvpResolving = false;
+  pvpCmdOrder = [];
+  pvpCmdPicked = [];
+  pvpTargetIdx = null;
+  pvpOwnMeta = [];
+  pvpBgStage = PVP_DEFAULT_BG_STAGE;
   if (pvpLog) pvpLog.replaceChildren();
   if (pvpBattle) pvpBattle.hidden = true;
   if (pvpSetup) pvpSetup.hidden = false;
-  if (pvpSubmitButton) pvpSubmitButton.disabled = false;
-  if (pvpReturnButton) pvpReturnButton.hidden = true;
+  if (pvpResult) pvpResult.hidden = true;
+  if (pvpBgPanel) pvpBgPanel.hidden = true;
+  pvpBgButton?.setAttribute('aria-expanded', 'false');
+}
+
+function pvpClearTimeout(): void {
+  if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
+  pvpTimeout = null;
+  pvpDeadline = 0;
+  pvpUpdateTimerHud();
 }
 
 function pvpArmTimeout(message: string, onTimeout: () => void): void {
   if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
+  pvpDeadline = Date.now() + PVP_TIMEOUT_MS;
   pvpTimeout = window.setTimeout(() => {
     pvpTimeout = null;
+    pvpDeadline = 0;
+    pvpUpdateTimerHud();
     if (!pvpFinished) onTimeout();
   }, PVP_TIMEOUT_MS);
   pvpSetStatus(message);
+  pvpUpdateTimerHud();
+}
+
+/** 右上の「のこり ◯秒」。相手の返事を待っている間や、相手が先に選び終えた間だけ出す */
+function pvpUpdateTimerHud(): void {
+  if (!pvpTimerChip) return;
+  if (pvpDeadline === 0 || pvpFinished || !pvpBattleState) {
+    pvpTimerChip.hidden = true;
+    return;
+  }
+  const remain = Math.max(0, Math.ceil((pvpDeadline - Date.now()) / 1000));
+  pvpTimerChip.textContent = `のこり ${remain}秒`;
+  pvpTimerChip.hidden = false;
+}
+
+function pvpStopTimerHud(): void {
+  if (pvpTimerHandle !== null) window.clearInterval(pvpTimerHandle);
+  pvpTimerHandle = null;
 }
 
 function pvpRandomNonce(): number {
@@ -120,6 +260,12 @@ function pvpWebSocketUrl(code: string): string {
   return url.toString();
 }
 
+/** HPは整数に丸めて送る(戦闘中の小数HPが「23.2505…」のまま画面に出ていたため)。生きているなら最低1 */
+function pvpWholeHp(hp: number, maxHp: number): number {
+  if (!(hp > 0)) return 0;
+  return Math.max(1, Math.min(Math.max(1, Math.round(maxHp)), Math.round(hp)));
+}
+
 function pvpBuildLocalTeam(): PvpTeam {
   if (typeof getPlayerFighters !== 'function' || typeof getFreshnessEffects !== 'function') {
     throw new Error('パーティ情報を読み込めませんでした。ゲームを再読み込みしてください。');
@@ -144,10 +290,10 @@ function pvpBuildLocalTeam(): PvpTeam {
     return {
       name: fighter.name,
       element: fighter.element || 'nature',
-      hp: Math.max(0, Math.min(fighter.maxHp, fighter.hp)),
-      maxHp: fighter.maxHp,
-      mp: Math.max(0, fighter.mp),
-      maxMp: fighter.maxMp,
+      hp: pvpWholeHp(fighter.hp, fighter.maxHp),
+      maxHp: Math.max(1, Math.round(fighter.maxHp)),
+      mp: Math.max(0, Math.min(Math.floor(fighter.maxMp), Math.floor(fighter.mp))),
+      maxMp: Math.max(0, Math.floor(fighter.maxMp)),
       atk: fighter.atk * getFreshnessEffects(fighter).atkMult,
       spd: typeof fighter.spd === 'number' ? fighter.spd : 10,
       critChance: 0,
@@ -158,6 +304,15 @@ function pvpBuildLocalTeam(): PvpTeam {
   if (!pvpFighters.some((fighter) => fighter.hp > 0)) {
     throw new Error('HPが残っているキャラクターがいないため、対戦できません。');
   }
+  pvpOwnMeta = fighters.map((fighter) => {
+    let icon = '';
+    try {
+      icon = typeof getFighterIconUrl === 'function' ? getFighterIconUrl(fighter) || '' : '';
+    } catch {
+      icon = '';
+    }
+    return { icon, level: fighter.level || 0 };
+  });
 
   return { name: pvpLocalName, fighters: pvpFighters };
 }
@@ -272,6 +427,22 @@ function pvpSendParty(): void {
   pvpSend({ t: 'party', fighters: pvpLocalTeam.fighters });
 }
 
+function pvpOwnSide(): PvpSide {
+  return pvpParent ? 'parent' : 'child';
+}
+
+function pvpOtherSide(): PvpSide {
+  return pvpParent ? 'child' : 'parent';
+}
+
+function pvpIsLocalSide(side: PvpSide): boolean {
+  return (side === 'parent') === pvpParent;
+}
+
+function pvpCloneState(state: PvpBattleState): PvpBattleState {
+  return { parent: pvpCloneTeam(state.parent), child: pvpCloneTeam(state.child), round: state.round };
+}
+
 function pvpStartBattle(): void {
   if (!pvpLocalTeam || !pvpRemoteTeam || pvpRemoteNonce === null || pvpBattleState) return;
   pvpParent = pvpLocalNonce > pvpRemoteNonce;
@@ -282,16 +453,24 @@ function pvpStartBattle(): void {
   };
   try {
     pvpMountBattleStage();
-    const ownTeam = pvpParent ? pvpBattleState.parent : pvpBattleState.child;
-    const otherTeam = pvpParent ? pvpBattleState.child : pvpBattleState.parent;
+    const ownTeam = pvpBattleState[pvpOwnSide()];
+    const otherTeam = pvpBattleState[pvpOtherSide()];
     if (typeof window.startRoomBattlePresentation !== 'function') {
       throw new Error('3D対戦の準備ができていません。ゲームを再読み込みしてください。');
     }
     window.startRoomBattlePresentation(ownTeam.fighters, otherTeam.fighters);
+    // パーティ交換用に張った60秒のタイマーが残ったままだと、最初の行動を考えている間に対戦が中止されてしまう
+    pvpClearTimeout();
+    pvpView = pvpCloneState(pvpBattleState);
+    pvpApplyBackground(PVP_DEFAULT_BG_STAGE);
+    pvpBuildBackgroundList();
     if (pvpSetup) pvpSetup.hidden = true;
     if (pvpBattle) pvpBattle.hidden = false;
-    pvpSetStatus(`${pvpRemoteName} と対戦中 — 1ターン目`);
-    pvpRenderBattle();
+    document.getElementById('enemy-target-row')?.addEventListener('click', pvpOnEnemyRowClick);
+    pvpSetStatus(`${pvpRemoteName} と対戦中`);
+    pvpStopTimerHud();
+    pvpTimerHandle = window.setInterval(pvpUpdateTimerHud, 250);
+    pvpBeginCommands();
   } catch (error) {
     pvpExitBattleStage();
     throw error;
@@ -307,131 +486,354 @@ function pvpAppendLog(message: string): void {
   pvpLog.scrollTop = pvpLog.scrollHeight;
 }
 
-function pvpRenderTeam(team: PvpTeam, heading: string): HTMLElement {
-  const section = document.createElement('section');
-  section.className = 'pvp-team';
-  const title = document.createElement('h3');
-  title.textContent = `${heading} — ${team.name}`;
-  section.appendChild(title);
+/* ---------- 背景(通常戦闘のステージ背景から、ふたりで選ぶ) ---------- */
 
-  team.fighters.forEach((fighter) => {
-    const card = document.createElement('div');
-    card.className = `pvp-fighter${fighter.hp <= 0 ? ' is-fainted' : ''}`;
-    const name = document.createElement('strong');
-    name.textContent = `${fighter.name} (${fighter.element})`;
-    const hp = document.createElement('span');
-    hp.textContent = `HP ${fighter.hp}/${fighter.maxHp}`;
-    const meter = document.createElement('progress');
-    meter.max = Math.max(1, fighter.maxHp);
-    meter.value = Math.max(0, fighter.hp);
-    meter.setAttribute('aria-label', `${fighter.name} HP`);
-    const mp = document.createElement('span');
-    mp.textContent = `MP ${fighter.mp}/${fighter.maxMp}`;
-    card.append(name, hp, meter, mp);
-    if (fighter.hp <= 0) {
-      const fainted = document.createElement('span');
-      fainted.className = 'pvp-fainted-label';
-      fainted.textContent = 'たおれた';
-      card.appendChild(fainted);
-    }
-    section.appendChild(card);
+function pvpBackgroundStages(): Array<{ no: number; name: string }> {
+  return typeof STAGES !== 'undefined' ? STAGES.map((stage) => ({ no: stage.no, name: stage.name })) : [];
+}
+
+function pvpApplyBackground(stageNo: number): void {
+  pvpBgStage = stageNo;
+  window.setRoomBattleBackground?.(stageNo);
+  pvpBgList?.querySelectorAll<HTMLButtonElement>('button[data-stage]').forEach((button) => {
+    const selected = Number(button.dataset.stage) === stageNo;
+    button.setAttribute('aria-checked', String(selected));
+    button.classList.toggle('is-selected', selected);
   });
-  return section;
 }
 
-function pvpRenderBattle(): void {
-  if (!pvpBattleState || !pvpTeamView) return;
-  const ownSide: PvpSide = pvpParent ? 'parent' : 'child';
-  const ownTeam = ownSide === 'parent' ? pvpBattleState.parent : pvpBattleState.child;
-  const otherTeam = ownSide === 'parent' ? pvpBattleState.child : pvpBattleState.parent;
-  pvpTeamView.replaceChildren(
-    pvpRenderTeam(ownTeam, 'あなた'),
-    pvpRenderTeam(otherTeam, 'あいて'),
-  );
-  pvpRenderActions(ownTeam, otherTeam);
+function pvpBuildBackgroundList(): void {
+  if (!pvpBgList) return;
+  const colors = typeof STAGE_THEME_COLORS !== 'undefined' ? STAGE_THEME_COLORS : {};
+  const fallback = typeof STAGE_THEME_DEFAULT !== 'undefined' ? STAGE_THEME_DEFAULT : ['#9aa3ad', '#5f6870'];
+  pvpBgList.replaceChildren(...pvpBackgroundStages().map((stage) => {
+    const [top, bottom] = colors[stage.no] || fallback;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pvp-bg-option';
+    button.dataset.stage = String(stage.no);
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', 'false');
+    const chip = document.createElement('span');
+    chip.className = 'pvp-bg-chip';
+    chip.style.background = `linear-gradient(180deg, ${top}, ${bottom})`;
+    chip.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.className = 'pvp-bg-name';
+    label.textContent = stage.name;
+    button.append(chip, label);
+    return button;
+  }));
+  pvpApplyBackground(pvpBgStage);
 }
 
-function pvpRenderActions(ownTeam: PvpTeam, otherTeam: PvpTeam): void {
-  if (!pvpActionsView || !pvpSubmitButton) return;
-  pvpActionsView.replaceChildren();
-  pvpSubmitButton.hidden = Boolean(pvpLocalActions);
-  if (pvpLocalActions) {
-    pvpSubmitButton.disabled = true;
-    pvpSetStatus(`あいての選択をまっています… (${Math.ceil(PVP_TIMEOUT_MS / 1000)}秒)`);
+function pvpPickBackground(stageNo: number): void {
+  if (!pvpBattleState || pvpFinished || stageNo === pvpBgStage) return;
+  const stage = pvpBackgroundStages().find((entry) => entry.no === stageNo);
+  if (!stage) return;
+  try {
+    pvpSend({ t: 'bg', stage: stageNo });
+  } catch (error) {
+    pvpSetStatus(error instanceof Error ? error.message : '背景を相手に送れませんでした。');
     return;
   }
-  pvpSubmitButton.disabled = false;
+  pvpApplyBackground(stageNo);
+  pvpAppendLog(`背景を「${stage.name}」に変えました。`);
+  if (pvpBgPanel) pvpBgPanel.hidden = true;
+  pvpBgButton?.setAttribute('aria-expanded', 'false');
+}
 
-  ownTeam.fighters.forEach((fighter, fighterIdx) => {
-    if (fighter.hp <= 0) return;
-    const row = document.createElement('label');
-    row.className = 'pvp-action-row';
-    const name = document.createElement('span');
+function pvpReceiveBackground(stageNo: unknown): void {
+  if (!pvpBattleState || pvpFinished) return;
+  const stage = pvpBackgroundStages().find((entry) => entry.no === stageNo);
+  if (!stage) throw new Error('相手が選んだ背景が正しくありません。');
+  if (stage.no === pvpBgStage) return;
+  pvpApplyBackground(stage.no);
+  pvpAppendLog(`${pvpRemoteName} が背景を「${stage.name}」に変えました。`);
+}
+
+/* ---------- 画面(通常戦闘と同じ味方HPカード・敵ターゲット行) ---------- */
+
+function pvpHpClass(ratio: number): string {
+  return ratio < 0.25 ? 'critical' : ratio < 0.5 ? 'low' : '';
+}
+
+function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): HTMLElement {
+  const ratio = fighter.maxHp > 0 ? Math.max(0, fighter.hp / fighter.maxHp) : 0;
+  const mpRatio = fighter.maxMp > 0 ? Math.min(1, Math.max(0, fighter.mp / fighter.maxMp)) : 0;
+  const hpNum = Math.max(0, Math.ceil(fighter.hp));
+  const state = ratio < 0.25 ? 'critical' : ratio < 0.5 ? 'low' : 'safe';
+
+  const card = document.createElement('div');
+  card.className = `ally-card${fighter.hp <= 0 ? ' fainted' : ''}${active ? ' active' : ''} hp-state-${state}`;
+  card.dataset.idx = String(idx);
+  card.setAttribute('aria-label', `${fighter.name} HP ${hpNum}/${Math.ceil(fighter.maxHp)}`);
+
+  const left = document.createElement('div');
+  left.className = 'ally-card-left';
+  const iconWrap = document.createElement('div');
+  iconWrap.className = 'ally-card-icon-wrap';
+  iconWrap.style.position = 'relative';
+  const meta = pvpOwnMeta[idx];
+  if (meta?.icon) {
+    const icon = document.createElement('img');
+    icon.className = 'ally-card-icon';
+    icon.src = meta.icon;
+    icon.alt = fighter.name;
+    iconWrap.appendChild(icon);
+  }
+  left.appendChild(iconWrap);
+  if (meta?.level) {
+    const level = document.createElement('div');
+    level.className = 'ally-card-level';
+    level.textContent = `Lv.${meta.level}`;
+    left.appendChild(level);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'ally-card-body';
+  const name = document.createElement('div');
+  name.className = 'ally-card-name';
+  name.textContent = fighter.name;
+
+  const hpRow = document.createElement('div');
+  hpRow.className = 'hp-row';
+  const hpLabel = document.createElement('div');
+  hpLabel.className = 'hp-label';
+  hpLabel.textContent = 'HP';
+  const hpOuter = document.createElement('div');
+  hpOuter.className = 'hpbar-outer small';
+  const hpInner = document.createElement('div');
+  hpInner.className = `hpbar-inner ${pvpHpClass(ratio)}`.trim();
+  hpInner.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
+  hpOuter.appendChild(hpInner);
+  const hpValue = document.createElement('div');
+  hpValue.className = 'hp-num';
+  hpValue.textContent = String(hpNum);
+  hpRow.append(hpLabel, hpOuter, hpValue);
+
+  const apRow = document.createElement('div');
+  apRow.className = 'ap-row';
+  const apLabel = document.createElement('div');
+  apLabel.className = 'ap-label';
+  apLabel.textContent = 'MP';
+  const apOuter = document.createElement('div');
+  apOuter.className = 'ap-bar-outer';
+  const apInner = document.createElement('div');
+  apInner.className = 'ap-inner';
+  apInner.style.width = `${Math.round(mpRatio * 100)}%`;
+  apOuter.appendChild(apInner);
+  const apValue = document.createElement('div');
+  apValue.className = 'ap-val';
+  apValue.textContent = String(Math.floor(fighter.mp));
+  apRow.append(apLabel, apOuter, apValue);
+
+  body.append(name, hpRow, apRow);
+  card.append(left, body);
+  return card;
+}
+
+function pvpRenderAllyCards(): void {
+  const list = document.getElementById('ally-hp-list');
+  if (!list || !pvpView) return;
+  const activeIdx = pvpActiveFighterIdx();
+  list.replaceChildren(...pvpView[pvpOwnSide()].fighters.map(
+    (fighter, idx) => pvpCreateAllyCard(fighter, idx, idx === activeIdx),
+  ));
+}
+
+function pvpRenderEnemyRow(): void {
+  const row = document.getElementById('enemy-target-row');
+  if (!row || !pvpView) return;
+  const commanding = !pvpIsLocked();
+  row.style.display = 'flex';
+  row.replaceChildren(...pvpView[pvpOtherSide()].fighters.map((fighter, idx) => {
+    const alive = fighter.hp > 0;
+    const isTarget = commanding && alive && idx === pvpTargetIdx;
+    const chip = document.createElement('div');
+    chip.className = `enemy-target-chip${isTarget ? ' active' : ''}${alive ? '' : ' fainted'}`;
+    chip.dataset.idx = String(idx);
+    chip.title = `${fighter.name}：${alive ? `HP ${Math.ceil(fighter.hp)}/${Math.ceil(fighter.maxHp)}` : 'たおれた'}`;
+    chip.setAttribute('aria-label', chip.title + (isTarget ? ' ロック中' : ''));
+    if (isTarget) {
+      const lock = document.createElement('span');
+      lock.className = 'enemy-target-lock';
+      lock.setAttribute('aria-hidden', 'true');
+      lock.textContent = 'ロック中';
+      chip.appendChild(lock);
+    }
+    const name = document.createElement('div');
+    name.className = 'enemy-target-name';
     name.textContent = fighter.name;
-    const action = document.createElement('select');
-    action.dataset.fighterIdx = String(fighterIdx);
-    action.setAttribute('aria-label', `${fighter.name}の行動`);
-    const attack = document.createElement('option');
-    attack.value = 'attack';
-    attack.textContent = 'こうげき';
-    action.appendChild(attack);
-    const skill = fighter.skills[0];
-    if (skill) {
-      const skillOption = document.createElement('option');
-      skillOption.value = 'skill';
-      skillOption.textContent = `${skill.name} (MP ${skill.mpCost})`;
-      skillOption.disabled = fighter.mp < skill.mpCost;
-      action.appendChild(skillOption);
-    }
-    const defend = document.createElement('option');
-    defend.value = 'defend';
-    defend.textContent = 'ぼうぎょ';
-    action.appendChild(defend);
+    const outer = document.createElement('div');
+    outer.className = 'hpbar-outer mini';
+    const inner = document.createElement('div');
+    const ratio = fighter.maxHp > 0 ? Math.max(0, fighter.hp / fighter.maxHp) : 0;
+    inner.className = `hpbar-inner ${pvpHpClass(ratio)}`.trim();
+    inner.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
+    outer.appendChild(inner);
+    chip.append(name, outer);
+    return chip;
+  }));
+}
 
-    const target = document.createElement('select');
-    target.dataset.targetFor = String(fighterIdx);
-    target.setAttribute('aria-label', `${fighter.name} のターゲット`);
-    otherTeam.fighters.forEach((opponent, targetIdx) => {
-      if (opponent.hp <= 0) return;
-      const option = document.createElement('option');
-      option.value = String(targetIdx);
-      option.textContent = `${opponent.name} (HP ${opponent.hp})`;
-      target.appendChild(option);
-    });
-    target.disabled = target.options.length === 0;
-    action.addEventListener('change', () => {
-      target.disabled = action.value === 'defend' || target.options.length === 0;
-    });
-    row.append(name, action, target);
-    pvpActionsView.appendChild(row);
+function pvpRefreshHud(): void {
+  if (pvpTurnChip && pvpView) pvpTurnChip.textContent = `ターン ${pvpView.round}`;
+  pvpRenderAllyCards();
+  pvpRenderEnemyRow();
+}
+
+/* ---------- コマンド(通常戦闘と同じ「1人ずつ えらぶ」流れ) ---------- */
+
+function pvpIsLocked(): boolean {
+  return !pvpBattleState || pvpFinished || pvpResolving || pvpLocalActions !== null;
+}
+
+function pvpActiveFighterIdx(): number | null {
+  if (pvpIsLocked()) return null;
+  return pvpCmdOrder[pvpCmdPicked.length] ?? null;
+}
+
+/** いま狙っている相手。たおれていたら、生きている先頭の相手にきりかえる */
+function pvpEnsureTarget(): number | null {
+  if (!pvpBattleState) return null;
+  const enemies = pvpBattleState[pvpOtherSide()].fighters;
+  if (pvpTargetIdx !== null && (enemies[pvpTargetIdx]?.hp ?? 0) > 0) return pvpTargetIdx;
+  const next = enemies.findIndex((fighter) => fighter.hp > 0);
+  pvpTargetIdx = next >= 0 ? next : null;
+  return pvpTargetIdx;
+}
+
+function pvpBeginCommands(): void {
+  if (!pvpBattleState) return;
+  pvpCmdOrder = [];
+  pvpBattleState[pvpOwnSide()].fighters.forEach((fighter, idx) => {
+    if (fighter.hp > 0) pvpCmdOrder.push(idx);
   });
+  pvpCmdPicked = [];
+  pvpEnsureTarget();
+  pvpUpdateCommandUI();
 }
 
-function pvpCollectActions(): PvpAction[] {
-  if (!pvpBattleState) throw new Error('対戦状態がありません。');
-  const ownTeam = pvpParent ? pvpBattleState.parent : pvpBattleState.child;
-  const controls = pvpActionsView?.querySelectorAll<HTMLSelectElement>('select[data-fighter-idx]') || [];
-  return Array.from(controls, (control) => {
-    const fighterIdx = Number(control.dataset.fighterIdx);
-    if (control.value === 'defend') return { fighterIdx, type: 'defend' as const };
-    const target = pvpActionsView?.querySelector<HTMLSelectElement>(`select[data-target-for="${fighterIdx}"]`);
-    if (!target || target.disabled || target.value === '') {
-      throw new Error(`${ownTeam.fighters[fighterIdx]!.name} のターゲットを選んでください。`);
+function pvpUpdateCommandUI(): void {
+  const attack = document.getElementById('btn-normal-atk') as HTMLButtonElement | null;
+  const skillButton = document.getElementById('btn-skill') as HTMLButtonElement | null;
+  const defend = document.getElementById('btn-defend') as HTMLButtonElement | null;
+  const back = document.getElementById('btn-cmd-back') as HTMLButtonElement | null;
+  const activeIdx = pvpActiveFighterIdx();
+  const fighter = activeIdx === null || !pvpBattleState ? null : pvpBattleState[pvpOwnSide()].fighters[activeIdx] ?? null;
+  const hasTarget = pvpEnsureTarget() !== null;
+
+  if (attack) attack.disabled = !fighter || !hasTarget;
+  if (defend) defend.disabled = !fighter;
+  if (back) back.disabled = pvpIsLocked() || pvpCmdPicked.length === 0;
+  if (skillButton) {
+    const skillTextEl = document.getElementById('skill-text');
+    const badgeEl = document.getElementById('skill-element-badge');
+    const skill = fighter?.skills[0];
+    if (fighter && skill) {
+      const emoji = fighter.element === 'fire' ? '🔥' : fighter.element === 'water' ? '💧'
+        : fighter.element === 'nature' ? '🌿' : fighter.element === 'light' ? '✨'
+        : fighter.element === 'dark' ? '💀' : '⚡';
+      skillButton.className = `btn cmd skill-btn element-${fighter.element}`;
+      skillButton.dataset.element = fighter.element;
+      if (badgeEl) badgeEl.textContent = emoji;
+      if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
+      skillButton.title = `${skill.name} (消費MP: ${skill.mpCost})`;
+      skillButton.disabled = fighter.mp < skill.mpCost || !hasTarget;
+    } else {
+      skillButton.className = `btn cmd skill-btn mp-short element-${fighter?.element || 'normal'}`;
+      if (badgeEl) badgeEl.textContent = '🔒';
+      if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
+      skillButton.title = fighter ? 'まだ とくぎを おぼえていないよ' : '';
+      skillButton.disabled = true;
     }
-    if (control.value === 'skill') {
-      const skill = ownTeam.fighters[fighterIdx]!.skills[0];
-      if (!skill || ownTeam.fighters[fighterIdx]!.mp < skill.mpCost) {
-        throw new Error('とくぎに必要なMPが足りません。');
-      }
-      return { fighterIdx, type: 'skill' as const, targetIdx: Number(target.value), skillId: skill.id };
-    }
-    return { fighterIdx, type: 'attack' as const, targetIdx: Number(target.value) };
-  });
+  }
+
+  if (fighter) {
+    pvpActionStatus(`「${fighter.name}」は どうする？`);
+  } else if (pvpLocalActions) {
+    pvpActionStatus('あいての選択を まっています…', 'support');
+  }
+  pvpRefreshHud();
 }
 
-function pvpIsLocalSide(side: PvpSide): boolean {
-  return (side === 'parent') === pvpParent;
+function pvpChooseAction(type: PvpActionType): void {
+  const idx = pvpActiveFighterIdx();
+  if (idx === null || !pvpBattleState) return;
+  const fighter = pvpBattleState[pvpOwnSide()].fighters[idx];
+  if (!fighter) return;
+
+  if (type === 'defend') {
+    pvpCmdPicked.push({ fighterIdx: idx, type: 'defend' });
+  } else {
+    const target = pvpEnsureTarget();
+    if (target === null) return;
+    if (type === 'skill') {
+      const skill = fighter.skills[0];
+      if (!skill || fighter.mp < skill.mpCost) return;
+      pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx: target, skillId: skill.id });
+    } else {
+      pvpCmdPicked.push({ fighterIdx: idx, type: 'attack', targetIdx: target });
+    }
+  }
+  if (pvpCmdPicked.length >= pvpCmdOrder.length) pvpSubmitCommands();
+  else pvpUpdateCommandUI();
 }
+
+function pvpUndoAction(): void {
+  if (pvpIsLocked() || pvpCmdPicked.length === 0) return;
+  pvpCmdPicked.pop();
+  pvpUpdateCommandUI();
+}
+
+function pvpSubmitCommands(): void {
+  if (!pvpBattleState || pvpLocalActions || pvpFinished || pvpResolving) return;
+  try {
+    pvpLocalActions = pvpCmdPicked.slice();
+    pvpSend({ t: 'cmd', round: pvpBattleState.round, actions: pvpLocalActions });
+    pvpUpdateCommandUI();
+    pvpArmTimeout('相手の選択をまっています…', () => pvpFinish('相手が応答しませんでした。あなたの勝ちです！', 'win'));
+    pvpResolveIfReady();
+  } catch (error) {
+    pvpLocalActions = null;
+    pvpSetStatus(error instanceof Error ? error.message : '行動を送信できませんでした。');
+    pvpBeginCommands();
+  }
+}
+
+/** コマンド欄のクリックを先に受け取る(通常戦闘の処理を動かさない)。ボタン/味方カード/敵カードが対象 */
+function pvpOnBarClick(event: Event): void {
+  event.stopPropagation();
+  event.preventDefault();
+  const target = event.target as HTMLElement | null;
+  const button = target?.closest<HTMLButtonElement>('button');
+  if (button) {
+    if (button.disabled) return;
+    if (button.id === 'btn-normal-atk') pvpChooseAction('attack');
+    else if (button.id === 'btn-skill') pvpChooseAction('skill');
+    else if (button.id === 'btn-defend') pvpChooseAction('defend');
+    else if (button.id === 'btn-cmd-back') pvpUndoAction();
+    return;
+  }
+  // 通常戦闘と同じく、行動中のキャラのカードをタップすると とくぎ(使えなければ こうげき)
+  const card = target?.closest<HTMLElement>('.ally-card');
+  if (card?.classList.contains('active')) {
+    const skillButton = document.getElementById('btn-skill') as HTMLButtonElement | null;
+    pvpChooseAction(skillButton && !skillButton.disabled ? 'skill' : 'attack');
+  }
+}
+
+function pvpOnEnemyRowClick(event: Event): void {
+  const chip = (event.target as HTMLElement | null)?.closest<HTMLElement>('.enemy-target-chip');
+  if (!chip || pvpIsLocked() || !pvpBattleState) return;
+  const idx = Number(chip.dataset.idx);
+  if ((pvpBattleState[pvpOtherSide()].fighters[idx]?.hp ?? 0) <= 0) return;
+  pvpTargetIdx = idx;
+  pvpUpdateCommandUI();
+}
+
+/* ---------- ターンの再生(3D演出) ---------- */
 
 function pvpModelForSide(side: PvpSide, fighterIdx: number): any {
   const models = pvpIsLocalSide(side) ? window.allyModels : window.enemyBattleModels;
@@ -457,32 +859,39 @@ function pvpWaitForBattleTime(duration: number, epoch: number): Promise<boolean>
   });
 }
 
-async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<void> {
+/** イベントを順に3Dで再生する。最後まで再生できたら true(途中で中断されたら false) */
+async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<boolean> {
+  if (!pvpBattleState) return false;
+  pvpView = pvpCloneState(pvpBattleState);
+  pvpRefreshHud();
+
   for (const event of result.events) {
-    if (epoch !== pvpPresentationEpoch || pvpFinished) return;
+    if (epoch !== pvpPresentationEpoch || pvpFinished) return false;
     if (event.type === 'result') continue;
-    const team = event.side === 'parent' ? pvpBattleState!.parent : pvpBattleState!.child;
+    const team = event.side === 'parent' ? pvpBattleState.parent : pvpBattleState.child;
     const fighter = team.fighters[event.fighterIdx];
     if (!fighter) continue;
 
     if (event.type === 'defend') {
       pvpAppendLog(`${fighter.name} は ぼうぎょの構え！`);
+      pvpActionStatus(`${fighter.name} は ぼうぎょの構え！`);
       const model = pvpModelForSide(event.side, event.fighterIdx);
       window.setBattleCameraMode?.('action');
       window.triggerDefendMotion?.(model);
-      if (!await pvpWaitForBattleTime(420, epoch)) return;
+      if (!await pvpWaitForBattleTime(420, epoch)) return false;
       window.setBattleCameraMode?.('room');
       continue;
     }
 
     if (event.type === 'damage') {
       const targetSide: PvpSide = event.side === 'parent' ? 'child' : 'parent';
-      const targetTeam = targetSide === 'parent' ? pvpBattleState!.parent : pvpBattleState!.child;
+      const targetTeam = targetSide === 'parent' ? pvpBattleState.parent : pvpBattleState.child;
       const target = targetTeam.fighters[event.targetIdx!];
       if (!target) continue;
       const weakness = event.affinity! > 1 ? ' 効果ばつぐん！' : event.affinity! < 1 ? ' いまひとつ…' : '';
       const critical = event.critical ? ' 会心！' : '';
       pvpAppendLog(`${fighter.name} の ${event.moveName}！ ${target.name} に ${event.damage} ダメージ。${critical}${weakness}`);
+      pvpActionStatus(`${fighter.name} の ${event.moveName}！`);
 
       const attackerModel = pvpModelForSide(event.side, event.fighterIdx);
       const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
@@ -496,7 +905,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<v
         element: fighter.element,
         targetMesh: targetModel,
       });
-      if (!await pvpWaitForBattleTime(strikeDelay, epoch)) return;
+      if (!await pvpWaitForBattleTime(strikeDelay, epoch)) return false;
       window.triggerHitReaction(targetModel, {
         big: Number(event.damage) >= 20 || Boolean(event.critical),
         element: fighter.element,
@@ -513,36 +922,65 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<v
         targetModel,
       );
       if (event.actionType === 'skill') window.triggerSkillCameraBeat?.(event.critical ? 0.26 : 0.16);
-      if (!await pvpWaitForBattleTime(Math.min(240, Math.max(0, duration - strikeDelay)), epoch)) return;
+
+      // 当たった瞬間に、HPカード・敵のHPバー・MPを減らして見せる(通常戦闘と同じ)
+      if (pvpView) {
+        const viewTarget = pvpView[targetSide].fighters[event.targetIdx!];
+        const viewActor = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewTarget) viewTarget.hp = Math.max(0, viewTarget.hp - (event.damage || 0));
+        if (viewActor && event.mpCost) viewActor.mp = Math.max(0, viewActor.mp - event.mpCost);
+        pvpRefreshHud();
+      }
+      pvpActionStatus(`${target.name} に ${event.damage} ダメージ！${critical}${weakness}`, 'result');
+
+      if (!await pvpWaitForBattleTime(Math.min(240, Math.max(0, duration - strikeDelay)), epoch)) return false;
       window.setBattleCameraMode?.('room');
       continue;
     }
 
     if (event.type === 'faint') {
       pvpAppendLog(`${fighter.name} は たおれた！`);
+      pvpActionStatus(`${fighter.name} は たおれた！`, 'result');
       const model = pvpModelForSide(event.side, event.fighterIdx);
       window.triggerFaintEffect?.(model);
-      if (!await pvpWaitForBattleTime(480, epoch)) return;
+      if (!await pvpWaitForBattleTime(480, epoch)) return false;
     }
   }
+  return epoch === pvpPresentationEpoch && !pvpFinished;
+}
 
-  if (epoch !== pvpPresentationEpoch || !pvpBattleState) return;
+/** 1ターンの再生が終わったあとの処理: 状態を次のターンへ進め、決着ならリザルト、続くなら次のコマンド選び */
+function pvpAfterRound(result: PvpRoundResult): void {
   pvpBattleState = result.state;
+  pvpView = pvpCloneState(result.state);
   pvpLocalActions = null;
   pvpRemoteActions = null;
-  pvpRenderBattle();
-  if (pvpBattleState.winner) {
-    const localWinner = (pvpBattleState.winner === 'parent') === pvpParent;
-    pvpFinish(localWinner ? '勝利！' : '敗北…');
+  pvpCmdPicked = [];
+
+  if (result.state.winner) {
+    const outcome: PvpOutcome = result.state.winner === 'draw'
+      ? 'draw'
+      : (result.state.winner === 'parent') === pvpParent ? 'win' : 'lose';
+    pvpRefreshHud();
+    pvpFinish(outcome === 'win' ? '勝利！' : outcome === 'lose' ? '敗北…' : '引き分け！', outcome);
     return;
   }
-  pvpSetStatus(`${pvpBattleState.round}ターン目 — 行動をえらんでください`);
+
+  // 演出を見ている間に相手が先に次のターンを選び終えていた場合は、ここで受け付ける
+  const pending = pvpPendingRemote;
+  pvpPendingRemote = null;
+  if (pending && pending.round === result.state.round) pvpRemoteActions = pending.actions;
+
+  pvpBeginCommands();
+  pvpSetStatus(`${pvpRemoteName} と対戦中`);
+  if (pvpRemoteActions) {
+    pvpArmTimeout('相手の選択を受け取りました。行動を決めてください…', () => pvpFinish('時間切れです。相手の勝ちです。', 'lose'));
+  }
 }
 
 function pvpResolveIfReady(): void {
   if (!pvpBattleState || !pvpLocalActions || !pvpRemoteActions || pvpFinished || pvpResolving) return;
-  if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
-  pvpTimeout = null;
+  pvpClearTimeout();
   try {
     const parentActions = pvpParent ? pvpLocalActions : pvpRemoteActions;
     const childActions = pvpParent ? pvpRemoteActions : pvpLocalActions;
@@ -550,9 +988,14 @@ function pvpResolveIfReady(): void {
     const result = resolvePvpRound(pvpBattleState, parentActions, childActions, roundSeed);
     pvpResolving = true;
     pvpSetStatus('行動を読み合い、戦闘の結果を反映しています…');
+    pvpUpdateCommandUI();
+    pvpActionStatus('ターン開始！');
     const epoch = pvpPresentationEpoch;
     void pvpAnimateRound(result, epoch).then(
-      () => { pvpResolving = false; },
+      (completed) => {
+        pvpResolving = false;
+        if (completed && epoch === pvpPresentationEpoch && !pvpFinished) pvpAfterRound(result);
+      },
       (error) => {
         pvpResolving = false;
         pvpAbort(error instanceof Error ? error.message : '対戦演出を再生できませんでした。');
@@ -563,14 +1006,28 @@ function pvpResolveIfReady(): void {
   }
 }
 
-function pvpFinish(message: string): void {
+function pvpFinish(message: string, outcome?: PvpOutcome): void {
   if (pvpFinished) return;
   pvpFinished = true;
-  if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
-  pvpTimeout = null;
+  pvpPresentationEpoch++;
+  pvpClearTimeout();
+  pvpStopTimerHud();
   pvpSetStatus(message);
-  if (pvpSubmitButton) pvpSubmitButton.hidden = true;
-  if (pvpReturnButton) pvpReturnButton.hidden = false;
+  if (pvpBattleState) {
+    // 中断された場合も、画面のHPは正しい状態に合わせる
+    pvpView = pvpCloneState(pvpBattleState);
+    pvpResolving = false;
+    pvpUpdateCommandUI();
+    pvpActionStatus(message, 'result');
+    if (pvpBgPanel) pvpBgPanel.hidden = true;
+    if (pvpResult && pvpResultTitle && pvpResultMessage) {
+      pvpResult.dataset.outcome = outcome ?? 'abort';
+      pvpResultTitle.textContent = outcome === 'win' ? 'しょうり！' : outcome === 'lose' ? 'はいぼく…'
+        : outcome === 'draw' ? 'ひきわけ' : 'たいせん しゅうりょう';
+      pvpResultMessage.textContent = message;
+      pvpResult.hidden = false;
+    }
+  }
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
 }
 
@@ -585,7 +1042,7 @@ function pvpHandleMessage(data: string): void {
     return;
   }
   if (data === 'left') {
-    if (pvpBattleState) pvpFinish('相手が退出しました。あなたの勝ちです！');
+    if (pvpBattleState) pvpFinish('相手が退出しました。あなたの勝ちです！', 'win');
     else pvpAbort('相手が退出しました。部屋に入り直してください。');
     return;
   }
@@ -629,13 +1086,26 @@ function pvpHandleMessage(data: string): void {
     return;
   }
   if (message.t === 'cmd') {
-    if (!pvpBattleState || pvpRemoteActions || message.round !== pvpBattleState.round
-        || !Array.isArray(message.actions)) {
+    if (!pvpBattleState || !Array.isArray(message.actions) || !Number.isInteger(message.round)) {
+      throw new Error('相手のターン情報が正しくありません。');
+    }
+    // こちらがまだ演出を見ている間に、相手が先に次のターンを選んで送ってくることがある。取り置いて、演出のあとで受け付ける
+    if (pvpResolving && message.round === pvpBattleState.round + 1 && !pvpPendingRemote) {
+      pvpPendingRemote = { round: Number(message.round), actions: message.actions as PvpAction[] };
+      return;
+    }
+    if (pvpRemoteActions || message.round !== pvpBattleState.round) {
       throw new Error('相手のターン情報が正しくありません。');
     }
     pvpRemoteActions = message.actions as PvpAction[];
-      pvpArmTimeout('相手の選択を受け取りました。行動を決めてください…', () => pvpFinish('時間切れです。相手の勝ちです。'));
+    if (!pvpResolving && !pvpLocalActions) {
+      pvpArmTimeout('相手の選択を受け取りました。行動を決めてください…', () => pvpFinish('時間切れです。相手の勝ちです。', 'lose'));
+    }
     pvpResolveIfReady();
+    return;
+  }
+  if (message.t === 'bg') {
+    pvpReceiveBackground(message.stage);
     return;
   }
   throw new Error('相手から未対応のメッセージが届きました。');
@@ -676,8 +1146,7 @@ function pvpConnect(code: string): void {
     pvpSetStatus('接続エラーです。接続先とネットワークを確認してください。');
   });
   socket.addEventListener('close', (event) => {
-    if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
-    pvpTimeout = null;
+    pvpClearTimeout();
     if (pvpSocket === socket) pvpSocket = null;
     else return;
     if (pvpFinished) return;
@@ -725,8 +1194,8 @@ function pvpWarmBackend(): void {
 function pvpClose(): void {
   pvpExitBattleStage();
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
-  if (pvpTimeout !== null) window.clearTimeout(pvpTimeout);
-  pvpTimeout = null;
+  pvpClearTimeout();
+  pvpStopTimerHud();
   if (pvpOverlay) pvpOverlay.hidden = true;
   pvpSocket = null;
 }
@@ -744,22 +1213,14 @@ function initOnlineRoom(): void {
   pvpCodeInput?.addEventListener('input', () => {
     pvpCodeInput.value = pvpCodeInput.value.toUpperCase().replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, '').slice(0, 4);
   });
-  pvpSubmitButton?.addEventListener('click', () => {
-    if (!pvpBattleState || pvpLocalActions || pvpFinished) return;
-    try {
-      pvpLocalActions = pvpCollectActions();
-      const round = pvpBattleState.round;
-      pvpSend({ t: 'cmd', round, actions: pvpLocalActions });
-      pvpRenderActions(
-        pvpParent ? pvpBattleState.parent : pvpBattleState.child,
-        pvpParent ? pvpBattleState.child : pvpBattleState.parent,
-      );
-      pvpArmTimeout('相手の選択をまっています…', () => pvpFinish('相手が応答しませんでした。あなたの勝ちです！'));
-      pvpResolveIfReady();
-    } catch (error) {
-      pvpLocalActions = null;
-      pvpSetStatus(error instanceof Error ? error.message : '行動を送信できませんでした。');
-    }
+  pvpBgButton?.addEventListener('click', () => {
+    if (!pvpBgPanel) return;
+    pvpBgPanel.hidden = !pvpBgPanel.hidden;
+    pvpBgButton.setAttribute('aria-expanded', String(!pvpBgPanel.hidden));
+  });
+  pvpBgList?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-stage]');
+    if (button) pvpPickBackground(Number(button.dataset.stage));
   });
   pvpReturnButton?.addEventListener('click', pvpClose);
 }

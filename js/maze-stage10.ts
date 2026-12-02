@@ -420,11 +420,11 @@ function updateAltarInfoPanel(nearIdx: number | null) {
     }
     html = `<div class="altar-info-name">EX${nearIdx + 1}　${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status">　${status}</span></div>`
          + `<div class="altar-info-action">${action}</div>`
-         + `<div class="altar-info-goal">証 <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
   } else {
     html = `<div class="altar-info-name">証の祭壇<span class="altar-info-status">　証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
          + `<div class="altar-info-action">鳥居に ちかづいて Z / Enter で しらべよう</div>`
-         + `<div class="altar-info-goal">証 <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
   }
   if (html !== altarInfoLastHtml) { el.innerHTML = html; altarInfoLastHtml = html; }
   el.style.display = 'block';

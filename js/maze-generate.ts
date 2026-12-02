@@ -977,7 +977,7 @@ function openChest(chest: MazeChest): void {
     if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
     if (typeof window.coins === 'number') window.coins += gotCoins;
 
-    const lootItems = [{ icon: '金', label: `コイン +${gotCoins}` }];
+    const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [{ icon: '金', iconHtml: '<span class="icon-coin"></span>', label: `コイン +${gotCoins}` }];
     let showcaseIcon = '🪙';
     let showcaseName = `ゴールド +${gotCoins}`;
     const popupEntries: ChestLootEntry[] = [
@@ -1029,7 +1029,7 @@ function openChest(chest: MazeChest): void {
     if (chest.isBossReward && typeof collectStoryItem === 'function') {
       gotItem = collectStoryItem(currentStageNo ?? 1);
       if (gotItem) {
-        lootItems.push({ icon: '証', label: gotItem.name });
+        lootItems.push({ icon: '証', iconHtml: '<span class="icon-proof"></span>', label: gotItem.name });
         popupEntries.push({
           type: 'story',
           icon: '💎',
@@ -1150,7 +1150,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
       return;
     }
     const item = queue.shift();
-    if (iconEl) iconEl.textContent = item.icon;
+    if (iconEl) { if (item.iconHtml) iconEl.innerHTML = item.iconHtml; else iconEl.textContent = item.icon; }
     if (nameEl) nameEl.textContent = item.label;
     box.style.display = 'flex';
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
@@ -1174,7 +1174,7 @@ function showStageClearScreen(lootQueue: any[], onClose?: () => void): void {
     if (stageNameEl) stageNameEl.textContent = stage ? stage.name : '';
     if (listEl) {
       listEl.innerHTML = lootQueue.map(item =>
-        `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.icon}</span><span>${item.label}</span></div>`
+        `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.iconHtml || item.icon}</span><span>${item.label}</span></div>`
       ).join('');
     }
     modal.style.display = 'flex';

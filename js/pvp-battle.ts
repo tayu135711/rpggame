@@ -92,6 +92,8 @@ interface PvpEvent {
   critical?: boolean;
   affinity?: number;
   moveName?: string;
+  /** 技を使ったときに消費したMP(画面のMPゲージを減らす表示用。勝敗の計算には使わない) */
+  mpCost?: number;
   actionType?: PvpActionType;
   winner?: PvpSide | 'draw';
 }
@@ -240,6 +242,7 @@ function resolvePvpRound(
       affinity,
       moveName: skill?.name || 'こうげき',
       actionType: skill ? 'skill' : 'attack',
+      mpCost: skill?.mpCost || 0,
     });
     if (target.hp === 0) {
       events.push({ type: 'faint', side: side === 'parent' ? 'child' : 'parent', fighterIdx: action.targetIdx! });

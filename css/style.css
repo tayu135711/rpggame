@@ -203,8 +203,7 @@
 }
 
 .pvp-dialog-header,
-.pvp-room-controls,
-.pvp-action-row {
+.pvp-room-controls {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -214,9 +213,7 @@
   justify-content: space-between;
 }
 
-.pvp-dialog-header h2,
-.pvp-team h3,
-.pvp-dialog #pvp-battle-panel > h3 {
+.pvp-dialog-header h2 {
   margin: 0;
 }
 
@@ -225,8 +222,7 @@
   margin: 14px 0;
 }
 
-#pvp-room-code,
-.pvp-action-row select {
+#pvp-room-code {
   min-height: 42px;
   padding: 6px 10px;
   font: inherit;
@@ -241,63 +237,6 @@
 
 #pvp-room-status {
   min-height: 1.5em;
-  font-weight: 700;
-}
-
-.pvp-team-view {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.pvp-team {
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid rgba(107, 58, 92, 0.3);
-  border-radius: 12px;
-  background: rgba(251, 236, 200, 0.45);
-}
-
-.pvp-fighter {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 10px;
-  padding: 10px 0;
-  border-top: 1px solid rgba(43, 24, 16, 0.12);
-}
-
-.pvp-fighter progress {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 12px;
-  accent-color: var(--green);
-}
-
-.pvp-fighter.is-fainted {
-  opacity: 0.55;
-}
-
-.pvp-fainted-label {
-  color: var(--red);
-  font-weight: 700;
-}
-
-.pvp-actions {
-  display: grid;
-  gap: 8px;
-  margin: 12px 0;
-}
-
-.pvp-action-row {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  padding: 8px;
-  border-radius: 8px;
-  background: rgba(107, 58, 92, 0.08);
-}
-
-.pvp-action-row span {
-  min-width: 6em;
   font-weight: 700;
 }
 
@@ -391,154 +330,210 @@
   pointer-events: none;
 }
 
-.pvp-overlay.is-battle .pvp-team-view {
+/* ---------- 対戦中の画面: 通常戦闘のUI(コマンド欄・味方HPカード・敵ターゲット行)を流用 ---------- */
+/* 下部: #battle-bottom-bar を移して使うための置き場。見た目は通常戦闘と同じ(コマンドの位置は #battle-actions の絶対配置がこの枠を基準にする) */
+.pvp-overlay.is-battle .pvp-bottom-host {
   position: absolute;
-  top: clamp(94px, 14vh, 142px);
-  left: max(14px, env(safe-area-inset-left));
-  right: max(14px, env(safe-area-inset-right));
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.pvp-overlay.is-battle .pvp-team {
-  box-sizing: border-box;
-  width: min(100%, 340px);
-  max-height: min(28vh, 230px);
-  overflow: auto;
-  padding: 8px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: var(--c-gray-50);
-  background: rgba(22, 30, 40, 0.68);
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.2);
-  backdrop-filter: blur(7px);
-}
-
-.pvp-overlay.is-battle .pvp-team:nth-child(2) {
-  justify-self: end;
-}
-
-.pvp-overlay.is-battle .pvp-fighter {
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-  padding: 5px 0;
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-.pvp-overlay.is-battle .pvp-fighter progress {
-  height: 8px;
-}
-
-.pvp-overlay.is-battle .pvp-command-panel {
-  position: absolute;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  left: max(14px, env(safe-area-inset-left));
-  max-height: min(43vh, 390px);
-  overflow: auto;
-  padding: 12px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.26);
-  border-radius: 14px;
-  color: var(--c-gray-50);
-  background: rgba(19, 28, 38, 0.9);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(10px);
+  inset: auto 0 0 0;
+  z-index: 5;
   pointer-events: auto;
 }
 
-.pvp-overlay.is-battle .pvp-command-panel h3 {
-  margin: 0 0 8px;
+/* 対戦中は不要ボタンを隠して4ボタン(2x2)になるため、「もどる」を1マスに収め、
+   コマンド欄を必ず #battle-bottom-bar の上端より上に置いてステータス帯・味方カードと重ならないようにする */
+body .pvp-overlay.is-battle #battle-actions {
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(100% + 6px);
 }
 
-.pvp-overlay.is-battle .pvp-actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 6px;
-  margin: 8px 0;
+body .pvp-overlay.is-battle #battle-actions #btn-cmd-back {
+  grid-column: auto;
 }
 
-.pvp-overlay.is-battle .pvp-action-row {
-  padding: 6px;
-  background: rgba(255, 255, 255, 0.1);
+/* 対戦中は左の行動順・右の栄養HUDが無いため、狭い横画面でも敵ターゲット行を中央に保つ */
+body .pvp-overlay.is-battle #enemy-target-stack {
+  left: 50%;
+  max-width: min(56vw, 480px);
 }
 
-.pvp-overlay.is-battle .pvp-action-row select {
-  min-width: 0;
-  background: var(--paper);
+@media (orientation: landscape) and (max-height: 520px) {
+  body .pvp-overlay.is-battle #battle-actions {
+    bottom: calc(100% + 4px);
+    gap: 4px;
+  }
 }
 
-.pvp-command-buttons {
+/* 右上: ターン・のこり時間・背景ボタン(左上のあいて状態表示/右上のとじるボタンの下) */
+.pvp-overlay.is-battle .pvp-battle-hud {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 4;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
 }
 
-.pvp-overlay.is-battle .pvp-battle-log {
-  max-height: 86px;
-  margin: 8px 0 0;
-  padding: 7px 8px 7px 28px;
+.pvp-bg-button {
+  min-height: 40px;
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
   color: var(--c-gray-50);
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(22, 30, 40, 0.78);
+  font-size: var(--fs-xs);
+}
+
+.pvp-bg-panel {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 96px);
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 6;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 28px));
+  max-height: 44vh;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  color: var(--c-gray-50);
+  background: rgba(19, 28, 38, 0.94);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+
+.pvp-bg-panel-title {
+  margin: 0 0 8px;
+  font-weight: 900;
+}
+
+.pvp-bg-panel-title small {
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.pvp-bg-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pvp-bg-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.07);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pvp-bg-option.is-selected {
+  border-color: var(--blue);
+  background: rgba(80, 176, 255, 0.22);
+}
+
+.pvp-bg-chip {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+}
+
+.pvp-bg-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 戦闘ログ: 左上に小さく(最新の数行だけ見える) */
+.pvp-overlay.is-battle .pvp-battle-log {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 96px);
+  left: max(14px, env(safe-area-inset-left));
+  box-sizing: border-box;
+  width: min(330px, 44vw);
+  max-height: 84px;
+  margin: 0;
+  padding: 6px 8px 6px 24px;
+  overflow: hidden;
+  border-radius: 8px;
+  color: var(--c-gray-50);
+  background: rgba(0, 0, 0, 0.34);
+  font-size: var(--fs-xs);
+  pointer-events: none;
 }
 
 .pvp-overlay.is-battle .pvp-battle-log:empty {
   display: none;
 }
 
-@media (max-width: 600px) {
-  .pvp-team-view {
-    grid-template-columns: 1fr;
+@media (orientation: landscape) and (max-height: 520px) {
+  .pvp-overlay.is-battle .pvp-battle-log {
+    top: calc(max(10px, env(safe-area-inset-top)) + 86px);
+    width: min(230px, 28vw);
+    max-height: 70px;
   }
+}
+
+/* 倒れた敵のカード(通常戦闘では倒れた敵は消えるが、対戦では相手の人数が分かるよう残す) */
+.enemy-target-chip.fainted {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* 決着の表示 */
+.pvp-result {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  z-index: 8;
+  box-sizing: border-box;
+  min-width: min(320px, 86vw);
+  padding: 18px 24px 20px;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--c-gray-50);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 14px;
+  background: rgba(19, 28, 38, 0.93);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.pvp-result-title {
+  font-size: clamp(28px, 7vw, 44px);
+  letter-spacing: 0.06em;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+
+.pvp-result[data-outcome="win"] .pvp-result-title {
+  color: var(--c-amber-200c);
+}
+
+.pvp-result[data-outcome="lose"] .pvp-result-title {
+  color: var(--c-blue-300);
+}
+
+.pvp-result-message {
+  margin: 8px 0 14px;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
 
   .pvp-dialog {
     padding: 14px;
-  }
-
-  .pvp-action-row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .pvp-overlay.is-battle .pvp-team-view {
-    top: 104px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  .pvp-overlay.is-battle .pvp-team {
-    max-height: 24vh;
-    padding: 5px 6px;
-    font-size: var(--fs-xs);
-  }
-
-  .pvp-overlay.is-battle .pvp-command-panel {
-    max-height: 42vh;
-    padding: 9px;
-  }
-
-  .pvp-overlay.is-battle .pvp-team h3 {
-    font-size: var(--fs-xs);
-  }
-
-  .pvp-overlay.is-battle .pvp-fighter {
-    gap: 1px 4px;
-    padding: 2px 0;
-  }
-
-  .pvp-overlay.is-battle .pvp-fighter span:nth-of-type(2) {
-    display: none;
-  }
-
-  .pvp-overlay.is-battle .pvp-fighter progress {
-    height: 6px;
-  }
-
-  .pvp-overlay.is-battle .pvp-action-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 5px;
-  }
-
-  .pvp-overlay.is-battle .pvp-action-row span {
-    grid-column: 1 / -1;
   }
 }
 
@@ -1474,6 +1469,13 @@ html, body {
 }
 
 #battle-stage-wrap.room-battle-presentation #enemy-hp-float {
+  display: none !important;
+}
+
+#battle-stage-wrap.room-battle-presentation #battle-title,
+#battle-stage-wrap.room-battle-presentation #battle-nutrition-feedback,
+#battle-stage-wrap.room-battle-presentation #battle-top-row,
+#battle-stage-wrap.room-battle-presentation #battle-top-bonus {
   display: none !important;
 }
 
@@ -3819,13 +3821,19 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   transform: rotate(45deg);
 }
 
-.icon-coin {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--gold);
-  border: 1.5px solid var(--ink);
+.icon-coin, .icon-proof {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
 }
+.icon-coin  { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f2b705' stroke='%232b1a12' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23ffd84d' stroke='%23c98a00' stroke-width='1.5'/%3E%3Cpath d='M16 9l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z' fill='%23f2b705' stroke='%23c98a00' stroke-width='.8' stroke-linejoin='round'/%3E%3Cpath d='M9 12a8 8 0 0 1 5-4' fill='none' stroke='%23fff6c2' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.icon-proof { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 2h6l3 10h-6z' fill='%23c0392b' stroke='%232b1a12' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M23 2h-6l-3 10h6z' fill='%23e05a4a' stroke='%232b1a12' stroke-width='1.5' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='20' r='9' fill='%23ffd84d' stroke='%232b1a12' stroke-width='2'/%3E%3Ccircle cx='16' cy='20' r='6' fill='%23fff3c4' stroke='%23c98a00' stroke-width='1.2'/%3E%3Cpath d='M16 15.5l1.4 2.9 3.2.4-2.3 2.2.6 3.2-2.9-1.5-2.9 1.5.6-3.2-2.3-2.2 3.2-.4z' fill='%23d9534f'/%3E%3C/svg%3E"); }
+/* 大きく見せる場所(「アイテムをげっと！」)用 */
+#loot-reveal-icon .icon-coin, #loot-reveal-icon .icon-proof { width: 72px; height: 72px; }
 
 .icon-fish {
   display: inline-block;
@@ -11005,7 +11013,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   letter-spacing: .025em;
 }
 #island-menu-buttons {
-  top: max(16px, env(safe-area-inset-top));
+  top: max(60px, calc(env(safe-area-inset-top) + 52px));
   right: max(16px, env(safe-area-inset-right));
 }
 #btn-island-menu-toggle {
@@ -11026,7 +11034,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   transform: translateY(-1px);
 }
 #island-menu-dropdown-panel {
+  box-sizing: border-box;
   min-width: 252px;
+  max-height: min(calc(100dvh - 124px), 540px);
   padding: 13px;
   gap: 12px;
   border: 1px solid rgba(215,181,111,.52);
@@ -11035,6 +11045,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   box-shadow: 0 18px 50px rgba(0,0,0,.34), inset 0 1px rgba(255,255,255,.8);
   backdrop-filter: blur(16px);
   transform-origin: top right;
+}
+#island-menu-dropdown-panel > * {
+  flex-shrink: 0;
 }
 #island-menu-dropdown-panel.open { animation: kuutabi-panel-in .2s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes kuutabi-panel-in {
@@ -11168,15 +11181,19 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #app-update-hint.show { display: flex; }
 #btn-apply-app-update { min-height: 44px; padding: 5px 10px; border: 1px solid var(--c-amber-200); border-radius: 5px; background: var(--c-amber-200); color: var(--c-brown-900); font-weight: 900; }
+/* 2026/12/02 変更: 縦持ちで案内が全画面をふさぎ、お絵かきなどが操作できなかった。
+   小さな帯にして、タップは下の画面へ通す(pointer-events:none)。 */
 @media (orientation: portrait) and (max-width: 760px) {
   #orientation-hint {
-    position: fixed; inset: 0; z-index: 10000; display: flex;
-    flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-    padding: 24px; background: rgba(13,23,32,.94); color: var(--c-amber-50);
-    text-align: center; font-size: 16px;
+    position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%);
+    z-index: 10000; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px; pointer-events: none;
+    background: rgba(13,23,32,.82); color: var(--c-amber-50); font-size: 12px; white-space: nowrap;
   }
-  #orientation-hint span { max-width: 280px; font-size: 13px; line-height: 1.6; color: var(--c-amber-100); }
-  .orientation-hint-icon { font-size: 56px; line-height: 1; color: var(--c-amber-200); animation: orientationNudge 1.8s ease-in-out infinite; }
+  #orientation-hint span { display: none; }
+  .orientation-hint-icon { font-size: 16px; line-height: 1; color: var(--c-amber-200); }
+  /* お絵かき中は案内を出さない(描く場所に重ならないように) */
+  body:has(#ally-draw-modal.show) #orientation-hint { display: none; }
 }
 @keyframes orientationNudge { 0%,100% { transform: rotate(0) scale(1); } 50% { transform: rotate(90deg) scale(1.08); } }
 
@@ -11193,7 +11210,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #battle-bottom-bar { min-height: 52px; }
   #battle-actions { bottom: max(58px, calc(env(safe-area-inset-bottom) + 52px)); }
   #mobile-controls { bottom: max(6px, env(safe-area-inset-bottom)); }
-  #island-menu-dropdown-panel { max-height: 76dvh; overflow-y: auto; }
+  #island-menu-dropdown-panel { max-height: min(calc(100dvh - 124px), 540px); overflow-y: auto; }
   .modal-box, .panel-box { max-height: 92dvh; overflow-y: auto; }
 }
 
@@ -12183,8 +12200,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* お絵描き小屋刷新: 描く場所を主役にし、色・筆・操作を段階的に選べるUI */
 #ally-draw-panel {
   width: min(900px, calc(100% - 24px));
-  max-height: calc(100vh - 24px);
-  overflow: hidden;
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 18px 22px 20px;
   gap: 12px;
   border: 3px solid var(--ink);
@@ -12239,15 +12257,82 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #ally-draw-buttons .btn { flex: 1; min-height: 44px; }
 #btn-ally-draw-undo { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
 #btn-ally-draw-undo:disabled { opacity: .4; cursor: not-allowed; }
-@media (max-width: 430px) {
-  #ally-draw-panel { padding: 14px 12px 16px; border-radius: 16px; }
+@media (max-width: 640px) {
+  #ally-draw-modal { padding: 8px; }
+  #ally-draw-panel { width: calc(100% - 12px); max-height: calc(100dvh - 16px); padding: 12px 12px 14px; border-radius: 16px; gap: 8px; }
   #ally-draw-form { grid-template-columns: 1fr; grid-template-areas: "guide" "canvas" "controls"; gap: 8px; }
-  #ally-draw-canvas { width: min(100%, 360px); height: min(42vh, 360px); }
+  #ally-draw-canvas { width: min(100%, 300px, 34dvh); height: auto; aspect-ratio: 1; }
   #ally-draw-controls { gap: 5px; }
-  #ally-draw-title { font-size: 17px; }
+  #ally-draw-title { font-size: 16px; line-height: 1.3; }
   #ally-draw-brushes { gap: 4px; }
-  .ally-draw-brush { min-height: 54px; }
+  .ally-draw-brush { min-height: 50px; }
   .ally-draw-brush small { font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #ally-draw-modal { padding: 6px 10px; }
+  #ally-draw-panel {
+    width: min(920px, calc(100vw - 16px));
+    max-height: calc(100dvh - 12px);
+    padding: 10px 14px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+  #ally-draw-title { font-size: 15px; line-height: 1.25; }
+  #ally-draw-title br { display: none; }
+  #ally-draw-guide, #ally-draw-hint { display: none; }
+  #ally-draw-form {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "canvas controls";
+    gap: 8px 14px;
+    align-items: center;
+  }
+  #ally-draw-canvas {
+    width: min(44vw, calc(100dvh - 82px), 260px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  #ally-draw-controls { gap: 5px; }
+  .ally-draw-section-title { margin-top: 0; }
+  #ally-draw-palette { gap: 8px; justify-content: flex-start; }
+  #ally-draw-brushes { gap: 5px; }
+  .ally-draw-brush { min-height: 46px; padding: 3px 2px; gap: 2px; }
+  .ally-draw-brush span { font-size: 16px; }
+  #ally-draw-element-label { padding: 3px 10px; }
+  #ally-draw-name-row { flex-direction: row; align-items: center; gap: 8px; }
+  #ally-draw-name-row label { white-space: nowrap; flex: 0 0 auto; }
+  #ally-draw-name-input { padding: 5px 8px; }
+  #ally-draw-buttons { gap: 6px; }
+  #ally-draw-buttons .btn { min-height: 40px; padding: 6px 8px; font-size: var(--fs-xs); }
+}
+/* 2026/12/02 追加: 縦持ちスマホ(高さ700px以下)。説明文を省いて、描く場所と「できた！」が1画面に入るようにする */
+@media (orientation: portrait) and (max-width: 640px) and (max-height: 700px) {
+  #ally-draw-guide, #ally-draw-hint, #ally-draw-element-label, #ally-draw-name-row label { display: none; }
+  #ally-draw-panel { gap: 6px; padding: 8px 12px 10px; }
+  #ally-draw-title { font-size: 14px; }
+  #ally-draw-canvas { width: min(100%, 260px, 30dvh); }
+  .ally-draw-swatch { width: 34px; height: 34px; }
+  .ally-draw-swatch::after { margin-top: 11px; }
+  .ally-draw-brush { min-height: 42px; }
+}
+/* 2026/12/02 追加: 横向きで画面の高さが400px以下(ブラウザのバーで実質300px前後になるスマホ)。
+   描く場所と「できた！」までが、スクロールなしで1画面に収まるようにぎゅっと詰める。 */
+@media (orientation: landscape) and (max-height: 400px) {
+  #ally-draw-modal { padding: 4px 8px; }
+  #ally-draw-panel { padding: 6px 12px 8px; gap: 4px; border-radius: 12px; max-height: calc(100dvh - 8px); }
+  #ally-draw-title { font-size: 13px; line-height: 1.2; }
+  #ally-draw-canvas { width: min(46vw, calc(100dvh - 56px), 260px); border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
+  #ally-draw-controls { gap: 3px; }
+  .ally-draw-section-title { font-size: 11px; line-height: 1.1; }
+  .ally-draw-swatch { width: 30px; height: 30px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
+  .ally-draw-swatch::after { width: 6px; height: 6px; margin: 10px auto 0; }
+  #ally-draw-palette { gap: 8px; }
+  .ally-draw-brush { min-height: 34px; padding: 2px; gap: 0; }
+  .ally-draw-brush span { font-size: 13px; }
+  .ally-draw-brush small { font-size: 10px; }
+  #ally-draw-element-label { display: none; }
+  #ally-draw-name-row label { display: none; }
+  #ally-draw-name-input { padding: 4px 8px; font-size: 13px; }
+  #ally-draw-buttons .btn { min-height: 34px; padding: 4px 6px; }
 }
 #ending-overlay .ending-close {
   right: auto; left: 50%; top: auto; bottom: calc(40px + env(safe-area-inset-bottom, 0px));
@@ -12690,4 +12775,79 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #battle-screen.battle-ui-entering #battle-turn-order {
     animation: none;
   }
+}
+
+/* =========================================================
+   2026/12/02 メニューを見やすく
+   ・「メニュー」ボタンを全画面ボタンの左隣(同じ高さ)へ移して、重ならないようにした
+   ・パネルは2列のボタンにして、スクロールしなくても全部見えやすくした
+   ・横向きの低い画面(スマホ横持ち)では、3つのまとまりを横に並べる
+========================================================= */
+#island-menu-buttons {
+  top: calc(max(14px, env(safe-area-inset-top)) - 2px);
+  right: calc(max(14px, env(safe-area-inset-right)) + 40px + 10px);
+}
+#island-menu-dropdown-panel {
+  right: -50px; /* 全画面ボタンの右端にそろえる(画面の外へはみ出さない) */
+  width: min(344px, calc(100vw - 20px));
+  min-width: 0;
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#island-menu-dropdown-panel .island-menu-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#island-menu-dropdown-panel .island-menu-section-title,
+#island-menu-dropdown-panel .island-menu-action,
+#island-menu-dropdown-panel #save-meta { grid-column: 1 / -1; }
+#island-menu-dropdown-panel .btn {
+  min-height: 44px;
+  font-size: 14px;
+  letter-spacing: .02em;
+  padding: 6px 8px;
+  line-height: 1.25;
+}
+#island-menu-dropdown-panel .island-menu-section-title { font-size: 13px; }
+#island-menu-dropdown-panel .island-menu-now-label { font-size: 12px; }
+#island-menu-dropdown-panel #island-menu-now-text { font-size: 14px; line-height: 1.45; }
+@media (orientation: landscape) and (max-height: 540px) {
+  #island-menu-dropdown-panel.open {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    width: min(660px, calc(100vw - 20px));
+    max-height: calc(100dvh - 70px);
+    gap: 8px;
+  }
+  #island-menu-dropdown-panel .island-menu-now { flex: 1 1 100%; }
+  #island-menu-dropdown-panel .island-menu-section {
+    flex: 1 1 0;
+    min-width: 170px;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  #island-menu-dropdown-panel .btn { min-height: 38px; font-size: 13px; }
+}
+#island-menu-dropdown-panel #btn-save-game, #island-menu-dropdown-panel #btn-restore-save { color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+
+/* 2026/12/02 ボックス画面: 詳細バーの文字がつぶれる(名前・「いまはボックス」・消費期限が途中で切れる)不具合の修正。
+   右のボタン群が幅を取りすぎて、左の説明欄が70px前後まで細くなり、overflow:hiddenで切れていた。
+   説明欄に最低幅を持たせ、ボタン群は折り返して右に寄せる。 */
+#party-box:not(.equipment-mode) .denpa-detail-bar {
+  grid-template-columns: minmax(230px, 1fr) minmax(0, max-content);
+  align-items: start;
+}
+#party-box:not(.equipment-mode) .denpa-detail-info { overflow: visible; min-width: 0; }
+#party-box:not(.equipment-mode) .denpa-detail-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+#party-box:not(.equipment-mode) .denpa-detail-actions { max-width: 330px; flex-wrap: wrap; justify-content: flex-end; }
+#party-box:not(.equipment-mode) .denpa-swap-hint { flex: 1 1 100%; text-align: right; white-space: normal; line-height: 1.35; }
+@media (max-width: 520px) {
+  #party-box:not(.equipment-mode) .denpa-detail-bar { grid-template-columns: minmax(0, 1fr); }
+  #party-box:not(.equipment-mode) .denpa-detail-actions { max-width: none; }
 }

@@ -577,17 +577,27 @@
     </div>
     <p id="pvp-room-status" role="status" aria-live="polite">部屋を作るか、友だちのコードを入力してください。</p>
     <div id="pvp-battle-panel" hidden>
-      <div id="pvp-team-view" class="pvp-team-view"></div>
-      <div class="pvp-command-panel">
-        <h3>このターンの行動</h3>
-        <div id="pvp-actions" class="pvp-actions"></div>
-        <div class="pvp-command-buttons">
-          <button class="btn" id="pvp-submit-actions" type="button">行動を決定</button>
-          <button class="btn" id="pvp-return" type="button" hidden>島にもどる</button>
-        </div>
-        <ol id="pvp-battle-log" class="pvp-battle-log" aria-label="対戦ログ"></ol>
+      <!-- 右上: ターン表示・のこり時間・背景えらび(既存の戦闘と同じ .battle-bonus-chip / .battle-menu-btn の見た目を流用) -->
+      <div class="pvp-battle-hud">
+        <div id="pvp-turn-chip" class="battle-bonus-chip"></div>
+        <div id="pvp-timer-chip" class="battle-bonus-chip" hidden></div>
+        <button id="pvp-bg-button" class="btn pvp-bg-button" type="button" aria-expanded="false" aria-controls="pvp-bg-panel">
+          <span>はいけい</span>
+        </button>
+      </div>
+      <div id="pvp-bg-panel" class="pvp-bg-panel" role="dialog" aria-label="背景をえらぶ" hidden>
+        <div class="pvp-bg-panel-title">背景をえらぶ <small>(あいての画面も同じ背景になります)</small></div>
+        <div id="pvp-bg-list" class="pvp-bg-list" role="radiogroup" aria-label="背景"></div>
+      </div>
+      <ol id="pvp-battle-log" class="pvp-battle-log" aria-label="対戦ログ"></ol>
+      <div id="pvp-result" class="pvp-result" role="alertdialog" aria-labelledby="pvp-result-title" hidden>
+        <div id="pvp-result-title" class="pvp-result-title display"></div>
+        <div id="pvp-result-message" class="pvp-result-message"></div>
+        <button class="btn" id="pvp-return" type="button">島にもどる</button>
       </div>
     </div>
+    <!-- 下部: 既存の戦闘コマンド欄(#battle-bottom-bar)を、対戦中だけここへ移して使う(見た目も操作も通常戦闘と同じ) -->
+    <div id="pvp-bottom-host" class="pvp-bottom-host"></div>
   </section>
 </div>
 
@@ -1137,7 +1147,7 @@
 ======================================================== -->
 <div id="ex-stage-select-screen" class="game-screen">
   <div id="ex-stage-select-title" class="tag-panel display">EXステージを えらぼう</div>
-  <div id="ex-stage-select-proof" class="tag-panel">証: <span id="ex-stage-select-proof-count">0</span>こ</div>
+  <div id="ex-stage-select-proof" class="tag-panel"><span class="icon-proof" title="証"></span> <span id="ex-stage-select-proof-count">0</span>こ</div>
   <div id="ex-stage-select-progress" class="tag-panel"></div>
   <div id="ex-stage-select-grid"></div>
 

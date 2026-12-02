@@ -1363,9 +1363,24 @@ function startRoomBattlePresentation(ownTeam: PvpFighter[], otherTeam: PvpFighte
   resizeBattleCanvas();
 }
 
+/** 対戦に入る前のステージ番号。対戦用に背景を変えても、終わったら元に戻す(島の進行に影響させない) */
+let roomBattleSavedStageNo: number | null | undefined;
+
+/** 対戦の背景を、通常戦闘のステージ背景(ステージ番号)から選んで切り替える */
+function setRoomBattleBackground(stageNo: number): void {
+  if (!(window as any).isRoomBattlePresentationActive) return;
+  if (roomBattleSavedStageNo === undefined) roomBattleSavedStageNo = currentStageNo;
+  currentStageNo = stageNo;
+  updateBattleBackground();
+}
+
 function endRoomBattlePresentation(): void {
   if (!(window as any).isRoomBattlePresentationActive) return;
   (window as any).isRoomBattlePresentationActive = false;
+  if (roomBattleSavedStageNo !== undefined) {
+    currentStageNo = roomBattleSavedStageNo;
+    roomBattleSavedStageNo = undefined;
+  }
   document.getElementById('battle-stage-wrap')?.classList.remove('room-battle-presentation');
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
   clearBattleModels();
@@ -1375,6 +1390,7 @@ function endRoomBattlePresentation(): void {
 }
 window.startRoomBattlePresentation = startRoomBattlePresentation;
 window.endRoomBattlePresentation = endRoomBattlePresentation;
+window.setRoomBattleBackground = setRoomBattleBackground;
 
 /* ---------------------------------------------------------
    ロックオン演出 (2026/07/28 追加)

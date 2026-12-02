@@ -52,6 +52,10 @@ if (btnMagicFork) {
 //   - 栄養が胃袋にあると、ふつうの総攻撃が出せない(コマンドボタンまで特殊扱い/準備中でグレーアウト)
 // が起きていた。特殊の場合は「押した瞬間の栄養プラン」を控えておき、実行時はそれを使う。
 let queuedAllOutLockedTarget: BattleEnemy | null = null;
+// 2026/12/02 追加: 総攻撃ボタンを押した瞬間に「プレイヤーが敵をロックオンしていたか」を控える。
+// 以前は「選ばれている敵」を必ず保存していたため、ロックしていなくても常にロック扱いになり、
+// 1体倒れた時点で残りの味方が攻撃しないまま総攻撃が終わっていた。
+let queuedAllOutWasLocked = false;
 
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
@@ -84,6 +88,7 @@ function queueAllOut(special: boolean): boolean {
   // 実体を必ず保存し、実行中はこの敵オブジェクトを使い続ける。
   const lockedTargetSnapshot: BattleEnemy | null =
     battleState.enemies[battleState.targetIdx] || battleState.enemies[0] || null;
+  const wasLockedSnapshot = !!battleState.isLockedOn;
   turnQueue = [];
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
@@ -93,6 +98,7 @@ function queueAllOut(special: boolean): boolean {
     // ふつう: allowCoop=false で、栄養の連携攻撃には絶対ならない / 特殊: 控えておいたプランで発動
     run: () => {
       queuedAllOutLockedTarget = lockedTargetSnapshot;
+      queuedAllOutWasLocked = wasLockedSnapshot;
       return special
         ? executeAllOutAttack(fightersToAct, true, planSnapshot)
         : executeNormalAllOutAttack(fightersToAct);
@@ -207,14 +213,15 @@ async function executeAllOutAttack(
   // ループの外で「今回の総攻撃が始まった時点でロックしていた敵そのもの」を一度だけ
   // 捕まえておき、以後はそのオブジェクトのhpだけを見て判定する(battleState.isLockedOnの
   // 変化やtargetIdxのずれに影響されない)。
-  const lockedEnemyAtStart: BattleEnemy | null = lockedTargetSnapshot
-    || (battleState.isLockedOn
-      ? ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null)
-      : null);
+  // 2026/12/02 修正: 「ロック中の総攻撃」になるのは、押した瞬間に本当にロックオンしていた時だけ。
+  // (以前は選択中の敵を必ず渡していたので、ロックしていなくても常にこの扱いになっていた)
+  const lockedEnemyAtStart: BattleEnemy | null = queuedAllOutWasLocked ? lockedTargetSnapshot : null;
 
   let enemyRotation = 0;
   if (!lockedEnemyAtStart) {
-    const lockedOnEnemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+    // ロックなし: いま選ばれている敵から順番に、全員が別々の敵を狙う
+    const lockedOnEnemy = lockedTargetSnapshot
+      || ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null);
     if (lockedOnEnemy) {
       const initialAlive = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
       const lockedIdx = initialAlive.indexOf(lockedOnEnemy);
@@ -235,10 +242,10 @@ async function executeAllOutAttack(
 
     let target: BattleEnemy;
     if (lockedEnemyAtStart) {
-      // ロック中の総攻撃は、対象が倒れても次の敵へ自動移動しない。
-      // 残りの仲間は攻撃を消費せず、その総攻撃をそこで終える。
-      // 次のターンの対象は、プレイヤーが改めて選ぶ。
-      if (!focusTarget || focusTarget.hp <= 0) break;
+      // ロック中の総攻撃: 対象が倒れたら、次の的を1回だけ選び直し、以後は全員でその敵に集中する。
+      // 2026/12/02 修正: 以前はここで break していて、残りの仲間は(行動は使い切ったのに)攻撃しないまま
+      // 総攻撃が終わっていた。「1人倒すと次の味方のターンがなくなる」不具合の原因。
+      if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0]!;
       target = focusTarget;
     } else {
       target = aliveEnemies[enemyRotation % aliveEnemies.length]!;
@@ -1705,6 +1712,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (e.isDiscountSticker) log('３割引き！ 経験値3000％！');
   let gainedCoins = Math.round((e.type.baseHp * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
   if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
+  gainedCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gainedCoins) : gainedCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
   log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
   log(`コイン+${gainedCoins} を手に入れた！`);
   if (typeof window.coins === 'number') window.coins += gainedCoins;
@@ -1850,6 +1858,7 @@ async function executeCapture(): Promise<void> {
     const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
     let gainedCoins = Math.round((e.type.baseHp * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
     if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
+  gainedCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gainedCoins) : gainedCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
     log(`なかま全員が ${gainedExp} のけいけんちをえた！`);
     log(`コイン+${gainedCoins} を手に入れた！`);
     if (typeof window.coins === 'number') window.coins += gainedCoins;

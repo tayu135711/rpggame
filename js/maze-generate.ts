@@ -975,6 +975,7 @@ function openChest(chest: MazeChest): void {
     if (window.scene) window.scene.remove(chest.mesh);
     let gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
     if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
+    gotCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gotCoins) : gotCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
     if (typeof window.coins === 'number') window.coins += gotCoins;
 
     const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [{ icon: '金', iconHtml: '<span class="icon-coin"></span>', label: `コイン +${gotCoins}` }];

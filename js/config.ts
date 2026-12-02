@@ -870,6 +870,17 @@ const HEAL_SPOT_RESET_DIST   = 2.6; // これより離れると再度発動可�
 const WIPE_PENALTY_COIN_RATIO = 0.3;
 
 /**
+ * 2026/12/02 追加: コイン獲得量の全体倍率(1.0で従来どおり)。
+ * 敵を倒した報酬・宝箱・イベント島の報酬に、この倍率をかける。コインを増やしすぎないための調整用で、
+ * 数字を1つ変えるだけで全部の報酬がいっしょに増減する。
+ */
+const COIN_REWARD_MULT = 0.6;
+function scaleCoinReward(amount: number): number {
+  if (!(amount > 0)) return 0;
+  return Math.max(1, Math.round(amount * COIN_REWARD_MULT));
+}
+
+/**
  * ぼうぎょコマンド (2026/07/24 追加)
  * 自分のターンにぼうぎょを選ぶと、そのラウンドの敵の攻撃で
  * 自分が狙われたときの被ダメージが軽減される
@@ -2146,6 +2157,8 @@ window.DEFEND_DAMAGE_REDUCTION = DEFEND_DAMAGE_REDUCTION;
 window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;
 window.HEAL_SPOT_RESET_DIST = HEAL_SPOT_RESET_DIST;
 window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
+(window as any).COIN_REWARD_MULT = COIN_REWARD_MULT;
+(window as any).scaleCoinReward = scaleCoinReward;
 window.BOSS_SCALE_MULT = BOSS_SCALE_MULT;
 window.FIELD_BOSS_TARGET_HEIGHT = FIELD_BOSS_TARGET_HEIGHT;
 window.BOSS_CATCH_PENALTY = BOSS_CATCH_PENALTY;

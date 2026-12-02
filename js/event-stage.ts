@@ -128,6 +128,11 @@ const EVENT_STATION_X = -8.5;
 const EVENT_STATION_Z = 8.5;
 let eventGardenStationBuilt = false;
 
+/** 2026/12/02 追加: イベント島のコイン報酬にも、全体倍率(config.ts COIN_REWARD_MULT)をかける */
+function scaleCoinForEvent(amount: number): number {
+  return typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(amount) : amount;
+}
+
 function getEventGardenSaveState(): EventGardenSaveState {
   return {
     piratesDefeated: Math.max(0, Math.floor(eventGardenProgress.piratesDefeated || 0)),
@@ -723,7 +728,7 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station'): { fi
     ? window.getCompostSaveState()
     : { berries: 0, nuts: 0, growth: 0 };
   const base = firstClear ? t.first : t.repeat;
-  let coins = base.coins;
+  let coins = scaleCoinForEvent(base.coins);
   compostState.berries += base.berries;
   compostState.nuts += base.nuts;
   compostState.growth += 2;
@@ -731,11 +736,12 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station'): { fi
   for (const m of t.milestones) {
     if (progress[t.clearsKey] >= m.count && !progress[t.claimedKey].includes(m.count)) {
       progress[t.claimedKey].push(m.count);
-      coins += m.coins;
+      const milestoneCoins = scaleCoinForEvent(m.coins);
+      coins += milestoneCoins;
       compostState.berries += m.berries;
       compostState.nuts += m.nuts;
       compostState.growth += 1;
-      messages.push(`★ ${t.label}${m.count}回クリア！ +${m.coins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
+      messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
     }
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);
@@ -976,7 +982,7 @@ function defeatEventGardenFoe(f: EventGardenFoe, isJumpStomp: boolean): void {
   }
 
   // 報酬: コイン + 野いちご + 木の実
-  const earnedCoins = 50 + Math.floor(Math.random() * 31);
+  const earnedCoins = scaleCoinForEvent(50 + Math.floor(Math.random() * 31));
   if (typeof window.coins === 'number') {
     window.coins += earnedCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
@@ -1005,8 +1011,9 @@ function defeatEventGardenFoe(f: EventGardenFoe, isJumpStomp: boolean): void {
       compostState.berries += milestone.berries;
       compostState.nuts += milestone.nuts;
       compostState.growth += 1;
-      if (typeof window.coins === 'number') window.coins += milestone.coins;
-      milestoneMessage += `\n★ ${milestone.count}体達成！ +${milestone.coins}G / 野いちご+${milestone.berries} / 木の実+${milestone.nuts}`;
+      const milestoneGetCoins = scaleCoinForEvent(milestone.coins);
+      if (typeof window.coins === 'number') window.coins += milestoneGetCoins;
+      milestoneMessage += `\n★ ${milestone.count}体達成！ +${milestoneGetCoins}G / 野いちご+${milestone.berries} / 木の実+${milestone.nuts}`;
     }
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);
@@ -1112,7 +1119,7 @@ function defeatEventGardenBoss(): void {
   const compostState = typeof window.getCompostSaveState === 'function'
     ? window.getCompostSaveState()
     : { berries: 0, nuts: 0, growth: 0 };
-  const rewardCoins = firstClear ? 900 : 350;
+  const rewardCoins = scaleCoinForEvent(firstClear ? 900 : 350);
   compostState.berries += firstClear ? 5 : 2;
   compostState.nuts += firstClear ? 4 : 1;
   compostState.growth += 2;
@@ -1128,11 +1135,12 @@ function defeatEventGardenBoss(): void {
   for (const milestone of bossWinMilestones) {
     if (eventGardenProgress.bossWins >= milestone.count && !eventGardenProgress.claimedBossMilestones.includes(milestone.count)) {
       eventGardenProgress.claimedBossMilestones.push(milestone.count);
-      bonusCoins += milestone.coins;
+      const bossMilestoneCoins = scaleCoinForEvent(milestone.coins);
+      bonusCoins += bossMilestoneCoins;
       compostState.berries += milestone.berries;
       compostState.nuts += milestone.nuts;
       compostState.growth += 1;
-      bonusMessages.push(`★ 船長${milestone.count}勝達成！ +${milestone.coins}G / 野いちご+${milestone.berries} / 木の実+${milestone.nuts}`);
+      bonusMessages.push(`★ 船長${milestone.count}勝達成！ +${bossMilestoneCoins}G / 野いちご+${milestone.berries} / 木の実+${milestone.nuts}`);
     }
   }
 

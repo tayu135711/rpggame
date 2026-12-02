@@ -113,6 +113,7 @@ const PRECACHE_URLS = [
   './js/maze-stage13.js',
   './js/maze-stage14-16.js',
   './js/ending.js',
+  './js/mold-chase.js',
   './js/village-town.js', // 2026/10/01 追加: 村の刷新
   './js/party.js',
   './js/freshness.js',

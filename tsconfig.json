@@ -97,6 +97,7 @@
     "js/maze-stage13.ts",
     "js/maze-stage14-16.ts",
     "js/ending.ts",
+    "js/mold-chase.ts",
     "js/village-town.ts",
     "js/event-stage.ts"
   ]

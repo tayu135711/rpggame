@@ -2570,7 +2570,7 @@ function spawnTakeoEnemy(x: number, z: number): void {
   });
 }
 
-function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
+function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpMult: number; atkMult: number }): void {
   const enemyTypes = window.ENEMY_TYPES || [];
   const baseType = enemyTypes[enemyTypeIdx];
   if (!baseType) return;
@@ -2592,9 +2592,12 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1): void {
   const bossAtkMultStage1 = typeof window.BOSS_ATK_MULT_STAGE1 !== 'undefined' ? window.BOSS_ATK_MULT_STAGE1 : 1.0;
   const atkMult = (currentStageNo === 1) ? bossAtkMultStage1 : 1.6;
   const bossScale = typeof window.BOSS_SCALE_MULT === 'number' ? window.BOSS_SCALE_MULT : 1.6;
+  // 2026/12/02 追加: ステージ16の追跡パート(mold-chase.ts)の結果で、ぷくぷく菌王だけHP・攻撃を強くする。指定なしなら従来どおり。
+  const hpBoost = (boost && boost.hpMult > 0) ? boost.hpMult : 1;
+  const atkBoost = (boost && boost.atkMult > 0) ? boost.atkMult : 1;
   const bossType = Object.assign({}, baseType, {
-    baseHp:      Math.round(baseType.baseHp * hpMult),
-    atk:         Math.round(baseType.atk * atkMult),
+    baseHp:      Math.round(baseType.baseHp * hpMult * hpBoost),
+    atk:         Math.round(baseType.atk * atkMult * atkBoost),
     battleScale: bossScale,
   });
   const mesh = baseType.build();

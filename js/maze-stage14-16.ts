@@ -674,14 +674,35 @@ function spawnStage16NextBoss() {
   const idx = ENEMY_TYPES.findIndex((e: any) => e.name === name);
   if (idx < 0) return;
   const key = `stage16KinPhase${stage16ChainIdx}`;
-  const spawn = () => {
-    spawnBoss(0, -5, idx);
+  const spawn = (boost?: { hpMult: number; atkMult: number }) => {
+    spawnBoss(0, -5, idx, boost);
     setLateStageGuide(STAGE16_CHAIN_GUIDE[stage16ChainIdx] ?? '');
   };
+  // 2026/12/02 追加: ぷくぷく菌王(2/3)の前に、カビをまきながら逃げる菌王を追いかける追跡パート(mold-chase.ts)。
+  // 取った新鮮な食べ物でパーティが少し回復し、カビに当たった回数だけ、ぷくぷく菌王が強くなる。
+  // (追跡中にセーブして島へ戻った場合は、次に入った時に追跡なし・強化なしで続きから始まる)
+  const afterTalk = () => {
+    if (stage16ChainIdx !== 2 || typeof runMoldChase !== 'function') { spawn(); return; }
+    runMoldChase((r: { hits: number; fresh: number }) => {
+      const boost = (typeof moldChaseBossBoost === 'function') ? moldChaseBossBoost(r.hits) : undefined;
+      const healed = (r.fresh > 0 && typeof healPartyOnEat === 'function' && typeof moldChaseHealRatio === 'function')
+        ? healPartyOnEat(moldChaseHealRatio(r.fresh)) : 0;
+      const msg = r.hits === 0 ? 'カビを ふせぎきった！ 菌王は まだ 力を ためきれていない'
+        : r.hits <= 4 ? 'カビが すこし ひろがってしまった…'
+        : 'カビが 谷じゅうに ひろがった…！ 菌王が 力を ましている！';
+      if (typeof showToast === 'function') showToast(healed > 0 ? `${msg}（食べ物でHP回復）` : msg);
+      const caughtKey = 'stage16KinPhase2Caught';
+      if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any)[caughtKey]) {
+        showDialogueOnce(caughtKey, (STORY as any)[caughtKey], () => spawn(boost));
+      } else {
+        spawn(boost);
+      }
+    });
+  };
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any)[key]) {
-    showDialogueOnce(key, (STORY as any)[key], spawn);
+    showDialogueOnce(key, (STORY as any)[key], afterTalk);
   } else {
-    spawn();
+    afterTalk();
   }
 }
 

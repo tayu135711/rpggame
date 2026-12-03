@@ -49,6 +49,9 @@ const cameraGlobals = {
   BATTLE_CAM_ACTION_LOOK_CLOSE: new Vector3(),
   BATTLE_CAM_ACTION_POS_MED: new Vector3(),
   BATTLE_CAM_ACTION_LOOK_MED: new Vector3(),
+  // 2026/12/03 追加: updateActionCameraForEnemyScale が backWide(全体攻撃の着弾用)も再計算するようになったため。
+  BATTLE_CAM_ACTION_POS_BACKWIDE: new Vector3(),
+  BATTLE_CAM_ACTION_LOOK_BACKWIDE: new Vector3(),
 };
 
 loadActualFunction('js/battle-camera.ts', 'updateActionCameraForEnemyScale', cameraGlobals).invoke(2);

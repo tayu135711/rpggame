@@ -844,14 +844,18 @@ function playArrivalCutscene() {
   // 2026/09/30 修正: island-scene.tsのトーンマッピング廃止(書いた色がそのまま出る出力)に合わせ、
   // CLEAR_*をisland-scene.tsの既定値と揃え直した。嵐側(STORM_*)も、以前はガンマで持ち上がって
   // 見えていた分を補うため少し強めにしてある(でないと出だしが真っ暗に近くなる)。
+  // 2026/12/03 修正: 12/02に島の光を「暖かい午後」へ変えた(island-scene.ts)のに、ここの晴れ到達点が
+  // 旧値(青い空・灰青の地面光・0.75/0.5)のままだった。演出が終わると光はここで止まるので、
+  // 開幕のあとだけ島が青白く見えてしまう。到達点はisland-scene.tsの既定値と必ず揃えること
+  // (test_suite.jsが空以外の強さ・地面色・太陽強さの一致を検査している)。
   const STORM_HEMI_SKY = new THREE.Color(0x223244);
   const STORM_HEMI_GND = new THREE.Color(0x0f1620);
-  const CLEAR_HEMI_SKY = new THREE.Color(0xbfe0f5);
-  const CLEAR_HEMI_GND = new THREE.Color(0x9aa3ad);
+  const CLEAR_HEMI_SKY = new THREE.Color(0xffe3b3);
+  const CLEAR_HEMI_GND = new THREE.Color(0x9a7a5a);
   const STORM_SUN_COL  = new THREE.Color(0x3a4a66);
-  const CLEAR_SUN_COL  = new THREE.Color(0xffe9b8);
-  const STORM_HEMI_I = 0.6, CLEAR_HEMI_I = 0.75;
-  const STORM_SUN_I  = 0.2, CLEAR_SUN_I  = 0.5;
+  const CLEAR_SUN_COL  = new THREE.Color(0xffd9a0);
+  const STORM_HEMI_I = 0.6, CLEAR_HEMI_I = 0.78;
+  const STORM_SUN_I  = 0.2, CLEAR_SUN_I  = 0.48;
   // 空(islandScene.background)も嵐の暗さに合わせておき、下のframe()内で一緒に晴れさせる
   const STORM_BG = STORM_HEMI_SKY;
 
@@ -861,6 +865,8 @@ function playArrivalCutscene() {
   islandSun.color.copy(STORM_SUN_COL);
   islandSun.intensity = STORM_SUN_I;
   if (islandScene.background) (islandScene.background as any).copy(STORM_BG);
+  // 12/02に足した薄いフォグ(暖色)が、嵐の暗い空の中で浮かないよう、空と同じ色から始める
+  if (islandScene.fog) (islandScene.fog as any).color.copy(STORM_BG);
 
   // カメラは海側の少し高い位置から開始し、砂浜のトレーナーへゆっくり寄っていく
   const CAM_START = new THREE.Vector3(0, 5.6, 15.2);
@@ -897,6 +903,7 @@ function playArrivalCutscene() {
       // 空も光と一緒に晴れさせる(2026/09/28 追加。以前はislandScene.background自体が
       // 未設定で、空にあたる部分がキャンバスの透過を通してページの背景色に抜けていた)
       if (islandScene.background) (islandScene.background as any).copy(STORM_BG).lerp(CLEAR_HEMI_SKY, ct);
+      if (islandScene.fog) (islandScene.fog as any).color.copy(STORM_BG).lerp(CLEAR_HEMI_SKY, ct);
     }
 
     // ひとつ前のフレームから少しだけ揺れて、流れ着いた感じを強める

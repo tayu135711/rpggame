@@ -206,7 +206,9 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('ターゲット行が、縦並びの枠(#enemy-target-stack)に入っている', !!stack && stack.contains(doc.getElementById('enemy-target-row')));
     check('撤去済みの「候補」札(#enemy-intent-row)が、index.htmlに残っていない', !doc.getElementById('enemy-intent-row'));
     const ruleOf = (sel) => { const m = css.match(new RegExp('(^|\\n)' + sel.replace(/[#.]/g, '\\$&') + '\\s*\\{[^}]*\\}')); return m ? m[0] : ''; };
-    check('撤去済みの「候補」札のCSSは、表示されない(display:none)ままになっている', /display\s*:\s*none/.test(ruleOf('#enemy-intent-row')), ruleOf('#enemy-intent-row'));
+    // 2026/12/03 更新: 候補札のCSSは完全に削除済み。「ルールが無い」か「display:none」のどちらかなら、画面には出ない。
+    // (表示するルールだけが復活したときに失敗する)
+    check('撤去済みの「候補」札のCSSは、残っていないか、表示されない(display:none)ままになっている', ruleOf('#enemy-intent-row') === '' || /display\s*:\s*none/.test(ruleOf('#enemy-intent-row')), ruleOf('#enemy-intent-row'));
     check('ターゲット行も固定位置ではない', !/position\s*:\s*absolute/.test(ruleOf('#enemy-target-row')), ruleOf('#enemy-target-row'));
     check('枠が縦並び(flex-direction:column)で、間にすき間(gap)がある', /flex-direction\s*:\s*column/.test(ruleOf('#enemy-target-stack')) && /gap\s*:\s*\d+px/.test(ruleOf('#enemy-target-stack')));
     check('「候補」札の位置を個別に指定する古い top 指定が、どこにも残っていない', !/#enemy-intent-row\s*\{[^}]*\btop\s*:/.test(css));
@@ -216,7 +218,9 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
         { type: { name: 'ドーナツリング' }, hp: 10, maxHp: 20 },
         { type: { name: 'もりのぬし', bodySlam: true }, hp: 30, maxHp: 30 } ], targetIdx: 0 };
         battleState = window.battleState;`);
-    ev('updateEnemyTargetRow(); updateEnemyIntentPreview();');
+    // 2026/12/03 更新: updateEnemyIntentPreview() は候補札と一緒に削除済みなので、呼ばない(復活もしていないことを確認する)。
+    ev('updateEnemyTargetRow();');
+    check('撤去済みの updateEnemyIntentPreview() が、復活していない', ev('typeof updateEnemyIntentPreview') === 'undefined');
     check('敵が複数のとき、ターゲット行に敵の数ぶんのカードが出る', stack.querySelectorAll('#enemy-target-row .enemy-target-chip').length === 2);
     check('撤去済みの「候補」札は、敵が複数いても出てこない', doc.querySelectorAll('.enemy-intent-chip').length === 0);
     ev('battleState = null; window.battleState = null;');

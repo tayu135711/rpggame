@@ -312,7 +312,9 @@ check('ハンマーの衝撃・カメラ・フラッシュが本体の命中比�
   JSON.stringify({ hitAt: hammer.userData.hitAt, weaponHits }));
 
 const breathStart = fxSrc.indexOf('function spawnBreathBeamFX');
-const breathEnd = fxSrc.indexOf('\n}\n\n// 2026/09/16 追加: 攻撃モーション終了時', breathStart) + 3;
+// 2026/12/03 更新: 目印コメントの前後に別の処理(window.* の公開など)が入って「}」直後ではなくなったので、
+// 関数自体の閉じ括弧(行頭の「}」)で切り出す。
+const breathEnd = fxSrc.indexOf('\n}\n', breathStart) + 3;
 const breathSrc = fxSrc.slice(breathStart, breathEnd);
 const breathScene = new THREE.Scene();
 const breathRaf = [];

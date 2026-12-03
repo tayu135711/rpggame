@@ -1807,8 +1807,8 @@ test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控え�
 test('ステージ4以降のボスは戦闘画面上の登場カット後に会話と操作を開始する', () => {
   const ui = readSrc('js/battle-ui.ts');
   const start = ui.slice(ui.indexOf('function startBattle('), ui.indexOf('function triggerStoryBattleCutscene'));
-  assert.match(start, /if \(stageNo >= 4\) \{\s*actuallyStartBattle\(enemy, true\);[\s\S]*?playBossEntranceCinematic\(bossMesh, stageNo, showIntroDialogue\)/);
-  assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
+  assert.match(start, /if \(stageNo >= 4\) \{\s*actuallyStartBattle\(enemy, true\);[\s\S]*?playBossEntranceCinematic\(bossMesh, stageNo, afterEntrance\)/);
+  assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*(?:if \(dialogueBox\)[^\n]*\n\s*)?if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
   const effects = readSrc('js/battle-effects.ts');
   assert.match(effects, /9:\s*\{ caption: '深海の玉座から、カニロードが立ち上がる',[^\n]*motion: 'deep'/);
   assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガニマンが現れる',[^\n]*motion: 'sweep'/);
@@ -1922,7 +1922,7 @@ test('単体対象のバフ(target:single)は、選んだ味方だけに付く(�
 });
 
 test('役割がdebuffのとくぎでも、足止め(bindTarget)が実際にかかる(大福おばけ・たい焼き忍者が空振りしていた不具合)', () => {
-  assert.match(readSrc('js/battle-commands.ts'), /if \(enemy && skill\.bindTarget\) \{\n\s+enemy\.bound = true;/);
+  assert.match(readSrc('js/battle-commands.ts'), /if \(enemy && skill\.bindTarget\) \{\n\s+if \(debuffHitOnce\) \{\n\s+enemy\.bound = true;/);
 });
 
 test('ラウンド終了のバフ残りターン減算の「後」で、バッジ(ATK↑/DEF↑)を描き直している(表示が1段階遅れていた不具合)', () => {

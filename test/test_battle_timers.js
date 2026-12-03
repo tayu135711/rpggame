@@ -79,8 +79,15 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
   const flee = cmd.slice(cmd.indexOf('const fledEnemy = e;'), cmd.indexOf('const fledEnemy = e;') + 200);
   check('逃走成功後の戦闘終了が戦闘スコープのタイマー', /battleScopedTimeout\(/.test(flee) && !/\bsetTimeout\(/.test(flee));
   check('ステージクリアバナーを消すタイマーが戦闘スコープ', /battleScopedTimeout\(\(\) => el\.classList\.remove\('show'\), 2700\)/.test(cmd));
-  check('通知トースト・ステージ解放の反映は、戦闘が先に終わっても実行されるよう生タイマーのまま',
-    /setTimeout\(\(\) => \{\s*\/\/ 2026\/09\/11 修正\(バグ\): どうぐや/.test(cmd) && /setTimeout\(\(\) => \{ if \(typeof window\.showToast === 'function'\) window\.showToast\(knowledgeLine\)/.test(cmd));
+  check('ステージ解放の反映は、戦闘が先に終わっても実行されるよう生タイマーのまま',
+    /setTimeout\(\(\) => \{\s*\/\/ 2026\/09\/11 修正\(バグ\): どうぐや/.test(cmd));
+  // 2026/12/03 更新: 捕獲の豆知識は、タイマーで出す方式をやめて pendingCaptureKnowledge に積み、
+  // 戦闘後のポップアップ(showPostBattlePopups)でまとめて出す方式に変わった。タイマーが無いので、
+  // 戦闘が先に終わっても消えない(戦闘スコープのタイマーに戻っていないことも見る)。
+  check('捕獲の豆知識は、戦闘後ポップアップ用のキューに積まれ、戦闘スコープのタイマーに載っていない',
+    /pendingCaptureKnowledge\.push\(line\)/.test(cmd)
+    && /const knowledgeLines = \(typeof pendingCaptureKnowledge !== 'undefined'\) \? pendingCaptureKnowledge\.slice\(\)/.test(read('js/battle-ui.ts'))
+    && !/battleScopedTimeout\([^\n]*knowledgeLine/.test(cmd));
   const scene = read('js/battle-scene.ts');
   check('ボスの吹き出しを消すタイマーが戦闘スコープ', /bossSpeechTimer = scopedTimeout\(hideBossSpeech, holdMs\)/.test(scene));
   const ui = read('js/battle-ui.ts');

@@ -223,6 +223,9 @@ function pickEnemyAtCanvas(px: number, py: number): number | null {
 
 if (battleCanvas) {
   battleCanvas.addEventListener('click', (ev: MouseEvent) => {
+    // 2026/12/03 追加(cn): 総攻撃の進行中はターゲット変更を無効化する。
+    // 従来は総攻撃の約7秒間もクリックが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
+    if ((window as any).isAllOutAttackInProgress) return;
     const rect = battleCanvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
     const y = ev.clientY - rect.top;

@@ -603,10 +603,14 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
   hpLabel.textContent = 'HP';
   const hpOuter = document.createElement('div');
   hpOuter.className = 'hpbar-outer small';
-  const hpInner = document.createElement('div');
-  hpInner.className = `hpbar-inner ${pvpHpClass(ratio)}`.trim();
-  hpInner.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
-  hpOuter.appendChild(hpInner);
+  // 2026/12/03 修正(cn): HP 0 のときはフィルを出さない(CSS の min-width が 0 でも出てしまうため)。
+  // 0 より大きいときは幅を付け、CSS の min-width で潰れないようにする(通常戦闘の味方カードと同じ)。
+  if (ratio > 0) {
+    const hpInner = document.createElement('div');
+    hpInner.className = `hpbar-inner ${pvpHpClass(ratio)}`.trim();
+    hpInner.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
+    hpOuter.appendChild(hpInner);
+  }
   const hpValue = document.createElement('div');
   hpValue.className = 'hp-num';
   hpValue.textContent = String(hpNum);
@@ -619,10 +623,12 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
   apLabel.textContent = 'MP';
   const apOuter = document.createElement('div');
   apOuter.className = 'ap-bar-outer';
-  const apInner = document.createElement('div');
-  apInner.className = 'ap-inner';
-  apInner.style.width = `${Math.round(mpRatio * 100)}%`;
-  apOuter.appendChild(apInner);
+  if (mpRatio > 0) {
+    const apInner = document.createElement('div');
+    apInner.className = 'ap-inner';
+    apInner.style.width = `${Math.round(mpRatio * 100)}%`;
+    apOuter.appendChild(apInner);
+  }
   const apValue = document.createElement('div');
   apValue.className = 'ap-val';
   apValue.textContent = String(Math.floor(fighter.mp));

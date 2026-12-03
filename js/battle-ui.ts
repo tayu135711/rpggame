@@ -623,7 +623,13 @@ function updateHpBar(): void {
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
   if (enemyHpFloatEl) {
     const commandSelectVisible = enemyHpFloatEl.dataset.commandSelect === 'true';
-    enemyHpFloatEl.style.display = (battleState && battleState.enemies.length <= 1 && commandSelectVisible) ? 'block' : 'none';
+    // 2026/12/03 修正(cn): 総攻撃の最中も、単体敵の大きなHPバーは表示したままにする。
+    // setActionButtons(false) で commandSelect が false になるため、従来は updateHpBar が
+    // 呼ばれるたびに display:none になり、約7秒間 HP の削れ方が見えなかった。
+    // (setActionButtons 側のコメント「行動中も単体敵のHPバーは表示したまま」とも一致させる)
+    // 敵が2体以上のときは上の大きなHPバーを出さない、という条件は変えない。
+    const allOutInProgress = !!(window as any).isAllOutAttackInProgress;
+    enemyHpFloatEl.style.display = (battleState && battleState.enemies.length <= 1 && (commandSelectVisible || allOutInProgress)) ? 'block' : 'none';
   }
   updateEnemyTargetRow();
 
@@ -658,9 +664,13 @@ function updateEnemyTargetRow(): void {
   row.innerHTML = state.enemies.map((e: BattleEnemy, i: number) => {
     const pct = Math.max(0, e.hp / e.maxHp) * 100;
     const statusBadges = getStatusBadgesHtml(e, true);
+    // 2026/12/03 修正(cn): 「ロック中」は選ばれているだけでは出さない。
+    // 従来は i === targetIdx だけで決めていたため、ロックしていないのに「ロック中」と出ていた。
+    // 選択中の強調(active クラス)は今まで通り targetIdx で付ける。
+    const locked = !!(state as any).isLockedOn && i === state.targetIdx;
     return `
-      <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" title="${escapeHtml(e.type.name)}：HP ${Math.ceil(e.hp)}/${Math.ceil(e.maxHp)}${i === state.targetIdx ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.ceil(e.hp)}/${Math.ceil(e.maxHp)}${i === state.targetIdx ? ' ロック中' : ''}">
-        ${i === state.targetIdx ? '<span class="enemy-target-lock" aria-hidden="true">ロック中</span>' : ''}
+      <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" title="${escapeHtml(e.type.name)}：HP ${Math.ceil(e.hp)}/${Math.ceil(e.maxHp)}${locked ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.ceil(e.hp)}/${Math.ceil(e.maxHp)}${locked ? ' ロック中' : ''}">
+        ${locked ? '<span class="enemy-target-lock" aria-hidden="true">ロック中</span>' : ''}
         <div class="enemy-target-name">${e.type.name}</div>
         <div class="hpbar-outer mini"><div class="hpbar-inner" style="width:${pct}%"></div></div>
         ${statusBadges}
@@ -668,6 +678,9 @@ function updateEnemyTargetRow(): void {
   }).join('');
   row.querySelectorAll('.enemy-target-chip').forEach((chip: Element) => {
     chip.addEventListener('click', () => {
+      // 2026/12/03 追加(cn): 総攻撃の進行中はターゲット変更を無効化する。
+      // 従来は総攻撃の約7秒間もタップが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
+      if ((window as any).isAllOutAttackInProgress) return;
       const idx = parseInt((chip as HTMLElement).dataset.idx || '0', 10);
       if (state.enemies[idx] && state.enemies[idx].hp > 0) {
         state.targetIdx = idx;
@@ -699,17 +712,23 @@ function updateAllyHpList(): void {
   if (!el) return;
   const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   el.innerHTML = fighters.map((f: Fighter) => {
-    const pct = Math.max(0, f.hp / f.maxHp);
+    // 2026/12/03 修正(cn): HP/MP の最大値が欠けていたり NaN だったりすると、
+    // バーの width が NaN% になってフィルが消えていた。数値を正規化する(表示する数字は変えない)。
+    const hpVal = (typeof f.hp === 'number' && Number.isFinite(f.hp)) ? f.hp : 0;
+    const maxHpVal = (typeof f.maxHp === 'number' && Number.isFinite(f.maxHp) && f.maxHp > 0) ? f.maxHp : 0;
+    const pct = maxHpVal > 0 ? Math.min(1, Math.max(0, hpVal / maxHpVal)) : 0;
     const hpPct = Math.round(pct * 100);
-    const hpNum = Math.max(0, Math.ceil(f.hp));
+    const hpNum = Math.max(0, Math.ceil(hpVal));
     // 2026/07/27 修正: 元々「AP」というプレースホルダー表示だったが、
     // とくぎ用のMP制を追加したのでそのまま流用する形にした
     const legacyF: any = f;
-    const apVal = (typeof f.mp === 'number') ? f.mp : ((typeof legacyF.ap === 'number') ? legacyF.ap : ((typeof legacyF.sp === 'number') ? legacyF.sp : 0));
+    const apValRaw = (typeof f.mp === 'number') ? f.mp : ((typeof legacyF.ap === 'number') ? legacyF.ap : ((typeof legacyF.sp === 'number') ? legacyF.sp : 0));
+    const apVal = (typeof apValRaw === 'number' && Number.isFinite(apValRaw)) ? apValRaw : 0;
     // Detect MP max from data if available (maxMp/apMax/maxAp), otherwise fallback to 10
-    const apMax = (typeof f.maxMp === 'number') ? f.maxMp : ((typeof legacyF.apMax === 'number') ? legacyF.apMax : ((typeof legacyF.maxAp === 'number') ? legacyF.maxAp : 10));
+    const apMaxRaw = (typeof f.maxMp === 'number') ? f.maxMp : ((typeof legacyF.apMax === 'number') ? legacyF.apMax : ((typeof legacyF.maxAp === 'number') ? legacyF.maxAp : 10));
+    const apMax = (typeof apMaxRaw === 'number' && Number.isFinite(apMaxRaw) && apMaxRaw > 0) ? apMaxRaw : 10;
     const apPct = Math.min(100, Math.round((apMax > 0 ? (apVal / apMax) : 0) * 100));
-    const faintedCls = f.hp <= 0 ? ' fainted' : '';
+    const faintedCls = hpVal <= 0 ? ' fainted' : '';
     const activeCls = (activeFighter && activeFighter === f) ? ' active' : '';
     const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
     const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
@@ -719,7 +738,7 @@ function updateAllyHpList(): void {
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(f.maxHp)}">
+      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
@@ -728,12 +747,12 @@ function updateAllyHpList(): void {
           <div class="ally-card-name">${escapeHtml(f.name)}</div>
           <div class="hp-row">
             <div class="hp-label">HP</div>
-            <div class="hpbar-outer small"><div class="hpbar-inner ${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : ''}" style="width:${hpPct}%"></div></div>
+            <div class="hpbar-outer small">${hpPct > 0 ? `<div class="hpbar-inner ${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : ''}" style="width:${hpPct}%"></div>` : ''}</div>
             <div class="hp-num">${hpNum}</div>
           </div>
           <div class="ap-row">
             <div class="ap-label">MP</div>
-            <div class="ap-bar-outer"><div class="ap-inner" style="width:${apPct}%"></div></div>
+            <div class="ap-bar-outer">${apPct > 0 ? `<div class="ap-inner" style="width:${apPct}%"></div>` : ''}</div>
             <div class="ap-val">${Math.floor(apVal)}</div>
           </div>
           ${statusBadges}
@@ -2063,24 +2082,35 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (!target) return;
   const targetModel = findModelFor(target);
   const mesh        = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
-  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
-  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
-  // 敵の行動も味方と同じようにクローズアップする(味方の通常攻撃・とくぎと同じ扱い)
-  battleCameraActionLocked = true;
-  if (typeof window.focusCameraOnSkill === 'function') {
-    window.focusCameraOnSkill(e);
-    // 大きいボスは寄りすぎないよう広めに、ふつうの敵は少し寄る
-    if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle(e.isBoss ? 'wide' : 'medium');
-  }
-  if (typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
-  await wait(240); // 危険予兆を見せてから素早く攻撃へ移る
-  if (!battleState) return;
-
+  // 2026/12/03 修正(cn): 技の抽選をカメラの決定より前に移した。
+  // 従来はカメラを決めたあとに抽選していたため、通常攻撃かどうかが分からないまま
+  // 全ての敵攻撃でクローズアップしていた。抽選の確率・内容は変えていない。
   // 一定確率で敵も固有属性のとくぎを使ってくる(捕獲後どんな技を使えるかのプレビューにもなる)
   const enemyElement: ElementKey = (e.type && e.type.element) || 'nature';
   const skillChance = (e.isBoss && e.maxHp >= 300) ? 0.12 : 0.3;
   const skill = (Math.random() < skillChance && window.ELEMENT_SKILLS && e.type)
     ? window.ELEMENT_SKILLS[enemyElement] : null;
+  // のしかかり(体当たり)もここで抽選する(確率 0.45 は従来通り。後ろのダメージ計算で使う)。
+  const useBodySlam = e.type.bodySlam && Math.random() < 0.45;
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+  // 2026/12/03 修正(cn): 敵の通常攻撃では skillFocus のクローズアップをしない。
+  // 従来は敵だけを寄って映していたため、攻撃を受ける味方がカメラの後ろ(画面外)にいて、
+  // 何をされたか分からなかった。味方の通常攻撃と同じく variant='default' の広い画のままにし、
+  // 攻撃する敵と受ける味方が両方入るようにする。とくぎ・のしかかりのときは今まで通り寄る。
+  if (skill || useBodySlam) {
+    if (typeof window.focusCameraOnSkill === 'function') {
+      window.focusCameraOnSkill(e);
+      // 大きいボスは寄りすぎないよう広めに、ふつうの敵は少し寄る
+      if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle(e.isBoss ? 'wide' : 'medium');
+    }
+  } else {
+    battleActionVariant = 'default';
+  }
+  if (typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
+  await wait(240); // 危険予兆を見せてから素早く攻撃へ移る
+  if (!battleState) return;
   // 敵のとくぎも味方の必殺技と同じ「ため」の見せ方にする(顔のアップ)
   if (skill && typeof window.cineCut === 'function') {
     window.cineCut('face', { name: e.type.name, motion: 'bodyslam', element: enemyElement, caster: mesh, facing: 1, dur: 900 });
@@ -2158,7 +2188,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     dmg = Math.round(dmg * skill.dmgMult);
   }
 
-  const useBodySlam = e.type.bodySlam && Math.random() < 0.45;
+  // 2026/12/03 修正(cn): useBodySlam はカメラ決定のために上で抽選済み(確率 0.45 は同じ)。ここでは再抽選しない。
   let motionUsed: string;
   if (e.type && e.type.spikeAttack) {
     motionUsed = 'thrust';
@@ -2265,8 +2295,11 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (hitDamage <= 0) continue;
     target.hp = Math.max(0, target.hp - hitDamage);
     logDamage(target.name, hitDamage);
-    // 強攻撃(体当たり・とくぎ)は1発目で短く寄り、通常被弾やコンボ中は引き画面を保つ。
-    if (hitIndex === 0 && (useBodySlam || skill) && typeof window.cineCut === 'function' && targetModel) {
+    // 2026/12/03 修正(cn): 着弾の短いカットは通常攻撃でも出す。
+    // 従来は体当たり・とくぎのときだけで、通常攻撃は広い画のまま何も起きず、
+    // 誰が攻撃を受けたか分からなかった。basic:true なので、設定「技のカメラ演出」が
+    // 「なし」/「かんたん」のときは出ない仕組み(cineLevelAllows)はそのまま。
+    if (hitIndex === 0 && typeof window.cineCut === 'function' && targetModel) {
       window.cineCut('row', { name: e.type.name, motion: 'normal', element: enemyElement, targets: [targetModel], soft: true, power: 0.55, dur: 480, basic: true });
     }
     if (typeof window.triggerHitReaction === 'function') {

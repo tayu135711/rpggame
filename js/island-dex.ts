@@ -972,7 +972,13 @@ function renderDenpaRosterView(): void {
       ? `<button class="denpa-btn-act share compost" onclick="typeof shareBoxMemberToFestival === 'function' ? shareBoxMemberToFestival(${boxIdx}) : compostBoxMember(${boxIdx})" title="屋台におすそわけしてスタンプと栄養をもらう">屋台におすそわけ</button>`
       : '';
     const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
-    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary" onclick="openEquipManager(${partyIdx})">そうび変更</button>` : '';
+    // 2026/12/03 追加(cn): 装備の案内を見るまで、「そうび変更」ボタンに初回だけ目印(NEWバッジ+光る枠)を付ける。
+    // 条件は「装備を1つ以上持っている」かつ「案内をまだ見ていない」かつ「装備画面をまだ開いていない」。
+    // 装備できない仲間にはボタン自体が出ないので、目印も出ない。
+    const equipGuideBadge = equipmentAllowed && partyIdx >= 0
+      && typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoEquipGuide && !storyFlags.seenEquipManager
+      && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory) && playerEquipInventory.length > 0;
+    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary${equipGuideBadge ? ' equip-guide-new' : ''}" onclick="openEquipManager(${partyIdx})">そうび変更${equipGuideBadge ? '<span class="equip-guide-new-badge">NEW</span>' : ''}</button>` : '';
 
     const selFreshInfo = getDenpaFreshnessInfo(sel);
     const selFreshHint = selFreshInfo?.cls === 'spoiled'
@@ -1245,6 +1251,12 @@ window.openEquipManager = function(fighterIdx: number) {
     showToast('そうびできるのは 主人公と タケオだけだよ');
     renderPartyRoster({ locked: explorationPartyLocked });
     return;
+  }
+  // 2026/12/03 追加(cn): 装備画面を開いたら「そうび変更」の目印(NEWバッジ)を消す。
+  // 案内を見ていなくても、ここまで来た人はもう場所を知っているので、目印は要らない。
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenEquipManager) {
+    storyFlags.seenEquipManager = true;
+    if (typeof window.saveGame === 'function') window.saveGame(false);
   }
   const el = document.getElementById('party-roster')!;
   const parts: EquipPartKey[] = ['頭', '服', '足'];

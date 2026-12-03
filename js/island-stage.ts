@@ -1393,6 +1393,9 @@ function openIslandOverlay() {
   checkStage5AftermathEvent();
   checkStage9EndingEvent();
   checkShopRevealEvents(); // 2026/10/23 追加: 上のイベントが終わってから、新しく開いた店を紹介する
+  // 2026/12/03 追加(cn): 初めて装備を手に入れたときの案内。島に戻ったタイミングで出すので、
+  // 宝箱・店・合成・イベントのどの入手経路でも出るし、装備を持っている既存セーブでも出る。
+  if (typeof window.maybeShowEquipGuide === 'function') window.maybeShowEquipGuide();
   if (typeof window.checkIslandMenuUnlockTutorials === 'function') window.checkIslandMenuUnlockTutorials();
   // 島に着いたタイミングでだけ、今日のログインボーナスを表示する。
   if (typeof window.checkLoginBonus === 'function') window.checkLoginBonus();

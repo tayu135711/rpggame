@@ -1128,6 +1128,9 @@ function openChest(chest: MazeChest): void {
       }
 
       const onChestClosed = () => {
+        // 2026/12/03 追加(cn): 初めて装備を手に入れたときの案内。宝箱を閉じた直後に出す。
+        // ボス報酬の宝箱は閉じた直後に帰還するため出さない(島に戻ったときに改めて出る)。
+        if (!chest.isBossReward && typeof window.maybeShowEquipGuide === 'function') window.maybeShowEquipGuide();
         if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
         } else if (chest.isBossReward && exBossReturnPending && typeof (window as any).scheduleAltarReturn === 'function') {

@@ -1688,6 +1688,7 @@ const SHOP_REVEAL_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
   },
 };
 
+
 /** 店の紹介会話を返す。タケオがまだ島にいればタケオ、いなければスイートポテトが話す */
 function getShopRevealLines(shopId: string): DialogueLine[] {
   const t = SHOP_REVEAL_TEXT[shopId];
@@ -1846,6 +1847,54 @@ window.showTakeoIslandTutorial = showTakeoIslandTutorial;
 window.getStage2SweetPotatoLines = getStage2SweetPotatoLines;
 window.getFusionShopExplainLines = getFusionShopExplainLines;
 window.getShopRevealLines = getShopRevealLines;
+
+/**
+ * 初めて装備を手に入れたときの案内 (2026/12/03 zip cn 追加)。
+ * 主人公は頭・服・足の3つを装備できること、パーティ画面の「そうび変更」から
+ * 装備できることを、2〜3行で教える。店の紹介と同じく、タケオがすでに島を
+ * 離れている(ステージ4の後日談)場合は、代わりにスイートポテトが話す。
+ */
+const EQUIP_GUIDE_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
+  equip: {
+    takeo: [
+      'おっ、そうびを 手に入れたな！',
+      '主人公は 頭・服・足の 3つを 装備できるんだ。強い装備ほど 攻撃力や HP が 上がるぞ。',
+      'パーティ画面で 主人公をえらんで、「そうび変更」を 押してみろよ。',
+    ],
+    sweet: [
+      '……そうびを 手に入れたね。',
+      '主人公は 頭・服・足の 3つを 装備できるよ。強い装備ほど 攻撃力や HP が 上がるんだ。',
+      'パーティ画面で 主人公をえらんで、「そうび変更」を 押してみて。',
+    ],
+  },
+};
+
+/** 装備の案内の会話行を返す。タケオがまだ島にいればタケオ、いなければスイートポテトが話す */
+function getEquipGuideLines(): DialogueLine[] {
+  const takeoAway = typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoCurseAftermath;
+  const name = takeoAway ? 'スイートポテト' : 'タケオ';
+  return (takeoAway ? EQUIP_GUIDE_TEXT.equip.sweet : EQUIP_GUIDE_TEXT.equip.takeo).map(text => ({ name, text }));
+}
+
+/**
+ * 初めて装備を手に入れたとき、一度だけ案内の会話を出す (2026/12/03 zip cn 追加)。
+ * 判定は「装備を1つ以上持っている」ことだけなので、宝箱・店・合成・イベントの
+ * どの入手経路でも出る。新しい storyFlags のキー(見たことが無ければ未定義=偽)なので、
+ * 既存のセーブでも、装備を持っていて案内をまだ見ていなければ出る。
+ * 戦闘中は出さない。会話が終わるまで showDialogueOnce がフラグを立てるので、
+ * 2回目以降は出ない。会話中の二重呼び出しは equipGuideInProgress で防ぐ。
+ */
+let equipGuideInProgress: boolean = false;
+function maybeShowEquipGuide(): boolean {
+  if (typeof storyFlags === 'undefined' || storyFlags.seenTakeoEquipGuide || equipGuideInProgress) return false;
+  if (typeof playerEquipInventory === 'undefined' || !Array.isArray(playerEquipInventory) || playerEquipInventory.length === 0) return false;
+  if (typeof window !== 'undefined' && (window as any).battleState) return false;
+  if (typeof showDialogueOnce !== 'function') return false;
+  equipGuideInProgress = true;
+  showDialogueOnce('seenTakeoEquipGuide', getEquipGuideLines(), () => { equipGuideInProgress = false; });
+  return true;
+}
+window.maybeShowEquipGuide = maybeShowEquipGuide;
 window.getFusionShopMerchantIntroLines = getFusionShopMerchantIntroLines;
 window.getBossIntroLines = getBossIntroLines;
 window.getBossVictoryLines = getBossVictoryLines;

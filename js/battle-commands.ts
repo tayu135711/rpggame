@@ -152,6 +152,10 @@ async function executeAllOutAttack(
   forcedTarget: BattleEnemy | null = null,
 ): Promise<void> {
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
+  // 2026/12/03 追加(cn): 総攻撃の進行中フラグ。連携攻撃・通常総攻撃のどちらも、
+  // 終わるまで敵ターゲットの変更(チップ/キャンバスのクリック)を無効化するための目印。
+  // 下の各 return では必ず false へ戻す。
+  (window as any).isAllOutAttackInProgress = true;
   // キュー経由だけでなく、特殊総攻撃のフォールバックからも対象を明示的に受け取る。
   // ここを暗黙の currentEnemy() 任せにすると、途中の targetIdx 更新で別の敵へ移る。
   const lockedTargetSnapshot = queuedAllOutLockedTarget || forcedTarget;
@@ -187,6 +191,7 @@ async function executeAllOutAttack(
       } else {
         const balanced = comboPlan ? comboPlan.isBalanced : (typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition());
         await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan, lockedTargetSnapshot);
+        (window as any).isAllOutAttackInProgress = false;
         return;
       }
     }
@@ -204,6 +209,7 @@ async function executeAllOutAttack(
   if (!battleState) {
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
+    (window as any).isAllOutAttackInProgress = false;
     return;
   }
 
@@ -285,7 +291,7 @@ async function executeAllOutAttack(
     latestMotionEndAt = Math.max(latestMotionEndAt, motionStartAt + motionTiming.durationMs);
     battleActionVariant = 'wide';
     await wait(motionTiming.strikeDelayMs);
-    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; (window as any).isAllOutAttackInProgress = false; return; }
     if (typeof window.removeKenneyAllOutProp === 'function') {
       window.removeKenneyAllOutProp(model, kenneyProp);
     }
@@ -324,12 +330,14 @@ async function executeAllOutAttack(
     await wait(Math.max(200, latestMotionEndAt - battleNow()));
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
+    (window as any).isAllOutAttackInProgress = false;
     return;
   }
 
   await wait(Math.max(240, latestMotionEndAt - battleNow()));
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
+  (window as any).isAllOutAttackInProgress = false;
 }
 
 /** 栄養を使わない通常総攻撃。連携攻撃へ分岐しないことを名前でも保証する。 */

@@ -843,8 +843,8 @@ window.applyNutrientComboEffects = applyNutrientComboEffects;
 
 async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced: boolean = false, comboPlan?: any, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const element = NUTRIENT_ALLOUT_ELEMENT[nutrient];
-  const target = coopPickTarget(lockedTarget);
-  const tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
+  let target = coopPickTarget(lockedTarget);
+  let tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
   const meshes: (BattleObject3DLike | null)[] = fighters.map((f) => findModelFor(f) || null);
   // 演出に必要なもの(属性・敵・敵のモデル・味方のモデル)が揃っていなければ、いつもの総攻撃にする
   if (!element || !target || !tMesh || meshes.every((m) => !m)) {
@@ -852,6 +852,14 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     await executeAllOutAttack(fighters, false, null, target || lockedTarget);
     return;
   }
+
+  // 2026/12/03 追加(cn): 連携攻撃のあいだはロックオン扱いにする(開始時に立て、終了時に元へ戻す)。
+  // 「ロック中」表示が targetIdx だけで決まっていたため、表示と実態がずれていた。
+  // 総攻撃の進行中フラグもここで立てる(executeAllOutAttack 経由では既に立っているが、
+  // 直接呼ばれたときもターゲット変更のガードが効くようにする)。
+  const coopPrevLockedOn = battleState ? !!battleState.isLockedOn : false;
+  if (battleState) battleState.isLockedOn = true;
+  (window as any).isAllOutAttackInProgress = true;
 
   // 2026/11/18 変更(消費制 & コンボ対応):
   // コンボプランがある場合はその消費栄養リストを消費し、無ければ単発1つ消費する。
@@ -877,8 +885,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   const comboMult = coopEffectiveComboMult(comboPlan, balanced);
   const plan = coopPlanDamage(fighters, target, element, comboMult);
   const n = fighters.length;
-  const cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
-  const cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
+  let cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
+  let cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
   const pullback = (typeof window.computeSizePullbackFromEnemyBounds === 'function') ? window.computeSizePullbackFromEnemyBounds() : 0;
   const ctx: CoopCtx = { cx, cz, pullback, element, motionStyle: (!balanced && comboPlan?.kind === 'single') ? comboPlan.motionStyle : undefined };
 
@@ -906,7 +914,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     active: true, start, ctx,
     pos: new THREE.Vector3(), look: new THREE.Vector3(),
   };
-  const disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom, element);
+  let disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom, element);
 
   const cleanup = () => {
     meshes.forEach((m) => { if (m && m.userData.coopAnim) finishCoopAllyMesh(m); });
@@ -917,6 +925,37 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     disposePillar();
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
+    // 2026/12/03 追加(cn): ロック状態を連携攻撃の開始前に戻す(戦闘が終わっていたら何もしない)。
+    if (battleState) battleState.isLockedOn = coopPrevLockedOn;
+  };
+
+  // 2026/12/03 追加(cn): 的が途中で倒れたら、複数敵のときだけ生存者へ乗り換える。
+  // 通常総攻撃と同じ考え方(倒れたら次の生存者へ)。単体敵では乗り換え先が無いので、
+  // 今まで通り最後まで演出する(既存テスト test_coop_attack.js の期待)。
+  // 乗り換え時は、ダメージ・炎の柱・カメラの中心(cx/cz)・targetIdx も新しい的へ移す。
+  // ダメージの数値(開始前に確定したプラン)は変えない。
+  const retargetCoopIfNeeded = (): boolean => {
+    if (!target || target.hp > 0) return false;
+    if (!battleState || battleState.enemies.length <= 1) return false;
+    const next = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
+    if (!next) return false;
+    const nextMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(next) : next.mesh;
+    if (!nextMesh) return false;
+    target = next;
+    tMesh = nextMesh;
+    cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
+    cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
+    ctx.cx = cx;
+    ctx.cz = cz;
+    const nextIdx = battleState.enemies.indexOf(target);
+    if (nextIdx !== -1) battleState.targetIdx = nextIdx;
+    // 炎の柱は集結の開始(5.2秒)まで現れないので、それより前なら新しい的の足元へ移す。
+    // 既に柱が立っている(集結以降)場合は動かさない。
+    if (battleNow() - start < COOP_PHASE.gatherFrom) {
+      disposePillar();
+      disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom, element);
+    }
+    return true;
   };
 
   // --- 時刻どおりに起こす出来事 ---
@@ -951,6 +990,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   plan.rows.forEach((row, i) => {
     events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('thrust'); } });
     events.push({ at: coopStrikeImpactAt(i, n), run: () => {
+      // 2026/12/03 追加(cn): 前の突撃で的が倒れていたら、ここで生存者へ乗り換える。
+      retargetCoopIfNeeded();
       if (row.blocked) {
         log(`<span style="color:#a08a3a;">${row.fighter.name}は ${row.note}</span>`);
         return;
@@ -981,6 +1022,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   // 叩きつけ: フィニッシュ
   events.push({ at: COOP_PHASE.gatherEnd + 100, run: () => {
+    // 2026/12/03 追加(cn): 乱舞で的が倒れていたら、フィニッシュも生存者へ向ける。
+    retargetCoopIfNeeded();
     if (balanced) shatterBalancedNutritionBurst();
     if (plan.finisher > 0) {
       target.hp -= plan.finisher;
@@ -1001,10 +1044,10 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   events.sort((a, b) => a.at - b.at);
   for (const ev of events) {
-    if (!(await coopWaitUntil(start, ev.at))) { cleanup(); return; }
+    if (!(await coopWaitUntil(start, ev.at))) { cleanup(); (window as any).isAllOutAttackInProgress = false; return; }
     ev.run();
   }
-  if (!(await coopWaitUntil(start, COOP_PHASE.end))) { cleanup(); return; }
+  if (!(await coopWaitUntil(start, COOP_PHASE.end))) { cleanup(); (window as any).isAllOutAttackInProgress = false; return; }
   cleanup();
 
   // --- 後片付けと結果 ---
@@ -1038,11 +1081,12 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${total} ダメージ</b>${affinityText}${weaknessText}`, 'result');
   }
 
-  if (!battleState) return;
+  if (!battleState) { (window as any).isAllOutAttackInProgress = false; return; }
   if (target.hp <= 0) handleEnemyDefeated(target);
   if (!battleState || battleState.enemies.length === 0) {
     await wait(200);
   }
+  (window as any).isAllOutAttackInProgress = false;
 }
 
 window.executeCoopAttack = executeCoopAttack;

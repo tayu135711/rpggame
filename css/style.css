@@ -1914,19 +1914,24 @@ body #battle-actions {
 .ally-card-icon { width:36px; height:36px; object-fit:contain; }
 .ally-card-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .ally-card-name { font-weight:900; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hp-row { display:flex; gap:6px; align-items:center; }
+.hp-row, .ap-row {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  gap:2px 5px;
+  align-items:center;
+}
 .hp-num { font-size:var(--fs-xs); font-weight:800; min-width:33px; text-align:right; }
-.hpbar-outer.small { height:8px; background:var(--c-gray-950); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); flex:1; min-width:0; }
+.hp-num, .ap-val { grid-column:2; grid-row:1; justify-self:end; }
+.hpbar-outer.small { grid-column:1 / -1; grid-row:2; width:100%; height:8px; background:var(--c-gray-950); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); min-width:0; }
 .hpbar-inner { height:100%; background:var(--c-green-400); transition:width 0.25s; }
 .hpbar-inner.low { background: var(--gold); }
 .hpbar-inner.critical { background: var(--red); }
-.ap-row { display:flex; gap:6px; align-items:center; }
 .hp-label { font-size:var(--fs-xs); font-weight:800; color:var(--red); opacity:0.85; margin-right:4px; }
 .ap-label { font-size:var(--fs-xs); font-weight:800; color:var(--blue); opacity:0.85; margin-right:4px; }
 /* 2026/07/31 修正(バグ): 固定70pxだったため、カード幅(120px)に対して
    アイコン列や他の要素と合わせると収まりきらず、MPバーが極端に押し縮められたり
    数値がカードの外にはみ出て表示されていた。HPバーと同じくflex:1で可変にする */
-.ap-bar-outer { flex:1; min-width:0; height:8px; background:var(--c-gray-950); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); }
+.ap-bar-outer { grid-column:1 / -1; grid-row:2; width:100%; min-width:0; height:8px; background:var(--c-gray-950); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.06); }
 .ap-inner { height:100%; background:var(--blue); transition:width 0.25s; }
 .ap-val { font-weight:900; font-size:12px; min-width:22px; text-align:right; }
 

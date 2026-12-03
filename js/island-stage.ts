@@ -1394,6 +1394,8 @@ function openIslandOverlay() {
   checkStage9EndingEvent();
   checkShopRevealEvents(); // 2026/10/23 追加: 上のイベントが終わってから、新しく開いた店を紹介する
   if (typeof window.checkIslandMenuUnlockTutorials === 'function') window.checkIslandMenuUnlockTutorials();
+  // 島に着いたタイミングでだけ、今日のログインボーナスを表示する。
+  if (typeof window.checkLoginBonus === 'function') window.checkLoginBonus();
 }
 
 /**

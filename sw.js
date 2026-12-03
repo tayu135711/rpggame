@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v111'; // 2026/12/01: イベント迷路刷新・倉庫用未使用モデル整理
+const CACHE_VERSION = 'v112'; // 2026/12/03: ログインボーナスの表示・閉じる処理を追加
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -135,6 +135,7 @@ const PRECACHE_URLS = [
   './js/island-todo.js',
   './js/island-help.js',
   './js/save.js',
+  './js/login-bonus.js',
   './js/battle-scene.js',
   './js/battle-camera.js',
   './js/battle-effects.js',

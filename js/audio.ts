@@ -223,6 +223,18 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   // 迷路・図鑑で呼ばれていたが本体が無かったもの
   pickup() { beep(jitterFreq(880, 0.03), 0.06, 'triangle', 0.13); beep(jitterFreq(1175, 0.03), 0.09, 'triangle', 0.12, 0.05); },
+  // 2026/12/02 追加: ステージ11のホラー演出用(新しいmp3は使わない。beep/noiseBurstで作る)
+  /** 短いささやき声のような、かすかな息の音 */
+  whisper() {
+    noiseBurst(0.35, 1800, 700, 'bandpass', 0.045);
+    noiseBurst(0.3, 900, 500, 'bandpass', 0.04, 0.18);
+    beep(jitterFreq(1150, 0.1), 0.12, 'sine', 0.02, 0.05);
+  },
+  /** 心臓の鼓動(ドッ・ドッと2回) */
+  heartbeat() {
+    beep(55, 0.14, 'sine', 0.5);
+    beep(48, 0.12, 'sine', 0.4, 0.16);
+  },
   select() { beep(jitterFreq(520, 0.03), 0.06, 'triangle', 0.12); },
   warp()   { sweep(300, 1400, 0.35, 'sine', 0.14); sweep(1400, 300, 0.3, 'triangle', 0.1, 0.3); },
   // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。移動中に一定間隔で鳴らす、
@@ -231,15 +243,34 @@ const SFX: Record<string, (...args: any[]) => void> = {
   heal()        { [523, 659, 784].forEach((f, i) => beep(f, 0.14, 'sine', 0.16, i * 0.07)); },
 
   captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
+  // 2026-12-02 追加(お弁当箱の捕獲演出): 箱がゆれるたびの短い「カタッ」という音。
+  captureTick() { beep(1250, 0.05, 'square', 0.12); },
   captureSuccess() { [392, 494, 659, 784].forEach((f, i) => beep(f, 0.12, 'triangle', 0.2, i * 0.09)); },
   captureFail() { sweep(320, 120, 0.28, 'sawtooth', 0.2); },
 
   levelUp()     { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.13, 'square', 0.2, i * 0.08)); },
   skillReady()  { sweep(220, 880, 0.32, 'sawtooth', 0.16); },
+  // 2026/12/02 追加(戦闘の刷新E・音): ボスの必殺技の前の「ため」の音。低い音から高い音へ
+  // 上がっていく溜めの音(約0.8秒)。forkCharge は捕獲の音、skillReady は技名バナーの音で
+  // 流用すると混乱するため、ボス必殺技の溜め専用に新しく作った。1050msの待ちの間に収まる。
+  chargeUp() {
+    sweep(180, 900, 0.8, 'sine', 0.14);      // 低い唸りが上がっていく
+    sweep(600, 1800, 0.8, 'triangle', 0.07); // 明るいきらめきが上がっていく
+    beep(1320, 0.08, 'triangle', 0.1, 0.75); // 溜めきった合図
+  },
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
   coin()        { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); },
   chest()       { [440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07)); },
+  // 2026/12/03 追加: 金の宝箱専用の「ピコーン」。ふつうの宝箱(chest: 440〜698Hzの控えめな3音)とは
+  // はっきり差をつけるため、高い音が一気に跳ね上がる主音(1568→3136Hzのsineスイープ)に、
+  // 駆け上がるきらめき(2093/2637/3136Hz)と最後に残る高い余韻(4186Hz)を重ねた。
+  // 全体で約0.6秒。beep/sweep 経由なので、ミュート・音量設定は他の効果音と同じに効く。
+  goldChest() {
+    sweep(1568, 3136, 0.16, 'sine', 0.13);
+    [2093, 2637, 3136].forEach((f, i) => beep(f, 0.14, 'sine', 0.11, 0.07 + i * 0.055));
+    beep(4186, 0.3, 'sine', 0.05, 0.26);
+  },
   gacha()       { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
   // ガチャの「タメ」演出用(2026/08/15追加・仕様会議⑩): ★の数が多いほど、駆け上がる音の
   // ステップ数と最終到達音の高さが上がり、盛り上がりが伝わるようにしている
@@ -254,6 +285,13 @@ const SFX: Record<string, (...args: any[]) => void> = {
   save()        { beep(700, 0.05, 'sine', 0.14); beep(900, 0.08, 'sine', 0.14, 0.06); },
 
   bossAppear()  { [110, 110, 146, 110].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.24, i * 0.24)); },
+  // 2026/12/02 追加(ボス戦の会話演出): ボス登場の短い叫び。低い唸り声のような音。
+  // bossAppear(登場の合図のフレーズ)とは別で、登場演出の着地の瞬間に鳴らす。
+  bossRoar()    {
+    sweep(180, 55, 0.7, 'sawtooth', 0.28);
+    sweep(90, 45, 0.7, 'sawtooth', 0.2, 0.05);
+    noiseBurst(0.5, 900, 250, 'lowpass', 0.12, 0.05);
+  },
   victory()     { [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, 0.16, 'square', 0.18, i * 0.1)); },
   wipe()        { [400, 340, 280, 220].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.18, i * 0.18)); },
   flee()        { sweep(440, 900, 0.2, 'sine', 0.14); },
@@ -523,3 +561,26 @@ sfxRange?.addEventListener('input', () => { setAudioVolumes({ sfx: Number(sfxRan
 // 2026/08/28 追加: const/letがwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.SFX = SFX;
 window.audioMuted = audioMuted;
+
+// [ui-click-sfx:start]
+// 2026/12/02 追加: ボタンのタップ音（既製品らしく、押すたびに短い音を鳴らす）。
+// 画面全体のクリックを1か所で拾い、ボタン系の要素なら SFX.cursor() を鳴らす。
+// すでに自分の音（menu/select/cursor/cancel）を鳴らしているボタンは、
+// 直前に鳴った音の時刻を見て二重鳴りを防ぐ。ミュート中は beep() 側で鳴らない。
+let lastUiSfxAt = 0;
+(['menu', 'select', 'cursor', 'cancel'] as const).forEach((name) => {
+  const orig = SFX[name];
+  if (typeof orig !== 'function') return;
+  SFX[name] = (...args: any[]) => {
+    lastUiSfxAt = performance.now();
+    orig(...args);
+  };
+});
+document.addEventListener('click', (ev) => {
+  const target = ev.target as HTMLElement | null;
+  const btn = target?.closest?.('button, [role="button"], .btn, input[type="button"], input[type="submit"]');
+  if (!btn) return;
+  if (performance.now() - lastUiSfxAt < 100) return;
+  if (typeof SFX.cursor === 'function') SFX.cursor();
+});
+// [ui-click-sfx:end]

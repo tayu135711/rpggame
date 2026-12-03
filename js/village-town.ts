@@ -52,6 +52,88 @@ const VILLAGE_TOWN_STAGES: number[] = [1, 5, 6, 12, 13];
 function isVillageTownStage(stageNo: number): boolean { return VILLAGE_TOWN_STAGES.includes(stageNo); }
 window.isVillageTownStage = isVillageTownStage;
 
+/* ---------------------------------------------------------
+   村の形・配置 (2026/12/02 追加: 村の刷新)
+   形: square=今まで通りの四角い広場 / round=丸い広場(円形の壁と柵) / L=L字の配置(北の列+西の列に建物が並ぶ。壁は四角のまま)
+   配置: 5つの村のステージごとに、建物の位置・大きさ・屋根の形を変える。
+   守ること: どうぐやは西、ぶきやは東(かんばんの文面「西のどうぐや、東のぶきや」と一致させる)。
+   ステージ1はチュートリアルのため、今まで通りの配置のまま(どうぐや=西の建物、おばあさんの家=南西の家)。
+   建物の位置は、北のゲートへの道(x∈[-2.5,2.5]、z∈[-14,-8])・大通り(x∈[-1.6,1.6])・
+   プレイヤーの開始位置(0,12)・中央の広場(中心から5.2)をふさがない。
+--------------------------------------------------------- */
+type VillageRoof = 'cone' | 'gable' | 'dome' | 'flat';
+type VillageShape = 'square' | 'round' | 'L';
+const VILLAGE_SHAPES: Record<number, VillageShape> = {
+  1: 'square', 5: 'round', 6: 'L', 12: 'square', 13: 'round',
+};
+function villageShapeFor(stageNo: number): VillageShape { return VILLAGE_SHAPES[stageNo] ?? 'square'; }
+window.villageShapeFor = villageShapeFor;
+
+interface VillageBuildingDef {
+  kind: string; x: number; z: number; w: number; d: number; h: number; roof: VillageRoof; shop: boolean;
+}
+interface VillageLayout {
+  buildings: VillageBuildingDef[];
+  child: [number, number]; board: [number, number]; barrel: [number, number]; hiddenChest: [number, number];
+}
+const VILLAGE_LAYOUTS: Record<number, VillageLayout> = {
+  1: {
+    buildings: [
+      { kind: 'item',   x: -8.5, z: -4.0, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'arms',   x:  8.5, z: -4.0, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'houseA', x: -8.5, z:  6.5, w: 4.4, d: 3.6, h: 2.6, roof: 'dome',  shop: false },
+      { kind: 'houseB', x:  8.5, z:  6.5, w: 4.4, d: 3.6, h: 2.6, roof: 'dome',  shop: false },
+    ],
+    child: [5.6, 4.6], board: [-2.9, -7.4], barrel: [-10.0, -8.2], hiddenChest: [-10.6, -8.9],
+  },
+  5: {
+    buildings: [
+      { kind: 'item',   x: -9.0, z: -2.0, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'arms',   x:  9.0, z: -2.0, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'houseA', x: -5.5, z:  8.0, w: 4.4, d: 3.6, h: 2.6, roof: 'dome',  shop: false },
+      { kind: 'houseB', x:  5.5, z:  8.0, w: 4.4, d: 3.6, h: 2.6, roof: 'dome',  shop: false },
+    ],
+    child: [0, 9.0], board: [-3.5, -8.5], barrel: [-11.5, -5.5], hiddenChest: [-11.0, -6.8],
+  },
+  6: {
+    buildings: [
+      { kind: 'item',   x: -8.0, z: -8.5, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'arms',   x:  8.0, z: -8.5, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'houseA', x: -10.5, z: -0.5, w: 4.4, d: 3.6, h: 2.6, roof: 'gable', shop: false },
+      { kind: 'houseB', x: -10.5, z:  5.0, w: 4.4, d: 3.6, h: 2.6, roof: 'gable', shop: false },
+      { kind: 'houseC', x: -10.5, z: 10.0, w: 4.0, d: 3.4, h: 2.6, roof: 'flat',  shop: false },
+    ],
+    child: [5.0, 6.0], board: [-3.0, -10.5], barrel: [-9.5, -11.8], hiddenChest: [-10.8, -12.3],
+  },
+  12: {
+    buildings: [
+      { kind: 'item',   x: -9.0, z: -6.0, w: 5.6, d: 4.4, h: 3.0, roof: 'flat', shop: true },
+      { kind: 'arms',   x:  9.0, z: -6.0, w: 5.6, d: 4.4, h: 3.0, roof: 'flat', shop: true },
+      { kind: 'houseA', x: -9.0, z:  7.0, w: 4.4, d: 3.6, h: 2.6, roof: 'flat', shop: false },
+      { kind: 'houseB', x:  9.0, z:  7.0, w: 4.4, d: 3.6, h: 2.6, roof: 'flat', shop: false },
+    ],
+    child: [4.5, 5.0], board: [-3.0, -8.5], barrel: [-12.2, -8.8], hiddenChest: [-12.8, -10.0],
+  },
+  13: {
+    buildings: [
+      { kind: 'item',   x: -9.0, z: -3.0, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'arms',   x:  9.0, z: -3.0, w: 5.6, d: 4.4, h: 3.0, roof: 'gable', shop: true },
+      { kind: 'houseA', x: -6.0, z:  7.5, w: 4.4, d: 3.6, h: 2.6, roof: 'dome',  shop: false },
+      { kind: 'houseB', x:  6.0, z:  7.5, w: 4.4, d: 3.6, h: 2.6, roof: 'dome',  shop: false },
+      { kind: 'houseC', x: 10.8, z:  2.3, w: 4.0, d: 3.4, h: 2.6, roof: 'dome',  shop: false },
+    ],
+    child: [0, 9.0], board: [-3.5, -8.5], barrel: [-11.5, -6.8], hiddenChest: [-11.0, -7.8],
+  },
+};
+function villageLayoutFor(stageNo: number): VillageLayout { return VILLAGE_LAYOUTS[stageNo] ?? VILLAGE_LAYOUTS[1]!; }
+window.villageLayoutFor = villageLayoutFor;
+/** 3軒目の民家(houseC)の看板。ステージごとに名前が違う */
+function vtHouseCSign(stageNo: number): string {
+  if (stageNo === 6) return 'あみやど';
+  if (stageNo === 13) return 'おもいでの家';
+  return 'みんなの家';
+}
+
 const HARVEST_FESTIVAL_START_KEY = 'harvest-festival:started';
 const HARVEST_FESTIVAL_COMPLETE_KEY = 'harvest-festival:complete';
 const HARVEST_FESTIVAL_STOPS: Record<number, { item: string; colors: number[] }> = {
@@ -103,7 +185,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       'そこの宝箱も、開けてごらん。旅のお守りになるはずさ。',
     ],
     grannyClear: [
-      'ホールケーキ王を倒してくれたんだってね！ 村じゅう、甘い香りが戻って大騒ぎだよ。',
+      'バースデーケーキ王を倒してくれたんだってね！ 村じゅう、甘い香りが戻って大騒ぎだよ。',
       'お礼に、広場へ宝箱を置いておいたよ。遠慮なく持っておいき。',
       'ぶきやの親父さんも、「とっておき」の装備を並べたそうだよ。見ていっておくれ。',
     ],
@@ -120,7 +202,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
     keeper: {
       item: 'いらっしゃい！ ケーキのしまの旅は 甘くないぞ。くすりは 多めに 持っていきな。',
       arms: 'うちの装備は 1点ものだ。早い者勝ちだぜ。',
-      itemClear: 'ホールケーキ王を倒したんだってな！ ひいきにしてくれよ、英雄さん。',
+      itemClear: 'バースデーケーキ王を倒したんだってな！ ひいきにしてくれよ、英雄さん。',
       armsClear: '「とっておき」を 奥から出してきたぞ。英雄さんに ぴったりだ。',
     },
   },
@@ -259,6 +341,35 @@ function isVillageTownSpeaker(name: string): boolean {
 window.isVillageTownSpeaker = isVillageTownSpeaker;
 function vtTalk(name: string, texts: string[]): { name: string; text: string }[] { return texts.map(text => ({ name, text })); }
 
+// ===== 栄養の豆知識 (2026/12/03 追加) =====
+// 掲示板は読むたびに1つずつ順番に、村人(おばあさん・子ども)は村ごとに決まった1つを、
+// 既存のヒントや会話のあとに足す。既存の文面は変えない。
+const VILLAGE_NUTRITION_TIPS: string[] = [
+  'たんぱく質は、筋肉や血など からだをつくる材料。肉・魚・卵・大豆に多いよ。',
+  '炭水化物は、からだを動かすエネルギー源。ごはんやパンを抜きすぎると、力が出にくくなるよ。',
+  '脂質は、エネルギーをためる働きがある。大事な栄養だけど、とりすぎには気をつけよう。',
+  'ビタミンは、からだの調子を整える手伝いをするよ。野菜や果物を食べよう。',
+  'ミネラルは、骨や血をつくる材料。鉄は血の材料のひとつだよ。',
+  '食事は1つの栄養にかたよらず、いろいろな食べ物を組み合わせるのが基本だよ。',
+  '食べ物を保存するときは、冷蔵庫で冷やすのが基本。ただし冷やすだけでは菌は死なないよ。',
+  '料理の前と食事の前には、手を洗おう。食中毒の予防の第一歩だよ。',
+];
+
+let vtBoardTipIndex = 0;
+/** 掲示板用: 読むたびに次の豆知識を返す(順番にひと回りする)。 */
+function vtNextBoardTip(): string {
+  const tip = VILLAGE_NUTRITION_TIPS[vtBoardTipIndex % VILLAGE_NUTRITION_TIPS.length]!;
+  vtBoardTipIndex += 1;
+  return `【栄養の豆知識】${tip}`;
+}
+
+/** 村人用: 村(ステージ番号)ごとに決まった豆知識を返す。話しかけるたびに変わらない。 */
+function vtVillagerTip(stageNo: number, who: 'granny' | 'child'): string {
+  const offset = who === 'granny' ? 0 : 3;
+  const tip = VILLAGE_NUTRITION_TIPS[(stageNo + offset) % VILLAGE_NUTRITION_TIPS.length]!;
+  return `そうそう、${tip}`;
+}
+
 interface VillageTarget { x: number; z: number; r: number; label: string; onUse: () => void; }
 interface VillageWare { key: string; name: string; desc: string; price: number; once: boolean; locked?: boolean; give: () => void; }
 
@@ -357,6 +468,8 @@ function vtFlowerBeds(list: { x: number; z: number }[], accent: number): void {
   vtInstanced(new THREE.BoxGeometry(1.1, 0.2, 0.7), 0x5a3e28, list.map(p => ({ x: p.x, y: 0.1, z: p.z })));
   const bloom = new THREE.SphereGeometry(0.16, 8, 8);
   [[-0.35, 0xff6f91], [0, 0xffd447], [0.35, accent]].forEach(([dx, c]) => vtInstanced(bloom, c!, list.map(p => ({ x: p.x + dx!, y: 0.36, z: p.z }))));
+  // 花だんの木の枠は固いので、通り抜けられないようにする(大通りや家の入口はふさがない大きさ)
+  list.forEach(p => obstacles.push({ x: p.x, z: p.z, r: 0.55 }));
 }
 function vtBarrel(x: number, z: number): void {
   const b = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.8, 10), vtMat(0x7a5232));
@@ -366,23 +479,51 @@ function vtBarrel(x: number, z: number): void {
 }
 
 /* ---------------------------------------------------------
-   外観: 建物
+   外観: 建物 (2026/12/02 変更: 屋根の形を4種類に増やす)
+   cone=今まで通りの四角すい屋根 / gable=三角屋根(三角柱) / dome=丸屋根(半球) / flat=平屋根(へりつき)
+   建物の種類とステージのテーマごとに、配置の表(VILLAGE_LAYOUTS)で屋根を選ぶ。
 --------------------------------------------------------- */
-function vtBuilding(x: number, z: number, w: number, d: number, h: number, th: VillageTheme, sign: string, shop: boolean): void {
+function vtBuilding(x: number, z: number, w: number, d: number, h: number, th: VillageTheme, sign: string, shop: boolean, roof: VillageRoof = 'cone'): void {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   vtBox(g, w + 0.2, 0.35, d + 0.2, 0, 0.175, 0, 0x7a7068);
   vtBox(g, w, h, d, 0, h / 2, 0, th.wall);
   const big = Math.max(w, d);
-  const roofGeo = new THREE.ConeGeometry(big * 0.78, 1.6, 4);
-  roofGeo.rotateY(Math.PI / 4);
-  const roof = new THREE.Mesh(roofGeo, vtMat(th.roof));
-  roof.scale.set(w / big, 1, d / big);
-  roof.position.y = h + 0.8;
-  g.add(roof);
-  vtBox(g, 0.5, 1.2, 0.5, w * 0.3, h + 0.9, -d * 0.2, 0x6a5a50);
+  if (roof === 'gable') {
+    // 三角屋根: 三角形を建物の幅いっぱいに押し出した三角柱。棟は幅方向に走る
+    const tri = new THREE.Shape();
+    tri.moveTo(-d / 2 - 0.3, 0); tri.lineTo(d / 2 + 0.3, 0); tri.lineTo(0, 1.5); tri.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(tri, { depth: w + 0.3, bevelEnabled: false });
+    gableGeo.translate(0, 0, -(w + 0.3) / 2);
+    const gable = new THREE.Mesh(gableGeo, vtMat(th.roof));
+    gable.position.y = h;
+    g.add(gable);
+  } else if (roof === 'dome') {
+    // 丸屋根: 半球を建物の footprint に合わせてつぶす
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), vtMat(th.roof));
+    dome.scale.set(w / 2 + 0.3, 1.5, d / 2 + 0.3);
+    dome.position.y = h;
+    g.add(dome);
+  } else if (roof === 'flat') {
+    // 平屋根: 薄い天板+へり(パラペット)。古びた村の、くずれた屋根の感じ
+    vtBox(g, w + 0.3, 0.25, d + 0.3, 0, h + 0.12, 0, th.roof);
+    vtBox(g, w + 0.3, 0.4, 0.12, 0, h + 0.4, d / 2 + 0.1, th.roof);
+    vtBox(g, w + 0.3, 0.4, 0.12, 0, h + 0.4, -d / 2 - 0.1, th.roof);
+    vtBox(g, 0.12, 0.4, d + 0.3, w / 2 + 0.1, h + 0.4, 0, th.roof);
+    vtBox(g, 0.12, 0.4, d + 0.3, -w / 2 - 0.1, h + 0.4, 0, th.roof);
+  } else {
+    const roofGeo = new THREE.ConeGeometry(big * 0.78, 1.6, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const cone = new THREE.Mesh(roofGeo, vtMat(th.roof));
+    cone.scale.set(w / big, 1, d / big);
+    cone.position.y = h + 0.8;
+    g.add(cone);
+  }
+  // 煙突。平屋根は天板が低いので、少し低めにつける
+  vtBox(g, 0.5, 1.2, 0.5, w * 0.3, roof === 'flat' ? h + 0.7 : h + 0.9, -d * 0.2, 0x6a5a50);
   vtBox(g, 0.95, 1.55, 0.12, 0, 0.8, d / 2 + 0.03, 0x4a2e1c);
-  vtBox(g, 1.5, 0.04, 0.9, 0, 0.03, d / 2 + 0.55, th.accent, th.accent);
+  // 入口の敷きマットは、小道(0.045)の上にかかる位置にあるため、同じ高さだと面が競合してチカチカする。少し浮かせて避ける
+  vtBox(g, 1.5, 0.04, 0.9, 0, 0.055, d / 2 + 0.55, th.accent, th.accent);
   [-1, 1].forEach(s => vtBox(g, 0.7, 0.6, 0.06, s * w * 0.3, h * 0.62, d / 2 + 0.03, 0xffe9a0, 0xffd070));
   if (shop) {
     const aw = vtBox(g, w * 0.72, 0.12, 1.0, 0, 2.05, d / 2 + 0.5, th.accent);
@@ -461,15 +602,44 @@ function vtShade(hex: number, k: number): number {
   return (ch((hex >> 16) & 255) << 16) | (ch((hex >> 8) & 255) << 8) | ch(hex & 255);
 }
 
-/** 外周(柵・木立ち・丘)を、四角い村の外側へ並べる位置を返す。distは村の端からの距離 */
-function vtOuterPos(i: number, n: number, half: number, dist: number): { x: number; z: number } {
+/** 外周(柵・木立ち・丘)を、村の外側へ並べる位置を返す。distは村の端からの距離。
+ *  roundのときは円の半径で、square/Lのときは四角の辺への投影で決める */
+function vtOuterPos(i: number, n: number, half: number, dist: number, shape: VillageShape = 'square'): { x: number; z: number } {
   const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
   const cx = Math.cos(a), cz = Math.sin(a);
+  if (shape === 'round') return { x: cx * (half + dist), z: cz * (half + dist) };
   const k = (half + dist) / Math.max(Math.abs(cx), Math.abs(cz));
   return { x: cx * k, z: cz * k };
 }
 
-function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number): void {
+/** 丸い村の柵。円に沿って杭と横板を並べる。北のゲートの前だけ切る(四角い村と同じ) */
+function vtRoundFence(half: number, wood: number): void {
+  const fence = new THREE.Group();
+  const N = 36;
+  const posts: VtInst[] = [];
+  const r = half - 0.2;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const a2 = ((i + 1) / N) * Math.PI * 2;
+    const x2 = Math.cos(a2) * r, z2 = Math.sin(a2) * r;
+    const gapHere = Math.abs(x) < 2.2 && z < -(half - 3);
+    const gapNext = Math.abs(x2) < 2.2 && z2 < -(half - 3);
+    if (!gapHere) posts.push({ x, y: 0.5, z });
+    if (gapHere || gapNext) continue; // ゲートの前は横板も切る
+    const midX = (x + x2) / 2, midZ = (z + z2) / 2;
+    const len = Math.hypot(x2 - x, z2 - z);
+    const ang = Math.atan2(z2 - z, x2 - x);
+    [0.45, 0.85].forEach(y => {
+      const rail = vtBox(fence, len, 0.1, 0.08, midX, y, midZ, wood);
+      rail.rotation.y = -ang;
+    });
+  }
+  vtAdd(fence);
+  vtInstanced(new THREE.BoxGeometry(0.16, 1.0, 0.16), 0x6a4a2e, posts);
+}
+
+function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number, shape: VillageShape = 'square'): void {
   // 地面: 迷路の石の床を隠して、草(や砂)の地面に差し替える。色のまだらで平らな面の単調さを消す
   if (typeof mazeFloorMesh !== 'undefined' && mazeFloorMesh) mazeFloorMesh.visible = false;
   // 迷路床(0.01)や元の地形と同じ高さに置くと、村の端や道の下で
@@ -485,11 +655,15 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number): voi
   vtInstanced(flat, vtShade(look.ground, 1.07), lite);
   vtInstanced(flat, vtShade(look.ground, 0.88), dark);
 
-  // 外周の壁は見えなくして(当たり判定はそのまま)、木の柵に置き換える
+  // 外周の壁は見えなくして(当たり判定はそのまま)、木の柵に置き換える。
+  // 村の境界にある壁だけを隠す(家の中の壁は村の外れ(x=70〜)にあり、ここではまだ作られていないので、範囲で区別する)
   mazeWallMeshes.forEach(m => {
-    if (Math.abs(Math.abs(m.position.x) - half) < 0.6 || Math.abs(Math.abs(m.position.z) - half) < 0.6) m.visible = false;
+    if (Math.abs(m.position.x) <= half + 1 && Math.abs(m.position.z) <= half + 1) m.visible = false;
   });
   const wood = th.rarity >= 5 ? 0x5a4a3a : 0x8a6a46;
+  if (shape === 'round') {
+    vtRoundFence(half, wood);
+  } else {
   const fence = new THREE.Group();
   const posts: VtInst[] = [];
   for (let side = 0; side < 4; side++) {
@@ -510,17 +684,18 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number): voi
   }
   vtAdd(fence);
   vtInstanced(new THREE.BoxGeometry(0.16, 1.0, 0.16), 0x6a4a2e, posts);
+  }
 
   // 遠景: 柵の外の木立ちと、その向こうのなだらかな丘(カメラに映るのはプレイヤーが端に寄ったときだけ)
   const woods: { x: number; z: number; s: number }[] = [];
   for (let i = 0; i < 30; i++) {
-    const p = vtOuterPos(i, 30, half, 2 + Math.random() * 7);
+    const p = vtOuterPos(i, 30, half, 2 + Math.random() * 7, shape);
     woods.push({ x: p.x, z: p.z, s: 0.8 + Math.random() * 0.7 });
   }
   vtTreeBatch(woods, th.leaf, false);
   const hills: VtInst[] = [];
   for (let i = 0; i < 12; i++) {
-    const p = vtOuterPos(i, 12, half, 13 + Math.random() * 6);
+    const p = vtOuterPos(i, 12, half, 13 + Math.random() * 6, shape);
     const rad = 6 + Math.random() * 4;
     hills.push({ x: p.x, y: -rad * 0.1, z: p.z, sx: rad * 1.3, sy: rad * 0.45, sz: rad });
   }
@@ -529,17 +704,25 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number): voi
 
 /* ---------------------------------------------------------
    外観: 地面・飾り・隠し宝箱
+   shape: roundのときは広場を大きくする。Lのときは東側に港の水たまりと荷箱を置く(漁村の船着き場)。
+   rects: 建物の四角(当たり判定つき)。木が建物と重ならないよう、近い木は立てない。
 --------------------------------------------------------- */
-function vtBuildGround(th: VillageTheme, half: number): void {
+function vtRectDist(x: number, z: number, r: { x: number; z: number; w: number; d: number }): number {
+  const dx = Math.max(Math.abs(x - r.x) - r.w / 2, 0);
+  const dz = Math.max(Math.abs(z - r.z) - r.d / 2, 0);
+  return Math.hypot(dx, dz);
+}
+function vtBuildGround(th: VillageTheme, half: number, shape: VillageShape = 'square', rects: { x: number; z: number; w: number; d: number }[] = []): void {
   const road = 0xb59a78;
   vtPlane(2.8, half * 2 - 2, 0, 0, road, 0.045);           // 大通り(南北)
   vtPlane(half * 2 - 4, 2.2, 0, -1.0, road, 0.045);        // 小道(東西・店の前)
   vtPlane(half * 2 - 4, 2.0, 0, 9.2, road, 0.045);         // 小道(東西・民家の前)
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(4.6, 32), vtMat(0xcdb894));
+  const plazaR = shape === 'round' ? 5.2 : 4.6;
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(plazaR, 32), vtMat(0xcdb894));
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(0, 0.07, 0);
   vtAdd(plaza);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.0, 32), vtMat(0x8d7a60));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(plazaR, plazaR + 0.4, 32), vtMat(0x8d7a60));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(0, 0.075, 0);
   vtAdd(ring);
@@ -549,8 +732,21 @@ function vtBuildGround(th: VillageTheme, half: number): void {
   [10.4, 3.8, -6.4, -10.0].forEach(z => { beds.push({ x: -2.5, z }, { x: 2.5, z }); });
   vtLanterns(lamps);
   vtFlowerBeds(beds, th.accent);
-  vtTreeBatch([[-12, -12], [12, -12], [-12, 11.6], [12, 11.6], [12.2, 1.2], [-12.2, 1.2], [-12.6, -8.6], [-8.6, -10.2], [12, -8.4]]
-    .map(([x, z]) => ({ x: x!, z: z! })), th.leaf, true);
+  // 木は建物と重ならない位置だけに立てる(配置を変えた村で、木が建物の中に生えないようにする)
+  const treeSpots = [[-12, -12], [12, -12], [-12, 11.6], [12, 11.6], [12.2, 1.2], [-12.2, 1.2], [-12.6, -8.6], [-8.6, -10.2], [12, -8.4]]
+    .filter(([x, z]) => rects.every(r => vtRectDist(x!, z!, r) >= 1.0))
+    .map(([x, z]) => ({ x: x!, z: z! }));
+  vtTreeBatch(treeSpots, th.leaf, true);
+
+  // L字の村(漁村)の船着き場: 東側に水たまりと荷箱を置く。水たまりは歩けない(当たり判定つき)
+  if (shape === 'L') {
+    // 水たまりの2枚の面と、下を通る小道(0.045)は、高さが近いと面が競合してチカチカするため、間隔を広げて重ねる
+    vtPlane(4, 4.5, 11.0, -3.0, 0x4a90c8, 0.065);
+    vtPlane(3.2, 3.7, 11.0, -3.0, 0x6ab0e0, 0.08);
+    obstacles.push({ x: 11.0, z: -3.0, r: 2.4 });
+    vtBarrel(8.3, -0.5);
+    vtBarrel(10.2, -5.9); // ぶきやの入口の前(ドアマットの上)には置かない
+  }
 }
 
 /* ---------------------------------------------------------
@@ -565,8 +761,10 @@ function vtKeeper(x: number, z: number): void {
 
 function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, outZ: number): { inX: number; inZ: number } {
   const cx = 70 + idx * 24, cz = 0, W = 10, D = 8;
-  vtPlane(W, D, cx, cz, 0x9a6b3f, 0.045);
-  vtPlane(4.4, 2.8, cx, cz + 0.8, th.roof, 0.06);
+  // 床の色はテーマの壁色から作る(どの村の家の中も、同じ茶色の床にならないようにする)
+  vtPlane(W, D, cx, cz, vtShade(th.wall, 0.55), 0.045);
+  // じゅうたんは床(0.045)と高さが近いと面が競合してチカチカするため、間隔を広げる
+  vtPlane(4.4, 2.8, cx, cz + 0.8, th.roof, 0.075);
   vtWall(cx, cz - D / 2 - 0.2, W + 0.8, 0.4, 2.8, th.wall);
   vtWall(cx - W / 2 - 0.2, cz, 0.4, D + 0.8, 2.8, th.wall);
   vtWall(cx + W / 2 + 0.2, cz, 0.4, D + 0.8, 2.8, th.wall);
@@ -593,7 +791,8 @@ function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, o
         furn(2.2, 2.0, 0.7, cx + sx, cz - 3.4, 0x5a3e28);
         [0xe85a5a, 0x5a8ae8, 0x5ac86a, 0xf0d040].forEach((c, i) => {
           const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.34, 8), vtMat(c, c));
-          bottle.position.set(cx + sx - 0.75 + i * 0.5, 1.5, cz - 3.05);
+          // 以前は棚の前面と同じ位置に置かれていて、瓶が棚に半分めり込んでいた。棚の上に並べる
+          bottle.position.set(cx + sx - 0.75 + i * 0.5, 2.17, cz - 3.4);
           shelf.add(bottle);
         });
       });
@@ -601,9 +800,10 @@ function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, o
       const metal = th.rarity >= 5 ? 0xb98cff : th.rarity >= 4 ? 0xe0b840 : 0xaab4bd;
       [-3.2, 0, 3.2].forEach(sx => {                         // よろいスタンド
         furn(0.9, 0.2, 0.9, cx + sx, cz - 3.0, 0x5a3e28);
-        vtBox(shelf, 0.7, 0.9, 0.4, cx + sx, 1.0, cz - 3.0, metal);
+        // よろいは台座の上に置く(以前は台座から浮いていた)。頭はよろいの上にのせる
+        vtBox(shelf, 0.7, 0.9, 0.4, cx + sx, 0.65, cz - 3.0, metal);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), vtMat(metal));
-        head.position.set(cx + sx, 1.7, cz - 3.0);
+        head.position.set(cx + sx, 1.38, cz - 3.0);
         shelf.add(head);
       });
     }
@@ -623,14 +823,75 @@ function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, o
     const plant = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.1, 7), vtMat(th.leaf));
     plant.position.set(cx - 4.2, 0.55, cz + 2.4);
     vtAdd(plant);
+    vtCollider(cx - 4.2, cz + 2.4, 0.7, 0.7); // 観葉植物は通り抜けられないようにする
     if (kind === 'houseA') {
       spawnChest(cx + 3.7, cz - 1.4, false, `village-${vtStageNo}-house-a`);
       const st = vtStory(vtStageNo);
-      spawnVillagerNPC(cx - 1.2, cz - 2.4, vtTalk(st.grannyName, vtIsCleared(vtStageNo) ? st.grannyClear : st.granny));
+      spawnVillagerNPC(cx - 1.2, cz - 2.4, vtTalk(st.grannyName, [...(vtIsCleared(vtStageNo) ? st.grannyClear : st.granny), vtVillagerTip(vtStageNo, 'granny')]));
+      // 暖炉(おばあさんの家)。火は光る(発光つき)
+      furn(1.4, 1.3, 0.6, cx - 4.3, cz - 1.0, 0x5a3e28);
+      vtCollider(cx - 4.3, cz - 0.85, 1.4, 0.95); // 火が暖炉の前面より前に出ている分、当たっても炎に重ならないよう判定を前に広げる
+      const fire = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.2), vtMat(0xff8a3c, 0xff8a3c));
+      fire.position.set(cx - 4.3, 0.4, cz - 0.65);
+      vtAdd(fire);
+    } else if (kind === 'houseC') {
+      // 3軒目の民家(みんなの家)。ふつうの宝箱と村の人がいる。金の宝箱ではない
+      spawnChest(cx + 3.7, cz - 1.4, false, `village-${vtStageNo}-house-c`);
+      spawnVillagerNPC(cx - 1.2, cz - 2.4, vtTalk('村の人', [
+        'ここは みんなの 休憩所だよ。ゆっくりしてってね。',
+        '村の ちがうところも 見てまわってみて。',
+      ]));
+      furn(1.8, 1.0, 0.9, cx + 3.2, cz + 2.2, 0x7a5232);   // 荷箱
+      furn(0.7, 1.4, 0.9, cx + 4.4, cz + 0.2, 0x5a3e28);   // 壺置きの棚
+      [0xff6f91, 0x6fd0ff, 0xffd447].forEach((c, i) => {
+        const jar = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), vtMat(c, c));
+        jar.position.set(cx + 4.4, 1.62, cz - 0.1 + i * 0.3);
+        vtAdd(jar);
+      });
     } else {
       spawnChest(cx - 3.9, cz - 0.8, true, `village-${vtStageNo}-house-b`);
       furn(1.8, 1.6, 0.7, cx - 0.5, cz - 3.4, 0x5a3e28);     // たんす
+      // おもちゃ箱(こどもの家)。色とりどりの玉が入っている
+      furn(1.0, 0.5, 0.7, cx + 3.0, cz + 2.0, 0x8a6a3a);
+      [0xff6f91, 0xffd447, 0x6fd0ff].forEach((c, i) => {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), vtMat(c, c));
+        ball.position.set(cx + 2.8 + i * 0.25, 0.62, cz + 2.0);
+        vtAdd(ball);
+      });
     }
+  }
+
+  // 家の中の飾り(2026/12/02 追加: 内装の種類を増やす)。壁の絵と、建物の種類ごとの飾り。
+  // 壁の絵はぶきやには付けない(同じ場所に武器かけがあるため)
+  if (kind !== 'arms') {
+    const decor = new THREE.Group();
+    vtBox(decor, 1.1, 0.9, 0.08, cx, 1.7, cz - 3.75, 0x5a3e28);       // 額縁
+    vtBox(decor, 0.9, 0.7, 0.1, cx, 1.7, cz - 3.72, th.accent, th.accent); // 絵(テーマのアクセント色)
+    vtAdd(decor);
+  }
+  if (kind === 'item') {
+    // くすり屋: カウンターに布をかけ、横の壁にくすりの棚を足す(瓶は棚の上に置く)
+    vtPlane(5.0, 0.95, cx, cz - 1.0, th.accent, 1.06);
+    furn(0.7, 2.0, 2.2, cx + 4.2, cz - 1.0, 0x5a3e28);
+    [0xe85a5a, 0x5a8ae8, 0x5ac86a].forEach((c, i) => {
+      const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.34, 8), vtMat(c, c));
+      bottle.position.set(cx + 4.2, 2.17, cz - 1.6 + i * 0.6);
+      vtAdd(bottle);
+    });
+  } else if (kind === 'arms') {
+    // ぶきや: 背後の壁に武器かけ(交差した剣)と丸い盾を飾る
+    const metal = th.rarity >= 5 ? 0xb98cff : th.rarity >= 4 ? 0xe0b840 : 0xaab4bd;
+    const rack = new THREE.Group();
+    [-0.5, 0.5].forEach(a => {
+      // 刃の中心が壁の内面と同じ位置にあり、奥半分が壁にめり込んでいたため、少し手前に出す
+      const blade = vtBox(rack, 0.12, 1.6, 0.06, cx, 1.6, cz - 3.81, metal);
+      blade.rotation.z = a;
+    });
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 12), vtMat(metal));
+    shield.rotation.x = Math.PI / 2;
+    shield.position.set(cx, 1.6, cz - 3.8);
+    rack.add(shield);
+    vtAdd(rack);
   }
   return { inX: cx, inZ: cz + 1.6 };
 }
@@ -835,7 +1096,7 @@ function vtRenderShop(msg: string = ''): void {
   const rows = vtWares(vtShopKind, vtShopTheme).map(w => {
     const sold = w.once && openedChestIds.has(`vshop:${vtStageNo}:${w.key}`);
     const can = !sold && !w.locked && coins >= w.price;
-    const btnStyle = 'border:0;border-radius:8px;padding:8px 12px;font-weight:700;background:#ffd447;color:#2a1f33;min-width:92px;'
+    const btnStyle = 'border:0;border-radius:8px;padding:10px 12px;font-weight:700;background:#ffd447;color:#2a1f33;min-width:92px;min-height:44px;'
       + (can ? 'cursor:pointer;' : 'opacity:.4;cursor:default;');
     return `<div style="display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.14);">`
       + `<div style="flex:1;"><div style="font-weight:700;">${w.name}</div><div style="font-size:12px;opacity:.8;">${w.desc}</div></div>`
@@ -846,7 +1107,7 @@ function vtRenderShop(msg: string = ''): void {
     + `<div style="font-weight:700;">コイン ${coins}</div></div>`
     + `<div style="font-size:13px;min-height:20px;margin-bottom:4px;opacity:.9;">${msg || vtKeeperGreeting()}</div>`
     + rows
-    + `<div style="text-align:right;margin-top:10px;"><button data-vt="close" style="border:0;border-radius:8px;padding:8px 16px;font-weight:700;background:#6b5a7a;color:#fff;cursor:pointer;">とじる</button></div></div>`;
+    + `<div style="text-align:right;margin-top:10px;"><button data-vt="close" style="border:0;border-radius:8px;padding:10px 16px;min-height:44px;font-weight:700;background:#6b5a7a;color:#fff;cursor:pointer;">とじる</button></div></div>`;
 }
 
 function vtOpenShop(kind: 'item' | 'arms', th: VillageTheme): void {
@@ -959,41 +1220,45 @@ function buildVillageTown(stageNo: number, half: number): void {
   vtTutSig = '';
   const st = vtStory(stageNo);
   const look = VILLAGE_LOOK[stageNo] ?? VILLAGE_LOOK_DEFAULT;
+  const shape = villageShapeFor(stageNo);
+  const layout = villageLayoutFor(stageNo);
   vtLook = look;
   vtSaveAtmo();
   vtApplyAtmo(look);
-  vtBuildBackdrop(look, th, half);
-  vtBuildGround(th, half);
+  vtBuildBackdrop(look, th, half, shape);
+  vtBuildGround(th, half, shape, layout.buildings.map(b => ({ x: b.x, z: b.z, w: b.w, d: b.d })));
 
-  const defs = [
-    { kind: 'item',   x: -8.5, z: -4.0, w: 5.6, d: 4.4, h: 3.0, sign: 'どうぐや',   shop: true },
-    { kind: 'arms',   x:  8.5, z: -4.0, w: 5.6, d: 4.4, h: 3.0, sign: 'ぶきや',     shop: true },
-    { kind: 'houseA', x: -8.5, z:  6.5, w: 4.4, d: 3.6, h: 2.6, sign: st.signA, shop: false },
-    { kind: 'houseB', x:  8.5, z:  6.5, w: 4.4, d: 3.6, h: 2.6, sign: st.signB, shop: false },
-  ];
-  defs.forEach((def, i) => {
-    vtBuilding(def.x, def.z, def.w, def.d, def.h, th, def.sign, def.shop);
+  // 建物の看板: 店は固定、民家はセリフの表から。3軒目の民家はステージごとの名前
+  const signFor = (kind: string): string => {
+    if (kind === 'item') return 'どうぐや';
+    if (kind === 'arms') return 'ぶきや';
+    if (kind === 'houseA') return st.signA;
+    if (kind === 'houseB') return st.signB;
+    return vtHouseCSign(stageNo);
+  };
+  layout.buildings.forEach((def, i) => {
+    vtBuilding(def.x, def.z, def.w, def.d, def.h, th, signFor(def.kind), def.shop, def.roof);
     const doorZ = def.z + def.d / 2 + 0.9;
     const room = vtInterior(def.kind, i, th, def.x, doorZ + 1.6);
-    vtTargets.push({ x: def.x, z: doorZ, r: 1.5, label: `${def.sign}に はいる`, onUse: () => vtGo(room.inX, room.inZ, Math.PI) });
+    vtTargets.push({ x: def.x, z: doorZ, r: 1.5, label: `${signFor(def.kind)}に はいる`, onUse: () => vtGo(room.inX, room.inZ, Math.PI) });
   });
 
   // 隠し宝箱(ぶきやではなく、どうぐやの裏の木かげ)。おばあさんがヒントをくれる
-  vtBarrel(-10.0, -8.2);
-  spawnChest(-10.6, -8.9, false, `village-${stageNo}-back`);
+  vtBarrel(layout.barrel[0], layout.barrel[1]);
+  spawnChest(layout.hiddenChest[0], layout.hiddenChest[1], false, `village-${stageNo}-back`);
 
   // 子どもNPC(ヒント)と掲示板。セリフはVILLAGE_STORYの表から、クリア後は変わる
   const cleared = vtIsCleared(stageNo);
-  spawnVillagerNPC(5.6, 4.6, vtTalk(st.childName, cleared ? st.childClear : st.child));
+  spawnVillagerNPC(layout.child[0], layout.child[1], vtTalk(st.childName, [...(cleared ? st.childClear : st.child), vtVillagerTip(stageNo, 'child')]));
   const post = new THREE.Group();
   vtBox(post, 0.14, 1.6, 0.14, -0.7, 0.8, 0, 0x5a3e28);
   vtBox(post, 0.14, 1.6, 0.14, 0.7, 0.8, 0, 0x5a3e28);
   vtBox(post, 1.8, 1.0, 0.1, 0, 1.2, 0, 0xd9b36c);
-  post.position.set(-2.9, 0, -7.4);
+  post.position.set(layout.board[0], 0, layout.board[1]);
   vtAdd(post);
-  obstacles.push({ x: -2.9, z: -7.4, r: 0.9 });
+  obstacles.push({ x: layout.board[0], z: layout.board[1], r: 0.9 });
   vtTargets.push({
-    x: -2.9, z: -6.6, r: 1.6, label: 'かんばんを よむ',
+    x: layout.board[0], z: layout.board[1] + 0.8, r: 1.6, label: 'かんばんを よむ',
     onUse: () => {
       vtHideHint();
       if (stageNo === 1) {
@@ -1006,6 +1271,7 @@ function buildVillageTown(stageNo: number, half: number): void {
           'どの家にも 入れるよ。たからばこが ねむっている家も あるとか……？',
           '村の ひろばから 北の ゲートを くぐると、ダンジョンだ。じゅんびは いいかい？',
           cleared ? st.boardClear : st.board,
+          vtNextBoardTip(),
         ]));
       }
     },
@@ -1145,7 +1411,7 @@ function vtCompleteHarvestFestival(): void {
 
 function vtUseHarvestFestivalBoard(th: VillageTheme, cleared: boolean): void {
   if (!cleared) {
-    vtFestivalDialogue('かんばん', ['ステージ1をクリアしたら、収穫祭の準備が始まるみたい。']);
+    vtFestivalDialogue('かんばん', ['ステージ1をクリアしたら、収穫祭の準備が始まるみたい。', vtNextBoardTip()]);
     return;
   }
   if (!openedChestIds.has(HARVEST_FESTIVAL_START_KEY)) {
@@ -1169,6 +1435,9 @@ function vtBuildHarvestFestivalDecor(th: VillageTheme): void {
   });
   arch.position.set(0, 0, 4.8);
   vtAdd(arch);
+  // アーチの柱は通り抜けられないようにする(真ん中は今まで通り通れる)
+  obstacles.push({ x: -2.6, z: 4.8, r: 0.28 });
+  obstacles.push({ x: 2.6, z: 4.8, r: 0.28 });
 }
 
 /** クリア後の飾り: 街灯のあいだに旗のロープを渡す */

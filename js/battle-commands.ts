@@ -294,6 +294,7 @@ async function executeAllOutAttack(
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
+    if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(f));
     const allOutCrit = Math.random() < fighterCritChance(f);
     if (allOutCrit) dmg = Math.round(dmg * 1.7);
     // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
@@ -301,6 +302,8 @@ async function executeAllOutAttack(
 
     target.hp -= dmg;
     totalDmg += dmg;
+    // 2026/12/02 追加(技ログ): 総攻撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
+    if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(f.name, target.type.name, dmg, { crit: allOutCrit, skill: '総攻撃' });
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit, sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
@@ -619,6 +622,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       }
     });
     if (selectedAllies.length !== 1) log(healed ? 'みかた全員の HPが かいふくした！' : 'みかた全員の HPは まんたんだ！');
+    // 2026/12/02 追加(音): 回復とくぎは今まで無音だった。回復したときだけ回復音を鳴らす。
+    if (healed > 0 && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
   }
   if (skill.revivePct) {
     const fainted = selectedTarget ? [selectedTarget] : allies.filter(f => f.hp <= 0);
@@ -638,6 +643,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   const buffWho: string | null = (skill.target === 'single' && selectedAllies.length === 1 && selectedAllies[0]) ? selectedAllies[0].name : null;
   if (skill.atkBuffMult) {
     selectedAllies.forEach(f => {
+      // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'atk', f.atkBuffMult, skill.atkBuffMult, skill.buffTurns || 3);
       f.atkBuffMult = skill.atkBuffMult;
       f.atkBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
@@ -647,6 +654,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   if (skill.critBuffPct) {
     selectedAllies.forEach(f => {
+      // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'crit', f.critBuffPct, skill.critBuffPct, skill.buffTurns || 3);
       f.critBuffPct = skill.critBuffPct;
       f.critBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
@@ -656,6 +665,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   if (skill.defBuffMult) {
     selectedAllies.forEach(f => {
+      // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'def', f.defBuffMult, skill.defBuffMult, skill.buffTurns || 3);
       f.defBuffMult = skill.defBuffMult;
       f.defBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
@@ -665,6 +676,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   if (skill.spdBuffMult) {
     selectedAllies.forEach(f => {
+      // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'spd', f.spdBuffMult, skill.spdBuffMult, skill.buffTurns || 3);
       f.spdBuffMult = skill.spdBuffMult;
       f.spdBuffTurns = skill.buffTurns || 3;
       const fMesh = findModelFor(f);
@@ -677,27 +690,44 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (skill.tauntTurns) {
     fighter.tauntTurns = skill.tauntTurns;
     if (skill.selfDefBuffMult) {
+      // 2026/12/02 追加(技ログ): 挑発の自己防御バフも defBuffMult を上書きする。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, skill.name, 'def', fighter.defBuffMult, skill.selfDefBuffMult, skill.tauntTurns);
       fighter.defBuffMult = skill.selfDefBuffMult;
       fighter.defBuffTurns = Math.max(fighter.defBuffTurns || 0, skill.tauntTurns);
     }
     log(`<span style="color:var(--blue);">${fighter.name}が てきの こうげきを ひきつけた！</span>`);
   }
   const enemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  // 2026/12/02 追加(タスクC): デバフ技の命中判定(hitRate)。単体技は1回の判定で足止めと
+  // 攻撃力ダウンがまとめて決まり、全体技は1体ずつ判定する。外れたら何もかからない。
+  const debuffHitOnce = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true;
   // 2026/10/08 修正(説明と実際の食い違い): 足止め(bindTarget)の処理は「攻撃」役のとくぎ側にしか無く、
   // 役割が「debuff」の大福おばけ「もちもちバインド」(説明:敵1体を1ターンうごけなくする)は
   // MPを使うだけで何も起きず、たい焼き忍者「あんこ幻惑の術」も攻撃力ダウンだけで足止めが
   // かかっていなかった。ここ(デバフ役)でも足止めをかける。
   if (enemy && skill.bindTarget) {
-    enemy.bound = true;
-    log(`<b>${enemy.type.name}</b> は からみつかれて うごけなくなった！`);
+    if (debuffHitOnce) {
+      enemy.bound = true;
+      log(`<b>${enemy.type.name}</b> は からみつかれて うごけなくなった！`);
+    } else {
+      log(`<b>${enemy.type.name}</b> には きかなかった！`);
+    }
   }
   if (enemy && skill.atkDebuffMult) {
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
+    let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
+      const hit = skill.target === 'all'
+        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true)
+        : debuffHitOnce;
+      if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
+      hitCount++;
+      // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'atkDown', target.atkDebuffMult, skill.atkDebuffMult, skill.debuffTurns || 2);
       target.atkDebuffMult = skill.atkDebuffMult;
       target.atkDebuffTurns = skill.debuffTurns || 2;
     });
-    log(skill.target === 'all' ? 'てき全員の こうげきりょくが さがった！' : `${enemy.type.name} の こうげきりょくが さがった！`);
+    if (hitCount > 0) log(skill.target === 'all' ? 'てき全員の こうげきりょくが さがった！' : `${enemy.type.name} の こうげきりょくが さがった！`);
   }
   updateAllyHpList();
   battleActionVariant = 'default';
@@ -772,7 +802,9 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const motionTiming = getAllyAttackMotionTiming(motionType);
   const motionStartAt = battleNow();
   if (typeof window.triggerAttackMotion === 'function') {
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement });
+    // 2026/12/03 追加: 単体の近接わざは相手の前まで近づいて当てる。全体わざは対象を渡さない
+    const skillTargetMesh = skill.aoe ? null : ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh);
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh });
   }
   // 2カット目 = 技を出す本人と相手を横から追う(集中線つき)
   if (typeof window.cineCut === 'function') {
@@ -790,6 +822,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
   if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
   if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
+  if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
   const skillCrit = Math.random() < fighterCritChance(fighter, skill);
   if (skillCrit) dmg = Math.round(dmg * 1.7);
 
@@ -904,6 +937,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         }
       });
       log('なかま全員が すこし かいふくした！'); updateAllyHpList();
+      // 2026/12/02 追加(音): 攻撃と同時に回復するとくぎも今まで無音だった。回復したときだけ回復音を鳴らす。
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
     }
   }
 
@@ -923,6 +958,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (skill.atkBuffMult) {
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().filter((f: Fighter) => f.hp > 0).forEach((f: Fighter) => {
+        // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'atk', f.atkBuffMult, skill.atkBuffMult, skill.buffTurns);
         f.atkBuffMult = skill.atkBuffMult;
         f.atkBuffTurns = skill.buffTurns;
         const fMesh = findModelFor(f);
@@ -934,6 +971,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (skill.defBuffMult) {
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().filter((f: Fighter) => f.hp > 0).forEach((f: Fighter) => {
+        // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'def', f.defBuffMult, skill.defBuffMult, skill.buffTurns);
         f.defBuffMult = skill.defBuffMult;
         f.defBuffTurns = skill.buffTurns;
         const fMesh = findModelFor(f);
@@ -945,6 +984,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (skill.spdBuffMult) {
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().filter((f: Fighter) => f.hp > 0).forEach((f: Fighter) => {
+        // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'spd', f.spdBuffMult, skill.spdBuffMult, skill.buffTurns);
         f.spdBuffMult = skill.spdBuffMult;
         f.spdBuffTurns = skill.buffTurns;
         const fMesh = findModelFor(f);
@@ -966,14 +1007,26 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     return;
   }
 
+  // 2026/12/02 追加(タスクC): 攻撃技についたデバフ効果も命中率で外れることがある(ダメージ自体は当たる)。
+  const debuffHit = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true;
   if (skill.bindTarget) {
-    e.bound = true;
-    log(`${e.type.name} は からみつかれて うごけなくなった！`);
+    if (debuffHit) {
+      e.bound = true;
+      log(`${e.type.name} は からみつかれて うごけなくなった！`);
+    } else {
+      log(`${e.type.name} には きかなかった！`);
+    }
   }
   if (skill.atkDebuffMult) {
-    e.atkDebuffMult = skill.atkDebuffMult;
-    e.atkDebuffTurns = skill.debuffTurns;
-    log(`${e.type.name} の こうげきりょくが さがった！`);
+    if (debuffHit) {
+      // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(e.type.name, skill.name, 'atkDown', e.atkDebuffMult, skill.atkDebuffMult, skill.debuffTurns);
+      e.atkDebuffMult = skill.atkDebuffMult;
+      e.atkDebuffTurns = skill.debuffTurns;
+      log(`${e.type.name} の こうげきりょくが さがった！`);
+    } else if (!skill.bindTarget) {
+      log(`${e.type.name} には きかなかった！`);
+    }
   }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
@@ -1030,8 +1083,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   await wait(1050);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
-  /* ---------- 2幕: ワイドへ切り替えて全体攻撃を着弾させる ---------- */
-  battleActionVariant = 'wide';
+  /* ---------- 2幕: 後ろからの広い画へ切り替えて全体攻撃を着弾させる ---------- */
+  battleActionVariant = 'backWide';
   // 2カット目 = 横から追う(2幕のワイドの代わり。回り込みながら技の発動を映す)
   if (typeof window.cineCut === 'function') {
     const firstEnemy = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
@@ -1051,11 +1104,12 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     });
   }
   if (ultimateMotion === 'breath') {
-    if (typeof window.spawnBreathBeamFX === 'function') window.spawnBreathBeamFX(model, ultElement, { x: 0, z: -1 });
+    // 2026/12/02 追加(ブレス薙ぎ払い): 直線ビームはやめて、敵の列を薙ぎ払うブレスにする。
+    // 薙ぎ払いは下のダメージのループの直前で出す(先端とダメージのタイミングを合わせるため)。
   } else if (ultimateMotion) {
     if (typeof window.spawnUltimateWeaponFX === 'function') window.spawnUltimateWeaponFX(model, ultimateMotion as any, { x: 0, z: -1 });
   }
-  battleActionVariant = 'wide';
+  battleActionVariant = 'backWide';
 
   const allyUltTotalMs  = (typeof window.getAttackMotionDuration === 'function') ? window.getAttackMotionDuration(bodyMotionType, false) : 1800;
   const allyUltStrikeMs = (typeof window.getAttackMotionStrikeDelay === 'function') ? window.getAttackMotionStrikeDelay(bodyMotionType, false) : 650;
@@ -1070,12 +1124,32 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const ultHitMeshes = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
     window.cineCut('impact', { ...ultCineInfo, caster: model, targets: ultHitMeshes, power: 1.5, dur: 900 });
   }
+  // 2026/12/02 追加(ブレス薙ぎ払い): ブレスの必殺技は光のブレスが敵の列を横に薙ぎ払い、
+  // 通った順にダメージの数字が出る(ボス側の必殺技と同じ流れ)。
+  // 1人あたり 280ms の間をあけるので、数字が1人ずつ順番に出る。
+  const isAllyBreathUlt = ultimateMotion === 'breath';
+  const allyBreathSweepMs = 280;
+  if (isAllyBreathUlt && typeof window.spawnBreathSweepFX === 'function') {
+    const sweepTargets = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
+    window.spawnBreathSweepFX(model, ultElement, sweepTargets, allyBreathSweepMs, { x: 0, z: -1 });
+  }
+  // 2026/12/02 追加(武器の薙ぎ払い): 武器の必殺技も、斬撃・衝撃波が敵の列をなぞって
+  // 通った順にダメージの数字が出る。ブレスと同じ流れで、間は少し短め(220ms)。
+  const allyWeaponStyle = (ultimateMotion && window.ULTIMATE_WEAPON_CONFIGS && window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion])
+    ? window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : null;
+  const isAllyWeaponUlt = !isAllyBreathUlt && !!allyWeaponStyle;
+  const allyWeaponSweepMs = 220;
+  if (isAllyWeaponUlt && typeof window.spawnWeaponSweepFX === 'function') {
+    const sweepTargets = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
+    window.spawnWeaponSweepFX(ultElement, sweepTargets, allyWeaponSweepMs, allyWeaponStyle, { x: 0, z: -1 });
+  }
   for (const target of targets) {
     if (target.hp <= 0) continue;
     let dmg = Math.max(1, Math.round(fighter.atk * (0.9 + Math.random() * 0.3)));
     if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
     if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
+    if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
 
     let isCrit = false;
     if (typeRef.ultimateEffect === 'crit' && Math.random() < ((typeRef.critChance as number) || 0.4)) {
@@ -1091,15 +1165,24 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
 
     target.hp -= dmg;
     totalDmg += dmg;
+    // 2026/12/02 追加(技ログ): 仲間の必殺技は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
+    if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, target.type.name, dmg, { crit: isCrit, skill: moveName });
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.type.name}に 大ダメージ！</span>`);
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: model });
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, ultElement, { skill: true });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit);
-    await wait(70);
+    // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
+    // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
+    await wait(isAllyBreathUlt ? allyBreathSweepMs : isAllyWeaponUlt ? allyWeaponSweepMs : 70);
   }
 
   updateHpBar();
+  // 2026/12/02 追加(戦闘の刷新H): 味方の必殺技の全体攻撃も、ボスの必殺技と
+  // 同じく平均ダメージを中央に大きく出す(合計のログは今まで通り残す)。
+  if (typeof window.showAreaDamageSummary === 'function') {
+    window.showAreaDamageSummary(totalDmg, targets.length);
+  }
   log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
 
   // 2026/09/08 追加: 仲間になったボスの必殺技でも、敵側だった時と同じ追加効果を発動できるようにする
@@ -1107,6 +1190,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   if (typeRef.ultimateEffect === 'debuff') {
     // 2026/09/09 追加: カニ衛兵隊長・参の「こうげきダウン」を仲間版にも反映
     allySurvivors.forEach((t: BattleEnemy) => {
+      // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'atkDown', t.atkDebuffMult, (typeRef.debuffAtkMult as number) || 0.7, (typeRef.debuffTurns as number) || 2);
       t.atkDebuffMult  = (typeRef.debuffAtkMult as number) || 0.7;
       t.atkDebuffTurns = (typeRef.debuffTurns as number) || 2;
     });
@@ -1114,6 +1199,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   } else if (typeRef.ultimateEffect === 'defDown') {
     // 2026/09/09 追加: カニ衛兵隊長・弐の「ぼうぎょダウン」を仲間版にも反映
     allySurvivors.forEach((t: BattleEnemy) => {
+      // 2026/12/02 追加(技ログ): 防御デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'defDown', t.defBuffMult, (typeRef.debuffDefMult as number) || 1.4, (typeRef.debuffTurns as number) || 2);
       t.defBuffMult  = (typeRef.debuffDefMult as number) || 1.4;
       t.defBuffTurns = (typeRef.debuffTurns as number) || 2;
     });
@@ -1121,6 +1208,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   } else if (typeRef.ultimateEffect === 'spdDown') {
     // 2026/09/09 追加: マスクメロン将軍の「すばやさダウン」を仲間版にも反映
     allySurvivors.forEach((t: BattleEnemy) => {
+      // 2026/12/02 追加(技ログ): すばやさデバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'spd', t.spdBuffMult, (typeRef.debuffSpdMult as number) || 0.6, (typeRef.debuffTurns as number) || 2);
       t.spdBuffMult  = (typeRef.debuffSpdMult as number) || 0.6;
       t.spdBuffTurns = (typeRef.debuffTurns as number) || 2;
     });
@@ -1142,6 +1231,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       let followDmg = Math.max(1, Math.round(fighter.atk * 0.45 * (0.9 + Math.random() * 0.3)));
       target.hp -= followDmg;
       totalDmg += followDmg;
+      // 2026/12/02 追加(技ログ): 追撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, target.type.name, followDmg, { skill: moveName + '（追撃）' });
       const tMesh2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh2, { sourceMesh: model });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', false);
@@ -1161,13 +1252,19 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const stealPct = (typeRef.lifestealPct as number) || 0.5;
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + healAmt);
+    // 2026/12/02 追加(技ログ): 吸収による回復を数える。OFFなら何もしない。
+    if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, healAmt, { skill: moveName });
     updateAllyHpList();
     log(`<span style="color:var(--defend);">${fighter.name}は 力を吸いとり ${healAmt} かいふくした！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {
+    // 2026/12/02 追加(技ログ): 自己防御バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+    if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, (typeRef.selfDefBuffMult as number) || 0.6, (typeRef.selfBuffTurns as number) || 3);
     fighter.defBuffMult  = (typeRef.selfDefBuffMult as number) || 0.6;
     fighter.defBuffTurns = (typeRef.selfBuffTurns as number) || 3;
     log(`<span style="color:var(--blue);">${fighter.name}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'selfBuff') {
+    // 2026/12/02 追加(技ログ): 自己攻撃バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+    if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'atk', fighter.atkBuffMult, (typeRef.selfAtkBuffMult as number) || 1.35, (typeRef.selfBuffTurns as number) || 2);
     fighter.atkBuffMult  = (typeRef.selfAtkBuffMult as number) || 1.35;
     fighter.atkBuffTurns = (typeRef.selfBuffTurns as number) || 2;
     log(`<span style="color:var(--red);">${fighter.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
@@ -1252,7 +1349,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   const motionTiming = getAllyAttackMotionTiming(motionType);
   let motionEndAt = battleNow() + motionTiming.durationMs;
   if (typeof window.triggerAttackMotion === 'function') {
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element });
+    // 2026/12/03 追加: 対象のモデルを渡し、近接攻撃では相手の前まで近づいて当てる
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: element, targetMesh: targetMesh });
   }
   await wait(motionTiming.strikeDelayMs);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -1261,6 +1359,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
   if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
   if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
+  if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
   const stab = typeof window.ELEMENT_ATK_STAB === 'number' ? window.ELEMENT_ATK_STAB : 1.25;
   dmg = Math.round(dmg * affinity * (element ? stab : 1));
   const normalCrit = !element && Math.random() < fighterCritChance(fighter);
@@ -1315,7 +1414,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     const followUpTiming = getAllyAttackMotionTiming('normal');
     const followUpStartAt = battleNow();
     motionEndAt = Math.max(motionEndAt, followUpStartAt + followUpTiming.durationMs);
-    if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null });
+    if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null, targetMesh: targetMesh });
     await wait(followUpTiming.strikeDelayMs);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     e.hp -= dmg;
@@ -1397,10 +1496,13 @@ async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
   if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
   if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
   if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
+  if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
   if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
   const isBigHit = tierMult >= 1.4;
 
   e.hp -= dmg;
+  // 2026/12/02 追加(技ログ): 魔法のフォークは logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
+  if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, e.type.name, dmg, { crit: isBigHit, skill: '魔法のフォーク' });
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: isBigHit, sourceMesh: model });
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit);
   updateHpBar();
@@ -1706,6 +1808,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // (ボス撃破の処理が2回走ると、ステージ16の連戦の段階が1つ飛んだり、報酬や宝箱が二重になったりする)
   if ((e as any).defeatHandled) return;
   (e as any).defeatHandled = true;
+  // 2026/12/02 追加(F): たおれたら頭上の状態アイコンをすぐ消す
+  // (removeEnemyFromBattle の後だと battleState.enemies から外れていてモデルが探せないため、ここで消す)
+  if (typeof window.updateStatusOverheadIcon === 'function') window.updateStatusOverheadIcon(e);
   log(`${e.type.name} をたおした！`);
 
   if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();
@@ -1713,7 +1818,11 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   const rareExpMult = e.isDiscountSticker
     ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
     : 1;
-  const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
+  // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍。
+  const expBoostMult = (typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
+    ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1;
+  const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult);
+  if (expBoostMult > 1) log('けいけんブースト！ けいけんちが 2倍になった！');
   if (e.isDiscountSticker) log('３割引き！ 経験値3000％！');
   let gainedCoins = Math.round((e.type.baseHp * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
   if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
@@ -1736,6 +1845,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
 
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
+  // 2026/12/02 追加(技ログ): 勝敗を控える。ボスならボス撃破ターンも控える。OFFなら何もしない。
+  if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('win', e.isBoss);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
 
   if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {
@@ -1763,33 +1874,28 @@ async function executeCapture(): Promise<void> {
   const baseChance = 0.15 + (1 - hpPct) * 0.65;
   const catchMod = (e.type && typeof e.type.catchMod === 'number') ? e.type.catchMod : 1.0;
   let chance = Math.min(0.95, baseChance * catchMod);
+  // 2026/12/02 追加(ダイヤショップ刷新): あまい香り。次の1回の捕獲だけ成功率が上がる(投げた時点で1回ぶん使う)。
+  if (typeof consumables !== 'undefined' && consumables.sweetScent > 0) {
+    const scentMult = (typeof window.SWEET_SCENT_CATCH_MULT === 'number') ? window.SWEET_SCENT_CATCH_MULT : 1.5;
+    chance = Math.min(0.95, chance * scentMult);
+    consumables.sweetScent--;
+    log('あまい香りが ただよっている！ つかまえやすくなった！');
+    if (typeof saveGame === 'function') saveGame(false);
+  }
   const bossCatchPenalty = typeof window.BOSS_CATCH_PENALTY === 'number' ? window.BOSS_CATCH_PENALTY : 0.4;
   if (e.isBoss) chance = Math.min(0.5, chance * bossCatchPenalty);
-  log(`ボールをなげた！ (成功率 約${Math.round(chance * 100)}%)`);
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureThrow === 'function') window.SFX.captureThrow();
-
-  const flash = document.getElementById('catch-flash');
-  const flashScale = (typeof window.getFlashScale === 'function') ? window.getFlashScale() : 1;
-  if (flash) flash.style.opacity = String(0.6 * flashScale);
-  await wait(150);
-  if (flash) flash.style.opacity = '0';
-  await wait(350);
+  // 2026-12-02 変更(お弁当箱の捕獲演出): 結果は先に決めておき、演出で見せる。
+  // 白いフラッシュだけだった投げの瞬間を、お弁当箱が飛んで敵が入る演出にした。
+  const caught = Math.random() < chance;
+  log(`お弁当箱をなげた！ (成功率 約${Math.round(chance * 100)}%)`);
+  if (typeof window.playBentoCaptureCinematic === 'function') {
+    await window.playBentoCaptureCinematic(e, caught);
+  }
   if (!battleState) return;
 
-  if (Math.random() < chance) {
+  if (caught) {
     log(`やった！ ${e.type.name} をつかまえた！`);
-    if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
     if (typeof window.HAPTICS !== 'undefined') window.HAPTICS.capture();
-    // 2026/09/27 追加: 今まで捕獲成功の見た目は「撃破と全く同じ縮小+フェード」
-    // (removeEnemyFromBattle共通経路)だけで、トースト以外に「倒した」と「なかまにした」を
-    // 視覚的に区別する演出が無かった。捕獲した個体の属性カラーで軽い光の粒子(きずぐすり等と
-    // 同じspawnHealEffect)を一瞬灯すことで、消える前に「友好的な締めくくり」を一目で伝える。
-    if (typeof window.spawnHealEffect === 'function' && e.mesh) {
-      const elementHex = (typeof window.ELEMENT_COLORS !== 'undefined' && e.type.element && window.ELEMENT_COLORS[e.type.element])
-        ? parseInt(String(window.ELEMENT_COLORS[e.type.element]).replace('#', ''), 16)
-        : 0xffe066;
-      window.spawnHealEffect(e.mesh, { color: elementHex });
-    }
 
     const rollFloor: (minRarity: Rarity) => Rarity = (typeof window.rollRarityWithFloor === 'function')
       ? window.rollRarityWithFloor
@@ -1845,7 +1951,14 @@ async function executeCapture(): Promise<void> {
     const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')
       ? window.getMonsterKnowledgeLine(e.type.name, 'capture') : null;
     if (knowledgeLine) {
-      setTimeout(() => { if (typeof window.showToast === 'function') window.showToast(knowledgeLine); }, 850);
+      const nutrient = (typeof window.getNutrientOfFighter === 'function')
+        ? window.getNutrientOfFighter(captured) : null;
+      const nutrientName = (nutrient && typeof window.getNutritionDisplayName === 'function')
+        ? window.getNutritionDisplayName(nutrient) : null;
+      const line = nutrientName
+        ? `${knowledgeLine}\nこの子を食べると「${nutrientName}」がとれるよ。`
+        : knowledgeLine;
+      pendingCaptureKnowledge.push(line);
     }
 
     if (typeof window.markMonsterCaught === 'function') {
@@ -1860,7 +1973,11 @@ async function executeCapture(): Promise<void> {
     const rareExpMult = e.isDiscountSticker
       ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
       : 1;
-    const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1));
+    // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍(総攻撃・連携で倒したときも同じ)。
+    const expBoostMult = (typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
+      ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1;
+    const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult);
+    if (expBoostMult > 1) log('けいけんブースト！ けいけんちが 2倍になった！');
     let gainedCoins = Math.round((e.type.baseHp * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
     if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   gainedCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gainedCoins) : gainedCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
@@ -1893,9 +2010,7 @@ async function executeCapture(): Promise<void> {
       battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
-    log(`あ！ボールから ${e.type.name} が でてしまった…`);
-    if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureFail === 'function') window.SFX.captureFail();
-    await wait(300);
+    log(`あ！お弁当箱から ${e.type.name} が でてしまった…`);
 
     if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
       const useInsurance = await confirmDiamondPrompt(
@@ -1920,6 +2035,11 @@ async function executeCapture(): Promise<void> {
  * (=味方リスト・勝利リザルト・経験値の対象に出ない)。endBattle / 次の戦闘開始時に flushPendingRecruits() で加える。
  */
 let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
+
+// 2026/12/02 追加(豆知識の見直し): 戦闘中につかまえたときの豆知識の保留リスト。
+// 以前はトースト(数秒で消える)で出していたが読めないので、戦闘勝利リザルトにまとめて出す。
+// 1行ごとに「この子を食べるとどの栄養がとれるか」も付ける。
+let pendingCaptureKnowledge: string[] = [];
 
 /** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
 function flushPendingRecruits(): void {
@@ -1951,7 +2071,9 @@ function flushPendingRecruits(): void {
 // 初期所持数をきずぐすり3→4、ふっかつのくすり1→2に増量
 // 2026/10/02 追加: きずぐすりの上位3段階(potionM/potionL/potionMax)。村のどうぐや(village-town.ts)で、先の村ほど強い薬が買える。
 // 旧セーブには無いキーなので、読み込み側(save.ts)で0に補う。
-let consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0 };
+let consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0,
+  // 2026/12/02 追加(ダイヤショップ刷新): けいけんブーストの残り戦数 / あまい香りの残り回数
+  expBoostBattles: 0, sweetScent: 0 };
 const POTION_HEAL: number      = 50; // 2026/09/09 修正: 「やさしめに」との方針で40→50に増量
 
 /** きずぐすりの段階表。上から順に強い。full=trueは最大HPまで全回復。回復量や名前はここだけ変えればよい */
@@ -2116,14 +2238,24 @@ async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIER
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
   if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  // 2026/12/02 追加: アイテム使用時も、とくぎと同じく対象にカメラを向ける(誰に効いたか追えるように)
+  battleCameraActionLocked = true;
+  if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(target);
+  if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('medium');
+  const itemTargetModel = (typeof findModelFor === 'function') ? findModelFor(target) : null;
+  if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally'); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
   if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();
+  // 2026/12/02 追加(音): きずぐすりは今まで無音だった。回復音を鳴らす。
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
   await wait(500);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /** ふっかつのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
@@ -2141,6 +2273,12 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
   if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  // 2026/12/02 追加: アイテム使用時も、とくぎと同じく対象にカメラを向ける(誰に効いたか追えるように)
+  battleCameraActionLocked = true;
+  if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(target);
+  if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('medium');
+  const itemTargetModel = (typeof findModelFor === 'function') ? findModelFor(target) : null;
+  if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally');
@@ -2150,6 +2288,8 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
   await wait(600);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /**
@@ -2168,13 +2308,23 @@ async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
   if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  // 2026/12/02 追加: アイテム使用時も、とくぎと同じく対象にカメラを向ける(誰に効いたか追えるように)
+  battleCameraActionLocked = true;
+  if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(target);
+  if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('medium');
+  const itemTargetModel = (typeof findModelFor === 'function') ? findModelFor(target) : null;
+  if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const mpMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (mpMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mpMesh, { color: 0x5a8cff });
   log(`<span style="color:var(--blue);">${target.name}の MPが 全回復した！</span>`);
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
   updateAllyHpList();
+  // 2026/12/02 追加(音): MPのくすりは今まで無音だった。回復音を鳴らす。
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
   await wait(500);
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 if (btnItem) {
@@ -2242,6 +2392,8 @@ if (btnRun) {
     runChance = Math.max(0.04, Math.min(0.88, runChance));
 
     log(`パーティ全員で にげだそうと している… (成功率: 約${Math.round(runChance * 100)}%)`);
+    // 2026/12/02 追加(音): 逃走の試みは今まで無音だった。SFX.flee(定義はあるが呼ばれていなかった)を鳴らす。
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.flee === 'function') window.SFX.flee();
     await wait(800);
     if (!battleState) return;
 
@@ -2265,6 +2417,8 @@ if (btnRun) {
         if (typeof window.pushEnemyAway === 'function') window.pushEnemyAway(fledEnemy);
         battleActionVariant = 'default';
         battleCameraActionLocked = false;
+        // 2026/12/02 追加(技ログ): 逃げたことを控えてから戦闘を終える。OFFなら何もしない。
+        if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('flee');
         endBattle();
       }, 1200);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.fleeSuccess === 'function') window.SFX.fleeSuccess();

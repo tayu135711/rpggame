@@ -238,8 +238,8 @@ function isFestivalShareEligible(fighter: Fighter | null | undefined): fighter i
 }
 
 function getFighterNutrientForShare(fighter: Fighter): Nutrient {
-  if (typeof (window as any).getFighterNutrient === 'function') {
-    return (window as any).getFighterNutrient(fighter);
+  if (typeof (window as any).getNutrientOfFighter === 'function') {
+    return (window as any).getNutrientOfFighter(fighter);
   }
   const f = fighter as any;
   if (Array.isArray(f.nutrients) && f.nutrients.length) return f.nutrients[0];
@@ -286,11 +286,6 @@ function shareBoxMemberToFestival(index: number): void {
       (window as any).nutrientBuffer.push(nutrient);
       while ((window as any).nutrientBuffer.length > 3) (window as any).nutrientBuffer.shift();
       if (typeof (window as any).updateNutritionStatusUI === 'function') (window as any).updateNutritionStatusUI();
-    }
-
-    // たい肥の丘の互換更新（オアシス島で表示されている場合のため）
-    if (typeof (window as any).updateCompostHillAppearance === 'function') {
-      try { (window as any).updateCompostHillAppearance(); } catch (_) {}
     }
 
     const stampMsgs = checkFestivalStampRewards();

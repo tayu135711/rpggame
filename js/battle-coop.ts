@@ -652,6 +652,7 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
+    if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(f));
     dmg = Math.round(dmg * affinity * stab * cappedComboMult);
     const crit = Math.random() < fighterCritChance(f);
     if (crit) dmg = Math.round(dmg * 1.7);
@@ -661,6 +662,18 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
   const sum = rows.reduce((acc, r) => acc + r.dmg, 0);
   const finisher = sum > 0 ? Math.max(1, Math.round(sum * COOP_FINISH_BONUS_RATE)) : 0;
   return { rows, sum, finisher, affinity };
+}
+
+/**
+ * 連携攻撃の実効倍率。プランの dmgMult に、バランスボーナス(胃袋の栄養の種類数による上乗せ)を掛ける。
+ * ボーナスは 0 以上しか無いので、実効倍率がプランの倍率を下回ることはない。
+ * 最終的な丸めは coopPlanDamage 内の上限(2.50)が担う。
+ */
+function coopEffectiveComboMult(comboPlan: any, balanced: boolean): number {
+  const base = (comboPlan && typeof comboPlan.dmgMult === 'number') ? comboPlan.dmgMult : (balanced ? 1.20 : 1.00);
+  const rate = (comboPlan && typeof comboPlan.balanceBonusRate === 'number' && comboPlan.balanceBonusRate > 0)
+    ? comboPlan.balanceBonusRate : 0;
+  return base * (1 + rate);
 }
 
 /** 連携攻撃のあいだ、時刻 ms(開始からの演出時間)になるまで待つ。戦闘が終わっていたら false */
@@ -717,6 +730,8 @@ function applyNutrientComboEffects(
   if (comboPlan.atkBuff) {
     fighters.forEach((f: Fighter) => {
       if (f.hp <= 0) return;
+      // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, comboPlan.name, 'atk', f.atkBuffMult, comboPlan.atkBuff, turns);
       f.atkBuffMult = comboPlan.atkBuff;
       f.atkBuffTurns = turns;
     });
@@ -725,6 +740,8 @@ function applyNutrientComboEffects(
   if (comboPlan.defBuff) {
     fighters.forEach((f: Fighter) => {
       if (f.hp <= 0) return;
+      // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, comboPlan.name, 'def', f.defBuffMult, comboPlan.defBuff, turns);
       f.defBuffMult = comboPlan.defBuff;
       f.defBuffTurns = turns;
     });
@@ -747,7 +764,10 @@ function applyNutrientComboEffects(
     fighters.forEach((f: Fighter) => {
       if (f.hp <= 0) return;
       const amount = Math.max(1, Math.round(f.maxHp * comboPlan.healPct));
+      const hpBefore = f.hp;
       f.hp = Math.min(f.maxHp, f.hp + amount);
+      // 2026/12/02 追加(技ログ): 実際に回復した分だけ数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(f.name, f.name, f.hp - hpBefore, { skill: comboPlan.name });
     });
     msgs.push(`全体HP${Math.round(comboPlan.healPct * 100)}%回復`);
     if (typeof updatePartyPanel === 'function') updatePartyPanel();
@@ -757,7 +777,10 @@ function applyNutrientComboEffects(
   if (comboPlan.atkDebuff) {
     // 既存より強い方(=値が小さい方)だけ残す。既存のとくぎには影響しない。
     const cur = target.atkDebuffMult ?? 1;
-    target.atkDebuffMult = Math.min(cur, comboPlan.atkDebuff);
+    const next = Math.min(cur, comboPlan.atkDebuff);
+    // 2026/12/02 追加(技ログ): 実際に強くなったときだけ数える。OFFなら何もしない。
+    if (next < cur && typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, comboPlan.name, 'atkDown', cur, next, turns);
+    target.atkDebuffMult = next;
     target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, turns);
     msgs.push(`敵の攻撃力ダウン(${turns}T)`);
   }
@@ -765,7 +788,10 @@ function applyNutrientComboEffects(
     // 敵の defBuffMult は 1.15 などで「大きいほど被ダメが増える」(味方と逆)
     // 大きい方を残す(強いデバフを維持する)
     const cur = target.defBuffMult ?? 1;
-    target.defBuffMult = Math.max(cur, comboPlan.defDebuff);
+    const next = Math.max(cur, comboPlan.defDebuff);
+    // 2026/12/02 追加(技ログ): 実際に強くなったときだけ数える。OFFなら何もしない。
+    if (next > cur && typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, comboPlan.name, 'defDown', cur, next, turns);
+    target.defBuffMult = next;
     target.defBuffTurns = Math.max(target.defBuffTurns ?? 0, turns);
     msgs.push(`敵の防御力ダウン(${turns}T)`);
   }
@@ -778,9 +804,17 @@ function applyNutrientComboEffects(
     const spent: string[] = comboPlan.nutrientsToSpend || [];
     if (weak && spent.includes(weak)) {
       weaknessHit = true;
+      // 図鑑の栄養メモ用: この敵の弱点をついたことを記録する(初めてのときだけセーブもする)
+      if (typeof window.markWeaknessDiscovered === 'function') {
+        if (window.markWeaknessDiscovered(target.type.name) && typeof window.saveGame === 'function') {
+          window.saveGame(false);
+        }
+      }
       // 弱点ボーナス: 合計ダメージの25%を追加 (割合は stomach.ts の NUTRIENT_WEAKNESS_BONUS_RATE)
       bonusDmg = Math.max(1, Math.round(baseSum * NUTRIENT_WEAKNESS_BONUS_RATE));
       target.hp -= bonusDmg;
+      // 2026/12/02 追加(技ログ): 弱点ヒットの追加ダメージを数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit('連携攻撃', target.type.name, bonusDmg, { skill: (comboPlan.name || '連携攻撃') + '（弱点ヒット）' });
       // 2026/11/19 修正: 以前は「protein」など内部名がそのまま表示されていた。何が起きたかを日本語で具体的に出す。
       const weakNameJa = NUTRIENT_NAMES[weak as Nutrient] || weak;
       let weakExtra = '';
@@ -788,7 +822,10 @@ function applyNutrientComboEffects(
       // ザコ: 足止め / ボス: 攻撃力ダウン20%
       if (target.isBoss) {
         const curD = target.atkDebuffMult ?? 1;
-        target.atkDebuffMult = Math.min(curD, 0.80);
+        const nextD = Math.min(curD, 0.80);
+        // 2026/12/02 追加(技ログ): 実際に強くなったときだけ数える。OFFなら何もしない。
+        if (nextD < curD && typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, comboPlan.name, 'atkDown', curD, nextD, 2);
+        target.atkDebuffMult = nextD;
         target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, 2);
         weakExtra = '＆敵の攻撃力ダウン(2T)';
       } else {
@@ -837,7 +874,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   const targetIdxNow = battleState!.enemies.indexOf(target);
   if (targetIdxNow !== -1) battleState!.targetIdx = targetIdxNow;
 
-  const comboMult = (comboPlan && typeof comboPlan.dmgMult === 'number') ? comboPlan.dmgMult : (balanced ? 1.20 : 1.00);
+  const comboMult = coopEffectiveComboMult(comboPlan, balanced);
   const plan = coopPlanDamage(fighters, target, element, comboMult);
   const n = fighters.length;
   const cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
@@ -846,6 +883,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   const ctx: CoopCtx = { cx, cz, pullback, element, motionStyle: (!balanced && comboPlan?.kind === 'single') ? comboPlan.motionStyle : undefined };
 
   const isCombo = comboPlan && comboPlan.kind !== 'single';
+  // 2026/12/02 追加(技ログ): 連携攻撃の開始を控える。OFFなら何もしない。
+  if (typeof window !== 'undefined' && typeof window.skillLogCoopStart === 'function') window.skillLogCoopStart(isCombo ? comboPlan.name : '連携攻撃', comboPlan);
   if (isCombo) {
     log(`<b>そうこうげき！ 【${comboPlan.name}】発動！ (${comboPlan.desc})</b>`);
   } else {
@@ -917,6 +956,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
         return;
       }
       target.hp -= row.dmg;
+      // 2026/12/02 追加(技ログ): 連携攻撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(row.fighter.name, target.type.name, row.dmg, { crit: row.crit, skill: (comboPlan && comboPlan.name) || '連携攻撃' });
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: row.dmg, critical: row.crit });
       if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit);
@@ -982,6 +1023,10 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     if (bonusDmg > 0) {
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(bonusDmg, true, false, 'enemy', false);
       updateHpBar();
+    }
+    // 弱点ヒットの瞬間に「弱点！」の演出表示を出す(ダメージ数字と同じ見せ方。文章は出さない)
+    if (weaknessHit && typeof window.showDamagePopup === 'function') {
+      window.showDamagePopup('弱点！', true, false, 'enemy', false, tMesh, false, 'weak');
     }
     updateAllyHpList();
   }

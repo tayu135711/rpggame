@@ -65,6 +65,9 @@ interface SkillDef {
   bindTarget?: boolean;
   atkDebuffMult?: number;
   debuffTurns?: number;
+  // 2026/12/02 追加(タスクC): デバフ技の命中率(0〜1)。未設定なら1(必ず当たる)。
+  // 強い効果ほど低くしてある(全体・長期ほど外れやすい)。技ごとに変えられる。
+  hitRate?: number;
   cleanseSelf?: boolean;
   reviveAll?: boolean;
   revivePct?: number;
@@ -145,7 +148,6 @@ interface ExStageDef {
 
 /** ボス第2形態(フォームチェンジ)の設定 */
 interface BossPhase2Config {
-  triggerHpPct: number;
   colorHex: number;
   emissiveHex: number;
   colorIntensity: number;
@@ -157,6 +159,8 @@ interface BossPhase2Config {
   phase2MoveName?: string;
   phase2UltimateDesc?: string;
   phase2Dialogue?: string[];
+  /** 変身の瞬間に画面中央へ大きく出す「まだ終わっていない」という負けん気のセリフ(名前と「」は表示側で付ける) */
+  phase2Line?: string;
 }
 
 /* ---- 迷路パラメータ ---- */
@@ -189,10 +193,20 @@ interface StageMazeSize {
   roomCount?: number;
 }
 const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
-  1: { cols: 7, rows: 7 },  // 序盤: 迷いすぎずサクサク進める
-  2: { cols: 7, rows: 7 },  // 序盤: 同上
-  6: { cols: 15, rows: 5, roomCount: 0 }, // 渓谷・一本道型: 奥へ奥へ進む疾走感を優先し部屋は作らない
-  13: { cols: 7, rows: 7, roomCount: 1 }, // 「一本道に近い迷宮」という設定に合わせ、部屋は最小限に
+  1: { cols: 9, rows: 9 },  // ケーキのしま: 同心円の層(外側のリング・中のリング・中心)
+  2: { cols: 9, rows: 9 },  // わがしのしま: 日本庭園(茶室4つ＋中央の池3x3＋橋)
+  3: { cols: 11, rows: 11 }, // フルーツパーラーのしま: メロンの木の間4x4＋棚の間7つ＋廊下(ボリューム重視)
+  5: { cols: 11, rows: 11 }, // 海の精霊の修行の場: 祭壇の間4x4＋修行の間5つ＋廊下(ボリューム重視)
+  6: { cols: 15, rows: 7, roomCount: 0 }, // 魚介の渓谷: 川のように曲がりくねった一本道＋横穴3つ(ボリューム重視)
+  7: { cols: 11, rows: 11 }, // 焼肉のしま: 焼き席6つ＋溶岩グリルの間4x4＋蛇行する廊下(ボリューム重視)
+  8: { cols: 11, rows: 11 }, // パン屋さんの島: 窯の間4x4＋棚の間6つ＋廊下(ボリューム重視)
+  13: { cols: 11, rows: 11 }, // スイートポテトの記憶: 思い出の間6つ＋祭壇の間4x4＋縦に蛇行する回廊(ボリューム重視)
+  14: { cols: 11, rows: 11 }, // ひえひえの雪国: 雪の間6つ＋こおりの宮殿の間4x4＋蛇行する回廊(ボリューム重視)
+  15: { cols: 11, rows: 11 }, // ほしがきの砂漠: 砂の間6つ＋封印の門の間4x4(中央)＋渦巻きの廊下(ボリューム重視)
+  16: { cols: 11, rows: 11 }, // 龍のひげ飴の谷: あめ細工の間7つ＋龍の巣の間4x4＋うねる回廊(ボリューム重視)
+  101: { cols: 7, rows: 13 }, // 難破船: 縦に長い船内(細長い通路＋船室)
+  102: { cols: 9, rows: 11 }, // 忘れられた倉庫: 横の通路5本＋棚ブロック3つ(7列×2行)
+  104: { cols: 9, rows: 11 }, // 星くず宇宙ステーション: 足場3つ＋橋(4列×3行の足場×3)
 };
 /** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */
 function applyStageMazeSize(stageNo: number): StageMazeSize {
@@ -423,7 +437,17 @@ const FOLLOW_GAP   = 1.3;
 const FOLLOW_SPEED = PLAYER_SPEED * 1.15;
 
 /* ---- ガチャコスト ---- */
-const GACHA_COST_PREMIUM_EQUIP = 3;   // ダイヤ消費(プレミアムそうびガチャ) 2026/08/04修正: 8→3(ダイヤは課金要素として位置づけるため、1回あたりの必要数は少なめに)
+// 2026/12/02 変更(ダイヤショップ刷新): ダイヤをもっと高額な特別な通貨にするため、
+// プレミアムそうびガチャを 3→20ダイヤに値上げした。収入はステージ初クリア+1・
+// 24時間ぶりの再開+1・クエスト報酬が少しだけなので、20ダイヤは貯めて買う目玉商品。
+const GACHA_COST_PREMIUM_EQUIP = 20;  // ダイヤ消費(プレミアムそうびガチャ) 2026/08/04修正: 8→3 / 2026/12/02刷新: 3→20
+// 2026/12/02 追加(ダイヤショップ刷新): 新商品3つの価格と効果。
+const DIAMOND_EXP_BOOST_PRICE       = 5;   // けいけんブースト(次の3戦けいけんち2倍)
+const DIAMOND_RARE_FOOD_GACHA_PRICE = 10;  // レア食材ガチャ(レアなモンスター1体・★3以上確定)
+const DIAMOND_SWEET_SCENT_PRICE    = 5;   // あまい香り(次の1回の捕獲だけ成功率アップ)
+const EXP_BOOST_MULT = 2;     // けいけんブーストの倍率
+const EXP_BOOST_BATTLES = 3;  // けいけんブースト1個ぶんの戦数
+const SWEET_SCENT_CATCH_MULT = 1.5; // あまい香りの捕獲率アップ倍率
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
 };
@@ -453,7 +477,7 @@ if (typeof ISLAND_GROWTH_MILESTONE_B !== 'undefined' && ISLAND_GROWTH_MILESTONE_
   console.warn(`[config] ISLAND_GROWTH_MILESTONE_B(${ISLAND_GROWTH_MILESTONE_B}) と FUSION_SHOP_UNLOCK_STAGE(${FUSION_SHOP_UNLOCK_STAGE}) がズレています。config.ts内の両方の値を揃えてください。`);
 }
 const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
-const DIAMOND_CATCH_INSURANCE_PRICE  = 2; // 「もういっかい!」(捕獲保険)の価格(ダイヤ)
+const DIAMOND_CATCH_INSURANCE_PRICE  = 3; // 「もういっかい!」(捕獲保険)の価格(ダイヤ) 2026/12/02刷新: 2→3
 const GACHA_COST_EQUIP         = 300; // コイン消費(通常そうびガチャ) 2026/08/04修正: 30→300(星3以上確定に変更したためコストを引き上げ)
 /** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
 const PREMIUM_GACHA_MIN_RARITY = 5; // ダイヤショップ限定。特別な星5装備だけを出す。
@@ -647,7 +671,7 @@ const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ
 // 進化は「特別な10体」に絞る。ボス・イベント限定キャラは進化対象にしない。
 // 既存セーブで既に進化済みの仲間は、fighter.evolved を維持してその姿を表示する。
 const EVOLUTION_ALLOWED_NAMES = new Set([
-  'チョコおばけ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
+  'チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
   'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
 ]);
 
@@ -705,7 +729,7 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
             desc: 'みかた全員のHPを 回復する' },
   nature: { role: 'buff', name: 'みどりのまもり', defBuffMult: 0.7, buffTurns: 3, mpCost: 9,
             desc: 'みかた全員の うけるダメージを 3ターンへらす' },
-  dark:   { role: 'debuff', name: 'のろいのことば', atkDebuffMult: 0.6, debuffTurns: 2, mpCost: 9,
+  dark:   { role: 'debuff', name: 'のろいのことば', atkDebuffMult: 0.6, debuffTurns: 2, hitRate: 0.85, mpCost: 9,
             desc: 'てきの こうげき力を 2ターン下げる' },
   // 2026/08/03 修正: 「特技で復活できるキャラもほしい」という要望を受け、
   // せいなるひかりに復活効果(revivePct)を追加。
@@ -718,7 +742,7 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
 /* 仲間になったキャラ専用の技台帳。属性ではなく、種族名ごとに役割を決める。 */
 const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ1〜3は、初めて仲間にした人でも役割を理解しやすいよう単体中心にする。
-  'チョコおばけ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
+  'チョコドロップ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
   // 2026/09/13 修正: 「支援役を増やしたい」との要望で攻撃役→回復役に変更
   // (序盤唯一の回復役だったいちごタルト姫より前、ステージ1から回復技を使えるように)
   'ドーナツリング':     { role: 'heal', name: 'ドーナツヒール', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
@@ -731,19 +755,19 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 行動不能。敵側の技では前から使われていたが、みかたの技では未使用だった)を使い、
   // 3体それぞれ役割がはっきり違う「純粋な足止め/バースト型/持続型」に描き分けた。
   // 純粋な足止め型: こうげき力は下げず、1ターン確実に動きを止める(もちもちして絡みつく)。
-  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体を 1ターン うごけなくする' },
+  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, hitRate: 1, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体を 1ターン うごけなくする' },
   // バースト型: 足止め(1ターン)+ こうげき力ダウンを同時にかける、短時間で強く出る型。
   // 忍者らしい幻惑・撹乱のイメージ。
   // 2026/10/13 修正: こうげきダウンを1→2ターンに。「使ったターンも数える」ため1だと、敵が先に動く場面で空振りしていた(足止めは1ターンのまま)
-  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', desc: '敵1体を 1ターン うごけなくし、こうげき力も 少し下げる' },
+  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, hitRate: 0.9, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', desc: '敵1体を 1ターン うごけなくし、こうげき力も 少し下げる' },
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
-  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', desc: '敵1体の こうげき力を 長く下げる' },
+  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.8, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', desc: '敵1体の こうげき力を 長く下げる' },
   'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
   'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   // 2026/09/13 修正: 名前どおりの「鎧武者」らしい盾役に変更(攻撃役→挑発役)
   'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, mpCost: 8, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
-  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体の こうげき力を 下げる' },
+  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.85, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体の こうげき力を 下げる' },
   // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
   'カニマン':           { role: 'taunt', name: 'ハサミがまえ', tauntTurns: 3, selfDefBuffMult: 0.6, mpCost: 8, effectElement: 'water', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
   'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
@@ -761,7 +785,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげき力を 3ターン上げる' },
   'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
-  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の こうげき力を 3ターン下げる' },
+  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の こうげき力を 3ターン下げる' },
   'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', desc: 'てき全員に 強烈なこうげき' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
@@ -770,13 +794,13 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // まだ確保できているため、こちらを支援側へ回す。
   'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.32, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげき力を 4ターン上げる' },
-  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', desc: 'てき全員の こうげき力を 4ターン下げる' },
+  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.7, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', desc: 'てき全員の こうげき力を 4ターン下げる' },
   'くいしんぼうバゲット': { role: 'attack', name: 'ばくばく大行進', dmgMult: 1.65, mpCost: 12, effectElement: 'nature', motion: 'jump', desc: '単体に とても強いこうげき' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
 const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
-  'ビターチョコおばけ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'spin', desc: 'てき全員に 強烈な闇のカカオ嵐' },
+  'ビターチョコドロップ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'spin', desc: 'てき全員に 強烈な闇のカカオ嵐' },
   'ダブルいちごタルト姫':     { role: 'heal', name: 'ロイヤルベリーヒール', healPct: 0.55, target: 'all', targetKind: 'alive', mpCost: 12, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 大きく回復' },
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
@@ -784,7 +808,7 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.5, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の攻撃力と会心率を4ターン大アップ' },
-  '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の攻撃力を 4ターン大ダウン' },
+  '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.7, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の攻撃力を 4ターン大ダウン' },
   '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
   '岩塩の聖騎士プレッツェル': { role: 'revive', name: '聖なる岩塩リザレクト', revivePct: 0.85, target: 'single', targetKind: 'fainted', mpCost: 15, effectElement: 'light', motion: 'revive', desc: 'たおれた味方1人を HP85%で復活' },
   '大食いくいしんぼうバゲット': { role: 'attack', name: 'もりもりクープスマッシュ', dmgMult: 2.2, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '単体に 超ド級の粉砕こうげき' },
@@ -802,7 +826,7 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
   'スイートポテト': {
     name: 'スイートポテト', element: 'water', role: 'buff', roleName: '応援役',
     title: '記憶を抱いて歩く、やさしい行商人',
-    description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を黒蜜に喰われても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
+    description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を奪われても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
     skillName: 'みんな応援！',
     skillDesc: '味方全員の攻撃力と会心率を3ターン上げる(使ったターンも数える)。',
   },
@@ -881,6 +905,35 @@ function scaleCoinReward(amount: number): number {
 }
 
 /**
+ * 2026/12/02 追加(タスクC: バランス調整)。ここだけ変えれば全体に効く倍率。
+ * ねらい: 戦闘が短すぎず長すぎず、敵が少しだけ長く生きて、こちらの受ける痛みは少し減る。
+ *   ENEMY_HP_MULT  … 雑魚のHP倍率。ボスは BOSS_HP_MULT(7など)が別に調整済みなので対象外。
+ *   ENEMY_ATK_MULT … 敵の攻撃力倍率。通常攻撃・必殺技・追撃ぜんぶに同じ倍率をかける。
+ * コインは COIN_REWARD_MULT=0.6 ですでに6割に減らしてあるので、ここでは変えない。
+ */
+const ENEMY_HP_MULT = 1.3;
+const ENEMY_ATK_MULT = 0.85;
+function scaleEnemyHp(baseHp: number): number {
+  if (!(baseHp > 0)) return 1;
+  return Math.max(1, Math.round(baseHp * ENEMY_HP_MULT));
+}
+function scaleEnemyAtk(atk: number): number {
+  if (!(atk > 0)) return 1;
+  return Math.max(1, Math.round(atk * ENEMY_ATK_MULT));
+}
+
+/**
+ * 2026/12/02 追加(タスクC): デバフ技の命中判定。hitRate は 0〜1(未設定なら1=必ず当たる)。
+ * 通常戦闘は Math.random、対戦は両画面で同じ種の乱数を渡すので、同じ判定になる。
+ * randomFn を渡すとその乱数を使う(対戦用)。
+ */
+function rollDebuffHit(skill: { hitRate?: number }, randomFn?: () => number): boolean {
+  const rate = (typeof skill.hitRate === 'number') ? skill.hitRate : 1;
+  const roll = (typeof randomFn === 'function') ? randomFn() : Math.random();
+  return roll < rate;
+}
+
+/**
  * ぼうぎょコマンド (2026/07/24 追加)
  * 自分のターンにぼうぎょを選ぶと、そのラウンドの敵の攻撃で
  * 自分が狙われたときの被ダメージが軽減される
@@ -938,8 +991,8 @@ const FRESHNESS_SPOILED_ATK_MULT = 0.75;
 // 「現実の1日 ぶんの賞味期限 → ゲーム内では1時間」という統一倍率(24倍速)で
 // 変換しており、食品ごとの相対的な足の速さ(=現実の比率)はそのまま保っている。
 const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
-  'チョコおばけ':         { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
-  'ホールケーキ王':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'チョコドロップ':         { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'バースデーケーキ王':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   'ドーナツリング':       { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'いちごタルト姫':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   '抹茶ロール':           { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
@@ -973,13 +1026,26 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'しゃぶしゃぶゆらり':     { deadlineType: 'use', bestBeforeMs: 15 * MINUTE_MS, useByMs: 35 * MINUTE_MS },  // 元: 6時間/14時間(薄切り生肉、全モンスター中もっとも足が早い)
   '溶岩ステーキ王':         { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },      // 元: 7日/21日(ボス格、厚切りでよく焼けているぶん長持ち)
 
+  // ステージ8(パン屋さんの島)・9(カニロードの城)・11(おにぎりロード) — 2026/12/03 追加。
+  // 捕獲できるのに表へ未登録だった9種(登録が無いと鮮度管理の対象外になってしまう)。
+  // パンは あんぱん地蔵・プレッツェルの騎士と同じ賞味期限型、カニは カニマンと同じ消費期限型にそろえた
+  'くるくるクロワッサン':   { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'メロンパンぼうや':       { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'くいしんぼうバゲット':   { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  '大あくびフランスパン将軍': { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日(ボス格)
+  'カニ衛兵隊長・壱':       { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'カニ衛兵隊長・弐':       { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'カニ衛兵隊長・参':       { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+  'カニロード':             { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日(ボス格)
+  'おにぎりロード':         { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
+
   // ステージ12(不気味な森) — 2026/08/16 追加。栗は乾燥に強く日持ちする食材なので、
   // ボス格の中でも特に長めの数値にしている
   'マロンライダー':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },      // 元: 8日/24日(ボス格、栗は保存が利く)
   // ステージ13追加モンスター。捕獲後も通常の食料モンスターとして鮮度管理する。
   'あんぱん地蔵':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   'プレッツェルの騎士':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
-  '黒蜜の記憶喰らい':       { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  'ダークモンブラン':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   // 2026/11/20 追加: ステージ14〜16。冷たい物・汁物は短く、干し物(乾物)は長めにして「干す=日持ちする」を体感できるようにしている
   'いちごかき氷の精':       { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
   'ソフトクリームスライム': { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
@@ -1117,7 +1183,7 @@ const BGM_PATHS: Record<string, string> = {
   stage2:     'audio/forest_plain.mp3',  // ステージ2 (わがしのしま) 1F/2F探索中
   stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
   battle:     'audio/battle.mp3',        // 通常戦闘 (ボス以外)
-  boss1:      'audio/boss1.mp3',         // ステージ1ボス(ホールケーキ王)
+  boss1:      'audio/boss1.mp3',         // ステージ1ボス(バースデーケーキ王)
   boss2:      'audio/boss2_wagashi.mp3', // ステージ2ボス(羊羹将軍)
   boss3:      'audio/boss_alt2.mp3',     // ステージ3ボス(マスクメロン将軍)
   boss4:      'audio/boss_alt3.mp3',     // ステージ4ボス(ケガ二マン)
@@ -1131,7 +1197,7 @@ const BGM_PATHS: Record<string, string> = {
   // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
   stage8:     'audio/title.mp3',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
-  boss8:      'audio/stage_generic1.mp3', // ステージ8ボス(大あくびフランスパン将軍)。仮。専用トラックが用意でき次第差し替え予定
+  boss8:      'audio/mid_boss.mp3',        // ステージ8ボス(大あくびフランスパン将軍)。2026/12/02 差し替え: 仮のstage_generic1から、将軍らしい重みのあるmid_bossへ(新しいmp3は無いので既存曲で対応)
   stage9:     'audio/strong_enemy.mp3',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
   boss9:      'audio/boss_alt3.mp3',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
@@ -1141,16 +1207,16 @@ const BGM_PATHS: Record<string, string> = {
   stage10:    'audio/boss2_wagashi.mp3', // ステージ10 (証の祭壇) 探索中
   boss10:     'audio/strong_enemy.mp3',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
   stage11:    'audio/haunted_house.mp3', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
-  boss11:     'audio/stage_generic2.mp3',// ステージ11ボス戦 (2026/08/12 追加・仮。専用トラックが用意でき次第差し替え予定)
+  boss11:     'audio/dragon_stage.mp3',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
   stage12:    'audio/forest_plain.mp3',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
-  boss12:     'audio/strong_enemy.mp3',  // ステージ12ボス戦(仮) (2026/08/15 追加・仮。専用トラックが用意でき次第差し替え予定)
+  boss12:     'audio/mysterious_forest.mp3', // ステージ12ボス戦(マロンライダー)。2026/12/02 差し替え: 仮のstrong_enemyから、不気味な森に合うmysterious_forestへ(新しいmp3は無いので既存曲で対応)
   stage13:    'audio/autumn_forest.mp3', // ステージ13(スイートポテトの記憶)探索中
   boss13:     'audio/boss_alt2.mp3',    // ステージ13ボス戦
   // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
   stage14:    'audio/snow_stage.mp3',        // ステージ14(ひえひえの雪国)探索中
   boss14:     'audio/mid_boss.mp3',          // ステージ14ボス(キーンとひめ)
   stage15:    'audio/desert_line.mp3',       // ステージ15(ほしがきの砂漠)探索中。ステージ7の desert.mp3 とは別バージョン
-  boss15:     'audio/strong_enemy.mp3',      // ステージ15ボス(高野豆腐将軍)
+  boss15:     'audio/desert.mp3',           // ステージ15ボス(高野豆腐将軍)。2026/12/02 差し替え: 仮のstrong_enemyから、砂漠に合うdesertへ(新しいmp3は無いので既存曲で対応)
   stage16:    'audio/mysterious_forest.mp3', // ステージ16(龍のひげ飴の谷)探索中
   boss16:     'audio/dragon_stage.mp3',      // ステージ16ボス(龍のひげ飴の精)
   // 2026/11/21 追加: イベント難破船(ステージ番号101)。音源は余っていないので、雰囲気の合う既存曲を使い回す
@@ -1173,14 +1239,14 @@ const BGM_PATHS: Record<string, string> = {
   // 実際に使われるようになったため、下の「未使用」からは外した(値そのものは
   // getStageBgm/getBossBgm経由で参照され続けているのでキー自体は残す)。
   chestMimic:    'audio/chest_mimic.mp3',     // 宝箱ミミック演出用の予備音源
-  strongEnemy:   'audio/strong_enemy.mp3',    // boss6/boss9/boss10/boss12で使用中
-  desert:        'audio/desert.mp3',          // stage7で使用中
+  strongEnemy:   'audio/strong_enemy.mp3',    // boss6/boss10・stage9探索中で使用中
+  desert:        'audio/desert.mp3',          // stage7探索中・boss15で使用中
   desertLine:    'audio/desert_line.mp3',     // stage15で使用中
   snowStage:     'audio/snow_stage.mp3',      // stage14で使用中
-  dragonStage:   'audio/dragon_stage.mp3',    // boss7で使用中
-  mysteriousForest: 'audio/mysterious_forest.mp3', // stage16で使用中
+  dragonStage:   'audio/dragon_stage.mp3',    // boss7/boss11/boss16で使用中
+  mysteriousForest: 'audio/mysterious_forest.mp3', // stage16探索中・boss12で使用中
   autumnForest:  'audio/autumn_forest.mp3',   // stage13で使用中
-  stageGeneric1: 'audio/stage_generic1.mp3',  // boss8で使用中(仮)
+  stageGeneric1: 'audio/stage_generic1.mp3',  // 未使用(2026/12/02にboss8がmid_bossへ差し替え)
   superPeaceful: 'audio/title.mp3',           // stage8で使用中(title.mp3へ統合)
   forestPlain:   'audio/forest_plain.mp3',    // stage12・stage2で使用中
   plaza:         'audio/island.mp3',          // villageで使用中(island.mp3へ統合)
@@ -1383,7 +1449,7 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
 ========================================================= */
 const STAGES: StageDef[] = [
   { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ' },
-  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'じゅんびちゅう…' },
+  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう' },
   { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。……どこか、見おぼえがある 気がするのは きのせい？' },
   { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
   { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
@@ -1391,7 +1457,7 @@ const STAGES: StageDef[] = [
   { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。長居は 禁物' },
   { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。……ねむる将軍を、おこさぬように' },
   { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城' },
-  { no:10, name:'証の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、EXステージを かいほうしよう' },
+  { no:10, name:'試練の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、試練ステージを かいほうしよう' },
   // 2026/08/10 追加: EXステージを7つクリアすると解放される最終エリア。
   // 2026/08/12 実装: 名前はクリアするまで伏せておきたいので、あえて「？？？」のままにしてある。
   { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう' },
@@ -1514,12 +1580,17 @@ const STAGE11_BOSS_ATK = 58;
 
 /**
  * ステージ12(不気味な森) — 迷路自動生成をやめた「手作りダンジョン」の第一弾
- * (2026/08/15 新規追加)。村→部屋1(松明パズル)→部屋2(崩れる床)→ボスの間、と
+ * (2026/08/15 新規追加)。村→部屋1(松明パズル)→部屋2(崩れる床)→部屋3(分かれ道)
+ * →部屋4(松明6本)→部屋5(崩れる床・幅広)→部屋6(4つの分かれ道)→ボスの間、と
  * 手で配置した部屋を一直線につなぐ構成にしている(generateMaze()は使わない)。
+ * 2026/12/02 追加: 「すぐ攻略できてしまう」との指摘を受け、量を増やすため
+ * 部屋4〜6を追加(既存の部屋の仕組みの使い回し。部屋1〜3のギミック自体は変更なし)。
  */
 // 部屋1「松明の間」: この順番(東→南→西→北)で灯すと奥の扉が開く。間違えると
-// 灯りが全て消え、ばけものが目を覚ます。
+// 灯りが全て消え、ばけものが目を覚ます。部屋4「灯りの間・奥」: 松明6本で、
+// 北→南西→東→西→南→北東の順に灯す(部屋1と同じ仕組み、順番と本数が違う)。
 const STAGE12_TORCH_ORDER: Array<'E' | 'S' | 'W' | 'N'> = ['E', 'S', 'W', 'N'];
+const STAGE12_TORCH_ORDER_ROOM4: Array<'E' | 'S' | 'W' | 'N' | 'NE' | 'SW'> = ['N', 'SW', 'E', 'W', 'S', 'NE'];
 const STAGE12_TORCH_TRIGGER_DIST = 1.7;
 // 部屋2「落ち葉の回廊」: 見た目ではほぼ分からない、床が崩れる罠マス。
 // 踏むと部屋の入口まで戻される(2026/08/15 追加)。座標は手作業で配置。
@@ -1534,6 +1605,20 @@ const STAGE12_PITFALL_TRAPS: Array<{ x: number; z: number; r: number }> = [
   { x: 1.2,  z: -3.0, r: 0.85 },
   { x: -1.1, z: -4.8, r: 0.85 },
   { x: 0.7,  z: -6.6, r: 0.85 },
+];
+// 部屋5「落ち葉の回廊・奥」: 部屋2より幅広(halfW 3.5)・長く(lenZ 12)した回廊の罠マス。
+// 10個をジグザグに配置(部屋2と同じ仕組み、配置と数が違う)。
+const STAGE12_PITFALL_TRAPS_ROOM5: Array<{ x: number; z: number; r: number }> = [
+  { x: -2.2, z: 9.0,  r: 0.85 },
+  { x: 2.3,  z: 7.2,  r: 0.85 },
+  { x: 0.0,  z: 5.4,  r: 0.85 },
+  { x: -2.4, z: 3.6,  r: 0.85 },
+  { x: 2.2,  z: 1.8,  r: 0.85 },
+  { x: -0.6, z: 0.0,  r: 0.85 },
+  { x: 2.4,  z: -1.8, r: 0.85 },
+  { x: -2.3, z: -3.6, r: 0.85 },
+  { x: 0.4,  z: -5.4, r: 0.85 },
+  { x: -1.8, z: -7.2, r: 0.85 },
 ];
 // ボス: マロンライダー(idx41)。2026/08/16追加、models-stage12.js参照。
 const STAGE12_BOSS_TYPE_IDX = 41;
@@ -1566,7 +1651,7 @@ const BOSS_HP_MULT = 7;
  * ステージ2以降・EXステージのボスにも一律で使われる値なので、そちらを
  * 下げると他のボスまで簡単になってしまう。初めての戦闘であるステージ1
  * だけ、専用の低めの倍率(半分)を使うようにした。
- * (EXステージの「怒りのホールケーキ王」はステージ10側から挑む扱いになる
+ * (EXステージの「怒りのバースデーケーキ王」はステージ10側から挑む扱いになる
  *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
  * 2026/09/09 修正: BOSS_HP_MULT本体を10→7に下げたのに合わせ、比率(0.75倍)を
  * 保ったまま7.5→5.25に追随。
@@ -1595,7 +1680,7 @@ const BOSS_HP_MULT_STAGE3 = 5;
 /**
  * ステージ1のボスだけの専用ATK倍率 (2026/09/09 追加)。
  * spawnBoss()は従来、HPだけステージ1を特別扱いしATKは他ボスと同じ1.6倍を
- * 一律で掛けていた。ホールケーキ王の場合baseAtk11×1.6≒18となり、Lv1の
+ * 一律で掛けていた。バースデーケーキ王の場合baseAtk11×1.6≒18となり、Lv1の
  * 主人公(HP40)やなかま(HP30〜42ほど)にとっては2発で瀕死〜戦闘不能になる
  * 威力だった。「最初のケーキ王からクリアできない」という報告を受け、
  * ステージ1のボスだけATK倍率を1.6→1.0(素の値のまま)に下げ、初めての
@@ -1621,7 +1706,7 @@ const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 
  * bossTypeIdx は ENEMY_TYPES 内のインデックス(STAGE_BOSS_TYPE_IDXと同じ値を再利用)。
  */
 const EX_STAGES: ExStageDef[] = [
-  { baseStage: 1, bossTypeIdx: 1,  name: '怒りのホールケーキ王' },
+  { baseStage: 1, bossTypeIdx: 1,  name: '怒りのバースデーケーキ王' },
   { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
   { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
@@ -1638,7 +1723,7 @@ const EX_STAGES: ExStageDef[] = [
  * EX_STAGESと同じ並び順・同じ要素数で対応させること。
  */
 const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
-  [0x8a1f1f, 0xff5a3d], // 1: ホールケーキ王 → 燃えるような赤
+  [0x8a1f1f, 0xff5a3d], // 1: バースデーケーキ王 → 燃えるような赤
   [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
   [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
   [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
@@ -1659,7 +1744,7 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['とっておきを みせてやる！', 'ほんきを だすぞ！'],
     ultimate: ['これが わしの ひっさつわざだ！！', 'まとめて ふきとべっ！！'],
   },
-  'ホールケーキ王': {
+  'バースデーケーキ王': {
     attack: ['ふわふわの いちげきを くらえ！', 'わたしの あまさに ひれふせ！'],
     skill: ['ほんきの あまさを みせてやる！'],
     ultimate: ['ぜんぶ クリームに つつんでやる！！', 'この あまさに おぼれるがいい！！'],
@@ -1714,10 +1799,11 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['もっと スピードを あげるぜ！'],
     ultimate: ['フルスロットルだ！ ついてこれるか！！'],
   },
-  '黒蜜の記憶喰らい': {
-    attack: ['きおくごと あまく とかしてやる…', 'おまえの ゆめも いただこう…'],
-    skill: ['わすれてしまえ… ぜんぶ…'],
-    ultimate: ['すべての きおくを くらいつくす…！！'],
+  // 2026/12/02 置き換え: 旧「黒蜜の記憶喰らい」→「ダークモンブラン」。地雷系のライバル口調。
+  'ダークモンブラン': {
+    attack: ['あたしのクリームで とかしちゃうんだから…♪', 'あたしの方が甘いって わからせてあげる…'],
+    skill: ['あたしの甘さに おぼれなさい…♪'],
+    ultimate: ['あたしのダークな甘さで ぜんぶ いただいちゃう…！！'],
   },
   // 2026/11/20 追加: ステージ14〜16のボス
   'キーンとひめ': {
@@ -1802,14 +1888,14 @@ window.FEATURE_FLAGS = FEATURE_FLAGS;
 
 /**
  * ボスの第2形態(フォームチェンジ)設定 (2026/08/11 追加)。
- * ENEMY_TYPESのインデックス → 設定。HPが triggerHpPct を下回った瞬間に一度だけ発動し、
- * 見た目(色・大きさ)と攻撃力が変化する。EXステージのボスも同じbossTypeIdxを
+ * ENEMY_TYPESのインデックス → 設定。とどめの一撃(HPが0以下になった瞬間)に
+ * 一度だけ発動し、最大HPの reviveHpPct(既定50%)で復活する。攻撃力は atkMult 倍になる。
+ * 見た目(色・大きさ)も変化する。EXステージのボスも同じbossTypeIdxを
  * 再利用しているため、対応するEXボスにも自動的に適用される。
  * 序盤〜終盤の複数ボスに実装。ボスごとに色・倍率・第2形態の必殺技名を変える。
  */
 const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
   9: { // 羊羹将軍
-    triggerHpPct: 0.45,
     colorHex: 0x160a18,
     emissiveHex: 0x8d2d78,
     colorIntensity: 0.38,
@@ -1821,9 +1907,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2MoveName: '黒糖・十文字斬り',
     phase2UltimateDesc: '黒糖の刃を十文字に振り抜き、パーティ全員を切り裂く',
     phase2Dialogue: ['羊羹将軍「この甘さは、まだ序の口だ！」'],
+    phase2Line: 'まだ終わらん…！ 将軍は、この程度では倒れんぞ！',
   },
   13: { // マスクメロン将軍
-    triggerHpPct: 0.5,
     colorHex: 0x31551f,
     emissiveHex: 0xd8ff56,
     colorIntensity: 0.42,
@@ -1835,9 +1921,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2MoveName: '完熟メロン・クロス',
     phase2UltimateDesc: '完熟の双刃を交差させ、全員へ強烈な斬撃を放つ',
     phase2Dialogue: ['マスクメロン将軍「いちばん、おいしいところだ！」'],
+    phase2Line: 'ふふ…終わるものか。ここからが完熟の本領だ！',
   },
   23: { // うに大王
-    triggerHpPct: 0.5,
     colorHex: 0x17102f,
     emissiveHex: 0x7e61ff,
     colorIntensity: 0.46,
@@ -1849,9 +1935,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2MoveName: '開棘・スパイクレイン',
     phase2UltimateDesc: '開いた棘を雨のように降らせ、全員を貫く',
     phase2Dialogue: ['うに大王「近づくな…棘の数は、まだ増える！」'],
+    phase2Line: 'ぐおお…！ 王はまだ、海の底には沈まん！',
   },
   39: { // カニロード
-    triggerHpPct: 0.5,
     colorHex: 0x1a0805,
     emissiveHex: 0xff1a1a,
     colorIntensity: 0.6,
@@ -1863,9 +1949,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2MoveName: 'まっ赤な十文字ばさみ',
     phase2UltimateDesc: '真の姿となったカニロードが、こうらの奥底からありったけの力をこめて繰り出す渾身の交差斬り',
     phase2Dialogue: ['カニロード「……もう、てかげんは なしだ。」', 'カニロード「これでもくらえ！ 我が 最強技ッ！」'],
+    phase2Line: 'まだだ…！ これで 終わる カニロードでは ない！',
   },
   41: { // マロンライダー
-    triggerHpPct: 0.5,
     colorHex: 0x3d1d0f,
     emissiveHex: 0xff8a32,
     colorIntensity: 0.48,
@@ -1877,6 +1963,7 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2MoveName: '焦熱マロンブレス',
     phase2UltimateDesc: '焦熱の吐息を正面から放ち、パーティ全員を焼き払う',
     phase2Dialogue: ['マロンライダー「この熱さに、耐えられるかな？」'],
+    phase2Line: 'くっ…！ まだだ、まだ燃え尽きてはいないさ！',
   },
 };
 
@@ -1949,7 +2036,7 @@ function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
 }
 
 const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = {
-  1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },
+  1: { id: 'holecake-fragment', name: 'バースデーケーキ王のかけら', desc: 'バースデーケーキ王が最後に見せた、あまい島の記憶のかけら。' },
   2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない…」その言葉とともに残された、硬いハサミの欠片。' },
@@ -2067,6 +2154,43 @@ function markMonsterCaught(name: string | null | undefined): boolean {
   return isFirstTime;
 }
 
+// ===== 栄養を学べる要素: 弱点の発見と「食べた食材」の記録(図鑑の栄養メモ用) =====
+/** 連携攻撃で弱点をついたことがあるモンスター名の集合。図鑑に弱点の栄養を表示するために使う。 */
+let discoveredWeaknesses: Set<string> = new Set();
+/** 一度でも食べたことがあるモンスター名の集合。図鑑の栄養メモの段階解放に使う。 */
+let eatenMonsters: Set<string> = new Set();
+
+/** 弱点をついたことを記録する。今回が初めてなら true を返す(呼び出し側でセーブする目安に使う)。 */
+function markWeaknessDiscovered(name: string | null | undefined): boolean {
+  if (!name) return false;
+  const isFirstTime = !discoveredWeaknesses.has(name);
+  discoveredWeaknesses.add(name);
+  return isFirstTime;
+}
+
+/** 弱点をついたことがあるかどうか。 */
+function isWeaknessDiscovered(name: string | null | undefined): boolean {
+  return !!name && discoveredWeaknesses.has(name);
+}
+
+/** 食べたことを記録する。今回が初めてなら true を返す。 */
+function markMonsterEaten(name: string | null | undefined): boolean {
+  if (!name) return false;
+  const isFirstTime = !eatenMonsters.has(name);
+  eatenMonsters.add(name);
+  return isFirstTime;
+}
+
+/** 一度でも食べたことがあるかどうか。 */
+function hasEatenMonster(name: string | null | undefined): boolean {
+  return !!name && eatenMonsters.has(name);
+}
+
+window.markWeaknessDiscovered = markWeaknessDiscovered;
+window.isWeaknessDiscovered = isWeaknessDiscovered;
+window.markMonsterEaten = markMonsterEaten;
+window.hasEatenMonster = hasEatenMonster;
+
 /** 新ステージ追加時の設定漏れを起動時に検出する。特殊ステージ10/11は別導線なので除外。 */
 function validateStageDefinitions(): string[] {
   const issues: string[] = [];
@@ -2159,6 +2283,19 @@ window.HEAL_SPOT_RESET_DIST = HEAL_SPOT_RESET_DIST;
 window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).COIN_REWARD_MULT = COIN_REWARD_MULT;
 (window as any).scaleCoinReward = scaleCoinReward;
+(window as any).ENEMY_HP_MULT = ENEMY_HP_MULT;
+(window as any).ENEMY_ATK_MULT = ENEMY_ATK_MULT;
+(window as any).scaleEnemyHp = scaleEnemyHp;
+(window as any).scaleEnemyAtk = scaleEnemyAtk;
+(window as any).rollDebuffHit = rollDebuffHit;
+window.GACHA_COST_PREMIUM_EQUIP = GACHA_COST_PREMIUM_EQUIP;
+window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;
+window.DIAMOND_EXP_BOOST_PRICE = DIAMOND_EXP_BOOST_PRICE;
+window.DIAMOND_RARE_FOOD_GACHA_PRICE = DIAMOND_RARE_FOOD_GACHA_PRICE;
+window.DIAMOND_SWEET_SCENT_PRICE = DIAMOND_SWEET_SCENT_PRICE;
+window.EXP_BOOST_MULT = EXP_BOOST_MULT;
+window.EXP_BOOST_BATTLES = EXP_BOOST_BATTLES;
+window.SWEET_SCENT_CATCH_MULT = SWEET_SCENT_CATCH_MULT;
 window.BOSS_SCALE_MULT = BOSS_SCALE_MULT;
 window.FIELD_BOSS_TARGET_HEIGHT = FIELD_BOSS_TARGET_HEIGHT;
 window.BOSS_CATCH_PENALTY = BOSS_CATCH_PENALTY;

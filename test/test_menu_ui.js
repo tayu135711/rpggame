@@ -1,0 +1,103 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+const document = new JSDOM(html).window.document;
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log('  [PASS] ' + name);
+}
+
+// ---- 島メニュー: 全ボタンにラベルと短い説明がある ----
+const islandButtons = [...document.querySelectorAll('#island-menu-dropdown-panel .island-menu-section > button')];
+check('島メニューのボタンは12個のまま(機能の増減なし)', () => {
+  assert.deepEqual(islandButtons.map(b => b.id), [
+    'btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo',
+    'btn-open-cooking', 'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
+    'btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
+  ]);
+});
+check('島メニューの全ボタンにラベル(.menu-btn-label)がある', () => {
+  for (const b of islandButtons) {
+    const label = b.querySelector('.menu-btn-label');
+    assert.ok(label, `${b.id} にラベルがない`);
+    assert.ok(label.textContent.trim().length > 0, `${b.id} のラベルが空`);
+  }
+});
+check('島メニューの全ボタンに短い説明(.menu-btn-desc)がある', () => {
+  for (const b of islandButtons) {
+    const desc = b.querySelector('.menu-btn-desc');
+    assert.ok(desc, `${b.id} に説明がない`);
+    assert.ok(desc.textContent.trim().length >= 4, `${b.id} の説明が短すぎる`);
+  }
+});
+check('紛らわしいボタンの説明が動作を表している', () => {
+  const descOf = (id) => document.querySelector(`#${id} .menu-btn-desc`).textContent;
+  assert.match(descOf('btn-restore-save'), /直前のセーブに戻す/);
+  assert.match(descOf('btn-open-ally-draw-hut'), /描いて/);
+  assert.match(descOf('btn-decoration-mode'), /家具/);
+  assert.match(descOf('btn-open-todo'), /目標/);
+});
+check('やること帳のバッジと料理の状態バッジが残っている', () => {
+  assert.ok(document.querySelector('#btn-open-todo #todo-attention-badge'));
+  assert.ok(document.querySelector('#btn-open-cooking #island-meal-status'));
+});
+
+// ---- 探索メニュー: 並び順の統一と文言 ----
+const exploreButtons = [...document.querySelectorAll('#explore-menu-buttons > button')];
+check('探索メニューのボタンは4個のまま', () => {
+  assert.equal(exploreButtons.length, 4);
+});
+check('探索メニューの並びが島メニュー(パーティ→もちもの→ずかん)と一致する', () => {
+  assert.deepEqual(exploreButtons.map(b => b.id), [
+    'btn-explore-party', 'btn-explore-inventory', 'btn-explore-dex', 'btn-retire',
+  ]);
+  const islandCommon = ['btn-open-party', 'btn-open-inventory', 'btn-open-dex'];
+  const islandOrder = islandButtons.map(b => b.id).filter(id => islandCommon.includes(id));
+  assert.deepEqual(islandOrder, islandCommon);
+});
+check('探索メニューの全ボタンに title の補足がある', () => {
+  for (const b of exploreButtons) {
+    assert.ok((b.getAttribute('title') || '').trim().length >= 4, `${b.id} に title がない`);
+  }
+});
+check('「リタイア」表記が「島にもどる」に統一されている', () => {
+  assert.equal(document.querySelector('#btn-retire').textContent.trim(), '島にもどる');
+  assert.equal(document.querySelector('#btn-battle-retire').textContent.trim(), '島にもどる');
+});
+
+// ---- CSS: 説明のスタイルとタップしやすさ ----
+check('CSSに .menu-btn-desc のルールがあり、文字サイズは共通変数(12px)を使う', () => {
+  const m = css.match(/#island-menu-dropdown-panel \.menu-btn-desc\s*\{([^}]*)\}/);
+  assert.ok(m, '.menu-btn-desc のルールがない');
+  assert.match(m[1], /font-size:\s*var\(--fs-xs\)/);
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(m[1]), '.menu-btn-desc に #hex の直書きがある');
+});
+check('島メニューのボタンは min-height 44px が保たれている', () => {
+  assert.match(css, /#island-menu-dropdown-panel \.btn\s*\{[^}]*min-height:\s*44px/);
+});
+
+// ---- TS側: ラベルの書き換えが説明を消さないよう追随している ----
+for (const [file, fnName] of [
+  ['js/save.ts', 'セーブ完了表示'],
+  ['js/character-draw.ts', 'おえかき小屋の状態表示'],
+  ['js/island-decoration.ts', 'デコモードのON/OFF表示'],
+]) {
+  check(`${file} の${fnName}は .menu-btn-label を差し替える`, () => {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.match(src, /menu-btn-label/);
+  });
+}
+check('会話文に「リタイアボタン」の呼び方が残っていない', () => {
+  const src = fs.readFileSync(path.join(root, 'js', 'event-stage.ts'), 'utf8');
+  assert.ok(!src.includes('リタイアボタン'));
+});
+
+console.log(`メニューUIのテスト: ${passed}件 合格 / 0件 不合格`);

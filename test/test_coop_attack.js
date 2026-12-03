@@ -475,9 +475,10 @@ check('ログに「連携攻撃」と合計ダメージが出る', __logsHas('�
 const ev3 = ev('JSON.stringify({ pop: __events.popups, hits: __events.hits, shock: __events.shock, shakes: __events.shakes })');
 const E3 = JSON.parse(ev3);
 // 敵の弱点がたんぱく質なら、弱点ボーナスの表示が最後に+1回(2026/11/19: 単発でも弱点が効く・弱点の判定バグ修正)
+// 2026/12/03 追加: 弱点ヒットのときは「弱点！」の演出表示も+1回出る(ダメージ数字ではない)
 const weakBonus3 = ev(`getEnemyNutrientWeakness(__enemy.type) === 'protein'`) ? 1 : 0;
-check('ダメージ表示は 3人ぶん+フィニッシュ1回 = 4回(+弱点ボーナス)。フィニッシュは大きい表示', E3.pop.length === 4 + weakBonus3 && E3.pop[3].big === true && E3.pop.slice(0, 3).every(x => x.d > 0), ev3.slice(0, 160));
-check('敵のダメージは、表示された合計と一致する(HPが減った量 = 3人ぶん+フィニッシュ)', 1000 - ev('__enemy.hp') === E3.pop.reduce((a, x) => a + x.d, 0), 'hp=' + ev('__enemy.hp'));
+check('ダメージ表示は 3人ぶん+フィニッシュ1回 = 4回(+弱点ボーナス+「弱点！」表示)。フィニッシュは大きい表示', E3.pop.length === 4 + weakBonus3 * 2 && E3.pop[3].big === true && E3.pop.slice(0, 3).every(x => x.d > 0), ev3.slice(0, 160));
+check('敵のダメージは、表示された合計と一致する(HPが減った量 = 3人ぶん+フィニッシュ)', 1000 - ev('__enemy.hp') === E3.pop.filter(x => typeof x.d === 'number').reduce((a, x) => a + x.d, 0), 'hp=' + ev('__enemy.hp'));
 check('フィニッシュは3人ぶんの合計の約7.5割(COOP_FINISH_BONUS_RATE)', (() => {
   const sum = E3.pop.slice(0, 3).reduce((a, x) => a + x.d, 0);
   return Math.abs(E3.pop[3].d - Math.round(sum * 0.75)) <= 1;
@@ -496,7 +497,7 @@ check('敵が途中で倒れても、演出は最後まで流れ、撃破の処�
 ev('__enemy.hp = 1000; __logs.length = 0; __events.popups.length = 0; nutrientBuffer.length = 0; addNutrient("protein"); __clock.t = 100000;');
 ev('window.checkFreshnessImpairment = (f) => f.name === "にく" ? { failed: true, missed: false, reasonText: "おなかが いたくて うごけない" } : null;');
 await ev('executeAllOutAttack(__fighters)');
-check('症状で動けない仲間は攻撃せず(ダメージ表示は2人ぶん+フィニッシュ)、理由がログに出る', ev('__events.popups.length') === 3 + (ev(`getEnemyNutrientWeakness(__enemy.type) === 'protein'`) ? 1 : 0) && __logsHas('おなかが いたくて'), String(ev('__events.popups.length')));
+check('症状で動けない仲間は攻撃せず(ダメージ表示は2人ぶん+フィニッシュ)、理由がログに出る', ev('__events.popups.length') === 3 + (ev(`getEnemyNutrientWeakness(__enemy.type) === 'protein'`) ? 2 : 0) && __logsHas('おなかが いたくて'), String(ev('__events.popups.length')));
 ev('window.checkFreshnessImpairment = () => null;');
 
 // 戦闘が途中で終わった(battleStateがnull)ときも、後片付けされて止まる
@@ -589,8 +590,8 @@ for (const [nutrient, elementName] of [['protein', '炎'], ['mineral', '水'], [
   ev(`__enemy.hp = 100000; __logs.length = 0; __events.popups.length = 0; nutrientBuffer.length = 0; resetActiveBattleNutrient(); addNutrient('${nutrient}'); __clock.t = 300000;`);
   await ev('executeAllOutAttack(__fighters)');
   check(`${nutrient}の連携攻撃が${elementName}属性で5人ぶん実行される`,
-    // 5人ぶん+フィニッシュ=6回。敵の弱点がその栄養なら、弱点ボーナスの表示が+1回(2026/11/19: 単発でも弱点が効く)
-    __logsHas('連携攻撃') && __logsHas(elementName) && ev('__events.popups.length') === 6 + (ev(`getEnemyNutrientWeakness(__enemy.type) === '${nutrient}'`) ? 1 : 0) &&
+    // 5人ぶん+フィニッシュ=6回。敵の弱点がその栄養なら、弱点ボーナスの表示と「弱点！」表示が+1回ずつ(2026/11/19: 単発でも弱点が効く / 2026/12/03: 「弱点！」表示を追加)
+    __logsHas('連携攻撃') && __logsHas(elementName) && ev('__events.popups.length') === 6 + (ev(`getEnemyNutrientWeakness(__enemy.type) === '${nutrient}'`) ? 2 : 0) &&
     ev('__meshes.every(m => !m.userData.coopAnim)'));
 }
 ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
@@ -890,7 +891,7 @@ ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein');
 ev('triggerAllOutFromNutrition()');
 await ev('pendingActions[0].run()');
 check('単発でも、弱点の栄養を使うと弱点ヒット: 追加ダメージの表示が出て、ザコは足止めされる',
-  ev('__events.popups.length') === 7); // 5人ぶん+フィニッシュ=6回 + 弱点ボーナス1回
+  ev('__events.popups.length') === 8); // 5人ぶん+フィニッシュ=6回 + 弱点ボーナス1回 + 「弱点！」表示1回(2026/12/03 追加)
 check('弱点ヒットのメッセージは日本語で、効果が書いてある(「protein」などの内部名は出ない)', (() => {
   const toast = ev('window.__toasts.join("|")');
   return toast.includes('弱点ヒット') && toast.includes('たんぱく質') && toast.includes('足止め') && !/protein/.test(toast);
@@ -911,8 +912,8 @@ ev(`window.showToast = __origToast;`);
   const enemyTypesCount = ev('ENEMY_TYPES.length');
   check(`(弱点の確認) 敵の定義をENEMY_TYPES(${enemyTypesCount}種)と一致して読み取れている`, realEnemies.length === enemyTypesCount && realEnemies.length > 0, String(realEnemies.length));
   const weakOf = (e) => ev(`getEnemyNutrientWeakness(${JSON.stringify(e)})`);
-  check('個別に指定のある敵は、その指定どおり(羊羹将軍=ミネラル / もりのぬし=たんぱく質 / 黒蜜の記憶喰らい=ビタミン)',
-    weakOf({ name: '羊羹将軍', element: 'dark' }) === 'mineral' && weakOf({ name: 'もりのぬし', element: 'nature' }) === 'protein' && weakOf({ name: '黒蜜の記憶喰らい', element: 'dark' }) === 'vitamin');
+  check('新しい原則どおり(羊羹将軍=タンパク質(お菓子) / ダークモンブラン=タンパク質(ケーキ) / カビカビ船長=ミネラル(塩はカビを抑える))',
+    weakOf({ name: '羊羹将軍', element: 'dark' }) === 'protein' && weakOf({ name: 'もりのぬし', element: 'nature' }) === 'protein' && weakOf({ name: 'ダークモンブラン', element: 'dark' }) === 'protein' && weakOf({ name: 'カビカビ船長', element: 'fire' }) === 'mineral');
   check('指定が無い敵は、属性で決まる(炎=ミネラル / 自然=たんぱく質 / 水=脂質 / 闇=炭水化物 / 光=ビタミン)',
     weakOf({ name: 'ないしょの敵', element: 'fire' }) === 'mineral' && weakOf({ name: 'ないしょの敵', element: 'nature' }) === 'protein' && weakOf({ name: 'ないしょの敵', element: 'water' }) === 'fat' && weakOf({ name: 'ないしょの敵', element: 'dark' }) === 'carb' && weakOf({ name: 'ないしょの敵', element: 'light' }) === 'vitamin');
   check('【バグの再現防止】食べ物の種類が未設定の敵が、全員ミネラルにならない(自然の敵はたんぱく質、水の敵は脂質)',
@@ -923,10 +924,10 @@ ev(`window.showToast = __origToast;`);
   check('どの栄養も、全体の6割を超えない(ひとつの栄養に偏らない)', Math.max(...Object.values(dist)) <= Math.ceil(realEnemies.length * 0.6), JSON.stringify(dist));
   check('弱点は、必ず5種類の栄養のどれか(未定義にならない)', realEnemies.every(e => ['protein', 'carb', 'fat', 'vitamin', 'mineral'].includes(weakOf(e))));
   check('敵が未指定(null)でも落ちず、炭水化物になる', ev('getEnemyNutrientWeakness(null)') === 'carb');
-  check('食べ物の種類が分かる敵は、種類で決まる(肉=脂質 / 魚介=ビタミン / パン=ミネラル / くだもの=たんぱく質)', (() => {
+  check('食べ物の種類が分かる敵は、種類で決まる(お菓子=たんぱく質 / 肉=ビタミン / 魚介=炭水化物 / パン=ミネラル / くだもの=たんぱく質)', (() => {
     const FC = ev('JSON.stringify(FOOD_CATEGORY)');
     const c = JSON.parse(FC);
-    return weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.MEAT }) === 'fat' && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.SEAFOOD }) === 'vitamin'
+    return weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.DAIRY }) === 'protein' && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.MEAT }) === 'vitamin' && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.SEAFOOD }) === 'carb'
       && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.BREAD }) === 'mineral' && weakOf({ name: 'ないしょの敵', element: 'light', foodCategory: c.FRUIT }) === 'protein';
   })());
 }

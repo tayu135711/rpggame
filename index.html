@@ -81,6 +81,9 @@
      (2026/08/15追加。JS側でstage11探索中だけdisplay:blockにする) -->
 <div id="stage11-vignette"></div>
 
+<!-- ステージ11の残り時間が少ないとき、画面の端を赤く染める(2026/12/02追加) -->
+<div id="stage11-danger-vignette"></div>
+
 <!-- ========================================================
      HUD (フィールド操作ガイド)
 ======================================================== -->
@@ -90,11 +93,12 @@
 </div>
 
 <!-- 探索中メニュー(パーティ確認・もちもの・リタイア) (2026/08/03 追加, 2026/10/15 もちもの追加) -->
+<!-- 並び順は島メニュー(パーティ→もちもの→ずかん)とそろえる。「リタイア」は動作が分かるよう「島にもどる」表記に統一 -->
 <div id="explore-menu-buttons">
-  <button class="btn" id="btn-explore-party">パーティ</button>
-  <button class="btn" id="btn-explore-dex">ずかん</button>
-  <button class="btn" id="btn-explore-inventory">もちもの</button>
-  <button class="btn" id="btn-retire" style="background:var(--red);">リタイア</button>
+  <button class="btn" id="btn-explore-party" title="仲間を確認する">パーティ</button>
+  <button class="btn" id="btn-explore-inventory" title="アイテムを見る・使う">もちもの</button>
+  <button class="btn" id="btn-explore-dex" title="仲間の記録を見る">ずかん</button>
+  <button class="btn" id="btn-retire" style="background:var(--red);" title="探索をやめて島に戻る">島にもどる</button>
 </div>
 
 <!-- ダイヤショップアイテム確認パネル (捕獲保険「もういっかい!」など) -->
@@ -192,6 +196,8 @@
     <div id="damage-popup-container"></div>
     <div id="skill-burst"></div>
     <div id="skill-banner"><span id="skill-banner-text"></span></div>
+    <!-- 2026/12/02 追加(戦闘の刷新B): 技の結果を画面中央に大きく出す表示。技名は #skill-banner が出すので、ここは「結果」だけを出す -->
+    <div id="battle-result-display" aria-hidden="true"><span id="battle-result-text"></span></div>
     <!-- 2026/09 追加: 必殺技カットイン(顔アイコン+技名が斜めにスライドイン) -->
     <div id="skill-cutin">
       <div id="skill-cutin-bar"></div>
@@ -365,7 +371,7 @@
       <p><b>つかまえる</b>は弱ったてきを仲間にするチャンスです。<b>にげる</b>は戦闘を離脱しますが、失敗することがあります。</p>
     </div>
     <div class="battle-help-buttons">
-      <button class="btn" id="btn-battle-retire" style="background:var(--red);">リタイア</button>
+      <button class="btn" id="btn-battle-retire" style="background:var(--red);" title="戦闘をやめて島に戻る">島にもどる</button>
       <button class="btn" id="btn-battle-menu-close">とじる</button>
     </div>
   </div>
@@ -529,24 +535,24 @@
         </div>
         <div class="island-menu-section" data-menu-section="common">
           <div class="island-menu-section-title">よく使う</div>
-          <button class="btn" id="btn-open-party">パーティ</button>
-          <button class="btn" id="btn-open-inventory">もちもの</button>
-          <button class="btn" id="btn-open-dex">ずかん</button>
-          <button class="btn" id="btn-open-todo">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></button>
+          <button class="btn" id="btn-open-party"><span class="menu-btn-label">パーティ</span><span class="menu-btn-desc">仲間を編成する</span></button>
+          <button class="btn" id="btn-open-inventory"><span class="menu-btn-label">もちもの</span><span class="menu-btn-desc">アイテムを見る・使う</span></button>
+          <button class="btn" id="btn-open-dex"><span class="menu-btn-label">ずかん</span><span class="menu-btn-desc">仲間の記録を見る</span></button>
+          <button class="btn" id="btn-open-todo"><span class="menu-btn-label">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></span><span class="menu-btn-desc">目標と報酬を見る</span></button>
         </div>
         <div class="island-menu-section" data-menu-section="play">
           <div class="island-menu-section-title">あそぶ・つくる</div>
-          <button class="btn island-menu-action" id="btn-open-cooking"><span>料理・おべんとう</span><span id="island-meal-status" class="island-menu-badge">未作成</span></button>
-          <button class="btn" id="btn-open-pvp">部屋コード対戦</button>
-          <button class="btn" id="btn-decoration-mode">島をデコる</button>
-          <button class="btn" id="btn-open-ally-draw-hut">おえかき小屋</button>
+          <button class="btn island-menu-action" id="btn-open-cooking"><span class="menu-btn-text"><span class="menu-btn-label">料理・おべんとう</span><span class="menu-btn-desc">料理を作って準備する</span></span><span id="island-meal-status" class="island-menu-badge">未作成</span></button>
+          <button class="btn" id="btn-open-pvp"><span class="menu-btn-label">部屋コード対戦</span><span class="menu-btn-desc">友だちと対戦する</span></button>
+          <button class="btn" id="btn-decoration-mode"><span class="menu-btn-label">島をデコる</span><span class="menu-btn-desc">島に家具を置く</span></button>
+          <button class="btn" id="btn-open-ally-draw-hut"><span class="menu-btn-label">おえかき小屋</span><span class="menu-btn-desc">仲間を描いて増やす</span></button>
         </div>
         <div class="island-menu-section island-menu-section-last" data-menu-section="system">
           <div class="island-menu-section-title">システム</div>
-          <button class="btn" id="btn-open-help">あそびかた</button>
-          <button class="btn" id="btn-open-settings">設定</button>
-          <button class="btn" id="btn-save-game" style="background:var(--defend);">セーブ</button>
-          <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す">復元</button>
+          <button class="btn" id="btn-open-help"><span class="menu-btn-label">あそびかた</span><span class="menu-btn-desc">ルールと操作の説明</span></button>
+          <button class="btn" id="btn-open-settings"><span class="menu-btn-label">設定</span><span class="menu-btn-desc">画質・音量・遊びやすさ</span></button>
+          <button class="btn" id="btn-save-game" style="background:var(--defend);"><span class="menu-btn-label">セーブ</span><span class="menu-btn-desc">今の状態を記録する</span></button>
+          <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す"><span class="menu-btn-label">復元</span><span class="menu-btn-desc">直前のセーブに戻す</span></button>
           <span id="save-meta" aria-live="polite"></span>
         </div>
       </div>
@@ -647,7 +653,6 @@
     <div id="evolution-stage-prompt" class="modal-title display">おや……？ ようすが……！</div>
     <div id="evolution-visual-wrap">
       <div id="evolution-light-aura"></div>
-      <div id="evolution-sparkles"></div>
       <img id="evolution-monster-icon" src="" alt="monster">
     </div>
     <div id="evolution-message-box">
@@ -742,8 +747,26 @@
   <div id="battle-victory-box" class="modal-box tag-panel">
     <div class="modal-title display">しょうり！</div>
     <div id="battle-victory-rewards"></div>
+    <div id="battle-victory-knowledge" style="display:none"></div>
     <div id="battle-victory-party-list"></div>
     <button class="btn capture" id="btn-battle-victory-close">つぎへ</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     ログインボーナス (2026/12/02 追加)
+     島に着いたときに1日1回だけ出す、7日分の画面。
+======================================================== -->
+<div id="login-bonus-modal" class="modal-overlay">
+  <div id="login-bonus-box" class="modal-box tag-panel">
+    <div class="modal-title display">ログインボーナス</div>
+    <div id="login-bonus-desc">きょうのぶんを うけとろう！<br>1日あいても つづきから すすめるよ。</div>
+    <div id="login-bonus-cards"></div>
+    <div id="login-bonus-result"></div>
+    <div class="login-bonus-buttons">
+      <button class="btn capture" id="btn-login-bonus-claim">うけとる</button>
+      <button class="btn" id="btn-login-bonus-close">あとで</button>
+    </div>
   </div>
 </div>
 
@@ -801,7 +824,7 @@
   <div id="gacha-box" class="modal-box tag-panel">
     <div class="modal-title display">そうびガチャ</div>
     <div id="gacha-tabs">
-      <button class="btn" id="tab-equip">そうびガチャ (コイン30)</button>
+      <button class="btn" id="tab-equip">そうびガチャ (コイン300)</button>
       <button class="btn" id="tab-premium" style="display:none;">プレミアム</button>
     </div>
     <div id="gacha-result">そうびガチャ: コインを300消費。島の成長に合わせた装備が1つ出るよ</div>
@@ -811,40 +834,6 @@
 
     <button class="btn capture" id="btn-gacha-pull">ひく</button>
     <button class="btn" id="btn-gacha-close">とじる</button>
-  </div>
-</div>
-
-<!-- たい肥の丘 -->
-<div id="compost-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="compost-title">
-  <div id="compost-box" class="modal-box tag-panel">
-    <div class="modal-title display" id="compost-title">たい肥の丘</div>
-    <div class="compost-hill-art" data-stage="0" role="img" aria-label="土の丘">
-      <div class="compost-camera">
-        <span class="compost-sun" aria-hidden="true"></span>
-        <span class="compost-cloud compost-cloud-a" aria-hidden="true"></span>
-        <span class="compost-cloud compost-cloud-b" aria-hidden="true"></span>
-        <span class="compost-far-hill compost-far-hill-a" aria-hidden="true"></span>
-        <span class="compost-far-hill compost-far-hill-b" aria-hidden="true"></span>
-        <span class="compost-soil-pile" aria-hidden="true">
-          <span class="compost-face">•ᴗ•</span>
-        </span>
-        <span class="compost-sprout" aria-hidden="true"></span>
-        <span class="compost-flower" aria-hidden="true"></span>
-        <span class="compost-berries" aria-hidden="true"></span>
-        <span class="compost-tree" aria-hidden="true"></span>
-        <span class="compost-ground-grass compost-ground-grass-a" aria-hidden="true"></span>
-        <span class="compost-ground-grass compost-ground-grass-b" aria-hidden="true"></span>
-      </div>
-    </div>
-    <div id="compost-stage" aria-live="polite"></div>
-    <div class="compost-progress-track" role="progressbar" aria-label="つぎの成長まで" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <div id="compost-progress"></div>
-    </div>
-    <p class="compost-help">消費期限が切れた仲間をボックスからたい肥にすると、丘が育つよ。賞味期限切れや、まだ食べられる仲間は使えないよ。</p>
-    <div id="compost-ingredients" aria-live="polite"></div>
-    <div id="compost-next"></div>
-    <button class="btn" id="btn-compost-go-oasis" style="margin-bottom:8px;background:linear-gradient(135deg,#3bb756,#2a9442);color:#fff;">実りのオアシスへ行く</button>
-    <button class="btn" id="btn-compost-close">とじる</button>
   </div>
 </div>
 
@@ -948,6 +937,26 @@
   </div>
 </div>
 
+<!-- 金の宝箱の特別演出 (2026/12/03 追加): 中身のアイコンが画面中央に大きくポップする。
+     操作は止めない(pointer-events: none)ので、後ろの会話・クリア画面はそのまま進む -->
+<div id="golden-chest-fx" aria-hidden="true">
+  <div class="golden-chest-fx-inner">
+    <div class="golden-chest-fx-icon-wrap">
+      <div class="golden-chest-fx-ring"></div>
+      <span class="gcfx-sparkle" style="--dx:-78px;--dy:-44px">✦</span>
+      <span class="gcfx-sparkle" style="--dx:74px;--dy:-52px">✦</span>
+      <span class="gcfx-sparkle" style="--dx:-88px;--dy:10px">✧</span>
+      <span class="gcfx-sparkle" style="--dx:86px;--dy:16px">✧</span>
+      <span class="gcfx-sparkle" style="--dx:-44px;--dy:-78px">✧</span>
+      <span class="gcfx-sparkle" style="--dx:40px;--dy:-84px">✦</span>
+      <span class="gcfx-sparkle" style="--dx:-58px;--dy:52px">✦</span>
+      <span class="gcfx-sparkle" style="--dx:60px;--dy:56px">✦</span>
+      <div id="golden-chest-fx-icon"></div>
+    </div>
+    <div id="golden-chest-fx-name"></div>
+  </div>
+</div>
+
 <div id="stage-clear-modal" class="modal-overlay">
   <div id="stage-clear-box" class="modal-box tag-panel">
     <div class="modal-title display">ステージクリア！</div>
@@ -1044,6 +1053,8 @@
     </div>
     <div id="stage-select-status-hud">
       <div class="hud-pill"><span class="icon">🍱</span> 胃袋 <strong id="stage-hud-stamina">2/3</strong></div>
+      <div class="hud-pill"><span class="icon-coin"></span> コイン <strong id="stage-hud-coins">0</strong></div>
+      <div class="hud-pill"><span class="icon-diamond"></span> ダイヤ <strong id="stage-hud-diamonds">0</strong></div>
     </div>
   </div>
 
@@ -1131,7 +1142,7 @@
 
   <!-- 閉じる／島にもどるボタン -->
   <button class="btn" id="btn-stage-select-exit">✕ 島にもどる</button>
-  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">EXステージに いどむ</button>
+  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">試練ステージに いどむ</button>
   <!-- 旧モーダル互換用 (古いJSキャッシュ対策) -->
   <div id="stage-detail-bar" style="display:none;">
     <button id="btn-stage-detail-close" aria-label="とじる"></button>
@@ -1146,7 +1157,7 @@
      直接EXステージの解放/挑戦ができるようにするための専用画面。
 ======================================================== -->
 <div id="ex-stage-select-screen" class="game-screen">
-  <div id="ex-stage-select-title" class="tag-panel display">EXステージを えらぼう</div>
+  <div id="ex-stage-select-title" class="tag-panel display">試練ステージを えらぼう</div>
   <div id="ex-stage-select-proof" class="tag-panel"><span class="icon-proof" title="証"></span> <span id="ex-stage-select-proof-count">0</span>こ</div>
   <div id="ex-stage-select-progress" class="tag-panel"></div>
   <div id="ex-stage-select-grid"></div>
@@ -1154,7 +1165,7 @@
   <div id="ex-stage-detail-bar" class="tag-panel">
     <div id="ex-stage-detail-icon">?</div>
     <div id="ex-stage-detail-info">
-      <div id="ex-stage-detail-name" class="display">EXステージ</div>
+      <div id="ex-stage-detail-name" class="display">試練ステージ</div>
       <div id="ex-stage-detail-desc"></div>
     </div>
     <button class="btn" id="btn-ex-stage-action">えらんでね</button>
@@ -1167,7 +1178,6 @@
 <!-- ========================================================
      演出要素
 ======================================================== -->
-<div id="catch-flash"></div>
 <!-- 汎用の画面フラッシュ(2026/08/15追加・仕様会議⑩: ガチャの高レア演出などで使う) -->
 <div id="screen-flash-global" class="effect-overlay"></div>
 <div id="encounter-flash"></div>
@@ -1190,6 +1200,9 @@
   <div id="dialogue-text"></div>
   <div id="dialogue-next-indicator">▼</div>
 </div>
+
+<!-- ボス戦の会話演出 (2026/12/02 追加): 会話中に画面の下に出すパーティの並び(先頭3人) -->
+<div id="boss-party-talk-row" style="display:none"></div>
 
 <!-- タケオの初回チュートリアル中だけ表示する操作ロック。会話ウィンドウ以外のクリックを受け止める。 -->
 <div id="takeo-tutorial-lock" aria-hidden="true">

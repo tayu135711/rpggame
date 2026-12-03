@@ -199,6 +199,12 @@ function renderFusionSlotHtml(fighter: Fighter | null, label: string) {
 
 function renderFusionShopList() {
   if (!fusionShopUiReady) return;
+  // 仲間をタップして選ぶたびに一覧を作り直すため、パネルと候補グリッドの
+  // スクロール位置が先頭に戻ってしまっていた。描き直す前に控えて戻す。
+  const fusionPanel = document.getElementById('fusion-shop-list-panel');
+  const prevPanelScrollTop = fusionPanel ? fusionPanel.scrollTop : 0;
+  const prevGrid = fusionShopListEl.querySelector?.('.fusion-grid');
+  const prevGridScrollTop = prevGrid ? prevGrid.scrollTop : 0;
   fusionCandidates = getFusionCandidates();
 
   // 合成成立などで選択中の仲間が候補から消えていたら選択を解除する
@@ -275,6 +281,10 @@ function renderFusionShopList() {
 
   const execBtn = document.getElementById('btn-fusion-execute')!;
   if (execBtn) execBtn.addEventListener('click', executeFusion);
+
+  if (fusionPanel) fusionPanel.scrollTop = prevPanelScrollTop;
+  const newGrid = fusionShopListEl.querySelector?.('.fusion-grid');
+  if (newGrid) newGrid.scrollTop = prevGridScrollTop;
 }
 
 /** 仲間1体をパーティ/ボックスのどちらからでも取り除く(合成の消費用。フィールド追従モデルの後始末も行う) */

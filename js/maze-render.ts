@@ -287,6 +287,7 @@ function applyMazeVisualTheme(stageNo: number): void {
   mazeFloorMat.color.set(0xffffff);
 }
 window.applyMazeVisualTheme = applyMazeVisualTheme;
+window.MAZE_VISUAL_THEMES = MAZE_VISUAL_THEMES;
 
 function createMazeWallGeometry(width: number, height: number, depth: number): any {
   const horizontal = Math.max(width, depth);
@@ -362,6 +363,73 @@ function setupMazeFloor(): void {
     (window as any).scheduleSafeStagePropObstacles();
   }
 }
+
+/* ---------------------------------------------------------
+   水面 (2026/12/03 追加: ステージ2の池・ステージ6の川用)
+   歩けない水のセルの上に敷く、見た目だけの半透明の面。
+   当たり判定・配置・セーブには一切関与しない(メッシュを置くだけで、
+   片付けは stageDecorations 経由で clearStageObjects() が行う)。
+   橋のセル(歩ける)では、水面を池・川の水面より低く、床(0.01)の
+   すぐ上に敷く。橋の下にも水が続いて見えるようにするためで、
+   歩く面を水が覆わないようにするのが目的。
+   色は昼の光で自然に見える水色を基準にし、明るさはマテリアルが
+   シーンの光(時間帯ライティング含む)を受ける形にしてある。
+--------------------------------------------------------- */
+const MAZE_WATER_COLOR: number    = 0x3fa7d6; // 水色
+const MAZE_WATER_OPACITY: number  = 0.72;     // 基本の不透明度(±0.05で揺らぐ)
+const MAZE_WATER_Y: number        = 0.09;     // 池・川の水面の高さ(床は0.01)
+const MAZE_WATER_BRIDGE_Y: number = 0.03;     // 橋の下の水面の高さ
+const MAZE_WATER_BOB: number      = 0.015;    // 上下の揺れ幅(±)
+let mazeWaterSurfaces: any[] = [];
+
+/**
+ * 水面を1枚置く。(x, z) はセルの中心、size は1セルの一辺。
+ * underBridge=true のときは橋の下用の低い水面にする。
+ * phase は揺れの位相(セルごとにずらす。乱数は使わない)。
+ */
+function spawnMazeWaterSurface(x: number, z: number, size: number, underBridge: boolean, phase: number): void {
+  const scene = window.scene;
+  if (!scene) return;
+  const mat = new THREE.MeshStandardMaterial({
+    color: MAZE_WATER_COLOR,
+    transparent: true,
+    opacity: MAZE_WATER_OPACITY,
+    roughness: 0.3,
+    metalness: 0,
+    depthWrite: false,
+  });
+  // 隣のセルとわずかに重ねて、つなぎ目のすき間が見えないようにする
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size + 0.06, size + 0.06), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  const baseY = underBridge ? MAZE_WATER_BRIDGE_Y : MAZE_WATER_Y;
+  mesh.position.set(x, baseY, z);
+  mesh.renderOrder = 1;
+  mesh.receiveShadow = true;
+  mesh.userData.waterBaseY = baseY;
+  mesh.userData.waterBaseOpacity = MAZE_WATER_OPACITY;
+  mesh.userData.waterPhase = phase;
+  scene.add(mesh);
+  stageDecorations.push(mesh);
+  mazeWaterSurfaces.push(mesh);
+}
+window.spawnMazeWaterSurface = spawnMazeWaterSurface;
+
+/** 水面の揺れを進める (main.js のアニメーションループから毎フレーム呼ぶ) */
+function updateMazeWaterSurfaces(): void {
+  if (!mazeWaterSurfaces.length) return;
+  // ステージ切り替えで片付けられた水面は参照を落とす
+  mazeWaterSurfaces = mazeWaterSurfaces.filter(m => m && m.parent);
+  if (!mazeWaterSurfaces.length) return;
+  const t = performance.now() * 0.001;
+  for (const m of mazeWaterSurfaces) {
+    const phase = typeof m.userData.waterPhase === 'number' ? m.userData.waterPhase : 0;
+    m.position.y = m.userData.waterBaseY + Math.sin(t * 1.3 + phase) * MAZE_WATER_BOB;
+    if (m.material) {
+      m.material.opacity = m.userData.waterBaseOpacity + Math.sin(t * 0.8 + phase * 1.7) * 0.05;
+    }
+  }
+}
+window.updateMazeWaterSurfaces = updateMazeWaterSurfaces;
 
 /* ---- シーン上のオブジェクトリスト (scene は main.js で定義) ---- */
 const obstacles: any[]       = []; // 丸型障害物(当たり判定付き装飾岩など)
@@ -571,13 +639,14 @@ if (btnMinimapZoomClose) {
 }
 
 /** ステージ開始時に呼び出す。探索状況をリセットしてミニマップを表示する */
-function resetExploration(grid: MazeCell[][], stageLabel: string): void {
+function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number = 0, startC: number = 0): void {
   currentMazeGrid = grid;
   exploredCells = [];
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   for (let r = 0; r < rows; r++) exploredCells.push(new Array(cols).fill(false));
-  if (exploredCells[0]) exploredCells[0][0] = true; // スタート地点はあらかじめ見えている
+  // スタート地点はあらかじめ見えている(101の船内は船尾スタートなので(0,0)決め打ちにしない)
+  if (startR >= 0 && startR < rows && startC >= 0 && startC < cols && exploredCells[startR]) exploredCells[startR][startC] = true;
   if (minimapFloorLabelEl) minimapFloorLabelEl.textContent = stageLabel;
   if (minimapWrapEl) minimapWrapEl.style.display = 'flex';
   renderMinimap();

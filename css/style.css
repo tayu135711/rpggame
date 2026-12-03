@@ -741,6 +741,19 @@ html, body {
     rgba(0,0,0,0.78) 75%
   );
 }
+#stage11-danger-vignette {
+  position: fixed;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  /* 2026/12/02 追加: ステージ11の残り時間が少ないとき、画面の端だけを赤く染める(危険の合図) */
+  background: radial-gradient(circle at center,
+    rgba(120,0,0,0) 0%,
+    rgba(120,0,0,0) 55%,
+    rgba(120,0,0,0.35) 85%,
+    rgba(80,0,0,0.55) 100%
+  );
+}
 
 /* ステージ11の残り時間バッジ (2026/08/15追加。#stamina-badgeと同じ見た目)
    #stamina-badge(top:14px)・#meal-count-badge(top:48px)の下に並べるため
@@ -1500,9 +1513,6 @@ html, body {
   gap: 6px;
   max-width: 90vw;
 }
-#enemy-intent-row { display:none; gap:5px; max-width:92vw; overflow-x:auto; padding:2px; }
-.enemy-intent-chip { display:flex; flex-direction:column; gap:1px; min-width:92px; padding:4px 6px; border:1.5px solid var(--ink); border-radius:6px; background:rgba(255,246,218,.94); color:var(--ink); font-size:var(--fs-xs); text-align:center; box-shadow:1px 1px 0 rgba(40,25,20,.5); }
-.enemy-intent-chip small { font-size:var(--fs-xs); color:var(--c-brown-800); white-space:nowrap; }
 
 /* 2026/10/07 修正: ダーク系に統一して戦闘画面全体の統一感を持たせる */
 .enemy-target-chip {
@@ -2296,7 +2306,7 @@ body.title-screen-active #mobile-action {
   .appearance-controls { gap: 4px; }
   .appearance-group-label { font-size: var(--fs-xs); }
   .appearance-group-label + div { margin-bottom: 2px; }
-  .appearance-gender { min-height: 34px; font-size: 12px; }
+  .appearance-gender { min-height: 44px; font-size: 12px; }
   .appearance-gender-mark { width: 22px; height: 22px; flex-basis: 22px; font-size: 13px; }
   .appearance-choice { padding: 5px 3px 6px; }
   .appearance-choice-thumb { width: 56px; height: 56px; }
@@ -4080,6 +4090,79 @@ html.is-touch-device #mobile-action   { display: block; }
   padding: 18px 24px 16px;
   cursor: pointer;
   user-select: none;
+  transition: bottom 0.25s ease-out; /* 2026/12/02 追加: ボス戦の会話演出で窓を上下にずらすとき滑らかにする */
+}
+/* 2026/12/02 追加(ボス戦の会話演出): ボス戦の会話のときだけ、会話窓を波打つ紙の形にする。
+   紙がパッと広がる開く動き付き。パーティの話のときは .boss-talk-raised で上にずらすだけ。
+   通常の会話は今のまま。 */
+@keyframes boss-talk-open {
+  from { transform: translateX(-50%) rotate(-2.5deg) scaleY(0.55); opacity: 0.4; }
+  to { transform: translateX(-50%) rotate(-0.6deg) scaleY(1); opacity: 1; }
+}
+#dialogue-box.boss-talk {
+  background: var(--paper);
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  transform: translateX(-50%) rotate(-0.6deg);
+  transform-origin: top center;
+  box-shadow: 0 6px 18px rgba(42, 31, 51, 0.25);
+  animation: boss-talk-open 0.35s ease-out !important;
+}
+/* パーティの話の間だけ、会話窓を並びのぶん上にずらす(紙の形にはしない)。 */
+#dialogue-box.boss-talk-raised {
+  bottom: 118px;
+}
+/* 2026/12/02 追加(ボス戦の会話演出): 会話中に画面の下に出すパーティの並び(先頭3人)。
+   下からスッと出てきて、話が終わったら下へ引っ込む。話している人だけ前に出る。 */
+@keyframes boss-party-row-in {
+  from { transform: translateX(-50%) translateY(24px); opacity: 0; }
+  to { transform: translateX(-50%) translateY(0); opacity: 1; }
+}
+@keyframes boss-party-row-out {
+  from { transform: translateX(-50%) translateY(0); opacity: 1; }
+  to { transform: translateX(-50%) translateY(24px); opacity: 0; }
+}
+#boss-party-talk-row {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: none;
+  flex-direction: row;
+  gap: 12px;
+  z-index: 60;
+  pointer-events: none;
+  animation: boss-party-row-in 0.3s ease-out;
+}
+#boss-party-talk-row.leaving {
+  animation: boss-party-row-out 0.25s ease-out;
+}
+.boss-party-talk-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 64px;
+  transition: transform 0.2s ease-out;
+}
+.boss-party-talk-member.speaking {
+  transform: translateY(-8px) scale(1.12);
+}
+.boss-party-talk-member img {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+}
+.boss-party-talk-member.speaking img {
+  border-color: var(--gold);
+}
+.boss-party-talk-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--white);
+  text-shadow: 0 1px 3px rgba(42, 31, 51, 0.9);
 }
 
 /* 2026/10/22 追加: 会話中はストーリーに集中できるよう、島の看板・目的地・メニュー・セーブボタン・通貨等を自動非表示にする */
@@ -4337,63 +4420,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-modal.is-cooking-scene #cooking-list,
 #cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
 #cooking-modal.is-cooking-scene #cooking-animation { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 24px)); margin: 0; transform: translateX(-50%); pointer-events: auto; }
-#compost-modal { position: fixed; inset: 0; z-index: var(--z-modal); display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim); }
-#cooking-modal.is-entering #cooking-box,
-#compost-modal.is-entering #compost-box { animation: scene-box-reveal .72s cubic-bezier(.18,.84,.24,1) both; }
-#compost-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
-.compost-hill-art {
-  position: relative;
-  height: 150px;
-  margin: 7px auto 12px;
-  overflow: hidden;
-  perspective: 700px;
-  border: 2px solid rgba(75,105,63,.42);
-  border-radius: 16px;
-  background: linear-gradient(180deg, var(--c-cyan-200) 0%, var(--c-green-50) 62%, var(--c-green-300b) 63%, var(--c-green-400b) 100%);
-  box-shadow: inset 0 0 22px rgba(255,255,255,.32), 0 4px 0 rgba(72,91,55,.15);
-}
-.compost-camera { position: absolute; inset: 0; overflow: hidden; transform-style: preserve-3d; }
-.compost-sun { position: absolute; top: 14px; right: 42px; width: 25px; height: 25px; border-radius: 50%; background: var(--c-amber-200); box-shadow: 0 0 0 7px rgba(255,226,137,.2), 0 0 22px rgba(255,226,137,.72); }
-.compost-cloud { position: absolute; width: 54px; height: 12px; border-radius: 99px; background: rgba(255,255,255,.82); filter: drop-shadow(0 2px 2px rgba(76,108,97,.08)); }
-.compost-cloud::before, .compost-cloud::after { position: absolute; bottom: 3px; content: ''; border-radius: 50%; background: inherit; }
-.compost-cloud::before { left: 10px; width: 20px; height: 20px; }
-.compost-cloud::after { left: 27px; width: 15px; height: 15px; }
-.compost-cloud-a { top: 31px; left: 14%; animation: compost-cloud-drift 8s ease-in-out infinite alternate; }
-.compost-cloud-b { top: 54px; right: 17%; transform: scale(.7); animation: compost-cloud-drift 10s -2s ease-in-out infinite alternate-reverse; }
-.compost-far-hill { position: absolute; bottom: 24px; width: 72%; height: 52px; border-radius: 50% 50% 0 0; background: var(--c-green-400b); }
-.compost-far-hill-a { left: -21%; transform: rotate(-7deg); }
-.compost-far-hill-b { right: -25%; bottom: 21px; height: 64px; background: var(--c-green-500); transform: rotate(8deg); }
-.compost-soil-pile { position: absolute; left: 50%; bottom: 13px; width: 160px; height: 54px; transform: translateX(-50%); border: 2px solid rgba(92,62,43,.26); border-radius: 56% 48% 22% 24%; background: radial-gradient(ellipse at 34% 22%, var(--c-orange-400b), var(--c-brown-800b) 63%, var(--c-brown-950)); box-shadow: inset 0 7px 0 rgba(255,226,177,.17), 0 7px 0 rgba(54,91,48,.2); }
-.compost-face { position: absolute; top: 14px; left: 0; width: 100%; color: var(--c-amber-50b); font-size: 14px; font-weight: 900; letter-spacing: 8px; text-align: center; text-indent: 8px; text-shadow: 0 1px 2px rgba(65,40,28,.5); }
-.compost-sprout, .compost-flower, .compost-berries, .compost-tree { position: absolute; z-index: 2; opacity: 0; transform: translateY(14px) scale(.5); filter: drop-shadow(0 3px 2px rgba(46,70,38,.22)); }
-.compost-sprout { left: 22%; bottom: 47px; width: 31px; height: 28px; }
-.compost-sprout::before { position: absolute; left: 14px; bottom: 0; width: 4px; height: 18px; border-radius: 4px; background: var(--c-green-600); content: ''; }
-.compost-sprout::after { position: absolute; left: 3px; top: 3px; width: 15px; height: 9px; border-radius: 100% 0 100% 0; background: var(--c-green-400); content: ''; transform: rotate(12deg); box-shadow: 12px -4px 0 -1px var(--c-green-500); }
-.compost-flower { left: 66%; bottom: 54px; width: 29px; height: 29px; border-radius: 50%; background: radial-gradient(circle at 50% 18%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 82% 43%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 69% 78%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 31% 78%, var(--c-rose-500) 0 5px, transparent 5.5px), radial-gradient(circle at 18% 43%, var(--c-rose-500) 0 5px, transparent 5.5px); }
-.compost-flower::after { position: absolute; left: 10px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-amber-300); content: ''; box-shadow: 0 1px 2px rgba(74,54,30,.25); }
-.compost-berries { left: 39%; bottom: 55px; width: 29px; height: 24px; background: radial-gradient(circle at 25% 63%, var(--c-red-500) 0 7px, transparent 7.5px), radial-gradient(circle at 55% 72%, var(--c-red-600) 0 8px, transparent 8.5px), radial-gradient(circle at 78% 58%, var(--c-red-400) 0 7px, transparent 7.5px); }
-.compost-berries::after { position: absolute; left: 8px; top: 0; width: 15px; height: 7px; border-radius: 100% 0 100% 0; background: var(--c-green-600); content: ''; transform: rotate(-12deg); }
-.compost-tree { left: 39%; bottom: 39px; width: 62px; height: 66px; transform-origin: 50% 100%; }
-.compost-tree::before { position: absolute; left: 27px; bottom: 0; width: 9px; height: 31px; border-radius: 4px; background: linear-gradient(90deg, var(--c-brown-700), var(--c-orange-400b)); content: ''; }
-.compost-tree::after { position: absolute; left: 4px; top: 0; width: 54px; height: 48px; border-radius: 48% 52% 43% 46%; background: radial-gradient(circle at 25% 61%, var(--c-green-400b) 0 15px, transparent 15.5px), radial-gradient(circle at 52% 35%, var(--c-green-300b) 0 19px, transparent 19.5px), radial-gradient(circle at 77% 62%, var(--c-green-500) 0 16px, transparent 16.5px); }
-.compost-hill-art.has-grass .compost-sprout,
-.compost-hill-art.has-flowers .compost-flower,
-.compost-hill-art.has-fruit .compost-berries,
-.compost-hill-art.has-tree .compost-tree { opacity: 1; transform: translateY(0) scale(1); transition: opacity .42s ease, transform .55s cubic-bezier(.2,1.4,.4,1); }
-.compost-hill-art.has-tree .compost-berries { opacity: 0; transform: translateY(8px) scale(.5); }
-.compost-hill-art.has-tree .compost-flower { left: 72%; }
-.compost-ground-grass { position: absolute; z-index: 1; bottom: 11px; width: 8px; height: 8px; border-radius: 1px 6px 1px 6px; background: var(--c-amber-100); opacity: .8; transform: rotate(38deg); }
-.compost-ground-grass-a { left: 20%; }
-.compost-ground-grass-b { right: 19%; background: var(--white); }
-#compost-modal.is-entering .compost-camera { animation: compost-camera-arrive 1.05s cubic-bezier(.2,.7,.2,1) both; }
-.compost-hill-art.is-growing .compost-camera { animation: compost-camera-grow 1.25s cubic-bezier(.18,.8,.25,1) both; }
-.compost-hill-art.is-growing .compost-soil-pile { animation: compost-mound-bloom .72s .1s cubic-bezier(.2,1.5,.4,1) both; }
-.compost-hill-art.is-growing .compost-tree { animation: compost-tree-grow .8s .18s cubic-bezier(.2,1.5,.4,1) both; }
-#compost-stage { color: var(--green); font-weight: 900; }
-.compost-progress-track { margin: 10px 0; padding: 8px; border: 1px solid var(--c-amber-300c); border-radius: 10px; background: linear-gradient(90deg, var(--c-green-200b) var(--progress, 0%), var(--c-amber-50) var(--progress, 0%)); color: var(--c-brown-800b); font-size: 12px; font-weight: 800; }
-.compost-help { margin: 10px 0; color: var(--c-gray-700); font-size: var(--fs-xs); line-height: 1.6; }
-#compost-ingredients { margin: 8px 0; padding: 8px; border-radius: 9px; background: var(--c-green-50); color: var(--nature); font-weight: 900; }
-#compost-next { margin-bottom: 12px; color: var(--c-amber-600); font-size: var(--fs-xs); }
+#cooking-modal.is-entering #cooking-box { animation: scene-box-reveal .72s cubic-bezier(.18,.84,.24,1) both; }
 .denpa-btn-act.compost { background: var(--c-amber-600); color: var(--white); }
 #cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
 .cooking-status { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--plum); }
@@ -4462,11 +4489,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 @keyframes scene-box-reveal { from { opacity: .72; transform: translateY(18px) scale(.94); filter: blur(2px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
 @keyframes cooking-camera-orbit { from { transform: translate3d(-4px,2px,0) scale(1.015) rotateY(1.4deg); } to { transform: translate3d(5px,-3px,18px) scale(1.075) rotateY(-1.8deg); } }
 @keyframes cooking-camera-finish { 0% { transform: scale(1.08) translateY(-2px); } 65% { transform: scale(.97) translateY(2px); } 100% { transform: scale(1) translateY(0); } }
-@keyframes compost-camera-arrive { from { opacity: .5; transform: translate3d(0,12px,-35px) scale(.82) rotateX(7deg); } 72% { opacity: 1; transform: translate3d(0,-2px,8px) scale(1.04) rotateX(-1deg); } to { transform: translate3d(0,0,0) scale(1) rotateX(0); } }
-@keyframes compost-camera-grow { 0% { transform: scale(1) translateY(0); } 38% { transform: scale(1.16) translateY(-7px) rotate(-1deg); } 70% { transform: scale(1.1) translateY(-4px) rotate(1deg); } 100% { transform: scale(1) translateY(0) rotate(0); } }
-@keyframes compost-mound-bloom { 0% { transform: translateX(-50%) scale(.94, .72); } 70% { transform: translateX(-50%) scale(1.08, 1.18); } 100% { transform: translateX(-50%) scale(1); } }
-@keyframes compost-tree-grow { from { transform: translateY(10px) scale(.55); } 72% { transform: translateY(-3px) scale(1.12); } to { transform: translateY(0) scale(1); } }
-@keyframes compost-cloud-drift { from { translate: -5px 0; } to { translate: 8px 0; } }
 @keyframes transition-food-walk { 0%,100% { transform: translate(0,0) rotate(-7deg); } 50% { transform: translate(12px,-12px) rotate(7deg); } }
 @keyframes transition-sun-pulse { from { transform: scale(.92); opacity: .8; } to { transform: scale(1.08); opacity: 1; } }
 @keyframes cooking-ingredients-mix { 0%,100% { transform: translateX(-18px) rotate(-8deg); } 50% { transform: translateX(18px) rotate(8deg); } }
@@ -5291,6 +5313,98 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   color: var(--ink);
   margin-bottom: 10px;
 }
+
+/* 金の宝箱の特別演出 (2026/12/03 追加): 中身のアイコンが画面中央に大きくポップする。
+   pointer-events: none で操作は止めないので、後ろで出る会話・クリア画面の流れはそのまま。
+   全体の表示は約1.75秒(JS側のタイマーと合わせる)。色は :root の金系変数だけを使う */
+#golden-chest-fx {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 6);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+#golden-chest-fx.show {
+  display: flex;
+}
+.golden-chest-fx-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: goldenChestFxLife 1.75s ease-out forwards;
+}
+@keyframes goldenChestFxLife {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  76% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-10px); }
+}
+.golden-chest-fx-icon-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#golden-chest-fx-icon {
+  font-size: 88px;
+  line-height: 1;
+  filter: drop-shadow(0 0 18px var(--c-amber-200b));
+  animation: goldenChestFxPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+#golden-chest-fx-icon .icon-coin, #golden-chest-fx-icon .icon-proof { width: 96px; height: 96px; }
+@keyframes goldenChestFxPop {
+  0% { transform: scale(0.2) rotate(-10deg); }
+  60% { transform: scale(1.18) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.golden-chest-fx-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 112px;
+  height: 112px;
+  border: 3px solid var(--c-amber-300);
+  border-radius: 50%;
+  opacity: 0;
+  animation: goldenChestFxRing 0.9s ease-out forwards;
+}
+@keyframes goldenChestFxRing {
+  0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.4); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45); }
+}
+.gcfx-sparkle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--c-amber-200b);
+  opacity: 0;
+  animation: goldenChestFxSparkle 0.95s ease-out 0.08s forwards;
+}
+@keyframes goldenChestFxSparkle {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.1) rotate(40deg); }
+}
+#golden-chest-fx-name {
+  margin-top: 12px;
+  padding: 4px 16px;
+  font-size: var(--fs-lg);
+  font-weight: 900;
+  color: var(--c-amber-100);
+  background: var(--scrim-strong);
+  border: 2px solid var(--c-amber-300);
+  border-radius: 999px;
+  animation: goldenChestFxNameIn 0.4s ease-out 0.12s both;
+}
+@keyframes goldenChestFxNameIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 #stage-clear-stagename {
   font-size: 12px;
   font-weight: 800;
@@ -5455,6 +5569,66 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 .battle-victory-coin { color: var(--gold); }
 .battle-victory-exp  { color: var(--plum); }
+/* 2026/12/02 追加(豆知識の見直し): 勝利リザルトに出す捕獲時の豆知識。紙メモ風にして読みやすくする */
+#battle-victory-knowledge { margin-bottom: 12px; }
+.battle-victory-knowledge-line {
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px dashed var(--ink);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+.battle-victory-knowledge-line:last-child { margin-bottom: 0; }
+/* 2026/12/02 追加(ログインボーナス): 7日分のカード画面 */
+#login-bonus-box { width: min(440px, 92vw); max-height: 84vh; display: flex; flex-direction: column; }
+#login-bonus-desc {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 10px;
+  line-height: 1.6;
+}
+#login-bonus-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.login-bonus-card {
+  text-align: center;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 8px 4px;
+}
+.login-bonus-card.today {
+  background: var(--cream);
+  border-color: var(--gold);
+  border-width: 3px;
+}
+.login-bonus-card.claimed { opacity: 0.55; }
+.login-bonus-day { font-size: 12px; font-weight: 800; color: var(--ink); }
+.login-bonus-icon { font-size: 22px; line-height: 1.4; }
+.login-bonus-label { font-size: 12px; font-weight: 800; color: var(--ink); }
+.login-bonus-detail { font-size: var(--fs-xs); color: var(--ink); opacity: 0.75; }
+#login-bonus-result {
+  display: none;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--plum);
+  background: var(--cream);
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+.login-bonus-buttons { display: flex; gap: 8px; justify-content: center; }
 #battle-victory-party-list {
   display: flex;
   flex-direction: column;
@@ -5792,7 +5966,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   margin-bottom: 12px;
 }
 .shop-category-bar { display:flex; gap:5px; margin:-4px 0 10px; overflow-x:auto; }
-.shop-category-btn { flex:1 0 auto; padding:5px 8px; border:1.5px solid var(--ink); border-radius:7px; background:var(--paper); color:var(--ink); font:inherit; font-size:var(--fs-xs); font-weight:800; }
+.shop-category-btn { flex:1 0 auto; min-height:44px; padding:8px 10px; border:1.5px solid var(--ink); border-radius:7px; background:var(--paper); color:var(--ink); font:inherit; font-size:var(--fs-xs); font-weight:800; }
 .shop-category-btn.active { background:var(--water); color:var(--white); box-shadow:1px 1px 0 var(--ink); }
 .shop-category-hidden { display:none; }
 #save-meta { display:block; margin-top:4px; color:var(--c-cyan-700); font-size:var(--fs-xs); font-weight:800; text-align:center; }
@@ -5806,8 +5980,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   .shop-buy-btn { min-height:44px; padding:8px 10px; }
   .shop-item-row { gap:7px; padding:9px 8px; }
   #battle-action-status { width:calc(100% - 16px); height:25px; margin:0 auto 3px; padding:3px 6px; font-size:var(--fs-xs); line-height:19px; }
-  #enemy-intent-row { max-width:96vw; }
-  .enemy-intent-chip { min-width:82px; }
   #dex-grid { grid-template-columns:repeat(auto-fill, minmax(68px, 1fr)); gap:6px; }
   .dex-cell { min-width:0; }
   .fusion-shop-summary { align-items:flex-start; flex-direction:column; gap:3px; }
@@ -5815,6 +5987,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 .shop-tab-btn {
   flex: 1 1 0;
+  min-height: 44px; /* UI基盤のルール: タップ対象は44px以上(.btnではないので個別に担保) */
   font-family: inherit;
   font-weight: 700;
   font-size: 12.5px;
@@ -6445,6 +6618,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #nutrition-status-panel .nutrition-fat { border-color: var(--c-violet-500); background: var(--c-purple-100); }
 #nutrition-status-panel .nutrition-vitamin { border-color: var(--c-green-400c); background: var(--c-green-50); }
 #nutrition-status-panel .nutrition-mineral { border-color: var(--c-cyan-400); background: var(--c-gray-50b); }
+#nutrition-status-panel .nutrition-bonus-chip { padding: 1px 5px; border-radius: 4px; background: var(--c-amber-100); border: 1px solid var(--c-amber-400c); font-size: var(--fs-xs); font-weight: 700; color: var(--c-brown-800); }
+#battle-nutrition-feedback .battle-nutrition-bonus { font-size: var(--fs-xs); font-weight: 700; color: var(--c-amber-200b); }
 #nutrition-status-panel small { display: block; margin-top: 5px; color: var(--c-brown-800b); font-size: var(--fs-xs); }
 #nutrition-status-panel .nutrition-bias-note { color: var(--c-orange-600); }
 #nutrition-status-panel .nutrition-balance-rule { color: var(--c-amber-600); opacity: .9; }
@@ -6831,14 +7006,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 /* =========================================================
    演出: キャッチフラッシュ・トースト
 ========================================================= */
-#catch-flash {
-  position: fixed;
-  inset: 0;
-  background: var(--white);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s;
-}
 
 #screen-flash-global {
   position: fixed;
@@ -6977,7 +7144,6 @@ body:has(#battle-screen[style*="flex"]) #toast {
 #scene-transition-screen.is-active { display: flex; opacity: 1; pointer-events: auto; }
 #scene-transition-screen.is-exiting { opacity: 0; transition: opacity .32s ease; }
 #scene-transition-screen[data-scene="cooking"] { background: radial-gradient(ellipse at 50% 42%, var(--c-orange-600), var(--c-brown-950)); }
-#scene-transition-screen[data-scene="compost"] { background: radial-gradient(ellipse at 50% 42%, var(--c-green-500b), var(--c-green-800)); }
 .scene-transition-world { position: relative; width: min(460px, 88vw); height: min(260px, 37vh); min-height: 190px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); border-radius: 48% 48% 22px 22px; background: linear-gradient(180deg, rgba(164,222,230,.38), rgba(207,227,151,.15) 70%, rgba(96,133,61,.56)); box-shadow: inset 0 0 35px rgba(255,255,255,.16), 0 18px 45px rgba(18,30,17,.24); }
 .scene-transition-world::before { position: absolute; inset: 0; content: ''; opacity: .25; background: radial-gradient(circle at 20% 27%, white 0 2px, transparent 3px), radial-gradient(circle at 73% 37%, white 0 2px, transparent 3px), radial-gradient(circle at 55% 18%, white 0 1px, transparent 2px); }
 .scene-transition-sun { position: absolute; top: 16%; right: 18%; width: 30px; height: 30px; border-radius: 50%; background: var(--c-amber-200); box-shadow: 0 0 0 9px rgba(255,222,132,.12), 0 0 32px rgba(255,222,132,.48); animation: transition-sun-pulse 2.4s ease-in-out infinite alternate; }
@@ -6994,7 +7160,6 @@ body:has(#battle-screen[style*="flex"]) #toast {
 .scene-transition-copy strong { font-size: clamp(18px, 5vw, 24px); font-weight: 900; letter-spacing: .04em; }
 .scene-transition-copy span { font-size: 13px; font-weight: 800; opacity: .88; }
 #scene-transition-screen[data-scene="cooking"] .scene-transition-world { background: linear-gradient(180deg,rgba(255,219,155,.34),rgba(181,110,56,.3) 68%,rgba(91,52,34,.5)); }
-#scene-transition-screen[data-scene="compost"] .scene-transition-world { background: linear-gradient(180deg,rgba(157,220,229,.32),rgba(206,229,157,.18) 68%,rgba(93,143,77,.55)); }
 
 #opening-fade {
   position: fixed;
@@ -7052,7 +7217,7 @@ body:has(#battle-screen[style*="flex"]) #toast {
 .damage-popup {
   position: absolute;
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: 26px;
+  font-size: 36px;
   font-weight: 900;
   color: var(--white);
   text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
@@ -7062,13 +7227,22 @@ body:has(#battle-screen[style*="flex"]) #toast {
 }
 
 .damage-popup.big {
-  font-size: 36px;
+  font-size: 48px;
   color: var(--c-amber-200b);
+}
+
+/* 連携攻撃で敵の弱点をついたときの「弱点！」表示(ダメージ数字と同じ演出表示) */
+.damage-popup.weak {
+  font-size: 44px;
+  color: var(--c-amber-200b);
+  text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink),
+               0 0 12px var(--c-orange-400b);
+  z-index: 3;
 }
 
 /* 全体攻撃: 対象キャラの頭上に個別値を置き、中央の合計表示と区別する */
 .damage-popup.area-target {
-  font-size: 27px;
+  font-size: 36px;
   z-index: 2;
   animation: area-target-float 1.1s ease-out forwards;
 }
@@ -7080,7 +7254,7 @@ body:has(#battle-screen[style*="flex"]) #toast {
   border-radius: 999px;
   background: rgba(75, 20, 20, 0.78);
   color: var(--c-amber-100b);
-  font-size: 18px;
+  font-size: 22px;
   z-index: 4;
   animation: area-summary-pop 1.35s ease-out forwards;
 }
@@ -7099,12 +7273,12 @@ body:has(#battle-screen[style*="flex"]) #toast {
 
 .damage-popup.heal {
   color: var(--c-green-200);
-  font-size: 22px;
+  font-size: 30px;
 }
 
 /* 2026/08/14 追加: ボス必殺技の会心の一撃(クリティカル)専用スタイル */
 .damage-popup.crit {
-  font-size: 42px;
+  font-size: 56px;
   color: var(--c-red-500);
   text-shadow: 2px 2px 0 var(--c-red-950), -1px -1px 0 var(--c-red-950), 1px -1px 0 var(--c-red-950), -1px 1px 0 var(--c-red-950),
                0 0 14px var(--c-orange-400b);
@@ -7276,6 +7450,55 @@ body:has(#battle-screen[style*="flex"]) #toast {
   28%  { transform: translate(-50%, -50%) skewX(-8deg) scaleX(1); opacity: 1; }
   78%  { transform: translate(-50%, -50%) skewX(-8deg) scaleX(1); opacity: 1; }
   100% { transform: translate(-50%, -50%) skewX(-8deg) scaleX(1) translateX(60px); opacity: 0; }
+}
+
+/* =========================================================
+   演出: 技の結果の中央テキスト (2026/12/02 追加・戦闘の刷新B)
+   電波人間風に、技名バナー(#skill-banner)が「技名」を出すのに対し、
+   こちらは「結果」(ダメージ・回復・デバフなど)を画面中央に大きく出す。
+   バナーの下(48%)に置き、1.2秒でフェードアウトする。種類ごとに色を変える。
+========================================================= */
+#battle-result-display {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 92vw;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 42; /* skill-banner(40)・skill-cutin(41)より前面。結果が隠れないように */
+  text-align: center;
+}
+#battle-result-display span {
+  display: inline-block;
+  font-family: 'Mochiy Pop One', sans-serif;
+  font-size: clamp(24px, 5.5vw, 32px);
+  line-height: 1.3;
+  padding: 6px 20px;
+  color: var(--white);
+  background: rgba(15, 10, 15, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+#battle-result-display[data-kind="damage"] span { color: var(--white); border-color: rgba(255, 255, 255, 0.75); }
+#battle-result-display[data-kind="crit"] span { font-size: clamp(28px, 6.5vw, 38px); color: var(--c-amber-200c); border-color: var(--c-amber-200c); }
+#battle-result-display[data-kind="heal"] span { color: var(--c-green-300); border-color: var(--c-green-300); }
+#battle-result-display[data-kind="buff"] span { color: var(--c-blue-300); border-color: var(--c-blue-300); }
+#battle-result-display[data-kind="debuff"] span { color: var(--c-amber-200b); border-color: var(--c-amber-200b); }
+#battle-result-display[data-kind="status"] span { color: var(--c-purple-300); border-color: var(--c-purple-300); }
+#battle-result-display[data-kind="faint"] span { color: var(--c-red-400); border-color: var(--c-red-400); }
+#battle-result-display[data-kind="bossline"] span { font-size: clamp(28px, 6.5vw, 38px); color: var(--c-red-500); border-color: var(--c-red-500); }
+#battle-result-display.show {
+  animation: battle-result-pop 1.2s ease-out forwards;
+}
+@keyframes battle-result-pop {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+  10%  { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  18%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
 }
 
 /* =========================================================
@@ -7484,6 +7707,11 @@ body:has(#battle-screen[style*="flex"]) #toast {
   pointer-events: none;
   z-index: 100;
   transition: opacity 0.8s ease;
+  /* 2026/12/02 修正: .modal-overlay のフェードイン(dexRegistrationFadeIn)が、戦闘画面の
+     表示/非表示のたびに最初から再生され、opacity: 0 を上書きして「ゲームオーバー」が
+     0.18秒だけ映っていた(コード側で .show を消してもアニメには勝てない)。
+     この画面は自分の transition(0.8秒)で出す・消すので、モーダルのアニメは付けない。 */
+  animation: none;
 }
 #game-over-overlay.show {
   opacity: 1;
@@ -7636,8 +7864,8 @@ body:has(#battle-screen[style*="flex"]) #toast {
   flex-wrap: wrap;
 }
 .ally-draw-swatch {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 2.5px solid var(--ink);
   cursor: pointer;
@@ -9002,6 +9230,21 @@ body:has(#battle-screen[style*="flex"]) #toast {
   box-sizing: border-box;
 }
 
+/* 編成ボーナスの1行表示 (2026/12/03 追加): 編成の栄養の顔ぶれと、付いているボーナス */
+.denpa-party-bonus {
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  padding: 3px 8px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--c-amber-50);
+  border: 1px solid var(--c-amber-200);
+  color: var(--c-brown-800);
+  box-sizing: border-box;
+}
+.denpa-party-bonus-rate { font-weight: 700; }
+.denpa-party-bonus-hint { opacity: 0.8; }
+
 /* ボックス画面は「見る」と「たべる」の操作を一目で理解できる短い案内だけを表示する。 */
 .box-interaction-guide {
   display: flex;
@@ -9983,23 +10226,14 @@ body:has(#battle-screen[style*="flex"]) #toast {
 @media (prefers-reduced-motion: reduce) {
   .modal-overlay, .modal-box { animation: none; }
   #scene-transition-screen.is-active { animation: none; }
-  .scene-walker, .scene-transition-sun, .compost-cloud-a, .compost-cloud-b { animation: none; }
+  .scene-walker, .scene-transition-sun { animation: none; }
   #cooking-animation.mixing #cooking-camera,
   #cooking-animation.complete #cooking-camera,
   #cooking-animation.mixing .cooking-steam i,
   #cooking-animation.mixing .cooking-spark,
   #cooking-animation.mixing #cooking-ingredients,
   #cooking-animation.mixing #cooking-pot,
-  #compost-modal.is-entering .compost-camera,
-  .compost-hill-art.is-growing .compost-camera,
-  .compost-hill-art.is-growing .compost-soil-pile,
-  .compost-hill-art.is-growing .compost-tree { animation: none; }
-  .compost-hill-art.has-grass .compost-sprout,
-  .compost-hill-art.has-flowers .compost-flower,
-  .compost-hill-art.has-fruit .compost-berries,
-  .compost-hill-art.has-tree .compost-tree { transition: none; }
-  #cooking-modal.is-entering #cooking-box,
-  #compost-modal.is-entering #compost-box { animation: none; }
+  #cooking-modal.is-entering #cooking-box { animation: none; }
 }
 
 /* =========================================================
@@ -11626,8 +11860,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   border-color: rgba(255, 255, 255, .18);
   background: transparent;
   color: rgba(255, 255, 255, .35);
-  cursor: default;
-  pointer-events: none;
+  cursor: pointer;
+  /* 2026/12/02 修正: ここが押せない設定だと、タップがパネルをすり抜けて
+     戦闘画面の「タップでこうげき」に届き、空きスロットを押しただけでふつうの攻撃が出ていた。
+     押せるようにして、タップはパネル内の案内(toast)で受け止める。 */
+  pointer-events: auto;
 }
 #battle-nutrition-feedback .battle-nutrition-slot.picked {
   border-color: rgb(255, 214, 102);
@@ -12310,9 +12547,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #ally-draw-panel { gap: 6px; padding: 8px 12px 10px; }
   #ally-draw-title { font-size: 14px; }
   #ally-draw-canvas { width: min(100%, 260px, 30dvh); }
-  .ally-draw-swatch { width: 34px; height: 34px; }
-  .ally-draw-swatch::after { margin-top: 11px; }
-  .ally-draw-brush { min-height: 42px; }
+  .ally-draw-swatch { width: 40px; height: 40px; }
+  .ally-draw-swatch::after { margin-top: 16px; }
+  .ally-draw-brush { min-height: 44px; }
 }
 /* 2026/12/02 追加: 横向きで画面の高さが400px以下(ブラウザのバーで実質300px前後になるスマホ)。
    描く場所と「できた！」までが、スクロールなしで1画面に収まるようにぎゅっと詰める。 */
@@ -12322,17 +12559,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #ally-draw-title { font-size: 13px; line-height: 1.2; }
   #ally-draw-canvas { width: min(46vw, calc(100dvh - 56px), 260px); border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
   #ally-draw-controls { gap: 3px; }
-  .ally-draw-section-title { font-size: 11px; line-height: 1.1; }
-  .ally-draw-swatch { width: 30px; height: 30px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
-  .ally-draw-swatch::after { width: 6px; height: 6px; margin: 10px auto 0; }
+  .ally-draw-section-title { font-size: var(--fs-xs); line-height: 1.1; }
+  .ally-draw-swatch { width: 40px; height: 40px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
+  .ally-draw-swatch::after { width: 6px; height: 6px; margin: 17px auto 0; }
   #ally-draw-palette { gap: 8px; }
-  .ally-draw-brush { min-height: 34px; padding: 2px; gap: 0; }
+  .ally-draw-brush { min-height: 44px; padding: 2px; gap: 0; }
   .ally-draw-brush span { font-size: 13px; }
-  .ally-draw-brush small { font-size: 10px; }
+  .ally-draw-brush small { font-size: var(--fs-xs); }
   #ally-draw-element-label { display: none; }
   #ally-draw-name-row label { display: none; }
   #ally-draw-name-input { padding: 4px 8px; font-size: 13px; }
-  #ally-draw-buttons .btn { min-height: 34px; padding: 4px 6px; }
+  #ally-draw-buttons .btn { min-height: 44px; padding: 4px 6px; }
 }
 #ending-overlay .ending-close {
   right: auto; left: 50%; top: auto; bottom: calc(40px + env(safe-area-inset-bottom, 0px));
@@ -12533,6 +12770,25 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   }
 }
 
+/* 2026/12/02(G): ボス戦のときだけ敵HPゲージを大きく出す。tier-boss-frame(金縁+光彩)と併用する。
+   幅・バーの高さ・パディングを上げる。名前も出す(ボスゲージには名前が付くのが普通)。
+   HPの数字(#enemy-hp-text)は今まで通り出さない。上の位置(top)は tier-boss-frame のまま変えない
+   (タイトルは3.2秒で消えるので、導入時の一時的な重なり以外はぶつからない)。 */
+#enemy-hp-float.boss-gauge {
+  width: min(520px, 90vw);
+  padding: 8px 14px;
+}
+#enemy-hp-float.boss-gauge .hpbar-outer {
+  height: 20px;
+}
+#enemy-hp-float.boss-gauge .hpbar-label {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+#enemy-hp-float.boss-gauge #enemy-name {
+  display: inline;
+}
+
 /* =========================================================
    行動順タイムライン (#battle-turn-order)
    ========================================================= */
@@ -12694,6 +12950,78 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body #battle-actions #btn-cmd-back:disabled { display: none; }
 }
 
+/* 2026/12/02: 短い横画面(高さ400px以下。ブラウザのアドレスバー分だけ実質の高さが減る横向きスマホなど)。
+   今までの圧縮ルール(520px以下・370px以下)だけだと、高さ330px前後で栄養パネルとコマンド群が重なり、
+   行動順が仲間カードに重なっていた。実測の目安: パネル下端 約172px に対してコマンド群の上端 約152px、
+   行動順の下端 約308px に対して下部バーの上端 約221px。セーフエリア(下部のジェスチャーバー等)が入ると
+   さらに十数pxずれるため、余白を多めに取って詰める。ボタン自体は40pxのまま(タップしやすさを保つ)。 */
+@media (orientation: landscape) and (max-height: 400px) {
+  /* 栄養パネル: 見出しを隠し、スロットと総攻撃ボタンを36pxまで詰めて高さ約85pxにする */
+  body #battle-nutrition-feedback { top: 56px; padding: 2px 7px 3px; }
+  body #battle-nutrition-feedback .battle-nutrition-title { display: none; }
+  body #battle-nutrition-feedback .battle-nutrition-slots { gap: 2px; margin: 0 0 4px; }
+  body #battle-nutrition-feedback .battle-nutrition-slot { min-height: 36px; padding: 2px 1px; }
+  body #battle-nutrition-feedback .nutrition-all-out-trigger,
+  body #battle-nutrition-feedback .normal-all-out-trigger { min-height: 36px; padding: 2px 6px; }
+  /* コマンド群: すき間を2pxにし、下端はセーフエリアを空ける。使われていない「もどる」の行を隠して3行にする
+     (330px以下のルールを400px以下へ広げる)。「もどる」が押せる場面では今までどおり表示される */
+  body #battle-actions { gap: 2px; bottom: max(6px, calc(env(safe-area-inset-bottom) + 4px)); }
+  body #battle-actions #btn-cmd-back:disabled { display: none; }
+  /* ボーナス表示: 縦に2段並ぶと行動順とぶつかるので、横1行に並べる(細い縦画面と同じ形) */
+  body #battle-top-bonus { top: 58px; left: 8px; max-width: 48vw; flex-direction: row; flex-wrap: wrap; gap: 3px; }
+  /* 行動順: 上のボーナスの下から始め、3人(今の人+次の2人)までにして下部バーに届かないようにする */
+  body #battle-turn-order { top: calc(max(8px, env(safe-area-inset-top)) + 76px); gap: 3px; }
+  body #battle-turn-order .turn-order-item { padding: 2px 6px 2px 3px; }
+  body #battle-turn-order .turn-order-item:nth-child(n+4) { display: none; }
+  /* 下部バー: ステータス表示を25pxにして、上下の余白を詰める */
+  body #battle-action-status { height: 25px; margin: 0 auto 3px; padding: 3px 7px; font-size: var(--fs-xs); line-height: 19px; }
+  body #battle-bottom-bar { padding: 3px 8px 6px; }
+  body .ally-card { padding: 3px 6px; }
+}
+
+/* 極端に低い横画面(高さ320px以下): 行動順を2人までにして、下部バーに届かないようにする */
+@media (orientation: landscape) and (max-height: 320px) {
+  body #battle-turn-order .turn-order-item:nth-child(n+3) { display: none; }
+}
+
+/* 2026/12/02: 短い横画面(高さ520px以下)のパーティ/ボックスのモーダル。
+   #party-box は max-height:90vh・overflow:hidden で、#party-roster は max-height:none・overflow:visible のため、
+   内容が90vhを超えると下(とじるボタンや一覧の下のほう)が切れて届かなくなる。横向きスマホ(実質331px前後)で発生。
+   #todo-box と同じ形にする: タイトルと「とじる」は固定し、一覧だけスクロールさせる。 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #party-box {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 24px);
+  }
+  #party-box:not(.equipment-mode) #party-roster {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow-y: auto !important;
+    margin-bottom: 8px !important;
+  }
+  #party-box #btn-party-close { flex: 0 0 auto; }
+
+  /* 2026/12/02: ついでに、下部バーの右側をコマンド群のぶん空ける(高さ520px以下は246px)。
+     コマンド群が仲間カードと行動ステータスに重なっていたため(計測: 915x412で101x81)。 */
+  #battle-bottom-bar { padding-right: 246px; }
+}
+
+/* 2026/12/02: ステージ選択の「✕ 島にもどる」ボタンが、常時表示の全画面切替ボタン(右上・40px)と
+   同じ場所に来て重なっていた(右端が切れて全画面ボタンに隠れる)。全画面ボタンの下まで下げる
+   (2026/08/16のミニマップと同じ考え方)。横画面だけにする。縦の細い画面ではタブの並びとぶつかるため。 */
+@media (orientation: landscape) {
+  #btn-stage-select-exit { top: calc(max(14px, env(safe-area-inset-top)) + 48px); }
+
+  /* 2026/12/02: 横画面でコマンド群が仲間カードと行動ステータスに重なっていた。
+     (計測: 915x412で101x81、800x360で154x81、1024x576で102x43。戦闘画面の重なりで一番大きい)
+     下部バーの右側をコマンド群のぶんだけ空け、カードを少し細くして1行に収める。
+     コマンド群は右端14px・幅280px(高さ520px以下は224px)なので、右の余白は302px/246pxにする。 */
+  #battle-bottom-bar { padding-right: 302px; }
+  body .ally-card { width: 108px; min-width: 108px; }
+}
+
 /* 2026/11/27: 縦画面の細い幅(360px前後)で、行動順の一覧が右の「胃袋の栄養」パネルの左端に少し被っていた。
    一覧の幅を「画面幅 − パネルの幅 − 余白」までにして、長い名前は「…」で省略する */
 @media (max-width: 420px) and (orientation: portrait) {
@@ -12731,6 +13059,19 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body #enemy-target-stack {
     left: calc(138px + (100vw - 432px) / 2);
     max-width: calc(100vw - 432px);
+  }
+}
+
+/* 2026/12/02(G): 横画面でもボスゲージは行動順と栄養パネルのあいだの空きに収める。
+   幅だけを空きに合わせて縮め、高さ・名前はそのまま(重ならないことをテストで数値確認する)。 */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
+  body #enemy-hp-float.boss-gauge {
+    width: min(520px, calc(100vw - 462px));
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
+  body #enemy-hp-float.boss-gauge {
+    width: min(520px, calc(100vw - 432px));
   }
 }
 
@@ -12813,6 +13154,18 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #island-menu-dropdown-panel .island-menu-section-title { font-size: 13px; }
 #island-menu-dropdown-panel .island-menu-now-label { font-size: 12px; }
 #island-menu-dropdown-panel #island-menu-now-text { font-size: 14px; line-height: 1.45; }
+/* ボタンの中身を「ラベル+短い説明」の2段にして、押す前に中身が分かるようにする */
+#island-menu-dropdown-panel .menu-btn-label { display: block; }
+#island-menu-dropdown-panel .menu-btn-desc {
+  display: block;
+  white-space: normal;
+  margin-top: 1px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: .72;
+}
+#island-menu-dropdown-panel .menu-btn-text { display: block; min-width: 0; text-align: left; }
 @media (orientation: landscape) and (max-height: 540px) {
   #island-menu-dropdown-panel.open {
     display: flex;
@@ -12832,9 +13185,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     padding-bottom: 0;
     border-bottom: 0;
   }
-  #island-menu-dropdown-panel .btn { min-height: 38px; font-size: 13px; }
+  #island-menu-dropdown-panel .btn { min-height: 44px; font-size: 13px; }
 }
-#island-menu-dropdown-panel #btn-save-game, #island-menu-dropdown-panel #btn-restore-save { color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+#island-menu-dropdown-panel #btn-save-game, #island-menu-dropdown-panel #btn-restore-save { color: var(--white); text-shadow: 0 1px 0 rgba(0,0,0,.25); }
 
 /* 2026/12/02 ボックス画面: 詳細バーの文字がつぶれる(名前・「いまはボックス」・消費期限が途中で切れる)不具合の修正。
    右のボタン群が幅を取りすぎて、左の説明欄が70px前後まで細くなり、overflow:hiddenで切れていた。
@@ -12850,4 +13203,134 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 @media (max-width: 520px) {
   #party-box:not(.equipment-mode) .denpa-detail-bar { grid-template-columns: minmax(0, 1fr); }
   #party-box:not(.equipment-mode) .denpa-detail-actions { max-width: none; }
+}
+
+/* =========================================================
+   2026/12/02 磨き・横向き(戦闘画面以外)の重なり修正
+   横向きスマホ(実質914x331・800x360・780x360・915x412・1024x576)では、幅が700pxを
+   超えるため max-width:700px のスマホ用ルールが効かず、背の高い画面向けの基本ルールが
+   そのまま使われて重なっていた。数値で確認した重なりを、横向き＋高さの条件で直す。
+   ・フィールド: ごはんバッジがHUDに、探索メニューがジョイスティックに、
+     ミニマップがはなすボタンに、パーティパネルがはなすボタンに重なっていた
+   ・島: メニューパネルがはなすボタン・ジョイスティックに重なっていた
+   ・ステージ選択: プレビューが高くて出発ボタンが100pxほど下に行きすぎていた
+   ・EXステージ: 一覧が29pxしかなく、タイルの基本の見た目も無かった
+   ・タイトル: ロゴとメニュー、ヒントとメニューが重なっていた
+   ========================================================= */
+
+/* EXステージのタイルの基本の見た目(700px以下のルールでしか整えられておらず、
+   横向き(914px幅)では枠も背景も無く見えていた)。全幅で使えるよう基本を足す。 */
+.stage-tile { display: flex; flex-direction: column; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 12px; overflow: hidden; box-shadow: 3px 3px 0 var(--ink); cursor: pointer; }
+.stage-tile-art { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 84px; }
+.stage-tile-letter { font-size: 24px; font-weight: 900; color: var(--white); text-shadow: 1px 1px 0 rgba(0,0,0,.35); }
+.stage-tile-no { font-size: var(--fs-xs); font-weight: 800; color: rgba(255,255,255,.92); }
+.stage-tile-name { font-size: var(--fs-xs); font-weight: 800; padding: 6px 4px; text-align: center; color: var(--ink); }
+.stage-tile.selected { outline: 3px solid var(--gold); outline-offset: 1px; }
+@media (max-width: 700px) { .stage-tile-art { height: 66px; } }
+
+/* 横向き(高さ600px以下・幅701px以上): フィールドのバッジ列とパーティパネル。
+   基本ルールでは #meal-count-badge(top:48px・left:200px)が #hud(top:14px・幅240px)に
+   重なっていた(54x30)。バッジを左に1列に積み直す。パーティパネルは右下ではなすボタンに
+   重なっていたため下中央へ移す(戦闘後に表示される)。 */
+@media (orientation: landscape) and (max-height: 600px) and (min-width: 701px) {
+  #hud { left: 8px; top: 8px; padding: 6px 10px; font-size: var(--fs-xs); line-height: 1.5; }
+  #stamina-badge { left: 8px; top: 63px; padding: 2px 7px; font-size: var(--fs-xs); line-height: 1.2; }
+  #meal-count-badge { left: 8px; top: 92px; padding: 2px 7px; font-size: var(--fs-xs); line-height: 1.2; }
+  #food-poison-badge, #stage11-timer-badge { left: 8px; top: 121px; padding: 2px 7px; font-size: var(--fs-xs); line-height: 1.2; }
+  #stage7-heat-gauge { left: 8px; top: 150px; padding: 2px 7px; font-size: var(--fs-xs); line-height: 1.2; }
+  #stage6-tide-badge { left: 8px; top: 179px; padding: 2px 7px; font-size: var(--fs-xs); line-height: 1.2; }
+  /* パーティパネル: 右下ではなすボタンに重なるため、下中央へ移す */
+  #party-panel { left: 50%; right: auto; transform: translateX(-50%); bottom: max(6px, env(safe-area-inset-bottom)); max-width: min(420px, 92vw); max-height: 26vh; }
+}
+
+/* 横向き(高さ520px以下・幅701px以上): フィールドの探索メニュー・ミニマップ・ジョイスティック。
+   基本ルールでは探索メニュー(top:184px・4ボタン)がジョイスティックに重なり、
+   4個目(リタイア)が画面の下に切れていた。ミニマップもはなすボタンに重なっていた。
+   メニューは上の右側に横1列にし、ミニマップは少し小さくし、ジョイスティックも少し小さくする。 */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
+  #explore-menu-buttons { top: 8px; right: 64px; left: auto; margin-top: 0; flex-direction: row; gap: 6px; }
+  #explore-menu-buttons .btn { min-height: 44px; padding: 6px 12px; font-size: var(--fs-xs); }
+  #minimap-wrap { top: 62px; right: 8px; transform: scale(.72); transform-origin: top right; }
+  #joystick-base { width: 100px; height: 100px; }
+}
+
+/* 横向き(高さ540px以下・幅701px以上): 島のメニューパネル。
+   横並びパネル(幅660px)がはなすボタン・ジョイスティックに重なっていたため、
+   少し細くして右を空け、3つのまとまりが1行に入るよう区切りの最小幅も縮める。 */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 701px) {
+  #island-menu-dropdown-panel { width: min(520px, calc(100vw - 20px)); right: 40px; }
+  #island-menu-dropdown-panel .island-menu-section { min-width: 150px; }
+}
+
+/* 横向き(高さ520px以下・幅701px以上): ステージ選択の詳細。
+   プレビュー(130px)が高くて出発ボタンが100pxほど下に行きすぎていたため、少し低くしてすき間も詰める。 */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
+  #stage-preview-hero { height: clamp(96px, 30dvh, 130px); }
+  #stage-detail-pane { gap: 5px; }
+}
+
+/* 横向き(高さ520px以下・幅701px以上): EXステージ選択。
+   一覧が29pxしかなく(上112px・下190pxの予約が大きすぎ)、タイルの基本の見た目も無かった。
+   上下の予約を詰め、もどるボタンは右上へ移し、タイルも少し小さくして行数を増やす。 */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
+  #ex-stage-select-title { top: 8px; }
+  #ex-stage-select-proof { top: 48px; }
+  #ex-stage-select-grid { top: 84px; bottom: max(150px, calc(130px + env(safe-area-inset-bottom))); }
+  #ex-stage-detail-bar { bottom: max(64px, calc(44px + env(safe-area-inset-bottom))); }
+  #btn-ex-stage-select-exit { top: max(8px, env(safe-area-inset-top)); right: max(64px, calc(env(safe-area-inset-right) + 50px)); bottom: auto; left: auto; transform: none; }
+  .stage-tile-art { height: 56px; }
+}
+
+/* 横向き(高さ600px以下・幅701px以上): タイトル画面。
+   ロゴとメニュー、ヒントとメニューが重なっていたため、ロゴを小さくして上に寄せ、
+   ヒントは横向きでは隠す(小さい画面のルールと同じ扱い)。 */
+@media (orientation: landscape) and (max-height: 600px) and (min-width: 701px) {
+  .title-bottom-panel { display: none; }
+  #title-logo-wrap { top: 4%; }
+  #title-logo { font-size: clamp(48px, 8vw, 72px); }
+  #title-menu { bottom: max(12px, env(safe-area-inset-bottom)); }
+  #title-menu .title-btn { min-height: 44px; }
+}
+
+/* 横向き(高さ520px以下・幅701px以上): デコレーションのツールバー。
+   幅が広くてジョイスティックとはなすボタンに重なっていたため、少し細くする。 */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
+  .decoration-editor-toolbar { width: min(60vw, 560px); }
+}
+
+/* 横向き(高さ520px以下・幅701px以上): 島の店3つ(どうぐや/ダイヤショップ/食材合成屋)。
+   通常レイアウトは「中央下に低いパネル(max-height 30vh台)」で、914×331では
+   一覧が約100〜120pxしか見えず、所持金の表示だけでほぼ埋まって商品が1行も
+   まともに見えなかった。横向きでは左カラム(顔アイコン・店名・セリフ・でるボタン)と
+   右カラム(一覧パネルを全高)に分け、一覧を広く見せる。3Dシーンと顔アイコンは
+   そのまま(顔アイコンが左上に残るので、パネルがNPCに重なっても顔は見える)。 */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
+  .island-shop-screen .shop-title {
+    left: 96px;
+    top: max(18px, env(safe-area-inset-top));
+    transform: none;
+  }
+  .island-shop-screen .shop-dialogue {
+    left: 16px;
+    top: 92px;
+    transform: none;
+    text-align: left;
+  }
+  #shop-dialogue, #diamond-shop-dialogue, #fusion-shop-dialogue { width: min(400px, 42vw); }
+  .island-shop-screen .shop-list-panel {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    top: max(12px, env(safe-area-inset-top));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: none;
+    width: min(460px, 52vw);
+  }
+  #shop-list-panel, #diamond-shop-list-panel, #fusion-shop-list-panel { max-height: none; }
+  #btn-shop-exit, #btn-diamond-shop-exit, #btn-fusion-shop-exit {
+    left: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    transform: none;
+  }
+  /* 合成屋の候補グリッドは横向きではパネル側のスクロールに任せ、二重スクロールをやめる */
+  #fusion-shop-list-panel .fusion-grid { max-height: none; }
 }

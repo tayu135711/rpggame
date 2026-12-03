@@ -44,7 +44,7 @@ check('カビパン海賊は闇(=弱点は炭水化物)', elementOf('カビパ�
 check('カビみかん砲手は光(=弱点はビタミン)', elementOf('カビみかん砲手') === 'light');
 check('カビハム見張りは自然(=弱点はたんぱく質)', elementOf('カビハム見張り') === 'nature');
 check('ボスの弱点はミネラル(塩はカビを抑える)で、定義が重複していない',
-  /'カビカビ船長': 'mineral'/.test(stomach) && (stomach.match(/'カビカビ船長':/g) || []).length === 1);
+  /'カビカビ船長': \{ nutrient: 'mineral'/.test(stomach) && (stomach.match(/'カビカビ船長':/g) || []).length === 1);
 check('ブルーチーズの精は水属性で、つかまえられる(uncatchableでない)', elementOf('ブルーチーズの精') === 'water' && !/uncatchable/.test(entries[60]));
 check('ボスは miniboss で、つかまえられるが捕獲しにくい(catchMod 0.45)', /captureRarityTier: 'miniboss'/.test(entries[59]) && /catchMod: 0\.45/.test(entries[59]));
 
@@ -93,7 +93,7 @@ console.log('\n[難破船のクリア報酬]');
   const ctx = { eventGardenProgress: { wreckClears: 0, claimedWreckMilestones: [] }, updateEventGardenQuestHud() {}, window: win };
   win.window = win;
   vm.createContext(ctx);
-  vm.runInContext(strip(sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards')), ctx); // 報酬は章ごとの共通の関数(grantEventChapterRewards)を使う
+  vm.runInContext(strip(sliceFn(eventSrc, 'scaleCoinForEvent') + sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards')), ctx); // 報酬は章ごとの共通の関数(grantEventChapterRewards)を使う
   const r1 = ctx.grantEventWreckClearRewards();
   check('1回目: 初回クリア扱いで 1200G・野いちご6・木の実5', r1.firstClear === true && win.coins === 1200 && compost.berries === 6 && compost.nuts === 5, JSON.stringify([win.coins, compost]));
   const r2 = ctx.grantEventWreckClearRewards();

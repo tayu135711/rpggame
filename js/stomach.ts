@@ -503,6 +503,14 @@ function performEat(index: number): void {
     eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが おおきく回復した！</span>';
   }
 
+  // 図鑑の栄養メモ用: この種族を食べたことを記録する(初めてのときだけセーブもする)
+  if (typeof window.markMonsterEaten === 'function') {
+    const eatenSpeciesName = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+    if (window.markMonsterEaten(eatenSpeciesName) && typeof window.saveGame === 'function') {
+      window.saveGame(false);
+    }
+  }
+
   // ボックスから消滅させる
   box.splice(index, 1);
 
@@ -731,7 +739,7 @@ function updateNutritionBattleUI(): void {
   for (let i = 0; i < NUTRIENT_BUFFER_MAX; i++) {
     const n = assessment.nutrients[i];
     if (!n) {
-      slotButtons.push('<span class="battle-nutrition-slot empty" aria-hidden="true">―</span>');
+      slotButtons.push('<button type="button" class="battle-nutrition-slot empty" onclick="showEmptyNutritionSlotHint()" title="まだ栄養がないよ">―</button>');
       continue;
     }
     const el = NUTRIENT_ALLOUT_ELEMENT[n];
@@ -787,8 +795,11 @@ function updateNutritionBattleUI(): void {
 
   panel.className = `show ${assessment.isBalanced ? 'balanced' : assessment.state === 'biased' ? 'biased' : ''}${plan ? ' has-allout-ready' : ''}`;
   const stateHtml = stateText ? `<strong>${stateText}</strong>` : '';
+  // バランスボーナスが付いているときだけ、タイトルの横に小さく出す(戦闘中に読ませる文章は増やさない)
+  const battleBonusRate = (plan && typeof plan.balanceBonusRate === 'number') ? plan.balanceBonusRate : 0;
+  const bonusHtml = battleBonusRate > 0 ? `<span class="battle-nutrition-bonus">連携 +${Math.round(battleBonusRate * 100)}%</span>` : '';
   const noteHtml = nutritionChangeNote ? `<div class="battle-nutrition-next">${nutritionChangeNote}</div>` : '';
-  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span>${stateHtml}</div><div class="battle-nutrition-slots">${slots}</div>${planInfoHtml}${allOutBtnHtml}${weakHintHtml}${noteHtml}`;
+  panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span>${stateHtml}${bonusHtml}</div><div class="battle-nutrition-slots">${slots}</div>${planInfoHtml}${allOutBtnHtml}${weakHintHtml}${noteHtml}`;
 }
 
 function escapeNutritionNoteText(value: string): string {
@@ -809,13 +820,19 @@ function openNutritionNotes(): void {
     ? `${assessment.repeated.map(n => NUTRIENT_NAMES[n]).join(' / ')} が重なっています`
     : '';
 
+  const bonusRate = getNutritionBalanceBonusRate(nutrientBuffer);
+  const bonusStatusText = bonusRate > 0
+    ? ` いまのバランスボーナス： 連携攻撃 +${Math.round(bonusRate * 100)}%`
+    : ' いまのバランスボーナス： なし（栄養の種類を そろえると付くよ）';
   const headerHtml = `
     <div class="nutrition-note-guide-card">
       <div class="nutrition-balance-rule-title">⚡ ルール：3枠すべて違うと バランス総攻撃！</div>
       <p style="margin:4px 0 6px; font-size:var(--fs-xs); color:var(--ink);">食べた仲間の栄養は胃袋に最大3つたまります。3枠がすべて異なる栄養（たんぱく質・炭水化物・ビタミン等）になると、戦闘中に大威力の「バランス総攻撃！」が使えます。</p>
+      <p style="margin:4px 0 6px; font-size:var(--fs-xs); color:var(--ink);">バランスボーナス： 栄養の種類が 2種類そろうと連携攻撃 +5%、3種類そろうと +10% 強くなります。偏っても弱くはならないので、好きな食べ物を自由に組み合わせて大丈夫です。</p>
       <div class="nutrition-note-current-status">
         <strong>現在の胃袋のアドバイス：</strong>
         <span>${biasText ? biasText + '。' : ''}${recoveryText}</span>
+        <span>${bonusStatusText}</span>
       </div>
     </div>
   `;
@@ -855,6 +872,11 @@ function updateNutritionStatusUI(): void {
   const counts = new Map<Nutrient, number>();
   assessment.nutrients.forEach((n) => counts.set(n, (counts.get(n) || 0) + 1));
   const chips = NUTRIENT_IDS.filter(n => counts.has(n)).map(n => `<span class="nutrition-chip nutrition-${n}">${NUTRIENT_NAMES[n]} ×${counts.get(n)}</span>`).join('');
+  // バランスボーナス: 栄養の種類がそろっているときだけ、今のボーナスを小さく見せる
+  const balanceBonusRate = getNutritionBalanceBonusRate(nutrientBuffer);
+  const bonusChip = balanceBonusRate > 0
+    ? `<span class="nutrition-bonus-chip">連携ボーナス +${Math.round(balanceBonusRate * 100)}%</span>`
+    : '';
 
   // 2026/11/09 改修: 詳細や操作ボタンを押し下げないよう、カルテ本体は1行のコンパクト表示に集約。
   // ルール(3枠すべて違うと バランス総攻撃！)やアドバイスは「栄養メモを読む」内で詳しく案内する。
@@ -864,6 +886,7 @@ function updateNutritionStatusUI(): void {
         <span class="nutrition-status-title-badge">栄養カルテ</span>
         <strong class="nutrition-state-${stateClass}">${visibleStateText}</strong>
         <div class="nutrition-chips">${chips || '<span class="nutrition-empty">からっぽ</span>'}</div>
+        ${bonusChip}
       </div>
       <button class="nutrition-note-button" type="button" onclick="openNutritionNotes()" title="栄養メモとルールを読む">栄養メモを読む</button>
     </div>
@@ -877,6 +900,8 @@ window.startNutritionTutorial = startNutritionTutorial;
 window.updateNutritionBattleUI = updateNutritionBattleUI;
 window.getNutritionBuffer = () => nutrientBuffer.slice();
 window.getNutritionDisplayName = (n: string) => NUTRIENT_NAMES[n as Nutrient] || n;
+// 2026/12/02 追加(豆知識の見直し): 捕獲時の豆知識に「この子を食べるとどの栄養がとれるか」を付けるために公開する
+window.getNutrientOfFighter = getNutrientOfFighter;
 window.assessNutrition = assessNutrition;
 window.canRecoverNutritionBalance = canRecoverNutritionBalance;
 window.isBalancedNutrition = isBalancedNutrition;
@@ -890,13 +915,13 @@ function announceNutritionTransition(before: NutritionAssessment, after: Nutriti
   }
 }
 
-/** 食べた仲間の主な栄養 */
-function getNutrientOfFighter(fighter: Fighter): Nutrient {
-  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+/** モンスター名から、その食材の主な栄養を引く。個別割り当てが無い名前は null。 */
+function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | null {
+  if (!name) return null;
   // 32体の食材モンスターに栄養を個別割り当てする。食材カテゴリは鮮度・食中毒判定用、
   // こちらは胃袋に入る栄養と連携攻撃属性用なので、同じカテゴリ内でも差を持たせられる。
   const assigned: Record<string, Nutrient> = {
-    'チョコおばけ': 'fat', 'ホールケーキ王': 'fat', 'ドーナツリング': 'fat',
+    'チョコドロップ': 'fat', 'バースデーケーキ王': 'fat', 'ドーナツリング': 'fat',
     'いちごタルト姫': 'fat', 'もりのぬし': 'fat',
     '抹茶ロール': 'carb', '大福おばけ': 'carb', 'たい焼き忍者': 'carb',
     'みたらし団子三兄弟': 'carb', '羊羹将軍': 'carb',
@@ -910,12 +935,53 @@ function getNutrientOfFighter(fighter: Fighter): Nutrient {
     'くるくるクロワッサン': 'carb', 'メロンパンぼうや': 'carb',
     'あんぱん地蔵': 'carb', 'くいしんぼうバゲット': 'carb',
   };
-  if (name && assigned[name]) return assigned[name];
+  return assigned[name] || null;
+}
+window.getNutrientOfMonsterName = getNutrientOfMonsterName;
+
+/** 食べた仲間の主な栄養 */
+function getNutrientOfFighter(fighter: Fighter): Nutrient {
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  const assignedNutrient = getNutrientOfMonsterName(name);
+  if (assignedNutrient) return assignedNutrient;
   const cat = (typeof getFoodCategory === 'function') ? getFoodCategory(fighter) : null;
   if (cat === FOOD_CATEGORY.MEAT || cat === FOOD_CATEGORY.SEAFOOD) return 'protein';
   if (cat === FOOD_CATEGORY.FRUIT) return 'vitamin';
   return 'carb';
 }
+
+/** 栄養素の「からだでの働き」(図鑑の栄養メモ用。一般的な働きを短く書いたもの) */
+const NUTRIENT_BODY_ROLE_TEXT: Record<Nutrient, string> = {
+  protein: '筋肉や臓器、血など、からだをつくる材料になる。不足すると体力が落ちやすい。',
+  carb: 'からだと脳を動かすエネルギー源。ごはん・パン・いもなどに多い。',
+  fat: 'エネルギーをためたり、体温を保ったりする。とりすぎには注意。',
+  vitamin: 'からだの調子を整える手伝いをする。野菜や果物に多い。',
+  mineral: '骨や歯、血などをつくる材料。鉄やカルシウムなどが含まれる。',
+};
+
+/**
+ * 図鑑の栄養メモ用データ。その食材の主な栄養と、連携での役割・からだでの働きを返す。
+ * 個別割り当てが無いモンスターは、食材カテゴリから推定する(食べたときに実際に入る栄養と同じ決め方)。
+ */
+function getDexNutrientMemoData(monsterName: string): { nutrient: Nutrient; nutrientName: string; icon: string; roleText: string; bodyRoleText: string } | null {
+  if (!monsterName) return null;
+  let nutrient = getNutrientOfMonsterName(monsterName);
+  if (!nutrient && typeof getFoodCategory === 'function') {
+    const cat = getFoodCategory({ name: monsterName } as Fighter);
+    if (cat === FOOD_CATEGORY.MEAT || cat === FOOD_CATEGORY.SEAFOOD) nutrient = 'protein';
+    else if (cat === FOOD_CATEGORY.FRUIT) nutrient = 'vitamin';
+    else nutrient = 'carb';
+  }
+  if (!nutrient) return null;
+  return {
+    nutrient,
+    nutrientName: NUTRIENT_NAMES[nutrient],
+    icon: NUTRIENT_ICONS[nutrient],
+    roleText: NUTRIENT_ROLE_TEXT[nutrient],
+    bodyRoleText: NUTRIENT_BODY_ROLE_TEXT[nutrient],
+  };
+}
+window.getDexNutrientMemoData = getDexNutrientMemoData;
 
 /** 栄養を胃袋の中身に入れる(最大数を超えたら古いものから捨てる) */
 function addNutrient(n: Nutrient): void {
@@ -992,28 +1058,73 @@ const NUTRIENT_COMBO_TABLE: Record<string, NutrientComboDef> = {
   'mineral+vitamin': { id: 'refresh',        name: 'リフレッシュ',      desc: '弱体解除+HP25%回復', dmgMult: 1.00, healPct: 0.25, cleanse: true, ready: true },
 };
 
-/** 敵の主要な個別弱点定義 */
-const ENEMY_SPECIFIC_WEAKNESS: Record<string, Nutrient> = {
-  '羊羹将軍': 'mineral',
-  // 2026/11/21 変更: ビタミン → ミネラル。イベント難破船で本物の戦闘のボスになったため。塩にはカビを抑える力がある(塩漬け・梅干し)
-  'カビカビ船長': 'mineral',
-  // 第2章のボス。ビタミン(野菜・果物)で、棚の奥に忘れられた食べ物たちの「新鮮さ」を取りもどす
-  'たな卸し大佐': 'vitamin',
-  'ホールケーキ王': 'mineral',
-  'キングサーモン': 'fat',
-  '大福おばけ': 'mineral',
-  'くるくるクロワッサン': 'protein',
-  'パイナップル鎧武者': 'fat',
-  'もりのぬし': 'protein',
-  '黒蜜の記憶喰らい': 'vitamin',
-  // 2026/11/20 追加: ステージ14〜16のボス(通常の敵は属性ルールのまま)
-  'キーンとひめ': 'vitamin',
-  '高野豆腐将軍': 'vitamin',
-  '龍のひげ飴の精': 'mineral',
-  // 菌王は段階ごとに弱点が変わる(胃袋の栄養を切りかえて戦う)。①炭水化物 → ②脂質 → ③ミネラル
-  'ベタベタ菌王': 'carb',
-  'ぷくぷく菌王': 'fat',
-  'のこりび菌王': 'mineral',
+/**
+ * 敵の弱点の決め方 (2026/12/03 統一): 「その食べ物に不足しがちな栄養 = 弱点」。
+ * 以前は種類ごとの対応(肉=脂質、魚介=ビタミン等)に栄養学的な理由が無く、
+ * プレイヤーが弱点を予測できなかった。不足しがちな栄養で統一すれば、
+ * 食べ物の種類を見ただけで弱点がだいたい予測でき、理由も説明できる。
+ * 決め方の優先順位: 個別指定(理由つき) → 食べ物の種類 → 属性フォールバック。
+ * 弱点の数値(追加ダメージ率 NUTRIENT_WEAKNESS_BONUS_RATE など)は変えていない。
+ * reason は図鑑の栄養メモで弱点と一緒に見せる文。hint は未発見のときに
+ * 出す手がかりで、栄養の名前そのものは伏せ、働き(役割)だけで伝える。
+ */
+interface EnemyWeaknessRule {
+  nutrient: Nutrient;
+  reason: string;
+  hint: string;
+}
+
+/** 食べ物の種類ごとの弱点。「不足しがちな栄養」で統一してある */
+const ENEMY_WEAKNESS_BY_CATEGORY: Record<string, EnemyWeaknessRule> = {
+  // お菓子・乳製品: 砂糖と脂が中心で、タンパク質が不足しがち
+  dairy:   { nutrient: 'protein', reason: 'お菓子は砂糖と脂が中心で、タンパク質が不足しがち', hint: 'お菓子は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  // 果物: タンパク質がほとんど入っていない
+  fruit:   { nutrient: 'protein', reason: '果物はタンパク質がほとんど入っていない', hint: '果物は「からだをつくる栄養」がほとんど入っていない。その栄養が弱点のはず' },
+  // 魚介: 炭水化物がほとんど入っていない
+  seafood: { nutrient: 'carb',    reason: '魚介は炭水化物がほとんど入っていない', hint: '魚介は「エネルギーのもとになる栄養」がほとんど入っていない。その栄養が弱点のはず' },
+  // 肉: タンパク質と脂は豊富だけど、ビタミン(とくにC)が不足しがち
+  meat:    { nutrient: 'vitamin', reason: '肉はタンパク質と脂は豊富だけど、ビタミン（とくにC）が不足しがち', hint: '肉は「からだの調子を整える栄養」が不足しがち。その栄養が弱点のはず' },
+  // パン: 炭水化物が中心で、ミネラルが不足しがち
+  bread:   { nutrient: 'mineral', reason: 'パンは炭水化物が中心で、ミネラルが不足しがち', hint: 'パンは「骨や血をつくる栄養」が不足しがち。その栄養が弱点のはず' },
+};
+
+/**
+ * 個別指定。種類ルールでは決まらない・決めてはいけない相手だけを置く。
+ * 種類ルールで説明できる相手(羊羹将軍・バースデーケーキ王・大福おばけ=お菓子、
+ * パイナップル鎧武者=果物、くるくるクロワッサン=パン、もりのぬし=お菓子の種類表)
+ * は個別指定を外し、種類ルールに寄せた。
+ */
+const ENEMY_SPECIFIC_WEAKNESS_RULES: Record<string, EnemyWeaknessRule> = {
+  // おにぎり(ごはん)は炭水化物が中心。属性(闇)で決めると「炭水化物が弱点」に
+  // なって食べ物としての説明がつかないため、不足しがちな栄養で個別に決める
+  'おにぎりロード': { nutrient: 'protein', reason: 'おにぎり（ごはん）は炭水化物が中心で、タンパク質が不足しがち', hint: 'ごはんは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  // 栗はでんぷん(炭水化物)が中心で、タンパク質が少なめ。おにぎりロードと同じ理由で個別に決める
+  'マロンライダー': { nutrient: 'protein', reason: '栗はでんぷん（炭水化物）が中心で、タンパク質が少なめ', hint: '栗は「からだをつくる栄養」が少なめ。その栄養が弱点のはず' },
+  // ケーキ(甘いもの)なので種類ルール(お菓子→タンパク質)と同じ。種類表に名前が無いボスのため個別に置く
+  'ダークモンブラン': { nutrient: 'protein', reason: 'ケーキなどの甘いものは、タンパク質が不足しがち', hint: '甘いケーキは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  // 塩(ミネラル)にはカビを抑える力がある。塩漬けや梅干しが保存食になるのと同じ理屈
+  'カビカビ船長': { nutrient: 'mineral', reason: '塩（ミネラル）にはカビを抑える力がある', hint: 'カビは塩に弱いらしい' },
+  // 第2章のボス。長く棚に置かれた食べ物は、時間とともにビタミンが失われていく
+  'たな卸し大佐': { nutrient: 'vitamin', reason: '長く棚に置かれた食べ物は、ビタミンが失われて不足している', hint: '長く置かれた食べ物は「からだの調子を整える栄養」が失われがち。その栄養が弱点のはず' },
+  // ステージ14〜16のボス(通常の敵は属性ルールのまま)
+  'キーンとひめ': { nutrient: 'vitamin', reason: 'アイスや氷のお菓子は、ビタミンがほとんど入っていない', hint: '氷のお菓子は「からだの調子を整える栄養」がほとんど入っていない。その栄養が弱点のはず' },
+  '高野豆腐将軍': { nutrient: 'vitamin', reason: '豆腐はタンパク質が豊富だけど、ビタミンCがほとんど入っていない', hint: '豆腐は「からだの調子を整える栄養」の一部が入っていない。その栄養が弱点のはず' },
+  '龍のひげ飴の精': { nutrient: 'mineral', reason: '飴は砂糖だけなので、ミネラルが不足している', hint: '飴は「骨や血をつくる栄養」が入っていない。その栄養が弱点のはず' },
+  // 菌王は段階ごとに弱点が変わる必殺ギミック(胃袋の栄養を切りかえて戦う)。①炭水化物 → ②脂質 → ③ミネラル
+  'ベタベタ菌王': { nutrient: 'carb',    reason: '菌は糖（炭水化物）をエサに増えるので、その連携で増殖のバランスが崩れる', hint: '菌は糖をエサに増えるらしい' },
+  'ぷくぷく菌王': { nutrient: 'fat',     reason: '菌の体は脂の膜でできているので、脂質の連携が効く', hint: '菌の体は脂の膜でできているらしい' },
+  'のこりび菌王': { nutrient: 'mineral', reason: 'ミネラル（塩分）は菌の増殖を抑える', hint: '塩分は菌を抑えるらしい' },
+};
+
+/** 属性フォールバック。食べ物でない相手(菌・精霊など)用に残してある */
+const ENEMY_WEAKNESS_BY_ELEMENT: Record<string, EnemyWeaknessRule> = {
+  fire:   { nutrient: 'mineral', reason: 'ミネラルは熱で壊れないので、燃える相手に効く', hint: '燃える相手は、熱で壊れない栄養が苦手らしい' },
+  nature: { nutrient: 'protein', reason: '植物はタンパク質が不足しがち', hint: '植物は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  water:  { nutrient: 'fat',     reason: '脂質は水に溶けないので、水の相手に効く', hint: '水の相手は、水に溶けない栄養が苦手らしい' },
+  dark:   { nutrient: 'carb',    reason: '菌は糖（炭水化物）をエサに増えるので、その連携で増殖のバランスが崩れる', hint: '闇の相手は、糖の栄養と相性が悪いらしい' },
+};
+const ENEMY_WEAKNESS_DEFAULT_RULE: EnemyWeaknessRule = {
+  nutrient: 'vitamin', reason: 'ビタミンは多くの食べ物で不足しがち', hint: '食べ物には不足しがちな栄養があって、それが弱点になるよ',
 };
 
 const NUTRIENT_ICONS: Record<Nutrient, string> = {
@@ -1024,28 +1135,38 @@ const NUTRIENT_ICONS: Record<Nutrient, string> = {
   mineral: '🧂',
 };
 
-function getEnemyNutrientWeakness(enemyType: any): Nutrient {
-  if (!enemyType) return 'carb';
-  const name = enemyType.name || '';
-  if (ENEMY_SPECIFIC_WEAKNESS[name]) return ENEMY_SPECIFIC_WEAKNESS[name]!;
-
-  // 2026/11/19 修正(重大): 以前は FOOD_CATEGORY.SWEETS / VEGETABLE という「存在しない項目」と比べていた。
-  // 敵は foodCategory を持たない(undefined)ので「undefined === undefined」が真になり、
-  // 個別の指定が無い敵は全員「弱点=ミネラル」になっていた(下の属性ごとのルールが一度も働かなかった)。
-  // → 食べ物の種類が分かる敵だけ種類で決め、それ以外は属性で決める。存在しない項目は外した。
-  const cat = enemyType.foodCategory;
-  if (cat !== undefined && cat !== null && typeof FOOD_CATEGORY !== 'undefined') {
-    if (cat === FOOD_CATEGORY.MEAT) return 'fat';
-    if (cat === FOOD_CATEGORY.SEAFOOD) return 'vitamin';
-    if (cat === FOOD_CATEGORY.BREAD) return 'mineral';
-    if (cat === FOOD_CATEGORY.FRUIT) return 'protein';
+/**
+ * 敵の食べ物の種類を返す。type に直接入っている場合を優先し、無ければ名前から
+ * 種類表(FOOD_CATEGORY_TABLE)を引く。2026/11/19 の重大バグ(種類が未設定の敵が
+ * 全員ミネラルになっていた)の教訓: 実際の ENEMY_TYPES は foodCategory を持たない
+ * ので、名前引きをしないと種類ルールが永遠に働かない。名前引きは
+ * getDexNutrientMemoData が使っているのと同じ方法(getFoodCategory に名前だけの
+ * ダミーを渡す)。
+ */
+function resolveEnemyFoodCategory(enemyType: any): string | null {
+  if (!enemyType) return null;
+  if (enemyType.foodCategory !== undefined && enemyType.foodCategory !== null) return enemyType.foodCategory;
+  if (enemyType.name && typeof getFoodCategory === 'function') {
+    return getFoodCategory({ name: enemyType.name } as Fighter);
   }
-  const el = enemyType.element;
-  if (el === 'fire') return 'mineral';
-  if (el === 'nature') return 'protein';
-  if (el === 'water') return 'fat';
-  if (el === 'dark') return 'carb';
-  return 'vitamin';
+  return null;
+}
+
+/** 敵の弱点と、その理由・ヒントを返す。図鑑の栄養メモ表示にも使う */
+function getEnemyWeaknessInfo(enemyType: any): EnemyWeaknessRule {
+  if (!enemyType) return { nutrient: 'carb', reason: '', hint: ENEMY_WEAKNESS_DEFAULT_RULE.hint };
+  const name = enemyType.name || '';
+  const specific = ENEMY_SPECIFIC_WEAKNESS_RULES[name];
+  if (specific) return specific;
+  const cat = resolveEnemyFoodCategory(enemyType);
+  if (cat && ENEMY_WEAKNESS_BY_CATEGORY[cat]) return ENEMY_WEAKNESS_BY_CATEGORY[cat]!;
+  const byElement = ENEMY_WEAKNESS_BY_ELEMENT[enemyType.element as string];
+  if (byElement) return byElement;
+  return ENEMY_WEAKNESS_DEFAULT_RULE;
+}
+
+function getEnemyNutrientWeakness(enemyType: any): Nutrient {
+  return getEnemyWeaknessInfo(enemyType).nutrient;
 }
 
 /**
@@ -1078,12 +1199,38 @@ function triggerNormalAllOut(): void {
 window.triggerNormalAllOut = triggerNormalAllOut;
 
 window.getEnemyNutrientWeakness = getEnemyNutrientWeakness;
+window.getEnemyWeaknessInfo = getEnemyWeaknessInfo;
 window.NUTRIENT_ICONS = NUTRIENT_ICONS;
 window.triggerAllOutFromNutrition = triggerAllOutFromNutrition;
 
 
 /** コンボ×弱点のダメージ乗算上限 (フルコース2.00×弱点1.25 = 2.50 が収まる値) */
 const COMBO_WEAKNESS_MULT_CAP = 2.50;
+
+// ===== バランスボーナス (2026/12/03 追加: 栄養を学べる要素) =====
+// 胃袋の栄養の「種類」がそろうほど、連携攻撃が少しだけ強くなる上乗せボーナス。
+// 設計: 下げる調整は入れない(偏っても今まで通り)。種類が2つで+5%、3つで+10%が上限。
+// 連携倍率への適用は battle-coop.ts 側で行い、最終倍率は既存の上限
+// COMBO_WEAKNESS_MULT_CAP(2.50)で丸められるため、このボーナスが上限と喧嘩することはない
+// (最大でも フルコース2.00 × 1.10 = 2.20 で、上限の内側に収まる)。
+const NUTRITION_BALANCE_BONUS_MAX = 0.10;
+
+/** 胃袋の栄養の種類数から、バランスボーナス率を返す (0 / 0.05 / 0.10)。 */
+function getNutritionBalanceBonusRate(buffer: readonly Nutrient[] = nutrientBuffer): number {
+  const valid = (buffer || []).filter((n): n is Nutrient => !!n && (NUTRIENT_IDS as readonly string[]).includes(n));
+  const recent = valid.slice(-NUTRIENT_BUFFER_MAX);
+  const distinct = new Set(recent).size;
+  if (distinct >= 3) return 0.10;
+  if (distinct === 2) return 0.05;
+  return 0;
+}
+window.getNutritionBalanceBonusRate = getNutritionBalanceBonusRate;
+
+/** 連携プランに、現在の胃袋から計算したバランスボーナス率を持たせる (dmgMult 自体は変えない)。 */
+function attachNutritionBalanceBonus(plan: NutrientComboPlan): NutrientComboPlan {
+  plan.balanceBonusRate = getNutritionBalanceBonusRate(nutrientBuffer);
+  return plan;
+}
 
 /** 選択されている胃袋スロットのインデックス配列 (0〜2) */
 let selectedNutrientSlotIndices: number[] = [];
@@ -1117,6 +1264,8 @@ interface NutrientComboPlan {
   nutrientsToSpend: Nutrient[];
   ready: boolean;
   isBalanced: boolean;
+  /** バランスボーナス率 (0 / 0.05 / 0.10)。dmgMult には含めず、実行時に上乗せする。 */
+  balanceBonusRate?: number;
   // コンボの追加効果(定数表 NUTRIENT_COMBO_TABLE から引き継ぐ。単発・フルコースでは無いこともある)
   id?: string;
   atkBuff?: number;
@@ -1132,7 +1281,7 @@ interface NutrientComboPlan {
 function buildSingleNutrientPlan(n: Nutrient, balanced: boolean): NutrientComboPlan {
   const el = NUTRIENT_ALLOUT_ELEMENT[n] || 'fire';
   const def = NUTRIENT_SINGLE_TABLE[n];
-  return {
+  return attachNutritionBalanceBonus({
     kind: 'single',
     name: balanced ? 'バランス総攻撃' : def.name,
     desc: balanced ? 'バランス良好！' : def.desc,
@@ -1148,7 +1297,7 @@ function buildSingleNutrientPlan(n: Nutrient, balanced: boolean): NutrientComboP
     healPct: balanced ? undefined : def.healPct,
     cleanse: balanced ? undefined : def.cleanse,
     motionStyle: balanced ? undefined : def.motionStyle,
-  };
+  });
 }
 
 function getNutrientComboPlan(): NutrientComboPlan | null {
@@ -1176,7 +1325,7 @@ function getNutrientComboPlan(): NutrientComboPlan | null {
 
     if (n1 === n2) {
       const def = NUTRIENT_COMBO_TABLE['double']!;
-      return {
+      return attachNutritionBalanceBonus({
         kind: 'combo',
         name: `ダブル${NUTRIENT_NAMES[n1]}`,
         desc: def.desc,
@@ -1186,13 +1335,13 @@ function getNutrientComboPlan(): NutrientComboPlan | null {
         nutrientsToSpend: [n1, n2],
         ready: def.ready,
         isBalanced: false,
-      };
+      });
     }
 
     const key = [n1, n2].sort().join('+');
     const def = NUTRIENT_COMBO_TABLE[key];
     if (def) {
-      return {
+      return attachNutritionBalanceBonus({
         kind: 'combo',
         name: def.name,
         desc: def.desc,
@@ -1210,7 +1359,7 @@ function getNutrientComboPlan(): NutrientComboPlan | null {
         cleanse: def.cleanse,
         turns: def.turns,
         id: def.id,
-      };
+      });
     }
   }
 
@@ -1224,7 +1373,7 @@ function getNutrientComboPlan(): NutrientComboPlan | null {
 
     if (distinct.size === 3) {
       const def = NUTRIENT_COMBO_TABLE['full_course']!;
-      return {
+      return attachNutritionBalanceBonus({
         kind: 'full_course',
         name: def.name,
         desc: def.desc,
@@ -1237,12 +1386,25 @@ function getNutrientComboPlan(): NutrientComboPlan | null {
         healPct: def.healPct,
         atkDebuff: def.atkDebuff,
         id: def.id,
-      };
+      });
     }
   }
 
   return null;
 }
+
+/**
+ * 空の栄養スロットを押したときの案内。
+ * 2026/12/02 追加: 空きスロットは押せない(span・pointer-events: none)だったため、
+ * タップがパネルをすり抜けて戦闘画面の「タップでこうげき」に届き、ふつうの攻撃が出ていた。
+ * スロット自体をボタンにして、ここでは攻撃せず、栄養の貯め方だけ案内する。
+ */
+function showEmptyNutritionSlotHint(): void {
+  if (typeof window.showToast === 'function') {
+    window.showToast('ここには まだ栄養がないよ。食べて 胃袋にためよう！');
+  }
+}
+window.showEmptyNutritionSlotHint = showEmptyNutritionSlotHint;
 
 function toggleNutrientSlotSelection(slotIdx: number): void {
   if (slotIdx < 0 || slotIdx >= nutrientBuffer.length) return;

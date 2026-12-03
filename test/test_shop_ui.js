@@ -1,0 +1,118 @@
+/**
+ * test/test_shop_ui.js — 店UIの使いやすさ改善 (2026/12/03 追加)
+ *
+ * 実行方法: node test/test_shop_ui.js
+ * 重い処理なし。ソース文字列を読む静的チェック+横向き寸法の数値確認。
+ * 背景: プレイヤーから「ダイヤショップとか、島にある店の売ってるUIが使いにくい」
+ * という意見があった。客観的に確認できた問題と、その修正が入っているかを見る:
+ *   1. 横向き(914×331)で店の一覧パネルが約100pxしか見えなかった
+ *      → 横向きでは左カラム(店名・セリフ・でる)+右カラム(一覧 全高)の2カラムにする
+ *   2. タブ/カテゴリボタンが44px未満だった(.btnではないため基盤ルールが効かない)
+ *   3. 買う/選ぶたびに一覧のスクロールが先頭に戻っていた → 位置を保つ
+ *   4. ダイヤの買い物が1タップ即購入だった → 確認ダイアログを挟む(コインは従来どおり)
+ *   5. ガチャのタブに古い価格(コイン30)が残っていた(実際は300) → 定数から出す
+ *   6. 村の店モーダルのボタンが44px未満だった → min-height:44px
+ *   7. どうぐやのカテゴリ判定が品名の文字列依存だった → 行のクラスで判定する
+ * 商品・価格・効果は変えていないこともあわせて確認する。
+ */
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const css = read('css/style.css');
+const html = read('index.html');
+const shopSrc = read('js/island-shop.ts');
+const fusionSrc = read('js/island-fusion.ts');
+const villageSrc = read('js/village-town.ts');
+
+let passed = 0, failed = 0;
+function check(label, ok, detail) {
+  if (ok) { passed++; console.log(`  [PASS] ${label}`); }
+  else { failed++; console.log(`  [FAIL] ${label}${detail ? '\n         ' + detail : ''}`); }
+}
+
+// CSSのコメントを除いた本文(コメント内の数値・色を拾わないため)
+const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+
+// --- 1. 横向きの店レイアウト ---
+const landIdx = cssCode.indexOf('.island-shop-screen .shop-list-panel');
+check('横向き用の店レイアウト(.island-shop-screen .shop-list-panel)がある', landIdx >= 0);
+const landBlock = landIdx >= 0 ? cssCode.slice(cssCode.lastIndexOf('@media', landIdx), cssCode.indexOf('\n}', landIdx) + 2 + 400) : '';
+check('横向きブロックは orientation: landscape / max-height: 520px / min-width: 701px の条件',
+  /@media \(orientation: landscape\) and \(max-height: 520px\) and \(min-width: 701px\) \{[^]*?\.island-shop-screen \.shop-list-panel/.test(cssCode));
+check('横向きでは一覧パネルが右カラム( right 指定・transform なし)',
+  /\.island-shop-screen \.shop-list-panel \{[^}]*right:\s*max\(12px/.test(cssCode) &&
+  /\.island-shop-screen \.shop-list-panel \{[^}]*transform:\s*none/.test(cssCode));
+check('横向きでは3店のパネルの max-height 制限を外す(全高で使う)',
+  /#shop-list-panel, #diamond-shop-list-panel, #fusion-shop-list-panel \{ max-height: none; \}/.test(landBlock));
+check('横向きでは でる ボタンが左下に移る',
+  /#btn-shop-exit, #btn-diamond-shop-exit, #btn-fusion-shop-exit \{[^}]*left:\s*16px/.test(landBlock));
+check('横向きブロックに #hex の直書きがない', !/#[0-9a-fA-F]{3,8}\b/.test(landBlock), (landBlock.match(/#[0-9a-fA-F]{3,8}\b/g) || []).join(','));
+
+// 横向き 914×331 での寸法を、CSSに書かれた数値から計算して重なりを見る
+{
+  const W = 914, H = 331;
+  const panelRule = (cssCode.match(/\.island-shop-screen \.shop-list-panel \{([^}]*)\}/) || [])[1] || '';
+  const widthMin = panelRule.match(/width:\s*min\((\d+)px,\s*(\d+)vw\)/);
+  const panelW = widthMin ? Math.min(Number(widthMin[1]), W * Number(widthMin[2]) / 100) : 0;
+  const panelRight = 12, panelTop = 12, panelBottom = 12;
+  const panel = { l: W - panelRight - panelW, t: panelTop, r: W - panelRight, b: H - panelBottom };
+  check('横向きの一覧パネルは高さ280px以上を確保できる(以前は約99px)', panel.b - panel.t >= 280, `panel height=${panel.b - panel.t}`);
+  // セリフ(左16px・幅 min(400px,42vw))とパネルが横に重ならない
+  const dlgW = Math.min(400, W * 0.42);
+  check('横向きでセリフ欄(左カラム)と一覧パネルが重ならない', 16 + dlgW < panel.l, `dialogue right=${16 + dlgW}, panel left=${panel.l}`);
+  // でるボタン(左16px・概算幅130px)とパネルが重ならない
+  check('横向きで でる ボタンと一覧パネルが重ならない', 16 + 130 < panel.l, `panel left=${panel.l}`);
+}
+
+// --- 2. タップ対象の大きさ ---
+{
+  const tabRule = (cssCode.match(/\.shop-tab-btn \{([^}]*)\}/) || [])[1] || '';
+  check('.shop-tab-btn は min-height: 44px', /min-height:\s*44px/.test(tabRule), tabRule.replace(/\s+/g, ' ').slice(0, 120));
+  const catRule = (cssCode.match(/\.shop-category-btn \{([^}]*)\}/) || [])[1] || '';
+  check('.shop-category-btn は min-height: 44px', /min-height:\s*44px/.test(catRule), catRule.replace(/\s+/g, ' ').slice(0, 120));
+}
+
+// --- 3. スクロール位置の保持 ---
+check('どうぐや: 再描画でパネルのスクロール位置を戻している',
+  /const prevScrollTop = shopPanel \? shopPanel\.scrollTop : 0;/.test(shopSrc) &&
+  (shopSrc.match(/shopPanel\.scrollTop = prevScrollTop;/g) || []).length >= 2);
+check('ダイヤショップ: 再描画でパネルのスクロール位置を戻している',
+  /diamondPanel\.scrollTop = prevScrollTop;/.test(shopSrc));
+check('合成屋: パネルと候補グリッドのスクロール位置を戻している',
+  /fusionPanel\.scrollTop = prevPanelScrollTop;/.test(fusionSrc) &&
+  /newGrid\.scrollTop = prevGridScrollTop;/.test(fusionSrc));
+
+// --- 4. ダイヤ購入の確認 ---
+check('ダイヤ購入の確認ヘルパー confirmDiamondPurchase がある',
+  /function confirmDiamondPurchase\(/.test(shopSrc) && /openConfirmDialog/.test(shopSrc));
+for (const [label, fn] of [['もういっかい！', 'buyCatchInsurance'], ['けいけんブースト', 'buyExpBoost'], ['レア食材ガチャ', 'buyRareFoodGacha'], ['あまい香り', 'buySweetScent']]) {
+  check(`ダイヤ商品「${label}」は確認を挟んでから買う`, new RegExp(`confirmDiamondPurchase\\([^;]*${fn}\\)`).test(shopSrc));
+  check(`買う処理 ${fn} 自体は残っている`, new RegExp(`function ${fn}\\(`).test(shopSrc));
+}
+
+// --- 5. ガチャの価格表記 ---
+check('ガチャのタブ価格は定数 GACHA_COST_EQUIP から出す',
+  /tabEquipBtn\.textContent = `そうびガチャ \(コイン\$\{GACHA_COST_EQUIP\}\)`/.test(shopSrc));
+check('index.html のタブに古い価格(コイン30)が残っていない',
+  !/id="tab-equip"[^>]*>そうびガチャ \(コイン30\)/.test(html));
+
+// --- 6. 村の店モーダルのボタン ---
+check('村の店: 買うボタンが min-height:44px', /min-width:92px;min-height:44px;/.test(villageSrc));
+check('村の店: とじるボタンが min-height:44px', /data-vt="close" style="[^"]*min-height:44px/.test(villageSrc));
+
+// --- 7. どうぐやのカテゴリ判定はクラスで行う ---
+check('カテゴリ判定が品名の文字列ではなく行のクラスで行われる',
+  /classList\.contains\('shop-fishing-row'\)/.test(shopSrc) &&
+  !/text\.includes\('つりざお'\)/.test(shopSrc));
+check('「かざりもの」見出し行もデコカテゴリに付く', /shop-section-title shop-decoration-row/.test(shopSrc));
+
+// --- 商品・価格は変えていない ---
+check('どうぐやの価格は従来どおり(きずぐすり15/ふっかつ40/MP20)',
+  /const POTION_PRICE\s*=\s*15;/.test(shopSrc) &&
+  /const REVIVE_PRICE\s*=\s*40;/.test(shopSrc) &&
+  /const MP_POTION_PRICE\s*=\s*20;/.test(shopSrc));
+
+console.log(`\n店UIのテスト: ${passed}件 合格 / ${failed}件 不合格`);
+process.exit(failed ? 1 : 0);

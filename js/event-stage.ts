@@ -1,7 +1,7 @@
 /**
  * event-stage.ts — イベントステージ「実りのオアシス島」
  * 
- * 島の右側にあった「たい肥の丘（丘くん）」と「旅のひろい屋」が移住した、
+ * 島の右側にあった「旅のひろい屋」が移住した、
  * 豊かな海と青空に浮かぶ円形の秘密のオアシス島。
  * 
  * 【特徴・遊びの要素】
@@ -10,11 +10,9 @@
  *    お宝と実りを狙って海賊ゾンビが徘徊！
  *    プレイヤーを見つけると赤くブルブル激しく震えてタメてから、急ダッシュで猛追してくる！
  *    ぶつかって倒すと、コイン・野いちご・木の実をドロップ！
- * 3. たい肥の丘（丘くん）:
- *    消費期限の切れた仲間や、ゾンビから奪還した栄養を投入して丘を育てる。
- * 4. 旅のひろい屋（実りの物々交換所）:
+ * 3. 旅のひろい屋（実りの物々交換所）:
  *    収穫した野いちご・木の実を、回復薬・復活薬・限定装備「旅人の守り」と物々交換！
- * 5. あそびかたの手引き:
+ * 4. あそびかたの手引き:
  *    桟橋の「あそびかたの手引き」看板(Z / Enter)と、ひろい屋の「あそびかたを聞く」で
  *    いつでも説明を読み返せる。初めて来た時は案内役が一度だけ説明する。
  *
@@ -58,7 +56,7 @@ interface EventGardenFoe {
 
 let eventGardenSceneActive = false;
 let eventGardenTime = 0;
-let eventGardenPromptTarget: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | null = null;
+let eventGardenPromptTarget: 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | null = null;
 let eventGardenKeyWasDown = false;
 
 // イベントステージ用の装飾・島オブジェクト保持
@@ -324,11 +322,11 @@ function openHarvestTradeModal(): void {
     if (!available) {
       if (typeof window.showDialogue === 'function') {
         window.showDialogue([
-          { name: '旅のひろい屋', text: '実りを交換するには、たい肥の丘や海賊ゾンビから「野いちご」や「木の実」を集めてきてね！' },
-          { name: '旅のひろい屋', text: '丘くんを育てるか、島をうろつく海賊ゾンビを上から踏んでたおすと手に入るよ。' },
+          { name: '旅のひろい屋', text: '実りを交換するには、海賊ゾンビから「野いちご」や「木の実」を集めてきてね！' },
+          { name: '旅のひろい屋', text: '島をうろつく海賊ゾンビを上から踏んでたおすと手に入るよ。' },
         ]);
       } else if (typeof window.showToast === 'function') {
-        window.showToast('野いちごや木の実が足りないよ。たい肥の丘や海賊ゾンビから手に入れよう！');
+        window.showToast('野いちごや木の実が足りないよ。海賊ゾンビから手に入れよう！');
       }
       return;
     }
@@ -377,7 +375,7 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
     { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。倒すと源泉が戻って、いいカビの仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
     { name: '旅のひろい屋', text: '⑤【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室のうに大王を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '④【島の施設】\n丘くんに消費期限切れの仲間を預けて育てたり、ぼくと野いちご・木の実を交換したりもできるよ。南の船かリタイアボタンでいつでも帰れるんだ。' }
+    { name: '旅のひろい屋', text: '④【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
 
@@ -401,22 +399,6 @@ function talkToForageNpcInGarden(): void {
     });
   } else {
     showEventGardenHelpDialogue();
-  }
-}
-
-/** たい肥の丘へのインタラクト処理 */
-function interactWithCompostInGarden(): void {
-  if (typeof window.showDialogue === 'function') {
-    window.showDialogue([
-      { name: '丘くん', text: '•ᴗ• (たい肥の丘は あたたかく 微笑んでいる！)' },
-      { name: '丘くん', text: '消費期限の切れた仲間を たい肥にして、オアシスの丘を育てる？' },
-    ], () => {
-      if (typeof (window as any).openCompostModal === 'function') {
-        (window as any).openCompostModal();
-      }
-    });
-  } else if (typeof (window as any).openCompostModal === 'function') {
-    (window as any).openCompostModal();
   }
 }
 
@@ -833,9 +815,7 @@ function leaveEventGardenStage(toIsland: boolean = true): void {
   });
   eventGardenParticles.length = 0;
 
-  // たい肥の丘と旅のひろい屋をシーンから退避
-  const compostHill = (window as any).compostHill;
-  if (compostHill && window.scene) window.scene.remove(compostHill);
+  // 旅のひろい屋をシーンから退避
   const forageNpc = (window as any).forageNpc;
   if (forageNpc && window.scene) {
     window.scene.remove(forageNpc);
@@ -1422,16 +1402,6 @@ function setupEventStageGarden(): void {
     eventGardenDecorations.push(mainSign);
   }
 
-  // ⑧ たい肥の丘（丘くん）の配置 (安全地帯の中央西側 x=-3.5, z=0.5)
-  const compostHill = (window as any).compostHill;
-  if (compostHill) {
-    compostHill.position.set(-3.5, 0, 0.5);
-    scene.add(compostHill);
-    if (typeof (window as any).updateCompostHillAppearance === 'function') {
-      (window as any).updateCompostHillAppearance();
-    }
-    compostHill.visible = true;
-  }
 
   // ⑨ 旅のひろい屋の配置 (安全地帯の中央東側 x=3.5, z=0.5)
   const forageNpc = (window as any).forageNpc;
@@ -1539,7 +1509,7 @@ function setupEventStageGarden(): void {
       { name: '案内', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビが島の源泉を封じ、オアシスの実りを奪ってしまいました。まず船長の影を追い払い、島の奥に現れる難破船で、本物の船長を倒そう！' },
       { name: '案内', text: `まずは外周の海賊ゾンビを8体撃退。体当たり(ぶつかる)だけで倒せます。現在の累計は ${eventGardenProgress.piratesDefeated}体です。` },
       { name: '案内', text: '8体撃退すると船長の影が出現！体当たりで3回ぶつかると、島の奥に難破船が現れます。難破船の中は迷路で、本物のカビカビ船長との戦いが待っています(おすすめ: ステージ9クリア以上)。難破船を1回クリアすると、島の左奥に第2章「忘れられた倉庫」が開きます(おすすめ: ステージ11クリア以上)。クリア後も、海賊討伐・影との再戦・難破船と倉庫のクリア報酬を目指して何度でも挑戦できます。' },
-      { name: '案内', text: '島の施設も活用しよう。丘くんに仲間を預けて丘を育てたり、旅のひろい屋と野いちご・木の実を交換したりできます。南の船からいつでも帰還できます。' },
+      { name: '案内', text: '島の施設も活用しよう。旅のひろい屋と野いちご・木の実を交換したりできます。南の船からいつでも帰還できます。' },
     ]);
   }
 }
@@ -1736,7 +1706,6 @@ function updateEventStageGarden(dt: number): void {
   updateEventGardenBoss(dt, px, pz);
 
   // ⑥ NPC・施設とのインタラクト距離チェック
-  const distCompost  = Math.hypot(px - (-3.5), pz - 0.5);
   const distForage   = Math.hypot(px - 3.5, pz - 0.5);
   const distBoat     = Math.hypot(px - 0, pz - 9.5);
   const distHelpSign = Math.hypot(px - (-1.8), pz - 9.5);
@@ -1745,7 +1714,7 @@ function updateEventStageGarden(dt: number): void {
   const distMarket = eventGardenMarketBuilt ? Math.hypot(px - EVENT_MARKET_X, pz - EVENT_MARKET_Z) : Infinity;
   const distStation = eventGardenStationBuilt ? Math.hypot(px - EVENT_STATION_X, pz - EVENT_STATION_Z) : Infinity;
 
-  let target: 'compost' | 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | null = null;
+  let target: 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | null = null;
   let hintText: string | null = null;
 
   if (distWreck <= 3.4) {
@@ -1763,9 +1732,6 @@ function updateEventStageGarden(dt: number): void {
   } else if (distHelpSign <= 2.2) {
     target = 'helpSign';
     hintText = 'Z / Enter / Space で あそびかたの手引きを読む';
-  } else if (distCompost <= 2.2) {
-    target = 'compost';
-    hintText = 'Z / Enter / Space で 丘くんに話す (たい肥)';
   } else if (distForage <= 2.2) {
     target = 'forage';
     hintText = 'Z / Enter / Space で ひろい屋と話す (実り交換)';
@@ -1797,8 +1763,6 @@ function updateEventStageGarden(dt: number): void {
       // 会話中は story.ts 側で処理
     } else if (target === 'helpSign') {
       showEventGardenHelpDialogue();
-    } else if (target === 'compost') {
-      interactWithCompostInGarden();
     } else if (target === 'forage') {
       talkToForageNpcInGarden();
     } else if (target === 'wreck') {

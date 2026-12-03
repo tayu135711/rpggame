@@ -345,8 +345,8 @@ ev(`
   var __youkan = __mk('羊羹将軍', 8 * 60);          // 賞味期限型: 賞味期限(7時間〜) / 傷む(21時間〜)
 `);
 check('期限の種類: さけにぎり坊や=消費期限型 / 羊羹将軍=賞味期限型', ev('getDeadlineType(__sake)') === 'use' && ev('getDeadlineType(__youkan)') === 'best');
-check('全32種に期限の種類が付いている(消費期限型21+賞味期限型11)',
-  ev('Object.values(FRESHNESS_TABLE).length') === 32 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 21 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 11);
+check('全64種に期限の種類が付いている(消費期限型33+賞味期限型31)',
+  ev('Object.values(FRESHNESS_TABLE).length') === 64 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 33 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 31);
 
 // -- 消費期限型 --
 check('消費期限型(25分): 状態はEXPIRED、呼び名は「もうすぐ期限」', ev('getFreshnessStatus(__sake)') === 'EXPIRED' && ev('getFreshnessLabel(__sake)') === 'もうすぐ期限');

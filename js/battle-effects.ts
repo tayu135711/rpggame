@@ -920,7 +920,9 @@ interface BossEntranceProfile {
   shake: number;
 }
 
-/** 舞台の空気に合わせ、登場方向・動き・衝撃色をボスごとに変える。 */
+/** 舞台の空気に合わせ、登場方向・動き・衝撃色をボスごとに変える。
+ *  2026/12/03: ステージ11のおにぎりロードは巨大化(高さ4.3)に合わせて
+ *  cameraDistance/cameraHeight を大きくし、登場の最後に頭まで画面へ収まるようにした。 */
 const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   4:  { caption: '荒波を割り、ケガニマンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
   5:  { caption: '幻の水面から、海の精霊が姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
@@ -928,9 +930,17 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   7:  { caption: '灼熱の海に、溶岩ステーキ王が現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
   8:  { caption: '静寂を破り、フランスパン将軍が目覚める', element: 'fire', duration: 2000, cameraDistance: 4.9, cameraHeight: 1.15, startScale: 0.16, startX: 0, startY: -0.1, startZ: 0.3, turn: 1.1, motion: 'wake', flash: '#a2773d', flashPeak: 0.2, shake: 0.045 },
   9:  { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25, turn: 0.42, motion: 'deep', flash: '#153e59', flashPeak: 0.32, shake: 0.12 },
-  11: { caption: '闇の奥で、おにぎりロードが目を覚ます', element: 'dark', duration: 2300, cameraDistance: 5.6, cameraHeight: 1.4, startScale: 0.015, startX: 0, startY: -0.35, startZ: 0.6, turn: -0.5, motion: 'shadow', flash: '#271943', flashPeak: 0.38, shake: 0.08 },
+  11: { caption: '闇の奥で、おにぎりロードが目を覚ます', element: 'dark', duration: 2300, cameraDistance: 10.4, cameraHeight: 1.9, startScale: 0.015, startX: 0, startY: -0.35, startZ: 0.6, turn: -0.5, motion: 'shadow', flash: '#271943', flashPeak: 0.38, shake: 0.08 },
   12: { caption: '森の奥から、マロンライダーが現れる', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: -1.1, startY: 0.2, startZ: 0.65, turn: -0.8, motion: 'forest', flash: '#203d25', flashPeak: 0.23, shake: 0.07 },
-  13: { caption: '記憶の夕焼けに、スイートポテトが立つ', element: 'light', duration: 2100, cameraDistance: 5.2, cameraHeight: 1.3, startScale: 0.025, startX: 0, startY: 0.55, startZ: 0.35, turn: 0.72, motion: 'memory', flash: '#70394e', flashPeak: 0.3, shake: 0.07 },
+  13: { caption: '記憶の夕焼けに、ダークモンブランが立つ', element: 'dark', duration: 2100, cameraDistance: 5.2, cameraHeight: 1.3, startScale: 0.025, startX: 0, startY: 0.55, startZ: 0.35, turn: 0.72, motion: 'memory', flash: '#70394e', flashPeak: 0.3, shake: 0.07 },
+  // 2026/12/02 追加: 終盤・イベントステージ(14〜16・101・102・104)。今まで汎用だったのを専用にする。
+  // 14・15は光のボス、16は最後のボス(ブレス持ち)。101・102・104はイベントステージのボス。
+  14: { caption: '冷たい光の中、キーンとひめが現れる', element: 'light', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 0, startY: 1.1, startZ: 0.2, turn: -0.2, motion: 'float', flash: '#e6d9a8', flashPeak: 0.24, shake: 0.06 },
+  15: { caption: '乾いた風の中、高野豆腐将軍が立つ', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: 0.3, motion: 'wake', flash: '#d9c48a', flashPeak: 0.26, shake: 0.08 },
+  16: { caption: '龍の谷の熱に、ひげ飴の精が現れる', element: 'fire', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.03, startX: 0, startY: -1.2, startZ: 1.0, turn: 0.4, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
+  101: { caption: 'カビた難破船に、カビカビ船長が現れる', element: 'fire', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: -0.9, startY: -0.2, startZ: 0.7, turn: 0.35, motion: 'surge', flash: '#8a5a3a', flashPeak: 0.28, shake: 0.08 },
+  102: { caption: '忘れられた倉庫で、たな卸し大佐が現れる', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.9, startZ: 0.4, turn: -0.3, motion: 'deep', flash: '#c8b890', flashPeak: 0.24, shake: 0.06 },
+  104: { caption: '星くずの宇宙に、うに大王が現れる', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 1.0, startY: 0.4, startZ: 0.5, turn: -0.5, motion: 'sweep', flash: '#3a6d99', flashPeak: 0.3, shake: 0.08 },
 };
 
 /** ステージ4以降のボス登場カット。登場方向・動き・着地エフェクトを舞台別にする。 */
@@ -1087,6 +1097,104 @@ window.getAttackMotionSoundRatio = getAttackMotionSoundRatio;
 const ENEMY_AIMABLE_MOTIONS = ['normal', 'spin', 'jump', 'wobble', 'roll'];
 const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'headbutt', 'doubleSlap'];
 
+/* ---------------------------------------------------------
+   近接攻撃の「相手の前まで近づいて攻撃する」動き (2026/12/03 追加)
+   要望: 電波人間の動画のように、攻撃する側が相手の前まで行って叩いて戻る。
+   いままでは、その場〜少し前へ踏み込むだけだったので、狙った相手が横にいると
+   空を切る方向へ出てしまい、「誰を攻撃しているか」も分かりにくかった。
+   方式: モーション自体の動き(updateAttackMotions の各分岐)は一切変えず、
+   着弾の瞬間に「相手の手前」に着くような移動量(travel)を別に計算して、
+   モーションの位置へ上乗せする。行動時間と着弾のタイミングは従来どおり。
+   対象外: ブレス・弾(bolt)・のしかかり(もともと大きく移動する)・全体攻撃
+   (対象が1つに決まらない)・必殺技(専用の見せ方がある)・巨大ボス
+   (おにぎりロード。専用の叩きつけが既に前に出る)。
+--------------------------------------------------------- */
+// 近づく動きを付ける近接系モーションの一覧
+const MELEE_APPROACH_TYPES = ['normal', 'spin', 'jump', 'wobble', 'roll', 'slap', 'claw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
+// 着弾の瞬間に、モーション自体の踏み込みで進んでいる量(dir に掛ける係数)。
+// 各分岐の式から、着弾の比率の時点で実際に進んでいる距離を読み取った値。
+const MELEE_APPROACH_DIR_LUNGE: Record<string, number> = {
+  spin: 0.85, wobble: 0.85, roll: 0.85, jump: 0.37,
+  slap: 0.74, claw: 0.83, headbutt: 0.94, doubleSlap: 0.8,
+};
+// 武器系(slash/thrust/clamp/smash)は dir ではなく z の固定量で踏み込む(着弾時点)
+const MELEE_APPROACH_WEAPON_LUNGE_Z: Record<string, number> = {
+  slash: 0.23, thrust: 0.28, clamp: 0.03, smash: 0.23,
+};
+
+/**
+ * 近接攻撃で「相手の前まで近づく」ための追加の移動量を計算する(純粋な計算のみ)。
+ * 戻り値の x/z は、着弾の瞬間にモーションの位置へ上乗せすべき移動量。
+ * 近づく必要が無い・対象外のときは null。
+ */
+function computeAttackApproachTravel(opts: {
+  type: string;
+  isEnemy: boolean;
+  dirX: number; dirZ: number;
+  baseX: number; baseZ: number;
+  targetX: number; targetZ: number;
+  attackerHeight: number;
+  targetHeight: number;
+  strikeRatio: number;
+}): { x: number; z: number; strikeRatio: number } | null {
+  if (MELEE_APPROACH_TYPES.indexOf(opts.type) === -1) return null;
+  // モーション自体が着弾時点で進んでいる量(ワールド単位)
+  let ownX = 0, ownZ = 0;
+  if (opts.type === 'normal') {
+    const k = opts.isEnemy ? 1.18 : 1.32; // 通常攻撃分岐の踏み込みの到達量
+    ownX = opts.dirX * k;
+    ownZ = opts.dirZ * k;
+  } else if (typeof MELEE_APPROACH_DIR_LUNGE[opts.type] === 'number') {
+    const k = MELEE_APPROACH_DIR_LUNGE[opts.type]!;
+    ownX = opts.dirX * k;
+    ownZ = opts.dirZ * k;
+  } else {
+    ownZ = MELEE_APPROACH_WEAPON_LUNGE_Z[opts.type] ?? 0;
+  }
+  // 止まる位置: 対象の中心から「対象の半径+自分の半径+少しの隙間」だけ手前。
+  // 半径は実寸の高さから推定する。巨大ボス(高さ4.3)は上限で頭打ちにして、
+  // 槌の横幅までは数えない(体の前に止まればよい)。
+  const atkR = Math.max(0.28, Math.min(0.9, opts.attackerHeight * 0.30));
+  const tgtR = Math.max(0.28, Math.min(1.35, opts.targetHeight * 0.30));
+  const stopDist = tgtR + atkR + 0.12;
+  const dx = opts.baseX - opts.targetX;
+  const dz = opts.baseZ - opts.targetZ;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.01) return null;
+  const stopX = opts.targetX + (dx / dist) * stopDist;
+  const stopZ = opts.targetZ + (dz / dist) * stopDist;
+  let travelX = stopX - (opts.baseX + ownX);
+  let travelZ = stopZ - (opts.baseZ + ownZ);
+  const travelLen = Math.hypot(travelX, travelZ);
+  if (travelLen < 0.05) return null; // すでに相手の前にいる
+  const MAX_TRAVEL = 3.4; // 想定外に長い移動で画面を横切らないための上限
+  if (travelLen > MAX_TRAVEL) {
+    travelX *= MAX_TRAVEL / travelLen;
+    travelZ *= MAX_TRAVEL / travelLen;
+  }
+  return {
+    x: travelX,
+    z: travelZ,
+    strikeRatio: Math.max(0.05, Math.min(0.95, opts.strikeRatio)),
+  };
+}
+window.computeAttackApproachTravel = computeAttackApproachTravel;
+
+/** 近づく移動の進み具合(0→1→0)。着弾の瞬間に 1 になり、モーションの終わりに 0 に戻る。 */
+function attackApproachEnvelope(t: number, strikeRatio: number): number {
+  const strike = Math.max(0.05, Math.min(0.95, strikeRatio));
+  if (t <= 0) return 0;
+  if (t < strike) {
+    const p = t / strike;
+    return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  }
+  if (t >= 1) return 0;
+  const p = (t - strike) / (1 - strike);
+  const s = p * p * (3 - 2 * p);
+  return 1 - s;
+}
+window.attackApproachEnvelope = attackApproachEnvelope;
+
 function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
@@ -1126,6 +1234,48 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     bossUltimate: !!(meta as any)?.bossUltimate,
     bossMotion: (meta as any)?.bossMotion || null,
   };
+
+  // 2026/12/03 追加: おにぎりロード(巨大ボス)の 'smash'(槌系)の動きだけは、
+  // 金の槌を大きく振りかぶって叩きつける専用モーションにする(updateAttackMotions 側で分岐)。
+  // 時間(1600ms)と着弾の比率(0.56)は 'smash' のままなので、呼び出し側の
+  // ダメージのタイミング計算(getAttackMotionStrikeDelay)は今まで通り合う。
+  if (mesh.userData.isGiantBoss && type === 'smash') {
+    mesh.userData.atkAnim.lordSmash = true;
+  }
+
+  // 2026/12/03 追加: 単体の近接攻撃は、狙った相手の前まで近づいてから当てる。
+  // 移動量だけをここで計算して atkAnim に持たせ、実際の移動は updateAttackMotions が
+  // モーションの位置へ上乗せする(行動時間・着弾のタイミングは今まで通り)。
+  const approachTarget = meta && meta.targetMesh ? meta.targetMesh : null;
+  if (approachTarget && approachTarget !== mesh && !(meta && meta.bossUltimate) && !mesh.userData.isGiantBoss) {
+    const tBaseX = approachTarget.userData && approachTarget.userData.baseX !== undefined ? approachTarget.userData.baseX : approachTarget.position.x;
+    const tBaseZ = approachTarget.userData && approachTarget.userData.baseZ !== undefined ? approachTarget.userData.baseZ : approachTarget.position.z;
+    const worldHeightOf = (m: BattleObject3DLike): number => {
+      const top = m.userData && typeof m.userData.modelTopY === 'number' ? m.userData.modelTopY : 1;
+      const sc = m.userData && typeof m.userData.baseScale === 'number' ? m.userData.baseScale : 1;
+      return Math.max(0.4, top * sc);
+    };
+    const strikeDelaysFn = typeof getAttackMotionStrikeDelays === 'function'
+      ? getAttackMotionStrikeDelays
+      : (window as any).getAttackMotionStrikeDelays;
+    const strikeDelays = typeof strikeDelaysFn === 'function' ? strikeDelaysFn(type, isEnemyAttacker) : [];
+    const lastStrike = strikeDelays[strikeDelays.length - 1];
+    const travel = computeAttackApproachTravel({
+      type,
+      isEnemy: isEnemyAttacker,
+      dirX: atkDir.x, dirZ: atkDir.z,
+      baseX: bx, baseZ: bz,
+      targetX: tBaseX, targetZ: tBaseZ,
+      attackerHeight: worldHeightOf(mesh),
+      targetHeight: worldHeightOf(approachTarget),
+      strikeRatio: duration > 0 && typeof lastStrike === 'number' ? lastStrike / duration : 0.5,
+    });
+    if (travel) {
+      mesh.userData.atkAnim.travelX = travel.x;
+      mesh.userData.atkAnim.travelZ = travel.z;
+      mesh.userData.atkAnim.travelStrike = travel.strikeRatio;
+    }
+  }
 
   // 2026/11/19 追加: 遠距離の弾の攻撃は、弾の演出(光を溜める→相手へ飛ぶ)を一緒に始める
   if (type === 'bolt') {
@@ -1245,7 +1395,7 @@ window.spawnBoltProjectileFX = spawnBoltProjectileFX;
 type EnemyMotionPool = ReadonlyArray<readonly [string, number]>;
 const ENEMY_MOTION_RULES: ReadonlyArray<{ label: string; match: RegExp; pool: EnemyMotionPool }> = [
   // おばけ・妖精・精霊・姫・分身など、ふわふわした魔法使い: 光の弾を撃つのが得意
-  { label: 'caster',  match: /おばけ|妖精|精霊|姫|分身|ゆらり|記憶喰らい/, pool: [['bolt', 5], ['wobble', 2], ['jump', 1], ['normal', 1]] },
+  { label: 'caster',  match: /おばけ|妖精|精霊|姫|分身|ゆらり|モンブラン/, pool: [['bolt', 5], ['wobble', 2], ['jump', 1], ['normal', 1]] },
   // 忍者・剣客: 跳ぶ・回る素早い動き
   { label: 'ninja',   match: /忍者|一太刀/, pool: [['jump', 4], ['spin', 4], ['normal', 1], ['roll', 1]] },
   // スライム: ぷるぷる
@@ -1434,7 +1584,7 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
     head.position.y = 0.62;
     g.add(head);
   } else if (weaponKey === 'scepter') {
-    // ホールケーキ王(ステージ1ボス)専用: 王冠ろうそく型の王笏。
+    // バースデーケーキ王(ステージ1ボス)専用: 王冠ろうそく型の王笏。
     // 金色の柄+クリーム色の球体クッションの上に、光る「ろうそくの炎」を模した
     // クリスタルを立てる。styleは'smash'(振りかぶって叩きつける)なので
     // triggerAttackMotion側のsmashモーションに合わせて縦向きに構える形状にする。
@@ -1937,6 +2087,50 @@ function playMagicForkAttackEffect(
 }
 
 /**
+ * ボスのブレス：口元に光がたまる演出(2026/12/02 追加)。
+ * のけぞりの間(発射前)に口元で光の球がだんだん大きくなる。発射(strike)と同時に消し、
+ * あとは spawnBreathSweepFX の先端の光球が引き継ぐ。光の色はブレスの属性色。
+ * 光は戦闘中の一時的な演出(markBattleTransient)として作るので、戦闘が途中で
+ * 終わっても残らない。終わったら必ず removeBreathMuzzleGlow で片付ける。
+ */
+function updateBreathMuzzleGlow(a: any, mesh: BattleObject3DLike, progress: number, element?: string | null): void {
+  if (!mesh || typeof THREE === 'undefined') return;
+  if (progress <= 0) { removeBreathMuzzleGlow(a); return; }
+  if (!a.muzzleGlow) {
+    const color = (element && ELEMENT_EFFECT_COLORS[element]) || 0x8a3fe0;
+    const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), coreMat);
+    group.add(core);
+    const glowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5 });
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), glowMat);
+    group.add(glow);
+    group.userData.coreMat = coreMat;
+    group.userData.glowMat = glowMat;
+    try { battleScene.add(group); } catch (e) { return; }
+    a.muzzleGlow = group;
+  }
+  const g = a.muzzleGlow;
+  // 発射口は spawnBreathBeamFX/spawnBreathSweepFX と同じ位置(正面に少し出す)。
+  // 体が立ち上がるのに合わせて、光も口元を追いかける。
+  const dir = a.dir || { x: 0, z: 1 };
+  const len = Math.hypot(dir.x || 0, dir.z || 0) || 1;
+  const ux = (dir.x || 0) / len;
+  const uz = (dir.z || 0) / len;
+  g.position.set(mesh.position.x + ux * 0.5, mesh.position.y + 1.05, mesh.position.z + uz * 0.7);
+  const s = 0.15 + Math.min(1, progress) * 0.85;
+  g.scale.set(s, s, s);
+  if (g.userData.coreMat) g.userData.coreMat.opacity = 0.5 + Math.min(1, progress) * 0.45;
+  if (g.userData.glowMat) g.userData.glowMat.opacity = 0.25 + Math.min(1, progress) * 0.3;
+}
+
+function removeBreathMuzzleGlow(a: any): void {
+  if (!a || !a.muzzleGlow) return;
+  try { battleScene.remove(a.muzzleGlow); disposeModel(a.muzzleGlow); } catch (e) { /* noop */ }
+  a.muzzleGlow = null;
+}
+
+/**
  * ボス必殺技: 口から放つ光線(ブレス)攻撃の演出。2026/08/16 追加(マロンライダー用)。
  * spawnUltimateWeaponFX(武器を召喚して振るう)とは別系統で、代わりに「溜め→発射→減衰」の
  * 光の柱をボスの口元からパーティ全体へ向けて伸ばす。triggerAttackMotion側の'breath'モーション
@@ -1956,7 +2150,14 @@ function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?:
   // (2026/08/16 修正: 仲間になったマロンライダーが使う場合はdir.z<0=敵側を狙うため、
   //  味方陣形の座標に固定していると敵と反対方向に発射されてしまっていた)
   const aimingAtAllies = (dir.z || 0) > 0;
-  const targetX = 0, targetZ = aimingAtAllies ? (window.ALLY_BATTLE_Z ?? 0.2) : -2.4, targetY = aimingAtAllies ? 0.65 : 0.75;
+  // 2026/12/03 変更: 敵の列が奥へ下がった(z=-2.9〜-3.8)ので、敵を狙うときの着弾点は
+  // 固定値ではなく、いちばん手前の敵の定位置に合わせる(取れなければ -3.0)。
+  const enemyLineZ = (() => {
+    const ms = (window.enemyBattleModels || []).filter((m: any) => m);
+    if (!ms.length) return -3.0;
+    return Math.max(...ms.map((m: any) => (m.userData && m.userData.baseZ !== undefined ? m.userData.baseZ : m.position.z)));
+  })();
+  const targetX = 0, targetZ = aimingAtAllies ? (window.ALLY_BATTLE_Z ?? 0.2) : enemyLineZ, targetY = aimingAtAllies ? 0.65 : 0.75;
   const dx = targetX - muzzleX, dz = targetZ - muzzleZ, dy = targetY - muzzleY;
   const fullLen = Math.max(0.5, Math.hypot(dx, dz, dy));
   const dirNorm = { x: dx / fullLen, y: dy / fullLen, z: dz / fullLen };
@@ -2034,6 +2235,403 @@ function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?:
     requestAnimationFrame(animate);
   })();
 }
+
+/**
+ * ボス必殺技の演出(2026/12/02 追加): ブレスの薙ぎ払い。
+ * 参考動画(DQモンスターズの光のブレス)のように、光のブレスがパーティの列を横に薙ぎ払う。
+ * 発射口(ボスの口元)から光の先端が味方の列を左から右へなぞっていく。
+ * 呼び出し側(battle-ui.ts のボス必殺技のダメージのループ)が同じ間隔(perTargetMs)で
+ * ダメージを入れるので、先端の位置とダメージの数字が出るタイミングが合う。
+ * 対象はブレス持ちのボス(マロンライダー、ダークモンブラン、龍のひげ飴の精、のこりび菌王)。
+ * dir.z が 1 なら味方の列を、-1 なら敵の列を薙ぎ払う(味方側の必殺技は -1 で使う)。
+ */
+function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetModels: BattleObject3DLike[], perTargetMs: number = 280, dir: { x?: number; z?: number } = { x: 0, z: 1 }): void {
+  if (!mesh || !targetModels || targetModels.length === 0) return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
+
+  // 発射口(口元あたり。dir の向きに少し出す)
+  const muzzleX = (mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x) + (dir.x || 0) * 0.5;
+  const muzzleZ = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z) + (dir.z || 0) * 0.7;
+  const muzzleY = 1.05;
+
+  // 薙ぎ払う先端の通り道: 列を左から右へ並べる(パーティも敵も並び順がそのまま左から右)
+  // 敵の列は少し高めの位置をなぞる(spawnBreathBeamFX と同じ高さ)。
+  const targetY = (dir.z || 0) > 0 ? 0.65 : 0.75;
+  const points = targetModels
+    .filter((m) => m)
+    .map((m) => ({ x: m.position.x, y: targetY, z: m.position.z }))
+    .sort((a, b) => a.x - b.x);
+  if (points.length === 0) return;
+  const n = points.length;
+  // 先端が1人目から最後の1人まで進む時間 + 最後に少し残して消える時間
+  const sweepMs = Math.max(300, (n - 1) * perTargetMs);
+  const tailMs = 200;
+  const duration = sweepMs + tailMs;
+
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.position.set(muzzleX, muzzleY, muzzleZ);
+  battleScene.add(group);
+
+  // ビーム本体(芯の白 + 属性色の外側)。spawnBreathBeamFX と同じ作りで、向きと長さを毎フレーム変える。
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 1, 10, 1, true), coreMat);
+  core.position.y = 0.5;
+  core.scale.y = 0.0001;
+  group.add(core);
+
+  const outerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.55, 1, 12, 1, true), outerMat);
+  outer.position.y = 0.5;
+  outer.scale.y = 0.0001;
+  group.add(outer);
+
+  // 先端の光球(ビームの先っぽ)。グループの先端に付けて一緒に動く。
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), headMat);
+  head.position.y = 0.0001;
+  group.add(head);
+  const headGlowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5 });
+  const headGlow = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), headGlowMat);
+  headGlow.position.y = 0.0001;
+  group.add(headGlow);
+
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const start = battleNow();
+  if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.15);
+  (function animate() {
+    const elapsed = battleNow() - start;
+    const t = Math.min(1, elapsed / duration);
+    // 先端の位置: 1人目→最後の1人へ、1人ずつ perTargetMs 間隔で進む
+    const prog = Math.min(1, elapsed / Math.max(1, sweepMs));
+    let px: number, py: number, pz: number;
+    if (n <= 1) {
+      px = points[0].x; py = points[0].y; pz = points[0].z;
+    } else {
+      const seg = Math.min(n - 2, Math.floor(prog * (n - 1)));
+      const segT = Math.min(1, prog * (n - 1) - seg);
+      px = points[seg].x + (points[seg + 1].x - points[seg].x) * segT;
+      py = points[seg].y + (points[seg + 1].y - points[seg].y) * segT;
+      pz = points[seg].z + (points[seg + 1].z - points[seg].z) * segT;
+    }
+    const dx = px - muzzleX, dy = py - muzzleY, dz = pz - muzzleZ;
+    const len = Math.max(0.5, Math.hypot(dx, dy, dz));
+    const dirVec = new THREE.Vector3(dx / len, dy / len, dz / len);
+    group.quaternion.setFromUnitVectors(upAxis, dirVec);
+    const wobble = 1 + Math.sin(battleNow() * 0.045) * 0.12;
+    core.scale.set(wobble, len, wobble);
+    outer.scale.set(0.9 + Math.sin(battleNow() * 0.03) * 0.15, len, 0.9 + Math.sin(battleNow() * 0.03) * 0.15);
+    head.position.y = len;
+    headGlow.position.y = len;
+
+    if (elapsed > sweepMs) {
+      // 最後の1人に当たってから少し残して、すっと消える
+      const fade = 1 - (elapsed - sweepMs) / tailMs;
+      coreMat.opacity = Math.max(0, 0.95 * fade);
+      outerMat.opacity = Math.max(0, 0.45 * fade);
+      headMat.opacity = Math.max(0, 0.95 * fade);
+      headGlowMat.opacity = Math.max(0, 0.5 * fade);
+    }
+
+    if (t >= 1) {
+      try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
+      return;
+    }
+    requestAnimationFrame(animate);
+  })();
+}
+window.spawnBreathSweepFX = spawnBreathSweepFX;
+
+/**
+ * ボス・味方必殺技の演出(2026/12/02 追加): 武器の斬撃・衝撃波の薙ぎ払い。
+ * ブレスの薙ぎ払い(spawnBreathSweepFX)の武器版。武器の必殺技は武器そのものが
+ * 振るわれる演出(spawnUltimateWeaponFX)だけで、ダメージの数字はほぼ同時に出ていた。
+ * ここでは武器が振り抜かれたあと、光の斬撃・衝撃波が列を左から右へなぞっていき、
+ * 通った順にダメージが入る(参考動画の光のブレスと同じ流れ)。
+ * style で見た目を変える: slash=斜めの斬撃、thrust=細い突き、smash=太い衝撃波、clamp=斬撃。
+ * 対象は武器持ちのボス(剣・ハサミ・金箸など19体)と、仲間になったときの同じ必殺技。
+ * ブレスと違い、波は列の前をなぞる(モデルの中に隠れないように少し手前に出す)。
+ */
+function spawnWeaponSweepFX(element: string, targetModels: BattleObject3DLike[], perTargetMs: number = 220, style: string = 'slash', dir: { x?: number; z?: number } = { x: 0, z: 1 }): void {
+  if (!targetModels || targetModels.length === 0) return;
+  const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
+
+  const points = targetModels
+    .filter((m) => m)
+    .map((m) => ({ x: m.position.x, y: ((dir.z || 0) > 0 ? 0.65 : 0.75), z: m.position.z }))
+    .sort((a, b) => a.x - b.x);
+  if (points.length === 0) return;
+  const n = points.length;
+  const sweepMs = Math.max(300, (n - 1) * perTargetMs);
+  const tailMs = 200;
+  const duration = sweepMs + tailMs;
+
+  // 斬撃・衝撃波の見た目: 芯の白い光 + 属性色の外側。style で形を変える。
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  battleScene.add(group);
+  const isThrust = style === 'thrust';
+  const isSmash = style === 'smash';
+  // 帯の大きさ: slash=斜めの刃、thrust=細い矢、smash=太い波
+  const bandW = isSmash ? 0.55 : isThrust ? 0.9 : 0.85;
+  const bandH = isSmash ? 1.1 : isThrust ? 0.1 : 0.5;
+  const tilt = isSmash ? 0 : isThrust ? 0 : -0.55;
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+  const core = new THREE.Mesh(new THREE.BoxGeometry(bandW, bandH, 0.06), coreMat);
+  core.rotation.z = tilt;
+  group.add(core);
+  const outerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+  const outer = new THREE.Mesh(new THREE.BoxGeometry(bandW * 1.6, bandH * 1.6, 0.05), outerMat);
+  outer.rotation.z = tilt;
+  group.add(outer);
+
+  const start = battleNow();
+  if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1);
+  (function animate() {
+    const elapsed = battleNow() - start;
+    const t = Math.min(1, elapsed / duration);
+    // 先端の位置: 1人目→最後の1人へ、1人ずつ perTargetMs 間隔で進む
+    const prog = Math.min(1, elapsed / Math.max(1, sweepMs));
+    let px: number, py: number, pz: number;
+    if (n <= 1) {
+      px = points[0].x; py = points[0].y; pz = points[0].z;
+    } else {
+      const seg = Math.min(n - 2, Math.floor(prog * (n - 1)));
+      const segT = Math.min(1, prog * (n - 1) - seg);
+      px = points[seg].x + (points[seg + 1].x - points[seg].x) * segT;
+      py = points[seg].y + (points[seg + 1].y - points[seg].y) * segT;
+      pz = points[seg].z + (points[seg + 1].z - points[seg].z) * segT;
+    }
+    // 列の少し手前をなぞる(モデルの中に隠れないようにする)
+    group.position.set(px, py, pz + 0.3);
+    // 進むにつれて少し揺らす(斬撃の勢い)
+    group.rotation.z = Math.sin(elapsed * 0.02) * 0.05;
+
+    if (elapsed > sweepMs) {
+      // 最後の1人に当たってから少し残して、すっと消える
+      const fade = 1 - (elapsed - sweepMs) / tailMs;
+      coreMat.opacity = Math.max(0, 0.95 * fade);
+      outerMat.opacity = Math.max(0, 0.5 * fade);
+    }
+
+    if (t >= 1) {
+      try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
+      return;
+    }
+    requestAnimationFrame(animate);
+  })();
+}
+window.spawnWeaponSweepFX = spawnWeaponSweepFX;
+
+// 2026-12-02 追加: お弁当箱の捕獲演出。ボールではなく、食べ物のゲームらしく
+// お弁当箱で捕まえる。流れは「投げる → フタが開く → 敵が入る → フタが閉まる →
+// 3回ゆれる(音付き) → 成功(はねる+属性色のきらめき) / 失敗(フタが開いて敵が飛び出す)」。
+// 敵モデルの縮小は userData.baseScale を直接いじる(待機モーションが毎フレーム
+// baseScale を読むため。animateBossPhase2Scale と同じ考え方)。位置の y は
+// 待機モーションが毎フレーム上書きするので、x/z だけを箱へ寄せる。
+// 成功時は敵を visible=false にして箱の中にいることにし、失敗時は元の大きさ・
+// 位置へ easeOutBack で戻す。戦闘が途中で終わったら箱を片付けて敵を元に戻す。
+function buildBentoBoxMesh(): BattleObject3DLike {
+  const g = new THREE.Group();
+  // 本体 (漆塗りの弁当箱)
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.26, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.5 })
+  );
+  base.position.y = 0.13;
+  g.add(base);
+  // 内側 (ごはんの白。フタが開いたときに見える)
+  const inner = new THREE.Mesh(
+    new THREE.BoxGeometry(0.47, 0.05, 0.32),
+    new THREE.MeshStandardMaterial({ color: 0xfff6e0, roughness: 0.8 })
+  );
+  inner.position.y = 0.26;
+  g.add(inner);
+  // フタ (朱色。後ろ側を蝶番にして開く)
+  const lidGroup = new THREE.Group();
+  lidGroup.position.set(0, 0.27, -0.2);
+  const lid = new THREE.Mesh(
+    new THREE.BoxGeometry(0.58, 0.09, 0.43),
+    new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.45 })
+  );
+  lid.position.set(0, 0.045, 0.215);
+  lidGroup.add(lid);
+  const knob = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd4a838, roughness: 0.3, metalness: 0.4 })
+  );
+  knob.position.set(0, 0.1, 0.215);
+  lidGroup.add(knob);
+  g.add(lidGroup);
+  g.userData.lidGroup = lidGroup;
+  return markBattleTransient(g);
+}
+
+/** 放物線の位置。t=0で from、t=1で to、途中で peak だけ高く上がる。 */
+function bentoArcPosition(
+  from: { x: number; y: number; z: number },
+  to: { x: number; y: number; z: number },
+  t: number,
+  peak: number
+): { x: number; y: number; z: number } {
+  return {
+    x: from.x + (to.x - from.x) * t,
+    y: from.y + (to.y - from.y) * t + Math.sin(t * Math.PI) * peak,
+    z: from.z + (to.z - from.z) * t,
+  };
+}
+
+function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const bScene = window.battleScene;
+    const model: any = (typeof window.enemyMeshFor === 'function')
+      ? window.enemyMeshFor(enemy)
+      : ((enemy as any).mesh || null);
+    if (!bScene || !model) { resolve(); return; }
+    const origScale = (typeof model.userData.baseScale === 'number') ? model.userData.baseScale : 1;
+    const origX = model.position.x;
+    const origZ = model.position.z;
+    const box = buildBentoBoxMesh();
+    const lidGroup = box.userData.lidGroup;
+    // 投げる起点: 生きている先頭の味方。いなければ味方側の定位置。
+    const allyModels: any[] = window.allyModels || [];
+    const aliveAlly = allyModels.find((m) => m && m.userData && m.userData.fighter && m.userData.fighter.hp > 0)
+      || allyModels[0] || null;
+    const from = aliveAlly
+      ? { x: aliveAlly.position.x, y: 0.7, z: aliveAlly.position.z }
+      : { x: 0, y: 0.7, z: 2.2 };
+    const to = { x: model.position.x, y: 0, z: model.position.z + 0.35 };
+    box.position.set(from.x, from.y, from.z);
+    bScene.add(box);
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureThrow === 'function') window.SFX.captureThrow();
+
+    const THROW_MS = 420, LID_OPEN_MS = 200, HOP_IN_MS = 280, LID_CLOSE_MS = 180;
+    const SHAKE_MS = 240, SHAKE_GAP = 60, SHAKE_COUNT = 3;
+    const LID_OPEN_END = THROW_MS + LID_OPEN_MS;       // 620
+    const HOP_IN_END = LID_OPEN_END + HOP_IN_MS;       // 900
+    const LID_CLOSE_END = HOP_IN_END + LID_CLOSE_MS;   // 1080
+    const SHAKE_START = LID_CLOSE_END;                 // 1080
+    const SHAKE_END = SHAKE_START + SHAKE_COUNT * SHAKE_MS + (SHAKE_COUNT - 1) * SHAKE_GAP; // 1920
+    const SUCCESS_MS = 260;                            // 2180
+    const FAIL_POP_MS = 140, FAIL_OUT_MS = 300, FAIL_BOX_MS = 200; // 2260
+    const SUCCESS_TOTAL = SHAKE_END + SUCCESS_MS;
+    const FAIL_TOTAL = SHAKE_END + FAIL_POP_MS + FAIL_BOX_MS;
+    const easeOut = (u: number): number => 1 - Math.pow(1 - u, 3);
+    const easeOutBack = (u: number): number => {
+      const c1 = 1.70158, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+    };
+    const elementHex = (typeof window.ELEMENT_COLORS !== 'undefined' && enemy.type && (enemy.type as any).element && window.ELEMENT_COLORS[(enemy.type as any).element])
+      ? parseInt(String(window.ELEMENT_COLORS[(enemy.type as any).element]).replace('#', ''), 16)
+      : 0xffe066;
+
+    const start = battleNow();
+    let hidden = false;
+    let burstDone = false;
+    let popDone = false;
+    const ticked = [false, false, false];
+    let done = false;
+    const cleanup = (restore: boolean) => {
+      if (done) return;
+      done = true;
+      if (restore) {
+        try {
+          model.visible = true;
+          model.userData.baseScale = origScale;
+          model.scale.set(origScale, origScale, origScale);
+          model.position.x = origX;
+          model.position.z = origZ;
+        } catch (e) { /* noop */ }
+      }
+      try { bScene.remove(box); if (typeof disposeModel === 'function') disposeModel(box); } catch (e) { /* noop */ }
+      resolve();
+    };
+    (function animate() {
+      if (!window.battleState) { cleanup(true); return; }
+      const elapsed = battleNow() - start;
+      if (elapsed < THROW_MS) {
+        // 投げる: 放物線で飛び、少し回転しながら敵の前へ
+        const u = elapsed / THROW_MS;
+        const p = bentoArcPosition(from, to, u, 1.25);
+        box.position.set(p.x, p.y, p.z);
+        box.rotation.y = u * 2.2;
+        box.rotation.z = 0.15 * (1 - u);
+      } else {
+        box.position.set(to.x, 0, to.z);
+        box.rotation.y = 0;
+        box.rotation.z = 0;
+        if (elapsed < LID_OPEN_END) {
+          // フタが開く
+          lidGroup.rotation.x = -1.9 * easeOut((elapsed - THROW_MS) / LID_OPEN_MS);
+        } else if (elapsed < HOP_IN_END) {
+          // 敵が小さくなって箱へ入る
+          lidGroup.rotation.x = -1.9;
+          const u = (elapsed - LID_OPEN_END) / HOP_IN_MS;
+          const e = easeOut(u);
+          const s = origScale * (1 - 0.75 * e);
+          model.userData.baseScale = s;
+          model.scale.set(s, s, s);
+          model.position.x = origX + (to.x - origX) * e;
+          model.position.z = origZ + (to.z - origZ) * e;
+        } else {
+          if (!hidden) { hidden = true; model.visible = false; }
+          if (elapsed < LID_CLOSE_END) {
+            // フタが閉まる
+            lidGroup.rotation.x = -1.9 * (1 - easeOut((elapsed - HOP_IN_END) / LID_CLOSE_MS));
+          } else {
+            lidGroup.rotation.x = 0;
+            if (elapsed < SHAKE_END) {
+              // 3回ゆれる (音付き)
+              for (let k = 0; k < SHAKE_COUNT; k++) {
+                const ks = SHAKE_START + k * (SHAKE_MS + SHAKE_GAP);
+                if (elapsed >= ks && elapsed < ks + SHAKE_MS) {
+                  const u = (elapsed - ks) / SHAKE_MS;
+                  box.rotation.z = Math.sin(u * Math.PI) * 0.13 * (k % 2 === 0 ? 1 : -1);
+                  if (!ticked[k]) {
+                    ticked[k] = true;
+                    if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureTick === 'function') window.SFX.captureTick();
+                  }
+                  break;
+                }
+              }
+            } else if (caught) {
+              // 成功: 箱がはねて、属性色のきらめき
+              if (!burstDone) {
+                burstDone = true;
+                if (typeof spawnHealEffect === 'function') spawnHealEffect(box, { color: elementHex });
+                if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureSuccess === 'function') window.SFX.captureSuccess();
+              }
+              const u = Math.min(1, (elapsed - SHAKE_END) / SUCCESS_MS);
+              box.position.y = Math.sin(u * Math.PI) * 0.3;
+            } else {
+              // 失敗: フタが開いて敵が飛び出す
+              if (!popDone) {
+                popDone = true;
+                model.visible = true;
+                if (typeof window.SFX !== 'undefined' && typeof window.SFX.captureFail === 'function') window.SFX.captureFail();
+              }
+              const up = Math.min(1, (elapsed - SHAKE_END) / FAIL_POP_MS);
+              lidGroup.rotation.x = -1.9 * easeOut(up);
+              const uo = Math.min(1, (elapsed - SHAKE_END) / FAIL_OUT_MS);
+              const s = origScale * (0.25 + 0.75 * easeOutBack(uo));
+              model.userData.baseScale = s;
+              model.scale.set(s, s, s);
+              model.position.x = to.x + (origX - to.x) * uo;
+              model.position.z = to.z + (origZ - to.z) * uo;
+              const ub = (elapsed - (SHAKE_END + FAIL_POP_MS)) / FAIL_BOX_MS;
+              if (ub > 0) {
+                const bs = Math.max(0.01, 1 - easeOut(Math.min(1, ub)));
+                box.scale.set(bs, bs, bs);
+              }
+            }
+          }
+        }
+      }
+      const total = caught ? SUCCESS_TOTAL : FAIL_TOTAL;
+      if (elapsed >= total) { cleanup(false); return; }
+      requestAnimationFrame(animate);
+    })();
+  });
+}
+window.playBentoCaptureCinematic = playBentoCaptureCinematic;
 
 // 2026/09/16 追加: 攻撃モーション終了時に共通で差し込む「着地の弾み(バネの収束)」。
 // strengthは技の勢いに応じて呼び出し側で加減する(通常攻撃は控えめ、bodyslam等の
@@ -2139,9 +2737,30 @@ function spawnImpactDust(mesh: BattleObject3DLike, strength: number = 1): void {
   })();
 }
 
+// 2026/12/03 追加: おにぎりロード(巨大ボス)のダメージ反応の判定値。
+// 最大HPの5%(=7150なら358)以上のダメージでのけぞり、それ未満では びくともしない。
+const ONIGIRI_LORD_FLINCH_RATIO = 0.05;
+const ONIGIRI_LORD_STOIC_FLINCH = 0.12; // 小さいダメージのひるみ倍率(ほぼ動かない)
+const ONIGIRI_LORD_RECOIL_FLINCH = 1.25; // 大きいダメージのひるみ倍率(通常より大きくのけぞる)
+
 function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; sourceMesh?: BattleObject3DLike | null }) {
   if (!mesh) return;
-  if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(mesh, 'hurt', opts?.big || opts?.critical ? 680 : 450);
+  // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、ダメージの大きさで ひるみ方を変える。
+  // ダメージ量が渡されている経路では「最大HPの何%か」で判定し、渡されていない経路
+  // (通常攻撃など)では big/会心の印で代わりに判定する。他の敵・味方は今まで通り。
+  const isGiantBossMesh = !!(mesh.userData && mesh.userData.isGiantBoss);
+  const giantMaxHp = isGiantBossMesh ? (mesh.userData.maxHp || 0) : 0;
+  let giantFlinch = 1;
+  let giantStoic = false;
+  if (isGiantBossMesh) {
+    let heavyHit = !!(opts && (opts.big || opts.critical));
+    if (opts && typeof opts.damage === 'number' && giantMaxHp > 0) {
+      heavyHit = (opts.damage / giantMaxHp) >= ONIGIRI_LORD_FLINCH_RATIO;
+    }
+    giantFlinch = heavyHit ? ONIGIRI_LORD_RECOIL_FLINCH : ONIGIRI_LORD_STOIC_FLINCH;
+    giantStoic = !heavyHit;
+  }
+  if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(mesh, 'hurt', giantStoic ? 240 : (opts?.big || opts?.critical ? 680 : 450));
   // settleAnim(自分の攻撃モーション後の着地バウンド)が残っている状態で被弾した場合、
   // 優先度の都合でhitAnimの表示が遅延しないよう先に消しておく。
   delete mesh.userData.settleAnim;
@@ -2153,15 +2772,16 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   const distance = Math.hypot(dx, dz);
   const directionX = distance > 0.001 ? dx / distance : 0;
   const directionZ = distance > 0.001 ? dz / distance : ((mesh.userData.baseZ ?? mesh.position.z) < 0 ? -1 : 1);
-  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : 400, big, critical: crit, directionX, directionZ };
+  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : 400, big, critical: crit, directionX, directionZ, flinchScale: giantFlinch };
   try { triggerHitEmissiveFlash(mesh, !!(big || crit)); } catch (e) { /* 発光失敗時も処理は継続 */ }
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
   // スローモーション基盤(setBattleSlowMotion)をそのまま流用できたため追加した。
   // battleNow()を使う演出(atkAnim/hitAnim等)は全部この仮想時計に乗っているので、
   // ここで一言呼ぶだけで攻撃モーション全体が一瞬止まる/粘るような効果になる。
-  if (typeof setBattleSlowMotion === 'function') triggerHitStop(big ? 90 : 55);
-  triggerCameraShake(crit ? 0.36 : big ? 0.28 : 0.16);
+  // 2026/12/03 追加: びくともしない小さい一撃では、全体を止めるほどの手応えは出さない。
+  if (!giantStoic && typeof setBattleSlowMotion === 'function') triggerHitStop(big ? 90 : 55);
+  triggerCameraShake(giantStoic ? 0.05 : crit ? 0.36 : big ? 0.28 : 0.16);
   if (typeof window.HAPTICS !== 'undefined') (big || crit ? window.HAPTICS.bigHit : window.HAPTICS.hit)();
   const flashColor = opts && opts.element
     ? ({
@@ -2169,7 +2789,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
         dark: '#a050ff', light: '#ffe050',
       }[opts.element] || '#ffffff')
     : (big || crit ? '#ffe36b' : '#ffffff');
-  triggerBattleFlash(flashColor, crit ? 0.8 : big ? 0.7 : 0.45);
+  triggerBattleFlash(flashColor, giantStoic ? 0.18 : crit ? 0.8 : big ? 0.7 : 0.45);
   spawnImpactDust(mesh, big ? 1.5 : 1); // 2026/10/16 追加: 足元の土ぼこり
   if (typeof SFX !== 'undefined') {
     if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
@@ -2189,6 +2809,10 @@ function triggerDefendMotion(mesh: BattleObject3DLike) {
  * ロジック上(battleState.enemies/enemyBattleModels)からは既に外れたモデルを受け取り、
  * アニメが終わったらonCompleteでシーンから片付ける。defeatingModelsに積んでおくことで
  * updateAttackMotions()のループに引き続き含める。 */
+/** 2026/12/03 追加: おにぎりロード専用の撃破モーションの長さ(戦闘内時間)。
+ * 通常の消滅(480ms)と違い、巨体がゆっくり崩れ落ちる時間を取る。 */
+const ONIGIRI_LORD_DEFEAT_MS = 2000;
+
 function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => void): void {
   if (!mesh) { onComplete(); return; }
   const mats: BattleObject3DLike['material'][] = [];
@@ -2196,7 +2820,10 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
   });
   mats.forEach((m) => { m.transparent = true; });
-  mesh.userData.defeatAnim = { start: battleNow(), duration: 480, mats, onComplete };
+  // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、縮小+フェードではなく
+  // 「ゆっくり傾いて崩れ、地面に沈みながら消える」専用の撃破モーションにする。
+  const giantCollapse = !!(mesh.userData && mesh.userData.isGiantBoss);
+  mesh.userData.defeatAnim = { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, onComplete, giantCollapse };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
   triggerHitStop(110);
@@ -2290,6 +2917,145 @@ window.applyVictoryPose = applyVictoryPose;
 window.VICTORY_POSE_MS = VICTORY_POSE_MS;
 window.VICTORY_POSE_STAGGER_MS = VICTORY_POSE_STAGGER_MS;
 
+// 2026/12/02 追加: ボスだけの待機モーション。雑魚と同じ動きだと誰がボスか分かりにくいので、
+// ボスごとに動きの種類を変える。名前で決めるので、EXボス(怒りの〜)も元の名前で同じ動きになる。
+//   stomp … ゆっくり重くドスンと跳ねる / float … 地面につかずふわふわ浮く
+//   flare … メラメラと細かく震える / snap … ハサミ・腕をパキパキ動かす
+//   sway  … ゆっくり大きく左右に揺れる / gallop … パカパカと2拍子で跳ねる
+//   wobble… ふらふらとよろける / turn … ゆっくり向きを変えてとげを見せる
+//   lord  … おにぎりロード専用。巨体の重い呼吸+金の槌のゆらめき+ときどき槌がきらめく
+const BOSS_IDLE_STYLES: Record<string, string> = {
+  'バースデーケーキ王': 'stomp', '羊羹将軍': 'stomp', '高野豆腐将軍': 'stomp',
+  'カニロード': 'snap', 'ケガ二マン': 'snap',
+  '海の精霊': 'float', '龍のひげ飴の精': 'float', 'ダークモンブラン': 'float',
+  '溶岩ステーキ王': 'flare',
+  'マスクメロン将軍': 'sway', '大あくびフランスパン将軍': 'sway', 'キーンとひめ': 'sway',
+  'マロンライダー': 'gallop',
+  'カビカビ船長': 'wobble', 'たな卸し大佐': 'wobble',
+  'うに大王': 'turn',
+  'おにぎりロード': 'lord',
+};
+
+function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, kind: string): void {
+  const cycle = breathPhase * (kind === 'flare' ? 11 : kind === 'snap' ? 6 : kind === 'gallop' ? 5 : kind === 'stomp' ? 1.8 : kind === 'float' ? 1.6 : kind === 'lord' ? 0.85 : 2.4) + mesh.id;
+  const s = Math.sin(cycle);
+  const c = Math.cos(cycle);
+  // 種類ごとの上下の動き・体の伸び縮み・傾き
+  if (kind === 'float') {
+    mesh.position.y = 0.12 + s * 0.06;
+    const pulse = 1 + s * 0.015;
+    mesh.scale.set(baseScale * pulse, baseScale / pulse, baseScale * pulse);
+    mesh.rotation.z = s * 0.08;
+    mesh.rotation.x = 0;
+  } else if (kind === 'flare') {
+    mesh.position.y = Math.abs(s) * 0.02;
+    const pulse = 1 + s * 0.04;
+    mesh.scale.set(baseScale * pulse, baseScale / pulse, baseScale * pulse);
+    mesh.rotation.z = s * 0.02;
+    mesh.rotation.x = c * 0.02;
+  } else if (kind === 'turn') {
+    mesh.position.y = Math.abs(s) * 0.03;
+    const pulse = 1 + s * 0.02;
+    mesh.scale.set(baseScale * pulse, baseScale / pulse, baseScale * pulse);
+    mesh.rotation.y = s * 0.6;
+    mesh.rotation.z = 0;
+    mesh.rotation.x = 0;
+  } else if (kind === 'gallop') {
+    mesh.position.y = (Math.abs(s) + Math.abs(Math.sin(cycle * 2)) * 0.5) * 0.05;
+    const pulse = 1 + s * 0.03;
+    mesh.scale.set(baseScale * pulse, baseScale / pulse, baseScale * pulse);
+    mesh.rotation.z = s * 0.03;
+    mesh.rotation.x = Math.abs(c) * 0.06;
+  } else if (kind === 'sway') {
+    mesh.position.y = Math.abs(s) * 0.03;
+    const pulse = 1 + s * 0.02;
+    mesh.scale.set(baseScale * pulse, baseScale / pulse, baseScale * pulse);
+    mesh.rotation.z = s * 0.12;
+    mesh.rotation.x = c * 0.03;
+  } else if (kind === 'wobble') {
+    mesh.position.y = Math.abs(Math.sin(cycle * 0.7)) * 0.04;
+    const pulse = 1 + Math.sin(cycle * 0.7) * 0.025;
+    mesh.scale.set(baseScale * pulse, baseScale / pulse, baseScale * pulse);
+    mesh.rotation.z = s * 0.07 + Math.sin(cycle * 2.3) * 0.04;
+    mesh.rotation.x = c * 0.06;
+  } else if (kind === 'lord') {
+    // 2026/12/03 追加: おにぎりロード専用の待機。巨体(高さ4.3)に合わせた重い呼吸。
+    // 周期は約7.4秒(cycle係数0.85)。息を吸うと胸がゆっくり大きくふくらみ、
+    // 体全体がわずかに沈み込む。上下動は小さく(0.05)、重さを優先する。
+    mesh.position.y = Math.abs(s) * 0.05;
+    mesh.scale.set(baseScale * (1 - s * 0.012), baseScale * (1 + s * 0.030), baseScale * (1 - s * 0.012));
+    mesh.rotation.z = s * 0.022;
+    mesh.rotation.x = 0.02 + c * 0.012;
+    // 金の槌のゆらめき: 呼吸より遅い周期(約14.8秒)で、拳を支点にゆらゆら揺らす
+    const hammer = mesh.userData.hammerPivot;
+    if (hammer) {
+      hammer.rotation.z = Math.sin(cycle * 0.5 + 1.2) * 0.07;
+      hammer.rotation.x = Math.sin(cycle * 0.34 + 0.4) * 0.045;
+    }
+    // ときどき槌がきらめく: 約9秒周期のうち一瞬(約0.7秒)だけ、槌の縁の金が光る。
+    // 専用マテリアル(槌の縁)の emissive だけを上げるので、体の他の金色は光らない。
+    const glintMat = mesh.userData.hammerGlintMat;
+    if (glintMat && glintMat.emissive) {
+      const glint = Math.pow(Math.max(0, Math.sin(breathPhase * 0.7 + mesh.id * 1.7)), 24);
+      glintMat.emissive.setHex(0xffdf80);
+      glintMat.emissiveIntensity = glint * 0.9;
+    }
+  } else { // stomp
+    mesh.position.y = Math.abs(s) * 0.09;
+    const pulse = 1 + s * 0.05;
+    mesh.scale.set(baseScale * pulse, baseScale / pulse, baseScale * pulse);
+    mesh.rotation.z = s * 0.02;
+    mesh.rotation.x = Math.abs(c) * 0.04;
+  }
+  if (kind !== 'turn') mesh.rotation.y = 0;
+  // 種類ごとの腕・足の動き
+  if (mesh.userData.armL && mesh.userData.armR) {
+    if (kind === 'snap') {
+      const snap = s * 0.9;
+      mesh.userData.armL.rotation.x = snap;
+      mesh.userData.armR.rotation.x = -snap;
+      mesh.userData.armL.rotation.z = -0.3;
+      mesh.userData.armR.rotation.z = 0.3;
+    } else if (kind === 'float') {
+      mesh.userData.armL.rotation.x = -0.6 + s * 0.12;
+      mesh.userData.armR.rotation.x = -0.6 - s * 0.12;
+      mesh.userData.armL.rotation.z = 0.3;
+      mesh.userData.armR.rotation.z = -0.3;
+    } else if (kind === 'flare') {
+      mesh.userData.armL.rotation.x = s * 0.3;
+      mesh.userData.armR.rotation.x = -s * 0.3;
+      mesh.userData.armL.rotation.z = -0.22;
+      mesh.userData.armR.rotation.z = 0.22;
+    } else if (kind === 'lord') {
+      // 巨体の腕は重く垂らし、呼吸に合わせてわずかに揺らすだけにする
+      mesh.userData.armL.rotation.x = -0.15 + s * 0.08;
+      mesh.userData.armR.rotation.x = -0.15 - s * 0.08;
+      mesh.userData.armL.rotation.z = -0.3;
+      mesh.userData.armR.rotation.z = 0.3;
+    } else {
+      const swing = s * (kind === 'stomp' ? 0.25 : 0.35);
+      mesh.userData.armL.rotation.x = swing;
+      mesh.userData.armR.rotation.x = -swing;
+      mesh.userData.armL.rotation.z = -0.22 + c * 0.08;
+      mesh.userData.armR.rotation.z = 0.22 - c * 0.08;
+    }
+  }
+  if (mesh.userData.legL && mesh.userData.legR) {
+    if (kind === 'float' || kind === 'turn' || kind === 'lord') {
+      mesh.userData.legL.rotation.x = 0;
+      mesh.userData.legR.rotation.x = 0;
+    } else if (kind === 'gallop') {
+      const step = Math.sin(cycle * 2) * 0.4;
+      mesh.userData.legL.rotation.x = -step;
+      mesh.userData.legR.rotation.x = step;
+    } else {
+      const step = s * (kind === 'stomp' ? 0.4 : 0.2);
+      mesh.userData.legL.rotation.x = -step;
+      mesh.userData.legR.rotation.x = step;
+    }
+  }
+}
+
 function updateAttackMotions() {
   const all = [...allyModels, ...enemyBattleModels.filter(Boolean), ...defeatingModels.filter(Boolean)];
   all.forEach(mesh => {
@@ -2302,6 +3068,33 @@ function updateAttackMotions() {
     if (mesh.userData.defeatAnim) {
       const da = mesh.userData.defeatAnim;
       const t = Math.min(1, (battleNow() - da.start) / da.duration);
+      if (da.giantCollapse) {
+        // 2026/12/03 追加: おにぎりロード専用の撃破モーション(2000ms)。
+        // 前半(〜0.45)で横へゆっくり傾きながら沈み始め、地面に崩れた瞬間(0.45)に
+        // 小さい揺れ+土煙。後半はさらに沈み(合計-2.4 = 身長4.3の約56%)ながら薄れて消える。
+        // 回転(y)はしない(巨体が回ると間抜けに見えるため)。
+        const tiltT = Math.min(1, t / 0.45);
+        const tiltE = 1 - Math.pow(1 - tiltT, 2);
+        const sink = t < 0.45 ? (t / 0.45) * 0.5 : 0.5 + ((t - 0.45) / 0.55) * 1.9;
+        mesh.rotation.z = 0.42 * tiltE;
+        mesh.rotation.x = 0.10 * tiltE;
+        mesh.position.y = -sink;
+        const gs = baseScale * (1 - 0.18 * t);
+        mesh.scale.set(gs, gs, gs);
+        (da.mats || []).forEach((m: any) => { m.opacity = 1 - Math.max(0, (t - 0.35) / 0.65); });
+        if (t >= 0.45 && !da.impactDone) {
+          da.impactDone = true;
+          triggerCameraShake(0.22);
+          try { spawnImpactDust(mesh, 2.4); } catch (err) { /* 土煙が失敗しても片付けは続ける */ }
+        }
+        if (t >= 1) {
+          delete mesh.userData.defeatAnim;
+          const idx = defeatingModels.indexOf(mesh);
+          if (idx !== -1) defeatingModels.splice(idx, 1);
+          if (typeof da.onComplete === 'function') da.onComplete();
+        }
+        return;
+      }
       const s = baseScale * (1 - t);
       mesh.scale.set(s, s, s);
       mesh.rotation.y += 0.3;
@@ -2467,10 +3260,14 @@ function updateAttackMotions() {
               mesh.userData.armR.rotation.z = -0.16 * charge;
             } else if (motion === 'breath') {
               const open = Math.sin(Math.min(1, t / strikeAt) * Math.PI * 0.5);
-              mesh.userData.armL.rotation.x = -0.48 * open;
-              mesh.userData.armR.rotation.x = -0.48 * open;
-              mesh.userData.armL.rotation.z = -0.5 * open;
-              mesh.userData.armR.rotation.z = 0.5 * open;
+              // 2026/12/02 変更: ボスのブレスは両腕を大きく広げる(口を大きく開ける動きの代わり)。
+              // 味方側のブレスは今のまま。
+              const armOpen = a.isEnemy ? 0.68 : 0.48;
+              const armSpread = a.isEnemy ? 0.65 : 0.5;
+              mesh.userData.armL.rotation.x = -armOpen * open;
+              mesh.userData.armR.rotation.x = -armOpen * open;
+              mesh.userData.armL.rotation.z = -armSpread * open;
+              mesh.userData.armR.rotation.z = armSpread * open;
             } else {
               // fist / breadclub / paddle / scepter: 両腕を高く掲げて叩きつける。
               mesh.userData.armL.rotation.x = -1.0 * charge + 1.1 * release;
@@ -2502,7 +3299,64 @@ function updateAttackMotions() {
         }
       } catch (e) { /* noop */ }
 
-      if (a.type === 'slash' || a.type === 'thrust' || a.type === 'clamp' || a.type === 'smash') {
+      if (a.lordSmash) {
+        // 2026/12/03 追加: おにぎりロード専用モーション「金の槌の叩きつけ」。
+        // 振りかぶり(0〜0.44) → 叩きつけ(0.44〜0.68) → 余韻(0.68〜1) の3段。
+        // 着弾は 'smash' の strike 比率 0.56(呼び出し側のダメージ時刻と一致)。
+        // 体は実寸(高さ4.3)に見合う大きさで動き、槌は拳の支点(hammerPivot)を回す。
+        // 着弾の瞬間に画面シェイク+足元の土煙(武器FX側の衝撃波・シェイクと重ねる)。
+        const strikeAt = ATTACK_MOTION_STRIKE_RATIOS['smash'] ?? 0.56;
+        const windupEnd = 0.44;
+        const settleEnd = 0.68;
+        const hammer = mesh.userData.hammerPivot;
+        if (t < windupEnd) {
+          const tp = t / windupEnd;
+          const e = 1 - Math.pow(1 - tp, 2);
+          // 体を後ろへ引いて踏ん張り、槌を頭上へ大きく振りかぶる
+          mesh.position.x = a.baseX - a.dir.x * 0.22 * e;
+          mesh.position.z = a.baseZ - a.dir.z * 0.22 * e;
+          mesh.position.y = 0;
+          mesh.rotation.x = -0.16 * e;
+          const s = baseScale * (1 - e * 0.03);
+          mesh.scale.set(s * 1.04, s * 0.95, s * 1.04);
+          if (hammer) { hammer.rotation.z = -1.05 * e; hammer.rotation.x = -0.15 * e; }
+        } else if (t < settleEnd) {
+          const tp = (t - windupEnd) / (settleEnd - windupEnd);
+          const e = 1 - Math.pow(1 - tp, 3);
+          // 前へ踏み込みながら、槌を一気に振り下ろす
+          mesh.position.x = a.baseX + a.dir.x * 0.55 * e;
+          mesh.position.z = a.baseZ + a.dir.z * 0.55 * e;
+          mesh.position.y = 0;
+          mesh.rotation.x = -0.16 + 0.40 * e; // -0.16 → +0.24(体ごと倒し込む)
+          const s = baseScale * (0.97 + e * 0.09);
+          mesh.scale.set(s * (1 + e * 0.05), s * (1 - e * 0.04), s * (1 + e * 0.05));
+          if (hammer) { hammer.rotation.z = -1.05 + 1.75 * e; hammer.rotation.x = -0.15 + 0.35 * e; }
+          if (t >= strikeAt && !a.lordImpactDone) {
+            a.lordImpactDone = true;
+            triggerCameraShake(0.30);
+            try { spawnImpactDust(mesh, 2.2); } catch (err) { /* 土煙が失敗しても攻撃は止めない */ }
+          }
+        } else {
+          const tp = (t - settleEnd) / (1 - settleEnd);
+          const e = 1 - Math.pow(1 - tp, 3);
+          // 重い体をゆっくり戻す
+          mesh.position.x = a.baseX + a.dir.x * 0.55 * (1 - e);
+          mesh.position.z = a.baseZ + a.dir.z * 0.55 * (1 - e);
+          mesh.position.y = 0;
+          mesh.rotation.x = 0.24 * (1 - e);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          if (hammer) { hammer.rotation.z = 0.70 * (1 - e); hammer.rotation.x = 0.20 * (1 - e); }
+        }
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0;
+          if (hammer) { hammer.rotation.z = 0; hammer.rotation.x = 0; }
+          delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.1);
+        }
+
+      } else if (a.type === 'slash' || a.type === 'thrust' || a.type === 'clamp' || a.type === 'smash') {
         // 2026/08/14 追加: ボス専用武器モーション(剣・つち等)。
         // 実際の武器プロップの見た目/振り方はspawnUltimateWeaponFX側が担当し、
         // ここではボス本体の「構え→踏み込み→戻り」のシンプルな身体動作だけを付ける。
@@ -2662,45 +3516,102 @@ function updateAttackMotions() {
       } else if (a.type === 'breath') {
         // 2026/08/16 追加: マロンライダー(ステージ12ボス)の必殺技「いがいがスパーク」。
         // 「しゃがんで溜める→頭をもたげて 吐息(ビーム)を放つ→ゆっくり収まる」の3段階。
-        // 実際のビームFX(spawnBreathBeamFX)は呼び出し側(battle-ui.js)が別途、
+        // 実際のビームFXは呼び出し側(battle-ui.js)が別途、
         // このモーションのstrike比率(ATTACK_MOTION_STRIKE_RATIOS.breath)に合わせて発火させる。
+        // 2026/12/02 変更: ボスのブレスは、電波人間のライオン(エンゼルライダー)のように
+        // 体全体で大きくのけぞる。しゃがんで溜める→ぐっと立ち上がって頭を後ろにそらす→
+        // 発射の瞬間に前に突き出す→ゆっくり収まる。ダークモンブランを目玉に、数値は
+        // 彼女の丸くて小さい体(身長2.35・口は低め)と渦巻きヘアに合うように決めてある。
+        // 立ち上がり 0.7 は身長の約3割。のけぞり -0.38 で渦巻きヘアが後ろに大きく流れる。
+        // 味方側のブレスは今のまま(小さい動きのまま)。タイミング(crouchEnd・rearEnd・
+        // strike比率)とダメージのタイミングは変えていない。
         const crouchEnd = 0.3;
         const rearEnd    = 0.78;
-        if (t < crouchEnd) {
-          const tp = t / crouchEnd;
-          const s = baseScale * (1 - tp * 0.1);
-          mesh.scale.set(s * 1.06, s * 0.82, s * 1.06); // 低く身構える
-          mesh.rotation.x = -tp * 0.12; // わずかに前かがみ
-          mesh.position.x = a.baseX;
-          mesh.position.z = a.baseZ;
-          mesh.position.y = 0;
-        } else if (t < rearEnd) {
-          const tp = (t - crouchEnd) / (rearEnd - crouchEnd);
-          const rise = Math.sin(Math.min(1, tp * 1.6) * Math.PI * 0.5); // 素早く立ち上がり、その後は高い姿勢を保持
-          mesh.position.y = rise * 0.32;
-          mesh.position.z = a.baseZ + a.dir.z * rise * 0.35;
-          mesh.position.x = a.baseX + a.dir.x * rise * 0.35;
-          mesh.rotation.x = -0.12 + rise * 0.22; // 頭をもたげる(吐息を放つ姿勢)
-          const s = baseScale * (0.9 + rise * 0.14);
-          mesh.scale.set(s * 1.1, s * (1.02 + rise * 0.08), s * 1.1); // 胸を張って少し伸び上がる
-          if (tp > 0.05 && !a.shockwaveTriggered) {
-            a.shockwaveTriggered = true;
-            triggerCameraShake(0.06);
+        const strikeAt = ATTACK_MOTION_STRIKE_RATIOS['breath'] ?? 0.42;
+        if (a.isEnemy) {
+          // ===== ボスのブレス：大きくのけぞる =====
+          if (t < crouchEnd) {
+            const tp = t / crouchEnd;
+            const s = baseScale * (1 - tp * 0.11);
+            mesh.scale.set(s * 1.08, s * 0.80, s * 1.08); // 低く身構える(少し深め)
+            mesh.rotation.x = -tp * 0.15; // わずかに後ろへコイル
+            mesh.position.x = a.baseX;
+            mesh.position.z = a.baseZ;
+            mesh.position.y = 0;
+          } else if (t < rearEnd) {
+            const tp = (t - crouchEnd) / (rearEnd - crouchEnd);
+            const rear = Math.sin(Math.min(1, tp * 1.6) * Math.PI * 0.5); // 素早く立ち上がり、その後は高い姿勢を保持
+            mesh.position.y = rear * 0.7;
+            mesh.position.z = a.baseZ + a.dir.z * rear * 0.55;
+            mesh.position.x = a.baseX + a.dir.x * rear * 0.55;
+            // のけぞり：発射(strike)までは頭を後ろにそらし、発射の瞬間から前に突き出す
+            if (t < strikeAt) {
+              const rp = (t - crouchEnd) / Math.max(0.01, strikeAt - crouchEnd);
+              const rb = Math.sin(Math.min(1, rp) * Math.PI * 0.5);
+              mesh.rotation.x = -0.15 - rb * 0.23; // -0.15 → -0.38
+              // 口元に光がたまる(発射と同時に消し、薙ぎ払いの先端の光球へ引き継ぐ)
+              updateBreathMuzzleGlow(a, mesh, rb, a.meta && a.meta.element);
+            } else {
+              const tp2 = (t - strikeAt) / Math.max(0.01, rearEnd - strikeAt);
+              const te = 1 - Math.pow(1 - Math.min(1, tp2), 2);
+              mesh.rotation.x = -0.38 + te * 0.60; // -0.38 → +0.22
+              removeBreathMuzzleGlow(a);
+            }
+            const s = baseScale * (0.9 + rear * 0.16);
+            mesh.scale.set(s * 1.12, s * (1.04 + rear * 0.10), s * 1.12); // 胸を張って大きく伸び上がる
+            if (tp > 0.05 && !a.shockwaveTriggered) {
+              a.shockwaveTriggered = true;
+              triggerCameraShake(0.06);
+            }
+          } else {
+            const tp = (t - rearEnd) / (1 - rearEnd);
+            mesh.position.y = (1 - tp) * 0.7;
+            mesh.position.z = a.baseZ + a.dir.z * (1 - tp) * 0.55;
+            mesh.position.x = a.baseX + a.dir.x * (1 - tp) * 0.55;
+            mesh.rotation.x = (1 - tp) * 0.22;
+            const s = baseScale * (0.9 + (1 - tp) * 0.16 + tp * 0.1);
+            mesh.scale.set(s * (1.12 - tp * 0.12), s * (1.0 + (1 - tp) * 0.14), s * (1.12 - tp * 0.12));
+            removeBreathMuzzleGlow(a);
           }
         } else {
-          const tp = (t - rearEnd) / (1 - rearEnd);
-          mesh.position.y = (1 - tp) * 0.32;
-          mesh.position.z = a.baseZ + a.dir.z * (1 - tp) * 0.35;
-          mesh.position.x = a.baseX + a.dir.x * (1 - tp) * 0.35;
-          mesh.rotation.x = -0.12 + (1 - tp) * 0.22;
-          const s = baseScale * (0.9 + (1 - tp) * 0.14 + tp * 0.1);
-          mesh.scale.set(s * (1.1 - tp * 0.1), s * (1.02 + (1 - tp) * 0.08), s * (1.1 - tp * 0.1));
+          // ===== 味方側のブレス：今のまま =====
+          if (t < crouchEnd) {
+            const tp = t / crouchEnd;
+            const s = baseScale * (1 - tp * 0.1);
+            mesh.scale.set(s * 1.06, s * 0.82, s * 1.06); // 低く身構える
+            mesh.rotation.x = -tp * 0.12; // わずかに前かがみ
+            mesh.position.x = a.baseX;
+            mesh.position.z = a.baseZ;
+            mesh.position.y = 0;
+          } else if (t < rearEnd) {
+            const tp = (t - crouchEnd) / (rearEnd - crouchEnd);
+            const rise = Math.sin(Math.min(1, tp * 1.6) * Math.PI * 0.5); // 素早く立ち上がり、その後は高い姿勢を保持
+            mesh.position.y = rise * 0.32;
+            mesh.position.z = a.baseZ + a.dir.z * rise * 0.35;
+            mesh.position.x = a.baseX + a.dir.x * rise * 0.35;
+            mesh.rotation.x = -0.12 + rise * 0.22; // 頭をもたげる(吐息を放つ姿勢)
+            const s = baseScale * (0.9 + rise * 0.14);
+            mesh.scale.set(s * 1.1, s * (1.02 + rise * 0.08), s * 1.1); // 胸を張って少し伸び上がる
+            if (tp > 0.05 && !a.shockwaveTriggered) {
+              a.shockwaveTriggered = true;
+              triggerCameraShake(0.06);
+            }
+          } else {
+            const tp = (t - rearEnd) / (1 - rearEnd);
+            mesh.position.y = (1 - tp) * 0.32;
+            mesh.position.z = a.baseZ + a.dir.z * (1 - tp) * 0.35;
+            mesh.position.x = a.baseX + a.dir.x * (1 - tp) * 0.35;
+            mesh.rotation.x = -0.12 + (1 - tp) * 0.22;
+            const s = baseScale * (0.9 + (1 - tp) * 0.14 + tp * 0.1);
+            mesh.scale.set(s * (1.1 - tp * 0.1), s * (1.02 + (1 - tp) * 0.08), s * (1.1 - tp * 0.1));
+          }
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
           mesh.scale.set(baseScale, baseScale, baseScale);
           mesh.rotation.x = 0;
           delete mesh.userData.atkAnim;
+          removeBreathMuzzleGlow(a);
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.9);
         }
 
@@ -2978,6 +3889,17 @@ function updateAttackMotions() {
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.7);
         }
       }
+      // 2026/12/03 追加: 近接攻撃の「相手の前まで近づく」移動を、上のモーションが
+      // 決めた位置へ上乗せする。着弾の瞬間(t = travelStrike)に相手の手前に着き、
+      // モーションの終わりには元の位置に戻る。上の各分岐は位置を毎フレーム
+      // 定位置から計算し直すので、ここで足すだけで全モーションに効く。
+      if (typeof a.travelX === 'number' && typeof a.travelZ === 'number') {
+        const travelEnv = attackApproachEnvelope(t, typeof a.travelStrike === 'number' ? a.travelStrike : 0.5);
+        if (travelEnv > 0) {
+          mesh.position.x += a.travelX * travelEnv;
+          mesh.position.z += a.travelZ * travelEnv;
+        }
+      }
     } else if (mesh.userData.settleAnim) {
       // 2026/09/16 追加: 「着地オーバーシュート(動きの最後に少し行き過ぎて戻る、
       // バネっぽい動き)がほしい」との要望を受けて追加。既存のatkAnim各分岐は
@@ -3002,22 +3924,25 @@ function updateAttackMotions() {
     } else if (mesh.userData.hitAnim) {
       const h = mesh.userData.hitAnim;
       const t = Math.min(1, (battleNow() - h.start) / h.duration);
+      // 2026/12/03 追加: ひるみの倍率(おにぎりロードだけ triggerHitReaction で入る。
+      // 小さいダメージ=0.12でほぼ動かず、大きいダメージ=1.25で大きくのけぞる。他は1=今まで通り)
+      const flinch = h.flinchScale ?? 1;
       // 被弾時の衝撃スケール(潰れ・跳ね返り)
       const squash = Math.sin(t * Math.PI);
-      const s = baseScale * (1 - squash * (h.critical ? 0.22 : h.big ? 0.18 : 0.14));
+      const s = baseScale * (1 - squash * (h.critical ? 0.22 : h.big ? 0.18 : 0.14) * flinch);
       mesh.scale.set(s * (1 + squash * 0.12), s * (1 - squash * 0.15), s * (1 + squash * 0.12));
 
       // 左右の衝撃ブレ
-      const shake = Math.sin(t * Math.PI * 6) * (h.critical ? 0.12 : h.big ? 0.09 : 0.06) * (1 - t);
+      const shake = Math.sin(t * Math.PI * 6) * (h.critical ? 0.12 : h.big ? 0.09 : 0.06) * flinch * (1 - t);
       const dirX = h.directionX ?? 0;
       const dirZ = h.directionZ ?? (bz < 0 ? -1 : 1);
-      const knockPower = h.critical ? 0.36 : h.big ? 0.26 : 0.18;
+      const knockPower = (h.critical ? 0.36 : h.big ? 0.26 : 0.18) * flinch;
       const knockEased = t < 0.22 ? (t / 0.22) : 1 - Math.pow((t - 0.22) / 0.78, 2);
       mesh.position.x = bx + knockEased * knockPower * dirX - shake * dirZ;
       mesh.position.z = bz + knockEased * knockPower * dirZ + shake * dirX;
 
       // 衝撃でのけぞる角度
-      mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.big ? 0.18 : 0.12) * (dirZ < 0 ? -1 : 1);
+      mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.big ? 0.18 : 0.12) * flinch * (dirZ < 0 ? -1 : 1);
 
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);
@@ -3064,11 +3989,22 @@ function updateAttackMotions() {
           mesh.userData.legR.rotation.x *= 0.8;
         }
       } else {
+        // 2026/12/02 追加: ボスは種類ごとの待機モーションで個性を出す。雑魚は従来通り。
+        const bossKind = mesh.userData.isBoss ? (BOSS_IDLE_STYLES[mesh.userData.bossName] || null) : null;
+        if (bossKind) {
+          // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の溜めのポーズ。userData.chargeScale は
+          // performBossUltimateCore が 1050ms の待ちの間だけ 1 → 1.08 にする倍率。
+          // baseScale は変えず、ここで掛け合わせる(待機モーションが毎フレーム scale を決め直すため)。
+          applyBossIdleMotion(mesh, baseScale * (mesh.userData.chargeScale || 1), breathPhase, bossKind);
+          return;
+        }
         // 敵の待機モーション: 静止させず、手足をぶんぶん振って臨場感を出す
         const enemyCycle = breathPhase * 4.2 + mesh.id;
         mesh.position.y = Math.abs(Math.sin(enemyCycle * 0.7)) * 0.055;
         const breathScale = 1 + Math.sin(enemyCycle) * 0.022;
-        mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
+        // 2026/12/02 追加(戦闘の刷新E): 待機スタイルの無いボスも、溜めのポーズが効くように同じ倍率を掛ける。
+        const chargeScale = mesh.userData.chargeScale || 1;
+        mesh.scale.set(baseScale * breathScale * chargeScale, baseScale / breathScale * chargeScale, baseScale * breathScale * chargeScale);
         mesh.rotation.z = Math.sin(enemyCycle * 0.5) * 0.045;
         mesh.rotation.x = Math.sin(enemyCycle) * 0.03;
         if (mesh.userData.armL && mesh.userData.armR) {
@@ -3105,6 +4041,49 @@ function updateAttackMotions() {
    見た目(色・大きさ)・攻撃力を変化させて復帰する。対象ボスの設定は
    config.js の BOSS_PHASE2_CONFIGS を参照。
 --------------------------------------------------------- */
+/**
+ * ボスの第2形態の変身演出(2026/12/02 追加): 大きさの変化をアニメーションにする。
+ * いったん少し縮んで(ため)、跳ねるように大きくなる。頂点でフラッシュ+揺れ+
+ * 属性のバースト+叫びが入る。待機モーションが baseScale を毎フレーム読むので、
+ * baseScale 自体を変える(待機とぶつからない)。戦闘が終わったら止める。
+ */
+function animateBossPhase2Scale(mesh: BattleObject3DLike, fromScale: number, toScale: number, enemy: BattleEnemy): void {
+  const duration = 750;
+  const start = battleNow();
+  let peakDone = false;
+  (function animate() {
+    // 戦闘が終わっていたら止める(次の戦闘のモデルに触らない)
+    if (!window.battleState || enemy.alive === false || !enemy.isPhase2) return;
+    const t = Math.min(1, (battleNow() - start) / duration);
+    // ため(0〜0.3: 少し縮む) → 成長(0.3〜1: 跳ねて大きくなる)
+    let s: number;
+    if (t < 0.3) {
+      const u = t / 0.3;
+      s = fromScale * (1 - 0.12 * u);
+    } else {
+      const u = (t - 0.3) / 0.7;
+      // easeOutBack: 少し行き過ぎてから収まる
+      const c1 = 1.70158, c3 = c1 + 1;
+      const eased = 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+      s = fromScale * 0.88 + (toScale - fromScale * 0.88) * eased;
+    }
+    mesh.userData.baseScale = s;
+    mesh.scale.set(s, s, s);
+    if (t >= 0.7 && !peakDone) {
+      peakDone = true;
+      // 頂点の瞬間: フラッシュ + 揺れ + 属性のバースト + 叫び
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ffffff', 0.5);
+      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.3);
+      const el = (enemy.type && (enemy.type as any).element) || 'fire';
+      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, el, { skill: true, offsetY: 0.45 });
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
+    }
+    if (t < 1) { requestAnimationFrame(animate); return; }
+    mesh.userData.baseScale = toScale;
+    mesh.scale.set(toScale, toScale, toScale);
+  })();
+}
+
 function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (!e || !e.isBoss || e.isPhase2 || e.hp > 0) return;
   // 2026/11/26 追加: 「いま進行中の戦闘」に属していて、まだ戦闘から取り除かれていない敵だけを対象にする。
@@ -3124,6 +4103,8 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   const reviveHpPct = (typeof (cfg as any).reviveHpPct === 'number')
     ? (cfg as any).reviveHpPct : 0.5;
   e.hp = Math.max(1, Math.round(e.maxHp * Math.max(0.1, Math.min(0.9, reviveHpPct))));
+  // 2026/12/02 追加(技ログ): 第2形態への変身を数える。OFFなら何もしない。
+  if (typeof window !== 'undefined' && typeof window.skillLogPhase2 === 'function') window.skillLogPhase2(e.type.name, cfg.atkMult || 1, reviveHpPct);
   (e as any).defeatHandled = false;
   e.type = Object.assign({}, e.type, {
     atk: Math.round((e.type.atk || 0) * (cfg.atkMult || 1)),
@@ -3139,9 +4120,11 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     if (typeof window.applyColorVariantToMesh === 'function') {
       window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity || 0.5);
     }
-    const newScale = (mesh.userData.baseScale || 1) * (cfg.scaleMult || 1);
-    mesh.scale.set(newScale, newScale, newScale);
-    mesh.userData.baseScale = newScale;
+    // 2026/12/02 追加(第2形態の変身演出): 大きさが一気に変わるのではなく、
+    // いったん少し縮んでから跳ねるように大きくなる。詳しくは animateBossPhase2Scale。
+    const oldScale = mesh.userData.baseScale || 1;
+    const newScale = oldScale * (cfg.scaleMult || 1);
+    animateBossPhase2Scale(mesh, oldScale, newScale, e);
   }
 
   // 演出: 画面フラッシュ + カメラシェイク + バナー + ログ
@@ -3150,6 +4133,16 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(cfg.bannerText || `${e.type.name} 形態変化！`, 'fire');
   if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
   if (typeof window.log === 'function') window.log(cfg.logText || `<b>${e.type.name}の 様子が おかしい…！</b>`);
+  // 2026/12/03 追加: 変身の瞬間に「まだ終わっていない」という負けん気のセリフを出す。
+  // 画面中央の大きな表示(戦闘の刷新Bの仕組み)に乗せ、ログにも残す。ターンは止めない。
+  // 中央表示は次の技名バナーで消える仕組みなので、バナー(showSkillBanner)のあとに呼ぶこと。
+  const phase2Line = (typeof cfg.phase2Line === 'string') ? cfg.phase2Line : '';
+  if (phase2Line) {
+    const lineText = `${e.type.name}「${phase2Line}」`;
+    if (typeof window.showBattleResultCentered === 'function') window.showBattleResultCentered(lineText, 'bossline');
+    if (typeof window.log === 'function') window.log(`<span style="color:var(--red);">${lineText}</span>`);
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') window.SFX.dialogueBlip(0.05);
+  }
   // 第2形態への移行時に専用台詞を一度だけ流す。主人公以外の会話と同じ
   // 「ほにゃほにゃ」系の発声チップも、台詞ごとに鳴らす。
   const phase2Dialogue = Array.isArray(cfg.phase2Dialogue) ? cfg.phase2Dialogue : [];
@@ -3175,15 +4168,61 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 
 /* ---------------------------------------------------------
    おにぎりロード専用必殺技「おにぎりシャイニングバード」演出 (2026/08/15 追加)
+   2026/12/03 強化: 巨大化したおにぎりロードの必殺技らしく、opts.giant のときだけ
+   ・空が暗くなる(下の spawnOnigiriRainDarkness)
+   ・降るおにぎりが大きい(2.1倍)・多い(10〜12個)・高い所から降る
+   ・着地ごとにつぶれる動き(squash)と小さい画面シェイク
+   を足す。giant でない呼び出し(将来の流用含む)は今まで通りの見た目。
+   ダメージ計算(×1.35・全体・平均表示)は呼び出し側(battle-ui.ts)で変えていない。
 --------------------------------------------------------- */
-function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
+const ONIGIRI_RAIN_GIANT_SCALE = 2.1;
+
+let onigiriRainDarkEl: HTMLElement | null = null;
+let onigiriRainDarkTimer: ReturnType<typeof setTimeout> | null = null;
+/** おにぎり雨の暗転: 戦闘画面の上に薄暗い幕をかけ、雨が止む頃に戻す。
+ * 幕は #battle-stage-wrap 内の #battle-flash の直後に入れるので、
+ * ダメージ数字やバナーは幕より上に表示される。対象ごとに呼ばれるので、
+ * 呼ばれるたびに「戻る時刻」を延ばす(最後の対象の雨まで暗いままにする)。 */
+function spawnOnigiriRainDarkness(): void {
+  try {
+    if (typeof document === 'undefined' || !document.body) return;
+    const wrap = document.getElementById('battle-stage-wrap');
+    const host: HTMLElement = wrap || document.body;
+    if (!onigiriRainDarkEl) {
+      onigiriRainDarkEl = document.createElement('div');
+      onigiriRainDarkEl.id = 'onigiri-rain-darkness';
+      onigiriRainDarkEl.style.position = 'absolute';
+      onigiriRainDarkEl.style.top = '0';
+      onigiriRainDarkEl.style.left = '0';
+      onigiriRainDarkEl.style.right = '0';
+      onigiriRainDarkEl.style.bottom = '0';
+      onigiriRainDarkEl.style.background = '#07040f';
+      onigiriRainDarkEl.style.opacity = '0';
+      onigiriRainDarkEl.style.pointerEvents = 'none';
+      onigiriRainDarkEl.style.transition = 'opacity 0.5s ease';
+    }
+    if (onigiriRainDarkEl.parentElement !== host) {
+      const flash = document.getElementById('battle-flash');
+      if (wrap && flash && flash.parentElement === wrap) wrap.insertBefore(onigiriRainDarkEl, flash.nextSibling);
+      else host.appendChild(onigiriRainDarkEl);
+    }
+    requestAnimationFrame(() => { if (onigiriRainDarkEl) onigiriRainDarkEl.style.opacity = '0.55'; });
+    if (onigiriRainDarkTimer) clearTimeout(onigiriRainDarkTimer);
+    onigiriRainDarkTimer = setTimeout(() => { if (onigiriRainDarkEl) onigiriRainDarkEl.style.opacity = '0'; }, 2300);
+  } catch (e) { /* 暗転が失敗しても、ダメージ処理は止めない */ }
+}
+
+function spawnOnigiriRainFX(targetMesh: BattleObject3DLike, opts?: { giant?: boolean }): void {
   const bScene = window.battleScene;
   if (!targetMesh || !bScene) return;
+  const giant = !!(opts && opts.giant);
+  if (giant) spawnOnigiriRainDarkness();
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const riceMat = new THREE.MeshStandardMaterial({ color: 0xf5efe0, flatShading: true, roughness: 0.8 });
   const noriMat = new THREE.MeshStandardMaterial({ color: 0x14190f, flatShading: true, roughness: 0.9 });
 
-  const count = 6 + Math.floor(Math.random() * 3); // 6〜8個
+  const count = giant ? 10 + Math.floor(Math.random() * 3) : 6 + Math.floor(Math.random() * 3); // 巨大時 10〜12個 / 通常 6〜8個
+  const landY = giant ? 0.21 : 0.1; // 大きいおにぎりは底が地面に埋まらない高さで止める
   const items: BattleObject3DLike[] = [];
   for (let i = 0; i < count; i++) {
     const onigiri: BattleObject3DLike = new THREE.Group();
@@ -3194,11 +4233,12 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
     band.position.y = -0.02;
     band.rotation.y = body.rotation.y;
     onigiri.add(band);
+    if (giant) onigiri.scale.setScalar(ONIGIRI_RAIN_GIANT_SCALE);
 
     onigiri.position.set(
-      (Math.random() - 0.5) * 1.0,
-      2.6 + Math.random() * 0.9 + i * 0.12,
-      (Math.random() - 0.5) * 0.5
+      (Math.random() - 0.5) * (giant ? 1.7 : 1.0),
+      (giant ? 3.6 : 2.6) + Math.random() * 0.9 + i * 0.12,
+      (Math.random() - 0.5) * (giant ? 1.1 : 0.5)
     );
     onigiri.userData.fallSpeed = 5.5 + Math.random() * 1.8;
     onigiri.userData.spin = (Math.random() - 0.5) * 9;
@@ -3211,7 +4251,9 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
   bScene.add(group);
 
   const start = battleNow();
+  const animCap = giant ? 1600 : 1400;
   let shookOnce = false;
+  let lastLandAt = -10000;
   (function animateOnigiriRain() {
     const elapsed = battleNow() - start;
     let allLanded = true;
@@ -3219,19 +4261,30 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike): void {
       if (!it.userData.landed) {
         it.position.y -= it.userData.fallSpeed * 0.016;
         it.rotation.z += it.userData.spin * 0.016;
-        if (it.position.y <= 0.1) {
-          it.position.y = 0.1;
+        if (it.position.y <= landY) {
+          it.position.y = landY;
           it.userData.landed = true;
+          it.userData.landedAt = elapsed;
+          lastLandAt = elapsed;
+          // 2026/12/03 追加: 大きいおにぎりは、着地のたびに小さい揺れで重さを出す
+          if (giant && typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.05);
         } else {
           allLanded = false;
         }
+      } else if (giant && it.userData.landedAt !== undefined) {
+        // 2026/12/03 追加: 着地の squash(つぶれて戻る)。180msで1往復。
+        const lt = Math.min(1, (elapsed - it.userData.landedAt) / 180);
+        const sq = 1 - 0.45 * Math.sin(lt * Math.PI);
+        it.scale.set(ONIGIRI_RAIN_GIANT_SCALE, ONIGIRI_RAIN_GIANT_SCALE * sq, ONIGIRI_RAIN_GIANT_SCALE);
       }
     });
     if (!shookOnce && elapsed > 250) {
       if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.16);
       shookOnce = true;
     }
-    if (!allLanded && elapsed < 1400) {
+    // 巨大時は、最後の着地の squash が終わるまで少しだけ長く回す
+    const squashPlaying = giant && (elapsed - lastLandAt) < 220;
+    if ((!allLanded || squashPlaying) && elapsed < animCap) {
       requestAnimationFrame(animateOnigiriRain);
     } else {
       setTimeout(() => { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (err) { /* noop */ } }, 260);
@@ -3252,6 +4305,36 @@ window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
 window.playBossEntranceCinematic = playBossEntranceCinematic;
+
+/**
+ * ボス戦の会話演出(2026/12/02 追加): ボスの短い叫びだけの独立した場面。
+ * 登場演出のあと、ボスがのけぞって叫ぶ。登場演出の着地とは別のタイミングにする。
+ * 対象はステージ4〜16・101・102・104(呼び出し側で絞る)。ボスがいなければ音だけ鳴らして終わる。
+ */
+function playBossRoarCinematic(mesh: BattleObject3DLike | null, onDone: () => void): void {
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
+  if (!mesh) { onDone(); return; }
+  if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1);
+  const baseY = mesh.position.y;
+  const baseScale = mesh.userData.baseScale || 1;
+  const baseRotZ = mesh.rotation.z;
+  const duration = 800;
+  const start = performance.now();
+  (function animateRoar() {
+    const t = Math.min(1, (performance.now() - start) / duration);
+    // のけぞり: 少し大きくなって上に跳ね、元に戻る
+    const rear = Math.sin(t * Math.PI);
+    mesh.scale.setScalar(baseScale * (1 + rear * 0.1));
+    mesh.position.y = baseY + rear * 0.22;
+    mesh.rotation.z = baseRotZ + Math.sin(t * Math.PI * 2) * 0.05 * (1 - t);
+    if (t < 1) { requestAnimationFrame(animateRoar); return; }
+    mesh.scale.setScalar(baseScale);
+    mesh.position.y = baseY;
+    mesh.rotation.z = baseRotZ;
+    onDone();
+  })();
+}
+window.playBossRoarCinematic = playBossRoarCinematic;
 window.BOSS_ENTRANCE_PROFILES = BOSS_ENTRANCE_PROFILES;
 window.playMagicForkAttackEffect = playMagicForkAttackEffect;
 window.WEAPON_MOTION_DURATIONS = WEAPON_MOTION_DURATIONS;

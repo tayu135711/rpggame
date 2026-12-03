@@ -100,7 +100,7 @@ for (const n of KIN) {
   check(`${n} の鮮度の設定がある`, new RegExp(`'${n}':\\s+\\{ deadlineType`).test(config));
 }
 check('菌王の弱点が段階ごとに変わる(炭水化物→脂質→ミネラル)',
-  stomach.includes("'ベタベタ菌王': 'carb'") && stomach.includes("'ぷくぷく菌王': 'fat'") && stomach.includes("'のこりび菌王': 'mineral'"));
+  stomach.includes("'ベタベタ菌王': { nutrient: 'carb'") && stomach.includes("'ぷくぷく菌王': { nutrient: 'fat'") && stomach.includes("'のこりび菌王': { nutrient: 'mineral'"));
 check('麹の精の鮮度の設定がある', /'麹の精':\s+\{ deadlineType/.test(config));
 check('図鑑の出現ステージに 52〜55 = ステージ16', /MONSTER_HOME_STAGE_EXTRA[^\n]*52: 16, 53: 16, 54: 16, 55: 16/.test(config));
 const chain = (maze.match(/const STAGE16_BOSS_CHAIN = \[([^\]]*)\]/) || [, ''])[1].split(',').map(s => s.trim().replace(/'/g, ''));

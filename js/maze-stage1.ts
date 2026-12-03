@@ -13,6 +13,88 @@ const STAGE1_F1_SEED: number = 190401;
 const STAGE1_F2_SEED: number = 190402;
 let   stage1Floor: number     = 1;
 
+// 2026/12/02: ケーキの同心円レイアウト(9x9・中心(4,4))。ケーキを上から見た層の形。
+// 外側のリング(d=4)・クリームの壁(d=3)・中のリング(d=2)・クリームの壁(d=1)・中心(ボスの間)。
+// クリームの壁は歩けないセルで、ドアのセルだけがリングをつなぐ。ドアはリングごとにずらす。
+const CAKE_COLS = 9;
+const CAKE_ROWS = 9;
+const CAKE_CENTER_R = 4;
+const CAKE_CENTER_C = 4;
+const CAKE_DOOR_OUTER = { r: 7, c: 4 }; // d=3の帯のドア(南)。外側のリング→中のリング
+const CAKE_DOOR_INNER = { r: 3, c: 4 }; // d=1の帯のドア(北)。中のリング→中心
+
+/** 開口が1つも無いセル(クリームの壁)のキー一覧。敵や宝箱の配置ガードに使う */
+function cakeUnwalkableKeys(grid: MazeCell[][], cols: number, rows: number): Set<string> {
+  const keys = new Set<string>();
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r]![c]!;
+      if (!cell || !cell.walls) { keys.add(`${r},${c}`); continue; }
+      if (cell.walls.N && cell.walls.S && cell.walls.E && cell.walls.W) keys.add(`${r},${c}`);
+    }
+  }
+  return keys;
+}
+
+/**
+ * ケーキの同心円レイアウトを作る(9x9専用。それ以外は今まで通りの迷路にする)。
+ * 外側のリング(32セル)→ドア(南)→中のリング(16セル)→ドア(西)→中心(ボスの間)。
+ * リングの内部は全部開いていて、クリームの壁のセルはドア以外歩けない。
+ */
+function generateCakeMaze(cols: number, rows: number): MazeCell[][] {
+  // 9x9以外ではケーキの層が作れないので、今まで通りの迷路にする
+  if (cols !== CAKE_COLS || rows !== CAKE_ROWS) return generateMaze(cols, rows);
+  const grid: MazeCell[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const row: MazeCell[] = [];
+    for (let c = 0; c < cols; c++) {
+      row.push({ visited: true, walls: { N: true, S: true, E: true, W: true } });
+    }
+    grid.push(row);
+  }
+
+  // 中心からのチェビシェフ距離(d=0が中心、d=4が外側のリング)
+  const cheb = (r: number, c: number): number =>
+    Math.max(Math.abs(r - CAKE_CENTER_R), Math.abs(c - CAKE_CENTER_C));
+
+  // 隣り合う2セルのあいだの壁を1枚開ける(範囲外なら何もしない)
+  const openBetween = (r1: number, c1: number, r2: number, c2: number): void => {
+    if (r1 < 0 || r1 >= rows || c1 < 0 || c1 >= cols) return;
+    if (r2 < 0 || r2 >= rows || c2 < 0 || c2 >= cols) return;
+    if (r2 === r1 + 1 && c2 === c1) { grid[r1]![c1]!.walls.S = false; grid[r2]![c2]!.walls.N = false; }
+    else if (r2 === r1 - 1 && c2 === c1) { grid[r1]![c1]!.walls.N = false; grid[r2]![c2]!.walls.S = false; }
+    else if (c2 === c1 + 1 && r2 === r1) { grid[r1]![c1]!.walls.E = false; grid[r2]![c2]!.walls.W = false; }
+    else if (c2 === c1 - 1 && r2 === r1) { grid[r1]![c1]!.walls.W = false; grid[r2]![c2]!.walls.E = false; }
+  };
+
+  // リングの内部を開ける(d=4の外側のリングとd=2の中のリング)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d = cheb(r, c);
+      if (d !== 4 && d !== 2) continue;
+      if (c + 1 < cols && cheb(r, c + 1) === d) openBetween(r, c, r, c + 1);
+      if (r + 1 < rows && cheb(r + 1, c) === d) openBetween(r, c, r + 1, c);
+    }
+  }
+
+  // ドアを開ける(リングごとにずらす。まっすぐ進めないように南→北)。
+  // 内側のドアは北側に置く(中のリングの北側が一番遠いので、中心が一番遠いセルになる)。
+  openBetween(8, 4, CAKE_DOOR_OUTER.r, CAKE_DOOR_OUTER.c); // 外側のリング→ドアのセル
+  openBetween(CAKE_DOOR_OUTER.r, CAKE_DOOR_OUTER.c, 6, 4); // ドアのセル→中のリング
+  openBetween(2, 4, CAKE_DOOR_INNER.r, CAKE_DOOR_INNER.c); // 中のリング→ドアのセル
+  openBetween(CAKE_DOOR_INNER.r, CAKE_DOOR_INNER.c, 4, 4); // ドアのセル→中心
+
+  // リングを currentMazeRooms に登録する(ワープの渦の行き先に使うため)。
+  // 中心(ボスの間)は登録しない(ワープでボスの間へ飛ばないように)。
+  const rooms: MazeRoom[] = [
+    { r: 0, c: 0, w: 9, h: 9, centerR: 0, centerC: 4 }, // 外側のリング(北の真ん中)
+    { r: 2, c: 2, w: 5, h: 5, centerR: 6, centerC: 4 }, // 中のリング(南の真ん中)
+  ];
+  currentMazeRooms = rooms;
+  if (typeof window !== 'undefined') window.currentMazeRooms = rooms;
+  return grid;
+}
+
 function setStage1Guide(text: string): void {
   const el = document.getElementById('stage-guide-hint');
   if (!el) return;
@@ -63,21 +145,34 @@ function setupStage1Floor1(): void {
   withSeededRandom(STAGE1_F1_SEED, () => {
     clearStageObjects();
     applyStageMazeSize(1);
-    setupMazeFloor();
-    setDungeonAtmosphere();
-
-    wallMat.color.setHex(0xf7d9c4);
-    mazeFloorMat.color.setHex(0xc9955a);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid      = generateMaze(cols, rows);
+    // 2026/12/02 変更: グリッド生成と resetExploration() を setupMazeFloor() の
+    // 前に回した。setupMazeFloor() は末尾でランドマーク→謎の老人・ランダムイベントを
+    // 出すが、その置き場所を決める findNearbyFreeCell() は currentMazeGrid(今の階の
+    // グリッド)を見るため。以前はグリッド生成より先に呼ばれていて、前の階のグリッドで
+    // 判定していたので、歩けないセルの上に家や老人が置かれることがあった(ステージ2と同じ)。
+    // generateCakeMaze・findFarthestCell・cakeUnwalkableKeys・
+    // resetExploration は Math.random を使わないので、シード付き乱数の流れは変わらない。
+    const grid      = generateCakeMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
-    braidMaze(grid, cols, rows);
+    const cakeBlocked = cakeUnwalkableKeys(grid, cols, rows);
+    const cakeBlockedCells = [...cakeBlocked].map(k => {
+      const parts = k.split(',');
+      return { r: Number(parts[0]), c: Number(parts[1]) };
+    });
     resetExploration(grid, 'ステージ1 (1かい)');
+
+    setupMazeFloor();
+    setDungeonAtmosphere();
+
+    wallMat.color.setHex(0xf7d9c4);
+    mazeFloorMat.color.setHex(0xc9955a);
+
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -95,7 +190,7 @@ function setupStage1Floor1(): void {
       () => Math.random() < 0.55
         ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
         : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...cakeBlockedCells] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -119,7 +214,7 @@ function setupStage1Floor1(): void {
       }
       if (firstEnemyCell) break;
     }
-    const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const usedCells = new Set<string>([...cakeBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     if (firstEnemyCell) {
       usedCells.add(`${firstEnemyCell.r},${firstEnemyCell.c}`);
       spawnEnemy(cellToWorldX(firstEnemyCell.c), cellToWorldZ(firstEnemyCell.r), [0]);
@@ -151,7 +246,7 @@ function setupStage1Floor1(): void {
       nextAction: () => setupStage1Floor2(),
     });
 
-    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const chestUsed = new Set<string>([...cakeBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
@@ -193,27 +288,39 @@ function setupStage1Floor1(): void {
     }
 
     const scene = window.scene;
-    for (let i = 0; i < 10; i++) {
-      const r    = Math.floor(Math.random() * rows);
-      const c    = Math.floor(Math.random() * cols);
-      if (typeof window.makeRock === 'function') {
-        const rock = window.makeRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
-        );
-        rock.scale.setScalar(0.6);
-        if (scene) scene.add(rock);
-        stageDecorations.push(rock);
+    {
+      let rockPlaced = 0, rockGuard = 0;
+      while (rockPlaced < 10 && rockGuard < 300) {
+        rockGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (cakeBlocked.has(`${r},${c}`)) continue;
+        if (typeof window.makeRock === 'function') {
+          const rock = window.makeRock(
+            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          );
+          rock.scale.setScalar(0.6);
+          if (scene) scene.add(rock);
+          stageDecorations.push(rock);
+        }
+        rockPlaced++;
       }
     }
 
-    for (let i = 0; i < 9; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
-      );
+    {
+      let torchPlaced = 0, torchGuard = 0;
+      while (torchPlaced < 9 && torchGuard < 300) {
+        torchGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (cakeBlocked.has(`${r},${c}`)) continue;
+        spawnTorch(
+          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        );
+        torchPlaced++;
+      }
     }
 
     // 2026/11/09 追加: 迷宮内モンスター会話イベント
@@ -224,7 +331,14 @@ function setupStage1Floor1(): void {
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1FloorOneSmell) {
     if (typeof window.scopedStoryTimeout === 'function') {
-      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1FloorOneSmell', window.STORY.stage1FloorOneSmell), 400);
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1FloorOneSmell', window.STORY.stage1FloorOneSmell, () => {
+        // 2026/12/03 追加: 弱点の説明フェーズ(初回のみ)。匂いの会話の直後に続け、
+        // 最初の戦闘の前に「不足しがちな栄養 = 弱点」のルールを教える。
+        // 匂いの会話を見終わっている既存セーブでも、完了コールバック経由で一度だけ流れる。
+        if (window.STORY.weaknessExplainer) {
+          window.showDialogueOnce('seenWeaknessExplainer', window.STORY.weaknessExplainer);
+        }
+      }), 400);
     }
   }
 }
@@ -242,22 +356,42 @@ function setupStage1Floor2(): void {
   withSeededRandom(STAGE1_F2_SEED, () => {
     clearStageObjects();
     applyStageMazeSize(1);
-    setupMazeFloor();
-    setDungeonAtmosphere();
-
-    wallMat.color.setHex(0x8a5a3c);
-    mazeFloorMat.color.setHex(0x5a3a24);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid     = generateMaze(cols, rows);
+    // 2026/12/02 変更: グリッド生成と resetExploration() を setupMazeFloor() の
+    // 前に回した(1かいと同じ理由。ランダムイベントの置き場所が今の階のグリッドを見るため)。
+    const grid     = generateCakeMaze(cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
-    const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
-    braidMaze(grid, cols, rows);
+    // 2026/12/02: 固定宝箱はドアのセルに置かない。ドアのセルは中心への唯一の入口で、
+    // 2番目に遠いセルは必ずドアのセルになるため。ボスとドアを除いた中で一番遠いセル
+    // (中のリングの北側(2,4))を使う。
+    const distForChest = bfsDistances(grid, cols, rows, 0, 0);
+    let deepCell = { r: 0, c: 0, d: -1 };
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (r === bossCell.r && c === bossCell.c) continue;
+        if (r === CAKE_DOOR_OUTER.r && c === CAKE_DOOR_OUTER.c) continue;
+        if (r === CAKE_DOOR_INNER.r && c === CAKE_DOOR_INNER.c) continue;
+        if (distForChest[r]![c]! > deepCell.d) deepCell = { r, c, d: distForChest[r]![c]! };
+      }
+    }
+    const cakeBlocked = cakeUnwalkableKeys(grid, cols, rows);
+    const cakeBlockedCells = [...cakeBlocked].map(k => {
+      const parts = k.split(',');
+      return { r: Number(parts[0]), c: Number(parts[1]) };
+    });
     resetExploration(grid, 'ステージ1 (2かい)');
+
+    setupMazeFloor();
+    setDungeonAtmosphere();
+
+    wallMat.color.setHex(0x8a5a3c);
+    mazeFloorMat.color.setHex(0x5a3a24);
+
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -275,7 +409,7 @@ function setupStage1Floor2(): void {
       () => Math.random() < 0.55
         ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
         : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...cakeBlockedCells] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -288,7 +422,7 @@ function setupStage1Floor2(): void {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const usedCells = new Set<string>([...cakeBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     let spawned = 0, guard = 0;
     while (spawned < 8 && guard < 500) {
       guard++;
@@ -304,7 +438,7 @@ function setupStage1Floor2(): void {
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage1-f2-fixed-chest');
 
-    const chestUsed = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const chestUsed = new Set<string>([...cakeBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     {
       let chestGuard = 0;
       while (chestGuard < 500) {
@@ -320,27 +454,39 @@ function setupStage1Floor2(): void {
     }
 
     const scene = window.scene;
-    for (let i = 0; i < 10; i++) {
-      const r    = Math.floor(Math.random() * rows);
-      const c    = Math.floor(Math.random() * cols);
-      if (typeof window.makeRock === 'function') {
-        const rock = window.makeRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
-        );
-        rock.scale.setScalar(0.6);
-        if (scene) scene.add(rock);
-        stageDecorations.push(rock);
+    {
+      let rockPlaced = 0, rockGuard = 0;
+      while (rockPlaced < 10 && rockGuard < 300) {
+        rockGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (cakeBlocked.has(`${r},${c}`)) continue;
+        if (typeof window.makeRock === 'function') {
+          const rock = window.makeRock(
+            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          );
+          rock.scale.setScalar(0.6);
+          if (scene) scene.add(rock);
+          stageDecorations.push(rock);
+        }
+        rockPlaced++;
       }
     }
 
-    for (let i = 0; i < 9; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
-      );
+    {
+      let torchPlaced = 0, torchGuard = 0;
+      while (torchPlaced < 9 && torchGuard < 300) {
+        torchGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (cakeBlocked.has(`${r},${c}`)) continue;
+        spawnTorch(
+          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        );
+        torchPlaced++;
+      }
     }
   });
 

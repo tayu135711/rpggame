@@ -292,11 +292,11 @@ function generateMaze(cols: number, rows: number, opts: MazeGenerateOptions = {}
 }
 
 /** BFSでスタートから最も遠いセルを探す (ボス配置用) */
-function findFarthestCell(grid: MazeCell[][], cols: number, rows: number): { r: number; c: number; d: number } {
+function findFarthestCell(grid: MazeCell[][], cols: number, rows: number, startR: number = 0, startC: number = 0): { r: number; c: number; d: number } {
   const dist = grid.map(row => row.map(() => -1));
-  const queue = [{ r: 0, c: 0 }];
-  dist[0]![0] = 0;
-  let farthest = { r: 0, c: 0, d: 0 };
+  const queue = [{ r: startR, c: startC }];
+  dist[startR]![startC] = 0;
+  let farthest = { r: startR, c: startC, d: 0 };
 
   while (queue.length) {
     const cur  = queue.shift()!;
@@ -927,6 +927,30 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
   window.addEventListener('keydown', handleKeyClose);
 }
 
+let goldenChestFxTimer: number = 0;
+/**
+ * 2026/12/03 追加: 金の宝箱だけの特別演出。中身のアイコンを画面中央に大きくポップさせる。
+ * iconHtml があればそれ(SVGアイコン)を優先し、無ければ icon(絵文字)を大きく出す。
+ * どちらも無い中身でも、コインのSVGアイコン+名前で「金の宝箱らしい」見せ方に落ちる。
+ * 操作は止めない(要素側が pointer-events: none)ので、後ろの会話・クリア画面はそのまま進む。
+ */
+function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): void {
+  const fx = document.getElementById('golden-chest-fx');
+  const iconEl = document.getElementById('golden-chest-fx-icon');
+  const nameEl = document.getElementById('golden-chest-fx-name');
+  if (!fx || !iconEl || !nameEl) return;
+  if (iconHtml) iconEl.innerHTML = iconHtml;
+  else if (icon) iconEl.textContent = icon;
+  else iconEl.innerHTML = '<span class="icon-coin"></span>';
+  nameEl.textContent = name || '金の宝箱';
+  fx.classList.remove('show');
+  void fx.offsetWidth; // 連続で開けたときにアニメーションを頭から再生し直す
+  fx.classList.add('show');
+  if (goldenChestFxTimer) window.clearTimeout(goldenChestFxTimer);
+  goldenChestFxTimer = window.setTimeout(() => { fx.classList.remove('show'); }, 1750);
+}
+if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
+
 function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
@@ -976,11 +1000,13 @@ function openChest(chest: MazeChest): void {
     let gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
     if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
     gotCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gotCoins) : gotCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
+    gotCoins = (typeof calcMimicFestivalCoins === 'function') ? calcMimicFestivalCoins(gotCoins) : gotCoins; // 2026/12/02: ミミック祭りの間は宝箱のコイン2倍(このステージ内だけ。ミミックは手前で return 済み)
     if (typeof window.coins === 'number') window.coins += gotCoins;
 
     const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [{ icon: '金', iconHtml: '<span class="icon-coin"></span>', label: `コイン +${gotCoins}` }];
     let showcaseIcon = '🪙';
     let showcaseName = `ゴールド +${gotCoins}`;
+    let showcaseIconHtml = '<span class="icon-coin"></span>';
     const popupEntries: ChestLootEntry[] = [
       {
         type: 'coin',
@@ -1013,7 +1039,11 @@ function openChest(chest: MazeChest): void {
           newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
 
-        lootItems.push({ icon: newEquip.part || '装', label: newEquip.name });
+        // 2026-12-02 修正: コイン・証は iconHtml (SVGアイコン) があるのに、装備だけ
+        // icon が部位の漢字1文字 ('頭'/'服'/'足') のままで、入手演出とクリア一覧に
+        // 文字だけ出ていた。宝箱ポップアップと同じ部位アイコン (👑/🛡️/👢) を
+        // iconHtml にして、見た目をそろえる。
+        lootItems.push({ icon: newEquip.part || '装', iconHtml: `<span>${partIcon}</span>`, label: newEquip.name });
         popupEntries.push({
           type: 'equip',
           icon: partIcon,
@@ -1025,6 +1055,7 @@ function openChest(chest: MazeChest): void {
         });
         showcaseIcon = partIcon;
         showcaseName = newEquip.name;
+        showcaseIconHtml = `<span>${partIcon}</span>`;
       }
     }
     if (chest.isBossReward && typeof collectStoryItem === 'function') {
@@ -1040,10 +1071,22 @@ function openChest(chest: MazeChest): void {
         });
         showcaseIcon = '💎';
         showcaseName = gotItem.name;
+        showcaseIconHtml = '<span class="icon-proof"></span>';
       }
     }
     if (chest.isGolden || chest.isBossReward) {
       if (typeof window.setChestRewardShowcase === 'function') window.setChestRewardShowcase(showcaseIcon, showcaseName);
+    }
+    // 2026/12/03 追加: 金の宝箱だけの特別演出。報酬が確定したこのタイミングで、専用効果音
+    // 「ピコーン」(SFX.goldChest)と、中身のアイコンが中央にポップする演出を出す。
+    // シーンが既に切り替わっている場合は出さない。通常の宝箱・ミミックでは呼ばれない。
+    let goldenFxPlayed = false;
+    if (sameScene && (chest.isGolden || chest.isBossReward)) {
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.goldChest === 'function') {
+        window.SFX.goldChest();
+        goldenFxPlayed = true;
+      }
+      if (typeof window.showGoldenChestFx === 'function') window.showGoldenChestFx(showcaseIcon, showcaseName, showcaseIconHtml);
     }
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.saveGame === 'function') window.saveGame(false);
@@ -1079,7 +1122,8 @@ function openChest(chest: MazeChest): void {
         });
       }
 
-      if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
+      // 2026/12/03: 金の宝箱は専用効果音(goldChest)が鳴った直後なので、コイン音は重ねない
+      if (!goldenFxPlayed && typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
         window.SFX.coin();
       }
 
@@ -1317,10 +1361,22 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       && (typeof isVillageTownStage !== 'function' || isVillageTownStage(stageNo));
     const half = useTown ? 14 : 6.5;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
-    addWallSegment(0, -half, half * 2, wallThick);
-    addWallSegment(0, half,  half * 2, wallThick);
-    addWallSegment(-half, 0, wallThick, half * 2);
-    addWallSegment(half, 0,  wallThick, half * 2);
+    // 丸い村(2026/12/02 追加): 壁を四角ではなく、小さい壁ブロックを円に並べる。
+    // ブロックは1.6の大きさで、円周に沿って1.375ずつ並べるので、すき間なくつながる。
+    // 当たり判定はそのまま(ブロックのAABB)。村の外の壁は木の柵に置き換える(見た目だけ)。
+    const vtShape = (typeof (window as any).villageShapeFor === 'function') ? (window as any).villageShapeFor(stageNo) : 'square';
+    if (useTown && vtShape === 'round') {
+      const ringN = 64;
+      for (let i = 0; i < ringN; i++) {
+        const a = (i / ringN) * Math.PI * 2;
+        addWallSegment(Math.cos(a) * half, Math.sin(a) * half, 1.6, 1.6);
+      }
+    } else {
+      addWallSegment(0, -half, half * 2, wallThick);
+      addWallSegment(0, half,  half * 2, wallThick);
+      addWallSegment(-half, 0, wallThick, half * 2);
+      addWallSegment(half, 0,  wallThick, half * 2);
+    }
 
     const startX = 0, startZ = half - 2;
     const player = window.player;
@@ -1369,11 +1425,40 @@ function decorateVillageVariation(stageNo: number, half: number): void {
     stageDecorations.push(group);
   };
   const count = 3 + (stageNo % 3);
+  // 村の飾りが建物・入口・ゲートなどに重ならないよう、置き場所が塞がっていたら角度をずらして置く(2026/12/03 追加)。
+  // ずらしは決め打ちの角度だけで行い、乱数の消費量は今まで通り(他の飾りや村の配置が変わらないように)。
+  const vtLayout: any = (typeof (window as any).villageLayoutFor === 'function'
+    && typeof (window as any).isVillageTownStage === 'function' && (window as any).isVillageTownStage(stageNo))
+    ? (window as any).villageLayoutFor(stageNo) : null;
+  const vtShapeStr: string = (typeof (window as any).villageShapeFor === 'function') ? (window as any).villageShapeFor(stageNo) : 'square';
+  const decorBlocked = (x: number, z: number): boolean => {
+    if (Math.abs(x) < 2.2 && z > -half - 0.5 && z < -half + 3.4) return true;   // 北のゲートの前
+    if (Math.hypot(x, z - (half - 2)) < 2.2) return true;                       // プレイヤーの開始位置のまわり
+    for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6) return true; // すでに置いた飾りのそば
+    if (!vtLayout) return false;
+    for (const b of vtLayout.buildings) {
+      if (Math.abs(x - b.x) < b.w / 2 + 1.15 && Math.abs(z - b.z) < b.d / 2 + 1.15) return true; // 建物(少し余裕を持たせる)
+      const fz = b.z + b.d / 2;                                                  // 建物の入口前(入口〜出た先の位置)
+      if (Math.abs(x - b.x) < 1.9 && z > fz - 0.3 && z < fz + 3.2) return true;
+    }
+    const pts: [number, number][] = [vtLayout.barrel, vtLayout.hiddenChest, vtLayout.board, vtLayout.child];
+    for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < 1.7) return true;  // たる・隠し宝箱・かんばん・子ども
+    if (vtShapeStr === 'L' && Math.hypot(x - 11.0, z + 3.0) < 3.4) return true;  // L字の村の港の水たまり
+    return false;
+  };
+  const placedDecors: { x: number; z: number }[] = [];
   for (let i = 0; i < count; i++) {
     const angle = ((i + 0.5) / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.32;
     const radius = Math.max(5.2, half - 1.5 - Math.random() * 1.4);
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
+    let placed: { x: number; z: number; a: number } | null = null;
+    for (const off of [0, 0.9, -0.9, 1.8, -1.8, 2.7, -2.7]) {
+      const a = angle + off;
+      const px = Math.cos(a) * radius, pz = Math.sin(a) * radius;
+      if (!decorBlocked(px, pz)) { placed = { x: px, z: pz, a }; break; }
+    }
+    if (!placed) continue; // どこにも置けないときは、その飾りは置かない
+    const x = placed.x, z = placed.z, ang = placed.a;
+    placedDecors.push({ x, z });
     const group = new THREE.Group();
     if ((i + stageNo) % 3 === 0) {
       // 食材の屋台。ステージごとに天幕と看板の色を変える。
@@ -1381,14 +1466,16 @@ function decorateVillageVariation(stageNo: number, half: number): void {
       body.position.y = 0.36; group.add(body);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.35, 4), makeMat(colors.accent));
       roof.rotation.y = Math.PI / 4; roof.position.y = 0.95; group.add(roof);
-      addGroup(group, x, z, angle + Math.PI / 2);
+      addGroup(group, x, z, ang + Math.PI / 2);
+      obstacles.push({ x, z, r: 0.85 }); // 屋台は通り抜けられないようにする
     } else if ((i + stageNo) % 3 === 1) {
       // 村の目印になる木箱/植木。小さくして歩行ルートから外す。
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), makeMat(colors.main));
       box.position.y = 0.29; group.add(box);
       const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), makeMat(colors.accent, colors.accent));
       leaf.position.y = 0.88; group.add(leaf);
-      addGroup(group, x, z, angle);
+      addGroup(group, x, z, ang);
+      obstacles.push({ x, z, r: 0.5 }); // 木箱/植木は通り抜けられないようにする
     } else {
       // 小さな食材バスケット。村に「何かを探しに来た」感じを足す。
       const basket = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.1, 8, 16), makeMat(colors.main));
@@ -1397,7 +1484,8 @@ function decorateVillageVariation(stageNo: number, half: number): void {
         const food = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), makeMat(colors.accent, colors.accent));
         food.position.set(px, 0.4, 0); group.add(food);
       });
-      addGroup(group, x, z, angle);
+      addGroup(group, x, z, ang);
+      obstacles.push({ x, z, r: 0.45 }); // かごは通り抜けられないようにする
     }
   }
 }
@@ -1610,6 +1698,7 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   window.scene.add(group);
   stageDecorations.push(group);
   maybeSpawnMysteryElder(cols, rows);
+  if (typeof maybeSpawnStageRandomEvent === 'function') maybeSpawnStageRandomEvent(cols, rows);
 }
 window.spawnStageThemeLandmark = spawnStageThemeLandmark;
 
@@ -1705,6 +1794,8 @@ function setupBossArena(): void {
   spawnHealSpot(0, 5);
   const bossIdxMap = window.STAGE_BOSS_TYPE_IDX || {};
   spawnBoss(0, -6, bossIdxMap[currentStageNo || 1] || 1);
+  // 2026/12/02 追加: 時間帯のライティングを重ねる
+  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
 }
 
 /* ---------------------------------------------------------
@@ -1720,9 +1811,26 @@ function spawnHealSpot(x: number, z: number): void {
 /**
  * 指定セルの近くで、まだ使われていない空きセルを1つ探して返す。
  */
+// 2026/12/02 追加: グリッドのセルに開口があるか(歩けるセルか)。
+// グリッドが無い・範囲外・壁情報が無いセルは、歩けるものとして扱う
+// (今まで通り動かすためのフォールバック。ステージ4などグリッドが無い場合)。
+function mazeGridCellHasOpening(grid: MazeCell[][] | null, r: number, c: number): boolean {
+  if (!grid) return true;
+  const row = grid[r];
+  if (!row) return true;
+  const cell = row[c];
+  if (!cell || !cell.walls) return true;
+  return !cell.walls.N || !cell.walls.S || !cell.walls.E || !cell.walls.W;
+}
+
+// 2026/12/02 変更: 歩けるセルだけを返すようにした。以前は歩行可否を見なかったため、
+// ステージ2の池や庭の壁の上に、お菓子の家や謎の老人が置かれることがあった。
+// currentMazeGrid(今の階のグリッド)があれば、開口が1つも無いセルは候補から外す。
+// グリッドが無いときは今まで通り動く。
 function findNearbyFreeCell(centerR: number, centerC: number, usedSet: Set<string>): { r: number; c: number } | null {
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const grid: MazeCell[][] | null = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
   for (let radius = 1; radius <= Math.max(rows, cols); radius++) {
     const candidates: { r: number; c: number }[] = [];
     for (let dr = -radius; dr <= radius; dr++) {
@@ -1732,6 +1840,7 @@ function findNearbyFreeCell(centerR: number, centerC: number, usedSet: Set<strin
         if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
         const key = `${r},${c}`;
         if (usedSet.has(key)) continue;
+        if (!mazeGridCellHasOpening(grid, r, c)) continue;
         candidates.push({ r, c });
       }
     }
@@ -2215,12 +2324,12 @@ const MONSTER_DIALOGUES: Record<number, {
 }[]> = {
   1: [
     {
-      pairA: { name: 'チョコおばけ',   buildKey: 'buildChocoGhost' },
+      pairA: { name: 'チョコドロップ',   buildKey: 'buildChocoGhost' },
       pairB: { name: 'ドーナツリング', buildKey: 'buildDonutRing' },
       lines: [
-        { name: 'チョコおばけ', text: 'ふわ〜ん。ねえねえ、きみってホントに「ドーナツ」なの？ どっちかというとリングだよね？' },
+        { name: 'チョコドロップ', text: 'ふわ〜ん。ねえねえ、きみってホントに「ドーナツ」なの？ どっちかというとリングだよね？' },
         { name: 'ドーナツリング', text: 'うるさいっ！ ドーナツリングはひとつの名前だよ！ 分割するな！' },
-        { name: 'チョコおばけ', text: 'じゃあぼくは「チョコ・おばけ」って呼ばれてもいいの？' },
+        { name: 'チョコドロップ', text: 'じゃあぼくは「チョコ・おばけ」って呼ばれてもいいの？' },
         { name: 'ドーナツリング', text: '……ちょっと待って。それはちょっとかっこいいかも。' },
         { name: 'あなた', text: '(ふたりは なかよさそうに たっていた。ちかよっても おこらなかった。)' },
       ],
@@ -2504,9 +2613,12 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   const fleeWhenSpotted = isDiscountSticker && Math.random() < 0.55;
   const fleeSpeedMult = fleeWhenSpotted ? 1.05 + Math.random() * 0.45 : 1;
 
+  // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。ボスは
+  // spawnBoss 側で BOSS_HP_MULT をかけた baseHp を持つので、ここは通らない。
+  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
   enemies.push({
     mesh, type,
-    hp: type.baseHp, maxHp: type.baseHp,
+    hp: fieldHp, maxHp: fieldHp,
     alive: true,
     isGuardBoss: standGuard,
     wasChasing: false,
@@ -2615,10 +2727,31 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     ? window.FIELD_BOSS_TARGET_HEIGHT
     : 2.4;
   const fieldBossMaxSpan = 2.6;
+  // 2026/12/03 追加: ステージ11のおにぎりロードだけは、戦闘側の巨大化(battle-scene.ts の
+  // ONIGIRI_LORD_GIANT_HEIGHT / ONIGIRI_LORD_GIANT_SPAN)とそろえて、フィールドでも
+  // 巨大なまま立たせる。通常の決まり(目標2.4・幅の上限2.6)だと、金の槌の横幅に
+  // 引っかかって小さく潰れてしまい、戦闘で巨大化した姿との落差が大きかったため。
+  // 判定は戦闘側と同じ「名前がおにぎりロード」。他のボスは今まで通り。
+  const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
+  const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
+    ? window.ONIGIRI_LORD_GIANT_HEIGHT
+    : 4.3;
+  const fieldGiantMaxSpan = typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number'
+    ? window.ONIGIRI_LORD_GIANT_SPAN
+    : 7.6;
+  const effectiveFieldTargetHeight = isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
+  const effectiveFieldMaxSpan = isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
   const fieldBossScale = Number.isFinite(fieldBossHeight) && fieldBossHeight > 0.1
-    ? Math.min(fieldBossTargetHeight / fieldBossHeight, fieldBossSpan > 0.1 ? fieldBossMaxSpan / fieldBossSpan : 999)
+    ? Math.min(effectiveFieldTargetHeight / fieldBossHeight, fieldBossSpan > 0.1 ? effectiveFieldMaxSpan / fieldBossSpan : 999)
     : 2.0;
   mesh.scale.setScalar(fieldBossScale);
+  // 2026/12/03 追加: フィールドでは毎フレームの updateCharacterPresentation(models-common.ts)が
+  // userData.baseScale を基準倍率としてスケールを戻す。巨大ボスだけは基準倍率も合わせておかないと、
+  // 付けたスケールが次のフレームで消えてしまう(主人公が main.ts で userData.baseScale を
+  // 明示しているのと同じ仕組み)。他のボスには付けない(今の見た目を変えないため)。
+  if (isFieldGiantBoss) {
+    mesh.userData.baseScale = fieldBossScale;
+  }
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
 
@@ -2691,10 +2824,12 @@ function clearStageObjects(): void {
   bossGate = null;
   obstacles.length = 0;
   if (typeof resetVillageTown === 'function') resetVillageTown(); // 2026/10/01 追加: 村の刷新(village-town.ts)の状態・画面部品を片付ける
+  if (typeof resetStageRandomEvents === 'function') resetStageRandomEvents(); // 2026/12/02 追加: ランダムイベントの状態・タイマーを初期化
 
   if (mazeFishingGate && mazeFishingGate.marker) { if (scene) scene.remove(mazeFishingGate.marker); disposeStageGeometry(mazeFishingGate.marker); }
   mazeFishingGate = null;
   mazeFishingState = 'idle';
+  mazeFishingCastUntil = 0;
 
   if (typeof disposeFishingRing === 'function') {
     disposeFishingRing(); // 2026/11/26 修正: 制限時間タイマーごと片付ける(古いタイマーが次のゲージを巻き込まないように)
@@ -2852,6 +2987,8 @@ function setDungeonAtmosphere(): void {
   // 視認性を確保する方向に引き上げ(hemi 0.35→0.55, sun 0.15→0.3)
   if (hemi) hemi.intensity = 0.69;
   if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
+  // 2026/12/02 追加: 時間帯のライティングを重ねる
+  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
 }
 
 /* ---------------------------------------------------------
@@ -2873,6 +3010,9 @@ interface MazeFishingRod {
 let mazeFishingGate: MazeFishingGate | null = null; // { x, z, marker, wallHandles, resolved }
 let mazeFishingState: string = 'idle'; // idle / waiting / bite
 let mazeFishingCooldownUntil: number = 0;
+// キャストの放物線アニメーションが終わる時刻。これより前は updateMazeFishingGate が
+// マーカーのY(上下動)を書かない(放物線側と競合させないため。詳細は下のbob処理の注記)
+let mazeFishingCastUntil: number = 0;
 let mazeFishingInteractKeyWasDown: boolean = false;
 let mazeFishingHintUntil: number = 0;
 
@@ -2890,7 +3030,11 @@ function placeMazeFishingGate(spotX: number, spotZ: number, wallSpecs: { cx: num
 
 function updateMazeFishingGate(): void {
   if (!mazeFishingGate || mazeFishingGate.resolved) return;
-  if (mazeFishingGate.marker) {
+  // 2026/12/03 修正: キャスト中(放物線アニメーションの550ms)はマーカーのYを書かない。
+  // animateFishingCastArc は rAF 経由で描画の後に走るため、以前はこの上下動が毎フレーム
+  // 描画直前に勝ち、放物線の高さ(+0.9)が一度も画面に出ず、マーカーがプレイヤーの位置へ
+  // 瞬間移動してから水平に滑って見えていた(釣り中の「画面が変」の一因)。
+  if (mazeFishingGate.marker && performance.now() >= mazeFishingCastUntil) {
     mazeFishingGate.marker.position.y = 1.4 + Math.sin(performance.now() * 0.0014) * 0.08;
   }
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
@@ -2969,6 +3113,7 @@ function startMazeFishing(): void {
   if (typeof window.showToast === 'function') window.showToast('つりざおを なげた……');
   const player = window.player;
   if (mazeFishingGate && mazeFishingGate.marker && player && typeof window.animateFishingCastArc === 'function') {
+    mazeFishingCastUntil = performance.now() + 550; // animateFishingCastArc の既定の長さ(550ms)と同じ
     window.animateFishingCastArc(mazeFishingGate.marker, player.position.x, player.position.z, mazeFishingGate.x, mazeFishingGate.z);
   }
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
@@ -3032,6 +3177,8 @@ function setForestAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.69;
   if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
+  // 2026/12/02 追加: 時間帯のライティングを重ねる
+  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
 }
 
 /** 南国の明るい雰囲気に切り替える (2026/07/28 追加: ステージ3「フルーツパーラーのしま」用) */
@@ -3047,6 +3194,8 @@ function setBeachAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.78;
   if (sun) sun.intensity  = 0.46; // 旧: hemi 0.85 / sun 0.55
+  // 2026/12/02 追加: 時間帯のライティングを重ねる
+  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
 }
 
 /** 荒波の海の雰囲気に切り替える (2026/07/28 追加: ステージ4「カニ軍団のしま」用) */
@@ -3062,6 +3211,8 @@ function setSeaAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.74;
   if (sun) sun.intensity  = 0.4; // 旧: hemi 0.6 / sun 0.35
+  // 2026/12/02 追加: 時間帯のライティングを重ねる
+  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
 }
 
 /** ステージ4用: 地面をゆらゆら揺れる海面風に見せるための小さな変形を与える */
@@ -3091,6 +3242,8 @@ function setSpiritAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.78;
   if (sun) sun.intensity  = 0.46; // 旧: hemi 0.7 / sun 0.45
+  // 2026/12/02 追加: 時間帯のライティングを重ねる
+  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
 }
 
 /**

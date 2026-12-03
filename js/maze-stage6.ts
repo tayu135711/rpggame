@@ -51,6 +51,8 @@ function setHarborAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.82;
   if (sun) sun.intensity  = 0.43; // 旧: hemi 0.7 / sun 0.4
+  // 2026/12/02 追加: 時間帯のライティングを重ねる
+  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
 }
 window.setHarborAtmosphere = setHarborAtmosphere;
 
@@ -118,6 +120,140 @@ function decorateStage6Village(startX: number, startZ: number, half: number): vo
   });
 }
 
+/* =========================================================
+   2026/12/02 追加: ステージ6の渓谷レイアウト。
+   渓谷の川のように曲がりくねった一本道(幅1セル)が西から東へ進み、
+   途中で川(列6)を3回渡る。横穴は3つ(貝の横穴・サンゴの横穴・岩の横穴)。
+   形は長方形にこだわらず、渓谷らしく自由な形にしている。
+   入口は(0,0)、ボス(うに大王)は一番遠いセル(6,14)・距離30。
+   横穴は currentMazeRooms にも登録する(ワープの渦の行き先に使うため)。
+   レイアウトは決め打ちで、ランダム要素は無い(配置はシードで固定される)。
+   ========================================================= */
+
+/** 渓谷のサイズ(15x7)。STAGE_MAZE_SIZES の 6 と同じ。 */
+const SEAFOOD_VALLEY_COLS = 15;
+const SEAFOOD_VALLEY_ROWS = 7;
+/** 川の列(北から南へ流れる)。橋は(2,6)・(4,6)・(6,6)の3か所。 */
+const SEAFOOD_RIVER_C = 6;
+
+/** 歩けないセルのキー一覧(渓谷の壁・川など、開口が1つも無いセル)。配置の除外用。 */
+function seafoodUnwalkableKeys(grid: MazeCell[][], cols: number, rows: number): Set<string> {
+  const keys = new Set<string>();
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r]![c]!;
+      if (!cell || !cell.walls) { keys.add(`${r},${c}`); continue; }
+      if (cell.walls.N && cell.walls.S && cell.walls.E && cell.walls.W) keys.add(`${r},${c}`);
+    }
+  }
+  return keys;
+}
+
+function generateSeafoodValleyMaze(cols: number, rows: number): MazeCell[][] {
+  // 15x7以外では渓谷の形が作れないので、今まで通りの迷路にする
+  if (cols !== SEAFOOD_VALLEY_COLS || rows !== SEAFOOD_VALLEY_ROWS) return generateMaze(cols, rows);
+  const grid: MazeCell[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const row: MazeCell[] = [];
+    for (let c = 0; c < cols; c++) {
+      row.push({ visited: true, walls: { N: true, S: true, E: true, W: true } });
+    }
+    grid.push(row);
+  }
+
+  // 隣り合う2セルのあいだの壁を1枚開ける(範囲外なら何もしない)
+  const openBetween = (r1: number, c1: number, r2: number, c2: number): void => {
+    if (r1 < 0 || r1 >= rows || c1 < 0 || c1 >= cols) return;
+    if (r2 < 0 || r2 >= rows || c2 < 0 || c2 >= cols) return;
+    if (r2 === r1 + 1 && c2 === c1) { grid[r1]![c1]!.walls.S = false; grid[r2]![c2]!.walls.N = false; }
+    else if (r2 === r1 - 1 && c2 === c1) { grid[r1]![c1]!.walls.N = false; grid[r2]![c2]!.walls.S = false; }
+    else if (c2 === c1 + 1 && r2 === r1) { grid[r1]![c1]!.walls.E = false; grid[r2]![c2]!.walls.W = false; }
+    else if (c2 === c1 - 1 && r2 === r1) { grid[r1]![c1]!.walls.W = false; grid[r2]![c2]!.walls.E = false; }
+  };
+  // 部屋(r0,c0から高さh・幅w)の内部の壁を全部開ける
+  const openRoom = (r0: number, c0: number, h: number, w: number): void => {
+    for (let r = r0; r < r0 + h; r++) {
+      for (let c = c0; c < c0 + w; c++) {
+        if (r + 1 < r0 + h) openBetween(r, c, r + 1, c);
+        if (c + 1 < c0 + w) openBetween(r, c, r, c + 1);
+      }
+    }
+  };
+  // 1本道(セルの並び)を開ける
+  const openPath = (cells: [number, number][]): void => {
+    for (let i = 0; i + 1 < cells.length; i++) {
+      openBetween(cells[i]![0], cells[i]![1], cells[i + 1]![0], cells[i + 1]![1]);
+    }
+  };
+  // 1セルをふさぐ(丸みを出すため横穴の角を切るときに使う)。隣のセルの共有壁も閉じる。
+  const closeCell = (r: number, c: number): void => {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+    grid[r]![c]!.walls = { N: true, S: true, E: true, W: true };
+    if (r > 0) grid[r - 1]![c]!.walls.S = true;
+    if (r + 1 < rows) grid[r + 1]![c]!.walls.N = true;
+    if (c > 0) grid[r]![c - 1]!.walls.E = true;
+    if (c + 1 < cols) grid[r]![c + 1]!.walls.W = true;
+  };
+
+  // メインの廊下: 渓谷の川のように曲がりくねった一本道(西→東、距離30)
+  openPath([
+    [0, 0], [1, 0], [2, 0],
+    [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8],
+    [3, 8], [4, 8],
+    [4, 7], [4, 6], [4, 5], [4, 4], [4, 3],
+    [5, 3], [6, 3],
+    [6, 4], [6, 5], [6, 6], [6, 7], [6, 8], [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+  ]);
+  // 干潮小部屋への入口(0,1)。東は行き止まりで、(0,1)の東の壁は閉じたままにする。
+  openBetween(0, 0, 0, 1);
+  // 横穴3つ
+  openRoom(3, 0, 3, 3); // 貝の横穴(西)
+  openBetween(2, 1, 3, 1); // 貝の横穴への入口
+  openRoom(0, 9, 3, 3); // サンゴの横穴(北東)
+  closeCell(0, 9); // 丸みを出すため上の角2つを切る
+  closeCell(0, 11);
+  openBetween(2, 8, 2, 9); // サンゴの横穴への細道
+  openBetween(2, 9, 1, 9);
+  openRoom(3, 10, 3, 3); // 岩の横穴(東)
+  openBetween(4, 8, 4, 9); // 岩の横穴への細道
+  openBetween(4, 9, 4, 10);
+  openBetween(4, 10, 3, 10);
+  // 川(列6)は壁でふさいだままにしておく。橋の3セル(2,6)・(4,6)・(6,6)だけが
+  // メインの廊下の開口で渡れる(川のセル自体は開口が無いので歩けない)。
+
+  // 横穴3つを currentMazeRooms に登録する(ワープの渦の行き先に使うため)。
+  const rooms: MazeRoom[] = [
+    { r: 3, c: 0, w: 3, h: 3, centerR: 4, centerC: 1 },
+    { r: 0, c: 9, w: 3, h: 3, centerR: 1, centerC: 10 },
+    { r: 3, c: 10, w: 3, h: 3, centerR: 4, centerC: 11 },
+  ];
+  currentMazeRooms = rooms;
+  if (typeof window !== 'undefined') window.currentMazeRooms = rooms;
+  return grid;
+}
+
+/**
+ * 川(列6)と橋の下に水面を出す (2026/12/03 追加・見た目だけ)。
+ * 川のセルには通常の高さの水面、橋のセル(開口があるセル)には
+ * 橋の下用の低い水面を敷く。歩ける・歩けないの判定はグリッドの
+ * 壁のままで、水面は一切関与しない。渓谷レイアウト(15x7)の
+ * ときだけ出す。乱数は使わない(配置のシードがずれるのを防ぐため)。
+ */
+function spawnSeafoodRiverWater(grid: MazeCell[][], cols: number, rows: number): void {
+  if (cols !== SEAFOOD_VALLEY_COLS || rows !== SEAFOOD_VALLEY_ROWS) return;
+  if (typeof window.spawnMazeWaterSurface !== 'function') return;
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  for (let r = 0; r < rows; r++) {
+    const cell = grid[r]![SEAFOOD_RIVER_C]!;
+    if (!cell || !cell.walls) continue;
+    const isBridge = !(cell.walls.N && cell.walls.S && cell.walls.E && cell.walls.W);
+    window.spawnMazeWaterSurface(
+      cellToWorldX(SEAFOOD_RIVER_C), cellToWorldZ(r), cellConst,
+      isBridge, (r * 11 + SEAFOOD_RIVER_C * 5) * 0.7
+    );
+  }
+}
+
 function setupStage6Floor1(): void {
   currentStageNo = 6;
   currentMapMode = 'stage';
@@ -128,22 +264,34 @@ function setupStage6Floor1(): void {
   }
   withSeededRandom(STAGE6_F1_SEED, () => {
     clearStageObjects();
-    const stageMazeSize = applyStageMazeSize(6);
-    setupMazeFloor();
-    setHarborAtmosphere();
-
-    wallMat.color.setHex(0x5a4a36);
-    mazeFloorMat.color.setHex(0x2d251b);
+    applyStageMazeSize(6);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid      = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount });
+    // 2026/12/02 変更: グリッド生成と resetExploration() を setupMazeFloor() の
+    // 前に回した。setupMazeFloor() は末尾でランドマーク→謎の老人・ランダムイベントを
+    // 出すが、その置き場所を決める findNearbyFreeCell() は currentMazeGrid(今の階の
+    // グリッド)を見るため。以前はグリッド生成より先に呼ばれていて、前の階のグリッドで
+    // 判定していたので、歩けないセルの上に家や老人が置かれることがあった(ステージ2・5・8と同じ)。
+    // generateSeafoodValleyMaze・findFarthestCell・seafoodUnwalkableKeys・
+    // resetExploration は Math.random を使わないので、シード付き乱数の流れは変わらない。
+    const grid      = generateSeafoodValleyMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
-    braidMaze(grid, cols, rows);
+    const valleyBlocked = seafoodUnwalkableKeys(grid, cols, rows);
+    const valleyBlockedCells = [...valleyBlocked].map(k => {
+      const parts = k.split(',');
+      return { r: Number(parts[0]), c: Number(parts[1]) };
+    });
     resetExploration(grid, 'ステージ6 (1かい)');
+
+    setupMazeFloor();
+    setHarborAtmosphere();
+
+    wallMat.color.setHex(0x5a4a36);
+    mazeFloorMat.color.setHex(0x2d251b);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -157,9 +305,12 @@ function setupStage6Floor1(): void {
       }
     }
 
+    // 2026/12/03 追加: 川と橋の下に水面を出す(見た目だけ)
+    spawnSeafoodRiverWater(grid, cols, rows);
+
     scatterMazeDecorations(grid, cols, rows,
       () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -222,7 +373,7 @@ function setupStage6Floor1(): void {
       }
     }
 
-    const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const usedCells = new Set([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let spawned = 0, guard = 0;
     while (spawned < 8 && guard < 500) {
       guard++;
@@ -242,7 +393,7 @@ function setupStage6Floor1(): void {
       nextAction: () => setupStage6Floor2(),
     });
 
-    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const chestUsed = new Set([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
@@ -287,6 +438,7 @@ function setupStage6Floor1(): void {
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
+      if (valleyBlocked.has(`${r},${c}`)) continue;
       if (typeof window.makeReefRock === 'function') {
         const reef = window.makeReefRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -300,6 +452,7 @@ function setupStage6Floor1(): void {
     for (let i = 0; i < 9; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
+      if (valleyBlocked.has(`${r},${c}`)) continue;
       spawnTorch(
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
@@ -332,23 +485,30 @@ function setupStage6Floor2(): void {
   }
   withSeededRandom(STAGE6_F2_SEED, () => {
     clearStageObjects();
-    const stageMazeSize = applyStageMazeSize(6);
-    setupMazeFloor();
-    setHarborAtmosphere();
-
-    wallMat.color.setHex(0x362a1e);
-    mazeFloorMat.color.setHex(0x1b150f);
+    applyStageMazeSize(6);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid     = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount });
+    // 2026/12/02 変更: 1かいと同じく、グリッド生成と resetExploration() を
+    // setupMazeFloor() の前に回した(理由は1かいと同じ)。
+    const grid     = generateSeafoodValleyMaze(cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
     const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
-    braidMaze(grid, cols, rows);
+    const valleyBlocked = seafoodUnwalkableKeys(grid, cols, rows);
+    const valleyBlockedCells = [...valleyBlocked].map(k => {
+      const parts = k.split(',');
+      return { r: Number(parts[0]), c: Number(parts[1]) };
+    });
     resetExploration(grid, 'ステージ6 (2かい)');
+
+    setupMazeFloor();
+    setHarborAtmosphere();
+
+    wallMat.color.setHex(0x362a1e);
+    mazeFloorMat.color.setHex(0x1b150f);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -362,9 +522,12 @@ function setupStage6Floor2(): void {
       }
     }
 
+    // 2026/12/03 追加: 川と橋の下に水面を出す(見た目だけ)
+    spawnSeafoodRiverWater(grid, cols, rows);
+
     scatterMazeDecorations(grid, cols, rows,
       () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }] });
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -377,7 +540,7 @@ function setupStage6Floor2(): void {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const usedCells = new Set([...valleyBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     let spawned = 0, guard = 0;
     while (spawned < 10 && guard < 500) {
       guard++;
@@ -397,7 +560,7 @@ function setupStage6Floor2(): void {
 
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage6-f2-fixed-chest');
 
-    const chestUsed = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const chestUsed = new Set([...valleyBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     {
       let chestGuard = 0;
       while (chestGuard < 500) {
@@ -416,6 +579,7 @@ function setupStage6Floor2(): void {
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
+      if (valleyBlocked.has(`${r},${c}`)) continue;
       if (typeof window.makeReefRock === 'function') {
         const reef = window.makeReefRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -429,6 +593,7 @@ function setupStage6Floor2(): void {
     for (let i = 0; i < 9; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
+      if (valleyBlocked.has(`${r},${c}`)) continue;
       spawnTorch(
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6

@@ -123,6 +123,10 @@ interface SaveData {
   pendingFoodPoisons: SerializedPendingPoison[];
   fishCount: number;
   fishFoodCount: number;
+  // 2026/12/02 追加(ログインボーナス): 最後に受け取った日(JSTの日付)と累計の受け取り日数。
+  // 旧セーブには無いので任意項目(無ければ未受け取り扱い)。
+  loginBonusLastDate?: string;
+  loginBonusClaimedDays?: number;
   // 2026/10/13 追加: 魚の種別在庫。旧セーブには無いので任意項目(フォールバックはfishFoodCount→アジ換算)
   fishInventory?: Record<string, number>;
   // 2026/10/13 追加: 魚1匹ずつの傷みの進み(ageMs)と冷蔵庫に入れたか(cold)。
@@ -140,14 +144,20 @@ interface SaveData {
   discoveredMonsters: string[];
   caughtMonsters: string[];
   seenEvolvedMonsters: string[];
+  discoveredWeaknesses?: string[];
+  eatenMonsters?: string[];
   caughtCounts: Record<string, number>;
   clearedCorridors: number[];
   exStageState: SerializedExStageEntry[];
   // 2026/10/02 追加: potionM/potionL/potionMax(上位のきずぐすり)。旧セーブには無いので任意項目
-  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number; potionM?: number; potionL?: number; potionMax?: number; reviveM?: number; reviveMax?: number };
+  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number; potionM?: number; potionL?: number; potionMax?: number; reviveM?: number; reviveMax?: number; expBoostBattles?: number; sweetScent?: number };
   // 2026/09/01 追加: 島のデコレーションモード(所持アイテム数・スロットへの設置状況)
   decorationInventory: Record<string, number>;
   placedDecorations: Record<string, string>;
+  // 2026/12/03 追加: じゆう配置(好きな場所に置いた飾り)と、スロット設置時の向き。
+  // 旧セーブには無いので任意項目(無い場合は空で始まる)
+  freeDecorations?: Array<{ id: string; itemKey: string; x: number; z: number; rotation: number }>;
+  placedDecorationRotations?: Record<string, number>;
   // 2026/09/24 追加: 図鑑コンプリート報酬(達成済みマイルストーン・累積ボーナス)
   dexClaimedMilestones: number[];
   dexHpBonus: number;
@@ -365,6 +375,9 @@ function buildSaveData(): SaveData {
     // 2026/08/02 追加、2026/08/03 復元: 釣り→タケオ好感度システム
     fishCount:      (typeof fishCount === 'number') ? fishCount : 0,
     fishFoodCount:  (typeof fishFoodCount === 'number') ? fishFoodCount : 0,
+    // 2026/12/02 追加(ログインボーナス)
+    loginBonusLastDate: (typeof loginBonusLastDate === 'string') ? loginBonusLastDate : '',
+    loginBonusClaimedDays: (typeof loginBonusClaimedDays === 'number') ? loginBonusClaimedDays : 0,
     // 2026/10/13 追加: 魚の種別在庫
     fishInventory:  (typeof fishInventory !== 'undefined') ? { ...fishInventory } : {},
     nutrientBuffer: (typeof nutrientBuffer !== 'undefined') ? [...nutrientBuffer] : [],
@@ -388,6 +401,8 @@ function buildSaveData(): SaveData {
     discoveredMonsters: (typeof discoveredMonsters !== 'undefined') ? Array.from(discoveredMonsters) : [],
     caughtMonsters:     (typeof caughtMonsters !== 'undefined') ? Array.from(caughtMonsters) : [],
     seenEvolvedMonsters: (typeof seenEvolvedMonsters !== 'undefined') ? Array.from(seenEvolvedMonsters) : [],
+    discoveredWeaknesses: (typeof discoveredWeaknesses !== 'undefined') ? Array.from(discoveredWeaknesses) : [],
+    eatenMonsters: (typeof eatenMonsters !== 'undefined') ? Array.from(eatenMonsters) : [],
     caughtCounts:       (typeof caughtCounts !== 'undefined') ? caughtCounts : {},
     // 2026/08/04 追加: 学びの回廊(16シート)。知識の門パートをクリア済みのステージ番号
     clearedCorridors:  (typeof clearedCorridors !== 'undefined') ? Array.from(clearedCorridors) : [],
@@ -397,12 +412,17 @@ function buildSaveData(): SaveData {
     // 2026/08/10 追加: どうぐ屋で買う消費アイテム(きずぐすり/ふっかつのくすり/捕獲保険)の所持数
     // 2026/08/14 追加: MPのくすりもここに含める
     consumables: (typeof consumables !== 'undefined')
-      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax }
-      : { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0 },
+      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax, expBoostBattles: consumables.expBoostBattles, sweetScent: consumables.sweetScent }
+      : { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 },
 
     // 2026/09/01 追加: 島のデコレーションモード(かざりアイテムの所持数・どのスロットに何を置いたか)
     decorationInventory: (typeof decorationInventory !== 'undefined') ? decorationInventory : {},
     placedDecorations: (typeof placedDecorations !== 'undefined') ? placedDecorations : {},
+    // 2026/12/03 追加: じゆう配置と、スロット設置時の向き
+    freeDecorations: (typeof freeDecorations !== 'undefined' && Array.isArray(freeDecorations))
+      ? freeDecorations.map(rec => ({ id: rec.id, itemKey: rec.itemKey, x: rec.x, z: rec.z, rotation: rec.rotation }))
+      : [],
+    placedDecorationRotations: (typeof placedDecorationRotations !== 'undefined') ? placedDecorationRotations : {},
     // 2026/09/24 追加: 図鑑コンプリート報酬
     dexClaimedMilestones: (typeof dexClaimedMilestones !== 'undefined') ? Array.from(dexClaimedMilestones) : [],
     dexHpBonus:        (typeof dexHpBonus === 'number') ? dexHpBonus : 0,
@@ -708,6 +728,9 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof fishFoodCount !== 'undefined') fishFoodCount = (typeof data.fishFoodCount === 'number')
     ? Math.max(0, data.fishFoodCount)
     : Math.max(0, fishCount); // 旧セーブは魚在庫=fishCountとして移行
+  // 2026/12/02 追加(ログインボーナス): 旧セーブには無いので無ければ未受け取り扱い。
+  if (typeof loginBonusLastDate !== 'undefined') loginBonusLastDate = (typeof data.loginBonusLastDate === 'string') ? data.loginBonusLastDate : '';
+  if (typeof loginBonusClaimedDays !== 'undefined') loginBonusClaimedDays = (typeof data.loginBonusClaimedDays === 'number') ? Math.max(0, data.loginBonusClaimedDays) : 0;
   // 2026/10/13 追加: 魚の種別在庫を復元。旧セーブには fishInventory が無いので、
   // その場合は fishFoodCount 分をすべてアジとして扱い移行する。
   // 2026/10/14 追加: 胃袋の中身(栄養)。知らない名前や壊れた値は捨てて、最大数に収める
@@ -773,6 +796,8 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = new Set(Array.isArray(data.discoveredMonsters) ? data.discoveredMonsters : []);
   if (typeof caughtMonsters !== 'undefined') caughtMonsters = new Set(Array.isArray(data.caughtMonsters) ? data.caughtMonsters : []);
   if (typeof seenEvolvedMonsters !== 'undefined') seenEvolvedMonsters = new Set(Array.isArray(data.seenEvolvedMonsters) ? data.seenEvolvedMonsters : []);
+  if (typeof discoveredWeaknesses !== 'undefined') discoveredWeaknesses = new Set(Array.isArray(data.discoveredWeaknesses) ? data.discoveredWeaknesses : []);
+  if (typeof eatenMonsters !== 'undefined') eatenMonsters = new Set(Array.isArray(data.eatenMonsters) ? data.eatenMonsters : []);
   if (typeof caughtCounts !== 'undefined') caughtCounts = (data.caughtCounts && typeof data.caughtCounts === 'object') ? data.caughtCounts : {};
   // 2026/08/04 追加: 学びの回廊クリア済みステージ
   if (typeof clearedCorridors !== 'undefined') clearedCorridors = new Set(Array.isArray(data.clearedCorridors) ? data.clearedCorridors : []);
@@ -816,6 +841,9 @@ function loadGame(showMsg: boolean = true): boolean {
     consumables.potionMax = (data.consumables && typeof data.consumables.potionMax === 'number') ? data.consumables.potionMax : 0;
     consumables.reviveM = (data.consumables && typeof data.consumables.reviveM === 'number') ? data.consumables.reviveM : 0;
     consumables.reviveMax = (data.consumables && typeof data.consumables.reviveMax === 'number') ? data.consumables.reviveMax : 0;
+    // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト・あまい香り。旧セーブには無いので0のまま
+    consumables.expBoostBattles = (data.consumables && typeof data.consumables.expBoostBattles === 'number') ? data.consumables.expBoostBattles : 0;
+    consumables.sweetScent = (data.consumables && typeof data.consumables.sweetScent === 'number') ? data.consumables.sweetScent : 0;
   }
 
   // --- 島のデコレーションモード (2026/09/01 追加) ---
@@ -825,6 +853,24 @@ function loadGame(showMsg: boolean = true): boolean {
   }
   if (typeof placedDecorations !== 'undefined') {
     placedDecorations = (data.placedDecorations && typeof data.placedDecorations === 'object') ? data.placedDecorations : placedDecorations;
+  }
+  // 2026/12/03 追加: じゆう配置と、スロット設置時の向き。旧セーブには無いので、
+  // その場合は空のまま(スポットの向きは従来どおり中心向きで表示される)。
+  // 壊れた記録(数値でない座標など)は読み込みの時点で取り除く。
+  if (typeof freeDecorations !== 'undefined') {
+    freeDecorations = Array.isArray(data.freeDecorations)
+      ? data.freeDecorations
+          .filter((rec: any) => rec && typeof rec.id === 'string' && typeof rec.itemKey === 'string'
+            && Number.isFinite(rec.x) && Number.isFinite(rec.z))
+          .map((rec: any) => ({
+            id: rec.id, itemKey: rec.itemKey, x: rec.x, z: rec.z,
+            rotation: Number.isFinite(rec.rotation) ? rec.rotation : 0,
+          }))
+      : [];
+  }
+  if (typeof placedDecorationRotations !== 'undefined') {
+    placedDecorationRotations = (data.placedDecorationRotations && typeof data.placedDecorationRotations === 'object')
+      ? data.placedDecorationRotations : {};
   }
   // ロードでスロットの設置状況が丸ごと入れ替わったので、島シーン上のマーカー/プロップも作り直す
   if (typeof window.rebuildIslandDecorationsFromState === 'function') window.rebuildIslandDecorationsFromState();
@@ -840,17 +886,9 @@ function loadGame(showMsg: boolean = true): boolean {
   // 2026/08/06 追加: 「服」の装備状態(裸⇔着用)をフィールド上のプレイヤーモデルにも反映する
   if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
 
-  // 2026/08/19 追加: ログインボーナス。前回セーブから DAY_MS (=24時間) 以上あけて
-  // 再開したら、上のoffline劣化計算で出した offlineRawMs を流用してダイヤ+1を配る。
-  // offlineRawMsは「劣化のため頭打ち版(offlineCappedMs)」ではなく生の経過時間なので、
-  // 長期間放置してからの再開でもちゃんと1回分もらえる。
-  if (typeof offlineRawMs === 'number' && typeof DAY_MS === 'number' && offlineRawMs >= DAY_MS) {
-    if (typeof diamonds !== 'undefined') {
-      diamonds += 1;
-      updateCurrencyUI();
-    }
-    setTimeout(() => showToast('おかえりなさい！ ログインボーナス ダイヤ+1'), showMsg ? 1200 : 300);
-  }
+  // 2026/12/02 変更(ログインボーナス): 24時間あけたらダイヤ+1の簡易版は廃止し、
+  // 7日分の画面(ログインボーナス・js/login-bonus.ts)に置き換えた。島に着いたときに
+  // checkLoginBonus() が画面を出すので、ここでは何も配らない(二重にもらえないようにする)。
 
   if (showMsg) showToast('セーブデータを よみこみました！');
   return true;
@@ -870,13 +908,18 @@ updateSaveMeta();
 if (btnSaveGame) {
   btnSaveGame.addEventListener('click', () => {
     const button = btnSaveGame as HTMLButtonElement;
-    const original = button.textContent || 'セーブ';
+    // ボタンは「ラベル+説明」の2段構造なので、完了表示はラベルだけを差し替える
+    const labelEl = button.querySelector<HTMLElement>('.menu-btn-label');
+    const original = (labelEl ? labelEl.textContent : button.textContent) || 'セーブ';
+    const setLabel = (text: string) => {
+      if (labelEl) labelEl.textContent = text; else button.textContent = text;
+    };
     const saved = saveGame(true);
     if (saved) {
-      button.textContent = 'セーブ完了 ✓';
+      setLabel('セーブ完了 ✓');
       button.classList.add('save-complete');
       window.setTimeout(() => {
-        button.textContent = original;
+        setLabel(original);
         button.classList.remove('save-complete');
       }, 1400);
     }

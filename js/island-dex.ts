@@ -413,6 +413,22 @@ function renderDenpaPartyTray(): string {
     }
   }
 
+  // 2026/12/03 追加(編成ボーナス): 編成の栄養の顔ぶれとボーナスを、トレイの下に1行で見せる。
+  // 連携ボーナス(胃袋の栄養)とは別物なので、名前をはっきり分けて表示する。
+  let bonusHtml = '';
+  if (typeof window.getPartyFormationBonusInfo === 'function') {
+    const info = window.getPartyFormationBonusInfo();
+    const lineup = info.entries
+      .filter((e: { nutrient: string | null }) => !!e.nutrient)
+      .map((e: { icon: string; nutrientName: string }) => `${e.icon}${e.nutrientName}`)
+      .join('・');
+    if (lineup) {
+      bonusHtml = info.rate > 0
+        ? `<div class="denpa-party-bonus" title="編成した仲間の栄養の種類がそろうほど、戦闘で味方の与ダメージが上がります">🍽 編成の栄養：${lineup} <span class="denpa-party-bonus-rate">編成ボーナス +${Math.round(info.rate * 100)}%（栄養${info.distinctCount}種類）</span></div>`
+        : `<div class="denpa-party-bonus" title="編成した仲間の栄養の種類がそろうほど、戦闘で味方の与ダメージが上がります">🍽 編成の栄養：${lineup} <span class="denpa-party-bonus-hint">違う栄養の仲間を入れると「編成ボーナス」が付くよ</span></div>`;
+    }
+  }
+
   return `
     <div class="denpa-party-tray-wrapper">
       <div class="denpa-party-tray-title">
@@ -427,6 +443,7 @@ function renderDenpaPartyTray(): string {
           ? '<span class="denpa-heal-locked" title="探索中は回復できません">探索中は回復不可</span>'
           : '<button class="denpa-btn-heal" onclick="quickHealParty()" title="出発前にパーティ全員のHP・MPを満タンに回復します">❤ 出発前に全回復</button>'}
       </div>
+      ${bonusHtml}
     </div>
   `;
 }
@@ -1589,7 +1606,7 @@ let dexFilter = 'all';
 
 // 17シート No.12: 「図鑑説明(ギャップ演出)」に該当する子だけの一言キャッチ
 const DEX_GAP_CATCHPHRASES: Record<string, string> = {
-  'ホールケーキ王': '見た目:こわい／中身:とてもデリケート',
+  'バースデーケーキ王': '見た目:こわい／中身:とてもデリケート',
   '羊羹将軍':       '見た目:地味／中身:圧倒的サバイバル力',
 };
 
@@ -1752,6 +1769,61 @@ window.openDexDetail = function(idx: number, showEvolved: boolean) {
   renderDexDetailContent(type, idx, !!showEvolved);
 };
 
+/**
+ * 図鑑の「栄養メモ」(2026/12/03 追加)。その食材と関わるほど、段階的に開いていく。
+ * - 捕獲済み: 主な栄養と、連携攻撃での役割
+ * - 食べたことがある: 上に加えて、からだでの働きと、図鑑説明以外の豆知識
+ * - 弱点: 連携攻撃で弱点をついたことがあれば弱点の栄養と理由を表示。無ければ、種類から予測できるヒントだけ出す
+ * 未捕獲の表示には使わない(呼び出し側で捕獲済みのときだけ足す)。
+ */
+function buildDexNutritionMemoHtml(type: any): string {
+  if (!type || typeof (window as any).getDexNutrientMemoData !== 'function') return '';
+  const memo = (window as any).getDexNutrientMemoData(type.name);
+  if (!memo) return '';
+  const eaten = (typeof (window as any).hasEatenMonster === 'function') ? (window as any).hasEatenMonster(type.name) : false;
+  const weakKnown = (typeof (window as any).isWeaknessDiscovered === 'function') ? (window as any).isWeaknessDiscovered(type.name) : false;
+  const weakNutrient: string | null = (typeof (window as any).getEnemyNutrientWeakness === 'function')
+    ? (window as any).getEnemyNutrientWeakness(type)
+    : null;
+  const weakName = weakNutrient ? ((window as any).getNutritionDisplayName ? (window as any).getNutritionDisplayName(weakNutrient) : weakNutrient) : '';
+  const weakIcon = weakNutrient && (window as any).NUTRIENT_ICONS ? ((window as any).NUTRIENT_ICONS[weakNutrient] || '') : '';
+  // 2026/12/03 追加: 弱点の「理由」と、未発見時の「ヒント」。弱点は「不足しがちな栄養」で
+  // 統一されているので、発見済みには理由を、未発見には種類から予測できる手がかりを出す
+  // (ヒントは栄養の名前そのものは伏せ、働きだけで伝える)。
+  const weakInfo = (typeof (window as any).getEnemyWeaknessInfo === 'function')
+    ? (window as any).getEnemyWeaknessInfo(type)
+    : null;
+
+  let extraHtml = '';
+  if (eaten) {
+    extraHtml += `<div style="margin-top:4px;">からだでの働き：${memo.bodyRoleText}</div>`;
+    if (typeof getMonsterKnowledgeEntries === 'function') {
+      const entries = getMonsterKnowledgeEntries(type.name) || [];
+      const preferred = entries.find((e: any) => Array.isArray(e.usageIdeas) && e.usageIdeas.includes('図鑑説明')) || entries[0];
+      const rest = entries.filter((e: any) => e !== preferred).slice(0, 2);
+      if (rest.length > 0) {
+        extraHtml += rest.map((e: any) => `<div style="margin-top:4px;">📖 ${e.title}：${e.content}</div>`).join('');
+      }
+    }
+  } else {
+    extraHtml += `<div style="margin-top:4px; opacity:0.75;">食べると、もっとくわしいメモが開くよ</div>`;
+  }
+
+  const weakHtml = weakKnown && weakNutrient
+    ? `<div style="margin-top:4px;">弱点の栄養：${weakIcon}${weakName}${weakInfo && weakInfo.reason ? `（${weakInfo.reason}）` : '（連携攻撃で弱点をついたことがある）'}</div>`
+    : `<div style="margin-top:4px; opacity:0.75;">弱点の栄養は まだ見つけていない${weakInfo && weakInfo.hint ? `（ヒント：${weakInfo.hint}）` : '（連携攻撃で弱点をつくと、ここに記録されるよ）'}</div>`;
+
+  return `
+    <div class="dex-nutrition-memo" style="margin-top:10px; padding:8px 10px; border:1.5px solid var(--ink); border-radius:10px; background:rgba(255,255,255,0.65); text-align:left; font-size:var(--fs-xs); line-height:1.6;">
+      <div style="font-weight:800;">🍽 栄養メモ</div>
+      <div>主な栄養：${memo.icon}${memo.nutrientName}</div>
+      <div>連携攻撃での役割：${memo.roleText}</div>
+      ${extraHtml}
+      ${weakHtml}
+    </div>
+  `;
+}
+
 function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
   const evolvedSeen  = (typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : new Set();
@@ -1780,6 +1852,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
       ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
       ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
       <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 つかまえた</div>
+      ${buildDexNutritionMemoHtml(type)}
     `;
   }
 

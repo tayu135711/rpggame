@@ -22,9 +22,12 @@ const BATTLE_CAM_ACTION_POS_CLOSE = BATTLE_CAM_ACTION_POS.clone().add(new THREE.
 const BATTLE_CAM_ACTION_LOOK_CLOSE= BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.9));
 const BATTLE_CAM_ACTION_POS_MED   = BATTLE_CAM_ACTION_POS.clone().add(new THREE.Vector3(0, 0.1, 0.6));
 const BATTLE_CAM_ACTION_LOOK_MED  = BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0, 0.1));
+// 追加: 全体攻撃の着弾用。味方の後ろ・上から敵の列を見る広い画(動画の後ろからの広い画)。
+const BATTLE_CAM_ACTION_POS_BACKWIDE  = BATTLE_CAM_ACTION_POS.clone().add(new THREE.Vector3(0, 0.5, 1.2));
+const BATTLE_CAM_ACTION_LOOK_BACKWIDE = BATTLE_CAM_ACTION_LOOK.clone().add(new THREE.Vector3(0, 0.1, -1.2));
 const BATTLE_CAM_ROOM_POS = new THREE.Vector3(0, 2.2, 5.8);
 const BATTLE_CAM_ROOM_LOOK = new THREE.Vector3(0, 0.2, 0);
-let battleActionVariant: string = 'default'; // 'default' | 'wide' | 'close' | 'medium' | 'skillFocus'
+let battleActionVariant: string = 'default'; // 'default' | 'wide' | 'close' | 'medium' | 'skillFocus' | 'backWide'
 let battleCameraActionLocked: boolean = false;
 let skillFocusCasterModel: any = null;
 let skillCameraFocusStyle = 'close';
@@ -70,7 +73,11 @@ window.setSkillCameraStyle = setSkillCameraStyle;
 /** 技の発動者をカメラの注目対象にする。現在のカメラ位置は補間で追従させる。 */
 function focusCameraOnSkill(fighter: any): void {
   const findModelFn = window.findModelFor;
-  const model = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
+  let model = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
+  if (!model && fighter && typeof (window as any).enemyMeshFor === 'function') {
+    // 敵の場合は enemyMeshFor でモデルを取る(findModelFor は味方だけしか探さない)
+    model = (window as any).enemyMeshFor(fighter);
+  }
   if (!model) return;
   skillFocusCasterModel = model;
   skillCameraFocusStyle = 'close';
@@ -122,14 +129,20 @@ function updateActionCameraForEnemyScale(sizePullback: number = 0): void {
   const baseLook = window.battleCameraLookAt || new THREE.Vector3(0, 1.0, -1.2);
   const lift = sizePullback * 0.85;
   const lookLift = sizePullback * 0.15;
+  // 2026/12/03 追加: 敵の列が奥へ下がった(z=-2.9〜-3.8)ので、行動カメラの注視点を
+  // 敵側へ 0.5 寄せる。カメラ位置は変えず、画の中心が敵の列に来るようにする
+  // (「距離を空ける代わり、注目は敵に」の要望)。
+  const lookShift = 0.5;
   BATTLE_CAM_ACTION_POS.copy(basePos).add(new THREE.Vector3(0, lift, sizePullback));
-  BATTLE_CAM_ACTION_LOOK.copy(baseLook).add(new THREE.Vector3(0, lookLift, -sizePullback * 0.3));
+  BATTLE_CAM_ACTION_LOOK.copy(baseLook).add(new THREE.Vector3(0, lookLift, -sizePullback * 0.3 - lookShift));
   BATTLE_CAM_ACTION_POS_WIDE.copy(basePos).add(new THREE.Vector3(0, lift, 2.4 + sizePullback));
-  BATTLE_CAM_ACTION_LOOK_WIDE.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.2 - sizePullback * 0.3));
+  BATTLE_CAM_ACTION_LOOK_WIDE.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.2 - sizePullback * 0.3 - lookShift));
   BATTLE_CAM_ACTION_POS_CLOSE.copy(basePos).add(new THREE.Vector3(0, -0.2 + lift, -1.6 + sizePullback));
-  BATTLE_CAM_ACTION_LOOK_CLOSE.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.9 - sizePullback * 0.3));
+  BATTLE_CAM_ACTION_LOOK_CLOSE.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.9 - sizePullback * 0.3 - lookShift));
   BATTLE_CAM_ACTION_POS_MED.copy(basePos).add(new THREE.Vector3(0, 0.1 + lift, 0.6 + sizePullback));
-  BATTLE_CAM_ACTION_LOOK_MED.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.1 - sizePullback * 0.3));
+  BATTLE_CAM_ACTION_LOOK_MED.copy(baseLook).add(new THREE.Vector3(0, lookLift, 0.1 - sizePullback * 0.3 - lookShift));
+  BATTLE_CAM_ACTION_POS_BACKWIDE.copy(basePos).add(new THREE.Vector3(0, 0.5 + lift, 1.2 + sizePullback));
+  BATTLE_CAM_ACTION_LOOK_BACKWIDE.copy(baseLook).add(new THREE.Vector3(0, 0.1 + lookLift, -1.2 - sizePullback * 0.3 - lookShift));
 }
 
 function updateRoomBattleCamera(allyCount: number, enemyCount: number): void {
@@ -154,18 +167,20 @@ function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number 
   // 横に広がる隊形や複数敵の登場時に端のキャラが見切れやすかった。
   const totalSpread = Math.max(1, enemyCount) + Math.max(1, allyCount);
 
+  // 2026/12/03 変更: 敵の列が奥へ下がった分、待機カメラの注視点も敵側へ 0.3 寄せる
+  // (位置はそのまま。画の中心が敵の列に来るようにする)。
   if (totalSpread >= 7) {
     BATTLE_CAM_IDLE_POS.set(0, 3.05 + sizePullback * 0.62, 5.0 + sizePullback);
-    BATTLE_CAM_IDLE_LOOK.set(0, 1.2, -3.0);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.2, -3.3);
   } else if (totalSpread >= 5) {
     BATTLE_CAM_IDLE_POS.set(0, 2.75 + sizePullback * 0.58, 4.15 + sizePullback);
-    BATTLE_CAM_IDLE_LOOK.set(0, 1.18, -2.85);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.18, -3.15);
   } else if (totalSpread >= 3) {
     BATTLE_CAM_IDLE_POS.set(0, 2.35 + sizePullback * 0.55, 3.0 + sizePullback);
-    BATTLE_CAM_IDLE_LOOK.set(0, 1.12, -2.45);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.12, -2.75);
   } else {
     BATTLE_CAM_IDLE_POS.set(0, 1.75 + sizePullback * 0.6, 0.6 + sizePullback);
-    BATTLE_CAM_IDLE_LOOK.set(0, 1.05 + sizePullback * 0.15, -1.6 - sizePullback * 0.3);
+    BATTLE_CAM_IDLE_LOOK.set(0, 1.05 + sizePullback * 0.15, -1.9 - sizePullback * 0.3);
   }
 }
 
@@ -249,6 +264,19 @@ function beginBattleCameraCinematic(mesh: any, distance: number = 3.8, heightOff
   battleCameraCinematicPos.set(mesh.position.x, targetY + heightOffset, mesh.position.z + framingDistance);
   battleCameraCinematicLook.set(mesh.position.x, targetY, mesh.position.z);
   battleCameraMode = 'cinematic';
+}
+
+// 2026/12/03 追加: 巨大ボス(ステージ11のおにぎりロード)戦専用のカメラの引き。
+// 待機・行動カメラは固定位置なので、そのままだと高さ4.3のボスの頭が画面から切れてしまう。
+// battle-scene.ts が window.battleGiantBossHeight に実寸(ワールド高さ)を入れておくので、
+// 基準(2.6)を超えた分だけカメラを後ろ・上へ、視点を上へずらす。
+// コマンドカメラは敵の実寸から自動で引くので対象外。技フォーカスの寄りも対象外。
+const GIANT_BOSS_CAMERA_HEIGHT_BASE = 2.6;
+const BATTLE_CAM_GIANT_POS = new THREE.Vector3();
+const BATTLE_CAM_GIANT_LOOK = new THREE.Vector3();
+function giantBossCameraExcess(): number {
+  const h = (window as any).battleGiantBossHeight;
+  return (typeof h === 'number' && h > GIANT_BOSS_CAMERA_HEIGHT_BASE) ? h - GIANT_BOSS_CAMERA_HEIGHT_BASE : 0;
 }
 
 function endBattleCameraCinematic(): void {
@@ -958,6 +986,9 @@ function updateCameraShake(): void {
     } else if (battleActionVariant === 'medium') {
       targetPos = BATTLE_CAM_ACTION_POS_MED;
       targetLook = BATTLE_CAM_ACTION_LOOK_MED;
+    } else if (battleActionVariant === 'backWide') {
+      targetPos = BATTLE_CAM_ACTION_POS_BACKWIDE;
+      targetLook = BATTLE_CAM_ACTION_LOOK_BACKWIDE;
     } else {
       targetPos = BATTLE_CAM_ACTION_POS;
       targetLook = BATTLE_CAM_ACTION_LOOK;
@@ -968,6 +999,19 @@ function updateCameraShake(): void {
   } else {
     targetPos = BATTLE_CAM_IDLE_POS;
     targetLook = BATTLE_CAM_IDLE_LOOK;
+  }
+
+  // 2026/12/03 追加: 巨大ボス戦では、待機・行動(技フォーカス以外)のカメラを少し引いて
+  // ボスの頭が画面に収まるようにする。他の戦闘では excess=0 で何も起きない。
+  const giantExcess = giantBossCameraExcess();
+  if (giantExcess > 0 && (battleCameraMode === 'idle' || (battleCameraMode === 'action' && battleActionVariant !== 'skillFocus'))) {
+    BATTLE_CAM_GIANT_POS.copy(targetPos);
+    BATTLE_CAM_GIANT_POS.y += giantExcess * 0.32;
+    BATTLE_CAM_GIANT_POS.z += giantExcess * 2.1;
+    BATTLE_CAM_GIANT_LOOK.copy(targetLook);
+    BATTLE_CAM_GIANT_LOOK.y += giantExcess * 0.56;
+    targetPos = BATTLE_CAM_GIANT_POS;
+    targetLook = BATTLE_CAM_GIANT_LOOK;
   }
 
   const now = battleNow();
@@ -1142,3 +1186,5 @@ window.BATTLE_CAM_ACTION_POS_CLOSE = BATTLE_CAM_ACTION_POS_CLOSE;
 window.BATTLE_CAM_ACTION_LOOK_CLOSE = BATTLE_CAM_ACTION_LOOK_CLOSE;
 window.BATTLE_CAM_ACTION_POS_MED = BATTLE_CAM_ACTION_POS_MED;
 window.BATTLE_CAM_ACTION_LOOK_MED = BATTLE_CAM_ACTION_LOOK_MED;
+window.BATTLE_CAM_ACTION_POS_BACKWIDE = BATTLE_CAM_ACTION_POS_BACKWIDE;
+window.BATTLE_CAM_ACTION_LOOK_BACKWIDE = BATTLE_CAM_ACTION_LOOK_BACKWIDE;

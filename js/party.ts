@@ -1191,3 +1191,137 @@ window.TRAINER = TRAINER;
 window.party = party;
 window.box = box;
 window.fieldPartyModels = fieldPartyModels;
+
+/* =========================================================
+   編成ボーナス (2026/12/03 追加: 栄養を学べる要素)
+   パーティ編成(主人公+仲間)の「主な栄養」の種類がそろうほど、
+   戦闘で味方の与ダメージが少しだけ上がる上乗せボーナス。
+   狙い: 「いろいろな食べ物を組み合わせると強くなる」を、戦闘中に
+   食べる栄養(胃袋)だけでなく、仲間の顔ぶれ(編成)でも学べるようにする。
+
+   胃袋側の「連携ボーナス」(stomach.ts のバランスボーナス。連携攻撃に
+   最大+10%)とは別の仕組み。あちらは戦闘中に食べた栄養、こちらは
+   編成した仲間の顔ぶれで決まる。名前も表示も分けてある。
+
+   設計:
+   - 判定は編成(主人公+パーティの仲間。ゲスト参戦は含めない)から都度計算する。
+     セーブには保存しない(編成からいつでも再計算できる)。
+   - 主人公を含む各メンバーの栄養は、食べたときと同じ割り当て
+     (stomach.ts の getNutrientOfFighter)で引く。主人公もその既存の
+     割り当てに従う(個別指定が無いので炭水化物になる)。
+   - 数値は控えめ: 種類が 2つで+2%、3つで+4%、4つ以上で+6%(上限)。
+     下げる調整は一切なし(そろわない編成は今まで通り)。
+   - 適用は戦闘中だけ。戦闘開始時(actuallyStartBattle)に確定させて持ち、
+     戦闘終了時(endBattle)に手放す「戦闘中の実効倍率」として扱う。
+     基礎ステータス(fighter.atk)は書き換えない。
+   - ダメージへの掛け方は、鮮度倍率(getFreshnessAtkMult)と同じ場所に
+     並べて掛ける(battle-commands.ts / battle-coop.ts の味方ダメージ式)。
+     連携攻撃では連携倍率(上限2.50で丸め済み)とは別枠で、1人ぶんの
+     ダメージに鮮度と同じ並びで掛かるため、上限と喧嘩しない。
+   - 対戦(PvP)はダメージ計算自体が別(pvp-battle.ts の resolvePvpRound)
+     で、上の式を通らない。さらに開始フックも通常戦闘専用なので、
+     対戦にこのボーナスが入る経路は無い。
+========================================================= */
+
+/** 編成ボーナスの上限 (+6%)。これ以上には絶対にならない。 */
+const PARTY_FORMATION_BONUS_MAX = 0.06;
+
+/** 編成の顔ぶれ1人ぶんの栄養情報 (編成画面の表示用) */
+interface PartyFormationNutrientEntry {
+  memberName: string;
+  nutrient: Nutrient | null;
+  nutrientName: string;
+  icon: string;
+}
+
+/** 編成ボーナスの内訳 (編成画面・戦闘ヘッダーの表示とテスト用) */
+interface PartyFormationBonusInfo {
+  /** ボーナス率 (0 / 0.02 / 0.04 / 0.06) */
+  rate: number;
+  /** そろっている栄養の種類数 */
+  distinctCount: number;
+  /** メンバーごとの栄養 (主人公→仲間の順) */
+  entries: PartyFormationNutrientEntry[];
+}
+
+/** 栄養の種類数 → 編成ボーナス率。種類が増えるほど少しずつ上がり、+6%で頭打ち。 */
+function partyFormationBonusRateForCount(distinctCount: number): number {
+  if (distinctCount >= 4) return 0.06;
+  if (distinctCount === 3) return 0.04;
+  if (distinctCount === 2) return 0.02;
+  return 0;
+}
+
+/** 編成ボーナスの対象メンバー (主人公+パーティの仲間。ゲスト参戦は編成ではないので含めない) */
+function getPartyFormationMembers(): Fighter[] {
+  return [TRAINER, ...party];
+}
+
+/** メンバーの主な栄養を、食べたときと同じ割り当てで引く。stomach.ts 未読込なら null。 */
+function partyFormationNutrientOf(fighter: Fighter): Nutrient | null {
+  if (typeof window.getNutrientOfFighter === 'function') {
+    const n = window.getNutrientOfFighter(fighter);
+    return (typeof n === 'string' && n) ? (n as Nutrient) : null;
+  }
+  return null;
+}
+
+/** 今の編成の栄養の顔ぶれとボーナス率を計算する (編成画面の表示はこちらを使う)。 */
+function getPartyFormationBonusInfo(): PartyFormationBonusInfo {
+  const icons: Record<string, string> = (typeof window.NUTRIENT_ICONS !== 'undefined' && window.NUTRIENT_ICONS) ? window.NUTRIENT_ICONS : {};
+  const entries: PartyFormationNutrientEntry[] = getPartyFormationMembers().map((f) => {
+    const nutrient = partyFormationNutrientOf(f);
+    return {
+      memberName: f.name || '',
+      nutrient,
+      nutrientName: nutrient
+        ? ((typeof window.getNutritionDisplayName === 'function') ? window.getNutritionDisplayName(nutrient) : nutrient)
+        : '',
+      icon: nutrient ? (icons[nutrient] || '') : '',
+    };
+  });
+  const distinct = new Set(entries.map(e => e.nutrient).filter((n): n is Nutrient => !!n));
+  const rate = Math.min(PARTY_FORMATION_BONUS_MAX, partyFormationBonusRateForCount(distinct.size));
+  return { rate, distinctCount: distinct.size, entries };
+}
+
+/** 今の編成の編成ボーナス率 (0〜0.06)。 */
+function getPartyFormationBonusRate(): number {
+  return getPartyFormationBonusInfo().rate;
+}
+
+/** いま戦闘に適用中の編成ボーナス率。戦闘の外では 0。 */
+let activePartyFormationBonusRate = 0;
+
+/** 戦闘開始時に、今の編成からボーナスを確定させる。通常戦闘の開始時だけ呼ぶ。 */
+function beginPartyFormationBonus(): number {
+  activePartyFormationBonusRate = getPartyFormationBonusRate();
+  return activePartyFormationBonusRate;
+}
+
+/** 戦闘終了時に、適用中のボーナスを手放す。 */
+function endPartyFormationBonus(): void {
+  activePartyFormationBonusRate = 0;
+}
+
+/** いま戦闘に適用中の編成ボーナス率 (表示用)。 */
+function getActivePartyFormationBonusRate(): number {
+  return activePartyFormationBonusRate;
+}
+
+/**
+ * 戦闘中の味方の与ダメージ倍率 (編成ボーナスぶん)。
+ * 鮮度倍率(getFreshnessAtkMult)と同じ並びで、味方のダメージ式に掛ける。
+ * 戦闘の外・対戦では beginPartyFormationBonus が呼ばれないため、常に 1。
+ */
+function getPartyFormationBonusMult(_fighter?: Fighter): number {
+  return 1 + activePartyFormationBonusRate;
+}
+
+window.getPartyFormationBonusInfo = getPartyFormationBonusInfo;
+window.getPartyFormationBonusRate = getPartyFormationBonusRate;
+window.beginPartyFormationBonus = beginPartyFormationBonus;
+window.endPartyFormationBonus = endPartyFormationBonus;
+window.getActivePartyFormationBonusRate = getActivePartyFormationBonusRate;
+window.getPartyFormationBonusMult = getPartyFormationBonusMult;
+window.PARTY_FORMATION_BONUS_MAX = PARTY_FORMATION_BONUS_MAX;

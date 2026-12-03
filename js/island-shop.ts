@@ -78,6 +78,9 @@ function createEquipItem(rarity: Rarity, specialEffect?: string) {
 // 学びの回廊側からも同じ処理を呼べるようにする。
 function openGachaModal() {
   currentGachaTab = 'equip';
+  // タブの価格表記は定数から出す(以前はHTML側に古い価格が残り、実際の価格と食い違っていた)
+  const tabEquipBtn = document.getElementById('tab-equip');
+  if (tabEquipBtn) tabEquipBtn.textContent = `そうびガチャ (コイン${GACHA_COST_EQUIP})`;
   gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費。島の成長に合わせた装備が1つ出るよ`;
   gachaModal.style.display = 'flex';
   (document.getElementById('btn-gacha-close') as HTMLButtonElement | null)?.focus();
@@ -342,6 +345,10 @@ let itemShopTab = 'buy';
 let itemShopCategory = 'all';
 
 function renderItemShopList() {
+  // 買うたびに一覧を作り直すと、パネルのスクロール位置が先頭に戻って
+  // 「下のほうの商品を続けて買えない」状態になっていた。描き直す前に控えて戻す。
+  const shopPanel = document.getElementById('shop-list-panel');
+  const prevScrollTop = shopPanel ? shopPanel.scrollTop : 0;
   const tabsHtml = `
     <div class="shop-tab-bar">
       <button class="shop-tab-btn ${itemShopTab === 'buy'  ? 'active' : ''}" id="btn-item-shop-tab-buy">購入する</button>
@@ -364,6 +371,7 @@ function renderItemShopList() {
     itemShopListEl.querySelectorAll('.btn-sell-equip').forEach(btn => {
       btn.addEventListener('click', () => sellEquipItem(Number((btn as HTMLElement).dataset.equipId)));
     });
+    if (shopPanel) shopPanel.scrollTop = prevScrollTop;
     return;
   }
 
@@ -383,13 +391,15 @@ function renderItemShopList() {
     btn.addEventListener('click', () => buyDecorationItem((btn as HTMLElement).id.replace('btn-buy-decoration-', '')));
   });
   bindFishingGearShopButtons();
+  // カテゴリの振り分けは行のクラスで行う(以前は品名の文字列で判定していたため、
+  // 名前に「くすり」等を含む別カテゴリの商品が混ざると誤判定する作りだった)
   itemShopListEl.querySelectorAll('.shop-item-row').forEach(row => {
-    const text = row.textContent || '';
-    const category = (row.classList.contains('shop-recovery-row') || text.includes('くすり') || text.includes('ぐすり')) ? 'recovery'
-      : text.includes('つりざお') || text.includes('えさ') ? 'fishing'
+    const category = row.classList.contains('shop-recovery-row') ? 'recovery'
+      : row.classList.contains('shop-fishing-row') ? 'fishing'
         : row.classList.contains('shop-decoration-row') ? 'decoration' : 'all';
     row.classList.toggle('shop-category-hidden', itemShopCategory !== 'all' && category !== itemShopCategory);
   });
+  if (shopPanel) shopPanel.scrollTop = prevScrollTop;
 }
 
 /**
@@ -489,7 +499,7 @@ function renderDecorationShopRows(): string {
       ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, DECORATION_ITEM_PRICE, `${DECORATION_ITEM_PRICE}コインで買う`, 'coins', 'btn-buy-decoration')}
     </div>`;
   }).join('');
-  return `<div class="shop-item-row shop-section-title">かざりもの</div>${rows}`;
+  return `<div class="shop-item-row shop-section-title shop-decoration-row">かざりもの</div>${rows}`;
 }
 
 /** かざりものアイテムを1個購入する */
@@ -876,7 +886,8 @@ window.updateSweetPotatoIdle = updateSweetPotatoIdle;
 
 /* ---------------------------------------------------------
    ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
-   イカ商人が、ダイヤ限定の特別なアイテムを2種類だけ売っている)
+   イカ商人が、ダイヤ限定の特別なアイテムを売っている。
+   2026/12/02 刷新: ダイヤを高額な特別な通貨にするため値上げし、商品を5つにした)
 --------------------------------------------------------- */
 const DIAMOND_SHOP_POS = { x: 0, z: -6.6 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
 let diamondShopCooldownUntil   = 0;
@@ -1029,9 +1040,30 @@ function updateDiamondShopProximity() {
  */
 let diamondShopTab: 'buy' | 'quiz' = 'buy';
 
+/**
+ * ダイヤで買う前の確認 (2026/12/03 追加)。
+ * ダイヤは貴重な通貨なのに、これまで1タップで即購入だったため、誤タップで
+ * 取り返しがつかなかった。共通の確認ダイアログで「買う/やめる」を挟む。
+ * コインの買い物は従来どおり確認なし(安価で、連打で買い足す使い方を妨げない)。
+ * 星5ガチャはガチャ画面の「ひく」が実質の確認になるため、ここでは挟まない。
+ */
+function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => void) {
+  if (typeof openConfirmDialog === 'function') {
+    openConfirmDialog({ id: 'diamond-shop-buy', message, yesLabel, noLabel: 'やめる', initialFocus: 'no', onYes });
+  } else {
+    onYes();
+  }
+}
+
 function renderDiamondShopList() {
   if (!diamondShopUiReady) return;
+  // どうぐやと同じく、買い直すたびにスクロールが先頭へ戻らないよう位置を保つ
+  const diamondPanel = document.getElementById('diamond-shop-list-panel');
+  const prevScrollTop = diamondPanel ? diamondPanel.scrollTop : 0;
   const insuranceCount = (typeof consumables !== 'undefined') ? consumables.catchInsurance : 0;
+  // 2026/12/02 追加(ダイヤショップ刷新): けいけんブーストの残り戦数・あまい香りの残り回数
+  const expBoostCount = (typeof consumables !== 'undefined') ? (consumables.expBoostBattles || 0) : 0;
+  const sweetScentCount = (typeof consumables !== 'undefined') ? (consumables.sweetScent || 0) : 0;
   const remaining = getRemainingQuizAttempts();
   const tabsHtml = `
     <div class="shop-tab-bar">
@@ -1048,6 +1080,22 @@ function renderDiamondShopList() {
       </div>
       ${renderPurchaseButton('btn-buy-special-equip-gacha', GACHA_COST_PREMIUM_EQUIP, `ダイヤ${GACHA_COST_PREMIUM_EQUIP}こでひく`, 'diamonds')}
     </div>
+    <div class="shop-item-row shop-section-title">けいけんアップ</div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">けいけんブースト</div>
+        <div class="shop-item-desc">次の3戦だけ、けいけんちが2倍になる (のこり ${expBoostCount}戦ぶん)</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-exp-boost', DIAMOND_EXP_BOOST_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_PRICE}こで買う`, 'diamonds')}
+    </div>
+    <div class="shop-item-row shop-section-title">レア食材</div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">レア食材ガチャ</div>
+        <div class="shop-item-desc">レアなモンスターが1体、ボックス(冷蔵庫)に届くよ。★3以上は確定！</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-rare-food-gacha', DIAMOND_RARE_FOOD_GACHA_PRICE, `ダイヤ${DIAMOND_RARE_FOOD_GACHA_PRICE}こでひく`, 'diamonds')}
+    </div>
     <div class="shop-item-row shop-section-title">つかまえるサポート</div>
     <div class="shop-item-row">
       <div>
@@ -1055,6 +1103,13 @@ function renderDiamondShopList() {
         <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる (のこり ${insuranceCount}こ)</div>
       </div>
       ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
+    </div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">あまい香り</div>
+        <div class="shop-item-desc">次の1回の捕獲だけ、成功率が上がる (のこり ${sweetScentCount}回ぶん)</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds')}
     </div>`;
   const quizHtml = `
     <div class="shop-wallet-note">きょうの のこり：<strong>${remaining}</strong> かい</div>
@@ -1067,7 +1122,18 @@ function renderDiamondShopList() {
   if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { diamondShopTab = 'buy';  renderDiamondShopList(); });
   if (tabQuizBtn) tabQuizBtn.addEventListener('click', () => { diamondShopTab = 'quiz'; renderDiamondShopList(); });
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance')!;
-  if (insuranceBtn) insuranceBtn.addEventListener('click', buyCatchInsurance);
+  if (insuranceBtn) insuranceBtn.addEventListener('click', () =>
+    confirmDiamondPurchase(`「もういっかい！」を ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで 買いますか？`, '買う', buyCatchInsurance));
+  // 2026/12/02 追加(ダイヤショップ刷新): 新商品3つのボタン
+  const expBoostBtn = document.getElementById('btn-buy-exp-boost')!;
+  if (expBoostBtn) expBoostBtn.addEventListener('click', () =>
+    confirmDiamondPurchase(`「けいけんブースト」を ダイヤ${DIAMOND_EXP_BOOST_PRICE}こで 買いますか？`, '買う', buyExpBoost));
+  const rareFoodBtn = document.getElementById('btn-buy-rare-food-gacha')!;
+  if (rareFoodBtn) rareFoodBtn.addEventListener('click', () =>
+    confirmDiamondPurchase(`レア食材ガチャを ダイヤ${DIAMOND_RARE_FOOD_GACHA_PRICE}こで ひきますか？`, 'ひく', buyRareFoodGacha));
+  const sweetScentBtn = document.getElementById('btn-buy-sweet-scent')!;
+  if (sweetScentBtn) sweetScentBtn.addEventListener('click', () =>
+    confirmDiamondPurchase(`「あまい香り」を ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで 買いますか？`, '買う', buySweetScent));
   const specialEquipBtn = document.getElementById('btn-buy-special-equip-gacha')!;
   if (specialEquipBtn) specialEquipBtn.addEventListener('click', () => {
     if (diamonds < GACHA_COST_PREMIUM_EQUIP) {
@@ -1079,6 +1145,7 @@ function renderDiamondShopList() {
   });
   const quizBtn = document.getElementById('btn-shop-quiz-start')!;
   if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
+  if (diamondPanel) diamondPanel.scrollTop = prevScrollTop;
 }
 
 function buyCatchInsurance() {
@@ -1093,6 +1160,97 @@ function buyCatchInsurance() {
   updateCurrencyUI();
   showToast('「もういっかい！」を 買った！');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'レアな子を逃したくない時にどうぞ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList();
+}
+
+// 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。買うと次の3戦ぶん、けいけんち2倍になる。
+function buyExpBoost() {
+  if (!diamondShopUiReady) return;
+  const price = (typeof DIAMOND_EXP_BOOST_PRICE === 'number') ? DIAMOND_EXP_BOOST_PRICE : 5;
+  const battles = (typeof EXP_BOOST_BATTLES === 'number') ? EXP_BOOST_BATTLES : 3;
+  if (diamonds < price) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  diamonds -= price;
+  if (typeof consumables !== 'undefined') consumables.expBoostBattles = (consumables.expBoostBattles || 0) + battles;
+  updateCurrencyUI();
+  showToast(`けいけんブーストを 買った！ 次の${battles}戦だけ けいけんち2倍！`);
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎの戦いから、けいけんちが2倍だよ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList();
+}
+
+// 2026/12/02 追加(ダイヤショップ刷新): あまい香り。買うと次の1回の捕獲だけ成功率が上がる。
+function buySweetScent() {
+  if (!diamondShopUiReady) return;
+  const price = (typeof DIAMOND_SWEET_SCENT_PRICE === 'number') ? DIAMOND_SWEET_SCENT_PRICE : 5;
+  if (diamonds < price) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  diamonds -= price;
+  if (typeof consumables !== 'undefined') consumables.sweetScent = (consumables.sweetScent || 0) + 1;
+  updateCurrencyUI();
+  showToast('あまい香りを 買った！ つぎの捕獲だけ 成功率アップ！');
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎにお弁当箱を投げるとき、成功しやすくなるよ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList();
+}
+
+// 2026/12/02 追加(ダイヤショップ刷新): レア食材ガチャ。レアなモンスター1体がボックス(冷蔵庫)に届く。
+// 仲間はふつうバトル内の捕獲だけで手に入る決まりだったが、これは「食材」として冷蔵庫に届く特別なもの。
+// ボスと捕獲できない子は出ない。レア度は★3以上確定。レベルはパーティの平均くらいにする。
+function buyRareFoodGacha() {
+  if (!diamondShopUiReady) return;
+  const price = (typeof DIAMOND_RARE_FOOD_GACHA_PRICE === 'number') ? DIAMOND_RARE_FOOD_GACHA_PRICE : 10;
+  if (diamonds < price) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  const bossIdx = new Set(Object.values((typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX : {}));
+  const pool = (typeof ENEMY_TYPES !== 'undefined' ? ENEMY_TYPES : [])
+    .filter((t: any, idx: number) => t && !t.uncatchable && !bossIdx.has(idx));
+  if (!pool.length) {
+    showToast('いまは ひけないみたい…');
+    return;
+  }
+  const type = pool[Math.floor(Math.random() * pool.length)];
+  diamonds -= price;
+  const rollFloor = (typeof window.rollRarityWithFloor === 'function') ? window.rollRarityWithFloor : () => 3;
+  const rarity = rollFloor(3);
+  const fighters = (typeof TRAINER !== 'undefined' ? [TRAINER] : []).concat((typeof party !== 'undefined') ? party : []);
+  const avgLevel = fighters.length
+    ? Math.max(1, Math.round(fighters.reduce((s: number, f: any) => s + (f.level || 1), 0) / fighters.length))
+    : 1;
+  const captureBaseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : type.baseHp;
+  const recruitStats = (typeof window.calcRecruitStats === 'function')
+    ? window.calcRecruitStats(captureBaseHp, false)
+    : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
+  const mpMax = (typeof window.calcMaxMp === 'function') ? window.calcMaxMp(avgLevel) : 30;
+  const fighter = {
+    name: type.name, color: type.color,
+    hp: recruitStats.hp, maxHp: recruitStats.maxHp, atk: recruitStats.atk,
+    typeRef: type, element: type.element, level: avgLevel, exp: 0, rarity,
+    mp: mpMax, maxMp: mpMax, equips: { 頭: null, 服: null, 足: null },
+  };
+  if (typeof window.initFreshness === 'function') window.initFreshness(fighter);
+  const maxParty = (typeof MAX_PARTY === 'number') ? MAX_PARTY : 3;
+  if ((typeof party !== 'undefined') && party.length < maxParty) {
+    party.push(fighter);
+    if (fighter.typeRef && typeof addFieldFollower === 'function') addFieldFollower(fighter.typeRef, fighter);
+  } else if (typeof box !== 'undefined') {
+    box.push(fighter);
+  }
+  if (typeof window.markMonsterCaught === 'function') window.markMonsterCaught(type.name);
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  updateCurrencyUI();
+  showToast(`レア食材ガチャ！ ${type.name}（★${rarity}）を手に入れた！`);
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = `おめでとう！ ${type.name}が 冷蔵庫に届いたよ！`;
   if (typeof saveGame === 'function') saveGame(false);
   renderDiamondShopList();
 }

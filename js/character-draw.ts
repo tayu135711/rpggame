@@ -886,15 +886,20 @@ function buildDrawnAllyBlobModel(visual: DrawnAllyVisual): any {
 function updateAllyDrawHutButtonLabel(): void {
   const btn = document.getElementById('btn-open-ally-draw-hut');
   if (!btn) return;
+  // ボタンは「ラベル+説明」の2段構造なので、状態表示はラベルだけを差し替える
+  const labelEl = btn.querySelector<HTMLElement>('.menu-btn-label');
+  const setLabel = (text: string) => {
+    if (labelEl) labelEl.textContent = text; else btn.textContent = text;
+  };
   const status = getAllyDrawHutStatus();
   if (status.available) {
-    btn.textContent = 'おえかき小屋';
+    setLabel('おえかき小屋');
     btn.classList.remove('locked');
   } else if (status.nextLocked) {
-    btn.textContent = `おえかき小屋(ステージ${status.nextLocked.requiredStageNo}クリアで解放)`;
+    setLabel(`おえかき小屋(ステージ${status.nextLocked.requiredStageNo}クリアで解放)`);
     btn.classList.add('locked');
   } else {
-    btn.textContent = 'おえかき小屋(つかいきった)';
+    setLabel('おえかき小屋(つかいきった)');
     btn.classList.add('locked');
   }
 }

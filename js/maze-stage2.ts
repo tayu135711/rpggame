@@ -63,6 +63,150 @@ function decorateStage2Village(startX: number, startZ: number, half: number): vo
   }
 }
 
+/* =========================================================
+   2026/12/02 追加: ステージ2「わがしのしま」の日本庭園レイアウト。
+   メインと同じ generateMaze ではなく、中央に池があり、池の上に橋がかかり、
+   池のまわりに茶室が並ぶ日本庭園の形を作る。
+   庭園の形: 入口の茶室(左上・3x3)、中の茶室(右上・3x3)、奥の茶室(右下・3x3・ボス)、
+   西の庭(左下・3x3)。中央に池(最大3x3)があり、橋(中央の行)が池を渡る。
+   茶室と庭は、幅1セルの廊下(上・下・左・右・橋)でつながる。
+   池のセルは壁でふさぎ、歩けない。橋のセルだけが池を渡れる。
+   グリッドの形式は generateMaze と同じ MazeCell[][] (walls N/S/E/W) なので、
+   あとの配置(壁・ボスのセル・敵・宝箱・ワープの渦・ランダムイベント)はそのまま動く。
+   茶室は currentMazeRooms にも登録する(ワープの渦の行き先に使うため)。
+   レイアウトは決め打ちで、ランダム要素は無い(配置はシードで固定される)。
+   狭いグリッド(7未満)では庭園の形が作れないので、今まで通りの迷路にする。
+   ========================================================= */
+
+/** わがし庭園の池の四角(行・列・高さ・幅)。中央の帯の真ん中に最大3x3で置く。 */
+function wagashiPondRect(cols: number, rows: number): { r0: number; c0: number; h: number; w: number } {
+  const midH = Math.max(0, rows - 6);
+  const midW = Math.max(0, cols - 6);
+  const h = Math.min(3, midH);
+  const w = Math.min(3, midW);
+  const r0 = 3 + Math.floor((midH - h) / 2);
+  const c0 = 3 + Math.floor((midW - w) / 2);
+  return { r0, c0, h, w };
+}
+
+/** 池を渡る橋の行(池の中央の行) */
+function wagashiBridgeR(cols: number, rows: number): number {
+  const pond = wagashiPondRect(cols, rows);
+  return pond.r0 + Math.floor(pond.h / 2);
+}
+
+/** 池のセルか(歩けない水)。橋の行のセルは橋なので池ではない。 */
+function wagashiIsPondCell(r: number, c: number, cols: number, rows: number): boolean {
+  const pond = wagashiPondRect(cols, rows);
+  if (r < pond.r0 || r >= pond.r0 + pond.h) return false;
+  if (c < pond.c0 || c >= pond.c0 + pond.w) return false;
+  return r !== wagashiBridgeR(cols, rows);
+}
+
+/** 池のセルの一覧(飾りの除外リスト用) */
+function wagashiPondCells(cols: number, rows: number): { r: number; c: number }[] {
+  const cells: { r: number; c: number }[] = [];
+  const pond = wagashiPondRect(cols, rows);
+  for (let r = pond.r0; r < pond.r0 + pond.h; r++) {
+    for (let c = pond.c0; c < pond.c0 + pond.w; c++) {
+      if (r !== wagashiBridgeR(cols, rows)) cells.push({ r, c });
+    }
+  }
+  return cells;
+}
+
+/**
+ * 池と橋の下に水面を出す (2026/12/03 追加・見た目だけ)。
+ * 池のセルには通常の高さの水面、橋の行のセルには橋の下用の低い水面を敷く。
+ * 歩ける・歩けないの判定はグリッドの壁のままで、水面は一切関与しない。
+ * 乱数は使わない(シード付き乱数の流れを変えて配置がずれるのを防ぐため)。
+ */
+function spawnWagashiPondWater(cols: number, rows: number): void {
+  if (typeof window.spawnMazeWaterSurface !== 'function') return;
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const pond = wagashiPondRect(cols, rows);
+  const bridgeR = wagashiBridgeR(cols, rows);
+  for (let r = pond.r0; r < pond.r0 + pond.h; r++) {
+    for (let c = pond.c0; c < pond.c0 + pond.w; c++) {
+      window.spawnMazeWaterSurface(
+        cellToWorldX(c), cellToWorldZ(r), cellConst,
+        r === bridgeR, (r * 7 + c * 13) * 0.7
+      );
+    }
+  }
+}
+
+/** 歩けないセルのキー一覧(池・庭の壁など、開口が1つも無いセル)。配置の除外用。 */
+function wagashiUnwalkableKeys(grid: MazeCell[][], cols: number, rows: number): Set<string> {
+  const keys = new Set<string>();
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r]![c]!;
+      if (!cell || !cell.walls) { keys.add(`${r},${c}`); continue; }
+      if (cell.walls.N && cell.walls.S && cell.walls.E && cell.walls.W) keys.add(`${r},${c}`);
+    }
+  }
+  return keys;
+}
+
+function generateWagashiMaze(cols: number, rows: number): MazeCell[][] {
+  // 狭いグリッドでは庭園の形が作れないので、今まで通りの迷路にする
+  if (cols < 7 || rows < 7) return generateMaze(cols, rows);
+  const grid: MazeCell[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const row: MazeCell[] = [];
+    for (let c = 0; c < cols; c++) {
+      row.push({ visited: true, walls: { N: true, S: true, E: true, W: true } });
+    }
+    grid.push(row);
+  }
+
+  // 隣り合う2セルのあいだの壁を1枚開ける(範囲外なら何もしない)
+  const openBetween = (r1: number, c1: number, r2: number, c2: number): void => {
+    if (r1 < 0 || r1 >= rows || c1 < 0 || c1 >= cols) return;
+    if (r2 < 0 || r2 >= rows || c2 < 0 || c2 >= cols) return;
+    if (r2 === r1 + 1 && c2 === c1) { grid[r1]![c1]!.walls.S = false; grid[r2]![c2]!.walls.N = false; }
+    else if (r2 === r1 - 1 && c2 === c1) { grid[r1]![c1]!.walls.N = false; grid[r2]![c2]!.walls.S = false; }
+    else if (c2 === c1 + 1 && r2 === r1) { grid[r1]![c1]!.walls.E = false; grid[r2]![c2]!.walls.W = false; }
+    else if (c2 === c1 - 1 && r2 === r1) { grid[r1]![c1]!.walls.W = false; grid[r2]![c2]!.walls.E = false; }
+  };
+  // 部屋(r0,c0から高さh・幅w)の内部の壁を全部開ける
+  const openRoom = (r0: number, c0: number, h: number, w: number): void => {
+    for (let r = r0; r < r0 + h; r++) {
+      for (let c = c0; c < c0 + w; c++) {
+        if (r + 1 < r0 + h) openBetween(r, c, r + 1, c);
+        if (c + 1 < c0 + w) openBetween(r, c, r, c + 1);
+      }
+    }
+  };
+
+  // 茶室4つ(3x3・内部は全部開いている)
+  openRoom(0, 0, 3, 3); // 入口の茶室(左上)
+  openRoom(0, cols - 3, 3, 3); // 中の茶室(右上)
+  openRoom(rows - 3, cols - 3, 3, 3); // 奥の茶室(右下・ボス)
+  openRoom(rows - 3, 0, 3, 3); // 西の庭(左下)
+  // 廊下: 上の行・下の行・左の列・右の列・橋の行(池を渡る)
+  const topR = 1, botR = rows - 2, leftC = 2, rightC = cols - 3;
+  const bridgeR = wagashiBridgeR(cols, rows);
+  for (let c = leftC; c < rightC; c++) openBetween(topR, c, topR, c + 1);
+  for (let c = leftC; c < rightC; c++) openBetween(botR, c, botR, c + 1);
+  for (let r = 2; r < rows - 2; r++) openBetween(r, leftC, r + 1, leftC);
+  for (let r = 2; r < rows - 2; r++) openBetween(r, rightC, r + 1, rightC);
+  for (let c = leftC; c < rightC; c++) openBetween(bridgeR, c, bridgeR, c + 1);
+
+  // 茶室を currentMazeRooms に登録する(ワープの渦の行き先に使うため)。
+  // 池は部屋ではないので登録しない。
+  const rooms: MazeRoom[] = [
+    { r: 0, c: 0, w: 3, h: 3, centerR: 1, centerC: 1 },
+    { r: 0, c: cols - 3, w: 3, h: 3, centerR: 1, centerC: cols - 2 },
+    { r: rows - 3, c: cols - 3, w: 3, h: 3, centerR: rows - 2, centerC: cols - 2 },
+    { r: rows - 3, c: 0, w: 3, h: 3, centerR: rows - 2, centerC: 1 },
+  ];
+  currentMazeRooms = rooms;
+  if (typeof window !== 'undefined') window.currentMazeRooms = rooms;
+  return grid;
+}
+
 function setupStage2Floor1(): void {
   currentStageNo = 2;
   currentMapMode = 'stage';
@@ -73,21 +217,30 @@ function setupStage2Floor1(): void {
   withSeededRandom(STAGE2_F1_SEED, () => {
     clearStageObjects();
     applyStageMazeSize(2);
-    setupMazeFloor();
-    setForestAtmosphere();
-
-    wallMat.color.setHex(0x3a4a28);
-    mazeFloorMat.color.setHex(0x1d2514);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid      = generateMaze(cols, rows);
+    // 2026/12/02 変更: グリッド生成と resetExploration() を setupMazeFloor() の
+    // 前に回した。setupMazeFloor() は末尾でランドマーク→謎の老人・ランダムイベントを
+    // 出すが、その置き場所を決める findNearbyFreeCell() は currentMazeGrid(今の階の
+    // グリッド)を見るため。以前はグリッド生成より先に呼ばれていて、前の階のグリッドで
+    // 判定していたので、池や庭の壁の上に家や老人が置かれることがあった。
+    // generateWagashiMaze・findFarthestCell・wagashiUnwalkableKeys・
+    // resetExploration は Math.random を使わないので、シード付き乱数の流れは変わらない。
+    const grid      = generateWagashiMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
-    braidMaze(grid, cols, rows);
+    const wagashiBlocked = wagashiUnwalkableKeys(grid, cols, rows);
     resetExploration(grid, 'ステージ2 (1かい)');
+
+    setupMazeFloor();
+    setForestAtmosphere();
+
+    wallMat.color.setHex(0x3a4a28);
+    mazeFloorMat.color.setHex(0x1d2514);
+
 
     let stage2SwitchGateHandle: any = null;
     for (let r = 0; r < rows; r++) {
@@ -108,11 +261,14 @@ function setupStage2Floor1(): void {
       }
     }
 
+    // 2026/12/03 追加: 池と橋の下に水面を出す(見た目だけ)
+    spawnWagashiPondWater(cols, rows);
+
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.5
         ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : new THREE.Group())
         : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028) : new THREE.Group()),
-      { density: 0.34, excludeCells: [{ r: 0, c: 0 }] });
+      { density: 0.34, excludeCells: [{ r: 0, c: 0 }, ...wagashiPondCells(cols, rows)] });
 
     {
       const roomCx = cellToWorldX(0) - cellConst;
@@ -136,7 +292,7 @@ function setupStage2Floor1(): void {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const usedCells = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let spawned = 0, guard = 0;
     while (spawned < 8 && guard < 500) {
       guard++;
@@ -156,7 +312,7 @@ function setupStage2Floor1(): void {
       nextAction: () => setupStage2Floor2(),
     });
 
-    const chestUsed = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
+    const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
@@ -212,26 +368,38 @@ function setupStage2Floor1(): void {
     }
 
     const scene = window.scene;
-    for (let i = 0; i < 12; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      if (typeof window.makeTree === 'function') {
-        const tree = window.makeTree(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
-        );
-        if (scene) scene.add(tree);
-        stageDecorations.push(tree);
+    {
+      let treePlaced = 0, treeGuard = 0;
+      while (treePlaced < 12 && treeGuard < 300) {
+        treeGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        if (typeof window.makeTree === 'function') {
+          const tree = window.makeTree(
+            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          );
+          if (scene) scene.add(tree);
+          stageDecorations.push(tree);
+        }
+        treePlaced++;
       }
     }
 
-    for (let i = 0; i < 9; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
-      );
+    {
+      let torchPlaced = 0, torchGuard = 0;
+      while (torchPlaced < 9 && torchGuard < 300) {
+        torchGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        spawnTorch(
+          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        );
+        torchPlaced++;
+      }
     }
 
     // 2026/11/09 追加: 迷宮内モンスター会話イベント
@@ -266,22 +434,26 @@ function setupStage2Floor2(): void {
   withSeededRandom(STAGE2_F2_SEED, () => {
     clearStageObjects();
     applyStageMazeSize(2);
-    setupMazeFloor();
-    setForestAtmosphere();
-
-    wallMat.color.setHex(0x24331a);
-    mazeFloorMat.color.setHex(0x121a0d);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
-    const grid     = generateMaze(cols, rows);
+    // 2026/12/02 変更: 1かいと同じく、グリッド生成と resetExploration() を
+    // setupMazeFloor() の前に回した(理由は1かいと同じ)。
+    const grid     = generateWagashiMaze(cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
     const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
-    braidMaze(grid, cols, rows);
+    const wagashiBlocked = wagashiUnwalkableKeys(grid, cols, rows);
     resetExploration(grid, 'ステージ2 (2かい)');
+
+    setupMazeFloor();
+    setForestAtmosphere();
+
+    wallMat.color.setHex(0x24331a);
+    mazeFloorMat.color.setHex(0x121a0d);
+
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -295,11 +467,14 @@ function setupStage2Floor2(): void {
       }
     }
 
+    // 2026/12/03 追加: 池と橋の下に水面を出す(見た目だけ)
+    spawnWagashiPondWater(cols, rows);
+
     scatterMazeDecorations(grid, cols, rows,
       () => Math.random() < 0.7
         ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x28481f, 0x3a2a1c) : new THREE.Group())
         : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x38621f, 0x4a3624) : new THREE.Group()),
-      { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }] });
+      { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }, ...wagashiPondCells(cols, rows)] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -312,7 +487,7 @@ function setupStage2Floor2(): void {
       m.position.set(startX, 0, startZ - 1.3 * (i + 1));
     });
 
-    const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const usedCells = new Set<string>([...wagashiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
 
     // 2026/11/25 追加: 2階の「もち兵隊」は説明文だけで終わっていたため、
     // 入口から少し進んだ通路に実際のイベント敵として配置する。
@@ -358,7 +533,7 @@ function setupStage2Floor2(): void {
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage2-f2-fixed-chest');
 
-    const chestUsed = new Set([`0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     {
       let chestGuard = 0;
       while (chestGuard < 500) {
@@ -374,26 +549,38 @@ function setupStage2Floor2(): void {
     }
 
     const scene = window.scene;
-    for (let i = 0; i < 12; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      if (typeof window.makeTree === 'function') {
-        const tree = window.makeTree(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
-        );
-        if (scene) scene.add(tree);
-        stageDecorations.push(tree);
+    {
+      let treePlaced = 0, treeGuard = 0;
+      while (treePlaced < 12 && treeGuard < 300) {
+        treeGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        if (typeof window.makeTree === 'function') {
+          const tree = window.makeTree(
+            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
+            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          );
+          if (scene) scene.add(tree);
+          stageDecorations.push(tree);
+        }
+        treePlaced++;
       }
     }
 
-    for (let i = 0; i < 9; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
-      );
+    {
+      let torchPlaced = 0, torchGuard = 0;
+      while (torchPlaced < 9 && torchGuard < 300) {
+        torchGuard++;
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        spawnTorch(
+          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
+          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        );
+        torchPlaced++;
+      }
     }
   });
 

@@ -113,10 +113,31 @@ const battleCameraBase = new THREE.Vector3(0, 2.5, 4.6);
  *  戦闘中の「味方の位置」を直書きする場所は window.ALLY_BATTLE_Z を使うこと。 */
 const ALLY_BATTLE_Z = -0.1;
 window.ALLY_BATTLE_Z = ALLY_BATTLE_Z;
+// 2026/12/03 追加: ステージ11のおにぎりロード専用の巨大化(戦闘中のみ)。
+// ユーザーの理想形(電波人間の動画に出てくる、パーティを見下ろす巨大ボス)に合わせる。
+// 素のモデルは金の槌が横に大きく広がり(幅4.92・高さ2.83)、通常ボスの決まり
+// (高さ2.35・幅の上限2.15)だと幅の上限に引っかかって高さが約1.24に潰れてしまうため、
+// このボスだけ目標の高さと幅の上限を専用の値にする。大きさだけの変更で数値は変えない。
+const ONIGIRI_LORD_GIANT_HEIGHT = 4.3;
+const ONIGIRI_LORD_GIANT_SPAN = 7.6;
+window.ONIGIRI_LORD_GIANT_HEIGHT = ONIGIRI_LORD_GIANT_HEIGHT;
+window.ONIGIRI_LORD_GIANT_SPAN = ONIGIRI_LORD_GIANT_SPAN;
 const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
 const battleRenderer = new THREE.WebGLRenderer({ canvas: battleCanvas || undefined, antialias: true, alpha: true });
+// 2026/12/03 追加: WebGLコンテキストロスト対策。スマホで失われると描画が止まって白い画面に
+// なる(例外が出ないのでエラーバウンダリにも引っかからない)。lost で preventDefault しないと
+// 復旧できないので必ず呼ぶ。メッセージの表示と復旧は runtime-lifecycle.ts の共通処理へ。
+if (typeof (window as any).gameRuntime !== 'undefined') {
+  battleRenderer.domElement.addEventListener('webglcontextlost', (e: Event) => {
+    e.preventDefault();
+    if (typeof (window as any).gameRuntime.handleWebglContextLost === 'function') (window as any).gameRuntime.handleWebglContextLost('戦闘');
+  });
+  battleRenderer.domElement.addEventListener('webglcontextrestored', () => {
+    if (typeof (window as any).gameRuntime.handleWebglContextRestored === 'function') (window as any).gameRuntime.handleWebglContextRestored();
+  });
+}
 // Three.js r128互換の色管理。キャラの肌・食べ物系の彩度を自然に保つ。
 // 2026/09/30 修正: 島・フィールドと同じく、トーンマッピング+sRGB出力の二重適用による白っぽさを解消
 // (詳細は island-scene.ts / main.ts のコメント参照)。光の強さはステージテーマ表側で再設定済み。
@@ -354,6 +375,223 @@ function populateBattleBgDecorations(stageNo: number): void {
     obj.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; }); // 遠景は影を落とさず軽量に
     battleBgGroup.add(obj);
   }
+}
+
+/* ---------------------------------------------------------
+   戦闘の舞台(アリーナ)を立体的にする (2026-12-02 追加: D)
+   課題: 遠景の小物は dist 9〜13 と遠くて小さく、地面は平らなテクスチャの
+        平面だけだったため、動画の洞窟・神殿のような「囲まれたアリーナ」の
+        感じになっていなかった。
+   対応: (1)敵の列の後ろに中景の大きな立体物を 3〜5個置く、
+        (2)戦闘の中心に薄い石の円形の台を置く、
+        (3)上からの光の筋を 2〜4本入れる。
+        既存の空・地面・ライトの色や、遠景の6個は変えない。
+        影は落とさない(遠景と同じく軽量のため)。
+--------------------------------------------------------- */
+
+/** 中景のアリーナ要素の種類 */
+type ArenaMidgroundKind = 'rockWall' | 'pillar' | 'torii' | 'crystal' | 'pineTree' | 'leafyTree' | 'rockCluster' | 'cupcake' | 'candyCane' | 'mushroom';
+
+/** ステージごとの中景の組み合わせ。3〜5個。表に無いステージは既定の組み合わせを使う。 */
+const BATTLE_ARENA_MIDGROUND_KINDS: Record<number, ArenaMidgroundKind[]> = {
+  1: ['cupcake', 'candyCane', 'cupcake', 'rockCluster'], // ケーキ: 大きなカップケーキとキャンディケイン
+  2: ['torii', 'pineTree', 'torii'], // わがし: 朱の鳥居と松
+  3: ['leafyTree', 'crystal', 'leafyTree'], // フルーツ: 果樹と結晶
+  4: ['rockWall', 'rockCluster', 'rockWall'], // カニ: 砂岩の岩壁
+  5: ['crystal', 'rockCluster', 'crystal'], // 海の精霊: 光る結晶
+  6: ['rockCluster', 'crystal', 'rockCluster'], // 魚介: 岩と水色の結晶
+  7: ['rockWall', 'crystal', 'rockCluster'], // 焼肉: 溶岩の岩壁と燃える結晶
+  8: ['leafyTree', 'rockCluster', 'leafyTree'], // パン屋: 麦色の木
+  9: ['pillar', 'pillar', 'pillar'], // カニロードの城: 石柱の列
+  10: ['pillar', 'torii', 'pillar'], // 証の祭壇: 石柱と鳥居
+  11: ['crystal', 'rockCluster', 'crystal'], // 深淵: 紫の結晶
+  12: ['pineTree', 'mushroom', 'pineTree'], // 不気味な森: 大きな松と光るキノコ
+  13: ['rockWall', 'torii', 'rockCluster'], // スイートポテト: 夕焼けの岩壁と鳥居
+};
+const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'crystal', 'rockCluster'];
+
+/** 中景の色。ステージのテーマ色(STAGE_SKY_THEMES)から取る。 */
+function arenaMidgroundColors(stageNo: number): { rock: number; pillar: number; torii: number; crystal: number; leaf: number; trunk: number } {
+  const theme = getStageSkyTheme(stageNo);
+  const groundOuter = parseInt(theme.groundOuter.replace('#', ''), 16);
+  const base = { rock: groundOuter, pillar: 0xd8d0c0, torii: 0xc8402a, crystal: 0xfff0d4, leaf: 0x4a8a3a, trunk: 0x5a4028 };
+  switch (stageNo) {
+    case 2: return { ...base, leaf: 0x3a6a2e, trunk: 0x4a3624 };
+    case 3: return { ...base, crystal: 0xffa83a, leaf: 0x8fbf4a, trunk: 0x8a5a2e };
+    case 5: return { ...base, crystal: 0xb48ae8 };
+    case 6: return { ...base, crystal: 0x7ad0e8 };
+    case 7: return { ...base, crystal: 0xff7a2a };
+    case 8: return { ...base, leaf: 0xd8a850, trunk: 0x6a4a28 };
+    case 11: return { ...base, crystal: 0x9a6ae8 };
+    case 12: return { ...base, leaf: 0x223a24, trunk: 0x2a2018 };
+    default: return base;
+  }
+}
+
+/** 大きな岩壁: 2〜3個の箱をずらして重ねる。高さ約 2.5〜3。 */
+function buildArenaRockWall(colorHex: number): any {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.95 });
+  const parts = [
+    { x: -0.55, y: 1.05, z: 0, sx: 1.15, sy: 2.1, sz: 0.7 },
+    { x: 0.5, y: 0.85, z: 0.08, sx: 1.0, sy: 1.7, sz: 0.7 },
+    { x: 0.05, y: 2.25, z: -0.05, sx: 1.5, sy: 0.7, sz: 0.6 },
+  ];
+  parts.forEach((p) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(p.sx, p.sy, p.sz), mat);
+    m.position.set(p.x, p.y, p.z);
+    group.add(m);
+  });
+  return group;
+}
+
+/** 石柱: 円柱＋台座＋柱頭。高さ約 2.8。 */
+function buildArenaPillar(colorHex: number): any {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.85 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.25, 0.7), mat);
+  base.position.set(0, 0.125, 0);
+  group.add(base);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.3, 8), mat);
+  shaft.position.set(0, 1.4, 0);
+  group.add(shaft);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.2, 0.65), mat);
+  cap.position.set(0, 2.65, 0);
+  group.add(cap);
+  return group;
+}
+
+/** 鳥居: 2本の柱と2本の横木。朱色。高さ約 2.6。 */
+function buildArenaTorii(colorHex: number): any {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.8 });
+  [-0.85, 0.85].forEach((x) => {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 2.4, 8), mat);
+    pillar.position.set(x, 1.2, 0);
+    group.add(pillar);
+  });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 0.22), mat);
+  top.position.set(0, 2.5, 0);
+  group.add(top);
+  const second = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.18), mat);
+  second.position.set(0, 2.05, 0);
+  group.add(second);
+  return group;
+}
+
+/** 結晶: 八面体を縦に伸ばし、少し光らせる。高さ約 1.6。 */
+function buildArenaCrystal(colorHex: number): any {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, emissive: colorHex, emissiveIntensity: 0.45 });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), mat);
+  crystal.position.set(0, 0.85, 0);
+  crystal.scale.y = 1.5;
+  group.add(crystal);
+  const small = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), mat);
+  small.position.set(0.55, 0.45, 0.2);
+  small.scale.y = 1.4;
+  group.add(small);
+  return group;
+}
+
+/** 中景の要素1個を作る。既存の風景プロップ(build*Prop)はそのまま使い、大きさだけ上げる。 */
+function buildArenaMidgroundElement(kind: ArenaMidgroundKind, colors: { rock: number; pillar: number; torii: number; crystal: number; leaf: number; trunk: number }, random: () => number): any {
+  switch (kind) {
+    case 'rockWall': return buildArenaRockWall(colors.rock);
+    case 'pillar': return buildArenaPillar(colors.pillar);
+    case 'torii': return buildArenaTorii(colors.torii);
+    case 'crystal': return buildArenaCrystal(colors.crystal);
+    case 'pineTree': return (typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(colors.leaf, colors.trunk) : null;
+    case 'leafyTree': return (typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(colors.leaf, colors.trunk) : null;
+    case 'rockCluster': return (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(colors.rock, random) : null;
+    case 'cupcake': return (typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : null;
+    case 'candyCane': return (typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : null;
+    case 'mushroom': return (typeof window.buildGlowMushroomClusterProp === 'function') ? window.buildGlowMushroomClusterProp() : null;
+    default: return null;
+  }
+}
+
+/** 中景の要素ごとの大きさ。建築物(岩壁・柱・鳥居・結晶)はそのままの大きさで作ってある。風景プロップは遠景の 1.5〜2倍くらいに上げる。 */
+const BATTLE_ARENA_MIDGROUND_SCALE: Record<ArenaMidgroundKind, number> = {
+  rockWall: 1, pillar: 1, torii: 1, crystal: 1,
+  pineTree: 2.0, leafyTree: 2.0, rockCluster: 1.8,
+  cupcake: 2.4, candyCane: 2.4, mushroom: 2.2,
+};
+
+/** 中景のアリーナ要素を置く。敵の列(z=-2.9〜-3.8)の後ろ(z=-4.9〜-6.9)に、ステージの象徴を 3〜5個置く。 */
+function populateBattleArenaMidground(stageNo: number): void {
+  if (!battleBgGroup) return;
+  const random = createBattleBackgroundRandom(stageNo + 1000); // 遠景とは別の種にする
+  const kinds = BATTLE_ARENA_MIDGROUND_KINDS[stageNo] || BATTLE_ARENA_MIDGROUND_DEFAULT;
+  const colors = arenaMidgroundColors(stageNo);
+  const count = kinds.length;
+  for (let i = 0; i < count; i++) {
+    const kind = kinds[i];
+    if (!kind) continue;
+    const obj = buildArenaMidgroundElement(kind, colors, random);
+    if (!obj) continue;
+    // x は -3.1〜3.1 に均等に広げ、z は -4.9〜-6.9 に置く(敵の後列が -3.8 まで下がったので奥へずらした)
+    const x = count > 1 ? -3.1 + (6.2 * i) / (count - 1) + (random() - 0.5) * 0.4 : 0;
+    const z = -4.9 - random() * 2.0;
+    obj.position.set(x, 0, z);
+    const s = (BATTLE_ARENA_MIDGROUND_SCALE[kind] || 1) * (0.9 + random() * 0.2);
+    obj.scale.set(s, s, s);
+    obj.rotation.y = random() * Math.PI * 2;
+    obj.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; }); // 中景も影を落とさず軽量に
+    battleBgGroup.add(obj);
+  }
+}
+
+/** 戦闘の中心に薄い石の円形の台(アリーナの床)を置く。味方(z=-0.1)と敵(z=-2.9〜-3.8)の列がこの台の上に立つ(半径3.5で後列まで届く)。 */
+function spawnBattleArenaPlatform(stageNo: number): void {
+  if (!battleBgGroup) return;
+  const theme = getStageSkyTheme(stageNo);
+  const base = new THREE.Color(theme.groundInner);
+  base.multiplyScalar(0.82); // 地面より少し濃くする
+  const mat = new THREE.MeshStandardMaterial({ color: base.getHex(), roughness: 0.9 });
+  const platform = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.6, 0.06, 48), mat);
+  platform.position.set(0, 0.03, -1.3); // 味方と敵の列の中間
+  platform.castShadow = false;
+  platform.receiveShadow = false;
+  battleBgGroup.add(platform);
+  // 台の縁を薄いリングで示す
+  const rimMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.035, 8, 48), rimMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.set(0, 0.065, -1.3);
+  battleBgGroup.add(rim);
+}
+
+/** 上からの光の筋のステージごとの設定。神殿・森・洞窟で目立たせ、他は薄くする。 */
+const BATTLE_LIGHT_SHAFT_CONFIG: Record<number, { count: number; opacity: number; color: number }> = {
+  7: { count: 3, opacity: 0.13, color: 0xffb36b }, // 焼肉: 炎色の光
+  10: { count: 4, opacity: 0.15, color: 0xfff2c8 }, // 証の祭壇: 神殿の光
+  11: { count: 3, opacity: 0.14, color: 0xb693e6 }, // 深淵: 紫の光
+  12: { count: 4, opacity: 0.15, color: 0xd3ffb4 }, // 不気味な森: 緑の木漏れ日
+};
+const BATTLE_LIGHT_SHAFT_DEFAULT = { count: 2, opacity: 0.07, color: 0xfff2c8 };
+
+/** 上からの光の筋を入れる。半透明の細長い平面を 2〜4本、斜めに置く。 */
+function spawnBattleLightShafts(stageNo: number): void {
+  if (!battleBgGroup) return;
+  const cfg = BATTLE_LIGHT_SHAFT_CONFIG[stageNo] || BATTLE_LIGHT_SHAFT_DEFAULT;
+  const random = createBattleBackgroundRandom(stageNo + 2000); // 遠景・中景とは別の種にする
+  for (let i = 0; i < cfg.count; i++) {
+    const width = 0.5 + random() * 0.4;
+    const mat = new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: cfg.opacity, depthWrite: false, side: THREE.DoubleSide });
+    const shaft = new THREE.Mesh(new THREE.PlaneGeometry(width, 5.5), mat);
+    const x = cfg.count > 1 ? -2.4 + (4.8 * i) / (cfg.count - 1) + (random() - 0.5) * 0.6 : 0;
+    shaft.position.set(x, 2.8, -3.4 - random() * 2.2); // z = -3.4〜-5.6(敵の列が奥へ下がったので、筋も奥寄りに)
+    shaft.rotation.z = 0.3 + random() * 0.15; // 斜めに傾ける
+    battleBgGroup.add(shaft);
+  }
+}
+
+/** アリーナの追加要素(中景・台・光の筋)をまとめて置く。updateBattleBackground の両方の経路から呼ぶ。 */
+function populateBattleArenaExtras(stageNo: number): void {
+  populateBattleArenaMidground(stageNo);
+  spawnBattleArenaPlatform(stageNo);
+  spawnBattleLightShafts(stageNo);
 }
 
 /* ---------------------------------------------------------
@@ -739,7 +977,83 @@ function applyBattleBgImage(stageNo: number, url: string): void {
   });
 }
 
+// ============================================================
+// 戦闘背景のキャッシュ (2026/12/03 追加)
+// 通常戦闘の背景(スカイドーム・地面テクスチャ・地平線・遠景・中景アリーナ)は
+// ステージ番号だけで決まる(飾りの配置はシード付き乱数で決め打ち)。それなのに
+// 従来は戦闘のたびに全部を破棄して作り直していた(スカイドーム生成+地面テクスチャの
+// Canvas描画などで、実測でも数ms〜十数msの同期処理になっていた)。
+// 同じステージの戦闘では前回の背景を使い回し、エンカウント直後の処理を軽くする。
+// キャッシュは1ステージ分だけ持ち、ステージが変わる・背景画像や島プレビューなど
+// 別経路が来たら破棄する(メモリは最小限に保つ)。
+// ============================================================
+interface BattleBgCacheEntry {
+  stage: number;
+  group: any;
+  sky: any;
+  horizon: any;
+  wisps: any[];
+  floorTex: any;
+}
+let battleBgCache: BattleBgCacheEntry | null = null;
+
+function disposeBattleBgCache(): void {
+  if (!battleBgCache) return;
+  const entry = battleBgCache;
+  battleBgCache = null;
+  // 画面に付いているグループと床テクスチャは、呼び出し側の通常処理が破棄するので触らない
+  if (entry.group && entry.group !== battleBgGroup) disposeModel(entry.group);
+  if (entry.floorTex && entry.floorTex !== battleFloor.material.map) entry.floorTex.dispose();
+}
+
 function updateBattleBackground(): void {
+  const currentStage: number = currentStageNo || 1;
+  const bgImageUrl = STAGE_BG_IMAGES[currentStage];
+  const islandOverlayForBg = document.getElementById('island-overlay');
+  const islandVisibleForBg = islandOverlayForBg ? islandOverlayForBg.style.display !== 'none' : false;
+  const roomBattleActiveForBg = (window as any).isRoomBattlePresentationActive === true;
+  // 通常の戦闘経路(背景画像なし)かどうか。キャッシュの対象はこの経路だけ
+  const isBattlePath = !bgImageUrl && !!((battleState || roomBattleActiveForBg) && (!islandVisibleForBg || roomBattleActiveForBg));
+
+  // --- キャッシュヒット: 同じステージの背景を使い回し、作り直しをしない ---
+  if (isBattlePath && battleBgCache && battleBgCache.stage === currentStage) {
+    if (battleBgGroup !== battleBgCache.group) {
+      if (battleBgGroup) {
+        battleScene.remove(battleBgGroup);
+        disposeModel(battleBgGroup);
+      }
+      if (battleFloor.material.map && battleFloor.material.map !== battleBgCache.floorTex) {
+        battleFloor.material.map.dispose();
+      }
+      battleBgGroup = battleBgCache.group;
+      battleScene.add(battleBgGroup);
+    }
+    battleBgImageToken++; // 進行中の背景画像読み込みがあれば無効化しておく
+    battleBgImagePlane = null;
+    battleBgHazePlane  = null;
+    battleSkySphere    = battleBgCache.sky;
+    battleHorizonLine  = battleBgCache.horizon;
+    battleBgWisps      = battleBgCache.wisps;
+    // 床・空・霧・照明の設定だけは毎回そろえる(安い処理で、テーマ変更にも追従できる)
+    const cacheTheme = getStageSkyTheme(currentStage);
+    const cacheHorizon = new THREE.Color(cacheTheme.skyHorizon);
+    battleScene.background = cacheHorizon;
+    battleScene.fog = new THREE.Fog(cacheHorizon.getHex(), 6, 14);
+    battleFloor.material.map = battleBgCache.floorTex;
+    battleFloor.material.color.setHex(0xffffff);
+    battleFloor.material.opacity = typeof cacheTheme.groundOpacity === 'number' ? cacheTheme.groundOpacity : 0.9;
+    battleFloor.material.needsUpdate = true;
+    updateBattleStageLighting(currentStage);
+    return;
+  }
+
+  // キャッシュが今回の表示と合わない場合は破棄する
+  // (画面に付いているグループ・床テクスチャは、この後の通常処理で破棄される)
+  if (battleBgCache) {
+    if (battleBgGroup !== battleBgCache.group) disposeBattleBgCache();
+    else battleBgCache = null;
+  }
+
   if (battleBgGroup) {
     battleScene.remove(battleBgGroup);
     disposeModel(battleBgGroup);
@@ -757,8 +1071,6 @@ function updateBattleBackground(): void {
   battleHorizonLine   = null;
   battleBgWisps       = [];
 
-  const currentStage: number = currentStageNo || 1;
-  const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   if (bgImageUrl) {
     battleScene.background = new THREE.Color(0x000000);
     battleFloor.material.map = null; // 描いた背景画像ステージではスカイドーム用の地面テクスチャを使わない
@@ -768,18 +1080,16 @@ function updateBattleBackground(): void {
     resetBattleStageLightingToDefault();
     applyBattleBgImage(currentStage, bgImageUrl);
     populateBattleBgDecorations(currentStage);
+    populateBattleArenaExtras(currentStage);
     return;
   }
   battleBgImageToken++;
 
-  const islandOverlay = document.getElementById('island-overlay');
-  const islandVisible = islandOverlay ? islandOverlay.style.display !== 'none' : false;
   const stageColors = window.STAGE_THEME_COLORS;
   const defaultColors = window.STAGE_THEME_DEFAULT;
   const [themeC1] = (typeof stageColors !== 'undefined' && stageColors[currentStage])
     || (typeof defaultColors !== 'undefined' ? defaultColors : ['#9aa3ad', '#5f6870']);
-  const roomBattleActive = (window as any).isRoomBattlePresentationActive === true;
-  if ((battleState || roomBattleActive) && (!islandVisible || roomBattleActive)) {
+  if ((battleState || roomBattleActiveForBg) && (!islandVisibleForBg || roomBattleActiveForBg)) {
     // 通常のバトル背景: グラデーション空(スカイドーム)+地面テクスチャ+地平線ヘイズ+ステージ別ライト
     const theme = getStageSkyTheme(currentStage);
     const horizon = new THREE.Color(theme.skyHorizon);
@@ -815,6 +1125,18 @@ function updateBattleBackground(): void {
     resetBattleStageLightingToDefault();
   }
   populateBattleBgDecorations(currentStage);
+  populateBattleArenaExtras(currentStage);
+  // 通常戦闘の背景は、同じステージの次の戦闘で使い回せるようキャッシュしておく
+  if (isBattlePath && battleBgGroup) {
+    battleBgCache = {
+      stage: currentStage,
+      group: battleBgGroup,
+      sky: battleSkySphere,
+      horizon: battleHorizonLine,
+      wisps: battleBgWisps,
+      floorTex: battleFloor.material.map,
+    };
+  }
 }
 updateBattleBackground();
 
@@ -885,6 +1207,126 @@ function enemyMeshFor(e: BattleEnemy): BattleObject3DLike | null {
   return idx !== -1 ? enemyBattleModels[idx] ?? null : null;
 }
 
+/* ---------------------------------------------------------
+   2026/12/02 追加(F): 状態異常の頭上アイコン。
+   状態があるキャラの3Dモデルの頭上に、絵文字のフローティングスプライトを1つだけ出す。
+   スプライトはモデルのグループの子として付け、モデルと一緒に動く(毎フレーム追従はしない)。
+   テクスチャはキャンバスに絵文字を描いて作り、絵文字ごとに1枚だけ作って使い回す。
+   新しい画像ファイルは作らない。
+--------------------------------------------------------- */
+
+/** 頭上に出す状態を1つだけ選ぶ。優先順位: どく/やけど > 足止め/ねむけ > 攻撃力↓ > 防御力↓ > SPD↓ > その他 */
+function getStatusOverheadEmoji(entity: any): string | null {
+  if (!entity) return null;
+  if ((entity.dotTurns || 0) > 0) return (entity.dotLabel === 'やけど') ? '🔥' : '☠️';
+  if (entity.bound) return '💤';
+  if ((entity.atkDebuffTurns || 0) > 0) return '🔻';
+  if ((entity.defBuffTurns || 0) > 0 && (entity.defBuffMult ?? 1) > 1) return '🛡️';
+  if ((entity.spdBuffTurns || 0) > 0 && (entity.spdBuffMult ?? 1) < 1) return '💨';
+  if ((entity.atkBuffTurns || 0) > 0) return '🔺';
+  if ((entity.defBuffTurns || 0) > 0) return '🛡️';
+  if ((entity.spdBuffTurns || 0) > 0) return '⚡';
+  if ((entity.critBuffTurns || 0) > 0) return '✨';
+  if ((entity.tauntTurns || 0) > 0) return '😡';
+  if (entity.defending) return '🛡️';
+  return null;
+}
+
+const statusOverheadTextureCache: { [emoji: string]: any } = {};
+
+/** 絵文字をキャンバスに描いたテクスチャを返す(絵文字ごとに1枚だけ作って使い回す) */
+function getStatusOverheadTexture(emoji: string): any | null {
+  if (statusOverheadTextureCache[emoji]) return statusOverheadTextureCache[emoji];
+  if (typeof document === 'undefined' || typeof THREE === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.font = '52px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, 32, 36);
+  const tex = new THREE.CanvasTexture(canvas);
+  statusOverheadTextureCache[emoji] = tex;
+  return tex;
+}
+
+/** 状態異常の対象(Fighter/BattleEnemy)に対応する3Dモデルを返す */
+function modelForStatusEntity(entity: any): any | null {
+  if (!entity) return null;
+  if (Array.isArray(allyModels)) {
+    const allyModel = allyModels.find((m) => m && m.userData && m.userData.fighter === entity);
+    if (allyModel) return allyModel;
+  }
+  if (typeof enemyMeshFor === 'function') {
+    const enemyModel = enemyMeshFor(entity);
+    if (enemyModel) return enemyModel;
+  }
+  return null;
+}
+
+/** 配置時に modelTopY が覚えられていないモデル用に、頭のローカルYをその場で測る */
+function measureModelTopY(model: any): number {
+  if (!model || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function') return 1.2;
+  try {
+    const box = new THREE.Box3().setFromObject(model);
+    if (!Number.isFinite(box.max.y)) return 1.2;
+    const posY = (model.position && typeof model.position.y === 'number') ? model.position.y : 0;
+    const scaleY = (model.scale && typeof model.scale.y === 'number' && model.scale.y > 0) ? model.scale.y : 1;
+    const top = (box.max.y - posY) / scaleY;
+    return (Number.isFinite(top) && top > 0.1) ? top : 1.2;
+  } catch (e) { return 1.2; }
+}
+
+/**
+ * 対象の状態を読み取り、頭上のアイコンを作る・変える・消す。
+ * 状態が無くなったとき・たおれたときは消す。同じ状態のままなら何もしない。
+ */
+function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefined): void {
+  if (!entity) return;
+  if (typeof THREE === 'undefined' || typeof THREE.Sprite !== 'function') return;
+  const model = modelForStatusEntity(entity);
+  if (!model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
+  const emoji = getStatusOverheadEmoji(entity);
+  const alive = (entity.hp ?? 1) > 0;
+  const existing = (model.userData && model.userData.statusOverheadIcon) || null;
+  const removeExisting = () => {
+    if (!existing) return;
+    try { model.remove(existing); } catch (e) { /* noop */ }
+    // マテリアルだけ破棄する(テクスチャは絵文字ごとに使い回す共有物なので破棄しない)
+    if (existing.material && typeof existing.material.dispose === 'function') {
+      try { existing.material.dispose(); } catch (e) { /* noop */ }
+    }
+    if (model.userData) { model.userData.statusOverheadIcon = null; model.userData.statusOverheadEmoji = ''; }
+  };
+  if (!emoji || !alive) {
+    removeExisting();
+    return;
+  }
+  if (existing && model.userData && model.userData.statusOverheadEmoji === emoji) return;
+  removeExisting();
+  const tex = getStatusOverheadTexture(emoji);
+  if (!tex) return;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
+  let topY = (model.userData && typeof model.userData.modelTopY === 'number') ? model.userData.modelTopY : NaN;
+  if (!Number.isFinite(topY)) {
+    topY = measureModelTopY(model);
+    if (model.userData) model.userData.modelTopY = topY;
+  }
+  // スプライトはモデルの子なので、位置・大きさはローカル単位。頭の上に 0.5 だけ上げる。
+  // 大きさはモデルのスケールで割って、ワールド上では 0.5 くらいに見えるようにする。
+  sprite.position.set(0, topY + 0.5, 0);
+  sprite.scale.set(0.5 / base, 0.5 / base, 1);
+  sprite.userData.statusOverheadIcon = true;
+  model.add(sprite);
+  if (model.userData) {
+    model.userData.statusOverheadIcon = sprite;
+    model.userData.statusOverheadEmoji = emoji;
+  }
+}
+
 /**
  * 素早さを返す(専用のステータス値は持たず、こうげき力から簡易的に算出する。
  */
@@ -901,10 +1343,14 @@ function getSpeed(entity: any): number {
 }
 
 /** 敵の人数に応じた配置 */
+// 2026/12/03 変更: 味方との間隔を少し広げた(単体で約2.1→2.8)。
+// 広げた分、近接攻撃は「相手の前まで近づく」動き(battle-effects.ts の
+// computeAttackApproachTravel)で詰める。カメラの注視点も敵側へ寄せてある
+// (battle-camera.ts の updateIdleCameraForEnemyCount / updateActionCameraForEnemyScale)。
 function getEnemyLayout(count: number): { x: number; z: number }[] {
-  if (count <= 1) return [{ x: 0, z: -2.2 }];
-  if (count === 2) return [{ x: -1.3, z: -2.4 }, { x: 1.3, z: -2.4 }];
-  return [{ x: -1.9, z: -2.3 }, { x: 0, z: -2.9 }, { x: 1.9, z: -2.3 }];
+  if (count <= 1) return [{ x: 0, z: -2.9 }];
+  if (count === 2) return [{ x: -1.3, z: -3.1 }, { x: 1.3, z: -3.1 }];
+  return [{ x: -1.9, z: -3.0 }, { x: 0, z: -3.8 }, { x: 1.9, z: -3.0 }];
 }
 
 /**
@@ -918,7 +1364,9 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
     const eventGroup = [seedEnemy];
     for (let i = 1; i < count; i++) {
       const type = seedEnemy.type;
-      eventGroup.push({ type, hp: type.baseHp, maxHp: type.baseHp,
+      // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。
+      const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+      eventGroup.push({ type, hp: scaledHp, maxHp: scaledHp,
         alive: true, isBoss: false, mesh: null,
         isGuardBoss: !!seedEnemy.isGuardBoss,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
@@ -938,8 +1386,10 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
     const type = Math.random() < 0.6
       ? seedEnemy.type
       : (enemyTypes ? enemyTypes[mobPool[Math.floor(Math.random() * mobPool.length)]] : seedEnemy.type);
+    // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。
+    const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
     group.push({
-      type, hp: type.baseHp, maxHp: type.baseHp,
+      type, hp: scaledHp, maxHp: scaledHp,
       alive: true, isBoss: false, mesh: null,
       atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
     });
@@ -964,6 +1414,8 @@ function disposeModel(m: BattleObject3DLike): void {
 }
 
 function clearBattleModels(): void {
+  // 2026/12/03 追加: 巨大ボス(おにぎりロード)の高さフラグも戦闘ごとに消す。
+  (window as any).battleGiantBossHeight = 0;
   allyModels.forEach(m => { battleScene.remove(m); disposeModel(m); });
   allyModels = [];
   enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
@@ -1011,7 +1463,122 @@ function buildMiniSwordMesh(): any {
   return grp;
 }
 
-function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withWeapon?: boolean } = {}): void {
+/** 常時武器(2026/12/02 追加): ミニハンマー。柄 + 四角い頭。 */
+function buildMiniHammerMesh(): any {
+  const grp = new THREE.Group();
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x8a93a6, roughness: 0.35, metalness: 0.6 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.8 });
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.3, 8), gripMat);
+  grip.position.y = 0.05;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.08), headMat);
+  head.position.y = 0.24;
+  grp.add(head, grip);
+  grp.rotation.x = Math.PI * 0.42; // 前方へ構える角度(剣と同じ)
+  return grp;
+}
+
+/** 常時武器(2026/12/02 追加): ミニ槍。長い柄 + 穂先。 */
+function buildMiniSpearMesh(): any {
+  const grp = new THREE.Group();
+  const shaftMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.7 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0xe6f2ff, roughness: 0.25, metalness: 0.6 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 8), shaftMat);
+  shaft.position.y = 0.1;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), tipMat);
+  tip.position.y = 0.4;
+  grp.add(shaft, tip);
+  grp.rotation.x = Math.PI * 0.42;
+  return grp;
+}
+
+/** 常時武器(2026/12/02 追加): ミニ杖。柄 + 先の玉。 */
+function buildMiniStaffMesh(): any {
+  const grp = new THREE.Group();
+  const shaftMat = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.7 });
+  const orbMat = new THREE.MeshBasicMaterial({ color: 0xffe680 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.42, 8), shaftMat);
+  shaft.position.y = 0.08;
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), orbMat);
+  orb.position.y = 0.32;
+  grp.add(shaft, orb);
+  grp.rotation.x = Math.PI * 0.42;
+  return grp;
+}
+
+/** 常時武器(2026/12/02 追加): ミニハサミ。交差する2枚の刃 + 持ち手の輪。 */
+function buildMiniScissorsMesh(): any {
+  const grp = new THREE.Group();
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe6f2ff, roughness: 0.25, metalness: 0.6 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0xc03020, roughness: 0.6 });
+  const bladeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.015), bladeMat);
+  bladeL.position.set(-0.03, 0.22, 0);
+  bladeL.rotation.z = 0.28;
+  const bladeR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.015), bladeMat);
+  bladeR.position.set(0.03, 0.22, 0);
+  bladeR.rotation.z = -0.28;
+  const ringL = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 12), gripMat);
+  ringL.position.set(-0.05, 0.0, 0);
+  const ringR = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 12), gripMat);
+  ringR.position.set(0.05, 0.0, 0);
+  grp.add(bladeL, bladeR, ringL, ringR);
+  grp.rotation.x = Math.PI * 0.42;
+  return grp;
+}
+
+/** 常時武器(2026/12/02 追加): 種類でミニ武器を作る。 */
+function buildMiniWeaponMesh(kind: string): any {
+  if (kind === 'hammer') return buildMiniHammerMesh();
+  if (kind === 'spear') return buildMiniSpearMesh();
+  if (kind === 'staff') return buildMiniStaffMesh();
+  if (kind === 'scissors') return buildMiniScissorsMesh();
+  return buildMiniSwordMesh();
+}
+
+/**
+ * 常時武器(2026/12/02 追加): 必殺技の武器から、常時持たせる武器の種類を決める。
+ * 剣系→剣、槍系→槍、こん棒系→ハンマー、杖→杖、ハサミ→ハサミ。
+ * 素手(拳)・トゲ・盾・ブレスは手に持つ武器ではないので持たない(null)。
+ */
+function weaponKindForUltimateMotion(motion?: string | null): string | null {
+  if (!motion) return null;
+  if (motion === 'sword' || motion === 'lavasword' || motion === 'dualblade') return 'sword';
+  if (motion === 'naginata' || motion === 'dualspear') return 'spear';
+  if (motion === 'breadclub' || motion === 'paddle') return 'hammer';
+  if (motion === 'scepter') return 'staff';
+  if (motion === 'pincer' || motion === 'goldscissors') return 'scissors';
+  return null;
+}
+
+/**
+ * 常時武器(2026/12/02 追加): 名前から武器の種類を決める。
+ * 必殺技の武器が分からないとき(対戦のモデルなど)のフォールバック。
+ * ENEMY_TYPES に同じ名前があれば、その必殺技の武器を優先する。
+ */
+function weaponKindForName(name: string): string | null {
+  const types = (window as any).ENEMY_TYPES || [];
+  const entry = types.find((t: any) => t && t.name === name);
+  if (entry) {
+    const byMotion = weaponKindForUltimateMotion(entry.ultimateMotion);
+    if (byMotion) return byMotion;
+  }
+  if (/騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者|海賊|ガード/.test(name || '')) return 'sword';
+  return null;
+}
+
+// 2026/12/02 追加: 手足の分別ルール(ざっくり3種類。適当でいいので名前で判定)。
+//   'both' … 腕と足をつける(人型・食べ物など、体があるもの)
+//   'arms' … 腕だけ。足はつけない(浮いているもの: スライム・おばけ・精霊など)
+//   'none' … 手足なし(粒の集まり・とげ球・輪っかなど、付けると不自然なもの)
+// 名前で判定するので、進化形(金いくらの大群など)も同じ扱いになる。
+// いくらの大群はユーザーの指定で絶対に手足なし。
+function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
+  const n = String(name || '');
+  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身/.test(n)) return 'none';
+  if (/スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり/.test(n)) return 'arms';
+  return 'both';
+}
+
+function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withWeapon?: boolean; weaponKind?: string | null } = {}): void {
   if (!m) return;
   if (!m.userData) m.userData = {};
   try {
@@ -1019,7 +1586,13 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
     const needsArmR = !m.userData.armR;
     const needsLegL = !m.userData.legL;
     const needsLegR = !m.userData.legR;
-    if (!needsArmL && !needsArmR) return;
+    // 2026/12/02 追加: 分別ルールで手足なしのキャラは何も付けない。
+    const policy = limbPolicyFor(opts.name || '');
+    m.userData.limbPolicy = policy;
+    if (policy === 'none') return;
+    // 2026/12/02 修正: 以前は腕が2本ともあるとここで return して足が付かなかった。
+    // 腕・足の4本すべて揃っているときだけ帰る。
+    if (!needsArmL && !needsArmR && !needsLegL && !needsLegR) return;
 
     // テスト用簡易モックや空Object3Dの場合は軽量ノードのみ
     const hasMeshFn = typeof (m as any).traverse === 'function' && typeof THREE.Box3 === 'function';
@@ -1050,8 +1623,8 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
       return;
     }
 
-    const nameStr = String(opts.name || '');
-    const isBlobLike = /スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉/.test(nameStr);
+    // 2026/12/02: 浮遊系(arms)は腕の棒を出さず、手だけ肩につける(従来の isBlobLike と同じ見た目)。
+    const isBlobLike = policy === 'arms';
     const bodyHex = extractModelTintColor(m);
     const gloveColor = new THREE.Color(bodyHex).lerp(new THREE.Color(0xffffff), 0.45);
     const limbMat = new THREE.MeshStandardMaterial({ color: gloveColor, roughness: 0.55, metalness: 0.05 });
@@ -1078,13 +1651,19 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
       pivot.add(hand);
 
       if (side > 0) {
-        const sword = buildMiniSwordMesh();
-        const swordScale = Math.max(0.65, Math.min(1.4, rawH * 0.85));
-        sword.scale.set(swordScale, swordScale, swordScale);
-        sword.position.set(hand.position.x, hand.position.y, hand.position.z + handR * 0.5);
-        sword.visible = !!opts.withWeapon;
-        pivot.add(sword);
-        m.userData.weaponMesh = sword;
+        // 2026/12/02 追加(常時武器): 必殺技の武器を右手に常時持たせる。
+        // weaponKind が無ければ武器なし(withWeapon=true のときは剣)。
+        const weaponKind = opts.weaponKind || (opts.withWeapon ? 'sword' : null);
+        const weapon = weaponKind ? buildMiniWeaponMesh(weaponKind) : null;
+        if (weapon) {
+          const weaponScale = Math.max(0.65, Math.min(1.4, rawH * 0.85));
+          weapon.scale.set(weaponScale, weaponScale, weaponScale);
+          weapon.position.set(hand.position.x, hand.position.y, hand.position.z + handR * 0.5);
+          weapon.visible = true;
+          pivot.add(weapon);
+          m.userData.weaponMesh = weapon;
+          m.userData.weaponKind = weaponKind;
+        }
       }
       return pivot;
     };
@@ -1119,8 +1698,166 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
   } catch (e) { /* noop */ }
 }
 
+// ============================================================
+// 戦闘の先読み (2026/12/03 追加)
+// 戦闘開始の瞬間に重いのは、主に (1)キャラモデルの新規生成(実測: 味方4+敵3で
+// 約50ms、おにぎりロード単体で約57ms。いずれもPC上のnode実測で、スマホでは
+// 数倍になる見込み) と (2)Three.js のシェーダーのコンパイル(戦闘シーンは戦闘中
+// しか描画されないため、セッション最初の戦闘でまとめて発生する)。
+// どちらも「そのステージで出る敵」と「今のパーティ」が分かれば探索中に済ませ
+// られるので、ステージに入った直後から少しずつ(1体ずつ間隔を空けて)生成し、
+// battleScene に一瞬だけ載せてコンパイルまで終わらせてから破棄する。
+// 生成したモデル自体は使い回さない(戦闘中に色・透明度・子オブジェクトが変わる
+// ため、使い回すと前の戦闘の状態を持ち越す危険がある)。目的はあくまで
+// 「シェーダープログラムのコンパイル」と「生成コードの初回実行」を先に終わら
+// せることで、戦闘開始時の同期処理は従来どおり(ただし背景は上のキャッシュで
+// 軽くなっている)。
+// 先読みはステージごとに1回だけ。途中で戦闘が始まったら即座に片付けて中断する。
+// ============================================================
+let battlePrewarmStage: number | null = null;
+let battlePrewarmTimer: any = null;
+
+/** そのステージの戦闘で出る可能性のある敵の ENEMY_TYPES インデックス一覧 */
+function battlePrewarmTypeIndices(stageNo: number): number[] {
+  const set = new Set<number>();
+  const mobs: number[] | undefined = (typeof STAGE_MOB_TYPE_IDX !== 'undefined') ? STAGE_MOB_TYPE_IDX[stageNo] : undefined;
+  if (Array.isArray(mobs)) for (const i of mobs) set.add(i);
+  const boss: number | undefined = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined;
+  if (typeof boss === 'number') set.add(boss);
+  // STAGE_BOSS_TYPE_IDX に載っていない固定配置のボス類(ステージ9の衛兵隊長、
+  // ステージ11のおにぎりロード、ステージ16の菌王たち)は出現ステージ逆引きで補う
+  if (typeof MONSTER_HOME_STAGE_EXTRA !== 'undefined') {
+    for (const key of Object.keys(MONSTER_HOME_STAGE_EXTRA)) {
+      if (MONSTER_HOME_STAGE_EXTRA[Number(key)] === stageNo) set.add(Number(key));
+    }
+  }
+  // 試練ステージ(ステージ10)はステージ1〜9のボスの再戦なので、そのボスも対象にする
+  if (stageNo === 10 && typeof STAGE_BOSS_TYPE_IDX !== 'undefined') {
+    for (let s = 1; s <= 9; s++) {
+      const b = STAGE_BOSS_TYPE_IDX[s];
+      if (typeof b === 'number') set.add(b);
+    }
+  }
+  return Array.from(set);
+}
+
+function cancelBattlePrewarm(): void {
+  if (battlePrewarmTimer != null) {
+    clearTimeout(battlePrewarmTimer);
+    battlePrewarmTimer = null;
+  }
+}
+
+function prewarmBattleForStage(stageNo: number): void {
+  try {
+    if (typeof THREE === 'undefined' || !battleScene || !battleRenderer) return;
+    if (battleState) return; // 戦闘中は何もしない
+    if ((window as any).isRoomBattlePresentationActive) return; // 対戦中もしない
+    if (battlePrewarmStage === stageNo) return; // このステージは先読み済み(または実行中)
+    battlePrewarmStage = stageNo;
+    cancelBattlePrewarm();
+
+    // 背景画像があるステージ(ステージ9)は、画像テクスチャも先に読み込んでおく
+    // (読み込み自体は非同期で、戦闘開始時の applyBattleBgImage がキャッシュを使う)
+    const bgUrl: string | null = (typeof STAGE_BG_IMAGES !== 'undefined') ? (STAGE_BG_IMAGES[stageNo] ?? null) : null;
+    if (bgUrl) loadBattleBgTexture(bgUrl).catch(() => { /* 読めなくても戦闘開始時に再試行される */ });
+
+    // ---- 先読みするモデル生成ジョブを集める ----
+    interface PrewarmJob { key: any; invoke: () => any; outline: number; accent: number; }
+    const jobs: PrewarmJob[] = [];
+    const pushJob = (key: any, invoke: () => any, outline: number, accent: number): void => {
+      if (typeof invoke !== 'function') return;
+      if (jobs.some((j) => j.key === key)) return; // 同じ生成関数は1回だけ
+      jobs.push({ key, invoke, outline, accent });
+    };
+    // 敵: そのステージの雑魚+ボス
+    if (typeof ENEMY_TYPES !== 'undefined') {
+      for (const idx of battlePrewarmTypeIndices(stageNo)) {
+        const t: any = ENEMY_TYPES[idx];
+        if (t && typeof t.build === 'function') {
+          pushJob(t.build, () => t.build(), 0x2d2030, 0xffd9a0);
+        }
+      }
+    }
+    // 味方: 今のパーティ全員(進化している個体は進化後の姿で)
+    const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
+      ? ((window as any).getAllFighters() || []) : [];
+    let trainerHandled = false;
+    for (const f of fighters) {
+      if (!f) continue;
+      if (f.isTrainer) {
+        // 主人公(ブロック人間)は戦闘配置と同じ生成関数で1回だけ
+        if (!trainerHandled && typeof (window as any).buildTrainerModel === 'function') {
+          trainerHandled = true;
+          const btm: any = (window as any).buildTrainerModel;
+          pushJob(btm, () => btm(), 0x272447, 0xfff2cf);
+        }
+        continue;
+      }
+      const tr: any = f.typeRef;
+      if (!tr) continue;
+      if (f.evolved && typeof tr.evolvedBuild === 'function') {
+        pushJob(tr.evolvedBuild, () => tr.evolvedBuild({ ally: true }), 0x272447, 0xfff2cf);
+      } else if (typeof tr.build === 'function') {
+        pushJob(tr.build, () => tr.build({ ally: true }), 0x272447, 0xfff2cf);
+      }
+    }
+    if (jobs.length === 0) return;
+
+    // ---- 1体ずつ間隔を空けて生成し、最後にまとめてコンパイルする ----
+    const warmModels: any[] = [];
+    let jobIdx = 0;
+    const cleanupWarmModels = (): void => {
+      for (const m of warmModels) {
+        battleScene.remove(m);
+        disposeModel(m);
+      }
+      warmModels.length = 0;
+    };
+    const battleStarted = (): boolean =>
+      !!battleState || !!(window as any).isRoomBattlePresentationActive;
+    const finishPrewarm = (): void => {
+      battlePrewarmTimer = null;
+      if (warmModels.length === 0) return;
+      if (battleStarted()) { cleanupWarmModels(); return; }
+      for (const m of warmModels) battleScene.add(m);
+      try {
+        if (typeof battleRenderer.compile === 'function') battleRenderer.compile(battleScene, battleCamera);
+      } catch (e) { /* コンパイルできなくても本番の描画で従来どおり行われる */ }
+      try {
+        if (battleComposer && typeof battleComposer.render === 'function') battleComposer.render();
+      } catch (e) { /* 同上 */ }
+      cleanupWarmModels();
+    };
+    const stepPrewarm = (): void => {
+      battlePrewarmTimer = null;
+      // 戦闘が始まっていたら、作った分を片付けて中断する
+      if (battleStarted()) { cleanupWarmModels(); return; }
+      if (jobIdx >= jobs.length) { finishPrewarm(); return; }
+      const job = jobs[jobIdx++];
+      try {
+        const model = job.invoke();
+        if (model) {
+          // 戦闘配置と同じ enhance を通し、マテリアルの種類を本番とそろえる
+          if (typeof enhanceCharacterModel === 'function') {
+            try { enhanceCharacterModel(model, { outlineColor: job.outline, accentColor: job.accent }); } catch (e) { /* noop */ }
+          }
+          warmModels.push(model);
+        }
+      } catch (e) { /* 1体失敗しても先読み全体は止めない */ }
+      battlePrewarmTimer = setTimeout(stepPrewarm, 40);
+    };
+    battlePrewarmTimer = setTimeout(stepPrewarm, 350);
+  } catch (e) { /* 先読みは失敗してもゲーム本体に影響させない */ }
+}
+(window as any).prewarmBattleForStage = prewarmBattleForStage;
+(window as any).cancelBattlePrewarm = cancelBattlePrewarm;
+
 function placeBattleModels(): void {
   clearBattleModels();
+  // 2026/12/03 追加: この戦闘に巨大ボス(おにぎりロード)がいる場合、その実寸(ワールド高さ)を
+  // 覚えておき、最後に window.battleGiantBossHeight へ渡す(カメラの引き具合に使う)。
+  let giantBossWorldHeight = 0;
   const getFightersFn = window.getAllFighters;
   const fighters: any[] = typeof getFightersFn === 'function' ? getFightersFn() : [];
   const n        = fighters.length;
@@ -1153,12 +1890,18 @@ function placeBattleModels(): void {
     }
 
     let calculatedScale = defaultAllyScale;
+    // 2026/12/02 追加(F): 頭上アイコン用にモデルの頭のローカルYを覚えておく
+    // (Box3はスケール適用前のローカル座標で測る。武器はこの後で付くが、頭より上に来ない)
+    let allyTopY = 1;
     if (isTrainer) {
       calculatedScale = trainerBattleScale;
+      const trainerBox = new THREE.Box3().setFromObject(m);
+      if (Number.isFinite(trainerBox.max.y)) allyTopY = trainerBox.max.y;
     } else {
       // 仲間モンスター: 元モデルの高さを測り、極端な大小差をマイルドに補正。
       const box = new THREE.Box3().setFromObject(m);
       const rawH = box.max.y - box.min.y;
+      if (Number.isFinite(box.max.y)) allyTopY = box.max.y;
       if (Number.isFinite(rawH) && rawH > 0.1) {
         const targetRatio = 0.70 / rawH;
         calculatedScale = defaultAllyScale * 0.65 + targetRatio * 0.35;
@@ -1174,6 +1917,7 @@ function placeBattleModels(): void {
     m.rotation.y        = Math.PI; // 敵の方向を向く
     m.userData.fighter   = f;
     m.userData.baseScale = currentScale;
+    m.userData.modelTopY = allyTopY;
     if (m.userData.characterPresentation) {
       if (!m.userData.characterPresentation.baseScale) {
         m.userData.characterPresentation.baseScale = new THREE.Vector3();
@@ -1185,8 +1929,12 @@ function placeBattleModels(): void {
     m.userData.baseRotationY = m.rotation.y;
     m.userData.battleIdleLife = 'ally'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印(models-common.ts)
     m.visible            = true;
+    // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無いキャラは
+    // 今まで通り名前で判定する(騎士・忍者などは剣)。
     const isKnightOrWeaponAlly = /騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者/.test(String(f.name || ''));
-    ensureModelArmNodes(m, { name: f.name, withWeapon: isKnightOrWeaponAlly });
+    const allyWeaponKind = weaponKindForUltimateMotion(f.typeRef?.ultimateMotion)
+      || (isKnightOrWeaponAlly ? 'sword' : null);
+    ensureModelArmNodes(m, { name: f.name, weaponKind: allyWeaponKind });
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -1208,21 +1956,36 @@ function placeBattleModels(): void {
       m.rotation.y = 0;
       const bounds = new THREE.Box3().setFromObject(m);
       const rawHeight = bounds.max.y - bounds.min.y;
-      const targetHeight = e.isMimic
-        ? 1.55
-        : isBossType
-          ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))
-          : e.isGuardBoss
-            ? 1.95
-            : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
+      // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
+      // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
+      const isGiantBoss = isBossType && !!e.isBoss && !!e.type && e.type.name === 'おにぎりロード';
+      const targetHeight = isGiantBoss
+        ? ONIGIRI_LORD_GIANT_HEIGHT
+        : e.isMimic
+          ? 1.55
+          : isBossType
+            ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))
+            : e.isGuardBoss
+              ? 1.95
+              : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
-      const maxSpanScale = rawSpan > 0.1 ? 2.15 / rawSpan : 999;
+      // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
+      const maxSpanScale = rawSpan > 0.1 ? (isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;
+      // 2026/12/03 追加: 巨大ボスの実寸(ワールド高さ)をカメラ側(battle-camera.ts)へ渡す。
+      // カメラはこの値を見て、待機・行動カメラだけ少し引く(コマンドカメラは実寸で自動調整済み)。
+      m.userData.isGiantBoss = isGiantBoss;
+      if (isGiantBoss) giantBossWorldHeight = rawHeight * bScale;
+      // 2026/12/03 追加: ダメージ反応の大きさ判定用に最大HPを覚えておく
+      // (おにぎりロードが「最大HPの何%か」で ひるみ方を変えるために使う。他の敵では未使用)。
+      m.userData.maxHp = e.maxHp || 0;
+      // 2026/12/02 追加(F): 頭上アイコン用にモデルの頭のローカルYを覚えておく
+      m.userData.modelTopY = (Number.isFinite(bounds.max.y) ? bounds.max.y : 1);
       if (m.userData.characterPresentation) {
         if (!m.userData.characterPresentation.baseScale) {
           m.userData.characterPresentation.baseScale = new THREE.Vector3();
@@ -1232,8 +1995,15 @@ function placeBattleModels(): void {
       m.userData.baseX     = pos.x;
       m.userData.baseZ     = pos.z;
       m.userData.battleIdleLife = 'enemy'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印
+      // 2026/12/02 追加: ボスだけの待機モーション用。名前で個性を決める(battle-effects.ts)。
+      m.userData.isBoss = isBossType;
+      m.userData.bossName = e.type?.name || '';
+      // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無い敵は
+      // 今まで通り名前で判定する(海賊・ガードなどは剣)。
       const isWeaponEnemy = /騎士|剣|ナイト|海賊|ガード/.test(String(e.type?.name || ''));
-      ensureModelArmNodes(m, { name: e.type?.name, withWeapon: isWeaponEnemy });
+      const enemyWeaponKind = weaponKindForUltimateMotion(e.type?.ultimateMotion)
+        || (isWeaponEnemy ? 'sword' : null);
+      ensureModelArmNodes(m, { name: e.type?.name, weaponKind: enemyWeaponKind });
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);
       }
@@ -1241,6 +2011,8 @@ function placeBattleModels(): void {
       enemyBattleModels.push(m);
     });
   }
+  // 2026/12/03 追加: 巨大ボスの高さをカメラ側へ渡す(いなければ0)。
+  (window as any).battleGiantBossHeight = giantBossWorldHeight;
 }
 
 function buildRoomBattleFallbackModel(fighter: PvpFighter): any {
@@ -1317,6 +2089,8 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
 
   model.userData.fighter = fighter;
   model.userData.baseScale = scale;
+  // 2026/12/02 追加(F): 頭上アイコン用にモデルの頭のローカルYを覚えておく
+  model.userData.modelTopY = (Number.isFinite(bounds.max.y) ? bounds.max.y : 1);
   if (model.userData.characterPresentation) {
     if (!model.userData.characterPresentation.baseScale) {
       model.userData.characterPresentation.baseScale = new THREE.Vector3();
@@ -1325,8 +2099,9 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   }
   model.userData.battleIdleLife = side;
   model.userData.baseX = 0;
-  model.userData.baseZ = side === 'ally' ? 0.12 : -2.25;
-  ensureModelArmNodes(model, { name: fighter.name });
+  model.userData.baseZ = side === 'ally' ? 0.12 : -2.95;
+  // 2026/12/02 追加(常時武器): 対戦のモデルは名前しか持っていないので、名前から武器を決める。
+  ensureModelArmNodes(model, { name: fighter.name, weaponKind: weaponKindForName(descriptor?.typeName || fighter.name) });
   return model;
 }
 
@@ -1342,7 +2117,8 @@ function startRoomBattlePresentation(ownTeam: PvpFighter[], otherTeam: PvpFighte
     return fighters.map((fighter, index) => {
       const model = buildRoomBattleFighterModel(fighter, side);
       const x = (index - (fighters.length - 1) / 2) * spacing;
-      const z = side === 'ally' ? 0.12 : -2.25;
+      // 2026/12/03 変更: 通常戦闘と同じく、相手側との間隔を少し広げた(-2.25 → -2.95)
+      const z = side === 'ally' ? 0.12 : -2.95;
       model.position.set(x, 0, z);
       model.rotation.y = side === 'ally' ? Math.PI : 0;
       model.userData.baseX = x;
@@ -1450,11 +2226,12 @@ function showDamagePopup(
   crit: boolean = false,
   anchor: BattleObject3DLike | null = null,
   areaTarget: boolean = false,
+  extraClass: string = '',
 ): void {
   if (!damagePopupContainer) return;
   const el = document.createElement('div');
   el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '')
-    + (crit ? ' crit' : '') + (areaTarget ? ' area-target' : '');
+    + (crit ? ' crit' : '') + (areaTarget ? ' area-target' : '') + (extraClass ? ' ' + extraClass : '');
   let x = side === 'enemy' ? 35 + Math.random() * 30 : 60 + Math.random() * 30;
   let y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
   if (anchor && battleCanvas) {
@@ -1478,14 +2255,14 @@ function showDamagePopup(
   if (crit && typeof window.triggerCriticalHitEffect === 'function') window.triggerCriticalHitEffect();
 }
 
-/** 全体攻撃の個別表示を補足する、画面中央の合計ダメージ表示。 */
+/** 全体攻撃の結果を「平均ダメージ」として画面中央に大きく出す。 */
 function showAreaDamageSummary(totalDmg: number, targetCount: number): void {
-  if (!damagePopupContainer) return;
-  const el = document.createElement('div');
-  el.className = 'damage-popup area-summary';
-  el.textContent = `全体攻撃！　合計 ${totalDmg} ダメージ（${targetCount}人）`;
-  damagePopupContainer.appendChild(el);
-  setTimeout(() => el.remove(), 1400);
+  // 2026/12/02 変更(戦闘の刷新H): 合計の小さなポップアップはやめ、平均をBの
+  // 中央の結果テキストで大きく出す。同じ結果を2か所に出すと二重になるため。
+  const avg = targetCount > 0 ? Math.round(totalDmg / targetCount) : 0;
+  if (typeof window.showBattleResultCentered === 'function') {
+    window.showBattleResultCentered(`全体攻撃！　平均 ${avg} ダメージ`, 'damage');
+  }
 }
 
 /** コンボヒットパーティクル (敵を倒した時のきらきら) */
@@ -1540,6 +2317,8 @@ function triggerSkillBurst(element: string): void {
 
 function showSkillBanner(name: string, element: string): void {
   if (!skillBannerEl || !skillBannerTextEl) return;
+  // 2026/12/02 追加(戦闘の刷新B): 次の技名バナーが出たら、前の技の中央の結果表示は消す
+  if (typeof window.hideBattleResultCentered === 'function') window.hideBattleResultCentered();
   const elemColors = window.ELEMENT_EFFECT_COLORS || {};
   const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillBannerEl.style.setProperty('--skill-color', color);
@@ -1597,6 +2376,7 @@ window.enemyBattleModels = enemyBattleModels;
 window.defeatingModels = defeatingModels;
 window.currentEnemy = currentEnemy;
 window.enemyMeshFor = enemyMeshFor;
+window.updateStatusOverheadIcon = updateStatusOverheadIcon;
 window.getSpeed = getSpeed;
 window.getEnemyLayout = getEnemyLayout;
 window.buildEncounterGroup = buildEncounterGroup;

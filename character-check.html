@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>くうたび｜キャラ手足チェック</title>
+<style>
+  :root { --cream: #fdf6e3; --brown: #5b4636; --accent: #2f7d5b; --red: #c0392b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "M PLUS Rounded 1c", sans-serif; background: var(--cream); color: var(--brown); }
+  header { padding: 16px; background: #fff; border-bottom: 3px solid #e8d9b0; position: sticky; top: 0; z-index: 10; }
+  h1 { margin: 0 0 6px; font-size: 20px; }
+  p { margin: 4px 0; font-size: 14px; line-height: 1.6; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .controls button, .controls select, .controls input { font: inherit; padding: 6px 10px; border-radius: 8px; border: 2px solid #d8c9a3; background: #fff; color: var(--brown); cursor: pointer; }
+  .controls button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #status { font-size: 13px; color: #8a7a5a; }
+  #status.error { color: var(--red); font-weight: bold; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; padding: 16px; }
+  .card { background: #fff; border: 2px solid #e8d9b0; border-radius: 12px; padding: 8px; cursor: pointer; text-align: center; }
+  .card.flagged { border-color: var(--red); background: #fff0ee; }
+  .card img { width: 150px; height: 150px; object-fit: contain; background: #f4ecd8; border-radius: 8px; display: block; margin: 0 auto; }
+  .card .name { font-weight: bold; font-size: 14px; margin-top: 6px; }
+  .card .meta { font-size: 12px; color: #8a7a5a; line-height: 1.5; }
+  .card .flag { font-size: 12px; color: var(--red); font-weight: bold; min-height: 1.2em; }
+  footer { padding: 16px; font-size: 13px; color: #8a7a5a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>キャラ手足チェック（確認用ページ）</h1>
+  <p>全キャラを1画面に並べただけのページです。ゲーム本体は変えていません。変だなと思うカードをクリックして「気になる」にすると、下のカウンターにたまります。あとでその子だけ「直す／味として残す」を選びます。</p>
+  <p>表示は「戦闘の手足つき」（戦闘に入るときに後付けされる手足）と「そのまま」（モデルそのもの）を切り替えられます。食べる動作の手は、このページではまだ見られません。</p>
+  <div class="controls">
+    <button id="btn-with-arms" class="active" type="button">戦闘の手足つき</button>
+    <button id="btn-bare" type="button">そのまま</button>
+    <select id="filter-kind" aria-label="種類でしぼる">
+      <option value="all">すべて</option>
+      <option value="normal">通常だけ</option>
+      <option value="evolved">進化だけ</option>
+      <option value="trainer">主人公だけ</option>
+      <option value="flagged">気になるだけ</option>
+    </select>
+    <input id="search" type="search" placeholder="名前でさがす" aria-label="名前でさがす">
+    <span id="flag-count">気になる：0</span>
+    <button id="btn-clear-flags" type="button">印を全部けす</button>
+  </div>
+  <p id="status">読み込み中…（`npm run dev` で開いてください：http://localhost:5173/character-check.html）</p>
+</header>
+<main><div id="grid"></div></main>
+<footer>
+  <p>開き方：`npm run dev` を起動して http://localhost:5173/character-check.html を開く。ビルド後（`npm run build`）は dist/character-check.html も開けます。読み込みに失敗したときは上のステータスに何番目のスクリプトで止まったか出ます。</p>
+  <p>注意：モデルは作るたびに少し形が変わるもの（ランダムな飾り）があります。手足の有無の判定は「戦闘の手足つき」表示の前後で見てください。</p>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var statusEl = document.getElementById('status');
+  var gridEl = document.getElementById('grid');
+  var FLAG_KEY = 'kuutabi-check-flagged-v1';
+  var flagged = {};
+  try { flagged = JSON.parse(localStorage.getItem(FLAG_KEY) || '{}') || {}; } catch (e) { flagged = {}; }
+
+  // 開発サーバー（Vite dev, 5173番）では .ts を、そのほか（ビルド後）では .js を読む。
+  // ゲーム本体の src/main.ts と同じ考え方です。
+  var isDev = String(location.port) === '5173';
+  var ext = isDev ? '.ts' : '.js';
+
+  // ゲーム本体の src/main.ts の読み込み順のうち、モデル作りに必要なものだけ。
+  // 音声・ストーリー・戦闘進行などは読みません。battle-scene は手足の後付け
+  // ensureModelArmNodes だけのために読みます。
+  var scripts = [
+    'js/vendor/three.min.js',
+    'js/vendor/GLTFLoader.js',
+    'js/config' + ext,
+    'js/models-common' + ext,
+    'js/models-trainer' + ext,
+    'js/models-blocky-hero' + ext,
+    'js/models-villagers' + ext,
+    'js/models-scenery' + ext,
+    'js/models-stage1' + ext,
+    'js/models-stage2-3' + ext,
+    'js/models-stage4-5' + ext,
+    'js/models-stage6' + ext,
+    'js/models-stage7' + ext,
+    'js/models-stage8' + ext,
+    'js/models-stage9' + ext,
+    'js/models-stage11' + ext,
+    'js/models-stage12' + ext,
+    'js/models-stage14-16' + ext,
+    'js/models-event-wreck' + ext,
+    'js/models-stage4-5-sculpt' + ext,
+    'js/models-stage6-8-sculpt' + ext,
+    'js/models-stage9-16-sculpt' + ext,
+    'js/models-enemy-types' + ext,
+    'js/battle-scene' + ext,
+  ];
+
+  function setStatus(msg, isError) {
+    statusEl.textContent = msg;
+    statusEl.className = isError ? 'error' : '';
+  }
+  window.addEventListener('error', function (ev) {
+    setStatus('読み込みで止まりました：' + (ev.message || ev.filename || '不明'), true);
+  });
+
+  function loadScriptsInOrder(paths) {
+    return new Promise(function (resolve, reject) {
+      var i = 0;
+      function next() {
+        if (i >= paths.length) { resolve(); return; }
+        var path = paths[i++];
+        setStatus('読み込み中… ' + i + '/' + paths.length + ' ' + path);
+        var s = document.createElement('script');
+        s.src = path;
+        s.async = false;
+        s.onload = next;
+        s.onerror = function () { reject(new Error('読めなかった：' + path)); };
+        document.head.appendChild(s);
+      }
+      next();
+    });
+  }
+
+  function hasLimb(model, key) {
+    if (model && model.userData && model.userData[key]) return true;
+    var found = false;
+    if (model && typeof model.traverse === 'function') {
+      model.traverse(function (o) { if (o && o.name === key) found = true; });
+    }
+    return found;
+  }
+  function limbText(model) {
+    var arm = hasLimb(model, 'armL') || hasLimb(model, 'armR');
+    var leg = hasLimb(model, 'legL') || hasLimb(model, 'legR');
+    return (arm ? '腕あり' : '腕なし') + '／' + (leg ? '足あり' : '足なし');
+  }
+
+  var renderer, scene, camera;
+  function setupRenderer() {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setSize(180, 180);
+    renderer.setClearColor(0x000000, 0);
+    scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 0.9));
+    var sun = new THREE.DirectionalLight(0xffffff, 0.7);
+    sun.position.set(3, 5, 4);
+    scene.add(sun);
+    camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
+    camera.position.set(0, 1.4, 3.6);
+    camera.lookAt(0, 0.85, 0);
+  }
+
+  // モデル1体を撮って画像URLにする。戦闘と同じように高さをそろえてから撮る。
+  function snapshot(model) {
+    var box = new THREE.Box3().setFromObject(model);
+    var h = box.max.y - box.min.y;
+    var scale = (h > 0.1) ? Math.min(1.7 / h, 2.2) : 1;
+    model.scale.set(scale, scale, scale);
+    // 高さの中心を 0.85 あたりに合わせる
+    var box2 = new THREE.Box3().setFromObject(model);
+    var cy = (box2.max.y + box2.min.y) / 2;
+    model.position.set(0, 0.85 - cy, 0);
+    model.rotation.y = 0;
+    scene.add(model);
+    renderer.render(scene, camera);
+    var url = renderer.domElement.toDataURL('image/png');
+    scene.remove(model);
+    return url;
+  }
+
+  var cards = [];
+  var mode = 'with-arms'; // 'with-arms' | 'bare'
+
+  function buildCard(item) {
+    var el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.kind = item.kind;
+    el.dataset.name = item.name;
+    el.dataset.key = item.key;
+    var img = document.createElement('img');
+    img.alt = item.name;
+    img.src = mode === 'with-arms' ? item.imgWithArms : item.imgBare;
+    var name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = item.name;
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = item.kindLabel + '・' + item.element + '／そのまま：' + item.bareText + '／手足つき：' + item.withArmsText;
+    var flag = document.createElement('div');
+    flag.className = 'flag';
+    el.appendChild(img);
+    el.appendChild(name);
+    el.appendChild(meta);
+    el.appendChild(flag);
+    el.addEventListener('click', function () {
+      if (flagged[item.key]) delete flagged[item.key]; else flagged[item.key] = true;
+      try { localStorage.setItem(FLAG_KEY, JSON.stringify(flagged)); } catch (e) {}
+      refreshFlags();
+      applyFilter();
+    });
+    item.el = el;
+    item.imgEl = img;
+    item.flagEl = flag;
+    return el;
+  }
+
+  function refreshFlags() {
+    var n = Object.keys(flagged).length;
+    document.getElementById('flag-count').textContent = '気になる：' + n;
+    cards.forEach(function (c) {
+      var on = !!flagged[c.key];
+      c.el.classList.toggle('flagged', on);
+      c.flagEl.textContent = on ? '★ 気になる' : '';
+    });
+  }
+
+  function applyFilter() {
+    var kind = document.getElementById('filter-kind').value;
+    var q = (document.getElementById('search').value || '').trim();
+    cards.forEach(function (c) {
+      var show = true;
+      if (kind === 'flagged') show = !!flagged[c.key];
+      else if (kind !== 'all') show = c.kind === kind;
+      if (show && q) show = c.name.indexOf(q) !== -1;
+      c.el.style.display = show ? '' : 'none';
+    });
+  }
+
+  function refreshImages() {
+    cards.forEach(function (c) {
+      c.imgEl.src = mode === 'with-arms' ? c.imgWithArms : c.imgBare;
+    });
+  }
+
+  loadScriptsInOrder(scripts).then(function () {
+    if (typeof THREE === 'undefined') throw new Error('THREE が読めませんでした');
+    if (typeof window.ENEMY_TYPES === 'undefined') throw new Error('ENEMY_TYPES が読めませんでした');
+    if (typeof window.ensureModelArmNodes !== 'function' && typeof ensureModelArmNodes !== 'function') {
+      throw new Error('ensureModelArmNodes が読めませんでした（battle-scene）');
+    }
+    var ensure = window.ensureModelArmNodes || ensureModelArmNodes;
+    setupRenderer();
+
+    var items = [];
+    // 主人公
+    try {
+      if (typeof window.buildTrainerModel === 'function') {
+        items.push({ key: 'trainer', name: '主人公', kind: 'trainer', kindLabel: '主人公', element: '—', build: function () { return window.buildTrainerModel({}); } });
+      }
+    } catch (e) {}
+    // 敵（通常・進化）
+    window.ENEMY_TYPES.forEach(function (t, i) {
+      if (t && typeof t.build === 'function') {
+        items.push({ key: 'enemy-' + i, name: t.name, kind: 'normal', kindLabel: '通常', element: t.element || '—', build: t.build });
+      }
+      if (t && typeof t.evolvedBuild === 'function') {
+        items.push({ key: 'enemy-' + i + '-evo', name: (t.evolvedName || t.name + '（進化）'), kind: 'evolved', kindLabel: '進化', element: t.element || '—', build: t.evolvedBuild });
+      }
+    });
+
+    setStatus('描いています… 0/' + items.length);
+    items.forEach(function (item, idx) {
+      var bare, withArms;
+      try {
+        bare = item.build();
+        item.bareText = limbText(bare);
+        item.imgBare = snapshot(bare);
+      } catch (e) {
+        item.bareText = '作れなかった';
+        item.imgBare = '';
+      }
+      try {
+        withArms = item.build();
+        try { ensure(withArms, { name: item.name }); } catch (e) {}
+        item.withArmsText = limbText(withArms);
+        item.imgWithArms = snapshot(withArms);
+      } catch (e) {
+        item.withArmsText = '作れなかった';
+        item.imgWithArms = item.imgBare || '';
+      }
+      cards.push(item);
+      gridEl.appendChild(buildCard(item));
+      if (idx % 10 === 0) setStatus('描いています… ' + (idx + 1) + '/' + items.length);
+    });
+
+    refreshFlags();
+    applyFilter();
+    setStatus('できたよ：' + cards.length + '体。カードをクリックで「気になる」の印。表示切替で手足つき／そのままを比べられます。');
+  }).catch(function (err) {
+    setStatus('読み込みで止まりました：' + (err && err.message ? err.message : err), true);
+  });
+
+  document.getElementById('btn-with-arms').addEventListener('click', function () {
+    mode = 'with-arms';
+    this.classList.add('active');
+    document.getElementById('btn-bare').classList.remove('active');
+    refreshImages();
+  });
+  document.getElementById('btn-bare').addEventListener('click', function () {
+    mode = 'bare';
+    this.classList.add('active');
+    document.getElementById('btn-with-arms').classList.remove('active');
+    refreshImages();
+  });
+  document.getElementById('filter-kind').addEventListener('change', applyFilter);
+  document.getElementById('search').addEventListener('input', applyFilter);
+  document.getElementById('btn-clear-flags').addEventListener('click', function () {
+    flagged = {};
+    try { localStorage.setItem(FLAG_KEY, '{}'); } catch (e) {}
+    refreshFlags();
+    applyFilter();
+  });
+})();
+</script>
+</body>
+</html>

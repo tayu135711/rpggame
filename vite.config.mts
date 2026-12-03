@@ -115,7 +115,12 @@ export default defineConfig({
   build: {
     cssMinify: false,
     rollupOptions: {
-      input: path.join(root, 'index.html'),
+      // 2026/12/02 追加: 手足チェック用の確認ページ。ゲーム本体とは別ページで、
+      // ビルド後も dist/character-check.html として出るように入力へ加える。
+      input: {
+        main: path.join(root, 'index.html'),
+        'character-check': path.join(root, 'character-check.html'),
+      },
     },
   },
 });

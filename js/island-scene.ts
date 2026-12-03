@@ -30,6 +30,18 @@ const islandCanvas   = document.getElementById('island-canvas')!;
 const islandScene    = new THREE.Scene();
 const islandCamera   = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
 const islandRenderer = new THREE.WebGLRenderer({ canvas: islandCanvas, antialias: true, alpha: true });
+// 2026/12/03 追加: WebGLコンテキストロスト対策。スマホで失われると描画が止まって白い画面に
+// なる(例外が出ないのでエラーバウンダリにも引っかからない)。lost で preventDefault しないと
+// 復旧できないので必ず呼ぶ。メッセージの表示と復旧は runtime-lifecycle.ts の共通処理へ。
+if (typeof (window as any).gameRuntime !== 'undefined') {
+  islandCanvas.addEventListener('webglcontextlost', (e: Event) => {
+    e.preventDefault();
+    if (typeof (window as any).gameRuntime.handleWebglContextLost === 'function') (window as any).gameRuntime.handleWebglContextLost('島');
+  });
+  islandCanvas.addEventListener('webglcontextrestored', () => {
+    if (typeof (window as any).gameRuntime.handleWebglContextRestored === 'function') (window as any).gameRuntime.handleWebglContextRestored();
+  });
+}
 // 2026/09/30 修正(根本原因): 「島が白っぽくて見づらい」問題の正体は光の強さではなく色の出力設定だった。
 // このゲームの色(0x6bc96b等)は「画面にそのまま出したい色」として書かれているが、
 //  ① 各マテリアルでACESトーンマッピングがかかる(彩度を落とす)
@@ -81,17 +93,25 @@ window.islandComposer = islandComposer;
 // hemi強度0.8→0.62、太陽強度0.5→0.45)。island-stage.tsのオープニング演出
 // (嵐→晴れ)側のCLEAR_*定数も、同じ値に合わせて変更してある。
 // 2026/09/30 修正: トーンマッピング廃止に合わせて強さを再設定。
-// 上向きの面の合計 ≒ 空色×0.75 + 太陽×0.5×cos ≒ 0.95〜1.0 で「書いた色」に近く、
+// 上向きの面の合計 ≒ 空色×0.78 + 太陽×0.48×cos ≒ 1.0〜1.2 で「書いた色」に近く、
 // 白飛びも黒つぶれもしない明るさ。地面側の光(groundColor)は、影側の面が
 // 真っ青に沈まないよう、彩度の高い青(0x2f6fae)から中立寄りの灰青に変えた。
-const islandHemi = new THREE.HemisphereLight(0xbfe0f5, 0x9aa3ad, 0.75);
+// 2026/12/02 変更: 島は拠点なので、暖かい午後の雰囲気にする(見た目・演出)。
+// 空は暖かいクリーム色、地面からの反射も暖かい茶系にし、太陽も暖かい金色にする。
+// 影を柔らかくするため、半球光を少し強く・太陽光を少し弱くして、明暗の差を小さくした。
+// (PCFSoftShadowMap はそのまま。影の形は変えず、明暗の差だけで柔らかく見せる)
+// 遠くまで見通せるよう、フォグはごく薄く(near 45・far 120)だけ入れる。
+const islandHemi = new THREE.HemisphereLight(0xffe3b3, 0x9a7a5a, 0.78);
 islandScene.add(islandHemi);
 // 空(3Dで描画されていない範囲)がキャンバスの透過を通して背景ページの色(#bfe3ff、
 // グラデーション無しの単色)にそのまま抜けてしまい、そこが「白っぽく眩しい」平面に
 // 見えていたため、hemi光の空色と揃えた色を明示的に設定する (2026/09/28 追加)
 islandScene.background = islandHemi.color.clone();
-const islandSun = new THREE.DirectionalLight(0xffe9b8, 0.5);
-islandSun.position.set(5, 8, 4);
+// 2026/12/02 追加: ごく薄いフォグ。遠くの海の端が暖かい空にほんのり溶けて、
+// 遠くまで見通せる島の広がりが出る。near 45・far 120 で、島の建物(半径13.4)にはほぼ掛からない。
+islandScene.fog = new THREE.Fog(0xffe3b3, 45, 120);
+const islandSun = new THREE.DirectionalLight(0xffd9a0, 0.48);
+islandSun.position.set(-7, 11, 5); // 2026/12/02 変更: 午後の太陽は西から低めに(影が東へ長く伸びる)
 islandSun.castShadow = true;
 islandSun.shadow.mapSize.set(1024, 1024);
 // 島のカメラ追従時に街灯・建物の影が細かく点滅しないようにする。
@@ -127,7 +147,10 @@ const islandRippleMaterial = new THREE.MeshBasicMaterial({
   side: THREE.DoubleSide,
 });
 for (let i = 0; i < 7; i++) {
-  const mesh = new THREE.Mesh(islandRippleGeometry, islandRippleMaterial);
+  // 2026/12/03 修正: 波紋ごとにマテリアルを複製する。以前は7枚全てが1つのマテリアルを
+  // 共有していたため、updateIslandAtmosphere が個別に書く opacity が最後の1枚の値で
+  // 全枚上書きされ、波紋が全部同じ明滅になっていた(釣り場の周りの水面も同調して見えた)。
+  const mesh = new THREE.Mesh(islandRippleGeometry, islandRippleMaterial.clone());
   const angle = (i / 7) * Math.PI * 2 + 0.24;
   const radius = 15.2 + (i % 3) * 2.25;
   mesh.rotation.x = -Math.PI / 2;

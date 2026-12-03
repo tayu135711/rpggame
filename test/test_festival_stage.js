@@ -109,7 +109,7 @@ console.log('--- おまつり屋台通り ---');
   ctx.getDeadlineType = (f) => 'use';
   ctx.FRESHNESS_STATUS = { SPOILED: 'spoiled', FRESH: 'fresh' };
   ctx.getFreshnessStatus = (f) => f === fighterSpoiled ? 'spoiled' : 'fresh';
-  ctx.getFighterNutrient = (f) => 'protein';
+  ctx.getNutrientOfFighter = (f) => 'protein';
   ctx.openConfirmDialog = ({ onYes }) => onYes();
 
   check('消費期限切れの仲間だけがおすそわけ対象になる', ev('isFestivalShareEligible(box[0])') === true && ev('isFestivalShareEligible(box[1])') === false);

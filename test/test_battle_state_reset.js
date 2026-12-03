@@ -52,7 +52,8 @@ console.log('\n[味方の状態のリセット]');
 
 console.log('\n[戦闘の開始時と終了時に呼ばれる]');
 {
-  const startSrc = ui.slice(ui.search(/function actuallyStartBattle/), ui.search(/function actuallyStartBattle/) + 6000);
+  const s0 = ui.search(/function actuallyStartBattle/);
+  const startSrc = ui.slice(s0, ui.indexOf('\nfunction ', s0 + 10));
   check('戦闘の開始時(actuallyStartBattle)に、全員のリセットを呼ぶ', startSrc.includes('window.getAllFighters().forEach(resetFighterBattleStatus)'));
   const e0 = ui.indexOf('function endBattle');
   const endSrc = ui.slice(e0, ui.indexOf('\nwindow.endBattle = endBattle;', e0));

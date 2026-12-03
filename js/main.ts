@@ -35,6 +35,18 @@ window.scene = scene;
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+// 2026/12/03 追加: WebGLコンテキストロスト対策。スマホで失われると描画が止まって白い画面に
+// なる(例外が出ないのでエラーバウンダリにも引っかからない)。lost で preventDefault しないと
+// 復旧できないので必ず呼ぶ。メッセージの表示と復旧は runtime-lifecycle.ts の共通処理へ。
+if (typeof (window as any).gameRuntime !== 'undefined') {
+  renderer.domElement.addEventListener('webglcontextlost', (e: Event) => {
+    e.preventDefault();
+    if (typeof (window as any).gameRuntime.handleWebglContextLost === 'function') (window as any).gameRuntime.handleWebglContextLost('フィールド');
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    if (typeof (window as any).gameRuntime.handleWebglContextRestored === 'function') (window as any).gameRuntime.handleWebglContextRestored();
+  });
+}
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 // 2026/09/30 修正: 「白っぽくて見づらい」の根本対応(島は同日に修正済み。island-scene.ts参照)。
@@ -443,6 +455,13 @@ function animate() {
   const diamondShopVisible = document.getElementById('diamond-shop-screen')?.style.display === 'block';
   // 2026/08/13 追加: 食材合成屋画面もここに登録しないと開いても真っ暗になる
   const fusionShopVisible = document.getElementById('fusion-shop-screen')?.style.display === 'block';
+  // 2026/12/03 追加: フィールド探索中は、戦闘の先読み(そのステージで出る敵と今の味方の
+  // モデル事前生成+シェーダーの事前コンパイル)を済ませておく。エンカウントの瞬間に
+  // 重い処理が来ないようにするため。先読み側でステージごとに1回だけ実行される。
+  if (!roomBattleActive && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible
+      && typeof (window as any).prewarmBattleForStage === 'function') {
+    (window as any).prewarmBattleForStage(currentStageNo || 1);
+  }
   if (roomBattleActive) {
     if (typeof updateBattleClock === 'function') updateBattleClock();
     updateAttackMotions();
@@ -577,9 +596,12 @@ function animate() {
     updateTorches();
     if (typeof updateMazeWarpZones === 'function') updateMazeWarpZones(dt);
     updateSeaStageFloor();
+    // 2026/12/03 追加: ステージ2の池・ステージ6の川の水面の揺れ
+    if (typeof updateMazeWaterSurfaces === 'function') updateMazeWaterSurfaces();
     updateHealSpots();
     updateHealSpotTrigger();
     if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger();
+    if (typeof window.updateStageRandomEvents === 'function') window.updateStageRandomEvents(dt);
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
@@ -601,9 +623,15 @@ function animate() {
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
+    // ステージ11のプレイヤーの灯りとホラー演出 (2026/12/02 追加)
+    if (typeof updateStage11PlayerLight === 'function') updateStage11PlayerLight(dt);
+    if (typeof updateStage11Horror === 'function') updateStage11Horror(dt);
     // ステージ12「不気味な森」ギミック (2026/08/15 追加。手作りダンジョンの部屋固有処理)
     if (typeof updateStage12TorchPuzzle === 'function') updateStage12TorchPuzzle();
     if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall();
+    // 2026/12/02 追加: 部屋4(松明6本)・部屋5(崩れる床・幅広)の毎フレーム処理
+    if (typeof updateStage12Room4TorchPuzzle === 'function') updateStage12Room4TorchPuzzle();
+    if (typeof updateStage12Room5Pitfall === 'function') updateStage12Room5Pitfall();
     if (typeof updateStage12BogAnimations === 'function') updateStage12BogAnimations(dt);
     // 2026/08/16 追加: 装飾の人魂(will-o-wisp)を漂わせる
     if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length) {

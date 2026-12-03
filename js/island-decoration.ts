@@ -4,6 +4,10 @@
         island-scene.js(islandScene/islandPlayer/isFacingTarget/getCurrentIslandRadius)
    2026/09/01 追加: 島の可動範囲フェーズ解放(getCurrentIslandRadius)と連動し、
    フェーズB/Cで新しく歩けるようになった帯にだけ、飾り付け用の空きスポットを出現させる。
+   2026/12/03 追加: 「もうちょい島を自由にしてほしい」という意見を受けて、
+   固定スポット以外の好きな場所にも置ける「じゆう配置」を追加した。
+   あわせて、スポット設置時に決めた向きがセーブに残らず再読込で中心向きに
+   戻っていた問題も直した(placedDecorationRotations)。
 ========================================================= */
 
 /**
@@ -60,21 +64,35 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
+
+// 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
+// どちらもvarでwindowに乗り、セーブ/ロード対象。旧セーブには無いので、その場合は
+// 空のまま始まり、スポットの向きは従来どおり「島の中心向き」で表示される(互換)。
+interface FreeDecorationPlacement { id: string; itemKey: string; x: number; z: number; rotation: number; }
+var freeDecorations: FreeDecorationPlacement[] = [];        // じゆう配置の記録
+var placedDecorationRotations: Record<string, number> = {}; // slotId -> 設置時に決めた向き
+// じゆう配置の上限。固定スポット7か所とは別枠で、描画負荷が増えすぎない範囲に留める
+const FREE_DECORATION_MAX = 20;
 let decorationModeActive = false;
 
 // ランタイムのThree.jsオブジェクト参照(セーブしない。ロード後はrebuildIslandDecorationsFromStateで作り直す)
 let decorationSlotMarkers: Record<string, any> = {};   // slotId -> 空きスポットのマーカー(まだ何も置いていない時に表示)
 let decorationPlacedMeshes: Record<string, any> = {};  // slotId -> 設置済みプロップ
+let decorationFreeMeshes: Record<string, any> = {};    // freeId -> じゆう配置の設置済みプロップ
 let decorationSelectedSlotId: string | null = null;
 let decorationSelectedMovableId: string | null = null;
+let decorationSelectedFreeId: string | null = null;
 let decorationMoveSourceSlotId: string | null = null;
 let decorationMoveSourceMovableId: string | null = null;
+let decorationMoveSourceFreeId: string | null = null;
+let freeDecorationSeq = 0; // じゆう配置のID採番(再読込時は既存IDの最大値から再開する)
 let decorationEditorCameraActive = false;
 let decorationEditorPointerBound = false;
 
 function setDecorationEditorSelection(slotId: string | null): void {
   decorationSelectedSlotId = slotId;
   decorationSelectedMovableId = null;
+  decorationSelectedFreeId = null;
   Object.keys(decorationSlotMarkers).forEach(id => {
     decorationSlotMarkers[id].scale.setScalar(id === slotId ? 1.28 : 1);
   });
@@ -100,19 +118,22 @@ function getDecorationMovableTargets(): Array<{ id: string; label: string; x: nu
   return typeof getTargets === 'function' ? getTargets() : [];
 }
 
+// 動かせる飾り・じゆう配置の両方で使う、建物まわりの立ち入り禁止リスト。
+// 半径は建物の見た目に合わせた大きめの値(歩行判定の islandObstacles より広い)。
+const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }> = [
+  { x: -6.5, z: -2.6, radius: 1.65 },
+  { x: 6.5, z: -2.6, radius: 1.65 },
+  { x: 0, z: -6.6, radius: 1.5 },
+  { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
+  { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
+];
+
 function canMoveDecorationTo(target: { id: string; radius: number }, x: number, z: number): boolean {
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   const isBoundaryRock = target.id.startsWith('boundary-rock-');
   if (!isBoundaryRock && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return false;
 
-  const fixedBuildings = [
-    { x: -6.5, z: -2.6, radius: 1.65 },
-    { x: 6.5, z: -2.6, radius: 1.65 },
-    { x: 0, z: -6.6, radius: 1.5 },
-    { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
-    { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
-  ];
-  if (fixedBuildings.some(building => Math.hypot(x - building.x, z - building.z) < target.radius + building.radius + 0.2)) return false;
+  if (DECORATION_FIXED_BUILDINGS.some(building => Math.hypot(x - building.x, z - building.z) < target.radius + building.radius + 0.2)) return false;
 
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return false;
@@ -122,9 +143,82 @@ function canMoveDecorationTo(target: { id: string; radius: number }, x: number, 
   return true;
 }
 
+/** 点(px,pz)と線分(a→b)の最短距離。桟橋の通路をふさがない判定に使う */
+function decorationDistanceToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax, dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+
+/**
+ * じゆう配置で、その半径の飾りを (x,z) に置けるか。
+ * 固定スポットの飾りと違い「島の中ならどこでも」が原則だが、プレイヤーが
+ * 通れなくなる場所(港・釣り桟橋の一本道、建物の出入口まわり、出現地点)と、
+ * 他の飾り・施設と重なる場所だけは置けないようにする。
+ * ignoreFreeId は移動中の自分自身を衝突相手から外すために使う。
+ */
+function canPlaceFreeDecorationAt(radius: number, x: number, z: number, ignoreFreeId?: string | null): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius)) return false;
+  const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  if (Math.hypot(x, z) + radius > islandRadius - 0.25) return false;
+
+  // 建物・タケオ・港の本体
+  if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < radius + b.radius + 0.2)) return false;
+
+  // フェーズCのランドマーク(見晴らし台=270°・感謝の広場=0°。island-scene.ts の配置と合わせる)
+  const landmarkSpots = [
+    { x: Math.sin(270 * Math.PI / 180) * 12.8, z: Math.cos(270 * Math.PI / 180) * 12.8 },
+    { x: 0, z: 12.6 },
+  ];
+  if (landmarkSpots.some(p => Math.hypot(x - p.x, z - p.z) < radius + 1.7 + 0.2)) return false;
+
+  // プレイヤーの出現地点(island-scene.ts で (0, 0, 3.6))の真上には置けない
+  if (Math.hypot(x - 0, z - 3.6) < radius + 0.8 + 0.2) return false;
+
+  // 噴水・街灯・ベンチ・ヤシの木・外周の岩など、動かせる側の飾りと重ならない
+  if (getDecorationMovableTargets().some(t => Math.hypot(x - t.x, z - t.z) < radius + t.radius + 0.2)) return false;
+
+  // 固定スポット(置いてある物・マーカー)とは、スポット側の判定(canMoveDecorationTo)と
+  // 同じ余裕(半径+0.9)を取る
+  if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < radius + 0.9)) return false;
+
+  // 既にある じゆう配置同士は重ならない
+  if (freeDecorations.some(rec => rec.id !== ignoreFreeId
+      && Math.hypot(x - rec.x, z - rec.z) < radius + (DECORATION_OBSTACLE_RADII[rec.itemKey] || 0.72) + 0.2)) return false;
+
+  // 港と釣り桟橋の一本道(幅±0.9の歩けるレーン)はふさがない。
+  // レーンの始点は island-fishing.ts の computeDockApproachStart と同じ計算
+  // (桟橋の付け根の方向へ、可動範囲の半径-1 の地点まで食い込ませる)。
+  const laneInset = Math.max(0, islandRadius - 1.0);
+  const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  const portLane = {
+    ax: PORT_POS.x / portLen * laneInset, az: PORT_POS.z / portLen * laneInset,
+    bx: PORT_POS.x / portLen * (portLen + 3.5), bz: PORT_POS.z / portLen * (portLen + 3.5),
+  };
+  if (decorationDistanceToSegment(x, z, portLane.ax, portLane.az, portLane.bx, portLane.bz) < radius + 0.9 + 0.15) return false;
+  if (typeof FISHING_DOCK_START !== 'undefined' && typeof FISHING_DOCK_END !== 'undefined') {
+    const fishLen = Math.hypot(FISHING_DOCK_START.x, FISHING_DOCK_START.z) || 1;
+    const fishLane = {
+      ax: FISHING_DOCK_START.x / fishLen * laneInset, az: FISHING_DOCK_START.z / fishLen * laneInset,
+      bx: FISHING_DOCK_END.x, bz: FISHING_DOCK_END.z,
+    };
+    if (decorationDistanceToSegment(x, z, fishLane.ax, fishLane.az, fishLane.bx, fishLane.bz) < radius + 0.9 + 0.15) return false;
+  }
+
+  return true;
+}
+
+/** アイテム種類から引く形の、じゆう配置の可否判定 */
+function canPlaceFreeDecoration(itemKey: string, x: number, z: number, ignoreFreeId?: string | null): boolean {
+  return canPlaceFreeDecorationAt(getDecorationObstacleRadius(itemKey), x, z, ignoreFreeId);
+}
+window.canPlaceFreeDecoration = canPlaceFreeDecoration;
+
 function setDecorationMovableSelection(id: string | null): void {
   decorationSelectedSlotId = null;
   decorationSelectedMovableId = id;
+  decorationSelectedFreeId = null;
   Object.keys(decorationSlotMarkers).forEach(slotId => {
     decorationSlotMarkers[slotId].scale.setScalar(1);
   });
@@ -135,6 +229,24 @@ function setDecorationMovableSelection(id: string | null): void {
   if (selectionEl) selectionEl.textContent = target ? `${target.label}（移動できます）` : 'スポットをえらんでね';
   if (moveBtn) moveBtn.style.display = target ? 'inline-flex' : 'none';
   if (removeBtn) removeBtn.style.display = 'none';
+}
+
+/** じゆう配置した飾りの選択。スポット・可動物の選択と相互に切り替わる */
+function setDecorationFreeSelection(id: string | null): void {
+  decorationSelectedSlotId = null;
+  decorationSelectedMovableId = null;
+  decorationSelectedFreeId = id;
+  Object.keys(decorationSlotMarkers).forEach(slotId => {
+    decorationSlotMarkers[slotId].scale.setScalar(1);
+  });
+  const selectionEl = document.getElementById('decoration-editor-selection');
+  const moveBtn = document.getElementById('btn-decoration-editor-move') as HTMLElement | null;
+  const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
+  const rec = id ? freeDecorations.find(item => item.id === id) : null;
+  const itemDef = rec ? DECORATION_ITEM_DEFS.find(def => def.key === rec.itemKey) : null;
+  if (selectionEl) selectionEl.textContent = rec ? `${itemDef ? itemDef.label : 'かざり'}（じゆう配置・移動できます）` : 'スポットをえらんでね';
+  if (moveBtn) moveBtn.style.display = rec ? 'inline-flex' : 'none';
+  if (removeBtn) removeBtn.style.display = rec ? 'inline-flex' : 'none';
 }
 
 function updateDecorationEditorCamera(dt: number = 0.016): void {
@@ -148,6 +260,22 @@ function updateDecorationEditorCamera(dt: number = 0.016): void {
   islandCamera.lookAt(new THREE.Vector3(0, 0, 0));
 }
 window.updateDecorationEditorCamera = updateDecorationEditorCamera;
+
+/**
+ * 地面のタップから じゆう配置を始める。いちばん小さい飾り(とうろう)でも
+ * 置けない場所なら false を返し、呼び出し側は従来どおりの選択解除にする。
+ * 上限に達している場合は理由を伝えて true(タップを消費した扱い)を返す。
+ */
+function tryStartFreeDecorationPlacement(x: number, z: number): boolean {
+  if (freeDecorations.length >= FREE_DECORATION_MAX) {
+    if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${FREE_DECORATION_MAX}こまでだよ`);
+    return true;
+  }
+  const minRadius = Math.min(...DECORATION_ITEM_DEFS.map(def => getDecorationObstacleRadius(def.key)));
+  if (!canPlaceFreeDecorationAt(minRadius, x, z)) return false;
+  openDecorationPickerForFreePoint(x, z);
+  return true;
+}
 
 function selectDecorationSlotAtPointer(event: PointerEvent): void {
   if (!decorationModeActive || decorationPickerOpen || decorationPreviewActive) return;
@@ -163,6 +291,37 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
   raycaster.setFromCamera(ndc, islandCamera);
   const hit = new THREE.Vector3();
   if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
+
+  // 2026/12/03 追加: じゆう配置した飾りの移動中は、タップした地点がそのまま移動先になる
+  if (decorationMoveSourceFreeId) {
+    const source = freeDecorations.find(item => item.id === decorationMoveSourceFreeId);
+    if (!source) {
+      decorationMoveSourceFreeId = null;
+      return;
+    }
+    if (Math.hypot(hit.x - source.x, hit.z - source.z) < 0.75) {
+      decorationMoveSourceFreeId = null;
+      setDecorationFreeSelection(source.id);
+      if (typeof showToast === 'function') showToast('移動を やめたよ');
+      return;
+    }
+    if (!canPlaceFreeDecoration(source.itemKey, hit.x, hit.z, source.id)) {
+      if (typeof showToast === 'function') showToast('施設や ほかの飾りと ぶつからない場所をえらんでね');
+      return;
+    }
+    if (!moveFreeDecoration(source.id, hit.x, hit.z)) {
+      if (typeof showToast === 'function') showToast('この飾りは 移動できないよ');
+      return;
+    }
+    decorationMoveSourceFreeId = null;
+    setDecorationFreeSelection(source.id);
+    if (typeof saveGame === 'function' && !saveGame(false)) {
+      if (typeof showToast === 'function') showToast('移動はできたけれど、セーブに しっぱいしました…');
+      return;
+    }
+    if (typeof showToast === 'function') showToast('飾りを 移動したよ');
+    return;
+  }
 
   if (decorationMoveSourceMovableId) {
     const source = getDecorationMovableTargets().find(item => item.id === decorationMoveSourceMovableId);
@@ -200,6 +359,19 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
     return;
   }
 
+  // 2026/12/03 追加: じゆう配置した飾りをタップしたら、それを選ぶ
+  // (スポットへの移動操作中は、スポット側の判定を優先する)
+  if (!decorationMoveSourceSlotId) {
+    const nearestFree = freeDecorations
+      .map(rec => ({ rec, distance: Math.hypot(hit.x - rec.x, hit.z - rec.z) }))
+      .filter(item => item.distance <= getDecorationObstacleRadius(item.rec.itemKey) + 0.35)
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (nearestFree) {
+      setDecorationFreeSelection(nearestFree.rec.id);
+      return;
+    }
+  }
+
   const movableTargets = getDecorationMovableTargets();
   const nearestMovable = movableTargets
     .map(target => ({ target, distance: Math.hypot(hit.x - target.x, hit.z - target.z) }))
@@ -225,6 +397,12 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
     }
   });
   if (!nearest) {
+    // 2026/12/03 追加: スポットでも可動物でもない場所をタップしたら、
+    // 置ける場所であれば じゆう配置の起点にする。置けない場所なら従来どおり選択解除。
+    if (!decorationMoveSourceSlotId && !decorationMoveSourceMovableId && !decorationMoveSourceFreeId
+        && tryStartFreeDecorationPlacement(hit.x, hit.z)) {
+      return;
+    }
     setDecorationEditorSelection(null);
     return;
   }
@@ -325,7 +503,12 @@ function syncDecorationSlotsVisibility(): void {
     if (itemDef) {
       const mesh = itemDef.build();
       mesh.position.set(slot.x, 0, slot.z);
-      mesh.rotation.y = Math.atan2(-slot.x, -slot.z); // 島の中心を向く
+      // 2026/12/03 変更: 設置時に決めた向きが保存されていればそれを使う。
+      // 無い(旧セーブ)場合は従来どおり島の中心を向く。
+      const savedRotation = placedDecorationRotations[slot.id];
+      mesh.rotation.y = (typeof savedRotation === 'number' && Number.isFinite(savedRotation))
+        ? savedRotation
+        : Math.atan2(-slot.x, -slot.z);
       islandScene.add(mesh);
       decorationPlacedMeshes[slot.id] = mesh;
       if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
@@ -365,6 +548,7 @@ function setDecorationMode(active: boolean): void {
   if (!active) {
     decorationMoveSourceSlotId = null;
     decorationMoveSourceMovableId = null;
+    decorationMoveSourceFreeId = null;
     setDecorationEditorSelection(null);
     if (decorationPreviewActive) teardownDecorationPreview();
     closeDecorationPicker();
@@ -380,7 +564,7 @@ function setDecorationMode(active: boolean): void {
     syncDecorationSlotsVisibility();
     const toolbar = document.getElementById('decoration-editor-toolbar');
     if (toolbar) toolbar.style.display = 'flex';
-    if (typeof window.showToast === 'function') window.showToast('家具・噴水・外周の岩をえらんで、場所をかえられるよ');
+    if (typeof window.showToast === 'function') window.showToast('あいている場所をタップすると、すきな場所に かざれるよ');
   } else {
     const toolbar = document.getElementById('decoration-editor-toolbar');
     if (toolbar) toolbar.style.display = 'none';
@@ -388,7 +572,10 @@ function setDecorationMode(active: boolean): void {
   if (decorationTalkHintEl && !decorationModeActive) decorationTalkHintEl.style.display = 'none';
   const btn = document.getElementById('btn-decoration-mode');
   if (btn) {
-    btn.textContent = decorationModeActive ? 'デコモード：編集中' : '島をデコる';
+    // ボタンは「ラベル+説明」の2段構造なので、ON/OFF表示はラベルだけを差し替える
+    const labelEl = btn.querySelector<HTMLElement>('.menu-btn-label');
+    const labelText = decorationModeActive ? 'デコモード：編集中' : '島をデコる';
+    if (labelEl) labelEl.textContent = labelText; else btn.textContent = labelText;
     btn.classList.toggle('active', decorationModeActive);
   }
 }
@@ -407,6 +594,7 @@ function rebuildIslandDecorationsFromState(): void {
   decorationSlotMarkers = {};
   decorationPlacedMeshes = {};
   syncDecorationSlotsVisibility();
+  rebuildFreeDecorationsFromState();
 }
 window.rebuildIslandDecorationsFromState = rebuildIslandDecorationsFromState;
 
@@ -468,6 +656,11 @@ const btnDecorationEditorMove = document.getElementById('btn-decoration-editor-m
 const btnDecorationEditorRemove = document.getElementById('btn-decoration-editor-remove');
 if (btnDecorationEditorClose) btnDecorationEditorClose.addEventListener('click', () => setDecorationMode(false));
 if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', () => {
+  if (decorationSelectedFreeId) {
+    decorationMoveSourceFreeId = decorationSelectedFreeId;
+    if (typeof showToast === 'function') showToast('移動先をクリックしてね（施設やほかの飾りの近くには置けないよ）');
+    return;
+  }
   if (decorationSelectedMovableId) {
     decorationMoveSourceMovableId = decorationSelectedMovableId;
     if (typeof showToast === 'function') {
@@ -484,6 +677,10 @@ if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', (
   if (typeof showToast === 'function') showToast('移動先の 空きスポットを クリックしてね');
 });
 if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click', () => {
+  if (decorationSelectedFreeId) {
+    openDecorationFreeRemoveConfirm(decorationSelectedFreeId);
+    return;
+  }
   if (decorationSelectedSlotId) openDecorationRemoveConfirm(decorationSelectedSlotId);
 });
 
@@ -499,6 +696,7 @@ const btnDecorationRotateCancel  = document.getElementById('btn-decoration-rotat
 const DECORATION_ROTATE_SPEED = Math.PI * 0.9; // ラジアン/秒。1回転(2π)がだいたい7秒弱
 let decorationPreviewActive = false;
 let decorationPreviewSlotId: string | null = null;
+let decorationPreviewFreePoint: { x: number; z: number } | null = null; // じゆう配置プレビュー中は対象地点を持つ
 let decorationPreviewItemKey: string | null = null;
 let decorationPreviewMesh: any = null;
 let decorationPreviewRotation = 0;
@@ -508,6 +706,9 @@ function isAnyDecorationUiOpen(): boolean {
   // 移行したので、そちらの開閉状態(confirmDialogOpen)を見る。
   return decorationPickerOpen || (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || decorationPreviewActive;
 }
+
+// 2026/12/03 追加: アイテム選択パネルの対象。スポット設置か、じゆう配置かを持つ。
+let decorationPickerTarget: { kind: 'slot'; slotId: string } | { kind: 'free'; x: number; z: number } | null = null;
 
 /** 所持しているアイテムの一覧ボタンを描画する */
 function renderDecorationPickerList(slotId: string): void {
@@ -528,18 +729,34 @@ function renderDecorationPickerList(slotId: string): void {
     btn.style.background = 'var(--green)';
     btn.style.boxShadow = '2px 2px 0 var(--ink)';
     btn.textContent = `${def.label}（のこり${decorationInventory[def.key]}）`;
-    btn.addEventListener('click', () => openDecorationRotatePreview(slotId, def.key));
+    btn.addEventListener('click', () => {
+      if (decorationPickerTarget && decorationPickerTarget.kind === 'free') {
+        openDecorationFreeRotatePreview(decorationPickerTarget.x, decorationPickerTarget.z, def.key);
+      } else {
+        openDecorationRotatePreview(slotId, def.key);
+      }
+    });
     decorationPickerList.appendChild(btn);
   });
 }
 
 function openDecorationPicker(slotId: string): void {
+  decorationPickerTarget = { kind: 'slot', slotId };
   decorationPickerOpen = true;
   renderDecorationPickerList(slotId);
   if (decorationPickerPanel) decorationPickerPanel.style.display = 'block';
 }
+
+/** じゆう配置用: タップした好きな場所を対象に、アイテム選択パネルを開く */
+function openDecorationPickerForFreePoint(x: number, z: number): void {
+  decorationPickerTarget = { kind: 'free', x, z };
+  decorationPickerOpen = true;
+  renderDecorationPickerList('');
+  if (decorationPickerPanel) decorationPickerPanel.style.display = 'block';
+}
 function closeDecorationPicker(): void {
   decorationPickerOpen = false;
+  decorationPickerTarget = null;
   if (decorationPickerPanel) decorationPickerPanel.style.display = 'none';
 }
 if (btnDecorationCancel) {
@@ -572,17 +789,30 @@ function openDecorationRemoveConfirm(slotId: string): void {
  */
 function openDecorationRotatePreview(slotId: string, itemKey: string): void {
   const slot = DECORATION_SLOTS.find(s => s.id === slotId);
+  if (!slot) return;
+  decorationPreviewFreePoint = null;
+  beginDecorationPreview(itemKey, slot.x, slot.z, slotId);
+}
+
+/** じゆう配置用: タップした地点で「むき調整プレビュー」を開く */
+function openDecorationFreeRotatePreview(x: number, z: number, itemKey: string): void {
+  decorationPreviewFreePoint = { x, z };
+  beginDecorationPreview(itemKey, x, z, null);
+}
+
+/** むき調整プレビューの共通開始処理。slotId が null のときは じゆう配置用 */
+function beginDecorationPreview(itemKey: string, x: number, z: number, slotId: string | null): void {
   const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
-  if (!slot || !itemDef) return;
+  if (!itemDef) { decorationPreviewFreePoint = null; return; }
 
   closeDecorationPicker();
   decorationPreviewActive = true;
   decorationPreviewSlotId = slotId;
   decorationPreviewItemKey = itemKey;
-  decorationPreviewRotation = Math.atan2(-slot.x, -slot.z); // 初期値は従来どおり中心向き
+  decorationPreviewRotation = Math.atan2(-x, -z); // 初期値は従来どおり中心向き
 
   decorationPreviewMesh = itemDef.build();
-  decorationPreviewMesh.position.set(slot.x, 0, slot.z);
+  decorationPreviewMesh.position.set(x, 0, z);
   decorationPreviewMesh.rotation.y = decorationPreviewRotation;
   islandScene.add(decorationPreviewMesh);
 
@@ -592,7 +822,7 @@ function openDecorationRotatePreview(slotId: string, itemKey: string): void {
   if (itemNameEl) itemNameEl.textContent = itemDef.label;
 
   // プレビュー中は空きスロットの光る輪マーカーを一旦隠す(実物が重なって見えるため)
-  if (decorationSlotMarkers[slotId]) {
+  if (slotId && decorationSlotMarkers[slotId]) {
     decorationSlotMarkers[slotId].visible = false;
   }
 
@@ -611,6 +841,7 @@ function teardownDecorationPreview(): void {
   }
   decorationPreviewActive = false;
   decorationPreviewSlotId = null;
+  decorationPreviewFreePoint = null;
   decorationPreviewItemKey = null;
   if (decorationRotatePanel) decorationRotatePanel.style.display = 'none';
 }
@@ -618,12 +849,33 @@ function teardownDecorationPreview(): void {
 /** 「これにする」。プレビュー中のメッシュ・向きをそのまま確定設置する */
 function confirmDecorationRotatePreview(): void {
   const slotId = decorationPreviewSlotId;
+  const freePoint = decorationPreviewFreePoint;
   const itemKey = decorationPreviewItemKey;
   const mesh = decorationPreviewMesh;
   const rotation = decorationPreviewRotation;
   decorationPreviewMesh = null; // teardownで消されないよう先に切り離す(このメッシュはそのまま設置に使う)
   teardownDecorationPreview();
-  if (slotId && itemKey && mesh) placeDecoration(slotId, itemKey, mesh, rotation);
+  if (!itemKey || !mesh) return;
+  if (slotId) {
+    placeDecoration(slotId, itemKey, mesh, rotation);
+    return;
+  }
+  if (freePoint) {
+    // 選んだアイテムの大きさでは置けない場所だった場合は、メッシュを片付けて
+    // アイテム選択に戻る(小さい飾りなら置けるかもしれないため)
+    if (freeDecorations.length >= FREE_DECORATION_MAX) {
+      islandScene.remove(mesh);
+      if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${FREE_DECORATION_MAX}こまでだよ`);
+      return;
+    }
+    if (!canPlaceFreeDecoration(itemKey, freePoint.x, freePoint.z)) {
+      islandScene.remove(mesh);
+      if (typeof showToast === 'function') showToast('この大きさでは ここに置けないよ。ちいさい飾りか、べつの場所をえらんでね');
+      openDecorationPickerForFreePoint(freePoint.x, freePoint.z);
+      return;
+    }
+    placeFreeDecoration(itemKey, freePoint.x, freePoint.z, rotation, mesh);
+  }
 }
 if (btnDecorationRotateConfirm) {
   btnDecorationRotateConfirm.addEventListener('click', confirmDecorationRotatePreview);
@@ -632,9 +884,11 @@ if (btnDecorationRotateConfirm) {
 /** 「やめる」。プレビューを破棄してアイテム選択パネルへ戻る */
 function cancelDecorationRotatePreview(): void {
   const slotId = decorationPreviewSlotId;
+  const freePoint = decorationPreviewFreePoint;
   teardownDecorationPreview();
   if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
   if (slotId) openDecorationPicker(slotId);
+  else if (freePoint) openDecorationPickerForFreePoint(freePoint.x, freePoint.z);
 }
 if (btnDecorationRotateCancel) {
   btnDecorationRotateCancel.addEventListener('click', cancelDecorationRotatePreview);
@@ -652,6 +906,12 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
 
   decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) - 1;
   placedDecorations[slotId] = itemKey;
+  // 2026/12/03 追加: 決めた向きを保存し、再読込でも同じ向きで表示されるようにする
+  if (typeof rotationOverride === 'number' && Number.isFinite(rotationOverride)) {
+    placedDecorationRotations[slotId] = rotationOverride;
+  } else {
+    delete placedDecorationRotations[slotId];
+  }
 
   if (decorationSlotMarkers[slotId]) {
     islandScene.remove(decorationSlotMarkers[slotId]);
@@ -694,6 +954,10 @@ function moveDecorationToSlot(sourceSlotId: string, destinationSlotId: string): 
   }
   delete placedDecorations[sourceSlotId];
   placedDecorations[destinationSlotId] = itemKey;
+  if (typeof placedDecorationRotations[sourceSlotId] === 'number') {
+    placedDecorationRotations[destinationSlotId] = placedDecorationRotations[sourceSlotId]!;
+    delete placedDecorationRotations[sourceSlotId];
+  }
   delete decorationPlacedMeshes[sourceSlotId];
   decorationPlacedMeshes[destinationSlotId] = mesh;
   mesh.position.set(destination.x, 0, destination.z);
@@ -723,6 +987,7 @@ function removeDecoration(slotId: string): void {
   const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
 
   delete placedDecorations[slotId];
+  delete placedDecorationRotations[slotId];
   decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) + 1;
 
   if (decorationPlacedMeshes[slotId]) {
@@ -740,6 +1005,122 @@ function removeDecoration(slotId: string): void {
 
   if (typeof showToast === 'function') showToast(`${itemDef ? itemDef.label : 'アイテム'}を かたづけたよ`);
   if (typeof saveGame === 'function') saveGame(false);
+}
+
+function nextFreeDecorationId(): string {
+  freeDecorationSeq += 1;
+  return `free-${freeDecorationSeq}`;
+}
+
+/**
+ * じゆう配置で飾りを設置する(所持数を1消費する)。
+ * prebuiltMesh を渡した場合はそれをそのまま使う(むき調整プレビュー確定用)。
+ */
+function placeFreeDecoration(itemKey: string, x: number, z: number, rotation: number, prebuiltMesh?: any): void {
+  if ((decorationInventory[itemKey] || 0) <= 0) return;
+  if (freeDecorations.length >= FREE_DECORATION_MAX) return;
+  if (!canPlaceFreeDecoration(itemKey, x, z)) return;
+  const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
+  if (!itemDef) return;
+
+  decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) - 1;
+  const id = nextFreeDecorationId();
+  freeDecorations.push({ id, itemKey, x, z, rotation });
+
+  const mesh = prebuiltMesh || itemDef.build();
+  mesh.position.set(x, 0, z);
+  mesh.visible = true;
+  mesh.rotation.y = rotation;
+  islandScene.add(mesh);
+  decorationFreeMeshes[id] = mesh;
+  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+    (window as any).registerIslandDynamicObstacle(`deco-free:${id}`, x, z, getDecorationObstacleRadius(itemKey));
+  }
+
+  closeDecorationPicker();
+  setDecorationFreeSelection(id);
+  if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！`);
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  checkDecorationCollectionMilestones();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** じゆう配置した飾りを、別の好きな場所へ移動する(所持数は変えない) */
+function moveFreeDecoration(id: string, x: number, z: number): boolean {
+  const rec = freeDecorations.find(item => item.id === id);
+  const mesh = decorationFreeMeshes[id];
+  if (!rec || !mesh) return false;
+  if (!canPlaceFreeDecoration(rec.itemKey, x, z, id)) return false;
+  rec.x = x;
+  rec.z = z;
+  mesh.position.set(x, 0, z);
+  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+    (window as any).registerIslandDynamicObstacle(`deco-free:${id}`, x, z, getDecorationObstacleRadius(rec.itemKey));
+  }
+  return true;
+}
+
+/** じゆう配置した飾りを撤去し、所持数へ戻す */
+function removeFreeDecoration(id: string): void {
+  const index = freeDecorations.findIndex(item => item.id === id);
+  if (index < 0) return;
+  const rec = freeDecorations[index]!;
+  const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === rec.itemKey);
+
+  freeDecorations.splice(index, 1);
+  decorationInventory[rec.itemKey] = (decorationInventory[rec.itemKey] || 0) + 1;
+
+  if (decorationFreeMeshes[id]) {
+    islandScene.remove(decorationFreeMeshes[id]);
+    delete decorationFreeMeshes[id];
+  }
+  if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
+    (window as any).unregisterIslandDynamicObstacle(`deco-free:${id}`);
+  }
+  setDecorationEditorSelection(null);
+
+  if (typeof showToast === 'function') showToast(`${itemDef ? itemDef.label : 'アイテム'}を かたづけたよ`);
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** じゆう配置の「かたづけますか？」確認(スポット側と同じ汎用ConfirmDialog) */
+function openDecorationFreeRemoveConfirm(id: string): void {
+  openConfirmDialog({
+    message: 'かたづけますか？',
+    yesLabel: 'かたづける',
+    noLabel: 'やめる',
+    onYes: () => removeFreeDecoration(id),
+    onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },
+  });
+}
+
+/**
+ * セーブデータのロード後に、じゆう配置の記録からメッシュを作り直す。
+ * 壊れた記録(存在しないアイテム種類・数値でない座標)は、その1件だけ飛ばす。
+ */
+function rebuildFreeDecorationsFromState(): void {
+  Object.keys(decorationFreeMeshes).forEach(id => {
+    islandScene.remove(decorationFreeMeshes[id]);
+    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(`deco-free:${id}`);
+  });
+  decorationFreeMeshes = {};
+  freeDecorationSeq = 0;
+  freeDecorations.forEach(rec => {
+    const seqMatch = /^free-(\d+)$/.exec(rec.id);
+    if (seqMatch) freeDecorationSeq = Math.max(freeDecorationSeq, Number(seqMatch[1]));
+    const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === rec.itemKey);
+    if (!itemDef || !Number.isFinite(rec.x) || !Number.isFinite(rec.z)) return;
+    const mesh = itemDef.build();
+    mesh.position.set(rec.x, 0, rec.z);
+    mesh.rotation.y = (typeof rec.rotation === 'number' && Number.isFinite(rec.rotation))
+      ? rec.rotation
+      : Math.atan2(-rec.x, -rec.z);
+    islandScene.add(mesh);
+    decorationFreeMeshes[rec.id] = mesh;
+    if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+      (window as any).registerIslandDynamicObstacle(`deco-free:${rec.id}`, rec.x, rec.z, getDecorationObstacleRadius(rec.itemKey));
+    }
+  });
 }
 
 /** 毎フレーム呼ばれる接近判定。island-stage.tsのメインループから呼ばれる */
@@ -822,12 +1203,18 @@ window.getDecorationInventorySummary = getDecorationInventorySummary;
 /** 現在のフェーズで解放済み、かつ何か設置されているスロットの一覧。「かざってある場所」欄に使う */
 function getPlacedDecorationSummary(): { slotId: string; slotLabel: string; itemLabel: string }[] {
   const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
-  return DECORATION_SLOTS
+  const slotEntries = DECORATION_SLOTS
     .filter(slot => isPhaseReached(slot.minPhase, cleared) && !!placedDecorations[slot.id])
     .map(slot => {
       const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === placedDecorations[slot.id]);
       return { slotId: slot.id, slotLabel: slot.label, itemLabel: itemDef ? itemDef.label : '?' };
     });
+  // 2026/12/03 追加: じゆう配置した分も同じ一覧に混ぜる(slotIdにはfree側のIDを入れる)
+  const freeEntries = freeDecorations.map(rec => {
+    const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === rec.itemKey);
+    return { slotId: rec.id, slotLabel: 'じゆう配置', itemLabel: itemDef ? itemDef.label : '?' };
+  });
+  return [...slotEntries, ...freeEntries];
 }
 window.getPlacedDecorationSummary = getPlacedDecorationSummary;
 
@@ -837,7 +1224,18 @@ window.getPlacedDecorationSummary = getPlacedDecorationSummary;
  */
 function teleportToDecorationSlot(slotId: string): void {
   const slot = DECORATION_SLOTS.find(s => s.id === slotId);
-  if (!slot) return;
+  if (!slot) {
+    // 2026/12/03 追加: じゆう配置の「行く」も同じボタンから呼ばれるため、そちらも探す
+    const rec = freeDecorations.find(item => item.id === slotId);
+    if (!rec) return;
+    const modal = document.getElementById('inventory-modal');
+    if (modal) modal.style.display = 'none';
+    islandPlayer.position.x = rec.x;
+    islandPlayer.position.z = rec.z;
+    if (typeof showToast === 'function') showToast('じゆう配置の場所まで ワープしたよ');
+    if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+    return;
+  }
   const modal = document.getElementById('inventory-modal');
   if (modal) modal.style.display = 'none';
   islandPlayer.position.x = slot.x;

@@ -121,27 +121,23 @@ check('確認後に対象の仲間だけがボックスから消え、丘が成�
 vm.runInContext('restoreCompostSaveState({ growth: 6, berries: 2, nuts: 1 })', context);
 check('丘の成長と食材在庫をセーブ状態から復元できる',
   JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 6, berries: 2, nuts: 1 }));
-const hillArt = selectorElements.get('.compost-hill-art');
-check('成長段階に応じて丘の植物・実り・木を切り替える',
-  hillArt.dataset.stage === '3' && hillArt.classList.contains('has-grass')
-  && hillArt.classList.contains('has-flowers') && hillArt.classList.contains('has-fruit')
-  && !hillArt.classList.contains('has-tree'));
+// 2026/12/02 に、たい肥の丘の画面(モーダル・丘の絵)は削除され、残りは数値の仕組みだけになった。
+// 段階の確認は、画面ではなく復元された成長度から割り出す形に合わせる。
+check('成長段階は復元された成長度から割り出せる(丘の画面は持たない)',
+  vm.runInContext('getCompostStage()', context) === 3);
 vm.runInContext('restoreCompostSaveState({ growth: 10, berries: 4, nuts: 3 })', context);
-check('最大段階では木の姿を表示する',
-  hillArt.dataset.stage === '4' && hillArt.classList.contains('has-tree'));
+check('最大段階も数値として復元される',
+  vm.runInContext('getCompostStage()', context) === 4
+  && JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 10, berries: 4, nuts: 3 }));
 check('画面切り替えに歩く食べ物の演出を用意する',
   html.includes('id="scene-transition-screen"') && html.includes('scene-walker-rice')
   && html.includes('scene-walker-carrot') && html.includes('scene-walker-fish')
   && css.includes('@keyframes transition-food-walk'));
-check('料理とたい肥にそれぞれ奥行きのあるカメラ演出を用意する',
-  html.includes('id="cooking-camera"') && html.includes('class="compost-camera"')
-  && css.includes('@keyframes cooking-camera-orbit')
-  && css.includes('@keyframes compost-camera-grow'));
-const compostArt = html.slice(html.indexOf('<div class="compost-hill-art"'), html.indexOf('<div id="compost-stage"'));
-check('たい肥の丘は植物の絵文字ではなくCSSで描画する',
-  !/\p{Extended_Pictographic}/u.test(compostArt)
-  && css.includes('.compost-sprout::after')
-  && css.includes('.compost-flower::after')
-  && css.includes('.compost-tree::after'));
+check('料理に奥行きのあるカメラ演出を用意する',
+  html.includes('id="cooking-camera"')
+  && css.includes('@keyframes cooking-camera-orbit'));
+check('削除された、たい肥の丘の画面(絵・カメラ演出)が残っていない',
+  !html.includes('compost-hill-art') && !html.includes('compost-camera')
+  && !css.includes('@keyframes compost-camera-grow') && !source.includes('compost-hill-art'));
 
 console.log(`Passed: ${passed}`);

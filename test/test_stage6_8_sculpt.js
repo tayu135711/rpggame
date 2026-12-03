@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ts = require('typescript');
+const { transformSync } = require('rolldown/experimental');
 const root = path.resolve(__dirname, '..');
 
 const context = { console, Math, Date, setTimeout, clearTimeout };
@@ -13,7 +13,7 @@ context.addAuraRing = (group) => group;
 
 for (const file of ['models-stage4-5.ts', 'models-stage4-5-sculpt.ts', 'models-stage6.ts', 'models-stage7.ts', 'models-stage8.ts', 'models-stage6-8-sculpt.ts']) {
   const source = fs.readFileSync(path.join(root, 'js', file), 'utf8');
-  const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  const output = transformSync(file, source).code;
   vm.runInContext(output, context, { filename: file });
 }
 

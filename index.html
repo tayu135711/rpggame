@@ -295,12 +295,9 @@
         <span id="skill-element-badge" aria-hidden="true"></span>
         <span id="skill-text">とくぎ！</span>
       </button>
-      <!-- 2026/12/03 追加(da): 第2のとくぎ(ボス級の仲間の属性とくぎ)。「とくぎ！」が必殺技に
-           なるボス級の仲間だけが使える。ボス級でなければグレーアウト(表示は残す)。 -->
-      <button class="btn cmd" id="btn-skill2">
-        <span class="cmd-icon icon-skill"></span>
-        <span id="skill2-text">属性とくぎ</span>
-      </button>
+      <!-- 2026/12/04 変更: 第2のとくぎ(ボス級の仲間の属性とくぎ)は、コマンド列の独立ボタン
+           (旧 btn-skill2)を廃止し、「とくぎ！」を開いた先のパネル内の選択リストから
+           選ぶ形に統一した(ユーザーの要望)。コマンド列の枠は持たない。 -->
       <!-- 総攻撃: パーティにまだ行動していない仲間が2人以上いる時だけ有効(2026/08/01 追加) -->
       <button class="btn cmd all-out-btn" id="btn-all-out">
         <span class="cmd-icon icon-allout"></span>
@@ -352,6 +349,9 @@
   <!-- とくぎ 説明ミニウィンドウ (2026/08/12 追加: 使う前に効果が分かるように) -->
   <div id="skill-panel">
     <div id="skill-panel-title" class="display">とくぎ</div>
+    <!-- 2026/12/04 追加: 技が2つある仲間(ボス級)だけ、ここに選択リストが出る。
+         1つだけの仲間では空のまま(display:none)。中身は renderSkillPanel が作る。 -->
+    <div id="skill-panel-list" style="display:none"></div>
     <div id="skill-panel-body">
       <div id="skill-panel-name"></div>
       <div id="skill-panel-desc"></div>
@@ -1615,6 +1615,7 @@
         <div id="cooking-animation-text">まぜまぜ中……</div>
         <div id="cooking-burst"></div>
         <div id="cooking-result"></div>
+        <img id="cooking-result-img" alt="" style="display:none">
       </div>
     </div>
     <button class="btn" id="btn-cooking-close">とじる</button>

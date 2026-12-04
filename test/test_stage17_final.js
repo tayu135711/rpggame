@@ -76,7 +76,7 @@ console.log('\n[1. ステージ17の定義と解放]');
   check('ステージ17のBGM(stage17/boss17)が設定され、ファイルが実在する',
     /stage17:\s+'audio\/haunted_house\.mp3'/.test(config) && /boss17:\s+'audio\/dragon_stage\.mp3'/.test(config)
     && fs.existsSync(path.join(root, 'audio/haunted_house.mp3')) && fs.existsSync(path.join(root, 'audio/dragon_stage.mp3')));
-  check('のこりび菌王の専用曲は stageGeneric1 のまま(差し替えは曲が届いてから)', /BOSS_BGM_BY_TYPE_IDX[^}]*54: BGM_PATHS\.stageGeneric1/.test(config.replace(/\s+/g, ' ')) || config.includes('54: BGM_PATHS.stageGeneric1'));
+  check('のこりび菌王の専用曲は finalBattle(kaniのラスボス曲が届いたため差し替え済み)', /BOSS_BGM_BY_TYPE_IDX[^}]*54: BGM_PATHS\.finalBattle/.test(config.replace(/\s+/g, ' ')) || config.includes('54: BGM_PATHS.finalBattle'));
 }
 
 /* ---------- 2. 決戦ロード ---------- */

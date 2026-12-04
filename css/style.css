@@ -4448,6 +4448,14 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-animation-text { position: relative; z-index: 2; color: var(--c-brown-700); font-size: 12px; font-weight: 950; }
 #cooking-result { position: relative; z-index: 3; margin-top: 5px; color: var(--c-green-700); font-size: 12px; font-weight: 950; opacity: 0; transform: translateY(7px) scale(.9); }
 #cooking-animation.complete #cooking-result { animation: cooking-result-pop .45s cubic-bezier(.2,.9,.3,1.3) forwards; }
+/* 料理の画像 (2026/12/04 追加)。読み込みに失敗した画像は onerror で消え、従来表示に戻る */
+.cooking-dish-img { flex: 0 0 auto; width: 54px; height: 54px; object-fit: cover; border: 2px solid var(--c-amber-400b); border-radius: 10px; background: var(--c-amber-50); }
+.cooking-recipe.has-dish-img { flex-direction: row; align-items: center; gap: 10px; }
+.cooking-bento.has-dish-img { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.cooking-recipe-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; text-align: left; }
+#cooking-result-img { position: relative; z-index: 3; width: 118px; height: 118px; margin: 8px auto 0; object-fit: cover; border: 3px solid var(--white); border-radius: 16px; box-shadow: 0 6px 16px rgba(90,50,20,.28); }
+#cooking-animation.complete #cooking-result-img { animation: cooking-result-pop .45s cubic-bezier(.2,.9,.3,1.3) both; }
+.festival-dish-img { width: 42px; height: 42px; margin-right: 7px; object-fit: cover; border-radius: 9px; vertical-align: -13px; }
 #cooking-burst { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%,-50%) scale(.1); opacity: 0; border-radius: 50%; background: repeating-conic-gradient(var(--c-amber-200b) 0deg 5deg, transparent 5deg 16deg); pointer-events: none; }
 #cooking-burst.show { animation: cooking-burst .55s ease-out forwards; }
 @keyframes cooking-scene-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
@@ -8044,6 +8052,60 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   color: var(--plum);
   text-align: center;
   margin-bottom: 8px;
+}
+
+/* 2026/12/04 追加: とくぎパネル内の技の選択リスト(技が2つあるボス級の仲間だけ出る)。
+   選んでいる行は .selected でクリーム色にし、MP不足の行は .mp-short で薄くする。 */
+#skill-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.skill-choice-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 8px;
+  text-align: left;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+
+.skill-choice-btn.selected {
+  background: var(--cream);
+}
+
+.skill-choice-btn.mp-short {
+  opacity: 0.55;
+}
+
+.skill-choice-tag {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--paper);
+  background: var(--plum);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.skill-choice-name {
+  flex: 1;
+  font-weight: 900;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-choice-mp {
+  font-weight: 700;
+  color: var(--plum);
+  white-space: nowrap;
 }
 
 #skill-panel-body {

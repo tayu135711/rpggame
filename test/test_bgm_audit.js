@@ -87,8 +87,8 @@ console.log('\n[2. getStageBgm/getBossBgm/getBossBgmForBattle]');
   check('ステージ17探索曲は haunted_house', ctx.getStageBgm(17) === 'audio/haunted_house.mp3');
   check('ステージ17ボス曲は dragon_stage', ctx.getBossBgm(17) === 'audio/dragon_stage.mp3');
   check('未登録ステージ(99)は stage1 へフォールバックする', ctx.getStageBgm(99) === ctx.getStageBgm(1));
-  check('のこりび菌王(種族54)は専用曲 stage_generic1 が優先される',
-    ctx.getBossBgmForBattle(17, 54) === 'audio/stage_generic1.mp3');
+  check('のこりび菌王(種族54)は専用曲 final_battle が優先される',
+    ctx.getBossBgmForBattle(17, 54) === 'audio/final_battle.mp3');
   check('仮の姿(種族68)はステージ17のボス曲になる',
     ctx.getBossBgmForBattle(17, 68) === 'audio/dragon_stage.mp3');
   check('EXボス戦(ステージ10)の曲は strong_enemy', ctx.getBossBgm(10) === 'audio/strong_enemy.mp3');
@@ -119,7 +119,7 @@ console.log('\n[3. ステージ17形態変化のBGM切り替え]');
     log: () => {},
     setBattleTimeout: (fn) => fn(),
     // config.ts の実物と同じ解決規則のモック(54だけ専用曲、それ以外はステージのボス曲)
-    getBossBgmForBattle: (stageNo, idx) => (idx === 54 ? 'audio/stage_generic1.mp3' : 'audio/dragon_stage.mp3'),
+    getBossBgmForBattle: (stageNo, idx) => (idx === 54 ? 'audio/final_battle.mp3' : 'audio/dragon_stage.mp3'),
     playBgm: (src) => { played.push(src); },
   }, 'battle-effects.ts');
   const resetCode = extractFunction(read('js/battle-ui.ts'), 'function resetEnemyBattleStatus(');
@@ -138,8 +138,8 @@ console.log('\n[3. ステージ17形態変化のBGM切り替え]');
   check('形態変化のたびにBGM解決が走る(3回)', played.length === 3, `played=${JSON.stringify(played)}`);
   check('途中の形態ではステージ17のボス曲が続く', played[0] === 'audio/dragon_stage.mp3' && played[1] === 'audio/dragon_stage.mp3',
     `played=${JSON.stringify(played)}`);
-  check('最終形態(のこりび菌王)で専用曲 stage_generic1 へ切り替わる',
-    played[2] === 'audio/stage_generic1.mp3', `played=${JSON.stringify(played)}`);
+  check('最終形態(のこりび菌王)で専用曲 final_battle へ切り替わる',
+    played[2] === 'audio/final_battle.mp3', `played=${JSON.stringify(played)}`);
 }
 
 /* ---------- 4. 場面遷移のBGM配線(ソース確認) ---------- */

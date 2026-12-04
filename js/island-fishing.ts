@@ -1655,7 +1655,7 @@ function updateFishingProximity() {
     } else {
       // 2026/12/03 修正: ヒントの「食べられる魚」も傷んだ魚を含まない数にする
       const edibleHint = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : fishFoodCount;
-      fishingTalkHintEl.textContent = `Z / Enter / Space で つりを する（えさ ${baitCount}こ・食べられる魚 ${edibleHint}ひき）`;
+      fishingTalkHintEl.textContent = `${interactKeyLabel()} で つりを する（えさ ${baitCount}こ・食べられる魚 ${edibleHint}ひき）`;
     }
   }
 

@@ -65,6 +65,8 @@ function speakWith({ clearedCount, stage11Unlocked }) {
   const exStageState = Array.from({ length: 9 }, (_, i) => ({ unlocked: i < clearedCount, cleared: i < clearedCount }));
   loadActualFunction('js/maze-stage10.ts', 'showAltarGodDialogue', {
     showDialogue: (lines) => { spoken = lines; },
+    // 2026/12/05 追加(横断点検): config.ts の決定キー表示ヘルパーをPC表記でスタブ
+    interactKeyLabel: () => 'Z / Enter / Space',
     EX_STAGES_NEEDED_FOR_STAGE11: 7,
     exStageState,
     STAGES: [{ no: 11, unlocked: stage11Unlocked }],

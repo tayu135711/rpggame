@@ -885,7 +885,7 @@ function animate() {
           }
           if (performance.now() > chestHintUntil) {
             chestHintUntil = performance.now() + 1800;
-            if (typeof showToast === 'function') showToast('Z / Enter / Spaceで あける');
+            if (typeof showToast === 'function') showToast(`${interactKeyLabel()}で あける`);
           }
         }
       }

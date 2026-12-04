@@ -340,7 +340,7 @@ function showAltarGodDialogue() {
   } else if (cleared > 0) {
     showDialogue([
       { name: '神様', text: `うん、${cleared}体の試練を 乗り越えたね。あと ${needed - cleared}体で、本殿の扉が ひらく。` },
-      { name: '神様', text: '鍵のかかった鳥居は、証を 1つ ささげれば ひらくよ。鳥居に ちかづいて、Z / Enter で 調べてごらん。' },
+      { name: '神様', text: `鍵のかかった鳥居は、証を 1つ ささげれば ひらくよ。鳥居に ちかづいて、${interactKeyLabel()} で 調べてごらん。` },
     ]);
   } else {
     showDialogue([
@@ -475,7 +475,7 @@ function setupStage10() {
       showDialogueOnce('stage10-intro-v2', [
         { name: '', text: '静かな祭壇。9つの鳥居が弧をえがいて並び、その奥に本殿がある。' },
         { name: '', text: '鳥居は、ステージ1〜9のボスの「強化版」への入口。まだ鍵がかかっていて、ボスの かげだけが 見える。' },
-        { name: '', text: 'ステージをクリアして もらえる「証」を 1つ ささげると、鳥居の鍵が ひらく。鳥居に ちかづいて Z / Enter を おそう。' },
+        { name: '', text: `ステージをクリアして もらえる「証」を 1つ ささげると、鳥居の鍵が ひらく。鳥居に ちかづいて ${interactKeyLabel()} を おそう。` },
         { name: '', text: `ひらいた鳥居に入って強化ボスに かてば、金の宝箱が てにはいる。${needed}体 たおすと、本殿の扉がひかって ステージ11が ひらく。` },
       ]);
     }
@@ -530,11 +530,11 @@ function updateAltarInfoPanel(nearIdx: number | null) {
   if (nearIdx !== null && ex && st) {
     let status: string, action: string;
     if (st.cleared) {
-      status = 'クリアずみ ✔'; action = 'Z / Enter: もう一度 いどむ';
+      status = 'クリアずみ ✔'; action = `${interactKeyLabel()}: もう一度 いどむ`;
     } else if (st.unlocked) {
-      status = 'かいほうずみ（まだ たおしていない）'; action = 'Z / Enter: いどむ（かてば 金の宝箱）';
+      status = 'かいほうずみ（まだ たおしていない）'; action = `${interactKeyLabel()}: いどむ（かてば 金の宝箱）`;
     } else if (proofs >= EX_STAGE_PROOF_COST) {
-      status = '鍵がかかっている'; action = `Z / Enter: 証を${EX_STAGE_PROOF_COST}つ ささげて かいほうする`;
+      status = '鍵がかかっている'; action = `${interactKeyLabel()}: 証を${EX_STAGE_PROOF_COST}つ ささげて かいほうする`;
     } else {
       status = '鍵がかかっている'; action = `証が たりない（ステージを クリアすると 証が もらえる）`;
     }
@@ -543,7 +543,7 @@ function updateAltarInfoPanel(nearIdx: number | null) {
          + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
   } else {
     html = `<div class="altar-info-name">試練の祭壇<span class="altar-info-status">　証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
-         + `<div class="altar-info-action">鳥居に ちかづいて Z / Enter で しらべよう</div>`
+         + `<div class="altar-info-action">鳥居に ちかづいて ${interactKeyLabel()} で しらべよう</div>`
          + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
   }
   if (html !== altarInfoLastHtml) { el.innerHTML = html; altarInfoLastHtml = html; }

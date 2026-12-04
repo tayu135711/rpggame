@@ -1291,7 +1291,7 @@ function updateIslandTutorialPractice() {
       islandTutorialWaypoints = null;
       islandTutorialStepIndex = -1;
       portPromptAnswered = false;
-      if (islandGuideHintEl) islandGuideHintEl.textContent = '船の前で Z / Enter / Space を押してみよう';
+      if (islandGuideHintEl) islandGuideHintEl.textContent = `船の前で ${interactKeyLabel()} を押してみよう`;
     } else {
       islandTutorialStepIndex += 1;
     }

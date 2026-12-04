@@ -2030,7 +2030,7 @@ function updateSwitchButtons(): void {
     }
     if (performance.now() > switchHintUntil) {
       switchHintUntil = performance.now() + 2200;
-      if (typeof window.showToast === 'function') window.showToast('Zをおして ボタンをおす');
+      if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} ボタンをおす`);
     }
   }
 }
@@ -5997,7 +5997,7 @@ function updateStageInteractables(dt: number = 0.016): void {
     }
     if (performance.now() > stageSecretHintUntil) {
       stageSecretHintUntil = performance.now() + 2200;
-      if (typeof window.showToast === 'function') window.showToast('Zをおして しらべる');
+      if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} しらべる`);
     }
   }
 }
@@ -6113,7 +6113,7 @@ function updateMazeFishingGate(): void {
     } else if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
       if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
-      if (typeof window.showToast === 'function') window.showToast('Zで つりを する(魚を釣らないと この先へ進めない)');
+      if (typeof window.showToast === 'function') window.showToast(`${interactKeyDeLabel()} つりを する(魚を釣らないと この先へ進めない)`);
     }
   }
 
@@ -6221,7 +6221,7 @@ function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | nu
   if (typeof window.openFishingRingUI === 'function') {
     window.openFishingRingUI(rod, (success: boolean) => landMazeFish(success, pendingCatch), pendingCatch);
   } else {
-    if (typeof window.showToast === 'function') window.showToast('！！ なにか かかった！ Zで あわせろ！');
+    if (typeof window.showToast === 'function') window.showToast(`！！ なにか かかった！ ${interactKeyDeLabel()} あわせろ！`);
     landMazeFish(true, pendingCatch);
   }
 }

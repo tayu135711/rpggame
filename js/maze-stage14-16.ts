@@ -543,7 +543,7 @@ function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<s
   stageDecorations.push(vendor);
   registerLateStageInteractable({
     x, z, radius: 1.9,
-    hint: 'Zをおして 屋台で かいもの',
+    hint: `${interactPressLabel()} 屋台で かいもの`,
     onUse: () => openMarketStallIntro(),
   });
 }
@@ -558,7 +558,7 @@ function setupStarCapsule(): void {
   stageDecorations.push(capsule);
   const it: LateStageInteractable = {
     x: zone.x, z: zone.z, radius: 3.2,
-    hint: 'Zをおして カプセルを あける',
+    hint: `${interactPressLabel()} カプセルを あける`,
     mesh: capsule, baseY: 1.7,
     onUse: () => {},
   };
@@ -786,7 +786,7 @@ function spawnWarehouse102Cargo(belt: Warehouse102Belt, kind: Warehouse102CargoK
   stageDecorations.push(mesh);
   const it: LateStageInteractable = {
     x: 0, z: 0, radius: 2.0,
-    hint: 'Zをおして 荷物を しらべる',
+    hint: `${interactPressLabel()} 荷物を しらべる`,
     onUse: () => openWarehouse102Cargo(cargo),
   };
   cargo.interact = it;
@@ -2078,7 +2078,7 @@ function buildShip101CaptainChest(x: number, z: number): any {
 function registerShip101Interactables(): void {
   // 船室の扉(閉じている間だけ)。あと何体倒せば開くかを教える。
   ship101Interactables.push({
-    x: 0, z: SHIP101_DECK_Z, radius: 2.4, hint: 'Z / Enter で 扉をしらべる',
+    x: 0, z: SHIP101_DECK_Z, radius: 2.4, hint: `${interactKeyLabel()} で 扉をしらべる`,
     active: () => !ship101DoorOpen,
     action: () => {
       const left = Math.max(0, SHIP101_DECK_KILLS_TO_OPEN - countShip101DeckDefeats());
@@ -2089,7 +2089,7 @@ function registerShip101Interactables(): void {
   });
   // 大砲A: 貨物室のバリケードを壊す(1回だけ)。
   ship101Interactables.push({
-    x: -4, z: 28, radius: 2.3, hint: 'Z / Enter で 大砲を撃つ',
+    x: -4, z: 28, radius: 2.3, hint: `${interactKeyLabel()} で 大砲を撃つ`,
     active: () => !!ship101BarricadeHandle,
     action: () => {
       ship101Sfx('hitBig');
@@ -2109,7 +2109,7 @@ function registerShip101Interactables(): void {
   // 大砲B: 甲板の敵を1体、遠くから倒す(1回だけ)。倒した分は扉の条件にも数える。
   let cannonBUsed = false;
   ship101Interactables.push({
-    x: 5, z: 27, radius: 2.3, hint: 'Z / Enter で 大砲を撃つ',
+    x: 5, z: 27, radius: 2.3, hint: `${interactKeyLabel()} で 大砲を撃つ`,
     active: () => !cannonBUsed,
     action: () => {
       const target = ship101Tracked
@@ -2127,7 +2127,7 @@ function registerShip101Interactables(): void {
   });
   // 船長の日誌(船室の机)。何度でも読める。
   ship101Interactables.push({
-    x: 13, z: 6, radius: 2.3, hint: 'Z / Enter で 日誌を読む',
+    x: 13, z: 6, radius: 2.3, hint: `${interactKeyLabel()} で 日誌を読む`,
     active: () => true,
     action: () => {
       if (typeof window.showDialogue !== 'function') return;
@@ -2142,7 +2142,7 @@ function registerShip101Interactables(): void {
   // 船長の宝箱(宝物庫の金の宝箱)。今回の航行で1回だけ開けられる。
   const chestMesh = buildShip101CaptainChest(7, -24);
   ship101Interactables.push({
-    x: 7, z: -24, radius: 2.3, hint: 'Z / Enter で 船長の宝箱を開ける',
+    x: 7, z: -24, radius: 2.3, hint: `${interactKeyLabel()} で 船長の宝箱を開ける`,
     active: () => !ship101Run.chestOpened,
     action: () => openShip101CaptainChest(chestMesh),
   });

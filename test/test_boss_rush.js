@@ -17,7 +17,7 @@
 * (2026/12/04 変更: 試練ステージが FEATURE_FLAGS.exStages=false で到達不能な間は
 * 「EXボスを1体たおす」が達成できないため、主条件をステージ17クリアに付け替えた)
 * E. 全滅・リタイア・スタミナ: 全滅は記録を残して終了(コイン-20%は既存の全滅処理)。
-* リタイアも記録を残して終了。入場でスタミナを1使う。0なら入れない。
+* リタイアも記録を残して終了。入場で胃袋を1つ使う。0なら入れない。
 * F. ボスの生成: spawnBoss/spawnExBossと同じ倍率で、元のENEMY_TYPESは書き換えない。
 * ステージ11のおにぎりロードは、本編のspawnStage11Bossと同じ上書きで最終数値
 * (HP7150・攻撃58・捕獲基準値420)になる。モーダルは初期状態では非表示。
@@ -416,7 +416,7 @@ check('I3 全滅: 結果の画面が出る(1連勝・スコア1500)',
 check('I4 全滅: 結果は少し待ってから出る(3秒)',
   timeoutDelays.slice(timeoutCountBefore).includes(3000));
 W.startBossRush('normal');
-check('I5 リタイアの前: スタミナが0になる(1→0)',
+check('I5 リタイアの前: 胃袋が0になる(1→0)',
   sandbox.stamina === 0);
 const timeoutCountBeforeRetire = timeoutDelays.length;
 W.onBossRushRetire();
@@ -427,9 +427,10 @@ check('I7 リタイア: 結果は少し待ってから出る(0.6秒)',
   timeoutDelays.slice(timeoutCountBeforeRetire).includes(600));
 const battlesBefore = startedBattles.length;
 W.startBossRush('normal');
-check('I8 スタミナ0: 入れない(戦いは始まらない)',
+check('I8 胃袋0: 入れない(戦いは始まらない)',
   startedBattles.length === battlesBefore &&
-  toasts.some(t => t.includes('スタミナが足りない')));
+  toasts.some(t => t.includes('胃袋')) &&
+  !toasts.some(t => t.includes('スタミナが足りない')));
 
 // ================= J. セーブの復元 =================
 W.restoreBossRushSaveState({ bestStreak: 5, bestScore: 12345, totalRuns: 3, totalWins: 12, titles: ['ラッシュ見習い'], claimedMilestones: ['m3'] });

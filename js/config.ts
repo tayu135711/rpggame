@@ -2112,8 +2112,11 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  *   eventStages : イベント(実りのオアシス島・おまつり屋台通り・星くず宇宙ステーション)
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
+ * 2026/12/04: 試練ステージの導線・生成・クリア記録・報酬・セーブ互換を検証し、問題が
+ * 無かったため exStages を true にして公開した。ステージ11が付け替えで解放済みの
+ * 既存セーブは、解放状態がセーブに残るため公開後もそのまま開いている。
  */
-const FEATURE_FLAGS = { exStages: false, eventStages: true, allEventStages: false };
+const FEATURE_FLAGS = { exStages: true, eventStages: true, allEventStages: false };
 window.FEATURE_FLAGS = FEATURE_FLAGS;
 
 /**

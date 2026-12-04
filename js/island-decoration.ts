@@ -763,6 +763,8 @@ window.checkDecorationCollectionMilestones = checkDecorationCollectionMilestones
    「近づく→ヒント表示→決定キーでアクション」の作法に揃えている。
 --------------------------------------------------------- */
 const decorationTalkHintEl = document.getElementById('decoration-talk-hint');
+// 2026/12/05 追加(FTUE監査): 静的文面のキー表記を端末に合わせる(島NPCのヒントと同対応)
+if (decorationTalkHintEl && typeof interactKeyLabel === 'function') decorationTalkHintEl.textContent = `${interactKeyLabel()} で かざる`;
 const decorationPickerPanel = document.getElementById('decoration-picker-panel');
 const decorationPickerList  = document.getElementById('decoration-picker-list');
 const btnDecorationCancel = document.getElementById('btn-decoration-cancel');

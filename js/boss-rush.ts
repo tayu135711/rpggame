@@ -15,7 +15,7 @@
  *   ポーションは戦闘中のアイテムコマンドで普通に使える。
  * ・全滅: コイン-20%（既存の全滅処理そのまま）＋ラッシュ終了。記録は残る。
  * ・リタイア: ラッシュ終了、記録は残る、コインペナルティなし。
- * ・スタミナ: 入場1回で1（ステージ出発と同じ）。0なら入れない。
+ * ・胃袋: 入場1回で1つ（ステージ出発と同じ）。0なら入れない。
  * ・スコア: 1戦ごと＝1000＋残りHP%×500−ターン数×20（最低100）。合計がスコア。
  * ・マイルストーン（1回のラッシュの連勝数。一度きり）:
  *   3連勝＝コイン500＋称号「ラッシュ見習い」、5連勝＝家具「トロフィー」×1＋称号「ラッシュ挑戦者」
@@ -471,7 +471,7 @@ function openBossRushModal(): void {
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-random" ${roster.length === 0 ? 'disabled' : ''}>ランダムラッシュ<span class="menu-btn-desc">同じ顔ぶれをシャッフルして戦う</span></button>
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-ex" ${exUnlocked ? '' : 'disabled'}>試練ラッシュ<span class="menu-btn-desc">${exUnlocked ? '怒りのボス9体と戦う' : 'ステージ17をクリアすると解放されるよ'}</span></button>
     </div>
-    <div class="boss-rush-note">入場でスタミナを1使うよ。ボス戦の経験値・コインは普通にもらえるよ。</div>
+    <div class="boss-rush-note">入場で胃袋を1つ使うよ。ボス戦の経験値・コインは普通にもらえるよ。</div>
     <div class="boss-rush-section-title">トロフィー（マイルストーン）</div>
     <div class="boss-rush-trophies">${milestoneRows}</div>
     <div class="boss-rush-section-title">称号</div>
@@ -504,7 +504,7 @@ function closeBossRushModal(): void {
   }
 }
 
-/** ラッシュを開始する（スタミナを1使って、最初のボスへ） */
+/** ラッシュを開始する（胃袋を1つ使って、最初のボスへ） */
 function startBossRush(mode: BossRushMode): void {
   const queue = getBossRushRoster(mode);
   if (queue.length === 0) {
@@ -517,7 +517,12 @@ function startBossRush(mode: BossRushMode): void {
   }
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof stamina !== 'undefined' && stamina <= 0) {
-    if (typeof window.showToast === 'function') window.showToast('スタミナが足りないよ。すこし待ってから来てね');
+    // 2026/12/05 修正(横断点検): 旧称「スタミナ」と「待てば回復する」案内が残っていた。
+    // 胃袋は待っても回復しない(食べ物でのみ回復)ため、ステージ出発と同じ案内文を使う。
+    const helpMsg = (typeof getStomachDepletedHelpMessage === 'function')
+      ? getStomachDepletedHelpMessage()
+      : '胃袋が空っぽ…ボックスの子を食べるか、非常食で満たそう';
+    if (typeof window.showToast === 'function') window.showToast(helpMsg);
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return;
   }

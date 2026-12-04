@@ -137,3 +137,75 @@ function closeModal(modalId: string): boolean {
 function isAnyModalOpen(): boolean {
   return managedModalIds.size > 0;
 }
+
+/* ---------------------------------------------------------
+   状態の組み合わせ対策 (2026/12/05 追加・実機指摘の重点対応)
+   「開いているか」の判定が、モーダルごとに手作業のID列挙や開閉フラグの
+   同期に依存していると、新しいモーダルを足すたびに「見えているのに
+   フィールド/島の時間が止まらない」「閉じ忘れて次の場面に残る」が
+   再発してきた (isFieldMenuOpen / isIslandMenuOpen の追記履歴が実例)。
+   ここでは DOM 上の「実際に見えているか」を唯一の基準にする。
+   対象: .modal-overlay 全般、PvPルーム (.pvp-overlay、hidden 属性で開閉)、
+   図鑑の新規登録ポップ (#dex-new-registration、.modal-overlay ではない)。
+--------------------------------------------------------- */
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration';
+
+function isOverlayElementVisible(el: Element): boolean {
+  const e = el as HTMLElement;
+  if (e.classList.contains('pvp-overlay')) return !e.hidden;
+  if (e.hidden) return false;
+  return e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show');
+}
+
+function isAnyOverlayVisible(): boolean {
+  return Array.from(document.querySelectorAll(OVERLAY_SCAN_SELECTOR)).some(isOverlayElementVisible);
+}
+
+/**
+ * 見えているオーバーレイをすべて閉じる。場面遷移の入口 (ステージ選択を開く等) で
+ * 「前の場面のパネルが次の場面に残る」のを防ぐためのもの。
+ * 閉じ方は副作用の小さい順に選ぶ:
+ *   1. 汎用確認ダイアログは専用の closeConfirmDialog で閉じる (フラグ同期が要るため)
+ *   2. 管理対象モーダルは closeModal で閉じる
+ *   3. それ以外は、そのオーバーレイ自身の「とじる」ボタンを押して通常の閉じ経路を通す
+ *      (ログインボーナスの closeLoginBonus のように、閉じる処理に保存等の副作用が
+ *       紐づいているものがあるため、display を直接消すのは最終手段)
+ *   4. 閉じるボタンが見つからないものだけ display を直接消す
+ * トーストも消す (遷移先に前の場面の文言を持ち越さない)。
+ */
+function closeAllVisibleOverlays(): number {
+  let closed = 0;
+  if ((window as any).confirmDialogOpen && typeof (window as any).closeConfirmDialog === 'function') {
+    (window as any).closeConfirmDialog();
+    closed++;
+  }
+  const toast = document.getElementById('toast');
+  if (toast && toast.style.opacity !== '0') {
+    toast.style.opacity = '0';
+    toast.classList.remove('suspense');
+  }
+  for (const el of Array.from(document.querySelectorAll(OVERLAY_SCAN_SELECTOR))) {
+    const e = el as HTMLElement;
+    if (!isOverlayElementVisible(e)) continue;
+    if (e.id && managedModalIds.has(e.id)) {
+      closeModal(e.id);
+      closed++;
+      continue;
+    }
+    const closeBtn = e.querySelector<HTMLElement>('button[id$="-close"], [data-close], .modal-close');
+    if (closeBtn && closeBtn.offsetParent !== null) {
+      closeBtn.click();
+      closed++;
+      continue;
+    }
+    if (e.classList.contains('pvp-overlay')) e.hidden = true;
+    else {
+      e.style.display = 'none';
+      e.classList.remove('show');
+    }
+    closed++;
+  }
+  return closed;
+}
+(window as any).isAnyOverlayVisible = isAnyOverlayVisible;
+(window as any).closeAllVisibleOverlays = closeAllVisibleOverlays;

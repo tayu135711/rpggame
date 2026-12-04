@@ -23,8 +23,10 @@ function setSweetPotatoMemoryAtmosphere() {
   scene.fog.near = 7;
   scene.fog.far = 26;
   scene.background.setHex(0x1e1020);
-  hemi.intensity = 0.69;
-  sun.intensity = 0.35; // 旧: hemi 0.55 / sun 0.3
+  // 2026/12/05 底上げ: 床色が暗く光の合計も 1.04 と低く、フィールドの実効の暗さが
+  // 最暗級だった。夕焼けの記憶という色味はそのままに、光だけ引き上げた(合計 1.04→1.20)。
+  hemi.intensity = 0.78;
+  sun.intensity = 0.42; // 旧: hemi 0.55 / sun 0.3 → 2026/12/05 前: hemi 0.69 / sun 0.35
 }
 
 function stage13EnemyIndices(names: string[]) {

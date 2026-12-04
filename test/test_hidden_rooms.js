@@ -277,6 +277,10 @@ ctx.addDiscountStickerToMesh = (mesh, tier) => {
   if (mesh) mesh.userData.discountTier = tier;
 };
 ctx.findFarthestCell = () => ({ r: 8, c: 8, d: 99 });
+// 2026/12/05 追加(横断点検): config.ts の決定キー表示ヘルパーはこのハーネスでは読み込まないため、PC表記でスタブする
+ctx.interactKeyLabel = () => 'Z / Enter / Space';
+ctx.interactPressLabel = () => 'Zをおして';
+ctx.interactKeyDeLabel = () => 'Zで';
 
 const cellToWorldXFn = extractFunction(renderSrc, 'function cellToWorldX');
 const cellToWorldZFn = extractFunction(renderSrc, 'function cellToWorldZ');

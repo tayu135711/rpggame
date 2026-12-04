@@ -388,7 +388,7 @@ function updateStage12TorchPuzzle() {
     }
     if (performance.now() > stage12TorchHintUntil) {
       stage12TorchHintUntil = performance.now() + 2200;
-      showToast('Zをおして 松明に火をともす');
+      showToast(`${interactPressLabel()} 松明に火をともす`);
     }
   }
 }
@@ -868,7 +868,7 @@ function updateStage12Room4TorchPuzzle() {
     }
     if (performance.now() > stage12Room4HintUntil) {
       stage12Room4HintUntil = performance.now() + 2200;
-      showToast('Zをおして 石板を読む');
+      showToast(`${interactPressLabel()} 石板を読む`);
     }
   }
 
@@ -883,7 +883,7 @@ function updateStage12Room4TorchPuzzle() {
     }
     if (performance.now() > stage12Room4HintUntil) {
       stage12Room4HintUntil = performance.now() + 2200;
-      showToast('Zをおして 松明に火をともす');
+      showToast(`${interactPressLabel()} 松明に火をともす`);
     }
   }
 }

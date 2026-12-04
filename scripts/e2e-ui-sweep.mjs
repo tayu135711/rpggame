@@ -10,6 +10,8 @@
      node scripts/e2e-ui-sweep.mjs
      E2E_ONLY=portrait node scripts/e2e-ui-sweep.mjs   (1サイズだけ)
      UI_SWEEP_ONLY=dex,todo node scripts/e2e-ui-sweep.mjs  (画面を絞る)
+     UI_SWEEP_ONLY=combos node scripts/e2e-ui-sweep.mjs  (状態の組み合わせだけ:
+       全モーダルの検出/復帰、開いたままステージ選択、二重表示、開閉繰り返し、PvP)
    出力: e2e-report/ui-sweep/ に report.json と画面ごとのスクリーンショット。
    注意: このスクリプトは npm test には含めない(ブラウザが必要なため、
          e2e-party-layout.mjs と同じ扱い)。
@@ -678,6 +680,147 @@ for (const vp of VIEWPORTS) {
       else if (t.visible && (t.rect.l < -TOL || t.rect.r > t.vw + TOL || t.rect.t < -TOL || t.rect.b > t.vh + TOL)) problems.push({ type: 'out', el: '#toast', rect: t.rect });
       rows.push({ id: 'toast', name: 'トースト', ok: problems.length === 0, problems });
       await shot('toast');
+    }
+
+    /* 状態の組み合わせ (2026/12/05 追加・重点対応)
+       静的な配置ではなく「開いたまま遷移」「二重表示」「閉じ忘れの残骸」を測る。
+       不変条件: オーバーレイが見えている間は isIslandMenuOpen / isFieldMenuOpen /
+       body.field-ui-blocked がすべて立ち、閉じたらすべて戻る (modal-manager.ts の
+       可視スキャンが基準。ID列挙への依存をやめたので、モーダル追加時も自動で対象)。 */
+    if (!ONLY || ONLY.includes('combos')) {
+      const PRED = () => ({
+        island: typeof isIslandMenuOpen === 'function' ? isIslandMenuOpen() : null,
+        field: typeof isFieldMenuOpen === 'function' ? isFieldMenuOpen() : null,
+        blocked: document.body.classList.contains('field-ui-blocked'),
+        anyManaged: typeof isAnyModalOpen === 'function' ? isAnyModalOpen() : null,
+      });
+      const visOf = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+      const comboRow = (cid, name, problems) => rows.push({ id: 'combo-' + cid, name, ok: problems.length === 0, problems });
+      const comboTry = async (cid, name, fn) => {
+        try { comboRow(cid, name, await fn()); }
+        catch (e) { comboRow(cid, name, [{ type: 'exception', el: String(e && e.message || e).slice(0, 200) }]); }
+      };
+
+      /* A: 全 .modal-overlay の検出と復帰 */
+      await comboTry('detect', '組み合わせ: 全モーダルの検出/復帰', async () => {
+        const problems = [];
+        const ids = await page.evaluate(() => [...document.querySelectorAll('.modal-overlay')].map(e => e.id).filter(Boolean));
+        for (const mid of ids) {
+          const prev = await page.evaluate((id) => {
+            const el = document.getElementById(id);
+            const p = { d: el.style.display, s: el.classList.contains('show') };
+            el.classList.add('show'); el.style.display = 'flex';
+            return p;
+          }, mid);
+          await sleep(300);
+          const during = await page.evaluate(PRED);
+          await page.evaluate((arg) => {
+            const el = document.getElementById(arg.id);
+            el.style.display = arg.d;
+            if (!arg.s) el.classList.remove('show');
+          }, { id: mid, d: prev.d, s: prev.s });
+          await sleep(300);
+          const after = await page.evaluate(PRED);
+          if (!(during.island && during.field && during.blocked)) problems.push({ type: 'not-detected-while-open', el: mid });
+          if (after.island || after.field || after.blocked) problems.push({ type: 'stuck-after-close', el: mid });
+        }
+        return problems;
+      });
+
+      /* C: パネル/確認を開いたままステージ選択へ → 残らないこと */
+      await comboTry('transition', '組み合わせ: 開いたままステージ選択', async () => {
+        const problems = [];
+        await menuClick('btn-open-party')(page);
+        await sleep(400);
+        await page.evaluate(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
+        await sleep(400);
+        const c1 = await page.evaluate(visOf, 'party-modal');
+        if (c1) problems.push({ type: 'remnant-over-stageselect', el: 'party-modal' });
+        await shot('combo-transition-party');
+        await page.evaluate(() => { if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen(); });
+        await sleep(300);
+        await page.evaluate(() => {
+          if (typeof window.openConfirmDialog === 'function') window.openConfirmDialog({ message: '組み合わせ確認用', onYes: () => {} });
+          if (typeof openStageSelectScreen === 'function') openStageSelectScreen();
+        });
+        await sleep(400);
+        const c2 = await page.evaluate(() => {
+          const e = document.getElementById('generic-confirm-panel');
+          return {
+            panel: !!e && getComputedStyle(e).display !== 'none',
+            flag: !!window.confirmDialogOpen,
+          };
+        });
+        if (c2.panel || c2.flag) problems.push({ type: 'remnant-over-stageselect', el: 'generic-confirm-panel' });
+        await page.evaluate(() => {
+          if (typeof window.closeConfirmDialog === 'function') window.closeConfirmDialog();
+          if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen();
+          const b = document.getElementById('btn-party-close'); if (b) b.click();
+        });
+        await sleep(300);
+        return problems;
+      });
+
+      /* D: 二重表示 (親パネルの上にポップ) → 子だけ閉じて親が残ること */
+      await comboTry('double', '組み合わせ: 二重表示の開閉', async () => {
+        const problems = [];
+        await menuClick('btn-open-party')(page);
+        await sleep(400);
+        await page.evaluate(() => { const r = document.getElementById('dex-new-registration'); if (r) r.style.display = 'flex'; });
+        await sleep(300);
+        const both = await page.evaluate((arg) => {
+          const e1 = document.getElementById(arg.a); const e2 = document.getElementById(arg.b);
+          return { p: !!e1 && getComputedStyle(e1).display !== 'none', r: !!e2 && getComputedStyle(e2).display !== 'none' };
+        }, { a: 'party-modal', b: 'dex-new-registration' });
+        if (!(both.p && both.r)) problems.push({ type: 'double-open-failed', el: 'party-modal + dex-new-registration' });
+        await page.evaluate(() => { const b = document.getElementById('btn-dex-new-registration-close'); if (b) b.click(); });
+        await sleep(300);
+        const afterChild = await page.evaluate((arg) => {
+          const e1 = document.getElementById(arg.a); const e2 = document.getElementById(arg.b);
+          return { p: !!e1 && getComputedStyle(e1).display !== 'none', r: !!e2 && getComputedStyle(e2).display !== 'none' };
+        }, { a: 'party-modal', b: 'dex-new-registration' });
+        if (!afterChild.p || afterChild.r) problems.push({ type: 'child-close-broke-parent', el: 'dex-new-registration' });
+        await page.evaluate(() => { const b = document.getElementById('btn-party-close'); if (b) b.click(); });
+        await sleep(300);
+        const pred = await page.evaluate(PRED);
+        if (pred.island || pred.field || pred.blocked) problems.push({ type: 'stuck-after-all-closed', el: 'party-modal' });
+        return problems;
+      });
+
+      /* E: 管理対象モーダルの開閉繰り返しで状態が壊れないこと */
+      await comboTry('repeat', '組み合わせ: 開閉の繰り返し', async () => {
+        const problems = [];
+        for (let i = 0; i < 2; i++) {
+          await menuClick('btn-open-cooking')(page);
+          await sleep(300);
+          const open = await page.evaluate(PRED);
+          if (!open.anyManaged) problems.push({ type: 'managed-set-not-registered', el: 'cooking-modal #' + i });
+          await page.evaluate(() => { const b = document.getElementById('btn-cooking-close'); if (b) b.click(); });
+          await sleep(350);
+          const closed = await page.evaluate(PRED);
+          if (closed.anyManaged || closed.island || closed.blocked) problems.push({ type: 'managed-set-leak', el: 'cooking-modal #' + i });
+        }
+        return problems;
+      });
+
+      /* F: PvPルーム表示中も島の時間が止まること (hidden 属性で開閉する特殊系) */
+      await comboTry('pvp', '組み合わせ: PvPルーム表示中', async () => {
+        const problems = [];
+        await menuClick('btn-open-pvp')(page);
+        await sleep(600);
+        const st = await page.evaluate(() => {
+          const o = document.getElementById('pvp-room-overlay');
+          return { hidden: o ? o.hidden : null };
+        });
+        const pred = await page.evaluate(PRED);
+        if (st.hidden !== false) problems.push({ type: 'not-opened', el: 'pvp-room-overlay' });
+        else if (!(pred.island && pred.blocked)) problems.push({ type: 'not-detected-while-open', el: 'pvp-room-overlay' });
+        await page.evaluate(() => { const b = document.getElementById('pvp-close'); if (b) b.click(); });
+        await sleep(400);
+        const pred2 = await page.evaluate(PRED);
+        if (pred2.island || pred2.blocked) problems.push({ type: 'stuck-after-close', el: 'pvp-room-overlay' });
+        return problems;
+      });
     }
 
     /* エンディング */

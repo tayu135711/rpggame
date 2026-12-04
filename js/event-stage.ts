@@ -955,7 +955,7 @@ function buildEventWreck(scene: any): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const sign = (window as any).buildAltarPlaque([
       { text: '難破船', size: 40, color: '#2a3a30' },
-      { text: 'Z / Enter で 乗りこむ', size: 24, color: '#4a6a58' },
+      { text: `${interactKeyLabel()} で 乗りこむ`, size: 24, color: '#4a6a58' },
     ], '#e6f3e8', '#4f8a6a', 2.2, 0.7);
     sign.position.set(EVENT_WRECK_X - 3.6, 0.9, EVENT_WRECK_Z + 3.6);
     sign.rotation.y = -Math.PI / 4;
@@ -1061,7 +1061,7 @@ function buildEventWarehouse(scene: any): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const sign = (window as any).buildAltarPlaque([
       { text: '忘れられた倉庫', size: 36, color: '#2a2e36' },
-      { text: 'Z / Enter で 入る', size: 24, color: '#5a6470' },
+      { text: `${interactKeyLabel()} で 入る`, size: 24, color: '#5a6470' },
     ], '#e8ecf0', '#6a7480', 2.4, 0.7);
     sign.position.set(EVENT_WAREHOUSE_X + 3.6, 0.9, EVENT_WAREHOUSE_Z + 3.6);
     sign.rotation.y = Math.PI / 4;
@@ -1137,7 +1137,7 @@ function buildEventMarket(scene: any): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const plaque = (window as any).buildAltarPlaque([
       { text: 'おかし工房の市場', size: 34, color: '#5d321f' },
-      { text: 'Z / Enter で 入る', size: 24, color: '#8d5a2b' },
+      { text: `${interactKeyLabel()} で 入る`, size: 24, color: '#8d5a2b' },
     ], '#fff0b8', '#c8843d', 2.8, 0.7);
     plaque.position.set(EVENT_MARKET_X - 2.8, 0.9, EVENT_MARKET_Z + 2.5);
     plaque.rotation.y = Math.PI / 2;
@@ -1226,7 +1226,7 @@ function buildEventSpaceStation(scene: any): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const plaque = (window as any).buildAltarPlaque([
       { text: '星くず宇宙ステーション', size: 30, color: '#d9f7ff' },
-      { text: 'Z / Enter で ドッキング', size: 22, color: '#7edcff' },
+      { text: `${interactKeyLabel()} で ドッキング`, size: 22, color: '#7edcff' },
     ], '#16314e', '#4aa9d8', 3.0, 0.72);
     plaque.position.set(EVENT_STATION_X + 3.4, 0.9, EVENT_STATION_Z + 3.2);
     plaque.rotation.y = -Math.PI / 4;
@@ -2225,7 +2225,7 @@ function setupEventStageGarden(): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const boatSign = (window as any).buildAltarPlaque([
       { text: '島へもどる船', size: 38, color: '#332211' },
-      { text: 'Z / Enter で 出航', size: 26, color: '#775533' },
+      { text: `${interactKeyLabel()} で 出航`, size: 26, color: '#775533' },
     ], '#fef4dc', '#966030', 2.2, 0.7);
     boatSign.position.set(1.6, 0.9, 9.5);
     boatSign.rotation.y = -Math.PI / 6;
@@ -2234,7 +2234,7 @@ function setupEventStageGarden(): void {
 
     const guideSign = (window as any).buildAltarPlaque([
       { text: '📖 あそびかたの手引き', size: 36, color: '#1b4d24' },
-      { text: 'Z / Enter で 読む', size: 26, color: '#3d7249' },
+      { text: `${interactKeyLabel()} で 読む`, size: 26, color: '#3d7249' },
     ], '#eef9ef', '#3d7249', 2.3, 0.7);
     guideSign.position.set(-1.8, 0.9, 9.5);
     guideSign.rotation.y = Math.PI / 6;
@@ -2629,28 +2629,28 @@ function updateEventStageGarden(dt: number): void {
 
   if (distWreck <= 3.4) {
     target = 'wreck';
-    hintText = 'Z / Enter / Space で 難破船に乗りこむ';
+    hintText = `${interactKeyLabel()} で 難破船に乗りこむ`;
   } else if (distWarehouse <= 3.4) {
     target = 'warehouse';
-    hintText = 'Z / Enter / Space で 倉庫に入る';
+    hintText = `${interactKeyLabel()} で 倉庫に入る`;
   } else if (distMarket <= 3.4) {
     target = 'market';
-    hintText = 'Z / Enter / Space で おかし工房に入る';
+    hintText = `${interactKeyLabel()} で おかし工房に入る`;
   } else if (distStation <= 3.4) {
     target = 'station';
-    hintText = 'Z / Enter / Space で 宇宙ステーションにドッキング';
+    hintText = `${interactKeyLabel()} で 宇宙ステーションにドッキング`;
   } else if (distHelpSign <= 2.2) {
     target = 'helpSign';
-    hintText = 'Z / Enter / Space で あそびかたの手引きを読む';
+    hintText = `${interactKeyLabel()} で あそびかたの手引きを読む`;
   } else if (distForage <= 2.2) {
     target = 'forage';
-    hintText = 'Z / Enter / Space で ひろい屋と話す (実り交換)';
+    hintText = `${interactKeyLabel()} で ひろい屋と話す (実り交換)`;
   } else if (distBoat <= 2.2) {
     target = 'boat';
-    hintText = 'Z / Enter / Space で 船に乗る (島へ戻る)';
+    hintText = `${interactKeyLabel()} で 船に乗る (島へ戻る)`;
   } else if (distChest <= 2.2) {
     target = 'chest';
-    hintText = 'Z / Enter / Space で 宝箱を開ける';
+    hintText = `${interactKeyLabel()} で 宝箱を開ける`;
   }
 
   eventGardenPromptTarget = target;

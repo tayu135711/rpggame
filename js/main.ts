@@ -399,6 +399,12 @@ function isFieldMenuOpen() {
   const flexOpen = (id: string) => document.getElementById(id)?.style.display === 'flex';
   return (
     isAnyModalOpen() ||
+    // 2026/12/05 追加(状態の組み合わせ対策): 見えているオーバーレイ全般を DOM から
+    // 検出する (modal-manager.ts の isAnyOverlayVisible)。下のID列挙は .modal-overlay
+    // でない要素 (村の店・釣りリング等) とフラグ系のためのもので、列挙漏れがあっても
+    // .modal-overlay 系はこのスキャンが拾うので「見えているのに時間が止まらない」が
+    // 構造的に起きない。列挙側は記録として残す。
+    (typeof isAnyOverlayVisible === 'function' && isAnyOverlayVisible()) ||
     flexOpen('party-modal') ||
     flexOpen('dex-modal') ||
     flexOpen('dex-new-registration') ||
@@ -456,10 +462,10 @@ function isFieldMenuOpen() {
 --------------------------------------------------------- */
 let fieldUiBlocked = false;
 function syncFieldUiBlocked() {
-  const anyOverlayOpen = Array.from(document.querySelectorAll('.modal-overlay')).some((el) => {
-    const e = el as HTMLElement;
-    return e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show');
-  });
+  // 2026/12/05 変更: オーバーレイの可視判定は modal-manager.ts の
+  // isAnyOverlayVisible() に一本化した (旧: ここで .modal-overlay を自前スキャン)。
+  // PvPルーム (.pvp-overlay) も対象に含まれるようになった。
+  const anyOverlayOpen = typeof isAnyOverlayVisible === 'function' && isAnyOverlayVisible();
   const islandMenuFn = (window as any).isIslandMenuOpen;
   const blocked =
     anyOverlayOpen ||
@@ -885,7 +891,7 @@ function animate() {
           }
           if (performance.now() > chestHintUntil) {
             chestHintUntil = performance.now() + 1800;
-            if (typeof showToast === 'function') showToast('Z / Enter / Spaceで あける');
+            if (typeof showToast === 'function') showToast(`${interactKeyLabel()}で あける`);
           }
         }
       }

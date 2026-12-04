@@ -2030,7 +2030,7 @@ function updateSwitchButtons(): void {
     }
     if (performance.now() > switchHintUntil) {
       switchHintUntil = performance.now() + 2200;
-      if (typeof window.showToast === 'function') window.showToast('Zをおして ボタンをおす');
+      if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} ボタンをおす`);
     }
   }
 }
@@ -5997,7 +5997,7 @@ function updateStageInteractables(dt: number = 0.016): void {
     }
     if (performance.now() > stageSecretHintUntil) {
       stageSecretHintUntil = performance.now() + 2200;
-      if (typeof window.showToast === 'function') window.showToast('Zをおして しらべる');
+      if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} しらべる`);
     }
   }
 }
@@ -6113,7 +6113,7 @@ function updateMazeFishingGate(): void {
     } else if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
       if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
-      if (typeof window.showToast === 'function') window.showToast('Zで つりを する(魚を釣らないと この先へ進めない)');
+      if (typeof window.showToast === 'function') window.showToast(`${interactKeyDeLabel()} つりを する(魚を釣らないと この先へ進めない)`);
     }
   }
 
@@ -6221,7 +6221,7 @@ function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | nu
   if (typeof window.openFishingRingUI === 'function') {
     window.openFishingRingUI(rod, (success: boolean) => landMazeFish(success, pendingCatch), pendingCatch);
   } else {
-    if (typeof window.showToast === 'function') window.showToast('！！ なにか かかった！ Zで あわせろ！');
+    if (typeof window.showToast === 'function') window.showToast(`！！ なにか かかった！ ${interactKeyDeLabel()} あわせろ！`);
     landMazeFish(true, pendingCatch);
   }
 }
@@ -6275,8 +6275,10 @@ function setForestAtmosphere(): void {
     scene.fog.far  = 24;
     scene.background.setHex(0x1c3016);
   }
-  if (hemi) hemi.intensity = 0.69;
-  if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
+  // 2026/12/05 底上げ: 床色が暗めで合計 1.04 は低めだったため、森の色味はそのままに
+  // 光だけ少し引き上げた(合計 1.04→1.12)。
+  if (hemi) hemi.intensity = 0.74;
+  if (sun) sun.intensity  = 0.38; // 旧: hemi 0.55 / sun 0.3 → 2026/12/05 前: hemi 0.69 / sun 0.35
   // 時間帯のライティングは weather-time.ts 側の経路で効いている。
   // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }

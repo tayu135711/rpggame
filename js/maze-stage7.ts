@@ -33,8 +33,10 @@ function setGrillAtmosphere(): void {
       scene.fog.far  = 24;
     }
   }
-  if (hemi) hemi.intensity = 0.64;
-  if (sun) sun.intensity  = 0.35; // 旧: hemi 0.5 / sun 0.3
+  // 2026/12/05 底上げ: 全ステージで床の実効の暗さが最暗級(床色×光の合計)だったため、
+  // 雰囲気の色はそのままに光だけ引き上げた(合計 0.99→1.14)。
+  if (hemi) hemi.intensity = 0.72;
+  if (sun) sun.intensity  = 0.42; // 旧: hemi 0.5 / sun 0.3 → 2026/12/05 前: hemi 0.64 / sun 0.35
 }
 window.setGrillAtmosphere = setGrillAtmosphere;
 

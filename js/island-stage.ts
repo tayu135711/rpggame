@@ -88,6 +88,13 @@ function isIslandMenuOpen() {
   const flexOpen = (id: string) => document.getElementById(id)?.style.display === 'flex';
   return (
     isAnyModalOpen() ||
+    // 2026/12/05 追加(状態の組み合わせ対策): main.ts の isFieldMenuOpen と同じく、
+    // 見えているオーバーレイ全般を DOM から検出する (modal-manager.ts の
+    // isAnyOverlayVisible)。これにより、従来どの列挙にも入っていなかった
+    // PvPルーム (.pvp-overlay) 表示中も島の時間が止まり、裏でログインボーナスの
+    // 紹介会話や解放通知が割り込むこともなくなる。下のID列挙は .modal-overlay で
+    // ない要素とフラグ系のために残す。
+    (typeof isAnyOverlayVisible === 'function' && isAnyOverlayVisible()) ||
     flexOpen('party-modal') ||
     flexOpen('dex-modal') ||
     flexOpen('dex-new-registration') ||
@@ -2932,6 +2939,12 @@ function openStageSelectScreen() {
   if (!guardTutorialPortDeparture()) return;
   reconcileFeatureFlagUnlocks();
   selectedStage = null;
+  // 2026/12/05 追加(状態の組み合わせ対策): 島側で開いたままのオーバーレイ
+  // (モーダル・確認ダイアログ・図鑑の新規登録ポップ等) をすべて閉じてから
+  // 遷移する。港の確認ダイアログ経由では確認側が先に閉じるため通常は何も
+  // 起きないが、会話や他の仕組みから直接呼ばれた場合でも「前の場面のパネルが
+  // ステージ選択の上に残る」ことがないようにする (modal-manager.ts)。
+  if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays();
   (window as any).beginGameRuntimeScope?.('stage-select');
   selectedEventStage = false;
   stageSelectTab = 'main';
@@ -2979,6 +2992,9 @@ function refreshEventTabLoginBadge(): void {
 }
 
 function closeStageSelectScreen() {
+  // 2026/12/05 追加(状態の組み合わせ対策): 島へ戻る/ステージへ出発する前に、
+  // ステージ選択の上に開いたままのオーバーレイがあれば閉じる (開く側と対)。
+  if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays();
   if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'none';
   stageSelectOpen = false;
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');

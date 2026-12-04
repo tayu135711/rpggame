@@ -12963,6 +12963,59 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 
 /* =========================================================
+   2026/12/04 追加修正(実機報告・横画面4人編成):
+   横画面でも条件によっては味方カードがコマンド群の下に潜り込み、
+   ボスHPゲージの右端が栄養パネルに被っていた。原因は2つ。
+   (1) カード側の逃げ場(下部バーの padding-right)は横画面用の
+       メディアクエリの中でだけ確保されていたが、高さ400px以下の
+       横画面では共通の余白指定(body #battle-bottom-bar の
+       padding: 3px 8px 6px)が詳細度で勝ち、逃げ場が消えていた。
+       縦画面・幅701px以上でも逃げ場そのものが無かった。
+       → 逃げ場は通常戦闘の枠(#battle-overlay)つきの指定で常時確保する
+       (対戦は移設先のバーには適用されないので従来どおり)。
+       縦画面・幅700px以下はコマンド群をフロー内に戻す方式(下のブロック)
+       で解決するため、そちらが勝つよう同じ詳細度で後ろに置く。
+   (2) 敵HPバー/ボスゲージを「行動順と栄養パネルのあいだの空き」に
+       収める指定が「横画面・高さ520px以下・幅960px以下」のときだけ
+       だった。幅961〜1100pxの画面や高さ520px超の横画面では、
+       中央寄せのゲージ(最大520px)が右の栄養パネルに被っていた。
+       → 空きに収める指定を幅だけの条件に広げる(701〜1100pxは
+       向きを問わない。700px以下の横画面も高さ条件なしにする)。
+   ========================================================= */
+#battle-overlay #battle-bottom-bar { padding-right: 302px; }
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  body #enemy-hp-float {
+    box-sizing: border-box;
+    left: calc(168px + (100vw - 462px) / 2);
+    width: min(380px, max(200px, calc(100vw - 462px)));
+  }
+  body #enemy-hp-float.boss-gauge {
+    width: min(520px, max(240px, calc(100vw - 462px)));
+  }
+  body #enemy-target-stack {
+    left: calc(168px + (100vw - 462px) / 2);
+    max-width: max(200px, calc(100vw - 462px));
+  }
+  body #enemy-target-row { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+}
+@media (orientation: landscape) and (max-width: 700px) {
+  body #enemy-hp-float {
+    box-sizing: border-box;
+    left: calc(138px + (100vw - 432px) / 2);
+    width: min(330px, max(200px, calc(100vw - 432px)));
+  }
+  body #enemy-hp-float.boss-gauge {
+    width: min(520px, max(240px, calc(100vw - 432px)));
+  }
+  body #enemy-target-stack {
+    left: calc(138px + (100vw - 432px) / 2);
+    max-width: max(200px, calc(100vw - 432px));
+  }
+  body #enemy-target-row { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+}
+
+/* =========================================================
    2026/12/04 修正(実機報告): スマホ縦持ち(縦画面・幅700px以下)で戦闘の下部UIが崩れていた。
    原因: コマンド群(#battle-actions)は「下部バーの高さは一定」という前提で
    position:absolute; bottom:84px に置かれていたが、縦画面では味方カードが
@@ -13001,8 +13054,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #battle-overlay #battle-actions .btn.cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
   #battle-overlay #battle-actions #capture-text { letter-spacing: -0.05em; }
 
-  /* 下部バー: 余白を少し詰め、行動ステータスは幅いっぱいにする */
-  #battle-bottom-bar { padding: 4px 6px 8px; }
+  /* 下部バー: 余白を少し詰め、行動ステータスは幅いっぱいにする。
+     横画面向けの右の逃げ場(常時確保ルール)はコマンド群がフロー内に
+     ある縦画面では不要なので、同じ詳細度・後ろの指定で打ち消す */
+  #battle-overlay #battle-bottom-bar { padding: 4px 6px 8px; }
   #battle-action-status { width: 100%; margin: 0 0 5px; }
 
   /* 味方カード: 2段組み(横2枚) + コンパクト化 */
@@ -13038,6 +13093,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     box-sizing: border-box;
     text-align: center;
   }
+
+  /* 栄養パネルの補足文は幅420px以下の指定と同じく隠し、パネルの下端が
+     敵HPバー(235px)に届かないようにする */
+  body #battle-nutrition-feedback .battle-nutrition-plan,
+  body #battle-nutrition-feedback .battle-nutrition-next,
+  body #battle-nutrition-feedback .battle-nutrition-weak-hint { display: none; }
 }
 
 /* モーダル・戦闘UIの自然な出現トランジション */

@@ -88,7 +88,11 @@ const saveSrc = read('js/save.ts');
 const mazeGenSrc = read('js/maze-generate.ts');
 
 check('R5-4 ボス戦の逃走判定は生存中の全敵を見る(召喚・分身経由の逃走防止)',
-  battleCommandsSrc.includes('battleState.enemies.some((en: any) => en && en.isBoss && en.hp > 0)'));
+  // 2026/12/04 追随(判断バッチ): 衛兵ボス(isGuardBoss)もボス級として逃走不可に
+  // 統一されたため、判定は isBoss || isGuardBoss を見る形になった。意図
+  // (生存中の全敵を走査し、ボス級が1体でも生きていれば逃走不可)は不変。
+  // 振る舞いの正は test_qa_sweep_round1_battle.js の同項目も参照。
+  battleCommandsSrc.includes('battleState.enemies.some((en: any) => en && (en.isBoss || en.isGuardBoss) && en.hp > 0)'));
 check('R5-5 敵の継続ダメージ処理は配列の複製を回す(除去で次の敵が飛ばない)',
   battleUiSrc.includes('battleState.enemies.slice().forEach((e: BattleEnemy) => {'));
 check('R5-6 戦闘実習の開始条件は完了フラグ(seenTakeoBattlePractice)で判定される',

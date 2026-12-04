@@ -24,6 +24,10 @@
  */
 const fs = require('fs');
 const path = require('path');
+// updateIslandAtmosphere が呼ぶ同一ファイル内関数 updateIslandOcclusionFade の実物を
+// 取り込むために使う(このテストの正規表現ベースの切り出しでは as キャスト等を含む
+// 実物の本体を解釈できないため、共通ローダー経由で実関数を読み込む)。
+const { loadActualFunction } = require('./actual_logic_loader');
 
 const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -186,14 +190,22 @@ async function main() {
       Mesh: FakeMesh,
       DoubleSide: 2,
     };
-    const runRipples = new Function('THREE', 'islandScene', `
+    // updateIslandAtmosphere は同一ファイル内の updateIslandOcclusionFade(dt) を呼ぶ。
+    // 実ゲームでは同一スクリプト内の関数宣言として常に存在するが、このハーネスは
+    // 関数を個別に切り出して実行するため、そのままだと呼び先が未定義になる。
+    // そこで実物を共通ローダーで読み込んで実行スコープへ渡す。ローダー側の
+    // コンテキストには islandPlayer が無いため、実物は自身の先頭ガード
+    // (typeof islandPlayer === 'undefined')で即座に戻り、波紋の挙動には影響しない。
+    // 遮蔽フェード自体の検証は test_island_occlusion_fade.js が担う。
+    const realOcclusionFade = loadActualFunction('js/island-scene.ts', 'updateIslandOcclusionFade').invoke;
+    const runRipples = new Function('THREE', 'islandScene', 'updateIslandOcclusionFade', `
       ${rippleBlock}
       let islandAtmosphereTime = 0;
       ${stripTypes(atmosSrc)}
       updateIslandAtmosphere(0.016);
       return islandOceanRipples;
     `);
-    const ripples = runRipples(THREE, { add() {} });
+    const ripples = runRipples(THREE, { add() {} }, realOcclusionFade);
     check('波紋が7枚作られる', ripples.length === 7, `count=${ripples.length}`);
     const mats = ripples.map(r => r.mesh.material);
     check('波紋7枚のマテリアルが全て別オブジェクト', new Set(mats).size === 7);

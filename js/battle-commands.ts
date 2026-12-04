@@ -1234,7 +1234,9 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)}は ${preUltImpairment.flavorText}</span>`);
   }
 
-  const moveName = (fighter.typeRef && fighter.typeRef.moveName as string) || `${fighter.name}の とくぎ`;
+  // 2026/12/04 変更(海賊ステージ作り替え): 必殺技専用の名前(ultimateName)があればそちらを出す
+  // (仲間になったカビカビ船長の必殺技も「カビの大砲」になる。敵側の performBossUltimateCore と同じ)。
+  const moveName = (fighter.typeRef && (fighter.typeRef as any).ultimateName as string) || (fighter.typeRef && fighter.typeRef.moveName as string) || `${fighter.name}の とくぎ`;
   const ultElement: ElementKey = fighter.element || 'nature';
   const baseSkill = window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[ultElement] : null;
   const mpCost = (baseSkill && baseSkill.mpCost) || 12;

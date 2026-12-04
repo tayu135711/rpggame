@@ -1808,7 +1808,9 @@ function isEventStageUnlocked(stageNo: number): boolean {
     return !!(chests && chests.has('stage5-f1-spirit-sanctuary')) || !!(garden && (garden.wreckClears || 0) >= 1);
   }
   if (stageNo === 103) {
-    return !!(chests && chests.has('stage3-f1-fruit-parlor'));
+    // 2026/12/04 変更(流用解消): 他章と同じくオアシス側の代替経路を追加(第2章クリア)。
+    // 従来はステージ3の隠し宝箱だけで、103だけ不揃いだった。
+    return !!(chests && chests.has('stage3-f1-fruit-parlor')) || !!(garden && (garden.warehouseClears || 0) >= 1);
   }
   if (stageNo === 104) {
     return !!(chests && (chests.has('stage2-f1-switch-treasure') || chests.has('stage-cleared:8'))) || !!(garden && (garden.warehouseClears || 0) >= 1);
@@ -1820,7 +1822,7 @@ function getEventStageUnlockHint(stageNo: number): string {
   const hints: Record<number, string> = {
     101: 'ステージ6の隠し宝箱、または「実りのオアシス」ボス撃破で解放',
     102: 'ステージ5の隠し部屋「精霊の聖域」の宝箱、または「カビた難破船」クリアで解放',
-    103: 'ステージ3の隠し部屋「フルーツパーラー」の宝箱を開けると解放',
+    103: 'ステージ3の隠し部屋「フルーツパーラー」の宝箱、または「忘れられた倉庫」クリアで解放',
     104: 'ステージ2のスイッチ部屋宝箱、またはステージ8クリアで解放',
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
@@ -1893,7 +1895,7 @@ function renderEventStageCard(): void {
   const directEvents = [
     { no: 101, name: 'カビた難破船', desc: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', enemies: 'カビパン海賊・カビみかん砲手' },
     { no: 102, name: '忘れられた倉庫', desc: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
-    { no: 103, name: 'おかし工房の市場', desc: 'パンとお菓子が生き物になった不思議な工房市場。甘い香りの裏に手ごわい敵が潜む。', enemies: 'くるくるクロワッサン・メロンパンぼうや' },
+    { no: 103, name: 'おかし工房の市場', desc: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', enemies: 'シュークリームぼうず・キャンディツイスト' },
     { no: 104, name: '星くず宇宙ステーション', desc: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
   ];
   directEvents.forEach((event) => {
@@ -1972,8 +1974,8 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
     101: { mood: 'カビた海賊団の根城、難破船の迷路を探索しよう', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
     102: { mood: '廃線の先に広がる忘れられた食品倉庫', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
-    103: { mood: '焼きたてパンの香りに満ちた不思議な工房市場', hint: 'くるくるクロワッサンやメロンパンぼうやに注意。甘い敵ほど手強い！' },
-    104: { mood: '冷凍食材が漂う宇宙ステーションの長い回廊', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ進め。' },
+    103: { mood: '焼きたてパンの香りに満ちた不思議な工房市場', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
+    104: { mood: '冷凍食材が漂う宇宙ステーションの長い回廊', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
   };
   if (discovery) {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターをつかまえてポケットに入れよう。' };
@@ -2120,7 +2122,7 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   99: [56, 59],  // 実りのオアシス: カビパン海賊, カビカビ船長(101のテーマで描く)
   101: [56, 57], // カビた難破船
   102: [61, 62], // 忘れられた倉庫
-  103: [30, 31], // おかし工房の市場
+  103: [71, 72], // おかし工房の市場: シュークリームぼうず, キャンディツイスト(2026/12/04 専用化)
   104: [43, 44], // 星くず宇宙ステーション: いちごかき氷の精, ソフトクリームスライム
 };
 
@@ -2146,8 +2148,8 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   99: [56, 57, 58],
   101: [56, 57, 58],
   102: [61, 62, 63],
-  103: [30, 32, 33, 34],
-  104: [43, 44, 14, 15],
+  103: [71, 72, 30, 32],
+  104: [43, 44, 43, 44],
 };
 
 // 2026/11/25: 敵が「ばらばらに置かれた」印象にならないよう、ステージごとに

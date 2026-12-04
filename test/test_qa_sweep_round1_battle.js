@@ -50,7 +50,11 @@ function runExtracted(code, sandboxExtra) {
 console.log('\n[1] 分身はボスの必殺技を使わない (第1周QAで修正)');
 {
   const core = sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly');
-  check('ザコの必殺技3%抽選に、分身の除外がある', /!e\.type\.bodySlam && !\(e as any\)\.isClone && Math\.random\(\) < 0\.03/.test(core));
+  // 2026/12/04 変更(海賊ステージ作り替え): 確率は種族ごとの mobUltimateChance で差し替え可能に
+  // (砲手=範囲攻撃役)。既定は従来どおり0.03で、分身の除外も維持されていることを確認する。
+  check('ザコの必殺技抽選(既定3%・種族ごとに差し替え可)に、分身の除外がある',
+    /!e\.type\.bodySlam && !\(e as any\)\.isClone && Math\.random\(\) < mobUltimateChance/.test(core)
+    && /mobUltimateChance = .*\?\? 0\.03/.test(core));
   check('分身の生成は今も必殺技・召喚・分身を外している', /bodySlam: false, summonAllyIndices: undefined, canClone: undefined/.test(uiSrc));
   // vm: buildBossClone の中身を実行して確かめる
   const cloneSrc = sliceBetween(uiSrc, 'function buildBossClone', '(window as any).buildBossClone');

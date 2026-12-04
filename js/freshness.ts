@@ -473,6 +473,11 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   'カビパン海賊': FOOD_CATEGORY.BREAD, 'カビみかん砲手': FOOD_CATEGORY.FRUIT,
   'カビハム見張り': FOOD_CATEGORY.MEAT, 'カビカビ船長': FOOD_CATEGORY.BREAD,
   'ブルーチーズの精': FOOD_CATEGORY.DAIRY, '梅干しの精': FOOD_CATEGORY.FRUIT,
+  // イベント第3章(市場): お菓子は乳製品枠(弱点タンパク質)。元帥はパン枠(弱点ミネラル)。
+  'シュークリームぼうず': FOOD_CATEGORY.DAIRY, 'キャンディツイスト': FOOD_CATEGORY.DAIRY,
+  'ねむたげフランスパン元帥': FOOD_CATEGORY.BREAD, 'マカロンの精': FOOD_CATEGORY.DAIRY,
+  // イベント第4章(宇宙ステーション): 冷凍庫の番人は冷凍アイス・乳製品の番人として乳製品枠。
+  '冷凍庫の番人': FOOD_CATEGORY.DAIRY, 'シャーベットの精': FOOD_CATEGORY.DAIRY,
 };
 
 /** このfighterが食べた食材のジャンル(dairy/fruit/seafood/meat/bread)を返す。未登録ならnull */

@@ -116,7 +116,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x6b5a3a, floor: 0x3d3222, bossWall: 0x4a3a24, bossFloor: 0x2a2418,
     glow: 0x6fe0b8, rock: 0x4a5a42,
     introGuide: '難破船：船長室を目指そう',
-    floorGuide: '難破船：大波が横から押す。波の合間に船長室を目指そう',
+    floorGuide: '難破船：甲板の海賊を 3体 倒すと 船室の扉が開く。大波のときは マストの陰が安全',
     bossGuide: '船長室：カビカビ船長に立ちむかおう',
     gateLabel: '船長室へ すすみますか？',
     gateDesc: '食べ残されて 忘れられた 食べ物たちの 船長が いる場所だ',
@@ -143,34 +143,38 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   },
   103: {
     no: 103, villageSeed: 0, floorSeed: 1030200, bossSeed: 1030300,
-    bossName: '大あくびフランスパン将軍',
-    mobNames: ['くるくるクロワッサン', 'メロンパンぼうや', 'あんぱん地蔵', 'くいしんぼうバゲット'],
+    // 2026/12/04 専用化: ステージ8の将軍の流用をやめ、専用ボス「ねむたげフランスパン元帥」に。
+    // 雑魚も専用2種(シュークリームぼうず・キャンディツイスト)を中心に、市場の常連パン2種を混ぜる。
+    bossName: 'ねむたげフランスパン元帥',
+    mobNames: ['シュークリームぼうず', 'キャンディツイスト', 'くるくるクロワッサン', 'メロンパンぼうや'],
     fog: 0xf1d6a8, fogNear: 8, fogFar: 30, bg: 0xd79a61, hemi: 0.95, sun: 0.65,
     villageWall: 0xc47a42, villageFloor: 0xf1d09b,
     wall: 0xb8693d, floor: 0xf0c47a, bossWall: 0x8f4d31, bossFloor: 0xe3a15e,
     glow: 0xffe09b, rock: 0x98704c,
     introGuide: 'おかし工房の市場：甘い香りの奥へ進もう',
-    floorGuide: 'お菓子工房：赤い噴出口から周期的に熱風が吹く',
-    bossGuide: '工房の大窯：大あくびフランスパン将軍に挑もう',
+    floorGuide: 'お菓子工房：赤い噴出口から周期的に熱風が吹く。市場の屋台では買い物ができる',
+    bossGuide: '工房の大窯：ねむたげフランスパン元帥に挑もう',
     gateLabel: '工房の大窯へ すすみますか？',
-    gateDesc: '焼きたての香りを守る フランスパン将軍が いる場所だ',
+    gateDesc: '焼きたての香りを守る フランスパン元帥が いる場所だ',
     mapLabel: 'イベント (おかし工房の市場)',
     secretMessage: '市場の棚の奥に かくれていた おかし箱をみつけた！',
     roomCount: 1,
   },
   104: {
     no: 104, villageSeed: 0, floorSeed: 1040200, bossSeed: 1040300,
-    bossName: 'うに大王',
-    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム', 'カニマン', 'ケガ二マン'],
+    // 2026/12/04 専用化: ステージ6のうに大王の流用をやめ、専用ボス「冷凍庫の番人」に。
+    // 雑魚も冷凍スイーツ2種にそろえた(カニマン・ケガ二マンはステージ4の所属に戻る)。
+    bossName: '冷凍庫の番人',
+    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム'],
     fog: 0x182b48, fogNear: 8, fogFar: 30, bg: 0x081426, hemi: 0.82, sun: 0.5,
     villageWall: 0x345274, villageFloor: 0x15243a,
     wall: 0x31506b, floor: 0x182b42, bossWall: 0x203a5b, bossFloor: 0x0d1b31,
     glow: 0x63d9ff, rock: 0x476582,
     introGuide: '星くず宇宙ステーション：中央管制室を目指そう',
-    floorGuide: '宇宙ステーション：光る輪の近くでは重力に引かれて回る',
-    bossGuide: '中央管制室：うに大王に立ちむかおう',
+    floorGuide: '宇宙ステーション：光る輪の近くでは重力に引かれて回る。渦の上のカプセルは、渦に乗っている間だけ開けられる',
+    bossGuide: '中央管制室：冷凍庫の番人に立ちむかおう',
     gateLabel: '中央管制室へ すすみますか？',
-    gateDesc: '海の星を集めて宇宙へ逃げた うに大王がいる場所だ',
+    gateDesc: 'ステーションの冷凍庫を守る 番人がいる場所だ',
     mapLabel: 'イベント (星くず宇宙ステーション)',
     secretMessage: '管制室の端末のうらに ひみつの星くず箱をみつけた！',
     roomCount: 2,
@@ -201,6 +205,8 @@ interface LateStageDriftZone {
   z: number;
   dx?: number;
   dz?: number;
+  /** 2026/12/04 追加(海賊ステージ作り替え): 101の安全地帯の半径(この内側は大波で流されない) */
+  r?: number;
 }
 
 let lateStageMechanicNo = 0;
@@ -212,6 +218,9 @@ let lateStageMechanicWasWarning = false;
 let lateStageMechanicWasActive = false;
 let lateStageMechanicWasInside = false;
 
+/** 2026/12/04 追加(海賊ステージ作り替え): 難破船101の甲板の北端(z)。これより南が甲板で、大波に流される範囲 */
+const SHIP101_DECK_Z = 12.5;
+
 function calculateLateStageEventDrift(
   stageNo: number,
   x: number,
@@ -220,10 +229,19 @@ function calculateLateStageEventDrift(
   zones: LateStageDriftZone[],
 ): { dx: number; dz: number } {
   if (stageNo === 101) {
+    // 2026/12/04 変更(海賊ステージ作り替え): 大波は「甲板だけ・入口(南)へ押し流す」に作り替えた。
+    // ・甲板(z >= 12.5 = SHIP101_DECK_Z)以外(船室・宝物庫)では流されない。
+    // ・安全地帯(マストや台の陰。zones が中心と半径 r を持つ)の内側では流されない。
+    // ・流れは常に南(入口方向)。歩き(4.8)より弱いが、まともに受けると甲板の奥へは進めない強さ。
+    // ※ 12.5 は SHIP101_DECK_Z と同じ値。テストがこの関数だけを抜き出して実行するため、
+    //   定数を参照せず直に書いている(値を変えるときは両方を直すこと)。
     const phase = elapsedMs % 24000;
     if (phase >= 14000 && phase < 19000) {
-      const direction = Math.floor(elapsedMs / 24000) % 2 === 0 ? 1 : -1;
-      return { dx: direction * 1.05, dz: 0 };
+      if (z < 12.5) return { dx: 0, dz: 0 };
+      for (const zone of zones) {
+        if (Math.hypot(x - zone.x, z - zone.z) <= (zone.r || 2.6)) return { dx: 0, dz: 0 };
+      }
+      return { dx: 0, dz: 3.0 };
     }
   } else if (stageNo === 102) {
     for (const zone of zones) {
@@ -298,6 +316,7 @@ function disposeLateStageEventMechanic(): void {
   lateStageMechanicWasWarning = false;
   lateStageMechanicWasActive = false;
   lateStageMechanicWasInside = false;
+  clearLateStageInteractables();
 }
 
 function configureLateStageEventMechanic(
@@ -352,9 +371,18 @@ function configureLateStageEventMechanic(
       return { x: cell.x, z: cell.z };
     });
   } else if (stageNo === 101) {
-    const centerX = cellToWorldX(Math.floor(cols / 2));
-    const centerZ = cellToWorldZ(Math.floor(rows / 2));
-    lateStageMechanicMarkers.push(createLateStageMechanicMarker(centerX, centerZ, 0x5be0b8));
+    // 2026/12/04 変更(海賊ステージ作り替え): 安全地帯は甲板のマスト2本と荷物台の陰。
+    // 輪のマーカーを置いて「ここなら流されない」を見えるようにする。
+    // 座標は setupStage101Ship の配置と一致させること。
+    const safeZones: LateStageDriftZone[] = [
+      { x: -10, z: 19, r: 2.8 },
+      { x: 10, z: 19, r: 2.8 },
+      { x: 12.5, z: 27.5, r: 2.8 },
+    ];
+    lateStageDriftZones = safeZones;
+    safeZones.forEach((zone) => {
+      lateStageMechanicMarkers.push(createLateStageMechanicMarker(zone.x, zone.z, 0x5be0b8));
+    });
   }
 }
 
@@ -373,7 +401,11 @@ function updateLateStageEventMechanic(dt: number): void {
       if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '船が大きく傾く……波がくる！' : 'オーブンが赤く光る……熱風に注意！');
     }
     if (active && !lateStageMechanicWasActive) {
-      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '大波！ 横から押し流される！' : '熱風が噴き出した！');
+      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '大波！ 甲板の低い場所から 入口へ押し流される！' : '熱風が噴き出した！');
+    }
+    // 2026/12/04 追加(海賊ステージ作り替え): 波が引いたら、甲板に樽が流れ着く。
+    if (lateStageMechanicNo === 101 && lateStageMechanicWasActive && !active) {
+      onShip101WaveFinished();
     }
     lateStageMechanicWasWarning = warning;
     lateStageMechanicWasActive = active;
@@ -388,6 +420,9 @@ function updateLateStageEventMechanic(dt: number): void {
     ring.material.opacity = 0.4 + pulse * 0.45;
     ring.scale.setScalar(0.88 + pulse * 0.16);
   });
+  // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の専用更新(扉・大砲・日誌・宝箱・流れ着いた樽)。
+  if (lateStageMechanicNo === 101) updateShip101(dt);
+  updateLateStageInteractables(dt);
 }
 
 (window as any).updateLateStageEventMechanic = updateLateStageEventMechanic;
@@ -403,6 +438,292 @@ function updateLateStageEventMechanic(dt: number): void {
     lateStageDriftZones,
   );
 };
+
+/* ---------------------------------------------------------
+   2026/12/04 追加: 103/104の専用インタラクト(市場の屋台・星くずカプセル)
+   隠し要素(stageSecrets)と同じ流儀: 近づくとヒントのトースト、Z/Enterで調べる。
+   ・103 屋台: 市場の非戦闘要素。どうぐの買い物+豆知識クイズの値引き交渉ができる。
+     価格は島のどうぐやと同じ定数(POTION_PRICE等)を使い、交渉成功でそのフロアの間だけ半額。
+   ・104 星くずカプセル: 重力の渦(半径3.2)の上に浮かぶ補給カプセル。渦の範囲内に
+     いる間だけ調べられる=「渦に乗って高台(空中)の宝箱に届く」ギミック。1フロア1回。
+--------------------------------------------------------- */
+interface LateStageInteractable {
+  x: number; z: number; radius: number;
+  hint: string;
+  onUse: () => void;
+  done?: boolean;
+  mesh?: any;
+  baseY?: number;
+}
+let lateStageInteractables: LateStageInteractable[] = [];
+let lateStageInteractCooldownUntil = 0;
+let lateStageInteractHintUntil = 0;
+
+function registerLateStageInteractable(it: LateStageInteractable): void {
+  lateStageInteractables.push(it);
+}
+function clearLateStageInteractables(): void {
+  lateStageInteractables = [];
+}
+
+function updateLateStageInteractables(dt: number): void {
+  if (!lateStageInteractables.length) return;
+  // 浮遊アニメーション(カプセル)。会話中でも見た目だけは動かし続ける
+  const nowMs = performance.now();
+  for (const it of lateStageInteractables) {
+    if (it.done || !it.mesh || typeof it.baseY !== 'number') continue;
+    it.mesh.position.y = it.baseY + Math.sin(nowMs / 700 + it.x) * 0.15;
+    it.mesh.rotation.y += dt * 0.7;
+    const core = it.mesh.userData && it.mesh.userData.core;
+    if (core) core.rotation.y -= dt * 2.4;
+  }
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if ((window as any).battleState) return;
+  if (marketStallOpen) return;
+  const playerRef = (window as any).player;
+  if (!playerRef) return;
+  const keys = (window as any).keys || {};
+  for (const it of lateStageInteractables) {
+    if (it.done) continue;
+    const dist = Math.hypot(playerRef.position.x - it.x, playerRef.position.z - it.z);
+    if (dist > it.radius) continue;
+    if ((keys['z'] || keys['enter']) && performance.now() > lateStageInteractCooldownUntil) {
+      lateStageInteractCooldownUntil = performance.now() + 900;
+      it.onUse();
+      return;
+    }
+    if (performance.now() > lateStageInteractHintUntil) {
+      lateStageInteractHintUntil = performance.now() + 2200;
+      if (typeof window.showToast === 'function') window.showToast(it.hint);
+    }
+  }
+}
+
+/** 103: 市場の屋台を、開始セルの近く(チェビシェフ距離が一番小さい空きセル)に置く */
+function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<string>): void {
+  marketStallDiscount = false;
+  marketStallHaggleUsed = false;
+  marketStallQuiz = null;
+  let cell: { r: number; c: number } | null = null;
+  for (let d = 1; d < Math.max(cols, rows) && !cell; d++) {
+    for (let r = 0; r < rows && !cell; r++) {
+      for (let c = 0; c < cols && !cell; c++) {
+        if (Math.max(Math.abs(r), Math.abs(c)) !== d) continue;
+        if (used.has(`${r},${c}`)) continue;
+        cell = { r, c };
+      }
+    }
+  }
+  if (!cell) return;
+  used.add(`${cell.r},${cell.c}`);
+  const x = cellToWorldX(cell.c), z = cellToWorldZ(cell.r);
+  const stall = buildMarketStallProp();
+  stall.position.set(x, 0, z);
+  scene.add(stall);
+  stageDecorations.push(stall);
+  // 店主は屋台の奥に立つマカロンの精(クリア後に仲間になる精と同族)
+  const vendor = buildMacaronSprite();
+  vendor.position.set(x, 0, z - 0.55);
+  scene.add(vendor);
+  stageDecorations.push(vendor);
+  registerLateStageInteractable({
+    x, z, radius: 1.9,
+    hint: 'Zをおして 屋台で かいもの',
+    onUse: () => openMarketStallIntro(),
+  });
+}
+
+/** 104: 重力の渦(1つ目)の上に、浮かぶ星くずカプセルを置く */
+function setupStarCapsule(): void {
+  const zone = lateStageDriftZones[0];
+  if (!zone) return;
+  const capsule = buildStarCapsuleProp();
+  capsule.position.set(zone.x, 1.7, zone.z);
+  scene.add(capsule);
+  stageDecorations.push(capsule);
+  const it: LateStageInteractable = {
+    x: zone.x, z: zone.z, radius: 3.2,
+    hint: 'Zをおして カプセルを あける',
+    mesh: capsule, baseY: 1.7,
+    onUse: () => {},
+  };
+  it.onUse = () => {
+    it.done = true;
+    if (capsule.parent) capsule.parent.remove(capsule);
+    coins += 150;
+    if (typeof consumables !== 'undefined') { consumables.potion++; consumables.mpPotion++; }
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+    if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+    if (typeof window.showDialogue === 'function') {
+      window.showDialogue([
+        { name: '星くずカプセル', text: '重力の渦に乗って、浮かぶカプセルに手が届いた！' },
+        { name: '星くずカプセル', text: '中身: コイン 150まい / きずぐすり 1こ / MPのくすり 1こ' },
+      ]);
+    } else if (typeof window.showToast === 'function') {
+      window.showToast('カプセルを開けた！ コイン+150、きずぐすり+1、MPのくすり+1');
+    }
+    if (typeof saveGame === 'function') saveGame(false);
+  };
+  registerLateStageInteractable(it);
+}
+
+/* ---------------------------------------------------------
+   市場の屋台モーダル(2026/12/04 追加)
+   実りの物々交換モーダル(ensureHarvestTradeModal)と同じ「コードで作るモーダル」の流儀。
+   値引き交渉: 豆知識クイズ(getRandomQuizQuestion)に正解すると、そのフロアの間だけ半額。
+   交渉は1フロア1回まで(開き直しでの稼ぎ直しを防ぐ)。
+--------------------------------------------------------- */
+let marketStallOpen = false;
+let marketStallDiscount = false;
+let marketStallHaggleUsed = false;
+let marketStallQuiz: { quiz: any; answered: boolean; correct: boolean } | null = null;
+
+const MARKET_STALL_ITEMS: Array<{ id: string; name: string; desc: string; basePrice: () => number; grant: () => string }> = [
+  { id: 'potion', name: 'きずぐすり', desc: 'HPを回復する 旅の基本どうぐ', basePrice: () => POTION_PRICE,
+    grant: () => { if (typeof consumables !== 'undefined') consumables.potion++; return 'きずぐすりを 買った！'; } },
+  { id: 'mpPotion', name: 'MPのくすり', desc: 'MPを回復する。とくぎを たくさん使いたい時に', basePrice: () => MP_POTION_PRICE,
+    grant: () => { if (typeof consumables !== 'undefined') consumables.mpPotion++; return 'MPのくすりを 買った！'; } },
+  { id: 'revive', name: 'ふっかつのくすり', desc: '倒れた仲間を ふっかつさせる お守り', basePrice: () => REVIVE_PRICE,
+    grant: () => { if (typeof consumables !== 'undefined') consumables.revive++; return 'ふっかつのくすりを 買った！'; } },
+  { id: 'bait', name: 'えさ ×5', desc: '釣りに使う えさ 5こセット', basePrice: () => BAIT_REFILL_PRICE,
+    grant: () => { baitCount += BAIT_REFILL_AMOUNT; (window as any).baitCount = baitCount; return `えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`; } },
+];
+
+function marketStallPrice(base: number): number {
+  return marketStallDiscount ? Math.max(1, Math.ceil(base / 2)) : base;
+}
+
+function openMarketStallIntro(): void {
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue([
+      { name: '屋台のマカロンの精', text: 'いらっしゃい！ おかし工房の市場の屋台だよ' },
+      { name: '屋台のマカロンの精', text: '旅のどうぐを売っているよ。豆知識クイズで値引き交渉もできるから、やってみてね' },
+    ], () => openMarketStallModal());
+  } else {
+    openMarketStallModal();
+  }
+}
+
+function ensureMarketStallModal(): HTMLElement {
+  let modal = document.getElementById('market-stall-modal');
+  if (modal) return modal;
+  modal = document.createElement('div');
+  modal.id = 'market-stall-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-label', '市場の屋台');
+  modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(20,10,4,0.55);';
+  modal.innerHTML = '<div id="market-stall-box" style="max-width:520px; width:92%; max-height:86vh; overflow-y:auto; background:var(--panel-bg, #fff8ee); border-radius:14px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.35);"></div>';
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeMarketStallModal(); });
+  document.body.appendChild(modal);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal && modal.style.display === 'flex') closeMarketStallModal();
+  });
+  return modal;
+}
+
+function stallEscapeHtml(s: string): string {
+  return typeof (window as any).escapeHtml === 'function' ? (window as any).escapeHtml(s) : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+function renderMarketStallModal(): void {
+  const boxEl = document.getElementById('market-stall-box');
+  if (!boxEl) return;
+  const rows = MARKET_STALL_ITEMS.map(item => {
+    const price = marketStallPrice(item.basePrice());
+    const ok = coins >= price;
+    return `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(0,0,0,0.08);">
+      <div><div style="font-weight:700;">${item.name}</div>
+      <div style="font-size:0.85em; opacity:0.75;">${item.desc}</div></div>
+      <button type="button" class="btn" ${ok ? '' : 'disabled'} onclick="buyMarketStallItem('${item.id}')">${price} コイン</button>
+    </div>`;
+  }).join('');
+  let haggle = '';
+  if (marketStallDiscount) {
+    haggle = '<p style="color:#2e7d32; font-weight:700;">値引き交渉せいこう！ このフロアの間は 全品 半額だよ</p>';
+  } else if (!marketStallHaggleUsed) {
+    haggle = '<button type="button" class="btn" onclick="startMarketStallHaggle()">値引き交渉に挑戦（豆知識クイズ・1フロア1回）</button>';
+  } else if (marketStallQuiz && !marketStallQuiz.answered) {
+    const q = marketStallQuiz.quiz;
+    haggle = `<div><p style="font-weight:700;">${stallEscapeHtml(q.question)}</p>` +
+      q.options.map((opt: string) => `<button type="button" class="btn" style="display:block; width:100%; margin:4px 0;" onclick="answerMarketStallQuiz(this)">${stallEscapeHtml(opt)}</button>`).join('') + '</div>';
+  } else {
+    haggle = '<p style="opacity:0.75;">値引き交渉は このフロアでは おしまい。また来てね</p>';
+  }
+  if (marketStallQuiz && marketStallQuiz.answered) {
+    const q = marketStallQuiz.quiz;
+    haggle += marketStallQuiz.correct
+      ? `<p style="color:#2e7d32; font-weight:700;">せいかい！「${stallEscapeHtml(q.correctTitle)}」</p>`
+      : `<p>ざんねん…正解は「${stallEscapeHtml(q.correctAnswer)}」だったよ</p>`;
+    if (typeof (window as any).quizContentHtml === 'function') haggle += (window as any).quizContentHtml(q.correctContent);
+  }
+  boxEl.innerHTML =
+    '<h2 style="margin:0 0 6px;">市場の屋台</h2>' +
+    `<p style="margin:0 0 8px;">店主: マカロンの精　/　てもち: ${coins} コイン</p>` +
+    haggle +
+    `<div>${rows}</div>` +
+    '<button type="button" class="btn" style="margin-top:12px;" onclick="closeMarketStallModal()">とじる</button>';
+}
+
+function openMarketStallModal(): void {
+  const modal = ensureMarketStallModal();
+  marketStallOpen = true;
+  renderMarketStallModal();
+  modal.style.display = 'flex';
+}
+
+function closeMarketStallModal(): void {
+  const modal = document.getElementById('market-stall-modal');
+  if (modal) modal.style.display = 'none';
+  marketStallOpen = false;
+}
+(window as any).closeMarketStallModal = closeMarketStallModal;
+
+function buyMarketStallItem(id: string): void {
+  const item = MARKET_STALL_ITEMS.find(i => i.id === id);
+  if (!item) return;
+  const price = marketStallPrice(item.basePrice());
+  if (coins < price) {
+    if (typeof window.showToast === 'function') window.showToast('コインが たりないよ！');
+    return;
+  }
+  coins -= price;
+  const message = item.grant();
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  if (typeof window.showToast === 'function') window.showToast(message);
+  if (typeof saveGame === 'function') saveGame(false);
+  renderMarketStallModal();
+}
+(window as any).buyMarketStallItem = buyMarketStallItem;
+
+function startMarketStallHaggle(): void {
+  if (marketStallHaggleUsed || marketStallDiscount) return;
+  const quiz = typeof getRandomQuizQuestion === 'function' ? getRandomQuizQuestion() : null;
+  if (!quiz) return;
+  marketStallHaggleUsed = true;
+  marketStallQuiz = { quiz, answered: false, correct: false };
+  renderMarketStallModal();
+}
+(window as any).startMarketStallHaggle = startMarketStallHaggle;
+
+function answerMarketStallQuiz(btn: HTMLElement): void {
+  if (!marketStallQuiz || marketStallQuiz.answered) return;
+  const chosen = btn.textContent || '';
+  marketStallQuiz.answered = true;
+  marketStallQuiz.correct = chosen === marketStallQuiz.quiz.correctAnswer;
+  if (marketStallQuiz.correct) {
+    marketStallDiscount = true;
+    if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
+  } else if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') {
+    SFX.captureFail();
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  renderMarketStallModal();
+}
+(window as any).answerMarketStallQuiz = answerMarketStallQuiz;
+
 
 /* ---------------------------------------------------------
    飾り・小物の当たり判定 (2026/11/25 追加)
@@ -939,9 +1260,19 @@ function runEventWarehouseFinale(next: () => void) {
 function runEventWreckFinale(next: () => void) {
   const done = () => {
     let messages: string[] = [];
-    if (typeof window.grantEventWreckClearRewards === 'function') messages = window.grantEventWreckClearRewards().messages;
+    let firstClear = false;
+    if (typeof window.grantEventWreckClearRewards === 'function') {
+      const rewardResult = window.grantEventWreckClearRewards();
+      messages = rewardResult.messages;
+      firstClear = !!rewardResult.firstClear;
+    }
+    // 2026/12/04 追加(海賊ステージ作り替え): 周回の出来(撃破数・被ダメージ)でランク報酬を足す。
+    // また、初回クリアで「船長の宝箱」を開けずに来た場合は、ここで中身を保証する
+    // (宝物庫で開けた場合は二重に渡さない)。どちらも今回の航行を数えている時だけ。
+    messages = [...messages, ...grantShip101RankRewards(firstClear)];
     grantRecruitByName('ブルーチーズの精', 'event-wreck-cheese-joined');
     if (typeof window.showToast === 'function') messages.forEach(m => window.showToast(m));
+    ship101Run.active = false;
     next();
   };
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage101FinalVictory) {
@@ -1017,6 +1348,630 @@ function setupLateStage(no: number) {
   }
 }
 
+/* =========================================================
+   2026/12/04 追加(海賊ステージ作り替え): ステージ101「カビた難破船」の手作り3エリア構成。
+   甲板(大砲と大波の主戦場)→ 船室(甲板の海賊を3体倒すと扉が開く)→ 宝物庫(宝の山の前に船長)。
+   ランダム迷路だった頃の setupLateStageFloor1(101) を置き換える。座標系は従来の
+   7列×13行(CELL=5)の床のまま: 甲板 z 12.5〜32.5 / 船室 z -7.5〜12.5 / 宝物庫 z -32.5〜-7.5。
+   セーブ互換: 解放・クリア回数・章カウンタは eventGardenProgress 側で従来どおり。
+   周回の出来(撃破数・被ダメージ)は ship101Run にだけ持ち、セーブには入れない。
+--------------------------------------------------------- */
+const SHIP101_TREASURE_Z = -7.5;   // 船室と宝物庫の仕切りの z
+const SHIP101_DECK_KILLS_TO_OPEN = 3;
+
+interface Ship101RunState {
+  active: boolean;
+  defeats: number;
+  damageTaken: number;
+  battleStartHp: Map<any, number>;
+  chestOpened: boolean;
+}
+let ship101Run: Ship101RunState = { active: false, defeats: 0, damageTaken: 0, battleStartHp: new Map(), chestOpened: false };
+
+interface Ship101TrackedEnemy { ref: any; area: 'deck' | 'cabin'; counted: boolean }
+let ship101Tracked: Ship101TrackedEnemy[] = [];
+let ship101DoorHandle: MazeRemovableWallHandle | null = null;
+let ship101DoorMesh: any = null;
+let ship101DoorOpen = false;
+let ship101BarricadeHandle: MazeRemovableWallHandle | null = null;
+let ship101BarricadeMeshes: any[] = [];
+let ship101TreasureToastShown = false;
+let ship101InteractCooldownUntil = 0;
+let ship101HintUntil = 0;
+
+interface Ship101Interactable {
+  x: number; z: number; radius: number; hint: string;
+  active: () => boolean;
+  action: () => void;
+}
+let ship101Interactables: Ship101Interactable[] = [];
+
+interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean }
+let ship101Washups: Ship101Washup[] = [];
+
+/** 実り(野いちご・木の実)を堆肥の保存状態へ足す(event-stage.ts の報酬と同じ経路) */
+function addShip101Fruit(berries: number, nuts: number): void {
+  if (typeof window.getCompostSaveState !== 'function' || typeof window.restoreCompostSaveState !== 'function') return;
+  const state = window.getCompostSaveState();
+  state.berries += berries;
+  state.nuts += nuts;
+  window.restoreCompostSaveState(state);
+}
+
+function ship101Toast(text: string): void {
+  if (typeof window.showToast === 'function') window.showToast(text);
+}
+
+function ship101Sfx(name: string): void {
+  const sfx = (window as any).SFX;
+  if (sfx && typeof sfx[name] === 'function') sfx[name]();
+}
+
+/* ---------- 小物 ---------- */
+function buildShip101Mast(x: number, z: number): any {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, flatShading: true, roughness: 0.85 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 7.6, 8), wood);
+  pole.position.y = 3.8;
+  pole.castShadow = true;
+  g.add(pole);
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.18), wood);
+  cross.position.y = 5.6;
+  g.add(cross);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x2f8f6f, flatShading: true, roughness: 0.8 }));
+  flag.position.set(0.62, 6.9, 0);
+  g.add(flag);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 0.5, 8), wood);
+  base.position.y = 0.25;
+  g.add(base);
+  g.position.set(x, 0, z);
+  if (window.scene) window.scene.add(g);
+  stageDecorations.push(g);
+  return g;
+}
+
+function buildShip101Cannon(x: number, z: number, rotY: number): any {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x54382a, flatShading: true, roughness: 0.85 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3a3a44, flatShading: true, metalness: 0.55, roughness: 0.45 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 1.0), wood);
+  base.position.y = 0.35;
+  g.add(base);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 1.25, 10), iron);
+  barrel.rotation.x = Math.PI / 2 - 0.12;
+  barrel.position.set(0, 0.78, -0.15);
+  g.add(barrel);
+  [-1, 1].forEach((side) => {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.09, 10), wood);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(side * 0.72, 0.3, 0.25);
+    g.add(wheel);
+  });
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  if (window.scene) window.scene.add(g);
+  stageDecorations.push(g);
+  return g;
+}
+
+function buildShip101Barrel(x: number, z: number, scale = 1): any {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, flatShading: true, roughness: 0.85 });
+  const band = new THREE.MeshStandardMaterial({ color: 0xc9a227, flatShading: true, metalness: 0.4, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.95, 10), wood);
+  body.position.y = 0.48;
+  body.castShadow = true;
+  g.add(body);
+  [0.22, 0.74].forEach((y) => {
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.07, 10), band);
+    ring.position.y = y;
+    g.add(ring);
+  });
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  if (window.scene) window.scene.add(g);
+  stageDecorations.push(g);
+  return g;
+}
+
+function buildShip101Crates(x: number, z: number): any {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x9a7443, flatShading: true, roughness: 0.9 });
+  const crate1 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.0, 1.5), wood);
+  crate1.position.y = 0.5;
+  crate1.castShadow = true;
+  g.add(crate1);
+  const crate2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 1.1), wood);
+  crate2.position.set(0.15, 1.4, 0.1);
+  crate2.rotation.y = 0.4;
+  g.add(crate2);
+  const crate3 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), wood);
+  crate3.position.set(-1.15, 0.35, 0.55);
+  g.add(crate3);
+  g.position.set(x, 0, z);
+  if (window.scene) window.scene.add(g);
+  stageDecorations.push(g);
+  return g;
+}
+
+function buildShip101TreasurePile(x: number, z: number): any {
+  const g = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd9a13c, flatShading: true, metalness: 0.55, roughness: 0.35 });
+  const mound = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.5, 12), gold);
+  mound.position.y = 0.75;
+  g.add(mound);
+  for (let i = 0; i < 7; i++) {
+    const coin = new THREE.Mesh(new THREE.SphereGeometry(0.22 + (i % 3) * 0.07, 8, 6), gold);
+    const a = i * 2.4;
+    coin.position.set(Math.cos(a) * (1.2 + (i % 2) * 0.5), 0.35 + (i % 3) * 0.35, Math.sin(a) * (1.2 + (i % 2) * 0.5));
+    g.add(coin);
+  }
+  const gemColors = [0xff5a6f, 0x5be0b8, 0x7dc4ff];
+  gemColors.forEach((color, i) => {
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial({ color }));
+    gem.position.set((i - 1) * 0.85, 1.55 + (i % 2) * 0.2, 0.3 - (i % 2) * 0.5);
+    g.add(gem);
+  });
+  g.position.set(x, 0, z);
+  if (window.scene) window.scene.add(g);
+  stageDecorations.push(g);
+  return g;
+}
+
+function buildShip101Door(x: number, z: number): any {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x54382a, flatShading: true, roughness: 0.85 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3a2718, flatShading: true, roughness: 0.9 });
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.1, 0.24), wood);
+  panel.position.y = 1.55;
+  g.add(panel);
+  [0.8, 1.6, 2.4].forEach((y) => {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.16, 0.3), dark);
+    beam.position.y = y;
+    g.add(beam);
+  });
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd9b84a, flatShading: true, metalness: 0.6, roughness: 0.35 }));
+  knob.position.set(1.15, 1.5, 0.2);
+  g.add(knob);
+  g.position.set(x, 0, z);
+  if (window.scene) window.scene.add(g);
+  stageDecorations.push(g);
+  return g;
+}
+
+function ship101Plaque(lines: { text: string; size: number; color: string }[], x: number, y: number, z: number, rotY = 0): void {
+  if (typeof (window as any).buildAltarPlaque !== 'function') return;
+  const plaque = (window as any).buildAltarPlaque(lines, '#3a2c1c', '#d9b84a', 2.2, 0.62);
+  plaque.position.set(x, y, z);
+  plaque.rotation.y = rotY;
+  if (window.scene) window.scene.add(plaque);
+  stageDecorations.push(plaque);
+}
+
+/* ---------- セットアップ ---------- */
+function setupStage101Ship(): void {
+  const t = lateStageTheme(101);
+  currentStageNo = 101;
+  currentMapMode = 'stage';
+  setLateStageGuide(t.floorGuide);
+  if (typeof playBgm === 'function') playBgm(getStageBgm(101));
+
+  withSeededRandom(t.floorSeed, () => {
+    clearStageObjects();
+    applyStageMazeSize(101);
+    setupMazeFloor();
+    setLateStageAtmosphere(101);
+    wallMat.color.setHex(t.wall);
+    mazeFloorMat.color.setHex(t.floor);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none';
+
+    // 周回トラッキングと船内ギミックの状態を、入るたびに最初からにする(セーブには入れない)。
+    ship101Run = { active: true, defeats: 0, damageTaken: 0, battleStartHp: new Map(), chestOpened: false };
+    ship101Tracked = [];
+    ship101Interactables = [];
+    ship101Washups = [];
+    ship101DoorOpen = false;
+    ship101BarricadeMeshes = [];
+    ship101TreasureToastShown = false;
+
+    // 船体(外周の壁)。床は 7×13 セル = x ±17.5 / z ±32.5。
+    addWallSegment(0, -32.5, 35.5, WALL_THICKNESS);
+    addWallSegment(0, 32.5, 35.5, WALL_THICKNESS);
+    addWallSegment(-17.5, 0, WALL_THICKNESS, 65.5);
+    addWallSegment(17.5, 0, WALL_THICKNESS, 65.5);
+    // 甲板⇔船室の仕切り(z=12.5)。中央の扉(幅3)だけ開閉する。
+    addWallSegment(-9.5, SHIP101_DECK_Z, 16, WALL_THICKNESS);
+    addWallSegment(9.5, SHIP101_DECK_Z, 16, WALL_THICKNESS);
+    ship101DoorHandle = addRemovableWallSegment(0, SHIP101_DECK_Z, 3, WALL_THICKNESS);
+    ship101DoorMesh = buildShip101Door(0, SHIP101_DECK_Z);
+    ship101Plaque([{ text: '船室', size: 30, color: '#ffe9b0' }], 0, 3.6, SHIP101_DECK_Z + 0.4);
+    // 船室⇔宝物庫の仕切り(z=-7.5)。中央は開いたアーチ(幅4.5)。
+    addWallSegment(-9.75, SHIP101_TREASURE_Z, 15.5, WALL_THICKNESS);
+    addWallSegment(9.75, SHIP101_TREASURE_Z, 15.5, WALL_THICKNESS);
+    // 貨物室(甲板の南西)。北の壁と東の壁で囲み、東の出入口を樽のバリケードで塞ぐ。
+    addWallSegment(-14.25, 23.5, 6.5, WALL_THICKNESS);
+    addWallSegment(-11, 26.25, WALL_THICKNESS, 5.5);
+    addWallSegment(-11, 31.75, WALL_THICKNESS, 1.5);
+    ship101BarricadeHandle = addRemovableWallSegment(-11, 30, WALL_THICKNESS, 2);
+    ship101BarricadeMeshes = [buildShip101Barrel(-11, 29.4), buildShip101Barrel(-11, 30.6), buildShip101Barrel(-11, 30, 0.9)];
+    ship101BarricadeMeshes[2]!.position.y = 0.95;
+
+    // 甲板の小物: マスト2本(大波の安全地帯)、荷物台(安全地帯)、大砲2門、樽と木箱。
+    const mastW = buildShip101Mast(-10, 19);
+    const mastE = buildShip101Mast(10, 19);
+    const platform = buildShip101Crates(12.5, 27.5);
+    buildShip101Crates(-15.5, 14.5);
+    buildShip101Barrel(15.5, 22.5);
+    buildShip101Barrel(-15.8, 29.5);
+    const cannonA = buildShip101Cannon(-4, 28, -Math.PI / 2);   // バリケード狙い(西向き)
+    const cannonB = buildShip101Cannon(5, 27, Math.PI);          // 甲板の敵狙い(北向き)
+    // 船室の小物: 机(船長の日誌)と棚代わりの木箱。
+    const desk = buildShip101Crates(13, 6);
+    desk.scale.setScalar(0.8);
+    ship101Plaque([{ text: '船長の日誌', size: 26, color: '#ffe9b0' }], 13, 2.2, 6);
+    buildShip101Barrel(-13, 9);
+    buildShip101Barrel(14.5, -4);
+    // 宝物庫: 宝の山と、その前に立つ船長。金の延べ棒っぽい木箱も脇に。
+    const pile = buildShip101TreasurePile(0, -27);
+    const captainIdx = ENEMY_TYPES.findIndex((e: any) => e.name === 'カビカビ船長');
+    let captainFigure: any = null;
+    if (captainIdx >= 0 && typeof ENEMY_TYPES[captainIdx]!.build === 'function') {
+      captainFigure = ENEMY_TYPES[captainIdx]!.build();
+      captainFigure.scale.setScalar(1.55);
+      captainFigure.position.set(0, 0, -20.5);
+      captainFigure.rotation.y = Math.PI; // 入ってくるプレイヤーの方を向く
+      if (window.scene) window.scene.add(captainFigure);
+      stageDecorations.push(captainFigure);
+    }
+    ship101Plaque([{ text: 'カビカビ船長', size: 30, color: '#ffd7d7' }], 0, 4.6, -20.5);
+    const glowProps: any[] = [];
+    [[-14, -29], [14, -29], [-15, -12], [15, -12]].forEach(([gx, gz]) => {
+      const cluster = buildGlowMushroomClusterProp(t.glow);
+      cluster.position.set(gx, 0, gz);
+      if (window.scene) window.scene.add(cluster);
+      stageDecorations.push(cluster);
+      glowProps.push(cluster);
+    });
+
+    // プレイヤーは甲板の南(入口)から。
+    player.position.set(0, 0, 29);
+    player.rotation.y = Math.PI;
+    fieldPartyModels.forEach((m, i) => m.position.set((i - 1) * 0.7, 0, Math.min(29 + 1.3 * (i + 1), 31.4)));
+
+    // 敵の配置(エリアごとに役割を分ける)。単一種のプールは天候の置き換えを受けない。
+    const idxByName = (name: string) => ENEMY_TYPES.findIndex((e: any) => e.name === name);
+    const pirate = idxByName('カビパン海賊');
+    const gunner = idxByName('カビみかん砲手');
+    const lookout = idxByName('カビハム見張り');
+    const spawnTracked = (idx: number, x: number, z: number, area: 'deck' | 'cabin') => {
+      if (idx < 0) return;
+      const before = enemies.length;
+      spawnEnemy(x, z, [idx]);
+      if (enemies.length > before) ship101Tracked.push({ ref: enemies[enemies.length - 1], area, counted: false });
+    };
+    // 甲板: 見張り×2・砲手×2・海賊×1
+    spawnTracked(lookout, 8, 26, 'deck');
+    spawnTracked(lookout, -6, 17.5, 'deck');
+    spawnTracked(gunner, 12, 15.5, 'deck');
+    spawnTracked(gunner, -13, 15, 'deck');
+    spawnTracked(pirate, 2, 21, 'deck');
+    // 船室: 海賊×2・見張り×1
+    spawnTracked(pirate, -8, 4, 'cabin');
+    spawnTracked(pirate, 8, 8, 'cabin');
+    spawnTracked(lookout, 0, -3, 'cabin');
+
+    spawnHealSpot(0, 2);
+    // 宝物庫の手前(船長の前)が対決の入口。既存のボスゲート→アリーナの流れを使う。
+    spawnBossGate(0, -23, {
+      label: 'カビカビ船長に 立ち向かいますか？',
+      desc: '宝の山を守る船長が、こちらを にらんでいる',
+      nextAction: () => setupLateStageBossArena(101),
+    });
+    // 宝箱: 貨物室(通常箱・固定ID)と船室(通常箱・固定ID)。
+    if (typeof spawnChest === 'function') {
+      spawnChest(-14.5, 28, false, 'stage101-cargo-chest');
+      spawnChest(-13, -4, false, 'stage101-cabin-chest');
+    }
+
+    configureLateStageEventMechanic(101, [], 7, 13, new Set<string>());
+
+    // 当たり判定をつけても行けなくならない地点: 出発点・扉・回復・宝箱・日誌・対決の入口。
+    eventPropKeyPoints = [
+      { x: 0, z: 29 }, { x: 0, z: 20 }, { x: 0, z: SHIP101_DECK_Z },
+      { x: 0, z: 2 }, { x: 0, z: -3 }, { x: 13, z: 6 },
+      { x: -14.5, z: 28 }, { x: -13, z: -4 }, { x: 7, z: -24 }, { x: 0, z: -23 }, { x: 0, z: -15 },
+    ];
+    addPropObstaclesFor([mastW, mastE, platform, cannonA, cannonB, pile, ...glowProps]);
+    if (captainFigure) addPropObstaclesFor([captainFigure]);
+
+    registerShip101Interactables();
+  });
+
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage101FloorIntro) {
+    scopedStoryTimeout(() => showDialogueOnce('stage101FloorIntro', (STORY as any).stage101FloorIntro), 400);
+  }
+}
+
+/* ---------- 101専用の調べもの・仕掛け ---------- */
+function buildShip101CaptainChest(x: number, z: number): any {
+  const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
+  // 金の宝箱の見た目(spawnChest の金箱と同じ色づけ)
+  mesh.traverse((child: any) => {
+    if (!child.material?.color) return;
+    child.material.color.setHex(child.material.color.getHex() === 0xd9a13c ? 0xffd447 : 0xb87818);
+    child.material.emissive?.setHex(0x4a2600);
+    if (child.material.emissiveIntensity !== undefined) child.material.emissiveIntensity = 0.35;
+  });
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  stageDecorations.push(mesh);
+  return mesh;
+}
+
+function registerShip101Interactables(): void {
+  // 船室の扉(閉じている間だけ)。あと何体倒せば開くかを教える。
+  ship101Interactables.push({
+    x: 0, z: SHIP101_DECK_Z, radius: 2.4, hint: 'Z / Enter で 扉をしらべる',
+    active: () => !ship101DoorOpen,
+    action: () => {
+      const left = Math.max(0, SHIP101_DECK_KILLS_TO_OPEN - countShip101DeckDefeats());
+      ship101Toast(left > 0
+        ? `船室の扉は かたく閉ざされている。甲板の海賊を あと${left}体 倒すと 開きそうだ`
+        : '船室の扉が 開いている');
+    },
+  });
+  // 大砲A: 貨物室のバリケードを壊す(1回だけ)。
+  ship101Interactables.push({
+    x: -4, z: 28, radius: 2.3, hint: 'Z / Enter で 大砲を撃つ',
+    active: () => !!ship101BarricadeHandle,
+    action: () => {
+      ship101Sfx('hitBig');
+      if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(900);
+      if (ship101BarricadeHandle) {
+        removeRemovableWallSegment(ship101BarricadeHandle);
+        ship101BarricadeHandle = null;
+      }
+      ship101BarricadeMeshes.forEach((m) => {
+        if (window.scene) window.scene.remove(m);
+        stageDecorations = stageDecorations.filter((d: any) => d !== m);
+      });
+      ship101BarricadeMeshes = [];
+      ship101Toast('大砲が 火を吹いた！ 貨物室のバリケードが 吹き飛んだ！');
+    },
+  });
+  // 大砲B: 甲板の敵を1体、遠くから倒す(1回だけ)。倒した分は扉の条件にも数える。
+  let cannonBUsed = false;
+  ship101Interactables.push({
+    x: 5, z: 27, radius: 2.3, hint: 'Z / Enter で 大砲を撃つ',
+    active: () => !cannonBUsed,
+    action: () => {
+      const target = ship101Tracked
+        .filter((tr) => tr.area === 'deck' && tr.ref && tr.ref.alive)
+        .sort((a, b) => Math.hypot(a.ref.mesh.position.x - 5, a.ref.mesh.position.z - 27)
+          - Math.hypot(b.ref.mesh.position.x - 5, b.ref.mesh.position.z - 27))[0];
+      if (!target) { ship101Toast('ねらえる敵が 甲板にいない'); return; }
+      cannonBUsed = true;
+      ship101Sfx('hitBig');
+      if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(900);
+      target.ref.alive = false;
+      if (window.scene && target.ref.mesh) window.scene.remove(target.ref.mesh);
+      ship101Toast(`大砲が ${target.ref.type?.name || '海賊'} を 吹き飛ばした！`);
+    },
+  });
+  // 船長の日誌(船室の机)。何度でも読める。
+  ship101Interactables.push({
+    x: 13, z: 6, radius: 2.3, hint: 'Z / Enter で 日誌を読む',
+    active: () => true,
+    action: () => {
+      if (typeof window.showDialogue !== 'function') return;
+      window.showDialogue([
+        '船長の日誌が、開いたまま残されている。',
+        { name: '船長の日誌', text: '「……ワシらは、食べてもらえる日を 待っていただけなのに。冷蔵庫の奥、棚の奥、弁当箱の ふたの裏……。忘れられた場所で、カビだけが 育っていった」' },
+        { name: '船長の日誌', text: '「カビは 見える所だけじゃない。根っこは 奥まで 入りこんでいる。だから、カビが見えた食べ物は、もったいなくても 食べちゃいけない。それが ワシらからの 警告だ」' },
+        { name: 'あなた', text: '（傷む前に食べきる。とっておくなら、冷やす・干す・ぴっちり包む。……日誌の最後に、そう書き足しておこう）' },
+      ]);
+    },
+  });
+  // 船長の宝箱(宝物庫の金の宝箱)。今回の航行で1回だけ開けられる。
+  const chestMesh = buildShip101CaptainChest(7, -24);
+  ship101Interactables.push({
+    x: 7, z: -24, radius: 2.3, hint: 'Z / Enter で 船長の宝箱を開ける',
+    active: () => !ship101Run.chestOpened,
+    action: () => openShip101CaptainChest(chestMesh),
+  });
+}
+
+/** 船長の宝箱を開ける。初回の航行は固定の中身(レア消費アイテム+実り大量)、周回は抽選。 */
+function openShip101CaptainChest(mesh: any): void {
+  if (ship101Run.chestOpened) return;
+  ship101Run.chestOpened = true;
+  ship101Sfx('goldChest');
+  if (mesh) mesh.rotation.y += 0.6;
+  const firstRun = !(typeof eventGardenProgress !== 'undefined' && eventGardenProgress && (eventGardenProgress as any).wreckClears > 0);
+  if (firstRun) {
+    if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    addShip101Fruit(8, 6);
+    ship101Toast('船長の宝箱を開けた！ まんたんぐすり×1 / 野いちご+8 / 木の実+6');
+  } else {
+    const roll = Math.random();
+    if (roll < 0.4) {
+      addShip101Fruit(5, 4);
+      ship101Toast('船長の宝箱を開けた！ 実りの山だった！ 野いちご+5 / 木の実+4');
+    } else if (roll < 0.75) {
+      const coins = 700;
+      if (typeof window.coins === 'number') window.coins += coins;
+      if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+      ship101Toast(`船長の宝箱を開けた！ 金貨の山だった！ +${coins}G`);
+    } else {
+      if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+      addShip101Fruit(2, 0);
+      ship101Toast('船長の宝箱を開けた！ まんたんぐすり×1 / 野いちご+2');
+    }
+  }
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+}
+
+/** 甲板で倒した(捕獲した・大砲で倒した)敵の数 */
+function countShip101DeckDefeats(): number {
+  return ship101Tracked.filter((tr) => tr.area === 'deck' && tr.counted).length;
+}
+
+function openShip101CabinDoor(): void {
+  ship101DoorOpen = true;
+  if (ship101DoorHandle) {
+    removeRemovableWallSegment(ship101DoorHandle);
+    ship101DoorHandle = null;
+  }
+  if (ship101DoorMesh && window.scene) {
+    window.scene.remove(ship101DoorMesh);
+    stageDecorations = stageDecorations.filter((d: any) => d !== ship101DoorMesh);
+    ship101DoorMesh = null;
+  }
+  ship101Sfx('warp');
+  setLateStageGuide('難破船：船室が開いた！ 奥の宝物庫で 船長が待っている');
+  ship101Toast('船室の扉が開いた！ 奥へ進もう');
+}
+
+/** 大波が引いたあと: 甲板に実りや小コイン入りの樽が流れ着く(同時に最大4つ) */
+function onShip101WaveFinished(): void {
+  if (!ship101Run.active || currentMapMode !== 'stage') return;
+  ship101Washups = ship101Washups.filter((w) => !w.taken);
+  for (let i = 0; i < 2 && ship101Washups.length < 4; i++) {
+    const x = -13 + Math.random() * 26;
+    const z = 20 + Math.random() * 10;
+    const mesh = buildShip101Barrel(x, z, 0.9);
+    ship101Washups.push({ mesh, x, z, taken: false });
+  }
+  if (ship101Washups.length) ship101Toast('波が 樽を運んできた！ 近づくと 中身が手に入る');
+}
+
+/** 101の毎フレーム更新(updateLateStageEventMechanic から呼ばれる) */
+function updateShip101(_dt: number): void {
+  if (!ship101Run.active || currentStageNo !== 101 || currentMapMode !== 'stage') return;
+
+  // 敵の撃破を数える(戦闘で倒した・捕獲した・大砲で倒した、すべて alive=false で分かる)。
+  for (const tr of ship101Tracked) {
+    if (tr.counted || !tr.ref || tr.ref.alive) continue;
+    tr.counted = true;
+    ship101Run.defeats++;
+    if (tr.area === 'deck' && !ship101DoorOpen) {
+      const n = countShip101DeckDefeats();
+      if (n >= SHIP101_DECK_KILLS_TO_OPEN) openShip101CabinDoor();
+      else ship101Toast(`甲板の海賊を倒した！ 船室の扉まで あと${SHIP101_DECK_KILLS_TO_OPEN - n}体`);
+    }
+  }
+
+  const playerRef = (window as any).player;
+  if (!playerRef) return;
+  const px = playerRef.position.x;
+  const pz = playerRef.position.z;
+
+  // 宝物庫に入ったときの案内(1回だけ)
+  if (!ship101TreasureToastShown && pz < SHIP101_TREASURE_Z) {
+    ship101TreasureToastShown = true;
+    ship101Toast('宝物庫だ！ 宝の山の前に、船長が立っている……');
+  }
+
+  // 流れ着いた樽: 近づくと自動で拾う
+  for (const w of ship101Washups) {
+    if (w.taken) continue;
+    if (Math.hypot(px - w.x, pz - w.z) < 1.5) {
+      w.taken = true;
+      if (window.scene) window.scene.remove(w.mesh);
+      stageDecorations = stageDecorations.filter((d: any) => d !== w.mesh);
+      ship101Sfx('pickup');
+      if (Math.random() < 0.6) {
+        const berries = 1 + Math.floor(Math.random() * 2);
+        addShip101Fruit(berries, 0);
+        ship101Toast(`流れ着いた樽を開けた！ 野いちご+${berries}`);
+      } else {
+        const coins = 40 + Math.floor(Math.random() * 51);
+        if (typeof window.coins === 'number') window.coins += coins;
+        if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+        ship101Toast(`流れ着いた樽を開けた！ +${coins}G`);
+      }
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+    }
+  }
+
+  // 調べもの(Z / Enter / Space)。会話・確認・戦闘の最中は反応しない(隠し要素と同じ決まり)。
+  if ((window as any).dialogueOpen || (window as any).confirmDialogOpen || (window as any).battleState) return;
+  const keys = (window as any).keys || {};
+  for (const item of ship101Interactables) {
+    if (!item.active()) continue;
+    if (Math.hypot(px - item.x, pz - item.z) > item.radius) continue;
+    if ((keys['z'] || keys['enter'] || keys[' ']) && performance.now() > ship101InteractCooldownUntil) {
+      ship101InteractCooldownUntil = performance.now() + 900;
+      item.action();
+      return;
+    }
+    if (performance.now() > ship101HintUntil) {
+      ship101HintUntil = performance.now() + 2200;
+      ship101Toast(item.hint);
+    }
+  }
+}
+
+/* ---------- 周回ランク(撃破数・被ダメージ) ---------- */
+function ship101TrackBattleStart(): void {
+  if (!ship101Run.active || currentStageNo !== 101) return;
+  ship101Run.battleStartHp.clear();
+  const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  fighters.forEach((f: any) => ship101Run.battleStartHp.set(f, f.hp));
+}
+function ship101TrackBattleEnd(): void {
+  if (!ship101Run.active || currentStageNo !== 101) return;
+  if (ship101Run.battleStartHp.size === 0) return;
+  const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  fighters.forEach((f: any) => {
+    const start = ship101Run.battleStartHp.get(f);
+    if (typeof start === 'number') ship101Run.damageTaken += Math.max(0, start - Math.max(0, f.hp));
+  });
+  ship101Run.battleStartHp.clear();
+}
+(window as any).ship101TrackBattleStart = ship101TrackBattleStart;
+(window as any).ship101TrackBattleEnd = ship101TrackBattleEnd;
+
+/** ランクの判定(純粋関数。テストからも確認できるよう window に出す) */
+function computeShip101Rank(defeats: number, damageTaken: number): 'S' | 'A' | 'B' {
+  if (defeats >= 8 && damageTaken <= 400) return 'S';
+  if (defeats >= 5 && damageTaken <= 900) return 'A';
+  return 'B';
+}
+(window as any).computeShip101Rank = computeShip101Rank;
+
+/**
+ * クリア時のランク報酬と、初回の「船長の宝箱」の保証(runEventWreckFinale から呼ばれる)。
+ * 今回の航行を数えていないとき(テスト等)は何もしない。戻り値は表示メッセージ。
+ */
+function grantShip101RankRewards(firstClear: boolean): string[] {
+  if (!ship101Run.active) return [];
+  const messages: string[] = [];
+  // 初回: 宝物庫で宝箱を開けずに船長を倒した場合は、ここで中身を渡す(金の宝箱の演出つき)。
+  if (firstClear && !ship101Run.chestOpened) {
+    ship101Run.chestOpened = true;
+    ship101Sfx('goldChest');
+    if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    addShip101Fruit(8, 6);
+    messages.push('船長の宝箱を開けた！ まんたんぐすり×1 / 野いちご+8 / 木の実+6');
+  }
+  const rank = computeShip101Rank(ship101Run.defeats, ship101Run.damageTaken);
+  const table = {
+    S: { coins: 800, berries: 4, nuts: 3 },
+    A: { coins: 400, berries: 2, nuts: 2 },
+    B: { coins: 150, berries: 1, nuts: 1 },
+  } as const;
+  const reward = table[rank];
+  if (typeof window.coins === 'number') window.coins += reward.coins;
+  addShip101Fruit(reward.berries, reward.nuts);
+  if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  messages.push(`難破船ランク【${rank}】！ +${reward.coins}G / 野いちご+${reward.berries} / 木の実+${reward.nuts}（撃破${ship101Run.defeats}体・被ダメージ${ship101Run.damageTaken}）`);
+  return messages;
+}
+
 function setupLateStageFloor1(no: number) {
   // 2026/12/04 変更(eb): ステージ17は迷路ではなく決戦ロード(一本道)。専用の作り方へ分岐する。
   if (no === 17) { setupStage17Road(); return; }
@@ -1026,6 +1981,10 @@ function setupLateStageFloor1(no: number) {
   if (no >= 101 && no <= 104) {
     captureUsesLeft = MAX_CAPTURE_USES;
   }
+  clearLateStageInteractables();
+  // 2026/12/04 変更(海賊ステージ作り替え): 101はランダム迷路をやめ、甲板→船室→宝物庫の
+  // 手作り3エリア構成にした(setupStage101Ship)。102〜104は従来どおり迷路生成。
+  if (no === 101) { setupStage101Ship(); return; }
   const t = lateStageTheme(no);
   currentStageNo = no;
   currentMapMode = 'stage';
@@ -1091,6 +2050,10 @@ function setupLateStageFloor1(no: number) {
     }
 
     configureLateStageEventMechanic(no, grid, cols, rows, used);
+
+    // 2026/12/04 追加: 103は市場の屋台(買い物+値引き交渉)、104は渦の上の星くずカプセル
+    if (no === 103) setupMarketStall(grid, cols, rows, used);
+    if (no === 104) setupStarCapsule();
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
       label: t.gateLabel,

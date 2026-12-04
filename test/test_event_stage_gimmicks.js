@@ -11,9 +11,13 @@ const calculateDrift = loadActualFunction(
 ).invoke;
 const drift = (...args) => JSON.stringify(calculateDrift(...args));
 
-assert.strictEqual(drift(101, 0, 0, 13999, []), '{"dx":0,"dz":0}', '船の波が来る前は流されない');
-assert.strictEqual(drift(101, 0, 0, 14000, []), '{"dx":1.05,"dz":0}', '船の波は予告後に横から押す');
-assert.strictEqual(drift(101, 0, 0, 38000, []), '{"dx":-1.05,"dz":0}', '次の波は反対向きに押す');
+// 2026/12/04 変更(海賊ステージ作り替え): 101の大波は「甲板だけ・入口(南)へ押し流す」に
+// 仕様変更したため、101の検証も新しい仕様に合わせた(102〜104は従来どおり)。
+assert.strictEqual(drift(101, 0, 20, 13999, []), '{"dx":0,"dz":0}', '船の波が来る前は流されない');
+assert.strictEqual(drift(101, 0, 20, 14000, []), '{"dx":0,"dz":3}', '大波は甲板のプレイヤーを入口(南)へ押し流す');
+assert.strictEqual(drift(101, 0, 0, 14000, []), '{"dx":0,"dz":0}', '船室・宝物庫では大波に流されない');
+assert.strictEqual(drift(101, -10, 19, 14000, [{ x: -10, z: 19, r: 2.8 }]), '{"dx":0,"dz":0}', '安全地帯(マストの陰)では流されない');
+assert.strictEqual(drift(101, 0, 20, 38000, []), '{"dx":0,"dz":3}', '次の波も同じく入口へ押し流す(向きは変わらない)');
 
 const belts = [{ x: 0, z: 0, dx: 1, dz: 0 }];
 assert.strictEqual(drift(102, 1, 0, 0, belts), '{"dx":1.2,"dz":0}', '倉庫ベルトは近くのプレイヤーを矢印方向へ運ぶ');

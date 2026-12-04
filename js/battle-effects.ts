@@ -1610,6 +1610,9 @@ const ULTIMATE_WEAPON_CONFIGS = {
   towershield:  { style: 'thrust', color: 0x4a3868 },
   dualspear:    { style: 'thrust', color: 0x8ac0e8 },
   naginata:     { style: 'slash',  color: 0x6fae3f },
+  // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の必殺技「カビの大砲」用。
+  // style は 'smash'(撃ち出す衝撃)に寄せ、武器メッシュは下の buildUltimateWeaponMesh で組む。
+  cannon:       { style: 'smash',  color: 0x3a3a44 },
 };
 
 /** style:'slash'/'thrust'/'smash' 用の一体型武器メッシュを組み立てる */
@@ -1656,6 +1659,30 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
       sub.rotation.z = side * 0.35;
       g.add(sub);
     });
+  } else if (weaponKey === 'cannon') {
+    // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の「カビの大砲」。
+    // 黒い砲身+金の砲口リング+台車。style:'smash' の振りかぶりモーションに合わせ、
+    // 縦向き(砲口が上)に構える形にする(他の武器と同じ作法)。
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.72, 10), mat(color, { metalness: 0.6, roughness: 0.4 }));
+    barrel.position.y = 0.48;
+    g.add(barrel);
+    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.035, 6, 12), mat(0xd4a838, { metalness: 0.7, roughness: 0.3 }));
+    muzzle.rotation.x = Math.PI / 2;
+    muzzle.position.y = 0.84;
+    g.add(muzzle);
+    const breech = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), mat(0x2a2a33, { metalness: 0.5, roughness: 0.45 }));
+    breech.position.y = 0.14;
+    g.add(breech);
+    [-1, 1].forEach(side => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 10), mat(0x6b4a2b, { roughness: 0.75, metalness: 0.05 }));
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * 0.17, 0.1, 0);
+      g.add(wheel);
+    });
+    // カビ弾(砲口の上に浮く、青緑のカビのかたまり)
+    const shot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), glowMat(0x6fe0b8));
+    shot.position.y = 1.0;
+    g.add(shot);
   } else if (weaponKey === 'fist') {
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.4, 8), mat(0x5a3a20, { roughness: 0.75, metalness: 0.05 }));
     arm.position.y = 0.2;

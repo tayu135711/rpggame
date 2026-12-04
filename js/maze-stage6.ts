@@ -51,8 +51,8 @@ function setHarborAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.82;
   if (sun) sun.intensity  = 0.43; // 旧: hemi 0.7 / sun 0.4
-  // 2026/12/02 追加: 時間帯のライティングを重ねる
-  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
+  // 時間帯のライティングは weather-time.ts 側の経路で効いている。
+  // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
 window.setHarborAtmosphere = setHarborAtmosphere;
 

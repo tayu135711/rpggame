@@ -450,6 +450,41 @@ function setupStage2Floor1(): void {
 }
 window.setupStage2Floor1 = setupStage2Floor1;
 
+/**
+ * ステージ2・2階の固定宝箱の置きセルを選ぶ (2026/12/04 判断バッチ)。
+ * 固定宝箱はボス部屋の中に置かない。庭園レイアウトではボスは奥の茶室(3x3)に
+ * おり、単純な「2番目に遠いセル」は同じ茶室内の隣セルになって、宝箱がボス部屋の
+ * 中に入ってしまっていた。ステージ1がドアセルを避けたのと同じ方針で、
+ * ボス部屋(ボスセルのある3x3茶室)のセルと歩けないセルを除いた中で一番遠い
+ * セルを使う。BFS距離で選ぶので到達可能性は保たれる。庭園が作れない小さい
+ * グリッドでは従来の選び方(2番目に遠いセル)に戻す。
+ */
+function pickStage2FixedChestCell(
+  grid: MazeCell[][], cols: number, rows: number,
+  bossCell: { r: number; c: number }, wagashiBlocked: Set<string>,
+): { r: number; c: number; d: number } {
+  const fallback = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
+  if (cols < 7 || rows < 7) return fallback;
+  const roomOrigins = [
+    { r: 0, c: 0 }, { r: 0, c: cols - 3 },
+    { r: rows - 3, c: cols - 3 }, { r: rows - 3, c: 0 },
+  ];
+  const bossRoom = roomOrigins.find(o =>
+    bossCell.r >= o.r && bossCell.r < o.r + 3 && bossCell.c >= o.c && bossCell.c < o.c + 3);
+  if (!bossRoom) return fallback;
+  const distForChest = bfsDistances(grid, cols, rows, 0, 0);
+  let best = { r: 0, c: 0, d: -1 };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (r >= bossRoom.r && r < bossRoom.r + 3 && c >= bossRoom.c && c < bossRoom.c + 3) continue;
+      if (wagashiBlocked.has(`${r},${c}`)) continue;
+      if (r === 0 && c === 0) continue;
+      if (distForChest[r]![c]! > best.d) best = { r, c, d: distForChest[r]![c]! };
+    }
+  }
+  return best.d >= 0 ? best : fallback;
+}
+
 /** ステージ2・2階 */
 function setupStage2Floor2(): void {
   currentStageNo = 2;
@@ -471,8 +506,8 @@ function setupStage2Floor2(): void {
     // setupMazeFloor() の前に回した(理由は1かいと同じ)。
     const grid     = generateWagashiMaze(cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
-    const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
     const wagashiBlocked = wagashiUnwalkableKeys(grid, cols, rows);
+    const deepCell = pickStage2FixedChestCell(grid, cols, rows, bossCell, wagashiBlocked);
     resetExploration(grid, 'ステージ2 (2かい)');
 
     setupMazeFloor();

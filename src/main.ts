@@ -37,6 +37,7 @@ const legacyScripts = [
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる
   'js/battle-coop.ts',
+  'js/battle-skill-log.ts', // 2026/12/04 復活(判断バッチ): 技バランス調査ログの受け側。呼び出し側(戦闘コードの window.skillLog*)だけ残って受け側が無く、ログが一切出なかった
   'js/pvp-battle.ts', 'js/online-room.ts',
   // 2026/10/16 追加: 画質・FPS・まぶしさ・画面のゆれの設定。島/戦闘の描画が出来た後、main.tsの末尾の初回適用より前
   'js/graphics-settings.ts',
@@ -83,6 +84,43 @@ function loadLegacyScriptsInOrder(paths: string[], onEachLoaded: () => void): Pr
   });
 }
 
+/**
+ * 2026/12/04 変更(判断バッチ): スクリプト読み込み失敗時の表示。
+ * 以前は失敗時も起動画面を消してしまい、一部機能が欠けたままタイトル画面が
+ * 操作できてしまった。失敗したら起動画面(#boot-loading-screen)は消さず、
+ * その上にエラーを出して、操作可能なタイトルへは進ませない。
+ * 起動画面自体が無い場合だけ、従来どおり画面上部の帯で知らせる。
+ */
+function showBootLoadError(error: unknown): void {
+  console.error('ゲームの起動に失敗しました', error);
+  const screenEl = document.getElementById('boot-loading-screen');
+  if (screenEl) {
+    let errEl = document.getElementById('boot-loading-error');
+    if (!errEl) {
+      errEl = document.createElement('div');
+      errEl.id = 'boot-loading-error';
+      errEl.setAttribute('role', 'alert');
+      errEl.style.cssText = 'margin-top:14px;max-width:min(420px,86vw);padding:12px 16px;border-radius:10px;background:#b00020;color:#fff;font-size:14px;line-height:1.6;text-align:center;';
+      const msg = document.createElement('div');
+      msg.textContent = '読み込みに失敗しました。再読み込みしてください。';
+      errEl.appendChild(msg);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '再読み込み';
+      btn.style.cssText = 'margin-top:10px;padding:8px 22px;border:none;border-radius:999px;background:#fff;color:#b00020;font-size:14px;font-weight:700;cursor:pointer;';
+      btn.addEventListener('click', () => window.location.reload());
+      errEl.appendChild(btn);
+      screenEl.appendChild(errEl);
+    }
+    return;
+  }
+  const notice = document.createElement('div');
+  notice.setAttribute('role', 'alert');
+  notice.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;padding:12px 16px;background:#b00020;color:#fff;font-size:14px;text-align:center;';
+  notice.textContent = 'ゲームの読み込みに失敗しました。ページを再読み込みしてください。';
+  document.body.appendChild(notice);
+}
+
 async function bootstrap() {
   // 2026/09/16 追加: 「起動時のローディング画面が無い」との指摘を受けて追加。
   // ここは60個近いスクリプトを読み込む唯一の非同期処理なので、実際の
@@ -98,10 +136,17 @@ async function bootstrap() {
         ? script.replace(/\.ts$/, '.js')
         : script
   ));
-  await loadLegacyScriptsInOrder(resolvedPaths, () => {
-    loaded++;
-    if (barEl) barEl.style.width = `${Math.round((loaded / total) * 100)}%`;
-  });
+  try {
+    await loadLegacyScriptsInOrder(resolvedPaths, () => {
+      loaded++;
+      if (barEl) barEl.style.width = `${Math.round((loaded / total) * 100)}%`;
+    });
+  } catch (error) {
+    // 1本でも読み込みに失敗したら、機能が欠けたままタイトルへ進ませない。
+    // 起動画面にエラーを出して止める(正常時はこの分岐に入らない)。
+    showBootLoadError(error);
+    return;
+  }
   // 2026/11/12 追加: 主人公の3Dモデル(約110KB)の読み込みを少しだけ待つ(最大4秒)。待ち切れなくても起動はそのまま進み、
   // 読み込みが終わった時点で島・フィールドの主人公が作り直される(models-blocky-hero.ts の applyBlockyHeroToPlayers)
   const blockyLoader = (window as any).loadBlockyHeroAssets;
@@ -116,23 +161,10 @@ async function bootstrap() {
 }
 
 void bootstrap().catch((error) => {
-  console.error('ゲームの起動に失敗しました', error);
-  // 2026/09/16 追加: 読み込み失敗時にローディング画面が永遠に居座って何も
-  // 操作できなくなるのを避けるため、エラー時も一応消しておく。
-  // 2026/09/17 修正: フェード(class付与)だけでpointer-events:noneにはなるものの、
-  // 成功時のパス(下のbootstrap内)と違ってDOMからのremove()が抜けており、
-  // 見えない全画面divが永遠に残り続けていたため、成功時と同じ後始末を揃える。
-  const screenEl = document.getElementById('boot-loading-screen');
-  if (screenEl) {
-    screenEl.classList.add('boot-loading-done');
-    setTimeout(() => screenEl.remove(), 600);
-  }
-  // 失敗したことがユーザーに分かるよう、画面に案内を出す(何も出ないと壊れた画面だけが残るため)
-  const notice = document.createElement('div');
-  notice.setAttribute('role', 'alert');
-  notice.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;padding:12px 16px;background:#b00020;color:#fff;font-size:14px;text-align:center;';
-  notice.textContent = 'ゲームの読み込みに失敗しました。ページを再読み込みしてください。';
-  document.body.appendChild(notice);
+  // 2026/12/04 変更(判断バッチ): 失敗時に起動画面を消す旧仕様はやめた。
+  // 機能が欠けたままタイトルが操作できてしまうため、起動画面にエラーを
+  // 出したまま止める(showBootLoadError に一本化)。
+  showBootLoadError(error);
 });
 
 if ('serviceWorker' in navigator) {

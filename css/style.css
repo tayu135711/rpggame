@@ -9678,6 +9678,14 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   gap: 10px;
   min-height: 270px;
 }
+/* 2026/12/04 判断バッチ: 縦持ち320〜360pxでは左列(195〜215px)が幅を取りすぎて
+   右列が細くなりすぎるため、狭幅では1カラムに落とす。通常幅の見た目は変えない */
+@media (max-width: 480px) {
+  .denpa-equip-body {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+}
 .denpa-equip-left {
   display: flex;
   flex-direction: column;
@@ -12901,26 +12909,29 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      ・ステージ枠は画面の左から12pxの位置にあるので、中心は「左端 + 空き/2 − 12」。HPバーは枠線・余白込みの幅(border-box)で計算する
      ・選択チップは、入りきらないときは折り返す
    ========================================================= */
+/* 2026/12/04 判断バッチ: 幅480px前後の横向きでは (100vw - 462px) が20px未満になり
+   バーが潰れて読めなかったため、calc に max() で下限を付けた。通常の横向き
+   (700px以上) では従来の計算結果がそのまま勝つので表示は変わらない。 */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
   body #enemy-hp-float {
     box-sizing: border-box;
     left: calc(168px + (100vw - 462px) / 2);
-    width: min(380px, calc(100vw - 462px));
+    width: min(380px, max(200px, calc(100vw - 462px)));
   }
   body #enemy-target-stack {
     left: calc(168px + (100vw - 462px) / 2);
-    max-width: calc(100vw - 462px);
+    max-width: max(200px, calc(100vw - 462px));
   }
   body #enemy-target-row { flex-wrap: wrap; justify-content: center; max-width: 100%; }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
   body #enemy-hp-float {
     left: calc(138px + (100vw - 432px) / 2);
-    width: min(330px, calc(100vw - 432px));
+    width: min(330px, max(200px, calc(100vw - 432px)));
   }
   body #enemy-target-stack {
     left: calc(138px + (100vw - 432px) / 2);
-    max-width: calc(100vw - 432px);
+    max-width: max(200px, calc(100vw - 432px));
   }
 }
 
@@ -12928,12 +12939,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    幅だけを空きに合わせて縮め、高さ・名前はそのまま(重ならないことをテストで数値確認する)。 */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
   body #enemy-hp-float.boss-gauge {
-    width: min(520px, calc(100vw - 462px));
+    width: min(520px, max(240px, calc(100vw - 462px)));
   }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
   body #enemy-hp-float.boss-gauge {
-    width: min(520px, calc(100vw - 432px));
+    width: min(520px, max(240px, calc(100vw - 432px)));
   }
 }
 

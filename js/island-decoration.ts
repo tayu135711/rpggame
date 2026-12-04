@@ -805,7 +805,7 @@ if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click
 });
 
 let decorationInteractKeyWasDown = false;
-let nearDecorationSlotId: string | null = null;
+// (旧 nearDecorationSlotId は近接表示の旧フロー専用だったため、旧フローと一緒に削除した)
 let decorationPickerOpen = false;
 
 // 2026/09/01 追加: 設置前に向きを自由に回せる「むき調整プレビュー」用の状態。
@@ -1292,47 +1292,12 @@ function updateDecorationProximity(dt?: number): void {
     decorationInteractKeyWasDown = false;
     return;
   }
+  // デコレモードでないときは、近づいて操作する旧フローは使わない(デコレモード側に一本化)。
+  // 旧フローはこの return の下に残っていて永遠に実行されない死にコードだったため、
+  // 2026/12/04 判断バッチで削除した。設置・撤去はデコレモードの操作で行う。
   if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
   decorationInteractKeyWasDown = false;
   return;
-
-  let closestSlot: DecorationSlot | null = null;
-  let closestDist = Infinity;
-  DECORATION_SLOTS.forEach(slot => {
-    if (!(decorationSlotMarkers[slot.id] || decorationPlacedMeshes[slot.id])) return; // まだフェーズ未解放
-    const dist = Math.hypot(islandPlayer.position.x - slot.x, islandPlayer.position.z - slot.z);
-    if (dist <= 1.4 && dist < closestDist) {
-      closestDist = dist;
-      closestSlot = slot;
-    }
-  });
-
-  nearDecorationSlotId = closestSlot ? (closestSlot as DecorationSlot).id : null;
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !decorationInteractKeyWasDown;
-  decorationInteractKeyWasDown = keyDown;
-
-  // 2026/10/08 追加: むき調整中は画面下に操作バーが出るので、「Zで かざる」の案内は隠す
-  const hintEl = decorationTalkHintEl;
-  if (!closestSlot || decorationPreviewActive) {
-    if (hintEl !== null) hintEl!.style.display = 'none';
-    return;
-  }
-
-  const occupied = !!placedDecorations[(closestSlot as DecorationSlot).id];
-  if (hintEl !== null) {
-    hintEl!.textContent = occupied ? 'Z / Enter / Space で かたづける' : 'Z / Enter / Space で かざる';
-    hintEl!.style.display = 'block';
-  }
-
-  if (!justPressed) return;
-  if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
-
-  if (occupied) {
-    openDecorationRemoveConfirm((closestSlot as DecorationSlot).id);
-  } else {
-    openDecorationPicker((closestSlot as DecorationSlot).id);
-  }
 }
 window.updateDecorationProximity = updateDecorationProximity;
 

@@ -1,8 +1,9 @@
 /* ---------------------------------------------------------
    学びの回廊 (2026/08/04 追加。16シート参照 / 2026/08/10 3Dアリーナ版に差し替え)
    神社アリーナ(setupShrineArena)を3体分歩いてくぐり、鳥居ごとに4択クイズに挑戦する。
-   3問とも正解すると本殿が輝いてコイン120枚がもらえ、正解数が足りなくても
-   正解数×30コイン（最低30枚）がもらえる。
+   3問とも正解すると本殿が輝いてコイン120枚がもらえる。1〜2問正解でもクリア扱いで
+   正解数×30コインがもらえるが、0問正解ではクリアにならず報酬も無い
+   (2026/12/04 是正: 以前は0問でもクリア扱い+最低30コインで周回できてしまった)。
 --------------------------------------------------------- */
 function updateCorridorHint(visible: boolean) {
   const el = document.getElementById('corridor-talk-hint')!;
@@ -188,8 +189,12 @@ window.openShrineQuiz = openShrineQuiz;
 
 function finishShrineQuiz() {
   const correctCount = shrineAnswers.filter(Boolean).length;
-  // 統計用に記録
-  if (typeof clearedCorridors !== 'undefined') clearedCorridors.add(shrineStageNo!);
+  // 2026/12/04 是正(判断バッチ): クリア扱いは「1問以上正解」のときだけにする。
+  // 以前は0問正解でもクリア記録(clearedCorridors)が付き、最低30コインがもらえて
+  // 再出発で周回できてしまっていた。コイン報酬もクリア時にのみ付ける
+  // (全問正解=120、それ以外は正解数×30)。既存セーブのクリア記録には触らない。
+  const isCleared = correctCount >= 1;
+  if (isCleared && typeof clearedCorridors !== 'undefined') clearedCorridors.add(shrineStageNo!);
   if (typeof saveGame === 'function') saveGame(false);
 
   if (correctCount === 3) {
@@ -200,14 +205,19 @@ function finishShrineQuiz() {
     showShrineResult(true, () => {
       exitShrineArena();
     }, null, correctCount);
-  } else {
-    const rewardCoins = Math.max(30, correctCount * 30);
+  } else if (correctCount >= 1) {
+    const rewardCoins = correctCount * 30;
     coins += rewardCoins;
     updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
     showShrineResult(false, () => {
       exitShrineArena();
     }, `${rewardCoins}コイン`, correctCount);
+  } else {
+    // 0問正解: クリア扱いにもせず、報酬も付けない。結果だけ見せて戻す
+    showShrineResult(false, () => {
+      exitShrineArena();
+    }, null, correctCount);
   }
 }
 window.finishShrineQuiz = finishShrineQuiz;
@@ -226,6 +236,11 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: 
     title.textContent = '全問正解！';
     body.innerHTML = 'みごと 全ての知識を 身につけた！<br>知識の報酬として 120コイン！<br>本殿への道が 開かれた！';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
+  } else if (correctCount === 0) {
+    // 2026/12/04 是正(判断バッチ): 0問正解は報酬なし。はげましだけ出して戻す
+    icon.textContent = '✕';
+    title.textContent = '0問 正解…';
+    body.innerHTML = '1問でも 正解すると クリアになって<br>コインが もらえるよ。<br>おぼえたら また ちょうせんしてね！';
   } else {
     icon.textContent = '宝';
     title.textContent = `${correctCount}問 正解！`;

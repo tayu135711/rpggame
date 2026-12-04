@@ -43,8 +43,14 @@ check('敵の名前に重複がない', new Set(names).size === names.length);
 check('カビパン海賊は闇(=弱点は炭水化物)', elementOf('カビパン海賊') === 'dark');
 check('カビみかん砲手は光(=弱点はビタミン)', elementOf('カビみかん砲手') === 'light');
 check('カビハム見張りは自然(=弱点はたんぱく質)', elementOf('カビハム見張り') === 'nature');
+// 弱点の個別指定が重複していないことの確認。数える範囲は個別指定ブロックの中だけ:
+// 主な栄養の割り当て表にも名前が出るのは通常形(ダークモンブラン等と同じ)なので、
+// ファイル全体で数えると栄養登録しただけで落ちてしまう (2026/12/04 判断バッチで範囲を修正)。
+const specificRulesBlock = stomach.slice(
+  stomach.indexOf('const ENEMY_SPECIFIC_WEAKNESS_RULES'),
+  stomach.indexOf('const ENEMY_WEAKNESS_BY_ELEMENT'));
 check('ボスの弱点はミネラル(塩はカビを抑える)で、定義が重複していない',
-  /'カビカビ船長': \{ nutrient: 'mineral'/.test(stomach) && (stomach.match(/'カビカビ船長':/g) || []).length === 1);
+  /'カビカビ船長': \{ nutrient: 'mineral'/.test(specificRulesBlock) && (specificRulesBlock.match(/'カビカビ船長':/g) || []).length === 1);
 check('ブルーチーズの精は水属性で、つかまえられる(uncatchableでない)', elementOf('ブルーチーズの精') === 'water' && !/uncatchable/.test(entries[60]));
 check('ボスは miniboss で、つかまえられるが捕獲しにくい(catchMod 0.45)', /captureRarityTier: 'miniboss'/.test(entries[59]) && /catchMod: 0\.45/.test(entries[59]));
 

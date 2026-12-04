@@ -441,6 +441,38 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   'くるくるクロワッサン': FOOD_CATEGORY.BREAD, 'メロンパンぼうや': FOOD_CATEGORY.BREAD,
   'あんぱん地蔵': FOOD_CATEGORY.BREAD, 'くいしんぼうバゲット': FOOD_CATEGORY.BREAD,
   'プレッツェルの騎士': FOOD_CATEGORY.BREAD, '大あくびフランスパン将軍': FOOD_CATEGORY.BREAD,
+  // ステージ9: カニ(魚介) — ステージ4・6のカニ・魚介と同じ枠
+  'カニ衛兵隊長・壱': FOOD_CATEGORY.SEAFOOD, 'カニ衛兵隊長・弐': FOOD_CATEGORY.SEAFOOD,
+  'カニ衛兵隊長・参': FOOD_CATEGORY.SEAFOOD, 'カニロード': FOOD_CATEGORY.SEAFOOD,
+  // ステージ12: 栗 — 木の実(果物)の枠。弱点は個別指定(タンパク質)とも一致する
+  // マロンライダーは種類表に入れない: 弱点は個別指定(タンパク質)で決まっており、
+  // 食べたときの永続強化の対象にするかは開発側が「後で決める」としているため
+  // (stomach.ts の食べボーナスの注記と test_eat_bonus.js の確認事項)。
+  // 主な栄養(炭水化物)は stomach.ts 側に登録してあるので図鑑メモは正しく出る。
+  // ステージ14: 氷のお菓子(乳製品・お菓子枠)
+  'いちごかき氷の精': FOOD_CATEGORY.DAIRY, 'ソフトクリームスライム': FOOD_CATEGORY.DAIRY,
+  // ステージ15: 干し柿(果物)・するめ(魚介)・高野豆腐(大豆=「畑の肉」として肉の枠。
+  // 豆腐の腐敗も細菌性なので肉の症状イメージと大きく矛盾しない。弱点ルール(肉→ビタミン)は
+  // 将軍の個別指定(ビタミン)とも一致する)
+  '干し柿ゴーレム': FOOD_CATEGORY.FRUIT, 'するめん': FOOD_CATEGORY.SEAFOOD,
+  '高野豆腐将軍': FOOD_CATEGORY.MEAT,
+  // ステージ16: 杏仁豆腐(お菓子枠)・小籠包(肉)
+  '杏仁豆腐の精': FOOD_CATEGORY.DAIRY, '小籠包ボム': FOOD_CATEGORY.MEAT,
+  // ※ おにぎりロード・キーンとひめ・龍のひげ飴の精は種類表に入れない。
+  //   3体とも弱点の個別指定(タンパク質/ビタミン/ミネラル)が付いており、正体に合う
+  //   種類(主食/氷菓子/飴)のルールと食い違ってしまうため。「種類表の敵は全員
+  //   種類ルールどおりの弱点になる」という既存テストの原則に合わせた判断。
+  //   食べたときの栄養は stomach.ts の栄養表に個別登録してあるので、図鑑メモは直る。
+  // いい菌の仲間: 麹の精 — 菌類つながりで、きのこ(もりのぬし)と同じ乳製品枠。
+  // この枠の弱点ルール(タンパク質)は属性フォールバック(自然→タンパク質)とも一致する
+  '麹の精': FOOD_CATEGORY.DAIRY,
+  // イベント(難破船・倉庫): カビた食べ物たちと保存食。
+  // カビカビ船長はカビそのものなので、カビ毒の枠(パン)。弱点は個別指定(ミネラル)が優先。
+  // 期限切れ兵(缶づめ/おべんとう/卵)と たな卸し大佐(段ボールの体)は、食べ物の種類を
+  // 特定できない/食べ物そのものではないため登録しない(弱点は従来どおり属性で決まる)。
+  'カビパン海賊': FOOD_CATEGORY.BREAD, 'カビみかん砲手': FOOD_CATEGORY.FRUIT,
+  'カビハム見張り': FOOD_CATEGORY.MEAT, 'カビカビ船長': FOOD_CATEGORY.BREAD,
+  'ブルーチーズの精': FOOD_CATEGORY.DAIRY, '梅干しの精': FOOD_CATEGORY.FRUIT,
 };
 
 /** このfighterが食べた食材のジャンル(dairy/fruit/seafood/meat/bread)を返す。未登録ならnull */

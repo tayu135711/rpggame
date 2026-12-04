@@ -3338,8 +3338,8 @@ function setupBossArena(): void {
   spawnHealSpot(0, 5);
   const bossIdxMap = window.STAGE_BOSS_TYPE_IDX || {};
   spawnBoss(0, -6, bossIdxMap[currentStageNo || 1] || 1);
-  // 2026/12/02 追加: 時間帯のライティングを重ねる
-  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
+  // 時間帯のライティングは weather-time.ts 側の経路で効いている。
+  // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
 
 /* ---------------------------------------------------------
@@ -5855,8 +5855,8 @@ function setDungeonAtmosphere(): void {
   // 視認性を確保する方向に引き上げ(hemi 0.35→0.55, sun 0.15→0.3)
   if (hemi) hemi.intensity = 0.69;
   if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
-  // 2026/12/02 追加: 時間帯のライティングを重ねる
-  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
+  // 時間帯のライティングは weather-time.ts 側の経路で効いている。
+  // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
 
 /* ---------------------------------------------------------
@@ -6115,8 +6115,8 @@ function setForestAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.69;
   if (sun) sun.intensity  = 0.35; // 旧: hemi 0.55 / sun 0.3
-  // 2026/12/02 追加: 時間帯のライティングを重ねる
-  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
+  // 時間帯のライティングは weather-time.ts 側の経路で効いている。
+  // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
 
 /** 南国の明るい雰囲気に切り替える (2026/07/28 追加: ステージ3「フルーツパーラーのしま」用) */
@@ -6132,8 +6132,8 @@ function setBeachAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.78;
   if (sun) sun.intensity  = 0.46; // 旧: hemi 0.85 / sun 0.55
-  // 2026/12/02 追加: 時間帯のライティングを重ねる
-  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
+  // 時間帯のライティングは weather-time.ts 側の経路で効いている。
+  // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
 
 /** 荒波の海の雰囲気に切り替える (2026/07/28 追加: ステージ4「カニ軍団のしま」用) */
@@ -6149,8 +6149,8 @@ function setSeaAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.74;
   if (sun) sun.intensity  = 0.4; // 旧: hemi 0.6 / sun 0.35
-  // 2026/12/02 追加: 時間帯のライティングを重ねる
-  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
+  // 時間帯のライティングは weather-time.ts 側の経路で効いている。
+  // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
 
 /** ステージ4用: 地面をゆらゆら揺れる海面風に見せるための小さな変形を与える */
@@ -6180,8 +6180,8 @@ function setSpiritAtmosphere(): void {
   }
   if (hemi) hemi.intensity = 0.78;
   if (sun) sun.intensity  = 0.46; // 旧: hemi 0.7 / sun 0.45
-  // 2026/12/02 追加: 時間帯のライティングを重ねる
-  if (typeof window.applyFieldMood === 'function') window.applyFieldMood(typeof currentStageNo === 'number' ? currentStageNo : 1);
+  // 時間帯のライティングは weather-time.ts 側の経路で効いている。
+  // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
 
 /**

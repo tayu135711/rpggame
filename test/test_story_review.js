@@ -127,7 +127,7 @@ console.log('--- 3) 削除された仕様への言及 ---');
 {
   const corridor = read('js/island-corridor.ts');
   check('回廊の説明はコイン報酬になっている', corridor.includes('コインが もらえるよ'));
-  check('回廊の報酬コードはコイン(全問正解120・それ以外は正解数×30、最低30)', corridor.includes('coins += 120') && corridor.includes('Math.max(30, correctCount * 30)'));
+  check('回廊の報酬コードはコイン(全問正解120・1問以上正解で正解数×30、0問は報酬なし・クリア扱いなし)', corridor.includes('coins += 120') && corridor.includes('correctCount * 30') && corridor.includes('correctCount >= 1') && !corridor.includes('Math.max(30, correctCount * 30)'));
   const town = read('js/village-town.ts');
   check('村の子の回廊ヒントもコイン報酬になっている', town.includes('クイズに挑戦すると、コインがもらえるらしいよ'));
 }

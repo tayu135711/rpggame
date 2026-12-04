@@ -75,7 +75,9 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     no: 16, villageSeed: 1600100, floorSeed: 1600200, bossSeed: 1600300,
     bossName: '龍のひげ飴の精',
     mobNames: ['杏仁豆腐の精', '小籠包ボム'],
-    fog: 0x3a1c1c, fogNear: 7, fogFar: 27, bg: 0x24100f, hemi: 0.72, sun: 0.4,
+    // 2026/12/05 底上げ: 床色が暗く実効の暗さが最暗級だったため、谷の色味はそのままに
+    // 光だけ引き上げた(hemi 0.72→0.8 / sun 0.4→0.44、合計 1.12→1.24)。
+    fog: 0x3a1c1c, fogNear: 7, fogFar: 27, bg: 0x24100f, hemi: 0.8, sun: 0.44,
     villageWall: 0x6a2a22, villageFloor: 0x3a1a14,
     wall: 0x7a2a22, floor: 0x3a1a14, bossWall: 0x4a1a16, bossFloor: 0x24100c,
     glow: 0xff6a4a, rock: 0x5a2a22,
@@ -94,7 +96,9 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     no: 17, villageSeed: 1700100, floorSeed: 1700200, bossSeed: 1700300,
     bossName: '寄生虫ビブリオ',
     mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'くされおにぎり', 'くさりたまご'],
-    fog: 0x14231a, fogNear: 7, fogFar: 26, bg: 0x0a140d, hemi: 0.7, sun: 0.38,
+    // 2026/12/05 底上げ: 最終ステージの重さは残しつつ、床の読みやすさのため光だけ
+    // 少し引き上げた(hemi 0.7→0.76 / sun 0.38→0.4、合計 1.08→1.16)。松明の明かりが主役の構造は不変。
+    fog: 0x14231a, fogNear: 7, fogFar: 26, bg: 0x0a140d, hemi: 0.76, sun: 0.4,
     villageWall: 0x2e4a34, villageFloor: 0x1d2f24,
     wall: 0x2e4a34, floor: 0x1d2f24, bossWall: 0x1d3325, bossFloor: 0x121f16,
     glow: 0x7fe07a, rock: 0x3a4a3a,

@@ -120,7 +120,7 @@ function getFieldHarvestText(): string {
   const c = (typeof (window as any).getFieldHarvestCounts === 'function')
     ? (window as any).getFieldHarvestCounts()
     : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
-  return `畑の収穫物: やさい×${c.vegetable}・ハーブ×${c.herb}・野いちご×${c.berries}・木の実×${c.nuts}`;
+  return `畑の収穫物: やさい×${c.vegetable}・ハーブ×${c.herb}・野いちご×${c.berries}・木の実×${c.nuts}・星くずメロン×${c.melon || 0}`;
 }
 /* 2026/12/04 削除(実機指摘): 島メニューの「料理・おべんとう」ボタンに出ていた
    状態バッジ(未作成/準備中)は、「未作成」が未実装の意味に読めて製品版の
@@ -297,6 +297,9 @@ const COMBO_INGREDIENTS: ComboIngredientDef[] = [
   { kind: 'vegetable', name: 'やさい', nutrient: 'vitamin', effectText: '食中毒耐性+0.2' },
   { kind: 'herb', name: 'ハーブ', nutrient: 'mineral', effectText: '会心率+5%' },
   { kind: 'nuts', name: '木の実', nutrient: 'fat', effectText: '攻撃力+5%' },
+  // 2026/12/04 追加(イベント連動): 畑の限定作物。イベント素材「まつりの実り」を肥料にして育てる。
+  // 甘さ(糖分=炭水化物)が栄養になり、効果は強めの攻撃力+10%(限定作物ぶんの目玉)。
+  { kind: 'melon', name: '星くずメロン', nutrient: 'carb', effectText: '攻撃力+10%' },
 ];
 /** 組み合わせ料理の名前 (2026/12/03 追加 ct)。材料ごとに名前を付け、魚種はおべんとう一覧で前に付く
  * (例: 「タイのやさいたっぷりスープ」「ブリのハーブソテー」)。基本5レシピの名前とは重ならないようにする */
@@ -304,6 +307,7 @@ const COMBO_MEAL_NAMES: Record<string, string> = {
   vegetable: 'やさいたっぷりスープ',
   herb: 'ハーブソテー',
   nuts: '木の実の炊きこみ',
+  melon: '星くずメロンの冷製スープ',
 };
 function getComboMealName(ingredientKind: string): string {
   return COMBO_MEAL_NAMES[ingredientKind] || '組み合わせ料理';
@@ -326,6 +330,8 @@ function computeComboMeal(fishName: string, ingredientKind: string): ComboMealCa
   if (def.kind === 'vegetable') poisonResist = Math.round((poisonResist + (matched ? 0.4 : 0.2)) * 100) / 100;
   if (def.kind === 'herb') critBonus = Math.round((critBonus + (matched ? 0.1 : 0.05)) * 100) / 100;
   if (def.kind === 'nuts') atkMult = Math.round((atkMult + (matched ? 0.1 : 0.05)) * 100) / 100;
+  // 2026/12/04 追加(イベント連動): 星くずメロンは攻撃力+10%(相性ぴったりで+20%)。
+  if (def.kind === 'melon') atkMult = Math.round((atkMult + (matched ? 0.2 : 0.1)) * 100) / 100;
   const species = (typeof FISH_SPECIES !== 'undefined') ? FISH_SPECIES.find((s: any) => s.name === fishName) : undefined;
   const uses = (def.kind === 'vegetable' || (species && species.eatRestore >= 3)) ? 2 : 1;
   return { nutrient: def.nutrient, atkMult, poisonResist, critBonus, uses, matched, ingredientName: def.name };
@@ -474,7 +480,7 @@ function renderCookingComboIngredientPicker(fishName: string): void {
   const counts = (typeof (window as any).getFieldHarvestCounts === 'function')
     ? (window as any).getFieldHarvestCounts()
     : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
-  const stock: Record<string, number> = { vegetable: counts.vegetable || 0, herb: counts.herb || 0, nuts: counts.nuts || 0 };
+  const stock: Record<string, number> = { vegetable: counts.vegetable || 0, herb: counts.herb || 0, nuts: counts.nuts || 0, melon: counts.melon || 0 };
   const fishNutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(fishName) : '';
   const fishNutrientText = fishNutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[fishNutrient] : '';
   status.textContent = `「${fishName}」に合わせる畑の材料をえらんでね。ボタンに できあがりが書いてあるよ`;

@@ -418,8 +418,10 @@ console.log('--- 同じ名前のおべんとう ---');
 console.log('--- 組み合わせ料理の表示 ---');
 {
   const effectCount = (lifeSrc.match(/effectText/g) || []).length;
+  // 2026/12/04 変更(イベント連動): 材料に星くずメロンが増えたため、データ定義側の出現は
+  // interface 1件 + 材料4種 = 5件が正しい。表示側で使われていないことの確認はそのまま。
   check('effectText は材料データにだけ残り、表示には使われない',
-    effectCount === 4, `effectText の出現回数=${effectCount}`);
+    effectCount === 5, `effectText の出現回数=${effectCount}`);
   check('組み合わせ料理のボタンに「できあがり」のプレビューが出る',
     lifeSrc.includes('できあがり'));
 }

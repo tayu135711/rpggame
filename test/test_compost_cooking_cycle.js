@@ -155,10 +155,10 @@ check('在庫が0の材料は使えない',
 // (6) 畑・材料の在庫のセーブ・復元と旧セーブ互換
 compost(`restoreFieldSaveState({ crop: 'nuts', vegetable: 5, herb: 2 })`);
 check('畑の状態をセーブ・復元できる(形は変わらない)',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: 'nuts', vegetable: 5, herb: 2 }));
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: 'nuts', vegetable: 5, herb: 2, melon: 0 }));
 compost(`restoreFieldSaveState({})`);
 check('畑の項目が無い旧セーブでも初期値で復元できる',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0 }));
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0, melon: 0 }));
 
 // (7) おまつりの「おすそわけ」とオアシスの交換が壊れていない
 // 2026/12/03 変更(小バグ・整理): 旧 compostBoxMember(+1ルート)は削除。肥料にする経路は

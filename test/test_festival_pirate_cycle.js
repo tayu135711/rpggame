@@ -149,7 +149,7 @@ check('たい肥を増やしたあとも肥料の相性は残っている(野い
 compost(`restoreCompostSaveState({ growth: 0, berries: 0, nuts: 0 })`);
 compost(`restoreFieldSaveState({ crop: null, vegetable: 0, herb: 0 })`);
 check('畑の状態はセーブ・復元できる(形は変わらない)',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0 }));
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0, melon: 0 }));
 
 // ---------- 磨き: 組み合わせ料理の名前 ----------
 console.log('--- 磨き: 組み合わせ料理の名前 ---');

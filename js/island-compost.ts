@@ -2,11 +2,15 @@
   growth: number;
   berries: number;
   nuts: number;
+  /** 2026/12/04 追加(イベント連動): イベントステージ(101〜104)のクリア報酬でもらえる共通素材「まつりの実り」。
+   * おまつりの特別屋台での交換と、畑の限定作物「星くずメロン」の肥料に使う。旧セーブには無いので復元時は0。 */
+  festivalFruits: number;
 }
 
 let compostGrowth = 0;
 let compostBerries = 0;
 let compostNuts = 0;
+let compostFestivalFruits = 0;
 
 const COMPOST_STAGE_THRESHOLDS = [0, 1, 3, 6, 10];
 const COMPOST_STAGE_NAMES = ['土の丘', '草の丘', '花の丘', '実りのしげみ', '木の実の木'];
@@ -32,25 +36,31 @@ const FIELD_CROPS: FieldCropDef[] = [
   { kind: 'vegetable', name: 'やさい', readyGrowth: 3, yieldCount: 3, yieldName: 'やさい' },
   { kind: 'herb', name: 'ハーブ', readyGrowth: 6, yieldCount: 2, yieldName: 'ハーブ' },
   { kind: 'nuts', name: '木の実', readyGrowth: 10, yieldCount: 3, yieldName: '木の実' },
+  // 2026/12/04 追加(イベント連動): 限定作物。肥料「まつりの実り」(イベントステージの報酬素材)が
+  // ぴったり合う作物で、他の肥料でも育つが +1 ずつ。収穫物は組み合わせ料理の材料になる。
+  { kind: 'melon', name: '星くずメロン', readyGrowth: 8, yieldCount: 2, yieldName: '星くずメロン' },
 ];
 let fieldCrop: string | null = null; // 植えている作物の kind。null は何も植えていない
 let fieldVegetable = 0; // 収穫した やさいの数(料理Cで材料になる)
 let fieldHerb = 0; // 収穫した ハーブの数(同上)
+let fieldMelon = 0; // 収穫した 星くずメロンの数(同上。2026/12/04 追加)
 
 /** 肥料の種類と合う作物 (2026/12/03 追加 cs・堆肥C)。合う肥料は たい肥+2、合わない肥料は +1。
  * どの肥料にも合う作物が1つずつあり、どれか1種類だけが強いということにはならない */
-type FieldFertilizerKind = 'fish' | 'berry' | 'nuts';
+type FieldFertilizerKind = 'fish' | 'berry' | 'nuts' | 'festival';
 interface FieldFertilizerDef { kind: FieldFertilizerKind; name: string; bestCrop: string; bestCropName: string; }
 const FIELD_FERTILIZERS: FieldFertilizerDef[] = [
   { kind: 'fish', name: '期限切れの魚', bestCrop: 'vegetable', bestCropName: 'やさい' },
   { kind: 'berry', name: '野いちご', bestCrop: 'herb', bestCropName: 'ハーブ' },
   { kind: 'nuts', name: '木の実', bestCrop: 'nuts', bestCropName: '木の実' },
+  // 2026/12/04 追加(イベント連動): イベント素材「まつりの実り」も肥料になる。限定作物・星くずメロンにぴったり。
+  { kind: 'festival', name: 'まつりの実り', bestCrop: 'melon', bestCropName: '星くずメロン' },
 ];
 /** いま育てている作物に入れた肥料の数(表示用。セーブしない。植え替え・収穫・読み込みで0に戻る) */
-let fieldFertilizerUsed: Record<FieldFertilizerKind, number> = { fish: 0, berry: 0, nuts: 0 };
+let fieldFertilizerUsed: Record<FieldFertilizerKind, number> = { fish: 0, berry: 0, nuts: 0, festival: 0 };
 /** 仲間の名前を畑モーダルのボタンに入れるときは共通 escapeHtml を使う (2026/12/04 B-1 で共通化。旧 escapeFieldName は廃止) */
 
-interface FieldSaveState { crop: string | null; vegetable: number; herb: number; }
+interface FieldSaveState { crop: string | null; vegetable: number; herb: number; melon: number; }
 
 /** たい肥の丘(畑)を島のシーンに置く (2026/12/03 追加 cr)。二重追加しない */
 function mountCompostHillToIsland(): void {
@@ -80,7 +90,7 @@ function plantFieldCrop(kind: string): void {
   if (!crop) return;
   if (fieldCrop) { showToast('もう育てている作物があるよ'); return; }
   fieldCrop = kind;
-  fieldFertilizerUsed = { fish: 0, berry: 0, nuts: 0 };
+  fieldFertilizerUsed = { fish: 0, berry: 0, nuts: 0, festival: 0 };
   renderFieldModal();
   if (typeof saveGame === 'function') saveGame(false);
   showToast(`${crop.name}を植えたよ！ 肥料を入れて育てよう`);
@@ -105,6 +115,10 @@ function addFieldFertilizer(kind: FieldFertilizerKind): void {
   } else if (kind === 'berry') {
     if (compostBerries <= 0) { showToast('野いちごが ないよ'); return; }
     compostBerries--;
+  } else if (kind === 'festival') {
+    // 2026/12/04 追加(イベント連動): イベント素材「まつりの実り」を肥料にする。
+    if (compostFestivalFruits <= 0) { showToast('まつりの実りが ないよ（イベントステージのクリア報酬だよ）'); return; }
+    compostFestivalFruits--;
   } else {
     if (compostNuts <= 0) { showToast('木の実が ないよ'); return; }
     compostNuts--;
@@ -140,6 +154,33 @@ function addCompostBerries(n = 1): void {
 }
 window.addCompostBerries = addCompostBerries;
 
+/** まつりの実りを増やす (2026/12/04 追加・イベント連動)。イベントステージのクリア報酬と
+ * おまつりのスタンプ報酬から呼ぶ。0以下は無視する */
+function addFestivalFruits(n = 1): void {
+  const count = Math.max(0, Math.floor(n));
+  if (count <= 0) return;
+  compostFestivalFruits += count;
+  if (typeof saveGame === 'function') saveGame(false);
+}
+window.addFestivalFruits = addFestivalFruits;
+
+/** まつりの実りを使う (2026/12/04 追加・イベント連動)。特別屋台の交換用。足りなければ false */
+function spendFestivalFruits(n = 1): boolean {
+  const count = Math.max(0, Math.floor(n));
+  if (count <= 0) return true;
+  if (compostFestivalFruits < count) return false;
+  compostFestivalFruits -= count;
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+window.spendFestivalFruits = spendFestivalFruits;
+
+/** まつりの実りの所持数 (2026/12/04 追加・イベント連動)。表示用 */
+function getFestivalFruitCount(): number {
+  return compostFestivalFruits;
+}
+window.getFestivalFruitCount = getFestivalFruitCount;
+
 /** 木の実を1つ使う (2026/12/03 追加・釣り大会)。プレゼント用。足りなければ false */
 function spendCompostNuts(n = 1): boolean {
   const count = Math.max(0, Math.floor(n));
@@ -161,12 +202,13 @@ function harvestFieldCrop(): void {
   }
   if (crop.kind === 'vegetable') fieldVegetable += crop.yieldCount;
   else if (crop.kind === 'herb') fieldHerb += crop.yieldCount;
+  else if (crop.kind === 'melon') fieldMelon += crop.yieldCount;
   else if (crop.kind === 'nuts') compostNuts += crop.yieldCount;
   fieldCrop = null;
   // 2026/12/03 修正(小バグ): 収穫で余ったたい肥を捨てない。必要な分だけ引く。
   // 以前は 0 に戻していたため、必要量を超えて入れたぶんが消えていた。
   compostGrowth = Math.max(0, compostGrowth - crop.readyGrowth);
-  fieldFertilizerUsed = { fish: 0, berry: 0, nuts: 0 };
+  fieldFertilizerUsed = { fish: 0, berry: 0, nuts: 0, festival: 0 };
   updateCompostHillAppearance();
   renderFieldModal();
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
@@ -174,10 +216,15 @@ function harvestFieldCrop(): void {
   // 2026/12/03 追加(料理B): はじめて収穫したら、やさいスープのレシピをおぼえる
   if (typeof window.unlockRecipe === 'function') window.unlockRecipe('やさいスープ', 'はじめての収穫');
   showToast(`${crop.yieldName}を ${crop.yieldCount}こ収穫したよ！ 料理の画面で見られるよ`);
+  // 2026/12/04 追加(イベント連動): 星くずメロンを収穫したら、メロンの豆知識も添える(食べる・学ぶの軸)。
+  if (crop.kind === 'melon' && typeof (window as any).getMonsterKnowledgeLine === 'function') {
+    const line = (window as any).getMonsterKnowledgeLine('星くずメロン', 'dex');
+    if (line) showToast(line);
+  }
 }
 
 function getFieldSaveState(): FieldSaveState {
-  return { crop: fieldCrop, vegetable: fieldVegetable, herb: fieldHerb };
+  return { crop: fieldCrop, vegetable: fieldVegetable, herb: fieldHerb, melon: fieldMelon };
 }
 
 function restoreFieldSaveState(state: Partial<FieldSaveState> | null | undefined): void {
@@ -185,7 +232,9 @@ function restoreFieldSaveState(state: Partial<FieldSaveState> | null | undefined
   fieldCrop = FIELD_CROPS.some(c => c.kind === kind) ? kind : null;
   fieldVegetable = Math.max(0, Math.floor(Number(state?.vegetable) || 0));
   fieldHerb = Math.max(0, Math.floor(Number(state?.herb) || 0));
-  fieldFertilizerUsed = { fish: 0, berry: 0, nuts: 0 };
+  // 2026/12/04 追加(イベント連動): 星くずメロンの在庫。旧セーブには無いので0。
+  fieldMelon = Math.max(0, Math.floor(Number(state?.melon) || 0));
+  fieldFertilizerUsed = { fish: 0, berry: 0, nuts: 0, festival: 0 };
   // 2026/12/03 変更(小バグ・畑の余りたい肥): 作物なしでもたい肥を0に戻さない。
   // 以前は「肥料>0・作物なしは迂回ルートでしか起きない」として0に戻していたが、
   // 収穫で余ったたい肥(必要な分だけ引いた残り)も作物なしで残るようになったため、
@@ -202,13 +251,16 @@ function isFieldCropPlanted(): boolean {
 }
 
 /** 畑の収穫物を料理の材料として1つ使う (2026/12/03 追加 cs・料理C)。足りなければ false */
-function consumeFieldHarvest(kind: 'vegetable' | 'herb' | 'nuts'): boolean {
+function consumeFieldHarvest(kind: 'vegetable' | 'herb' | 'nuts' | 'melon'): boolean {
   if (kind === 'vegetable') {
     if (fieldVegetable <= 0) return false;
     fieldVegetable--;
   } else if (kind === 'herb') {
     if (fieldHerb <= 0) return false;
     fieldHerb--;
+  } else if (kind === 'melon') {
+    if (fieldMelon <= 0) return false;
+    fieldMelon--;
   } else {
     if (compostNuts <= 0) return false;
     compostNuts--;
@@ -219,16 +271,17 @@ function consumeFieldHarvest(kind: 'vegetable' | 'herb' | 'nuts'): boolean {
 
 /** 作物の栄養 (2026/12/03 追加 ct)。組み合わせ料理の材料の栄養(island-life.ts の COMBO_INGREDIENTS)と同じ対応。
  * 畑で育てる作物と、おまつりで「わたす」栄養の相性を見るときに使う */
-const FIELD_CROP_NUTRIENTS: Record<string, Nutrient> = { vegetable: 'vitamin', herb: 'mineral', nuts: 'fat' };
+const FIELD_CROP_NUTRIENTS: Record<string, Nutrient> = { vegetable: 'vitamin', herb: 'mineral', nuts: 'fat', melon: 'carb' };
 
 /** 畑の収穫物を直接もらう (2026/12/03 追加 ct・海賊C/おまつりC)。
  * オアシスの交換や海賊の報酬、おまつりの実り交換から呼ぶ。畑で育てなくても材料が手に入る。
  * 'nuts' のときは木の実の財布に入る(畑で収穫したときと同じ扱い)。0以下は無視する */
-function grantFieldHarvest(kind: 'vegetable' | 'herb' | 'nuts', n: number): void {
+function grantFieldHarvest(kind: 'vegetable' | 'herb' | 'nuts' | 'melon', n: number): void {
   const count = Math.max(0, Math.floor(n));
   if (count <= 0) return;
   if (kind === 'vegetable') fieldVegetable += count;
   else if (kind === 'herb') fieldHerb += count;
+  else if (kind === 'melon') fieldMelon += count;
   else compostNuts += count;
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -305,8 +358,8 @@ function addFieldCompanionFertilizer(boxIndex: number): void {
 }
 
 /** 畑の収穫物の数 (2026/12/03 追加 cr)。料理の画面で「畑の収穫物」として見せる */
-function getFieldHarvestCounts(): { vegetable: number; herb: number; berries: number; nuts: number } {
-  return { vegetable: fieldVegetable, herb: fieldHerb, berries: compostBerries, nuts: compostNuts };
+function getFieldHarvestCounts(): { vegetable: number; herb: number; berries: number; nuts: number; melon: number; festivalFruits: number } {
+  return { vegetable: fieldVegetable, herb: fieldHerb, berries: compostBerries, nuts: compostNuts, melon: fieldMelon, festivalFruits: compostFestivalFruits };
 }
 
 function isCompostUnlocked(): boolean {
@@ -465,15 +518,15 @@ function renderFieldModal(): void {
     const spoiled = countSpoiledFish();
     const canFeed = !!crop && compostGrowth < crop.readyGrowth;
     const hint = !crop ? 'まず作物を植えよう' : (compostGrowth >= crop.readyGrowth ? '収穫できるよ！ 先に収穫しよう' : '肥料の種類で育ち方が変わるよ。合う肥料は たい肥+2、合わない肥料は +1。');
-    const stocks: Record<FieldFertilizerKind, number> = { fish: spoiled, berry: compostBerries, nuts: compostNuts };
-    const stockText: Record<FieldFertilizerKind, string> = { fish: `あと${spoiled}匹`, berry: `${compostBerries}こ`, nuts: `${compostNuts}こ` };
+    const stocks: Record<FieldFertilizerKind, number> = { fish: spoiled, berry: compostBerries, nuts: compostNuts, festival: compostFestivalFruits };
+    const stockText: Record<FieldFertilizerKind, string> = { fish: `あと${spoiled}匹`, berry: `${compostBerries}こ`, nuts: `${compostNuts}こ`, festival: `${compostFestivalFruits}こ` };
     fertEl.innerHTML = `<div class="field-hint">${hint}</div>` +
-      `<div class="field-match-note">魚→やさい・野いちご→ハーブ・木の実→木の実が育ちやすいよ</div>` +
-      (crop ? `<div class="field-hint">いま入れた肥料: 魚${fieldFertilizerUsed.fish}・野いちご${fieldFertilizerUsed.berry}・木の実${fieldFertilizerUsed.nuts}</div>` : '') +
+      `<div class="field-match-note">魚→やさい・野いちご→ハーブ・木の実→木の実・まつりの実り→星くずメロンが育ちやすいよ</div>` +
+      (crop ? `<div class="field-hint">いま入れた肥料: 魚${fieldFertilizerUsed.fish}・野いちご${fieldFertilizerUsed.berry}・木の実${fieldFertilizerUsed.nuts}・まつりの実り${fieldFertilizerUsed.festival}</div>` : '') +
       FIELD_FERTILIZERS.map(f => `<button class="btn field-fertilizer-btn" ${canFeed && stocks[f.kind] > 0 ? '' : 'disabled'} onclick="addFieldFertilizer('${f.kind}')">${f.name}を入れる（${stockText[f.kind]}）</button>`).join('') +
       renderFieldCompanionHtml();
   }
-  if (stock) stock.textContent = `野いちご ${compostBerries}こ　木の実 ${compostNuts}こ　やさい ${fieldVegetable}こ　ハーブ ${fieldHerb}こ`;
+  if (stock) stock.textContent = `野いちご ${compostBerries}こ　木の実 ${compostNuts}こ　やさい ${fieldVegetable}こ　ハーブ ${fieldHerb}こ　星くずメロン ${fieldMelon}こ　まつりの実り ${compostFestivalFruits}こ`;
 }
 
 /** 畑のモーダルに出す、期限切れの仲間の肥料化の行 (2026/12/03 追加 cs・堆肥C)。
@@ -504,13 +557,15 @@ function openFieldModal(): void {
 }
 
 function getCompostSaveState(): CompostSaveState {
-  return { growth: compostGrowth, berries: compostBerries, nuts: compostNuts };
+  return { growth: compostGrowth, berries: compostBerries, nuts: compostNuts, festivalFruits: compostFestivalFruits };
 }
 
 function restoreCompostSaveState(state: Partial<CompostSaveState> | null | undefined): void {
   compostGrowth = Math.max(0, Math.floor(Number(state?.growth) || 0));
   compostBerries = Math.max(0, Math.floor(Number(state?.berries) || 0));
   compostNuts = Math.max(0, Math.floor(Number(state?.nuts) || 0));
+  // 2026/12/04 追加(イベント連動): まつりの実り。旧セーブには無いので0。
+  compostFestivalFruits = Math.max(0, Math.floor(Number(state?.festivalFruits) || 0));
   updateCompostHillAppearance();
   renderFieldModal();
 }

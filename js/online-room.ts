@@ -469,6 +469,11 @@ function pvpStartBattle(): void {
     if (pvpBattle) pvpBattle.hidden = false;
     document.getElementById('enemy-target-row')?.addEventListener('click', pvpOnEnemyRowClick);
     pvpSetStatus(`${pvpRemoteName} と対戦中`);
+    // 2026/12/04 追加(BGM監査): 対戦中も通常戦闘と同じ戦闘BGMへ切り替える。
+    // 以前は対戦だけBGMの切り替えが無く、島の曲が対戦中も流れ続けていた。
+    if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+      (window as any).playBgm((window as any).BGM_PATHS.battle);
+    }
     pvpStopTimerHud();
     pvpTimerHandle = window.setInterval(pvpUpdateTimerHud, 250);
     pvpBeginCommands();
@@ -1021,6 +1026,11 @@ function pvpFinish(message: string, outcome?: PvpOutcome): void {
   pvpStopTimerHud();
   pvpSetStatus(message);
   if (pvpBattleState) {
+    // 2026/12/04 追加(BGM監査): 対戦が終わったら島の曲へ戻す(対戦ルームは島の上の画面なので、
+    // 戦闘BGMを流したまま部屋に残ると、ロビーでも戦闘曲が流れ続けてしまう)。
+    if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+      (window as any).playBgm((window as any).BGM_PATHS.island);
+    }
     // 中断された場合も、画面のHPは正しい状態に合わせる
     pvpView = pvpCloneState(pvpBattleState);
     pvpResolving = false;

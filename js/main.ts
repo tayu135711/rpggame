@@ -1297,6 +1297,22 @@ function refreshTitleTip() {
 if (typeof playBgm === 'function') playBgm(BGM_PATHS.title);
 refreshTitleTip();
 
+// 2026/12/04 追加(BGM監査): 起動直後の playBgm は、ブラウザの自動再生ポリシーで
+// ブロックされることがある(特にスマホ)。その場合タイトル画面が無音のままになるため、
+// 最初のユーザー操作(タップ/キー)のタイミングで、タイトル表示中かつBGMが止まっている
+// ときだけ鳴らし直す。タイトルを閉じた後は一切関与しない(戦闘中の静寂演出などを邪魔しない)。
+const retryTitleBgmOnFirstGesture = () => {
+  window.removeEventListener('pointerdown', retryTitleBgmOnFirstGesture);
+  window.removeEventListener('keydown', retryTitleBgmOnFirstGesture);
+  if (!titleScreenOpen || typeof playBgm !== 'function') return;
+  const el1 = document.getElementById('bgm-player') as HTMLAudioElement | null;
+  const el2 = document.getElementById('bgm-player-2') as HTMLAudioElement | null;
+  const anyPlaying = (!!el1 && !el1.paused) || (!!el2 && !el2.paused);
+  if (!anyPlaying) playBgm(BGM_PATHS.title);
+};
+window.addEventListener('pointerdown', retryTitleBgmOnFirstGesture);
+window.addEventListener('keydown', retryTitleBgmOnFirstGesture);
+
 if (btnTitleContinue) {
   btnTitleContinue.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
 }

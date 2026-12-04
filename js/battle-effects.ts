@@ -4469,6 +4469,15 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
   // モデルは新しい形態のものへ作り直す(placeBattleModels は全モデルを再構築する。召喚・分身と同じ経路)
   if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
 
+  // 2026/12/04 追加(BGM監査): 形態変化で種族が変わったら、その種族のボス曲へ切り替える。
+  // のこりび菌王(idx54)には専用曲(stageGeneric1)が BOSS_BGM_BY_TYPE_IDX に登録されているが、
+  // それを引く getBossBgmForBattle は戦闘開始時(導入演出)にしか呼ばれていなかったため、
+  // 最終形態になっても戦闘開始時の曲(dragon_stage)が流れ続け、専用曲が一度も鳴らなかった。
+  // 途中の形態(52/53)は解決される曲が今と同じなので、playBgm 側の同曲判定で再開されず連続する。
+  if (typeof window !== 'undefined' && typeof (window as any).playBgm === 'function' && typeof (window as any).getBossBgmForBattle === 'function') {
+    (window as any).playBgm((window as any).getBossBgmForBattle(currentStageNo, nextIdx));
+  }
+
   // 演出: フラッシュ+シェイク+バナー+中央のセリフ+ログの会話(第2形態の見せ方にそろえる)
   const newFormNo = formIdx + 1; // 1=第1形態(ベタベタ) / 2=第2形態(ぷくぷく) / 3=最終形態(のこりび)
   const flashColor = nextIdx === 54 ? '#ff5a1a' : nextIdx === 53 ? '#2f8f86' : '#5a2f6e';

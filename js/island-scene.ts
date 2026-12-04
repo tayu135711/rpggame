@@ -1838,6 +1838,10 @@ function startMukimukiChallenge(): void {
   if (typeof beginMukimukiChallengeParty === 'function') beginMukimukiChallengeParty();
   showDialogue(STORY.mukimukiChallengeStart, () => {
     if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
+    // 2026/12/04 追加(BGM監査): 挑戦はボス扱いの1対1戦闘だが、BGMの切り替えが無く
+    // 島の曲が戦闘中も流れ続けていた。強敵戦の曲(strongEnemy)へ切り替える。
+    // 終了後は勝利・敗北どちらの流れでも島を開く処理で島の曲へ戻る。
+    if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.strongEnemy);
     if (typeof beginBattleWithLoading === 'function') beginBattleWithLoading(() => { if (typeof actuallyStartBattle === 'function') actuallyStartBattle(enemy); });
     else if (typeof actuallyStartBattle === 'function') actuallyStartBattle(enemy);
   });

@@ -178,8 +178,200 @@ function updateIslandAtmosphere(dt: number): void {
     ripple.mesh.position.x = Math.cos(ripple.angle) * (ripple.radius + drift);
     ripple.mesh.position.z = Math.sin(ripple.angle) * (ripple.radius + drift);
   });
+  updateIslandOcclusionFade(dt);
 }
 (window as any).updateIslandAtmosphere = updateIslandAtmosphere;
+
+/* ---------------------------------------------------------
+   遮蔽フェード (2026/12/04 追加)
+   島のカメラはプレイヤーの南・上方から見下ろすため、プレイヤーの
+   手前(南側)に背の高い小道具があると、プレイヤーが隠れて見えなくなる。
+   そこで「カメラ→プレイヤーの視線を遮っている間だけ、その小道具を
+   半透明にする」仕組みを入れる。見た目だけの処理で、当たり判定・
+   セーブ・ゲーム状態には一切触らない。
+   対象は「プレイヤー(頭頂まで約1.6)と同程度以上の高さがあり、単体で
+   視界を遮りうる小道具」だけに絞る:
+     - 島の街灯(高さ約1.97)・ヤシの木(約2.05×scale)
+     - 拡張帯(E・F)のヤシの木・パラソル(生成時に登録される)
+     - デコレの一部(ISLAND_OCCLUSION_DECOR_PROFILES にある種類だけ)
+   対象外: 建物・デコ部屋・噴水・見晴らし台などの建造物、NPC、
+   低くて体が隠れない物(ベンチ・花だん・岩・茂み・木箱など)、
+   元から透けて見える物(干し網=ワイヤーフレーム、ウィルオウィスプ=
+   半透明の浮遊光)。広くて低い物まで対象にすると、近くを通るたびに
+   点滅して見えるため「高さ」で線を引いている。
+--------------------------------------------------------- */
+const ISLAND_OCCLUSION_FADE_OPACITY = 0.35; // 遮蔽中の不透明度(消さずに輪郭が残る半透明)
+const ISLAND_OCCLUSION_FADE_SPEED = 5;      // フェード量(0→1)を1秒で進める量
+const ISLAND_OCCLUSION_TARGET_Y = 0.85;     // 視線の終点とするプレイヤーの高さ(胸〜頭)
+
+/** デコレ家具のうち遮蔽フェードの対象にする種類と、判定用の半径・高さ(モデルの実寸から設定) */
+const ISLAND_OCCLUSION_DECOR_PROFILES: Record<string, { radius: number; height: number }> = {
+  lamppost:  { radius: 0.30, height: 1.97 }, // がいとう(島の街灯と同じモデル)
+  lantern:   { radius: 0.42, height: 1.49 }, // とうろう(石灯籠)
+  parasol:   { radius: 0.70, height: 1.77 }, // パラソル席(傘が大きく広がる)
+  palmtree:  { radius: 0.55, height: 2.05 }, // ヤシの木(scale 1 のとき)
+  candycane: { radius: 0.22, height: 1.19 }, // キャンディケーン(細いので半径は小さく)
+  cupcake:   { radius: 0.38, height: 1.05 }, // カップケーキ
+  trophy:    { radius: 0.40, height: 1.18 }, // トロフィー
+};
+
+/**
+ * カメラ→プレイヤーへの視線(線分)が、地面に立つ小道具の「縦軸の円柱」
+ * (中心軸・半径 radius・高さ height)を通るかどうかを判定する純粋関数。
+ * 視線は斜め下向きなので、根元の射影だけでは最接近点がずれる。
+ * 「XZ平面で軸へ最接近する点」「上端への射影」「根元への射影」の
+ * 3候補で視線と軸線分の最接近距離を評価し、その最小値で判定する。
+ * テストから直接呼べるよう、数値だけを受け取る形にしてある。
+ */
+function islandOccluderBlocksView(
+  camX: number, camY: number, camZ: number,
+  targetX: number, targetY: number, targetZ: number,
+  objX: number, objY: number, objZ: number,
+  radius: number, height: number
+): boolean {
+  const dx = targetX - camX, dy = targetY - camY, dz = targetZ - camZ;
+  const lenSq = dx * dx + dy * dy + dz * dz;
+  if (lenSq < 1e-6) return false;
+  // まずXZ平面での射影位置で「カメラとプレイヤーの間にあるか」を門番する。
+  // プレイヤーより奥(またはカメラより手前)にある物は、近くても対象にしない。
+  const lenSqXZ = dx * dx + dz * dz;
+  if (lenSqXZ < 1e-6) return false;
+  const tXZRaw = ((objX - camX) * dx + (objZ - camZ) * dz) / lenSqXZ;
+  if (tXZRaw <= 0.01 || tXZRaw >= 0.99) return false;
+  const clampT = (t: number) => Math.max(0, Math.min(1, t));
+  const distSqAt = (t: number): number => {
+    const qx = camX + dx * t, qy = camY + dy * t, qz = camZ + dz * t;
+    const axisY = Math.max(objY, Math.min(objY + height, qy));
+    const ex = qx - objX, ey = qy - axisY, ez = qz - objZ;
+    return ex * ex + ey * ey + ez * ez;
+  };
+  const tTop = clampT(((objX - camX) * dx + (objY + height - camY) * dy + (objZ - camZ) * dz) / lenSq);
+  const tBase = clampT(((objX - camX) * dx + (objY - camY) * dy + (objZ - camZ) * dz) / lenSq);
+  const best = Math.min(distSqAt(clampT(tXZRaw)), distSqAt(tTop), distSqAt(tBase));
+  return best < radius * radius;
+}
+
+/** フェード量(0=通常, 1=半透明)を1フレーム分だけ目標へ寄せる純粋関数 */
+function islandOcclusionStepLevel(level: number, blocking: boolean, dt: number): number {
+  const step = ISLAND_OCCLUSION_FADE_SPEED * Math.max(0, Math.min(dt, 0.05));
+  if (blocking) return Math.min(1, level + step);
+  return Math.max(0, level - step);
+}
+
+interface IslandOccluderFadeState {
+  level: number;
+  mats: Array<{ mat: any; baseOpacity: number; baseTransparent: boolean }>;
+}
+
+/**
+ * 小道具グループの全マテリアルを複製し、フェード専用に差し替える(初回だけ)。
+ * モデル生成側のマテリアルは原則オブジェクトごとに新規生成されるが、万一
+ * 他のオブジェクトと共有されていても、複製した側だけを触るので他は透けない。
+ * グループ内で共有されているマテリアルは、複製も1つにまとめて差し替える。
+ */
+function prepareIslandOccluderFade(root: any): IslandOccluderFadeState {
+  const existing = root.userData.__islandOcclFade as IslandOccluderFadeState | undefined;
+  if (existing) return existing;
+  const state: IslandOccluderFadeState = { level: 0, mats: [] };
+  const clones = new Map<any, any>();
+  const swap = (mat: any) => {
+    if (!clones.has(mat)) {
+      const clone = mat.clone();
+      clones.set(mat, clone);
+      state.mats.push({ mat: clone, baseOpacity: clone.opacity, baseTransparent: !!clone.transparent });
+    }
+    return clones.get(mat);
+  };
+  root.traverse((child: any) => {
+    if (!child.material) return;
+    child.material = Array.isArray(child.material) ? child.material.map(swap) : swap(child.material);
+  });
+  root.userData.__islandOcclFade = state;
+  return state;
+}
+
+/** フェード量をマテリアルへ反映する。通常状態(level 0)では元の透明設定へ完全に戻す */
+function applyIslandOccluderFade(state: IslandOccluderFadeState): void {
+  const factor = 1 - state.level * (1 - ISLAND_OCCLUSION_FADE_OPACITY);
+  state.mats.forEach(({ mat, baseOpacity, baseTransparent }) => {
+    mat.opacity = baseOpacity * factor;
+    mat.transparent = state.level > 0 ? true : baseTransparent;
+  });
+}
+
+interface IslandOccluderTarget { root: any; radius: number; height: number; }
+const islandOccluderScratch: IslandOccluderTarget[] = [];
+
+/** 遮蔽フェードの対象を毎フレーム集め直す(設置・撤去・移動にそのまま追従する) */
+function collectIslandOccluders(out: IslandOccluderTarget[]): void {
+  out.length = 0;
+  // 島の常設小道具(デコモードで移動もできる街灯・ヤシの木)
+  if (typeof islandLamps !== 'undefined') {
+    islandLamps.forEach(lamp => out.push({ root: lamp, radius: 0.30, height: 1.97 }));
+  }
+  if (typeof islandTrees !== 'undefined') {
+    islandTrees.forEach(tree => {
+      const s = tree.scale && tree.scale.y ? tree.scale.y : 1;
+      out.push({ root: tree, radius: 0.55 * s, height: 2.05 * s });
+    });
+  }
+  // 拡張帯(E・F)の背の高い小道具は、生成時に islandExpansionTallProps へ登録される
+  if (typeof islandExpansionTallProps !== 'undefined') {
+    islandExpansionTallProps.forEach(p => out.push(p));
+  }
+  // デコレ(固定スポット・じゆう配置)。対象プロファイルのある種類だけを拾う
+  if (typeof decorationPlacedMeshes !== 'undefined' && typeof placedDecorations !== 'undefined') {
+    Object.keys(decorationPlacedMeshes).forEach(slotId => {
+      const profile = ISLAND_OCCLUSION_DECOR_PROFILES[placedDecorations[slotId] || ''];
+      const mesh = decorationPlacedMeshes[slotId];
+      if (profile && mesh) out.push({ root: mesh, radius: profile.radius, height: profile.height });
+    });
+  }
+  if (typeof decorationFreeMeshes !== 'undefined' && typeof freeDecorations !== 'undefined') {
+    freeDecorations.forEach(rec => {
+      const profile = ISLAND_OCCLUSION_DECOR_PROFILES[rec.itemKey];
+      const mesh = decorationFreeMeshes[rec.id];
+      if (profile && mesh) out.push({ root: mesh, radius: profile.radius, height: profile.height });
+    });
+  }
+}
+
+/**
+ * 遮蔽フェードの毎フレーム更新。updateIslandAtmosphere から呼ばれる
+ * (島が描画されるフレームでは必ず通り、カメラの状態を問わず動く)。
+ */
+function updateIslandOcclusionFade(dt: number): void {
+  if (typeof islandPlayer === 'undefined' || !islandPlayer) return;
+  const cam = islandCamera.position;
+  const px = islandPlayer.position.x, pz = islandPlayer.position.z;
+  const targetY = islandPlayer.position.y + ISLAND_OCCLUSION_TARGET_Y;
+  // デコモード中は編集の邪魔にならないよう、遮蔽とみなさず全て元へ戻す方向にだけ進める
+  const editing = (typeof decorationModeActive !== 'undefined') && !!decorationModeActive;
+  collectIslandOccluders(islandOccluderScratch);
+  islandOccluderScratch.forEach(entry => {
+    const root = entry.root;
+    if (!root || !root.parent) return; // シーンから外れている物は触らない
+    // カメラは常にプレイヤーの周囲にいるため、遠い物は距離で先にふるい落とす
+    const dxp = root.position.x - px, dzp = root.position.z - pz;
+    let blocking = false;
+    if (!editing && dxp * dxp + dzp * dzp < 100) {
+      blocking = islandOccluderBlocksView(
+        cam.x, cam.y, cam.z,
+        px, targetY, pz,
+        root.position.x, root.position.y, root.position.z,
+        entry.radius, entry.height
+      );
+    }
+    const state = root.userData.__islandOcclFade as IslandOccluderFadeState | undefined;
+    if (!blocking && (!state || state.level <= 0)) return; // 通常状態の物は触らない(複製もしない)
+    const st = state || prepareIslandOccluderFade(root);
+    const next = islandOcclusionStepLevel(st.level, blocking, dt);
+    if (next !== st.level) {
+      st.level = next;
+      applyIslandOccluderFade(st);
+    }
+  });
+}
 
 // 砂浜
 // 2026/09/28 修正: 「島がまぶしい」対策で、明るい光の下でも白飛びしにくいよう少し濃くした(0xf0d89a→0xdfc17a)
@@ -616,6 +808,9 @@ const EXPANSION_F_BAND_PROPS: ExpansionBandProp[] = [
 const EXPANSION_BAND_OBSTACLE_RADII: Record<string, number> = {
   palm: 0.52, rock: 0.45, parasol: 1.05, sign: 0.3,
 };
+// 2026/12/04 追加: 遮蔽フェード(プレイヤーが隠れたら半透明)の対象として登録する帯小道具。
+// 背の高さと大きさが対象条件を満たすのはヤシの木とパラソルだけ(岩・貝殻・看板などは低い)。
+const islandExpansionTallProps: Array<{ root: any; radius: number; height: number }> = [];
 let expansionEBandBuilt = false;
 let expansionFBandBuilt = false;
 
@@ -670,6 +865,13 @@ function buildExpansionBandProp(prop: ExpansionBandProp, keyPrefix: string, inde
   }
   if (!mesh) return null;
   islandScene.add(mesh);
+  // 2026/12/04 追加: 背の高い帯小道具(ヤシの木・パラソル)は遮蔽フェードの対象に登録する
+  if (prop.kind === 'palm') {
+    const s = mesh.scale && mesh.scale.y ? mesh.scale.y : 1;
+    islandExpansionTallProps.push({ root: mesh, radius: 0.55 * s, height: 2.05 * s });
+  } else if (prop.kind === 'parasol') {
+    islandExpansionTallProps.push({ root: mesh, radius: 0.70, height: 1.77 });
+  }
   const obstacleRadius = EXPANSION_BAND_OBSTACLE_RADII[prop.kind];
   if (typeof obstacleRadius === 'number' && typeof window.registerIslandDynamicObstacle === 'function') {
     window.registerIslandDynamicObstacle(`${keyPrefix}-${prop.kind}-${index}`, x, z, obstacleRadius);

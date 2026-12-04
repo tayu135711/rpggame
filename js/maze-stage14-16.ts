@@ -143,34 +143,38 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   },
   103: {
     no: 103, villageSeed: 0, floorSeed: 1030200, bossSeed: 1030300,
-    bossName: '大あくびフランスパン将軍',
-    mobNames: ['くるくるクロワッサン', 'メロンパンぼうや', 'あんぱん地蔵', 'くいしんぼうバゲット'],
+    // 2026/12/04 専用化: ステージ8の将軍の流用をやめ、専用ボス「ねむたげフランスパン元帥」に。
+    // 雑魚も専用2種(シュークリームぼうず・キャンディツイスト)を中心に、市場の常連パン2種を混ぜる。
+    bossName: 'ねむたげフランスパン元帥',
+    mobNames: ['シュークリームぼうず', 'キャンディツイスト', 'くるくるクロワッサン', 'メロンパンぼうや'],
     fog: 0xf1d6a8, fogNear: 8, fogFar: 30, bg: 0xd79a61, hemi: 0.95, sun: 0.65,
     villageWall: 0xc47a42, villageFloor: 0xf1d09b,
     wall: 0xb8693d, floor: 0xf0c47a, bossWall: 0x8f4d31, bossFloor: 0xe3a15e,
     glow: 0xffe09b, rock: 0x98704c,
     introGuide: 'おかし工房の市場：甘い香りの奥へ進もう',
-    floorGuide: 'お菓子工房：赤い噴出口から周期的に熱風が吹く',
-    bossGuide: '工房の大窯：大あくびフランスパン将軍に挑もう',
+    floorGuide: 'お菓子工房：赤い噴出口から周期的に熱風が吹く。市場の屋台では買い物ができる',
+    bossGuide: '工房の大窯：ねむたげフランスパン元帥に挑もう',
     gateLabel: '工房の大窯へ すすみますか？',
-    gateDesc: '焼きたての香りを守る フランスパン将軍が いる場所だ',
+    gateDesc: '焼きたての香りを守る フランスパン元帥が いる場所だ',
     mapLabel: 'イベント (おかし工房の市場)',
     secretMessage: '市場の棚の奥に かくれていた おかし箱をみつけた！',
     roomCount: 1,
   },
   104: {
     no: 104, villageSeed: 0, floorSeed: 1040200, bossSeed: 1040300,
-    bossName: 'うに大王',
-    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム', 'カニマン', 'ケガ二マン'],
+    // 2026/12/04 専用化: ステージ6のうに大王の流用をやめ、専用ボス「冷凍庫の番人」に。
+    // 雑魚も冷凍スイーツ2種にそろえた(カニマン・ケガ二マンはステージ4の所属に戻る)。
+    bossName: '冷凍庫の番人',
+    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム'],
     fog: 0x182b48, fogNear: 8, fogFar: 30, bg: 0x081426, hemi: 0.82, sun: 0.5,
     villageWall: 0x345274, villageFloor: 0x15243a,
     wall: 0x31506b, floor: 0x182b42, bossWall: 0x203a5b, bossFloor: 0x0d1b31,
     glow: 0x63d9ff, rock: 0x476582,
     introGuide: '星くず宇宙ステーション：中央管制室を目指そう',
-    floorGuide: '宇宙ステーション：光る輪の近くでは重力に引かれて回る',
-    bossGuide: '中央管制室：うに大王に立ちむかおう',
+    floorGuide: '宇宙ステーション：光る輪の近くでは重力に引かれて回る。渦の上のカプセルは、渦に乗っている間だけ開けられる',
+    bossGuide: '中央管制室：冷凍庫の番人に立ちむかおう',
     gateLabel: '中央管制室へ すすみますか？',
-    gateDesc: '海の星を集めて宇宙へ逃げた うに大王がいる場所だ',
+    gateDesc: 'ステーションの冷凍庫を守る 番人がいる場所だ',
     mapLabel: 'イベント (星くず宇宙ステーション)',
     secretMessage: '管制室の端末のうらに ひみつの星くず箱をみつけた！',
     roomCount: 2,
@@ -312,6 +316,7 @@ function disposeLateStageEventMechanic(): void {
   lateStageMechanicWasWarning = false;
   lateStageMechanicWasActive = false;
   lateStageMechanicWasInside = false;
+  clearLateStageInteractables();
 }
 
 function configureLateStageEventMechanic(
@@ -417,6 +422,7 @@ function updateLateStageEventMechanic(dt: number): void {
   });
   // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の専用更新(扉・大砲・日誌・宝箱・流れ着いた樽)。
   if (lateStageMechanicNo === 101) updateShip101(dt);
+  updateLateStageInteractables(dt);
 }
 
 (window as any).updateLateStageEventMechanic = updateLateStageEventMechanic;
@@ -432,6 +438,292 @@ function updateLateStageEventMechanic(dt: number): void {
     lateStageDriftZones,
   );
 };
+
+/* ---------------------------------------------------------
+   2026/12/04 追加: 103/104の専用インタラクト(市場の屋台・星くずカプセル)
+   隠し要素(stageSecrets)と同じ流儀: 近づくとヒントのトースト、Z/Enterで調べる。
+   ・103 屋台: 市場の非戦闘要素。どうぐの買い物+豆知識クイズの値引き交渉ができる。
+     価格は島のどうぐやと同じ定数(POTION_PRICE等)を使い、交渉成功でそのフロアの間だけ半額。
+   ・104 星くずカプセル: 重力の渦(半径3.2)の上に浮かぶ補給カプセル。渦の範囲内に
+     いる間だけ調べられる=「渦に乗って高台(空中)の宝箱に届く」ギミック。1フロア1回。
+--------------------------------------------------------- */
+interface LateStageInteractable {
+  x: number; z: number; radius: number;
+  hint: string;
+  onUse: () => void;
+  done?: boolean;
+  mesh?: any;
+  baseY?: number;
+}
+let lateStageInteractables: LateStageInteractable[] = [];
+let lateStageInteractCooldownUntil = 0;
+let lateStageInteractHintUntil = 0;
+
+function registerLateStageInteractable(it: LateStageInteractable): void {
+  lateStageInteractables.push(it);
+}
+function clearLateStageInteractables(): void {
+  lateStageInteractables = [];
+}
+
+function updateLateStageInteractables(dt: number): void {
+  if (!lateStageInteractables.length) return;
+  // 浮遊アニメーション(カプセル)。会話中でも見た目だけは動かし続ける
+  const nowMs = performance.now();
+  for (const it of lateStageInteractables) {
+    if (it.done || !it.mesh || typeof it.baseY !== 'number') continue;
+    it.mesh.position.y = it.baseY + Math.sin(nowMs / 700 + it.x) * 0.15;
+    it.mesh.rotation.y += dt * 0.7;
+    const core = it.mesh.userData && it.mesh.userData.core;
+    if (core) core.rotation.y -= dt * 2.4;
+  }
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if ((window as any).battleState) return;
+  if (marketStallOpen) return;
+  const playerRef = (window as any).player;
+  if (!playerRef) return;
+  const keys = (window as any).keys || {};
+  for (const it of lateStageInteractables) {
+    if (it.done) continue;
+    const dist = Math.hypot(playerRef.position.x - it.x, playerRef.position.z - it.z);
+    if (dist > it.radius) continue;
+    if ((keys['z'] || keys['enter']) && performance.now() > lateStageInteractCooldownUntil) {
+      lateStageInteractCooldownUntil = performance.now() + 900;
+      it.onUse();
+      return;
+    }
+    if (performance.now() > lateStageInteractHintUntil) {
+      lateStageInteractHintUntil = performance.now() + 2200;
+      if (typeof window.showToast === 'function') window.showToast(it.hint);
+    }
+  }
+}
+
+/** 103: 市場の屋台を、開始セルの近く(チェビシェフ距離が一番小さい空きセル)に置く */
+function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<string>): void {
+  marketStallDiscount = false;
+  marketStallHaggleUsed = false;
+  marketStallQuiz = null;
+  let cell: { r: number; c: number } | null = null;
+  for (let d = 1; d < Math.max(cols, rows) && !cell; d++) {
+    for (let r = 0; r < rows && !cell; r++) {
+      for (let c = 0; c < cols && !cell; c++) {
+        if (Math.max(Math.abs(r), Math.abs(c)) !== d) continue;
+        if (used.has(`${r},${c}`)) continue;
+        cell = { r, c };
+      }
+    }
+  }
+  if (!cell) return;
+  used.add(`${cell.r},${cell.c}`);
+  const x = cellToWorldX(cell.c), z = cellToWorldZ(cell.r);
+  const stall = buildMarketStallProp();
+  stall.position.set(x, 0, z);
+  scene.add(stall);
+  stageDecorations.push(stall);
+  // 店主は屋台の奥に立つマカロンの精(クリア後に仲間になる精と同族)
+  const vendor = buildMacaronSprite();
+  vendor.position.set(x, 0, z - 0.55);
+  scene.add(vendor);
+  stageDecorations.push(vendor);
+  registerLateStageInteractable({
+    x, z, radius: 1.9,
+    hint: 'Zをおして 屋台で かいもの',
+    onUse: () => openMarketStallIntro(),
+  });
+}
+
+/** 104: 重力の渦(1つ目)の上に、浮かぶ星くずカプセルを置く */
+function setupStarCapsule(): void {
+  const zone = lateStageDriftZones[0];
+  if (!zone) return;
+  const capsule = buildStarCapsuleProp();
+  capsule.position.set(zone.x, 1.7, zone.z);
+  scene.add(capsule);
+  stageDecorations.push(capsule);
+  const it: LateStageInteractable = {
+    x: zone.x, z: zone.z, radius: 3.2,
+    hint: 'Zをおして カプセルを あける',
+    mesh: capsule, baseY: 1.7,
+    onUse: () => {},
+  };
+  it.onUse = () => {
+    it.done = true;
+    if (capsule.parent) capsule.parent.remove(capsule);
+    coins += 150;
+    if (typeof consumables !== 'undefined') { consumables.potion++; consumables.mpPotion++; }
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+    if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+    if (typeof window.showDialogue === 'function') {
+      window.showDialogue([
+        { name: '星くずカプセル', text: '重力の渦に乗って、浮かぶカプセルに手が届いた！' },
+        { name: '星くずカプセル', text: '中身: コイン 150まい / きずぐすり 1こ / MPのくすり 1こ' },
+      ]);
+    } else if (typeof window.showToast === 'function') {
+      window.showToast('カプセルを開けた！ コイン+150、きずぐすり+1、MPのくすり+1');
+    }
+    if (typeof saveGame === 'function') saveGame(false);
+  };
+  registerLateStageInteractable(it);
+}
+
+/* ---------------------------------------------------------
+   市場の屋台モーダル(2026/12/04 追加)
+   実りの物々交換モーダル(ensureHarvestTradeModal)と同じ「コードで作るモーダル」の流儀。
+   値引き交渉: 豆知識クイズ(getRandomQuizQuestion)に正解すると、そのフロアの間だけ半額。
+   交渉は1フロア1回まで(開き直しでの稼ぎ直しを防ぐ)。
+--------------------------------------------------------- */
+let marketStallOpen = false;
+let marketStallDiscount = false;
+let marketStallHaggleUsed = false;
+let marketStallQuiz: { quiz: any; answered: boolean; correct: boolean } | null = null;
+
+const MARKET_STALL_ITEMS: Array<{ id: string; name: string; desc: string; basePrice: () => number; grant: () => string }> = [
+  { id: 'potion', name: 'きずぐすり', desc: 'HPを回復する 旅の基本どうぐ', basePrice: () => POTION_PRICE,
+    grant: () => { if (typeof consumables !== 'undefined') consumables.potion++; return 'きずぐすりを 買った！'; } },
+  { id: 'mpPotion', name: 'MPのくすり', desc: 'MPを回復する。とくぎを たくさん使いたい時に', basePrice: () => MP_POTION_PRICE,
+    grant: () => { if (typeof consumables !== 'undefined') consumables.mpPotion++; return 'MPのくすりを 買った！'; } },
+  { id: 'revive', name: 'ふっかつのくすり', desc: '倒れた仲間を ふっかつさせる お守り', basePrice: () => REVIVE_PRICE,
+    grant: () => { if (typeof consumables !== 'undefined') consumables.revive++; return 'ふっかつのくすりを 買った！'; } },
+  { id: 'bait', name: 'えさ ×5', desc: '釣りに使う えさ 5こセット', basePrice: () => BAIT_REFILL_PRICE,
+    grant: () => { baitCount += BAIT_REFILL_AMOUNT; (window as any).baitCount = baitCount; return `えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`; } },
+];
+
+function marketStallPrice(base: number): number {
+  return marketStallDiscount ? Math.max(1, Math.ceil(base / 2)) : base;
+}
+
+function openMarketStallIntro(): void {
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue([
+      { name: '屋台のマカロンの精', text: 'いらっしゃい！ おかし工房の市場の屋台だよ' },
+      { name: '屋台のマカロンの精', text: '旅のどうぐを売っているよ。豆知識クイズで値引き交渉もできるから、やってみてね' },
+    ], () => openMarketStallModal());
+  } else {
+    openMarketStallModal();
+  }
+}
+
+function ensureMarketStallModal(): HTMLElement {
+  let modal = document.getElementById('market-stall-modal');
+  if (modal) return modal;
+  modal = document.createElement('div');
+  modal.id = 'market-stall-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-label', '市場の屋台');
+  modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(20,10,4,0.55);';
+  modal.innerHTML = '<div id="market-stall-box" style="max-width:520px; width:92%; max-height:86vh; overflow-y:auto; background:var(--panel-bg, #fff8ee); border-radius:14px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.35);"></div>';
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeMarketStallModal(); });
+  document.body.appendChild(modal);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal && modal.style.display === 'flex') closeMarketStallModal();
+  });
+  return modal;
+}
+
+function stallEscapeHtml(s: string): string {
+  return typeof (window as any).escapeHtml === 'function' ? (window as any).escapeHtml(s) : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+function renderMarketStallModal(): void {
+  const boxEl = document.getElementById('market-stall-box');
+  if (!boxEl) return;
+  const rows = MARKET_STALL_ITEMS.map(item => {
+    const price = marketStallPrice(item.basePrice());
+    const ok = coins >= price;
+    return `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(0,0,0,0.08);">
+      <div><div style="font-weight:700;">${item.name}</div>
+      <div style="font-size:0.85em; opacity:0.75;">${item.desc}</div></div>
+      <button type="button" class="btn" ${ok ? '' : 'disabled'} onclick="buyMarketStallItem('${item.id}')">${price} コイン</button>
+    </div>`;
+  }).join('');
+  let haggle = '';
+  if (marketStallDiscount) {
+    haggle = '<p style="color:#2e7d32; font-weight:700;">値引き交渉せいこう！ このフロアの間は 全品 半額だよ</p>';
+  } else if (!marketStallHaggleUsed) {
+    haggle = '<button type="button" class="btn" onclick="startMarketStallHaggle()">値引き交渉に挑戦（豆知識クイズ・1フロア1回）</button>';
+  } else if (marketStallQuiz && !marketStallQuiz.answered) {
+    const q = marketStallQuiz.quiz;
+    haggle = `<div><p style="font-weight:700;">${stallEscapeHtml(q.question)}</p>` +
+      q.options.map((opt: string) => `<button type="button" class="btn" style="display:block; width:100%; margin:4px 0;" onclick="answerMarketStallQuiz(this)">${stallEscapeHtml(opt)}</button>`).join('') + '</div>';
+  } else {
+    haggle = '<p style="opacity:0.75;">値引き交渉は このフロアでは おしまい。また来てね</p>';
+  }
+  if (marketStallQuiz && marketStallQuiz.answered) {
+    const q = marketStallQuiz.quiz;
+    haggle += marketStallQuiz.correct
+      ? `<p style="color:#2e7d32; font-weight:700;">せいかい！「${stallEscapeHtml(q.correctTitle)}」</p>`
+      : `<p>ざんねん…正解は「${stallEscapeHtml(q.correctAnswer)}」だったよ</p>`;
+    if (typeof (window as any).quizContentHtml === 'function') haggle += (window as any).quizContentHtml(q.correctContent);
+  }
+  boxEl.innerHTML =
+    '<h2 style="margin:0 0 6px;">市場の屋台</h2>' +
+    `<p style="margin:0 0 8px;">店主: マカロンの精　/　てもち: ${coins} コイン</p>` +
+    haggle +
+    `<div>${rows}</div>` +
+    '<button type="button" class="btn" style="margin-top:12px;" onclick="closeMarketStallModal()">とじる</button>';
+}
+
+function openMarketStallModal(): void {
+  const modal = ensureMarketStallModal();
+  marketStallOpen = true;
+  renderMarketStallModal();
+  modal.style.display = 'flex';
+}
+
+function closeMarketStallModal(): void {
+  const modal = document.getElementById('market-stall-modal');
+  if (modal) modal.style.display = 'none';
+  marketStallOpen = false;
+}
+(window as any).closeMarketStallModal = closeMarketStallModal;
+
+function buyMarketStallItem(id: string): void {
+  const item = MARKET_STALL_ITEMS.find(i => i.id === id);
+  if (!item) return;
+  const price = marketStallPrice(item.basePrice());
+  if (coins < price) {
+    if (typeof window.showToast === 'function') window.showToast('コインが たりないよ！');
+    return;
+  }
+  coins -= price;
+  const message = item.grant();
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  if (typeof window.showToast === 'function') window.showToast(message);
+  if (typeof saveGame === 'function') saveGame(false);
+  renderMarketStallModal();
+}
+(window as any).buyMarketStallItem = buyMarketStallItem;
+
+function startMarketStallHaggle(): void {
+  if (marketStallHaggleUsed || marketStallDiscount) return;
+  const quiz = typeof getRandomQuizQuestion === 'function' ? getRandomQuizQuestion() : null;
+  if (!quiz) return;
+  marketStallHaggleUsed = true;
+  marketStallQuiz = { quiz, answered: false, correct: false };
+  renderMarketStallModal();
+}
+(window as any).startMarketStallHaggle = startMarketStallHaggle;
+
+function answerMarketStallQuiz(btn: HTMLElement): void {
+  if (!marketStallQuiz || marketStallQuiz.answered) return;
+  const chosen = btn.textContent || '';
+  marketStallQuiz.answered = true;
+  marketStallQuiz.correct = chosen === marketStallQuiz.quiz.correctAnswer;
+  if (marketStallQuiz.correct) {
+    marketStallDiscount = true;
+    if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
+  } else if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') {
+    SFX.captureFail();
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  renderMarketStallModal();
+}
+(window as any).answerMarketStallQuiz = answerMarketStallQuiz;
+
 
 /* ---------------------------------------------------------
    飾り・小物の当たり判定 (2026/11/25 追加)
@@ -1689,6 +1981,7 @@ function setupLateStageFloor1(no: number) {
   if (no >= 101 && no <= 104) {
     captureUsesLeft = MAX_CAPTURE_USES;
   }
+  clearLateStageInteractables();
   // 2026/12/04 変更(海賊ステージ作り替え): 101はランダム迷路をやめ、甲板→船室→宝物庫の
   // 手作り3エリア構成にした(setupStage101Ship)。102〜104は従来どおり迷路生成。
   if (no === 101) { setupStage101Ship(); return; }
@@ -1757,6 +2050,10 @@ function setupLateStageFloor1(no: number) {
     }
 
     configureLateStageEventMechanic(no, grid, cols, rows, used);
+
+    // 2026/12/04 追加: 103は市場の屋台(買い物+値引き交渉)、104は渦の上の星くずカプセル
+    if (no === 103) setupMarketStall(grid, cols, rows, used);
+    if (no === 104) setupStarCapsule();
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
       label: t.gateLabel,

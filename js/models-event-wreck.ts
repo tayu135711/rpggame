@@ -717,3 +717,436 @@ function buildUmeboshiSprite(opts: { ally?: boolean } = {}) {
   });
   return g;
 }
+
+/* =========================================================
+   2026/12/04 追加: 第3章「おかし工房の市場」(ステージ103)の専用モデル。
+   それまでステージ8のパン敵の流用だったのをやめ、市場専用の顔ぶれにした。
+     シュークリームぼうず / キャンディツイスト … 市場の通常敵(乳製品)
+     ねむたげフランスパン元帥                   … ボス。ステージ8の将軍とは別人(格上の元帥)
+     マカロンの精                               … ボスを倒すと仲間になる市場の精
+   豆知識(ゲーム内の学びにつなげる):
+   ・シュークリームの皮は、オーブンの熱で生地の中の水分が蒸気になってふくらむ。
+   ・マカロンはアーモンドの粉で作る焼き菓子。表面のひび割れ模様(ピエ)が上手に焼けた証拠。
+   ・キャンディ(あめ)は砂糖を煮つめて作る。熱いうちに引っぱると空気が入って色が変わる。
+========================================================= */
+
+/** シュークリームぼうず: ふくらんだシュー皮の体に、生クリームのうずまき帽子。弱点はたんぱく質(乳製品) */
+function buildChouxCreamKid(_opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const puffMat = new THREE.MeshStandardMaterial({ color: 0xd9a04e, flatShading: true, roughness: 0.75 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), puffMat);
+  body.scale.set(1.05, 0.88, 1.0);
+  body.position.y = 0.48;
+  body.castShadow = true;
+  g.add(body);
+  // シュー皮の焼き色の濃淡(上面のこんがり部分)
+  const bakedMat = new THREE.MeshStandardMaterial({ color: 0xb57e2e, flatShading: true, roughness: 0.8 });
+  const baked = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), bakedMat);
+  baked.scale.set(1.05, 0.7, 1.0);
+  baked.position.y = 0.56;
+  g.add(baked);
+  // 生クリームのうずまき(小さい球を積んで絞り出し風に)
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true, roughness: 0.55 });
+  [[0.2, 0.86, 0.16], [0.13, 0.99, 0.11], [0.06, 1.1, 0.07]].forEach(([r, y, _], i) => {
+    const swirl = new THREE.Mesh(new THREE.SphereGeometry(r!, 9, 7), creamMat);
+    swirl.scale.y = 0.75;
+    swirl.position.set(i * 0.02, y!, 0);
+    g.add(swirl);
+  });
+  const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshStandardMaterial({ color: 0xd23434, flatShading: true, roughness: 0.35 }));
+  cherry.position.set(0.06, 1.16, 0);
+  g.add(cherry);
+  addMoldyEyes(g, 0.52, 0.4, 0.16, 0.085);
+  // 口(小さな「お」の字)
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.016, 6, 12), new THREE.MeshBasicMaterial({ color: 0x5a3010 }));
+  mouth.position.set(0, 0.38, 0.44);
+  g.add(mouth);
+  // ほっぺ
+  const cheekMat = new THREE.MeshStandardMaterial({ color: 0xffc0a0, flatShading: true });
+  [-0.28, 0.28].forEach(cx => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), cheekMat);
+    cheek.scale.set(1, 0.7, 0.5);
+    cheek.position.set(cx, 0.42, 0.36);
+    g.add(cheek);
+  });
+  // 足
+  [-0.18, 0.18].forEach(lx => {
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), puffMat);
+    foot.scale.set(1, 0.6, 1.25);
+    foot.position.set(lx, 0.06, 0.08);
+    g.add(foot);
+  });
+  return g;
+}
+
+/** キャンディツイスト: ねじれたあめの体。両端はキャンディの包み紙結び。弱点はたんぱく質(乳製品) */
+function buildCandyTwist(_opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const candyMat = new THREE.MeshStandardMaterial({ color: 0xe8483f, flatShading: true, roughness: 0.35 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfff2f2, flatShading: true, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.78, 10), candyMat);
+  body.position.y = 0.55;
+  body.castShadow = true;
+  g.add(body);
+  // ねじれ模様(白い帯をらせん状に巻く)
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.56), stripeMat);
+    seg.position.y = 0.22 + t * 0.66;
+    seg.rotation.y = t * Math.PI * 1.6;
+    seg.scale.set(1, 1, 0.32);
+    g.add(seg);
+  }
+  // 包み紙の結び(上下の三角)
+  [[0.99, 0], [-0.99, Math.PI]].forEach(([y, flip]) => {
+    [-0.14, 0.14].forEach(off => {
+      const tie = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 4), stripeMat);
+      tie.position.set(off, 0.55 + y! * 0.5, 0);
+      tie.rotation.z = (off > 0 ? -0.5 : 0.5) + (flip as number);
+      g.add(tie);
+    });
+  });
+  addMoldyEyes(g, 0.62, 0.24, 0.12, 0.07);
+  // 口(にっこり)
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: 0x5a1010 }));
+  smile.position.set(0, 0.5, 0.26);
+  smile.rotation.z = Math.PI;
+  g.add(smile);
+  // 足
+  [-0.13, 0.13].forEach(lx => {
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), candyMat);
+    foot.scale.set(1, 0.6, 1.25);
+    foot.position.set(lx, 0.05, 0.06);
+    g.add(foot);
+  });
+  return g;
+}
+
+/** ねむたげフランスパン元帥: ステージ8の将軍の上官。紫のたすきと勲章が格の違い。いつも眠そう。
+ *  弱点はミネラル(パン)。必殺は将軍の「眠り」と違い、香りで守りをふやけさせる防御ダウン */
+function buildSleepyBaguetteMarshal(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const doughMat = new THREE.MeshStandardMaterial({ color: 0xb57e33, flatShading: true, roughness: 0.78 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 1.7, 12), doughMat);
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 0.72;
+  body.castShadow = true;
+  g.add(body);
+  [-0.85, 0.85].forEach(x => {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), doughMat);
+    cap.position.set(x, 0.72, 0);
+    g.add(cap);
+  });
+  // クープ(切れ込み)は将軍より深く多めに
+  const cutMat = new THREE.MeshStandardMaterial({ color: 0x6e4218, flatShading: true, roughness: 0.5 });
+  for (let i = -4; i <= 4; i++) {
+    const cut = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.18), cutMat);
+    cut.position.set(i * 0.18, 1.05, 0.03);
+    cut.rotation.y = 0.5;
+    cut.rotation.x = -0.15;
+    g.add(cut);
+  }
+  // 大きな肩章(元帥の格)
+  const epauletMat = new THREE.MeshStandardMaterial({ color: 0xffd85a, flatShading: true, roughness: 0.35, metalness: 0.3 });
+  [-0.8, 0.8].forEach(x => {
+    const epaulet = new THREE.Mesh(new THREE.SphereGeometry(0.19, 9, 8), epauletMat);
+    epaulet.scale.y = 0.75;
+    epaulet.position.set(x, 1.02, 0);
+    g.add(epaulet);
+  });
+  // 紫のたすき(斜めがけ)
+  const sashMat = new THREE.MeshStandardMaterial({ color: 0x7a3fa0, flatShading: true, roughness: 0.6 });
+  const sash = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.78), sashMat);
+  sash.position.set(0.28, 0.72, 0.3);
+  sash.rotation.y = 0.65;
+  sash.rotation.x = 0.1;
+  g.add(sash);
+  // 勲章3つ
+  const medalMat = new THREE.MeshStandardMaterial({ color: 0xffe98a, flatShading: true, roughness: 0.3, metalness: 0.5 });
+  [[0.05, 0.6, 0.36], [0.28, 0.52, 0.35], [0.5, 0.62, 0.33]].forEach(([x, y, z]) => {
+    const medal = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), medalMat);
+    medal.rotation.x = Math.PI / 2 - 0.25;
+    medal.position.set(x!, y!, z!);
+    g.add(medal);
+  });
+  // 大あくびの口(将軍よりさらに大きく)
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x331106 });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), mouthMat);
+  mouth.scale.set(1, 1.35, 0.7);
+  mouth.position.set(0.68, 0.6, 0.27);
+  g.add(mouth);
+  const tongueMat = new THREE.MeshStandardMaterial({ color: 0xd85a6a, flatShading: true });
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), tongueMat);
+  tongue.scale.set(1, 0.5, 0.8);
+  tongue.position.set(0.68, 0.45, 0.32);
+  g.add(tongue);
+  // 眠そうな目(半分閉じた細い線。将軍と違い、たれ下がっている)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x4a2c10 : 0x2a1a08 });
+  [0.42, 0.58].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.022, 0.02), eyeMat);
+    eye.position.set(ex, 0.92, 0.31);
+    eye.rotation.z = -0.25;
+    g.add(eye);
+  });
+  // 「Zzz」の泡(眠気のしるし)
+  const zMat = new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.55 });
+  [[0.85, 1.15, 0.15, 0.05], [0.98, 1.32, 0.1, 0.075], [1.12, 1.52, 0.05, 0.1]].forEach(([x, y, z, r]) => {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(r!, 7, 6), zMat);
+    bubble.position.set(x!, y!, z!);
+    g.add(bubble);
+  });
+  return g;
+}
+
+/** マカロンの精: 市場の屋台育ちの精。ピンクの殻(ピエつき)とクリーム。仲間加入用。弱点はたんぱく質(乳製品) */
+function buildMacaronSprite(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xf28bb4, flatShading: true, roughness: 0.55 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff6ec, flatShading: true, roughness: 0.6 });
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8), shellMat);
+  top.scale.set(1, 0.55, 1);
+  top.position.y = 0.78;
+  top.castShadow = true;
+  g.add(top);
+  const bottom = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8), shellMat);
+  bottom.scale.set(1, 0.55, 1);
+  bottom.position.y = 0.34;
+  g.add(bottom);
+  const cream = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.16, 12), creamMat);
+  cream.position.y = 0.56;
+  g.add(cream);
+  // ピエ(殻のふちのひび割れ模様。小さな粒をぐるりと)
+  const pieMat = new THREE.MeshStandardMaterial({ color: 0xe2739c, flatShading: true, roughness: 0.7 });
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const pie = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), pieMat);
+    pie.position.set(Math.cos(a) * 0.38, 0.66, Math.sin(a) * 0.38);
+    g.add(pie);
+  }
+  addMoldyEyes(g, 0.56, 0.3, 0.14, 0.075, opts.ally ? 0x2a2a2a : 0x40202a);
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.013, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: 0x7a2040 }));
+  smile.position.set(0, 0.47, 0.34);
+  smile.rotation.z = Math.PI;
+  g.add(smile);
+  const cheekMat = new THREE.MeshStandardMaterial({ color: 0xffc4d8, flatShading: true });
+  [-0.25, 0.25].forEach(cx => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), cheekMat);
+    cheek.scale.set(1, 0.7, 0.5);
+    cheek.position.set(cx, 0.47, 0.27);
+    g.add(cheek);
+  });
+  // 頭の上に金色の星(市場の看板娘のしるし)
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshStandardMaterial({ color: 0xffd85a, flatShading: true, roughness: 0.3, metalness: 0.4 }));
+  star.position.y = 1.06;
+  star.rotation.y = Math.PI / 4;
+  g.add(star);
+  // 足
+  [-0.16, 0.16].forEach(lx => {
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), shellMat);
+    foot.scale.set(1, 0.6, 1.25);
+    foot.position.set(lx, 0.06, 0.08);
+    g.add(foot);
+  });
+  return g;
+}
+
+/* =========================================================
+   2026/12/04 追加: 第4章「星くず宇宙ステーション」(ステージ104)の専用モデル。
+   それまでボスがステージ6のうに大王の流用だったのをやめ、専用ボスを新設した。
+     冷凍庫の番人   … ボス。ステーションの冷凍庫を守る氷の番人
+     シャーベットの精 … ボスを倒すと仲間になる冷たい精
+   豆知識(ゲーム内の学びにつなげる):
+   ・冷凍すると、食べ物の中の細菌やカビは増えにくくなる(止まるだけで、死ぬわけではない)。
+   ・冷凍庫の霜は、空気中の水分が冷えて固まったもの。霜が多いと冷えにくくなる。
+   ・シャーベットは果汁などを凍らせてかき混ぜて作る。氷の粒が細かいほどなめらか。
+========================================================= */
+
+/** 冷凍庫の番人: 冷蔵庫のような四角い体に、霜の冠とつらら。窓の中に冷凍食材が見える。弱点はたんぱく質(乳製品) */
+function buildFreezerGuardian(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xa8c8d8, flatShading: true, roughness: 0.35, metalness: 0.35 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.5, 0.8), bodyMat);
+  body.position.y = 0.95;
+  body.castShadow = true;
+  g.add(body);
+  // ドアのすき間(横の線)と取っ手
+  const seamMat = new THREE.MeshStandardMaterial({ color: 0x5a7a8c, flatShading: true, roughness: 0.5 });
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(1.17, 0.04, 0.82), seamMat);
+  seam.position.y = 1.28;
+  g.add(seam);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.06), seamMat);
+  handle.position.set(0.48, 1.0, 0.43);
+  g.add(handle);
+  // 冷凍庫の窓(半透明のパネルの奥に、凍った食材の色玉)
+  const windowMat = new THREE.MeshStandardMaterial({ color: 0xd8f2ff, flatShading: true, roughness: 0.15, transparent: true, opacity: 0.55 });
+  const win = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.04), windowMat);
+  win.position.set(-0.18, 1.45, 0.41);
+  g.add(win);
+  [[0xf28b3c, -0.36, 1.5], [0x7ac74f, -0.18, 1.38], [0xe8483f, 0.0, 1.52]].forEach(([c, x, y]) => {
+    const food = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 7), new THREE.MeshStandardMaterial({ color: c as number, flatShading: true, roughness: 0.5 }));
+    food.position.set(x as number, y as number, 0.36);
+    g.add(food);
+  });
+  // 霜の冠(頭の上のギザギザの霜)
+  const frostMat = new THREE.MeshStandardMaterial({ color: 0xf4fbff, flatShading: true, roughness: 0.9 });
+  [[-0.4, 0.16], [-0.13, 0.24], [0.14, 0.2], [0.4, 0.15]].forEach(([x, h]) => {
+    const frost = new THREE.Mesh(new THREE.ConeGeometry(0.13, h! * 2, 5), frostMat);
+    frost.position.set(x!, 1.7 + h!, 0);
+    g.add(frost);
+  });
+  // ひさしから垂れるつらら
+  [[-0.5, 0.3], [-0.25, 0.2], [0.3, 0.26], [0.52, 0.18]].forEach(([x, len]) => {
+    const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.045, len!, 5), frostMat);
+    icicle.rotation.x = Math.PI;
+    icicle.position.set(x!, 1.68 - len! / 2, 0.38);
+    g.add(icicle);
+  });
+  // 目(氷色。怒っても赤くはしない)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a4a5a : 0x9fe8ff });
+  [-0.2, 0.2].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.03), eyeMat);
+    eye.position.set(ex - 0.0, 1.02, 0.41);
+    eye.rotation.z = ex > 0 ? -0.18 : 0.18;
+    g.add(eye);
+  });
+  // 口(冷気のもれる格子)
+  [-0.08, 0, 0.08].forEach(off => {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.03), seamMat);
+    vent.position.set(off - 0.0, 0.82, 0.41);
+    g.add(vent);
+  });
+  // 温度計(胸のダイヤル)
+  const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12), new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true, roughness: 0.4 }));
+  dial.rotation.x = Math.PI / 2;
+  dial.position.set(0.32, 0.82, 0.41);
+  g.add(dial);
+  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, 0.02), new THREE.MeshBasicMaterial({ color: 0x2a6ac7 }));
+  needle.position.set(0.32, 0.85, 0.44);
+  needle.rotation.z = -0.7;
+  g.add(needle);
+  // 氷の腕
+  [-0.68, 0.68].forEach(ax => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.62, 7), new THREE.MeshStandardMaterial({ color: 0xcfeaf8, flatShading: true, roughness: 0.3 }));
+    arm.position.set(ax, 0.85, 0.05);
+    arm.rotation.z = ax > 0 ? 0.25 : -0.25;
+    g.add(arm);
+  });
+  // 足(霜のついた台)
+  [-0.3, 0.3].forEach(lx => {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.5), frostMat);
+    foot.position.set(lx, 0.09, 0.05);
+    g.add(foot);
+  });
+  return g;
+}
+
+/** シャーベットの精: ワッフルカップに3色のシャーベット。仲間加入用。弱点はたんぱく質(乳製品) */
+function buildSherbetSprite(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const cupMat = new THREE.MeshStandardMaterial({ color: 0xc98d4e, flatShading: true, roughness: 0.8 });
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.2, 0.42, 10), cupMat);
+  cup.position.y = 0.28;
+  cup.castShadow = true;
+  g.add(cup);
+  // カップの格子模様(ワッフル)
+  const waffleMat = new THREE.MeshStandardMaterial({ color: 0xa06a30, flatShading: true });
+  [0.18, 0.3, 0.42].forEach(y => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.35 - (y - 0.18) * 0.28, 0.014, 5, 14), waffleMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y;
+    g.add(ring);
+  });
+  // 3色のシャーベット(いちご・メロン・レモン)
+  const scoopCols = [0xf28bb4, 0x9fe08a, 0xffe98a];
+  scoopCols.forEach((c, i) => {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    const scoop = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.5 }));
+    scoop.position.set(Math.cos(a) * 0.13, 0.56, Math.sin(a) * 0.13);
+    g.add(scoop);
+  });
+  const topScoop = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), new THREE.MeshStandardMaterial({ color: 0xbfe3ff, flatShading: true, roughness: 0.45 }));
+  topScoop.position.y = 0.74;
+  g.add(topScoop);
+  // 星のトッピング
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshStandardMaterial({ color: 0xffd85a, flatShading: true, roughness: 0.3, metalness: 0.4 }));
+  star.position.y = 0.92;
+  star.rotation.y = Math.PI / 4;
+  g.add(star);
+  addMoldyEyes(g, 0.3, 0.28, 0.11, 0.06, opts.ally ? 0x2a2a2a : 0x20303a);
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: 0x5a3010 }));
+  smile.position.set(0, 0.22, 0.3);
+  smile.rotation.z = Math.PI;
+  g.add(smile);
+  // 足
+  [-0.12, 0.12].forEach(lx => {
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), cupMat);
+    foot.scale.set(1, 0.6, 1.25);
+    foot.position.set(lx, 0.04, 0.06);
+    g.add(foot);
+  });
+  return g;
+}
+
+/** 市場の屋台(ステージ103の小道具): カウンター+紅白のひさし+並んだ商品。当たり判定なしの飾り */
+function buildMarketStallProp() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.7, 0.6), woodMat);
+  counter.position.y = 0.35;
+  counter.castShadow = true;
+  g.add(counter);
+  // 支柱とひさし(紅白のストライプ)
+  [-0.68, 0.68].forEach(px => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 6), woodMat);
+    pole.position.set(px, 0.75, -0.22);
+    g.add(pole);
+  });
+  for (let i = 0; i < 5; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.85),
+      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xe8483f : 0xfff6ec, flatShading: true, roughness: 0.7 }));
+    stripe.position.set(-0.64 + i * 0.32, 1.52, 0);
+    stripe.rotation.x = 0.18;
+    g.add(stripe);
+  }
+  // 商品(カラフルな丸いお菓子を並べる)
+  const goodsCols = [0xf28bb4, 0xffe98a, 0x9fe08a, 0xbfe3ff, 0xf2a65a];
+  goodsCols.forEach((c, i) => {
+    const good = new THREE.Mesh(new THREE.SphereGeometry(0.11, 9, 7), new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.5 }));
+    good.position.set(-0.55 + i * 0.28, 0.78, 0.12);
+    g.add(good);
+  });
+  // 看板(星マーク)
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.04), new THREE.MeshStandardMaterial({ color: 0xfff2c8, flatShading: true, roughness: 0.8 }));
+  board.position.set(0, 1.28, 0.34);
+  g.add(board);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshStandardMaterial({ color: 0xffb020, flatShading: true, roughness: 0.35, metalness: 0.3 }));
+  star.position.set(0, 1.28, 0.38);
+  star.rotation.y = Math.PI / 4;
+  g.add(star);
+  return g;
+}
+
+/** 星くずカプセル(ステージ104の小道具): 重力の渦の上に浮かぶ補給カプセル。開けると中身がもらえる */
+function buildStarCapsuleProp() {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xd8e4ee, flatShading: true, roughness: 0.3, metalness: 0.45 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.55, 12), shellMat);
+  body.castShadow = true;
+  g.add(body);
+  [-0.28, 0.28].forEach(y => {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), shellMat);
+    cap.scale.y = 0.6;
+    cap.position.y = y;
+    g.add(cap);
+  });
+  // 光るコア(星くずのエネルギー)
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.16),
+    new THREE.MeshStandardMaterial({ color: 0xffe98a, emissive: 0xffc93c, emissiveIntensity: 0.9, flatShading: true, roughness: 0.3 }));
+  g.add(core);
+  g.userData.core = core;
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.03, 6, 16), new THREE.MeshStandardMaterial({ color: 0x5ab0e8, flatShading: true, roughness: 0.4 }));
+  band.rotation.x = Math.PI / 2;
+  g.add(band);
+  g.userData.band = band;
+  return g;
+}

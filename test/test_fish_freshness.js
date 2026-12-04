@@ -357,8 +357,9 @@ check('期限の種類: さけにぎり坊や=消費期限型 / 羊羹将軍=賞
 // 2026/12/03 修正(第2周QA・R2-2): 64→65。'板チョコ'(賞味期限型)が dq で追加されたため。
 // HEAD時点は 64(33+31)。チョコおばけ→チョコドロップ等の改名は増減なし。
 // 2026/12/04 修正(eb): 65→68。寄生虫ビブリオ(賞味期限型)と腐った食べ物2種(消費期限型)が追加されたため。
-check('全68種に期限の種類が付いている(消費期限型35+賞味期限型33)',
-  ev('Object.values(FRESHNESS_TABLE).length') === 68 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 35 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 33);
+// 2026/12/04 修正(103・104専用化): 68→74。専用敵6種(消費期限型1+賞味期限型5)が追加されたため。
+check('全74種に期限の種類が付いている(消費期限型36+賞味期限型38)',
+  ev('Object.values(FRESHNESS_TABLE).length') === 74 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 36 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 38);
 
 // -- 消費期限型 --
 check('消費期限型(25分): 状態はEXPIRED、呼び名は「もうすぐ期限」', ev('getFreshnessStatus(__sake)') === 'EXPIRED' && ev('getFreshnessLabel(__sake)') === 'もうすぐ期限');

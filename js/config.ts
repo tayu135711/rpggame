@@ -1230,6 +1230,14 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   '期限切れ卵兵':           { deadlineType: 'best', bestBeforeMs: 3 * HOUR_MS,  useByMs: 9 * HOUR_MS },
   'たな卸し大佐':           { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   '梅干しの精':             { deadlineType: 'best', bestBeforeMs: 36 * HOUR_MS, useByMs: 96 * HOUR_MS },
+  // 2026/12/04 追加: 第3章「市場」・第4章「宇宙ステーション」の専用敵。
+  // 生クリームの菓子は消費期限(短い)、あめ・焼き菓子・冷凍ものは賞味期限(長い)でそろえた
+  'シュークリームぼうず':   { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  'キャンディツイスト':     { deadlineType: 'best', bestBeforeMs: 24 * HOUR_MS, useByMs: 72 * HOUR_MS },
+  'ねむたげフランスパン元帥': { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  'マカロンの精':           { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  '冷凍庫の番人':           { deadlineType: 'best', bestBeforeMs: 24 * HOUR_MS, useByMs: 72 * HOUR_MS },
+  'シャーベットの精':       { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
 };
 
 /* ---------------------------------------------------------
@@ -1386,11 +1394,13 @@ const BGM_PATHS: Record<string, string> = {
   stage102:   'audio/stage_generic1.mp3',    // 倉庫の探索中
   boss102:    'audio/boss1.mp3',             // たな卸し大佐
   // 2026/12/04 追加: stage103/boss103が未登録で、ステージ1の曲へフォールバックしていた(8・9・10と同じ登録漏れ)。
-  // 第3章「おかし工房の市場」。ボスはステージ8と同じ大あくびフランスパン将軍なので、曲もステージ8とそろえる
-  stage103:   'audio/title.mp3',             // おかし工房の市場の探索中(ステージ8の探索と同じ曲)
-  boss103:    'audio/mid_boss.mp3',          // 大あくびフランスパン将軍(ステージ8ボスと同じ曲)
+  // 2026/12/04 変更(流用解消): ボスが専用の「ねむたげフランスパン元帥」になり、探索曲も
+  // タイトル曲(title.mp3)から、どうぐやのテーマ(shop.mp3)へ差し替えた。
+  // 「市場で買い物をする場所」らしさを音でも出すため。新規MP3は作らない。
+  stage103:   'audio/shop.mp3',              // おかし工房の市場の探索中(市場のテーマ)
+  boss103:    'audio/mid_boss.mp3',          // ねむたげフランスパン元帥
   stage104:   'audio/upbeat_area.mp3',       // 星くず宇宙ステーション
-  boss104:    'audio/strong_enemy.mp3',      // うに大王
+  boss104:    'audio/strong_enemy.mp3',      // 冷凍庫の番人
   // 2026/08/17 追加: 各ステージの「村(入口の安全エリア)」共通BGM。
   // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
   // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
@@ -1877,7 +1887,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 104: 23 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75 };
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -2034,6 +2044,18 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     attack: ['期限を 見ろと いうのか！', 'スタンプを おしてやる！'],
     skill: ['たな卸しの じかんだ…'],
     ultimate: ['「期限切れ」の スタンプを くらえ！！'],
+  },
+  // 第3章のボス(2026/12/04 専用化で追加)
+  'ねむたげフランスパン元帥': {
+    attack: ['ふぁぁ… ねむいが、元帥の いちげきだ…', 'こんがり 焼けた こぶしを くらえ…'],
+    skill: ['ふぁぁ… 香りで つつんでやる…'],
+    ultimate: ['大あくびと いっしょに、焼きたての 香りを まき散らす！！'],
+  },
+  // 第4章のボス(2026/12/04 専用化で追加)
+  '冷凍庫の番人': {
+    attack: ['かちかちに 凍らせてやる！', '冷凍庫は わたしが 守る！'],
+    skill: ['霜の こおりを くらえ！'],
+    ultimate: ['絶対零度の 冷気を はき出す！！'],
   },
 };
 
@@ -2275,8 +2297,10 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   101: [56, 57, 58],
   // 第2章「忘れられた倉庫」(ステージ番号102)
   102: [61, 62, 63],
-  // 第4章「星くず宇宙ステーション」(既存の海・宇宙系モンスターを再構成)
-  104: [18, 19, 20, 21, 22],
+  // 第3章「おかし工房の市場」(2026/12/04 専用化: 専用敵2種+市場の常連パン2種)
+  103: [71, 72, 30, 31],
+  // 第4章「星くず宇宙ステーション」(2026/12/04 専用化: 冷凍スイーツ2種。それまで海産物5種の流用だった)
+  104: [43, 44],
 };
 
 /* =========================================================
@@ -2289,7 +2313,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 67: 2, 68: 17, 69: 17, 70: 17 };
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104 };
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {

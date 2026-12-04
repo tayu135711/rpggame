@@ -430,6 +430,38 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     uncatchable: true, fleeResistance: 0.5, bodySlam: true, moveName: 'カビまみれタックル' },
   { name: 'くさりたまご', color: 0xd3c98f, build: buildRottenEgg, baseHp: 330, captureBaseHp: 297, atk: 33, catchMod: 0.3, element: 'nature',
     uncatchable: true, fleeResistance: 0.5, bodySlam: false, moveName: 'どろどろスプラッシュ' },
+  // --- 第3章「おかし工房の市場」(idx 71〜74) 2026/12/04 追加 ---
+  // それまでステージ8のパン敵・将軍の流用だった103を専用の顔ぶれに差し替え。
+  // 難易度の目安はステージ8相当(STAGE_LEVEL_ALIAS の 103 = 8)。通常敵はステージ8の
+  // 雑魚(baseHp 122〜140 / atk 20〜23)、ボスは将軍(265/31)と同格〜わずかに上。
+  // 弱点: 乳製品→たんぱく質 / パン→ミネラル(freshness.ts のカテゴリ表で決まる)。進化形は無し。
+  { name: 'シュークリームぼうず', color: 0xd9a04e, build: buildChouxCreamKid,       baseHp: 128, captureBaseHp: 115, atk: 21, catchMod: 0.95, element: 'light',
+    fleeResistance: 0.25, moveName: 'ホイップなげ' },
+  { name: 'キャンディツイスト',   color: 0xe8483f, build: buildCandyTwist,         baseHp: 134, captureBaseHp: 121, atk: 22, catchMod: 0.9,  element: 'fire',
+    fleeResistance: 0.25, moveName: 'ツイストドリル' },
+  // 市場の元帥は将軍とは別人。必殺は将軍の sleep と差別化し、焼きたての香りで守りを
+  // ふやけさせる defDown(同じ効果は衛兵隊長・弐のみで「最大2体」の範囲内)。
+  { name: 'ねむたげフランスパン元帥', color: 0xb57e33, build: buildSleepyBaguetteMarshal, baseHp: 280, captureBaseHp: 252, atk: 32, catchMod: 0.35, element: 'light',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: '元帥クラストぎり', ultimateMotion: 'breath',
+    ultimateEffect: 'defDown', debuffDefMult: 1.3, debuffTurns: 2,
+    ultimateDesc: '大きく あくびしながら 焼きたての 香りを まき散らす。香りに つつまれると 外皮が ふやけて ぼうぎょりょくが さがる',
+    summonAllyIndices: [71, 72], // シュークリームぼうず・キャンディツイスト
+    summonMoveName: '市場のみんなを よぶ' },
+  { name: 'マカロンの精',         color: 0xf28bb4, build: buildMacaronSprite,      baseHp: 170, atk: 27, catchMod: 1.0,  element: 'light',
+    fleeResistance: 0.3, moveName: 'マカロンアタック' },
+  // --- 第4章「星くず宇宙ステーション」(idx 75・76) 2026/12/04 追加 ---
+  // それまでボスがステージ6のうに大王(HP350)の流用だった104に専用ボスを新設。
+  // 難易度の目安はステージ12相当(STAGE_LEVEL_ALIAS の 104 = 12)。ボスはステージ12の
+  // マロンライダー(420/36)・ステージ14のキーンとひめ(500/39)の間の水準に置く。
+  // 必殺は「絶対零度の冷気は守りを貫く」trueDamage(同じ効果はケガ二マンのみで範囲内)。
+  { name: '冷凍庫の番人',         color: 0xa8c8d8, build: buildFreezerGuardian,    baseHp: 460, captureBaseHp: 414, atk: 37, catchMod: 0.3,  element: 'water',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'フロストハンマー', ultimateMotion: 'breath',
+    ultimateEffect: 'trueDamage', ultimateMult: 2.0,
+    ultimateDesc: '絶対零度の 冷気を はき出す。どんな 守りも 凍りついて 貫かれてしまう',
+    summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームスライム
+    summonMoveName: '冷凍食材を よびだす' },
+  { name: 'シャーベットの精',     color: 0xbfe3ff, build: buildSherbetSprite,      baseHp: 185, atk: 30, catchMod: 1.0,  element: 'water',
+    fleeResistance: 0.3, moveName: 'シャーベットキック' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

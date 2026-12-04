@@ -352,17 +352,33 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'カビパン海賊',         color: 0xd9a05b, build: buildMoldyBreadPirate,     baseHp: 130, atk: 21, catchMod: 1.1,  element: 'dark',
     fleeResistance: 0.25, moveName: 'カビカビカトラス' },
   { name: 'カビみかん砲手',       color: 0xf08a24, build: buildMoldyMandarinGunner,  baseHp: 135, atk: 22, catchMod: 1.1,  element: 'light',
-    fleeResistance: 0.25, moveName: 'みかんほうだん' },
+    fleeResistance: 0.25, moveName: 'みかんほうだん',
+    // 2026/12/04 変更(海賊ステージ作り替え): 砲手は「範囲攻撃役」。ザコ必殺技(全体攻撃)の
+    // 発動率を専用に引き上げる(mobUltimateChance。通常のザコは0.03)。技名は moveName の
+    // 「みかんほうだん」がそのまま全体攻撃の名前になる。数値(ダメージ式)は既存の全体攻撃と同一。
+    mobUltimateChance: 0.22 },
   { name: 'カビハム見張り',       color: 0xe58a9a, build: buildMoldyHamLookout,      baseHp: 140, atk: 22, catchMod: 1.1,  element: 'nature',
-    fleeResistance: 0.25, moveName: 'ぼうえんきょうごつん' },
+    fleeResistance: 0.25, moveName: 'ぼうえんきょうごつん',
+    // 2026/12/04 変更(海賊ステージ作り替え): 見張りは「素早い先制役」。行動順の計算
+    // (buildEnemyActions)にだけ speedBonus を足し、船員の中で真っ先に動くようにする。
+    // HP・攻撃などの基礎数値は変えていない。
+    speedBonus: 14 },
   { name: 'カビカビ船長',         color: 0x2f5f55, build: buildMoldyCaptain,         baseHp: 360, captureBaseHp: 324, atk: 34, catchMod: 0.45, element: 'fire',
-    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ぬるぬるカビぎり', ultimateMotion: 'sword',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ぬるぬるカビぎり', ultimateMotion: 'cannon',
+    // 2026/12/04 変更(海賊ステージ作り替え): 必殺技を「カビの大砲」に改名(全体攻撃+1ターン予告は
+    // 既存のボス必殺技の仕組み=ため→確定発動をそのまま使う)。名前は ultimateName を優先表示する
+    // (battle-ui.ts / battle-commands.ts)。モーションは大砲(ULTIMATE_WEAPON_CONFIGS.cannon)。
+    ultimateName: 'カビの大砲',
     // 2026/12/03 修正(dw): 必殺技のバリエーション。defDown から poison(どく)に変更。
-    // カビを ふりまく演出に合わせた。
+    // 2026/12/04 変更(海賊ステージ作り替え): 大砲のカビ弾の煙、という形で poison は維持する
+    // (ダメージ式・どくの数値は変更なし)。
     ultimateEffect: 'poison', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'どく',
-    ultimateDesc: '忘れられた食べ物たちの うらみを こめた カビを ふりまく。あびると どく状態になる',
+    ultimateDesc: 'カビを つめた 大砲を ぶっぱなす。全体に ダメージを あたえ、カビの煙で どく状態に なることもある',
     summonAllyIndices: [56, 57, 58], // カビパン海賊・カビみかん砲手・カビハム見張り(船員)
-    summonMoveName: '船員を よぶ' },
+    summonMoveName: '船員を よぶ',
+    // 2026/12/04 追加(海賊ステージ作り替え): HP半分で一度だけ、台詞つきの召喚ウェーブ
+    // 「船員総動員」を出す(performCaptainSummonWave)。通常の召喚抽選とは別枠。
+    summonWaveAtHalf: true },
   { name: 'ブルーチーズの精',     color: 0xf5d66b, build: buildBlueCheeseSprite,     baseHp: 175, atk: 28, catchMod: 1.0,  element: 'water',
     fleeResistance: 0.3, moveName: 'あおかびアタック' },
   // --- 第2章「忘れられた倉庫」(idx 61〜65) ---
@@ -414,6 +430,38 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     uncatchable: true, fleeResistance: 0.5, bodySlam: true, moveName: 'カビまみれタックル' },
   { name: 'くさりたまご', color: 0xd3c98f, build: buildRottenEgg, baseHp: 330, captureBaseHp: 297, atk: 33, catchMod: 0.3, element: 'nature',
     uncatchable: true, fleeResistance: 0.5, bodySlam: false, moveName: 'どろどろスプラッシュ' },
+  // --- 第3章「おかし工房の市場」(idx 71〜74) 2026/12/04 追加 ---
+  // それまでステージ8のパン敵・将軍の流用だった103を専用の顔ぶれに差し替え。
+  // 難易度の目安はステージ8相当(STAGE_LEVEL_ALIAS の 103 = 8)。通常敵はステージ8の
+  // 雑魚(baseHp 122〜140 / atk 20〜23)、ボスは将軍(265/31)と同格〜わずかに上。
+  // 弱点: 乳製品→たんぱく質 / パン→ミネラル(freshness.ts のカテゴリ表で決まる)。進化形は無し。
+  { name: 'シュークリームぼうず', color: 0xd9a04e, build: buildChouxCreamKid,       baseHp: 128, captureBaseHp: 115, atk: 21, catchMod: 0.95, element: 'light',
+    fleeResistance: 0.25, moveName: 'ホイップなげ' },
+  { name: 'キャンディツイスト',   color: 0xe8483f, build: buildCandyTwist,         baseHp: 134, captureBaseHp: 121, atk: 22, catchMod: 0.9,  element: 'fire',
+    fleeResistance: 0.25, moveName: 'ツイストドリル' },
+  // 市場の元帥は将軍とは別人。必殺は将軍の sleep と差別化し、焼きたての香りで守りを
+  // ふやけさせる defDown(同じ効果は衛兵隊長・弐のみで「最大2体」の範囲内)。
+  { name: 'ねむたげフランスパン元帥', color: 0xb57e33, build: buildSleepyBaguetteMarshal, baseHp: 280, captureBaseHp: 252, atk: 32, catchMod: 0.35, element: 'light',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: '元帥クラストぎり', ultimateMotion: 'breath',
+    ultimateEffect: 'defDown', debuffDefMult: 1.3, debuffTurns: 2,
+    ultimateDesc: '大きく あくびしながら 焼きたての 香りを まき散らす。香りに つつまれると 外皮が ふやけて ぼうぎょりょくが さがる',
+    summonAllyIndices: [71, 72], // シュークリームぼうず・キャンディツイスト
+    summonMoveName: '市場のみんなを よぶ' },
+  { name: 'マカロンの精',         color: 0xf28bb4, build: buildMacaronSprite,      baseHp: 170, atk: 27, catchMod: 1.0,  element: 'light',
+    fleeResistance: 0.3, moveName: 'マカロンアタック' },
+  // --- 第4章「星くず宇宙ステーション」(idx 75・76) 2026/12/04 追加 ---
+  // それまでボスがステージ6のうに大王(HP350)の流用だった104に専用ボスを新設。
+  // 難易度の目安はステージ12相当(STAGE_LEVEL_ALIAS の 104 = 12)。ボスはステージ12の
+  // マロンライダー(420/36)・ステージ14のキーンとひめ(500/39)の間の水準に置く。
+  // 必殺は「絶対零度の冷気は守りを貫く」trueDamage(同じ効果はケガ二マンのみで範囲内)。
+  { name: '冷凍庫の番人',         color: 0xa8c8d8, build: buildFreezerGuardian,    baseHp: 460, captureBaseHp: 414, atk: 37, catchMod: 0.3,  element: 'water',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'フロストハンマー', ultimateMotion: 'breath',
+    ultimateEffect: 'trueDamage', ultimateMult: 2.0,
+    ultimateDesc: '絶対零度の 冷気を はき出す。どんな 守りも 凍りついて 貫かれてしまう',
+    summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームスライム
+    summonMoveName: '冷凍食材を よびだす' },
+  { name: 'シャーベットの精',     color: 0xbfe3ff, build: buildSherbetSprite,      baseHp: 185, atk: 30, catchMod: 1.0,  element: 'water',
+    fleeResistance: 0.3, moveName: 'シャーベットキック' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

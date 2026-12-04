@@ -60,6 +60,35 @@ interface EventGardenFoe {
   baseColor: number;
   /** 種類の目印(頭上の小さな宝石。レアは金、実りは緑)。ふつうは非表示 */
   marker: any | null;
+  /** 2026/12/04 追加(海賊ステージ作り替え): 本編の雑魚と同じ種族名(看板・撃破表示に使う)。未設定なら「海賊ゾンビ」 */
+  typeName?: string;
+  /** 2026/12/04 追加(海賊ステージ作り替え): 色替え対象のマテリアル。raw=元の色、base=種類色に寄せた戻り先の色 */
+  tintMats?: { mat: any; raw: number; base: number }[];
+  /** 2026/12/04 追加(海賊ステージ作り替え): 直近に適用した点滅色(同じ色の再適用を避ける) */
+  lastTint?: number | null;
+}
+
+/** 2色を t(0〜1) で混ぜる(海賊の種類色づけ・船長の影の色づくりに使う) */
+function mixEventGardenHex(a: number, b: number, t: number): number {
+  const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+  const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+  return (Math.round(ar + (br - ar) * t) << 16)
+    | (Math.round(ag + (bg - ag) * t) << 8)
+    | Math.round(ab + (bb - ab) * t);
+}
+
+/**
+ * 2026/12/04 追加(海賊ステージ作り替え): 海賊のモデル全体の色を変える。
+ * hex=null なら種類色に寄せた基本色へ戻す。予告・突進の点滅はこの関数で出す
+ * (旧仕様は箱ボディ1個だけ色が変わっていた)。
+ */
+function applyEventGardenFoeTint(f: EventGardenFoe, hex: number | null, force = false): void {
+  if (!f.tintMats || !f.tintMats.length) return;
+  if (!force && f.lastTint === hex) return;
+  f.lastTint = hex;
+  f.tintMats.forEach((entry) => {
+    if (entry.mat && entry.mat.color) entry.mat.color.setHex(hex === null ? entry.base : hex);
+  });
 }
 
 let eventGardenSceneActive = false;
@@ -605,8 +634,8 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
     { name: '旅のひろい屋', text: '②【船長の影との戦い】\n影には体当たりを3回当てよう。影はぶつかるたびに影にまぎれて逃げるので、追いかけてぶつかるんだ。残り1回になると、影は逃げ回るよ。倒すと、島の奥に難破船が現れるよ。' },
     { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。倒すと源泉が戻って、いいカビの仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
-    { name: '旅のひろい屋', text: '【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、大あくびフランスパン将軍が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '⑤【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室のうに大王を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、ねむたげフランスパン元帥が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '⑤【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室の冷凍庫の番人を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '⑥【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。実りは畑の肥料や料理の材料にもなるし、交換で畑の収穫物や釣りのえさも手に入るよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
@@ -1212,7 +1241,7 @@ function enterEventSpaceStation(): void {
   };
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: '星くず宇宙ステーションにドッキングしますか？\n中央管制室には、星を集めて逃げた うに大王がいるよ。',
+      message: '星くず宇宙ステーションにドッキングしますか？\n中央管制室の冷凍庫には、冷凍庫の番人がいるよ。',
       yesLabel: 'ドッキングする',
       noLabel: 'やめておく',
       onYes: go,
@@ -1323,6 +1352,10 @@ window.grantEventMarketClearRewards = grantEventMarketClearRewards;
 
 function runEventSpaceStationFinale(next: () => void): void {
   const reward = grantEventStationClearRewards();
+  // 2026/12/04 追加(専用化): 第1・2章と同じく、クリアで「精」が仲間になる(目玉報酬)
+  if (typeof (window as any).grantRecruitByName === 'function') {
+    (window as any).grantRecruitByName('シャーベットの精', 'event-station-sherbet-joined');
+  }
   const done = () => { next(); };
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && (window.STORY as any).stage104FinalVictory) {
     window.showDialogueOnce('stage104FinalVictory', (window.STORY as any).stage104FinalVictory, done);
@@ -1336,6 +1369,10 @@ window.runEventSpaceStationFinale = runEventSpaceStationFinale;
 /** おかし工房の市場(第3章)の最後: 会話 → 報酬(コイン・実り) → (続けて)通常のクリア処理(2026/12/03 追加 cp。宇宙ステーションと同じ形) */
 function runEventMarketFinale(next: () => void): void {
   const reward = grantEventMarketClearRewards();
+  // 2026/12/04 追加(専用化): 第1・2章と同じく、クリアで「精」が仲間になる(目玉報酬)
+  if (typeof (window as any).grantRecruitByName === 'function') {
+    (window as any).grantRecruitByName('マカロンの精', 'event-market-macaron-joined');
+  }
   const done = () => { next(); };
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && (window.STORY as any).stage103FinalVictory) {
     window.showDialogueOnce('stage103FinalVictory', (window.STORY as any).stage103FinalVictory, done);
@@ -1537,6 +1574,15 @@ function spawnEventGardenFoe(f: EventGardenFoe, angle?: number): void {
   const kindRoll = (Math.abs(f.seed) * 7 + f.spawnCount) % 10;
   f.kind = kindRoll === 7 ? 1 : kindRoll === 3 ? 2 : 0;
   f.baseColor = f.kind === 1 ? 0xc9a227 : f.kind === 2 ? 0x3f8f5a : 0x6b3fa0;
+  // 2026/12/04 追加(海賊ステージ作り替え): 種類が決まったら、モデルの基本色を種類色へ寄せて
+  // おく(レア=金・実り=緑・ふつう=元の色)。予告・突進の点滅が終わると、この色へ戻る。
+  if (f.tintMats && f.tintMats.length) {
+    const kindTint = f.kind === 1 ? 0xc9a227 : f.kind === 2 ? 0x3f8f5a : null;
+    f.tintMats.forEach((entry) => {
+      entry.base = kindTint === null ? entry.raw : mixEventGardenHex(entry.raw, kindTint, 0.45);
+    });
+    applyEventGardenFoeTint(f, null, true);
+  }
   // 2026/12/03 追加(cw): 逃げる海賊。種類とは別枠で、約1/4の確率で逃げる個体になる。再出現のたびに決め直す。
   f.flees = (Math.abs(f.seed * 31 + f.spawnCount * 11) % 4 === 0);
   if (f.marker) {
@@ -1549,7 +1595,7 @@ function spawnEventGardenFoe(f: EventGardenFoe, angle?: number): void {
     if (typeof window.showToast === 'function') window.showToast('水色の◆の海賊は逃げるよ！ 追いかけて倒すと ごほうび多め！');
   }
   if (f.kind === 1 && typeof window.showToast === 'function') {
-    window.showToast('★ レアな海賊ゾンビが 現れた！ たおすと ごほうびが 多いよ！');
+    window.showToast(`★ レアな${f.typeName || '海賊ゾンビ'}が 現れた！ たおすと ごほうびが 多いよ！`);
   }
   f.g.visible = true;
   f.g.position.set(f.x, 0, f.z);
@@ -1694,7 +1740,9 @@ function defeatEventGardenFoe(f: EventGardenFoe): void {
 
   // 撃破トースト(実際に手に入った数で表示する)
   if (typeof window.showToast === 'function') {
-    const kindLabel = isRare ? '★ レアな海賊ゾンビ' : isHarvest ? '実りの海賊ゾンビ' : f.flees ? '逃げる海賊ゾンビ' : '海賊ゾンビ';
+    // 2026/12/04 変更(海賊ステージ作り替え): 名前は種族名(カビパン海賊など)で出す。
+    const foeName = f.typeName || '海賊ゾンビ';
+    const kindLabel = isRare ? `★ レアな${foeName}` : isHarvest ? `実りの${foeName}` : f.flees ? `逃げる${foeName}` : foeName;
     window.showToast(`${kindLabel}を撃退！ +${earnedCoins}G / 野いちご+${berryGain} / 木の実+${nutGain}${cycleBonusText}`);
     if (milestoneMessage) window.showToast(milestoneMessage);
     if (dailyGoalMessage) window.showToast(dailyGoalMessage);
@@ -1704,34 +1752,31 @@ function defeatEventGardenFoe(f: EventGardenFoe): void {
 /** 源泉を封じているイベントボス(船長の影)を作る。3回の体当たりで撃破できる。 */
 function buildEventGardenBoss(scene: any): any {
   const group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4b245f, roughness: 0.62 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x25172f, roughness: 0.72 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe3b64e, metalness: 0.35, roughness: 0.36 });
-  const boneMat = new THREE.MeshStandardMaterial({ color: 0xffe9c5, roughness: 0.7 });
-  const redMat = new THREE.MeshBasicMaterial({ color: 0xff3030 });
-  const add = (geometry: any, material: any, x: number, y: number, z: number) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
-    group.add(mesh);
-    return mesh;
-  };
-  add(new THREE.BoxGeometry(2.15, 2.0, 1.55), bodyMat, 0, 1.2, 0);
-  add(new THREE.BoxGeometry(1.55, 1.25, 1.35), darkMat, 0, 2.75, 0.08);
-  add(new THREE.BoxGeometry(0.22, 0.22, 0.12), redMat, -0.34, 2.9, 0.78);
-  add(new THREE.BoxGeometry(0.22, 0.22, 0.12), redMat, 0.34, 2.9, 0.78);
-  add(new THREE.BoxGeometry(0.9, 0.14, 0.12), boneMat, 0, 2.48, 0.79);
-  // 海賊帽子と頭の金飾り
-  add(new THREE.CylinderGeometry(1.05, 0.9, 0.18, 8), darkMat, 0, 3.43, 0.03);
-  const hatTop = add(new THREE.BoxGeometry(1.35, 0.62, 0.95), darkMat, 0, 3.76, 0.02);
-  hatTop.rotation.z = -0.06;
-  add(new THREE.SphereGeometry(0.18, 8, 8), goldMat, 0, 4.12, 0.08);
-  // 腕とベルト
-  [-1, 1].forEach(side => {
-    const arm = add(new THREE.BoxGeometry(0.38, 1.25, 0.42), bodyMat, side * 1.18, 1.42, 0.02);
-    arm.rotation.z = side * 0.22;
-  });
-  add(new THREE.BoxGeometry(2.12, 0.22, 1.62), goldMat, 0, 0.63, 0);
-  add(new THREE.BoxGeometry(0.38, 0.3, 0.12), goldMat, 0, 0.63, 0.84);
+  // 2026/12/04 変更(海賊ステージ作り替え): 箱型の人形をやめ、本物のカビカビ船長のモデルを
+  // 影色に染めた「船長の影」にした。色は元の色を濃い紫(影)へ寄せ、目の白・赤だけ元のまま残す。
+  // 大きさは旧・影とほぼ同じ(高さ約4.4)。HP玉と看板は従来どおりグループ直付け。
+  const captainType = (window as any).ENEMY_TYPES?.[59]; // カビカビ船長
+  const shadowMats: any[] = [];
+  if (captainType && typeof captainType.build === 'function') {
+    const model = captainType.build();
+    model.traverse((child: any) => {
+      if (!child.isMesh || !child.material || !child.material.color) return;
+      const src = child.material;
+      if (src.isMeshBasicMaterial) return; // 目(白目・赤い瞳)は元のまま
+      const shadow = new THREE.MeshStandardMaterial({
+        color: mixEventGardenHex(src.color.getHex(), 0x35204d, 0.72),
+        roughness: 0.7,
+        flatShading: true,
+        metalness: Math.min(0.3, src.metalness || 0),
+      });
+      child.material = shadow;
+      shadowMats.push(shadow);
+    });
+    const modelBox = new THREE.Box3().setFromObject(model);
+    const modelHeight = modelBox.max.y - modelBox.min.y;
+    if (modelHeight > 0.1) model.scale.setScalar(4.4 / modelHeight);
+    group.add(model);
+  }
 
   const hpOrbs: any[] = [];
   for (let i = 0; i < 3; i++) {
@@ -1749,7 +1794,7 @@ function buildEventGardenBoss(scene: any): any {
     group.add(plaque);
   }
   group.userData.hpOrbs = hpOrbs;
-  group.userData.bodyMat = bodyMat;
+  group.userData.bodyMat = shadowMats[0] || null;
   group.position.set(0, 0, -10.4);
   group.visible = eventGardenProgress.piratesDefeated >= 8;
   scene.add(group);
@@ -2209,42 +2254,35 @@ function setupEventStageGarden(): void {
     forageNpc.visible = true;
   }
 
-  // ⑩ 海賊ゾンビの生成 (3体、島外周を徘徊)
+  // ⑩ 海賊の生成 (3体、島外周を徘徊)
+  // 2026/12/04 変更(海賊ステージ作り替え): 箱型の「海賊ゾンビ」をやめ、本編の雑魚3種
+  // (カビパン海賊・カビみかん砲手・カビハム見張り)と同じモデル・名前にそろえた。
+  // 個体ごとに種族を固定し、種類(ふつう/レア/実り)はモデルの色づけと頭上の◆で見分ける。
   eventGardenFoes.length = 0;
+  const gardenFoeTypeIdx = [56, 57, 58]; // カビパン海賊・カビみかん砲手・カビハム見張り
   for (let i = 0; i < 3; i++) {
     const g = new THREE.Group();
-    // 紫の四角いボディ
-    const bodyMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 1.4, 1.4),
-      new THREE.MeshLambertMaterial({ color: 0x6b3fa0 })
-    );
-    bodyMesh.position.y = 0.9;
-    // 赤い目 (左右)
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b });
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.1), eyeMat);
-    eyeL.position.set(-0.3, 1.2, 0.72);
-    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.1), eyeMat);
-    eyeR.position.set(0.3, 1.2, 0.72);
-    g.add(bodyMesh, eyeL, eyeR);
+    const typeDef = (window as any).ENEMY_TYPES?.[gardenFoeTypeIdx[i]!];
+    const typeName: string = (typeDef && typeDef.name) || '海賊ゾンビ';
+    const tintMats: { mat: any; raw: number; base: number }[] = [];
+    if (typeDef && typeof typeDef.build === 'function') {
+      const model = typeDef.build();
+      // 高さ約2.2にそろえる(旧ゾンビとほぼ同じ背丈・看板と◆の位置も従来どおり)
+      const modelBox = new THREE.Box3().setFromObject(model);
+      const modelHeight = modelBox.max.y - modelBox.min.y;
+      if (modelHeight > 0.1) model.scale.setScalar(2.2 / modelHeight);
+      model.traverse((child: any) => {
+        if (child.isMesh && child.material && child.material.color) {
+          tintMats.push({ mat: child.material, raw: child.material.color.getHex(), base: child.material.color.getHex() });
+        }
+      });
+      g.add(model);
+    }
 
-    // 突き出した2本の腕
-    const arms = [-1, 1].map(s => {
-      const armGroup = new THREE.Group();
-      armGroup.position.set(s * 0.85, 1.1, 0.2);
-      const armMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.3, 0.9),
-        new THREE.MeshLambertMaterial({ color: 0x57308a })
-      );
-      armMesh.position.set(0, 0, 0.4);
-      armGroup.add(armMesh);
-      g.add(armGroup);
-      return armGroup;
-    });
-
-    // スプライト頭上ラベル
+    // 名前タグ(種族名)
     if (typeof (window as any).buildAltarPlaque === 'function') {
       const tag = (window as any).buildAltarPlaque([
-        { text: '海賊ゾンビ', size: 30, color: '#ffffff' }
+        { text: typeName, size: 30, color: '#ffffff' }
       ], '#57308a', '#ff3b3b', 1.8, 0.45);
       tag.position.y = 2.4;
       g.add(tag);
@@ -2282,12 +2320,16 @@ function setupEventStageGarden(): void {
       coordinationCooldown: 0,
       flankX: 0,
       flankZ: 0,
-      arms,
+      // 腕はモデル側に含まれているため、旧ゾンビのような個別の腕パーツは無い(揺れ演出は無し)。
+      arms: [],
       alive: true,
       kind: 0,
       flees: false,
       baseColor: 0x6b3fa0,
       marker: kindMarker,
+      typeName,
+      tintMats,
+      lastTint: null,
     };
     eventGardenFoes.push(foe);
     spawnEventGardenFoe(foe);
@@ -2454,13 +2496,11 @@ function updateEventStageGarden(dt: number): void {
       }
     }
 
-    const bodyMesh = f.g.children[0];
-
     // 体色変化 & 震え演出
-    if (bodyMesh && bodyMesh.material) {
-      const warningColors = [0xff3030, 0xffb52e, 0xff4d75, 0x9b7cff];
-      bodyMesh.material.color.setHex(f.m === 1 ? warningColors[f.archetype] : f.m === 2 ? 0xff8a30 : f.m === 3 ? 0x35c9d0 : (f.baseColor || 0x6b3fa0));
-    }
+    // 2026/12/04 変更(海賊ステージ作り替え): 箱ボディ1個ではなく、モデル全体の
+    // マテリアルを点滅させる(applyEventGardenFoeTint)。ふつうの状態では種類色に戻る。
+    const warningColors = [0xff3030, 0xffb52e, 0xff4d75, 0x9b7cff];
+    applyEventGardenFoeTint(f, f.m === 1 ? warningColors[f.archetype]! : f.m === 2 ? 0xff8a30 : f.m === 3 ? 0x35c9d0 : null);
     // m=1 (予告タメ中) はスケールを激しく振動させて威圧
     const shakeAmount = [0.14, 0.09, 0.19, 0.06][f.archetype]!;
     const shakeScale = f.m === 1 ? 1 + Math.sin(eventGardenTime * (f.archetype === 2 ? 43 : 35)) * shakeAmount : 1;

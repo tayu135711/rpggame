@@ -42,11 +42,11 @@ const api = pctx.api;
 // 実際の敵の一覧(名前・属性)を、定義ファイルから読む
 const typesSrc = read('js/models-enemy-types.ts');
 const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: 0x[0-9a-fA-F]+, build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], element: m[2] }));
-check('敵の定義を71種読み取れている(確認が空振りしていない)', enemies.length === 71, String(enemies.length));
+check('敵の定義を77種読み取れている(確認が空振りしていない)', enemies.length === 77, String(enemies.length));
 
 const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
 const allPools = enemies.map(e => ({ e, pool: api.getEnemyMotionPool(e) }));
-check('全71種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
+check('全77種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
 const top = (pool) => [...pool].sort((a, b) => b[1] - a[1])[0][0];
 const poolOf = (name, element) => api.getEnemyMotionPool({ name, element });
 check('おばけ・妖精・精霊・姫などは、光の弾(bolt)が一番出やすい',

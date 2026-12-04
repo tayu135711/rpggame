@@ -1,6 +1,6 @@
 /**
  * test/test_hidden_rooms.js — 隠し部屋 (2026/12/03 zip dm 追加)
- * 1) 部屋の種類・壊す条件の表（19ステージ分。宝箱3・レア4・回復4・ミミック4・クイズ4、
+ * 1) 部屋の種類・壊す条件の表（19ステージ分。宝箱3・レア5・回復4・ミミック3・クイズ4、
  *    そのまま7・スイッチ6・番人6）が決定的に返る。
  * 2) 入口の選び方（外周のセル・スタートとボスの近くを避ける・孤立セルを避ける・
  *    ステージ2は西向きを避ける・決定的）。
@@ -367,7 +367,7 @@ const EXPECTED_KINDS = {
   1: 'heal', 2: 'rare', 3: 'mimic', 4: 'quiz', 5: 'chest',
   6: 'rare', 7: 'heal', 8: 'mimic', 9: 'quiz', 10: 'chest',
   11: 'rare', 12: 'heal', 13: 'mimic', 14: 'quiz', 15: 'chest',
-  16: 'rare', 101: 'heal', 102: 'mimic', 104: 'quiz',
+  16: 'rare', 101: 'heal', 102: 'rare', 104: 'quiz',
 };
 const EXPECTED_CONDS = {
   1: 'direct', 2: 'switch', 3: 'defeat', 4: 'direct', 5: 'switch',
@@ -380,7 +380,7 @@ for (const [no, kind] of Object.entries(EXPECTED_KINDS)) {
   check(`種類: ステージ${no}は${kind}`, getKind(Number(no)) === kind);
   kindCounts[kind] = (kindCounts[kind] || 0) + 1;
 }
-check('種類: 宝箱3・レア4・回復4・ミミック4・クイズ4の計19', kindCounts.chest === 3 && kindCounts.rare === 4 && kindCounts.heal === 4 && kindCounts.mimic === 4 && kindCounts.quiz === 4, JSON.stringify(kindCounts));
+check('種類: 宝箱3・レア5・回復4・ミミック3・クイズ4の計19（102は世界観に合わせレアへ変更）', kindCounts.chest === 3 && kindCounts.rare === 5 && kindCounts.heal === 4 && kindCounts.mimic === 3 && kindCounts.quiz === 4, JSON.stringify(kindCounts));
 let condCounts = {};
 for (const [no, cond] of Object.entries(EXPECTED_CONDS)) {
   check(`条件: ステージ${no}は${cond}`, getCond(Number(no)) === cond);
@@ -717,7 +717,7 @@ console.log('-- ステージ102のKenney壁 --');
   ctx.currentStageNo = 102;
   buildGridWalls(grid);
   const room = spawnGrid(102, 0);
-  check('102: 部屋ができる（ミミックの部屋・番人条件）', room !== null && room.kind === 'mimic' && room.condition === 'defeat');
+  check('102: 部屋ができる（レア敵の部屋・番人条件。通常迷路のミミックは出ない）', room !== null && room.kind === 'rare' && room.condition === 'defeat');
   // Kenney壁の見た目を壁の位置に置く
   const kenneyWall = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({}));
   kenneyWall.position.set(room.wallX, 0, room.wallZ);

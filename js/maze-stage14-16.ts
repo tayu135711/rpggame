@@ -133,7 +133,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
     glow: 0xffc86a, rock: 0x9a6f42,
     introGuide: '忘れられた倉庫：奥の事務室を目指そう',
-    floorGuide: '倉庫：床のベルトに乗ると矢印の向きへ流される',
+    floorGuide: '倉庫：ベルトに乗ると奥へ流される。流れてくる荷物を全部 調べて棚卸ししよう',
     bossGuide: '倉庫の事務室：たな卸し大佐に立ちむかおう',
     gateLabel: '事務室へ すすみますか？',
     gateDesc: '期限を見ずに しまいこんだ 倉庫の主が いる場所だ',
@@ -207,6 +207,10 @@ interface LateStageDriftZone {
   dz?: number;
   /** 2026/12/04 追加(海賊ステージ作り替え): 101の安全地帯の半径(この内側は大波で流されない) */
   r?: number;
+  /** 2026/12/04 追加(102棚卸しベルト): ベルトレーンの半長(流れ方向)と半幅(流れと直角方向)。
+      halfLen があるゾーンは「円」ではなく「帯」として判定する */
+  halfLen?: number;
+  halfWid?: number;
 }
 
 let lateStageMechanicNo = 0;
@@ -245,7 +249,16 @@ function calculateLateStageEventDrift(
     }
   } else if (stageNo === 102) {
     for (const zone of zones) {
-      if (Math.hypot(x - zone.x, z - zone.z) <= 1.9) {
+      if (typeof zone.halfLen === 'number') {
+        // 2026/12/04 変更(102棚卸しベルト): ベルトは通路に沿った「帯」。
+        // 流れに乗ると歩行(4.8)の半分ほどの速さで運ばれ、逆らうとその分だけ遅くなる。
+        const along = (x - zone.x) * (zone.dx || 0) + (z - zone.z) * (zone.dz || 0);
+        const across = Math.abs((x - zone.x) * (-(zone.dz || 0)) + (z - zone.z) * (zone.dx || 0));
+        if (Math.abs(along) <= zone.halfLen && across <= (zone.halfWid || 1.7)) {
+          return { dx: (zone.dx || 0) * 2.4, dz: (zone.dz || 0) * 2.4 };
+        }
+      } else if (Math.hypot(x - zone.x, z - zone.z) <= 1.9) {
+        // 帯を作れなかった場合の予備(従来の円形ゾーン)
         return { dx: (zone.dx || 0) * 1.2, dz: (zone.dz || 0) * 1.2 };
       }
     }
@@ -316,6 +329,7 @@ function disposeLateStageEventMechanic(): void {
   lateStageMechanicWasWarning = false;
   lateStageMechanicWasActive = false;
   lateStageMechanicWasInside = false;
+  clearWarehouse102Belts();
   clearLateStageInteractables();
 }
 
@@ -335,7 +349,10 @@ function configureLateStageEventMechanic(
   lateStageMechanicWasInside = false;
   if (stageNo < 101 || stageNo > 104) return;
 
-  if (stageNo === 102 || stageNo === 103 || stageNo === 104) {
+  if (stageNo === 102) {
+    // 2026/12/04 変更(102棚卸しベルト): 円形ゾーン2つをやめ、通路に沿ったベルトレーン+荷物にする
+    setupWarehouse102Belts(grid, cols, rows, reserved);
+  } else if (stageNo === 103 || stageNo === 104) {
     const candidates: { r: number; c: number; x: number; z: number }[] = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -360,12 +377,7 @@ function configureLateStageEventMechanic(
         reserved.add(`${candidate.r},${candidate.c}`);
       }
     }
-    lateStageDriftZones = selected.map((cell, index) => {
-      if (stageNo === 102) {
-        const direction = index === 0 ? { dx: 1, dz: 0 } : { dx: 0, dz: -1 };
-        lateStageMechanicMarkers.push(createLateStageMechanicMarker(cell.x, cell.z, 0xffb13b, direction.dx ? Math.PI / 2 : Math.PI));
-        return { x: cell.x, z: cell.z, ...direction };
-      }
+    lateStageDriftZones = selected.map((cell) => {
       const color = stageNo === 103 ? 0xff542e : 0x7deaff;
       lateStageMechanicMarkers.push(createLateStageMechanicMarker(cell.x, cell.z, color));
       return { x: cell.x, z: cell.z };
@@ -422,6 +434,8 @@ function updateLateStageEventMechanic(dt: number): void {
   });
   // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の専用更新(扉・大砲・日誌・宝箱・流れ着いた樽)。
   if (lateStageMechanicNo === 101) updateShip101(dt);
+  // 2026/12/04 追加(102棚卸しベルト): 荷物の移動と矢印の流れ。調べる判定より先に位置を同期する。
+  if (lateStageMechanicNo === 102) updateWarehouse102Belts(dt);
   updateLateStageInteractables(dt);
 }
 
@@ -566,6 +580,357 @@ function setupStarCapsule(): void {
     if (typeof saveGame === 'function') saveGame(false);
   };
   registerLateStageInteractable(it);
+}
+
+/* ---------------------------------------------------------
+   2026/12/04 追加: 102「忘れられた倉庫」の棚卸しベルト
+   設計案(イベントステージ根本見直し)の102節: ベルトを「乗ると少し運ばれるだけ」から
+   「流れてくる在庫を全部処理する」目標型ギミックに作り替えた。
+   ・ベルトは迷路の通路に沿った直線レーン(最大2本)。流れは入口側→奥向きで、
+     乗ると歩行の半分ほどの速さで運ばれる(流れに乗れば近道、逆らえば遠回り)。
+   ・荷物は5個。レーンの上流から流れ、終端にたまる。近づいて Z で調べると中身が分かる:
+     実り(野いちご/木の実)・コイン・くすり・そして「期限切れ」(中から倉庫の専用敵が
+     飛び出す。テープとラベルが緑がかっているのが目印)。
+   ・全部調べると「棚卸し完了」ボーナス(コイン300+まんたんぐすり)。進み具合は
+     画面のガイド表示に出す。状態はフロア内だけに持ち、セーブには入れない
+     (101の周回ランクと同じ扱い)。
+--------------------------------------------------------- */
+const WAREHOUSE102_BELT_SPEED = 2.4; // ベルトの流れの速さ(プレイヤーの歩行は4.8)
+
+type Warehouse102CargoKind = 'berry' | 'nut' | 'coin' | 'potion' | 'mpPotion' | 'spoiled';
+
+interface Warehouse102Belt {
+  cx: number; cz: number;           // レーン中心(ワールド)
+  dx: number; dz: number;           // 流れの向き(単位ベクトル)
+  ux: number; uz: number;           // 上流端のセル中心(ワールド)
+  halfLen: number;                  // 帯の半長(ドリフト判定用)
+  travel: number;                   // 荷物が流れる距離(上流端→下流端のセル中心間)
+  chevrons: { mesh: any; offset: number }[];
+}
+interface Warehouse102Cargo {
+  mesh: any;
+  belt: Warehouse102Belt;
+  dist: number;                     // 上流端からの距離
+  kind: Warehouse102CargoKind;
+  opened: boolean;
+  interact: LateStageInteractable | null;
+}
+let warehouse102Belts: Warehouse102Belt[] = [];
+let warehouse102CargoList: Warehouse102Cargo[] = [];
+let warehouse102Processed = 0;
+let warehouse102Total = 0;
+let warehouse102BonusGiven = false;
+
+function clearWarehouse102Belts(): void {
+  warehouse102Belts = [];
+  warehouse102CargoList = [];
+  warehouse102Processed = 0;
+  warehouse102Total = 0;
+  warehouse102BonusGiven = false;
+}
+
+function warehouse102Sfx(name: string): void {
+  const sfx = (window as any).SFX;
+  if (sfx && typeof sfx[name] === 'function') sfx[name]();
+}
+
+/** 実りを堆肥の保存状態へ足す(101の addShip101Fruit と同じ経路) */
+function addWarehouse102Fruit(berries: number, nuts: number): void {
+  if (typeof window.getCompostSaveState !== 'function' || typeof window.restoreCompostSaveState !== 'function') return;
+  const state = window.getCompostSaveState();
+  state.berries += berries;
+  state.nuts += nuts;
+  window.restoreCompostSaveState(state);
+}
+
+/** 荷物5個の中身の並び(実り2・コイン1・くすり1・期限切れ1)をシャッフルして決める */
+function warehouse102CargoPlan(): Warehouse102CargoKind[] {
+  const plan: Warehouse102CargoKind[] = [
+    'berry', 'nut', 'coin',
+    Math.random() < 0.5 ? 'potion' : 'mpPotion',
+    'spoiled',
+  ];
+  for (let i = plan.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = plan[i]!; plan[i] = plan[j]!; plan[j] = tmp;
+  }
+  return plan;
+}
+
+interface Warehouse102BeltRun { horizontal: boolean; cells: { r: number; c: number }[] }
+
+/**
+ * ベルトにできる「まっすぐな通路」を探す。横・縦それぞれ、壁が開いてつながる
+ * 2セル以上の区間を集め、長い順(同点なら入口から遠い順)に最大2本を選ぶ。
+ * 2本目は1本目とセルが重ならないものにする。
+ */
+function findWarehouse102BeltRuns(grid: any[][], cols: number, rows: number): Warehouse102BeltRun[] {
+  const segments: Warehouse102BeltRun[] = [];
+  for (let r = 0; r < rows; r++) {
+    let start = 0;
+    for (let c = 0; c < cols; c++) {
+      const open = c < cols - 1 && !!(grid[r]?.[c]?.walls) && grid[r][c].walls.E === false;
+      if (!open) {
+        if (c - start + 1 >= 2) {
+          segments.push({ horizontal: true, cells: Array.from({ length: c - start + 1 }, (_, i) => ({ r, c: start + i })) });
+        }
+        start = c + 1;
+      }
+    }
+  }
+  for (let c = 0; c < cols; c++) {
+    let start = 0;
+    for (let r = 0; r < rows; r++) {
+      const open = r < rows - 1 && !!(grid[r]?.[c]?.walls) && grid[r][c].walls.S === false;
+      if (!open) {
+        if (r - start + 1 >= 2) {
+          segments.push({ horizontal: false, cells: Array.from({ length: r - start + 1 }, (_, i) => ({ r: start + i, c })) });
+        }
+        start = r + 1;
+      }
+    }
+  }
+  const score = (run: Warehouse102BeltRun) => {
+    const mid = run.cells[Math.floor(run.cells.length / 2)]!;
+    return run.cells.length * 100 + Math.hypot(mid.c, mid.r);
+  };
+  segments.sort((a, b) => score(b) - score(a));
+  const picked: Warehouse102BeltRun[] = [];
+  const usedCells = new Set<string>();
+  for (const run of segments) {
+    if (picked.length >= 2) break;
+    if (run.cells.some((cell) => usedCells.has(`${cell.r},${cell.c}`))) continue;
+    picked.push(run);
+    run.cells.forEach((cell) => usedCells.add(`${cell.r},${cell.c}`));
+  }
+  return picked;
+}
+
+function buildWarehouse102BeltVisual(belt: Warehouse102Belt): void {
+  const group = new THREE.Group();
+  const length = belt.halfLen * 2;
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x33373d, flatShading: true, roughness: 0.9 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x707880, flatShading: true, metalness: 0.35, roughness: 0.5 });
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.07, length), rubber);
+  strip.position.y = 0.045;
+  group.add(strip);
+  [-1.16, 1.16].forEach((side) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, length), railMat);
+    rail.position.set(side, 0.065, 0);
+    group.add(rail);
+  });
+  // 下流端のストッパー(荷物はここにたまる)
+  const stopper = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 0.5, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0xb8563f, flatShading: true, roughness: 0.7 }),
+  );
+  stopper.position.set(0, 0.25, belt.travel / 2 + 0.35);
+  group.add(stopper);
+  // 流れを示す矢印(ベルトと一緒に流れる)
+  const arrowMat = new THREE.MeshBasicMaterial({ color: 0xffb13b, transparent: true, opacity: 0.9 });
+  const step = 2.4;
+  for (let offset = -belt.halfLen + 0.7; offset <= belt.halfLen - 0.7; offset += step) {
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.55, 3), arrowMat);
+    arrow.rotation.x = Math.PI / 2;
+    arrow.position.set(0, 0.1, offset);
+    group.add(arrow);
+    belt.chevrons.push({ mesh: arrow, offset });
+  }
+  group.position.set(belt.cx, 0, belt.cz);
+  group.rotation.y = Math.atan2(belt.dx, belt.dz);
+  scene.add(group);
+  stageDecorations.push(group);
+}
+
+function buildWarehouse102CargoMesh(spoiled: boolean): any {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.68, 0.95),
+    new THREE.MeshStandardMaterial({ color: spoiled ? 0x93a04b : 0xa97a44, flatShading: true, roughness: 0.85 }),
+  );
+  body.castShadow = true;
+  g.add(body);
+  const tape = new THREE.Mesh(
+    new THREE.BoxGeometry(0.99, 0.08, 0.3),
+    new THREE.MeshStandardMaterial({ color: spoiled ? 0x7fae56 : 0xd8c49a, flatShading: true, roughness: 0.7 }),
+  );
+  tape.position.y = 0.36;
+  g.add(tape);
+  // ラベル。期限切れの荷物は緑がかっている(よく見れば分かる目印)
+  const label = new THREE.Mesh(
+    new THREE.BoxGeometry(0.44, 0.03, 0.32),
+    new THREE.MeshStandardMaterial({ color: spoiled ? 0xb9d97a : 0xf3ead2, flatShading: true, roughness: 0.6 }),
+  );
+  label.position.set(0.18, 0.36, 0.22);
+  g.add(label);
+  g.rotation.y = (Math.random() - 0.5) * 0.5;
+  return g;
+}
+
+function positionWarehouse102Cargo(cargo: Warehouse102Cargo): void {
+  const belt = cargo.belt;
+  cargo.mesh.position.set(belt.ux + belt.dx * cargo.dist, 0.43, belt.uz + belt.dz * cargo.dist);
+  if (cargo.interact) {
+    cargo.interact.x = cargo.mesh.position.x;
+    cargo.interact.z = cargo.mesh.position.z;
+  }
+}
+
+function spawnWarehouse102Cargo(belt: Warehouse102Belt, kind: Warehouse102CargoKind, dist: number): void {
+  const mesh = buildWarehouse102CargoMesh(kind === 'spoiled');
+  const cargo: Warehouse102Cargo = {
+    mesh, belt, kind, opened: false, interact: null,
+    dist: Math.min(dist, Math.max(0.4, belt.travel - 1.2)),
+  };
+  scene.add(mesh);
+  stageDecorations.push(mesh);
+  const it: LateStageInteractable = {
+    x: 0, z: 0, radius: 2.0,
+    hint: 'Zをおして 荷物を しらべる',
+    onUse: () => openWarehouse102Cargo(cargo),
+  };
+  cargo.interact = it;
+  positionWarehouse102Cargo(cargo);
+  warehouse102CargoList.push(cargo);
+  registerLateStageInteractable(it);
+}
+
+function refreshWarehouse102Guide(): void {
+  const left = warehouse102Total - warehouse102Processed;
+  if (left > 0) {
+    setLateStageGuide(`倉庫：棚卸し あと ${left} こ（ベルトの荷物を調べよう）`);
+  } else {
+    setLateStageGuide('倉庫：棚卸し完了！ 奥の事務室で たな卸し大佐が待っている');
+  }
+}
+
+function openWarehouse102Cargo(cargo: Warehouse102Cargo): void {
+  if (cargo.opened) return;
+  cargo.opened = true;
+  if (cargo.interact) cargo.interact.done = true;
+  if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+  warehouse102Processed++;
+  warehouse102Sfx('chest');
+  const lines: { name: string; text: string }[] = [];
+  if (cargo.kind === 'berry') {
+    addWarehouse102Fruit(2, 0);
+    warehouse102Sfx('pickup');
+    lines.push({ name: '荷物', text: '段ボールの中身は……野いちご ×2！ まだ新鮮だ。棚卸しOK' });
+  } else if (cargo.kind === 'nut') {
+    addWarehouse102Fruit(0, 2);
+    warehouse102Sfx('pickup');
+    lines.push({ name: '荷物', text: '段ボールの中身は……木の実 ×2！ かたくて長持ち。棚卸しOK' });
+  } else if (cargo.kind === 'coin') {
+    const amount = 100 + Math.floor(Math.random() * 61);
+    coins += amount;
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+    warehouse102Sfx('coin');
+    lines.push({ name: '荷物', text: `段ボールの中身は……コイン ${amount} まい！ 誰かのへそくりかな？ 棚卸しOK` });
+  } else if (cargo.kind === 'potion' || cargo.kind === 'mpPotion') {
+    if (typeof consumables !== 'undefined') {
+      if (cargo.kind === 'potion') consumables.potion++; else consumables.mpPotion++;
+    }
+    warehouse102Sfx('pickup');
+    lines.push({ name: '荷物', text: `段ボールの中身は……${cargo.kind === 'potion' ? 'きずぐすり' : 'MPのくすり'} ×1！ 棚卸しOK` });
+  } else {
+    // 期限切れ: 中から倉庫の専用敵が飛び出す(倒すか捕まえるかは、いつもの野外戦闘)
+    const pool = lateStageEnemyIndices(lateStageTheme(102).mobNames);
+    if (pool.length && typeof spawnEnemy === 'function') {
+      spawnEnemy(cargo.mesh.position.x, cargo.mesh.position.z, pool);
+    }
+    warehouse102Sfx('chocoRumble');
+    lines.push({ name: '荷物', text: 'うわっ、期限切れだ！ 中から敵が飛び出した！' });
+    lines.push({ name: '荷物', text: '（緑がかったテープとラベルは、期限切れの目印だった……）' });
+  }
+  if (warehouse102Processed >= warehouse102Total && !warehouse102BonusGiven) {
+    warehouse102BonusGiven = true;
+    coins += 300;
+    if (typeof consumables !== 'undefined' && consumables) {
+      (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    }
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+    warehouse102Sfx('goldChest');
+    lines.push({ name: '棚卸しメモ', text: '全部の荷物を処理した！ 棚卸し完了ボーナス: コイン 300まい / まんたんぐすり 1こ' });
+  } else if (warehouse102Processed < warehouse102Total) {
+    lines.push({ name: '棚卸しメモ', text: `棚卸し ${warehouse102Processed} / ${warehouse102Total} こ 完了` });
+  }
+  refreshWarehouse102Guide();
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue(lines);
+  } else if (lines.length && typeof window.showToast === 'function') {
+    window.showToast(lines[lines.length - 1]!.text);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reserved: Set<string>): void {
+  clearWarehouse102Belts();
+  const runs = findWarehouse102BeltRuns(grid, cols, rows);
+  if (!runs.length) return; // 帯にできる通路が無い地形では、ベルトも荷物も置かない(予備)
+  const startWX = cellToWorldX(0), startWZ = cellToWorldZ(0);
+  const plan = warehouse102CargoPlan();
+  let planIdx = 0;
+  runs.forEach((run, runIdx) => {
+    const first = run.cells[0]!;
+    const last = run.cells[run.cells.length - 1]!;
+    const a = { x: cellToWorldX(first.c), z: cellToWorldZ(first.r) };
+    const b = { x: cellToWorldX(last.c), z: cellToWorldZ(last.r) };
+    // 流れは入口に近い端→遠い端(奥へ進むほど運ばれる)
+    const aIsUp = Math.hypot(a.x - startWX, a.z - startWZ) <= Math.hypot(b.x - startWX, b.z - startWZ);
+    const up = aIsUp ? a : b;
+    const down = aIsUp ? b : a;
+    const span = Math.hypot(down.x - up.x, down.z - up.z);
+    if (span <= 0) return;
+    const belt: Warehouse102Belt = {
+      cx: (up.x + down.x) / 2, cz: (up.z + down.z) / 2,
+      dx: (down.x - up.x) / span, dz: (down.z - up.z) / span,
+      ux: up.x, uz: up.z,
+      halfLen: span / 2 + CELL * 0.45,
+      travel: span,
+      chevrons: [],
+    };
+    warehouse102Belts.push(belt);
+    lateStageDriftZones.push({ x: belt.cx, z: belt.cz, dx: belt.dx, dz: belt.dz, halfLen: belt.halfLen, halfWid: 1.7 });
+    run.cells.forEach((cell) => reserved.add(`${cell.r},${cell.c}`));
+    buildWarehouse102BeltVisual(belt);
+    // 荷物は1本目に3こ、2本目に2こ(レーンが1本だけなら全部)
+    const count = runs.length === 1 ? plan.length : (runIdx === 0 ? 3 : plan.length - 3);
+    for (let i = 0; i < count && planIdx < plan.length; i++) {
+      spawnWarehouse102Cargo(belt, plan[planIdx++]!, 0.7 + i * 2.3);
+    }
+  });
+  warehouse102Total = warehouse102CargoList.length;
+  if (warehouse102Total > 0) refreshWarehouse102Guide();
+}
+
+function updateWarehouse102Belts(dt: number): void {
+  for (const belt of warehouse102Belts) {
+    const range = belt.halfLen * 2 - 1.4;
+    for (const ch of belt.chevrons) {
+      ch.offset += WAREHOUSE102_BELT_SPEED * dt;
+      if (ch.offset > belt.halfLen - 0.7) ch.offset -= range;
+      ch.mesh.position.z = ch.offset;
+    }
+  }
+  // 荷物はベルトの速さで流れ、下流端で止まって後続が後ろに詰まる
+  const byBelt = new Map<Warehouse102Belt, Warehouse102Cargo[]>();
+  for (const cargo of warehouse102CargoList) {
+    if (cargo.opened) continue;
+    const arr = byBelt.get(cargo.belt) || [];
+    arr.push(cargo);
+    byBelt.set(cargo.belt, arr);
+  }
+  byBelt.forEach((list) => {
+    list.sort((a, b) => b.dist - a.dist);
+    let limit = list[0] ? list[0].belt.travel - 0.7 : 0;
+    for (const cargo of list) {
+      if (cargo.dist < limit) {
+        cargo.dist = Math.min(cargo.dist + WAREHOUSE102_BELT_SPEED * dt, limit);
+      }
+      positionWarehouse102Cargo(cargo);
+      limit = cargo.dist - 1.3;
+    }
+  });
 }
 
 /* ---------------------------------------------------------

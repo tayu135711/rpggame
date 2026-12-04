@@ -2436,6 +2436,19 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   display: none;
 }
 
+/* 2026/12/04 修正(全画面点検): 縦持ちでは横画面の案内帯(#orientation-hint)が
+   上部中央に出るため、天気ピル(top:20px・中央)と重なって互いに隠れていた。
+   縦持ちのときだけ帯の下へ逃がし、長いヒント文が「…」で切れないよう折り返す。 */
+@media (orientation: portrait) and (max-width: 760px) {
+  #island-weather-line {
+    top: 44px;
+    white-space: normal;
+    text-align: center;
+    border-radius: 16px;
+    line-height: 1.45;
+  }
+}
+
 /* タケオさんへの会話ヒント (2026/07/27 追加) */
 /* ムキムキマンも同じヒントを使う (2026/12/03 追加) */
 /* きなこも同じヒントを使う (2026/12/04 追加・ed) */
@@ -10890,6 +10903,33 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 @media (max-width: 560px) {
   .party-portrait-card { min-height: clamp(215px, 30vh, 285px); }
   .party-card-portrait img { max-height: clamp(130px, 23vh, 205px); }
+  /* 2026/12/04 修正(全画面点検): 狭い画面では斜め列の幅が足りず、
+     「バースデーケーキ王」などの名前が3文字で「…」になっていた。
+     名前を2行まで許可し、全カードでレベル表示の位置をそろえる。
+     幅の確保はフォント縮小でなく情報欄の左右パディングを詰めて行う
+     (フォント12pxは後段のジグザグデザイン側ルールが詳細度で勝つため)。 */
+  #party-box:not(.equipment-mode) .party-card-name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-all;
+    line-height: 1.3;
+    min-height: 2.6em;
+  }
+}
+/* 2026/12/04 修正(全画面点検): 横向き小画面でも最長の名前(9文字)が1行に入りきらず
+   切れていた。1100px以下では文字サイズはそのままに2行まで許可する。 */
+@media (max-width: 1100px) {
+  #party-box:not(.equipment-mode) .party-card-name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-all;
+    line-height: 1.3;
+    min-height: 2.6em;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .denpa-tab-party .denpa-detail-bar { animation: none; }
@@ -11435,9 +11475,13 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
       linear-gradient(180deg, rgba(4,17,27,.20), rgba(4,17,27,.08) 35%, rgba(4,17,27,.70) 100%),
       radial-gradient(ellipse at 50% 25%, rgba(223,183,108,.12), transparent 44%);
   }
-  #title-logo-wrap { top: 12%; }
+  /* 2026/12/04 修正(全画面点検): 後段のデスクトップ向けルール(#title-logo-wrap{left:7.5%},
+     #title-menu{left:7.5%})が縦持ち用ブロックの left を上書きし、メニューだけ
+     transform: translateX(-50%) が残って画面左へ半分はみ出していた。
+     縦持ちの意図(ロゴは左右6%で中央、メニューは left:50% で中央)をここで戻す。 */
+  #title-logo-wrap { top: 12%; left: 6%; right: 6%; width: auto; }
   #title-logo { font-size: min(25vw, 112px); }
-  #title-menu { bottom: max(8%, calc(env(safe-area-inset-bottom) + 16px)); width: min(340px, 82vw); }
+  #title-menu { left: 50%; bottom: max(8%, calc(env(safe-area-inset-bottom) + 16px)); width: min(340px, 82vw); }
   #title-screen .title-btn { min-height: 49px; font-size: 17px; }
   #island-currency { max-width: calc(100vw - 105px); }
   .currency-badge { min-height: 30px; }
@@ -11613,6 +11657,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #party-box:not(.equipment-mode) .denpa-tab-party .party-card-order { font-size: 12px; padding: 1px 6px; }
   #party-box:not(.equipment-mode) .denpa-tab-party .party-card-name { font-size: 12px; }
   #party-box:not(.equipment-mode) .denpa-tab-party .party-card-lv { font-size: 12px; letter-spacing: .04em; }
+  /* 2026/12/04 修正(全画面点検): 名前を2行に収めるため、情報欄の左右パディングを詰める。
+     上のジグザグ用ルール(padding: 8px calc(var(--pz-slant) + 4px) 12px)と同詳細度なので、
+     このブロックの末尾に置いて勝たせる。 */
+  #party-box:not(.equipment-mode) .denpa-tab-party .party-card-info { padding-left: 4px; padding-right: 4px; }
 }
 @media (max-height: 700px) {
   #party-box:not(.equipment-mode) .denpa-tab-party .party-portrait-cards-wrapper { height: clamp(200px, 40vh, 290px); }

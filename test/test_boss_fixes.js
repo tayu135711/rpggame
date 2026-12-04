@@ -270,13 +270,13 @@ check('カットインの SE は既存の SFX.hitBig() を流用', /window\.SFX\
 // --- 4-9. ボスBGMは最終ボスだけ専用曲 ---
 console.log('\n--- 4-9. ボスBGMは最終ボスだけ専用曲 ---');
 check('BOSS_BGM_BY_TYPE_IDX がある', /const BOSS_BGM_BY_TYPE_IDX/.test(configSrc));
-check('のこりび菌王(idx54)だけ stageGeneric1', /54: BGM_PATHS\.stageGeneric1/.test(configSrc));
+check('のこりび菌王(idx54)だけ finalBattle(専用曲)', /54: BGM_PATHS\.finalBattle/.test(configSrc));
 check('getBossBgmForBattle がある', /function getBossBgmForBattle\(stageNo: number, enemyTypeIdx\?: number\)/.test(configSrc));
 check('getBossBgmForBattle を window に公開', /window\.getBossBgmForBattle = getBossBgmForBattle/.test(configSrc));
 check('triggerStoryBattleCutscene は敵の種類を受け取る', /function triggerStoryBattleCutscene\(stageNo: number, phase: string = 'intro', enemyTypeIdx\?: number\)/.test(uiSrc));
 check('startBattle の呼び出しで enemyTypeIdx を渡す(2か所)',
   (uiSrc.match(/triggerStoryBattleCutscene\(stageNo, 'intro', \(enemy as any\)\.enemyTypeIdx\)/g) || []).length === 2);
-check('stageGeneric1 のコメントが最終ボス用になっている', configSrc.includes('のこりび菌王（最終ボス）用'));
+check('finalBattle のコメントが最終形態(のこりび菌王)の専用曲になっている', configSrc.includes("finalBattle: 'audio/final_battle.mp3'") && configSrc.includes('最終形態(のこりび菌王)の専用曲'));
 
 // --- 4-11. ステージ9のボス4連戦の回復スポット ---
 console.log('\n--- 4-11. ステージ9のボス4連戦の回復スポット ---');

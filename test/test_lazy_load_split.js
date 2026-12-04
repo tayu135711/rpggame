@@ -1,15 +1,18 @@
 /*
-  後読み分割の回帰テスト (2026/12/04 追加)
+  後読み分割の回帰テスト (2026/12/04 追加・第2段で拡張)
 
   src/main.ts の legacyScripts は「コア集合(〜js/main.ts)」と「後読み分
-  (戦闘・対戦・画質設定・見た目選択)」に分かれ、タイトルはコアだけで
-  操作可能になる。島へ入る操作は js/main.ts の関所 waitForFullGameScripts が
-  全本の完了を待つ。このテストは:
+  (ステージ用モデル・迷路・戦闘・対戦・画質設定・見た目選択)」に分かれ、
+  タイトルはコアだけで操作可能になる。島へ入る操作は js/main.ts の関所
+  waitForFullGameScripts が全本の完了を待つ。このテストは:
     (1) 一覧の境界が崩れていないこと(静的チェック)
     (2) 関所の配線が3か所(はじめから/つづきから/エラー復帰)にあること(静的)
     (3) jsdom 上でコアだけ読み込んだ状態では「はじめから」を押しても
         未ロードの見た目選択を呼ばず遷移ローディングで待ち、後読み分が
         そろって関所が開くと処理が続行されること(機能)
+    (4) コアだけの状態でタイトル背景の島プレビュー(毎フレーム走る更新)を
+        回しても例外が出ないこと(第2段で迷路・モデルを後読みにした際の
+        タイトルフェーズの安全性)
   を見張る。jsdom のモックは test_boot_sequence.js と同じ流儀。
 */
 const fs = require('fs');
@@ -42,9 +45,33 @@ const LAZY = [
   'js/battle-commands.ts', 'js/battle-coop.ts', 'js/battle-skill-log.ts',
   'js/pvp-battle.ts', 'js/online-room.ts', 'js/graphics-settings.ts', 'js/appearance-chooser.ts',
 ];
-check('後読み11ファイルはすべて js/main.ts より後ろ',
+check('後読み11ファイル(第1段)はすべて js/main.ts より後ろ',
   LAZY.every((f) => legacyScripts.indexOf(f) > mainIdx),
   LAZY.filter((f) => legacyScripts.indexOf(f) <= mainIdx).join(', '));
+// 第2段: ステージ用モデルと迷路一式も後読み。相対順序(sculpt→enemy-types 等)は維持。
+const LAZY2 = [
+  'js/models-stage1.ts', 'js/models-stage2-3.ts', 'js/models-stage4-5.ts', 'js/models-stage6.ts',
+  'js/models-stage7.ts', 'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',
+  'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-event-wreck.ts',
+  'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts',
+  'js/models-enemy-types.ts',
+  'js/maze-render.ts', 'js/maze-generate.ts', 'js/hidden-rooms.ts',
+  'js/maze-stage1.ts', 'js/maze-stage2.ts', 'js/maze-stage3.ts', 'js/maze-stage4.ts',
+  'js/maze-stage5.ts', 'js/maze-stage6.ts', 'js/maze-stage7.ts', 'js/maze-stage8.ts',
+  'js/maze-stage9.ts', 'js/maze-stage10.ts', 'js/maze-stage11.ts', 'js/maze-stage12.ts',
+  'js/maze-stage13.ts', 'js/maze-stage14-16.ts',
+];
+check('後読み32ファイル(第2段)はすべて js/main.ts より後ろ',
+  LAZY2.every((f) => legacyScripts.indexOf(f) > mainIdx),
+  LAZY2.filter((f) => legacyScripts.indexOf(f) <= mainIdx).join(', '));
+check('第2段の相対順序が従来どおり(sculpt 群 → enemy-types、maze-generate → hidden-rooms → maze-stage 群)',
+  legacyScripts.indexOf('js/models-stage9-16-sculpt.ts') < legacyScripts.indexOf('js/models-enemy-types.ts') &&
+  legacyScripts.indexOf('js/models-enemy-types.ts') < legacyScripts.indexOf('js/maze-render.ts') &&
+  legacyScripts.indexOf('js/maze-generate.ts') < legacyScripts.indexOf('js/hidden-rooms.ts') &&
+  legacyScripts.indexOf('js/hidden-rooms.ts') < legacyScripts.indexOf('js/maze-stage1.ts'));
+check('島一式が読み込み時に使うモデル5ファイルはコアに残っている',
+  ['js/models-common.ts', 'js/models-trainer.ts', 'js/models-blocky-hero.ts', 'js/models-villagers.ts', 'js/models-scenery.ts']
+    .every((f) => legacyScripts.indexOf(f) >= 0 && legacyScripts.indexOf(f) < mainIdx));
 check('境界は indexOf で機械的に求めている', entrySrc.includes("legacyScripts.indexOf('js/main.ts')"));
 check('入口が gameFullyLoaded / isGameFullyLoaded を公開している',
   entrySrc.includes('gameFullyLoaded') && entrySrc.includes('isGameFullyLoaded'));
@@ -155,6 +182,29 @@ check('コア集合だけを読み込んでも例外なく起動する', !coreLo
   coreLoadError ? String(coreLoadError.stack || coreLoadError) : '');
 check('コア時点で見た目選択はまだ無い', typeof window.openAppearanceChooser === 'undefined');
 check('コア時点でタイトルのボタンが存在する', !!window.document.getElementById('btn-title-new'));
+// 第2段: コア時点で迷路・敵レジストリはまだ無い(分割が実効していることの確認)
+check('コア時点で ENEMY_TYPES はまだ無い', typeof window.ENEMY_TYPES === 'undefined');
+check('コア時点で迷路生成(setupStage1)はまだ無い', typeof window.setupStage1 === 'undefined');
+// (4) タイトル背景の島プレビューをコアだけで回しても壊れないこと。
+// animate() のタイトル分岐が毎フレーム呼ぶ更新を直接回し、例外と
+// window エラーの新規発生が無いことを見る。
+const errorsBeforePreview = windowErrors.length;
+let previewError = null;
+try {
+  for (let i = 0; i < 5; i++) {
+    if (typeof window.updateTitleIslandPreview === 'function') window.updateTitleIslandPreview(0.016);
+    if (typeof window.updateIslandAtmosphere === 'function') window.updateIslandAtmosphere(0.016);
+    if (typeof window.updateWeatherTime === 'function') window.updateWeatherTime(0.016);
+  }
+} catch (e) {
+  previewError = e;
+}
+check('コアだけでタイトルプレビューの更新を回しても例外が出ない', !previewError,
+  previewError ? String(previewError.stack || previewError) : '');
+const previewWindowErrors = windowErrors.slice(errorsBeforePreview)
+  .filter((m) => /is not defined|is not a function|Cannot read/.test(m));
+check('タイトルプレビュー中に未ロード参照のエラーが出ない', previewWindowErrors.length === 0,
+  previewWindowErrors.join(' / '));
 
 // 関所APIのスタブ(入口 src/main.ts の代わり)。閉じた状態にする。
 let gateOpen = false;
@@ -182,6 +232,8 @@ try {
 check('後読み分も例外なく読み込める', !lazyLoadError,
   lazyLoadError ? String(lazyLoadError.stack || lazyLoadError) : '');
 check('後読み後は resizeBattleCanvas が揃う', typeof window.resizeBattleCanvas === 'function');
+check('後読み後は ENEMY_TYPES が揃う', typeof window.ENEMY_TYPES !== 'undefined' && Array.isArray(window.ENEMY_TYPES));
+check('後読み後は迷路生成(setupStage1)が揃う', typeof window.setupStage1 === 'function');
 
 // 見た目選択は記録用スタブに差し替えて、関所が開いた後の続行だけを見る
 let chooserCalled = false;

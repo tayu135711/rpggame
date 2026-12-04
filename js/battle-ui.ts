@@ -17,8 +17,8 @@ const btnAllOut       = document.getElementById('btn-all-out') as HTMLButtonElem
 // 2026/08/14 削除: 「おまかせ」コマンドをUIごと廃止したため btnAuto も撤去
 // 2026/08/01 削除: btnElementAtk は属性攻撃コマンド廃止に伴い完全撤去
 const btnSkill        = document.getElementById('btn-skill') as HTMLButtonElement | null;
-// 2026/12/03 追加(da): 第2のとくぎ(ボス級の仲間の属性とくぎ)ボタン
-const btnSkill2       = document.getElementById('btn-skill2') as HTMLButtonElement | null;
+// 2026/12/04 削除: 第2のとくぎボタン(btn-skill2)は廃止。属性とくぎは とくぎパネル内の
+// 選択リストから選ぶ形に統一したため、コマンド列のボタン定数は持たない。
 const btnCapture      = document.getElementById('btn-capture') as HTMLButtonElement | null;
 const btnDefend       = document.getElementById('btn-defend') as HTMLButtonElement | null;
 const btnRun          = document.getElementById('btn-run') as HTMLButtonElement | null;
@@ -31,6 +31,8 @@ const itemPanelList   = document.getElementById('item-panel-list') as HTMLElemen
 const btnItemClose    = document.getElementById('btn-item-close') as HTMLButtonElement | null;
 // 2026/08/12 追加: とくぎ説明ミニウィンドウ
 const skillPanel       = document.getElementById('skill-panel') as HTMLElement | null;
+// 2026/12/04 追加: とくぎパネル内の技の選択リスト(技が2つあるボス級の仲間だけ中身が出る)
+const skillPanelListEl = document.getElementById('skill-panel-list') as HTMLElement | null;
 const skillPanelNameEl = document.getElementById('skill-panel-name') as HTMLElement | null;
 const skillPanelDescEl = document.getElementById('skill-panel-desc') as HTMLElement | null;
 const skillPanelMpEl   = document.getElementById('skill-panel-mp') as HTMLElement | null;
@@ -292,9 +294,6 @@ function setActionButtons(enabled: boolean): void {
   if (btnNormalAtk) btnNormalAtk.disabled  = !enabled;
   if (btnAllOut) btnAllOut.disabled = !enabled;
   if (btnSkill) btnSkill.disabled      = !enabled;
-  // 2026/12/03 追加(da): 第2のとくぎも同じ要領で全体の有効/無効に連動させる。
-  // (使えるかどうか自体は updateCommandUI がボス級かどうかで決める)
-  if (btnSkill2) btnSkill2.disabled = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   if (btnCapture) {
     const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
@@ -595,26 +594,8 @@ function updateCommandUI(): void {
     }
   }
 
-  // 2026/12/03 追加(da): 第2のとくぎ(ボス級の仲間の属性とくぎ)。「とくぎ！」ボタンは
-  // 必殺技のまま、このボタンで属性とくぎを使える。ボス級の仲間以外は常にグレーアウト。
-  if (btnSkill2) {
-    const skill2TextEl = document.getElementById('skill2-text');
-    const secondSkill = (typeof window.getFighterSecondSkillInfo === 'function')
-      ? window.getFighterSecondSkillInfo(activeFighter) : null;
-    if (secondSkill && skillReady) {
-      const mpCost2 = secondSkill.mpCost || 0;
-      const notEnoughMp2 = (activeFighter.mp || 0) < mpCost2;
-      btnSkill2.className = `btn cmd skill-btn element-${activeFighter.element || 'normal'}`;
-      if (skill2TextEl) skill2TextEl.textContent = secondSkill.name;
-      btnSkill2.title = `${secondSkill.name} (消費MP: ${mpCost2})`;
-      btnSkill2.disabled = notEnoughMp2;
-    } else {
-      btnSkill2.className = `btn cmd skill-btn mp-short element-${activeFighter.element || 'normal'}`;
-      if (skill2TextEl) skill2TextEl.textContent = '属性とくぎ';
-      btnSkill2.title = secondSkill ? `Lv.${(typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10)}で 使えるようになるよ` : 'ボス級の仲間だけが使えるよ';
-      btnSkill2.disabled = true;
-    }
-  }
+  // 2026/12/04 変更: 第2のとくぎ(属性とくぎ)はコマンド列のボタンではなく、とくぎパネルの
+  // 選択リストから選ぶ形に統一したため、ここで制御するボタンは無い(renderSkillPanel 側で扱う)。
 
   // 2026/12/04 追加(段階1・案2): 栄養の総攻撃の誘導実習。基本実習が終わったあとの
   // コマンド表示で、条件がそろっていれば特殊必殺技への誘導を始める。

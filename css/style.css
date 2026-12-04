@@ -8024,6 +8024,60 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   margin-bottom: 8px;
 }
 
+/* 2026/12/04 追加: とくぎパネル内の技の選択リスト(技が2つあるボス級の仲間だけ出る)。
+   選んでいる行は .selected でクリーム色にし、MP不足の行は .mp-short で薄くする。 */
+#skill-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.skill-choice-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 8px;
+  text-align: left;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+
+.skill-choice-btn.selected {
+  background: var(--cream);
+}
+
+.skill-choice-btn.mp-short {
+  opacity: 0.55;
+}
+
+.skill-choice-tag {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--paper);
+  background: var(--plum);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.skill-choice-name {
+  flex: 1;
+  font-weight: 900;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-choice-mp {
+  font-weight: 700;
+  color: var(--plum);
+  white-space: nowrap;
+}
+
 #skill-panel-body {
   background: var(--white);
   border: 2px solid var(--ink);

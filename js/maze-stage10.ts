@@ -725,7 +725,7 @@ function scheduleAltarReturn(delayMs = 15000) {
 /**
  * EXボスを倒す/つかまえたときの専用勝利処理。
  * 通常のrunBossVictorySequence()とは違い、次のステージ解放やダイヤ・証の付与は行わず、
- * 金の宝箱のみを渡す。5つ目のクリアでステージ11を解放する。
+ * 金の宝箱のみを渡す。7つクリアでステージ11を解放する(EX_STAGES_NEEDED_FOR_STAGE11)。
  */
 function runExBossVictorySequence(captured: boolean, exIdx: number) {
   const ex = EX_STAGES[exIdx];

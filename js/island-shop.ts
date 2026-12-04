@@ -537,6 +537,7 @@ function buyTierItem(key: string): void {
     return;
   }
   coins -= tier.price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   consumables[tier.key as keyof typeof consumables]++;
   updateCurrencyUI();
   showToast(`${tier.name}を 買った！`);
@@ -621,6 +622,7 @@ function buyDecorationItem(itemKey: string): void {
     return;
   }
   coins -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) + 1;
   updateCurrencyUI();
   showToast(`${itemDef.label}を 買った！`);
@@ -674,6 +676,7 @@ function sellEquipItem(equipId: number) {
   const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity as Rarity] || 5;
   playerEquipInventory.splice(idx, 1);
   coins += price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   showToast(`${eq.name} を 売って ${price}コイン手に入れた！`);
   if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ また 何か持ってきてね';
@@ -852,6 +855,7 @@ function buyFishingRod() {
     return;
   }
   coins -= rod.price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   fishingRodTier = nextTier;
   baitCount += rod.bundledBait;
   window.fishingRodTier = fishingRodTier;
@@ -872,6 +876,7 @@ function buyBait() {
     return;
   }
   coins -= BAIT_REFILL_PRICE;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   baitCount += BAIT_REFILL_AMOUNT;
   window.baitCount = baitCount;
   updateCurrencyUI();
@@ -890,6 +895,7 @@ function buyPotion() {
     return;
   }
   coins -= POTION_PRICE;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.potion++;
   updateCurrencyUI();
   showToast('きずぐすりを 買った！');
@@ -907,6 +913,7 @@ function buyRevive() {
     return;
   }
   coins -= REVIVE_PRICE;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.revive++;
   updateCurrencyUI();
   showToast('ふっかつのくすりを 買った！');
@@ -925,6 +932,7 @@ function buyMpPotion() {
     return;
   }
   coins -= MP_POTION_PRICE;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.mpPotion++;
   updateCurrencyUI();
   showToast('MPのくすりを 買った！');
@@ -1233,6 +1241,7 @@ function buyCatchInsurance() {
     return;
   }
   diamonds -= DIAMOND_CATCH_INSURANCE_PRICE;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.catchInsurance++;
   updateCurrencyUI();
   showToast('「もういっかい！」を 買った！');
@@ -1252,6 +1261,7 @@ function buyExpBoost() {
     return;
   }
   diamonds -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.expBoostBattles = (consumables.expBoostBattles || 0) + battles;
   updateCurrencyUI();
   showToast(`けいけんブーストを 買った！ 次の${battles}戦だけ けいけんち2倍！`);
@@ -1270,6 +1280,7 @@ function buySweetScent() {
     return;
   }
   diamonds -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.sweetScent = (consumables.sweetScent || 0) + 1;
   updateCurrencyUI();
   showToast('あまい香りを 買った！ つぎの捕獲だけ 成功率アップ！');
@@ -1289,6 +1300,7 @@ function buyWillOWispDecoration() {
     return;
   }
   diamonds -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('willowisp', 1);
   updateCurrencyUI();
   showToast('限定かざりもの「ウィルオウィスプ」を 買った！');
@@ -1331,6 +1343,7 @@ function buyRareFoodGacha() {
   }
   const type = pool[Math.floor(Math.random() * pool.length)];
   diamonds -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   const rollFloor = (typeof window.rollRarityWithFloor === 'function') ? window.rollRarityWithFloor : () => 3;
   const rarity = rollFloor(3);
   const fighters = (typeof TRAINER !== 'undefined' ? [TRAINER] : []).concat((typeof party !== 'undefined') ? party : []);

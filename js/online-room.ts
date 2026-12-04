@@ -890,6 +890,8 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const model = pvpModelForSide(event.side, event.fighterIdx);
       window.setBattleCameraMode?.('action');
       window.triggerDefendMotion?.(model);
+      // 2026/12/04 追加(SE監査): 通常戦闘のぼうぎょでは SFX.defend が鳴るのに対戦だけ無音だった
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.defend === 'function') window.SFX.defend();
       if (!await pvpWaitForBattleTime(420, epoch)) return false;
       window.setBattleCameraMode?.('room');
       continue;
@@ -1025,6 +1027,10 @@ function pvpFinish(message: string, outcome?: PvpOutcome): void {
   pvpClearTimeout();
   pvpStopTimerHud();
   pvpSetStatus(message);
+  // 2026/12/04 追加(SE監査): 通常戦闘の決着では勝利/全滅のジングルが鳴るのに対戦だけ無音だった。
+  // 中断(outcome なし)と引き分けでは鳴らさない。
+  if (outcome === 'win' && typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
+  if (outcome === 'lose' && typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') window.SFX.wipe();
   if (pvpBattleState) {
     // 2026/12/04 追加(BGM監査): 対戦が終わったら島の曲へ戻す(対戦ルームは島の上の画面なので、
     // 戦闘BGMを流したまま部屋に残ると、ロビーでも戦闘曲が流れ続けてしまう)。

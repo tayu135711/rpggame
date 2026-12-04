@@ -78,6 +78,9 @@ function claimLoginBonus(): void {
   if (!reward) return; // 型上のガード。上の行で claimedDays >= length なら return 済みのため実行時は到達しない。
   const claimedDay = loginBonusClaimedDays + 1;
   applyLoginBonusReward(reward);
+  // 2026/12/04 追加(SE監査): 報酬の受け取りは他の報酬場面(目標の報酬など)では音が鳴るのに
+  // ここだけ無音だったため、受け取りの音として coin() を鳴らす。
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
   loginBonusClaimedDays += 1;
   loginBonusLastDate = getLoginBonusDate();
 

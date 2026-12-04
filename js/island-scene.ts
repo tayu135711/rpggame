@@ -1887,6 +1887,7 @@ function buyIslandExpansionD(): void {
   }
   const oldRadius = (typeof getCurrentIslandRadius === 'function') ? getCurrentIslandRadius() : 13.4;
   coins -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
   // 2026/12/03 修正(小バグ): コイン表示も更新する。以前は島のコイン表示が古いままだった。
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   if (typeof setIslandExpansionLevel === 'function') setIslandExpansionLevel(1);
@@ -1947,6 +1948,7 @@ function buyIslandExpansionE(): void {
   }
   const oldRadius = (typeof getCurrentIslandRadius === 'function') ? getCurrentIslandRadius() : 14.5;
   coins -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   if (typeof setIslandExpansionLevel === 'function') setIslandExpansionLevel(2);
   if (typeof refreshBoatGrowth === 'function') refreshBoatGrowth(); // 2026/12/04 追加(段階5): 船もその場で育てる
@@ -2009,6 +2011,7 @@ function buyIslandExpansionF(): void {
   }
   const oldRadius = (typeof getCurrentIslandRadius === 'function') ? getCurrentIslandRadius() : 15.6;
   coins -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   if (typeof setIslandExpansionLevel === 'function') setIslandExpansionLevel(3);
   if (typeof refreshBoatGrowth === 'function') refreshBoatGrowth(); // 2026/12/04 追加(段階5): 船もその場で育てる

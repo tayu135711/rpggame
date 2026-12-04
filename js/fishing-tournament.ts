@@ -119,6 +119,9 @@ function awardTournamentTrophy(id: string): void {
   if (tournamentState.trophies.length === 1 && typeof window.unlockRecipe === 'function') {
     window.unlockRecipe('キラキラおにぎり', '釣り大会でトロフィー');
   }
+  // 2026/12/04 追加(SE監査): トロフィー獲得は他の報酬・達成場面では音が鳴るのに
+  // ここだけ無音だったため、達成の音として victory() を鳴らす。
+  if (typeof SFX !== 'undefined' && typeof SFX.victory === 'function') SFX.victory();
   if (typeof showToast === 'function') showToast(`🏆 トロフィー獲得！「${def.name}」 ${def.rewardText}`, { duration: 4200 });
   if (typeof saveGame === 'function') saveGame(false);
 }

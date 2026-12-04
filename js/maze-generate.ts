@@ -1829,6 +1829,9 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     }
   }
   if (openedNow) {
+    // 2026/12/04 追加(SE監査): トーストが「扉が開いた音がした」と伝えるのに実際の音が
+    // 無かったため、壁が動く地鳴り(chocoRumble)を鳴らして文面とそろえる。
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
     if (typeof window.showToast === 'function') window.showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
   } else {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;

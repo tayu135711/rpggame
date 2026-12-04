@@ -329,6 +329,9 @@ function checkBossRushMilestones(st: NonNullable<typeof bossRushState>): string[
     ].filter(Boolean).join('・');
     if (typeof window.showToast === 'function') window.showToast(`マイルストーン達成！ ${rewardText}を手に入れた！`);
   }
+  // 2026/12/04 追加(SE監査): 報酬付与は他の報酬場面(目標の報酬など)では音が鳴るのに
+  // ここだけ無音だったため、新しく達成したマイルストーンがあるときだけ victory() を1回鳴らす。
+  if (newTitles.length > 0 && typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
   return newTitles;
 }
 

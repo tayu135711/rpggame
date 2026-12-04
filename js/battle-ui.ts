@@ -822,6 +822,9 @@ function updateEnemyTargetRow(): void {
       // 2026/12/03 追加(cn): 総攻撃の進行中はターゲット変更を無効化する。
       // 従来は総攻撃の約7秒間もタップが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
       if ((window as any).isAllOutAttackInProgress) return;
+      // 2026/12/04 追加: ラウンド実行中(全員のコマンド選択が終わり、行動が進んでいる間)も
+      // ターゲット変更を無効化する。攻撃対象は実行の瞬間に targetIdx で決まるため。
+      if ((window as any).isBattleResolving) return;
       const idx = parseInt((chip as HTMLElement).dataset.idx || '0', 10);
       if (state.enemies[idx] && state.enemies[idx].hp > 0) {
         state.targetIdx = idx;
@@ -874,6 +877,9 @@ function updateAllyHpList(): void {
     const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
     const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
     const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
+    // 2026/12/04 修正(バグ): 状態バッジは本文列(.ally-card-body)の中ではなく、カード全幅の
+    // 下段行として出す。本文列は横向き時で約46pxしかなく、バッジ(約93px)が収まらず
+    // overflow:hidden で右と下が切れていた。置き場所はテンプレート側(カード直下)で指定。
     const statusBadges = getStatusBadgesHtml(f);
     // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(味方の時も)」との要望で、
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
@@ -896,8 +902,8 @@ function updateAllyHpList(): void {
             <div class="ap-bar-outer">${apPct > 0 ? `<div class="ap-inner" style="width:${apPct}%"></div>` : ''}</div>
             <div class="ap-val">${Math.floor(apVal)}</div>
           </div>
-          ${statusBadges}
         </div>
+        ${statusBadges}
       </div>`;
   }).join('');
 
@@ -1616,6 +1622,9 @@ if (btnCmdBack) {
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */
 function startRound(): void {
   if (!battleState) return;
+  // 2026/12/04 追加: ラウンド実行中フラグの保険。新しいラウンド(コマンド選択)に
+  // 入る時点では必ず解除されているべきものなので、万一残っていたらここで戻す。
+  (window as any).isBattleResolving = false;
   // 2026/12/04 追加(eb・腐敗の安全策): 腐敗中の仲間しか残っていない(他の仲間は全員
   // 戦闘不能)状態では、誰も行動できず戦闘が止まってしまう。その場合は腐敗を解く。
   if (typeof window.getAllFighters === 'function' && typeof (window as any).releaseKinKingRot === 'function'
@@ -2310,6 +2319,13 @@ function scheduleBossReturn(delayMs: number = 15000, deferUntilResults: boolean 
  */
 async function resolveRound(): Promise<void> {
   if (!battleState) return;
+  // 2026/12/04 追加: ラウンド実行中フラグ。コマンドを全員分選び終わってから行動が
+  // 全て終わるまでのあいだ、敵ターゲットの変更(チップ/キャンバスのクリック)を
+  // 無効化するための目印。通常攻撃・攻撃とくぎ・つかまえるは、対象を選択時ではなく
+  // 実行の瞬間に currentEnemy()(= targetIdx)で決めるため、実行中に切り替えると
+  // まだ行動していない味方の攻撃先まで変わり、「ロック中」の表示と結果が食い違っていた。
+  // 総攻撃中の isAllOutAttackInProgress と同じ考え方で、こちらはラウンド実行全体を覆う。
+  (window as any).isBattleResolving = true;
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   activeFighter = null;
@@ -2347,7 +2363,7 @@ async function resolveRound(): Promise<void> {
     if (typeof window.executeGroupDefend === 'function') {
       await window.executeGroupDefend(defendActions.map(a => a.fighter));
     }
-    if (!battleState) return;
+    if (!battleState) { (window as any).isBattleResolving = false; return; }
   }
 
   const timelineEntries = allActions.map(a => ({
@@ -2386,6 +2402,9 @@ async function resolveRound(): Promise<void> {
     }
   } finally {
     nonDefendActions.forEach(a => { if (a.refund && !executedActions.has(a)) a.refund(); });
+    // 実行が終わったら(戦闘が途中で終わった場合も)ターゲット変更の無効化を必ず解除する。
+    // この後の処理は同期的で入力が割り込む余地は無いため、ここで解除してよい。
+    (window as any).isBattleResolving = false;
   }
   if (!battleState) return;
   finishRoundBookkeeping();

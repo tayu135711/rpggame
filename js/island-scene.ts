@@ -6,9 +6,11 @@
 
 /* ---------------------------------------------------------
    通貨
+   2026/12/04 変更(ユーザーの指示): ダイヤ・コインの初期値はどちらも0。
+   既存セーブの所持量はロード時にそのまま復元される(ここは新規開始時点の値だけ)。
 --------------------------------------------------------- */
-var diamonds = 20;
-var coins    = 50;
+var diamonds = 0;
+var coins    = 0;
 // 2026/08/06 追加: EXステージ解放用の「証」。ステージ初回クリアで1個ずつ手に入る(交換制でEXステージを解放する)
 var stageProofs = 0;
 // 2026/08/10 追加: EXステージ(ステージ1〜9のボスの色違い強敵)の解放/クリア状況。
@@ -942,7 +944,9 @@ islandScene.add(takeoNPC);
    境界岩の「あき」(港190〜216°)の中なので岩とも重ならない。
 --------------------------------------------------------- */
 const MUKIMUKI_POS = { x: -1.7, z: -8.0 };
-const MUKIMUKI_ROT_Y = Math.atan2(PORT_POS.x - MUKIMUKI_POS.x, PORT_POS.z - MUKIMUKI_POS.z);
+// 2026/12/04 変更: 当初は港(船)の方を向かせていたが、広場から近づくプレイヤーに
+// 背中しか見えないため、ユーザーの要望で島の中心(広場・プレイヤー側)を向くようにした。
+const MUKIMUKI_ROT_Y = Math.atan2(0 - MUKIMUKI_POS.x, 0 - MUKIMUKI_POS.z);
 const mukimukiNPC = buildMukimukiManNPC();
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mukimukiNPC, { outlineColor: 0x2d2030 });
 // タケオより一回り大きく見せる(筋肉質な体格の表現)
@@ -1365,7 +1369,7 @@ function updateMukimukiIdle(dt: number) {
     return;
   }
 
-  // 2. 呼吸バウンスと体の向き (船の方を向いたまま)
+  // 2. 呼吸バウンスと体の向き (広場の方を向いたまま)
   mukimukiNPC.position.y = Math.sin(mukimukiIdleTime * 1.5) * 0.025;
   mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05;
 

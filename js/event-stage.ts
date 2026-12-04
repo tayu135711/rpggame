@@ -1041,6 +1041,10 @@ function returnToIslandFromGarden(): void {
 /** イベントステージを片付けて島へ帰還する */
 function leaveEventGardenStage(toIsland: boolean = true): void {
   eventGardenSceneActive = false;
+  // 2026/12/04 修正(バグ): setup 側で素の変数に 'eventGarden' を入れるようにしたので、
+  // 離脱時も素の変数を通常ステージ側へ戻す(どの経路で離れても状態が残らないように)。
+  currentMapMode = 'stage';
+  (window as any).currentMapMode = 'stage';
   unmountEventGardenQuestHud();
   eventGardenBoss = null;
   eventGardenChest = null; // 2026/12/03 追加(cw): 宝箱の3Dモデルは装飾と一緒に片付け済み
@@ -1652,11 +1656,20 @@ function setupEventStageGarden(): void {
   eventGardenPromptTarget = null;
   eventGardenKeyWasDown = false;
 
+  // 2026/12/04 修正(バグ): currentStageNo / currentMapMode の実体は maze-render.ts の
+  // let 変数(素のグローバル)で、window のプロパティとは別物。以前は window 側だけを
+  // 書き換えていたため、実体は「前にいたステージ」の値のまま残り続けていた。
+  // その結果 (1)setupMazeFloor が前のステージのテーマで床を作り、前のステージの
+  // ランドマークまで庭の中に出てしまう (2)島へ戻る際のリセット(island-stage.ts が
+  // 素の変数を見ている)が 'eventGarden' を検出できず、庭の片付けが丸ごと飛ぶ
+  // (池・看板・海賊・クエストHUDが次のステージに残り、村の壁と混ざって表示が壊れる)。
+  // 他のステージの setup と同じく、素の変数にも同じ値を入れて揃える。
+  currentStageNo = 99;
+  currentMapMode = 'eventGarden';
   (window as any).currentStageNo = 99;
   (window as any).currentMapMode = 'eventGarden';
-  if (typeof (window as any).captureUsesLeft !== 'undefined') {
-    (window as any).captureUsesLeft = (window as any).MAX_CAPTURE_USES || 3;
-  }
+  // つかまえる回数も同じ理由で素の変数側を戻す(window 経由では実体に届いていなかった)
+  captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
 
   const minimapWrap = document.getElementById('minimap-wrap');
   if (minimapWrap) minimapWrap.style.display = 'none';

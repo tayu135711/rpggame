@@ -40,7 +40,7 @@ const missing = [...used.keys()].filter(k => !defined.has(k));
 check('コード中で呼ばれている効果音は、すべて audio.ts に本体がある', missing.length === 0, '本体が無い: ' + missing.map(k => `${k}(${used.get(k)})`).join(', '));
 ['attack', 'critHit', 'elementCast', 'forkCharge', 'forkThrow', 'forkHit', 'pickup', 'select', 'warp'].forEach(k => check(`効果音 ${k} が定義されている`, defined.has(k)));
 const eff = read('js/battle-effects.ts');
-check('攻撃の振りで SFX.attack が鳴る(連携攻撃・フォーク中は重ねない)', /SFX\.attack\(type\)/.test(eff) && /battleCinematic && window\.battleCinematic\.active/.test(eff));
+check('攻撃の振りで SFX.attack が鳴る(連携攻撃・フォーク中は重ねない)', /SFX\.attack\(a\.type\)/.test(eff) && /battleCinematic && window\.battleCinematic\.active/.test(eff));
 check('技の属性ごとの音(elementCast)が、技のエフェクトで鳴る', /SFX\.elementCast\(element\)/.test(eff));
 check('総攻撃: 突撃ごとの風切り音と、会心の音がある', /SFX\.attack\('thrust'\)/.test(read('js/battle-coop.ts')) && /row\.crit \? 'critHit' : 'hit'/.test(read('js/battle-coop.ts')));
 

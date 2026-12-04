@@ -484,10 +484,9 @@ function vtResetMaterials(): void { for (const k in vtMatCache) delete vtMatCach
 /* 同じ形を大量に並べる部品(InstancedMesh)。何個並べても1回の描画で済むので、スマホでも重くならない。
    (2026/10/02 追加: 木・柵の杭・街灯・花・丘・地面のまだらを1個ずつ作っていたら、村1つで描画が約400回増えていた) */
 interface VtInst { x: number; y: number; z: number; ry?: number; sx?: number; sy?: number; sz?: number; }
-function vtInstanced(geo: any, color: number, items: VtInst[], basic: boolean = false): void {
+function vtInstanced(geo: any, color: number, items: VtInst[], basic: boolean = false, mat?: any): void {
   if (!items.length) return;
-  const mat = basic ? new THREE.MeshBasicMaterial({ color }) : vtMat(color);
-  const mesh = new THREE.InstancedMesh(geo, mat, items.length);
+  const mesh = new THREE.InstancedMesh(geo, mat ?? (basic ? new THREE.MeshBasicMaterial({ color }) : vtMat(color)), items.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const pos = new THREE.Vector3(), sc = new THREE.Vector3();
   items.forEach((it, i) => {
@@ -725,6 +724,19 @@ function vtRoundFence(half: number, wood: number): void {
   vtInstanced(new THREE.BoxGeometry(0.16, 1.0, 0.16), 0x6a4a2e, posts);
 }
 
+/** 地面のまだら専用のマテリアル。
+ *  明・暗の円はどちらも同じ高さ(0.034)にあり、下地(0.02)とも近いため、重なった部分で
+ *  面どうしが競合してカメラを動かすたびにチカチカしていた(Zファイティング)。
+ *  polygonOffsetで「下地 < 明 < 暗」の優先順位を常に一定にして、競合を防ぐ。
+ *  色・高さ・配置は変えないので、見た目の模様はそのまま。 */
+function vtPatchMat(ground: number, shade: number, offset: number): any {
+  const m = new THREE.MeshStandardMaterial({ color: vtShade(ground, shade), flatShading: true, roughness: 0.9 });
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = offset;
+  m.polygonOffsetUnits = offset;
+  return m;
+}
+
 function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number, shape: VillageShape = 'square'): void {
   // 地面: 迷路の石の床を隠して、草(や砂)の地面に差し替える。色のまだらで平らな面の単調さを消す
   if (typeof mazeFloorMesh !== 'undefined' && mazeFloorMesh) mazeFloorMesh.visible = false;
@@ -738,8 +750,8 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number, shap
     const r = 0.8 + Math.random() * 1.4;
     (i % 2 ? dark : lite).push({ x: (Math.random() * 2 - 1) * (half - 1.5), y: 0.034, z: (Math.random() * 2 - 1) * (half - 1.5), sx: r, sz: r });
   }
-  vtInstanced(flat, vtShade(look.ground, 1.07), lite);
-  vtInstanced(flat, vtShade(look.ground, 0.88), dark);
+  vtInstanced(flat, vtShade(look.ground, 1.07), lite, false, vtPatchMat(look.ground, 1.07, -1));
+  vtInstanced(flat, vtShade(look.ground, 0.88), dark, false, vtPatchMat(look.ground, 0.88, -2));
 
   // 外周の壁は見えなくして(当たり判定はそのまま)、木の柵に置き換える。
   // 村の境界にある壁だけを隠す(家の中の壁は村の外れ(x=70〜)にあり、ここではまだ作られていないので、範囲で区別する)

@@ -204,8 +204,8 @@ check('ムキムキマンは桟橋レーン(幅±0.9)にかかっていない',
 const mukimukiDeg = (Math.atan2(mukimukiPos.x, mukimukiPos.z) * 180 / Math.PI + 360) % 360;
 check('ムキムキマンは境界岩の「あき」(港190〜216°)の中にいる',
   mukimukiDeg >= 190 && mukimukiDeg <= 216);
-check('ムキムキマンは船の方を向いている(MUKIMUKI_ROT_Y が港方向)',
-  sceneSrc.includes('Math.atan2(PORT_POS.x - MUKIMUKI_POS.x, PORT_POS.z - MUKIMUKI_POS.z)'));
+check('ムキムキマンは広場(島の中心・プレイヤー側)を向いている(MUKIMUKI_ROT_Y が中心方向)',
+  sceneSrc.includes('Math.atan2(0 - MUKIMUKI_POS.x, 0 - MUKIMUKI_POS.z)'));
 check('ムキムキマンが islandScene に追加されている',
   sceneSrc.includes('islandScene.add(mukimukiNPC)'));
 check('ムキムキマンはタケオより一回り大きい',

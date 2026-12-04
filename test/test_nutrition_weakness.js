@@ -315,13 +315,17 @@ check('発見済みのメモ: 弱点の栄養と理由が出る', (() => {
 })());
 
 // ======== 6. 説明フェーズ ========
-check('説明フェーズの会話がある(4〜6行)', (() => {
+check('説明フェーズの会話がある(2行)', (() => {
   const lines = ev('STORY.weaknessExplainer');
-  return Array.isArray(lines) && lines.length >= 4 && lines.length <= 6;
+  return Array.isArray(lines) && lines.length === 2;
 })());
-check('説明の内容: 不足しがちな栄養が弱点であること、具体例、図鑑で確認できる案内を含む', (() => {
-  const text = ev('STORY.weaknessExplainer').map(l => l.text).join('');
-  return text.includes('不足しがち') && text.includes('タンパク質') && text.includes('炭水化物') && text.includes('ずかん') && text.includes('理由');
+check('説明の内容: 会話＋初回弱点ヒット時のトーストで、不足しがちな栄養が弱点であること、具体例、図鑑で確認できる案内がそろう', (() => {
+  // 2026/12/04 の作り替えで、説明は会話(2行)と weaknessHitTip(初回ヒット時のトースト)に分かれた。
+  // 合わせて従来どおりの内容がそろうことと、トーストが実際に stomach.ts から呼ばれることを見る。
+  const tip = ev('STORY.weaknessHitTip');
+  const text = ev('STORY.weaknessExplainer').map(l => l.text).join('') + (typeof tip === 'string' ? tip : '');
+  return text.includes('不足しがち') && text.includes('タンパク質') && text.includes('炭水化物') && text.includes('ずかん') && text.includes('理由')
+    && fsx('js/stomach.ts').includes('weaknessHitTip');
 })());
 check('説明フェーズは、ステージ1・1階の匂いの会話の直後につながっている', (() => {
   const src = fsx('js/maze-stage1.ts');

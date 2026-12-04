@@ -402,7 +402,7 @@ function tutorialTapVerb(): string {
  *   tutorialProgress: 「1/3」のような進み具合(押す場面で出す)
  * 対象が画面の下半分にあれば指を上に置いて下向きに、上半分なら下に置いて上向きにする。
  */
-function updateTakeoTutorialCursor(line: any): void {
+function updateTakeoTutorialCursor(line: any, isRemeasure = false): void {
   lastTutorialCursorLine = line;
   const cursor = document.getElementById('takeo-tutorial-cursor');
   const ring = document.getElementById('takeo-tutorial-ring');
@@ -454,6 +454,21 @@ function updateTakeoTutorialCursor(line: any): void {
   cursor.style.setProperty('--hand-x', `${handX}px`);
   cursor.style.left = `${left}px`;
   cursor.style.top = `${top}px`;
+
+  // 2026/12/04 追加: 置いた直後に対象が動くことがある。
+  // モーダルを開いた同じタイミングで呼ばれると、箱のポップイン(0.2秒の拡大)の
+  // 途中で測ることになり、終わったあとの位置と少しずれる(1/3・2/3のステップ)。
+  // また、呼び出し側がこのあと本文を差し込むと対象が大きく動くこともある。
+  // 次のフレームと、アニメーションが終わる頃にもう一度だけ測り直して追随させる。
+  // 別の行に切り替わっていたり、既に消えていたら何もしない。
+  if (!isRemeasure) {
+    const scheduledLine = line;
+    const remeasure = () => {
+      if (lastTutorialCursorLine === scheduledLine) updateTakeoTutorialCursor(scheduledLine, true);
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(remeasure);
+    setTimeout(remeasure, 280);
+  }
 }
 window.updateTakeoTutorialCursor = updateTakeoTutorialCursor;
 

@@ -1459,7 +1459,9 @@ function openIslandOverlay() {
   if (typeof currentMapMode !== 'undefined' && currentMapMode === 'eventGarden') {
     currentMapMode = 'stage';
     if (typeof (window as any).leaveEventGardenStage === 'function') {
-      (window as any).leaveEventGardenStage();
+      // 2026/12/04 修正: 片付けだけを行い、島を開くのはこの関数自身の続きに任せる
+      // (引数なし(true)だと leave 側から openIslandOverlay が再入し、島を開く処理が二重に走る)。
+      (window as any).leaveEventGardenStage(false);
     }
   }
   islandOverlayOpen = true;

@@ -2759,6 +2759,10 @@ function updateChestAnimations(): void {
  * ボス用の門(柱2本+梁+扉)ではなく、段差のある階段+手すり+上向きの矢印。
  * 幅2.2・奥行き2.0・高さ2.5で、門と同じ場所に置ける(近づいたときの確認ダイアログの
  * 判定は位置ベースなのでそのまま使える)。向きは門と同じ(手前が+Z・奥が-Zで上がる)。
+ * 2026/12/04 修正: 最上段は地面から天面まで丸ごと青い箱だったため、正面からは
+ * 青い面が階段の上部を横切って見え、側面にも青い板がはみ出して見えた
+ * (ユーザー報告「階段とゲートが重なっている」)。最上段も他の段と同じ色にし、
+ * 青は天面に乗せる薄い板(踊り場の目印)だけに残した。
  */
 function buildStairsGate(): any {
   const gate = new THREE.Group();
@@ -2771,12 +2775,17 @@ function buildStairsGate(): any {
   const stepHeight = 0.5;
   for (let i = 0; i < stepCount; i++) {
     const h = stepHeight * (i + 1);
-    const isTop = i === stepCount - 1;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, stepDepth), isTop ? accent : stepMat);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, stepDepth), stepMat);
     step.position.set(0, h / 2, 0.8 - i * stepDepth);
     step.castShadow = true;
     gate.add(step);
   }
+  // 踊り場の目印: 最上段の天面に乗せる薄い青い板。段そのものは青くしない
+  // (段を丸ごと青くすると、青い面が階段に重なって見えるため)。
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent);
+  landing.position.set(0, stepHeight * stepCount + 0.05, 0.8 - (stepCount - 1) * stepDepth);
+  landing.castShadow = true;
+  gate.add(landing);
   // 手すり: 両側に斜めの板(手前が低く奥が高い)。角度は段の鼻先の線と同じ
   // (1段目上面0.5→5段目上面2.5、奥行き2.0で上がり幅2.0なので45°)。
   const railRise = stepHeight * (stepCount - 1); // 2.0

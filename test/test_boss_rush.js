@@ -13,10 +13,14 @@
 * 5連勝＝トロフィー＋称号「ラッシュ挑戦者」、10連勝＝ダイヤ2＋称号「ラッシュの達人」、
 * 15連勝＝ダイヤ5＋称号「ボスラッシュ王者」、EX9連勝＝ダイヤ5＋トロフィー＋称号「EXラッシュ王者」。
 * D. ランダム／EX: ランダムは同じ顔ぶれをシャッフル。EXはEXボス9体だけ。
-* EXラッシュはEXボスを1体たおすまで解放されない。
+* EXラッシュはステージ17クリア(またはEXボス撃破の記録)まで解放されない。
+* (2026/12/04 変更: 試練ステージが FEATURE_FLAGS.exStages=false で到達不能な間は
+* 「EXボスを1体たおす」が達成できないため、主条件をステージ17クリアに付け替えた)
 * E. 全滅・リタイア・スタミナ: 全滅は記録を残して終了(コイン-20%は既存の全滅処理)。
 * リタイアも記録を残して終了。入場でスタミナを1使う。0なら入れない。
 * F. ボスの生成: spawnBoss/spawnExBossと同じ倍率で、元のENEMY_TYPESは書き換えない。
+* ステージ11のおにぎりロードは、本編のspawnStage11Bossと同じ上書きで最終数値
+* (HP7150・攻撃58・捕獲基準値420)になる。モーダルは初期状態では非表示。
 * ラッシュのボスを倒す(つかまえる)と残りの敵も消える(分身と同じ扱い)。
 */
 const fs = require('fs');
@@ -111,6 +115,10 @@ check('B13 島メニュー: ボスラッシュのボタンはステージ1クリ
   islandDexSrc.includes("buttonId: 'btn-open-boss-rush', sectionId: 'play'") &&
   islandDexSrc.includes("btn-open-boss-rush") &&
   islandDexSrc.indexOf("btn-open-boss-rush") > islandDexSrc.indexOf("btn-open-fishing-tournament"));
+check('B14 css: #boss-rush-modal は初期状態で非表示(起動直後にタイトル画面へ出ない)',
+  /#boss-rush-modal\s*\{\s*display:\s*none/.test(cssSrc));
+check('B15 css: #fishing-tournament-modal も初期状態で非表示(同じ作りのモーダル)',
+  /#fishing-tournament-modal\s*\{\s*display:\s*none/.test(cssSrc));
 
 // ---- 型の除去 (boss-rush.ts のTS構文を、実行できるJSにする) ----
 function stripBossRushTypes(code) {
@@ -171,6 +179,8 @@ enemyTypes[13] = { name: 'マスクメロン将軍', baseHp: 140, atk: 24 };
 enemyTypes[23] = { name: 'うに大王', baseHp: 200, atk: 30 };
 enemyTypes[59] = { name: 'カビカビ船長', baseHp: 180, atk: 28 };
 enemyTypes[64] = { name: 'たな卸し大佐', baseHp: 190, atk: 29 };
+// ステージ11のおにぎりロード: 本物と同じく baseHp/atk は仮値(本編では spawnStage11Boss が上書きする)
+enemyTypes[40] = { name: 'おにぎりロード', baseHp: 50, atk: 10 };
 
 const sandbox = {
   console,
@@ -185,6 +195,7 @@ const sandbox = {
   STAGE_BOSS_TYPE_IDX: { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 101: 59, 102: 64, 104: 23 },
   EX_STAGE_COLOR_THEMES: [[0x9b1fd6, 0xff2d6b], [0x2d9bff, 0xffd166]],
   BOSS_HP_MULT: 7, BOSS_HP_MULT_STAGE1: 3, BOSS_HP_MULT_STAGE2: 4.5, BOSS_HP_MULT_STAGE3: 5,
+  STAGE11_BOSS_HP: 7150, STAGE11_BOSS_ATK: 58,
   BOSS_ATK_MULT_STAGE1: 1.0, BOSS_SCALE_MULT: 2.3, EX_COLOR_VARIANT_INTENSITY: 0.62,
   STAMINA_COST_STAGE: 1,
   currentStageNo: 1, currentMapMode: 'stage',
@@ -245,6 +256,11 @@ check('D1 通常: クリアしたボスだけ並ぶ(メイン1〜3＋イベン�
   JSON.stringify(normalRoster.map(e => e.stageNo)) === JSON.stringify([1, 2, 3, 101, 104]));
 check('D2 通常: ステージ11はクリアしていないので入らない',
   !normalRoster.some(e => e.stageNo === 11));
+sandbox.openedChestIds.add('stage-cleared:11');
+const rosterWith11 = W.getBossRushRoster('normal');
+check('D2b 通常: ステージ11をクリアするとおにぎりロード(idx40)が入る',
+  rosterWith11.some(e => e.stageNo === 11 && e.bossTypeIdx === 40 && e.name === 'おにぎりロード'));
+sandbox.openedChestIds.delete('stage-cleared:11');
 check('D3 通常: イベント101はカビカビ船長、104はうに大王',
   normalRoster.find(e => e.stageNo === 101).name === 'カビカビ船長' &&
   normalRoster.find(e => e.stageNo === 104).name === 'うに大王');
@@ -252,11 +268,20 @@ const randomRoster = W.getBossRushRoster('random');
 check('D4 ランダム: 顔ぶれは同じで、順番だけ変わることがある',
   randomRoster.length === 5 &&
   JSON.stringify(randomRoster.map(e => e.stageNo).sort((a, b) => a - b)) === JSON.stringify([1, 2, 3, 101, 104]));
-check('D5 EX: まだEXボスを倒していないので解放されない',
+check('D5 EX: ステージ17未クリア・EXボス未撃破では解放されない',
   W.isBossRushExUnlocked() === false);
 sandbox.exStageState = [{ cleared: true }];
-check('D6 EX: EXボスを1体倒すと解放される',
+check('D6 EX: EXボスを1体倒している記録があれば解放される',
   W.isBossRushExUnlocked() === true);
+sandbox.exStageState = [];
+sandbox.openedChestIds.add('stage-cleared:16');
+check('D6b EX: ステージ16をクリアしただけでは解放されない',
+  W.isBossRushExUnlocked() === false);
+sandbox.openedChestIds.add('stage-cleared:17');
+check('D6c EX: ステージ17をクリアすると解放される',
+  W.isBossRushExUnlocked() === true);
+sandbox.openedChestIds.delete('stage-cleared:16');
+sandbox.openedChestIds.delete('stage-cleared:17');
 const exRoster = W.getBossRushRoster('ex');
 check('D7 EX: EXボス9体だけ並ぶ(ステージ順)',
   exRoster.length === 9 && exRoster.every(e => e.isEx) && exRoster[0].exIdx === 0 && exRoster[8].exIdx === 8);
@@ -282,6 +307,13 @@ check('E6 生成: 知らないボス番号はnull',
   W.buildBossRushEnemy({ stageNo: 1, bossTypeIdx: 999, name: '？？？', isEx: false }) === null);
 check('E7 生成: ボスの大きさ(BOSS_SCALE_MULT)が付く',
   s1 && s1.type.battleScale === 2.3);
+const s11 = W.buildBossRushEnemy({ stageNo: 11, bossTypeIdx: 40, name: 'おにぎりロード', isEx: false });
+check('E8 生成: ステージ11のおにぎりロードは本編と同じHP7150・攻撃58(仮値50・10への倍率計算ではない)',
+  s11 && s11.maxHp === 7150 && s11.hp === 7150 && s11.type.baseHp === 7150 && s11.type.atk === 58);
+check('E9 生成: おにぎりロードの捕獲基準値も本編と同じ420、第2形態の復活はmaxHpの50%＝3575になる',
+  s11 && s11.type.captureBaseHp === 420 && Math.round(s11.maxHp * 0.5) === 3575);
+check('E10 生成: おにぎりロードの上書きでも元のENEMY_TYPESは書き換えない',
+  enemyTypes[40].baseHp === 50 && enemyTypes[40].atk === 10);
 
 // ================= F. 合間の回復 =================
 fighters[0].hp = 80; fighters[0].mp = 10;
@@ -298,8 +330,14 @@ check('G1 入口: ベスト記録・3つのモード・トロフィー・称号�
   entryHtml.includes('ベスト連勝') && entryHtml.includes('通常ラッシュ') &&
   entryHtml.includes('ランダムラッシュ') && entryHtml.includes('EXラッシュ') &&
   entryHtml.includes('トロフィー') && entryHtml.includes('称号'));
-check('G2 入口: EXが未解放なら「解放されるよ」と出る',
-  entryHtml.includes('EXボスを1体たおすと解放されるよ'));
+check('G2 入口: EXが未解放なら解放条件(ステージ17クリア)が出る',
+  entryHtml.includes('ステージ17をクリアすると解放されるよ'));
+sandbox.openedChestIds.add('stage-cleared:17');
+W.openBossRushModal();
+const entryHtmlEx = getEl('boss-rush-body').innerHTML;
+check('G2b 入口: ステージ17クリア後はEXが解放されて「怒りのボス9体と戦う」が出る',
+  entryHtmlEx.includes('怒りのボス9体と戦う') && !entryHtmlEx.includes('ステージ17をクリアすると解放されるよ'));
+sandbox.openedChestIds.delete('stage-cleared:17');
 check('G3 入口: 戦えるボスの名前が並ぶ',
   entryHtml.includes('ホールケーキ王') && entryHtml.includes('カビカビ船長'));
 

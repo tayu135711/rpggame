@@ -230,6 +230,9 @@ if (battleCanvas) {
     // 2026/12/03 追加(cn): 総攻撃の進行中はターゲット変更を無効化する。
     // 従来は総攻撃の約7秒間もクリックが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
     if ((window as any).isAllOutAttackInProgress) return;
+    // 2026/12/04 追加: ラウンド実行中(全員のコマンド選択が終わり、行動が進んでいる間)も
+    // ターゲット変更を無効化する。攻撃対象は実行の瞬間に targetIdx で決まるため。
+    if ((window as any).isBattleResolving) return;
     const rect = battleCanvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
     const y = ev.clientY - rect.top;
@@ -1265,7 +1268,7 @@ function getStatusOverheadEmoji(entity: any): string | null {
   if ((entity.spdBuffTurns || 0) > 0) return '⚡';
   if ((entity.critBuffTurns || 0) > 0) return '✨';
   if ((entity.tauntTurns || 0) > 0) return '😡';
-  if (entity.defending) return '🛡️';
+  // ぼうぎょ中は頭上アイコンでは出さない(目の前の盾マークで出す。updateDefendFrontShield を参照)。
   return null;
 }
 
@@ -1324,6 +1327,8 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
   if (typeof THREE === 'undefined' || typeof THREE.Sprite !== 'function') return;
   const model = modelForStatusEntity(entity);
   if (!model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
+  // 2026/12/04 追加: ぼうぎょ中の盾は頭上ではなく目の前に出すので、ここで一緒に更新する
+  updateDefendFrontShield(entity, model);
   const emoji = getStatusOverheadEmoji(entity);
   const alive = (entity.hp ?? 1) > 0;
   const existing = (model.userData && model.userData.statusOverheadIcon) || null;
@@ -1362,6 +1367,121 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
     model.userData.statusOverheadIcon = sprite;
     model.userData.statusOverheadEmoji = emoji;
   }
+}
+
+/* ---------------------------------------------------------
+   2026/12/04 追加: ぼうぎょ中の盾マーク。
+   以前は頭上アイコンの1つとして盾の絵文字を頭の上に浮かせていたが、
+   「頭上ではなく、キャラの目の前に青い盾が立っている方が分かりやすい」
+   という要望を受けて、ぼうぎょ中だけ表示の場所と形を変えた。
+   盾はモデルの子として付けるので、移動や向きの変化にはそのまま付いていく。
+   モデルのローカル座標では +Z が正面(相手の側)なので、味方・敵とも
+   同じ置き方で「そのキャラの目の前」になる。
+   大きさは頭上アイコンと同じ考え方で、モデルのスケールで割って
+   ワールド上では常に同じくらい(幅0.62・高さ0.84)に見えるようにする。
+   ぼうぎょの効果・続く長さ・解除のタイミングは今まで通りで、表示だけの変更。
+--------------------------------------------------------- */
+
+/** モデルの前面(+Z側)の半径をローカル単位で測る(盾を置く距離の基準。頭の modelTopY と同じ考え方) */
+function measureModelFrontRadius(model: any): number {
+  if (!model || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function') return 0.35;
+  // 頭上アイコンのスプライトは正面の測量に混ざるので、測る間だけ外す
+  const icon = (model.userData && model.userData.statusOverheadIcon) || null;
+  if (icon) { try { model.remove(icon); } catch (e) { /* noop */ } }
+  let radius = 0.35;
+  try {
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    if (Number.isFinite(size.z)) {
+      const scale = (model.scale && typeof model.scale.z === 'number' && model.scale.z > 0) ? model.scale.z : 1;
+      const r = (size.z / 2) / scale;
+      if (Number.isFinite(r) && r > 0.05) radius = r;
+    }
+  } catch (e) { /* 測れなければ既定値のまま */ }
+  if (icon) { try { model.add(icon); } catch (e) { /* noop */ } }
+  return radius;
+}
+
+/** 盾マークを作る。寸法はワールド単位で組み、呼び出し側でモデルのスケールに合わせて縮める */
+function createDefendFrontShield(): any {
+  const shape = new THREE.Shape();
+  // 盾の輪郭: 上辺が平らで、両側がふくらみながら下に向かい、先端で尖る
+  shape.moveTo(-0.31, 0.84);
+  shape.lineTo(0.31, 0.84);
+  shape.quadraticCurveTo(0.33, 0.48, 0.20, 0.27);
+  shape.quadraticCurveTo(0.12, 0.13, 0, 0);
+  shape.quadraticCurveTo(-0.12, 0.13, -0.20, 0.27);
+  shape.quadraticCurveTo(-0.33, 0.48, -0.31, 0.84);
+  const group = new THREE.Group();
+  const outerGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false });
+  outerGeo.translate(0, 0, -0.035);
+  const outer = new THREE.Mesh(outerGeo, new THREE.MeshStandardMaterial({
+    color: 0x2b6fd6, emissive: 0x0a2a5e, roughness: 0.5, metalness: 0.1, flatShading: true,
+  }));
+  group.add(outer);
+  // 内側の明るい板: 輪郭を少し小さくして前面に重ね、盾の面に見せる
+  const innerGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false });
+  innerGeo.scale(0.76, 0.82, 1);
+  innerGeo.translate(0, 0.075, 0.045);
+  const inner = new THREE.Mesh(innerGeo, new THREE.MeshStandardMaterial({
+    color: 0x8fd0ff, emissive: 0x1a4a7d, roughness: 0.4, metalness: 0.05, flatShading: true,
+  }));
+  group.add(inner);
+  // 中央の丸い飾り
+  const bossGeo = new THREE.SphereGeometry(0.075, 10, 8);
+  bossGeo.scale(1, 1, 0.55);
+  const boss = new THREE.Mesh(bossGeo, new THREE.MeshStandardMaterial({
+    color: 0xe2f3ff, emissive: 0x27567f, roughness: 0.35, metalness: 0.05, flatShading: true,
+  }));
+  boss.position.set(0, 0.47, 0.08);
+  group.add(boss);
+  return group;
+}
+
+/** 盾マークを片付ける(ジオメトリとマテリアルは使い回さないので破棄する) */
+function disposeDefendFrontShield(shield: any): void {
+  if (!shield || typeof shield.traverse !== 'function') return;
+  shield.traverse((o: any) => {
+    if (!o || !o.isMesh) return;
+    if (o.geometry && typeof o.geometry.dispose === 'function') { try { o.geometry.dispose(); } catch (e) { /* noop */ } }
+    if (o.material && typeof o.material.dispose === 'function') { try { o.material.dispose(); } catch (e) { /* noop */ } }
+  });
+}
+
+/**
+ * ぼうぎょ中のあいだ、キャラの目の前に盾マークを出す・消す。
+ * updateStatusOverheadIcon から毎回呼ばれるので、ぼうぎょの開始・解除・
+ * たおれたときに従来の頭上アイコンと同じタイミングで追従する。
+ */
+function updateDefendFrontShield(entity: any, model: any): void {
+  if (!entity || !model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
+  const existing = (model.userData && model.userData.defendFrontShield) || null;
+  const show = !!entity.defending && (entity.hp ?? 1) > 0;
+  if (!show) {
+    if (existing) {
+      try { model.remove(existing); } catch (e) { /* noop */ }
+      disposeDefendFrontShield(existing);
+      if (model.userData) model.userData.defendFrontShield = null;
+    }
+    return;
+  }
+  if (existing) return;
+  if (typeof THREE === 'undefined' || typeof THREE.Group !== 'function'
+    || typeof THREE.Shape !== 'function' || typeof THREE.ExtrudeGeometry !== 'function') return;
+  const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
+  let frontR = (model.userData && typeof model.userData.defendShieldFrontR === 'number') ? model.userData.defendShieldFrontR : NaN;
+  if (!Number.isFinite(frontR)) {
+    frontR = measureModelFrontRadius(model);
+    if (model.userData) model.userData.defendShieldFrontR = frontR;
+  }
+  const shield = createDefendFrontShield();
+  if (!shield) return;
+  // モデルの子なので位置・大きさはローカル単位。体の前面から少し離して地面に立てる。
+  shield.scale.set(1 / base, 1 / base, 1 / base);
+  shield.position.set(0, 0.02 / base, frontR + 0.26 / base);
+  model.add(shield);
+  if (model.userData) model.userData.defendFrontShield = shield;
 }
 
 /**

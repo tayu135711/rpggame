@@ -1477,6 +1477,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
   // 捕獲時の豆知識の保留も同様に新しい戦闘のたびリセットする (2026/12/02 追加)
   if (typeof pendingCaptureKnowledge !== 'undefined') pendingCaptureKnowledge.length = 0;
+  // 2026/12/04 追加: 豆知識を積んだ種族名の控えと、前戦闘のリザルトで見せた種族の控えも戻す
+  if (typeof pendingCaptureKnowledgeNames !== 'undefined') pendingCaptureKnowledgeNames.length = 0;
+  (window as any).lastBattleKnowledgeShownNames = [];
   // 状態異常・バフのリセット (前回のバトルの束縛・攻撃力低下・ぼうぎょ↓・すばやさ↓・毒・やけどなどを持ち越さない)
   // 2026/12/04 変更(段階4 C-2): 敵側も味方と同じく専用関数(resetEnemyBattleStatus)に集約した。
   // 入口(通常・ボス・トレーナー・ボスラッシュ・ムキムキマン挑戦)はすべて actuallyStartBattle を
@@ -2060,7 +2063,7 @@ function showBattleVictoryResults(onDone: () => void): void {
 
   const modal = document.getElementById('battle-victory-modal');
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  if (!modal || !fighters.length) { onDone(); return; }
+  if (!modal || !fighters.length) { (window as any).lastBattleKnowledgeShownNames = []; onDone(); return; }
   // 2026/11/11 追加: 勝利したら味方が全員カメラの方へ向き直って、にっこり顔になる
   (window.allyModels || []).forEach((model: any) => {
     if (!model || !model.userData) return;
@@ -2110,6 +2113,10 @@ function showBattleVictoryResults(onDone: () => void): void {
   const knowledgeEl = document.getElementById('battle-victory-knowledge');
   const knowledgeLines = (typeof pendingCaptureKnowledge !== 'undefined') ? pendingCaptureKnowledge.slice() : [];
   if (typeof pendingCaptureKnowledge !== 'undefined') pendingCaptureKnowledge.length = 0;
+  // 2026/12/04 追加: このリザルトで豆知識を見せる種族を控えておく。戦闘終了後に続く
+  // 図鑑登録ポップアップ(showDexNewRegistration)が、同じ豆知識を繰り返さないようにするため。
+  (window as any).lastBattleKnowledgeShownNames = (typeof pendingCaptureKnowledgeNames !== 'undefined') ? pendingCaptureKnowledgeNames.slice() : [];
+  if (typeof pendingCaptureKnowledgeNames !== 'undefined') pendingCaptureKnowledgeNames.length = 0;
   if (knowledgeEl) {
     if (knowledgeLines.length > 0) {
       knowledgeEl.innerHTML = knowledgeLines.map((line: string) =>

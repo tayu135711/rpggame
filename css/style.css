@@ -5671,6 +5671,36 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   margin-bottom: 12px;
 }
 .login-bonus-buttons { display: flex; gap: 8px; justify-content: center; }
+/* 2026/12/04 追加(周期制): 周期の進み具合・目玉カード・済スタンプ */
+#login-bonus-cycle {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--plum);
+  margin-bottom: 10px;
+}
+.login-bonus-card.finale {
+  border-color: var(--gold);
+  border-width: 3px;
+}
+.login-bonus-card.today {
+  animation: login-bonus-pulse 1.6s ease-in-out infinite;
+}
+@keyframes login-bonus-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+.login-bonus-card.claimed { position: relative; }
+.login-bonus-card.claimed::after {
+  content: '✓';
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--plum);
+  transform: rotate(12deg);
+}
 #battle-victory-party-list {
   display: flex;
   flex-direction: column;

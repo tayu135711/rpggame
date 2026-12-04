@@ -1613,6 +1613,10 @@ const ISLAND_MENU_UNLOCKS = [
   } },
   { buttonId: 'btn-open-inventory', sectionId: 'common', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
+  // 2026/12/04 追加(周期制): 島メニューの「ログインボーナス」。ボーナス自体の表示条件
+  // (島チュートリアル完了後)とそろえる。
+  { buttonId: 'btn-open-login-bonus', sectionId: 'common', unlocked: () =>
+    typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoIslandTutorial },
   { buttonId: 'btn-open-cooking', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
   // 2026/12/03 追加(cp): 島メニューの「おまつり」(屋台通りへ直接行ける)。もちものと同じタイミングで開く。

@@ -555,6 +555,7 @@
           <button class="btn" id="btn-open-inventory"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe066" aria-hidden="true">🎒</span><span class="menu-btn-text"><span class="menu-btn-label">もちもの</span><span class="menu-btn-desc">アイテムを見る・使う</span></span></button>
           <button class="btn" id="btn-open-dex"><span class="menu-btn-icon" style="--menu-icon-bg:#8ecae6" aria-hidden="true">📖</span><span class="menu-btn-text"><span class="menu-btn-label">ずかん</span><span class="menu-btn-desc">仲間の記録を見る</span></span></button>
           <button class="btn" id="btn-open-todo"><span class="menu-btn-icon" style="--menu-icon-bg:#ffb3c1" aria-hidden="true">📝</span><span class="menu-btn-text"><span class="menu-btn-label">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></span><span class="menu-btn-desc">目標と報酬を見る</span></span></button>
+          <button class="btn" id="btn-open-login-bonus"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe9a8" aria-hidden="true">🎁</span><span class="menu-btn-text"><span class="menu-btn-label">ログインボーナス</span><span class="menu-btn-desc">毎日のごほうびを見る</span></span></button>
         </div>
         <div class="island-menu-section" data-menu-section="play">
           <div class="island-menu-section-title">あそぶ・つくる</div>
@@ -783,8 +784,8 @@
 </div>
 
 <!-- ========================================================
-     ログインボーナス (2026/12/02 追加)
-     島に着いたときに1日1回だけ出す、7日分の画面。
+     ログインボーナス (2026/12/02 追加, 2026/12/04 7日周期の繰り返し制に作り替え)
+     島に着いたときに1日1回だけ出す、7日周期の画面。島メニューからも開ける。
 ======================================================== -->
 <div id="login-bonus-modal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="login-bonus-title">
   <div id="login-bonus-box" class="modal-box tag-panel">
@@ -793,7 +794,8 @@
       <img id="login-bonus-takeo-img" alt="タケオ" src="">
       <div id="login-bonus-takeo-line">見ろよ、この筋肉！ 毎日来るたびに、俺も鍛えてるんだぜ！</div>
     </div>
-    <div id="login-bonus-desc">きょうのぶんを うけとろう！<br>1日あいても つづきから すすめるよ。</div>
+    <div id="login-bonus-desc">きょうのぶんを うけとろう！<br>1日あいても つづきから すすめるよ。7日で 1周期、くりかえし もらえるよ。</div>
+    <div id="login-bonus-cycle"></div>
     <div id="login-bonus-cards"></div>
     <div id="login-bonus-result"></div>
     <div class="login-bonus-buttons">

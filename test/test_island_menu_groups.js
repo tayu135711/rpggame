@@ -13,7 +13,7 @@ assert.deepEqual(groups.map(group => group.dataset.menuSection), ['common', 'pla
 assert.deepEqual(
   groups.map(group => [...group.querySelectorAll(':scope > button')].map(button => button.id)),
   [
-    ['btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo'],
+    ['btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo', 'btn-open-login-bonus'],
     ['btn-open-cooking', 'btn-open-festival', 'btn-open-field', 'btn-open-fishing-tournament', 'btn-open-boss-rush', 'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut'],
     ['btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save'],
   ],
@@ -26,6 +26,7 @@ for (const [buttonId, sectionId] of [
   ['btn-open-party', 'common'],
   ['btn-open-inventory', 'common'],
   ['btn-open-dex', 'common'],
+  ['btn-open-login-bonus', 'common'],
   ['btn-open-ally-draw-hut', 'play'],
   ['btn-open-cooking', 'play'],
   ['btn-open-festival', 'play'],

@@ -138,6 +138,8 @@ interface SaveData {
   // 旧セーブには無いので任意項目(無ければ未受け取り扱い)。
   loginBonusLastDate?: string;
   loginBonusClaimedDays?: number;
+  // 2026/12/04 追加(周期制): 完了した周期の数。旧セーブには無いので任意項目。
+  loginBonusCyclesCompleted?: number;
   // 2026/12/03 追加(小バグ29): 「あとで」で閉じた日(JSTの日付)。同じ日の再表示を抑える。
   loginBonusDismissedDate?: string;
   // 2026/12/03 追加(小バグS10): 緊急食のクールダウン(最後に渡した時刻)。今まで localStorage の別キーにあった。
@@ -475,6 +477,8 @@ function buildSaveData(): SaveData {
     // 2026/12/02 追加(ログインボーナス)
     loginBonusLastDate: (typeof loginBonusLastDate === 'string') ? loginBonusLastDate : '',
     loginBonusClaimedDays: (typeof loginBonusClaimedDays === 'number') ? loginBonusClaimedDays : 0,
+    // 2026/12/04 追加(周期制): 完了した周期の数
+    loginBonusCyclesCompleted: (typeof loginBonusCyclesCompleted === 'number') ? loginBonusCyclesCompleted : 0,
     // 2026/12/03 追加(小バグ29): 「あとで」で閉じた日
     loginBonusDismissedDate: (typeof loginBonusDismissedDate === 'string') ? loginBonusDismissedDate : '',
     // 2026/12/03 追加(小バグS10): 緊急食のクールダウン(最後に渡した時刻)
@@ -1013,6 +1017,16 @@ function loadGame(showMsg: boolean = true): boolean {
   // 次の日の計算がおかしくなることは無いが、セーブの中身が壊れたまま残るのを防ぐ。
   if (typeof loginBonusClaimedDays !== 'undefined') loginBonusClaimedDays = Math.max(0, Math.min((typeof LOGIN_BONUS_REWARDS !== 'undefined' && Array.isArray(LOGIN_BONUS_REWARDS)) ? LOGIN_BONUS_REWARDS.length : 7, Math.floor(numOr(data.loginBonusClaimedDays, 0))));
   if (typeof loginBonusDismissedDate !== 'undefined') loginBonusDismissedDate = (typeof data.loginBonusDismissedDate === 'string') ? data.loginBonusDismissedDate : '';
+  // 2026/12/04 追加(周期制): 完了した周期の数。旧セーブには無いので無ければ0。
+  // 移行: 周期制より前のセーブで7日分受け取り済み(claimedDays=7・周期記録なし)は
+  // 「1周期完了」として数える。新方式では7日目の受け取り時に必ず+1してから
+  // セーブされるため、claimedDays=7 かつ周期数0 は旧セーブでしか起こらない。
+  if (typeof loginBonusCyclesCompleted !== 'undefined') {
+    loginBonusCyclesCompleted = Math.max(0, Math.floor(numOr(data.loginBonusCyclesCompleted, 0)));
+    if (loginBonusClaimedDays >= ((typeof LOGIN_BONUS_REWARDS !== 'undefined' && Array.isArray(LOGIN_BONUS_REWARDS)) ? LOGIN_BONUS_REWARDS.length : 7) && loginBonusCyclesCompleted === 0) {
+      loginBonusCyclesCompleted = 1;
+    }
+  }
   if (typeof emergencyFoodLastAt !== 'undefined') emergencyFoodLastAt = (typeof data.emergencyFoodLastAt === 'number' && Number.isFinite(data.emergencyFoodLastAt)) ? Math.max(0, data.emergencyFoodLastAt) : 0;
   // 2026/12/03 追加(島の拡張D): 旧セーブには無いので無ければ0(未購入)扱い。
   if (typeof islandExpansionLevel !== 'undefined') islandExpansionLevel = (typeof data.islandExpansionLevel === 'number') ? Math.max(0, Math.min(3, data.islandExpansionLevel)) : 0;

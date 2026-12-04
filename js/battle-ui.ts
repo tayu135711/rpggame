@@ -1349,6 +1349,27 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
 window.resetEnemyBattleStatus = resetEnemyBattleStatus;
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
+  // 2026/12/04 追加(全面点検): フィールドの近接確認ダイアログ(ボスゲート/いやしのいずみ/
+  // 学びの回廊/偽の出口など)を開いた直後に敵と接触すると、確認が開いたまま戦闘が始まる
+  // 競合があった(近接判定→エンカウントが同じフレームで両方発火する、または戦闘開始の
+  // ローディングを挟む数フレームの間に近接判定が開く)。
+  // animate() は確認表示中を「操作停止」分岐として扱うため、戦闘中もその分岐に入り続け、
+  // 戦闘用の仮想時計(battleNow)が止まって、連携攻撃などの演出が永遠に終わらなくなる。
+  // 確認パネルが戦闘画面の上に残って押せてしまうのもおかしい。
+  // ここは全ての戦闘の入口(通常・ボス・トレーナー等)が通るので、確認が開いていたら
+  // コールバックを呼ばずに閉じ、各プロンプトの promptOpen を戻しておく
+  // (戦闘後に近づき直せば、どのプロンプトも再び聞かれる)。
+  if (typeof window.closeConfirmDialog === 'function' && (window as any).confirmDialogOpen) {
+    window.closeConfirmDialog();
+    if (typeof bossGate !== 'undefined' && bossGate) (bossGate as any).promptOpen = false;
+    if (typeof pendingHealSpot !== 'undefined' && pendingHealSpot) (pendingHealSpot as any).promptOpen = false;
+    if (typeof corridorEntrances !== 'undefined' && Array.isArray(corridorEntrances)) {
+      corridorEntrances.forEach((c: any) => { if (c) c.promptOpen = false; });
+    }
+    if (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) {
+      fakeExits.forEach((f: any) => { if (f) f.promptOpen = false; });
+    }
+  }
   // 前の敗北演出の遅延処理と表示を、新しい戦闘へ持ち越さない。
   if (gameOverReturnTimeout !== null) {
     window.clearTimeout(gameOverReturnTimeout);

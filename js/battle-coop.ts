@@ -1090,6 +1090,17 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   if (!battleState) { (window as any).isAllOutAttackInProgress = false; return; }
   if (target.hp <= 0) handleEnemyDefeated(target);
+  // 2026/12/04 追加(全面点検): 演出中に的が倒れて生存者へ乗り換えた場合、乗り換え前の的は
+  // 上の対象から外れ、撃破処理(報酬・除去・勝利判定)が呼ばれないまま HP負数で
+  // battleState.enemies に残り続けていた。その状態では残りの敵を全て倒しても勝利に
+  // ならず、ラウンド側も「生きている敵がいない」ため行動が実行されず、戦闘が永遠に
+  // 終わらない詰み状態になる。演出の終わりに、倒れた敵が残っていれば全て処理する。
+  if (battleState) {
+    for (const e of [...battleState.enemies]) {
+      if (!battleState) break;
+      if (e.hp <= 0 && !(e as any).defeatHandled) handleEnemyDefeated(e);
+    }
+  }
   if (!battleState || battleState.enemies.length === 0) {
     await wait(200);
   }

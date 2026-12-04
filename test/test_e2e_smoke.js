@@ -1,0 +1,775 @@
+/*
+  E2Eスモークテスト (2026/12/04 追加)
+  「新規セーブから序盤を実際に通して遊ぶ」通しプレイの自動テスト。
+
+  これまでの監査・テストは、関数を抜き出してモックの上で確かめる静的検証が
+  中心で、「タイトル→新規開始→島→出発→探索→戦闘→クリア→帰還」という
+  実際の操作列を通す検証が薄かった。このテストは test_boot_sequence.js /
+  test_village_town.js と同じ jsdom 環境にゲーム全本を読み込み、本物の
+  ボタン・関数・遷移を使って序盤を通しで進める:
+
+    タイトル → はじめから → 見た目選択 → 漂着カットシーン → 島
+    → タケオの島チュートリアル(実習ツアー: つり場→港)
+    → お絵かきイベントで最初の仲間を作る
+    → 港から出発 → ステージ1の村チュートリアル(どうぐや+宝箱+魚の実習)
+    → 1階: チュートリアル戦(実習4ステップ+栄養の特殊必殺技)で勝利
+    → 1階: 通常戦で捕獲を試み、仲間にする
+    → 2階 → ボスの間: バースデーケーキ王を撃破
+    → クリア処理(ステージ2解放・ダイヤ+1・証+1) → 金の宝箱 → 島へ帰還
+    → セーブ→再読み込みで状態が往復すること
+    → ステージ2へ出発できること
+
+  描画とタイミングは既存テストの流儀でスタブ/実時間待ちにし、見るのは
+  ゲームロジックの正しさ(状態遷移・報酬・解放・セーブ往復)。
+  戦闘は勝敗が決まるよう条件を整える(戦闘速度を上げる、敵のHPを見て
+  捕獲タイミングを決める)が、ダメージ計算・勝敗判定・捕獲判定は実物を使う。
+  乱数は種を固定するが、敵の徘徊などで消費量が実行ごとにずれるため、
+  捕獲は「タケオの削りだけで敵HP55%以下まで弱らせ、主人公は毎ターン捕獲を
+  試す+残り回数の範囲で再試行する」形にして、確率のブレで落ちないようにしている。
+*/
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+const { transformSync } = require('rolldown/experimental');
+
+const repoRoot = path.join(__dirname, '..');
+const htmlContent = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+
+const mainTs = fs.readFileSync(path.join(repoRoot, 'src/main.ts'), 'utf8');
+const scriptListMatch = mainTs.match(/const legacyScripts = \[([\s\S]*?)\];/);
+if (!scriptListMatch) { console.error('legacyScripts not found in src/main.ts'); process.exit(1); }
+const legacyScripts = scriptListMatch[1]
+  .replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  .split(',').map(s => s.trim().replace(/['"]/g, '')).filter(Boolean);
+
+console.log(`[e2e-smoke] ${legacyScripts.length}本のスクリプトを読み込んで、新規セーブから序盤を通しで遊びます...\n`);
+
+const dom = new JSDOM(htmlContent, {
+  url: 'http://localhost:5173/',
+  runScripts: 'dangerously',
+  pretendToBeVisual: true,
+});
+const { window } = dom;
+const document = window.document;
+
+window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.cancelAnimationFrame = (id) => clearTimeout(id);
+window.performance = performance;
+window.matchMedia = (query) => ({
+  matches: false, media: query, onchange: null,
+  addListener: () => {}, removeListener: () => {},
+  addEventListener: () => {}, removeEventListener: () => {},
+  dispatchEvent: () => false,
+});
+const mockAudioParam = {
+  value: 1, setValueAtTime: () => {},
+  linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {},
+};
+window.AudioContext = class {
+  createGain() { return { gain: mockAudioParam, connect: () => {} }; }
+  createOscillator() { return { start: () => {}, stop: () => {}, connect: () => {}, frequency: mockAudioParam }; }
+  createBufferSource() { return { start: () => {}, stop: () => {}, connect: () => {} }; }
+};
+window.webkitAudioContext = window.AudioContext;
+window.HTMLMediaElement.prototype.play = () => Promise.resolve();
+window.HTMLMediaElement.prototype.pause = () => {};
+window.HTMLMediaElement.prototype.load = () => {};
+window.Image = class {
+  constructor() { this.src = ''; setTimeout(() => { if (this.onload) this.onload(); }, 1); }
+};
+// Canvas 2D: お絵かき解析が読む getImageData は、要求サイズぶんのバッファを返す
+window.HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+  if (type === '2d') {
+    return new Proxy({
+      fillRect: () => {}, clearRect: () => {}, strokeRect: () => {},
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)), width: w, height: h }),
+      putImageData: () => {}, createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)), width: w, height: h }),
+      setTransform: () => {}, drawImage: () => {}, save: () => {}, fillText: () => {}, restore: () => {},
+      beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {}, stroke: () => {}, fill: () => {},
+      arc: () => {}, measureText: () => ({ width: 10 }), transform: () => {}, rect: () => {}, clip: () => {},
+    }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => ({ addColorStop: () => {} }) : undefined)), set: (t, k, v) => { t[k] = v; return true; } });
+  }
+  return null;
+};
+
+const windowErrors = [];
+window.addEventListener('error', (event) => {
+  windowErrors.push(String(event.message || event.error || ''));
+});
+
+const loadErrors = [];
+for (const relPath of legacyScripts) {
+  const fullPath = path.join(repoRoot, relPath);
+  if (!fs.existsSync(fullPath)) { loadErrors.push(`${relPath}: ファイルが無い`); continue; }
+  const rawCode = fs.readFileSync(fullPath, 'utf8');
+  let jsCode = rawCode;
+  if (relPath.endsWith('.ts')) {
+    try { jsCode = transformSync(fullPath, rawCode).code; }
+    catch (e) { loadErrors.push(`${relPath}: transpile失敗 ${e.message}`); continue; }
+  }
+  try {
+    const scriptEl = document.createElement('script');
+    scriptEl.textContent = jsCode;
+    document.head.appendChild(scriptEl);
+    if (relPath.includes('three.min.js') && window.THREE) {
+      window.THREE.WebGLRenderer = function (opts) {
+        return {
+          domElement: (opts && opts.canvas) || document.createElement('canvas'),
+          setSize: () => {}, setPixelRatio: () => {}, getPixelRatio: () => 1,
+          setClearColor: () => {}, getClearColor: () => new window.THREE.Color(0),
+          getClearAlpha: () => 1, render: () => {}, dispose: () => {},
+          shadowMap: { enabled: false }, outputEncoding: 3001,
+          capabilities: { isWebGL2: false },
+          getSize: (t) => { if (t) { t.x = 800; t.y = 600; return t; } return { width: 800, height: 600 }; },
+          getDrawingBufferSize: (t) => { if (t) { t.x = 800; t.y = 600; return t; } return { width: 800, height: 600 }; },
+          setRenderTarget: () => {}, getRenderTarget: () => null, clear: () => {}, getContext: () => ({}),
+        };
+      };
+    }
+  } catch (err) {
+    loadErrors.push(`${relPath}: ${err && err.message}`);
+  }
+}
+
+/* ---------------- ドライバ ---------------- */
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const ev = (code) => window.eval(code);
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail !== undefined ? ' => ' + detail : ''}`); }
+}
+function dumpState() {
+  try {
+    return ev(`(() => { try {
+      return JSON.stringify({
+        stage: (typeof currentStageNo !== 'undefined') ? currentStageNo : null,
+        mode: (typeof currentMapMode !== 'undefined') ? currentMapMode : null,
+        floor: (typeof stage1Floor !== 'undefined') ? stage1Floor : null,
+        battle: (typeof battleState !== 'undefined' && battleState) ? 'in' : 'out',
+        resolving: !!window.isBattleResolving,
+        dialogue: (typeof dialogueOpen !== 'undefined') ? dialogueOpen : null,
+        island: (document.getElementById('island-overlay') || {}).style ? document.getElementById('island-overlay').style.display : null,
+        coins: (typeof coins !== 'undefined') ? coins : null,
+        party: (typeof party !== 'undefined') ? party.length : null,
+      });
+    } catch (e) { return 'dump失敗: ' + e.message; } })()`);
+  } catch (e) { return '(状態取得不可)'; }
+}
+async function waitFor(desc, cond, timeoutMs = 45000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = typeof cond === 'string' ? !!ev(cond) : !!(await cond()); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    await sleep(150);
+  }
+}
+/** 会話が開いていたら最後まで読み進める。遅れて開く会話(数百ms後の予約表示)も
+ * 拾えるよう、「会話が閉じた状態が1秒続く」まで見届ける */
+async function drainDialogues(timeoutMs = 30000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  while (Date.now() - t0 < timeoutMs) {
+    // 戦闘後モーダル(図鑑登録・レベルアップ・勝利リザルト等)が残っていたら先に捌く
+    // (汎用確認は閉じない: 港の出発確認など、文脈側で答えるべき確認が開いている場合がある)
+    if (await pumpBattleModals({ dismissConfirm: false })) { quietSince = null; continue; }
+    if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
+      quietSince = null;
+      ev(`advanceDialogue();`);
+      await sleep(90);
+    } else {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1000) return true;
+      await sleep(120);
+    }
+  }
+  return false;
+}
+/** Zキーを1回押す(近接インタラクト用) */
+async function pressZ(holdMs = 170) {
+  ev(`window.keys['z'] = true;`);
+  await sleep(holdMs);
+  ev(`window.keys['z'] = false;`);
+  await sleep(90);
+}
+function click(sel) {
+  const el = document.querySelector(sel);
+  if (!el) throw new Error(`要素が無い: ${sel}`);
+  el.click();
+  return el;
+}
+const isShown = (el) => !!el && el.style.display !== 'none' && el.style.display !== '';
+
+/** 戦闘の今の状態をまとめて取る */
+function battleSnap() {
+  return ev(`(() => {
+    const bs = (typeof battleState !== 'undefined') ? battleState : null;
+    const enemy = (bs && typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+    return {
+      inBattle: !!bs,
+      resolving: !!window.isBattleResolving,
+      dialogue: (typeof dialogueOpen !== 'undefined') && dialogueOpen,
+      practice: (typeof battleTutorialPracticeActive !== 'undefined') && battleTutorialPracticeActive,
+      allOutPractice: (typeof window.isNutritionAllOutPracticeActive === 'function') && window.isNutritionAllOutPracticeActive(),
+      activeName: (typeof activeFighter !== 'undefined' && activeFighter) ? activeFighter.name : null,
+      activeIsTrainer: !!(typeof activeFighter !== 'undefined' && activeFighter && activeFighter.isTrainer),
+      enemyHpPct: (enemy && enemy.maxHp) ? Math.max(0, enemy.hp / enemy.maxHp) : null,
+      enemiesAlive: bs && bs.enemies ? bs.enemies.filter(e => e.alive && e.hp > 0).length : 0,
+      pendingRecruits: (typeof pendingRecruits !== 'undefined') ? pendingRecruits.length : 0,
+      captureUses: (typeof captureUsesLeft !== 'undefined') ? captureUsesLeft : null,
+      allyMinHpPct: (() => { const fs = (typeof window.getPlayerFighters === 'function') ? window.getPlayerFighters().filter(f => f.hp > 0) : []; return fs.length ? Math.min(...fs.map(f => f.hp / f.maxHp)) : null; })(),
+      potions: (typeof consumables !== 'undefined') ? (consumables.potion || 0) : 0,
+    };
+  })()`);
+}
+
+/** 戦闘中のモーダル類(会話・レベルアップ・勝利リザルト)を1つ進める。進めたら true。
+ *  opts.dismissConfirm=false のときは汎用確認を閉じない(ゲート確認を待つ場面用) */
+async function pumpBattleModals(opts = {}) {
+  if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
+    ev(`advanceDialogue();`);
+    await sleep(80);
+    return true;
+  }
+  const denpa = document.getElementById('denpa-status-modal');
+  if (isShown(denpa) && denpa.style.display === 'flex') {
+    const btn = document.getElementById('btn-denpa-status-next');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
+  const vic = document.getElementById('battle-victory-modal');
+  if (isShown(vic) && vic.style.display === 'flex') {
+    const btn = document.getElementById('btn-battle-victory-close');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
+  // 捕獲成功時の図鑑・新規登録モーダル
+  const dexNew = document.getElementById('dex-new-registration');
+  if (dexNew && dexNew.style.display === 'flex') {
+    const btn = document.getElementById('btn-dex-new-registration-close');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
+  // 島への帰還直後に開くログインボーナス(受け取って閉じるのが実プレイの動き)
+  const loginBonus = document.getElementById('login-bonus-modal');
+  if (loginBonus && loginBonus.style.display === 'flex') {
+    const claim = document.getElementById('btn-login-bonus-claim');
+    if (claim && !claim.disabled) { claim.click(); await sleep(120); }
+    const close = document.getElementById('btn-login-bonus-close');
+    if (close) { close.click(); await sleep(120); return true; }
+  }
+  // ボス報酬の宝箱→戦利品リビール→ステージクリア画面(閉じると帰還タイマーが再予約される)
+  const lootReveal = document.getElementById('loot-reveal-modal');
+  if (lootReveal && lootReveal.style.display === 'flex') {
+    const btn = document.getElementById('btn-loot-reveal-next');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
+  const stageClear = document.getElementById('stage-clear-modal');
+  if (stageClear && stageClear.style.display === 'flex') {
+    const btn = document.getElementById('btn-stage-clear-close');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
+  // 捕獲失敗時のダイヤ確認(「もういっかい！」)は使わない
+  const dia = document.getElementById('diamond-confirm-panel');
+  if (isShown(dia)) {
+    const btn = document.getElementById('btn-diamond-confirm-no');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
+  // 戦闘中にフィールド側の確認が残っていたら「いいえ」で閉じる(通常は戦闘開始時に閉じられる)
+  if (opts.dismissConfirm !== false && await dismissFieldConfirm()) return true;
+  return false;
+}
+
+/** フィールドの近接確認(回廊・泉など)が開いていたら「いいえ」で閉じる(実プレイでもそうする) */
+async function dismissFieldConfirm() {
+  if (ev(`!!window.confirmDialogOpen`)) {
+    const no = document.getElementById('btn-generic-confirm-no');
+    if (no) { no.click(); await sleep(150); return true; }
+  }
+  return false;
+}
+
+/** 戦闘が始まるまで待つ。途中で近接確認が出たら「いいえ」で閉じ、戦闘後モーダルも捌いてエンカウントを進める */
+async function waitForBattleStart(label, timeoutMs = 30000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (ev(`typeof battleState !== 'undefined' && !!battleState`)) return;
+    await pumpBattleModals();
+    await dismissFieldConfirm();
+    await sleep(150);
+  }
+  throw new Error(`タイムアウト(${label}) 状態=${dumpState()}`);
+}
+
+/** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
+async function waitForGateConfirm(label, timeoutMs = 30000) {
+  const t0 = Date.now();
+  let nudged = false;
+  while (Date.now() - t0 < timeoutMs) {
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return;
+    if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      await driveBattle(() => '#btn-normal-atk', 120000);
+      await drainDialogues(8000);
+      continue;
+    }
+    await pumpBattleModals({ dismissConfirm: false });
+    if (!nudged && Date.now() - t0 > 5000) {
+      // 「いいえ」で答えた直後など promptAnswered が残っている場合は、離れて戻る
+      nudged = true;
+      ev(`player.position.set(bossGate.x - 9, 0, bossGate.z - 9);`);
+      await sleep(700);
+      ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    }
+    await sleep(150);
+  }
+  throw new Error(`タイムアウト(${label}) 状態=${dumpState()} 詳細=${ev(`(() => {
+    const disp = (id) => { const el = document.getElementById(id); return el ? (el.style.display || '(class)') : '(なし)'; };
+    return JSON.stringify({
+      gate: (typeof bossGate !== 'undefined' && bossGate) ? { x: bossGate.x, z: bossGate.z, kind: bossGate.kind, triggered: bossGate.triggered, promptOpen: bossGate.promptOpen, promptAnswered: bossGate.promptAnswered } : null,
+      confirmWin: !!window.confirmDialogOpen,
+      panel: disp('generic-confirm-panel'),
+      msg: (document.getElementById('generic-confirm-message') || {}).textContent || null,
+      fieldMenu: (typeof isFieldMenuOpen === 'function') ? isFieldMenuOpen() : null,
+      shownModals: (() => { const ids = ['party-modal','dex-modal','dex-new-registration','battle-victory-modal','inventory-modal','gacha-modal','village-shop-modal','fish-catch-modal','evolution-modal','dex-viewer-modal','help-modal','shrine-quiz-modal','shrine-result-modal','loot-reveal-modal','chest-loot-modal','stage-clear-modal','denpa-status-modal','nutrition-note-modal','appearance-modal','fishing-ring-modal']; const out = {}; for (const id of ids) { const el = document.getElementById(id); if (el && el.style.display && el.style.display !== 'none') out[id] = el.style.display; } return out; })(),
+      minimap: (typeof minimapZoomOpen !== 'undefined') ? minimapZoomOpen : null,
+      eat: (typeof eatConfirmOpen !== 'undefined') ? eatConfirmOpen : null,
+      ppos: { x: Math.round(player.position.x * 10) / 10, z: Math.round(player.position.z * 10) / 10 },
+      mode: (typeof currentMapMode !== 'undefined') ? currentMapMode : null,
+    });
+  })()`)}
+`);
+}
+
+/**
+ * 戦闘を1つ、終わるまで操作する。
+ * plan(snap) はコマンド選択のたびに呼ばれ、押すボタンのセレクタを返す
+ * ('#btn-normal-atk' / '#btn-defend' / '#btn-capture' / '#btn-skill' / '#btn-item')。
+ * 実習中は実習の対象ボタンだけが有効になるので、plan より実習を優先する。
+ */
+async function driveBattle(plan, timeoutMs = 300000) {
+  const t0 = Date.now();
+  let sawBattle = false;
+  while (Date.now() - t0 < timeoutMs) {
+    const snap = battleSnap();
+    if (snap.inBattle) sawBattle = true;
+    if (await pumpBattleModals()) continue;
+    if (!snap.inBattle) {
+      if (sawBattle) { await sleep(400); return battleSnap(); }
+      await sleep(150);
+      continue;
+    }
+    if (snap.resolving) { await sleep(150); continue; }
+
+    // とくぎパネルが開いていたら「つかう」(対象選択が出たら最初の対象)
+    const skillPanel = document.getElementById('skill-panel');
+    if (isShown(skillPanel)) {
+      const useBtn = document.getElementById('btn-skill-use');
+      if (useBtn && !useBtn.disabled) { useBtn.click(); await sleep(150); continue; }
+    }
+    // アイテム/技の対象選択が開いていたら最初の対象を選ぶ
+    const itemPanel = document.getElementById('item-panel');
+    if (isShown(itemPanel)) {
+      const targetBtn = itemPanel.querySelector('button[data-idx], button[data-skill-target]');
+      if (targetBtn) { targetBtn.click(); await sleep(150); continue; }
+      const potionBtn = document.getElementById('btn-use-potion');
+      if (potionBtn && !potionBtn.disabled) { potionBtn.click(); await sleep(150); continue; }
+      const closeBtn = document.getElementById('btn-item-close');
+      if (closeBtn) { closeBtn.click(); await sleep(120); continue; }
+    }
+    // 栄養の誘導実習中は、特殊必殺技だけが押せる
+    if (snap.allOutPractice) {
+      const btn = document.getElementById('btn-nutrition-all-out');
+      if (btn) { btn.click(); await sleep(200); continue; }
+    }
+    // コマンド選択: 実習中は有効な実習ボタンを、通常時は plan の指定を押す
+    const cmdSelectors = ['#btn-normal-atk', '#btn-skill', '#btn-item', '#btn-defend', '#btn-capture'];
+    let acted = false;
+    if (snap.practice) {
+      for (const sel of ['#btn-normal-atk', '#btn-skill', '#btn-item', '#btn-defend']) {
+        const btn = document.querySelector(sel);
+        if (btn && !btn.disabled) { btn.click(); acted = true; break; }
+      }
+    } else {
+      const sel = plan(snap);
+      const btn = sel && document.querySelector(sel);
+      if (btn && !btn.disabled) { btn.click(); acted = true; }
+    }
+    if (!acted) await sleep(150);
+    else await sleep(120);
+  }
+  throw new Error(`戦闘が時間内に終わらない 状態=${dumpState()} 詳細=${ev(`(() => {
+    const btn = (id) => { const b = document.getElementById(id); return b ? { dis: !!b.disabled, disp: b.style.display } : null; };
+    return JSON.stringify({
+      active: (typeof activeFighter !== 'undefined' && activeFighter) ? activeFighter.name : null,
+      practice: (typeof battleTutorialPracticeActive !== 'undefined') ? battleTutorialPracticeActive : null,
+      step: (typeof battleTutorialStepIndex !== 'undefined') ? battleTutorialStepIndex : null,
+      allOutPractice: (typeof window.isNutritionAllOutPracticeActive === 'function') ? window.isNutritionAllOutPracticeActive() : null,
+      btnNutritionAllOut: btn('btn-nutrition-all-out'),
+      btnNormalAllOut: btn('btn-normal-all-out'),
+      btnAtk: btn('btn-normal-atk'), btnSkill: btn('btn-skill'), btnItem: btn('btn-item'), btnDefend: btn('btn-defend'), btnCapture: btn('btn-capture'),
+      enemy: (typeof window.currentEnemy === 'function' && window.currentEnemy()) ? { hp: window.currentEnemy().hp, maxHp: window.currentEnemy().maxHp } : null,
+      enemiesInState: (typeof battleState !== 'undefined' && battleState) ? battleState.enemies.map(e => ({ hp: e.hp, alive: e.alive, handled: !!e.defeatHandled })) : null,
+      timers: (typeof activeBattleTimeouts !== 'undefined') ? activeBattleTimeouts.length : null,
+      status: (document.getElementById('battle-action-status') || {}).textContent || null,
+    });
+  })()`)}
+`);
+}
+
+/* ---------------- 通しプレイ本体 ---------------- */
+(async () => {
+  // 全体の保険: どこかで詰まったら状態を出して落とす
+  const watchdog = setTimeout(() => {
+    console.log(`\n[FAIL] 全体タイムアウト 状態=${dumpState()}`);
+    console.log(`結果: ${passed} passed / ${failed + 1} failed`);
+    process.exit(1);
+  }, 9 * 60 * 1000);
+
+  try {
+    check('全スクリプトが読み込みエラーなく起動する', loadErrors.length === 0, loadErrors.slice(0, 3).join(' / '));
+    if (loadErrors.length) throw new Error('読み込みエラーがあるため中断');
+
+    // テスト側の条件整え: 乱数の種を固定し、戦闘演出を速くする(ゲーム側の倍速設定)
+    ev(`(() => { let s = 20261204 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })()`);
+    ev(`window.battleTimeScale = 3;`);
+    // jsdomのAudioContextモックは不完全で効果音でエラーになるため無音にする(村テストと同じ流儀)
+    ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
+
+    /* ===== タイトル → 新規開始 → 見た目選択 ===== */
+    console.log('\n[タイトル → 新規開始]');
+    check('タイトル画面が出ている', !!document.getElementById('btn-title-new'));
+    check('セーブが無いので「つづきから」は無効', document.getElementById('btn-title-continue').disabled === true);
+    click('#btn-title-new');
+    await waitFor('見た目選択が開く', () => {
+      const m = document.getElementById('appearance-modal');
+      return !!m && m.classList.contains('show');
+    }, 20000);
+    check('「はじめから」で見た目選択が開く', true);
+    click('#btn-appearance-start');
+
+    /* ===== 漂着カットシーン → 島 ===== */
+    console.log('\n[漂着 → 島]');
+    await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`, 60000);
+    check('漂着カットシーンを経て島に着く', true);
+    await drainDialogues(30000); // オープニング会話
+    check('島のオープニング会話が終わる', true);
+    check('初期所持金はコイン0・ダイヤ0・証0',
+      ev(`coins === 0 && diamonds === 0 && stageProofs === 0`),
+      ev('`coins=${coins} diamonds=${diamonds} proofs=${stageProofs}`'));
+    check('味方は主人公だけ(仲間0人)',
+      ev(`getPlayerFighters().length === 1 && party.length === 0`),
+      ev('`fighters=${getPlayerFighters().length} party=${party.length}`'));
+    check('解放されているのはステージ1だけ',
+      ev(`STAGES.find(s => s.no === 1).unlocked === true && STAGES.find(s => s.no === 2).unlocked === false`));
+
+    /* ===== 島の基本操作: メニューとパーティ確認 ===== */
+    console.log('\n[島: メニューとパーティ]');
+    click('#btn-island-menu-toggle');
+    await sleep(250);
+    check('島メニューが開く', document.getElementById('island-menu-dropdown-panel').classList.contains('open'));
+    click('#btn-open-party');
+    await sleep(300);
+    check('パーティ画面が開く', document.getElementById('party-modal').style.display === 'flex');
+    click('#btn-party-close');
+    await sleep(200);
+    check('パーティ画面が閉じる', document.getElementById('party-modal').style.display !== 'flex');
+
+    /* ===== タケオの島チュートリアル(実習ツアー) ===== */
+    console.log('\n[島チュートリアル: タケオ→つり場→港]');
+    ev(`(() => { const p = TAKEO_POS; islandPlayer.position.set(p.x - 0.4, 0, p.z - 1.2); islandPlayer.rotation.y = Math.atan2(p.x - islandPlayer.position.x, p.z - islandPlayer.position.z); })()`);
+    await pressZ();
+    await waitFor('タケオとの会話が始まる', `typeof dialogueOpen !== 'undefined' && dialogueOpen`, 15000);
+    await drainDialogues(45000); // 初対面→島チュートリアルの説明
+    check('タケオの説明が終わり、実習ツアーが始まる',
+      ev(`storyFlags.metTakeo === true && storyFlags.seenTakeoIslandTutorial === true && window.isIslandTutorialReadyToDepart() === false`),
+      dumpState());
+    // ウェイポイント1: つり場
+    ev(`islandPlayer.position.set(FISHING_POS.x, 0, FISHING_POS.z);`);
+    await waitFor('つり場の説明が始まる', `typeof dialogueOpen !== 'undefined' && dialogueOpen`, 20000);
+    await drainDialogues(30000);
+    check('つり場の実習が終わる', true);
+    // ウェイポイント2: 港(ツアー最終。到着後に「仲間を描こう」の誘いが入る)
+    ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
+    await waitFor('港の説明が始まる', `typeof dialogueOpen !== 'undefined' && dialogueOpen`, 20000);
+    await drainDialogues(30000);
+    await waitFor('お絵かきイベントが開くか、ツアーが完了する', () => {
+      const m = document.getElementById('ally-draw-modal');
+      return (m && m.classList.contains('show')) || ev(`window.isIslandTutorialReadyToDepart()`);
+    }, 30000);
+
+    /* ===== お絵かきイベント: 最初の仲間 ===== */
+    console.log('\n[お絵かき: 最初の仲間]');
+    const drawModal = document.getElementById('ally-draw-modal');
+    if (drawModal && drawModal.classList.contains('show')) {
+      const canvas = document.getElementById('ally-draw-canvas');
+      const fire = (type, x, y) => canvas.dispatchEvent(new window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+      fire('pointerdown', 10, 10);
+      for (let x = 20; x <= 320; x += 12) fire('pointermove', x, 10 + (x % 40));
+      fire('pointerup', 320, 30);
+      const nameInput = document.getElementById('ally-draw-name-input');
+      if (nameInput) nameInput.value = 'テストまる';
+      click('#btn-ally-draw-done');
+      await waitFor('誕生演出が終わり、加入後の会話が始まる', `typeof dialogueOpen !== 'undefined' && dialogueOpen`, 30000);
+      await drainDialogues(30000);
+      check('描いた仲間がパーティに入る',
+        ev(`storyFlags.drawnFirstAlly === true && party.length === 1 && party[0].name === 'テストまる'`),
+        'party=' + ev('JSON.stringify(party.map(f => f.name))'));
+    } else {
+      check('お絵かきイベントが開く', false, 'モーダルが開かなかった');
+    }
+    check('実習ツアーが完了し、出発できる状態になる', ev(`window.isIslandTutorialReadyToDepart() === true`), dumpState());
+
+    /* ===== 港から出発 → ステージ1 ===== */
+    console.log('\n[出発 → ステージ1]');
+    const departToStage = async (stageNo) => {
+      // いったん港から離れて戻る(近接プロンプトの再表示条件を実プレイ同様に満たす)
+      ev(`islandPlayer.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);`);
+      await sleep(600);
+      ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
+      await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+      click('#btn-generic-confirm-yes');
+      await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
+      const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
+      const idx = ev(`STAGES.filter(s => s.unlocked).findIndex(s => s.no === ${stageNo})`);
+      if (!items[idx]) throw new Error(`ステージ${stageNo}の項目が無い (項目数=${items.length})`);
+      items[idx].click();
+      await sleep(250);
+      click('#btn-depart');
+      await waitFor(`ステージ${stageNo}に入る`, `typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo} && (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage')`, 60000);
+    };
+    await departToStage(1);
+    check('ステージ1の村に入る', ev(`vtActive === true`), dumpState());
+    await drainDialogues(20000); // 村の導入会話
+
+    /* ===== 村チュートリアル: どうぐや → 宝箱(魚の実習) ===== */
+    console.log('\n[村チュートリアル]');
+    const vtPress = async () => {
+      // 村テストと同じ流儀: 探索ループが止まっていた直後の入力抑制(350ms)を
+      // 抜けるまで updateVillageTown を回し続けてからキーを押す
+      for (let i = 0; i < 24; i++) { ev(`updateVillageTown();`); await sleep(25); }
+      ev(`window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();`);
+      await sleep(650); // ドア遷移の暗転(vtBusy)が終わるまで待つ
+    };
+    const vtStand = (t, dz = 0) => ev(`player.position.set(${t.x}, 0, ${t.z + dz});`);
+    // どうぐやに入る
+    let door = ev(`vtTargets.find(t => t.label === 'どうぐやに はいる')`);
+    vtStand(door); await vtPress(); await sleep(500);
+    check('どうぐやの中に入る', ev(`window.player.position.x > 40`), () => `x=${ev('player.position.x')}`);
+    const shopTarget = ev(`vtTargets.find(t => t.label === 'どうぐを みる')`);
+    vtStand(shopTarget, 1.3); await vtPress(); await sleep(300);
+    check('どうぐやを開くと初回サービスできずぐすり+3',
+      ev(`vtShopOpen === true && consumables.potion >= 3 && openedChestIds.has('tutorial:village1:shop')`),
+      () => `potion=${ev('consumables.potion')}`);
+    ev(`vtCloseShop();`);
+    // 外へ出る
+    const exit1 = ev(`vtTargets.find(t => t.label === 'そとへ でる' && t.x < 80)`);
+    vtStand(exit1); await vtPress(); await sleep(500);
+    check('村の外へ戻る', ev(`window.player.position.x < 40`), () => `x=${ev('player.position.x')}`);
+    // おばあさんの家(民家A)に入って宝箱を開ける。
+    // 入口は店以外の家が複数あるので、入った先と宝箱の距離で民家Aを特定する
+    const chestAPos = ev(`(() => { const c = chests.find(c => c.id === 'village-1-house-a'); return c ? { x: c.mesh.position.x, z: c.mesh.position.z } : null; })()`);
+    if (!chestAPos) throw new Error('民家Aの宝箱が無い');
+    const houseDoors = ev(`vtTargets.filter(t => t.label.includes('はいる') && !t.label.includes('どうぐや') && !t.label.includes('ぶきや'))`);
+    let enteredHouseA = false;
+    for (const hd of houseDoors) {
+      vtStand(hd); await vtPress();
+      const d = ev(`Math.hypot(player.position.x - ${chestAPos.x}, player.position.z - ${chestAPos.z})`);
+      if (d < 25) { enteredHouseA = true; break; }
+      const exitT = ev(`vtTargets.find(t => t.label === 'そとへ でる')`);
+      if (exitT) { vtStand(exitT); await vtPress(); }
+    }
+    check('おばあさんの家(民家A)に入る', enteredHouseA, dumpState());
+    ev(`openChest(chests.find(c => c.id === 'village-1-house-a'));`);
+    await sleep(800);
+    check('宝箱を開ける', ev(`openedChestIds.has('village-1-house-a')`), dumpState());
+    // 魚の実習は宝箱の会話が閉じてから状態機械で始まる。完了フラグが立つまで会話を捌き続ける
+    {
+      const deadline = Date.now() + 60000;
+      while (!ev(`!!(window.storyFlags && window.storyFlags.tutorialFishPracticeDone)`) && Date.now() < deadline) {
+        await drainDialogues(6000);
+        await sleep(200);
+      }
+    }
+    check('魚の実習で胃袋にタンパク質が入る',
+      ev(`getNutritionBuffer().includes('protein') && storyFlags.tutorialFishPracticeDone === true`),
+      () => ev(`JSON.stringify(getNutritionBuffer())`));
+    check('村チュートリアルが完了し、ゲートが開く', ev(`villageGateBlocked() === false && openedChestIds.has('tutorial:village1:done')`));
+    // 家を出る
+    const exit2 = ev(`vtTargets.find(t => t.label === 'そとへ でる')`);
+    if (exit2) { vtStand(exit2); await vtPress(); await sleep(500); }
+
+    /* ===== ゲート → 1階 ===== */
+    console.log('\n[1階へ]');
+    ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    await waitFor('ゲートの確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+    click('#btn-generic-confirm-yes');
+    await waitFor('1階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
+    check('1階に入り、敵が配置される', true, dumpState());
+    await drainDialogues(30000); // 匂いの会話→弱点の説明
+
+    /* ===== 戦闘1: チュートリアル戦 ===== */
+    console.log('\n[戦闘1: チュートリアル戦]');
+    const coinsBeforeBattle1 = ev(`coins`);
+    ev(`(() => { const e = enemies.find(e => e.isTutorialEnemy) || enemies[0]; player.position.set(e.mesh.position.x, 0, e.mesh.position.z); })()`);
+    await waitForBattleStart('チュートリアル戦が始まる', 30000);
+    // 回帰チェック: ゲート確認が開いた直後のエンカウントでも、確認が戦闘に残らないこと
+    check('戦闘開始時に確認ダイアログが残っていない', ev(`!window.confirmDialogOpen`), dumpState());
+    await driveBattle(() => '#btn-normal-atk');
+    check('最初の戦闘に勝つ(実習つき)',
+      ev(`(typeof battleState === 'undefined' || !battleState) && storyFlags.seenTakeoBattlePractice === true`),
+      dumpState());
+    check('戦闘の報酬でコインが増える', ev(`coins > ${coinsBeforeBattle1}`), () => `coins=${coinsBeforeBattle1}->${ev('coins')}`);
+    await drainDialogues(15000);
+
+    /* ===== 戦闘2: 捕獲 ===== */
+    console.log('\n[戦闘2: 捕獲]');
+    let capturedName = null;
+    for (let attempt = 0; attempt < 4 && !capturedName; attempt++) {
+      const target = ev(`(() => {
+        const alive = enemies.filter(e => e.alive);
+        if (!alive.length) return null;
+        // 他の敵から一番離れた敵を選ぶ(合流して複数戦闘になりにくい)
+        let best = null, bestScore = -1;
+        for (const e of alive) {
+          let nearest = Infinity;
+          for (const o of alive) { if (o !== e) nearest = Math.min(nearest, Math.hypot(e.mesh.position.x - o.mesh.position.x, e.mesh.position.z - o.mesh.position.z)); }
+          if (nearest > bestScore) { bestScore = nearest; best = e; }
+        }
+        return { x: best.mesh.position.x, z: best.mesh.position.z, name: best.type.name };
+      })()`);
+      if (!target) break;
+      const beforeCounts = ev(`(() => { const m = {}; [...party, ...box].forEach(f => { m[f.name] = (m[f.name] || 0) + 1; }); return m; })()`);
+      const usesBefore = ev(`(typeof captureUsesLeft !== 'undefined') ? captureUsesLeft : null`);
+      ev(`player.position.set(${target.x}, 0, ${target.z});`);
+      await waitForBattleStart('捕獲用の戦闘が始まる', 30000);
+      await driveBattle((snap) => {
+        if (snap.pendingRecruits > 0) return '#btn-defend'; // 捕獲済みなら終わるまで守る
+        if (!snap.activeIsTrainer) return '#btn-defend'; // 仲間は守って余計なダメージを入れない
+        if (snap.enemyHpPct !== null && snap.enemyHpPct <= 0.55) {
+          // 弱ったら捕獲(タケオの追撃で倒れる前に毎ターン試す)。
+          // 回数が尽きていたら守ってタケオに任せる(その敵は諦める)
+          return (snap.captureUses === null || snap.captureUses > 0) ? '#btn-capture' : '#btn-defend';
+        }
+        // 主人公は攻撃しない: 主人公+タケオの2人分だと1ラウンドで窓(55%以下)を
+        // 飛び越えて倒してしまうことがあるため、削りはタケオ1人に任せ、
+        // 主人公の判断タイミングで確実に窓の中にいるようにする
+        return '#btn-defend';
+      });
+      // 戦闘前後で増えた味方がいれば、それが捕獲した仲間
+      capturedName = ev(`(() => { const m = ${JSON.stringify(beforeCounts)}; const all = [...party, ...box]; for (const f of all) { if (f.isTrainer) continue; if ((m[f.name] || 0) > 0) { m[f.name]--; continue; } return f.name; } return null; })()`);
+      console.log(`  [捕獲 ${attempt + 1}回目] 対象=${target.name} 捕獲の残り回数 ${usesBefore}->${ev(`(typeof captureUsesLeft !== 'undefined') ? captureUsesLeft : null`)} 結果=${capturedName || 'なし'}`);
+      if (!capturedName) await drainDialogues(10000);
+    }
+    check('敵を捕獲して仲間(またはボックス)に入る', !!capturedName, `captured=${capturedName}`);
+    check('捕獲が図鑑側の記録にも残る',
+      !!capturedName && ev(`typeof caughtMonsters !== 'undefined' ? caughtMonsters.has(${JSON.stringify(capturedName)}) : discoveredMonsters.has(${JSON.stringify(capturedName)})`));
+
+    /* ===== 2階 → ボスの間 → ボス戦 ===== */
+    console.log('\n[2階 → ボス戦]');
+    ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    await waitForGateConfirm('階段の確認が出る', 30000);
+    click('#btn-generic-confirm-yes');
+    await waitFor('2階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 2`, 30000);
+    await drainDialogues(20000);
+    ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    await waitForGateConfirm('ボスゲートの確認が出る', 30000);
+    click('#btn-generic-confirm-yes');
+    await waitFor('ボスの間に入る', `typeof currentMapMode !== 'undefined' && currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);
+    check('ボスの間に入り、バースデーケーキ王がいる',
+      ev(`enemies.find(e => e.isBoss).type.name === 'バースデーケーキ王'`),
+      () => `boss=${ev(`enemies.find(e => e.isBoss)?.type?.name || '(なし)'`)}`);
+    ev(`(() => { const b = enemies.find(e => e.isBoss); player.position.set(b.mesh.position.x, 0, b.mesh.position.z); })()`);
+    await waitForBattleStart('ボス戦が始まる', 60000);
+    // HPが減っている味方がいて回復薬があれば、実UIのアイテム経路で回復しながら戦う
+    await driveBattle((snap) => {
+      if (snap.allyMinHpPct !== null && snap.allyMinHpPct <= 0.40 && snap.potions > 0) return '#btn-item';
+      return '#btn-normal-atk';
+    }, 420000);
+    check('ボスを倒す(全滅ではない)',
+      ev(`(typeof battleState === 'undefined' || !battleState) && !(document.getElementById('game-over-overlay')?.classList.contains('show')) && window.getPlayerFighters().some(f => f.hp > 0)`),
+      dumpState());
+    await drainDialogues(45000); // 勝利会話→クリア処理
+
+    /* ===== クリア処理 → 金の宝箱 → 島へ帰還 ===== */
+    console.log('\n[クリア処理 → 帰還]');
+    await waitFor('クリア処理が走る', `STAGES.find(s => s.no === 2).unlocked === true`, 30000);
+    check('ステージ2が解放される', true);
+    check('初回クリアでダイヤ+1・証+1',
+      ev(`diamonds === 1 && stageProofs === 1 && openedChestIds.has('stage-cleared:1')`),
+      () => `diamonds=${ev('diamonds')} proofs=${ev('stageProofs')}`);
+    // 金の宝箱を開ける(帰還タイマーが来る前に)
+    const goldChest = ev(`(() => { const c = chests.find(c => c.isGolden && !c.opened); return c ? { x: c.mesh.position.x, z: c.mesh.position.z } : null; })()`);
+    if (goldChest) {
+      const coinsBeforeChest = ev(`coins`);
+      ev(`player.position.set(${goldChest.x}, 0, ${goldChest.z + 0.8});`);
+      await pressZ();
+      await sleep(800);
+      await drainDialogues(15000);
+      check('金の宝箱を開けてコインが増える',
+        ev(`coins > ${coinsBeforeChest} && chests.some(c => c.isGolden && c.opened)`),
+        () => `coins=${coinsBeforeChest}->${ev('coins')}`);
+    } else {
+      check('金の宝箱が出ている', false, 'ボス報酬の宝箱が見つからない');
+    }
+    await waitFor('島へ戻る', () => isShown(document.getElementById('island-overlay')), 60000);
+    check('ボス撃破後に島へ帰還する', true, dumpState());
+    await drainDialogues(20000);
+
+    /* ===== セーブ → 再読み込みの往復 ===== */
+    console.log('\n[セーブ往復]');
+    const snapshot = ev(`(() => ({
+      coins, diamonds, stageProofs,
+      stage2: STAGES.find(s => s.no === 2).unlocked,
+      partyNames: party.map(f => f.name).join(','),
+      boxNames: box.map(f => f.name).join(','),
+      openedCount: openedChestIds.size,
+    }))()`);
+    ev(`saveGame(false);`);
+    ev(`coins = 0; diamonds = 0; stageProofs = 0;`); // 読み込みで戻ることを確かめるため壊す
+    const loaded = ev(`loadGame(false);`);
+    check('セーブを読み直すと状態が往復で保たれる',
+      loaded === true && ev(`coins`) === snapshot.coins && ev(`diamonds`) === snapshot.diamonds
+        && ev(`stageProofs`) === snapshot.stageProofs
+        && ev(`STAGES.find(s => s.no === 2).unlocked`) === snapshot.stage2
+        && ev(`party.map(f => f.name).join(',')`) === snapshot.partyNames
+        && ev(`box.map(f => f.name).join(',')`) === snapshot.boxNames
+        && ev(`openedChestIds.size`) === snapshot.openedCount,
+      JSON.stringify(snapshot));
+    await drainDialogues(15000);
+
+    /* ===== ステージ2へ出発できる ===== */
+    console.log('\n[ステージ2へ出発]');
+    try {
+      await departToStage(2);
+    } catch (e) {
+      // 港プロンプトが出ない場合の診断(島側の内部状態)
+      console.log('[診断:島]', ev(`JSON.stringify({
+        stageSelectOpen: typeof stageSelectOpen !== 'undefined' ? stageSelectOpen : '(不明)',
+        portPromptAnswered: typeof portPromptAnswered !== 'undefined' ? portPromptAnswered : '(不明)',
+        confirmOpen: typeof confirmDialogOpen !== 'undefined' ? confirmDialogOpen : '(不明)',
+        dialogueOpen: typeof dialogueOpen !== 'undefined' ? dialogueOpen : '(不明)',
+        fieldMenu: typeof isFieldMenuOpen === 'function' ? isFieldMenuOpen() : '(不明)',
+        islandMenuOpen: typeof isIslandMenuOpen === 'function' ? isIslandMenuOpen() : '(不明)',
+        openingCutscene: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : '(不明)',
+        decorationMode: typeof decorationModeActive !== 'undefined' ? decorationModeActive : '(不明)',
+        eatAnim: typeof islandPlayerEatAnimation !== 'undefined' ? !!islandPlayerEatAnimation : '(不明)',
+        cookingAnim: typeof islandPlayerCookingAnimation !== 'undefined' ? !!islandPlayerCookingAnimation : '(不明)',
+        fishingState: typeof fishingState !== 'undefined' ? fishingState : '(不明)',
+        extraModals: (() => { const o = {}; ['todo-modal','fusion-reveal-modal','shop-quiz-modal','stage-select-screen','ex-stage-select-screen','shop-screen','diamond-shop-screen','fusion-shop-screen','boss-rush-modal'].forEach(id => { const e = document.getElementById(id); if (e) o[id] = e.style.display; }); o['menu-dropdown-open'] = !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open'); o['audio-settings-show'] = !!document.getElementById('audio-settings-modal')?.classList.contains('show'); o['decorationPreview'] = typeof decorationPreviewActive !== 'undefined' ? decorationPreviewActive : '(不明)'; o['decorationPicker'] = typeof decorationPickerOpen !== 'undefined' ? decorationPickerOpen : '(不明)'; o['fishingStartConfirm'] = typeof fishingStartConfirmOpen !== 'undefined' ? fishingStartConfirmOpen : '(不明)'; return o; })(),
+        metTakeo: typeof storyFlags !== 'undefined' ? !!storyFlags.metTakeo : '(不明)',
+        playerPos: typeof islandPlayer !== 'undefined' ? [Math.round(islandPlayer.position.x * 10) / 10, Math.round(islandPlayer.position.z * 10) / 10] : '(不明)',
+        portPos: typeof PORT_POS !== 'undefined' ? [PORT_POS.x, PORT_POS.z] : '(不明)',
+      })`));
+      throw e;
+    }
+    check('ステージ2へ出発できる', ev(`currentStageNo === 2`), dumpState());
+
+    check('通しプレイ中に window エラーが出ていない', windowErrors.length === 0, windowErrors.slice(0, 3).join(' / '));
+  } catch (err) {
+    failed++;
+    console.log(`\n  [FAIL] 途中で中断: ${err.message}\n${err.stack || ''}`);
+  } finally {
+    clearTimeout(watchdog);
+    console.log(`\n結果: ${passed} passed / ${failed} failed`);
+    process.exit(failed > 0 ? 1 : 0);
+  }
+})();

@@ -514,7 +514,11 @@ function animate() {
     if (typeof window.updateFusionMerchantIdle === 'function') window.updateFusionMerchantIdle(dt);
     window.fusionShopRenderer?.render(window.fusionShopScene, window.fusionShopCamera);
 
-  } else if ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen()) {
+  } else if (!battleState && ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen())) {
+    // 2026/12/04 追加(全面点検): 戦闘中(battleState あり)はこの「操作停止」分岐に入らない。
+    // フィールド側の確認ダイアログ等が開いたまま戦闘が始まる競合が残っていた場合でも、
+    // 戦闘分岐(仮想時計・モーション更新)が止まって演出が永遠に終わらなくなる事態を防ぐ。
+    // 通常は actuallyStartBattle 側で確認を閉じるので、ここは保険。
     // ゲート/宝箱/回復スポット/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
     // 2026/09/01 修正: 宝箱・回復スポット確認は汎用ConfirmDialog(confirm-dialog.ts)のconfirmDialogOpenに統合された
 

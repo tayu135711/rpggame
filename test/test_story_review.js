@@ -56,7 +56,9 @@ console.log('--- 1) 改名の取り残し ---');
   check('チョコドロップ はペアの会話ブロック内に7回だけ(改名ギャグ)', n === 7 && block.includes('ドーナツリング') && block.includes('チョコ・おばけ'), `件数=${n}`);
 }
 {
-  // 黒蜜の記憶喰らい は save.ts の移行用エイリアス(TYPE_NAME_ALIASES)に1回だけ。
+  // 黒蜜の記憶喰らい は save.ts の移行用マップ2か所だけ(仲間の復元用
+  // TYPE_NAME_ALIASES と、図鑑などの名前セット用 RENAMED_MONSTER_NAMES。
+  // 2026/12/04 セーブ互換性総点検で名前セット側にも対応表が要ることが分かり追加)。
   const files = listJsFiles();
   let other = 0; const where = [];
   for (const f of files) {
@@ -66,7 +68,7 @@ console.log('--- 1) 改名の取り残し ---');
   }
   check('黒蜜の記憶喰らい は移行用エイリアス以外に無い', other === 0, where.join(', '));
   const save = stripComments(read('js/save.ts'));
-  check('save.ts の移行用エイリアスが残っている', countOcc(save, '黒蜜の記憶喰らい') === 1 && save.includes("TYPE_NAME_ALIASES"));
+  check('save.ts の移行用エイリアスが残っている', countOcc(save, '黒蜜の記憶喰らい') === 2 && save.includes("TYPE_NAME_ALIASES") && save.includes("RENAMED_MONSTER_NAMES"));
   const story = read('js/story.ts');
   check('ステージ13の会話は ダークモンブラン', story.includes('stage13BossIntro') && story.includes('ダークモンブラン') && story.includes('stage13DarkMontBlancReunion'));
 }

@@ -2892,6 +2892,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* 2026/12/04 追加: flex の子として縮むときに min-content で止まらず、
+     枠に合わせて省略されるようにする(名前が読めなくなる潰れ方を防ぐ) */
+  min-width: 0;
   text-shadow: 1px 1px 0 rgba(0,0,0,0.18);
 }
 .stage-list-item.selected .stage-item-text {
@@ -3904,8 +3907,6 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .island-menu-section-last { padding-bottom: 0; border-bottom: 0; }
 .island-menu-section-title { padding: 0 4px 1px; color: var(--c-brown-700); font-size: var(--fs-xs); font-weight: 950; letter-spacing: .08em; }
 .island-menu-action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.island-menu-badge { flex: 0 0 auto; padding: 2px 6px; border-radius: 999px; background: rgba(90,75,65,.14); color: var(--c-gray-700); font-size: var(--fs-xs); font-weight: 950; white-space: nowrap; }
-.island-menu-badge.ready { background: var(--c-amber-100b); color: var(--c-brown-700); box-shadow: inset 0 0 0 1px rgba(214,166,92,.5); }
 #btn-decoration-mode.active { background: var(--green); color: var(--white); }
 
 /* 2026/10/26: デコモードは歩き回る画面から、島を見下ろしてスポットを選ぶ編集画面へ変更。 */
@@ -4075,8 +4076,7 @@ html.is-touch-device #mobile-action   { display: block; }
   transition: bottom 0.25s ease-out; /* 2026/12/02 追加: ボス戦の会話演出で窓を上下にずらすとき滑らかにする */
 }
 /* 2026/12/02 追加(ボス戦の会話演出): ボス戦の会話のときだけ、会話窓を波打つ紙の形にする。
-   紙がパッと広がる開く動き付き。パーティの話のときは .boss-talk-raised で上にずらすだけ。
-   通常の会話は今のまま。 */
+   紙がパッと広がる開く動き付き。通常の会話は今のまま。 */
 @keyframes boss-talk-open {
   from { transform: translateX(-50%) rotate(-2.5deg) scaleY(0.55); opacity: 0.4; }
   to { transform: translateX(-50%) rotate(-0.6deg) scaleY(1); opacity: 1; }
@@ -4089,64 +4089,6 @@ html.is-touch-device #mobile-action   { display: block; }
   box-shadow: 0 6px 18px rgba(42, 31, 51, 0.25);
   animation: boss-talk-open 0.35s ease-out !important;
 }
-/* パーティの話の間だけ、会話窓を並びのぶん上にずらす(紙の形にはしない)。 */
-#dialogue-box.boss-talk-raised {
-  bottom: 118px;
-}
-/* 2026/12/02 追加(ボス戦の会話演出): 会話中に画面の下に出すパーティの並び(先頭3人)。
-   下からスッと出てきて、話が終わったら下へ引っ込む。話している人だけ前に出る。 */
-@keyframes boss-party-row-in {
-  from { transform: translateX(-50%) translateY(24px); opacity: 0; }
-  to { transform: translateX(-50%) translateY(0); opacity: 1; }
-}
-@keyframes boss-party-row-out {
-  from { transform: translateX(-50%) translateY(0); opacity: 1; }
-  to { transform: translateX(-50%) translateY(24px); opacity: 0; }
-}
-#boss-party-talk-row {
-  position: fixed;
-  left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: none;
-  flex-direction: row;
-  gap: 12px;
-  z-index: 60;
-  pointer-events: none;
-  animation: boss-party-row-in 0.3s ease-out;
-}
-#boss-party-talk-row.leaving {
-  animation: boss-party-row-out 0.25s ease-out;
-}
-.boss-party-talk-member {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 64px;
-  transition: transform 0.2s ease-out;
-}
-.boss-party-talk-member.speaking {
-  transform: translateY(-8px) scale(1.12);
-}
-.boss-party-talk-member img {
-  width: 52px;
-  height: 52px;
-  object-fit: cover;
-  border-radius: 50%;
-  border: 2px solid var(--ink);
-  background: var(--paper);
-}
-.boss-party-talk-member.speaking img {
-  border-color: var(--gold);
-}
-.boss-party-talk-name {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--white);
-  text-shadow: 0 1px 3px rgba(42, 31, 51, 0.9);
-}
-
 /* 2026/10/22 追加: 会話中はストーリーに集中できるよう、島の看板・目的地・メニュー・セーブボタン・通貨等を自動非表示にする */
 body.dialogue-active #island-title,
 body.dialogue-active #island-hint,
@@ -10844,7 +10786,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   color: rgb(100,69,21);
 }
 .stage-list-item.event-stage-item .stage-item-text { color: rgb(104,70,14); text-shadow: none; }
-.stage-list-item.direct-event-stage { grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: auto auto; }
+/* 2026/12/04 修正(実機指摘): 以前は grid-template-* だけ書いて display:grid が無く、
+   親(.stage-list-item)の display:flex のままだったため、長い説明文(<small>)と
+   横並びになってステージ名が1文字+「…」に潰れていた(縦持ち実機スクショで
+   「カ…」「忘…」)。意図どおり2カラムのグリッドにし、名前は minmax(0,1fr) の
+   中で省略されるようにする */
+.stage-list-item.direct-event-stage { display: grid; grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-items: start; }
+.stage-list-item.direct-event-stage .stage-item-check { grid-row: 1 / span 2; align-self: center; justify-self: center; }
+.stage-list-item.direct-event-stage .stage-item-text { grid-column: 2; min-width: 0; }
 .stage-list-item.direct-event-stage small { grid-column: 2; color: var(--c-brown-700); font-size: 12px; line-height: 1.35; }
 #stage-preview-hero.event-stage-preview #stage-detail-scene-preview {
   background: radial-gradient(ellipse at 50% 74%, rgba(78, 192, 112, .92), transparent 48%),
@@ -12963,6 +12912,59 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 
 /* =========================================================
+   2026/12/04 追加修正(実機報告・横画面4人編成):
+   横画面でも条件によっては味方カードがコマンド群の下に潜り込み、
+   ボスHPゲージの右端が栄養パネルに被っていた。原因は2つ。
+   (1) カード側の逃げ場(下部バーの padding-right)は横画面用の
+       メディアクエリの中でだけ確保されていたが、高さ400px以下の
+       横画面では共通の余白指定(body #battle-bottom-bar の
+       padding: 3px 8px 6px)が詳細度で勝ち、逃げ場が消えていた。
+       縦画面・幅701px以上でも逃げ場そのものが無かった。
+       → 逃げ場は通常戦闘の枠(#battle-overlay)つきの指定で常時確保する
+       (対戦は移設先のバーには適用されないので従来どおり)。
+       縦画面・幅700px以下はコマンド群をフロー内に戻す方式(下のブロック)
+       で解決するため、そちらが勝つよう同じ詳細度で後ろに置く。
+   (2) 敵HPバー/ボスゲージを「行動順と栄養パネルのあいだの空き」に
+       収める指定が「横画面・高さ520px以下・幅960px以下」のときだけ
+       だった。幅961〜1100pxの画面や高さ520px超の横画面では、
+       中央寄せのゲージ(最大520px)が右の栄養パネルに被っていた。
+       → 空きに収める指定を幅だけの条件に広げる(701〜1100pxは
+       向きを問わない。700px以下の横画面も高さ条件なしにする)。
+   ========================================================= */
+#battle-overlay #battle-bottom-bar { padding-right: 302px; }
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  body #enemy-hp-float {
+    box-sizing: border-box;
+    left: calc(168px + (100vw - 462px) / 2);
+    width: min(380px, max(200px, calc(100vw - 462px)));
+  }
+  body #enemy-hp-float.boss-gauge {
+    width: min(520px, max(240px, calc(100vw - 462px)));
+  }
+  body #enemy-target-stack {
+    left: calc(168px + (100vw - 462px) / 2);
+    max-width: max(200px, calc(100vw - 462px));
+  }
+  body #enemy-target-row { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+}
+@media (orientation: landscape) and (max-width: 700px) {
+  body #enemy-hp-float {
+    box-sizing: border-box;
+    left: calc(138px + (100vw - 432px) / 2);
+    width: min(330px, max(200px, calc(100vw - 432px)));
+  }
+  body #enemy-hp-float.boss-gauge {
+    width: min(520px, max(240px, calc(100vw - 432px)));
+  }
+  body #enemy-target-stack {
+    left: calc(138px + (100vw - 432px) / 2);
+    max-width: max(200px, calc(100vw - 432px));
+  }
+  body #enemy-target-row { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+}
+
+/* =========================================================
    2026/12/04 修正(実機報告): スマホ縦持ち(縦画面・幅700px以下)で戦闘の下部UIが崩れていた。
    原因: コマンド群(#battle-actions)は「下部バーの高さは一定」という前提で
    position:absolute; bottom:84px に置かれていたが、縦画面では味方カードが
@@ -13001,8 +13003,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #battle-overlay #battle-actions .btn.cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
   #battle-overlay #battle-actions #capture-text { letter-spacing: -0.05em; }
 
-  /* 下部バー: 余白を少し詰め、行動ステータスは幅いっぱいにする */
-  #battle-bottom-bar { padding: 4px 6px 8px; }
+  /* 下部バー: 余白を少し詰め、行動ステータスは幅いっぱいにする。
+     横画面向けの右の逃げ場(常時確保ルール)はコマンド群がフロー内に
+     ある縦画面では不要なので、同じ詳細度・後ろの指定で打ち消す */
+  #battle-overlay #battle-bottom-bar { padding: 4px 6px 8px; }
   #battle-action-status { width: 100%; margin: 0 0 5px; }
 
   /* 味方カード: 2段組み(横2枚) + コンパクト化 */
@@ -13038,6 +13042,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     box-sizing: border-box;
     text-align: center;
   }
+
+  /* 栄養パネルの補足文は幅420px以下の指定と同じく隠し、パネルの下端が
+     敵HPバー(235px)に届かないようにする */
+  body #battle-nutrition-feedback .battle-nutrition-plan,
+  body #battle-nutrition-feedback .battle-nutrition-next,
+  body #battle-nutrition-feedback .battle-nutrition-weak-hint { display: none; }
 }
 
 /* モーダル・戦闘UIの自然な出現トランジション */
@@ -13288,7 +13298,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     top: max(12px, env(safe-area-inset-top));
     bottom: max(12px, env(safe-area-inset-bottom));
     transform: none;
-    width: min(460px, 52vw);
+    /* 2026/12/04 変更: 実機(横向き)で「一度に2品しか見えない」との指摘を受け、
+       パネルを少し広げ(460px/52vw → 500px/53vw。左カラムのセリフとは重ならない範囲)、
+       内側の余白も 16px → 12px に詰めて一覧の実効面積を増やす */
+    width: min(500px, 53vw);
+    padding: 12px;
   }
   #shop-list-panel, #diamond-shop-list-panel, #fusion-shop-list-panel { max-height: none; }
   #btn-shop-exit, #btn-diamond-shop-exit, #btn-fusion-shop-exit {
@@ -13298,4 +13312,98 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   }
   /* 合成屋の候補グリッドは横向きではパネル側のスクロールに任せ、二重スクロールをやめる */
   #fusion-shop-list-panel .fusion-grid { max-height: none; }
+  /* 2026/12/04 追加: 横向きでは行・ボタン・ヘッダーの余白を少し詰め、
+     一画面で見える品数を増やす(タップ高さは .btn 基本の min-height:44px、
+     文字サイズは土台ルールの下限12pxをそのまま使う) */
+  .island-shop-screen .shop-item-row { padding: 8px 10px; margin-bottom: 8px; }
+  .island-shop-screen .shop-item-row .shop-item-name { font-size: 12px; }
+  .island-shop-screen .shop-buy-btn { padding: 6px 10px; }
+  .island-shop-screen .shop-tab-bar { margin-bottom: 8px; }
+  .island-shop-screen .shop-category-bar { margin-bottom: 8px; }
+  .island-shop-screen .shop-wallet-note { margin-bottom: 8px; }
+}
+
+/* 横向き(高さ520px以下・幅861px以上): どうぐやの一覧を2カラムのグリッドにする。
+   品数が多く(回復+上位薬+釣り+かざりもの)、1カラムでは2品しか見えなかった。
+   幅861px未満では1カラム分の幅が細くなりすぎるため、上のブロックの
+   「1カラムのまま詰める」形に留める。
+   タブ/カテゴリ/所持金/見出しは全幅のまま、カテゴリと所持金は同じ行に並べて
+   ヘッダーの縦幅も節約する。ダイヤショップは見出し区切りで品が1つずつ並ぶ
+   構成のため、2カラムにすると右半分が空き続けるので対象にしない。
+   カテゴリ絞り込み(.shop-category-hidden の display:none)はグリッドでもそのまま効く */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 861px) {
+  #item-shop-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-content: start;
+    /* スクロール末尾で最後の行がパネル下端に張り付かないよう、リスト側にも余白を持つ
+       (overflow コンテナの padding-bottom は環境で効かないことがあるため) */
+    padding-bottom: 6px;
+  }
+  #item-shop-list > .shop-tab-bar { grid-column: 1 / -1; margin-bottom: 0; }
+  #item-shop-list > .shop-category-bar { grid-column: 1 / 2; grid-row: 2; margin: 0; }
+  #item-shop-list > .shop-category-bar .shop-category-btn { padding: 6px 4px; }
+  #item-shop-list > .shop-wallet-note { grid-column: 2 / 3; grid-row: 2; margin: 0; align-self: center; }
+  #item-shop-list > .shop-section-title { grid-column: 1 / -1; margin-top: 0; }
+  #item-shop-list > .shop-item-row { margin-bottom: 0; }
+  /* 2カラムでは情報側の flex-basis(180px)が広すぎてボタンが下に落ちるため、残り幅いっぱいに広げる */
+  #item-shop-list > .shop-item-row > div:first-child { flex: 1 1 0; }
+}
+
+/* =========================================================
+   2026/12/04 追加(実機指摘): モーダル/メニュー表示中はフィールド操作系UIを隠す。
+   main.ts の syncFieldUiBlocked() が、モーダル・島メニュー・ステージ選択などが
+   開いている間だけ body.field-ui-blocked を付ける。
+   #mobile-controls / #mobile-action は z-index:25 で島オーバーレイ(20)より手前に
+   描かれるため、島メニューのパネルの上にスティックとはなすボタンが重なって
+   見えていた。display ではなく opacity/visibility で隠すのは、店・戦闘・
+   ステージ選択が inline style の display で付け外しする既存の仕組みと
+   干渉しないため。#orientation-hint(横画面の案内帯)も、メニュー表示中は
+   通貨表示やメニュー見出しに被るので一緒に隠す。
+========================================================= */
+body.field-ui-blocked #mobile-controls,
+body.field-ui-blocked #mobile-action,
+body.field-ui-blocked #hud,
+body.field-ui-blocked #orientation-hint {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* =========================================================
+   2026/12/04 追加(実機指摘): ステージ選択のヘッダーを縦持ちの狭幅で崩れないようにする。
+   横向きは既存の配置(「✕ 島にもどる」を全画面ボタンの下へ逃がす等)を変えない。
+   縦持ちでは (1) 上部に横画面の案内帯が来るぶんヘッダーを下げ、
+   (2) ステータスのピルは折り返して2段目に置き、文字が縦に潰れないよう
+   nowrap にし、(3) 右上の全画面ボタンと重なる「✕ 島にもどる」は
+   画面下の空きスペースへ移し、手帳ボードの高さをその分だけ詰める。
+========================================================= */
+@media (max-width: 720px) and (orientation: portrait) {
+  #stage-select-topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    margin-top: 40px;
+  }
+  #stage-select-status-hud {
+    /* 横向き向けの margin-right:126px(戻るボタンの逃げ)は縦では外す。
+       ピル同士が重なって文字が縦書きに潰れる原因になっていた */
+    margin-right: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  #stage-select-status-hud .hud-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 3px 9px;
+  }
+  #stage-select-book-board {
+    height: calc(100vh - 158px);
+    height: calc(100dvh - 158px);
+  }
+  #btn-stage-select-exit {
+    top: auto;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    right: max(12px, env(safe-area-inset-right));
+  }
 }

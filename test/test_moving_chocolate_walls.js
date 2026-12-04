@@ -290,8 +290,10 @@ function resetVmState() {
   check('壁が1つ置ける', !!wall && api.getWalls().length === 1);
   check('壁のグループの初期位置は床下(y=-3.2)',
     wall.group.position.y === -3.2, `y=${wall.group.position.y}`);
-  check('壁の本体・天板・溝がある(グループに本体＋天板の2つ、溝は別メッシュ)',
-    wall.group.children.length === 2 && !!wall.groove);
+  check('壁の本体・天板・溝がある(グループに本体＋天板＋装飾、溝は別メッシュ)',
+    wall.group.children.length > 2 && !!wall.groove);
+  check('壁の装飾に板チョコのパネル(0x5a3016)がある',
+    wall.group.children.some((ch) => ch.material && ch.material.opts && ch.material.opts.color === 0x5a3016));
   check('壁の天板はチョコ色(0x7b4a21)', wall.group.children[1].material.opts.color === 0x7b4a21);
   check('床の溝はダークチョコ色(0x3a1c0c)', wall.groove.material.opts.color === 0x3a1c0c);
   check('溝は床のすぐ上(y=0.04)', wall.groove.position.y === 0.04);

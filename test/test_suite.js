@@ -1816,14 +1816,17 @@ test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控え�
 
 // 2026/12/03 変更(cq): ステージ1〜3も新式の導入に載せたため、対象は「ステージ1以降」になった。
 // 登場は entranceStageNo(ステージ10のEXボスは元のボスの baseStage)で呼ぶ。
-// ボスの会話のあとはパーティの反応(startPartyReaction)を挟み、カメラの復帰と戦闘開始は finishIntro に移った。
+// ボスの会話が終わったら、カメラの復帰と戦闘開始は finishIntro が行う。
+// 2026/12/04 変更(ユーザー決定): パーティの話・反応(戦闘開始時の仲間の一言会話)は
+// 廃止した。会話のあとは一言を挟まず直接 finishIntro へ進む。
 // 2026/12/03 変更(dc): 戦闘開始時のローディングのため、導入セットアップ全体が
 // beginBattleWithLoading のコールバックの中に入った(順番はそのまま)。
 test('ステージ1以降のボスは戦闘画面上の登場カット後に会話と操作を開始する', () => {
   const ui = readSrc('js/battle-ui.ts');
   const start = ui.slice(ui.indexOf('function startBattle('), ui.indexOf('function triggerStoryBattleCutscene'));
   assert.match(start, /if \(stageNo >= 1\) \{[\s\S]*?beginBattleWithLoading\(\(\) => \{\s*actuallyStartBattle\(enemy, true\);[\s\S]*?playBossEntranceCinematic\(bossMesh, entranceStageNo, afterEntrance\)/);
-  assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*(?:if \(dialogueBox\)[^\n]*\n\s*)?startPartyReaction\(\);/);
+  assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*(?:if \(dialogueBox\)[^\n]*\n\s*)?finishIntro\(\);/);
+  assert.ok(!start.includes('startPartyTalk') && !start.includes('startPartyReaction'), '仲間の一言会話(パーティの話・反応)は挟まない');
   assert.match(start, /const finishIntro = \(\) => \{\s*\(window as any\)\.onDialogueLineShown = undefined;\s*if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
   const effects = readSrc('js/battle-effects.ts');
   assert.match(effects, /9:\s*\{ caption: '深海の玉座から、カニロードが立ち上がる',[^\n]*motion: 'deep'/);

@@ -952,34 +952,6 @@ function findModelFor(fighter: Fighter): any {
   return window.allyModels.find((m: any) => m && m.userData && m.userData.fighter === fighter);
 }
 
-/** ボス戦の会話演出(2026/12/02 追加): 会話中に画面の下に出すパーティの並び(先頭3人)。 */
-function renderBossPartyTalkRow(): void {
-  const row = document.getElementById('boss-party-talk-row');
-  if (!row) return;
-  const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters().slice(0, 3) : [];
-  const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
-  row.innerHTML = fighters.map((f: Fighter) => {
-    const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
-    return `<div class="boss-party-talk-member" data-name="${esc(f.name || '')}">
-      ${iconUrl ? `<img src="${esc(iconUrl)}" alt="">` : ''}
-      <div class="boss-party-talk-name">${esc(f.name || '')}</div>
-    </div>`;
-  }).join('');
-}
-
-/**
- * ボス戦の会話演出(2026/12/02 追加): パーティの話の最中、いま話している人だけ前に出す。
- * 会話の行が変わるたびに story.ts のフック(onDialogueLineShown)から呼ばれる。
- */
-function highlightBossPartyTalkRow(speaker: string): void {
-  const row = document.getElementById('boss-party-talk-row');
-  if (!row) return;
-  row.querySelectorAll('.boss-party-talk-member').forEach((el) => {
-    const member = el as HTMLElement;
-    member.classList.toggle('speaking', (member.dataset.name || '') === speaker);
-  });
-}
-
 /**
  * ボス導入会話の演出(2026/12/03 追加): 会話の行が変わるたび、話している人に
  * カメラをドアップで寄せる(行単位の話者切り替え)。ボスが話すときはボスの3Dモデル、
@@ -1076,19 +1048,22 @@ function startBattle(enemy: BattleEnemy): void {
         beginBattleWithLoading(() => {
         actuallyStartBattle(enemy, true);
         triggerStoryBattleCutscene(stageNo, 'intro', (enemy as any).enemyTypeIdx);
-        // 2026/12/02 追加(ボス戦の会話演出): 叫び・紙の窓・パーティの話を、それぞれ独立した
+        // 2026/12/02 追加(ボス戦の会話演出): 叫び・紙の窓を、それぞれ独立した
         // 場面にする(1〜16・101・102・104。ステージ10はEXボスのみ短い導入)。
-        // 流れは「登場演出 → 叫び → パーティの話 → ボスの会話 → パーティの反応」。
+        // 流れは「登場演出 → 叫び → ボスの会話 → 戦闘開始」。
         // 1つずつ別々に動くので、どれか1つだけ直すときも他に触らない。
         // 2026/12/03 変更: ステージ1〜3も新式に載せた(以前は旧式の会話モーダルだけだった)。
-        // EXボスは繰り返し戦う相手なので、パーティの話・叫びは無く、登場演出＋ボスの一行だけ。
+        // EXボスは繰り返し戦う相手なので、叫びは無く、登場演出＋ボスの一行だけ。
+        // 2026/12/04 廃止(ユーザー決定): パーティの話・パーティの反応(戦闘開始時に
+        // 仲間が大きな会話窓で汎用の一言を言う演出)は、流れを止めるため取り除いた。
+        // 残すのはボス自身の登場演出・叫び・物語の会話だけ。
         const isBossTalk = !isExBoss && ((stageNo >= 1 && stageNo <= 17) || stageNo === 101 || stageNo === 102 || stageNo === 104);
         const introFlag = isExBoss ? `seenExBossIntro_${(enemy as any).exIdx}` : `seenBossIntro_stage${currentStageNo}`;
         const alreadySeen = typeof window.storyFlags !== 'undefined' && !!window.storyFlags[introFlag];
         // EXボスは元のボスの登場プロフィールを使う(強化版でも見た目は元のボス)。
         const entranceStageNo = (isExBoss && typeof EX_STAGES !== 'undefined' && EX_STAGES[(enemy as any).exIdx])
           ? EX_STAGES[(enemy as any).exIdx].baseStage : stageNo;
-        // (4)終わり: 会話が終わったらカメラを戻して戦闘開始。
+        // (3)終わり: 会話が終わったらカメラを戻して戦闘開始。
         const finishIntro = () => {
           (window as any).onDialogueLineShown = undefined;
           if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
@@ -1112,50 +1087,14 @@ function startBattle(enemy: BattleEnemy): void {
             startAfterRoar();
           }
         };
-        // (3)ボスの会話: 会話窓だけ紙の形にしてパッと広げる。パーティの並びはもう無いので窓は下の定位置。
+        // (2)ボスの会話: 会話窓だけ紙の形にしてパッと広げる。窓は下の定位置。
+        // 会話が終わったら仲間の一言は挟まず、そのまま戦闘開始へ進む。
         const startBossDialogue = () => {
           const dialogueBox = document.getElementById('dialogue-box');
           if (isBossTalk && dialogueBox) dialogueBox.classList.add('boss-talk');
           window.showDialogueOnce(introFlag, lines, () => {
             if (dialogueBox) dialogueBox.classList.remove('boss-talk');
-            startPartyReaction();
-          });
-        };
-        // (3.5)パーティの反応(2026/12/03 追加): ボスの会話のあと、パーティが短く反応する。
-        // 動画の「ボスがしゃべる→カメラがパーティに切り替わり仲間が反応する」の流れ。
-        const startPartyReaction = () => {
-          const reactionLines = (isBossTalk && typeof window.getBossPartyReactionLines === 'function')
-            ? window.getBossPartyReactionLines(stageNo) : [];
-          if (!reactionLines.length) { finishIntro(); return; }
-          const dialogueBox = document.getElementById('dialogue-box');
-          const partyRow = document.getElementById('boss-party-talk-row');
-          if (dialogueBox) dialogueBox.classList.add('boss-talk-raised');
-          if (partyRow) { renderBossPartyTalkRow(); partyRow.style.display = 'flex'; }
-          window.showDialogue(reactionLines, () => {
-            if (dialogueBox) dialogueBox.classList.remove('boss-talk-raised');
-            if (partyRow) {
-              partyRow.classList.add('leaving');
-              setTimeout(() => { partyRow.style.display = 'none'; partyRow.classList.remove('leaving'); }, 250);
-            }
             finishIntro();
-          });
-        };
-        // (2)パーティの話: 並びが下から出てきて、話す人が1人ずつ前に出る。終わったら並びは引っ込む。
-        const startPartyTalk = () => {
-          const partyTalkLines = (isBossTalk && typeof window.getBossPartyTalkLines === 'function')
-            ? window.getBossPartyTalkLines(stageNo) : [];
-          if (!partyTalkLines.length) { startBossDialogue(); return; }
-          const dialogueBox = document.getElementById('dialogue-box');
-          const partyRow = document.getElementById('boss-party-talk-row');
-          if (dialogueBox) dialogueBox.classList.add('boss-talk-raised');
-          if (partyRow) { renderBossPartyTalkRow(); partyRow.style.display = 'flex'; }
-          window.showDialogue(partyTalkLines, () => {
-            if (dialogueBox) dialogueBox.classList.remove('boss-talk-raised');
-            if (partyRow) {
-              partyRow.classList.add('leaving');
-              setTimeout(() => { partyRow.style.display = 'none'; partyRow.classList.remove('leaving'); }, 250);
-            }
-            startBossDialogue();
           });
         };
         const afterEntrance = () => {
@@ -1165,11 +1104,10 @@ function startBattle(enemy: BattleEnemy): void {
             startRound();
             return;
           }
-          // 2026/12/03 追加: 会話の行が変わるたび、話している人を光らせると同時に
-          // その人の3Dモデルへカメラをドアップで寄せる(行単位の話者切り替え)。
+          // 2026/12/03 追加: 会話の行が変わるたび、話している人の3Dモデルへ
+          // カメラをドアップで寄せる(行単位の話者切り替え)。
           const bossName = (enemy as any)?.type?.name || '';
           (window as any).onDialogueLineShown = (speaker: string) => {
-            highlightBossPartyTalkRow(speaker);
             focusCameraOnDialogueSpeaker(speaker, bossName);
           };
           // 2026/12/04 追加(ec): ステージ9の導入では、カニロードの甲羅の上で
@@ -1179,11 +1117,12 @@ function startBattle(enemy: BattleEnemy): void {
             window.beginStage9ParasiteScene();
           }
           // (1)叫び: 登場演出のあと、ボスがのけぞって叫ぶだけの短い場面。
+          // 終わったら仲間の一言は挟まず、ボスの会話へ進む。
           if (isBossTalk && typeof window.playBossRoarCinematic === 'function') {
             const roarMesh = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
-            window.playBossRoarCinematic(roarMesh, startPartyTalk);
+            window.playBossRoarCinematic(roarMesh, startBossDialogue);
           } else {
-            startPartyTalk();
+            startBossDialogue();
           }
         };
         const bossMesh = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
@@ -1477,6 +1416,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
   // 捕獲時の豆知識の保留も同様に新しい戦闘のたびリセットする (2026/12/02 追加)
   if (typeof pendingCaptureKnowledge !== 'undefined') pendingCaptureKnowledge.length = 0;
+  // 2026/12/04 追加: 豆知識を積んだ種族名の控えと、前戦闘のリザルトで見せた種族の控えも戻す
+  if (typeof pendingCaptureKnowledgeNames !== 'undefined') pendingCaptureKnowledgeNames.length = 0;
+  (window as any).lastBattleKnowledgeShownNames = [];
   // 状態異常・バフのリセット (前回のバトルの束縛・攻撃力低下・ぼうぎょ↓・すばやさ↓・毒・やけどなどを持ち越さない)
   // 2026/12/04 変更(段階4 C-2): 敵側も味方と同じく専用関数(resetEnemyBattleStatus)に集約した。
   // 入口(通常・ボス・トレーナー・ボスラッシュ・ムキムキマン挑戦)はすべて actuallyStartBattle を
@@ -2060,7 +2002,7 @@ function showBattleVictoryResults(onDone: () => void): void {
 
   const modal = document.getElementById('battle-victory-modal');
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  if (!modal || !fighters.length) { onDone(); return; }
+  if (!modal || !fighters.length) { (window as any).lastBattleKnowledgeShownNames = []; onDone(); return; }
   // 2026/11/11 追加: 勝利したら味方が全員カメラの方へ向き直って、にっこり顔になる
   (window.allyModels || []).forEach((model: any) => {
     if (!model || !model.userData) return;
@@ -2110,6 +2052,10 @@ function showBattleVictoryResults(onDone: () => void): void {
   const knowledgeEl = document.getElementById('battle-victory-knowledge');
   const knowledgeLines = (typeof pendingCaptureKnowledge !== 'undefined') ? pendingCaptureKnowledge.slice() : [];
   if (typeof pendingCaptureKnowledge !== 'undefined') pendingCaptureKnowledge.length = 0;
+  // 2026/12/04 追加: このリザルトで豆知識を見せる種族を控えておく。戦闘終了後に続く
+  // 図鑑登録ポップアップ(showDexNewRegistration)が、同じ豆知識を繰り返さないようにするため。
+  (window as any).lastBattleKnowledgeShownNames = (typeof pendingCaptureKnowledgeNames !== 'undefined') ? pendingCaptureKnowledgeNames.slice() : [];
+  if (typeof pendingCaptureKnowledgeNames !== 'undefined') pendingCaptureKnowledgeNames.length = 0;
   if (knowledgeEl) {
     if (knowledgeLines.length > 0) {
       knowledgeEl.innerHTML = knowledgeLines.map((line: string) =>

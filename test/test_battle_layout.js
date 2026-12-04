@@ -330,6 +330,31 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('チュートリアルのヒント吹き出しは画面幅に収める', /body #battle-tutorial-hint \{\s*max-width: calc\(100vw - 24px\);/.test(portraitNarrow));
     check('横画面の見た目は変えない(コマンド群の絶対配置は基本ルールに残っている)', /#battle-actions \{\s*position: absolute;\s*right: 14px;\s*bottom: 84px;/.test(cssSrc));
 
+    // 2026/12/04 追加: 横画面4人編成でもカードがコマンド群に潜らない / ボスゲージが栄養パネルに被らない(実機報告)
+    console.log('\n--- 横画面4人編成: カードの逃げ場とボスゲージの空き ---');
+    check('下部バーの右の逃げ場(302px)は、通常戦闘の枠つき指定で常時確保されている', /#battle-overlay #battle-bottom-bar \{ padding-right: 302px; \}/.test(cssSrc));
+    check('逃げ場の常時確保は縦画面ブロックより前にある(縦画面では後ろの打ち消しが勝つ)',
+      cssSrc.indexOf('#battle-overlay #battle-bottom-bar { padding-right: 302px; }') > -1 &&
+      cssSrc.indexOf('#battle-overlay #battle-bottom-bar { padding-right: 302px; }') < cssSrc.indexOf('@media (orientation: portrait) and (max-width: 700px)'));
+    check('縦画面では逃げ場を打ち消して余白を詰める(同じ詳細度・後ろの指定)', /#battle-overlay #battle-bottom-bar \{ padding: 4px 6px 8px; \}/.test(portraitNarrow));
+    check('縦画面では栄養パネルの補足文も隠し、パネル下端が敵HPバー(235px)に届かないようにする', /\.battle-nutrition-plan,[\s\S]*?display: none;/.test(portraitNarrow));
+    const gapBlockA = (cssSrc.match(/@media \(min-width: 701px\) and \(max-width: 1100px\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('幅701〜1100px(向き不問)では、敵HPバーを行動順と栄養パネルのあいだの空きに収める',
+      /body #enemy-hp-float \{[^}]*left: calc\(168px \+ \(100vw - 462px\) \/ 2\);/.test(gapBlockA) &&
+      /body #enemy-hp-float\.boss-gauge \{[^}]*width: min\(520px, max\(240px, calc\(100vw - 462px\)\)\);/.test(gapBlockA));
+    const gapBlockB = (cssSrc.match(/@media \(orientation: landscape\) and \(max-width: 700px\) \{\n  body #enemy-hp-float \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('幅700px以下の横画面でも、高さに関係なく同じ空きに収める(432px版)',
+      /left: calc\(138px \+ \(100vw - 432px\) \/ 2\);/.test(gapBlockB) &&
+      /body #enemy-hp-float\.boss-gauge \{[^}]*width: min\(520px, max\(240px, calc\(100vw - 432px\)\)\);/.test(gapBlockB));
+    check('数値確認: 横画面914px幅・4人編成で、カード4枚(各129px+間隔6px)が逃げ場(302px)の左に1列で収まる', 4 * 129 + 3 * 6 <= 914 - 302 - 8, String(4 * 129 + 3 * 6) + ' <= ' + (914 - 302 - 8));
+    check('数値確認: 逃げ場302pxはコマンド群の占有(幅280px+右16px)以上ある', 302 >= 280 + 16);
+    const gaugeRight = (vw) => { const w = Math.min(520, Math.max(240, vw - 462)); return 168 + (vw - 462) / 2 + w / 2; };
+    check('数値確認: ボスゲージの右端が栄養パネル(右12px・幅230px)の左端に届かない(幅914/1024/1100px)',
+      [914, 1024, 1100].every(vw => gaugeRight(vw) < vw - 12 - 230),
+      [914, 1024, 1100].map(vw => Math.round(gaugeRight(vw)) + '<' + (vw - 242)).join(', '));
+    check('数値確認: 幅1150pxなら中央寄せでも被らない(空き方式を1100pxで区切る根拠)', (1150 + 520) / 2 < 1150 - 12 - 230);
+    check('数値確認: 縦画面768px幅では、カード列の上限(768-302=466px)がコマンド群の左端(768-16-280=472px)より左', 768 - 302 < 768 - 16 - 280);
+
     // 2026/12/04 追加: レベルアップ演出の「前 → 後 +増分」が食い違わないこと(実機報告: 67 → 76 +3 と出た)
     console.log('\n--- レベルアップ演出の数値(前→後と+表示の一致) ---');
     ev(`window.__lvFighter = { name: 'テストモンスター', level: 1, exp: 0, hp: 20, maxHp: 20, atk: 5, mp: 30, maxMp: 30, typeRef: { name: 'テストモンスター' } };`);

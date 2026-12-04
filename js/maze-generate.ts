@@ -471,6 +471,8 @@ function removeRemovableWallSegment(handle: MazeRemovableWallHandle): void {
    (理不尽な死にしないため)。敵は当たり判定で止まるだけ。
    見た目は迷宮の壁と同じ作り(createMazeWallSegmentMesh: テーマの形＋wallMat)に、
    チョコの天板と床の溝(壁が出てくる場所の目印)を足したもの。
+   2026/12/04 追加: 両面に板チョコのパネルと垂れチョコの装飾も足し、
+   テーマの壁色のままでも「チョコの壁」と分かる見た目にした。
    配置は resetExploration() から spawnMovingChocolateWallsForStage() が呼ぶ。
    壁の決定は決定的(ステージ番号とフロア回数からの計算)で、シード付き乱数を
    消費しない。乱数の流れを変えて既存の宝箱・敵の配置をずらさないため。
@@ -577,6 +579,10 @@ function spawnMovingChocolateWall(cx: number, cz: number, axis: 'x' | 'z', start
   cap.castShadow = true;
   group.add(cap);
 
+  // 2026/12/04 追加: チョコらしい装飾(板チョコのパネルと垂れチョコ)。
+  // 本体がテーマの壁色のままで「チョコ壁」に見えなかったため、両面に足す。
+  addMovingChocoWallDecorations(group, axis, cell, wallThick, wallH);
+
   // 床の溝(壁が出てくる場所の目印。壁が下がっている間だけ見える)
   const grooveMat = new THREE.MeshStandardMaterial({ color: MOVING_CHOCO_WALL_GROOVE_COLOR, flatShading: true, roughness: 1 });
   const groove = new THREE.Mesh(
@@ -605,6 +611,66 @@ function spawnMovingChocolateWall(cx: number, cz: number, axis: 'x' | 'z', start
   stageDecorations.push(groove);
   movingChocolateWalls.push(wall);
   return wall;
+}
+
+/** 動くチョコ壁の装飾 (2026/12/04 追加)。
+ *  両面に板チョコのパネル(4列×2段、色は2色の交互)と、天板から垂れる
+ *  チョコ(3か所×両面)を足す。本体(テーマの壁)の面が平面である前提は、
+ *  壁ミミックのひび割れ・目と同じ置き方。装飾はすべてグループの子なので
+ *  壁の上下にそのまま付いて動き、当たり判定には関与しない。
+ *  色・長さのばらつきは添字からの決定的な計算で、乱数は使わない。 */
+function addMovingChocoWallDecorations(group: any, axis: 'x' | 'z', cell: number, wallThick: number, wallH: number): void {
+  const panelMats = [0x5a3016, 0x673a1a].map(color =>
+    new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.45 }));
+  const dripMat = new THREE.MeshStandardMaterial({ color: MOVING_CHOCO_WALL_CAP_COLOR, flatShading: true, roughness: 0.35 });
+  const faceOff = wallThick / 2 + 0.03; // パネルの中心(面から少しだけ浮かせる)
+  const cols = 4, rows = 2;
+  const panelAlong = (cell / cols) * 0.74;
+  const panelH = wallH * 0.34;
+  for (const side of [-1, 1]) {
+    // 板チョコのパネル
+    for (let row = 0; row < rows; row++) {
+      const y = wallH * (row === 0 ? 0.27 : 0.66);
+      for (let col = 0; col < cols; col++) {
+        const along = -cell / 2 + (col + 0.5) * (cell / cols);
+        const panel = new THREE.Mesh(
+          axis === 'x'
+            ? new THREE.BoxGeometry(0.1, panelH, panelAlong)
+            : new THREE.BoxGeometry(panelAlong, panelH, 0.1),
+          panelMats[(col + row) % 2]!);
+        if (axis === 'x') panel.position.set(side * faceOff, y, along);
+        else panel.position.set(along, y, side * faceOff);
+        panel.castShadow = true;
+        panel.receiveShadow = true;
+        group.add(panel);
+      }
+    }
+    // 天板から垂れるチョコ(細長い帯＋先端のふくらみ)
+    const dripLens = [0.55, 0.9, 0.42];
+    for (let i = 0; i < dripLens.length; i++) {
+      const along = -cell / 4 + i * (cell / 4);
+      const len = dripLens[i]!;
+      const topY = wallH - 0.4;
+      const drip = new THREE.Mesh(
+        axis === 'x'
+          ? new THREE.BoxGeometry(0.09, len, 0.17)
+          : new THREE.BoxGeometry(0.17, len, 0.09),
+        dripMat);
+      if (axis === 'x') drip.position.set(side * (wallThick / 2 + 0.02), topY - len / 2, along);
+      else drip.position.set(along, topY - len / 2, side * (wallThick / 2 + 0.02));
+      drip.castShadow = true;
+      group.add(drip);
+      const tip = new THREE.Mesh(
+        axis === 'x'
+          ? new THREE.BoxGeometry(0.11, 0.13, 0.23)
+          : new THREE.BoxGeometry(0.23, 0.13, 0.11),
+        dripMat);
+      if (axis === 'x') tip.position.set(side * (wallThick / 2 + 0.02), topY - len, along);
+      else tip.position.set(along, topY - len, side * (wallThick / 2 + 0.02));
+      tip.castShadow = true;
+      group.add(tip);
+    }
+  }
 }
 
 /** 壁の当たり判定に重なったプレイヤーを、通路方向へ押し出す(ダメージ無し)。
@@ -866,9 +932,13 @@ const WALL_MIMIC_EYE_OPEN_MS = 550;
 /** 落とし穴: 踏むと落ちる距離(タイルの中心から)・落下アニメの時間 */
 const PITFALL_TRIGGER_DIST = 1.2;
 const PITFALL_FALL_MS = 600;
-/** チョコの川: 流れる速さ(プレイヤーの歩き4.8より遅いので逆らって歩ける)・幅 */
+/** チョコの川: 流れる速さ(プレイヤーの歩き4.8より遅いので逆らって歩ける)・幅
+ *  2026/12/04 変更: 幅を2.2→3.0に広げ、長さも種の2マスから最大4マスまで
+ *  廊下の続く限り広げるようにした(配置の決め方は spawnSurpriseElementsForStage)。 */
 const CHOCO_RIVER_SPEED = 2.2;
-const CHOCO_RIVER_WIDTH = 2.2;
+const CHOCO_RIVER_WIDTH = 3.0;
+/** チョコの川の最大の長さ(セル数)。種になる2マスのペアから前後に広げる上限 */
+const CHOCO_RIVER_MAX_CELLS = 4;
 /** 敵の大群: 入ったら湧くまでの距離・湧く数(ステージ11以降は5体) */
 const SWARM_TRIGGER_DIST = 1.6;
 const SWARM_COUNT_EARLY = 4;
@@ -908,6 +978,10 @@ interface ChocoRiver {
   group: any;
   stripes: any[];
   stripeBase: number[];
+  /** 泡(流れに合わせて小さく上下する)。baseY は基準の高さ、phase はずれ */
+  bubbles: Array<{ mesh: any; baseY: number; phase: number }>;
+  /** 川の全長(ワールド単位)。筋の周回に使う */
+  len: number;
   flowT: number;
   x: number;
   z: number;
@@ -1294,44 +1368,98 @@ function spawnPitfallTreasure(): void {
   console.warn(`[pitfall] 宝箱を置ける場所が無かった(ステージ${stageNo})。`);
 }
 
-/** チョコの川を作る。2マス分の流れるチョコの床。dirSign は流れる向き(1/-1)。 */
-function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -1): ChocoRiver | null {
+/** チョコの川を作る。流れるチョコの床。(cx, cz) は川全体の中心。
+ *  dirSign は流れる向き(1/-1)。cellCount は川の長さ(セル数、2〜4)。
+ *  2026/12/04 変更: 長さを可変にし、見た目も作り込んだ(川底・岸・筋の増量・
+ *  絞りチョコの渦・泡・カカオのかけら)。装飾の配置はすべて添字からの
+ *  決定的な計算で、乱数は使わない(配置のシードをずらさないため)。
+ *  流される範囲(矩形)は川面の広がりそのままで、歩行判定には関与しない。 */
+function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -1, cellCount: number = 2): ChocoRiver | null {
   const scene = (typeof window !== 'undefined') ? window.scene : null;
   if (!scene) return null;
   const cell = typeof window.CELL === 'number' ? window.CELL : 4;
-  const len = cell * 2;
+  const len = cell * cellCount;
   const group = new THREE.Group();
   group.position.set(cx, 0, cz);
+  const alongX = axis === 'x';
+  // 寸法ヘルパー: along=流れ方向の長さ、cross=川幅方向の長さ
+  const box = (along: number, h: number, cross: number): any =>
+    new THREE.BoxGeometry(alongX ? along : cross, h, alongX ? cross : along);
+  const place = (mesh: any, alongPos: number, y: number, crossPos: number): void => {
+    if (alongX) mesh.position.set(alongPos, y, crossPos);
+    else mesh.position.set(crossPos, y, alongPos);
+  };
+
+  // 川底(川面より一回り大きい濃いチョコ。岸の下地にもなる)
+  const bed = new THREE.Mesh(box(len + 0.4, 0.04, CHOCO_RIVER_WIDTH + 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x40240f, flatShading: true, roughness: 0.6 }));
+  place(bed, 0, 0.025, 0);
+  bed.receiveShadow = true;
+  group.add(bed);
   // 川面(つやつやのミルクチョコ)
-  const strip = new THREE.Mesh(
-    new THREE.BoxGeometry(axis === 'x' ? len : CHOCO_RIVER_WIDTH, 0.06, axis === 'x' ? CHOCO_RIVER_WIDTH : len),
+  const strip = new THREE.Mesh(box(len, 0.06, CHOCO_RIVER_WIDTH),
     new THREE.MeshStandardMaterial({ color: 0x6b4226, flatShading: true, roughness: 0.25 }));
-  strip.position.y = 0.04;
+  place(strip, 0, 0.05, 0);
   strip.receiveShadow = true;
   group.add(strip);
-  // 流れる筋(明るいチョコの帯。3本が川の流れに沿って動く)
+  // 岸(両側の少し盛り上がった縁。川らしさを出す土手)
+  const bankMat = new THREE.MeshStandardMaterial({ color: 0x54331a, flatShading: true, roughness: 0.55 });
+  for (const side of [-1, 1]) {
+    const bank = new THREE.Mesh(box(len + 0.2, 0.13, 0.34), bankMat);
+    place(bank, 0, 0.075, side * (CHOCO_RIVER_WIDTH / 2 - 0.08));
+    bank.castShadow = true;
+    bank.receiveShadow = true;
+    group.add(bank);
+  }
+  // 流れる筋(明るいチョコの帯。長さに応じて本数を増やす)
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3f, flatShading: true, roughness: 0.4 });
   const stripes: any[] = [];
   const stripeBase: number[] = [];
-  for (let i = 0; i < 3; i++) {
-    const stripe = new THREE.Mesh(
-      axis === 'x'
-        ? new THREE.BoxGeometry(0.5, 0.03, CHOCO_RIVER_WIDTH * 0.6)
-        : new THREE.BoxGeometry(CHOCO_RIVER_WIDTH * 0.6, 0.03, 0.5),
-      stripeMat);
-    const base = -len / 3 + (i * len) / 3;
+  const stripeCount = Math.max(3, cellCount * 2 - 1);
+  for (let i = 0; i < stripeCount; i++) {
+    const stripe = new THREE.Mesh(box(0.42 + (i % 3) * 0.12, 0.03, CHOCO_RIVER_WIDTH * 0.62), stripeMat);
+    const base = -len / 2 + (i + 0.5) * (len / stripeCount);
     stripeBase.push(base);
-    if (axis === 'x') stripe.position.set(base, 0.08, 0);
-    else stripe.position.set(0, 0.08, base);
+    place(stripe, base, 0.095, 0);
     group.add(stripe);
     stripes.push(stripe);
+  }
+  // 絞りチョコの渦(流れの途中にぽこっと盛り上がった飾り)
+  const swirlMat = new THREE.MeshStandardMaterial({ color: 0x7a4a24, flatShading: true, roughness: 0.35 });
+  const swirlCount = Math.max(1, Math.floor(cellCount / 2));
+  for (let i = 0; i < swirlCount; i++) {
+    const swirl = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.34, 10), swirlMat);
+    place(swirl, -len / 2 + (i + 0.5) * (len / swirlCount), 0.25, i % 2 === 0 ? -0.55 : 0.55);
+    swirl.castShadow = true;
+    group.add(swirl);
+  }
+  // 泡(小さなキャラメル色の丸み。更新側で流れに合わせて上下する)
+  const bubbleMat = new THREE.MeshStandardMaterial({ color: 0xd9a860, flatShading: true, roughness: 0.3 });
+  const bubbles: Array<{ mesh: any; baseY: number; phase: number }> = [];
+  const bubbleCount = cellCount * 2;
+  for (let i = 0; i < bubbleCount; i++) {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.07 + (i % 3) * 0.025, 8, 8), bubbleMat);
+    const alongPos = -len / 2 + ((i * 0.618) % 1) * len + (len / bubbleCount) * 0.5;
+    const crossPos = (((i * 37) % 10) / 10 - 0.5) * (CHOCO_RIVER_WIDTH - 1.1);
+    place(bubble, alongPos, 0.1, crossPos);
+    group.add(bubble);
+    bubbles.push({ mesh: bubble, baseY: 0.1, phase: i * 1.37 });
+  }
+  // カカオのかけら(川面に浮かぶ濃い欠片)
+  const chunkMat = new THREE.MeshStandardMaterial({ color: 0x3a1e0d, flatShading: true, roughness: 0.5 });
+  for (let i = 0; i < cellCount - 1; i++) {
+    const chunk = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.26), chunkMat);
+    place(chunk, -len / 2 + (i + 1) * (len / cellCount), 0.11, i % 2 === 0 ? 0.8 : -0.8);
+    chunk.rotation.y = i * 0.7 + 0.3;
+    chunk.castShadow = true;
+    group.add(chunk);
   }
   scene.add(group);
   stageDecorations.push(group);
   const halfLen = len / 2;
   const halfW = CHOCO_RIVER_WIDTH / 2 + 0.25;
   const rec: ChocoRiver = {
-    group, stripes, stripeBase, flowT: 0,
+    group, stripes, stripeBase, bubbles, len, flowT: 0,
     x: cx, z: cz, axis,
     dirX: axis === 'x' ? dirSign : 0,
     dirZ: axis === 'z' ? dirSign : 0,
@@ -1488,17 +1616,41 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
     }
   }
 
-  // 3 チョコの川(直線廊下2マス)
+  // 3 チョコの川(直線廊下。種の2マスから、同じ向きの廊下が続く限り
+  //    最大 CHOCO_RIVER_MAX_CELLS マスまで広げる。2026/12/04 変更)
   const riverCorridors = findSurpriseRiverCorridors(grid, cols, rows, startR, startC, farR, farC)
     .filter(rc => !usedCells.has(`${rc.r},${rc.c}`) && !usedCells.has(`${rc.r2},${rc.c2}`));
   const riverPick = surprisePick(riverCorridors, stageNo, floorIdx, 23);
   if (riverPick) {
-    usedCells.add(`${riverPick.r},${riverPick.c}`);
-    usedCells.add(`${riverPick.r2},${riverPick.c2}`);
-    const cx = (cellToWorldX(riverPick.c) + cellToWorldX(riverPick.c2)) / 2;
-    const cz = (cellToWorldZ(riverPick.r) + cellToWorldZ(riverPick.r2)) / 2;
+    // 広げられる先は「まっすぐな廊下のセル(同じ向き)」だけ。廊下セルは
+    // スタート・最奥の近くを既に除いてあるので、進行の要所には広がらない。
+    // 落とし穴など先に置いた要素のセル(usedCells)にも広げない。
+    const corridorOrient = new Map<string, string>(
+      findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC)
+        .map(cd => [`${cd.r},${cd.c}`, cd.orient] as [string, string]));
+    const wantOrient = riverPick.axis === 'x' ? 'ew' : 'ns';
+    const stepR = riverPick.axis === 'z' ? 1 : 0;
+    const stepC = riverPick.axis === 'x' ? 1 : 0;
+    let headR = riverPick.r, headC = riverPick.c;   // 種の手前側の端
+    let tailR = riverPick.r2, tailC = riverPick.c2; // 種の奥側の端
+    let cellCount = 2;
+    while (cellCount < CHOCO_RIVER_MAX_CELLS) {
+      const nr = headR - stepR, nc = headC - stepC;
+      if (corridorOrient.get(`${nr},${nc}`) !== wantOrient || usedCells.has(`${nr},${nc}`)) break;
+      headR = nr; headC = nc; cellCount++;
+    }
+    while (cellCount < CHOCO_RIVER_MAX_CELLS) {
+      const nr = tailR + stepR, nc = tailC + stepC;
+      if (corridorOrient.get(`${nr},${nc}`) !== wantOrient || usedCells.has(`${nr},${nc}`)) break;
+      tailR = nr; tailC = nc; cellCount++;
+    }
+    for (let i = 0; i < cellCount; i++) {
+      usedCells.add(`${headR + stepR * i},${headC + stepC * i}`);
+    }
+    const cx = (cellToWorldX(headC) + cellToWorldX(tailC)) / 2;
+    const cz = (cellToWorldZ(headR) + cellToWorldZ(tailR)) / 2;
     const dirSign = ((stageNo + floorIdx) % 2 === 0) ? 1 : -1;
-    spawnChocoRiver(cx, cz, riverPick.axis, dirSign as 1 | -1);
+    spawnChocoRiver(cx, cz, riverPick.axis, dirSign as 1 | -1, cellCount);
   }
 
   // 4 敵の大群(行き止まり)
@@ -1648,14 +1800,21 @@ function updateSurpriseElements(dt: number): void {
 
   // 3 チョコの川(立っていると流される。筋も流れる)
   for (const river of chocoRivers) {
-    const len = (typeof window.CELL === 'number' ? window.CELL : 4) * 2;
+    const len = river.len ?? (typeof window.CELL === 'number' ? window.CELL : 4) * 2;
     river.flowT += dt * CHOCO_RIVER_SPEED * 0.6;
+    // 筋は実際に流される向きへ動かす(2026/12/04 修正: 以前は川の向きに
+    // 関わらず常に+方向へ動いていて、逆流して見える川があった)
+    const flowSign = river.axis === 'x' ? river.dirX : river.dirZ;
     river.stripes.forEach((stripe: any, i: number) => {
       const base = river.stripeBase[i] ?? 0;
-      const along = ((((base + river.flowT) % len) + len) % len) - len / 2;
-      if (river.axis === 'x') stripe.position.set(along, 0.08, 0);
-      else stripe.position.set(0, 0.08, along);
+      const along = ((((base + river.flowT * flowSign) % len) + len) % len) - len / 2;
+      if (river.axis === 'x') stripe.position.set(along, 0.095, 0);
+      else stripe.position.set(0, 0.095, along);
     });
+    // 泡は流れに合わせて小さく上下する
+    for (const b of river.bubbles ?? []) {
+      b.mesh.position.y = b.baseY + Math.sin(river.flowT * 2.2 + b.phase) * 0.025;
+    }
     const drift = chocoRiverDriftAt(river, player.position.x, player.position.z);
     if (drift) {
       if (!river.hintShown) {

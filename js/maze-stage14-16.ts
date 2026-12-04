@@ -1020,6 +1020,12 @@ function setupLateStage(no: number) {
 function setupLateStageFloor1(no: number) {
   // 2026/12/04 変更(eb): ステージ17は迷路ではなく決戦ロード(一本道)。専用の作り方へ分岐する。
   if (no === 17) { setupStage17Road(); return; }
+  // イベントステージ(101〜104)は村のセットアップを通らないため、ここで捕獲回数を回復する。
+  // (他ステージは村セットアップ側で回復している。回復しないと前のステージで使い切ったまま
+  //  イベント限定の敵が捕獲できなくなっていた)
+  if (no >= 101 && no <= 104) {
+    captureUsesLeft = MAX_CAPTURE_USES;
+  }
   const t = lateStageTheme(no);
   currentStageNo = no;
   currentMapMode = 'stage';

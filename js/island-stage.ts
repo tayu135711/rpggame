@@ -1711,8 +1711,19 @@ function selectEventStage(tileEl: HTMLElement): void {
   hero?.classList.add('event-stage-preview');
   const scenePreview = document.getElementById('stage-detail-scene-preview');
   if (scenePreview) {
-    scenePreview.classList.remove('has-image');
-    scenePreview.style.backgroundImage = 'none';
+    // 他ステージと同じ3Dジオラマを表示する(以前はグラデーションのみで、実機で「空」に見えた)。
+    // 99=オアシスは海賊章の拠点なので、101(難破船)のテーマ・敵で描く。
+    // (ジオラマ関数は selectStage 内で定義され window 経由で公開されるため、同じ参照方法を使う)
+    const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
+      ? (window as any).getStagePreviewDioramaUrl(99)
+      : null;
+    if (diorama) {
+      scenePreview.style.background = `linear-gradient(90deg, rgba(18,12,20,.45), rgba(18,12,20,.05)), url('${diorama}') center/cover no-repeat`;
+      scenePreview.classList.add('has-image');
+    } else {
+      scenePreview.classList.remove('has-image');
+      scenePreview.style.backgroundImage = 'none';
+    }
     scenePreview.innerHTML = '<span>実りのオアシス島 / 3Dイベントステージ</span>';
   }
   const art = document.getElementById('stage-preview-art');
@@ -2106,10 +2117,11 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
   15: [48, 46], // ほしがきの砂漠: 高野豆腐将軍, 干し柿ゴーレム
   16: [51, 49], // 龍のひげ飴の谷: 龍のひげ飴の精, 杏仁豆腐の精
+  99: [56, 59],  // 実りのオアシス: カビパン海賊, カビカビ船長(101のテーマで描く)
   101: [56, 57], // カビた難破船
   102: [61, 62], // 忘れられた倉庫
   103: [30, 31], // おかし工房の市場
-  104: [18, 19], // 星くず宇宙ステーション
+  104: [43, 44], // 星くず宇宙ステーション: いちごかき氷の精, ソフトクリームスライム
 };
 
 // 2026/11/17 追加: 「そのステージにモンスターが住んでいる」感じを出すための群れ(手前の2体のうしろに並ぶ)。
@@ -2131,6 +2143,11 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   14: [43, 44, 43],
   15: [46, 47, 46],
   16: [49, 50, 49],
+  99: [56, 57, 58],
+  101: [56, 57, 58],
+  102: [61, 62, 63],
+  103: [30, 32, 33, 34],
+  104: [43, 44, 14, 15],
 };
 
 // 2026/11/25: 敵が「ばらばらに置かれた」印象にならないよう、ステージごとに
@@ -2354,8 +2371,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     scene.add(dir);
 
     // ステージごとのマップ背景(床 + 壁)
+    const themeNo = stageNo === 99 ? 101 : stageNo;
     const theme = (typeof (window as any).MAZE_VISUAL_THEMES !== 'undefined')
-      ? (window as any).MAZE_VISUAL_THEMES[stageNo] || (window as any).MAZE_VISUAL_THEMES[1]
+      ? (window as any).MAZE_VISUAL_THEMES[themeNo] || (window as any).MAZE_VISUAL_THEMES[1]
       : null;
     const floorColor = theme?.floor || 0xdd88aa;
     const wallColor = theme?.wall || 0xbb5577;

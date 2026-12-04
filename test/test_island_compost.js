@@ -127,7 +127,7 @@ check('確認後に対象の仲間だけがボックスから消え、丘が成�
 
 vm.runInContext('restoreCompostSaveState({ growth: 6, berries: 2, nuts: 1 })', context);
 check('丘の成長と食材在庫をセーブ状態から復元できる',
-  JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 6, berries: 2, nuts: 1 }));
+  JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 6, berries: 2, nuts: 1, festivalFruits: 0 }));
 // 2026/12/02 に、たい肥の丘の画面(モーダル・丘の絵)は削除され、残りは数値の仕組みだけになった。
 // 段階の確認は、画面ではなく復元された成長度から割り出す形に合わせる。
 check('成長段階は復元された成長度から割り出せる(丘の画面は持たない)',
@@ -135,7 +135,7 @@ check('成長段階は復元された成長度から割り出せる(丘の画面
 vm.runInContext('restoreCompostSaveState({ growth: 10, berries: 4, nuts: 3 })', context);
 check('最大段階も数値として復元される',
   vm.runInContext('getCompostStage()', context) === 4
-  && JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 10, berries: 4, nuts: 3 }));
+  && JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 10, berries: 4, nuts: 3, festivalFruits: 0 }));
 check('画面切り替えに歩く食べ物の演出を用意する',
   html.includes('id="scene-transition-screen"') && html.includes('scene-walker-rice')
   && html.includes('scene-walker-carrot') && html.includes('scene-walker-fish')

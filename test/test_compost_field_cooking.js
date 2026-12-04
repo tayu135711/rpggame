@@ -138,13 +138,13 @@ check('収穫物が料理の画面で見える数として返る',
 // (6) 畑の状態のセーブ・復元と旧セーブ互換
 compost(`restoreFieldSaveState({ crop: 'nuts', vegetable: 5, herb: 2 })`);
 check('畑の状態をセーブ・復元できる',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: 'nuts', vegetable: 5, herb: 2 }));
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: 'nuts', vegetable: 5, herb: 2, melon: 0 }));
 compost(`restoreFieldSaveState({})`);
 check('畑の項目が無い旧セーブでも初期値で復元できる',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0 }));
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0, melon: 0 }));
 compost(`restoreFieldSaveState(null)`);
 check('畑の状態が null でも壊れない',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0 }));
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0, melon: 0 }));
 check('セーブに畑の項目(field)が任意項目として追加されている',
   saveSource.includes('field?: FieldSaveState') && saveSource.includes('getFieldSaveState()')
   && saveSource.includes('restoreFieldSaveState(data.field'));

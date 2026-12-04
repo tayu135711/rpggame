@@ -23,9 +23,20 @@
   ゲームロジックの正しさ(状態遷移・報酬・解放・セーブ往復)。
   戦闘は勝敗が決まるよう条件を整える(戦闘速度を上げる、敵のHPを見て
   捕獲タイミングを決める)が、ダメージ計算・勝敗判定・捕獲判定は実物を使う。
-  乱数は種を固定するが、敵の徘徊などで消費量が実行ごとにずれるため、
-  捕獲は「タケオの削りだけで敵HP55%以下まで弱らせ、主人公は毎ターン捕獲を
-  試す+残り回数の範囲で再試行する」形にして、確率のブレで落ちないようにしている。
+  乱数は種を固定するが、敵の徘徊や演出が実時間で乱数を消費するため、
+  捕獲判定に届く乱数の並びは実行ごとにずれる。そこで捕獲は次の2段構えで
+  決定化する(どちらもゲーム本体・捕獲確率・捕獲処理は実物のまま):
+    1. 捕獲判定の乱数だけをテスト側で成功側に固定する。Math.random を包み、
+       「直接の呼び出し元が executeCapture」の呼び出しだけ 0 を返す
+       (確率計算・仲間生成・図鑑記録はすべて実物を通る)。
+    2. 削り役のタケオ(ゲストNPC・AIが通常攻撃のみ)の攻撃力を捕獲戦闘の
+       あいだだけ小さくし、一撃で捕獲の窓(HP55%以下)を飛び越えて倒す
+       事故を構造的に無くす。捕獲が済んだら攻撃力は元に戻す。
+  以前は「タケオの削り+主人公が毎ターン試行+最大4戦の再試行」だけに頼って
+  おり、投げが1回も発生しない戦闘や全投げ失敗が重なると落ちていた
+  (GitHub Actions でも実際に1回失敗した)。
+  村チュートリアルの操作も、固定秒の sleep では遅れて開いた会話にキーが
+  食われて店が開かない事故があったため、状態を見て押し直す方式にしている。
 */
 const fs = require('fs');
 const path = require('path');
@@ -550,19 +561,40 @@ async function driveBattle(plan, timeoutMs = 300000) {
       await sleep(650); // ドア遷移の暗転(vtBusy)が終わるまで待つ
     };
     const vtStand = (t, dz = 0) => ev(`player.position.set(${t.x}, 0, ${t.z + dz});`);
+    // 状態ベースの村インタラクト(フレーク対策): 固定秒の sleep だけだと、
+    // 遅れて開いた会話にZキーが食われて対象が発火しないことがある
+    // (実際に「どうぐやが開かない→チュートリアル未完了→ゲートで詰む」が発生した)。
+    // 「会話が開いていたら送る / 閉じていたら対象の前でキーを押し直す」を、
+    // 目的の状態になるまで繰り返す。
+    const vtInteractUntil = async (condExpr, getTarget, dz = 0, timeoutMs = 30000) => {
+      const t0 = Date.now();
+      for (;;) {
+        if (ev(condExpr)) return true;
+        if (Date.now() - t0 > timeoutMs) return ev(condExpr);
+        if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
+          ev(`advanceDialogue();`);
+          await sleep(150);
+          continue;
+        }
+        const t = getTarget();
+        if (!t) { await sleep(200); continue; }
+        vtStand(t, dz);
+        await vtPress();
+      }
+    };
     // どうぐやに入る
-    let door = ev(`vtTargets.find(t => t.label === 'どうぐやに はいる')`);
-    vtStand(door); await vtPress(); await sleep(500);
+    await vtInteractUntil(`player.position.x > 40`,
+      () => ev(`vtTargets.find(t => t.label === 'どうぐやに はいる')`));
     check('どうぐやの中に入る', ev(`window.player.position.x > 40`), () => `x=${ev('player.position.x')}`);
-    const shopTarget = ev(`vtTargets.find(t => t.label === 'どうぐを みる')`);
-    vtStand(shopTarget, 1.3); await vtPress(); await sleep(300);
+    await vtInteractUntil(`typeof vtShopOpen !== 'undefined' && vtShopOpen === true`,
+      () => ev(`vtTargets.find(t => t.label === 'どうぐを みる')`), 1.3);
     check('どうぐやを開くと初回サービスできずぐすり+3',
       ev(`vtShopOpen === true && consumables.potion >= 3 && openedChestIds.has('tutorial:village1:shop')`),
       () => `potion=${ev('consumables.potion')}`);
     ev(`vtCloseShop();`);
     // 外へ出る
-    const exit1 = ev(`vtTargets.find(t => t.label === 'そとへ でる' && t.x < 80)`);
-    vtStand(exit1); await vtPress(); await sleep(500);
+    await vtInteractUntil(`player.position.x < 40`,
+      () => ev(`vtTargets.find(t => t.label === 'そとへ でる' && t.x < 80)`));
     check('村の外へ戻る', ev(`window.player.position.x < 40`), () => `x=${ev('player.position.x')}`);
     // おばあさんの家(民家A)に入って宝箱を開ける。
     // 入口は店以外の家が複数あるので、入った先と宝箱の距離で民家Aを特定する
@@ -592,6 +624,16 @@ async function driveBattle(plan, timeoutMs = 300000) {
     check('魚の実習で胃袋にタンパク質が入る',
       ev(`getNutritionBuffer().includes('protein') && storyFlags.tutorialFishPracticeDone === true`),
       () => ev(`JSON.stringify(getNutritionBuffer())`));
+    // チュートリアル完了フラグが立つまで会話を捌きながら待つ
+    // (villageGateBlocked() は未完了時にタケオの会話を始める副作用があるので、
+    //  ポーリングでは直接フラグを見る。完了処理は毎フレームの vtTutorialTick が行う)
+    {
+      const deadline = Date.now() + 30000;
+      while (!ev(`openedChestIds.has('tutorial:village1:done')`) && Date.now() < deadline) {
+        await drainDialogues(4000);
+        await sleep(200);
+      }
+    }
     check('村チュートリアルが完了し、ゲートが開く', ev(`villageGateBlocked() === false && openedChestIds.has('tutorial:village1:done')`));
     // 家を出る
     const exit2 = ev(`vtTargets.find(t => t.label === 'そとへ でる')`);
@@ -599,6 +641,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
 
     /* ===== ゲート → 1階 ===== */
     console.log('\n[1階へ]');
+    await drainDialogues(15000); // 残っている会話があるとゲート確認が出ないので先に捌く
     ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
     await waitFor('ゲートの確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
     click('#btn-generic-confirm-yes');
@@ -622,6 +665,26 @@ async function driveBattle(plan, timeoutMs = 300000) {
 
     /* ===== 戦闘2: 捕獲 ===== */
     console.log('\n[戦闘2: 捕獲]');
+    // 捕獲判定の乱数だけを成功側に固定するラッパを入れる(この区間だけ)。
+    // 直接の呼び出し元フレームが executeCapture の Math.random だけ 0 を返し、
+    // それ以外(ダメージ・AI・演出・レアリティ抽選)は通常の種つき乱数に流す。
+    // 呼び出し元で判定するのは、捕獲演出(お弁当箱シネマティック)中の乱数が
+    // 非同期スタック経由で executeCapture を「祖先に」含んでしまうため
+    // (単純な includes 判定だと演出の乱数まで固定されてしまう)。
+    ev(`(() => {
+      const base = Math.random;
+      window.__e2eCapturePinBase = base;
+      window.__e2eCapturePinCount = 0;
+      Math.random = () => {
+        const frames = ((new Error().stack) || '').split('\\n');
+        // frames[0]=Error, frames[1]=このラッパ自身, frames[2]=直接の呼び出し元
+        if (frames[2] && frames[2].includes('executeCapture')) {
+          window.__e2eCapturePinCount++;
+          return 0;
+        }
+        return base();
+      };
+    })()`);
     let capturedName = null;
     for (let attempt = 0; attempt < 4 && !capturedName; attempt++) {
       const target = ev(`(() => {
@@ -641,8 +704,20 @@ async function driveBattle(plan, timeoutMs = 300000) {
       const usesBefore = ev(`(typeof captureUsesLeft !== 'undefined') ? captureUsesLeft : null`);
       ev(`player.position.set(${target.x}, 0, ${target.z});`);
       await waitForBattleStart('捕獲用の戦闘が始まる', 30000);
+      // 削り役のタケオ(ゲストNPC)の攻撃力を小さくし、一撃で捕獲の窓
+      // (HP55%以下)を飛び越えて倒す事故を無くす。1階の敵は最大HP42以上で
+      // 窓の下限は23HPあり、弱めたタケオの最大ダメージ(会心でも約12)は
+      // それに届かない。元の攻撃力は控えておき、捕獲が済んだら戻す。
+      ev(`if (typeof takeoFighter !== 'undefined' && takeoFighter) {
+        window.__e2eTakeoOrigAtk = takeoFighter.atk;
+        takeoFighter.atk = 2;
+      }`);
       await driveBattle((snap) => {
-        if (snap.pendingRecruits > 0) return '#btn-defend'; // 捕獲済みなら終わるまで守る
+        if (snap.pendingRecruits > 0) {
+          // 捕獲済みなら、タケオの攻撃力を戻して残りの敵を片付ける
+          ev(`if (typeof takeoFighter !== 'undefined' && takeoFighter && typeof window.__e2eTakeoOrigAtk === 'number') takeoFighter.atk = window.__e2eTakeoOrigAtk;`);
+          return '#btn-defend'; // 捕獲済みなら終わるまで守る
+        }
         if (!snap.activeIsTrainer) return '#btn-defend'; // 仲間は守って余計なダメージを入れない
         if (snap.enemyHpPct !== null && snap.enemyHpPct <= 0.55) {
           // 弱ったら捕獲(タケオの追撃で倒れる前に毎ターン試す)。
@@ -659,9 +734,12 @@ async function driveBattle(plan, timeoutMs = 300000) {
       console.log(`  [捕獲 ${attempt + 1}回目] 対象=${target.name} 捕獲の残り回数 ${usesBefore}->${ev(`(typeof captureUsesLeft !== 'undefined') ? captureUsesLeft : null`)} 結果=${capturedName || 'なし'}`);
       if (!capturedName) await drainDialogues(10000);
     }
-    check('敵を捕獲して仲間(またはボックス)に入る', !!capturedName, `captured=${capturedName}`);
+    check('敵を捕獲して仲間(またはボックス)に入る', !!capturedName,
+      `captured=${capturedName} pin発動=${ev(`window.__e2eCapturePinCount || 0`)}回`);
     check('捕獲が図鑑側の記録にも残る',
       !!capturedName && ev(`typeof caughtMonsters !== 'undefined' ? caughtMonsters.has(${JSON.stringify(capturedName)}) : discoveredMonsters.has(${JSON.stringify(capturedName)})`));
+    // 捕獲区間が終わったので乱数の固定を解除し、通常の種つき乱数に戻す
+    ev(`if (window.__e2eCapturePinBase) { Math.random = window.__e2eCapturePinBase; window.__e2eCapturePinBase = null; }`);
 
     /* ===== 2階 → ボスの間 → ボス戦 ===== */
     console.log('\n[2階 → ボス戦]');

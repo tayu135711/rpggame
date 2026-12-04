@@ -341,6 +341,7 @@ function mountEventGardenQuestHud(): void {
       <strong class="event-garden-quest-title">実りのオアシス ― 難破船・倉庫・星くず宇宙ステーション</strong>
       <div id="event-garden-quest-status" aria-live="polite"></div>
       <div class="event-garden-quest-rewards">海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫・市場・宇宙ステーション 各3 / 5 / 10回で追加報酬</div>
+      <div class="event-garden-quest-rewards">各章をクリアすると「まつりの実り」がもらえるよ。島のおまつりの特別屋台での交換や、畑の限定作物「星くずメロン」の肥料に使えるよ</div>
     `;
     document.body.appendChild(hud);
     eventGardenQuestHud = hud;
@@ -1257,42 +1258,45 @@ function enterEventSpaceStation(): void {
  * 戦闘後の流れ(maze-stage14-16.ts の runEventWreckFinale / runEventWarehouseFinale)から呼ばれる。表示用のメッセージを返す。
  */
 function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'market'): { firstClear: boolean; messages: string[] } {
+  // 2026/12/04 追加(イベント連動): 全章共通で、クリア報酬に共通素材「まつりの実り」を足す。
+  // 初回5こ・周回2こ・マイルストーン(3/5/10回)で+3こ。おまつりの特別屋台と畑の
+  // 限定作物(星くずメロン)の肥料に使う素材で、「周回→素材→交換・育成」の循環を作る。
   const tables = {
     wreck: {
       label: '難破船', clearsKey: 'wreckClears', claimedKey: 'claimedWreckMilestones',
-      first: { coins: 1200, berries: 6, nuts: 5 }, repeat: { coins: 400, berries: 2, nuts: 1 },
+      first: { coins: 1200, berries: 6, nuts: 5, festivalFruits: 5 }, repeat: { coins: 400, berries: 2, nuts: 1, festivalFruits: 2 },
       milestones: [
-        { count: 3, coins: 600, berries: 4, nuts: 3 },
-        { count: 5, coins: 1200, berries: 6, nuts: 5 },
-        { count: 10, coins: 3000, berries: 12, nuts: 10 },
+        { count: 3, coins: 600, berries: 4, nuts: 3, festivalFruits: 3 },
+        { count: 5, coins: 1200, berries: 6, nuts: 5, festivalFruits: 3 },
+        { count: 10, coins: 3000, berries: 12, nuts: 10, festivalFruits: 3 },
       ],
     },
     warehouse: {
       label: '倉庫', clearsKey: 'warehouseClears', claimedKey: 'claimedWarehouseMilestones',
-      first: { coins: 1800, berries: 8, nuts: 6 }, repeat: { coins: 600, berries: 3, nuts: 2 },
+      first: { coins: 1800, berries: 8, nuts: 6, festivalFruits: 5 }, repeat: { coins: 600, berries: 3, nuts: 2, festivalFruits: 2 },
       milestones: [
-        { count: 3, coins: 900, berries: 5, nuts: 4 },
-        { count: 5, coins: 1800, berries: 8, nuts: 6 },
-        { count: 10, coins: 4500, berries: 15, nuts: 12 },
+        { count: 3, coins: 900, berries: 5, nuts: 4, festivalFruits: 3 },
+        { count: 5, coins: 1800, berries: 8, nuts: 6, festivalFruits: 3 },
+        { count: 10, coins: 4500, berries: 15, nuts: 12, festivalFruits: 3 },
       ],
     },
     // 2026/12/03 追加(cp): 第3章「おかし工房の市場」。倉庫と宇宙ステーションの間の規模。
     market: {
       label: '市場', clearsKey: 'marketClears', claimedKey: 'claimedMarketMilestones',
-      first: { coins: 2100, berries: 9, nuts: 7 }, repeat: { coins: 700, berries: 3, nuts: 2 },
+      first: { coins: 2100, berries: 9, nuts: 7, festivalFruits: 5 }, repeat: { coins: 700, berries: 3, nuts: 2, festivalFruits: 2 },
       milestones: [
-        { count: 3, coins: 1050, berries: 5, nuts: 4 },
-        { count: 5, coins: 2100, berries: 9, nuts: 7 },
-        { count: 10, coins: 5250, berries: 18, nuts: 14 },
+        { count: 3, coins: 1050, berries: 5, nuts: 4, festivalFruits: 3 },
+        { count: 5, coins: 2100, berries: 9, nuts: 7, festivalFruits: 3 },
+        { count: 10, coins: 5250, berries: 18, nuts: 14, festivalFruits: 3 },
       ],
     },
     station: {
       label: '宇宙ステーション', clearsKey: 'stationClears', claimedKey: 'claimedStationMilestones',
-      first: { coins: 2400, berries: 10, nuts: 8 }, repeat: { coins: 800, berries: 4, nuts: 3 },
+      first: { coins: 2400, berries: 10, nuts: 8, festivalFruits: 5 }, repeat: { coins: 800, berries: 4, nuts: 3, festivalFruits: 2 },
       milestones: [
-        { count: 3, coins: 1200, berries: 6, nuts: 5 },
-        { count: 5, coins: 2400, berries: 10, nuts: 8 },
-        { count: 10, coins: 6000, berries: 20, nuts: 16 },
+        { count: 3, coins: 1200, berries: 6, nuts: 5, festivalFruits: 3 },
+        { count: 5, coins: 2400, berries: 10, nuts: 8, festivalFruits: 3 },
+        { count: 10, coins: 6000, berries: 20, nuts: 16, festivalFruits: 3 },
       ],
     },
   };
@@ -1303,13 +1307,16 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
   if (!Array.isArray(progress[t.claimedKey])) progress[t.claimedKey] = [];
   const compostState = typeof window.getCompostSaveState === 'function'
     ? window.getCompostSaveState()
-    : { berries: 0, nuts: 0, growth: 0 };
+    : { berries: 0, nuts: 0, growth: 0, festivalFruits: 0 };
+  // 2026/12/04 追加(イベント連動): 旧い getCompostSaveState (まつりの実り未対応)でも落とさない。
+  if (typeof (compostState as any).festivalFruits !== 'number') (compostState as any).festivalFruits = 0;
   const base = firstClear ? t.first : t.repeat;
   let coins = scaleCoinForEvent(base.coins);
   compostState.berries += base.berries;
   compostState.nuts += base.nuts;
+  (compostState as any).festivalFruits += base.festivalFruits;
   addEventGardenGrowth(compostState, 2);
-  const messages: string[] = [`${t.label}クリア！ +${coins}G / 野いちご+${base.berries} / 木の実+${base.nuts}`];
+  const messages: string[] = [`${t.label}クリア！ +${coins}G / 野いちご+${base.berries} / 木の実+${base.nuts} / まつりの実り+${base.festivalFruits}`];
   for (const m of t.milestones) {
     if (progress[t.clearsKey] >= m.count && !progress[t.claimedKey].includes(m.count)) {
       progress[t.claimedKey].push(m.count);
@@ -1317,8 +1324,9 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
       coins += milestoneCoins;
       compostState.berries += m.berries;
       compostState.nuts += m.nuts;
+      (compostState as any).festivalFruits += m.festivalFruits;
       addEventGardenGrowth(compostState, 1);
-      messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
+      messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts} / まつりの実り+${m.festivalFruits}`);
     }
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);

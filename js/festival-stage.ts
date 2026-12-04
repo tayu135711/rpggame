@@ -87,7 +87,42 @@ const FESTIVAL_STAMP_GOALS: { goal: number; text: string; give: () => void }[] =
       if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('cupcake', 1);
     },
   },
+  // 2026/12/04 追加(イベント連動): スタンプ報酬にもイベント連動枠を足す。
+  // イベントステージの素材「まつりの実り」を少しだけ渡し、特別屋台への入口にする
+  // (素材の主な入手先はイベントステージのクリア報酬。ここは紹介の意味合い)。
+  {
+    goal: 40,
+    text: 'まつりの実り ×5（イベントの素材）',
+    give: () => festivalGiveFruits(5),
+  },
 ];
+
+/** まつりの実りを渡す (2026/12/04 追加・イベント連動)。保管場所は たい肥側のセーブ
+ * (compost.festivalFruits)。addFestivalFruits があればそちら、無ければ compost の
+ * 保存/復元経由で足す(実りの屋台と同じ流儀)。 */
+function festivalGiveFruits(n: number): void {
+  const count = Math.max(0, Math.floor(n));
+  if (count <= 0) return;
+  if (typeof (window as any).addFestivalFruits === 'function') {
+    (window as any).addFestivalFruits(count);
+    return;
+  }
+  if (typeof window.getCompostSaveState === 'function' && typeof window.restoreCompostSaveState === 'function') {
+    const cs: any = window.getCompostSaveState();
+    cs.festivalFruits = Math.max(0, Math.floor(Number(cs.festivalFruits) || 0)) + count;
+    window.restoreCompostSaveState(cs);
+  }
+}
+
+/** まつりの実りの所持数 (2026/12/04 追加・イベント連動)。仕組みが無い環境では null */
+function festivalFruitCount(): number | null {
+  if (typeof (window as any).getFestivalFruitCount === 'function') return (window as any).getFestivalFruitCount();
+  if (typeof window.getCompostSaveState === 'function') {
+    const cs: any = window.getCompostSaveState();
+    return Math.max(0, Math.floor(Number(cs.festivalFruits) || 0));
+  }
+  return null;
+}
 
 let festivalState: FestivalSaveState = { day: '', servedToday: [], totalServed: 0, claimedStamps: [], migratedHarvest: false };
 
@@ -191,6 +226,76 @@ function tradeFestivalHarvest(id: string): boolean {
   return true;
 }
 window.tradeFestivalHarvest = tradeFestivalHarvest;
+
+/* ---------------------------------------------------------
+   2026/12/04 追加(イベント連動): 特別屋台(まつりの実りと交換)
+   イベントステージ(101〜104)のクリア報酬でもらえる共通素材「まつりの実り」で
+   交換する屋台。日替わりローテーションには入らず、いつでも開いている。
+   ここでしか手に入らない目玉(限定おべんとう・限定かざりもの)と、
+   村や島の店では後半まで買えない上位の薬を早めに回せる枠を用意する。
+   素材の保管は たい肥側のセーブ(compost.festivalFruits)。交換は
+   spendFestivalFruits(無ければ compost の保存/復元経由)で行う。
+--------------------------------------------------------- */
+interface FestivalSpecialTrade {
+  id: string;
+  name: string;
+  desc: string;
+  costFruits: number;
+  /** 'item' は consumables へ、'meal' は限定おべんとう、'decoration' はかざりもの */
+  kind: 'item' | 'meal' | 'decoration';
+  itemKey?: string;
+  amount?: number;
+  meal?: { name: string; description: string; atkMult: number; poisonResist: number; critBonus: number; uses: number; nutrient: Nutrient };
+  decorationKey?: string;
+}
+const FESTIVAL_SPECIAL_TRADES: FestivalSpecialTrade[] = [
+  { id: 'special-potion-max', name: 'まんたんぐすり ×1', desc: 'HPを全回復する一番強い薬。店ではステージ13まで買えない', costFruits: 3, kind: 'item', itemKey: 'potionMax', amount: 1 },
+  { id: 'special-revive-max', name: 'せいなるふっかつのくすり ×1', desc: '倒れた仲間をHP全回復で復活。店ではステージ12まで買えない', costFruits: 3, kind: 'item', itemKey: 'reviveMax', amount: 1 },
+  { id: 'special-scent', name: 'あまい香り ×2', desc: '捕獲がしやすくなる香り。ダイヤショップでしか買えない品', costFruits: 2, kind: 'item', itemKey: 'sweetScent', amount: 2 },
+  {
+    id: 'special-full-course', name: 'まつりフルコース', desc: '特別屋台だけのおべんとう。攻撃力20%アップ＋会心率+5%、2食分', costFruits: 4, kind: 'meal',
+    meal: { name: 'まつりフルコース', description: '攻撃力20%アップ＋会心率+5%', atkMult: 1.2, poisonResist: 0, critBonus: 0.05, uses: 2, nutrient: 'protein' },
+  },
+  { id: 'special-glowmushroom', name: '限定かざりもの「光るキノコ」', desc: '宝箱でしか出ない光るキノコ。島に飾れるよ', costFruits: 5, kind: 'decoration', decorationKey: 'glowmushroom' },
+];
+
+/** 特別屋台で交換する (2026/12/04 追加)。まつりの実りが足りなければ false */
+function tradeFestivalSpecial(id: string): boolean {
+  const trade = FESTIVAL_SPECIAL_TRADES.find(t => t.id === id);
+  if (!trade) return false;
+  // 素材を消費する。spendFestivalFruits があればそれを使い、無ければ compost 経由。
+  let spent = false;
+  if (typeof (window as any).spendFestivalFruits === 'function') {
+    spent = (window as any).spendFestivalFruits(trade.costFruits);
+  } else if (typeof window.getCompostSaveState === 'function' && typeof window.restoreCompostSaveState === 'function') {
+    const cs: any = window.getCompostSaveState();
+    const have = Math.max(0, Math.floor(Number(cs.festivalFruits) || 0));
+    if (have >= trade.costFruits) {
+      cs.festivalFruits = have - trade.costFruits;
+      window.restoreCompostSaveState(cs);
+      spent = true;
+    }
+  }
+  if (!spent) {
+    if (typeof window.showToast === 'function') window.showToast('まつりの実りが たりないよ（イベントステージのクリア報酬だよ）');
+    return false;
+  }
+  if (trade.kind === 'item' && trade.itemKey) {
+    festivalGiveItem(trade.itemKey, trade.amount || 1);
+  } else if (trade.kind === 'meal' && trade.meal) {
+    if (typeof (window as any).addCookedMeal === 'function') {
+      (window as any).addCookedMeal({ ...trade.meal });
+    }
+  } else if (trade.kind === 'decoration' && trade.decorationKey) {
+    if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem(trade.decorationKey, 1);
+  }
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') window.SFX.coin();
+  if (typeof window.showToast === 'function') window.showToast(`「${trade.name}」を手に入れた！`);
+  renderFestivalModal();
+  return true;
+}
+window.tradeFestivalSpecial = tradeFestivalSpecial;
 
 /* ---------------------------------------------------------
    2026/12/03 追加(cp): 日替わりのごほうび変化
@@ -767,6 +872,25 @@ function renderFestivalModal(): void {
       `</div>`;
   }
 
+  // 2026/12/04 追加(イベント連動): 特別屋台。まつりの実りの仕組みが無い環境では出さない。
+  let specialTradeHtml = '';
+  const fruitCount = festivalFruitCount();
+  if (fruitCount !== null) {
+    specialTradeHtml = `<div class="festival-harvest">` +
+      `<div class="festival-label">特別屋台（まつりの実りと交換）</div>` +
+      `<div class="festival-harvest-stock">まつりの実り: ${fruitCount}こ（イベントステージ101〜104のクリア報酬でもらえるよ。畑の「星くずメロン」の肥料にもなるよ）</div>` +
+      FESTIVAL_SPECIAL_TRADES.map(t => {
+        const ok = fruitCount >= t.costFruits;
+        return `<div class="festival-harvest-item">` +
+          `<span class="festival-harvest-name">${festivalEscape(t.name)}</span>` +
+          `<span class="festival-harvest-desc">${festivalEscape(t.desc)}</span>` +
+          `<span class="festival-harvest-cost">まつりの実り ${t.costFruits}こ</span>` +
+          `<button type="button" class="festival-harvest-btn" ${ok ? '' : 'disabled'} onclick="tradeFestivalSpecial('${t.id}')">${ok ? '交換する' : '実りが たりないよ'}</button>` +
+          `</div>`;
+      }).join('') +
+      `</div>`;
+  }
+
   boxEl.innerHTML =
     festivalSceneMarkup() +
     '<h2 class="festival-title">おまつり屋台通り</h2>' +
@@ -778,6 +902,7 @@ function renderFestivalModal(): void {
     (stomach.length === 0 ? `<div class="festival-eat-guide">胃袋が からっぽだよ。もちものから 魚を食べると、栄養がたまるよ。<button type="button" class="festival-eat-link" onclick="openFestivalEatGuide()">もちものを開く</button></div>` : '') +
     `<div class="festival-stalls">${stallHtml}</div>` +
     harvestTradeHtml +
+    specialTradeHtml +
     shareHtml +
     `<div class="festival-stamps"><div class="festival-label">おまつりスタンプ ${festivalState.totalServed}こ${next ? `（つぎは ${next.goal}こ）` : '（ぜんぶ達成！）'}</div><ul>${stampHtml}</ul></div>` +
     '<p class="festival-hint">栄養は、島のたべもの・おべんとう・仲間を食べるとたまるよ。戦闘の総攻撃でも使うので、使いみちは よく考えてね。</p>' +

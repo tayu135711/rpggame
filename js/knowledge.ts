@@ -872,6 +872,18 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     usageIdeas: ['捕獲時のセリフ', '図鑑説明'],
     format: 'キャラ',
   },
+  {
+    // 2026/12/04 追加(イベント連動): 畑の限定作物「星くずメロン」の豆知識。
+    // 収穫時に getMonsterKnowledgeLine('星くずメロン', 'dex') で表示され、
+    // 栄養のまめ知識(getNutritionKnowledgeEntries)にも混ざる。
+    id: 'nutrition-stardust-melon',
+    category: '栄養のまめ知識',
+    target: '星くずメロン',
+    title: 'メロンは水分とカリウムが豊富',
+    content: 'メロンは水分がとても多く、ミネラルのカリウムが豊富で、体の中の余分な塩分を外へ出す手助けをするよ。甘さのもとの糖分は炭水化物で、エネルギーのもとになる。',
+    usageIdeas: ['図鑑説明', 'ロード画面tips', '学習の回廊'],
+    format: '図鑑・セリフのみ',
+  },
 ];
 
 function getKnowledgeEntries(filters: KnowledgeFilter = {}): KnowledgeEntry[] {

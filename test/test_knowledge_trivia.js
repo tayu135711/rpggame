@@ -1,6 +1,6 @@
 /**
  * test/test_knowledge_trivia.js — 豆知識の整理 (2026/12/03 追加)
- * 症状: 豆知識バンク(89件)のうち41件が3文以上、3件が100文字超えで、
+ * 症状: 豆知識バンク(90件)のうち41件が3文以上、3件が100文字超えで、
  *   専門用語(水分活性・浸透圧・マイコトキシン・スフェノパラタイン神経節痛など)が多く、
  *   子どもには分かりにくかった。栄養3件にはゲーム内の注釈文が混ざっていた。
  * 直し方: 書き直し対象を全て2文以内・100文字以内にし、専門用語をやさしい言葉に置き換えた。
@@ -33,7 +33,7 @@ function sentenceCount(text) {
   return text.split('。').filter((s) => s.trim().length > 0).length;
 }
 
-check('豆知識バンクが89件ある', KNOWLEDGE_BANK.length === 89, `件数=${KNOWLEDGE_BANK.length}`);
+check('豆知識バンクが90件ある', KNOWLEDGE_BANK.length === 90, `件数=${KNOWLEDGE_BANK.length}`);
 
 // ---------- 長さと文数 ----------
 const over100 = KNOWLEDGE_BANK.filter((e) => e.content.length > 100);

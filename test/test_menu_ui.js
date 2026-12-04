@@ -46,9 +46,11 @@ check('紛らわしいボタンの説明が動作を表している', () => {
   assert.match(descOf('btn-decoration-mode'), /家具/);
   assert.match(descOf('btn-open-todo'), /目標/);
 });
-check('やること帳のバッジと料理の状態バッジが残っている', () => {
+check('やること帳のバッジが残っている', () => {
   assert.ok(document.querySelector('#btn-open-todo #todo-attention-badge'));
-  assert.ok(document.querySelector('#btn-open-cooking #island-meal-status'));
+});
+check('料理ボタンに「未作成」と読める状態バッジは無い(料理は実装済み)', () => {
+  assert.equal(document.querySelector('#btn-open-cooking #island-meal-status'), null);
 });
 
 // ---- 探索メニュー: 並び順の統一と文言 ----

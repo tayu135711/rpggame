@@ -523,6 +523,8 @@ function finalizeFusionResult(
 
 function openFusionShop() {
   if (!fusionShopUiReady) return;
+  // 2026/12/04: 初めての入店でだけ共用レンダラーを作る(遅延生成。island-shop.ts 側)
+  if (typeof (window as any).ensureShopRenderer === 'function') (window as any).ensureShopRenderer();
   document.getElementById('island-overlay')!.style.display = 'none';
   fusionShopScreenEl.style.display = 'block';
   fusionSelectedA = null;

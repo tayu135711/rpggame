@@ -627,8 +627,18 @@ window.getEvolutionInfo = getEvolutionInfo;
    2つあった WebGL コンテキストが1つになる。
 --------------------------------------------------------- */
 const _captureCanvas = document.createElement('canvas');
-const _captureRenderer = new THREE.WebGLRenderer({ canvas: _captureCanvas, antialias: true, alpha: true });
-if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('撮影', _captureCanvas);
+// 2026/12/04 変更: 撮影用レンダラーは遅延生成にする。読み込み直後は作らず、
+// 最初の撮影(アイコン/ポートレート/集合写真)のときに ensureCaptureRenderer()
+// で作る。同時に生きる WebGL コンテキストを読み込み直後の段階で減らし、
+// 白い画面(コンテキストロスト)を予防するため。作ったあとは今までどおり
+// 1個を使い回す(撮影のたびの作り直しはしない)。
+let _captureRenderer: any = null;
+function ensureCaptureRenderer(): any {
+  if (_captureRenderer) return _captureRenderer;
+  _captureRenderer = new THREE.WebGLRenderer({ canvas: _captureCanvas, antialias: true, alpha: true });
+  if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('撮影', _captureCanvas);
+  return _captureRenderer;
+}
 const _iconScene = new THREE.Scene();
 _iconScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.15));
 const _iconSun = new THREE.DirectionalLight(0xffffff, 0.75);
@@ -662,6 +672,7 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
   _iconCamera.lookAt(center.x, center.y, center.z);
   _iconCamera.updateProjectionMatrix();
 
+  ensureCaptureRenderer();
   _captureRenderer.setSize(128, 128, false);
   _captureRenderer.setClearColor(0x000000, 0);
   _captureRenderer.clear();
@@ -737,6 +748,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   _portraitCamera.lookAt(center.x, center.y + size.y * 0.08, center.z);
   _portraitCamera.updateProjectionMatrix();
 
+  ensureCaptureRenderer();
   _captureRenderer.setSize(192, 320, false);
   _captureRenderer.setClearColor(0x000000, 0);
   _captureRenderer.clear();
@@ -865,6 +877,7 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
     _groupPhotoCamera.lookAt(0, maxH * 0.45, 0);
     _groupPhotoCamera.updateProjectionMatrix();
 
+    ensureCaptureRenderer();
     _captureRenderer.setSize(960, 540, false);
     _captureRenderer.setClearColor(0x000000, 1);
     _captureRenderer.clear();
@@ -918,6 +931,7 @@ function getFighterIconUrl(fighter: Fighter): string {
   _iconCamera.lookAt(center.x, center.y, center.z);
   _iconCamera.updateProjectionMatrix();
 
+  ensureCaptureRenderer();
   _captureRenderer.setSize(128, 128, false);
   _captureRenderer.setClearColor(0x000000, 0);
   _captureRenderer.clear();
@@ -964,6 +978,7 @@ function getMonsterTypeIconUrl(
   _iconCamera.lookAt(center.x, center.y, center.z);
   _iconCamera.updateProjectionMatrix();
 
+  ensureCaptureRenderer();
   _captureRenderer.setSize(128, 128, false);
   _captureRenderer.setClearColor(0x000000, 0);
   _captureRenderer.clear();

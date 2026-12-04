@@ -107,14 +107,30 @@ function renderPurchaseButton(id: string, price: number, label: string, currency
    走って重くなるうえ、コンテキストの作り直しも増えるため、常駐1個の共用レンダラー+
    テーマ切り替えを選んだ。3つあった WebGL コンテキストが1つになる。
    色・光・カメラの値は、共用化前の3つの店の値をそのままテーマ表に移した(見た目は変えない)。
+   2026/12/04 変更: 「作るのは1回だけ・使い回す」はそのままに、作るタイミングを
+   読み込み直後から「どれかの店を初めて開くとき」へ遅らせた(遅延生成)。
+   読み込み直後に生きているコンテキストを減らして、白い画面(コンテキスト
+   ロスト)を予防するため。閉じても破棄はしないので、再入店でシェーダーの
+   再コンパイルが走ることもない。
 --------------------------------------------------------- */
 const sharedShopCanvas = document.createElement('canvas');
 sharedShopCanvas.className = 'shop-canvas';
 const shopScene    = new THREE.Scene();
 const shopCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
-const shopRenderer = new THREE.WebGLRenderer({ canvas: sharedShopCanvas, antialias: true, alpha: true });
-// 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
-if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('店', sharedShopCanvas);
+let shopRenderer: any = null;
+function ensureShopRenderer(): any {
+  if (shopRenderer) return shopRenderer;
+  shopRenderer = new THREE.WebGLRenderer({ canvas: sharedShopCanvas, antialias: true, alpha: true });
+  // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
+  if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('店', sharedShopCanvas);
+  // main.ts の animate() は window 経由で描くため、作った時点で3つの別名すべてへ公開する
+  (window as any).shopRenderer = shopRenderer;
+  (window as any).diamondShopRenderer = shopRenderer;
+  (window as any).fusionShopRenderer = shopRenderer;
+  diamondShopRenderer = shopRenderer;
+  return shopRenderer;
+}
+(window as any).ensureShopRenderer = ensureShopRenderer;
 
 const shopHemi = new THREE.HemisphereLight(0xfff3d8, 0x8a5a3a, 0.9);
 shopScene.add(shopHemi);
@@ -252,7 +268,9 @@ window.applyShopTheme = applyShopTheme;
 function resizeSharedShopCanvas(): void {
   const w = sharedShopCanvas.clientWidth || 400;
   const h = sharedShopCanvas.clientHeight || 400;
-  shopRenderer.setSize(w, h, false);
+  // 2026/12/04: 遅延生成のため、最初の入店まではレンダラーが無い。読み込み直後の
+  // 初期テーマ適用や画面リサイズでは大きさ合わせだけ飛ばし、カメラの縦横比だけ合わせる。
+  if (shopRenderer) shopRenderer.setSize(w, h, false);
   shopCamera.aspect = w / h;
   shopCamera.updateProjectionMatrix();
 }
@@ -917,6 +935,7 @@ function buyMpPotion() {
 }
 
 function openItemShop() {
+  ensureShopRenderer(); // 2026/12/04: 初めての入店でだけ共用レンダラーを作る(遅延生成)
   document.getElementById('island-overlay')!.style.display = 'none';
   shopScreenEl.style.display = 'block';
   applyShopTheme('item');
@@ -1002,7 +1021,8 @@ const diamondShopUiReady = !!(diamondShopCanvas && diamondShopListEl && diamondS
 // window への公開は main.ts の animate() が使うため残す。
 let diamondShopScene: any = shopScene;
 let diamondShopCamera: any = shopCamera;
-let diamondShopRenderer: any = shopRenderer;
+// 2026/12/04: レンダラーの遅延生成に合わせ、読み込み直後は null。ensureShopRenderer() が作った時点で入る。
+let diamondShopRenderer: any = null;
 
 let squidMerchantIdleTime = 0;
 /** イカ商人の待機アニメ (ぷかぷか浮くように上下+触腕をゆらす) */
@@ -1353,6 +1373,7 @@ function buyRareFoodGacha() {
 
 function openDiamondShop() {
   if (!diamondShopUiReady) return;
+  ensureShopRenderer(); // 2026/12/04: 初めての入店でだけ共用レンダラーを作る(遅延生成)
   document.getElementById('island-overlay')!.style.display = 'none';
   diamondShopScreenEl.style.display = 'block';
   applyShopTheme('diamond');

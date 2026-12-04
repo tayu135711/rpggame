@@ -5,6 +5,7 @@
 //  C: アイコン撮影とポートレート撮影を1つのレンダラーに統合
 //  D: 3つの店を1つの共用レンダラーにする(共用 canvas の付け替え + NPC・色の切り替え)
 //  E: 3大レンダラー(フィールド・島・戦闘)は統合しない(設定が変わっていないこと)
+//  G: 店と撮影のレンダラーを遅延生成にし、読み込み直後の常駐コンテキストを5個→3個 (2026/12/04)
 //  外見プレビュー: forceContextLoss した canvas を使い回すと2回目が真っ黒になるため、止めるときに canvas を取り替える
 const fs = require('fs');
 const path = require('path');
@@ -87,8 +88,12 @@ check('ビューアの操作リスナーは作り直しても重ねて付けな�
 
 /* ---------- C: 撮影用レンダラーの統合 ---------- */
 console.log('\n[C] アイコン撮影とポートレート撮影を1つのレンダラーに統合');
-check('party.ts の WebGLRenderer は1つだけ(_captureRenderer)',
-  count(partySrc, /new THREE\.WebGLRenderer/g) === 1 && /const _captureRenderer = new THREE\.WebGLRenderer/.test(partySrc));
+check('party.ts の WebGLRenderer は1つだけ(_captureRenderer、遅延生成)',
+  count(partySrc, /new THREE\.WebGLRenderer/g) === 1
+  && /let _captureRenderer: any = null;\s*\nfunction ensureCaptureRenderer\(\): any/.test(partySrc)
+  && /function ensureCaptureRenderer\(\): any \{\s*\n  if \(_captureRenderer\) return _captureRenderer;\s*\n  _captureRenderer = new THREE\.WebGLRenderer/.test(partySrc));
+check('撮影の全か所(5つ)で ensureCaptureRenderer() を呼んでから使う',
+  count(partySrc, /ensureCaptureRenderer\(\);/g) >= 5);
 check('アイコン・ポートレートの古いレンダラー/ canvas は残っていない',
   !/_iconRenderer|_portraitRenderer|_iconCanvas|_portraitCanvas/.test(partySrc));
 check('描くときに setSize() で大きさを切り替える(128x128 と 192x320)',
@@ -105,8 +110,18 @@ check('アイコン・ポートレートの取得関数は残っている',
 
 /* ---------- D: 店3つの共用化 ---------- */
 console.log('\n[D] 3つの店を1つの共用レンダラーにする');
-check('island-shop.ts の WebGLRenderer は1つだけ(共用)',
-  count(islandShopSrc, /new THREE\.WebGLRenderer/g) === 1 && /const shopRenderer = new THREE\.WebGLRenderer\(\{ canvas: sharedShopCanvas/.test(islandShopSrc));
+check('island-shop.ts の WebGLRenderer は1つだけ(共用、遅延生成)',
+  count(islandShopSrc, /new THREE\.WebGLRenderer/g) === 1
+  && /let shopRenderer: any = null;\s*\nfunction ensureShopRenderer\(\): any/.test(islandShopSrc)
+  && /function ensureShopRenderer\(\): any \{\s*\n  if \(shopRenderer\) return shopRenderer;\s*\n  shopRenderer = new THREE\.WebGLRenderer\(\{ canvas: sharedShopCanvas/.test(islandShopSrc));
+check('3つの店を開くときに ensureShopRenderer() で作る(合成屋は window 経由)',
+  /function openItemShop\(\) \{\s*\n  ensureShopRenderer\(\)/.test(islandShopSrc)
+  && /function openDiamondShop\(\) \{\s*\n  if \(!diamondShopUiReady\) return;\s*\n  ensureShopRenderer\(\)/.test(islandShopSrc)
+  && /function openFusionShop\(\) \{\s*\n  if \(!fusionShopUiReady\) return;[\s\S]{0,200}?ensureShopRenderer/.test(islandFusionSrc));
+check('作る前の resizeSharedShopCanvas はレンダラー無しでも落ちない(読み込み直後の初期テーマ適用)',
+  /if \(shopRenderer\) shopRenderer\.setSize\(w, h, false\);/.test(islandShopSrc));
+check('ensureShopRenderer が台帳登録と window への3つの別名公開をする',
+  /function ensureShopRenderer\(\): any \{[\s\S]*?registerWebglContext\('店'[\s\S]*?\(window as any\)\.shopRenderer = shopRenderer;[\s\S]*?\(window as any\)\.diamondShopRenderer = shopRenderer;[\s\S]*?\(window as any\)\.fusionShopRenderer = shopRenderer;/.test(islandShopSrc));
 check('island-fusion.ts に WebGLRenderer の作成は無い',
   count(islandFusionSrc, /new THREE\.WebGLRenderer/g) === 0);
 check('共用 canvas を開いている店の画面へ付け替える(placeSharedShopCanvas)',
@@ -184,10 +199,11 @@ const creationSites = [
 ];
 const totalRenderers = creationSites.reduce((n, [, src]) => n + count(src, /new THREE\.WebGLRenderer/g), 0);
 check(`WebGLRenderer の作成場所は12か所→9か所(店3→1、撮影2→1) (現在 ${totalRenderers} か所)`, totalRenderers === 9);
-check('読み込み時に作られる常駐コンテキストは8個→5個(フィールド・島・戦闘・店・撮影)',
+check('読み込み時に作られる常駐コンテキストは3個(フィールド・島・戦闘)。店と撮影は遅延生成で、作るまでは台帳にも載らない',
   /registerWebglContext\('フィールド'/.test(mainSrc) && /registerWebglContext\('島'/.test(islandSceneSrc)
-  && /registerWebglContext\('戦闘'/.test(battleSceneSrc) && /registerWebglContext\('店'/.test(islandShopSrc)
-  && /registerWebglContext\('撮影'/.test(partySrc)
+  && /registerWebglContext\('戦闘'/.test(battleSceneSrc)
+  && /function ensureShopRenderer\(\): any \{[\s\S]*?registerWebglContext\('店'/.test(islandShopSrc)
+  && /function ensureCaptureRenderer\(\): any \{[\s\S]*?registerWebglContext\('撮影'/.test(partySrc)
   && !/registerWebglContext\('ダイヤ'/.test(islandShopSrc) && !/registerWebglContext\('合成屋'/.test(islandFusionSrc)
   && !/registerWebglContext\('ポートレート'/.test(partySrc));
 

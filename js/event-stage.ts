@@ -605,8 +605,8 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
     { name: '旅のひろい屋', text: '②【船長の影との戦い】\n影には体当たりを3回当てよう。影はぶつかるたびに影にまぎれて逃げるので、追いかけてぶつかるんだ。残り1回になると、影は逃げ回るよ。倒すと、島の奥に難破船が現れるよ。' },
     { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。倒すと源泉が戻って、いいカビの仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
-    { name: '旅のひろい屋', text: '【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、大あくびフランスパン将軍が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '⑤【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室のうに大王を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、ねむたげフランスパン元帥が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '⑤【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室の冷凍庫の番人を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '⑥【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。実りは畑の肥料や料理の材料にもなるし、交換で畑の収穫物や釣りのえさも手に入るよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
@@ -1212,7 +1212,7 @@ function enterEventSpaceStation(): void {
   };
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: '星くず宇宙ステーションにドッキングしますか？\n中央管制室には、星を集めて逃げた うに大王がいるよ。',
+      message: '星くず宇宙ステーションにドッキングしますか？\n中央管制室の冷凍庫には、冷凍庫の番人がいるよ。',
       yesLabel: 'ドッキングする',
       noLabel: 'やめておく',
       onYes: go,
@@ -1323,6 +1323,10 @@ window.grantEventMarketClearRewards = grantEventMarketClearRewards;
 
 function runEventSpaceStationFinale(next: () => void): void {
   const reward = grantEventStationClearRewards();
+  // 2026/12/04 追加(専用化): 第1・2章と同じく、クリアで「精」が仲間になる(目玉報酬)
+  if (typeof (window as any).grantRecruitByName === 'function') {
+    (window as any).grantRecruitByName('シャーベットの精', 'event-station-sherbet-joined');
+  }
   const done = () => { next(); };
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && (window.STORY as any).stage104FinalVictory) {
     window.showDialogueOnce('stage104FinalVictory', (window.STORY as any).stage104FinalVictory, done);
@@ -1336,6 +1340,10 @@ window.runEventSpaceStationFinale = runEventSpaceStationFinale;
 /** おかし工房の市場(第3章)の最後: 会話 → 報酬(コイン・実り) → (続けて)通常のクリア処理(2026/12/03 追加 cp。宇宙ステーションと同じ形) */
 function runEventMarketFinale(next: () => void): void {
   const reward = grantEventMarketClearRewards();
+  // 2026/12/04 追加(専用化): 第1・2章と同じく、クリアで「精」が仲間になる(目玉報酬)
+  if (typeof (window as any).grantRecruitByName === 'function') {
+    (window as any).grantRecruitByName('マカロンの精', 'event-market-macaron-joined');
+  }
   const done = () => { next(); };
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && (window.STORY as any).stage103FinalVictory) {
     window.showDialogueOnce('stage103FinalVictory', (window.STORY as any).stage103FinalVictory, done);

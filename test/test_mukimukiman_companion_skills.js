@@ -224,9 +224,12 @@ console.log('--- 4) ボス級の仲間の特技2つ ---');
   const bossSkill = getSecond(boss);
   check('ボス級の仲間は属性とくぎ(火=だいばくはつ)が第2のとくぎ', bossSkill && bossSkill.name === 'だいばくはつ');
   check('ボス級でない仲間は第2のとくぎが無い', getSecond(normal) === null);
-  check('第2のとくぎボタンがある(index.html)', indexSrc.includes('id="btn-skill2"') && indexSrc.includes('id="skill2-text"'));
-  check('第2のとくぎボタンは updateCommandUI で制御される', uiSrc.includes("document.getElementById('btn-skill2')")
-    || uiSrc.includes("getElementById('btn-skill2')"));
+  // 2026/12/04 変更: 第2のとくぎはコマンド列の独立ボタンを廃止し、とくぎパネル内の
+  // 選択リストから選ぶ形に統一した(ユーザーの要望)。到達可能性はパネル経由で担保する。
+  check('コマンド列に第2のとくぎボタンは無い(パネル選択に統一)', !indexSrc.includes('id="btn-skill2"') && !indexSrc.includes('id="skill2-text"'));
+  check('とくぎパネル内に技の選択リストがある(index.html)', indexSrc.includes('id="skill-panel-list"'));
+  check('選択リストは renderSkillPanel から描かれる', commandsSrc.includes('function renderSkillChoiceList') && commandsSrc.includes('renderSkillChoiceList();'));
+  check('選択リストで属性とくぎを選ぶと表示上書きが切り替わる', commandsSrc.includes("dataset.skillChoice === 'second'") && commandsSrc.includes('data-skill-choice'));
   check('第2のとくぎで実行するときは必殺技の分岐を飛ばす', commandsSrc.includes('skillOverride') && commandsSrc.includes('isCapturedBoss && !skillOverride'));
   check('「とくぎ！」ボタンは必殺技のまま(第1のとくぎは変わらない)',
     commandsSrc.includes('function getFighterSkillInfo') && commandsSrc.includes('moveName'));
@@ -401,10 +404,17 @@ console.log('--- ムキムキマンの敵タイプ ---');
 }
 
 // ---------- 10) 新しいCSSに #hex が無い ----------
+// 2026/12/04 変更: 第2のとくぎボタン自体を廃止したので、確認対象はパネル選択リスト側に移した
 console.log('--- 10) 新しいCSSに #hex が無い ---');
-check('第2のとくぎボタンは既存のクラスだけ使う(新しいCSSは無い)', /<button class="btn cmd" id="btn-skill2">/.test(indexSrc));
-check('style.css に #btn-skill2 の新しいルールは無い', !styleSrc.includes('#btn-skill2'));
-check('da で追加したセレクタに #hex が無い(新しいCSS自体を追加していない)', !/#btn-skill2|#skill2-text/.test(styleSrc));
+check('コマンド列に第2のとくぎボタンは無い(選択リスト方式)', !/<button class="btn cmd" id="btn-skill2">/.test(indexSrc));
+check('style.css に #btn-skill2 のルールは無い', !styleSrc.includes('#btn-skill2'));
+{
+  const listCssStart = styleSrc.indexOf('#skill-panel-list {');
+  const listCssEnd = styleSrc.indexOf('#skill-panel-body', listCssStart);
+  const listCss = listCssStart >= 0 && listCssEnd > listCssStart ? styleSrc.slice(listCssStart, listCssEnd) : '';
+  check('とくぎ選択リストのCSSがある', listCss.includes('.skill-choice-btn'));
+  check('とくぎ選択リストのCSSに #hex が無い(変数だけを使う)', listCss.length > 0 && !/#[0-9a-fA-F]{3,}\b/.test(listCss.replace('#skill-panel-list', '')));
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

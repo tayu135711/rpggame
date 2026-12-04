@@ -448,8 +448,9 @@ window.getFighterSkillInfo = getFighterSkillInfo;
 
 /**
  * 2026/12/03 追加(da): ボス級の仲間の「第2のとくぎ」。
- * 「とくぎ！」ボタンが必殺技になるボス級の仲間は、属性とくぎ(ELEMENT_SKILLS)を
- * もう1つのボタン(属性とくぎ)から使える。ボス級でなければ null。
+ * 「とくぎ！」が必殺技になるボス級の仲間は、属性とくぎ(ELEMENT_SKILLS)も使える。
+ * 2026/12/04 変更: 出し方はコマンド列の独立ボタンではなく、とくぎパネル内の
+ * 選択リストから選ぶ形に統一した(ユーザーの要望)。ボス級でなければ null。
  * (固有の第2の特技を23体ぶん新設する案は、数値設計が大きすぎるため見送り。
  *  既存の属性とくぎを使う小さい案にした。数値は一切新しくない。)
  */
@@ -479,9 +480,51 @@ window.getSkillTargetLabel = getSkillTargetLabel;
 
 /**
  * 2026/12/03 追加(da): とくぎパネルの表示上書き。ボス級の仲間の第2のとくぎ(属性とくぎ)を
- * 使うときだけセットする。「とくぎ！」ボタンを押すと null に戻る(必殺技に戻る)。
+ * 使うときだけセットする。パネルの選択リストで第1のとくぎ(必殺技)を選び直すと null に戻る。
  */
 let skillPanelSkillOverride: SkillDef | null = null;
+
+/**
+ * 2026/12/04 追加: とくぎパネル内の技の選択リスト。
+ * 技が2つある仲間(ボス級: 必殺技＋属性とくぎ)だけ2行の選択肢を出し、タップで
+ * 表示する技を切り替える(実行は従来どおり下の「つかう」)。選んでいる行が分かるよう
+ * .selected を付け、MPが足りない技は .mp-short で薄くする(選ぶこと自体はできて、
+ * 説明を読める。「つかう」が押せないのは従来どおり)。
+ * 技が1つだけの仲間ではリストを出さない(従来のパネルのまま)。
+ */
+function renderSkillChoiceList(): void {
+  if (!skillPanelListEl || !activeFighter) return;
+  const fighter = activeFighter;
+  const primary = getFighterSkillInfo(fighter);
+  const second = (typeof window.getFighterSecondSkillInfo === 'function')
+    ? window.getFighterSecondSkillInfo(fighter) : null;
+  if (!primary || !second) {
+    skillPanelListEl.innerHTML = '';
+    skillPanelListEl.style.display = 'none';
+    return;
+  }
+  const choices: { skill: SkillDef; tag: string; isSecond: boolean }[] = [
+    { skill: primary, tag: 'ひっさつ', isSecond: false },
+    { skill: second, tag: '属性とくぎ', isSecond: true },
+  ];
+  skillPanelListEl.style.display = '';
+  skillPanelListEl.innerHTML = choices.map((c) => {
+    const cost = c.skill.mpCost || 0;
+    const short = (fighter.mp || 0) < cost;
+    const selected = c.isSecond ? !!skillPanelSkillOverride : !skillPanelSkillOverride;
+    return `<button type="button" class="btn skill-choice-btn${selected ? ' selected' : ''}${short ? ' mp-short' : ''}" data-skill-choice="${c.isSecond ? 'second' : 'primary'}">`
+      + `<span class="skill-choice-tag">${c.tag}</span>`
+      + `<span class="skill-choice-name">${escapeHtml(c.skill.name)}</span>`
+      + `<span class="skill-choice-mp">MP ${cost}</span>`
+      + `</button>`;
+  }).join('');
+  skillPanelListEl.querySelectorAll('button[data-skill-choice]').forEach((btn: Element) => {
+    btn.addEventListener('click', () => {
+      skillPanelSkillOverride = (btn as HTMLElement).dataset.skillChoice === 'second' ? second : null;
+      renderSkillPanel();
+    });
+  });
+}
 
 function renderSkillPanel(): void {
   if (!activeFighter) return;
@@ -500,6 +543,8 @@ function renderSkillPanel(): void {
   if (skillPanelDescEl) skillPanelDescEl.textContent = `${skill.desc || ''}${turnNote}【対象：${targetLabel}】`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
   if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
+  // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す
+  renderSkillChoiceList();
 }
 
 if (btnSkill) {
@@ -532,31 +577,9 @@ if (btnSkill) {
   });
 }
 
-/**
- * 2026/12/03 追加(da): 第2のとくぎボタン(属性とくぎ)。ボス級の仲間だけが使える。
- * パネルを属性とくぎの表示に切り替え、「つかう」を押すとその技で実行する。
- * (btnSkill2 は battle-ui.ts のボタン定数。ここでは再宣言しない)
- */
-if (btnSkill2) {
-  btnSkill2.addEventListener('click', () => {
-    if (!battleState || btnSkill2.disabled || !activeFighter) return;
-    const unlockLv = typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10;
-    if ((activeFighter.level || 1) < unlockLv) return;
-    const secondSkill = (typeof window.getFighterSecondSkillInfo === 'function')
-      ? window.getFighterSecondSkillInfo(activeFighter) : null;
-    if (!secondSkill) return;
-    const showing = skillPanel && skillPanel.style.display === 'block';
-    if (showing && skillPanelSkillOverride) {
-      if (skillPanel) skillPanel.style.display = 'none';
-      skillPanelSkillOverride = null;
-    } else {
-      if (itemPanel) itemPanel.style.display = 'none';
-      skillPanelSkillOverride = secondSkill;
-      renderSkillPanel();
-      if (skillPanel) skillPanel.style.display = 'block';
-    }
-  });
-}
+// 2026/12/04 削除: 第2のとくぎボタン(btn-skill2)のハンドラは廃止した。
+// 属性とくぎは とくぎパネル内の選択リスト(renderSkillChoiceList)で選び、
+// 実行は下の「つかう」(btnSkillUse)が skillPanelSkillOverride 経由で従来どおり行う。
 
 if (btnSkillUse) {
   btnSkillUse.addEventListener('click', () => {

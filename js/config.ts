@@ -1384,9 +1384,12 @@ const BGM_PATHS: Record<string, string> = {
   stage16:    'audio/mysterious_forest.mp3', // ステージ16(龍のひげ飴の谷)探索中
   boss16:     'audio/dragon_stage.mp3',      // ステージ16ボス(龍のひげ飴の精)
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。既存曲の使い回し(新しいmp3は無い)。
-  // のこりび菌王戦だけは BOSS_BGM_BY_TYPE_IDX で stageGeneric1 が優先される。
+  // のこりび菌王戦だけは BOSS_BGM_BY_TYPE_IDX で finalBattle が優先される。
   stage17:    'audio/haunted_house.mp3',     // ステージ17(最終決戦の間)探索中
   boss17:     'audio/dragon_stage.mp3',      // ステージ17ボス(菌王との最終戦。のこりび菌王は専用曲が優先)
+  // 2026/12/04 追加: kaniが作ったラスボス専用曲(歌詞入り)が届いたため新規登録。
+  // のこりび菌王(最終形態・覚醒復活フェーズ含む)で BOSS_BGM_BY_TYPE_IDX 経由で引く。
+  finalBattle: 'audio/final_battle.mp3',     // ステージ17最終形態(のこりび菌王)の専用曲
   // 2026/11/21 追加: イベント難破船(ステージ番号101)。音源は余っていないので、雰囲気の合う既存曲を使い回す
   stage101:   'audio/haunted_house.mp3',     // 難破船の探索中
   boss101:    'audio/boss_alt3.mp3',         // カビカビ船長
@@ -1420,7 +1423,7 @@ const BGM_PATHS: Record<string, string> = {
   dragonStage:   'audio/dragon_stage.mp3',    // boss7/boss11/boss16で使用中
   mysteriousForest: 'audio/mysterious_forest.mp3', // stage16探索中・boss12で使用中
   autumnForest:  'audio/autumn_forest.mp3',   // stage13で使用中
-  stageGeneric1: 'audio/stage_generic1.mp3',  // のこりび菌王（最終ボス）用(2026/12/03 dw: BOSS_BGM_BY_TYPE_IDX で引く。ラスボス曲が届いたらこの音源と差し替える予定)
+  stageGeneric1: 'audio/stage_generic1.mp3',  // stage102(倉庫)の探索曲として使用中。元はのこりび菌王の仮あてだったが、2026/12/04 に専用曲(finalBattle)が届いたため最終ボス用からは外れた
   superPeaceful: 'audio/title.mp3',           // stage8で使用中(title.mp3へ統合)
   forestPlain:   'audio/forest_plain.mp3',    // stage12・stage2で使用中
   plaza:         'audio/island.mp3',          // villageで使用中(island.mp3へ統合)
@@ -1449,12 +1452,12 @@ function getBossBgm(stageNo: number): string {
  * ボスの種族番号ごとのBGM (2026/12/03 追加 dw)
  * 最終ボスだけ専用曲にするための表。ここに無い種族は今まで通りステージ番号の曲。
  * のこりび菌王(ENEMY_TYPES idx54)はステージ16の連戦の最後のボス(最終ボス)。
- * 曲は未使用だった stageGeneric1 を流用(新しいMP3は作らない)。
- * kaniが歌詞入りのラスボス用の曲を作っていて、ファイルが届いたら
- * stageGeneric1 の音源と差し替える予定(この表の引き方は変えない)。
+ * 当初は未使用だった stageGeneric1 を仮あてしていたが、2026/12/04 に
+ * kaniが作った歌詞入りのラスボス専用曲(final_battle.mp3)が届いたため、
+ * 専用キー finalBattle へ差し替えた(この表の引き方は変えていない)。
  */
 const BOSS_BGM_BY_TYPE_IDX: Record<number, string> = {
-  54: BGM_PATHS.stageGeneric1 ?? '',
+  54: BGM_PATHS.finalBattle ?? '',
 };
 
 /**

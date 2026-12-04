@@ -48,7 +48,7 @@ function extractFunctionTo(text, signature, endMarkerExclusive) {
 function stripTsAnnotations(code) {
   return code
     .replace(/\(window as any\)/g, 'window')
-    .replace(/\(scene: 'battle' \| 'stairs' \| 'fall'\): void/g, '(scene)')
+    .replace(/\(scene: 'battle' \| 'stairs' \| 'fall' \| 'start'\): void/g, '(scene)')
     .replace(/\(cb: \(\) => void\): void/g, '(cb)')
     .replace(/\(\): string/g, '()')
     .replace(/\(\): boolean/g, '()')

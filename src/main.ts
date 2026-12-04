@@ -33,17 +33,29 @@ const legacyScripts = [
   // 本番では機能ごと未ロードになる。island-scene.ts/save.tsより前(依存: party.ts/story.ts/config.ts)。
   'js/character-draw.ts',
   'js/weather-time.ts',
-  'js/island-scene.ts', 'js/island-life.ts', 'js/island-compost.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/fishing-tournament.ts', 'js/boss-rush.ts', 'js/island-stage.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/event-stage.ts', 'js/festival-stage.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/login-bonus.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
+  'js/island-scene.ts', 'js/island-life.ts', 'js/island-compost.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/fishing-tournament.ts', 'js/boss-rush.ts', 'js/island-stage.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/event-stage.ts', 'js/festival-stage.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/login-bonus.ts',
+  // 2026/12/04 追加(後読み分割): ここまで+直後の js/main.ts が「コア集合」。
+  // タイトル画面の表示・操作(つづきから/はじめから/設定/ミュート/島の背景プレビュー)
+  // に必要な分で、js/main.ts(タイトルの配線とメインループ)まで読み終えた時点で
+  // 起動画面を解除する。これより後ろ(戦闘・対戦・画質設定・見た目選択)は
+  // バックグラウンドで従来どおりの順序で読み込み続け、島へ入る操作は
+  // js/main.ts 側の関所(waitForFullGameScripts)が全本の完了を待つ。
+  // 境界は bootstrap() が legacyScripts.indexOf で js/main.ts の位置から機械的に求める。
+  'js/main.ts',
+  'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる
   'js/battle-coop.ts',
   'js/battle-skill-log.ts', // 2026/12/04 復活(判断バッチ): 技バランス調査ログの受け側。呼び出し側(戦闘コードの window.skillLog*)だけ残って受け側が無く、ログが一切出なかった
   'js/pvp-battle.ts', 'js/online-room.ts',
-  // 2026/10/16 追加: 画質・FPS・まぶしさ・画面のゆれの設定。島/戦闘の描画が出来た後、main.tsの末尾の初回適用より前
+  // 2026/10/16 追加: 画質・FPS・まぶしさ・画面のゆれの設定。島/戦闘の描画が出来た後で読み込む
+  // ※後読み分割(2026/12/04)以降、初回適用は全本の読み込み完了後に src/main.ts 側から行う
+  //   (main.ts 末尾の呼び出しは、このファイルが後読みのため起動時点では間に合わない)
   'js/graphics-settings.ts',
   // 2026/10/19 追加: 主人公の見た目選択(性別+3Dプレビュー)。models-trainer/party/audio より後、main.ts(呼び出し元)より前
+  // ※後読み分割(2026/12/04)以降は「呼び出し元(main.ts)より前」ではなくなったが、
+  //   呼び出しはタイトルの関所が全本の完了を待ってから行うため問題ない。
   'js/appearance-chooser.ts',
-  'js/main.ts',
 ];
 
 const configScript = import.meta.env.DEV ? 'js/config.ts' : 'js/config.js';
@@ -59,30 +71,71 @@ const configScript = import.meta.env.DEV ? 'js/config.ts' : 'js/config.js';
  * 順番どおりになることがHTML仕様で保証されている。これを利用して、
  * 「フェッチは並列・実行順序は従来どおり厳守」に変更した。
  */
-function loadLegacyScriptsInOrder(paths: string[], onEachLoaded: () => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (paths.length === 0) { resolve(); return; }
+/**
+ * 2026/12/04 変更(後読み分割): 戻り値を「失敗した添え字→エラー」の Map に変えた。
+ * 以前は1本でも失敗したら即 reject していたが、分割後は「コア集合の失敗」と
+ * 「後読み分の失敗」を分けて扱う必要があるため、全本が settle する(読み込み
+ * 成功か失敗が確定する)まで待ち、成否は添え字ごとに onEachSettled で逐次知らせる。
+ * フェッチは並列・実行順序は挿入順、という性質は従来どおり。
+ * なお async=false のスクリプトは、先行する1本が読み込み失敗しても後続の実行は
+ * 止まらない(失敗した本が実行されないだけ)ため、全本ぶんの成否が必ず確定する。
+ */
+function loadLegacyScriptsInOrder(
+  paths: string[],
+  onEachSettled: (index: number, ok: boolean, error?: Error) => void,
+): Promise<Map<number, Error>> {
+  return new Promise((resolve) => {
+    const failures = new Map<number, Error>();
+    if (paths.length === 0) { resolve(failures); return; }
     let remaining = paths.length;
-    let failed = false;
-    for (const relativePath of paths) {
+    const settleOne = () => {
+      remaining--;
+      if (remaining === 0) resolve(failures);
+    };
+    paths.forEach((relativePath, index) => {
       const script = document.createElement('script');
       script.src = new URL(relativePath, document.baseURI).href;
       script.async = false; // ダウンロードは並列、実行順はdocument順(挿入順)を維持
       script.onload = () => {
-        if (failed) return;
-        onEachLoaded();
-        remaining--;
-        if (remaining === 0) resolve();
+        onEachSettled(index, true);
+        settleOne();
       };
       script.onerror = () => {
-        if (failed) return;
-        failed = true;
-        reject(new Error(`Failed to load ${relativePath}`));
+        const error = new Error(`Failed to load ${relativePath}`);
+        failures.set(index, error);
+        onEachSettled(index, false, error);
+        settleOne();
       };
       document.head.appendChild(script);
-    }
+    });
   });
 }
+
+/**
+ * 2026/12/04 追加(後読み分割): 全本の読み込み状態を js/main.ts 側の関所から
+ * 参照するための公開API。src/main.ts(この入口)が legacyScripts を読み始める
+ * 前に用意するので、レガシー側はいつでも参照できる。
+ *   window.gameFullyLoaded    … 全本が読み込み成功したら resolve、1本でも
+ *                               失敗したら reject する Promise。
+ *   window.isGameFullyLoaded()… 全本そろったかどうか。
+ *   window.getGameScriptLoadError() … 失敗した場合の最初のエラー(無ければ null)。
+ */
+type GameScriptLoadState = 'loading' | 'loaded' | 'failed';
+let gameScriptLoadState: GameScriptLoadState = 'loading';
+let gameScriptLoadError: unknown = null;
+let resolveGameFullyLoaded!: () => void;
+let rejectGameFullyLoaded!: (error: unknown) => void;
+const gameFullyLoadedPromise = new Promise<void>((resolve, reject) => {
+  resolveGameFullyLoaded = resolve;
+  rejectGameFullyLoaded = reject;
+});
+// 関所が引かれる前に失敗が確定すると「未処理の rejection」として
+// js/main.ts のエラーバウンダリが誤反応するので、ここで受け止めておく。
+// (await する側には従来どおり reject が伝わる)
+gameFullyLoadedPromise.catch(() => {});
+(window as any).gameFullyLoaded = gameFullyLoadedPromise;
+(window as any).isGameFullyLoaded = () => gameScriptLoadState === 'loaded';
+(window as any).getGameScriptLoadError = () => gameScriptLoadError;
 
 /**
  * 2026/12/04 変更(判断バッチ): スクリプト読み込み失敗時の表示。
@@ -128,7 +181,6 @@ async function bootstrap() {
   // 反映できる。演出のための見せかけの進捗ではなく、本当の進捗。
   const barEl = document.getElementById('boot-loading-bar');
   const total = legacyScripts.length;
-  let loaded = 0;
   const resolvedPaths = legacyScripts.map((script) => (
     script === 'js/config.ts'
       ? configScript
@@ -136,17 +188,75 @@ async function bootstrap() {
         ? script.replace(/\.ts$/, '.js')
         : script
   ));
-  try {
-    await loadLegacyScriptsInOrder(resolvedPaths, () => {
-      loaded++;
-      if (barEl) barEl.style.width = `${Math.round((loaded / total) * 100)}%`;
-    });
-  } catch (error) {
-    // 1本でも読み込みに失敗したら、機能が欠けたままタイトルへ進ませない。
+  // 2026/12/04 追加(後読み分割): コア集合の境界は js/main.ts の位置で決める。
+  // js/main.ts にはタイトル画面の配線とメインループがあり、それが実行された
+  // 時点でタイトルは操作可能になる。万一見つからなければ全本をコア扱いにして
+  // 従来どおりの起動(全本そろうまで起動画面)へ倒す。
+  const foundCoreLast = legacyScripts.indexOf('js/main.ts');
+  const coreLastIndex = foundCoreLast >= 0 ? foundCoreLast : total - 1;
+  const statuses: Array<'pending' | 'ok' | 'failed'> = new Array(total).fill('pending');
+  const failureByIndex = new Map<number, Error>();
+  let settled = 0;
+  let coreChecked = false;
+  let resolveCoreSettled!: () => void;
+  const coreSettled = new Promise<void>((resolve) => { resolveCoreSettled = resolve; });
+  const loadDone = loadLegacyScriptsInOrder(resolvedPaths, (index, ok, error) => {
+    statuses[index] = ok ? 'ok' : 'failed';
+    if (error) failureByIndex.set(index, error);
+    settled++;
+    if (barEl) barEl.style.width = `${Math.round((settled / total) * 100)}%`;
+    // async=false の実行は挿入順どおりなので、コア集合の添え字がすべて
+    // settle した時点で、コアは(成功/失敗を含め)確定している。
+    if (!coreChecked && statuses.slice(0, coreLastIndex + 1).every((s) => s !== 'pending')) {
+      coreChecked = true;
+      resolveCoreSettled();
+    }
+  });
+
+  // 全本の成否が確定したときの後始末(タイトル表示とは並行に進む)。
+  let coreOk = false;
+  void loadDone.then((failures) => {
+    if (failures.size === 0) {
+      gameScriptLoadState = 'loaded';
+      resolveGameFullyLoaded();
+      // 画質設定の初回反映: 従来は js/main.ts の末尾から applyGraphicsSettings() が
+      // 呼ばれていたが、graphics-settings.ts は後読みのため、その時点ではまだ
+      // 存在しない。全本そろったこの時点で、代わりに1回だけ反映する
+      // (applyGraphicsSettings 自体は冪等で、設定変更のたびにも呼ばれている)。
+      if (typeof (window as any).applyGraphicsSettings === 'function') {
+        try { (window as any).applyGraphicsSettings(); }
+        catch (error) { console.warn('画質設定の反映に失敗しました', error); }
+      }
+      return;
+    }
+    const firstIndex = Math.min(...failures.keys());
+    gameScriptLoadState = 'failed';
+    gameScriptLoadError = failures.get(firstIndex) ?? null;
+    rejectGameFullyLoaded(gameScriptLoadError);
+    // 後読み分の失敗だけ、ここで知らせる。コア分の失敗は下の分岐で表示済み。
+    // 起動画面がまだ残っている間はそちらの表示に任せ、消えた後なら
+    // showBootLoadError が画面上部の帯で知らせる(起動画面が無い場合の分岐)。
+    if (coreOk) {
+      const surfaceLazyError = () => {
+        if (!document.getElementById('boot-loading-screen')) {
+          showBootLoadError(gameScriptLoadError);
+          return;
+        }
+        window.setTimeout(surfaceLazyError, 500);
+      };
+      surfaceLazyError();
+    }
+  });
+
+  await coreSettled;
+  const coreFailureIndex = statuses.slice(0, coreLastIndex + 1).findIndex((s) => s === 'failed');
+  if (coreFailureIndex >= 0) {
+    // コアが1本でも欠けたら、従来どおり機能が欠けたままタイトルへ進ませない。
     // 起動画面にエラーを出して止める(正常時はこの分岐に入らない)。
-    showBootLoadError(error);
+    showBootLoadError(failureByIndex.get(coreFailureIndex) ?? new Error('Failed to load core scripts'));
     return;
   }
+  coreOk = true;
   // 2026/11/12 追加: 主人公の3Dモデル(約110KB)の読み込みを少しだけ待つ(最大4秒)。待ち切れなくても起動はそのまま進み、
   // 読み込みが終わった時点で島・フィールドの主人公が作り直される(models-blocky-hero.ts の applyBlockyHeroToPlayers)
   const blockyLoader = (window as any).loadBlockyHeroAssets;
@@ -158,6 +268,8 @@ async function bootstrap() {
     screenEl.classList.add('boot-loading-done');
     setTimeout(() => screenEl.remove(), 600); // フェード完了後にDOMから完全に取り除く
   }
+  // この時点でタイトルは操作可能。残りのスクリプトはバックグラウンドで
+  // 読み込みが続いており、島へ入る操作は js/main.ts 側の関所が完了を待つ。
 }
 
 void bootstrap().catch((error) => {

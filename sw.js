@@ -145,6 +145,7 @@ const PRECACHE_URLS = [
   './js/island-help.js',
   './js/save.js',
   './js/login-bonus.js',
+  './js/main.js', // 2026/12/04 変更(後読み分割): コア集合の末尾として login-bonus の直後へ移動(3か所の一覧で順序を一致させる)
   './js/battle-scene.js',
   './js/battle-camera.js',
   './js/battle-effects.js',
@@ -156,7 +157,6 @@ const PRECACHE_URLS = [
   './js/online-room.js',
   './js/graphics-settings.js', // 2026/10/16 追加: 画質・FPS・まぶしさの設定
   './js/appearance-chooser.js', // 2026/10/19 追加: 主人公の見た目選択(性別+3Dプレビュー)
-  './js/main.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-192-maskable.png',

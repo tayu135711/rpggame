@@ -105,8 +105,11 @@ check('設定画面の個別項目の選択肢が、保存データの有効な�
 check('島のメニューに「設定」ボタンがある', /id="btn-open-settings"/.test(html));
 check('main.ts の animate() がFPS上限(graphicsFrameGate)を呼び、起動前に初回適用している',
   /graphicsFrameGate\(\)\) return;/.test(mainTs) && /applyGraphicsSettings\(\);\s*\nanimate\(\);/.test(mainTs));
-check('読み込み一覧(src/main.ts)とsw.jsのプリキャッシュに登録されている(main.tsより前)',
-  srcMain.indexOf("'js/graphics-settings.ts'") > 0 && srcMain.indexOf("'js/graphics-settings.ts'") < srcMain.indexOf("'js/main.ts'") && sw.includes("'./js/graphics-settings.js'"));
+check('読み込み一覧(src/main.ts)とsw.jsのプリキャッシュに登録され、初回適用は全本完了後に入口が行う(後読み分割)',
+  srcMain.indexOf("'js/graphics-settings.ts'") > srcMain.indexOf("'js/main.ts'")
+  && sw.includes("'./js/graphics-settings.js'")
+  && /applyGraphicsSettings/.test(srcMain)
+  && /typeof window\.applyGraphicsSettings === 'function'/.test(mainTs));
 check('設定画面が開いている間は島を歩けない(isIslandMenuOpen)', /audio-settings-modal'\)\?\.classList\.contains\('show'\)/.test(stage));
 check('戦闘のカメラのゆれに「画面のゆれ」の倍率が掛かっている', /getScreenShakeScale/.test(cam));
 check('画面全体のフラッシュ(戦闘・島のモーダル)に「画面のフラッシュ」の倍率が掛かり、なしなら光らない',

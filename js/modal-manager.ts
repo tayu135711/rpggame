@@ -4,7 +4,7 @@ const managedModalIds = new Set<string>();
 let sceneTransitionTimer: number | null = null;
 let sceneTransitionCleanupTimer: number | null = null;
 
-type SceneTransition = 'cooking' | 'compost' | 'battle' | 'stairs' | 'fall';
+type SceneTransition = 'cooking' | 'compost' | 'battle' | 'stairs' | 'fall' | 'start';
 
 const SCENE_TRANSITION_COPY: Record<SceneTransition, { title: string; caption: string }> = {
   cooking: { title: '料理のじゅんび中', caption: '食材をもって 厨房へてくてく……' },
@@ -14,6 +14,9 @@ const SCENE_TRANSITION_COPY: Record<SceneTransition, { title: string; caption: s
   stairs: { title: '2かいへ のぼる…', caption: '階段を のぼっています……' },
   // 2026/12/03 追加(dj): 落とし穴で下の階へ落ちるときのローディング。
   fall: { title: 'おちた！', caption: 'ゆかの下へ ずるずる……' },
+  // 2026/12/04 追加(後読み分割): タイトルで「つづきから/はじめから」を押した時点で
+  // 後読みスクリプト(戦闘など)がまだ揃っていないときの待ち表示。
+  start: { title: 'ゲームの準備中…', caption: 'たべものたちが てくてく移動中……' },
 };
 
 // 2026/12/03 追加(dc): ローディング画面(戦闘開始・階段上昇)。
@@ -32,7 +35,7 @@ function getTransitionLoadingTipLine(): string {
   return TRANSITION_LOADING_TIP_FALLBACK;
 }
 
-function showTransitionLoading(scene: 'battle' | 'stairs' | 'fall'): void {
+function showTransitionLoading(scene: 'battle' | 'stairs' | 'fall' | 'start'): void {
   const screen = document.getElementById('scene-transition-screen');
   if (!screen) return;
   if (sceneTransitionTimer !== null) clearTimeout(sceneTransitionTimer);

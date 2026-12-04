@@ -67,10 +67,11 @@ console.log('\n[配線] 読み込み・HTML・保存・モデル生成箇所');
 const mainTs = read('src/main.ts');
 const list = mainTs.match(/const legacyScripts = \[([\s\S]*?)\];/)[1].replace(/\/\/.*$/gm, '');
 const order = [...list.matchAll(/'([^']+)'/g)].map(m => m[1]);
-check('legacyScripts に js/appearance-chooser.ts があり、models-trainer・party・audio の後、main.ts の前',
+check('legacyScripts に js/appearance-chooser.ts があり、models-trainer・party・audio の後(後読み分割で main.ts より後ろ、呼び出しは関所経由)',
   order.includes('js/appearance-chooser.ts') && order.indexOf('js/appearance-chooser.ts') > order.indexOf('js/party.ts')
   && order.indexOf('js/appearance-chooser.ts') > order.indexOf('js/models-trainer.ts') && order.indexOf('js/appearance-chooser.ts') > order.indexOf('js/audio.ts')
-  && order.indexOf('js/appearance-chooser.ts') < order.indexOf('js/main.ts'));
+  && order.indexOf('js/appearance-chooser.ts') > order.indexOf('js/main.ts')
+  && /waitForFullGameScripts\(startNewGameConfirmed\)/.test(read('js/main.ts')));
 check('sw.js のプリキャッシュに js/appearance-chooser.js がある', /'\.\/js\/appearance-chooser\.js'/.test(read('sw.js')));
 const html = read('index.html');
 check('index.html に、プレビュー・性別・かみがたの入れ物と開始ボタンがある',

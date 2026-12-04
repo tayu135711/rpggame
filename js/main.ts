@@ -309,7 +309,10 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
-  resizeBattleCanvas();
+  // 2026/12/04 変更(後読み分割): battle-scene.ts は後読みのため、タイトル表示直後
+  // (まだ読み込み中)にリサイズされると resizeBattleCanvas が未定義のことがある。
+  // window 経由で存在確認してから呼ぶ(読み込み後は従来どおり呼ばれる)。
+  if (typeof window.resizeBattleCanvas === 'function') window.resizeBattleCanvas();
   resizeIslandCanvas();
 });
 
@@ -1311,8 +1314,41 @@ function closeTitleScreen() {
   document.body.classList.remove('title-screen-active');
 }
 
+/* ---------------------------------------------------------
+   後読みスクリプトの関所 (2026/12/04 追加)
+   src/main.ts はタイトルを早く出すため、legacyScripts の後半(戦闘・対戦・
+   画質設定・見た目選択)をバックグラウンドで読み込む。島へ入る操作
+   (つづきから/はじめから/エラー復帰)は、それらが全部そろってからでないと
+   未ロードの機能を呼んで壊れる。そろっていれば true を返して即続行し、
+   まだなら遷移ローディングを出して、そろった時点で onReady を呼び直す
+   (false を返す)。読み込み自体が失敗していたらトーストで知らせて進ませない。
+   入口(src/main.ts)が無い環境(単体テスト等)では従来どおり即続行する。
+--------------------------------------------------------- */
+let fullGameScriptsWaitPending = false;
+function waitForFullGameScripts(onReady: () => void): boolean {
+  const w = window as any;
+  if (typeof w.isGameFullyLoaded !== 'function' || w.isGameFullyLoaded()) return true;
+  if (fullGameScriptsWaitPending) return false;
+  fullGameScriptsWaitPending = true;
+  if (typeof w.showTransitionLoading === 'function') w.showTransitionLoading('start');
+  const finishWait = () => {
+    fullGameScriptsWaitPending = false;
+    if (typeof w.hideTransitionLoading === 'function') w.hideTransitionLoading();
+  };
+  w.gameFullyLoaded.then(
+    () => { finishWait(); onReady(); },
+    () => {
+      finishWait();
+      if (typeof showToast === 'function') showToast('読み込みに失敗した部分があります。ページを再読み込みしてください。');
+    },
+  );
+  return false;
+}
+
 /** 「はじめから」確定後の実際の処理(確認ダイアログが無い/はいを押した後に呼ぶ) */
 function startNewGameConfirmed(): void {
+  // 見た目選択(appearance-chooser.ts)は後読み。そろうまで関所で待つ。
+  if (!waitForFullGameScripts(startNewGameConfirmed)) return;
   if (typeof deleteSave === 'function') deleteSave();
   if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
@@ -1352,23 +1388,30 @@ if (btnTitleNew) {
   });
 }
 
+/** 「つづきから」の実際の処理(関所を通った後に呼ぶ) */
+function startContinueGame(): void {
+  // 2026/12/03 修正(バグ修正の弾・S1): loadGame() が false を返したら島に入らない。
+  // 壊れたセーブで真っさらな島に入ると、次のセーブで壊れたセーブとバックアップを
+  // 上書きしてしまう。バックアップからの復元を案内して、タイトル画面に留まる。
+  if (typeof loadGame === 'function') {
+    const loaded = loadGame(false);
+    if (!loaded) {
+      if (typeof window.tryRestoreSaveBackup === 'function') window.tryRestoreSaveBackup();
+      else if (typeof showToast === 'function') showToast('セーブデータを よめませんでした…');
+      return;
+    }
+  }
+  closeTitleScreen();
+  if (typeof openIslandOverlay === 'function') openIslandOverlay();
+}
+
 if (btnTitleContinue) {
   btnTitleContinue.addEventListener('click', () => {
     if (btnTitleContinue.disabled) return;
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
-    // 2026/12/03 修正(バグ修正の弾・S1): loadGame() が false を返したら島に入らない。
-    // 壊れたセーブで真っさらな島に入ると、次のセーブで壊れたセーブとバックアップを
-    // 上書きしてしまう。バックアップからの復元を案内して、タイトル画面に留まる。
-    if (typeof loadGame === 'function') {
-      const loaded = loadGame(false);
-      if (!loaded) {
-        if (typeof window.tryRestoreSaveBackup === 'function') window.tryRestoreSaveBackup();
-        else if (typeof showToast === 'function') showToast('セーブデータを よめませんでした…');
-        return;
-      }
-    }
-    closeTitleScreen();
-    if (typeof openIslandOverlay === 'function') openIslandOverlay();
+    // 島の先(ステージ・戦闘)は後読み分に依存する。そろうまで関所で待つ。
+    if (!waitForFullGameScripts(startContinueGame)) return;
+    startContinueGame();
   });
 }
 
@@ -1405,12 +1448,18 @@ if (btnTitleContinue) {
     document.body.appendChild(overlay);
 
     overlay.querySelector('#err-goto-island')?.addEventListener('click', () => {
-      overlay.remove();
-      errorRecoveryShown = false;
-      try {
-        if (typeof saveGame === 'function') saveGame(false);
-        if (typeof openIslandOverlay === 'function') openIslandOverlay();
-      } catch { location.reload(); }
+      const goIsland = () => {
+        overlay.remove();
+        errorRecoveryShown = false;
+        try {
+          if (typeof saveGame === 'function') saveGame(false);
+          if (typeof openIslandOverlay === 'function') openIslandOverlay();
+        } catch { location.reload(); }
+      };
+      // 2026/12/04 追加(後読み分割): タイトル表示中のエラー復帰でも、後読み分が
+      // そろうまでは島へ入らない(関所)。そろったら goIsland を呼び直す。
+      if (!waitForFullGameScripts(goIsland)) return;
+      goIsland();
     });
     overlay.querySelector('#err-reload')?.addEventListener('click', () => {
       try { if (typeof saveGame === 'function') saveGame(false); } catch { /* 保存できなくても続行 */ }

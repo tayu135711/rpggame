@@ -352,17 +352,33 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'カビパン海賊',         color: 0xd9a05b, build: buildMoldyBreadPirate,     baseHp: 130, atk: 21, catchMod: 1.1,  element: 'dark',
     fleeResistance: 0.25, moveName: 'カビカビカトラス' },
   { name: 'カビみかん砲手',       color: 0xf08a24, build: buildMoldyMandarinGunner,  baseHp: 135, atk: 22, catchMod: 1.1,  element: 'light',
-    fleeResistance: 0.25, moveName: 'みかんほうだん' },
+    fleeResistance: 0.25, moveName: 'みかんほうだん',
+    // 2026/12/04 変更(海賊ステージ作り替え): 砲手は「範囲攻撃役」。ザコ必殺技(全体攻撃)の
+    // 発動率を専用に引き上げる(mobUltimateChance。通常のザコは0.03)。技名は moveName の
+    // 「みかんほうだん」がそのまま全体攻撃の名前になる。数値(ダメージ式)は既存の全体攻撃と同一。
+    mobUltimateChance: 0.22 },
   { name: 'カビハム見張り',       color: 0xe58a9a, build: buildMoldyHamLookout,      baseHp: 140, atk: 22, catchMod: 1.1,  element: 'nature',
-    fleeResistance: 0.25, moveName: 'ぼうえんきょうごつん' },
+    fleeResistance: 0.25, moveName: 'ぼうえんきょうごつん',
+    // 2026/12/04 変更(海賊ステージ作り替え): 見張りは「素早い先制役」。行動順の計算
+    // (buildEnemyActions)にだけ speedBonus を足し、船員の中で真っ先に動くようにする。
+    // HP・攻撃などの基礎数値は変えていない。
+    speedBonus: 14 },
   { name: 'カビカビ船長',         color: 0x2f5f55, build: buildMoldyCaptain,         baseHp: 360, captureBaseHp: 324, atk: 34, catchMod: 0.45, element: 'fire',
-    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ぬるぬるカビぎり', ultimateMotion: 'sword',
+    fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ぬるぬるカビぎり', ultimateMotion: 'cannon',
+    // 2026/12/04 変更(海賊ステージ作り替え): 必殺技を「カビの大砲」に改名(全体攻撃+1ターン予告は
+    // 既存のボス必殺技の仕組み=ため→確定発動をそのまま使う)。名前は ultimateName を優先表示する
+    // (battle-ui.ts / battle-commands.ts)。モーションは大砲(ULTIMATE_WEAPON_CONFIGS.cannon)。
+    ultimateName: 'カビの大砲',
     // 2026/12/03 修正(dw): 必殺技のバリエーション。defDown から poison(どく)に変更。
-    // カビを ふりまく演出に合わせた。
+    // 2026/12/04 変更(海賊ステージ作り替え): 大砲のカビ弾の煙、という形で poison は維持する
+    // (ダメージ式・どくの数値は変更なし)。
     ultimateEffect: 'poison', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'どく',
-    ultimateDesc: '忘れられた食べ物たちの うらみを こめた カビを ふりまく。あびると どく状態になる',
+    ultimateDesc: 'カビを つめた 大砲を ぶっぱなす。全体に ダメージを あたえ、カビの煙で どく状態に なることもある',
     summonAllyIndices: [56, 57, 58], // カビパン海賊・カビみかん砲手・カビハム見張り(船員)
-    summonMoveName: '船員を よぶ' },
+    summonMoveName: '船員を よぶ',
+    // 2026/12/04 追加(海賊ステージ作り替え): HP半分で一度だけ、台詞つきの召喚ウェーブ
+    // 「船員総動員」を出す(performCaptainSummonWave)。通常の召喚抽選とは別枠。
+    summonWaveAtHalf: true },
   { name: 'ブルーチーズの精',     color: 0xf5d66b, build: buildBlueCheeseSprite,     baseHp: 175, atk: 28, catchMod: 1.0,  element: 'water',
     fleeResistance: 0.3, moveName: 'あおかびアタック' },
   // --- 第2章「忘れられた倉庫」(idx 61〜65) ---

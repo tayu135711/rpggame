@@ -1020,6 +1020,42 @@ function beginBattleWithLoading(run: () => void): void {
 }
 (window as any).beginBattleWithLoading = beginBattleWithLoading;
 
+/**
+ * 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長戦の開幕「大砲斉射」。
+ * 登場演出と会話が終わり、最初のラウンドが始まるタイミングで一度だけ差し込む
+ * (startBattle で予約し、最初の startRound で消費する)。ダメージは無い威嚇射撃で、
+ * 画面の揺れ・砲撃音・炎のエフェクト・船長の台詞だけで見せる。
+ * 演出が失敗しても戦闘開始は止めない。
+ */
+// 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長戦の開幕斉射が予約されているか。
+// startBattle で立て、最初の startRound で消費する(導入会話の有無に左右されないため)。
+let captainBarragePending = false;
+
+async function playCaptainOpeningBarrage(done: () => void): Promise<void> {
+  try {
+    log(`<span style="color:var(--red); font-weight:bold;">カビカビ船長「まずは あいさつの 大砲だ！ くらえ！」</span>`);
+    if (typeof window.showSkillBanner === 'function') window.showSkillBanner('大砲斉射', 'fire');
+    const fighters = (typeof window.getAllFighters === 'function')
+      ? window.getAllFighters().filter((f: Fighter) => f.hp > 0) : [];
+    for (let i = 0; i < 3; i++) {
+      if (!battleState) break;
+      // 砲撃音は既存の合成SE(重い一撃)を連射で重ねる。新しい音源は作らない。
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
+      if (typeof (window as any).triggerCameraShake === 'function') (window as any).triggerCameraShake(0.16);
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#8a5a3a', 0.2);
+      const victim = fighters.length ? fighters[i % fighters.length] : null;
+      const model = victim ? findModelFor(victim) : null;
+      if (model && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(model, 'fire', { skill: true });
+      await wait(340);
+    }
+    if (battleState) {
+      log(`<span style="color:var(--dark);">大砲の けむりが はれた。ねらいは わざと はずして あるようだ……。</span>`);
+      await wait(420);
+    }
+  } catch (err) { /* 演出の失敗で戦闘開始を止めない */ }
+  done();
+}
+
 function startBattle(enemy: BattleEnemy): void {
   // ボス導入会話は実際の戦闘画面を開く前に始まる場合があるため、
   // ここでも前の敗北演出を消しておく。actualStartBattle()だけだと、
@@ -1029,6 +1065,8 @@ function startBattle(enemy: BattleEnemy): void {
     gameOverReturnTimeout = null;
   }
   hideGameOverOverlay();
+  // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長戦では開幕の大砲斉射を予約する。
+  captainBarragePending = currentStageNo === 101 && !!enemy.isBoss && !!(enemy as any).type && (enemy as any).type.name === 'カビカビ船長';
   // ボス戦は開始前に一言、会話を挟む (初回のみ。2026/07/26 追加)
   if (enemy.isBoss && typeof window.getBossIntroLines === 'function') {
     const stageNo = currentStageNo ?? 1;
@@ -1399,6 +1437,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // (battleState.enemies からは従来どおり即座に外れる。戦闘が終われば battleState ごと破棄される)。
   battleState = { enemies: group, targetIdx: 0, isLockedOn: false, forkUsesRemaining: 2, faintedEnemies: [] }; // 2026/08/06: 初期状態はロックオンなし
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
+  // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の周回ランク用に、戦闘開始時の
+  // パーティHPを控える(対象外の戦闘では何もしない。maze-stage14-16.ts 側で判定)。
+  if (typeof (window as any).ship101TrackBattleStart === 'function') (window as any).ship101TrackBattleStart();
   // 2026/12/02 追加(技ログ): 戦闘の集計をここから始める。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogBattleStart === 'function') window.skillLogBattleStart(enemy);
   // 固定されたまま更新されず、maze-generate.ts側の「戦闘中は他の操作をブロックする」ガードが
@@ -1585,6 +1626,11 @@ if (btnCmdBack) {
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */
 function startRound(): void {
   if (!battleState) return;
+  // 2026/12/04 追加(海賊ステージ作り替え): 船長戦の開幕斉射(演出のみ)は最初のラウンドで一度だけ。
+  if (captainBarragePending) {
+    captainBarragePending = false;
+    void playCaptainOpeningBarrage(() => {});
+  }
   // 2026/12/04 追加: ラウンド実行中フラグの保険。新しいラウンド(コマンド選択)に
   // 入る時点では必ず解除されているべきものなので、万一残っていたらここで戻す。
   (window as any).isBattleResolving = false;
@@ -1859,6 +1905,9 @@ function endBattle(): void {
   nutritionAllOutPracticePending = false;
   // 2026/12/04 追加(ec): 寄生虫のストーリー登場が戦闘側に残っていたら、モデル破棄の前に片付ける(保険)
   if (typeof window.clearBattleParasiteAppearances === 'function') window.clearBattleParasiteAppearances();
+  // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の周回ランク用に、この戦闘で
+  // 失ったパーティHPを加算する(対象外では何もしない)。
+  if (typeof (window as any).ship101TrackBattleEnd === 'function') (window as any).ship101TrackBattleEnd();
   // 2026/12/02 追加(技ログ): 戦闘の集計を出して片付ける。OFFなら何もしない。
   // (endBattleの先頭ではなくここに置く。先頭に置くと、test_suite.js/test_battle_timers.js が
   //  見る「endBattleの冒頭200文字」に hideBossSpeech が入らなくなるため。
@@ -2383,7 +2432,9 @@ function buildEnemyActions(): { speed: number; run: () => Promise<void>; fighter
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((e: BattleEnemy) => (e.type?.spd as number) || 10);
   return battleState.enemies
     .filter((e: BattleEnemy) => e.hp > 0)
-    .map((e: BattleEnemy) => ({ speed: getSpd(e) as number, run: () => performEnemyAction(e), enemy: e }));
+    // 2026/12/04 追加(海賊ステージ作り替え): 種族ごとの行動順ボーナス(type.speedBonus)。
+    // カビハム見張り(先制役)だけが持つ。基礎の速さ計算(getSpeed)自体は変えない。
+    .map((e: BattleEnemy) => ({ speed: (getSpd(e) as number) + (((e.type as any)?.speedBonus as number) || 0), run: () => performEnemyAction(e), enemy: e }));
 }
 
 /** 敵1体分の行動を実行する (旧enemyCounterattackを複数体対応にしたもの) */
@@ -2526,6 +2577,14 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     ? window.getAllFighters().filter((f: Fighter) => f.hp > 0 && !(f as any).rotting) : [];
   if (alive.length === 0) return;
 
+  // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の見せ場「船員総動員」。
+  // HPが半分を切った最初の自分のターンに、通常の召喚抽選より先に必ず出す(1戦闘に1回)。
+  // 第2形態では出さない(通常の召喚と同じ決まり)。台詞と間を取る演出は performCaptainSummonWave 側。
+  if ((e.type as any).summonWaveAtHalf && !(e as any).summonWaveDone && !e.isPhase2 && e.maxHp > 0 && e.hp <= e.maxHp / 2) {
+    (e as any).summonWaveDone = true;
+    await performCaptainSummonWave(e);
+    return;
+  }
   // ボスの全体攻撃必殺技 (2026/08/11 追加)
   // 2026/09/09 修正: 「全体攻撃が多すぎる」との指摘を受け、発動率を0.22→0.15に引き下げ
   // 2026/12/03 修正(da): 仲間を呼ぶボスを増やしたので、1戦闘で最大5回まで呼べるようにし、
@@ -2543,7 +2602,10 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 2026/09/09 修正: 全体攻撃頻度の全体調整に合わせて0.05→0.03に引き下げ
   // 2026/12/03 修正(第1周QA): 分身は必殺技を使わない(「必殺技・召喚・分身は使わず」)。
   // 分身の type はボスのコピーなので、このままでは3%でボスの必殺技を撃ってしまう。
-  if (!e.type.bodySlam && !(e as any).isClone && Math.random() < 0.03) {
+  // 2026/12/04 変更(海賊ステージ作り替え): 確率は種族ごとの mobUltimateChance で上書きできる
+  // (カビみかん砲手=範囲攻撃役 0.22)。未設定のザコは従来どおり0.03。ダメージ式は共通。
+  const mobUltimateChance = ((e.type as any).mobUltimateChance as number) ?? 0.03;
+  if (!e.type.bodySlam && !(e as any).isClone && Math.random() < mobUltimateChance) {
     await performBossUltimate(e);
     return;
   }
@@ -2962,6 +3024,64 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
 }
 
 /**
+ * 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の「船員総動員」。
+ * HP半分で一度だけ、台詞→間→船員が次々かけつける、見せ場としての召喚ウェーブ。
+ * 船員は通常の召喚(performBossSummonAlly)と同じ作り(HP45%・報酬45%)で、
+ * 見張り→砲手→海賊の順に最大3体、場の敵が合計4体を超えない範囲で呼ぶ。
+ * 呼んだ数は summonCount に加え、通常召喚の上限(BOSS_SUMMON_MAX)とも合算される。
+ */
+async function performCaptainSummonWave(e: BattleEnemy): Promise<void> {
+  if (!battleState) return;
+  const bossElement: ElementKey = (e.type && e.type.element) || 'nature';
+  const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+  if (typeof window.focusCameraOnSkill === 'function') {
+    window.focusCameraOnSkill(e);
+    if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
+  }
+  log(`<span style="color:var(--red); font-weight:bold;">${e.type.name}「船員 総動員だ！ 全員、甲板に 集まれええ！」</span>`);
+  if (typeof window.showSkillBanner === 'function') window.showSkillBanner('船員総動員', bossElement);
+  if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, 'skill', 1, 2400);
+  if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
+  await wait(1100); // 台詞を読ませる間
+  if (!battleState) return;
+
+  const waveOrder = [58, 57, 56]; // 見張り→砲手→海賊
+  let summonedCount = 0;
+  for (const allyIdx of waveOrder) {
+    if (!battleState) return;
+    if (battleState.enemies.filter((en: BattleEnemy) => en.hp > 0).length >= 4) break;
+    const allyType = window.ENEMY_TYPES ? window.ENEMY_TYPES[allyIdx] : null;
+    if (!allyType) continue;
+    const summonedHp = Math.max(1, Math.round(allyType.baseHp * 0.45));
+    const summoned = {
+      type: allyType, hp: summonedHp, maxHp: summonedHp,
+      alive: true, isBoss: false, mesh: null, isSummoned: true,
+      atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+      rewardExpMult: 0.45, rewardCoinMult: 0.45,
+    };
+    battleState.enemies.push(summoned as BattleEnemy);
+    summonedCount++;
+    if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered(allyType.name);
+    log(`<span style="color:var(--dark);">${escapeHtml(allyType.name)}が かけつけた！</span>`);
+    if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#3a2848', 0.3);
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossAppear === 'function') window.SFX.bossAppear();
+    if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
+    updateHpBar();
+    updateAllyHpList();
+    await wait(620); // 1体ずつ現れる間
+  }
+  if (summonedCount > 0) {
+    e.summonCount = (e.summonCount || 0) + summonedCount;
+    e.summonUsed = true;
+    log(`<span style="color:var(--dark);">船員たちが 甲板に 集まった！ まずは 船員から かたづけよう。</span>`);
+  }
+  await wait(350);
+}
+
+/**
  * 2026/12/03 追加(da): 分身のデータを作る(純粋関数。テスト用にwindow公開)。
  * 本体と同じ種族のコピーで、HPは本体の最大HPの30%。必殺技・召喚・分身は使わず、
  * 捕獲もできない。EXP・コインは baseHp(30%に下げてある)から計算されるので少なめ。
@@ -3090,7 +3210,9 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   battleActionVariant = 'close';
 
   const bossElement2: ElementKey = (e.type && e.type.element) || 'nature';
-  const moveName = ((e.isPhase2 && e.type.phase2MoveName) ? e.type.phase2MoveName : (e.type.moveName || `${e.type.name}の とくぎ`)) as string;
+  // 2026/12/04 変更(海賊ステージ作り替え): 必殺技専用の名前(ultimateName)があればそちらを出す
+  // (カビカビ船長「カビの大砲」。moveName は通常の とくぎ名として残す)。第2形態の名前が最優先。
+  const moveName = ((e.isPhase2 && e.type.phase2MoveName) ? e.type.phase2MoveName : ((e.type as any).ultimateName || e.type.moveName || `${e.type.name}の とくぎ`)) as string;
   const isOnigiriUltimate = e.type.ultimateEffect === 'onigiriRain';
 
   if (isOnigiriUltimate) {

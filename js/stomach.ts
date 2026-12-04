@@ -267,28 +267,29 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + restore);
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof updateFishUI === 'function') updateFishUI();
-  playFighterEatAnimation(fishName, fishNutrientName);
-
+  // 2026/12/05 変更(実機指摘): 結果トーストは食事演出が閉じてから出す。
+  // 以前は演出と同時に出て、下部中央の食事カードに重なり互いに読めなかった。
   eatFishToastTimers.forEach(clearTimeout);
   eatFishToastTimers = [];
-  if (status === FRESHNESS_STATUS.FRESH) {
-    // 2026/11/18 改善: トーストを1行に凝縮し、何が起きたかを一目で分かるように簡略化
-    const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
-    showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${fishHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
-  } else if (status === FRESHNESS_STATUS.EXPIRED) {
-    // もうすぐ期限(消費期限型の警告段階)。まだ安全なので、「早めに食べて正解」と伝える
-    const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
-    showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${nutrientPart}（早めに食べて正解）`, { duration: 2800 });
-  } else {
-    // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
-    eatFishToastTimers.push(setTimeout(() => {
+  const showEatFishResultToasts = () => {
+    if (status === FRESHNESS_STATUS.FRESH) {
+      // 2026/11/18 改善: トーストを1行に凝縮し、何が起きたかを一目で分かるように簡略化
+      const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
+      showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${fishHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
+    } else if (status === FRESHNESS_STATUS.EXPIRED) {
+      // もうすぐ期限(消費期限型の警告段階)。まだ安全なので、「早めに食べて正解」と伝える
+      const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
+      showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${nutrientPart}（早めに食べて正解）`, { duration: 2800 });
+    } else {
+      // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
-    }, 700));
-    eatFishToastTimers.push(setTimeout(() => {
-      // 2026/12/03 変更(バグ修正の弾): 傷んだ魚は胃袋が回復しないので、回復量は出さない。
-      showToast(`${fishName}を むしゃむしゃ……食べた！`);
-    }, 1700));
-  }
+      eatFishToastTimers.push(setTimeout(() => {
+        // 2026/12/03 変更(バグ修正の弾): 傷んだ魚は胃袋が回復しないので、回復量は出さない。
+        showToast(`${fishName}を むしゃむしゃ……食べた！`);
+      }, 1000));
+    }
+  };
+  playFighterEatAnimation(fishName, fishNutrientName, { onFinish: showEatFishResultToasts });
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -386,16 +387,30 @@ function closeEatConfirm(): void {
  */
 let fighterEatAnimationTimers: ReturnType<typeof setTimeout>[] = [];
 let fighterEatReturnDisplays: Array<{ element: HTMLElement; display: string }> = [];
+/* 2026/12/05 追加(実機指摘): 食事演出が終わったあとに呼ぶ処理(結果トースト等)。
+   演出の途中で次の食事が始まった場合は、消えてしまわないよう開始時に即時で呼ぶ。 */
+let fighterEatOnFinish: (() => void) | null = null;
+function flushFighterEatOnFinish(): void {
+  const fn = fighterEatOnFinish;
+  fighterEatOnFinish = null;
+  if (fn) fn();
+}
 
 /**
  * 仲間を食べるときの短い食卓演出(2026/10/26 追加)。
  * 手を合わせて感謝し、ゆっくり味わう所作を島の主人公モデルで見せる。
  * 2026/12/03 追加(釣り大会): options.together が true のとき(出発時のおべんとう)は、
  * パーティの仲間といっしょに食べる演出になる。仲間の名前を並べて「みんなで 食べよう！」と出す。
+ * 2026/12/05 変更(実機指摘): options.onFinish で、演出が閉じたあとに結果トースト等を
+ * 出せるようにした。以前は結果トーストが演出中に出て、カード(下部中央)に重なって
+ * 互いに読めなくなっていた。タイムラインも見直し、最後の言葉と「受け継ぐ力」が
+ * 出てから全体がフェードアウトするようにした(カードだけ先に消える残骸表示の解消)。
  */
-function playFighterEatAnimation(fighterName: string, nutrientName: string = '', options?: { together?: boolean; companions?: string[] }): void {
+function playFighterEatAnimation(fighterName: string, nutrientName: string = '', options?: { together?: boolean; companions?: string[]; onFinish?: () => void }): void {
   fighterEatAnimationTimers.forEach(clearTimeout);
   fighterEatAnimationTimers = [];
+  flushFighterEatOnFinish();
+  fighterEatOnFinish = options?.onFinish || null;
   fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
   fighterEatReturnDisplays = [];
   const together = !!options?.together;
@@ -450,25 +465,30 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '',
       overlay.classList.remove('hands-together');
       overlay.classList.add('bite');
       if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
-    }, 1150));
+    }, 1000));
     fighterEatAnimationTimers.push(setTimeout(() => {
       caption.textContent = '命をつないでくれて、ありがとう。';
       overlay.classList.remove('bite');
-      overlay.classList.add('finish');
       if (nutrient && nutrientName) {
         nutrient.textContent = `受け継ぐ力：${nutrientName}`;
         nutrient.className = 'has-nutrient';
       }
-    }, 2050));
+    }, 1900));
+    // カードは不透明のまま読み終える時間を確保し、最後は全体をまとめて消す
+    fighterEatAnimationTimers.push(setTimeout(() => {
+      overlay.classList.add('finish');
+    }, 2750));
     fighterEatAnimationTimers.push(setTimeout(() => {
       overlay.className = '';
       fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
       fighterEatReturnDisplays = [];
+      flushFighterEatOnFinish();
     }, 3200));
   } else {
     fighterEatAnimationTimers.push(setTimeout(() => {
       fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
       fighterEatReturnDisplays = [];
+      flushFighterEatOnFinish();
     }, 3200));
   }
 }
@@ -581,16 +601,12 @@ function performEat(index: number): void {
   }
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
 
-  playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '');
-
-  // 食事の動きを見せたあとに、鮮度や栄養の結果を知らせる。
+  // 2026/12/05 変更(実機指摘): 結果トーストは食事演出が閉じてから出す。
+  // 以前は演出開始から1200ms(演出の途中)に出て、下部中央の食事カードに重なっていた。
   const eatWithTimers = performEat as typeof performEat & {
-    _revealTimer?: ReturnType<typeof setTimeout>;
     _toastTimer?: ReturnType<typeof setTimeout>;
   };
-
-  clearTimeout(eatWithTimers._revealTimer);
-  eatWithTimers._revealTimer = setTimeout(() => {
+  const showEatResultToasts = () => {
     if (isSuspicious) {
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
       clearTimeout(eatWithTimers._toastTimer);
@@ -609,7 +625,8 @@ function performEat(index: number): void {
       const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
       showToast(`🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     }
-  }, 1200);
+  };
+  playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '', { onFinish: showEatResultToasts });
 
   const rosterEl = document.getElementById('party-roster');
   if (rosterEl?.classList.contains('split-roster') && typeof renderPartyRoster === 'function') {

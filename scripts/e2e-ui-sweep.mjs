@@ -304,6 +304,14 @@ for (const vp of VIEWPORTS) {
     viewport: { width: vp.width, height: vp.height }, isMobile: vp.mobile, hasTouch: vp.mobile,
     serviceWorkers: 'block', reducedMotion: 'reduce',
   });
+  /* 計測環境(swiftshader)は3D描画が重く、タイマーやCSSアニメーションが大幅に
+     遅延して食事演出などの時間依存の計測ができない。描画設定を最軽量にして
+     実機に近い時間の進みに寄せる(CSSレイアウトには影響しない)。 */
+  await ctx.addInitScript(() => {
+    try {
+      localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({ renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30 }));
+    } catch (e) { /* 保存できない環境では既定のまま */ }
+  });
   const page = await ctx.newPage();
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e).slice(0, 200)));
@@ -383,6 +391,170 @@ for (const vp of VIEWPORTS) {
         await sleep(500);
       }
       await record('island', '島HUD', '#island-overlay');
+    }
+
+    /* 天気ピル(吹き出し表示中の島HUD): 通貨バー/メニューボタンと重ならないか。
+       2026/12/05 追加(実機指摘): 中央配置だと狭幅で両側のHUDに文頭・文末が隠れた */
+    if (!ONLY || ONLY.includes('weatherhud')) {
+      await page.evaluate(() => { if (typeof renderIslandWeatherLine === 'function') renderIslandWeatherLine(); });
+      await sleep(350);
+      const w = await page.evaluate(() => {
+        const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+        const ov = (a, b) => (!a || !b) ? 0 : Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+        const problems = [];
+        const pill = document.getElementById('island-weather-line');
+        if (!pill || !pill.textContent.trim()) problems.push({ type: 'missing', el: '#island-weather-line' });
+        else {
+          const o1 = ov(rect(pill), rect(document.getElementById('island-currency')));
+          if (o1 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #island-currency', rect: { area: Math.round(o1) } });
+          const o2 = ov(rect(pill), rect(document.getElementById('btn-island-menu-toggle')));
+          if (o2 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #btn-island-menu-toggle', rect: { area: Math.round(o2) } });
+          const pr = rect(pill);
+          if (pr.l < -1 || pr.r > innerWidth + 1) problems.push({ type: 'h-out', el: '#island-weather-line', rect: pr });
+        }
+        return problems;
+      });
+      rows.push({ id: 'weatherhud', name: '天気ピルと通貨バー', ok: w.length === 0, problems: w });
+      await shot('weatherhud');
+    }
+
+    /* オアシスのイベント案内パネル: パネル表示中+トースト表示+探索ボタン列の組み合わせ。
+       2026/12/05 追加(実機指摘): 本文の切れ、トーストとの重なり、背後のボタンの覗き */
+    if (!ONLY || ONLY.includes('questhud')) {
+      const mounted = await page.evaluate(() => {
+        if (typeof mountEventGardenQuestHud !== 'function') return false;
+        mountEventGardenQuestHud();
+        const eb = document.getElementById('explore-menu-buttons');
+        if (eb) eb.style.display = 'flex';
+        if (typeof window.showToast === 'function') window.showToast('カビパン海賊を撃退！ +45G / 野いちご+1 / 木の実+1');
+        return true;
+      });
+      await sleep(450);
+      if (!mounted) {
+        rows.push({ id: 'questhud', name: 'イベント案内パネル', ok: false, problems: [{ type: 'not-opened', el: 'mountEventGardenQuestHud' }] });
+      } else {
+        const q = await page.evaluate(() => {
+          const problems = [];
+          const rect = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+          const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+          const p = document.getElementById('event-garden-quest-hud');
+          const pr = rect(p);
+          if (pr.t < -1 || pr.b > innerHeight + 1 || pr.r > innerWidth + 1 || pr.l < -1) problems.push({ type: 'panel-out', el: '#event-garden-quest-hud', rect: pr });
+          if (p.scrollHeight > p.clientHeight + 2 && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) {
+            problems.push({ type: 'v-clip', el: '#event-garden-quest-hud', scrollH: p.scrollHeight, clientH: p.clientHeight });
+          }
+          const toast = document.getElementById('toast');
+          if (toast && Number(getComputedStyle(toast).opacity) > 0.3) {
+            const o = ov(pr, rect(toast));
+            if (o > 1) problems.push({ type: 'overlap', el: '#event-garden-quest-hud × #toast', rect: { area: Math.round(o) } });
+          }
+          for (const b of document.querySelectorAll('#explore-menu-buttons .btn')) {
+            if (b.offsetParent === null) continue;
+            const o = ov(pr, rect(b));
+            if (o > 1) problems.push({ type: 'overlap', el: '#event-garden-quest-hud × 探索ボタン「' + b.textContent.trim() + '」', rect: { area: Math.round(o) } });
+          }
+          return problems;
+        });
+        rows.push({ id: 'questhud', name: 'イベント案内パネル', ok: q.length === 0, problems: q });
+        await shot('questhud');
+        await page.evaluate(() => {
+          if (typeof unmountEventGardenQuestHud === 'function') unmountEventGardenQuestHud();
+          const eb = document.getElementById('explore-menu-buttons');
+          if (eb) eb.style.display = '';
+        });
+      }
+    }
+
+    /* 食事演出: 閉じ切るか、結果トーストは演出の終了後に出るか、カードだけが先に
+       消える旧ルールが残っていないか。2026/12/05 追加(実機指摘)。
+       なお不透明度そのものは、この計測環境(swiftshader)ではCSSアニメーションが
+       実時間で進まず測れないため、「カード単体をフェードさせるルールが無いこと」を
+       配信CSSのルール走査で担保する(実機ではカードに消えるアニメーション自体が無い)。 */
+    if (!ONLY || ONLY.includes('meal')) {
+      const problems = [];
+      const cssCheck = await page.evaluate(() => {
+        let ghostRule = false, overlayFadeRule = false;
+        for (const sheet of document.styleSheets) {
+          let rules;
+          try { rules = sheet.cssRules; } catch (e) { continue; }
+          for (const rule of rules) {
+            const sel = rule.selectorText || '';
+            if (sel.includes('#meal-eat-animation.finish #meal-eat-card')) ghostRule = true;
+            if (sel.includes('#meal-eat-animation') && sel.includes('finish') && !sel.includes('#meal-eat-card')) overlayFadeRule = true;
+          }
+        }
+        return { ghostRule, overlayFadeRule };
+      });
+      if (cssCheck.ghostRule) problems.push({ type: 'ghost-fade-rule', el: '#meal-eat-animation.finish #meal-eat-card' });
+      if (!cssCheck.overlayFadeRule) problems.push({ type: 'no-overlay-fade', el: '#meal-eat-animation.finish' });
+      // 前の計測のトーストが残っていたら消えるまで待つ(重なりの誤検知防止)
+      for (let i = 0; i < 24; i++) {
+        const vis = await page.evaluate(() => { const t = document.getElementById('toast'); return t ? Number(getComputedStyle(t).opacity) : 0; }).catch(() => 0);
+        if (vis < 0.05) break;
+        await sleep(500);
+      }
+      const started = await page.evaluate(() => {
+        if (typeof playFighterEatAnimation !== 'function') return false;
+        playFighterEatAnimation('アジ', 'たんぱく質', { onFinish: () => { if (typeof window.showToast === 'function') window.showToast('🍽️ アジを食べた！ 胃袋+1 / HP回復 / たんぱく質（連携攻撃）', { duration: 2800 }); } });
+        return true;
+      });
+      if (!started) problems.push({ type: 'not-opened', el: 'playFighterEatAnimation' });
+      else {
+        let sawShow = false, hiddenAfter = false, toastAfter = false, toastWhileShown = false;
+        for (let i = 0; i < 80 && !(hiddenAfter && toastAfter); i++) {
+          const st = await page.evaluate(() => {
+            const o = document.getElementById('meal-eat-animation');
+            const t = document.getElementById('toast');
+            return { disp: o ? getComputedStyle(o).display : 'none', toastOp: t ? Number(getComputedStyle(t).opacity) : 0 };
+          }).catch(() => ({ disp: 'none', toastOp: 0 }));
+          if (st.disp !== 'none') { sawShow = true; if (st.toastOp > 0.3) toastWhileShown = true; }
+          else if (sawShow) { hiddenAfter = true; if (st.toastOp > 0.3) toastAfter = true; }
+          await sleep(500);
+        }
+        if (!sawShow) problems.push({ type: 'not-opened', el: '#meal-eat-animation' });
+        if (!hiddenAfter) problems.push({ type: 'not-closed', el: '#meal-eat-animation' });
+        if (toastWhileShown) problems.push({ type: 'toast-during-animation', el: '#toast' });
+        if (!toastAfter) problems.push({ type: 'no-result-toast', el: '#toast' });
+      }
+      rows.push({ id: 'meal', name: '食事演出', ok: problems.length === 0, problems });
+      await shot('meal');
+    }
+
+    /* ステージ選択: 案内帯がステータスのピルを覆わないか、ロック中カード名が切れないか。
+       2026/12/05 追加(実機スクショの再発防止): 昨夜の修正(c27cdad)の回帰ガード */
+    if (!ONLY || ONLY.includes('stageselect')) {
+      const opened = await page.evaluate(() => {
+        if (typeof openStageSelectScreen !== 'function') return false;
+        openStageSelectScreen();
+        return true;
+      });
+      if (!opened) {
+        rows.push({ id: 'stageselect', name: 'ステージ選択', ok: false, problems: [{ type: 'not-opened', el: 'openStageSelectScreen' }] });
+      } else {
+        await sleep(800);
+        const s = await page.evaluate(() => {
+          const problems = [];
+          const rect = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+          const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+          const hint = document.getElementById('orientation-hint');
+          const hud = document.getElementById('stage-select-status-hud');
+          if (hint && hud) {
+            const hc = getComputedStyle(hint);
+            const hintVisible = hc.display !== 'none' && hc.visibility !== 'hidden' && Number(hc.opacity) > 0.05;
+            if (hintVisible && ov(rect(hint), rect(hud)) > 1) problems.push({ type: 'overlap', el: '#orientation-hint × #stage-select-status-hud' });
+          }
+          const tab = document.getElementById('tab-stage-event');
+          if (tab) tab.click();
+          return problems;
+        });
+        await sleep(600);
+        const names = await page.evaluate(() => [...document.querySelectorAll('.direct-event-stage .stage-item-text')].map(el => ({ text: el.textContent.trim(), sw: el.scrollWidth, cw: el.clientWidth })));
+        for (const n of names) if (n.sw > n.cw + 1) s.push({ type: 'h-clip', el: '.stage-item-text "' + n.text + '"', scrollW: n.sw, clientW: n.cw });
+        rows.push({ id: 'stageselect', name: 'ステージ選択', ok: s.length === 0, problems: s });
+        await shot('stageselect');
+        await clickIfVisible(page, '#btn-stage-select-exit');
+        await sleep(400);
+      }
     }
 
     /* 各画面 */

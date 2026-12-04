@@ -2449,7 +2449,7 @@ test('食べる演出: 主人公の3D食事シーンと受け継いだ栄養名�
   const mealOverlay = html.slice(html.indexOf('<div id="meal-eat-animation"'));
   assert.ok(html.includes('id="meal-eat-food"') && html.includes('id="meal-eat-nutrient"') && html.includes('id="meal-eat-stage"'), '食べるもの・受け継ぐ力・主人公の演出ステージを表示する');
   assert.ok(!mealOverlay.includes('🍱') && !mealOverlay.includes('meal-eat-bento'), '食事演出に絵文字のお弁当を使わない');
-  assert.ok(stomach.includes('playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : \'\')'), '食べた栄養名を演出へ渡す');
+  assert.ok(stomach.includes('playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : \'\', { onFinish:'), '食べた栄養名を演出へ渡し、結果トーストは演出の終了後に出す');
   assert.ok(stomach.includes("caption.textContent = '食べ物を手に取る……'") && stomach.includes('ひと口ずつ、たいせつに味わう'), '食べ物を手に取る所作から食べる所作へ順番に進む');
   assert.ok(!stomach.includes('いただきます') && !islandLife.includes('いただきます'), '食事中に「いただきます」の文言は出さない');
   assert.ok(stomach.includes('party-modal') && stomach.includes('inventory-modal') && stomach.includes('fighterEatReturnDisplays'), '3D所作を見せる間だけ操作画面を退け、終了後に戻す');

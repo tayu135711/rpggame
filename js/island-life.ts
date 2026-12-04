@@ -16,6 +16,37 @@ const MEAL_RECIPES: IslandMeal[] = [
   { name: 'きなこだんご', description: '攻撃力5%・会心率5%アップ', atkMult: 1.05, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'carb' },
 ];
 
+/** 料理の画像 (2026/12/04 追加)。料理名→画像ファイル名 (images/dishes/ 配下)。
+ * プレイヤーが作る/受け取る料理ぜんぶに1枚ずつ用意する (基本レシピ6・組み合わせ4・おまつり屋台3)。
+ * 対応が無い料理や読み込みに失敗した場合は、画像なしの従来表示にフォールバックする。
+ * 画像はプリキャッシュせず、料理の画面を開いたときに必要な分だけ読み込む。 */
+const DISH_IMAGE_FILES: Record<string, string> = {
+  'ぽかぽかおべんとう': 'pokapoka-bento.webp',
+  'やさいスープ': 'yasai-soup.webp',
+  'キラキラおにぎり': 'kirakira-onigiri.webp',
+  'バターさかなソテー': 'butter-sakana-saute.webp',
+  'うみのミネラルしる': 'umi-mineral-shiru.webp',
+  'きなこだんご': 'kinako-dango.webp',
+  'やさいたっぷりスープ': 'yasai-tappuri-soup.webp',
+  'ハーブソテー': 'herb-saute.webp',
+  '木の実の炊きこみ': 'kinomi-takikomi.webp',
+  '星くずメロンの冷製スープ': 'hoshikuzu-melon-soup.webp',
+  'まつりフルコース': 'matsuri-full-course.webp',
+  'おまつりやきとり': 'omatsuri-yakitori.webp',
+  'まつりのかき氷': 'matsuri-kakigori.webp',
+};
+/** 料理名から画像パスを引く。対応が無ければ '' (画像なし) */
+function getDishImagePath(mealName: string): string {
+  const file = DISH_IMAGE_FILES[mealName];
+  return file ? `images/dishes/${file}` : '';
+}
+/** 料理の画像タグ。読み込みに失敗したら自分を消して従来表示に戻す */
+function dishImageHtml(mealName: string, className: string): string {
+  const path = getDishImagePath(mealName);
+  if (!path) return '';
+  return `<img class="${className}" src="${path}" alt="${escapeMealText(mealName)}" loading="lazy" onerror="this.remove()">`;
+}
+
 /**
  * レシピ集め (2026/12/03 追加・釣り大会)。レシピは最初から全部あるのではなく、集める形。
  * ・ぽかぽかおべんとう … はじめから おぼえている(スタートレシピ)
@@ -63,6 +94,8 @@ function onFishCaughtForRecipes(fishName: string): void {
 }
 (window as any).unlockRecipe = unlockRecipe;
 (window as any).isRecipeUnlocked = isRecipeUnlocked;
+(window as any).getDishImagePath = getDishImagePath;
+(window as any).dishImageHtml = dishImageHtml;
 (window as any).onFishCaughtForRecipes = onFishCaughtForRecipes;
 let cookingTab: 'make' | 'bento' = 'make';
 function getMealNutrientText(meal: IslandMeal): string {
@@ -146,6 +179,8 @@ function renderCookingModal() {
   const result = document.getElementById('cooking-result');
   const speech = document.getElementById('cooking-speech');
   if (animation) { animation.className = ''; animation.style.display = ''; }
+  const resultImg = document.getElementById('cooking-result-img') as HTMLImageElement | null;
+  if (resultImg) { resultImg.removeAttribute('src'); resultImg.style.display = 'none'; }
   document.getElementById('cooking-modal')?.classList.remove('is-cooking-scene');
   setCookingFlowPhase(1);
   if (burst) burst.className = '';
@@ -161,7 +196,7 @@ function renderCookingModal() {
     status.textContent = cookedMeals.length > 0 ? `もっているおべんとう ${cookedMeals.length}こ　出発すると「食べる」ぶんに ✓` : 'まだ おべんとうが ないよ';
     list.innerHTML = cookedMeals.length === 0
       ? '<div class="cooking-empty">「つくる」で 魚をつかって おべんとうを作ろう。<br>食べると 栄養が胃袋に入って、戦闘の総攻撃で使えるよ。</div>'
-      : cookedMeals.map((m, i) => `<button class="cooking-bento${m === activeIslandMeal ? ' is-next' : ''}" data-bento="${i}" aria-pressed="${m === activeIslandMeal}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${m === activeIslandMeal ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)}　のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${m.nutrient}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</button>`).join('');
+      : cookedMeals.map((m, i) => { const img = dishImageHtml(m.name, 'cooking-dish-img'); return `<button class="cooking-bento${m === activeIslandMeal ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-bento="${i}" aria-pressed="${m === activeIslandMeal}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${m === activeIslandMeal ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)}　のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${m.nutrient}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`; }).join('');
     list.querySelectorAll<HTMLButtonElement>('.cooking-bento').forEach(b => b.addEventListener('click', () => {
       const meal = cookedMeals[Number(b.dataset.bento)]; if (!meal) return;
       activeIslandMeal = meal; (window as any).cookingBuff = meal; renderCookingModal();
@@ -177,7 +212,8 @@ function renderCookingModal() {
       const hint = getRecipeUnlockHint(r.name);
       return `<button class="cooking-recipe cooking-recipe-locked" data-recipe-locked="${i}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>？？？のおべんとう</span><span class="cooking-recipe-desc">${escapeMealText(hint)}</span></button>`;
     }
-    return `<button class="cooking-recipe" data-recipe="${i}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span>${r.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${r.nutrient}">${escapeMealText(getMealNutrientText(r))}</span>` : ''}</button>`;
+    const img = dishImageHtml(r.name, 'cooking-dish-img');
+    return `<button class="cooking-recipe${img ? ' has-dish-img' : ''}" data-recipe="${i}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span>${r.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${r.nutrient}">${escapeMealText(getMealNutrientText(r))}</span>` : ''}</span></button>`;
   }).join('');
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe[data-recipe]').forEach(b => b.addEventListener('click', () => chooseCookingFish(Number(b.dataset.recipe))));
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe-locked').forEach(b => b.addEventListener('click', () => {
@@ -244,6 +280,8 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
   setCookingButtonsDisabled(true);
   setCookingFlowPhase(2);
   setCookingDishVisual(recipeIndex, fishName, customVisuals);
+  const resultImg = document.getElementById('cooking-result-img') as HTMLImageElement | null;
+  if (resultImg) { resultImg.removeAttribute('src'); resultImg.style.display = 'none'; resultImg.onerror = () => { resultImg.style.display = 'none'; }; }
   list.style.display = 'none';
   modal?.classList.add('is-cooking-scene');
   animation.classList.add('show');
@@ -255,6 +293,8 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
   window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha(); }, 1900);
   window.setTimeout(() => {
     text.textContent = 'できあがり！'; if (speech) speech.textContent = 'できたーっ！'; result.textContent = `${recipe.name}　${recipe.description}`; if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+    // 2026/12/04 追加: できあがりに料理の画像も出す (対応画像が無い料理はテキストのみ)
+    if (resultImg) { const p = getDishImagePath(recipe.name); if (p) { resultImg.src = p; resultImg.alt = recipe.name; resultImg.style.display = ''; } }
     animation.classList.add('complete'); setCookingFlowPhase(3);
   }, 2750);
   window.setTimeout(() => {
@@ -487,7 +527,8 @@ function renderCookingComboIngredientPicker(fishName: string): void {
   list.innerHTML = `<div class="cooking-combo-preview">つかう魚: ${escapeMealText(fishName)}${fishNutrientText ? `（${fishNutrientText}）` : ''}</div>` +
     COMBO_INGREDIENTS.map(c => {
       const preview = getComboPreviewText(fishName, c.kind);
-      return `<button class="cooking-recipe cooking-combo-ingredient" data-ingredient="${c.kind}" ${stock[c.kind] > 0 ? '' : 'disabled'}><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${c.name} ×${stock[c.kind]}</span><span class="cooking-recipe-desc">${preview}</span></button>`;
+      const img = dishImageHtml(getComboMealName(c.kind), 'cooking-dish-img');
+      return `<button class="cooking-recipe cooking-combo-ingredient${img ? ' has-dish-img' : ''}" data-ingredient="${c.kind}" ${stock[c.kind] > 0 ? '' : 'disabled'}>${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${c.name} ×${stock[c.kind]}</span><span class="cooking-recipe-desc">${preview}</span></span></button>`;
     }).join('') + `<button class="cooking-recipe cooking-fish-back" data-combo-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">魚をえらび直す</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-combo-ingredient').forEach(b => b.addEventListener('click', () => {
     const kind = b.dataset.ingredient; if (!kind) return;

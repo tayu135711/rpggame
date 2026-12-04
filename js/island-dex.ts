@@ -1807,7 +1807,11 @@ function renderDexGrid() {
   const totalDexCount = ENEMY_TYPES.length + extraAllyCount;
   const caughtCount = Array.from(caught).filter(name => ENEMY_TYPES.some((type: any) => type.name === name)).length
     + (sweetPotatoJoined ? 1 : 0) + (takeoProfile ? 1 : 0);
-  dexProgressEl.textContent = `発見 ${discovered.size}/${totalDexCount} ・捕獲 ${caughtCount}/${totalDexCount}`;
+  // 2026/12/04 修正(バグ): 「発見」の分子は discovered.size をそのまま使っていたが、タケオは
+  // 戦闘で遭遇しないため discoveredMonsters に永遠に入らず、発見だけ満タンに届かなかった。
+  // タケオは開始時からの仲間でセルも常時表示され、捕獲側でも +1 済みなので、発見側も同じく数える。
+  const discoveredCount = discovered.size + (takeoProfile ? 1 : 0);
+  dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・捕獲 ${caughtCount}/${totalDexCount}`;
 
   if (dexFilterBarEl) {
     const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))

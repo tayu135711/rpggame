@@ -49,7 +49,9 @@ check('森の雰囲気は変えていない(両階とも setForestAtmosphere)',
 check('BGMは変えていない(両階とも stage2)',
   (stageSrc.match(/playBgm\(bgmPaths\.stage2\)/g) || []).length >= 2);
 check('配置のガード: usedCells・chestUsed に歩けないセルを入れる(両階・4か所)',
-  (stageSrc.match(/\.\.\.wagashiBlocked/g) || []).length === 4);
+  (stageSrc.match(/Set<string>\(\[\.\.\.wagashiBlocked/g) || []).length === 4);
+check('配置のガード: 飾りの散布も歩けないセルを避ける(2026/12/04 全面点検で追加)',
+  stageSrc.includes('...[...wagashiBlocked].map('));
 check('飾りの除外に池のセルを入れる(両階)',
   (stageSrc.match(/\.\.\.wagashiPondCells\(cols, rows\)/g) || []).length === 2);
 check('木・たいまつの配置で池のセルを避ける(両階・4か所)',

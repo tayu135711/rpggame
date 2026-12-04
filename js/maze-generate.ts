@@ -4025,15 +4025,19 @@ function getPairStoryFlags(): Record<string, boolean> {
 /** パーティ全員のHPを割合で回復する(仲良し2人組のごほうび用)。
  * 2026/12/03 修正(第1周QA): 戦闘不能(HP<=0)の仲間は回復しない。
  * 他の回復(healPartyOnEat・回復とくぎ・連携回復)と同じ決まりで、蘇生とくぎでもないのに
- * 蘇生してしまうのを防ぐ。生きている仲間だけ回復する。 */
+ * 蘇生してしまうのを防ぐ。生きている仲間だけ回復する。
+ * 2026/12/04 修正(全面点検): 対象が window.party だけだったため、主人公(TRAINER)が
+ * 「全員回復」から漏れていた(healPartyOnEat は getAllFighters() で主人公込み)。
+ * あわせて、表示更新が存在しない window.updateBattleUI の呼び出しになっていて
+ * 実際には何も更新されなかったため、healPartyOnEat と同じ updatePartyPanel() に直した。 */
 function healPartyByPct(pct: number): void {
-  const party: any[] = window.party || [];
+  const party: any[] = (typeof getAllFighters === 'function') ? getAllFighters() : (window.party || []);
   party.forEach((f: any) => {
     if (f && typeof f.hp === 'number' && typeof f.maxHp === 'number' && f.hp > 0) {
       f.hp = Math.min(f.maxHp, f.hp + Math.ceil(f.maxHp * pct));
     }
   });
-  if (typeof window.updateBattleUI === 'function') window.updateBattleUI();
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
 }
 
 /* ---------------------------------------------------------
@@ -4695,6 +4699,22 @@ window.MONSTER_DIALOGUES = MONSTER_DIALOGUES;
 /** 指定ステージのモンスター会話NPCを迷路内に配置する。
  *  各ステージの setup 末尾から呼び出す。
  *  usedCells: すでに使用済みのセルキー Set<string> (スタート・ボスゲートなど) */
+/** 2026/12/04 追加(全面点検): そのフロアで既に置かれた宝箱・隠し要素・回廊入口のセル。
+ * NPC配置の呼び出し側が渡す usedCells にはこれらが含まれていないため、除外しないと
+ * 同じセルに重なって置かれることがあった。ワールド座標からセルへ戻して返す。 */
+function placedObjectCells(cols: number, rows: number, cellConst: number): Set<string> {
+  const cells = new Set<string>();
+  const add = (x: number, z: number) => {
+    const c = Math.round(x / cellConst + (cols - 1) / 2);
+    const r = Math.round(z / cellConst + (rows - 1) / 2);
+    if (r >= 0 && r < rows && c >= 0 && c < cols) cells.add(`${r},${c}`);
+  };
+  if (typeof chests !== 'undefined') for (const ch of chests) { if (ch.mesh && ch.mesh.position) add(ch.mesh.position.x, ch.mesh.position.z); }
+  if (typeof stageSecrets !== 'undefined') for (const s of stageSecrets) add(s.x, s.z);
+  if (typeof corridorEntrances !== 'undefined') for (const ce of corridorEntrances) { if (ce.mesh && ce.mesh.position) add(ce.mesh.position.x, ce.mesh.position.z); }
+  return cells;
+}
+
 function spawnStageMonsterDialogues(
   stageNo: number,
   grid: MazeCell[][] | null,
@@ -4707,6 +4727,8 @@ function spawnStageMonsterDialogues(
   if (!grid) return;
   const used = usedCells ? new Set(usedCells) : new Set<string>();
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  // 2026/12/04 修正(全面点検): 宝箱・隠し要素・回廊入口のセルも除外する
+  for (const key of placedObjectCells(cols, rows, cellConst)) used.add(key);
 
   // 行き止まり(3方向が壁)のセルを探す
   const deadEnds: { r: number; c: number }[] = [];
@@ -4736,6 +4758,9 @@ function spawnStageMonsterDialogues(
     const key = `${spot.r},${spot.c}`;
     if (used.has(key)) return;
     used.add(key);
+    // 2026/12/04 修正(全面点検): 選んだセルを呼び出し側にも書き戻す(トレーナー配置と同じ)。
+    // これが無いと、会話NPCのあとに置かれるトレーナーが同じセルに重なることがあった。
+    if (usedCells) usedCells.add(key);
     const wx = (spot.c - (cols - 1) / 2) * cellConst;
     const wz = (spot.r - (rows - 1) / 2) * cellConst;
 
@@ -5056,6 +5081,8 @@ function spawnStageTrainers(stageNo: number, floorNo: number, grid: MazeCell[][]
   if (!def) return;
   const used = usedCells ? new Set(usedCells) : new Set<string>();
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  // 2026/12/04 修正(全面点検): 宝箱・隠し要素・回廊入口のセルも除外する(会話NPC配置と同じ)
+  for (const key of placedObjectCells(cols, rows, cellConst)) used.add(key);
   // 行き止まり(3方向が壁)を優先
   const deadEnds: { r: number; c: number }[] = [];
   for (let r = 0; r < rows; r++) {

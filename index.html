@@ -1488,7 +1488,10 @@
 <!-- ポストプロセス(ブルーム)用アドオン -->
 <!-- legacy scripts are loaded sequentially by the Vite entry point -->
 <!--
-<!-- この一覧は src/main.ts の legacyScripts と完全一致させること (test/test_script_lists_sync.js が見張っている) -->
+  この一覧は src/main.ts の legacyScripts と完全一致させること (test/test_script_lists_sync.js が見張っている)
+  2026/12/04 修正(バグ): この注意書き自体がコメント記号で囲われていたため、外側のコメントが
+  ここで閉じてしまい、下の script タグ一覧が「コメントのつもりが実物」になっていた。
+  本番(dist)では .ts ファイルが無く全て404になり、開発サーバーでは全ファイルが二重に実行されていた。
 <script src="js/vendor/three.min.js"></script>
 <script src="js/vendor/EffectComposer.js"></script>
 <script src="js/vendor/RenderPass.js"></script>

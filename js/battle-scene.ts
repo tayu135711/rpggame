@@ -1251,6 +1251,8 @@ function getStatusOverheadEmoji(entity: any): string | null {
   if (!entity) return null;
   if ((entity.dotTurns || 0) > 0) return (entity.dotLabel === 'やけど') ? '🔥' : '☠️';
   if (entity.bound) return '💤';
+  // 2026/12/04 修正(全面点検): 気絶も行動を封じる状態なので頭上に出す(バッジ側とあわせて追加)
+  if ((entity.stunTurns || 0) > 0) return '💫';
   // 2026/12/03 追加(da): こんらん・おこり・にらみの頭上アイコン(行動に直結するので優先的に出す)。
   if ((entity.confuseTurns || 0) > 0) return '🌀';
   if ((entity.glareTurns || 0) > 0) return '👁️';

@@ -249,10 +249,13 @@ if (healFnSrc && rewardFnSrc && battleFnSrc) {
     const window = globalThis.__pairTestWindow;
     const saveGame = () => {};
     const actuallyStartBattle = (enemy) => { globalThis.__pairTestWindow.battleStarted = enemy; };
+    const TRAINER = { hp: 10, maxHp: 100 };
+    const getAllFighters = () => [TRAINER, ...window.party];
+    const updatePartyPanel = () => { globalThis.__pairTestWindow.panelUpdated = true; };
     ${clean(healFnSrc)}
     ${clean(battleFnSrc)}
     ${clean(rewardFnSrc)}
-    return { applyPairReward, startPairBattle, healPartyByPct };
+    return { applyPairReward, startPairBattle, healPartyByPct, TRAINER };
   `;
   globalThis.__pairTestWindow = {
     party: stub.party,
@@ -273,6 +276,10 @@ if (healFnSrc && rewardFnSrc && battleFnSrc) {
   fns.applyPairReward({ kind: 'hp', pct: 0.12 });
   check('HP12%のごほうびでHPが12回復する(50→62)', stub.party[0].hp === 62, `実際は ${stub.party[0].hp}`);
   check('HP回復は最大HPを超えない(90→100)', stub.party[1].hp === 100, `実際は ${stub.party[1].hp}`);
+  // 2026/12/04 追加(全面点検の回帰確認): 「全員回復」なのに主人公だけ漏れていた件と、
+  // 表示更新が存在しない関数の呼び出しになっていた件の再発防止。
+  check('HP回復は主人公(TRAINER)にも効く(10→22)', fns.TRAINER.hp === 22, `実際は ${fns.TRAINER.hp}`);
+  check('HP回復後にパーティ表示が更新される', win.panelUpdated === true);
   check('HP回復でトーストが出る', stub.toasts.some((t) => t.includes('12% 回復')));
   fns.applyPairReward({ kind: 'hp', pct: 0.04 });
   check('HP4%のごほうびでHPが4回復する(62→66)', stub.party[0].hp === 66, `実際は ${stub.party[0].hp}`);

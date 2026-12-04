@@ -490,9 +490,11 @@ function buildSaveData(): SaveData {
 
     // 2026/08/10 追加: どうぐ屋で買う消費アイテム(きずぐすり/ふっかつのくすり/捕獲保険)の所持数
     // 2026/08/14 追加: MPのくすりもここに含める
+    // 2026/12/04 修正(全面点検): フォールバックの potion/revive が実初期値(4/2)と食い違っていた
+    // (3/1になっていた)ため、battle-commands.ts の宣言・loadGame の初期化に合わせて統一した。
     consumables: (typeof consumables !== 'undefined')
       ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax, expBoostBattles: consumables.expBoostBattles, sweetScent: consumables.sweetScent }
-      : { potion: 3, revive: 1, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 },
+      : { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 },
 
     // 2026/09/01 追加: 島のデコレーションモード(かざりアイテムの所持数・どのスロットに何を置いたか)
     decorationInventory: (typeof decorationInventory !== 'undefined') ? decorationInventory : {},
@@ -1281,6 +1283,16 @@ if (btnSaveGame) {
 
 function restoreSaveContent(content: string, successMessage: string): void {
   try {
+    // 2026/12/04 修正(全面点検): 書き込む前に内容を検証する。以前は無検証で
+    // 「現在の本体をバックアップ欄へ退避→渡された内容を本体へ」の順だったため、
+    // 渡された内容が壊れていた場合に、良いバックアップまで壊れた本体で
+    // 上書きされて復元元が失われていた。壊れている場合は何も書き換えない。
+    let parsed: any = null;
+    try { parsed = JSON.parse(content); } catch (err) { parsed = null; }
+    if (!parsed || !isValidSaveData(parsed)) {
+      showToast('復元に しっぱいしました…');
+      return;
+    }
     const current = localStorage.getItem(SAVE_KEY);
     if (current) localStorage.setItem(`${SAVE_KEY}_backup`, current);
     localStorage.setItem(SAVE_KEY, content);

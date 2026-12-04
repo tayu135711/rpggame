@@ -303,7 +303,9 @@ console.log('\n[12] 二重実行・連打のガード');
   check('戦闘不能の味方の予約行動は実行しない', /if \(action\.fighter && action\.fighter\.hp <= 0\) continue;/.test(uiSrc));
   check('倒れた敵の予約行動は実行しない', /if \(action\.enemy && \(action\.enemy\.hp <= 0 \|\| action\.enemy\.alive === false\)\) continue;/.test(uiSrc));
   check('戦闘終了(endBattle)で戦闘状態を null にして二重終了を防ぐ', /battleState = null;\s*window\.battleState = null;/.test(uiSrc));
-  check('にげるはボスからはできない', /if \(e\.isBoss\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc));
+  // 2026/12/04 修正(全面点検): 逃走判定が「ねらっている敵」から「生存中の全敵」に広がった
+  // (召喚・分身経由でボス戦から逃げられた穴の修正)。条件の形が変わったため正規表現を追随させる。
+  check('にげるはボスからはできない', /if \(e\.isBoss \|\| \(battleState && Array\.isArray\(battleState\.enemies\)\s*&& battleState\.enemies\.some\(\(en: any\) => en && en\.isBoss && en\.hp > 0\)\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc));
   check('捕獲は1戦闘の回数制限があり、実行時に減る', /captureUsesLeft = Math\.max\(0, captureUsesLeft - 1\)/.test(commandsSrc));
 }
 

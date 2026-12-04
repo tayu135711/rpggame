@@ -1058,7 +1058,8 @@ function setupLateStageFloor1(no: number) {
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     player.position.set(startX, 0, startZ);
     player.rotation.y = 0;
-    fieldPartyModels.forEach((m, i) => m.position.set(startX, 0, startZ - 1.3 * (i + 1)));
+    // 2026/12/04 修正(全面点検): 開始セルは北端の行で、北へ並べると2体目以降が壁の外に出ていた。壁の内側で止め、横にずらして重なりも避ける(ステージ12の前例と同じ考え方)。
+    fieldPartyModels.forEach((m, i) => m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1)));
 
     const pool = lateStageEnemyIndices(t.mobNames);
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
@@ -1114,7 +1115,7 @@ function setupLateStageFloor1(no: number) {
 
     // 当たり判定をつけても「行けなくならない」地点: 出発点・仲間・ボス・回復・隠し箱・敵
     const keyPoints: { x: number; z: number }[] = [{ x: startX, z: startZ }];
-    fieldPartyModels.forEach((_m, i) => keyPoints.push({ x: startX, z: startZ - 1.3 * (i + 1) }));
+    fieldPartyModels.forEach((_m, i) => keyPoints.push({ x: startX + (i - 1) * 0.7, z: Math.max(startZ - 1.3 * (i + 1), startZ - 1.1) }));
     keyPoints.push({ x: cellToWorldX(bossCell.c), z: cellToWorldZ(bossCell.r) });
     if (healCell) keyPoints.push({ x: cellToWorldX(healCell.c), z: cellToWorldZ(healCell.r) });
     if (secretPos) keyPoints.push(secretPos);

@@ -2840,7 +2840,11 @@ if (btnRun) {
     if (!e) { nextActor(); return; }
 
     // ボスからは絶対に逃げられない
-    if (e.isBoss) {
+    // 2026/12/04 修正(全面点検): 判定が「今ねらっている敵」だけだったため、ボスが召喚した
+    // 雑魚や分身(isBoss=false)をねらうとボス戦から逃げられてしまった。
+    // 生存中の敵の中にボスが1体でもいれば逃走不可にする。
+    if (e.isBoss || (battleState && Array.isArray(battleState.enemies)
+        && battleState.enemies.some((en: any) => en && en.isBoss && en.hp > 0))) {
       log('ボスからは にげられない！');
       await wait(1000);
       if (!battleState) return;

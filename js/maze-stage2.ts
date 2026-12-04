@@ -268,7 +268,10 @@ function setupStage2Floor1(): void {
       () => Math.random() < 0.5
         ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : new THREE.Group())
         : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028) : new THREE.Group()),
-      { density: 0.34, excludeCells: [{ r: 0, c: 0 }, ...wagashiPondCells(cols, rows)] });
+      // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていたため、
+      // ステージ1(cakeBlocked)と同じく歩行不可セルを除外する。
+      { density: 0.34, excludeCells: [{ r: 0, c: 0 }, ...wagashiPondCells(cols, rows),
+        ...[...wagashiBlocked].map(k => { const [r, c] = k.split(',').map(Number); return { r: r!, c: c! }; })] });
 
     {
       const roomCx = cellToWorldX(0) - cellConst;
@@ -276,6 +279,17 @@ function setupStage2Floor1(): void {
       addWallSegment(roomCx, roomCz - cellConst / 2, cellConst, wallThick);
       addWallSegment(roomCx, roomCz + cellConst / 2, cellConst, wallThick);
       addWallSegment(roomCx - cellConst / 2, roomCz, wallThick, cellConst);
+      // 2026/12/04 修正(全面点検): この部屋は迷路グリッドの外(西に1セル)にあり、
+      // 共通の床はグリッド+1しかはみ出していないため、部屋の大部分に床が無く
+      // 宝箱が下の共通地面の上に置かれて見えた。隠し部屋の床パッチと同じ方法で敷き足す。
+      if (typeof mazeFloorMat !== 'undefined' && mazeFloorMat && window.scene) {
+        const patch = new THREE.Mesh(new THREE.PlaneGeometry(cellConst, cellConst), mazeFloorMat);
+        patch.rotation.x = -Math.PI / 2;
+        patch.position.set(roomCx, 0.02, roomCz);
+        patch.receiveShadow = true;
+        window.scene.add(patch);
+        stageDecorations.push(patch);
+      }
       spawnChest(roomCx, roomCz, true, 'stage2-f1-switch-treasure');
       spawnTorch(roomCx, roomCz - 1.6);
       registerSwitchGate(stage2SwitchGateHandle, 'stage2-f1-switches', 3);
@@ -289,7 +303,8 @@ function setupStage2Floor1(): void {
     }
     const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
-      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+      // 2026/12/04 修正(全面点検): 開始セルは北端の行で、北へ並べると2体目以降が壁の外に出ていた。壁の内側で止め、横にずらして重なりも避ける(ステージ12の前例と同じ考え方)。
+      m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1));
     });
 
     const usedCells = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
@@ -375,6 +390,8 @@ function setupStage2Floor1(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
+        if (wagashiBlocked.has(`${r},${c}`)) continue;
         if (typeof window.makeTree === 'function') {
           const tree = window.makeTree(
             cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -394,6 +411,8 @@ function setupStage2Floor1(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
+        if (wagashiBlocked.has(`${r},${c}`)) continue;
         spawnTorch(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
@@ -492,7 +511,8 @@ function setupStage2Floor2(): void {
     }
     const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
-      m.position.set(startX, 0, startZ - 1.3 * (i + 1));
+      // 2026/12/04 修正(全面点検): 開始セルは北端の行で、北へ並べると2体目以降が壁の外に出ていた。壁の内側で止め、横にずらして重なりも避ける(ステージ12の前例と同じ考え方)。
+      m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1));
     });
 
     const usedCells = new Set<string>([...wagashiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
@@ -569,6 +589,8 @@ function setupStage2Floor2(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
+        if (wagashiBlocked.has(`${r},${c}`)) continue;
         if (typeof window.makeTree === 'function') {
           const tree = window.makeTree(
             cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -588,6 +610,8 @@ function setupStage2Floor2(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
+        if (wagashiBlocked.has(`${r},${c}`)) continue;
         spawnTorch(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.6

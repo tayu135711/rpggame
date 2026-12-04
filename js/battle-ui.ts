@@ -679,6 +679,11 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if ((e.glareTurns || 0) > 0) {
     badges.push({ label: 'にらまれ', description: 'にらまれて 次の行動ができない', turns: null, colorVar: '--dark', icon: '👁️' });
   }
+  // 2026/12/04 修正(全面点検): 気絶(stunTurns)は実体があるのにバッジにも頭上アイコンにも
+  // 出ておらず、敵が行動できない理由がログでしか分からなかった。
+  if ((e.stunTurns || 0) > 0) {
+    badges.push({ label: 'きぜつ', description: 'きぜつして 次の行動ができない', turns: e.stunTurns, colorVar: '--dark', icon: '💫' });
+  }
 
   if (!badges.length) return '';
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
@@ -1212,8 +1217,12 @@ function startBattle(enemy: BattleEnemy): void {
     if (nutritionWillStart) armNutritionAllOutPractice();
   }
 
-  const seenFirstBattleAdvice = typeof window.storyFlags !== 'undefined' && window.storyFlags.seenTakeoFirstBattleAdvice;
-  if (!enemy.isBoss && !seenFirstBattleAdvice && typeof window.STORY !== 'undefined' && window.STORY.takeoFirstBattleAdvice && typeof window.showDialogueOnce === 'function') {
+  // 2026/12/04 修正(全面点検): 開始条件が「説明会話を見たか」だけだったため、実習の途中で
+  // 戦闘が終わる(全滅・味方の攻撃で敵が先に倒れる等)と、説明は既読・実習は未完了のまま
+  // 二度と実習が出なくなっていた。完了フラグ(seenTakeoBattlePractice)で判定し、
+  // 会話自体は showDialogueOnce が既読なら即座に onComplete を呼ぶので再表示されない。
+  const battlePracticeDone = typeof window.storyFlags !== 'undefined' && window.storyFlags.seenTakeoBattlePractice;
+  if (!enemy.isBoss && !battlePracticeDone && typeof window.STORY !== 'undefined' && window.STORY.takeoFirstBattleAdvice && typeof window.showDialogueOnce === 'function') {
     setActionButtons(false); // 説明が終わるまで誤操作できないようにする
     window.showDialogueOnce('seenTakeoFirstBattleAdvice', window.STORY.takeoFirstBattleAdvice, () => {
       startBattleTutorialPractice();
@@ -3568,7 +3577,9 @@ function finishRoundBookkeeping(): void {
     if ((e.glareTurns || 0) > 0) e.glareTurns = (e.glareTurns || 0) - 1;
   });
   // 2026/09/08 追加: 敵にかかった毒/やけど(仲間になったボスの必殺技由来)のターン経過
-  battleState.enemies.forEach((e: BattleEnemy) => {
+  // 2026/12/04 修正(全面点検): 実配列をそのまま forEach すると、毒で倒れた敵の除去(splice)で
+  // 次の敵の継続ダメージがそのラウンドだけ飛んでいた。複製した配列を回す。
+  battleState.enemies.slice().forEach((e: BattleEnemy) => {
     if ((e.dotTurns || 0) > 0 && e.hp > 0) {
       const dotDmg = Math.max(1, Math.round(e.maxHp * (e.dotPctPerTurn || 0.06)));
       e.hp = Math.max(0, e.hp - dotDmg);

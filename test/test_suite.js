@@ -2606,7 +2606,7 @@ test('ステージ4ギミック: 釣りで海路を開く仕組みが実マッ�
   const maze = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
   assert.ok(stage4.includes('placeMazeFishingGate') && stage4.includes('fishingSpot'), 'ステージ4で釣り場ゲートを配置する');
   assert.ok(maze.includes('魚が つれた！ 道が ひらけた！'), '釣り成功時の結果が分かる');
-  assert.ok(maze.includes('Zで つりを する(魚を釣らないと この先へ進めない)'), '釣りの目的を近づいた時に説明する');
+  assert.ok(maze.includes('interactKeyDeLabel()') && maze.includes('つりを する(魚を釣らないと この先へ進めない)'), '釣りの目的を近づいた時に説明する');
 });
 
 test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () => {

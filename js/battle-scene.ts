@@ -458,6 +458,11 @@ function arenaMidgroundColors(stageNo: number): { rock: number; pillar: number; 
     case 8: return { ...base, leaf: 0xd8a850, trunk: 0x6a4a28 };
     case 11: return { ...base, crystal: 0x9a6ae8 };
     case 12: return { ...base, leaf: 0x223a24, trunk: 0x2a2018 };
+    // 2026/12/05 追加: 専用テーマを持たせたステージの中景色
+    case 14: return { ...base, crystal: 0xbfe8ff };
+    case 16: return { ...base, crystal: 0xff7a3a };
+    case 17: return { ...base, leaf: 0x2a4a2e, trunk: 0x1c1410 };
+    case 104: return { ...base, crystal: 0x8fd9ff };
     default: return base;
   }
 }
@@ -662,12 +667,32 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   4:  { skyTop: '#ff8f5a', skyHorizon: '#b8241a', groundInner: '#e8c88a', groundOuter: '#b8905a', hemiSky: '#ffd8b0', hemiGround: '#b8503a', hemiIntensity: 0.72,  sunColor: '#ffcf9e', sunIntensity: 0.52/*旧 1/0.85*/ }, // カニ: 赤橙→深赤、砂地風の地面
   5:  { skyTop: '#c9a0f0', skyHorizon: '#4a1a78', groundInner: '#8a6ad0', groundOuter: '#3a1a60', hemiSky: '#e0cdfa', hemiGround: '#4a2a78', hemiIntensity: 0.76, sunColor: '#d8c0ff', sunIntensity: 0.48/*旧 0.85/0.6*/ }, // 海の精霊: 紫→深紫、霊的な光る地面
   6:  { skyTop: '#a8e0ec', skyHorizon: '#1a5a8a', groundInner: '#cfe8d8', groundOuter: '#2a6a8a', hemiSky: '#d8f0f6', hemiGround: '#1a4a70', hemiIntensity: 0.73,  sunColor: '#e8fbff', sunIntensity: 0.51/*旧 1/0.8*/ }, // 魚介: 水色→深青、海砂風の地面
-  7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#4a1408', hemiIntensity: 0.68, sunColor: '#ff9a5a', sunIntensity: 0.54/*旧 1.05/1*/ }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
+  // 2026/12/05 底上げ: 地面色は test_battle_arena で固定されているため色は変えず、光(hemi/sun)と
+  // hemiGround の持ち上げだけで読みやすさを確保した(指標 0.27→0.30。炭化した岩盤の暗さ自体は
+  // 焼肉ステージの個性として残す。キャラ側の光量は他ステージ並みだった)。
+  7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#5f1e0c', hemiIntensity: 0.74, sunColor: '#ff9a5a', sunIntensity: 0.58/*旧 1.05/1*/ }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
   8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 0.72,  sunColor: '#fff2c8', sunIntensity: 0.52/*旧 1/0.85*/ }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
   10: { skyTop: '#c7f2df', skyHorizon: '#397d72', groundInner: '#d9ead0', groundOuter: '#436d65', hemiSky: '#e2fff0', hemiGround: '#47776b', hemiIntensity: 0.76, sunColor: '#fff1b8', sunIntensity: 0.5 }, // 証の祭壇: 青磁色の空と翡翠の床
-  11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#160a20', groundOuter: '#05030a', hemiSky: '#2a1848', hemiGround: '#05030a', hemiIntensity: 0.48, sunColor: '#6a4a9a', sunIntensity: 0.3/*旧 0.35/0.25*/, groundOpacity: 0.15 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
-  12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#243a2a', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#0a1410', hemiIntensity: 0.69, sunColor: '#7ab08a', sunIntensity: 0.44/*旧 0.55/0.4*/ }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
+  // 2026/12/05 底上げ: 指標が 0.04 と全ステージ中最暗で、フィールド側(合計1.38に引き上げ済み)と
+  // 落差が大きすぎた。漆黒の空と groundOpacity 0.15(闇の地面)は深淵の個性として残し、
+  // 地面色を明るい紫へ・光を合計 0.78→1.04 へ引き上げて指標 0.14 まで戻した(それでも最暗級)。
+  11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#341a4d', groundOuter: '#0d0616', hemiSky: '#2a1848', hemiGround: '#140a24', hemiIntensity: 0.62, sunColor: '#6a4a9a', sunIntensity: 0.42/*旧 0.35/0.25*/, groundOpacity: 0.15 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
+  // 2026/12/05 底上げ: 指標 0.23 はステージ11に次ぐ暗さで、フィールド側(合計1.38)と落差が
+  // 大きかった。苔地面を一段明るい緑へ・光を合計 1.13→1.22 へ寄せて指標 0.33 にした。
+  // 不気味さは空の暗さと浮遊光点(spawnBattleBgWisps)で担保する。
+  12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#2f4d33', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#12241a', hemiIntensity: 0.74, sunColor: '#7ab08a', sunIntensity: 0.48/*旧 0.55/0.4*/ }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
   13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.74,  sunColor: '#ffcf9e', sunIntensity: 0.5/*旧 0.9/0.7*/ }, // スイートポテト: 夕焼け橙→紫、記憶の砂地
+  // 2026/12/05 追加: ここから下は従来テーマ表に無く、灰色の既定テーマ(STAGE_SKY_THEME_DEFAULT)に
+  // 落ちていたステージ。フィールド側のテーマ色(maze-stage14-16.ts の LATE_STAGE_THEMES 等)に
+  // そろえて専用テーマを持たせた。いずれも指標(地面の明るさ×光の合計)は上限1.15以内。
+  14: { skyTop: '#bfe0f2', skyHorizon: '#5f8ab0', groundInner: '#d6e8f4', groundOuter: '#8fb2cc', hemiSky: '#e8f4ff', hemiGround: '#7a9cc0', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.48 }, // こおりの宮殿: 淡氷色→青灰、雪氷の地面(指標1.11)
+  15: { skyTop: '#f2c98a', skyHorizon: '#c07f3e', groundInner: '#e3c58e', groundOuter: '#a87a3e', hemiSky: '#ffedc8', hemiGround: '#a87a3e', hemiIntensity: 0.78, sunColor: '#ffe9bb', sunIntensity: 0.5 }, // かわいた砂の道: 乾いた黄→橙茶、砂漠の地面
+  16: { skyTop: '#8a3a26', skyHorizon: '#3a140e', groundInner: '#7a3a24', groundOuter: '#38160e', hemiSky: '#ffb08a', hemiGround: '#4a1c10', hemiIntensity: 0.72, sunColor: '#ff9a5a', sunIntensity: 0.52 }, // あめ細工の回廊: 熱を帯びた赤茶→暗赤、灼けた谷の地面
+  17: { skyTop: '#0d1f14', skyHorizon: '#2a4a30', groundInner: '#2f5240', groundOuter: '#0d1f14', hemiSky: '#9fd8a8', hemiGround: '#0d2013', hemiIntensity: 0.66, sunColor: '#a8e6b0', sunIntensity: 0.44 }, // 最終決戦の間: 暗緑→菌の緑、カビに覆われた決戦の地面(最終戦らしい重さは空の暗さで担保)
+  101: { skyTop: '#7fa8a0', skyHorizon: '#2a4a42', groundInner: '#6b5a3a', groundOuter: '#3a2f1e', hemiSky: '#cfe8dd', hemiGround: '#3a4a3a', hemiIntensity: 0.74, sunColor: '#ffe8c0', sunIntensity: 0.5 }, // 難破船: 海霧の緑→深緑、木の甲板風の地面
+  102: { skyTop: '#5a6470', skyHorizon: '#2a2e34', groundInner: '#4a5058', groundOuter: '#26292e', hemiSky: '#cfd8e2', hemiGround: '#2a2e34', hemiIntensity: 0.72, sunColor: '#ffe2ae', sunIntensity: 0.46 }, // 忘れられた倉庫: 灰青→暗灰、倉庫のコンクリ風の地面(光だけ暖色で電灯の感じを出す)
+  103: { skyTop: '#ffd9a0', skyHorizon: '#e08a4a', groundInner: '#f0c47a', groundOuter: '#b8693d', hemiSky: '#fff0d0', hemiGround: '#b8693d', hemiIntensity: 0.78, sunColor: '#fff2c8', sunIntensity: 0.5 }, // おかし工房の市場: 甘い黄→焼き色、市場の石畳風の地面
+  104: { skyTop: '#0a1830', skyHorizon: '#2a4a7a', groundInner: '#2c4a6e', groundOuter: '#101f38', hemiSky: '#a8c8ee', hemiGround: '#14263f', hemiIntensity: 0.7, sunColor: '#bfe0ff', sunIntensity: 0.5 }, // 星くず宇宙ステーション: 濃紺→鋼青、ステーションの床風の地面
 };
 const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
   skyTop: '#bcd4e8', skyHorizon: '#5f6870', groundInner: '#e8ecef', groundOuter: '#5f6870',
@@ -682,6 +707,9 @@ const STAGE_SKY_LANDMARK_COLORS: Record<number, number> = {
   1: 0xffe8f2, 2: 0xffd995, 3: 0xffef9a, 4: 0xffa180,
   5: 0xe4d5ff, 6: 0xbdeeff, 7: 0xffb06b, 8: 0xffe7a0,
   10: 0xe6ffe9, 11: 0xb693e6, 12: 0xd3ffb4, 13: 0xffc0a6,
+  // 2026/12/05 追加: 専用テーマを持たせたステージの光輪色(各ステージの glow 色に合わせた)
+  14: 0xcfeaff, 15: 0xffd9a0, 16: 0xff8a5a, 17: 0x9fe89a,
+  101: 0xa8ecd8, 102: 0xffc86a, 103: 0xffe09b, 104: 0x8fd9ff,
 };
 
 /** ステージの空に遠景の光輪を置き、空のグラデーションに視線の目印を加える。 */

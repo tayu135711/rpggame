@@ -75,7 +75,9 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     no: 16, villageSeed: 1600100, floorSeed: 1600200, bossSeed: 1600300,
     bossName: '龍のひげ飴の精',
     mobNames: ['杏仁豆腐の精', '小籠包ボム'],
-    fog: 0x3a1c1c, fogNear: 7, fogFar: 27, bg: 0x24100f, hemi: 0.72, sun: 0.4,
+    // 2026/12/05 底上げ: 床色が暗く実効の暗さが最暗級だったため、谷の色味はそのままに
+    // 光だけ引き上げた(hemi 0.72→0.8 / sun 0.4→0.44、合計 1.12→1.24)。
+    fog: 0x3a1c1c, fogNear: 7, fogFar: 27, bg: 0x24100f, hemi: 0.8, sun: 0.44,
     villageWall: 0x6a2a22, villageFloor: 0x3a1a14,
     wall: 0x7a2a22, floor: 0x3a1a14, bossWall: 0x4a1a16, bossFloor: 0x24100c,
     glow: 0xff6a4a, rock: 0x5a2a22,
@@ -94,7 +96,9 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     no: 17, villageSeed: 1700100, floorSeed: 1700200, bossSeed: 1700300,
     bossName: '寄生虫ビブリオ',
     mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'くされおにぎり', 'くさりたまご'],
-    fog: 0x14231a, fogNear: 7, fogFar: 26, bg: 0x0a140d, hemi: 0.7, sun: 0.38,
+    // 2026/12/05 底上げ: 最終ステージの重さは残しつつ、床の読みやすさのため光だけ
+    // 少し引き上げた(hemi 0.7→0.76 / sun 0.38→0.4、合計 1.08→1.16)。松明の明かりが主役の構造は不変。
+    fog: 0x14231a, fogNear: 7, fogFar: 26, bg: 0x0a140d, hemi: 0.76, sun: 0.4,
     villageWall: 0x2e4a34, villageFloor: 0x1d2f24,
     wall: 0x2e4a34, floor: 0x1d2f24, bossWall: 0x1d3325, bossFloor: 0x121f16,
     glow: 0x7fe07a, rock: 0x3a4a3a,
@@ -543,7 +547,7 @@ function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<s
   stageDecorations.push(vendor);
   registerLateStageInteractable({
     x, z, radius: 1.9,
-    hint: 'Zをおして 屋台で かいもの',
+    hint: `${interactPressLabel()} 屋台で かいもの`,
     onUse: () => openMarketStallIntro(),
   });
 }
@@ -558,7 +562,7 @@ function setupStarCapsule(): void {
   stageDecorations.push(capsule);
   const it: LateStageInteractable = {
     x: zone.x, z: zone.z, radius: 3.2,
-    hint: 'Zをおして カプセルを あける',
+    hint: `${interactPressLabel()} カプセルを あける`,
     mesh: capsule, baseY: 1.7,
     onUse: () => {},
   };
@@ -786,7 +790,7 @@ function spawnWarehouse102Cargo(belt: Warehouse102Belt, kind: Warehouse102CargoK
   stageDecorations.push(mesh);
   const it: LateStageInteractable = {
     x: 0, z: 0, radius: 2.0,
-    hint: 'Zをおして 荷物を しらべる',
+    hint: `${interactPressLabel()} 荷物を しらべる`,
     onUse: () => openWarehouse102Cargo(cargo),
   };
   cargo.interact = it;
@@ -2078,7 +2082,7 @@ function buildShip101CaptainChest(x: number, z: number): any {
 function registerShip101Interactables(): void {
   // 船室の扉(閉じている間だけ)。あと何体倒せば開くかを教える。
   ship101Interactables.push({
-    x: 0, z: SHIP101_DECK_Z, radius: 2.4, hint: 'Z / Enter で 扉をしらべる',
+    x: 0, z: SHIP101_DECK_Z, radius: 2.4, hint: `${interactKeyLabel()} で 扉をしらべる`,
     active: () => !ship101DoorOpen,
     action: () => {
       const left = Math.max(0, SHIP101_DECK_KILLS_TO_OPEN - countShip101DeckDefeats());
@@ -2089,7 +2093,7 @@ function registerShip101Interactables(): void {
   });
   // 大砲A: 貨物室のバリケードを壊す(1回だけ)。
   ship101Interactables.push({
-    x: -4, z: 28, radius: 2.3, hint: 'Z / Enter で 大砲を撃つ',
+    x: -4, z: 28, radius: 2.3, hint: `${interactKeyLabel()} で 大砲を撃つ`,
     active: () => !!ship101BarricadeHandle,
     action: () => {
       ship101Sfx('hitBig');
@@ -2109,7 +2113,7 @@ function registerShip101Interactables(): void {
   // 大砲B: 甲板の敵を1体、遠くから倒す(1回だけ)。倒した分は扉の条件にも数える。
   let cannonBUsed = false;
   ship101Interactables.push({
-    x: 5, z: 27, radius: 2.3, hint: 'Z / Enter で 大砲を撃つ',
+    x: 5, z: 27, radius: 2.3, hint: `${interactKeyLabel()} で 大砲を撃つ`,
     active: () => !cannonBUsed,
     action: () => {
       const target = ship101Tracked
@@ -2127,7 +2131,7 @@ function registerShip101Interactables(): void {
   });
   // 船長の日誌(船室の机)。何度でも読める。
   ship101Interactables.push({
-    x: 13, z: 6, radius: 2.3, hint: 'Z / Enter で 日誌を読む',
+    x: 13, z: 6, radius: 2.3, hint: `${interactKeyLabel()} で 日誌を読む`,
     active: () => true,
     action: () => {
       if (typeof window.showDialogue !== 'function') return;
@@ -2142,7 +2146,7 @@ function registerShip101Interactables(): void {
   // 船長の宝箱(宝物庫の金の宝箱)。今回の航行で1回だけ開けられる。
   const chestMesh = buildShip101CaptainChest(7, -24);
   ship101Interactables.push({
-    x: 7, z: -24, radius: 2.3, hint: 'Z / Enter で 船長の宝箱を開ける',
+    x: 7, z: -24, radius: 2.3, hint: `${interactKeyLabel()} で 船長の宝箱を開ける`,
     active: () => !ship101Run.chestOpened,
     action: () => openShip101CaptainChest(chestMesh),
   });

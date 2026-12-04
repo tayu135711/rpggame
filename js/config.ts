@@ -4,6 +4,33 @@
 ========================================================= */
 
 /* ---------------------------------------------------------
+   決定キーの表示名 (2026/12/05 追加・横断点検)
+   タッチ端末にはキーボードが無いので、案内文のキー表記を
+   端末に合わせて切り替える。実際の決定操作は、タッチ端末では
+   画面の「はなす」ボタン(data-key="z")が同じ役割をする。
+--------------------------------------------------------- */
+/** タッチ操作が主の端末かどうか (village-town.ts の vtKeyLabel と同じ判定) */
+function isCoarsePointerDevice(): boolean {
+  try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; }
+}
+/** 決定キーの表示名 (長い形)。PC: 'Z / Enter / Space' / タッチ: '「はなす」ボタン' */
+function interactKeyLabel(): string {
+  return isCoarsePointerDevice() ? '「はなす」ボタン' : 'Z / Enter / Space';
+}
+/** 「Zをおして ○○」の形で使う決定操作の表示。PC: 'Zをおして' / タッチ: '「はなす」ボタンをおして' */
+function interactPressLabel(): string {
+  return isCoarsePointerDevice() ? '「はなす」ボタンをおして' : 'Zをおして';
+}
+/** 「Zで ○○」の形で使う決定操作の表示。PC: 'Zで' / タッチ: '「はなす」ボタンで' */
+function interactKeyDeLabel(): string {
+  return isCoarsePointerDevice() ? '「はなす」ボタンで' : 'Zで';
+}
+window.isCoarsePointerDevice = isCoarsePointerDevice;
+window.interactKeyLabel = interactKeyLabel;
+window.interactPressLabel = interactPressLabel;
+window.interactKeyDeLabel = interactKeyDeLabel;
+
+/* ---------------------------------------------------------
    型定義 (2026/08/24 フェーズ2で追加)
    このファイルはクラシックスクリプトのまま(import/export無し)なので、
    ここで定義した interface/type は他ファイルからは暗黙のグローバルとしては

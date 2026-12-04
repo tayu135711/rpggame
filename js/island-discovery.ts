@@ -352,9 +352,9 @@ function updateIslandDiscoveries(dt: number): void {
   if (islandDiscoveryDialogueBusy()) {
     setIslandDiscoveryHint(null);
   } else if (nearDiscovery) {
-    setIslandDiscoveryHint(`Z / Enter / Space で ${nearDiscovery.name}をひろう`);
+    setIslandDiscoveryHint(`${interactKeyLabel()} で ${nearDiscovery.name}をひろう`);
   } else if (nearLookout) {
-    setIslandDiscoveryHint('Z / Enter / Space で 島を見わたす');
+    setIslandDiscoveryHint(`${interactKeyLabel()} で 島を見わたす`);
   } else {
     setIslandDiscoveryHint(null);
   }

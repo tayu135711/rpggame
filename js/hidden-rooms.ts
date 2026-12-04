@@ -629,15 +629,15 @@ function hiddenRoomHintText(room: HiddenRoom): string {
     const pressed = (typeof switchButtons !== 'undefined')
       ? switchButtons.filter((b: any) => b.groupId === room.switchGroupId && b.pressed).length : 0;
     return pressed >= HIDDEN_ROOM_SWITCH_COUNT
-      ? 'ひび割れた壁がある… Zをおして 壊す'
+      ? `ひび割れた壁がある… ${interactPressLabel()} 壊す`
       : `ひび割れた壁がある… ボタンを ${HIDDEN_ROOM_SWITCH_COUNT - pressed}つ おすと 開きそうだ`;
   }
   if (room.condition === 'defeat') {
     return (room.guardian && room.guardian.alive !== false)
       ? 'ひび割れた壁がある… 番人を 倒してから 壊せそうだ'
-      : 'ひび割れた壁がある… Zをおして 壊す';
+      : `ひび割れた壁がある… ${interactPressLabel()} 壊す`;
   }
-  return 'ひび割れた壁がある… Zをおして 壊す';
+  return `ひび割れた壁がある… ${interactPressLabel()} 壊す`;
 }
 
 /**

@@ -16,17 +16,9 @@ const legacyScripts = [
   'js/confirm-dialog.ts', // 2026/09/01 追加: 汎用「はい/いいえ」確認ダイアログ。どのファイルからも使えるよう早めに読み込む
   'js/modal-manager.ts',
   'js/audio.ts', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts', 'js/models-blocky-hero.ts', 'js/models-villagers.ts',
-  'js/models-scenery.ts', 'js/models-stage1.ts', 'js/models-stage2-3.ts',
-  'js/models-stage4-5.ts', 'js/models-stage6.ts', 'js/models-stage7.ts',
-  'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',
-  'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-event-wreck.ts', 'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts', 'js/models-enemy-types.ts', 'js/story-entrance.ts',
-  'js/knowledge.ts', 'js/maze-render.ts', 'js/maze-generate.ts',
-  'js/hidden-rooms.ts', // 2026/12/03 追加: 隠し部屋（第16弾）。maze-generate.ts の後（壁・宝箱・敵の出現関数を使う）
-  'js/maze-stage1.ts', 'js/maze-stage2.ts', 'js/maze-stage3.ts',
-  'js/maze-stage4.ts', 'js/maze-stage5.ts', 'js/maze-stage6.ts',
-  'js/maze-stage7.ts', 'js/maze-stage8.ts', 'js/maze-stage9.ts',
-  'js/maze-stage10.ts', 'js/maze-stage11.ts', 'js/maze-stage12.ts',
-  'js/maze-stage13.ts', 'js/maze-stage14-16.ts', 'js/ending.ts', 'js/mold-chase.ts', 'js/parasite-appearances.ts', // 2026/12/04 追加(ec): 寄生虫のストーリー登場(ステージ4・9・12)
+  'js/models-scenery.ts',
+  'js/story-entrance.ts', 'js/knowledge.ts',
+  'js/ending.ts', 'js/mold-chase.ts', 'js/parasite-appearances.ts', // 2026/12/04 追加(ec): 寄生虫のストーリー登場(ステージ4・9・12)
   'js/village-town.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
   // 2026/09/28 追加: お絵かきイベント/おえかき小屋(character-draw.ts)。ここに無いと、
   // index.html側のscriptタグ(コメントアウト済み)ではなくこの一覧が実際の読み込み経路のため、
@@ -34,14 +26,30 @@ const legacyScripts = [
   'js/character-draw.ts',
   'js/weather-time.ts',
   'js/island-scene.ts', 'js/island-life.ts', 'js/island-compost.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/fishing-tournament.ts', 'js/boss-rush.ts', 'js/island-stage.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/event-stage.ts', 'js/festival-stage.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/login-bonus.ts',
-  // 2026/12/04 追加(後読み分割): ここまで+直後の js/main.ts が「コア集合」。
+  // 2026/12/04 追加(後読み分割・第2段): ここまで+直後の js/main.ts が「コア集合」。
   // タイトル画面の表示・操作(つづきから/はじめから/設定/ミュート/島の背景プレビュー)
   // に必要な分で、js/main.ts(タイトルの配線とメインループ)まで読み終えた時点で
-  // 起動画面を解除する。これより後ろ(戦闘・対戦・画質設定・見た目選択)は
-  // バックグラウンドで従来どおりの順序で読み込み続け、島へ入る操作は
+  // 起動画面を解除する。これより後ろ(ステージ用モデル・迷路・戦闘・対戦・画質設定・
+  // 見た目選択)はバックグラウンドで従来どおりの順序で読み込み続け、島へ入る操作は
   // js/main.ts 側の関所(waitForFullGameScripts)が全本の完了を待つ。
+  // 第1段(戦闘系11本)に続き、第2段ではステージ用モデル(models-stage*・sculpt・
+  // enemy-types)と迷路一式(maze-*・hidden-rooms)を後読みへ移した。島一式が
+  // 読み込み時に使う models-common/trainer/blocky-hero/villagers/scenery は
+  // コアに残してある。移したファイル同士の相対順序は従来どおり
+  // (sculpt のラップ→enemy-types のレジストリ構築、の順序を含む)。
   // 境界は bootstrap() が legacyScripts.indexOf で js/main.ts の位置から機械的に求める。
   'js/main.ts',
+  'js/models-stage1.ts', 'js/models-stage2-3.ts',
+  'js/models-stage4-5.ts', 'js/models-stage6.ts', 'js/models-stage7.ts',
+  'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',
+  'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-event-wreck.ts', 'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts', 'js/models-enemy-types.ts',
+  'js/maze-render.ts', 'js/maze-generate.ts',
+  'js/hidden-rooms.ts', // 2026/12/03 追加: 隠し部屋（第16弾）。maze-generate.ts の後（壁・宝箱・敵の出現関数を使う）
+  'js/maze-stage1.ts', 'js/maze-stage2.ts', 'js/maze-stage3.ts',
+  'js/maze-stage4.ts', 'js/maze-stage5.ts', 'js/maze-stage6.ts',
+  'js/maze-stage7.ts', 'js/maze-stage8.ts', 'js/maze-stage9.ts',
+  'js/maze-stage10.ts', 'js/maze-stage11.ts', 'js/maze-stage12.ts',
+  'js/maze-stage13.ts', 'js/maze-stage14-16.ts',
   'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる

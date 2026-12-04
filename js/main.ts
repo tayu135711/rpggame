@@ -1,7 +1,8 @@
 /* =========================================================
    main.js — メインシーン初期化・プレイヤー制御・メインループ
    依存: 全JSファイル
-   読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js → battle-*.js → main.js
+   読み込み順: config.js → models-common/trainer/blocky-hero/villagers/scenery → party.js → island一式 → main.js → models-stage*.js・maze-*.js(後読み) → battle-*.js(後読み)
+   ※2026/12/04 後読み分割(第2段): ステージ用モデルと迷路一式は main.js の後ろ(後読み)に移った。タイトル表示中は未ロードで、島へ入る操作は関所(waitForFullGameScripts)が全本の完了を待つ。
 ========================================================= */
 
 /* ---------------------------------------------------------

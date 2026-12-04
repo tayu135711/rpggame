@@ -308,7 +308,23 @@ function deserializeMonster(
     'ホールケーキ王': 'バースデーケーキ王',
     'ホールケーキ大王': 'バースデーケーキ大王',
   };
-  const resolvedTypeName = TYPE_NAME_ALIASES[data.typeName] ?? data.typeName;
+  // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇・ボスラッシュ)として捕獲した個体は
+  // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
+  // そのままだと種族が引けずに読み飛ばされ、捕獲した仲間がリロードで消えていた。
+  // 戦闘モーションの参照(battle-scene.ts)が「怒りの」を外して引く流儀に合わせ、
+  // 接頭辞を外して引き直す。旧名のEX個体(怒りのホールケーキ王)にも効くよう、
+  // 外した名前にも対応表を適用する。引けない名前はそのまま返す(呼び出し側で未知扱い)。
+  const resolveSavedTypeName = (name: string): string => {
+    const direct = TYPE_NAME_ALIASES[name] ?? name;
+    if (ENEMY_TYPES.some(t => t.name === direct)) return direct;
+    if (direct.startsWith('怒りの')) {
+      const base = direct.slice('怒りの'.length);
+      const resolvedBase = TYPE_NAME_ALIASES[base] ?? base;
+      if (ENEMY_TYPES.some(t => t.name === resolvedBase)) return resolvedBase;
+    }
+    return direct;
+  };
+  const resolvedTypeName = resolveSavedTypeName(data.typeName);
   // 2026/09/25 追加: お絵かきの「はじめての仲間」。名前はプレイヤーごとに違うので
   // typeNameでは判別できず、専用フラグ(isDrawnAlly)で見分ける。
   const drawnVisual: DrawnAllyVisual | null = isDrawnAlly ? {
@@ -393,7 +409,7 @@ function deserializeMonster(
     lastFreshnessTick: Date.now(),
     // 2026/12/03 追加(釣り大会): かびた仲間(旧セーブには無いので無ければ「かびていない」)
     molded: !!data.molded,
-    moldedFrom: (typeof data.moldedFrom === 'string') ? (TYPE_NAME_ALIASES[data.moldedFrom] ?? data.moldedFrom) : '',
+    moldedFrom: (typeof data.moldedFrom === 'string') ? resolveSavedTypeName(data.moldedFrom) : '',
     // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ(旧セーブには無いので無ければ false)
     isMukimukiAlly: !!data.isMukimukiAlly,
   };
@@ -902,7 +918,9 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof normalizeEquipmentOwners === 'function') normalizeEquipmentOwners();
 
   // --- ステージ解放状況 ---
-  (data.stages || []).forEach((sd: { no: number; unlocked: boolean }) => {
+  // 2026/12/04 修正(セーブ互換性総点検): 他のコレクションと同じく Array.isArray で守る。
+  // 型違い(数値など)が入ると forEach が投げて、セーブ全体が読めなくなっていた。
+  (Array.isArray(data.stages) ? data.stages : []).forEach((sd: { no: number; unlocked: boolean }) => {
     // 2026/12/03 修正(第1周B): 壊れた要素(null・番号無し)が1つあるだけで
     // sd.no の参照が投げてロード全体が失敗していた。壊れた要素は読み飛ばす。
     if (!sd || typeof sd !== 'object' || typeof sd.no !== 'number') return;
@@ -1081,6 +1099,12 @@ function loadGame(showMsg: boolean = true): boolean {
     'ビターチョコおばけ': 'ビターチョコドロップ',
     'ホールケーキ王': 'バースデーケーキ王',
     'ホールケーキ大王': 'バースデーケーキ大王',
+    // 2026/12/04 追加(セーブ互換性総点検): 仲間の復元(deserializeMonster の
+    // TYPE_NAME_ALIASES)には対応があったのに、名前セット側には無かった2件。
+    // 黒蜜の記憶喰らいが残ると図鑑でダークモンブランが未発見・未捕獲扱いになり、
+    // 怒りのホールケーキ王は現行の戦闘が記録する現行名と揃わなかった。
+    '黒蜜の記憶喰らい': 'ダークモンブラン',
+    '怒りのホールケーキ王': '怒りのバースデーケーキ王',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

@@ -368,6 +368,13 @@ function finishBossRush(completed: boolean): void {
   if (!st) return;
   const result = finalizeBossRushRecord(st);
   clearBossRushState();
+  // 2026/12/04 追加(BGM監査): 制覇・「やめる」でラッシュを終えると島の3D画面へ戻るが、
+  // 島画面を開き直す処理は走らないため、最後に戦ったボスの曲が島で流れ続けてしまっていた。
+  // ここで島の曲へ戻す(全滅・リタイアは対象外で、そちらは島を開く側の処理で島の曲が鳴る)。
+  const bgmPaths = (typeof window !== 'undefined') ? (window as any).BGM_PATHS : null;
+  if (typeof window !== 'undefined' && typeof (window as any).playBgm === 'function' && bgmPaths && bgmPaths.island) {
+    (window as any).playBgm(bgmPaths.island);
+  }
   showBossRushResult(result.wins, result.score, st.mode, completed, result.isBestStreak, result.isBestScore);
 }
 

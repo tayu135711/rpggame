@@ -343,12 +343,18 @@ console.log('-- 配置(ステージ2・1かい) --');
   check('配置: 壁ミミックが1つ', st.wallMimics.length === 1);
   check('配置: 落とし穴が1つ', st.pitfalls.length === 1);
   check('配置: チョコの川が1つ', st.chocoRivers.length === 1);
+  check('配置: 川は種の2マスより広がっている(廊下の続きまで最大4マス)',
+    st.chocoRivers.length === 1
+      && Math.max(st.chocoRivers[0].maxX - st.chocoRivers[0].minX, st.chocoRivers[0].maxZ - st.chocoRivers[0].minZ) >= 3 * 5 - 0.01,
+    st.chocoRivers.length ? `spanX=${st.chocoRivers[0].maxX - st.chocoRivers[0].minX} spanZ=${st.chocoRivers[0].maxZ - st.chocoRivers[0].minZ}` : '川なし');
   check('配置: 大群のゾーンが1つ', st.swarmZones.length === 1);
   check('配置: 偽の出口が1つ', st.fakeExits.length === 1);
   check('配置: 壁ミミックでグリッドの壁が2か所だけ外れる(抜け道)', countWallDiffs(before, wallsSnapshot(grid)) === 2);
   check('配置: 壁ミミックの当たり判定が1つ増える', ctx.mazeWallColliders.length === 1);
   check('配置: 1かいの偽の出口は階段の形', st.fakeExits[0].kind === 'stairs');
   const mats = collectSceneMaterials();
+  check('川の作り込み: 岸(0x54331a)と絞りチョコの渦(0x7a4a24)がある',
+    mats.some((m) => m.hex === 0x54331a) && mats.some((m) => m.hex === 0x7a4a24));
   check('偽の出口(階段): 矢印が本物の青(0x6fd0ff)ではなく紫(0xc080ff)', mats.some((m) => m.hex === 0xc080ff) && !mats.some((m) => m.hex === 0x6fd0ff));
   const rails = mats.filter((m) => m.params.width === 0.12 && m.params.height === 0.1);
   check('偽の出口(階段): 手すりが2本ある', rails.length === 2);

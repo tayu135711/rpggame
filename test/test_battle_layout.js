@@ -56,9 +56,15 @@ const mockAudioParam = {
 };
 
 window.AudioContext = class {
-  createGain() { return { gain: mockAudioParam, connect: () => {} }; }
-  createOscillator() { return { start: () => {}, stop: () => {}, connect: () => {}, frequency: mockAudioParam }; }
-  createBufferSource() { return { start: () => {}, stop: () => {}, connect: () => {} }; }
+  constructor() {
+    this.currentTime = 0;
+    this.destination = {};
+    this.state = 'running';
+  }
+  resume() {}
+  createGain() { return { gain: mockAudioParam, connect: (node) => node }; }
+  createOscillator() { return { start: () => {}, stop: () => {}, connect: (node) => node, frequency: mockAudioParam }; }
+  createBufferSource() { return { start: () => {}, stop: () => {}, connect: (node) => node }; }
 };
 window.webkitAudioContext = window.AudioContext;
 
@@ -309,6 +315,34 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
       /\.battle-nutrition-plan,[\s\S]*?display: none;/.test(portraitBlock) &&
       /body #enemy-hp-float\s*\{ top: \d+px; \}/.test(portraitBlock) &&
       /body #enemy-target-stack\s*\{ top: \d+px; \}/.test(portraitBlock));
+
+    // 2026/12/04 追加: スマホ縦持ち(縦画面・幅700px以下)で、コマンド群が味方カードに重ならない
+    console.log('\n--- 縦画面(幅700px以下): コマンド群と味方カードの重なり ---');
+    const portraitNarrow = (cssSrc.match(/@media \(orientation: portrait\) and \(max-width: 700px\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    check('縦画面(幅700px以下)専用のブロックがある', portraitNarrow.length > 400);
+    check('コマンド群は通常フローに戻し、下部バーの中でステータス→コマンド→カードの順に置く(position:static)', /#battle-overlay #battle-actions \{\s*position: static;/.test(portraitNarrow));
+    check('コマンド群は3列にして縦の占有を減らす', /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(portraitNarrow));
+    check('味方カードは横2枚の2段組み(flex-basis 50%)で、固定幅を外す', /body \.ally-card \{\s*flex: 1 1 calc\(50% - 5px\);[\s\S]*?min-width: 0;/.test(portraitNarrow));
+    check('ボスゲージは行動順・栄養パネルの下(235px)に置き、幅も画面に収める', /body #enemy-hp-float\.boss-gauge \{ top: 235px; width: min\(430px, 92vw\); \}/.test(portraitNarrow));
+    check('ボスゲージ以外の敵HPバーも、縦画面では235pxに置く(tier-boss-frameの86px指定より優先)', /body #enemy-hp-float, body #enemy-hp-float\.tier-boss-frame \{ top: 235px; \}/.test(portraitNarrow));
+    check('選択チップはボスゲージの下(332px)に置き、入りきらなければ折り返す', /body #enemy-target-stack \{ top: 332px; \}/.test(portraitNarrow) && /body #enemy-target-row \{ flex-wrap: wrap;/.test(portraitNarrow));
+    check('行動順は4人までにして敵HPバー(235px)に届かないようにする', /body #battle-turn-order \.turn-order-item:nth-child\(n\+5\) \{ display: none; \}/.test(portraitNarrow));
+    check('チュートリアルのヒント吹き出しは画面幅に収める', /body #battle-tutorial-hint \{\s*max-width: calc\(100vw - 24px\);/.test(portraitNarrow));
+    check('横画面の見た目は変えない(コマンド群の絶対配置は基本ルールに残っている)', /#battle-actions \{\s*position: absolute;\s*right: 14px;\s*bottom: 84px;/.test(cssSrc));
+
+    // 2026/12/04 追加: レベルアップ演出の「前 → 後 +増分」が食い違わないこと(実機報告: 67 → 76 +3 と出た)
+    console.log('\n--- レベルアップ演出の数値(前→後と+表示の一致) ---');
+    ev(`window.__lvFighter = { name: 'テストモンスター', level: 1, exp: 0, hp: 20, maxHp: 20, atk: 5, mp: 30, maxMp: 30, typeRef: { name: 'テストモンスター' } };`);
+    ev('gainExp(window.__lvFighter, 400);');
+    const lvBefore2nd = ev('({ hp: window.__lvFighter.maxHp, atk: window.__lvFighter.atk, mp: window.__lvFighter.maxMp })');
+    ev('window.__lvFighter.exp = 0; gainExp(window.__lvFighter, 400);');
+    const overlayEl = doc.getElementById('stat-change-overlay');
+    const overlayHtml = overlayEl ? overlayEl.innerHTML : '';
+    const lvRows = [...overlayHtml.matchAll(/<b>(\d+)<\/b><i>→<\/i><strong>(\d+)<\/strong><em>\+(\d+)<\/em>/g)]
+      .map(m => ({ before: Number(m[1]), after: Number(m[2]), gain: Number(m[3]) }));
+    check('1戦闘で2回に分かれてレベルアップしても、演出パネルが出る', lvRows.length >= 2, overlayHtml.slice(0, 200));
+    check('全行で「後 − 前 = +表示」が一致する', lvRows.length >= 2 && lvRows.every(r => r.after - r.before === r.gain), JSON.stringify(lvRows));
+    check('「前」は2回目のレベルアップ直前の値(戦闘で最初の値に引きずられない)', lvRows.length >= 2 && lvRows[0].before === lvBefore2nd.hp && lvRows[1].before === lvBefore2nd.atk, JSON.stringify({ rows: lvRows, before2nd: lvBefore2nd }));
   } catch (e) {
     failed++; console.log('  [ERROR] ' + (e && e.stack || e));
   }

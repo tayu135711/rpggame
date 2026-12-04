@@ -12962,6 +12962,84 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body #enemy-target-stack { top: 285px; }
 }
 
+/* =========================================================
+   2026/12/04 修正(実機報告): スマホ縦持ち(縦画面・幅700px以下)で戦闘の下部UIが崩れていた。
+   原因: コマンド群(#battle-actions)は「下部バーの高さは一定」という前提で
+   position:absolute; bottom:84px に置かれていたが、縦画面では味方カードが
+   折り返して下部バーが大きく伸びるため、コマンド群がカードの上に重なって
+   文字が読めなくなっていた(横画面は下部バーの右を空ける方式で解決済みだが、
+   縦画面には対策が無かった)。
+   直し方(縦画面だけ。横画面の見た目は変えない):
+   ・コマンド群を通常フローに戻し、行動ステータスの下・味方カードの上に置く
+     (DOMの並び順どおり)。フロー内なら下部バーがどれだけ伸びても重ならない。
+     ボタンは3列にして縦の占有を減らす(文字12px・ボタン高さ40pxの基準は守る)
+   ・味方カードは「横に2枚」の2段組みにして、アイコン・余白・バーを詰める
+     (文字サイズは12px未満にしないプロジェクト基準のため、詰めるのは余白側だけ)
+   ・敵HPバー/ボスゲージは行動順と栄養パネルの下(235px)に置く
+     (幅420px以下の縦画面ルールを700pxまで広げる。ボスゲージは
+     tier-boss-frame の top:86px 指定より優先されるよう、クラス付きで指定する)
+   ・選択チップはボスゲージ(235px+約90px)の下に置き、入りきらなければ折り返す
+   ・行動順は4人までにして、敵HPバー(235px)に届かないようにする
+     (幅420px以下は従来どおり3人まで)
+   ・チュートリアルのヒント吹き出しは画面幅に収め、長い文は折り返す
+   ========================================================= */
+@media (orientation: portrait) and (max-width: 700px) {
+  /* コマンド群: フロー内に戻す(対戦用に移設された状態では適用しないよう、通常戦闘の枠で囲う) */
+  #battle-overlay #battle-actions {
+    position: static;
+    width: 100%;
+    max-width: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin: 0 0 6px;
+  }
+  #battle-overlay #battle-actions .btn.cmd {
+    min-height: 40px;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  #battle-overlay #battle-actions .btn.cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
+  #battle-overlay #battle-actions #capture-text { letter-spacing: -0.05em; }
+
+  /* 下部バー: 余白を少し詰め、行動ステータスは幅いっぱいにする */
+  #battle-bottom-bar { padding: 4px 6px 8px; }
+  #battle-action-status { width: 100%; margin: 0 0 5px; }
+
+  /* 味方カード: 2段組み(横2枚) + コンパクト化 */
+  #ally-hp-list { gap: 5px; padding: 2px 0; align-items: stretch; }
+  body .ally-card {
+    flex: 1 1 calc(50% - 5px);
+    width: auto;
+    min-width: 0;
+    padding: 4px 5px;
+    gap: 4px;
+  }
+  body .ally-card-icon-wrap { width: 32px; height: 32px; }
+  body .ally-card-icon { width: 26px; height: 26px; }
+  body .hp-row, body .ap-row { gap: 4px; }
+  body .hp-label, body .ap-label { margin-right: 0; }
+  .hp-num { min-width: 20px; }
+  .ap-val { min-width: 19px; }
+  .hpbar-outer.small, .ap-bar-outer { height: 8px; }
+  .status-badge { padding: 0 4px; }
+
+  /* 敵HPバー/ボスゲージと選択チップ: 行動順・栄養パネルの下に置く */
+  body #enemy-hp-float, body #enemy-hp-float.tier-boss-frame { top: 235px; }
+  body #enemy-hp-float.boss-gauge { top: 235px; width: min(430px, 92vw); }
+  body #enemy-target-stack { top: 332px; }
+  body #enemy-target-row { flex-wrap: wrap; justify-content: center; }
+
+  /* 行動順: 4人までにして敵HPバー(235px)に届かないようにする */
+  body #battle-turn-order .turn-order-item:nth-child(n+5) { display: none; }
+
+  /* チュートリアルのヒント吹き出し: 画面幅に収め、長い文は折り返す */
+  body #battle-tutorial-hint {
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    text-align: center;
+  }
+}
+
 /* モーダル・戦闘UIの自然な出現トランジション */
 @keyframes ui-modal-pop {
   from { opacity: 0; transform: translateY(10px) scale(0.98); }

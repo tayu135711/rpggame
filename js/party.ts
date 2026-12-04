@@ -512,10 +512,16 @@ function gainExp(fighter: Fighter, amount: number): void {
     luEntry.hpAfter = fighter.maxHp;
     luEntry.atkAfter = fighter.atk;
     luEntry.mpAfter = fighter.maxMp;
+    // 2026/12/04 修正(実機報告・表示バグ): 以前は before に luEntry(戦闘全体の累計エントリ)の
+    // 「この戦闘で最初にレベルアップした時点」の値を使い、gain には今回の gainExp 呼び出しで
+    // 増えた分だけを渡していたため、1戦闘中に2回以上に分かれてレベルアップすると
+    // 「67 → 76 +3」のように、矢印前後の差(+9)と +表示(+3)が食い違って見えた。
+    // この演出は「いま起きたレベルアップ」を見せるものなので、今回の呼び出しの前後値と
+    // 今回の増加分でそろえる(戦闘全体の累計は、リザルト画面が luEntry で別途表示する)。
     showStatChangeOverlay(`${escapeHtml(fighter.name)} が レベルアップ！`, [
-      { label: '最大HP', before: luEntry.hpBefore ?? fighter.maxHp - hpGrowTotal, after: fighter.maxHp, gain: hpGrowTotal },
-      { label: 'こうげき', before: luEntry.atkBefore ?? fighter.atk - atkGrowTotal, after: fighter.atk, gain: atkGrowTotal },
-      ...(mpGrowTotal > 0 ? [{ label: '最大MP', before: luEntry.mpBefore ?? fighter.maxMp - mpGrowTotal, after: fighter.maxMp, gain: mpGrowTotal }] : []),
+      { label: '最大HP', before: hpBeforeLevel, after: fighter.maxHp, gain: hpGrowTotal },
+      { label: 'こうげき', before: atkBeforeLevel, after: fighter.atk, gain: atkGrowTotal },
+      ...(mpGrowTotal > 0 ? [{ label: '最大MP', before: mpBeforeLevel, after: fighter.maxMp, gain: mpGrowTotal }] : []),
     ], 'level');
 
     // 2026/08/03 追加(2026/08/04 再復元): とくぎ解放(Lv到達)の検出。レベルアップ演出画面に専用バッジを出す

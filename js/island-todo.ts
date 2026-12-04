@@ -110,8 +110,8 @@ function todoEntries(): TodoEntry[] {
   if (window.FEATURE_FLAGS?.exStages) {
     entries.push({
       id: 'ex-stage',
-      title: '証の祭壇に 挑戦する',
-      detail: exAvailable ? `EXステージ 解放 ${exUnlocked}/${exStates.length}・クリア ${exCleared}/${exStates.length}` : 'ステージ10解放後に 挑戦できる',
+      title: '試練の祭壇に 挑戦する',
+      detail: exAvailable ? `試練ステージ 解放 ${exUnlocked}/${exStates.length}・クリア ${exCleared}/${exStates.length}` : 'ステージ10解放後に 挑戦できる',
       state: exAvailable ? (exCleared === exStates.length && exStates.length > 0 ? 'done' : 'active') : 'locked',
       reward: { type: 'diamond', amount: 50, label: 'ダイヤ×50' },
     });

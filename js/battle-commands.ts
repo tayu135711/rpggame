@@ -2479,7 +2479,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
       const useInsurance = await confirmDiamondPrompt(
         'もういっかい！を つかいますか？',
-        `捕獲を成功あつかいにできます (のこり${consumables.catchInsurance}こ)`
+        `もう一度 なげなおせます (のこり${consumables.catchInsurance}こ)`
       );
       if (useInsurance && battleState) {
         consumables.catchInsurance--;

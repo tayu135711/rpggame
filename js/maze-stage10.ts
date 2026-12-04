@@ -138,18 +138,18 @@ function buildAltarExGate(exIdx: number): any {
   const costText = (typeof EX_STAGE_PROOF_COST !== 'undefined') ? EX_STAGE_PROOF_COST : 1;
   const plaque = cleared
     ? buildAltarPlaque([
-        { text: `EX${exIdx + 1}`, size: 62, color: '#1f5e44' },
+        { text: `試練${exIdx + 1}`, size: 62, color: '#1f5e44' },
         { text: ex.name, size: 44, color: '#2b1a12' },
         { text: 'クリアずみ ✔', size: 36, color: '#1f7a4f' },
       ], '#dff7e8', '#2f9e6e', 2.5, 1.0)
     : unlocked
       ? buildAltarPlaque([
-          { text: `EX${exIdx + 1}`, size: 62, color: '#2b1a12' },
+          { text: `試練${exIdx + 1}`, size: 62, color: '#2b1a12' },
           { text: ex.name, size: 44, color: '#2b1a12' },
           { text: 'いどめる！', size: 36, color: '#b3262d' },
         ], '#fff3d6', toCssHex(theme[0]!), 2.5, 1.0)
       : buildAltarPlaque([
-          { text: `EX${exIdx + 1}`, size: 62, color: '#ffffff' },
+          { text: `試練${exIdx + 1}`, size: 62, color: '#ffffff' },
           { text: '？？？', size: 44, color: '#c9c9d6' },
           { text: `証${costText}つで かいほう`, size: 34, color: '#ffd86b' },
         ], '#3a3a46', '#6b6b7a', 2.5, 1.0);
@@ -538,11 +538,11 @@ function updateAltarInfoPanel(nearIdx: number | null) {
     } else {
       status = '鍵がかかっている'; action = `証が たりない（ステージを クリアすると 証が もらえる）`;
     }
-    html = `<div class="altar-info-name">EX${nearIdx + 1}　${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status">　${status}</span></div>`
+    html = `<div class="altar-info-name">試練${nearIdx + 1}　${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status">　${status}</span></div>`
          + `<div class="altar-info-action">${action}</div>`
          + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
   } else {
-    html = `<div class="altar-info-name">証の祭壇<span class="altar-info-status">　証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
+    html = `<div class="altar-info-name">試練の祭壇<span class="altar-info-status">　証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
          + `<div class="altar-info-action">鳥居に ちかづいて Z / Enter で しらべよう</div>`
          + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
   }

@@ -83,7 +83,7 @@ const BOSS_RUSH_MILESTONES: BossRushMilestone[] = [
   { key: 'm15', streak: 15, diamonds: 5, title: 'ボスラッシュ王者' },
 ];
 /** EXラッシュ全制覇（9連勝）のマイルストーン */
-const BOSS_RUSH_EX_MILESTONE: BossRushMilestone = { key: 'ex9', streak: 9, diamonds: 5, trophy: 1, title: 'EXラッシュ王者' };
+const BOSS_RUSH_EX_MILESTONE: BossRushMilestone = { key: 'ex9', streak: 9, diamonds: 5, trophy: 1, title: '試練ラッシュ王者' };
 
 /** ラッシュの進行状況（セーブしない。読み直すと無かったことになる） */
 let bossRushState: {
@@ -124,7 +124,8 @@ function restoreBossRushSaveState(data: any): void {
     bestScore: (typeof d.bestScore === 'number' && Number.isFinite(d.bestScore)) ? Math.max(0, Math.floor(d.bestScore)) : 0,
     totalRuns: (typeof d.totalRuns === 'number' && Number.isFinite(d.totalRuns)) ? Math.max(0, Math.floor(d.totalRuns)) : 0,
     totalWins: (typeof d.totalWins === 'number' && Number.isFinite(d.totalWins)) ? Math.max(0, Math.floor(d.totalWins)) : 0,
-    titles: Array.isArray(d.titles) ? d.titles.filter((t: any) => typeof t === 'string') : [],
+    // 2026/12/04 追加(テキスト監査): 称号は表示名を文字列で保存しているため、旧称「EXラッシュ王者」を持つセーブは新称へ寄せる
+    titles: Array.isArray(d.titles) ? d.titles.filter((t: any) => typeof t === 'string').map((t: string) => (t === 'EXラッシュ王者' ? '試練ラッシュ王者' : t)) : [],
     claimedMilestones: Array.isArray(d.claimedMilestones) ? d.claimedMilestones.filter((t: any) => typeof t === 'string') : [],
   };
 }
@@ -468,7 +469,7 @@ function openBossRushModal(): void {
     <div class="boss-rush-modes">
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-normal" ${roster.length === 0 ? 'disabled' : ''}>通常ラッシュ<span class="menu-btn-desc">クリアしたボスとステージ順に戦う（${roster.length}体）</span></button>
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-random" ${roster.length === 0 ? 'disabled' : ''}>ランダムラッシュ<span class="menu-btn-desc">同じ顔ぶれをシャッフルして戦う</span></button>
-      <button class="btn boss-rush-mode-btn" id="btn-boss-rush-ex" ${exUnlocked ? '' : 'disabled'}>EXラッシュ<span class="menu-btn-desc">${exUnlocked ? '怒りのボス9体と戦う' : 'ステージ17をクリアすると解放されるよ'}</span></button>
+      <button class="btn boss-rush-mode-btn" id="btn-boss-rush-ex" ${exUnlocked ? '' : 'disabled'}>試練ラッシュ<span class="menu-btn-desc">${exUnlocked ? '怒りのボス9体と戦う' : 'ステージ17をクリアすると解放されるよ'}</span></button>
     </div>
     <div class="boss-rush-note">入場でスタミナを1使うよ。ボス戦の経験値・コインは普通にもらえるよ。</div>
     <div class="boss-rush-section-title">トロフィー（マイルストーン）</div>
@@ -569,7 +570,7 @@ function showBossRushBetween(): void {
   const next = st.queue[st.index];
   if (!next) { finishBossRush(true); return; }
   const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
-  const modeLabel = st.mode === 'ex' ? 'EXラッシュ' : (st.mode === 'random' ? 'ランダムラッシュ' : '通常ラッシュ');
+  const modeLabel = st.mode === 'ex' ? '試練ラッシュ' : (st.mode === 'random' ? 'ランダムラッシュ' : '通常ラッシュ');
   body.innerHTML = `
     <div class="boss-rush-between">
       <div class="boss-rush-between-title">${st.wins}連勝！ スコア ${st.score}</div>
@@ -606,7 +607,7 @@ function showBossRushResult(wins: number, score: number, mode: BossRushMode, com
   const body = document.getElementById('boss-rush-body');
   if (!modal || !body) return;
   const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
-  const modeLabel = mode === 'ex' ? 'EXラッシュ' : (mode === 'random' ? 'ランダムラッシュ' : '通常ラッシュ');
+  const modeLabel = mode === 'ex' ? '試練ラッシュ' : (mode === 'random' ? 'ランダムラッシュ' : '通常ラッシュ');
   const title = completed ? 'ボスラッシュ制覇！' : 'ボスラッシュ終了！';
   const bestMarks = [
     isBestStreak ? 'ベスト連勝を更新！' : '',

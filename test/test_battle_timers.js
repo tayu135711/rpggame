@@ -267,5 +267,18 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
     /function scheduleFishingBite[\s\S]*?\{\s*clearFishingBiteTimer\(\);/.test(fishing));
 }
 
+// 2026/12/04 追加(判断バッチ): エンカウント演出タイマーの場面世代ガード
+// 演出(260ms+460ms)の間にゲート移動などで場面が切り替わると、切り替わった先で
+// 古い敵との戦闘が始まってしまう。mazeSceneGeneration が変わっていたら開始しない。
+{
+  const main = read('js/main.ts');
+  const trigger = fnSource(main, 'triggerEncounter');
+  check('エンカウント: 開始時に場面の世代(mazeSceneGeneration)を控える',
+    /const encounterGeneration = \(typeof mazeSceneGeneration === 'number'\) \? mazeSceneGeneration : null;/.test(trigger));
+  check('エンカウント: 戦闘開始の直前に世代を照合し、変わっていたら開始しない',
+    /if \(encounterSceneChanged\(\)\) \{[\s\S]*?encounterLocked = false;[\s\S]*?return;[\s\S]*?\}\s*\/\/ 2026\/08\/04/.test(trigger)
+    && (trigger.match(/encounterSceneChanged\(\)/g) || []).length >= 2);
+}
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

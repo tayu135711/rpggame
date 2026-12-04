@@ -2988,7 +2988,7 @@ if (tabStageExEl) {
       closeStageSelectScreen();
       openExStageSelectScreen();
     } else {
-      if (typeof showToast === 'function') showToast('ステージ10をクリアすると エクストラが解放されるよ！');
+      if (typeof showToast === 'function') showToast('ステージ9をクリアすると エクストラが解放されるよ！');
     }
   });
 }

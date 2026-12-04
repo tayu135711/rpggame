@@ -2295,8 +2295,11 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   }
 }
 
-/** 捕獲処理 (プレイヤーの自分のターンにのみ選択可能) */
-async function executeCapture(): Promise<void> {
+/** 捕獲処理 (プレイヤーの自分のターンにのみ選択可能)
+ *  2026/12/04 変更(判断バッチ): isInsuranceRetry は「もういっかい！」保険での投げなおし。
+ *  保険の再挑戦では あまい香り を再消費しない(初回の投げで消費済み。「次の1回の捕獲だけ」
+ *  という香りの説明とも一致させるため、再挑戦では香りの倍率も付けない)。 */
+async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
@@ -2314,7 +2317,8 @@ async function executeCapture(): Promise<void> {
   const catchMod = (e.type && typeof e.type.catchMod === 'number') ? e.type.catchMod : 1.0;
   let chance = Math.min(0.95, baseChance * catchMod);
   // 2026/12/02 追加(ダイヤショップ刷新): あまい香り。次の1回の捕獲だけ成功率が上がる(投げた時点で1回ぶん使う)。
-  if (typeof consumables !== 'undefined' && consumables.sweetScent > 0) {
+  // 2026/12/04 修正(判断バッチ): 保険の再挑戦(isInsuranceRetry)では消費も倍率も付けない。
+  if (!isInsuranceRetry && typeof consumables !== 'undefined' && consumables.sweetScent > 0) {
     const scentMult = (typeof window.SWEET_SCENT_CATCH_MULT === 'number') ? window.SWEET_SCENT_CATCH_MULT : 1.5;
     chance = Math.min(0.95, chance * scentMult);
     consumables.sweetScent--;
@@ -2484,7 +2488,7 @@ async function executeCapture(): Promise<void> {
         const curCapUses = typeof captureUsesLeft === 'number' ? captureUsesLeft : 0;
         captureUsesLeft = Math.min(maxCapUses, curCapUses + 1);
         updateCommandUI();
-        await executeCapture();
+        await executeCapture(true); // 保険の再挑戦: あまい香りは再消費しない
       }
     }
   }
@@ -2843,8 +2847,13 @@ if (btnRun) {
     // 2026/12/04 修正(全面点検): 判定が「今ねらっている敵」だけだったため、ボスが召喚した
     // 雑魚や分身(isBoss=false)をねらうとボス戦から逃げられてしまった。
     // 生存中の敵の中にボスが1体でもいれば逃走不可にする。
-    if (e.isBoss || (battleState && Array.isArray(battleState.enemies)
-        && battleState.enemies.some((en: any) => en && en.isBoss && en.hp > 0))) {
+    // 2026/12/04 修正(判断バッチ): 衛兵ボス(isGuardBoss)も逃走不可に統一する。
+    // ステージ9の衛兵隊長は進行ゲート(ゲート文言も「たおすまで もどれません」)だが、
+    // isBoss=false の standGuard 配置のため判定から漏れていた。battle-scene.ts の
+    // ボス種別判定(isBoss || isGuardBoss || isExBoss)と同じ「ボス級」の考え方にそろえる。
+    // EXボスは spawnBoss 経由で isBoss=true になるため、従来どおり対象になる。
+    if (e.isBoss || e.isGuardBoss || (battleState && Array.isArray(battleState.enemies)
+        && battleState.enemies.some((en: any) => en && (en.isBoss || en.isGuardBoss) && en.hp > 0))) {
       log('ボスからは にげられない！');
       await wait(1000);
       if (!battleState) return;
@@ -2860,9 +2869,15 @@ if (btnRun) {
       ? window.getAllFighters().map((f: Fighter) => f.level || 1) : [1];
     const maxPartyLevel = Math.max(...partyLevels);
     const enemyLevel = Math.max(1, Math.round(e.maxHp / 6 + (e.type ? e.type.atk || 5 : 5) / 2));
-    const resistance = Math.min(0.95, (e.type && typeof e.type.fleeResistance === 'number') ? e.type.fleeResistance : 0.35);
+    const rawFleeResistance = (e.type && typeof e.type.fleeResistance === 'number') ? e.type.fleeResistance : 0.35;
+    const resistance = Math.min(0.95, rawFleeResistance);
     let runChance = 0.82 - resistance * 0.78 + (maxPartyLevel - enemyLevel) * 0.018;
-    runChance = Math.max(0.04, Math.min(0.88, runChance));
+    // 2026/12/04 修正(判断バッチ): fleeResistance=1 は逃走完全耐性(タケオ・ミミック等)。
+    // 以前は下限クランプ(最低4%)のせいで、完全耐性の敵からも4%で逃げられてしまった。
+    // 完全耐性のときはクランプせず成功率0にする。通常の敵の逃走率は従来どおり。
+    runChance = (rawFleeResistance >= 1)
+      ? 0
+      : Math.max(0.04, Math.min(0.88, runChance));
 
     log(`パーティ全員で にげだそうと している… (成功率: 約${Math.round(runChance * 100)}%)`);
     // 2026/12/02 追加(音): 逃走の試みは今まで無音だった。SFX.flee(定義はあるが呼ばれていなかった)を鳴らす。

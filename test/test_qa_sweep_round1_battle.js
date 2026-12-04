@@ -305,7 +305,19 @@ console.log('\n[12] 二重実行・連打のガード');
   check('戦闘終了(endBattle)で戦闘状態を null にして二重終了を防ぐ', /battleState = null;\s*window\.battleState = null;/.test(uiSrc));
   // 2026/12/04 修正(全面点検): 逃走判定が「ねらっている敵」から「生存中の全敵」に広がった
   // (召喚・分身経由でボス戦から逃げられた穴の修正)。条件の形が変わったため正規表現を追随させる。
-  check('にげるはボスからはできない', /if \(e\.isBoss \|\| \(battleState && Array\.isArray\(battleState\.enemies\)\s*&& battleState\.enemies\.some\(\(en: any\) => en && en\.isBoss && en\.hp > 0\)\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc));
+  // 2026/12/04 修正(判断バッチ): 衛兵ボス(isGuardBoss)も逃走不可に統一したため、再度追随。
+  check('にげるはボスからはできない', /if \(e\.isBoss \|\| e\.isGuardBoss \|\| \(battleState && Array\.isArray\(battleState\.enemies\)\s*&& battleState\.enemies\.some\(\(en: any\) => en && \(en\.isBoss \|\| en\.isGuardBoss\) && en\.hp > 0\)\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc));
+  // 2026/12/04 追加(判断バッチ): fleeResistance=1(タケオ・ミミック等)は逃走完全耐性。
+  // 下限クランプ(最低4%)を適用せず成功率0にすること。通常の敵は従来どおりクランプする。
+  check('逃走完全耐性(fleeResistance=1)はクランプせず成功率0', /runChance = \(rawFleeResistance >= 1\)\s*\?\s*0\s*:\s*Math\.max\(0\.04, Math\.min\(0\.88, runChance\)\)/.test(commandsSrc));
+  check('逃走率は生の fleeResistance を見てから上限0.95に丸める', /const rawFleeResistance = \(e\.type && typeof e\.type\.fleeResistance === 'number'\) \? e\.type\.fleeResistance : 0\.35;/.test(commandsSrc));
+  // 2026/12/04 追加(判断バッチ): トレーナー戦は任意の再戦コンテンツ(勝利で進行は開かない)なので、
+  // 逃走不可の対象に含めない。ボス判定の条件に isTrainerBattle が混ざっていないことを守る。
+  check('トレーナー戦は逃走不可の対象に含めない', !/isTrainerBattle/.test(sliceBetween(commandsSrc, 'ボスからは絶対に逃げられない', 'turnQueue')));
+  // 2026/12/04 追加(判断バッチ): 「もういっかい！」保険の再挑戦では あまい香り を再消費しない
+  check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true\)/.test(commandsSrc)
+    && /async function executeCapture\(isInsuranceRetry: boolean = false\)/.test(commandsSrc));
+  check('あまい香りは保険リトライでは消費しない', /if \(!isInsuranceRetry && typeof consumables !== 'undefined' && consumables\.sweetScent > 0\)/.test(commandsSrc));
   check('捕獲は1戦闘の回数制限があり、実行時に減る', /captureUsesLeft = Math\.max\(0, captureUsesLeft - 1\)/.test(commandsSrc));
 }
 

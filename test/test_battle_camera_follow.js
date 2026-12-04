@@ -114,7 +114,7 @@ const pose = () => ({
 
 // 敵(単体・手前列 z=-2.9)に顔アップを入れる。 dur は実物と同じ 900ms。
 const foe = makeModel(0.5, -2.9);
-context.cineCut('face', { name: 'チョコおばけ', motion: 'normal', element: 'dark', caster: foe, facing: 1, dur: 900 });
+context.cineCut('face', { name: 'チョコドロップ', motion: 'normal', element: 'dark', caster: foe, facing: 1, dur: 900 });
 nowVal = 1000 + 5000; // ブレンドと寄りが終わった時点まで進める
 context.cineComputePose(nowVal);
 const before = pose();

@@ -50,7 +50,7 @@ check('全71種が、有効な動きだけの表を持つ(未知の動きが混�
 const top = (pool) => [...pool].sort((a, b) => b[1] - a[1])[0][0];
 const poolOf = (name, element) => api.getEnemyMotionPool({ name, element });
 check('おばけ・妖精・精霊・姫などは、光の弾(bolt)が一番出やすい',
-  ['チョコおばけ', '大福おばけ', 'ぶどう妖精トリオ', '海の精霊', 'いちごタルト姫', '水しぶきの分身', 'しゃぶしゃぶゆらり', 'ダークモンブラン'].every(n => top(poolOf(n, 'dark')) === 'bolt'));
+  ['チョコドロップ', '大福おばけ', 'ぶどう妖精トリオ', '海の精霊', 'いちごタルト姫', '水しぶきの分身', 'しゃぶしゃぶゆらり', 'ダークモンブラン'].every(n => top(poolOf(n, 'dark')) === 'bolt'));
 check('忍者・一太刀は、跳ぶ/回るが中心(弾は撃たない)',
   ['たい焼き忍者', 'ぎょうざ忍者', 'まぐろ一太刀'].every(n => ['jump', 'spin'].includes(top(poolOf(n, 'fire'))) && !poolOf(n, 'fire').some(([m]) => m === 'bolt')));
 check('丸いもの・くるくるしたものは、転がる(roll)が一番出やすい',
@@ -67,12 +67,12 @@ const kinds = new Set(allPools.map(({ pool }) => top(pool)));
 check('敵ごとの傾向がちゃんと分かれている(得意な動きが4種類以上に分散)', kinds.size >= 4, [...kinds].join());
 
 console.log('\n[pickEnemyNormalMotion] 選び方');
-const casterPool = poolOf('チョコおばけ', 'dark');
-check('rand=0 は表の先頭、rand=1に近い値は末尾', api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, 0) === casterPool[0][0] && api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, 0.999999) === casterPool[casterPool.length - 1][0]);
-check('範囲外のrandでも落ちない(負・1以上)', VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, -3)) && VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, 7)));
+const casterPool = poolOf('チョコドロップ', 'dark');
+check('rand=0 は表の先頭、rand=1に近い値は末尾', api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 0) === casterPool[0][0] && api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 0.999999) === casterPool[casterPool.length - 1][0]);
+check('範囲外のrandでも落ちない(負・1以上)', VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, -3)) && VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 7)));
 const counts = {};
 const N = 9000;
-for (let i = 0; i < N; i++) { const m = api.pickEnemyNormalMotion({ name: 'チョコおばけ' }, (i + 0.5) / N); counts[m] = (counts[m] || 0) + 1; }
+for (let i = 0; i < N; i++) { const m = api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, (i + 0.5) / N); counts[m] = (counts[m] || 0) + 1; }
 const total = casterPool.reduce((s, p) => s + p[1], 0);
 check('出る割合が、表の数字どおり(おばけ: bolt 5/9, wobble 2/9, jump 1/9, normal 1/9)',
   casterPool.every(([m, w]) => Math.abs((counts[m] || 0) / N - w / total) < 0.01), JSON.stringify(counts));

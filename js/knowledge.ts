@@ -38,7 +38,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'choco-bloom',
     category: 'モンスター別',
-    target: 'チョコおばけ',
+    target: 'チョコドロップ',
     title: 'ブルーム現象',
     content: 'チョコ表面が白っぽくなるのは、カビではなく温度変化で脂肪や糖が浮き出た現象。食べても問題ない。',
     usageIdeas: ['捕獲時のセリフ', '図鑑説明'],
@@ -48,7 +48,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'cake-cream-weakness',
     category: 'モンスター別',
-    target: 'ホールケーキ王',
+    target: 'バースデーケーキ王',
     title: '生クリームは一番の弱点',
     content: '丸ごとケーキは豪華に見えるが、生クリームは水分と乳脂肪が多く、実は一番傷みやすい食材。強そうなボスが一番デリケート。',
     usageIdeas: ['図鑑説明'],

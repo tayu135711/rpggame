@@ -299,7 +299,15 @@ function deserializeMonster(
   const isSweetPotato = !isDrawnAlly && data.typeName === 'スイートポテト';
   // 2026/12/03 追加: 旧名の仲間のセーブ移行。旧「黒蜜の記憶喰らい」は
   // 「ダークモンブラン」に置き換わったので、旧名で保存された仲間も新名で引く。
-  const TYPE_NAME_ALIASES: Record<string, string> = { '黒蜜の記憶喰らい': 'ダークモンブラン' };
+  // 2026/12/04 追加: ステージ1の改名(チョコおばけ→チョコドロップ、
+  // ホールケーキ王→バースデーケーキ王)分も同じ仕組みで寄せる。
+  const TYPE_NAME_ALIASES: Record<string, string> = {
+    '黒蜜の記憶喰らい': 'ダークモンブラン',
+    'チョコおばけ': 'チョコドロップ',
+    'ビターチョコおばけ': 'ビターチョコドロップ',
+    'ホールケーキ王': 'バースデーケーキ王',
+    'ホールケーキ大王': 'バースデーケーキ大王',
+  };
   const resolvedTypeName = TYPE_NAME_ALIASES[data.typeName] ?? data.typeName;
   // 2026/09/25 追加: お絵かきの「はじめての仲間」。名前はプレイヤーごとに違うので
   // typeNameでは判別できず、専用フラグ(isDrawnAlly)で見分ける。
@@ -385,7 +393,7 @@ function deserializeMonster(
     lastFreshnessTick: Date.now(),
     // 2026/12/03 追加(釣り大会): かびた仲間(旧セーブには無いので無ければ「かびていない」)
     molded: !!data.molded,
-    moldedFrom: (typeof data.moldedFrom === 'string') ? data.moldedFrom : '',
+    moldedFrom: (typeof data.moldedFrom === 'string') ? (TYPE_NAME_ALIASES[data.moldedFrom] ?? data.moldedFrom) : '',
     // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ(旧セーブには無いので無ければ false)
     isMukimukiAlly: !!data.isMukimukiAlly,
   };
@@ -1063,11 +1071,23 @@ function loadGame(showMsg: boolean = true): boolean {
   // .has(10) が false になって、マイルストーン報酬がもう一度配られてしまうため。
   const stringSet = (v: unknown): Set<string> => new Set(Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : []);
   const numberSet = (v: unknown): Set<number> => new Set(Array.isArray(v) ? (v as unknown[]).filter((x): x is number => typeof x === 'number' && Number.isFinite(x)) : []);
-  if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = stringSet(data.discoveredMonsters);
-  if (typeof caughtMonsters !== 'undefined') caughtMonsters = stringSet(data.caughtMonsters);
-  if (typeof seenEvolvedMonsters !== 'undefined') seenEvolvedMonsters = stringSet(data.seenEvolvedMonsters);
-  if (typeof discoveredWeaknesses !== 'undefined') discoveredWeaknesses = stringSet(data.discoveredWeaknesses);
-  if (typeof eatenMonsters !== 'undefined') eatenMonsters = stringSet(data.eatenMonsters);
+  // 2026/12/04 追加: ステージ1の改名(チョコおばけ→チョコドロップ、
+  // ホールケーキ王→バースデーケーキ王)に伴い、モンスター名で持つ記録
+  // (図鑑・捕獲・食事)も旧名→新名に寄せてから読む。仲間の復元用
+  // (deserializeMonster内の TYPE_NAME_ALIASES)とは別に、こちらは
+  // 名前セット専用の対応表を持つ。
+  const RENAMED_MONSTER_NAMES: Record<string, string> = {
+    'チョコおばけ': 'チョコドロップ',
+    'ビターチョコおばけ': 'ビターチョコドロップ',
+    'ホールケーキ王': 'バースデーケーキ王',
+    'ホールケーキ大王': 'バースデーケーキ大王',
+  };
+  const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
+  if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);
+  if (typeof caughtMonsters !== 'undefined') caughtMonsters = monsterNameSet(data.caughtMonsters);
+  if (typeof seenEvolvedMonsters !== 'undefined') seenEvolvedMonsters = monsterNameSet(data.seenEvolvedMonsters);
+  if (typeof discoveredWeaknesses !== 'undefined') discoveredWeaknesses = monsterNameSet(data.discoveredWeaknesses);
+  if (typeof eatenMonsters !== 'undefined') eatenMonsters = monsterNameSet(data.eatenMonsters);
   if (typeof caughtCounts !== 'undefined') {
     // 2026/12/03 修正(第1周B): 捕獲回数を 0以上の整数に作り直す。文字列の "3" が入ると
     // markMonsterCaught() で "3" + 1 = "31" になって回数が壊れる(文字列結合になるため)。
@@ -1075,7 +1095,9 @@ function loadGame(showMsg: boolean = true): boolean {
     if (data.caughtCounts && typeof data.caughtCounts === 'object' && !Array.isArray(data.caughtCounts)) {
       for (const [k, v] of Object.entries(data.caughtCounts as Record<string, unknown>)) {
         const n = numOr(v, 0);
-        if (n > 0) sanitizedCounts[k] = Math.floor(n);
+        // 改名されたモンスターは新名のキーに寄せる(旧名と新名が両方ある場合は合算)。
+        const key = RENAMED_MONSTER_NAMES[k] ?? k;
+        if (n > 0) sanitizedCounts[key] = (sanitizedCounts[key] ?? 0) + Math.floor(n);
       }
     }
     caughtCounts = sanitizedCounts;

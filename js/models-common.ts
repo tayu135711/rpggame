@@ -1173,7 +1173,7 @@ function addAuraRing(g: any, color: number, y: number, radius: number) {
  * 大福おばけが背景に溶け込んで見えづらいという指摘への対応。
  * 対象メッシュを少しだけ拡大した「裏面だけ表示する」ダークな複製を重ねることで、
  * トゥーンアウトライン風に輪郭を強調する。色を暗くしすぎず視認性だけ上げたい場合に使う。
- * 白系キャラを今後追加する際(例: ホールケーキ王)も同様の手法で視認性を確保すること。
+ * 白系キャラを今後追加する際(例: バースデーケーキ王)も同様の手法で視認性を確保すること。
  */
 function addOutline(mesh: any, color = 0x3a2e1a, scale = 1.06) {
   const outlineMat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });

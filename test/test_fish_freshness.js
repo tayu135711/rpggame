@@ -355,7 +355,7 @@ ev(`
 `);
 check('期限の種類: さけにぎり坊や=消費期限型 / 羊羹将軍=賞味期限型', ev('getDeadlineType(__sake)') === 'use' && ev('getDeadlineType(__youkan)') === 'best');
 // 2026/12/03 修正(第2周QA・R2-2): 64→65。'板チョコ'(賞味期限型)が dq で追加されたため。
-// HEAD時点は 64(33+31)。チョコドロップ→チョコおばけ等の改名は増減なし。
+// HEAD時点は 64(33+31)。チョコおばけ→チョコドロップ等の改名は増減なし。
 // 2026/12/04 修正(eb): 65→68。寄生虫ビブリオ(賞味期限型)と腐った食べ物2種(消費期限型)が追加されたため。
 check('全68種に期限の種類が付いている(消費期限型35+賞味期限型33)',
   ev('Object.values(FRESHNESS_TABLE).length') === 68 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 35 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 33);

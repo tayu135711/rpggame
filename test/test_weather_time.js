@@ -416,7 +416,7 @@ console.log('-- 天気・時間帯による敵の置き換え --');
       console, Math,
       window: { ENEMY_TYPES: [
         { name: 'アジ', element: 'water' },
-        { name: 'チョコおばけ', element: 'dark' },
+        { name: 'チョコドロップ', element: 'dark' },
         { name: 'ドーナツリング', element: 'fire' },
         { name: 'いちごタルト姫', element: 'water' },
       ] },

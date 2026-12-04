@@ -7,15 +7,15 @@
 
 
 const ENEMY_TYPES: EnemyTypeLike[] = [
-  { name: 'チョコおばけ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
+  { name: 'チョコドロップ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
 
     fleeResistance: 0.12, moveName: 'ダークボール',
-    evolvedName: 'ビターチョコおばけ',    evolvedBuild: buildChocoGhostEvolved },
-  { name: 'ホールケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 70, atk: 11, catchMod: 0.6, element: 'light',
+    evolvedName: 'ビターチョコドロップ',    evolvedBuild: buildChocoGhostEvolved },
+  { name: 'バースデーケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 70, atk: 11, catchMod: 0.6, element: 'light',
     fleeResistance: 0.82, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ホーリークリーム', ultimateMotion: 'scepter',
     ultimateEffect: 'selfBuff', selfAtkBuffMult: 1.35, selfBuffTurns: 2,
     ultimateDesc: '王の光をまとい、自身の こうげきりょくを 2ターン あげる',
-    evolvedName: 'ホールケーキ大王',      evolvedBuild: buildCakeKingEvolved },
+    evolvedName: 'バースデーケーキ大王',      evolvedBuild: buildCakeKingEvolved },
   { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 36, atk: 6, catchMod: 1.2, element: 'fire',
     fleeResistance: 0.24, moveName: 'ブレイズドーナツ',
     evolvedName: 'アツアツドーナツリング', evolvedBuild: buildDonutRingEvolved },

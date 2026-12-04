@@ -76,10 +76,10 @@ assert.deepEqual(
 assert.deepEqual(
   JSON.parse(JSON.stringify(pvpBuildModelDescriptor({
     name: 'evolved',
-    typeRef: { name: 'チョコおばけ' },
+    typeRef: { name: 'チョコドロップ' },
     evolved: true,
   }))),
-  { kind: 'monster', typeName: 'チョコおばけ', evolved: true },
+  { kind: 'monster', typeName: 'チョコドロップ', evolved: true },
 );
 const modelRound = resolve(
   state([fighter('trainer', {

@@ -8,7 +8,7 @@
    敵キャラクター (食べ物モチーフ)
 --------------------------------------------------------- */
 
-/** チョコおばけ */
+/** チョコドロップ */
 function buildChocoGhost() {
   const g       = new THREE.Group();
   // 高級感のあるつやつやチョコレートマテリアル
@@ -88,7 +88,7 @@ function buildChocoGhost() {
   return g;
 }
 
-/** ホールケーキ王 */
+/** バースデーケーキ王 */
 function buildCakeKing() {
   const g     = new THREE.Group();
   const tier1 = new THREE.Mesh(
@@ -414,7 +414,7 @@ function buildMatchaRoll() {
   return g;
 }
 
-/** チョコおばけ 進化形態: ビターチョコおばけ (闇) */
+/** チョコドロップ 進化形態: ビターチョコドロップ (闇) */
 function buildChocoGhostEvolved() {
   const g = buildChocoGhost();
   g.scale.set(1.25, 1.25, 1.25);
@@ -439,7 +439,7 @@ function buildChocoGhostEvolved() {
   return g;
 }
 
-/** ホールケーキ王 進化形態: ホールケーキ大王 (光) */
+/** バースデーケーキ王 進化形態: バースデーケーキ大王 (光) */
 function buildCakeKingEvolved() {
   const g = buildCakeKing();
   g.scale.set(1.2, 1.25, 1.2);

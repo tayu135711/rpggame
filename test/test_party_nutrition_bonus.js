@@ -232,7 +232,7 @@ check('計算: 3種類で +4%',
 ev('__setParty(["カニマン", "いちごスライム", "ケガ二マン"]);');
 check('計算: 4種類で +6%',
   near(ev('getPartyFormationBonusRate()'), 0.06) && ev('getPartyFormationBonusInfo().distinctCount') === 4);
-ev('__setParty(["カニマン", "いちごスライム", "ケガ二マン", "チョコおばけ"]);');
+ev('__setParty(["カニマン", "いちごスライム", "ケガ二マン", "チョコドロップ"]);');
 check('計算: 5種類でも上限 +6% を超えない',
   near(ev('getPartyFormationBonusRate()'), 0.06) && ev('PARTY_FORMATION_BONUS_MAX') === 0.06);
 check('計算: ボーナスは負にならない(下げる調整なし)',

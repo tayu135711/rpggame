@@ -787,7 +787,7 @@ const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ
 // 進化は「特別な10体」に絞る。ボス・イベント限定キャラは進化対象にしない。
 // 既存セーブで既に進化済みの仲間は、fighter.evolved を維持してその姿を表示する。
 const EVOLUTION_ALLOWED_NAMES = new Set([
-  'チョコおばけ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
+  'チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
   'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
 ]);
 
@@ -858,7 +858,7 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
 /* 仲間になったキャラ専用の技台帳。属性ではなく、種族名ごとに役割を決める。 */
 const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ1〜3は、初めて仲間にした人でも役割を理解しやすいよう単体中心にする。
-  'チョコおばけ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
+  'チョコドロップ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
   // 2026/12/03 追加(dq): 板チョコ。かたいチョコの板でたたく(敵側の通常攻撃名は「チョコパンチ」)。
   '板チョコ':           { role: 'attack', name: 'チョコレートパンチ', dmgMult: 1.25, mpCost: 7, effectElement: 'dark', motion: 'smash', desc: '敵1体に かたいチョコの板でたたく' },
   // 2026/09/13 修正: 「支援役を増やしたい」との要望で攻撃役→回復役に変更
@@ -918,7 +918,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
 const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
-  'ビターチョコおばけ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'spin', desc: 'てき全員に 強烈な闇のカカオ嵐' },
+  'ビターチョコドロップ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'spin', desc: 'てき全員に 強烈な闇のカカオ嵐' },
   'ダブルいちごタルト姫':     { role: 'heal', name: 'ロイヤルベリーヒール', healPct: 0.55, target: 'all', targetKind: 'alive', mpCost: 12, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 大きく回復' },
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
@@ -1141,10 +1141,10 @@ const FRESHNESS_SPOILED_ATK_MULT = 0.75;
 // 「現実の1日 ぶんの賞味期限 → ゲーム内では1時間」という統一倍率(24倍速)で
 // 変換しており、食品ごとの相対的な足の速さ(=現実の比率)はそのまま保っている。
 const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
-  'チョコおばけ':         { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
-  // 2026/12/03 追加(dq): 板チョコ。チョコは日持ちするので賞味期限タイプ(チョコおばけと同じ)。
+  'チョコドロップ':         { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  // 2026/12/03 追加(dq): 板チョコ。チョコは日持ちするので賞味期限タイプ(チョコドロップと同じ)。
   '板チョコ':             { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
-  'ホールケーキ王':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
+  'バースデーケーキ王':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   'ドーナツリング':       { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'いちごタルト姫':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   '抹茶ロール':           { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
@@ -1339,7 +1339,7 @@ const BGM_PATHS: Record<string, string> = {
   stage2:     'audio/forest_plain.mp3',  // ステージ2 (わがしのしま) 1F/2F探索中
   stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
   battle:     'audio/battle.mp3',        // 通常戦闘 (ボス以外)
-  boss1:      'audio/boss1.mp3',         // ステージ1ボス(ホールケーキ王)
+  boss1:      'audio/boss1.mp3',         // ステージ1ボス(バースデーケーキ王)
   boss2:      'audio/boss2_wagashi.mp3', // ステージ2ボス(羊羹将軍)
   boss3:      'audio/boss_alt2.mp3',     // ステージ3ボス(マスクメロン将軍)
   boss4:      'audio/boss_alt3.mp3',     // ステージ4ボス(ケガ二マン)
@@ -1831,7 +1831,7 @@ const BOSS_HP_MULT = 7;
  * ステージ2以降・EXステージのボスにも一律で使われる値なので、そちらを
  * 下げると他のボスまで簡単になってしまう。初めての戦闘であるステージ1
  * だけ、専用の低めの倍率(半分)を使うようにした。
- * (EXステージの「怒りのホールケーキ王」はステージ10側から挑む扱いになる
+ * (EXステージの「怒りのバースデーケーキ王」はステージ10側から挑む扱いになる
  *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
  * 2026/09/09 修正: BOSS_HP_MULT本体を10→7に下げたのに合わせ、比率(0.75倍)を
  * 保ったまま7.5→5.25に追随。
@@ -1860,7 +1860,7 @@ const BOSS_HP_MULT_STAGE3 = 5;
 /**
  * ステージ1のボスだけの専用ATK倍率 (2026/09/09 追加)。
  * spawnBoss()は従来、HPだけステージ1を特別扱いしATKは他ボスと同じ1.6倍を
- * 一律で掛けていた。ホールケーキ王の場合baseAtk11×1.6≒18となり、Lv1の
+ * 一律で掛けていた。バースデーケーキ王の場合baseAtk11×1.6≒18となり、Lv1の
  * 主人公(HP40)やなかま(HP30〜42ほど)にとっては2発で瀕死〜戦闘不能になる
  * 威力だった。「最初のケーキ王からクリアできない」という報告を受け、
  * ステージ1のボスだけATK倍率を1.6→1.0(素の値のまま)に下げ、初めての
@@ -1886,7 +1886,7 @@ const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 
  * bossTypeIdx は ENEMY_TYPES 内のインデックス(STAGE_BOSS_TYPE_IDXと同じ値を再利用)。
  */
 const EX_STAGES: ExStageDef[] = [
-  { baseStage: 1, bossTypeIdx: 1,  name: '怒りのホールケーキ王' },
+  { baseStage: 1, bossTypeIdx: 1,  name: '怒りのバースデーケーキ王' },
   { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
   { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
@@ -1903,7 +1903,7 @@ const EX_STAGES: ExStageDef[] = [
  * EX_STAGESと同じ並び順・同じ要素数で対応させること。
  */
 const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
-  [0x8a1f1f, 0xff5a3d], // 1: ホールケーキ王 → 燃えるような赤
+  [0x8a1f1f, 0xff5a3d], // 1: バースデーケーキ王 → 燃えるような赤
   [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
   [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
   [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
@@ -1924,7 +1924,7 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['とっておきを みせてやる！', 'ほんきを だすぞ！'],
     ultimate: ['これが わしの ひっさつわざだ！！', 'まとめて ふきとべっ！！'],
   },
-  'ホールケーキ王': {
+  'バースデーケーキ王': {
     attack: ['ふわふわの いちげきを くらえ！', 'わたしの あまさに ひれふせ！'],
     skill: ['ほんきの あまさを みせてやる！'],
     ultimate: ['ぜんぶ クリームに つつんでやる！！', 'この あまさに おぼれるがいい！！'],
@@ -2313,7 +2313,7 @@ function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
 }
 
 const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = {
-  1: { id: 'holecake-fragment', name: 'ホールケーキ王のかけら', desc: 'ホールケーキ王が最後に見せた、あまい島の記憶のかけら。' },
+  1: { id: 'holecake-fragment', name: 'バースデーケーキ王のかけら', desc: 'バースデーケーキ王が最後に見せた、あまい島の記憶のかけら。' },
   2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない…」その言葉とともに残された、硬いハサミの欠片。' },

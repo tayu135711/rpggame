@@ -22,24 +22,32 @@ function listJsFiles() {
 // =========================================================
 console.log('--- 1) 改名の取り残し ---');
 {
-  const files = [...listJsFiles(), 'index.html'];
-  let total = 0; const where = [];
-  for (const f of files) {
-    const n = countOcc(read(f), 'バースデーケーキ王');
-    if (n) { total += n; where.push(`${f}:${n}`); }
+  // 2026/12/04 ステージ1の独自性リライトで改名(チョコおばけ→チョコドロップ、
+  // ホールケーキ王→バースデーケーキ王)。旧名は save.ts の移行用エイリアス
+  // (TYPE_NAME_ALIASES)の中だけに残るのが意図通り。それ以外に出たら取り残し。
+  const oldNames = ['チョコおばけ', 'ビターチョコおばけ', 'ホールケーキ王', 'ホールケーキ大王'];
+  let other = 0; const where = [];
+  for (const f of listJsFiles()) {
+    if (f === 'js/save.ts') continue;
+    const src = stripComments(read(f));
+    for (const oldName of oldNames) {
+      const n = countOcc(src, oldName);
+      if (n) { other += n; where.push(`${f}:${oldName}:${n}`); }
+    }
   }
-  check('旧名 バースデーケーキ王 が表示・コメント含めどこにも無い', total === 0, where.join(', '));
+  for (const oldName of oldNames) {
+    const n = countOcc(read('index.html'), oldName);
+    if (n) { other += n; where.push(`index.html:${oldName}:${n}`); }
+  }
+  check('ステージ1の旧名(チョコおばけ・ホールケーキ王ほか)は移行用エイリアス以外に無い', other === 0, where.join(', '));
+  const save = stripComments(read('js/save.ts'));
+  check('save.ts の移行用エイリアスにステージ1の旧名がある',
+    save.includes("'チョコおばけ': 'チョコドロップ'") && save.includes("'ビターチョコおばけ': 'ビターチョコドロップ'") &&
+    save.includes("'ホールケーキ王': 'バースデーケーキ王'") && save.includes("'ホールケーキ大王': 'バースデーケーキ大王'"));
 }
 {
-  // チョコドロップはステージ1の仲良しペア(改名ギャグ)の中だけに残るのが意図通り。
-  // ペア以外に出たら取り残し。
-  const files = listJsFiles().filter(f => f !== 'js/maze-generate.ts');
-  let other = 0; const where = [];
-  for (const f of files) {
-    const n = countOcc(read(f), 'チョコドロップ');
-    if (n) { other += n; where.push(`${f}:${n}`); }
-  }
-  check('チョコドロップ は仲良しペア以外に無い', other === 0, where.join(', '));
+  // 仲良しペアのチョコドロップは、改名後も敵と同じ名前のまま。
+  // 改名ギャグの会話(ペアの会話ブロック内に7回)が残っていること。
   const mg = read('js/maze-generate.ts');
   const n = countOcc(mg, 'チョコドロップ');
   const first = mg.indexOf('チョコドロップ');
@@ -64,7 +72,7 @@ console.log('--- 1) 改名の取り残し ---');
 }
 {
   const village = read('js/story.ts');
-  check('村の会話(ステージ1)も ホールケーキ王', village.includes('ホールケーキ王とかいう大きなケーキの怪物'));
+  check('村の会話(ステージ1)も バースデーケーキ王', village.includes('バースデーケーキ王とかいう大きなケーキの怪物'));
 }
 
 // =========================================================

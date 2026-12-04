@@ -1041,7 +1041,7 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   // 2026/12/03 追加: ステージ1〜3の専用プロフィール(新式の導入に載せるため)。
   // 1のケーキ王だけ motion 'jump'(動画のケーキボスのように大きく跳ねて登場。ろうそくの炎に合わせて element は 'fire')。
   // 2・3の将軍は威厳のある立ち姿なので 'wake' のまま跳ばせない。
-  1:  { caption: 'ろうそくの炎が燃え上がり、ホールケーキ王が目覚める', element: 'fire', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: 0.2, startZ: 0.5, turn: 0.2, motion: 'jump', flash: '#e8a34c', flashPeak: 0.25, shake: 0.08 },
+  1:  { caption: 'ろうそくの炎が燃え上がり、バースデーケーキ王が目覚める', element: 'fire', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: 0.2, startZ: 0.5, turn: 0.2, motion: 'jump', flash: '#e8a34c', flashPeak: 0.25, shake: 0.08 },
   2:  { caption: '几帳面に積まれた羊羹の山から、羊羹将軍が姿を現す', element: 'dark', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.2, startZ: 0.6, turn: 0.3, motion: 'wake', flash: '#5a4632', flashPeak: 0.22, shake: 0.06 },
   3:  { caption: 'フルーツの山の頂で、マスクメロン将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#3f7a3a', flashPeak: 0.24, shake: 0.06 },
   4:  { caption: '荒波を割り、ケガニマンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
@@ -1518,7 +1518,8 @@ window.spawnBoltProjectileFX = spawnBoltProjectileFX;
 type EnemyMotionPool = ReadonlyArray<readonly [string, number]>;
 const ENEMY_MOTION_RULES: ReadonlyArray<{ label: string; match: RegExp; pool: EnemyMotionPool }> = [
   // おばけ・妖精・精霊・姫・分身など、ふわふわした魔法使い: 光の弾を撃つのが得意
-  { label: 'caster',  match: /おばけ|妖精|精霊|姫|分身|ゆらり|モンブラン/, pool: [['bolt', 5], ['wobble', 2], ['jump', 1], ['normal', 1]] },
+  // (2026/12/04: 改名したチョコドロップ(旧チョコおばけ)も同じ傾向にするため ドロップ を追加)
+  { label: 'caster',  match: /おばけ|妖精|精霊|姫|分身|ゆらり|モンブラン|ドロップ/, pool: [['bolt', 5], ['wobble', 2], ['jump', 1], ['normal', 1]] },
   // 忍者・剣客: 跳ぶ・回る素早い動き
   { label: 'ninja',   match: /忍者|一太刀/, pool: [['jump', 4], ['spin', 4], ['normal', 1], ['roll', 1]] },
   // スライム: ぷるぷる
@@ -1546,7 +1547,7 @@ const ENEMY_ATTACK_VARIANT_RULES: ReadonlyArray<{ label: string; match: RegExp; 
   // 将軍・兵士系は片手の平手打ちと頭突きを混ぜる。
   { label: 'warrior', match: /将軍|兵士|騎士|衛兵|番長|武者|ライダー|大佐/, pool: [['slap', 4], ['headbutt', 2], ['normal', 4]] },
   // 丸い食べ物は手を広げた体当たり寄りの平手打ち。
-  { label: 'round', match: /団子|おばけ|スライム|ボンバー|坊や|ぼうや|パン/, pool: [['slap', 3], ['normal', 7]] },
+  { label: 'round', match: /団子|おばけ|スライム|ボンバー|坊や|ぼうや|パン|ドロップ/, pool: [['slap', 3], ['normal', 7]] },
 ];
 
 function pickEnemyAttackVariant(enemyType: any, baseMotion: string, rand: number = Math.random()): string {
@@ -1707,7 +1708,7 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
     head.position.y = 0.62;
     g.add(head);
   } else if (weaponKey === 'scepter') {
-    // ホールケーキ王(ステージ1ボス)専用: 王冠ろうそく型の王笏。
+    // バースデーケーキ王(ステージ1ボス)専用: 王冠ろうそく型の王笏。
     // 金色の柄+クリーム色の球体クッションの上に、光る「ろうそくの炎」を模した
     // クリスタルを立てる。styleは'smash'(振りかぶって叩きつける)なので
     // triggerAttackMotion側のsmashモーションに合わせて縦向きに構える形状にする。
@@ -3077,7 +3078,7 @@ window.VICTORY_POSE_STAGGER_MS = VICTORY_POSE_STAGGER_MS;
 // 2026/12/03(第14弾 di): 待機の動きを全体的に大きくした(上下・傾き・腕の振りを約1.5倍)。
 // ボスごとの個性が遠目でも分かるようにする。数値は見た目だけのもので、戦闘の数値は変えていない。
 const BOSS_IDLE_STYLES: Record<string, string> = {
-  'ホールケーキ王': 'stomp', '羊羹将軍': 'stomp', '高野豆腐将軍': 'stomp',
+  'バースデーケーキ王': 'stomp', '羊羹将軍': 'stomp', '高野豆腐将軍': 'stomp',
   'カニロード': 'snap', 'ケガ二マン': 'snap',
   '海の精霊': 'float', '龍のひげ飴の精': 'float', 'ダークモンブラン': 'float',
   '溶岩ステーキ王': 'flare',

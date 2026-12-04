@@ -61,68 +61,68 @@ console.log('--- 25) 改名の取り残し ---');
   const evo = sliceTable(cfg, 'const EVOLUTION_ALLOWED_NAMES = new Set([', ']);');
   check('EVOLUTION_ALLOWED_NAMES が抜き出せる', !!evo);
   if (evo) {
-    check('進化許可に チョコおばけ がある', evo.includes("'チョコおばけ'"));
-    check('進化許可に古い チョコドロップ が無い', !evo.includes('チョコドロップ'));
+    check('進化許可に チョコドロップ がある', evo.includes("'チョコドロップ'"));
+    check('進化許可に古い チョコおばけ が無い', !evo.includes('チョコおばけ'));
   }
   const skills = sliceTable(cfg, 'const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {', '\n};');
   check('ALLY_SKILL_PROFILES が抜き出せる', !!skills);
   if (skills) {
-    check('仲間の技に チョコおばけ がある', skills.includes("'チョコおばけ':"));
-    check('仲間の技に古い チョコドロップ が無い', !stripComments(skills).includes('チョコドロップ'));
+    check('仲間の技に チョコドロップ がある', skills.includes("'チョコドロップ':"));
+    check('仲間の技に古い チョコおばけ が無い', !stripComments(skills).includes('チョコおばけ'));
   }
   const evoSkills = sliceTable(cfg, 'const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {', '\n};');
   check('EVOLVED_SKILL_PROFILES が抜き出せる', !!evoSkills);
   if (evoSkills) {
-    check('進化後の技に ビターチョコおばけ がある', evoSkills.includes("'ビターチョコおばけ':"));
-    check('進化後の技に古い ビターチョコドロップ が無い', !stripComments(evoSkills).includes('ビターチョコドロップ'));
+    check('進化後の技に ビターチョコドロップ がある', evoSkills.includes("'ビターチョコドロップ':"));
+    check('進化後の技に古い ビターチョコおばけ が無い', !stripComments(evoSkills).includes('ビターチョコおばけ'));
   }
   const fresh = sliceTable(cfg, 'const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {', '\n};');
   check('FRESHNESS_TABLE が抜き出せる', !!fresh);
   if (fresh) {
-    check('鮮度表に チョコおばけ がある', fresh.includes("'チョコおばけ':"));
-    check('鮮度表に ホールケーキ王 がある', fresh.includes("'ホールケーキ王':"));
-    check('鮮度表に古い チョコドロップ が無い', !stripComments(fresh).includes('チョコドロップ'));
-    check('鮮度表に古い バースデーケーキ王 が無い', !stripComments(fresh).includes('バースデーケーキ王'));
+    check('鮮度表に チョコドロップ がある', fresh.includes("'チョコドロップ':"));
+    check('鮮度表に バースデーケーキ王 がある', fresh.includes("'バースデーケーキ王':"));
+    check('鮮度表に古い チョコおばけ が無い', !stripComments(fresh).includes('チョコおばけ'));
+    check('鮮度表に古い ホールケーキ王 が無い', !stripComments(fresh).includes('ホールケーキ王'));
   }
   const speech = sliceTable(cfg, 'const BOSS_SPEECH_LINES: Record<string,', '\n};');
   check('BOSS_SPEECH_LINES が抜き出せる', !!speech);
   if (speech) {
-    check('ボスセリフに ホールケーキ王 がある', speech.includes("'ホールケーキ王':"));
-    check('ボスセリフに古い バースデーケーキ王 が無い', !speech.includes('バースデーケーキ王'));
+    check('ボスセリフに バースデーケーキ王 がある', speech.includes("'バースデーケーキ王':"));
+    check('ボスセリフに古い ホールケーキ王 が無い', !speech.includes('ホールケーキ王'));
   }
   const ex = sliceTable(cfg, 'const EX_STAGES: ExStageDef[] = [', '\n];');
   check('EX_STAGES が抜き出せる', !!ex);
   if (ex) {
-    check('EXボスに 怒りのホールケーキ王 がある', ex.includes("'怒りのホールケーキ王'"));
-    check('EXボスに古い 怒りのバースデーケーキ王 が無い', !ex.includes('怒りのバースデーケーキ王'));
+    check('EXボスに 怒りのバースデーケーキ王 がある', ex.includes("'怒りのバースデーケーキ王'"));
+    check('EXボスに古い 怒りのホールケーキ王 が無い', !ex.includes('怒りのホールケーキ王'));
     // EXボスのセリフ引きが当たること(怒りの を外した名前が BOSS_SPEECH_LINES にある)
     if (speech) {
-      check('怒りのホールケーキ王 のセリフ引きが当たる',
-        speech.includes("'ホールケーキ王':"));
+      check('怒りのバースデーケーキ王 のセリフ引きが当たる',
+        speech.includes("'バースデーケーキ王':"));
     }
   }
   const stomach = read('js/stomach.ts');
   const assigned = sliceTable(stomach, 'const assigned: Record<string, Nutrient> = {', '\n  };');
   check('栄養の個別割り当てが抜き出せる', !!assigned);
   if (assigned) {
-    check('栄養の割り当てに チョコおばけ=脂質 がある', /'チョコおばけ': 'fat'/.test(assigned));
-    check('栄養の割り当てに ホールケーキ王=脂質 がある', /'ホールケーキ王': 'fat'/.test(assigned));
-    check('栄養の割り当てに古い チョコドロップ が無い', !stripComments(assigned).includes('チョコドロップ'));
-    check('栄養の割り当てに古い バースデーケーキ王 が無い', !stripComments(assigned).includes('バースデーケーキ王'));
+    check('栄養の割り当てに チョコドロップ=脂質 がある', /'チョコドロップ': 'fat'/.test(assigned));
+    check('栄養の割り当てに バースデーケーキ王=脂質 がある', /'バースデーケーキ王': 'fat'/.test(assigned));
+    check('栄養の割り当てに古い チョコおばけ が無い', !stripComments(assigned).includes('チョコおばけ'));
+    check('栄養の割り当てに古い ホールケーキ王 が無い', !stripComments(assigned).includes('ホールケーキ王'));
   }
   const fx = read('js/battle-effects.ts');
   const idle = sliceTable(fx, 'const BOSS_IDLE_STYLES: Record<string, string> = {', '\n};');
   check('BOSS_IDLE_STYLES が抜き出せる', !!idle);
   if (idle) {
-    check('ボスの待機モーションに ホールケーキ王 がある', idle.includes("'ホールケーキ王':"));
-    check('ボスの待機モーションに古い バースデーケーキ王 が無い', !idle.includes('バースデーケーキ王'));
+    check('ボスの待機モーションに バースデーケーキ王 がある', idle.includes("'バースデーケーキ王':"));
+    check('ボスの待機モーションに古い ホールケーキ王 が無い', !idle.includes('ホールケーキ王'));
   }
   const dex = read('js/island-dex.ts');
   const gap = sliceTable(dex, 'const DEX_GAP_CATCHPHRASES: Record<string, string> = {', '\n};');
   check('DEX_GAP_CATCHPHRASES が抜き出せる', !!gap);
   if (gap) {
-    check('図鑑のセリフに ホールケーキ王 がある', gap.includes("'ホールケーキ王':"));
-    check('図鑑のセリフに古い バースデーケーキ王 が無い', !gap.includes('バースデーケーキ王'));
+    check('図鑑のセリフに バースデーケーキ王 がある', gap.includes("'バースデーケーキ王':"));
+    check('図鑑のセリフに古い ホールケーキ王 が無い', !gap.includes('ホールケーキ王'));
   }
 }
 

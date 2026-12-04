@@ -420,7 +420,7 @@ const FOOD_CATEGORY: Record<'DAIRY' | 'FRUIT' | 'SEAFOOD' | 'MEAT' | 'BREAD', Fo
 // 登録済みの個体のみが鮮度・食中毒システムの対象なので、それと同じ名前をキーにする。
 const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // ステージ1・2: ケーキ・わがし(乳製品) — リステリア菌イメージ、じわじわ効くATK低下
-  'チョコおばけ': FOOD_CATEGORY.DAIRY, 'ホールケーキ王': FOOD_CATEGORY.DAIRY, 'ドーナツリング': FOOD_CATEGORY.DAIRY,
+  'チョコドロップ': FOOD_CATEGORY.DAIRY, 'バースデーケーキ王': FOOD_CATEGORY.DAIRY, 'ドーナツリング': FOOD_CATEGORY.DAIRY,
   '板チョコ': FOOD_CATEGORY.DAIRY, 'ダークモンブラン': FOOD_CATEGORY.DAIRY,
   'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, 'もりのぬし': FOOD_CATEGORY.DAIRY,
   '大福おばけ': FOOD_CATEGORY.DAIRY, 'たい焼き忍者': FOOD_CATEGORY.DAIRY, 'みたらし団子三兄弟': FOOD_CATEGORY.DAIRY,

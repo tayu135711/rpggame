@@ -1757,7 +1757,7 @@ function weaponKindForName(name: string): string | null {
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
   if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
-  if (/スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
+  if (/スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精|ドロップ/.test(n)) return 'arms';
   return 'both';
 }
 

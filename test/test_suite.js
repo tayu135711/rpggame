@@ -468,12 +468,12 @@ test('未解放ステージ非表示: unlocked===false のステージは一覧�
 console.log('\n--- 7. Evolution System Tests ---');
 
 const EVOLUTION_ALLOWED_NAMES = new Set([
-  'チョコおばけ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
+  'チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
   'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
 ]);
 
 const EVOLVED_SKILL_PROFILES = {
-  'ビターチョコおばけ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12 },
+  'ビターチョコドロップ':       { role: 'attack', name: 'ダークカカオストーム', dmgMult: 1.45, aoe: true, mpCost: 12 },
   'ビッグクロー・カニマン':   { role: 'attack', name: 'メガシザーズ・クラッシュ', dmgMult: 1.75, mpCost: 12 },
   '奥義・極上小倉乱舞':       { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13 },
 };
@@ -500,7 +500,7 @@ function getEvolutionInfo(fighter) {
 test('進化対象チェック: 厳選された10体のみが進化可能', () => {
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.size, 10);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('カニマン'), true);
-  assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('チョコおばけ'), true);
+  assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('チョコドロップ'), true);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('たい焼き忍者'), true);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('スイートポテト'), false);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('タケオ'), false);
@@ -758,14 +758,14 @@ test('ボックス詳細: 「たべる」ボタンがタケオ/スイートポ�
 });
 
 // ---------------------------------------------------------
-// 13. 必殺技の個性化: ホールケーキ王 selfBuff 設定確認 (2026/09/10 追加)
+// 13. 必殺技の個性化: バースデーケーキ王 selfBuff 設定確認 (2026/09/10 追加)
 // ---------------------------------------------------------
 console.log('\n--- 13. Boss Ultimate Individualization Tests ---');
 
-test('ホールケーキ王: ultimateEffect=selfBuffが設定されている', () => {
+test('バースデーケーキ王: ultimateEffect=selfBuffが設定されている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
-  const entryMatch = src.match(/\{ name: 'ホールケーキ王'[\s\S]*?evolvedBuild: buildCakeKingEvolved \}/);
-  assert.ok(entryMatch, 'ホールケーキ王のエントリが見つかること');
+  const entryMatch = src.match(/\{ name: 'バースデーケーキ王'[\s\S]*?evolvedBuild: buildCakeKingEvolved \}/);
+  assert.ok(entryMatch, 'バースデーケーキ王のエントリが見つかること');
   assert.ok(entryMatch[0].includes("ultimateEffect: 'selfBuff'"), 'ultimateEffectがselfBuffに設定されていること');
   assert.ok(entryMatch[0].includes('selfAtkBuffMult'), 'selfAtkBuffMultが指定されていること');
   assert.ok(entryMatch[0].includes('selfBuffTurns'), 'selfBuffTurnsが指定されていること');
@@ -1486,7 +1486,7 @@ test('island-scene.ts: 島の描画はトーンマッピングなし・リニア
 test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラグが復元され、予約名(タケオ/スイートポテト)でも本物に化けない(2026/09/28 追加)', () => {
   const globals = {
     equipIdOf: (x) => (x ? x.id : null),
-    ENEMY_TYPES: [{ name: 'ホールケーキ王' }],
+    ENEMY_TYPES: [{ name: 'バースデーケーキ王' }],
     SKILL_MP_MAX: 30,
     // 2026/12/03 追加(小バグS4): 数値チェックのヘルパー。抽出した関数からは
     // 同ファイルのヘルパーが見えないため、ここで渡す。

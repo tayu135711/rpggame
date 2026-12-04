@@ -173,7 +173,7 @@ function getEl(id) {
 
 const enemyTypes = [];
 for (let i = 0; i < 67; i++) enemyTypes.push({ name: `敵${i}`, baseHp: 100 + i, atk: 10 + i });
-enemyTypes[1] = { name: 'ホールケーキ王', baseHp: 100, atk: 20 };
+enemyTypes[1] = { name: 'バースデーケーキ王', baseHp: 100, atk: 20 };
 enemyTypes[9] = { name: '羊羹将軍', baseHp: 120, atk: 22 };
 enemyTypes[13] = { name: 'マスクメロン将軍', baseHp: 140, atk: 24 };
 enemyTypes[23] = { name: 'うに大王', baseHp: 200, atk: 30 };
@@ -289,7 +289,7 @@ check('D8 EX: EXラッシュのボスはステージ10の文脈で戦う',
   exRoster.every(e => e.stageNo === 10));
 
 // ================= E. ボスの生成 =================
-const s1 = W.buildBossRushEnemy({ stageNo: 1, bossTypeIdx: 1, name: 'ホールケーキ王', isEx: false });
+const s1 = W.buildBossRushEnemy({ stageNo: 1, bossTypeIdx: 1, name: 'バースデーケーキ王', isEx: false });
 check('E1 生成: ステージ1はHP×3・攻撃×1.0',
   s1 && s1.maxHp === 300 && s1.type.atk === 20 && s1.isBoss && s1.isBossRush);
 const s2 = W.buildBossRushEnemy({ stageNo: 2, bossTypeIdx: 9, name: '羊羹将軍', isEx: false });
@@ -298,9 +298,9 @@ check('E2 生成: ステージ2はHP×4.5',
 const s5 = W.buildBossRushEnemy({ stageNo: 5, bossTypeIdx: 17, name: '敵17', isEx: false });
 check('E3 生成: ステージ5はHP×7・攻撃×1.6',
   s5 && s5.maxHp === Math.round(117 * 7) && s5.type.atk === Math.round(27 * 1.6));
-const ex1 = W.buildBossRushEnemy({ stageNo: 10, bossTypeIdx: 1, name: '怒りのホールケーキ王', isEx: true, exIdx: 0 });
+const ex1 = W.buildBossRushEnemy({ stageNo: 10, bossTypeIdx: 1, name: '怒りのバースデーケーキ王', isEx: true, exIdx: 0 });
 check('E4 生成: EXはHP×7のさらに×1.4で、isExBossと色が付く',
-  ex1 && ex1.maxHp === Math.round(100 * 7 * 1.4) && ex1.isExBoss && ex1.colorVariant && ex1.type.name === '怒りのホールケーキ王');
+  ex1 && ex1.maxHp === Math.round(100 * 7 * 1.4) && ex1.isExBoss && ex1.colorVariant && ex1.type.name === '怒りのバースデーケーキ王');
 check('E5 生成: 元のENEMY_TYPESは書き換えない(コピーして倍率を掛ける)',
   enemyTypes[1].baseHp === 100 && enemyTypes[1].atk === 20);
 check('E6 生成: 知らないボス番号はnull',
@@ -339,7 +339,7 @@ check('G2b 入口: ステージ17クリア後はEXが解放されて「怒りの
   entryHtmlEx.includes('怒りのボス9体と戦う') && !entryHtmlEx.includes('ステージ17をクリアすると解放されるよ'));
 sandbox.openedChestIds.delete('stage-cleared:17');
 check('G3 入口: 戦えるボスの名前が並ぶ',
-  entryHtml.includes('ホールケーキ王') && entryHtml.includes('カビカビ船長'));
+  entryHtml.includes('バースデーケーキ王') && entryHtml.includes('カビカビ船長'));
 
 // ================= H. 一連の流れ(通常ラッシュで3連勝→やめる) =================
 fighters[0].hp = 80; fighters[0].mp = 10;

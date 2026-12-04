@@ -67,7 +67,7 @@ const a2 = context.cineProfileFor('あなた', 'spin');
 assert.deepStrictEqual(a1, a2, '同じ名前なら毎回同じ見せ方になる');
 assert.strictEqual(a1.sideDir, 1, 'あなた は専用の設定(右から)');
 assert.strictEqual(context.cineProfileFor('タケオ', 'jump').sideDir, -1, 'タケオ は専用の設定(左から)');
-const names = ['プレッツェルの騎士', 'いちごスライム', 'たこやきおばけ', 'もりのぬし', 'チョコおばけ', 'マロンライダー'];
+const names = ['プレッツェルの騎士', 'いちごスライム', 'たこやきおばけ', 'もりのぬし', 'チョコドロップ', 'マロンライダー'];
 const keys = names.map(n => JSON.stringify(context.cineProfileFor(n, 'normal')));
 assert(new Set(keys).size >= 5, '名前が違えば見せ方も違う(少なくとも5通り以上)');
 assert(context.cineProfileFor('x', 'spin').orbit > context.cineProfileFor('x', 'normal').orbit, '回転技は回り込む角度が大きい');
@@ -97,7 +97,7 @@ assert.strictEqual(context.battleCamera.fov, 50, 'cineEnd(true) で画角が一�
 assert.strictEqual(context.battleCamera.up.x, 0, 'cineEnd で傾きが元に戻る');
 
 const foe = makeModel(0, -2.5, 1.4, 1.0);
-context.cineCut('face', { name: 'チョコおばけ', motion: 'bodyslam', caster: foe, facing: 1, dur: 600 });
+context.cineCut('face', { name: 'チョコドロップ', motion: 'bodyslam', caster: foe, facing: 1, dur: 600 });
 settle();
 assert(context.battleCamera.position.z > foe.position.z + 0.5, '敵の顔のアップは本人の手前(味方側)から撮る');
 context.cineEnd();
@@ -124,7 +124,7 @@ context.cineEnd();
 
 // 4. 味方の列を正面から(敵の全体技)
 const allyA = makeModel(-0.6, 0.3), allyB = makeModel(0.6, 0.3);
-context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [allyA, allyB], power: 1.5 });
+context.cineCut('row', { name: 'チョコドロップ', motion: 'bodyslam', targets: [allyA, allyB], power: 1.5 });
 settle();
 assert(context.battleCamera.position.z < allyA.position.z - 1.5, '味方の列は正面(敵側)から映す');
 assert(Math.abs(context.battleCamera.position.x) < 0.2, '列の中央から映す');
@@ -155,7 +155,7 @@ assert.strictEqual(gateCount(), 0, '「かんたん」では通常こうげき�
 context.cineCut('impact', { name: 'あなた', motion: 'smash', targets: [foeA] });
 assert.strictEqual(gateCount(), 1, '「かんたん」でも、技の着弾のアップは出る');
 context.cineEnd();
-context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [allyA, allyB] });
+context.cineCut('row', { name: 'チョコドロップ', motion: 'bodyslam', targets: [allyA, allyB] });
 assert.strictEqual(gateCount(), 1, '「かんたん」でも、敵の全体技の味方の列は出る');
 context.cineEnd();
 context.getCinemaLevel = () => 'normal';
@@ -247,14 +247,14 @@ delete context.getCinemaLevel;
   context.allyModels = [aA, aB];
   context.enemyBattleModels = [];
   context.cineEnd(true);
-  context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [aA, aB], power: 1.5 });
+  context.cineCut('row', { name: 'チョコドロップ', motion: 'bodyslam', targets: [aA, aB], power: 1.5 });
   settle();
   const camNoOcc = context.battleCamera.position.clone();
   context.cineEnd(true);
   context.enemyBattleModels = [bigBack];
   const lookC = new THREE.Vector3(0, 0.55, 1.0);
   assert(blockedBy(camNoOcc, lookC, [bigBack]), '(前提)置き直さないと、大きな敵の体でカメラが隠れる配置になっている');
-  context.cineCut('row', { name: 'チョコおばけ', motion: 'bodyslam', targets: [aA, aB], power: 1.5 });
+  context.cineCut('row', { name: 'チョコドロップ', motion: 'bodyslam', targets: [aA, aB], power: 1.5 });
   settle();
   const camOcc = context.battleCamera.position.clone();
   assert(!blockedBy(camOcc, lookC, [bigBack]), '敵の体が間に入らない位置にカメラを置き直す');

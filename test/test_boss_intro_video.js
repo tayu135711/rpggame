@@ -101,7 +101,7 @@ const BOSS_PARTY_STAGE_LINES = new Function(partyLinesCode + '\nreturn BOSS_PART
 const BOSS_PARTY_REACTION_LINES = new Function(reactionLinesCode + '\nreturn BOSS_PARTY_REACTION_LINES;')();
 
 const fakeExStages = [
-  { baseStage: 1, name: '怒りのホールケーキ王' },
+  { baseStage: 1, name: '怒りのバースデーケーキ王' },
   { baseStage: 2, name: '怒りの羊羹将軍' },
   { baseStage: 3, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, name: '怒りのケガ二マン' },

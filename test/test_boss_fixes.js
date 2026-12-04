@@ -77,6 +77,14 @@ check('idx42 の atk が 39(S13の難易度調整)', entryNum('ダークモン�
 check('idx42 の captureBaseHp が 432(baseHp×0.9)', entryNum('ダークモンブラン', 'captureBaseHp') === 432);
 check('セーブの移行: 旧名「黒蜜の記憶喰らい」はダークモンブランとして読む',
   /'黒蜜の記憶喰らい': 'ダークモンブラン'/.test(saveSrc));
+check('セーブの移行: 旧名「チョコおばけ」はチョコドロップとして読む',
+  /'チョコおばけ': 'チョコドロップ'/.test(saveSrc));
+check('セーブの移行: 旧名「ビターチョコおばけ」はビターチョコドロップとして読む',
+  /'ビターチョコおばけ': 'ビターチョコドロップ'/.test(saveSrc));
+check('セーブの移行: 旧名「ホールケーキ王」はバースデーケーキ王として読む',
+  /'ホールケーキ王': 'バースデーケーキ王'/.test(saveSrc));
+check('セーブの移行: 旧名「ホールケーキ大王」はバースデーケーキ大王として読む',
+  /'ホールケーキ大王': 'バースデーケーキ大王'/.test(saveSrc));
 check('豆知識の対象がダークモンブラン', knowledgeSrc.includes("target: 'ダークモンブラン'") || /kuromitsu-memory[\s\S]{0,400}ダークモンブラン/.test(knowledgeSrc));
 check('豆知識のタイトルが「モンブランは山の名前」', knowledgeSrc.includes('モンブランは山の名前'));
 check('鮮度は DAIRY(ケーキ＝乳製品)', /'ダークモンブラン': FOOD_CATEGORY\.DAIRY/.test(freshnessSrc));
@@ -85,7 +93,7 @@ check('食べると脂質', /'ダークモンブラン': 'fat'/.test(stomachSrc)
 // --- 2. 必殺技のバリエーション ---
 console.log('\n--- 2. 必殺技のバリエーション ---');
 const expectedUlt = {
-  'ホールケーキ王': 'selfBuff', 'ムキムキマン': 'selfBuff',
+  'バースデーケーキ王': 'selfBuff', 'ムキムキマン': 'selfBuff',
   'もりのぬし': 'bind', 'ベタベタ菌王': 'bind',
   '羊羹将軍': 'crit', 'カニロード': 'crit',
   'マスクメロン将軍': 'spdDown', 'キーンとひめ': 'spdDown',

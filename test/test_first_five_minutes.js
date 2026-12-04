@@ -184,12 +184,12 @@ console.log('\n== (b) 栄養の実習と弱点ヒット ==');
 
   check('アジはタンパク質になる(FISH_NUTRIENT)', ctx.getNutrientOfFish('アジ') === 'protein');
 
-  // ステージ1の最初の敵(チョコおばけ)の弱点は、本体の弱点判定でタンパク質になること
-  const chocoIdx = enemyTypes.indexOf("name: 'チョコおばけ'");
+  // ステージ1の最初の敵(チョコドロップ)の弱点は、本体の弱点判定でタンパク質になること
+  const chocoIdx = enemyTypes.indexOf("name: 'チョコドロップ'");
   const chocoBlock = enemyTypes.slice(chocoIdx, chocoIdx + 400);
-  check('チョコおばけの実データは element: dark', /element: 'dark'/.test(chocoBlock));
-  check('チョコおばけの弱点はタンパク質(本体の判定)', ctx.getEnemyNutrientWeakness({ name: 'チョコおばけ', element: 'dark' }) === 'protein',
-    `weak=${ctx.getEnemyNutrientWeakness({ name: 'チョコおばけ', element: 'dark' })}`);
+  check('チョコドロップの実データは element: dark', /element: 'dark'/.test(chocoBlock));
+  check('チョコドロップの弱点はタンパク質(本体の判定)', ctx.getEnemyNutrientWeakness({ name: 'チョコドロップ', element: 'dark' }) === 'protein',
+    `weak=${ctx.getEnemyNutrientWeakness({ name: 'チョコドロップ', element: 'dark' })}`);
 
   // 実習で食べたあとの状態: 胃袋にタンパク質が入り、総攻撃の栄養はタンパク質になる
   ctx.addNutrient(ctx.getNutrientOfFish('アジ'));

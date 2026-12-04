@@ -200,7 +200,7 @@ check('専用の掛け合いプールがある', dexSrc.includes('COMPANION_BANT
   const specialBlock = dexSrc.slice(sOpen, sEnd + 1);
   check('専用ペアは4組以上', count(specialBlock, /\{ pair: \[/g) >= 4, `${count(specialBlock, /\{ pair: \[/g)}組`);
   check('専用ペアに たい焼き忍者×大福おばけ(あんこ論争)がある', specialBlock.includes("'たい焼き忍者', '大福おばけ'"));
-  check('専用ペアに ダークモンブラン×ホールケーキ王 がある', specialBlock.includes("'ダークモンブラン', 'ホールケーキ王'"));
+  check('専用ペアに ダークモンブラン×バースデーケーキ王 がある', specialBlock.includes("'ダークモンブラン', 'バースデーケーキ王'"));
 }
 check('パーティ画面とボックス画面の両方から呼ばれる', count(dexSrc, /maybeShowCompanionBanter\(\);/g) >= 2);
 check('表示先の要素がある', htmlSrc.includes('id="party-banter"'));

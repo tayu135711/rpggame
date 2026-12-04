@@ -272,7 +272,7 @@ const STYLES = idleApi.BOSS_IDLE_STYLES;
 check('ボスの待機の種類がある(9種類)',
   new Set(Object.values(STYLES)).size === 9, [...new Set(Object.values(STYLES))].join());
 check('主なボスの待機の種類が決まっている',
-  STYLES['ホールケーキ王'] === 'stomp' && STYLES['カニロード'] === 'snap'
+  STYLES['バースデーケーキ王'] === 'stomp' && STYLES['カニロード'] === 'snap'
     && STYLES['海の精霊'] === 'float' && STYLES['溶岩ステーキ王'] === 'flare'
     && STYLES['マスクメロン将軍'] === 'sway' && STYLES['マロンライダー'] === 'gallop'
     && STYLES['カビカビ船長'] === 'wobble' && STYLES['うに大王'] === 'turn'

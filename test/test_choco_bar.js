@@ -178,7 +178,7 @@ console.log('-- 仲間まわりの表 --');
   check('ホームステージ: 図鑑の出現ステージは2', /67: 2/.test(configSrc));
   check('食中毒カテゴリ: 板チョコは乳製品', freshnessSrc.includes("'板チョコ': FOOD_CATEGORY.DAIRY"));
   check('栄養: 板チョコを食べると脂質', stomachSrc.includes("'板チョコ': 'fat'"));
-  check('弱点: 乳製品なので弱点はタンパク質(チョコおばけと同じ)', stomachSrc.includes("dairy:   { nutrient: 'protein'"));
+  check('弱点: 乳製品なので弱点はタンパク質(チョコドロップと同じ)', stomachSrc.includes("dairy:   { nutrient: 'protein'"));
   check('手足: 板チョコは手足なし(limbPolicyFor)', /\|板チョコ\/\.test\(n\)\) return 'none'/.test(sceneSrc));
 }
 

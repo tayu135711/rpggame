@@ -193,6 +193,10 @@ function setupStage9() {
     buildStage9Arena(10, true);
     buildStage9Crests();
 
+    // 2026/12/03 追加(dm): 隠し部屋。東の壁(10, 7)の1マス分をひび割れた壁に置き換える。
+    // 部屋は壁の東側（中心 (14, 7)）。置き換える壁全体は中心 (10, 0)・長さ20（アリーナ half=10 の2倍）。
+    if (typeof spawnHiddenRoomAtWall === 'function') spawnHiddenRoomAtWall(9, 0, 10, 7, 'z', 'E', 14, 7, { cx: 10, cz: 0, length: 20 });
+
     player.position.set(0, 0, 7);
     player.rotation.y = Math.PI;
     fieldPartyModels.forEach((m, i) => {
@@ -238,12 +242,17 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
     const startZ = STAGE9_ARENA_HALF - 2;
     player.position.set(0, 0, startZ);
     player.rotation.y = Math.PI;
+    // 2026/12/03 修正(第1周QA): 追従2体目が南の壁の外(z=9.6/壁9)に出ていた。
+    // 壁の内側 0.9 で止める(ステージ12の stage12PlaceFollowers と同じ考え方)。
     fieldPartyModels.forEach((m, i) => {
-      m.position.set(0, 0, startZ + 1.3 * (i + 1));
+      m.position.set(0, 0, Math.min(startZ + 1.3 * (i + 1), STAGE9_ARENA_HALF - 0.9));
     });
 
-    // 2戦目以降は、前の戦いの傷を癒やせるよう入り口にいやしのいずみを置く
-    if (n > 1) spawnHealSpot(0, startZ - 2);
+    // 2026/12/03 追加(de): 仲良し2人組(えびフライ兵士＋ぎょうざ忍者)を1つ目のアリーナの脇に置く
+    if (n === 1 && typeof spawnFriendlyPairAt === 'function') spawnFriendlyPairAt(9, 0, -6, 4);
+
+    // すべての衛兵隊長の前に、前の戦いの傷を癒やせるよう入り口にいやしのいずみを置く
+    if (n >= 1) spawnHealSpot(0, startZ - 2);
 
     const enemyZ = -(STAGE9_ARENA_HALF - 2);
     if (n === 1) spawnEnemy(0, enemyZ, [36], { standGuard: true });      // カニ衛兵隊長・壱

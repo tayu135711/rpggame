@@ -122,7 +122,8 @@ declare global {
   function openHelpBook(): void;
   function updateTodoAttentionBadge(): void;
   // consumables / POTION_HEAL / REVIVE_HEAL_PCT は battle-commands.ts で定義・実型定義済み。
-  // escapeHtml / bossReturnTimeoutId / bossReturnScheduled は battle-ui.ts で定義・実型定義済み。
+  // escapeHtml は runtime-lifecycle.ts で定義・実型定義済み (2026/12/04 B-1 で battle-ui.ts から共通化)。
+  // bossReturnTimeoutId / bossReturnScheduled は battle-ui.ts で定義・実型定義済み。
   // NOTE: EX_STAGES / discoveredMonsters / caughtMonsters / seenEvolvedMonsters /
   //        caughtCounts / clearedCorridors は config.ts で実型定義済みのため削除。
   // NOTE: isFreshnessTarget は freshness.ts で実型定義済みのため削除。

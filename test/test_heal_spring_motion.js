@@ -34,7 +34,9 @@ check('主人公のブロックモデルのミキサーを一時停止する', m
 check('両腕の手上げアニメーションを予約する', frames.length === 1);
 now = 1500;
 frames.shift()();
-check('モーション中は左右の腕を頭上へ上げる', model.userData.armL.rotation.z < -1.5 && model.userData.armR.rotation.z > 1.5);
+// 2026/12/03(第14弾 di): 両腕を頭上へ大きく回す形(左右に ±2.45)から、両腕を前に出す形へ変えた。
+// 腕が胴体を突き抜けないよう、x で前に上げて z は外側へ少しだけ開く。
+check('モーション中は両腕を前に出す(胴体を突き抜けない)', model.userData.armL.rotation.x < -0.8 && model.userData.armR.rotation.x < -0.8 && model.userData.armL.rotation.z > 0 && model.userData.armR.rotation.z < 0);
 now = 2800;
 frames.shift()();
 check('モーション終了時に腕を戻し、ミキサーを再開する',

@@ -41,6 +41,8 @@ if (typeof (window as any).gameRuntime !== 'undefined') {
   islandCanvas.addEventListener('webglcontextrestored', () => {
     if (typeof (window as any).gameRuntime.handleWebglContextRestored === 'function') (window as any).gameRuntime.handleWebglContextRestored();
   });
+  // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
+  if (typeof (window as any).gameRuntime.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('島', islandCanvas);
 }
 // 2026/09/30 修正(根本原因): 「島が白っぽくて見づらい」問題の正体は光の強さではなく色の出力設定だった。
 // このゲームの色(0x6bc96b等)は「画面にそのまま出したい色」として書かれているが、
@@ -137,7 +139,7 @@ islandScene.add(water);
    小さな環境アニメーションを加える。描画負荷を抑えるため少数の
    RingGeometryだけを使い、既存の島レンダラー・画質設定をそのまま利用。
 --------------------------------------------------------- */
-const islandOceanRipples: Array<{ mesh: any; phase: number; radius: number; angle: number; speed: number }> = [];
+const islandOceanRipples: Array<{ mesh: any; phase: number; radius: number; angle: number; speed: number; band: number }> = [];
 const islandRippleGeometry = new THREE.RingGeometry(0.12, 0.18, 20);
 const islandRippleMaterial = new THREE.MeshBasicMaterial({
   color: 0xc5efff,
@@ -158,7 +160,7 @@ for (let i = 0; i < 7; i++) {
   mesh.renderOrder = 2;
   mesh.scale.setScalar(0.65 + (i % 2) * 0.18);
   islandScene.add(mesh);
-  islandOceanRipples.push({ mesh, phase: (i / 7) * Math.PI * 2, radius, angle, speed: 0.34 + (i % 3) * 0.045 });
+  islandOceanRipples.push({ mesh, phase: (i / 7) * Math.PI * 2, radius, angle, speed: 0.34 + (i % 3) * 0.045, band: (i % 3) });
 }
 let islandAtmosphereTime = 0;
 function updateIslandAtmosphere(dt: number): void {
@@ -567,6 +569,153 @@ function buildPhaseCLandmarksIfNeeded(radius: number): void {
 }
 
 /**
+ * 2026/12/03 追加(島の拡張E・F): 広がった帯を「島らしい浜辺」にするための配置表。
+ * 角度は x=sin, z=cos 基準。港のあき(190〜216°)・釣り桟橋のあき(300〜326°)と、
+ * 固定デコスポット・建物・ランドマークと重ならない角度を選んである。
+ * kind: palm=ヤシの木 / rock=岩 / shell=貝殻 / starfish=ヒトデ / tidepool=潮だまり /
+ *       parasol=ビーチパラソル / sign=看板(textに表示する文字)。
+ * Eは「南の浜辺」(半径14.5〜15.6)、Fは「夕日の入り江」(半径15.6〜16.8)。
+ */
+interface ExpansionBandProp { kind: string; deg: number; radius: number; text?: string; }
+const EXPANSION_E_BAND_PROPS: ExpansionBandProp[] = [
+  { kind: 'palm', deg: 355, radius: 15.1 },
+  { kind: 'palm', deg: 120, radius: 15.1 },
+  { kind: 'palm', deg: 230, radius: 15.1 },
+  { kind: 'rock', deg: 50, radius: 15.2 },
+  { kind: 'rock', deg: 140, radius: 15.2 },
+  { kind: 'rock', deg: 262, radius: 15.2 },
+  { kind: 'shell', deg: 5, radius: 15.1 },
+  { kind: 'shell', deg: 85, radius: 15.1 },
+  { kind: 'shell', deg: 145, radius: 15.1 },
+  { kind: 'shell', deg: 275, radius: 15.1 },
+  { kind: 'starfish', deg: 40, radius: 15.0 },
+  { kind: 'starfish', deg: 340, radius: 15.0 },
+  { kind: 'tidepool', deg: 95, radius: 15.0 },
+  { kind: 'tidepool', deg: 240, radius: 15.0 },
+  { kind: 'sign', deg: 60, radius: 14.9, text: '南の浜辺' },
+];
+const EXPANSION_F_BAND_PROPS: ExpansionBandProp[] = [
+  { kind: 'parasol', deg: 255, radius: 16.2 },
+  { kind: 'palm', deg: 150, radius: 16.3 },
+  { kind: 'palm', deg: 275, radius: 16.3 },
+  { kind: 'rock', deg: 30, radius: 16.3 },
+  { kind: 'rock', deg: 125, radius: 16.3 },
+  { kind: 'shell', deg: 80, radius: 16.3 },
+  { kind: 'shell', deg: 185, radius: 16.3 },
+  { kind: 'shell', deg: 220, radius: 16.3 },
+  { kind: 'shell', deg: 335, radius: 16.3 },
+  { kind: 'starfish', deg: 100, radius: 16.2 },
+  { kind: 'starfish', deg: 170, radius: 16.2 },
+  { kind: 'tidepool', deg: 70, radius: 16.2 },
+  { kind: 'tidepool', deg: 270, radius: 16.2 },
+  { kind: 'sign', deg: 0, radius: 16.2, text: '夕日の入り江' },
+];
+// 立ち入り禁止にする帯の小道具の当たり判定半径(ヤシの木は島の既存の木と同じ0.52)。
+const EXPANSION_BAND_OBSTACLE_RADII: Record<string, number> = {
+  palm: 0.52, rock: 0.45, parasol: 1.05, sign: 0.3,
+};
+let expansionEBandBuilt = false;
+let expansionFBandBuilt = false;
+
+function bandPropPos(deg: number, radius: number): { x: number; z: number } {
+  const rad = deg * Math.PI / 180;
+  return { x: Math.sin(rad) * radius, z: Math.cos(rad) * radius };
+}
+
+/**
+ * 2026/12/03 追加(島の拡張E・F): 帯の小道具を1つ作る。ヤシの木・岩・パラソルは
+ * 既存のビルダーを流用し、貝殻・ヒトデ・潮だまりは models-scenery.ts の新ビルダーを使う。
+ * 看板は柱2本+プレートの組。立体物だけ当たり判定を付ける(貝殻・ヒトデ・潮だまりは踏める)。
+ */
+function buildExpansionBandProp(prop: ExpansionBandProp, keyPrefix: string, index: number): any {
+  const { x, z } = bandPropPos(prop.deg, prop.radius);
+  let mesh: any = null;
+  if (prop.kind === 'palm') {
+    mesh = buildPalmTree(x, z, 0.9 + ((prop.deg % 5) * 0.06));
+  } else if (prop.kind === 'rock') {
+    mesh = buildRockClusterProp();
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = (prop.deg * Math.PI / 180) * 3;
+  } else if (prop.kind === 'shell') {
+    mesh = buildShellProp();
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = prop.deg * Math.PI / 180;
+  } else if (prop.kind === 'starfish') {
+    mesh = buildStarfishProp();
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = prop.deg * Math.PI / 180;
+  } else if (prop.kind === 'tidepool') {
+    mesh = buildTidePoolProp();
+    mesh.position.set(x, 0, z);
+  } else if (prop.kind === 'parasol') {
+    mesh = buildParasolTable(0xff8c42);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = (prop.deg * Math.PI / 180) + Math.PI;
+  } else if (prop.kind === 'sign') {
+    const g = new THREE.Group();
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true });
+    [-0.4, 0.4].forEach(px => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.6, 6), postMat);
+      post.position.set(px, 0.3, 0);
+      g.add(post);
+    });
+    const plate = buildSignboard(prop.text || '浜辺');
+    plate.position.y = 0.75;
+    g.add(plate);
+    g.position.set(x, 0, z);
+    g.rotation.y = (prop.deg * Math.PI / 180) + Math.PI; // 島の中心を向く
+    mesh = g;
+  }
+  if (!mesh) return null;
+  islandScene.add(mesh);
+  const obstacleRadius = EXPANSION_BAND_OBSTACLE_RADII[prop.kind];
+  if (typeof obstacleRadius === 'number' && typeof window.registerIslandDynamicObstacle === 'function') {
+    window.registerIslandDynamicObstacle(`${keyPrefix}-${prop.kind}-${index}`, x, z, obstacleRadius);
+  }
+  return mesh;
+}
+
+/**
+ * 2026/12/03 追加(島の拡張E): 南の浜辺を作る。拡張Eの購入時と、購入済みセーブの
+ * ロード時に一度だけ呼ばれる(冪等)。湿った砂のリング(14.5〜15.6)で新しい帯が
+ * 浜辺だと分かるようにし、ヤシの木・岩・貝殻・ヒトデ・潮だまり・看板を置く。
+ */
+function buildExpansionEBandIfNeeded(): void {
+  if (expansionEBandBuilt) return;
+  if (typeof getIslandExpansionLevel !== 'function' || getIslandExpansionLevel() < 2) return;
+  expansionEBandBuilt = true;
+  const wetSand = new THREE.Mesh(
+    new THREE.RingGeometry(14.5, 15.6, 48),
+    new THREE.MeshStandardMaterial({ color: 0xc9a86a, roughness: 1 })
+  );
+  wetSand.rotation.x = -Math.PI / 2;
+  wetSand.position.y = 0.005;
+  wetSand.receiveShadow = true;
+  islandScene.add(wetSand);
+  EXPANSION_E_BAND_PROPS.forEach((prop, i) => buildExpansionBandProp(prop, 'expansion-e', i));
+}
+
+/**
+ * 2026/12/03 追加(島の拡張F): 夕日の入り江を作る。拡張Fの購入時と、購入済みセーブの
+ * ロード時に一度だけ呼ばれる(冪等)。湿った砂のリング(15.6〜16.8)に、パラソル・
+ * ヤシの木・岩・貝殻・ヒトデ・潮だまり・看板を置く。
+ */
+function buildExpansionFBandIfNeeded(): void {
+  if (expansionFBandBuilt) return;
+  if (typeof getIslandExpansionLevel !== 'function' || getIslandExpansionLevel() < 3) return;
+  expansionFBandBuilt = true;
+  const wetSand = new THREE.Mesh(
+    new THREE.RingGeometry(15.6, 16.8, 48),
+    new THREE.MeshStandardMaterial({ color: 0xc9a86a, roughness: 1 })
+  );
+  wetSand.rotation.x = -Math.PI / 2;
+  wetSand.position.y = 0.006;
+  wetSand.receiveShadow = true;
+  islandScene.add(wetSand);
+  EXPANSION_F_BAND_PROPS.forEach((prop, i) => buildExpansionBandProp(prop, 'expansion-f', i));
+}
+
+/**
  * 境界岩・見晴らし台/感謝の広場・桟橋の食い込み位置など、「見た目」だけを現在の半径に
  * 同期させる関数。報酬の付与は行わないので、セーブロード時など何度呼んでも安全。
  */
@@ -643,10 +792,43 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
 function syncIslandBoundaryVisuals(radius: number): void {
   buildBoundaryRocks(radius);
   buildPhaseCLandmarksIfNeeded(radius);
+  buildExpansionEBandIfNeeded();
+  buildExpansionFBandIfNeeded();
+  syncOceanRipplesForRadius(radius);
+  syncIslandGroundForRadius(radius);
   if (typeof updateDockApproachPoints === 'function') updateDockApproachPoints();
   if (typeof window.syncDecorationSlotsVisibility === 'function') window.syncDecorationSlotsVisibility();
 }
 window.syncIslandBoundaryVisuals = syncIslandBoundaryVisuals;
+
+/**
+ * 2026/12/03 追加(島の拡張E・F): 島が広がると波紋が砂浜の下に隠れてしまうため、
+ * 波紋の基準半径を島の半径に追従させる(砂浜の外側+1.2を起点に3つの帯)。
+ * updateIslandAtmosphere() は ripple.radius を基準に漂わせるので、ここで書き換えるだけ。
+ */
+function syncOceanRipplesForRadius(radius: number): void {
+  islandOceanRipples.forEach((ripple) => {
+    ripple.radius = radius + 1.2 + ripple.band * 2.25;
+  });
+}
+
+/**
+ * 2026/12/03 追加(島の拡張D): 半径に応じて地面と影の範囲を広げる。
+ * 砂浜の上面半径は14.2のため、拡張D(半径14.5)では歩ける範囲が砂浜の端を越えて
+ * しまう。砂浜を広げて地面が途切れないようにする。草地は13.4のまま
+ * (新しい外側は浜辺の見た目になる)。影カメラも境界岩(半径+0.15)が範囲外に
+ * ならないよう広げる(フェーズCまでは従来の14.5のまま。拡張Eでは17.6、拡張Fでは18.8になる)。
+ */
+function syncIslandGroundForRadius(radius: number): void {
+  const sandScale = Math.max(1, (radius + 0.8) / 14.2);
+  sand.scale.set(sandScale, 1, sandScale);
+  const shadowHalf = Math.max(14.5, radius + 2);
+  islandSun.shadow.camera.left = -shadowHalf;
+  islandSun.shadow.camera.right = shadowHalf;
+  islandSun.shadow.camera.top = shadowHalf;
+  islandSun.shadow.camera.bottom = -shadowHalf;
+  islandSun.shadow.camera.updateProjectionMatrix();
+}
 
 /**
  * 島の可動範囲フェーズが切り替わった「その瞬間」に呼ぶ。見た目の同期に加えて、
@@ -700,6 +882,21 @@ islandPort.position.set(PORT_POS.x, 0, PORT_POS.z);
 islandPort.rotation.y = Math.atan2(-PORT_POS.x, -PORT_POS.z);
 islandScene.add(islandPort);
 
+/**
+ * 2026/12/04 追加(段階5): 船の見た目を現在の拡張レベルに合わせる。
+ * 拡張レベルはセーブ対象の変数(islandExpansionLevel)から導くので、
+ * セーブに新しい項目は足さない。島の構築時・セーブ読み込み時
+ * (save.ts の loadGame から window 経由で呼ばれる)・拡張の購入直後に呼ばれる。
+ */
+function refreshBoatGrowth(): void {
+  const boat = (islandPort && islandPort.userData) ? islandPort.userData.boat : null;
+  if (!boat || typeof applyBoatGrowthTier !== 'function') return;
+  const level = (typeof getIslandExpansionLevel === 'function') ? getIslandExpansionLevel() : 0;
+  applyBoatGrowthTier(boat, level);
+}
+window.refreshBoatGrowth = refreshBoatGrowth;
+refreshBoatGrowth();
+
 // 2026/08/16 修正: 上記と同じ理由で港の石灯籠も削除(デコレーションシステム導入まで保留)。
 
 // 島プレイヤー (広場を向いてスタート)
@@ -735,7 +932,45 @@ const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;
 islandScene.add(takeoNPC);
-(window as any).getDialogueSpeakerModel = (speaker: string) => speaker === 'タケオ' ? takeoNPC : null;
+(window as any).getDialogueSpeakerModel = (speaker: string) => speaker === 'タケオ' ? takeoNPC : (speaker === 'きなこ' ? kinakoNPC : null);
+
+/* ---------------------------------------------------------
+   ムキムキマン (船の整備士NPC。2026/12/03 追加)
+   桟橋の脇、港への通り道のそばに最初からいる。タケオが紹介する。
+   座標の根拠: 港方向(約203°)の桟橋レーンから1.5ほど横にずらし、
+   レーン上(幅±0.9)にはかからず、フェーズAの可動半径8.5の内側(8.18)に入る。
+   境界岩の「あき」(港190〜216°)の中なので岩とも重ならない。
+--------------------------------------------------------- */
+const MUKIMUKI_POS = { x: -1.7, z: -8.0 };
+const MUKIMUKI_ROT_Y = Math.atan2(PORT_POS.x - MUKIMUKI_POS.x, PORT_POS.z - MUKIMUKI_POS.z);
+const mukimukiNPC = buildMukimukiManNPC();
+if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mukimukiNPC, { outlineColor: 0x2d2030 });
+// タケオより一回り大きく見せる(筋肉質な体格の表現)
+const mukimukiIslandScale = takeoIslandScale * 1.15;
+mukimukiNPC.scale.set(mukimukiIslandScale, mukimukiIslandScale, mukimukiIslandScale);
+mukimukiNPC.position.set(MUKIMUKI_POS.x, 0, MUKIMUKI_POS.z);
+mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y;
+islandScene.add(mukimukiNPC);
+
+/* ---------------------------------------------------------
+   きなこ (島の隠しNPC。2026/12/04 追加・ed)
+   きなこ餅の小さなNPC。畑(7.0, 1.2)の近くの東側のすみっこにいる。
+   座標の根拠: 畑の丘の当たり判定(半径1.0)から約2.1離し、ヤシの木(5.6, 2.4)とも
+   約2.1離す。中心からの距離は約8.25で、フェーズAの可動半径(8.5)の内側に入る
+   (最初から見つけられる)。ガイドの道しるべは付けない(隠しNPCのため)。
+--------------------------------------------------------- */
+const KINAKO_POS = { x: 7.6, z: 3.2 };
+const KINAKO_ROT_Y = Math.atan2(0 - KINAKO_POS.x, 2.0 - KINAKO_POS.z); // 畑と広場の間の通路のほうを向く
+const kinakoNPC = buildKinakoNPC();
+if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(kinakoNPC, { outlineColor: 0x2d2030 });
+// 小さな餅なので、タケオより小さい倍率にする
+const kinakoIslandScale = 0.6;
+kinakoNPC.scale.set(kinakoIslandScale, kinakoIslandScale, kinakoIslandScale);
+kinakoNPC.userData.baseScale = kinakoIslandScale;
+kinakoNPC.position.set(KINAKO_POS.x, 0, KINAKO_POS.z);
+kinakoNPC.rotation.y = KINAKO_ROT_Y;
+islandScene.add(kinakoNPC);
+(window as any).KINAKO_POS = KINAKO_POS;
 
 /* ---------------------------------------------------------
    チュートリアル導線 (2026/08/17 追加)
@@ -1090,6 +1325,498 @@ function updateTakeoProximity() {
     showDialogue(getTakeoLines());
   }
 }
+
+let mukimukiIdleTime = 0;
+let mukimukiBlinkTimer = 3.5;
+let mukimukiBlinkRemaining = 0;
+// 2026/12/03 追加(島の拡張D): 工事中のハンマー振り(右手のレンチを振り下ろす)。
+let mukimukiHammeringUntil = 0;
+function startMukimukiHammering(durationMs: number): void {
+  mukimukiHammeringUntil = performance.now() + Math.max(0, durationMs);
+}
+
+/** ムキムキマンの待機アニメ (タケオと同じ形: 呼吸 + まばたき + 頷き + 腕のゆらめき) */
+function updateMukimukiIdle(dt: number) {
+  mukimukiIdleTime += dt;
+  const ud = mukimukiNPC.userData;
+
+  // 1. まばたきタイマー制御
+  if (mukimukiBlinkRemaining > 0) {
+    mukimukiBlinkRemaining -= dt;
+    if (mukimukiBlinkRemaining <= 0) {
+      if (typeof ud.setBlink === 'function') ud.setBlink(false);
+    }
+  } else {
+    mukimukiBlinkTimer -= dt;
+    if (mukimukiBlinkTimer <= 0) {
+      if (typeof ud.setBlink === 'function') ud.setBlink(true);
+      mukimukiBlinkRemaining = 0.15;
+      mukimukiBlinkTimer = 3.0 + Math.random() * 3.0;
+    }
+  }
+
+  // 2026/12/03 追加(島の拡張D): 工事中は右手のレンチを振り下ろすように大きく振る。
+  // 通常の待機アニメはその間お休みする。
+  if (performance.now() < mukimukiHammeringUntil) {
+    if (ud.armR) ud.armR.rotation.x = -1.4 + Math.sin(mukimukiIdleTime * 16) * 0.8;
+    if (ud.armL) ud.armL.rotation.x = 0.3;
+    mukimukiNPC.position.y = Math.abs(Math.sin(mukimukiIdleTime * 16)) * 0.05;
+    mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y;
+    return;
+  }
+
+  // 2. 呼吸バウンスと体の向き (船の方を向いたまま)
+  mukimukiNPC.position.y = Math.sin(mukimukiIdleTime * 1.5) * 0.025;
+  mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05;
+
+  // 3. 頭部の頷き・首の動き
+  if (ud.headGroup) {
+    ud.headGroup.rotation.x = Math.sin(mukimukiIdleTime * 1.5) * 0.03 + (Math.sin(mukimukiIdleTime * 0.5) > 0.8 ? 0.08 : 0);
+    ud.headGroup.rotation.y = Math.sin(mukimukiIdleTime * 0.6) * 0.06;
+  }
+
+  // 4. 腕の自然な動き (右手のレンチも一緒にゆれる)
+  if (ud.armR) {
+    ud.armR.rotation.x = Math.sin(mukimukiIdleTime * 1.5) * 0.12;
+  }
+  if (ud.armL) {
+    ud.armL.rotation.x = Math.cos(mukimukiIdleTime * 1.2) * 0.06;
+  }
+}
+
+let mukimukiCooldownUntil = 0;
+let mukimukiInteractKeyWasDown = false;
+const mukimukiTalkHintEl = document.getElementById('mukimuki-talk-hint')!;
+
+/**
+ * ムキムキマンへの近接判定+入力処理。updateTakeoProximity()と同じ設計
+ * (距離+向き+エッジ検出)。話しかけると初回はタケオの紹介会話が一度だけ流れる。
+ */
+function updateMukimukiProximity() {
+  const dist = Math.hypot(
+    islandPlayer.position.x - MUKIMUKI_POS.x,
+    islandPlayer.position.z - MUKIMUKI_POS.z
+  );
+  const near = dist <= 1.7 && isFacingTarget(MUKIMUKI_POS);
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = 'none';
+    mukimukiInteractKeyWasDown = keyDown;
+    return;
+  }
+
+  if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = near ? 'block' : 'none';
+
+  const justPressed = keyDown && !mukimukiInteractKeyWasDown;
+  mukimukiInteractKeyWasDown = keyDown;
+
+  if (!near || !justPressed) return;
+  if (isAnyIslandConfirmOpen()) return; // 他の確認ダイアログと重ねて出さない
+  if (performance.now() < mukimukiCooldownUntil) return;
+  mukimukiCooldownUntil = performance.now() + 800;
+
+  talkToMukimukiMan();
+}
+
+let kinakoIdleTime = 0;
+let kinakoBlinkTimer = 2.8;
+let kinakoBlinkRemaining = 0;
+
+/** きなこの待機アニメ (餅らしい、ゆっくりした呼吸のつぶれ伸び + まばたき + 小さな首かしげ) */
+function updateKinakoIdle(dt: number) {
+  kinakoIdleTime += dt;
+  const ud = kinakoNPC.userData;
+  const base = typeof ud.baseScale === 'number' ? ud.baseScale : 0.6;
+
+  // 1. まばたきタイマー制御 (ムキムキマンと同じ形)
+  if (kinakoBlinkRemaining > 0) {
+    kinakoBlinkRemaining -= dt;
+    if (kinakoBlinkRemaining <= 0 && typeof ud.setBlink === 'function') ud.setBlink(false);
+  } else {
+    kinakoBlinkTimer -= dt;
+    if (kinakoBlinkTimer <= 0) {
+      if (typeof ud.setBlink === 'function') ud.setBlink(true);
+      kinakoBlinkRemaining = 0.15;
+      kinakoBlinkTimer = 2.5 + Math.random() * 3.0;
+    }
+  }
+
+  // 2. 呼吸: ゆっくり つぶれて ふくらむ (餅のやわらかさ)
+  const breath = Math.sin(kinakoIdleTime * 1.4);
+  kinakoNPC.scale.set(base * (1 + breath * 0.03), base * (1 - breath * 0.045), base * (1 + breath * 0.03));
+  kinakoNPC.rotation.y = KINAKO_ROT_Y + Math.sin(kinakoIdleTime * 0.35) * 0.06;
+
+  // 3. 頭(顔)の小さな動き
+  if (ud.headGroup) {
+    ud.headGroup.rotation.z = Math.sin(kinakoIdleTime * 0.7) * 0.05;
+    ud.headGroup.rotation.x = Math.sin(kinakoIdleTime * 1.4) * 0.03;
+  }
+}
+
+let kinakoCooldownUntil = 0;
+let kinakoInteractKeyWasDown = false;
+const kinakoTalkHintEl = document.getElementById('kinako-talk-hint')!;
+
+/**
+ * きなこへの近接判定+入力処理。updateMukimukiProximity()と同じ設計
+ * (距離+向き+エッジ検出)。隠しNPCなので、ヒントは近づいた時だけ出す。
+ */
+function updateKinakoProximity() {
+  const dist = Math.hypot(
+    islandPlayer.position.x - KINAKO_POS.x,
+    islandPlayer.position.z - KINAKO_POS.z
+  );
+  const near = dist <= 1.7 && isFacingTarget(KINAKO_POS);
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    if (kinakoTalkHintEl) kinakoTalkHintEl.style.display = 'none';
+    kinakoInteractKeyWasDown = keyDown;
+    return;
+  }
+
+  if (kinakoTalkHintEl) kinakoTalkHintEl.style.display = near ? 'block' : 'none';
+
+  const justPressed = keyDown && !kinakoInteractKeyWasDown;
+  kinakoInteractKeyWasDown = keyDown;
+
+  if (!near || !justPressed) return;
+  if (isAnyIslandConfirmOpen()) return; // 他の確認ダイアログと重ねて出さない
+  if (performance.now() < kinakoCooldownUntil) return;
+  kinakoCooldownUntil = performance.now() + 800;
+
+  talkToKinako();
+}
+
+/**
+ * きなこに話しかけたときの会話 (2026/12/04 追加・ed)。
+ * 初回は自己紹介のあと、贈り物としてレシピ「きなこだんご」をおぼえる。
+ * 2回目以降は短い日常のセリフをランダムに1つ。
+ */
+function talkToKinako(): void {
+  if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined' || typeof STORY === 'undefined') return;
+  if (!storyFlags.metKinako) {
+    showDialogue(STORY.kinakoFirstMeet, () => {
+      storyFlags.metKinako = true;
+      if (typeof unlockRecipe === 'function') unlockRecipe('きなこだんご', 'きなこの贈り物');
+      if (typeof saveGame === 'function') saveGame(false);
+    });
+    return;
+  }
+  if (typeof getKinakoLines === 'function') showDialogue(getKinakoLines());
+}
+
+/** ムキムキマンに話しかけたときの会話。初回はタケオの紹介(一度だけ)が流れる */
+function talkToMukimukiMan(): void {
+  if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined' || typeof STORY === 'undefined') return;
+  if (!storyFlags.seenMukimukiIntro) {
+    const intro = (typeof getMukimukiIntroLines === 'function') ? getMukimukiIntroLines(storyFlags) : null;
+    if (intro) {
+      if (intro.once && typeof showDialogueOnce === 'function') {
+        showDialogueOnce('seenMukimukiIntro', intro.lines);
+      } else if (typeof showDialogueOnce === 'function') {
+        // 2026/12/03 修正(小バグ): タケオに会う前の自己紹介も一度だけ。別フラグを立てる。
+        // seenMukimukiIntro は立てないので、タケオに会ったあとの紹介は今まで通り流れる。
+        showDialogueOnce('seenMukimukiBeforeTakeo', intro.lines);
+      } else {
+        showDialogue(intro.lines);
+      }
+      return;
+    }
+  }
+  // 2026/12/03 追加(da): 仲間化ルート。すでに仲間なら専用のセリフ、
+  // 10体そろっていたら挑戦の案内、そろっていなければヒント(初回のみ)。
+  // 2026/12/03 変更(バグ修正の弾・I2): 拡張Dの案内より仲間化ルートを先に出す。
+  // 以前は拡張D未購入だと拡張の案内が先に出て、挑戦にたどり着けなかった。
+  if (typeof hasMukimukimanCompanion === 'function' && hasMukimukimanCompanion()) {
+    // 2026/12/04 変更(段階5): 加入セリフで終わらせず、会話が閉じたあとに、
+    // 買える拡張があればその案内へ進むようにした。以前はここで return して
+    // いたため、加入後は拡張の案内に到達できず、一切買えなくなっていた。
+    const joinedLines = (typeof getMukimukiJoinedLines === 'function') ? getMukimukiJoinedLines()
+      : (typeof getMukimukiLines === 'function') ? getMukimukiLines() : null;
+    if (joinedLines) {
+      showDialogue(joinedLines, () => { offerExpansionIfAvailable(); });
+    } else {
+      offerExpansionIfAvailable();
+    }
+    return;
+  }
+  if (typeof hasAllProteinCompanions === 'function' && hasAllProteinCompanions()) {
+    showMukimukiChallengeOffer();
+    return;
+  }
+  if (typeof getMissingProteinCompanions === 'function' && typeof showDialogueOnce === 'function'
+    && !storyFlags.seenMukimukiProteinHint) {
+    const missing = getMissingProteinCompanions();
+    const lines = ((STORY && STORY.mukimukiProteinHint) || []).map((l: any) => ({
+      name: l.name, text: String(l.text).replace('%MISSING%', missing.join('・') || 'タンパク質の仲間'),
+    }));
+    if (lines.length) showDialogueOnce('seenMukimukiProteinHint', lines);
+    return;
+  }
+  // 2026/12/04 追加(段階5): 買える島の拡張があれば、その案内を出して true を返す。
+  // talkToMukimukiMan の中に関数として置く(関数宣言は巻き上げられるので、
+  // 加入後の会話の分岐からも呼べる)。案内は D→E→F の順にしか出ない。
+  function offerExpansionIfAvailable(): boolean {
+    // 2026/12/03 追加(島の拡張D): ステージ3クリア後・未購入なら拡張の案内を出す。
+    // 仲間化ルートのあとに出す(挑戦を塞がない)。
+    if (typeof isIslandExpansionDAvailable === 'function' && typeof isIslandExpansionDPurchased === 'function'
+      && isIslandExpansionDAvailable() && !isIslandExpansionDPurchased()) {
+      showMukimukiExpansionOffer();
+      return true;
+    }
+    // 2026/12/03 追加(島の拡張E・F): Dの次はE、Eの次はF。順番にしか買えない
+    // (Eは拡張レベル2、Fは拡張レベル3なので、D未購入ではEの案内は出ない)。
+    if (typeof isIslandExpansionEAvailable === 'function' && typeof isIslandExpansionEPurchased === 'function'
+      && isIslandExpansionEAvailable() && !isIslandExpansionEPurchased()) {
+      showMukimukiExpansionOfferE();
+      return true;
+    }
+    if (typeof isIslandExpansionFAvailable === 'function' && typeof isIslandExpansionFPurchased === 'function'
+      && isIslandExpansionFAvailable() && !isIslandExpansionFPurchased()) {
+      showMukimukiExpansionOfferF();
+      return true;
+    }
+    return false;
+  }
+  if (offerExpansionIfAvailable()) return;
+  if (typeof getMukimukiLines === 'function') showDialogue(getMukimukiLines());
+}
+
+/**
+ * 2026/12/03 追加(da): ムキムキマンへの挑戦の案内。セリフ→確認ダイアログ→挑戦開始。
+ * 仲間は連れて行けない(1対1)。負けても何度でも挑める。
+ */
+function showMukimukiChallengeOffer(): void {
+  showDialogue(STORY.mukimukiChallengeOffer, () => {
+    if (typeof openConfirmDialog === 'function') {
+      openConfirmDialog({
+        message: 'ムキムキマンと1対1で勝負する？ 仲間は連れて行けないよ。勝てばムキムキマンが仲間になる！',
+        yesLabel: '勝負する',
+        noLabel: 'やめる',
+        onYes: () => { startMukimukiChallenge(); },
+      });
+    }
+  });
+}
+
+/**
+ * 2026/12/03 追加(da): 挑戦用のムキムキマン(BattleEnemy)を作る。
+ * TRAINER の強さに合わせる: HP は主人公の最大HPの3倍、攻撃力は主人公の1.1倍(最低12)。
+ * (主人公ひとりでの戦いなので、ボス戦の通常の倍率(BOSS_HP_MULT等)は使わない)
+ */
+function buildMukimukiChallengeEnemy(): BattleEnemy | null {
+  const types = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
+  const type = types ? types.find((t: any) => t && t.name === 'ムキムキマン') : null;
+  if (!type || typeof TRAINER === 'undefined') return null;
+  const scaledHp = Math.max(50, Math.round(TRAINER.maxHp * 3));
+  const scaledAtk = Math.max(12, Math.round(TRAINER.atk * 1.1));
+  const scaledType = Object.assign({}, type, { baseHp: scaledHp, atk: scaledAtk });
+  return {
+    type: scaledType, hp: scaledHp, maxHp: scaledHp, alive: true, isBoss: true, mesh: null,
+    isMukimukiChallenge: true, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+  } as BattleEnemy;
+}
+window.buildMukimukiChallengeEnemy = buildMukimukiChallengeEnemy;
+
+/** 2026/12/03 追加(da): 挑戦開始。パーティを主人公だけにして1対1のボス戦に入る。 */
+function startMukimukiChallenge(): void {
+  if (typeof hasAllProteinCompanions === 'function' && !hasAllProteinCompanions()) return;
+  if (typeof hasMukimukimanCompanion === 'function' && hasMukimukimanCompanion()) return;
+  const enemy = buildMukimukiChallengeEnemy();
+  if (!enemy) {
+    if (typeof showToast === 'function') showToast('挑戦の準備ができなかったよ');
+    return;
+  }
+  if (typeof beginMukimukiChallengeParty === 'function') beginMukimukiChallengeParty();
+  showDialogue(STORY.mukimukiChallengeStart, () => {
+    if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
+    if (typeof beginBattleWithLoading === 'function') beginBattleWithLoading(() => { if (typeof actuallyStartBattle === 'function') actuallyStartBattle(enemy); });
+    else if (typeof actuallyStartBattle === 'function') actuallyStartBattle(enemy);
+  });
+}
+window.startMukimukiChallenge = startMukimukiChallenge;
+
+/**
+ * 2026/12/03 追加(島の拡張D): ムキムキマンから島の拡張Dの案内を出す。
+ * 案内のセリフ→(お金が足りなければその旨)→確認ダイアログ→購入、の流れ。
+ * 価格と所持金は確認ダイアログの文面に入れる。
+ */
+function showMukimukiExpansionOffer(): void {
+  const price = (typeof ISLAND_EXPANSION_D_PRICE !== 'undefined') ? ISLAND_EXPANSION_D_PRICE : 2000;
+  const coinsNow = (typeof coins === 'number') ? coins : 0;
+  showDialogue(STORY.mukimukiExpansionOffer, () => {
+    if (coinsNow < price) {
+      showDialogue([
+        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}G だな。${price}G 貯まったら、また声をかけてくれ！` },
+      ]);
+      return;
+    }
+    if (typeof openConfirmDialog === 'function') {
+      openConfirmDialog({
+        message: `島の拡張Dを ${price}G で買う？ 島の半径が広がって、デコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
+        yesLabel: '広げる',
+        noLabel: 'やめる',
+        onYes: () => { buyIslandExpansionD(); },
+      });
+    }
+  });
+}
+
+/**
+ * 2026/12/03 追加(島の拡張D): 拡張Dの購入処理。コインを引いてレベルを1にし、
+ * 工事の演出(レンチを振り下ろす＋セリフ)のあと、島の境界を広げる。
+ */
+function buyIslandExpansionD(): void {
+  const price = (typeof ISLAND_EXPANSION_D_PRICE !== 'undefined') ? ISLAND_EXPANSION_D_PRICE : 2000;
+  if (typeof getIslandExpansionLevel === 'function' && getIslandExpansionLevel() >= 1) return; // すでに購入済み
+  if (typeof coins !== 'number' || coins < price) {
+    if (typeof showToast === 'function') showToast('コインが足りないよ');
+    return;
+  }
+  const oldRadius = (typeof getCurrentIslandRadius === 'function') ? getCurrentIslandRadius() : 13.4;
+  coins -= price;
+  // 2026/12/03 修正(小バグ): コイン表示も更新する。以前は島のコイン表示が古いままだった。
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  if (typeof setIslandExpansionLevel === 'function') setIslandExpansionLevel(1);
+  if (typeof refreshBoatGrowth === 'function') refreshBoatGrowth(); // 2026/12/04 追加(段階5): 船もその場で育てる
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  if (typeof updateStageSelectHud === 'function') updateStageSelectHud();
+  startMukimukiHammering(3000);
+  showDialogue(STORY.mukimukiExpansionBuilding, () => {
+    if (typeof refreshIslandBoundary === 'function') refreshIslandBoundary(oldRadius);
+    if (typeof showToast === 'function') showToast('島が広がった！ 新しいデコスポットができたよ');
+    showDialogue(STORY.mukimukiExpansionDone);
+  });
+}
+window.buyIslandExpansionD = buyIslandExpansionD;
+window.showMukimukiExpansionOffer = showMukimukiExpansionOffer;
+
+/**
+ * 2026/12/03 追加(島の拡張E): 南の浜辺。ムキムキマンから島の拡張Eの案内を出す。
+ * Dと同じ流れ(案内のセリフ→確認ダイアログ→購入)。セリフはここに直書きする
+ * (story.ts は別作業中のため触らない)。
+ */
+function showMukimukiExpansionOfferE(): void {
+  const price = (typeof ISLAND_EXPANSION_E_PRICE !== 'undefined') ? ISLAND_EXPANSION_E_PRICE : 5000;
+  const coinsNow = (typeof coins === 'number') ? coins : 0;
+  showDialogue([
+    { name: 'ムキムキマン', text: 'おう！ ちょうどいいところに来たな。島をもっと広げたくないか？' },
+    { name: 'ムキムキマン', text: '今度は南の浜辺だ！ 5000G で島を広げて、ヤシの木の生えた浜辺を作ってやるぜ！ 新しいデコスポットも増えるぞ！' },
+  ], () => {
+    if (coinsNow < price) {
+      showDialogue([
+        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}G だな。${price}G 貯まったら、また声をかけてくれ！` },
+      ]);
+      return;
+    }
+    if (typeof openConfirmDialog === 'function') {
+      openConfirmDialog({
+        message: `島の拡張Eを ${price}G で買う？ 島の半径が広がって、南の浜辺とデコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
+        yesLabel: '広げる',
+        noLabel: 'やめる',
+        onYes: () => { buyIslandExpansionE(); },
+      });
+    }
+  });
+}
+
+/**
+ * 2026/12/03 追加(島の拡張E): 拡張Eの購入処理。コインを引いてレベルを2にし、
+ * 工事の演出(レンチを振り下ろす＋セリフ)のあと、島の境界を広げる。
+ * Dを買っていないと買えない(順番購入)。
+ */
+function buyIslandExpansionE(): void {
+  const price = (typeof ISLAND_EXPANSION_E_PRICE !== 'undefined') ? ISLAND_EXPANSION_E_PRICE : 5000;
+  if (typeof getIslandExpansionLevel === 'function' && getIslandExpansionLevel() >= 2) return; // すでに購入済み
+  if (typeof getIslandExpansionLevel === 'function' && getIslandExpansionLevel() < 1) return; // Dを買っていないと買えない
+  if (typeof coins !== 'number' || coins < price) {
+    if (typeof showToast === 'function') showToast('コインが足りないよ');
+    return;
+  }
+  const oldRadius = (typeof getCurrentIslandRadius === 'function') ? getCurrentIslandRadius() : 14.5;
+  coins -= price;
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  if (typeof setIslandExpansionLevel === 'function') setIslandExpansionLevel(2);
+  if (typeof refreshBoatGrowth === 'function') refreshBoatGrowth(); // 2026/12/04 追加(段階5): 船もその場で育てる
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  if (typeof updateStageSelectHud === 'function') updateStageSelectHud();
+  startMukimukiHammering(3500);
+  showDialogue(STORY.mukimukiExpansionBuilding, () => {
+    if (typeof refreshIslandBoundary === 'function') refreshIslandBoundary(oldRadius);
+    if (typeof showToast === 'function') showToast('島が広がった！ 南の浜辺ができたよ');
+    showDialogue([
+      { name: 'ムキムキマン', text: '完成だ！ 南の浜辺ができたぞ！' },
+      { name: 'ムキムキマン', text: 'ヤシの木と貝殻の浜辺に、新しいデコスポットが3か所できた。好きな家具を置いてみな！' },
+      { name: 'ムキムキマン', text: '船の方も整備しといたぜ。船首にランタンを吊るして、樽と木箱を積んどいた。夜の出発も安心だ！' },
+    ]);
+  });
+}
+window.buyIslandExpansionE = buyIslandExpansionE;
+window.showMukimukiExpansionOfferE = showMukimukiExpansionOfferE;
+
+/**
+ * 2026/12/03 追加(島の拡張F): 夕日の入り江。ムキムキマンから島の拡張Fの案内を出す。
+ * Eと同じ流れ(案内のセリフ→確認ダイアログ→購入)。セリフはここに直書きする。
+ */
+function showMukimukiExpansionOfferF(): void {
+  const price = (typeof ISLAND_EXPANSION_F_PRICE !== 'undefined') ? ISLAND_EXPANSION_F_PRICE : 10000;
+  const coinsNow = (typeof coins === 'number') ? coins : 0;
+  showDialogue([
+    { name: 'ムキムキマン', text: 'おう！ いよいよ最後の工事だな。島の北側に、夕日の入り江を作ってやるぜ！' },
+    { name: 'ムキムキマン', text: '10000G で島をいちばん広くできる。パラソルつきの浜辺と、新しいデコスポットが3か所ついてくるぞ！' },
+  ], () => {
+    if (coinsNow < price) {
+      showDialogue([
+        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}G だな。${price}G 貯まったら、また声をかけてくれ！` },
+      ]);
+      return;
+    }
+    if (typeof openConfirmDialog === 'function') {
+      openConfirmDialog({
+        message: `島の拡張Fを ${price}G で買う？ 島が最大まで広がって、夕日の入り江とデコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
+        yesLabel: '広げる',
+        noLabel: 'やめる',
+        onYes: () => { buyIslandExpansionF(); },
+      });
+    }
+  });
+}
+
+/**
+ * 2026/12/03 追加(島の拡張F): 拡張Fの購入処理。コインを引いてレベルを3にし、
+ * 工事の演出(レンチを振り下ろす＋セリフ)のあと、島の境界を広げる。
+ * Eを買っていないと買えない(順番購入)。
+ */
+function buyIslandExpansionF(): void {
+  const price = (typeof ISLAND_EXPANSION_F_PRICE !== 'undefined') ? ISLAND_EXPANSION_F_PRICE : 10000;
+  if (typeof getIslandExpansionLevel === 'function' && getIslandExpansionLevel() >= 3) return; // すでに購入済み
+  if (typeof getIslandExpansionLevel === 'function' && getIslandExpansionLevel() < 2) return; // Eを買っていないと買えない
+  if (typeof coins !== 'number' || coins < price) {
+    if (typeof showToast === 'function') showToast('コインが足りないよ');
+    return;
+  }
+  const oldRadius = (typeof getCurrentIslandRadius === 'function') ? getCurrentIslandRadius() : 15.6;
+  coins -= price;
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  if (typeof setIslandExpansionLevel === 'function') setIslandExpansionLevel(3);
+  if (typeof refreshBoatGrowth === 'function') refreshBoatGrowth(); // 2026/12/04 追加(段階5): 船もその場で育てる
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  if (typeof updateStageSelectHud === 'function') updateStageSelectHud();
+  startMukimukiHammering(4000);
+  showDialogue(STORY.mukimukiExpansionBuilding, () => {
+    if (typeof refreshIslandBoundary === 'function') refreshIslandBoundary(oldRadius);
+    if (typeof showToast === 'function') showToast('島が広がった！ 夕日の入り江ができたよ');
+    showDialogue([
+      { name: 'ムキムキマン', text: '完成だ！ これで島は最大だ！' },
+      { name: 'ムキムキマン', text: '北の入り江にパラソルを立てといた。夕日をながめながら、ゆっくりしてくれ！' },
+      { name: 'ムキムキマン', text: '船も仕上げといたぞ。小さな船室と第2の帆を付けたんだ。これでうちの船も一人前だな！' },
+    ]);
+  });
+}
+window.buyIslandExpansionF = buyIslandExpansionF;
+window.showMukimukiExpansionOfferF = showMukimukiExpansionOfferF;
 
 let portIdleTime = 0;
 /** 船がゆらゆら浮かぶ待機アニメ */

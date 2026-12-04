@@ -232,7 +232,7 @@ check('計算: 3種類で +4%',
 ev('__setParty(["カニマン", "いちごスライム", "ケガ二マン"]);');
 check('計算: 4種類で +6%',
   near(ev('getPartyFormationBonusRate()'), 0.06) && ev('getPartyFormationBonusInfo().distinctCount') === 4);
-ev('__setParty(["カニマン", "いちごスライム", "ケガ二マン", "チョコドロップ"]);');
+ev('__setParty(["カニマン", "いちごスライム", "ケガ二マン", "チョコおばけ"]);');
 check('計算: 5種類でも上限 +6% を超えない',
   near(ev('getPartyFormationBonusRate()'), 0.06) && ev('PARTY_FORMATION_BONUS_MAX') === 0.06);
 check('計算: ボーナスは負にならない(下げる調整なし)',
@@ -281,9 +281,15 @@ ev('endPartyFormationBonus();');
 const headerOff = ev('updateBattleHeader(); document.getElementById("battle-top-bonus").innerHTML');
 check('戦闘: 終了でボーナスが手放され、ヘッダーのチップも消える',
   ev('getPartyFormationBonusMult(TRAINER)') === 1 && typeof headerOff === 'string' && !headerOff.includes('編成ボーナス'));
-check('戦闘: ダメージ式への配線は battle-commands.ts に5箇所、battle-coop.ts に1箇所(鮮度と同じ場所)',
-  fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === 5
-  && fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1 === 1);
+// 2026/12/03 修正(第2周QA・R2-2): 5→7。6箇所目は必殺技の追撃(doubleStrike)で
+// 第1周QAが追加した正当な配線。7箇所目はこんらん中の味方の攻撃で、party.ts の仕様
+// 「鮮度倍率と同じ並びで、味方のダメージ式に掛ける」に沿って R2-2 で追加した。
+// (鮮度はもとから7箇所。テストは「鮮度と同じ数」も同時に assert する)
+check('戦闘: ダメージ式への配線は battle-commands.ts に7箇所、battle-coop.ts に1箇所(鮮度と同じ場所・同じ数)',
+  fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === 7
+  && fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === fsx('js/battle-commands.ts').split('getFreshnessAtkMult(').length - 1
+  && fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1 === 1
+  && fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1 === fsx('js/battle-coop.ts').split('getFreshnessAtkMult(').length - 1);
 check('戦闘: 開始・終了のフックは通常戦闘の actuallyStartBattle / endBattle にある',
   fsx('js/battle-ui.ts').includes('beginPartyFormationBonus') && fsx('js/battle-ui.ts').includes('endPartyFormationBonus'));
 

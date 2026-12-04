@@ -4,12 +4,81 @@ const managedModalIds = new Set<string>();
 let sceneTransitionTimer: number | null = null;
 let sceneTransitionCleanupTimer: number | null = null;
 
-type SceneTransition = 'cooking' | 'compost';
+type SceneTransition = 'cooking' | 'compost' | 'battle' | 'stairs' | 'fall';
 
 const SCENE_TRANSITION_COPY: Record<SceneTransition, { title: string; caption: string }> = {
   cooking: { title: '料理のじゅんび中', caption: '食材をもって 厨房へてくてく……' },
   compost: { title: '丘へおでかけ中', caption: '土のにおいに さそわれて……' },
+  // 2026/12/03 追加(dc): 戦闘開始・階段上昇のローディング。caption は表示時に豆知識1行へ差し替える。
+  battle: { title: '戦闘準備中…', caption: 'たべものたちが てくてく移動中……' },
+  stairs: { title: '2かいへ のぼる…', caption: '階段を のぼっています……' },
+  // 2026/12/03 追加(dj): 落とし穴で下の階へ落ちるときのローディング。
+  fall: { title: 'おちた！', caption: 'ゆかの下へ ずるずる……' },
 };
+
+// 2026/12/03 追加(dc): ローディング画面(戦闘開始・階段上昇)。
+// 同期的な重い処理の前に表示し、ブラウザに1回描画させてから重い処理へ進む。
+// playScreenTransition と違い、自動では消えない(重い処理が終わった呼び出し側が hideTransitionLoading を呼ぶ)。
+// 画面は #scene-transition-screen を共用する(新しい WebGL コンテキストは作らない)。
+const TRANSITION_LOADING_TIP_FALLBACK = 'たべものたちが てくてく移動中……';
+let transitionLoadingVisible = false;
+
+function getTransitionLoadingTipLine(): string {
+  try {
+    const tip = (typeof (window as any).getLoadingTip === 'function')
+      ? (window as any).getLoadingTip() : null;
+    if (tip && tip.title && tip.content) return `豆知識: ${tip.title}。${tip.content}`;
+  } catch (e) { /* 豆知識が取れなくてもローディング自体は出す */ }
+  return TRANSITION_LOADING_TIP_FALLBACK;
+}
+
+function showTransitionLoading(scene: 'battle' | 'stairs' | 'fall'): void {
+  const screen = document.getElementById('scene-transition-screen');
+  if (!screen) return;
+  if (sceneTransitionTimer !== null) clearTimeout(sceneTransitionTimer);
+  if (sceneTransitionCleanupTimer !== null) clearTimeout(sceneTransitionCleanupTimer);
+  screen.classList.remove('is-active', 'is-exiting');
+  screen.dataset.scene = scene;
+  const copy = SCENE_TRANSITION_COPY[scene];
+  const title = document.getElementById('scene-transition-title');
+  const caption = document.getElementById('scene-transition-caption');
+  if (title) title.textContent = copy.title;
+  if (caption) caption.textContent = getTransitionLoadingTipLine();
+  screen.setAttribute('aria-hidden', 'false');
+  void screen.offsetWidth;
+  screen.classList.add('is-active');
+  transitionLoadingVisible = true;
+}
+
+function hideTransitionLoading(): void {
+  const screen = document.getElementById('scene-transition-screen');
+  if (!screen || !transitionLoadingVisible) return;
+  transitionLoadingVisible = false;
+  screen.classList.add('is-exiting');
+  screen.setAttribute('aria-hidden', 'true');
+  sceneTransitionCleanupTimer = window.setTimeout(() => {
+    screen.classList.remove('is-active', 'is-exiting');
+    sceneTransitionCleanupTimer = null;
+  }, 320);
+}
+
+function isTransitionLoadingVisible(): boolean {
+  return transitionLoadingVisible;
+}
+
+// 2026/12/03 追加(dc): rAF ×2 で1フレーム譲る。表示したオーバーレイをブラウザに
+// 1回描画させてから、同期的な重い処理へ進むためのもの。rAF が無い環境では setTimeout で代替する。
+function afterTwoFrames(cb: () => void): void {
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(cb));
+  } else {
+    setTimeout(cb, 32);
+  }
+}
+(window as any).showTransitionLoading = showTransitionLoading;
+(window as any).hideTransitionLoading = hideTransitionLoading;
+(window as any).isTransitionLoadingVisible = isTransitionLoadingVisible;
+(window as any).afterTwoFrames = afterTwoFrames;
 
 function playScreenTransition(scene: SceneTransition, enter: () => void): void {
   const screen = document.getElementById('scene-transition-screen');

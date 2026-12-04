@@ -48,6 +48,8 @@ interface Fighter {
   isTrainer?: boolean;
   isTakeoAlly?: boolean;
   isSweetPotatoAlly?: boolean;
+  // 2026/12/03 追加(da): ムキムキマンの仲間化ルートで加入した仲間(タケオと同じく「人」なので鮮度は付かない)。
+  isMukimukiAlly?: boolean;
   isGuestNPC?: boolean;
   // 2026/09/25 追加: タケオとのお絵かきイベント(character-draw.ts)で生まれた、
   // プレイヤー自身が描いたオリジナルの「はじめての仲間」であることを示すフラグ。
@@ -68,6 +70,10 @@ interface Fighter {
   freshnessElapsedMs?: number;
   freshnessDecayMult?: number;
   lastFreshnessTick?: number;
+  /** 2026/12/03 追加(釣り大会): 期限切れでかびた仲間。かびたまま残り、プレゼントで元に戻る */
+  molded?: boolean;
+  /** かびる前の種族名(表示・記録用) */
+  moldedFrom?: string;
   _iconUrl?: string | null;
   /** パーティ画面用の大型3Dポートレート(dataURL)キャッシュ。 */
   _portraitUrl?: string | null;
@@ -93,6 +99,11 @@ interface Fighter {
   // 2026/09/13 追加: 「挑発(ヘイト獲得)」役の盾役とくぎ用。0より大きい間、敵の通常攻撃の
   // ターゲットとして最優先で選ばれる(battle-ui.tsのperformEnemyAction参照)。
   tauntTurns?: number;
+  // 2026/12/03 追加(da): 新しい状態異常。こんらん(味方や自分を攻撃する)、
+  // おこり(指示できない代わりに攻撃力アップ。angerAtkMultは倍率、既定1.3)。
+  confuseTurns?: number;
+  angerTurns?: number;
+  angerAtkMult?: number;
 }
 
 /** レベルアップ演出画面向けの集計エントリ (キャラ1人につき1件) */
@@ -427,11 +438,15 @@ function mpMaxForLevel(level: number): number {
  * 現在のレベルに見合った最大MPまで引き上げ、増えたぶんは現在MPにも足す(読み込みで損をしない)。
  */
 function resolveMpForLevel(savedMp: unknown, savedMaxMp: unknown, level: number): { mp: number; maxMp: number } {
-  const target = mpMaxForLevel(level || 1);
-  const baseMax = (typeof savedMaxMp === 'number') ? savedMaxMp : target;
+  // 2026/12/03 修正(第1周B): NaN の最大MP・現在MPがそのまま通ると、Math.max/Math.min が
+  // NaN を返して MP が NaN になる(表示・とくぎ使用が壊れる)。有限な数値だけを使い、
+  // 現在MPは 0〜最大MP に収める。レベルも 1〜MAX_LEVEL に収める。
+  const safeLevel = Math.max(1, Math.min((typeof MAX_LEVEL === 'number' && Number.isFinite(MAX_LEVEL)) ? MAX_LEVEL : 100, Math.floor(Number(level) || 1)));
+  const target = mpMaxForLevel(safeLevel);
+  const baseMax = (typeof savedMaxMp === 'number' && Number.isFinite(savedMaxMp)) ? Math.max(1, Math.floor(savedMaxMp)) : target;
   const maxMp = Math.max(baseMax, target);
-  const baseMp = (typeof savedMp === 'number') ? savedMp : baseMax;
-  return { mp: Math.min(maxMp, baseMp + (maxMp - baseMax)), maxMp };
+  const baseMp = (typeof savedMp === 'number' && Number.isFinite(savedMp)) ? savedMp : baseMax;
+  return { mp: Math.max(0, Math.min(maxMp, baseMp + (maxMp - baseMax))), maxMp };
 }
 
 /** 経験値獲得とレベルアップ処理 */
@@ -478,10 +493,10 @@ function gainExp(fighter: Fighter, amount: number): void {
   }
 
   if (leveledUp) {
-    showToast(`${fighter.name} は レベル ${fighter.level} にあがった！`);
+    showToast(`${escapeHtml(fighter.name)} は レベル ${fighter.level} にあがった！`);
     if (typeof SFX !== 'undefined') SFX.levelUp?.();
     if (typeof log === 'function' && document.getElementById('battle-overlay')?.style.display === 'flex') {
-      log(`<span style="color:var(--gold); font-weight:bold;">${fighter.name} は レベル ${fighter.level} にあがった！</span>`);
+      log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(fighter.name)} は レベル ${fighter.level} にあがった！</span>`); // 2026/12/04 B-1追加確認: ログは innerHTML なので名前をエスケープする
     }
     // レベルアップ演出画面に載せる集計エントリ (キャラ1人につき1件、無ければ新規作成)
     let luEntry = levelUpResultsQueue.find(r => r.fighter === fighter);
@@ -497,7 +512,7 @@ function gainExp(fighter: Fighter, amount: number): void {
     luEntry.hpAfter = fighter.maxHp;
     luEntry.atkAfter = fighter.atk;
     luEntry.mpAfter = fighter.maxMp;
-    showStatChangeOverlay(`${fighter.name} が レベルアップ！`, [
+    showStatChangeOverlay(`${escapeHtml(fighter.name)} が レベルアップ！`, [
       { label: '最大HP', before: luEntry.hpBefore ?? fighter.maxHp - hpGrowTotal, after: fighter.maxHp, gain: hpGrowTotal },
       { label: 'こうげき', before: luEntry.atkBefore ?? fighter.atk - atkGrowTotal, after: fighter.atk, gain: atkGrowTotal },
       ...(mpGrowTotal > 0 ? [{ label: '最大MP', before: luEntry.mpBefore ?? fighter.maxMp - mpGrowTotal, after: fighter.maxMp, gain: mpGrowTotal }] : []),
@@ -562,10 +577,10 @@ function gainExp(fighter: Fighter, amount: number): void {
       // 進化演出はモーダル側でもドラマチックに再生する
       if (typeof triggerScreenFlashGlobal === 'function') triggerScreenFlashGlobal('#fff3a6', 0.7);
       if (typeof triggerCameraShake === 'function') triggerCameraShake(0.14);
-      showToast(`${fighter.name} の すがたが かわった！`);
+      showToast(`${escapeHtml(fighter.name)} の すがたが かわった！`);
       if (typeof SFX !== 'undefined') SFX.evolve?.();
       if (typeof log === 'function' && document.getElementById('battle-overlay')?.style.display === 'flex') {
-        log(`<span style="color:var(--gold); font-weight:bold;">${fighter.name} に しんかした！</span>`);
+        log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(fighter.name)} に しんかした！</span>`); // 2026/12/04 B-1追加確認: 同上
       }
     }
   }
@@ -604,11 +619,16 @@ window.getEvolutionInfo = getEvolutionInfo;
    正面からレンダリングした画像をアイコンとして使う。
    一度生成した画像は fighter._iconUrl にキャッシュする。
 --------------------------------------------------------- */
-const _iconCanvas = document.createElement('canvas');
-_iconCanvas.width  = 128;
-_iconCanvas.height = 128;
-const _iconRenderer = new THREE.WebGLRenderer({ canvas: _iconCanvas, antialias: true, alpha: true });
-_iconRenderer.setSize(128, 128, false);
+/* ---------------------------------------------------------
+   撮影用レンダラー (2026/12/03 統合 cu)
+   アイコン(128x128)とポートレート(192x320)は、どちらも offscreen canvas に
+   1回描いて dataURL にするだけの同じ用途。レンダラーは1つにまとめ、描くときに
+   setSize() で大きさを切り替える(シーン・ライト・カメラは別々に持つ)。
+   2つあった WebGL コンテキストが1つになる。
+--------------------------------------------------------- */
+const _captureCanvas = document.createElement('canvas');
+const _captureRenderer = new THREE.WebGLRenderer({ canvas: _captureCanvas, antialias: true, alpha: true });
+if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('撮影', _captureCanvas);
 const _iconScene = new THREE.Scene();
 _iconScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.15));
 const _iconSun = new THREE.DirectionalLight(0xffffff, 0.75);
@@ -642,10 +662,11 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
   _iconCamera.lookAt(center.x, center.y, center.z);
   _iconCamera.updateProjectionMatrix();
 
-  _iconRenderer.setClearColor(0x000000, 0);
-  _iconRenderer.clear();
-  _iconRenderer.render(_iconScene, _iconCamera);
-  const url = _iconCanvas.toDataURL('image/png');
+  _captureRenderer.setSize(128, 128, false);
+  _captureRenderer.setClearColor(0x000000, 0);
+  _captureRenderer.clear();
+  _captureRenderer.render(_iconScene, _iconCamera);
+  const url = _captureCanvas.toDataURL('image/png');
   _portraitIconCache[cacheKey] = url;
 
   _iconScene.remove(model);
@@ -665,11 +686,6 @@ window.getPortraitIconUrl = getPortraitIconUrl;
    アイコンより大きいcanvas(192x320)で、少し下からの
    ヒロイックアングルで撮影し、キャラの存在感を出す。
 --------------------------------------------------------- */
-const _portraitCanvas = document.createElement('canvas');
-_portraitCanvas.width  = 192;
-_portraitCanvas.height = 320;
-const _portraitRenderer = new THREE.WebGLRenderer({ canvas: _portraitCanvas, antialias: true, alpha: true });
-_portraitRenderer.setSize(192, 320, false);
 const _portraitScene = new THREE.Scene();
 _portraitScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.3));
 const _portraitSun = new THREE.DirectionalLight(0xfff5e0, 0.9);
@@ -721,10 +737,11 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   _portraitCamera.lookAt(center.x, center.y + size.y * 0.08, center.z);
   _portraitCamera.updateProjectionMatrix();
 
-  _portraitRenderer.setClearColor(0x000000, 0);
-  _portraitRenderer.clear();
-  _portraitRenderer.render(_portraitScene, _portraitCamera);
-  fighter._portraitUrl = _portraitCanvas.toDataURL('image/png');
+  _captureRenderer.setSize(192, 320, false);
+  _captureRenderer.setClearColor(0x000000, 0);
+  _captureRenderer.clear();
+  _captureRenderer.render(_portraitScene, _portraitCamera);
+  fighter._portraitUrl = _captureCanvas.toDataURL('image/png');
 
   _portraitScene.remove(model);
   model.traverse((o: any) => {
@@ -737,6 +754,138 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   return fighter._portraitUrl;
 }
 window.getPartyPortraitUrl = getPartyPortraitUrl;
+
+/* ---------------------------------------------------------
+   集合写真 (2026/12/04 追加・ed: 宴での記念撮影)
+   主人公+パーティ仲間を横に並べて1枚に撮る。レンダラーは撮影用の
+   _captureRenderer をそのまま使う(新しい WebGL コンテキストは作らない)。
+   シーンとカメラだけ集合写真専用のものを用意する。
+--------------------------------------------------------- */
+const _groupPhotoScene = new THREE.Scene();
+_groupPhotoScene.background = new THREE.Color(0x87a8c8); // 昼の空の色
+_groupPhotoScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.2));
+const _groupPhotoSun = new THREE.DirectionalLight(0xfff5e0, 0.9);
+_groupPhotoSun.position.set(2, 6, 5);
+_groupPhotoScene.add(_groupPhotoSun);
+const _groupPhotoGround = new THREE.Mesh(
+  new THREE.CircleGeometry(30, 32),
+  new THREE.MeshStandardMaterial({ color: 0x7fae5a, roughness: 1 })
+);
+_groupPhotoGround.rotation.x = -Math.PI / 2;
+_groupPhotoGround.position.y = -0.01;
+_groupPhotoScene.add(_groupPhotoGround);
+// 後列用の段差 (使うときだけ大きさを合わせて見せる)
+const _groupPhotoStep = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 0.5, 1.4),
+  new THREE.MeshStandardMaterial({ color: 0x9a8a76, roughness: 1 })
+);
+_groupPhotoStep.visible = false;
+_groupPhotoScene.add(_groupPhotoStep);
+const _groupPhotoCamera = new THREE.PerspectiveCamera(30, 960 / 540, 0.1, 60);
+
+/** 集合写真用に fighter の見た目モデルを作る (アイコン/ポートレートと同じ作り方) */
+function buildFighterPhotoModel(fighter: Fighter): any | null {
+  const drawnVisual = (fighter.isDrawnAlly && fighter.typeRef) ? (fighter.typeRef.drawnVisual as DrawnAllyVisual | undefined) : undefined;
+  if (drawnVisual?.iconUrl) return null; // お絵かきの仲間は3Dモデルが無いので写真には写らない
+  const model = fighter.isTrainer
+    ? ((typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter }) : null) ?? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender }))
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+  if (!model) return null;
+  if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
+  return model;
+}
+
+/**
+ * 主人公+パーティ仲間を並べた集合写真を撮り、PNG の dataURL を返す。
+ * 並びは主人公が前列中央、その両側に仲間。7人を超えたら後列も使う。
+ * 失敗したときは空文字を返す(呼び出し側は写真なしで進める)。
+ */
+function captureGroupPhotoUrl(fighters: Fighter[]): string {
+  const list = (fighters || []).filter(f => !!f);
+  if (list.length === 0) return '';
+  const placed: Array<{ model: any; w: number; h: number; isTrainer: boolean }> = [];
+  try {
+    for (const fighter of list) {
+      const model = buildFighterPhotoModel(fighter);
+      if (!model) continue;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3(); box.getSize(size);
+      const targetH = fighter.isTrainer ? 1.75 : 1.55;
+      const s = size.y > 0.01 ? targetH / size.y : 1;
+      model.scale.set(s, s, s);
+      // 地面に足をつける (拡縮後の min.y を 0 に合わせる)
+      model.position.y = -box.min.y * s;
+      placed.push({ model, w: Math.max(size.x * s, 0.5), h: size.y * s, isTrainer: !!fighter.isTrainer });
+      _groupPhotoScene.add(model);
+    }
+    if (placed.length === 0) return '';
+
+    // 主人公を中央に、その他を左右交互に。前列は最大7人、それ以上は後列へ。
+    const trainerIdx = placed.findIndex(p => p.isTrainer);
+    const order = placed.map((_, i) => i);
+    if (trainerIdx > 0) { order.splice(trainerIdx, 1); order.unshift(trainerIdx); }
+    const front = order.slice(0, 7);
+    const back = order.slice(7);
+    const layoutRow = (idxs: number[], z: number, y: number): number => {
+      // 先頭(前列なら主人公)が中央に来る並びへ組み替える: 残りを左右交互に振り分ける
+      const arranged: number[] = [];
+      if (idxs.length > 0) {
+        const [first, ...rest] = idxs as [number, ...number[]];
+        const left: number[] = [];
+        const right: number[] = [];
+        rest.forEach((v, k) => { (k % 2 === 0 ? left : right).push(v); });
+        arranged.push(...left.reverse(), first, ...right);
+      }
+      const gap = 0.28;
+      const totalW = arranged.reduce((sum, i) => sum + placed[i]!.w, 0) + gap * Math.max(0, arranged.length - 1);
+      let cursor = -totalW / 2;
+      arranged.forEach(i => {
+        const m = placed[i]!.model;
+        m.position.x = cursor + placed[i]!.w / 2;
+        cursor += placed[i]!.w + gap;
+        m.position.z = z;
+        m.position.y += y;
+      });
+      return totalW;
+    };
+    const frontW = layoutRow(front, 0, 0);
+    const backW = back.length ? layoutRow(back, -1.15, 0.5) : 0;
+    _groupPhotoStep.visible = back.length > 0;
+    if (back.length > 0) {
+      _groupPhotoStep.scale.set(backW + 0.8, 1, 1);
+      _groupPhotoStep.position.set(0, 0.25, -1.15);
+    }
+    const totalW = Math.max(frontW, backW);
+    const maxH = Math.max(...placed.map(p => p.h)) + (back.length ? 0.5 : 0);
+
+    const tanV = Math.tan(THREE.MathUtils.degToRad(_groupPhotoCamera.fov / 2));
+    const tanH = tanV * _groupPhotoCamera.aspect;
+    const fitDist = Math.max((maxH / 2 + 0.25) / tanV, (totalW / 2 + 0.3) / tanH) + 1.2;
+    _groupPhotoCamera.position.set(0, maxH * 0.55, fitDist);
+    _groupPhotoCamera.lookAt(0, maxH * 0.45, 0);
+    _groupPhotoCamera.updateProjectionMatrix();
+
+    _captureRenderer.setSize(960, 540, false);
+    _captureRenderer.setClearColor(0x000000, 1);
+    _captureRenderer.clear();
+    _captureRenderer.render(_groupPhotoScene, _groupPhotoCamera);
+    return _captureCanvas.toDataURL('image/png');
+  } catch (e) {
+    return '';
+  } finally {
+    _groupPhotoStep.visible = false;
+    placed.forEach(p => {
+      _groupPhotoScene.remove(p.model);
+      p.model.traverse((o: any) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
+        }
+      });
+    });
+  }
+}
+window.captureGroupPhotoUrl = captureGroupPhotoUrl;
 
 /**
  * fighter (TRAINER または party の要素) の顔アイコン画像(dataURL)を返す。
@@ -769,10 +918,11 @@ function getFighterIconUrl(fighter: Fighter): string {
   _iconCamera.lookAt(center.x, center.y, center.z);
   _iconCamera.updateProjectionMatrix();
 
-  _iconRenderer.setClearColor(0x000000, 0);
-  _iconRenderer.clear();
-  _iconRenderer.render(_iconScene, _iconCamera);
-  fighter._iconUrl = _iconCanvas.toDataURL('image/png');
+  _captureRenderer.setSize(128, 128, false);
+  _captureRenderer.setClearColor(0x000000, 0);
+  _captureRenderer.clear();
+  _captureRenderer.render(_iconScene, _iconCamera);
+  fighter._iconUrl = _captureCanvas.toDataURL('image/png');
 
   // 使い終わったモデルは破棄してメモリリークを防ぐ
   _iconScene.remove(model);
@@ -814,10 +964,11 @@ function getMonsterTypeIconUrl(
   _iconCamera.lookAt(center.x, center.y, center.z);
   _iconCamera.updateProjectionMatrix();
 
-  _iconRenderer.setClearColor(0x000000, 0);
-  _iconRenderer.clear();
-  _iconRenderer.render(_iconScene, _iconCamera);
-  type[cacheKey] = _iconCanvas.toDataURL('image/png');
+  _captureRenderer.setSize(128, 128, false);
+  _captureRenderer.setClearColor(0x000000, 0);
+  _captureRenderer.clear();
+  _captureRenderer.render(_iconScene, _iconCamera);
+  type[cacheKey] = _captureCanvas.toDataURL('image/png');
 
   _iconScene.remove(model);
   model.traverse((o: any) => {
@@ -1191,6 +1342,93 @@ window.TRAINER = TRAINER;
 window.party = party;
 window.box = box;
 window.fieldPartyModels = fieldPartyModels;
+
+/* =========================================================
+   ムキムキマンの仲間化ルート (2026/12/03 追加 da)
+   タンパク質の仲間10体を全員集めたら、ムキムキマンとの1対1の
+   ボス戦に挑戦できる。勝てば仲間になる(捕獲ではなく勝利で加入)。
+   判定は「今までに捕獲したことがある」(caughtMonsters)に、
+   パーティ・ボックスにいる仲間を足したものを使う。
+   たべられたり期限切れになったりして今いなくても、挑戦権は残る。
+   ========================================================= */
+/** タンパク質の仲間10体(js/stomach.ts のタンパク質表と同じ顔ぶれ) */
+const PROTEIN_COMPANION_NAMES: string[] = [
+  'カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
+  'ぎょうざ忍者', 'からあげ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王',
+];
+
+/** 今までに捕獲したことがある仲間・今パーティ/ボックスにいる仲間の名前一覧 */
+function getOwnedCompanionNames(): Set<string> {
+  const owned = new Set<string>();
+  // 捕獲済み図鑑(今までに捕獲したことがあるもの)
+  try {
+    const caught = (typeof caughtMonsters !== 'undefined' && caughtMonsters) ? caughtMonsters : null;
+    if (caught && typeof caught.forEach === 'function') caught.forEach((n: string) => owned.add(n));
+  } catch (e) { /* noop */ }
+  // 今パーティ/ボックスにいる仲間(捕獲済み図鑑が読めない環境のフォールバックにもなる)
+  try {
+    (party || []).forEach((f: Fighter) => { if (f && f.typeRef && f.typeRef.name) owned.add(f.typeRef.name); });
+    (box || []).forEach((f: Fighter) => { if (f && f.typeRef && f.typeRef.name) owned.add(f.typeRef.name); });
+  } catch (e) { /* noop */ }
+  return owned;
+}
+
+/** タンパク質の仲間10体を全員集めたか(ムキムキマンへの挑戦権) */
+function hasAllProteinCompanions(): boolean {
+  const owned = getOwnedCompanionNames();
+  return PROTEIN_COMPANION_NAMES.every((n) => owned.has(n));
+}
+
+/** まだ集めていないタンパク質の仲間の名前一覧(ヒント表示用) */
+function getMissingProteinCompanions(): string[] {
+  const owned = getOwnedCompanionNames();
+  return PROTEIN_COMPANION_NAMES.filter((n) => !owned.has(n));
+}
+
+/** ムキムキマンが仲間になっているか(加入フラグ or パーティ/ボックスにいる) */
+function hasMukimukimanCompanion(): boolean {
+  try {
+    if (typeof storyFlags !== 'undefined' && storyFlags && storyFlags.mukimukiJoined) return true;
+  } catch (e) { /* noop */ }
+  return getOwnedCompanionNames().has('ムキムキマン');
+}
+
+/** ムキムキマン挑戦中かどうかのフラグ。1対1のボス戦の間だけ true。 */
+let mukimukiChallengeActive = false;
+function isMukimukimanChallengeActive(): boolean { return mukimukiChallengeActive; }
+
+/**
+ * 挑戦開始時のパーティ入れ替え。1対1(主人公だけ)にするため、
+ * 仲間をいったん退避して party を空にする。戦闘終了時に
+ * endMukimukiChallengeParty() で必ず元に戻す。
+ * (保存は戦闘中に行われないので、途中でリロードしてもセーブは壊れない)
+ */
+let savedChallengeParty: Fighter[] | null = null;
+function beginMukimukiChallengeParty(): void {
+  if (mukimukiChallengeActive) return;
+  mukimukiChallengeActive = true;
+  savedChallengeParty = party.slice();
+  party.length = 0;
+  if (typeof window !== 'undefined') window.party = party;
+}
+function endMukimukiChallengeParty(): void {
+  if (!mukimukiChallengeActive && !savedChallengeParty) return;
+  mukimukiChallengeActive = false;
+  if (savedChallengeParty) {
+    party.length = 0;
+    savedChallengeParty.forEach((f) => party.push(f));
+    savedChallengeParty = null;
+  }
+  if (typeof window !== 'undefined') window.party = party;
+}
+window.PROTEIN_COMPANION_NAMES = PROTEIN_COMPANION_NAMES;
+window.getOwnedCompanionNames = getOwnedCompanionNames;
+window.hasAllProteinCompanions = hasAllProteinCompanions;
+window.getMissingProteinCompanions = getMissingProteinCompanions;
+window.hasMukimukimanCompanion = hasMukimukimanCompanion;
+window.isMukimukimanChallengeActive = isMukimukimanChallengeActive;
+window.beginMukimukiChallengeParty = beginMukimukiChallengeParty;
+window.endMukimukiChallengeParty = endMukimukiChallengeParty;
 
 /* =========================================================
    編成ボーナス (2026/12/03 追加: 栄養を学べる要素)

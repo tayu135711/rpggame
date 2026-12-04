@@ -1,0 +1,348 @@
+/*
+  バフ・回復のモーションとボスのモーション・待機モーションのテスト (2026/12/03 第14弾 di 追加)
+   ・支援モーションの役割ごとの大きさ: バフは両腕を上げて大きく跳ぶ、回復は1回転、
+     復活がいちばん大きく跳ぶ、デバフは後ろに下がって右腕を突き出す。終わったら元の姿勢に戻る
+   ・受ける側の反応: 回復・バフ・復活・デバフを受けた側も跳ねる
+   ・リング演出: 2重のリング+回復・復活は光の粒が舞う。役割ごとの色が違う
+   ・ボスの「ため」: 1.20倍まで大きくなり、体が震え、足元に属性色の光の輪が脈打つ
+   ・ボスの待機モーション: 種類ごとに動きが大きく、ボスごとに個性が出る
+   ・いやしの泉: 両腕を前に出す(胴体を突き抜けない)。腕の動きの詳細は test_heal_spring_motion.js で見る
+*/
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+const strip = (file, src) => transformSync(file, src).code;
+const THREE = require(path.join(root, 'js/vendor/three.min.js'));
+
+const fxSrc = read('js/battle-effects.ts');
+const between = (startMarker, endMarker) => {
+  const a = fxSrc.indexOf(startMarker);
+  const b = fxSrc.indexOf(endMarker, a);
+  if (a < 0 || b < 0) throw new Error('marker not found: ' + startMarker);
+  return fxSrc.slice(a, b);
+};
+
+/* 偽の時計と rAF。モーションは battleNow() と requestAnimationFrame で進む */
+let now = 100000;
+const frames = [];
+const raf = (fn) => { frames.push(fn); return frames.length; };
+const drainOne = () => { const f = frames.shift(); if (f) f(); };
+const fakeScene = {
+  children: [],
+  add(o) { this.children.push(o); },
+  remove(o) { const i = this.children.indexOf(o); if (i >= 0) this.children.splice(i, 1); },
+};
+let heroClip = '';
+const baseCtx = {
+  THREE, Math, console,
+  window: {
+    battleScene: fakeScene,
+    playBlockyHeroClip: (_m, clip) => { heroClip = clip; },
+    disposeModel: () => {},
+  },
+  battleNow: () => now,
+  requestAnimationFrame: raf,
+  markBattleTransient: (o) => { o.userData = o.userData || {}; o.userData.battleTransient = true; return o; },
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
+};
+function runSlice(src, apiNames) {
+  const ctx = { ...baseCtx, window: { ...baseCtx.window } };
+  vm.createContext(ctx);
+  vm.runInContext(strip('slice.ts', src) + `\nthis.api = { ${apiNames.join(', ')} };`, ctx);
+  return ctx.api;
+}
+
+const rot = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } });
+const makeMesh = (opts = {}) => ({
+  id: opts.id ?? 7,
+  position: { x: 0, y: 0, z: 0 },
+  rotation: rot(),
+  scale: { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+  userData: {
+    baseScale: 1,
+    isBoss: !!opts.isBoss,
+    bossName: opts.bossName || '',
+    armL: opts.arms ? { rotation: rot() } : undefined,
+    armR: opts.arms ? { rotation: rot() } : undefined,
+    legL: opts.legs ? { rotation: rot() } : undefined,
+    legR: opts.legs ? { rotation: rot() } : undefined,
+    isBlockyHero: !!opts.hero,
+  },
+});
+
+/* ---------------------------------------------------------
+   1. 役割ごとのモーションの表(関数の中にある)
+--------------------------------------------------------- */
+console.log('\n[triggerSupportSkillMotion] 役割ごとの大きさ(表)');
+const fnSrc = between('function triggerSupportSkillMotion', 'function triggerSupportTargetReaction');
+check('5つの役割(バフ・挑発・回復・復活・デバフ)の表がある',
+  ['buff:', 'taunt:', 'heal:', 'revive:', 'debuff:'].every((r) => fnSrc.includes(r)));
+check('期間は従来どおり(バフ・挑発・回復・デバフ 900ms、復活 1150ms)',
+  /buff: \{ duration: 900,/.test(fnSrc) && /taunt: \{ duration: 900,/.test(fnSrc)
+    && /heal: \{ duration: 900,/.test(fnSrc) && /debuff: \{ duration: 900,/.test(fnSrc)
+    && /revive: \{ duration: 1150,/.test(fnSrc));
+check('復活がいちばん大きく跳ぶ(0.46)。バフ(0.34)も回復(0.26)より大きい',
+  /revive: \{[^}]*hop: 0\.46/.test(fnSrc) && /buff: \{[^}]*hop: 0\.34/.test(fnSrc)
+    && /heal: \{[^}]*hop: 0\.26/.test(fnSrc));
+check('バフは前に出る(0.42)。デバフだけ後ろに下がる(-0.26)し、身を引くように沈む(hopがマイナス)',
+  /buff: \{[^}]*forward: 0\.42/.test(fnSrc) && /debuff: \{[^}]*forward: -0\.26/.test(fnSrc)
+    && /debuff: \{[^}]*hop: -0\.06/.test(fnSrc));
+check('回復は1回転(2π)、復活は半回転(π)。バフ・挑発・デバフは回らない',
+  /heal: \{[^}]*spin: Math\.PI \* 2/.test(fnSrc) && /revive: \{[^}]*spin: Math\.PI,/.test(fnSrc)
+    && /buff: \{[^}]*spin: 0,/.test(fnSrc) && /taunt: \{[^}]*spin: 0,/.test(fnSrc)
+    && /debuff: \{[^}]*spin: 0,/.test(fnSrc));
+check('どの役割も両腕を上げる(armRaise > 0)。挑発は腕をいちばん広げる',
+  /buff: \{[^}]*armRaise: 1\.25/.test(fnSrc) && /taunt: \{[^}]*armSpread: 0\.65/.test(fnSrc)
+    && /buff: \{[^}]*armSpread: 0\.35/.test(fnSrc));
+const motionApi = runSlice(
+  between('function triggerSupportSkillMotion', 'function triggerItemUseMotion'),
+  ['triggerSupportSkillMotion', 'triggerSupportTargetReaction'],
+);
+
+/* ---------------------------------------------------------
+   2. 支援モーションの動き(本物の動きを偽のモデルで動かす)
+--------------------------------------------------------- */
+console.log('\n[triggerSupportSkillMotion] 役割ごとの動き');
+const approx = (a, b, eps = 0.02) => Math.abs(a - b) < eps;
+// モーションを呼んで、指定した時刻まで1フレーム進める
+function runMotion(role, mesh, atMs) {
+  frames.length = 0;
+  now = 100000;
+  motionApi.triggerSupportSkillMotion(mesh, role);
+  now = 100000 + atMs;
+  drainOne();
+}
+let m = makeMesh({ arms: true });
+runMotion('buff', m, 450);
+check('バフ: 中間で大きく跳ぶ(高さ0.34)し、前に出る(0.42)',
+  approx(m.position.y, 0.34) && approx(m.position.z, 0.42), `y=${m.position.y} z=${m.position.z}`);
+check('バフ: 中間で両腕を上げる(前に1.25)',
+  approx(m.userData.armL.rotation.x, -1.25) && approx(m.userData.armR.rotation.x, -1.25),
+  `armL.x=${m.userData.armL.rotation.x} armR.x=${m.userData.armR.rotation.x}`);
+m = makeMesh({ arms: true });
+runMotion('buff', m, 900);
+check('バフ: 終わったら位置・向き・腕が元に戻る',
+  m.position.x === 0 && m.position.y === 0 && m.position.z === 0
+    && m.rotation.y === 0 && m.rotation.z === 0
+    && m.userData.armL.rotation.x === 0 && m.userData.armR.rotation.x === 0);
+
+m = makeMesh({ arms: true });
+runMotion('heal', m, 450);
+check('回復: 中間で半回転している(向きがπだけ変わる)',
+  approx(m.rotation.y, Math.PI), `rotY=${m.rotation.y}`);
+check('回復: 中間で両手を前に出す(腕が前に1.0)',
+  approx(m.userData.armL.rotation.x, -1.0) && approx(m.userData.armR.rotation.x, -1.0));
+m = makeMesh({ arms: true });
+runMotion('heal', m, 900);
+check('回復: 1回転しても終わったら向きが元に戻る', m.rotation.y === 0 && m.position.y === 0);
+
+m = makeMesh({ arms: true });
+runMotion('revive', m, 575);
+check('復活: 中間でいちばん大きく跳ぶ(高さ0.46)',
+  approx(m.position.y, 0.46), `y=${m.position.y}`);
+m = makeMesh({ arms: true });
+runMotion('revive', m, 1150);
+check('復活: 終わったら位置・向きが元に戻る', m.position.y === 0 && m.rotation.y === 0);
+
+m = makeMesh({ arms: true });
+runMotion('debuff', m, 450);
+check('デバフ: 中間で後ろに下がり(-0.26)、身を引くように沈む(yがマイナス)',
+  approx(m.position.z, -0.26) && m.position.y < 0, `z=${m.position.z} y=${m.position.y}`);
+check('デバフ: 右腕だけ前に突き出し(前に1.2)、左腕は後ろに引く',
+  approx(m.userData.armR.rotation.x, -1.2) && m.userData.armL.rotation.x > 0,
+  `armR.x=${m.userData.armR.rotation.x} armL.x=${m.userData.armL.rotation.x}`);
+
+m = makeMesh({ arms: true });
+runMotion('taunt', m, 450);
+check('挑発: 腕をバフより広げる(左右に0.65)',
+  approx(m.userData.armL.rotation.z, 0.65) && approx(m.userData.armR.rotation.z, -0.65),
+  `armL.z=${m.userData.armL.rotation.z} armR.z=${m.userData.armR.rotation.z}`);
+
+m = makeMesh({ arms: true, hero: true });
+heroClip = '';
+runMotion('buff', m, 450);
+check('主人公(ブロックヒーロー)は「うなずく」クリップを流し、腕は手で上げない',
+  heroClip === 'emote-yes' && m.userData.armL.rotation.x === 0 && m.userData.armR.rotation.x === 0);
+
+check('モデルが無くても落ちない', (() => { try { motionApi.triggerSupportSkillMotion(null, 'buff'); return true; } catch (e) { return false; } })());
+const bareMesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
+runMotion('heal', bareMesh, 900);
+check('腕ノードの無いモデルでも、回復のあと向きが元に戻る', bareMesh.rotation.y === Math.PI);
+
+/* ---------------------------------------------------------
+   3. 受ける側の反応
+--------------------------------------------------------- */
+console.log('\n[triggerSupportTargetReaction] 受ける側の反応');
+function runReaction(role, mesh, atMs) {
+  frames.length = 0;
+  now = 100000;
+  motionApi.triggerSupportTargetReaction(mesh, role);
+  now = 100000 + atMs;
+  drainOne();
+}
+m = makeMesh();
+runReaction('heal', m, 300);
+check('回復を受ける側は跳ねる(高さ0.18)', approx(m.position.y, 0.18), `y=${m.position.y}`);
+m = makeMesh();
+runReaction('heal', m, 600);
+check('回復の反応は終わったら元の高さに戻る', m.position.y === 0);
+m = makeMesh();
+runReaction('revive', m, 300);
+check('復活の反応は回復より大きく跳ぶ(0.22)', approx(m.position.y, 0.22), `y=${m.position.y}`);
+m = makeMesh();
+runReaction('buff', m, 300);
+check('バフの反応も跳ねる(0.14)', approx(m.position.y, 0.14), `y=${m.position.y}`);
+check('反応はモデルが無くても落ちない', (() => { try { motionApi.triggerSupportTargetReaction(null, 'buff'); return true; } catch (e) { return false; } })());
+
+/* ---------------------------------------------------------
+   4. リング演出
+--------------------------------------------------------- */
+console.log('\n[spawnSupportSkillEffect] リング演出');
+const effectApi = runSlice(
+  between('function spawnSupportSkillEffect', '/** ステージ13限定'),
+  ['spawnSupportSkillEffect'],
+);
+function runEffect(role) {
+  fakeScene.children.length = 0;
+  frames.length = 0;
+  now = 100000;
+  effectApi.spawnSupportSkillEffect(makeMesh(), 'fire', role);
+  return fakeScene.children[0];
+}
+let g = runEffect('buff');
+check('バフ: リングが2重になる(子が2つ)',
+  g && g.children.length === 2, `children=${g ? g.children.length : 'none'}`);
+check('バフのリングは金色(0xffd24a)', g && g.children[0].material.color.getHex() === 0xffd24a);
+g = runEffect('heal');
+check('回復: 光の粒も舞う(リング2つ+粒8つ=子が10つ)',
+  g && g.children.length === 10, `children=${g ? g.children.length : 'none'}`);
+check('回復のリングは水色(0x5be0ff)', g && g.children[0].material.color.getHex() === 0x5be0ff);
+g = runEffect('debuff');
+check('デバフのリングは紫色(0x9a55df)', g && g.children[0].material.color.getHex() === 0x9a55df);
+g = runEffect('revive');
+check('復活: 光の粒も舞う(子が10つ)', g && g.children.length === 10);
+now = 100000 + 450;
+drainOne();
+check('リングは広がる(中間で大きさが1より大きい)', g.scale.x > 1, `scale=${g.scale.x}`);
+now = 100000 + 900;
+drainOne();
+check('900msでリングが消えて何も残らない', fakeScene.children.length === 0);
+
+/* ---------------------------------------------------------
+   5. ボスの「ため」の光
+--------------------------------------------------------- */
+console.log('\n[spawnBossChargeGlow] ため の光');
+const glowApi = runSlice(
+  between('function spawnBossChargeGlow', '/** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。'),
+  ['spawnBossChargeGlow'],
+);
+fakeScene.children.length = 0;
+frames.length = 0;
+now = 100000;
+glowApi.spawnBossChargeGlow(makeMesh(), 'fire');
+g = fakeScene.children[0];
+check('ための光: 足元に光の輪が出る(子が2つ)', g && g.children.length === 2);
+check('ための光: 属性色になる(炎は0xff5522)', g && g.children[0].material.color.getHex() === 0xff5522);
+now = 100000 + 525;
+drainOne();
+check('ための光: 中間で脈打って大きくなる(大きさが1より大きい)', g.scale.x > 1, `scale=${g.scale.x}`);
+now = 100000 + 1050;
+drainOne();
+check('1050msでための光が消えて何も残らない', fakeScene.children.length === 0);
+check('ため中はモデルが無くても落ちない', (() => { try { glowApi.spawnBossChargeGlow(null, 'fire'); return true; } catch (e) { return false; } })());
+
+/* ---------------------------------------------------------
+   6. ボスの待機モーション
+--------------------------------------------------------- */
+console.log('\n[applyBossIdleMotion] ボスの待機モーション');
+const idleApi = runSlice(
+  between('const BOSS_IDLE_STYLES', 'function updateAttackMotions'),
+  ['BOSS_IDLE_STYLES', 'applyBossIdleMotion'],
+);
+const STYLES = idleApi.BOSS_IDLE_STYLES;
+check('ボスの待機の種類がある(9種類)',
+  new Set(Object.values(STYLES)).size === 9, [...new Set(Object.values(STYLES))].join());
+check('主なボスの待機の種類が決まっている',
+  STYLES['ホールケーキ王'] === 'stomp' && STYLES['カニロード'] === 'snap'
+    && STYLES['海の精霊'] === 'float' && STYLES['溶岩ステーキ王'] === 'flare'
+    && STYLES['マスクメロン将軍'] === 'sway' && STYLES['マロンライダー'] === 'gallop'
+    && STYLES['カビカビ船長'] === 'wobble' && STYLES['うに大王'] === 'turn'
+    && STYLES['おにぎりロード'] === 'lord');
+// 1種類の待機を、呼吸の位相を少しずつ進めながら動かして、動きの幅を測る
+function sampleIdle(kind, tremble, from, to, step) {
+  const mesh = makeMesh({ arms: true, legs: true, isBoss: true, bossName: 'テストボス' });
+  mesh.userData.chargeTremble = tremble ? 1 : 0;
+  const ys = [], rotZs = [], rotYs = [], scaleXs = [], scaleYs = [], armXs = [];
+  for (let ph = from; ph <= to; ph += step) {
+    idleApi.applyBossIdleMotion(mesh, 1, ph, kind);
+    ys.push(mesh.position.y); rotZs.push(mesh.rotation.z); rotYs.push(mesh.rotation.y);
+    scaleXs.push(mesh.scale.x); scaleYs.push(mesh.scale.y);
+    armXs.push(mesh.userData.armL.rotation.x);
+  }
+  const range = (arr) => Math.max(...arr) - Math.min(...arr);
+  return { y: range(ys), rotZ: range(rotZs), rotY: range(rotYs), scaleX: range(scaleXs), scaleY: range(scaleYs), armX: range(armXs) };
+}
+const sStomp = sampleIdle('stomp', false, 0, 7, 0.05);
+check('stomp: 重くドスンと跳ねる(上下の幅が0.12以上)', sStomp.y >= 0.12, `y幅=${sStomp.y.toFixed(3)}`);
+const sFloat = sampleIdle('float', false, 0, 7, 0.05);
+check('float: ふわふわ浮く(上下の幅が0.15以上)', sFloat.y >= 0.15, `y幅=${sFloat.y.toFixed(3)}`);
+const sFlare = sampleIdle('flare', false, 0, 7, 0.05);
+check('flare: メラメラと震える(体の伸び縮みの幅が0.08以上)', sFlare.scaleX >= 0.08, `scaleX幅=${sFlare.scaleX.toFixed(3)}`);
+const sSnap = sampleIdle('snap', false, 0, 7, 0.05);
+check('snap: ハサミ・腕を大きく動かす(腕の振り幅が2.0以上)', sSnap.armX >= 2.0, `腕幅=${sSnap.armX.toFixed(3)}`);
+const sSway = sampleIdle('sway', false, 0, 7, 0.05);
+check('sway: 大きく左右に揺れる(傾きの幅が0.3以上)', sSway.rotZ >= 0.3, `rotZ幅=${sSway.rotZ.toFixed(3)}`);
+const sGallop = sampleIdle('gallop', false, 0, 7, 0.05);
+check('gallop: パカパカと2拍子で跳ねる(上下の幅が0.12以上)', sGallop.y >= 0.12, `y幅=${sGallop.y.toFixed(3)}`);
+const sWobble = sampleIdle('wobble', false, 0, 7, 0.05);
+check('wobble: ふらふらとよろける(傾きの幅が0.18以上)', sWobble.rotZ >= 0.18, `rotZ幅=${sWobble.rotZ.toFixed(3)}`);
+const sTurn = sampleIdle('turn', false, 0, 7, 0.05);
+check('turn: 向きを大きく変えてとげを見せる(向きの幅が1.5以上)', sTurn.rotY >= 1.5, `rotY幅=${sTurn.rotY.toFixed(3)}`);
+const sLord = sampleIdle('lord', false, 0, 7, 0.05);
+check('lord: 巨体の呼吸で胸が大きくふくらむ(縦の伸び縮みの幅が0.06以上)', sLord.scaleY >= 0.06, `scaleY幅=${sLord.scaleY.toFixed(3)}`);
+check('種類ごとに動きが違う(turnは向きだけ、swayは傾きだけが大きい)',
+  sTurn.rotY > sSway.rotY && sSway.rotZ > sTurn.rotZ,
+  `turn rotY=${sTurn.rotY.toFixed(2)} rotZ=${sTurn.rotZ.toFixed(2)} / sway rotY=${sSway.rotY.toFixed(2)} rotZ=${sSway.rotZ.toFixed(2)}`);
+// ための震え: 同じ位相で震えあり・なしを比べて、震えだけの差が出るか見る
+const plain = sampleIdle('stomp', false, 0, 0.5, 0.002);
+const trem = sampleIdle('stomp', true, 0, 0.5, 0.002);
+check('ための震え: chargeTremble が立っていると傾きの幅が大きくなる',
+  trem.rotZ > plain.rotZ + 0.01, `震えなし=${plain.rotZ.toFixed(3)} 震えあり=${trem.rotZ.toFixed(3)}`);
+
+/* ---------------------------------------------------------
+   7. ボスの「ため」(battle-ui.ts の中身)
+--------------------------------------------------------- */
+console.log('\n[performBossUltimateCore] ための大きさ');
+const uiSrc = read('js/battle-ui.ts');
+check('ためでボスが1.20倍まで大きくなる(従来の1.08倍より大きい)',
+  /chargeScale = 1 \+ 0\.2 \* eased/.test(uiSrc));
+check('ための間、ボスが震える合図(chargeTremble)が立つ',
+  /chargeTremble = 1/.test(uiSrc));
+check('ための終わり(3か所)で震えが消える',
+  (uiSrc.match(/chargeTremble = 0/g) || []).length >= 3, `消す場所=${(uiSrc.match(/chargeTremble = 0/g) || []).length}`);
+check('ための光(spawnBossChargeGlow)をためと一緒に呼ぶ',
+  /spawnBossChargeGlow\(mesh, bossElement2\)/.test(uiSrc));
+
+/* ---------------------------------------------------------
+   8. いやしの泉(main.ts の中身)
+--------------------------------------------------------- */
+console.log('\n[playSpringHealMotion] 泉の腕の向き');
+const mainSrc = read('js/main.ts');
+check('泉の回復は両腕を前に上げる(xで-1.15)',
+  /leftBase\.x - 1\.15 \* lift/.test(mainSrc) && /rightBase\.x - 1\.15 \* lift/.test(mainSrc));
+check('泉の回復で腕が体を突き抜ける向き(±2.45)が残っていない',
+  !/2\.45 \* lift/.test(mainSrc));
+check('泉の回復は腕を外側へ少しだけ開く(左+0.28・右-0.28)',
+  /leftBase\.z \+ 0\.28 \* lift/.test(mainSrc) && /rightBase\.z - 0\.28 \* lift/.test(mainSrc));
+
+console.log(`\nPassed: ${passed}, Failed: ${failed}`);
+process.exit(failed ? 1 : 0);

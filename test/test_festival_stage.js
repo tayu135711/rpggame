@@ -26,7 +26,7 @@ function makeEnv(fixedDay) {
   };
   if (fixedDay) { const RealDate = Date; ctx.Date = function () { return new RealDate(fixedDay + 'T12:00:00'); }; }
   ctx.window = ctx;
-  ctx.window.playerInventory = { potion: 0, mpPotion: 0, revive: 0 };
+  ctx.consumables = { potion: 0, mpPotion: 0, revive: 0 };
   ctx.window.playerEquipInventory = [];
   ctx.window.coins = 0;
   ctx.window.showToast = (m) => toasts.push(m);
@@ -56,7 +56,7 @@ console.log('--- おまつり屋台通り ---');
   const before = ctx.nutrientBuffer.length;
   check('お題の栄養がそろえば わたせる', ev(`serveFestivalStall("${id}")`) === true);
   check('わたした栄養だけが消費され、ほかの栄養は残る', ctx.nutrientBuffer.length === before - 2);
-  check('ごほうびがもらえる(コイン/アイテム)', ctx.coins > 0 || ctx.window.playerInventory.potion > 0 || ctx.window.playerInventory.mpPotion > 0 || ctx.window.playerInventory.revive > 0);
+  check('ごほうびがもらえる(コイン/アイテム)', ctx.coins > 0 || ctx.consumables.potion > 0 || ctx.consumables.mpPotion > 0 || ctx.consumables.revive > 0);
   ctx.nutrientBuffer.push(...need);
   check('同じ屋台は1日1回まで', ev(`serveFestivalStall("${id}")`) === false);
   check('きょうの休みの屋台には わたせない', (() => {
@@ -79,7 +79,7 @@ console.log('--- おまつり屋台通り ---');
   const stall = ev('getFestivalTodayStalls().filter(s => s.need !== "balanced")[0]');
   ctx.nutrientBuffer.push(...stall.need);
   ev(`serveFestivalStall("${stall.id}")`);
-  check('スタンプ5こで特別ごほうび(HPポーション×3)がもらえ、一度だけ', ctx.window.playerInventory.potion >= 3 && ev('getFestivalSaveState().claimedStamps').includes(5));
+  check('スタンプ5こで特別ごほうび(HPポーション×3)がもらえ、一度だけ', ctx.consumables.potion >= 3 && ev('getFestivalSaveState().claimedStamps').includes(5));
 }
 {
   // バランス屋台が営業している日を探して、その日に固定して検証する
@@ -131,7 +131,7 @@ console.log('--- おまつり屋台通り ---');
   // growth: 6 -> 2スタンプ
   // total: 7スタンプ, 100G
   check('旧実りがスタンプとコインに換算される', res.stamps === 7 && res.coins === 100 && ev('getFestivalSaveState().totalServed') === 7 && ctx.coins === 100);
-  check('スタンプ5こ報酬(HPポーション×3)が自動で受取済みになる', ev('getFestivalSaveState().claimedStamps').includes(5) && ctx.window.playerInventory.potion >= 3);
+  check('スタンプ5こ報酬(HPポーション×3)が自動で受取済みになる', ev('getFestivalSaveState().claimedStamps').includes(5) && ctx.consumables.potion >= 3);
   check('旧実りの在庫は0になり二重移行されない', ctx.compostOld.berries === 0 && ctx.compostOld.nuts === 0 && ev('migrateHarvestToFestival(compostOld)').stamps === 0);
 }
 

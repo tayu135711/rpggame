@@ -651,6 +651,8 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
+    // 2026/12/03 追加(バグ修正の弾・B4): おこりの味方はこうげき力が上がる(既定1.3倍)。
+    if ((f.angerTurns || 0) > 0) dmg = Math.round(dmg * (f.angerAtkMult ?? 1.3));
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
     if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(f));
     dmg = Math.round(dmg * affinity * stab * cappedComboMult);
@@ -833,6 +835,11 @@ function applyNutrientComboEffects(
         weakExtra = '＆敵を足止め！';
       }
       msgs.push(`💥弱点ヒット！ ${weakNameJa}が刺さって +${bonusDmg}ダメージ${weakExtra}`);
+      // 2026/12/04 追加(段階1・案4): 初めて弱点を突いた瞬間に、弱点説明の残りを一度だけ出す。
+      // 中身はトースト表示で、ターン進行は止めない(stomach.ts の maybeShowWeaknessHitTip)。
+      if (typeof window !== 'undefined' && typeof (window as any).maybeShowWeaknessHitTip === 'function') {
+        (window as any).maybeShowWeaknessHitTip();
+      }
     }
   }
 
@@ -894,7 +901,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // 2026/12/02 追加(技ログ): 連携攻撃の開始を控える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogCoopStart === 'function') window.skillLogCoopStart(isCombo ? comboPlan.name : '連携攻撃', comboPlan);
   if (isCombo) {
-    log(`<b>そうこうげき！ 【${comboPlan.name}】発動！ (${comboPlan.desc})</b>`);
+    log(`<b>そうこうげき！ 【${escapeHtml(comboPlan.name)}】発動！ (${comboPlan.desc})</b>`);
   } else {
     log(`<b>そうこうげき！ ${nutrientName}の力で ${elementName}の 連携攻撃！</b>`);
   }
@@ -993,7 +1000,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       // 2026/12/03 追加(cn): 前の突撃で的が倒れていたら、ここで生存者へ乗り換える。
       retargetCoopIfNeeded();
       if (row.blocked) {
-        log(`<span style="color:#a08a3a;">${row.fighter.name}は ${row.note}</span>`);
+        log(`<span style="color:#a08a3a;">${escapeHtml(row.fighter.name)}は ${row.note}</span>`);
         return;
       }
       target.hp -= row.dmg;

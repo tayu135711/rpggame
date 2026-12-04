@@ -327,6 +327,9 @@ function setupStage1Floor1(): void {
     if (typeof spawnStageMonsterDialogues === 'function') {
       spawnStageMonsterDialogues(1, grid, cols, rows, usedCells);
     }
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(1, 0);
   });
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1FloorOneSmell) {
@@ -335,8 +338,17 @@ function setupStage1Floor1(): void {
         // 2026/12/03 追加: 弱点の説明フェーズ(初回のみ)。匂いの会話の直後に続け、
         // 最初の戦闘の前に「不足しがちな栄養 = 弱点」のルールを教える。
         // 匂いの会話を見終わっている既存セーブでも、完了コールバック経由で一度だけ流れる。
+        // 2026/12/04 変更(段階1・案4): 2行版を見た人だけ seenWeaknessExplainerV2 を立てる。
+        // 初めて弱点を突いたときの補足(weaknessHitTip)は、このフラグがある人だけに出す。
+        // 旧5行版を見た既存セーブ(seenWeaknessExplainer のみ)には補足を出さないので、
+        // 説明が二重になることはない。showDialogueOnce は既出だと即コールバックするので、
+        // 判定は呼び出し前の状態で控えておく。
         if (window.STORY.weaknessExplainer) {
-          window.showDialogueOnce('seenWeaknessExplainer', window.STORY.weaknessExplainer);
+          const flags = (window as any).storyFlags;
+          const alreadySeenExplainer = !!(flags && flags.seenWeaknessExplainer);
+          window.showDialogueOnce('seenWeaknessExplainer', window.STORY.weaknessExplainer, () => {
+            if (!alreadySeenExplainer && flags) flags.seenWeaknessExplainerV2 = true;
+          });
         }
       }), 400);
     }

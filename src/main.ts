@@ -21,16 +21,19 @@ const legacyScripts = [
   'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',
   'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-event-wreck.ts', 'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts', 'js/models-enemy-types.ts', 'js/story-entrance.ts',
   'js/knowledge.ts', 'js/maze-render.ts', 'js/maze-generate.ts',
+  'js/hidden-rooms.ts', // 2026/12/03 追加: 隠し部屋（第16弾）。maze-generate.ts の後（壁・宝箱・敵の出現関数を使う）
   'js/maze-stage1.ts', 'js/maze-stage2.ts', 'js/maze-stage3.ts',
   'js/maze-stage4.ts', 'js/maze-stage5.ts', 'js/maze-stage6.ts',
   'js/maze-stage7.ts', 'js/maze-stage8.ts', 'js/maze-stage9.ts',
   'js/maze-stage10.ts', 'js/maze-stage11.ts', 'js/maze-stage12.ts',
-  'js/maze-stage13.ts', 'js/maze-stage14-16.ts', 'js/ending.ts', 'js/mold-chase.ts', 'js/village-town.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
+  'js/maze-stage13.ts', 'js/maze-stage14-16.ts', 'js/ending.ts', 'js/mold-chase.ts', 'js/parasite-appearances.ts', // 2026/12/04 追加(ec): 寄生虫のストーリー登場(ステージ4・9・12)
+  'js/village-town.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
   // 2026/09/28 追加: お絵かきイベント/おえかき小屋(character-draw.ts)。ここに無いと、
   // index.html側のscriptタグ(コメントアウト済み)ではなくこの一覧が実際の読み込み経路のため、
   // 本番では機能ごと未ロードになる。island-scene.ts/save.tsより前(依存: party.ts/story.ts/config.ts)。
   'js/character-draw.ts',
-  'js/island-scene.ts', 'js/island-life.ts', 'js/island-compost.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/event-stage.ts', 'js/festival-stage.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/login-bonus.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
+  'js/weather-time.ts',
+  'js/island-scene.ts', 'js/island-life.ts', 'js/island-compost.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/fishing-tournament.ts', 'js/boss-rush.ts', 'js/island-stage.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/event-stage.ts', 'js/festival-stage.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/login-bonus.ts', 'js/battle-scene.ts', 'js/battle-camera.ts',
   'js/battle-effects.ts', 'js/battle-ui.ts', 'js/battle-commands.ts',
   // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる
   'js/battle-coop.ts',
@@ -189,8 +192,11 @@ document.addEventListener('keydown', (event) => {
     ['dex-modal', 'btn-dex-close'],
     ['dex-viewer-modal', 'btn-dex-viewer-close'],
     ['shop-quiz-modal', 'btn-shop-quiz-close'],
-    ['fishing-ring-modal', 'btn-fish-ring-close'],
     ['fish-catch-modal', 'btn-fish-catch-close'],
+    // 2026/12/03 整理(E-02): fishing-ring-modal はここに入れない。あわせのリングは
+    // Zキーだけの制限時間つき操作で閉じるボタンが無く、Escapeで隠すだけだと
+    // 制限時間タイマーや fishingState='bite' が残って釣りが壊れる。
+    // 中断は桟橋から離れたときの cancelFishing() が担う(モーダルごと片付ける)。
   ];
   for (const [panelId, buttonId] of closeButtonIds) {
     if (!panelId || !buttonId) continue;

@@ -94,12 +94,12 @@ function run(world, seconds, dtMs = 16) {
 const maze = read('js/maze-stage14-16.ts');
 const gen = read('js/maze-generate.ts');
 const story = read('js/story.ts');
-const fnStart = maze.indexOf('function spawnStage16NextBoss');
-const fnBody = maze.slice(fnStart, maze.indexOf('/** 最後の1体を倒したあと', fnStart));
-check('追跡はぷくぷく菌王(連戦の2番目)の前だけで走る', /stage16ChainIdx !== 2/.test(fnBody) && /runMoldChase/.test(fnBody));
-check('追跡の結果でボスの強化倍率を作り、spawnBoss へ渡す', /moldChaseBossBoost\(r\.hits\)/.test(fnBody) && /spawnBoss\(0, -5, idx, boost\)/.test(fnBody));
-check('新鮮な食べ物の数でパーティが回復する', /healPartyOnEat\(moldChaseHealRatio\(r\.fresh\)\)/.test(fnBody));
-check('追跡が無い環境(関数が無い)でも従来どおりボスが出る', /typeof runMoldChase !== 'function'\) \{ spawn\(\); return; \}/.test(fnBody));
+// 2026/12/04 変更(eb): ステージ16の連戦が廃止され、追跡はどのステージの流れにも
+// 組み込まれなくなった。モジュール自体は再利用できるように残してある。
+check('追跡は今のステージ16/17の流れには組み込まれていない(未配線)', !/runMoldChase/.test(maze));
+check('連戦の次ボス関数(spawnStage16NextBoss)はもう無い', !maze.includes('spawnStage16NextBoss'));
+check('モジュール自体は残っている(再利用のため)', /function runMoldChase/.test(src) && /function moldChaseBossBoost/.test(src) && /function moldChaseHealRatio/.test(src));
+check('ステージ16のボスはテーマ表の 龍のひげ飴の精(通常の spawnBoss 経路)', maze.includes("bossName: '龍のひげ飴の精'"));
 check('spawnBoss は強化なしなら従来どおりの値', /const hpBoost = \(boost && boost\.hpMult > 0\) \? boost\.hpMult : 1;/.test(gen) && /baseType\.baseHp \* hpMult \* hpBoost/.test(gen));
 check('追いついた時の会話(KinPhase2Caught)がある', /stage16KinPhase2Caught:/.test(story));
 check('ぷくぷく菌王の変身の描写は、追いついたあとの会話へ移した', !/stage16KinPhase2: \[[\s\S]*?ふくらみ[\s\S]*?\],\n  \/\/ 2026\/12\/02/.test(story));

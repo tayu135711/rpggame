@@ -87,7 +87,7 @@ function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
     eye.position.set(ex, 0.98, 0.68);
     g.add(eye);
     const hl = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    hl.position.set(ex + 0.02, 1.0, 0.71);
+    hl.position.set(ex + 0.02, 1.0, 0.725); // 2026/12/03 修正(du): 目の表面に載せる
     g.add(hl);
   });
 
@@ -198,9 +198,90 @@ function buildStage12Mimic() {
   }
   [-0.28, 0.28].forEach(x => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), eyeMat);
-    eye.position.set(x, 1.02, 0.18);
+    eye.position.set(x, 1.02, 0.48); // 2026/12/03 修正(du): フタの前面(z=0.48)の前に出す
     g.add(eye);
   });
+  return g;
+}
+
+/**
+ * 2026/12/03 追加(db): あほなミミック。普通のミミックと同じ宝箱の体だが、
+ * 目がちぐはぐ(左だけ大きい)で舌をべろっと出していて、頭の横に汗マークがついている。
+ * 頭上の「？」マーカーと合わせて、普通のミミックと見分けられる。
+ */
+function buildSillyMimic() {
+  const g = buildChest();
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x170d18 });
+  const toothMat = new THREE.MeshStandardMaterial({ color: 0xffe8c4, flatShading: true });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3e62 });
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.28, 0.08), mouthMat);
+  mouth.position.set(0, 0.52, 0.5);
+  g.add(mouth);
+  for (let i = 0; i < 7; i++) {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 5), toothMat);
+    tooth.position.set(-0.36 + i * 0.12, 0.66, 0.54);
+    tooth.rotation.x = Math.PI;
+    g.add(tooth);
+  }
+  // ちぐはぐな目: 左だけ大きく、右は小さく少し下げる
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
+  eyeL.position.set(-0.28, 1.04, 0.48); // 2026/12/03 修正(du): フタの前面に出す
+  g.add(eyeL);
+  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+  eyeR.position.set(0.28, 0.98, 0.48);
+  g.add(eyeR);
+  // 舌をべろっと出している
+  const tongueMat = new THREE.MeshStandardMaterial({ color: 0xff8fb0, flatShading: true });
+  const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.06), tongueMat);
+  tongue.position.set(0.12, 0.34, 0.52);
+  tongue.rotation.z = -0.15;
+  g.add(tongue);
+  // 汗マーク(あわてている)
+  const sweatMat = new THREE.MeshBasicMaterial({ color: 0x7dd7ff });
+  const sweat = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), sweatMat);
+  sweat.position.set(0.62, 1.12, 0.48); // 2026/12/03 修正(du): フタの前面に出す
+  sweat.scale.set(1, 1.4, 1);
+  g.add(sweat);
+  return g;
+}
+
+/**
+ * 2026/12/03 追加(dq): 板チョコ。迷宮のチョコの壁に擬態して、近づくと飛び出す敵。
+ * チョコの板そのものの姿で、前面に2列×3段の区切り(かけら)と目・口がついている。
+ * 目・口は前面の表面より前に出す(埋もれないように)。手足は付けない(limbPolicyForで'none')。
+ */
+function buildChocoBar() {
+  const g = new THREE.Group();
+  const slabMat = new THREE.MeshStandardMaterial({ color: 0x5d3828, flatShading: true, roughness: 0.7 });
+  const segMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, flatShading: true, roughness: 0.6 });
+  // 板本体: 幅1.1・高さ1.4・厚さ0.32。地面に立つよう中心を y=0.7 にする
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 0.32), slabMat);
+  slab.position.set(0, 0.7, 0);
+  g.add(slab);
+  // 区切り: 前面に2列×3段の盛り上がったかけら(前面 z=0.16 より前に出す)
+  for (const sx of [-0.26, 0.26]) {
+    for (const sy of [0.32, 0.7, 1.08]) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.06), segMat);
+      seg.position.set(sx, sy, 0.19);
+      g.add(seg);
+    }
+  }
+  // 目: 上段のかけらの上。白目＋黒い瞳をかけらの前面(0.22)より前に出す
+  const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  [-0.26, 0.26].forEach(x => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeWhiteMat);
+    eye.position.set(x, 1.08, 0.26);
+    g.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), pupilMat);
+    pupil.position.set(x, 1.08, 0.33);
+    g.add(pupil);
+  });
+  // 口: 下段と中段のあいだのすき間(板の前面)に、少し前に出す
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x2a1408 });
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.04), mouthMat);
+  mouth.position.set(0, 0.5, 0.19);
+  g.add(mouth);
   return g;
 }
 

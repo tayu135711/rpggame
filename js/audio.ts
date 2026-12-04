@@ -223,18 +223,6 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   // 迷路・図鑑で呼ばれていたが本体が無かったもの
   pickup() { beep(jitterFreq(880, 0.03), 0.06, 'triangle', 0.13); beep(jitterFreq(1175, 0.03), 0.09, 'triangle', 0.12, 0.05); },
-  // 2026/12/02 追加: ステージ11のホラー演出用(新しいmp3は使わない。beep/noiseBurstで作る)
-  /** 短いささやき声のような、かすかな息の音 */
-  whisper() {
-    noiseBurst(0.35, 1800, 700, 'bandpass', 0.045);
-    noiseBurst(0.3, 900, 500, 'bandpass', 0.04, 0.18);
-    beep(jitterFreq(1150, 0.1), 0.12, 'sine', 0.02, 0.05);
-  },
-  /** 心臓の鼓動(ドッ・ドッと2回) */
-  heartbeat() {
-    beep(55, 0.14, 'sine', 0.5);
-    beep(48, 0.12, 'sine', 0.4, 0.16);
-  },
   select() { beep(jitterFreq(520, 0.03), 0.06, 'triangle', 0.12); },
   warp()   { sweep(300, 1400, 0.35, 'sine', 0.14); sweep(1400, 300, 0.3, 'triangle', 0.1, 0.3); },
   // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。移動中に一定間隔で鳴らす、
@@ -270,6 +258,26 @@ const SFX: Record<string, (...args: any[]) => void> = {
     sweep(1568, 3136, 0.16, 'sine', 0.13);
     [2093, 2637, 3136].forEach((f, i) => beep(f, 0.14, 'sine', 0.11, 0.07 + i * 0.055));
     beep(4186, 0.3, 'sine', 0.05, 0.26);
+  },
+  // 2026/12/03 追加(dh): 動くチョコ壁の音。rumble=壁が上がる前の「ゴゴゴ」という地鳴り(警告用)。
+  // thud=壁がせり上がりきった瞬間の「ドンッ」。どちらも低い音だけにして、戦闘の音と区別する。
+  chocoRumble() {
+    noiseBurst(0.55, 320, 70, 'lowpass', 0.16);
+    sweep(jitterFreq(90, 0.08), 52, 0.5, 'triangle', 0.13);
+  },
+  chocoThud() {
+    noiseBurst(0.16, 700, 180, 'lowpass', 0.22);
+    sweep(jitterFreq(140, 0.06), 58, 0.14, 'triangle', 0.22);
+  },
+  // 2026/12/03 追加(dj): 驚き要素5つの音。surprisePop=壁が剥がれる・大群が現れる・
+  // 偽の出口が消えるときの「ポンッ」。pitfallFall=落とし穴に落ちるときの「ヒュ〜ッ」。
+  surprisePop() {
+    sweep(320, 980, 0.12, 'sine', 0.15);
+    beep(1250, 0.09, 'sine', 0.1, 0.1);
+  },
+  pitfallFall() {
+    sweep(920, 170, 0.55, 'sine', 0.14);
+    beep(88, 0.16, 'sine', 0.2, 0.55);
   },
   gacha()       { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
   // ガチャの「タメ」演出用(2026/08/15追加・仕様会議⑩): ★の数が多いほど、駆け上がる音の
@@ -508,10 +516,8 @@ function setAudioVolumes(next: { bgm?: number; sfx?: number }): void {
   } catch { /* localStorage不可環境でもゲーム音は使える */ }
   const activeEl = getBgmEl();
   if (activeEl) activeEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
-  window.audioVolumes = { bgm: bgmVolume, sfx: sfxVolume };
 }
 window.setAudioVolumes = setAudioVolumes;
-window.audioVolumes = { bgm: bgmVolume, sfx: sfxVolume };
 
 
 // 2026/09/16 追加: 「ハプティクス(振動)が一切無い」との指摣を受けて追加。

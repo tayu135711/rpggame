@@ -1,8 +1,8 @@
 /* ---------------------------------------------------------
    学びの回廊 (2026/08/04 追加。16シート参照 / 2026/08/10 3Dアリーナ版に差し替え)
-   神社アリーナ(setupShrineArena)を3体分歩いてくぐり、鳥居ごとに3択クイズに挑戦する。
-   3問とも正解すると本殿が輝いてガチャ機が解放され、正解数が足りなくても
-   参加賞としてそうびが手に入る。
+   神社アリーナ(setupShrineArena)を3体分歩いてくぐり、鳥居ごとに4択クイズに挑戦する。
+   3問とも正解すると本殿が輝いてコイン120枚がもらえ、正解数が足りなくても
+   正解数×30コイン（最低30枚）がもらえる。
 --------------------------------------------------------- */
 function updateCorridorHint(visible: boolean) {
   const el = document.getElementById('corridor-talk-hint')!;
@@ -35,6 +35,13 @@ function quizContentHtml(content?: string): string {
   return `<span class="quiz-content" style="display:block; margin-top:6px; font-size:var(--fs-xs); line-height:1.55; font-weight:700; opacity:0.92;">${escapeHtml(content)}</span>`;
 }
 window.quizContentHtml = quizContentHtml;
+
+/** クイズの問題文の問いかけ行(2026/12/03 追加 co)。問題文が説明文のままでも「何についての話か」と分かるように、回廊・ショップのクイズで共通表示する */
+const QUIZ_QUESTION_PROMPT = 'この説明は、何についての話でしょう？';
+function quizQuestionHtml(question: string): string {
+  return `<span class="quiz-prompt">${escapeHtml(QUIZ_QUESTION_PROMPT)}</span><span class="quiz-question-text">${escapeHtml(question)}</span>`;
+}
+window.quizQuestionHtml = quizQuestionHtml;
 
 function corridorGuideActive(): boolean {
   return typeof storyFlags !== 'undefined' && !storyFlags.seenCorridorTutorial;
@@ -118,9 +125,11 @@ function openShrineQuiz(questionIdx: number) {
   gateNoEl.innerHTML = dots.map(state => `<span class="shrine-gate-dot ${state}"></span>`).join('');
 
   titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
-  qEl.textContent      = quiz.question;
+  // 2026/12/03 追加(co): 問題文の前に問いかけ行を出す(問題文自体は説明文のまま)。
+  qEl.innerHTML      = quizQuestionHtml(quiz.question);
   resultEl.style.display  = 'none';
   nextBtn.style.display   = 'none';
+  nextBtn.textContent     = 'つぎへ'; // 掲示板クイズで「とじる」に書き換わっている場合があるため戻す
   optsEl.style.display    = 'grid';
   optsEl.innerHTML = quiz.options.map((opt: any, i: number) =>
     `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
@@ -129,7 +138,7 @@ function openShrineQuiz(questionIdx: number) {
 
   // 初回だけ: 最初のクイズで「こたえを選ぶ」場所を指で示す(2026/10/07 追加)
   if (questionIdx === 0 && corridorGuideActive()) {
-    if (typeof showToast === 'function') showToast('3もん ぜんぶ せいかいすると ガチャが まわせるよ！');
+    if (typeof showToast === 'function') showToast('3もん ぜんぶ せいかいすると コインが もらえるよ！');
     corridorGuideShow('answer');
   }
 

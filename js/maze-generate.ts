@@ -433,7 +433,7 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
 }
 
 /**
- * 取り外し可能な壁セグメント (2026/08/04 追加: ステージ6の「釣りゲート」用)。
+ * 取り外し可能な壁セグメント (2026/08/04 追加: ステージ4・6・7の「釣りゲート」用)。
  */
 function addRemovableWallSegment(cx: number, cz: number, width: number, depth: number): MazeRemovableWallHandle {
   if (mazeThemeNeedsColorRefresh) {
@@ -460,6 +460,1270 @@ function removeRemovableWallSegment(handle: MazeRemovableWallHandle): void {
   if (window.scene) window.scene.remove(handle.mesh);
   mazeWallMeshes    = mazeWallMeshes.filter(m => m !== handle.mesh);
   mazeWallColliders = mazeWallColliders.filter(c => c !== handle.collider);
+}
+
+/* =========================================================
+   動くチョコ壁 (2026/12/03 追加 dh: 第13弾)
+   脅かし要素。迷宮の通路の狭所に、床からせり上がるチョコレートの壁を置く。
+   壁は決まったサイクルで上下する(開いている→警告(震える+ゴゴゴ音)→せり上がる→
+   閉じている→下がる)。閉じている間は通路が塞がるが、必ずまた開くので詰まらない。
+   壁が上がるときにプレイヤーが重なっていたら、ダメージ無しで通路方向へ押し出す
+   (理不尽な死にしないため)。敵は当たり判定で止まるだけ。
+   見た目は迷宮の壁と同じ作り(createMazeWallSegmentMesh: テーマの形＋wallMat)に、
+   チョコの天板と床の溝(壁が出てくる場所の目印)を足したもの。
+   配置は resetExploration() から spawnMovingChocolateWallsForStage() が呼ぶ。
+   壁の決定は決定的(ステージ番号とフロア回数からの計算)で、シード付き乱数を
+   消費しない。乱数の流れを変えて既存の宝箱・敵の配置をずらさないため。
+--------------------------------------------------------- */
+
+/** 動くチョコ壁を置くステージ。ステージ1はチュートリアルなので置かない。
+ *  4・9・10・12は resetExploration() を通らない別形式のマップなので対象外。 */
+const MOVING_CHOCO_WALL_STAGES: number[] = [2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16];
+/** 1フロアに置く壁の数(脅かしのスパイス。障害物コースにしないため1つだけ) */
+const MOVING_CHOCO_WALL_COUNT_PER_FLOOR = 1;
+/** サイクルの各フェーズの長さ(ms)。開いている時間は、プレイヤーが通るのに十分な長さにする
+ *  (1マス=5を速度4.8で通るのに約1.1秒。開き2600ms＋警告900msで約3.5秒の猶予)。 */
+const MOVING_CHOCO_WALL_DOWN_MS = 2600; // 開いている(床下)
+const MOVING_CHOCO_WALL_WARN_MS = 900;  // 警告(少しだけ顔を出して震える＋ゴゴゴ音)
+const MOVING_CHOCO_WALL_MOVE_MS = 600;  // 上がる/下がる時間
+const MOVING_CHOCO_WALL_UP_MS   = 2400; // 閉じている(最後の500msは震えて下がる合図)
+const MOVING_CHOCO_WALL_WARN_BEFORE_LOWER_MS = 500;
+const MOVING_CHOCO_WALL_CYCLE_MS =
+  MOVING_CHOCO_WALL_DOWN_MS + MOVING_CHOCO_WALL_WARN_MS + MOVING_CHOCO_WALL_MOVE_MS
+  + MOVING_CHOCO_WALL_UP_MS + MOVING_CHOCO_WALL_MOVE_MS; // 7100
+/** 当たり判定が出る上がり具合。せり上がり途中の低いうちはすり抜けられる */
+const MOVING_CHOCO_WALL_COLLIDER_FRACTION = 0.35;
+/** 警告フェーズで床から顔を出す高さの割合(壁の高さの8%≒0.26。チョコの先端が見える) */
+const MOVING_CHOCO_WALL_WARN_PEEK = 0.08;
+/** チョコの天板と床の溝の色(ダークチョコ／ミルクチョコ) */
+const MOVING_CHOCO_WALL_CAP_COLOR = 0x7b4a21;
+const MOVING_CHOCO_WALL_GROOVE_COLOR = 0x3a1c0c;
+
+interface MovingChocolateWall {
+  group: any;
+  mesh: any;
+  groove: any;
+  collider: MazeWallCollider;
+  colliderActive: boolean;
+  x: number;
+  z: number;
+  /** 通路の方向。'x'=東西の通路(壁は南北に伸びる)、'z'=南北の通路(壁は東西に伸びる) */
+  axis: 'x' | 'z';
+  wallH: number;
+  /** サイクル内の経過時間(ms)。updateMovingChocolateWalls() が dt で進める */
+  t: number;
+  phase: string;
+  fraction: number;
+  introToastShown: boolean;
+  shoveToastShown: boolean;
+}
+
+let movingChocolateWalls: MovingChocolateWall[] = [];
+/** フロア回数(決定的な壁の選択に使う。ステージが変わったら0に戻る) */
+let movingChocoWallFloorCounter = 0;
+let movingChocoWallLastStageNo: number | null = null;
+
+/** サイクル内の時刻 tMs でのフェーズと上がり具合を返す(純粋関数。テスト用)。 */
+function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number; shaking: boolean } {
+  const cycle = MOVING_CHOCO_WALL_CYCLE_MS;
+  const t = ((tMs % cycle) + cycle) % cycle;
+  const downEnd = MOVING_CHOCO_WALL_DOWN_MS; // 2600
+  const warnEnd = downEnd + MOVING_CHOCO_WALL_WARN_MS; // 3500
+  const riseEnd = warnEnd + MOVING_CHOCO_WALL_MOVE_MS; // 4100
+  const upEnd = riseEnd + MOVING_CHOCO_WALL_UP_MS; // 6500
+  if (t < downEnd) return { phase: 'down', fraction: 0, shaking: false };
+  if (t < warnEnd) return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK, shaking: true };
+  if (t < riseEnd) return { phase: 'rising', fraction: (t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false };
+  if (t < upEnd) return { phase: 'up', fraction: 1, shaking: t >= upEnd - MOVING_CHOCO_WALL_WARN_BEFORE_LOWER_MS };
+  return { phase: 'lowering', fraction: 1 - (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false };
+}
+
+/** 上がり具合 fraction のときに当たり判定があるか */
+function movingChocoWallColliderActive(fraction: number): boolean {
+  return fraction >= MOVING_CHOCO_WALL_COLLIDER_FRACTION;
+}
+
+/** 動くチョコ壁を1つ置く。(cx, cz) は壁の中心。axis は通路の方向。
+ *  壁は下がった状態(床下)から始める。コライダーは最初は出さない。 */
+function spawnMovingChocolateWall(cx: number, cz: number, axis: 'x' | 'z', startTms: number): MovingChocolateWall | null {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (!scene) return null;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
+
+  const group = new THREE.Group();
+  group.position.set(cx, -wallH, cz); // 下がった状態から始める(床下に隠れている)
+  // 本体は迷宮の壁と同じ作り(テーマの形＋wallMat)。通路が東西なら壁は南北に伸びる。
+  const mesh = axis === 'x'
+    ? createMazeWallSegmentMesh(wallThick, wallH, cell)
+    : createMazeWallSegmentMesh(cell, wallH, wallThick);
+  // テーマのジオメトリは y=0〜wallH、フォールバックの Box は -wallH/2〜wallH/2。
+  // どちらも床(0)から立ち上がる形にそろえる(警告の「顔出し」の高さを同じにするため)。
+  if (mesh.geometry && mesh.geometry.type === 'BoxGeometry') mesh.position.y = wallH / 2;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+
+  // チョコの天板(壁の上端にのせるミルクチョコ色の帯。動く壁だと分かる目印)
+  const capMat = new THREE.MeshStandardMaterial({ color: MOVING_CHOCO_WALL_CAP_COLOR, flatShading: true, roughness: 0.7 });
+  const capLen = cell + 0.12;
+  const cap = new THREE.Mesh(
+    axis === 'x'
+      ? new THREE.BoxGeometry(wallThick + 0.18, 0.42, capLen)
+      : new THREE.BoxGeometry(capLen, 0.42, wallThick + 0.18),
+    capMat);
+  cap.position.y = wallH - 0.21;
+  cap.castShadow = true;
+  group.add(cap);
+
+  // 床の溝(壁が出てくる場所の目印。壁が下がっている間だけ見える)
+  const grooveMat = new THREE.MeshStandardMaterial({ color: MOVING_CHOCO_WALL_GROOVE_COLOR, flatShading: true, roughness: 1 });
+  const groove = new THREE.Mesh(
+    axis === 'x'
+      ? new THREE.BoxGeometry(wallThick + 0.5, 0.06, cell + 0.1)
+      : new THREE.BoxGeometry(cell + 0.1, 0.06, wallThick + 0.5),
+    grooveMat);
+  groove.position.set(cx, 0.04, cz);
+  groove.receiveShadow = true;
+
+  const halfT = wallThick / 2;
+  const halfC = cell / 2;
+  const collider: MazeWallCollider = axis === 'x'
+    ? { minX: cx - halfT, maxX: cx + halfT, minZ: cz - halfC, maxZ: cz + halfC }
+    : { minX: cx - halfC, maxX: cx + halfC, minZ: cz - halfT, maxZ: cz + halfT };
+
+  const wall: MovingChocolateWall = {
+    group, mesh, groove, collider, colliderActive: false,
+    x: cx, z: cz, axis, wallH,
+    t: startTms, phase: 'down', fraction: 0,
+    introToastShown: false, shoveToastShown: false,
+  };
+  scene.add(group);
+  scene.add(groove);
+  stageDecorations.push(group);
+  stageDecorations.push(groove);
+  movingChocolateWalls.push(wall);
+  return wall;
+}
+
+/** 壁の当たり判定に重なったプレイヤーを、通路方向へ押し出す(ダメージ無し)。
+ *  壁がせり上がる瞬間にプレイヤーが上に立っていたときの、挟み込み防止。 */
+function shovePlayerOutOfMovingWall(wall: MovingChocolateWall): void {
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (!player || !wall.colliderActive) return;
+  const r = 0.5; // 主人公の半径(移動判定と同じ 0.5)
+  const c = wall.collider;
+  const px = player.position.x, pz = player.position.z;
+  const closestX = Math.max(c.minX, Math.min(px, c.maxX));
+  const closestZ = Math.max(c.minZ, Math.min(pz, c.maxZ));
+  const dx = px - closestX, dz = pz - closestZ;
+  if (dx * dx + dz * dz >= r * r) return; // 重なっていない
+  if (wall.axis === 'x') {
+    // 通路は東西。壁の中心より手前(西)か奥(東)かで押し出す
+    player.position.x = (px <= wall.x) ? c.minX - r - 0.05 : c.maxX + r + 0.05;
+  } else {
+    player.position.z = (pz <= wall.z) ? c.minZ - r - 0.05 : c.maxZ + r + 0.05;
+  }
+  if (!wall.shoveToastShown) {
+    wall.shoveToastShown = true;
+    if (typeof window.showToast === 'function') window.showToast('チョコの壁に おし出された！');
+  }
+  if (typeof SFX !== 'undefined' && typeof SFX.chocoThud === 'function') SFX.chocoThud();
+}
+
+/** 動くチョコ壁に重なった敵を押し出す (2026/12/03 追加・小バグM5)。
+ * プレイヤーと同じく通路の向きに押し出す。壁が下がれば敵はまた動ける。
+ * さまよい先(wanderTarget)も一緒に移し、押し出された直後に壁のセルへ戻らないようにする。 */
+function shoveEnemiesOutOfMovingWall(wall: MovingChocolateWall): void {
+  if (!wall.colliderActive || typeof enemies === 'undefined') return;
+  const c = wall.collider;
+  const r = 0.5; // 敵の半径(移動判定と同じ 0.5)
+  for (const enemy of enemies) {
+    if (!enemy || !enemy.alive || !enemy.mesh) continue;
+    const px = enemy.mesh.position.x, pz = enemy.mesh.position.z;
+    const closestX = Math.max(c.minX, Math.min(px, c.maxX));
+    const closestZ = Math.max(c.minZ, Math.min(pz, c.maxZ));
+    const dx = px - closestX, dz = pz - closestZ;
+    if (dx * dx + dz * dz >= r * r) continue; // 重なっていない
+    if (wall.axis === 'x') {
+      enemy.mesh.position.x = (px <= wall.x) ? c.minX - r - 0.05 : c.maxX + r + 0.05;
+    } else {
+      enemy.mesh.position.z = (pz <= wall.z) ? c.minZ - r - 0.05 : c.maxZ + r + 0.05;
+    }
+    if (enemy.wanderTarget) {
+      enemy.wanderTarget.x = enemy.mesh.position.x;
+      enemy.wanderTarget.z = enemy.mesh.position.z;
+    }
+  }
+}
+
+/** 動くチョコ壁を置ける通路の狭所(セルとセルの間の辺)を探す。
+ *  条件: 辺が開いていて、両側のセルが「まっすぐな廊下」(開いている壁が南北だけ・または東西だけ)。
+ *  部屋の中や曲がり角は対象外(壁があっても回り込めて脅かしにならないため)。
+ *  スタートと最奥(ボス付近)の近くは避ける。 */
+function findMovingChocoWallCandidates(grid: MazeCell[][], cols: number, rows: number, startR: number = 0, startC: number = 0): Array<{ r: number; c: number; dir: 'E' | 'S' }> {
+  const candidates: Array<{ r: number; c: number; dir: 'E' | 'S' }> = [];
+  if (!grid) return candidates;
+  const cellAt = (r: number, c: number): MazeCell | null =>
+    (grid[r] && grid[r][c]) ? grid[r][c]! : null;
+  const isStraightCorridor = (r: number, c: number): boolean => {
+    const cell = cellAt(r, c);
+    if (!cell || !cell.walls) return false;
+    const w = cell.walls;
+    const ns = w.N === false && w.S === false && w.E === true && w.W === true;
+    const ew = w.E === false && w.W === false && w.N === true && w.S === true;
+    return ns || ew;
+  };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (c + 1 < cols) {
+        const a = cellAt(r, c), b = cellAt(r, c + 1);
+        if (a && b && a.walls && b.walls && a.walls.E === false && b.walls.W === false
+            && isStraightCorridor(r, c) && isStraightCorridor(r, c + 1)) {
+          candidates.push({ r, c, dir: 'E' });
+        }
+      }
+      if (r + 1 < rows) {
+        const a = cellAt(r, c), b = cellAt(r + 1, c);
+        if (a && b && a.walls && b.walls && a.walls.S === false && b.walls.N === false
+            && isStraightCorridor(r, c) && isStraightCorridor(r + 1, c)) {
+          candidates.push({ r, c, dir: 'S' });
+        }
+      }
+    }
+  }
+  const far = (typeof findFarthestCell === 'function') ? findFarthestCell(grid, cols, rows, startR, startC) : null;
+  return candidates.filter(cd => {
+    const dStart = Math.max(Math.abs(cd.r - startR), Math.abs(cd.c - startC));
+    if (dStart < 2) return false;
+    if (far) {
+      const dFar = Math.max(Math.abs(cd.r - far.r), Math.abs(cd.c - far.c));
+      if (dFar < 2) return false;
+    }
+    return true;
+  });
+}
+
+/** 辺の位置をワールド座標に直す。'E'=セル(r,c)と(r,c+1)の間、'S'=セル(r,c)と(r+1,c)の間。
+ *  axis は通路の方向('x'=東西の通路、'z'=南北の通路)。 */
+function movingChocoWallEdgePosition(r: number, c: number, dir: 'E' | 'S'): { x: number; z: number; axis: 'x' | 'z' } {
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
+  if (dir === 'E') return { x: cellToWorldX(c) + cell / 2, z: cellToWorldZ(r), axis: 'x' };
+  return { x: cellToWorldX(c), z: cellToWorldZ(r) + cell / 2, axis: 'z' };
+}
+
+/** 今のフロアに動くチョコ壁を置く。resetExploration() から呼ぶ。
+ *  対象外のステージ・候補が無いフロアでは何もしない。 */
+function spawnMovingChocolateWallsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0): void {
+  clearMovingChocolateWalls();
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  if (MOVING_CHOCO_WALL_STAGES.indexOf(stageNo) < 0) return;
+  if (!grid) return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  if (stageNo !== movingChocoWallLastStageNo) {
+    movingChocoWallFloorCounter = 0;
+    movingChocoWallLastStageNo = stageNo;
+  }
+  const floorIdx = movingChocoWallFloorCounter++;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const candidates = findMovingChocoWallCandidates(grid, cols, rows, startR, startC);
+  if (candidates.length === 0) return;
+  // 決定的な選択(シード付き乱数を使わない。乱数の流れを変えないため)
+  const pickIdx = (stageNo * 31 + floorIdx * 17) % candidates.length;
+  const pick = candidates[pickIdx]!;
+  const pos = movingChocoWallEdgePosition(pick.r, pick.c, pick.dir);
+  // 開いた状態から始める(入った直後に壁が閉じていて驚かないように)
+  const startT = (stageNo * 521 + floorIdx * 377) % 2400;
+  for (let i = 0; i < MOVING_CHOCO_WALL_COUNT_PER_FLOOR; i++) {
+    spawnMovingChocolateWall(pos.x, pos.z, pos.axis, startT);
+  }
+}
+
+/** 動くチョコ壁を全部片付ける(ステージ切り替え時。clearStageObjects() から呼ぶ)。
+ *  メッシュは stageDecorations 経由でも消えるが、ここで配列と当たり判定も片付ける。 */
+function clearMovingChocolateWalls(): void {
+  if (movingChocolateWalls.length === 0) return;
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  for (const wall of movingChocolateWalls) {
+    if (wall.colliderActive && typeof mazeWallColliders !== 'undefined') {
+      mazeWallColliders = mazeWallColliders.filter(c => c !== wall.collider);
+    }
+    wall.colliderActive = false;
+    if (scene) {
+      scene.remove(wall.group);
+      if (wall.groove) scene.remove(wall.groove);
+    }
+    if (typeof disposeStageGeometry === 'function') {
+      disposeStageGeometry(wall.group);
+      if (wall.groove) disposeStageGeometry(wall.groove);
+    }
+    if (typeof stageDecorations !== 'undefined') {
+      stageDecorations = stageDecorations.filter(d => d !== wall.group && d !== wall.groove);
+    }
+  }
+  movingChocolateWalls = [];
+}
+
+/** 動くチョコ壁の毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ
+ *  (会話・メニュー表示中はその分岐に入らないので、壁は自然に止まる)。 */
+function updateMovingChocolateWalls(dt: number): void {
+  if (movingChocolateWalls.length === 0) return;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  const dtMs = Math.max(0, Math.min(dt, 0.1)) * 1000;
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  for (const wall of movingChocolateWalls) {
+    wall.t += dtMs;
+    const state = movingChocoWallPhaseAt(wall.t);
+    const prevPhase = wall.phase;
+    wall.phase = state.phase;
+    wall.fraction = state.fraction;
+    // 上がり具合をメッシュに反映(グループを上下させる)。警告中は横に震える
+    const baseY = -wall.wallH * (1 - state.fraction);
+    let jx = 0, jz = 0;
+    if (state.shaking) {
+      const sh = Math.sin(wall.t * 0.045) * 0.06;
+      if (wall.axis === 'x') jz = sh; else jx = sh;
+    }
+    wall.group.position.set(wall.x + jx, baseY, wall.z + jz);
+    // 当たり判定の出し入れ(迷宮の壁と同じ mazeWallColliders に入れる)
+    const wantActive = movingChocoWallColliderActive(state.fraction);
+    if (wantActive && !wall.colliderActive) {
+      wall.colliderActive = true;
+      if (typeof mazeWallColliders !== 'undefined' && mazeWallColliders.indexOf(wall.collider) < 0) {
+        mazeWallColliders.push(wall.collider);
+      }
+    } else if (!wantActive && wall.colliderActive) {
+      wall.colliderActive = false;
+      if (typeof mazeWallColliders !== 'undefined') {
+        mazeWallColliders = mazeWallColliders.filter(c => c !== wall.collider);
+      }
+    }
+    if (!player) continue;
+    const dist = Math.hypot(player.position.x - wall.x, player.position.z - wall.z);
+    // 警告フェーズに入った瞬間のゴゴゴ音(プレイヤーが近いときだけ鳴らす)
+    if (state.phase === 'warn' && prevPhase !== 'warn' && dist < 9) {
+      if (typeof SFX !== 'undefined' && typeof SFX.chocoRumble === 'function') SFX.chocoRumble();
+    }
+    // せり上がりきった瞬間のドンッ(プレイヤーが近いときだけ鳴らす)
+    if (prevPhase === 'rising' && state.phase === 'up' && dist < 12) {
+      if (typeof SFX !== 'undefined' && typeof SFX.chocoThud === 'function') SFX.chocoThud();
+    }
+    // 初めて近づいたときの説明トースト(1フロア1回)
+    if (dist < 6 && !wall.introToastShown) {
+      wall.introToastShown = true;
+      if (typeof window.showToast === 'function') {
+        window.showToast('チョコの壁が うごいている！ 通るタイミングを 見はからおう');
+      }
+    }
+    // 壁に重なったプレイヤー・敵を押し出す
+    // (2026/12/03 修正・小バグM5: 敵も押し出す。以前は敵が壁のセルに閉じ込められた)
+    if (wall.colliderActive) {
+      shovePlayerOutOfMovingWall(wall);
+      shoveEnemiesOutOfMovingWall(wall);
+    }
+  }
+}
+if (typeof window !== 'undefined') {
+  (window as any).spawnMovingChocolateWallsForStage = spawnMovingChocolateWallsForStage;
+  (window as any).updateMovingChocolateWalls = updateMovingChocolateWalls;
+  (window as any).movingChocoWallPhaseAt = movingChocoWallPhaseAt;
+}
+
+/* =========================================================
+   驚き要素5つ (2026/12/03 追加 dj)
+   チョコ壁(dh)と同じ感じの、迷宮の脅かし・驚きを増やす仕掛け5つ。
+   1 壁から飛び出す敵(擬態): 壁に化けた板チョコ。近づくと飛び出して戦闘に。
+     倒すと抜け道が開く(壁だった場所のグリッドの壁を外してあるため)。
+     見分けのヒントは、たまにパッと開く目と、壁のひび割れ。
+   2 落とし穴: ひび割れた床。踏むと下の階へ落ちる(2階層ステージの1階)。
+     1階層だけのステージではふりだし(スタート地点)に戻される。
+     落ちた先(2かい)には宝箱が1つ置いてある。
+   3 動く床(チョコの川): 流れるチョコの床。立っていると勝手に運ばれる。
+   4 敵の大群: 行き止まりに入ると、弱い敵が4〜5体いっきに湧いて囲んでくる。
+     囲まれても逃げられる(敵は通常の速さで、戦闘からも逃げられる)。
+   5 偽の出口: 本物のゲートそっくりの偽物。入るとスタート地点に戻される。
+     見分けのヒントは、扉・看板の色のわずかな違いと、梁・手すりの傾き。
+   配置は resetExploration() から spawnSurpriseElementsForStage() が呼ぶ。
+   決定的(ステージ番号とフロア回数からの計算)で、シード付き乱数を消費しない。
+   (チョコ壁と同じ理由。配置の選択に Math.random は使わない。
+   ただし戦闘が始まった後の敵の種類選びなど、スポーン後の実行時は Math.random を使う)
+   階数は resetExploration() のラベル('ステージ2 (1かい)' / '(2かい)')で判定する
+   (カウンターだと再訪時にずれるため。ラベルなら再訪しても安定する)。
+--------------------------------------------------------- */
+
+/** 驚き要素を置くステージ。チョコ壁と同じグリッド迷路のメインステージ。
+ *  ステージ1はチュートリアルなので置かない。4・9・10・12は別形式のマップ、
+ *  イベントステージは今回対象外(チョコ壁と同じ)。 */
+const SURPRISE_STAGES: number[] = [2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16];
+/** 壁ミミック: 近づいたら飛び出す距離 */
+const WALL_MIMIC_TRIGGER_DIST = 2.6;
+/** 壁ミミックの目: 4000ms周期で550msだけパッと開く */
+const WALL_MIMIC_EYE_PERIOD_MS = 4000;
+const WALL_MIMIC_EYE_OPEN_MS = 550;
+/** 落とし穴: 踏むと落ちる距離(タイルの中心から)・落下アニメの時間 */
+const PITFALL_TRIGGER_DIST = 1.2;
+const PITFALL_FALL_MS = 600;
+/** チョコの川: 流れる速さ(プレイヤーの歩き4.8より遅いので逆らって歩ける)・幅 */
+const CHOCO_RIVER_SPEED = 2.2;
+const CHOCO_RIVER_WIDTH = 2.2;
+/** 敵の大群: 入ったら湧くまでの距離・湧く数(ステージ11以降は5体) */
+const SWARM_TRIGGER_DIST = 1.6;
+const SWARM_COUNT_EARLY = 4;
+const SWARM_COUNT_LATE = 5;
+/** 偽の出口: 近づいたら確認ダイアログが出る距離・離れたら再度聞ける距離 */
+const FAKE_EXIT_TRIGGER_DIST = 2.0;
+const FAKE_EXIT_RESET_DIST = 3.2;
+/** 偽の出口の見分けのヒントの色(本物: 扉0xd49b38・看板0xffe45e・矢印0x6fd0ff) */
+const FAKE_EXIT_DOOR_COLOR = 0xa86bc0;
+const FAKE_EXIT_SIGN_COLOR = 0xc080ff;
+
+interface WallMimic {
+  group: any;
+  eyes: any[];
+  collider: MazeWallCollider;
+  x: number;
+  z: number;
+  axis: 'x' | 'z';
+  edge: { r: number; c: number; dir: 'E' | 'S' };
+  enemy: any | null;
+  popped: boolean;
+  defeated: boolean;
+  eyePhase: number;
+  introToastShown: boolean;
+}
+interface Pitfall {
+  group: any;
+  hole: any;
+  x: number;
+  z: number;
+  r: number;
+  c: number;
+  used: boolean;
+  hintShown: boolean;
+}
+interface ChocoRiver {
+  group: any;
+  stripes: any[];
+  stripeBase: number[];
+  flowT: number;
+  x: number;
+  z: number;
+  axis: 'x' | 'z';
+  dirX: number;
+  dirZ: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  hintShown: boolean;
+}
+interface SwarmZone {
+  x: number;
+  z: number;
+  r: number;
+  c: number;
+  used: boolean;
+}
+interface FakeExit {
+  group: any;
+  mesh: any;
+  x: number;
+  z: number;
+  r: number;
+  c: number;
+  kind: 'stairs' | 'boss';
+  used: boolean;
+  promptOpen: boolean;
+  promptAnswered: boolean;
+}
+
+let wallMimics: WallMimic[] = [];
+let pitfalls: Pitfall[] = [];
+let chocoRivers: ChocoRiver[] = [];
+let swarmZones: SwarmZone[] = [];
+let fakeExits: FakeExit[] = [];
+/** 落下中の状態(落とし穴)。落下中は他の驚き要素を判定しない */
+let pitfallFallState: { pitfall: Pitfall; t: number; phase: 'dropping' | 'transitioning' } | null = null;
+/** 今のフロアのスタート地点(偽の出口・落とし穴の戻り先) */
+let surpriseStartR = 0;
+let surpriseStartC = 0;
+
+/** ステージラベルから階数を返す。'2かい' が入っていれば2階(1)、それ以外は1階(0)。
+ *  (カウンターだと再訪時にずれるため、ラベルで判定する) */
+function surpriseFloorIdxFromLabel(stageLabel: string): number {
+  return (stageLabel && stageLabel.indexOf('2かい') >= 0) ? 1 : 0;
+}
+
+/** 決定的な選択(シード付き乱数を使わない。チョコ壁と同じ理由) */
+function surprisePick<T>(list: T[], stageNo: number, floorIdx: number, salt: number): T | null {
+  if (!list || list.length === 0) return null;
+  return list[(stageNo * 31 + floorIdx * 17 + salt) % list.length] ?? null;
+}
+
+/** スタート・最奥の近くかどうか(チェビシェフ距離で2未満なら近い) */
+function surpriseIsNearHotspot(r: number, c: number, startR: number, startC: number, farR: number, farC: number): boolean {
+  const dStart = Math.max(Math.abs(r - startR), Math.abs(c - startC));
+  if (dStart < 2) return true;
+  const dFar = Math.max(Math.abs(r - farR), Math.abs(c - farC));
+  if (dFar < 2) return true;
+  return false;
+}
+
+/** 壁ミミックの候補: 内部の辺のうち、両側に壁があるもの(抜け道にできる辺)。
+ *  スタート・最奥の近くは避ける。 */
+function findSurpriseWalledEdges(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number; dir: 'E' | 'S' }> {
+  const edges: Array<{ r: number; c: number; dir: 'E' | 'S' }> = [];
+  if (!grid) return edges;
+  const cellAt = (r: number, c: number): MazeCell | null => (grid[r] && grid[r][c]) ? grid[r][c]! : null;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (c + 1 < cols) {
+        const a = cellAt(r, c), b = cellAt(r, c + 1);
+        if (a && b && a.walls && b.walls && a.walls.E === true && b.walls.W === true
+            && !surpriseIsNearHotspot(r, c, startR, startC, farR, farC)
+            && !surpriseIsNearHotspot(r, c + 1, startR, startC, farR, farC)) {
+          edges.push({ r, c, dir: 'E' });
+        }
+      }
+      if (r + 1 < rows) {
+        const a = cellAt(r, c), b = cellAt(r + 1, c);
+        if (a && b && a.walls && b.walls && a.walls.S === true && b.walls.N === true
+            && !surpriseIsNearHotspot(r, c, startR, startC, farR, farC)
+            && !surpriseIsNearHotspot(r + 1, c, startR, startC, farR, farC)) {
+          edges.push({ r, c, dir: 'S' });
+        }
+      }
+    }
+  }
+  return edges;
+}
+
+/** 行き止まりのセル(3方向が壁)。スタート・最奥の近くは避ける。
+ *  (大群のゾーンと偽の出口の置き場所。トレーナー・仲良し2人組と同じ選び方) */
+function findSurpriseDeadEnds(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number }> {
+  const deadEnds: Array<{ r: number; c: number }> = [];
+  if (!grid) return deadEnds;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (surpriseIsNearHotspot(r, c, startR, startC, farR, farC)) continue;
+      const cell = grid[r]![c]!;
+      if (!cell || !cell.walls) continue;
+      const wallCount = (['N', 'S', 'E', 'W'] as const).filter(d => cell.walls[d]).length;
+      if (wallCount >= 3) deadEnds.push({ r, c });
+    }
+  }
+  return deadEnds;
+}
+
+/** まっすぐな廊下のセル。orient は開いている方向('ns'=南北に開いている / 'ew'=東西に開いている)。
+ *  (落とし穴の置き場所。チョコ壁の findMovingChocoWallCandidates と同じ考え方) */
+function findSurpriseCorridorCells(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number; orient: 'ns' | 'ew' }> {
+  const cells: Array<{ r: number; c: number; orient: 'ns' | 'ew' }> = [];
+  if (!grid) return cells;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (surpriseIsNearHotspot(r, c, startR, startC, farR, farC)) continue;
+      const cell = grid[r]![c]!;
+      if (!cell || !cell.walls) continue;
+      const w = cell.walls;
+      const ns = w.N === false && w.S === false && w.E === true && w.W === true;
+      const ew = w.E === false && w.W === false && w.N === true && w.S === true;
+      if (ns) cells.push({ r, c, orient: 'ns' });
+      else if (ew) cells.push({ r, c, orient: 'ew' });
+    }
+  }
+  return cells;
+}
+
+/** チョコの川の候補: 隣り合う2つの直線廊下セル(同じ向き)。川は2マス分流れる。
+ *  r2/c2 は2つ目のセル。axis は川の流れる方向('x'=東西に流れる / 'z'=南北に流れる)。 */
+function findSurpriseRiverCorridors(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number; r2: number; c2: number; axis: 'x' | 'z' }> {
+  const pairs: Array<{ r: number; c: number; r2: number; c2: number; axis: 'x' | 'z' }> = [];
+  const cells = findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC);
+  const keyOf = (r: number, c: number): string => `${r},${c}`;
+  const byKey = new Map<string, 'ns' | 'ew'>();
+  for (const cd of cells) byKey.set(keyOf(cd.r, cd.c), cd.orient);
+  for (const cd of cells) {
+    if (cd.orient === 'ew' && byKey.get(keyOf(cd.r, cd.c + 1)) === 'ew') {
+      pairs.push({ r: cd.r, c: cd.c, r2: cd.r, c2: cd.c + 1, axis: 'x' });
+    }
+    if (cd.orient === 'ns' && byKey.get(keyOf(cd.r + 1, cd.c)) === 'ns') {
+      pairs.push({ r: cd.r, c: cd.c, r2: cd.r + 1, c2: cd.c, axis: 'z' });
+    }
+  }
+  return pairs;
+}
+
+/** ステージに2かいがあるか(setupStageNFloor2 が定義されているか) */
+function surpriseHasFloor2(stageNo: number): boolean {
+  return typeof (window as any)['setupStage' + stageNo + 'Floor2'] === 'function';
+}
+
+/** 大群で湧く敵の数。ステージ11以降は5体、それ以外は4体 */
+function surpriseSwarmCount(stageNo: number): number {
+  return stageNo >= 11 ? SWARM_COUNT_LATE : SWARM_COUNT_EARLY;
+}
+
+/** 大群・壁ミミックの敵プール。そのステージの雑魚プールを使う(無ければ既定値) */
+function surpriseSwarmPool(stageNo: number): number[] {
+  const pools = (typeof window !== 'undefined') ? (window as any).STAGE_MOB_TYPE_IDX : null;
+  const pool = pools ? pools[stageNo] : null;
+  return (pool && pool.length) ? pool.slice() : [0, 1, 2, 3, 4];
+}
+
+/** チョコの川の上にいるかの判定。川の上にいれば流れる方向の単位ベクトルを返す(純粋関数)。 */
+function chocoRiverDriftAt(river: ChocoRiver, px: number, pz: number): { dx: number; dz: number } | null {
+  if (px < river.minX || px > river.maxX || pz < river.minZ || pz > river.maxZ) return null;
+  return { dx: river.dirX, dz: river.dirZ };
+}
+
+/** 壁ミミックの目が開いているか。nowMs は performance.now()。eyePhase はミミックごとの位相。
+ *  (4000ms周期で550msだけ開く。純粋関数) */
+function wallMimicEyesOpen(nowMs: number, eyePhase: number): boolean {
+  const t = ((nowMs + eyePhase) % WALL_MIMIC_EYE_PERIOD_MS + WALL_MIMIC_EYE_PERIOD_MS) % WALL_MIMIC_EYE_PERIOD_MS;
+  return t < WALL_MIMIC_EYE_OPEN_MS;
+}
+
+/** 壁ミミックの見た目(擬態)を作る。迷宮の壁と同じ作りに、ひび割れと目を足す。
+ *  グリッドの壁は呼び出し側で外してある(壁のメッシュは建たない)ので、この見た目が壁の代わりになる。
+ *  当たり判定は抜け道の辺を塞ぐ(倒されるまで通れない)。 */
+function spawnWallMimicDisguise(x: number, z: number, axis: 'x' | 'z', edge: { r: number; c: number; dir: 'E' | 'S' }, stageNo: number, floorIdx: number): WallMimic | null {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (!scene) return null;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
+
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  // 本体は迷宮の壁と同じ作り(テーマの形＋wallMat)。チョコ壁と同じ作り方。
+  const mesh = axis === 'x'
+    ? createMazeWallSegmentMesh(wallThick, wallH, cell)
+    : createMazeWallSegmentMesh(cell, wallH, wallThick);
+  if (mesh.geometry && mesh.geometry.type === 'BoxGeometry') mesh.position.y = wallH / 2;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+
+  // ひび割れ(両面にV字の細い線。壁のヒントのひとつ)
+  const crackMat = new THREE.MeshStandardMaterial({ color: 0x2a1408, flatShading: true, roughness: 1 });
+  for (const side of [-1, 1]) {
+    for (const tilt of [-0.5, 0.5]) {
+      const crack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.8, 0.09), crackMat);
+      if (axis === 'x') {
+        crack.position.set(side * (wallThick / 2 + 0.03), 1.5, tilt * 0.3);
+        crack.rotation.x = tilt;
+      } else {
+        crack.position.set(tilt * 0.3, 1.5, side * (wallThick / 2 + 0.03));
+        crack.rotation.z = tilt;
+      }
+      group.add(crack);
+    }
+  }
+
+  // 目(両面に2つずつ。ふだんは見えない。たまにパッと開くのがヒント)
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.4 });
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, flatShading: true, roughness: 0.4 });
+  const eyes: any[] = [];
+  for (const side of [-1, 1]) {
+    for (const eo of [-0.35, 0.35]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), eyeWhiteMat);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), pupilMat);
+      if (axis === 'x') {
+        eye.position.set(side * (wallThick / 2 + 0.08), 1.7, eo);
+        pupil.position.set(side * (wallThick / 2 + 0.15), 1.7, eo);
+      } else {
+        eye.position.set(eo, 1.7, side * (wallThick / 2 + 0.08));
+        pupil.position.set(eo, 1.7, side * (wallThick / 2 + 0.15));
+      }
+      eye.visible = false;
+      pupil.visible = false;
+      group.add(eye);
+      group.add(pupil);
+      eyes.push(eye, pupil);
+    }
+  }
+
+  // 当たり判定(抜け道の辺を塞ぐ。倒されるまで通れない)
+  const halfT = wallThick / 2;
+  const halfC = cell / 2;
+  const collider: MazeWallCollider = axis === 'x'
+    ? { minX: x - halfT, maxX: x + halfT, minZ: z - halfC, maxZ: z + halfC }
+    : { minX: x - halfC, maxX: x + halfC, minZ: z - halfT, maxZ: z + halfT };
+  if (typeof mazeWallColliders !== 'undefined') mazeWallColliders.push(collider);
+
+  scene.add(group);
+  stageDecorations.push(group);
+  const rec: WallMimic = {
+    group, eyes, collider, x, z, axis, edge,
+    enemy: null, popped: false, defeated: false,
+    eyePhase: (stageNo * 131 + floorIdx * 57) % WALL_MIMIC_EYE_PERIOD_MS,
+    introToastShown: false,
+  };
+  wallMimics.push(rec);
+  return rec;
+}
+
+/** 壁ミミックが飛び出す(壁が剥がれて板チョコが現れ、すぐ戦闘に)。 */
+function popWallMimic(m: WallMimic): void {
+  m.popped = true;
+  // 壁の見た目は剥がす(メッシュを隠す。片付けは clearSurpriseElements が行う)
+  if (m.group) m.group.visible = false;
+  if (typeof SFX !== 'undefined' && typeof SFX.surprisePop === 'function') SFX.surprisePop();
+  if (typeof window.showToast === 'function') window.showToast('かべが はがれた！ かべに化けた 板チョコだ！');
+  const before = (typeof enemies !== 'undefined') ? enemies.length : 0;
+  if (typeof spawnChocoBar === 'function') spawnChocoBar(m.x, m.z);
+  const e = (typeof enemies !== 'undefined' && enemies.length > before) ? enemies[enemies.length - 1] : null;
+  if (e) {
+    m.enemy = e;
+    if (typeof (window as any).triggerEncounter === 'function') (window as any).triggerEncounter(e);
+  }
+}
+
+/** 落とし穴のタイルを作る。ひび割れた床(見た目のヒント)。踏むと穴が開いた見た目になる。 */
+function spawnPitfallTile(x: number, z: number, r: number, c: number): Pitfall | null {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (!scene) return null;
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  // ひび割れたタイル(床より少しだけ上に出す)
+  const tile = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.06, 2.6),
+    new THREE.MeshStandardMaterial({ color: 0x4a2c14, flatShading: true, roughness: 1 }));
+  tile.position.y = 0.04;
+  tile.receiveShadow = true;
+  group.add(tile);
+  // ひび(ジグザグの細い線を2本)
+  const crackMat = new THREE.MeshStandardMaterial({ color: 0x1c0e04, flatShading: true, roughness: 1 });
+  for (const tilt of [-0.6, 0.6]) {
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 1.8), crackMat);
+    crack.position.set(tilt * 0.4, 0.08, 0);
+    crack.rotation.y = tilt;
+    group.add(crack);
+  }
+  // 穴(踏んだあとに見える真っ暗な穴。ふだんは隠れている)
+  const hole = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 0.05, 2.2),
+    new THREE.MeshStandardMaterial({ color: 0x050203, flatShading: true, roughness: 1 }));
+  hole.position.y = 0.06;
+  hole.visible = false;
+  group.add(hole);
+  scene.add(group);
+  stageDecorations.push(group);
+  const rec: Pitfall = { group, hole, x, z, r, c, used: false, hintShown: false };
+  pitfalls.push(rec);
+  return rec;
+}
+
+/** 落とし穴を踏んだときの処理。落下アニメのあと、下の階へ落ちる(2階層ステージ)か
+ *  ふりだしに戻る(1階層だけのステージ)。 */
+function triggerPitfall(p: Pitfall): void {
+  p.used = true;
+  if (p.hole) p.hole.visible = true;
+  if (typeof SFX !== 'undefined' && typeof SFX.pitfallFall === 'function') SFX.pitfallFall();
+  if (typeof window.showToast === 'function') window.showToast('ズズズ……ゆかが 抜けた！');
+  pitfallFallState = { pitfall: p, t: 0, phase: 'dropping' };
+  (window as any).surprisePitfallFalling = true;
+}
+
+/** 落下のあとの遷移(ローディングを出してから実行する)。 */
+function runPitfallTransition(): void {
+  pitfallFallState = null;
+  (window as any).surprisePitfallFalling = false;
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  // 落下中に戦闘が始まっていたら、落下を中止して元の高さに戻す(戦闘を壊さないため)
+  if (typeof battleState !== 'undefined' && battleState) {
+    if (player) player.position.y = 0;
+    if (typeof (window as any).hideTransitionLoading === 'function') (window as any).hideTransitionLoading();
+    return;
+  }
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  if (surpriseHasFloor2(stageNo)) {
+    const fn = (window as any)['setupStage' + stageNo + 'Floor2'];
+    if (typeof fn === 'function') {
+      fn();
+      // 落下で沈んだ高さを元に戻す(2かいのセットアップが位置を決めるが、念のため)
+      if (player) player.position.y = 0;
+      spawnPitfallTreasure();
+      if (typeof window.showToast === 'function') window.showToast('2かいへ おちた！');
+    } else if (player) {
+      player.position.y = 0;
+    }
+  } else {
+    // 1階層だけのステージ: スタート地点に戻される(HPダメージは無し。進み具合が戻るだけ)
+    if (player) {
+      player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
+      const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
+      followers.forEach((m: any, i: number) => {
+        if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
+      });
+    }
+    if (typeof window.showToast === 'function') window.showToast('ふりだしに もどされた！');
+  }
+  if (typeof (window as any).hideTransitionLoading === 'function') (window as any).hideTransitionLoading();
+}
+
+/** 落とし穴で2かいへ落ちたあと、着地点の近くに宝箱を1つ置く(落ちたごほうび)。
+ *  壁に重ならず、既存の宝箱とも重ならない場所を探す。開封済みなら出さない。 */
+function spawnPitfallTreasure(): void {
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (!player) return;
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  const id = `stage${stageNo}-pitfall-treasure`;
+  // 2026/12/03 修正(小バグM6): 置ける場所が無いと無音で出なかった。最後に着地点そのもの
+  // (プレイヤーが立っている場所=必ず歩ける)を試し、それでもダメなら警告を出す。
+  const offsets = [[2.5, 0], [0, 2.5], [-2.5, 0], [0, -2.5], [3.5, 0], [0, 3.5], [0, 0]];
+  for (const [ox, oz] of offsets) {
+    const x = player.position.x + ox;
+    const z = player.position.z + oz;
+    if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.6)) continue;
+    if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(x, z)) continue;
+    let nearChest = false;
+    if (typeof chests !== 'undefined') {
+      for (const ch of chests) {
+        if (Math.hypot(ch.mesh.position.x - x, ch.mesh.position.z - z) < 1.5) { nearChest = true; break; }
+      }
+    }
+    if (nearChest) continue;
+    if (typeof spawnChest === 'function') spawnChest(x, z, false, id);
+    return;
+  }
+  console.warn(`[pitfall] 宝箱を置ける場所が無かった(ステージ${stageNo})。`);
+}
+
+/** チョコの川を作る。2マス分の流れるチョコの床。dirSign は流れる向き(1/-1)。 */
+function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -1): ChocoRiver | null {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (!scene) return null;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
+  const len = cell * 2;
+  const group = new THREE.Group();
+  group.position.set(cx, 0, cz);
+  // 川面(つやつやのミルクチョコ)
+  const strip = new THREE.Mesh(
+    new THREE.BoxGeometry(axis === 'x' ? len : CHOCO_RIVER_WIDTH, 0.06, axis === 'x' ? CHOCO_RIVER_WIDTH : len),
+    new THREE.MeshStandardMaterial({ color: 0x6b4226, flatShading: true, roughness: 0.25 }));
+  strip.position.y = 0.04;
+  strip.receiveShadow = true;
+  group.add(strip);
+  // 流れる筋(明るいチョコの帯。3本が川の流れに沿って動く)
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3f, flatShading: true, roughness: 0.4 });
+  const stripes: any[] = [];
+  const stripeBase: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const stripe = new THREE.Mesh(
+      axis === 'x'
+        ? new THREE.BoxGeometry(0.5, 0.03, CHOCO_RIVER_WIDTH * 0.6)
+        : new THREE.BoxGeometry(CHOCO_RIVER_WIDTH * 0.6, 0.03, 0.5),
+      stripeMat);
+    const base = -len / 3 + (i * len) / 3;
+    stripeBase.push(base);
+    if (axis === 'x') stripe.position.set(base, 0.08, 0);
+    else stripe.position.set(0, 0.08, base);
+    group.add(stripe);
+    stripes.push(stripe);
+  }
+  scene.add(group);
+  stageDecorations.push(group);
+  const halfLen = len / 2;
+  const halfW = CHOCO_RIVER_WIDTH / 2 + 0.25;
+  const rec: ChocoRiver = {
+    group, stripes, stripeBase, flowT: 0,
+    x: cx, z: cz, axis,
+    dirX: axis === 'x' ? dirSign : 0,
+    dirZ: axis === 'z' ? dirSign : 0,
+    minX: axis === 'x' ? cx - halfLen : cx - halfW,
+    maxX: axis === 'x' ? cx + halfLen : cx + halfW,
+    minZ: axis === 'z' ? cz - halfLen : cz - halfW,
+    maxZ: axis === 'z' ? cz + halfLen : cz + halfW,
+    hintShown: false,
+  };
+  chocoRivers.push(rec);
+  return rec;
+}
+
+/** 敵の大群を湧かせる。プレイヤーのまわりに弱い敵を出し、一番近い敵とすぐ戦闘に入る。
+ *  残った敵は通常の速さで追ってくる(逃げられる)。 */
+function triggerSwarmZone(zone: SwarmZone): void {
+  zone.used = true;
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  const count = surpriseSwarmCount(stageNo);
+  const pool = surpriseSwarmPool(stageNo);
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (!player) return;
+  if (typeof SFX !== 'undefined' && typeof SFX.encounterJingle === 'function') SFX.encounterJingle();
+  if (typeof window.showToast === 'function') window.showToast('まわりから いっきに あらわれた！ かこまれた！');
+  const before = (typeof enemies !== 'undefined') ? enemies.length : 0;
+  let placed = 0;
+  let guard = 0;
+  while (placed < count && guard < 40) {
+    guard++;
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 2.6 + Math.random() * 1.4;
+    const x = player.position.x + Math.cos(ang) * rad;
+    const z = player.position.z + Math.sin(ang) * rad;
+    if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.65)) continue;
+    if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(x, z)) continue;
+    if (typeof spawnEnemy === 'function') spawnEnemy(x, z, pool);
+    placed++;
+  }
+  // 一番近い敵とすぐ戦闘に入る
+  let nearest: any = null;
+  let nearestD = Infinity;
+  if (typeof enemies !== 'undefined') {
+    for (let i = before; i < enemies.length; i++) {
+      const e = enemies[i];
+      const d = Math.hypot(e.mesh.position.x - player.position.x, e.mesh.position.z - player.position.z);
+      if (d < nearestD) { nearestD = d; nearest = e; }
+    }
+  }
+  if (nearest && typeof (window as any).triggerEncounter === 'function') (window as any).triggerEncounter(nearest);
+}
+
+/** 偽の出口の見た目に、わずかな違いを付ける(本物と見分けるヒント)。
+ *  ボスの門: 扉が紫がかった金色・看板の玉が紫・上の梁が少し傾いている。
+ *  階段: 矢印が紫・片方の手すりが少しずれている。門全体も少しだけ傾けて置く。 */
+function applyFakeExitTell(gate: any, kind: 'stairs' | 'boss'): void {
+  if (!gate || typeof gate.traverse !== 'function') return;
+  let railTilted = false;
+  gate.traverse((child: any) => {
+    if (!child || !child.geometry || !child.material || !child.material.color) return;
+    const params = child.geometry.parameters || {};
+    const hex = (typeof child.material.color.getHex === 'function') ? child.material.color.getHex() : -1;
+    if (kind === 'boss') {
+      if (hex === 0xd49b38) child.material.color.setHex(FAKE_EXIT_DOOR_COLOR);
+      if (hex === 0xffe45e) child.material.color.setHex(FAKE_EXIT_SIGN_COLOR);
+      if (params.width === 3.2 && params.height === 0.65) child.rotation.z = 0.05;
+    } else {
+      if (hex === 0x6fd0ff) child.material.color.setHex(FAKE_EXIT_SIGN_COLOR);
+      if (!railTilted && params.width === 0.12 && params.height === 0.1) {
+        child.rotation.x = (child.rotation.x || 0) + 0.08;
+        railTilted = true;
+      }
+    }
+  });
+}
+
+/** 偽の出口を作る。本物のゲートと同じ形で、わずかな違いだけ付ける。 */
+function spawnFakeExit(x: number, z: number, kind: 'stairs' | 'boss'): FakeExit | null {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (!scene) return null;
+  const mesh = kind === 'stairs' ? buildStairsGate() : buildBossGate('boss');
+  applyFakeExitTell(mesh, kind);
+  mesh.position.set(x, 0, z);
+  // 門全体も少しだけ傾けて置く(本物と見分けるヒントのひとつ)
+  mesh.rotation.y = 0.06;
+  scene.add(mesh);
+  stageDecorations.push(mesh);
+  const rec: FakeExit = { group: mesh, mesh, x, z, r: 0, c: 0, kind, used: false, promptOpen: false, promptAnswered: false };
+  fakeExits.push(rec);
+  return rec;
+}
+
+/** 偽の出口に入ったときの処理。スタート地点に戻される。偽の出口は消える(一度きり)。 */
+function triggerFakeExit(f: FakeExit): void {
+  f.used = true;
+  if (typeof SFX !== 'undefined' && typeof SFX.surprisePop === 'function') SFX.surprisePop();
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (player) {
+    player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
+    const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
+    followers.forEach((m: any, i: number) => {
+      if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
+    });
+  }
+  if (f.mesh) {
+    if (window.scene) window.scene.remove(f.mesh);
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(f.mesh);
+    if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== f.mesh);
+  }
+  if (typeof window.showToast === 'function') window.showToast('……あれ？ さっきの場所に もどってきた！ 偽の出口だったみたい！');
+}
+
+/** 今のフロアに驚き要素5つを置く。resetExploration() から呼ぶ。
+ *  対象外のステージ・候補が無いフロアでは何もしない。 */
+function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0, stageLabel: string = ''): void {
+  clearSurpriseElements();
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  if (SURPRISE_STAGES.indexOf(stageNo) < 0) return;
+  if (!grid) return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  const floorIdx = surpriseFloorIdxFromLabel(stageLabel);
+  surpriseStartR = startR;
+  surpriseStartC = startC;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const far = (typeof findFarthestCell === 'function') ? findFarthestCell(grid, cols, rows, startR, startC) : null;
+  const farR = far ? far.r : rows - 1;
+  const farC = far ? far.c : cols - 1;
+  const usedCells = new Set<string>();
+
+  // 1 壁ミミック(壁の辺を1つ選び、グリッドの壁を外して抜け道にする)
+  const walledEdges = findSurpriseWalledEdges(grid, cols, rows, startR, startC, farR, farC);
+  const wallPick = surprisePick(walledEdges, stageNo, floorIdx, 3);
+  if (wallPick) {
+    const a = grid[wallPick.r]![wallPick.c]!;
+    if (wallPick.dir === 'E') {
+      a.walls.E = false;
+      grid[wallPick.r]![wallPick.c + 1]!.walls.W = false;
+    } else {
+      a.walls.S = false;
+      grid[wallPick.r + 1]![wallPick.c]!.walls.N = false;
+    }
+    const pos = movingChocoWallEdgePosition(wallPick.r, wallPick.c, wallPick.dir);
+    spawnWallMimicDisguise(pos.x, pos.z, pos.axis, wallPick, stageNo, floorIdx);
+  }
+
+  // 2 落とし穴(1階だけ。2階層ステージは1階、1階層ステージはその階)
+  if (floorIdx === 0) {
+    const corridorCells = findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC)
+      .filter(cd => !usedCells.has(`${cd.r},${cd.c}`));
+    const pitPick = surprisePick(corridorCells, stageNo, floorIdx, 11);
+    if (pitPick) {
+      usedCells.add(`${pitPick.r},${pitPick.c}`);
+      spawnPitfallTile(cellToWorldX(pitPick.c), cellToWorldZ(pitPick.r), pitPick.r, pitPick.c);
+    }
+  }
+
+  // 3 チョコの川(直線廊下2マス)
+  const riverCorridors = findSurpriseRiverCorridors(grid, cols, rows, startR, startC, farR, farC)
+    .filter(rc => !usedCells.has(`${rc.r},${rc.c}`) && !usedCells.has(`${rc.r2},${rc.c2}`));
+  const riverPick = surprisePick(riverCorridors, stageNo, floorIdx, 23);
+  if (riverPick) {
+    usedCells.add(`${riverPick.r},${riverPick.c}`);
+    usedCells.add(`${riverPick.r2},${riverPick.c2}`);
+    const cx = (cellToWorldX(riverPick.c) + cellToWorldX(riverPick.c2)) / 2;
+    const cz = (cellToWorldZ(riverPick.r) + cellToWorldZ(riverPick.r2)) / 2;
+    const dirSign = ((stageNo + floorIdx) % 2 === 0) ? 1 : -1;
+    spawnChocoRiver(cx, cz, riverPick.axis, dirSign as 1 | -1);
+  }
+
+  // 4 敵の大群(行き止まり)
+  const deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC)
+    .filter(d => !usedCells.has(`${d.r},${d.c}`));
+  const swarmPick = surprisePick(deadEnds, stageNo, floorIdx, 41);
+  if (swarmPick) {
+    usedCells.add(`${swarmPick.r},${swarmPick.c}`);
+    swarmZones.push({ x: cellToWorldX(swarmPick.c), z: cellToWorldZ(swarmPick.r), r: swarmPick.r, c: swarmPick.c, used: false });
+  }
+
+  // 5 偽の出口(行き止まり。大群と別の場所)
+  const fakePick = surprisePick(deadEnds.filter(d => !usedCells.has(`${d.r},${d.c}`)), stageNo, floorIdx, 59);
+  if (fakePick) {
+    usedCells.add(`${fakePick.r},${fakePick.c}`);
+    const hasFloor2 = surpriseHasFloor2(stageNo);
+    const kind: 'stairs' | 'boss' = (hasFloor2 && floorIdx === 0) ? 'stairs' : 'boss';
+    spawnFakeExit(cellToWorldX(fakePick.c), cellToWorldZ(fakePick.r), kind);
+  }
+}
+
+/** 夜だけの宝箱(2026/12/03 追加 dk)。夜の時間帯だけ、行き止まりに金の宝箱が1つ出る。
+ *  日付キー入りのIDなので、開けたら翌日まで出ない(開封済みなら spawnChest が false を返す)。
+ *  場所は日付で変わる(決定的)。大群・偽の出口と別の場所にするため salt は大きめに。 */
+function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: number, stageLabel: string): void {
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  if (SURPRISE_STAGES.indexOf(stageNo) < 0) return;
+  if (!grid) return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  if (typeof getGameTimeSlot !== 'function' || getGameTimeSlot() !== 'evening') return;
+  const floorIdx = surpriseFloorIdxFromLabel(stageLabel);
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  const far = (typeof findFarthestCell === 'function') ? findFarthestCell(grid, cols, rows, startR, startC) : null;
+  const farR = far ? far.r : rows - 1;
+  const farC = far ? far.c : cols - 1;
+  const deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC);
+  const dayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : '';
+  let daySalt = 0;
+  for (let i = 0; i < dayKey.length; i++) daySalt = (daySalt * 31 + dayKey.charCodeAt(i)) >>> 0;
+  const pick = surprisePick(deadEnds, stageNo, floorIdx, 71 + (daySalt % 97));
+  if (!pick) return;
+  const id = `night-chest-${stageNo}-${floorIdx}-${dayKey}`;
+  const spawned = (typeof spawnChest === 'function') ? spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), true, id) : false;
+  if (spawned && typeof window.showToast === 'function') {
+    window.showToast('夜だけの宝箱が あらわれた！');
+  }
+}
+
+/** 驚き要素を全部片付ける(ステージ切り替え時。clearStageObjects() から呼ぶ)。 */
+function clearSurpriseElements(): void {
+  pitfallFallState = null;
+  (window as any).surprisePitfallFalling = false;
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  for (const m of wallMimics) {
+    if (typeof mazeWallColliders !== 'undefined') {
+      mazeWallColliders = mazeWallColliders.filter(c => c !== m.collider);
+    }
+    if (scene && m.group) scene.remove(m.group);
+    if (typeof disposeStageGeometry === 'function' && m.group) disposeStageGeometry(m.group);
+    if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== m.group);
+  }
+  wallMimics = [];
+  for (const p of pitfalls) {
+    if (scene && p.group) scene.remove(p.group);
+    if (typeof disposeStageGeometry === 'function' && p.group) disposeStageGeometry(p.group);
+    if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== p.group);
+  }
+  pitfalls = [];
+  for (const r of chocoRivers) {
+    if (scene && r.group) scene.remove(r.group);
+    if (typeof disposeStageGeometry === 'function' && r.group) disposeStageGeometry(r.group);
+    if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== r.group);
+  }
+  chocoRivers = [];
+  swarmZones = [];
+  for (const f of fakeExits) {
+    if (scene && f.mesh) scene.remove(f.mesh);
+    if (typeof disposeStageGeometry === 'function' && f.mesh) disposeStageGeometry(f.mesh);
+    if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== f.mesh);
+  }
+  fakeExits = [];
+}
+
+/** 驚き要素の毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ
+ *  (会話・メニュー・戦闘中はその分岐に入らないので、自然に止まる)。 */
+function updateSurpriseElements(dt: number): void {
+  if (wallMimics.length === 0 && pitfalls.length === 0 && chocoRivers.length === 0 && swarmZones.length === 0 && fakeExits.length === 0) return;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  if (typeof battleState !== 'undefined' && battleState) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (!player) return;
+  const now = performance.now();
+  const dtMs = Math.max(0, Math.min(dt, 0.1)) * 1000;
+
+  // 1 壁ミミック(目の点滅・飛び出し・倒されたら抜け道が開く)
+  for (const m of wallMimics) {
+    const open = wallMimicEyesOpen(now, m.eyePhase);
+    for (const eye of m.eyes) eye.visible = open && !m.popped;
+    if (m.popped) {
+      // 倒されたら当たり判定を外す(抜け道が開く)。逃げられたら塞いだまま。
+      if (!m.defeated && m.enemy && !m.enemy.alive) {
+        m.defeated = true;
+        if (typeof mazeWallColliders !== 'undefined') {
+          mazeWallColliders = mazeWallColliders.filter(c => c !== m.collider);
+        }
+        if (typeof window.showToast === 'function') window.showToast('板チョコを たおした！ 抜け道が ひらけた！');
+      }
+      continue;
+    }
+    const dist = Math.hypot(player.position.x - m.x, player.position.z - m.z);
+    if (dist < 6 && !m.introToastShown) {
+      m.introToastShown = true;
+      // 目が開いているのを見たことがあるプレイヤーへの、さりげないヒント
+      if (typeof window.showToast === 'function') window.showToast('この壁、なんだか 様子がおかしい……？');
+    }
+    if (dist < WALL_MIMIC_TRIGGER_DIST) popWallMimic(m);
+  }
+
+  // 2 落とし穴(落下中は落下アニメだけ進める)
+  if (pitfallFallState) {
+    const fs = pitfallFallState;
+    if (fs.phase === 'dropping') {
+      fs.t += dtMs;
+      if (player) player.position.y = -Math.min(1, fs.t / PITFALL_FALL_MS) * 2.4;
+      if (fs.t >= PITFALL_FALL_MS) {
+        fs.phase = 'transitioning';
+        if (typeof (window as any).showTransitionLoading === 'function') (window as any).showTransitionLoading('fall');
+        if (typeof (window as any).afterTwoFrames === 'function') (window as any).afterTwoFrames(runPitfallTransition);
+        else runPitfallTransition();
+      }
+    }
+  } else {
+    for (const p of pitfalls) {
+      if (p.used) continue;
+      const dist = Math.hypot(player.position.x - p.x, player.position.z - p.z);
+      if (dist < 3 && !p.hintShown) {
+        p.hintShown = true;
+        if (typeof window.showToast === 'function') window.showToast('ゆかが ひび割れている……気をつけて');
+      }
+      if (dist < PITFALL_TRIGGER_DIST) triggerPitfall(p);
+    }
+  }
+
+  // 3 チョコの川(立っていると流される。筋も流れる)
+  for (const river of chocoRivers) {
+    const len = (typeof window.CELL === 'number' ? window.CELL : 4) * 2;
+    river.flowT += dt * CHOCO_RIVER_SPEED * 0.6;
+    river.stripes.forEach((stripe: any, i: number) => {
+      const base = river.stripeBase[i] ?? 0;
+      const along = ((((base + river.flowT) % len) + len) % len) - len / 2;
+      if (river.axis === 'x') stripe.position.set(along, 0.08, 0);
+      else stripe.position.set(0, 0.08, along);
+    });
+    const drift = chocoRiverDriftAt(river, player.position.x, player.position.z);
+    if (drift) {
+      if (!river.hintShown) {
+        river.hintShown = true;
+        if (typeof window.showToast === 'function') window.showToast('チョコの川が ながれている！ 立っていると 運ばれちゃう！');
+      }
+      const nx = player.position.x + drift.dx * CHOCO_RIVER_SPEED * dt;
+      const nz = player.position.z + drift.dz * CHOCO_RIVER_SPEED * dt;
+      if (typeof collidesWithWalls === 'function' && collidesWithWalls(nx, nz, 0.5)) continue;
+      if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(nx, nz)) continue;
+      player.position.x = nx;
+      player.position.z = nz;
+    }
+  }
+
+  // 4 敵の大群(行き止まりに入ったら湧く)
+  for (const zone of swarmZones) {
+    if (zone.used) continue;
+    const dist = Math.hypot(player.position.x - zone.x, player.position.z - zone.z);
+    if (dist < SWARM_TRIGGER_DIST) triggerSwarmZone(zone);
+  }
+
+  // 5 偽の出口(近づいたら確認ダイアログ。本物と同じ文面が罠)
+  for (const f of fakeExits) {
+    if (f.used || f.promptOpen) continue;
+    const dist = Math.hypot(player.position.x - f.x, player.position.z - f.z);
+    if (dist < FAKE_EXIT_TRIGGER_DIST && !f.promptAnswered) {
+      // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
+      // 旧: 開く前に立てていたので、他のダイアログが開いているときに上書きされて
+      // promptOpen がずっと true のままになり、偽の出口の判定が止まることがあった。
+      if (typeof (window as any).openConfirmDialog === 'function') {
+        const opened = (window as any).openConfirmDialog({
+          message: (f.kind === 'stairs' ? '2かいへ すすみますか？' : 'ボスの間へ すすみますか？') + '\n'
+            + (f.kind === 'stairs' ? 'この先は 2かいへの かいだんだ' : 'この先に入ると、たおすまで もどれません'),
+          yesLabel: 'すすむ',
+          noLabel: 'やめる',
+          onYes: () => { f.promptOpen = false; triggerFakeExit(f); },
+          onNo: () => { f.promptOpen = false; f.promptAnswered = true; },
+        });
+        if (opened) f.promptOpen = true;
+      }
+    } else if (dist > FAKE_EXIT_RESET_DIST && f.promptAnswered) {
+      f.promptAnswered = false;
+    }
+  }
+}
+if (typeof window !== 'undefined') {
+  (window as any).spawnSurpriseElementsForStage = spawnSurpriseElementsForStage;
+  (window as any).updateSurpriseElements = updateSurpriseElements;
+  (window as any).clearSurpriseElements = clearSurpriseElements;
+  (window as any).surpriseFloorIdxFromLabel = surpriseFloorIdxFromLabel;
+  (window as any).surprisePick = surprisePick;
+  (window as any).findSurpriseWalledEdges = findSurpriseWalledEdges;
+  (window as any).findSurpriseDeadEnds = findSurpriseDeadEnds;
+  (window as any).findSurpriseCorridorCells = findSurpriseCorridorCells;
+  (window as any).findSurpriseRiverCorridors = findSurpriseRiverCorridors;
+  (window as any).surpriseHasFloor2 = surpriseHasFloor2;
+  (window as any).surpriseSwarmCount = surpriseSwarmCount;
+  (window as any).chocoRiverDriftAt = chocoRiverDriftAt;
+  (window as any).wallMimicEyesOpen = wallMimicEyesOpen;
+  // テスト・デバッグ用: 今のフロアに置かれた驚き要素の位置と状態を返す。
+  (window as any).getSurpriseElementsDebug = () => ({
+    wallMimics: wallMimics.map(m => ({ x: m.x, z: m.z, popped: m.popped, defeated: m.defeated })),
+    pitfalls: pitfalls.map(p => ({ x: p.x, z: p.z, used: p.used })),
+    chocoRivers: chocoRivers.map(r => ({ x: r.x, z: r.z, minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ, dirX: r.dirX, dirZ: r.dirZ })),
+    swarmZones: swarmZones.map(s => ({ x: s.x, z: s.z, used: s.used })),
+    fakeExits: fakeExits.map(f => ({ x: f.x, z: f.z, kind: f.kind, used: f.used })),
+  });
 }
 
 /* ---------------------------------------------------------
@@ -786,6 +2050,23 @@ function isMimicChestId(id: string | null, stageNo: number | null | undefined): 
   return h % oneIn === 0;
 }
 
+/**
+ * 2026/12/03 追加(db): この宝箱が「あほなミミック」か。ミミックの宝箱のうち、
+ * ハッシュが 18 で割り切れるものだけがあほなミミックになる(ミミック全体の 1/3、
+ * ふつうの宝箱全体では 1/18)。isMimicChestId と同じハッシュ・同じ範囲
+ * (ステージ3〜11・ふつうの宝箱のみ)なので、あほなミミックは必ずミミックでもある。
+ */
+function isSillyMimicChestId(id: string | null, stageNo: number | null | undefined): boolean {
+  if (!id || typeof stageNo !== 'number') return false;
+  const first = (typeof MIMIC_FIRST_STAGE !== 'undefined') ? MIMIC_FIRST_STAGE : 3;
+  const oneIn = (typeof SILLY_MIMIC_ONE_IN !== 'undefined') ? SILLY_MIMIC_ONE_IN : 18;
+  if (stageNo < first || stageNo > 11) return false; // ステージ12は専用の偽宝箱を置いている
+  if (!/-chest-\d+(-\d+)?$/.test(id)) return false;
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) h = ((h * 33) ^ id.charCodeAt(i)) >>> 0;
+  return h % oneIn === 0;
+}
+
 function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): boolean {
   // ボス報酬の金箱だけは従来IDがnullで、再訪時に再出現する余地があった。
   // ステージ番号を含む固定IDにして、通常の開封済み箱と同じ保存経路へ乗せる。
@@ -793,6 +2074,7 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   // 2026/11/10 修正: 開封済みで出さなかったときは false を返す。呼び出し側(ボス撃破処理)が
   // 「金の宝箱が出現した！」と案内して宝箱を開けるのを待ち続け、宝箱が無いのに島へ戻れなくなっていた。
   if (id && openedChestIds.has(id)) return false;
+  if (!isGolden && !isBossReward && isSillyMimicChestId(id, currentStageNo)) { spawnSillyMimicChest(x, z, id); return true; }
   if (!isGolden && !isBossReward && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
@@ -830,8 +2112,33 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true, isBossReward: false });
 }
 
+/**
+ * 2026/12/03 追加(db): あほなミミックの宝箱。見た目は普通のミミックの宝箱と
+ * まったく同じ(マーカーも同じピンク)にしておき、開けるまであほなミミックか
+ * 分からないようにする。驚きがネタなので、見た目では区別できないのが仕様。
+ */
+function spawnSillyMimicChest(x: number, z: number, id: string | null = null): void {
+  if (id && openedChestIds.has(id)) return;
+
+  const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = (Math.random() - 0.5) * 0.4;
+  if (window.scene) window.scene.add(mesh);
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
+  marker.position.y = 1.8;
+  mesh.add(marker);
+  chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true, isSillyMimic: true, isBossReward: false });
+}
+
+/** 宝箱から出る家具(レア家具)の候補。どうぐやでは売っていない3種 (2026/12/03 追加・cz デコレ刷新) */
+const CHEST_FURNITURE_KEYS = ['cupcake', 'candycane', 'glowmushroom'];
+function rollChestFurnitureKey(): string {
+  return CHEST_FURNITURE_KEYS[Math.floor(Math.random() * CHEST_FURNITURE_KEYS.length)] || 'cupcake';
+}
+window.rollChestFurnitureKey = rollChestFurnitureKey;
+
 interface ChestLootEntry {
-  type: 'coin' | 'equip' | 'story';
+  type: 'coin' | 'equip' | 'story' | 'decoration';
   icon: string;
   name: string;
   badgeClass: string;
@@ -960,6 +2267,20 @@ function openChest(chest: MazeChest): void {
       openedChestIds.add(chest.id);
       if (typeof window.saveGame === 'function') window.saveGame(false);
     }
+    if (chest.isSillyMimic) {
+      // 2026/12/03 追加(db): あほなミミックは戦わない。開けた瞬間に逃げ出す。
+      // (会話モーダルだと読んでいる間に逃げられてしまうので、セリフはトーストで出す)
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
+      if (typeof window.showToast === 'function') window.showToast('あ、バレた！ あほなミミックだ！ 逃げる前に つかまえよう！', { duration: 4000 });
+      if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
+      if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
+      setTimeout(() => {
+        if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
+        if (window.scene) window.scene.remove(chest.mesh);
+        if (typeof window.spawnSillyMimic === 'function') window.spawnSillyMimic(chest.mesh.position.x, chest.mesh.position.z);
+      }, 420);
+      return;
+    }
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
     if (typeof window.showToast === 'function') window.showToast('ギギギ……その宝箱、動いた！？ ミミックだ！');
     if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
@@ -1022,9 +2343,26 @@ function openChest(chest: MazeChest): void {
     // (以前はブロック内の const を外から参照しており、宝箱を開けるとエラーで止まっていた)
     let newEquip: any = null;
     let gotItem: any = null;
-    if (chest.isGolden || Math.random() < dropChance) {
+    // 2026/12/03 追加(cz・デコレ刷新): 宝箱から家具(レア家具)が出る。装備があまる現状を直すため、
+    // 家具が出たときは装備は出ない。ボス報酬の宝箱(ステージクリア報酬)は対象外。
+    // 金の宝箱40%、ふつうの宝箱15%。
+    let gotFurnitureKey: string | null = null;
+    let gotFurnitureDef: any = null;
+    if (!chest.isBossReward) {
+      const furnitureChance = chest.isGolden
+        ? (typeof window.GOLDEN_CHEST_FURNITURE_CHANCE === 'number' ? window.GOLDEN_CHEST_FURNITURE_CHANCE : 0.4)
+        : (typeof window.CHEST_FURNITURE_CHANCE === 'number' ? window.CHEST_FURNITURE_CHANCE : 0.15);
+      if (Math.random() < furnitureChance) {
+        gotFurnitureKey = (typeof window.rollChestFurnitureKey === 'function') ? window.rollChestFurnitureKey() : 'cupcake';
+        gotFurnitureDef = (typeof window.getDecorationItemDef === 'function') ? window.getDecorationItemDef(gotFurnitureKey) : null;
+        if (gotFurnitureKey && typeof window.grantDecorationItem === 'function') window.grantDecorationItem(gotFurnitureKey, 1);
+      }
+    }
+    if (!gotFurnitureKey && (chest.isGolden || Math.random() < dropChance)) {
+      // 2026/12/03 変更(cz): 金の宝箱のレア度はステージ進行で段階的にする。
+      // 序盤は☆1がメインで、ステージが進むほど高いレア度が出やすくなる。
       const rolledRarity = chest.isGolden
-        ? ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3)
+        ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
         : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(2) : 2);
       newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
       if (newEquip) {
@@ -1057,6 +2395,21 @@ function openChest(chest: MazeChest): void {
         showcaseName = newEquip.name;
         showcaseIconHtml = `<span>${partIcon}</span>`;
       }
+    }
+    // 2026/12/03 追加(cz): 家具が出たときのポップアップ・金の宝箱の演出アイコン
+    if (gotFurnitureDef) {
+      const furnitureIcon = gotFurnitureDef.icon || '🪑';
+      lootItems.push({ icon: furnitureIcon, label: gotFurnitureDef.label });
+      popupEntries.push({
+        type: 'decoration',
+        icon: furnitureIcon,
+        name: gotFurnitureDef.label,
+        badgeClass: 'badge-decoration',
+        subText: '島に かざれる家具'
+      });
+      showcaseIcon = furnitureIcon;
+      showcaseName = gotFurnitureDef.label;
+      showcaseIconHtml = `<span>${furnitureIcon}</span>`;
     }
     if (chest.isBossReward && typeof collectStoryItem === 'function') {
       gotItem = collectStoryItem(currentStageNo ?? 1);
@@ -1121,6 +2474,13 @@ function openChest(chest: MazeChest): void {
           text: `だいじなもの「${gotItem.name}」を手に入れた！`
         });
       }
+      // 2026/12/03 追加(cz): 家具が出たときの会話ダイアログ
+      if (gotFurnitureDef) {
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `かざりもの「${gotFurnitureDef.label}」を手に入れた！\n島のデコモードで かざれるよ`
+        });
+      }
 
       // 2026/12/03: 金の宝箱は専用効果音(goldChest)が鳴った直後なので、コイン音は重ねない
       if (!goldenFxPlayed && typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
@@ -1164,6 +2524,8 @@ function spawnMimic(x: number, z: number): void {
   const mesh = mimicType.build();
   const mimicAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor('dark', 0xff617a) : 0xff617a;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: mimicAccent, accentIntensity: 0.55 });
+  // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
+  applyFieldLimbPolicy(mesh, 'ミミック');
   mesh.scale.set(1.25, 1.25, 1.25);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -1177,6 +2539,117 @@ function spawnMimic(x: number, z: number): void {
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
     displayLevel: rollDisplayLevelForStage(currentStageNo, false)
   });
+}
+
+/**
+ * 2026/12/03 追加(dq): 壁に化けた板チョコをフィールドに出現させる。
+ * ミミックと同じくらいの強さ(getMimicStatsForStage)。ミミックと違い捕獲できる。
+ * 捕獲しても removeEnemyFromBattle が alive=false にするので、抜け道の判定
+ * (updateSurpriseElements の !m.enemy.alive) は倒したときと同じく動く。
+ * 見た目は ENEMY_TYPES の板チョコ(buildChocoBar)。見つからないときの
+ * 予備として、その場で同じ中身の型を作る。
+ */
+function spawnChocoBar(x: number, z: number): void {
+  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const baseType = (typeof ENEMY_TYPES !== 'undefined')
+    ? ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')
+    : null;
+  const chocoType = baseType
+    ? Object.assign({}, baseType, { baseHp: mimicStats.hp, atk: mimicStats.atk })
+    : {
+      name: '板チョコ', color: 0x6b3a1f, build: window.buildChocoBar || (() => new THREE.Group()),
+      baseHp: mimicStats.hp, atk: mimicStats.atk, catchMod: 1.0, element: 'dark' as ElementKey,
+      fleeResistance: 0.3, moveName: 'チョコパンチ',
+    };
+  const mesh = chocoType.build();
+  const chocoAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor('dark', 0xff617a) : 0xff617a;
+  if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: chocoAccent, accentIntensity: 0.55 });
+  // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する(板チョコは手足なし)。
+  applyFieldLimbPolicy(mesh, '板チョコ');
+  mesh.scale.set(1.25, 1.25, 1.25);
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  const marker = buildEnemyAlertMarker(true);
+  marker.visible = true;
+  mesh.add(marker);
+  enemies.push({
+    mesh, type: chocoType, hp: chocoType.baseHp, maxHp: chocoType.baseHp, alive: true,
+    isGuardBoss: true, isChocoBar: true, wasChasing: false, visionRange: 8.5,
+    visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
+    wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+  });
+}
+
+/**
+ * 2026/12/03 追加(db): あほなミミックをフィールドに出現させる。
+ * 普通のミミックと違いガードボスではなく、見つけると逃げる敵(fleeWhenSpotted)。
+ * プレイヤーより遅いので追いつけば戦闘になる。HP・こうげきは普通のミミックより
+ * ずっと低く、倒すとコイン 3 倍。一定時間(9秒)つかまえられなければ、自分で
+ * コインをばらまいて逃げていく(逃走タイマーは scheduleSillyMimicEscape)。
+ */
+function spawnSillyMimic(x: number, z: number): void {
+  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const hpRatio = (typeof SILLY_MIMIC_HP_RATIO === 'number') ? SILLY_MIMIC_HP_RATIO : 0.4;
+  const atkRatio = (typeof SILLY_MIMIC_ATK_RATIO === 'number') ? SILLY_MIMIC_ATK_RATIO : 0.3;
+  const coinMult = (typeof SILLY_MIMIC_COIN_MULT === 'number') ? SILLY_MIMIC_COIN_MULT : 3;
+  const sillyType = {
+    name: 'あほなミミック', color: 0x5d3828, build: window.buildSillyMimic || window.buildStage12Mimic || (() => new THREE.Group()),
+    baseHp: Math.max(30, Math.round(mimicStats.hp * hpRatio)), atk: Math.max(1, Math.round(mimicStats.atk * atkRatio)),
+    catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
+    fleeResistance: 1, moveName: 'あわててかみつく',
+    skillProfile: { role: 'attack', name: 'あわててかみつく', dmgMult: 0.5, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: 'あわててかみつく。あんまりいたくない' },
+  };
+  const mesh = sillyType.build();
+  const mimicAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor('dark', 0xff617a) : 0xff617a;
+  if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: mimicAccent, accentIntensity: 0.55 });
+  // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
+  applyFieldLimbPolicy(mesh, 'あほなミミック');
+  mesh.scale.set(1.25, 1.25, 1.25);
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  const marker = buildEnemyAlertMarker(true, '?', 0x7dd7ff);
+  marker.visible = true;
+  mesh.add(marker);
+  const sillyEnemy: any = {
+    mesh, type: sillyType, hp: sillyType.baseHp, maxHp: sillyType.baseHp, alive: true,
+    isGuardBoss: false, isMimic: true, isSillyMimic: true, wasChasing: false, visionRange: 8.5,
+    visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
+    wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
+    fleeWhenSpotted: true, fleeSpeedMult: 1.15, rewardCoinMult: coinMult,
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+  };
+  enemies.push(sillyEnemy);
+  scheduleSillyMimicEscape(sillyEnemy, mazeSceneGeneration);
+}
+
+/**
+ * 2026/12/03 追加(db): あほなミミックの逃走タイマー。出現から 9 秒たっても
+ * つかまえられなければ、コインをばらまいて逃げていく。戦闘中は逃げない
+ * (戦っている最中に消えたらおかしいので、戦闘が終わるまで 2 秒ごとに確認し直す)。
+ * ステージを離れた・倒された場合は何もしない。
+ */
+function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, attemptsLeft: number = 40): void {
+  const delay = (typeof waitMs === 'number') ? waitMs
+    : ((typeof SILLY_MIMIC_ESCAPE_MS === 'number') ? SILLY_MIMIC_ESCAPE_MS : 9000);
+  setTimeout(() => {
+    if (typeof mazeSceneGeneration === 'number' && mazeSceneGeneration !== generation) return;
+    if (currentMapMode !== 'stage') return;
+    if (!e || !e.alive) return;
+    if (typeof (window as any).battleState !== 'undefined' && (window as any).battleState) {
+      if (attemptsLeft > 0) scheduleSillyMimicEscape(e, generation, 2000, attemptsLeft - 1); // 戦闘が終わるまで待つ
+      return;
+    }
+    e.alive = false;
+    if (e.mesh && window.scene) window.scene.remove(e.mesh);
+    const coins = (typeof getSillyMimicEscapeCoins === 'function')
+      ? getSillyMimicEscapeCoins(currentStageNo)
+      : 30 + 5 * (currentStageNo || 1);
+    if (typeof window.coins === 'number') window.coins += coins;
+    if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') window.SFX.coin();
+    if (typeof window.showToast === 'function') window.showToast(`あほなミミックは コインを ばらまいて 逃げていった！ コイン +${coins}`);
+  }, delay);
 }
 
 /* ---------------------------------------------------------
@@ -1281,7 +2754,65 @@ function updateChestAnimations(): void {
   });
 }
 
+/**
+ * 2026/12/03 追加(dc): 2かいへの階段(kind: 'stairs')の3Dモデル。
+ * ボス用の門(柱2本+梁+扉)ではなく、段差のある階段+手すり+上向きの矢印。
+ * 幅2.2・奥行き2.0・高さ2.5で、門と同じ場所に置ける(近づいたときの確認ダイアログの
+ * 判定は位置ベースなのでそのまま使える)。向きは門と同じ(手前が+Z・奥が-Zで上がる)。
+ */
+function buildStairsGate(): any {
+  const gate = new THREE.Group();
+  const stone = new THREE.MeshStandardMaterial({ color: 0x4a3028, flatShading: true });
+  const stepMat = new THREE.MeshStandardMaterial({ color: 0x6b4a35, flatShading: true });
+  const accent = new THREE.MeshStandardMaterial({ color: 0x3fa0c8, emissive: 0x102a3a, emissiveIntensity: 0.2, flatShading: true });
+  // 段: 5段、手前が低く奥が高い。1段の高さ0.5・奥行き0.4。
+  const stepCount = 5;
+  const stepDepth = 0.4;
+  const stepHeight = 0.5;
+  for (let i = 0; i < stepCount; i++) {
+    const h = stepHeight * (i + 1);
+    const isTop = i === stepCount - 1;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, stepDepth), isTop ? accent : stepMat);
+    step.position.set(0, h / 2, 0.8 - i * stepDepth);
+    step.castShadow = true;
+    gate.add(step);
+  }
+  // 手すり: 両側に斜めの板(手前が低く奥が高い)。角度は段の鼻先の線と同じ
+  // (1段目上面0.5→5段目上面2.5、奥行き2.0で上がり幅2.0なので45°)。
+  const railRise = stepHeight * (stepCount - 1); // 2.0
+  const railRun = stepDepth * stepCount;         // 2.0
+  const railAngle = Math.atan2(railRise, railRun);
+  const railLen = Math.hypot(railRise, railRun) + 0.2;
+  const railCenterY = (stepHeight + stepHeight * stepCount) / 2 + 0.9; // 段の鼻先の中間1.5 + 0.9
+  [-1.15, 1.15].forEach(x => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, railLen), stone);
+    rail.position.set(x, railCenterY, 0);
+    rail.rotation.x = railAngle;
+    rail.castShadow = true;
+    gate.add(rail);
+    // 手すりを支える柱(手前側・奥側)。手すりの線まで届く高さにする。
+    const postFront = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.5, 0.16), stone);
+    postFront.position.set(x, 0.75, 0.9);
+    postFront.castShadow = true;
+    gate.add(postFront);
+    const postBack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.3, 0.16), stone);
+    postBack.position.set(x, 1.65, -0.9);
+    postBack.castShadow = true;
+    gate.add(postBack);
+  });
+  // 上向きの矢印(青く光る円錐): 階段の上に浮かぶ目印。門の丸い看板の代わり。
+  const arrow = new THREE.Mesh(
+    new THREE.ConeGeometry(0.3, 0.6, 4),
+    new THREE.MeshBasicMaterial({ color: 0x6fd0ff }),
+  );
+  arrow.position.set(0, 3.2, -0.8);
+  arrow.rotation.y = Math.PI / 4;
+  gate.add(arrow);
+  return gate;
+}
+
 function buildBossGate(kind: string = 'boss'): any {
+  if (kind === 'stairs') return buildStairsGate();
   const gate = new THREE.Group();
   const stone  = new THREE.MeshStandardMaterial({ color: 0x4a3028, flatShading: true });
   const accentColor = kind === 'stairs' ? 0x3fa0c8 : 0xd49b38;
@@ -1388,8 +2919,10 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       player.rotation.y = Math.PI;
     }
     const fieldPartyModels: any[] = window.fieldPartyModels || [];
+    // 2026/12/03 修正(第1周QA): 追従2体目が南の壁の外に出ていた
+    // (町の村: z=14.6/壁14、小さな村: z=7.1/壁6.5)。壁の内側 0.9 で止める。
     fieldPartyModels.forEach((m, i) => {
-      m.position.set(startX, 0, startZ + 1.3 * (i + 1));
+      m.position.set(startX, 0, Math.min(startZ + 1.3 * (i + 1), half - 0.9));
     });
 
     decorateVillageVariation(stageNo, half);
@@ -1701,7 +3234,6 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   window.scene.add(group);
   stageDecorations.push(group);
   maybeSpawnMysteryElder(cols, rows);
-  if (typeof maybeSpawnStageRandomEvent === 'function') maybeSpawnStageRandomEvent(cols, rows);
 }
 window.spawnStageThemeLandmark = spawnStageThemeLandmark;
 
@@ -1948,9 +3480,10 @@ function updateMysteryElderTrigger(): void {
     if (elder.completed || elder.promptOpen || !elder.mesh) continue;
     const dist = Math.hypot(player.position.x - elder.mesh.position.x, player.position.z - elder.mesh.position.z);
     if (dist < 1.9 && !elder.promptAnswered) {
-      elder.promptOpen = true;
+      // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
+      // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
-        window.openConfirmDialog({
+        const opened = window.openConfirmDialog({
           message: '謎の老人「ほっほっほ…運試しをせんかね？ 当たれば所持コインが倍増、ハズレなら手強い魔物と勝負じゃ！」',
           yesLabel: 'ダブルアップに挑む',
           noLabel: 'やめておく',
@@ -2002,6 +3535,7 @@ function updateMysteryElderTrigger(): void {
             elder.promptAnswered = true;
           },
         });
+        if (opened) elder.promptOpen = true;
       }
       break;
     } else if (dist > 2.8 && elder.promptAnswered) {
@@ -2074,8 +3608,8 @@ function updateCorridorEntrances(): void {
 let corridorReturnState: any = null;
 
 function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
-  c.promptOpen = true;
-  openConfirmDialog({
+  // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
+  const opened = openConfirmDialog({
     message: '学びの回廊に 入場しますか？\n鳥居をくぐって 3つの クイズに 挑戦しよう',
     onYes: () => {
       c.promptOpen = false;
@@ -2102,6 +3636,7 @@ function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
       if (typeof window.corridorGuideHide === 'function') window.corridorGuideHide();
     },
   });
+  if (opened) c.promptOpen = true;
   // 2026/10/07 追加: 初めて入るときだけ、「はい」を指で示す体験型ガイド(island-corridor.ts)
   if (typeof window.corridorGuideShow === 'function') window.corridorGuideShow('enter');
 }
@@ -2202,7 +3737,13 @@ function updateVillagerProximity(): void {
     if (near && justPressed && performance.now() >= v.cooldownUntil) {
       v.cooldownUntil = performance.now() + 800;
       const lines = (typeof v.dialogueLines === 'function') ? v.dialogueLines() : v.dialogueLines;
-      if (typeof window.showDialogue === 'function' && lines) window.showDialogue(lines);
+      // 2026/12/03 追加(de): 仲良し2人組は会話のあとに返事の選択肢を出すため、
+      // onDialogueComplete があれば showDialogue に渡す(村人には無いので従来通り)。
+      const onComplete = (v as any).onDialogueComplete;
+      if (typeof window.showDialogue === 'function' && lines) {
+        if (typeof onComplete === 'function') window.showDialogue(lines, onComplete);
+        else window.showDialogue(lines);
+      }
       return;
     }
     if (near) return;
@@ -2231,21 +3772,27 @@ function spawnMonsterConvoNPCs(
   x: number, z: number,
   pairA: { name: string; buildFn: (() => any) | null },
   pairB: { name: string; buildFn: (() => any) | null } | null,
-  dialogueLines: { name: string; text: string }[],
-  rewardHpPct: number = 0.08
+  def: any,
+  stageNo: number,
+  pairIdx: number
 ): void {
   if (typeof spawnVillagerNPC !== 'function') return;
+  // 2026/12/03 変更(de): イベントの種類で頭上マーカーを変える(会話♪/勝負！/クイズ？/頼みごと★/ヒント◆)。
+  const kind = (def && def.kind) || 'talk';
+  const marker = PAIR_EVENT_MARKERS[kind] || PAIR_EVENT_MARKERS.talk;
 
   // pairA を中心(x, z)に配置
-  const makeMesh = (buildFn: (() => any) | null): any => {
+  const makeMesh = (buildFn: (() => any) | null, pairName: string): any => {
     if (buildFn) {
       try {
         const m = buildFn();
         if (typeof window.enhanceCharacterModel === 'function') {
           window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
         }
+        // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
+        applyFieldLimbPolicy(m, pairName);
         m.scale.set(1.1, 1.1, 1.1);
-        // 友好的モンスターは緑色の「♪」マーカーを頭上に表示
+        // 友好的モンスターはイベントの種類ごとのマーカーを頭上に表示
         const canvas = document.createElement('canvas');
         canvas.width = 64; canvas.height = 64;
         const ctx2d = canvas.getContext('2d');
@@ -2253,8 +3800,8 @@ function spawnMonsterConvoNPCs(
           ctx2d.font = 'bold 48px Arial';
           ctx2d.textAlign = 'center';
           ctx2d.textBaseline = 'middle';
-          ctx2d.fillStyle = '#44dd66';
-          ctx2d.fillText('♪', 32, 34);
+          ctx2d.fillStyle = marker.color;
+          ctx2d.fillText(marker.glyph, 32, 34);
         }
         const tex = new THREE.CanvasTexture(canvas);
         tex.needsUpdate = true;
@@ -2273,47 +3820,221 @@ function spawnMonsterConvoNPCs(
     return g;
   };
 
-  const meshA = makeMesh(pairA.buildFn);
+  const meshA = makeMesh(pairA.buildFn, pairA.name);
   meshA.position.set(x, 0, z);
   if (window.scene) window.scene.add(meshA);
 
   if (pairB) {
-    const meshB = makeMesh(pairB.buildFn);
+    const meshB = makeMesh(pairB.buildFn, pairB.name);
     meshB.position.set(x + 1.6, 0, z);
     // pairBはセリフなし(姿だけ配置)、pairAに話しかけると両者の掛け合いが始まる
     if (window.scene) window.scene.add(meshB);
     stageDecorations.push(meshB); // クリアアップ時に回収
   }
 
-  // 会話後にHP少し回復するラッパー
-  const linesWithReward = () => {
-    const player = window.player;
-    const party: any[] = window.party || [];
-    // 会話が終わったあとに回復トーストを出す(onCompleteは使えないので次フレームでチェックせず、
-    // 事前にセリフの末尾へ回復演出の説明を添えておく)
-    const rewardLine = {
-      name: '',
-      text: `（${pairA.name}は、あたたかい空気をわけてくれた。パーティ全員のHPが少し回復した！）`
-    };
-    const allLines = [...dialogueLines, rewardLine];
-    // 表示直前にHP回復
-    party.forEach((f: any) => {
-      if (f && typeof f.hp === 'number' && typeof f.maxHp === 'number') {
-        f.hp = Math.min(f.maxHp, f.hp + Math.ceil(f.maxHp * rewardHpPct));
+  const flagKey = getPairFlagKey(stageNo, pairIdx);
+  // 2026/12/03 変更(de): 返事を選べるようにする。初回は intro の会話だけを返し、会話が
+  // 終わったら onDialogueComplete で選択肢モーダルを開く。2回目以降は短いセリフ。
+  // 2026/12/03 変更(バグ修正の弾・M1): 2回目以降のHP回復4%は1回だけ(kani決定)。
+  // 毎回回復すると無限回復になる。回復した記録は storyFlags に残す(セーブされる)。
+  const linesFn = () => {
+    const flags = getPairStoryFlags();
+    if (flags[flagKey]) {
+      const healKey = `${flagKey}_healed`;
+      if (!flags[healKey]) {
+        flags[healKey] = true;
+        if (typeof saveGame === 'function') saveGame(false);
+        healPartyByPct(0.04);
+        return [...(def.repeat || []), { name: '', text: '（パーティ全員のHPが少し回復した！）' }];
       }
-    });
-    if (typeof window.updateBattleUI === 'function') window.updateBattleUI();
-    return allLines;
+      return [...(def.repeat || [])];
+    }
+    return def.intro || [];
+  };
+  const onComplete = () => {
+    const flags = getPairStoryFlags();
+    if (flags[flagKey]) return; // 2回目以降は選択肢を出さない
+    openPairReplyChoice(stageNo, pairIdx, def);
   };
 
   const registry = ((window as any).dialogueSpeakerRegistry ||= []);
-  const names = Array.from(new Set(dialogueLines.map(l => l.name).filter(Boolean)));
+  const introNames = Array.from(new Set(((def.intro || []) as any[]).map((l: any) => l.name).filter(Boolean)));
+  const reactionNames = Array.from(new Set(((def.options || []) as any[]).flatMap((o: any) => (o.reaction || []).map((l: any) => l.name)).filter(Boolean)));
+  const names = Array.from(new Set([...introNames, ...reactionNames]));
   meshA.userData.dialogueSpeakerNames = names;
   registry.push({ mesh: meshA, names });
-  villagerNPCs.push({ mesh: meshA, dialogueLines: linesWithReward, cooldownUntil: 0 });
+  villagerNPCs.push({ mesh: meshA, dialogueLines: linesFn, cooldownUntil: 0, onDialogueComplete: onComplete });
   stageDecorations.push(meshA);
 }
 window.spawnMonsterConvoNPCs = spawnMonsterConvoNPCs;
+
+/** MONSTER_DIALOGUES のペアをワールド座標(x, z)に直接置く(グリッド迷路でないステージ用) */
+function spawnFriendlyPairAt(stageNo: number, pairIdx: number, x: number, z: number): void {
+  const defs = MONSTER_DIALOGUES[stageNo];
+  const def = defs && defs[pairIdx];
+  if (!def) return;
+  const getBuildFn = (key: string): (() => any) | null => {
+    const fn = (window as any)[key];
+    return typeof fn === 'function' ? fn : null;
+  };
+  spawnMonsterConvoNPCs(
+    x, z,
+    { name: def.pairA.name, buildFn: getBuildFn(def.pairA.buildKey) },
+    def.pairB ? { name: def.pairB.name, buildFn: getBuildFn(def.pairB.buildKey) } : null,
+    def, stageNo, pairIdx
+  );
+}
+window.spawnFriendlyPairAt = spawnFriendlyPairAt;
+
+/** 仲良し2人組の返事の選択肢を shrine-quiz-modal を流用して出す (2026/12/03 追加 de)。
+ *  新しいDOMは作らない。会話の途中で呼ぶ(選択肢の間は入力をブロックする)。 */
+function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
+  const modal = document.getElementById('shrine-quiz-modal');
+  const titleEl = document.getElementById('shrine-quiz-title');
+  const qEl = document.getElementById('shrine-quiz-question');
+  const optsEl = document.getElementById('shrine-quiz-options');
+  const resultEl = document.getElementById('shrine-quiz-result');
+  const nextBtn = document.getElementById('btn-shrine-quiz-next');
+  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
+  if (!modal || !titleEl || !qEl || !optsEl) return;
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  window.dialogueOpen = true;
+  if (gateNoEl) gateNoEl.innerHTML = '';
+  titleEl.textContent = 'へんじを えらんでね';
+  qEl.textContent = (def && def.prompt) || '';
+  if (resultEl) resultEl.style.display = 'none';
+  if (nextBtn) nextBtn.style.display = 'none';
+  optsEl.style.display = 'grid';
+  const escape = (typeof escapeHtml === 'function')
+    ? escapeHtml
+    : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  optsEl.innerHTML = ((def && def.options) || []).map((opt: any, i: number) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escape(opt.label)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
+  optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      modal.style.display = 'none';
+      if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+      window.dialogueOpen = false;
+      try { choosePairReply(stageNo, pairIdx, def, idx); } catch (_) { /* 選択肢が開いたまま止まらないよう握りつぶす */ }
+    }, { once: true });
+  });
+}
+window.openPairReplyChoice = openPairReplyChoice;
+
+/** 返事の選択を確定する。フラグを立ててから反応のセリフを出し、終わったらごほうびを渡す */
+function choosePairReply(stageNo: number, pairIdx: number, def: any, optIdx: number): void {
+  const opt = ((def && def.options) || [])[optIdx];
+  if (!opt) return;
+  const flags = getPairStoryFlags();
+  flags[getPairFlagKey(stageNo, pairIdx)] = true;
+  if (typeof saveGame === 'function') saveGame(false);
+  const reaction = opt.reaction || [];
+  const reward = opt.reward || null;
+  const afterReaction = () => { applyPairReward(reward); };
+  if (typeof window.showDialogue === 'function' && reaction.length) {
+    window.showDialogue(reaction, afterReaction);
+  } else {
+    afterReaction();
+  }
+}
+window.choosePairReply = choosePairReply;
+
+/** 返事でもらえるごほうびを渡す。勝負の場合は1対1の戦闘を始める */
+function applyPairReward(reward: any): void {
+  if (!reward) return;
+  const toast = (msg: string) => { if (typeof window.showToast === 'function') window.showToast(msg); };
+  if (reward.kind === 'hp') {
+    const pct = typeof reward.pct === 'number' ? reward.pct : 0.08;
+    healPartyByPct(pct);
+    toast(`パーティ全員のHPが ${Math.round(pct * 100)}% 回復した！`);
+  } else if (reward.kind === 'coins') {
+    const min = reward.min || 50;
+    const max = Math.max(min, reward.max || 100);
+    const n = min + Math.floor(Math.random() * (max - min + 1));
+    if (typeof window.coins === 'number') window.coins += n;
+    toast(`${n}G をもらった！`);
+  } else if (reward.kind === 'bait') {
+    const n = reward.n || 2;
+    if (typeof window.addFishingBait === 'function') window.addFishingBait(n);
+    toast(`魚のえさを ${n}こ もらった！`);
+  } else if (reward.kind === 'berries') {
+    const n = reward.n || 2;
+    if (typeof window.addCompostBerries === 'function') window.addCompostBerries(n);
+    toast(`野いちごを ${n}こ もらった！`);
+  } else if (reward.kind === 'nuts') {
+    const n = reward.n || 2;
+    if (typeof window.grantFieldHarvest === 'function') window.grantFieldHarvest('nuts', n);
+    toast(`木の実を ${n}こ もらった！`);
+  } else if (reward.kind === 'battle') {
+    startPairBattle(reward.enemyName);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+}
+window.applyPairReward = applyPairReward;
+
+/** 返事の勝負イベント: 指定した敵と1対1の戦闘を始める(ムキムキマン挑戦と同じ作り) */
+function startPairBattle(enemyName: string): void {
+  const types: any[] = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : (window.ENEMY_TYPES || []);
+  const type = types.find((t: any) => t && t.name === enemyName);
+  if (!type) {
+    if (typeof window.showToast === 'function') window.showToast('勝負の相手が 見つからなかったよ');
+    return;
+  }
+  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+  const enemy: any = {
+    type, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
+    eventGroupSize: 1,
+    atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+  };
+  const begin = () => {
+    if (typeof actuallyStartBattle === 'function') actuallyStartBattle(enemy);
+  };
+  if (typeof window.beginBattleWithLoading === 'function') window.beginBattleWithLoading(begin);
+  else begin();
+}
+window.startPairBattle = startPairBattle;
+
+/* ---------------------------------------------------------
+   仲良し2人組のイベント種類と頭上マーカー (2026/12/03 追加 de)
+   会話は♪、勝負は！、クイズは？、頼みごとは★、ヒントは◆。
+   以前はどの会話も同じ緑の♪だったため、種類で色と文字を変える。
+--------------------------------------------------------- */
+const PAIR_EVENT_MARKERS: Record<string, { glyph: string; color: string }> = {
+  talk:    { glyph: '♪', color: '#44dd66' },
+  battle:  { glyph: '！', color: '#ff5555' },
+  quiz:    { glyph: '？', color: '#ffcc44' },
+  request: { glyph: '★', color: '#ff9933' },
+  hint:    { glyph: '◆', color: '#55ccff' },
+};
+
+/** 仲良し2人組の「見たかどうか」フラグのキー。ペアごと・ステージごとに分ける */
+function getPairFlagKey(stageNo: number, pairIdx: number): string {
+  return `seenPairReply_${stageNo}_${pairIdx}`;
+}
+
+/** storyFlags を安全に取る(window.storyFlags が無ければ bare の storyFlags を見る) */
+function getPairStoryFlags(): Record<string, boolean> {
+  if (typeof window.storyFlags !== 'undefined' && window.storyFlags) return window.storyFlags;
+  if (typeof storyFlags !== 'undefined' && storyFlags) return storyFlags;
+  return {};
+}
+
+/** パーティ全員のHPを割合で回復する(仲良し2人組のごほうび用)。
+ * 2026/12/03 修正(第1周QA): 戦闘不能(HP<=0)の仲間は回復しない。
+ * 他の回復(healPartyOnEat・回復とくぎ・連携回復)と同じ決まりで、蘇生とくぎでもないのに
+ * 蘇生してしまうのを防ぐ。生きている仲間だけ回復する。 */
+function healPartyByPct(pct: number): void {
+  const party: any[] = window.party || [];
+  party.forEach((f: any) => {
+    if (f && typeof f.hp === 'number' && typeof f.maxHp === 'number' && f.hp > 0) {
+      f.hp = Math.min(f.maxHp, f.hp + Math.ceil(f.maxHp * pct));
+    }
+  });
+  if (typeof window.updateBattleUI === 'function') window.updateBattleUI();
+}
 
 /* ---------------------------------------------------------
    迷宮内モンスター会話: ステージ別スクリプト (2026/11/09 追加)
@@ -2323,18 +4044,48 @@ window.spawnMonsterConvoNPCs = spawnMonsterConvoNPCs;
 const MONSTER_DIALOGUES: Record<number, {
   pairA: { name: string; buildKey: string };
   pairB: { name: string; buildKey: string } | null;
-  lines: { name: string; text: string }[];
+  kind: 'talk' | 'quiz' | 'request' | 'hint' | 'battle';
+  intro: { name: string; text: string }[];
+  prompt: string;
+  options: {
+    label: string;
+    correct?: boolean;
+    reaction: { name: string; text: string }[];
+    reward: { kind: 'hp'; pct: number } | { kind: 'coins'; min: number; max: number } | { kind: 'bait'; n: number } | { kind: 'berries'; n: number } | { kind: 'nuts'; n: number } | { kind: 'battle'; enemyName: string };
+  }[];
+  repeat: { name: string; text: string }[];
 }[]> = {
   1: [
     {
       pairA: { name: 'チョコドロップ',   buildKey: 'buildChocoGhost' },
       pairB: { name: 'ドーナツリング', buildKey: 'buildDonutRing' },
-      lines: [
+      kind: 'talk',
+      intro: [
         { name: 'チョコドロップ', text: 'ふわ〜ん。ねえねえ、きみってホントに「ドーナツ」なの？ どっちかというとリングだよね？' },
         { name: 'ドーナツリング', text: 'うるさいっ！ ドーナツリングはひとつの名前だよ！ 分割するな！' },
         { name: 'チョコドロップ', text: 'じゃあぼくは「チョコ・おばけ」って呼ばれてもいいの？' },
         { name: 'ドーナツリング', text: '……ちょっと待って。それはちょっとかっこいいかも。' },
         { name: 'あなた', text: '(ふたりは なかよさそうに たっていた。ちかよっても おこらなかった。)' },
+      ],
+      prompt: 'どっちの言い分が 正しいと思う？',
+      options: [
+        { label: 'ドーナツリングだよ！', reaction: [
+          { name: 'ドーナツリング', text: 'ほら見たか！ やっぱり ひとつの名前だよ！' },
+          { name: 'チョコドロップ', text: '……くやしいけど、正しいかも。はい、これ あげる。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: 'チョコ・おばけも かっこいい！', reaction: [
+          { name: 'チョコドロップ', text: 'やったぁ！ ぼく、今日から チョコ・おばけ！' },
+          { name: 'ドーナツリング', text: '……まあ、たしかに かっこいいかも。はい、これ あげる。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: 'どっちも いい名前だよ', reaction: [
+          { name: 'チョコドロップ', text: '……そう言われると、なんだか 照れるなぁ。' },
+          { name: 'ドーナツリング', text: 'ふん……まあ、わるくない気分だよ。ありがとう。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+      ],
+      repeat: [
+        { name: 'チョコドロップ', text: 'やあ！ また会ったね。ぼくは 今日も チョコ・おばけ！' },
+        { name: 'ドーナツリング', text: 'はいはい。……まあ、元気そうで なによりだよ。' },
       ],
     },
   ],
@@ -2342,13 +4093,33 @@ const MONSTER_DIALOGUES: Record<number, {
     {
       pairA: { name: '大福おばけ',   buildKey: 'buildDaifukuGhost' },
       pairB: { name: 'たい焼き忍者', buildKey: 'buildTaiyakiNinja' },
-      lines: [
+      kind: 'battle',
+      intro: [
         { name: 'たい焼き忍者', text: 'ぬっ……おぬしも あんこ派か？' },
         { name: '大福おばけ', text: 'もちろん！ あんこなしの大福なんて 大福じゃないもん。' },
         { name: 'たい焼き忍者', text: 'うむ。しかしわが流派は カスタードも認めておる。異端ではない。' },
-        { name: '大福おばけ', text: 'カスタード……！？ それは……それは……もしかして おいしいやつ？' },
-        { name: 'たい焼き忍者', text: 'ぬっ。試してみよ。ふところに ひとつある。' },
+        { name: '大福おばけ', text: 'おまえはこしあんはだよな😤😤😤😤😤😤いーやつぶあんだ！' },
         { name: 'あなた', text: '(おふたりは あんこの問答を くりひろげていた。なんか ほっとする。)' },
+      ],
+      prompt: 'どっちの あんこが好き？',
+      options: [
+        { label: 'こしあん！', reaction: [
+          { name: 'たい焼き忍者', text: 'なにっ！ つぶあんこそ至高！ 決着をつけるぞ、旅人！' },
+          { name: '大福おばけ', text: 'わーい！ こしあん仲間！ ……って、えっ、戦うの！？' },
+        ], reward: { kind: 'battle', enemyName: 'たい焼き忍者' } },
+        { label: 'つぶあん！', reaction: [
+          { name: '大福おばけ', text: 'つぶあん！？ こしあんの なめらかさを 知らんのか！ 決着だ！' },
+          { name: 'たい焼き忍者', text: 'ふっ……つぶあん仲間が 増えたな。さあ、かかってこい。' },
+        ], reward: { kind: 'battle', enemyName: '大福おばけ' } },
+        { label: 'どっちも おいしいよ', reaction: [
+          { name: 'たい焼き忍者', text: '……ぬっ。たしかに、どっちも うまいのは事実だ。' },
+          { name: '大福おばけ', text: 'そうだよね！ あんこは みんな おいしいんだよ！' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+      ],
+      repeat: [
+        { name: '大福おばけ', text: 'あんこの問答は もう終わったよ。……でも、また今度ね。' },
+        { name: 'たい焼き忍者', text: 'うむ。次は カスタードの話でも しようか。' },
       ],
     },
   ],
@@ -2356,7 +4127,8 @@ const MONSTER_DIALOGUES: Record<number, {
     {
       pairA: { name: 'いちごスライム', buildKey: 'buildStrawberrySlime' },
       pairB: { name: 'パイナップル鎧武者', buildKey: 'buildPineappleWarrior' },
-      lines: [
+      kind: 'quiz',
+      intro: [
         { name: 'パイナップル鎧武者', text: 'スライムよ。きさまの酸味は 何%か答えよ！' },
         { name: 'いちごスライム', text: 'えっ……わかんない！ いちごだから あまずっぱいよ？' },
         { name: 'パイナップル鎧武者', text: 'ぬぅ……わしは60%酸味じゃ。じゃあきさまは 甘さ何%か？' },
@@ -2364,51 +4136,134 @@ const MONSTER_DIALOGUES: Record<number, {
         { name: 'パイナップル鎧武者', text: '……良い答えじゃ。正直な者は嫌いではない。ゆけ、旅人よ。' },
         { name: 'あなた', text: '(フルーツ同士の 謎の問答だった。でも なぜか 元気が出てきた。)' },
       ],
+      prompt: 'パイナップル鎧武者の 酸味は 何%だっけ？',
+      options: [
+        { label: '30%', reaction: [
+          { name: 'パイナップル鎧武者', text: 'ぬぅ……30%ではない。わしは 60%酸味じゃ。' },
+          { name: 'いちごスライム', text: 'ざんねん〜！ でも、聞いてくれて ありがとう！' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+        { label: '60%', correct: true, reaction: [
+          { name: 'パイナップル鎧武者', text: '正解じゃ！ よく聞いておったな！' },
+          { name: 'いちごスライム', text: 'すごい！ ぼくより もの知りだね！' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '90%', reaction: [
+          { name: 'パイナップル鎧武者', text: '90%は すっぱすぎるわ！ わしは 60%じゃ。' },
+          { name: 'いちごスライム', text: 'ざんねん〜！ でも、聞いてくれて ありがとう！' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+      ],
+      repeat: [
+        { name: 'いちごスライム', text: 'ねえねえ、今日の ぼくの甘さは 何%だと思う？' },
+        { name: 'パイナップル鎧武者', text: '……数えるな。正直でいるのが 一番じゃ。' },
+      ],
     },
   ],
   4: [
     {
-      pairA: { name: 'カニマン',   buildKey: 'buildCrabman' },
-      pairB: { name: 'ケガ二マン', buildKey: 'buildWoundedCrabman' },
-      lines: [
+      pairA: { name: 'カニマン',   buildKey: 'buildCrabMan' },
+      pairB: { name: 'ケガ二マン', buildKey: 'buildKeganiMan' },
+      kind: 'talk',
+      intro: [
         { name: 'ケガ二マン', text: 'やあ主人公。かにさんたちは いつでも怒ってるわけじゃないよ？' },
         { name: 'カニマン', text: 'そうだ！ さっきも夕日を見て ちょっとしんみりしてたとこだ。' },
         { name: 'ケガ二マン', text: 'さみしい時は ハサミを ちょっとだけ ひらくんだ。こうして。' },
         { name: 'カニマン', text: '……見せてやるな。恥ずかしいじゃないか。' },
         { name: 'あなた', text: '(カニたちの かわいらしい一面を 見た気がした。)' },
       ],
+      prompt: 'カニたちに なんて声をかける？',
+      options: [
+        { label: 'ハサミを ひらいてみてよ', reaction: [
+          { name: 'ケガ二マン', text: '……こうか？ ほら、ちょっとだけ。' },
+          { name: 'カニマン', text: '見せてやるなって……まあ、いいか。はい、これ。' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { label: '夕日、きれいだった？', reaction: [
+          { name: 'カニマン', text: '……うん。海に沈む 夕日は、ほんとに きれいだった。' },
+          { name: 'ケガ二マン', text: 'さみしい時は、きれいなものを 見ればいいんだよ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: 'カニって かっこいいね', reaction: [
+          { name: 'カニマン', text: '……っ！ べ、べつに 照れてなんかないぞ！' },
+          { name: 'ケガ二マン', text: 'ははっ。ありがとう。はい、これ あげるよ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+      ],
+      repeat: [
+        { name: 'ケガ二マン', text: 'やあ。また 夕日を 見に来たのかい？' },
+        { name: 'カニマン', text: '……ハサミは もう ひらかないぞ。恥ずかしいからな。' },
+      ],
     },
   ],
   5: [
     {
-      pairA: { name: '水しぶきの分身', buildKey: 'buildWaterSprite' },
+      pairA: { name: '水しぶきの分身', buildKey: 'buildWaterEcho' },
       pairB: null,
-      lines: [
+      kind: 'hint',
+      intro: [
         { name: '水しぶきの分身', text: 'おぉ……旅人よ。こんなところまで来るとは。' },
         { name: '水しぶきの分身', text: 'ここは 修行の場。でも きみは 戦わなくていい。ちょっと 一息ついて。' },
         { name: '水しぶきの分身', text: 'わたしは 本体の 分身。でも 分身にも こころはあるよ？' },
         { name: 'あなた', text: '(なんだか ふしぎと 心が おちついた。)' },
       ],
+      prompt: '何を 聞いてみる？',
+      options: [
+        { label: 'この先の ヒントを教えて', reaction: [
+          { name: '水しぶきの分身', text: '迷路の行き止まりには、いいものが あるよ。すみずみまで 探してみて。' },
+          { name: '水しぶきの分身', text: 'それと、疲れたら わたしのところへ おいで。……ほら、これ。' },
+        ], reward: { kind: 'berries', n: 2 } },
+        { label: '分身って どういうこと？', reaction: [
+          { name: '水しぶきの分身', text: '本体の ちからの 一部が、こうして 形になったものさ。' },
+          { name: '水しぶきの分身', text: '分身でも、会話はできるし、ものも あげられる。……ほら。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: 'ありがとう、元気が出たよ', reaction: [
+          { name: '水しぶきの分身', text: '……それは よかった。旅人の元気が、わたしの元気でもあるよ。' },
+          { name: '', text: '（分身は、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+      ],
+      repeat: [
+        { name: '水しぶきの分身', text: 'おぉ……また来たか。ゆっくりして いきなさい。' },
+      ],
     },
   ],
   6: [
     {
-      pairA: { name: 'さけにぎり坊や', buildKey: 'buildSalmonRiceball' },
+      pairA: { name: 'さけにぎり坊や', buildKey: 'buildSakeNigiriKid' },
       pairB: { name: 'たこやきボンバー', buildKey: 'buildTakoyakiBomber' },
-      lines: [
+      kind: 'request',
+      intro: [
         { name: 'たこやきボンバー', text: 'ドゴォン！ ……あっ、びっくりしたか？ ごめんごめん、癖でやってしもた。' },
         { name: 'さけにぎり坊や', text: 'ボンバーは爆発しながら挨拶するの、やめてほしいんだよね……。' },
         { name: 'たこやきボンバー', text: 'じゃあ何て言えばええの？「やあ」？「こんにちは」？' },
         { name: 'さけにぎり坊や', text: 'どっちでも！ 爆発しなければ！' },
         { name: 'あなた', text: '(なんか ドタバタしてるけど なかよさそうだった。)' },
       ],
+      prompt: 'ボンバーの爆発、どうする？',
+      options: [
+        { label: '爆発しない あいさつを 教えるよ', reaction: [
+          { name: 'たこやきボンバー', text: '……やあ。……どうや、爆発せえへんかったやろ？' },
+          { name: 'さけにぎり坊や', text: 'すごい！ ボンバーが 爆発しないで 挨拶できた！' },
+          { name: 'たこやきボンバー', text: 'お礼や。えさ、持ってき。' },
+        ], reward: { kind: 'bait', n: 3 } },
+        { label: '爆発も ボンバーの個性だよ', reaction: [
+          { name: 'たこやきボンバー', text: '……個性！ そうか、爆発は おれの個性か！' },
+          { name: 'さけにぎり坊や', text: '……まあ、ボンバーが うれしそうなら いいか。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '爆発したら 逃げるよ', reaction: [
+          { name: 'たこやきボンバー', text: '……逃げるんか！ そんなに こわいか！？' },
+          { name: 'さけにぎり坊や', text: '正直だね……。まあ、逃げるのも 大事だよ。はい、これ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+      ],
+      repeat: [
+        { name: 'たこやきボンバー', text: 'やあ。……どうや、今日も 爆発せえへんかったやろ？' },
+        { name: 'さけにぎり坊や', text: 'うんうん。ボンバー、すっかり 上手になったよ。' },
+      ],
     },
   ],
   7: [
     {
-      pairA: { name: 'ハンバーグ小僧', buildKey: 'buildHamburgerKid' },
-      pairB: { name: 'からあげ番長', buildKey: 'buildKaraagebanto' },
-      lines: [
+      pairA: { name: 'ハンバーグ小僧', buildKey: 'buildHambaguKid' },
+      pairB: { name: 'からあげ番長', buildKey: 'buildKaraageBoss' },
+      kind: 'talk',
+      intro: [
         { name: 'からあげ番長', text: 'やいやい！ からあげとハンバーグ、どっちがうまいか決着つけようじゃねぇか！' },
         { name: 'ハンバーグ小僧', text: 'おれは永遠に「どっちもうまい」って言い続けるよ……。' },
         { name: 'からあげ番長', text: 'それは……卑怯だぞ！！' },
@@ -2416,13 +4271,34 @@ const MONSTER_DIALOGUES: Record<number, {
         { name: 'からあげ番長', text: 'ぐぬぬ……! まあ……一理ある……。' },
         { name: 'あなた', text: '(おなかがすいてきた。)' },
       ],
+      prompt: 'からあげとハンバーグ、どっちが うまい？',
+      options: [
+        { label: 'からあげ！', reaction: [
+          { name: 'からあげ番長', text: 'よっしゃ！ やっぱり からあげだよな！' },
+          { name: 'ハンバーグ小僧', text: '……まあ、からあげも うまいよね。はい、これ。' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { label: 'ハンバーグ！', reaction: [
+          { name: 'ハンバーグ小僧', text: 'やった！ おれの勝ち！ ……って、決着つける気 なかったけど。' },
+          { name: 'からあげ番長', text: 'ぐぬぬ……。まあ、今日は 譲ってやるよ。ほら。' },
+        ], reward: { kind: 'nuts', n: 2 } },
+        { label: 'どっちも うまい！', reaction: [
+          { name: 'ハンバーグ小僧', text: 'だろ？ おれと 同じ答えだ！' },
+          { name: 'からあげ番長', text: 'ぐぬぬ……まあ、そうだな。どっちも うまいのは事実だ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+      ],
+      repeat: [
+        { name: 'からあげ番長', text: 'おう、また来たか。……今日も どっちもうまいか？' },
+        { name: 'ハンバーグ小僧', text: 'おれは 永遠に どっちもうまいって 言い続けるよ。' },
+      ],
     },
   ],
   8: [
     {
-      pairA: { name: 'くるくるクロワッサン', buildKey: 'buildCroissant' },
-      pairB: { name: 'メロンパンぼうや', buildKey: 'buildMelonPan' },
-      lines: [
+      pairA: { name: 'くるくるクロワッサン', buildKey: 'buildCroissantSwirl' },
+      pairB: { name: 'メロンパンぼうや', buildKey: 'buildMelonPanBoy' },
+      kind: 'talk',
+      intro: [
         { name: 'メロンパンぼうや', text: 'クロワッサンさん……ぼく、パン屋さんの中で 一番かっこいいのってだれだと思う？' },
         { name: 'くるくるクロワッサン', text: 'くるくるしてる人！ つまりわたし！' },
         { name: 'メロンパンぼうや', text: 'えっ……ぼく、格子模様がかっこいいと思ってたんだけど……。' },
@@ -2430,9 +4306,391 @@ const MONSTER_DIALOGUES: Record<number, {
         { name: 'メロンパンぼうや', text: 'やったぁ……！ ぼくのあみ目が認められた……！' },
         { name: 'あなた', text: '(パンたちは まぶしそうに笑っていた。)' },
       ],
+      prompt: 'パン屋さんで 一番かっこいいのは？',
+      options: [
+        { label: 'くるくる！', reaction: [
+          { name: 'くるくるクロワッサン', text: 'やっぱり くるくるよね！ ありがとう！' },
+          { name: 'メロンパンぼうや', text: '……ぼくも くるくるに なりたいな。はい、これ。' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { label: '格子模様！', reaction: [
+          { name: 'メロンパンぼうや', text: 'やったぁ！ ぼくの格子が 認められた！' },
+          { name: 'くるくるクロワッサン', text: 'ふふ、格子も すてきよ。はい、どうぞ。' },
+        ], reward: { kind: 'nuts', n: 2 } },
+        { label: '両方 かっこいい！', reaction: [
+          { name: 'くるくるクロワッサン', text: 'そうよ！ 両方正解！' },
+          { name: 'メロンパンぼうや', text: 'ぼくたち、両方 かっこいいんだ……！' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+      ],
+      repeat: [
+        { name: 'メロンパンぼうや', text: 'ねえねえ、今日も ぼくの格子、かっこいい？' },
+        { name: 'くるくるクロワッサン', text: 'ええ、かっこいいわよ。くるくるもね。' },
+      ],
+    },
+  ],
+  9: [
+    {
+      pairA: { name: 'えびフライ兵士', buildKey: 'buildEbiFrySoldier' },
+      pairB: { name: 'ぎょうざ忍者', buildKey: 'buildGyozaNinja' },
+      kind: 'talk',
+      intro: [
+        { name: 'えびフライ兵士', text: 'ここは カニロード様の城への 回廊だ。通るなら、礼儀正しくな。' },
+        { name: 'ぎょうざ忍者', text: '忍者の掟 その1。回廊では 走らない。……走ると 転ぶ。' },
+        { name: 'えびフライ兵士', text: '転んだら 衣が はがれるんだ。死活問題だぞ。' },
+        { name: 'ぎょうざ忍者', text: 'おぬしも 気をつけよ。……あ、でも 応援は してるからな。' },
+      ],
+      prompt: '見回りの2人に なんて言う？',
+      options: [
+        { label: 'がんばってください！', reaction: [
+          { name: 'えびフライ兵士', text: '……っ！ 応援されると、衣が はがれそうになるな。' },
+          { name: 'ぎょうざ忍者', text: 'ふっ。旅人の 応援は、忍者の掟 その0だ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '衣が はがれないようにね', reaction: [
+          { name: 'えびフライ兵士', text: 'わかってる！ 衣は 命だ！ ……ありがとうな。はい、これ。' },
+          { name: 'ぎょうざ忍者', text: '衣の心配とは、なかなか 気が利くやつだ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: '回廊の先に 何があるの？', reaction: [
+          { name: 'ぎょうざ忍者', text: 'この先は 衛兵隊長が 3人もいる。回復は 入り口の いずみでな。' },
+          { name: 'えびフライ兵士', text: '……教えちゃったよ。まあ、いいか。ほら、これも。' },
+        ], reward: { kind: 'berries', n: 2 } },
+      ],
+      repeat: [
+        { name: 'えびフライ兵士', text: 'おう、また来たか。衣は はがれてないぞ。' },
+        { name: 'ぎょうざ忍者', text: '走るなよ。……転ぶぞ。' },
+      ],
+    },
+  ],
+  10: [
+    {
+      pairA: { name: 'あんぱん地蔵', buildKey: 'buildAnpanJizo' },
+      pairB: null,
+      kind: 'hint',
+      intro: [
+        { name: 'あんぱん地蔵', text: '……ここは 試練の間。わしは ずっとここに いる。' },
+        { name: 'あんぱん地蔵', text: '鳥居の向こうには、怒りの姿をした 昔のボスたちがいる。' },
+        { name: 'あんぱん地蔵', text: '勝てば 証が もらえる。証を集めれば、扉が ひらく。' },
+      ],
+      prompt: '何を 聞いてみる？',
+      options: [
+        { label: 'EXボスの ヒントを教えて', reaction: [
+          { name: 'あんぱん地蔵', text: '怒りのボスは 元のボスより ずっと強い。回復してから 挑むんじゃよ。' },
+          { name: 'あんぱん地蔵', text: '……それと、証は 鳥居に ささげるんじゃ。忘れるなよ。' },
+          { name: '', text: '（お地蔵さんは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '証って 何？', reaction: [
+          { name: 'あんぱん地蔵', text: '証は、ステージを クリアした しるし。ボスを たおした者だけが 持てる。' },
+          { name: 'あんぱん地蔵', text: '……7つ集めれば、本殿の扉が ひらく。がんばりなさい。はい、これ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: 'お地蔵さん、ありがとう', reaction: [
+          { name: 'あんぱん地蔵', text: '……ふむ。礼を言われるとは、久しぶりじゃ。' },
+          { name: 'あんぱん地蔵', text: 'ほれ、野いちごでも 持っていきなさい。' },
+        ], reward: { kind: 'berries', n: 3 } },
+      ],
+      repeat: [
+        { name: 'あんぱん地蔵', text: '……また来たか。証は 集まっておるか？' },
+      ],
+    },
+  ],
+  11: [
+    {
+      pairA: { name: 'まぐろ一太刀', buildKey: 'buildMaguroIttachi' },
+      pairB: { name: 'えびフライ兵士', buildKey: 'buildEbiFrySoldier' },
+      kind: 'talk',
+      intro: [
+        { name: 'まぐろ一太刀', text: 'ここは 暗いな……。だが、腹が減っては 戦はできぬ。' },
+        { name: 'えびフライ兵士', text: '大将、こんなところで 飯の話ですか。' },
+        { name: 'まぐろ一太刀', text: '一太刀の 極意は、腹八分目にあり。' },
+        { name: 'えびフライ兵士', text: '……それ、ただの 食いしん坊の言い訳ですよ。' },
+      ],
+      prompt: '暗がりの2人に なんて言う？',
+      options: [
+        { label: '腹ごしらえ 大事だよね', reaction: [
+          { name: 'まぐろ一太刀', text: '……わかってくれるか。腹が 減っては 戦はできぬ。' },
+          { name: 'えびフライ兵士', text: '……大将が うれしそうだ。はい、これ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '暗いところは 気をつけて', reaction: [
+          { name: 'えびフライ兵士', text: '大丈夫です。提灯の あかりが ありますから。' },
+          { name: 'まぐろ一太刀', text: '……旅人も気をつけろ。あかりの捧げものを 忘れるな。' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { label: '一太刀って かっこいいね', reaction: [
+          { name: 'まぐろ一太刀', text: '……ふっ。斬るのは 一太刀。余計なことは せぬ。' },
+          { name: 'えびフライ兵士', text: '大将、照れてますよ。はい、これ あげるってさ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+      ],
+      repeat: [
+        { name: 'まぐろ一太刀', text: '……また来たか。腹は 減ってないか？' },
+        { name: 'えびフライ兵士', text: '大将、また 飯の話ですよ。' },
+      ],
+    },
+  ],
+  12: [
+    {
+      pairA: { name: 'ぶどう妖精トリオ', buildKey: 'buildGrapeFairyTrio' },
+      pairB: { name: '抹茶ロール', buildKey: 'buildMatchaRoll' },
+      kind: 'talk',
+      intro: [
+        { name: 'ぶどう妖精トリオ', text: '森の奥は くらいよ〜。迷わないでね〜。' },
+        { name: '抹茶ロール', text: '……ここは 不気味な森。でも、怖がらなくていい。' },
+        { name: 'ぶどう妖精トリオ', text: 'わたしたちが 見守ってるからね〜。' },
+        { name: '抹茶ロール', text: '……灯りが 欲しければ、松明のそばに いなさい。' },
+      ],
+      prompt: '森の2人に なんて言う？',
+      options: [
+        { label: '森の案内を お願い！', reaction: [
+          { name: 'ぶどう妖精トリオ', text: '北の部屋には 6本の松明があるよ〜。順番に 火をつけるんだよ〜。' },
+          { name: '抹茶ロール', text: '……迷ったら、松明の あかりを たどりなさい。はい、これ。' },
+        ], reward: { kind: 'bait', n: 2 } },
+        { label: 'ありがとう、がんばるよ', reaction: [
+          { name: 'ぶどう妖精トリオ', text: 'がんばれ〜！ 応援してるよ〜！' },
+          { name: '抹茶ロール', text: '……うん。がんばりなさい。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: 'ぶどう、3つ子なの？', reaction: [
+          { name: 'ぶどう妖精トリオ', text: '3つ子だよ〜！ ……あれ、数えてみたら 4つ子だった〜！？' },
+          { name: '抹茶ロール', text: '……数えるな。妖精は 数えるものではない。はい、これ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+      ],
+      repeat: [
+        { name: 'ぶどう妖精トリオ', text: 'また来たね〜。森の奥は 気をつけてね〜。' },
+        { name: '抹茶ロール', text: '……松明の あかりを 忘れるな。' },
+      ],
+    },
+  ],
+  13: [
+    {
+      pairA: { name: 'いちごタルト姫', buildKey: 'buildTartPrincess' },
+      pairB: { name: 'プレッツェルの騎士', buildKey: 'buildPretzelKnight' },
+      kind: 'request',
+      intro: [
+        { name: 'いちごタルト姫', text: 'ここは 記憶の回廊。スイートポテトの 思い出が つまってるの。' },
+        { name: 'プレッツェルの騎士', text: '騎士として、姫をお守りするのが わが使命。' },
+        { name: 'いちごタルト姫', text: 'ねえ、もし 思い出の箱を 見つけたら、そっと 置いておいてね。' },
+        { name: 'プレッツェルの騎士', text: '……それが、騎士からの 頼みだ。' },
+      ],
+      prompt: '2人の 頼み、どうする？',
+      options: [
+        { label: '見つけたら そっとしておくよ', reaction: [
+          { name: 'いちごタルト姫', text: 'ありがとう。思い出は、そっとしておくのが 一番なの。' },
+          { name: 'プレッツェルの騎士', text: '……感謝する。騎士の 誇りにかけて、礼をしよう。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '思い出の箱って どんなの？', reaction: [
+          { name: 'いちごタルト姫', text: '焼きいもの香りがする 小さな箱だよ。見つけたら わかるはず。' },
+          { name: 'プレッツェルの騎士', text: '……箱を開けてもいい。だが、中身は そっと しまっておいてくれ。ほら。' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { label: '騎士って かっこいいね', reaction: [
+          { name: 'プレッツェルの騎士', text: '……っ！ 騎士は 照れない。……照れてない。' },
+          { name: 'いちごタルト姫', text: 'ふふ。騎士さん、照れてるよ。はい、これ あげる。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+      ],
+      repeat: [
+        { name: 'いちごタルト姫', text: 'また会ったね。思い出の箱、見つかった？' },
+        { name: 'プレッツェルの騎士', text: '……見つけても、そっとしておいてくれ。' },
+      ],
+    },
+  ],
+  14: [
+    {
+      pairA: { name: 'いちごかき氷の精', buildKey: 'buildIceStrawberrySpirit' },
+      pairB: { name: 'ソフトクリームスライム', buildKey: 'buildSoftServeSlime' },
+      kind: 'quiz',
+      intro: [
+        { name: 'いちごかき氷の精', text: 'わたしは つめたいのが大好き！ きみは どっちが好き？' },
+        { name: 'ソフトクリームスライム', text: 'ぼくは あまいのが大好き！' },
+        { name: 'いちごかき氷の精', text: 'じゃあ 問題！ つめたくて あまいものって なーんだ？' },
+        { name: 'ソフトクリームスライム', text: 'ぼくも わかんない！ 教えて〜！' },
+      ],
+      prompt: 'つめたくて あまいものは？',
+      options: [
+        { label: 'かき氷', correct: true, reaction: [
+          { name: 'いちごかき氷の精', text: 'せいかい！ わたしだね！' },
+          { name: 'ソフトクリームスライム', text: 'すごい！ ぼくも かき氷に なりたいなぁ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: 'おでん', reaction: [
+          { name: 'いちごかき氷の精', text: 'おでんは あついよ〜！ つめたくないよ〜。' },
+          { name: 'ソフトクリームスライム', text: 'ざんねん！ でも、聞いてくれて ありがとう！' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+        { label: 'カレー', reaction: [
+          { name: 'ソフトクリームスライム', text: 'カレーは からいよ〜！ あまいけど つめたくないよ〜。' },
+          { name: 'いちごかき氷の精', text: 'ざんねん！ また 挑戦してね！' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+      ],
+      repeat: [
+        { name: 'いちごかき氷の精', text: 'ねえねえ、今日も つめたくて あまいもの、わかる？' },
+        { name: 'ソフトクリームスライム', text: 'ぼく、かき氷に なれるかなぁ。' },
+      ],
+    },
+  ],
+  15: [
+    {
+      pairA: { name: '干し柿ゴーレム', buildKey: 'buildDriedPersimmonGolem' },
+      pairB: { name: 'するめん', buildKey: 'buildSurumen' },
+      kind: 'talk',
+      intro: [
+        { name: '干し柿ゴーレム', text: '……ここは かれ葉の山。おれは 干されて 100年。' },
+        { name: 'するめん', text: 'するめんは するっと すべるよ〜。気をつけて〜。' },
+        { name: '干し柿ゴーレム', text: '……すべったら、拾ってやる。おれは 動けないがな。' },
+        { name: 'するめん', text: 'ゴーレムさん、やさしいね〜。' },
+      ],
+      prompt: '2人に なんて言う？',
+      options: [
+        { label: '100年も 干されてるの？', reaction: [
+          { name: '干し柿ゴーレム', text: '……100年。干されすぎて、もう 動けん。' },
+          { name: 'するめん', text: 'ゴーレムさん、すごいね〜！ はい、これ あげる〜。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: 'ありがとう、気をつけるよ', reaction: [
+          { name: 'するめん', text: '気をつけてね〜。するっと すべるよ〜。' },
+          { name: '干し柿ゴーレム', text: '……うん。気をつけろ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '干し柿って おいしいの？', reaction: [
+          { name: '干し柿ゴーレム', text: '……あまい。100年 干された おれは、きっと すごく あまい。' },
+          { name: 'するめん', text: 'たべちゃ だめだよ〜！ ゴーレムさんだよ〜！ はい、木の実なら どうぞ〜。' },
+        ], reward: { kind: 'nuts', n: 2 } },
+      ],
+      repeat: [
+        { name: '干し柿ゴーレム', text: '……また来たか。すべるなよ。' },
+        { name: 'するめん', text: 'するっと すべるよ〜。気をつけて〜。' },
+      ],
+    },
+  ],
+  16: [
+    {
+      pairA: { name: '杏仁豆腐の精', buildKey: 'buildAlmondTofuSprite' },
+      pairB: { name: '小籠包ボム', buildKey: 'buildXiaolongbaoBomb' },
+      kind: 'request',
+      intro: [
+        { name: '杏仁豆腐の精', text: 'ここは 最後の試練の前。心を しずめて。' },
+        { name: '小籠包ボム', text: 'ボムは いつも ドキドキしてる！ 爆発しそう！' },
+        { name: '杏仁豆腐の精', text: '……ボム、落ち着いて。深呼吸。' },
+        { name: '小籠包ボム', text: 'すー……はー……。……だめだ、やっぱり ドキドキする！' },
+      ],
+      prompt: 'ボムを 落ち着かせるには？',
+      options: [
+        { label: '深呼吸を いっしょにする', reaction: [
+          { name: '小籠包ボム', text: 'すー……はー……。……あれ、ちょっと 落ち着いたかも！' },
+          { name: '杏仁豆腐の精', text: '……よかった。心が しずまれば、試練も こわくないよ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '杏仁豆腐の 甘い香りを かがせる', reaction: [
+          { name: '小籠包ボム', text: '……すー……。あまい香り〜。落ち着く〜。' },
+          { name: '杏仁豆腐の精', text: '……香りは 心を しずめる。はい、木の実でもどうぞ。' },
+        ], reward: { kind: 'nuts', n: 2 } },
+        { label: 'ドキドキも 個性だよ', reaction: [
+          { name: '小籠包ボム', text: 'ドキドキも 個性！？ じゃあ ボムは このままで いいんだ！' },
+          { name: '杏仁豆腐の精', text: '……まあ、それも ひとつの答えだね。はい、これ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+      ],
+      repeat: [
+        { name: '小籠包ボム', text: 'すー……はー……。今日も ドキドキしてるよ！' },
+        { name: '杏仁豆腐の精', text: '……ボム、また深呼吸だよ。' },
+      ],
+    },
+  ],
+  101: [
+    {
+      pairA: { name: 'カビパン海賊', buildKey: 'buildMoldyBreadPirate' },
+      pairB: { name: 'カビみかん砲手', buildKey: 'buildMoldyMandarinGunner' },
+      kind: 'talk',
+      intro: [
+        { name: 'カビパン海賊', text: 'よぉ、旅人。ここは 難破船だ。カビだらけだが、宝は あるぜ。' },
+        { name: 'カビみかん砲手', text: '砲手のわしが 言うのもなんだが、ここは あぶないぞ。' },
+        { name: 'カビパン海賊', text: '……でも、おまえさんは 別だ。カビを 恐れん者は 歓迎する。' },
+        { name: 'カビみかん砲手', text: '宝箱を 探すなら、船倉の奥だ。……気をつけろよ。' },
+      ],
+      prompt: '海賊たちに なんて言う？',
+      options: [
+        { label: '宝の場所を 教えてくれて ありがとう', reaction: [
+          { name: 'カビパン海賊', text: '……礼を言われるとはな。海賊も たまには いいことをする。' },
+          { name: 'カビみかん砲手', text: '……気をつけて行くんだぞ。ほら、これも 持ってけ。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: 'カビって こわくないの？', reaction: [
+          { name: 'カビパン海賊', text: 'カビは 友達さ。……って、言ったら 気持ち悪いか？' },
+          { name: 'カビみかん砲手', text: 'ははっ。カビと 友達とは、なかなか やるな。はい、これ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: '船長に 会わせてよ', reaction: [
+          { name: 'カビみかん砲手', text: '船長は 奥にいる。……気をつけろよ。あいつは 手ごわい。' },
+          { name: 'カビパン海賊', text: '……まあ、旅人なら 大丈夫だろう。えさでも 持ってけ。' },
+        ], reward: { kind: 'bait', n: 2 } },
+      ],
+      repeat: [
+        { name: 'カビパン海賊', text: 'よぉ、また来たか。宝は 見つかったか？' },
+        { name: 'カビみかん砲手', text: '……船倉の奥だ。気をつけろよ。' },
+      ],
+    },
+  ],
+  102: [
+    {
+      pairA: { name: '期限切れ缶づめ兵', buildKey: 'buildExpiredCanSoldier' },
+      pairB: { name: '期限切れおべんとう兵', buildKey: 'buildExpiredBentoSoldier' },
+      kind: 'quiz',
+      intro: [
+        { name: '期限切れ缶づめ兵', text: '……わたしたちは 期限切れ。でも、まだまだ やれる。' },
+        { name: '期限切れおべんとう兵', text: '倉庫の奥には、たな卸し大佐がいる。気をつけろ。' },
+        { name: '期限切れ缶づめ兵', text: '……クイズだ。わたしの 中身は なんだ？' },
+        { name: '期限切れおべんとう兵', text: '……当ててみなさい。' },
+      ],
+      prompt: '缶づめ兵の 中身は なに？',
+      options: [
+        { label: 'おべんとう', reaction: [
+          { name: '期限切れ缶づめ兵', text: '……おべんとうは となりの兵だ。わたしは 缶づめだ。' },
+          { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+        { label: '缶づめ', correct: true, reaction: [
+          { name: '期限切れ缶づめ兵', text: '……正解だ。わたしは 缶づめ。よく見抜いたな。' },
+          { name: '期限切れおべんとう兵', text: '……すごいじゃないか。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: '卵', reaction: [
+          { name: '期限切れ缶づめ兵', text: '……卵は 別の兵だ。わたしは 缶づめだ。' },
+          { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+      ],
+      repeat: [
+        { name: '期限切れ缶づめ兵', text: '……また来たか。わたしの 中身は、もう わかるな？' },
+        { name: '期限切れおべんとう兵', text: '……缶づめだよ。' },
+      ],
+    },
+  ],
+  104: [
+    {
+      pairA: { name: '海の精霊', buildKey: 'buildSeaSpirit' },
+      pairB: { name: 'まぐろ一太刀', buildKey: 'buildMaguroIttachi' },
+      kind: 'hint',
+      intro: [
+        { name: '海の精霊', text: '……ここは 星くずのステーション。海の精霊のわたしでも、ここは ふしぎだよ。' },
+        { name: 'まぐろ一太刀', text: '一太刀の 極意は、宇宙でも 通じる。……たぶん。' },
+        { name: '海の精霊', text: 'この先には、うに大王がいる。海の王だよ。' },
+        { name: 'まぐろ一太刀', text: '……気をつけろ。あいつは 手ごわい。' },
+      ],
+      prompt: '何を 聞いてみる？',
+      options: [
+        { label: 'うに大王の ヒントを教えて', reaction: [
+          { name: '海の精霊', text: 'うに大王は 海の王。回復を しっかりしてから 挑むといいよ。' },
+          { name: 'まぐろ一太刀', text: '……一太刀で 斬れれば 楽だが、あいつは かたい。準備を 怠るな。' },
+          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        ], reward: { kind: 'hp', pct: 0.12 } },
+        { label: 'ステーションって なに？', reaction: [
+          { name: '海の精霊', text: '星くずが 集まる場所。……わたしにも よくわからないよ。' },
+          { name: 'まぐろ一太刀', text: '……わからんものでも、斬れば わかる。……たぶん。はい、これ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { label: '海の精霊って きれいだね', reaction: [
+          { name: '海の精霊', text: '……ありがとう。海の光は、いつも きれいだよ。' },
+          { name: 'まぐろ一太刀', text: '……ふっ。精霊が 照れてるぞ。ほら、これ。' },
+        ], reward: { kind: 'berries', n: 3 } },
+      ],
+      repeat: [
+        { name: '海の精霊', text: '……また来たね。うに大王は、まだ 奥にいるよ。' },
+        { name: 'まぐろ一太刀', text: '……準備を 怠るな。' },
+      ],
     },
   ],
 };
+window.MONSTER_DIALOGUES = MONSTER_DIALOGUES;
 
 /** 指定ステージのモンスター会話NPCを迷路内に配置する。
  *  各ステージの setup 末尾から呼び出す。
@@ -2481,22 +4739,494 @@ function spawnStageMonsterDialogues(
     const wx = (spot.c - (cols - 1) / 2) * cellConst;
     const wz = (spot.r - (rows - 1) / 2) * cellConst;
 
-    const getBuildFn = (key: string): (() => any) | null => {
-      const fn = (window as any)[key];
-      return typeof fn === 'function' ? fn : null;
-    };
-
-    spawnMonsterConvoNPCs(
-      wx, wz,
-      { name: def.pairA.name, buildFn: getBuildFn(def.pairA.buildKey) },
-      def.pairB ? { name: def.pairB.name, buildFn: getBuildFn(def.pairB.buildKey) } : null,
-      def.lines,
-      0.08
-    );
+    spawnFriendlyPairAt(stageNo, i, wx, wz);
   });
 }
 window.spawnStageMonsterDialogues = spawnStageMonsterDialogues;
-function buildEnemyAlertMarker(isBoss: boolean = false): any {
+
+/* ---------------------------------------------------------
+   迷宮のトレーナーNPC (2026/12/03 追加 df: 第11弾)
+   ポケモンのトレーナー戦のように、迷宮の中に立っているトレーナーNPC。
+   プレイヤーが視界(正面の扇形・壁越しは見えない)に入ると「！」が出て、
+   トレーナーが振り向いて勝負をしかけてくる。話しかけても勝負できる。
+   ・配置: グリッド迷路のステージ(2・3・5・6・7・8 は1階につき1人、
+     14・15・16・101・102・104 は1人)。行き止まりに置く(仲良し2人組と同じ)。
+     ステージ1はチュートリアルなので置かない。ステージ4はグリッド迷路でない、
+     ステージ9〜13は手作りレイアウトのため、置く場所は今後の課題。
+   ・出す敵: そのステージの STAGE_MOB_TYPE_IDX のプールから先頭順に
+     partySize 体(ステージ2は1体、ほかは1階2体・2階3体、後半・イベントは2〜3体)。
+     トレーナーのモンスターは捕獲できない(ポケモンと同じ決まり)。
+   ・報酬: 初勝利だけ賞金(コイン 100 + ステージ×50)と野いちご2こ。
+     通常の戦闘報酬(経験値・コイン)はどの勝利でももらえる。
+   ・再戦: 敗北・逃走してもフラグは立たないので何度でも挑める。
+     一度勝ったトレーナーには、話しかければいつでも再戦できる(賞金は初回だけ)。
+     視界に入ったときの自動勝負は初回だけ(再戦は話しかける形)。
+   ・勝利フラグは storyFlags に残す(defeatedTrainer_<stage>_<floor>)。
+     新しいセーブ項目は要らない(旧セーブでも未設定→未勝利として扱う)。
+--------------------------------------------------------- */
+const TRAINER_VISION_RANGE = 6.5;
+const TRAINER_VISION_ANGLE_COS = Math.cos(Math.PI * 0.34); // 敵の視界と同じ広さ
+const TRAINER_CHALLENGE_DELAY_MS = 700; // 「！」を出してから勝負をしかけるまでの間
+
+interface MazeTrainerDef {
+  name: string;
+  gender: 'boy' | 'girl';
+  palette: 'blue' | 'red' | 'green' | 'purple';
+  partySize: number;
+  challenge: { name: string; text: string }[];
+  win: { name: string; text: string }[];
+  rematch: { name: string; text: string }[];
+}
+const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
+  '2_1': { name: 'ミキ', gender: 'girl', palette: 'green', partySize: 1,
+    challenge: [
+      { name: 'トレーナーのミキ', text: 'あっ、旅の人だ！ わたしと 勝負して！' },
+      { name: 'トレーナーのミキ', text: 'わたしの 大福おばけ、見てってよ！' },
+    ],
+    win: [
+      { name: 'トレーナーのミキ', text: 'つ、強い……わたしの負けだよ' },
+      { name: 'トレーナーのミキ', text: '勝負してくれて ありがとう！ これ、賞金だよ' },
+    ],
+    rematch: [
+      { name: 'トレーナーのミキ', text: 'もういっかい 勝負しようよ！' },
+    ] },
+  '2_2': { name: 'ジンタ', gender: 'boy', palette: 'red', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのジンタ', text: 'ここは 2かいだよ。ここまで来たなら、もう一人前だね' },
+      { name: 'トレーナーのジンタ', text: 'さあ、勝負だ！' },
+    ],
+    win: [
+      { name: 'トレーナーのジンタ', text: 'やるねえ！ おれの負けだ' },
+      { name: 'トレーナーのジンタ', text: '賞金だ。先へ進んでいいぜ' },
+    ],
+    rematch: [
+      { name: 'トレーナーのジンタ', text: 'もういちど やろうぜ！' },
+    ] },
+  '3_1': { name: 'ケン', gender: 'boy', palette: 'red', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのケン', text: 'おっ、迷子の 旅人か？' },
+      { name: 'トレーナーのケン', text: 'この先は 危険だぞ。まずは おれと 勝負だ！' },
+    ],
+    win: [
+      { name: 'トレーナーのケン', text: '参った……先へ進んでいいぜ' },
+    ],
+    rematch: [
+      { name: 'トレーナーのケン', text: 'また 勝負しようぜ！' },
+    ] },
+  '3_2': { name: 'ユイ', gender: 'girl', palette: 'purple', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのユイ', text: '2かいまで 来るなんて すごいね！' },
+      { name: 'トレーナーのユイ', text: 'でも わたしは 手加減しないよ' },
+    ],
+    win: [
+      { name: 'トレーナーのユイ', text: 'す、すごい……わたしの 3ひきを たおすなんて' },
+    ],
+    rematch: [
+      { name: 'トレーナーのユイ', text: '次こそ 勝つからね！' },
+    ] },
+  '5_1': { name: 'タク', gender: 'boy', palette: 'blue', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのタク', text: '水の迷宮で 修行中だ！' },
+      { name: 'トレーナーのタク', text: '勝負して 強くなろうぜ！' },
+    ],
+    win: [
+      { name: 'トレーナーのタク', text: 'つよかった……修行の 成果を 見せてもらったよ' },
+    ],
+    rematch: [
+      { name: 'トレーナーのタク', text: 'また 修行の 成果を 見せ合おう！' },
+    ] },
+  '5_2': { name: 'サキ', gender: 'girl', palette: 'green', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのサキ', text: 'しぶきが 気持ちいいね' },
+      { name: 'トレーナーのサキ', text: '勝負の あとは すっきりするよ。さあ、行くよ！' },
+    ],
+    win: [
+      { name: 'トレーナーのサキ', text: '負けちゃった……でも 気持ちよかった！' },
+    ],
+    rematch: [
+      { name: 'トレーナーのサキ', text: 'もういちど 勝負しよう！' },
+    ] },
+  '6_1': { name: 'リュウ', gender: 'boy', palette: 'red', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのリュウ', text: '海の においが するだろ？' },
+      { name: 'トレーナーのリュウ', text: 'おれの 仲間たちは 海で 鍛えたんだ！' },
+    ],
+    win: [
+      { name: 'トレーナーのリュウ', text: 'ぐっ……海より 深い 実力だな' },
+    ],
+    rematch: [
+      { name: 'トレーナーのリュウ', text: 'リベンジだ！ もういちど！' },
+    ] },
+  '6_2': { name: 'ナナ', gender: 'girl', palette: 'purple', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのナナ', text: '潮の 満ち引きみたいに、勝負も 流れがあるの' },
+      { name: 'トレーナーのナナ', text: 'わたしの 流れに のれるかな？' },
+    ],
+    win: [
+      { name: 'トレーナーのナナ', text: '流れが 変わった……あなたの 勝ちよ' },
+    ],
+    rematch: [
+      { name: 'トレーナーのナナ', text: '次は 流れを 変えてみせるわ' },
+    ] },
+  '7_1': { name: 'ジン', gender: 'boy', palette: 'green', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのジン', text: '暑い 迷宮で 鍛えてるんだ' },
+      { name: 'トレーナーのジン', text: '汗をかいたあとの 勝負は 最高だぜ！' },
+    ],
+    win: [
+      { name: 'トレーナーのジン', text: 'あっちい……おれの 負けだ' },
+    ],
+    rematch: [
+      { name: 'トレーナーのジン', text: '汗を かきに 来たか？ 勝負だ！' },
+    ] },
+  '7_2': { name: 'アヤ', gender: 'girl', palette: 'blue', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのアヤ', text: '炎の 迷宮は きれいでしょう？' },
+      { name: 'トレーナーのアヤ', text: 'でも 勝負は もっと 熱いよ！' },
+    ],
+    win: [
+      { name: 'トレーナーのアヤ', text: '熱かった……あなたの 勝ち' },
+    ],
+    rematch: [
+      { name: 'トレーナーのアヤ', text: 'もういちど 熱い 勝負を しよう' },
+    ] },
+  '8_1': { name: 'ダイ', gender: 'boy', palette: 'red', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのダイ', text: 'パンの においが するだろ？' },
+      { name: 'トレーナーのダイ', text: 'おれの 仲間は みんな 焼きたてだ！' },
+    ],
+    win: [
+      { name: 'トレーナーのダイ', text: '焼きたてでも 勝てないか……' },
+    ],
+    rematch: [
+      { name: 'トレーナーのダイ', text: 'リベンジ！ もういちど 焼きたてで 勝負だ！' },
+    ] },
+  '8_2': { name: 'ミオ', gender: 'girl', palette: 'purple', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのミオ', text: 'パンの 迷宮へ ようこそ' },
+      { name: 'トレーナーのミオ', text: 'わたしの 仲間は みんな おいしそうでしょ？ でも 強いよ！' },
+    ],
+    win: [
+      { name: 'トレーナーのミオ', text: 'おいしいだけじゃ なかった……強かった' },
+    ],
+    rematch: [
+      { name: 'トレーナーのミオ', text: 'もういちど 勝負しましょう' },
+    ] },
+  '14_1': { name: 'ソウ', gender: 'boy', palette: 'blue', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのソウ', text: '雪の 迷宮は 寒いだろ？' },
+      { name: 'トレーナーのソウ', text: '寒さに 鍛えた 仲間で 勝負だ！' },
+    ],
+    win: [
+      { name: 'トレーナーのソウ', text: '寒さより 冷たい 敗北だ……' },
+    ],
+    rematch: [
+      { name: 'トレーナーのソウ', text: 'リベンジだ！' },
+    ] },
+  '15_1': { name: 'リン', gender: 'girl', palette: 'green', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのリン', text: '干し柿の 迷宮で 修行中' },
+      { name: 'トレーナーのリン', text: 'わたしの 仲間は 渋くないよ！' },
+    ],
+    win: [
+      { name: 'トレーナーのリン', text: '渋い 負けだ……' },
+    ],
+    rematch: [
+      { name: 'トレーナーのリン', text: 'もういちど 勝負よ！' },
+    ] },
+  '16_1': { name: 'ハル', gender: 'boy', palette: 'red', partySize: 3,
+    challenge: [
+      { name: 'トレーナーのハル', text: '最後の 迷宮まで 来たか' },
+      { name: 'トレーナーのハル', text: 'ここまで 来た 実力、見せてもらおう！' },
+    ],
+    win: [
+      { name: 'トレーナーのハル', text: 'すごい……おれの 負けだ' },
+    ],
+    rematch: [
+      { name: 'トレーナーのハル', text: 'もういちど 勝負だ！' },
+    ] },
+  '101_1': { name: 'カイ', gender: 'boy', palette: 'purple', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのカイ', text: '難破船の 迷宮で トレーニング中だ' },
+      { name: 'トレーナーのカイ', text: '海賊たちに 負けない 強さ、見せてやる！' },
+    ],
+    win: [
+      { name: 'トレーナーのカイ', text: '海賊より 強いとは……' },
+    ],
+    rematch: [
+      { name: 'トレーナーのカイ', text: 'もういちど 勝負だ！' },
+    ] },
+  '102_1': { name: 'モモ', gender: 'girl', palette: 'green', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのモモ', text: '倉庫の 迷宮は 暗いけど、勝負は 明るくいこう！' },
+      { name: 'トレーナーのモモ', text: 'さあ、勝負だよ！' },
+    ],
+    win: [
+      { name: 'トレーナーのモモ', text: '負けちゃった……でも 楽しかった！' },
+    ],
+    rematch: [
+      { name: 'トレーナーのモモ', text: 'もういちど 勝負しよう！' },
+    ] },
+  '104_1': { name: 'レイ', gender: 'boy', palette: 'red', partySize: 2,
+    challenge: [
+      { name: 'トレーナーのレイ', text: '宇宙ステーションの 迷宮で 修行中' },
+      { name: 'トレーナーのレイ', text: '星の 力で 勝負だ！' },
+    ],
+    win: [
+      { name: 'トレーナーのレイ', text: '星より 輝く 実力だ……' },
+    ],
+    rematch: [
+      { name: 'トレーナーのレイ', text: 'リベンジだ！' },
+    ] },
+};
+(window as any).MAZE_TRAINER_DEFS = MAZE_TRAINER_DEFS;
+
+interface MazeTrainer {
+  mesh: any;
+  marker: any;
+  def: MazeTrainerDef;
+  stageNo: number;
+  floorNo: number;
+  key: string;
+  spotted: boolean;       // 視界に入って自動勝負が起きた(再戦は話しかけのみ)
+  inBattle: boolean;      // 勝負の会話〜戦闘中
+  battleStarted: boolean; // actuallyStartBattle が呼ばれた(ローディング待ちの間の誤リセット防止)
+  challengeAt: number;    // 自動勝負の予約時刻(0=なし)
+  cooldownUntil: number;  // Z話しかけの連打防止
+}
+let mazeTrainers: MazeTrainer[] = [];
+let mazeTrainerInteractKeyWasDown = false;
+
+/** トレーナーの定義を取る(無いステージ・階は null) */
+function getMazeTrainerDef(stageNo: number, floorNo: number): MazeTrainerDef | null {
+  return MAZE_TRAINER_DEFS[`${stageNo}_${floorNo}`] || null;
+}
+(window as any).getMazeTrainerDef = getMazeTrainerDef;
+
+/** トレーナーの勝利フラグのキー(storyFlags に残す) */
+function getTrainerFlagKey(stageNo: number, floorNo: number): string {
+  return `defeatedTrainer_${stageNo}_${floorNo}`;
+}
+
+/** そのトレーナーに勝ったことがあるか */
+function isTrainerBeaten(stageNo: number, floorNo: number): boolean {
+  const flags = getPairStoryFlags();
+  return !!flags[getTrainerFlagKey(stageNo, floorNo)];
+}
+
+/** トレーナーNPCをワールド座標(x, z)に直接置く */
+function spawnTrainerAt(stageNo: number, floorNo: number, x: number, z: number): void {
+  const def = getMazeTrainerDef(stageNo, floorNo);
+  if (!def) return;
+  const buildFn = (typeof window.buildTrainerModel === 'function') ? window.buildTrainerModel : null;
+  if (!buildFn) return;
+  const palettes = (window as any).TRAINER_PALETTES || {};
+  const mesh = buildFn({ gender: def.gender, palette: palettes[def.palette] || undefined });
+  if (typeof window.enhanceCharacterModel === 'function') {
+    window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030 });
+  }
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = Math.random() * Math.PI * 2;
+  if (window.scene) window.scene.add(mesh);
+  // 見つかったときの赤い「！」マーカー(敵の追跡マーカーと同じ作り)。最初は隠しておく。
+  const marker = (typeof buildEnemyAlertMarker === 'function') ? buildEnemyAlertMarker(false) : null;
+  if (marker) {
+    marker.position.y = 2.3;
+    mesh.add(marker);
+  }
+  mesh.userData.dialogueSpeakerNames = [`トレーナーの${def.name}`];
+  const registry = ((window as any).dialogueSpeakerRegistry ||= []);
+  registry.push({ mesh, names: [`トレーナーの${def.name}`] });
+  mazeTrainers.push({
+    mesh, marker, def, stageNo, floorNo,
+    key: getTrainerFlagKey(stageNo, floorNo),
+    // 2026/12/03 修正(バグ修正の弾・M2): 一度勝ったトレーナーは、再訪しても視界で自動挑戦しない。
+    // 旧: spotted は常に false で初期化され、再入場でリセットされていたため、勝ったあとでも
+    // 視界に入るとまた自動で挑戦してきた(話しかけての再戦はできる。賞品は初回のみ)。
+    spotted: isTrainerBeaten(stageNo, floorNo), inBattle: false, battleStarted: false, challengeAt: 0, cooldownUntil: 0,
+  });
+  stageDecorations.push(mesh); // クリアアップ時に回収(仲良し2人組と同じ)
+}
+window.spawnTrainerAt = spawnTrainerAt;
+
+/** グリッド迷路のステージにトレーナーを1人置く(行き止まり優先・仲良し2人組と同じ選び方) */
+function spawnStageTrainers(stageNo: number, floorNo: number, grid: MazeCell[][] | null, cols: number, rows: number, usedCells?: Set<string>): void {
+  if (!grid) return;
+  const def = getMazeTrainerDef(stageNo, floorNo);
+  if (!def) return;
+  const used = usedCells ? new Set(usedCells) : new Set<string>();
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  // 行き止まり(3方向が壁)を優先
+  const deadEnds: { r: number; c: number }[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (used.has(`${r},${c}`)) continue;
+      const cell = grid[r]![c]!;
+      const wallCount = (['N', 'S', 'E', 'W'] as const).filter(d => cell.walls[d]).length;
+      if (wallCount >= 3) deadEnds.push({ r, c });
+    }
+  }
+  // 行き止まりが無ければ通常セルも候補にする
+  const candidates = deadEnds.length ? deadEnds : (() => {
+    const all: { r: number; c: number }[] = [];
+    for (let r = 1; r < rows; r++) for (let c = 1; c < cols; c++) {
+      if (!used.has(`${r},${c}`)) all.push({ r, c });
+    }
+    return all;
+  })();
+  if (!candidates.length) return;
+  const spot = candidates[Math.floor(Math.random() * candidates.length)];
+  if (!spot) return;
+  if (usedCells) usedCells.add(`${spot.r},${spot.c}`);
+  const wx = (spot.c - (cols - 1) / 2) * cellConst;
+  const wz = (spot.r - (rows - 1) / 2) * cellConst;
+  spawnTrainerAt(stageNo, floorNo, wx, wz);
+}
+window.spawnStageTrainers = spawnStageTrainers;
+
+/** トレーナーNPCの毎フレーム更新(視界チェック・「！」・Z話しかけ)。main.ts のループから呼ぶ */
+function updateMazeTrainers(dt: number = 0.016): void {
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  // 待機のゆらゆら(会話・戦闘中も動かす)
+  const t0 = performance.now() / 1000;
+  mazeTrainers.forEach(t => {
+    if (t.mesh && !t.mesh.userData.dialogueTalkAnim) {
+      t.mesh.rotation.z = Math.sin(t0 * 1.1 + t.floorNo) * 0.03;
+    }
+  });
+  if (mazeTrainers.length === 0) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (typeof window.battleState !== 'undefined' && window.battleState) return;
+  const player = window.player;
+  if (!player) return;
+  const keys = window.keys || {};
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const justPressed = keyDown && !mazeTrainerInteractKeyWasDown;
+  mazeTrainerInteractKeyWasDown = keyDown;
+
+  for (const t of mazeTrainers) {
+    if (!t.mesh) continue;
+    // 戦闘・会話が完全に終わったら、また勝負できる状態に戻す。
+    // battleStarted が立っている(戦闘が始まった)場合だけ戻す。
+    // ローディング待ちの間は battleStarted がまだ立っていないので、ここでは戻さない。
+    if (t.inBattle && t.battleStarted && !window.battleState
+      && !(typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen)) {
+      t.inBattle = false;
+      t.battleStarted = false;
+    }
+    if (t.inBattle) continue;
+    const dx = player.position.x - t.mesh.position.x;
+    const dz = player.position.z - t.mesh.position.z;
+    const dist = Math.hypot(dx, dz);
+    // 予約した自動勝負の時間になったら、会話から勝負へ
+    if (t.challengeAt > 0 && performance.now() >= t.challengeAt) {
+      t.challengeAt = 0;
+      startTrainerChallenge(t);
+      continue;
+    }
+    // 視界に入ったら「！」を出して振り向く(初回だけ。2回目以降は話しかけのみ)
+    if (!t.spotted) {
+      const dirLen = dist;
+      const facing = new THREE.Vector3(Math.sin(t.mesh.rotation.y), 0, Math.cos(t.mesh.rotation.y));
+      const toPlayer = dirLen > 0.01
+        ? new THREE.Vector3(dx / dirLen, 0, dz / dirLen)
+        : new THREE.Vector3(0, 0, 0);
+      const inCone = dirLen > 0.01 && facing.dot(toPlayer) >= TRAINER_VISION_ANGLE_COS;
+      const losClear = (typeof isLineOfSightClear === 'function')
+        ? isLineOfSightClear(t.mesh.position.x, t.mesh.position.z, player.position.x, player.position.z)
+        : true;
+      if (dirLen <= TRAINER_VISION_RANGE && inCone && losClear) {
+        t.spotted = true;
+        // プレイヤーの方を向く
+        t.mesh.rotation.y = Math.atan2(dx, dz);
+        if (t.marker) t.marker.visible = true;
+        if (typeof SFX !== 'undefined' && SFX.encounterJingle) SFX.encounterJingle();
+        t.challengeAt = performance.now() + TRAINER_CHALLENGE_DELAY_MS;
+        continue;
+      }
+    }
+    // 近くでZを押したら話しかけて勝負(見つかっていなくてもOK)
+    const near = dist < VILLAGER_TRIGGER_DIST;
+    if (near && typeof updateVillagerHint === 'function') updateVillagerHint(true);
+    if (near && justPressed && performance.now() >= t.cooldownUntil) {
+      t.cooldownUntil = performance.now() + 800;
+      startTrainerChallenge(t);
+      return;
+    }
+  }
+}
+window.updateMazeTrainers = updateMazeTrainers;
+
+/** トレーナーの勝負をしかける(会話→戦闘)。視界で見つかったときと、話しかけたときの共通入口 */
+function startTrainerChallenge(t: MazeTrainer): void {
+  if (!t || t.inBattle) return;
+  t.inBattle = true;
+  t.challengeAt = 0;
+  if (t.marker) t.marker.visible = false;
+  // プレイヤーの方を向く
+  const player = window.player;
+  if (player && t.mesh) {
+    t.mesh.rotation.y = Math.atan2(player.position.x - t.mesh.position.x, player.position.z - t.mesh.position.z);
+  }
+  const beaten = isTrainerBeaten(t.stageNo, t.floorNo);
+  const lines = beaten ? t.def.rematch : t.def.challenge;
+  const begin = () => startTrainerBattle(t);
+  if (typeof window.showDialogue === 'function' && lines && lines.length) {
+    window.showDialogue(lines, begin);
+  } else {
+    begin();
+  }
+}
+window.startTrainerChallenge = startTrainerChallenge;
+
+/** トレーナーが出す敵の型を決める。そのステージの敵プールから先頭順に partySize 体 */
+function buildTrainerPartyTypes(stageNo: number, partySize: number): any[] {
+  const types: any[] = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : (window.ENEMY_TYPES || []);
+  const pool = (typeof STAGE_MOB_TYPE_IDX !== 'undefined' && STAGE_MOB_TYPE_IDX[stageNo])
+    ? STAGE_MOB_TYPE_IDX[stageNo]
+    : [0, 2, 3, 4, 5];
+  const picked: any[] = [];
+  for (let i = 0; i < partySize; i++) {
+    const idx = pool[i % pool.length];
+    const base = types[idx];
+    if (!base) continue;
+    // トレーナーのモンスターは捕獲できない(ポケモンと同じ決まり)。型をコピーして付ける。
+    picked.push(Object.assign({}, base, { uncatchable: true }));
+  }
+  return picked;
+}
+
+/** トレーナー戦を始める(仲良し2人組の勝負と同じ作り: 会話のあと actuallyStartBattle) */
+function startTrainerBattle(t: MazeTrainer): void {
+  const partyTypes = buildTrainerPartyTypes(t.stageNo, t.def.partySize);
+  if (!partyTypes.length) {
+    t.inBattle = false;
+    if (typeof window.showToast === 'function') window.showToast('勝負の相手が 見つからなかったよ');
+    return;
+  }
+  const firstType = partyTypes[0];
+  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(firstType.baseHp) : firstType.baseHp;
+  const seed: any = {
+    type: firstType, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
+    eventGroupSize: 1,
+    trainerParty: partyTypes,
+    isTrainerBattle: true,
+    trainerKey: t.key,
+    trainerName: t.def.name,
+    trainerWinLines: t.def.win,
+    atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+  };
+  const begin = () => {
+    t.battleStarted = true;
+    if (typeof actuallyStartBattle === 'function') actuallyStartBattle(seed);
+  };
+  if (typeof window.beginBattleWithLoading === 'function') window.beginBattleWithLoading(begin);
+  else begin();
+}
+window.startTrainerBattle = startTrainerBattle;
+
+function buildEnemyAlertMarker(isBoss: boolean = false, glyph: string = '!', colorHex?: number): any {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
@@ -2507,14 +5237,14 @@ function buildEnemyAlertMarker(isBoss: boolean = false): any {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('!', 64, 65);
+    ctx.fillText(glyph, 64, 65);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
   const marker = new THREE.Sprite(new THREE.SpriteMaterial({
     map: texture,
-    color: isBoss ? 0xff5050 : 0xff2020,
+    color: (typeof colorHex === 'number') ? colorHex : (isBoss ? 0xff5050 : 0xff2020),
     transparent: true,
     depthTest: false,
   }));
@@ -2543,35 +5273,59 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
   });
 }
 
-/** 光らせず、スーパーの値引きシールらしさだけでレア個体を知らせる。 */
-function addDiscountStickerToMesh(mesh: any): void {
+/**
+ * 光らせず、スーパーの値引きシールらしさだけでレア個体を知らせる。
+ * 2026/12/03 描き直し(値引きシール見直し): 赤い角丸の長方形から、送られた画像のような
+ * 「赤い丸＋黄色いギザギザ(星形の爆発型)＋大きな赤文字」のデザインに変更。
+ * tier '30' は3割引き(赤)、'50' は半額(青)で色と文字で見分ける。画像そのものは使わずCanvasで描く。
+ */
+function addDiscountStickerToMesh(mesh: any, tier: '30' | '50' = '30'): void {
   if (!mesh || typeof document === 'undefined') return;
+  const isHalf = tier === '50';
+  // 3割引き: 赤い丸・赤文字、半額: 青い丸・青文字。ギザギザは両方とも黄色。
+  const circleColor = isHalf ? '#1d4ed8' : '#e73632';
   const canvas = document.createElement('canvas');
-  canvas.width = 180; canvas.height = 96;
+  canvas.width = 200; canvas.height = 200;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.save();
-  ctx.translate(90, 48);
-  ctx.rotate(-0.12);
-  ctx.fillStyle = '#e73632';
-  ctx.strokeStyle = '#fff5c7';
-  ctx.lineWidth = 5;
+  ctx.translate(100, 100);
+  ctx.rotate(-0.08);
+  // 外側の丸
+  ctx.fillStyle = circleColor;
   ctx.beginPath();
-  ctx.roundRect(-72, -32, 144, 64, 12);
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff5c7';
-  ctx.font = '900 27px sans-serif';
+  ctx.arc(0, 0, 96, 0, Math.PI * 2);
+  ctx.fill();
+  // 黄色いギザギザ(星形の爆発型。14のトゲ)
+  ctx.fillStyle = '#ffe14d';
+  ctx.beginPath();
+  const spikes = 14;
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? 84 : 62;
+    const a = (Math.PI * i) / spikes - Math.PI / 2;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r + 2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  // 文字(丸と同じ色)
+  ctx.fillStyle = circleColor;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('３割引き！', 0, -5);
+  ctx.font = '900 15px sans-serif';
+  ctx.fillText('表示価格より', 0, -44);
+  ctx.font = isHalf ? '900 56px sans-serif' : '900 44px sans-serif';
+  ctx.fillText(isHalf ? '半額' : '３割引き', 0, 2);
   ctx.font = '900 17px sans-serif';
-  ctx.fillText('EXP 3000％', 0, 19);
+  ctx.fillText(isHalf ? 'EXP 5000％' : 'EXP 3000％', 0, 44);
   ctx.restore();
   const sticker = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
   sticker.name = 'discount-sticker';
-  sticker.scale.set(1.06, 0.57, 1);
+  sticker.scale.set(0.95, 0.95, 1);
   sticker.position.set(0, 1.05, 0.58);
   mesh.add(sticker);
   mesh.userData.discountSticker = sticker;
+  mesh.userData.discountTier = tier;
 }
 
 interface SpawnEnemyOptions {
@@ -2581,8 +5335,48 @@ interface SpawnEnemyOptions {
   eventStoryKey?: string;
 }
 
+/**
+ * 2026/12/03 追加(dg): フィールドのモデルにも手足の方針を適用する。
+ * これまでは戦闘シーンでしか ensureModelArmNodes を呼んでおらず、フィールドでは
+ * モデルが手足なしのままだった(戦闘とフィールドで見た目が違う)。戦闘と同じ方針で
+ * 腕・足を付ける。いくら・うに大王・ドーナツリング・みたらし団子・分身・するめんは
+ * 方針 'none' なので何も付かない。モデル内蔵の手足(大福おばけの腕など)は
+ * userData に登録済みなので重ねて付かない。battle-scene.ts が読み込まれていなくても
+ * 動くよう、window 経由で呼ぶ。
+ */
+function applyFieldLimbPolicy(mesh: any, name: string): void {
+  if (!mesh) return;
+  try {
+    const fn = (window as any).ensureModelArmNodes;
+    if (typeof fn === 'function') fn(mesh, { name });
+  } catch (e) { /* noop */ }
+}
+
+/** 天気・時間帯による敵の置き換え(2026/12/03 追加 dk)。
+ *  雨の日は水属性の敵、夜は闇属性の敵が出やすくなる(置き換え率30%)。
+ *  対象はそのステージのプール内の敵だけ(後半の敵が序盤に出ないよう、
+ *  プール外の敵は使わない)。ボス・守りボスは spawnEnemy を通らないため対象外。 */
+function weatherSubstituteEnemyPool(pool: number[]): number[] {
+  if (!pool || pool.length === 0) return pool;
+  const weather = (typeof getTodayWeather === 'function') ? getTodayWeather() : 'sunny';
+  const slot = (typeof getGameTimeSlot === 'function') ? getGameTimeSlot() : 'day';
+  const wantElement = weather === 'rainy' ? 'water' : (slot === 'evening' ? 'dark' : null);
+  if (!wantElement) return pool;
+  const enemyTypes = (typeof window !== 'undefined' && window.ENEMY_TYPES) ? window.ENEMY_TYPES : [];
+  const matches = pool.filter(idx => enemyTypes[idx] && enemyTypes[idx].element === wantElement);
+  if (matches.length === 0) return pool;
+  if (Math.random() >= 0.3) return pool;
+  const pick = matches[(Math.random() * matches.length) | 0];
+  return (pick === undefined) ? pool : [pick];
+}
+window.weatherSubstituteEnemyPool = weatherSubstituteEnemyPool;
+
 function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: SpawnEnemyOptions = {}): void {
-  const randIdx = allowedIndices[Math.floor(Math.random() * allowedIndices.length)];
+  // 2026/12/03 追加(dk): 天気・時間帯による置き換え(守りボスは対象外)。
+  // typeof ガード付き(テストで spawnEnemy だけ抜き出して動かす場合もあるため)。
+  const spawnPool = opts.standGuard ? allowedIndices
+    : ((typeof weatherSubstituteEnemyPool === 'function') ? weatherSubstituteEnemyPool(allowedIndices) : allowedIndices);
+  const randIdx = spawnPool[Math.floor(Math.random() * spawnPool.length)];
   if (randIdx === undefined) return;
   const enemyTypes = window.ENEMY_TYPES || [];
   const baseType  = enemyTypes[randIdx];
@@ -2593,6 +5387,8 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, opts.standGuard
     ? { outlineColor: 0x2d2030, accentColor: guardAccent, accentIntensity: 0.48 }
     : { outlineColor: 0x2d2030 });
+  // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
+  applyFieldLimbPolicy(mesh, type.name);
   mesh.scale.set(1.3, 1.3, 1.3);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -2607,13 +5403,24 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     marker.material.color.setHex(0xff2020);
   }
 
+  // 2026/12/03 変更(値引きシール見直し): 半額シールも追加。半額は2%で3割引きは8%(変わらず)。
+  // どちらもボスにはつけない。3割引きより半額のほうがレア。
   const stickerChance = typeof window.DISCOUNT_STICKER_CHANCE === 'number' ? window.DISCOUNT_STICKER_CHANCE : 0.08;
-  const isDiscountSticker = !standGuard && Math.random() < stickerChance;
-  if (isDiscountSticker) addDiscountStickerToMesh(mesh);
+  const halfPriceChance = typeof window.HALF_PRICE_STICKER_CHANCE === 'number' ? window.HALF_PRICE_STICKER_CHANCE : 0.02;
+  let discountTier: '30' | '50' | null = null;
+  if (!standGuard) {
+    const stickerRoll = Math.random();
+    if (stickerRoll < halfPriceChance) discountTier = '50';
+    else if (stickerRoll < halfPriceChance + stickerChance) discountTier = '30';
+  }
+  const isDiscountSticker = discountTier !== null;
+  if (isDiscountSticker) addDiscountStickerToMesh(mesh, discountTier as '30' | '50');
 
   const chaseSpeedMult = Math.max(0.58, Math.min(1.55,
     (1.5 - type.baseHp / 150) * (0.78 + Math.random() * 0.45)));
-  const fleeWhenSpotted = isDiscountSticker && Math.random() < 0.55;
+  // 2026/12/03 変更(値引きシール見直し): 値引きシールの敵は全部逃げる(以前は55%だけ)。
+  // 逃げ速度は今のまま(追跡速度×1.05〜1.5)で、プレイヤーが追いつける範囲にする。
+  const fleeWhenSpotted = isDiscountSticker;
   const fleeSpeedMult = fleeWhenSpotted ? 1.05 + Math.random() * 0.45 : 1;
 
   // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。ボスは
@@ -2630,6 +5437,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
     isDiscountSticker,
+    discountTier: discountTier ?? undefined,
     fleeWhenSpotted,
     fleeSpeedMult,
     eventGroupSize: opts.eventGroupSize,
@@ -2664,6 +5472,9 @@ function spawnTakeoEnemy(x: number, z: number): void {
   const mesh = typeof takeoType.build === 'function' ? takeoType.build() : new THREE.Group();
   const takeoAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor('light', 0xffd36b) : 0xffd36b;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: takeoAccent, accentIntensity: 0.5 });
+  // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
+  // タケオはトレーナーモデルで手足を内蔵しているので、実質なにも付かない。
+  applyFieldLimbPolicy(mesh, 'タケオ');
   mesh.scale.set(1.3, 1.3, 1.3);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -2719,6 +5530,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   const mesh = baseType.build();
   const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
+  // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
+  applyFieldLimbPolicy(mesh, baseType.name);
   // モデルごとの元サイズをそろえ、探索中でも通常の敵よりひと目で大きく見せる。
   const fieldBossBounds = new THREE.Box3().setFromObject(mesh);
   const fieldBossHeight = fieldBossBounds.max.y - fieldBossBounds.min.y;
@@ -2782,6 +5595,12 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
 function clearStageObjects(): void {
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
   if (typeof (window as any).disposeLateStageEventMechanic === 'function') (window as any).disposeLateStageEventMechanic();
+  // 2026/12/03 追加(dh): 動くチョコ壁も片付ける
+  if (typeof clearMovingChocolateWalls === 'function') clearMovingChocolateWalls();
+  // 2026/12/03 追加(dj): 驚き要素5つも片付ける
+  if (typeof clearSurpriseElements === 'function') clearSurpriseElements();
+  // 2026/12/03 追加(dm): 隠し部屋も片付ける（壊した記録 brokenCrackedWalls は残る）
+  if (typeof clearHiddenRooms === 'function') clearHiddenRooms();
   // 2026/09/09 追加(ダンジョン探索刷新 Phase2): applyStageMazeSize()でステージ別に
   // window.MAZE_COLS/MAZE_ROWSを書き換えるようになったため、そのステージから離れた後も
   // 値が残り続け、次に入った(サイズ指定のない)ステージの床・ミニマップ・座標変換が
@@ -2824,10 +5643,20 @@ function clearStageObjects(): void {
     (window as any).dialogueSpeakerRegistry = registry.filter((entry: any) => !live.has(entry.mesh));
   }
   villagerNPCs = [];
+  // 2026/12/03 追加(df): 迷宮のトレーナーNPCも片付ける(村人と同じ)
+  mazeTrainers.forEach(t => { if (t.mesh) { if (scene) scene.remove(t.mesh); disposeStageGeometry(t.mesh); } });
+  const trainerRegistry = (window as any).dialogueSpeakerRegistry;
+  if (Array.isArray(trainerRegistry)) {
+    const liveTrainers = new Set(mazeTrainers.map(t => t.mesh));
+    (window as any).dialogueSpeakerRegistry = trainerRegistry.filter((entry: any) => !liveTrainers.has(entry.mesh));
+  }
+  mazeTrainers = [];
+  mazeTrainerInteractKeyWasDown = false;
   bossGate = null;
   obstacles.length = 0;
   if (typeof resetVillageTown === 'function') resetVillageTown(); // 2026/10/01 追加: 村の刷新(village-town.ts)の状態・画面部品を片付ける
-  if (typeof resetStageRandomEvents === 'function') resetStageRandomEvents(); // 2026/12/02 追加: ランダムイベントの状態・タイマーを初期化
+  // 2026/12/03 削除(バグ修正の弾): resetStageRandomEvents の呼び出しを消した。
+  // ランダムイベントは未実装のまま残っていた(定義が無い)。謎の老人は別系統で生きている。
 
   if (mazeFishingGate && mazeFishingGate.marker) { if (scene) scene.remove(mazeFishingGate.marker); disposeStageGeometry(mazeFishingGate.marker); }
   mazeFishingGate = null;
@@ -2995,7 +5824,7 @@ function setDungeonAtmosphere(): void {
 }
 
 /* ---------------------------------------------------------
-   釣りゲート (2026/08/04 追加: ステージ6「魚介のしま」専用)
+   釣りゲート (2026/08/04 追加: ステージ4・6・7の釣りゲート用)
 --------------------------------------------------------- */
 interface MazeFishingGate {
   x: number;
@@ -3018,6 +5847,20 @@ let mazeFishingCooldownUntil: number = 0;
 let mazeFishingCastUntil: number = 0;
 let mazeFishingInteractKeyWasDown: boolean = false;
 let mazeFishingHintUntil: number = 0;
+// 2026/12/03 追加: 釣りの挑戦ごとの通し番号。古い挑戦のタイマー(戦闘・会話待ちのリトライ含む)が
+// 新しい挑戦を巻き込んで止めないようにする。
+let mazeFishingAttemptId: number = 0;
+
+/** 迷路の釣りを中断する (2026/12/03 追加)。アタリ中のリングも片付ける。えさは戻さない */
+function cancelMazeFishing(): void {
+  if (mazeFishingState === 'idle') return;
+  if (mazeFishingState === 'bite') {
+    const modal = document.getElementById('fishing-ring-modal');
+    if (modal) modal.style.display = 'none';
+    if (typeof window.disposeFishingRing === 'function') window.disposeFishingRing();
+  }
+  mazeFishingState = 'idle';
+}
 
 function placeMazeFishingGate(spotX: number, spotZ: number, wallSpecs: { cx: number; cz: number; w: number; d: number }[]): void {
   const marker = (typeof window.buildFishingSpotMarker === 'function') ? window.buildFishingSpotMarker() : null;
@@ -3054,6 +5897,13 @@ function updateMazeFishingGate(): void {
 
   const dist = Math.hypot(player.position.x - mazeFishingGate.x, player.position.z - mazeFishingGate.z);
   const near = dist <= 1.9;
+  // 2026/12/03 追加: 待機・アタリ中にゲートから離れたら釣りを中断する（島の桟橋と同じ）。
+  // 島側の updateFishingProximity にはあったのに、迷路側には無かった穴。
+  if ((mazeFishingState === 'waiting' || mazeFishingState === 'bite') && dist > 2.5) {
+    cancelMazeFishing();
+    if (typeof window.showToast === 'function') window.showToast('ゲートから 離れたので 釣りを やめた……');
+    return;
+  }
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
   const justPressed = keyDown && !mazeFishingInteractKeyWasDown;
   mazeFishingInteractKeyWasDown = keyDown;
@@ -3077,7 +5927,11 @@ function updateMazeFishingGate(): void {
   if (!near || !justPressed) return;
 
   if (mazeFishingState === 'idle') {
-    if (performance.now() < mazeFishingCooldownUntil) return;
+    // 2026/12/03 追加: クールダウン中にZを押しても何も起きず、壊れたように見えていたので一言出す(島と同じ)
+    if (performance.now() < mazeFishingCooldownUntil) {
+      if (typeof window.showToast === 'function') window.showToast('つりの じゅんびちゅう… もうすこし まってね');
+      return;
+    }
     requestStartMazeFishing();
   }
 }
@@ -3106,13 +5960,24 @@ function startMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }
-  if (typeof window.baitCount === 'number') window.baitCount--;
-  if (typeof window.saveGame === 'function') window.saveGame(false);
+  // 2026/12/03 修正: えさの消費は spendFishingBait にまとめた。以前は window.baitCount だけを
+  // 減らしており、let の baitCount が古いままになって次に島で釣ったときに消えていた(えさ無料バグ)。
+  if (typeof window.spendFishingBait === 'function') {
+    if (!window.spendFishingBait(1)) {
+      if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+      return;
+    }
+  } else if (typeof window.baitCount === 'number') {
+    window.baitCount--;
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  }
 
   const rodTiers = window.FISHING_ROD_TIERS || [];
   const rodTierIdx = typeof window.fishingRodTier === 'number' ? window.fishingRodTier : 1;
   const rod = rodTiers[rodTierIdx] || { waitMin: 1200, waitMax: 3000 };
   mazeFishingState = 'waiting';
+  // 2026/12/03 追加: 挑戦の通し番号を進める(古い挑戦のタイマーが新しい挑戦を止めないようにする)。
+  const attemptId = ++mazeFishingAttemptId;
   if (typeof window.showToast === 'function') window.showToast('つりざおを なげた……');
   const player = window.player;
   if (mazeFishingGate && mazeFishingGate.marker && player && typeof window.animateFishingCastArc === 'function') {
@@ -3121,10 +5986,12 @@ function startMazeFishing(): void {
   }
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
   const biteGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
-  setTimeout(() => triggerMazeFishingBite(rod, biteGeneration), waitMs);
+  setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), waitMs);
 }
 
-function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | null): void {
+function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | null, attemptId?: number): void {
+  // 2026/12/03 追加: 古い挑戦のタイマーは何もしない(新しい挑戦を巻き込まない)。
+  if (typeof attemptId === 'number' && attemptId !== mazeFishingAttemptId) return;
   if (mazeFishingState !== 'waiting') return;
   const sceneChanged = (biteGeneration !== null)
     && (typeof mazeSceneGeneration === 'number')
@@ -3133,20 +6000,35 @@ function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | nu
     mazeFishingState = 'idle';
     return;
   }
+  // 2026/12/03 追加: 戦闘中・会話中はアタリを出さない。リングが戦闘画面・会話の上に
+  // 割り込む事故を防ぐ(島側は isIslandMenuOpen で待つが、迷路側は戦闘・会話を別に見ていた)。
+  // 終わるまで300msごとに再チェックする(メニュー待ちと同じやり方)。
+  if (typeof window.battleState !== 'undefined' && window.battleState) {
+    setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), 300);
+    return;
+  }
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) {
+    setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), 300);
+    return;
+  }
   if (typeof window.isFieldMenuOpen === 'function' && window.isFieldMenuOpen()) {
-    setTimeout(() => triggerMazeFishingBite(rod, biteGeneration), 300);
+    setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), 300);
     return;
   }
   mazeFishingState = 'bite';
+  // 2026/12/03 変更: 魚種をあわせの前に抽選し、リングに渡す（島と同じ。レア魚ほど難しい）。
+  const pendingCatch = (typeof window.pickFishCatch === 'function')
+    ? window.pickFishCatch(typeof window.fishingRodTier === 'number' ? window.fishingRodTier : 1)
+    : null;
   if (typeof window.openFishingRingUI === 'function') {
-    window.openFishingRingUI(rod, (success: boolean) => landMazeFish(success));
+    window.openFishingRingUI(rod, (success: boolean) => landMazeFish(success, pendingCatch), pendingCatch);
   } else {
     if (typeof window.showToast === 'function') window.showToast('！！ なにか かかった！ Zで あわせろ！');
-    landMazeFish(true);
+    landMazeFish(true, pendingCatch);
   }
 }
 
-function landMazeFish(success: boolean): void {
+function landMazeFish(success: boolean, catchInfo?: { name: string; sizeCm: number } | null): void {
   mazeFishingState = 'idle';
   mazeFishingCooldownUntil = performance.now() + 900;
   if (!success) {
@@ -3161,8 +6043,25 @@ function landMazeFish(success: boolean): void {
     if (window.scene) window.scene.remove(gate.marker);
     stageDecorations = stageDecorations.filter(d => d !== gate.marker);
   }
-  if (typeof window.fishCount !== 'undefined') { window.fishCount++; }
+  // 2026/12/03 修正: 釣った魚を在庫に入れる。以前は window.fishCount++ だけで、
+  // fishStock に入らずカットインも出ず、セーブもローカル fishCount のため
+  // 次に島で釣ると迷路分が消えていた。道を開く役割はそのまま残す。
+  const caught = catchInfo || ((typeof window.pickFishCatch === 'function')
+    ? window.pickFishCatch(typeof window.fishingRodTier === 'number' ? window.fishingRodTier : 1)
+    : null);
+  if (caught && typeof window.addCaughtFishToStock === 'function') {
+    window.addCaughtFishToStock(caught);
+  }
+  // 2026/12/03 削除(小バグA-8): 旧フォールバック window.fishCount++ は消す。
+  // window.fishCount は let fishCount のコピー(数値)なので、増やしても直後の
+  // saveGame(let を読む)に反映されず消えていた。addCaughtFishToStock 経由が本筋。
   if (typeof window.saveGame === 'function') window.saveGame(false);
+  // 釣り大会の記録・レシピ解放のフックと、カットイン(島と同じ)。
+  if (caught) {
+    if (typeof window.recordTournamentCatch === 'function') window.recordTournamentCatch(caught);
+    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name);
+    if (typeof window.showFishCatchCutin === 'function') window.showFishCatchCutin(caught);
+  }
   if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
 }

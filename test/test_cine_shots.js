@@ -221,8 +221,9 @@ delete context.getCinemaLevel;
   assert(Math.abs(context.battleCamera.fov - 50) < 1e-6, '最後は元の画角に戻る');
   for (let i = 0; i < 60; i++) context.cineUpdateRelease(1000 + 800 + i * 16);
   assert(Math.abs(context.battleCamera.up.x) < 1e-3 && context.battleCamera.up.y > 0.999, '傾きもだんだん元に戻る');
-  assert.strictEqual(vm.runInContext('cineIsReturningSlow(1000 + 100)', context), true, '終了直後は通常カメラへゆっくり戻る');
-  assert.strictEqual(vm.runInContext('cineIsReturningSlow(1000 + 5000)', context), false, 'しばらくしたら通常の速さに戻る');
+  // 2026/12/03(dv): cineIsReturningSlow は削除済み。cineReturnUntil を直接読む(cineEnd で now + CINE_RETURN_SLOW_MS が入る)
+  assert.strictEqual(vm.runInContext('cineReturnUntil > 1000 + 100', context), true, '終了直後は通常カメラへゆっくり戻る');
+  assert.strictEqual(vm.runInContext('cineReturnUntil > 1000 + 5000', context), false, 'しばらくしたら通常の速さに戻る');
   // 戦闘のリセットは一瞬で戻す
   context.cineCut('face', { name: 'タケオ', motion: 'normal', caster, dur: 620 });
   context.cineComputePose(1000 + 5000);

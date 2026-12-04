@@ -67,6 +67,73 @@ function buildRockClusterProp(colorHex = 0x8a8a86, random: () => number = Math.r
   return g;
 }
 
+/** 貝殻 (2026/12/03 追加・島の拡張E・F): 浜辺に置く小さな二枚貝。半球を平たくし、筋を3本付けただけの小物。 */
+function buildShellProp(shellHex = 0xffe8d8) {
+  const g = new THREE.Group();
+  const shell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: shellHex, roughness: 0.7, flatShading: true })
+  );
+  shell.scale.y = 0.55;
+  shell.position.y = 0.02;
+  shell.castShadow = true;
+  g.add(shell);
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0xf2c9a0, roughness: 0.8 });
+  for (let i = -1; i <= 1; i++) {
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.26), ridgeMat);
+    ridge.position.set(i * 0.07, 0.05, 0);
+    ridge.rotation.x = -0.3;
+    g.add(ridge);
+  }
+  return g;
+}
+
+/** ヒトデ (2026/12/03 追加・島の拡張E・F): 砂浜に置く星形のヒトデ。ShapeGeometryで平たく作る。 */
+function buildStarfishProp(starHex = 0xff8c42) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = (i % 2 === 0) ? 0.22 : 0.09;
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  const mesh = new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshStandardMaterial({ color: starHex, roughness: 0.9, side: THREE.DoubleSide })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.02;
+  return mesh;
+}
+
+/** 潮だまり (2026/12/03 追加・島の拡張E・F): 砂浜の水たまり。2枚の円盤+縁の小石3つ。 */
+function buildTidePoolProp() {
+  const g = new THREE.Group();
+  const water = new THREE.Mesh(
+    new THREE.CircleGeometry(0.7, 20),
+    new THREE.MeshStandardMaterial({ color: 0x4a90c2, roughness: 0.2, transparent: true, opacity: 0.85 })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.015;
+  g.add(water);
+  const inner = new THREE.Mesh(
+    new THREE.CircleGeometry(0.42, 16),
+    new THREE.MeshStandardMaterial({ color: 0x7fc4e8, roughness: 0.2, transparent: true, opacity: 0.7 })
+  );
+  inner.rotation.x = -Math.PI / 2;
+  inner.position.y = 0.02;
+  g.add(inner);
+  const pebbleMat = new THREE.MeshStandardMaterial({ color: 0x8a8a86, roughness: 1 });
+  [[0.62, 0.2], [-0.55, 0.35], [0.1, -0.65]].forEach(([px, pz]) => {
+    const pebble = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), pebbleMat);
+    pebble.scale.y = 0.6;
+    pebble.position.set(px, 0.03, pz);
+    g.add(pebble);
+  });
+  return g;
+}
+
 /** 実のなる茂み。果樹園・お菓子っぽい甘い雰囲気向け(実の色を変えて使い回す) */
 function buildBerryBushProp(leafHex = 0x3a7a34, berryHex = 0xe85a5a) {
   const g = new THREE.Group();
@@ -113,6 +180,57 @@ function buildCupcakeProp(wrapperHex = 0xf2a6c6, frostingHex = 0xfff3e0, cherryH
   cherry.position.y = y + 0.02;
   cherry.castShadow = true;
   g.add(cherry);
+  return g;
+}
+
+/**
+ * トロフィー(木の台座+金のカップ+取っ手2つ+星)。2026/12/03 追加(dn・ボスラッシュ)。
+ * ボスラッシュのマイルストーン報酬の家具。金のカップは少し光沢のある金色で、
+ * 島のデコレとして置いたときに目立つようにした。
+ */
+function buildTrophyProp() {
+  const g = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf2c14e, flatShading: true, metalness: 0.6, roughness: 0.3 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, flatShading: true, roughness: 0.9 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.5), woodMat);
+  base.position.y = 0.075;
+  base.castShadow = true;
+  g.add(base);
+
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 10), goldMat);
+  pedestal.position.y = 0.21;
+  pedestal.castShadow = true;
+  g.add(pedestal);
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.3, 8), goldMat);
+  stem.position.y = 0.42;
+  stem.castShadow = true;
+  g.add(stem);
+
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.12, 0.35, 12), goldMat);
+  cup.position.y = 0.75;
+  cup.castShadow = true;
+  g.add(cup);
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 8, 16), goldMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.92;
+  rim.castShadow = true;
+  g.add(rim);
+
+  [-1, 1].forEach(side => {
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 8, 12, Math.PI), goldMat);
+    handle.position.set(side * 0.28, 0.72, 0);
+    handle.rotation.z = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    handle.castShadow = true;
+    g.add(handle);
+  });
+
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), goldMat);
+  star.position.y = 1.08;
+  star.castShadow = true;
+  g.add(star);
   return g;
 }
 
@@ -492,6 +610,12 @@ function buildPortDock() {
   flag.position.set(0, 2.15, 0.1);
   boat.add(flag);
 
+  // 2026/12/04 追加(段階5): 船の成長(applyBoatGrowthTier)で調整する部品への参照を控える。
+  // 成長部品のグループと現在の段階もここに持つ(セーブには保存しない。拡張レベルから導く)。
+  boat.userData.boatParts = { mast, sail, flag };
+  boat.userData.growthGroup = null;
+  boat.userData.growthLevel = 0;
+
   boat.userData.bobPhase = Math.random() * Math.PI * 2;
   g.userData.boat = boat;
   g.add(boat);
@@ -502,6 +626,154 @@ function buildPortDock() {
   g.add(sign);
 
   return g;
+}
+
+/**
+ * 2026/12/04 追加(段階5): 島の拡張レベルに合わせて船を育てる(案A)。
+ * 船体と甲板は変えず、マスト・帆・旗の調整と追加部品で成長を表現する。
+ * レベル0は購入前の姿そのまま(最初の出発は今の船)。
+ * 追加部品は船首側(-z)と両舷に寄せ、主人公の立ち位置(マストの手前=桟橋寄り、
+ * ローカル+z側の甲板中央付近)とその頭上は空ける。
+ * 追加部品は boat.userData.growthGroup にまとめ、各部品グループには
+ * userData.growthPart の目印を付ける(段階の付け直しで残らないようにするためと、テスト用)。
+ * @param boat buildPortDock が作った船のグループ
+ * @param level 拡張レベル 0〜3(getIslandExpansionLevel の値)
+ */
+function applyBoatGrowthTier(boat: any, level: number): void {
+  if (!boat || !boat.userData || !boat.userData.boatParts) return;
+  const lv = Math.max(0, Math.min(3, Math.floor(level) || 0));
+  const parts = boat.userData.boatParts;
+  const mast = parts.mast;
+  const sail = parts.sail;
+  const flag = parts.flag;
+  if (!mast || !sail || !flag) return;
+
+  // 前回の成長部品を外す(段階を付け直したときに二重に付かないように)
+  if (boat.userData.growthGroup) {
+    boat.remove(boat.userData.growthGroup);
+    boat.userData.growthGroup = null;
+  }
+
+  // マスト: 付け根(甲板の上 y=0.35)は変えず、レベル1で少し・レベル3でさらに伸ばす
+  const mastScaleY = lv >= 3 ? 1.35 : (lv >= 1 ? 1.18 : 1);
+  const mastHeight = 1.7 * mastScaleY;
+  mast.scale.y = mastScaleY;
+  mast.position.y = 0.35 + mastHeight / 2;
+  const mastTop = 0.35 + mastHeight;
+
+  // 帆: レベル1から大きくする
+  if (lv >= 1) { sail.scale.set(1.2, 1.2, 1); sail.position.y = 1.6; }
+  else { sail.scale.set(1, 1, 1); sail.position.y = 1.55; }
+
+  // 旗: レベル1から大きくし、マストのてっぺんに追従させる
+  const flagScale = lv >= 1 ? 1.5 : 1;
+  flag.scale.set(flagScale, flagScale, 1);
+  flag.position.y = lv >= 1 ? mastTop + 0.14 : 2.15;
+
+  boat.userData.growthLevel = lv;
+  if (lv === 0) return;
+
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, flatShading: true, roughness: 0.85 });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, flatShading: true, roughness: 0.6 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xff9a2a, emissiveIntensity: 0.9, flatShading: true });
+  const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf3e2c7, flatShading: true, roughness: 0.85 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xc85a3a, flatShading: true, roughness: 0.8 });
+  const topsailMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.95, side: THREE.DoubleSide });
+
+  const g = new THREE.Group();
+  g.name = 'boatGrowth';
+
+  // レベル1: 旗の金色の縁取りと紋章(旗のすぐ後ろ・前に重ねる)
+  if (lv >= 1) {
+    const trimGroup = new THREE.Group();
+    trimGroup.userData.growthPart = 'flagTrim';
+    const trim = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), goldMat);
+    trim.position.set(0, flag.position.y, 0.094);
+    const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), goldMat);
+    emblem.position.set(0, flag.position.y, 0.107);
+    trimGroup.add(trim);
+    trimGroup.add(emblem);
+    g.add(trimGroup);
+  }
+
+  // レベル2: 船首のランタン、両舷の樽、船首寄りの木箱
+  if (lv >= 2) {
+    const lanternGroup = new THREE.Group();
+    lanternGroup.userData.growthPart = 'lantern';
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.8, 6), darkWoodMat);
+    pole.position.set(0.3, 0.79, -0.88);
+    pole.castShadow = true;
+    const lampBody = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.15), glowMat);
+    lampBody.position.set(0.3, 1.27, -0.88);
+    const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.1, 4), darkWoodMat);
+    lampCap.position.set(0.3, 1.42, -0.88);
+    lanternGroup.add(pole);
+    lanternGroup.add(lampBody);
+    lanternGroup.add(lampCap);
+    g.add(lanternGroup);
+
+    [-0.36, 0.36].forEach((bx) => {
+      const barrelGroup = new THREE.Group();
+      barrelGroup.userData.growthPart = 'barrel';
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8), woodMat);
+      body.position.set(bx, 0.54, -0.05);
+      body.castShadow = true;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.05, 8), darkWoodMat);
+      band.position.set(bx, 0.54, -0.05);
+      barrelGroup.add(body);
+      barrelGroup.add(band);
+      g.add(barrelGroup);
+    });
+
+    const crateGroup = new THREE.Group();
+    crateGroup.userData.growthPart = 'crate';
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), woodMat);
+    crate.position.set(-0.38, 0.52, -0.55);
+    crate.castShadow = true;
+    const crateLid = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.05, 0.29), darkWoodMat);
+    crateLid.position.set(-0.38, 0.67, -0.55);
+    crateGroup.add(crate);
+    crateGroup.add(crateLid);
+    g.add(crateGroup);
+  }
+
+  // レベル3: 船首の小さな船室と、マスト上部の小さい第2の帆
+  if (lv >= 3) {
+    const cabinGroup = new THREE.Group();
+    cabinGroup.userData.growthPart = 'cabin';
+    const cabinBody = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), cabinMat);
+    cabinBody.position.set(0, 0.64, -0.58);
+    cabinBody.castShadow = true;
+    const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.62), roofMat);
+    cabinRoof.position.set(0, 0.94, -0.58);
+    const cabinWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), glowMat);
+    cabinWindow.position.set(0, 0.68, -0.84);
+    cabinWindow.rotation.y = Math.PI;
+    const cabinDoor = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.34), darkWoodMat);
+    cabinDoor.position.set(0, 0.56, -0.32);
+    cabinGroup.add(cabinBody);
+    cabinGroup.add(cabinRoof);
+    cabinGroup.add(cabinWindow);
+    cabinGroup.add(cabinDoor);
+    g.add(cabinGroup);
+
+    const topsailGroup = new THREE.Group();
+    topsailGroup.userData.growthPart = 'topsail';
+    const topShape = new THREE.Shape();
+    topShape.moveTo(0, 0.3);
+    topShape.lineTo(0, -0.3);
+    topShape.lineTo(0.38, -0.22);
+    topShape.closePath();
+    const topsail = new THREE.Mesh(new THREE.ShapeGeometry(topShape), topsailMat);
+    topsail.position.set(-0.03, 2.42, 0.1);
+    topsail.rotation.y = Math.PI / 2;
+    topsailGroup.add(topsail);
+    g.add(topsailGroup);
+  }
+
+  boat.add(g);
+  boat.userData.growthGroup = g;
 }
 
 /** パーティ編成の建物 (赤い屋根、丸窓) */

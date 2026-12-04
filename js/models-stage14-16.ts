@@ -133,7 +133,7 @@ function buildSoftServeSlime(opts: { ally?: boolean } = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xb51f38 });
   [-0.105, 0.105].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
-    eye.position.set(ex, 0.72, 0.27);
+    eye.position.set(ex, 0.72, 0.3); // 2026/12/03 修正(du): 下のスクープの表面の前に出す
     g.add(eye);
   });
 
@@ -170,8 +170,8 @@ function buildIceHeadachePrincess(opts: { ally?: boolean } = {}) {
   const syrupMat = new THREE.MeshStandardMaterial({
     color: 0xd6304a, flatShading: true, transparent: true, opacity: 0.35, roughness: 0.4,
   });
-  const syrup = new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.5, 10), syrupMat);
-  syrup.position.y = 0.32;
+  const syrup = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.85, 10), syrupMat); // 2026/12/03 修正(du): 1段目の山(頂点y=0.856)を覆う大きさに
+  syrup.position.y = 0.431;
   g.add(syrup);
 
   // 上半身
@@ -291,7 +291,7 @@ function buildDriedPersimmonGolem(opts: { ally?: boolean } = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0x1a0a05 });
   [-0.13, 0.13].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-    eye.position.set(ex, 0.62, 0.38);
+    eye.position.set(ex, 0.62, 0.35); // 2026/12/03 修正(du): 20面体の面の中心に合わせる
     g.add(eye);
   });
 
@@ -344,7 +344,7 @@ function buildSurumen(opts: { ally?: boolean } = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2015 : 0x6a140a });
   [-0.105, 0.105].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-    eye.position.set(ex, 0.8, 0.29);
+    eye.position.set(ex, 0.8, 0.11); // 2026/12/03 修正(du): 体の前面(z=0.122)の前に出す
     g.add(eye);
   });
 
@@ -415,10 +415,10 @@ function buildKoyaTofuGeneral(opts: { ally?: boolean } = {}) {
   // 腰の水筒(ひょうたん型、「水を吸うと膨らむ」特徴の伏線プロップ)
   const gourdMat = new THREE.MeshStandardMaterial({ color: 0x3a7ab0, flatShading: true, roughness: 0.4 });
   const gourdLower = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), gourdMat);
-  gourdLower.position.set(0.4, 0.35, 0.25);
+  gourdLower.position.set(0.44, 0.33, 0.28); // 2026/12/03 修正(du): 包帯の下に出す
   g.add(gourdLower);
   const gourdUpper = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), gourdMat);
-  gourdUpper.position.set(0.4, 0.5, 0.25);
+  gourdUpper.position.set(0.44, 0.48, 0.28);
   g.add(gourdUpper);
 
   // 背中の軍旗(乾いた色調)
@@ -512,7 +512,7 @@ function buildXiaolongbaoBomb(opts: { ally?: boolean } = {}) {
   for (let i = 0; i < pleatCount; i++) {
     const pleat = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 4), pleatMat);
     const angle = (i / pleatCount) * Math.PI * 2;
-    pleat.position.set(Math.cos(angle) * 0.1, 0.78, Math.sin(angle) * 0.1);
+    pleat.position.set(Math.cos(angle) * 0.11, 0.78, Math.sin(angle) * 0.11); // 2026/12/03 修正(du): ヒダの先端を体の表面の外に出す
     pleat.rotation.z = Math.cos(angle) * 0.35;
     pleat.rotation.x = Math.sin(angle) * 0.35;
     g.add(pleat);
@@ -524,7 +524,7 @@ function buildXiaolongbaoBomb(opts: { ally?: boolean } = {}) {
 
   // 縫い目にうっすら光る熱の警告ライン(危険色)
   const seamMat = new THREE.MeshBasicMaterial({ color: 0xff6a3a, transparent: true, opacity: 0.55 });
-  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.012, 6, 20), seamMat);
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.012, 6, 20), seamMat); // 2026/12/03 修正(du): 体の半径(0.455)より大きく
   seam.position.y = 0.5;
   seam.rotation.x = Math.PI / 2;
   g.add(seam);
@@ -630,7 +630,7 @@ function buildDragonBeardCandySpirit(opts: { ally?: boolean } = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a2a10 : 0xd4a838 });
   [-0.1, 0.1].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
-    eye.position.set(ex, 0.34, 0.98);
+    eye.position.set(ex, 0.34, 1.13); // 2026/12/03 修正(du): 頭の前面(z=1.127)の前に出す
     g.add(eye);
   });
 
@@ -638,7 +638,7 @@ function buildDragonBeardCandySpirit(opts: { ally?: boolean } = {}) {
   // 中心に見え隠れさせることで、実在のお菓子構造をさりげなく再現する豆知識演出)
   const fillingMat = new THREE.MeshStandardMaterial({ color: 0xc89858, flatShading: true, roughness: 0.9 });
   const filling = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), fillingMat);
-  filling.position.set(0.1, 0.62, -0.2);
+  filling.position.set(-0.11, 0.62, 0.08); // 2026/12/03 修正(du): 胴体の管の中心(曲線上の点)に置く
   g.add(filling);
 
   // ボスとしての存在感を出すため全体を1.4倍に調整
@@ -773,8 +773,8 @@ function buildKinKingBase(look: KinKingLook, opts: { ally?: boolean } = {}) {
     const crackMat = new THREE.MeshStandardMaterial({
       color: 0xffc04a, emissive: 0xff7a1a, emissiveIntensity: 1.0, flatShading: true,
     });
-    [[-0.3, 0.45, 0.5, 0.5], [0.34, 0.95, 0.46, -0.6], [-0.1, 0.3, 0.55, 0.2]].forEach(([x, y, z, rz]) => {
-      const crack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.03), crackMat);
+    [[-0.3, 0.45, 0.47, 0.5], [0.34, 0.95, 0.46, -0.6], [-0.1, 0.3, 0.41, 0.2]].forEach(([x, y, z, rz]) => { // 2026/12/03 修正(du): ひびを体の表面に載せる
+      const crack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), crackMat); // 2026/12/03 修正(du): 短くして端の浮きを減らす
       crack.position.set(x!, y!, z!);
       crack.rotation.z = rz!;
       g.add(crack);
@@ -808,6 +808,164 @@ function buildKinKingEmber(opts: { ally?: boolean } = {}) {
     emissive: 0x4a0f06, emissiveIntensity: 0.5, scale: 1.2,
     drips: false, bubbles: false, flames: true,
   }, opts);
+}
+
+/**
+ * 寄生虫ビブリオ (2026/12/04 追加・eb)
+ * 菌王ビブリオ大王の「仮の姿」。タケオに取りついた黒いしぶきと、カニロードを
+ * 操っていた寄生虫の正体。黒紫の節のある体に、病んだ緑の斑点と大きな一つ目。
+ * 目は赤にしない(薄黄の目+黒い瞳)。
+ */
+function buildParasiteVibrio(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2e2438, flatShading: true, roughness: 0.55 });
+  const spotMat = new THREE.MeshStandardMaterial({ color: 0x5a8a3a, flatShading: true, roughness: 0.7 });
+  // 節のある体: 頭から尾へ細くなる玉の列(S字にうねらせる)
+  const SEGMENTS = 9;
+  for (let i = 0; i < SEGMENTS; i++) {
+    const t = i / (SEGMENTS - 1);
+    const r = 0.34 * (1 - t * 0.55);
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), bodyMat);
+    seg.position.set(Math.sin(t * 2.4) * 0.28, 0.34 - t * 0.1, 0.42 - t * 1.15);
+    seg.castShadow = true;
+    g.add(seg);
+    if (i % 2 === 0) {
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(r * 0.38, 6, 5), spotMat);
+      spot.position.set(seg.position.x + r * 0.55, seg.position.y + r * 0.55, seg.position.z + r * 0.4);
+      g.add(spot);
+    }
+  }
+  // 大きな一つ目(薄黄+黒い瞳)
+  const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xfff6c8, flatShading: true, roughness: 0.3 }));
+  eyeWhite.position.set(0, 0.52, 0.62);
+  g.add(eyeWhite);
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x14100c, flatShading: true }));
+  pupil.position.set(0, 0.52, 0.77);
+  g.add(pupil);
+  // 触角2本
+  const feelerMat = new THREE.MeshStandardMaterial({ color: 0x1d1826, flatShading: true });
+  [-1, 1].forEach(side => {
+    const feeler = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 0.42, 5), feelerMat);
+    feeler.position.set(side * 0.16, 0.72, 0.5);
+    feeler.rotation.z = side * -0.5;
+    feeler.rotation.x = -0.4;
+    g.add(feeler);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), spotMat);
+    tip.position.set(side * 0.27, 0.9, 0.42);
+    g.add(tip);
+  });
+  // 小さな牙
+  const fangMat = new THREE.MeshStandardMaterial({ color: 0xe8e4d0, flatShading: true });
+  [-0.09, 0.09].forEach(x => {
+    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.11, 5), fangMat);
+    fang.position.set(x, 0.22, 0.66);
+    fang.rotation.x = Math.PI;
+    g.add(fang);
+  });
+  // 足元の黒いしぶき(取りつくときの姿)
+  const splashMat = new THREE.MeshStandardMaterial({ color: 0x17121f, flatShading: true, roughness: 0.4 });
+  [[0, 0.03, 0.45, 0.3], [0.4, 0.025, 0.1, 0.18], [-0.38, 0.025, 0.15, 0.15], [0.15, 0.02, -0.4, 0.13]].forEach(([x, y, z, r]) => {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(r!, 8, 6), splashMat);
+    drop.scale.y = 0.35;
+    drop.position.set(x!, y!, z!);
+    g.add(drop);
+  });
+  return g;
+}
+
+/**
+ * くされおにぎり (2026/12/04 追加・eb)
+ * ステージ17の腐った食べ物。カビに覆われて緑がかったおにぎり。海苔はへたり、
+ * 目つきもぐったりしている。目は黒。
+ */
+function buildRottenOnigiri(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const riceMat = new THREE.MeshStandardMaterial({ color: 0xaebfa0, flatShading: true, roughness: 0.95 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.62, 3, 1), riceMat);
+  body.position.y = 0.42;
+  body.rotation.y = Math.PI;
+  body.castShadow = true;
+  g.add(body);
+  // へたった海苔
+  const noriMat = new THREE.MeshStandardMaterial({ color: 0x22301e, flatShading: true, roughness: 0.9 });
+  const nori = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.05), noriMat);
+  nori.position.set(0.03, 0.3, 0.36);
+  nori.rotation.z = 0.18;
+  g.add(nori);
+  // カビの斑点
+  const moldMat = new THREE.MeshStandardMaterial({ color: 0x4a7a2e, flatShading: true, roughness: 0.8 });
+  const moldMat2 = new THREE.MeshStandardMaterial({ color: 0x77994a, flatShading: true, roughness: 0.8 });
+  [[-0.2, 0.62, 0.3, 0.09], [0.22, 0.5, 0.28, 0.07], [0.02, 0.78, 0.18, 0.08], [-0.3, 0.35, 0.12, 0.06], [0.3, 0.68, 0.05, 0.06]].forEach(([x, y, z, r], i) => {
+    const spot = new THREE.Mesh(new THREE.SphereGeometry(r!, 7, 6), i % 2 ? moldMat2 : moldMat);
+    spot.position.set(x!, y!, z!);
+    g.add(spot);
+  });
+  // ぐったりした目(黒)と口
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true });
+  [-1, 1].forEach(side => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.03), eyeMat);
+    eye.position.set(side * 0.14, 0.52, 0.4);
+    eye.rotation.z = side * 0.45;
+    g.add(eye);
+  });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.05, 7, 5), eyeMat);
+  mouth.scale.set(1.4, 0.5, 0.4);
+  mouth.position.set(0, 0.36, 0.42);
+  g.add(mouth);
+  return g;
+}
+
+/**
+ * くさりたまご (2026/12/04 追加・eb)
+ * ステージ17の腐った食べ物。ひびの入った卵から、どろどろが漏れている。
+ * 目は黒(ぐるぐるではなく、とろんと垂れた半目)。
+ */
+function buildRottenEgg(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xd3c98f, flatShading: true, roughness: 0.85 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), shellMat);
+  body.scale.set(1, 1.22, 1);
+  body.position.y = 0.52;
+  body.castShadow = true;
+  g.add(body);
+  // ひび(暗い細い箱を3つ、表面に沿わせる)
+  const crackMat = new THREE.MeshStandardMaterial({ color: 0x4a4230, flatShading: true });
+  [[0.05, 0.82, 0.36, 0.5], [-0.08, 0.72, 0.38, -0.6], [0.12, 0.62, 0.36, 0.9]].forEach(([x, y, z, rz]) => {
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.028, 0.03), crackMat);
+    crack.position.set(x!, y!, z!);
+    crack.rotation.z = rz!;
+    g.add(crack);
+  });
+  // カビの斑点
+  const moldMat = new THREE.MeshStandardMaterial({ color: 0x4a7a2e, flatShading: true, roughness: 0.8 });
+  [[-0.3, 0.45, 0.28, 0.1], [0.28, 0.3, 0.3, 0.08], [-0.12, 0.95, 0.3, 0.07]].forEach(([x, y, z, r]) => {
+    const spot = new THREE.Mesh(new THREE.SphereGeometry(r!, 7, 6), moldMat);
+    spot.position.set(x!, y!, z!);
+    g.add(spot);
+  });
+  // 漏れ出たどろどろ(足元のたまり+垂れ)
+  const gooMat = new THREE.MeshStandardMaterial({ color: 0x6a8a3a, flatShading: true, roughness: 0.35 });
+  const puddle = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.56, 0.06, 12), gooMat);
+  puddle.position.y = 0.03;
+  g.add(puddle);
+  const drip = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.3, 6), gooMat);
+  drip.position.set(0.3, 0.28, 0.3);
+  g.add(drip);
+  // とろんとした半目(黒)と小さな口
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true });
+  [-1, 1].forEach(side => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 7, 6), eyeMat);
+    eye.scale.set(1, 0.55, 0.5);
+    eye.position.set(side * 0.15, 0.55, 0.4);
+    g.add(eye);
+  });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.045, 7, 5), eyeMat);
+  mouth.scale.set(1.2, 0.5, 0.4);
+  mouth.position.set(0, 0.4, 0.42);
+  g.add(mouth);
+  return g;
 }
 
 /**
@@ -870,5 +1028,255 @@ function buildKojiSprite(opts: { ally?: boolean } = {}) {
     g.add(arm);
   });
 
+  return g;
+}
+
+/* ---------------------------------------------------------
+   ダークモンブラン (ステージ13ボス。2026/12/02 作成、2026/12/03 復元)
+   kaniが送ってくれた古いzip(cn)の models-stage14-16.ts から2関数だけ復元。
+   現在のファイルは du の修正などで変わっているため、ファイルごと上書きせず追加のみ。
+   地雷系のライバル(女の子): フリルのドレス、黒リボン、ハートの髪留め、
+   頭の上にモンブランクリームの渦巻き、目はピンク 0xff5c8a(敵のときも赤くしない)。
+   手足は内蔵しない。limbPolicyFor は both なので ensureModelArmNodes が付ける。
+--------------------------------------------------------- */
+
+function buildDarkMontBlanc(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3a1f2e, flatShading: false, roughness: 0.55 }); // ダークプラムの体
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xffd9e8, flatShading: false, roughness: 0.6 }); // モンブランクリーム(淡ピンク)
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x241428, flatShading: true, roughness: 0.5 }); // 地雷系の黒
+  const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff5c8a, flatShading: false, roughness: 0.45 }); // 地雷系のピンク
+  const chestnutMat = new THREE.MeshStandardMaterial({ color: 0x6a3a1a, flatShading: true, roughness: 0.3, metalness: 0.1 }); // てっぺんの栗(ツヤあり)
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x221122, transparent: true, opacity: 0.22, depthWrite: false });
+
+  // 足元のソフトシャドウ
+  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.set(0, 0.015, 0.02);
+  g.add(shadowMesh);
+
+  // 体 (丸くてちびっこい。スイートポテトと鏡合わせのシルエット)
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), bodyMat);
+  body.scale.set(1, 0.95, 0.92);
+  body.position.y = 0.45;
+  body.castShadow = true;
+  g.add(body);
+
+  // フリルの黒いドレス (すそにピンクのフリル)
+  const dress = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.44, 0.28, 20, 1, true), blackMat);
+  dress.position.y = 0.22;
+  g.add(dress);
+  const frill = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.03, 8, 24), pinkMat);
+  frill.rotation.x = Math.PI / 2;
+  frill.position.y = 0.10;
+  g.add(frill);
+  // 2026/12/02 可愛く: フリルを3段に。すその下に黒いフリル、ウエストにピンクのフリル、
+  // 首元に前の半分だけのフリル(横のおだんごに端が隠れる)。
+  const frillUnder = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.03, 8, 24), blackMat);
+  frillUnder.rotation.x = Math.PI / 2;
+  frillUnder.position.y = 0.05;
+  g.add(frillUnder);
+  const frillWaist = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.02, 8, 24), pinkMat);
+  frillWaist.rotation.x = Math.PI / 2;
+  frillWaist.position.y = 0.35;
+  g.add(frillWaist);
+  const frillCollar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.025, 8, 24, Math.PI), pinkMat);
+  frillCollar.rotation.x = Math.PI / 2;
+  frillCollar.position.y = 0.68;
+  g.add(frillCollar);
+
+  // モンブランクリームの渦巻きヘア (3段にしぼる)
+  const swirlSizes: Array<[number, number]> = [[0.34, 0.82], [0.27, 0.94], [0.19, 1.05]];
+  swirlSizes.forEach(([r, y], i) => {
+    const swirl = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r, 0.12, 20), creamMat);
+    swirl.position.y = y;
+    swirl.rotation.y = i * 0.6;
+    swirl.castShadow = true;
+    g.add(swirl);
+  });
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.10, 20, 16), creamMat);
+  tip.position.y = 1.14;
+  g.add(tip);
+  // 2026/12/02 可愛く: 渦巻きの根元にしぼったクリームの玉を5つ(前・斜め前・斜め後ろ)。
+  // 横のおだんごの位置は空けてある。
+  [[0.226, 0.226], [0, 0.32], [-0.226, 0.226], [-0.226, -0.226], [0.226, -0.226]].forEach(([dx, dz]) => {
+    const dollop = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), creamMat);
+    dollop.position.set(dx, 0.76, dz);
+    g.add(dollop);
+  });
+  // てっぺんの栗 (ツヤを上げて、ハイライトを2つに)
+  const chestnut = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 16), chestnutMat);
+  chestnut.position.y = 1.24;
+  g.add(chestnut);
+  const chestnutHi = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  chestnutHi.position.set(-0.03, 1.29, 0.06);
+  g.add(chestnutHi);
+  const chestnutHi2 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  chestnutHi2.position.set(0.035, 1.27, 0.055);
+  g.add(chestnutHi2);
+
+  // ハートの色 (髪留め・ドレス・リボンのハートで共通)
+  const heartMat = new THREE.MeshStandardMaterial({ color: 0xff5c8a, flatShading: false, roughness: 0.4 });
+  // クリームのおだんご (両サイドのツイン)
+  [-0.40, 0.40].forEach(ex => {
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 16), creamMat);
+    bun.position.set(ex, 0.72, 0);
+    bun.castShadow = true;
+    g.add(bun);
+    const miniBow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.045, 0.03), blackMat);
+    miniBow.position.set(ex, 0.86, 0.10);
+    g.add(miniBow);
+    // 2026/12/02 可愛く: おだんごのリボンに小さなピンクのハートを付ける。
+    const bowHeartL = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), heartMat);
+    bowHeartL.position.set(ex - 0.014, 0.868, 0.118);
+    g.add(bowHeartL);
+    const bowHeartR = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), heartMat);
+    bowHeartR.position.set(ex + 0.014, 0.868, 0.118);
+    g.add(bowHeartR);
+    const bowHeartTip = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.035, 6), heartMat);
+    bowHeartTip.position.set(ex, 0.852, 0.118);
+    bowHeartTip.rotation.x = Math.PI;
+    bowHeartTip.rotation.y = Math.PI / 4;
+    g.add(bowHeartTip);
+  });
+
+  // ハートの髪留め (渦巻きの右前)
+  [[0.20, 1.00], [0.28, 1.00]].forEach(([hx, hy]) => {
+    const heartBall = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), heartMat);
+    heartBall.position.set(hx, hy, 0.30);
+    g.add(heartBall);
+  });
+  const heartTip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.08, 6), heartMat);
+  heartTip.position.set(0.24, 0.94, 0.30);
+  heartTip.rotation.x = Math.PI;
+  heartTip.rotation.y = Math.PI / 4;
+  g.add(heartTip);
+
+  // 首元の黒リボン (スイートポテトのチェリーリボンの対抗馬)
+  // 2026/12/02 可愛く: 結び目と羽を大きくして、下に垂れを2本足した。
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), blackMat);
+  knot.position.set(0, 0.72, 0.36);
+  g.add(knot);
+  [-0.13, 0.13].forEach((ex, idx) => {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.10, 0.03), blackMat);
+    wing.position.set(ex, 0.70, 0.36);
+    wing.rotation.z = idx === 0 ? 0.5 : -0.5;
+    g.add(wing);
+  });
+  [[-0.06, 0.35], [0.06, -0.35]].forEach(([tx, rz]) => {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.02), blackMat);
+    tail.position.set(tx, 0.63, 0.37);
+    tail.rotation.z = rz;
+    g.add(tail);
+  });
+  const knotPink = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), pinkMat);
+  knotPink.position.set(0, 0.72, 0.41);
+  g.add(knotPink);
+
+  // 顔: 大きなピンクの目 (敵のときも赤くしない) + 白いハイライト
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5c8a });
+  [-0.15, 0.15].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 12), eyeMat);
+    eye.position.set(ex, 0.52, 0.38);
+    g.add(eye);
+    const hi = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    hi.position.set(ex - 0.02, 0.545, 0.435);
+    g.add(hi);
+  });
+  // ほっぺ
+  const blushMat = new THREE.MeshBasicMaterial({ color: 0xff9ab0, transparent: true, opacity: 0.85 });
+  [-0.26, 0.26].forEach(ex => {
+    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), blushMat);
+    blush.scale.set(1, 0.7, 0.4);
+    blush.position.set(ex, 0.42, 0.34);
+    g.add(blush);
+  });
+  // すねた口 (への字)
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.02), new THREE.MeshStandardMaterial({ color: 0x8a2a4a }));
+  mouth.position.set(0, 0.40, 0.40);
+  g.add(mouth);
+
+  // 2026/12/02 高ポリ化: ドレスのピンクの真珠と後ろ頭の黒いリボン、
+  // 反対側のハートの髪留め。ボスだけの細かい飾り。
+  [-0.15, 0, 0.15].forEach(px => {
+    const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), pinkMat);
+    pearl.position.set(px, 0.18, 0.42);
+    g.add(pearl);
+  });
+  // 2026/12/02 可愛く: 後ろ頭のリボンを結び目と羽のある形にした。
+  const backKnot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), blackMat);
+  backKnot.position.set(0, 0.88, -0.33);
+  g.add(backKnot);
+  [-0.08, 0.08].forEach((ex, idx) => {
+    const backWing = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.03), blackMat);
+    backWing.position.set(ex, 0.88, -0.33);
+    backWing.rotation.z = idx === 0 ? 0.4 : -0.4;
+    g.add(backWing);
+  });
+  [[-0.20, 1.00], [-0.28, 1.00]].forEach(([hx, hy]) => {
+    const heartBall = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), heartMat);
+    heartBall.position.set(hx, hy, 0.30);
+    g.add(heartBall);
+  });
+  // 2026/12/02 可愛く: 左のハートの髪留めにも先っぽを付けて、右と対称にした。
+  const heartTipL = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.08, 6), heartMat);
+  heartTipL.position.set(-0.24, 0.94, 0.30);
+  heartTipL.rotation.x = Math.PI;
+  heartTipL.rotation.y = Math.PI / 4;
+  g.add(heartTipL);
+  // 2026/12/02 可愛く: ドレスの前と後ろにハートの飾りを付けた。
+  [[0.022, 0.285], [-0.022, 0.285]].forEach(([hx, hy]) => {
+    const dressHeartBall = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), heartMat);
+    dressHeartBall.position.set(hx, hy, 0.36);
+    g.add(dressHeartBall);
+  });
+  const dressHeartTip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.06, 6), heartMat);
+  dressHeartTip.position.set(0, 0.245, 0.36);
+  dressHeartTip.rotation.x = Math.PI;
+  dressHeartTip.rotation.y = Math.PI / 4;
+  g.add(dressHeartTip);
+  [[0.022, 0.195], [-0.022, 0.195]].forEach(([hx, hy]) => {
+    const dressHeartBackBall = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), heartMat);
+    dressHeartBackBall.position.set(hx, hy, -0.40);
+    g.add(dressHeartBackBall);
+  });
+  const dressHeartBackTip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.06, 6), heartMat);
+  dressHeartBackTip.position.set(0, 0.155, -0.40);
+  dressHeartBackTip.rotation.x = Math.PI;
+  dressHeartBackTip.rotation.y = Math.PI / 4;
+  g.add(dressHeartBackTip);
+
+  return g;
+}
+
+function buildDarkMontBlancEvolved(opts: { ally?: boolean } = {}) {
+  const g = buildDarkMontBlanc(opts);
+  addAuraRing(g, 0xff5c8a, 0.02, 1.0);
+  // 進化のしるし: てっぺんの栗に小さなティアラの輪
+  const tiara = new THREE.Mesh(
+    new THREE.TorusGeometry(0.11, 0.025, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0xff5c8a, metalness: 0.4, roughness: 0.35, flatShading: true })
+  );
+  tiara.position.set(0, 1.30, 0);
+  tiara.rotation.x = 0.4;
+  g.add(tiara);
+  // 2026/12/02 可愛く: ティアラの輪に宝石を3つと、前の真ん中に小さなハートを付けた。
+  const tiaraJewelMat = new THREE.MeshStandardMaterial({ color: 0xff8ab0, metalness: 0.3, roughness: 0.3, flatShading: false });
+  [[0, 1.405, 0.045], [-0.09, 1.365, 0.025], [0.09, 1.365, 0.025]].forEach(([jx, jy, jz]) => {
+    const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), tiaraJewelMat);
+    jewel.position.set(jx, jy, jz);
+    g.add(jewel);
+  });
+  const tiaraHeartMat = new THREE.MeshStandardMaterial({ color: 0xff5c8a, flatShading: false, roughness: 0.4 });
+  [[-0.014, 1.362], [0.014, 1.362]].forEach(([hx, hy]) => {
+    const tiaraHeartBall = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), tiaraHeartMat);
+    tiaraHeartBall.position.set(hx, hy, 0.05);
+    g.add(tiaraHeartBall);
+  });
+  const tiaraHeartTip = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.032, 6), tiaraHeartMat);
+  tiaraHeartTip.position.set(0, 1.342, 0.05);
+  tiaraHeartTip.rotation.x = Math.PI;
+  tiaraHeartTip.rotation.y = Math.PI / 4;
+  g.add(tiaraHeartTip);
   return g;
 }

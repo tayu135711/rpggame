@@ -274,7 +274,10 @@ return d && d.nutrient === 'carb' && d.nutrientName === '炭水化物' && d.role
 })());
 check('栄養の割り当て表は名前引きに切り出されても、食べたときの栄養は今まで通り',
 ev('getNutrientOfMonsterName("羊羹将軍")') === 'carb' && ev('getNutrientOfMonsterName("からあげ番長")') === 'protein'
-&& ev('getNutrientOfMonsterName("ダークモンブラン")') === null);
+// ダークモンブランは dw で復元された仲間・敵のため、割り当て表に載っている(脂質)。
+// 載っていない名前は null のまま。
+&& ev('getNutrientOfMonsterName("ダークモンブラン")') === 'fat'
+&& ev('getNutrientOfMonsterName("そんなモンスターはいない")') === null);
 ev('discoveredMonsters.add("羊羹将軍"); caughtMonsters.add("羊羹将軍");');
 const youkanType = 'ENEMY_TYPES.find(t => t.name === "羊羹将軍")';
 check('捕獲した段階のメモ: 主な栄養と連携での役割が出る', (() => {

@@ -125,6 +125,11 @@ function setupStage13Floor1() {
       spawned++;
     }
 
+    // 2026/12/03 追加(de): 仲良し2人組(いちごタルト姫＋プレッツェルの騎士)を行き止まりに置く
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(13, grid, cols, rows, used);
+    }
+
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
       label: '記憶の祭壇へ すすみますか？',
       desc: 'スイートポテトの過去と向き合う場所だ',
@@ -159,6 +164,9 @@ function setupStage13Floor1() {
       const c = Math.floor(Math.random() * cols);
       spawnTorch(cellToWorldX(c) + (Math.random() - 0.5), cellToWorldZ(r) + (Math.random() - 0.5));
     }
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(13, 0);
   });
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage13FloorIntro) {
     scopedStoryTimeout(() => showDialogueOnce('stage13FloorIntro', STORY.stage13FloorIntro, () => {

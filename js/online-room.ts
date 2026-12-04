@@ -74,13 +74,9 @@ function pvpSetStatus(message: string): void {
   if (pvpStatus) pvpStatus.textContent = message;
 }
 
-function pvpEscapeHtml(value: unknown): string {
-  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/** 画面下の帯(通常戦闘の「行動ステータス」)に一言出す。相手の名前が入ることがあるのでエスケープする */
+/** 画面下の帯(通常戦闘の「行動ステータス」)に一言出す。相手の名前が入ることがあるのでエスケープする (2026/12/04 B-1: 共通 escapeHtml に寄せた) */
 function pvpActionStatus(message: string, tone: 'action' | 'result' | 'support' = 'action'): void {
-  if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus(pvpEscapeHtml(message), tone);
+  if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus(escapeHtml(message), tone);
 }
 
 function pvpMountBattleStage(): void {
@@ -451,6 +447,11 @@ function pvpStartBattle(): void {
     child: pvpParent ? pvpRemoteTeam : pvpLocalTeam,
     round: 1,
   };
+  // 2026/12/04 追加(段階4 C-2): 戦闘開始時の状態リセットを、本編の actuallyStartBattle と
+  // 同じく開始経路で必ず通す。対戦は別系統(PvpFighter)なので、専用の
+  // resetPvpFighterBattleStatus を両チーム全員に呼ぶ(通常は作り直した直後で何も付いていない)。
+  pvpBattleState.parent.fighters.forEach(resetPvpFighterBattleStatus);
+  pvpBattleState.child.fighters.forEach(resetPvpFighterBattleStatus);
   try {
     pvpMountBattleStage();
     const ownTeam = pvpBattleState[pvpOwnSide()];
@@ -1118,7 +1119,9 @@ function pvpHandleMessage(data: string): void {
 }
 
 function pvpConnect(code: string): void {
-  if (pvpSocket) return;
+  // 2026/12/03 修正(R3-2): 接続中に「部屋を作る/入る」をもう一度押すと、以前は
+  // 何も言わずに return していた(入れたのか押せていないのか分からない)。状態を出す。
+  if (pvpSocket) { pvpSetStatus('すでに部屋に入っています。'); return; }
   pvpReset();
   try {
     pvpLocalName = typeof TRAINER !== 'undefined' && TRAINER.name ? TRAINER.name : 'プレイヤー';

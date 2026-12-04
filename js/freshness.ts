@@ -107,13 +107,11 @@ function tickFreshness(fighter: Fighter): void {
     // FRIDGE_DECAY_MULT倍のスロー劣化(=遅らせるだけ)に戻した。学びの回廊で教えている
     // 「冷蔵庫は菌を殺すのではなく、増える速度を遅らせるだけ」と食い違っていたため。
     // 傷んでしまった個体は、ボックスに入れても新鮮には戻らない。
-    // 一方、HP・MPの回復(ボックス=休憩所)は鮮度とは別物なのでそのまま残してある。
-    if (fighter.hp < fighter.maxHp) {
-      fighter.hp = Math.min(fighter.maxHp, fighter.hp + Math.max(1, fighter.maxHp * 0.1 * (elapsed / 5000)));
-    }
-    if (typeof fighter.mp === 'number' && fighter.mp < fighter.maxMp) {
-      fighter.mp = Math.min(fighter.maxMp, fighter.mp + Math.max(1, fighter.maxMp * 0.1 * (elapsed / 5000)));
-    }
+    // 2026/12/03 変更(バグ修正の弾): HP・MPの回復(ボックス=休憩所)は全回復にする(ポケモン式・意図的な仕様)。
+    // 以前は Math.max(1, ...) の下限で、呼ぶたびに+1以上回復するため実質即全回復になっていた。
+    // 下限バグを直すかわりに、全回復を仕様としてはっきりさせる。
+    if (fighter.hp < fighter.maxHp) fighter.hp = fighter.maxHp;
+    if (typeof fighter.mp === 'number' && fighter.mp < fighter.maxMp) fighter.mp = fighter.maxMp;
   }
 
   fighter.freshnessElapsedMs = (fighter.freshnessElapsedMs || 0) + elapsed * mult;
@@ -124,7 +122,124 @@ function tickFreshness(fighter: Fighter): void {
 function tickAllFreshness(): void {
   party.forEach(tickFreshness);
   if (typeof box !== 'undefined') box.forEach(tickFreshness);
+  // 2026/12/03 追加: 期限切れになった仲間はかびる(下の checkMoldedFighters)。
+  checkMoldedFighters();
 }
+
+/* ---------------------------------------------------------
+   プレゼントときずな・かび化 (2026/12/03 追加・釣り大会)
+   ・プレゼント(野いちご・木の実・新鮮な魚)をあげると、仲間の消費期限が延びる
+     (freshnessElapsedMs を減らす)。まだ新鮮な仲間には効果がない。
+   ・かびた仲間にプレゼントをあげて、消費期限より手前に戻れば、かびが取れて元に戻る。
+   ・期限切れ(SPOILED)になった仲間は、ボックスの中でかびになる(かびた姿のまま残る)。
+     かびた仲間は「かびた○○」と表示され、戦闘モデルがカビ色になる。
+     食べる・肥料にするといった従来の扱いはそのまま(かびた仲間も肥料にできる)。
+--------------------------------------------------------- */
+
+/** プレゼントの種類。minutes=期限が延びる「ゲーム内の時間」(MINUTE_MS単位) */
+interface PresentDef { kind: string; name: string; minutes: number; desc: string; }
+const PRESENT_DEFS: PresentDef[] = [
+  { kind: 'berry', name: '野いちご', minutes: 30, desc: '期限が 30分 のびる' },
+  { kind: 'nuts',  name: '木の実',  minutes: 30, desc: '期限が 30分 のびる' },
+  { kind: 'fish',  name: '新鮮な魚', minutes: 60, desc: '期限が 60分 のびる' },
+];
+
+/** かびた仲間かどうか */
+function isMoldedFighter(fighter: Fighter | null | undefined): boolean {
+  return !!fighter && !!fighter.molded;
+}
+/** 表示用の名前。かびた仲間は「かびた○○」と出す(元の名前は fighter.name のまま) */
+function getMoldedDisplayName(fighter: Fighter | null | undefined): string {
+  if (!fighter) return '';
+  return fighter.molded ? `かびた${fighter.name}` : fighter.name;
+}
+
+/**
+ * プレゼントの効果を計算する(純粋関数。材料の消費はしない)。
+ * 戻り値: ok(あげられるか)・reason(あげられない理由)・newElapsedMs(延ばした後の経過)・unmolded(かびが取れるか)。
+ */
+function calcPresentResult(fighter: Fighter, kind: string): { ok: boolean; reason?: string; newElapsedMs: number; unmolded: boolean } {
+  const def = PRESENT_DEFS.find(p => p.kind === kind);
+  const elapsed = (typeof fighter.freshnessElapsedMs === 'number') ? fighter.freshnessElapsedMs : 0;
+  if (!def) return { ok: false, reason: 'そのプレゼントは ないよ', newElapsedMs: elapsed, unmolded: false };
+  if (!isFreshnessTarget(fighter)) return { ok: false, reason: 'この仲間に 期限は ないよ', newElapsedMs: elapsed, unmolded: false };
+  if (elapsed <= 0) return { ok: false, reason: 'まだ新鮮だよ(いまは 効果がないよ)', newElapsedMs: elapsed, unmolded: false };
+  const newElapsed = Math.max(0, elapsed - def.minutes * MINUTE_MS);
+  const wasMolded = !!fighter.molded;
+  // かびが取れるか: 消費期限(useByMs)より手前に戻れば、かびは取れる
+  const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  const table = name ? FRESHNESS_TABLE[name] : undefined;
+  const unmolded = wasMolded && !!table && newElapsed < table.useByMs;
+  return { ok: true, newElapsedMs: newElapsed, unmolded };
+}
+
+/**
+ * 仲間にプレゼントをあげる。材料を1つ使い、期限を延ばす。かびた仲間は、消費期限より
+ * 手前に戻ればかびが取れる。成功したら true。
+ */
+function givePresentToFighter(fighter: Fighter, kind: string): boolean {
+  if (!fighter) return false;
+  const def = PRESENT_DEFS.find(p => p.kind === kind);
+  if (!def) return false;
+  // 進みを確定させてから、効果を計算する(材料は、効果があると分かってから使う)
+  tickFreshness(fighter);
+  const result = calcPresentResult(fighter, kind);
+  if (!result.ok) {
+    if (typeof showToast === 'function') showToast(result.reason || 'プレゼントを あげられないよ');
+    return false;
+  }
+  // 材料を1つ使う(無ければここで止まる)
+  if (kind === 'berry') {
+    const ok = (typeof window.spendCompostBerries === 'function') ? window.spendCompostBerries(1) : false;
+    if (!ok) { if (typeof showToast === 'function') showToast('野いちごが ないよ'); return false; }
+  } else if (kind === 'nuts') {
+    const ok = (typeof window.spendCompostNuts === 'function') ? window.spendCompostNuts(1) : false;
+    if (!ok) { if (typeof showToast === 'function') showToast('木の実が ないよ'); return false; }
+  } else if (kind === 'fish') {
+    if (typeof consumeOneFish !== 'function') { if (typeof showToast === 'function') showToast('魚が ないよ'); return false; }
+    const used = consumeOneFish('eat', FRESHNESS_STATUS.FRESH);
+    if (!used) { if (typeof showToast === 'function') showToast('新鮮な魚が ないよ'); return false; }
+  }
+  fighter.freshnessElapsedMs = result.newElapsedMs;
+  fighter.lastFreshnessTick = Date.now();
+  if (result.unmolded) {
+    fighter.molded = false;
+    fighter.moldedFrom = undefined;
+    if (typeof showToast === 'function') showToast(`${escapeHtml(fighter.name)}の かびが とれた！ もとの姿に もどったよ`);
+  } else {
+    if (typeof showToast === 'function') showToast(`${escapeHtml(fighter.name)}に ${def.name}を あげた！ 期限が ${def.minutes}分 のびたよ`);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+
+/**
+ * 期限切れ(SPOILED)になった仲間をかびにする。パーティ・ボックスの両方が対象。
+ * 一度かびた仲間は molded フラグが残り、プレゼントで期限を戻すまでかびたまま。
+ * 島に戻るたび(tickAllFreshness)に呼ぶほか、ボックスを開くときにも呼ぶ。
+ */
+function checkMoldedFighters(): void {
+  const all: Fighter[] = [
+    ...(typeof party !== 'undefined' ? party : []),
+    ...(typeof box !== 'undefined' ? box : []),
+  ];
+  for (const fighter of all) {
+    if (!fighter || fighter.molded) continue;
+    if (!isFreshnessTarget(fighter)) continue;
+    if (getFreshnessStatus(fighter) !== FRESHNESS_STATUS.SPOILED) continue;
+    fighter.molded = true;
+    fighter.moldedFrom = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+    if (typeof showToast === 'function') {
+      showToast(`${escapeHtml(fighter.name)}は かびてしまった…！ プレゼントをあげると もどるかも`, { duration: 4200 });
+    }
+  }
+}
+window.checkMoldedFighters = checkMoldedFighters;
+window.givePresentToFighter = givePresentToFighter;
+window.isMoldedFighter = isMoldedFighter;
+window.getMoldedDisplayName = getMoldedDisplayName;
+window.calcPresentResult = calcPresentResult;
+window.PRESENT_DEFS = PRESENT_DEFS;
 
 /**
  * 鮮度の状態を返す (FRESHNESS_STATUS.FRESH / EXPIRED / SPOILED)
@@ -166,6 +281,9 @@ function getFreshnessStatusName(status: FreshnessStatus, type: DeadlineType): st
 
 /** 期限の長さ(ミリ秒)を「12分」「2時間10分」のように読みやすくする。100時間以上は丸める */
 function formatDeadlineDuration(ms: number): string {
+  // 2026/12/03 修正(第1周B): NaN・Infinity が来ると「NaN分」と表示される。壊れたセーブ由来の
+  // NaN はロード側で弾くが、表示側でも 0分 に倒して画面を壊さない。
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '0分';
   const totalMin = Math.max(0, Math.ceil(ms / MINUTE_MS));
   if (totalMin < 60) return `${totalMin}分`;
   const h = Math.floor(totalMin / 60);
@@ -303,6 +421,7 @@ const FOOD_CATEGORY: Record<'DAIRY' | 'FRUIT' | 'SEAFOOD' | 'MEAT' | 'BREAD', Fo
 const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // ステージ1・2: ケーキ・わがし(乳製品) — リステリア菌イメージ、じわじわ効くATK低下
   'チョコおばけ': FOOD_CATEGORY.DAIRY, 'ホールケーキ王': FOOD_CATEGORY.DAIRY, 'ドーナツリング': FOOD_CATEGORY.DAIRY,
+  '板チョコ': FOOD_CATEGORY.DAIRY, 'ダークモンブラン': FOOD_CATEGORY.DAIRY,
   'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, 'もりのぬし': FOOD_CATEGORY.DAIRY,
   '大福おばけ': FOOD_CATEGORY.DAIRY, 'たい焼き忍者': FOOD_CATEGORY.DAIRY, 'みたらし団子三兄弟': FOOD_CATEGORY.DAIRY,
   '羊羹将軍': FOOD_CATEGORY.DAIRY,
@@ -415,6 +534,8 @@ function checkFreshnessImpairment(fighter: Fighter): FreshnessImpairment {
  * 対象外・新鮮ならnullを返す(=通常の色のまま)。
  */
 function getFreshnessTintHex(fighter: Fighter): FreshnessTint | null {
+  // 2026/12/03 追加: かびた仲間はカビの緑がかった色になる(期限切れのグレーとは別)
+  if (fighter.molded) return { colorHex: 0x7a9a5a, emissiveHex: 0x2a4a2a, intensity: 0.5 };
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.SPOILED) return { colorHex: 0x6a6a6a, emissiveHex: 0x2a2a2a, intensity: 0.55 }; // 重度: 濃いグレー
   // 賞味期限型の賞味期限切れ: くすんだまだら(味が落ちた見た目)。消費期限型の「もうすぐ期限」はまだ傷んでいないので見た目は変えない
@@ -422,8 +543,10 @@ function getFreshnessTintHex(fighter: Fighter): FreshnessTint | null {
   return null;
 }
 
-/** バッジ表示用の色を返す(緑=新鮮/黄=賞味期限切れ/赤=消費期限切れ) */
+/** バッジ表示用の色を返す(緑=新鮮/黄=賞味期限切れ/赤=消費期限切れ/黄緑=かびた) */
 function getFreshnessBadgeColor(fighter: Fighter): string {
+  // 2026/12/03 追加: かびた仲間はカビの黄緑
+  if (fighter.molded) return '#6a9a4a';
   const status = getFreshnessStatus(fighter);
   if (status === FRESHNESS_STATUS.SPOILED) return '#e04a4a'; // 赤
   if (status === FRESHNESS_STATUS.EXPIRED) return '#e0c02a'; // 黄
@@ -433,6 +556,8 @@ function getFreshnessBadgeColor(fighter: Fighter): string {
 /** バッジ表示用の短いラベルを返す(対象外のfighterは空文字) */
 function getFreshnessLabel(fighter: Fighter): string {
   if (!isFreshnessTarget(fighter)) return '';
+  // 2026/12/03 追加: かびた仲間は「かびた」と出す
+  if (fighter.molded) return 'かびた';
   return getFreshnessStatusName(getFreshnessStatus(fighter), getDeadlineType(fighter));
 }
 

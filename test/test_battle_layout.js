@@ -284,7 +284,7 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('高さ520px以下の横画面専用のブロックがある', mobileBlock.length > 200);
     check('コマンドボタン群は、画面の下の端まで下げてある(右下の空きを使う)', /body #battle-actions \{\s*bottom: max\(10px,/.test(mobileBlock));
     check('栄養パネルは、右上の速度ボタン(〜56px)の直下から始まり、大きくまとめてある(top 58〜64px)', (() => { const m = mobileBlock.match(/body #battle-nutrition-feedback \{\s*top: (\d+)px;/); return !!m && Number(m[1]) >= 56 && Number(m[1]) <= 64; })());
-    check('補足の文章(倍率・説明・弱点ヒント)は、狭い画面では隠す', /\.battle-nutrition-plan,[\s\S]*?\.battle-nutrition-next,[\s\S]*?\.battle-nutrition-weak-hint,[\s\S]*?display: none;/.test(mobileBlock));
+    check('補足の文章(倍率・説明・弱点ヒント)は、狭い画面では隠す', /\.battle-nutrition-plan,[\s\S]*?\.battle-nutrition-next,[\s\S]*?\.battle-nutrition-weak-hint[\s\S]*?display: none;/.test(mobileBlock));
     check('「弱点」の札は、ボタンの中でなく右上に重ねる(ボタンが3段で高くならない)', /\.nutrition-all-out-trigger \.btn-weak \{\s*position: absolute;/.test(mobileBlock));
     const tinyBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 370px\) \{[\s\S]*?\n\}\n/) || [''])[0];
     check('さらに低い横画面(370px以下)では、見出しも隠してパネルを小さくする', /\.battle-nutrition-title \{ display: none; \}/.test(tinyBlock));

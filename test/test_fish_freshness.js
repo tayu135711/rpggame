@@ -248,7 +248,13 @@ window.localStorage.setItem(ev('SAVE_KEY'), JSON.stringify(legacy));
 ev('fishStock.length = 0; syncFishCounts();');
 ev('loadGame(false)');
 check('旧セーブ: fishInventory の数だけ魚が復元(アジ2+ブリ1)', ev('fishStock.length') === 3 && ev('fishInventory["アジ"]') === 2 && ev('fishInventory["ブリ"]') === 1);
-check('旧セーブ: 傷みは0から(読み込んだ途端に傷んでいない)', ev('fishStock.every(f => f.ageMs === 0 && f.cold === false)'));
+// 2026/12/03 修正(第2周QA・R2-2): 厳密な ageMs===0 ではなく <5000ms で見る。
+// 原因: loadGame は loadNow(=開始時刻)で fishLastTickAt を置き直すが、そのあと
+// updateFishUI→getEdibleFishCount→tickFish が loadGame 自身の実行時間ぶん(実測36ms)を
+// 進める。魚が生まれる前の時間ぶんの数十msで、傷みの閾値(15分/40分)とは無関係のため
+// 「読み込んだ途端に傷んでいない」の仕様は満たしている。10時間放置でも0から、が本質。
+// (5000ms はオフライン経過テストと同じ許容幅。10時間分の誤適用なら 36000000ms になる)
+check('旧セーブ: 傷みは0から(読み込んだ途端に傷んでいない)', ev('fishStock.every(f => f.ageMs < 5000 && f.cold === false)'), ev('JSON.stringify(fishStock.map(f=>f.ageMs))'));
 // さらに古い(fishInventoryも無い)
 const ancient = JSON.parse(raw); delete ancient.fishStock; delete ancient.fishInventory; ancient.fishFoodCount = 4;
 window.localStorage.setItem(ev('SAVE_KEY'), JSON.stringify(ancient));
@@ -285,7 +291,10 @@ ev('requestEatFish("SPOILED")');
 ev('document.getElementById("btn-generic-confirm-yes").click()');
 check('消費期限切れの魚を食べた(必ず当たる設定): 食中毒がキューに積まれ、名前が魚名',
   ev('pendingFoodPoisons.length') === 1 && ev('pendingFoodPoisons[0].severityKey') === 'SPOILED' && ev('pendingFoodPoisons[0].name') === 'アジ');
-check('消費期限切れの魚を食べても胃袋は回復する(罰は遅延発動)', ev('stamina') >= 1 && ev('fishFoodCount') === 0);
+// 2026/12/03 修正(第2周QA・R2-2): 傷んだ魚の胃袋回復は 0 が仕様(バグ修正の弾で決定。
+// stomach.ts:239「傷んだ魚(SPOILED)の胃袋回復は 0 にする」/ test_bugfix_batch1.js §10)。
+// 以前の期待(stamina>=1)は変更前の仕様の残り。罰は遅延発動(食中毒キュー)のまま。
+check('消費期限切れの魚を食べても胃袋は回復しない(罰は遅延発動)', ev('stamina') === 0 && ev('fishFoodCount') === 0);
 ev('Math.random = window.__r;');
 // 出発で発動
 ev('onDepartForFoodPoison()');
@@ -345,8 +354,11 @@ ev(`
   var __youkan = __mk('羊羹将軍', 8 * 60);          // 賞味期限型: 賞味期限(7時間〜) / 傷む(21時間〜)
 `);
 check('期限の種類: さけにぎり坊や=消費期限型 / 羊羹将軍=賞味期限型', ev('getDeadlineType(__sake)') === 'use' && ev('getDeadlineType(__youkan)') === 'best');
-check('全64種に期限の種類が付いている(消費期限型33+賞味期限型31)',
-  ev('Object.values(FRESHNESS_TABLE).length') === 64 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 33 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 31);
+// 2026/12/03 修正(第2周QA・R2-2): 64→65。'板チョコ'(賞味期限型)が dq で追加されたため。
+// HEAD時点は 64(33+31)。チョコドロップ→チョコおばけ等の改名は増減なし。
+// 2026/12/04 修正(eb): 65→68。寄生虫ビブリオ(賞味期限型)と腐った食べ物2種(消費期限型)が追加されたため。
+check('全68種に期限の種類が付いている(消費期限型35+賞味期限型33)',
+  ev('Object.values(FRESHNESS_TABLE).length') === 68 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 35 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 33);
 
 // -- 消費期限型 --
 check('消費期限型(25分): 状態はEXPIRED、呼び名は「もうすぐ期限」', ev('getFreshnessStatus(__sake)') === 'EXPIRED' && ev('getFreshnessLabel(__sake)') === 'もうすぐ期限');

@@ -185,14 +185,14 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       'そこの宝箱も、開けてごらん。旅のお守りになるはずさ。',
     ],
     grannyClear: [
-      'バースデーケーキ王を倒してくれたんだってね！ 村じゅう、甘い香りが戻って大騒ぎだよ。',
+      'ホールケーキ王を倒してくれたんだってね！ 村じゅう、甘い香りが戻って大騒ぎだよ。',
       'お礼に、広場へ宝箱を置いておいたよ。遠慮なく持っておいき。',
       'ぶきやの親父さんも、「とっておき」の装備を並べたそうだよ。見ていっておくれ。',
     ],
     child: [
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
-      'ダンジョンのどこかに「学びの回廊」の鳥居があるんだって。くぐってクイズに挑戦すると、ガチャが回せるようになるらしいよ！',
+      'ダンジョンのどこかに「学びの回廊」の鳥居があるんだって。くぐってクイズに挑戦すると、コインがもらえるらしいよ！',
     ],
     childClear: [
       '甘い匂いが 戻ってきた！ 旅の人、ありがとう！',
@@ -202,7 +202,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
     keeper: {
       item: 'いらっしゃい！ ケーキのしまの旅は 甘くないぞ。くすりは 多めに 持っていきな。',
       arms: 'うちの装備は 1点ものだ。早い者勝ちだぜ。',
-      itemClear: 'バースデーケーキ王を倒したんだってな！ ひいきにしてくれよ、英雄さん。',
+      itemClear: 'ホールケーキ王を倒したんだってな！ ひいきにしてくれよ、英雄さん。',
       armsClear: '「とっておき」を 奥から出してきたぞ。英雄さんに ぴったりだ。',
     },
   },
@@ -369,6 +369,86 @@ function vtVillagerTip(stageNo: number, who: 'granny' | 'child'): string {
   const tip = VILLAGE_NUTRITION_TIPS[(stageNo + offset) % VILLAGE_NUTRITION_TIPS.length]!;
   return `そうそう、${tip}`;
 }
+
+// ===== 掲示板の栄養クイズ (2026/12/03 追加 co) =====
+// 8件の豆知識それぞれの「正解」(何についての話か)。VILLAGE_NUTRITION_TIPS と同じ順番。
+// 1〜5件目は栄養の種類そのもの。6〜8件目は特定の栄養の話ではないので、話の主題を正解にする
+// (「バランスのよい食事」「冷蔵庫での保存」「手洗い」)。選択肢はこの8件の正解の中からのみ組む。
+const VILLAGE_NUTRITION_QUIZ_ANSWERS: string[] = [
+  'たんぱく質',
+  '炭水化物',
+  '脂質',
+  'ビタミン',
+  'ミネラル',
+  'バランスのよい食事',
+  '冷蔵庫での保存',
+  '手洗い',
+];
+
+/** 掲示板の栄養クイズを開く。豆知識の本文をヒントに「何についての話か」を3択で選ぶ。
+ * 回廊のクイズモーダル(shrine-quiz-modal)の見せ方を流用する(タイトル・問いかけ行・選択肢・答え合わせ)。
+ * 正解・不正解どちらでも豆知識の本文を出して学べる。報酬や数値は無い。
+ * 村人の会話(vtVillagerTip)は今まで通り文章のまま。おまつりの掲示板(ステージ1・未クリア時)も文章のまま。 */
+function vtOpenBoardNutritionQuiz(): void {
+  const idx = vtBoardTipIndex % VILLAGE_NUTRITION_TIPS.length;
+  const tip = VILLAGE_NUTRITION_TIPS[idx]!;
+  const answer = VILLAGE_NUTRITION_QUIZ_ANSWERS[idx]!;
+  const modal = document.getElementById('shrine-quiz-modal');
+  const titleEl = document.getElementById('shrine-quiz-title');
+  const qEl = document.getElementById('shrine-quiz-question');
+  const optsEl = document.getElementById('shrine-quiz-options');
+  const resultEl = document.getElementById('shrine-quiz-result');
+  const nextBtn = document.getElementById('btn-shrine-quiz-next') as HTMLButtonElement | null;
+  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
+  if (!modal || !titleEl || !qEl || !optsEl || !resultEl || !nextBtn) return;
+  vtBoardTipIndex += 1; // クイズを出した分だけ進める(読むたびに次の豆知識になる)
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  window.dialogueOpen = true;
+  if (gateNoEl) gateNoEl.innerHTML = ''; // 回廊の鳥居ドットは掲示板クイズでは出さない
+  titleEl.textContent = '栄養クイズ';
+  qEl.innerHTML = `<span class="quiz-prompt">この豆知識は、何についての話でしょう？</span><span class="quiz-question-text">${escapeHtml(tip)}</span>`;
+  resultEl.style.display = 'none';
+  nextBtn.style.display = 'none';
+  nextBtn.textContent = 'とじる';
+  const others = VILLAGE_NUTRITION_QUIZ_ANSWERS.filter((_a, i) => i !== idx);
+  for (let i = others.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [others[i], others[j]] = [others[j]!, others[i]!];
+  }
+  const options = [answer, others[0]!, others[1]!];
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [options[i], options[j]] = [options[j]!, options[i]!];
+  }
+  optsEl.style.display = 'grid';
+  optsEl.innerHTML = options.map((opt, i) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
+  optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const chosen = options[Number((btn as HTMLElement).dataset.idx)];
+      optsEl.style.display = 'none';
+      resultEl.style.display = 'block';
+      nextBtn.style.display = 'inline-block';
+      const tipHtml = (typeof quizContentHtml === 'function') ? quizContentHtml(tip) : '';
+      if (chosen === answer) {
+        resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(answer)}</span>${tipHtml}`;
+        if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
+      } else {
+        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(answer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(answer)}</span>${tipHtml}`;
+        if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
+      }
+    }, { once: true });
+  });
+  nextBtn.onclick = () => {
+    modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    document.body.classList.remove('dialogue-active');
+    window.dialogueOpen = false;
+  };
+}
+window.vtOpenBoardNutritionQuiz = vtOpenBoardNutritionQuiz;
 
 interface VillageTarget { x: number; z: number; r: number; label: string; onUse: () => void; }
 interface VillageWare { key: string; name: string; desc: string; price: number; once: boolean; locked?: boolean; give: () => void; }
@@ -585,6 +665,7 @@ function vtRestoreAtmo(): void {
   const saved = vtSavedAtmo;
   vtSavedAtmo = null;
   vtLook = null;
+  (window as any).vtIndoor = false;
   const scene = window.scene;
   if (!saved || !scene) return;
   if (scene.background && typeof scene.background.setHex === 'function') scene.background.setHex(saved.bg);
@@ -594,6 +675,11 @@ function vtRestoreAtmo(): void {
 }
 function vtSetIndoor(indoor: boolean): void {
   if (!vtLook) return;
+  // 2026/12/03 追加(第3周QA・R3-1): 家の中かどうかを記録する。applyFieldAtmosphere()
+  // (weather-time.ts、毎秒)が時間帯・天気の雰囲気をシーンへ適用する際、家の中の暗い
+  // 背景を上書きしてしまわないよう、こちらを見て適用を止める。外へ出る・村を出るときは
+  // false に戻る(vtGo の出入り・vtRestoreAtmo・buildVillageTown)。
+  (window as any).vtIndoor = indoor;
   vtApplyAtmo(indoor ? VILLAGE_INDOOR_LOOK : vtLook);
 }
 
@@ -977,6 +1063,7 @@ function vtUseNearest(): void {
 function updateVillageTown(): void {
   if (!vtActive || currentMapMode !== 'stage') { vtHideHint(); return; }
   vtTutorialTick();
+  vtFishPracticeTick();
   const now = performance.now();
   // 会話やメニューで探索ループが止まっていた直後は、閉じた時のキー入力で誤爆しないよう少し待つ
   if (now - vtLastUpdateAt > 120) vtSuppressUntil = Math.max(vtSuppressUntil, now + 350);
@@ -1209,6 +1296,70 @@ window.villageGateBlocked = villageGateBlocked;
 window.getVillageTutorialGuide = vtTutorialGuideText;
 
 /* ---------------------------------------------------------
+   2026/12/04 追加(段階1・案1): おばあさんの家の宝箱を開けたあとの「食べてみよう」実習。
+   ・宝箱(village-1-house-a)が「この村の滞在中に」開いたときだけ始まる。
+     既存セーブ(開封済み)では、村に入った時点のスナップショットで判定するので、
+     魚の再配布も実習の割り込みも起きない。
+   ・渡す魚はタンパク質のアジ(FISH_NUTRIENT で protein)。「食べるまで新鮮に固定」
+     して渡すので、時間がたっても傷まず、食中毒にもならない。
+   ・食べる処理は満腹ガードを通らない実習専用経路(eatFishForTutorial)を使う。
+   ・村チュートリアルの完了条件(どうぐや+宝箱)は変えない。実習はその外側の追加。
+--------------------------------------------------------- */
+const VT_TUT_FISH_NAME = 'アジ';
+type VtFishPracticeState = 'idle' | 'waiting' | 'sawDialogue' | 'done';
+let vtFishPracticeState: VtFishPracticeState = 'done';
+let vtFishChestWasOpened = true;
+let vtFishPracticeWaitStart = 0;
+
+/** 毎フレーム updateVillageTown から呼ぶ。宝箱の会話が閉じるのを待って実習を始める */
+function vtFishPracticeTick(): void {
+  if (!vtActive || vtStageNo !== 1) return;
+  if (vtFishPracticeState === 'idle') {
+    if (vtFishChestWasOpened) { vtFishPracticeState = 'done'; return; }
+    if (openedChestIds.has(VT_TUT_CHEST)) {
+      vtFishPracticeState = 'waiting';
+      vtFishPracticeWaitStart = performance.now();
+    }
+    return;
+  }
+  if (vtFishPracticeState === 'waiting') {
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { vtFishPracticeState = 'sawDialogue'; return; }
+    // 宝箱の会話が出てこないまま一定時間たったら、そのまま実習へ(取りこぼし防止)
+    if (performance.now() - vtFishPracticeWaitStart > 4000) vtStartFishPractice();
+    return;
+  }
+  if (vtFishPracticeState === 'sawDialogue') {
+    if (!(typeof dialogueOpen !== 'undefined' && dialogueOpen)) vtStartFishPractice();
+  }
+}
+
+/** 実習本体: 魚を渡す → 会話 → 実際に食べる → 胃袋に入ったことを見せる */
+function vtStartFishPractice(): void {
+  vtFishPracticeState = 'done'; // 多重起動防止
+  const flags = (window as any).storyFlags;
+  if (flags && flags.tutorialFishPracticeDone) return;
+  if (typeof (window as any).grantPinnedFreshFish !== 'function') return;
+  (window as any).grantPinnedFreshFish(VT_TUT_FISH_NAME);
+  if (typeof showDialogue !== 'function') return;
+  showDialogue([
+    { name: 'おばあさん', text: 'おや、その宝箱には わしが釣ってきた アジが 入っておったじゃろ。いい魚じゃ、食べてみなされ。' },
+    { name: 'タケオ', text: '魚は タンパク質が豊富なんだ。甘いお菓子の敵は タンパク質が不足しがちだから、弱点に刺さるぞ。' },
+  ], () => {
+    if (typeof (window as any).eatFishForTutorial === 'function') (window as any).eatFishForTutorial(VT_TUT_FISH_NAME);
+    const f2 = (window as any).storyFlags;
+    if (f2) {
+      f2.tutorialFishPracticeDone = true;
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+    if (typeof showDialogue === 'function') {
+      showDialogue(vtTalk('タケオ', [
+        'よし、胃袋に タンパク質が入ったな。戦闘で「特殊必殺技」を押せば、弱点ヒットが見られるはずだ。',
+      ]));
+    }
+  });
+}
+
+/* ---------------------------------------------------------
    村の組み立て(setupStageVillage()から呼ばれる)
 --------------------------------------------------------- */
 function buildVillageTown(stageNo: number, half: number): void {
@@ -1218,11 +1369,18 @@ function buildVillageTown(stageNo: number, half: number): void {
   vtTargets = [];
   vtBusy = false;
   vtTutSig = '';
+  // 2026/12/04 追加(段階1・案1): 魚の実習の初期状態。村に入った時点で宝箱が
+  // 既に開いている場合(既存セーブ等)は「開封済み」として扱い、実習は出さない。
+  // 実習が始まるのは、この滞在中に宝箱が未開封→開封へ変わったときだけ。
+  vtFishChestWasOpened = openedChestIds.has(VT_TUT_CHEST);
+  vtFishPracticeState = (stageNo === 1 && !vtFishChestWasOpened && !vtIsCleared(1)
+    && !((window as any).storyFlags && (window as any).storyFlags.tutorialFishPracticeDone)) ? 'idle' : 'done';
   const st = vtStory(stageNo);
   const look = VILLAGE_LOOK[stageNo] ?? VILLAGE_LOOK_DEFAULT;
   const shape = villageShapeFor(stageNo);
   const layout = villageLayoutFor(stageNo);
   vtLook = look;
+  (window as any).vtIndoor = false; // 村の組み立て直後は屋外。家の中の記録はここで消す。
   vtSaveAtmo();
   vtApplyAtmo(look);
   vtBuildBackdrop(look, th, half, shape);
@@ -1271,8 +1429,8 @@ function buildVillageTown(stageNo: number, half: number): void {
           'どの家にも 入れるよ。たからばこが ねむっている家も あるとか……？',
           '村の ひろばから 北の ゲートを くぐると、ダンジョンだ。じゅんびは いいかい？',
           cleared ? st.boardClear : st.board,
-          vtNextBoardTip(),
-        ]));
+        // 2026/12/03 変更(co): 豆知識は会話の行ではなく、会話のあとに栄養クイズとして出す。
+        ]), () => { if (typeof vtOpenBoardNutritionQuiz === 'function') vtOpenBoardNutritionQuiz(); });
       }
     },
   });

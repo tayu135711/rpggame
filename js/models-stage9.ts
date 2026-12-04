@@ -41,18 +41,24 @@ function buildCrabGuardOne() {
   g.add(spearClaw);
   // 脚
   const legMat = new THREE.MeshStandardMaterial({ color: 0x2a1c38, flatShading: true });
+  const builtInLegs: any[] = [];
   for (let i = 0; i < 4; i++) {
     const side = i < 2 ? -1 : 1;
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 5), legMat);
     leg.position.set(side * 0.4, 0.28, (i % 2 === 0 ? -0.15 : 0.15));
     leg.rotation.z = side * 0.6;
     g.add(leg);
+    builtInLegs.push(leg);
   }
+  // 2026/12/03 追加(dg): この脚はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
+  // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
+  g.userData.legL = builtInLegs[0];
+  g.userData.legR = builtInLegs[2];
   // 目(闇属性らしく、赤く鋭い)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3040 });
   [-0.12, 0.12].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.72, 0.42);
+    eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
     g.add(eye);
   });
   return g;
@@ -86,18 +92,24 @@ function buildCrabGuardTwo() {
     g.add(spear);
   });
   const legMat = new THREE.MeshStandardMaterial({ color: 0x142a44, flatShading: true });
+  const builtInLegs: any[] = [];
   for (let i = 0; i < 4; i++) {
     const side = i < 2 ? -1 : 1;
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 5), legMat);
     leg.position.set(side * 0.4, 0.28, (i % 2 === 0 ? -0.15 : 0.15));
     leg.rotation.z = side * 0.6;
     g.add(leg);
+    builtInLegs.push(leg);
   }
+  // 2026/12/03 追加(dg): この脚はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
+  // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
+  g.userData.legL = builtInLegs[0];
+  g.userData.legR = builtInLegs[2];
   // 目(水属性らしく、静かな青)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x50c8ff });
   [-0.12, 0.12].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.72, 0.42);
+    eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
     g.add(eye);
   });
   return g;
@@ -139,18 +151,24 @@ function buildCrabGuardThree() {
     g.add(claw);
   });
   const legMat = new THREE.MeshStandardMaterial({ color: 0x143a20, flatShading: true });
+  const builtInLegs: any[] = [];
   for (let i = 0; i < 4; i++) {
     const side = i < 2 ? -1 : 1;
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 5), legMat);
     leg.position.set(side * 0.4, 0.28, (i % 2 === 0 ? -0.15 : 0.15));
     leg.rotation.z = side * 0.6;
     g.add(leg);
+    builtInLegs.push(leg);
   }
+  // 2026/12/03 追加(dg): この脚はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
+  // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
+  g.userData.legL = builtInLegs[0];
+  g.userData.legR = builtInLegs[2];
   // 目(自然属性らしく、穏やかな黄緑)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xa0e050 });
   [-0.12, 0.12].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.72, 0.42);
+    eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
     g.add(eye);
   });
   return g;
@@ -207,6 +225,7 @@ function buildCrabLord(opts: { ally?: boolean } = {}) {
   });
   // 脚(太く重厚に)
   const legMat = new THREE.MeshStandardMaterial({ color: 0x3a0c22, flatShading: true });
+  const builtInLegs: any[] = [];
   for (let i = 0; i < 6; i++) {
     const side = i < 3 ? -1 : 1;
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.6, 6), legMat);
@@ -214,18 +233,23 @@ function buildCrabLord(opts: { ally?: boolean } = {}) {
     leg.rotation.z = side * 0.55;
     leg.castShadow = true;
     g.add(leg);
+    builtInLegs.push(leg);
   }
+  // 2026/12/03 追加(dg): この脚はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
+  // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
+  g.userData.legL = builtInLegs[0];
+  g.userData.legR = builtInLegs[3];
   // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする)
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x4a1830 : 0xff2040 });
   [-0.2, 0.2].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeMat);
-    eye.position.set(ex, 1.05, 0.58);
+    eye.position.set(ex, 1.05, 0.8); // 2026/12/03 修正(du): 甲羅の前面(z=0.79)の前に出す
     g.add(eye);
     const hl = new THREE.Mesh(
       new THREE.SphereGeometry(0.028, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xffffff })
     );
-    hl.position.set(ex + 0.028, 1.08, 0.62);
+    hl.position.set(ex + 0.035, 1.09, 0.85); // 2026/12/03 修正(du): 目の表面に載せる(0.84だと目の球の中に隠れる)
     g.add(hl);
   });
   return g;

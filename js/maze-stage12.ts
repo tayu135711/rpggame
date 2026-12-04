@@ -4,8 +4,8 @@
    依存: maze-render.js, maze-generate.js, config.js(STAGE12_*定数)
 
    ステージ1〜8・11のような「generateMaze()による自動生成迷路」ではなく、
-   村→部屋1→部屋2→ボスの間、と手作業で配置した部屋を一直線につなぐ
-   「ダンジョン」構成にしている(本人の要望による、迷路の使い回し脱却の第一弾)。
+   村→部屋1→部屋2→部屋3→部屋4→部屋5→部屋6→ボスの間、と手作業で配置した
+   部屋を一直線につなぐ「ダンジョン」構成にしている(本人の要望による、迷路の使い回し脱却の第一弾)。
    部屋の切り替えは、他ステージのボスゲートと同じ「近づく→確認ダイアログ→
    次の部屋をセットアップ」という仕組みを流用している(壁に穴を開けて歩いて
    通り抜けさせる方式ではない。村→ダンジョンの導線と同じ考え方)。
@@ -18,15 +18,75 @@
                        指摘を受けて追加): 3方向に分かれた道のうち、正しい道は
                        人魂の連なりで示される。誤った道は行き止まりだが、
                        片方には探索の見返り(回復スポット)を置いてある。
+   部屋4「灯りの間・奥」(2026/12/03 追加): 松明6本のパズル(北→南西→東→西→南→北東)。
+                       順番は入口の石板に彫ってあり、読み返せる。
+   部屋5「落ち葉の回廊・奥」(2026/12/03 追加): 部屋2より幅広・長く、罠10個。
+   部屋6「4つの分かれ道」(2026/12/03 追加): 4方向に分かれた道のうち、正しい道は
+                       人魂の連なりで示される。外れの3本には宝箱・回復スポット・
+                       敵が1つずつ置いてある。
 ========================================================= */
 
 const STAGE12_VILLAGE_SEED = 1200100;
 const STAGE12_ROOM1_SEED   = 1200200;
 const STAGE12_ROOM2_SEED   = 1200300;
 const STAGE12_ROOM3_SEED   = 1200350;
+const STAGE12_ROOM4_SEED   = 1200450;
+const STAGE12_ROOM5_SEED   = 1200500;
+const STAGE12_ROOM6_SEED   = 1200550;
 const STAGE12_BOSS_SEED    = 1200400;
 
-/** ステージ12内のどの部屋にいるか('room1'/'room2'/null)。各部屋固有の毎フレーム処理のガードに使う */
+/** 解いた部屋の記録('room1'〜'room6')。セーブに保存し、ロードで復元する
+ * (openedChestIds / brokenCrackedWalls と同じ考え方)。部屋は一方通行で
+ * ロード時は島に戻るため、部屋内の途中経過そのものはセーブしない。
+ * ここに残すのは「どの部屋を解いたか」の記録(あとで見返す・数える用)。 */
+let stage12SolvedRooms: Set<string> = new Set();
+function stage12MarkRoomSolved(room: string): void {
+  stage12SolvedRooms.add(room);
+}
+
+/** 追従モデルの初期位置を置く(2026/12/03 修正・第1周QA)。
+ * プレイヤーの後ろ(南側)に 1.3 ずつ並べるが、南の壁の外に出ないよう
+ * 壁の内側 0.9 の位置で止める。以前はパーティ3体(追従2体)のとき、
+ * 2体目が南の壁の外(部屋1: z=11.6/壁11、部屋2: 11.3/壁10、部屋3・6: 9.3/壁8、
+ * 部屋4: 11.6/壁11、部屋5: 13.3/壁12)に置かれ、壁を通り抜けて戻ってきていた。
+ * 重なったぶんは歩き出せば追従で自然に離れる。 */
+function stage12PlaceFollowers(playerZ: number, southWallZ: number): void {
+  const limit = southWallZ - 0.9;
+  fieldPartyModels.forEach((m: any, i: number) => {
+    m.position.set(0, 0, Math.min(playerZ + 1.3 * (i + 1), limit));
+  });
+}
+
+/** 松明パズルの順番判定（純粋関数）。order の next 番目と dir が合えば進む。
+ * 戻り値: next=進んだあとの次インデックス、result は 'ok'(正解・まだ途中) /
+ * 'solved'(全部正解) / 'wrong'(順番違い・最初からやり直し)。 */
+function stage12CheckTorchOrder(order: string[], next: number, dir: string): { next: number; result: 'ok' | 'solved' | 'wrong' } {
+  if (dir !== order[next]) return { next: 0, result: 'wrong' };
+  const n = next + 1;
+  if (n >= order.length) return { next: n, result: 'solved' };
+  return { next: n, result: 'ok' };
+}
+
+/** 罠マスの当たり判定（純粋関数）。踏んでいる罠があればそれを返す。 */
+function stage12FindPitfallTrap(traps: { x: number; z: number; r: number }[], x: number, z: number): { x: number; z: number; r: number } | null {
+  for (const trap of traps) {
+    if (Math.hypot(x - trap.x, z - trap.z) < trap.r) return trap;
+  }
+  return null;
+}
+
+/** 部屋6の正しい道を決める（純粋関数）。seed のハッシュで 0〜3 のレーン番号を返す。 */
+function stage12Room6CorrectLaneFor(seed: number): number {
+  let h = seed >>> 0;
+  h = (h ^ 61) ^ (h >>> 16);
+  h = (h + (h << 3)) >>> 0;
+  h = h ^ (h >>> 4);
+  h = Math.imul(h, 0x27d4eb2d) >>> 0;
+  h = h ^ (h >>> 15);
+  return (h >>> 0) % 4; // XORは符号付き32bitになるので、剰余の前に符号なしへ戻す
+}
+
+/** ステージ12内のどの部屋にいるか('room1'〜'room6'/null)。各部屋固有の毎フレーム処理のガードに使う */
 let stage12ActiveRoom: string | null = null;
 
 /** 現在の部屋に浮かんでいる人魂(will-o-wisp)一覧。main.js側のupdateWillOWisps()で毎フレーム漂わせる */
@@ -121,7 +181,12 @@ function setupStage12() {
   });
 
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
-    showDialogueOnce('stage12-intro', STORY.stage12TakeoReunion);
+    // 2026/12/04 追加(ec): 再会の会話中、木々のすきまに寄生虫の姿を出す
+    // (「なにかの視線を感じる」の正体)。既に見た会話では出ない(モジュール側で判定)。
+    if (typeof window.beginStage12ParasiteScene === 'function') window.beginStage12ParasiteScene();
+    showDialogueOnce('stage12-intro', STORY.stage12TakeoReunion, () => {
+      if (typeof window.endStage12ParasiteScene === 'function') window.endStage12ParasiteScene();
+    });
   }
 }
 
@@ -168,9 +233,10 @@ function setupStage12Room1() {
 
     player.position.set(0, 0, half - 2);
     player.rotation.y = Math.PI;
-    fieldPartyModels.forEach((m, i) => {
-      m.position.set(0, 0, half - 2 + 1.3 * (i + 1));
-    });
+    stage12PlaceFollowers(half - 2, half);
+
+    // 2026/12/03 追加(de): 仲良し2人組(ぶどう妖精トリオ＋抹茶ロール)を部屋1の隅に置く
+    if (typeof spawnFriendlyPairAt === 'function') spawnFriendlyPairAt(12, 0, -7.5, -7.5);
 
     // 松明4本を東西南北に設置(初期状態は消灯)
     stage12Torches = [];
@@ -250,6 +316,11 @@ function setupStage12Room1() {
     spawnStage12Wisp(half - 2.2, half - 2.0);
     spawnStage12Wisp(-half + 2.4, half - 2.6);
 
+    // 2026/12/03 追加(dm): 隠し部屋。東の壁(11, 8)の1マス分をひび割れた壁に置き換える。
+    // 部屋は壁の東側（中心 (15, 8)）。置き換える壁全体は中心 (11, 0)・長さ22（部屋1 half=11 の2倍）。
+    // 東の松明は (9, 0) で、壁の位置 (11, 8) からは離れているのでパズルの邪魔にならない。
+    if (typeof spawnHiddenRoomAtWall === 'function') spawnHiddenRoomAtWall(12, 0, 11, 8, 'z', 'E', 15, 8, { cx: 11, cz: 0, length: 22 });
+
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room1-intro', [
         { name: '', text: '壁に、古い文字が彫られている……' },
@@ -274,6 +345,7 @@ function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
     if (stage12NextTorch >= STAGE12_TORCH_ORDER.length) {
       // 4本すべて正しい順番で点灯 → 奥への扉(ゲート)が出現する
       stage12Room1GateOpen = true;
+      stage12MarkRoomSolved('room1');
       showToast('灯りが 呼応するように輝き……奥への扉が現れた！');
       spawnBossGate(0, -10.2, {
         kind: 'stairs',
@@ -365,9 +437,7 @@ function setupStage12Room2() {
     stage12Room2EntranceZ = lenZ - 1.3;
     player.position.set(stage12Room2EntranceX, 0, stage12Room2EntranceZ);
     player.rotation.y = Math.PI;
-    fieldPartyModels.forEach((m, i) => {
-      m.position.set(stage12Room2EntranceX, 0, stage12Room2EntranceZ + 1.3 * (i + 1));
-    });
+    stage12PlaceFollowers(stage12Room2EntranceZ, lenZ);
 
     // 落ち葉だまり(罠マスの上にだけ、少し色の違う枯れ葉を敷いて手がかりにする)
     STAGE12_PITFALL_TRAPS.forEach(trap => {
@@ -466,32 +536,43 @@ function updateStage12BogAnimations(dt = 0.016) {
   });
 }
 
+/** 落とし穴の落下演出＋入口への押し戻し（部屋2・部屋5共通）。 */
+function stage12TriggerPitfallFall(entranceX: number, entranceZ: number): void {
+  stage12PitfallActive = true;
+  showToast('ズズズ……足元が 崩れた！');
+  if (typeof SFX !== 'undefined' && SFX.hit) SFX.hit();
+  const fallStartY = player.position.y;
+  let t = 0;
+  stage12PitfallTimer = setInterval(() => {
+    t += 1;
+    player.position.y = fallStartY - t * 0.08;
+    if (t >= 6) {
+      clearStage12PitfallTimer();
+      player.position.y = 0;
+      player.position.set(entranceX, 0, entranceZ);
+    }
+  }, 40);
+}
+
 /** 部屋2の罠マス判定(毎フレーム呼び出す)。踏むと入口まで押し戻される */
 function updateStage12Pitfall() {
   if (stage12ActiveRoom !== 'room2' || stage12PitfallActive) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
 
-  const px = player.position.x, pz = player.position.z;
-  for (const trap of STAGE12_PITFALL_TRAPS) {
-    const dist = Math.hypot(px - trap.x, pz - trap.z);
-    if (dist < trap.r) {
-      stage12PitfallActive = true;
-      showToast('ズズズ……足元が 崩れた！');
-      if (typeof SFX !== 'undefined' && SFX.hit) SFX.hit();
-      const fallStartY = player.position.y;
-      let t = 0;
-      stage12PitfallTimer = setInterval(() => {
-        t += 1;
-        player.position.y = fallStartY - t * 0.08;
-        if (t >= 6) {
-          clearStage12PitfallTimer();
-          player.position.y = 0;
-          player.position.set(stage12Room2EntranceX, 0, stage12Room2EntranceZ);
-        }
-      }, 40);
-      return;
-    }
+  if (stage12FindPitfallTrap(STAGE12_PITFALL_TRAPS, player.position.x, player.position.z)) {
+    stage12TriggerPitfallFall(stage12Room2EntranceX, stage12Room2EntranceZ);
+  }
+}
+
+/** 部屋5の罠マス判定(毎フレーム呼び出す)。部屋2と同じ仕組み（罠の配置と入口が違うだけ） */
+function updateStage12Room5Pitfall() {
+  if (stage12ActiveRoom !== 'room5' || stage12PitfallActive) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (battleState) return;
+
+  if (stage12FindPitfallTrap(STAGE12_PITFALL_TRAPS_ROOM5, player.position.x, player.position.z)) {
+    stage12TriggerPitfallFall(stage12Room5EntranceX, stage12Room5EntranceZ);
   }
 }
 
@@ -508,6 +589,7 @@ function setupStage12Room3() {
   currentMapMode   = 'stage';
   stage12ActiveRoom = 'room3';
   clearStage12PitfallTimer();
+  stage12MarkRoomSolved('room2');
   stage12BogZones = [];
   if (typeof playBgm === 'function') playBgm(getStageBgm(12));
 
@@ -542,16 +624,15 @@ function setupStage12Room3() {
 
     player.position.set(0, 0, lenZ - 1.3);
     player.rotation.y = Math.PI;
-    fieldPartyModels.forEach((m, i) => {
-      m.position.set(0, 0, lenZ - 1.3 + 1.3 * (i + 1));
-    });
+    stage12PlaceFollowers(lenZ - 1.3, lenZ);
 
-    // 奥への扉(中央レーンの突き当たり。ここでようやくボスの間へ)
+    // 奥への扉(中央レーンの突き当たり。2026/12/03 変更: ここから先は部屋4へ。
+    // 以前は直接ボスの間へつながっていた)
     spawnBossGate(0, -lenZ + 1.3, {
       kind: 'stairs',
-      label: 'この先に ボスの気配がする…すすみますか？',
-      desc:  'この先に入ると、たおすまで もどれません',
-      nextAction: () => setupStage12BossArena(),
+      label: 'まだ奥が あるようだ…すすみますか？',
+      desc:  'この先に入ると、この部屋へは もどれません',
+      nextAction: () => setupStage12Room4(),
     });
 
     // 探索の見返り: 左の行き止まりに回復スポットを置く(外れルートでも足を運ぶ価値を出す)
@@ -593,6 +674,430 @@ function setupStage12Room3() {
 }
 
 /* ---------------------------------------------------------
+   部屋4: 灯りの間・奥 (松明6本のパズル。2026/12/03 追加(dp))
+   部屋1と同じ仕組みで、順番と本数が違う。順番は壁の古い文字に彫ってあり、
+   入口の石板に近づいてZを押すといつでも読み返せる(6本ぶん覚えるのは
+   大変なので、覚え直せる場所を用意して難しすぎないようにした)。
+   正しい順番: 北→南西→東→西→南→北東 (STAGE12_TORCH_ORDER_ROOM4)
+--------------------------------------------------------- */
+const STAGE12_TORCH_POS_ROOM4 = {
+  N:  { x: 0,    z: -9.5 },
+  NE: { x: 6.4,  z: -6.4 },
+  E:  { x: 9,    z: 0 },
+  W:  { x: -9,   z: 0 },
+  S:  { x: 0,    z: 9 },
+  SW: { x: -6.4, z: 6.4 },
+};
+const STAGE12_ROOM4_INSCRIPTION_POS = { x: 3.4, z: 8.0 };
+const STAGE12_ROOM4_ORDER_LINES = [
+  { name: '', text: '石板に、古い文字が彫られている……' },
+  { name: '', text: '「灯りは、北・南西・東・西・南・北東の順にともすべし」' },
+];
+
+let stage12Room4Torches: { mesh: any; dir: string; lit: boolean }[] = [];
+let stage12Room4NextTorch = 0;
+let stage12Room4GateOpen = false;
+let stage12Room4HintUntil = 0;
+let stage12Room4InteractUntil = 0;
+let stage12Room4InscriptionUntil = 0;
+
+function setupStage12Room4() {
+  currentStageNo   = 12;
+  currentMapMode   = 'stage';
+  stage12ActiveRoom = 'room4';
+  clearStage12PitfallTimer();
+  stage12MarkRoomSolved('room3');
+  if (typeof playBgm === 'function') playBgm(getStageBgm(12));
+
+  withSeededRandom(STAGE12_ROOM4_SEED, () => {
+    clearStageObjects();
+    stage12Wisps = [];
+    stage12BogZones = [];
+    setupMazeFloor();
+    setEerieForestAtmosphere();
+    wallMat.color.setHex(0x42533a);
+    mazeFloorMat.color.setHex(0x25341b);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none';
+
+    const half = 11;
+    addWallSegment(0, -half, half * 2, WALL_THICKNESS);
+    addWallSegment(0, half,  half * 2, WALL_THICKNESS);
+    addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
+    addWallSegment(half, 0,  WALL_THICKNESS, half * 2);
+
+    player.position.set(0, 0, half - 2);
+    player.rotation.y = Math.PI;
+    stage12PlaceFollowers(half - 2, half);
+
+    // 松明6本を東西南北＋北東・南西に設置(初期状態は消灯)
+    stage12Room4Torches = [];
+    stage12Room4NextTorch = 0;
+    stage12Room4GateOpen = false;
+    (['N', 'NE', 'E', 'W', 'S', 'SW'] as const).forEach(dir => {
+      const pos = STAGE12_TORCH_POS_ROOM4[dir];
+      const mesh = buildTorch();
+      mesh.userData.flameOuter.visible = false;
+      mesh.userData.flameInner.visible = false;
+      mesh.userData.light.intensity = 0;
+      mesh.position.set(pos.x, 0, pos.z);
+      scene.add(mesh);
+      stageDecorations.push(mesh);
+      stage12Room4Torches.push({ mesh, dir, lit: false });
+    });
+
+    // 部屋を照らす通常の松明(演出用、パズルには関係ない)
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      spawnTorch(Math.cos(angle) * half * 0.55, Math.sin(angle) * half * 0.55);
+    }
+
+    // 入口の石板(古い文字)。近づいてZで順番を読み返せる。
+    // 南の松明(0, 9)とは 3.5 以上離して、調べる対象がかぶらないようにした。
+    const tablet = buildSignboard('古い文字', '#d8cbb0');
+    tablet.position.set(STAGE12_ROOM4_INSCRIPTION_POS.x, 1.0, STAGE12_ROOM4_INSCRIPTION_POS.z);
+    scene.add(tablet);
+    stageDecorations.push(tablet);
+    const tabletBase = buildRockClusterProp(0x454f45);
+    tabletBase.scale.set(0.5, 0.5, 0.5);
+    tabletBase.position.set(STAGE12_ROOM4_INSCRIPTION_POS.x, 0, STAGE12_ROOM4_INSCRIPTION_POS.z + 0.3);
+    scene.add(tabletBase);
+    stageDecorations.push(tabletBase);
+
+    // 壁際に木を点在させる(松明6本・石板・奥の扉の位置とかぶらないよう外周寄りに限定)
+    const room4AvoidPts = [
+      ...Object.values(STAGE12_TORCH_POS_ROOM4),
+      { x: 0, z: -(half - 1.5) },
+      { x: STAGE12_ROOM4_INSCRIPTION_POS.x, z: STAGE12_ROOM4_INSCRIPTION_POS.z },
+    ];
+    const room4TooClose = (x: number, z: number) => room4AvoidPts.some(p => Math.hypot(x - p.x, z - p.z) < 1.9);
+    for (let i = 0; i < 10; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist  = half - 1.2 - Math.random() * 1.6;
+      const tx = Math.cos(angle) * dist, tz = Math.sin(angle) * dist;
+      if (Math.hypot(tx, tz - (-half + 1.5)) < 2.2) continue;
+      if (room4TooClose(tx, tz)) continue;
+      const tree = buildEerieTree();
+      tree.rotation.y = Math.random() * Math.PI * 2;
+      const s = 0.8 + Math.random() * 0.4;
+      tree.scale.set(s, s, s);
+      tree.position.set(tx, 0, tz);
+      scene.add(tree);
+      stageDecorations.push(tree);
+    }
+    for (let i = 0; i < 5; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist  = 3.2 + Math.random() * 4.4;
+      const x = Math.cos(angle) * dist, z = Math.sin(angle) * dist;
+      if (room4TooClose(x, z)) continue;
+      const log = buildFallenLogProp(0x342718, 0x2e4a2a);
+      log.position.set(x, 0, z);
+      log.rotation.y = Math.random() * Math.PI * 2;
+      scene.add(log);
+      stageDecorations.push(log);
+    }
+    [[-half + 1.6, half - 1.6], [half - 1.8, -half + 1.8]].forEach(([x, z]) => {
+      const mush = buildGlowMushroomClusterProp(0x7fd8c0);
+      mush.position.set(x, 0, z);
+      scene.add(mush);
+      stageDecorations.push(mush);
+    });
+    spawnStage12Wisp(-half + 2.0, -half + 2.4);
+    spawnStage12Wisp(half - 2.2, half - 2.0);
+    spawnStage12Wisp(-half + 2.4, half - 2.6);
+
+    if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
+      showDialogueOnce('stage12-room4-intro', [
+        ...STAGE12_ROOM4_ORDER_LINES,
+        { name: 'タケオ', text: '6本か……順番、覚えられるかな。入口の石板に書いてあったから、忘れたら読み返そう。' },
+      ]);
+    }
+  });
+}
+
+/** 部屋4の松明1本を灯す/やり直しにする処理（部屋1の stage12LightTorch と同じ流れ） */
+function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean }) {
+  torch.lit = true;
+  torch.mesh.userData.flameOuter.visible = true;
+  torch.mesh.userData.flameInner.visible = true;
+  torch.mesh.userData.light.intensity = 1.1;
+  if (typeof SFX !== 'undefined' && SFX.cursor) SFX.cursor();
+
+  const checked = stage12CheckTorchOrder(STAGE12_TORCH_ORDER_ROOM4, stage12Room4NextTorch, torch.dir);
+  stage12Room4NextTorch = checked.next;
+  if (checked.result === 'solved') {
+    // 6本すべて正しい順番で点灯 → 奥への扉(ゲート)が出現する
+    stage12Room4GateOpen = true;
+    stage12MarkRoomSolved('room4');
+    showToast('灯りが 呼応するように輝き……奥への扉が現れた！');
+    spawnBossGate(0, -10.2, {
+      kind: 'stairs',
+      label: '奥へ すすみますか？',
+      desc:  'ここから先は、この部屋へは戻れません',
+      nextAction: () => setupStage12Room5(),
+    });
+  } else if (checked.result === 'ok') {
+    showToast('灯りが ともった……つぎは？');
+  } else {
+    // 順番違い → 全消灯してやり直し、ばけものが目を覚ます
+    stage12Room4NextTorch = 0;
+    stage12Room4Torches.forEach(t => {
+      t.lit = false;
+      t.mesh.userData.flameOuter.visible = false;
+      t.mesh.userData.flameInner.visible = false;
+      t.mesh.userData.light.intensity = 0;
+    });
+    showToast('とたんに 灯りが かき消え……なにかが 目を覚ました！');
+    spawnEnemy(-2, 0, [0, 6]);
+    spawnEnemy(2, 0, [0, 6]);
+  }
+}
+
+/** 部屋4の松明インタラクション判定(毎フレーム呼び出す。main.ts から呼ばれる) */
+function updateStage12Room4TorchPuzzle() {
+  if (stage12ActiveRoom !== 'room4' || !stage12Room4Torches.length) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (battleState) return;
+
+  // 入口の石板: 近づいてZで順番を読み返せる
+  const insDist = Math.hypot(player.position.x - STAGE12_ROOM4_INSCRIPTION_POS.x, player.position.z - STAGE12_ROOM4_INSCRIPTION_POS.z);
+  if (insDist < STAGE12_TORCH_TRIGGER_DIST) {
+    if ((keys['z'] || keys['enter']) && performance.now() > stage12Room4InscriptionUntil) {
+      stage12Room4InscriptionUntil = performance.now() + 900;
+      if (typeof showDialogue === 'function') showDialogue(STAGE12_ROOM4_ORDER_LINES);
+      return;
+    }
+    if (performance.now() > stage12Room4HintUntil) {
+      stage12Room4HintUntil = performance.now() + 2200;
+      showToast('Zをおして 石板を読む');
+    }
+  }
+
+  for (const torch of stage12Room4Torches) {
+    if (torch.lit) continue;
+    const dist = Math.hypot(player.position.x - torch.mesh.position.x, player.position.z - torch.mesh.position.z);
+    if (dist > STAGE12_TORCH_TRIGGER_DIST) continue;
+    if ((keys['z'] || keys['enter']) && performance.now() > stage12Room4InteractUntil) {
+      stage12Room4InteractUntil = performance.now() + 900;
+      stage12LightTorchRoom4(torch);
+      return;
+    }
+    if (performance.now() > stage12Room4HintUntil) {
+      stage12Room4HintUntil = performance.now() + 2200;
+      showToast('Zをおして 松明に火をともす');
+    }
+  }
+}
+
+/* ---------------------------------------------------------
+   部屋5: 落ち葉の回廊・奥 (崩れる床・幅広。2026/12/03 追加(dp))
+   部屋2と同じ仕組みで、幅広(halfW 3.5)・長く(lenZ 12)・罠10個。
+   罠の配置は STAGE12_PITFALL_TRAPS_ROOM5。
+--------------------------------------------------------- */
+let stage12Room5EntranceX = 0;
+let stage12Room5EntranceZ = 0;
+
+function setupStage12Room5() {
+  currentStageNo   = 12;
+  currentMapMode   = 'stage';
+  stage12ActiveRoom = 'room5';
+  clearStage12PitfallTimer();
+  if (typeof playBgm === 'function') playBgm(getStageBgm(12));
+
+  withSeededRandom(STAGE12_ROOM5_SEED, () => {
+    clearStageObjects();
+    stage12Wisps = [];
+    stage12BogZones = [];
+    setupMazeFloor();
+    setEerieForestAtmosphere();
+    wallMat.color.setHex(0x3b4a30);
+    mazeFloorMat.color.setHex(0x212e17);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none';
+
+    const halfW = 3.5, lenZ = 12;
+    addWallSegment(0, lenZ,  halfW * 2, WALL_THICKNESS);   // 手前(入口側)の壁
+    addWallSegment(0, -lenZ, halfW * 2, WALL_THICKNESS);   // 奥(出口側)の壁
+    addWallSegment(-halfW, 0, WALL_THICKNESS, lenZ * 2);
+    addWallSegment(halfW, 0,  WALL_THICKNESS, lenZ * 2);
+
+    stage12Room5EntranceX = 0;
+    stage12Room5EntranceZ = lenZ - 1.3;
+    player.position.set(stage12Room5EntranceX, 0, stage12Room5EntranceZ);
+    player.rotation.y = Math.PI;
+    stage12PlaceFollowers(stage12Room5EntranceZ, lenZ);
+
+    // 落ち葉だまり(罠マスの上にだけ、少し色の違う枯れ葉を敷いて手がかりにする)
+    STAGE12_PITFALL_TRAPS_ROOM5.forEach(trap => {
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x5a4a20, flatShading: true, roughness: 1 });
+      const leaf = new THREE.Mesh(new THREE.CircleGeometry(trap.r, 10), leafMat);
+      leaf.rotation.x = -Math.PI / 2;
+      leaf.position.set(trap.x, 0.015, trap.z);
+      scene.add(leaf);
+      stageDecorations.push(leaf);
+    });
+
+    // 奥への扉
+    spawnBossGate(0, -lenZ + 1.3, {
+      kind: 'stairs',
+      label: 'まだ奥が あるようだ…すすみますか？',
+      desc:  'この先に入ると、この部屋へは もどれません',
+      nextAction: () => setupStage12Room6(),
+    });
+
+    // 慎重に進んだ見返り: 出口の近くに宝箱を1つ
+    spawnChest(2.8, -10.5, false, 'stage12-room5-chest');
+
+    // 通路の両脇に木を並べて、細い一本道を「森の中の回廊」らしく見せる
+    for (let side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const tree = (i % 2 === 0) ? buildEerieTree() : buildLeafyTreeProp(0x2e4a26, 0x2a2018);
+        const tz = lenZ - 2.2 - i * 2.4;
+        tree.position.set(side * (halfW - 0.35), 0, tz);
+        tree.rotation.y = Math.random() * Math.PI * 2;
+        const s = 0.6 + Math.random() * 0.3;
+        tree.scale.set(s, s, s);
+        scene.add(tree);
+        stageDecorations.push(tree);
+      }
+    }
+
+    // 壁際の根元に小さな発光きのこを点在させる
+    for (let side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const mush = buildGlowMushroomClusterProp(0x6fc8a0);
+        mush.scale.set(0.7, 0.7, 0.7);
+        mush.position.set(side * (halfW - 0.22), 0, lenZ - 3.4 - i * 4.6);
+        scene.add(mush);
+        stageDecorations.push(mush);
+      }
+    }
+
+    // 人魂を通路に6体、奥へ向かうほど数が増えるイメージで縦に配置
+    spawnStage12Wisp(0.9, lenZ - 4.4);
+    spawnStage12Wisp(-0.8, lenZ - 8.0);
+    spawnStage12Wisp(0.6, 0.2);
+    spawnStage12Wisp(-0.7, -lenZ + 6.6);
+    spawnStage12Wisp(0.5, -lenZ + 3.0);
+    spawnStage12Wisp(-0.9, -lenZ + 1.8);
+
+    if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
+      showDialogueOnce('stage12-room5-intro', [
+        { name: '', text: 'また、落ち葉の回廊だ……こっちは幅が広くて、罠も多い。' },
+        { name: 'タケオ', text: '落ち葉の色が ちょっと違うところは、気をつけた方がいいかも。' },
+      ]);
+    }
+  });
+}
+
+/* ---------------------------------------------------------
+   部屋6: 4つの分かれ道 (2026/12/03 追加(dp))
+   config.ts の設計メモどおり「4つの分かれ道」。南のひろばから北へ4本の
+   道が分かれ、正しいのは1本だけ。人魂の連なりが正しい道を示す
+   (部屋3と同じ考え方)。残りの3本は行き止まりだが、宝箱・回復スポット・
+   敵が1つずつ置いてあり、足を運ぶ価値がある。
+   正しい道は STAGE12_ROOM6_SEED のハッシュで決まる（決定的）。
+   毎フレーム処理は要らない(扉はボスゲートの仕組みで開く)ので、
+   updateStage12Room6* は作らない。
+--------------------------------------------------------- */
+const STAGE12_ROOM6_LANES = [-3.15, -1.05, 1.05, 3.15];
+let stage12Room6CorrectLane = 0;
+
+function setupStage12Room6() {
+  currentStageNo   = 12;
+  currentMapMode   = 'stage';
+  stage12ActiveRoom = 'room6';
+  clearStage12PitfallTimer();
+  stage12MarkRoomSolved('room5');
+  if (typeof playBgm === 'function') playBgm(getStageBgm(12));
+
+  withSeededRandom(STAGE12_ROOM6_SEED, () => {
+    clearStageObjects();
+    stage12Wisps = [];
+    stage12BogZones = [];
+    setupMazeFloor();
+    setEerieForestAtmosphere();
+    wallMat.color.setHex(0x384a2e);
+    mazeFloorMat.color.setHex(0x1f2b15);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none';
+
+    const halfW = 4.2, lenZ = 8, hubZ = 2;
+
+    // 外周
+    addWallSegment(0, lenZ,  halfW * 2, WALL_THICKNESS);   // 入口側
+    addWallSegment(0, -lenZ, halfW * 2, WALL_THICKNESS);   // 奥側
+    addWallSegment(-halfW, 0, WALL_THICKNESS, lenZ * 2);
+    addWallSegment(halfW, 0,  WALL_THICKNESS, lenZ * 2);
+
+    // 4レーンの仕切り壁(手前の「ひろば」部分(z > hubZ)は仕切らず、奥だけ4分割する)
+    const dividerCenterZ = (hubZ - lenZ) / 2;
+    const dividerLenZ    = hubZ + lenZ;
+    [-2.1, 0, 2.1].forEach(x => {
+      addWallSegment(x, dividerCenterZ, WALL_THICKNESS, dividerLenZ);
+    });
+
+    // 正しい道を決める(決定的)
+    stage12Room6CorrectLane = stage12Room6CorrectLaneFor(STAGE12_ROOM6_SEED);
+    const correctX = STAGE12_ROOM6_LANES[stage12Room6CorrectLane] as number;
+
+    // 外れの3レーンは行き止まり(z=-1で蓋をする)
+    const deadEndZ = -1;
+    const wrongLanes = STAGE12_ROOM6_LANES.map((x, i) => ({ x, i })).filter(l => l.i !== stage12Room6CorrectLane);
+    wrongLanes.forEach(l => {
+      addWallSegment(l.x, deadEndZ, 2.1, WALL_THICKNESS);
+    });
+
+    player.position.set(0, 0, lenZ - 1.3);
+    player.rotation.y = Math.PI;
+    stage12PlaceFollowers(lenZ - 1.3, lenZ);
+
+    // 奥への扉(正しいレーンの突き当たり。ここでようやくボスの間へ)
+    spawnBossGate(correctX, -lenZ + 1.3, {
+      kind: 'stairs',
+      label: 'この先に ボスの気配がする…すすみますか？',
+      desc:  'この先に入ると、たおすまで もどれません',
+      nextAction: () => setupStage12BossArena(),
+    });
+
+    // 外れルートの見返り(レーンの並び順に宝箱・回復スポット・敵を1つずつ)
+    const wrongRewards = ['chest', 'heal', 'enemy'] as const;
+    wrongLanes.forEach((l, k) => {
+      const kind = wrongRewards[k];
+      if (kind === 'chest') spawnChest(l.x, deadEndZ + 1.4, false, 'stage12-room6-chest');
+      else if (kind === 'heal') spawnHealSpot(l.x, deadEndZ + 1.4);
+      else spawnEnemy(l.x, deadEndZ + 1.4, STAGE_MOB_TYPE_IDX[12]);
+    });
+
+    // 正しい道に沿って人魂を連ねて配置し、視覚的な手がかりにする
+    for (let i = 0; i < 3; i++) {
+      spawnStage12Wisp(correctX, 0.5 - i * 2.5);
+    }
+    // ひろば・行き止まりの雰囲気づけ
+    spawnStage12Wisp(-2.5, 5);
+    spawnStage12Wisp(2.5, 4.5);
+    [[-3.3, 5.5], [3.3, 5.2], [-3.5, 3.2], [3.5, 3.0]].forEach(([x, z]) => {
+      const tree = buildEerieTree();
+      tree.position.set(x, 0, z);
+      tree.rotation.y = Math.random() * Math.PI * 2;
+      const s = 0.8 + Math.random() * 0.4;
+      tree.scale.set(s, s, s);
+      scene.add(tree);
+      stageDecorations.push(tree);
+    });
+    const mush = buildGlowMushroomClusterProp(0x6fc8a0);
+    mush.position.set(-3.5, 0, 0.5);
+    scene.add(mush);
+    stageDecorations.push(mush);
+
+    if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
+      showDialogueOnce('stage12-room6-intro', [
+        { name: '', text: '道が、四つに分かれている……' },
+        { name: 'タケオ', text: 'また分かれ道か。でも見て、人魂が飛んでる方があるよ。' },
+        { name: 'あなた', text: '人魂の道をたどれば、ボスの間に着くはず。ほかの道にも何かあるかも。' },
+      ]);
+    }
+  });
+}
+
+/* ---------------------------------------------------------
    ボスの間(祭場)。2026/08/16: 専用ボス「マロンライダー」実装に伴い、
    仮ボスからの差し替えが完了(models-stage12.js参照)
 --------------------------------------------------------- */
@@ -600,6 +1105,7 @@ function setupStage12BossArena() {
   currentStageNo    = 12;
   currentMapMode    = 'bossArena';
   clearStage12PitfallTimer();
+  stage12MarkRoomSolved('room6');
   stage12ActiveRoom = null;
   stage12BogZones = [];
   if (typeof playBgm === 'function') playBgm(getBossBgm(12));
@@ -680,7 +1186,7 @@ function setupStage12BossArena() {
 
     player.position.set(0, 0, 7);
     player.rotation.y = Math.PI;
-    fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 7 + 1.3 * (i + 1)));
+    stage12PlaceFollowers(7, arenaHalf);
 
     spawnHealSpot(0, 4);
     spawnBoss(0, -5, STAGE12_BOSS_TYPE_IDX);

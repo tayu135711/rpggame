@@ -6,7 +6,8 @@
    3つのステージで共有する。新しい仕組みは足さず、色・敵・文言だけをテーマ表で切りかえる。
      14 ひえひえの雪国     … 冷やす(菌は増えにくいが、死なない)  ボス: キーンとひめ
      15 ほしがきの砂漠     … 干す  (水がないと菌は増えない)      ボス: 高野豆腐将軍
-     16 龍のひげ飴の谷     … 加熱  (菌をやっつける)              ボス: 龍のひげ飴の精(→ 菌王は別途)
+     16 龍のひげ飴の谷     … 加熱  (菌をやっつける)              ボス: 龍のひげ飴の精
+     17 最終決戦の間       … 菌王ビブリオ大王との最終決戦        ボス: 菌王(3形態変化)
    ステージごとの関数(setupStage14 など)は、一番下で window に公開している。
 
    2026/11/21 追加: イベント「実りのオアシス 第1章」の難破船(ステージ番号101)と、第2章の倉庫(102)も、同じ型で作っている。
@@ -85,6 +86,25 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     gateDesc: 'さいごの ふういんを 守る 龍のひげ飴の精が いる場所だ',
     mapLabel: 'ステージ16 (あめ細工の回廊)',
     secretMessage: 'あめ細工の かげに かくれていた 箱を みつけた！',
+    roomCount: 1,
+  },
+  // 2026/12/04 追加(eb): ステージ17「最終決戦の間」。ステージ16クリアで解放される最終ステージ。
+  // ボスは菌王ビブリオ大王。仮の姿(寄生虫ビブリオ)で出現し、戦闘の中で形態変化する。
+  17: {
+    no: 17, villageSeed: 1700100, floorSeed: 1700200, bossSeed: 1700300,
+    bossName: '寄生虫ビブリオ',
+    mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'くされおにぎり', 'くさりたまご'],
+    fog: 0x14231a, fogNear: 7, fogFar: 26, bg: 0x0a140d, hemi: 0.7, sun: 0.38,
+    villageWall: 0x2e4a34, villageFloor: 0x1d2f24,
+    wall: 0x2e4a34, floor: 0x1d2f24, bossWall: 0x1d3325, bossFloor: 0x121f16,
+    glow: 0x7fe07a, rock: 0x3a4a3a,
+    introGuide: '最終決戦の間：決戦ロードへ進もう',
+    floorGuide: '決戦ロード：封印の松明を灯しながら、まっすぐ決戦の間へ',
+    bossGuide: '最終決戦：菌王ビブリオ大王に 立ちむかおう',
+    gateLabel: '決戦の間へ すすみますか？',
+    gateDesc: '封印の奥で、菌王ビブリオ大王が 目覚めようとしている場所だ',
+    mapLabel: 'ステージ17 (決戦ロード)',
+    secretMessage: 'カビの かげに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
   101: {
@@ -339,6 +359,7 @@ function configureLateStageEventMechanic(
 }
 
 function updateLateStageEventMechanic(dt: number): void {
+  updateStage17SealingTorches();
   if (currentMapMode !== 'stage' || currentStageNo !== lateStageMechanicNo || !lateStageMechanicNo) return;
   lateStageMechanicElapsedMs += Math.max(0, dt) * 1000;
   const playerRef = (window as any).player;
@@ -627,87 +648,231 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
 }
 
 /* ---------------------------------------------------------
-   ステージ16の連戦: 龍のひげ飴の精 → 菌王「ビブリオ大王」3段階
-   ・ひげ飴の精を倒すと、ボスの間のまま次の形態が出る(クリア扱いは最後の1体を倒した時だけ)。
-   ・途中で島へ戻っても、倒した段階まではセーブ(openedChestIds の stage16-phase:N)に残り、
-     次に入ると続きの段階から始まる。クリア後は記録を消すので、やり直しは最初(ひげ飴)から。
-   ・battle-commands.ts の runBossVictorySequence から stage16BossDefeated() が呼ばれる。
+   ステージ17の最終戦: 菌王ビブリオ大王(1体の3形態変化)
+   2026/12/04 変更(eb): 旧ステージ16連戦(龍のひげ飴の精 → 菌王3段階)は廃止した。
+   ・ステージ16のボスは龍のひげ飴の精だけ(倒せばそのままクリア)。
+   ・ステージ17のボスは寄生虫ビブリオ(仮の姿)で出現し、1回の戦闘の中で
+     ベタベタ菌王(第1形態)→ぷくぷく菌王(第2形態)→のこりび菌王(第3形態)へ変化する
+     (形態変化は battle-effects.ts の maybeTransformKinKingForm、HP配分は config.ts)。
+   ・のこりび菌王(第3形態+覚醒)を倒した時だけ、battle-commands.ts の
+     runBossVictorySequence から runStage17Finale が呼ばれる。
 --------------------------------------------------------- */
-const STAGE16_BOSS_CHAIN = ['龍のひげ飴の精', 'ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
-const STAGE16_CHAIN_GUIDE = [
-  '龍の谷の最奥：龍のひげ飴の精に 立ちむかおう',
-  '菌王(1/3) ベタベタ菌王：弱点は 炭水化物',
-  '菌王(2/3) ぷくぷく菌王：弱点は 脂質',
-  '菌王(3/3) のこりび菌王：弱点は ミネラル',
-];
-let stage16ChainIdx = 0;
 
-function stage16SavedPhase(): number {
-  if (typeof openedChestIds === 'undefined') return 0;
-  for (let i = 3; i >= 1; i--) if (openedChestIds.has(`stage16-phase:${i}`)) return i;
-  return 0;
-}
-function stage16SetSavedPhase(phase: number) {
-  if (typeof openedChestIds === 'undefined') return;
-  for (let i = 1; i <= 3; i++) openedChestIds.delete(`stage16-phase:${i}`);
-  if (phase >= 1) openedChestIds.add(`stage16-phase:${phase}`);
+/** ステージ17の菌王(仮の姿)のHPを、4形態ぶんの配分の仮の姿ぶんに絞る */
+function scaleKinKingForm1Hp(): void {
+  const forms = (typeof window !== 'undefined' && Array.isArray((window as any).KIN_KING_FORM_TYPE_IDX))
+    ? (window as any).KIN_KING_FORM_TYPE_IDX as number[] : [68];
+  const firstIdx = forms[0];
+  const mult = (typeof window !== 'undefined' && (window as any).KIN_KING_FORM_HP_MULT)
+    ? (window as any).KIN_KING_FORM_HP_MULT[firstIdx] : undefined;
+  if (typeof mult !== 'number' || typeof firstIdx !== 'number') return;
+  const boss = enemies.find((e: any) => e && e.isBoss && e.enemyTypeIdx === firstIdx);
+  if (!boss) return;
+  const formHp = Math.max(1, Math.round(boss.maxHp * mult));
+  boss.hp = formHp;
+  boss.maxHp = formHp;
+  if (boss.type) boss.type = Object.assign({}, boss.type, { baseHp: formHp });
 }
 
-/** ボスを倒した直後に呼ぶ。連戦の途中(次の形態がある)なら true を返し、クリア扱いにしない */
-function stage16BossDefeated(): boolean {
-  if (currentStageNo !== 16 || currentMapMode !== 'bossArena') return false;
-  stage16ChainIdx++;
-  if (stage16ChainIdx >= STAGE16_BOSS_CHAIN.length) {
-    stage16ChainIdx = 0;
-    stage16SetSavedPhase(0);
-    return false;
+/* ---------------------------------------------------------
+   ステージ17「決戦ロード」(2026/12/04 追加(eb)、kani決定で迷路から変更)
+   迷路ではなく、入口から決戦の間まで真っすぐ進む一本道の参道。
+   ・歩くと封印の松明が入口側から順番に灯る(近づいた順ではなく、必ず順番に)。
+   ・道の両側はカビの海。道の両脇には歴代ボスの石像が並ぶ(思い出ロード)。
+   ・途中で腐った食べ物(とカビの仲間)と戦い、決戦の間の手前に回復スポットがある。
+--------------------------------------------------------- */
+const STAGE17_ROAD_HALF_WIDTH = 4.5;  // 道の半分の幅(壁はこの外側)
+const STAGE17_ROAD_HALF_LENGTH = 35;  // 道の半分の長さ(入口 z=+33、門 z=-33)
+let stage17SealingTorches: { group: any; z: number; lit: boolean }[] = [];
+let stage17TorchToastStage = 0; // 0=未表示 1=最初の点火を表示済み 2=全点火を表示済み
+
+/** 封印の松明を1本置く。最初は消えていて、updateStage17SealingTorches が順番に灯す */
+function spawnStage17SealingTorch(x: number, z: number): void {
+  const torch = buildTorch();
+  if (torch.userData.flameOuter) torch.userData.flameOuter.visible = false;
+  if (torch.userData.flameInner) torch.userData.flameInner.visible = false;
+  if (torch.userData.light) torch.userData.light.intensity = 0;
+  torch.position.set(x, 0, z);
+  if (window.scene) window.scene.add(torch);
+  stageDecorations.push(torch);
+  stage17SealingTorches.push({ group: torch, z, lit: false });
+}
+
+/** 封印の松明に火をつける */
+function lightStage17SealingTorch(entry: { group: any; z: number; lit: boolean }): void {
+  entry.lit = true;
+  const u = entry.group.userData;
+  if (u.flameOuter) u.flameOuter.visible = true;
+  if (u.flameInner) u.flameInner.visible = true;
+  if (u.light) u.light.intensity = 1.35;
+  if (typeof window.showToast === 'function') {
+    if (stage17TorchToastStage === 0) {
+      stage17TorchToastStage = 1;
+      window.showToast('封印の松明に 火が灯った！');
+    } else if (stage17TorchToastStage === 1 && stage17SealingTorches.every((t) => t.lit)) {
+      stage17TorchToastStage = 2;
+      window.showToast('すべての封印の松明が 灯った……！ 決戦の間は もうすぐだ');
+    }
   }
-  stage16SetSavedPhase(stage16ChainIdx);
-  if (typeof window.saveGame === 'function') window.saveGame(false);
-  return true;
 }
 
-/** 次の形態を、ボスの間に出す(endBattle のあとに呼ぶ) */
-function spawnStage16NextBoss() {
-  if (currentStageNo !== 16 || currentMapMode !== 'bossArena') return;
-  const name = STAGE16_BOSS_CHAIN[stage16ChainIdx];
-  const idx = ENEMY_TYPES.findIndex((e: any) => e.name === name);
-  if (idx < 0) return;
-  const key = `stage16KinPhase${stage16ChainIdx}`;
-  const spawn = (boost?: { hpMult: number; atkMult: number }) => {
-    spawnBoss(0, -5, idx, boost);
-    setLateStageGuide(STAGE16_CHAIN_GUIDE[stage16ChainIdx] ?? '');
-  };
-  // 2026/12/02 追加: ぷくぷく菌王(2/3)の前に、カビをまきながら逃げる菌王を追いかける追跡パート(mold-chase.ts)。
-  // 取った新鮮な食べ物でパーティが少し回復し、カビに当たった回数だけ、ぷくぷく菌王が強くなる。
-  // (追跡中にセーブして島へ戻った場合は、次に入った時に追跡なし・強化なしで続きから始まる)
-  const afterTalk = () => {
-    if (stage16ChainIdx !== 2 || typeof runMoldChase !== 'function') { spawn(); return; }
-    runMoldChase((r: { hits: number; fresh: number }) => {
-      const boost = (typeof moldChaseBossBoost === 'function') ? moldChaseBossBoost(r.hits) : undefined;
-      const healed = (r.fresh > 0 && typeof healPartyOnEat === 'function' && typeof moldChaseHealRatio === 'function')
-        ? healPartyOnEat(moldChaseHealRatio(r.fresh)) : 0;
-      const msg = r.hits === 0 ? 'カビを ふせぎきった！ 菌王は まだ 力を ためきれていない'
-        : r.hits <= 4 ? 'カビが すこし ひろがってしまった…'
-        : 'カビが 谷じゅうに ひろがった…！ 菌王が 力を ましている！';
-      if (typeof showToast === 'function') showToast(healed > 0 ? `${msg}（食べ物でHP回復）` : msg);
-      const caughtKey = 'stage16KinPhase2Caught';
-      if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any)[caughtKey]) {
-        showDialogueOnce(caughtKey, (STORY as any)[caughtKey], () => spawn(boost));
-      } else {
-        spawn(boost);
-      }
+/**
+ * 封印の松明の更新(毎フレーム、main.ts の updateLateStageEventMechanic 経由)。
+ * 入口側から順番にしか灯らない(手前の松明が未点火なら、その先は近づいても灯らない)。
+ */
+function updateStage17SealingTorches(): void {
+  if (!stage17SealingTorches.length) return;
+  if (currentStageNo !== 17 || currentMapMode !== 'stage') return;
+  const p = (window as any).player;
+  if (!p || !p.position) return;
+  const t0 = performance.now() / 1000;
+  for (const entry of stage17SealingTorches) {
+    if (entry.lit) {
+      // 灯った松明は炎をゆらがせる(spawnTorch の一覧には入れていないので、ここで面倒を見る)
+      const u = entry.group.userData;
+      const flick = Math.sin(t0 * 9 + (u.phase || 0)) * 0.5 + Math.sin(t0 * 17 + (u.phase || 0)) * 0.3;
+      if (u.light) u.light.intensity = 1.25 + flick * 0.25;
+      if (u.flameOuter) { const s = 1 + flick * 0.12; u.flameOuter.scale.set(s, 1 + flick * 0.18, s); }
+      if (u.flameInner) { const s = 1 + flick * 0.12; u.flameInner.scale.set(s, 1 + flick * 0.18, s); }
+      continue;
+    }
+    // 未点火の松明に当たったら、そこで止まる(順番を飛ばさない)
+    const dx = p.position.x - entry.group.position.x;
+    const dz = p.position.z - entry.z;
+    if (Math.hypot(dx, dz) < 3.6) lightStage17SealingTorch(entry);
+    break;
+  }
+}
+(window as any).updateStage17SealingTorches = updateStage17SealingTorches;
+
+/** 歴代ボスの石像を1体置く(既存のボスモデルを石の材質に変えたもの) */
+function buildStage17BossStatue(typeIdx: number, x: number, z: number): any {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d9291, roughness: 0.95, flatShading: true });
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 1.7), stoneMat);
+  pedestal.position.y = 0.45;
+  group.add(pedestal);
+  try {
+    const type = ENEMY_TYPES[typeIdx];
+    if (type && typeof type.build === 'function') {
+      const model = type.build();
+      model.traverse((child: any) => {
+        if (child && child.isMesh) { child.material = stoneMat; child.castShadow = false; }
+      });
+      model.position.y = 0.9;
+      model.scale.setScalar(0.7);
+      model.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; // 道の中央を向く
+      group.add(model);
+    }
+  } catch (err) {
+    console.warn('[stage17] 石像の生成に失敗:', err);
+  }
+  group.position.set(x, 0, z);
+  if (window.scene) window.scene.add(group);
+  stageDecorations.push(group);
+  return group;
+}
+
+/** ステージ17のフロア本体: 決戦ロード(一本道)を作る */
+function setupStage17Road(): void {
+  const t = lateStageTheme(17);
+  currentStageNo = 17;
+  currentMapMode = 'stage';
+  setLateStageGuide(t.floorGuide);
+  if (typeof playBgm === 'function') playBgm(getStageBgm(17));
+
+  withSeededRandom(t.floorSeed, () => {
+    clearStageObjects();
+    stage17SealingTorches = [];
+    stage17TorchToastStage = 0;
+    applyStageMazeSize(17);
+    setupMazeFloor();
+    setLateStageAtmosphere(17);
+    wallMat.color.setHex(t.wall);
+    mazeFloorMat.color.setHex(t.floor);
+    if (minimapWrapEl) minimapWrapEl.style.display = 'none';
+
+    const halfW = STAGE17_ROAD_HALF_WIDTH;
+    const halfL = STAGE17_ROAD_HALF_LENGTH;
+    const roadLen = halfL * 2 + 5;
+    // 道の両側と両端の壁(端の壁の向こうには出られない)
+    addWallSegment(-halfW - 0.25, 0, WALL_THICKNESS, roadLen);
+    addWallSegment(halfW + 0.25, 0, WALL_THICKNESS, roadLen);
+    addWallSegment(0, halfL + 2.5, halfW * 2 + 1, WALL_THICKNESS);
+    addWallSegment(0, -halfL - 2.5, halfW * 2 + 1, WALL_THICKNESS);
+
+    // 両側のカビの海(歩けない。見た目だけの面+光るキノコ)
+    const seaMat = new THREE.MeshStandardMaterial({ color: t.bossWall, roughness: 1, flatShading: true });
+    [-1, 1].forEach((side) => {
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(27, roadLen + 6), seaMat);
+      sea.rotation.x = -Math.PI / 2;
+      sea.position.set(side * (halfW + 13.5), 0.02, 0);
+      sea.receiveShadow = true;
+      if (window.scene) window.scene.add(sea);
+      stageDecorations.push(sea);
     });
-  };
-  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any)[key]) {
-    showDialogueOnce(key, (STORY as any)[key], afterTalk);
-  } else {
-    afterTalk();
+    for (let i = 0; i < 16; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const cluster = buildGlowMushroomClusterProp(t.glow);
+      cluster.position.set(side * (halfW + 2.5 + Math.random() * 11), 0, -halfL + Math.random() * halfL * 2);
+      cluster.scale.setScalar(1.3 + Math.random() * 0.9);
+      if (window.scene) window.scene.add(cluster);
+      stageDecorations.push(cluster);
+    }
+
+    // 入口→門の順に、封印の松明を両脇へ対で置く
+    for (let i = 0; i < 8; i++) {
+      const z = 28 - i * 8;
+      spawnStage17SealingTorch(-halfW + 0.7, z);
+      spawnStage17SealingTorch(halfW - 0.7, z);
+    }
+
+    // 歴代ボスの石像を両脇に交互に並べる(ステージ1〜16のボス。思い出ロード)
+    const statueGroups: any[] = [];
+    const bossStages = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16];
+    bossStages.forEach((stageNo, i) => {
+      const idx = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined;
+      if (typeof idx !== 'number') return;
+      const side = i % 2 === 0 ? -1 : 1;
+      statueGroups.push(buildStage17BossStatue(idx, side * (halfW - 1.2), 26 - i * 3.75));
+    });
+
+    // プレイヤーは入口(南)から、門(-z方向)を向いて始める
+    player.position.set(0, 0, halfL - 2);
+    player.rotation.y = Math.PI;
+    fieldPartyModels.forEach((m, i) => m.position.set(0, 0, halfL - 2 + 1.3 * (i + 1)));
+
+    // 道の途中の敵: 腐った食べ物を中心に(カビの仲間も混ざる)
+    const pool = lateStageEnemyIndices(t.mobNames);
+    const rottenOnigiri = ENEMY_TYPES.findIndex((e: any) => e.name === 'くされおにぎり');
+    const rottenEgg = ENEMY_TYPES.findIndex((e: any) => e.name === 'くさりたまご');
+    if (rottenOnigiri >= 0) spawnEnemy(0, 17, [rottenOnigiri]);
+    if (rottenEgg >= 0) spawnEnemy(0, 1, [rottenEgg]);
+    if (pool.length) spawnEnemy(0, -15, pool);
+
+    // 決戦の間の手前に回復スポット、その先に門
+    spawnHealSpot(0, -27);
+    spawnBossGate(0, -33, {
+      label: t.gateLabel,
+      desc: t.gateDesc,
+      nextAction: () => setupLateStageBossArena(17),
+    });
+
+    // 当たり判定をつけても行けなくならない地点: 道の中央の線と、回復・門
+    eventPropKeyPoints = [
+      { x: 0, z: halfL - 2 }, { x: 0, z: 20 }, { x: 0, z: 10 }, { x: 0, z: 0 },
+      { x: 0, z: -10 }, { x: 0, z: -20 }, { x: 0, z: -27 }, { x: 0, z: -33 },
+    ];
+    addPropObstaclesFor(statueGroups); // 石像(台座)
+  });
+
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage17FloorIntro) {
+    scopedStoryTimeout(() => showDialogueOnce('stage17FloorIntro', (STORY as any).stage17FloorIntro), 400);
   }
 }
 
-/** 最後の1体を倒したあと: 会話 → 麹の精が仲間になる → (続けて)通常のクリア処理 */
-function runStage16Finale(next: () => void) {
+/** 最終決戦に勝ったあと: 会話 → 麹の精が仲間になる → エンディング予約 → (続けて)通常のクリア処理 */
+function runStage17Finale(next: () => void) {
   const done = () => {
     grantKojiSprite();
     if (typeof window.queueEnding === 'function') window.queueEnding(); // 島へ戻る時にエンディングを流す(初回のみ)
@@ -853,6 +1018,8 @@ function setupLateStage(no: number) {
 }
 
 function setupLateStageFloor1(no: number) {
+  // 2026/12/04 変更(eb): ステージ17は迷路ではなく決戦ロード(一本道)。専用の作り方へ分岐する。
+  if (no === 17) { setupStage17Road(); return; }
   const t = lateStageTheme(no);
   currentStageNo = no;
   currentMapMode = 'stage';
@@ -906,6 +1073,16 @@ function setupLateStageFloor1(no: number) {
       spawned++;
     }
 
+    // 2026/12/03 追加(de): 仲良し2人組を行き止まりに置く(14・15・16・101・102・104)
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(no, grid, cols, rows, used);
+    }
+
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(no, 1, grid, cols, rows, used);
+    }
+
     configureLateStageEventMechanic(no, grid, cols, rows, used);
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
@@ -954,6 +1131,10 @@ function setupLateStageFloor1(no: number) {
       const c = Math.floor(Math.random() * cols);
       spawnTorch(cellToWorldX(c) + (Math.random() - 0.5), cellToWorldZ(r) + (Math.random() - 0.5));
     }
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。
+    // 103は市場で迷路ではないため、spawnHiddenRoomForGridStage 側で対象外になる。
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(no, 0);
   });
 
   const floorKey = `stage${no}FloorIntro`;
@@ -969,6 +1150,7 @@ function setupLateStageBossArena(no: number) {
   if (typeof playBgm === 'function') playBgm(getBossBgm(no));
   withSeededRandom(t.bossSeed, () => {
     clearStageObjects();
+    stage17SealingTorches = []; // 決戦ロードの松明の状態は、ボスの間では使わない
     applyStageMazeSize(no);
     setupMazeFloor();
     setLateStageAtmosphere(no);
@@ -990,6 +1172,18 @@ function setupLateStageBossArena(no: number) {
       scene.add(crystal);
       stageDecorations.push(crystal);
     }
+    // 2026/12/04 追加(eb): ステージ17の間は、カビの胞子が漂う最終決戦らしく、
+    // 外周にもう1重、大きめの光るキノコ(胞子の柱)を立てる。
+    if (no === 17) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i + 0.5) / 8 * Math.PI * 2;
+        const cluster = buildGlowMushroomClusterProp(t.glow);
+        cluster.position.set(Math.cos(a) * 9.8, 0, Math.sin(a) * 9.8);
+        cluster.scale.setScalar(1.5);
+        scene.add(cluster);
+        stageDecorations.push(cluster);
+      }
+    }
     player.position.set(0, 0, 7);
     player.rotation.y = Math.PI;
     fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 7 + 1.3 * (i + 1)));
@@ -997,24 +1191,22 @@ function setupLateStageBossArena(no: number) {
     // 当たり判定をつけても行けなくならない地点: 出発点・仲間・回復・ボス
     eventPropKeyPoints = [{ x: 0, z: 7 }, ...fieldPartyModels.map((_m, i) => ({ x: 0, z: 7 + 1.3 * (i + 1) })), { x: 0, z: 4 }, { x: 0, z: -5 }];
     addPropObstaclesFor(stageDecorations.filter((d) => d && d.name !== `kenney-event-${no}-environment`)); // 水晶(キノコ)。Kenney 小物は読み込み後に別途
-    if (no === 16) stage16ChainIdx = stage16SavedPhase();
-    const bossName = (no === 16) ? STAGE16_BOSS_CHAIN[stage16ChainIdx]! : t.bossName;
-    const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === bossName);
+    const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === t.bossName);
     spawnBoss(0, -5, bossIdx >= 0 ? bossIdx : (STAGE_BOSS_TYPE_IDX[no] ?? 0));
-    setLateStageGuide(no === 16 ? (STAGE16_CHAIN_GUIDE[stage16ChainIdx] ?? t.bossGuide) : t.bossGuide);
+    // 2026/12/04 追加(eb): ステージ17の菌王は仮の姿のHP配分にする(1回の戦闘で4形態と戦うため)。
+    if (no === 17) scaleKinKingForm1Hp();
+    setLateStageGuide(t.bossGuide);
   });
 }
 
 // island-stage.ts が window['setupStage'+no] で、maze-generate.ts の reloadCurrentStage が
 // window['setupStage'+no+'Floor1'] で関数を動的に探すため、ステージごとに公開する(ステージ13と同じ)。
-window.stage16BossDefeated = stage16BossDefeated;
-window.spawnStage16NextBoss = spawnStage16NextBoss;
-window.runStage16Finale = runStage16Finale;
+window.runStage17Finale = runStage17Finale;
 window.grantKojiSprite = grantKojiSprite;
 window.grantRecruitByName = grantRecruitByName;
 window.runEventWreckFinale = runEventWreckFinale;
 window.runEventWarehouseFinale = runEventWarehouseFinale;
-[14, 15, 16].forEach((no) => {
+[14, 15, 16, 17].forEach((no) => {
   window['setupStage' + no] = () => setupLateStage(no);
   window['setupStage' + no + 'Floor1'] = () => setupLateStageFloor1(no);
 });

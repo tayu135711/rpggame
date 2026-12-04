@@ -36,7 +36,7 @@
   // Sea spirit: pearl-shell chest ornament, coral crown, flowing water mantle and pearls.
   wrap('buildSeaSpirit',g=>{
     const shell=material(0xf1d9cb,0.28,0.18);
-    mesh(g,new T.SphereGeometry(0.2,16,12),shell,0,0.72,0.31).scale.set(0.82,0.72,0.25);
+    mesh(g,new T.SphereGeometry(0.2,16,12),shell,0,0.72,0.36).scale.set(0.82,0.72,0.25); // 2026/12/03 修正(du): 貝殻をはっきり見せる(円錐の表面z=0.349の前に出す)
     for(let i=0;i<5;i++){const a=Math.PI+i*Math.PI/4;mesh(g,new T.TorusGeometry(0.12+i*0.018,0.009,5,18,Math.PI*0.7),material(0xf7c9d4,0.35),Math.cos(a)*0.13,0.72+Math.sin(a)*0.12,0.34,0,0,a);}
     const coral=material(0xff8c9c,0.42);tube(g,0xff9aa9,[[-0.2,1.08,0],[-0.28,1.23,0],[-0.38,1.3,0]],0.025);tube(g,0xff9aa9,[[0,1.1,0],[0.02,1.3,0],[0.12,1.38,0]],0.025);tube(g,0xff9aa9,[[0.2,1.08,0],[0.28,1.23,0],[0.38,1.29,0]],0.025);
     tube(g,0x75d8ec,[[-0.34,0.55,-0.05],[-0.52,0.38,-0.12],[-0.43,0.16,-0.18]],0.045);tube(g,0x75d8ec,[[0.34,0.55,-0.05],[0.52,0.38,-0.12],[0.43,0.16,-0.18]],0.045);

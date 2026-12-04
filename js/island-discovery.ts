@@ -49,7 +49,9 @@ let islandDiscoveryKeyWasDown = false;
 let islandDiscoveryTime = 0;
 
 function islandDiscoveryTimeSlot(): 'morning' | 'day' | 'evening' {
-  const hour = new Date().getHours();
+  // 2026/12/03 変更(dk): 端末の時刻ではなく Asia/Tokyo に統一
+  // (ログインボーナス・海賊・おまつりと同じ。weather-time.ts の getGameJstHour)。
+  const hour = (typeof window !== 'undefined' && typeof window.getGameJstHour === 'function') ? window.getGameJstHour() : new Date().getHours();
   if (hour >= 5 && hour < 10) return 'morning';
   // 2026/10/16 修正: 以前は hour < 4 だったため、4時台だけ朝でも夜でもない「昼」扱いになっていた。
   if (hour >= 18 || hour < 5) return 'evening';
@@ -166,8 +168,6 @@ forageNpc.add(forageMarker);
 forageNpc.visible = false;
 (window as any).forageNpc = forageNpc;
 (window as any).FORAGE_NPC_POS = FORAGE_NPC_POS;
-(window as any).openForageQuest = openForageQuest;
-(window as any).updateForageNpc = updateForageNpc;
 
 function addDiscoveryFish(name: string): void {
   if (typeof fishStock === 'undefined') return;
@@ -194,52 +194,8 @@ function completeIslandDiscovery(def: IslandDiscoveryDef): void {
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
 }
 
-function isForageNpcAvailable(): boolean {
-  // 2026/11/09 調整: ゲーム開始直後は不要なNPCで島を狭く見せないよう、
-  // ステージ1クリア(島が一段階広がるタイミング)以降に来島するようにする。
-  if (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() < 1) {
-    return false;
-  }
-  return true;
-}
-
-function openForageQuest(): void {
-  if (typeof storyFlags === 'undefined') return;
-  if (storyFlags.islandForageQuestComplete) {
-    showToast('旅人「また何か見つけたら教えてくれ！」');
-    return;
-  }
-  if (storyFlags.islandForageQuestAccepted) {
-    showToast('旅人「島の東がわの丘に、あまい木の実があるよ！」');
-    return;
-  }
-  storyFlags.islandForageQuestAccepted = true;
-  if (typeof saveGame === 'function') saveGame(false);
-  if (typeof showDialogue === 'function') {
-    showDialogue([
-      { name: '旅のひろい屋', text: 'やあ！ この島が広がったと聞いて、旅の途中に寄ってみたんだ。' },
-      { name: '旅のひろい屋', text: 'この島には、時間や場所でしか見つからない珍しい食材があるんだよ。' },
-      { name: '旅のひろい屋', text: '東がわの、こんもりした丘に「あまい木の実」があるんだ。見つけたら、ぼくに届けてくれないか？' },
-      { name: '旅のひろい屋', text: '見つけた食材は、魚と同じように食べたり仲間に渡したりできるよ。' },
-    ]);
-  }
-}
-
 function islandDiscoveryDialogueBusy(): boolean {
   return typeof dialogueOpen !== 'undefined' && !!dialogueOpen;
-}
-
-/** 旅人の見た目の更新と、話しかけの受付。近くにいて操作できる時だけ、案内文を返す */
-function updateForageNpc(dt: number, near: boolean, keyDown: boolean): string | null {
-  islandDiscoveryTime += dt;
-  forageNpc.position.y = Math.sin(islandDiscoveryTime * 1.8) * 0.025;
-  forageMarker.scale.setScalar(1 + Math.sin(islandDiscoveryTime * 3.2) * 0.12);
-  forageMarker.visible = !(typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestComplete);
-  if (!near || islandDiscoveryDialogueBusy()) return null;
-  if (keyDown && !islandDiscoveryKeyWasDown) openForageQuest();
-  return typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted
-    ? 'Z / Enter / Space で 依頼を確認'
-    : 'Z / Enter / Space で 話す';
 }
 
 /** 案内(#island-discovery-hint)を出す/消す。同じ文面なら書き換えない */

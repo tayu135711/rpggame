@@ -95,7 +95,7 @@ console.log('\n[倉庫のクリア報酬と梅干しの精]');
   const ctx = { eventGardenProgress: { wreckClears: 0, claimedWreckMilestones: [], warehouseClears: 0, claimedWarehouseMilestones: [] }, updateEventGardenQuestHud() {}, window: win };
   win.window = win;
   vm.createContext(ctx);
-  vm.runInContext(strip(sliceFn(eventSrc, 'scaleCoinForEvent') + sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards') + sliceFn(eventSrc, 'grantEventWarehouseClearRewards')), ctx);
+  vm.runInContext(strip(sliceFn(eventSrc, 'addEventGardenGrowth') + sliceFn(eventSrc, 'scaleCoinForEvent') + sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards') + sliceFn(eventSrc, 'grantEventWarehouseClearRewards')), ctx);
   const r1 = ctx.grantEventWarehouseClearRewards();
   check('倉庫の初回: 1800G・野いちご8・木の実6(難破船の初回より大きい)', r1.firstClear === true && win.coins === 1800 && compost.berries === 8 && compost.nuts === 6, JSON.stringify([win.coins, compost]));
   check('メッセージに「倉庫クリア」と出る', r1.messages[0].startsWith('倉庫クリア！'), r1.messages[0]);

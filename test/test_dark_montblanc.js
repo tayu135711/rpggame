@@ -38,7 +38,7 @@ check('専用モデル buildDarkMontBlanc を使う', /build: buildDarkMontBlanc
 check('進化名は 真夜中のダークモンブラン', entry && entry[1] === '真夜中のダークモンブラン');
 check('進化モデル buildDarkMontBlancEvolved を使う', entry && entry[2] === 'buildDarkMontBlancEvolved');
 check('羊羹将軍のモデルを使っていない', !/name: 'ダークモンブラン'[^}]*buildYokanGeneral/s.test(typesSrc));
-check('HP420・攻撃37・闇属性は前と同じ', /name: 'ダークモンブラン', color: 0x3a1f2e, build: buildDarkMontBlanc, baseHp: 420, captureBaseHp: 378, atk: 37, catchMod: 0\.4, element: 'dark'/.test(typesSrc));
+check('HP480・攻撃39・闇属性は難易度曲線の決定(2026/12/03: 420/37→480/39)。captureBaseHp は 0.9倍の既定に合わせて 378→432', /name: 'ダークモンブラン', color: 0x3a1f2e, build: buildDarkMontBlanc, baseHp: 480, captureBaseHp: 432, atk: 39, catchMod: 0\.4, element: 'dark'/.test(typesSrc));
 check('必殺技は吸い取る(lifesteal)のまま', /name: 'ダークモンブラン'[\s\S]{0,600}ultimateEffect: 'lifesteal'/.test(typesSrc));
 check('通常技の名前がダーク・スワール', /moveName: 'ダーク・スワール'/.test(typesSrc));
 check('ステージ13のボスは idx42 のまま', /13:\s*42/.test(read('js/battle-scene.ts')) || /13: \[42, 8\]/.test(stageSrc));

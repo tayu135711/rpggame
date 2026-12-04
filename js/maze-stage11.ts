@@ -186,6 +186,11 @@ function setupStage11() {
       }
     }
 
+    // 2026/12/03 追加(de): 仲良し2人組(まぐろ一太刀＋えびフライ兵士)を行き止まりに置く
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(11, grid, MAZE_COLS, MAZE_ROWS, usedCells);
+    }
+
     // 装飾: 消えかけの松明を通常より少なめに(暗さを演出として活かすため)
     for (let i = 0; i < 6; i++) {
       const r = Math.floor(Math.random() * MAZE_ROWS);
@@ -195,6 +200,9 @@ function setupStage11() {
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
     }
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(11, 0);
 
     if (typeof showDialogueOnce === 'function') {
       showDialogueOnce('stage11-intro', [

@@ -85,7 +85,6 @@ function focusCameraOnSkill(fighter: any): void {
   updateSkillFocusCameraTarget();
 }
 window.focusCameraOnSkill = focusCameraOnSkill;
-window.snapCameraToSkillFocus = focusCameraOnSkill;
 
 /**
  * モーションタイプからカメラバリアントを決めるユーティリティ
@@ -496,7 +495,6 @@ const CINE_RELEASE_FOV_MS = 480;
 const CINE_RETURN_SLOW_MS = 800;
 let cineFovBack: { from: number; to: number; t0: number; dur: number } | null = null;
 let cineReturnUntil = 0;
-const cineTmpVec = new THREE.Vector3();
 const cineRay = new THREE.Ray();
 const cineHit = new THREE.Vector3();
 const cineDir = new THREE.Vector3();
@@ -586,10 +584,6 @@ function cineUpdateRelease(now: number): void {
     cam.up.set(0, 1, 0);
   }
 }
-/** カット終了直後、通常カメラへ戻る動きをゆっくりにする時間か */
-function cineIsReturningSlow(now: number): boolean { return now < cineReturnUntil; }
-
-
 function cineBounds(objects: any[]): any {
   const box = new THREE.Box3();
   objects.forEach((o: any) => { if (o) box.expandByObject(o); });
@@ -658,11 +652,6 @@ function cineEnsureFx(): HTMLElement | null {
   wrap.appendChild(fx);
   return fx;
 }
-function cineFxClass(cls: string, on: boolean): void {
-  const fx = cineEnsureFx();
-  if (fx) fx.classList.toggle(cls, on);
-}
-
 /** 画面の傾き・画角も含めて、いまのショットの姿勢を計算する */
 function cineComputePose(now: number): void {
   const s = cine.shot;

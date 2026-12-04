@@ -53,9 +53,20 @@ check('showcaseIconHtml が証で icon-proof になる', mazeGen.includes("showc
 check('金の演出が鳴った後はコイン音を重ねない', mazeGen.includes('if (!goldenFxPlayed && typeof window.SFX !== \'undefined\' && typeof window.SFX.coin === \'function\')'));
 
 // ---------- (3) ミミックの流れが変わっていない ----------
+// 2026/12/03 修正(小バグM7・テストだけ): 以前は `}, 420);` の最初の出現で切っていたが、
+// あほなミミックの分岐(db)にも同じ `}, 420);` があるため、ふつうのミミックの
+// SFX.hitBig() / window.spawnMimic( に届かなくなっていた。ゲームコードは正しい。
+// かっこを数えてミミック分岐全体を切り取る。
 const mimicStart = mazeGen.indexOf('if (chest.isMimic) {');
-const mimicEnd = mimicStart >= 0 ? mazeGen.indexOf('}, 420);', mimicStart) : -1;
-const mimicBlock = (mimicStart >= 0 && mimicEnd > mimicStart) ? mazeGen.slice(mimicStart, mimicEnd) : '';
+let mimicBlock = '';
+if (mimicStart >= 0) {
+  const mimicOpen = mazeGen.indexOf('{', mimicStart);
+  let depth = 0;
+  for (let i = mimicOpen; i < mazeGen.length; i++) {
+    if (mazeGen[i] === '{') depth++;
+    else if (mazeGen[i] === '}') { depth--; if (depth === 0) { mimicBlock = mazeGen.slice(mimicStart, i + 1); break; } }
+  }
+}
 check('ミミック分岐が取り出せる', mimicBlock.length > 0);
 check('ミミックは今まで通り hitBig + spawnMimic', mimicBlock.includes('SFX.hitBig()') && mimicBlock.includes('window.spawnMimic('));
 check('ミミック分岐に金の演出は無い', !mimicBlock.includes('goldChest') && !mimicBlock.includes('showGoldenChestFx'));

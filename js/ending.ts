@@ -2,10 +2,10 @@
    ending.ts — エンディング(スタッフロール)
    2026/11/20 新規追加
 
-   ・ステージ16の最後の1体(のこりび菌王)を倒し、麹の精が仲間になったあと、島へ戻る直前に1回だけ流れる。
+   ・ステージ17の最終戦で菌王ビブリオ大王(第3形態 のこりび菌王)を倒し、麹の精が仲間になったあと、島へ戻る直前に1回だけ流れる。
      (2026/11/30〜: その前に「最後の食卓」の会話 STORY.finalFeast を1回だけ挟む)
      (battle-ui.ts の returnToIslandAfterBoss が playEndingIfPending() を呼ぶ)
-   ・流れたかどうかは storyFlags.endingSeen に保存する。2周目以降のステージ16クリアでは流れない。
+   ・流れたかどうかは storyFlags.endingSeen に保存する。2周目以降のステージ17クリアでは流れない。
    ・黒い画面に文字が下から上へ流れるだけの簡単なつくり。「スキップ」はいつでも押せる。
    ・文字の内容は下の ENDING_* の表だけで変えられる。BGM の出どころを載せたい時は ENDING_BGM_CREDITS に書く。
 ========================================================= */
@@ -132,7 +132,7 @@ function showEnding(onClose?: () => void): void {
   if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.title);
 }
 
-/** ステージ16を最後までクリアした時に呼ぶ。まだ見ていなければ、島へ戻る時に流す */
+/** ステージ17を最後までクリアした時に呼ぶ。まだ見ていなければ、島へ戻る時に流す */
 function queueEnding(): void {
   if (!endingFlags().endingSeen) endingPending = true;
 }
@@ -146,7 +146,118 @@ function playFinalFeastThen(next: () => void): void {
   const canPlay = typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && !!(STORY as any).finalFeast;
   if (!canPlay) { next(); return; }
   if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined' && (BGM_PATHS as any).island) playBgm((BGM_PATHS as any).island);
-  showDialogueOnce('finalFeast', (STORY as any).finalFeast, next);
+  showDialogueOnce('finalFeast', getFinalFeastLines(), () => showFeastGroupPhoto(next));
+}
+
+let feastPhotoOpen = false;
+
+/**
+ * 2026/12/04 追加(ed): 宴の締めに、仲間全員との記念撮影。
+ * 「みんなで記念撮影」を押すと、party.ts の撮影用レンダラー(_captureRenderer)を
+ * 流用して集合写真を撮り、PNG で保存(ダウンロード)できるようにする。
+ * 新しい WebGL コンテキストは作らない。撮影の仕組みが無い環境では、
+ * モーダルを出さずにそのまま次へ進む(エンディングを止めない)。
+ * 写るのは getAllFighters() = 主人公+パーティ仲間(ゲスト含む)だけ。
+ * 仲間にしていないキャラは写らない(finalFeast の条件分岐と同じ考え方)。
+ */
+function showFeastGroupPhoto(next: () => void): void {
+  const w = window as any;
+  if (feastPhotoOpen || typeof w.captureGroupPhotoUrl !== 'function' || typeof w.getAllFighters !== 'function') { next(); return; }
+  feastPhotoOpen = true;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'feast-photo-overlay';
+
+  const card = document.createElement('div');
+  card.className = 'feast-photo-card';
+
+  const title = document.createElement('div');
+  title.className = 'feast-photo-title';
+  title.textContent = '最後の食卓 ― 記念撮影';
+  card.appendChild(title);
+
+  const lead = document.createElement('p');
+  lead.className = 'feast-photo-lead';
+  lead.textContent = '宴の記念に、みんなで写真を撮ろう！';
+  card.appendChild(lead);
+
+  const img = document.createElement('img');
+  img.className = 'feast-photo-img';
+  img.alt = '仲間全員との記念写真';
+  img.style.display = 'none';
+  card.appendChild(img);
+
+  const note = document.createElement('p');
+  note.className = 'feast-photo-note';
+  note.style.display = 'none';
+  card.appendChild(note);
+
+  const btnRow = document.createElement('div');
+  btnRow.className = 'feast-photo-buttons';
+
+  const photoBtn = document.createElement('button');
+  photoBtn.className = 'btn feast-photo-btn';
+  photoBtn.textContent = '📸 みんなで記念撮影';
+
+  const saveLink = document.createElement('a');
+  saveLink.className = 'btn feast-photo-save';
+  saveLink.textContent = 'PNGで保存';
+  saveLink.setAttribute('download', 'kuutabi-group-photo.png');
+  saveLink.style.display = 'none';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'btn feast-photo-close';
+  closeBtn.textContent = 'とじる';
+
+  btnRow.appendChild(photoBtn);
+  btnRow.appendChild(saveLink);
+  btnRow.appendChild(closeBtn);
+  card.appendChild(btnRow);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    feastPhotoOpen = false;
+    overlay.remove();
+    next();
+  };
+  closeBtn.addEventListener('click', close);
+
+  photoBtn.addEventListener('click', () => {
+    let url = '';
+    try {
+      const members = w.getAllFighters();
+      url = w.captureGroupPhotoUrl(members) || '';
+    } catch (e) { url = ''; }
+    if (url) {
+      img.src = url;
+      img.style.display = 'block';
+      saveLink.href = url;
+      saveLink.style.display = '';
+      note.style.display = 'none';
+      photoBtn.textContent = '📸 もう一度撮る';
+    } else {
+      note.textContent = 'うまく撮れなかったみたい……。また今度、撮ろうね。';
+      note.style.display = 'block';
+    }
+  });
+}
+
+/**
+ * 2026/12/03 追加(dz): 宴の台本。ダークモンブランは仲間にしているときだけ登場させる。
+ * 仲間にしていないときは、そのセリフ行だけ抜いて流す(他の行・順番はそのまま)。
+ * 仲間かどうかの判定は、ムキムキマンの仲間化ルートと同じ getOwnedCompanionNames()
+ * (捕獲済み図鑑＋パーティ＋ボックス)を使う。判定関数が無い環境では仲間なし扱いにする。
+ */
+function getFinalFeastLines(): any[] {
+  const feast = (STORY as any).finalFeast as any[];
+  const hasDarkMontBlanc = (typeof getOwnedCompanionNames === 'function')
+    && getOwnedCompanionNames().has('ダークモンブラン');
+  if (hasDarkMontBlanc) return feast;
+  return feast.filter((line) => !(line && typeof line === 'object' && (line as any).name === 'ダークモンブラン'));
 }
 
 function playEndingIfPending(after: () => void): boolean {
@@ -159,3 +270,4 @@ function playEndingIfPending(after: () => void): boolean {
 window.showEnding = showEnding;
 window.queueEnding = queueEnding;
 window.playEndingIfPending = playEndingIfPending;
+window.showFeastGroupPhoto = showFeastGroupPhoto;

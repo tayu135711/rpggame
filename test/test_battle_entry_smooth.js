@@ -128,14 +128,19 @@ if (idxFnSrc && mobTable && bossTable && homeExtra) {
   const s11 = fn(11);
   check('ステージ11: おにぎりロード(40)を含む', s11.includes(40));
   const s16 = fn(16);
-  check('ステージ16: 菌王たち(52,53,54,55)を含む', [52, 53, 54, 55].every((i) => s16.includes(i)));
+  check('ステージ16: ボス(51 龍のひげ飴の精)を含む(菌王は17へ移った)', s16.includes(51) && ![52, 53, 54].some((i) => s16.includes(i)));
+  const s17 = fn(17);
+  check('ステージ17: 菌王たち(52,53,54,55)と仮の姿・腐った食べ物(68,69,70)を含む', [52, 53, 54, 55, 68, 69, 70].every((i) => s17.includes(i)));
   const s10 = fn(10);
   check('ステージ10: ステージ1〜9のボスを全部含む',
     [1, 2, 3, 4, 5, 6, 7, 8, 9].every((s) => typeof bossTable[s] !== 'number' || s10.includes(bossTable[s])));
   check('ステージ10: 重複がない', new Set(s10).size === s10.length);
   const s2 = fn(2);
-  check('ステージ2: 雑魚+ボスだけに絞られている(他ステージの敵を混ぜない)',
-    s2.every((i) => (mobTable[2] || []).includes(i) || i === bossTable[2]));
+  // 板チョコ(idx67)はステージ2が故郷だが、ランダム出現プール(STAGE_MOB_TYPE_IDX[2])には
+  // 意図的に載っていない固定配置の敵。先読みには含まれるのが正しい(dq追加)。
+  check('ステージ2: 雑魚+ボス＋故郷がステージ2の敵だけに絞られている(他ステージの敵を混ぜない)',
+    s2.every((i) => (mobTable[2] || []).includes(i) || i === bossTable[2] || homeExtra[i] === 2)
+    && s2.includes(67));
 }
 
 // ---------- 4. 戦闘開始の流れが変わっていない ----------
@@ -152,7 +157,9 @@ if (trigIdx >= 0) {
 const asbIdx = uiSrc.indexOf('function actuallyStartBattle');
 check('actuallyStartBattle がある', asbIdx >= 0);
 if (asbIdx >= 0) {
-  const asb = uiSrc.slice(asbIdx, asbIdx + 9000);
+  // actuallyStartBattle は第1周QA(A・敵リセット追加)などで膨らみ、背景→モデル配置の
+  // 呼び出しが関数先頭から 9000文字を超えた。切り出し幅を広げて順番の検査を保つ。
+  const asb = uiSrc.slice(asbIdx, asbIdx + 13000);
   const bgIdx = asb.indexOf('updateBattleBackground()');
   const modelIdx = asb.indexOf('placeBattleModels()');
   check('戦闘開始で背景→モデル配置の順番のまま', bgIdx >= 0 && modelIdx > bgIdx);

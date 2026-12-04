@@ -236,7 +236,11 @@ function setupStage4(): void {
       m.position.set(startX, 0, startZ + 0.6 * (i + 1));
     });
 
-    const placed: { x: number; z: number; r: number }[] = [{ x: startX, z: startZ, r: 3.5 }];
+    const placed: { x: number; z: number; r: number }[] = [
+      { x: startX, z: startZ, r: 3.5 },
+      // 2026/12/03 追加(dm): 隠し部屋（北の島の東側）の場所も空けておく。ランダム配置の岩・敵・宝箱が部屋の中に出ないようにする
+      { x: 11, z: -14, r: 3.5 },
+    ];
     const bossX = 0, bossZ = -(STAGE4_HALF - 2);
     placed.push({ x: bossX, z: bossZ, r: 4 });
 
@@ -331,10 +335,19 @@ function setupStage4(): void {
       desc:  'この先に入ると、たおすまで もどれません',
     });
 
-    // 2026/11/09 追加: 迷宮内モンスター会話イベント(行き止まりを探してNPC配置)
-    if (typeof spawnStageMonsterDialogues === 'function') {
-      spawnStageMonsterDialogues(4, null, 0, 0);
+    // 2026/12/03 修正(de): ステージ4はグリッド迷路ではないため spawnStageMonsterDialogues
+    // (grid必須)では配置できなかった。空き地に直接ペアを置く。
+    {
+      const spot = randomOpenSpot(2.6);
+      if (spot && typeof spawnFriendlyPairAt === 'function') {
+        placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+        spawnFriendlyPairAt(4, 0, spot.x, spot.z);
+      }
     }
+
+    // 2026/12/03 追加(dm): 隠し部屋（自立式。壁が無い海のステージなので部屋自体を4面の壁で建てる）。
+    // 北の島の東側、ひび割れた壁は南向き（島の中心・橋のほうを向く）。
+    if (typeof spawnHiddenRoomFreestanding === 'function') spawnHiddenRoomFreestanding(4, 0, 11, -14, 'S');
   });
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage4Intro) {
     if (typeof window.scopedStoryTimeout === 'function') {

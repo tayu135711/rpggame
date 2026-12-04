@@ -477,5 +477,3 @@ window.getTextSpeedScale = (): number => gfxTextSpeedScale(gfxSettings.textSpeed
 window.getCameraDistanceScale = (): number => gfxCameraDistanceScale(gfxSettings.cameraDistance);
 window.applyGraphicsSettings = applyGraphicsSettings;
 window.graphicsFrameGate = graphicsFrameGate;
-window.openGameSettings = gfxOpenSettings;
-window.closeGameSettings = gfxCloseSettings;

@@ -1,6 +1,6 @@
 /*
   敵の技モーション: 得意な動き・遠距離の弾(bolt)のテスト (2026/11/19 追加)
-   ・敵ごとの「得意な動き」の表: 全66種が有効な動きだけを持ち、名前・属性で傾向が決まる。選び方が正しく配分される
+   ・敵ごとの「得意な動き」の表: 全68種が有効な動きだけを持ち、名前・属性で傾向が決まる。選び方が正しく配分される
    ・タイミング: bolt の長さと、弾が当たる瞬間(=ダメージが入る瞬間)が決まっている
    ・体の動き: 溜め→撃つ→余韻で、終わったら元の位置・向き・大きさに戻る
    ・弾の演出: 発射口で光が大きくなり、狙った相手に向かって飛び、当たる瞬間に消える。片付けで何も残らない
@@ -42,15 +42,15 @@ const api = pctx.api;
 // 実際の敵の一覧(名前・属性)を、定義ファイルから読む
 const typesSrc = read('js/models-enemy-types.ts');
 const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: 0x[0-9a-fA-F]+, build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], element: m[2] }));
-check('敵の定義を66種読み取れている(確認が空振りしていない)', enemies.length === 66, String(enemies.length));
+check('敵の定義を71種読み取れている(確認が空振りしていない)', enemies.length === 71, String(enemies.length));
 
 const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
 const allPools = enemies.map(e => ({ e, pool: api.getEnemyMotionPool(e) }));
-check('全66種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
+check('全71種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
 const top = (pool) => [...pool].sort((a, b) => b[1] - a[1])[0][0];
 const poolOf = (name, element) => api.getEnemyMotionPool({ name, element });
 check('おばけ・妖精・精霊・姫などは、光の弾(bolt)が一番出やすい',
-  ['チョコおばけ', '大福おばけ', 'ぶどう妖精トリオ', '海の精霊', 'いちごタルト姫', '水しぶきの分身', 'しゃぶしゃぶゆらり', '黒蜜の記憶喰らい'].every(n => top(poolOf(n, 'dark')) === 'bolt'));
+  ['チョコおばけ', '大福おばけ', 'ぶどう妖精トリオ', '海の精霊', 'いちごタルト姫', '水しぶきの分身', 'しゃぶしゃぶゆらり', 'ダークモンブラン'].every(n => top(poolOf(n, 'dark')) === 'bolt'));
 check('忍者・一太刀は、跳ぶ/回るが中心(弾は撃たない)',
   ['たい焼き忍者', 'ぎょうざ忍者', 'まぐろ一太刀'].every(n => ['jump', 'spin'].includes(top(poolOf(n, 'fire'))) && !poolOf(n, 'fire').some(([m]) => m === 'bolt')));
 check('丸いもの・くるくるしたものは、転がる(roll)が一番出やすい',
@@ -268,6 +268,15 @@ console.log('\n[spawnUltimateWeaponFX] ボス武器の命中同期');
 const weaponStart = fxSrc.indexOf('function spawnUltimateWeaponFX');
 const weaponEnd = fxSrc.indexOf('\n}\n', weaponStart) + 3;
 const weaponSrc = fxSrc.slice(weaponStart, weaponEnd);
+// 2026/12/03 追加(dg): spawnUltimateWeaponFX は必殺技の間だけ常駐の武器を隠す関数
+// (hideHeldWeaponForUltimate / restoreHeldWeaponAfterUltimate)に依存しているので、
+// 抜き出して実行するときは一緒に抜き出す。
+const hideStart = fxSrc.indexOf('function hideHeldWeaponForUltimate');
+const hideEnd = fxSrc.indexOf('\n}\n', hideStart) + 3;
+const hideSrc = fxSrc.slice(hideStart, hideEnd);
+const restoreStart = fxSrc.indexOf('function restoreHeldWeaponAfterUltimate');
+const restoreEnd = fxSrc.indexOf('\n}\n', restoreStart) + 3;
+const restoreSrc = fxSrc.slice(restoreStart, restoreEnd);
 const weaponScene = new THREE.Scene();
 const weaponRaf = [];
 const weaponHits = [];
@@ -275,6 +284,9 @@ const weaponBoss = new THREE.Group();
 weaponBoss.position.set(0, 0, -1);
 weaponBoss.userData.baseX = 0;
 weaponBoss.userData.baseZ = -1;
+// 2026/12/03 追加(dg): 常駐の武器を持っているボス(右手のミニ剣)を再現する。
+const heldWeapon = new THREE.Group();
+weaponBoss.userData.weaponMesh = heldWeapon;
 const weaponClock = { t: 0 };
 const weaponCtx = {
   THREE, Math, window: { enemyBattleModels: [weaponBoss] },
@@ -296,9 +308,11 @@ const weaponCtx = {
   requestAnimationFrame: fn => weaponRaf.push(fn),
 };
 vm.createContext(weaponCtx);
-vm.runInContext(strip('weapon.ts', weaponSrc) + '\nthis.spawn = spawnUltimateWeaponFX;', weaponCtx);
+vm.runInContext(strip('weapon.ts', hideSrc + '\n' + restoreSrc + '\n' + weaponSrc) + '\nthis.spawn = spawnUltimateWeaponFX;', weaponCtx);
 weaponClock.t = 200000;
 weaponCtx.spawn(weaponBoss, 'testHammer', { x: 0, z: 1 });
+// 2026/12/03 追加(dg): 必殺技の演出中は常駐の武器が隠れていて、2本に見えない。
+check('必殺技の演出中は常駐の武器が隠れている', heldWeapon.visible === false);
 const hammer = weaponScene.children[0];
 const stepWeapon = ms => {
   weaponClock.t = 200000 + ms;
@@ -310,6 +324,8 @@ stepWeapon(tm.getAttackMotionStrikeDelay('smash', true));
 check('ハンマーの衝撃・カメラ・フラッシュが本体の命中比率(56%)で同時に発生する',
   hammer.userData.hit && hammer.userData.hitAt === 0.56 && weaponHits.join() === 'shockwave,shake,flash',
   JSON.stringify({ hitAt: hammer.userData.hitAt, weaponHits }));
+stepWeapon(tm.getAttackMotionDuration('smash', true) + 16);
+check('必殺技の演出が終わったら常駐の武器が戻っている', heldWeapon.visible === true);
 
 const breathStart = fxSrc.indexOf('function spawnBreathBeamFX');
 // 2026/12/03 更新: 目印コメントの前後に別の処理(window.* の公開など)が入って「}」直後ではなくなったので、

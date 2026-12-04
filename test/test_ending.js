@@ -132,6 +132,42 @@ console.log('\n[最後の食卓(スタッフロールの直前)]');
   })());
 }
 
+console.log('\n[最後の食卓: ダークモンブランは仲間の時だけ (2026/12/03 dz)]');
+{
+  // 仲間にしている時: ダークモンブランの行が残る
+  const { win } = makeWorld();
+  const shown = [];
+  win.STORY = { finalFeast: [
+    'ナレーション',
+    { name: 'タケオ', text: 'よう' },
+    { name: 'ダークモンブラン', text: 'あたしの渾身のモンブランも、並べておいたわ。' },
+    { name: '麹の精', text: 'ぼくのは、おみそのスープだよ。' },
+  ] };
+  win.getOwnedCompanionNames = () => new Set(['ダークモンブラン']);
+  win.showDialogueOnce = (key, lines, cb) => { shown.push(lines); cb && cb(); };
+  win.queueEnding();
+  win.playEndingIfPending(() => {});
+  check('仲間にしている時は、ダークモンブランの行が残る', shown.length === 1 && shown[0].some(l => l && l.name === 'ダークモンブラン'), JSON.stringify(shown[0]));
+}
+{
+  // 仲間にしていない時: ダークモンブランの行だけ抜ける(他の行・順番はそのまま)
+  const { win } = makeWorld();
+  const shown = [];
+  win.STORY = { finalFeast: [
+    'ナレーション',
+    { name: 'タケオ', text: 'よう' },
+    { name: 'ダークモンブラン', text: 'あたしの渾身のモンブランも、並べておいたわ。' },
+    { name: '麹の精', text: 'ぼくのは、おみそのスープだよ。' },
+  ] };
+  win.getOwnedCompanionNames = () => new Set([]);
+  win.showDialogueOnce = (key, lines, cb) => { shown.push(lines); cb && cb(); };
+  win.queueEnding();
+  win.playEndingIfPending(() => {});
+  const lines = shown[0] || [];
+  check('仲間にしていない時は、ダークモンブランの行だけ抜ける', lines.length === 3 && !lines.some(l => l && l.name === 'ダークモンブラン'), JSON.stringify(lines));
+  check('他の行の順番はそのまま', lines[0] === 'ナレーション' && lines[1].name === 'タケオ' && lines[2].name === '麹の精');
+}
+
 console.log('\n[つなぎ込み]');
 const bui = read('js/battle-ui.ts');
 check('島へ戻る処理が、エンディングを流したあとに島を開く', bui.includes('window.playEndingIfPending(openIsland)') && bui.includes('const openIsland = () =>'));

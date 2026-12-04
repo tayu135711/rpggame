@@ -17,10 +17,11 @@ function check(name, fn) {
 
 // ---- 島メニュー: 全ボタンにラベルと短い説明がある ----
 const islandButtons = [...document.querySelectorAll('#island-menu-dropdown-panel .island-menu-section > button')];
-check('島メニューのボタンは12個のまま(機能の増減なし)', () => {
+check('島メニューのボタンは16個(従来12個＋おまつり・畑・釣り大会・ボスラッシュの4個。どれも配線済み)', () => {
   assert.deepEqual(islandButtons.map(b => b.id), [
     'btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo',
-    'btn-open-cooking', 'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
+    'btn-open-cooking', 'btn-open-festival', 'btn-open-field', 'btn-open-fishing-tournament',
+    'btn-open-boss-rush', 'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
     'btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
   ]);
 });

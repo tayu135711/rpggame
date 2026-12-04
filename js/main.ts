@@ -46,6 +46,8 @@ if (typeof (window as any).gameRuntime !== 'undefined') {
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     if (typeof (window as any).gameRuntime.handleWebglContextRestored === 'function') (window as any).gameRuntime.handleWebglContextRestored();
   });
+  // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
+  if (typeof (window as any).gameRuntime.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('フィールド', renderer.domElement);
 }
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -107,6 +109,8 @@ function resetFieldAtmosphere() {
   scene.background.setHex(0x8fd0e8);
   hemi.intensity = 0.67;
   sun.intensity  = 0.55; // 旧: hemi 0.9 / sun 0.9
+  // 2026/12/03 追加(dk): 雰囲気の「元」を捨てる。次の更新で初期値から取り直す。
+  if (typeof window.invalidateFieldAtmosphereBase === 'function') window.invalidateFieldAtmosphereBase();
 }
 
 /* ---------------------------------------------------------
@@ -422,7 +426,15 @@ function isFieldMenuOpen() {
     flexOpen('shrine-result-modal') ||
     flexOpen('loot-reveal-modal') ||
     flexOpen('chest-loot-modal') ||
-    flexOpen('stage-clear-modal')
+    flexOpen('stage-clear-modal') ||
+    // 2026/12/03 追加(C残り2): 3モーダルとも表示中はフィールドの時間を止める。
+    // denpa-status-modal はパーティ/図鑑モーダルの上に開くため、既に止まっている場合が
+    // ほとんどだが、図鑑を閉じたあとに残っている経路でも止まるよう直接入れる。
+    // nutrition-note-modal は胃袋パネル(戦闘中・島)から開く。appearance-modal は
+    // ゲーム開始時の見た目選択で、フィールドが動いていないときの開示だが、念のため入れる。
+    flexOpen('denpa-status-modal') ||
+    flexOpen('nutrition-note-modal') ||
+    flexOpen('appearance-modal')
   );
 }
 
@@ -437,6 +449,10 @@ function animate() {
   if (typeof window.graphicsFrameGate === 'function' && window.graphicsFrameGate()) return;
   const dt = Math.min(clock.getDelta(), 0.05);
   if (typeof window.updateDialogueSpeakerAnimation === 'function') window.updateDialogueSpeakerAnimation(performance.now());
+  // 2026/12/04 追加(ec): 寄生虫のストーリー登場のうごめき更新(登場中だけ動く)
+  if (typeof window.updateParasiteAppearances === 'function') window.updateParasiteAppearances(performance.now());
+  // 2026/12/03 追加(dk): 天気と時間帯の更新(島・迷宮の明るさ・雨・ホタル)。タイトル画面でも動く。
+  if (typeof window.updateWeatherTime === 'function') window.updateWeatherTime(dt);
 
   if (titleScreenOpen) {
     // タイトル画面表示中は入力を受け付けず、島マップと歩く主人公を背景として映す
@@ -549,7 +565,9 @@ function animate() {
         ? window.updateDashStamina(dt, wantsDash && movingInput, movingInput)
         : wantsDash && movingInput;
       const dashMult = isDashing ? 1.45 : 1.0;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult;
+      // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
+      const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult;
       const moveX = (dx * moveSpeed + driftX) * dt;
       const moveZ = (dz * moveSpeed + driftZ) * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
@@ -600,8 +618,11 @@ function animate() {
     if (typeof updateMazeWaterSurfaces === 'function') updateMazeWaterSurfaces();
     updateHealSpots();
     updateHealSpotTrigger();
+    // 2026/12/03 追加(dh): 動くチョコ壁の更新(会話・メニュー表示中はこの分岐に入らないので自然に止まる)
+    if (typeof updateMovingChocolateWalls === 'function') updateMovingChocolateWalls(dt);
+    // 2026/12/03 追加(dj): 驚き要素5つの更新(会話・メニュー表示中はこの分岐に入らないので自然に止まる)
+    if (typeof updateSurpriseElements === 'function') updateSurpriseElements(dt);
     if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger();
-    if (typeof window.updateStageRandomEvents === 'function') window.updateStageRandomEvents(dt);
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
@@ -609,6 +630,8 @@ function animate() {
     if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(視界チェック・「！」・Z話しかけ)
+    if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
     if (typeof updateVillageTown === 'function') updateVillageTown(); // 2026/10/01 追加: 村の刷新(建物の出入り・お店)
     if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
     if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
@@ -619,13 +642,12 @@ function animate() {
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
     // 更新関数がどこからも呼ばれておらず、機能していなかった。ここで呼び出す。
     if (typeof updateStageInteractables === 'function') updateStageInteractables(dt);
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁のヒント・Z破壊・クイズ）
+    if (typeof updateHiddenRooms === 'function') updateHiddenRooms(dt);
     if (typeof updateSwitchButtons === 'function') updateSwitchButtons();
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
-    // ステージ11のプレイヤーの灯りとホラー演出 (2026/12/02 追加)
-    if (typeof updateStage11PlayerLight === 'function') updateStage11PlayerLight(dt);
-    if (typeof updateStage11Horror === 'function') updateStage11Horror(dt);
     // ステージ12「不気味な森」ギミック (2026/08/15 追加。手作りダンジョンの部屋固有処理)
     if (typeof updateStage12TorchPuzzle === 'function') updateStage12TorchPuzzle();
     if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall();
@@ -676,11 +698,28 @@ function animate() {
       const dirLen = toPlayer.length();
       const facing = new THREE.Vector3(Math.sin(e.mesh.rotation.y), 0, Math.cos(e.mesh.rotation.y));
       const inVisionCone = dirLen > 0.01 && facing.dot(toPlayer.clone().normalize()) >= (e.visionAngle || Math.cos(Math.PI * 0.34));
-      const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) && inVisionCone && isLineOfSightClear(
+      // 2026/12/03 追加(dk): 天気による敵の視界(くもり=0.8倍、雨=0.9倍)。見つかりにくくなる。
+      const weatherVisionMult = (typeof window.getWeatherVisionMult === 'function') ? window.getWeatherVisionMult() : 1;
+      const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) * weatherVisionMult && inVisionCone && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       );
       // 一度見つけた敵は、視界から少し外れても近距離だけ追跡を維持する。
       const isFleeing = !!e.fleeWhenSpotted && canSeePlayer && dirLen < 6.5;
+      // 2026/12/03 追加(値引きシール見直し): 値引きシールの敵を初めて見つけたときだけ説明を出す。
+      // トーストで出す(会話モーダルだと読んでいる間に逃げられてしまうため)。種類ごとに1回ずつ。
+      // フラグは storyFlags に残す(旧セーブでも未設定→未表示として扱うので互換あり)。
+      if (e.isDiscountSticker && canSeePlayer && typeof window.showToast === 'function'
+        && typeof storyFlags !== 'undefined') {
+        const stickerFlag = e.discountTier === '50' ? 'seenHalfPriceSticker' : 'seenDiscountSticker';
+        if (!storyFlags[stickerFlag]) {
+          storyFlags[stickerFlag] = true;
+          if (typeof window.saveGame === 'function') window.saveGame(false);
+          window.showToast(e.discountTier === '50'
+            ? '半額シールの敵だ！ 経験値がさらにたくさんもらえる超レアな敵だよ！ 捕まえると★5確定だけど、すぐに逃げるから気をつけて！'
+            : '値引きシールの敵は、経験値がたくさんもらえるレアな敵だよ！ 捕まえると★5確定だけど、すぐに逃げるから気をつけて！',
+            { duration: 5200 });
+        }
+      }
       const isChasing = !isFleeing && (canSeePlayer || (e.wasChasing && dirLen < 3.6 && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       )));
@@ -767,7 +806,8 @@ function animate() {
       if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)
-      if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil) {
+      // 2026/12/03 追加(dj): 落とし穴で落下中はエンカウントしない(落下の遷移を壊さないため)
+      if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil && !(window as any).surprisePitfallFalling) {
         // 2026/10/07 追加: 敵の背後から接触した場合に「先制こうげきチャンス！」
         const enemyRotY = e.mesh.rotation.y || 0;
         const enemyForwardX = Math.sin(enemyRotY);
@@ -1033,8 +1073,10 @@ function pushEnemyAway(enemy: any) {
 function showGateConfirm() {
   if (!bossGate) return;
   const gate = bossGate;
-  gate.promptOpen = true;
-  openConfirmDialog({
+  // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
+  // 旧: 開く前に立てていたので、他のダイアログが開いているときに上書きされて
+  // promptOpen がずっと true のままになり、扉をロックすることがあった。
+  const opened = openConfirmDialog({
     message: (gate.label || 'ボスの間へ すすみますか？') + '\n' + (gate.desc || 'この先に入ると、たおすまで もどれません'),
     onYes: () => {
       const action = gate.nextAction;
@@ -1045,32 +1087,50 @@ function showGateConfirm() {
       // 遷移が完了するまでエンカウントを一時的にロックして競合を防ぐ。
       encounterLocked = true;
       gate.promptOpen = false;
+      // 2026/12/03 追加(dc): 階段のときは「2かいへ のぼる…」ローディングを出す。
+      // 2かいのセットアップは同期的に重いので、表示→rAF×2で描画→実行→非表示の流れにする。
+      // ボスの間は従来どおり(ローディングなし)。
+      const isStairs = gate.kind === 'stairs';
+      const hideStairsLoading = () => {
+        if (isStairs && typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
+      };
+      if (isStairs && typeof window.showTransitionLoading === 'function') window.showTransitionLoading('stairs');
+      // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
+      // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
+      // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに
+      // 「何もいない部屋」のまま操作だけはできてしまう、という詰み状態が起きていた。
+      // 個別の原因(models-stage12.js側)は直したが、同種の不具合が今後どこかで
+      // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
+      // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
+      const runGateAction = () => {
+        if (typeof action !== 'function') { hideStairsLoading(); return; }
+        try {
+          action();
+        } catch (err) {
+          console.error('ボスの間セットアップ失敗:', err);
+          gate.triggered = false;
+          gate.promptAnswered = false;
+          showToast('……何かが おかしい。安全な場所まで もどります。');
+          if (typeof openIslandOverlay === 'function') openIslandOverlay();
+        } finally {
+          hideStairsLoading();
+        }
+      };
       setTimeout(() => {
         if (battleState) {
           // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
           gate.triggered = false;
           gate.promptAnswered = false;
           encounterLocked = false;
+          hideStairsLoading();
           return;
         }
         encounterLocked = false;
-        // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
-        // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
-        // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに
-        // 「何もいない部屋」のまま操作だけはできてしまう、という詰み状態が起きていた。
-        // 個別の原因(models-stage12.js側)は直したが、同種の不具合が今後どこかで
-        // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
-        // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
-        if (typeof action === 'function') {
-          try {
-            action();
-          } catch (err) {
-            console.error('ボスの間セットアップ失敗:', err);
-            gate.triggered = false;
-            gate.promptAnswered = false;
-            showToast('……何かが おかしい。安全な場所まで もどります。');
-            if (typeof openIslandOverlay === 'function') openIslandOverlay();
-          }
+        // 階段は重いセットアップの前に1フレーム譲ってローディングを描画させる。
+        if (isStairs && typeof window.afterTwoFrames === 'function') {
+          window.afterTwoFrames(runGateAction);
+        } else {
+          runGateAction();
         }
       }, 300);
     },
@@ -1079,40 +1139,10 @@ function showGateConfirm() {
       gate.promptOpen = false;
     },
   });
+  if (opened) gate.promptOpen = true;
 }
 
 /* ---------------------------------------------------------
-   宝箱を開けるか確認するダイアログ (2026/07/25 追加)
-   以前は近づくだけで自動的に開封していたが、「あけますか？」を
-   選べるようにして誤操作を防ぐ。
-   2026/09/01 修正: 汎用ConfirmDialog(confirm-dialog.ts)に移行。
-   window同期を手動で書く必要がなくなったので、その分の同期漏れバグが構造的に無くなる。
---------------------------------------------------------- */
-let pendingChest: any = null;
-
-function showChestConfirm(chest: any) {
-  pendingChest = chest;
-  chest.promptOpen = true;
-  openConfirmDialog({
-    message: 'たからばこを あけますか？',
-    yesLabel: 'あける',
-    noLabel: 'やめる',
-    onYes: () => {
-      const c = pendingChest;
-      pendingChest = null;
-      if (c) c.promptOpen = false;
-      if (c && !c.opened) openChest(c);
-    },
-    onNo: () => {
-      if (pendingChest) {
-        pendingChest.promptOpen = false;
-        pendingChest.promptAnswered = true; // 離れるまでは再度たずねない
-      }
-      pendingChest = null;
-    },
-  });
-}
-
 /* ---------------------------------------------------------
    いやしのいずみで回復するか確認するダイアログ (2026/08/14 追加)
    これまでは近づくだけで自動的に全回復していたが、宝箱と同じパターンで
@@ -1148,8 +1178,13 @@ function playSpringHealMotion(): void {
     const smooth = (value: number) => value * value * (3 - 2 * value);
     const lift = t < 0.28 ? smooth(t / 0.28) : t < 0.72 ? 1 : 1 - smooth((t - 0.72) / 0.28);
     const shimmer = t > 0.2 && t < 0.78 ? Math.sin(t * Math.PI * 12) * 0.035 : 0;
-    u.armL.rotation.set(leftBase.x - 0.12 * lift, leftBase.y, leftBase.z - 2.45 * lift - shimmer);
-    u.armR.rotation.set(rightBase.x - 0.12 * lift, rightBase.y, rightBase.z + 2.45 * lift + shimmer);
+    // 2026/12/03(第14弾 di): 両腕を前に出す形に直した。以前は z を左右に ±2.45(約140°)回して
+    // いたので、腕が胴体を突き抜けて食い込んでいた。x を -1.15(前に上げる)にし、
+    // z は外側へ少しだけ開く(左+0.28・右-0.28)ので、腕は体の前で開いた姿勢になる。
+    // x のマイナスが「前に上げる」向きなのは、料理の「さし出す」動き(island-stage.ts)や
+    // ムキムキマンの金づち振り(island-scene.ts)と同じ向き。
+    u.armL.rotation.set(leftBase.x - 1.15 * lift, leftBase.y, leftBase.z + 0.28 * lift + shimmer);
+    u.armR.rotation.set(rightBase.x - 1.15 * lift, rightBase.y, rightBase.z - 0.28 * lift - shimmer);
     model.rotation.z = bodyBaseZ + Math.sin(t * Math.PI) * 0.035;
 
     if (t >= 1) {
@@ -1167,8 +1202,8 @@ function playSpringHealMotion(): void {
 
 function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
-  spot.promptOpen = true;
-  openConfirmDialog({
+  // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる(扉と同じ理由)。
+  const opened = openConfirmDialog({
     message: 'いやしのいずみで やすんで なかま全員のHP/MPを 回復しますか？',
     yesLabel: 'やすむ',
     noLabel: 'やめる',
@@ -1191,6 +1226,7 @@ function showHealSpotConfirm(spot: any) {
       pendingHealSpot = null;
     },
   });
+  if (opened) spot.promptOpen = true;
 }
 
 /* ---------------------------------------------------------
@@ -1300,7 +1336,17 @@ if (btnTitleContinue) {
   btnTitleContinue.addEventListener('click', () => {
     if (btnTitleContinue.disabled) return;
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
-    if (typeof loadGame === 'function') loadGame(false);
+    // 2026/12/03 修正(バグ修正の弾・S1): loadGame() が false を返したら島に入らない。
+    // 壊れたセーブで真っさらな島に入ると、次のセーブで壊れたセーブとバックアップを
+    // 上書きしてしまう。バックアップからの復元を案内して、タイトル画面に留まる。
+    if (typeof loadGame === 'function') {
+      const loaded = loadGame(false);
+      if (!loaded) {
+        if (typeof window.tryRestoreSaveBackup === 'function') window.tryRestoreSaveBackup();
+        else if (typeof showToast === 'function') showToast('セーブデータを よめませんでした…');
+        return;
+      }
+    }
     closeTitleScreen();
     if (typeof openIslandOverlay === 'function') openIslandOverlay();
   });

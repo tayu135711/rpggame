@@ -215,7 +215,7 @@ function buildWaterEcho() {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
   [-0.1, 0.1].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMat);
-    eye.position.set(ex, 0.72, 0.32);
+    eye.position.set(ex, 0.72, 0.13); // 2026/12/03 修正(du): 円錐の表面(z=0.12)の前に出す
     g.add(eye);
   });
 
@@ -262,7 +262,7 @@ function buildSeaSpirit() {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.13, 0.13].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat);
-    eye.position.set(ex, 1.15, 0.42);
+    eye.position.set(ex, 1.15, 0.17); // 2026/12/03 修正(du): 円錐の表面(z=0.165)の前に出す
     g.add(eye);
   });
 

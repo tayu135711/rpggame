@@ -24,7 +24,7 @@ test('回り込み地点はプレイヤーの左右に分かれる', () => {
 
 test('正面攻撃の予告中に別個体を連携役へ割り当てる', () => {
   assert.match(src, /const coordinatingLeader = eventGardenFoes\.find\(f => f\.alive && f\.m === 1/);
-  assert.match(src, /const flankers = eventGardenFoes\.filter\(f => f\.alive && f !== coordinatingLeader && f\.m === 0 && f\.coordinationCooldown <= 0\)/);
+  assert.match(src, /const flankers = eventGardenFoes\.filter\(f => f\.alive && f !== coordinatingLeader && f\.m === 0 && f\.coordinationCooldown <= 0 && !f\.flees\)/);
   assert.match(src, /flanker\.m = 3/);
 });
 
@@ -42,7 +42,7 @@ test('同時に回り込む敵はリーダー1体につき最大1体で、再連
 });
 
 test('連携クールダウン中の敵は次の回り込み役に再選出されない', () => {
-  assert.match(src, /const flankers = eventGardenFoes\.filter\(f => f\.alive && f !== coordinatingLeader && f\.m === 0 && f\.coordinationCooldown <= 0\)/);
+  assert.match(src, /const flankers = eventGardenFoes\.filter\(f => f\.alive && f !== coordinatingLeader && f\.m === 0 && f\.coordinationCooldown <= 0 && !f\.flees\)/);
 });
 
 test('連携中の敵は色と向きで回り込み状態を識別できる', () => {

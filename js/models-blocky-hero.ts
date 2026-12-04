@@ -226,7 +226,7 @@ function makeBlockyBodyTexture(headTex: any, bodyTex: any, cacheKey: string): an
         const w = (img && img.width) || 1024, h = (img && img.height) || 1024;
         const canvas = document.createElement('canvas');
         canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true } as any);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true } as any) as CanvasRenderingContext2D | null;
         ctx!.drawImage(img, 0, 0);
         return { canvas, ctx: ctx!, w, h };
       };

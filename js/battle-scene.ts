@@ -137,6 +137,8 @@ if (typeof (window as any).gameRuntime !== 'undefined') {
   battleRenderer.domElement.addEventListener('webglcontextrestored', () => {
     if (typeof (window as any).gameRuntime.handleWebglContextRestored === 'function') (window as any).gameRuntime.handleWebglContextRestored();
   });
+  // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
+  if (typeof (window as any).gameRuntime.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('戦闘', battleRenderer.domElement);
 }
 // Three.js r128互換の色管理。キャラの肌・食べ物系の彩度を自然に保つ。
 // 2026/09/30 修正: 島・フィールドと同じく、トーンマッピング+sRGB出力の二重適用による白っぽさを解消
@@ -192,6 +194,8 @@ interface BattleObject3DLike {
   userData: Record<string, any>;
   visible: boolean;
   add(...children: any[]): void;
+  remove(...children: any[]): void;
+  geometry?: any;
   traverse(callback: (object: BattleObject3DLike) => void): void;
 }
 
@@ -296,6 +300,7 @@ interface BattleEnemy {
   isGuardBoss?: boolean;
   isSummoned?: boolean;
   isDiscountSticker?: boolean;
+  discountTier?: '30' | '50'; // 値引きシールの種類(3割引き/半額)。2026/12/03 追加
   isExBoss?: boolean;
   exIdx?: number;
   mesh?: any;
@@ -305,7 +310,26 @@ interface BattleEnemy {
   bound?: boolean;
   stunTurns?: number;
   isMimic?: boolean;
+  isSillyMimic?: boolean; // 2026/12/03 追加(db): あほなミミック
   summonUsed?: boolean;
+  // 2026/12/03 追加(da): 召喚の回数・分身・新しい状態異常(こんらん/おこり/にらみ)。
+  // summonCount: この戦闘で仲間を呼んだ回数(上限 BOSS_SUMMON_MAX)。
+  // cloneCount: この戦闘で分身を出した回数(上限 BOSS_CLONE_MAX)。
+  // isClone: 分身(本体のコピーでHP少なめ)。cloneOf: 分身元の本体。
+  // isMukimukiChallenge: ムキムキマン挑戦の1対1ボス戦の敵。
+  // ultimateCharged: 前ターンに必殺技をためた(次ターン確定で必殺技を使う)。
+  // ultimateCooldown: 必殺技のクールダウン(ターンの開始時に1減る。0より大きい間はためない)。
+  ultimateCharged?: boolean;
+  ultimateCooldown?: number;
+  summonCount?: number;
+  cloneCount?: number;
+  isClone?: boolean;
+  cloneOf?: BattleEnemy;
+  isMukimukiChallenge?: boolean;
+  confuseTurns?: number;
+  angerTurns?: number;
+  angerAtkMult?: number;
+  glareTurns?: number;
   // 2026/09/08 追加: 仲間になったボスが「毒/やけど」必殺技を使った際、敵側に付与する継続ダメージ状態
   dotTurns?: number;
   dotPctPerTurn?: number;
@@ -319,6 +343,9 @@ interface BattleEnemy {
   // 2026/09/09 追加: 仲間になったボスの「すばやさダウン」必殺技用
   spdBuffMult?: number;
   spdBuffTurns?: number;
+  // 2026/12/03 追加(小バグB9): 敵の会心バフ(表示・ターン経過で参照)。今まで型に無かった。
+  critBuffPct?: number;
+  critBuffTurns?: number;
   [key: string]: unknown;
 }
 
@@ -327,6 +354,7 @@ interface BattleState {
   targetIdx: number;
   isLockedOn: boolean;
   forkUsesRemaining?: number; // 2026/09/11 追加: 「魔法のフォーク」の1バトルあたりの残り使用回数
+  faintedEnemies?: BattleEnemy[]; // 2026/12/04 追加(eb): 光復活の対象プール(たおれたザコの控え)
 }
 
 let battleBgGroup: any = null;
@@ -1223,6 +1251,10 @@ function getStatusOverheadEmoji(entity: any): string | null {
   if (!entity) return null;
   if ((entity.dotTurns || 0) > 0) return (entity.dotLabel === 'やけど') ? '🔥' : '☠️';
   if (entity.bound) return '💤';
+  // 2026/12/03 追加(da): こんらん・おこり・にらみの頭上アイコン(行動に直結するので優先的に出す)。
+  if ((entity.confuseTurns || 0) > 0) return '🌀';
+  if ((entity.glareTurns || 0) > 0) return '👁️';
+  if ((entity.angerTurns || 0) > 0) return '💢';
   if ((entity.atkDebuffTurns || 0) > 0) return '🔻';
   if ((entity.defBuffTurns || 0) > 0 && (entity.defBuffMult ?? 1) > 1) return '🛡️';
   if ((entity.spdBuffTurns || 0) > 0 && (entity.spdBuffMult ?? 1) < 1) return '💨';
@@ -1361,6 +1393,26 @@ function getEnemyLayout(count: number): { x: number; z: number }[] {
  */
 function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
   if (seedEnemy.isBoss) return [seedEnemy];
+  // 2026/12/03 追加(df): 迷宮のトレーナー戦は、指定したパーティ(違う種類の敵)で出す。
+  // trainerParty は型の配列(先頭が seedEnemy.type と同じ)。勝利フラグ類は全員に付ける
+  // (最後に倒されたのがどの敵でも、勝利処理の分岐が働くようにする)。
+  if (Array.isArray((seedEnemy as any).trainerParty) && (seedEnemy as any).trainerParty.length > 0) {
+    const partyTypes = (seedEnemy as any).trainerParty;
+    const trainerGroup = [seedEnemy];
+    for (let i = 1; i < partyTypes.length; i++) {
+      const type = partyTypes[i];
+      const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+      trainerGroup.push({ type, hp: scaledHp, maxHp: scaledHp,
+        alive: true, isBoss: false, mesh: null,
+        isTrainerBattle: true,
+        trainerKey: (seedEnemy as any).trainerKey,
+        trainerName: (seedEnemy as any).trainerName,
+        trainerWinLines: (seedEnemy as any).trainerWinLines,
+        atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+      } as BattleEnemy);
+    }
+    return trainerGroup;
+  }
   // ステージ固有のイベント敵は、通常のランダム増援ではなく指定数の同じ敵で出す。
   if (typeof (seedEnemy as any).eventGroupSize === 'number') {
     const count = Math.max(1, Math.floor((seedEnemy as any).eventGroupSize));
@@ -1574,10 +1626,16 @@ function weaponKindForName(name: string): string | null {
 //   'none' … 手足なし(粒の集まり・とげ球・輪っかなど、付けると不自然なもの)
 // 名前で判定するので、進化形(金いくらの大群など)も同じ扱いになる。
 // いくらの大群はユーザーの指定で絶対に手足なし。
+// 2026/12/03 見直し(dg):
+//   ・妖精は羽で浮いているので 'arms'(ぶどう妖精トリオ。足を付けると浮遊感が壊れる)。
+//   ・するめんは触手が脚がわりなので 'none'(触手のほかに足を付けると不自然)。
+//   ・モデル内蔵の手足があるキャラ(大福おばけの腕、パイナップル鎧武者・マスクメロン将軍・
+//     カニ衛兵隊長・カニロードの脚)は、ビルダー側で userData.armL/armR/legL/legR に
+//     登録してあるので、ensureModelArmNodes は重ねて付けない(トレーナーモデルと同じ決まり)。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
-  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身/.test(n)) return 'none';
-  if (/スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり/.test(n)) return 'arms';
+  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
+  if (/スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
 }
 
@@ -1719,6 +1777,10 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
 // ============================================================
 let battlePrewarmStage: number | null = null;
 let battlePrewarmTimer: any = null;
+// 2026/12/03 追加(dc): 先読みが最後まで完了したステージ。戦闘開始時のローディングを
+// 出すかどうかの判断に使う(完了していれば速いので出さない)。途中で戦闘が始まって
+// 中断された場合は立たない。
+let battlePrewarmDoneStage: number | null = null;
 
 /** そのステージの戦闘で出る可能性のある敵の ENEMY_TYPES インデックス一覧 */
 function battlePrewarmTypeIndices(stageNo: number): number[] {
@@ -1758,6 +1820,7 @@ function prewarmBattleForStage(stageNo: number): void {
     if ((window as any).isRoomBattlePresentationActive) return; // 対戦中もしない
     if (battlePrewarmStage === stageNo) return; // このステージは先読み済み(または実行中)
     battlePrewarmStage = stageNo;
+    battlePrewarmDoneStage = null; // 新しいステージの先読みが始まるので完了フラグを落とす
     cancelBattlePrewarm();
 
     // 背景画像があるステージ(ステージ9)は、画像テクスチャも先に読み込んでおく
@@ -1830,6 +1893,7 @@ function prewarmBattleForStage(stageNo: number): void {
       try {
         if (battleComposer && typeof battleComposer.render === 'function') battleComposer.render();
       } catch (e) { /* 同上 */ }
+      battlePrewarmDoneStage = stageNo; // 2026/12/03 追加(dc): 先読み完了。戦闘開始時のローディングを出さなくてよい。
       cleanupWarmModels();
     };
     const stepPrewarm = (): void => {
@@ -1855,6 +1919,13 @@ function prewarmBattleForStage(stageNo: number): void {
 }
 (window as any).prewarmBattleForStage = prewarmBattleForStage;
 (window as any).cancelBattlePrewarm = cancelBattlePrewarm;
+
+// 2026/12/03 追加(dc): そのステージの戦闘の先読みが完了しているか(戦闘開始時の
+// ローディングを出すかどうかの判断に使う)。
+function isBattlePrewarmedForStage(stageNo: number | null): boolean {
+  return battlePrewarmDoneStage === stageNo;
+}
+(window as any).isBattlePrewarmedForStage = isBattlePrewarmedForStage;
 
 function placeBattleModels(): void {
   clearBattleModels();
@@ -2175,32 +2246,6 @@ window.setRoomBattleBackground = setRoomBattleBackground;
    ロックオン演出 (2026/07/28 追加)
 --------------------------------------------------------- */
 let lockOnReticle: any = null;
-let lockOnReticleTrackedMesh: any = null; // 2026/09/16 追加: ターゲット切り替え検出用
-let lockOnReacquireAt = 0;                // 2026/09/16 追加: 切り替わった瞬間の演出タイミング
-
-/**
- * ロックオン表示 (2026/10/20 作り直し)。以前は赤い枠のスプライト1枚をくるくる回すだけで、安っぽく見えた。
- * 3つの層で「狙っている」ことを見せる:
- *   ① 四隅の枠   … 捕捉した瞬間に大きな枠がぎゅっと絞り込まれる(回転はしない。ゆっくり脈打つ)
- *   ② 頭上の▼    … 上下にゆれる目印。遠くからでも誰が狙われているか分かる
- *   ③ 足元の光る輪 … 地面に、ゆっくり回る点線の輪。総攻撃中は速く回って脈打つ
- * 色は常に赤で、属性色とは分離する。
- */
-function makeLockOnTexture(draw: (ctx: CanvasRenderingContext2D, size: number) => void, size: number = 128): any {
-  const canvas = document.createElement('canvas');
-  canvas.width = size; canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) draw(ctx, size);
-  return new THREE.CanvasTexture(canvas);
-}
-
-function buildLockOnReticleSprite(): any {
-  // 2026/10/29: 赤いロックオン枠(四隅のL字・頭上の逆三角・足元のリング)は
-  // 画面の視認性を損ねるため完全廃止。空のGroupを返し、描画しない。
-  const group: any = new THREE.Group();
-  group.visible = false;
-  return group;
-}
 
 /** 現在ターゲット中の敵の頭上にロックオン枠を表示・追従・回転させる (現在は背景演出の更新のみ行い、レティクルは描画しない) */
 function updateLockOnReticle(): void {
@@ -2321,7 +2366,12 @@ function triggerSkillBurst(element: string): void {
 function showSkillBanner(name: string, element: string): void {
   if (!skillBannerEl || !skillBannerTextEl) return;
   // 2026/12/02 追加(戦闘の刷新B): 次の技名バナーが出たら、前の技の中央の結果表示は消す
-  if (typeof window.hideBattleResultCentered === 'function') window.hideBattleResultCentered();
+  // 2026/12/03 修正(dw): ただし表示中の kind が 'bossline'(第2形態のセリフ)の場合は消さない。
+  // セリフは 2.5秒表示するため、バナーが出ても最後まで読めるようにする。
+  const resultDisplayEl = document.getElementById('battle-result-display');
+  if (typeof window.hideBattleResultCentered === 'function' && resultDisplayEl?.dataset.kind !== 'bossline') {
+    window.hideBattleResultCentered();
+  }
   const elemColors = window.ELEMENT_EFFECT_COLORS || {};
   const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillBannerEl.style.setProperty('--skill-color', color);
@@ -2342,6 +2392,8 @@ function showSkillBanner(name: string, element: string): void {
 const skillCutinEl     = document.getElementById('skill-cutin');
 const skillCutinArtEl  = document.getElementById('skill-cutin-art');
 const skillCutinNameEl = document.getElementById('skill-cutin-name-text');
+const skillCutinWhoEl  = document.getElementById('skill-cutin-who');
+const skillCutinWhoTextEl = document.getElementById('skill-cutin-who-text');
 
 function triggerSkillCutIn(fighter: any, name: string, element: string, big: boolean = false): void {
   if (!skillCutinEl || !skillCutinArtEl || !skillCutinNameEl) return;
@@ -2359,10 +2411,30 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   }
   skillCutinArtEl.style.backgroundImage = iconUrl ? `url(${iconUrl})` : 'none';
   skillCutinNameEl.textContent = name;
-  skillCutinEl.classList.remove('show', 'big');
+  // 2026/12/03 追加(dw): しっかり版。敵ボス(.typeを持ち.equipsを持たない)のときだけ
+  // ボス名を出して右から、味方のときはボス名を隠して左から。第2形態はさらに派手に。
+  const isBoss = !!(fighter && !fighter.equips && fighter.type);
+  const isPhase2 = !!fighter?.isPhase2;
+  if (skillCutinWhoEl && skillCutinWhoTextEl) {
+    if (isBoss) {
+      skillCutinWhoTextEl.textContent = String(fighter.type?.name || '');
+      skillCutinWhoEl.style.display = '';
+    } else {
+      skillCutinWhoTextEl.textContent = '';
+      skillCutinWhoEl.style.display = 'none';
+    }
+  }
+  skillCutinEl.classList.remove('show', 'big', 'boss', 'phase2');
   void skillCutinEl.offsetWidth; // reflow でアニメーションを再スタートさせる
   if (big) skillCutinEl.classList.add('big');
+  if (isBoss) skillCutinEl.classList.add('boss');
+  if (isPhase2) skillCutinEl.classList.add('phase2');
   skillCutinEl.classList.add('show');
+  // 2026/12/03 追加(dw): 画面フラッシュ＋軽い振動＋専用SE(既存の SFX.hitBig() を流用)。
+  // 第2形態は少し強くする。どれも typeof ガード付き。
+  if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(color, isPhase2 ? 0.6 : 0.45);
+  if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(isPhase2 ? 0.2 : 0.12);
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
 }
 
 window.battleCanvas = battleCanvas;
@@ -2385,6 +2457,10 @@ window.getEnemyLayout = getEnemyLayout;
 window.buildEncounterGroup = buildEncounterGroup;
 window.clearBattleModels = clearBattleModels;
 window.placeBattleModels = placeBattleModels;
+// 2026/12/03 追加(dg): 手足の方針をフィールド・図鑑でも使うための公開。
+// フィールド(maze-generate.ts)と図鑑(island-dex.ts)は実行時に呼ぶので、読み込み順は問わない。
+window.limbPolicyFor = limbPolicyFor;
+window.ensureModelArmNodes = ensureModelArmNodes;
 window.updateLockOnReticle = updateLockOnReticle;
 window.showDamagePopup = showDamagePopup;
 window.showAreaDamageSummary = showAreaDamageSummary;

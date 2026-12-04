@@ -18,17 +18,76 @@ interface DecorationItemDef {
   key: string;
   label: string;
   build: () => any;
+  /** ピッカー・お店で見せる絵文字アイコン */
+  icon: string;
+  /** どうぐやでの値段(コイン)。0=どうぐやでは売らない(宝箱・ダイヤショップなどの限定品) */
+  price: number;
+  /** テーマ(ピッカーでグループ分けして見せる) */
+  theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
+  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'festival'=おまつりスタンプ、'harvest'=実り交換 */
+  source: 'shop' | 'chest' | 'diamond' | 'festival' | 'harvest' | 'rush';
+  /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
+  starter: boolean;
 }
 const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
-  { key: 'bench',     label: 'ベンチ',       build: () => buildBench() },
-  { key: 'flowerbed', label: '花だん',       build: () => buildFlowerBed([0xe85a5a, 0xf2a6c6, 0xffd166][Math.floor(Math.random() * 3)]) },
-  { key: 'lantern',   label: 'とうろう',     build: () => buildStoneLantern() },
+  { key: 'bench',     label: 'ベンチ',       build: () => buildBench(),     icon: '🪑', price: 30, theme: '自然', source: 'shop', starter: true },
+  { key: 'flowerbed', label: '花だん',       build: () => buildFlowerBed([0xe85a5a, 0xf2a6c6, 0xffd166][Math.floor(Math.random() * 3)]), icon: '🌷', price: 30, theme: '自然', source: 'shop', starter: true },
+  { key: 'lantern',   label: 'とうろう',     build: () => buildStoneLantern(), icon: '🏮', price: 30, theme: '和風', source: 'shop', starter: true },
   // 2026/09/01 追加: デコ部屋+既存プロップ流用で3種追加、かざれる種類を7種に拡大
-  { key: 'cottage',   label: 'デコ部屋',     build: () => buildDecoCottage() },
-  { key: 'lamppost',  label: 'がいとう',     build: () => buildLamppost() },
-  { key: 'parasol',   label: 'パラソル席',   build: () => buildParasolTable([0xe85a5a, 0x4a9ac9, 0xffd166][Math.floor(Math.random() * 3)]) },
-  { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack() },
+  { key: 'cottage',   label: 'デコ部屋',     build: () => buildDecoCottage(), icon: '🏠', price: 30, theme: 'お菓子', source: 'shop', starter: true },
+  { key: 'lamppost',  label: 'がいとう',     build: () => buildLamppost(),  icon: '💡', price: 30, theme: '和風', source: 'shop', starter: true },
+  { key: 'parasol',   label: 'パラソル席',   build: () => buildParasolTable([0xe85a5a, 0x4a9ac9, 0xffd166][Math.floor(Math.random() * 3)]), icon: '⛱️', price: 30, theme: '海', source: 'shop', starter: true },
+  { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack(), icon: '📦', price: 30, theme: '海', source: 'shop', starter: true },
+  // 2026/12/03 追加(cz・デコレ刷新): 既存モデル流用で10種追加、かざれる種類を17種に拡大。
+  // どうぐやで買える6種(50〜100コイン)、宝箱だけのレア家具3種、ダイヤショップ限定1種。
+  { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false },
+  { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false },
+  { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false },
+  { key: 'fallenlog',   label: '倒木',         build: () => buildFallenLogProp(),  icon: '🪵', price: 50, theme: '自然', source: 'shop', starter: false },
+  { key: 'signboard',   label: '看板',         build: () => buildSignboard('くうたび'), icon: '🪧', price: 60, theme: '和風', source: 'shop', starter: false },
+  { key: 'dryingnet',   label: '干し網',       build: () => buildDryingNet(),      icon: '🎣', price: 70, theme: '海',   source: 'shop', starter: false },
+  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'chest', starter: false },
+  { key: 'candycane',   label: 'キャンディケーン', build: () => buildCandyCaneProp(), icon: '🍬', price: 0, theme: 'お菓子', source: 'chest', starter: false },
+  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'chest', starter: false },
+  // ウィルオウィスプは人魂の光だけのモデルなので、地面に置くと半分埋まって見える。
+  // 浮かせたラッパーに入れて、ほたるのように空中で光る家具にする。
+  { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'diamond', starter: false },
+  // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ限定の家具。マイルストーン(5連勝・EX制覇)でもらえる。
+  // 「全種類集めた」マイルストーンの対象にも入る(宝箱レア・ダイヤ限定と同じ扱い)。
+  { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'rush', starter: false },
 ];
+
+/** ピッカーでテーマ別に並べる順番 */
+const DECORATION_THEME_ORDER: Array<DecorationItemDef['theme']> = ['自然', '和風', '海', 'お菓子', 'ふしぎ'];
+
+/** 家具の種類から定義を引く(宝箱・スタンプ・実り交換など、他ファイルからの付与で使う) */
+function getDecorationItemDef(itemKey: string): DecorationItemDef | undefined {
+  return DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
+}
+window.getDecorationItemDef = getDecorationItemDef;
+
+/** 家具を在庫に足す(宝箱・スタンプ・実り交換・ダイヤショップからの付与で使う)。成功したら true */
+function grantDecorationItem(itemKey: string, count: number = 1): boolean {
+  const def = getDecorationItemDef(itemKey);
+  if (!def) return false;
+  decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) + count;
+  if (typeof checkDecorationCollectionMilestones === 'function') checkDecorationCollectionMilestones();
+  return true;
+}
+window.grantDecorationItem = grantDecorationItem;
+
+/** ピッカーで所持数0の種類に付ける、入手方法のヒント */
+function getDecorationSourceHint(def: DecorationItemDef): string {
+  switch (def.source) {
+    case 'shop': return 'どうぐやで買えるよ';
+    case 'chest': return 'ステージの宝箱から出るよ';
+    case 'diamond': return 'ダイヤショップ限定だよ';
+    case 'festival': return 'おまつりのスタンプでもらえるよ';
+    case 'harvest': return '実り交換でもらえるよ';
+    case 'rush': return 'ボスラッシュのマイルストーンでもらえるよ';
+    default: return '';
+  }
+}
 
 // 見た目の大きさに合わせた歩行障害物半径。全家具を同じ半径にすると、
 // デコ部屋やパラソルのような大きい家具で通り抜けたり、小物の周りで
@@ -36,13 +95,18 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
 const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25,
   lamppost: 0.48, parasol: 1.05, cratebuoy: 0.72,
+  // 2026/12/03 追加(cz): 新家具10種の半径。干し網(幅2.4)・倒木は横に長いので大きめ。
+  palmtree: 0.55, rock: 0.6, berrybush: 0.7, fallenlog: 0.9, signboard: 0.5,
+  dryingnet: 1.0, cupcake: 0.55, candycane: 0.45, glowmushroom: 0.6, willowisp: 0.5,
+  // 2026/12/03 追加(dn・ボスラッシュ): トロフィー(台座つきで小さいので0.55)。
+  trophy: 0.55,
 };
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
 }
 
 /** 飾り付けスポット(固定位置)。フェーズB/Cで新しく開ける帯の中に置き、既存の建物・木・桟橋とは重ならない角度・半径を選んである */
-interface DecorationSlot { id: string; x: number; z: number; minPhase: 'B' | 'C'; label: string; }
+interface DecorationSlot { id: string; x: number; z: number; minPhase: 'B' | 'C' | 'D' | 'E' | 'F'; label: string; }
 function slotPos(deg: number, radius: number): { x: number; z: number } {
   const rad = deg * Math.PI / 180;
   return { x: Math.sin(rad) * radius, z: Math.cos(rad) * radius };
@@ -59,10 +123,27 @@ const DECORATION_SLOTS: DecorationSlot[] = [
   // 2026/10/08 変更: 210°→222°。港を島の左奥(約203°)へ移したため、210°だと桟橋の通路(幅±0.9)とほぼ重なる
   //   (中心線から約1.5しか離れていない)。222°なら通路から約4離れる。置いてある飾りは、このスロットの位置に追従して動く
   { id: 'decoC3', ...slotPos(222, 12.2), minPhase: 'C', label: '外周スポット(北西)' },
+  // 2026/12/03 追加(島の拡張D): 拡張Dの外周(半径13.9)に3か所。既存スポット・建物・
+  // 桟橋のあき(港190〜216°・釣り桟橋300〜326°)・フェーズCのランドマーク(見晴らし台270°・
+  // 感謝の広場0°)と重ならない角度を選んである。既存スポットとの最小間隔は約4.8
+  // (decoD2とdecoC1)。minPhase 'D' はステージ進行ではなく拡張Dの購入
+  // (islandExpansionLevel>=1)で解放される。
+  { id: 'decoD1', ...slotPos(30, 13.9),  minPhase: 'D', label: '外周スポット(南東)' },
+  { id: 'decoD2', ...slotPos(130, 13.9), minPhase: 'D', label: '外周スポット(北東)' },
+  { id: 'decoD3', ...slotPos(250, 13.9), minPhase: 'D', label: '外周スポット(北西)' },
+  // 2026/12/03 追加(島の拡張E・F): Eは南の浜辺(半径15.0)、Fは夕日の入り江(半径16.2)に3か所ずつ。
+  // 港のあき(190〜216°)・釣り桟橋のあき(300〜326°)と、既存スポット・建物・ランドマークと
+  // 重ならない角度を選んである。EのスポットはDのスポットから約8以上、FはEから約8以上離れている。
+  { id: 'decoE1', ...slotPos(75, 15.0),  minPhase: 'E', label: '浜辺スポット(南東)' },
+  { id: 'decoE2', ...slotPos(165, 15.0), minPhase: 'E', label: '浜辺スポット(北東)' },
+  { id: 'decoE3', ...slotPos(285, 15.0), minPhase: 'E', label: '浜辺スポット(北西)' },
+  { id: 'decoF1', ...slotPos(15, 16.2),  minPhase: 'F', label: '入り江スポット(南東)' },
+  { id: 'decoF2', ...slotPos(105, 16.2), minPhase: 'F', label: '入り江スポット(北東)' },
+  { id: 'decoF3', ...slotPos(225, 16.2), minPhase: 'F', label: '入り江スポット(北西)' },
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
-var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0 };
+var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
@@ -71,8 +152,23 @@ var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 interface FreeDecorationPlacement { id: string; itemKey: string; x: number; z: number; rotation: number; }
 var freeDecorations: FreeDecorationPlacement[] = [];        // じゆう配置の記録
 var placedDecorationRotations: Record<string, number> = {}; // slotId -> 設置時に決めた向き
-// じゆう配置の上限。固定スポット7か所とは別枠で、描画負荷が増えすぎない範囲に留める
-const FREE_DECORATION_MAX = 20;
+// じゆう配置の上限。固定スポット10か所とは別枠で、描画負荷が増えすぎない範囲に留める
+// 2026/12/03 変更(cz・デコレ刷新): 基本20→25に増やす。拡張Dのボーナス+5と合わせて、拡張済みなら30になる。
+const FREE_DECORATION_MAX = 25;
+// 2026/12/03 追加(島の拡張D): 拡張Dを買うと、じゆう配置の上限が+5される。
+// 上限の判定はすべてこの関数経由で行い、基本値20そのものは変えない。
+function getFreeDecorationMax(): number {
+  const level = (typeof getIslandExpansionLevel === 'function') ? getIslandExpansionLevel() : 0;
+  const bonusD = (typeof FREE_DECORATION_MAX_EXPANSION_D_BONUS !== 'undefined') ? FREE_DECORATION_MAX_EXPANSION_D_BONUS : 5;
+  const bonusE = (typeof FREE_DECORATION_MAX_EXPANSION_E_BONUS !== 'undefined') ? FREE_DECORATION_MAX_EXPANSION_E_BONUS : 5;
+  const bonusF = (typeof FREE_DECORATION_MAX_EXPANSION_F_BONUS !== 'undefined') ? FREE_DECORATION_MAX_EXPANSION_F_BONUS : 5;
+  let bonus = 0;
+  if (level >= 1) bonus += bonusD;
+  if (level >= 2) bonus += bonusE;
+  if (level >= 3) bonus += bonusF;
+  return FREE_DECORATION_MAX + bonus;
+}
+window.getFreeDecorationMax = getFreeDecorationMax;
 let decorationModeActive = false;
 
 // ランタイムのThree.jsオブジェクト参照(セーブしない。ロード後はrebuildIslandDecorationsFromStateで作り直す)
@@ -124,7 +220,10 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: -6.5, z: -2.6, radius: 1.65 },
   { x: 6.5, z: -2.6, radius: 1.65 },
   { x: 0, z: -6.6, radius: 1.5 },
+  { x: 7.0, z: 1.2, radius: 1.5 }, // たい肥の丘(畑)。island-compost.ts の COMPOST_HILL_POS と同じ座標(変更時は両方直すこと)
   { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
+  { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, radius: 0.9 }, // ムキムキマン (2026/12/03 追加)
+  { x: KINAKO_POS.x, z: KINAKO_POS.z, radius: 0.9 }, // きなこ (2026/12/04 追加・ed)。island-scene.ts の KINAKO_POS と同じ座標
   { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
 ];
 
@@ -267,8 +366,8 @@ window.updateDecorationEditorCamera = updateDecorationEditorCamera;
  * 上限に達している場合は理由を伝えて true(タップを消費した扱い)を返す。
  */
 function tryStartFreeDecorationPlacement(x: number, z: number): boolean {
-  if (freeDecorations.length >= FREE_DECORATION_MAX) {
-    if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${FREE_DECORATION_MAX}こまでだよ`);
+  if (freeDecorations.length >= getFreeDecorationMax()) {
+    if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${getFreeDecorationMax()}こまでだよ`);
     return true;
   }
   const minRadius = Math.min(...DECORATION_ITEM_DEFS.map(def => getDecorationObstacleRadius(def.key)));
@@ -450,9 +549,15 @@ function buildDecorationSlotMarker(): any {
   return g;
 }
 
-function isPhaseReached(minPhase: 'B' | 'C', clearedStages: number): boolean {
+function isPhaseReached(minPhase: 'B' | 'C' | 'D' | 'E' | 'F', clearedStages: number): boolean {
   if (minPhase === 'B') return clearedStages >= DECORATION_UNLOCK_MILESTONE_B;
-  return clearedStages >= DECORATION_UNLOCK_MILESTONE_C;
+  if (minPhase === 'C') return clearedStages >= DECORATION_UNLOCK_MILESTONE_C;
+  // 2026/12/03 追加(島の拡張D): 'D' はステージ進行ではなく拡張Dの購入で解放
+  // 2026/12/03 追加(島の拡張E・F): 'E' は拡張E、'F' は拡張Fの購入で解放
+  const level = (typeof getIslandExpansionLevel === 'function') ? getIslandExpansionLevel() : 0;
+  if (minPhase === 'D') return level >= 1;
+  if (minPhase === 'E') return level >= 2;
+  return level >= 3;
 }
 
 /**
@@ -473,9 +578,12 @@ function grantDecorationRewardIfDue(flagName: string, milestone: number): void {
   const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
   if (cleared < milestone) return;
   (storyFlags as any)[flagName] = true;
-  const alreadyHasAll = DECORATION_ITEM_DEFS.every(def => (decorationInventory[def.key] || 0) > 0);
+  // 2026/12/03 変更(cz): 報酬は最初の7種(starter)だけ。新家具(宝箱・ダイヤショップ限定など)まで
+  // ここで配ってしまうと、入手ルートの意味がなくなる。
+  const starterDefs = DECORATION_ITEM_DEFS.filter(def => def.starter);
+  const alreadyHasAll = starterDefs.every(def => hasDecorationKind(def.key));
   if (!alreadyHasAll) {
-    DECORATION_ITEM_DEFS.forEach(def => {
+    starterDefs.forEach(def => {
       decorationInventory[def.key] = (decorationInventory[def.key] || 0) + 1;
     });
     if (typeof showToast === 'function') {
@@ -610,18 +718,30 @@ function onIslandPhaseChanged(newRadius: number): void {
 window.onIslandPhaseChanged = onIslandPhaseChanged;
 
 /**
- * 「7種類ぜんぶ集めた」「7ヶ所ぜんぶ飾った」を一度きりの達成トーストにする (2026/09/01 追加)。
+ * 「全種類集めた」「全ヶ所飾った」を一度きりの達成トーストにする (2026/09/01 追加)。
  * 図鑑のコンプリートや回廊クイズの完全クリアなど、このゲーム随所にある「集める達成感」の
  * 文法にデコレーションも合わせるための対応。既存のstoryFlags(一度きり演出フラグ)に相乗りする。
+ * 2026/12/03 変更(cz): 種類数が7→17に増えたので、トーストの種類数は動的に出す。
  */
+/** 種類を「持っている」と数える判定 (2026/12/03 修正・小バグ)。
+ * 在庫だけでなく、固定スポット・じゆう配置に置いたものも数える。
+ * 置いたあと在庫が0になっても「全種類集めた」の判定から漏れないようにする。 */
+function hasDecorationKind(itemKey: string): boolean {
+  if ((decorationInventory[itemKey] || 0) > 0) return true;
+  if (Object.values(placedDecorations).includes(itemKey)) return true;
+  if (freeDecorations.some(rec => rec.itemKey === itemKey)) return true;
+  return false;
+}
+window.hasDecorationKind = hasDecorationKind;
+
 function checkDecorationCollectionMilestones(): void {
   if (typeof storyFlags === 'undefined') return;
 
   if (!storyFlags.seenDecorationAllCollected) {
-    const allCollected = DECORATION_ITEM_DEFS.every(def => (decorationInventory[def.key] || 0) > 0);
+    const allCollected = DECORATION_ITEM_DEFS.every(def => hasDecorationKind(def.key));
     if (allCollected) {
       storyFlags.seenDecorationAllCollected = true;
-      if (typeof showToast === 'function') showToast('かざりもの 7しゅるい ぜんぶ あつめた！ すきな場所にかざろう');
+      if (typeof showToast === 'function') showToast(`かざりもの ${DECORATION_ITEM_DEFS.length}しゅるい ぜんぶ あつめた！ すきな場所にかざろう`);
       if (typeof saveGame === 'function') saveGame(false);
     }
   }
@@ -701,43 +821,69 @@ let decorationPreviewItemKey: string | null = null;
 let decorationPreviewMesh: any = null;
 let decorationPreviewRotation = 0;
 
-function isAnyDecorationUiOpen(): boolean {
-  // 2026/09/01 修正: 「かたづけますか？」確認は汎用ConfirmDialog(confirm-dialog.ts)に
-  // 移行したので、そちらの開閉状態(confirmDialogOpen)を見る。
-  return decorationPickerOpen || (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || decorationPreviewActive;
-}
-
 // 2026/12/03 追加: アイテム選択パネルの対象。スポット設置か、じゆう配置かを持つ。
 let decorationPickerTarget: { kind: 'slot'; slotId: string } | { kind: 'free'; x: number; z: number } | null = null;
 
-/** 所持しているアイテムの一覧ボタンを描画する */
+/**
+ * 所持しているアイテムの一覧ボタンを描画する
+ * 2026/12/03 変更(cz・デコレ刷新): 所持数0の種類もグレー表示で出す(持っていない種類は
+ * 存在自体が見えなかった問題の対応)。テーマ別に見出し付きで並べ、アイコン付きで
+ * 見た目でも選べるようにする。0個の種類をタップすると入手方法のヒントが出る。
+ * 一番下には「どうぐやで買う」ボタン(お店への導線)を付ける。
+ */
 function renderDecorationPickerList(slotId: string): void {
   if (!decorationPickerList) return;
   decorationPickerList.innerHTML = '';
-  const ownedDefs = DECORATION_ITEM_DEFS.filter(def => (decorationInventory[def.key] || 0) > 0);
-  if (ownedDefs.length === 0) {
-    const empty = document.createElement('div');
-    empty.style.fontSize = '12px';
-    empty.style.opacity = '0.8';
-    empty.textContent = 'かざれるアイテムを 持っていないよ';
-    decorationPickerList.appendChild(empty);
-    return;
-  }
-  ownedDefs.forEach(def => {
-    const btn = document.createElement('button');
-    btn.className = 'btn';
-    btn.style.background = 'var(--green)';
-    btn.style.boxShadow = '2px 2px 0 var(--ink)';
-    btn.textContent = `${def.label}（のこり${decorationInventory[def.key]}）`;
-    btn.addEventListener('click', () => {
-      if (decorationPickerTarget && decorationPickerTarget.kind === 'free') {
-        openDecorationFreeRotatePreview(decorationPickerTarget.x, decorationPickerTarget.z, def.key);
+  DECORATION_THEME_ORDER.forEach(theme => {
+    const defs = DECORATION_ITEM_DEFS.filter(def => def.theme === theme);
+    if (defs.length === 0) return;
+    const header = document.createElement('div');
+    header.style.fontSize = '12px';
+    header.style.fontWeight = '700';
+    header.style.opacity = '0.75';
+    header.style.marginTop = '4px';
+    header.textContent = theme;
+    decorationPickerList.appendChild(header);
+    defs.forEach(def => {
+      const owned = decorationInventory[def.key] || 0;
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.style.boxShadow = '2px 2px 0 var(--ink)';
+      if (owned > 0) {
+        btn.style.background = 'var(--green)';
+        btn.textContent = `${def.icon} ${def.label}（のこり${owned}）`;
+        btn.addEventListener('click', () => {
+          if (decorationPickerTarget && decorationPickerTarget.kind === 'free') {
+            openDecorationFreeRotatePreview(decorationPickerTarget.x, decorationPickerTarget.z, def.key);
+          } else {
+            openDecorationRotatePreview(slotId, def.key);
+          }
+        });
       } else {
-        openDecorationRotatePreview(slotId, def.key);
+        // 持っていない種類はグレー表示。タップすると入手方法のヒントが出る。
+        btn.style.background = 'var(--cream)';
+        btn.style.opacity = '0.6';
+        btn.textContent = `${def.icon} ${def.label}（もっていない・${getDecorationSourceHint(def)}）`;
+        btn.addEventListener('click', () => {
+          if (typeof showToast === 'function') showToast(`${def.label}は ${getDecorationSourceHint(def)}`);
+        });
       }
+      decorationPickerList.appendChild(btn);
     });
-    decorationPickerList.appendChild(btn);
   });
+  // お店への導線: どうぐやで買える種類もあるので、ピッカーから直接お店へ行けるようにする
+  const shopBtn = document.createElement('button');
+  shopBtn.className = 'btn';
+  shopBtn.style.background = 'var(--gold)';
+  shopBtn.style.boxShadow = '2px 2px 0 var(--ink)';
+  shopBtn.style.marginTop = '4px';
+  shopBtn.textContent = '🛍️ どうぐやで買う';
+  shopBtn.addEventListener('click', () => {
+    closeDecorationPicker();
+    setDecorationMode(false);
+    if (typeof openItemShop === 'function') openItemShop();
+  });
+  decorationPickerList.appendChild(shopBtn);
 }
 
 function openDecorationPicker(slotId: string): void {
@@ -863,9 +1009,9 @@ function confirmDecorationRotatePreview(): void {
   if (freePoint) {
     // 選んだアイテムの大きさでは置けない場所だった場合は、メッシュを片付けて
     // アイテム選択に戻る(小さい飾りなら置けるかもしれないため)
-    if (freeDecorations.length >= FREE_DECORATION_MAX) {
+    if (freeDecorations.length >= getFreeDecorationMax()) {
       islandScene.remove(mesh);
-      if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${FREE_DECORATION_MAX}こまでだよ`);
+      if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${getFreeDecorationMax()}こまでだよ`);
       return;
     }
     if (!canPlaceFreeDecoration(itemKey, freePoint.x, freePoint.z)) {
@@ -903,6 +1049,13 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   const slot = DECORATION_SLOTS.find(s => s.id === slotId);
   const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
   if (!slot || !itemDef) return;
+  // 2026/12/03 修正(小バグ): フェーズのチェックを付ける。UIからは未解放スポットに
+  // 置けないが、直接呼ばれたときに置けてしまっていた。移動(moveDecorationToSlot)と同じ判定。
+  const cleared = typeof getIslandGrowthStageCount === 'function' ? getIslandGrowthStageCount() : -1;
+  if (!isPhaseReached(slot.minPhase, cleared)) {
+    if (typeof showToast === 'function') showToast('まだ 解放されていないスポットだよ');
+    return;
+  }
 
   decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) - 1;
   placedDecorations[slotId] = itemKey;
@@ -1018,7 +1171,7 @@ function nextFreeDecorationId(): string {
  */
 function placeFreeDecoration(itemKey: string, x: number, z: number, rotation: number, prebuiltMesh?: any): void {
   if ((decorationInventory[itemKey] || 0) <= 0) return;
-  if (freeDecorations.length >= FREE_DECORATION_MAX) return;
+  if (freeDecorations.length >= getFreeDecorationMax()) return;
   if (!canPlaceFreeDecoration(itemKey, x, z)) return;
   const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
   if (!itemDef) return;

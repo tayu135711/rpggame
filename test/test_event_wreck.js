@@ -93,7 +93,7 @@ console.log('\n[難破船のクリア報酬]');
   const ctx = { eventGardenProgress: { wreckClears: 0, claimedWreckMilestones: [] }, updateEventGardenQuestHud() {}, window: win };
   win.window = win;
   vm.createContext(ctx);
-  vm.runInContext(strip(sliceFn(eventSrc, 'scaleCoinForEvent') + sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards')), ctx); // 報酬は章ごとの共通の関数(grantEventChapterRewards)を使う
+  vm.runInContext(strip(sliceFn(eventSrc, 'addEventGardenGrowth') + sliceFn(eventSrc, 'scaleCoinForEvent') + sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards')), ctx); // 報酬は章ごとの共通の関数(grantEventChapterRewards)を使う
   const r1 = ctx.grantEventWreckClearRewards();
   check('1回目: 初回クリア扱いで 1200G・野いちご6・木の実5', r1.firstClear === true && win.coins === 1200 && compost.berries === 6 && compost.nuts === 5, JSON.stringify([win.coins, compost]));
   const r2 = ctx.grantEventWreckClearRewards();

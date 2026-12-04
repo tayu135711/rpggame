@@ -205,11 +205,14 @@ const coreCode = core
   .replace('async function performEnemyActionCore(e: BattleEnemy): Promise<void> {', 'async function performEnemyActionCore(e) {')
   .replace(/\(f: Fighter\)/g, '(f)')
   .replace(/\(en: BattleEnemy\)/g, '(en)')
+  .replace(/\(x: BattleEnemy\)/g, '(x)')
   .replace(/\(window as any\)/g, '(window)')
   .replace(': ElementKey', '')
   .replace('let motionUsed: string;', 'let motionUsed;')
+  .replace('const faintedPool: BattleEnemy[] =', 'const faintedPool =') // 2026/12/04(eb): 光復活の控えプールの型注釈も剥がす
   .replace(' as string', '')
   .replace(/ as any/g, '')
+  .replace(/ as BattleEnemy/g, '') // 2026/12/04 追随(段階4): 段階3(C-1)で入った victim のキャストも剥がす
   .replace(/\]\!/g, ']');
 const enemyCalls = [];
 const enemyMesh = { position: { x: 0, y: 0, z: -2.4 }, userData: { atkAnim: { start: 1000 } } };

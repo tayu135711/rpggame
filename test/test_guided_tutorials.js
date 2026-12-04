@@ -230,7 +230,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     reset(); ev('window.__toasts.length = 0;');
     ev('openShrineQuiz(0);');
     check('1問目: 「こたえ」の並びを指す(2/3)', last() && last().tutorialTarget === '#shrine-quiz-options' && last().tutorialCursorLabel === 'こたえ' && last().tutorialProgress === '2/3', JSON.stringify(last()));
-    check('1問目: ガチャの一言が出る', ev('window.__toasts.join("|")').includes('ガチャ'), ev('window.__toasts.join("|")'));
+    check('1問目: 報酬(コイン)の一言が出る', ev('window.__toasts.join("|")').includes('コイン'), ev('window.__toasts.join("|")'));
     check('指す先(#shrine-quiz-options)が、画面に出ている', doc.getElementById('shrine-quiz-modal').style.display === 'flex' && !!doc.querySelector('#shrine-quiz-options .quiz-option-btn'));
     doc.querySelector('#shrine-quiz-options .quiz-option-btn').click();
     check('こたえを押すと、「つぎへ」を指す(3/3)', last() && last().tutorialTarget === '#btn-shrine-quiz-next' && last().tutorialCursorLabel === 'つぎへ' && last().tutorialProgress === '3/3', JSON.stringify(last()));
@@ -278,7 +278,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     `);
     const partyModal = doc.getElementById('party-modal');
     const sendBtn = () => doc.querySelector('#party-roster [data-box-guide="send"]');
-    const state = () => ev('window.getBoxGuideState()');
+    // 2026/12/03(dv): getBoxGuideState は削除済み。内部の変数を直接読む
+    const state = () => ({ active: ev('boxGuideActive'), sentOnce: ev('boxGuideSentOnce') });
     const tick = () => ev('window.boxGuideTick()');
     const resetBoxWorld = () => {
       ev('party.length = 0; box.length = 0; partyModal.style.display = "none";');

@@ -92,11 +92,12 @@ for (const [label, fn] of [['もういっかい！', 'buyCatchInsurance'], ['け
   check(`買う処理 ${fn} 自体は残っている`, new RegExp(`function ${fn}\\(`).test(shopSrc));
 }
 
-// --- 5. ガチャの価格表記 ---
-check('ガチャのタブ価格は定数 GACHA_COST_EQUIP から出す',
-  /tabEquipBtn\.textContent = `そうびガチャ \(コイン\$\{GACHA_COST_EQUIP\}\)`/.test(shopSrc));
-check('index.html のタブに古い価格(コイン30)が残っていない',
-  !/id="tab-equip"[^>]*>そうびガチャ \(コイン30\)/.test(html));
+// --- 5. ガチャ(2026/12/03 変更: 通常そうびガチャは廃止。プレミアムだけ残す) ---
+check('通常ガチャのタブ(tab-equip)が index.html に無い', !/id="tab-equip"/.test(html));
+check('通常ガチャの入口 openGachaModal が無い', !/function openGachaModal\(/.test(shopSrc));
+check('プレミアムガチャの入口 openPremiumEquipGacha が残っている', /function openPremiumEquipGacha\(/.test(fusionSrc));
+check('ガチャをひく処理はダイヤ(プレミアム)だけを使う',
+  /diamonds < GACHA_COST_PREMIUM_EQUIP/.test(fusionSrc) && !/GACHA_COST_EQUIP/.test(fusionSrc) && !/coins -= GACHA_COST_EQUIP/.test(fusionSrc));
 
 // --- 6. 村の店モーダルのボタン ---
 check('村の店: 買うボタンが min-height:44px', /min-width:92px;min-height:44px;/.test(villageSrc));

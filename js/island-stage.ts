@@ -27,6 +27,8 @@ const islandObstacles = [
   { x: -6.5, z: -2.6, r: 1.15 }, // ガチャの建物
   { x: 6.5,  z: -2.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
+  { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, r: 0.6 }, // ムキムキマン (2026/12/03 追加)
+  { x: KINAKO_POS.x, z: KINAKO_POS.z, r: 0.6 }, // きなこ (2026/12/04 追加・ed)
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
   { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
 ];
@@ -134,7 +136,29 @@ function isIslandMenuOpen() {
     // 2026/09/15 追加(同種・予防的): 釣り開始確認(fishingStartConfirmOpen)は距離超過での
     // 自動クローズこそ無い(ボタン操作待ち)ものの、表示中に歩き回れてしまう点は同じ穴。
     // フィールド側(main.ts)の判定には元から入っており、島側だけ抜けていた。
-    (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen)
+    (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) ||
+    // 2026/12/03 追加(釣り大会): ステージ選択画面と店の画面(どうぐや・ダイヤショップ・合成屋)も
+    // 「開いているメニュー」に入れる。以前は入っておらず、釣りの待機中にステージ選択や
+    // 店を開くと、アタリのリングがその画面の上に割り込んで出てしまっていた。
+    // (どれも display:block で開く game-screen なので、flex判定では拾えない)
+    document.getElementById('stage-select-screen')?.style.display === 'block' ||
+    document.getElementById('ex-stage-select-screen')?.style.display === 'block' ||
+    document.getElementById('shop-screen')?.style.display === 'block' ||
+    document.getElementById('diamond-shop-screen')?.style.display === 'block' ||
+    document.getElementById('fusion-shop-screen')?.style.display === 'block' ||
+    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのモーダルも開いているメニューに入れる。
+    flexOpen('boss-rush-modal') ||
+    // 2026/12/03 追加(QA第1周・C): 島で開くモーダルが3つ漏れていた。どれも .modal-overlay
+    // (flex表示)で画面を覆うのに、ここに入っていないと開いている間もWASD/十字キーで
+    // 裏を歩けてしまい、近接確認ダイアログがモーダルの上に割り込んで出ていた。
+    // ・login-bonus-modal: 島に着いた直後に開く(ログインボーナス)。
+    // ・field-modal: 島メニューの「畑」から開く(たい肥)。メニュー内のタップで
+    //   ドロップダウン自体は閉じるため、畑を開いた直後から歩けてしまっていた。
+    // ・ally-draw-modal: タケオの誘い→会話のあとに開く(お絵かき)。会話が終わると
+    //   dialogueOpen が落ちるため、描いている最中も歩けてしまっていた。
+    flexOpen('login-bonus-modal') ||
+    flexOpen('field-modal') ||
+    flexOpen('ally-draw-modal')
   );
 }
 
@@ -152,6 +176,7 @@ let islandPlayerEatAnimation: {
   playerRotation: [number, number, number];
   cameraFov: number;
   food: any;
+  blockyMixerPaused: boolean;
   eyes: { open: boolean; blink: boolean };
 } | null = null;
 let islandPlayerCookingAnimation: {
@@ -166,6 +191,8 @@ let islandPlayerCookingAnimation: {
   cameraFov: number;
   pot: any;
   spoon: any;
+  chefHat: any;   // 2026/12/03 追加: コック帽(料理中だけ頭にかぶる)
+  chefApron: any; // 2026/12/03 追加: エプロン(料理中だけ体につける)
   eyes: { open: boolean; blink: boolean };
 } | null = null;
 
@@ -248,6 +275,63 @@ function createIslandCookingSpoon(): any {
   return spoon;
 }
 
+/**
+ * コック帽 (2026/12/03 追加・料理B)。料理中だけ主人公がかぶる白いトック。
+ * headGroup の子にする。頭の上(帽子・リボンのさらに上)にのせる高さにしてあり、
+ * 主人公の見た目(ショート/キャップ/リボン)どれでも上からかぶれる。
+ */
+function createIslandChefHat(): any {
+  const hat = new THREE.Group();
+  hat.userData.isMealCookingProp = true;
+  const white = new THREE.MeshStandardMaterial({ color: 0xfffdf4, roughness: 0.85 });
+  // バンド(頭に巻く部分)
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.32, 0.16, 16), white);
+  band.position.y = 0.72;
+  band.castShadow = true;
+  hat.add(band);
+  // ふくらんだ上の部分(トックの「もこもこ」)
+  const puff = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 12), white);
+  puff.scale.set(1, 0.85, 1);
+  puff.position.y = 0.88;
+  puff.castShadow = true;
+  hat.add(puff);
+  // てっぺんのしぼり
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 8), white);
+  top.position.y = 1.10;
+  hat.add(top);
+  return hat;
+}
+
+/**
+ * エプロン (2026/12/03 追加・料理B)。料理中だけ主人公の体の前につける白いエプロン。
+ * プレイヤーグループの子にする(体の前・+z側)。ポケット付き。
+ */
+function createIslandChefApron(): any {
+  const apron = new THREE.Group();
+  apron.userData.isMealCookingProp = true;
+  const white = new THREE.MeshStandardMaterial({ color: 0xfffdf4, roughness: 0.85 });
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.58, 0.045), white);
+  cloth.position.set(0, 0.74, 0.27);
+  cloth.castShadow = true;
+  apron.add(cloth);
+  // ポケット
+  const pocket = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.15, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xf3e3c2, roughness: 0.85 })
+  );
+  pocket.position.set(0, 0.60, 0.30);
+  apron.add(pocket);
+  // 首ひも(左右2本)
+  const strapMat = new THREE.MeshStandardMaterial({ color: 0xd8c49a, roughness: 0.9 });
+  [-1, 1].forEach(side => {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.30, 0.02), strapMat);
+    strap.position.set(side * 0.20, 1.10, 0.24);
+    strap.rotation.z = side * -0.25;
+    apron.add(strap);
+  });
+  return apron;
+}
+
 function restoreIslandPlayerCookingAnimation(): void {
   const animation = islandPlayerCookingAnimation;
   if (!animation) return;
@@ -267,6 +351,21 @@ function restoreIslandPlayerCookingAnimation(): void {
       if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material.dispose());
     });
   });
+  // 2026/12/03 追加: コック帽(頭)とエプロン(体)も外して片付ける
+  if (animation.chefHat && userData.headGroup) {
+    userData.headGroup.remove(animation.chefHat);
+    animation.chefHat.traverse((object: any) => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material.dispose());
+    });
+  }
+  if (animation.chefApron) {
+    animation.player.remove(animation.chefApron);
+    animation.chefApron.traverse((object: any) => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material.dispose());
+    });
+  }
   islandCamera.fov = animation.cameraFov;
   islandCamera.updateProjectionMatrix();
   islandPlayerCookingAnimation = null;
@@ -283,6 +382,11 @@ function playIslandPlayerCookingAnimation(): boolean {
   pot.position.set(0, 0.02, 0.72);
   spoon.position.set(0.38, 0.98, 0.47);
   player.add(pot, spoon);
+  // 2026/12/03 追加(料理B): 料理中はコック帽＋エプロン姿になる(さっさ！と作る感じ)。
+  const chefHat = createIslandChefHat();
+  const chefApron = createIslandChefApron();
+  if (userData.headGroup) userData.headGroup.add(chefHat);
+  player.add(chefApron);
   islandPlayerCookingAnimation = {
     player,
     startedAt: performance.now(),
@@ -295,6 +399,8 @@ function playIslandPlayerCookingAnimation(): boolean {
     cameraFov: islandCamera.fov,
     pot,
     spoon,
+    chefHat,
+    chefApron,
     eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
   };
   player.rotation.y = 0;
@@ -577,8 +683,10 @@ function updateIslandPlayer(dt: number) {
       ? window.updateDashStamina(dt, wantsDash, true)
       : wantsDash;
     const dashMult = isDashing ? 1.45 : 1.0;
-    const moveX = dx * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * dt;
-    const moveZ = dz * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * dt;
+    // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
+    const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
+    const moveX = dx * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * weatherMoveMult * dt;
+    const moveZ = dz * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * weatherMoveMult * dt;
 
     // 2026/08/12 修正: 従来はX/Zをまとめて1回だけ判定していたため、噴水や建物の
     // 縁に斜めに接触すると移動そのものが完全にキャンセルされ、壁沿いにすべる
@@ -669,6 +777,10 @@ function updateIslandPlayer(dt: number) {
   updateFusionShopProximity();
   updateTakeoIdle(dt); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(タケオが待機アニメしなくなっていたバグの原因)
   updateTakeoProximity();
+  updateMukimukiIdle(dt); // 2026/12/03 追加: ムキムキマンの待機アニメ
+  updateMukimukiProximity(); // 2026/12/03 追加: ムキムキマンへの話しかけ判定
+  updateKinakoIdle(dt); // 2026/12/04 追加(ed): 隠しNPCきなこの待機アニメ
+  updateKinakoProximity(); // 2026/12/04 追加(ed): きなこへの話しかけ判定
   updateFishingIdle(dt);
   updateFishingProximity();
   updatePortIdle(dt);
@@ -755,6 +867,8 @@ window.updateIslandPlayer = updateIslandPlayer;
 window.islandRenderer = islandRenderer;
 window.islandScene = islandScene;
 window.islandCamera = islandCamera;
+// 2026/12/03 追加(cr): たい肥の丘(畑)を島に置く。丘の表示と当たり判定の登録は island-compost.ts 側で行う。
+if (typeof (window as any).mountCompostHillToIsland === 'function') (window as any).mountCompostHillToIsland();
 
 /* ---------------------------------------------------------
    漂着オープニング演出 (2026/08/02 追加, 15シート No.4/No.5)
@@ -1246,7 +1360,9 @@ function updateStaminaUI() {
   if (fieldEl)  fieldEl.textContent  = text;
   if (islandEl) islandEl.textContent = text;
   const badge = document.getElementById('stamina-badge')!;
-  if (badge) badge.classList.toggle('low', stamina <= 3);
+  // 2026/12/03 修正(小バグS6): low(赤)のしきい値を ≤3 から ≤1 にする。
+  // MAX_STAMINA が 3 なので、以前は常に赤だった。
+  if (badge) badge.classList.toggle('low', stamina <= 1);
 }
 updateStaminaUI();
 
@@ -1255,6 +1371,10 @@ window.regenStamina        = regenStamina;
 window.consumeStamina      = consumeStamina;
 
 function openIslandOverlay() {
+  // 2026/12/03 追加(dk): 夜の街灯・ホタル・夜の釣り場マーカーを置く(初回だけ。中で一度きりにする)。
+  if (typeof window.mountIslandStreetlights === 'function') window.mountIslandStreetlights();
+  if (typeof window.mountIslandFireflies === 'function') window.mountIslandFireflies();
+  if (typeof window.mountNightFishingSpot === 'function') window.mountNightFishingSpot();
   // 食べ物由来の総攻撃属性はステージ中だけ有効。島へ戻ったら次のステージ用に消去する。
   if (typeof window.resetActiveBattleNutrient === 'function') window.resetActiveBattleNutrient();
   // 2026/08/17 追加(バグ対策): 島に戻る=ステージ探索の場面が終わるタイミングなので、
@@ -1399,6 +1519,11 @@ function openIslandOverlay() {
   if (typeof window.checkIslandMenuUnlockTutorials === 'function') window.checkIslandMenuUnlockTutorials();
   // 島に着いたタイミングでだけ、今日のログインボーナスを表示する。
   if (typeof window.checkLoginBonus === 'function') window.checkLoginBonus();
+  // 2026/12/03 追加: 7日目のログインボーナスをすでに受け取り済みのセーブには、
+  // 次に島へ戻ったときに一度だけオアシスの紹介を出す。
+  if (typeof window.checkLoginBonusDay7Intro === 'function') window.checkLoginBonusDay7Intro();
+  // 2026/12/03 追加(cw): 解放されたばかりのイベントステージがあれば、島に戻ったときに一度だけ知らせる。
+  checkEventStageUnlockNotice();
 }
 
 /**
@@ -1688,6 +1813,52 @@ function getEventStageUnlockHint(stageNo: number): string {
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
 
+const EVENT_STAGE_NUMBERS = [101, 102, 103, 104];
+// EVENT_STAGE_NAMES は config.ts:1402 のものを使う(ここで重複宣言すると全スクリプトが止まる)。
+
+let eventUnlockNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * イベントステージの解放通知 (2026/12/03 追加 cw)。
+ * 島に戻ったときに、解放されたばかりのイベントステージがあれば一度だけ
+ * トースト＋タケオの一言で知らせる。初めての判定では、すでに解放済みの
+ * ステージは黙って「見た」ことにする(古い解放をいまさら知らせない)。
+ * 会話・メニュー中は checkLoginBonusDay7Intro と同じく待つ。
+ */
+function checkEventStageUnlockNotice(): void {
+  if (typeof storyFlags === 'undefined') return;
+  if (eventUnlockNoticeWatchId !== null) return;
+  const tick = () => {
+    eventUnlockNoticeWatchId = null;
+    if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return;
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
+    const unlocked = EVENT_STAGE_NUMBERS.filter(no => isEventStageUnlocked(no));
+    if (!storyFlags.eventUnlockNoticeReady) {
+      unlocked.forEach(no => { storyFlags['seenEventUnlock' + no] = true; });
+      storyFlags.eventUnlockNoticeReady = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      return;
+    }
+    const newly = unlocked.filter(no => !storyFlags['seenEventUnlock' + no]);
+    if (newly.length === 0) return;
+    newly.forEach(no => { storyFlags['seenEventUnlock' + no] = true; });
+    storyFlags.eventUnlockBadgePending = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    refreshEventTabLoginBadge();
+    const names = newly.map(no => EVENT_STAGE_NAMES[no] ?? `イベント${no}`).join('・');
+    if (typeof showToast === 'function') showToast(`★ イベントステージ「${names}」が解放された！`);
+    if (typeof showDialogueOnce === 'function') {
+      const key = 'seenEventUnlockNotice_' + newly.join('_');
+      showDialogueOnce(key, [
+        { name: 'タケオ', text: `おい、見ろよ！「${names}」が解放されたぞ！` },
+        { name: 'タケオ', text: 'ステージ選択の「イベント」タブから行ける。気になるなら寄ってみな！' },
+      ]);
+    }
+  };
+  eventUnlockNoticeWatchId = setTimeout(tick, 900);
+}
+
 function renderEventStageCard(): void {
   const progress = typeof (window as any).getEventGardenSaveState === 'function'
     ? (window as any).getEventGardenSaveState()
@@ -1718,7 +1889,7 @@ function renderEventStageCard(): void {
     card.className = `stage-list-item event-stage-item direct-event-stage${unlocked ? '' : ' locked'}`;
     card.innerHTML = unlocked
       ? `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>${event.enemies}</small>`
-      : `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>未解放（隠し宝箱や進行で解放）</small>`;
+      : `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>${event.desc}<br>出現: ${event.enemies}<br>🔒 ${getEventStageUnlockHint(event.no)}</small>`;
     card.addEventListener('click', () => selectDirectEventStage(event.no, card));
     stageSelectGridEl.appendChild(card);
   });
@@ -1803,6 +1974,22 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
+/**
+ * ステージをクリア済みかどうか (2026/12/03 追加: E-01)。
+ * 以前は window.isStageCleared がどこにも定義されておらず、renderStageSelectGrid の
+ * ガード付きフォールバックだけが動いていた。判定はそのフォールバックと同一
+ * (stage-cleared:N の記録、または次ステージが解放済み。ステージ10は EX の入口のため
+ * 次ステージ解放だけではクリア扱いにしない) にし、表示が変わらないようにする。
+ * 村側にも同じ考えの vtIsCleared(village-town.ts) があるが、あちらはステージ10の
+ * 例外が無いため、ステージ選択表示はこちらを使う。
+ */
+function isStageCleared(stageNo: number): boolean {
+  const hasClearRecord = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage-cleared:${stageNo}`);
+  const nextStage = (typeof STAGES !== 'undefined') ? STAGES.find(next => next.no === stageNo + 1) : undefined;
+  return hasClearRecord || (stageNo !== 10 && !!nextStage?.unlocked);
+}
+(window as any).isStageCleared = isStageCleared;
+
 function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
   if (stageSelectTab === 'event') {
@@ -1819,11 +2006,7 @@ function renderStageSelectGrid() {
     // 2026/11/19 追加: EXを隠している間は、EXの入口である「証の祭壇(ステージ10)」も一覧に出さない
     if (st.no === 10 && !window.FEATURE_FLAGS?.exStages) return;
     const item = document.createElement('div');
-    const hasClearRecord = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage-cleared:${st.no}`);
-    const nextStage = STAGES.find(next => next.no === st.no + 1);
-    const isCleared = Boolean((window as any).isStageCleared
-      ? (window as any).isStageCleared(st.no)
-      : hasClearRecord || (st.no !== 10 && nextStage?.unlocked));
+    const isCleared = isStageCleared(st.no);
     item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}`;
     item.innerHTML = `
       <div class="stage-item-check${isCleared ? '' : ' current-check'}">${isCleared ? '✓' : st.no}</div>
@@ -1917,7 +2100,7 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   10: [9, 6],   // 証の祭壇: 羊羹将軍, 大福おばけ
   11: [40, 0],  // ？？？: おにぎりロード, チョコおばけ
   12: [5, 41],  // 不気味な森: もりのぬし, マロンライダー
-  13: [42, 8],  // スイートポテトの記憶: 黒蜜の記憶喰らい, みたらし団子三兄弟
+  13: [42, 8],  // スイートポテトの記憶: ダークモンブラン, みたらし団子三兄弟
   14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
   15: [48, 46], // ほしがきの砂漠: 高野豆腐将軍, 干し柿ゴーレム
   16: [51, 49], // 龍のひげ飴の谷: 龍のひげ飴の精, 杏仁豆腐の精
@@ -2144,6 +2327,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setSize(width, height);
+    // 2026/12/03 追加(cu): 撮影中だけ台帳に載せる(ロスト時の数表示用)。撮り終わったら外す。
+    if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('ジオラマ', canvas);
 
     const cfg = STAGE_PREVIEW_CAMERA_CONFIGS[stageNo] || DEFAULT_CAMERA_CONFIG;
     const scene = new THREE.Scene();
@@ -2387,6 +2572,11 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
     // リソース破棄
     renderer.dispose();
+    // 2026/12/03 追加(cu): dispose() だけでは WebGL コンテキストは解放されない。
+    // 撮り終わったら forceContextLoss() で明示的に返す。しないとステージ詳細を
+    // 開くたびにコンテキストが GC 待ちで積み上がる。canvas はこの関数のローカルで、以後は使わない。
+    try { if (typeof renderer.forceContextLoss === 'function') renderer.forceContextLoss(); } catch (e) { /* noop */ }
+    if (typeof (window as any).gameRuntime?.unregisterWebglContext === 'function') (window as any).gameRuntime.unregisterWebglContext(canvas);
     floorGeo.dispose();
     floorMat.dispose();
     wallGeo.dispose();
@@ -2437,7 +2627,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   if (mapLabelEl) mapLabelEl.textContent = STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ';
   if (enemyListEl) {
     const enemyTypes = (window as any).ENEMY_TYPES || [];
-    const pair = STAGE_PREVIEW_MONSTERS[st.no] || [];
+    const pair: number[] = STAGE_PREVIEW_MONSTERS[st.no] || [];
     const uniqueIndices = Array.from(new Set(pair.concat(STAGE_PREVIEW_CROWD[st.no] || [])));
     enemyListEl.innerHTML = st.unlocked && uniqueIndices.length
       ? uniqueIndices.slice(0, 5).map((idx: number, index: number) => {
@@ -2624,59 +2814,62 @@ btnDepart.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return;
   }
+  // 2026/12/03 修正(小バグS14): イベントステージの出発は、ボタンの disabled だけに頼らず、
+  // ハンドラー側でも解放チェックをする。選ばれている番号が未解放なら出発しない。
+  if (launchingEvent && selectedEventStageNo !== null && typeof isEventStageUnlocked === 'function' && !isEventStageUnlocked(selectedEventStageNo)) {
+    showToast('まだ解放されていない イベントステージだよ');
+    return;
+  }
+  // 2026/12/03 修正(小バグS7): 行き先の setup 関数があるかを先に確かめてからスタミナを消費する。
+  // 以前は消費が先で、関数が無いとき(島へ戻される)もスタミナが減っていた。
+  // 2026/08/10 修正(バグ): 対応するsetupStageN()が無いステージ番号(解放だけされて中身が未実装な
+  // ステージ)を選ぶと、島画面を閉じたのに何も始まらず操作不能になっていた。reloadCurrentStage()と
+  // 同じ「関数名をステージ番号から動的に探す」方式に統一し、該当関数が無い場合は安全に島へ戻す。
+  let setupFn: any = null;
+  if (launchingEvent) {
+    setupFn = (selectedEventStageNo !== null)
+      ? window['setupStage' + selectedEventStageNo + 'Floor1']
+      : (window as any).setupEventStageGarden;
+  } else {
+    setupFn = window['setupStage' + selectedStage.no];
+  }
+  if (typeof setupFn !== 'function') {
+    if (launchingEvent) {
+      showToast('イベントステージを読み込めませんでした');
+    } else {
+      closeStageSelectScreen();
+      closeIslandOverlay();
+      showToast('この先は まだ じゅんびちゅう……');
+      openIslandOverlay();
+    }
+    return;
+  }
   if (typeof consumeStamina === 'function') consumeStamina(STAMINA_COST_STAGE);
   // 食中毒システム (2026/08/01 追加): ステージへの出発タイミングで、食べたときに
   // 内部で確定させておいた食中毒の発動判定を行う (12_食中毒システム シート item2)
   if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
   if (launchingEvent) {
-    if (selectedEventStageNo !== null) {
-      const setupFn = window['setupStage' + selectedEventStageNo + 'Floor1'];
-      if (typeof setupFn === 'function') {
-        playDepartureCutscene(setupFn);
-      } else {
-        showToast('イベントステージを読み込めませんでした');
-      }
-      return;
-    }
-    const setupEvent = (window as any).setupEventStageGarden;
-    if (typeof setupEvent === 'function') {
-      playDepartureCutscene(setupEvent);
-    } else {
-      showToast('イベントステージを読み込めませんでした');
-    }
+    playDepartureCutscene(setupFn);
     return;
   }
   // 2026/08/11 追加: 島から改めてこのステージへ出発するたびに「学びの回廊、挑戦済みフラグ」を
   // リセットする。これにより、1階に再入場すれば回廊の鳥居がまた出るようになる
   // (逆に言うと、同じ1階に居続ける間は一度挑戦したら鳥居は消えたまま=無限周回防止)
   if (typeof corridorUsedForStage !== 'undefined') corridorUsedForStage[selectedStage.no] = false;
-  // 2026/08/10 修正(バグ): 以前はここが if/else if の決め打ちの羅列で、対応するsetupStageN()が
-  // 無いステージ番号(解放だけされて中身が未実装なステージ、例:このあとステージ10が
-  // 解放された瞬間)を選ぶと、島画面を閉じたのに何も始まらず操作不能になっていた。
-  // reloadCurrentStage()と同じ「関数名をステージ番号から動的に探す」方式に統一し、
-  // 該当関数が無い場合は安全に島へ戻すフォールバックを用意する。
-  const setupFn = window['setupStage' + selectedStage.no];
-  if (typeof setupFn === 'function') {
-    // 2026/08/17 追加: 即座に切り替えず、船で港を出るカットシーンを挟んでから
-    // ステージのセットアップを呼ぶ(playDepartureCutscene内でclose処理も行う)
-    playDepartureCutscene(setupFn);
-  } else {
-    closeStageSelectScreen();
-    closeIslandOverlay();
-    showToast('この先は まだ じゅんびちゅう……');
-    openIslandOverlay();
-  }
+  // 2026/08/17 追加: 即座に切り替えず、船で港を出るカットシーンを挟んでから
+  // ステージのセットアップを呼ぶ(playDepartureCutscene内でclose処理も行う)
+  playDepartureCutscene(setupFn);
 });
 
 /**
- * 最終章(ステージ14〜16)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
- * ステージの解放は本来「前のステージのボスを倒した瞬間」にだけ起きる。ステージ14〜16を足す前に
- * ステージ13をクリア済みのセーブでは、その瞬間がもう過ぎているため、何もしないと14が開かないままになる。
- * 何度呼んでも安全。(2026/11/20 追加)
+ * 最終章(ステージ14〜17)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
+ * ステージの解放は本来「前のステージのボスを倒した瞬間」にだけ起きる。ステージ14〜17を足す前に
+ * 前のステージをクリア済みのセーブでは、その瞬間がもう過ぎているため、何もしないと次が開かないままになる。
+ * 何度呼んでも安全。(2026/11/20 追加、2026/12/04(eb) ステージ17まで拡張)
  */
 function reconcileLateStageUnlocks(): void {
   if (typeof STAGES === 'undefined' || typeof openedChestIds === 'undefined') return;
-  for (let no = 13; no <= 15; no++) {
+  for (let no = 13; no <= 16; no++) {
     if (!openedChestIds.has(`stage-cleared:${no}`)) continue;
     const next = STAGES.find(s => s.no === no + 1);
     if (next && !next.unlocked) next.unlocked = true;
@@ -2745,6 +2938,22 @@ function openStageSelectScreen() {
   applyFeatureFlagsToStageSelect();
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
+  refreshEventTabLoginBadge(); // 2026/12/03 追加: 7日目のログインボーナス後のNEWバッジ
+}
+
+/**
+ * イベントタブのNEWバッジ (2026/12/03 追加)。
+ * ログインボーナス7日目を受け取ってから、イベントタブを一度も開いていない間だけ出す。
+ * タブを開いたら消える(フラグは storyFlags に保存される)。
+ */
+function refreshEventTabLoginBadge(): void {
+  const badge = document.getElementById('tab-stage-event-new');
+  if (!badge) return;
+  const claimed7 = typeof loginBonusClaimedDays === 'number' && loginBonusClaimedDays >= 7;
+  const seen = typeof storyFlags !== 'undefined' && !!storyFlags.seenEventTabAfterLogin7;
+  // 2026/12/03 追加(cw): イベントステージの解放通知も同じバッジで知らせる。
+  const unlockPending = typeof storyFlags !== 'undefined' && !!storyFlags.eventUnlockBadgePending;
+  badge.style.display = (claimed7 && !seen) || unlockPending ? 'inline-block' : 'none';
 }
 
 function closeStageSelectScreen() {
@@ -2790,6 +2999,17 @@ if (tabStageEventEl) {
     tabStageMainEl?.classList.remove('active');
     tabStageExEl?.classList.remove('active');
     tabStageEventEl.classList.add('active');
+    // 2026/12/03 追加: イベントタブを開いたら、ログインボーナス7日目のNEWバッジを消す
+    if (typeof storyFlags !== 'undefined' && !storyFlags.seenEventTabAfterLogin7) {
+      storyFlags.seenEventTabAfterLogin7 = true;
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+    // 2026/12/03 追加(cw): イベントステージの解放通知のバッジも、タブを開いたら消す
+    if (typeof storyFlags !== 'undefined' && storyFlags.eventUnlockBadgePending) {
+      storyFlags.eventUnlockBadgePending = false;
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+    refreshEventTabLoginBadge();
     renderStageSelectGrid();
   });
 }
@@ -3076,20 +3296,6 @@ function updatePortProximity() {
   }
 }
 
-// 2026/11/16 追加: たい肥モーダル内の「実りのオアシスへ行く」ボタン
-document.getElementById('btn-compost-go-oasis')?.addEventListener('click', () => {
-  const modal = document.getElementById('compost-modal');
-  if (modal) {
-    modal.classList.remove('is-entering');
-    modal.style.display = 'none';
-  }
-  closeIslandOverlay();
-  if (typeof (window as any).playDepartureCutscene === 'function' && typeof (window as any).setupEventStageGarden === 'function') {
-    (window as any).playDepartureCutscene((window as any).setupEventStageGarden);
-  } else if (typeof (window as any).setupEventStageGarden === 'function') {
-    (window as any).setupEventStageGarden();
-  }
-});
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.STAGE_THEME_COLORS = STAGE_THEME_COLORS;

@@ -246,6 +246,14 @@ function setupStage5Floor1(): void {
     if (typeof spawnStageMonsterDialogues === 'function') {
       spawnStageMonsterDialogues(5, grid, cols, rows, usedCells);
     }
+
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(5, 1, grid, cols, rows, usedCells);
+    }
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(5, 0);
   });
 }
 window.setupStage5Floor1 = setupStage5Floor1;
@@ -365,6 +373,11 @@ function setupStage5Floor2(): void {
     // 2026/11/09 追加: 迷宮内モンスター会話イベント
     if (typeof spawnStageMonsterDialogues === 'function') {
       spawnStageMonsterDialogues(5, grid, cols, rows, usedCells);
+    }
+
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(2階に1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(5, 2, grid, cols, rows, usedCells);
     }
   });
 }

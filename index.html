@@ -202,6 +202,7 @@
     <div id="skill-cutin">
       <div id="skill-cutin-bar"></div>
       <div id="skill-cutin-art"></div>
+      <div id="skill-cutin-who"><span id="skill-cutin-who-text"></span></div>
       <div id="skill-cutin-name"><span id="skill-cutin-name-text"></span></div>
     </div>
     <!-- 2026/09 追加: 会心の一撃カットインスタンプ -->
@@ -287,6 +288,12 @@
         <span class="cmd-icon icon-skill" id="skill-icon"></span>
         <span id="skill-element-badge" aria-hidden="true"></span>
         <span id="skill-text">とくぎ！</span>
+      </button>
+      <!-- 2026/12/03 追加(da): 第2のとくぎ(ボス級の仲間の属性とくぎ)。「とくぎ！」が必殺技に
+           なるボス級の仲間だけが使える。ボス級でなければグレーアウト(表示は残す)。 -->
+      <button class="btn cmd" id="btn-skill2">
+        <span class="cmd-icon icon-skill"></span>
+        <span id="skill2-text">属性とくぎ</span>
       </button>
       <!-- 総攻撃: パーティにまだ行動していない仲間が2人以上いる時だけ有効(2026/08/01 追加) -->
       <button class="btn cmd all-out-btn" id="btn-all-out">
@@ -491,9 +498,12 @@
 <div id="island-overlay" class="game-screen">
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
+  <div id="island-weather-line"></div>
   <div id="island-guide-hint" class="tag-panel">まずは タケオに 話しかけよう</div>
   <div id="island-discovery-hint">Z / Enter / Space で しらべる</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
+  <div id="mukimuki-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
+  <div id="kinako-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
   <div id="fishing-talk-hint" style="display:none;">Z / Enter / Space で つりを する</div>
   <div id="corridor-talk-hint" style="display:none;">近づくと 学びの回廊への 入場を たずねられます</div>
   <div id="villager-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
@@ -543,6 +553,10 @@
         <div class="island-menu-section" data-menu-section="play">
           <div class="island-menu-section-title">あそぶ・つくる</div>
           <button class="btn island-menu-action" id="btn-open-cooking"><span class="menu-btn-text"><span class="menu-btn-label">料理・おべんとう</span><span class="menu-btn-desc">料理を作って準備する</span></span><span id="island-meal-status" class="island-menu-badge">未作成</span></button>
+          <button class="btn" id="btn-open-festival"><span class="menu-btn-label">おまつり</span><span class="menu-btn-desc">屋台で栄養をわたす</span></button>
+          <button class="btn" id="btn-open-field"><span class="menu-btn-label">畑</span><span class="menu-btn-desc">たい肥で作物を育てる</span></button>
+          <button class="btn" id="btn-open-fishing-tournament"><span class="menu-btn-label">釣り大会</span><span class="menu-btn-desc">魚を釣ってトロフィーをねらおう</span></button>
+          <button class="btn" id="btn-open-boss-rush"><span class="menu-btn-label">ボスラッシュ</span><span class="menu-btn-desc">クリアしたボスと連戦する</span></button>
           <button class="btn" id="btn-open-pvp"><span class="menu-btn-label">部屋コード対戦</span><span class="menu-btn-desc">友だちと対戦する</span></button>
           <button class="btn" id="btn-decoration-mode"><span class="menu-btn-label">島をデコる</span><span class="menu-btn-desc">島に家具を置く</span></button>
           <button class="btn" id="btn-open-ally-draw-hut"><span class="menu-btn-label">おえかき小屋</span><span class="menu-btn-desc">仲間を描いて増やす</span></button>
@@ -720,6 +734,15 @@
         <div class="denpa-freshness-box-meter-track">
           <div class="denpa-freshness-box-meter-fill" id="denpa-status-freshness-meter-fill"></div>
         </div>
+        <!-- 2026/12/03 追加(釣り大会): プレゼントをあげると期限が延びる。かびた仲間は期限を戻すと元に戻る -->
+        <div id="denpa-status-present-box" class="denpa-present-box" style="display:none;">
+          <div class="denpa-present-title">プレゼント <span class="denpa-present-hint">期限がのびるよ。かびた仲間は期限を戻すと元に戻るよ</span></div>
+          <div class="denpa-present-buttons">
+            <button type="button" class="btn denpa-present-btn" data-present="berry">🍓 野いちご <span id="denpa-present-count-berry">0</span></button>
+            <button type="button" class="btn denpa-present-btn" data-present="nuts">🌰 木の実 <span id="denpa-present-count-nuts">0</span></button>
+            <button type="button" class="btn denpa-present-btn" data-present="fish">🐟 新鮮な魚 <span id="denpa-present-count-fish">0</span></button>
+          </div>
+        </div>
       </div>
       <div id="denpa-skill-notice" style="margin-top:6px; font-size:var(--fs-xs); font-weight:800; color:#ffe666; text-align:center; display:none;"></div>
     </div>
@@ -760,6 +783,10 @@
 <div id="login-bonus-modal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="login-bonus-title">
   <div id="login-bonus-box" class="modal-box tag-panel">
     <div class="modal-title display" id="login-bonus-title">ログインボーナス</div>
+    <div id="login-bonus-portrait">
+      <img id="login-bonus-takeo-img" alt="タケオ" src="">
+      <div id="login-bonus-takeo-line">見ろよ、この筋肉！ 毎日来るたびに、俺も鍛えてるんだぜ！</div>
+    </div>
     <div id="login-bonus-desc">きょうのぶんを うけとろう！<br>1日あいても つづきから すすめるよ。</div>
     <div id="login-bonus-cards"></div>
     <div id="login-bonus-result"></div>
@@ -822,12 +849,8 @@
 ======================================================== -->
 <div id="gacha-modal" class="modal-overlay">
   <div id="gacha-box" class="modal-box tag-panel">
-    <div class="modal-title display">そうびガチャ</div>
-    <div id="gacha-tabs">
-      <button class="btn" id="tab-equip">そうびガチャ (コイン300)</button>
-      <button class="btn" id="tab-premium" style="display:none;">プレミアム</button>
-    </div>
-    <div id="gacha-result">そうびガチャ: コインを300消費。島の成長に合わせた装備が1つ出るよ</div>
+    <div class="modal-title display">プレミアムそうびガチャ</div>
+    <div id="gacha-result">プレミアムそうびガチャ: ダイヤを20消費して、星5以上確定の装備を1つひくよ</div>
     <!-- 2026/08/15追加(仕様会議⑩): タメ演出用。ひいた瞬間に光る玉が出て、★の数に応じて
          回転スピード・光の強さ・長さが変わる -->
     <div id="gacha-charge"><div id="gacha-charge-core"></div></div>
@@ -850,6 +873,7 @@
       </div>
     </div>
     <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
+    <div id="party-banter" class="party-banter" style="display:none;" aria-live="polite"></div>
     <div id="party-roster"></div>
     <button class="btn" id="btn-party-close">とじる</button>
   </div>
@@ -1065,7 +1089,7 @@
       <div class="tab-lr lr-left">L</div>
       <button class="stage-tab-btn active" id="tab-stage-main">メイン</button>
       <button class="stage-tab-btn" id="tab-stage-ex">エクストラ</button>
-      <button class="stage-tab-btn stage-tab-event" id="tab-stage-event">★ イベント</button>
+      <button class="stage-tab-btn stage-tab-event" id="tab-stage-event">★ イベント<span id="tab-stage-event-new" class="stage-tab-new-badge" style="display:none;">NEW</span></button>
       <div class="tab-lr lr-right">R</div>
     </div>
 
@@ -1234,7 +1258,7 @@
      一覧はJS(island-decoration.ts)側で動的に生成する(所持数によって出し分けるため)。 -->
 <div id="decoration-picker-panel" class="modal-box tag-panel modal-centered is-confirm" style="display:none; padding:18px 22px; min-width:260px; max-width:320px;">
   <div class="display" style="font-size:15px; margin-bottom:10px; color:var(--plum);">なにを かざる？</div>
-  <div id="decoration-picker-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+  <div id="decoration-picker-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; max-height:50vh; overflow-y:auto;"></div>
   <div class="modal-actions">
     <button class="btn btn-danger" id="btn-decoration-cancel">やめる</button>
   </div>
@@ -1464,18 +1488,26 @@
 <!-- ポストプロセス(ブルーム)用アドオン -->
 <!-- legacy scripts are loaded sequentially by the Vite entry point -->
 <!--
+<!-- この一覧は src/main.ts の legacyScripts と完全一致させること (test/test_script_lists_sync.js が見張っている) -->
+<script src="js/vendor/three.min.js"></script>
+<script src="js/vendor/EffectComposer.js"></script>
 <script src="js/vendor/RenderPass.js"></script>
 <script src="js/vendor/ShaderPass.js"></script>
 <script src="js/vendor/CopyShader.js"></script>
 <script src="js/vendor/LuminosityHighPassShader.js"></script>
 <script src="js/vendor/UnrealBloomPass.js"></script>
+<script src="js/vendor/GLTFLoader.js"></script>
 <script src="js/timing-ring.ts"></script>
+<script src="js/runtime-lifecycle.ts"></script>
 <script src="js/config.ts"></script>
-<script src="js/audio.ts"></script>
 <script src="js/confirm-dialog.ts"></script>
+<script src="js/modal-manager.ts"></script>
+<script src="js/audio.ts"></script>
 <script src="js/story.ts"></script>
 <script src="js/models-common.ts"></script>
 <script src="js/models-trainer.ts"></script>
+<script src="js/models-blocky-hero.ts"></script>
+<script src="js/models-villagers.ts"></script>
 <script src="js/models-scenery.ts"></script>
 <script src="js/models-stage1.ts"></script>
 <script src="js/models-stage2-3.ts"></script>
@@ -1488,11 +1520,15 @@
 <script src="js/models-stage12.ts"></script>
 <script src="js/models-stage14-16.ts"></script>
 <script src="js/models-event-wreck.ts"></script>
+<script src="js/models-stage4-5-sculpt.ts"></script>
+<script src="js/models-stage6-8-sculpt.ts"></script>
+<script src="js/models-stage9-16-sculpt.ts"></script>
 <script src="js/models-enemy-types.ts"></script>
 <script src="js/story-entrance.ts"></script>
 <script src="js/knowledge.ts"></script>
 <script src="js/maze-render.ts"></script>
 <script src="js/maze-generate.ts"></script>
+<script src="js/hidden-rooms.ts"></script>
 <script src="js/maze-stage1.ts"></script>
 <script src="js/maze-stage2.ts"></script>
 <script src="js/maze-stage3.ts"></script>
@@ -1509,14 +1545,20 @@
 <script src="js/maze-stage14-16.ts"></script>
 <script src="js/ending.ts"></script>
 <script src="js/mold-chase.ts"></script>
+<script src="js/parasite-appearances.ts"></script>
 <script src="js/village-town.ts"></script>
 <script src="js/party.ts"></script>
 <script src="js/freshness.ts"></script>
 <script src="js/stomach.ts"></script>
 <script src="js/character-draw.ts"></script>
+<script src="js/weather-time.ts"></script>
 <script src="js/island-scene.ts"></script>
+<script src="js/island-life.ts"></script>
+<script src="js/island-compost.ts"></script>
 <script src="js/island-decoration.ts"></script>
 <script src="js/island-fishing.ts"></script>
+<script src="js/fishing-tournament.ts"></script>
+<script src="js/boss-rush.ts"></script>
 <script src="js/island-stage.ts"></script>
 <script src="js/island-discovery.ts"></script>
 <script src="js/island-shop.ts"></script>
@@ -1525,14 +1567,20 @@
 <script src="js/island-corridor.ts"></script>
 <script src="js/event-stage.ts"></script>
 <script src="js/festival-stage.ts"></script>
+<script src="js/island-todo.ts"></script>
+<script src="js/island-help.ts"></script>
 <script src="js/save.ts"></script>
+<script src="js/login-bonus.ts"></script>
 <script src="js/battle-scene.ts"></script>
 <script src="js/battle-camera.ts"></script>
 <script src="js/battle-effects.ts"></script>
 <script src="js/battle-ui.ts"></script>
 <script src="js/battle-commands.ts"></script>
 <script src="js/battle-coop.ts"></script>
+<script src="js/pvp-battle.ts"></script>
+<script src="js/online-room.ts"></script>
 <script src="js/graphics-settings.ts"></script>
+<script src="js/appearance-chooser.ts"></script>
 <script src="js/main.ts"></script>
 -->
 
@@ -1563,6 +1611,19 @@
     <button class="btn" id="btn-cooking-close">とじる</button>
   </div>
 </div>
+<div id="field-modal" class="modal-overlay" role="dialog" aria-label="畑">
+  <div id="field-box" class="modal-box tag-panel">
+    <div class="modal-title display">畑</div>
+    <p id="field-stage" class="field-stage"></p>
+    <div class="field-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+    <p id="field-progress" class="field-progress-text"></p>
+    <p id="field-next" class="field-next"></p>
+    <div id="field-crop"></div>
+    <div id="field-fertilizer"></div>
+    <p id="field-stock" class="field-stock"></p>
+    <button class="btn" id="btn-field-close">とじる</button>
+  </div>
+</div>
 <div id="meal-eat-animation" aria-live="polite">
   <div id="meal-eat-stage" aria-hidden="true">
     <div class="meal-eat-stage-glow"></div>
@@ -1574,8 +1635,26 @@
     <div class="meal-eat-copy">
       <div id="meal-eat-food"></div>
       <div id="meal-eat-caption">手を合わせて、命に感謝する……</div>
+      <!-- 2026/12/03 追加(釣り大会): 出発時にみんなで食べるとき、仲間の名前を並べる -->
+      <div id="meal-eat-companions" style="display:none;"></div>
       <div id="meal-eat-nutrient" aria-live="polite"></div>
     </div>
+  </div>
+</div>
+
+<!-- 2026/12/03 追加(釣り大会): 釣り大会のモーダル -->
+<div id="fishing-tournament-modal" class="modal-overlay" role="dialog" aria-label="釣り大会">
+  <div id="fishing-tournament-box" class="modal-box tag-panel">
+    <div class="modal-title display">釣り大会</div>
+    <div id="fishing-tournament-body"></div>
+    <button class="btn" id="btn-fishing-tournament-close">とじる</button>
+  </div>
+</div>
+<div id="boss-rush-modal" class="modal-overlay" role="dialog" aria-label="ボスラッシュ">
+  <div id="boss-rush-box" class="modal-box tag-panel">
+    <div class="modal-title display">ボスラッシュ</div>
+    <div id="boss-rush-body"></div>
+    <button class="btn" id="btn-boss-rush-close">とじる</button>
   </div>
 </div>
 </body>

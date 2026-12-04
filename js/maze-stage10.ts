@@ -32,15 +32,6 @@ function setExArenaAtmosphere() {
   sun.intensity  = 0.28; // 旧: hemi 0.45 / sun 0.22
 }
 
-/** EXステージの状態(未解放/解放済み/クリア済み)に応じた鳥居の色 */
-function altarGateColorFor(exIdx: number) {
-  const st = exStageState[exIdx];
-  if (!st) return 0x5a5a66;
-  if (st.cleared)  return 0x4dd0a0; // 緑: クリア済み
-  if (st.unlocked) return 0xffcf4d; // 金: 解放済み(未クリア)
-  return 0x5a5a66;                  // 灰: 未解放
-}
-
 /**
  * 鳥居の置き場所 (2026/10/23 変更): 本殿を背にした半円(アーチ)。
  * 以前は幅5.2の鳥居を3間隔で一直線に並べていたため、隣どうしの柱と笠木が重なり合っていた。
@@ -360,6 +351,13 @@ function setupStage10() {
       m.position.set(0, 0, 8 + 1.3 * (i + 1));
     });
 
+    // 2026/12/03 追加(de): 仲良し2人組(あんぱん地蔵)を祭壇の脇に置く
+    if (typeof spawnFriendlyPairAt === 'function') spawnFriendlyPairAt(10, 0, -11, -6);
+
+    // 2026/12/03 追加(dm): 隠し部屋。東の壁(14, 8)の1マス分をひび割れた壁に置き換える。
+    // 部屋は壁の東側（中心 (18, 8)）。置き換える壁全体は中心 (14, 0)・長さ28（祭壇 half=14 の2倍）。
+    if (typeof spawnHiddenRoomAtWall === 'function') spawnHiddenRoomAtWall(10, 0, 14, 8, 'z', 'E', 18, 8, { cx: 14, cz: 0, length: 28 });
+
     if (typeof showDialogueOnce === 'function') {
       // 2026/10/23 変更: 「ここで何をすればいいか分からない」との指摘を受けて、手順が順番に分かる説明に作り直した。
       // 旧キー 'stage10-intro' を見た人にも一度は読んでもらえるよう、キーを新しくしている。
@@ -538,8 +536,10 @@ function enterExArena(exIdx: number) {
     const startZ = half - 2;
     player.position.set(0, 0, startZ);
     player.rotation.y = Math.PI;
+    // 2026/12/03 修正(第1周QA): 追従2体目が南の壁の外(z=10.6/壁10)に出ていた。
+    // 壁の内側 0.9 で止める(ステージ12の stage12PlaceFollowers と同じ考え方)。
     fieldPartyModels.forEach((m, i) => {
-      m.position.set(0, 0, startZ + 1.3 * (i + 1));
+      m.position.set(0, 0, Math.min(startZ + 1.3 * (i + 1), half - 0.9));
     });
 
     spawnExBoss(0, -(half - 3), exIdx);

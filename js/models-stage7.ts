@@ -22,14 +22,20 @@ function buildHambaguKid() {
   g.add(patty);
   // グリル網目模様
   const grillMat = new THREE.MeshBasicMaterial({ color: 0x2a1610 });
+  // 2026/12/03 修正(du): 長い線は真ん中がパティの中に埋まるので、短いダッシュにして
+  // ドームの上面の傾きに沿わせる(yは楕円体(0.4,0.24,0.4)@y=0.32の表面から計算)。
   for (let i = -1; i <= 1; i++) {
-    const line1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.03), grillMat);
-    line1.position.set(0, 0.5, i * 0.18);
+    const dx = i * 0.15;
+    const dy = 0.32 + 0.24 * Math.sqrt(Math.max(0, 1 - (dx / 0.4) * (dx / 0.4) - (0.2 / 0.4) * (0.2 / 0.4))) + 0.005;
+    const line1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.03), grillMat);
+    line1.position.set(dx, dy, 0.2);
     line1.rotation.y = 0.5;
+    line1.rotation.x = -0.3;
     g.add(line1);
-    const line2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.03), grillMat);
-    line2.position.set(0, 0.5, i * 0.18);
+    const line2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.03), grillMat);
+    line2.position.set(dx, dy, 0.2);
     line2.rotation.y = -0.5;
+    line2.rotation.x = -0.3;
     g.add(line2);
   }
   // デミグラスソース(照りの水たまり)
@@ -83,7 +89,7 @@ function buildGyozaNinja() {
     const t = i / 5;
     const angle = t * Math.PI;
     const pleat = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), pleatMat);
-    pleat.position.set(Math.cos(angle) * 0.34, 0.38 + Math.sin(angle) * 0.34, 0.14);
+    pleat.position.set(Math.cos(angle) * 0.34, 0.58, Math.sin(angle) * 0.34); // 2026/12/03 修正(du): 半トーラスの管の上(リングの頂上)に沿わせる
     g.add(pleat);
   }
   // 焼き目のついた底
@@ -93,14 +99,14 @@ function buildGyozaNinja() {
   g.add(sear);
   // 忍者はちまき
   const bandMat = new THREE.MeshStandardMaterial({ color: 0x2a1a1a, flatShading: true });
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.08), bandMat);
-  band.position.set(0, 0.52, 0.2);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.07, 0.08), bandMat);
+  band.position.set(0, 0.5, 0.5); // 2026/12/03 修正(du): 管の前面(z=0.53)の前に出す
   g.add(band);
   // 目(鋭い忍者の目)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.12, 0.12].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.02, 3), eyeMat);
-    eye.position.set(ex, 0.44, 0.24);
+    eye.position.set(ex, 0.44, 0.54); // 2026/12/03 修正(du): 管の前面(z=0.53)の前に出す
     eye.rotation.x = Math.PI / 2;
     g.add(eye);
   });
@@ -130,7 +136,7 @@ function buildKaraageBoss() {
   // 学ラン風の襟(番長らしさ)
   const collarMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, flatShading: true });
   const collar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.12), collarMat);
-  collar.position.set(0, 0.72, 0.2);
+  collar.position.set(0, 0.68, 0.2); // 2026/12/03 修正(du): 本体の球(0,0.4,0,r=0.32)の上前に載るよう下げる
   collar.rotation.x = -0.3;
   g.add(collar);
   // 目(にらみつける、番長らしい吊り目)
@@ -272,10 +278,10 @@ function buildLavaSteakKing(opts: { ally?: boolean } = {}) {
   // シェフ帽(王冠がわり)
   const hatMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true });
   const hatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.18, 10), hatMat);
-  hatBase.position.y = 1.0;
+  hatBase.position.y = 0.88; // 2026/12/03 修正(du): 体の上面(0.8)に載せる
   g.add(hatBase);
   const hatPuff = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), hatMat);
-  hatPuff.position.y = 1.2;
+  hatPuff.position.y = 1.08;
   hatPuff.scale.y = 0.85;
   g.add(hatPuff);
   // 湯気

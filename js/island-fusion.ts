@@ -15,63 +15,13 @@ const btnFusionShopExit = document.getElementById('btn-fusion-shop-exit')!;
 const fusionShopCanvas  = document.getElementById('fusion-shop-canvas')!;
 const fusionShopUiReady = !!(fusionShopCanvas && fusionShopListEl && fusionShopScreenEl && fusionShopDialogueEl && btnFusionShopExit);
 
-let fusionShopScene: any = null;
-let fusionShopCamera: any = null;
-let fusionShopRenderer: any = null;
-
-/* --- 食材合成屋専用の3Dシーン (どうぐや/ダイヤショップと同じ構造。合成釜のカウンター+シャッフルさん) --- */
-if (fusionShopCanvas) {
-  fusionShopScene  = new THREE.Scene();
-  fusionShopCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
-  fusionShopRenderer = new THREE.WebGLRenderer({ canvas: fusionShopCanvas, antialias: true, alpha: true });
-
-  fusionShopScene.add(new THREE.HemisphereLight(0xffe8c8, 0x5a2a18, 0.9));
-  const fusionShopSun = new THREE.DirectionalLight(0xffd8a8, 0.6);
-  fusionShopSun.position.set(3, 6, 4);
-  fusionShopScene.add(fusionShopSun);
-
-  const fusionShopFloor = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
-    new THREE.MeshStandardMaterial({ color: 0xb87a48, roughness: 1 })
-  );
-  fusionShopFloor.position.y = -0.1;
-  fusionShopScene.add(fusionShopFloor);
-
-  const fusionShopBackWall = new THREE.Mesh(
-    new THREE.BoxGeometry(9, 4, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0xd9a56c, roughness: 1 })
-  );
-  fusionShopBackWall.position.set(0, 1.9, -2.6);
-  fusionShopScene.add(fusionShopBackWall);
-
-  // 棚に並んだ食材風の小さな飾り(雰囲気づくり)
-  [[-3.0, -2.35, 0xff6f6f], [3.0, -2.35, 0xffd35a], [-3.4, -2.4, 0x7fd0ff]].forEach(([x, z, hex]) => {
-    const ingredientDeco = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 10, 10),
-      new THREE.MeshStandardMaterial({ color: hex, flatShading: true })
-    );
-    ingredientDeco.position.set(x, 0.3, z);
-    fusionShopScene.add(ingredientDeco);
-  });
-
-  const fusionShopCounter = new THREE.Mesh(
-    new THREE.BoxGeometry(3.4, 0.55, 0.7),
-    new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.9 })
-  );
-  fusionShopCounter.position.set(0, 0.275, -1.1);
-  fusionShopScene.add(fusionShopCounter);
-
-  // シャッフルさん (売り子NPC。カウンターの奥に立つ)
-  const fusionMerchantNPC = buildFusionMerchantNPC();
-  fusionMerchantNPC.scale.set(0.85, 0.85, 0.85);
-  fusionMerchantNPC.position.set(0, 0, -1.75);
-  fusionShopScene.add(fusionMerchantNPC);
-
-  // 2026/08/16 修正(たくあんたく報告): どうぐやと同じ「顔が見えない」問題のため、
-  // 同じ考え方でカメラを引いて頭を上寄りにフレーミングし直す。
-  fusionShopCamera.position.set(0, 1.35, 2.9);
-  fusionShopCamera.lookAt(0, 0.95, -1.55);
-}
+// 2026/12/03 共用化(cu): 合成屋専用のレンダラー・シーンは作らない。どうぐやと共用の
+// レンダラー・シーン・カメラ(island-shop.ts)を使い、開くときに applyShopTheme('fusion') で
+// 色・NPC・カメラを切り替える(テーマ表は island-shop.ts の SHOP_THEMES)。
+// window への公開は main.ts の animate() が使うため残す。
+let fusionShopScene: any = (window as any).shopScene || null;
+let fusionShopCamera: any = (window as any).shopCamera || null;
+let fusionShopRenderer: any = (window as any).shopRenderer || null;
 
 let fusionMerchantIdleTime = 0;
 /** シャッフルさんの待機アニメ (鍋のふたがふわふわ上下+腕を軽く揺らす) */
@@ -86,12 +36,8 @@ function updateFusionMerchantIdle(dt: number) {
 }
 
 function resizeFusionShopCanvas() {
-  if (!fusionShopCanvas || !fusionShopRenderer || !fusionShopCamera) return;
-  const w = fusionShopCanvas.clientWidth  || 400;
-  const h = fusionShopCanvas.clientHeight || 400;
-  fusionShopRenderer.setSize(w, h, false);
-  fusionShopCamera.aspect = w / h;
-  fusionShopCamera.updateProjectionMatrix();
+  // 2026/12/03 共用化(cu): 3つの店のリサイズはすべて共用レンダラーのものに集約した。
+  if (typeof (window as any).resizeSharedShopCanvas === 'function') (window as any).resizeSharedShopCanvas();
 }
 window.addEventListener('resize', resizeFusionShopCanvas);
 
@@ -349,6 +295,9 @@ function executeFusion() {
     return;
   }
 
+  // 2026/12/03 追加(バグ修正の弾・E3): 合成は80コイン＋仲間2体を不可逆に消費するので、
+  // 実行前に確認ダイアログを挟む。確認の「がっせいする」が押されたときだけ runFusion() が走る。
+  const runFusion = (): void => {
   coins -= FUSION_COST_COINS;
   consumeFighterForFusion(fighterA);
   consumeFighterForFusion(fighterB);
@@ -419,6 +368,18 @@ function executeFusion() {
     showFusionRevealAnimation(fighterA, fighterB, fused, fusedRarity, placedIn, isFirstFusionCatch, type);
   } else {
     finalizeFusionResult(fused, fusedRarity, placedIn, isFirstFusionCatch, type);
+  }
+  };
+  if (typeof openConfirmDialog === 'function') {
+    openConfirmDialog({
+      id: 'fusion-execute',
+      message: `${fighterA.name} と ${fighterB.name} を合成しますか？\nコイン${FUSION_COST_COINS}と2体が消えます。`,
+      yesLabel: 'がっせいする',
+      noLabel: 'やめる',
+      onYes: runFusion,
+    });
+  } else {
+    runFusion();
   }
 }
 
@@ -566,6 +527,7 @@ function openFusionShop() {
   fusionShopScreenEl.style.display = 'block';
   fusionSelectedA = null;
   fusionSelectedB = null;
+  if (typeof (window as any).applyShopTheme === 'function') (window as any).applyShopTheme('fusion');
   resizeFusionShopCanvas();
   renderFusionShopList();
   fusionShopDialogueEl.textContent = FUSION_MERCHANT_LINES[Math.floor(Math.random() * FUSION_MERCHANT_LINES.length)] ?? '';
@@ -615,20 +577,8 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   closeBtn?.click();
 }, true);
 
-document.getElementById('tab-equip')!.addEventListener('click', () => {
-  currentGachaTab = 'equip';
-  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費。島の成長に合わせた装備が1つ出るよ`;
-});
-
-document.getElementById('tab-premium')!.addEventListener('click', () => {
-  currentGachaTab = 'premium';
-  gachaResultEl.textContent =
-    `プレミアムそうびガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}消費して、星${PREMIUM_GACHA_MIN_RARITY}以上確定の装備を1つひくよ`;
-});
-
 /** ダイヤショップからだけ開く特別星5ガチャ。通常のガチャ画面からは選べない。 */
 function openPremiumEquipGacha(): void {
-  currentGachaTab = 'premium';
   gachaResultEl.textContent = `星5・栄養装備ガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}こ消費して、特別効果つき装備を1つひくよ`;
   gachaModal.style.display = 'flex';
   (document.getElementById('btn-gacha-close') as HTMLButtonElement | null)?.focus();
@@ -638,32 +588,25 @@ window.openPremiumEquipGacha = openPremiumEquipGacha;
 
 // でんぱガチャは廃止(仕様書5-5)。仲間の入手はバトル内の捕獲のみ。
 // ダイヤの使い道はプレミアムそうびガチャ(レア度保証)に一本化(仕様書5-13)
+// 2026/12/03 変更(バグ修正の弾): 通常そうびガチャ(300コイン)は廃止(kani決定)。
+// ガチャはプレミアム(ダイヤ20)だけ。タブも通常ガチャの分岐も無くした。
 document.getElementById('btn-gacha-pull')!.addEventListener('click', () => {
-  const isPremium = currentGachaTab === 'premium';
-
-  if (isPremium) {
-    if (diamonds < GACHA_COST_PREMIUM_EQUIP) {
-      gachaResultEl.textContent = 'ダイヤが たりない…';
-      return;
-    }
-    executeEquipGachaPull(true);
+  if (diamonds < GACHA_COST_PREMIUM_EQUIP) {
+    gachaResultEl.textContent = 'ダイヤが たりない…';
     return;
   }
-
-  if (coins < GACHA_COST_EQUIP) {
-    gachaResultEl.textContent = 'コインが たりない…';
-    return;
+  // 2026/12/03 追加(バグ修正の弾・E2): 他のダイヤの買い物と同じく、引く前に確認ダイアログを挟む。
+  // 実際にダイヤが減るのはこの「ひく」ボタンなので、ここで確認する。
+  if (typeof confirmDiamondPurchase === 'function') {
+    confirmDiamondPurchase(`プレミアムそうびガチャを ダイヤ${GACHA_COST_PREMIUM_EQUIP}こで ひきますか？`, 'ひく', () => { void executeEquipGachaPull(); });
+  } else {
+    void executeEquipGachaPull();
   }
-  // 2026/08/05 修正: 「豆知識の門」(引く前のクイズ)は撤去した。学びの回廊(各ステージ入口)が
-  // 既に「学んでからガチャにたどり着く」役割を果たしているため、ここで二重に足止めしていた。
-  // クイズの仕組み自体はどうぐや(スイートポテトの店)の任意ミニゲームとして再利用している。
-  executeEquipGachaPull(false);
 });
 
 /** 実際にガチャを1回引く処理 (2026/08/15修正・仕様会議⑩: タメ→結果ポップインの演出を追加) */
-async function executeEquipGachaPull(isPremium: boolean) {
-  if (isPremium) diamonds -= GACHA_COST_PREMIUM_EQUIP;
-  else coins -= GACHA_COST_EQUIP;
+async function executeEquipGachaPull() {
+  diamonds -= GACHA_COST_PREMIUM_EQUIP;
   updateCurrencyUI();
 
   // 連打で多重に演出が走らないよう、タメ〜結果表示の間はボタンを封じる
@@ -672,13 +615,9 @@ async function executeEquipGachaPull(isPremium: boolean) {
   if (pullBtn)  pullBtn.disabled  = true;
   if (closeBtn) closeBtn.disabled = true;
 
-  // 序盤から星4/5が連続して出ると、探索・宝箱・装備更新の楽しみが薄れるため、
-  // 通常ガチャは島の成長に合わせて上限を段階的に広げる。プレミアムは従来どおり保証を維持する。
-  const cleared = typeof getIslandGrowthStageCount === 'function' ? getIslandGrowthStageCount() : 0;
-  const rolledRarity = isPremium
-    ? rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY)
-    : (cleared < 2 ? rollRarityCapped(3) : cleared < 5 ? rollRarityWithFloor(2) : rollRarityWithFloor(REGULAR_GACHA_MIN_RARITY));
-  const newEquip = createEquipItem(rolledRarity, isPremium ? 'nutritionEcho' : undefined);
+  // プレミアムは従来どおり星5以上確定の保証を維持する。
+  const rolledRarity = rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY);
+  const newEquip = createEquipItem(rolledRarity, 'nutritionEcho');
 
   // ① タメ演出: ★の数が多いほど、光る玉の演出が激しく・長く続く
   const chargeEl = document.getElementById('gacha-charge')!;

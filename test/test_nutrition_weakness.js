@@ -215,6 +215,7 @@ const EXPECTED_SPECIFIC = {
   'カビカビ船長': 'mineral', 'たな卸し大佐': 'vitamin', 'キーンとひめ': 'vitamin',
   '高野豆腐将軍': 'vitamin', '龍のひげ飴の精': 'mineral',
   'ベタベタ菌王': 'carb', 'ぷくぷく菌王': 'fat', 'のこりび菌王': 'mineral',
+  '寄生虫ビブリオ': 'protein', // 2026/12/04(eb): 菌王の仮の姿。形態ごとに弱点が回る(protein→carb→fat→mineral)
 };
 const EXPECTED_BY_ELEMENT = { fire: 'mineral', nature: 'protein', water: 'fat', dark: 'carb' };
 const NUTRIENT_NAMES_FOR_TEST = { protein: 'タンパク質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル' };

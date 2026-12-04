@@ -36,6 +36,11 @@ interface ConfirmDialogOptions {
   message: string;
   yesLabel?: string;
   noLabel?: string;
+  // 2026/12/03 注記(小バグE4・仕様として記録): initialFocus は「最初にフォーカスする
+  // ボタン」(見た目の選択状態)だけを決める。キーボードの Enter / Z / Space は、
+  // 共有の「Enter=決定」のルールで常に「はい」を実行するため、initialFocus:'no' でも
+  // キーボード決定は「いいえ」にならない。誤って「はい」を押すのを防ぐ目的なら、
+  // initialFocus ではなく別の確認手段が必要。共有ルールはここでは触らない。
   initialFocus?: 'yes' | 'no';
   onYes: () => void;
   onNo?: () => void;
@@ -51,8 +56,13 @@ const confirmDialogMessageEl = document.getElementById('generic-confirm-message'
 const btnConfirmDialogYes    = document.getElementById('btn-generic-confirm-yes');
 const btnConfirmDialogNo     = document.getElementById('btn-generic-confirm-no');
 
-/** 確認ダイアログを開く。開閉のたびに必ずwindow側も同時に更新するので、呼び出し側が同期を意識する必要はない */
-function openConfirmDialog(opts: ConfirmDialogOptions): void {
+/** 確認ダイアログを開く。開閉のたびに必ずwindow側も同時に更新するので、呼び出し側が同期を意識する必要はない
+ * 2026/12/03 修正(バグ修正の弾・M3): すでに開いているときは false を返して開かない。
+ * 旧: 開いている最中でもコールバックを無条件で上書きしていたため、先に開いた側の
+ * promptOpen がずっと true のままになり、ボスの扉・階段をロックすることがあった。
+ * 呼び出し側は、true が返ったときだけ promptOpen を立てること。 */
+function openConfirmDialog(opts: ConfirmDialogOptions): boolean {
+  if (confirmDialogOpen) return false;
   confirmDialogOpen = true;
   window.confirmDialogOpen = true;
   confirmDialogCurrentId   = opts.id || null;
@@ -66,6 +76,7 @@ function openConfirmDialog(opts: ConfirmDialogOptions): void {
   const initialButton = opts.initialFocus === 'no' ? btnConfirmDialogNo : btnConfirmDialogYes;
   (initialButton as HTMLButtonElement | null)?.focus();
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  return true;
 }
 window.openConfirmDialog = openConfirmDialog;
 

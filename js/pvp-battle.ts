@@ -113,6 +113,20 @@ function pvpCloneTeam(team: PvpTeam): PvpTeam {
   };
 }
 
+/**
+ * 対戦の1体(PvpFighter)の「戦闘中だけの状態」を元に戻す。(2026/12/04 追加・段階4 C-2)
+ *
+ * 本編の戦闘開始リセット(味方 resetFighterBattleStatus / 敵 resetEnemyBattleStatus)に
+ * 対応する、対戦専用の集約先。PvpFighter の戦闘中だけの状態は defending だけで、
+ * ラウンド終了時に resolvePvpRound が戻している。チームは対戦のたびに作り直される
+ * (pvpReset で破棄され、入室時に再構築される)ため通常は何も付いていないが、
+ * 「開始時に必ず戻す」を入口で保証するため、pvpStartBattle(online-room.ts)から
+ * 両チーム全員に呼ばれる。本編とは型が別のため、集約関数もこちら専用になる。
+ */
+function resetPvpFighterBattleStatus(fighter: PvpFighter): void {
+  fighter.defending = false;
+}
+
 function pvpRandom(seed: number): () => number {
   let value = seed >>> 0;
   if (value === 0) value = 0x9e3779b9;

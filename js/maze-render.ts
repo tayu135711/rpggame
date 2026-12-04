@@ -68,6 +68,7 @@ interface MazeEnemy {
   wanderTarget?: any;
   wanderTimer: number;
   isDiscountSticker?: boolean;
+  discountTier?: '30' | '50'; // 値引きシールの種類(3割引き/半額)。2026/12/03 追加
   fleeWhenSpotted?: boolean;
   fleeSpeedMult?: number;
   chaseSpeedMult?: number;
@@ -83,6 +84,7 @@ interface MazeChest {
   isGolden: boolean;
   id: string | null;
   isMimic: boolean;
+  isSillyMimic?: boolean; // 2026/12/03 追加(db): あほなミミックの宝箱
   isBossReward: boolean;
 }
 
@@ -144,6 +146,7 @@ interface MazeVillagerNPC {
   mesh: any;
   dialogueLines: any;
   cooldownUntil: number;
+  onDialogueComplete?: () => void;
 }
 
 /* ---------------------------------------------------------
@@ -650,6 +653,12 @@ function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number
   if (minimapFloorLabelEl) minimapFloorLabelEl.textContent = stageLabel;
   if (minimapWrapEl) minimapWrapEl.style.display = 'flex';
   renderMinimap();
+  // 2026/12/03 追加(dh): 動くチョコ壁を置く(対象ステージのみ。グリッドから通路の狭所を探す)
+  if (typeof spawnMovingChocolateWallsForStage === 'function') spawnMovingChocolateWallsForStage(grid, startR, startC);
+  // 2026/12/03 追加(dj): 驚き要素5つを置く(対象ステージのみ。ラベルで階数を判定する)
+  if (typeof spawnSurpriseElementsForStage === 'function') spawnSurpriseElementsForStage(grid, startR, startC, stageLabel);
+  // 2026/12/03 追加(dk): 夜だけの宝箱を置く(夜の時間帯だけ。対象ステージのみ)
+  if (typeof spawnNightChestForStage === 'function') spawnNightChestForStage(grid, startR, startC, stageLabel);
 }
 
 /** プレイヤーの現在位置に応じて探索マスを更新する(毎フレーム呼び出す) */

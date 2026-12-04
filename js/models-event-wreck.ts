@@ -139,9 +139,9 @@ function buildMoldyMandarinGunner(_opts: { ally?: boolean } = {}) {
   // 怒ったまゆ
   const browMat = new THREE.MeshStandardMaterial({ color: 0x3a1c08, flatShading: true });
   [-1, 1].forEach(s => {
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.04), browMat);
-    brow.position.set(s * 0.18, 0.78, 0.44);
-    brow.rotation.z = -s * 0.45;
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.04), browMat);
+    brow.position.set(s * 0.18, 0.78, 0.41); // 2026/12/03 修正(du): 果実の表面(z=0.412)に載せ、短くして端の浮きを減らす
+    brow.rotation.z = -s * 0.35;
     g.add(brow);
   });
   // 大砲(右肩)
@@ -198,7 +198,7 @@ function buildMoldyHamLookout(_opts: { ally?: boolean } = {}) {
   // しましまのシャツ(胴の帯)
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0x2f4f8f, flatShading: true });
   [0.42, 0.56].forEach(sy => {
-    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.415, 0.425, 0.05, 10), stripeMat);
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.46, 0.05, 10), stripeMat); // 2026/12/03 修正(du): 体の半径(0.43-0.44)より大きく
     stripe.position.y = sy;
     g.add(stripe);
   });
@@ -230,7 +230,7 @@ function buildMoldyCaptain(opts: { ally?: boolean } = {}) {
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9b84a, flatShading: true, metalness: 0.5, roughness: 0.35 });
   [0.7, 0.45, 0.2].forEach(by => {
     const btn = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), goldMat);
-    btn.position.set(0, by, 0.8 - by * 0.2);
+    btn.position.set(0, by, 0.95 - by * (0.33 / 0.9)); // 2026/12/03 修正(du): コートの表面に載せる
     g.add(btn);
   });
   // 光る目(怒り)
@@ -312,16 +312,16 @@ function buildBlueCheeseSprite(opts: { ally?: boolean } = {}) {
   // くさび形のチーズ(三角柱)
   const wedge = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.5, 3), cheeseMat);
   wedge.position.y = 0.52;
-  wedge.rotation.y = Math.PI / 6;
+  wedge.rotation.y = Math.PI / 3; // 2026/12/03 修正(du): 平らな面を正面にする(頂点が前だと顔が左右非対称になる)
   wedge.castShadow = true;
   g.add(wedge);
   const rind = new THREE.Mesh(new THREE.CylinderGeometry(0.505, 0.505, 0.06, 3), new THREE.MeshStandardMaterial({ color: 0xe0b44a, flatShading: true }));
   rind.position.y = 0.8;
-  rind.rotation.y = Math.PI / 6;
+  rind.rotation.y = Math.PI / 3;
   g.add(rind);
   // 青い筋(いいカビ) と 穴
   const veinMat = new THREE.MeshStandardMaterial({ color: 0x4a74d4, flatShading: true, roughness: 0.8 });
-  [[-0.2, 0.62, 0.33, 0.07], [0.15, 0.42, 0.36, 0.08], [0.3, 0.7, 0.2, 0.06], [-0.32, 0.4, 0.12, 0.06], [0.0, 0.75, 0.3, 0.05]].forEach(([x, y, z, r]) => {
+  [[-0.2, 0.62, 0.25, 0.07], [0.15, 0.42, 0.25, 0.08], [0.3, 0.7, 0.25, 0.06], [-0.32, 0.4, 0.25, 0.06], [0.0, 0.75, 0.25, 0.05]].forEach(([x, y, z, r]) => { // 2026/12/03 修正(du): 正面(z=0.25)に載せる
     const v = new THREE.Mesh(new THREE.SphereGeometry(r!, 7, 6), veinMat);
     v.scale.set(1.5, 0.7, 0.6);
     v.position.set(x!, y!, z!);
@@ -329,7 +329,7 @@ function buildBlueCheeseSprite(opts: { ally?: boolean } = {}) {
     g.add(v);
   });
   const holeMat = new THREE.MeshStandardMaterial({ color: 0xc89a30, flatShading: true });
-  [[0.25, 0.55, 0.34, 0.06], [-0.1, 0.48, 0.36, 0.05]].forEach(([x, y, z, r]) => {
+  [[0.25, 0.55, 0.24, 0.06], [-0.1, 0.48, 0.24, 0.05]].forEach(([x, y, z, r]) => {
     const h = new THREE.Mesh(new THREE.SphereGeometry(r!, 7, 6), holeMat);
     h.scale.set(1, 1, 0.5);
     h.position.set(x!, y!, z!);
@@ -346,18 +346,18 @@ function buildBlueCheeseSprite(opts: { ally?: boolean } = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0x2a1a0a });
   [-0.14, 0.14].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.56, 0.42);
+    eye.position.set(ex, 0.56, 0.25); // 2026/12/03 修正(du): 正面(z=0.25)に載せる
     g.add(eye);
   });
   const cheekMat = new THREE.MeshStandardMaterial({ color: 0xffb0a8, flatShading: true });
   [-0.24, 0.24].forEach(cx => {
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), cheekMat);
     cheek.scale.set(1, 0.7, 0.5);
-    cheek.position.set(cx, 0.46, 0.4);
+    cheek.position.set(cx, 0.46, 0.25);
     g.add(cheek);
   });
   const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.013, 6, 12, Math.PI), eyeMat);
-  smile.position.set(0, 0.46, 0.44);
+  smile.position.set(0, 0.46, 0.25);
   smile.rotation.z = Math.PI;
   g.add(smile);
   // 足

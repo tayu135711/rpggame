@@ -158,6 +158,8 @@ function appearanceStartPreview(canvas: HTMLCanvasElement, appearance: TrainerAp
   try {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setClearColor(0x000000, 0);
+    // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
+    if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('外見プレビュー', canvas);
     const scene = new THREE.Scene();
     // 振り向いたときに肌が白く飛ばないよう、サムネイル(party.ts のアイコン撮影)より少し弱い光にする
     // (描画は色の変換なしのリニア出力なので、光の合計が1を超えると肌色が白に潰れる)
@@ -188,7 +190,28 @@ function appearanceStopPreview(): void {
   if (!st) return;
   if (st.raf) cancelAnimationFrame(st.raf);
   if (st.model) { st.scene.remove(st.model); appearanceDisposeModel(st.model); }
-  try { st.renderer.dispose(); if (st.renderer.forceContextLoss) st.renderer.forceContextLoss(); } catch (e) { /* noop */ }
+  try {
+    if (typeof (window as any).gameRuntime?.unregisterWebglContext === 'function') (window as any).gameRuntime.unregisterWebglContext(st.canvas);
+    st.renderer.dispose(); if (st.renderer.forceContextLoss) st.renderer.forceContextLoss();
+  } catch (e) { /* noop */ }
+  // 2026/12/03 追加(cu): 2回目以降のオープンでプレビューが真っ黒になる問題の修正。
+  // forceContextLoss() した canvas に新しいレンダラーを作ると、仕様上ロストしたままの
+  // 同じコンテキストが返って描画が復旧しない(three r128 のコンストラクタは
+  // getContext() が null のときしか例外を出さない)。そのため、止めるときに canvas
+  // そのものを新しいものに取り替えておく。次回のオープンは getElementById で
+  // 新しい canvas を取ってくるので、そのまま新しいコンテキストで描画できる。
+  // (冷蔵庫・ジオラマも同じ落とし穴があり、同じ方法で直してある)
+  try {
+    if (st.canvas && st.canvas.parentElement) {
+      const fresh = document.createElement('canvas');
+      fresh.id = st.canvas.id;
+      fresh.className = st.canvas.className;
+      fresh.style.cssText = st.canvas.style.cssText;
+      const ariaHidden = st.canvas.getAttribute('aria-hidden');
+      if (ariaHidden !== null) fresh.setAttribute('aria-hidden', ariaHidden);
+      st.canvas.parentElement.replaceChild(fresh, st.canvas);
+    }
+  } catch (e) { /* noop */ }
 }
 
 /* ---------------------------------------------------------

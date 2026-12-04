@@ -47,6 +47,11 @@ interface ActiveFoodPoison {
    「今日はもう表示しない」判定 (実際のカレンダー日付ベース)
 --------------------------------------------------------- */
 function getTodayKey(): string {
+  // 2026/12/03 修正(小バグS9): 端末時刻ではなく Asia/Tokyo の日付キーに統一
+  // (ログイン報酬・海賊・天気と同じ)。getGameDayKey が無ければ端末時刻にフォールバック。
+  // 旧キーは toDateString() 形式だったため、移行初日だけ「今日はもう表示しない」が
+  // リセットされる(害はない)。
+  if (typeof getGameDayKey === 'function') return getGameDayKey();
   return new Date().toDateString();
 }
 
@@ -231,7 +236,12 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   }
   // 2026/11/04 追加: 魚も鮮度で食べたときの強さが変わる(魚は消費期限型。もうすぐ期限=85%)。胃袋の回復は最低1
   const fishEatMult = (typeof getFreshnessEatMultByStatus === 'function') ? getFreshnessEatMultByStatus(status, 'use') : 1;
-  const restore  = Math.max(1, Math.round(consumed.eatRestore * Math.max(fishEatMult, 0.85)));
+  // 2026/12/03 変更(バグ修正の弾): 傷んだ魚(SPOILED)の胃袋回復は 0 にする。
+  // 以前は 0.85 の下限が SPOILED にも掛かり、傷んだマグロのほうが新鮮なアジより回復していた。
+  // FRESH・EXPIRED の 0.85 の下限は残す。
+  const restore = status === FRESHNESS_STATUS.SPOILED
+    ? 0
+    : Math.max(1, Math.round(consumed.eatRestore * Math.max(fishEatMult, 0.85)));
   const fishName = consumed.name;
 
   // 食中毒の抽選は「食べた瞬間」に内部で確定させる(結果は見せない)。新鮮な魚は必ず安全
@@ -275,14 +285,44 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
     }, 700));
     eatFishToastTimers.push(setTimeout(() => {
-      showToast(`${fishName}を むしゃむしゃ……食べた！胃袋が <b>+${restore}</b> 回復した`);
+      // 2026/12/03 変更(バグ修正の弾): 傷んだ魚は胃袋が回復しないので、回復量は出さない。
+      showToast(`${fishName}を むしゃむしゃ……食べた！`);
     }, 1700));
   }
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof saveGame === 'function') saveGame(false);
 }
 
+/**
+ * 2026/12/04 追加(段階1・案1): 村のチュートリアル実習専用の「魚を食べる」。
+ * 通常の requestEatFish は、開始直後(スタミナ・HPが満タン)だと満腹ガードで
+ * 食べられないため、ガードを経由せず eatFishOfStatus を直接呼ぶ。
+ * 対象は新鮮固定のアジ(consumeOneFish が最優先で取り出す)で、鮮度は FRESH 固定なので
+ * 食中毒の抽選(rollFoodPoisonByStatus は SPOILED のみ)にも入らない。
+ */
+function eatFishForTutorial(speciesName: string): boolean {
+  if (typeof hasPinnedFreshFish === 'function' && !hasPinnedFreshFish(speciesName)) return false;
+  eatFishOfStatus(FRESHNESS_STATUS.FRESH, speciesName);
+  return typeof hasPinnedFreshFish !== 'function' || !hasPinnedFreshFish(speciesName);
+}
+window.eatFishForTutorial = eatFishForTutorial;
 
+/**
+ * 2026/12/04 追加(段階1・案4): 初めて弱点を突いた瞬間に、弱点説明の残りを一度だけ出す。
+ * battle-coop.ts の弱点ヒット確定箇所から呼ばれる。表示はトースト(モーダルではない)なので、
+ * 戦闘のターン進行は止めない。
+ * 出す条件: 2行版の弱点説明を見た人(seenWeaknessExplainerV2)だけ。旧5行版を見た既存セーブ
+ * (seenWeaknessExplainer のみ)には出さないので、説明が二重になることはない。
+ */
+function maybeShowWeaknessHitTip(): void {
+  const flags = typeof window.storyFlags !== 'undefined' ? window.storyFlags : null;
+  if (!flags || !flags.seenWeaknessExplainerV2 || flags.seenWeaknessHitTip) return;
+  flags.seenWeaknessHitTip = true;
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  const tip = (typeof STORY !== 'undefined' && STORY.weaknessHitTip) ? STORY.weaknessHitTip : '';
+  if (tip && typeof showToast === 'function') showToast(tip, { duration: 6500 });
+}
+window.maybeShowWeaknessHitTip = maybeShowWeaknessHitTip;
 
 function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: boolean): void {
   const fighter: Fighter = box[index]!;
@@ -347,11 +387,19 @@ function closeEatConfirm(): void {
 let fighterEatAnimationTimers: ReturnType<typeof setTimeout>[] = [];
 let fighterEatReturnDisplays: Array<{ element: HTMLElement; display: string }> = [];
 
-function playFighterEatAnimation(fighterName: string, nutrientName: string = ''): void {
+/**
+ * 仲間を食べるときの短い食卓演出(2026/10/26 追加)。
+ * 手を合わせて感謝し、ゆっくり味わう所作を島の主人公モデルで見せる。
+ * 2026/12/03 追加(釣り大会): options.together が true のとき(出発時のおべんとう)は、
+ * パーティの仲間といっしょに食べる演出になる。仲間の名前を並べて「みんなで 食べよう！」と出す。
+ */
+function playFighterEatAnimation(fighterName: string, nutrientName: string = '', options?: { together?: boolean; companions?: string[] }): void {
   fighterEatAnimationTimers.forEach(clearTimeout);
   fighterEatAnimationTimers = [];
   fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
   fighterEatReturnDisplays = [];
+  const together = !!options?.together;
+  const companions = (options?.companions || []).filter(n => typeof n === 'string' && n.length > 0).slice(0, 4);
 
   const canShowPlayer = typeof window.playIslandPlayerEatingAnimation === 'function'
     && window.playIslandPlayerEatingAnimation();
@@ -376,16 +424,29 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '')
   const caption = document.getElementById('meal-eat-caption');
   const food = document.getElementById('meal-eat-food');
   const nutrient = document.getElementById('meal-eat-nutrient');
+  const companionsEl = document.getElementById('meal-eat-companions');
   if (food) food.textContent = fighterName;
   if (nutrient) {
     nutrient.textContent = '';
     nutrient.className = '';
   }
+  // いっしょに食べる仲間(名前を並べる。仲間がいなければ出さない)
+  if (companionsEl) {
+    if (together && companions.length > 0) {
+      companionsEl.textContent = `いっしょに食べる: ${companions.join('・')}`;
+      companionsEl.style.display = 'block';
+    } else {
+      companionsEl.textContent = '';
+      companionsEl.style.display = 'none';
+    }
+  }
   if (overlay && caption) {
     overlay.className = 'show';
     caption.textContent = '食べ物を手に取る……';
+    // 2026/12/03 追加: みんなで食べるときは、こちらの一言にする(食事中の決まり文句は使わない)
+    if (together) caption.textContent = 'みんなで 食べよう！';
     fighterEatAnimationTimers.push(setTimeout(() => {
-      caption.textContent = 'ひと口ずつ、たいせつに味わう……';
+      caption.textContent = together ? 'みんなで食べると、もっと おいしいね。' : 'ひと口ずつ、たいせつに味わう……';
       overlay.classList.remove('hands-together');
       overlay.classList.add('bite');
       if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
@@ -534,19 +595,19 @@ function performEat(index: number): void {
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
       clearTimeout(eatWithTimers._toastTimer);
       eatWithTimers._toastTimer = setTimeout(() => {
-        showToast(`${fighterName}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
+        showToast(`${escapeHtml(fighterName)}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
       }, 900);
     } else if (isStale) {
       // 賞味期限型: 味が落ちただけで安全 / 消費期限型の「もうすぐ期限」: 早めに食べて正解
       const staleMsg = (freshnessDeadlineType === 'best')
-        ? `🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}（賞味期限切れ・安全）`
-        : `🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}（早めに食べて正解）`;
+        ? `🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}（賞味期限切れ・安全）`
+        : `🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}（早めに食べて正解）`;
       const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
       showToast(`${staleMsg}${nutrientPart}${eatHealNote ? ' / HP回復' : ''}`, { duration: 2800 });
     } else {
       // 2026/11/18 改善: 仲間を食べた時のトーストも1行に凝縮し、直感的に
       const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
-      showToast(`🍽️ ${fighterName}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
+      showToast(`🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     }
   }, 1200);
 
@@ -661,15 +722,6 @@ function isBalancedNutrition(buffer: readonly Nutrient[] = nutrientBuffer): bool
   return assessNutrition(buffer).isBalanced;
 }
 
-function formatNutritionCounts(nutrients: readonly Nutrient[]): string {
-  const counts = new Map<Nutrient, number>();
-  nutrients.forEach((n) => counts.set(n, (counts.get(n) || 0) + 1));
-  return NUTRIENT_IDS
-    .filter((n) => counts.has(n))
-    .map((n) => `${NUTRIENT_NAMES[n]} ×${counts.get(n)}`)
-    .join('　');
-}
-
 function setNutritionChangeNote(before: NutritionAssessment, after: NutritionAssessment, added?: Nutrient): void {
   if (added) {
     if (after.isBalanced) {
@@ -703,15 +755,25 @@ function advanceNutritionTutorial(assessment: NutritionAssessment): void {
   }
 }
 
-/** 最初の戦闘でだけ有効にする、栄養の操作ガイド。操作は止めず、実際の追加結果に反応する。 */
+/** 最初の戦闘でだけ有効にする、栄養の操作ガイド。操作は止めず、実際の追加結果に反応する。
+ *  2026/12/04 変更(段階1・案2): 文章で説明する方式をやめ、実習で覚える方式に置き換えた。
+ *  ここでは短い一言だけを出し、実際の誘導(特殊必殺技ボタンを光らせて押させる)は
+ *  battle-ui.ts の総攻撃の誘導実習(nutritionAllOutPractice)が受け持つ。 */
 function startNutritionTutorial(): void {
   const flags = typeof window.storyFlags !== 'undefined' ? window.storyFlags : {};
   if (flags.seenNutritionTutorial || nutritionTutorialActive) return;
   nutritionTutorialActive = true;
   nutritionTutorialStep = 0;
-  nutritionChangeNote = '食べた仲間や魚の栄養をためて、総攻撃を変えてみよう';
+  nutritionChangeNote = '栄養は「特殊必殺技」で使うよ。弱点に刺さるか、実習で確かめてみよう';
   updateNutritionBattleUI();
 }
+
+/** 2026/12/04 追加(段階1・案2): 総攻撃の誘導実習を終えたら、栄養チュートリアルも体験済みとして畳む */
+function markNutritionTutorialSeen(): void {
+  nutritionTutorialActive = false;
+  if (typeof window.storyFlags !== 'undefined') window.storyFlags.seenNutritionTutorial = true;
+}
+window.markNutritionTutorialSeen = markNutritionTutorialSeen;
 
 function updateNutritionBattleUI(): void {
   const panel = document.getElementById('battle-nutrition-feedback');
@@ -800,6 +862,9 @@ function updateNutritionBattleUI(): void {
   const bonusHtml = battleBonusRate > 0 ? `<span class="battle-nutrition-bonus">連携 +${Math.round(battleBonusRate * 100)}%</span>` : '';
   const noteHtml = nutritionChangeNote ? `<div class="battle-nutrition-next">${nutritionChangeNote}</div>` : '';
   panel.innerHTML = `<div class="battle-nutrition-title"><span>胃袋の栄養</span>${stateHtml}${bonusHtml}</div><div class="battle-nutrition-slots">${slots}</div>${planInfoHtml}${allOutBtnHtml}${weakHintHtml}${noteHtml}`;
+  // 2026/12/04 追加(段階1・案2): パネルを作り直したので、総攻撃の誘導実習中なら
+  // ボタンの状態(ふつうの総攻撃を押せなくする等)を付け直す。
+  if (typeof window.applyAllOutPracticeGuide === 'function') window.applyAllOutPracticeGuide();
 }
 
 function escapeNutritionNoteText(value: string): string {
@@ -921,7 +986,8 @@ function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | n
   // 32体の食材モンスターに栄養を個別割り当てする。食材カテゴリは鮮度・食中毒判定用、
   // こちらは胃袋に入る栄養と連携攻撃属性用なので、同じカテゴリ内でも差を持たせられる。
   const assigned: Record<string, Nutrient> = {
-    'チョコドロップ': 'fat', 'バースデーケーキ王': 'fat', 'ドーナツリング': 'fat',
+    'チョコおばけ': 'fat', 'ホールケーキ王': 'fat', 'ドーナツリング': 'fat', 'ダークモンブラン': 'fat',
+    '板チョコ': 'fat',
     'いちごタルト姫': 'fat', 'もりのぬし': 'fat',
     '抹茶ロール': 'carb', '大福おばけ': 'carb', 'たい焼き忍者': 'carb',
     'みたらし団子三兄弟': 'carb', '羊羹将軍': 'carb',
@@ -1090,7 +1156,7 @@ const ENEMY_WEAKNESS_BY_CATEGORY: Record<string, EnemyWeaknessRule> = {
 
 /**
  * 個別指定。種類ルールでは決まらない・決めてはいけない相手だけを置く。
- * 種類ルールで説明できる相手(羊羹将軍・バースデーケーキ王・大福おばけ=お菓子、
+ * 種類ルールで説明できる相手(羊羹将軍・ホールケーキ王・大福おばけ=お菓子、
  * パイナップル鎧武者=果物、くるくるクロワッサン=パン、もりのぬし=お菓子の種類表)
  * は個別指定を外し、種類ルールに寄せた。
  */
@@ -1110,7 +1176,8 @@ const ENEMY_SPECIFIC_WEAKNESS_RULES: Record<string, EnemyWeaknessRule> = {
   'キーンとひめ': { nutrient: 'vitamin', reason: 'アイスや氷のお菓子は、ビタミンがほとんど入っていない', hint: '氷のお菓子は「からだの調子を整える栄養」がほとんど入っていない。その栄養が弱点のはず' },
   '高野豆腐将軍': { nutrient: 'vitamin', reason: '豆腐はタンパク質が豊富だけど、ビタミンCがほとんど入っていない', hint: '豆腐は「からだの調子を整える栄養」の一部が入っていない。その栄養が弱点のはず' },
   '龍のひげ飴の精': { nutrient: 'mineral', reason: '飴は砂糖だけなので、ミネラルが不足している', hint: '飴は「骨や血をつくる栄養」が入っていない。その栄養が弱点のはず' },
-  // 菌王は段階ごとに弱点が変わる必殺ギミック(胃袋の栄養を切りかえて戦う)。①炭水化物 → ②脂質 → ③ミネラル
+  // 菌王は段階ごとに弱点が変わる必殺ギミック(胃袋の栄養を切りかえて戦う)。仮の姿=タンパク質 → ①炭水化物 → ②脂質 → ③ミネラル
+  '寄生虫ビブリオ': { nutrient: 'protein', reason: '寄生虫は宿主のタンパク質を奪って生きるので、タンパク質の連携が効く', hint: '寄生虫は「からだをつくる栄養」を奪うらしい' },
   'ベタベタ菌王': { nutrient: 'carb',    reason: '菌は糖（炭水化物）をエサに増えるので、その連携で増殖のバランスが崩れる', hint: '菌は糖をエサに増えるらしい' },
   'ぷくぷく菌王': { nutrient: 'fat',     reason: '菌の体は脂の膜でできているので、脂質の連携が効く', hint: '菌の体は脂の膜でできているらしい' },
   'のこりび菌王': { nutrient: 'mineral', reason: 'ミネラル（塩分）は菌の増殖を抑える', hint: '塩分は菌を抑えるらしい' },
@@ -1213,7 +1280,6 @@ const COMBO_WEAKNESS_MULT_CAP = 2.50;
 // 連携倍率への適用は battle-coop.ts 側で行い、最終倍率は既存の上限
 // COMBO_WEAKNESS_MULT_CAP(2.50)で丸められるため、このボーナスが上限と喧嘩することはない
 // (最大でも フルコース2.00 × 1.10 = 2.20 で、上限の内側に収まる)。
-const NUTRITION_BALANCE_BONUS_MAX = 0.10;
 
 /** 胃袋の栄養の種類数から、バランスボーナス率を返す (0 / 0.05 / 0.10)。 */
 function getNutritionBalanceBonusRate(buffer: readonly Nutrient[] = nutrientBuffer): number {
@@ -1490,6 +1556,7 @@ function selectAllOutNutrient(n: string | null): void {
   }
 }
 window.selectAllOutNutrient = selectAllOutNutrient;
+window.pickAllOutNutrient = pickAllOutNutrient; // 2026/12/04 追加(段階1・案2): 誘導実習の発動判定で使う
 
 /**
  * 現在のステージで発動中の連携攻撃の栄養 (2026/10/15 案A / 2026/10/16 ステージ持続)
@@ -1606,13 +1673,6 @@ function getEatenBonusToastNote(r: { stat: EatStat; gain: number } | null): stri
     return `<br><span style="font-size:var(--fs-xs); color:var(--gold);">あなたの ${name}は これいじょう のびないよ(さいだい)</span>`;
   }
   return `<br><span style="font-size:var(--fs-xs); color:var(--green);">あなたの ${name}が +${r.gain}！(たべたぶん ${eatenBonus[r.stat]}/${EAT_BONUS_CAP[r.stat]})</span>`;
-}
-
-/** パーティ画面の主人公カードに出す「たべたぶん」の行(まだ何も食べていなければ空) */
-function getEatenBonusHtml(): string {
-  const parts = EAT_STAT_IDS.filter(s => eatenBonus[s] > 0).map(s => `${EAT_STAT_NAMES[s]} +${eatenBonus[s]}`);
-  if (parts.length === 0) return '';
-  return `<div class="roster-equip-line"><span>たべたぶん</span><span>${parts.join(' / ')}</span></div>`;
 }
 
 /** 食べた時のトーストに添える一言。総攻撃が変わる栄養のときだけ出す(効果の無い栄養は静かに記録するだけ) */
@@ -1825,8 +1885,27 @@ window.foodPoisonRewardMult = 1;
 // 2026/08/09 修正: 「現実のカレンダー日付が変わるまで再取得不可」だと、日付境界を
 // またぐタイミング次第で「胃袋0・ボックス0・非常食も使用済み」から一切抜け出せない
 // 詰み事故が起こり得た。実時間クールダウン(EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん)に統一する。
+// 2026/12/03 追加(小バグS10): 緊急食のクールダウン(最後に渡した時刻)。今まで localStorage の
+// 別キー('emergencyFoodLastAt')にあったため、セーブを消してもクールダウンが残ったり、
+// 別のセーブでは効かなかったりした。セーブの中に入れる(save.ts で保存・復元する)。
+let emergencyFoodLastAt = 0;
+let emergencyFoodMigrated = false;
+/** 緊急食の最後に渡した時刻。旧 localStorage キーが残っていれば一度だけ移行して消す */
+function getEmergencyFoodLastAt(): number {
+  if (!emergencyFoodMigrated) {
+    emergencyFoodMigrated = true;
+    if (!emergencyFoodLastAt) {
+      try {
+        const old = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
+        if (old > 0) emergencyFoodLastAt = old;
+        localStorage.removeItem('emergencyFoodLastAt');
+      } catch (_e) { /* noop */ }
+    }
+  }
+  return emergencyFoodLastAt;
+}
 function isEmergencyFoodAvailableToday(): boolean {
-  const lastAt = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
+  const lastAt = getEmergencyFoodLastAt();
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
   return (Date.now() - lastAt) >= cooldown;
 }
@@ -1883,7 +1962,7 @@ function getStomachDepletedHelpMessage(): string {
   }
 
   // 5. 非常食のクールダウン待ち時間
-  const lastAt = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
+  const lastAt = getEmergencyFoodLastAt();
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
   const remainMs = Math.max(0, cooldown - (Date.now() - lastAt));
   const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
@@ -1901,7 +1980,7 @@ function tryGrantEmergencyFood(): boolean {
   if (hasEdibleMonsterInBox()) return false; // ボックスに食べられる子がいるなら対象外
   if (!isEmergencyFoodAvailableToday()) return false;
 
-  localStorage.setItem('emergencyFoodLastAt', String(Date.now()));
+  emergencyFoodLastAt = Date.now();
   if (typeof stamina !== 'undefined') {
     stamina = Math.min(MAX_STAMINA, stamina + EMERGENCY_FOOD_RESTORE);
   }

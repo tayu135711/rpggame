@@ -417,6 +417,9 @@ const stomachRuntime = loadActualFunction('js/stomach.ts', 'getStomachDepletedHe
   localStorage: { getItem: () => '0' },
   HOUR_MS: 3600000,
   EMERGENCY_FOOD_COOLDOWN_MS: 3600000,
+  // 2026/12/03 追加(小バグS10): 緊急食の時刻はセーブの中に入った。抽出した関数からは
+  // 同ファイルのヘルパーが見えないため、ここで渡す(0=まだ渡していない)。
+  getEmergencyFoodLastAt: () => 0,
   Date,
   box: [], fishFoodCount: 0, fishingRodTier: 0, baitCount: 0, coins: 0,
   STAGES: [{ no: 2, unlocked: false }],
@@ -885,12 +888,16 @@ test('executeCapture: ボス捕獲時にcalcRecruitStatsへisBossを渡してい
 // ---------------------------------------------------------
 console.log('\n--- 17. Boss Ultimate Individualization Tests (Part 2) ---');
 
-test('必殺技のdebuff重複が解消され、12種類中10種類が実際に使われている', () => {
+test('必殺技のバリエーション(dw): 1種類につき最大2体、10種類以上が使われている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
   const effects = [...src.matchAll(/ultimateEffect: '([a-zA-Z]+)'/g)].map(m => m[1]);
   const counts = {};
   effects.forEach(e => { counts[e] = (counts[e] || 0) + 1; });
-  assert.ok((counts['debuff'] || 0) <= 1, `debuffの重複が無いこと(実際: ${counts['debuff'] || 0}体)`);
+  // 2026/12/03 修正(dw): 旧ルール「debuff は1体まで」→「1種類につき最大2体」に変更。
+  // 海の精霊と高野豆腐将軍の2体が debuff を使う。debuff だけの特別扱いをやめ、全種類を同じ条件で見る。
+  Object.entries(counts).forEach(([eff, n]) => {
+    assert.ok(n <= 2, `${eff}は最大2体まで(実際: ${n}体)`);
+  });
   const distinctUsed = new Set(effects);
   assert.ok(distinctUsed.size >= 10, `10種類以上の効果が使われていること(実際: ${distinctUsed.size}種類)`);
 });
@@ -923,10 +930,10 @@ test('マロンライダー: ultimateEffect=sleepに変更されている', () =
   assert.ok(entryMatch[0].includes("ultimateEffect: 'sleep'"), 'ultimateEffectがsleepに変更されていること');
 });
 
-test('黒蜜の記憶喰らい: ultimateEffect=lifestealに変更されている', () => {
+test('ダークモンブラン: ultimateEffect=lifestealに変更されている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
-  const entryMatch = src.match(/\{ name: '黒蜜の記憶喰らい'[\s\S]*?evolvedBuild: buildYokanGeneralEvolved \}/);
-  assert.ok(entryMatch, '黒蜜の記憶喰らいのエントリが見つかること');
+  const entryMatch = src.match(/\{ name: 'ダークモンブラン'[\s\S]*?evolvedBuild: buildDarkMontBlancEvolved \}/);
+  assert.ok(entryMatch, 'ダークモンブランのエントリが見つかること');
   assert.ok(entryMatch[0].includes("ultimateEffect: 'lifesteal'"), 'ultimateEffectがlifestealに変更されていること');
 });
 
@@ -1481,6 +1488,9 @@ test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラ
     equipIdOf: (x) => (x ? x.id : null),
     ENEMY_TYPES: [{ name: 'ホールケーキ王' }],
     SKILL_MP_MAX: 30,
+    // 2026/12/03 追加(小バグS4): 数値チェックのヘルパー。抽出した関数からは
+    // 同ファイルのヘルパーが見えないため、ここで渡す。
+    numOr: (v, fb) => (typeof v === 'number' && Number.isFinite(v)) ? v : fb,
     buildTrainerModel() { return 'trainer'; },
     buildTakeoNPC() { return 'takeo'; },
     buildSweetPotatoNPC() { return 'sweet-potato'; },
@@ -1804,11 +1814,17 @@ test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控え�
   assert.match(readSrc('css/style.css'), /#chest-loot-box\s*\{[^}]*animation: chestBoxPop 0\.22s ease-out;/);
 });
 
-test('ステージ4以降のボスは戦闘画面上の登場カット後に会話と操作を開始する', () => {
+// 2026/12/03 変更(cq): ステージ1〜3も新式の導入に載せたため、対象は「ステージ1以降」になった。
+// 登場は entranceStageNo(ステージ10のEXボスは元のボスの baseStage)で呼ぶ。
+// ボスの会話のあとはパーティの反応(startPartyReaction)を挟み、カメラの復帰と戦闘開始は finishIntro に移った。
+// 2026/12/03 変更(dc): 戦闘開始時のローディングのため、導入セットアップ全体が
+// beginBattleWithLoading のコールバックの中に入った(順番はそのまま)。
+test('ステージ1以降のボスは戦闘画面上の登場カット後に会話と操作を開始する', () => {
   const ui = readSrc('js/battle-ui.ts');
   const start = ui.slice(ui.indexOf('function startBattle('), ui.indexOf('function triggerStoryBattleCutscene'));
-  assert.match(start, /if \(stageNo >= 4\) \{\s*actuallyStartBattle\(enemy, true\);[\s\S]*?playBossEntranceCinematic\(bossMesh, stageNo, afterEntrance\)/);
-  assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*(?:if \(dialogueBox\)[^\n]*\n\s*)?if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
+  assert.match(start, /if \(stageNo >= 1\) \{[\s\S]*?beginBattleWithLoading\(\(\) => \{\s*actuallyStartBattle\(enemy, true\);[\s\S]*?playBossEntranceCinematic\(bossMesh, entranceStageNo, afterEntrance\)/);
+  assert.match(start, /window\.showDialogueOnce\([^;]*\(\) => \{\s*(?:if \(dialogueBox\)[^\n]*\n\s*)?startPartyReaction\(\);/);
+  assert.match(start, /const finishIntro = \(\) => \{\s*\(window as any\)\.onDialogueLineShown = undefined;\s*if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
   const effects = readSrc('js/battle-effects.ts');
   assert.match(effects, /9:\s*\{ caption: '深海の玉座から、カニロードが立ち上がる',[^\n]*motion: 'deep'/);
   assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガニマンが現れる',[^\n]*motion: 'sweep'/);
@@ -2067,7 +2083,10 @@ test('港の歩ける通路(幅±0.9)は、建物の当たり判定とデコの�
     const gap = distToSegment(o, laneA, laneB) - (o.r + 0.42) - 0.9;
     assert.ok(gap >= 0, `通路が障害物 (${o.x}, ${o.z}) r=${o.r} に重なる(余裕 ${gap.toFixed(2)})`);
   }
-  assert.strictEqual(slots.length, 7, 'デコの置き場所が7か所読み取れている');
+  // 2026/12/03 変更(島の拡張D): 固定スポットは7か所→10か所(decoD1〜D3を追加)。
+  // 2026/12/03 変更(島の拡張E・F): 固定スポットは10か所→16か所(decoE1〜E3・decoF1〜F3を追加)。
+  // 港の通路との重なりチェックは全スポットに適用される。
+  assert.strictEqual(slots.length, 16, 'デコの置き場所が16か所読み取れている');
   for (const s of slots) {
     const gap = distToSegment(s, laneA, laneB) - 1.3 - 0.9; // 置物の大きさ約1.3
     assert.ok(gap >= 0, `通路がデコ置き場所 ${s.deg}° (${s.x.toFixed(1)}, ${s.z.toFixed(1)}) に重なる(余裕 ${gap.toFixed(2)})`);
@@ -2402,8 +2421,8 @@ test('栄養の豆知識: 小分類と実在病名を学習用に分離し、ゲ
   ['nutrition-iron-deficiency-anemia', 'nutrition-vitamin-c-scurvy', 'nutrition-vitamin-d-rickets'].forEach(id => {
     assert.ok(kb.includes(`id: '${id}'`), `${id} があること`);
   });
-  assert.ok(kb.includes('ゲーム内の「ミネラル」は鉄だけを表すものではなく'), 'ミネラルと鉄を同一視しない');
-  assert.ok(kb.includes('ゲーム内の「ビタミン」はビタミンCだけを表すものではなく'), 'ビタミンとビタミンCを同一視しない');
+  assert.ok(kb.includes('ゲームの「ミネラル」は鉄だけじゃない'), 'ミネラルと鉄を同一視しない');
+  assert.ok(kb.includes('ゲームの「ビタミン」はビタミンCだけじゃない'), 'ビタミンとビタミンCを同一視しない');
   const ironQ = (kb.match(/id: 'nutrition-iron-deficiency-anemia'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
   const vitaminCQ = (kb.match(/id: 'nutrition-vitamin-c-scurvy'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
   assert.ok(ironQ && !ironQ.includes('鉄欠乏性貧血'), '鉄のクイズ文に答えが含まれない');
@@ -2546,7 +2565,10 @@ test('ステージ選択: 実際の探索画像と食材予告を詳細画面で
   assert.ok(stage.includes('STAGE_BG_IMAGES') && stage.includes('stage-detail-scene-preview'), '実際のステージ背景を詳細画面へ渡す');
   assert.ok(stage.includes('stage-preview-art') && stage.includes('stageArtSymbols'), 'ボスではなくステージ固有の風景モチーフを表示する');
   assert.ok(stage.includes('if (!st.unlocked) return;'), '未解放ステージを一覧から省いて情報量を抑える');
-  assert.ok(stage.includes('stage-cleared:${st.no}') && stage.includes('nextStage?.unlocked'), 'クリア済みと挑戦可能を区別して表示する');
+  // 2026/12/03 変更(R2-1・E-01): クリア判定は isStageCleared() に集約した(旧インライン式と同一)。
+  // 表示は renderStageSelectGrid が isStageCleared(st.no) で決める。
+  assert.ok(stage.includes('function isStageCleared(stageNo: number)') && stage.includes('stage-cleared:${stageNo}') && stage.includes('nextStage?.unlocked'), 'クリア済みと挑戦可能を区別して表示する');
+  assert.ok(stage.includes('const isCleared = isStageCleared(st.no);'), 'ステージ一覧は isStageCleared でクリア表示を決める');
   assert.ok(html.includes('id="stage-select-extra-details"'), '食材ヒントや出発準備を折りたたんで表示する');
   assert.ok(stage.includes('STAGE_DISCOVERY_PREVIEWS') && stage.includes('この島で出会うかも'), '食材の予告データがある');
   assert.ok(css.includes('@keyframes stageSceneReveal'), 'ステージ画像の切り替え演出がある');
@@ -2614,7 +2636,7 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
     const trainer = fs.readFileSync(path.join(__dirname, '..', 'js/models-trainer.ts'), 'utf8');
     assert(main.includes('chestJustPressed') && main.includes('openChest(chest)'), '近接キーで直接開封する');
-    assert(!main.includes('showChestConfirm(chest)'), '通常の近接処理から確認ダイアログを外している');
+    assert(!main.includes('showChestConfirm'), '確認ダイアログの関数自体が無い(2026/12/03 dvで削除)');
     assert(maze.includes('playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward)'), '特別箱で掲げる演出を呼ぶ');
     assert(trainer.includes('u.armR.rotation.x') && trainer.includes('rewardMesh'), '右手と獲得アイテムの演出がある');
   });
@@ -2708,7 +2730,9 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   const save = fs.readFileSync(path.join(__dirname, '..', 'js/save.ts'), 'utf8').replace(/\r\n/g, '\n');
 
   test('パーティA案: 3Dポートレートは192×320で撮影し、属性背景・LEADER・順番を表示する', () => {
-    assert(party.includes('_portraitCanvas.width  = 192') && party.includes('_portraitCanvas.height = 320'), 'ポートレート撮影サイズが192×320');
+    // 2026/12/03 変更(cu): アイコン撮影とポートレート撮影を1つのレンダラーに統合したため、
+    // 撮影サイズは共用レンダラーの setSize() で切り替える(ポートレートは今も192×320)。
+    assert(party.includes('_captureRenderer.setSize(192, 320, false)'), 'ポートレート撮影サイズが192×320');
     assert(dex.includes('👑 LEADER') && dex.includes("['1st', '2nd', '3rd', '4th'][i - 1]"), 'リーダーと仲間の順番を正しく表示する');
     assert(dex.includes('ELEMENT_CARD_GRADIENTS') && dex.includes('party-portrait-card empty'), '属性別背景と＋の空き枠がある');
   });

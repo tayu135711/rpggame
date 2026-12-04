@@ -13,7 +13,9 @@ function test(name, fn) {
 
 test('船長の再戦は「倒してから海賊ゾンビ8体」で登場し、体力と体力玉を戻す', () => {
   assert.match(src, /EVENT_GARDEN_BOSS_REMATCH_KILLS = 8/);
-  assert.match(src, /eventGardenKillsSinceBoss >= EVENT_GARDEN_BOSS_REMATCH_KILLS/);
+  // 2026/12/03 変更(バグ修正の弾・I1): カウンターは eventGardenProgress.killsSinceBoss に統一。
+  // 旧: モジュール変数 eventGardenKillsSinceBoss を増やしていたが、セーブされるのは進捗フィールドだった。
+  assert.match(src, /eventGardenProgress\.killsSinceBoss >= EVENT_GARDEN_BOSS_REMATCH_KILLS/);
   const m = src.match(/const appears = [\s\S]*?eventGardenBoss\.visible = true;/);
   assert.ok(m, '登場処理が見つからない');
   assert.match(m[0], /eventGardenBossHp = 3;/, '登場のたびに体力を3へ戻す');
@@ -22,10 +24,19 @@ test('船長の再戦は「倒してから海賊ゾンビ8体」で登場し、�
 test('船長を倒したら、再戦までの撃退数を0から数え直す', () => {
   const m = src.match(/function defeatEventGardenBoss\(\): void \{[\s\S]*?\n\}/);
   assert.ok(m);
-  assert.match(m[0], /eventGardenKillsSinceBoss = 0;/);
+  assert.match(m[0], /eventGardenProgress\.killsSinceBoss = 0;/);
 });
-test('島を出る・入り直すときも、再戦カウントをリセットする', () => {
-  assert.ok((src.match(/eventGardenKillsSinceBoss = 0;/g) || []).length >= 3);
+// 2026/12/03 変更(cp): 再戦カウンターはセーブに残す。島を出ても・入り直しても0に戻らない。
+// 以前は「島を出る・入り直すときもリセットする」が仕様だったが、8体ためて帰ると無駄になるためやめた。
+test('再戦カウントはセーブに残り、島を出る・入り直すときもリセットされない', () => {
+  assert.match(src, /killsSinceBoss: Math\.max\(0, Math\.floor\(eventGardenProgress\.killsSinceBoss/);
+  assert.match(src, /killsSinceBoss: Math\.max\(0, Math\.floor\(Number\(raw\.killsSinceBoss\)/);
+  const leaveStart = src.indexOf('function leaveEventGardenStage');
+  const leaveSrc = src.slice(leaveStart, src.indexOf('\n}\n', leaveStart) + 3);
+  assert.doesNotMatch(leaveSrc, /eventGardenProgress\.killsSinceBoss = 0;/, '島を出るときにリセットしてはいけない');
+  const setupStart = src.indexOf('function setupEventStageGarden');
+  const setupSrc = src.slice(setupStart, src.indexOf('\n}\n', setupStart) + 3);
+  assert.doesNotMatch(setupSrc, /eventGardenProgress\.killsSinceBoss = 0;/, '入り直すときにリセットしてはいけない');
 });
 test('撃退数・船長勝利・受け取り済み報酬はセーブに入り、復元時に二重受け取りできない形で読む', () => {
   assert.match(src, /claimedMilestones: Array\.isArray/);
@@ -43,6 +54,8 @@ test('船長の影の判定に「プレイヤーの高さ(ジャンプ)」を条
   assert.ok(!/py\s*>\s*0\.\d+/.test(src), 'event-stage.ts に高さの条件(py > ...)が残っている');
   assert.doesNotMatch(src, /function updateEventGardenBoss\([^)]*py/);
 });
+// 2026/12/03 変更(cp): 船長の影は当たるたびに逃げる。間隔も変わる(1回目→1.05秒、2回目→1.35秒)。
+// 逃げたあとは追いかけてぶつかる必要があるので、テストでは当てるたびに影をプレイヤーのそばへ戻す(追いかけたつもり)。
 test('地面にいる(高さ0の)ままぶつかるだけで、船長の影は3回で倒れる', () => {
   const start = src.indexOf('function updateEventGardenBoss');
   const fnSrc = src.slice(start, src.indexOf('\n}\n', start) + 3);
@@ -57,14 +70,22 @@ test('地面にいる(高さ0の)ままぶつかるだけで、船長の影は3�
   };
   vm.createContext(ctx);
   vm.runInContext(transformSync(path.join(__dirname, '..', 'js', 'event-stage.ts'), fnSrc).code, ctx);
+  const nearPlayer = () => { ctx.eventGardenBoss.position.x = 0.8; ctx.eventGardenBoss.position.z = 0.6; };
   const step = (dt) => ctx.updateEventGardenBoss(dt, 0.8, 0.6); // 距離1.0(2.15以内)。高さの引数は無い
   step(0.016);
   assert.strictEqual(ctx.eventGardenBossHp, 2, '1回ぶつかると HP 3 → 2');
+  assert.ok(log.toasts.some(m => m.includes('逃げた')), '1回当てると影は逃げる');
+  nearPlayer();
   step(0.016);
   assert.strictEqual(ctx.eventGardenBossHp, 2, '当たった直後は(1.05秒の間)次が当たらない');
+  nearPlayer();
   step(1.1);
   assert.strictEqual(ctx.eventGardenBossHp, 1, '間をおいて2回目で HP 1');
+  nearPlayer();
   step(1.1);
+  assert.strictEqual(ctx.eventGardenBossHp, 1, '2回目のあとは間隔が長く(1.35秒)、1.1秒では次が当たらない');
+  nearPlayer();
+  step(1.4);
   assert.strictEqual(ctx.eventGardenBossHp, 0, '3回目で HP 0');
   assert.strictEqual(log.defeated, 1, '倒した処理(defeatEventGardenBoss)が1回だけ呼ばれる');
   assert.ok(hpOrbs.every(o => o.visible === false), '体力玉が全部消える');

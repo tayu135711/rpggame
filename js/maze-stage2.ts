@@ -407,6 +407,14 @@ function setupStage2Floor1(): void {
       spawnStageMonsterDialogues(2, grid, cols, rows, usedCells);
     }
 
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(2, 1, grid, cols, rows, usedCells);
+    }
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(2, 0);
+
     if (typeof window.showDialogueOnce === 'function') {
       window.showDialogueOnce('stage2-f1-switch-hint', [
         { name: '', text: '森のどこかに、光るボタンが3つ かくれているようだ。' },
@@ -532,6 +540,11 @@ function setupStage2Floor2(): void {
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage2-f2-fixed-chest');
+
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(2階に1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(2, 2, grid, cols, rows, usedCells);
+    }
 
     const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     {

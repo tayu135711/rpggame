@@ -291,10 +291,10 @@ check('仲間のすばやさは変わらない(主人公だけ)', ev('getSpeed({
 
 // ======== 6. パーティ画面の表示 ========
 fresh();
-check('何も食べていないときは、「たべたぶん」の行を出さない', ev('getEatenBonusHtml()') === '');
+// 2026/12/03(dv): getEatenBonusHtml は削除済み。eatenBonus の値を直接見る(表示はパーティ画面側で eatenBonus から作る)
+check('何も食べていないときは、たべたぶんのボーナスが全部0', ev('eatenBonus.atk') === 0 && ev('eatenBonus.hp') === 0 && ev('eatenBonus.spd') === 0 && ev('eatenBonus.mp') === 0);
 eat('ハンバーグ小僧', 1); eat('カニマン', 1);
-const html = ev('getEatenBonusHtml()');
-check('食べたあとは「たべたぶん こうげき +1 / HP +3」が出る', html.includes('たべたぶん') && html.includes('こうげき +1') && html.includes('HP +3') && !html.includes('すばやさ'), html);
+check('食べたあとは「たべたぶん こうげき +1 / HP +3」で、すばやさは上がらない', ev('eatenBonus.atk') === 1 && ev('eatenBonus.hp') === 3 && ev('eatenBonus.spd') === 0, `atk=${ev('eatenBonus.atk')} hp=${ev('eatenBonus.hp')} spd=${ev('eatenBonus.spd')}`);
 
 // ======== 7. 実際の「食べる」操作との結合(performEat) ========
 fresh();

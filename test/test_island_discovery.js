@@ -52,11 +52,13 @@ check('どうぐや・ダイヤショップ・合成屋・港の自動ダイア�
   defs.every(d => shops.every(([sx, sz]) => Math.hypot(d.x - sx, d.z - sz) >= 3.2)));
 
 console.log('\n[island-discovery] 時間帯の判定');
+// 2026/12/03 変更(dk): 端末の時刻ではなく Asia/Tokyo(getGameJstHour)を使う。
+// JSTの時を返すスタブを window に置いて、全24時間を JST 経由で判定する。
 const fnSrc = src.match(/function islandDiscoveryTimeSlot\(\)[\s\S]*?\n\}/)[0];
 const js = transformSync('slot.ts', fnSrc).code;
 const slots = [];
 for (let h = 0; h < 24; h++) {
-  const ctx = { Date: class { getHours() { return h; } } };
+  const ctx = { window: { getGameJstHour: () => h }, Date: class { getHours() { return 12; } } };
   vm.createContext(ctx);
   vm.runInContext(js, ctx);
   slots.push(vm.runInContext('islandDiscoveryTimeSlot()', ctx));
@@ -65,6 +67,14 @@ check('0〜23時のどの時刻も 朝/昼/夜 のいずれかになる(4時台�
 check('5〜9時は朝', slots.slice(5, 10).every(s => s === 'morning'));
 check('10〜17時は昼', slots.slice(10, 18).every(s => s === 'day'));
 check('18〜23時と0〜4時は夜', [...slots.slice(18), ...slots.slice(0, 5)].every(s => s === 'evening'), JSON.stringify(slots));
+check('時間帯は Asia/Tokyo を使う(getGameJstHour 経由)', src.includes('getGameJstHour'));
+// JSTが無ければ端末の時刻にフォールバックする
+{
+  const ctx = { window: {}, Date: class { getHours() { return 8; } } };
+  vm.createContext(ctx);
+  vm.runInContext(js, ctx);
+  check('JSTが無ければ端末の時刻を使う(8時→朝)', vm.runInContext('islandDiscoveryTimeSlot()', ctx) === 'morning');
+}
 
 console.log('\n=====================================');
 console.log(`Total: ${passed + failed}, Passed: ${passed}, Failed: ${failed}`);

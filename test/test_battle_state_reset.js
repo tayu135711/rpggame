@@ -113,7 +113,14 @@ console.log('\n[同じ敵の撃破処理が二重に走らない]');
   };
   ctx.window.window = ctx.window;
   vm.createContext(ctx);
-  vm.runInContext(transformSync(path.join(root, 'js/battle-commands.ts'), fnSrc).code, ctx);
+  // 2026/12/03 追加(バグ修正の弾・大1): handleEnemyDefeated は removeBossSummonedMinions を呼ぶので、
+  // 一緒に抜き出す(無いと ReferenceError)。battleState が無い環境ではすぐ戻るだけ。
+  // 2026/12/04 追加(eb): 光復活の記録(recordFaintedEnemy / isLightReviveEligible)も呼ぶので一緒に抜き出す。
+  const helperS = bc.indexOf('function removeBossSummonedMinions');
+  const helperFnSrc = bc.slice(helperS, bc.indexOf('\n}\n', helperS) + 3);
+  const reviveS = bc.indexOf('function isLightReviveEligible');
+  const reviveFnSrc = bc.slice(reviveS, bc.indexOf('function handleEnemyDefeated', reviveS));
+  vm.runInContext(transformSync(path.join(root, 'js/battle-commands.ts'), helperFnSrc + '\n' + reviveFnSrc + '\n' + fnSrc).code, ctx);
   const boss = { type: { name: 'ベタベタ菌王', baseHp: 480 }, isBoss: true, hp: 0, maxHp: 480 };
   ctx.handleEnemyDefeated(boss);
   ctx.handleEnemyDefeated(boss); // 何かの拍子に2回呼ばれても

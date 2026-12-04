@@ -58,7 +58,7 @@ for (const n of ['キーンとひめ', '高野豆腐将軍', '龍のひげ飴の
 for (const n of NEW) check(`${n} の鮮度(賞味期限)の設定がある`, new RegExp(`'${n}':\\s+\\{ deadlineType`).test(config));
 
 console.log('\n[BGM]');
-for (const key of ['stage14', 'boss14', 'stage15', 'boss15', 'stage16', 'boss16']) {
+for (const key of ['stage14', 'boss14', 'stage15', 'boss15', 'stage16', 'boss16', 'stage17', 'boss17']) {
   const m = config.match(new RegExp(`\\n  ${key}:\\s+'(audio/[^']+)'`));
   check(`${key} のBGMが設定されている`, !!m);
   if (m) check(`${key} のBGMファイル(${m[1]})が実在する`, fs.existsSync(path.join(root, m[1])));
@@ -75,8 +75,8 @@ check('src/main.ts の読み込み一覧に maze-stage14-16.ts', read('src/main.
 check('index.html に maze-stage14-16.ts と models-stage14-16.ts', read('index.html').includes('js/maze-stage14-16.ts') && read('index.html').includes('js/models-stage14-16.ts'));
 check('tsconfig.json に maze-stage14-16.ts', read('tsconfig.json').includes('js/maze-stage14-16.ts'));
 check('sw.js のプリキャッシュに maze-stage14-16', read('sw.js').includes("./js/maze-stage14-16.js"));
-check('setupStage14〜16 と Floor1 が window に公開されている',
-  maze.includes("window['setupStage' + no] =") && maze.includes("window['setupStage' + no + 'Floor1'] =") && maze.includes('[14, 15, 16].forEach'));
+check('setupStage14〜17 と Floor1 が window に公開されている',
+  maze.includes("window['setupStage' + no] =") && maze.includes("window['setupStage' + no + 'Floor1'] =") && maze.includes('[14, 15, 16, 17].forEach'));
 
 console.log('\n[迷路のテーマ表]');
 for (const no of [14, 15, 16]) {
@@ -88,10 +88,10 @@ for (const no of [14, 15, 16]) {
 }
 
 
-console.log('\n[ステージ16の連戦: 菌王3段階 + 麹の精]');
+console.log('\n[ステージ17の菌王: 形態変化 + 麹の精]');
 const KIN = ['ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
 check('ENEMY_TYPES の52〜55番が 菌王3段階 + 麹の精', KIN.every((n, i) => names[52 + i] === n) && names[55] === '麹の精', names.slice(52, 56).join(','));
-check('敵は全部で66種(イベントの第1章・第2章の10体を含む)', names.length === 66, String(names.length));
+check('敵は全部で71種(寄生虫ビブリオ・腐った食べ物2種を含む)', names.length === 71, String(names.length));
 for (const n of KIN) {
   const blk = typesSrc.slice(typesSrc.indexOf(`{ name: '${n}'`), typesSrc.indexOf(`{ name: '${n}'`) + 600);
   check(`${n} はつかまえられない(uncatchable)`, /uncatchable: true/.test(blk));
@@ -102,15 +102,17 @@ for (const n of KIN) {
 check('菌王の弱点が段階ごとに変わる(炭水化物→脂質→ミネラル)',
   stomach.includes("'ベタベタ菌王': { nutrient: 'carb'") && stomach.includes("'ぷくぷく菌王': { nutrient: 'fat'") && stomach.includes("'のこりび菌王': { nutrient: 'mineral'"));
 check('麹の精の鮮度の設定がある', /'麹の精':\s+\{ deadlineType/.test(config));
-check('図鑑の出現ステージに 52〜55 = ステージ16', /MONSTER_HOME_STAGE_EXTRA[^\n]*52: 16, 53: 16, 54: 16, 55: 16/.test(config));
-const chain = (maze.match(/const STAGE16_BOSS_CHAIN = \[([^\]]*)\]/) || [, ''])[1].split(',').map(s => s.trim().replace(/'/g, ''));
-check('連戦の順番 = ひげ飴の精 → 菌王①②③', chain.join() === ['龍のひげ飴の精', ...KIN].join(), chain.join());
-check('連戦の名前がすべて実在する敵', chain.every(n => names.includes(n)));
+check('図鑑の出現ステージに 52〜55・68〜70 = ステージ17', /MONSTER_HOME_STAGE_EXTRA[^\n]*52: 17, 53: 17, 54: 17, 55: 17/.test(config) && /MONSTER_HOME_STAGE_EXTRA[^\n]*68: 17, 69: 17, 70: 17/.test(config));
+check('ステージ16に連戦(STAGE16_BOSS_CHAIN)はもう無い', !maze.includes('STAGE16_BOSS_CHAIN'));
+const formMatch = config.match(/KIN_KING_FORM_TYPE_IDX[^=]*=\s*\[([^\]]+)\]/);
+const formIdxList = formMatch ? formMatch[1].split(',').map(s => Number(s.trim())) : [];
+check('菌王の形態の順番 = 寄生虫(仮の姿) → 菌王①②③', formIdxList.join() === '68,52,53,54' && names[68] === '寄生虫ビブリオ' && KIN.every((n, i) => names[formIdxList[i + 1]] === n), formIdxList.join());
 const bc = read('js/battle-commands.ts');
-check('battle-commands.ts がステージ16の連戦を呼んでいる(途中は次の形態、最後は会話→クリア)',
-  bc.includes('window.stage16BossDefeated()') && bc.includes('window.spawnStage16NextBoss') && bc.includes('window.runStage16Finale(finishClear)'));
-check('連戦の関数が window に公開されている',
-  ['stage16BossDefeated', 'spawnStage16NextBoss', 'runStage16Finale', 'grantKojiSprite'].every(f => maze.includes(`window.${f} = ${f};`)));
+check('battle-commands.ts がステージ17のフィナーレを呼んでいる(会話→クリア)',
+  bc.includes("currentStageNo === 17 && currentMapMode === 'bossArena'") && bc.includes('window.runStage17Finale(finishClear)'));
+check('フィナーレの関数が window に公開されている(連戦の関数は無い)',
+  ['runStage17Finale', 'grantKojiSprite'].every(f => maze.includes(`window.${f} = ${f};`))
+  && !maze.includes('window.stage16BossDefeated') && !maze.includes('window.spawnStage16NextBoss'));
 const models = read('js/models-stage14-16.ts');
 for (const f of ['buildKinKingSticky', 'buildKinKingPuffy', 'buildKinKingEmber', 'buildKojiSprite']) {
   check(`${f} が定義され、敵の定義で使われている`, models.includes(`function ${f}(`) && typesSrc.includes(`build: ${f}`));
@@ -122,8 +124,9 @@ for (const key of ['stage14Intro', 'stage14FloorIntro', 'stage14BossIntro', 'sta
                    'stage16KinPhase1', 'stage16KinPhase2', 'stage16KinPhase3', 'stage16FinalVictory']) {
   check(`ストーリー ${key} がある`, new RegExp(`\\n  ${key}: \\[`).test(story));
 }
-check('連戦の段階ごとの会話キー(KinPhase1〜3)が、spawn の順番と合っている',
-  maze.includes('`stage16KinPhase${stage16ChainIdx}`') && chain.length === 4);
+check('形態変化の会話キー(stage17FormChange1〜3)が story にあり、変身処理が使っている',
+  ['stage17FormChange1', 'stage17FormChange2', 'stage17FormChange3'].every(k => new RegExp(`\\n  ${k}: \\[`).test(story))
+  && read('js/battle-effects.ts').includes('stage17FormChange'));
 
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
 process.exit(failed ? 1 : 0);

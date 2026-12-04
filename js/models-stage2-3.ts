@@ -29,20 +29,27 @@ function buildDaifukuGhost() {
   knot.position.set(0, 1.05, 0);
   g.add(knot);
 
-  // きなこ粉 (小さな点々)
+  // きなこ粉 (小さな点々。体の表面にまぶす。上半分の前面に)
   const kinakoMat = new THREE.MeshStandardMaterial({ color: 0xe0c078, flatShading: true });
   for (let i = 0; i < 10; i++) {
-    const angle  = Math.random() * Math.PI * 2;
-    const radius = Math.random() * 0.45;
+    // 楕円体の表面に沿わせる(中心に置くと埋もれて見えなくなるため)
+    const theta = (Math.random() - 0.5) * Math.PI * 1.1;
+    const phi = 0.35 + Math.random() * 0.85;
+    const sx = Math.sin(phi) * Math.sin(theta);
+    const sy = Math.cos(phi);
+    const sz = Math.sin(phi) * Math.cos(theta);
     const dot = new THREE.Mesh(new THREE.SphereGeometry(0.02 + Math.random() * 0.015, 5, 5), kinakoMat);
-    dot.position.set(Math.cos(angle) * radius, 0.6 + Math.random() * 0.4, Math.sin(angle) * radius * 0.6 + 0.4);
+    dot.position.set(sx * 0.609, 0.55 + sy * 0.551, sz * 0.609);
+    dot.userData.polishPart = 'daifuku-kinako';
     g.add(dot);
   }
 
+  // 2026/12/03 修正(dg): 目と口が体の表面より内側にあって、正面から見えなかった。
+  // 体は楕円体(半径0.609)なので、目・口は表面より少し前に出す。
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
   [-0.15, 0.15].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
-    eye.position.set(ex, 0.58, 0.52);
+    eye.position.set(ex, 0.58, 0.60);
     g.add(eye);
   });
 
@@ -50,11 +57,43 @@ function buildDaifukuGhost() {
     new THREE.TorusGeometry(0.06, 0.016, 6, 10, Math.PI),
     new THREE.MeshStandardMaterial({ color: 0xc8a878 })
   );
-  mouth.position.set(0, 0.44, 0.54);
+  mouth.position.set(0, 0.44, 0.60);
   mouth.rotation.z = Math.PI;
   g.add(mouth);
 
+  // 桜の葉 (大福のしるし。てっぺんのひねりの横に1枚)
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4a8a3a, flatShading: true, roughness: 0.7 });
+  const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 4), leafMat);
+  leaf.scale.set(1, 1, 0.35);
+  leaf.position.set(0.17, 1.08, 0.03);
+  leaf.rotation.z = -0.55;
+  leaf.rotation.x = 0.15;
+  leaf.castShadow = true;
+  leaf.userData.polishPart = 'daifuku-leaf';
+  g.add(leaf);
+
+  // ほっぺ (もちのやわらかさを出す)
+  const cheekMat = new THREE.MeshBasicMaterial({ color: 0xffb0c0, transparent: true, opacity: 0.6 });
+  [-0.3, 0.3].forEach((cx, idx) => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.055, 10), cheekMat);
+    cheek.position.set(cx, 0.5, 0.54);
+    cheek.rotation.y = idx === 0 ? -0.55 : 0.55;
+    cheek.userData.polishPart = 'daifuku-cheek';
+    g.add(cheek);
+  });
+
+  // もちのしわ (下の方に1本、やわらかい丸みのしるし)
+  const fold = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.018, 6, 20),
+    new THREE.MeshStandardMaterial({ color: 0xd8c8a8, flatShading: true, transparent: true, opacity: 0.55 })
+  );
+  fold.rotation.x = Math.PI / 2;
+  fold.position.y = 0.32;
+  fold.userData.polishPart = 'daifuku-fold';
+  g.add(fold);
+
   // ゆらゆら揺れる腕
+  const builtInArms: any[] = [];
   [-1, 1].forEach(side => {
     const arm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), bodyMat);
     arm.scale.set(1, 1.2, 0.75);
@@ -62,7 +101,12 @@ function buildDaifukuGhost() {
     arm.rotation.z = side * -0.5;
     arm.castShadow = true;
     g.add(arm);
+    builtInArms.push(arm);
   });
+  // 2026/12/03 追加(dg): この腕はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
+  // もう1組の腕を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
+  g.userData.armL = builtInArms[0];
+  g.userData.armR = builtInArms[1];
 
   return g;
 }
@@ -78,6 +122,19 @@ function buildDaifukuGhostEvolved() {
   syrup.scale.set(1.08, 0.5, 1.08);
   syrup.position.y = 0.85;
   g.add(syrup);
+  // 2026/12/03 追加(dg): 金粉 (進化のごうかさ。きなこの上に金色の粒を少し)
+  const goldPowderMat = new THREE.MeshBasicMaterial({ color: 0xffd24a });
+  for (let i = 0; i < 4; i++) {
+    const theta = (Math.random() - 0.5) * Math.PI;
+    const phi = 0.5 + Math.random() * 0.6;
+    const sx = Math.sin(phi) * Math.sin(theta);
+    const sy = Math.cos(phi);
+    const sz = Math.sin(phi) * Math.cos(theta);
+    const gp = new THREE.Mesh(new THREE.SphereGeometry(0.02, 5, 5), goldPowderMat);
+    gp.position.set(sx * 0.609, 0.55 + sy * 0.551, sz * 0.609);
+    gp.userData.polishPart = 'daifuku-gold-powder';
+    g.add(gp);
+  }
   return g;
 }
 
@@ -110,10 +167,47 @@ function buildTaiyakiNinja() {
   finTop.scale.set(1, 1, 0.3);
   g.add(finTop);
 
+  // 2026/12/03 追加(dg): 焼き目の格子 (たい焼きのしるし。斜めの筋を前後に交差させる。
+  // 体は楕円体なので、筋は表面より少し前に出して埋もれないようにする)
+  const grillMat = new THREE.MeshStandardMaterial({ color: 0x9a6420, flatShading: true, roughness: 0.6 });
+  [0.49, -0.49].forEach(z => {
+    [-0.15, 0.15].forEach(x => {
+      [0.6, -0.6].forEach(rot => {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.035, 0.03), grillMat);
+        strip.position.set(x, 0.55, z);
+        strip.rotation.z = rot;
+        strip.userData.polishPart = 'taiyaki-grill';
+        g.add(strip);
+      });
+    });
+  });
+
+  // 2026/12/03 追加(dg): 魚の口 (目の下に小さく。目と同じ顔の面に置く)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.05, 0.012, 6, 10, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0x7a4a1a })
+  );
+  mouth.position.set(0.34, 0.43, 0.43); // 2026/12/03 修正(du): 体の表面(z=0.421)の前に出す
+  mouth.rotation.z = Math.PI;
+  mouth.userData.polishPart = 'taiyaki-mouth';
+  g.add(mouth);
+
+  // 2026/12/03 追加(dg): 腹びれ (下の方に小さく2枚)
+  const finSideMat = new THREE.MeshStandardMaterial({ color: 0xc87d2a, flatShading: true });
+  [1, -1].forEach(side => {
+    const pfin = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 4), finSideMat);
+    pfin.position.set(0.22, 0.28, side * 0.42);
+    pfin.rotation.x = side * 1.1;
+    pfin.scale.set(1, 1, 0.4);
+    pfin.userData.polishPart = 'taiyaki-fin';
+    g.add(pfin);
+  });
+
   // 忍者の鉢巻 (結び目つき)
   const bandMat = new THREE.MeshStandardMaterial({ color: 0x1f1f1f, roughness: 0.8 });
   const band = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.09, 0.05), bandMat);
-  band.position.set(0.32, 0.66, 0.6);
+  band.position.set(0.32, 0.66, 0.405); // 2026/12/03 修正(du): 体の表面(z=0.431)の前に出す
+  band.rotation.y = 0.35; // 楕円体の傾きに沿わせる
   g.add(band);
 
   // 鉢巻の結び目 (風になびくリボン)
@@ -133,11 +227,17 @@ function buildTaiyakiNinja() {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x221100 });
   const eyeHlMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.13, 0.13].forEach(ex => {
+    // 2026/12/03 修正(du): 楕円体(0.7425,0.4675,0.495)@y=0.55の表面に載せる。
+    // z=0.495*sqrt(1-(x/0.7425)^2)+0.01、ハイライトは表面+0.05。
+    const exx = ex + 0.32;
+    const eyeZ = 0.495 * Math.sqrt(Math.max(0, 1 - (exx / 0.7425) * (exx / 0.7425))) + 0.01;
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), eyeMat);
-    eye.position.set(ex + 0.32, 0.55, 0.66);
+    eye.position.set(exx, 0.55, eyeZ);
     g.add(eye);
     const hl = new THREE.Mesh(new THREE.CircleGeometry(0.015, 6), eyeHlMat);
-    hl.position.set(ex + 0.33, 0.56, 0.71);
+    const hlX = ex + 0.33;
+    const hlZ = 0.495 * Math.sqrt(Math.max(0, 1 - (hlX / 0.7425) * (hlX / 0.7425))) + 0.05;
+    hl.position.set(hlX, 0.56, hlZ);
     g.add(hl);
   });
 
@@ -151,7 +251,7 @@ function buildTaiyakiNinjaEvolved() {
   // 特上の金文字ハチマキ
   const goldBandMat = new THREE.MeshStandardMaterial({ color: 0xe5a823, metalness: 0.6, roughness: 0.3 });
   const goldPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.03), goldBandMat);
-  goldPlaque.position.set(0.32, 0.66, 0.64);
+  goldPlaque.position.set(0.32, 0.66, 0.46); // 2026/12/03 修正(du): 体の表面の前に出す
   g.add(goldPlaque);
 
   // 背中の二刀流 (黒漆鞘の忍者刀)
@@ -168,6 +268,13 @@ function buildTaiyakiNinjaEvolved() {
     hilt.rotation.z = (idx === 0 ? 0.7 : -0.7);
     g.add(hilt);
   });
+
+  // 2026/12/03 追加(dg): 金の手裏剣 (特上の証。あんこ手裏剣の向かい側に)
+  const goldShuriken = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.04), goldBandMat);
+  goldShuriken.position.set(0.15, 0.7, -0.42);
+  goldShuriken.rotation.set(0.3, -0.4, 0.9);
+  goldShuriken.userData.polishPart = 'taiyaki-gold-shuriken';
+  g.add(goldShuriken);
 
   // 二尾化 (特上の証)
   const tail2 = new THREE.Mesh(
@@ -186,14 +293,18 @@ function buildTaiyakiNinjaEvolved() {
 /** みたらし団子三兄弟 (自然属性) */
 function buildMitarashiDangoTrio() {
   const g = new THREE.Group();
-  const dangoMat = new THREE.MeshStandardMaterial({ color: 0xf0e0c0, flatShading: true });
   const glazeMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, transparent: true, opacity: 0.5 });
   const eyeMat   = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
 
-  [0.32, 0.72, 1.12].forEach(y => {
+  // 2026/12/03 変更(dg): 三兄弟で色分け (下から よもぎ・プレーン・さくら)。
+  // どれがみたらし団子か分かりやすくなるよう、タレのつやは共通のままにする。
+  const ballColors = [0xdce0b0, 0xf0e0c0, 0xf0c8c0];
+  [0.32, 0.72, 1.12].forEach((y, bi) => {
+    const dangoMat = new THREE.MeshStandardMaterial({ color: ballColors[bi]!, flatShading: true });
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), dangoMat);
     ball.position.y = y;
     ball.castShadow = true;
+    ball.userData.polishPart = 'dango-ball';
     g.add(ball);
 
     const glaze = new THREE.Mesh(new THREE.SphereGeometry(0.335, 12, 10), glazeMat);
@@ -205,14 +316,42 @@ function buildMitarashiDangoTrio() {
       eye.position.set(ex, y + 0.02, 0.3);
       g.add(eye);
     });
-    const mouth = new THREE.Mesh(
-      new THREE.TorusGeometry(0.035, 0.01, 5, 8, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0x6a3a18 })
-    );
-    mouth.position.set(0, y - 0.08, 0.31);
-    mouth.rotation.z = Math.PI;
-    g.add(mouth);
+    // 2026/12/03 変更(dg): 三兄弟で口を変える (下から にっこり・あーん・すました口)。
+    // 顔が3つとも同じだと見分けがつかないため。
+    if (bi === 0) {
+      const mouth = new THREE.Mesh(
+        new THREE.TorusGeometry(0.035, 0.01, 5, 8, Math.PI),
+        new THREE.MeshStandardMaterial({ color: 0x6a3a18 })
+      );
+      mouth.position.set(0, y - 0.08, 0.31);
+      mouth.rotation.z = Math.PI;
+      g.add(mouth);
+    } else if (bi === 1) {
+      const mouth = new THREE.Mesh(
+        new THREE.CircleGeometry(0.04, 10),
+        new THREE.MeshStandardMaterial({ color: 0x6a3a18 })
+      );
+      mouth.position.set(0, y - 0.08, 0.31);
+      g.add(mouth);
+    } else {
+      const mouth = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.014, 0.01),
+        new THREE.MeshStandardMaterial({ color: 0x6a3a18 })
+      );
+      mouth.position.set(0, y - 0.08, 0.31);
+      g.add(mouth);
+    }
   });
+
+  // 2026/12/03 追加(dg): タレの垂れ (真ん中の団子から1滴)
+  const drip = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true })
+  );
+  drip.scale.set(1, 1.8, 1);
+  drip.position.set(0.14, 0.42, 0.18);
+  drip.userData.polishPart = 'dango-drip';
+  g.add(drip);
 
   // 竹串
   const skewer = new THREE.Mesh(
@@ -221,6 +360,15 @@ function buildMitarashiDangoTrio() {
   );
   skewer.position.y = 0.7;
   g.add(skewer);
+
+  // 2026/12/03 追加(dg): 串の先 (上だけとがらせる)
+  const tip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.035, 0.14, 6),
+    new THREE.MeshStandardMaterial({ color: 0xc8a878, flatShading: true })
+  );
+  tip.position.y = 1.5;
+  tip.userData.polishPart = 'dango-skewer-tip';
+  g.add(tip);
 
   return g;
 }
@@ -233,10 +381,23 @@ function buildMitarashiDangoTrioEvolved() {
     for (let i = 0; i < 4; i++) {
       const angle  = Math.random() * Math.PI * 2;
       const sesame = new THREE.Mesh(new THREE.SphereGeometry(0.018, 4, 4), sesameMat);
-      sesame.position.set(Math.cos(angle) * 0.28, y + (Math.random() - 0.5) * 0.2, Math.sin(angle) * 0.28);
+      // 2026/12/03 修正(dg): 以前は団子の中心から0.28の位置に置いていて、団子(半径0.32)の
+      // 中にすっぽり埋もれて見えなかった。表面(0.315)に沿わせて見えるようにする。
+      sesame.position.set(Math.cos(angle) * 0.315, y + (Math.random() - 0.5) * 0.1, Math.sin(angle) * 0.315);
+      sesame.userData.polishPart = 'dango-sesame';
       g.add(sesame);
     }
   });
+  // 2026/12/03 追加(dg): 桜の花 (進化のしるし。一番上の団子のてっぺん、串のまわりに)
+  const petalMat = new THREE.MeshBasicMaterial({ color: 0xffb0c0 });
+  for (let i = 0; i < 5; i++) {
+    const ang = (i / 5) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), petalMat);
+    petal.scale.set(1, 0.5, 1);
+    petal.position.set(Math.cos(ang) * 0.09, 1.45, Math.sin(ang) * 0.09);
+    petal.userData.polishPart = 'dango-blossom';
+    g.add(petal);
+  }
   return g;
 }
 
@@ -381,7 +542,7 @@ function buildStrawberrySlime() {
     new THREE.TorusGeometry(0.04, 0.011, 6, 10, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x9c1a30 })
   );
-  mouth.position.set(0, 0.34, 0.47);
+  mouth.position.set(0, 0.34, 0.5); // 2026/12/03 修正(du): 体の表面(z=0.491)の前に出す
   mouth.rotation.x = Math.PI;
   g.add(mouth);
 
@@ -450,11 +611,17 @@ function buildPineappleWarrior() {
 
   // 脚
   const legMat = new THREE.MeshStandardMaterial({ color: 0x8a5a1c, flatShading: true });
+  const builtInLegs: any[] = [];
   [-0.16, 0.16].forEach(ex => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.24, 8), legMat);
     leg.position.set(ex, 0.12, 0);
     g.add(leg);
+    builtInLegs.push(leg);
   });
+  // 2026/12/03 追加(dg): この脚はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
+  // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
+  g.userData.legL = builtInLegs[0];
+  g.userData.legR = builtInLegs[1];
 
   // りりしい眉+目
   const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2408 });
@@ -625,11 +792,17 @@ function buildMelonGeneral(opts: { ally?: boolean } = {}) {
   g.add(mouth);
 
   // 脚
+  const builtInLegs: any[] = [];
   [-0.28, 0.28].forEach(ex => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.3, 8), stemMat);
     leg.position.set(ex, 0.15, 0);
     g.add(leg);
+    builtInLegs.push(leg);
   });
+  // 2026/12/03 追加(dg): この脚はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
+  // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
+  g.userData.legL = builtInLegs[0];
+  g.userData.legR = builtInLegs[1];
 
   return g;
 }

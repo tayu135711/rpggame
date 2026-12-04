@@ -304,7 +304,7 @@ function buildTartPrincess() {
   const blush = new THREE.MeshBasicMaterial({ color: 0xff8aa0, transparent: true, opacity: 0.8 });
   [-0.34, 0.34].forEach(ex => {
     const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), blush);
-    cheek.position.set(ex, 0.28, 0.62);
+    cheek.position.set(ex, 0.28, 0.37);
     cheek.rotation.y = ex < 0 ? -0.55 : 0.55;
     g.add(cheek);
   });
@@ -314,13 +314,13 @@ function buildTartPrincess() {
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.17, 0.17].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
-    eye.position.set(ex, 0.33, 0.68);
+    eye.position.set(ex, 0.33, 0.44); // 2026/12/03 修正(du): クリームの表面の前に出す
     g.add(eye);
     const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), highlightMat);
-    hl1.position.set(ex + 0.022, 0.36, 0.735);
+    hl1.position.set(ex + 0.022, 0.36, 0.49); // 2026/12/03 修正(du): 目の表面に載せる(0.47だと目の球の中に隠れる)
     g.add(hl1);
     const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), highlightMat);
-    hl2.position.set(ex - 0.018, 0.30, 0.735);
+    hl2.position.set(ex - 0.018, 0.30, 0.5);
     g.add(hl2);
   });
 
@@ -329,7 +329,7 @@ function buildTartPrincess() {
     new THREE.TorusGeometry(0.055, 0.018, 6, 10, Math.PI),
     new THREE.MeshStandardMaterial({ color: 0xa8384a })
   );
-  mouth.position.set(0, 0.24, 0.68);
+  mouth.position.set(0, 0.24, 0.5); // 2026/12/03 修正(du): クリームの表面の前に出す
   mouth.rotation.z = Math.PI;
   g.add(mouth);
 
@@ -338,7 +338,7 @@ function buildTartPrincess() {
     new THREE.SphereGeometry(0.1, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })
   );
-  shine.position.set(-0.18, 0.42, 0.32);
+  shine.position.set(-0.18, 0.42, 0.34); // 2026/12/03 修正(du): クリームの表面(z=0.421)の前に出す
   g.add(shine);
 
   return g;
@@ -398,7 +398,7 @@ function buildMatchaRoll() {
     new THREE.TorusGeometry(0.045, 0.012, 6, 10, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x2f5a28 })
   );
-  mouth.position.set(0, 0.5, 0.27);
+  mouth.position.set(0, 0.5, 0.21); // 2026/12/03 修正(du): ロールの端面(z=0.2)の前に出す
   mouth.rotation.x = Math.PI;
   g.add(mouth);
 
@@ -549,11 +549,11 @@ function buildMushroomBoss() {
   // 山の点
   for (let si = 0; si < 4; si++) {
     const sAngle = (si / 4) * Math.PI * 2 + 0.3;
-    const r      = 0.28 + (si % 2) * 0.08;
+    const r      = 0.47; // 2026/12/03 修正(du): カサの表面(y=1.7)に載る半径に固定
     const sx = Math.cos(sAngle) * r;
     const sz = Math.sin(sAngle) * r;
     const spot = new THREE.Mesh(new THREE.CircleGeometry(0.06 + Math.random()*0.04, 8), capSpotMat);
-    spot.position.set(sx, 1.68 + Math.random()*0.08, sz);
+    spot.position.set(sx, 1.7, sz);
     spot.lookAt(sx * 3, 3.5, sz * 3);
     g.add(spot);
   }
@@ -582,10 +582,10 @@ function buildMushroomBoss() {
 
   // 小さなキノコ (左耂部)
   const tinyCap1 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6, 0, Math.PI*2, 0, Math.PI*0.55), capMat);
-  tinyCap1.position.set(-0.62, 0.75, 0.35);
+  tinyCap1.position.set(-0.62, 0.75, 0.57); // 2026/12/03 修正(du): 体の表面(z=0.572)に載せる
   g.add(tinyCap1);
   const tinyCap2 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6, 0, Math.PI*2, 0, Math.PI*0.55), capMat);
-  tinyCap2.position.set(0.60, 0.72, 0.32);
+  tinyCap2.position.set(0.60, 0.72, 0.58);
   g.add(tinyCap2);
 
   // 目 (強面の赤い目)
@@ -594,17 +594,17 @@ function buildMushroomBoss() {
   [-0.22, 0.22].forEach((ex, idx) => {
     // 外側の目
     const eyeOuter = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);
-    eyeOuter.position.set(ex, 0.84, 0.7);
+    eyeOuter.position.set(ex, 0.84, 0.73); // 2026/12/03 修正(du): 体の表面(z=0.788)の前に出す
     eyeOuter.scale.set(1, 0.6, 0.7);
     g.add(eyeOuter);
     // 光る瞳子
     const eyeGlow = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 7), eyeGlowMat);
-    eyeGlow.position.set(ex, 0.84, 0.74);
+    eyeGlow.position.set(ex, 0.84, 0.77);
     g.add(eyeGlow);
     // 山屡たまゆ
     const browMat = new THREE.MeshStandardMaterial({ color: 0x4a2020, flatShading: true });
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.06), browMat);
-    brow.position.set(ex, 0.94, 0.7);
+    brow.position.set(ex, 0.94, 0.77);
     brow.rotation.z = idx === 0 ? 0.3 : -0.3;
     g.add(brow);
   });

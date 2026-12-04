@@ -38,12 +38,12 @@ function buildCroissantSwirl() {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x3a2010 });
   [-0.1, 0.14].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-    eye.position.set(ex, 0.42, 0.28);
+    eye.position.set(ex, 0.42, 0.4); // 2026/12/03 修正(du): 層の管の前面(z=0.388)の前に出す
     g.add(eye);
   });
   const blush = new THREE.MeshBasicMaterial({ color: 0xff9070, transparent: true, opacity: 0.5 });
   const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), blush);
-  cheek.position.set(0.02, 0.36, 0.29);
+  cheek.position.set(0.02, 0.36, 0.43);
   g.add(cheek);
   return g;
 }
@@ -115,7 +115,7 @@ function buildAnpanJizo() {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0e05 });
   [-0.13, 0.13].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.02), eyeMat);
-    eye.position.set(ex, 0.4, 0.35);
+    eye.position.set(ex, 0.4, 0.38); // 2026/12/03 修正(du): 体の表面(z=0.372)の前に出す
     g.add(eye);
   });
   return g;
@@ -143,11 +143,12 @@ function buildGluttonBaguette() {
   });
   // クープ(斜めの切れ込み)
   const cutMat = new THREE.MeshStandardMaterial({ color: 0x6a3a18, flatShading: true, roughness: 0.5 });
+  // 2026/12/03 修正(du): 長い切れ込みは真ん中が体の中に埋まるので、短くして上面に載せる。
   for (let i = -1; i <= 1; i++) {
-    const cut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.2), cutMat);
-    cut.position.set(i * 0.24, 0.52, 0);
+    const cut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.12), cutMat);
+    cut.position.set(i * 0.24, 0.53, 0.02);
     cut.rotation.y = 0.5;
-    cut.rotation.x = -0.2;
+    cut.rotation.x = -0.15;
     g.add(cut);
   }
   // 大きく開けた口(食いしんぼう感)
@@ -232,9 +233,10 @@ function buildYawningBaguetteGeneral(opts: { ally?: boolean } = {}) {
   });
   // 編み込みのクープ模様
   const cutMat = new THREE.MeshStandardMaterial({ color: 0x7a4a20, flatShading: true, roughness: 0.5 });
+  // 2026/12/03 修正(du): 長い切れ込みは真ん中が体の中に埋まるので、短くして上面に載せる。
   for (let i = -3; i <= 3; i++) {
-    const cut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.4), cutMat);
-    cut.position.set(i * 0.18, 0.94, 0);
+    const cut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.16), cutMat);
+    cut.position.set(i * 0.18, 0.95, 0.03);
     cut.rotation.y = 0.5;
     cut.rotation.x = -0.15;
     g.add(cut);

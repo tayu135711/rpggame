@@ -190,9 +190,15 @@ function buildVillagerNPC(opts?: { name?: string }) {
 
   // 前掛け
   if (look.apron != null) {
+    // 2026/12/03 修正(R3-2): 胴は裾広がりの円すい(上が細い)なので、まっすぐな前掛けは
+    // 下半分が胴に埋まっていた(前面が胴の表面より内側)。円すいの傾きに合わせて
+    // 前掛けも傾け、胴の表面の少し外側に置く(上下どちらも約0.01だけ浮く)。
+    const apronY = d.legH + d.torsoH * 0.42;
+    const torsoRAt = (y: number) => d.bot + (d.top - d.bot) * ((y - d.legH) / d.torsoH);
     const ap = new THREE.Mesh(new THREE.BoxGeometry(midR * 1.05, d.torsoH * 0.62, 0.05), mat(look.apron));
-    ap.position.set(0, d.legH + d.torsoH * 0.42, midR * 0.93);
-    ap.rotation.x = d.lean; add(ap);
+    // 前面(中心+厚み半分0.025)が胴の表面より0.012だけ外に出る位置。中心 = 表面 - 0.025 + 0.012。
+    ap.position.set(0, apronY, torsoRAt(apronY) - 0.025 + 0.012);
+    ap.rotation.x = d.lean - Math.atan2(d.bot - d.top, d.torsoH); add(ap);
   }
 
   // 腕
@@ -214,16 +220,20 @@ function buildVillagerNPC(opts?: { name?: string }) {
     eye.position.set(ex * fs, headY + 0.02 * fs, hr * 0.91); add(eye);
   });
   // 眉(心配顔はハの字、それ以外は平ら)
+  // 2026/12/03 修正(R3-2): z=hr*0.82 だと子どもの眉が頭の球に埋まっていた(前面が表面より内側)。
+  // hr*0.86 に出して、どの体つきでも表面から約0.014だけ出るようにする。
   const browMat = new THREE.MeshStandardMaterial({ color: look.hair != null && (look.kind === 'elder' || look.kind === 'granny') ? 0xd8d8d8 : (look.hair ?? 0x8a8a8a) });
   [-0.13, 0.13].forEach((ex, i) => {
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14 * fs, 0.03 * fs, 0.04), browMat);
-    brow.position.set(ex * fs, headY + 0.10 * fs, hr * 0.82);
+    brow.position.set(ex * fs, headY + 0.10 * fs, hr * 0.86);
     brow.rotation.z = look.worried ? (i === 0 ? -0.3 : 0.3) : (i === 0 ? -0.05 : 0.05);
     add(brow);
   });
   // 口(心配=への字 / ほか=にっこり)
+  // 2026/12/03 修正(R3-2): z=hr*0.88 だとトーラスの管の前面が頭の球の表面より内側で、
+  // 口がほぼ全部埋まっていた(心配顔は下の弧の先だけ、笑顔は全部見えない)。hr*0.98 に出す。
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05 * fs, 0.012, 6, 10, Math.PI), new THREE.MeshBasicMaterial({ color: 0x8a5a4a }));
-  mouth.position.set(0, headY - (look.worried ? 0.09 : 0.06) * fs, hr * 0.88);
+  mouth.position.set(0, headY - (look.worried ? 0.09 : 0.06) * fs, hr * 0.98);
   if (!look.worried) mouth.rotation.z = Math.PI;
   add(mouth);
   if (look.kind === 'child' || look.kind === 'woman' || look.kind === 'granny') {
@@ -295,12 +305,15 @@ function buildVillagerNPC(opts?: { name?: string }) {
     pin.position.set(hr * 0.35, topY - 0.03, -hr * 0.4); add(pin);
   } else if (look.hat === 'flower') {
     // 髪の横に南国の花
+    // 2026/12/03 修正(R3-2): 花びらの z=hr*0.35 だと一番下の花びらが頭の球に埋まっていた
+    // (頭の横は球が張り出しているため)。hr*0.52 に出して、3枚とも表面から出るようにする。
+    // 中心の金色も同じだけ前に出す(花びらの上に乗る位置は変わらない)。
     ([[0.0, 0.0], [0.09, -0.07], [-0.02, -0.11]] as [number, number][]).forEach(([ox, oy]) => {
       const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), hatMat);
-      f.position.set(hr * 0.78 + ox, headY + hr * 0.45 + oy, hr * 0.35); add(f);
+      f.position.set(hr * 0.78 + ox, headY + hr * 0.45 + oy, hr * 0.52); add(f);
     });
     const center = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), mat(0xffe060));
-    center.position.set(hr * 0.78, headY + hr * 0.45, hr * 0.35 + 0.06); add(center);
+    center.position.set(hr * 0.78, headY + hr * 0.45, hr * 0.52 + 0.06); add(center);
     const bun = new THREE.Mesh(new THREE.SphereGeometry(hr * 0.4, 10, 8), mat(look.hair ?? 0xf0f0f0));
     bun.position.set(0, topY - 0.03, -hr * 0.5); add(bun);
   } else if (look.hat === 'ribbon') {

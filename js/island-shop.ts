@@ -6,7 +6,6 @@ const gachaResultEl = document.getElementById('gacha-result')!;
 
 /** プレイヤーの所持装備リスト */
 const playerEquipInventory: EquipItemLike[] = [];
-let currentGachaTab = 'equip';
 
 // 装備の形容詞マッピング
 const EQUIP_PREFIXES: Record<Rarity, string[]> = {
@@ -72,21 +71,10 @@ function createEquipItem(rarity: Rarity, specialEffect?: string) {
   });
 })();
 
-// 2026/08/04 修正(16シートNo.1): 島メニューからの「ガチャ」ボタンは廃止し、
-// 学びの回廊(各ステージの入口)経由でのみアクセスできるようにした。
-// ここは元は島メニューのガチャボタンのクリック処理だったが、コードを関数化して
-// 学びの回廊側からも同じ処理を呼べるようにする。
-function openGachaModal() {
-  currentGachaTab = 'equip';
-  // タブの価格表記は定数から出す(以前はHTML側に古い価格が残り、実際の価格と食い違っていた)
-  const tabEquipBtn = document.getElementById('tab-equip');
-  if (tabEquipBtn) tabEquipBtn.textContent = `そうびガチャ (コイン${GACHA_COST_EQUIP})`;
-  gachaResultEl.textContent = `そうびガチャ: コインを${GACHA_COST_EQUIP}消費。島の成長に合わせた装備が1つ出るよ`;
-  gachaModal.style.display = 'flex';
-  (document.getElementById('btn-gacha-close') as HTMLButtonElement | null)?.focus();
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
-}
-window.openGachaModal = openGachaModal;
+/* 2026/12/03 変更(バグ修正の弾): 通常そうびガチャ(300コイン)は廃止した(kani決定)。
+ * ガチャはプレミアムそうびガチャ(ダイヤ20)とレア食材ガチャ(ダイヤ10)だけ残す。
+ * 通常ガチャの入口だった openGachaModal() は削除。プレミアムの入口は
+ * island-fusion.ts の openPremiumEquipGacha()(ダイヤショップからだけ開く)。 */
 
 /* ---------------------------------------------------------
    アイテムショップ (どうぐや) — 2026/07/25 追加
@@ -110,69 +98,168 @@ function renderPurchaseButton(id: string, price: number, label: string, currency
   return `<button class="btn shop-buy-btn ${extraClass}${affordable ? '' : ' shop-buy-btn-unaffordable'}" id="${id}"${affordable ? '' : ' disabled'}>${label}${affordable ? '' : `（${unit}不足）`}</button>`;
 }
 
-/* --- どうぐや専用の3Dシーン (カウンターとスイートポテトNPC) --- */
-const shopCanvas   = document.getElementById('shop-canvas')!;
+/* --- 3つの店で共用する3Dシーン (2026/12/03 共用化 cu) ---
+   どうぐや・ダイヤショップ・合成屋は同じ構造(円筒の床・後壁・半球光+指向性光+NPC1体)で、
+   animate() (main.ts) の if/else で同時に開くことはない。レンダラー・canvas・
+   シーン・カメラを1つにまとめ、開く店ごとに canvas の付け替え先・色・NPC・カメラを
+   切り替える(方法a: 共用 canvas の付け替え + 方法b: 1つの店シーンで NPC と色を差し替え)。
+   店を開くたびにレンダラーを作り直す方法も考えたが、開くたびにシェーダーの再コンパイルが
+   走って重くなるうえ、コンテキストの作り直しも増えるため、常駐1個の共用レンダラー+
+   テーマ切り替えを選んだ。3つあった WebGL コンテキストが1つになる。
+   色・光・カメラの値は、共用化前の3つの店の値をそのままテーマ表に移した(見た目は変えない)。
+--------------------------------------------------------- */
+const sharedShopCanvas = document.createElement('canvas');
+sharedShopCanvas.className = 'shop-canvas';
 const shopScene    = new THREE.Scene();
 const shopCamera   = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
-const shopRenderer = new THREE.WebGLRenderer({ canvas: shopCanvas, antialias: true, alpha: true });
+const shopRenderer = new THREE.WebGLRenderer({ canvas: sharedShopCanvas, antialias: true, alpha: true });
+// 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
+if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('店', sharedShopCanvas);
 
-shopScene.add(new THREE.HemisphereLight(0xfff3d8, 0x8a5a3a, 0.9));
+const shopHemi = new THREE.HemisphereLight(0xfff3d8, 0x8a5a3a, 0.9);
+shopScene.add(shopHemi);
 const shopSun = new THREE.DirectionalLight(0xfff0c8, 0.55);
 shopSun.position.set(3, 6, 4);
 shopScene.add(shopSun);
 
-// 床
+// 床・奥の壁・カウンター(色はテーマ切り替えで変えるのでマテリアルを保持する)
+const shopFloorMat = new THREE.MeshStandardMaterial({ color: 0xd8b478, roughness: 1 });
 const shopFloor = new THREE.Mesh(
   new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
-  new THREE.MeshStandardMaterial({ color: 0xd8b478, roughness: 1 })
+  shopFloorMat
 );
 shopFloor.position.y = -0.1;
 shopScene.add(shopFloor);
 
-// 奥の壁
+const shopBackWallMat = new THREE.MeshStandardMaterial({ color: 0xf0dcae, roughness: 1 });
 const shopBackWall = new THREE.Mesh(
   new THREE.BoxGeometry(9, 4, 0.3),
-  new THREE.MeshStandardMaterial({ color: 0xf0dcae, roughness: 1 })
+  shopBackWallMat
 );
 shopBackWall.position.set(0, 1.9, -2.6);
 shopScene.add(shopBackWall);
 
-// 棚に並んだ商品風の箱 (雰囲気づくり)
-[[-3.0, -2.35, 0xe89858], [3.0, -2.35, 0x8ac06a], [-3.4, -2.4, 0xd85a5a]].forEach(([x, z, hex]) => {
-  const crate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.5, 0.5),
-    new THREE.MeshStandardMaterial({ color: hex, roughness: 0.9 })
-  );
-  crate.position.set(x, 0.25, z);
-  shopScene.add(crate);
-});
-
-// カウンター (2026/07/27 修正: スイートポテトをちびキャラ化したのに合わせて低めにし、
-// 顔がしっかり見えるようにした)
+const shopCounterMat = new THREE.MeshStandardMaterial({ color: 0xb98452, roughness: 0.9 });
 const shopCounter = new THREE.Mesh(
   new THREE.BoxGeometry(3.4, 0.55, 0.7),
-  new THREE.MeshStandardMaterial({ color: 0xb98452, roughness: 0.9 })
+  shopCounterMat
 );
 shopCounter.position.set(0, 0.275, -1.1);
 shopScene.add(shopCounter);
 
-// スイートポテト (売り子NPC。カウンターの奥に立つ)
+// 棚の飾りは店ごとに形と色が違う(どうぐや=箱、ダイヤ=宝石の八面体、合成屋=食材の球)ので、
+// 3組とも作っておき、開いている店の組だけ表示する。
+const SHOP_CRATE_SPECS: Record<string, Array<{ x: number; z: number; color: number }>> = {
+  item: [{ x: -3.0, z: -2.35, color: 0xe89858 }, { x: 3.0, z: -2.35, color: 0x8ac06a }, { x: -3.4, z: -2.4, color: 0xd85a5a }],
+  diamond: [{ x: -3.0, z: -2.35, color: 0x7fe3ff }, { x: 3.0, z: -2.35, color: 0xffb3e6 }, { x: -3.4, z: -2.4, color: 0xb3ffcf }],
+  fusion: [{ x: -3.0, z: -2.35, color: 0xff6f6f }, { x: 3.0, z: -2.35, color: 0xffd35a }, { x: -3.4, z: -2.4, color: 0x7fd0ff }],
+};
+function buildShopCrateGroup(kind: 'item' | 'diamond' | 'fusion'): any {
+  const group = new THREE.Group();
+  for (const spec of SHOP_CRATE_SPECS[kind]) {
+    let mesh: any;
+    if (kind === 'item') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.9 }));
+      mesh.position.set(spec.x, 0.25, spec.z);
+    } else if (kind === 'diamond') {
+      mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshStandardMaterial({ color: spec.color, flatShading: true, emissive: spec.color, emissiveIntensity: 0.25 }));
+      mesh.position.set(spec.x, 0.3, spec.z);
+    } else {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshStandardMaterial({ color: spec.color, flatShading: true }));
+      mesh.position.set(spec.x, 0.3, spec.z);
+    }
+    group.add(mesh);
+  }
+  return group;
+}
+const shopCrateGroups: Record<'item' | 'diamond' | 'fusion', any> = {
+  item: buildShopCrateGroup('item'),
+  diamond: buildShopCrateGroup('diamond'),
+  fusion: buildShopCrateGroup('fusion'),
+};
+Object.values(shopCrateGroups).forEach((group) => shopScene.add(group));
+
+// 売り子NPC3体(カウンターの奥に立つ)。作るのは1回だけにして、開く店の1体だけシーンに置く。
 const sweetPotatoNPC = buildSweetPotatoNPC();
 sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
 sweetPotatoNPC.position.set(0, 0, -1.75);
-shopScene.add(sweetPotatoNPC);
+const squidMerchantNPC = buildSquidMerchantNPC();
+squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
+squidMerchantNPC.position.set(0, 0, -1.75);
+const fusionMerchantNPC = buildFusionMerchantNPC();
+fusionMerchantNPC.scale.set(0.85, 0.85, 0.85);
+fusionMerchantNPC.position.set(0, 0, -1.75);
 
-// 2026/08/16 修正(再発): 07/27・08/14・08/16と3回カメラの微調整だけで直してきたが
-// 毎回どこかの環境で顔が隠れる報告が繰り返されていた。原因を数値で追ったところ、
-// これまでのlookAt(y=0.95)は「頭球の中心」を狙っていただけで、実際の顔パーツ
-// (目=ローカルy1.0、口=ローカルy0.89、スケール0.85適用で世界座標では目0.85・口0.76)
-// より高い位置を注視していたため、口から下は常に画面中央よりかなり下寄りに描画され、
-// 商品パネルの上端とのわずかな余白に賭ける不安定な状態になっていた。
-// 今回は「lookAtは頭球の中心ではなく実際の顔パーツの中心を狙う」+「カメラを少し
-// 引いてモデル自体を一回り小さく映す(=同じズレでも画面上のピクセル差が縮む)」の
-// 2本立てで、ピクセル単位の微調整に頼らず根本的に余白を作る。
-shopCamera.position.set(0, 1.4, 3.6);
-shopCamera.lookAt(0, 0.8, -1.55);
+type ShopThemeKind = 'item' | 'diamond' | 'fusion';
+interface ShopTheme {
+  wrapId: string;
+  hemiSky: number; hemiGround: number; hemiIntensity: number;
+  sunColor: number; sunIntensity: number;
+  floor: number; wall: number; counter: number;
+  cameraPos: [number, number, number]; cameraLookAt: [number, number, number];
+}
+const SHOP_THEMES: Record<ShopThemeKind, ShopTheme> = {
+  // カメラは2026/08/16の修正値(「lookAtは頭球の中心ではなく実際の顔パーツの中心を狙う」+
+  // 「カメラを少し引いてモデル自体を一回り小さく映す」)を店ごとにそのまま移した。
+  item: { wrapId: 'shop-canvas-wrap', hemiSky: 0xfff3d8, hemiGround: 0x8a5a3a, hemiIntensity: 0.9, sunColor: 0xfff0c8, sunIntensity: 0.55, floor: 0xd8b478, wall: 0xf0dcae, counter: 0xb98452, cameraPos: [0, 1.4, 3.6], cameraLookAt: [0, 0.8, -1.55] },
+  // 2026/11/18 修正: イカ商人がメニューパネルに覆いかぶさっていたため、カメラをさらに引いて高くした値をそのまま使う。
+  diamond: { wrapId: 'diamond-shop-canvas-wrap', hemiSky: 0xd8e8ff, hemiGround: 0x3a2a6a, hemiIntensity: 0.9, sunColor: 0xd8c8ff, sunIntensity: 0.55, floor: 0x6b53b8, wall: 0xa99be0, counter: 0x4a3a8a, cameraPos: [0, 1.65, 3.8], cameraLookAt: [0, 0.9, -1.55] },
+  fusion: { wrapId: 'fusion-shop-canvas-wrap', hemiSky: 0xffe8c8, hemiGround: 0x5a2a18, hemiIntensity: 0.9, sunColor: 0xffd8a8, sunIntensity: 0.6, floor: 0xb87a48, wall: 0xd9a56c, counter: 0x8a5a34, cameraPos: [0, 1.35, 2.9], cameraLookAt: [0, 0.95, -1.55] },
+};
+const SHOP_THEME_NPCS: Record<ShopThemeKind, any> = {
+  item: sweetPotatoNPC,
+  diamond: squidMerchantNPC,
+  fusion: fusionMerchantNPC,
+};
+let currentShopTheme: ShopThemeKind = 'item';
+let currentShopNpc: any = null;
+
+/** 共用 canvas を開いている店の画面へ付け替える。古い canvas が残っていれば取り除く。 */
+function placeSharedShopCanvas(wrapId: string): void {
+  const wrap = document.getElementById(wrapId);
+  if (!wrap) return;
+  if (sharedShopCanvas.parentElement !== wrap) {
+    wrap.innerHTML = '';
+    wrap.appendChild(sharedShopCanvas);
+  }
+}
+
+/** 店を開くときに呼ぶ。色・光・棚の飾り・NPC・カメラを開く店のものに切り替える。 */
+function applyShopTheme(kind: ShopThemeKind): void {
+  const theme = SHOP_THEMES[kind];
+  if (!theme) return;
+  placeSharedShopCanvas(theme.wrapId);
+  shopHemi.color.setHex(theme.hemiSky);
+  shopHemi.groundColor.setHex(theme.hemiGround);
+  shopHemi.intensity = theme.hemiIntensity;
+  shopSun.color.setHex(theme.sunColor);
+  shopSun.intensity = theme.sunIntensity;
+  shopFloorMat.color.setHex(theme.floor);
+  shopBackWallMat.color.setHex(theme.wall);
+  shopCounterMat.color.setHex(theme.counter);
+  (Object.keys(shopCrateGroups) as ShopThemeKind[]).forEach((key) => { shopCrateGroups[key].visible = (key === kind); });
+  const npc = SHOP_THEME_NPCS[kind];
+  if (currentShopNpc && currentShopNpc !== npc) shopScene.remove(currentShopNpc);
+  if (npc && !npc.parent) shopScene.add(npc);
+  currentShopNpc = npc;
+  shopCamera.position.set(theme.cameraPos[0], theme.cameraPos[1], theme.cameraPos[2]);
+  shopCamera.lookAt(theme.cameraLookAt[0], theme.cameraLookAt[1], theme.cameraLookAt[2]);
+  currentShopTheme = kind;
+  resizeSharedShopCanvas();
+}
+window.applyShopTheme = applyShopTheme;
+
+function resizeSharedShopCanvas(): void {
+  const w = sharedShopCanvas.clientWidth || 400;
+  const h = sharedShopCanvas.clientHeight || 400;
+  shopRenderer.setSize(w, h, false);
+  shopCamera.aspect = w / h;
+  shopCamera.updateProjectionMatrix();
+}
+window.resizeSharedShopCanvas = resizeSharedShopCanvas;
+
+// 初期状態はどうぐや。画面は隠れているので大きさは仮(400x400)で、開くときに直す。
+applyShopTheme('item');
 
 let sweetPotatoIdleTime = 0;
 let sweetPotatoBlinkTimer = 3.0;
@@ -277,11 +364,8 @@ function updateSweetPotatoIdle(dt: number) {
 }
 
 function resizeShopCanvas() {
-  const w = shopCanvas.clientWidth  || 400;
-  const h = shopCanvas.clientHeight || 400;
-  shopRenderer.setSize(w, h, false);
-  shopCamera.aspect = w / h;
-  shopCamera.updateProjectionMatrix();
+  // 2026/12/03 共用化(cu): 3つの店のリサイズはすべて共用レンダラーのものに集約した。
+  resizeSharedShopCanvas();
 }
 window.addEventListener('resize', resizeShopCanvas);
 
@@ -488,15 +572,18 @@ function renderDecorationShopRows(): string {
   if (typeof getCurrentIslandRadius !== 'function' || typeof DECORATION_ITEM_DEFS === 'undefined') return '';
   const radius = getCurrentIslandRadius();
   if (radius < ISLAND_RADIUS_PHASE_B) return '';
-  const rows = DECORATION_ITEM_DEFS.map((def: any) => {
+  // 2026/12/03 変更(cz): どうぐやで売るのは source='shop' の種類だけ。
+  // 宝箱・ダイヤショップ限定の家具はここには出さない。値段は種類ごとに違う。
+  const rows = DECORATION_ITEM_DEFS.filter((def: any) => def.source === 'shop' || typeof def.source === 'undefined').map((def: any) => {
     const owned = (typeof decorationInventory !== 'undefined') ? (decorationInventory[def.key] || 0) : 0;
+    const price = (typeof def.price === 'number' && def.price > 0) ? def.price : DECORATION_ITEM_PRICE;
     return `
     <div class="shop-item-row shop-decoration-row">
       <div>
-        <div class="shop-item-name">${def.label}</div>
+        <div class="shop-item-name">${def.icon ? def.icon + ' ' : ''}${def.label}</div>
         <div class="shop-item-desc">島に かざれる家具 (のこり ${owned}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, DECORATION_ITEM_PRICE, `${DECORATION_ITEM_PRICE}コインで買う`, 'coins', 'btn-buy-decoration')}
+      ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, price, `${price}コインで買う`, 'coins', 'btn-buy-decoration')}
     </div>`;
   }).join('');
   return `<div class="shop-item-row shop-section-title shop-decoration-row">かざりもの</div>${rows}`;
@@ -507,13 +594,15 @@ function buyDecorationItem(itemKey: string): void {
   if (typeof decorationInventory === 'undefined') return;
   const itemDef = DECORATION_ITEM_DEFS.find((d: any) => d.key === itemKey);
   if (!itemDef) return;
-  if (coins < DECORATION_ITEM_PRICE) {
+  // 2026/12/03 変更(cz): 値段は種類ごと(既存7種は30コインのまま、新家具は50〜100コイン)
+  const price = (typeof itemDef.price === 'number' && itemDef.price > 0) ? itemDef.price : DECORATION_ITEM_PRICE;
+  if (coins < price) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
     triggerSweetPotatoReaction('sad');
     return;
   }
-  coins -= DECORATION_ITEM_PRICE;
+  coins -= price;
   decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) + 1;
   updateCurrencyUI();
   showToast(`${itemDef.label}を 買った！`);
@@ -587,12 +676,17 @@ function sellEquipItem(equipId: number) {
 const QUIZ_DAILY_LIMIT = 3;
 let dailyQuizCount    = 0;
 let dailyQuizResetAt  = Date.now();
+// 2026/12/03 追加(小バグS9): 豆知識クイズのリセット日(JSTの日付)。経過時間(1時間=1日)から
+// 日付キーへ統一し、表示の「きょうの のこり」と同じ意味にする。dailyQuizResetAt は
+// 旧セーブ互換のため残す(リセット判定には使わない)。
+let dailyQuizDayKey = '';
 
-/** 挑戦できる残り回数を返す。ゲーム内で1日経っていたら自動でリセットする */
+/** 挑戦できる残り回数を返す。Asia/Tokyo の日付が変わっていたら自動でリセットする */
 function getRemainingQuizAttempts() {
-  const dayMs = (typeof HOUR_MS !== 'undefined') ? HOUR_MS : 3600000; // 鮮度システムと同じ「現実1時間=ゲーム内1日」換算
-  if (Date.now() - dailyQuizResetAt >= dayMs) {
+  const todayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : new Date().toDateString();
+  if (dailyQuizDayKey !== todayKey) {
     dailyQuizCount   = 0;
+    dailyQuizDayKey  = todayKey;
     dailyQuizResetAt = Date.now();
   }
   return Math.max(0, QUIZ_DAILY_LIMIT - dailyQuizCount);
@@ -636,7 +730,8 @@ function openShopQuiz() {
   if (!modal || !qEl || !optsEl) return;
 
   titleEl.textContent  = '豆知識クイズ';
-  qEl.textContent      = quiz.question;
+  // 2026/12/03 追加(co): 問題文の前に問いかけ行を出す(回廊と同じ。問題文自体は説明文のまま)。
+  qEl.innerHTML      = (typeof quizQuestionHtml === 'function') ? quizQuestionHtml(quiz.question) : escapeHtml(quiz.question);
   resultEl.style.display  = 'none';
   closeBtn.style.display  = 'none';
   optsEl.style.display    = 'grid';
@@ -824,6 +919,7 @@ function buyMpPotion() {
 function openItemShop() {
   document.getElementById('island-overlay')!.style.display = 'none';
   shopScreenEl.style.display = 'block';
+  applyShopTheme('item');
   resizeShopCanvas();
   itemShopTab = 'buy'; // 2026/08/13 追加: 入店するたびに購入タブから開始
   renderItemShopList();
@@ -887,7 +983,8 @@ window.updateSweetPotatoIdle = updateSweetPotatoIdle;
 /* ---------------------------------------------------------
    ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
    イカ商人が、ダイヤ限定の特別なアイテムを売っている。
-   2026/12/02 刷新: ダイヤを高額な特別な通貨にするため値上げし、商品を5つにした)
+   2026/12/02 刷新: ダイヤを高額な特別な通貨にするため値上げし、商品を5つにした
+   2026/12/03 追加(cz): 限定かざりもの「ウィルオウィスプ」を1つ追加し、商品は6つになった)
 --------------------------------------------------------- */
 const DIAMOND_SHOP_POS = { x: 0, z: -6.6 }; // 2026/08/05修正: (-4.3,-4.2)→(0,-6.6)。ガチャの真下から噴水の裏(やや遠め)へ移動し、三角形の配置にした
 let diamondShopCooldownUntil   = 0;
@@ -899,66 +996,13 @@ const btnDiamondShopExit = document.getElementById('btn-diamond-shop-exit')!;
 const diamondShopCanvas   = document.getElementById('diamond-shop-canvas')!;
 const diamondShopUiReady = !!(diamondShopCanvas && diamondShopListEl && diamondShopScreenEl && diamondShopDialogueEl && btnDiamondShopExit);
 
-let diamondShopScene: any = null;
-let diamondShopCamera: any = null;
-let diamondShopRenderer: any = null;
-
-/* --- ダイヤショップ専用の3Dシーン (どうぐやと同じ構造。カウンター+イカ商人) --- */
-if (diamondShopCanvas) {
-  diamondShopScene  = new THREE.Scene();
-  diamondShopCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 30);
-  diamondShopRenderer = new THREE.WebGLRenderer({ canvas: diamondShopCanvas, antialias: true, alpha: true });
-
-  diamondShopScene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3a2a6a, 0.9));
-  const diamondShopSun = new THREE.DirectionalLight(0xd8c8ff, 0.55);
-  diamondShopSun.position.set(3, 6, 4);
-  diamondShopScene.add(diamondShopSun);
-
-  const diamondShopFloor = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.2, 4.2, 0.2, 24),
-    new THREE.MeshStandardMaterial({ color: 0x6b53b8, roughness: 1 })
-  );
-  diamondShopFloor.position.y = -0.1;
-  diamondShopScene.add(diamondShopFloor);
-
-  const diamondShopBackWall = new THREE.Mesh(
-    new THREE.BoxGeometry(9, 4, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0xa99be0, roughness: 1 })
-  );
-  diamondShopBackWall.position.set(0, 1.9, -2.6);
-  diamondShopScene.add(diamondShopBackWall);
-
-  // 棚に並んだ宝石風の小さな飾り(雰囲気づくり)
-  [[-3.0, -2.35, 0x7fe3ff], [3.0, -2.35, 0xffb3e6], [-3.4, -2.4, 0xb3ffcf]].forEach(([x, z, hex]) => {
-    const gemDeco = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.28),
-      new THREE.MeshStandardMaterial({ color: hex, flatShading: true, emissive: hex, emissiveIntensity: 0.25 })
-    );
-    gemDeco.position.set(x, 0.3, z);
-    diamondShopScene.add(gemDeco);
-  });
-
-  const diamondShopCounter = new THREE.Mesh(
-    new THREE.BoxGeometry(3.4, 0.55, 0.7),
-    new THREE.MeshStandardMaterial({ color: 0x4a3a8a, roughness: 0.9 })
-  );
-  diamondShopCounter.position.set(0, 0.275, -1.1);
-  diamondShopScene.add(diamondShopCounter);
-
-  // イカ商人 (売り子NPC。カウンターの奥に立つ)
-  const squidMerchantNPC = buildSquidMerchantNPC();
-  squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
-  squidMerchantNPC.position.set(0, 0, -1.75);
-  diamondShopScene.add(squidMerchantNPC);
-
-  // 2026/08/16 修正: どうぐや・シャッフルさんの店で発覚した「顔が見えない」問題と、
-  // カメラ設定(奥行き2.2・lookAt y:0.78)も目の高さ(y≈1.0)もほぼ同一だったため、
-  // まだ報告はないが同じ原因で顔が隠れている可能性が高いと判断し、同じ修正を先回りで適用する。
-  // 2026/11/18 修正: イカ商人がメニューパネルに覆いかぶさっていたため、カメラをさらに引いて
-  // 高く設定し、イカ商人の全身が見えるように調整。
-  diamondShopCamera.position.set(0, 1.65, 3.8);
-  diamondShopCamera.lookAt(0, 0.9, -1.55);
-}
+// 2026/12/03 共用化(cu): ダイヤショップ専用のレンダラー・シーンは作らない。
+// どうぐやと共用のレンダラー・シーン・カメラを使い、開くときに applyShopTheme('diamond') で
+// 色・NPC・カメラを切り替える(テーマ表はファイル上部の SHOP_THEMES)。
+// window への公開は main.ts の animate() が使うため残す。
+let diamondShopScene: any = shopScene;
+let diamondShopCamera: any = shopCamera;
+let diamondShopRenderer: any = shopRenderer;
 
 let squidMerchantIdleTime = 0;
 /** イカ商人の待機アニメ (ぷかぷか浮くように上下+触腕をゆらす) */
@@ -973,12 +1017,8 @@ function updateSquidMerchantIdle(dt: number) {
 }
 
 function resizeDiamondShopCanvas() {
-  if (!diamondShopCanvas || !diamondShopRenderer || !diamondShopCamera) return;
-  const w = diamondShopCanvas.clientWidth  || 400;
-  const h = diamondShopCanvas.clientHeight || 400;
-  diamondShopRenderer.setSize(w, h, false);
-  diamondShopCamera.aspect = w / h;
-  diamondShopCamera.updateProjectionMatrix();
+  // 2026/12/03 共用化(cu): 3つの店のリサイズはすべて共用レンダラーのものに集約した。
+  resizeSharedShopCanvas();
 }
 window.addEventListener('resize', resizeDiamondShopCanvas);
 
@@ -1049,7 +1089,12 @@ let diamondShopTab: 'buy' | 'quiz' = 'buy';
  */
 function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => void) {
   if (typeof openConfirmDialog === 'function') {
-    openConfirmDialog({ id: 'diamond-shop-buy', message, yesLabel, noLabel: 'やめる', initialFocus: 'no', onYes });
+    // 2026/12/03 修正(QA第1周・C): openConfirmDialog は既に開いているとき false を返す
+    // (M3)。汎用ダイアログには全面の暗幕が無く、店のボタンが裏から押せてしまうため、
+    // ダイアログ表示中に別のダイヤ商品をタップしても購入だけが黙って消えていた。
+    // 購入が二重になることはないが、何も起きないのは分かりにくいので一言出す。
+    const opened = openConfirmDialog({ id: 'diamond-shop-buy', message, yesLabel, noLabel: 'やめる', initialFocus: 'no', onYes });
+    if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
   } else {
     onYes();
   }
@@ -1092,7 +1137,7 @@ function renderDiamondShopList() {
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">レア食材ガチャ</div>
-        <div class="shop-item-desc">レアなモンスターが1体、ボックス(冷蔵庫)に届くよ。★3以上は確定！</div>
+        <div class="shop-item-desc">レアなモンスターが1体、ボックス(冷蔵庫)に届くよ。★3以上は確定！★が高いほど強いよ。</div>
       </div>
       ${renderPurchaseButton('btn-buy-rare-food-gacha', DIAMOND_RARE_FOOD_GACHA_PRICE, `ダイヤ${DIAMOND_RARE_FOOD_GACHA_PRICE}こでひく`, 'diamonds')}
     </div>
@@ -1110,6 +1155,14 @@ function renderDiamondShopList() {
         <div class="shop-item-desc">次の1回の捕獲だけ、成功率が上がる (のこり ${sweetScentCount}回ぶん)</div>
       </div>
       ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds')}
+    </div>
+    <div class="shop-item-row shop-section-title">限定かざりもの</div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">🔮 ウィルオウィスプ</div>
+        <div class="shop-item-desc">ダイヤショップだけの特別な家具。島に ふわふわ光る人魂を かざれるよ (のこり ${typeof decorationInventory !== 'undefined' ? (decorationInventory['willowisp'] || 0) : 0}こ)</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-decoration-willowisp', DIAMOND_DECORATION_WILLOWISP_PRICE, `ダイヤ${DIAMOND_DECORATION_WILLOWISP_PRICE}こで買う`, 'diamonds')}
     </div>`;
   const quizHtml = `
     <div class="shop-wallet-note">きょうの のこり：<strong>${remaining}</strong> かい</div>
@@ -1134,6 +1187,10 @@ function renderDiamondShopList() {
   const sweetScentBtn = document.getElementById('btn-buy-sweet-scent')!;
   if (sweetScentBtn) sweetScentBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`「あまい香り」を ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで 買いますか？`, '買う', buySweetScent));
+  // 2026/12/03 追加(cz・デコレ刷新): ダイヤショップ限定の家具「ウィルオウィスプ」
+  const willowispBtn = document.getElementById('btn-buy-decoration-willowisp')!;
+  if (willowispBtn) willowispBtn.addEventListener('click', () =>
+    confirmDiamondPurchase(`限定かざりもの「ウィルオウィスプ」を ダイヤ${DIAMOND_DECORATION_WILLOWISP_PRICE}こで 買いますか？`, '買う', buyWillOWispDecoration));
   const specialEquipBtn = document.getElementById('btn-buy-special-equip-gacha')!;
   if (specialEquipBtn) specialEquipBtn.addEventListener('click', () => {
     if (diamonds < GACHA_COST_PREMIUM_EQUIP) {
@@ -1201,6 +1258,25 @@ function buySweetScent() {
   renderDiamondShopList();
 }
 
+// 2026/12/03 追加(cz・デコレ刷新): ダイヤショップ限定の家具「ウィルオウィスプ」。
+// どうぐやでは売っていない。ダイヤショップの確認ダイアログ(誤タップ対策)を通して買う。
+function buyWillOWispDecoration() {
+  if (!diamondShopUiReady) return;
+  const price = (typeof DIAMOND_DECORATION_WILLOWISP_PRICE === 'number') ? DIAMOND_DECORATION_WILLOWISP_PRICE : 3;
+  if (diamonds < price) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  diamonds -= price;
+  if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('willowisp', 1);
+  updateCurrencyUI();
+  showToast('限定かざりもの「ウィルオウィスプ」を 買った！');
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = '島のデコモードで かざってみてね！夜に光るよ〜！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList();
+}
+
 // 2026/12/02 追加(ダイヤショップ刷新): レア食材ガチャ。レアなモンスター1体がボックス(冷蔵庫)に届く。
 // 仲間はふつうバトル内の捕獲だけで手に入る決まりだったが、これは「食材」として冷蔵庫に届く特別なもの。
 // ボスと捕獲できない子は出ない。レア度は★3以上確定。レベルはパーティの平均くらいにする。
@@ -1213,8 +1289,22 @@ function buyRareFoodGacha() {
     return;
   }
   const bossIdx = new Set(Object.values((typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX : {}));
+  // 2026/12/03 修正(バグ修正の弾・E1): プールは「解放済みステージの種族」だけにする。
+  // 未解放ステージの種族や、出現ステージが分からない種族(進化形など)は出さない。
+  const isStageReleasedForGacha = (stageNo: number): boolean => {
+    if (stageNo >= 100) {
+      return (typeof isEventStageUnlocked === 'function') ? isEventStageUnlocked(stageNo) : false;
+    }
+    const st = (typeof STAGES !== 'undefined') ? STAGES.find((s: any) => s.no === stageNo) : null;
+    return !!st && !!st.unlocked;
+  };
   const pool = (typeof ENEMY_TYPES !== 'undefined' ? ENEMY_TYPES : [])
-    .filter((t: any, idx: number) => t && !t.uncatchable && !bossIdx.has(idx));
+    .filter((t: any, idx: number) => {
+      if (!t || t.uncatchable || bossIdx.has(idx)) return false;
+      const home = (typeof getMonsterHomeStage === 'function') ? getMonsterHomeStage(idx) : null;
+      if (home == null) return false;
+      return isStageReleasedForGacha(home);
+    });
   if (!pool.length) {
     showToast('いまは ひけないみたい…');
     return;
@@ -1227,26 +1317,32 @@ function buyRareFoodGacha() {
   const avgLevel = fighters.length
     ? Math.max(1, Math.round(fighters.reduce((s: number, f: any) => s + (f.level || 1), 0) / fighters.length))
     : 1;
-  const captureBaseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : type.baseHp;
+  const captureBaseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : (type.baseHp as number);
   const recruitStats = (typeof window.calcRecruitStats === 'function')
     ? window.calcRecruitStats(captureBaseHp, false)
     : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
+  // 2026/12/03 追加(バグ修正の弾・E1): レア度がステータスに反映されるようにする。
+  // ★3=そのまま、★4=HP・攻撃×1.1、★5=HP・攻撃×1.25(ガチャの目玉として)。
+  const rarityMult = rarity >= 5 ? 1.25 : rarity >= 4 ? 1.1 : 1;
+  recruitStats.maxHp = Math.round(recruitStats.maxHp * rarityMult);
+  recruitStats.hp = Math.round(recruitStats.maxHp * 0.8);
+  recruitStats.atk = Math.round(recruitStats.atk * rarityMult);
   const mpMax = (typeof window.calcMaxMp === 'function') ? window.calcMaxMp(avgLevel) : 30;
-  const fighter = {
-    name: type.name, color: type.color,
+  const fighter: Fighter = {
+    name: type.name as string, color: type.color,
     hp: recruitStats.hp, maxHp: recruitStats.maxHp, atk: recruitStats.atk,
     typeRef: type, element: type.element, level: avgLevel, exp: 0, rarity,
     mp: mpMax, maxMp: mpMax, equips: { 頭: null, 服: null, 足: null },
   };
   if (typeof window.initFreshness === 'function') window.initFreshness(fighter);
-  const maxParty = (typeof MAX_PARTY === 'number') ? MAX_PARTY : 3;
-  if ((typeof party !== 'undefined') && party.length < maxParty) {
-    party.push(fighter);
-    if (fighter.typeRef && typeof addFieldFollower === 'function') addFieldFollower(fighter.typeRef, fighter);
-  } else if (typeof box !== 'undefined') {
-    box.push(fighter);
+  // 2026/12/03 修正(バグ修正の弾・E1): 表示どおり、必ずボックス(冷蔵庫)に届ける。
+  // 旧: パーティに空きがあれば直接パーティに入っていた(表示と違う)。
+  if (typeof box !== 'undefined') box.push(fighter);
+  // 2026/12/03 追加(バグ修正の弾・E1): 初めての種族なら、図鑑のマイルストーンも見る(捕獲と同じ)。
+  if (typeof window.markMonsterCaught === 'function') {
+    const isFirstCatch = window.markMonsterCaught(type.name);
+    if (isFirstCatch && typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
   }
-  if (typeof window.markMonsterCaught === 'function') window.markMonsterCaught(type.name);
   if (typeof updatePartyPanel === 'function') updatePartyPanel();
   updateCurrencyUI();
   showToast(`レア食材ガチャ！ ${type.name}（★${rarity}）を手に入れた！`);
@@ -1259,6 +1355,7 @@ function openDiamondShop() {
   if (!diamondShopUiReady) return;
   document.getElementById('island-overlay')!.style.display = 'none';
   diamondShopScreenEl.style.display = 'block';
+  applyShopTheme('diamond');
   resizeDiamondShopCanvas();
   diamondShopTab = 'buy'; // 入るたびに「買う」タブから(どうぐやと同じ)
   renderDiamondShopList();
@@ -1294,6 +1391,9 @@ window.renderPurchaseButton = renderPurchaseButton; // 2026/10/23 追加: 食材
 window.diamondShopRenderer = diamondShopRenderer;
 window.diamondShopScene    = diamondShopScene;
 window.diamondShopCamera   = diamondShopCamera;
+window.fusionShopRenderer  = shopRenderer;
+window.fusionShopScene     = shopScene;
+window.fusionShopCamera    = shopCamera;
 window.updateSquidMerchantIdle = updateSquidMerchantIdle;
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

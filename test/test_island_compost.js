@@ -83,6 +83,8 @@ const context = {
   getDeadlineType: fighter => fighter.deadlineType,
   getFreshnessStatus: fighter => fighter.status,
   openConfirmDialog: options => confirmCalls.push(options),
+  // 2026/12/04 B-1: escapeHtml は runtime-lifecycle.ts の共通関数になったため、ハーネス側でも用意する
+  escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
   showToast() {},
   renderBoxRoster() {},
   saveGame: () => true,
@@ -111,12 +113,17 @@ check('消費期限切れだけがたい肥の対象になる',
   && !context.isCompostEligible(expiredBestBy)
   && !context.isCompostEligible(safeMember));
 
-context.compostBoxMember(0);
+context.addFieldCompanionFertilizer(0);
+check('作物を植えていないときは、たい肥化の確認は出ない(バグ修正の弾・I5)',
+  confirmCalls.length === 0 && context.box.length === 3);
+// 2026/12/03 変更(バグ修正の弾・I5): たい肥化は作物を植えているときだけできる。先に植える。
+vm.runInContext('plantFieldCrop("vegetable")', context);
+context.addFieldCompanionFertilizer(0);
 check('たい肥化には確認操作が必要', confirmCalls.length === 1 && context.box.length === 3);
 confirmCalls[0].onYes();
-check('確認後に対象の仲間だけがボックスから消え、丘が成長する',
+check('確認後に対象の仲間だけがボックスから消え、丘が成長する(たい肥+2)',
   context.box.length === 2 && context.box[0] === expiredBestBy
-  && vm.runInContext('getCompostSaveState().growth', context) === 1);
+  && vm.runInContext('getCompostSaveState().growth', context) === 2);
 
 vm.runInContext('restoreCompostSaveState({ growth: 6, berries: 2, nuts: 1 })', context);
 check('丘の成長と食材在庫をセーブ状態から復元できる',

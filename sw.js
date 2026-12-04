@@ -98,6 +98,7 @@ const PRECACHE_URLS = [
   './js/knowledge.js',
   './js/maze-render.js',
   './js/maze-generate.js',
+  './js/hidden-rooms.js', // 2026/12/03 追加: 隠し部屋（第16弾）
   './js/maze-stage1.js',
   './js/maze-stage2.js',
   './js/maze-stage3.js',
@@ -114,23 +115,27 @@ const PRECACHE_URLS = [
   './js/maze-stage14-16.js',
   './js/ending.js',
   './js/mold-chase.js',
+  './js/parasite-appearances.js', // 2026/12/04 追加(ec): 寄生虫のストーリー登場
   './js/village-town.js', // 2026/10/01 追加: 村の刷新
   './js/party.js',
   './js/freshness.js',
   './js/stomach.js',
   './js/character-draw.js', // 2026/09/28 追加
+  './js/weather-time.js',
   './js/island-scene.js',
   './js/island-life.js',
   './js/island-compost.js',
   './js/island-decoration.js',
   './js/island-fishing.js',
+  './js/fishing-tournament.js',
+  './js/boss-rush.js',
   './js/island-stage.js',
+  './js/island-discovery.js', // 2026/12/04 移動(段階4 C-2): legacyScripts の読み込み順に合わせた(以前は event-stage の後ろにあった)
   './js/island-shop.js',
   './js/island-fusion.js',
   './js/island-dex.js',
   './js/island-corridor.js',
   './js/event-stage.js',
-  './js/island-discovery.js',
   './js/festival-stage.js',
   './js/island-todo.js',
   './js/island-help.js',

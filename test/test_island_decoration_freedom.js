@@ -26,14 +26,17 @@ console.log('\n[island-decoration-freedom] じゆう配置の仕組み');
 const maxMatch = deco.match(/const FREE_DECORATION_MAX = (\d+);/);
 check('じゆう配置の上限が定義されている', !!maxMatch);
 const freeMax = maxMatch ? Number(maxMatch[1]) : 0;
-check('上限はスポット数(7)より十分大きく、描画負荷的に無理のない範囲(15〜40)', freeMax >= 15 && freeMax <= 40, `FREE_DECORATION_MAX=${freeMax}`);
-check('上限チェックが設置(placeFreeDecoration)と開始判定(tryStart)の両方にある',
-  (deco.match(/freeDecorations\.length >= FREE_DECORATION_MAX/g) || []).length >= 2);
+check('上限はスポット数(16)より十分大きく、描画負荷的に無理のない範囲(15〜40)', freeMax >= 15 && freeMax <= 40, `FREE_DECORATION_MAX=${freeMax}`);
+check('上限チェックが設置(placeFreeDecoration)と開始判定(tryStart)の両方にあり、拡張Dのボーナスを反映する(getFreeDecorationMax)',
+  (deco.match(/freeDecorations\.length >= getFreeDecorationMax\(\)/g) || []).length >= 2
+  && deco.includes('function getFreeDecorationMax()'));
 check('じゆう配置の設置・移動・撤去・再構築の関数がある',
   ['placeFreeDecoration', 'moveFreeDecoration', 'removeFreeDecoration', 'rebuildFreeDecorationsFromState', 'canPlaceFreeDecoration', 'canPlaceFreeDecorationAt']
     .every(fn => deco.includes(`function ${fn}(`)));
-check('固定スポットは従来どおり7か所のまま(既存セーブ・既存テストの前提を壊さない)',
-  [...deco.matchAll(/\.\.\.slotPos\(\d+, [\d.]+\)/g)].length === 7);
+check('固定スポットは16か所(従来の7か所＋拡張Dの3か所＋拡張Eの3か所＋拡張Fの3か所。D/E/Fは拡張購入後のみ解放)',
+  [...deco.matchAll(/\.\.\.slotPos\(\d+, [\d.]+\)/g)].length === 16
+  && (deco.match(/minPhase: 'E'/g) || []).length === 3
+  && (deco.match(/minPhase: 'F'/g) || []).length === 3);
 check('じゆう配置も動的障害物として登録・解除される(歩行判定に効く)',
   deco.includes('registerIslandDynamicObstacle(`deco-free:${id}`')
   && deco.includes('registerIslandDynamicObstacle(`deco-free:${rec.id}`')

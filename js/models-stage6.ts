@@ -337,7 +337,7 @@ function buildUniKing(opts: { ally?: boolean } = {}) {
     new THREE.TorusGeometry(0.09, 0.02, 6, 12, Math.PI),
     new THREE.MeshBasicMaterial({ color: 0x5a1030 })
   );
-  mouth.position.set(0, 0.58, 0.58);
+  mouth.position.set(0, 0.58, 0.61); // 2026/12/03 修正(du): 体の表面(z=0.60)の前に出す
   mouth.rotation.x = Math.PI;
   g.add(mouth);
   return g;

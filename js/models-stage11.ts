@@ -24,22 +24,29 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   const riceMat = new THREE.MeshStandardMaterial({ color: 0xf0ead8, flatShading: true, roughness: 0.72 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.0, 1.65, 3, 1), riceMat);
   body.position.y = 1.05;
+  // 2026/12/03 修正(du): 3面の三角柱はそのままだと正面が縦の「角」になる。
+  // 60°回すと平らな面が正面(z=0.5*r)になり、顔のパーツが面に載る。
+  body.rotation.y = Math.PI / 3;
   body.castShadow = true;
   g.add(body);
   // 胸まわりの筋肉の張り(左右に丸みを追加)
   [-0.42, 0.42].forEach(x => {
     const pec = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), riceMat);
-    pec.position.set(x, 1.42, 0.55);
+    pec.position.set(x, 1.42, 0.6);
     pec.scale.set(1, 0.8, 0.7);
     g.add(pec);
   });
 
   // 米粒の質感(白いつぶつぶを点在させる)
+  // 2026/12/03 修正(du): 正面の平らな面(z=0.5*r(y))に載せる。r(y)=1.0+(y-0.225)/1.65*0.12。
+  // 顔の中心(目・口・ひげ)を避け、面の左右の端に2列で並べる。
   const grainMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.9 });
   for (let i = 0; i < 10; i++) {
     const grain = new THREE.Mesh(new THREE.SphereGeometry(0.045, 5, 5), grainMat);
-    const ang = (i / 10) * Math.PI * 2;
-    grain.position.set(Math.cos(ang) * 0.4, 1.25 + (i % 4) * 0.09, Math.sin(ang) * 0.3 + 0.35);
+    const gx = (i % 2 === 0 ? -0.55 : 0.55);
+    const gy = 0.65 + Math.floor(i / 2) * 0.28;
+    const gr = 1.0 + (gy - 0.225) / 1.65 * 0.12;
+    grain.position.set(gx, gy, 0.5 * gr + 0.03);
     g.add(grain);
   }
 
@@ -47,13 +54,15 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   const noriMat = new THREE.MeshStandardMaterial({ color: 0x12190f, flatShading: true, roughness: 0.9 });
   const nori = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.2, 0.6, 3, 1), noriMat);
   nori.position.y = 0.5;
+  nori.rotation.y = Math.PI / 3; // 本体と同じ向きに回す(平らな面を正面に)
   g.add(nori);
   const noriShine = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.21, 0.08, 3, 1),
     new THREE.MeshStandardMaterial({ color: 0x2a3a22, flatShading: true, roughness: 0.4, metalness: 0.2 }));
   noriShine.position.y = 0.78;
+  noriShine.rotation.y = Math.PI / 3;
   g.add(noriShine);
   const noriBeltBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.1), goldMat);
-  noriBeltBuckle.position.set(0, 0.55, 1.0);
+  noriBeltBuckle.position.set(0, 0.55, 0.62); // 2026/12/03 修正(du): 海苔帯の正面(z=0.5*r=0.59)の前に出す
   g.add(noriBeltBuckle);
 
   // 逆立つ海苔のたてがみ(参考画像の白い燃えるようなマネを、海苔の炎状シルエットに翻案)
@@ -72,7 +81,7 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   const beardMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e0, flatShading: true });
   for (let i = -2; i <= 2; i++) {
     const strand = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.4 - Math.abs(i) * 0.05, 5), beardMat);
-    strand.position.set(i * 0.11, 0.95 - Math.abs(i) * 0.05, 0.95);
+    strand.position.set(i * 0.11, 0.95 - Math.abs(i) * 0.05, 0.56); // 2026/12/03 修正(du): 正面(y=0.95の面z=0.53)の前に出す
     strand.rotation.x = Math.PI + 0.15;
     g.add(strand);
   }
@@ -87,8 +96,10 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   g.add(umeHl);
 
   // 金の兜(額当て+左右の突起。参考画像の金色ヘッドギアを翻案)
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.06, 8, 3), goldMat);
-  band.rotation.x = Math.PI / 2;
+  // 2026/12/03 修正(du): Rを体の半径(1.11)に合わせ、三角の帯の頂点を体の頂点にそろえる
+  // (rotation.z=π/6で、帯の3つの頂点が体の3つの頂点と同じ角度になる)。
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.06, 8, 3), goldMat);
+  band.rotation.set(Math.PI / 2, 0, Math.PI / 6);
   band.position.y = 1.72;
   g.add(band);
   [-0.34, 0.34].forEach(x => {
@@ -102,31 +113,31 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   const browMat = new THREE.MeshStandardMaterial({ color: 0x1a1208, flatShading: true });
   [-0.26, 0.26].forEach(x => {
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 0.08), browMat);
-    brow.position.set(x, 1.52, 0.87);
+    brow.position.set(x, 1.52, 0.58); // 2026/12/03 修正(du): 正面(y=1.52の面z=0.55)の前に出す
     brow.rotation.z = x > 0 ? -0.5 : 0.5;
     g.add(brow);
   });
 
-  // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x8a6a2a : 0xff3a1a });
+  // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする。2026/12/03 決定: 味方は黒 0x2a2a2a、敵は赤のまま)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xff3a1a });
   [-0.22, 0.22].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeMat);
-    eye.position.set(ex, 1.38, 0.88);
+    eye.position.set(ex, 1.38, 0.6); // 2026/12/03 修正(du): 正面(y=1.38の面z=0.54)の前に出す
     g.add(eye);
     const hl = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    hl.position.set(ex + 0.03, 1.41, 0.93);
+    hl.position.set(ex + 0.03, 1.41, 0.67);
     g.add(hl);
   });
 
   // 牙をむいた口(激怒の表情)
   const mouthMat = new THREE.MeshBasicMaterial({ color: 0x3a1008 });
   const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.06), mouthMat);
-  mouth.position.set(0, 1.15, 0.93);
+  mouth.position.set(0, 1.15, 0.57); // 2026/12/03 修正(du): 正面(y=1.15の面z=0.53)の前に出す
   g.add(mouth);
   const fangMat = new THREE.MeshStandardMaterial({ color: 0xfffbe8, flatShading: true });
   [-0.11, 0.11].forEach(x => {
     const fang = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.1, 5), fangMat);
-    fang.position.set(x, 1.09, 0.95);
+    fang.position.set(x, 1.09, 0.6);
     fang.rotation.x = Math.PI;
     g.add(fang);
   });

@@ -8,6 +8,7 @@
      ・解放済み(未クリア/クリア済み問わず) → EXステージに挑むか確認
    EXステージはステージ1〜9のボスの色違い強化個体(spawnBoss+色変え+さらに強化)との1体勝負。
    倒す/つかまえると金の宝箱がもらえ、7つクリアするとステージ11が解放される。
+   本殿の扉の前には神様(丸い光の球)が浮かんでいて、初回説明・進行度に応じた会話・試練開始時の一言を出す。
 ========================================================= */
 
 /** 祭壇ハブの薄暗く神秘的な雰囲気に切り替える (setCastleAtmosphereと同じ形式) */
@@ -279,6 +280,91 @@ function refreshAltarGateVisual(exIdx: number) {
   gate.mesh = mesh;
 }
 
+/* ---------------------------------------------------------
+   神様(丸い光の球) (2026/12/04 移植: 旧ラインでユーザーが採用した要素を現行コードへ移した)
+   本殿の扉の前に浮かぶ、祭壇の守り人。姿は「丸い球」でよいと決まったので、
+   コードだけで作る光る球体にしている。近づくと少し明るくなって反応し、
+   Z/Enterで話しかけられる。初回は「証」と「試練」の説明をし、
+   試練を始めるたびと、ステージ11が開いた時にも一言を出す。
+--------------------------------------------------------- */
+const ALTAR_GOD_POS = { x: 0, y: 2.3, z: -6.8 };
+const ALTAR_GOD_TALK_RADIUS = 2.6;
+let altarGod: any = null;
+let altarGodTrialVisits = 0;
+
+/** 神様の姿(光る丸い球+淡い光の膜+灯り)。外部モデルは使わず、コードだけで作る */
+function buildAltarGodOrb(): any {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 24, 18),
+    new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffcf5e, emissiveIntensity: 1.1, roughness: 0.3 })
+  );
+  g.add(core);
+  const halo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.9, 24, 18),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.16, depthWrite: false })
+  );
+  g.add(halo);
+  try {
+    g.add(new THREE.PointLight(0xffd76a, 0.85, 10, 1.8));
+  } catch (_e) { /* ライトが作れなくても、球そのものは光って見える */ }
+  g.userData.core = core;
+  g.userData.halo = halo;
+  return g;
+}
+
+/** 神様をゆっくり浮かせ、明滅させる。プレイヤーが近づくと少し明るくなる(毎フレーム) */
+function animateAltarGod() {
+  if (!altarGod || !altarGod.mesh) return;
+  const t = performance.now() * 0.001;
+  const m = altarGod.mesh;
+  m.position.y = altarGod.baseY + Math.sin(t * 1.25) * 0.13;
+  m.rotation.y = t * 0.35;
+  const near = Math.hypot(player.position.x - ALTAR_GOD_POS.x, player.position.z - ALTAR_GOD_POS.z) < 3.4;
+  const ud = m.userData;
+  if (ud.core && ud.core.material) ud.core.material.emissiveIntensity = (near ? 1.35 : 1.05) + Math.sin(t * 2.2) * 0.25;
+  if (ud.halo && ud.halo.scale) { const s = 1 + Math.sin(t * 2.2) * 0.05; ud.halo.scale.set(s, s, s); }
+}
+
+/** 神様に話しかけた時の会話(進み具合で内容が変わる) */
+function showAltarGodDialogue() {
+  if (typeof showDialogue !== 'function') return;
+  const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+  const cleared = exStageState.filter(s => s.cleared).length;
+  const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
+  if (st11 && st11.unlocked) {
+    showDialogue([
+      { name: '神様', text: '本殿の扉は、もう ひらいている。おにぎりロードが、その先で 待っているよ。' },
+      { name: '神様', text: '強化ボスたちには、なんどでも 挑める。力を ためしたくなったら、鳥居を 選んで。' },
+    ]);
+  } else if (cleared > 0) {
+    showDialogue([
+      { name: '神様', text: `うん、${cleared}体の試練を 乗り越えたね。あと ${needed - cleared}体で、本殿の扉が ひらく。` },
+      { name: '神様', text: '鍵のかかった鳥居は、証を 1つ ささげれば ひらくよ。鳥居に ちかづいて、Z / Enter で 調べてごらん。' },
+    ]);
+  } else {
+    showDialogue([
+      { name: '神様', text: '鳥居の先で 待つのは、きみが たおしてきた 主たちの「もっと強い姿」。' },
+      { name: '神様', text: '証を ささげて 鍵を ひらき、試練に 挑んでごらん。わたしは ここで 見守っている。' },
+    ]);
+  }
+}
+
+/** 試練を始めるたびの、神様の短い一言(数パターンを順番に出す) */
+const ALTAR_GOD_TRIAL_LINES = [
+  'さあ、試練の 始まりだ。奥で待つ 強い姿に、まっすぐ ぶつかってごらん。',
+  '恐れなくて いい。きみは もう、何度も 困難を 乗り越えてきたじゃないか。',
+  '試練は、きみ自身の強さを 映す鏡だ。いまの力を、見せてごらん。',
+  '準備は いいかい？ 鳥居の先の相手は、手強いよ。',
+  'この一戦も、おにぎりロードへの備え。積み重ねが、きっと 力になる。',
+];
+function showAltarGodTrialLine() {
+  if (typeof showDialogue !== 'function') return;
+  const text = ALTAR_GOD_TRIAL_LINES[altarGodTrialVisits % ALTAR_GOD_TRIAL_LINES.length]!;
+  altarGodTrialVisits++;
+  showDialogue([{ name: '神様', text }]);
+}
+
 /** 祭壇ハブ (ステージ10の入り口。島から選ぶと必ずここから始まる) */
 let altarGates: { x: number; z: number; exIdx: number; facing: number; mesh?: any }[] = [];
 let altarInteractKeyWasDown = false;
@@ -286,6 +372,7 @@ let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 function setupStage10() {
   clearAltarUnlockEffects(); // 祭壇を作り直す前に、残っている光の輪を片付ける
+  altarGod = null; // 神様の球も作り直すので、いったん参照を外す
   (window as any).exBossReturnPending = false;
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
@@ -337,6 +424,13 @@ function setupStage10() {
       if (opened && doorMat && doorMat.emissive) { doorMat.emissive.setHex(0xffc34d); doorMat.emissiveIntensity = 0.9; }
     }
 
+    // 神様(丸い光の球)を、本殿の扉の前に浮かべる
+    const godOrb = buildAltarGodOrb();
+    godOrb.position.set(ALTAR_GOD_POS.x, ALTAR_GOD_POS.y, ALTAR_GOD_POS.z);
+    scene.add(godOrb);
+    stageDecorations.push(godOrb);
+    altarGod = { mesh: godOrb, baseY: ALTAR_GOD_POS.y };
+
     // EXステージ1〜9への鳥居を、本殿を背にした半円(アーチ)に配置(2026/10/23: 以前は一直線で隣と重なっていた)
     altarGates = EX_STAGES.map((ex, i) => {
       const p = altarGatePositionFor(i, EX_STAGES.length);
@@ -358,6 +452,22 @@ function setupStage10() {
     // 部屋は壁の東側（中心 (18, 8)）。置き換える壁全体は中心 (14, 0)・長さ28（祭壇 half=14 の2倍）。
     if (typeof spawnHiddenRoomAtWall === 'function') spawnHiddenRoomAtWall(10, 0, 14, 8, 'z', 'E', 18, 8, { cx: 14, cz: 0, length: 28 });
 
+    // 初回は、まず神様が「証」と「試練」の意味を語る(物語の説明)。
+    // このあと従来の stage10-intro-v2(操作の手順)が続けて流れる(showDialogueは会話中なら後ろに足す)。
+    if (typeof showDialogueOnce === 'function') {
+      const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+      showDialogueOnce('stage10-god-intro', [
+        { name: '', text: '本殿の前に、丸い光の球が ふわりと浮かんでいた。近づくと 球が やさしく明滅し、声が 頭の中に 直接 響いてきた。' },
+        { name: '神様', text: 'よく来たね、旅人。ここは「試練の祭壇」。わたしは この祭壇を まもる者。……みんなからは「神様」って 呼ばれている。' },
+        { name: '神様', text: 'じつはね、いちばん強い存在――おにぎりロードが、目覚めようとしている。やがて この島々にも、やって来るだろう。' },
+        { name: '神様', text: 'だから わたしは、きみに「試練」を 授けることにしたんだ。おにぎりロードに 立ち向かう力を、ここで きたえてほしい。' },
+        { name: '神様', text: '「証」はね、きみが 島々を めぐり、主たちと 心を 通わせてきた証。その歩みが、この祭壇では 力になるんだ。' },
+        { name: '神様', text: '鳥居の先の「試練」では、主たちの もっと強い姿が 待っている。自分を ためし、超えるための 戦いだよ。' },
+        { name: '神様', text: `試練を ${needed}つ 乗り越えた時、本殿の扉が ひらき、ステージ11への道が 開ける。その先で、おにぎりロードが 待っている。` },
+        { name: '神様', text: '作法は 祭壇が 教えてくれる。焦らなくて いいよ。わたしは ここで 見守っているから。' },
+      ]);
+    }
+
     if (typeof showDialogueOnce === 'function') {
       // 2026/10/23 変更: 「ここで何をすればいいか分からない」との指摘を受けて、手順が順番に分かる説明に作り直した。
       // 旧キー 'stage10-intro' を見た人にも一度は読んでもらえるよう、キーを新しくしている。
@@ -368,6 +478,18 @@ function setupStage10() {
         { name: '', text: 'ステージをクリアして もらえる「証」を 1つ ささげると、鳥居の鍵が ひらく。鳥居に ちかづいて Z / Enter を おそう。' },
         { name: '', text: `ひらいた鳥居に入って強化ボスに かてば、金の宝箱が てにはいる。${needed}体 たおすと、本殿の扉がひかって ステージ11が ひらく。` },
       ]);
+    }
+
+    // ステージ11が開いたあと、祭壇に戻ってきた時に神様が一言かける(一度だけ)
+    if (typeof showDialogueOnce === 'function') {
+      const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
+      if (st11 && st11.unlocked) {
+        showDialogueOnce('stage10-god-stage11-open', [
+          { name: '神様', text: '……見てごらん、本殿の扉が 光っている。きみが 試練を 乗り越えた証だよ。' },
+          { name: '神様', text: 'おにぎりロードに 立ち向かう備えは、整った。本殿の先で、あれが 待っている。' },
+          { name: '神様', text: '行く時は、ごはんを 食べて、仲間を 整えてからね。……きみなら、きっと 大丈夫。わたしは ここで 見守っている。' },
+        ]);
+      }
     }
   });
 }
@@ -431,6 +553,7 @@ function updateAltarInfoPanel(nearIdx: number | null) {
 function updateAltarGateProximity() {
   if (currentMapMode !== 'altar' || !altarGates.length) { hideAltarInfoPanel(); return; }
   animateAltarGates();
+  animateAltarGod();
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { hideAltarInfoPanel(); return; }
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { hideAltarInfoPanel(); return; }
 
@@ -447,7 +570,16 @@ function updateAltarGateProximity() {
     const dist = Math.hypot(player.position.x - gate.x, player.position.z - gate.z);
     if (dist < nearDist) { nearDist = dist; nearIdx = gate.exIdx; }
   }
-  if (nearIdx !== null) {
+  // 神様の球に近づいたら反応する。鳥居と重なる場所では、より近い方を優先する
+  const godDist = altarGod ? Math.hypot(player.position.x - ALTAR_GOD_POS.x, player.position.z - ALTAR_GOD_POS.z) : Infinity;
+  if (godDist < ALTAR_GOD_TALK_RADIUS && (nearIdx === null || godDist <= nearDist)) {
+    hinted = true;
+    if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
+    if (justPressed) {
+      showAltarGodDialogue();
+      return;
+    }
+  } else if (nearIdx !== null) {
     hinted = true;
     if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
     if (justPressed) {
@@ -473,7 +605,10 @@ function openAltarGatePrompt(exIdx: number) {
   if (st.unlocked) {
     label = st.cleared ? `${ex.name}に もう一度 いどみますか？` : `${ex.name}が まちうけている…！ いどみますか？`;
     desc  = 'かてば きんの たからばこが てにはいる';
-    action = () => enterExArena(exIdx);
+    // 2026/12/04 移植時調整: 旧ラインでは「試練の間」に入る時に神様の一言が出た。現行には試練の間が
+    // 無いため、祭壇の鳥居から挑戦する時(アリーナ入場直後)に声が響く形にした。
+    // 島のEX選択画面から enterExArena を直接呼ぶ経路では出ない(神様は祭壇にいるため)。
+    action = () => { enterExArena(exIdx); showAltarGodTrialLine(); };
   } else if (stageProofs >= EX_STAGE_PROOF_COST) {
     label = `証を${EX_STAGE_PROOF_COST}つ ささげて「EX${exIdx + 1}（ステージ${ex.baseStage}のボスの強化版）」を かいほうしますか？`;
     desc  = `のこりの証: ${stageProofs}こ (一度かいほうすれば ずっと挑戦できます)`;

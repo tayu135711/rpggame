@@ -129,8 +129,9 @@ check('会話が終わったらほえ演出→ローディング→startRound �
   && uiSrc.includes('startRound();'));
 check('会話のあとのローディングは 300ms だけ見せる',
   uiSrc.includes('}, BATTLE_LOADING_BEAT_MS);'));
-check('ボス導入の叫び(会話の前)はそのまま残っている',
-  uiSrc.includes('window.playBossRoarCinematic(roarMesh, startPartyTalk)'));
+check('ボス導入の叫び(会話の前)はそのまま残っている(終わったら仲間の一言を挟まずボスの会話へ直行)',
+  uiSrc.includes('window.playBossRoarCinematic(roarMesh, startBossDialogue)')
+  && !uiSrc.includes('startPartyTalk') && !uiSrc.includes('startPartyReaction'));
 
 // ---------- (3) 2階への階段 (maze-generate.ts / main.ts) ----------
 check('buildStairsGate が定義されている',

@@ -13038,6 +13038,23 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   opacity: .72;
 }
 #island-menu-dropdown-panel .menu-btn-text { display: block; min-width: 0; text-align: left; }
+/* 2026/12/04: ボタンの左に色付きの角丸タイル(アイコン)を置いて、ひと目で区別できるようにした。
+   タイルは固定サイズ(34px)で縮まず、テキスト側(.menu-btn-text)が縮む既存の挙動はそのまま。
+   タイルの色は各ボタンの style="--menu-icon-bg:…" で渡す(CSSに #hex を書かない決まりのため) */
+#island-menu-dropdown-panel .btn { display: flex; align-items: center; gap: 8px; text-align: left; }
+#island-menu-dropdown-panel .menu-btn-icon {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--menu-icon-bg, rgba(90, 75, 65, .12));
+  font-size: 19px;
+  line-height: 1;
+}
+#island-menu-dropdown-panel .menu-btn-text { flex: 1 1 auto; }
 @media (orientation: landscape) and (max-height: 540px) {
   #island-menu-dropdown-panel.open {
     display: flex;

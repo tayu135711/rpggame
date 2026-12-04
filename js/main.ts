@@ -901,6 +901,14 @@ function triggerEncounter(e: any) {
   if (encounterLocked) return;
   encounterLocked = true;
 
+  // 2026/12/04 追加(判断バッチ): 場面の世代(mazeSceneGeneration)を控える。
+  // 演出タイマー(260ms+460ms)の間にゲート移動・場面切替が起きると、切り替わった先の
+  // 場面で古い敵との戦闘が始まってしまうため、発火時に世代が変わっていたら開始しない。
+  // (maze-generate.ts の chestGeneration / biteGeneration と同じ既存パターン)
+  const encounterGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+  const encounterSceneChanged = () => encounterGeneration !== null
+    && typeof mazeSceneGeneration === 'number' && mazeSceneGeneration !== encounterGeneration;
+
   // ステージ固有のイベント敵に接触した時点で、イベント開始済みとして保存する。
   // 逃走・再入場で同じイベントが何度も初回扱いになるのを防ぐ。
   if (e?.eventStoryKey && typeof window.storyFlags !== 'undefined') {
@@ -920,6 +928,8 @@ function triggerEncounter(e: any) {
 
   // ② 少し間を置いてから、ゆっくり黒フェードアウト(「ジャジャーン」)
   setTimeout(() => {
+    // 2026/12/04 追加(判断バッチ): 場面が切り替わっていたら演出ごと中止する
+    if (encounterSceneChanged()) { encounterLocked = false; return; }
     if (encounterFlashEl) {
       encounterFlashEl.style.transition = 'opacity 0.42s ease-in';
       encounterFlashEl.style.opacity = '1';
@@ -927,6 +937,16 @@ function triggerEncounter(e: any) {
 
     // ③ 画面が黒い間にバトルへ切り替え
     setTimeout(() => {
+      // 2026/12/04 追加(判断バッチ): 世代ガード。場面が変わっていたら戦闘を開始せず、
+      // 黒フェードを戻してロックだけ解除する(ゲート確認等と戦闘開始が重なるのを防ぐ)。
+      if (encounterSceneChanged()) {
+        if (encounterFlashEl) {
+          encounterFlashEl.style.transition = 'opacity 0.3s ease-out';
+          encounterFlashEl.style.opacity = '0';
+        }
+        encounterLocked = false;
+        return;
+      }
       // 2026/08/04 修正(バグ): startBattle(e)の中で例外が起きると、直後の
       // encounterLocked = false が実行されずロックされたままになり、以降ずっと
       // モンスターにぶつかっても戦闘が始まらなくなる不具合があった。

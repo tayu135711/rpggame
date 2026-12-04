@@ -862,8 +862,11 @@ function renderFestivalModal(): void {
         const costParts: string[] = [];
         if (t.costBerries > 0) costParts.push(`野いちご ${t.costBerries}こ`);
         if (t.costNuts > 0) costParts.push(`木の実 ${t.costNuts}こ`);
+        // 2026/12/04 追加: 限定おべんとうには料理の画像を出す (画像ヘルパーが無い環境では従来表示)
+        const dishImg = (t.kind === 'meal' && t.meal && typeof (window as any).dishImageHtml === 'function')
+          ? (window as any).dishImageHtml(t.meal.name, 'festival-dish-img') : '';
         return `<div class="festival-harvest-item">` +
-          `<span class="festival-harvest-name">${festivalEscape(t.name)}</span>` +
+          `<span class="festival-harvest-name">${dishImg}${festivalEscape(t.name)}</span>` +
           `<span class="festival-harvest-desc">${festivalEscape(t.desc)}</span>` +
           `<span class="festival-harvest-cost">${costParts.join('・')}</span>` +
           `<button type="button" class="festival-harvest-btn" ${ok ? '' : 'disabled'} onclick="tradeFestivalHarvest('${t.id}')">${ok ? '交換する' : '実りが たりないよ'}</button>` +
@@ -881,8 +884,11 @@ function renderFestivalModal(): void {
       `<div class="festival-harvest-stock">まつりの実り: ${fruitCount}こ（イベントステージ101〜104のクリア報酬でもらえるよ。畑の「星くずメロン」の肥料にもなるよ）</div>` +
       FESTIVAL_SPECIAL_TRADES.map(t => {
         const ok = fruitCount >= t.costFruits;
+        // 2026/12/04 追加: 限定おべんとうには料理の画像を出す (画像ヘルパーが無い環境では従来表示)
+        const dishImg = (t.kind === 'meal' && t.meal && typeof (window as any).dishImageHtml === 'function')
+          ? (window as any).dishImageHtml(t.meal.name, 'festival-dish-img') : '';
         return `<div class="festival-harvest-item">` +
-          `<span class="festival-harvest-name">${festivalEscape(t.name)}</span>` +
+          `<span class="festival-harvest-name">${dishImg}${festivalEscape(t.name)}</span>` +
           `<span class="festival-harvest-desc">${festivalEscape(t.desc)}</span>` +
           `<span class="festival-harvest-cost">まつりの実り ${t.costFruits}こ</span>` +
           `<button type="button" class="festival-harvest-btn" ${ok ? '' : 'disabled'} onclick="tradeFestivalSpecial('${t.id}')">${ok ? '交換する' : '実りが たりないよ'}</button>` +

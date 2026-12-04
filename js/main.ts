@@ -443,6 +443,37 @@ function isFieldMenuOpen() {
 }
 
 /* ---------------------------------------------------------
+   モーダル/メニュー表示中は、フィールド操作系UIを隠す (2026/12/04 追加・実機指摘)
+   #mobile-controls / #mobile-action は z-index:25 で #island-overlay(20) より
+   手前に描かれるため、島メニューのパネルを開いてもスティックとはなすボタンが
+   パネルの「セーブ」「復元」の上に重なって見えていた(縦持ち実機スクショ)。
+   開閉箇所ごとに個別対応すると漏れるので、既存の「メニューが開いているか」
+   判定(isFieldMenuOpen / isIslandMenuOpen + モーダル全般)を毎フレーム見て、
+   body.field-ui-blocked を付け外しする(付け外しは状態が変わったときだけ)。
+   隠し方は style.css 側の body.field-ui-blocked ルール(opacity/visibility/
+   pointer-events)。各所が inline style で display を付け外しする既存の仕組み
+   (店・戦闘・ステージ選択)とは干渉しないよう、display は触らない。
+--------------------------------------------------------- */
+let fieldUiBlocked = false;
+function syncFieldUiBlocked() {
+  const anyOverlayOpen = Array.from(document.querySelectorAll('.modal-overlay')).some((el) => {
+    const e = el as HTMLElement;
+    return e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show');
+  });
+  const islandMenuFn = (window as any).isIslandMenuOpen;
+  const blocked =
+    anyOverlayOpen ||
+    isFieldMenuOpen() ||
+    (typeof islandMenuFn === 'function' && islandMenuFn()) ||
+    document.getElementById('stage-select-screen')?.style.display === 'block' ||
+    document.getElementById('ex-stage-select-screen')?.style.display === 'block';
+  if (blocked !== fieldUiBlocked) {
+    fieldUiBlocked = blocked;
+    document.body.classList.toggle('field-ui-blocked', blocked);
+  }
+}
+
+/* ---------------------------------------------------------
    メインアニメーションループ
 --------------------------------------------------------- */
 const clock = new THREE.Clock();
@@ -466,6 +497,9 @@ function animate() {
     window.islandComposer?.render();
     return;
   }
+
+  // 2026/12/04 追加: モーダル/メニュー表示中はフィールド操作系UIを隠す(body.field-ui-blocked)
+  syncFieldUiBlocked();
 
   const roomBattleActive = (window as any).isRoomBattlePresentationActive === true;
   const islandVisible = !roomBattleActive && document.getElementById('island-overlay')?.style.display !== 'none';

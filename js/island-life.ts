@@ -122,19 +122,11 @@ function getFieldHarvestText(): string {
     : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
   return `畑の収穫物: やさい×${c.vegetable}・ハーブ×${c.herb}・野いちご×${c.berries}・木の実×${c.nuts}`;
 }
-function renderActiveMealStatus() {
-  const status = document.getElementById('island-meal-status');
-  if (!status) return;
-  if (!activeIslandMeal) {
-    status.textContent = '未作成';
-    status.className = 'island-menu-badge';
-    status.removeAttribute('title');
-    return;
-  }
-  status.textContent = `準備中 ${activeIslandMeal.uses}食`;
-  status.className = 'island-menu-badge ready';
-  status.title = `${activeIslandMeal.name}：${activeIslandMeal.description}`;
-}
+/* 2026/12/04 削除(実機指摘): 島メニューの「料理・おべんとう」ボタンに出ていた
+   状態バッジ(未作成/準備中)は、「未作成」が未実装の意味に読めて製品版の
+   メニューにふさわしくないため撤去した。料理自体は実装済みで、おべんとうの
+   状態は料理モーダル内(おべんとうタブの「つぎに食べる」表示)で確認できる。
+   renderActiveMealStatus() と #island-meal-status も一緒に削除済み */
 function setCookingFlowPhase(phase: number) {
   const flow = document.getElementById('cooking-flow');
   if (!flow) return;
@@ -165,7 +157,6 @@ function renderCookingModal() {
   });
   const flow = document.getElementById('cooking-flow'); if (flow) flow.style.display = cookingTab === 'make' ? '' : 'none';
   const bentoTabCount = document.getElementById('cooking-tab-bento-count'); if (bentoTabCount) bentoTabCount.textContent = String(cookedMeals.length);
-  renderActiveMealStatus();
   if (cookingTab === 'bento') {
     status.textContent = cookedMeals.length > 0 ? `もっているおべんとう ${cookedMeals.length}こ　出発すると「食べる」ぶんに ✓` : 'まだ おべんとうが ないよ';
     list.innerHTML = cookedMeals.length === 0
@@ -442,7 +433,6 @@ function cookMealWithFish(index: number, speciesName: string): void {
     if (typeof updateFishUI === 'function') updateFishUI();
     const meal = buildCookedMeal(recipe, consumedName);
     cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
-    renderActiveMealStatus();
     showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
   });
 }
@@ -530,7 +520,6 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     if (!ingredientOk) { showToast(`${ingredient.name}が なくなってしまった…`); renderCookingModal(); return; }
     if (typeof updateFishUI === 'function') updateFishUI();
     cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
-    renderActiveMealStatus();
     showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
   }, [fishName, ingredient.name, 'しお', meal.name]);
 }
@@ -542,7 +531,6 @@ function consumeActiveMeal() {
   if (meal.nutrient && typeof addNutrient === 'function') addNutrient(meal.nutrient);
   meal.uses--;
   if (meal.uses <= 0) { cookedMeals = cookedMeals.filter(m => m !== meal); activeIslandMeal = cookedMeals[0] || null; (window as any).cookingBuff = activeIslandMeal; }
-  renderActiveMealStatus();
 }
 function playMealEatAnimation(meal: IslandMeal) {
   // 2026/12/03 追加(釣り大会): 出発時のおべんとうは、パーティの仲間といっしょに食べる。
@@ -569,7 +557,6 @@ function addCookedMeal(meal: IslandMeal): void {
   cookedMeals.push({ ...meal });
   activeIslandMeal = cookedMeals[cookedMeals.length - 1]!;
   (window as any).cookingBuff = activeIslandMeal;
-  renderActiveMealStatus();
   if (typeof saveGame === 'function') saveGame(false);
 }
 function restoreCookingSaveState(state: any) {
@@ -594,7 +581,6 @@ function restoreCookingSaveState(state: any) {
   activeIslandMeal = cookedMeals.find(m => m.name === state?.activeMealName && (m.fishName || null) === (state?.activeMealFishName || null))
     || cookedMeals.find(m => m.name === state?.activeMealName) || cookedMeals[0] || null;
   (window as any).cookingBuff = activeIslandMeal;
-  renderActiveMealStatus();
 }
 document.getElementById('btn-open-cooking')?.addEventListener('click', openCookingModal);
 document.getElementById('btn-cooking-close')?.addEventListener('click', closeCookingModal);
@@ -606,4 +592,3 @@ document.getElementById('btn-cooking-close')?.addEventListener('click', closeCoo
 (window as any).consumeActiveMeal = consumeActiveMeal;
 (window as any).getCookingSaveState = getCookingSaveState;
 (window as any).restoreCookingSaveState = restoreCookingSaveState;
-renderActiveMealStatus();

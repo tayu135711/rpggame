@@ -72,6 +72,8 @@ const eventGardenDecorations: any[] = [];
 const eventGardenClouds: any[] = [];
 const eventGardenFoes: EventGardenFoe[] = [];
 const eventGardenParticles: any[] = [];
+// 宇宙ステーションの点滅ライト用マテリアル(見た目のみ。updateEventStageGarden で明滅させる)
+const eventGardenBlinkMats: any[] = [];
 
 
 /** 実りのオアシスイベントの長期進行。旧セーブデータでは初期値を使う。 */
@@ -635,6 +637,185 @@ function talkToForageNpcInGarden(): void {
 }
 
 /** 難破船(島の奥に打ち上げられた海賊船)。船長の影を倒すと現れる。入口の操作は updateEventStageGarden */
+/* ================================================================
+   庭の見た目格上げ用の小物ヘルパー(見た目専用)
+   ・当たり判定は付けない。歩行・進行・イベントの仕組みには一切関与しない。
+   ・作った物は必ず eventGardenDecorations へ登録するか、登録済みのゾーンの
+     グループの子にする。leaveEventGardenStage がまとめて片付ける。
+   ================================================================ */
+
+/** 地面に貼る色面(小道・まだら模様)。島の上面(y=0)との競合を避けるため少し浮かせ、polygonOffset でも順序を固定する */
+function addGardenGroundPatch(scene: any, x: number, z: number, r: number, color: number, y: number = 0.01): void {
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(r, 18),
+    new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y, z);
+  scene.add(m);
+  eventGardenDecorations.push(m);
+}
+
+/** 2点をつなぐ小道(踏み固めた土の帯) */
+function addGardenPath(scene: any, x1: number, z1: number, x2: number, z2: number, width: number): void {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const len = Math.hypot(dx, dz);
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(len, width),
+    new THREE.MeshLambertMaterial({ color: 0xc9ad72, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.rotation.z = -Math.atan2(dz, dx);
+  m.position.set((x1 + x2) / 2, 0.02, (z1 + z2) / 2);
+  scene.add(m);
+  eventGardenDecorations.push(m);
+}
+
+/** 庭のヤシの木(外周の木と同じ作り。池まわりの目印用に、実と傾きを付けられる版) */
+function buildGardenPalm(scale: number = 1, lean: number = 0): any {
+  const treeGroup = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.44, 2.1, 6),
+    new THREE.MeshLambertMaterial({ color: 0x8b5a2b })
+  );
+  trunk.position.y = 1.05;
+  const leaves1 = new THREE.Mesh(
+    new THREE.ConeGeometry(1.7, 3.6, 7),
+    new THREE.MeshLambertMaterial({ color: 0x2e9e5a })
+  );
+  leaves1.position.y = 3.5;
+  const leaves2 = new THREE.Mesh(
+    new THREE.ConeGeometry(1.25, 2.7, 7),
+    new THREE.MeshLambertMaterial({ color: 0x3cb86a })
+  );
+  leaves2.position.y = 5.1;
+  treeGroup.add(trunk, leaves1, leaves2);
+  // ココナッツ(幹の付け根に小さな実を3つ)
+  const nutMat = new THREE.MeshLambertMaterial({ color: 0x6d4c2f });
+  [[0.3, 2.15, 0.12], [-0.26, 2.1, 0.2], [0.02, 2.2, -0.3]].forEach(([nx, ny, nz]) => {
+    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.17, 6, 5), nutMat);
+    nut.position.set(nx!, ny!, nz!);
+    treeGroup.add(nut);
+  });
+  treeGroup.scale.setScalar(scale);
+  treeGroup.rotation.z = lean;
+  return treeGroup;
+}
+
+/** 木の樽(胴＋2本の帯)。ゾーンの小物用にグループで返す */
+function buildGardenBarrel(): any {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.46, 0.95, 9),
+    new THREE.MeshStandardMaterial({ color: 0x9a6a38, roughness: 0.9, flatShading: true })
+  );
+  body.position.y = 0.48;
+  g.add(body);
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x4a4038, roughness: 0.6, metalness: 0.4, flatShading: true });
+  [0.22, 0.74].forEach(by => {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.09, 9), bandMat);
+    band.position.y = by;
+    g.add(band);
+  });
+  return g;
+}
+
+/** 麻袋(つぶれた球)。倉庫・市場の小物用 */
+function buildGardenSack(scale: number = 1): any {
+  const sack = new THREE.Mesh(
+    new THREE.SphereGeometry(0.52, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xa88f5f, roughness: 1, flatShading: true })
+  );
+  sack.scale.set(scale, scale * 0.68, scale);
+  sack.position.y = 0.35 * scale;
+  // 結び目
+  const knot = new THREE.Mesh(
+    new THREE.ConeGeometry(0.16, 0.22, 6),
+    new THREE.MeshStandardMaterial({ color: 0x8f774e, roughness: 1, flatShading: true })
+  );
+  knot.position.y = 0.72 * scale;
+  const g = new THREE.Group();
+  g.add(sack, knot);
+  return g;
+}
+
+/**
+ * 庭全体の地面ディテール: ゾーンをつなぐ小道、地面のまだら模様、池まわりのヤシと小物。
+ * 配置は手置きで固定(行くたびに同じ景色)。看板・入口・桟橋・ひろい屋の動線は避けてある。
+ */
+function buildEventGardenGroundDetails(scene: any): void {
+  // 小道: 桟橋→池、池→各ゾーンの看板前
+  addGardenPath(scene, 0, 7.3, 0, 3.0, 2.0);          // 桟橋→池
+  addGardenPath(scene, 3.3, -3.8, 5.8, -5.9, 1.6);     // 池→難破船
+  addGardenPath(scene, -3.3, -3.8, -5.8, -5.9, 1.6);   // 池→倉庫
+  addGardenPath(scene, 4.9, -0.9, 6.9, 0.4, 1.6);      // 池→市場
+  addGardenPath(scene, -1.6, 9.2, -5.4, 10.7, 1.6);    // 桟橋→ステーション
+
+  // 地面のまだら模様(明・暗の円盤を散らして単調さを消す)
+  const LIGHT = 0x84d977;
+  const DARK = 0x57b34e;
+  const patches: Array<[number, number, number, number]> = [
+    [10.5, 3.5, 1.8, LIGHT], [13.5, -1.5, 2.2, DARK], [-11, 2.5, 1.6, LIGHT], [-14.5, -3.5, 2.0, DARK],
+    [4.5, 13.5, 1.7, DARK], [-2.5, 15, 2.1, LIGHT], [12.5, 9.5, 1.5, LIGHT], [16.5, 1.5, 1.9, DARK],
+    [-16.5, -1, 1.7, LIGHT], [7.5, -13.5, 2.0, LIGHT], [-6.5, -14.5, 1.8, DARK], [2, -16, 1.5, LIGHT],
+    [-15, 5.5, 1.6, DARK], [11, 13.5, 1.8, DARK], [-10, -16.5, 1.5, LIGHT], [15, -10.5, 1.7, LIGHT],
+    [7.8, -6.4, 1.4, DARK], [-7.8, -6.6, 1.4, LIGHT], [8.6, 2.8, 1.3, DARK], [-8.8, 3.4, 1.3, LIGHT],
+  ];
+  patches.forEach(([x, z, r, c]) => addGardenGroundPatch(scene, x!, z!, r!, c!));
+
+  // 池まわりのヤシのまとまり(庭の顔)。砂の輪の外側に4本、大きさと傾きをばらす
+  const palms: Array<[number, number, number, number]> = [
+    [-6.1, -5.6, 1.05, 0.05], [7.1, -3.4, 0.95, -0.04], [-6.9, 1.4, 1.15, 0.03], [4.9, 4.6, 0.9, -0.05],
+  ];
+  palms.forEach(([x, z, s, lean]) => {
+    const palm = buildGardenPalm(s, lean);
+    palm.position.set(x!, 0, z!);
+    palm.rotation.y = (x! * 1.7 + z! * 2.3) % Math.PI; // 本ごとに少しずつ向きを変える
+    scene.add(palm);
+    eventGardenDecorations.push(palm);
+  });
+
+  // 池の睡蓮(葉3枚＋花1つ)と、砂の輪の小石
+  const lilyMat = new THREE.MeshLambertMaterial({ color: 0x2f9e57 });
+  [[1.6, -2.8, 0.5], [-1.9, -1.4, 0.42], [0.7, -0.2, 0.36]].forEach(([lx, lz, lr]) => {
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(lr!, 10), lilyMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(lx!, 0.045, lz!);
+    scene.add(pad);
+    eventGardenDecorations.push(pad);
+  });
+  const lilyFlower = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 6, 5),
+    new THREE.MeshBasicMaterial({ color: 0xff9ecb })
+  );
+  lilyFlower.position.set(1.6, 0.1, -2.8);
+  scene.add(lilyFlower);
+  eventGardenDecorations.push(lilyFlower);
+  const pebbleColors = [0xffffff, 0xf2c9a0, 0xd9d9d9];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.13 + 0.4;
+    const pebble = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14 + (i % 3) * 0.04, 6, 5),
+      new THREE.MeshLambertMaterial({ color: pebbleColors[i % 3] })
+    );
+    pebble.scale.y = 0.55;
+    pebble.position.set(Math.cos(a) * 4.6, 0.05, -2.0 + Math.sin(a) * 4.6);
+    scene.add(pebble);
+    eventGardenDecorations.push(pebble);
+  }
+
+  // 外周寄りの茂み(木と木の間のすき間埋め)
+  const bushMat = new THREE.MeshLambertMaterial({ color: 0x2e8b4f });
+  [[17.5, 5.5], [-17.5, -5.5], [-11, 14.5], [18, -3]].forEach(([bx, bz]) => {
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 6), bushMat);
+    bush.scale.y = 0.62;
+    bush.position.set(bx!, 0.32, bz!);
+    scene.add(bush);
+    eventGardenDecorations.push(bush);
+  });
+}
+
 function buildEventWreck(scene: any): void {
   if (eventGardenWreckBuilt || !scene) return;
   eventGardenWreckBuilt = true;
@@ -686,6 +867,57 @@ function buildEventWreck(scene: any): void {
     spot.position.set(x!, y!, z!);
     g.add(spot);
   });
+  // 小物(見た目のみ): 樽・折れたマスト・錨・ロープで「難破船」らしさを足す。入口(0, 0.8, 1.2)の前は空ける
+  const barrelA = buildGardenBarrel();
+  barrelA.position.set(-3.1, 0, 1.7);
+  g.add(barrelA);
+  const barrelB = buildGardenBarrel();
+  barrelB.position.set(-3.85, 0, 0.85);
+  barrelB.rotation.y = 0.7;
+  g.add(barrelB);
+  const barrelTipped = buildGardenBarrel();
+  barrelTipped.rotation.z = Math.PI / 2; // 倒れた樽(回転で胴が横倒しになる分、中心を持ち上げる)
+  barrelTipped.position.set(-2.6, 0.46, 2.8);
+  g.add(barrelTipped);
+  // 折れて倒れたマスト(帆の切れ端つき)
+  const brokenMast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 3.0, 7), darkWoodMat);
+  brokenMast.rotation.z = Math.PI / 2 - 0.1;
+  brokenMast.position.set(2.95, 0.32, 2.1);
+  g.add(brokenMast);
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.3, 6), darkWoodMat);
+  yard.rotation.x = Math.PI / 2;
+  yard.position.set(3.9, 0.55, 2.1);
+  g.add(yard);
+  const sailScrap = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.8), new THREE.MeshStandardMaterial({ color: 0xe8dcc0, side: THREE.DoubleSide, roughness: 1 }));
+  sailScrap.rotation.x = -Math.PI / 2 + 0.15;
+  sailScrap.position.set(2.4, 0.42, 2.15);
+  g.add(sailScrap);
+  // 打ち上げられた錨
+  const anchorMat = new THREE.MeshStandardMaterial({ color: 0x3a4149, roughness: 0.55, metalness: 0.55, flatShading: true });
+  const anchor = new THREE.Group();
+  const shank = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.25, 0.14), anchorMat);
+  shank.rotation.z = 1.05;
+  shank.position.y = 0.22;
+  anchor.add(shank);
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.11, 0.11), anchorMat);
+  stock.position.set(-0.42, 0.62, 0);
+  stock.rotation.z = 1.05;
+  anchor.add(stock);
+  [-1, 1].forEach(sd => {
+    const fluke = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 5), anchorMat);
+    fluke.position.set(0.52, 0.12, sd * 0.22);
+    fluke.rotation.z = -0.9;
+    fluke.rotation.y = sd * 0.5;
+    anchor.add(fluke);
+  });
+  anchor.position.set(3.55, 0, 1.15);
+  anchor.rotation.y = 0.5;
+  g.add(anchor);
+  // ロープの巻き
+  const rope = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 6, 14), new THREE.MeshStandardMaterial({ color: 0xb59a67, roughness: 1, flatShading: true }));
+  rope.rotation.x = Math.PI / 2;
+  rope.position.set(1.95, 0.1, 2.3);
+  g.add(rope);
   g.position.set(EVENT_WRECK_X, 0, EVENT_WRECK_Z);
   g.rotation.y = -Math.PI / 4; // 入口(+z側)が島の中心を向く
   scene.add(g);
@@ -762,6 +994,36 @@ function buildEventWarehouse(scene: any): void {
   const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc86a }));
   lantern.position.set(1.5, 2.0, 1.85);
   g.add(lantern);
+  // 小物(見た目のみ): 麻袋の山・パレット・ドラム缶で「倉庫」らしさを足す。扉(x -0.9〜0.9, z 1.72)の前は空ける
+  const sackA = buildGardenSack(1);
+  sackA.position.set(2.95, 0, 1.95);
+  g.add(sackA);
+  const sackB = buildGardenSack(0.85);
+  sackB.position.set(3.6, 0, 1.15);
+  sackB.rotation.y = 1.1;
+  g.add(sackB);
+  const sackC = buildGardenSack(0.8);
+  sackC.position.set(3.25, 0.62, 1.6); // 山の一番上
+  sackC.rotation.y = 2.2;
+  g.add(sackC);
+  // パレット(板の台)＋載った箱。建物の右脇に置く
+  const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 1.1), new THREE.MeshStandardMaterial({ color: 0x9a7648, roughness: 0.95, flatShading: true }));
+  pallet.position.set(2.6, 0.06, -0.9);
+  pallet.rotation.y = 0.25;
+  g.add(pallet);
+  const palletCrate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), crateMat);
+  palletCrate.position.set(2.6, 0.55, -0.9);
+  palletCrate.rotation.y = 0.45;
+  g.add(palletCrate);
+  // ドラム缶
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.0, 10), new THREE.MeshStandardMaterial({ color: 0x51606e, roughness: 0.5, metalness: 0.5, flatShading: true }));
+  drum.position.set(-3.1, 0.5, 0.9);
+  g.add(drum);
+  // 壁に立てかけた板
+  const leanPlank = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.0, 0.07), new THREE.MeshStandardMaterial({ color: 0x9a7648, roughness: 0.95, flatShading: true }));
+  leanPlank.position.set(2.15, 0.95, 1.78);
+  leanPlank.rotation.x = -0.18;
+  g.add(leanPlank);
   g.position.set(EVENT_WAREHOUSE_X, 0, EVENT_WAREHOUSE_Z);
   g.rotation.y = Math.PI / 4; // 入口(+z側)が島の中心を向く
   scene.add(g);
@@ -817,6 +1079,27 @@ function buildEventMarket(scene: any): void {
   const sign = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.65, 0.12), signMat);
   sign.position.set(0, 2.05, 1.52);
   g.add(sign);
+  // 小物(見た目のみ): お菓子の詰まった樽・木箱・麻袋で「市場」らしさを足す。入口(0, 0.85, 1.43)の前は空ける
+  const candyBarrel = buildGardenBarrel();
+  candyBarrel.position.set(2.45, 0, 1.85);
+  g.add(candyBarrel);
+  const candyColors = [0xff7ab8, 0xffe066, 0xffffff, 0x8ce8ff, 0xb388ff];
+  candyColors.forEach((c, i) => {
+    const candy = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 7, 6),
+      new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, flatShading: true })
+    );
+    const a = (i / candyColors.length) * Math.PI * 2;
+    candy.position.set(2.45 + Math.cos(a) * 0.2, 1.02, 1.85 + Math.sin(a) * 0.2);
+    g.add(candy);
+  });
+  const marketCrate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0xb98b5a, roughness: 0.9, flatShading: true }));
+  marketCrate.position.set(-2.45, 0.4, 1.8);
+  marketCrate.rotation.y = -0.3;
+  g.add(marketCrate);
+  const marketSack = buildGardenSack(0.9);
+  marketSack.position.set(-3.2, 0, 1.35);
+  g.add(marketSack);
   g.position.set(EVENT_MARKET_X, 0, EVENT_MARKET_Z);
   g.rotation.y = Math.PI / 2;
   scene.add(g);
@@ -865,6 +1148,47 @@ function buildEventSpaceStation(scene: any): void {
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.7, 0.14), new THREE.MeshBasicMaterial({ color: 0x8cecff }));
   door.position.set(0, 0.85, 1.75);
   g.add(door);
+  // 小物(見た目のみ): アンテナ＋点滅ライト・パラボラ・金属パネルで「宇宙ステーション」らしさを足す。ドア(0, 0.85, 1.75)の前は空ける
+  const antennaMat = new THREE.MeshStandardMaterial({ color: 0xb9c9d6, roughness: 0.35, metalness: 0.7, flatShading: true });
+  const antenna = new THREE.Group();
+  const mastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 6), antennaMat);
+  mastPole.position.y = 1.8;
+  antenna.add(mastPole);
+  const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.07, 0.07), antennaMat);
+  crossbar.position.y = 3.05;
+  antenna.add(crossbar);
+  const dish = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.3, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xdfe9f2, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide, flatShading: true }));
+  dish.position.set(0.34, 3.35, 0);
+  dish.rotation.z = -0.8;
+  antenna.add(dish);
+  // 点滅ライト(マテリアルを共有配列に登録し、update で明滅させる)
+  const blinkMat = new THREE.MeshBasicMaterial({ color: 0xff6a5e, transparent: true });
+  const blinkLight = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), blinkMat);
+  blinkLight.position.y = 3.72;
+  antenna.add(blinkLight);
+  eventGardenBlinkMats.push(blinkMat);
+  antenna.position.set(-3.15, 0, -0.7);
+  g.add(antenna);
+  // ハル脇の点灯ランプ(常時点灯の水色)
+  const steadyLight = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8cecff }));
+  steadyLight.position.set(2.42, 2.2, 1.2);
+  g.add(steadyLight);
+  // 立てかけた金属パネルと金属箱
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x9fb4c4, roughness: 0.35, metalness: 0.6, flatShading: true });
+  const panelA = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 0.06), panelMat);
+  panelA.position.set(2.95, 0.48, 1.35);
+  panelA.rotation.x = -0.22;
+  panelA.rotation.y = 0.15;
+  g.add(panelA);
+  const panelB = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.06), panelMat);
+  panelB.position.set(3.35, 0.38, 0.55);
+  panelB.rotation.x = -0.3;
+  panelB.rotation.y = -0.2;
+  g.add(panelB);
+  const metalCrate = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), new THREE.MeshStandardMaterial({ color: 0x5d7d99, roughness: 0.45, metalness: 0.5, flatShading: true }));
+  metalCrate.position.set(2.6, 0.38, -1.25);
+  metalCrate.rotation.y = 0.4;
+  g.add(metalCrate);
   g.position.set(EVENT_STATION_X, 0, EVENT_STATION_Z);
   g.rotation.y = -Math.PI / 4;
   scene.add(g);
@@ -1068,6 +1392,8 @@ function leaveEventGardenStage(toIsland: boolean = true): void {
     if (window.scene) window.scene.remove(c);
   });
   eventGardenClouds.length = 0;
+  // 点滅ライトのマテリアル参照も落とす(実体は装飾グループと一緒に dispose 済み)
+  eventGardenBlinkMats.length = 0;
 
   // 海賊ゾンビの片付け
   eventGardenFoes.forEach(f => {
@@ -1872,6 +2198,9 @@ function setupEventStageGarden(): void {
   }
 
 
+  // ⑧-2 庭全体の地面ディテール(小道・まだら模様・池まわりのヤシと小物。見た目のみ)
+  buildEventGardenGroundDetails(scene);
+
   // ⑨ 旅のひろい屋の配置 (安全地帯の中央東側 x=3.5, z=0.5)
   const forageNpc = (window as any).forageNpc;
   if (forageNpc) {
@@ -2017,6 +2346,12 @@ function updateEventStageGarden(dt: number): void {
     c.position.x += dt * (c.userData.v || 0.8);
     if (c.position.x > 140) c.position.x = -140;
   });
+
+  // ①-2 宇宙ステーションの点滅ライト(見た目のみ)
+  if (eventGardenBlinkMats.length) {
+    const blink = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(eventGardenTime * 3.2));
+    eventGardenBlinkMats.forEach(m => { if (m) m.opacity = blink; });
+  }
 
   // ② パーティクルの更新
   const scene = (window as any).scene;

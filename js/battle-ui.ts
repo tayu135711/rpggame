@@ -3123,7 +3123,11 @@ async function performBossClone(e: BattleEnemy): Promise<void> {
   battleState.enemies.push(clone);
   if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered(clone.type.name);
   log(`<span style="color:var(--dark);">${e.type.name}の 分身が あらわれた！</span>`);
-  if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#7c4fae', 0.35);
+  // 2026/12/04 変更: のこりび菌王の分身(ぶんしんの胞子)だけは、胞子が燃え広がる
+  // イメージで炎色のフラッシュにする(他のボスの分身は今まで通り紫)。
+  if (typeof window.triggerBattleFlash === 'function') {
+    window.triggerBattleFlash(e.type.name === 'のこりび菌王' ? '#ff5a1a' : '#7c4fae', 0.35);
+  }
   if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
   updateHpBar();
   updateAllyHpList();

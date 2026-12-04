@@ -269,14 +269,15 @@ const idleApi = runSlice(
   ['BOSS_IDLE_STYLES', 'applyBossIdleMotion'],
 );
 const STYLES = idleApi.BOSS_IDLE_STYLES;
-check('ボスの待機の種類がある(9種類)',
-  new Set(Object.values(STYLES)).size === 9, [...new Set(Object.values(STYLES))].join());
+check('ボスの待機の種類がある(10種類)',
+  new Set(Object.values(STYLES)).size === 10, [...new Set(Object.values(STYLES))].join());
 check('主なボスの待機の種類が決まっている',
   STYLES['バースデーケーキ王'] === 'stomp' && STYLES['カニロード'] === 'snap'
     && STYLES['海の精霊'] === 'float' && STYLES['溶岩ステーキ王'] === 'flare'
     && STYLES['マスクメロン将軍'] === 'sway' && STYLES['マロンライダー'] === 'gallop'
     && STYLES['カビカビ船長'] === 'wobble' && STYLES['うに大王'] === 'turn'
-    && STYLES['おにぎりロード'] === 'lord');
+    && STYLES['おにぎりロード'] === 'lord'
+    && STYLES['のこりび菌王'] === 'ember'); // 2026/12/04: 最終形態は専用の ember(溶岩ステーキ王の flare とは別)
 // 1種類の待機を、呼吸の位相を少しずつ進めながら動かして、動きの幅を測る
 function sampleIdle(kind, tremble, from, to, step) {
   const mesh = makeMesh({ arms: true, legs: true, isBoss: true, bossName: 'テストボス' });
@@ -309,6 +310,13 @@ const sTurn = sampleIdle('turn', false, 0, 7, 0.05);
 check('turn: 向きを大きく変えてとげを見せる(向きの幅が1.5以上)', sTurn.rotY >= 1.5, `rotY幅=${sTurn.rotY.toFixed(3)}`);
 const sLord = sampleIdle('lord', false, 0, 7, 0.05);
 check('lord: 巨体の呼吸で胸が大きくふくらむ(縦の伸び縮みの幅が0.06以上)', sLord.scaleY >= 0.06, `scaleY幅=${sLord.scaleY.toFixed(3)}`);
+const sEmber = sampleIdle('ember', false, 0, 14, 0.05);
+check('ember: のこりびの明滅で体が不規則に伸び縮みする(横の伸び縮みの幅が0.05以上)',
+  sEmber.scaleX >= 0.05, `scaleX幅=${sEmber.scaleX.toFixed(3)}`);
+check('ember: 燃え上がりで縦にも大きく伸びる(縦の伸び縮みの幅が0.08以上)',
+  sEmber.scaleY >= 0.08, `scaleY幅=${sEmber.scaleY.toFixed(3)}`);
+check('ember: flare(その場の震え)とは動きが違う(燃え上がりで体が持ち上がる量が大きい)',
+  sEmber.y > sFlare.y + 0.03, `ember y幅=${sEmber.y.toFixed(3)} flare y幅=${sFlare.y.toFixed(3)}`);
 check('種類ごとに動きが違う(turnは向きだけ、swayは傾きだけが大きい)',
   sTurn.rotY > sSway.rotY && sSway.rotZ > sTurn.rotZ,
   `turn rotY=${sTurn.rotY.toFixed(2)} rotZ=${sTurn.rotZ.toFixed(2)} / sway rotY=${sSway.rotY.toFixed(2)} rotZ=${sSway.rotZ.toFixed(2)}`);

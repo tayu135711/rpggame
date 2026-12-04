@@ -765,10 +765,16 @@ function buildKinKingBase(look: KinKingLook, opts: { ally?: boolean } = {}) {
     const flameMat = new THREE.MeshStandardMaterial({
       color: 0xff9a2a, flatShading: true, emissive: 0xff5a10, emissiveIntensity: 0.9,
     });
+    // 2026/12/04 追加: のこりび菌王の待機・技モーション(炎のゆらめき・明滅)から
+    // 炎と光る素材を触れるよう、参照を userData に残す(battle-effects.ts の
+    // updateEmberKingFx が毎フレーム大きさと emissiveIntensity を揺らす)。
+    // base は作ったときの emissiveIntensity で、揺らぎはこの値への倍率で掛ける。
+    const emberFlames: any[] = [];
     [[-0.18, 1.7, 0.0, 0.16], [0, 1.78, 0.0, 0.22], [0.18, 1.7, 0.0, 0.16], [0.0, 1.66, 0.18, 0.14]].forEach(([x, y, z, h]) => {
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, h! * 1.6, 6), flameMat);
       f.position.set(x!, y!, z!);
       g.add(f);
+      emberFlames.push(f);
     });
     const crackMat = new THREE.MeshStandardMaterial({
       color: 0xffc04a, emissive: 0xff7a1a, emissiveIntensity: 1.0, flatShading: true,
@@ -779,6 +785,12 @@ function buildKinKingBase(look: KinKingLook, opts: { ally?: boolean } = {}) {
       crack.rotation.z = rz!;
       g.add(crack);
     });
+    g.userData.emberFlames = emberFlames;
+    g.userData.emberGlowMats = [
+      { mat: flameMat, base: 0.9 },
+      { mat: crackMat, base: 1.0 },
+      { mat: bodyMat, base: look.emissiveIntensity },
+    ];
   }
 
   g.scale.setScalar(look.scale);

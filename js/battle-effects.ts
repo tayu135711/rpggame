@@ -1366,6 +1366,18 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     mesh.userData.atkAnim.lordSmash = true;
   }
 
+  // 2026/12/04 追加: のこりび菌王(最終形態)専用の合図。攻撃中も王冠の炎が燃え上がり、
+  // 必殺技は専用の誇張したブレス+噴火演出になる(updateAttackMotions 側で分岐)。
+  // 時間と着弾の比率は元の type のままなので、呼び出し側のダメージのタイミングは
+  // 今まで通り合う。bossName は battle-scene.ts が敵モデルに付けた名前で判定する。
+  if (mesh.userData.isBoss && mesh.userData.bossName === 'のこりび菌王') {
+    mesh.userData.atkAnim.emberKing = true;
+    if (meta && meta.bossUltimate) {
+      mesh.userData.atkAnim.emberUltimate = true;
+      mesh.userData.atkAnim.emberAwakened = !!mesh.userData.phase2;
+    }
+  }
+
   // 2026/12/03 追加: 単体の近接攻撃は、狙った相手の前まで近づいてから当てる。
   // 移動量だけをここで計算して atkAnim に持たせ、実際の移動は updateAttackMotions が
   // モーションの位置へ上乗せする(行動時間・着弾のタイミングは今まで通り)。
@@ -1517,6 +1529,9 @@ window.spawnBoltProjectileFX = spawnBoltProjectileFX;
 --------------------------------------------------------- */
 type EnemyMotionPool = ReadonlyArray<readonly [string, number]>;
 const ENEMY_MOTION_RULES: ReadonlyArray<{ label: string; match: RegExp; pool: EnemyMotionPool }> = [
+  // 最終ボス(のこりび菌王)は、跳びかかって体ごとぶつける重い動きを中心にする
+  // (火属性の汎用プールは転がる寄りで、最終形態の重さに合わないため専用にする)
+  { label: 'emberking', match: /のこりび菌王/, pool: [['jump', 3], ['normal', 3], ['spin', 2], ['roll', 1]] },
   // おばけ・妖精・精霊・姫・分身など、ふわふわした魔法使い: 光の弾を撃つのが得意
   // (2026/12/04: 改名したチョコドロップ(旧チョコおばけ)も同じ傾向にするため ドロップ を追加)
   { label: 'caster',  match: /おばけ|妖精|精霊|姫|分身|ゆらり|モンブラン|ドロップ/, pool: [['bolt', 5], ['wobble', 2], ['jump', 1], ['normal', 1]] },
@@ -3102,6 +3117,8 @@ window.VICTORY_POSE_STAGGER_MS = VICTORY_POSE_STAGGER_MS;
 //   sway  … ゆっくり大きく左右に揺れる / gallop … パカパカと2拍子で跳ねる
 //   wobble… ふらふらとよろける / turn … ゆっくり向きを変えてとげを見せる
 //   lord  … おにぎりロード専用。巨体の重い呼吸+金の槌のゆらめき+ときどき槌がきらめく
+//   ember … のこりび菌王専用。深い呼吸+炎の不規則な明滅+ときどきの燃え上がり。
+//           王冠の炎・ひびの光・火の粉は updateEmberKingFx が合わせて動かす
 // 2026/12/03(第14弾 di): 待機の動きを全体的に大きくした(上下・傾き・腕の振りを約1.5倍)。
 // ボスごとの個性が遠目でも分かるようにする。数値は見た目だけのもので、戦闘の数値は変えていない。
 const BOSS_IDLE_STYLES: Record<string, string> = {
@@ -3114,8 +3131,9 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   'カビカビ船長': 'wobble', 'たな卸し大佐': 'wobble', 'ベタベタ菌王': 'wobble', '寄生虫ビブリオ': 'wobble',
   'うに大王': 'turn',
   'おにぎりロード': 'lord',
-  // 2026/12/04 追加(eb): 菌王の残り2形態。ぷくぷくは泡のゆらぎ、のこりびは炎のゆらめき。
-  'ぷくぷく菌王': 'sway', 'のこりび菌王': 'flare',
+  // 2026/12/04 追加(eb): 菌王の残り2形態。ぷくぷくは泡のゆらぎ。
+  // 2026/12/04 変更: のこりび菌王は最終形態らしく、汎用の flare から専用の ember へ格上げ。
+  'ぷくぷく菌王': 'sway', 'のこりび菌王': 'ember',
 };
 
 function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, kind: string): void {
@@ -3182,6 +3200,23 @@ function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, 
       glintMat.emissive.setHex(0xffdf80);
       glintMat.emissiveIntensity = glint * 0.9;
     }
+  } else if (kind === 'ember') {
+    // 2026/12/04 追加: のこりび菌王専用の待機「のこりびの明滅」。
+    // ゆっくり深い呼吸(約4秒周期)の上に、炎らしい不規則な明滅(周波数の違う
+    // 正弦波の重ね合わせ)と、約10秒に一度の燃え上がり(サージ)を重ねる。
+    // 単調な sin の繰り返しにしないのが、他のボスとの一番の違い。
+    // 王冠の炎・ひびの光・火の粉は、この下で呼ぶ updateEmberKingFx が担当する。
+    const slow = breathPhase * 1.6 + mesh.id;
+    const breath = Math.sin(slow);
+    const flick = emberFlicker(breathPhase, mesh.id);
+    const surge = emberSurge(breathPhase, mesh.id);
+    const awakened = !!mesh.userData.phase2;
+    mesh.position.y = Math.abs(Math.sin(slow * 0.5)) * 0.045 + surge * 0.06;
+    const wide = 1 + breath * 0.02 + flick * 0.04 + surge * 0.05 + (awakened ? flick * 0.012 : 0);
+    const tall = 1 - breath * 0.04 + flick * 0.03 + surge * 0.09 + (awakened ? surge * 0.03 : 0);
+    mesh.scale.set(baseScale * wide, baseScale * tall, baseScale * wide);
+    mesh.rotation.z = Math.sin(slow * 0.7) * 0.05 + (flick - 0.5) * 0.035;
+    mesh.rotation.x = Math.cos(slow * 0.6) * 0.045 + surge * 0.05;
   } else { // stomp
     mesh.position.y = Math.abs(s) * 0.14;
     const pulse = 1 + s * 0.07;
@@ -3214,6 +3249,14 @@ function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, 
       mesh.userData.armR.rotation.x = -0.15 - s * 0.12;
       mesh.userData.armL.rotation.z = -0.3;
       mesh.userData.armR.rotation.z = 0.3;
+    } else if (kind === 'ember') {
+      // のこりび: 普段は重く垂らし、燃え上がりの瞬間だけ両腕を持ち上げる
+      const surge = emberSurge(breathPhase, mesh.id);
+      const breath = Math.sin(breathPhase * 1.6 + mesh.id);
+      mesh.userData.armL.rotation.x = -0.2 + breath * 0.14 - surge * 0.55;
+      mesh.userData.armR.rotation.x = -0.2 - breath * 0.14 - surge * 0.55;
+      mesh.userData.armL.rotation.z = -0.32 - surge * 0.22;
+      mesh.userData.armR.rotation.z = 0.32 + surge * 0.22;
     } else {
       const swing = s * (kind === 'stomp' ? 0.35 : 0.45);
       mesh.userData.armL.rotation.x = swing;
@@ -3223,7 +3266,7 @@ function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, 
     }
   }
   if (mesh.userData.legL && mesh.userData.legR) {
-    if (kind === 'float' || kind === 'turn' || kind === 'lord') {
+    if (kind === 'float' || kind === 'turn' || kind === 'lord' || kind === 'ember') {
       mesh.userData.legL.rotation.x = 0;
       mesh.userData.legR.rotation.x = 0;
     } else if (kind === 'gallop') {
@@ -3242,7 +3285,211 @@ function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, 
     mesh.rotation.z += Math.sin(breathPhase * 45) * 0.03;
     mesh.rotation.x += Math.cos(breathPhase * 39) * 0.02;
   }
+  // のこりび菌王は、王冠の炎・ひびの光・火の粉も待機モーションの一部として更新する。
+  if (kind === 'ember') updateEmberKingFx(mesh, 0);
 }
+
+/* ---------------------------------------------------------
+   のこりび菌王(最終形態)専用の炎まわり (2026/12/04 追加)
+   王冠の炎のゆらめき・体のひびの明滅・体のまわりを舞う火の粉を、
+   待機中も攻撃中も止まらないよう毎フレーム更新する。
+   モデル側(models-stage14-16.ts の buildKinKingBase)が userData.emberFlames /
+   userData.emberGlowMats に参照を持たせてあり、ここはそれを揺らすだけ。
+   見た目だけの仕組みで、戦闘の数値には一切触らない。
+--------------------------------------------------------- */
+/** 炎の明滅: 周波数の違う正弦波を重ねて、単調にならない 0..1 のゆらぎを作る */
+function emberFlicker(t: number, seed: number): number {
+  const v = 0.55
+    + 0.25 * Math.sin(t * 7.3 + seed * 1.7)
+    + 0.13 * Math.sin(t * 13.7 + seed * 0.6 + 1.3)
+    + 0.07 * Math.sin(t * 23.9 + seed * 2.3 + 4.1);
+  return Math.max(0, Math.min(1, v));
+}
+
+/** 燃え上がり(サージ): 約10秒周期で、1〜2秒だけ大きく燃え上がる 0..1 の山 */
+function emberSurge(t: number, seed: number): number {
+  return Math.pow(Math.max(0, Math.sin(t * 0.62 + seed * 1.31)), 10);
+}
+
+const EMBER_SPARK_MAX = 22;        // 火の粉プールの最大数(覚醒・ため・必殺技中は全数)
+const EMBER_SPARK_BASE_ACTIVE = 14; // 通常の待機で舞わせる火の粉の数
+
+/** 火の粉1個を、体のまわりのランダムな位置へ生まれ変わらせる */
+function respawnEmberSpark(s: any, randomizeLife: boolean): void {
+  const a = Math.random() * Math.PI * 2;
+  const r = 0.18 + Math.random() * 0.5;
+  s.m.position.set(Math.cos(a) * r, 0.2 + Math.random() * 0.55, Math.sin(a) * r * 0.8);
+  s.vx = Math.cos(a) * 0.05;
+  s.vz = Math.sin(a) * 0.04;
+  s.vy = 0.45 + Math.random() * 0.45;
+  s.maxLife = 1.1 + Math.random() * 1.2;
+  s.life = randomizeLife ? Math.random() * s.maxLife : 0;
+}
+
+/** 火の粉プールの更新。プールはモデルの子として作るので、モデルと一緒に破棄される */
+function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost: number, boost: number): void {
+  if (typeof THREE === 'undefined' || !mesh || typeof mesh.add !== 'function') return;
+  let sparks = mesh.userData.emberSparks as any[] | undefined;
+  if (!sparks) {
+    const group = new THREE.Group();
+    sparks = [];
+    for (let i = 0; i < EMBER_SPARK_MAX; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0 });
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), mat);
+      const s: any = { m, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, seed: Math.random() * Math.PI * 2 };
+      respawnEmberSpark(s, true);
+      group.add(m);
+      sparks.push(s);
+    }
+    mesh.add(group);
+    mesh.userData.emberSparks = sparks;
+    mesh.userData.emberSparkGroup = group;
+  }
+  const active = (awakened || chargeBoost > 0.3 || boost > 0.3) ? EMBER_SPARK_MAX : EMBER_SPARK_BASE_ACTIVE;
+  const speed = (awakened ? 1.25 : 1) * (1 + chargeBoost * 0.5 + boost * 0.3);
+  const now = battleNow() / 1000;
+  sparks.forEach((s: any, i: number) => {
+    const mat = s.m.material;
+    if (i >= active) { if (mat) mat.opacity = 0; return; }
+    s.life += dt * speed;
+    if (s.life >= s.maxLife) respawnEmberSpark(s, false);
+    const p = Math.min(1, s.life / s.maxLife);
+    s.m.position.y += s.vy * dt * speed;
+    s.m.position.x += (s.vx + Math.sin(now * 3.1 + s.seed) * 0.12) * dt;
+    s.m.position.z += s.vz * dt;
+    const fadeIn = Math.min(1, p / 0.12);
+    const fadeOut = p > 0.65 ? Math.max(0, 1 - (p - 0.65) / 0.35) : 1;
+    if (mat) {
+      mat.opacity = 0.95 * fadeIn * fadeOut;
+      mat.color.setHex(awakened ? 0xffb03a : 0xffa030);
+    }
+    const sc = (1 - p * 0.5) * (0.75 + 0.35 * Math.sin(s.seed + p * 5));
+    s.m.scale.setScalar(Math.max(0.15, sc));
+    s.m.rotation.y += dt * 2;
+  });
+}
+
+/**
+ * のこりび菌王の炎・光・火の粉を1フレームぶん進める。
+ * boost は攻撃側からの追加の燃え上がり(通常攻撃 0.35 / 必殺技 0.8)。
+ * 「ため」(chargeTremble+chargeScale)と覚醒(userData.phase2)も見て強さを変える。
+ */
+function updateEmberKingFx(mesh: any, boost: number = 0): void {
+  if (!mesh || !mesh.userData) return;
+  const flames = mesh.userData.emberFlames as any[] | undefined;
+  const glowMats = mesh.userData.emberGlowMats as Array<{ mat: any; base: number }> | undefined;
+  if (!flames && !glowMats) return;
+  const now = battleNow() / 1000;
+  const last = typeof mesh.userData.emberFxLast === 'number' ? mesh.userData.emberFxLast : now - 0.016;
+  const dt = Math.max(0.001, Math.min(0.05, now - last));
+  mesh.userData.emberFxLast = now;
+  const awakened = !!mesh.userData.phase2;
+  const chargeBoost = mesh.userData.chargeTremble
+    ? Math.min(1, Math.max(0, ((mesh.userData.chargeScale || 1) - 1) / 0.2)) : 0;
+  const flick = emberFlicker(now, mesh.id);
+  const surge = emberSurge(now, mesh.id);
+  const heat = (awakened ? 1.22 : 1) * (1 + chargeBoost * 0.45 + boost * 0.4);
+  if (flames) {
+    flames.forEach((f: any, i: number) => {
+      if (!f || !f.scale) return;
+      const local = emberFlicker(now * 1.35 + i * 1.93, mesh.id + i * 0.77);
+      const sy = (0.72 + local * 0.55 + surge * 0.4) * heat;
+      f.scale.set(1 + local * 0.15, sy, 1 + local * 0.15);
+    });
+  }
+  if (glowMats) {
+    const g = (0.7 + flick * 0.5 + surge * 0.5) * heat;
+    glowMats.forEach((entry) => {
+      if (entry && entry.mat && typeof entry.mat.emissiveIntensity === 'number') {
+        entry.mat.emissiveIntensity = entry.base * g;
+      }
+    });
+  }
+  updateEmberSparks(mesh, dt, awakened, chargeBoost, boost);
+}
+window.updateEmberKingFx = updateEmberKingFx;
+
+/**
+ * のこりび菌王専用「噴火」の演出: 足元から火柱が吹き上がり、火の粉が飛び散って、
+ * 地面に焦げた光の輪が残る。必殺技の発射の瞬間と、覚醒・最終形態への変化で使う。
+ * ダメージとは無関係の見た目だけの演出(使い捨て。戦闘終了時は一括で片付く)。
+ */
+function spawnEmberEruptionFX(mesh: BattleObject3DLike, opts: { awakened?: boolean } = {}): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene || typeof THREE === 'undefined') return;
+  const awakened = !!opts.awakened;
+  const duration = awakened ? 950 : 780;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.position.copy(mesh.position);
+  group.position.y = 0;
+
+  // 火柱(外側と内側の2重)。下が太く上が細い円錐台
+  const pillarMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.8 });
+  const pillar: BattleObject3DLike = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.95, 2.9, 10, 1, true), pillarMat);
+  pillar.position.y = 1.45;
+  group.add(pillar);
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffc04a, transparent: true, opacity: 0.9 });
+  const core: BattleObject3DLike = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.5, 2.5, 8, 1, true), coreMat);
+  core.position.y = 1.25;
+  group.add(core);
+
+  // 足元の焦げた光の輪
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff7a22, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+  const ring: BattleObject3DLike = markBattleTransient(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.62, 28), ringMat));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  group.add(ring);
+
+  // 飛び散る火の粉
+  const burstMat = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.95 });
+  const burstCount = awakened ? 40 : 26;
+  const burst: BattleObject3DLike[] = [];
+  for (let i = 0; i < burstCount; i++) {
+    const p: BattleObject3DLike = new THREE.Mesh(new THREE.OctahedronGeometry(0.05 + Math.random() * 0.04), burstMat);
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * 0.4;
+    p.position.set(Math.cos(a) * r, 0.3 + Math.random() * 0.8, Math.sin(a) * r);
+    p.userData.vel = {
+      x: Math.cos(a) * (0.6 + Math.random() * 1.1),
+      y: 2.2 + Math.random() * 1.8,
+      z: Math.sin(a) * (0.6 + Math.random() * 1.1),
+    };
+    group.add(p);
+    burst.push(p);
+  }
+  bScene.add(group);
+  if (typeof SFX !== 'undefined' && typeof SFX.elementCast === 'function'
+      && !(window.battleCinematic && window.battleCinematic.active)) {
+    try { SFX.elementCast('fire'); } catch (e) { /* 音が失敗しても演出は続ける */ }
+  }
+
+  const start = battleNow();
+  (function animateEruption() {
+    const t = (battleNow() - start) / duration;
+    if (t >= 1) { disposeBattleTransientNode(group); return; }
+    // 火柱: 最初に一気に伸びて、後半は細りながら消える
+    const grow = Math.min(1, t / 0.22);
+    const fade = t > 0.45 ? Math.max(0, 1 - (t - 0.45) / 0.55) : 1;
+    const flick = 0.9 + 0.18 * Math.sin(t * 40);
+    pillar.scale.set(flick * (0.7 + grow * 0.5), grow, flick * (0.7 + grow * 0.5));
+    core.scale.set(flick, grow, flick);
+    pillarMat.opacity = 0.8 * fade;
+    coreMat.opacity = 0.9 * fade;
+    const ringScale = 1 + t * (awakened ? 3.6 : 2.8);
+    ring.scale.set(ringScale, ringScale, 1);
+    ringMat.opacity = 0.55 * (1 - t);
+    burstMat.opacity = 0.95 * (1 - t * t);
+    burst.forEach((p) => {
+      p.position.x += p.userData.vel.x * 0.016;
+      p.position.y += p.userData.vel.y * 0.016;
+      p.position.z += p.userData.vel.z * 0.016;
+      p.userData.vel.y -= 0.09;
+      p.rotation.x += 0.25; p.rotation.y += 0.2;
+    });
+    requestAnimationFrame(animateEruption);
+  })();
+}
+window.spawnEmberEruptionFX = spawnEmberEruptionFX;
 
 function updateAttackMotions() {
   const all = [...allyModels, ...enemyBattleModels.filter(Boolean), ...defeatingModels.filter(Boolean)];
@@ -3718,10 +3965,18 @@ function updateAttackMotions() {
         const strikeAt = ATTACK_MOTION_STRIKE_RATIOS['breath'] ?? 0.42;
         if (a.isEnemy) {
           // ===== ボスのブレス：大きくのけぞる =====
+          // 2026/12/04 追加: のこりび菌王の必殺技だけは、最終ボスらしく動きをさらに誇張する。
+          // より深く沈み込み、より高く伸び上がってのけぞり、発射の瞬間に足元で噴火する。
+          // 覚醒後(完全体)はもう一段大きい。タイミング(crouchEnd・rearEnd・strike比率)は
+          // 変えていないので、ダメージの入る時刻は今まで通り。
+          const ultBoost = a.emberUltimate ? 1 : 0;
+          const awkBoost = a.emberAwakened ? 1 : 0;
+          const rearHeight = 0.7 + ultBoost * 0.28 + awkBoost * 0.12;
+          const leanBack = 0.23 + ultBoost * 0.13 + awkBoost * 0.07;
           if (t < crouchEnd) {
             const tp = t / crouchEnd;
-            const s = baseScale * (1 - tp * 0.11);
-            mesh.scale.set(s * 1.08, s * 0.80, s * 1.08); // 低く身構える(少し深め)
+            const s = baseScale * (1 - tp * (0.11 + ultBoost * 0.09));
+            mesh.scale.set(s * 1.08, s * (0.80 - ultBoost * 0.10), s * 1.08); // 低く身構える(少し深め)
             mesh.rotation.x = -tp * 0.15; // わずかに後ろへコイル
             mesh.position.x = a.baseX;
             mesh.position.z = a.baseZ;
@@ -3729,21 +3984,30 @@ function updateAttackMotions() {
           } else if (t < rearEnd) {
             const tp = (t - crouchEnd) / (rearEnd - crouchEnd);
             const rear = Math.sin(Math.min(1, tp * 1.6) * Math.PI * 0.5); // 素早く立ち上がり、その後は高い姿勢を保持
-            mesh.position.y = rear * 0.7;
+            mesh.position.y = rear * rearHeight;
             mesh.position.z = a.baseZ + a.dir.z * rear * 0.55;
             mesh.position.x = a.baseX + a.dir.x * rear * 0.55;
             // のけぞり：発射(strike)までは頭を後ろにそらし、発射の瞬間から前に突き出す
             if (t < strikeAt) {
               const rp = (t - crouchEnd) / Math.max(0.01, strikeAt - crouchEnd);
               const rb = Math.sin(Math.min(1, rp) * Math.PI * 0.5);
-              mesh.rotation.x = -0.15 - rb * 0.23; // -0.15 → -0.38
+              mesh.rotation.x = -0.15 - rb * leanBack; // -0.15 → -(0.15+leanBack)
               // 口元に光がたまる(発射と同時に消し、薙ぎ払いの先端の光球へ引き継ぐ)
               updateBreathMuzzleGlow(a, mesh, rb, a.meta && a.meta.element);
             } else {
               const tp2 = (t - strikeAt) / Math.max(0.01, rearEnd - strikeAt);
               const te = 1 - Math.pow(1 - Math.min(1, tp2), 2);
-              mesh.rotation.x = -0.38 + te * 0.60; // -0.38 → +0.22
+              mesh.rotation.x = -(0.15 + leanBack) + te * (leanBack + 0.37); // のけぞり → 前へ突き出す
               removeBreathMuzzleGlow(a);
+              // 2026/12/04 追加: のこりび菌王の必殺技は、発射の瞬間に足元で噴火する。
+              // ブレスの薙ぎ払い(対象側の演出)は呼び出し側が従来通り出す。ここは
+              // 本人の足元の見せ場だけを足す(ダメージには無関係)。
+              if (a.emberUltimate && !a.emberEruptionDone) {
+                a.emberEruptionDone = true;
+                try { spawnEmberEruptionFX(mesh, { awakened: !!a.emberAwakened }); } catch (err) { /* 演出が失敗しても攻撃は止めない */ }
+                triggerCameraShake(a.emberAwakened ? 0.42 : 0.3);
+                if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ff6a1a', a.emberAwakened ? 0.5 : 0.38);
+              }
             }
             const s = baseScale * (0.9 + rear * 0.16);
             mesh.scale.set(s * 1.12, s * (1.04 + rear * 0.10), s * 1.12); // 胸を張って大きく伸び上がる
@@ -3753,10 +4017,10 @@ function updateAttackMotions() {
             }
           } else {
             const tp = (t - rearEnd) / (1 - rearEnd);
-            mesh.position.y = (1 - tp) * 0.7;
+            mesh.position.y = (1 - tp) * rearHeight;
             mesh.position.z = a.baseZ + a.dir.z * (1 - tp) * 0.55;
             mesh.position.x = a.baseX + a.dir.x * (1 - tp) * 0.55;
-            mesh.rotation.x = (1 - tp) * 0.22;
+            mesh.rotation.x = (1 - tp) * (0.22 + ultBoost * 0.08);
             const s = baseScale * (0.9 + (1 - tp) * 0.16 + tp * 0.1);
             mesh.scale.set(s * (1.12 - tp * 0.12), s * (1.0 + (1 - tp) * 0.14), s * (1.12 - tp * 0.12));
             removeBreathMuzzleGlow(a);
@@ -4216,6 +4480,16 @@ function updateAttackMotions() {
         }
       }
     }
+
+    // 2026/12/04 追加: のこりび菌王の炎・ひびの光・火の粉は、攻撃中・被弾中も止めない。
+    // 待機中は applyBossIdleMotion 側で更新して return 済みなので、ここでは
+    // 攻撃アニメ中と、被弾・着地の反応中だけ進める(分身は対象外にしない:
+    // 炎の参照を持つモデルなら、控えめな boost でそのまま揺らす)。
+    if (mesh.userData.emberFlames || mesh.userData.emberGlowMats) {
+      const ea = mesh.userData.atkAnim;
+      if (ea) updateEmberKingFx(mesh, ea.emberUltimate ? 0.8 : 0.35);
+      else if (mesh.userData.hitAnim || mesh.userData.settleAnim) updateEmberKingFx(mesh, 0.15);
+    }
   });
 
   // 全メッシュの更新が終わったあと、コマンド選択中の足元リングと攻撃アニメ状態を更新する
@@ -4318,6 +4592,9 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   const getEnemyMeshFn = window.enemyMeshFor;
   const mesh = (typeof getEnemyMeshFn === 'function') ? getEnemyMeshFn(e) : null;
   if (mesh) {
+    // 2026/12/04 追加: 覚醒したことをモデル側にも残す(見た目だけの印)。
+    // のこりび菌王の待機モーションが「覚醒後は炎が強くなる」ために読む。
+    mesh.userData.phase2 = true;
     if (typeof window.applyColorVariantToMesh === 'function') {
       window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity || 0.5);
     }
@@ -4363,6 +4640,20 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
         }
       }, 360 + index * 620);
     });
+  }
+  // 2026/12/04 追加: のこりび菌王の覚醒だけは、変身の頂点(大きさの変化が跳ねる頃)に
+  // 合わせて噴火の演出を重ね、最終形態の覚醒らしくする。既存のフラッシュ・シェイク・
+  // バナー・セリフは上の共通処理のまま。見た目だけの追加で、数値は変えていない。
+  if ((e.enemyTypeIdx as number) === 54 && mesh) {
+    const setBT = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
+    setBT(() => {
+      if (!window.battleState || e.alive === false || !e.isPhase2) return;
+      const m2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : mesh;
+      if (!m2) return;
+      try { spawnEmberEruptionFX(m2, { awakened: true }); } catch (err) { /* 演出が失敗しても変身は続ける */ }
+      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.34);
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ff6a1a', 0.4);
+    }, 430);
   }
   if (typeof window.updateHpBar === 'function') window.updateHpBar();
 }
@@ -4516,6 +4807,14 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
       : '菌王ビブリオ大王 最終形態！', nextType.element);
   }
   if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
+  // 2026/12/04 追加: 最終形態(のこりび菌王)への変化だけは、登場の瞬間に噴火の演出を
+  // 重ねて「最後の姿」らしくする(見た目のみ。形態変化の仕組み自体は変えていない)。
+  if (nextIdx === 54 && typeof window.enemyMeshFor === 'function') {
+    const formMesh = window.enemyMeshFor(e);
+    if (formMesh) {
+      try { spawnEmberEruptionFX(formMesh, { awakened: false }); } catch (err) { /* 演出が失敗しても変化は続ける */ }
+    }
+  }
   if (typeof window.log === 'function') window.log(`<b>${e.type.name}に すがたを かえた！</b>`);
   const storyLines = (typeof window !== 'undefined' && (window as any).STORY)
     ? (window as any).STORY[`stage17FormChange${newFormNo}`] : null;

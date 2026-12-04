@@ -64,6 +64,13 @@ function injectCacheVersionHash(swSource: string, hash: string): string {
 
 function copyLegacyAssets(): Plugin {
   const directories = ['js', 'images', 'audio', 'icons'];
+  // 2026/12/04 追加(初回読み込み軽量化): dist へ出さないファイル。
+  // audio/stage_generic2.mp3 は、ステージ11ボスの仮あてだった曲で、2026/12/02 に
+  // dragon_stage.mp3 へ差し替えて以来、コードのどこからも参照されていない
+  // (BGM_PATHS にも無い。config.ts のコメントに名前が残るだけ)。
+  // 4.4MB あるため公開物の総量を押し上げていた。音源ファイル自体は将来の
+  // 差し替え用にリポジトリへ残し、ビルド成果物からだけ除外する。
+  const distExcludedFiles = new Set(['audio/stage_generic2.mp3']);
   // 2026/08/28 修正: manifest.jsonはpublic/へ移動し、Viteのpublicdirによる
   // そのままコピー(ハッシュ化・移動なし)に任せるため、ここでのコピー対象から除外。
   // 理由: <link rel="manifest">をVite標準のHTMLアセット処理に任せると、
@@ -86,6 +93,7 @@ function copyLegacyAssets(): Plugin {
           return;
         }
         const normalizedPath = relativePath.replaceAll(path.sep, '/');
+        if (distExcludedFiles.has(normalizedPath)) return; // 未参照の巨大ファイルは dist へ出さない(上記コメント参照)
         const outputPath = normalizedPath.replace(/\.ts$/, '.js');
         let source = await stripTypesIfTs(absolutePath, outputPath);
         if (outputPath === 'sw.js') {

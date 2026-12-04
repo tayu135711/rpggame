@@ -29,7 +29,11 @@ const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
-  './css/style.css',
+  // 2026/12/04 変更(初回読み込み軽量化): css/style.css はプリキャッシュから外した。
+  // 本番の index.html が実際に読み込むのは Vite がまとめた CSS (assets/main-*.css) で、
+  // 中身は style.css と同一 (約510KB)。両方を入れると、初回訪問時に同じCSSを
+  // 二重にダウンロードすることになっていた。style.css 自体は dist に残っており、
+  // 必要になれば fetch ハンドラがその場でキャッシュする。
   './js/vendor/three.min.js',
   './js/vendor/EffectComposer.js',
   './js/vendor/RenderPass.js',

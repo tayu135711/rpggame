@@ -28,6 +28,7 @@
     "test:tutorial-cursor": "node test/test_tutorial_cursor.js",
     "test:ui-foundation": "node test/test_ui_foundation.js",
     "test:party-layout": "node scripts/e2e-party-layout.mjs",
+    "test:ui-sweep": "node scripts/e2e-ui-sweep.mjs",
     "check:window-sync": "node scripts/check-window-sync.js",
     "test:coordination": "node test/test_enemy_coordination.js",
     "test:feature-flags": "node test/test_feature_flags.js",

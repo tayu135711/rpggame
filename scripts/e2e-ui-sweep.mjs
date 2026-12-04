@@ -1,0 +1,549 @@
+#!/usr/bin/env node
+/* =========================================================
+   全画面UIのレイアウト総ざらい (2026/12/04 追加)
+
+   目的: 縦持ちスマホ相当の狭幅(390×844)と横向き小画面(914×331)で、
+         主要な画面を実際に開き、要素の重なり・画面外へのはみ出し・
+         テキストの切れ・覆われて押せないボタンを、人が目で見る前に検出する。
+   使い方:
+     npm run build                        (先に dist/ を作る)
+     node scripts/e2e-ui-sweep.mjs
+     E2E_ONLY=portrait node scripts/e2e-ui-sweep.mjs   (1サイズだけ)
+     UI_SWEEP_ONLY=dex,todo node scripts/e2e-ui-sweep.mjs  (画面を絞る)
+   出力: e2e-report/ui-sweep/ に report.json と画面ごとのスクリーンショット。
+   注意: このスクリプトは npm test には含めない(ブラウザが必要なため、
+         e2e-party-layout.mjs と同じ扱い)。
+   ========================================================= */
+import { createServer } from 'node:http';
+import { readFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = process.env.E2E_DIST ? path.resolve(process.env.E2E_DIST) : path.join(ROOT, 'dist');
+const OUT = path.join(ROOT, 'e2e-report', 'ui-sweep');
+
+let chromium;
+try { ({ chromium } = await import('playwright-core')); }
+catch { console.error('playwright-core が見つかりません。'); process.exit(2); }
+if (!existsSync(path.join(DIST, 'index.html'))) { console.error('dist/ がありません。先に npm run build を実行してください。'); process.exit(2); }
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  try {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const file = path.normalize(path.join(DIST, p));
+    if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
+    const data = await readFile(file);
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(data);
+  } catch { res.writeHead(404).end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+const ALL_VIEWPORTS = [
+  { name: 'portrait', width: 390, height: 844, mobile: true },
+  { name: 'landscape', width: 914, height: 331, mobile: true },
+];
+const VIEWPORTS = ALL_VIEWPORTS.filter(v => !process.env.E2E_ONLY || v.name === process.env.E2E_ONLY);
+const ONLY = process.env.UI_SWEEP_ONLY ? process.env.UI_SWEEP_ONLY.split(',').map(s => s.trim()) : null;
+const TOL = 1;
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const browser = await chromium.launch({
+  headless: !process.env.E2E_HEADED,
+  executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+});
+await rm(OUT, { recursive: true, force: true });
+await mkdir(OUT, { recursive: true });
+
+/* ---------- ページ内ユーティリティ ---------- */
+
+/* 進行済み状態を仕込む(全メニュー解放・仲間・所持品)。失敗した項目は名前を返す */
+const SEED_JS = () => {
+  const done = [], failed = [];
+  const attempt = (name, fn) => { try { fn(); done.push(name); } catch (e) { failed.push(name + ': ' + String(e && e.message || e).slice(0, 80)); } };
+  attempt('openedChestIds', () => {
+    for (let n = 1; n <= 17; n++) openedChestIds.add(`stage-cleared:${n}`);
+    openedChestIds.add('tutorial:village1:done');
+  });
+  attempt('stages unlock', () => {
+    if (typeof STAGES !== 'undefined' && Array.isArray(STAGES)) STAGES.forEach(s => { s.unlocked = true; });
+  });
+  attempt('dex', () => {
+    const names = ENEMY_TYPES.filter(t => t && t.name).slice(0, 10).map(t => t.name);
+    if (typeof discoveredMonsters !== 'undefined') names.forEach(n => discoveredMonsters.add(n));
+    if (typeof caughtMonsters !== 'undefined') names.forEach(n => caughtMonsters.add(n));
+    if (typeof eatenMonsters !== 'undefined') names.slice(0, 4).forEach(n => eatenMonsters.add(n));
+    if (typeof discoveredWeaknesses !== 'undefined' && names[0]) discoveredWeaknesses.add(names[0]);
+  });
+  attempt('party/box', () => {
+    const types = ENEMY_TYPES.filter(t => t && t.name);
+    const make = (name, lv) => {
+      if (typeof deserializeMonster === 'function') {
+        const m = deserializeMonster({ typeName: name, hp: 60, maxHp: 60, atk: 12, level: lv, exp: 0, rarity: 3, mp: 30, maxMp: 30, evolved: false, freshnessElapsedMs: 0, equips: { '頭': null, '服': null, '足': null } }, () => null);
+        if (m) return m;
+      }
+      const t = types.find(x => x.name === name) || types[0];
+      return { name: t.name, isTrainer: false, element: t.element || 'light', typeRef: t, level: lv, exp: 0, hp: 60, maxHp: 60, atk: 12, rarity: 3, equips: { '頭': null, '服': null, '足': null }, mp: 30, maxMp: 30, skillProfile: t.skillProfile || null };
+    };
+    const names = types.map(t => t.name);
+    party.length = 0; box.length = 0;
+    for (let i = 0; i < 4; i++) party.push(make(names[i % names.length], 12 + i));
+    for (let i = 0; i < 14; i++) box.push(make(names[(i + 3) % names.length], 5 + i));
+  });
+  attempt('dex sets', () => {
+    ENEMY_TYPES.filter(t => t && t.name).forEach(t => { discoveredMonsters.add(t.name); caughtMonsters.add(t.name); eatenMonsters.add(t.name); });
+  });
+  attempt('consumables', () => { consumables.potion = 9; consumables.potionM = 3; consumables.potionL = 2; consumables.revive = 4; consumables.mpPotion = 6; consumables.catchInsurance = 2; consumables.sweetScent = 1; });
+  attempt('fish', () => {
+    const defs = (typeof FISH_DEFS !== 'undefined' && Array.isArray(FISH_DEFS)) ? FISH_DEFS : [];
+    defs.slice(0, 6).forEach((f, i) => { fishInventory[f.id || f.key || ('fish' + i)] = 2 + i; });
+    if (typeof baitCount !== 'undefined') baitCount = 12;
+    if (typeof fishingRodTier !== 'undefined') fishingRodTier = Math.max(1, fishingRodTier || 0);
+  });
+  attempt('currency', () => {
+    if (typeof coins !== 'undefined') coins = 913;
+    if (typeof diamonds !== 'undefined') diamonds = 23;
+    if (typeof stageProofs !== 'undefined') stageProofs = 9;
+  });
+  attempt('equips', () => {
+    if (typeof equipInventory !== 'undefined' && Array.isArray(equipInventory) && typeof EQUIP_DEFS !== 'undefined') {
+      const defs = Array.isArray(EQUIP_DEFS) ? EQUIP_DEFS : Object.values(EQUIP_DEFS);
+      defs.slice(0, 6).forEach(d => equipInventory.push(typeof d === 'string' ? d : (d.id || d.key || d.name)));
+    }
+  });
+  attempt('menu unlocks', () => { if (typeof updateIslandMenuUnlocks === 'function') updateIslandMenuUnlocks(); });
+  return { done, failed };
+};
+
+/* 汎用レイアウト計測: scope 内の「はみ出し/切れ/覆われ/重なり」を集める */
+const MEASURE_JS = (scopeSel) => {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const scope = document.querySelector(scopeSel);
+  if (!scope) return { missing: true, problems: [] };
+  const TOL = 1;
+  const problems = [];
+  const cs = (el) => getComputedStyle(el);
+  const vis = (el) => {
+    const c = cs(el);
+    if (c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0.5 && r.height > 0.5;
+  };
+  const desc = (el) => {
+    const t = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${t ? ` "${t}"` : ''}`;
+  };
+  const rectOf = (el) => { const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
+  const scrollAnc = (el) => {
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      const c = cs(p);
+      if (/(auto|scroll)/.test(c.overflowY) || /(auto|scroll)/.test(c.overflowX)) return p;
+      if (p === scope) break;
+      p = p.parentElement;
+    }
+    return null;
+  };
+  const clipRect = (el) => {
+    const anc = scrollAnc(el);
+    if (!anc) return { l: 0, t: 0, r: vw, b: vh };
+    const a = anc.getBoundingClientRect();
+    return { l: a.left, t: a.top, r: a.right, b: a.bottom };
+  };
+
+  /* スコープ(パネル)自体が画面に収まるか */
+  const sr = scope.getBoundingClientRect();
+  if (sr.left < -TOL || sr.right > vw + TOL || sr.top < -TOL || sr.bottom > vh + TOL) {
+    problems.push({ type: 'panel-out', el: desc(scope), rect: rectOf(scope), vw, vh });
+  }
+
+  /* 押せる要素: はみ出し・覆われ。
+     矩形はスクロール親でクリップした「実際に見えている範囲」を使う。
+     スクロール領域の中で画面外にある要素は、スクロールで届くので欠陥ではない。 */
+  const inter = [...scope.querySelectorAll('button, a[href], input, select, textarea, [role="button"]')].filter(vis);
+  const interRects = [];
+  for (const el of inter) {
+    const raw = el.getBoundingClientRect();
+    const clip = clipRect(el);
+    const r = {
+      left: Math.max(raw.left, clip.l), top: Math.max(raw.top, clip.t),
+      right: Math.min(raw.right, clip.r), bottom: Math.min(raw.bottom, clip.b),
+    };
+    r.width = r.right - r.left; r.height = r.bottom - r.top;
+    if (r.width <= 0.5 || r.height <= 0.5) continue; /* スクロールで隠れている */
+    const inView = r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    if (!inView) continue;
+    if (r.left < -TOL || r.right > vw + TOL) {
+      problems.push({ type: 'h-out', el: desc(el), rect: rectOf(el), vw });
+    }
+    if (r.top < -TOL || r.bottom > vh + TOL) {
+      if (!scrollAnc(el)) problems.push({ type: 'v-out', el: desc(el), rect: rectOf(el), vh });
+    }
+    /* 見えている範囲の中心でヒットテスト */
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cx >= 0 && cx < vw && cy >= 0 && cy < vh && r.width >= 4 && r.height >= 4) {
+      const top = document.elementFromPoint(cx, cy);
+      if (top && top !== el && !el.contains(top) && !top.contains(el)) {
+        problems.push({ type: 'covered', el: desc(el), by: desc(top), rect: rectOf(el) });
+      }
+    }
+    interRects.push({ el, r });
+  }
+  /* 押せる要素同士の重なり(どちらかが他方を内包する場合は除く) */
+  for (let i = 0; i < interRects.length; i++) {
+    for (let j = i + 1; j < interRects.length; j++) {
+      const a = interRects[i], b = interRects[j];
+      const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+      const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (ox > 3 && oy > 3) {
+        /* パーティの斜め列カードは clip-path の平行四辺形で、外接矩形が重なるのが仕様 */
+        if (a.el.classList.contains('party-portrait-card') && b.el.classList.contains('party-portrait-card')) continue;
+        const contains = (x, y) => x.r.left <= y.r.left && x.r.top <= y.r.top && x.r.right >= y.r.right && x.r.bottom >= y.r.bottom;
+        if (!contains(a, b) && !contains(b, a)) {
+          problems.push({ type: 'overlap', el: desc(a.el), el2: desc(b.el), ox: Math.round(ox), oy: Math.round(oy) });
+        }
+      }
+    }
+  }
+
+  /* テキストの切れ(葉要素のみ) */
+  const leaves = [...scope.querySelectorAll('*')].filter(el => el.children.length === 0 && (el.textContent || '').trim() && vis(el));
+  for (const el of leaves) {
+    const c = cs(el);
+    const r = el.getBoundingClientRect();
+    if (!(r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw)) continue;
+    if (c.overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 2) {
+      problems.push({ type: 'v-clip', el: desc(el), scrollH: el.scrollHeight, clientH: el.clientHeight });
+    }
+    if (c.overflowX === 'hidden' && el.scrollWidth > el.clientWidth + 2) {
+      problems.push({ type: c.textOverflow === 'ellipsis' ? 'h-ellipsis' : 'h-clip', el: desc(el), scrollW: el.scrollWidth, clientW: el.clientWidth });
+    }
+  }
+  return { problems, vw, vh, scopeRect: rectOf(scope), interCount: inter.length };
+};
+
+/* ---------- 画面の定義 ---------- */
+/* open: ページ内で実行する関数(page.evaluate に渡す)。true を返したら開けたとみなす */
+function menuClick(btnId) {
+  return async (page) => {
+    const state = await page.evaluate((id) => {
+      const panel = document.getElementById('island-menu-dropdown-panel');
+      const toggle = document.getElementById('btn-island-menu-toggle');
+      if (panel && !panel.classList.contains('open') && toggle) toggle.click();
+      const b = document.getElementById(id);
+      if (!b) return 'no-button';
+      if (getComputedStyle(b).display === 'none') return 'locked';
+      return 'ready';
+    }, btnId);
+    if (state !== 'ready') return state;
+    await sleep(400);
+    await page.evaluate((id) => { document.getElementById(id).click(); }, btnId);
+    return 'clicked';
+  };
+}
+/* 開いているモーダルを全部閉じる(次の画面の計測に残さない) */
+const CLOSE_ALL_JS = () => {
+  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'btn-field-close', 'btn-fishing-tournament-close', 'btn-boss-rush-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
+  let closed = 0;
+  for (const id of closeIds) {
+    const b = document.getElementById(id);
+    if (b && b.offsetParent !== null) { b.click(); closed++; }
+  }
+  const fest = document.getElementById('festival-modal');
+  if (fest && fest.offsetParent !== null) {
+    const cb = fest.querySelector('#btn-festival-close, .modal-close, [data-close]');
+    if (cb) { cb.click(); closed++; }
+  }
+  return closed;
+};
+const waitVisible = async (page, sel, ms = 6000) => {
+  try { await page.waitForSelector(sel, { state: 'visible', timeout: ms }); return true; } catch { return false; }
+};
+const escClose = async (page) => { await page.keyboard.press('Escape'); await sleep(450); };
+const clickIfVisible = async (page, sel) => {
+  const ok = await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return false;
+    const c = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (c.display === 'none' || c.visibility === 'hidden' || r.width === 0 || r.height === 0) return false;
+    el.click();
+    return true;
+  }, sel);
+  await sleep(450);
+  return ok;
+};
+
+const SCREENS = [
+  { id: 'party', name: 'パーティ/ボックス', openBtn: 'btn-open-party', scope: '#party-modal', closeSel: '#btn-party-close' },
+  { id: 'inventory', name: 'もちもの', openBtn: 'btn-open-inventory', scope: '#inventory-modal', closeSel: '#btn-inventory-close' },
+  { id: 'dex', name: '図鑑', openBtn: 'btn-open-dex', scope: '#dex-modal', closeSel: '#btn-dex-close' },
+  { id: 'todo', name: 'やること帳', openBtn: 'btn-open-todo', scope: '#todo-modal', closeSel: '#btn-todo-close' },
+  { id: 'cooking', name: '料理・おべんとう', openBtn: 'btn-open-cooking', scope: '#cooking-modal', closeSel: '#btn-cooking-close' },
+  { id: 'festival', name: 'おまつり', openBtn: 'btn-open-festival', scope: '#festival-modal', closeFn: async (page) => { await clickIfVisible(page, '#festival-modal .modal-close, #festival-modal [data-close], #btn-festival-close'); } },
+  { id: 'field', name: '畑', openBtn: 'btn-open-field', scope: '#field-modal', closeSel: '#btn-field-close' },
+  { id: 'fishing', name: '釣り大会', openBtn: 'btn-open-fishing-tournament', scope: '#fishing-tournament-modal', closeSel: '#btn-fishing-tournament-close' },
+  { id: 'bossrush', name: 'ボスラッシュ', openBtn: 'btn-open-boss-rush', scope: '#boss-rush-modal', closeSel: '#btn-boss-rush-close' },
+  { id: 'pvp', name: '対戦(部屋コード)', openBtn: 'btn-open-pvp', scope: '#pvp-room-overlay', closeSel: '#pvp-close' },
+  { id: 'help', name: 'あそびかた', openBtn: 'btn-open-help', scope: '#help-modal', closeSel: '#btn-help-close' },
+  { id: 'settings', name: '設定', openBtn: 'btn-open-settings', scope: '#audio-settings-modal', closeSel: '#btn-audio-settings-close' },
+];
+
+/* ---------- メイン ---------- */
+const report = { viewports: {} };
+
+for (const vp of VIEWPORTS) {
+  const dir = path.join(OUT, vp.name);
+  await mkdir(dir, { recursive: true });
+  const ctx = await browser.newContext({
+    viewport: { width: vp.width, height: vp.height }, isMobile: vp.mobile, hasTouch: vp.mobile,
+    serviceWorkers: 'block', reducedMotion: 'reduce',
+  });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(String(e).slice(0, 200)));
+  const rows = [];
+  const shot = async (name) => { await page.screenshot({ path: path.join(dir, name + '.png') }).catch(() => {}); };
+  const record = async (id, name, scopeSel) => {
+    /* 画面遷移の演出(料理の「じゅんび中」など)が終わるまで待つ: 演出中は全画面が
+       オーバーレイに覆われるのが仕様で、計測すると covered だらけになる */
+    for (let i = 0; i < 12; i++) {
+      const busy = await page.evaluate(() => !!document.querySelector('#scene-transition-screen.is-active')).catch(() => false);
+      if (!busy) break;
+      await sleep(400);
+    }
+    await sleep(650);
+    const m = await page.evaluate(MEASURE_JS, scopeSel);
+    if (m.missing) { rows.push({ id, name, ok: false, problems: [{ type: 'scope-missing', el: scopeSel }] }); return; }
+    rows.push({ id, name, ok: m.problems.length === 0, problems: m.problems, scopeRect: m.scopeRect, interCount: m.interCount });
+    await shot(id);
+  };
+
+  try {
+    await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
+
+    /* タイトル画面 */
+    if (!ONLY || ONLY.includes('title')) {
+      await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+      await record('title', 'タイトル画面', '#title-screen');
+    } else {
+      await page.waitForSelector('#btn-title-new, #btn-appearance-start', { state: 'visible', timeout: 60000 });
+    }
+
+    /* 見た目選択 → 島 */
+    if (await page.isVisible('#btn-title-new') && !(await page.isVisible('#btn-appearance-start'))) {
+      await page.evaluate(() => document.getElementById('btn-title-new').click());
+      await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 30000 });
+    }
+    if (!ONLY || ONLY.includes('appearance')) await record('appearance', '見た目選択', '#appearance-modal');
+    /* page.click はプレビューのアニメーションで stable にならず失敗することがあるため evaluate で押す */
+    await page.evaluate(() => document.getElementById('btn-appearance-start').click());
+
+    /* 導入: カットシーンと会話を送り切る */
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 300000) throw new Error('導入が5分たっても終わらない');
+      const s = await page.evaluate(() => ({
+        cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
+        island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+      }));
+      if (s.dlg) {
+        await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+        await sleep(120);
+        continue;
+      }
+      if (!s.cut && s.island && Date.now() - t0 > 5000) break;
+      await sleep(400);
+    }
+    await sleep(1200);
+
+    /* ログインボーナス等が自動で開いていたら測って閉じる */
+    const bonusVisible = await page.evaluate(() => { const m = document.getElementById('login-bonus-modal'); return !!m && m.offsetParent !== null; });
+    if (bonusVisible) {
+      if (!ONLY || ONLY.includes('loginbonus')) await record('loginbonus', 'ログインボーナス', '#login-bonus-modal');
+      await clickIfVisible(page, '#btn-login-bonus-close, #login-bonus-modal .btn');
+      await escClose(page);
+    }
+
+    /* 進行済み状態を仕込む */
+    const seed = await page.evaluate(SEED_JS);
+    rows.push({ id: '_seed', name: '状態の仕込み', ok: seed.failed.length === 0, problems: seed.failed.map(f => ({ type: 'seed-failed', el: f })) });
+
+    /* 島HUD自体: 横画面の案内帯が消えるまで待ってから測る */
+    if (!ONLY || ONLY.includes('island')) {
+      for (let i = 0; i < 16; i++) {
+        const hint = await page.evaluate(() => { const h = document.getElementById('orientation-hint'); return !!h && h.offsetParent !== null && getComputedStyle(h).opacity !== '0'; });
+        if (!hint) break;
+        await sleep(500);
+      }
+      await record('island', '島HUD', '#island-overlay');
+    }
+
+    /* 各画面 */
+    for (const sc of SCREENS) {
+      if (ONLY && !ONLY.includes(sc.id)) continue;
+      try {
+        await page.evaluate(CLOSE_ALL_JS);
+        await escClose(page);
+        const opened = await menuClick(sc.openBtn)(page);
+        if (opened === 'locked') { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'locked', el: sc.openBtn }] }); continue; }
+        if (opened !== 'clicked') { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'open-button-missing', el: sc.openBtn }] }); continue; }
+        const vis = await waitVisible(page, sc.scope, 10000);
+        if (!vis) { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'not-opened', el: sc.scope }] }); await page.evaluate(CLOSE_ALL_JS); await escClose(page); continue; }
+        await record(sc.id, sc.name, sc.scope);
+        if (process.env.E2E_PROBE === sc.id) {
+          const dump = await page.evaluate(() => {
+            const cards = [...document.querySelectorAll('.party-portrait-card')];
+            return cards.map(c => {
+              const r = c.getBoundingClientRect();
+              const s = getComputedStyle(c);
+              let chain = [];
+              let p = c.parentElement;
+              for (let i = 0; i < 4 && p; i++) { chain.push(p.className || p.id || p.tagName); p = p.parentElement; }
+              return { cls: c.className, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), t: Math.round(r.top), b: Math.round(r.bottom), flex: s.flex, margin: s.margin, chain };
+            });
+          });
+          console.log('PROBE ' + sc.id + ' ' + JSON.stringify(dump, null, 1));
+        }
+        if (sc.closeSel) await clickIfVisible(page, sc.closeSel);
+        else if (sc.closeFn) await sc.closeFn(page);
+        await page.evaluate(CLOSE_ALL_JS);
+        await escClose(page);
+      } catch (e) {
+        rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'exception', el: String(e && e.message || e).slice(0, 200) }] });
+        await escClose(page).catch(() => {});
+      }
+    }
+
+    /* 装備: パーティ画面から仲間の詳細/装備を開く */
+    if (!ONLY || ONLY.includes('equip')) {
+      try {
+        await menuClick('btn-open-party')(page);
+        await waitVisible(page, '#party-modal', 6000);
+        const clicked = await page.evaluate(() => {
+          const card = document.querySelector('.party-portrait-card:not(.empty), .denpa-roster-grid .denpa-slot');
+          if (!card) return false;
+          card.click();
+          return true;
+        });
+        await sleep(700);
+        if (clicked) {
+          const scopeSel = await page.evaluate(() => {
+            const cand = ['#denpa-status-modal', '#equip-modal', '.denpa-detail', '#party-detail'];
+            for (const s of cand) { const el = document.querySelector(s); if (el && el.offsetParent !== null) return s; }
+            return '#party-modal';
+          });
+          await record('equip', '装備/仲間詳細', scopeSel);
+        } else {
+          rows.push({ id: 'equip', name: '装備/仲間詳細', ok: false, problems: [{ type: 'no-card', el: 'party card' }] });
+        }
+        await clickIfVisible(page, '#btn-party-close');
+        await escClose(page);
+      } catch (e) {
+        rows.push({ id: 'equip', name: '装備/仲間詳細', ok: false, problems: [{ type: 'exception', el: String(e && e.message || e).slice(0, 200) }] });
+      }
+    }
+
+    /* 図鑑の詳細: 一覧から捕獲済みのセルを開く */
+    if (!ONLY || ONLY.includes('dexdetail')) {
+      try {
+        await page.evaluate(CLOSE_ALL_JS);
+        await escClose(page);
+        const opened = await menuClick('btn-open-dex')(page);
+        if (opened === 'clicked' && await waitVisible(page, '#dex-modal', 10000)) {
+          const clickedCell = await page.evaluate(() => {
+            const cell = document.querySelector('#dex-grid .dex-cell:not(.dex-cell-locked)') || document.querySelector('#dex-grid .dex-cell');
+            if (!cell) return false;
+            cell.click();
+            return true;
+          });
+          await sleep(900);
+          const detailVisible = await page.evaluate(() => { const d = document.getElementById('dex-detail-box'); return !!d && d.offsetParent !== null; });
+          if (clickedCell && detailVisible) await record('dexdetail', '図鑑(詳細)', '#dex-modal');
+          else rows.push({ id: 'dexdetail', name: '図鑑(詳細)', ok: false, problems: [{ type: 'not-opened', el: '#dex-detail-box' }] });
+        } else {
+          rows.push({ id: 'dexdetail', name: '図鑑(詳細)', ok: false, problems: [{ type: 'not-opened', el: '#dex-modal' }] });
+        }
+        await clickIfVisible(page, '#btn-dex-close');
+        await page.evaluate(CLOSE_ALL_JS);
+        await escClose(page);
+      } catch (e) {
+        rows.push({ id: 'dexdetail', name: '図鑑(詳細)', ok: false, problems: [{ type: 'exception', el: String(e && e.message || e).slice(0, 200) }] });
+      }
+    }
+
+    /* 確認ダイアログ */
+    if (!ONLY || ONLY.includes('confirm')) {
+      const opened = await page.evaluate(() => {
+        if (typeof window.openConfirmDialog !== 'function') return false;
+        return window.openConfirmDialog({ message: 'これは確認ダイアログのレイアウト確認です。長い文章でもボタンが画面の外に出たり、他の要素に隠れたりしないかを見ています。', yesLabel: 'はい', noLabel: 'いいえ', onYes: () => {} });
+      });
+      if (opened) {
+        await record('confirm', '確認ダイアログ', '#generic-confirm-panel');
+        await clickIfVisible(page, '#btn-generic-confirm-no');
+      } else rows.push({ id: 'confirm', name: '確認ダイアログ', ok: false, problems: [{ type: 'not-opened', el: 'openConfirmDialog' }] });
+    }
+
+    /* トースト */
+    if (!ONLY || ONLY.includes('toast')) {
+      await page.evaluate(() => { if (typeof window.showToast === 'function') window.showToast('トーストのレイアウト確認です。長いお知らせ文でも画面からはみ出さないかを見ています。'); });
+      await sleep(400);
+      const t = await page.evaluate(() => {
+        const el = document.getElementById('toast');
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const c = getComputedStyle(el);
+        return { rect: { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }, visible: el.offsetParent !== null && c.visibility !== 'hidden' && Number(c.opacity) > 0, vw: innerWidth, vh: innerHeight };
+      });
+      const problems = [];
+      if (!t) problems.push({ type: 'missing', el: '#toast' });
+      else if (t.visible && (t.rect.l < -TOL || t.rect.r > t.vw + TOL || t.rect.t < -TOL || t.rect.b > t.vh + TOL)) problems.push({ type: 'out', el: '#toast', rect: t.rect });
+      rows.push({ id: 'toast', name: 'トースト', ok: problems.length === 0, problems });
+      await shot('toast');
+    }
+
+    /* エンディング */
+    if (!ONLY || ONLY.includes('ending')) {
+      const opened = await page.evaluate(() => { if (typeof window.showEnding !== 'function') return false; window.showEnding(() => {}); return true; });
+      if (opened) {
+        await record('ending', 'エンディング', '#ending-overlay');
+        await page.evaluate(() => { const o = document.getElementById('ending-overlay'); if (o) o.remove(); });
+      } else rows.push({ id: 'ending', name: 'エンディング', ok: false, problems: [{ type: 'not-opened', el: 'showEnding' }] });
+    }
+
+    /* 記念撮影 */
+    if (!ONLY || ONLY.includes('photo')) {
+      const opened = await page.evaluate(() => { if (typeof window.showFeastGroupPhoto !== 'function') return false; window.showFeastGroupPhoto(() => {}); return true; });
+      if (opened) {
+        await record('photo', '記念撮影', '#feast-photo-overlay');
+        await page.evaluate(() => { const o = document.getElementById('feast-photo-overlay'); if (o) o.remove(); });
+      } else rows.push({ id: 'photo', name: '記念撮影', ok: false, problems: [{ type: 'not-opened', el: 'showFeastGroupPhoto' }] });
+    }
+  } catch (e) {
+    rows.push({ id: '_fatal', name: '実行全体', ok: false, problems: [{ type: 'exception', el: String(e && e.message || e).slice(0, 300) }] });
+    await shot('_fatal').catch(() => {});
+  }
+  report.viewports[vp.name] = { rows, pageErrors };
+  await ctx.close();
+}
+
+await writeFile(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+let failCount = 0;
+for (const [vpn, v] of Object.entries(report.viewports)) {
+  console.log(`\n=== ${vpn} ===`);
+  for (const r of v.rows) {
+    console.log(`${r.ok ? '[OK]  ' : '[NG]  '}${r.name} (${r.id}) 問題 ${r.problems.length}件`);
+    for (const p of r.problems) { failCount++; console.log(`   - ${p.type}: ${p.el || ''}${p.el2 ? ' × ' + p.el2 : ''}${p.by ? ' ← ' + p.by : ''} ${p.rect ? JSON.stringify(p.rect) : ''}`); }
+  }
+  if (v.pageErrors.length) console.log('pageerrors:', v.pageErrors.slice(0, 3).join(' | '));
+}
+console.log(`\n合計の問題: ${failCount}件 (詳細は e2e-report/ui-sweep/report.json)`);
+await browser.close();
+server.close();
+process.exitCode = failCount ? 1 : 0;

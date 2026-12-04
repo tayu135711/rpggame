@@ -1142,7 +1142,7 @@ const NUTRIENT_COMBO_TABLE: Record<string, NutrientComboDef> = {
   'carb+protein':    { id: 'muscle_charge',  name: '筋力チャージ',      desc: 'ダメージ 1.60倍', dmgMult: 1.60, ready: true },
   'double':          { id: 'double',         name: 'ダブル',           desc: 'ダメージ 1.50倍', dmgMult: 1.50, ready: true },
   'full_course':     { id: 'full_course',    name: 'フルコース',       desc: 'ダメージ 2.00倍 + 全体回復35% + 敵攻撃ダウン', dmgMult: 2.00, healPct: 0.35, atkDebuff: 0.75, ready: true },
-  'fat+protein':     { id: 'stamina_boost',  name: 'スタミナブースト',  desc: '味方攻撃力UP(2T)', dmgMult: 1.15, atkBuff: 1.15,   ready: true },
+  'fat+protein':     { id: 'stamina_boost',  name: 'げんきブースト',  desc: '味方攻撃力UP(2T)', dmgMult: 1.15, atkBuff: 1.15,   ready: true },
   'carb+fat':        { id: 'calorie_over',   name: 'カロリーオーバー',  desc: '敵防御力ダウン(2T)', dmgMult: 1.15, defDebuff: 1.15, ready: true },
   'protein+vitamin': { id: 'protect_meat',   name: 'プロテクトミート',  desc: '味方防御力UP(2T)', dmgMult: 1.15, defBuff: 0.80,   ready: true },
   'mineral+protein': { id: 'calcium_bone',   name: 'カルシウムボーン',  desc: '敵攻撃力ダウン(2T)', dmgMult: 1.15, atkDebuff: 0.75, ready: true },

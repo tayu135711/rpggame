@@ -1,30 +1,45 @@
 /*
- * ログインボーナス (2026/12/03)
+ * ログインボーナス (2026/12/03 追加, 2026/12/04 周期制に作り替え)
  *
  * 表示の入口は openIslandOverlay() に限定する。モーダル自身はHTMLの初期状態を
  * display:none にしてあり、「あとで」でも同じ closeLoginBonus() を通して閉じる。
+ *
+ * 2026/12/04 作り替え: 以前は7日分を受け取ると永久に終わる一回きりの表だった。
+ * 「毎日開く理由」が1週間で消えてしまうのが粗悪さの中心だったため、7日周期で
+ * くりかえす形に変えた。あわせて、満タンだと無駄になるスタミナ枠(現在の呼び名は
+ * 胃袋で、用語もずれていた)を廃止し、在庫として積み上がるアイテム報酬に替えた。
+ * 周期の完了数は loginBonusCyclesCompleted に持ち、セーブにも残す(save.ts)。
+ * 旧セーブ(7日受け取り済み・周期記録なし)は save.ts のロード時に
+ * 「1周期完了」として移行される。
  */
 
 interface LoginBonusReward {
   icon: string;
   label: string;
   detail: string;
-  kind: 'diamonds' | 'coins' | 'stamina';
+  kind: 'diamonds' | 'coins' | 'item';
   amount: number;
+  itemKey?: string;       // kind === 'item' のとき consumables のキー
+  bonusItemKey?: string;  // メインの報酬に加えて渡すアイテム(7日目の目玉)
+  bonusItemLabel?: string;
+  bonusItemAmount?: number;
 }
 
 const LOGIN_BONUS_REWARDS: LoginBonusReward[] = [
   { icon: '◆', label: 'ダイヤ', detail: '1こ', kind: 'diamonds', amount: 1 },
-  { icon: '●', label: 'コイン', detail: '100こ', kind: 'coins', amount: 100 },
-  { icon: '◆', label: 'ダイヤ', detail: '1こ', kind: 'diamonds', amount: 1 },
-  { icon: '♥', label: 'スタミナ', detail: '3こ', kind: 'stamina', amount: 3 },
+  { icon: '●', label: 'コイン', detail: '150こ', kind: 'coins', amount: 150 },
+  { icon: '◆', label: 'ダイヤ', detail: '2こ', kind: 'diamonds', amount: 2 },
+  { icon: '🌸', label: 'あまい香り', detail: '1こ', kind: 'item', itemKey: 'sweetScent', amount: 1 },
   { icon: '◆', label: 'ダイヤ', detail: '2こ', kind: 'diamonds', amount: 2 },
   { icon: '●', label: 'コイン', detail: '300こ', kind: 'coins', amount: 300 },
-  { icon: '★', label: 'ダイヤ', detail: '5こ', kind: 'diamonds', amount: 5 },
+  { icon: '★', label: 'ダイヤ', detail: '5こ+薬1こ', kind: 'diamonds', amount: 5, bonusItemKey: 'potionMax', bonusItemLabel: 'まんたんぐすり', bonusItemAmount: 1 },
 ];
 
 let loginBonusLastDate = '';
 let loginBonusClaimedDays = 0;
+// 2026/12/04 追加(周期制): 完了した周期の数。7日目を受け取った瞬間に+1する。
+// 進行中の周期は loginBonusCyclesCompleted + 1 周期目として表示する。
+let loginBonusCyclesCompleted = 0;
 let loginBonusOpen = false;
 // 2026/12/03 追加(小バグ): 「あとで」で閉じた日(JSTの日付)。同じ日の再表示を抑える。
 // 受け取った日(loginBonusLastDate)とは別に持つ。セーブにも残す(save.ts)。
@@ -44,13 +59,21 @@ function renderLoginBonusCards(): void {
     const day = index + 1;
     const claimed = day <= loginBonusClaimedDays;
     const today = day === nextDay;
-    return `<div class="login-bonus-card${today ? ' today' : ''}${claimed ? ' claimed' : ''}">
+    const finale = day === LOGIN_BONUS_REWARDS.length;
+    return `<div class="login-bonus-card${today ? ' today' : ''}${claimed ? ' claimed' : ''}${finale ? ' finale' : ''}">
       <div class="login-bonus-day">${claimed ? 'すみ' : `DAY ${day}`}</div>
       <div class="login-bonus-icon">${reward.icon}</div>
       <div class="login-bonus-label">${reward.label}</div>
       <div class="login-bonus-detail">${reward.detail}</div>
     </div>`;
   }).join('');
+  // 2026/12/04 追加(周期制): 何周期目かと、コンプリートまでの残りを示す。
+  const cycleEl = document.getElementById('login-bonus-cycle');
+  if (cycleEl) {
+    cycleEl.textContent = loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length
+      ? '1週間コンプリート！ つぎの周期は あしたから'
+      : `${loginBonusCyclesCompleted + 1}周期目 ・ あと ${LOGIN_BONUS_REWARDS.length - loginBonusClaimedDays}日で コンプリート`;
+  }
 }
 
 function closeLoginBonus(): void {
@@ -64,29 +87,53 @@ function closeLoginBonus(): void {
   if (typeof saveGame === 'function') saveGame(false);
 }
 
+/** アイテムを consumables に足す(お祭りの festivalGiveItem と同じ保存場所・同じ流儀)。 */
+function grantLoginBonusItem(itemKey: string, amount: number): void {
+  if (typeof consumables === 'undefined' || !consumables) return;
+  const c = consumables as any;
+  if (typeof c[itemKey] === 'number') c[itemKey] += amount;
+}
+
 function applyLoginBonusReward(reward: LoginBonusReward): void {
   if (reward.kind === 'diamonds') diamonds += reward.amount;
   if (reward.kind === 'coins') coins += reward.amount;
-  if (reward.kind === 'stamina') stamina = Math.min(MAX_STAMINA, stamina + reward.amount);
+  if (reward.kind === 'item' && reward.itemKey) grantLoginBonusItem(reward.itemKey, reward.amount);
+  if (reward.bonusItemKey) grantLoginBonusItem(reward.bonusItemKey, reward.bonusItemAmount || 1);
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-  if (typeof updateStaminaUI === 'function') updateStaminaUI();
+}
+
+function loginBonusRewardText(reward: LoginBonusReward): string {
+  let text = `${reward.label}を ${reward.amount}こ`;
+  if (reward.bonusItemKey && reward.bonusItemLabel) {
+    text += `、${reward.bonusItemLabel}を ${reward.bonusItemAmount || 1}こ`;
+  }
+  return `${text} もらった！`;
 }
 
 function claimLoginBonus(): void {
   if (!loginBonusOpen || loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length) return;
+  // 2026/12/04 追加(周期制): 受け取りは1日1回まで。自動表示の入口だけでなく
+  // ここでも止める(メニューから開いた場合などの二重受け取り防止)。
+  if (loginBonusLastDate === getLoginBonusDate()) return;
   const reward = LOGIN_BONUS_REWARDS[loginBonusClaimedDays];
   if (!reward) return; // 型上のガード。上の行で claimedDays >= length なら return 済みのため実行時は到達しない。
   const claimedDay = loginBonusClaimedDays + 1;
+  const isFinale = claimedDay === LOGIN_BONUS_REWARDS.length;
   applyLoginBonusReward(reward);
-  // 2026/12/04 追加(SE監査): 報酬の受け取りは他の報酬場面(目標の報酬など)では音が鳴るのに
-  // ここだけ無音だったため、受け取りの音として coin() を鳴らす。
-  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+  // 受け取りの音: 通常日は coin()、7日目は節目らしく victory() を鳴らす
+  // (2026/12/04 周期制。元はSE監査で coin() を付けた経緯がある)。
+  if (typeof SFX !== 'undefined') {
+    if (isFinale && typeof SFX.victory === 'function') SFX.victory();
+    else if (typeof SFX.coin === 'function') SFX.coin();
+  }
   loginBonusClaimedDays += 1;
   loginBonusLastDate = getLoginBonusDate();
+  if (isFinale) loginBonusCyclesCompleted += 1;
+  const completedFirstCycle = isFinale && loginBonusCyclesCompleted === 1;
 
   const result = document.getElementById('login-bonus-result');
   if (result) {
-    result.textContent = `${reward.label}を ${reward.amount}こ もらった！`;
+    result.textContent = loginBonusRewardText(reward) + (isFinale ? ' 1週間コンプリート！' : '');
     result.style.display = 'block';
   }
   const claimButton = document.getElementById('btn-login-bonus-claim') as HTMLButtonElement | null;
@@ -94,11 +141,13 @@ function claimLoginBonus(): void {
   renderLoginBonusCards();
   if (typeof saveGame === 'function') saveGame(false);
 
-  // 2026/12/03 追加: 7日目のダイヤ5はそのまま。受け取りの表示を少し見せてから
-  // モーダルを閉じ、タケオが実りのオアシス(海賊ステージ)を紹介する。
-  if (claimedDay === LOGIN_BONUS_REWARDS.length) {
+  // 7日目: 受け取りの表示を少し見せてからモーダルを閉じる。
+  // 1周期目の達成時だけ、タケオが実りのオアシス(海賊ステージ)を紹介する
+  // (2026/12/03 追加の紹介フロー。2周期目以降は閉じるだけ)。
+  if (isFinale) {
     setTimeout(() => {
       closeLoginBonus();
+      if (!completedFirstCycle) return;
       // 2026/12/03 修正(C残り1): 1200ms の間に島を離れていたら会話を出さない。
       // 島を出た状態で showDialogueOnce を呼ぶと、探索中に紹介会話が始まってしまう。
       // 出さなかった分は、次に島へ戻ったとき checkLoginBonusDay7Intro() が
@@ -142,35 +191,68 @@ function checkLoginBonusDay7Intro(): void {
   loginBonusDay7IntroWatchId = setTimeout(tick, 900);
 }
 
-function openLoginBonus(): void {
-  if (loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length) return;
+/** タケオの一言(日替わり)。nextDay は次に受け取る日(1〜7)。 */
+function getLoginBonusTakeoLine(nextDay: number): string {
+  if (nextDay === 1 && loginBonusCyclesCompleted >= 1) {
+    return 'また新しい1週間の始まりだな！ こんしゅうも毎日来いよ！';
+  }
+  const lines: Record<number, string> = {
+    1: 'よう、来たな！ ログインボーナスは毎日もらえるぜ。まずは1日目だ！',
+    2: '2日目だ！ コインは島の店で使えるぜ。ため込むだけじゃ もったいないぞ。',
+    3: '3日目！ ダイヤは貴重だぞ。ダイヤショップで大事に使えよ。',
+    4: '4日目だ！ 今日は「あまい香り」。捕まえたい相手がいるときに使うといいぜ。',
+    5: '5日目！ 折り返しは過ぎたな。この調子で毎日来いよ！',
+    6: '6日目だ！ 見ろよ、この筋肉！ 毎日来るたびに、俺も鍛えてるんだぜ！',
+    // 以前の予告文は「明日で7日目だ！」だったが、実際には7日目当日に出ていた。
+    // 2026/12/04 周期制に合わせて、当日の文面に直した。
+    7: 'ついに7日目だ！ 1週間のしめくくりだ、すごいもんを用意してあるぜ！',
+  };
+  return lines[nextDay] || lines[1];
+}
+
+function setupLoginBonusModal(viewOnly: boolean): void {
   const modal = document.getElementById('login-bonus-modal');
   if (!modal) return;
   loginBonusOpen = true;
   renderLoginBonusCards();
-  // 2026/12/03 追加: ムキムキのタケオのポートレート。店のNPCポートレートと
+  // ムキムキのタケオのポートレート。店のNPCポートレートと
   // 同じ仕組み(getPortraitIconUrl)で、ムキムキ版タケオの3Dモデルを画像化して載せる。
   if (typeof setShopNpcPortrait === 'function') {
     setShopNpcPortrait('login-bonus-takeo-img', 'takeo-muscular',
       () => (typeof buildTakeoNPC === 'function' ? buildTakeoNPC({ muscular: true }) : null));
   }
-  // 2026/12/03 追加: タケオの一言。次が7日目なら、特別なものを見せる予告にする。
   const takeoLineEl = document.getElementById('login-bonus-takeo-line');
   if (takeoLineEl) {
     const nextDay = Math.min(LOGIN_BONUS_REWARDS.length, loginBonusClaimedDays + 1);
-    takeoLineEl.textContent = nextDay === LOGIN_BONUS_REWARDS.length
-      ? '明日で7日目だ！ すごいもんを見せてやるからな、楽しみにしてろよ！'
-      : '見ろよ、この筋肉！ 毎日来るたびに、俺も鍛えてるんだぜ！';
+    takeoLineEl.textContent = viewOnly
+      ? '今日のぶんは もう渡したぞ。また明日、取りに来いよ！'
+      : getLoginBonusTakeoLine(nextDay);
   }
   const result = document.getElementById('login-bonus-result');
   if (result) { result.textContent = ''; result.style.display = 'none'; }
   const claimButton = document.getElementById('btn-login-bonus-claim') as HTMLButtonElement | null;
-  if (claimButton) { claimButton.disabled = false; claimButton.textContent = 'うけとる'; }
+  if (claimButton) {
+    claimButton.disabled = viewOnly;
+    claimButton.textContent = viewOnly ? '今日は うけとり済み' : 'うけとる';
+  }
   modal.style.display = 'flex';
 }
 
+function openLoginBonus(manual = false): void {
+  // 2026/12/04 周期制: 周期をすべて受け取り済みでも、翌日になれば次の周期が始まる。
+  // 受け取り済みの「今日」は、自動表示では開かず、メニューからの手動表示でのみ
+  // 見るだけモードで開く(進み具合の確認用)。
+  if (loginBonusLastDate === getLoginBonusDate()) {
+    if (manual) setupLoginBonusModal(true);
+    return;
+  }
+  if (loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length) {
+    loginBonusClaimedDays = 0; // 新しい周期のはじまり(完了数は7日目の受け取り時に記録済み)
+  }
+  setupLoginBonusModal(false);
+}
+
 function checkLoginBonus(): void {
-  if (loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length) return;
   // 2026/12/04 追加(段階1・案3): 島のチュートリアル(タケオの案内)が終わるまでは出さない。
   // 漂着直後は openIslandOverlay から呼ばれ、通貨や胃袋の意味が分かる前に報酬モーダルが
   // 割り込んでいた。7日目紹介(checkLoginBonusDay7Intro)と同じ「待つ」考え方で、
@@ -179,12 +261,19 @@ function checkLoginBonus(): void {
   if (loginBonusLastDate === getLoginBonusDate()) return;
   // 2026/12/03 修正(小バグ): 「あとで」で閉じた日は、今日はもう出さない。
   if (loginBonusDismissedDate === getLoginBonusDate()) return;
+  // 2026/12/04 追加(周期制): 旧セーブで7日目を受け取り済みなのに紹介がまだなら、
+  // 新しい周期の自動表示より紹介を先に流す(追いかけ紹介が claimedDays を見て動くため、
+  // ここで周期を進めてしまうと紹介の条件が消えてしまう)。
+  if (loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length && !storyFlags.seenLoginBonusDay7Intro) return;
   openLoginBonus();
 }
 
 document.getElementById('btn-login-bonus-claim')?.addEventListener('click', claimLoginBonus);
 document.getElementById('btn-login-bonus-close')?.addEventListener('click', closeLoginBonus);
+// 2026/12/04 追加(周期制): 島メニューからの入口。受け取り済みの日でも表を見られる。
+document.getElementById('btn-open-login-bonus')?.addEventListener('click', () => openLoginBonus(true));
 
 window.checkLoginBonus = checkLoginBonus;
 window.checkLoginBonusDay7Intro = checkLoginBonusDay7Intro;
 window.closeLoginBonus = closeLoginBonus;
+window.openLoginBonusManual = () => openLoginBonus(true);

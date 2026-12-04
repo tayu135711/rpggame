@@ -347,7 +347,8 @@ console.log('--- 4) ログインボーナス・日付ロジックの端境 ---')
   check('日またぎ: 受け取り日と今日が違えば開く', /if \(loginBonusLastDate === getLoginBonusDate\(\)\) return;/.test(src));
   check('「あとで」で閉じた日はその日はもう出さない', /loginBonusDismissedDate = getLoginBonusDate\(\);/.test(src)
     && /if \(loginBonusDismissedDate === getLoginBonusDate\(\)\) return;/.test(src));
-  check('7日目を受け取ったらそれ以上出ない', /if \(loginBonusClaimedDays >= LOGIN_BONUS_REWARDS\.length\) return;/.test(src));
+  // 2026/12/04 周期制: 「それ以上出ない」ではなく、周期の上限を超えた受け取りを止めるガード。
+  check('周期の上限を超えては受け取れない', /loginBonusClaimedDays >= LOGIN_BONUS_REWARDS\.length\) return;/.test(src));
   check('7日目の紹介は島にいるときだけ出す(島離れガード)', /if \(typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen\) return;/.test(src));
   check('受け取りボタンは受け取り後に無効化される(二重受け取り防止)', /claimButton\.disabled = true; claimButton\.textContent = 'うけとった！';/.test(src));
 
@@ -424,14 +425,19 @@ console.log('--- 4) ログインボーナス・日付ロジックの端境 ---')
   }
   check('7日連続で受け取れる(1日1回・ボタン無効化つき)', ok7
     && vm.runInContext('loginBonusClaimedDays', ctx) === 7);
-  check('7日分の報酬が入る(ダイヤ 1+1+2+5=9)', ctx.diamonds === diamondsBefore + 9, `diamonds=${ctx.diamonds}`);
+  // 2026/12/04 周期制: 1周期の合計は ダイヤ10・コイン450(旧: ダイヤ9・コイン400+スタミナ)。
+  check('7日分の報酬が入る(ダイヤ10・コイン450)', ctx.diamonds === diamondsBefore + 10 && ctx.coins === 450, `diamonds=${ctx.diamonds} coins=${ctx.coins}`);
   // 7日目の受け取りタイマー(1200ms)を進める: モーダルが閉じて紹介会話が流れる
   const fireTimers = () => { const q = timers.splice(0); q.forEach((fn) => fn()); };
   fireTimers();
-  check('7日目を受け取ったらモーダルはもう開かない', (() => {
+  // 2026/12/04 周期制: 旧仕様は「もう開かない」だったが、作り替えで
+  // 「翌日には次の周期が開く」に変わった(受け取り済みの日の再表示は従来どおり無い)。
+  check('7日目を受け取っても、翌日には次の周期が開く', (() => {
     day(8);
     vm.runInContext('checkLoginBonus()', ctx);
-    return modal.style.display !== 'flex';
+    return modal.style.display === 'flex'
+      && vm.runInContext('loginBonusClaimedDays', ctx) === 0
+      && vm.runInContext('loginBonusCyclesCompleted', ctx) === 1;
   })());
   // 7日目の紹介会話が流れる(1200ms後)
   check('7日目の紹介会話が流れる(1200ms後)',

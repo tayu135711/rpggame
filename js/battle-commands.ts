@@ -2401,7 +2401,14 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
       const line = nutrientName
         ? `${knowledgeLine}\nこの子を食べると「${nutrientName}」がとれるよ。`
         : knowledgeLine;
-      pendingCaptureKnowledge.push(line);
+      // 2026/12/04 修正: 同じ種族を1回の戦闘で2匹以上つかまえても、豆知識は1回だけ出す。
+      // 以前は捕獲した匹数ぶん同じ豆知識がリザルトに並んでいた(実機で確認された重複)。
+      // あわせて、リザルトで見せた種族を pendingCaptureKnowledgeNames に控えておき、
+      // 直後の図鑑登録ポップアップで同じ豆知識を繰り返さないようにする。
+      if (!pendingCaptureKnowledgeNames.includes(e.type.name)) {
+        pendingCaptureKnowledgeNames.push(e.type.name);
+        pendingCaptureKnowledge.push(line);
+      }
     }
 
     if (typeof window.markMonsterCaught === 'function') {
@@ -2504,6 +2511,9 @@ let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
 // 以前はトースト(数秒で消える)で出していたが読めないので、戦闘勝利リザルトにまとめて出す。
 // 1行ごとに「この子を食べるとどの栄養がとれるか」も付ける。
 let pendingCaptureKnowledge: string[] = [];
+// 2026/12/04 追加: pendingCaptureKnowledge と並行して、豆知識を積んだ種族名を控えるリスト。
+// 同一種族の重複防止と、図鑑登録ポップアップ側での二重表示防止に使う。
+let pendingCaptureKnowledgeNames: string[] = [];
 
 /** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
 function flushPendingRecruits(): void {

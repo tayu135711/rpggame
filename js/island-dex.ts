@@ -2070,16 +2070,24 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
     ? getMonsterKnowledgeLine(type.name, 'dex')
     : null;
   const gapCatch = DEX_GAP_CATCHPHRASES[type.name ?? ''];
+  // 2026/12/04 追加: 戦闘で捕獲した種族は、直前の勝利リザルトで豆知識(栄養の説明つき)を
+  // すでに見せている。その場合はここで繰り返さず、登録の知らせだけにする
+  // (合成など戦闘を経ない登録では従来どおり豆知識も出す)。
+  const knowledgeAlreadyShown = Array.isArray((window as any).lastBattleKnowledgeShownNames)
+    && (window as any).lastBattleKnowledgeShownNames.includes(type.name);
 
   (document.getElementById('dex-new-registration-icon') as HTMLImageElement).src = iconUrl;
   document.getElementById('dex-new-registration-name')!.textContent = type.name;
   document.getElementById('dex-new-registration-element')!.innerHTML = type.element
     ? `<span style="background:${elemColor}; color:#fff; padding:2px 8px; border:1.5px solid var(--ink); border-radius:10px;">${elemName}属性</span>`
     : '';
-  document.getElementById('dex-new-registration-trivia')!.innerHTML = `
+  const triviaEl = document.getElementById('dex-new-registration-trivia')!;
+  triviaEl.innerHTML = `
     ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
-    ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
+    ${knowledgeAlreadyShown ? '' : (knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…')}
   `;
+  // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
+  triviaEl.style.display = triviaEl.textContent.trim() ? '' : 'none';
   if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
 
   const el = document.getElementById('dex-new-registration')! as
@@ -2099,7 +2107,13 @@ function showDexRegistrationQueueThen(onDone: () => void) {
   if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
 
   const showNext = () => {
-    if (!queue.length) { onDone(); return; }
+    if (!queue.length) {
+      // 2026/12/04 追加: 登録ポップアップを出し終えたら「リザルトで見せた種族」の控えを消す
+      // (後の合成などの登録ポップアップに影響させないため)
+      (window as any).lastBattleKnowledgeShownNames = [];
+      onDone();
+      return;
+    }
     const type = queue.shift();
     showDexNewRegistration(type, showNext);
   };

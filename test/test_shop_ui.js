@@ -66,6 +66,37 @@ check('横向きブロックに #hex の直書きがない', !/#[0-9a-fA-F]{3,8}
   check('横向きで でる ボタンと一覧パネルが重ならない', 16 + 130 < panel.l, `panel left=${panel.l}`);
 }
 
+// --- 1b. 横向き: どうぐや一覧の2カラム化と行の圧縮 (2026/12/04 追加) ---
+// 実機で「一度に2品しか見えない」との指摘を受け、幅861px以上の横向きでは
+// どうぐやだけグリッド化し、それ未満では1カラムのまま余白を詰める形にした。
+// landBlock は先頭数百文字しか切り出さないため、ここではメディアクエリ全体を切り直す
+{
+  const mediaStart = cssCode.lastIndexOf('@media', landIdx);
+  const landFull = mediaStart >= 0 ? cssCode.slice(mediaStart, cssCode.indexOf('\n}', landIdx) + 2) : '';
+  check('横向きブロック全体を切り出せる', landFull.length > 400, `len=${landFull.length}`);
+  check('横向きでは商品行が圧縮される(padding 8px 10px)',
+    /\.island-shop-screen \.shop-item-row \{ padding: 8px 10px;/.test(landFull));
+  check('幅861px未満の横向きブロックでは一覧をグリッド化しない(細くなりすぎるため)',
+    !/#item-shop-list \{[^}]*display: grid/.test(landFull));
+
+  const gridStart = cssCode.indexOf('@media (orientation: landscape) and (max-height: 520px) and (min-width: 861px)');
+  const gridBlock = gridStart >= 0 ? cssCode.slice(gridStart, cssCode.indexOf('\n}', gridStart) + 2) : '';
+  check('幅861px以上の横向きブロックがある', gridBlock.length > 200, `len=${gridBlock.length}`);
+  check('幅861px以上の横向きでどうぐや一覧(#item-shop-list)が2カラムグリッド',
+    /#item-shop-list \{[^}]*display: grid;/.test(gridBlock) &&
+    /#item-shop-list \{[^}]*grid-template-columns: repeat\(2,/.test(gridBlock));
+  check('グリッドでタブと見出し行は全幅(grid-column: 1 / -1)',
+    /#item-shop-list > \.shop-tab-bar \{[^}]*grid-column: 1 \/ -1/.test(gridBlock) &&
+    /#item-shop-list > \.shop-section-title \{[^}]*grid-column: 1 \/ -1/.test(gridBlock));
+  check('グリッドでカテゴリと所持金が同じ行(grid-row: 2)に並び、ヘッダーの縦幅を節約する',
+    /#item-shop-list > \.shop-category-bar \{[^}]*grid-row: 2/.test(gridBlock) &&
+    /#item-shop-list > \.shop-wallet-note \{[^}]*grid-row: 2/.test(gridBlock));
+  check('グリッドの末尾に余白があり、最後の行が下端に張り付かない',
+    /#item-shop-list \{[^}]*padding-bottom: 6px/.test(gridBlock));
+  check('ダイヤショップ一覧は2カラム化しない(見出し区切りで品が1つずつ並ぶ構成のため)',
+    !/#diamond-shop-list \{[^}]*display: grid/.test(gridBlock));
+}
+
 // --- 2. タップ対象の大きさ ---
 {
   const tabRule = (cssCode.match(/\.shop-tab-btn \{([^}]*)\}/) || [])[1] || '';

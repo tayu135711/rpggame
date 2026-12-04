@@ -51,7 +51,12 @@
   <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
 </div>
 
+<!-- 2026/12/04 追加: 階移動(stairs / fall)のローディングだけ、タイトル画面の
+     起動ロード(#boot-loading-screen)と同じ見た目(ロゴ+金色バー)にするための部品。
+     普段はCSSで隠しておき、data-scene が stairs / fall のときだけ表示する。
+     表示・非表示の制御は従来どおり modal-manager.ts 側で、ここは見た目専用。 -->
 <div id="scene-transition-screen" role="status" aria-live="polite" aria-hidden="true">
+  <div class="scene-transition-logo" aria-hidden="true">くうたび</div>
   <div class="scene-transition-world">
     <div class="scene-transition-sun"></div>
     <div class="scene-transition-hill scene-transition-hill-back"></div>
@@ -67,6 +72,7 @@
     <strong id="scene-transition-title">場面を準備中</strong>
     <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
   </div>
+  <div class="scene-transition-bar-outer" aria-hidden="true"><div class="scene-transition-bar"></div></div>
 </div>
 
 <!-- 全画面切替ボタン (2026/07/30 追加: どの画面からでも使えるよう常時表示) -->

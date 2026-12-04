@@ -478,6 +478,8 @@ interface CineShot {
   blendPos?: any;
   blendLook?: any;
   blendFov?: number;
+  followModel?: any;     // 顔アップ中に本人が動いたら、カメラも同じだけ動いて追う(敵のとくぎ用)
+  followBase?: any;      // カット開始時の本人の位置(followModel の移動量の基準)
 }
 const cine: { active: boolean; shot: CineShot | null; baseFov: number; expireAt: number; fx: boolean } =
   { active: false, shot: null, baseFov: 0, expireAt: 0, fx: false };
@@ -652,6 +654,22 @@ function cineEnsureFx(): HTMLElement | null {
   wrap.appendChild(fx);
   return fx;
 }
+/**
+ * 2026/12/04 追加: 顔アップの「追従」量。カット開始時の本人の位置から、いまどれだけ動いたか。
+ * 敵のとくぎは顔アップ(900ms)と同時に近接モーションが始まり、着弾までに敵が
+ * 約2.1〜3.0も前進する。カメラはカット開始位置で固定されていたため、敵がカメラを
+ * 通り過ぎて背後に回り、着弾カットまでの間「背景だけが映る」状態になっていた。
+ * 本人の移動量をカメラ位置と注視点へそのまま加えれば、カット開始時点の
+ * 相対フレーミングが保たれ、突進しても本人が画角から外れない。
+ * 本人が動かないカット(味方のとくぎ・ボスのため・補助・アイテム)では常に0で、従来と同じ画になる。
+ */
+function cineFollowOffset(shot: CineShot | null): { x: number; y: number; z: number } | null {
+  if (!shot || !shot.followModel || !shot.followBase || !shot.followModel.position) return null;
+  const p = shot.followModel.position;
+  const b = shot.followBase;
+  return { x: p.x - b.x, y: p.y - b.y, z: p.z - b.z };
+}
+
 /** 画面の傾き・画角も含めて、いまのショットの姿勢を計算する */
 function cineComputePose(now: number): void {
   const s = cine.shot;
@@ -668,6 +686,13 @@ function cineComputePose(now: number): void {
     b = p * p * (3 - 2 * p);
     cinePos.set(s.blendPos.x + (cinePos.x - s.blendPos.x) * b, s.blendPos.y + (cinePos.y - s.blendPos.y) * b, s.blendPos.z + (cinePos.z - s.blendPos.z) * b);
     cineLook.set(s.blendLook.x + (cineLook.x - s.blendLook.x) * b, s.blendLook.y + (cineLook.y - s.blendLook.y) * b, s.blendLook.z + (cineLook.z - s.blendLook.z) * b);
+  }
+
+  // 顔アップ中に本人が動いたら、カメラも同じだけ動いて追いかける(上の cineFollowOffset の説明参照)
+  const follow = cineFollowOffset(s);
+  if (follow) {
+    cinePos.x += follow.x; cinePos.y += follow.y; cinePos.z += follow.z;
+    cineLook.x += follow.x; cineLook.y += follow.y; cineLook.z += follow.z;
   }
 
   // 着弾の瞬間的なズームキック (ヒット時に一瞬画角をキュッと絞り、反動で余韻を残す)
@@ -834,6 +859,10 @@ function cineCut(kind: string, opts: any = {}): void {
     blendPos: battleCameraCurrentPos.clone(),
     blendLook: battleCameraCurrentLook.clone(),
     blendFov: cam.fov,
+    // 顔アップだけ、本人の動きにカメラを追従させる(敵のとくぎの突進で本人が画角から外れないように)
+    followModel: kind === 'face' ? (opts.caster || null) : null,
+    followBase: kind === 'face' && opts.caster && opts.caster.position && typeof opts.caster.position.clone === 'function'
+      ? opts.caster.position.clone() : null,
   };
   cineComputePose(now);
   // 着弾(blendMs=0)は一瞬で切り替える。着弾の数値ポップアップはこの位置を基準に出るため、すぐ反映する。

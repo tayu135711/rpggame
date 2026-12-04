@@ -143,8 +143,9 @@ check('階段に手すり(両側の斜めの板)がある',
   mazeSrc.includes('[-1.15, 1.15].forEach') && mazeSrc.includes('rail.rotation.x = railAngle'));
 check('階段の上に上向きの矢印(青い円錐)がある',
   mazeSrc.includes('ConeGeometry(0.3, 0.6, 4)') && mazeSrc.includes('0x6fd0ff'));
-check('階段の一番上の段は青いアクセント色',
-  mazeSrc.includes('isTop ? accent : stepMat'));
+check('階段の段は全部同じ色で、一番上に青いアクセントの薄い板(踊り場)がある',
+  mazeSrc.includes('new THREE.BoxGeometry(2.2, h, stepDepth), stepMat')
+  && mazeSrc.includes('new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent'));
 check('showGateConfirm は階段のときにローディングを出す',
   mainSrc.includes("if (isStairs && typeof window.showTransitionLoading === 'function') window.showTransitionLoading('stairs');"));
 check('階段のセットアップは rAF×2 で描画してから実行する',
@@ -165,6 +166,18 @@ check('新しいCSSに #hex の直書きが無い',
   !/#scene-transition-screen\[data-scene="(battle|stairs)"\][^{]*\{[^}]*#[0-9a-fA-F]{3,8}/.test(cssSrc));
 check('豆知識の行は読みやすい幅と行間になっている',
   cssSrc.includes('#scene-transition-screen[data-scene="battle"] .scene-transition-copy span'));
+check('階移動ローディング用にタイトル画面と同じロゴとバーの部品がある(HTML)',
+  htmlSrc.includes('class="scene-transition-logo"') && htmlSrc.includes('class="scene-transition-bar-outer"')
+  && htmlSrc.includes('class="scene-transition-bar"'));
+check('階移動(stairs / fall)のローディングは起動ロードと同じ背景 var(--ink) になる(CSS)',
+  cssSrc.includes('#scene-transition-screen[data-scene="stairs"], #scene-transition-screen[data-scene="fall"] { background: var(--ink); }'));
+check('階移動のローディングでは風景イラストを隠し、ロゴとバーを出す(CSS)',
+  cssSrc.includes('#scene-transition-screen[data-scene="stairs"] .scene-transition-world')
+  && cssSrc.includes('#scene-transition-screen[data-scene="stairs"] .scene-transition-logo')
+  && cssSrc.includes('#scene-transition-screen[data-scene="stairs"] .scene-transition-bar-outer'));
+check('バーは起動ロードと同じ金色で、流れるアニメーションになっている(CSS)',
+  cssSrc.includes('.scene-transition-bar {') && cssSrc.includes('background: var(--gold)')
+  && cssSrc.includes('@keyframes transition-loading-bar-slide'));
 
 // ---------- 実行時チェック: ローディングの表示・非表示 (modal-manager.ts を抜き出して動かす) ----------
 function makeStubEl() {

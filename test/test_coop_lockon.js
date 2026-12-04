@@ -4,6 +4,9 @@
  *   ②「ロック中」表示が targetIdx だけで決まり、実際のロックとずれる。
  *   ③総攻撃の約7秒間、タップで表示だけ別の敵へ移り、ダメージ先と食い違う。
  *   ④単体敵では総攻撃中に上の大きなHPバーが消える(→ test_ally_hp_mp_bars.js で確認)。
+ *   ⑤ラウンド実行中(全員のコマンド選択が終わって行動が進んでいる間)も、タップで
+ *     targetIdx が変わり、まだ行動していない味方の攻撃先まで変わっていた
+ *     (通常攻撃・とくぎ・つかまえるは対象を実行の瞬間に currentEnemy() で決めるため)。
  * 直し方(A): 的が倒れたら生存者へ乗り換える(通常総攻撃と同じ考え方)。乗り換え時は
  *   cx/cz/tMesh・炎の柱の中心・targetIdx も移す。単体敵では今まで通り最後まで演出する。
  *   総攻撃中はチップ/キャンバスのターゲット変更を無効化する。
@@ -88,6 +91,25 @@ check('連携攻撃の終了時に isLockedOn を元へ戻す', coopBody.include
 // ---------- 数値を変えていないこと ----------
 check('連携攻撃のダメージ計画は変わっていない', coopBody.includes('coopPlanDamage(fighters, target, element, comboMult)'));
 check('フィニッシュの上乗せ率は変わっていない', coopSrc.includes('const COOP_FINISH_BONUS_RATE = 0.75;'));
+
+// ---------- C: ラウンド実行中はターゲット変更を無効化 ----------
+const round = extractFunction(uiSrc, 'async function resolveRound(');
+check('resolveRound が見つかる', !!round);
+const roundBody = round || '';
+check('ラウンド実行の開始で実行中フラグを立てる', roundBody.includes('(window as any).isBattleResolving = true;'));
+const roundClears = (roundBody.match(/\(window as any\)\.isBattleResolving = false;/g) || []).length;
+check('ラウンド実行の終了経路で実行中フラグを戻す', roundClears >= 2, `戻す箇所=${roundClears}か所`);
+const startRoundFn = extractFunction(uiSrc, 'function startRound(');
+check('startRound が見つかる', !!startRoundFn);
+check('コマンド選択に入る時点で実行中フラグが残っていない(保険)', (startRoundFn || '').includes('(window as any).isBattleResolving = false;'));
+check('チップのクリックはラウンド実行中も無効',
+  /if \(\(window as any\)\.isAllOutAttackInProgress\) return;\s*\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(\(window as any\)\.isBattleResolving\) return;/.test(uiSrc));
+check('キャンバスのクリックはラウンド実行中も無効',
+  /if \(\(window as any\)\.isAllOutAttackInProgress\) return;\s*\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(\(window as any\)\.isBattleResolving\) return;/.test(sceneSrc));
+// 攻撃対象が「実行の瞬間に currentEnemy() で決まる」ことが、この無効化の前提
+const singleCore = extractFunction(cmdSrc, 'async function executeSingleAttackCore(');
+check('通常攻撃は対象を実行時に currentEnemy() で決める(前提の確認)',
+  !!singleCore && singleCore.includes('window.currentEnemy'));
 
 console.log(`総攻撃ロックオン: ${failed ? failed + ' failed' : 'all passed'}`);
 process.exitCode = failed ? 1 : 0;

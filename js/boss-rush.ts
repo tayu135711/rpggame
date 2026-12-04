@@ -9,7 +9,8 @@
  * 決めた仕様（既製品の慣例に沿って実装者が決定・親へ報告済み）:
  * ・顔ぶれ: 通常ラッシュ＝メイン15体＋イベント3体のうちクリア済みのもの（ステージ順）。
  *   ランダムラッシュ＝同じ顔ぶれをシャッフル。EXラッシュ＝EXボス9体すべて（ステージ順）。
- * ・解放: 通常・ランダム＝クリア済みボスが1体以上。EX＝EXボスを1体以上倒していること。
+ * ・解放: 通常・ランダム＝クリア済みボスが1体以上。EX＝ステージ17(最終決戦)をクリアすること
+ *   (EXボス撃破の記録がある場合も解放される。下記の isBossRushExUnlocked の注記参照)。
  * ・合間の回復: 「回復してつぎへ」でHP・MPを50%回復。1回のラッシュで3回まで。
  *   ポーションは戦闘中のアイテムコマンドで普通に使える。
  * ・全滅: コイン-20%（既存の全滅処理そのまま）＋ラッシュ終了。記録は残る。
@@ -148,8 +149,19 @@ function getBossRushEventClears(): { wreck: number; warehouse: number; station: 
   };
 }
 
-/** EXボスを1体でも倒しているか（EXラッシュの解放条件） */
+/**
+ * EXラッシュの解放条件: ステージ17(最終決戦の間)をクリアしていること。
+ * 2026/12/04 変更: もともとは「EXボスを1体以上倒していること」だけが条件だったが、
+ * 試練ステージ(ステージ10)は FEATURE_FLAGS.exStages=false の間はステージ選択に
+ * 出ず到達できないため、exStageState.cleared が立つ経路(runExBossVictorySequence)が
+ * 事実上なく、誰もEXラッシュを解放できなかった。試練ステージの表示とは切り離し、
+ * 物語の完結後コンテンツとしてステージ17クリアを主条件にする。ステージ17のクリアは
+ * 通常ラッシュと同じ記録(openedChestIds の stage-cleared:17)で判定するので、
+ * セーブ形式は変えない。EXボス撃破の記録がある場合(試練が表示されていた時期の
+ * セーブなど)も、従来どおり解放される。
+ */
 function isBossRushExUnlocked(): boolean {
+  if (isBossRushStageCleared(17)) return true;
   const states = (typeof exStageState !== 'undefined') ? exStageState : [];
   return Array.isArray(states) && states.some((s: any) => s && s.cleared);
 }
@@ -218,6 +230,8 @@ function getBossRushRemainingHpPct(): number {
 /**
  * ラッシュ用のボス敵を作る（迷宮に置かない）。
  * spawnBoss(maze-generate.ts) と同じ倍率で、EXは spawnExBoss(maze-stage10.ts) と同じ強化。
+ * ステージ11のおにぎりロードだけは、本編の spawnStage11Boss と同じく倍率の後に
+ * STAGE11_BOSS_HP/ATK へ上書きする（ENEMY_TYPES の baseHp/atk は仮置きのため）。
  * currentStageNo は startBossRushFight で entry のステージに合わせてある。
  */
 function buildBossRushEnemy(entry: BossRushEntry): any | null {
@@ -238,6 +252,15 @@ function buildBossRushEnemy(entry: BossRushEntry): any | null {
     atk: Math.round(baseType.atk * atkMult),
     battleScale: bossScale,
   });
+  // ステージ11のおにぎりロード(idx40)は ENEMY_TYPES の baseHp/atk が仮値で、本編では
+  // spawnStage11Boss(maze-stage11.ts) が倍率の後に STAGE11_BOSS_HP/ATK へ上書きして
+  // 出現させる。ラッシュでも最終数値が本編と一致するよう、ここでも同じ上書きをする
+  // (第2形態の復活量は maxHp 基準なので連動する。捕獲の基準値も本編と同じ 420 にする)。
+  if (stageNo === 11 && entry.bossTypeIdx === 40) {
+    bossType.baseHp = (typeof STAGE11_BOSS_HP !== 'undefined') ? STAGE11_BOSS_HP : 7150;
+    bossType.atk = (typeof STAGE11_BOSS_ATK !== 'undefined') ? STAGE11_BOSS_ATK : 58;
+    bossType.captureBaseHp = 420;
+  }
   const enemy: any = {
     type: bossType,
     hp: bossType.baseHp, maxHp: bossType.baseHp,
@@ -435,7 +458,7 @@ function openBossRushModal(): void {
     <div class="boss-rush-modes">
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-normal" ${roster.length === 0 ? 'disabled' : ''}>通常ラッシュ<span class="menu-btn-desc">クリアしたボスとステージ順に戦う（${roster.length}体）</span></button>
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-random" ${roster.length === 0 ? 'disabled' : ''}>ランダムラッシュ<span class="menu-btn-desc">同じ顔ぶれをシャッフルして戦う</span></button>
-      <button class="btn boss-rush-mode-btn" id="btn-boss-rush-ex" ${exUnlocked ? '' : 'disabled'}>EXラッシュ<span class="menu-btn-desc">${exUnlocked ? '怒りのボス9体と戦う' : 'EXボスを1体たおすと解放されるよ'}</span></button>
+      <button class="btn boss-rush-mode-btn" id="btn-boss-rush-ex" ${exUnlocked ? '' : 'disabled'}>EXラッシュ<span class="menu-btn-desc">${exUnlocked ? '怒りのボス9体と戦う' : 'ステージ17をクリアすると解放されるよ'}</span></button>
     </div>
     <div class="boss-rush-note">入場でスタミナを1使うよ。ボス戦の経験値・コインは普通にもらえるよ。</div>
     <div class="boss-rush-section-title">トロフィー（マイルストーン）</div>
@@ -478,7 +501,7 @@ function startBossRush(mode: BossRushMode): void {
     return;
   }
   if (mode === 'ex' && !isBossRushExUnlocked()) {
-    if (typeof window.showToast === 'function') window.showToast('EXボスを1体たおすと解放されるよ');
+    if (typeof window.showToast === 'function') window.showToast('ステージ17をクリアすると解放されるよ');
     return;
   }
   if (typeof regenStamina === 'function') regenStamina();

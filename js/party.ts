@@ -1137,8 +1137,15 @@ function showToast(msg: string, opts: ToastOptions = {}): void {
   const battleBarEl = document.getElementById('battle-bottom-bar');
   if (battleOverlayEl && battleBarEl && getComputedStyle(battleOverlayEl).display !== 'none') {
     t.style.bottom = `${Math.round(window.innerHeight - battleBarEl.getBoundingClientRect().top + 12)}px`;
+    // 2026/12/04 修正(バグ): 戦闘中はCSS側の body:has(#battle-overlay[style*="flex"]) ルールで
+    // #toast に top も指定される。top と bottom が両方効くと fixed 要素は縦に引き伸ばされ、
+    // 1行のトーストが「上部に1行だけ＋残り全部空白の巨大な箱」になっていた
+    // (ステージ1のチュートリアル戦闘で「いいぞ！それが弱点を突く総攻撃だ！」がそう見えた)。
+    // bottom で位置決めしている間は top を無効化し、戦闘外では両方とも初期値に戻す。
+    t.style.top = 'auto';
   } else {
     t.style.bottom = '';
+    t.style.top = '';
   }
   t.style.opacity = '1';
   t.classList.toggle('suspense', !!opts.suspense);

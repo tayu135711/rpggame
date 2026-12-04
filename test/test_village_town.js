@@ -336,10 +336,13 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     check('ステージを離れると、空・霧が村の色のまま残らない', ev('window.scene.background.getHex()') !== ev('VILLAGE_LOOK[1].sky') && ev('window.scene.fog.color.getHex()') !== ev('VILLAGE_LOOK[1].sky'));
 
     // 村を作るステージ(1,5,6,12,13)は大きな村、それ以外(2,3,7,8)は従来の小さな入口のまま
+    // 対象の数は、ステージ6・13だけ3軒目の民家(houseC)があり、建物1軒で
+    // 「はいる」「そとへ でる」の2対象が増えるので 11+2=13個になる
     for (const n of [1, 5, 6, 12, 13]) {
       let err = null;
       try { ev(`setupStage${n}();`); } catch (e) { err = e; }
-      check(`ステージ${n}は村になる(対象11個・村人2人以上)`, !err && ev('vtActive') === true && ev('vtTargets.length') === 11 && ev('villagerNPCs.length') >= 2, err && err.message);
+      const targetCount = (n === 6 || n === 13) ? 13 : 11;
+      check(`ステージ${n}は村になる(対象${targetCount}個・村人2人以上)`, !err && ev('vtActive') === true && ev('vtTargets.length') === targetCount && ev('villagerNPCs.length') >= 2, err && err.message);
     }
     for (const n of [2, 3, 7, 8]) {
       let err = null;
@@ -396,6 +399,28 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     const pf = perf(1);
     check(`村が増やす描画メッシュが300個以内(家の中の部屋を含む)`, pf.mine <= 300, pf.mine);
     check('ステージ1の村で点光源を増やしていない(描画が重くなるため)', pf.point === 0, pf.point);
+
+
+    // ---- 地面のまだら: 明・暗の円が同じ高さで重なると面が競合してチカチカする(Zファイティング)ため、
+    //      専用マテリアルの polygonOffset で「下地 < 明 < 暗」の順序を固定している ----
+    ev('openedChestIds.clear(); setupStage1();');
+    const patches = ev(`(() => {
+      const out = [];
+      stageDecorations.forEach(d => {
+        if (d.isInstancedMesh && d.geometry && d.geometry.type === 'CircleGeometry') {
+          out.push({ color: d.material.color.getHex(), off: d.material.polygonOffset === true, factor: d.material.polygonOffsetFactor, units: d.material.polygonOffsetUnits });
+        }
+      });
+      return out;
+    })()`);
+    check('地面のまだらは明・暗の2組とも polygonOffset で面の競合を防いでいる',
+      patches.length === 2 && patches.every(p => p.off && p.factor < 0 && p.units < 0), JSON.stringify(patches));
+    if (patches.length === 2) {
+      const liteP = patches[0].color > patches[1].color ? patches[0] : patches[1];
+      const darkP = patches[0].color > patches[1].color ? patches[1] : patches[0];
+      check('地面のまだらは暗い方が明るい方より手前に出る(重なりが常に同じ模様になる)',
+        darkP.factor < liteP.factor && darkP.units < liteP.units, JSON.stringify(patches));
+    }
 
 
     // ---- 会話中はキーを奪わない / 住人の顔アイコン / 表記 ----

@@ -148,7 +148,6 @@ function openShrineQuiz(questionIdx: number) {
       optsEl.style.display = 'none';
       resultEl.style.display = 'block';
       nextBtn.style.display = 'inline-block';
-      if (questionIdx === 0) corridorGuideShow('next');
 
       const isCorrect = (chosen === quiz.correctAnswer);
       shrineAnswers[questionIdx] = isCorrect;
@@ -161,6 +160,12 @@ function openShrineQuiz(questionIdx: number) {
         resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
       }
+
+      // 2026/12/04 修正: ガイドの指は必ず本文を入れ終わってから出す。
+      // 以前は innerHTML を入れる前に呼んでいたため、その時点では結果欄が空で
+      // モーダルの箱が低く、ボタンも上にあった。あとから解説文が入って箱が伸び、
+      // ボタンが下へ動いたのに枠と指だけ元の位置に残り、文章の上にずれていた。
+      if (questionIdx === 0) corridorGuideShow('next');
     }, { once: true });
   });
 

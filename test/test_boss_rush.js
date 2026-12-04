@@ -11,7 +11,7 @@
 * ベスト連勝・ベストスコア・挑戦回数・合計勝利・称号・マイルストーンがセーブに残る。
 * C. 報酬: マイルストーンは3連勝＝コイン500＋称号「ラッシュ見習い」、
 * 5連勝＝トロフィー＋称号「ラッシュ挑戦者」、10連勝＝ダイヤ2＋称号「ラッシュの達人」、
-* 15連勝＝ダイヤ5＋称号「ボスラッシュ王者」、EX9連勝＝ダイヤ5＋トロフィー＋称号「EXラッシュ王者」。
+* 15連勝＝ダイヤ5＋称号「ボスラッシュ王者」、EX9連勝＝ダイヤ5＋トロフィー＋称号「試練ラッシュ王者」。
 * D. ランダム／EX: ランダムは同じ顔ぶれをシャッフル。EXはEXボス9体だけ。
 * EXラッシュはステージ17クリア(またはEXボス撃破の記録)まで解放されない。
 * (2026/12/04 変更: 試練ステージが FEATURE_FLAGS.exStages=false で到達不能な間は
@@ -328,7 +328,7 @@ W.openBossRushModal();
 const entryHtml = getEl('boss-rush-body').innerHTML;
 check('G1 入口: ベスト記録・3つのモード・トロフィー・称号が出る',
   entryHtml.includes('ベスト連勝') && entryHtml.includes('通常ラッシュ') &&
-  entryHtml.includes('ランダムラッシュ') && entryHtml.includes('EXラッシュ') &&
+  entryHtml.includes('ランダムラッシュ') && entryHtml.includes('試練ラッシュ') &&
   entryHtml.includes('トロフィー') && entryHtml.includes('称号'));
 check('G2 入口: EXが未解放なら解放条件(ステージ17クリア)が出る',
   entryHtml.includes('ステージ17をクリアすると解放されるよ'));
@@ -446,6 +446,10 @@ W.restoreBossRushSaveState({ bestStreak: -3, bestScore: NaN, titles: 'not-array'
 const guarded = W.getBossRushSaveState();
 check('J3 復元: おかしな値は0・空に直される',
   guarded.bestStreak === 0 && guarded.bestScore === 0 && guarded.titles.length === 0);
+W.restoreBossRushSaveState({ titles: ['EXラッシュ王者'] });
+const renamed = W.getBossRushSaveState();
+check('J4 復元: 旧称の称号「EXラッシュ王者」は新称「試練ラッシュ王者」に寄せられる',
+  renamed.titles.length === 1 && renamed.titles[0] === '試練ラッシュ王者');
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

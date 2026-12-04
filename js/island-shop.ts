@@ -1173,7 +1173,7 @@ function renderDiamondShopList() {
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！</div>
-        <div class="shop-item-desc">捕獲失敗を その場で成功あつかいにできる (のこり ${insuranceCount}こ)</div>
+        <div class="shop-item-desc">捕獲に しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ)</div>
       </div>
       ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
     </div>

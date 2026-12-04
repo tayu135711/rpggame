@@ -2157,7 +2157,7 @@ const STAGE_PREVIEW_FORMATIONS: Record<number, [number, number][]> = {
 const STAGE_PREVIEW_MAP_LABELS: Record<number, string> = {
   1: 'ケーキの小道', 2: '和菓子の庭', 3: 'フルーツ回廊', 4: '潮だまりの砦',
   5: '精霊の水路', 6: '港の荷揚げ場', 7: '熱い鉄板通り', 8: 'パン屋の路地',
-  9: '深海城の大広間', 10: '証の祭壇前', 11: '灯りの深淵', 12: '胞子の森道',
+  9: '深海城の大広間', 10: '試練の祭壇前', 11: '灯りの深淵', 12: '胞子の森道',
   13: '記憶の夕暮れ道', 14: '氷の回廊', 15: '干し柿砂丘', 16: '龍の谷の一本道',
 };
 
@@ -2988,7 +2988,7 @@ if (tabStageExEl) {
       closeStageSelectScreen();
       openExStageSelectScreen();
     } else {
-      if (typeof showToast === 'function') showToast('ステージ9をクリアすると エクストラが解放されるよ！');
+      if (typeof showToast === 'function') showToast('ステージ9をクリアすると 試練ステージが解放されるよ！');
     }
   });
 }
@@ -3060,7 +3060,7 @@ function renderExStageSelectGrid() {
       <span class="ex-stage-tile-status">${statusIcon}</span>
       <div class="stage-tile-art" style="background:linear-gradient(150deg, ${c1}, ${c2});">
         <span class="stage-tile-letter">${st.unlocked ? '誓' : '錠'}</span>
-        <span class="stage-tile-no">EX ${i + 1}</span>
+        <span class="stage-tile-no">試練 ${i + 1}</span>
       </div>
       <div class="stage-tile-name">${st.unlocked ? ex.name : '？？？'}</div>`;
     tile.addEventListener('click', () => selectExStage(i, tile));
@@ -3086,7 +3086,7 @@ function selectExStage(exIdx: number, tileEl: any) {
     exIconEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
   }
   const exNameEl = document.getElementById('ex-stage-detail-name');
-  if (exNameEl) exNameEl.textContent = st.unlocked ? ex.name : `EXステージ ${exIdx + 1}`;
+  if (exNameEl) exNameEl.textContent = st.unlocked ? ex.name : `試練${exIdx + 1}`;
 
   const exDescEl = document.getElementById('ex-stage-detail-desc');
   if (st.unlocked) {

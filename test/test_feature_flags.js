@@ -75,7 +75,7 @@ check('ステージ選択画面を開くたびに、解放の付け替えと入�
 const bcSrc = read('js/battle-commands.ts');
 check('ステージクリアで次のステージを開いた時も、解放の付け替えが走る(ステージ9クリア→10と11が開く)', /nextStage\.unlocked = true;\n[^\n]*\n\s*if \(typeof window\.reconcileFeatureFlagUnlocks === 'function'\) window\.reconcileFeatureFlagUnlocks\(\);/.test(bcSrc));
 check('ステージ11の解放ヒントが、EXを隠している間は「ステージ9をクリア」になる', /if \(stageNo === 11\) return window\.FEATURE_FLAGS\?\.exStages \? .*: 'ステージ9を クリアして解放';/.test(stageSrc));
-check('やること帳の「証の祭壇に挑戦する」は、EXを隠している間は出ない', /if \(window\.FEATURE_FLAGS\?\.exStages\) \{\n\s*entries\.push\(\{\n\s*id: 'ex-stage'/.test(read('js/island-todo.ts')));
+check('やること帳の「試練の祭壇に挑戦する」は、EXを隠している間は出ない', /if \(window\.FEATURE_FLAGS\?\.exStages\) \{\n\s*entries\.push\(\{\n\s*id: 'ex-stage'/.test(read('js/island-todo.ts')));
 const dexSrc = read('js/island-dex.ts');
 check('ボックスの「屋台におすそわけ」は、イベントを隠している間は出ない', /const shareBtnHtml = window\.FEATURE_FLAGS\?\.eventStages && /.test(dexSrc));
 check('プロフィールの「証」は、EXを隠している間は出ない', /\.\.\.\(window\.FEATURE_FLAGS\?\.exStages \? \[\{ icon: '<span class="icon-proof"><\/span>'/.test(dexSrc));

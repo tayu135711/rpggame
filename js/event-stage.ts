@@ -361,7 +361,7 @@ const HARVEST_TRADES: HarvestTradeItem[] = [
   {
     id: 'mpPotion',
     name: 'MPポーション',
-    desc: '味方1人のMPを30回復する',
+    desc: '味方1人のMPを全回復する',
     costBerries: 2,
     costNuts: 0,
     onTrade: () => { if (typeof consumables !== 'undefined' && consumables) consumables.mpPotion = (consumables.mpPotion || 0) + 1; }

@@ -353,6 +353,10 @@ function checkBossRushMilestones(st: NonNullable<typeof bossRushState>): string[
 function runBossRushVictory(e: any, captured: boolean): void {
   const st = bossRushState;
   if (!st || !st.active) return;
+  // 2026/12/06 追加: 図鑑「設定」(捕獲できない種族)の解放導出用に、ラッシュで
+  // 倒した種族を記録する。EXの「怒りの〜」は recordBossRushDefeat 側で素の名前に寄せる。
+  const rushFoeName = (e && e.type && e.type.name) || (e && e.typeRef && e.typeRef.name) || (e && e.name) || '';
+  if (typeof recordBossRushDefeat === 'function') recordBossRushDefeat(rushFoeName);
   const hpPct = getBossRushRemainingHpPct();
   const turns = bossRushFightTurns;
   const fightScore = calcBossRushFightScore(hpPct, turns);

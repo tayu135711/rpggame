@@ -499,6 +499,11 @@ function gainExp(fighter: Fighter, amount: number): void {
   }
 
   if (leveledUp) {
+    // 2026/12/06 追加: 図鑑「設定」の解放導出用に、種族別の最高到達レベルを残す
+    // (育てた個体を手放しても解放が閉じ直さないようにするため。対象外の名前は無視される)
+    if (typeof recordLoreMaxLevel === 'function') {
+      recordLoreMaxLevel(fighter.typeRef ? fighter.typeRef.name : null, fighter.level);
+    }
     showToast(`${escapeHtml(fighter.name)} は レベル ${fighter.level} にあがった！`);
     if (typeof SFX !== 'undefined') SFX.levelUp?.();
     if (typeof log === 'function' && document.getElementById('battle-overlay')?.style.display === 'flex') {

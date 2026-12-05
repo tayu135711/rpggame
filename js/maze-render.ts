@@ -456,11 +456,36 @@ let   mazeSceneGeneration: number = 0;
 
 /**
  * ステージ切り替え時に3Dバッファを解放する。
+ * 2026/12/05 修正(ソークテストで判明したテクスチャリーク対策): 以前はジオメトリしか
+ * 解放しておらず、ステージを出るたびにマテリアルとそのテクスチャ(敵モデルや看板などの
+ * CanvasTexture)がGPU側に残り続けていた(実測: ダンジョン訪問で約+5枚/回、村で約+8枚/回。
+ * ジオメトリ・マテリアル数・ヒープは頭打ちだったのにテクスチャだけ単調増加)。
+ * 戦闘側の disposeModel と同様に、マテリアルとそのテクスチャスロットも解放する。
+ * 共有テクスチャを解放しても three.js が次回使用時に再アップロードするため、
+ * 見た目・仕様は変わらない(二重解放も無害)。
  */
 function disposeStageGeometry(mesh: any): void {
   if (!mesh || typeof mesh.traverse !== 'function') return;
   mesh.traverse((obj: any) => {
     if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+    if (obj.material) {
+      (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((mat: any) => {
+        if (!mat) return;
+        for (const key in mat) {
+          const v = mat[key];
+          if (v && v.isTexture && typeof v.dispose === 'function') v.dispose();
+        }
+        if (mat.uniforms) {
+          for (const name in mat.uniforms) {
+            const uv = mat.uniforms[name];
+            const v = uv && uv.value;
+            if (v && v.isTexture && typeof v.dispose === 'function') v.dispose();
+            if (Array.isArray(v)) v.forEach((t: any) => { if (t && t.isTexture && typeof t.dispose === 'function') t.dispose(); });
+          }
+        }
+        if (typeof mat.dispose === 'function') mat.dispose();
+      });
+    }
   });
 }
 

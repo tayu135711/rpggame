@@ -7,7 +7,10 @@
  * (ムキムキマン挑戦と同じ経路。導入会話は通らないので連戦が速い)。
  *
  * 決めた仕様（既製品の慣例に沿って実装者が決定・親へ報告済み）:
- * ・顔ぶれ: 通常ラッシュ＝メイン15体＋イベント3体のうちクリア済みのもの（ステージ順）。
+ * ・顔ぶれ: 通常ラッシュ＝メイン16体＋イベント4体のうちクリア済みのもの（ステージ順）。
+ *   (2026/12/05 監査で修正: 実装当初はメイン15体＋イベント3体だったが、ステージ17追加と
+ *   イベント103・104の専用ボス化(2026/12/04)に追随できておらず、104に旧流用の
+ *   うに大王(idx23)が出て、103の元帥が欠けていた。現在の本編ボスにそろえた。)
  *   ランダムラッシュ＝同じ顔ぶれをシャッフル。EXラッシュ＝EXボス9体すべて（ステージ順）。
  * ・解放: 通常・ランダム＝クリア済みボスが1体以上。EX＝ステージ17(最終決戦)をクリアすること
  *   (EXボス撃破の記録がある場合も解放される。下記の isBossRushExUnlocked の注記参照)。
@@ -141,11 +144,12 @@ function isBossRushStageCleared(stageNo: number): boolean {
 }
 
 /** イベントステージのクリア数（実りのオアシスの進行から見る） */
-function getBossRushEventClears(): { wreck: number; warehouse: number; station: number } {
+function getBossRushEventClears(): { wreck: number; warehouse: number; market: number; station: number } {
   const g = (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : null;
   return {
     wreck: (g && typeof g.wreckClears === 'number') ? g.wreckClears : 0,
     warehouse: (g && typeof g.warehouseClears === 'number') ? g.warehouseClears : 0,
+    market: (g && typeof g.marketClears === 'number') ? g.marketClears : 0,
     station: (g && typeof g.stationClears === 'number') ? g.stationClears : 0,
   };
 }
@@ -187,11 +191,17 @@ function getBossRushRoster(mode: BossRushMode): BossRushEntry[] {
     entries.push({ stageNo, bossTypeIdx: typeIdx, name: t ? t.name : `ステージ${stageNo}のボス`, isEx: false });
   }
   const clears = getBossRushEventClears();
+  // 2026/12/05 修正(やり込み監査): 104は専用ボス化(2026/12/04)前の流用先だった
+  // うに大王(idx23)が直書きのまま取り残されており、104をクリアしても別人と戦う
+  // ことになっていた。さらに103(市場)は専用ボスがいるのに顔ぶれ自体から欠けて
+  // いた。対応はメイン側と同じく STAGE_BOSS_TYPE_IDX から引き(単一の対応表に
+  // そろえて再発を防ぐ)、103は marketClears で判定して加えた。
   const eventDefs = [
-    { stageNo: 101, typeIdx: 59, cleared: clears.wreck >= 1 },
-    { stageNo: 102, typeIdx: 64, cleared: clears.warehouse >= 1 },
-    { stageNo: 104, typeIdx: 23, cleared: clears.station >= 1 },
-  ];
+    { stageNo: 101, typeIdx: bossIdx[101], cleared: clears.wreck >= 1 },
+    { stageNo: 102, typeIdx: bossIdx[102], cleared: clears.warehouse >= 1 },
+    { stageNo: 103, typeIdx: bossIdx[103], cleared: clears.market >= 1 },
+    { stageNo: 104, typeIdx: bossIdx[104], cleared: clears.station >= 1 },
+  ].filter(ev => typeof ev.typeIdx === 'number');
   for (const ev of eventDefs) {
     if (!ev.cleared) continue;
     const t = types[ev.typeIdx];
@@ -471,7 +481,7 @@ function openBossRushModal(): void {
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-random" ${roster.length === 0 ? 'disabled' : ''}>ランダムラッシュ<span class="menu-btn-desc">同じ顔ぶれをシャッフルして戦う</span></button>
       <button class="btn boss-rush-mode-btn" id="btn-boss-rush-ex" ${exUnlocked ? '' : 'disabled'}>試練ラッシュ<span class="menu-btn-desc">${exUnlocked ? '怒りのボス9体と戦う' : 'ステージ17をクリアすると解放されるよ'}</span></button>
     </div>
-    <div class="boss-rush-note">入場で胃袋を1つ使うよ。ボス戦の経験値・コインは普通にもらえるよ。</div>
+    <div class="boss-rush-note">入場で胃袋を1つ使うよ。ボス戦の経験値・コインは普通にもらえるよ。合間では3回までHP・MPを50%回復できるよ（ポーションは戦闘中に使えるよ）。全滅するとコイン-20%で終了するよ。途中でやめても記録は残るけど、ラッシュの途中経過はセーブされないよ。</div>
     <div class="boss-rush-section-title">トロフィー（マイルストーン）</div>
     <div class="boss-rush-trophies">${milestoneRows}</div>
     <div class="boss-rush-section-title">称号</div>

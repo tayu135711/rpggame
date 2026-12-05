@@ -14,6 +14,10 @@
 * 15連勝＝ダイヤ5＋称号「ボスラッシュ王者」、EX9連勝＝ダイヤ5＋トロフィー＋称号「試練ラッシュ王者」。
 * D. ランダム／EX: ランダムは同じ顔ぶれをシャッフル。EXはEXボス9体だけ。
 * EXラッシュはステージ17クリア(またはEXボス撃破の記録)まで解放されない。
+* イベント枠は本編の現行ボス(101=船長/102=大佐/103=元帥/104=番人)と一致する。
+* (2026/12/05 やり込み監査で修正: 実装当初は104が専用ボス化前の流用先=うに大王で、
+* 103が顔ぶれから欠けていた。boss-rush.ts 側を STAGE_BOSS_TYPE_IDX 参照に直し、
+* このテストの前提も現行の対応にそろえた)
 * (2026/12/04 変更: 試練ステージが FEATURE_FLAGS.exStages=false で到達不能な間は
 * 「EXボスを1体たおす」が達成できないため、主条件をステージ17クリアに付け替えた)
 * E. 全滅・リタイア・スタミナ: 全滅は記録を残して終了(コイン-20%は既存の全滅処理)。
@@ -172,13 +176,15 @@ function getEl(id) {
 }
 
 const enemyTypes = [];
-for (let i = 0; i < 67; i++) enemyTypes.push({ name: `敵${i}`, baseHp: 100 + i, atk: 10 + i });
+for (let i = 0; i < 80; i++) enemyTypes.push({ name: `敵${i}`, baseHp: 100 + i, atk: 10 + i });
 enemyTypes[1] = { name: 'バースデーケーキ王', baseHp: 100, atk: 20 };
 enemyTypes[9] = { name: '羊羹将軍', baseHp: 120, atk: 22 };
 enemyTypes[13] = { name: 'マスクメロン将軍', baseHp: 140, atk: 24 };
 enemyTypes[23] = { name: 'うに大王', baseHp: 200, atk: 30 };
 enemyTypes[59] = { name: 'カビカビ船長', baseHp: 180, atk: 28 };
 enemyTypes[64] = { name: 'たな卸し大佐', baseHp: 190, atk: 29 };
+enemyTypes[73] = { name: 'ねむたげフランスパン元帥', baseHp: 195, atk: 31 };
+enemyTypes[75] = { name: '冷凍庫の番人', baseHp: 205, atk: 32 };
 // ステージ11のおにぎりロード: 本物と同じく baseHp/atk は仮値(本編では spawnStage11Boss が上書きする)
 enemyTypes[40] = { name: 'おにぎりロード', baseHp: 50, atk: 10 };
 
@@ -192,7 +198,7 @@ const sandbox = {
   openedChestIds: new Set(['stage-cleared:1', 'stage-cleared:2', 'stage-cleared:3']),
   exStageState: [],
   EX_STAGES: Array.from({ length: 9 }, (_, i) => ({ bossTypeIdx: 1 + i, name: `怒りのボス${i + 1}` })),
-  STAGE_BOSS_TYPE_IDX: { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 101: 59, 102: 64, 104: 23 },
+  STAGE_BOSS_TYPE_IDX: { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 101: 59, 102: 64, 103: 73, 104: 75 },
   EX_STAGE_COLOR_THEMES: [[0x9b1fd6, 0xff2d6b], [0x2d9bff, 0xffd166]],
   BOSS_HP_MULT: 7, BOSS_HP_MULT_STAGE1: 3, BOSS_HP_MULT_STAGE2: 4.5, BOSS_HP_MULT_STAGE3: 5,
   STAGE11_BOSS_HP: 7150, STAGE11_BOSS_ATK: 58,
@@ -208,7 +214,7 @@ const sandbox = {
   SFX: { cancel: () => {} },
 };
 sandbox.window.ENEMY_TYPES = enemyTypes;
-sandbox.window.getEventGardenSaveState = () => ({ wreckClears: 1, warehouseClears: 0, stationClears: 1 });
+sandbox.window.getEventGardenSaveState = () => ({ wreckClears: 1, warehouseClears: 0, marketClears: 1, stationClears: 1 });
 sandbox.window.getPlayerFighters = () => fighters;
 sandbox.window.showToast = (msg) => { toasts.push(msg); };
 sandbox.window.saveGame = () => { saveCalls++; };
@@ -251,9 +257,9 @@ check('C5 スコア: 残りHP100%超え・ターン数マイナスは丸めら�
 
 // ================= D. 顔ぶれ・EX解放 =================
 const normalRoster = W.getBossRushRoster('normal');
-check('D1 通常: クリアしたボスだけ並ぶ(メイン1〜3＋イベント101・104)',
-  normalRoster.length === 5 &&
-  JSON.stringify(normalRoster.map(e => e.stageNo)) === JSON.stringify([1, 2, 3, 101, 104]));
+check('D1 通常: クリアしたボスだけ並ぶ(メイン1〜3＋イベント101・103・104)',
+  normalRoster.length === 6 &&
+  JSON.stringify(normalRoster.map(e => e.stageNo)) === JSON.stringify([1, 2, 3, 101, 103, 104]));
 check('D2 通常: ステージ11はクリアしていないので入らない',
   !normalRoster.some(e => e.stageNo === 11));
 sandbox.openedChestIds.add('stage-cleared:11');
@@ -261,13 +267,16 @@ const rosterWith11 = W.getBossRushRoster('normal');
 check('D2b 通常: ステージ11をクリアするとおにぎりロード(idx40)が入る',
   rosterWith11.some(e => e.stageNo === 11 && e.bossTypeIdx === 40 && e.name === 'おにぎりロード'));
 sandbox.openedChestIds.delete('stage-cleared:11');
-check('D3 通常: イベント101はカビカビ船長、104はうに大王',
+check('D3 通常: イベント101はカビカビ船長、103は元帥、104は冷凍庫の番人(本編の現行ボス)',
   normalRoster.find(e => e.stageNo === 101).name === 'カビカビ船長' &&
-  normalRoster.find(e => e.stageNo === 104).name === 'うに大王');
+  normalRoster.find(e => e.stageNo === 103).name === 'ねむたげフランスパン元帥' &&
+  normalRoster.find(e => e.stageNo === 103).bossTypeIdx === 73 &&
+  normalRoster.find(e => e.stageNo === 104).name === '冷凍庫の番人' &&
+  normalRoster.find(e => e.stageNo === 104).bossTypeIdx === 75);
 const randomRoster = W.getBossRushRoster('random');
 check('D4 ランダム: 顔ぶれは同じで、順番だけ変わることがある',
-  randomRoster.length === 5 &&
-  JSON.stringify(randomRoster.map(e => e.stageNo).sort((a, b) => a - b)) === JSON.stringify([1, 2, 3, 101, 104]));
+  randomRoster.length === 6 &&
+  JSON.stringify(randomRoster.map(e => e.stageNo).sort((a, b) => a - b)) === JSON.stringify([1, 2, 3, 101, 103, 104]));
 check('D5 EX: ステージ17未クリア・EXボス未撃破では解放されない',
   W.isBossRushExUnlocked() === false);
 sandbox.exStageState = [{ cleared: true }];
@@ -340,6 +349,8 @@ check('G2b 入口: ステージ17クリア後はEXが解放されて「怒りの
 sandbox.openedChestIds.delete('stage-cleared:17');
 check('G3 入口: 戦えるボスの名前が並ぶ',
   entryHtml.includes('バースデーケーキ王') && entryHtml.includes('カビカビ船長'));
+check('G4 入口: 合間の回復(3回までHP・MP50%)と全滅時のコイン-20%が、入場前の注意書きで伝わる',
+  entryHtml.includes('3回までHP・MPを50%回復') && entryHtml.includes('コイン-20%'));
 
 // ================= H. 一連の流れ(通常ラッシュで3連勝→やめる) =================
 fighters[0].hp = 80; fighters[0].mp = 10;

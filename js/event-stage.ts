@@ -137,6 +137,8 @@ interface EventGardenSaveState {
   dailyGoalClaimed: boolean;
   /** 曜日イベントの「きょうは◯◯の日」お知らせを出した日(2026/12/05 追加・曜日イベント Phase 1)。1日1回まで。旧セーブでは '' が既定 */
   weekdayNoticeDay: string;
+  /** 倉庫デー「棚卸しラッシュ」のベストスコア(2026/12/06 追加・曜日イベント Phase 2)。旧セーブでは 0 が既定 */
+  warehouseBestScore: number;
 }
 let eventGardenProgress: EventGardenSaveState = {
   piratesDefeated: 0,
@@ -157,6 +159,7 @@ let eventGardenProgress: EventGardenSaveState = {
   dailyDefeats: 0,
   dailyGoalClaimed: false,
   weekdayNoticeDay: '',
+  warehouseBestScore: 0,
 };
 let eventGardenBoss: any = null;
 let eventGardenBossHp = 3;
@@ -227,6 +230,7 @@ function getEventGardenSaveState(): EventGardenSaveState {
     dailyDefeats: Math.max(0, Math.floor(eventGardenProgress.dailyDefeats || 0)),
     dailyGoalClaimed: !!eventGardenProgress.dailyGoalClaimed,
     weekdayNoticeDay: typeof eventGardenProgress.weekdayNoticeDay === 'string' ? eventGardenProgress.weekdayNoticeDay : '',
+    warehouseBestScore: Math.max(0, Math.floor(eventGardenProgress.warehouseBestScore || 0)),
   };
 }
 
@@ -262,12 +266,27 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
     dailyDefeats: Math.max(0, Math.floor(Number(raw.dailyDefeats) || 0)),
     dailyGoalClaimed: !!raw.dailyGoalClaimed,
     weekdayNoticeDay: typeof raw.weekdayNoticeDay === 'string' ? raw.weekdayNoticeDay : '',
+    warehouseBestScore: Math.max(0, Math.floor(Number(raw.warehouseBestScore) || 0)),
   };
   updateEventGardenQuestHud();
 }
 
 (window as any).getEventGardenSaveState = getEventGardenSaveState;
 (window as any).restoreEventGardenSaveState = restoreEventGardenSaveState;
+
+/**
+ * 倉庫デー「棚卸しラッシュ」の結果を記録する(2026/12/06 追加・曜日イベント Phase 2)。
+ * ベストスコアだけを残す(端末内だけの記録で、対人要素はない)。maze-stage14-16.ts の
+ * ラッシュ終了処理から呼ばれる。戻り値は表示用(ベストと更新したかどうか)。
+ */
+function recordWarehouseRushResult(score: number): { best: number; isNewBest: boolean } {
+  const s = Math.max(0, Math.floor(Number(score) || 0));
+  const isNewBest = s > (eventGardenProgress.warehouseBestScore || 0);
+  if (isNewBest) eventGardenProgress.warehouseBestScore = s;
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  return { best: eventGardenProgress.warehouseBestScore, isNewBest };
+}
+(window as any).recordWarehouseRushResult = recordWarehouseRushResult;
 
 function updateEventGardenQuestHud(): void {
   const status = eventGardenQuestHud?.querySelector('#event-garden-quest-status');

@@ -650,6 +650,8 @@ function setDecorationMode(active: boolean): void {
   }
   decorationModeActive = active;
   decorationEditorCameraActive = active;
+  // 2026/12/05 追加: デコモードを抜けたら影マップの通常更新に戻す (影の更新制御は本ファイル末尾)
+  if (!active) setDecorationShadowFrozen(false);
   document.body.classList.toggle('decoration-editing', active);
   if (typeof islandGuideGroup !== 'undefined' && islandGuideGroup) islandGuideGroup.visible = !active;
   if (active) bindDecorationEditorPointer();
@@ -703,6 +705,8 @@ function rebuildIslandDecorationsFromState(): void {
   decorationPlacedMeshes = {};
   syncDecorationSlotsVisibility();
   rebuildFreeDecorationsFromState();
+  // 2026/12/05 追加: デコモード中で影マップを使い回している場合は、作り直した飾りに合わせて1回描き直す
+  if (decoShadowFrozen && typeof islandRenderer !== 'undefined' && islandRenderer) islandRenderer.shadowMap.needsUpdate = true;
 }
 window.rebuildIslandDecorationsFromState = rebuildIslandDecorationsFromState;
 
@@ -1284,8 +1288,66 @@ function rebuildFreeDecorationsFromState(): void {
   });
 }
 
+/* ---------------------------------------------------------
+   デコモード中の影マップ更新制御 (2026/12/05 追加)
+   デコモード中はプレイヤーも島の住人も止まっていて、影を落とす物は
+   「飾りの設置・移動・撤去」と「回転プレビューの回転」でしか動かない。
+   それ以外の時間は島の影マップを使い回し、毎フレームの再描画
+   (島全体で約140ドローコール) を省く。変化は次の方法で拾う:
+     ・回転プレビュー中は通常更新に戻す (影も一緒に回るように)
+     ・飾りの作り直し (rebuildIslandDecorationsFromState) で1回描き直す
+     ・デコモード中に入力 (タップ/クリック/キー) があったフレームで
+       1回描き直す。飾りの変更はすべて入力から始まるため取りこぼさない
+     ・保険として約2秒に1回描き直す (成長アニメなど入力を伴わない変化用)
+   デコモードを抜けたら通常更新に戻す。影の形・濃さ・範囲は変えない。
+--------------------------------------------------------- */
+let decoShadowFrozen = false;
+let decoShadowSafetyFrames = 0;
+let decoShadowInputDirty = false;
+let decoShadowInputListenerBound = false;
+function markDecorationShadowDirty(): void { decoShadowInputDirty = true; }
+function setDecorationShadowFrozen(frozen: boolean): void {
+  if (frozen === decoShadowFrozen) return;
+  if (typeof islandRenderer === 'undefined' || !islandRenderer) return;
+  if (frozen) {
+    islandRenderer.shadowMap.autoUpdate = false;
+    islandRenderer.shadowMap.needsUpdate = true;
+    decoShadowSafetyFrames = 0;
+  } else {
+    islandRenderer.shadowMap.autoUpdate = true;
+  }
+  decoShadowFrozen = frozen;
+}
+function updateDecorationShadowState(): void {
+  if (!decorationModeActive) {
+    if (decoShadowFrozen) setDecorationShadowFrozen(false);
+    return;
+  }
+  if (!decoShadowInputListenerBound) {
+    document.addEventListener('pointerdown', markDecorationShadowDirty, true);
+    document.addEventListener('keydown', markDecorationShadowDirty, true);
+    decoShadowInputListenerBound = true;
+  }
+  if (decorationPreviewActive) {
+    if (decoShadowFrozen) setDecorationShadowFrozen(false);
+    return;
+  }
+  if (!decoShadowFrozen) { setDecorationShadowFrozen(true); return; }
+  if (decoShadowInputDirty) {
+    decoShadowInputDirty = false;
+    if (typeof islandRenderer !== 'undefined' && islandRenderer) islandRenderer.shadowMap.needsUpdate = true;
+    decoShadowSafetyFrames = 0;
+    return;
+  }
+  if (++decoShadowSafetyFrames >= 120) {
+    if (typeof islandRenderer !== 'undefined' && islandRenderer) islandRenderer.shadowMap.needsUpdate = true;
+    decoShadowSafetyFrames = 0;
+  }
+}
+
 /** 毎フレーム呼ばれる接近判定。island-stage.tsのメインループから呼ばれる */
 function updateDecorationProximity(dt?: number): void {
+  updateDecorationShadowState();
   if (decorationModeActive) {
     updateDecorationEditorCamera(typeof dt === 'number' ? dt : 0.016);
     if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';

@@ -6078,6 +6078,13 @@ function placeMazeFishingGate(spotX: number, spotZ: number, wallSpecs: { cx: num
   mazeFishingState = 'idle';
 }
 
+/** 釣りゲートが未解決でマーカーが動き続けているか (main.ts の影マップ更新判定用。
+ *  マーカーは会話中も毎フレーム上下するため、ゲートがある間は影を止めない) */
+function isMazeFishingGateActive(): boolean {
+  return !!mazeFishingGate && !mazeFishingGate.resolved;
+}
+(window as any).isMazeFishingGateActive = isMazeFishingGateActive;
+
 function updateMazeFishingGate(): void {
   if (!mazeFishingGate || mazeFishingGate.resolved) return;
   // 2026/12/03 修正: キャスト中(放物線アニメーションの550ms)はマーカーのYを書かない。

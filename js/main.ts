@@ -932,7 +932,61 @@ function animate() {
   // 以前は見えていないフィールド用のcomposerまで毎フレーム動かしており、
   // bloom + 3D描画が二重に走って島マップやショップが重くなっていた。
   const mainSceneVisible = !roomBattleActive && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
-  if (mainSceneVisible) composer.render();
+  if (mainSceneVisible) {
+    updateFieldShadowMapState();
+    composer.render();
+  }
+}
+
+/* ---------------------------------------------------------
+   フィールドの影マップ更新制御 (2026/12/05 追加)
+   影マップの中身は「太陽の位置」と「影を落とす物の位置」だけで決まる。
+   カメラの移動や、時間帯・天気による光の強さ・色の変化では変わらない
+   (太陽の位置は全シーンとも初期化時に固定で、時間帯では動かない)。
+   フィールド探索中はプレイヤー・敵 (毎フレーム上下に浮遊する)・仕掛けが
+   動くので毎フレーム描き直す。一方、会話・確認ダイアログ・ステージ選択・
+   フィールドメニューの表示中と戦闘中は、上の分岐でフィールド側の更新が
+   止まり、影を落とす物が動かない。そこで影マップの再描画を止めて
+   使い回し、その場面に入った最初の1回とステージ生成が変わったとき
+   だけ描き直す (影の形・濃さ・範囲は一切変えない)。
+   停止中も動き続ける例外があり、その間は通常更新に戻す:
+     ・寄生虫のストーリー登場 (フィールドにいる間、揺れ・出没を続ける)
+     ・迷宮の釣りゲートのマーカー (分岐の外で毎フレーム上下する)
+   会話中の話者の小さな跳ね (上下±3.5cm) は影マップの1テクセル
+   (約7.8cm) 未満なので、影の見た目には出ない。
+--------------------------------------------------------- */
+let fieldShadowFrozen = false;
+let fieldShadowFreezeGeneration: number | null = null;
+function updateFieldShadowMapState(): void {
+  // 探索分岐に入らない条件 (=フィールドの更新が止まる条件) と同じ式で判定する
+  const castersStopped = !!battleState
+    || ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)
+      || dialogueOpen
+      || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen)
+      || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
+      || isFieldMenuOpen());
+  const parasiteActive = typeof (window as any).hasFieldParasiteAppearance === 'function'
+    && (window as any).hasFieldParasiteAppearance();
+  const fishingGateActive = typeof (window as any).isMazeFishingGateActive === 'function'
+    && (window as any).isMazeFishingGateActive();
+  if (!castersStopped || parasiteActive || fishingGateActive) {
+    if (fieldShadowFrozen) {
+      renderer.shadowMap.autoUpdate = true;
+      fieldShadowFrozen = false;
+      fieldShadowFreezeGeneration = null;
+    }
+    return;
+  }
+  const generation = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+  if (!fieldShadowFrozen) {
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    fieldShadowFrozen = true;
+    fieldShadowFreezeGeneration = generation;
+  } else if (generation !== fieldShadowFreezeGeneration) {
+    renderer.shadowMap.needsUpdate = true;
+    fieldShadowFreezeGeneration = generation;
+  }
 }
 
 /* ---------------------------------------------------------

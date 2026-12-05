@@ -311,6 +311,13 @@ function applyGraphicsSettings(): void {
         t.sun.shadow.mapSize.set(shadowSize, shadowSize);
         if (t.sun.shadow.map) { t.sun.shadow.map.dispose(); t.sun.shadow.map = null; } // 次の描画で新しい大きさで作り直す
       }
+      // 2026/12/05 追加: 影マップの更新を止めている場面 (フィールドの停止状態・
+      // 島のデコモード) で設定が変わると、破棄した影マップが再描画されず影が
+      // 消えたままになる。次の描画で1回だけ描き直すよう印を付ける
+      // (毎フレーム更新している場面では needsUpdate は無視されるので無害)。
+      if (t.renderer && t.renderer.shadowMap && t.renderer.shadowMap.enabled) {
+        t.renderer.shadowMap.needsUpdate = true;
+      }
     }
 
     // ブルームの強さ(元の強さは最初に覚えておく)。なしの場合は gfxWrapComposerOnce 側で後処理ごと飛ばす

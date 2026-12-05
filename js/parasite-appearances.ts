@@ -365,5 +365,12 @@ function clearBattleParasiteAppearances(): void {
 (window as any).endStage9ParasiteScene = endStage9ParasiteScene;
 (window as any).beginStage12ParasiteScene = beginStage12ParasiteScene;
 (window as any).endStage12ParasiteScene = endStage12ParasiteScene;
+/** フィールド側の登場が残っているか (main.ts の影マップ更新判定用。
+ *  登場中の寄生虫は会話中も揺れ・出没を続けるため、影を止めない判定に使う) */
+function hasFieldParasiteAppearance(): boolean {
+  return parasiteAppearances.some(app => app.kind === 'field');
+}
+
 (window as any).updateParasiteAppearances = updateParasiteAppearances;
+(window as any).hasFieldParasiteAppearance = hasFieldParasiteAppearance;
 (window as any).clearBattleParasiteAppearances = clearBattleParasiteAppearances;

@@ -3348,6 +3348,36 @@ function computeShip101Rank(defeats: number, damageTaken: number): 'S' | 'A' | '
 (window as any).computeShip101Rank = computeShip101Rank;
 
 /**
+ * 船バトル Phase A2 (2026/12/06 追加): 大砲フェーズの成績 (撃破数相当・
+ * 被ダメージ相当への換算済み) を受け取り、101 の周回追跡を開始する。
+ * 甲板戦 (船長戦) に勝てば runEventWreckFinale → grantShip101RankRewards が
+ * この値でランク報酬を出す (報酬経路の一本化)。宝箱は「今回の航行で
+ * 開けていない」扱いなので、初回クリア時の保証も従来どおり効く。
+ */
+function beginShip101RunFromShipBattle(defeats: number, damageTaken: number): void {
+  ship101Run = {
+    active: true,
+    defeats: Math.max(0, Math.floor(defeats)),
+    damageTaken: Math.max(0, Math.round(damageTaken)),
+    battleStartHp: new Map(),
+    chestOpened: false,
+  };
+  ship101Tracked = [];
+}
+/** 船バトル経由の甲板戦がフィナーレに進まず終わったときの後片付け */
+function endShip101RunFromShipBattle(): void {
+  ship101Run.active = false;
+  ship101Run.battleStartHp.clear();
+}
+/** 船バトル側が記録用ランクを出すための参照 (フィナーレが使った成績そのもの) */
+function getShip101RunSummary(): { active: boolean; defeats: number; damageTaken: number } {
+  return { active: ship101Run.active, defeats: ship101Run.defeats, damageTaken: ship101Run.damageTaken };
+}
+(window as any).beginShip101RunFromShipBattle = beginShip101RunFromShipBattle;
+(window as any).endShip101RunFromShipBattle = endShip101RunFromShipBattle;
+(window as any).getShip101RunSummary = getShip101RunSummary;
+
+/**
  * クリア時のランク報酬と、初回の「船長の宝箱」の保証(runEventWreckFinale から呼ばれる)。
  * 今回の航行を数えていないとき(テスト等)は何もしない。戻り値は表示メッセージ。
  */

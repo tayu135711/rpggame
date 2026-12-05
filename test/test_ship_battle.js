@@ -140,5 +140,69 @@ console.log('\n[3] 配線の確認');
   check('101 本編の到達手段は残っている', eventSrc.includes('enterEventWreck') && eventSrc.includes('setupStage101Floor1'));
 }
 
+/* ---------- 4. Phase A2: 船長戦への接続 ---------- */
+console.log('\n[4] Phase A2 の接続 (接舷 → 甲板戦 → フィナーレ)');
+{
+  const battleUiSrc = read('js/battle-ui.ts');
+  const battleCommandsSrc = read('js/battle-commands.ts');
+  const mazeSrc = read('js/maze-stage14-16.ts');
+
+  // 接舷フロー: 接舷できる決着は結果表示ではなく接舷演出へ
+  check('イベント入口は甲板戦接続つきで始める', shipSrc.includes('deckBattleOnBoarding: true'));
+  check('接舷できる決着は接舷演出へ分岐する', shipSrc.includes("st.deckBattleOnBoarding && (outcome === 'sunk' || outcome === 'timeoutBoarding')"));
+  check('接舷演出の長さが定義されている', shipSrc.includes('SHIP_BOARDING_DURATION_MS'));
+  check('接舷演出はスキップできる', shipSrc.includes("if (st.phase === 'boarding') { startDeckBattle(st); return; }"));
+  check('接舷中は敵の反撃が止まる', shipSrc.includes("st.phase === 'aim' || st.phase === 'ring' || st.phase === 'flight'"));
+  // 二重付与の防止: finishShipBattle 本体は記録を付けない (記録は決着時の1か所だけ)
+  const finishBody = shipSrc.slice(shipSrc.indexOf('function finishShipBattle'), shipSrc.indexOf('function showShipBattleResult'));
+  check('finishShipBattle は記録を付けない (甲板戦の決着まで遅らせる)', finishBody.length > 0 && !finishBody.includes('recordShipBattleResult'));
+  check('結果表示 (A1経路) は記録を付ける', shipSrc.includes('function showShipBattleResult'));
+  check('勝利時はフィナーレ側で記録を付ける', shipSrc.includes('function shipBattleDeckFinaleNext') && shipSrc.includes('getShip101RunSummary'));
+  check('敗北・中断時は後片付けで記録を付ける', shipSrc.includes('function shipBattleDeckBattleCleanup'));
+
+  // 甲板戦の開始: 成績の受け渡しと文脈の切り替え
+  check('大砲の成績を換算して追跡へ渡す', shipSrc.includes('beginShip101RunFromShipBattle(params.defeats, params.damageTaken)'));
+  check('甲板戦の間だけ文脈を101のボスアリーナへ切り替える', shipSrc.includes("applyShipStageContext(101, 'bossArena')"));
+  check('船長は既存の ENEMY_TYPES から作る', shipSrc.includes('buildShipBattleCaptainEnemy') && shipSrc.includes("'カビカビ船長'"));
+  check('甲板戦は既存の startBattle で始める', shipSrc.includes('(window as any).startBattle(enemy)'));
+  check('船バトル側の公開関数がある', shipSrc.includes('(window as any).isShipBattleDeckBattle = isShipBattleDeckBattle')
+    && shipSrc.includes('(window as any).shipBattleDeckFinaleNext = shipBattleDeckFinaleNext')
+    && shipSrc.includes('(window as any).shipBattleDeckBattleCleanup = shipBattleDeckBattleCleanup'));
+
+  // 101 側の受け口
+  check('101側に追跡の受け口がある', mazeSrc.includes('function beginShip101RunFromShipBattle')
+    && mazeSrc.includes('(window as any).beginShip101RunFromShipBattle = beginShip101RunFromShipBattle'));
+  check('101側に追跡の後片付けと参照がある', mazeSrc.includes('function endShip101RunFromShipBattle')
+    && mazeSrc.includes('function getShip101RunSummary'));
+  check('フィナーレは従来どおり grantShip101RankRewards を使う', mazeSrc.includes('grantShip101RankRewards(firstClear)'));
+
+  // 戦闘側の接続
+  check('開幕斉射は船バトル経由では抑止される', battleUiSrc.includes("captainBarragePending = currentStageNo === 101")
+    && battleUiSrc.includes('isShipBattleDeckBattle'));
+  check('endBattle から甲板戦の後片付けが呼ばれる', battleUiSrc.includes('shipBattleDeckBattleCleanup'));
+  check('勝利時は同じフィナーレへ船バトル用の next で合流する', battleCommandsSrc.includes('isShipBattleDeckBattle')
+    && battleCommandsSrc.includes('runEventWreckFinale((window as any).shipBattleDeckFinaleNext)'));
+
+  // 追跡の受け渡しロジック (実物を実行)
+  const runState = { active: false, defeats: 0, damageTaken: 0, battleStartHp: new Map(), chestOpened: true };
+  const beginRun = loadActualFunction('js/maze-stage14-16.ts', 'beginShip101RunFromShipBattle', { ship101Run: runState, ship101Tracked: [{ ref: null }] });
+  beginRun.invoke(8, 450);
+  check('受け渡しで追跡が有効になる', beginRun.context.ship101Run.active === true);
+  check('受け渡しで撃破数相当が入る', beginRun.context.ship101Run.defeats === 8);
+  check('受け渡しで被ダメージ相当が入る', beginRun.context.ship101Run.damageTaken === 450);
+  check('受け渡しで宝箱は未開封扱い (初回の保証が効く)', beginRun.context.ship101Run.chestOpened === false);
+  check('受け渡しで甲板の追跡対象は混ざらない', Array.isArray(beginRun.context.ship101Tracked) && beginRun.context.ship101Tracked.length === 0);
+  const summary = loadActualFunction('js/maze-stage14-16.ts', 'getShip101RunSummary', { ship101Run: beginRun.context.ship101Run });
+  const sum = summary.invoke();
+  check('成績の参照が同じ値を返す', sum.active === true && sum.defeats === 8 && sum.damageTaken === 450);
+  const endRun = loadActualFunction('js/maze-stage14-16.ts', 'endShip101RunFromShipBattle', { ship101Run: beginRun.context.ship101Run });
+  endRun.invoke();
+  check('後片付けで追跡が無効になる', endRun.context.ship101Run.active === false);
+  // 受け渡した成績が、そのまま既存ランク式で報酬ランクになる (一本化)
+  const realRank2 = loadActualFunction('js/maze-stage14-16.ts', 'computeShip101Rank').invoke;
+  check('受け渡した成績 (8, 450) は既存式で A', realRank2(8, 450) === 'A');
+  check('受け渡した成績 (10, 0) は既存式で S', realRank2(10, 0) === 'S');
+}
+
 console.log(`\n[ship-battle] ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

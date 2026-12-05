@@ -739,13 +739,13 @@ function animate() {
         player.position.z - e.mesh.position.z
       );
       // 敵の正面の視界 cone + 壁チェック。壁越し・背後からは追跡しない。
-      const toPlayer = new THREE.Vector3(
-        player.position.x - e.mesh.position.x, 0,
-        player.position.z - e.mesh.position.z
-      );
-      const dirLen = toPlayer.length();
-      const facing = new THREE.Vector3(Math.sin(e.mesh.rotation.y), 0, Math.cos(e.mesh.rotation.y));
-      const inVisionCone = dirLen > 0.01 && facing.dot(toPlayer.clone().normalize()) >= (e.visionAngle || Math.cos(Math.PI * 0.34));
+      // 2026/12/05 性能対策: 毎フレーム敵ごとに Vector3 を3個確保していたのを、
+      // 成分ごとの計算に置き換えた (facing・正規化した toPlayer の内積と等価)。
+      const toPx = player.position.x - e.mesh.position.x;
+      const toPz = player.position.z - e.mesh.position.z;
+      const dirLen = Math.sqrt(toPx * toPx + toPz * toPz);
+      const inVisionCone = dirLen > 0.01 &&
+        (Math.sin(e.mesh.rotation.y) * toPx + Math.cos(e.mesh.rotation.y) * toPz) / dirLen >= (e.visionAngle || Math.cos(Math.PI * 0.34));
       // 2026/12/03 追加(dk): 天気による敵の視界(くもり=0.8倍、雨=0.9倍)。見つかりにくくなる。
       const weatherVisionMult = (typeof window.getWeatherVisionMult === 'function') ? window.getWeatherVisionMult() : 1;
       const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) * weatherVisionMult && inVisionCone && isLineOfSightClear(
@@ -789,26 +789,25 @@ function animate() {
         e.wanderTimer = 0; // 彺徨タイマーリセット
         // 2026/08/03 追加: 敵ごとのスピード差(chaseSpeedMult)を反映
         const speedMult = e.chaseSpeedMult || 1;
-        const dir = new THREE.Vector3(
-          player.position.x - e.mesh.position.x,
-          0,
-          player.position.z - e.mesh.position.z
-        );
-        if (dir.length() > 0.1) {
-          dir.normalize();
-          const enx = e.mesh.position.x + dir.x * CHASE_SPEED * speedMult * dt;
-          const enz = e.mesh.position.z + dir.z * CHASE_SPEED * speedMult * dt;
+        // 2026/12/05 性能対策: Vector3 の確保をやめ、成分計算に置き換えた (正規化した dir と等価)
+        const dirX = player.position.x - e.mesh.position.x;
+        const dirZ = player.position.z - e.mesh.position.z;
+        const dirLen = Math.sqrt(dirX * dirX + dirZ * dirZ);
+        if (dirLen > 0.1) {
+          const ndx = dirX / dirLen;
+          const ndz = dirZ / dirLen;
+          const enx = e.mesh.position.x + ndx * CHASE_SPEED * speedMult * dt;
+          const enz = e.mesh.position.z + ndz * CHASE_SPEED * speedMult * dt;
           if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz) && isLineOfSightClear(
             enx, enz, player.position.x, player.position.z
           )) {
             e.mesh.position.x = enx;
             e.mesh.position.z = enz;
           } else {
-            // 壁に当たったとき: 少し横に逃げて持って再追跡
-            const perp = new THREE.Vector3(-dir.z, 0, dir.x);
+            // 壁に当たったとき: 少し横に逃げて持って再追跡 (perp = (-ndz, ndx))
             const side = Math.random() < 0.5 ? 1 : -1;
-            const ex2  = e.mesh.position.x + perp.x * side * CHASE_SPEED * speedMult * dt;
-            const ez2  = e.mesh.position.z + perp.z * side * CHASE_SPEED * speedMult * dt;
+            const ex2  = e.mesh.position.x + (-ndz) * side * CHASE_SPEED * speedMult * dt;
+            const ez2  = e.mesh.position.z + ndx * side * CHASE_SPEED * speedMult * dt;
           if (!collidesWithWalls(ex2, ez2, 0.65) && isFieldPositionAllowed(ex2, ez2) && isLineOfSightClear(
             ex2, ez2, player.position.x, player.position.z
           )) {
@@ -816,7 +815,7 @@ function animate() {
               e.mesh.position.z = ez2;
             }
           }
-          e.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+          e.mesh.rotation.y = Math.atan2(ndx, ndz);
         }
       } else if (!e.isGuardBoss) {
         // === 彺徨モード: 従来通りにランダム彺徨 ===
@@ -831,21 +830,23 @@ function animate() {
             e.mesh.position.z + (Math.random() - 0.5) * 6
           );
         }
-        const dir = isFleeing
-          ? new THREE.Vector3(e.mesh.position.x - player.position.x, 0, e.mesh.position.z - player.position.z)
-          : new THREE.Vector3(e.wanderTarget.x - e.mesh.position.x, 0, e.wanderTarget.z - e.mesh.position.z);
-        if (dir.length() > 0.1) {
-          dir.normalize();
+        // 2026/12/05 性能対策: Vector3 の確保をやめ、成分計算に置き換えた (正規化した dir と等価)
+        const dirX = isFleeing ? e.mesh.position.x - player.position.x : e.wanderTarget.x - e.mesh.position.x;
+        const dirZ = isFleeing ? e.mesh.position.z - player.position.z : e.wanderTarget.z - e.mesh.position.z;
+        const dirLen = Math.sqrt(dirX * dirX + dirZ * dirZ);
+        if (dirLen > 0.1) {
+          const ndx = dirX / dirLen;
+          const ndz = dirZ / dirLen;
           const moveSpeed = isFleeing ? WANDER_SPEED * 1.55 * (e.fleeSpeedMult || 1) : WANDER_SPEED;
-          const enx = e.mesh.position.x + dir.x * moveSpeed * dt;
-          const enz = e.mesh.position.z + dir.z * moveSpeed * dt;
+          const enx = e.mesh.position.x + ndx * moveSpeed * dt;
+          const enz = e.mesh.position.z + ndz * moveSpeed * dt;
           if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz)) {
             e.mesh.position.x = enx;
             e.mesh.position.z = enz;
           } else {
             e.wanderTimer = 0; // 壁衝突 → 次フレームで新目標を選択
           }
-          e.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+          e.mesh.rotation.y = Math.atan2(ndx, ndz);
         }
       }
 
@@ -1070,6 +1071,9 @@ function getPlayerReferenceLevel() {
   return total / party.length;
 }
 
+// 2026/12/05 性能対策: 投影用の使い回しベクトル (updateEnemyLevelLabels 専用)
+const enemyLabelProjV = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+
 function updateEnemyLevelLabels() {
   if (!mapEnemyLabelsEl) return;
   const w = renderer.domElement.clientWidth  || window.innerWidth;
@@ -1081,7 +1085,7 @@ function updateEnemyLevelLabels() {
     if (!e.alive || typeof e.displayLevel !== 'number') continue;
 
     // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
-    const v = new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z);
+    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z);
     v.project(camera);
     if (v.z > 1) continue;
 
@@ -1092,13 +1096,25 @@ function updateEnemyLevelLabels() {
       mapEnemyLabelsEl.appendChild(label);
       mapEnemyLabelPool.push(label);
     }
-    label.style.display = 'block';
-    label.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
-    label.style.top  = `${(-v.y * 0.5 + 0.5) * h}px`;
-    label.textContent = `Lv.${e.displayLevel}`;
-    label.classList.remove('lv-higher', 'lv-lower');
-    if (e.displayLevel > playerLv + 0.4)      label.classList.add('lv-higher');
-    else if (e.displayLevel < playerLv - 0.4) label.classList.add('lv-lower');
+    // 2026/12/05 性能対策: 整数ピクセル・文言・クラスが前フレームと同じなら
+    // DOM への書き込みを省く (毎フレーム全ラベル書き換えによる再計算を避ける)。
+    const leftPx = Math.round((v.x * 0.5 + 0.5) * w);
+    const topPx = Math.round((-v.y * 0.5 + 0.5) * h);
+    const lvText = `Lv.${e.displayLevel}`;
+    const lvClass = e.displayLevel > playerLv + 0.4 ? 'lv-higher' : e.displayLevel < playerLv - 0.4 ? 'lv-lower' : '';
+    const writeKey = `${leftPx}|${topPx}|${lvText}|${lvClass}`;
+    const labelAny = label as any;
+    if (labelAny.__perfKey !== writeKey) {
+      labelAny.__perfKey = writeKey;
+      label.style.display = 'block';
+      label.style.left = `${leftPx}px`;
+      label.style.top = `${topPx}px`;
+      if (label.textContent !== lvText) label.textContent = lvText;
+      label.classList.remove('lv-higher', 'lv-lower');
+      if (lvClass) label.classList.add(lvClass);
+    } else if (label.style.display !== 'block') {
+      label.style.display = 'block';
+    }
     shown++;
   }
   // 余ったプール要素は非表示に

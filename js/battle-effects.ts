@@ -3332,10 +3332,15 @@ function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost
   let sparks = mesh.userData.emberSparks as any[] | undefined;
   if (!sparks) {
     const group = new THREE.Group();
+    // 2026/12/05 性能対策: 火の粉は全て同じ形・同じ大きさなので、ジオメトリを
+    // プール内で1個だけ作って共有する (従来は22個ぶん別々に生成していた)。
+    // 破棄はモデルごとの disposeModel の traverse で行われ、共有ジオメトリへの
+    // dispose の重複呼び出しは THREE 側で安全に処理される。
+    const sparkGeo = new THREE.OctahedronGeometry(0.05);
     sparks = [];
     for (let i = 0; i < EMBER_SPARK_MAX; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0 });
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), mat);
+      const m = new THREE.Mesh(sparkGeo, mat);
       const s: any = { m, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, seed: Math.random() * Math.PI * 2 };
       respawnEmberSpark(s, true);
       group.add(m);

@@ -91,6 +91,25 @@ function appearanceBuildModel(appearance: TrainerAppearance, gender: TrainerGend
       return slime;
     }
   }
+  // 2026/12/06 追加: ゴーレム型・おばけ型も、それぞれのモデルをプレビューする
+  if (appearancePreviewForm === 'golem' && typeof window.buildGolemHeroModel === 'function') {
+    const golem = window.buildGolemHeroModel({ colorIndex: appearancePreviewFormColor });
+    if (golem) {
+      if (typeof window.enhanceCharacterModel === 'function') {
+        window.enhanceCharacterModel(golem, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.3 });
+      }
+      return golem;
+    }
+  }
+  if (appearancePreviewForm === 'ghost' && typeof window.buildGhostHeroModel === 'function') {
+    const ghost = window.buildGhostHeroModel({ colorIndex: appearancePreviewFormColor });
+    if (ghost) {
+      if (typeof window.enhanceCharacterModel === 'function') {
+        window.enhanceCharacterModel(ghost, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.3 });
+      }
+      return ghost;
+    }
+  }
   const blocky = (appearancePreviewSkin && typeof window.buildBlockyHeroModel === 'function')
     ? window.buildBlockyHeroModel({ skin: appearancePreviewSkin }) : null;
   const model = blocky ?? buildTrainerModel({ clothed: true, appearance, gender });
@@ -269,6 +288,16 @@ function slimeFormThumbUrl(colorIndex: number): string {
   return getPortraitIconUrl(`heroform-slime-${colorIndex}`, () => (typeof window.buildSlimeHeroModel === 'function' ? window.buildSlimeHeroModel({ colorIndex }) : null)) || '';
 }
 
+/** ゴーレム型・おばけ型の体の色のサムネイル(アイコン撮影を流用) */
+function heroColorFormThumbUrl(form: string, colorIndex: number): string {
+  if (typeof getPortraitIconUrl !== 'function') return '';
+  const builder = form === 'golem' ? window.buildGolemHeroModel : window.buildGhostHeroModel;
+  return getPortraitIconUrl(`heroform-${form}-${colorIndex}`, () => (typeof builder === 'function' ? builder({ colorIndex }) : null)) || '';
+}
+
+/** 色選択フローの形態ごとの呼び名(色名+この言葉で選択中の表示を作る) */
+const HERO_COLOR_FORM_NOUN: Record<string, string> = { golem: 'ゴーレム', ghost: 'おばけ' };
+
 /* ---------------------------------------------------------
    選択画面
 --------------------------------------------------------- */
@@ -315,6 +344,16 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
       styleLabelEl: document.getElementById('appearance-style-label'),
       currentEl: document.getElementById('appearance-current-selection'),
     }, onDone);
+    return;
+  }
+  // 2026/12/06 追加: ゴーレム型・おばけ型も、体の色を選ぶ専用フローにする
+  if (currentForm === 'golem' || currentForm === 'ghost') {
+    openHeroColorFormChooser({
+      modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl,
+      genderLabelEl: document.getElementById('appearance-gender-label'),
+      styleLabelEl: document.getElementById('appearance-style-label'),
+      currentEl: document.getElementById('appearance-current-selection'),
+    }, onDone, currentForm);
     return;
   }
   appearancePreviewForm = 'human';
@@ -648,6 +687,119 @@ function openSlimeFormChooser(els: BlockyChooserEls, onDone: () => void): void {
     if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = slimeFormThumbUrl(colorIndex); }
     if (nameEl) nameEl.textContent = `選択中：${colors[colorIndex]!.name}スライム`;
     if (currentEl) currentEl.textContent = `選択中：${colors[colorIndex]!.name}スライム`;
+  };
+  requestAnimationFrame(startPreview);
+  applyToGame();
+
+  startBtn.onclick = () => {
+    appearanceStopPreview();
+    appearancePreviewForm = 'human';
+    modal.classList.remove('show');
+    modal.setAttribute('aria-hidden', 'true');
+    const done = appearancePendingDone;
+    appearancePendingDone = null;
+    if (done) done();
+  };
+}
+
+/* ---------------------------------------------------------
+   ゴーレム型・おばけ型の選択画面 (2026/12/06 追加: Phase 2/3)
+   ・スライム型の画面と同じ作りで、体の色(岩の色/もちの色)を並べる。
+     色表は models-trainer.ts の heroFormColors(形態ごとの表)を使う
+   ・保存値は TRAINER.form / TRAINER.formColor (save.ts)。
+     性別・かみがた・見た目(skin)の選択はこれらの形態には無い
+--------------------------------------------------------- */
+function openHeroColorFormChooser(els: BlockyChooserEls, onDone: () => void, form: string): void {
+  const { modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl, currentEl } = els;
+  const noun = HERO_COLOR_FORM_NOUN[form] || '';
+  const colors: { name: string; body: number; cheek: number }[] = (typeof window !== 'undefined' && typeof window.heroFormColors === 'function')
+    ? window.heroFormColors(form)
+    : [{ name: 'ふつう', body: 0xcccccc, cheek: 0xffffff }];
+  appearancePendingDone = onDone;
+  appearancePreviewSkin = null;
+  appearancePreviewForm = form;
+  let colorIndex: number = (typeof window.sanitizeHeroFormColor === 'function') ? window.sanitizeHeroFormColor(TRAINER.formColor, form) : 0;
+  appearancePreviewFormColor = colorIndex;
+  TRAINER.form = form;
+  TRAINER.formColor = colorIndex;
+
+  genderEl.hidden = true;
+  if (genderLabelEl) genderLabelEl.hidden = true;
+  if (styleLabelEl) styleLabelEl.textContent = '② 体の色をえらぶ';
+  optionsEl.classList.remove('skin-grid');
+
+  const playSelectSound = () => {
+    if (typeof SFX === 'undefined') return;
+    const fn = typeof SFX.cursor === 'function' ? SFX.cursor : SFX.menu;
+    if (typeof fn === 'function') fn();
+  };
+  const labelOf = (i: number) => `${colors[i]!.name}${noun}`;
+  const renderButtons = () => {
+    optionsEl.innerHTML = colors.map((c, i) => {
+      const url = heroColorFormThumbUrl(form, i);
+      const thumb = url ? `<img class="appearance-choice-thumb" src="${url}" alt="" draggable="false">` : `<span class="appearance-choice-thumb appearance-choice-thumb-empty" aria-hidden="true"></span>`;
+      return `<button class="appearance-choice ${i === colorIndex ? 'selected' : ''}" data-color="${i}" type="button" role="radio" aria-checked="${i === colorIndex}">
+        ${thumb}<span class="appearance-choice-copy"><strong>${labelOf(i)}</strong><small>この色を選ぶ</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+      </button>`;
+    }).join('');
+  };
+  const updatePreview = () => {
+    appearancePreviewFormColor = colorIndex;
+    const label = `選択中：${labelOf(colorIndex)}`;
+    if (nameEl) nameEl.textContent = label;
+    if (currentEl) currentEl.textContent = label;
+    if (appearancePreview) appearanceSetPreviewModel('short', 'boy');
+    else if (fallback) { fallback.src = heroColorFormThumbUrl(form, colorIndex); }
+  };
+  /** 選んだ色をゲーム本体(フィールド/島/アイコン)へ反映する */
+  const applyToGame = () => {
+    TRAINER.form = form;
+    TRAINER.formColor = colorIndex;
+    TRAINER._iconUrl = null;
+    TRAINER._portraitUrl = null;
+    if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+  };
+  const selectColor = (next: number) => {
+    if (next === colorIndex) return;
+    colorIndex = next;
+    playSelectSound();
+    optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice').forEach(el => {
+      const on = Number(el.dataset.color) === colorIndex;
+      el.classList.toggle('selected', on);
+      el.setAttribute('aria-checked', String(on));
+    });
+    updatePreview();
+    applyToGame();
+  };
+
+  optionsEl.onclick = (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('.appearance-choice');
+    if (btn && btn.dataset.color !== undefined) selectColor(Number(btn.dataset.color));
+  };
+  optionsEl.onkeydown = (ev) => {
+    const delta = (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') ? 1 : (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') ? -1 : 0;
+    if (!delta) return;
+    const buttons = Array.from(optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice'));
+    const cur = buttons.findIndex(b => b.classList.contains('selected'));
+    const next = buttons[appearanceStepIndex(cur < 0 ? 0 : cur, delta, buttons.length)];
+    if (!next || next.dataset.color === undefined) return;
+    ev.preventDefault();
+    selectColor(Number(next.dataset.color));
+    const focusTarget = optionsEl.querySelector<HTMLButtonElement>('.appearance-choice.selected');
+    if (focusTarget) focusTarget.focus();
+  };
+
+  renderButtons();
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden', 'false');
+
+  const startPreview = () => {
+    const ok = !!canvas && appearanceStartPreview(canvas, 'short', 'boy');
+    if (canvas) canvas.style.display = ok ? 'block' : 'none';
+    if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = heroColorFormThumbUrl(form, colorIndex); }
+    const label = `選択中：${labelOf(colorIndex)}`;
+    if (nameEl) nameEl.textContent = label;
+    if (currentEl) currentEl.textContent = label;
   };
   requestAnimationFrame(startPreview);
   applyToGame();

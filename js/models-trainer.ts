@@ -28,8 +28,8 @@ interface HeroFormDef {
 const HERO_FORMS: HeroFormDef[] = [
   { id: 'human', label: '人間型',   implemented: true,  unlockTypeName: null },
   { id: 'slime', label: 'スライム型', implemented: true,  unlockTypeName: 'いちごスライム' },
-  { id: 'golem', label: 'ゴーレム型', implemented: false, unlockTypeName: '干し柿ゴーレム' },
-  { id: 'ghost', label: 'おばけ型',  implemented: false, unlockTypeName: '大福おばけ' },
+  { id: 'golem', label: 'ゴーレム型', implemented: true,  unlockTypeName: '干し柿ゴーレム' },
+  { id: 'ghost', label: 'おばけ型',  implemented: true,  unlockTypeName: '大福おばけ' },
 ];
 
 /** スライム型の体の色(formColor のインデックスに対応) */
@@ -42,7 +42,17 @@ const HERO_SLIME_COLORS: { name: string; body: number; cheek: number }[] = [
   { name: 'チョコ',   body: 0x7a4a28, cheek: 0xffb0a0 },
 ];
 
-/** おばけ型の体の色(もちの色)。形態の実装は Phase 3 だが、色表と保存の受け皿は先に用意する */
+/** ゴーレム型の体の色(岩の色)。cheek は柿霜(白い粉)の色として使う */
+const HERO_GOLEM_COLORS: { name: string; body: number; cheek: number }[] = [
+  { name: 'かき',     body: 0xb5651d, cheek: 0xf0ead8 },
+  { name: 'いわ',     body: 0x8a8378, cheek: 0xe8e4da },
+  { name: 'すな',     body: 0xc9a86a, cheek: 0xf5ecd4 },
+  { name: 'こけ',     body: 0x7a8a4a, cheek: 0xe4ecd0 },
+  { name: 'ようがん', body: 0x9a4a3a, cheek: 0xf0d8c8 },
+  { name: 'あおいわ', body: 0x6a7a8a, cheek: 0xdce8f0 },
+];
+
+/** おばけ型の体の色(もちの色)。 */
 const HERO_GHOST_COLORS: { name: string; body: number; cheek: number }[] = [
   { name: 'しろもち', body: 0xede0c8, cheek: 0xffb0c0 },
   { name: 'さくら',   body: 0xf7c8d4, cheek: 0xff9ab0 },
@@ -62,7 +72,10 @@ function sanitizeHeroForm(v: unknown): HeroFormId {
 
 /** その形態の体の色の表(人間型はスライムの表を返すが使われない) */
 function heroFormColors(form: unknown): { name: string; body: number; cheek: number }[] {
-  return sanitizeHeroForm(form) === 'ghost' ? HERO_GHOST_COLORS : HERO_SLIME_COLORS;
+  const id = sanitizeHeroForm(form);
+  if (id === 'ghost') return HERO_GHOST_COLORS;
+  if (id === 'golem') return HERO_GOLEM_COLORS;
+  return HERO_SLIME_COLORS;
 }
 
 /** 体の色の保存値を、その形態の色数の範囲内の整数に直す */
@@ -125,10 +138,26 @@ function checkHeroFormUnlocks(): void {
  * (黙って反映しないと「バグで装備が見えない」と思われてしまうため)。
  */
 function getHeroFormEquipLookLabel(part: string, rarity: number, fighter: any): string {
-  if (fighter && fighter.isTrainer && sanitizeHeroForm(fighter.form) === 'slime') {
-    if (part === '服') return 'からだの 色と つやが かわるよ';
-    if (part === '足') return 'スライムは あしがないので 見た目は そのまま（こうかは ちゃんと つくよ）';
-    return '';
+  if (fighter && fighter.isTrainer) {
+    const form = sanitizeHeroForm(fighter.form);
+    if (form === 'slime') {
+      if (part === '服') return 'からだの 色と つやが かわるよ';
+      if (part === '足') return 'スライムは あしがないので 見た目は そのまま（こうかは ちゃんと つくよ）';
+      return '';
+    }
+    // 2026/12/06 追加 (Phase 3): おばけ型は服・足のメッシュを出さない (スライム型と同じ代替表現)。
+    // 頭は帽子がそのまま乗るので注記なし。委譲すると Blocky 用の服の名前が返ってしまうため、ここで確定させる。
+    if (form === 'ghost') {
+      if (part === '服') return 'からだの 色と つやが かわるよ';
+      if (part === '足') return 'おばけは あしがないので 見た目は そのまま（こうかは ちゃんと つくよ）';
+      return '';
+    }
+    // 2026/12/06 追加 (Phase 2): ゴーレム型は頭・服のメッシュがそのまま付く (注記なし)。
+    // 足だけはブーツではなく足元の金属バンドで表すので、その旨を出す。
+    if (form === 'golem') {
+      if (part === '足') return '足もとに 金属のバンドが つくよ';
+      return '';
+    }
   }
   if (typeof window !== 'undefined' && typeof (window as any).getBlockyEquipLookLabel === 'function') {
     return (window as any).getBlockyEquipLookLabel(part, rarity) || '';
@@ -138,6 +167,12 @@ function getHeroFormEquipLookLabel(part: string, rarity: number, fighter: any): 
 
 /** スライム型の釣り竿の持ち位置(体の右横) */
 const SLIME_HERO_ROD_POS = { x: 0.52, y: 0.42, z: 0.3 };
+
+/** ゴーレム型の釣り竿の持ち位置(右の岩の拳のあたり) */
+const GOLEM_HERO_ROD_POS = { x: 0.6, y: 0.58, z: 0.28 };
+
+/** おばけ型の釣り竿の持ち位置(右の小さな腕のあたり。浮遊ぶん少し高め) */
+const GHOST_HERO_ROD_POS = { x: 0.55, y: 0.52, z: 0.3 };
 
 /**
  * スライム型の主人公モデル (2026/12/05 追加)
@@ -260,15 +295,295 @@ function buildSlimeHeroModel(opts?: { colorIndex?: number }): any {
 }
 
 /**
+ * ゴーレム型の主人公モデル (2026/12/06 追加: Phase 2)
+ * 干し柿ゴーレム(buildDriedPersimmonGolem)の造形(低ポリ岩ボディ+柿霜+へた+
+ * 吊るし紐)を主人公用に転用し、太い岩の腕2本(armL/armR)を持たせた。
+ * 腕があるので、宝箱開け・釣り竿・戦闘の腕モーションなど armR/armL 前提の
+ * 既存演出がそのまま生きる。脚はなし(歩行は専用の重い上下動で表す)。
+ * 体の色(岩の色)を選べる。柿霜の粒は再生成で見た目が変わらないよう固定配置。
+ * 部品契約: head/headGroup は体と顔をまとめるグループ、目は暗色の球ペア、
+ * equipTintMaterials に体(main)と腕(alt)をタグ付けする。
+ */
+function buildGolemHeroModel(opts?: { colorIndex?: number }): any {
+  const colorIndex = sanitizeHeroFormColor(opts?.colorIndex, 'golem');
+  const colorDef = HERO_GOLEM_COLORS[colorIndex]!;
+  const g = new THREE.Group();
+
+  // 足元ソフトシャドウ (buildSlimeHeroModel と同じ作法)
+  const shadowMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.52, 20),
+    new THREE.MeshBasicMaterial({ color: 0x1a1520, transparent: true, opacity: 0.22, depthWrite: false })
+  );
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.set(0, 0.015, 0.02);
+  g.add(shadowMesh);
+
+  // 体・顔・腕をまとめるグループ (歩行の上下動はこのグループごと動かす)
+  const bodyGroup = new THREE.Group();
+  g.add(bodyGroup);
+
+  // 体 (ゴツゴツした低ポリの岩。干し柿ゴーレムの二十面体を主人公サイズに)
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorDef.body, flatShading: true, roughness: 0.95, metalness: 0.02 });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), bodyMat);
+  body.scale.set(1, 1.35, 1);
+  body.position.y = 0.72;
+  body.rotation.y = 0.4;
+  body.castShadow = true;
+  bodyGroup.add(body);
+
+  // 柿霜 (白い粉の結晶)。主人公は再生成のたびに見た目が変わらないよう固定の並びにする
+  const frostMat = new THREE.MeshStandardMaterial({ color: colorDef.cheek, flatShading: true, roughness: 0.9 });
+  const frostSpots: [number, number][] = [
+    [0.3, 0.55], [1.2, 0.8], [2.2, 0.5], [3.1, 0.9], [4.0, 0.6], [5.1, 0.85], [5.9, 0.45],
+    [0.8, 1.15], [1.9, 1.25], [2.8, 1.1], [3.9, 1.2], [4.7, 1.05], [5.6, 1.3], [0.1, 1.35],
+  ];
+  frostSpots.forEach(([theta, phi]) => {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 5, 5), frostMat);
+    dot.position.set(
+      Math.sin(phi) * Math.cos(theta) * 0.5 * 1.03,
+      0.72 + Math.cos(phi) * 0.675 * 1.03,
+      Math.sin(phi) * Math.sin(theta) * 0.5 * 1.03
+    );
+    (dot as any).userData.isFoodHeroAccessory = true; // 帽子のアンカー算出(頭頂)から除外する
+    bodyGroup.add(dot);
+  });
+
+  // へたの茎・4枚葉・吊るし紐 (干し柿のしるし)。帽子のアンカー算出からは除外し、
+  // 帽子は岩のてっぺんに乗せる
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.24, 6), stemMat);
+  stem.position.y = 1.47;
+  stem.castShadow = true;
+  (stem as any).userData.isFoodHeroAccessory = true;
+  bodyGroup.add(stem);
+  const calyxMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  for (let i = 0; i < 4; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.05, 4), calyxMat);
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    leaf.position.set(Math.cos(angle) * 0.16, 1.38, Math.sin(angle) * 0.16);
+    leaf.rotation.x = Math.PI / 2;
+    leaf.rotation.z = angle;
+    (leaf as any).userData.isFoodHeroAccessory = true;
+    bodyGroup.add(leaf);
+  }
+  const stringMat = new THREE.MeshStandardMaterial({ color: 0xe8d8b0, roughness: 0.9 });
+  const stringLoop = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.015, 6, 10), stringMat);
+  stringLoop.position.y = 1.64;
+  stringLoop.rotation.x = Math.PI / 2;
+  (stringLoop as any).userData.isFoodHeroAccessory = true;
+  bodyGroup.add(stringLoop);
+
+  // 目 (暗色の球ペア: 共通基盤がまばたき・表情の対象として自動検出する)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a10 });
+  [-0.16, 0.16].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
+    eye.position.set(ex, 0.9, 0.44);
+    bodyGroup.add(eye);
+  });
+
+  // 口 (素朴な小さな笑口)
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.05, 0.013, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x4a2a12 })
+  );
+  mouth.position.set(0, 0.74, 0.45);
+  mouth.rotation.x = Math.PI;
+  bodyGroup.add(mouth);
+
+  // 太い岩の腕 (肩を支点にするグループ。戦闘・宝箱などの手続きモーションが回す)
+  const armMat = new THREE.MeshStandardMaterial({ color: colorDef.body, flatShading: true, roughness: 1, metalness: 0.02 });
+  const makeArm = (side: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.5, 1.05, 0);
+    const upper = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), armMat);
+    upper.scale.set(1, 1.35, 1);
+    upper.position.set(side * 0.05, -0.2, 0);
+    upper.castShadow = true;
+    arm.add(upper);
+    const fist = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), armMat);
+    fist.position.set(side * 0.07, -0.52, 0.02);
+    fist.castShadow = true;
+    arm.add(fist);
+    arm.rotation.z = side * 0.1;
+    bodyGroup.add(arm);
+    return arm;
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
+
+  // 部品契約 (呼び出し側はこの userData で分岐・ガードしている)
+  g.userData.head = body;
+  g.userData.headGroup = bodyGroup;
+  g.userData.armL = armL;
+  g.userData.armR = armR;
+  g.userData.heroForm = 'golem';
+  g.userData.heroFormColorIndex = colorIndex;
+  g.userData.golemBody = body;
+  g.userData.golemBodyGroup = bodyGroup;
+  g.userData.shadow = shadowMesh;
+  g.userData.walkPhase = 0;
+  g.userData.equipScarfFrac = 0.74; // マフラー(服メッシュ)の高さ: 肩のあたり
+  g.userData.equipTintMaterials = { main: bodyMat, alt: armMat }; // 装備ティアで岩の色が変わる
+  return g;
+}
+
+/** おばけ型の浮遊の高さ(足元の基準)。歩行分岐はこの高さを中心にふわりと上下する */
+const GHOST_HERO_FLOAT_BASE = 0.14;
+
+/**
+ * おばけ型の主人公モデル (2026/12/06 追加: Phase 3)
+ * 大福おばけ(buildDaifukuGhost)の造形(もち球体+つまみ+桜の葉+きなこ粉+
+ * ほっぺ+内蔵の腕)を主人公用に転用し、体の色(もちの色)を選べるようにした。
+ * 脚なし・浮遊系。腕は元モデルと同じく userData.armL/armR に登録する
+ * (ensureModelArmNodes が重ねて付けないための決まり)。
+ * きなこ粉は再生成で見た目が変わらないよう固定配置にする。
+ * 部品契約: head/headGroup は体を包むグループ、目は暗色の球ペア、
+ * equipTintMaterials に体をタグ付けし、服の装備は体の色・つやの変化で表す。
+ */
+function buildGhostHeroModel(opts?: { colorIndex?: number }): any {
+  const colorIndex = sanitizeHeroFormColor(opts?.colorIndex, 'ghost');
+  const colorDef = HERO_GHOST_COLORS[colorIndex]!;
+  const g = new THREE.Group();
+
+  // 足元ソフトシャドウ (浮いていても影は地面に残す)
+  const shadowMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.44, 20),
+    new THREE.MeshBasicMaterial({ color: 0x1a1520, transparent: true, opacity: 0.2, depthWrite: false })
+  );
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.set(0, 0.015, 0.02);
+  g.add(shadowMesh);
+
+  // 体と顔をまとめるグループ (浮遊の上下動はこのグループごと動かす)
+  const bodyGroup = new THREE.Group();
+  bodyGroup.position.y = GHOST_HERO_FLOAT_BASE;
+  g.add(bodyGroup);
+
+  // 体 (もちの球体。大福おばけと同じく視認性のための縁取りつき)
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorDef.body, flatShading: true, roughness: 0.9 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 14, 10), bodyMat);
+  body.scale.set(1.05, 0.95, 1.05);
+  body.position.y = 0.55;
+  body.castShadow = true;
+  bodyGroup.add(body);
+  if (typeof addOutline === 'function') bodyGroup.add(addOutline(body));
+
+  // てっぺんのつまみ (大福らしいひねり)。帽子のアンカー算出からは除外する
+  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 6), bodyMat);
+  knot.position.set(0, 1.05, 0);
+  (knot as any).userData.isFoodHeroAccessory = true;
+  bodyGroup.add(knot);
+
+  // きなこ粉 (固定の並びにする)
+  const kinakoMat = new THREE.MeshStandardMaterial({ color: 0xe0c078, flatShading: true });
+  const kinakoSpots: [number, number][] = [
+    [-0.5, 0.5], [0.4, 0.7], [-0.2, 0.95], [0.7, 0.45], [-0.8, 0.8],
+    [0.1, 0.6], [0.9, 1.0], [-0.6, 1.1], [0.3, 1.15], [-0.1, 0.4],
+  ];
+  kinakoSpots.forEach(([theta, phi]) => {
+    const sx = Math.sin(phi) * Math.sin(theta);
+    const sy = Math.cos(phi);
+    const sz = Math.sin(phi) * Math.cos(theta);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.028, 5, 5), kinakoMat);
+    dot.position.set(sx * 0.609, 0.55 + sy * 0.551, sz * 0.609);
+    (dot as any).userData.isFoodHeroAccessory = true;
+    bodyGroup.add(dot);
+  });
+
+  // 目 (暗色の球ペア: 共通基盤がまばたき・表情の対象として自動検出する)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  [-0.15, 0.15].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.58, 0.6);
+    bodyGroup.add(eye);
+  });
+
+  // 口
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.06, 0.016, 6, 10, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xc8a878 })
+  );
+  mouth.position.set(0, 0.44, 0.6);
+  mouth.rotation.z = Math.PI;
+  bodyGroup.add(mouth);
+
+  // 桜の葉 (大福のしるし)。帽子のアンカー算出からは除外する
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4a8a3a, flatShading: true, roughness: 0.7 });
+  const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 4), leafMat);
+  leaf.scale.set(1, 1, 0.35);
+  leaf.position.set(0.17, 1.08, 0.03);
+  leaf.rotation.z = -0.55;
+  leaf.rotation.x = 0.15;
+  leaf.castShadow = true;
+  (leaf as any).userData.isFoodHeroAccessory = true;
+  bodyGroup.add(leaf);
+
+  // ほっぺ (色表の cheek を使う)
+  const cheekMat = new THREE.MeshBasicMaterial({ color: colorDef.cheek, transparent: true, opacity: 0.6 });
+  [-0.3, 0.3].forEach((cx, idx) => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.055, 10), cheekMat);
+    cheek.position.set(cx, 0.5, 0.54);
+    cheek.rotation.y = idx === 0 ? -0.55 : 0.55;
+    bodyGroup.add(cheek);
+  });
+
+  // もちのしわ (下の方に1本)
+  const fold = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.018, 6, 20),
+    new THREE.MeshStandardMaterial({ color: 0xd8c8a8, flatShading: true, transparent: true, opacity: 0.55 })
+  );
+  fold.rotation.x = Math.PI / 2;
+  fold.position.y = 0.32;
+  bodyGroup.add(fold);
+
+  // ゆらゆら揺れる小さな腕 (元モデルと同じ形。userData に登録する)
+  const builtInArms: any[] = [];
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), bodyMat);
+    arm.scale.set(1, 1.2, 0.75);
+    arm.position.set(side * 0.55, 0.42, 0.05);
+    arm.rotation.z = side * -0.5;
+    arm.castShadow = true;
+    bodyGroup.add(arm);
+    builtInArms.push(arm);
+  });
+
+  // 部品契約 (呼び出し側はこの userData で分岐・ガードしている)
+  g.userData.head = body;
+  g.userData.headGroup = bodyGroup;
+  g.userData.armL = builtInArms[0];
+  g.userData.armR = builtInArms[1];
+  g.userData.heroForm = 'ghost';
+  g.userData.heroFormColorIndex = colorIndex;
+  g.userData.ghostBody = body;
+  g.userData.ghostBodyGroup = bodyGroup;
+  g.userData.ghostFloatBase = GHOST_HERO_FLOAT_BASE;
+  g.userData.shadow = shadowMesh;
+  g.userData.walkPhase = 0;
+  g.userData.equipScarfFrac = 0.6; // マフラーは出さないが、スライム型と同様に申告しておく
+  g.userData.equipTintMaterials = { main: bodyMat }; // 服の装備レベルで体の色が変わる(装備ポリシーの代替表現)
+  return g;
+}
+
+/**
  * 主人公モデルの生成入口 (2026/12/05 追加: 形態分岐をここ1本に集約する)
  * 人間型と未実装の形態は、従来どおり「3Dモデル(Blocky) → 手続き人間」の順。
  * 既存の人間型の見た目は従来と完全に同じ引数で生成する。
  */
 function buildHeroModel(fighter: any): any {
   const form = sanitizeHeroForm(fighter && fighter.form);
-  if (form === 'slime' && heroFormDef(form).implemented) {
-    const slime = buildSlimeHeroModel({ colorIndex: sanitizeHeroFormColor(fighter && fighter.formColor, 'slime') });
-    if (slime) return slime;
+  if (heroFormDef(form).implemented) {
+    const colorIndex = sanitizeHeroFormColor(fighter && fighter.formColor, form);
+    if (form === 'slime') {
+      const slime = buildSlimeHeroModel({ colorIndex });
+      if (slime) return slime;
+    } else if (form === 'golem') {
+      const golem = buildGolemHeroModel({ colorIndex });
+      if (golem) return golem;
+    } else if (form === 'ghost') {
+      const ghost = buildGhostHeroModel({ colorIndex });
+      if (ghost) return ghost;
+    }
   }
   const blocky = (typeof window !== 'undefined' && typeof (window as any).buildBlockyHeroModel === 'function')
     ? (window as any).buildBlockyHeroModel({ fighter }) : null;
@@ -284,16 +599,22 @@ function buildHeroModel(fighter: any): any {
 if (typeof window !== 'undefined') {
   (window as any).buildHeroModel = buildHeroModel;
   (window as any).buildSlimeHeroModel = buildSlimeHeroModel;
+  (window as any).buildGolemHeroModel = buildGolemHeroModel;
+  (window as any).buildGhostHeroModel = buildGhostHeroModel;
   (window as any).sanitizeHeroForm = sanitizeHeroForm;
   (window as any).sanitizeHeroFormColor = sanitizeHeroFormColor;
   (window as any).heroFormDef = heroFormDef;
+  (window as any).heroFormColors = heroFormColors;
   (window as any).HERO_FORMS = HERO_FORMS;
   (window as any).HERO_SLIME_COLORS = HERO_SLIME_COLORS;
+  (window as any).HERO_GOLEM_COLORS = HERO_GOLEM_COLORS;
   (window as any).HERO_GHOST_COLORS = HERO_GHOST_COLORS;
   (window as any).isHeroFormUnlocked = isHeroFormUnlocked;
   (window as any).checkHeroFormUnlocks = checkHeroFormUnlocks;
   (window as any).getHeroFormEquipLookLabel = getHeroFormEquipLookLabel;
   (window as any).SLIME_HERO_ROD_POS = SLIME_HERO_ROD_POS;
+  (window as any).GOLEM_HERO_ROD_POS = GOLEM_HERO_ROD_POS;
+  (window as any).GHOST_HERO_ROD_POS = GHOST_HERO_ROD_POS;
 }
 
 /* ---------------------------------------------------------
@@ -370,6 +691,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     'blinkEyes', 'openEyes', 'headGroup', 'head', 'armL', 'armR', 'legL', 'legR', 'mouth', 'setBlink', 'shadow', 'walkPhase',
     'blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso', 'blockyParts', 'blockySkin',
     'heroForm', 'heroFormColorIndex', 'slimeBody', 'slimeBodyGroup',
+    'golemBody', 'golemBodyGroup', 'ghostBody', 'ghostBodyGroup', 'ghostFloatBase',
   ];
   staleKeys.forEach((k) => { if (!(k in fresh.userData)) delete mergedUserData[k]; });
   targetGroup.userData = mergedUserData;
@@ -379,6 +701,8 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     if (!rodChild.userData.defaultRodPos) rodChild.userData.defaultRodPos = rodChild.position.clone();
     if (blockyFresh && window.BLOCKY_HERO_ROD_POS) rodChild.position.set(window.BLOCKY_HERO_ROD_POS.x, window.BLOCKY_HERO_ROD_POS.y, window.BLOCKY_HERO_ROD_POS.z);
     else if (fresh && fresh.userData && fresh.userData.heroForm === 'slime') rodChild.position.set(SLIME_HERO_ROD_POS.x, SLIME_HERO_ROD_POS.y, SLIME_HERO_ROD_POS.z);
+    else if (fresh && fresh.userData && fresh.userData.heroForm === 'golem') rodChild.position.set(GOLEM_HERO_ROD_POS.x, GOLEM_HERO_ROD_POS.y, GOLEM_HERO_ROD_POS.z);
+    else if (fresh && fresh.userData && fresh.userData.heroForm === 'ghost') rodChild.position.set(GHOST_HERO_ROD_POS.x, GHOST_HERO_ROD_POS.y, GHOST_HERO_ROD_POS.z);
     else rodChild.position.copy(rodChild.userData.defaultRodPos);
   }
   // 見た目(絵)の差し替えは、部品を移す前の fresh に対して始まっているため、部品を受け取った targetGroup にもう一度かける
@@ -1883,11 +2207,80 @@ function updateSlimeHeroWalk(group: any, dt: number, moving: boolean) {
   }
 }
 
+/**
+ * ゴーレム型の歩行 (2026/12/06 追加: Phase 2): 脚が無いので、重い上下動
+ * (踏みしめるたびに体が沈む)+わずかな前傾と、太い腕のゆっくりした振りで
+ * 重さを表す。腕は肩支点のグループなので rotation.x で振れる。
+ */
+function updateGolemHeroWalk(group: any, dt: number, moving: boolean) {
+  const u = group.userData;
+  const bodyGroup = u.golemBodyGroup;
+  if (!bodyGroup) return;
+  const exhausted = u.dashExhaustionUntil > performance.now();
+  const k = Math.min(1, dt * 8);
+  if (moving) {
+    u.walkPhase = (u.walkPhase || 0) + dt * 6.2; // スライム(10)より遅く、重く
+    const stomp = Math.abs(Math.sin(u.walkPhase));
+    bodyGroup.position.y = -stomp * 0.04;
+    bodyGroup.rotation.x = 0.055 + stomp * 0.015; // わずかな前傾
+    if (u.armL) u.armL.rotation.x = Math.sin(u.walkPhase) * 0.3;
+    if (u.armR) u.armR.rotation.x = -Math.sin(u.walkPhase) * 0.3;
+  } else {
+    bodyGroup.position.y += (0 - bodyGroup.position.y) * k;
+    bodyGroup.rotation.x += (0 - bodyGroup.rotation.x) * k;
+    if (u.armL) u.armL.rotation.x += (0 - u.armL.rotation.x) * k;
+    if (u.armR) u.armR.rotation.x += (0 - u.armR.rotation.x) * k;
+  }
+  if (exhausted) {
+    group.rotation.z = Math.sin(performance.now() * 0.009) * 0.02;
+    if (u.armL) u.armL.rotation.x = 0.28;
+    if (u.armR) u.armR.rotation.x = 0.28;
+  }
+}
+
+/**
+ * おばけ型の歩行 (2026/12/06 追加: Phase 3): 脚が無く浮いているので、
+ * 常時ふわりと浮き沈みし、移動中は上下動が少し大きくなって体がわずかに
+ * 傾く。腕は元モデルの「ゆらゆら揺れる腕」の作法で、rotation.z を
+ * 基準角度(∓0.5)のまわりに小さく揺らす。
+ */
+function updateGhostHeroWalk(group: any, dt: number, moving: boolean) {
+  const u = group.userData;
+  const bodyGroup = u.ghostBodyGroup;
+  if (!bodyGroup) return;
+  const base = typeof u.ghostFloatBase === 'number' ? u.ghostFloatBase : 0.14;
+  const t = performance.now() * 0.0016;
+  const floatY = Math.sin(t * 1.7) * 0.04;
+  if (moving) {
+    u.walkPhase = (u.walkPhase || 0) + dt * 7;
+    bodyGroup.position.y = base + floatY + Math.abs(Math.sin(u.walkPhase)) * 0.035;
+    bodyGroup.rotation.z = Math.sin(u.walkPhase * 0.5) * 0.035;
+  } else {
+    bodyGroup.position.y = base + floatY;
+    bodyGroup.rotation.z = Math.sin(t * 1.3) * 0.02;
+  }
+  const sway = Math.sin(t * 2.2) * 0.13;
+  if (u.armL) u.armL.rotation.z = 0.5 + sway;
+  if (u.armR) u.armR.rotation.z = -0.5 + sway;
+  if (u.dashExhaustionUntil > performance.now()) {
+    bodyGroup.position.y = base - 0.05 + Math.sin(t * 1.7) * 0.02; // 疲れると少し沈む
+  }
+}
+
 function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   if (group?.userData?.fieldHealMotionUntil > performance.now()) return;
   // 2026/12/05 追加: スライム型は手足が無いので、専用の上下動+スカッシュで歩く
   if (group && group.userData && group.userData.heroForm === 'slime') {
     updateSlimeHeroWalk(group, dt, moving);
+    return;
+  }
+  // 2026/12/06 追加: ゴーレム型は重い上下動+腕の振り、おばけ型は浮遊の上下動で歩く
+  if (group && group.userData && group.userData.heroForm === 'golem') {
+    updateGolemHeroWalk(group, dt, moving);
+    return;
+  }
+  if (group && group.userData && group.userData.heroForm === 'ghost') {
+    updateGhostHeroWalk(group, dt, moving);
     return;
   }
   // 2026/11/12 追加: 3Dモデルの主人公は、歩く/待機の動きを切り替えるだけ(手足は動きのデータが動かす)

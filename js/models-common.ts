@@ -1018,6 +1018,27 @@ function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
  * @param {THREE.Object3D} model
  * @param {object} fighter - equips.頭 / equips.服 を参照する
  */
+/**
+ * ゴーレム型の足装備の代替表現 (2026/12/06 追加: Phase 2): ブーツは出さず、
+ * 体の下端に金属の足輪バンドを付ける。色はブーツの接頭語バリエーション
+ * (てつの→鉄色、きんの→金色…)をそのまま流用する。
+ */
+function createGolemFootBandMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base') {
+  const g = new THREE.Group();
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x7a6a55, flatShading: true, roughness: 0.42, metalness: 0.55 });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.05, 8, 22), bandMat);
+  band.rotation.x = Math.PI / 2;
+  g.add(band);
+  // 正面の留め具 (小さな岩型の飾り)
+  const studMat = new THREE.MeshStandardMaterial({ color: 0x5b4a35, flatShading: true, roughness: 0.35, metalness: 0.6 });
+  const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), studMat);
+  stud.position.set(0, 0, 0.4);
+  g.add(stud);
+  g.userData.equipVariantMats = { primary: bandMat, secondary: studMat };
+  applyEquipVariant(g, 'boots', rarity, variantKey);
+  return finishEquipmentMesh(g, 'boots', rarity);
+}
+
 function attachEquipmentVisuals(model: any, fighter: Fighter) {
   if (!fighter || !fighter.equips) return;
   const headItem  = fighter.equips['頭'];
@@ -1088,8 +1109,13 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   // (出すと、円すい形のマントが脚にかぶさってスカートのように見えた)。帽子とオーラは従来どおり
   // 2026/12/05 追加: スライム型の主人公も、服・足のメッシュは出さない(脚が無く、体の形に合わない)。
   // 服は代わりに「体の色・つやの変化」で表す(色は applyEquipTierTint が equipTintMaterials 経由で変える)。
+  // 2026/12/06 追加: おばけ型(Phase 3)もスライム型と同じ扱い(脚が無く浮いているため)。
+  // ゴーレム型(Phase 2)は服のメッシュはそのまま出し、足だけブーツの代わりに金属バンドを付ける。
   const isSlimeHero = model.userData.heroForm === 'slime';
-  if (scarfItem && !model.userData.isBlockyHero && !isSlimeHero) {
+  const isGhostHero = model.userData.heroForm === 'ghost';
+  const isGolemHero = model.userData.heroForm === 'golem';
+  const noClothMesh = isSlimeHero || isGhostHero;
+  if (scarfItem && !model.userData.isBlockyHero && !noClothMesh) {
     const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(scarfItem.name));
     scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
     // 首の高さはモデルごとに違う(主人公の3Dモデルは首が低い)。モデルが equipScarfFrac を持っていればそれを使う
@@ -1097,18 +1123,30 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     scarf.position.set(centerX, box.min.y + headHeight * scarfFrac, centerZ);
     model.add(scarf);
   }
-  if (bootsItem && !model.userData.isBlockyHero && !isSlimeHero) {
-    const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
-    boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
-    boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
-    model.add(boots);
+  if (bootsItem && !model.userData.isBlockyHero && !noClothMesh) {
+    if (isGolemHero) {
+      const band = createGolemFootBandMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
+      band.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
+      band.position.set(centerX, box.min.y + 0.1, centerZ);
+      model.add(band);
+    } else {
+      const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
+      boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
+      boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
+      model.add(boots);
+    }
   }
   // 2026/12/05 追加: スライム型は服の装備で体のつやが増す(レア度が高いほど つやつや)。
   // 色の変化は下の applyEquipTierTint(体のマテリアルをタグ付け済み)が担当する。
-  if (isSlimeHero && scarfItem) {
+  // 2026/12/06 追加: おばけ型も同じ代替表現(もちのつや)。基準の roughness が違うので形態ごとに持つ。
+  if (noClothMesh && scarfItem) {
     const bodyMat = model.userData.equipTintMaterials && model.userData.equipTintMaterials.main;
     if (bodyMat && typeof bodyMat.roughness === 'number') {
-      bodyMat.roughness = Math.max(0.16, 0.38 - ((scarfItem.rarity || 1) - 1) * 0.05);
+      if (isGhostHero) {
+        bodyMat.roughness = Math.max(0.5, 0.9 - ((scarfItem.rarity || 1) - 1) * 0.09);
+      } else {
+        bodyMat.roughness = Math.max(0.16, 0.38 - ((scarfItem.rarity || 1) - 1) * 0.05);
+      }
     }
   }
 

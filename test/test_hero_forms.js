@@ -1,10 +1,12 @@
 /*
-  主人公の体型バリエーション Phase 0+1 (2026/12/05) の回帰テスト
-   ・形態レジストリは4形態 (human/slime/golem/ghost)。実装済みは human/slime のみで、
-     未実装の形態は保存値として届いても生成が人間型に落ちる (巻き戻し可能な設計)
+  主人公の体型バリエーション Phase 0+1 (2026/12/05) + Phase 2/3 (2026/12/06) の回帰テスト
+   ・形態レジストリは4形態 (human/slime/golem/ghost) で、全形態が実装済み。
+     不正値が保存されていても生成が人間型に落ちる (巻き戻し可能な設計)
    ・スライム型モデルは部品契約 (head/headGroup/heroForm/equipTintMaterials) を満たし、
      手足は持たない。目は暗色の球ペアで、共通基盤のまばたき・表情が付く
-   ・解放条件は元ネタ連動: いちごスライム (進化形を含む) を仲間にしていると解放
+   ・ゴーレム型 (Phase 2) は干し柿ゴーレム転用+太い腕2本。装備は頭○/服○/足△金属バンド
+   ・おばけ型 (Phase 3) は大福おばけ転用+内蔵の腕。浮遊し、装備は頭○/服△色とつや/足×
+   ・解放条件は元ネタ連動: いちごスライム/干し柿ゴーレム/大福おばけ (進化形を含む) を仲間にしていると解放
    ・装備ポリシー: スライム型は頭=そのまま / 服=体の色・つや変化 / 足=見た目なし (効果は付く)
    ・保存・復元・PvP送受信・島メニューの導線・装備画面の注記の配線
 */
@@ -36,7 +38,7 @@ const THREE = context.THREE;
 /* ---- 1. 形態レジストリと sanitize ---- */
 console.log('\n[1] 形態レジストリと保存値の sanitize');
 check('レジストリは4形態 (human/slime/golem/ghost)', context.HERO_FORMS.map(f => f.id).join() === 'human,slime,golem,ghost');
-check('実装済みは human と slime のみ (golem/ghost は Phase 2/3)', context.HERO_FORMS.filter(f => f.implemented).map(f => f.id).join() === 'human,slime');
+check('全形態が実装済み (Phase 2/3 で golem/ghost を追加)', context.HERO_FORMS.filter(f => f.implemented).map(f => f.id).join() === 'human,slime,golem,ghost');
 check('解放条件は元ネタ連動 (slime=いちごスライム, golem=干し柿ゴーレム, ghost=大福おばけ)',
   context.HERO_FORMS.find(f => f.id === 'slime').unlockTypeName === 'いちごスライム'
   && context.HERO_FORMS.find(f => f.id === 'golem').unlockTypeName === '干し柿ゴーレム'
@@ -51,6 +53,13 @@ check('sanitizeHeroFormColor: 色数の範囲内に丸め、不正値は 0',
   && context.sanitizeHeroFormColor('x', 'slime') === 0
   && context.sanitizeHeroFormColor(undefined, 'slime') === 0);
 check('おばけ型の色表も用意されている (Phase 3 の受け皿)', Array.isArray(context.HERO_GHOST_COLORS) && context.HERO_GHOST_COLORS.length >= 3);
+check('ゴーレム型の色表 (岩の色) があり、形態ごとの色表が引ける',
+  Array.isArray(context.HERO_GOLEM_COLORS) && context.HERO_GOLEM_COLORS.length >= 4
+  && context.heroFormColors('golem') === context.HERO_GOLEM_COLORS
+  && context.heroFormColors('ghost') === context.HERO_GHOST_COLORS
+  && context.heroFormColors('slime') === context.HERO_SLIME_COLORS
+  && context.sanitizeHeroFormColor(99, 'golem') === context.HERO_GOLEM_COLORS.length - 1
+  && context.sanitizeHeroFormColor(99, 'ghost') === context.HERO_GHOST_COLORS.length - 1);
 
 /* ---- 2. スライム型モデルの部品契約 ---- */
 console.log('\n[2] スライム型モデルの部品契約');
@@ -84,12 +93,83 @@ check('足元シャドウと walkPhase がある', !!slime.userData.shadow && ty
   check('範囲外の色インデックスは末尾の色に丸まる', fallback.userData.heroFormColorIndex === context.HERO_SLIME_COLORS.length - 1);
 }
 
+/* ---- 2b. ゴーレム型モデルの部品契約 (Phase 2) ---- */
+console.log('\n[2b] ゴーレム型モデルの部品契約');
+function darkEyePair(model) {
+  const eyes = [];
+  model.traverse(o => {
+    if (!o.isMesh || !o.geometry || o.geometry.type !== 'SphereGeometry') return;
+    const r = o.geometry.parameters && o.geometry.parameters.radius;
+    const hex = o.material && o.material.color && o.material.color.getHex();
+    if (typeof r === 'number' && r >= 0.025 && r <= 0.13 && typeof hex === 'number' && hex <= 0x555555) eyes.push(o);
+  });
+  return eyes;
+}
+const golem = context.buildGolemHeroModel({ colorIndex: 0 });
+check('heroForm フラグと色インデックスが付く', golem.userData.heroForm === 'golem' && golem.userData.heroFormColorIndex === 0);
+check('head / headGroup があり、head は岩の体メッシュ', !!golem.userData.head && !!golem.userData.headGroup && golem.userData.head === golem.userData.golemBody);
+check('太い腕2本 (armL/armR) を持ち、脚は持たない', !!golem.userData.armL && !!golem.userData.armR && !golem.userData.legL && !golem.userData.legR);
+check('腕は肩支点のグループで、岩のパーツを2つ以上含む (手続きモーションで回せる)',
+  golem.userData.armL.isGroup && golem.userData.armR.isGroup
+  && golem.userData.armL.children.filter(c => c.isMesh).length >= 2
+  && golem.userData.armR.children.filter(c => c.isMesh).length >= 2);
+check('装備ティア用に体 (main) と腕 (alt) が equipTintMaterials にタグ付けされている',
+  !!golem.userData.equipTintMaterials && golem.userData.equipTintMaterials.main === golem.userData.golemBody.material
+  && !!golem.userData.equipTintMaterials.alt);
+check('足元シャドウ・walkPhase・マフラー高さ (equipScarfFrac) がある',
+  !!golem.userData.shadow && typeof golem.userData.walkPhase === 'number' && typeof golem.userData.equipScarfFrac === 'number');
+{
+  const box = new THREE.Box3().setFromObject(golem);
+  const h = box.max.y - box.min.y;
+  check(`全高がゴーレムの想定範囲 (1.4〜1.95、実測 ${h.toFixed(2)})`, h >= 1.4 && h <= 1.95);
+  const eyes = darkEyePair(golem);
+  check('目は暗色の球ペア (まばたき・表情の共通基盤が効く条件)', eyes.length === 2 && Math.abs(eyes[0].position.x + eyes[1].position.x) < 0.01);
+}
+{
+  const other = context.buildGolemHeroModel({ colorIndex: 2 });
+  check('色インデックスで岩の色が変わる',
+    other.userData.golemBody.material.color.getHex() === context.HERO_GOLEM_COLORS[2].body
+    && golem.userData.golemBody.material.color.getHex() === context.HERO_GOLEM_COLORS[0].body);
+  const fallback = context.buildGolemHeroModel({ colorIndex: 99 });
+  check('範囲外の色インデックスは末尾の色に丸まる', fallback.userData.heroFormColorIndex === context.HERO_GOLEM_COLORS.length - 1);
+}
+
+/* ---- 2c. おばけ型モデルの部品契約 (Phase 3) ---- */
+console.log('\n[2c] おばけ型モデルの部品契約');
+const ghost = context.buildGhostHeroModel({ colorIndex: 0 });
+check('heroForm フラグと色インデックスが付く', ghost.userData.heroForm === 'ghost' && ghost.userData.heroFormColorIndex === 0);
+check('head / headGroup があり、head はもちの体メッシュ', !!ghost.userData.head && !!ghost.userData.headGroup && ghost.userData.head === ghost.userData.ghostBody);
+check('内蔵の腕 (armL/armR) を持ち、脚は持たない', !!ghost.userData.armL && !!ghost.userData.armR && !ghost.userData.legL && !ghost.userData.legR);
+check('浮遊している (体グループが基準の高さに浮いている)',
+  ghost.userData.ghostBodyGroup.position.y > 0.05 && ghost.userData.ghostFloatBase === ghost.userData.ghostBodyGroup.position.y);
+check('服の色替え用に体が equipTintMaterials.main にタグ付けされている',
+  !!ghost.userData.equipTintMaterials && ghost.userData.equipTintMaterials.main === ghost.userData.ghostBody.material);
+check('つまみ・桜の葉は帽子のアンカー算出から除外されている',
+  (() => { let ok = false; ghost.traverse(o => { if (o.userData && o.userData.isFoodHeroAccessory) ok = true; }); return ok; })());
+{
+  const box = new THREE.Box3().setFromObject(ghost);
+  const h = box.max.y - box.min.y;
+  check(`全高がおばけの想定範囲 (1.0〜1.6、実測 ${h.toFixed(2)})`, h >= 1.0 && h <= 1.6);
+  const eyes = darkEyePair(ghost);
+  check('目は暗色の球ペア (まばたき・表情の共通基盤が効く条件)', eyes.length === 2 && Math.abs(eyes[0].position.x + eyes[1].position.x) < 0.01);
+}
+{
+  const other = context.buildGhostHeroModel({ colorIndex: 1 });
+  check('色インデックスでもちの色とほっぺが変わる',
+    other.userData.ghostBody.material.color.getHex() === context.HERO_GHOST_COLORS[1].body
+    && ghost.userData.ghostBody.material.color.getHex() === context.HERO_GHOST_COLORS[0].body);
+  const fallback = context.buildGhostHeroModel({ colorIndex: 99 });
+  check('範囲外の色インデックスは末尾の色に丸まる', fallback.userData.heroFormColorIndex === context.HERO_GHOST_COLORS.length - 1);
+}
+
 /* ---- 3. 生成入口 buildHeroModel の分岐 ---- */
 console.log('\n[3] buildHeroModel の形態分岐');
 check('form=slime でスライム型が生成される', context.buildHeroModel({ form: 'slime', formColor: 1, equips: { '頭': null, '服': null, '足': null } }).userData.heroForm === 'slime');
-['golem', 'ghost', 'dragon', undefined].forEach(form => {
+check('form=golem でゴーレム型が生成される (Phase 2)', (() => { const m = context.buildHeroModel({ form: 'golem', formColor: 2, equips: { '頭': null, '服': null, '足': null } }); return m.userData.heroForm === 'golem' && m.userData.heroFormColorIndex === 2 && !!m.userData.armR; })());
+check('form=ghost でおばけ型が生成される (Phase 3)', (() => { const m = context.buildHeroModel({ form: 'ghost', formColor: 1, equips: { '頭': null, '服': null, '足': null } }); return m.userData.heroForm === 'ghost' && m.userData.heroFormColorIndex === 1 && !!m.userData.armR; })());
+['dragon', undefined].forEach(form => {
   const m = context.buildHeroModel({ form, equips: { '頭': null, '服': null, '足': null } });
-  check(`form=${String(form)} (未実装・不正値) は人間型に落ちる (手足のある従来モデル)`,
+  check(`form=${String(form)} (不正値) は人間型に落ちる (手足のある従来モデル)`,
     !m.userData.heroForm && !!m.userData.legL && !!m.userData.armR);
 });
 check('form 未設定 (旧セーブ相当) は人間型', (() => { const m = context.buildHeroModel({ equips: { '頭': null, '服': null, '足': null } }); return !m.userData.heroForm && !!m.userData.legL; })());
@@ -98,7 +178,7 @@ check('人間型は従来と変わらない (setBlink・headGroup 等の契約�
 
 /* ---- 4. 解放条件 ---- */
 console.log('\n[4] 解放条件 (元ネタを仲間にしているか)');
-context.ENEMY_TYPES = [{ name: 'いちごスライム', evolvedName: '完熟いちごスライム' }, { name: '大福おばけ', evolvedName: '黒蜜大福おばけ' }];
+context.ENEMY_TYPES = [{ name: 'いちごスライム', evolvedName: '完熟いちごスライム' }, { name: '大福おばけ', evolvedName: '黒蜜大福おばけ' }, { name: '干し柿ゴーレム', evolvedName: null }];
 context.party = [];
 context.box = [];
 check('人間型は常に解放', context.isHeroFormUnlocked('human') === true);
@@ -109,7 +189,12 @@ context.party = [];
 context.box = [{ typeName: '完熟いちごスライム' }];
 check('進化形をボックスに持っていても解放 (既存プレイヤーの救済)', context.isHeroFormUnlocked('slime') === true);
 context.box = [{ typeRef: { name: '大福おばけ' } }];
-check('おばけ型の解放判定もレジストリで効く (実装は Phase 3)', context.isHeroFormUnlocked('ghost') === true);
+check('大福おばけを仲間にするとおばけ型が解放 (Phase 3)', context.isHeroFormUnlocked('ghost') === true);
+check('干し柿ゴーレムがいなければゴーレム型は未解放', context.isHeroFormUnlocked('golem') === false);
+context.party = [{ typeRef: { name: '干し柿ゴーレム' } }];
+check('干し柿ゴーレムを仲間にするとゴーレム型が解放 (Phase 2)', context.isHeroFormUnlocked('golem') === true);
+context.party = [];
+context.box = [];
 
 /* ---- 5. 装備ポリシー (実挙動) ---- */
 console.log('\n[5] 装備ポリシー (スライム型: 頭○ / 服△色とつや / 足×)');
@@ -133,12 +218,65 @@ console.log('\n[5] 装備ポリシー (スライム型: 頭○ / 服△色とつ
   model.traverse(o => { if (o.geometry && o.geometry.type === 'TorusGeometry' && o.position.y < 0.2) aura = true; });
   check('★5 のオーラリングはスライム型でも付く', aura || !!model.userData.equipTierAuraAdded);
 }
+/* ---- 5b. 装備ポリシー: ゴーレム型 (Phase 2) ---- */
+console.log('\n[5b] 装備ポリシー (ゴーレム型: 頭○ / 服○ / 足△金属バンド)');
+{
+  const model = context.buildGolemHeroModel({ colorIndex: 0 });
+  const fighter = { isTrainer: true, form: 'golem', equips: { '頭': { rarity: 3, name: 'てつのぼうし' }, '服': { rarity: 3, name: 'てつのよろい' }, '足': { rarity: 3, name: 'てつのブーツ' } } };
+  const bodyColorBefore = model.userData.golemBody.material.color.getHex();
+  context.attachEquipmentVisuals(model, fighter);
+  const slots = [];
+  let bandHasTorus = false;
+  model.traverse(o => {
+    if (o.userData && o.userData.equipmentSlot) {
+      slots.push(o.userData.equipmentSlot);
+      if (o.userData.equipmentSlot === 'boots') {
+        o.traverse(c => { if (c.isMesh && c.geometry && c.geometry.type === 'TorusGeometry') bandHasTorus = true; });
+      }
+    }
+  });
+  check('頭装備のメッシュは付く', slots.includes('hat'), `slots=${slots.join(',')}`);
+  check('服のメッシュ (マフラー/マント) は付く', slots.includes('scarf'), `slots=${slots.join(',')}`);
+  check('足はブーツではなく金属バンド (トーラス) で付く', slots.includes('boots') && bandHasTorus, `slots=${slots.join(',')}`);
+  check('装備ティアで岩の体の色が変わる (equipTintMaterials.main)',
+    model.userData.golemBody.material.color.getHex() !== bodyColorBefore);
+}
+{
+  const model = context.buildGolemHeroModel({ colorIndex: 0 });
+  const fighter = { isTrainer: true, form: 'golem', equips: { '頭': { rarity: 5, name: '金のぼうし' }, '服': { rarity: 5, name: '金のよろい' }, '足': { rarity: 5, name: '金のブーツ' } } };
+  context.attachEquipmentVisuals(model, fighter);
+  check('★5 のオーラリングはゴーレム型でも付く', !!model.userData.equipTierAuraAdded);
+}
+
+/* ---- 5c. 装備ポリシー: おばけ型 (Phase 3) ---- */
+console.log('\n[5c] 装備ポリシー (おばけ型: 頭○ / 服△色とつや / 足×)');
+{
+  const model = context.buildGhostHeroModel({ colorIndex: 0 });
+  const fighter = { isTrainer: true, form: 'ghost', equips: { '頭': { rarity: 3, name: 'てつのぼうし' }, '服': { rarity: 3, name: 'てつのよろい' }, '足': { rarity: 3, name: 'てつのブーツ' } } };
+  const roughBefore = model.userData.ghostBody.material.roughness;
+  context.attachEquipmentVisuals(model, fighter);
+  const slots = [];
+  model.traverse(o => { if (o.userData && o.userData.equipmentSlot) slots.push(o.userData.equipmentSlot); });
+  check('頭装備のメッシュは付く', slots.includes('hat'), `slots=${slots.join(',')}`);
+  check('服のメッシュ (マフラー) は付かない', !slots.includes('scarf'), `slots=${slots.join(',')}`);
+  check('足のメッシュ (ブーツ) は付かない', !slots.includes('boots'), `slots=${slots.join(',')}`);
+  check('服の代わりに体のつやが増す (roughness が下がる)', model.userData.ghostBody.material.roughness < roughBefore);
+}
+
 console.log('\n[6] 装備画面のみため注記');
 context.getBlockyEquipLookLabel = (part, rarity) => (part === '服' ? '制服' : '');
 check('スライム型の足は「見た目はそのまま (こうかは ちゃんと つくよ)」の注記',
   context.getHeroFormEquipLookLabel('足', 3, { isTrainer: true, form: 'slime' }).includes('こうかは ちゃんと つくよ'));
 check('スライム型の服は「色とつやがかわる」注記', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'slime' }).includes('つや'));
 check('スライム型の頭は特別な注記なし (帽子がそのまま乗る)', context.getHeroFormEquipLookLabel('頭', 3, { isTrainer: true, form: 'slime' }) === '');
+check('ゴーレム型の足は「金属のバンドがつく」注記', context.getHeroFormEquipLookLabel('足', 3, { isTrainer: true, form: 'golem' }).includes('バンド'));
+check('ゴーレム型の頭・服は特別な注記なし (メッシュがそのまま付く)',
+  context.getHeroFormEquipLookLabel('頭', 3, { isTrainer: true, form: 'golem' }) === ''
+  && context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'golem' }) === '');
+check('おばけ型の足は「見た目はそのまま (こうかは ちゃんと つくよ)」の注記',
+  context.getHeroFormEquipLookLabel('足', 3, { isTrainer: true, form: 'ghost' }).includes('こうかは ちゃんと つくよ'));
+check('おばけ型の服は「色とつやがかわる」注記', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'ghost' }).includes('つや'));
+check('おばけ型の頭は特別な注記なし (帽子がそのまま乗る)', context.getHeroFormEquipLookLabel('頭', 3, { isTrainer: true, form: 'ghost' }) === '');
 check('人間型は従来の Blocky みためラベルに委譲', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'human' }) === '制服');
 
 /* ---- 7. 歩行分岐 ---- */
@@ -152,6 +290,30 @@ console.log('\n[7] スライム型の歩行 (上下動+スカッシュ)');
   for (let i = 0; i < 30; i++) context.updateWalkAnimation(model, 0.1, false);
   check('静止すると基準の形に戻る',
     Math.abs(model.userData.slimeBody.scale.y - 0.85) < 0.02 && Math.abs(model.userData.slimeBodyGroup.position.y) < 0.02);
+}
+
+/* ---- 7b. ゴーレム型・おばけ型の歩行分岐 ---- */
+console.log('\n[7b] ゴーレム型の歩行 (重い上下動+腕の振り) / おばけ型の歩行 (浮遊)');
+{
+  const model = context.buildGolemHeroModel({ colorIndex: 0 });
+  for (let i = 0; i < 6; i++) context.updateWalkAnimation(model, 0.1, true);
+  check('移動中は体が沈み、腕が振れる',
+    model.userData.golemBodyGroup.position.y !== 0 || model.userData.armL.rotation.x !== 0 || model.userData.armR.rotation.x !== 0);
+  check('移動中はわずかに前傾する', model.userData.golemBodyGroup.rotation.x > 0);
+  for (let i = 0; i < 40; i++) context.updateWalkAnimation(model, 0.1, false);
+  check('静止すると姿勢が戻る',
+    Math.abs(model.userData.golemBodyGroup.position.y) < 0.02 && Math.abs(model.userData.golemBodyGroup.rotation.x) < 0.02
+    && Math.abs(model.userData.armL.rotation.x) < 0.02);
+}
+{
+  const model = context.buildGhostHeroModel({ colorIndex: 0 });
+  context.updateWalkAnimation(model, 0.1, false);
+  check('静止していても浮いたまま (体グループが地面に落ちない)', model.userData.ghostBodyGroup.position.y > 0.05);
+  context.updateWalkAnimation(model, 0.1, true);
+  context.updateWalkAnimation(model, 0.1, true);
+  check('移動中も浮遊を保ち、腕が基準角度のまわりに付いている',
+    model.userData.ghostBodyGroup.position.y > 0.05
+    && Math.abs(model.userData.armL.rotation.z - 0.5) < 0.2 && Math.abs(model.userData.armR.rotation.z + 0.5) < 0.2);
 }
 
 /* ---- 8. 配線 (保存・PvP・導線・選択画面) ---- */
@@ -186,6 +348,12 @@ check('装備画面のみため表示が形態対応ラベルを使う', /getHer
 const chooser = read('js/appearance-chooser.ts');
 check('選択画面: 体型の選択行とスライム専用フローがある',
   /renderAppearanceFormOptions/.test(chooser) && /openSlimeFormChooser/.test(chooser) && /appearancePreviewForm/.test(chooser));
+check('選択画面: ゴーレム型・おばけ型の色選択フローとプレビューがある (Phase 2/3)',
+  /openHeroColorFormChooser/.test(chooser) && /heroColorFormThumbUrl/.test(chooser)
+  && /buildGolemHeroModel/.test(chooser) && /buildGhostHeroModel/.test(chooser));
+const modelsCommon = read('js/models-common.ts');
+check('装備: ゴーレム型の足バンド生成と、おばけ型のメッシュ抑制が配線されている',
+  /createGolemFootBandMesh/.test(modelsCommon) && /isGhostHero/.test(modelsCommon) && /isGolemHero/.test(modelsCommon));
 check('選択画面: 未解放の形態はロック表示 (解放条件の文言つき)', /なかまにすると/.test(chooser));
 const commands = read('js/battle-commands.ts');
 check('仲間化の直後に形態の解放チェックが走る', /checkHeroFormUnlocks/.test(commands));

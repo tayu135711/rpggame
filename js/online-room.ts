@@ -430,7 +430,7 @@ function pvpReadModelDescriptor(value: unknown, fallbackName: string): PvpModelD
     // 2026/12/05 追加: 体型(form/formColor)は、旧バージョンの相手には無く、
     // 壊れた値が来ても対戦自体は続けられるよう、エラーにせず既定値に落とす
     // (form はホワイトリスト外なら人間型、formColor は 0〜15 の整数に丸める)。
-    // 未実装の形態(golem/ghost)が届いても、生成側(buildHeroModel)が人間型に落とす。
+    // 旧バージョンの相手から未知の形態が届いても、生成側(buildHeroModel)が人間型に落とす。
     const form = (typeof value.form === 'string' && ['human', 'slime', 'golem', 'ghost'].includes(value.form)) ? value.form : 'human';
     const formColor = (typeof value.formColor === 'number' && Number.isFinite(value.formColor))
       ? Math.max(0, Math.min(15, Math.floor(value.formColor))) : 0;

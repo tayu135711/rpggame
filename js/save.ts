@@ -830,7 +830,7 @@ function loadGame(showMsg: boolean = true): boolean {
     TRAINER.gender = data.trainer.gender === 'girl' ? 'girl' : 'boy'; // 2026/10/19 追加: 旧セーブには無いので男の子
     TRAINER.skin = /^[a-r]$/.test(data.trainer.skin || '') ? data.trainer.skin : 'e'; // 2026/11/12 追加: 旧セーブには無いので e
     // 2026/12/05 追加: 主人公の体型。旧セーブ・不正値は人間型/色0に落とす(skin と同じ作法)。
-    // 未実装の形態(golem/ghost)が保存されていても、生成側(buildHeroModel)が人間型に落とすので壊れない。
+    // 旧バージョンで保存された形態でも、生成側(buildHeroModel)が常に有効な見た目に解決するので壊れない。
     TRAINER.form = ['human', 'slime', 'golem', 'ghost'].includes(data.trainer.form || '') ? data.trainer.form : 'human';
     TRAINER.formColor = (typeof data.trainer.formColor === 'number' && Number.isFinite(data.trainer.formColor)) ? Math.max(0, Math.min(15, Math.floor(data.trainer.formColor))) : 0;
     TRAINER._iconUrl = null; // 読み込んだ見た目でアイコンを作り直す

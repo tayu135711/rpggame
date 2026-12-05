@@ -1675,7 +1675,8 @@ test('models-common.ts: create{Hat,Scarf,Boots}Meshはvariantキーを受け取�
     assert.ok(re.test(src), `${name}がvariantKey引数(既定'base')を受け取ること`);
   });
   const applyCount = (src.match(/applyEquipVariant\(g,\s*'(hat|scarf|boots)'/g) || []).length;
-  assert.strictEqual(applyCount, 3, `hat/scarf/bootsの3箇所でapplyEquipVariant()を呼んでいる必要がある(検出数:${applyCount})`);
+  // 2026/12/06 変更: ゴーレム型の足バンド(createGolemFootBandMesh)もブーツのバリエーションを流用するため4箇所
+  assert.strictEqual(applyCount, 4, `hat/scarf/boots+ゴーレム足バンドの4箇所でapplyEquipVariant()を呼んでいる必要がある(検出数:${applyCount})`);
 });
 
 test('models-common.ts: attachEquipmentVisualsは各装備のname(接頭語)からgetEquipVariantKey()で見た目バリエーションを決めている(2026/09/29 追加)', () => {

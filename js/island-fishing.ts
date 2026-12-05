@@ -1615,7 +1615,7 @@ function showFishSpoilHintOnce(): void {
 }
 
 /**
- * 釣り場の近接判定+入力処理。updateTakeoProximity()と同じ設計(距離+向き+エッジ検出)。
+ * 釣り場の近接判定+入力処理。updateTakeoProximity()と同じ設計(距離+エッジ検出)。
  * 「あわせ」の瞬間は逃げられたタイミングとシビアに競合するため、必ず釣り場の近くにいる時だけ反応する。
  */
 function updateFishingProximity() {
@@ -1623,7 +1623,11 @@ function updateFishingProximity() {
     islandPlayer.position.x - FISHING_POS.x,
     islandPlayer.position.z - FISHING_POS.z
   );
-  const near = dist <= 1.9 && isFacingTarget(FISHING_POS);
+  // 2026/12/05 変更(FTUEフォローアップ): 向き判定を撤廃し、距離だけで反応する。
+  // 島NPC(タケオ/ムキムキマン/きなこ)ではFTUE監査で撤廃済みで、釣り場だけ
+  // 残っていたものを揃えた。釣りを始めるには決定キーの明示入力が要るため、
+  // 通りすがりの誤発火は起きない。
+  const near = dist <= 1.9;
 
   // 2026/10/15 追加: 釣り待機中に桎橋から離れたら中断する
   if ((fishingState === 'waiting' || fishingState === 'bite') && dist > 2.5) {

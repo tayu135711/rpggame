@@ -1914,6 +1914,10 @@ body #battle-actions {
 .ap-row { display:flex; gap:6px; align-items:center; }
 .hp-label { font-size:var(--fs-xs); font-weight:800; color:var(--red); opacity:0.85; margin-right:4px; }
 .ap-label { font-size:var(--fs-xs); font-weight:800; color:var(--blue); opacity:0.85; margin-right:4px; }
+/* 2026/12/05 読みやすさ監査: 味方カード(暗い紺地)上の HP ラベルと Lv 表示は --red のままだと
+   実測3.5:1で、MPラベル(明るい青)より明らかに読みにくかった。カード内だけ明るい赤に変える
+   (赤=HP という色分け自体は維持する) */
+.ally-card .hp-label, .ally-card .ally-card-level { color: var(--c-red-400); }
 /* 2026/07/31 修正(バグ): 固定70pxだったため、カード幅(120px)に対して
    アイコン列や他の要素と合わせると収まりきらず、MPバーが極端に押し縮められたり
    数値がカードの外にはみ出て表示されていた。HPバーと同じくflex:1で可変にする */
@@ -4652,6 +4656,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .todo-entry-body small { font-size: var(--fs-xs); line-height: 1.3; opacity: 0.75; }
 .todo-entry-action { margin-left: auto; flex: 0 0 auto; display: flex; align-items: center; }
 .btn-todo-claim {
+  /* 2026/12/05 読みやすさ監査: 横向きでは高さ25pxしかなく押しにくかった。
+     ゲーム内のボタンの目安(40px)にそろえる */
+  min-height: 40px;
   padding: 3px 8px;
   font-size: var(--fs-xs);
   font-weight: 800;
@@ -4715,7 +4722,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   padding: 3px 10px;
 }
 #dex-filter-bar { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin:6px 0 2px; color:var(--plum); font-size:var(--fs-xs); font-weight:800; }
-#dex-filter-select { min-width:138px; padding:5px 7px; border:2px solid var(--ink); border-radius:6px; background:var(--paper); color:var(--ink); font:inherit; font-weight:800; }
+/* 2026/12/05 読みやすさ監査: 高さ30pxで指の目安(約40px)を下回っていたため min-height を足す */
+#dex-filter-select { min-width:138px; min-height:40px; padding:5px 7px; border:2px solid var(--ink); border-radius:6px; background:var(--paper); color:var(--ink); font:inherit; font-weight:800; }
 .dex-cell-home { font-size:var(--fs-xs); color:var(--c-cyan-700); font-weight:800; white-space:nowrap; }
 #dex-grid {
   display: grid;
@@ -4933,10 +4941,13 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   font-size: var(--fs-xs);
   font-weight: 800;
   padding: 4px 12px;
+  min-height: 40px;
   margin-top: 6px;
   background: linear-gradient(135deg, var(--c-amber-200c) 0%, var(--c-orange-400b) 100%);
-  color: var(--white);
-  text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+  /* 2026/12/05 読みやすさ監査: 白文字は明るい琥珀グラデ上で実測1.9:1しかなく読めなかった。
+     このゲームの基本である墨色文字に変える(実測 約8.9:1)。影も白文字前提の濃い影なので外す */
+  color: var(--ink);
+  text-shadow: none;
   border: 2px solid var(--ink);
   box-shadow: 2px 2px 0 var(--ink);
   border-radius: 16px;
@@ -5506,7 +5517,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   box-shadow: 2px 2px 0 var(--ink);
 }
 .inventory-row-label { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; }
-.inventory-row-value { font-weight: 800; font-size: 15px; color: var(--gold); }
+/* 2026/12/05 読みやすさ監査: --gold は紙地で実測2.82:1しかなく、所持数などの数字が読みにくかった。
+   同じ金〜琥珀系で一段濃い --c-orange-600(実測4.52:1)に変える */
+.inventory-row-value { font-weight: 800; font-size: 15px; color: var(--c-orange-600); }
 .inventory-row-value .btn { color: var(--ink); box-shadow: 1px 1px 0 var(--ink); }
 /* 2026/09 追加(視認性向上): 個数0のどうぐは行全体を薄くして「持っていない」を一目でわかるようにする */
 .inventory-row.empty {
@@ -6690,7 +6703,12 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #nutrition-status-panel small { display: block; margin-top: 5px; color: var(--c-brown-800b); font-size: var(--fs-xs); }
 #nutrition-status-panel .nutrition-balance-rule { color: var(--c-amber-600); opacity: .9; }
 #nutrition-status-panel .nutrition-note-button {
-  display: inline-block;
+  /* 2026/12/05 読みやすさ監査: 横向きでは高さ23pxに潰れて押しにくかった。
+     縦持ちと同じ40pxを最低限確保し、文字を中央に置く */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   margin: 0;
   padding: 2px 7px;
   border: 1px solid var(--gold);
@@ -9029,7 +9047,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .denpa-detail-lv {
   font-size: 12px;
   font-weight: 800;
-  color: var(--c-orange-500);
+  /* 2026/12/05 読みやすさ監査: --c-orange-500 は白に近い地で実測3.13:1。一段濃い
+     --c-orange-600(実測 約4.7:1)に変える */
+  color: var(--c-orange-600);
 }
 .denpa-detail-stats {
   display: flex;
@@ -11758,6 +11778,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #party-box:not(.equipment-mode) .denpa-tab-party .party-portrait-card.leader .party-card-order {
   background: rgb(205, 38, 48);
+  /* 2026/12/05 読みやすさ監査: 選択時ルール(金背景前提の濃茶文字)が文字色だけ残り、
+     赤背景×濃茶文字=実測3.24:1で潰れて見えた。他の順位バッジと同じ白文字にそろえる */
+  color: rgb(255, 255, 255);
 }
 #party-box:not(.equipment-mode) .denpa-tab-party .party-card-fresh-badge {
   top: 8px;

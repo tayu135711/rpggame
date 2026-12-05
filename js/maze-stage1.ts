@@ -347,7 +347,12 @@ function setupStage1Floor1(): void {
         if (window.STORY.weaknessExplainer) {
           const flags = (window as any).storyFlags;
           const alreadySeenExplainer = !!(flags && flags.seenWeaknessExplainer);
-          window.showDialogueOnce('seenWeaknessExplainer', window.STORY.weaknessExplainer, () => {
+          // 2026/12/05 追加(会話選択肢パイロット②): 説明の直後に確認クイズを続ける。
+          // weaknessExplainer 本体(2行)は変えず、クイズ行を連結して渡す。
+          const explainerLines = window.STORY.weaknessExplainerQuiz
+            ? window.STORY.weaknessExplainer.concat(window.STORY.weaknessExplainerQuiz)
+            : window.STORY.weaknessExplainer;
+          window.showDialogueOnce('seenWeaknessExplainer', explainerLines, () => {
             if (!alreadySeenExplainer && flags) flags.seenWeaknessExplainerV2 = true;
           });
         }

@@ -797,6 +797,85 @@ function openShopQuiz() {
   };
 }
 
+/* ---------------------------------------------------------
+   イカ商人の会話内クイズ (2026/12/05 追加: 会話選択肢パイロット⑤)
+   ショップを開いたとき、初回紹介を見終わっていて、その日まだ声をかけて
+   いなければ、会話の中で栄養の「比べるクイズ」を1問出す。
+   挑戦回数(1日3回)は既存の豆知識クイズと共用し、正解のご褒美は えさ+1
+   (設計のホワイトリスト範囲内)。「また今度」は回数を消費しない。
+   出題した日は storyFlags に残す(任意項目。旧セーブは未設定=未実施として動く)。
+   栄養の割り当ては stomach.ts の判定(魚介の主な栄養=タンパク質、ごはん=炭水化物、
+   果物=ビタミン、肉はビタミンが不足しがち)に合わせている。
+--------------------------------------------------------- */
+interface SquidChatQuizQuestion {
+  prompt: string;
+  correct: string;
+  wrong: string;
+  explain: string;
+}
+const SQUID_CHAT_QUIZ_QUESTIONS: SquidChatQuizQuestion[] = [
+  { prompt: '魚に多くて、ごはんに少ない栄養はどっち？', correct: 'タンパク質', wrong: '炭水化物', explain: '魚はタンパク質が豊富。ごはんは炭水化物が中心なんだ。' },
+  { prompt: '野菜や果物に多くて、お肉に少ない栄養はどっち？', correct: 'ビタミン', wrong: 'タンパク質', explain: '野菜や果物はビタミンたっぷり。お肉はビタミンCが少なめなんだ。' },
+  { prompt: 'お豆腐に多くて、ごはんに少ない栄養はどっち？', correct: 'タンパク質', wrong: 'ビタミン', explain: 'お豆腐は大豆からできていて、タンパク質が豊富だよ。' },
+];
+(window as any).SQUID_CHAT_QUIZ_QUESTIONS = SQUID_CHAT_QUIZ_QUESTIONS;
+
+/** イカ商人の会話内クイズの会話行を組み立てる(選ぶまで会話が止まる選択肢行を含む) */
+function getSquidMerchantChatQuizLines(): any[] {
+  const q = SQUID_CHAT_QUIZ_QUESTIONS[Math.floor(Math.random() * SQUID_CHAT_QUIZ_QUESTIONS.length)]!;
+  const answers = Math.random() < 0.5 ? [q.correct, q.wrong] : [q.wrong, q.correct];
+  const answerOptions = answers.map(ans => {
+    const isCorrect = ans === q.correct;
+    return {
+      label: ans,
+      correct: isCorrect,
+      onChoose: () => {
+        // 挑戦回数は豆知識クイズと共用(答えた時点で1回消費)。「また今度」は消費しない
+        dailyQuizCount++;
+        if (typeof saveGame === 'function') saveGame(false);
+        if (isCorrect) {
+          baitCount += 1;
+          (window as any).baitCount = baitCount;
+        }
+      },
+      lines: isCorrect
+        ? [
+            { name: 'イカ商人', text: `せいかい！ ${q.explain}` },
+            { name: 'イカ商人', text: '物知りだねぇ。ご褒美に えさを1つ あげよう。イカしてるねぇ！' },
+          ]
+        : [
+            { name: 'イカ商人', text: `ざんねん、正解は「${q.correct}」。${q.explain}` },
+            { name: 'イカ商人', text: '覚えておくと、戦いの弱点さがしにも役立つよ。' },
+          ],
+    };
+  });
+  return [
+    { name: 'イカ商人', text: 'そうだ、来てくれた記念に クイズを1問 出そう。栄養の比べっこだよ。' },
+    {
+      choiceTitle: 'イカ商人の クイズ',
+      choicePrompt: q.prompt,
+      choice: [
+        ...answerOptions,
+        { label: 'また今度', lines: [
+          { name: 'イカ商人', text: 'おっと、また今度ね。クイズはいつでも ここで待ってるよ。' },
+        ]},
+      ],
+    },
+  ];
+}
+(window as any).getSquidMerchantChatQuizLines = getSquidMerchantChatQuizLines;
+
+/** ショップを開いたときの声かけ判定: 初回紹介済み・その日未実施・挑戦回数が残っているときだけ出す */
+function maybeOfferSquidChatQuiz(): void {
+  if (typeof showDialogue !== 'function' || typeof STORY === 'undefined') return;
+  if (typeof storyFlags === 'undefined' || !storyFlags || !storyFlags.seenDiamondShopMerchantIntro) return;
+  const todayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : new Date().toDateString();
+  if ((storyFlags as any).squidChatQuizOfferedDay === todayKey) return;
+  if (getRemainingQuizAttempts() <= 0) return;
+  (storyFlags as any).squidChatQuizOfferedDay = todayKey;
+  showDialogue(getSquidMerchantChatQuizLines());
+}
+
 /**
  * つりざお(3段階)・えさの購入欄を組み立てる (2026/08/04 追加)。
  * つりざおは持っている最高段階の1つ上だけを「つぎの段階」として表示し、
@@ -1405,6 +1484,9 @@ function openDiamondShop() {
   if (typeof storyFlags !== 'undefined' && !storyFlags.seenDiamondShopMerchantIntro
       && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
     showDialogueOnce('seenDiamondShopMerchantIntro', STORY.diamondShopMerchantIntro);
+  } else {
+    // 2026/12/05 追加(会話選択肢パイロット⑤): 紹介済みの日は、1日1回だけ会話内クイズで声をかける
+    maybeOfferSquidChatQuiz();
   }
 }
 

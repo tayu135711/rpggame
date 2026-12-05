@@ -2423,6 +2423,8 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     // 2026/10/13 変更: つかまえた直後に、この戦闘の味方リスト/勝利リザルトにアイコンが出てしまうのは不自然、との指摘。
     // 戦闘中は「保留」にしておき、戦闘が終わるとき(endBattle → flushPendingRecruits)にパーティ/ボックスへ加える。
     pendingRecruits.push({ fighter: captured, type: e.type });
+    // 2026/12/06 追加: 図鑑「設定」の解放導出用に、捕獲時点のレベルも最高到達として残す
+    if (typeof window.recordLoreMaxLevel === 'function') window.recordLoreMaxLevel(e.type.name, calcLv);
     log(`${e.type.name} を つかまえた！ バトルがおわると なかまになるよ`);
 
     const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')

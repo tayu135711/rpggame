@@ -2022,6 +2022,29 @@ function buildDexNutritionMemoHtml(type: any): string {
   `;
 }
 
+/**
+ * 図鑑の「📖 設定」(2026/12/06 追加)。その種族の背景設定を、関わり具合で段階的に開く。
+ * - 捕獲できる種族: 捕獲→設定1 / その種族の最高到達Lv15→設定2 / Lv30→設定3 / 食べた→設定4
+ * - 捕獲できない種族: 倒した→設定1 / ボスラッシュで倒した→設定2
+ * 未解放の段は本文を「？？？」にし、条件を薄字のヒントで添える(栄養メモの作法と同じ)。
+ * 設定データが無い(未執筆の)種族は、欄そのものを出さない。
+ * 呼び出し側: 捕獲済みのとき、および捕獲できない種族のときに足す。
+ */
+function buildDexLoreHtml(type: any): string {
+  if (!type || typeof (window as any).getMonsterLoreState !== 'function') return '';
+  const state = (window as any).getMonsterLoreState(type.name);
+  if (!state || !Array.isArray(state.lore) || state.lore.length === 0) return '';
+  const rows = state.lore.map((frag: string, i: number) => state.unlocks[i]
+    ? `<div style="margin-top:4px;">${frag}</div>`
+    : `<div style="margin-top:4px; opacity:0.75;">？？？（${state.hints[i] || ''}）</div>`).join('');
+  return `
+    <div class="dex-monster-lore" style="margin-top:10px; padding:8px 10px; border:1.5px solid var(--ink); border-radius:10px; background:rgba(255,255,255,0.65); text-align:left; font-size:var(--fs-xs); line-height:1.6;">
+      <div style="font-weight:800;">📖 設定</div>
+      ${rows}
+    </div>
+  `;
+}
+
 function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
   const evolvedSeen  = (typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : new Set();
@@ -2038,7 +2061,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
   let bodyHtml;
   if (!isCaught) {
     bodyHtml = type.uncatchable
-      ? `<div class="dex-detail-catch-tip">このモンスターは つかまえられない</div>すがたを見たことはあるけど、くわしい情報は まだ わからない……`
+      ? `<div class="dex-detail-catch-tip">このモンスターは つかまえられない</div>すがたを見たことはあるけど、くわしい情報は まだ わからない……${buildDexLoreHtml(type)}`
       : `まだ つかまえていない……つかまえると、くわしい情報が わかるようになるよ`;
   } else {
     const knowledgeLine = (typeof getMonsterKnowledgeLine === 'function')
@@ -2051,6 +2074,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
       ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
       <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 つかまえた</div>
       ${buildDexNutritionMemoHtml(type)}
+      ${buildDexLoreHtml(type)}
     `;
   }
 

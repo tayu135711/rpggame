@@ -85,6 +85,7 @@ const PRECACHE_URLS = [
   './js/models-scenery.js',
   './js/story-entrance.js',
   './js/knowledge.js',
+  './js/monster-lore.js',
   './js/ending.js',
   './js/mold-chase.js',
   './js/parasite-appearances.js', // 2026/12/04 追加(ec): 寄生虫のストーリー登場

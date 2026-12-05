@@ -159,6 +159,14 @@ closeAllVisibleOverlays();
 assert.equal(isAnyModalOpen(), false);
 assert.equal(isAnyOverlayVisible(), false);
 
+// レベルアップ表示(#stat-change-overlay)も遷移時に消す (2026/12/05 実機報告:
+// 戦闘終了後の表示が島に残った)。この要素は走査セレクタ対象外なので、
+// closeAllVisibleOverlays が window.hideStatChangeOverlay を明示的に呼ぶ。
+let statChangeHidden = 0;
+context.window.hideStatChangeOverlay = () => { statChangeHidden++; };
+closeAllVisibleOverlays();
+assert.equal(statChangeHidden, 1);
+
 // 汎用確認ダイアログが開いていれば一緒に閉じる
 context.window.confirmDialogOpen = true;
 elements.get('party-modal').style.display = 'flex';

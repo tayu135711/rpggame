@@ -1,0 +1,290 @@
+/*
+  会話選択肢パイロット (2026/12/05) の回帰テスト
+   ・基盤: STORY会話の途中に選択肢行を差し込む拡張(DialogueLine の choice 行)。
+     選ぶまで advanceDialogue は進まず、選んだ行がキューの先頭に差し込まれ、
+     onComplete は分岐後も必ず1回だけ呼ばれる。
+   ・パイロット5か所のデータ検証(3トーンの順序・クイズの正解印・反応行)と、
+     全分岐を通す実動チェック(①②③は実データで全トーン/正解・不正解を通す)。
+   ・⑤イカ商人は island-shop.ts のソース検証(状態・回数・報酬の配線)。
+   ・旧セーブ互換: セーブ形式に必須項目を足していないこと、静的データに
+     実行時関数(onChoose)が混ざっていないこと。
+  実DOM(jsdom + 本物の index.html)に story.ts を読み込んで動かす。
+*/
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+const { transformSync } = require('rolldown/experimental');
+
+const repoRoot = path.join(__dirname, '..');
+const htmlContent = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+
+const dom = new JSDOM(htmlContent, {
+  url: 'http://localhost:5173/',
+  runScripts: 'dangerously',
+  pretendToBeVisual: true,
+});
+const { window } = dom;
+const document = window.document;
+
+window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.cancelAnimationFrame = (id) => clearTimeout(id);
+window.matchMedia = (query) => ({
+  matches: false, media: query, onchange: null,
+  addListener: () => {}, removeListener: () => {},
+  addEventListener: () => {}, removeEventListener: () => {},
+  dispatchEvent: () => false,
+});
+// 会話の文字送りを即時表示にする(テストを決定的にするため)
+window.getTextSpeedScale = () => 0;
+
+const loadErrors = [];
+for (const relPath of ['js/story.ts']) {
+  const fullPath = path.join(repoRoot, relPath);
+  const rawCode = fs.readFileSync(fullPath, 'utf8');
+  let jsCode = rawCode;
+  try { jsCode = transformSync(fullPath, rawCode).code; }
+  catch (e) { loadErrors.push(`${relPath}: transpile失敗 ${e.message}`); continue; }
+  try {
+    const scriptEl = document.createElement('script');
+    scriptEl.textContent = jsCode;
+    document.head.appendChild(scriptEl);
+  } catch (err) {
+    loadErrors.push(`${relPath}: ${err && err.message}`);
+  }
+}
+
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const ev = (code) => window.eval(code);
+
+check('story.ts が読み込める', loadErrors.length === 0, loadErrors.join(' / '));
+check('選択肢の基盤関数が公開されている',
+  typeof window.isDialogueChoiceLine === 'function' && typeof window.openDialogueChoice === 'function');
+
+/* ---------------- ドライバ ---------------- */
+const dialogueText = () => (document.getElementById('dialogue-text') || {}).textContent || '';
+const modalShown = () => document.getElementById('shrine-quiz-modal').style.display === 'flex';
+const optionLabels = () => [...document.querySelectorAll('#shrine-quiz-options button')].map(b => b.textContent);
+function clickOption(i) {
+  const btn = document.querySelector(`#shrine-quiz-options button[data-idx="${i}"]`);
+  if (!btn) throw new Error(`選択肢ボタンが無い: idx=${i}`);
+  btn.click();
+}
+async function waitFor(cond, desc, timeoutMs = 5000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (cond()) return;
+    await sleep(40);
+  }
+  throw new Error(`タイムアウト: ${desc}`);
+}
+/** 会話を開始し、最初の行が出るまで待つ。onComplete の回数は window.__cbCount に数える */
+async function startDialogue(linesExpr) {
+  ev(`window.__cbCount = 0;`);
+  ev(`showDialogue(${linesExpr}, () => { window.__cbCount++; });`);
+  await waitFor(() => ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`), '会話が開く');
+  await sleep(30);
+}
+/** 選択肢が出るまで読み進める(最大40行) */
+async function advanceUntilChoice() {
+  for (let i = 0; i < 40; i++) {
+    if (window.dialogueChoiceOpen === true) return true;
+    if (!ev(`dialogueOpen`)) return false;
+    ev(`advanceDialogue();`);
+    await sleep(20);
+  }
+  return window.dialogueChoiceOpen === true;
+}
+/** 会話が終わるまで読み進める(選択肢は先頭を選ぶ) */
+async function drainDialogue() {
+  for (let i = 0; i < 80; i++) {
+    if (window.dialogueChoiceOpen === true) { clickOption(0); await sleep(20); continue; }
+    if (!ev(`dialogueOpen`)) return true;
+    ev(`advanceDialogue();`);
+    await sleep(20);
+  }
+  return !ev(`dialogueOpen`);
+}
+
+const TONE_ORDER = ['serious', 'normal', 'funny'];
+function choiceLineOf(lines) {
+  return (lines || []).find(l => window.isDialogueChoiceLine(l));
+}
+function checkToneChoice(name, lines) {
+  const cl = choiceLineOf(lines);
+  check(`${name}: 選択肢行がある`, !!cl);
+  if (!cl) return null;
+  check(`${name}: 選択肢は3つ`, cl.choice.length === 3, `実際=${cl.choice.length}`);
+  check(`${name}: トーン順が 真面目→普通→面白`,
+    JSON.stringify(cl.choice.map(o => o.tone)) === JSON.stringify(TONE_ORDER),
+    `実際=${JSON.stringify(cl.choice.map(o => o.tone))}`);
+  check(`${name}: 全選択肢に反応行がある`,
+    cl.choice.every(o => Array.isArray(o.lines) && o.lines.length > 0 && o.lines.every(l => typeof l.text === 'string' && l.text.length > 0)));
+  check(`${name}: 静的データに onChoose が無い(セーブ互換)`,
+    cl.choice.every(o => typeof o.onChoose !== 'function'));
+  return cl;
+}
+
+(async () => {
+  console.log('\n[基盤: 3トーン全分岐が進み、onComplete が1回だけ呼ばれる]');
+  for (let toneIdx = 0; toneIdx < 3; toneIdx++) {
+    const linesExpr = `[
+      { name: '村の老人', text: '頼みを聞いてくれんか。' },
+      { choiceTitle: 'テスト', choicePrompt: 'なんて返事する？', choice: [
+        { label: '真面目な返事', tone: 'serious', lines: [{ name: '村の老人', text: '反応:真面目' }] },
+        { label: '普通の返事', tone: 'normal', lines: [{ name: '村の老人', text: '反応:普通' }] },
+        { label: '面白い返事', tone: 'funny', lines: [{ name: '村の老人', text: '反応:面白' }] },
+      ]},
+      { name: '村の老人', text: 'では頼んだぞ。' },
+    ]`;
+    await startDialogue(linesExpr);
+    check(`分岐${toneIdx}: 1行目が出る`, dialogueText().includes('頼みを聞いてくれんか'));
+    ev(`advanceDialogue();`);
+    await sleep(30);
+    check(`分岐${toneIdx}: 選択肢モーダルが出る`, window.dialogueChoiceOpen === true && modalShown());
+    check(`分岐${toneIdx}: ボタンは3つ・順序どおり`,
+      JSON.stringify(optionLabels()) === JSON.stringify(['真面目な返事', '普通の返事', '面白い返事']),
+      `実際=${JSON.stringify(optionLabels())}`);
+    // 選択肢表示中は advanceDialogue で進まないこと
+    ev(`advanceDialogue();`);
+    await sleep(30);
+    check(`分岐${toneIdx}: 表示中は会話が進まない`, window.dialogueChoiceOpen === true && ev(`window.__cbCount`) === 0);
+    clickOption(toneIdx);
+    await sleep(30);
+    const expected = ['反応:真面目', '反応:普通', '反応:面白'][toneIdx];
+    check(`分岐${toneIdx}: 選んだ反応行が差し込まれる`, dialogueText().includes(expected), `実際=${dialogueText()}`);
+    check(`分岐${toneIdx}: モーダルが閉じる`, !modalShown() && window.dialogueChoiceOpen === false);
+    ev(`advanceDialogue();`);
+    await sleep(30);
+    check(`分岐${toneIdx}: 選択肢の後の行へ続く`, dialogueText().includes('では頼んだぞ'));
+    ev(`advanceDialogue();`);
+    await sleep(30);
+    check(`分岐${toneIdx}: 会話が閉じて onComplete が1回`, !ev(`dialogueOpen`) && ev(`window.__cbCount`) === 1,
+      `cbCount=${ev(`window.__cbCount`)}`);
+  }
+
+  console.log('\n[基盤: 選択肢の中の選択肢行は読み飛ばす(深さ1段まで)]');
+  await startDialogue(`[
+    { choice: [
+      { label: '外側', lines: [
+        { name: 'タケオ', text: '外側の反応' },
+        { choice: [{ label: '内側', lines: [{ name: 'タケオ', text: '内側の反応' }] }] },
+        { name: 'タケオ', text: '外側の続き' },
+      ]},
+    ]},
+  ]`);
+  check('外側の選択肢が出る', await advanceUntilChoice());
+  clickOption(0);
+  await sleep(30);
+  check('外側の反応が出る', dialogueText().includes('外側の反応'));
+  ev(`advanceDialogue();`);
+  await sleep(30);
+  check('内側の選択肢は出ずに続きへ進む', window.dialogueChoiceOpen !== true && dialogueText().includes('外側の続き'),
+    `実際=${dialogueText()}`);
+  check('最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
+
+  console.log('\n[パイロット①: ステージ1・村の老人の聞き返し]');
+  const village1 = ev(`window.STAGE_VILLAGE_DIALOGUES[1]`);
+  const vChoice = checkToneChoice('①村の老人', village1);
+  check('①: 選択肢行は会話の最後(返事で締める)', village1[village1.length - 1] === vChoice);
+  for (let toneIdx = 0; toneIdx < 3; toneIdx++) {
+    await startDialogue(`window.STAGE_VILLAGE_DIALOGUES[1]`);
+    check(`①分岐${toneIdx}: 選択肢にたどり着く`, await advanceUntilChoice());
+    clickOption(toneIdx);
+    await sleep(30);
+    const expectedFirst = vChoice.choice[toneIdx].lines[0].text;
+    check(`①分岐${toneIdx}: そのトーンの返事が出る`, dialogueText().includes(expectedFirst), `実際=${dialogueText()}`);
+    check(`①分岐${toneIdx}: 最後まで進んで onComplete が1回`, await drainDialogue() && ev(`window.__cbCount`) === 1);
+  }
+
+  console.log('\n[パイロット②: 弱点説明の確認クイズ]');
+  check('②: weaknessExplainer 本体は2行のまま(変更しない)',
+    ev(`window.STORY.weaknessExplainer.filter(l => typeof l === 'object' && l.name).length`) === 2);
+  const quizLines = ev(`window.STORY.weaknessExplainerQuiz`);
+  const qChoice = choiceLineOf(quizLines);
+  check('②: クイズの選択肢行がある', !!qChoice);
+  check('②: 正解印(correct)は「タンパク質」だけに付いている',
+    !!qChoice && qChoice.choice.filter(o => o.correct).length === 1
+      && qChoice.choice.find(o => o.correct).label === 'タンパク質');
+  // 正解経路
+  await startDialogue(`window.STORY.weaknessExplainer.concat(window.STORY.weaknessExplainerQuiz)`);
+  check('②正解: クイズにたどり着く', await advanceUntilChoice());
+  clickOption(optionLabels().indexOf('タンパク質'));
+  await sleep(30);
+  check('②正解: 「その通り」の反応が出る', dialogueText().includes('その通り'), `実際=${dialogueText()}`);
+  check('②正解: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
+  // 不正解経路
+  await startDialogue(`window.STORY.weaknessExplainer.concat(window.STORY.weaknessExplainerQuiz)`);
+  check('②不正解: クイズにたどり着く', await advanceUntilChoice());
+  clickOption(optionLabels().indexOf('炭水化物'));
+  await sleep(30);
+  check('②不正解: 正解を教える反応が出る', dialogueText().includes('逆だ逆だ') && dialogueText().includes('タンパク質'),
+    `実際=${dialogueText()}`);
+  check('②不正解: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
+
+  console.log('\n[パイロット③: バースデーケーキ王登場時の返事]');
+  const bossIntro = ev(`window.STORY.stage1BossIntro`);
+  const bChoice = checkToneChoice('③ケーキ王', bossIntro);
+  const bIdx = bossIntro.indexOf(bChoice);
+  check('③: 選択肢の後にも会話が続く(タケオの注意で戦闘へ)', bIdx >= 0 && bIdx < bossIntro.length - 1
+    && bossIntro[bossIntro.length - 1].name === 'タケオ');
+  for (let toneIdx = 0; toneIdx < 3; toneIdx++) {
+    await startDialogue(`window.STORY.stage1BossIntro`);
+    check(`③分岐${toneIdx}: 選択肢にたどり着く`, await advanceUntilChoice());
+    clickOption(toneIdx);
+    await sleep(30);
+    const expectedFirst = bChoice.choice[toneIdx].lines[0].text;
+    check(`③分岐${toneIdx}: そのトーンの返事が出る`, dialogueText().includes(expectedFirst), `実際=${dialogueText()}`);
+    check(`③分岐${toneIdx}: 最後まで進んで onComplete が1回`, await drainDialogue() && ev(`window.__cbCount`) === 1);
+  }
+
+  console.log('\n[パイロット④: タケオへの魚の贈り物]');
+  const giftChoice = ev(`window.STORY.takeoFishGiftChoice`);
+  check('④: 最初はタケオの気づきの行', !!giftChoice && giftChoice[0].name === 'タケオ');
+  checkToneChoice('④魚の贈り物', giftChoice);
+  await startDialogue(`window.STORY.takeoFishGiftChoice.concat([{ name: 'タケオ', text: 'お、魚か！ありがとよ。' }])`);
+  check('④: 選択肢にたどり着く', await advanceUntilChoice());
+  clickOption(2); // 面白トーン
+  await sleep(30);
+  check('④: 面白トーンの反応が出る', dialogueText().includes('特大サイズですよ'));
+  check('④: 反応の後に通常の贈り物会話へ続く', await (async () => {
+    ev(`advanceDialogue();`); await sleep(30);           // タケオの反応行
+    ev(`advanceDialogue();`); await sleep(30);           // 通常の贈り物会話
+    return dialogueText().includes('お、魚か！ありがとよ。');
+  })());
+  check('④: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
+
+  console.log('\n[パイロット⑤: イカ商人の会話内クイズ(ソース検証)]');
+  const shopSrc = fs.readFileSync(path.join(repoRoot, 'js/island-shop.ts'), 'utf8');
+  const builderBlock = shopSrc.slice(shopSrc.indexOf('function getSquidMerchantChatQuizLines'), shopSrc.indexOf('function maybeOfferSquidChatQuiz'));
+  check('⑤: 会話内クイズの組み立て関数がある', builderBlock.length > 0);
+  check('⑤: 問題表が3問ある', (shopSrc.match(/prompt: '魚に多くて|prompt: '野菜や果物に多くて|prompt: 'お豆腐に多くて/g) || []).length === 3);
+  check('⑤: 正解と不正解が食い違っていない',
+    [...shopSrc.matchAll(/correct: '([^']+)', wrong: '([^']+)'/g)].every(m => m[1] !== m[2]));
+  check('⑤: 答えると挑戦回数を1回消費する(豆知識クイズと共用)', builderBlock.includes('dailyQuizCount++'));
+  check('⑤: 正解の報酬は えさ+1(ホワイトリスト範囲内)', builderBlock.includes('baitCount += 1'));
+  check('⑤: 「また今度」は回数を消費しない', builderBlock.includes("label: 'また今度'")
+    && !builderBlock.slice(builderBlock.indexOf("label: 'また今度'")).includes('dailyQuizCount'));
+  check('⑤: 出題は1日1回(storyFlags の任意項目に日付キーを残す)',
+    shopSrc.includes('squidChatQuizOfferedDay') && shopSrc.includes('getGameDayKey'));
+  check('⑤: 初回紹介済みのときだけ、入店時に声をかける',
+    shopSrc.includes('seenDiamondShopMerchantIntro') && /maybeOfferSquidChatQuiz\(\);/.test(shopSrc));
+
+  console.log('\n[旧セーブ互換]');
+  const saveSrc = fs.readFileSync(path.join(repoRoot, 'js/save.ts'), 'utf8');
+  check('セーブ形式に選択肢の必須項目を足していない', !saveSrc.includes('dialogueChoice'));
+  check('①〜④の静的データに実行時関数が混ざっていない',
+    [village1, quizLines, bossIntro, giftChoice].every(lines =>
+      (lines || []).every(l => !window.isDialogueChoiceLine(l)
+        || l.choice.every(o => typeof o.onChoose !== 'function'))));
+
+  console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => {
+  console.error('テスト実行エラー:', e);
+  process.exit(1);
+});

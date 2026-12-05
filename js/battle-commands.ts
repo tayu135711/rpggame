@@ -1017,7 +1017,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
 
   // 攻撃系の特技は、通常攻撃との差が一目で分かるように基礎威力を底上げする。
   // 回復・補助・弱体化系はこの分岐を通らないため、効果量は変わらない。
-  const SKILL_ATTACK_POWER_BONUS = 1.3;
+  // 倍率は config.ts の共通定数 SKILL_ATTACK_POWER_BONUS (対戦と共用。2026/12/05 に一本化)。
   const skillDmgMult = (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0) * SKILL_ATTACK_POWER_BONUS;
 
   const hitPlans = targets.map((target: BattleEnemy) => {
@@ -2210,6 +2210,15 @@ function recordFaintedEnemy(e: BattleEnemy): void {
 }
 (window as any).recordFaintedEnemy = recordFaintedEnemy;
 
+/** 2026/12/05 追加(後半ペーシング調整): ステージ15〜17の雑魚だけに掛かる経験値ボーナス倍率。
+ * 本体は config.ts の lateStageExpMult。本体が無い/対象外ステージ/ボス・EXボスのときは 1。
+ * 撃破 (handleEnemyDefeated) と捕獲 (この下の捕獲成功処理) の両方から使う。 */
+function lateStageTrashExpMult(e: BattleEnemy): number {
+  if (!e || e.isBoss || (e as any).isExBoss) return 1;
+  if (typeof (window as any).lateStageExpMult !== 'function') return 1;
+  return (window as any).lateStageExpMult(typeof currentStageNo === 'number' ? currentStageNo : null);
+}
+
 /** 敵を倒したときの共通処理 (経験値・コイン獲得・ステージクリア判定) */
 function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/04 追加(eb): ステージ17の最終戦は菌王1体の形態変化。
@@ -2243,7 +2252,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍。
   const expBoostMult = (typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
     ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1;
-  const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult);
+  const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1));
   if (expBoostMult > 1) log('けいけんブースト！ けいけんちが 2倍になった！');
   if (e.isDiscountSticker) log(`${e.discountTier === '50' ? '半額' : '３割引き'}！ 経験値${rareExpMult * 100}％！`);
   // 2026/12/03 修正(小バグB8): ログ・リザルトには食中毒の倍率を掛けたあとの値を出す。
@@ -2453,7 +2462,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍(総攻撃・連携で倒したときも同じ)。
     const expBoostMult = (typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
       ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1;
-    const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult);
+    const gainedExp = Math.round(e.type.baseHp * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1));
     // 2026/12/03 修正(小バグB8): ログ・リザルトには食中毒の倍率を掛けたあとの値を出す。
     // gainExp() の中で倍率を掛けるため、掛ける前の値だと実際に増えた量と合わない。
     // gainExp() に渡す gainedExp 自体はそのまま(中で倍率が掛かる)。

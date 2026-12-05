@@ -785,6 +785,16 @@ const ELEMENT_AFFINITY: Record<ElementKey, Partial<Record<ElementKey, number>>> 
  */
 const ELEMENT_ATK_STAB = 1.25;
 
+/**
+ * とくぎ(攻撃系)の基礎威力の底上げ倍率。通常戦闘・対戦で共通の定数。
+ * 2026/12/05 変更: 以前は battle-commands.ts の executeSkillAttackCore 内の
+ * ローカル定数で、対戦側 (pvp-battle.ts) は 1.3 を複写していた。片方だけ
+ * 変わる事故を防ぐため、ここに一本化した。値そのもの (1.3) は変えていない。
+ * なお対戦では、この倍率に加えて ELEMENT_ATK_STAB も掛ける (対戦のとくぎは
+ * 属性こうげきを兼ねるため。通常戦闘で STAB が付くのは属性こうげき側の式だけ)。
+ */
+const SKILL_ATTACK_POWER_BONUS = 1.3;
+
 /* =========================================================
    バトルコマンド仕様 (2026/07/23 仕様変更)
    旧: ターン属性ローテーション方式(炎→水→自然→闇→光→つかまえる循環)は廃止。
@@ -1625,6 +1635,30 @@ function calcNextExp(lv: number): number {
 }
 
 /* =========================================================
+   後半ステージの雑魚経験値ボーナス (2026/12/05 追加: 後半ペーシング調整)
+   必要経験値は全レベルを通して ×1.05/Lv (1ステージ=+5Lv で ×1.276) で伸びるが、
+   雑魚の経験値は baseHp 連動 (round(baseHp×0.5)) で、後半の雑魚プールの baseHp は
+   ステージ14〜16で +10/種ずつ (平均152.5→162.5→172.5、約+6.5%/ステージ) しか
+   伸びない。そのため「推奨Lvで+5Lvに必要な戦闘数」が S14≈148 → S15≈177 →
+   S16≈213 とステージごとに約1.2倍ずつ膨らみ、後半ほど作業感が強くなっていた
+   (実測は test/test_lategame_pacing.js)。
+   対策として、ステージ15〜17の「雑魚を倒した/捕まえたときの経験値」にだけ
+   ステージごとに ×1.09 を重ねる。必要戦闘数の伸びは S14≈148 → S15≈162 →
+   S16≈179 (約×1.10/ステージ、中盤までと同じレンジ) に収まる。
+   ・敵のステータス (baseHp/atk) は変えないので、戦闘の手触りは不変。
+   ・ボス (isBoss) には掛けない (ボスの経験値は従来どおり)。
+   ・イベントステージ (101〜104) や試練 (99等) には掛からないよう対象を 15〜17 に限定。
+========================================================= */
+const LATE_STAGE_EXP_BONUS_FIRST_STAGE = 15;
+const LATE_STAGE_EXP_BONUS_LAST_STAGE  = 17;
+const LATE_STAGE_EXP_BONUS_PER_STAGE   = 1.09;
+function lateStageExpMult(stageNo: number | null | undefined): number {
+  if (typeof stageNo !== 'number' || !isFinite(stageNo)) return 1;
+  if (stageNo < LATE_STAGE_EXP_BONUS_FIRST_STAGE || stageNo > LATE_STAGE_EXP_BONUS_LAST_STAGE) return 1;
+  return Math.pow(LATE_STAGE_EXP_BONUS_PER_STAGE, stageNo - (LATE_STAGE_EXP_BONUS_FIRST_STAGE - 1));
+}
+
+/* =========================================================
    捕獲時の初期レベル (2026/08/15 仕様会議③で作り直し)
    旧仕様(2026/07/24)はレア度(★)に応じて初期レベルが決まる方式だった
    (CAPTURE_LEVEL_BASE=5+★×2、ボスはBASE_BOSS=15+★×3、ステージ1だけ例外的に
@@ -2341,13 +2375,22 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   6: [18, 19, 20, 21, 22],
   7: [24, 25, 26, 27, 28],
   8: [30, 31, 32, 33, 34],
+  // 2026/12/05 追加(敵カーブ調整): ステージ11はプール未登録で、増援が共通フォールバック
+  // [0,2,3,4,5](ステージ1の雑魚)から選ばれていた。道中の固定配置(maze-stage11.ts)と
+  // 同じ顔ぶれを登録し、増援もこのステージの雑魚から選ばれるようにした。
+  11: [12, 20, 21, 27, 33, 34],
   // 2026/08/15 追加: ステージ12(不気味な森)。専用モンスターは今後追加予定のため、
   // 森・闇属性で雰囲気の合う既存モンスターを再構成して流用している。
   // 2026/09/10 追記: idx=5(もりのぬし)は仮ボスからマロンライダーへ差し替えた後も
   // 意図的にここに残し、「不気味な森の隠れた強敵」として公式化(詳細はmodels-enemy-types.ts参照)。
-  12: [0, 4, 5, 6, 12],
+  // 2026/12/05 変更(敵カーブ監査): 旧プール[0,4,5,6,12]はステージ1〜3の種族中心で、
+  // 経験値効率がステージ8の4割まで落ち込む「谷」だったため、ステージ7〜8帯の既存種族へ
+  // 差し替えた(もりのぬしは隠れた強敵として残留)。1戦闘EXP 44.8→93.6。
+  12: [5, 27, 33, 34],
   // ステージ13の戦闘中の増援も、道中と同じ敵プールから選ぶ。
-  13: [3, 6, 32, 34],
+  // 2026/12/05 変更(敵カーブ監査): 序盤組(いちごタルト姫・大福おばけ)を外し、
+  // ステージ8帯のパン種族へそろえた(maze-stage13.ts の出現プールと一致)。1戦闘EXP 79.6→113.3。
+  13: [31, 32, 33, 34],
   // 2026/11/20 追加: ステージ14〜16。専用の雑魚2種ずつ(ボスはSTAGE_BOSS_TYPE_IDX)
   14: [43, 44],
   15: [46, 47],
@@ -2624,6 +2667,10 @@ window.FUSION_COST_COINS = FUSION_COST_COINS;
 window.MAZE_BRAID_CHANCE = MAZE_BRAID_CHANCE;
 window.STAGE_BOSS_TYPE_IDX = STAGE_BOSS_TYPE_IDX;
 window.STAGE_MOB_TYPE_IDX = STAGE_MOB_TYPE_IDX;
+window.LATE_STAGE_EXP_BONUS_FIRST_STAGE = LATE_STAGE_EXP_BONUS_FIRST_STAGE;
+window.LATE_STAGE_EXP_BONUS_LAST_STAGE = LATE_STAGE_EXP_BONUS_LAST_STAGE;
+window.LATE_STAGE_EXP_BONUS_PER_STAGE = LATE_STAGE_EXP_BONUS_PER_STAGE;
+(window as any).lateStageExpMult = lateStageExpMult;
 window.STORY_ITEMS = STORY_ITEMS;
 window.STAGE_LEVEL_ALIAS = STAGE_LEVEL_ALIAS;
 window.EVENT_STAGE_NAMES = EVENT_STAGE_NAMES;
@@ -2644,6 +2691,7 @@ window.MAX_LEVEL = MAX_LEVEL;
 window.MAX_CAPTURE_USES = MAX_CAPTURE_USES;
 window.SKILL_UNLOCK_LEVEL = SKILL_UNLOCK_LEVEL;
 window.ELEMENT_ATK_STAB = ELEMENT_ATK_STAB;
+window.SKILL_ATTACK_POWER_BONUS = SKILL_ATTACK_POWER_BONUS;
 window.CHEST_EQUIP_DROP_CHANCE = CHEST_EQUIP_DROP_CHANCE;
 window.DEFEND_DAMAGE_REDUCTION = DEFEND_DAMAGE_REDUCTION;
 window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;

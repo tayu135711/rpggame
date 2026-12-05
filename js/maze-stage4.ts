@@ -272,7 +272,8 @@ function setupStage4(): void {
       obstacles.push({ x: spot.x, z: spot.z, r: 1.1 });
     }
 
-    for (let i = 0; i < 10; i++) {
+    // 2026/12/05 変更(敵カーブ監査): カニマンの底上げ(72/14)に合わせ、配置も10→14体に増やした
+    for (let i = 0; i < 14; i++) {
       const spot = randomOpenSpot(2.6);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.2 });

@@ -1533,6 +1533,10 @@ function openIslandOverlay() {
   if (typeof window.checkLoginBonusDay7Intro === 'function') window.checkLoginBonusDay7Intro();
   // 2026/12/03 追加(cw): 解放されたばかりのイベントステージがあれば、島に戻ったときに一度だけ知らせる。
   checkEventStageUnlockNotice();
+  // 2026/12/05 追加(FTUE監査): 島チュートリアルのツアー途中でリロードした場合の復帰。
+  // ツアー状態はメモリ上にしか無いため、続きから開いた島ではツアーを張り直す
+  // (このままでは港の「最初の仲間お絵かきイベント」が二度と発生しなくなる)。
+  if (typeof window.maybeResumeIslandTutorialTour === 'function') window.maybeResumeIslandTutorialTour();
 }
 
 /**

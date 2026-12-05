@@ -322,6 +322,24 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   advanceDialogue();
 }
 
+/**
+ * 2026/12/05 追加(FTUE監査): 会話文中の決定キー表記をタッチ端末向けに読み替える。
+ * STORY等の静的文面はPC前提の「Z・Enter・Space」で書かれているが、タッチ端末には
+ * そのキーが無く、実際の決定操作は画面の「はなす」ボタンになる。config.ts の
+ * interactKeyLabel と同じ読み替えを、表示直前のテキストにだけ施す(原文・セーブには触らない)。
+ * 村の入口ヒントは端末で「Z：〜/タップ：〜」と出し分けている(village-town.ts の
+ * vtKeyLabel)ため、「Zの表示」という言い回しもタッチ側の実表示に合わせておく。
+ */
+function localizeDialogueKeyText(text: string): string {
+  if (!text) return text;
+  if (typeof window === 'undefined' || typeof (window as any).isCoarsePointerDevice !== 'function' || !(window as any).isCoarsePointerDevice()) return text;
+  const key = (typeof (window as any).interactKeyLabel === 'function') ? (window as any).interactKeyLabel() : '「はなす」ボタン';
+  return text
+    .split('Z・Enter・Space').join(key)
+    .split('Z / Enter / Space').join(key)
+    .split('出る「Z」の表示を押せば(スマホはタップ)').join('出る「タップ」の表示を押せば');
+}
+
 /** 次の行へ進む。もう無ければ会話を終了してコールバックを呼ぶ */
 function advanceDialogue(): void {
   if (dialogueQueue.length === 0) {
@@ -344,7 +362,7 @@ function advanceDialogue(): void {
   // 意味が無いので、その行の間だけ「会話中のHUD非表示」を解除する
   document.body.classList.toggle('dialogue-active', !(typeof line === 'object' && !!line.tutorialTarget));
   const speaker = typeof line === 'string' ? '' : (line.name || '');
-  const text    = typeof line === 'string' ? line : (line.text || '');
+  const text    = localizeDialogueKeyText(typeof line === 'string' ? line : (line.text || ''));
   setDialogueSpeakerModel(speaker);
   updateTakeoTutorialCursor(line);
   if (dialogueNameEl) {

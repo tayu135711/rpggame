@@ -1274,6 +1274,25 @@ function isIslandTutorialReadyToDepart(): boolean {
 }
 window.isIslandTutorialReadyToDepart = isIslandTutorialReadyToDepart;
 
+/**
+ * 2026/12/05 追加(FTUE監査): ツアーの復帰。
+ * ツアーの進行状態(islandTutorialWaypoints)はメモリ上にしか無く、説明会話の
+ * 完了フラグ(seenTakeoIslandTutorial)だけがセーブされる。そのため、ツアーの
+ * 途中でリロード/タブを閉じると、続きからはツアーが二度と始まらず、出発も
+ * 自由にできてしまううえ、港で一度だけ発火する「最初の仲間お絵かきイベント」
+ * (updateIslandTutorialPractice の港ステップ内)も永久に発生しなくなっていた。
+ * 島を開くたびに「説明は済んだが、まだ仲間を描いておらず、パーティも空」と
+ * いう状態ならツアーを最初からやり直して、港のお絵かきまで辿り直せるようにする。
+ */
+function maybeResumeIslandTutorialTour(): void {
+  if (islandTutorialWaypoints) return; // ツアー進行中は触らない
+  if (typeof storyFlags === 'undefined') return;
+  if (!storyFlags.seenTakeoIslandTutorial || storyFlags.drawnFirstAlly) return;
+  if (typeof party !== 'undefined' && party.length > 0) return; // すでに仲間がいるなら最初の1体イベントは不要
+  startIslandTutorialTour();
+}
+window.maybeResumeIslandTutorialTour = maybeResumeIslandTutorialTour;
+
 function updateIslandTutorialPractice() {
   const wp = currentIslandTutorialWaypoint();
   if (!wp || islandTutorialAwaitingDialogue) return;
@@ -1396,6 +1415,9 @@ function updateTakeoIdle(dt: number) {
 let takeoCooldownUntil = 0;
 let takeoInteractKeyWasDown = false;
 const takeoTalkHintEl = document.getElementById('takeo-talk-hint')!;
+// 2026/12/05 追加(FTUE監査): index.htmlの静的文面はPC向けキー表記のままなので、
+// 端末に合わせて書き換える(タッチ端末では「はなす」ボタンが決定操作になる)。
+if (takeoTalkHintEl && typeof interactKeyLabel === 'function') takeoTalkHintEl.textContent = `${interactKeyLabel()} で 話す`;
 
 /**
  * プレイヤーが対象物の方を向いているか判定する (2026/08/01 追加)
@@ -1432,8 +1454,12 @@ function updateTakeoProximity() {
     islandPlayer.position.x - TAKEO_POS.x,
     islandPlayer.position.z - TAKEO_POS.z
   );
-  // 2026/08/01 修正: 距離だけでなく、プレイヤーがタケオの方を向いている時だけ反応するようにする
-  const near = dist <= 1.7 && isFacingTarget(TAKEO_POS);
+  // 2026/12/05 変更(FTUE監査): 向き判定を撤廃し、距離だけで反応する。
+  // 以前は「タケオの方を向いている時だけ」(2026/08/01)だったが、近づいても
+  // ヒント自体が出ず、初見では「反応しない」理由が分からなかった。店・港では
+  // 同じ理由で向き判定を撤廃済み(2026/09/15)で、話しかけるには決定キーの
+  // 明示入力が要るため、通りすがりの誤発火も起きない。島NPC3人も揃える。
+  const near = dist <= 1.7;
   // スマホの「はなす」ボタンは data-key="z" を送るので、z/Enter/Spaceのどれでも反応するようにする
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
@@ -1593,17 +1619,18 @@ function updateMukimukiIdle(dt: number) {
 let mukimukiCooldownUntil = 0;
 let mukimukiInteractKeyWasDown = false;
 const mukimukiTalkHintEl = document.getElementById('mukimuki-talk-hint')!;
+if (mukimukiTalkHintEl && typeof interactKeyLabel === 'function') mukimukiTalkHintEl.textContent = `${interactKeyLabel()} で 話す`;
 
 /**
  * ムキムキマンへの近接判定+入力処理。updateTakeoProximity()と同じ設計
- * (距離+向き+エッジ検出)。話しかけると初回はタケオの紹介会話が一度だけ流れる。
+ * (距離+エッジ検出)。話しかけると初回はタケオの紹介会話が一度だけ流れる。
  */
 function updateMukimukiProximity() {
   const dist = Math.hypot(
     islandPlayer.position.x - MUKIMUKI_POS.x,
     islandPlayer.position.z - MUKIMUKI_POS.z
   );
-  const near = dist <= 1.7 && isFacingTarget(MUKIMUKI_POS);
+  const near = dist <= 1.7; // 2026/12/05 変更(FTUE監査): タケオと同じく向き判定を撤廃
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
@@ -1663,17 +1690,18 @@ function updateKinakoIdle(dt: number) {
 let kinakoCooldownUntil = 0;
 let kinakoInteractKeyWasDown = false;
 const kinakoTalkHintEl = document.getElementById('kinako-talk-hint')!;
+if (kinakoTalkHintEl && typeof interactKeyLabel === 'function') kinakoTalkHintEl.textContent = `${interactKeyLabel()} で 話す`;
 
 /**
  * きなこへの近接判定+入力処理。updateMukimukiProximity()と同じ設計
- * (距離+向き+エッジ検出)。隠しNPCなので、ヒントは近づいた時だけ出す。
+ * (距離+エッジ検出)。隠しNPCなので、ヒントは近づいた時だけ出す。
  */
 function updateKinakoProximity() {
   const dist = Math.hypot(
     islandPlayer.position.x - KINAKO_POS.x,
     islandPlayer.position.z - KINAKO_POS.z
   );
-  const near = dist <= 1.7 && isFacingTarget(KINAKO_POS);
+  const near = dist <= 1.7; // 2026/12/05 変更(FTUE監査): タケオと同じく向き判定を撤廃
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {

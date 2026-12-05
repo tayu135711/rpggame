@@ -1,7 +1,8 @@
 /*
   BGM監査(2026/12/04)の回帰テスト
   ・BGM_PATHS の全キーが実在ファイルを引き、主要ステージの探索/ボス曲が登録漏れしていない
-  ・getStageBgm / getBossBgm / getBossBgmForBattle の解決結果(実物を抜き出して実行)
+  ・getStageBgm / getBossBgm / getBossBgmForBattle / getBattleBgm の解決結果(実物を抜き出して実行)
+  ・通常戦闘BGMのステージ別割り当て(通常グループ=battle、緊張グループ=strong_enemy、2026/12/05追加)
   ・ステージ17最終戦の形態変化で、のこりび菌王(最終形態)の専用曲へ切り替わる(実物を動かす)
   ・ボスラッシュ終了→島、対戦開始/終了、ムキムキマン挑戦、タイトル曲の自動再生リトライの配線
   ゲーム本体は起動せず、必要な関数だけ抜き出して作り物(モック)の上で動かす。
@@ -76,8 +77,10 @@ console.log('\n[2. getStageBgm/getBossBgm/getBossBgmForBattle]');
   const pathsCode = config.slice(start, config.indexOf('\n};', start) + 3);
   const tStart = config.indexOf('const BOSS_BGM_BY_TYPE_IDX');
   const tableCode = config.slice(tStart, config.indexOf('\n};', tStart) + 3);
-  const parts = [pathsCode, tableCode].map((code) => transformSync('js/config.ts', code).code);
-  for (const sig of ['function getStageBgm(', 'function getBossBgm(', 'function getBossBgmForBattle(']) {
+  const bStart = config.indexOf('const BATTLE_BGM_BY_STAGE');
+  const battleTableCode = config.slice(bStart, config.indexOf('\n};', bStart) + 3);
+  const parts = [pathsCode, tableCode, battleTableCode].map((code) => transformSync('js/config.ts', code).code);
+  for (const sig of ['function getStageBgm(', 'function getBossBgm(', 'function getBossBgmForBattle(', 'function getBattleBgm(']) {
     parts.push(transformSync('js/config.ts', extractFunction(config, sig)).code);
   }
   const ctx = { console, Math, Array, Object, Number, Set };
@@ -92,6 +95,14 @@ console.log('\n[2. getStageBgm/getBossBgm/getBossBgmForBattle]');
   check('仮の姿(種族68)はステージ17のボス曲になる',
     ctx.getBossBgmForBattle(17, 68) === 'audio/dragon_stage.mp3');
   check('EXボス戦(ステージ10)の曲は strong_enemy', ctx.getBossBgm(10) === 'audio/strong_enemy.mp3');
+  // 2026/12/05 追加: 通常戦闘BGMのステージ別割り当て
+  check('通常戦闘曲: ステージ1(通常グループ)は battle', ctx.getBattleBgm(1) === 'audio/battle.mp3');
+  check('通常戦闘曲: ステージ14(通常グループ)は battle', ctx.getBattleBgm(14) === 'audio/battle.mp3');
+  check('通常戦闘曲: ステージ11(緊張グループ)は strong_enemy', ctx.getBattleBgm(11) === 'audio/strong_enemy.mp3');
+  check('通常戦闘曲: ステージ17(緊張グループ)は strong_enemy', ctx.getBattleBgm(17) === 'audio/strong_enemy.mp3');
+  check('通常戦闘曲: 緊張グループ(7/9/10/12/16)も strong_enemy',
+    [7, 9, 10, 12, 16].every((n) => ctx.getBattleBgm(n) === 'audio/strong_enemy.mp3'));
+  check('通常戦闘曲: 未登録ステージ(99)は battle へフォールバックする', ctx.getBattleBgm(99) === 'audio/battle.mp3');
 }
 
 /* ---------- 3. 形態変化で専用曲へ切り替わる(実物を動かす) ---------- */
@@ -156,6 +167,7 @@ console.log('\n[4. 場面遷移のBGM配線]');
   check('タイトル曲の自動再生ブロック時に初回操作で鳴らし直す', main.includes('retryTitleBgmOnFirstGesture') && main.includes('titleScreenOpen'));
   const battleUi = read('js/battle-ui.ts');
   check('戦闘終了で探索BGMへ戻す処理がある', extractFunction(battleUi, 'function resumeExplorationBgm(').includes('getStageBgm'));
+  check('通常戦闘の開始で getBattleBgm(ステージ番号) を引く', extractFunction(battleUi, 'function actuallyStartBattle(').includes('getBattleBgm(currentStageNo'));
   check('ボス導入で種族別ボス曲を鳴らす', battleUi.includes('getBossBgmForBattle(stageNo, enemyTypeIdx)'));
 }
 

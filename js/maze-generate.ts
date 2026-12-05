@@ -3924,7 +3924,13 @@ function updateVillagerProximity(): void {
 
 function updateVillagerHint(visible: boolean): void {
   const el = document.getElementById('villager-talk-hint');
-  if (el) el.style.display = visible ? 'block' : 'none';
+  if (!el) return;
+  // 2026/12/05 追加(FTUE監査): 静的文面のキー表記を端末に合わせる(島NPCのヒントと同対応)
+  if (visible && typeof interactKeyLabel === 'function') {
+    const label = `${interactKeyLabel()} で 話す`;
+    if (el.textContent !== label) el.textContent = label;
+  }
+  el.style.display = visible ? 'block' : 'none';
 }
 window.updateVillagerHint = updateVillagerHint;
 

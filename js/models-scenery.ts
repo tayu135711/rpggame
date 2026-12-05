@@ -3,6 +3,73 @@
    2026/08/11: models.js(4499行)から分割
 ========================================================= */
 
+/* ---------------------------------------------------------
+   静的プロップの描画結合 (2026/12/05 追加・性能対策)
+   島シーンは小さなメッシュの寄せ集めが多く、実測で1フレーム
+   約460回のドローコールに達していた。見た目を一切変えずに
+   描画回数だけを減らすため、「同じマテリアル＋同じ影フラグ＋
+   同じ描画順」の静的メッシュ同士を1つのジオメトリに結合する。
+   - 変換(位置・回転・スケール)はジオメトリ側へ焼き込む。
+   - マテリアルは元のインスタンスをそのまま使うので、後から
+     色を変える処理があってもそのまま効く。
+   - 対象はグループ直下の Mesh だけ。ライト等の非メッシュ、
+     配列マテリアル、結合相手が1つしかないものは触らない。
+   - 動く物・個別に透明度を変える物(遮蔽フェード対象の街灯や
+     ヤシの木など)には使わないこと。静的プロップのビルダーの
+     中でのみ呼ぶ。
+--------------------------------------------------------- */
+function mergeStaticPropMeshes(root: any): void {
+  interface Bucket { mat: any; castShadow: boolean; receiveShadow: boolean; renderOrder: number; parts: Array<{ baked: any; original: any }>; }
+  const buckets = new Map<string, Bucket>();
+  [...root.children].forEach((child: any) => {
+    if (!child || !child.isMesh || Array.isArray(child.material) || !child.geometry) return;
+    const geo = child.geometry;
+    const attrKey = Object.keys(geo.attributes).sort().join(',');
+    const key = [child.material.uuid, child.castShadow ? 1 : 0, child.receiveShadow ? 1 : 0, child.renderOrder, attrKey].join('|');
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { mat: child.material, castShadow: !!child.castShadow, receiveShadow: !!child.receiveShadow, renderOrder: child.renderOrder, parts: [] };
+      buckets.set(key, bucket);
+    }
+    child.updateMatrix();
+    const baked = geo.index ? geo.toNonIndexed() : geo.clone();
+    baked.applyMatrix4(child.matrix);
+    bucket.parts.push({ baked, original: child });
+  });
+  buckets.forEach(bucket => {
+    if (bucket.parts.length < 2) {
+      bucket.parts.forEach(p => p.baked.dispose());
+      return;
+    }
+    const attrNames = Object.keys(bucket.parts[0].baked.attributes);
+    let totalVerts = 0;
+    bucket.parts.forEach(p => { totalVerts += p.baked.attributes.position.count; });
+    const merged = new THREE.BufferGeometry();
+    attrNames.forEach(name => {
+      const first = bucket.parts[0].baked.attributes[name];
+      const itemSize = first.itemSize;
+      const arr = new (first.array.constructor as any)(totalVerts * itemSize);
+      let offset = 0;
+      bucket.parts.forEach(p => {
+        const attr = p.baked.attributes[name];
+        arr.set(attr.array, offset);
+        offset += attr.array.length;
+      });
+      merged.setAttribute(name, new THREE.BufferAttribute(arr, itemSize));
+    });
+    const mesh = new THREE.Mesh(merged, bucket.mat);
+    mesh.castShadow = bucket.castShadow;
+    mesh.receiveShadow = bucket.receiveShadow;
+    mesh.renderOrder = bucket.renderOrder;
+    root.add(mesh);
+    bucket.parts.forEach(p => {
+      root.remove(p.original);
+      p.original.geometry.dispose();
+      p.baked.dispose();
+    });
+  });
+}
+
 
 /* =========================================================
    汎用ネイチャー装飾 (2026/08/15 追加)
@@ -64,6 +131,7 @@ function buildRockClusterProp(colorHex = 0x8a8a86, random: () => number = Math.r
     rock.castShadow = true;
     g.add(rock);
   });
+  mergeStaticPropMeshes(g); // 2026/12/05: 3つの岩は同一マテリアル・同一影設定なので1メッシュに結合(見た目不変)
   return g;
 }
 
@@ -85,6 +153,7 @@ function buildShellProp(shellHex = 0xffe8d8) {
     ridge.rotation.x = -0.3;
     g.add(ridge);
   }
+  mergeStaticPropMeshes(g); // 2026/12/05: 筋3本を1メッシュに結合(見た目不変)
   return g;
 }
 
@@ -131,6 +200,7 @@ function buildTidePoolProp() {
     pebble.position.set(px, 0.03, pz);
     g.add(pebble);
   });
+  mergeStaticPropMeshes(g); // 2026/12/05: 小石3つを1メッシュに結合(水面の円盤は元々個別のまま)
   return g;
 }
 
@@ -451,6 +521,7 @@ function buildIslandFountain() {
     g.add(drop);
   }
 
+  mergeStaticPropMeshes(g); // 2026/12/05: 水盤・柱・水しぶきなど同マテリアル同士を結合(見た目不変)
   return g;
 }
 
@@ -574,6 +645,7 @@ function buildPortDock() {
     post.position.set(x, -0.28, z);
     pier.add(post);
   });
+  mergeStaticPropMeshes(pier); // 2026/12/05: 桟橋の板と支柱を結合(船と看板は対象外=船は揺れ・成長で個別に動く)
   g.add(pier);
 
   // 船本体 (桟橋の先に浮かぶ)
@@ -914,6 +986,7 @@ function buildFishingDock(length = 3.6) {
   net.position.set(0.42, 0.5, length * 0.4);
   g.add(net);
 
+  mergeStaticPropMeshes(g); // 2026/12/05: 板・支柱・手すりなど同マテリアル同士を結合(見た目不変)
   return g;
 }
 
@@ -931,6 +1004,7 @@ function buildBench() {
     leg.position.set(x, 0.17, 0);
     g.add(leg);
   });
+  mergeStaticPropMeshes(g); // 2026/12/05: 座面・背もたれ・脚は同一マテリアルなので1メッシュに結合(見た目不変)
   return g;
 }
 

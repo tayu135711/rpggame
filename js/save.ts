@@ -35,6 +35,8 @@ interface SerializedFighterCommon {
   appearance?: 'short' | 'cap' | 'ribbon';
   gender?: 'boy' | 'girl';
   skin?: string; // 2026/11/12 追加: 主人公の3Dモデルの見た目(a〜r)。旧セーブには無いので e
+  form?: string; // 2026/12/05 追加: 主人公の体型('human'|'slime'|'golem'|'ghost')。旧セーブには無いので 'human'
+  formColor?: number; // 2026/12/05 追加: 体型ごとの体の色のインデックス。旧セーブには無いので 0
   hp: number;
   maxHp: number;
   atk: number;
@@ -213,7 +215,7 @@ function equipIdOf(equipItem: EquipItemLike | null | undefined): number | null {
 /** トレーナー・仲間 共通のステータス部分をシリアライズする */
 function serializeFighterCommon(f: Fighter): SerializedFighterCommon {
   return {
-    ...(f.isTrainer ? { appearance: f.appearance || 'short', gender: f.gender === 'girl' ? 'girl' as const : 'boy' as const, skin: /^[a-r]$/.test(f.skin || '') ? f.skin : 'e' } : {}),
+    ...(f.isTrainer ? { appearance: f.appearance || 'short', gender: f.gender === 'girl' ? 'girl' as const : 'boy' as const, skin: /^[a-r]$/.test(f.skin || '') ? f.skin : 'e', form: ['human', 'slime', 'golem', 'ghost'].includes(f.form || '') ? f.form : 'human', formColor: (typeof f.formColor === 'number' && Number.isFinite(f.formColor)) ? Math.max(0, Math.min(15, Math.floor(f.formColor))) : 0 } : {}),
     hp: f.hp, maxHp: f.maxHp, atk: f.atk,
     level: f.level || 1, exp: f.exp || 0, rarity: f.rarity || 1,
     // MP (2026/07/27 追加: とくぎ使用に必要)
@@ -771,7 +773,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (!data.trainer && typeof TRAINER !== 'undefined') {
     // セーブにトレーナーが無ければ初期値に戻す(前のセーブの主人公が残らないようにする)
     Object.assign(TRAINER, {
-      name: 'あなた', appearance: 'short', gender: 'boy', skin: 'e', color: 0x2f6fd0,
+      name: 'あなた', appearance: 'short', gender: 'boy', skin: 'e', form: 'human', formColor: 0, color: 0x2f6fd0,
       hp: 50, maxHp: 50, atk: 9, isTrainer: true, element: 'light',
       skillProfile: { role: 'attack', name: 'ゆうきの一撃', dmgMult: 1.3, mpCost: 8, effectElement: 'light', motion: 'slash', desc: '敵1体に 光のこうげき' },
       level: 1, exp: 0, rarity: 1,
@@ -827,6 +829,10 @@ function loadGame(showMsg: boolean = true): boolean {
     TRAINER.appearance = data.trainer.appearance === 'cap' || data.trainer.appearance === 'ribbon' ? data.trainer.appearance : 'short';
     TRAINER.gender = data.trainer.gender === 'girl' ? 'girl' : 'boy'; // 2026/10/19 追加: 旧セーブには無いので男の子
     TRAINER.skin = /^[a-r]$/.test(data.trainer.skin || '') ? data.trainer.skin : 'e'; // 2026/11/12 追加: 旧セーブには無いので e
+    // 2026/12/05 追加: 主人公の体型。旧セーブ・不正値は人間型/色0に落とす(skin と同じ作法)。
+    // 未実装の形態(golem/ghost)が保存されていても、生成側(buildHeroModel)が人間型に落とすので壊れない。
+    TRAINER.form = ['human', 'slime', 'golem', 'ghost'].includes(data.trainer.form || '') ? data.trainer.form : 'human';
+    TRAINER.formColor = (typeof data.trainer.formColor === 'number' && Number.isFinite(data.trainer.formColor)) ? Math.max(0, Math.min(15, Math.floor(data.trainer.formColor))) : 0;
     TRAINER._iconUrl = null; // 読み込んだ見た目でアイコンを作り直す
     if (typeof window.applyBlockyHeroToPlayers === 'function') window.applyBlockyHeroToPlayers(); // 3Dモデルの見た目(絵)を読み込んで、主人公を作り直す
     // 2026/12/03 修正(小バグS4): トレーナーの数値も型チェックする。壊れたセーブで

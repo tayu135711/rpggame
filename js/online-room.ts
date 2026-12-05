@@ -427,11 +427,20 @@ function pvpReadModelDescriptor(value: unknown, fallbackName: string): PvpModelD
         || (value.skin !== undefined && (typeof value.skin !== 'string' || !/^[a-r]$/.test(value.skin)))) {
       throw new Error('相手の主人公の見た目情報が正しくありません。');
     }
+    // 2026/12/05 追加: 体型(form/formColor)は、旧バージョンの相手には無く、
+    // 壊れた値が来ても対戦自体は続けられるよう、エラーにせず既定値に落とす
+    // (form はホワイトリスト外なら人間型、formColor は 0〜15 の整数に丸める)。
+    // 未実装の形態(golem/ghost)が届いても、生成側(buildHeroModel)が人間型に落とす。
+    const form = (typeof value.form === 'string' && ['human', 'slime', 'golem', 'ghost'].includes(value.form)) ? value.form : 'human';
+    const formColor = (typeof value.formColor === 'number' && Number.isFinite(value.formColor))
+      ? Math.max(0, Math.min(15, Math.floor(value.formColor))) : 0;
     return {
       kind: 'trainer',
       appearance: value.appearance as PvpModelDescriptor['appearance'],
       gender: value.gender as PvpModelDescriptor['gender'],
       skin: typeof value.skin === 'string' ? value.skin : undefined,
+      form,
+      formColor,
     };
   }
   if (value.kind === 'monster') {

@@ -2018,11 +2018,12 @@ function prewarmBattleForStage(stageNo: number): void {
     for (const f of fighters) {
       if (!f) continue;
       if (f.isTrainer) {
-        // 主人公(ブロック人間)は戦闘配置と同じ生成関数で1回だけ
-        if (!trainerHandled && typeof (window as any).buildTrainerModel === 'function') {
+        // 主人公は戦闘配置と同じ生成関数(buildHeroModel=形態の生成入口)で1回だけ
+        if (!trainerHandled && typeof (window as any).buildHeroModel === 'function') {
           trainerHandled = true;
-          const btm: any = (window as any).buildTrainerModel;
-          pushJob(btm, () => btm(), 0x272447, 0xfff2cf);
+          const bhm: any = (window as any).buildHeroModel;
+          const trainerArg = (window as any).TRAINER;
+          pushJob(bhm, () => bhm(trainerArg), 0x272447, 0xfff2cf);
         }
         continue;
       }
@@ -2113,8 +2114,10 @@ function placeBattleModels(): void {
     const buildTrainerFn = window.buildTrainerModel;
     const isTrainer = Boolean(f.isTrainer);
     // 2026/11/12 追加: 主人公は、3Dモデル(Kenney Blocky Characters)が読み込めていればそれを使う。無ければ従来のモデル
-    const blockyHero = (isTrainer && typeof window.buildBlockyHeroModel === 'function') ? window.buildBlockyHeroModel({ fighter: f }) : null;
-    const m = blockyHero ? blockyHero : isTrainer
+    // 2026/12/05 変更: 主人公の生成は buildHeroModel(形態の生成入口)に集約。スライム型もここを通る
+    const heroModel = (isTrainer && typeof window.buildHeroModel === 'function') ? window.buildHeroModel(f) : null;
+    const blockyHero = (!heroModel && isTrainer && typeof window.buildBlockyHeroModel === 'function') ? window.buildBlockyHeroModel({ fighter: f }) : null;
+    const m = heroModel ? heroModel : blockyHero ? blockyHero : isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']), appearance: f.appearance, gender: f.gender }) : new THREE.Object3D())
       : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
     const allyAccent = typeof window.getCharacterAccentColor === 'function'
@@ -2286,8 +2289,15 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
       appearance: descriptor?.appearance || 'short',
       gender: descriptor?.gender || 'boy',
       skin: descriptor?.skin,
+      // 2026/12/05 追加: 体型も相手の見た目として再現する(検証済みの値だけがここに届く)
+      form: descriptor?.form,
+      formColor: descriptor?.formColor,
     };
-    if (typeof window.buildBlockyHeroModel === 'function') {
+    // 2026/12/05 変更: 生成は buildHeroModel(形態の生成入口)に集約。無ければ従来式にフォールバック
+    if (typeof window.buildHeroModel === 'function') {
+      model = window.buildHeroModel(trainer);
+    }
+    if (!model && typeof window.buildBlockyHeroModel === 'function') {
       model = window.buildBlockyHeroModel({ fighter: trainer });
     }
     if (!model && typeof window.buildTrainerModel === 'function') {

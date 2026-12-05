@@ -1476,7 +1476,7 @@ window.openEquipManager = function(fighterIdx: number) {
           </div>
           <div class="equip-sub">
             ${isSel ? '' : `<span class="equip-vs">いまより HP ${equipDiffHtml(item.hpBonus - currentHp)} 攻 ${equipDiffHtml(item.atkBonus - currentAtk)}</span>`}
-            ${(typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
+            ${(typeof window.getHeroFormEquipLookLabel === 'function' && window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter)) ? `<span class="equip-look">みため: ${escapeHtml(window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter))}</span>` : (typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
             ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : ''}
           </div>
         </div>
@@ -1617,6 +1617,9 @@ const ISLAND_MENU_UNLOCKS = [
   // (島チュートリアル完了後)とそろえる。
   { buttonId: 'btn-open-login-bonus', sectionId: 'common', unlocked: () =>
     typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoIslandTutorial },
+  // 2026/12/05 追加: 島メニューの「みため」(主人公の見た目・たいけいの変更)。
+  // 形態の途中解放(スライム型など)が意味を持つよう、最初から開いておく。
+  { buttonId: 'btn-open-appearance', sectionId: 'common', unlocked: () => true },
   { buttonId: 'btn-open-cooking', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
   // 2026/12/03 追加(cp): 島メニューの「おまつり」(屋台通りへ直接行ける)。もちものと同じタイミングで開く。
@@ -1663,6 +1666,8 @@ function updateIslandMenuUnlocks(): void {
   });
   const guide = document.getElementById('island-menu-now-text');
   if (guide) guide.textContent = getIslandCurrentGuideText();
+  // 2026/12/05 追加: 形態(スライム型など)の解放に気づいたら知らせる(1回だけ)
+  if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
 }
 window.updateIslandMenuUnlocks = updateIslandMenuUnlocks;
 updateIslandMenuUnlocks();
@@ -1704,6 +1709,18 @@ document.getElementById('btn-open-party')!.addEventListener('click', () => {
   renderPartyRoster({ locked: false });
   partyModal.style.display = 'flex';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
+});
+
+// 2026/12/05 追加: 島メニューの「みため」。新規開始時と同じ選択画面を島からも開けるようにし、
+// 途中で解放された形態(スライム型など)へその場で切り替えられる導線にする。
+// appearance-chooser.ts は後読みのため、window 経由で呼ぶ(島の操作は全読み込み完了後)。
+document.getElementById('btn-open-appearance')?.addEventListener('click', () => {
+  const openFn = (window as any).openAppearanceChooser;
+  if (typeof openFn !== 'function') return;
+  openFn(() => {
+    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    updateIslandMenuUnlocks();
+  }, { fromIsland: true });
 });
 
 document.getElementById('btn-party-close')!.addEventListener('click', () => {

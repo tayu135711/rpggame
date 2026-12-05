@@ -1618,8 +1618,8 @@ test('party.ts: getFighterIconUrl()はお絵かきの仲間について、3D撮�
   const body = src.slice(fnStart, fnEnd);
   assert.ok(body.includes('fighter.isDrawnAlly'), 'isDrawnAllyを判定していること');
   assert.ok(body.includes('drawnVisual?.iconUrl'), 'DrawnAllyVisual.iconUrlを参照していること');
-  assert.ok(body.indexOf('drawnVisual?.iconUrl') < body.indexOf('buildTrainerModel'),
-    '3D撮影(buildTrainerModel等)より先にiconUrlの分岐で return していること');
+  assert.ok(body.indexOf('drawnVisual?.iconUrl') < body.indexOf('buildTrainerVisualModel'),
+    '3D撮影(buildTrainerVisualModel等)より先にiconUrlの分岐で return していること');
 });
 
 test('models-common.ts: enhanceCharacterModel()はuserData.skipCharacterPolishなメッシュに輪郭・影を付けない(2026/09/28 追加。お絵かきの仲間の二重輪郭・向きのズレた影の回帰防止)', () => {

@@ -415,7 +415,7 @@
 <!-- 新規開始時の主人公外見選択 -->
 <div id="appearance-modal" class="modal-overlay" aria-hidden="true">
   <div id="appearance-box" class="modal-box tag-panel" role="dialog" aria-modal="true" aria-labelledby="appearance-title">
-    <div class="appearance-heading"><span class="appearance-kicker">NEW ADVENTURE</span><h2 id="appearance-title">主人公の見た目をえらぶ</h2><p>あとから装備で着せ替えもできるよ</p></div>
+    <div class="appearance-heading"><span class="appearance-kicker" id="appearance-kicker">NEW ADVENTURE</span><h2 id="appearance-title">主人公の見た目をえらぶ</h2><p>あとから装備で着せ替えもできるよ</p></div>
     <div class="appearance-body">
       <div class="appearance-stage">
         <canvas id="appearance-preview-canvas" aria-hidden="true"></canvas>
@@ -423,6 +423,8 @@
         <div id="appearance-preview-name" aria-live="polite"></div>
       </div>
       <div class="appearance-controls">
+        <div class="appearance-group-label" id="appearance-form-label">たいけい</div>
+        <div id="appearance-form-options" role="radiogroup" aria-labelledby="appearance-form-label"></div>
         <div class="appearance-group-label" id="appearance-gender-label">① 男の子・女の子</div>
         <div id="appearance-gender-options" role="radiogroup" aria-labelledby="appearance-gender-label"></div>
         <div class="appearance-group-label" id="appearance-style-label">② かみがた・かざり</div>
@@ -557,6 +559,7 @@
           <button class="btn" id="btn-open-dex"><span class="menu-btn-icon" style="--menu-icon-bg:#8ecae6" aria-hidden="true">📖</span><span class="menu-btn-text"><span class="menu-btn-label">ずかん</span><span class="menu-btn-desc">仲間の記録を見る</span></span></button>
           <button class="btn" id="btn-open-todo"><span class="menu-btn-icon" style="--menu-icon-bg:#ffb3c1" aria-hidden="true">📝</span><span class="menu-btn-text"><span class="menu-btn-label">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></span><span class="menu-btn-desc">目標と報酬を見る</span></span></button>
           <button class="btn" id="btn-open-login-bonus"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe9a8" aria-hidden="true">🎁</span><span class="menu-btn-text"><span class="menu-btn-label">ログインボーナス</span><span class="menu-btn-desc">毎日のごほうびを見る</span></span></button>
+          <button class="btn" id="btn-open-appearance"><span class="menu-btn-icon" style="--menu-icon-bg:#c8f2e0" aria-hidden="true">🪞</span><span class="menu-btn-text"><span class="menu-btn-label">みため</span><span class="menu-btn-desc">主人公の見た目・たいけいを変える</span></span></button>
         </div>
         <div class="island-menu-section" data-menu-section="play">
           <div class="island-menu-section-title">あそぶ・つくる</div>

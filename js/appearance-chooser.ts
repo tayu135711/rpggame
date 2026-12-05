@@ -76,8 +76,21 @@ let appearancePendingDone: (() => void) | null = null;
 let appearanceResizeHandler: (() => void) | null = null;
 /** 3Dモデルの主人公の選択画面(openBlockySkinChooser)のあいだだけ、選んでいる見た目(a〜r)が入る。null なら従来の選択画面 */
 let appearancePreviewSkin: string | null = null;
+/** 体型のプレビュー用 (2026/12/05 追加)。'slime' のあいだはスライム型をプレビューする */
+let appearancePreviewForm: string = 'human';
+let appearancePreviewFormColor: number = 0;
 
 function appearanceBuildModel(appearance: TrainerAppearance, gender: TrainerGender): any {
+  // 2026/12/05 追加: スライム型を選んでいるときは、スライム型のモデルをプレビューする
+  if (appearancePreviewForm === 'slime' && typeof window.buildSlimeHeroModel === 'function') {
+    const slime = window.buildSlimeHeroModel({ colorIndex: appearancePreviewFormColor });
+    if (slime) {
+      if (typeof window.enhanceCharacterModel === 'function') {
+        window.enhanceCharacterModel(slime, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.3 });
+      }
+      return slime;
+    }
+  }
   const blocky = (appearancePreviewSkin && typeof window.buildBlockyHeroModel === 'function')
     ? window.buildBlockyHeroModel({ skin: appearancePreviewSkin }) : null;
   const model = blocky ?? buildTrainerModel({ clothed: true, appearance, gender });
@@ -223,17 +236,88 @@ function appearanceThumbUrl(appearance: TrainerAppearance, gender: TrainerGender
 }
 
 /* ---------------------------------------------------------
+   体型(たいけい)の選択 (2026/12/05 追加)
+   ・形態は models-trainer.ts の HERO_FORMS レジストリで管理する。
+     実装済み(implemented)の形態だけをボタンに出す。
+   ・未解放の形態はロック表示にし、解放条件(元ネタの種族を仲間にする)を添える。
+   ・人間型を選んだときだけ、従来の性別・かみがた/見た目の選択を出す。
+     スライム型では「体の色」の選択に置き換わる。
+--------------------------------------------------------- */
+interface AppearanceChooserOpts { fromIsland?: boolean; }
+
+function appearanceCurrentForm(): string {
+  return (typeof window.sanitizeHeroForm === 'function') ? window.sanitizeHeroForm(TRAINER.form) : 'human';
+}
+
+/** 体型ボタンの並びを描く。押されたら onPick(形態id) が呼ばれる */
+function renderAppearanceFormOptions(formEl: HTMLElement, currentForm: string, onPick: (form: string) => void): void {
+  const forms: any[] = (typeof window !== 'undefined' && Array.isArray(window.HERO_FORMS)) ? window.HERO_FORMS : [{ id: 'human', label: '人間型', implemented: true, unlockTypeName: null }];
+  formEl.innerHTML = forms.filter((f: any) => f && f.implemented).map((f: any) => {
+    const unlocked = (typeof window.isHeroFormUnlocked === 'function') ? window.isHeroFormUnlocked(f.id) : true;
+    const note = unlocked ? '' : `<span class="appearance-form-note">🔒 ${f.unlockTypeName}を なかまにすると…</span>`;
+    return `<button class="appearance-gender ${f.id === currentForm ? 'selected' : ''} ${unlocked ? '' : 'appearance-form-locked'}" data-form="${f.id}" type="button" role="radio" aria-checked="${f.id === currentForm}" ${unlocked ? '' : 'disabled aria-disabled="true"'}><span>${f.label}</span>${note}</button>`;
+  }).join('');
+  formEl.onclick = (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-form]');
+    if (btn && !btn.disabled && btn.dataset.form) onPick(btn.dataset.form);
+  };
+}
+
+/** スライム型の体の色のサムネイル(アイコン撮影を流用) */
+function slimeFormThumbUrl(colorIndex: number): string {
+  if (typeof getPortraitIconUrl !== 'function') return '';
+  return getPortraitIconUrl(`heroform-slime-${colorIndex}`, () => (typeof window.buildSlimeHeroModel === 'function' ? window.buildSlimeHeroModel({ colorIndex }) : null)) || '';
+}
+
+/* ---------------------------------------------------------
    選択画面
 --------------------------------------------------------- */
-function openAppearanceChooser(onDone: () => void): void {
+function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts): void {
   const modal = document.getElementById('appearance-modal');
   const optionsEl = document.getElementById('appearance-options');
   const genderEl = document.getElementById('appearance-gender-options');
-  const startBtn = document.getElementById('btn-appearance-start');
+  const startBtn = document.getElementById('btn-appearance-start') as HTMLButtonElement | null;
   const canvas = document.getElementById('appearance-preview-canvas') as HTMLCanvasElement | null;
   const fallback = document.getElementById('appearance-preview-fallback') as HTMLImageElement | null;
   const nameEl = document.getElementById('appearance-preview-name');
   if (!modal || !optionsEl || !genderEl || !startBtn) { onDone(); return; }
+
+  // 2026/12/05 追加: 島から開いたときは開始ボタンの文言を「はじめる」ではなく「する」に変える
+  startBtn.textContent = opts?.fromIsland ? 'この見た目にする' : 'この見た目ではじめる';
+  const kickerEl = document.getElementById('appearance-kicker');
+  if (kickerEl) kickerEl.textContent = opts?.fromIsland ? 'MAKEOVER' : 'NEW ADVENTURE';
+
+  // 2026/12/05 追加: 体型の選択行。選んだら TRAINER.form を確定させて、画面を作り直す
+  // (形態ごとに下の選択肢がまるごと変わるため)。ゲーム本体への反映もこの時点でやる。
+  const formEl = document.getElementById('appearance-form-options');
+  const formLabelEl = document.getElementById('appearance-form-label');
+  const currentForm = appearanceCurrentForm();
+  if (formEl) {
+    if (formLabelEl) formLabelEl.hidden = false;
+    renderAppearanceFormOptions(formEl, currentForm, (nextForm) => {
+      const picked = (typeof window.sanitizeHeroForm === 'function') ? window.sanitizeHeroForm(nextForm) : 'human';
+      if (picked === appearanceCurrentForm()) return;
+      TRAINER.form = picked;
+      if (picked !== 'slime') TRAINER.formColor = (typeof window.sanitizeHeroFormColor === 'function') ? window.sanitizeHeroFormColor(TRAINER.formColor, picked) : 0;
+      TRAINER._iconUrl = null;
+      TRAINER._portraitUrl = null;
+      if (typeof SFX !== 'undefined') { const fn = typeof SFX.cursor === 'function' ? SFX.cursor : SFX.menu; if (typeof fn === 'function') fn(); }
+      if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+      openAppearanceChooser(onDone, opts);
+    });
+  }
+
+  // 2026/12/05 追加: スライム型のときは、体の色を選ぶ専用フローにする
+  if (currentForm === 'slime') {
+    openSlimeFormChooser({
+      modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl,
+      genderLabelEl: document.getElementById('appearance-gender-label'),
+      styleLabelEl: document.getElementById('appearance-style-label'),
+      currentEl: document.getElementById('appearance-current-selection'),
+    }, onDone);
+    return;
+  }
+  appearancePreviewForm = 'human';
 
   // 2026/11/12 追加: 3Dモデルの主人公が使えるときは、18種類の見た目から選ぶ画面にする(性別・かみがたは、このモデルには無い)
   const genderLabelEl = document.getElementById('appearance-gender-label');
@@ -471,3 +555,114 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
     if (done) done();
   };
 }
+
+/* ---------------------------------------------------------
+   スライム型の選択画面 (2026/12/05 追加)
+   ・右: 体の色を並べる。選ぶとすぐ左の3Dプレビューとゲーム本体のモデルが変わる
+   ・保存値は TRAINER.form='slime' / TRAINER.formColor (save.ts)。
+     性別・かみがた・見た目(skin)の選択はスライム型には無い(人間型に戻せば元のまま)
+--------------------------------------------------------- */
+function openSlimeFormChooser(els: BlockyChooserEls, onDone: () => void): void {
+  const { modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl, currentEl } = els;
+  const colors: { name: string; body: number; cheek: number }[] = (typeof window !== 'undefined' && Array.isArray(window.HERO_SLIME_COLORS)) ? window.HERO_SLIME_COLORS : [{ name: 'いちご', body: 0xff3f5f, cheek: 0xffb0c0 }];
+  appearancePendingDone = onDone;
+  appearancePreviewSkin = null;
+  appearancePreviewForm = 'slime';
+  let colorIndex: number = (typeof window.sanitizeHeroFormColor === 'function') ? window.sanitizeHeroFormColor(TRAINER.formColor, 'slime') : 0;
+  appearancePreviewFormColor = colorIndex;
+  TRAINER.form = 'slime';
+  TRAINER.formColor = colorIndex;
+
+  genderEl.hidden = true;
+  if (genderLabelEl) genderLabelEl.hidden = true;
+  if (styleLabelEl) styleLabelEl.textContent = '② 体の色をえらぶ';
+  optionsEl.classList.remove('skin-grid');
+
+  const playSelectSound = () => {
+    if (typeof SFX === 'undefined') return;
+    const fn = typeof SFX.cursor === 'function' ? SFX.cursor : SFX.menu;
+    if (typeof fn === 'function') fn();
+  };
+  const renderButtons = () => {
+    optionsEl.innerHTML = colors.map((c, i) => {
+      const url = slimeFormThumbUrl(i);
+      const thumb = url ? `<img class="appearance-choice-thumb" src="${url}" alt="" draggable="false">` : `<span class="appearance-choice-thumb appearance-choice-thumb-empty" aria-hidden="true"></span>`;
+      return `<button class="appearance-choice ${i === colorIndex ? 'selected' : ''}" data-color="${i}" type="button" role="radio" aria-checked="${i === colorIndex}">
+        ${thumb}<span class="appearance-choice-copy"><strong>${c.name}スライム</strong><small>この色を選ぶ</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+      </button>`;
+    }).join('');
+  };
+  const updatePreview = () => {
+    appearancePreviewFormColor = colorIndex;
+    const label = `${colors[colorIndex]!.name}スライム`;
+    if (nameEl) nameEl.textContent = `選択中：${label}`;
+    if (currentEl) currentEl.textContent = `選択中：${label}`;
+    if (appearancePreview) appearanceSetPreviewModel('short', 'boy');
+    else if (fallback) { fallback.src = slimeFormThumbUrl(colorIndex); }
+  };
+  /** 選んだ色をゲーム本体(フィールド/島/アイコン)へ反映する */
+  const applyToGame = () => {
+    TRAINER.form = 'slime';
+    TRAINER.formColor = colorIndex;
+    TRAINER._iconUrl = null;
+    TRAINER._portraitUrl = null;
+    if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+  };
+  const selectColor = (next: number) => {
+    if (next === colorIndex) return;
+    colorIndex = next;
+    playSelectSound();
+    optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice').forEach(el => {
+      const on = Number(el.dataset.color) === colorIndex;
+      el.classList.toggle('selected', on);
+      el.setAttribute('aria-checked', String(on));
+    });
+    updatePreview();
+    applyToGame();
+  };
+
+  optionsEl.onclick = (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('.appearance-choice');
+    if (btn && btn.dataset.color !== undefined) selectColor(Number(btn.dataset.color));
+  };
+  optionsEl.onkeydown = (ev) => {
+    const delta = (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') ? 1 : (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') ? -1 : 0;
+    if (!delta) return;
+    const buttons = Array.from(optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice'));
+    const cur = buttons.findIndex(b => b.classList.contains('selected'));
+    const next = buttons[appearanceStepIndex(cur < 0 ? 0 : cur, delta, buttons.length)];
+    if (!next || next.dataset.color === undefined) return;
+    ev.preventDefault();
+    selectColor(Number(next.dataset.color));
+    const focusTarget = optionsEl.querySelector<HTMLButtonElement>('.appearance-choice.selected');
+    if (focusTarget) focusTarget.focus();
+  };
+
+  renderButtons();
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden', 'false');
+
+  const startPreview = () => {
+    const ok = !!canvas && appearanceStartPreview(canvas, 'short', 'boy');
+    if (canvas) canvas.style.display = ok ? 'block' : 'none';
+    if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = slimeFormThumbUrl(colorIndex); }
+    if (nameEl) nameEl.textContent = `選択中：${colors[colorIndex]!.name}スライム`;
+    if (currentEl) currentEl.textContent = `選択中：${colors[colorIndex]!.name}スライム`;
+  };
+  requestAnimationFrame(startPreview);
+  applyToGame();
+
+  startBtn.onclick = () => {
+    appearanceStopPreview();
+    appearancePreviewForm = 'human';
+    modal.classList.remove('show');
+    modal.setAttribute('aria-hidden', 'true');
+    const done = appearancePendingDone;
+    appearancePendingDone = null;
+    if (done) done();
+  };
+}
+
+// 2026/12/05 追加: 島メニュー(island-dex.ts)からも開けるよう公開する。
+// appearance-chooser.ts は後読みのため、呼び出し側は読み込み完了後に使うこと。
+if (typeof window !== 'undefined') (window as any).openAppearanceChooser = openAppearanceChooser;

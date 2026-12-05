@@ -5,6 +5,298 @@
 
 
 /* ---------------------------------------------------------
+   主人公の体型バリエーション (2026/12/05 追加)
+   形態は4つまでを想定したレジストリ(HERO_FORMS)で管理する。
+   ・保存値(TRAINER.form / formColor)は sanitizeHeroForm で必ず有効値に直す。
+     未実装の形態が保存されていても、生成入口 buildHeroModel が人間型に
+     落とすため、セーブは壊れない(巻き戻し可能な設計)。
+   ・解放は「元ネタの種族を仲間にしているか」を party/box から動的に判定する。
+     解放フラグ自体は保存しないので、既に仲間にしている既存プレイヤーも
+     導入した時点で自動的に解放済みになる。
+--------------------------------------------------------- */
+type HeroFormId = 'human' | 'slime' | 'golem' | 'ghost';
+
+interface HeroFormDef {
+  id: HeroFormId;
+  label: string;
+  /** 実装済みか。false の形態は選択肢に出さず、生成も人間型に落とす */
+  implemented: boolean;
+  /** 解放条件の元ネタ種族名(ENEMY_TYPES の name)。null は最初から解放 */
+  unlockTypeName: string | null;
+}
+
+const HERO_FORMS: HeroFormDef[] = [
+  { id: 'human', label: '人間型',   implemented: true,  unlockTypeName: null },
+  { id: 'slime', label: 'スライム型', implemented: true,  unlockTypeName: 'いちごスライム' },
+  { id: 'golem', label: 'ゴーレム型', implemented: false, unlockTypeName: '干し柿ゴーレム' },
+  { id: 'ghost', label: 'おばけ型',  implemented: false, unlockTypeName: '大福おばけ' },
+];
+
+/** スライム型の体の色(formColor のインデックスに対応) */
+const HERO_SLIME_COLORS: { name: string; body: number; cheek: number }[] = [
+  { name: 'いちご',   body: 0xff3f5f, cheek: 0xffb0c0 },
+  { name: 'そら',     body: 0x4aa8e0, cheek: 0xbfe3ff },
+  { name: 'まっちゃ', body: 0x7ab648, cheek: 0xd8edb0 },
+  { name: 'ぶどう',   body: 0x9a68c8, cheek: 0xe3c8ff },
+  { name: 'みかん',   body: 0xff9430, cheek: 0xffd9a8 },
+  { name: 'チョコ',   body: 0x7a4a28, cheek: 0xffb0a0 },
+];
+
+/** おばけ型の体の色(もちの色)。形態の実装は Phase 3 だが、色表と保存の受け皿は先に用意する */
+const HERO_GHOST_COLORS: { name: string; body: number; cheek: number }[] = [
+  { name: 'しろもち', body: 0xede0c8, cheek: 0xffb0c0 },
+  { name: 'さくら',   body: 0xf7c8d4, cheek: 0xff9ab0 },
+  { name: 'まっちゃ', body: 0xb9cf8e, cheek: 0xffb0c0 },
+  { name: 'くろみつ', body: 0x8a6844, cheek: 0xffc8a8 },
+];
+
+function heroFormDef(form: unknown): HeroFormDef {
+  const id = sanitizeHeroForm(form);
+  return HERO_FORMS.find(f => f.id === id) || HERO_FORMS[0]!;
+}
+
+/** 保存値・不正値を必ず有効な形態に直す(旧セーブ・壊れた値は人間型) */
+function sanitizeHeroForm(v: unknown): HeroFormId {
+  return (typeof v === 'string' && HERO_FORMS.some(f => f.id === v)) ? (v as HeroFormId) : 'human';
+}
+
+/** その形態の体の色の表(人間型はスライムの表を返すが使われない) */
+function heroFormColors(form: unknown): { name: string; body: number; cheek: number }[] {
+  return sanitizeHeroForm(form) === 'ghost' ? HERO_GHOST_COLORS : HERO_SLIME_COLORS;
+}
+
+/** 体の色の保存値を、その形態の色数の範囲内の整数に直す */
+function sanitizeHeroFormColor(v: unknown, form?: unknown): number {
+  const colors = heroFormColors(form);
+  const n = (typeof v === 'number' && Number.isFinite(v)) ? Math.floor(v) : 0;
+  return Math.max(0, Math.min(colors.length - 1, n));
+}
+
+/** 指定した種族(進化形を含む)を、パーティかボックスに仲間として持っているか */
+function partyHasTypeName(typeName: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const names = new Set<string>([typeName]);
+  const types = (window as any).ENEMY_TYPES;
+  if (Array.isArray(types)) {
+    types.forEach((t: any) => { if (t && t.name === typeName && t.evolvedName) names.add(t.evolvedName); });
+  }
+  const lists: any[] = [];
+  if (Array.isArray((window as any).party)) lists.push((window as any).party);
+  if (Array.isArray((window as any).box)) lists.push((window as any).box);
+  return lists.some(list => Array.isArray(list) && list.some((f: any) => {
+    if (!f) return false;
+    const n = (f.typeRef && f.typeRef.name) || f.typeName || '';
+    return names.has(n);
+  }));
+}
+
+/** その形態が解放済みか(元ネタの種族を仲間にしているか) */
+function isHeroFormUnlocked(form: unknown): boolean {
+  const def = heroFormDef(form);
+  if (!def.unlockTypeName) return true;
+  return partyHasTypeName(def.unlockTypeName);
+}
+
+/**
+ * 形態の解放に気づいたら、1回だけトーストで知らせる(記録は storyFlags)。
+ * 仲間が増えた直後(flushPendingRecruits)と、島メニューを開いたときに呼ばれる。
+ */
+function checkHeroFormUnlocks(): void {
+  if (typeof window === 'undefined') return;
+  const flags = (window as any).storyFlags;
+  if (!flags || typeof flags !== 'object') return;
+  HERO_FORMS.forEach(def => {
+    if (!def.implemented || !def.unlockTypeName) return;
+    const flagKey = 'seenHeroFormUnlock_' + def.id;
+    if (flags[flagKey]) return;
+    if (!isHeroFormUnlocked(def.id)) return;
+    flags[flagKey] = true;
+    if (typeof (window as any).showToast === 'function') {
+      setTimeout(() => (window as any).showToast(`✨ ${def.label} が解放された！ 島メニューの「みため」から変えられるよ`), 700);
+    }
+    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+  });
+}
+
+/**
+ * 装備画面の「みため」欄に出す、形態ごとの見た目の説明。
+ * 人間型は従来の getBlockyEquipLookLabel(服・足の絵の名前)に委譲する。
+ * スライム型は、反映しない/代替になる部位について、効果は付くことを明記する
+ * (黙って反映しないと「バグで装備が見えない」と思われてしまうため)。
+ */
+function getHeroFormEquipLookLabel(part: string, rarity: number, fighter: any): string {
+  if (fighter && fighter.isTrainer && sanitizeHeroForm(fighter.form) === 'slime') {
+    if (part === '服') return 'からだの 色と つやが かわるよ';
+    if (part === '足') return 'スライムは あしがないので 見た目は そのまま（こうかは ちゃんと つくよ）';
+    return '';
+  }
+  if (typeof window !== 'undefined' && typeof (window as any).getBlockyEquipLookLabel === 'function') {
+    return (window as any).getBlockyEquipLookLabel(part, rarity) || '';
+  }
+  return '';
+}
+
+/** スライム型の釣り竿の持ち位置(体の右横) */
+const SLIME_HERO_ROD_POS = { x: 0.52, y: 0.42, z: 0.3 };
+
+/**
+ * スライム型の主人公モデル (2026/12/05 追加)
+ * いちごスライム(buildStrawberrySlime)の造形言語(球体ボディ+つや+種つぶ+
+ * ヘタ+目・口・ほっぺ)を主人公用に転用し、体の色を選べるようにした。手足なし。
+ * 部品契約: head/headGroup は体全体を包むグループ(食事・首かしげ等の演出互換)、
+ * 目は暗色の球ペア(共通基盤のまばたき・表情が自動で付く条件)、
+ * equipTintMaterials に体をタグ付けし、服の装備は体の色・つやの変化で表す。
+ */
+function buildSlimeHeroModel(opts?: { colorIndex?: number }): any {
+  const colorIndex = sanitizeHeroFormColor(opts?.colorIndex, 'slime');
+  const colorDef = HERO_SLIME_COLORS[colorIndex]!;
+  const g = new THREE.Group();
+
+  // 足元ソフトシャドウ (buildTrainerModel と同じ作法)
+  const shadowMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.42, 20),
+    new THREE.MeshBasicMaterial({ color: 0x1a1520, transparent: true, opacity: 0.22, depthWrite: false })
+  );
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.set(0, 0.015, 0.02);
+  g.add(shadowMesh);
+
+  // 体と顔をまとめるグループ (歩行の上下動はこのグループごと動かす)
+  const bodyGroup = new THREE.Group();
+  g.add(bodyGroup);
+
+  // 体 (ぷにっとした球体)
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorDef.body, flatShading: false, roughness: 0.38, metalness: 0.02 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 24, 18), bodyMat);
+  body.scale.set(1, 0.85, 1);
+  body.position.y = 0.56;
+  body.castShadow = true;
+  bodyGroup.add(body);
+
+  // つや
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 })
+  );
+  shine.position.set(-0.24, 0.8, 0.44);
+  bodyGroup.add(shine);
+
+  // 種つぶ (主人公は再生成のたびに見た目が変わらないよう、固定の並びにする)
+  const seedMat = new THREE.MeshBasicMaterial({ color: 0xffe9a8 });
+  const seedSpots: [number, number][] = [
+    [0.4, 0.5], [1.5, 0.35], [2.6, 0.55], [3.7, 0.3], [4.8, 0.5], [5.9, 0.4],
+    [0.9, 0.95], [2.1, 0.9], [3.3, 1.0], [4.4, 0.85], [5.5, 1.05], [1.8, 1.25],
+  ];
+  seedSpots.forEach(([theta, phi]) => {
+    const seed = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 5), seedMat);
+    seed.position.set(
+      Math.sin(phi) * Math.cos(theta) * 0.615,
+      0.56 + Math.cos(phi) * 0.52,
+      Math.sin(phi) * Math.sin(theta) * 0.615
+    );
+    (seed as any).userData.isFoodHeroAccessory = true; // 帽子のアンカー算出(頭頂)から除外する
+    bodyGroup.add(seed);
+  });
+
+  // ヘタ (葉っぱ5枚+茎)。帽子のアンカー算出からは除外し、帽子は体のてっぺんに乗せる
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4a9c4a, flatShading: false, roughness: 0.6 });
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.24, 4), leafMat);
+    leaf.position.set(Math.cos(angle) * 0.14, 1.1, Math.sin(angle) * 0.14);
+    leaf.rotation.x = 0.5 * Math.cos(angle + Math.PI / 2);
+    leaf.rotation.z = 0.5 * Math.sin(angle + Math.PI / 2);
+    leaf.castShadow = true;
+    (leaf as any).userData.isFoodHeroAccessory = true;
+    bodyGroup.add(leaf);
+  }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.12, 6), leafMat);
+  stem.position.y = 1.14;
+  (stem as any).userData.isFoodHeroAccessory = true;
+  bodyGroup.add(stem);
+
+  // 目 (暗色の球ペア: 共通基盤がまばたき・表情の対象として自動検出する)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
+  const hlMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-0.2, 0.2].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), eyeMat);
+    eye.position.set(ex, 0.62, 0.55);
+    bodyGroup.add(eye);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), hlMat);
+    hl.position.set(ex + 0.02, 0.65, 0.6);
+    bodyGroup.add(hl);
+  });
+
+  // 口
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.05, 0.013, 6, 10, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x9c1a30 })
+  );
+  mouth.position.set(0, 0.47, 0.61);
+  mouth.rotation.x = Math.PI;
+  bodyGroup.add(mouth);
+
+  // ほっぺ
+  const blush = new THREE.MeshBasicMaterial({ color: colorDef.cheek, transparent: true, opacity: 0.55 });
+  [-0.37, 0.37].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), blush);
+    cheek.position.set(ex, 0.52, 0.49);
+    cheek.rotation.y = ex < 0 ? -0.65 : 0.65;
+    bodyGroup.add(cheek);
+  });
+
+  // 部品契約 (呼び出し側はこの userData で分岐・ガードしている)
+  g.userData.head = body;
+  g.userData.headGroup = bodyGroup;
+  g.userData.heroForm = 'slime';
+  g.userData.heroFormColorIndex = colorIndex;
+  g.userData.slimeBody = body;
+  g.userData.slimeBodyGroup = bodyGroup;
+  g.userData.shadow = shadowMesh;
+  g.userData.walkPhase = 0;
+  g.userData.equipScarfFrac = 0.6; // マフラーは出さないが、将来用に首相当の高さを申告しておく
+  g.userData.equipTintMaterials = { main: bodyMat }; // 服の装備レベルで体の色が変わる(装備ポリシーの代替表現)
+  return g;
+}
+
+/**
+ * 主人公モデルの生成入口 (2026/12/05 追加: 形態分岐をここ1本に集約する)
+ * 人間型と未実装の形態は、従来どおり「3Dモデル(Blocky) → 手続き人間」の順。
+ * 既存の人間型の見た目は従来と完全に同じ引数で生成する。
+ */
+function buildHeroModel(fighter: any): any {
+  const form = sanitizeHeroForm(fighter && fighter.form);
+  if (form === 'slime' && heroFormDef(form).implemented) {
+    const slime = buildSlimeHeroModel({ colorIndex: sanitizeHeroFormColor(fighter && fighter.formColor, 'slime') });
+    if (slime) return slime;
+  }
+  const blocky = (typeof window !== 'undefined' && typeof (window as any).buildBlockyHeroModel === 'function')
+    ? (window as any).buildBlockyHeroModel({ fighter }) : null;
+  return blocky ?? buildTrainerModel({
+    clothed: !!(fighter && fighter.equips && fighter.equips['服']),
+    hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
+    bootless: !!(fighter && fighter.equips && fighter.equips['足']),
+    appearance: fighter?.appearance,
+    gender: fighter?.gender,
+  });
+}
+
+if (typeof window !== 'undefined') {
+  (window as any).buildHeroModel = buildHeroModel;
+  (window as any).buildSlimeHeroModel = buildSlimeHeroModel;
+  (window as any).sanitizeHeroForm = sanitizeHeroForm;
+  (window as any).sanitizeHeroFormColor = sanitizeHeroFormColor;
+  (window as any).heroFormDef = heroFormDef;
+  (window as any).HERO_FORMS = HERO_FORMS;
+  (window as any).HERO_SLIME_COLORS = HERO_SLIME_COLORS;
+  (window as any).HERO_GHOST_COLORS = HERO_GHOST_COLORS;
+  (window as any).isHeroFormUnlocked = isHeroFormUnlocked;
+  (window as any).checkHeroFormUnlocks = checkHeroFormUnlocks;
+  (window as any).getHeroFormEquipLookLabel = getHeroFormEquipLookLabel;
+  (window as any).SLIME_HERO_ROD_POS = SLIME_HERO_ROD_POS;
+}
+
+/* ---------------------------------------------------------
    トレーナー (プレイヤー・島プレイヤー共用)
 --------------------------------------------------------- */
 /**
@@ -55,14 +347,10 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     });
   });
   // 2026/11/12 追加: 3Dモデル(models-blocky-hero.ts)が使えるときは、主人公をそれで作り直す。無ければ従来のモデル
-  const blockyFresh = (typeof window.buildBlockyHeroModel === 'function') ? window.buildBlockyHeroModel({ fighter }) : null;
-  const fresh = blockyFresh ?? buildTrainerModel({
-    clothed: !!(fighter && fighter.equips && fighter.equips['服']),
-    hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
-    bootless: !!(fighter && fighter.equips && fighter.equips['足']),
-    appearance: fighter?.appearance,
-    gender: fighter?.gender,
-  });
+  // 2026/12/05 変更: 生成は buildHeroModel(形態の生成入口)に一本化した。
+  // スライム型などの新形態もここを通る。人間型の生成結果は従来と変わらない。
+  const fresh = buildHeroModel(fighter);
+  const blockyFresh = (fresh && fresh.userData && fresh.userData.isBlockyHero) ? fresh : null;
 
   // 2026/11/18 修正: fresh は等倍(1.0)の状態で enhance と attachEquipmentVisuals を行う。
   // ここで fresh.scale を savedBaseScale に変えてしまうと、attachEquipmentVisuals 内部で頭の位置(findEquipHeadAnchor)や
@@ -73,10 +361,16 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     targetGroup.add(fresh.children[0]);
   }
   const mergedUserData = Object.assign({}, targetGroup.userData, fresh.userData);
-  // 作り直す前の種類のモデルにしか無い項目(消えた部品を指したままになる)を落とす
-  const staleKeys = blockyFresh
-    ? ['blinkEyes', 'openEyes', 'headGroup', 'mouth', 'setBlink', 'shadow', 'walkPhase']
-    : ['blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso', 'blockyParts', 'blockySkin'];
+  // 作り直す前の種類のモデルにしか無い項目(消えた部品を指したままになる)を落とす。
+  // 2026/12/05 変更: 形態が増えたため、落とす候補は全形態のキーの和集合にした
+  // (fresh 側に在るキーは残るので、人間型同士の作り直しでは従来と同じ結果になる)。
+  // 部品キー(head/arm/leg)も、スライム型のように部品が無い形態へ切り替えたときに
+  // 古い参照が残らないよう候補に含める。
+  const staleKeys = [
+    'blinkEyes', 'openEyes', 'headGroup', 'head', 'armL', 'armR', 'legL', 'legR', 'mouth', 'setBlink', 'shadow', 'walkPhase',
+    'blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso', 'blockyParts', 'blockySkin',
+    'heroForm', 'heroFormColorIndex', 'slimeBody', 'slimeBodyGroup',
+  ];
   staleKeys.forEach((k) => { if (!(k in fresh.userData)) delete mergedUserData[k]; });
   targetGroup.userData = mergedUserData;
   // 釣り竿(外部機能が参照する専用の子)は、モデルごとに右手の位置が違うので、つなぎ直す
@@ -84,6 +378,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
   if (rodChild) {
     if (!rodChild.userData.defaultRodPos) rodChild.userData.defaultRodPos = rodChild.position.clone();
     if (blockyFresh && window.BLOCKY_HERO_ROD_POS) rodChild.position.set(window.BLOCKY_HERO_ROD_POS.x, window.BLOCKY_HERO_ROD_POS.y, window.BLOCKY_HERO_ROD_POS.z);
+    else if (fresh && fresh.userData && fresh.userData.heroForm === 'slime') rodChild.position.set(SLIME_HERO_ROD_POS.x, SLIME_HERO_ROD_POS.y, SLIME_HERO_ROD_POS.z);
     else rodChild.position.copy(rodChild.userData.defaultRodPos);
   }
   // 見た目(絵)の差し替えは、部品を移す前の fresh に対して始まっているため、部品を受け取った targetGroup にもう一度かける
@@ -1555,8 +1850,46 @@ function buildFusionMerchantNPC() {
  * @param {number} dt - デルタ秒
  * @param {boolean} moving - 移動中かどうか
  */
+/**
+ * スライム型の歩行 (2026/12/05 追加): 手足が無いので、体全体の上下動+
+ * スカッシュ(ぷにぷに)で歩きを表す。上下動は顔も含めた bodyGroup ごと、
+ * スカッシュは体メッシュだけに掛ける(共通基盤の呼吸は group.scale 側を
+ * 触るため、子メッシュへの変形とは競合しない)。
+ */
+function updateSlimeHeroWalk(group: any, dt: number, moving: boolean) {
+  const u = group.userData;
+  const body = u.slimeBody;
+  const bodyGroup = u.slimeBodyGroup;
+  if (!body || !bodyGroup) return;
+  const BASE_SCALE_Y = 0.85;
+  const exhausted = u.dashExhaustionUntil > performance.now();
+  if (moving) {
+    u.walkPhase = (u.walkPhase || 0) + dt * 10;
+    const bounce = Math.abs(Math.sin(u.walkPhase));
+    const squashAmt = exhausted ? 0.17 : 0.12;
+    body.scale.y = BASE_SCALE_Y * (1 - bounce * squashAmt);
+    body.scale.x = 1 + bounce * squashAmt * 0.7;
+    body.scale.z = 1 + bounce * squashAmt * 0.7;
+    bodyGroup.position.y = bounce * 0.07;
+  } else {
+    const k = Math.min(1, dt * 10);
+    body.scale.y += (BASE_SCALE_Y - body.scale.y) * k;
+    body.scale.x += (1 - body.scale.x) * k;
+    body.scale.z += (1 - body.scale.z) * k;
+    bodyGroup.position.y += (0 - bodyGroup.position.y) * k;
+  }
+  if (exhausted) {
+    group.rotation.z = Math.sin(performance.now() * 0.009) * 0.025;
+  }
+}
+
 function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   if (group?.userData?.fieldHealMotionUntil > performance.now()) return;
+  // 2026/12/05 追加: スライム型は手足が無いので、専用の上下動+スカッシュで歩く
+  if (group && group.userData && group.userData.heroForm === 'slime') {
+    updateSlimeHeroWalk(group, dt, moving);
+    return;
+  }
   // 2026/11/12 追加: 3Dモデルの主人公は、歩く/待機の動きを切り替えるだけ(手足は動きのデータが動かす)
   if (group && group.userData && group.userData.isBlockyHero) {
     if (typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(group, moving ? 'walk' : 'idle', { loop: true });

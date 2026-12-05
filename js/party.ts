@@ -40,6 +40,10 @@ interface Fighter {
   /** 主人公の性別(2026/10/19 追加)。旧セーブ・未設定は男の子。 */
   gender?: 'boy' | 'girl';
   skin?: string; // 主人公の3Dモデルの見た目(a〜r。models-blocky-hero.ts)。既定は e
+  /** 主人公の体型 (2026/12/05 追加)。'human' | 'slime' | 'golem' | 'ghost'。旧セーブ・未設定は人間型 */
+  form?: string;
+  /** 体型ごとの体の色のインデックス (2026/12/05 追加)。旧セーブ・未設定は 0 */
+  formColor?: number;
   typeName?: string;
   color?: number;
   hp: number;
@@ -150,6 +154,8 @@ const TRAINER: Fighter = {
   appearance: 'short',
   gender: 'boy',
   skin: 'e',
+  form: 'human',
+  formColor: 0,
   color: 0x2f6fd0,
   hp: 50, maxHp: 50,
   atk: 9,
@@ -698,6 +704,19 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
 }
 window.getPortraitIconUrl = getPortraitIconUrl;
 
+/**
+ * 主人公の見た目モデルを作る (2026/12/05 変更: 形態の生成入口に集約)。
+ * 生成そのものは models-trainer.ts の buildHeroModel が担う(人間型/スライム型などの
+ * 形態分岐はそちら)。buildHeroModel が無い環境(テスト等)では従来の生成式に落とす。
+ */
+function buildTrainerVisualModel(fighter: Fighter): any {
+  if (typeof window !== 'undefined' && typeof (window as any).buildHeroModel === 'function') {
+    const m = (window as any).buildHeroModel(fighter);
+    if (m) return m;
+  }
+  return ((typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter }) : null) ?? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender }));
+}
+
 /* ---------------------------------------------------------
    ポートレート撮影 (パーティ画面の大型カード用)
    アイコンより大きいcanvas(192x320)で、少し下からの
@@ -725,7 +744,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   if (drawnVisual?.iconUrl) { fighter._portraitUrl = drawnVisual.iconUrl; return drawnVisual.iconUrl; }
 
   const model = fighter.isTrainer
-    ? ((typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter }) : null) ?? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender }))
+    ? buildTrainerVisualModel(fighter)
     : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return getFighterIconUrl(fighter); // フォールバック
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
@@ -806,7 +825,7 @@ function buildFighterPhotoModel(fighter: Fighter): any | null {
   const drawnVisual = (fighter.isDrawnAlly && fighter.typeRef) ? (fighter.typeRef.drawnVisual as DrawnAllyVisual | undefined) : undefined;
   if (drawnVisual?.iconUrl) return null; // お絵かきの仲間は3Dモデルが無いので写真には写らない
   const model = fighter.isTrainer
-    ? ((typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter }) : null) ?? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender }))
+    ? buildTrainerVisualModel(fighter)
     : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return null;
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
@@ -921,7 +940,7 @@ function getFighterIconUrl(fighter: Fighter): string {
   if (drawnVisual?.iconUrl) { fighter._iconUrl = drawnVisual.iconUrl; return drawnVisual.iconUrl; }
 
   const model = fighter.isTrainer
-    ? ((typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter }) : null) ?? buildTrainerModel({ clothed: !!fighter.equips['服'], hatless: !!fighter.equips['頭'], bootless: !!fighter.equips['足'], appearance: fighter.appearance, gender: fighter.gender }))
+    ? buildTrainerVisualModel(fighter)
     : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return '';
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映

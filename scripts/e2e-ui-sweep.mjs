@@ -440,6 +440,17 @@ for (const vp of VIEWPORTS) {
           const rect = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
           const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
           const p = document.getElementById('event-garden-quest-hud');
+          // 2026/12/05 追加(文章整理の担保): 要約/詳細に分けても情報が欠けていないこと。
+          // 要約側に「今日の目標」、詳細(details)側に報酬条件と素材説明が残っているか。
+          const statusEl = p.querySelector('#event-garden-quest-status');
+          if (!statusEl || !statusEl.textContent.includes('今日の目標')) problems.push({ type: 'content-missing', el: '#event-garden-quest-status(今日の目標)' });
+          const detailsEl = p.querySelector('details.event-garden-quest-details');
+          if (!detailsEl) problems.push({ type: 'content-missing', el: 'details.event-garden-quest-details' });
+          else {
+            for (const key of ['追加報酬', 'まつりの実り', '星くずメロン']) {
+              if (!detailsEl.textContent.includes(key)) problems.push({ type: 'content-missing', el: 'details(' + key + ')' });
+            }
+          }
           const pr = rect(p);
           if (pr.t < -1 || pr.b > innerHeight + 1 || pr.r > innerWidth + 1 || pr.l < -1) problems.push({ type: 'panel-out', el: '#event-garden-quest-hud', rect: pr });
           if (p.scrollHeight > p.clientHeight + 2 && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) {

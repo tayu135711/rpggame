@@ -136,8 +136,8 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     villageWall: 0x5a6470, villageFloor: 0x2e3238,
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
     glow: 0xffc86a, rock: 0x9a6f42,
-    introGuide: '忘れられた倉庫：奥の事務室を目指そう',
-    floorGuide: '倉庫：ベルトに乗ると奥へ流される。流れてくる荷物を全部 調べて棚卸ししよう',
+    introGuide: '忘れられた倉庫：棚卸しラッシュのあと、奥の事務室へ',
+    floorGuide: '倉庫：入口のベルで棚卸しラッシュ！ 緑テープの荷物は仕分け箱へ',
     bossGuide: '倉庫の事務室：たな卸し大佐に立ちむかおう',
     gateLabel: '事務室へ すすみますか？',
     gateDesc: '期限を見ずに しまいこんだ 倉庫の主が いる場所だ',
@@ -587,21 +587,35 @@ function setupStarCapsule(): void {
 }
 
 /* ---------------------------------------------------------
-   2026/12/04 追加: 102「忘れられた倉庫」の棚卸しベルト
-   設計案(イベントステージ根本見直し)の102節: ベルトを「乗ると少し運ばれるだけ」から
-   「流れてくる在庫を全部処理する」目標型ギミックに作り替えた。
-   ・ベルトは迷路の通路に沿った直線レーン(最大2本)。流れは入口側→奥向きで、
-     乗ると歩行の半分ほどの速さで運ばれる(流れに乗れば近道、逆らえば遠回り)。
-   ・荷物は5個。レーンの上流から流れ、終端にたまる。近づいて Z で調べると中身が分かる:
-     実り(野いちご/木の実)・コイン・くすり・そして「期限切れ」(中から倉庫の専用敵が
-     飛び出す。テープとラベルが緑がかっているのが目印)。
-   ・全部調べると「棚卸し完了」ボーナス(コイン300+まんたんぐすり)。進み具合は
-     画面のガイド表示に出す。状態はフロア内だけに持ち、セーブには入れない
-     (101の周回ランクと同じ扱い)。
+   102「忘れられた倉庫」の棚卸しベルト → 棚卸しラッシュ
+   2026/12/04 追加: ベルトを「乗ると少し運ばれるだけ」から「流れてくる在庫を全部
+   処理する」目標型ギミックに作り替えた(荷物5個を調べる棚卸し)。
+   2026/12/06 変更(曜日イベント Phase 2「棚卸しラッシュ」): 火・金・日の倉庫デーの
+   中身として、時間制の仕分けラッシュに作り替えた(設計案 event-stages-v2-proposal 2.3)。
+   ・ベルトは迷路の通路に沿った直線レーン(最大2本、入口寄り)。流れは入口側→奥向きで、
+     乗ると歩行の半分ほどの速さで運ばれる。
+   ・入口の開始ベルを鳴らすと制限時間180秒のラッシュ開始。荷物が流れ続け、
+     近づいて調べると「OKスタンプ／仕分け箱へ」の2択で仕分ける。新鮮な荷物は
+     スタンプ、期限切れ(緑がかったテープとラベルが目印)は仕分け箱が正解。
+   ・間違えると中から倉庫の専用敵が飛び出す。レーンの先に荷物がたまりすぎると
+     一番下流の荷物がそのまま出荷され、期限切れだと減点になる。
+   ・連続正解でコンボボーナス。終了時にスコアでランク(S/A/B/C)を付け、参加ボーナス
+     (コイン300+まんたんぐすり)+ランクボーナスを払い、ベストスコアをセーブに残す。
+   ・ラッシュが終わるまで事務室(ボス)の扉は開かない(warehouse102GateBlocked)。
+   ラッシュの状態はフロア内だけに持ち、セーブに入れるのはベストスコアだけ。
 --------------------------------------------------------- */
 const WAREHOUSE102_BELT_SPEED = 2.4; // ベルトの流れの速さ(プレイヤーの歩行は4.8)
+const WAREHOUSE102_RUSH_DURATION = 180;        // ラッシュの制限時間(秒)
+const WAREHOUSE102_RUSH_SPAWN_INTERVAL = 3.8;   // 荷物が出てくる間隔(秒)
+const WAREHOUSE102_RUSH_SPOILED_RATE = 0.28;    // 流れてくる荷物のうち期限切れの割合
+const WAREHOUSE102_RUSH_QUEUE_MAX = 6;          // 1レーンにためられる荷物の上限(超えると一番下流が出荷される)
+const WAREHOUSE102_SCORE_FRESH = 100;           // 新鮮な荷物の正解
+const WAREHOUSE102_SCORE_SPOILED = 150;         // 期限切れの正解(見分けが要る分だけ高い)
+const WAREHOUSE102_SCORE_PASS_PENALTY = 100;    // 期限切れを通したときの減点
+const WAREHOUSE102_COMBO_BONUS_EVERY = 5;       // 連続正解がこの倍数に達するたび
+const WAREHOUSE102_COMBO_BONUS = 100;           // コンボボーナス
 
-type Warehouse102CargoKind = 'berry' | 'nut' | 'coin' | 'potion' | 'mpPotion' | 'spoiled';
+type Warehouse102CargoKind = 'fresh' | 'spoiled';
 
 interface Warehouse102Belt {
   cx: number; cz: number;           // レーン中心(ワールド)
@@ -619,18 +633,38 @@ interface Warehouse102Cargo {
   opened: boolean;
   interact: LateStageInteractable | null;
 }
+type Warehouse102RushState = 'idle' | 'running' | 'done';
+interface Warehouse102Rush {
+  state: Warehouse102RushState;
+  timeLeft: number;
+  score: number;
+  combo: number;
+  correct: number;
+  judged: number;        // 判定した数(正解+間違い+期限切れの通過)
+  spoiledPassed: number; // たまりすぎで出荷されてしまった期限切れの数
+  spawnTimer: number;
+  nextBelt: number;
+  lastGuideSecond: number;
+}
+function freshWarehouse102Rush(): Warehouse102Rush {
+  return {
+    state: 'idle', timeLeft: 0, score: 0, combo: 0,
+    correct: 0, judged: 0, spoiledPassed: 0,
+    spawnTimer: 0, nextBelt: 0, lastGuideSecond: -1,
+  };
+}
 let warehouse102Belts: Warehouse102Belt[] = [];
 let warehouse102CargoList: Warehouse102Cargo[] = [];
-let warehouse102Processed = 0;
-let warehouse102Total = 0;
-let warehouse102BonusGiven = false;
+let warehouse102Rush: Warehouse102Rush = freshWarehouse102Rush();
+let warehouse102SortChoiceOpen = false;
+let warehouse102BellInteract: LateStageInteractable | null = null;
 
 function clearWarehouse102Belts(): void {
   warehouse102Belts = [];
   warehouse102CargoList = [];
-  warehouse102Processed = 0;
-  warehouse102Total = 0;
-  warehouse102BonusGiven = false;
+  warehouse102Rush = freshWarehouse102Rush();
+  warehouse102SortChoiceOpen = false;
+  warehouse102BellInteract = null;
 }
 
 function warehouse102Sfx(name: string): void {
@@ -638,27 +672,9 @@ function warehouse102Sfx(name: string): void {
   if (sfx && typeof sfx[name] === 'function') sfx[name]();
 }
 
-/** 実りを堆肥の保存状態へ足す(101の addShip101Fruit と同じ経路) */
-function addWarehouse102Fruit(berries: number, nuts: number): void {
-  if (typeof window.getCompostSaveState !== 'function' || typeof window.restoreCompostSaveState !== 'function') return;
-  const state = window.getCompostSaveState();
-  state.berries += berries;
-  state.nuts += nuts;
-  window.restoreCompostSaveState(state);
-}
-
-/** 荷物5個の中身の並び(実り2・コイン1・くすり1・期限切れ1)をシャッフルして決める */
-function warehouse102CargoPlan(): Warehouse102CargoKind[] {
-  const plan: Warehouse102CargoKind[] = [
-    'berry', 'nut', 'coin',
-    Math.random() < 0.5 ? 'potion' : 'mpPotion',
-    'spoiled',
-  ];
-  for (let i = plan.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = plan[i]!; plan[i] = plan[j]!; plan[j] = tmp;
-  }
-  return plan;
+/** ラッシュで流れてくる荷物の種類を決める(期限切れは目印つきで見分けられる) */
+function warehouse102RushCargoKind(): Warehouse102CargoKind {
+  return Math.random() < WAREHOUSE102_RUSH_SPOILED_RATE ? 'spoiled' : 'fresh';
 }
 
 interface Warehouse102BeltRun { horizontal: boolean; cells: { r: number; c: number }[] }
@@ -694,9 +710,12 @@ function findWarehouse102BeltRuns(grid: any[][], cols: number, rows: number): Wa
       }
     }
   }
+  // 2026/12/06 変更(曜日イベント Phase 2・棚卸しラッシュ): ラッシュの会場は入口寄りに
+  // 寄せる。長さが最優先なのは従来どおりだが、同程度なら入口に近いレーンを選ぶ
+  // (以前は入口から遠い順で、ベルトが迷路の奥に散らばっていた)。
   const score = (run: Warehouse102BeltRun) => {
     const mid = run.cells[Math.floor(run.cells.length / 2)]!;
-    return run.cells.length * 100 + Math.hypot(mid.c, mid.r);
+    return run.cells.length * 100 - Math.hypot(mid.c, mid.r) * 2;
   };
   segments.sort((a, b) => score(b) - score(a));
   const picked: Warehouse102BeltRun[] = [];
@@ -790,8 +809,8 @@ function spawnWarehouse102Cargo(belt: Warehouse102Belt, kind: Warehouse102CargoK
   stageDecorations.push(mesh);
   const it: LateStageInteractable = {
     x: 0, z: 0, radius: 2.0,
-    hint: `${interactPressLabel()} 荷物を しらべる`,
-    onUse: () => openWarehouse102Cargo(cargo),
+    hint: `${interactPressLabel()} 荷物を 仕分ける`,
+    onUse: () => openWarehouse102SortChoice(cargo),
   };
   cargo.interact = it;
   positionWarehouse102Cargo(cargo);
@@ -799,82 +818,302 @@ function spawnWarehouse102Cargo(belt: Warehouse102Belt, kind: Warehouse102CargoK
   registerLateStageInteractable(it);
 }
 
-function refreshWarehouse102Guide(): void {
-  const left = warehouse102Total - warehouse102Processed;
-  if (left > 0) {
-    setLateStageGuide(`倉庫：棚卸し あと ${left} こ（ベルトの荷物を調べよう）`);
-  } else {
+/** ガイド表示: ラッシュ中は残り時間とスコア、終了後は事務室への案内 */
+function refreshWarehouse102RushGuide(force: boolean): void {
+  const rush = warehouse102Rush;
+  if (rush.state === 'running') {
+    const sec = Math.max(0, Math.ceil(rush.timeLeft));
+    if (!force && sec === rush.lastGuideSecond) return;
+    rush.lastGuideSecond = sec;
+    const mm = Math.floor(sec / 60);
+    const ss = String(sec % 60).padStart(2, '0');
+    setLateStageGuide(`棚卸しラッシュ！ のこり ${mm}:${ss} ／ スコア ${rush.score}（${rush.combo}れんぞく中）`);
+  } else if (rush.state === 'done') {
     setLateStageGuide('倉庫：棚卸し完了！ 奥の事務室で たな卸し大佐が待っている');
   }
 }
 
-function openWarehouse102Cargo(cargo: Warehouse102Cargo): void {
+/**
+ * 荷物の仕分け2択。クイズモーダル(#shrine-quiz-modal)を流用し、新しいDOMは作らない
+ * (仲良し2人組のペア返事と同じ流儀)。開いている間は dialogueOpen を立てて、
+ * フィールドの入力とラッシュの時計を止める。
+ * 目印は荷物の見た目(緑がかったテープとラベル)で、モーダル文にも様子を書く
+ * (色だけに頼らないため)。
+ */
+function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
+  if (cargo.opened || warehouse102Rush.state !== 'running') return;
+  const modal = document.getElementById('shrine-quiz-modal');
+  const titleEl = document.getElementById('shrine-quiz-title');
+  const qEl = document.getElementById('shrine-quiz-question');
+  const optsEl = document.getElementById('shrine-quiz-options');
+  const resultEl = document.getElementById('shrine-quiz-result');
+  const nextBtn = document.getElementById('btn-shrine-quiz-next');
+  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
+  if (!modal || !titleEl || !qEl || !optsEl) return;
+  warehouse102SortChoiceOpen = true;
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  (window as any).dialogueOpen = true;
+  if (gateNoEl) gateNoEl.innerHTML = '';
+  titleEl.textContent = '荷物を 仕分ける';
+  qEl.textContent = cargo.kind === 'spoiled'
+    ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする……'
+    : '段ボール箱。テープもラベルも きれいで、においも ふつうだ。';
+  if (resultEl) resultEl.style.display = 'none';
+  if (nextBtn) nextBtn.style.display = 'none';
+  optsEl.style.display = 'grid';
+  const escape = (typeof escapeHtml === 'function')
+    ? escapeHtml
+    : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const labels = ['OKスタンプ（新鮮として通す）', '仕分け箱へ（期限切れとして外す）'];
+  optsEl.innerHTML = labels.map((label, i) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${escape(label)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
+  optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      modal.style.display = 'none';
+      warehouse102SortChoiceOpen = false;
+      if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+      (window as any).dialogueOpen = false;
+      try { resolveWarehouse102Sort(cargo, idx === 0 ? 'stamp' : 'box'); } catch (_) { /* 仕分けが止まらないよう握りつぶす */ }
+    }, { once: true });
+  });
+}
+
+/** 仕分けの判定。正解はスコア+コンボ、間違えると専用敵が飛び出す */
+function resolveWarehouse102Sort(cargo: Warehouse102Cargo, action: 'stamp' | 'box'): void {
+  if (cargo.opened) return;
+  cargo.opened = true;
+  if (cargo.interact) cargo.interact.done = true;
+  const pos = cargo.mesh && cargo.mesh.position
+    ? { x: cargo.mesh.position.x, z: cargo.mesh.position.z }
+    : { x: 0, z: 0 };
+  if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+  const rush = warehouse102Rush;
+  const isCorrect = (cargo.kind === 'spoiled') === (action === 'box');
+  rush.judged++;
+  if (isCorrect) {
+    rush.correct++;
+    rush.combo++;
+    const gained = cargo.kind === 'spoiled' ? WAREHOUSE102_SCORE_SPOILED : WAREHOUSE102_SCORE_FRESH;
+    rush.score += gained;
+    warehouse102Sfx('pickup');
+    let msg = `⭕ 正解！ +${gained}（${rush.combo}れんぞく）`;
+    if (rush.combo % WAREHOUSE102_COMBO_BONUS_EVERY === 0) {
+      rush.score += WAREHOUSE102_COMBO_BONUS;
+      msg = `⭕ ${rush.combo}れんぞく正解！ ボーナス込み +${gained + WAREHOUSE102_COMBO_BONUS}`;
+    }
+    if (typeof window.showToast === 'function') window.showToast(msg);
+  } else {
+    rush.combo = 0;
+    warehouse102Sfx('chocoRumble');
+    if (typeof window.showToast === 'function') {
+      window.showToast(cargo.kind === 'spoiled'
+        ? `❌ 期限切れを通してしまった！ -${WAREHOUSE102_SCORE_PASS_PENALTY}、敵も出た！`
+        : '❌ 新鮮なのに仕分け箱へ……！ 中から敵が出た！');
+    }
+    if (cargo.kind === 'spoiled') {
+      rush.score = Math.max(0, rush.score - WAREHOUSE102_SCORE_PASS_PENALTY);
+    }
+    const pool = lateStageEnemyIndices(lateStageTheme(102).mobNames);
+    if (pool.length && typeof spawnEnemy === 'function') {
+      spawnEnemy(pos.x, pos.z, pool);
+    }
+  }
+  refreshWarehouse102RushGuide(true);
+}
+
+/** たまりすぎで一番下流の荷物がそのまま出荷される。期限切れだと減点 */
+function shipOutWarehouse102Cargo(cargo: Warehouse102Cargo): void {
   if (cargo.opened) return;
   cargo.opened = true;
   if (cargo.interact) cargo.interact.done = true;
   if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
-  warehouse102Processed++;
-  warehouse102Sfx('chest');
-  const lines: { name: string; text: string }[] = [];
-  if (cargo.kind === 'berry') {
-    addWarehouse102Fruit(2, 0);
-    warehouse102Sfx('pickup');
-    lines.push({ name: '荷物', text: '段ボールの中身は……野いちご ×2！ まだ新鮮だ。棚卸しOK' });
-  } else if (cargo.kind === 'nut') {
-    addWarehouse102Fruit(0, 2);
-    warehouse102Sfx('pickup');
-    lines.push({ name: '荷物', text: '段ボールの中身は……木の実 ×2！ かたくて長持ち。棚卸しOK' });
-  } else if (cargo.kind === 'coin') {
-    const amount = 100 + Math.floor(Math.random() * 61);
-    coins += amount;
-    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-    warehouse102Sfx('coin');
-    lines.push({ name: '荷物', text: `段ボールの中身は……コイン ${amount} まい！ 誰かのへそくりかな？ 棚卸しOK` });
-  } else if (cargo.kind === 'potion' || cargo.kind === 'mpPotion') {
-    if (typeof consumables !== 'undefined') {
-      if (cargo.kind === 'potion') consumables.potion++; else consumables.mpPotion++;
-    }
-    warehouse102Sfx('pickup');
-    lines.push({ name: '荷物', text: `段ボールの中身は……${cargo.kind === 'potion' ? 'きずぐすり' : 'MPのくすり'} ×1！ 棚卸しOK` });
-  } else {
-    // 期限切れ: 中から倉庫の専用敵が飛び出す(倒すか捕まえるかは、いつもの野外戦闘)
-    const pool = lateStageEnemyIndices(lateStageTheme(102).mobNames);
-    if (pool.length && typeof spawnEnemy === 'function') {
-      spawnEnemy(cargo.mesh.position.x, cargo.mesh.position.z, pool);
-    }
+  const rush = warehouse102Rush;
+  rush.combo = 0;
+  if (cargo.kind === 'spoiled') {
+    rush.judged++;
+    rush.spoiledPassed++;
+    rush.score = Math.max(0, rush.score - WAREHOUSE102_SCORE_PASS_PENALTY);
     warehouse102Sfx('chocoRumble');
-    lines.push({ name: '荷物', text: 'うわっ、期限切れだ！ 中から敵が飛び出した！' });
-    lines.push({ name: '荷物', text: '（緑がかったテープとラベルは、期限切れの目印だった……）' });
-  }
-  if (warehouse102Processed >= warehouse102Total && !warehouse102BonusGiven) {
-    warehouse102BonusGiven = true;
-    coins += 300;
-    if (typeof consumables !== 'undefined' && consumables) {
-      (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    if (typeof window.showToast === 'function') {
+      window.showToast(`期限切れが そのまま出荷された！ -${WAREHOUSE102_SCORE_PASS_PENALTY}`);
     }
-    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-    warehouse102Sfx('goldChest');
-    lines.push({ name: '棚卸しメモ', text: '全部の荷物を処理した！ 棚卸し完了ボーナス: コイン 300まい / まんたんぐすり 1こ' });
-  } else if (warehouse102Processed < warehouse102Total) {
-    lines.push({ name: '棚卸しメモ', text: `棚卸し ${warehouse102Processed} / ${warehouse102Total} こ 完了` });
   }
-  refreshWarehouse102Guide();
+}
+
+/** 開始ベルの見た目(台+金のベル)。入口のそばに置く */
+function buildWarehouse102BellMesh(): any {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, flatShading: true, roughness: 0.85 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc83d, flatShading: true, metalness: 0.55, roughness: 0.35 });
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.0, 0.5), wood);
+  stand.position.y = 0.5;
+  stand.castShadow = true;
+  g.add(stand);
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.46, 0.52, 10), gold);
+  bell.position.y = 1.28;
+  bell.castShadow = true;
+  g.add(bell);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), gold);
+  knob.position.y = 1.6;
+  g.add(knob);
+  return g;
+}
+
+/** 開始ベルを鳴らしたとき: ルールを2行だけ伝えてラッシュ開始 */
+function startWarehouse102Rush(): void {
+  if (warehouse102Rush.state !== 'idle') return;
+  const begin = () => {
+    if (warehouse102Rush.state !== 'idle') return;
+    warehouse102Rush.state = 'running';
+    warehouse102Rush.timeLeft = WAREHOUSE102_RUSH_DURATION;
+    warehouse102Rush.spawnTimer = WAREHOUSE102_RUSH_SPAWN_INTERVAL; // 最初の1個は下で直接出す
+    warehouse102Rush.lastGuideSecond = -1;
+    if (warehouse102BellInteract) warehouse102BellInteract.done = true;
+    spawnWarehouse102RushCargo();
+    refreshWarehouse102RushGuide(true);
+    warehouse102Sfx('goldChest');
+  };
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue([
+      { name: '棚卸しベル', text: 'チーン！ 棚卸しラッシュ、スタート！' },
+      { name: '棚卸しベル', text: '流れてくる荷物を仕分けよう。新鮮なら OKスタンプ、緑テープの期限切れは 仕分け箱へ。間違えると敵が出るよ！' },
+    ], begin);
+  } else {
+    begin();
+  }
+}
+
+/** ラッシュ中の荷物の出現。レーンが満杯なら、一番下流の荷物を出荷してから空ける */
+function spawnWarehouse102RushCargo(): void {
+  if (!warehouse102Belts.length) return;
+  const n = warehouse102Belts.length;
+  const unprocessedOn = (b: Warehouse102Belt) => warehouse102CargoList.filter(c => !c.opened && c.belt === b).length;
+  let beltIdx = warehouse102Rush.nextBelt % n;
+  if (unprocessedOn(warehouse102Belts[beltIdx]!) >= WAREHOUSE102_RUSH_QUEUE_MAX) {
+    const other = (beltIdx + 1) % n;
+    if (n > 1 && unprocessedOn(warehouse102Belts[other]!) < WAREHOUSE102_RUSH_QUEUE_MAX) {
+      beltIdx = other;
+    } else {
+      const front = warehouse102CargoList
+        .filter(c => !c.opened && c.belt === warehouse102Belts[beltIdx])
+        .sort((a, b) => b.dist - a.dist)[0];
+      if (front) shipOutWarehouse102Cargo(front);
+    }
+  }
+  warehouse102Rush.nextBelt = beltIdx + 1;
+  spawnWarehouse102Cargo(warehouse102Belts[beltIdx]!, warehouse102RushCargoKind(), 0.7);
+}
+
+/** ラッシュの時計が止まる場面(会話・確認・戦闘・仕分けの2択を開いている間) */
+function warehouse102RushPaused(): boolean {
+  if (warehouse102SortChoiceOpen) return true;
+  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return true;
+  if (typeof (window as any).confirmDialogOpen !== 'undefined' && (window as any).confirmDialogOpen) return true;
+  if ((window as any).battleState) return true;
+  return false;
+}
+
+function updateWarehouse102Rush(dt: number): void {
+  const rush = warehouse102Rush;
+  if (rush.state !== 'running' || warehouse102RushPaused()) return;
+  rush.timeLeft -= dt;
+  rush.spawnTimer -= dt;
+  if (rush.spawnTimer <= 0) {
+    rush.spawnTimer = WAREHOUSE102_RUSH_SPAWN_INTERVAL;
+    spawnWarehouse102RushCargo();
+  }
+  refreshWarehouse102RushGuide(false);
+  if (rush.timeLeft <= 0) finishWarehouse102Rush();
+}
+
+/** スコアからランクを決める(S/A/B/C) */
+function computeWarehouse102Rank(score: number): 'S' | 'A' | 'B' | 'C' {
+  if (score >= 3200) return 'S';
+  if (score >= 2400) return 'A';
+  if (score >= 1500) return 'B';
+  return 'C';
+}
+
+/** ラッシュ終了: 残った荷物を片づけ、結果と報酬を出し、事務室の扉を開く */
+function finishWarehouse102Rush(): void {
+  const rush = warehouse102Rush;
+  if (rush.state !== 'running') return;
+  rush.state = 'done';
+  rush.timeLeft = 0;
+  for (const cargo of warehouse102CargoList) {
+    if (cargo.opened) continue;
+    cargo.opened = true;
+    if (cargo.interact) cargo.interact.done = true;
+    if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+  }
+  const accuracy = rush.judged > 0 ? Math.round((rush.correct / rush.judged) * 100) : 100;
+  const rank = computeWarehouse102Rank(rush.score);
+  const rankCoins = ({ S: 300, A: 150, B: 50, C: 0 } as const)[rank];
+  // 参加ボーナスは旧「棚卸し完了ボーナス」と同じ(コイン300+まんたんぐすり)。
+  // ランクボーナスはフロア入場ごとに上限のある小額だけ(101のランク報酬と同じ流儀)。
+  coins += 300 + rankCoins;
+  if (typeof consumables !== 'undefined' && consumables) {
+    (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+  }
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  warehouse102Sfx('goldChest');
+  let bestLine = '';
+  if (typeof (window as any).recordWarehouseRushResult === 'function') {
+    const rec = (window as any).recordWarehouseRushResult(rush.score);
+    if (rec.isNewBest && rush.score > 0) bestLine = `ベストスコア更新！（${rec.best}点）`;
+    else if (rec.best > 0) bestLine = `ベストスコアは ${rec.best}点`;
+  }
+  refreshWarehouse102RushGuide(true);
+  const lines: { name: string; text: string }[] = [
+    { name: '棚卸しメモ', text: `ラッシュ終了！ ${rush.judged}こ判定して ${rush.correct}こ正解（正確さ ${accuracy}%）／ スコア ${rush.score}点` },
+    { name: '棚卸しメモ', text: `ランク【${rank}】！ 参加ボーナス: コイン 300まい / まんたんぐすり 1こ ＋ ランクボーナス ${rankCoins}G` },
+  ];
+  if (bestLine) lines.push({ name: '棚卸しメモ', text: bestLine });
+  lines.push({ name: '棚卸しメモ', text: '事務室の扉が開いた！ 奥で たな卸し大佐が待っている' });
   if (typeof window.showDialogue === 'function') {
     window.showDialogue(lines);
-  } else if (lines.length && typeof window.showToast === 'function') {
-    window.showToast(lines[lines.length - 1]!.text);
+  } else if (typeof window.showToast === 'function') {
+    window.showToast(lines[1]!.text);
   }
   if (typeof saveGame === 'function') saveGame(false);
 }
 
+/**
+ * 102: 棚卸しラッシュが終わるまで、事務室(ボス)の扉は開かない(main.ts の
+ * ゲート判定から呼ばれる。村の villageGateBlocked と同じ扱い)。
+ */
+function warehouse102GateBlocked(): boolean {
+  if (currentStageNo !== 102 || currentMapMode !== 'stage') return false;
+  if (warehouse102Rush.state === 'done') return false;
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue(warehouse102Rush.state === 'running'
+      ? [
+        '事務室の扉には「棚卸し中は 立ち入り禁止」の札が かかっている。',
+        { name: 'あなた', text: 'ラッシュの途中だ。ベルトの荷物を 仕分けきろう！' },
+      ]
+      : [
+        '事務室の扉には「棚卸し中は 立ち入り禁止」の札が かかっている。',
+        { name: 'あなた', text: '先に 棚卸しラッシュを 終わらせよう。入口のベルを鳴らすと 始まるよ。' },
+      ]);
+  }
+  return true;
+}
+(window as any).warehouse102GateBlocked = warehouse102GateBlocked;
+
 function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reserved: Set<string>): void {
   clearWarehouse102Belts();
   const runs = findWarehouse102BeltRuns(grid, cols, rows);
-  if (!runs.length) return; // 帯にできる通路が無い地形では、ベルトも荷物も置かない(予備)
+  if (!runs.length) {
+    // 帯にできる通路が無い地形では、ラッシュは行わず事務室へ直行できるようにする(予備)
+    warehouse102Rush.state = 'done';
+    refreshWarehouse102RushGuide(true);
+    return;
+  }
   const startWX = cellToWorldX(0), startWZ = cellToWorldZ(0);
-  const plan = warehouse102CargoPlan();
-  let planIdx = 0;
-  runs.forEach((run, runIdx) => {
+  runs.forEach((run) => {
     const first = run.cells[0]!;
     const last = run.cells[run.cells.length - 1]!;
     const a = { x: cellToWorldX(first.c), z: cellToWorldZ(first.r) };
@@ -897,14 +1136,19 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
     lateStageDriftZones.push({ x: belt.cx, z: belt.cz, dx: belt.dx, dz: belt.dz, halfLen: belt.halfLen, halfWid: 1.7 });
     run.cells.forEach((cell) => reserved.add(`${cell.r},${cell.c}`));
     buildWarehouse102BeltVisual(belt);
-    // 荷物は1本目に3こ、2本目に2こ(レーンが1本だけなら全部)
-    const count = runs.length === 1 ? plan.length : (runIdx === 0 ? 3 : plan.length - 3);
-    for (let i = 0; i < count && planIdx < plan.length; i++) {
-      spawnWarehouse102Cargo(belt, plan[planIdx++]!, 0.7 + i * 2.3);
-    }
   });
-  warehouse102Total = warehouse102CargoList.length;
-  if (warehouse102Total > 0) refreshWarehouse102Guide();
+  // 開始ベルを入口のそばに置く(ラッシュはここから始める)
+  const bell = buildWarehouse102BellMesh();
+  bell.position.set(startWX + 1.7, 0, startWZ + 1.9);
+  scene.add(bell);
+  stageDecorations.push(bell);
+  const bellInteract: LateStageInteractable = {
+    x: startWX + 1.7, z: startWZ + 1.9, radius: 2.2,
+    hint: `${interactPressLabel()} ベルを鳴らして 棚卸しラッシュ開始`,
+    onUse: () => startWarehouse102Rush(),
+  };
+  warehouse102BellInteract = bellInteract;
+  registerLateStageInteractable(bellInteract);
 }
 
 function updateWarehouse102Belts(dt: number): void {
@@ -916,6 +1160,8 @@ function updateWarehouse102Belts(dt: number): void {
       ch.mesh.position.z = ch.offset;
     }
   }
+  // 会話・戦闘・仕分けの2択を開いている間は、荷物の流れも時計も止める
+  if (warehouse102RushPaused()) return;
   // 荷物はベルトの速さで流れ、下流端で止まって後続が後ろに詰まる
   const byBelt = new Map<Warehouse102Belt, Warehouse102Cargo[]>();
   for (const cargo of warehouse102CargoList) {
@@ -935,6 +1181,7 @@ function updateWarehouse102Belts(dt: number): void {
       limit = cargo.dist - 1.3;
     }
   });
+  updateWarehouse102Rush(dt);
 }
 
 /* ---------------------------------------------------------

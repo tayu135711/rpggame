@@ -853,6 +853,9 @@ function animate() {
         // 2026/10/01 追加: ステージ1の村のチュートリアル中は、やることを終えるまでゲートが開かない(village-town.ts)。
         // 閉じている間はタケオが理由を話し、離れるまで再度は出さない
         if (typeof window.villageGateBlocked === 'function' && window.villageGateBlocked()) gate.promptAnswered = true;
+        // 2026/12/06 追加(曜日イベント Phase 2): 倉庫(102)は棚卸しラッシュが終わるまで事務室の扉が開かない。
+        // 理由の会話は warehouse102GateBlocked 側が出し、離れるまで再度は出さない(村と同じ扱い)。
+        else if (typeof (window as any).warehouse102GateBlocked === 'function' && (window as any).warehouse102GateBlocked()) gate.promptAnswered = true;
         else showGateConfirm();
       } else if (gateDist > 3.2 && gate.promptAnswered) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする

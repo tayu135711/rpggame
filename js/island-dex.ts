@@ -1539,6 +1539,7 @@ window.openEquipManager = function(fighterIdx: number) {
             ${isSel ? '' : `<span class="equip-vs">いまより HP ${equipDiffHtml(item.hpBonus - currentHp)} 攻 ${equipDiffHtml(item.atkBonus - currentAtk)}</span>`}
             ${(typeof window.getHeroFormEquipLookLabel === 'function' && window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter)) ? `<span class="equip-look">みため: ${escapeHtml(window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter))}</span>` : (typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
             ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : ''}
+            ${typeof getEquipSkillChangeLabel === 'function' && getEquipSkillChangeLabel(item) ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSkillChangeLabel(item))}</span>` : ''}
           </div>
         </div>
       `;

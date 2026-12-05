@@ -2316,8 +2316,39 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
 type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special';
 
 /** 金の宝箱の「目玉」プール (特技変更装備・船パーツ等の専用報酬の置き場所)。
- *  今は空。ここに項目が入るまでは、目玉を引いても装備に合流する。 */
-const CHEST_SPECIAL_POOL: Array<{ key: string }> = [];
+ *  2026/12/06 (宝箱見直し Phase 4): 特技変更装備3品を投入した。
+ *  実際に引けるかどうかは getAvailableChestSpecialEntries が
+ *  「未所持・そのキャラ加入後のステージ以降」で絞る。 */
+const CHEST_SPECIAL_POOL: Array<{ key: string }> = [
+  { key: 'bravePendant' },
+  { key: 'bigGameHook' },
+  { key: 'matchingRibbon' },
+];
+
+/**
+ * 2026/12/06 追加(宝箱見直し Phase 4): 今この宝箱から出してよい目玉プールの項目。
+ * 条件: 定義がある / まだ持っていない (skillChangeKey で所持判定) /
+ * ステージが定義の minStage (そのキャラ加入後のステージ) 以降。
+ * イベントステージ (100番台) は消耗アイテムと同じく実効ステージ13として扱う。
+ */
+function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Array<{ key: string }> {
+  if (!Array.isArray(CHEST_SPECIAL_POOL) || CHEST_SPECIAL_POOL.length === 0) return [];
+  const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
+  const effective = stage >= 100 ? 13 : Math.max(1, stage);
+  const owned = new Set<string>();
+  if (typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)) {
+    playerEquipInventory.forEach(it => {
+      if (it && typeof it.skillChangeKey === 'string') owned.add(it.skillChangeKey);
+    });
+  }
+  return CHEST_SPECIAL_POOL.filter(entry => {
+    const def = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(entry.key) : null;
+    if (!def) return false;
+    if (owned.has(def.key)) return false;
+    return effective >= def.minStage;
+  });
+}
+window.getAvailableChestSpecialEntries = getAvailableChestSpecialEntries;
 
 /** 宝箱から出る消耗アイテムの候補。minStage は村のどうぐやの解放段階
  *  (battle-commands.ts の POTION_TIERS / REVIVE_TIERS の unlockStage) に合わせる。 */
@@ -2332,8 +2363,8 @@ const CHEST_CONSUMABLE_POOL: Array<{ key: string; name: string; icon: string; mi
   { key: 'potionMax', name: 'まんたんぐすり',           icon: '🧪', minStage: 13 },
 ];
 
-/** 宝箱のカテゴリを1つだけ抽選する。金の「目玉」はプールが空の間は装備に合流する。 */
-function rollChestLootCategory(isGolden: boolean): 'coin' | 'item' | 'equip' {
+/** 宝箱のカテゴリを1つだけ抽選する。金の「目玉」は、出せる項目が無い間は装備に合流する。 */
+function rollChestLootCategory(isGolden: boolean): 'coin' | 'item' | 'equip' | 'special' {
   const weights: Record<string, number> = isGolden
     ? (typeof window !== 'undefined' && (window as any).GOLDEN_CHEST_LOOT_WEIGHTS) || { equip: 55, special: 25, coin: 20 }
     : (typeof window !== 'undefined' && (window as any).CHEST_LOOT_WEIGHTS) || { coin: 40, item: 35, equip: 25 };
@@ -2346,9 +2377,13 @@ function rollChestLootCategory(isGolden: boolean): 'coin' | 'item' | 'equip' {
     if (r <= 0) { picked = k; break; }
   }
   if (picked === 'special') {
-    // 目玉プールに項目が無い間は装備に合流する (プールが入ったらここで専用報酬を返す)
-    if (!Array.isArray(CHEST_SPECIAL_POOL) || CHEST_SPECIAL_POOL.length === 0) return 'equip';
-    return 'equip';
+    // 2026/12/06 変更(宝箱見直し Phase 4): 目玉プールに出せる項目 (未所持・加入後ステージ)
+    // があるときだけ 'special' を返す。全て所持済み・解禁前なら装備に合流する。
+    const stageNo = (typeof currentStageNo !== 'undefined') ? currentStageNo : null;
+    const available = (typeof getAvailableChestSpecialEntries === 'function')
+      ? getAvailableChestSpecialEntries(stageNo) : [];
+    if (available.length === 0) return 'equip';
+    return 'special';
   }
   return picked as 'coin' | 'item' | 'equip';
 }
@@ -2500,7 +2535,7 @@ if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
    補正値は createFixedEquipItem が getEquipStat の部位スケールから出す。
    表に無いボス (将来追加分) は従来のランダム抽選にフォールバックする。
 --------------------------------------------------------- */
-interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string }
+interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string }
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
   '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
@@ -2545,10 +2580,37 @@ function resolveBossNameForRewardChest(chest: MazeChest): string | null {
   return bossType && typeof bossType.name === 'string' ? bossType.name : null;
 }
 
+/**
+ * 2026/12/06 追加(宝箱見直し Phase 4): 試練 (EX) のボス報酬箱だけの特技変更装備ドロップ。
+ * EX の宝箱は土台ボスと同じ固定品が二重に出る作りだったため、縁のあるボスの
+ * EX 箱では「まだ持っていない特技変更装備」を優先して出す (持っていれば通常の固定品)。
+ * 通常ステージのボス報酬箱は Phase 3 の固定表どおりで変えない。
+ * キーは EX_STAGES の baseStage: 1=バースデーケーキ王 (主人公のペンダント) /
+ * 5=海の精霊 (タケオの釣り針)。スイートポテトのリボンは EX 対象ボスが無いため目玉プールのみ。
+ */
+const EX_SKILL_CHANGE_DROP_BY_BASE_STAGE: Record<number, string> = {
+  1: 'bravePendant',
+  5: 'bigGameHook',
+};
+
 /** ボス報酬の宝箱の固定ドロップ。表に無い・解決できない場合は null (ランダムにフォールバック) */
 function getBossFixedDropSpec(chest: MazeChest): BossFixedDropSpec | null {
   const bossName = resolveBossNameForRewardChest(chest);
   if (!bossName) return null;
+  // 2026/12/06 追加(Phase 4): 試練の報酬箱は、未所持なら特技変更装備を優先する
+  const exMatch = /^stage10-ex(\d+)-boss-reward-chest$/.exec(chest.id || '');
+  if (exMatch) {
+    const ex = (typeof EX_STAGES !== 'undefined') ? EX_STAGES[parseInt(exMatch[1]!, 10)] : null;
+    const skillKey = ex ? EX_SKILL_CHANGE_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
+    if (skillKey) {
+      const def = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(skillKey) : null;
+      const alreadyOwned = def && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+        && playerEquipInventory.some(it => it && it.skillChangeKey === def.key);
+      if (def && !alreadyOwned) {
+        return { name: def.name, part: def.part, rarity: def.rarity, skillChangeKey: def.key };
+      }
+    }
+  }
   return BOSS_FIXED_DROP_TABLE[bossName] || null;
 }
 window.getBossFixedDropSpec = getBossFixedDropSpec;
@@ -2617,7 +2679,7 @@ function openChest(chest: MazeChest): void {
     // 2026/12/06 変更(宝箱見直し Phase 1): 報酬は「カテゴリを1つだけ引いて1品だけ」。
     // ふつう=コイン/消耗アイテム/装備(★2まで)、金=装備(進行ティア)/目玉/コイン大。
     // ボス報酬の宝箱だけは例外で「証(確定)＋戦利品1品(装備)」にする。
-    const lootCategory: 'coin' | 'item' | 'equip' = chest.isBossReward ? 'equip' : rollChestLootCategory(chest.isGolden);
+    const lootCategory: 'coin' | 'item' | 'equip' | 'special' = chest.isBossReward ? 'equip' : rollChestLootCategory(chest.isGolden);
 
     let gotCoins = 0;
     const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [];
@@ -2701,8 +2763,12 @@ function openChest(chest: MazeChest): void {
           newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
         // 2026/12/06 追加(宝箱見直し Phase 3): 特殊効果つき (固定ドロップ等) は効果名も出す
-        const effectLabel = (newEquip.specialEffect && typeof getEquipSpecialEffectLabel === 'function')
-          ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
+        // 2026/12/06 追加(Phase 4): 特技変更装備 (試練の固定ドロップ) は変更先の技名も出す
+        const effectLabel = [
+          (newEquip.specialEffect && typeof getEquipSpecialEffectLabel === 'function')
+            ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '',
+          (typeof getEquipSkillChangeLabel === 'function') ? getEquipSkillChangeLabel(newEquip) : '',
+        ].filter(Boolean).join(' / ');
 
         // 2026-12-02 修正: コイン・証は iconHtml (SVGアイコン) があるのに、装備だけ
         // icon が部位の漢字1文字 ('頭'/'服'/'足') のままで、入手演出とクリア一覧に
@@ -2724,6 +2790,42 @@ function openChest(chest: MazeChest): void {
       }
       if (!newEquip) {
         // 装備を生成できない環境では、報酬ゼロにせずコインに振り替える
+        applyCoinReward();
+      }
+    }
+    if (lootCategory === 'special') {
+      // 2026/12/06 追加(宝箱見直し Phase 4): 金の宝箱の目玉 = 特技変更装備。
+      // 出せる項目 (未所持・加入後ステージ) から1つ引いて渡す。
+      const available = getAvailableChestSpecialEntries(currentStageNo);
+      const entry = available.length ? available[Math.floor(Math.random() * available.length)] : null;
+      const specialEquip = (entry && typeof window.createSkillChangeEquipItem === 'function')
+        ? window.createSkillChangeEquipItem(entry.key) : null;
+      if (specialEquip) {
+        if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(specialEquip);
+        const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
+        const partIcon = EQUIP_PART_ICON[specialEquip.part] || '⚔️';
+        const displayRarity = specialEquip.rarity || 4;
+        const rarityStars = '★'.repeat(displayRarity) + '☆'.repeat(Math.max(0, 5 - displayRarity));
+        const statLabel = [
+          specialEquip.atkBonus ? `攻撃力+${specialEquip.atkBonus}` : '',
+          specialEquip.hpBonus ? `HP+${specialEquip.hpBonus}` : '',
+        ].filter(Boolean).join(' ');
+        const skillLabel = (typeof getEquipSkillChangeLabel === 'function') ? getEquipSkillChangeLabel(specialEquip) : '';
+        lootItems.push({ icon: specialEquip.part || '装', iconHtml: `<span>${partIcon}</span>`, label: specialEquip.name });
+        popupEntries.push({
+          type: 'equip',
+          icon: partIcon,
+          name: specialEquip.name,
+          badgeClass: `badge-equip-r${Math.min(5, Math.max(1, displayRarity))}`,
+          stars: rarityStars,
+          statTag: [statLabel, skillLabel].filter(Boolean).join(' / ') || undefined,
+          subText: specialEquip.part ? `[${specialEquip.part}そうび]` : undefined
+        });
+        showcaseIcon = partIcon;
+        showcaseName = specialEquip.name;
+        showcaseIconHtml = `<span>${partIcon}</span>`;
+      } else {
+        // 目玉を渡せない環境では、報酬ゼロにせずコインに振り替える
         applyCoinReward();
       }
     }

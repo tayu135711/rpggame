@@ -424,8 +424,18 @@ window.executeGroupDefend = executeGroupDefend;
 
 /**
  * 行動キャラの「とくぎ」情報(名前・説明・MPコスト)を取得する。
+ * 2026/12/06 変更(宝箱見直し Phase 4): 特技変更装備を付けている3人
+ * (主人公・タケオ・スイートポテト) は、その技が最優先で差し替わる。
+ * 外せば下の通常解決に戻る。対戦 (PvP) には装備由来の技を持ち込まないため、
+ * チーム構築は opts.forPvp=true (装備技を見ない) で解決する。
  */
-function getFighterSkillInfo(fighter: Fighter): SkillDef | null {
+function getFighterSkillInfo(fighter: Fighter, opts?: { forPvp?: boolean }): SkillDef | null {
+  if (!opts || !opts.forPvp) {
+    if (typeof getEquippedSkillChangeSkill === 'function') {
+      const equipSkill = getEquippedSkillChangeSkill(fighter);
+      if (equipSkill) return equipSkill;
+    }
+  }
   const baseSkill: SkillDef | null = window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[fighter.element as string] : null;
   const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
   if (isCapturedBoss) {
@@ -445,6 +455,12 @@ function getFighterSkillInfo(fighter: Fighter): SkillDef | null {
     || null;
 }
 window.getFighterSkillInfo = getFighterSkillInfo;
+
+/** 2026/12/06 追加(宝箱見直し Phase 4): 対戦用。装備由来の技を除外して素のとくぎを解決する */
+function getFighterSkillInfoForPvp(fighter: Fighter): SkillDef | null {
+  return getFighterSkillInfo(fighter, { forPvp: true });
+}
+window.getFighterSkillInfoForPvp = getFighterSkillInfoForPvp;
 
 /**
  * 2026/12/03 追加(da): ボス級の仲間の「第2のとくぎ」。
@@ -1006,13 +1022,21 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   await wait(motionTiming.strikeDelayMs);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
-  let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
-  if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
-  if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
-  // 2026/12/03 追加(da): おこりの味方はこうげき力が上がる(既定1.3倍)。
-  if ((fighter.angerTurns || 0) > 0) dmg = Math.round(dmg * (fighter.angerAtkMult ?? 1.3));
-  if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
-  if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
+  // 2026/12/06 変更(宝箱見直し Phase 4): ダメージの基礎抽選を関数に切り出した。
+  // 多段ヒット技 (skill.hits) はヒットごとにこの抽選と会心判定をやり直す。
+  // 1ヒット技の計算順・式は従来と完全に同じ。
+  const rollSkillBaseDmg = (): number => {
+    let d = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
+    if ((fighter.atkDebuffTurns || 0) > 0) d = Math.round(d * (fighter.atkDebuffMult ?? 1));
+    if ((fighter.atkBuffTurns || 0) > 0) d = Math.round(d * (fighter.atkBuffMult ?? 1));
+    // 2026/12/03 追加(da): おこりの味方はこうげき力が上がる(既定1.3倍)。
+    if ((fighter.angerTurns || 0) > 0) d = Math.round(d * (fighter.angerAtkMult ?? 1.3));
+    if (typeof window.getFreshnessAtkMult === 'function') d = Math.round(d * window.getFreshnessAtkMult(fighter));
+    if (typeof window.getPartyFormationBonusMult === 'function') d = Math.round(d * window.getPartyFormationBonusMult(fighter));
+    return d;
+  };
+  const skillHitCount = (typeof skill.hits === 'number' && skill.hits > 1) ? Math.floor(skill.hits) : 1;
+  let dmg = rollSkillBaseDmg();
   const skillCrit = Math.random() < fighterCritChance(fighter, skill);
   if (skillCrit) dmg = Math.round(dmg * 1.7);
 
@@ -1034,16 +1058,36 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const sigSkillMult = (typeof getSignatureSkillDamageMult === 'function') ? getSignatureSkillDamageMult(fighter, skill, skillElement) : 1;
   const skillDmgMult = (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0) * SKILL_ATTACK_POWER_BONUS * sigSkillMult;
 
-  const hitPlans = targets.map((target: BattleEnemy) => {
+  const hitPlans: Array<{ target: BattleEnemy; targetDmg: number; tMesh: any; hits: number[]; crits?: boolean[] }> = targets.map((target: BattleEnemy) => {
     const targetElement: ElementKey = target.type.element || 'nature';
     const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[skillElement] : null;
     const targetAffinity = (affinityMap && typeof affinityMap[targetElement] === 'number') ? affinityMap[targetElement] : 1.0;
-    let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
-    // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
-    if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
+    // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映する倍率
+    const guardMult = ((target.defBuffTurns || 0) > 0) ? (target.defBuffMult ?? 1) : 1;
+    if (skillHitCount > 1) {
+      // 2026/12/06 追加(宝箱見直し Phase 4): 多段ヒット技は、ヒットごとに基礎抽選と
+      // 会心判定を行い、倍率は合計ぶん (skillDmgMult) をヒット数で割って当てる。
+      // 期待値の合計は1ヒット技の dmgMult と同じになる (会心率の差だけが性格になる)。
+      const perHitMult = skillDmgMult / skillHitCount;
+      const hits: number[] = [];
+      const crits: boolean[] = [];
+      let total = 0;
+      for (let h = 0; h < skillHitCount; h++) {
+        let hitDmg = rollSkillBaseDmg();
+        const hitCrit = Math.random() < fighterCritChance(fighter, skill);
+        if (hitCrit) hitDmg = Math.round(hitDmg * 1.7);
+        const part = Math.max(1, Math.round(hitDmg * targetAffinity * perHitMult * guardMult));
+        hits.push(part);
+        crits.push(hitCrit);
+        total += part;
+      }
+      return { target, targetDmg: total, tMesh, hits, crits };
+    }
+    let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
+    if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
     // 多段ヒット演出（合計ダメージは一切変えず、3連撃に分割して表示）
     const hits: number[] = targetDmg >= 6
       ? [
@@ -1059,7 +1103,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   for (let hIdx = 0; hIdx < maxHits; hIdx++) {
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     const isFinalHit = hIdx === maxHits - 1;
-    hitPlans.forEach(({ target, tMesh, hits }) => {
+    hitPlans.forEach(({ target, tMesh, hits, crits }) => {
       if (hIdx >= hits.length) return;
       const partDmg = hits[hIdx]!;
       target.hp -= partDmg;
@@ -1071,20 +1115,24 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         (window as any).spawnFinishPillarFX(tMesh, skillElement);
       }
       if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true });
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && skillCrit);
+      // 2026/12/06 変更(宝箱見直し Phase 4): 多段ヒット技はヒットごとの会心で表示する
+      const hitCrit = crits ? !!crits[hIdx] : skillCrit;
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit);
     });
+    // このヒット段で会心が出たか (多段ヒット技はヒット単位、従来技は skillCrit そのまま)
+    const critThisHit = hitPlans.some(p => p.crits ? !!p.crits[hIdx] : skillCrit);
     if (typeof window.SFX !== 'undefined') {
       if (isFinalHit) {
-        if (skillCrit && typeof window.SFX.critHit === 'function') window.SFX.critHit();
+        if (critThisHit && typeof window.SFX.critHit === 'function') window.SFX.critHit();
         else if (typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
       } else if (typeof window.SFX.hit === 'function') {
         window.SFX.hit();
       }
     }
     if (isFinalHit && typeof (window as any).triggerCameraFovPunch === 'function') {
-      (window as any).triggerCameraFovPunch(skillCrit ? 1.35 : 0.95);
+      (window as any).triggerCameraFovPunch(critThisHit ? 1.35 : 0.95);
     }
-    if (isFinalHit && (skillCrit || skill.aoe) && typeof (window as any).triggerShockwave === 'function') {
+    if (isFinalHit && (critThisHit || skill.aoe) && typeof (window as any).triggerShockwave === 'function') {
       (window as any).triggerShockwave();
     }
     if (isFinalHit) {
@@ -1099,8 +1147,13 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       await wait(75);
     }
   }
-  hitPlans.forEach(({ target, targetDmg }) => {
-    logDamage(target.type.name, targetDmg, skillCrit);
+  hitPlans.forEach((plan) => {
+    // 2026/12/06 変更(宝箱見直し Phase 4): 多段ヒット技はヒットごとにログを出す
+    if (plan.crits) {
+      plan.hits.forEach((d, i) => logDamage(plan.target.type.name, d, !!plan.crits![i]));
+    } else {
+      logDamage(plan.target.type.name, plan.targetDmg, skillCrit);
+    }
   });
 
   if (anyCritEffective) {
@@ -2096,8 +2149,15 @@ function runBossVictorySequence(captured: boolean): void {
   // フィナーレ会話と麹の精の加入を挟んでから通常のクリア処理へ進む。
   const proceed = () => {
     // 2026/11/21 追加: イベント難破船(ステージ番号101)のボスを倒した時は、会話 → 報酬・ブルーチーズの精 → 通常のクリア処理。
+    // 2026/12/06 追加(船バトル Phase A2): 船バトル経由の甲板戦も同じフィナーレに合流するが、
+    // 後始末は船バトル側の next (文脈復元 → 通常の戦闘終了) を使う。宝箱出現・帰還予約はしない。
     if (currentStageNo === 101 && currentMapMode === 'bossArena' && typeof window.runEventWreckFinale === 'function') {
-      window.runEventWreckFinale(finishClear);
+      if (typeof (window as any).isShipBattleDeckBattle === 'function' && (window as any).isShipBattleDeckBattle()
+        && typeof (window as any).shipBattleDeckFinaleNext === 'function') {
+        window.runEventWreckFinale((window as any).shipBattleDeckFinaleNext);
+      } else {
+        window.runEventWreckFinale(finishClear);
+      }
       return;
     }
     // 第2章「忘れられた倉庫」(ステージ番号102): 会話 → 報酬・梅干しの精 → 通常のクリア処理。

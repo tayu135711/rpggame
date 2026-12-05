@@ -347,7 +347,11 @@ function pvpBuildLocalTeam(): PvpTeam {
 
   pvpSkillMeta = [];
   const pvpFighters: PvpFighter[] = fighters.map((fighter) => {
-    const skill = typeof getFighterSkillInfo === 'function' ? getFighterSkillInfo(fighter) : null;
+    // 2026/12/06 変更(宝箱見直し Phase 4): 特技変更装備の技は対戦に持ち込まない。
+    // getFighterSkillInfo は装備技を最優先で返すため、対戦のチーム構築では
+    // 装備技を見ない getFighterSkillInfoForPvp で素のとくぎを解決する。
+    const skill = typeof getFighterSkillInfoForPvp === 'function' ? getFighterSkillInfoForPvp(fighter)
+      : (typeof getFighterSkillInfo === 'function' ? getFighterSkillInfo(fighter) : null);
     const skillUnlocked = fighter.level >= (window.SKILL_UNLOCK_LEVEL || 1);
     const pvpSkills: PvpSkill[] = [];
     const meta = new Map<string, PvpSkillMeta>();

@@ -1047,7 +1047,10 @@ function startBattle(enemy: BattleEnemy): void {
   }
   hideGameOverOverlay();
   // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長戦では開幕の大砲斉射を予約する。
-  captainBarragePending = currentStageNo === 101 && !!enemy.isBoss && !!(enemy as any).type && (enemy as any).type.name === 'カビカビ船長';
+  // 2026/12/06 追加(船バトル Phase A2): 船バトル経由の甲板戦では、大砲の撃ち合いを
+  // 終えた直後なので斉射は発動させない (ship-battle-proposal.md 第3.2)。
+  captainBarragePending = currentStageNo === 101 && !!enemy.isBoss && !!(enemy as any).type && (enemy as any).type.name === 'カビカビ船長'
+    && !(typeof (window as any).isShipBattleDeckBattle === 'function' && (window as any).isShipBattleDeckBattle());
   // ボス戦は開始前に一言、会話を挟む (初回のみ。2026/07/26 追加)
   if (enemy.isBoss && typeof window.getBossIntroLines === 'function') {
     const stageNo = currentStageNo ?? 1;
@@ -1898,6 +1901,9 @@ function endBattle(): void {
   // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の周回ランク用に、この戦闘で
   // 失ったパーティHPを加算する(対象外では何もしない)。
   if (typeof (window as any).ship101TrackBattleEnd === 'function') (window as any).ship101TrackBattleEnd();
+  // 2026/12/06 追加(船バトル Phase A2): 甲板戦がフィナーレに進まず終わった場合は、
+  // 船バトル側がステージ文脈と101の周回追跡を元に戻す (対象外では何もしない)。
+  if (typeof (window as any).shipBattleDeckBattleCleanup === 'function') (window as any).shipBattleDeckBattleCleanup();
   // 2026/12/02 追加(技ログ): 戦闘の集計を出して片付ける。OFFなら何もしない。
   // (endBattleの先頭ではなくここに置く。先頭に置くと、test_suite.js/test_battle_timers.js が
   //  見る「endBattleの冒頭200文字」に hideBossSpeech が入らなくなるため。

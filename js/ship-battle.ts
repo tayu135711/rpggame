@@ -1,9 +1,14 @@
 /**
- * ship-battle.ts (2026/12/06 追加・船バトル Phase A1)
- * 船バトルの共有モジュール。第1弾 (A1) は「大砲フェーズ単体」:
+ * ship-battle.ts (2026/12/06 追加・船バトル Phase A1 / A2)
+ * 船バトルの共有モジュール。A1 は「大砲フェーズ単体」:
  * イベント版 (海賊デー101) から呼び出し、与ダメージ割合で既存101の
  * ランク (computeShip101Rank の S/A/B) に一本化して結果を出す。
- * 接舷→船長戦への接続は A2、海版の接続は Phase B (ship-battle-proposal.md)。
+ * A2 は「船長戦への接続」: 接舷できる決着 (敵船を沈める/時間切れで
+ * 与ダメージ25%以上) では結果表示にせず、接舷演出を経て甲板戦 =
+ * カビカビ船長戦 (既存の通常戦闘) へ進む。甲板戦の間だけステージ文脈を
+ * 101 のボスアリーナへ切り替え、勝利時は既存の runEventWreckFinale に
+ * 合流させる (報酬・仲間・ランクは正規経路に一本化)。海版の接続は
+ * Phase B (ship-battle-proposal.md)。
  *
  * 設計の取り決め (ship-battle-proposal.md):
  *  - 描画は battleRenderer だけを借り、専用の scene/camera/composer を持つ。
@@ -202,7 +207,9 @@ interface ShipBattleState {
   flight: ShipBattleFlight | null;
   enemyFlight: ShipBattleFlight | null;
   // 進行
-  phase: 'aim' | 'ring' | 'flight' | 'over';
+  phase: 'aim' | 'ring' | 'flight' | 'boarding' | 'over';
+  boardingLeftMs: number;
+  deckBattleOnBoarding: boolean;
   playerHp: number;
   enemyHp: number;
   elapsedMs: number;
@@ -455,6 +462,8 @@ function buildShipAmmoQueue(): Array<{ fighter: any; kind: ShipAmmoKind; name: s
 interface ShipBattleOptions {
   /** 制限時間 (ms)。null は無制限 (海版) */
   timeLimitMs: number | null;
+  /** 接舷できる決着のとき、結果表示にせず甲板戦 (船長戦) へ接続する (A2・イベント版) */
+  deckBattleOnBoarding?: boolean;
   onFinish?: (result: { outcome: string; rank: 'S' | 'A' | 'B' | null }) => void;
 }
 
@@ -534,6 +543,8 @@ function startShipBattle(opts: ShipBattleOptions): boolean {
     flight: null,
     enemyFlight: null,
     phase: 'aim',
+    boardingLeftMs: 0,
+    deckBattleOnBoarding: !!opts.deckBattleOnBoarding,
     playerHp: base.playerShipMaxHp,
     enemyHp: base.enemyShipMaxHp,
     elapsedMs: 0,
@@ -589,10 +600,11 @@ function startShipBattle(opts: ShipBattleOptions): boolean {
   return true;
 }
 
-/** イベント版 (海賊デー101) の入口。曜日ゲートは入口側 (event-stage) が担う */
+/** イベント版 (海賊デー101) の入口。曜日ゲートは入口側 (event-stage) が担う。
+ *  A2 からは接舷できる決着で甲板戦 (カビカビ船長戦) へ接続する。 */
 function startShipBattleEvent101(): boolean {
   if (!(window as any).FEATURE_FLAGS?.shipBattle) return false;
-  return startShipBattle({ timeLimitMs: shipBattleBase().eventTimeLimitMs });
+  return startShipBattle({ timeLimitMs: shipBattleBase().eventTimeLimitMs, deckBattleOnBoarding: true });
 }
 
 function resizeShipBattle(): void {
@@ -686,6 +698,7 @@ function showShipBattleMessage(st: ShipBattleState, text: string, durationMs: nu
 /* ---------- 発射とタイミングリング ---------- */
 
 function tryShipBattleFireOrPress(st: ShipBattleState): void {
+  if (st.phase === 'boarding') { startDeckBattle(st); return; } // 接舷演出のスキップ
   if (st.phase === 'ring') {
     if (st.ring) st.ring.press();
     return;
@@ -845,7 +858,7 @@ function shipBattleDamageRatio(st: ShipBattleState): number {
 }
 
 function checkShipBattleEnd(st: ShipBattleState): void {
-  if (st.phase === 'over') return;
+  if (st.phase === 'over' || st.phase === 'boarding') return;
   if (st.enemyHp <= 0) { finishShipBattle(st, 'sunk'); return; }
   if (st.playerHp <= 0) { finishShipBattle(st, 'sunkPlayer'); return; }
   if (st.timeLimitMs !== null && st.elapsedMs >= st.timeLimitMs) {
@@ -853,11 +866,30 @@ function checkShipBattleEnd(st: ShipBattleState): void {
   }
 }
 
+/** 接舷演出の長さ (ms)。決定キー/「うつ」ボタンでスキップできる */
+const SHIP_BOARDING_DURATION_MS = 2800;
+
 function finishShipBattle(st: ShipBattleState, outcome: string): void {
   if (st.phase === 'over') return;
-  st.phase = 'over';
+  if (st.phase === 'boarding' && outcome !== 'abandoned') return; // 接舷中は決着を変えない
   st.outcome = outcome;
   if (st.ring) { st.ring.destroy(); st.ring = null; }
+  // A2: 接舷できる決着は結果表示にせず、接舷演出 → 甲板戦 (船長戦) へ進む。
+  // 記録 (挑戦回数・ベストランク) は甲板戦の決着時にまとめて付ける
+  // (大砲フェーズの時点で付けると、甲板戦の結果と二重になるため)。
+  if (st.phase !== 'boarding' && st.deckBattleOnBoarding && (outcome === 'sunk' || outcome === 'timeoutBoarding')) {
+    st.phase = 'boarding';
+    st.boardingLeftMs = SHIP_BOARDING_DURATION_MS;
+    showShipBattleMessage(st, '接舷！ 甲板へ 乗りこむ！', 2600);
+    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.warp === 'function') (window as any).SFX.warp();
+    return;
+  }
+  st.phase = 'over';
+  showShipBattleResult(st, outcome);
+}
+
+/** A1 の結果表示 (ランク記録つき)。甲板戦へ進まない決着はすべてここに来る */
+function showShipBattleResult(st: ShipBattleState, outcome: string): void {
   const base = shipBattleBase();
   const ratio = shipBattleDamageRatio(st);
   const playerTaken = base.playerShipMaxHp - st.playerHp;
@@ -885,6 +917,164 @@ function finishShipBattle(st: ShipBattleState, outcome: string): void {
   if (bodyEl) bodyEl.textContent = lines.join('\n');
   if (resultEl) resultEl.style.display = 'flex';
   if (typeof (st as any).onFinish === 'function') (st as any).onFinish({ outcome, rank });
+}
+
+/* =========================================================
+   A2: 甲板戦 (カビカビ船長戦) への接続
+   接舷できたら、大砲フェーズの成績を既存101の周回追跡 (ship101Run) に
+   換算して渡し、ステージ文脈を 101 のボスアリーナへ一時的に切り替えて
+   既存の startBattle で船長戦を始める。勝利時は battle-commands 側の
+   101 勝利分岐が runEventWreckFinale に shipBattleDeckFinaleNext を渡し、
+   報酬・仲間・ランクはすべて既存の正規経路に一本化される。
+   敗北・中断時は endBattle から shipBattleDeckBattleCleanup が呼ばれ、
+   文脈と追跡を元に戻す (敗北そのものは既存のゲームオーバー処理)。
+========================================================= */
+
+interface ShipDeckBattleContext {
+  savedStageNo: any;
+  savedMapMode: any;
+  resolved: boolean;
+}
+
+let shipDeckBattle: ShipDeckBattleContext | null = null;
+
+function isShipBattleDeckBattle(): boolean {
+  return !!shipDeckBattle;
+}
+
+/** ステージ文脈の切り替え (素の変数と window の両方。他ファイルの流儀に合わせる) */
+function applyShipStageContext(stageNo: any, mapMode: any): void {
+  currentStageNo = stageNo;
+  currentMapMode = mapMode;
+  (window as any).currentStageNo = stageNo;
+  (window as any).currentMapMode = mapMode;
+}
+
+function restoreShipDeckStageContext(): void {
+  const ctx = shipDeckBattle;
+  shipDeckBattle = null;
+  if (!ctx) return;
+  applyShipStageContext(ctx.savedStageNo, ctx.savedMapMode);
+}
+
+/**
+ * 甲板戦の船長 (BattleEnemy) を作る。倍率はフィールドの spawnBoss と同じ
+ * 分岐・同じ既定値を使う (ステージ101なので通常は汎用倍率)。数値は既存の
+ * カビカビ船長 (ENEMY_TYPES) そのまま。
+ */
+function buildShipBattleCaptainEnemy(): any | null {
+  const types = (window as any).ENEMY_TYPES || [];
+  const idx = types.findIndex((e: any) => e && e.name === 'カビカビ船長');
+  if (idx < 0) return null;
+  const baseType = types[idx];
+  const stageNo = (window as any).currentStageNo;
+  const hpMult = stageNo === 1 ? ((window as any).BOSS_HP_MULT_STAGE1 ?? 3)
+    : stageNo === 2 ? ((window as any).BOSS_HP_MULT_STAGE2 ?? 4.5)
+    : stageNo === 3 ? ((window as any).BOSS_HP_MULT_STAGE3 ?? 5)
+    : ((window as any).BOSS_HP_MULT ?? 8.5);
+  const atkMult = stageNo === 1 ? ((window as any).BOSS_ATK_MULT_STAGE1 ?? 1.0) : 1.6;
+  const bossType = Object.assign({}, baseType, {
+    baseHp: Math.round(baseType.baseHp * hpMult),
+    atk: Math.round(baseType.atk * atkMult),
+    battleScale: typeof (window as any).BOSS_SCALE_MULT === 'number' ? (window as any).BOSS_SCALE_MULT : 1.6,
+  });
+  return {
+    mesh: null, type: bossType,
+    hp: bossType.baseHp, maxHp: bossType.baseHp,
+    alive: true, isBoss: true, isGuardBoss: true,
+    enemyTypeIdx: idx,
+    wasChasing: false,
+    atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+  };
+}
+
+/** 接舷演出が終わったら呼ばれる。甲板戦を開始する */
+function startDeckBattle(st: ShipBattleState): void {
+  if (st.phase === 'over') return;
+  const base = shipBattleBase();
+  const ratio = shipBattleDamageRatio(st);
+  const playerTaken = base.playerShipMaxHp - st.playerHp;
+  const params = convertShipBattleToRankParams(ratio, playerTaken, base.playerShipMaxHp);
+  shipDeckBattle = {
+    savedStageNo: (window as any).currentStageNo,
+    savedMapMode: (window as any).currentMapMode,
+    resolved: false,
+  };
+  applyShipStageContext(101, 'bossArena');
+  const enemy = buildShipBattleCaptainEnemy();
+  if (!enemy || typeof (window as any).startBattle !== 'function') {
+    // 甲板戦を始められない環境では文脈を戻し、A1 の結果表示に落として詰まらせない
+    restoreShipDeckStageContext();
+    st.phase = 'over';
+    showShipBattleResult(st, st.outcome ?? 'sunk');
+    return;
+  }
+  // 大砲フェーズの成績を101の周回追跡に渡す (ランク報酬はフィナーレ側の
+  // grantShip101RankRewards が ship101Run を読んで出す。一本化のため、
+  // ここでは記録も報酬も付けない)
+  if (typeof (window as any).beginShip101RunFromShipBattle === 'function') {
+    (window as any).beginShip101RunFromShipBattle(params.defeats, params.damageTaken);
+  }
+  st.phase = 'over';
+  closeShipBattle();
+  try {
+    (window as any).startBattle(enemy);
+  } catch (err) {
+    console.error('船バトル: 甲板戦の開始に失敗', err);
+    shipBattleDeckBattleCleanup();
+    if (typeof (window as any).showToast === 'function') (window as any).showToast('甲板戦が 始まらなかった… もう一度 挑戦してね');
+  }
+}
+
+/**
+ * 甲板戦に勝ったとき、runEventWreckFinale の next として呼ばれる
+ * (battle-commands の101勝利分岐から)。フィナーレ (会話・報酬・仲間) は
+ * 既存経路が済ませた後なので、ここでは船バトルの記録を確定し、文脈を
+ * 戻してから通常の戦闘終了 (リザルト表示 → endBattle) へつなぐ。
+ * ランクは、フィナーレが報酬計算に使った ship101Run の成績から同じ式で
+ * 出す (報酬のランクと記録のランクを一致させる)。
+ */
+function shipBattleDeckFinaleNext(): void {
+  const ctx = shipDeckBattle;
+  if (ctx) ctx.resolved = true;
+  const summary = typeof (window as any).getShip101RunSummary === 'function'
+    ? (window as any).getShip101RunSummary() : null;
+  let rank: 'S' | 'A' | 'B' | null = null;
+  if (summary && typeof (window as any).computeShip101Rank === 'function') {
+    rank = (window as any).computeShip101Rank(summary.defeats, summary.damageTaken);
+  }
+  if (typeof (window as any).recordShipBattleResult === 'function') {
+    (window as any).recordShipBattleResult(rank);
+  }
+  restoreShipDeckStageContext();
+  const afterPopups = () => {
+    if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
+  };
+  if (typeof (window as any).showPostBattlePopups === 'function') {
+    if (typeof battleScopedTimeout === 'function') battleScopedTimeout(() => (window as any).showPostBattlePopups(afterPopups), 900);
+    else setTimeout(() => (window as any).showPostBattlePopups(afterPopups), 900);
+  } else {
+    afterPopups();
+  }
+}
+
+/**
+ * 甲板戦がフィナーレに進まず終わったとき (敗北・中断) の後片付け。
+ * endBattle (battle-ui.ts) から毎回呼ばれるが、甲板戦の文脈が無いときは
+ * 何もしない。敗北そのものの処理 (ゲームオーバー → 島へ戻る) は既存側。
+ */
+function shipBattleDeckBattleCleanup(): void {
+  const ctx = shipDeckBattle;
+  if (!ctx) return;
+  if (!ctx.resolved) {
+    if (typeof (window as any).recordShipBattleResult === 'function') {
+      (window as any).recordShipBattleResult(null);
+    }
+    if (typeof (window as any).endShip101RunFromShipBattle === 'function') {
+      (window as any).endShip101RunFromShipBattle();
+    }
+  }
+  restoreShipDeckStageContext();
 }
 
 function closeShipBattle(): void {
@@ -934,6 +1124,25 @@ function updateShipBattle(dt: number): void {
 
   const dtMs = dt * 1000;
   st.elapsedMs += dtMs;
+
+  // 接舷演出: 両船を寄せ、時間切れか決定キーで甲板戦へ (設計: 数秒・スキップ可)
+  if (st.phase === 'boarding') {
+    st.enemyBaseX += (2.95 - st.enemyBaseX) * Math.min(1, dt * 1.4);
+    st.enemyX = st.enemyBaseX;
+    st.enemyShip.position.x = st.enemyX;
+    st.playerShip.position.x += (-st.enemyBaseX - st.playerShip.position.x) * Math.min(1, dt * 1.4);
+    st.aimMarker.visible = false;
+    st.boardingLeftMs -= dtMs;
+    const keysB = (window as any).keys || {};
+    const confirmDownB = !!(keysB['z'] || keysB['enter'] || keysB[' ']);
+    const skip = confirmDownB && !st.prevConfirmDown;
+    st.prevConfirmDown = confirmDownB;
+    if (st.flight) { if (advanceShipFlight(st.flight, dt)) st.flight = null; }
+    if (st.enemyFlight) { if (advanceShipFlight(st.enemyFlight, dt)) st.enemyFlight = null; }
+    updateShipParticles(st, dt);
+    if (skip || st.boardingLeftMs <= 0) startDeckBattle(st);
+    return;
+  }
 
   // 接近: 段階に応じて両船の基準位置を寄せる
   const stage = getShipApproachStage(st.elapsedMs, base.approachStageBoundsMs);
@@ -998,8 +1207,8 @@ function updateShipBattle(dt: number): void {
     if (st.ringTimeoutLeftMs <= 0) st.ring.timeout();
   }
 
-  // 敵の反撃
-  if (st.phase !== 'over') {
+  // 敵の反撃 (接舷演出中・決着後は撃ってこない)
+  if (st.phase === 'aim' || st.phase === 'ring' || st.phase === 'flight') {
     st.counterLeftMs -= dtMs;
     if (st.counterLeftMs <= 0) {
       st.counterLeftMs = base.counterIntervalMs + (Math.random() * 2 - 1) * base.counterIntervalJitterMs;
@@ -1142,3 +1351,6 @@ initShipBattleUi();
 (window as any).startShipBattle = startShipBattle;
 (window as any).startShipBattleEvent101 = startShipBattleEvent101;
 (window as any).closeShipBattle = closeShipBattle;
+(window as any).isShipBattleDeckBattle = isShipBattleDeckBattle;
+(window as any).shipBattleDeckFinaleNext = shipBattleDeckFinaleNext;
+(window as any).shipBattleDeckBattleCleanup = shipBattleDeckBattleCleanup;

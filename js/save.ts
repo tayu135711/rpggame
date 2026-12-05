@@ -27,6 +27,10 @@ interface EquipItemLike {
   hpBonus: number;
   atkBonus: number;
   specialEffect?: string;
+  /** 2026/12/06 追加(宝箱見直し Phase 4): 特技変更装備の定義キー (config.ts の
+   * SKILL_CHANGE_EQUIP_DEFS への参照)。旧セーブ・通常装備には無いので任意項目。
+   * 無い場合は「特技変更なし」として読む (安全側)。 */
+  skillChangeKey?: string;
   equippedTo: Fighter | null;
 }
 
@@ -473,6 +477,8 @@ function buildSaveData(): SaveData {
     equipInventory: playerEquipInventory.map(it => ({
       id: it.id, name: it.name, part: it.part, rarity: it.rarity,
       hpBonus: it.hpBonus, atkBonus: it.atkBonus, specialEffect: it.specialEffect,
+      // 2026/12/06 追加(宝箱見直し Phase 4): 特技変更装備の定義キー。旧セーブには無い (undefined は保存時に落ちる)
+      skillChangeKey: it.skillChangeKey,
     })),
     // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の所持 (id と定義 key のみ) と図鑑の入手記録
     signatureEquipInventory: (typeof signatureEquipInventory !== 'undefined' ? signatureEquipInventory : []).map(it => ({ id: it.id, key: it.key })),

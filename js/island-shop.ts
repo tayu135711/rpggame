@@ -46,8 +46,10 @@ function createEquipItem(rarity: Rarity, specialEffect?: string) {
  * BOSS_FIXED_DROP_TABLE) から、名前・部位・レア度を指定して装備を1つ生成する。
  * 補正値は getEquipStat の部位スケールにそろえる (固定表の数値がスケールを外れないように)。
  * 所持リストへの追加は呼び出し側で行う。
+ * 2026/12/06 拡張(Phase 4): 試練のボス報酬箱から特技変更装備を出すため、
+ * spec.skillChangeKey をそのままアイテムに載せられるようにした。
  */
-function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string }) {
+function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string }) {
   const bonus = getEquipStat(spec.part, spec.rarity);
   return {
     id: performance.now() + Math.random(),
@@ -57,10 +59,36 @@ function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: 
     hpBonus: bonus.hp,
     atkBonus: bonus.atk,
     specialEffect: spec.specialEffect,
+    skillChangeKey: spec.skillChangeKey,
     equippedTo: null,
   };
 }
 window.createFixedEquipItem = createFixedEquipItem;
+
+/**
+ * 2026/12/06 追加(宝箱見直し Phase 4): 特技変更装備を1つ生成する。
+ * 定義 (config.ts の SKILL_CHANGE_EQUIP_DEFS) から名前・部位・レア度を引き、
+ * 補正値は固定ドロップと同じく getEquipStat の部位スケールから出す。
+ * アイテムは skillChangeKey だけを持ち、技の実体は定義表を参照する。
+ * 所持リストへの追加は呼び出し側で行う。定義が無ければ null。
+ */
+function createSkillChangeEquipItem(key: string) {
+  const def = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(key) : null;
+  if (!def) return null;
+  const bonus = getEquipStat(def.part, def.rarity);
+  return {
+    id: performance.now() + Math.random(),
+    name: def.name,
+    part: def.part,
+    rarity: def.rarity,
+    hpBonus: bonus.hp,
+    atkBonus: bonus.atk,
+    specialEffect: undefined,
+    skillChangeKey: def.key,
+    equippedTo: null,
+  };
+}
+window.createSkillChangeEquipItem = createSkillChangeEquipItem;
 
 /* 2026/07/31 追加: 「ガチャ」「パーティ」をまとめたプルダウンメニューの開閉 */
 (() => {

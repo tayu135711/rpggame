@@ -87,6 +87,10 @@ interface SkillDef {
   desc: string;
   mpCost: number;
   dmgMult?: number;
+  // 2026/12/06 追加(宝箱見直し Phase 4): 多段ヒット。2以上で、その回数だけ
+  // ダメージを個別に抽選して当てる (ゆうきの連撃)。dmgMult は合計の倍率で、
+  // 1ヒットごとに dmgMult/hits で計算する。未設定なら従来どおり1ヒット。
+  hits?: number;
   aoe?: boolean;
   healPct?: number;
   bindTarget?: boolean;
@@ -568,6 +572,88 @@ function getEquipSpecialEffectLabel(effectId: string | undefined | null): string
   return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
 }
 window.getEquipSpecialEffectLabel = getEquipSpecialEffectLabel;
+
+/* ---------------------------------------------------------
+   特技変更装備 (2026/12/06 追加・宝箱と装備の見直し Phase 4)
+   装備できる3人 (主人公・タケオ・スイートポテト) それぞれに1品ずつ、
+   「付けている間だけ第1のとくぎが差し替わる」固定装備を用意する。
+   ランダム生成には混ぜず、入手は金の宝箱の目玉プール (CHEST_SPECIAL_POOL) と
+   試練 (EX) のボス報酬箱だけ。ガチャには入れない。
+   解決は getFighterSkillInfo の最優先 (battle-commands.ts)。外せば元の技に戻る。
+   対戦 (PvP) には持ち込まない: チーム構築は getFighterSkillInfoForPvp を使う。
+   数値の制約: 新技の期待値は元の技の ±15% 以内 (戦闘ログ検証で確認済み)。
+   アイテム側は skillChangeKey だけを持ち、技の実体はこの表を参照する
+   (セーブに技定義を持たせないので、調整はこの表だけで完結する)。
+--------------------------------------------------------- */
+interface SkillChangeEquipDef {
+  /** セーブ・内部参照用の固定キー (アイテムの skillChangeKey と対応) */
+  key: string;
+  /** 装備の名前 */
+  name: string;
+  /** 部位 (頭/服/足) */
+  part: EquipPartKey;
+  /** レア度 (ステータス補正は getEquipStat の部位スケールから出す) */
+  rarity: Rarity;
+  /** 効果が発動するキャラ */
+  forChara: 'trainer' | 'takeo' | 'sweetPotato';
+  /** 表示用のキャラ名 */
+  charaName: string;
+  /** 金の宝箱の目玉プールに入る最低ステージ (そのキャラ加入後のステージ以降) */
+  minStage: number;
+  /** 差し替え後の技 */
+  skill: SkillDef;
+}
+const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
+  {
+    key: 'bravePendant', name: 'ゆうきのペンダント', part: '頭', rarity: 4,
+    forChara: 'trainer', charaName: '主人公', minStage: 3,
+    // ゆうきの一撃 (1.3倍/MP8) → 2段攻撃。合計倍率は同じ1.3で、会心率+10%ぶんだけ
+    // 期待値が +7% (1.3×1.3×1.07)。MP9 で割に合わせる。検証: test_loot_skillgear.js
+    skill: {
+      role: 'attack', name: 'ゆうきの連撃', dmgMult: 1.3, hits: 2, critChance: 0.10, mpCost: 9,
+      effectElement: 'light', motion: 'slash',
+      desc: '敵1体に 光の2段こうげき。会心が 出やすい',
+    },
+  },
+  {
+    key: 'bigGameHook', name: '大物の釣り針', part: '服', rarity: 4,
+    forChara: 'takeo', charaName: 'タケオ', minStage: 5,
+    // 一本釣りスラッシュ (1.35倍/MP9) → 単体高威力+低確率の足止め。
+    // ダメージ期待値は 1.5/1.35 = +11.1% (制約の±15%以内)。足止め 25% は
+    // hitRate で判定し、外れてもダメージは当たる。MP12 が追加効果の対価。
+    skill: {
+      role: 'attack', name: '大物一本釣り', dmgMult: 1.5, mpCost: 12,
+      bindTarget: true, hitRate: 0.25,
+      effectElement: 'light', motion: 'slash',
+      desc: '敵1体に 大ダメージ。25%の確率で 足止め',
+    },
+  },
+  {
+    key: 'matchingRibbon', name: 'おそろいのリボン', part: '頭', rarity: 4,
+    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 14,
+    // みんな応援！ (全体バフ/MP10) → 全体回復への役割転換。
+    // 回復量は既存の全体回復 いやしのしずく (最大HPの32%/MP9) の 0.94倍に収め、
+    // 「バフを失う代わりに回復できる」選択肢として位置づける。
+    skill: {
+      role: 'heal', name: 'やさしいお茶会', healPct: 0.30, mpCost: 11,
+      effectElement: 'water', motion: 'heal',
+      desc: 'みかた全員の HPを 回復する お茶会',
+    },
+  },
+];
+function getSkillChangeEquipDef(key: string | null | undefined): SkillChangeEquipDef | null {
+  if (!key) return null;
+  return SKILL_CHANGE_EQUIP_DEFS.find(d => d.key === key) || null;
+}
+window.getSkillChangeEquipDef = getSkillChangeEquipDef;
+window.SKILL_CHANGE_EQUIP_DEFS = SKILL_CHANGE_EQUIP_DEFS;
+
+/** 装備アイテムの「とくぎ変更」ラベル (装備画面などの特殊効果ラベルと同じ枠に出す) */
+function getEquipSkillChangeLabel(item: { skillChangeKey?: string } | null | undefined): string {
+  const def = getSkillChangeEquipDef(item ? item.skillChangeKey : undefined);
+  return def ? `とくぎ変更：${def.skill.name}（${def.charaName}専用）` : '';
+}
+window.getEquipSkillChangeLabel = getEquipSkillChangeLabel;
 
 /* ---------------------------------------------------------
    雑魚専用装備 (2026/12/06 追加・宝箱と装備の見直し Phase 3)

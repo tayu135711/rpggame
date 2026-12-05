@@ -640,7 +640,8 @@ async function executeEquipGachaPull() {
   playerEquipInventory.push(newEquip);
   const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
   const specialLabel = typeof getEquipSpecialEffectLabel === 'function' ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
-  gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / 攻撃力+${newEquip.atkBonus}${specialLabel ? `<br><span style="color:var(--gold);">${specialLabel}</span>` : ''}`;
+  const skillChangeLabel = typeof getEquipSkillChangeLabel === 'function' ? getEquipSkillChangeLabel(newEquip) : '';
+  gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / 攻撃力+${newEquip.atkBonus}${specialLabel ? `<br><span style="color:var(--gold);">${specialLabel}</span>` : ''}${skillChangeLabel ? `<br><span style="color:var(--gold);">${skillChangeLabel}</span>` : ''}`;
   gachaResultEl.style.display = 'flex';
   gachaResultEl.classList.remove('reveal-pop');
   void gachaResultEl.offsetWidth; // アニメーション再トリガー

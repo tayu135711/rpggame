@@ -1533,7 +1533,12 @@ function updateTakeoProximity() {
       }
     } else if (typeof showDialogue === 'function' && typeof getTakeoFishGiftLines === 'function') {
       // 2026/10/13 追加: レア魚(bonus>=2)の時は魚名を伝えてサプライズ感を出す
-      showDialogue(getTakeoFishGiftLines(takeoAffinity, bonus >= 2 ? giftedName : undefined));
+      const giftLines = getTakeoFishGiftLines(takeoAffinity, bonus >= 2 ? giftedName : undefined);
+      // 2026/12/05 追加(会話選択肢パイロット④): 反応会話の前に「渡し方の返事」を
+      // 3トーンで選ぶ選択肢を差し込む。好感度の増え方はどの返事でも同じ。
+      const choiceLines = (typeof STORY !== 'undefined' && STORY.takeoFishGiftChoice)
+        ? STORY.takeoFishGiftChoice : [];
+      showDialogue(choiceLines.concat(giftLines));
     }
     if (typeof saveGame === 'function') saveGame(false);
     return;

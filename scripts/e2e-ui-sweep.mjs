@@ -416,6 +416,55 @@ for (const vp of VIEWPORTS) {
         }
         return problems;
       });
+      /* 案内ピル(#orientation-hint)表示中: 通貨バー/メニューボタン/天気ピルと
+         重ならないか。2026/12/05 追加(実機指摘): 縦持ちでピルが通貨チップに
+         重なり、コインの数字とメニューのバッジが隠れた。
+         自動/タップで閉じた状態(.orientation-hint-dismissed)を外して
+         「表示中」を再現してから測り、測り終わったら閉じた状態に戻す。
+         横持ちではピル自体が出ない(display:none)ことを確認するだけ。 */
+      const op = await page.evaluate(() => {
+        const hint = document.getElementById('orientation-hint');
+        if (!hint) return [{ type: 'missing', el: '#orientation-hint' }];
+        hint.classList.remove('orientation-hint-dismissed');
+        return [];
+      });
+      w.push(...op);
+      /* フェードイン(transition .45s)が終わるまで待つ。この計測環境では
+         CSS遷移が実時間より遅れて進むため、固定スリープではなくポーリングする */
+      for (let i = 0; i < 12; i++) {
+        const opv = await page.evaluate(() => {
+          const h = document.getElementById('orientation-hint');
+          if (!h) return 1;
+          const c = getComputedStyle(h);
+          return c.display === 'none' ? 1 : Number(c.opacity);
+        }).catch(() => 1);
+        if (opv > 0.9) break;
+        await sleep(500);
+      }
+      const op2 = await page.evaluate(() => {
+        const problems = [];
+        const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+        const ov = (a, b) => (!a || !b) ? 0 : Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+        const hint = document.getElementById('orientation-hint');
+        const hc = getComputedStyle(hint);
+        if (hc.display === 'none') return problems; // 横持ち: 出ないのが仕様
+        if (hc.visibility === 'hidden') problems.push({ type: 'not-visible', el: '#orientation-hint' });
+        const hr = rect(hint);
+        const targets = [
+          ['#island-currency', document.getElementById('island-currency')],
+          ['#btn-island-menu-toggle', document.getElementById('btn-island-menu-toggle')],
+          ['#island-weather-line', document.getElementById('island-weather-line')],
+        ];
+        for (const [name, el] of targets) {
+          if (!el) continue;
+          const o = ov(hr, rect(el));
+          if (o > 1) problems.push({ type: 'overlap', el: '#orientation-hint × ' + name, rect: { area: Math.round(o) } });
+        }
+        if (hr.l < -1 || hr.r > innerWidth + 1) problems.push({ type: 'h-out', el: '#orientation-hint', rect: hr });
+        hint.classList.add('orientation-hint-dismissed');
+        return problems;
+      });
+      w.push(...op2);
       rows.push({ id: 'weatherhud', name: '天気ピルと通貨バー', ok: w.length === 0, problems: w });
       await shot('weatherhud');
     }

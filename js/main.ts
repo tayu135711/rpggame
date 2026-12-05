@@ -480,6 +480,42 @@ function syncFieldUiBlocked() {
 }
 
 /* ---------------------------------------------------------
+   横画面の案内ピル(#orientation-hint)を閉じられるようにする (2026/12/05 追加・実機指摘)
+   表示自体は CSS(縦持ち・幅760px以下だけ出す)が担い、ここでは「閉じる」だけを扱う。
+   以前は pointer-events:none でタップが素通りし、閉じる手段が無かった。
+   - タップしたら閉じる(✕印も含めピル全体が対象)
+   - 縦持ちのまま約6.5秒たっても自動で閉じる
+   一度閉じたら、このページを開いている間は再表示しない(横持ちに回して
+   戻しても出さない)。付け外しは .orientation-hint-dismissed クラスで、
+   見た目の遷移は style.css 側の transition に任せる。
+--------------------------------------------------------- */
+const ORIENTATION_HINT_AUTO_DISMISS_MS = 6500;
+let orientationHintDismissed = false;
+let orientationHintTimer: ReturnType<typeof setTimeout> | null = null;
+function dismissOrientationHint(): void {
+  orientationHintDismissed = true;
+  if (orientationHintTimer !== null) {
+    clearTimeout(orientationHintTimer);
+    orientationHintTimer = null;
+  }
+  document.getElementById('orientation-hint')?.classList.add('orientation-hint-dismissed');
+}
+function setupOrientationHint(): void {
+  const hint = document.getElementById('orientation-hint');
+  if (!hint) return;
+  hint.addEventListener('click', dismissOrientationHint);
+  if (typeof window.matchMedia !== 'function') return;
+  const mq = window.matchMedia('(orientation: portrait) and (max-width: 760px)');
+  const armAutoDismiss = () => {
+    if (orientationHintDismissed || orientationHintTimer !== null || !mq.matches) return;
+    orientationHintTimer = setTimeout(dismissOrientationHint, ORIENTATION_HINT_AUTO_DISMISS_MS);
+  };
+  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', armAutoDismiss);
+  armAutoDismiss();
+}
+setupOrientationHint();
+
+/* ---------------------------------------------------------
    メインアニメーションループ
 --------------------------------------------------------- */
 const clock = new THREE.Clock();

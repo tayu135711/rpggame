@@ -118,7 +118,7 @@ check(approx(critFn.invoke({ critBuffTurns: 2, critBuffPct: 0.2 }, { critChance:
 console.log('=== 計算式のソース照合 ===');
 const bcSrc = fs.readFileSync(path.join(ROOT, 'js/battle-commands.ts'), 'utf8');
 const buSrc = fs.readFileSync(path.join(ROOT, 'js/battle-ui.ts'), 'utf8');
-check(bcSrc.includes('const SKILL_ATTACK_POWER_BONUS = 1.3;'), '味方とくぎ: SKILL_ATTACK_POWER_BONUS=1.3 が battle-commands.ts 内に存在');
+check(configSrc.includes('const SKILL_ATTACK_POWER_BONUS = 1.3;') && bcSrc.includes('* SKILL_ATTACK_POWER_BONUS'), '味方とくぎ: SKILL_ATTACK_POWER_BONUS=1.3 は config.ts の共通定数で battle-commands.ts が参照 (2026/12/05 に対戦と共通化)');
 check(bcSrc.includes('fighter.atk * (0.9 + Math.random() * 0.3)'), '味方必殺技: 基礎式 atk×(0.9+rand×0.3)');
 check(bcSrc.includes('fighter.atk + Math.random() * 5'), '味方通常/とくぎ: 基礎式 atk+rand(0..5)');
 check(buSrc.includes('(e.type.atk || 5) * enemyAtkMult * (0.8 + Math.random() * 0.4)'), '敵通常攻撃: type.atk×0.85×(0.8+rand×0.4)');

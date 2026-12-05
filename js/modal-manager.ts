@@ -157,8 +157,38 @@ function isOverlayElementVisible(el: Element): boolean {
   return e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show');
 }
 
+/* ---------------------------------------------------------
+   性能対策 (2026/12/05 追加): isAnyOverlayVisible はメインループから
+   毎フレーム呼ばれるため、querySelectorAll (対象32要素・文書全体の走査)
+   が 1回あたり約0.8ms の負担になっていた (perf-audit 計測)。
+   要素の一覧だけをキャッシュし、DOM の追加・削除があった時だけ
+   取り直す。表示状態 (style.display / hidden / .show) は要素ごとに
+   毎回読むので、開閉の検出が遅れることはない。
+   MutationObserver が使えない環境 (テストのモック等) では従来どおり
+   毎回取り直す。
+--------------------------------------------------------- */
+let overlayScanCache: Element[] | null = null;
+let overlayScanStale = true;
+let overlayScanObserver: MutationObserver | null = null;
+
+function getOverlayScanElements(): Element[] {
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
+    if (!overlayScanObserver) {
+      overlayScanObserver = new MutationObserver(() => { overlayScanStale = true; });
+      overlayScanObserver.observe(document.documentElement, { childList: true, subtree: true });
+    }
+  } else {
+    overlayScanStale = true;
+  }
+  if (overlayScanStale || !overlayScanCache) {
+    overlayScanCache = Array.from(document.querySelectorAll(OVERLAY_SCAN_SELECTOR));
+    overlayScanStale = false;
+  }
+  return overlayScanCache;
+}
+
 function isAnyOverlayVisible(): boolean {
-  return Array.from(document.querySelectorAll(OVERLAY_SCAN_SELECTOR)).some(isOverlayElementVisible);
+  return getOverlayScanElements().some(isOverlayElementVisible);
 }
 
 /**
@@ -184,7 +214,7 @@ function closeAllVisibleOverlays(): number {
     toast.style.opacity = '0';
     toast.classList.remove('suspense');
   }
-  for (const el of Array.from(document.querySelectorAll(OVERLAY_SCAN_SELECTOR))) {
+  for (const el of getOverlayScanElements()) {
     const e = el as HTMLElement;
     if (!isOverlayElementVisible(e)) continue;
     if (e.id && managedModalIds.has(e.id)) {

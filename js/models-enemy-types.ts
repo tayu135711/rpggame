@@ -85,7 +85,11 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateConfuseChance: 0.4, ultimateConfuseTurns: 2,
     evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
   // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
-  { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 56, atk: 10, catchMod: 1.15, element: 'water',
+  // 2026/12/05 調整(敵カーブ監査): 旧値(56/10)はステージ3の全種を全項目で下回る「V字の底」
+  // だった。監査案(68/13)だと編成合計・1戦闘EXPがステージ3平均とほぼ同値までしか戻らないため、
+  // ユーザー方針「ステージが進むごとに強くなる」に沿い72/14に引き上げた(出現HP94は
+  // ステージ3の各種の帯85〜96の中、ステージ5の104未満。攻撃EV11.9も同帯内)。
+  { name: 'カニマン',   color: 0xd94a2a, build: buildCrabMan,   baseHp: 72, atk: 14, catchMod: 1.15, element: 'water',
     fleeResistance: 0.25, moveName: 'バブルカッター',
     evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
   // 2026/08/12 修正: baseHp:880 は前後ステージ(115→140)から見て明らかな入力ミスだったため、
@@ -441,7 +445,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.25, moveName: 'ツイストドリル' },
   // 市場の元帥は将軍とは別人。必殺は将軍の sleep と差別化し、焼きたての香りで守りを
   // ふやけさせる defDown(同じ効果は衛兵隊長・弐のみで「最大2体」の範囲内)。
-  { name: 'ねむたげフランスパン元帥', color: 0xb57e33, build: buildSleepyBaguetteMarshal, baseHp: 280, captureBaseHp: 252, atk: 32, catchMod: 0.35, element: 'light',
+  // 2026/12/05 調整(捕獲率): catchMod 0.35→0.4。miniboss帯の下限(マロンライダー・
+  // ダークモンブランの0.4)にそろえた(HP残10%・ボス補正込みの期待試行回数 9.7回→8.5回)。
+  { name: 'ねむたげフランスパン元帥', color: 0xb57e33, build: buildSleepyBaguetteMarshal, baseHp: 280, captureBaseHp: 252, atk: 32, catchMod: 0.4, element: 'light',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: '元帥クラストぎり', ultimateMotion: 'breath',
     ultimateEffect: 'defDown', debuffDefMult: 1.3, debuffTurns: 2,
     ultimateDesc: '大きく あくびしながら 焼きたての 香りを まき散らす。香りに つつまれると 外皮が ふやけて ぼうぎょりょくが さがる',
@@ -454,7 +460,10 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 難易度の目安はステージ12相当(STAGE_LEVEL_ALIAS の 104 = 12)。ボスはステージ12の
   // マロンライダー(420/36)・ステージ14のキーンとひめ(500/39)の間の水準に置く。
   // 必殺は「絶対零度の冷気は守りを貫く」trueDamage(同じ効果はケガ二マンのみで範囲内)。
-  { name: '冷凍庫の番人',         color: 0xa8c8d8, build: buildFreezerGuardian,    baseHp: 460, captureBaseHp: 414, atk: 37, catchMod: 0.3,  element: 'water',
+  // 2026/12/05 調整(捕獲率): catchMod 0.3→0.4。miniboss帯の下限(0.4)にそろえた
+  // (HP残10%・ボス補正込みの期待試行回数 11.3回→8.5回)。捕獲回数上限10回/フロアの中で
+  // 現実的に届くラインにするため。
+  { name: '冷凍庫の番人',         color: 0xa8c8d8, build: buildFreezerGuardian,    baseHp: 460, captureBaseHp: 414, atk: 37, catchMod: 0.4,  element: 'water',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'フロストハンマー', ultimateMotion: 'breath',
     ultimateEffect: 'trueDamage', ultimateMult: 2.0,
     ultimateDesc: '絶対零度の 冷気を はき出す。どんな 守りも 凍りついて 貫かれてしまう',

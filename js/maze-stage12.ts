@@ -321,6 +321,13 @@ function setupStage12Room1() {
     // 東の松明は (9, 0) で、壁の位置 (11, 8) からは離れているのでパズルの邪魔にならない。
     if (typeof spawnHiddenRoomAtWall === 'function') spawnHiddenRoomAtWall(12, 0, 11, 8, 'z', 'E', 15, 8, { cx: 11, cz: 0, length: 22 });
 
+    // 2026/12/05 追加(敵カーブ監査): ステージ12は通常スポーンが部屋6の1体だけで、
+    // 1周の経験値収入がレベル上げ必要量の2%ほどしかない「谷」だった。
+    // 各部屋に雑魚を2体ずつ(計12体)置く。種族は STAGE_MOB_TYPE_IDX[12] から選ばれる。
+    // 松明(東西南北)・仲良し2人組・隠し部屋の壁とは距離を取って配置した。
+    spawnEnemy(-6.5, 5.5, STAGE_MOB_TYPE_IDX[12]);
+    spawnEnemy(6.5, -5.5, STAGE_MOB_TYPE_IDX[12]);
+
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room1-intro', [
         { name: '', text: '壁に、古い文字が彫られている……' },
@@ -459,6 +466,11 @@ function setupStage12Room2() {
     });
     // 沼地の奥にひとつだけ偽宝箱を置く。通常の宝箱と同じ見た目なので、開けるまで正体は分からない。
     spawnMimicChest(1.05, -8.2, 'stage12-mimic-room2');
+
+    // 2026/12/05 追加(敵カーブ監査): 部屋1と同じ理由で、回廊にも雑魚を2体置く
+    // (罠マス・沼地とは重ならない位置)。
+    spawnEnemy(0.3, 3.4, STAGE_MOB_TYPE_IDX[12]);
+    spawnEnemy(-0.3, -2.2, STAGE_MOB_TYPE_IDX[12]);
 
     // 奥への扉(いつでも近づけば挑める。落とし穴自体が本ステージの難所)
     // 2026/08/16 修正: 「すぐボスにたどり着けてしまう」との指摘を受け、直接ボスの間へは
@@ -638,6 +650,11 @@ function setupStage12Room3() {
     // 探索の見返り: 左の行き止まりに回復スポットを置く(外れルートでも足を運ぶ価値を出す)
     spawnHealSpot(-(laneGap + capW / 2), deadEndZ + 1.2);
 
+    // 2026/12/05 追加(敵カーブ監査): 部屋1と同じ理由で雑魚を2体置く
+    // (中央レーンの途中と、右の行き止まり)。
+    spawnEnemy(0, -3.0, STAGE_MOB_TYPE_IDX[12]);
+    spawnEnemy(2.7, -0.5, STAGE_MOB_TYPE_IDX[12]);
+
     // 正しい道(中央レーン)に沿って人魂を連ねて配置し、視覚的な手がかりにする
     for (let i = 0; i < 4; i++) {
       spawnStage12Wisp(0, hubZ - 1.5 - i * 2.3);
@@ -805,6 +822,11 @@ function setupStage12Room4() {
     spawnStage12Wisp(half - 2.2, half - 2.0);
     spawnStage12Wisp(-half + 2.4, half - 2.6);
 
+    // 2026/12/05 追加(敵カーブ監査): 部屋1と同じ理由で雑魚を2体置く
+    // (松明6本・石板とは距離を取った位置)。
+    spawnEnemy(3.2, -3.2, STAGE_MOB_TYPE_IDX[12]);
+    spawnEnemy(-3.2, 3.2, STAGE_MOB_TYPE_IDX[12]);
+
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room4-intro', [
         ...STAGE12_ROOM4_ORDER_LINES,
@@ -946,6 +968,11 @@ function setupStage12Room5() {
     // 慎重に進んだ見返り: 出口の近くに宝箱を1つ
     spawnChest(2.8, -10.5, false, 'stage12-room5-chest');
 
+    // 2026/12/05 追加(敵カーブ監査): 部屋1と同じ理由で、回廊・奥にも雑魚を2体置く
+    // (罠マスとは重ならない位置)。
+    spawnEnemy(1.5, 6.2, STAGE_MOB_TYPE_IDX[12]);
+    spawnEnemy(-1.5, -4.6, STAGE_MOB_TYPE_IDX[12]);
+
     // 通路の両脇に木を並べて、細い一本道を「森の中の回廊」らしく見せる
     for (let side of [-1, 1]) {
       for (let i = 0; i < 9; i++) {
@@ -1073,6 +1100,11 @@ function setupStage12Room6() {
     // ひろば・行き止まりの雰囲気づけ
     spawnStage12Wisp(-2.5, 5);
     spawnStage12Wisp(2.5, 4.5);
+
+    // 2026/12/05 追加(敵カーブ監査): 部屋1と同じ理由で、ひろばにも雑魚を2体置く
+    // (外れレーンの敵1体と合わせて、この部屋では3体と戦える)。
+    spawnEnemy(-1.6, 4.4, STAGE_MOB_TYPE_IDX[12]);
+    spawnEnemy(1.6, 3.6, STAGE_MOB_TYPE_IDX[12]);
     [[-3.3, 5.5], [3.3, 5.2], [-3.5, 3.2], [3.5, 3.0]].forEach(([x, z]) => {
       const tree = buildEerieTree();
       tree.position.set(x, 0, z);

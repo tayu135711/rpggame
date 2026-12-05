@@ -1,6 +1,30 @@
 const PVP_VERSION = 1;
 const PVP_TIMEOUT_MS = 60_000;
 const PVP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * 受信した相手チーム情報の上限 (2026/12/05 追加: 対戦監査の不正対策)。
+ * チーム情報は各クライアントの自己申告制のため、正規編成ではありえない
+ * 数値を受け取ると試合が壊れる (または一方的に不利になる)。
+ * 以下は正規編成の実測最大値 (2026/12/05 実測。実データと実関数の組み合わせ):
+ *   体数: 主人公 + 仲間 MAX_PARTY(3) = 4 体が上限 (これだけは余裕なしの正規値)
+ *   最大HP: 845 (龍のひげ飴の精を Lv100 まで最大ロールで育てた場合。
+ *           捕獲レベルを最低と仮定した絶対上限の見積もりでも約 1,275)
+ *   攻撃力: 送信値で約 298 (鮮度ボーナス最大 ×1.15 込み。絶対上限の見積もり約 330)
+ *   最大MP: 208 (calcMaxMp(100)=178 + 食べた仲間のMP上限 30)
+ *   技倍率: 2.2 (進化技「大食いくいしんぼうバゲット」) / 技MPコスト: 15
+ *   技の数: 2 (ボス級の 必殺技 + 属性とくぎ)
+ * 上限は実測最大の約2〜3倍に置き、正規の範囲には十分な余裕を持たせてある。
+ * 超えたデータは「相手の情報が正しくありません」として試合を安全に中断する。
+ */
+const PVP_MAX_FIGHTERS = 4;
+const PVP_CAP_MAX_HP = 3000;
+const PVP_CAP_ATK = 1000;
+const PVP_CAP_SPD = 1000;
+const PVP_CAP_MAX_MP = 400;
+const PVP_CAP_SKILL_COUNT = 4;
+const PVP_CAP_SKILL_DMG_MULT = 5;
+const PVP_CAP_SKILL_MP_COST = 100;
 /** 対戦のはじめの背景(通常戦闘のステージ番号。1 = ケーキのしま) */
 const PVP_DEFAULT_BG_STAGE = 1;
 
@@ -10,6 +34,13 @@ type PvpOutcome = 'win' | 'lose' | 'draw';
 interface PvpOwnMeta {
   icon: string;
   level: number;
+}
+
+/** 自分の技の、パネル表示だけに使う情報(相手には送らない。通常戦闘のパネルと同じ説明文) */
+interface PvpSkillMeta {
+  desc: string;
+  /** 通常戦闘では全体攻撃の技か (対戦では単体扱いが仕様。その旨をパネルに注記するため) */
+  aoe: boolean;
 }
 
 /** 演出を見ている間に、相手が先に次のターンの行動を送ってきた場合の取り置き */
@@ -40,6 +71,7 @@ let pvpResolving = false;
 let pvpPresentationEpoch = 0;
 let pvpStageAnchor: Comment | null = null;
 let pvpBarAnchor: Comment | null = null;
+let pvpSkillPanelAnchor: Comment | null = null;
 let pvpMovedButtons: Array<{ el: HTMLElement; display: string }> = [];
 let pvpSavedSkillClass = '';
 /** このターンに行動する(生きている)味方の番号と、すでに選んだ行動。通常戦闘と同じく1人ずつ順番に選ぶ */
@@ -47,6 +79,11 @@ let pvpCmdOrder: number[] = [];
 let pvpCmdPicked: PvpAction[] = [];
 let pvpTargetIdx: number | null = null;
 let pvpOwnMeta: PvpOwnMeta[] = [];
+/** 自分の技の表示用情報 (fighterIdx → skillId → meta)。パネル表示専用で、相手には送らない */
+let pvpSkillMeta: Array<Map<string, PvpSkillMeta>> = [];
+/** とくぎパネルを開いている味方の番号と、パネル内で選んでいる技の番号 (閉じている間は null) */
+let pvpSkillPanelFighter: number | null = null;
+let pvpSkillPanelChoice = 0;
 let pvpBgStage = PVP_DEFAULT_BG_STAGE;
 
 const pvpOverlay = document.getElementById('pvp-room-overlay') as HTMLDivElement | null;
@@ -66,6 +103,14 @@ const pvpResultTitle = document.getElementById('pvp-result-title') as HTMLDivEle
 const pvpResultMessage = document.getElementById('pvp-result-message') as HTMLDivElement | null;
 const pvpReturnButton = document.getElementById('pvp-return') as HTMLButtonElement | null;
 const pvpLog = document.getElementById('pvp-battle-log') as HTMLOListElement | null;
+/** 通常戦闘のとくぎパネル (対戦中だけ対戦画面へ移して使う。通常戦闘と同じ操作にするため) */
+const pvpSkillPanel = document.getElementById('skill-panel') as HTMLDivElement | null;
+const pvpSkillPanelList = document.getElementById('skill-panel-list') as HTMLDivElement | null;
+const pvpSkillPanelName = document.getElementById('skill-panel-name') as HTMLDivElement | null;
+const pvpSkillPanelDesc = document.getElementById('skill-panel-desc') as HTMLDivElement | null;
+const pvpSkillPanelMp = document.getElementById('skill-panel-mp') as HTMLDivElement | null;
+const pvpSkillUseButton = document.getElementById('btn-skill-use') as HTMLButtonElement | null;
+const pvpSkillCloseButton = document.getElementById('btn-skill-close') as HTMLButtonElement | null;
 
 /** 通常戦闘のコマンド欄のうち、対戦では使わないボタン(対戦中だけ隠す) */
 const PVP_UNUSED_COMMAND_IDS = ['btn-all-out', 'btn-item', 'btn-capture', 'btn-run', 'btn-magic-fork'];
@@ -91,7 +136,36 @@ function pvpMountBattleStage(): void {
   pvpBattleStage.appendChild(stage);
   pvpOverlay.classList.add('is-battle');
   pvpMountCommandBar();
+  pvpMountSkillPanel();
   window.requestAnimationFrame(() => window.resizeBattleCanvas?.());
+}
+
+/**
+ * 通常戦闘のとくぎパネル (#skill-panel) も対戦画面へ移す。
+ * 対戦でも通常戦闘と同じ「とくぎを開いて選ぶ」操作にするため (2026/12/05)。
+ * 中身の描画と「つかう/とじる」の処理は対戦専用のものを使う
+ * (通常戦闘側のハンドラは battleState が無い間は動かず、対戦側のハンドラは
+ *  対戦のパネルを開いていない間は動かないので、同じボタンでも競合しない)。
+ */
+function pvpMountSkillPanel(): void {
+  if (!pvpSkillPanel || pvpSkillPanelAnchor) return;
+  const dialog = pvpBattleStage?.parentElement;
+  if (!dialog || !pvpSkillPanel.parentNode) return;
+  pvpSkillPanelAnchor = document.createComment('skill-panel-home');
+  pvpSkillPanel.parentNode.insertBefore(pvpSkillPanelAnchor, pvpSkillPanel);
+  dialog.appendChild(pvpSkillPanel);
+  pvpSkillPanel.style.display = 'none';
+}
+
+function pvpRestoreSkillPanel(): void {
+  pvpCloseSkillPanel();
+  if (!pvpSkillPanel || !pvpSkillPanelAnchor) return;
+  pvpSkillPanelAnchor.parentNode?.insertBefore(pvpSkillPanel, pvpSkillPanelAnchor.nextSibling);
+  pvpSkillPanelAnchor.remove();
+  pvpSkillPanelAnchor = null;
+  pvpSkillPanel.style.display = 'none';
+  if (pvpSkillUseButton) pvpSkillUseButton.disabled = false;
+  if (pvpSkillCloseButton) pvpSkillCloseButton.disabled = false;
 }
 
 /**
@@ -150,6 +224,7 @@ function pvpExitCommandBar(): void {
 
 function pvpExitBattleStage(): void {
   pvpPresentationEpoch++;
+  pvpRestoreSkillPanel();
   pvpExitCommandBar();
   if (typeof window.endRoomBattlePresentation === 'function') window.endRoomBattlePresentation();
   const stage = document.getElementById('battle-stage-wrap');
@@ -182,6 +257,7 @@ function pvpReset(): void {
   pvpCmdPicked = [];
   pvpTargetIdx = null;
   pvpOwnMeta = [];
+  pvpSkillMeta = [];
   pvpBgStage = PVP_DEFAULT_BG_STAGE;
   if (pvpLog) pvpLog.replaceChildren();
   if (pvpBattle) pvpBattle.hidden = true;
@@ -269,19 +345,40 @@ function pvpBuildLocalTeam(): PvpTeam {
   const fighters = getPlayerFighters();
   if (fighters.length === 0) throw new Error('対戦できるキャラクターがいません。');
 
+  pvpSkillMeta = [];
   const pvpFighters: PvpFighter[] = fighters.map((fighter) => {
     const skill = typeof getFighterSkillInfo === 'function' ? getFighterSkillInfo(fighter) : null;
     const skillUnlocked = fighter.level >= (window.SKILL_UNLOCK_LEVEL || 1);
-    const pvpSkills: PvpSkill[] = skill && skill.role === 'attack' && skillUnlocked
-      ? [{
-          id: skill.name,
-          name: skill.name,
-          element: skill.effectElement || fighter.element || 'nature',
-          dmgMult: typeof skill.dmgMult === 'number' ? skill.dmgMult : 1,
-          critChance: typeof skill.critChance === 'number' ? skill.critChance : 0,
-          mpCost: skill.mpCost || 0,
-        }]
-      : [];
+    const pvpSkills: PvpSkill[] = [];
+    const meta = new Map<string, PvpSkillMeta>();
+    const addSkill = (candidate: SkillDef | null): void => {
+      if (!candidate || candidate.role !== 'attack') return;
+      if (pvpSkills.some((entry) => entry.id === candidate.name)) return;
+      pvpSkills.push({
+        id: candidate.name,
+        name: candidate.name,
+        element: candidate.effectElement || fighter.element || 'nature',
+        dmgMult: typeof candidate.dmgMult === 'number' ? candidate.dmgMult : 1,
+        critChance: typeof candidate.critChance === 'number' ? candidate.critChance : 0,
+        mpCost: candidate.mpCost || 0,
+      });
+      meta.set(candidate.name, { desc: candidate.desc || '', aoe: Boolean(candidate.aoe) });
+    };
+    if (skillUnlocked) {
+      addSkill(skill);
+      // 2026/12/05 追加 (対戦監査): ボス級の仲間の第2のとくぎ (属性とくぎ) も対戦に持ち込む。
+      // 通常戦闘では 2026/12/04 から「とくぎ」パネルで ひっさつ/属性とくぎ を選べるが、
+      // 対戦は第1のとくぎしか読み込んでいなかった。
+      // ただし対戦に持ち込めるのは attack ロールの技だけという既存の規則はそのまま:
+      // 属性とくぎのうち攻撃系は火属性 (だいばくはつ) だけで、水=回復/自然=バフ/
+      // 闇=デバフ/光=復活 は、他の仲間の支援技と同じく対戦には存在しない設計。
+      // また必殺技などの全体攻撃 (aoe) も、対戦では単体扱いが仕様 (pvp-battle.ts は
+      // 単体攻撃しか計算しない)。数値や対象範囲は通常戦闘から変えていない。
+      const second = typeof window.getFighterSecondSkillInfo === 'function'
+        ? window.getFighterSecondSkillInfo(fighter) : null;
+      addSkill(second);
+    }
+    pvpSkillMeta.push(meta);
 
     return {
       name: fighter.name,
@@ -352,7 +449,7 @@ function pvpReadModelDescriptor(value: unknown, fallbackName: string): PvpModelD
 
 function pvpReadRemoteTeam(value: unknown): PvpTeam {
   if (!pvpIsRecord(value) || typeof value.name !== 'string' || value.name.length > 40
-      || !Array.isArray(value.fighters) || value.fighters.length < 1 || value.fighters.length > 8) {
+      || !Array.isArray(value.fighters) || value.fighters.length < 1 || value.fighters.length > PVP_MAX_FIGHTERS) {
     throw new Error('相手のパーティ情報が正しくありません。');
   }
 
@@ -361,9 +458,13 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         || !Number.isFinite(entry.hp) || !Number.isFinite(entry.maxHp) || !Number.isFinite(entry.atk)
         || !Number.isFinite(entry.mp) || !Number.isFinite(entry.maxMp) || !Number.isFinite(entry.spd)
         || !Number.isFinite(entry.critChance) || !Array.isArray(entry.skills)
-        || Number(entry.maxHp) <= 0 || Number(entry.hp) < 0 || Number(entry.hp) > Number(entry.maxHp)
-        || Number(entry.maxMp) < 0 || Number(entry.mp) < 0 || Number(entry.mp) > Number(entry.maxMp)
-        || Number(entry.atk) < 0 || Number(entry.spd) < 0
+        || entry.skills.length > PVP_CAP_SKILL_COUNT
+        || Number(entry.maxHp) <= 0 || Number(entry.maxHp) > PVP_CAP_MAX_HP
+        || Number(entry.hp) < 0 || Number(entry.hp) > Number(entry.maxHp)
+        || Number(entry.maxMp) < 0 || Number(entry.maxMp) > PVP_CAP_MAX_MP
+        || Number(entry.mp) < 0 || Number(entry.mp) > Number(entry.maxMp)
+        || Number(entry.atk) < 0 || Number(entry.atk) > PVP_CAP_ATK
+        || Number(entry.spd) < 0 || Number(entry.spd) > PVP_CAP_SPD
         || Number(entry.critChance) < 0 || Number(entry.critChance) > 1
         || (typeof entry.element === 'string' && !['fire', 'water', 'nature', 'dark', 'light'].includes(entry.element))) {
       throw new Error('相手のキャラクター情報が正しくありません。');
@@ -373,8 +474,10 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
           || typeof rawSkill.element !== 'string' || !Number.isFinite(rawSkill.dmgMult)
           || !Number.isFinite(rawSkill.critChance) || !Number.isFinite(rawSkill.mpCost)
           || !['fire', 'water', 'nature', 'dark', 'light'].includes(rawSkill.element)
-          || Number(rawSkill.dmgMult) < 0 || Number(rawSkill.critChance) < 0
-          || Number(rawSkill.critChance) > 1 || Number(rawSkill.mpCost) < 0) {
+          || Number(rawSkill.dmgMult) < 0 || Number(rawSkill.dmgMult) > PVP_CAP_SKILL_DMG_MULT
+          || Number(rawSkill.critChance) < 0
+          || Number(rawSkill.critChance) > 1 || Number(rawSkill.mpCost) < 0
+          || Number(rawSkill.mpCost) > PVP_CAP_SKILL_MP_COST) {
         throw new Error('相手の技情報が正しくありません。');
       }
       return {
@@ -736,6 +839,9 @@ function pvpUpdateCommandUI(): void {
   const fighter = activeIdx === null || !pvpBattleState ? null : pvpBattleState[pvpOwnSide()].fighters[activeIdx] ?? null;
   const hasTarget = pvpEnsureTarget() !== null;
 
+  // とくぎパネルは「開いたときの行動キャラ」専用。行動キャラが移ったり操作がロックされたら閉じる
+  if (pvpSkillPanelFighter !== null && pvpSkillPanelFighter !== activeIdx) pvpCloseSkillPanel();
+
   if (attack) attack.disabled = !fighter || !hasTarget;
   if (defend) defend.disabled = !fighter;
   if (back) back.disabled = pvpIsLocked() || pvpCmdPicked.length === 0;
@@ -751,8 +857,12 @@ function pvpUpdateCommandUI(): void {
       skillButton.dataset.element = fighter.element;
       if (badgeEl) badgeEl.textContent = emoji;
       if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
-      skillButton.title = `${skill.name} (消費MP: ${skill.mpCost})`;
-      skillButton.disabled = fighter.mp < skill.mpCost || !hasTarget;
+      skillButton.title = fighter.skills.length >= 2
+        ? `${fighter.skills.map((entry) => entry.name).join(' / ')} から えらべるよ`
+        : `${skill.name} (消費MP: ${skill.mpCost})`;
+      // 2026/12/05 変更: ボタンはパネルを開く役目になったので、どれか1つでも使える技があれば押せる
+      // (足りない技はパネル側の「つかう」が押せなくなる。通常戦闘のパネルと同じ)
+      skillButton.disabled = !fighter.skills.some((entry) => fighter.mp >= entry.mpCost) || !hasTarget;
     } else {
       skillButton.className = `btn cmd skill-btn mp-short element-${fighter?.element || 'normal'}`;
       if (badgeEl) badgeEl.textContent = '🔒';
@@ -776,19 +886,96 @@ function pvpChooseAction(type: PvpActionType): void {
   const fighter = pvpBattleState[pvpOwnSide()].fighters[idx];
   if (!fighter) return;
 
+  // とくぎは通常戦闘と同じく、まずパネルを開いて選ぶ (確定はパネルの「つかう」)
+  if (type === 'skill') { pvpToggleSkillPanel(); return; }
   if (type === 'defend') {
     pvpCmdPicked.push({ fighterIdx: idx, type: 'defend' });
   } else {
     const target = pvpEnsureTarget();
     if (target === null) return;
-    if (type === 'skill') {
-      const skill = fighter.skills[0];
-      if (!skill || fighter.mp < skill.mpCost) return;
-      pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx: target, skillId: skill.id });
-    } else {
-      pvpCmdPicked.push({ fighterIdx: idx, type: 'attack', targetIdx: target });
-    }
+    pvpCmdPicked.push({ fighterIdx: idx, type: 'attack', targetIdx: target });
   }
+  pvpCloseSkillPanel();
+  if (pvpCmdPicked.length >= pvpCmdOrder.length) pvpSubmitCommands();
+  else pvpUpdateCommandUI();
+}
+
+/* ---------- とくぎパネル (通常戦闘と同じパネル・同じ操作) ---------- */
+
+function pvpCloseSkillPanel(): void {
+  pvpSkillPanelFighter = null;
+  pvpSkillPanelChoice = 0;
+  if (pvpSkillPanel) pvpSkillPanel.style.display = 'none';
+}
+
+function pvpToggleSkillPanel(): void {
+  const idx = pvpActiveFighterIdx();
+  if (idx === null || !pvpBattleState) return;
+  if (pvpSkillPanelFighter === idx) { pvpCloseSkillPanel(); return; }
+  const fighter = pvpBattleState[pvpOwnSide()].fighters[idx];
+  if (!fighter || fighter.skills.length === 0) return;
+  pvpSkillPanelFighter = idx;
+  pvpSkillPanelChoice = 0;
+  pvpRenderSkillPanel();
+  if (pvpSkillPanel) pvpSkillPanel.style.display = 'block';
+}
+
+/** 通常戦闘の renderSkillPanel と同じ見た目・文言で、対戦用に描く */
+function pvpRenderSkillPanel(): void {
+  if (pvpSkillPanelFighter === null || !pvpBattleState) return;
+  const fighter = pvpBattleState[pvpOwnSide()].fighters[pvpSkillPanelFighter];
+  const skill = fighter?.skills[pvpSkillPanelChoice] || fighter?.skills[0];
+  if (!fighter || !skill) return;
+  const meta = pvpSkillMeta[pvpSkillPanelFighter]?.get(skill.id);
+  if (pvpSkillPanelName) pvpSkillPanelName.textContent = skill.name;
+  if (pvpSkillPanelDesc) {
+    // 対戦の技はすべて単体攻撃。全体攻撃の技も対戦では単体が仕様なので、その旨を注記する
+    const aoeNote = meta?.aoe ? ' ※対戦では てき1体が 対象だよ' : '';
+    pvpSkillPanelDesc.textContent = `${meta?.desc || ''}${aoeNote}【対象：敵1体】`;
+  }
+  if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = `ひつようMP: ${skill.mpCost} (のこりMP: ${Math.floor(fighter.mp)})`;
+  if (pvpSkillUseButton) pvpSkillUseButton.disabled = fighter.mp < skill.mpCost;
+  if (!pvpSkillPanelList) return;
+  if (fighter.skills.length < 2) {
+    pvpSkillPanelList.replaceChildren();
+    pvpSkillPanelList.style.display = 'none';
+    return;
+  }
+  // 技が2つあるのはボス級の仲間 (ひっさつ + 属性とくぎ) だけ。通常戦闘と同じ選択リストを出す
+  pvpSkillPanelList.style.display = '';
+  pvpSkillPanelList.replaceChildren(...fighter.skills.map((entry, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `btn skill-choice-btn${i === pvpSkillPanelChoice ? ' selected' : ''}${fighter.mp < entry.mpCost ? ' mp-short' : ''}`;
+    const tag = document.createElement('span');
+    tag.className = 'skill-choice-tag';
+    tag.textContent = i === 0 ? 'ひっさつ' : '属性とくぎ';
+    const name = document.createElement('span');
+    name.className = 'skill-choice-name';
+    name.textContent = entry.name;
+    const mp = document.createElement('span');
+    mp.className = 'skill-choice-mp';
+    mp.textContent = `MP ${entry.mpCost}`;
+    button.append(tag, name, mp);
+    button.addEventListener('click', () => {
+      pvpSkillPanelChoice = i;
+      pvpRenderSkillPanel();
+    });
+    return button;
+  }));
+}
+
+/** パネルの「つかう」: 選んでいる技で、このキャラの行動を確定する */
+function pvpUseSelectedSkill(): void {
+  if (pvpSkillPanelFighter === null || !pvpBattleState) return;
+  const idx = pvpSkillPanelFighter;
+  const fighter = pvpBattleState[pvpOwnSide()].fighters[idx];
+  const skill = fighter?.skills[pvpSkillPanelChoice] || fighter?.skills[0];
+  if (!fighter || !skill || fighter.mp < skill.mpCost) return;
+  const target = pvpEnsureTarget();
+  if (target === null) return;
+  pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx: target, skillId: skill.id });
+  pvpCloseSkillPanel();
   if (pvpCmdPicked.length >= pvpCmdOrder.length) pvpSubmitCommands();
   else pvpUpdateCommandUI();
 }
@@ -976,7 +1163,19 @@ function pvpAfterRound(result: PvpRoundResult): void {
       ? 'draw'
       : (result.state.winner === 'parent') === pvpParent ? 'win' : 'lose';
     pvpRefreshHud();
-    pvpFinish(outcome === 'win' ? '勝利！' : outcome === 'lose' ? '敗北…' : '引き分け！', outcome);
+    // ラウンド上限で決着した場合は、その旨を結果に出す (2026/12/05 追加)
+    const byRoundLimit = result.events.some((event) => event.type === 'result' && event.roundLimit);
+    if (byRoundLimit) {
+      pvpAppendLog(`${PVP_MAX_ROUNDS}ラウンドの上限に達したため、残りHPの割合で勝敗を決めました。`);
+      pvpFinish(
+        outcome === 'win' ? 'ラウンド上限！ 残りHPの割合で勝利！'
+          : outcome === 'lose' ? 'ラウンド上限！ 残りHPの割合で敗北…'
+            : 'ラウンド上限！ 残りHPの割合も同点で引き分け！',
+        outcome,
+      );
+    } else {
+      pvpFinish(outcome === 'win' ? '勝利！' : outcome === 'lose' ? '敗北…' : '引き分け！', outcome);
+    }
     return;
   }
 
@@ -1040,6 +1239,7 @@ function pvpFinish(message: string, outcome?: PvpOutcome): void {
     // 中断された場合も、画面のHPは正しい状態に合わせる
     pvpView = pvpCloneState(pvpBattleState);
     pvpResolving = false;
+    pvpCloseSkillPanel();
     pvpUpdateCommandUI();
     pvpActionStatus(message, 'result');
     if (pvpBgPanel) pvpBgPanel.hidden = true;
@@ -1175,10 +1375,39 @@ function pvpConnect(code: string): void {
     if (pvpSocket === socket) pvpSocket = null;
     else return;
     if (pvpFinished) return;
+    // 2026/12/05 修正 (対戦監査): 「left」を伴わずソケットだけ切れた場合 (サーバー障害など)、
+    // 以前はステータス表示だけで対戦画面が残り続け、試合が宙に浮いていた。
+    // 対戦中なら中断の結果画面まで進める。対戦開始前は従来どおりステータス表示のみ。
+    if (pvpBattleState) {
+      pvpFinish('通信が切れました。対戦を中止しました。');
+      return;
+    }
     if (event.code === 1007) pvpSetStatus('部屋コードが正しくありません。');
     else if (event.code === 1008) pvpSetStatus('その部屋は満員です。');
     else pvpSetStatus('通信が切れました。部屋に入り直してください。');
   });
+}
+
+/** 部屋コードをクリップボードへコピーする (入力欄にある4文字が対象) */
+async function pvpCopyRoomCode(): Promise<void> {
+  const code = pvpCodeInput?.value.trim().toUpperCase() || '';
+  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(code)) {
+    pvpSetStatus('コピーできる部屋コードがありません。部屋を作るか、コードを入力してください。');
+    return;
+  }
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(code);
+    } else if (pvpCodeInput) {
+      // Clipboard API が使えない環境向けの予備手段
+      pvpCodeInput.focus();
+      pvpCodeInput.select();
+      if (!document.execCommand('copy')) throw new Error('copy failed');
+    }
+    pvpSetStatus(`部屋コード ${code} をコピーしました。友だちに伝えてください。`);
+  } catch {
+    pvpSetStatus(`コピーできませんでした。部屋コード ${code} を手で伝えてください。`);
+  }
 }
 
 function pvpJoinFromInput(): void {
@@ -1234,6 +1463,12 @@ function initOnlineRoom(): void {
     pvpConnect(code);
   });
   document.getElementById('pvp-join-room')?.addEventListener('click', pvpJoinFromInput);
+  // 部屋コードのコピーボタン (2026/12/05 追加: コードを手で伝える手間をなくす)
+  document.getElementById('pvp-copy-code')?.addEventListener('click', () => { void pvpCopyRoomCode(); });
+  // とくぎパネルの「つかう/とじる」: 通常戦闘側のハンドラは対戦中 (battleState なし) は
+  // 動かないため、対戦のパネルを開いている間だけこちらが処理する
+  pvpSkillUseButton?.addEventListener('click', () => { if (pvpSkillPanelFighter !== null) pvpUseSelectedSkill(); });
+  pvpSkillCloseButton?.addEventListener('click', () => { if (pvpSkillPanelFighter !== null) pvpCloseSkillPanel(); });
   document.getElementById('pvp-close')?.addEventListener('click', pvpClose);
   pvpCodeInput?.addEventListener('input', () => {
     pvpCodeInput.value = pvpCodeInput.value.toUpperCase().replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, '').slice(0, 4);

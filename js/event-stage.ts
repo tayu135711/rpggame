@@ -135,6 +135,8 @@ interface EventGardenSaveState {
   dailyDefeats: number;
   /** 今日の目標報酬を受け取り済みかどうか */
   dailyGoalClaimed: boolean;
+  /** 曜日イベントの「きょうは◯◯の日」お知らせを出した日(2026/12/05 追加・曜日イベント Phase 1)。1日1回まで。旧セーブでは '' が既定 */
+  weekdayNoticeDay: string;
 }
 let eventGardenProgress: EventGardenSaveState = {
   piratesDefeated: 0,
@@ -154,6 +156,7 @@ let eventGardenProgress: EventGardenSaveState = {
   dailyDate: '',
   dailyDefeats: 0,
   dailyGoalClaimed: false,
+  weekdayNoticeDay: '',
 };
 let eventGardenBoss: any = null;
 let eventGardenBossHp = 3;
@@ -223,6 +226,7 @@ function getEventGardenSaveState(): EventGardenSaveState {
     dailyDate: typeof eventGardenProgress.dailyDate === 'string' ? eventGardenProgress.dailyDate : '',
     dailyDefeats: Math.max(0, Math.floor(eventGardenProgress.dailyDefeats || 0)),
     dailyGoalClaimed: !!eventGardenProgress.dailyGoalClaimed,
+    weekdayNoticeDay: typeof eventGardenProgress.weekdayNoticeDay === 'string' ? eventGardenProgress.weekdayNoticeDay : '',
   };
 }
 
@@ -257,6 +261,7 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
     dailyDate: typeof raw.dailyDate === 'string' ? raw.dailyDate : '',
     dailyDefeats: Math.max(0, Math.floor(Number(raw.dailyDefeats) || 0)),
     dailyGoalClaimed: !!raw.dailyGoalClaimed,
+    weekdayNoticeDay: typeof raw.weekdayNoticeDay === 'string' ? raw.weekdayNoticeDay : '',
   };
   updateEventGardenQuestHud();
 }
@@ -299,6 +304,137 @@ function getEventGardenToday(): string {
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(new Date());
+}
+
+/* =========================================================
+   曜日イベント (2026/12/05 追加・イベント再設計 v2 Phase 1)
+   ・イベント101〜104は、Asia/Tokyo の曜日で入口が開閉する。
+     月・木=101(海賊デー) / 火・金=102(倉庫デー) / 水・土=103(市場デー) /
+     日曜=全部開く(104 星くずステーションは日曜だけ)。
+   ・曜日ゲートは既存の解放条件(隠し宝箱・前章クリア)の上に重ねる追加条件。
+     判定は「入口を開く瞬間」だけに行い、入場済みのステージは日付をまたいでも
+     追い出さない(このブロックの関数をステージ内部の更新から呼ばないこと)。
+   ・端末の時計をずらす対策はしない(ソロゲーム。本人の遊び方の自由)。
+   ・FEATURE_FLAGS.allEventStages(全解放モード)のときは曜日ゲートも素通しにする
+     (isEventStageUnlocked の全解放扱いとそろえる)。
+========================================================= */
+/** 曜日名(添字が曜日番号: 0=日曜〜6=土曜) */
+const EVENT_WEEKDAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
+/** 各イベントが開く曜日(日曜は全部開くので含めない)。104 は日曜だけなので空 */
+const EVENT_WEEKDAY_OPEN_DAYS: Record<number, number[]> = {
+  101: [1, 4], // 月・木
+  102: [2, 5], // 火・金
+  103: [3, 6], // 水・土
+  104: [],     // 日曜だけ
+};
+/** 曜日の催しの名前とアイコン(お知らせ・入口表示用) */
+const EVENT_WEEKDAY_DAY_INFO: Record<number, { dayName: string; icon: string }> = {
+  101: { dayName: '海賊デー', icon: '⚓' },
+  102: { dayName: '倉庫デー', icon: '📦' },
+  103: { dayName: '市場デー', icon: '🍰' },
+  104: { dayName: '星くずステーション', icon: '🌌' },
+};
+
+/** JST の日付文字列(YYYY-MM-DD)から曜日番号(0=日曜〜6=土曜)を導出する */
+function getEventWeekdayFromDate(dateStr: string): number {
+  // JST の日付の曜日は、その日付を UTC の日付として読んだ曜日と等しい。
+  // (+09:00 付きでパースして 86400000 で割ると UTC の前日に倒れて1日ずれるため、
+  //  あえて Z 付きでパースして「日付そのものの日数」にする。1970-01-01 は木曜日)
+  const ms = Date.parse(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(ms)) return 0;
+  const dayNumber = Math.floor(ms / 86400000);
+  return (((dayNumber + 4) % 7) + 7) % 7;
+}
+
+/** その日(省略時はきょう)、そのイベントの入口が曜日ゲート的に開いているか */
+function isEventStageOpenOnWeekday(stageNo: number, dateStr?: string): boolean {
+  if (!!(window as any).FEATURE_FLAGS?.allEventStages) return true;
+  const weekday = getEventWeekdayFromDate(dateStr || getEventGardenToday());
+  if (weekday === 0) return true; // 日曜は全部開く
+  const days = EVENT_WEEKDAY_OPEN_DAYS[stageNo];
+  if (!days) return true;
+  return days.includes(weekday);
+}
+
+/** きょう閉まっているイベントが、つぎに開く曜日の名前(「木曜日」の形)。日曜は全部開くので7日以内に必ず見つかる */
+function getEventStageNextOpenWeekdayName(stageNo: number, dateStr?: string): string {
+  const base = dateStr || getEventGardenToday();
+  const baseMs = Date.parse(`${base}T00:00:00+09:00`);
+  if (Number.isNaN(baseMs)) return '日曜日';
+  const fmt = (ms: number) => new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(ms));
+  for (let i = 1; i <= 7; i++) {
+    const candidate = fmt(baseMs + i * 86400000);
+    if (isEventStageOpenOnWeekday(stageNo, candidate)) {
+      return `${EVENT_WEEKDAY_NAMES[getEventWeekdayFromDate(candidate)]}曜日`;
+    }
+  }
+  return '日曜日';
+}
+
+/**
+ * 「きょうは◯◯の日」お知らせの文面。出すべきものが無ければ null。
+ * 解放済みのイベントが1つも無い(イベント未体験の)プレイヤーには出さない。
+ * unlockedNos を渡せばその一覧で判定する(テスト・将来の表示用)。省略時は
+ * isEventStageUnlocked(island-stage.ts)で判定する。
+ */
+function getEventWeekdayNoticeText(dateStr?: string, unlockedNos?: number[]): string | null {
+  const today = dateStr || getEventGardenToday();
+  const unlocked = unlockedNos
+    ?? [101, 102, 103, 104].filter(no => typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
+  if (unlocked.length === 0) return null;
+  const weekday = getEventWeekdayFromDate(today);
+  if (weekday === 0) {
+    return '🎉 きょうは日曜！ イベントが全部開いてるよ（星くずステーションも！）';
+  }
+  const openToday = [101, 102, 103].find(no => unlocked.includes(no) && isEventStageOpenOnWeekday(no, today));
+  if (openToday === undefined) return null;
+  const info = EVENT_WEEKDAY_DAY_INFO[openToday];
+  const stageName = (typeof EVENT_STAGE_NAMES !== 'undefined' && EVENT_STAGE_NAMES[openToday]) || `イベント${openToday}`;
+  return `${info.icon} きょうは${info.dayName}！ 実りのオアシスで「${stageName}」が開いてるよ`;
+}
+
+/** お知らせを出したことを記録する(釣り大会側の合成表示からも呼ばれる) */
+function markEventWeekdayNoticeShown(dateStr?: string): void {
+  eventGardenProgress.weekdayNoticeDay = dateStr || getEventGardenToday();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+let eventWeekdayNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * 曜日イベントの日次お知らせ (2026/12/05 追加・Phase 1)。
+ * 島に着いたときに1日1回だけトーストで知らせる。釣り大会の日は、釣り大会側の
+ * お知らせが文面を合成して1本で出すので、こちらは出し終わるまで待つ
+ * (トーストは上書き式で、2本出すと後が前を消してしまう)。
+ * ログインボーナス等のモーダル・会話・メニューが開いている間は待つ
+ * (釣り大会のお知らせと同じ待ち方)。
+ */
+function checkEventWeekdayNotice(): void {
+  const today = getEventGardenToday();
+  if (eventGardenProgress.weekdayNoticeDay === today) return;
+  const text = getEventWeekdayNoticeText(today);
+  if (!text) return;
+  // 釣り大会の日で、大会のお知らせがまだ出ていないなら、合成表示はあちらに任せる
+  if (typeof (window as any).isFishingTournamentDay === 'function' && (window as any).isFishingTournamentDay(today)) {
+    const tState = typeof (window as any).getFishingTournamentSaveState === 'function'
+      ? (window as any).getFishingTournamentSaveState()
+      : null;
+    if (tState && tState.noticeDay !== today) return;
+  }
+  if (eventWeekdayNoticeWatchId !== null) return;
+  const tick = () => {
+    eventWeekdayNoticeWatchId = null;
+    if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return; // 島を離れていたら出さない
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventWeekdayNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventWeekdayNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof (window as any).isAnyOverlayVisible === 'function' && (window as any).isAnyOverlayVisible()) { eventWeekdayNoticeWatchId = setTimeout(tick, 500); return; }
+    if (eventGardenProgress.weekdayNoticeDay === today) return;
+    markEventWeekdayNoticeShown(today);
+    if (typeof showToast === 'function') showToast(text, { duration: 4200 });
+  };
+  eventWeekdayNoticeWatchId = setTimeout(tick, 900);
 }
 
 /** 2026/12/03 追加(cw): その日の討伐目標の数。日によって 5・10・15体と変わる。 */
@@ -971,15 +1107,28 @@ function buildEventWreck(scene: any): void {
   }
 }
 
+/** 曜日ゲート (2026/12/05 追加・Phase 1): ハブの入口を開く瞬間の判定。
+ * 閉まっている日は案内を出して入らせない。入場後の追い出しはしない。 */
+function guardEventWeekdayEntrance(stageNo: number): boolean {
+  if (isEventStageOpenOnWeekday(stageNo)) return true;
+  const next = getEventStageNextOpenWeekdayName(stageNo);
+  if (typeof showToast === 'function') {
+    showToast(`🌙 きょうは閉まっているよ。つぎは${next}に開くよ（日曜は全部開くよ）`, { duration: 3600 });
+  }
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cancel === 'function') (window as any).SFX.cancel();
+  return false;
+}
+
 /** 難破船の入口: 乗りこむと、島を出て迷路(ステージ番号101)が始まる */
 function enterEventWreck(): void {
+  if (!guardEventWeekdayEntrance(101)) return;
   const go = () => {
     leaveEventGardenStage(false);
     if (typeof (window as any).setupStage101Floor1 === 'function') (window as any).setupStage101Floor1();
   };
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: '難破船に乗りこみますか？\n中は迷路で、奥には本物のカビカビ船長がいます。\n(おすすめ: ステージ9クリア以上)',
+      message: '難破船に乗りこみますか？（奥にカビカビ船長がいるよ）',
       yesLabel: '乗りこむ',
       noLabel: 'やめておく',
       onYes: go,
@@ -1079,13 +1228,14 @@ function buildEventWarehouse(scene: any): void {
 
 /** 倉庫の入口: 入ると、島を出て迷路(ステージ番号102)が始まる */
 function enterEventWarehouse(): void {
+  if (!guardEventWeekdayEntrance(102)) return;
   const go = () => {
     leaveEventGardenStage(false);
     if (typeof (window as any).setupStage102Floor1 === 'function') (window as any).setupStage102Floor1();
   };
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: '忘れられた倉庫に入りますか？\n中は迷路で、奥には倉庫の主「たな卸し大佐」がいます。\n(おすすめ: ステージ11クリア以上)',
+      message: '忘れられた倉庫に入りますか？（奥にたな卸し大佐がいるよ）',
       yesLabel: '入る',
       noLabel: 'やめておく',
       onYes: go,
@@ -1154,13 +1304,14 @@ function buildEventMarket(scene: any): void {
 }
 
 function enterEventMarket(): void {
+  if (!guardEventWeekdayEntrance(103)) return;
   const go = () => {
     leaveEventGardenStage(false);
     if (typeof (window as any).setupStage103Floor1 === 'function') (window as any).setupStage103Floor1();
   };
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: 'おかし工房の市場に入りますか？\n食材と工房の迷路を抜けて、奥の大窯を目指します。',
+      message: 'おかし工房の市場に入りますか？（屋台で買い物もできるよ）',
       yesLabel: '入る',
       noLabel: 'やめておく',
       onYes: go,
@@ -1243,13 +1394,14 @@ function buildEventSpaceStation(scene: any): void {
 }
 
 function enterEventSpaceStation(): void {
+  if (!guardEventWeekdayEntrance(104)) return;
   const go = () => {
     leaveEventGardenStage(false);
     if (typeof (window as any).setupStage104Floor1 === 'function') (window as any).setupStage104Floor1();
   };
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: '星くず宇宙ステーションにドッキングしますか？\n中央管制室の冷凍庫には、冷凍庫の番人がいるよ。',
+      message: '星くず宇宙ステーションにドッキングしますか？（奥に冷凍庫の番人がいるよ）',
       yesLabel: 'ドッキングする',
       noLabel: 'やめておく',
       onYes: go,
@@ -2709,3 +2861,10 @@ function updateEventStageGarden(dt: number): void {
 (window as any).openHarvestTradeModal = openHarvestTradeModal;
 (window as any).grantEventWreckClearRewards = grantEventWreckClearRewards;
 (window as any).grantEventWarehouseClearRewards = grantEventWarehouseClearRewards;
+// 曜日イベント Phase 1: 曜日ゲート・日次お知らせ (island-stage.ts / fishing-tournament.ts から使う)
+(window as any).isEventStageOpenOnWeekday = isEventStageOpenOnWeekday;
+(window as any).getEventStageNextOpenWeekdayName = getEventStageNextOpenWeekdayName;
+(window as any).getEventWeekdayFromDate = getEventWeekdayFromDate;
+(window as any).getEventWeekdayNoticeText = getEventWeekdayNoticeText;
+(window as any).markEventWeekdayNoticeShown = markEventWeekdayNoticeShown;
+(window as any).checkEventWeekdayNotice = checkEventWeekdayNotice;

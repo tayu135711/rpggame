@@ -3798,7 +3798,13 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   #island-currency {
     top: 8px; left: 8px; gap: 5px;
     flex-wrap: wrap;
-    max-width: calc(100vw - 96px);
+    /* 2026/12/05 修正(実機報告): 右上の「メニュー」ボタンは通貨行と同じ高さにあり
+       (右オフセット約64px+実幅約106px)、従来の見積もり(96px)では足りず、
+       魚バッジの右側がボタンの裏に隠れていた(360px幅で21px重なりを実測。
+       コイン等の桁が増えると 390px幅でも重なる)。右側の占有+間隔として
+       186px を差し引き、入りきらないバッジは2段目へ折り返させる。
+       420px以下・760px以下の同種ルールも同じ値にそろえる。 */
+    max-width: calc(100vw - 186px);
   }
   .currency-badge { padding: 4px 8px; font-size: var(--fs-xs); gap: 4px; }
 
@@ -5823,6 +5829,14 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   opacity: 0.85;
   margin-top: 3px;
 }
+/* 2026/12/05 追加: 項目(最大HP/こうげき/最大MP)単位で折り返す。項目の途中で
+   改行して「最/大MP」のように割れないようにする */
+.battle-victory-stat-item {
+  display: inline-block;
+  white-space: nowrap;
+  margin-right: 8px;
+}
+.battle-victory-stat-item:last-child { margin-right: 0; }
 .battle-victory-badge {
   display: inline-block;
   margin-top: 4px;
@@ -10978,6 +10992,26 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .stage-list-item.direct-event-stage .stage-item-check { grid-row: 1 / span 2; align-self: center; justify-self: center; }
 .stage-list-item.direct-event-stage .stage-item-text { grid-column: 2; min-width: 0; }
 .stage-list-item.direct-event-stage small { grid-column: 2; color: var(--c-brown-700); font-size: 12px; line-height: 1.35; }
+/* 曜日イベント Phase 1 (2026/12/05): きょう開いているイベントの「今日！」バッジと、
+   解放済みだが曜日で閉まっているカード(未解放の 🔒 とは別扱い) */
+.event-stage-today-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(224, 49, 49);
+  color: rgb(255, 255, 255);
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+.stage-list-item.direct-event-stage.weekday-closed {
+  border-color: rgb(148, 163, 184);
+  background: linear-gradient(135deg, rgb(226, 232, 240), rgb(148, 184, 214));
+  color: rgb(51, 65, 85);
+}
+.stage-list-item.direct-event-stage.weekday-closed .stage-item-text { color: rgb(51, 65, 85); }
+.stage-list-item.direct-event-stage.weekday-closed small { color: rgb(71, 85, 105); }
 #stage-preview-hero.event-stage-preview #stage-detail-scene-preview {
   background: radial-gradient(ellipse at 50% 74%, rgba(78, 192, 112, .92), transparent 48%),
               linear-gradient(160deg, rgb(143,216,255) 0%, rgb(227,247,255) 45%, rgb(66,167,212) 100%);
@@ -11425,7 +11459,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #battle-bottom-bar { padding-left: 7px; padding-right: 7px; }
 }
 @media (max-width: 420px) {
-  #island-currency { max-width: calc(100vw - 110px); flex-wrap: wrap; }
+  #island-currency { max-width: calc(100vw - 186px); flex-wrap: wrap; }
   .currency-badge { padding: 3px 6px; font-size: 12px; }
   #island-menu-dropdown-panel { right: -2px; }
 }
@@ -11695,7 +11729,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #title-logo { font-size: min(25vw, 112px); }
   #title-menu { left: 50%; bottom: max(8%, calc(env(safe-area-inset-bottom) + 16px)); width: min(340px, 82vw); }
   #title-screen .title-btn { min-height: 49px; font-size: 17px; }
-  #island-currency { max-width: calc(100vw - 105px); }
+  #island-currency { max-width: calc(100vw - 186px); }
   .currency-badge { min-height: 30px; }
 }
 @media (max-height: 480px) {

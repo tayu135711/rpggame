@@ -126,8 +126,21 @@ function checkFishingTournamentDayNotice(): void {
     if (typeof (window as any).isAnyOverlayVisible === 'function' && (window as any).isAnyOverlayVisible()) { tournamentDayNoticeWatchId = setTimeout(tick, 500); return; }
     if (tournamentState.noticeDay === today) return;
     tournamentState.noticeDay = today;
+    // 2026/12/05 追加(曜日イベント Phase 1): 曜日イベントの「きょうは◯◯の日」も
+    // 同じ島到着のタイミングで出るため、トーストの上書きで消し合わないよう、
+    // イベント側の文面があれば1本に合成して出す(出した記録もイベント側に残す)。
+    let noticeMessage = '🎣 きょうは釣り大会の日！ 釣った魚が大会の記録に入るよ';
+    if (typeof (window as any).getEventWeekdayNoticeText === 'function') {
+      const eventText = (window as any).getEventWeekdayNoticeText(today);
+      if (eventText) {
+        noticeMessage = `🎣 きょうは釣り大会の日！ 釣った魚が大会の記録に入るよ<br>${eventText}`;
+        if (typeof (window as any).markEventWeekdayNoticeShown === 'function') {
+          (window as any).markEventWeekdayNoticeShown(today);
+        }
+      }
+    }
     if (typeof saveGame === 'function') saveGame(false);
-    if (typeof showToast === 'function') showToast('🎣 きょうは釣り大会の日！ 釣った魚が大会の記録に入るよ', { duration: 4200 });
+    if (typeof showToast === 'function') showToast(noticeMessage, { duration: 4200 });
   };
   tournamentDayNoticeWatchId = setTimeout(tick, 900);
 }

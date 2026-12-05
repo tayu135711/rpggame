@@ -168,6 +168,27 @@ function gfxCameraDistanceScale(distance: GfxCameraDistance): number {
   return distance === 'near' ? 0.85 : distance === 'far' ? 1.2 : 1;
 }
 
+/** 縦画面で広げる画角(FOV)の上限。これ以上広げると魚眼のように歪んで見える */
+const GFX_PORTRAIT_FOV_MAX = 78;
+
+/**
+ * 画面の縦横比に合わせた実効FOV(縦方向の画角)。
+ * 2026/12/05 追加(実機報告): FOVを固定したまま aspect だけ変えると、縦画面では
+ * 水平視野が極端に狭くなる(FOV45・aspect 0.46 では水平約22°。横画面では約79°)。
+ * そのため縦画面では「カメラの距離」を遠いにしても寄って見え、フィールドでは
+ * キャラが画面外へ出やすく、戦闘では端の敵が半分切れていた。
+ * aspect >= 1 では基準FOVのまま(横画面の見た目は変えない)。aspect < 1 では
+ * 「正方形画面(aspect=1)のときの水平視野」と同じになるよう縦FOVを広げ、
+ * 歪みが出る手前の GFX_PORTRAIT_FOV_MAX で頭打ちにする。
+ */
+function gfxPortraitFov(baseFov: number, aspect: number): number {
+  if (!isFinite(baseFov) || baseFov <= 0) return baseFov;
+  if (!isFinite(aspect) || aspect <= 0 || aspect >= 1) return baseFov;
+  const halfTan = Math.tan((baseFov * Math.PI / 180) / 2) / aspect;
+  const widened = Math.atan(halfTan) * 2 * 180 / Math.PI;
+  return Math.min(GFX_PORTRAIT_FOV_MAX, Math.max(baseFov, widened));
+}
+
 /** 雰囲気(ビネット=四隅の暗さ / 色味の整え方)の強さ。off は両方0(後処理を使わない) */
 function gfxLookStrength(level: GfxLevel): { vignette: number; grade: number } {
   return level === 'weak' ? { vignette: 0.16, grade: 0.5 } : level === 'normal' ? { vignette: 0.3, grade: 1 } : { vignette: 0, grade: 0 };
@@ -482,5 +503,7 @@ window.getCinemaLevel = (): GfxLevel => gfxSettings.cinema;
 window.getEffectDensity = (): number => (gfxDetectPreset(gfxSettings) === 'light' ? 0.5 : 1);
 window.getTextSpeedScale = (): number => gfxTextSpeedScale(gfxSettings.textSpeed);
 window.getCameraDistanceScale = (): number => gfxCameraDistanceScale(gfxSettings.cameraDistance);
+// main.ts / island-stage.ts / battle-scene.ts の各カメラから使う「縦画面で水平視野を確保するFOV補正」
+window.getPortraitFov = (baseFov: number, aspect: number): number => gfxPortraitFov(baseFov, aspect);
 window.applyGraphicsSettings = applyGraphicsSettings;
 window.graphicsFrameGate = graphicsFrameGate;

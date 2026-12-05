@@ -203,6 +203,8 @@ interface SaveData {
   compost?: CompostSaveState;
   // 2026/12/03 追加(釣り大会): トロフィーと自己ベスト。旧セーブでは未設定。
   fishingTournament?: { trophies: string[]; bestSizeCm: number; bestSizeName: string; bestCount: number; daysJoined: number; lastDay: string; todayCount: number; todayBestCm: number; todayBestName: string; todayRare: boolean };
+  // 2026/12/06 追加(船移動): 発見した島(港)の記録だけ。航行中の状態は保存しない。旧セーブでは未設定。
+  sailing?: { visitedPorts: number[] };
   // 2026/12/03 追加(dn・ボスラッシュ): ベスト連勝・ベストスコア・称号・マイルストーン。旧セーブでは未設定。
   bossRush?: { bestStreak: number; bestScore: number; totalRuns: number; totalWins: number; titles: string[]; claimedMilestones: string[] };
   // 2026/12/03 追加(cr): 畑の状態(植えている作物・収穫した やさい/ハーブ)。旧セーブでは未設定。
@@ -580,6 +582,8 @@ function buildSaveData(): SaveData {
     field: (typeof window.getFieldSaveState === 'function') ? window.getFieldSaveState() : { crop: null, vegetable: 0, herb: 0 },
     // 2026/12/03 追加(釣り大会): トロフィーと自己ベスト。旧セーブには無いので任意項目
     fishingTournament: (typeof window.getFishingTournamentSaveState === 'function') ? window.getFishingTournamentSaveState() : undefined,
+    // 2026/12/06 追加(船移動): 発見した島の記録 (任意項目。航行中の状態は保存しない)
+    sailing: (typeof window.getSailingSaveState === 'function') ? window.getSailingSaveState() : undefined,
     // 2026/12/03 追加(dn・ボスラッシュ): ベスト記録・称号・マイルストーン。旧セーブには無いので任意項目
     bossRush: (typeof window.getBossRushSaveState === 'function') ? window.getBossRushSaveState() : undefined,
     eventGarden: (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : undefined,
@@ -1066,6 +1070,8 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof window.restoreFieldSaveState === 'function') window.restoreFieldSaveState(data.field || {});
   // 2026/12/03 追加(釣り大会): トロフィーと自己ベスト(旧セーブには無いので無ければ初期状態)
   if (typeof window.restoreFishingTournamentSaveState === 'function') window.restoreFishingTournamentSaveState(data.fishingTournament || {});
+  // 2026/12/06 追加(船移動): 発見した島の記録を復元 (旧セーブには無いので無ければ初期状態+進行からの補完)
+  if (typeof window.restoreSailingSaveState === 'function') window.restoreSailingSaveState(data.sailing || {});
   // 2026/12/03 追加(dn・ボスラッシュ): ベスト記録・称号・マイルストーン(旧セーブには無いので無ければ初期状態)
   if (typeof window.restoreBossRushSaveState === 'function') window.restoreBossRushSaveState(data.bossRush || {});
   // 2026/11/17 追加: 実りのオアシスの討伐数・ボス撃破・マイルストーンを復元。

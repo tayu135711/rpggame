@@ -622,6 +622,13 @@
     </div>
   </div>
 
+  <!-- 航行中HUD (2026/12/06 追加・船移動)。航行中だけ出す -->
+  <div id="sailing-hud" style="display:none;">
+    <div id="sailing-dest-label">🧭 島を探そう</div>
+    <button class="btn" id="btn-sail-return" type="button">⚓ 港にもどる</button>
+    <div id="sailing-hint">スティック / WASD で操船 ・ 島に近づくと上陸できる</div>
+  </div>
+
   <!-- 島3Dビュー -->
   <div id="island-canvas-wrap">
     <canvas id="island-canvas"></canvas>
@@ -1215,6 +1222,8 @@
           <button class="btn btn-depart-hero" id="btn-depart">出発する</button>
           <!-- 2026/12/06 追加 (船バトル Phase A1): 101 (海賊デー) の詳細でのみ出す -->
           <button class="btn" id="btn-ship-battle" style="display:none;">⚓ 船バトルに挑戦</button>
+          <!-- 2026/12/06 追加 (船移動 Phase 1): ステージ1クリア後に解放。船で海へ出る -->
+          <button class="btn" id="btn-sail-depart" style="display:none;">⛵ 船で出航する</button>
         </div>
       </div>
     </div>
@@ -1588,6 +1597,7 @@
 <script src="js/fishing-tournament.ts"></script>
 <script src="js/boss-rush.ts"></script>
 <script src="js/island-stage.ts"></script>
+<script src="js/sailing.ts"></script>
 <script src="js/island-discovery.ts"></script>
 <script src="js/island-shop.ts"></script>
 <script src="js/island-fusion.ts"></script>

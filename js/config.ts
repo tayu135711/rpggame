@@ -2297,13 +2297,14 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * データ(セーブ・ステージ定義・コード)は残るので、true に戻せばそのまま復活する。
  *   exStages    : EXステージ(証の祭壇・エクストラのタブ・証の表示)
  *   eventStages : イベント(実りのオアシス島・おまつり屋台通り・星くず宇宙ステーション)
+ *   sailing     : 船移動(船で海を巡る層。OFFにすると発見ゲートも含めて全て従来フローに戻る)
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
  * 2026/12/04: 試練ステージの導線・生成・クリア記録・報酬・セーブ互換を検証し、問題が
  * 無かったため exStages を true にして公開した。ステージ11が付け替えで解放済みの
  * 既存セーブは、解放状態がセーブに残るため公開後もそのまま開いている。
  */
-const FEATURE_FLAGS = { exStages: true, eventStages: true, allEventStages: false, shipBattle: true };
+const FEATURE_FLAGS = { exStages: true, eventStages: true, allEventStages: false, shipBattle: true, sailing: true };
 window.FEATURE_FLAGS = FEATURE_FLAGS;
 
 /**

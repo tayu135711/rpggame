@@ -2421,6 +2421,65 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   white-space: nowrap;
 }
 
+/* 船で出航するボタン (2026/12/06 追加・船移動) */
+#btn-sail-depart {
+  background: linear-gradient(180deg, var(--c-blue-300) 0%, var(--c-blue-600) 100%);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 800;
+  padding: 8px 20px;
+  border-radius: 999px;
+  border: 2px solid var(--white);
+  box-shadow: 0 3px 10px rgba(31, 127, 193, 0.45);
+  cursor: pointer;
+  letter-spacing: 0.05em;
+}
+
+/* 航行中HUD (2026/12/06 追加・船移動): 行き先ラベル+帰港ボタン+操作ヒント */
+#sailing-hud {
+  position: absolute;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  width: max-content;
+  max-width: 92vw;
+}
+#sailing-dest-label {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  background: rgba(255, 250, 240, 0.9);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 5px 16px;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#btn-sail-return {
+  pointer-events: auto;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 6px 16px;
+  border-radius: 999px;
+}
+#sailing-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: rgba(255, 250, 240, 0.75);
+  border-radius: 999px;
+  padding: 3px 12px;
+  white-space: nowrap;
+}
+
 /* 今日の天気と時間帯 (2026/12/03 追加 dk: 島の画面の上に表示) */
 #island-weather-line {
   position: absolute;

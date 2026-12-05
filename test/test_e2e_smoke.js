@@ -542,6 +542,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
       ev(`islandPlayer.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);`);
       await sleep(600);
       ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
+      // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
+      // 航行案内 (一度だけ) が先に出る。読み切ってから出発確認を待つ。
+      await drainDialogues(20000);
       await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
       click('#btn-generic-confirm-yes');
       await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
@@ -550,6 +553,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
       if (!items[idx]) throw new Error(`ステージ${stageNo}の項目が無い (項目数=${items.length})`);
       items[idx].click();
       await sleep(250);
+      // 2026/12/06 追加(船移動 Phase 1): 未発見の島はメニューから出発できない
+      // (発見ゲート)。このドライバは「船で発見済みのプレイヤー」として進める
+      ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
       click('#btn-depart');
       await waitFor(`ステージ${stageNo}に入る`, `typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo} && (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage')`, 60000);
     };

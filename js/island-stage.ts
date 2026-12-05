@@ -636,6 +636,12 @@ function updateIslandPlayer(dt: number) {
   updateIslandPlayerEatingAnimation(performance.now());
   updateIslandPlayerCookingAnimation(performance.now());
   if (openingCutscenePlaying) return;
+  // 2026/12/06 追加(船移動): 航行中は拠点の移動・近接判定・NPC更新を止め、
+  // 船の更新 (sailing.ts) に委ねる。島の描画ループ自体はそのまま使う。
+  if (typeof (window as any).isSailingActive === 'function' && (window as any).isSailingActive()) {
+    if (typeof (window as any).updateSailing === 'function') (window as any).updateSailing(dt);
+    return;
+  }
   if (islandPlayerEatAnimation) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
@@ -1885,7 +1891,11 @@ function selectEventStage(tileEl: HTMLElement): void {
     }
     partyRow.style.display = 'flex';
   }
-  btnDepart.textContent = 'イベントへ出発';
+  // 2026/12/06 追加(船移動 Phase 1): オアシス(99)も海に置かれる島。未発見の間は
+  // ステージ選択からは出発できず、船で探しに行く案内を出す (sailing.ts の発見ゲート)。
+  const oasisSailBlocked = typeof (window as any).isSailDiscoveryBlocked === 'function'
+    && (window as any).isSailDiscoveryBlocked(99);
+  btnDepart.textContent = oasisSailBlocked ? '船で探しに行こう' : 'イベントへ出発';
   btnDepart.disabled = false;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
   refreshShipBattleStageSelectButton();
@@ -2909,9 +2919,16 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   }
 
   // 説明文
+  // 2026/12/06 追加(船移動 Phase 1): 海に置かれた島(ステージ1・2)が未発見の間は、
+  // ステージ選択からは出発できず、船で探しに行く案内を出す (sailing.ts の発見ゲート)。
+  const sailDiscoveryBlocked = st.unlocked
+    && typeof (window as any).isSailDiscoveryBlocked === 'function'
+    && (window as any).isSailDiscoveryBlocked(st.no);
   const descEl = document.getElementById('stage-detail-desc');
   if (descEl) {
-    descEl.textContent = st.unlocked ? st.desc : `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`;
+    descEl.textContent = st.unlocked
+      ? st.desc + (sailDiscoveryBlocked ? '\n⛵ まだ見つけていない島。港から船で出航して、探しに行こう。' : '')
+      : `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`;
   }
 
   // 食材ヒント
@@ -2929,7 +2946,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   }
 
   // 出発ボタン
-  btnDepart.textContent = st.unlocked ? '出発する' : '条件を満たしてね';
+  btnDepart.textContent = !st.unlocked ? '条件を満たしてね' : sailDiscoveryBlocked ? '船で探しに行こう' : '出発する';
   btnDepart.disabled    = !st.unlocked;
   refreshShipBattleStageSelectButton();
 
@@ -2979,23 +2996,69 @@ if (stageDetailBarEl) {
   });
 }
 
-btnDepart.addEventListener('click', () => {
-  if (!guardTutorialPortDeparture()) return;
-  const launchingEvent = selectedEventStage;
-  if (!launchingEvent && (!selectedStage || !selectedStage.unlocked)) return;
+/* ---------------------------------------------------------
+   ステージ入場時の「出発処理」の共通化 (2026/12/06 追加・船移動 Phase 0.5)
+   船移動の設計 (ship-sailing-proposal.md 第4.1章) では、胃袋などの消費は
+   「出航時」ではなく「ステージ入場時」の単位で実行する。従来は出発ボタン
+   (btnDepart) のハンドラに直書きされていた処理群を、船経由の上陸でも
+   同じ順序・同じ内容で呼べるよう、2つの関数に切り出した:
+     prepareStageEntryDeparture() … 鮮度tick + 胃袋0の門番 (非常食/案内)
+     commitStageEntryDeparture()  … 胃袋消費 + 食中毒判定 + 回廊リセット
+   メニュー経由の呼び出し順序は従来と完全に同じ (prepare → 各種チェック →
+   setup関数の解決 → commit → カットシーン)。食事の消費 (consumeActiveMeal)
+   だけは従来どおり遷移の締め側 (カットシーン終了時 / 上陸の暗転時) で呼ぶ。
+   チュートリアルガード (guardTutorialPortDeparture) はメニュー経由専用:
+   船移動はステージ1クリア後に解放されるため、序盤の誘導とは競合しない。
+--------------------------------------------------------- */
+interface StageEntryDepartureRequest {
+  kind: 'main' | 'event';
+  /** main: ステージ番号。event: 101〜104、オアシスハブ(99)は null */
+  stageNo: number | null;
+}
+
+/**
+ * 入場前の門番。鮮度を進め、胃袋が空なら非常食の会話を出すか案内して false。
+ * true が返った場合だけ、呼び出し側は入場を続けてよい。
+ */
+function prepareStageEntryDeparture(): boolean {
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof stamina !== 'undefined' && stamina <= 0) {
     if (typeof tryGrantEmergencyFood === 'function' && tryGrantEmergencyFood()) {
-      return; // 非常食の会話を表示。もう一度「出発する」を押してもらう
+      return false; // 非常食の会話を表示。もう一度「出発する」を押してもらう
     }
     const helpMsg = (typeof getStomachDepletedHelpMessage === 'function')
       ? getStomachDepletedHelpMessage()
       : '胃袋が空っぽ…ボックスの子を食べるか、非常食で満たそう';
     showToast(helpMsg);
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
-    return;
+    return false;
   }
+  return true;
+}
+
+/** 入場の確定処理。胃袋の消費・食中毒の発動判定・学びの回廊の再挑戦リセット。 */
+function commitStageEntryDeparture(req: StageEntryDepartureRequest): void {
+  if (typeof consumeStamina === 'function') consumeStamina(STAMINA_COST_STAGE);
+  // 食中毒システム (2026/08/01 追加): ステージへの入場タイミングで、食べたときに
+  // 内部で確定させておいた食中毒の発動判定を行う (12_食中毒システム シート item2)
+  if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
+  // 2026/08/11 追加: ステージへ入場するたびに「学びの回廊、挑戦済みフラグ」を
+  // リセットする。これにより、1階に再入場すれば回廊の鳥居がまた出るようになる
+  // (逆に言うと、同じ1階に居続ける間は一度挑戦したら鳥居は消えたまま=無限周回防止)。
+  // 従来どおりメインステージだけが対象 (イベント経由ではリセットしない)。
+  if (req.kind === 'main' && req.stageNo !== null) {
+    if (typeof corridorUsedForStage !== 'undefined') corridorUsedForStage[req.stageNo] = false;
+  }
+}
+(window as any).prepareStageEntryDeparture = prepareStageEntryDeparture;
+(window as any).commitStageEntryDeparture = commitStageEntryDeparture;
+
+btnDepart.addEventListener('click', () => {
+  if (!guardTutorialPortDeparture()) return;
+  const launchingEvent = selectedEventStage;
+  if (!launchingEvent && (!selectedStage || !selectedStage.unlocked)) return;
+  if (!prepareStageEntryDeparture()) return;
   // 2026/12/03 修正(小バグS14): イベントステージの出発は、ボタンの disabled だけに頼らず、
   // ハンドラー側でも解放チェックをする。選ばれている番号が未解放なら出発しない。
   if (launchingEvent && selectedEventStageNo !== null && typeof isEventStageUnlocked === 'function' && !isEventStageUnlocked(selectedEventStageNo)) {
@@ -3007,6 +3070,20 @@ btnDepart.addEventListener('click', () => {
   // ハブ(99)は曜日ゲートの対象外(入口の建物側で判定する)。
   if (launchingEvent && selectedEventStageNo !== null && !isEventOpenToday(selectedEventStageNo)) {
     showToast(`🌙 きょうは閉まっているよ。つぎは${getEventNextOpenLabel(selectedEventStageNo)}に開くよ（日曜は全部開くよ）`);
+    if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
+    return;
+  }
+  // 2026/12/06 追加(船移動 Phase 1・発見ゲート): 海に置かれた島 (ステージ1・2と
+  // オアシス) が未発見の間は、ステージ選択からは出発できない。初回は船で
+  // 辿り着いて上陸することが行き方になり、発見後は従来どおり即出発できる。
+  // 判定は sailing.ts 側 (フラグOFF・未解放・対象外ステージでは常に false)。
+  const sailGateStageNo = launchingEvent
+    ? (selectedEventStageNo === null ? 99 : null)
+    : (selectedStage ? selectedStage.no : null);
+  if (sailGateStageNo !== null
+    && typeof (window as any).isSailDiscoveryBlocked === 'function'
+    && (window as any).isSailDiscoveryBlocked(sailGateStageNo)) {
+    showToast('⛵ まだ見つけていない島だよ。港のステージ選択にある「船で出航する」から探しに行こう！');
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return;
   }
@@ -3034,22 +3111,27 @@ btnDepart.addEventListener('click', () => {
     }
     return;
   }
-  if (typeof consumeStamina === 'function') consumeStamina(STAMINA_COST_STAGE);
-  // 食中毒システム (2026/08/01 追加): ステージへの出発タイミングで、食べたときに
-  // 内部で確定させておいた食中毒の発動判定を行う (12_食中毒システム シート item2)
-  if (typeof onDepartForFoodPoison === 'function') onDepartForFoodPoison();
-  if (launchingEvent) {
-    playDepartureCutscene(setupFn);
-    return;
-  }
-  // 2026/08/11 追加: 島から改めてこのステージへ出発するたびに「学びの回廊、挑戦済みフラグ」を
-  // リセットする。これにより、1階に再入場すれば回廊の鳥居がまた出るようになる
-  // (逆に言うと、同じ1階に居続ける間は一度挑戦したら鳥居は消えたまま=無限周回防止)
-  if (typeof corridorUsedForStage !== 'undefined') corridorUsedForStage[selectedStage.no] = false;
+  commitStageEntryDeparture(launchingEvent
+    ? { kind: 'event', stageNo: selectedEventStageNo }
+    : { kind: 'main', stageNo: selectedStage.no });
   // 2026/08/17 追加: 即座に切り替えず、船で港を出るカットシーンを挟んでから
   // ステージのセットアップを呼ぶ(playDepartureCutscene内でclose処理も行う)
   playDepartureCutscene(setupFn);
 });
+
+/**
+ * 「船で出航する」ボタン (2026/12/06 追加・船移動 Phase 1)。
+ * 表示の出し分けは sailing.ts の refreshSailDepartButton が担い、
+ * ステージ選択を開くたびにここから声をかける。クリックでステージ選択を
+ * 閉じて航行モードへ入る (実際の開始処理は sailing.ts の startSailing)。
+ */
+const btnSailDepartEl = document.getElementById('btn-sail-depart');
+if (btnSailDepartEl) {
+  btnSailDepartEl.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    if (typeof (window as any).startSailing === 'function') (window as any).startSailing();
+  });
+}
 
 /**
  * 最終章(ステージ14〜17)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
@@ -3100,6 +3182,8 @@ function openStageSelectScreen() {
   if (!guardTutorialPortDeparture()) return;
   reconcileFeatureFlagUnlocks();
   selectedStage = null;
+  // 2026/12/06 追加(船移動 Phase 1): 「船で出航する」ボタンの表示を今の解放状態に合わせる
+  if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   // 2026/12/05 追加(状態の組み合わせ対策): 島側で開いたままのオーバーレイ
   // (モーダル・確認ダイアログ・図鑑の新規登録ポップ等) をすべて閉じてから
   // 遷移する。港の確認ダイアログ経由では確認側が先に閉じるため通常は何も
@@ -3483,6 +3567,20 @@ function updatePortProximity() {
   // 港(updatePortProximity)だけこの緩和が漏れており、他の施設と違って「船の方を
   // 向いていないと反応しない」ままだった。他施設と挙動を揃えるため撤廃する。
   if (!isConfirmOpen && !portPromptAnswered) {
+    // 2026/12/06 追加(船移動 Phase 1): 船移動の解放後、初めて港に近づいたときだけ、
+    // 港の整備士ムキムキマンの紹介会話で新しい行き方を教える (一度だけ)。
+    if (typeof (window as any).isSailingUnlocked === 'function' && (window as any).isSailingUnlocked()
+      && typeof storyFlags !== 'undefined' && !storyFlags.sailingIntroSeen
+      && typeof showDialogueOnce === 'function') {
+      portPromptAnswered = true; // 離れるまでは連呼しない
+      showDialogueOnce('sailingIntroSeen', [
+        { name: 'ムキムキマン', text: 'おう、来たな！ ステージ1を制したあんたには、船の操船を教える時が来たようだ！' },
+        { name: 'ムキムキマン', text: '港のステージ選択に「船で出航する」が増えたはずだ。船は自分で操れる。海を自由に進んで、島に近づいたら上陸だ！' },
+        { name: 'ムキムキマン', text: 'まだ見つけていない島は、ステージ選択からは出発できない。まず船で辿り着くのが、初回の行き方だ。一度見つけた島へは、今までどおり選択からすぐ出発できるぞ。' },
+        { name: 'ムキムキマン', text: '出航はタダだ。胃袋を使うのは、島に上陸してステージに入る時だけ。気軽に海へ出な！' },
+      ], () => { portPromptAnswered = false; }); // 読み終わったら、その場で出発確認を出し直す
+      return;
+    }
     // 2026/08/13 追加: タケオにまだ会っていない(オープニング直後)なら、船には乗せず引き止める
     if (typeof storyFlags !== 'undefined' && !storyFlags.metTakeo) {
       portPromptAnswered = true; // 離れるまでは連呼しない

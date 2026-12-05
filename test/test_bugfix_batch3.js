@@ -208,17 +208,21 @@ console.log('--- S6: スタミナバッジ ---');
 // ---------- S7・S14: 出発ハンドラー(存在チェック→スタミナ消費) ----------
 console.log('--- S7・S14: 出発ハンドラーの順番 ---');
 {
-  const handlerIdx = islandStageSrc.indexOf("btnDepart");
+  const handlerIdx = islandStageSrc.indexOf("btnDepart.addEventListener");
   const handler = islandStageSrc.slice(handlerIdx, islandStageSrc.indexOf('playDepartureCutscene(setupFn);', handlerIdx) + 30);
   check('出発ハンドラーが抜き出せる', handler.length > 500);
   if (handler.length > 500) {
     const unlockAt = handler.indexOf('isEventStageUnlocked(selectedEventStageNo)');
     const setupAt = handler.indexOf('setupFn =');
-    const staminaAt = handler.indexOf('consumeStamina(');
+    // 2026/12/06 更新(船移動 Phase 0.5): スタミナ消費は commitStageEntryDeparture に
+    // 集約された。順番の保証は「解放チェック・setup決定 → commit 呼び出し」の順で見る。
+    const staminaAt = handler.indexOf('commitStageEntryDeparture(');
     check('イベントステージの解放チェックがスタミナ消費より先',
       unlockAt >= 0 && staminaAt > 0 && unlockAt < staminaAt);
     check('行き先の setup 関数を決めるのがスタミナ消費より先',
       setupAt >= 0 && staminaAt > 0 && setupAt < staminaAt);
+    check('commit の中身が実際にスタミナを消費する',
+      /function commitStageEntryDeparture[\s\S]*?consumeStamina\(STAMINA_COST_STAGE\)/.test(islandStageSrc));
     check('未解放のイベントステージは出発しない(トーストで断る)',
       handler.includes('まだ あそべないよ') || handler.includes('まだ解放されていない'));
     check('実りの庭(selectedEventStageNo === null)は解放チェックの対象外',

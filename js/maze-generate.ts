@@ -419,6 +419,20 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
     applyMazeVisualTheme(typeof currentStageNo === 'number' ? currentStageNo : 1);
     mazeThemeNeedsColorRefresh = false;
   }
+  // 2026/12/05 追加(描画削減): グリッドの内壁は隣り合う2セルから同じ辺が
+  // 2回登録されるため、完全に同じ矩形の壁が2重に描かれていた
+  // (実測: ステージ102で壁193個中75個が重複)。当たり判定の矩形が
+  // 完全一致する壁が既にある場合は追加しない。当たり判定は矩形の
+  // 集合で決まるので挙動は変わらず、見た目も同一図形の重なりが
+  // 消えるだけ(隠し部屋の removeWallSegmentAt が1つ外せば済むようにもなる)。
+  const rect = {
+    minX: cx - width / 2, maxX: cx + width / 2,
+    minZ: cz - depth / 2, maxZ: cz + depth / 2,
+  };
+  const isDuplicate = mazeWallColliders.some(c =>
+    Math.abs(c.minX - rect.minX) < 0.01 && Math.abs(c.maxX - rect.maxX) < 0.01 &&
+    Math.abs(c.minZ - rect.minZ) < 0.01 && Math.abs(c.maxZ - rect.maxZ) < 0.01);
+  if (isDuplicate) return;
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
   const mesh = createMazeWallSegmentMesh(width, wallH, depth);
   mesh.position.set(cx, 0, cz);
@@ -426,10 +440,7 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
   mesh.receiveShadow = true;
   if (window.scene) window.scene.add(mesh);
   mazeWallMeshes.push(mesh);
-  mazeWallColliders.push({
-    minX: cx - width / 2, maxX: cx + width / 2,
-    minZ: cz - depth / 2, maxZ: cz + depth / 2,
-  });
+  mazeWallColliders.push(rect);
 }
 
 /**

@@ -1236,15 +1236,25 @@ function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: b
 
 function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, rows: number): void {
   if (!grid || cols <= 0 || rows <= 0) return;
+  // 2026/12/05 追加(描画削減): グリッドの内壁は隣り合う2セルから同じ辺が
+  // 2回出てくるため、同じ位置・同じ向きのKenney壁モデルを2重に重ねていた。
+  // 辺ごとに1つだけにする(見た目は同一モデルの重なりが消えるだけ)。
+  const seenEdges = new Set<string>();
+  const addOnce = (x: number, z: number, horizontal: boolean) => {
+    const key = `${Math.round(x * 100) / 100}|${Math.round(z * 100) / 100}|${horizontal ? 1 : 0}`;
+    if (seenEdges.has(key)) return;
+    seenEdges.add(key);
+    addEventKenneyMazeWall(parent, x, z, horizontal);
+  };
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const cell = grid[r]?.[c];
       if (!cell) continue;
       const x = cellToWorldX(c), z = cellToWorldZ(r);
-      if (cell.walls.N) addEventKenneyMazeWall(parent, x, z - CELL / 2, true);
-      if (cell.walls.S) addEventKenneyMazeWall(parent, x, z + CELL / 2, true);
-      if (cell.walls.W) addEventKenneyMazeWall(parent, x - CELL / 2, z, false);
-      if (cell.walls.E) addEventKenneyMazeWall(parent, x + CELL / 2, z, false);
+      if (cell.walls.N) addOnce(x, z - CELL / 2, true);
+      if (cell.walls.S) addOnce(x, z + CELL / 2, true);
+      if (cell.walls.W) addOnce(x - CELL / 2, z, false);
+      if (cell.walls.E) addOnce(x + CELL / 2, z, false);
     }
   }
 }

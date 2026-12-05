@@ -293,6 +293,21 @@ window.applyMazeVisualTheme = applyMazeVisualTheme;
 window.MAZE_VISUAL_THEMES = MAZE_VISUAL_THEMES;
 
 function createMazeWallGeometry(width: number, height: number, depth: number): any {
+  /* 2026/12/05 追加(性能対策): 壁セグメントのジオメトリ共有キャッシュ。
+     迷路の壁は1ステージで100〜200個のセグメントを並べるが、寸法は
+     「1マス×壁厚」の2〜3種類しかなく、テーマ(壁の形)もステージ内で共通。
+     それなのに従来はセグメントごとに ExtrudeGeometry を新規生成していた
+     (実測: ステージ102で壁193個=ジオメトリ193種)。同一寸法・同一テーマの
+     ジオメトリは1つを使い回し、生成コストとGPUメモリを削る。
+     共有ジオメトリがステージ片付けで dispose されても、three.js が
+     次回使用時に再アップロードするので見た目・仕様は変わらない
+     (disposeStageGeometry の共有テクスチャと同じ考え方)。
+     キャッシュは関数自身に持たせる (テストが関数単体を取り出して
+     実行する作りなので、モジュール変数だと参照できないため)。 */
+  const cache: Map<string, any> = ((createMazeWallGeometry as any).__geoCache ||= new Map<string, any>());
+  const cacheKey = [width, height, depth, activeMazeThemeStage].join('|');
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
   const horizontal = Math.max(width, depth);
   const thickness = Math.min(width, depth);
   const theme = (MAZE_VISUAL_THEMES[activeMazeThemeStage] || MAZE_VISUAL_THEMES[1])!;
@@ -334,6 +349,7 @@ function createMazeWallGeometry(width: number, height: number, depth: number): a
 
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
   geometry.translate(0, 0, -thickness / 2);
+  cache.set(cacheKey, geometry);
   return geometry;
 }
 window.createMazeWallGeometry = createMazeWallGeometry;

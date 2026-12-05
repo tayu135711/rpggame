@@ -184,6 +184,11 @@ function buildChest() {
     g.add(corner);
   });
 
+  // 2026/12/05 追加(描画削減): 本体側の金具(帯1本+角鉄4つ)は同一マテリアル・
+  // 同一影設定なので1メッシュに結合する(見た目不変)。蓋側はヒンジで開閉する
+  // ため対象外。金箱化の色替えはマテリアル単位で効くので影響しない。
+  if (typeof mergeStaticPropMeshes === 'function') mergeStaticPropMeshes(g);
+
   g.userData.lidHinge = lidHinge;
 
   return g;

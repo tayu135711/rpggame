@@ -94,6 +94,7 @@ function buildPineTreeProp(leafHex = 0x223a24, trunkHex = 0x2a2018) {
     cone.castShadow = true;
     g.add(cone);
   }
+  mergeStaticPropMeshes(g); // 2026/12/05: 円錐3つは同一マテリアル・同一影設定なので1メッシュに結合(見た目不変・フィールド装飾の描画削減)
   return g;
 }
 
@@ -116,6 +117,7 @@ function buildLeafyTreeProp(leafHex = 0x4a8a3a, trunkHex = 0x5a4028) {
   sub.position.set(0.45, 1.25, 0.15);
   sub.castShadow = true;
   g.add(sub);
+  mergeStaticPropMeshes(g); // 2026/12/05: 樹冠2玉は同一マテリアル・同一影設定なので1メッシュに結合(見た目不変)
   return g;
 }
 
@@ -219,6 +221,7 @@ function buildBerryBushProp(leafHex = 0x3a7a34, berryHex = 0xe85a5a) {
     berry.position.set(Math.cos(angle) * 0.32, 0.4 + Math.sin(i) * 0.15, Math.sin(angle) * 0.32);
     g.add(berry);
   }
+  mergeStaticPropMeshes(g); // 2026/12/05: 実5つは同一マテリアル・同一影設定なので1メッシュに結合(見た目不変)
   return g;
 }
 
@@ -250,6 +253,7 @@ function buildCupcakeProp(wrapperHex = 0xf2a6c6, frostingHex = 0xfff3e0, cherryH
   cherry.position.y = y + 0.02;
   cherry.castShadow = true;
   g.add(cherry);
+  mergeStaticPropMeshes(g); // 2026/12/05: フロスティング3段は同一マテリアル・同一影設定なので1メッシュに結合(見た目不変)
   return g;
 }
 
@@ -328,6 +332,7 @@ function buildCandyCaneProp(stripeHexA = 0xffffff, stripeHexB = 0xd6304a) {
   hook.position.y = 0.08 + segCount * segHeight;
   hook.castShadow = true;
   g.add(hook);
+  mergeStaticPropMeshes(g); // 2026/12/05: 白セグメント+フックと赤セグメントを色ごとに1メッシュへ結合(見た目不変)
   return g;
 }
 
@@ -359,6 +364,7 @@ function buildFallenLogProp(barkHex = 0x3a2c1e, mossHex = 0x3a5a34) {
     moss.position.set(-0.5 + i * 0.55, 0.34, (i % 2 === 0 ? 0.1 : -0.08));
     g.add(moss);
   }
+  mergeStaticPropMeshes(g); // 2026/12/05: 苔パッチ3つは同一マテリアル・同一影設定なので1メッシュに結合(見た目不変)
   return g;
 }
 
@@ -377,17 +383,20 @@ function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
   const count = 3 + Math.floor(Math.random() * 3);
   for (let i = 0; i < count; i++) {
     const s = 0.5 + Math.random() * 0.6;
-    const mush = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.045 * s, 0.22 * s, 6), stemMat);
-    stem.position.y = 0.11 * s;
-    mush.add(stem);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1 * s, 7, 5, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
-    cap.position.y = 0.22 * s;
-    mush.add(cap);
+    // 2026/12/05 変更(描画削減): 以前はキノコごとに中間グループを作っていたが、
+    // グループ側の変換は平行移動だけなので、茎と傘を直接 g の子として
+    // 絶対位置で置く形に変えた(見た目は完全に同じ)。これにより下の
+    // mergeStaticPropMeshes で茎同士・傘同士を各1メッシュに結合できる。
     const angle = Math.random() * Math.PI * 2, dist = Math.random() * 0.18;
-    mush.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
-    g.add(mush);
+    const mx = Math.cos(angle) * dist, mz = Math.sin(angle) * dist;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.045 * s, 0.22 * s, 6), stemMat);
+    stem.position.set(mx, 0.11 * s, mz);
+    g.add(stem);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1 * s, 7, 5, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+    cap.position.set(mx, 0.22 * s, mz);
+    g.add(cap);
   }
+  mergeStaticPropMeshes(g); // 2026/12/05: 茎は茎同士・傘は傘同士で各1メッシュに結合(見た目不変・点光源は対象外)
   // ほんのり地面を照らす、控えめな点光源(密集させすぎるとFPS負荷になるため呼び出し側で間引くこと)
   const glow = new THREE.PointLight(capHex, 0.5, 2.2);
   glow.position.y = 0.2;

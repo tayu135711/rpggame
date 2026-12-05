@@ -50,9 +50,9 @@ interface Fighter {
   /** 主人公の性別(2026/10/19 追加)。旧セーブ・未設定は男の子。 */
   gender?: 'boy' | 'girl';
   skin?: string; // 主人公の3Dモデルの見た目(a〜r。models-blocky-hero.ts)。既定は e
-  /** 主人公の体型 (2026/12/05 追加)。'human' | 'slime' | 'golem' | 'ghost'。旧セーブ・未設定は人間型 */
+  /** 主人公のすがた (2026/12/05 追加)。'human' | 'slime' | 'golem' | 'ghost'。旧セーブ・未設定は人間 */
   form?: string;
-  /** 体型ごとの体の色のインデックス (2026/12/05 追加)。旧セーブ・未設定は 0 */
+  /** 体の色のインデックス (2026/12/05 追加)。2026/12/06 の作り直しでモンスター形態は本人の色(0)固定。旧セーブ・未設定は 0 */
   formColor?: number;
   typeName?: string;
   color?: number;

@@ -2289,7 +2289,7 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
       appearance: descriptor?.appearance || 'short',
       gender: descriptor?.gender || 'boy',
       skin: descriptor?.skin,
-      // 2026/12/05 追加: 体型も相手の見た目として再現する(検証済みの値だけがここに届く)
+      // 2026/12/05 追加: すがたも相手の見た目として再現する(検証済みの値だけがここに届く)
       form: descriptor?.form,
       formColor: descriptor?.formColor,
     };

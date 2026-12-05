@@ -711,7 +711,9 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const healTargets = selectedAllies.filter(f => f.hp > 0);
     let healed = 0;
     healTargets.forEach(f => {
-      const amount = Math.max(1, Math.round(f.maxHp * (skill.healPct || 0)));
+      // 2026/12/06 追加(宝箱見直し Phase 3): ベリーのティアラ (いちごタルト姫の専用装備) で回復量アップ
+      const sigHealMult = (typeof getSignatureHealMult === 'function') ? getSignatureHealMult(fighter) : 1;
+      const amount = Math.max(1, Math.round(f.maxHp * (skill.healPct || 0) * sigHealMult));
       const hpBefore = f.hp;
       if (f.hp < f.maxHp) {
         f.hp = Math.min(f.maxHp, f.hp + amount);
@@ -820,9 +822,13 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}が てきの こうげきを ひきつけた！</span>`);
   }
   const enemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せ (あんこの手裏剣=こんらん率、
+  // もちもちお守り=デバフ命中率) を反映した技のコピー。以後のデバフ判定はこのコピーで回す
+  // (元の skill 定義や表示は変えない)。
+  const effSkill: SkillDef = (typeof applySignatureSkillAdjust === 'function') ? applySignatureSkillAdjust(fighter, skill) : skill;
   // 2026/12/02 追加(タスクC): デバフ技の命中判定(hitRate)。単体技は1回の判定で足止めと
   // 攻撃力ダウンがまとめて決まり、全体技は1体ずつ判定する。外れたら何もかからない。
-  const debuffHitOnce = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true;
+  const debuffHitOnce = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true;
   // 2026/10/08 修正(説明と実際の食い違い): 足止め(bindTarget)の処理は「攻撃」役のとくぎ側にしか無く、
   // 役割が「debuff」の大福おばけ「もちもちバインド」(説明:敵1体を1ターンうごけなくする)は
   // MPを使うだけで何も起きず、たい焼き忍者「あんこ幻惑の術」も攻撃力ダウンだけで足止めが
@@ -830,6 +836,11 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (enemy && skill.bindTarget) {
     if (debuffHitOnce) {
       enemy.bound = true;
+      // 2026/12/06 追加(宝箱見直し Phase 3): もちもちお守りの「ねばり」。
+      // 当たれば、足止めが消費されるときにもう1行動ぶん長引く (battle-ui.ts の消費側で判定)。
+      if (typeof rollSignatureBindSticky === 'function' && rollSignatureBindSticky(fighter)) {
+        (enemy as any).boundSticky = true;
+      }
       log(`<b>${enemy.type.name}</b> は からみつかれて うごけなくなった！`);
     } else {
       log(`<b>${enemy.type.name}</b> には きかなかった！`);
@@ -840,7 +851,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
       const hit = skill.target === 'all'
-        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true)
+        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
         : debuffHitOnce;
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       hitCount++;
@@ -861,11 +872,11 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const hitTargets: BattleEnemy[] = [];
     statusTargets.forEach((target: BattleEnemy) => {
       const hit = skill.target === 'all'
-        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true)
+        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
         : debuffHitOnce;
       if (hit) hitTargets.push(target);
     });
-    applySkillStatusEffects(skill, hitTargets, true);
+    applySkillStatusEffects(effSkill, hitTargets, true);
   }
   updateAllyHpList();
   battleActionVariant = 'default';
@@ -1018,7 +1029,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 攻撃系の特技は、通常攻撃との差が一目で分かるように基礎威力を底上げする。
   // 回復・補助・弱体化系はこの分岐を通らないため、効果量は変わらない。
   // 倍率は config.ts の共通定数 SKILL_ATTACK_POWER_BONUS (対戦と共用。2026/12/05 に一本化)。
-  const skillDmgMult = (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0) * SKILL_ATTACK_POWER_BONUS;
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の威力アップ (闇技=カカオのかけら /
+  // 全体攻撃=ソースの極意書) をここに重ねる。対戦は別エンジンなので持ち込まれない。
+  const sigSkillMult = (typeof getSignatureSkillDamageMult === 'function') ? getSignatureSkillDamageMult(fighter, skill, skillElement) : 1;
+  const skillDmgMult = (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0) * SKILL_ATTACK_POWER_BONUS * sigSkillMult;
 
   const hitPlans = targets.map((target: BattleEnemy) => {
     const targetElement: ElementKey = target.type.element || 'nature';
@@ -1099,10 +1113,12 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (skill.healPct) {
     let healedAny = false;
     const healedFighters: Fighter[] = [];
+    // 2026/12/06 追加(宝箱見直し Phase 3): ベリーのティアラの回復アップは攻撃技の回復分にも効く
+    const sigHealMult = (typeof getSignatureHealMult === 'function') ? getSignatureHealMult(fighter) : 1;
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {
         if (f.hp > 0 && f.hp < f.maxHp) {
-          f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * (skill.healPct || 0)));
+          f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * (skill.healPct || 0) * sigHealMult));
           healedAny = true;
           healedFighters.push(f);
         }
@@ -1199,10 +1215,16 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   }
 
   // 2026/12/02 追加(タスクC): 攻撃技についたデバフ効果も命中率で外れることがある(ダメージ自体は当たる)。
-  const debuffHit = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true;
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せを反映したコピーで判定する (補助役と同じ)。
+  const effSkillAtk: SkillDef = (typeof applySignatureSkillAdjust === 'function') ? applySignatureSkillAdjust(fighter, skill) : skill;
+  const debuffHit = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkillAtk) : true;
   if (skill.bindTarget) {
     if (debuffHit) {
       e.bound = true;
+      // 2026/12/06 追加(同上): もちもちお守りの「ねばり」(足止めが長引くことがある)
+      if (typeof rollSignatureBindSticky === 'function' && rollSignatureBindSticky(fighter)) {
+        (e as any).boundSticky = true;
+      }
       log(`${e.type.name} は からみつかれて うごけなくなった！`);
     } else {
       log(`${e.type.name} には きかなかった！`);
@@ -1226,7 +1248,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 通った技だけが付与する。対象はこの技で攻撃した敵全員(倒れた敵には付かない)。
   if (debuffHit) {
     const statusTargets = targets.filter((t: BattleEnemy) => t.hp > 0);
-    applySkillStatusEffects(skill, statusTargets, true);
+    applySkillStatusEffects(effSkillAtk, statusTargets, true);
   }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
@@ -2220,6 +2242,31 @@ function lateStageTrashExpMult(e: BattleEnemy): number {
 }
 
 /** 敵を倒したときの共通処理 (経験値・コイン獲得・ステージクリア判定) */
+/**
+ * 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備のドロップ抽選。
+ * 対象種 (SIGNATURE_EQUIP_DEFS) の雑魚を倒したときだけ抽選し、当たればその場で入手する。
+ * ボス・分身・召喚・対戦系の敵は対象外 (PvP は別エンジンなので元々ここを通らない)。
+ * 表示は勝利リザルトの pendingBattleDrops に1〜2行で出す。
+ */
+function maybeDropSignatureEquip(e: BattleEnemy): void {
+  if (!e || !e.type) return;
+  if (e.isBoss || e.isExBoss) return;
+  if ((e as any).isBossRush || (e as any).isTrainerBattle || (e as any).isMukimukiChallenge) return;
+  if ((e as any).isSummoned || (e as any).isClone) return;
+  if (typeof getSignatureEquipDefForSpecies !== 'function' || typeof grantSignatureEquip !== 'function') return;
+  const def = getSignatureEquipDefForSpecies(e.type.name);
+  if (!def) return;
+  if (Math.random() >= def.dropRate) return;
+  const granted = grantSignatureEquip(def.key);
+  if (!granted) return;
+  pendingBattleDrops.push(`🎁 ${e.type.name} が 「${def.name}」 を落とした！`);
+  log(`「${def.name}」 を手に入れた！（${e.type.name} の専用装備）`);
+  if (granted.isFirstForSpecies) {
+    pendingBattleDrops.push(`📖 図鑑に ${e.type.name} の専用装備が記録された！`);
+  }
+}
+window.maybeDropSignatureEquip = maybeDropSignatureEquip;
+
 function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/04 追加(eb): ステージ17の最終戦は菌王1体の形態変化。
   // 第1・第2形態を倒しても戦闘は終わらず、次の形態に変化する(報酬・勝利処理は走らない)。
@@ -2278,6 +2325,11 @@ function handleEnemyDefeated(e: BattleEnemy): void {
       if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
     });
   }
+
+  // 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の戦闘ドロップ。
+  // EXP・コインと同じく「倒した時点」で確定させる (全滅で巻き戻らない既存の流れに合わせる)。
+  // typeof ガードは、関数を抜き出して使うテスト環境でも壊れないようにするため (recordFaintedEnemy と同じ)。
+  if (typeof maybeDropSignatureEquip === 'function') maybeDropSignatureEquip(e);
 
   // 2026/12/03 追加(da): ボスがたおれたら、その分身も消える(経験値・コインは付かない)。
   // 2026/12/03 変更(バグ修正の弾・大1): 分身だけでなく、召喚された仲間も同じく消える。
@@ -2420,6 +2472,23 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     if (typeof window.initFreshness === 'function') window.initFreshness(captured);
     if (e.isDiscountSticker) captured.freshnessDecayMult = 2.5;
 
+    // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の「捕獲時の所持」。
+    // 対象種をつかまえたとき、低確率でその個体が専用装備を付けた状態で仲間になる。
+    // 撃破ドロップと同じく、この戦闘の勝利リザルトに1行で出す。
+    if (!e.isBoss && !e.isExBoss && typeof getSignatureEquipDefForSpecies === 'function' && typeof grantSignatureEquip === 'function') {
+      const sigDef = getSignatureEquipDefForSpecies(e.type.name);
+      if (sigDef && Math.random() < sigDef.captureHoldRate) {
+        const granted = grantSignatureEquip(sigDef.key);
+        if (granted && typeof equipSignatureItem === 'function' && equipSignatureItem(captured, granted.item)) {
+          pendingBattleDrops.push(`✨ ${e.type.name} は 「${sigDef.name}」 を持っていた！`);
+          log(`✨ ${e.type.name} は 「${sigDef.name}」 を持っていた！`);
+          if (granted.isFirstForSpecies) {
+            pendingBattleDrops.push(`📖 図鑑に ${e.type.name} の専用装備が記録された！`);
+          }
+        }
+      }
+    }
+
     // 2026/10/13 変更: つかまえた直後に、この戦闘の味方リスト/勝利リザルトにアイコンが出てしまうのは不自然、との指摘。
     // 戦闘中は「保留」にしておき、戦闘が終わるとき(endBattle → flushPendingRecruits)にパーティ/ボックスへ加える。
     pendingRecruits.push({ fighter: captured, type: e.type });
@@ -2547,6 +2616,10 @@ let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
 // 以前はトースト(数秒で消える)で出していたが読めないので、戦闘勝利リザルトにまとめて出す。
 // 1行ごとに「この子を食べるとどの栄養がとれるか」も付ける。
 let pendingCaptureKnowledge: string[] = [];
+// 2026/12/06 追加(宝箱見直し Phase 3): 戦闘ドロップの表示行。撃破のたびに積み、
+// 勝利リザルト (showBattleVictoryResults) で表示して消費する。startBattle で空にする。
+let pendingBattleDrops: string[] = [];
+window.pendingBattleDrops = pendingBattleDrops;
 // 2026/12/04 追加: pendingCaptureKnowledge と並行して、豆知識を積んだ種族名を控えるリスト。
 // 同一種族の重複防止と、図鑑登録ポップアップ側での二重表示防止に使う。
 let pendingCaptureKnowledgeNames: string[] = [];

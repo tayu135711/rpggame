@@ -593,6 +593,8 @@ function performEat(index: number): void {
   }
 
   // ボックスから消滅させる
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備を付けていたら所持に戻す (アイテムは消えない)
+  if (typeof detachSignatureEquip === 'function') detachSignatureEquip(fighter);
   box.splice(index, 1);
 
   // 胃袋(スタミナ)を回復

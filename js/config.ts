@@ -568,6 +568,64 @@ function getEquipSpecialEffectLabel(effectId: string | undefined | null): string
 window.getEquipSpecialEffectLabel = getEquipSpecialEffectLabel;
 
 /* ---------------------------------------------------------
+   雑魚専用装備 (2026/12/06 追加・宝箱と装備の見直し Phase 3)
+   種族ごとに1枠だけ開放する「その種の個体だけが付けられる専用装備」。
+   汎用の頭/服/足(主人公・タケオ・スイートポテト専用)とは別枠で、
+   ステータス補正は持たず「その種の役割を伸ばす効果」だけを持つ。
+   入手は2経路: その種を倒したときのドロップ / 捕獲した個体が持っていることがある。
+   実装(所持・付け替え・効果の適用)は party.ts の SignatureEquip 系関数。
+   効果量は既存の技・ステータスの ±10〜15% 相当を上限の目安にしている。
+--------------------------------------------------------- */
+interface SignatureEquipDef {
+  /** セーブ・内部参照用の固定キー */
+  key: string;
+  /** 付けられる種族(ENEMY_TYPES の name。進化後も土台の種族名で判定する) */
+  speciesName: string;
+  /** 装備の名前 */
+  name: string;
+  /** 表示アイコン */
+  icon: string;
+  /** 効果の識別子 (party.ts / battle 系の適用側が参照する) */
+  effectId: 'darkSkillUp' | 'bindSticky' | 'healUp' | 'tauntGuard' | 'aoeSkillUp' | 'confuseUp';
+  /** プレイヤー向けの効果説明 */
+  effectDesc: string;
+  /** その種を倒したときのドロップ率 (設計範囲 10〜15%) */
+  dropRate: number;
+  /** 捕獲した個体が最初から持っている確率 */
+  captureHoldRate: number;
+}
+const SIGNATURE_EQUIP_DEFS: SignatureEquipDef[] = [
+  { key: 'cacaoFragment', speciesName: 'チョコドロップ',   name: 'カカオのかけら',   icon: '🍫', effectId: 'darkSkillUp', effectDesc: '闇のとくぎの威力が 少し上がる',           dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'mochiCharm',    speciesName: '大福おばけ',       name: 'もちもちお守り',   icon: '🍡', effectId: 'bindSticky',  effectDesc: '足止めが ねばって長く効くことがある',       dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'berryTiara',    speciesName: 'いちごタルト姫',   name: 'ベリーのティアラ', icon: '👑', effectId: 'healUp',      effectDesc: '回復のとくぎの回復量が 少し上がる',         dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'crabMedal',     speciesName: 'カニマン',         name: 'ハサミの勲章',     icon: '🏅', effectId: 'tauntGuard',  effectDesc: '挑発している間、受けるダメージが 少し減る', dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'sauceManual',   speciesName: 'たこやきボンバー', name: 'ソースの極意書',   icon: '📖', effectId: 'aoeSkillUp',  effectDesc: '全体攻撃のとくぎの威力が 少し上がる',       dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'ankoShuriken',  speciesName: 'たい焼き忍者',     name: 'あんこの手裏剣',   icon: '🥷', effectId: 'confuseUp',   effectDesc: 'こんらんを付ける確率が 少し上がる',         dropRate: 0.12, captureHoldRate: 0.15 },
+];
+function getSignatureEquipDef(key: string | null | undefined): SignatureEquipDef | null {
+  if (!key) return null;
+  return SIGNATURE_EQUIP_DEFS.find(d => d.key === key) || null;
+}
+function getSignatureEquipDefForSpecies(speciesName: string | null | undefined): SignatureEquipDef | null {
+  if (!speciesName) return null;
+  return SIGNATURE_EQUIP_DEFS.find(d => d.speciesName === speciesName) || null;
+}
+window.getSignatureEquipDef = getSignatureEquipDef;
+window.getSignatureEquipDefForSpecies = getSignatureEquipDefForSpecies;
+window.SIGNATURE_EQUIP_DEFS = SIGNATURE_EQUIP_DEFS;
+
+/** 専用装備の効果の倍率・加算量 (party.ts の適用ヘルパーが参照する) */
+const SIGNATURE_EFFECT_VALUES = {
+  darkSkillMult: 1.15,   // 闇技の威力
+  aoeSkillMult: 1.10,    // 全体攻撃技の威力
+  healMult: 1.15,        // 回復量
+  confuseBonus: 0.15,    // こんらん付与率の加算 (上限 0.95)
+  tauntDamageMult: 0.85, // 挑発中の被ダメージ
+  bindStickyChance: 0.5, // 足止めがもう1行動ぶん長引く確率
+};
+window.SIGNATURE_EFFECT_VALUES = SIGNATURE_EFFECT_VALUES;
+
+/* ---------------------------------------------------------
    ダイヤの希少化 & ダイヤショップ (2026/08/02 追加・同日改訂。仕様書15シート)
    改訂: 「もういちど!」(敗北救済)は不要とのことで廃止。ダイヤの入手経路も
    宝箱ドロップから「ステージ初回クリア時に1個だけ」に変更(unlockNextStageAndSaveで付与)
@@ -2577,6 +2635,23 @@ function markMonsterCaught(name: string | null | undefined): boolean {
   caughtCounts[name] = (caughtCounts[name] || 0) + 1;
   return isFirstTime;
 }
+
+/* ---------------------------------------------------------
+   専用装備の図鑑記録 (2026/12/06 追加・宝箱と装備の見直し Phase 3)
+   その種の専用装備を一度でも手に入れた種族名の集合。
+   図鑑のモンスター詳細に「専用装備」の記録欄を出すために使う。
+   個体を手放したり装備を外したりしても記録は残る (loreMaxLevels と同じ考え方)。
+--------------------------------------------------------- */
+let signatureEquipObtained: Set<string> = new Set();
+
+/** その種の専用装備を初めて手に入れたら記録する。初めてなら true */
+function markSignatureEquipObtained(speciesName: string | null | undefined): boolean {
+  if (!speciesName) return false;
+  const isFirstTime = !signatureEquipObtained.has(speciesName);
+  signatureEquipObtained.add(speciesName);
+  return isFirstTime;
+}
+window.markSignatureEquipObtained = markSignatureEquipObtained;
 
 // ===== 栄養を学べる要素: 弱点の発見と「食べた食材」の記録(図鑑の栄養メモ用) =====
 /** 連携攻撃で弱点をついたことがあるモンスター名の集合。図鑑に弱点の栄養を表示するために使う。 */

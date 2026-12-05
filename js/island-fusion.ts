@@ -235,6 +235,8 @@ function renderFusionShopList() {
 
 /** 仲間1体をパーティ/ボックスのどちらからでも取り除く(合成の消費用。フィールド追従モデルの後始末も行う) */
 function consumeFighterForFusion(fighter: Fighter) {
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備を付けていたら所持に戻す (アイテムは消えない)
+  if (typeof detachSignatureEquip === 'function') detachSignatureEquip(fighter);
   const partyIdx = party.indexOf(fighter);
   if (partyIdx !== -1) {
     party.splice(partyIdx, 1);

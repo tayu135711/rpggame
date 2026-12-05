@@ -2492,6 +2492,68 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
 }
 if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
 
+/* ---------------------------------------------------------
+   ボス報酬箱の固定ドロップ表 (2026/12/06 追加・宝箱見直し Phase 3)
+   ボス報酬の宝箱 (isBossReward) の装備1品は、ランダムではなくボスごとの
+   固定品にする (初回クリアで必ず手に入る「ボスの証」的な装備)。
+   宝箱は openedChestIds で1回きりなので、再戦での量産は起きない。
+   補正値は createFixedEquipItem が getEquipStat の部位スケールから出す。
+   表に無いボス (将来追加分) は従来のランダム抽選にフォールバックする。
+--------------------------------------------------------- */
+interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string }
+const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
+  'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
+  '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
+  'マスクメロン将軍':         { name: '完熟メロンの兜',       part: '頭', rarity: 3 },
+  'ケガ二マン':               { name: '再生のほうたい',       part: '服', rarity: 3 },
+  '海の精霊':                 { name: '潮騒の首飾り',         part: '頭', rarity: 4 },
+  'うに大王':                 { name: 'ウニの王冠',           part: '頭', rarity: 4 },
+  '溶岩ステーキ王':           { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 4 },
+  '大あくびフランスパン将軍': { name: '大あくびの軍帽',       part: '頭', rarity: 4 },
+  'カニロード':               { name: 'ロードのハサミ飾り',   part: '頭', rarity: 4 },
+  'おにぎりロード':           { name: '海苔のマント',         part: '服', rarity: 5 },
+  'マロンライダー':           { name: 'ライダーベルト',       part: '服', rarity: 4 },
+  'ダークモンブラン':         { name: '黒フリルのドレス',     part: '服', rarity: 5 },
+  'キーンとひめ':             { name: '冷気のティアラ',       part: '頭', rarity: 4 },
+  '高野豆腐将軍':             { name: '高野の陣笠',           part: '頭', rarity: 4 },
+  '龍のひげ飴の精':           { name: 'ひげ飴の首飾り',       part: '頭', rarity: 5, specialEffect: 'nutritionEcho' },
+  'のこりび菌王':             { name: 'のこりびの王冠',       part: '頭', rarity: 5 },
+  'カビカビ船長':             { name: '船長の三角帽',         part: '頭', rarity: 4 },
+  'たな卸し大佐':             { name: '大佐の軍靴',           part: '足', rarity: 4 },
+  'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
+  '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
+};
+window.BOSS_FIXED_DROP_TABLE = BOSS_FIXED_DROP_TABLE;
+
+/** ボス報酬の宝箱から、そのステージのボス名を引く。
+ *  試練 (EX) の宝箱は id (stage10-ex{N}-boss-reward-chest) から土台ステージを引く。
+ *  ステージ11のボス (おにぎりロード) は STAGE_BOSS_TYPE_IDX に無い特別管理なので直接指定する。 */
+function resolveBossNameForRewardChest(chest: MazeChest): string | null {
+  let stageNo: number | null = null;
+  const exMatch = /^stage10-ex(\d+)-boss-reward-chest$/.exec(chest.id || '');
+  if (exMatch) {
+    const ex = (typeof EX_STAGES !== 'undefined') ? EX_STAGES[parseInt(exMatch[1]!, 10)] : null;
+    if (ex) stageNo = ex.baseStage;
+  } else if (typeof currentStageNo === 'number') {
+    stageNo = currentStageNo;
+  }
+  if (stageNo == null) return null;
+  const bossIdx = stageNo === 11 ? 40
+    : ((typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined);
+  if (typeof bossIdx !== 'number') return null;
+  const bossType = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES[bossIdx] : null;
+  return bossType && typeof bossType.name === 'string' ? bossType.name : null;
+}
+
+/** ボス報酬の宝箱の固定ドロップ。表に無い・解決できない場合は null (ランダムにフォールバック) */
+function getBossFixedDropSpec(chest: MazeChest): BossFixedDropSpec | null {
+  const bossName = resolveBossNameForRewardChest(chest);
+  if (!bossName) return null;
+  return BOSS_FIXED_DROP_TABLE[bossName] || null;
+}
+window.getBossFixedDropSpec = getBossFixedDropSpec;
+window.resolveBossNameForRewardChest = resolveBossNameForRewardChest;
+
 function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
@@ -2612,23 +2674,35 @@ function openChest(chest: MazeChest): void {
       }
     }
     if (lootCategory === 'equip') {
-      // 2026/12/03 変更(cz): 金の宝箱(とボス報酬)のレア度はステージ進行で段階的にする。
-      // 序盤は☆1がメインで、ステージが進むほど高いレア度が出やすくなる。
-      const rolledRarity = (chest.isGolden || chest.isBossReward)
-        ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
-        : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(2) : 2);
-      newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
+      // 2026/12/06 追加(宝箱見直し Phase 3): ボス報酬の宝箱は固定ドロップ表から出す。
+      // 表に無いボスだけ、従来のランダム抽選にフォールバックする。
+      const fixedDropSpec = chest.isBossReward && typeof getBossFixedDropSpec === 'function' ? getBossFixedDropSpec(chest) : null;
+      if (fixedDropSpec && typeof window.createFixedEquipItem === 'function') {
+        newEquip = window.createFixedEquipItem(fixedDropSpec);
+      }
+      if (!newEquip) {
+        // 2026/12/03 変更(cz): 金の宝箱(とボス報酬)のレア度はステージ進行で段階的にする。
+        // 序盤は☆1がメインで、ステージが進むほど高いレア度が出やすくなる。
+        const rolledRarity = (chest.isGolden || chest.isBossReward)
+          ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
+          : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(2) : 2);
+        newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
+      }
       if (newEquip) {
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(newEquip);
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
         const partIcon = EQUIP_PART_ICON[newEquip.part] || '⚔️';
-        const rarityStars = '★'.repeat(newEquip.rarity || rolledRarity) + '☆'.repeat(Math.max(0, 5 - (newEquip.rarity || rolledRarity)));
+        const displayRarity = newEquip.rarity || 3;
+        const rarityStars = '★'.repeat(displayRarity) + '☆'.repeat(Math.max(0, 5 - displayRarity));
         // 2026/10/08 修正: 装備の実際の項目名は atkBonus / hpBonus(def・speedは存在しない)。
         // 以前は存在しない atk/def/speed/hp を見ていたため、宝箱ポップアップの数値表示が常に空になっていた。
         const statLabel = [
           newEquip.atkBonus ? `攻撃力+${newEquip.atkBonus}` : '',
           newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
+        // 2026/12/06 追加(宝箱見直し Phase 3): 特殊効果つき (固定ドロップ等) は効果名も出す
+        const effectLabel = (newEquip.specialEffect && typeof getEquipSpecialEffectLabel === 'function')
+          ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
 
         // 2026-12-02 修正: コイン・証は iconHtml (SVGアイコン) があるのに、装備だけ
         // icon が部位の漢字1文字 ('頭'/'服'/'足') のままで、入手演出とクリア一覧に
@@ -2639,9 +2713,9 @@ function openChest(chest: MazeChest): void {
           type: 'equip',
           icon: partIcon,
           name: newEquip.name,
-          badgeClass: `badge-equip-r${Math.min(5, Math.max(1, newEquip.rarity || rolledRarity))}`,
+          badgeClass: `badge-equip-r${Math.min(5, Math.max(1, displayRarity))}`,
           stars: rarityStars,
-          statTag: statLabel || undefined,
+          statTag: [statLabel, effectLabel].filter(Boolean).join(' / ') || undefined,
           subText: newEquip.part ? `[${newEquip.part}そうび]` : undefined
         });
         showcaseIcon = partIcon;

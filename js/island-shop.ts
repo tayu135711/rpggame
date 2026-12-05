@@ -41,6 +41,27 @@ function createEquipItem(rarity: Rarity, specialEffect?: string) {
   };
 }
 
+/**
+ * 2026/12/06 追加(宝箱見直し Phase 3): ボス報酬箱の固定ドロップ表 (maze-generate.ts の
+ * BOSS_FIXED_DROP_TABLE) から、名前・部位・レア度を指定して装備を1つ生成する。
+ * 補正値は getEquipStat の部位スケールにそろえる (固定表の数値がスケールを外れないように)。
+ * 所持リストへの追加は呼び出し側で行う。
+ */
+function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string }) {
+  const bonus = getEquipStat(spec.part, spec.rarity);
+  return {
+    id: performance.now() + Math.random(),
+    name: spec.name,
+    part: spec.part,
+    rarity: spec.rarity,
+    hpBonus: bonus.hp,
+    atkBonus: bonus.atk,
+    specialEffect: spec.specialEffect,
+    equippedTo: null,
+  };
+}
+window.createFixedEquipItem = createFixedEquipItem;
+
 /* 2026/07/31 追加: 「ガチャ」「パーティ」をまとめたプルダウンメニューの開閉 */
 (() => {
   const toggleBtn = document.getElementById('btn-island-menu-toggle')!;

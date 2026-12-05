@@ -1594,6 +1594,9 @@ function openIslandOverlay() {
   checkEventStageUnlockNotice();
   // 2026/12/05 追加(追加コンテンツ監査): 釣り大会の日なら、島に着いたときに1日1回だけ知らせる。
   if (typeof window.checkFishingTournamentDayNotice === 'function') window.checkFishingTournamentDayNotice();
+  // 2026/12/05 追加(曜日イベント Phase 1): 曜日イベントの「きょうは◯◯の日」を1日1回だけ知らせる。
+  // 釣り大会の日は大会側のお知らせに合成されるため、この呼び出しはその後に置く。
+  if (typeof window.checkEventWeekdayNotice === 'function') window.checkEventWeekdayNotice();
   // 2026/12/05 追加(FTUE監査): 島チュートリアルのツアー途中でリロードした場合の復帰。
   // ツアー状態はメモリ上にしか無いため、続きから開いた島ではツアーを張り直す
   // (このままでは港の「最初の仲間お絵かきイベント」が二度と発生しなくなる)。
@@ -1813,7 +1816,9 @@ function selectEventStage(tileEl: HTMLElement): void {
   setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
   setText('stage-detail-lv-badge', 'イベント / 推奨 Lv.5〜');
   setText('stage-detail-monsterlv', '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
-  setText('stage-detail-desc', '第1章「封じられた源泉」。海賊ゾンビに奪われたオアシスの源泉を取り戻そう。8体撃退後に現れる船長を倒せば、この章の物語はここで完結。クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。');
+  // 2026/12/05 変更(説明文の1行化・曜日イベント Phase 1): 常時表示の説明は1行の要約だけにし、
+  // 詳しい物語・進み方は「くわしく見る」(extra-details 内の discovery / caution)へ寄せた。
+  setText('stage-detail-desc', '海賊ゾンビを倒して、オアシスの源泉を取り戻そう');
   const bossWins = Math.max(0, Number(progress.bossWins) || 0);
   const nextBossGoal = [3, 5, 10].find(n => n > bossWins && !(progress.claimedBossMilestones || []).includes(n));
   setText('stage-detail-caution', bossCleared
@@ -1830,7 +1835,7 @@ function selectEventStage(tileEl: HTMLElement): void {
     discovery.className = 'stage-discovery has-preview event-discovery';
     discovery.innerHTML = `
       <div class="stage-discovery-label">第1章の目標とクリア後チャレンジ</div>
-      <div class="stage-discovery-mood">海賊を撃退して源泉を解放しよう。物語はこの章で完結！</div>
+      <div class="stage-discovery-mood">第1章「封じられた源泉」― 海賊を撃退して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
       <div class="stage-discovery-foods"><span>海賊8体 → 船長戦</span><span>体当たりで3回攻撃</span></div>
       <div class="stage-discovery-hint">累積報酬：海賊5 / 15 / 30 / 50体（${claimed.length}/4）・船長3 / 5 / 10勝（${claimedBoss.length}/3）</div>
     `;
@@ -1900,6 +1905,25 @@ function getEventStageUnlockHint(stageNo: number): string {
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
 
+/**
+ * 曜日ゲート (2026/12/05 追加・イベント再設計 v2 Phase 1)。
+ * 判定本体は event-stage.ts(曜日テーブルと一元化するため)。ここは表示と
+ * 出発チェックから使うための薄いラッパーで、本体が読めないときは
+ * 「開いている」扱いにして従来表示へ倒す(安全側)。
+ */
+function isEventOpenToday(stageNo: number): boolean {
+  return typeof (window as any).isEventStageOpenOnWeekday === 'function'
+    ? !!(window as any).isEventStageOpenOnWeekday(stageNo)
+    : true;
+}
+
+/** きょう閉まっているイベントが、つぎに開く曜日の名前(「木曜日」の形) */
+function getEventNextOpenLabel(stageNo: number): string {
+  return typeof (window as any).getEventStageNextOpenWeekdayName === 'function'
+    ? (window as any).getEventStageNextOpenWeekdayName(stageNo)
+    : '日曜日';
+}
+
 const EVENT_STAGE_NUMBERS = [101, 102, 103, 104];
 // EVENT_STAGE_NAMES は config.ts:1402 のものを使う(ここで重複宣言すると全スクリプトが止まる)。
 
@@ -1964,19 +1988,28 @@ function renderEventStageCard(): void {
   stageSelectGridEl.appendChild(item);
   selectEventStage(item);
 
+  // 2026/12/05 変更(説明文の1行化): カードと詳細の説明は1行の要約だけにする。
+  // 元の紹介文は selectDirectEventStage の「くわしく見る」(discovery)側に残してある。
   const directEvents = [
-    { no: 101, name: 'カビた難破船', desc: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', enemies: 'カビパン海賊・カビみかん砲手' },
-    { no: 102, name: '忘れられた倉庫', desc: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
-    { no: 103, name: 'おかし工房の市場', desc: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', enemies: 'シュークリームぼうず・キャンディツイスト' },
-    { no: 104, name: '星くず宇宙ステーション', desc: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
+    { no: 101, name: 'カビた難破船', desc: 'カビ海賊の難破船を探索して、船長を倒そう', enemies: 'カビパン海賊・カビみかん砲手' },
+    { no: 102, name: '忘れられた倉庫', desc: '期限切れ食材の倉庫をかたづけて、大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
+    { no: 103, name: 'おかし工房の市場', desc: 'おかし工房の市場で買い物して、元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
+    { no: 104, name: '星くず宇宙ステーション', desc: '宇宙ステーションの奥で、冷凍庫の番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
   ];
   directEvents.forEach((event) => {
     const unlocked = isEventStageUnlocked(event.no);
+    // 曜日ゲート (2026/12/05 追加・Phase 1): 解放済みでも、きょう閉まっている日は
+    // 🔒(未解放)とは別の見た目で「お休み」と次に開く曜日を示す。
+    const openToday = unlocked && isEventOpenToday(event.no);
     const card = document.createElement('div');
-    card.className = `stage-list-item event-stage-item direct-event-stage${unlocked ? '' : ' locked'}`;
-    card.innerHTML = unlocked
-      ? `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>${event.enemies}</small>`
-      : `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>${event.desc}<br>出現: ${event.enemies}<br>🔒 ${getEventStageUnlockHint(event.no)}</small>`;
+    card.className = `stage-list-item event-stage-item direct-event-stage${unlocked ? (openToday ? '' : ' weekday-closed') : ' locked'}`;
+    if (!unlocked) {
+      card.innerHTML = `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>${event.desc}<br>出現: ${event.enemies}<br>🔒 ${getEventStageUnlockHint(event.no)}</small>`;
+    } else if (openToday) {
+      card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}<span class="event-stage-today-badge">今日！</span></div><small>${event.enemies}</small>`;
+    } else {
+      card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>🌙 きょうはお休み（つぎは${getEventNextOpenLabel(event.no)}・日曜は全部開くよ）</small>`;
+    }
     card.addEventListener('click', () => selectDirectEventStage(event.no, card));
     stageSelectGridEl.appendChild(card);
   });
@@ -1990,11 +2023,13 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   tileEl.classList.add('selected');
   document.getElementById('stage-select-extra-details')?.removeAttribute('open');
   const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
+  // 2026/12/05 変更(説明文の1行化): 常時表示の説明は1行の要約だけ。元の紹介文は
+  // 下の discoveryTexts(「くわしく見る」側)に残してある。
   const descriptions: Record<number, string> = {
-    101: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。',
-    102: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。',
-    103: 'パンとお菓子が生き物になった不思議な工房市場。甘い香りの裏に手ごわい敵が潜む。',
-    104: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。',
+    101: 'カビ海賊の難破船を探索して、船長を倒そう',
+    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
+    103: 'おかし工房の市場で買い物して、元帥を倒そう',
+    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
   };
   const scenePreview = document.getElementById('stage-detail-scene-preview');
   const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
@@ -2032,32 +2067,41 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     104: '推奨 Lv.12〜 / 宇宙ステーションの奥を目指そう',
   };
   const unlocked = isEventStageUnlocked(stageNo);
+  // 曜日ゲート (2026/12/05 追加・Phase 1): 入口の状態は「未解放／きょうは閉まっている／
+  // 開いている」の3つを区別して出す(解放条件と曜日の案内を混ぜない)。
+  const openToday = unlocked && isEventOpenToday(stageNo);
   if (readiness) {
-    if (unlocked) {
-      readiness.className = 'ready';
-      readiness.innerHTML = `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`;
-    } else {
+    if (!unlocked) {
       readiness.className = 'not-ready';
       readiness.innerHTML = `<strong>🔒 未解放のイベントステージ</strong><span>${getEventStageUnlockHint(stageNo)}</span>`;
+    } else if (!openToday) {
+      readiness.className = 'not-ready';
+      readiness.innerHTML = `<strong>🌙 きょうは閉まっているよ</strong><span>つぎは${getEventNextOpenLabel(stageNo)}に開くよ（日曜は全部開くよ）</span>`;
+    } else {
+      readiness.className = 'ready';
+      readiness.innerHTML = `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`;
     }
     readiness.style.display = 'flex';
   }
   const discovery = document.getElementById('stage-detail-discovery');
+  // 2026/12/05 変更(説明文の1行化): mood には、常時表示から外した元の紹介文をそのまま残す。
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
-    101: { mood: 'カビた海賊団の根城、難破船の迷路を探索しよう', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
-    102: { mood: '廃線の先に広がる忘れられた食品倉庫', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
-    103: { mood: '焼きたてパンの香りに満ちた不思議な工房市場', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
-    104: { mood: '冷凍食材が漂う宇宙ステーションの長い回廊', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
+    101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
+    102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
+    103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
+    104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
   };
   if (discovery) {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターをつかまえてポケットに入れよう。' };
     discovery.className = 'stage-discovery has-preview event-discovery';
-    discovery.innerHTML = unlocked
-      ? `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">${dt.hint}</div>`
-      : `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-mood">${getEventStageUnlockHint(stageNo)}</div><div class="stage-discovery-hint">条件を満たすとイベントタブからいつでも出発できるようになります。</div>`;
+    discovery.innerHTML = !unlocked
+      ? `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-mood">${getEventStageUnlockHint(stageNo)}</div><div class="stage-discovery-hint">条件を満たすとイベントタブから出発できるようになります（曜日で開く日が決まっているよ）。</div>`
+      : !openToday
+        ? `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">🌙 きょうは閉まっているよ。つぎは${getEventNextOpenLabel(stageNo)}に開くよ（日曜は全部開くよ）。</div>`
+        : `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">${dt.hint}</div>`;
   }
-  btnDepart.textContent = unlocked ? 'イベントへ出発' : '未解放';
-  btnDepart.disabled = !unlocked;
+  btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発';
+  btnDepart.disabled = !unlocked || !openToday;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
@@ -2912,6 +2956,14 @@ btnDepart.addEventListener('click', () => {
   // ハンドラー側でも解放チェックをする。選ばれている番号が未解放なら出発しない。
   if (launchingEvent && selectedEventStageNo !== null && typeof isEventStageUnlocked === 'function' && !isEventStageUnlocked(selectedEventStageNo)) {
     showToast('まだ解放されていない イベントステージだよ');
+    return;
+  }
+  // 2026/12/05 追加(曜日ゲート・Phase 1): 解放済みでも、きょう閉まっている日は出発しない。
+  // 判定はこの「出発の瞬間」だけ。入場済みのステージは日付をまたいでも追い出さない。
+  // ハブ(99)は曜日ゲートの対象外(入口の建物側で判定する)。
+  if (launchingEvent && selectedEventStageNo !== null && !isEventOpenToday(selectedEventStageNo)) {
+    showToast(`🌙 きょうは閉まっているよ。つぎは${getEventNextOpenLabel(selectedEventStageNo)}に開くよ（日曜は全部開くよ）`);
+    if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return;
   }
   // 2026/12/03 修正(小バグS7): 行き先の setup 関数があるかを先に確かめてからスタミナを消費する。

@@ -10973,6 +10973,26 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .stage-list-item.direct-event-stage .stage-item-check { grid-row: 1 / span 2; align-self: center; justify-self: center; }
 .stage-list-item.direct-event-stage .stage-item-text { grid-column: 2; min-width: 0; }
 .stage-list-item.direct-event-stage small { grid-column: 2; color: var(--c-brown-700); font-size: 12px; line-height: 1.35; }
+/* 曜日イベント Phase 1 (2026/12/05): きょう開いているイベントの「今日！」バッジと、
+   解放済みだが曜日で閉まっているカード(未解放の 🔒 とは別扱い) */
+.event-stage-today-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(224, 49, 49);
+  color: rgb(255, 255, 255);
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+.stage-list-item.direct-event-stage.weekday-closed {
+  border-color: rgb(148, 163, 184);
+  background: linear-gradient(135deg, rgb(226, 232, 240), rgb(148, 184, 214));
+  color: rgb(51, 65, 85);
+}
+.stage-list-item.direct-event-stage.weekday-closed .stage-item-text { color: rgb(51, 65, 85); }
+.stage-list-item.direct-event-stage.weekday-closed small { color: rgb(71, 85, 105); }
 #stage-preview-hero.event-stage-preview #stage-detail-scene-preview {
   background: radial-gradient(ellipse at 50% 74%, rgba(78, 192, 112, .92), transparent 48%),
               linear-gradient(160deg, rgb(143,216,255) 0%, rgb(227,247,255) 45%, rgb(66,167,212) 100%);

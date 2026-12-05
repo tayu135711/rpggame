@@ -248,7 +248,9 @@ const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
   17: { cols: 7, rows: 15 },
   101: { cols: 7, rows: 13 }, // 難破船: 縦に長い船内(細長い通路＋船室)
   102: { cols: 9, rows: 11 }, // 忘れられた倉庫: 横の通路5本＋棚ブロック3つ(7列×2行)
-  104: { cols: 9, rows: 11 }, // 星くず宇宙ステーション: 足場3つ＋橋(4列×3行の足場×3)
+  // 2026/12/06 変更(曜日イベント Phase 4): 日曜枠「星くずステーション」はカプセル集めが
+  // 主役になったため、迷路は 9x11 → 9x9 に短縮した(セーブには地形を残さないので互換に影響なし)。
+  104: { cols: 9, rows: 9 }, // 星くず宇宙ステーション: 足場3つ＋橋(4列×3行の足場×3)
 };
 /** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */
 function applyStageMazeSize(stageNo: number): StageMazeSize {

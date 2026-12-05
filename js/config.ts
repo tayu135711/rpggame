@@ -1502,6 +1502,37 @@ function getBossBgmForBattle(stageNo: number, enemyTypeIdx?: number): string {
 }
 
 /**
+ * ステージごとの通常戦闘(雑魚戦)BGM (2026/12/05 追加)
+ * 今まで通常戦闘は全ステージ共通で battle.mp3 だったため、ステージのテーマに合わせて
+ * 割り当てる。使える戦闘向きの既存曲は実質 battle.mp3 と strong_enemy.mp3 の2曲だけ
+ * (他は探索曲・ボス曲・専用演出曲)なので、割り当ては2グループ制にする:
+ *   ・通常グループ(表に無いステージ): battle.mp3(従来通り)
+ *   ・緊張グループ(下の表): strong_enemy.mp3(強敵戦の曲。boss6/boss10や
+ *     ムキムキマン挑戦で「格上の戦い」の曲として使われてきた実績がある)
+ * ボス戦BGM(getBossBgm / getBossBgmForBattle)とは別系統で、ボス曲の割り当ては変えない。
+ * 対戦(PvP)は従来通り battle.mp3 固定(online-room.ts 側で直接引いている)。
+ */
+const BATTLE_BGM_BY_STAGE: Record<number, string> = {
+  7:  BGM_PATHS.strongEnemy ?? '', // 焼肉のしま: 灼熱と煙の危険な島(長居は禁物)
+  9:  BGM_PATHS.strongEnemy ?? '', // カニロードの城: 衛兵との戦いが続く王城(探索曲も strong_enemy で統一感がある)
+  10: BGM_PATHS.strongEnemy ?? '', // 試練の祭壇: 試練の場(EXボス曲 boss10 と同じ曲で揃える)
+  11: BGM_PATHS.strongEnemy ?? '', // ？？？: 灯りだけが残る深い闇
+  12: BGM_PATHS.strongEnemy ?? '', // 不気味な森: 視線を感じる湿った森
+  16: BGM_PATHS.strongEnemy ?? '', // 龍のひげ飴の谷: 封印に近づく終盤の谷
+  17: BGM_PATHS.strongEnemy ?? '', // 最終決戦の間: 菌王との決戦を控えた間
+};
+
+/**
+ * 通常戦闘(雑魚戦)用のBGMを取得する (2026/12/05 追加)
+ * BATTLE_BGM_BY_STAGE にあるステージはその曲、無ければ従来の battle.mp3。
+ * @param {number} stageNo
+ * @returns {string}
+ */
+function getBattleBgm(stageNo: number): string {
+  return BATTLE_BGM_BY_STAGE[stageNo] ?? BGM_PATHS.battle ?? '';
+}
+
+/**
  * ボスの捕獲難易度 (2026/07/25 追加)
  * 以前はボスを一切つかまえられなかったバグを修正し、
  * 通常より低い成功率で捕獲を試せるようにする倍率
@@ -2573,6 +2604,7 @@ window.SKILL_MP_PER_LEVEL = SKILL_MP_PER_LEVEL;
 window.calcMaxMp = calcMaxMp;
 window.BGM_PATHS = BGM_PATHS;
 window.BOSS_BGM_BY_TYPE_IDX = BOSS_BGM_BY_TYPE_IDX;
+window.BATTLE_BGM_BY_STAGE = BATTLE_BGM_BY_STAGE;
 window.getBossBgmForBattle = getBossBgmForBattle;
 window.BOSS_HP_MULT = BOSS_HP_MULT;
 window.BOSS_HP_MULT_STAGE1 = BOSS_HP_MULT_STAGE1;

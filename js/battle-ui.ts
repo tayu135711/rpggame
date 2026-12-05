@@ -1475,9 +1475,14 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       window.SFX.menu();
     }
   }
-  // 通常戦闘は専用BGMに切り替える(ボス戦は既にボスの間でボスBGMが鳴っているのでそのまま)
+  // 通常戦闘は戦闘BGMに切り替える(ボス戦は既にボスの間でボスBGMが鳴っているのでそのまま)
+  // 2026/12/05 変更: 全ステージ共通の battle.mp3 から、ステージのテーマで解決する
+  // getBattleBgm(ステージ番号) に変更(緊張グループのステージでは strong_enemy が流れる)。
   if (!enemy.isBoss && typeof window.playBgm === 'function' && window.BGM_PATHS) {
-    window.playBgm(window.BGM_PATHS.battle);
+    const battleBgm = (typeof window.getBattleBgm === 'function')
+      ? window.getBattleBgm(currentStageNo ?? 1)
+      : window.BGM_PATHS.battle;
+    window.playBgm(battleBgm);
   }
   // 2026/10/07 追加: 先制攻撃チャンス演出
   if (window.isPreemptiveStrike) {

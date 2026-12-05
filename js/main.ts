@@ -166,13 +166,86 @@ let lastFieldFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイ�
 --------------------------------------------------------- */
 const keys: Record<string, boolean> = {};
 window.keys = keys; // 2026/08/28 追加: maze-generate.ts等がwindow.keys参照のため(「しらべる」等が反応しないバグの原因だった)
-window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;  });
-window.addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
+
+/* ---------------------------------------------------------
+   インタラクトキー(Z / Enter / Space)の押下ラッチ (2026/12/05 追加)
+   近接判定(updateTakeoProximity等)は毎フレーム keys[] を見てエッジ検出する
+   方式のため、押して離すまでが1フレームより短いと(低FPS端末での速いタップ、
+   FPS制限でフレームが間引かれる場合など)、押下がどのフレームにも観測されず
+   取りこぼされていた。そこでインタラクトキーに限っては「離す」処理を遅延
+   させる: 押下がまだどのフレームにも観測されていないうちに離された場合、
+   keys[k] は true のまま保持し、そのフレームの終わりに settleInteractKeyLatch()
+   が呼ばれるまでは落とさない。これにより消費側(justPressed判定)は従来どおり
+   keys[] を見るだけで、短い押下でもちょうど1回だけエッジが立つ。
+   長押しは従来どおり(観測済みの離しは即座に反映され、消費側のエッジ検出で
+   1回だけ発火する)。移動・ダッシュ等の「押している間」系のキーは対象外。
+--------------------------------------------------------- */
+const INTERACT_LATCH_KEYS = ['z', 'enter', ' '];
+// interactKeyUnseen[k]: 最後の押下が、まだどのフレームにも観測されていない
+// interactKeyReleasePending[k]: 未観測のまま離されたため、観測後のフレーム末尾まで keys[k]=true を保つ
+const interactKeyUnseen: Record<string, boolean> = {};
+const interactKeyReleasePending: Record<string, boolean> = {};
+
+function isInteractLatchKey(k: string): boolean {
+  return INTERACT_LATCH_KEYS.indexOf(k) >= 0;
+}
+
+function latchInteractKeyPress(k: string): void {
+  keys[k] = true;
+  interactKeyUnseen[k] = true;
+  interactKeyReleasePending[k] = false; // 押し直したら保留中の離しは取り消す
+}
+
+function latchInteractKeyRelease(k: string): void {
+  if (interactKeyUnseen[k]) {
+    // まだ観測されていない押下: ここで落とすと取りこぼすので、観測されるまで保持する
+    interactKeyReleasePending[k] = true;
+  } else {
+    keys[k] = false;
+    interactKeyReleasePending[k] = false;
+  }
+}
+
+// フレームの終わり(animate()の末尾)で呼ぶ。そのフレームで消費側が観測した
+// ことにするため、未観測フラグを下ろし、保留中の離しがあればここで落とす。
+function settleInteractKeyLatch(): void {
+  for (const k of INTERACT_LATCH_KEYS) {
+    if (interactKeyReleasePending[k] && interactKeyUnseen[k]) {
+      keys[k] = false;
+      interactKeyReleasePending[k] = false;
+    }
+    interactKeyUnseen[k] = false;
+  }
+}
+
+function clearInteractKeyLatch(): void {
+  for (const k of INTERACT_LATCH_KEYS) {
+    interactKeyUnseen[k] = false;
+    interactKeyReleasePending[k] = false;
+  }
+}
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (isInteractLatchKey(k)) {
+    // キーリピート(長押し中の自動連射)は新たな押下として扱わない
+    if (!e.repeat) latchInteractKeyPress(k);
+    else keys[k] = true;
+  } else {
+    keys[k] = true;
+  }
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (isInteractLatchKey(k)) latchInteractKeyRelease(k);
+  else keys[k] = false;
+});
 // 2026/10/22 追加: Alt+Tab・別ウィンドウ・通知などでkeyupが届かないと、
 // Shift/BのダッシュやWASD/Zが押しっぱなしになる。フォーカスが戻る前に
 // 入力状態を全消去し、探索再開時に古いキー状態を持ち越さないようにする。
 function clearStuckInputKeys(): void {
   Object.keys(keys).forEach(key => { keys[key] = false; });
+  clearInteractKeyLatch(); // 2026/12/05 追加: 押下ラッチの状態も一緒に消し、保持中の離しが残らないようにする
 }
 window.addEventListener('blur', clearStuckInputKeys);
 document.addEventListener('visibilitychange', () => {
@@ -271,12 +344,15 @@ document.addEventListener('visibilitychange', () => {
   window.addEventListener('mouseup',   () => { if (mouseDown) { mouseDown = false; resetStick(); } });
 })();
 
-/* スマホ向け「はなす」ボタン: タッチ/マウスどちらでもkeys['z']を操作する */
+/* スマホ向け「はなす」ボタン: タッチ/マウスどちらでもkeys['z']を操作する
+   2026/12/05 変更: 「はなす」(z)はインタラクトキーなので押下ラッチ経由にし、
+   1フレームより短いタップでも取りこぼさないようにする。デコ回転ボタン(a/d)は
+   「押している間」系なので従来どおり直接操作する。 */
 document.querySelectorAll('.action-btn').forEach(btn => {
   const key = (btn as HTMLElement).dataset.key;
   if (!key) return;
-  const press   = (e: Event) => { e.preventDefault(); keys[key] = true; };
-  const release = (e: Event) => { e.preventDefault(); keys[key] = false; };
+  const press   = (e: Event) => { e.preventDefault(); if (isInteractLatchKey(key)) latchInteractKeyPress(key); else keys[key] = true; };
+  const release = (e: Event) => { e.preventDefault(); if (isInteractLatchKey(key)) latchInteractKeyRelease(key); else keys[key] = false; };
   btn.addEventListener('touchstart', press,   { passive: false });
   btn.addEventListener('touchend',   release, { passive: false });
   btn.addEventListener('touchcancel', release, { passive: false });
@@ -537,6 +613,9 @@ function animate() {
     if (typeof window.updateIslandAtmosphere === 'function') window.updateIslandAtmosphere(dt);
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     window.islandComposer?.render();
+    // 2026/12/05 追加: タイトル画面にはインタラクトの消費側がいないため、ここで
+    // ラッチを消費して落とし、ゲーム開始時に古い押下が残らないようにする
+    settleInteractKeyLatch();
     return;
   }
 
@@ -972,6 +1051,12 @@ function animate() {
     updateFieldShadowMapState();
     composer.render();
   }
+  // 2026/12/05 追加: インタラクトキーの押下ラッチをこのフレームで観測済みにし、
+  // 保留中の離し(1フレームより短い押下)があればここで落とす。消費側の近接判定は
+  // すべてこの呼び出しより前に走るため、短い押下でも1回だけエッジが立つ。
+  // FPS制限でフレームが間引かれた場合はこの呼び出し自体が走らないので、
+  // ラッチは次の実フレームまで保持される(取りこぼし防止)。
+  settleInteractKeyLatch();
 }
 
 /* ---------------------------------------------------------

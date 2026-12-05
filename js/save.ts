@@ -967,6 +967,25 @@ function loadGame(showMsg: boolean = true): boolean {
     // window.storyFlags を参照する。ロードで実体を差し替えた後も同じオブジェクトを
     // 見せないと、ロード直後だけチュートリアル既読・初回会話判定が古いままになる。
     window.storyFlags = storyFlags;
+    // 2026/12/05 追加(セーブ互換・封印の救済): ログインボーナスの表示と島メニューの
+    // 入口は seenTakeoIslandTutorial(タケオの島チュートリアル完了)が解放条件だが、
+    // このフラグは島のタケオに話しかけたときしか立たない。ステージ4クリア後の
+    // 「呪いの後日談」(checkStage4AftermathEvent・島を開いた瞬間に再生)でタケオは
+    // 島を離れるため、フラグが無いままステージ4を越えたセーブでは二度と立てる
+    // 手段がなく、ログインボーナスが永久に封印されてしまう。
+    // そこで、進行度が既にその地点を越えているセーブに限り、ロード時にフラグを
+    // 追いつかせる。判定の目印は後日談側とそろえる(ステージ5解放=ステージ4クリア
+    // 済み。checkStage4AftermathEvent が使う目印と同じ)。後日談を見終わった記録
+    // (seenTakeoCurseAftermath)がある場合も、タケオは既に島にいないので対象。
+    // ステージ4クリア前(タケオがまだ島にいてチュートリアルを受けられる進行度)
+    // では絶対に立てないので、新規プレイヤーやチュートリアル途中のセーブに
+    // 誤って立つことはない。
+    if (!storyFlags.seenTakeoIslandTutorial) {
+      const stage5 = (typeof STAGES !== 'undefined' && Array.isArray(STAGES)) ? STAGES.find(s => s.no === 5) : undefined;
+      if (storyFlags.seenTakeoCurseAftermath || !!(stage5 && stage5.unlocked)) {
+        storyFlags.seenTakeoIslandTutorial = true;
+      }
+    }
   }
 
   // --- スタミナ (2026/07/26 追加) ---

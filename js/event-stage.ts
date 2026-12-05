@@ -336,12 +336,19 @@ function mountEventGardenQuestHud(): void {
   if (!eventGardenQuestHud) {
     const hud = document.createElement('aside');
     hud.id = 'event-garden-quest-hud';
+    // 2026/12/05 変更(文章整理): 以前は進捗・報酬条件・素材説明が1枚に並ぶ「長文の壁」
+    // だったため、要約(進み具合・次の目標・今日の目標 = #event-garden-quest-status)は
+    // 常時表示のまま、報酬条件と素材の説明は <details> の詳細側へ移した。
+    // 書かれている情報(数値・条件・説明文)は変えず、見出しを足して開閉で整理しただけ。
     hud.innerHTML = `
       <span class="event-garden-quest-kicker">EVENT EPISODE 01</span>
       <strong class="event-garden-quest-title">実りのオアシス ― 難破船・倉庫・星くず宇宙ステーション</strong>
       <div id="event-garden-quest-status" aria-live="polite"></div>
-      <div class="event-garden-quest-rewards">海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫・市場・宇宙ステーション 各3 / 5 / 10回で追加報酬</div>
-      <div class="event-garden-quest-rewards">各章をクリアすると「まつりの実り」がもらえるよ。島のおまつりの特別屋台での交換や、畑の限定作物「星くずメロン」の肥料に使えるよ</div>
+      <details class="event-garden-quest-details">
+        <summary class="event-garden-quest-more">くわしく見る（報酬の条件・素材について）</summary>
+        <div class="event-garden-quest-rewards"><span class="event-garden-quest-heading">追加報酬の条件</span>海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫・市場・宇宙ステーション 各3 / 5 / 10回で追加報酬</div>
+        <div class="event-garden-quest-rewards"><span class="event-garden-quest-heading">素材「まつりの実り」について</span>各章をクリアすると「まつりの実り」がもらえるよ。島のおまつりの特別屋台での交換や、畑の限定作物「星くずメロン」の肥料に使えるよ</div>
+      </details>
     `;
     document.body.appendChild(hud);
     eventGardenQuestHud = hud;

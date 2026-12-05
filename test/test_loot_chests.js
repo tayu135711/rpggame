@@ -84,7 +84,10 @@ check('金の重みは 装備55/目玉25/コイン大20 で、消耗アイテム
   goldenWeights.equip === 55 && goldenWeights.special === 25 && goldenWeights.coin === 20
   && !('item' in goldenWeights),
   JSON.stringify(goldenWeights));
-check('金の目玉プールは今は空(口だけ用意)', Array.isArray(specialPool) && specialPool.length === 0);
+check('金の目玉プールには特技変更装備3品が入った (Phase 4)',
+  Array.isArray(specialPool) && specialPool.length === 3
+  && ['bravePendant', 'bigGameHook', 'matchingRibbon'].every(k => specialPool.some(e => e.key === k)),
+  JSON.stringify(specialPool));
 check('重みは window に公開される(他ファイルから読める)',
   config.includes('window.CHEST_LOOT_WEIGHTS = CHEST_LOOT_WEIGHTS')
   && config.includes('window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS'));

@@ -1374,6 +1374,36 @@ function hasSignatureEffect(fighter: Fighter | null | undefined, effectId: strin
   return !!equipped && equipped.def.effectId === effectId;
 }
 
+/* ---- 特技変更装備 (2026/12/06 追加・宝箱見直し Phase 4) ---- */
+
+/** 装備できる3人の識別キー。それ以外のキャラ (捕獲モンスター等) は null */
+function getSkillChangeCharaKey(fighter: Fighter | null | undefined): 'trainer' | 'takeo' | 'sweetPotato' | null {
+  if (!fighter) return null;
+  if (fighter.isTrainer) return 'trainer';
+  if (fighter.isTakeoAlly) return 'takeo';
+  if (fighter.isSweetPotatoAlly) return 'sweetPotato';
+  return null;
+}
+
+/**
+ * その個体が付けている特技変更装備の差し替え技を返す (コピーを返す)。
+ * 対象キャラ本人が、自分の専用装備を付けているときだけ発動する。
+ * 他人の専用装備を付けても何も起きない (ステータス補正だけが効く)。
+ * 付けていなければ null = getFighterSkillInfo は通常の解決に進む。
+ */
+function getEquippedSkillChangeSkill(fighter: Fighter | null | undefined): SkillDef | null {
+  const chara = getSkillChangeCharaKey(fighter);
+  if (!chara || !fighter || !fighter.equips) return null;
+  for (const part of ['頭', '服', '足'] as const) {
+    const item = fighter.equips[part];
+    if (!item || typeof item.skillChangeKey !== 'string') continue;
+    const def = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(item.skillChangeKey) : null;
+    if (def && def.forChara === chara) return { ...def.skill };
+  }
+  return null;
+}
+window.getEquippedSkillChangeSkill = getEquippedSkillChangeSkill;
+
 /** 専用装備を付ける。種族が合わない・既に他の個体が付けているアイテムは不可。
  *  既に付けているものがあれば先に外す (付け替え)。ステータス補正は無いので数値は触らない。 */
 function equipSignatureItem(fighter: Fighter, item: SignatureEquipItem | null | undefined): boolean {

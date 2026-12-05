@@ -4,7 +4,7 @@
 //   (b) 導出(所持個体・控えボックス・最高到達レベルの記録で手放しても閉じない)
 //   (c) 捕獲できない組の2段制(撃破=ステージクリア導出 / ラッシュ討伐、菌王チェーンの代理)
 //   (d) 未執筆の種族は状態が返らない(=図鑑に欄が出ない)
-//   (e) データ健全性(キーが実在の種族名・第1弾36体の段数・文字数・確定設定との矛盾なし)
+//   (e) データ健全性(キーが実在の種族名・第1弾36体+第2弾18体の段数・ステージ4〜9の網羅・文字数・確定設定との矛盾なし)
 //   (f) セーブ往復に使う作り直し(sanitize)の安全性と、配線の存在確認
 const fs = require('fs');
 const path = require('path');
@@ -130,6 +130,15 @@ console.log('--- 捕獲できない組(撃破/ラッシュ討伐) ---');
   check('ベタベタ菌王: 設定2は最終形態(のこりび菌王)のラッシュ討伐で開く(代理)', eq(unlocksOf('ベタベタ菌王'), [true, true]));
   const st = L(`getMonsterLoreState('ベタベタ菌王')`);
   check('ベタベタ菌王のヒントが代理先を示す', st.hints[1].includes('のこりび菌王'), st.hints[1]);
+  // 第2弾: 水しぶきの分身(ステージ5・海の精霊の幻)
+  resetWorld();
+  check('水しぶきの分身: 未撃破は全閉', eq(unlocksOf('水しぶきの分身'), [false, false]));
+  sandbox.openedChestIds.add('stage-cleared:5');
+  check('水しぶきの分身: ステージ5クリア導出で設定1', eq(unlocksOf('水しぶきの分身'), [true, false]));
+  sandbox.bossRushDefeatedCounts['海の精霊'] = 1;
+  check('水しぶきの分身: 設定2は本体(海の精霊)のラッシュ討伐で開く(代理)', eq(unlocksOf('水しぶきの分身'), [true, true]));
+  const st2 = L(`getMonsterLoreState('水しぶきの分身')`);
+  check('水しぶきの分身のヒントが代理先を示す', st2.hints[1].includes('海の精霊'), st2.hints[1]);
 }
 
 // ---------- (d) 未執筆の種族 ----------
@@ -163,11 +172,38 @@ console.log('--- データ健全性 ---');
 {
   const WAVE1_FOUR = ['チョコドロップ', 'ドーナツリング', 'いちごタルト姫', '抹茶ロール', 'もりのぬし', '大福おばけ', 'たい焼き忍者', 'みたらし団子三兄弟', 'いちごスライム', 'パイナップル鎧武者', 'ぶどう妖精トリオ', 'カニマン', 'いくらの大群', 'バースデーケーキ王', '羊羹将軍', 'マスクメロン将軍', 'ケガ二マン', 'うに大王', '溶岩ステーキ王', '大あくびフランスパン将軍', 'カニロード', 'おにぎりロード', 'マロンライダー', 'ダークモンブラン', 'キーンとひめ', '高野豆腐将軍', '龍のひげ飴の精', 'カビカビ船長', 'たな卸し大佐', 'ねむたげフランスパン元帥', '冷凍庫の番人'];
   const WAVE1_TWO = ['海の精霊', '寄生虫ビブリオ', 'ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
-  check('第1弾は36体(4段31体+2段5体)', loreKeys.length === 36, `actual=${loreKeys.length}`);
+  const WAVE2_FOUR = ['さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'えびフライ兵士', 'ハンバーグ小僧', 'ぎょうざ忍者', 'からあげ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', 'くるくるクロワッサン', 'メロンパンぼうや', 'あんぱん地蔵', 'くいしんぼうバゲット', 'プレッツェルの騎士', 'カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参'];
+  const WAVE2_TWO = ['水しぶきの分身'];
+  check('第1弾+第2弾は54体(4段48体+2段6体)', loreKeys.length === 54, `actual=${loreKeys.length}`);
   check('全キーが実在の種族名', loreKeys.every(k => speciesNames.has(k)), loreKeys.filter(k => !speciesNames.has(k)).join(','));
-  check('4段組が全員そろっている', WAVE1_FOUR.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 4; }));
-  check('2段組が全員そろっている', WAVE1_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));
-  check('2段組は全員が本当に捕獲できない種族', WAVE1_TWO.every(n => speciesInfo.find(s => s.name === n)?.uncatchable === true));
+  check('第1弾の4段組が全員そろっている', WAVE1_FOUR.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 4; }));
+  check('第1弾の2段組が全員そろっている', WAVE1_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));
+  check('第1弾の2段組は全員が本当に捕獲できない種族', WAVE1_TWO.every(n => speciesInfo.find(s => s.name === n)?.uncatchable === true));
+  check('第2弾の4段組が全員そろっている', WAVE2_FOUR.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 4; }));
+  check('第2弾の2段組が全員そろっている', WAVE2_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));
+  check('第2弾の2段組は本当に捕獲できない種族', WAVE2_TWO.every(n => speciesInfo.find(s => s.name === n)?.uncatchable === true));
+  // ステージ4〜9の登場種族は全種に設定があること(config.ts の出現表から逆引き)
+  {
+    const cfg = read('js/config.ts');
+    const mobBlock = cfg.match(/const STAGE_MOB_TYPE_IDX[^=]*= \{([\s\S]*?)\n\};/)[1];
+    const stageIdx = new Set();
+    for (const m of mobBlock.matchAll(/(\d+): \[([0-9, ]+)\]/g)) {
+      const st = Number(m[1]);
+      if (st >= 4 && st <= 9) m[2].split(',').forEach(s => stageIdx.add(parseInt(s.trim(), 10)));
+    }
+    const bossBlock = cfg.match(/const STAGE_BOSS_TYPE_IDX[^=]*= \{([^}]*)\}/)[1];
+    for (const m of bossBlock.matchAll(/(\d+): (\d+)/g)) {
+      const st = Number(m[1]);
+      if (st >= 4 && st <= 9) stageIdx.add(Number(m[2]));
+    }
+    const extraBlock = cfg.match(/const MONSTER_HOME_STAGE_EXTRA[^=]*= \{([^}]*)\}/)[1];
+    for (const m of extraBlock.matchAll(/(\d+): (\d+)/g)) {
+      const st = Number(m[2]);
+      if (st >= 4 && st <= 9) stageIdx.add(Number(m[1]));
+    }
+    const missing = [...stageIdx].map(i => speciesInfo[i]?.name).filter(n => !n || !L(`getMonsterLore(${JSON.stringify(n)})`));
+    check('ステージ4〜9の登場種族に未執筆が残っていない', missing.length === 0, missing.join(','));
+  }
   let tooLong = [], tooManySentences = [];
   for (const k of loreKeys) {
     const frags = L(`getMonsterLore(${JSON.stringify(k)})`);

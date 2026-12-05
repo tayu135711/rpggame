@@ -168,6 +168,10 @@ interface SaveData {
   discoveredWeaknesses?: string[];
   eatenMonsters?: string[];
   caughtCounts: Record<string, number>;
+  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)。
+  // 旧セーブには無いので任意項目
+  loreMaxLevels?: Record<string, number>;
+  bossRushDefeatedCounts?: Record<string, number>;
   clearedCorridors: number[];
   exStageState: SerializedExStageEntry[];
   // 2026/10/02 追加: potionM/potionL/potionMax(上位のきずぐすり)。旧セーブには無いので任意項目
@@ -513,6 +517,9 @@ function buildSaveData(): SaveData {
     discoveredWeaknesses: (typeof discoveredWeaknesses !== 'undefined') ? Array.from(discoveredWeaknesses) : [],
     eatenMonsters: (typeof eatenMonsters !== 'undefined') ? Array.from(eatenMonsters) : [],
     caughtCounts:       (typeof caughtCounts !== 'undefined') ? caughtCounts : {},
+    // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)
+    loreMaxLevels:       (typeof loreMaxLevels !== 'undefined') ? loreMaxLevels : {},
+    bossRushDefeatedCounts: (typeof bossRushDefeatedCounts !== 'undefined') ? bossRushDefeatedCounts : {},
     // 2026/08/04 追加: 学びの回廊(16シート)。知識の門パートをクリア済みのステージ番号
     clearedCorridors:  (typeof clearedCorridors !== 'undefined') ? Array.from(clearedCorridors) : [],
     // 2026/08/10 追加: EXステージ(証の祭壇)の解放/クリア状況
@@ -1164,6 +1171,16 @@ function loadGame(showMsg: boolean = true): boolean {
       }
     }
     caughtCounts = sanitizedCounts;
+  }
+  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)。
+  // 旧セーブには項目が無いので、その場合は空(=現在の所持個体からの導出にフォールバック)。
+  if (typeof loreMaxLevels !== 'undefined') {
+    loreMaxLevels = (typeof sanitizeLoreCountRecord === 'function')
+      ? sanitizeLoreCountRecord(data.loreMaxLevels, RENAMED_MONSTER_NAMES) : {};
+  }
+  if (typeof bossRushDefeatedCounts !== 'undefined') {
+    bossRushDefeatedCounts = (typeof sanitizeLoreCountRecord === 'function')
+      ? sanitizeLoreCountRecord(data.bossRushDefeatedCounts, RENAMED_MONSTER_NAMES) : {};
   }
   // 2026/08/04 追加: 学びの回廊クリア済みステージ
   if (typeof clearedCorridors !== 'undefined') clearedCorridors = numberSet(data.clearedCorridors);

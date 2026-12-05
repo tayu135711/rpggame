@@ -17,7 +17,7 @@ const legacyScripts = [
   'js/modal-manager.ts',
   'js/audio.ts', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts', 'js/models-blocky-hero.ts', 'js/models-villagers.ts',
   'js/models-scenery.ts',
-  'js/story-entrance.ts', 'js/knowledge.ts',
+  'js/story-entrance.ts', 'js/knowledge.ts', 'js/monster-lore.ts',
   'js/ending.ts', 'js/mold-chase.ts', 'js/parasite-appearances.ts', // 2026/12/04 追加(ec): 寄生虫のストーリー登場(ステージ4・9・12)
   'js/village-town.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
   // 2026/09/28 追加: お絵かきイベント/おえかき小屋(character-draw.ts)。ここに無いと、

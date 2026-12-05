@@ -142,5 +142,11 @@ declare global {
   // 他ファイルの onclick="" 文字列から参照されるため、bare identifier での
   // 呼び出しに備えてここでも宣言しておく。
   var openEquipManager: LegacyFn;
+
+  // monster-lore.ts (図鑑「設定」の段階解放。定義元は monster-lore.ts で、
+  // save.ts / boss-rush.ts / party.ts 等から bare identifier で参照される)
+  var recordLoreMaxLevel: LegacyFn;
+  var recordBossRushDefeat: LegacyFn;
+  var sanitizeLoreCountRecord: LegacyFn;
 }
 

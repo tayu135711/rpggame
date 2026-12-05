@@ -637,6 +637,15 @@ function animate() {
     return;
   }
 
+  // 2026/12/06 追加 (船バトル Phase A1): 船バトル中は専用シーンだけを更新・描画する。
+  // battleState は無いので、ここで分岐しないと下のフィールド探索の分岐に入ってしまう。
+  if (typeof (window as any).isShipBattleActive === 'function' && (window as any).isShipBattleActive()) {
+    if (typeof (window as any).updateShipBattle === 'function') (window as any).updateShipBattle(dt);
+    if (typeof (window as any).renderShipBattle === 'function') (window as any).renderShipBattle();
+    settleInteractKeyLatch();
+    return;
+  }
+
   // 2026/12/04 追加: モーダル/メニュー表示中はフィールド操作系UIを隠す(body.field-ui-blocked)
   syncFieldUiBlocked();
 

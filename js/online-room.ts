@@ -431,13 +431,17 @@ function pvpReadModelDescriptor(value: unknown, fallbackName: string): PvpModelD
         || (value.skin !== undefined && (typeof value.skin !== 'string' || !/^[a-r]$/.test(value.skin)))) {
       throw new Error('相手の主人公の見た目情報が正しくありません。');
     }
-    // 2026/12/05 追加: 体型(form/formColor)は、旧バージョンの相手には無く、
+    // 2026/12/05 追加: すがた(form/formColor)は、旧バージョンの相手には無く、
     // 壊れた値が来ても対戦自体は続けられるよう、エラーにせず既定値に落とす
-    // (form はホワイトリスト外なら人間型、formColor は 0〜15 の整数に丸める)。
-    // 旧バージョンの相手から未知の形態が届いても、生成側(buildHeroModel)が人間型に落とす。
+    // (form はホワイトリスト外なら主人公(人間)に落とす)。
+    // 2026/12/06 作り直し: モンスター形態は色ちがいを廃止し本人の色に固定したので、
+    // formColor はモンスター形態では何が届いても 0 に寄せる(色ちがい時代の相手対策)。
+    // 旧バージョンの相手から未知の形態が届いても、生成側(buildHeroModel)が人間に落とす。
     const form = (typeof value.form === 'string' && ['human', 'slime', 'golem', 'ghost'].includes(value.form)) ? value.form : 'human';
-    const formColor = (typeof value.formColor === 'number' && Number.isFinite(value.formColor))
-      ? Math.max(0, Math.min(15, Math.floor(value.formColor))) : 0;
+    const formColor = form === 'human'
+      ? ((typeof value.formColor === 'number' && Number.isFinite(value.formColor))
+        ? Math.max(0, Math.min(15, Math.floor(value.formColor))) : 0)
+      : 0;
     return {
       kind: 'trainer',
       appearance: value.appearance as PvpModelDescriptor['appearance'],

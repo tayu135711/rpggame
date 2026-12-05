@@ -1,14 +1,18 @@
 /*
-  主人公の体型バリエーション Phase 0+1 (2026/12/05) + Phase 2/3 (2026/12/06) の回帰テスト
+  主人公のすがた Phase 0+1 (2026/12/05) + Phase 2/3 (2026/12/06) + キャラそのもの化 (2026/12/06) の回帰テスト
    ・形態レジストリは4形態 (human/slime/golem/ghost) で、全形態が実装済み。
-     不正値が保存されていても生成が人間型に落ちる (巻き戻し可能な設計)
-   ・スライム型モデルは部品契約 (head/headGroup/heroForm/equipTintMaterials) を満たし、
+     不正値が保存されていても生成が人間に落ちる (巻き戻し可能な設計)
+   ・2026/12/06 作り直し: モンスター形態は「型+色ちがい」ではなく、そのキャラ
+     そのものになれる。色ちがいは廃止し、色表は本人の色1色だけ。どんな
+     formColor が保存・指定されても生成は本人の色 (モンスター側の定義と同一)
+   ・選択UIの文言はキャラ名そのもの (いちごスライム等)。色の選択肢は出ない
+   ・スライムモデルは部品契約 (head/headGroup/heroForm/equipTintMaterials) を満たし、
      手足は持たない。目は暗色の球ペアで、共通基盤のまばたき・表情が付く
-   ・ゴーレム型 (Phase 2) は干し柿ゴーレム転用+太い腕2本。装備は頭○/服○/足△金属バンド
-   ・おばけ型 (Phase 3) は大福おばけ転用+内蔵の腕。浮遊し、装備は頭○/服△色とつや/足×
+   ・ゴーレム (Phase 2) は干し柿ゴーレム転用+太い腕2本。装備は頭○/服○/足△金属バンド
+   ・おばけ (Phase 3) は大福おばけ転用+内蔵の腕。浮遊し、装備は頭○/服△色とつや/足×
    ・解放条件は元ネタ連動: いちごスライム/干し柿ゴーレム/大福おばけ (進化形を含む) を仲間にしていると解放
-   ・装備ポリシー: スライム型は頭=そのまま / 服=体の色・つや変化 / 足=見た目なし (効果は付く)
-   ・保存・復元・PvP送受信・島メニューの導線・装備画面の注記の配線
+   ・装備ポリシー: スライムは頭=そのまま / 服=体の色・つや変化 / 足=見た目なし (効果は付く)
+   ・保存・復元 (色ちがい時代の formColor は読み込みで 0 に寄る)・PvP送受信・導線の配線
 */
 const fs = require('fs');
 const path = require('path');
@@ -46,20 +50,23 @@ check('解放条件は元ネタ連動 (slime=いちごスライム, golem=干し
 check('sanitizeHeroForm: 4形態はそのまま、不正値・旧セーブは human',
   ['human', 'slime', 'golem', 'ghost'].every(v => context.sanitizeHeroForm(v) === v)
   && [undefined, null, '', 'dragon', 0, {}].every(v => context.sanitizeHeroForm(v) === 'human'));
-check('sanitizeHeroFormColor: 色数の範囲内に丸め、不正値は 0',
-  context.sanitizeHeroFormColor(2, 'slime') === 2
-  && context.sanitizeHeroFormColor(99, 'slime') === context.HERO_SLIME_COLORS.length - 1
-  && context.sanitizeHeroFormColor(-1, 'slime') === 0
-  && context.sanitizeHeroFormColor('x', 'slime') === 0
-  && context.sanitizeHeroFormColor(undefined, 'slime') === 0);
-check('おばけ型の色表も用意されている (Phase 3 の受け皿)', Array.isArray(context.HERO_GHOST_COLORS) && context.HERO_GHOST_COLORS.length >= 3);
-check('ゴーレム型の色表 (岩の色) があり、形態ごとの色表が引ける',
-  Array.isArray(context.HERO_GOLEM_COLORS) && context.HERO_GOLEM_COLORS.length >= 4
-  && context.heroFormColors('golem') === context.HERO_GOLEM_COLORS
+check('選択UIの文言はキャラ名そのもの (〜型ではない)',
+  context.HERO_FORMS.find(f => f.id === 'human').label === '主人公'
+  && context.HERO_FORMS.find(f => f.id === 'slime').label === 'いちごスライム'
+  && context.HERO_FORMS.find(f => f.id === 'golem').label === '干し柿ゴーレム'
+  && context.HERO_FORMS.find(f => f.id === 'ghost').label === '大福おばけ');
+check('色表は本人の色1色だけ (色ちがい廃止)。色はモンスター側の定義と同一',
+  context.HERO_SLIME_COLORS.length === 1 && context.HERO_SLIME_COLORS[0].body === 0xff3f5f && context.HERO_SLIME_COLORS[0].cheek === 0xffb0c0
+  && context.HERO_GOLEM_COLORS.length === 1 && context.HERO_GOLEM_COLORS[0].body === 0xb5651d && context.HERO_GOLEM_COLORS[0].cheek === 0xf0ead8
+  && context.HERO_GHOST_COLORS.length === 1 && context.HERO_GHOST_COLORS[0].body === 0xede0c8 && context.HERO_GHOST_COLORS[0].cheek === 0xffb0c0);
+check('sanitizeHeroFormColor: モンスター形態はどんな値でも本人の色 (0) に寄る',
+  [0, 1, 2, 5, 99, -1, 'x', undefined].every(v => context.sanitizeHeroFormColor(v, 'slime') === 0)
+  && [0, 3, 99].every(v => context.sanitizeHeroFormColor(v, 'golem') === 0)
+  && [0, 2, 99].every(v => context.sanitizeHeroFormColor(v, 'ghost') === 0));
+check('形態ごとの色表が引ける',
+  context.heroFormColors('golem') === context.HERO_GOLEM_COLORS
   && context.heroFormColors('ghost') === context.HERO_GHOST_COLORS
-  && context.heroFormColors('slime') === context.HERO_SLIME_COLORS
-  && context.sanitizeHeroFormColor(99, 'golem') === context.HERO_GOLEM_COLORS.length - 1
-  && context.sanitizeHeroFormColor(99, 'ghost') === context.HERO_GHOST_COLORS.length - 1);
+  && context.heroFormColors('slime') === context.HERO_SLIME_COLORS);
 
 /* ---- 2. スライム型モデルの部品契約 ---- */
 console.log('\n[2] スライム型モデルの部品契約');
@@ -86,11 +93,12 @@ check('足元シャドウと walkPhase がある', !!slime.userData.shadow && ty
 }
 {
   const other = context.buildSlimeHeroModel({ colorIndex: 3 });
-  check('色インデックスで体の色が変わる',
-    other.userData.slimeBody.material.color.getHex() === context.HERO_SLIME_COLORS[3].body
+  check('色インデックスを指定しても本人の色のまま (色ちがい廃止)',
+    other.userData.slimeBody.material.color.getHex() === 0xff3f5f
+    && other.userData.heroFormColorIndex === 0
     && slime.userData.slimeBody.material.color.getHex() === context.HERO_SLIME_COLORS[0].body);
   const fallback = context.buildSlimeHeroModel({ colorIndex: 99 });
-  check('範囲外の色インデックスは末尾の色に丸まる', fallback.userData.heroFormColorIndex === context.HERO_SLIME_COLORS.length - 1);
+  check('範囲外の色インデックスも本人の色に寄る', fallback.userData.heroFormColorIndex === 0);
 }
 
 /* ---- 2b. ゴーレム型モデルの部品契約 (Phase 2) ---- */
@@ -127,11 +135,12 @@ check('足元シャドウ・walkPhase・マフラー高さ (equipScarfFrac) が�
 }
 {
   const other = context.buildGolemHeroModel({ colorIndex: 2 });
-  check('色インデックスで岩の色が変わる',
-    other.userData.golemBody.material.color.getHex() === context.HERO_GOLEM_COLORS[2].body
+  check('色インデックスを指定しても本人の色のまま (色ちがい廃止)',
+    other.userData.golemBody.material.color.getHex() === 0xb5651d
+    && other.userData.heroFormColorIndex === 0
     && golem.userData.golemBody.material.color.getHex() === context.HERO_GOLEM_COLORS[0].body);
   const fallback = context.buildGolemHeroModel({ colorIndex: 99 });
-  check('範囲外の色インデックスは末尾の色に丸まる', fallback.userData.heroFormColorIndex === context.HERO_GOLEM_COLORS.length - 1);
+  check('範囲外の色インデックスも本人の色に寄る', fallback.userData.heroFormColorIndex === 0);
 }
 
 /* ---- 2c. おばけ型モデルの部品契約 (Phase 3) ---- */
@@ -155,18 +164,19 @@ check('つまみ・桜の葉は帽子のアンカー算出から除外されて�
 }
 {
   const other = context.buildGhostHeroModel({ colorIndex: 1 });
-  check('色インデックスでもちの色とほっぺが変わる',
-    other.userData.ghostBody.material.color.getHex() === context.HERO_GHOST_COLORS[1].body
+  check('色インデックスを指定しても本人の色のまま (色ちがい廃止)',
+    other.userData.ghostBody.material.color.getHex() === 0xede0c8
+    && other.userData.heroFormColorIndex === 0
     && ghost.userData.ghostBody.material.color.getHex() === context.HERO_GHOST_COLORS[0].body);
   const fallback = context.buildGhostHeroModel({ colorIndex: 99 });
-  check('範囲外の色インデックスは末尾の色に丸まる', fallback.userData.heroFormColorIndex === context.HERO_GHOST_COLORS.length - 1);
+  check('範囲外の色インデックスも本人の色に寄る', fallback.userData.heroFormColorIndex === 0);
 }
 
 /* ---- 3. 生成入口 buildHeroModel の分岐 ---- */
 console.log('\n[3] buildHeroModel の形態分岐');
-check('form=slime でスライム型が生成される', context.buildHeroModel({ form: 'slime', formColor: 1, equips: { '頭': null, '服': null, '足': null } }).userData.heroForm === 'slime');
-check('form=golem でゴーレム型が生成される (Phase 2)', (() => { const m = context.buildHeroModel({ form: 'golem', formColor: 2, equips: { '頭': null, '服': null, '足': null } }); return m.userData.heroForm === 'golem' && m.userData.heroFormColorIndex === 2 && !!m.userData.armR; })());
-check('form=ghost でおばけ型が生成される (Phase 3)', (() => { const m = context.buildHeroModel({ form: 'ghost', formColor: 1, equips: { '頭': null, '服': null, '足': null } }); return m.userData.heroForm === 'ghost' && m.userData.heroFormColorIndex === 1 && !!m.userData.armR; })());
+check('form=slime でいちごスライム本人が生成される (formColor は無視される)', (() => { const m = context.buildHeroModel({ form: 'slime', formColor: 1, equips: { '頭': null, '服': null, '足': null } }); return m.userData.heroForm === 'slime' && m.userData.heroFormColorIndex === 0 && m.userData.slimeBody.material.color.getHex() === 0xff3f5f; })());
+check('form=golem で干し柿ゴーレム本人が生成される (Phase 2、formColor は無視される)', (() => { const m = context.buildHeroModel({ form: 'golem', formColor: 2, equips: { '頭': null, '服': null, '足': null } }); return m.userData.heroForm === 'golem' && m.userData.heroFormColorIndex === 0 && m.userData.golemBody.material.color.getHex() === 0xb5651d && !!m.userData.armR; })());
+check('form=ghost で大福おばけ本人が生成される (Phase 3、formColor は無視される)', (() => { const m = context.buildHeroModel({ form: 'ghost', formColor: 1, equips: { '頭': null, '服': null, '足': null } }); return m.userData.heroForm === 'ghost' && m.userData.heroFormColorIndex === 0 && m.userData.ghostBody.material.color.getHex() === 0xede0c8 && !!m.userData.armR; })());
 ['dragon', undefined].forEach(form => {
   const m = context.buildHeroModel({ form, equips: { '頭': null, '服': null, '足': null } });
   check(`form=${String(form)} (不正値) は人間型に落ちる (手足のある従来モデル)`,
@@ -319,38 +329,47 @@ console.log('\n[7b] ゴーレム型の歩行 (重い上下動+腕の振り) / �
 /* ---- 8. 配線 (保存・PvP・導線・選択画面) ---- */
 console.log('\n[8] 配線');
 const save = read('js/save.ts');
-check('保存: trainer の form/formColor を書き出す',
-  /form: \['human', 'slime', 'golem', 'ghost'\]\.includes\(f\.form \|\| ''\)/.test(save) && /formColor:/.test(save));
+check('保存: trainer の form/formColor を書き出す (モンスター形態の formColor は 0 で書き出す)',
+  /const trainerForm = \['human', 'slime', 'golem', 'ghost'\]\.includes\(f\.form \|\| ''\)/.test(save)
+  && /formColor: trainerFormColor/.test(save) && /: 0;/.test(save));
 check('復元: 不正値・旧セーブは human / 0 に落とす',
   /TRAINER\.form = \['human', 'slime', 'golem', 'ghost'\]\.includes\(data\.trainer\.form \|\| ''\) \? data\.trainer\.form : 'human'/.test(save)
   && /TRAINER\.formColor =/.test(save));
+check('復元: 色ちがい時代の formColor はモンスター形態では 0 に寄せる (本人の色に戻る)',
+  /TRAINER\.formColor = TRAINER\.form === 'human'/.test(save));
 check('リセット時の初期値にも form/formColor がある', /form: 'human', formColor: 0/.test(save));
 const party = read('js/party.ts');
 check('TRAINER の初期値は人間型', /form: 'human',\s*\n\s*formColor: 0,/.test(party));
 check('パーティ側の生成は buildTrainerVisualModel に集約され、内部で buildHeroModel を使う',
   (party.match(/buildTrainerVisualModel\(fighter\)/g) || []).length >= 3 && /buildHeroModel/.test(party));
 const pvp = read('js/pvp-battle.ts');
-check('PvP: 記述子に form/formColor を載せる', /form: fighter\.form/.test(pvp) && /formColor: fighter\.formColor/.test(pvp));
+check('PvP: 記述子に form を載せ、formColor はモンスター形態では 0 に寄せて送る',
+  /form: fighter\.form/.test(pvp) && /formColor: \(!fighter\.form \|\| fighter\.form === 'human'\) \? fighter\.formColor : 0/.test(pvp));
 const online = read('js/online-room.ts');
 check('PvP: 受信側は form をホワイトリスト検証し、不正値は human に落とす (エラーにしない)',
   /\['human', 'slime', 'golem', 'ghost'\]\.includes\(value\.form\)/.test(online) && /: 'human';/.test(online));
+check('PvP: 受信側はモンスター形態の formColor を何が届いても 0 に寄せる',
+  /const formColor = form === 'human'/.test(online));
 const battleScene = read('js/battle-scene.ts');
 check('戦闘・部屋対戦の主人公生成が buildHeroModel 経由', /buildHeroModel\(f\)/.test(battleScene) && /buildHeroModel\(trainer\)/.test(battleScene));
 const story = read('js/story.ts');
 check('会話の顔は buildHeroModel 経由で、キャッシュキーに form が入る', /buildHeroModel\(trainerObj\)/.test(story) && /formKey/.test(story));
 const html = read('index.html');
-check('島メニューに「みため」ボタンがあり、選択画面に体型の入れ物がある',
-  html.includes('id="btn-open-appearance"') && html.includes('id="appearance-form-options"'));
+check('島メニューに「みため」ボタンがあり、選択画面にすがたの入れ物がある',
+  html.includes('id="btn-open-appearance"') && html.includes('id="appearance-form-options"')
+  && html.includes('id="appearance-form-label">すがた<'));
 const dex = read('js/island-dex.ts');
 check('島メニュー: みためボタンの解放ルールとクリック配線がある',
   /btn-open-appearance/.test(dex) && /openAppearanceChooser/.test(dex) && /fromIsland: true/.test(dex));
 check('装備画面のみため表示が形態対応ラベルを使う', /getHeroFormEquipLookLabel\(item\.part, item\.rarity, fighter\)/.test(dex));
 const chooser = read('js/appearance-chooser.ts');
-check('選択画面: 体型の選択行とスライム専用フローがある',
-  /renderAppearanceFormOptions/.test(chooser) && /openSlimeFormChooser/.test(chooser) && /appearancePreviewForm/.test(chooser));
-check('選択画面: ゴーレム型・おばけ型の色選択フローとプレビューがある (Phase 2/3)',
-  /openHeroColorFormChooser/.test(chooser) && /heroColorFormThumbUrl/.test(chooser)
-  && /buildGolemHeroModel/.test(chooser) && /buildGhostHeroModel/.test(chooser));
+check('選択画面: すがたの選択行とモンスター形態の専用フローがある',
+  /renderAppearanceFormOptions/.test(chooser) && /openMonsterFormChooser/.test(chooser) && /appearancePreviewForm/.test(chooser));
+check('選択画面: 色の選択肢は出ない (色ちがい廃止。旧フローは残っていない)',
+  !/data-color/.test(chooser) && !/openSlimeFormChooser/.test(chooser) && !/openHeroColorFormChooser/.test(chooser));
+check('選択画面: プレビューは3種本人のモデルで作る',
+  /buildSlimeHeroModel/.test(chooser) && /buildGolemHeroModel/.test(chooser) && /buildGhostHeroModel/.test(chooser)
+  && /monsterFormThumbUrl/.test(chooser));
 const modelsCommon = read('js/models-common.ts');
 check('装備: ゴーレム型の足バンド生成と、おばけ型のメッシュ抑制が配線されている',
   /createGolemFootBandMesh/.test(modelsCommon) && /isGhostHero/.test(modelsCommon) && /isGolemHero/.test(modelsCommon));

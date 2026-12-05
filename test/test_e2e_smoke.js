@@ -780,17 +780,19 @@ async function driveBattle(plan, timeoutMs = 300000) {
     check('初回クリアでダイヤ+1・証+1',
       ev(`diamonds === 1 && stageProofs === 1 && openedChestIds.has('stage-cleared:1')`),
       () => `diamonds=${ev('diamonds')} proofs=${ev('stageProofs')}`);
-    // 金の宝箱を開ける(帰還タイマーが来る前に)
+    // ボス報酬の宝箱を開ける(帰還タイマーが来る前に)
+    // 2026/12/06 宝箱見直し: ボス報酬は「証＋戦利品1品(装備)」で、コインは出ない
     const goldChest = ev(`(() => { const c = chests.find(c => c.isGolden && !c.opened); return c ? { x: c.mesh.position.x, z: c.mesh.position.z } : null; })()`);
     if (goldChest) {
-      const coinsBeforeChest = ev(`coins`);
+      const equipBeforeChest = ev(`playerEquipInventory.length`);
+      const storyBeforeChest = ev(`storyItems.size`);
       ev(`player.position.set(${goldChest.x}, 0, ${goldChest.z + 0.8});`);
       await pressZ();
       await sleep(800);
       await drainDialogues(15000);
-      check('金の宝箱を開けてコインが増える',
-        ev(`coins > ${coinsBeforeChest} && chests.some(c => c.isGolden && c.opened)`),
-        () => `coins=${coinsBeforeChest}->${ev('coins')}`);
+      check('ボス報酬の宝箱を開けて戦利品(装備)が増える',
+        ev(`playerEquipInventory.length > ${equipBeforeChest} && chests.some(c => c.isGolden && c.opened)`),
+        () => `equip=${equipBeforeChest}->${ev('playerEquipInventory.length')} story=${storyBeforeChest}->${ev('storyItems.size')}`);
     } else {
       check('金の宝箱が出ている', false, 'ボス報酬の宝箱が見つからない');
     }

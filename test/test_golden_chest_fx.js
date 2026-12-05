@@ -1,7 +1,9 @@
 // test_golden_chest_fx.js — 金の宝箱の特別演出のテスト (node test/test_golden_chest_fx.js)
 // 2026-12-03 追加: 金の宝箱を開けたときだけ、専用効果音「ピコーン」(SFX.goldChest)と、
 // 中身のアイコンが画面中央に大きくポップする演出(showGoldenChestFx)が出る。
-// 通常の宝箱・ミミックでは呼ばれないこと、中身・出現条件が変わっていないことを確認する。
+// 通常の宝箱・ミミックでは呼ばれないこと、演出の配線が変わっていないことを確認する。
+// (中身の抽選方式は 2026/12/06 の宝箱見直し Phase 1 で「1品だけ」に変わった。
+//  コインの金額レンジ自体は不変。抽選の検証は test_loot_chests.js 側で行う。)
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -71,11 +73,11 @@ check('ミミック分岐が取り出せる', mimicBlock.length > 0);
 check('ミミックは今まで通り hitBig + spawnMimic', mimicBlock.includes('SFX.hitBig()') && mimicBlock.includes('window.spawnMimic('));
 check('ミミック分岐に金の演出は無い', !mimicBlock.includes('goldChest') && !mimicBlock.includes('showGoldenChestFx'));
 
-// ---------- (4) 中身・出現条件・数値が変わっていない ----------
+// ---------- (4) 中身の金額レンジ・出現条件が変わっていない ----------
 check('コイン量は不変(金: 80〜140 / 通常: 10〜30)',
   mazeGen.includes('chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21)'));
-check('装備ドロップ率の既定値は不変(0.45)',
-  mazeGen.includes("typeof window.CHEST_EQUIP_DROP_CHANCE === 'number' ? window.CHEST_EQUIP_DROP_CHANCE : 0.45"));
+check('抽選は「カテゴリ1つだけ」方式になった(2026/12/06 宝箱見直し)',
+  mazeGen.includes('rollChestLootCategory(chest.isGolden)') && !mazeGen.includes('CHEST_EQUIP_DROP_CHANCE'));
 check('spawnChest の引数は不変',
   mazeGen.includes('function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false)'));
 check('金の宝箱の出現(spawnChest の呼び出し側)は触っていない',

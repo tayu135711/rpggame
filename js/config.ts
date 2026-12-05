@@ -699,9 +699,19 @@ function rollGoldenChestRarity(stageNo: number | null | undefined): Rarity {
 }
 window.rollGoldenChestRarity = rollGoldenChestRarity;
 
-/** 宝箱から家具が出る確率 (2026/12/03 追加・cz)。金の宝箱40%、ふつうの宝箱15%。家具が出たときは装備は出ない。 */
-const CHEST_FURNITURE_CHANCE = 0.15;
-const GOLDEN_CHEST_FURNITURE_CHANCE = 0.4;
+/**
+ * 宝箱の報酬カテゴリ抽選の重み (2026/12/06 変更・宝箱見直し Phase 1)
+ * 宝箱は「カテゴリを1つだけ引いて、1品だけ出す」方式に変更した。
+ * ふつう: コイン40 / 消耗アイテム35 / 装備(★2まで)25。
+ * 金: 装備(進行ティア)55 / 目玉(特技変更装備・船パーツ等の専用プール)25 / コイン大20。
+ * 目玉プールが空の期間は、目玉を引いても装備に合流する(プールの口だけ先に用意)。
+ * 以前あった家具抽選(ふつう15%・金40%)は廃止し、宝箱限定だった家具3種は
+ * おまつり屋台・どうぐやへ移行した(island-decoration.ts / festival-stage.ts 参照)。
+ */
+const CHEST_LOOT_WEIGHTS = { coin: 40, item: 35, equip: 25 };
+const GOLDEN_CHEST_LOOT_WEIGHTS = { equip: 55, special: 25, coin: 20 };
+window.CHEST_LOOT_WEIGHTS = CHEST_LOOT_WEIGHTS;
+window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS;
 
 /* =========================================================
    モンスター捕獲時のレアリティ再設計 (2026/08/15 仕様会議⑥)
@@ -1029,10 +1039,9 @@ function repairEquipNameRepeat(name: string, part: EquipPartKey, rarity: Rarity)
 }
 
 /**
- * 宝箱から装備がドロップする確率 (2026/07/24 追加)
- * コイン(・時々ダイヤ)に加えて、一定確率で装備も一緒に手に入る
+ * (2026/12/06 廃止・宝箱見直し Phase 1) 旧: 宝箱から装備がドロップする確率 CHEST_EQUIP_DROP_CHANCE。
+ * 1宝箱=1品のカテゴリ抽選(CHEST_LOOT_WEIGHTS / GOLDEN_CHEST_LOOT_WEIGHTS)に置き換えた。
  */
-const CHEST_EQUIP_DROP_CHANCE = 0.35;
 
 /**
  * 回復地点 (いやしのいずみ, 2026/07/24 追加)
@@ -2702,7 +2711,6 @@ window.MAX_CAPTURE_USES = MAX_CAPTURE_USES;
 window.SKILL_UNLOCK_LEVEL = SKILL_UNLOCK_LEVEL;
 window.ELEMENT_ATK_STAB = ELEMENT_ATK_STAB;
 window.SKILL_ATTACK_POWER_BONUS = SKILL_ATTACK_POWER_BONUS;
-window.CHEST_EQUIP_DROP_CHANCE = CHEST_EQUIP_DROP_CHANCE;
 window.DEFEND_DAMAGE_REDUCTION = DEFEND_DAMAGE_REDUCTION;
 window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;
 window.HEAL_SPOT_RESET_DIST = HEAL_SPOT_RESET_DIST;

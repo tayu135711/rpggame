@@ -1679,7 +1679,7 @@ const ISLAND_MENU_UNLOCKS = [
   // (島チュートリアル完了後)とそろえる。
   { buttonId: 'btn-open-login-bonus', sectionId: 'common', unlocked: () =>
     typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoIslandTutorial },
-  // 2026/12/05 追加: 島メニューの「みため」(主人公の見た目・たいけいの変更)。
+  // 2026/12/05 追加: 島メニューの「みため」(主人公の見た目・すがたの変更)。
   // 形態の途中解放(スライム型など)が意味を持つよう、最初から開いておく。
   { buttonId: 'btn-open-appearance', sectionId: 'common', unlocked: () => true },
   { buttonId: 'btn-open-cooking', sectionId: 'play', unlocked: () =>

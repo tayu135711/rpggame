@@ -2261,6 +2261,9 @@ body.title-screen-active #mobile-action {
 .appearance-form-locked { opacity: .55; cursor: not-allowed; }
 .appearance-form-locked:hover { transform: none; }
 .appearance-form-note { display: block; font-size: var(--fs-xs); font-weight: 700; opacity: .85; }
+.appearance-form-info { display: grid; gap: 2px; padding: 10px 12px; border: 2px solid var(--c-blue-700); border-radius: 12px; background: rgba(255,255,255,.06); color: var(--c-amber-50); }
+.appearance-form-info strong { font-size: 13px; font-weight: 950; }
+.appearance-form-info small { color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; line-height: 1.35; }
 .appearance-gender { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 6px 8px; border: 2px solid var(--c-blue-700); border-radius: 12px; background: rgba(255,255,255,.06); color: var(--c-amber-50); font: inherit; font-size: 13px; font-weight: 950; cursor: pointer; transition: transform .14s ease, border-color .14s ease, background .14s ease, box-shadow .14s ease; }
 .appearance-gender-mark { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: var(--appearance-color); color: var(--white); font-size: 17px; font-weight: 950; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
 .appearance-gender:hover { transform: translateY(-2px); border-color: var(--c-gray-300); background: rgba(255,255,255,.1); }

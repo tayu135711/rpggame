@@ -14,6 +14,10 @@
  * 8) ステージ102のKenney壁の見た目を隠す。
  * 9) セーブ項目 brokenCrackedWalls の配線（save.ts の保存・復元、main.ts の更新呼び出し、
  *    maze-generate.ts の片付け呼び出し、src/main.ts・sw.js の読み込み一覧）。
+ * 10) 実プールとの横断チェック（2026/12/05 監査で追加）: config.ts の実 STAGE_MOB_TYPE_IDX を
+ *    使って、敵が要るステージ（番人条件・レア敵の部屋）で隠し部屋のプールが序盤フォールバック
+ *    [0,1,2,3,4] にならないこと。ステージ9は STAGE_MOB_TYPE_IDX に意図的に未登録のため、
+ *    専用プール（カニ衛兵隊長36〜38）で番人が出ること。
  * 実行方法: node test/test_hidden_rooms.js
  * hidden-rooms.ts と maze-render.ts の関数を抜き出して vm で動かす（既存のテストと同じ形）。
  * 壁・宝箱・敵などの出現関数はスタブにして呼び出しを記録する。
@@ -29,6 +33,7 @@ const renderSrc = fs.readFileSync(path.join(root, 'js', 'maze-render.ts'), 'utf8
 const saveSrc = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');
 const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8');
 const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8');
+const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8');
 const legacySrc = fs.readFileSync(path.join(root, 'src', 'main.ts'), 'utf8');
 const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
@@ -53,6 +58,26 @@ function extractFunction(text, signature) {
     if (i > start && depth <= 0) { end = i; break; }
   }
   return lines.slice(start, end + 1).join('\n');
+}
+
+/** config.ts などから `const X = { ... }` のオブジェクトリテラルを抜き出す（test_battle_entry_smooth と同じ形） */
+function extractObjectLiteral(text, constName) {
+  const idx = text.indexOf(constName);
+  if (idx < 0) return null;
+  const eqIdx = text.indexOf('=', idx);
+  if (eqIdx < 0) return null;
+  const braceStart = text.indexOf('{', eqIdx);
+  if (braceStart < 0) return null;
+  let depth = 0;
+  for (let i = braceStart; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    if (text[i] === '}') { depth--; if (depth === 0) return text.slice(braceStart, i + 1); }
+  }
+  return null;
+}
+function evalLiteral(lit) {
+  if (!lit) return null;
+  try { return (new Function('return (' + lit + ')'))(); } catch (e) { return null; }
 }
 
 function runJsIn(ctx, code, file, ret) {
@@ -289,7 +314,7 @@ if (!cellToWorldXFn || !cellToWorldZFn) { console.error('  [FAIL] 抜き出し�
 const api = runJsIn(ctx,
   [cellToWorldXFn, cellToWorldZFn, hiddenSrc].join('\n'),
   'hidden-rooms.ts',
-  `{ getHiddenRoomKind, getHiddenRoomCondition, hiddenRoomId, hasHiddenRoomFlag,
+  `{ getHiddenRoomKind, getHiddenRoomCondition, hiddenRoomId, hasHiddenRoomFlag, hiddenRoomMobPool,
      pickHiddenRoomEntrance, spawnHiddenRoomForGridStage, spawnHiddenRoomAtWall,
      spawnHiddenRoomFreestanding, updateHiddenRooms, clearHiddenRooms, breakHiddenRoomWall,
      openHiddenRoomQuiz, answerHiddenRoomQuiz, closeHiddenRoomQuiz,
@@ -776,6 +801,41 @@ check('配線: ステージ9・10・12が壁置き換えを呼ぶ',
   fs.readFileSync(path.join(root, 'js', 'maze-stage9.ts'), 'utf8').includes('spawnHiddenRoomAtWall(9, 0, 10, 7')
   && fs.readFileSync(path.join(root, 'js', 'maze-stage10.ts'), 'utf8').includes('spawnHiddenRoomAtWall(10, 0, 14, 8')
   && fs.readFileSync(path.join(root, 'js', 'maze-stage12.ts'), 'utf8').includes('spawnHiddenRoomAtWall(12, 0, 11, 8'));
+
+// ---------- L. 実プールとの横断チェック（2026/12/05 監査） ----------
+// ハーネスのスタブ表にはステージ9が含まれていて実データの欠けを隠してしまうため、
+// ここだけ config.ts の実 STAGE_MOB_TYPE_IDX に差し替えて確かめる。
+console.log('-- 実プールとの横断チェック --');
+{
+  const realMobTable = evalLiteral(extractObjectLiteral(configSrc, 'const STAGE_MOB_TYPE_IDX'));
+  check('横断: config.ts の実プール表が読み取れる', !!realMobTable);
+  if (realMobTable) {
+    windowStub.STAGE_MOB_TYPE_IDX = realMobTable;
+    const stageListMatch = hiddenSrc.match(/const HIDDEN_ROOM_STAGES[^=]*= \[([^\]]+)\]/);
+    const stageList = stageListMatch
+      ? stageListMatch[1].split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n))
+      : [];
+    check('横断: 対象ステージ表が読み取れる', stageList.length >= 19, `stages=${stageList.length}`);
+    const bad = [];
+    for (const no of stageList) {
+      const needsEnemy = getCond(no) === 'defeat' || getKind(no) === 'rare';
+      if (!needsEnemy) continue;
+      const pool = api.hiddenRoomMobPool(no);
+      if (!Array.isArray(pool) || pool.join(',') === '0,1,2,3,4') bad.push(no);
+    }
+    check('横断: 敵が要る全ステージでプールが序盤フォールバックにならない', bad.length === 0, `bad=${bad.join(',')}`);
+    check('横断: ステージ9のプールはカニ衛兵隊長(36〜38)', (api.hiddenRoomMobPool(9) || []).join(',') === '36,37,38');
+    // 出現レベルの確認: ステージ9の部屋を作ると、番人が衛兵隊長のプールで出る
+    resetWorld();
+    ctx.currentStageNo = 9;
+    ctx.addWallSegment(10, 0, 0.5, 20);
+    const room9 = spawnAtWall(9, 0, 10, 7, 'z', 'E', 14, 7, { cx: 10, cz: 0, length: 20 });
+    check('横断: ステージ9の部屋ができる（クイズ・番人条件）', room9 !== null && room9.kind === 'quiz' && room9.condition === 'defeat');
+    check('横断: ステージ9の番人は衛兵隊長のプールから出る',
+      enemyCalls.length === 1 && (enemyCalls[0].allowed || []).join(',') === '36,37,38' && !!(enemyCalls[0].opts && enemyCalls[0].opts.standGuard),
+      JSON.stringify(enemyCalls.map((c) => c.allowed)));
+  }
+}
 
 console.log(failed === 0 ? `\n全チェック合格` : `\n${failed}件の失敗`);
 process.exit(failed === 0 ? 0 : 1);

@@ -139,6 +139,10 @@ interface EventGardenSaveState {
   weekdayNoticeDay: string;
   /** 倉庫デー「棚卸しラッシュ」のベストスコア(2026/12/06 追加・曜日イベント Phase 2)。旧セーブでは 0 が既定 */
   warehouseBestScore: number;
+  /** 市場デー「屋台ラッシュ」のベスト売上(2026/12/06 追加・曜日イベント Phase 4)。旧セーブでは 0 が既定 */
+  marketBestScore: number;
+  /** 星くずステーションのカプセル集めベストタイム(秒。小さいほど良い。2026/12/06 追加・曜日イベント Phase 4)。0 は未記録。旧セーブでは 0 が既定 */
+  stationBestCapsuleTime: number;
   /** 船バトルのベストランク (2026/12/06 追加・船バトル Phase A1)。'S'|'A'|'B'|'' (未記録)。旧セーブでは '' が既定 */
   shipBattleBestRank: string;
   /** 船バトルの挑戦回数 (2026/12/06 追加・船バトル Phase A1)。旧セーブでは 0 が既定 */
@@ -164,6 +168,8 @@ let eventGardenProgress: EventGardenSaveState = {
   dailyGoalClaimed: false,
   weekdayNoticeDay: '',
   warehouseBestScore: 0,
+  marketBestScore: 0,
+  stationBestCapsuleTime: 0,
   shipBattleBestRank: '',
   shipBattlePlays: 0,
 };
@@ -243,6 +249,8 @@ function getEventGardenSaveState(): EventGardenSaveState {
     dailyGoalClaimed: !!eventGardenProgress.dailyGoalClaimed,
     weekdayNoticeDay: typeof eventGardenProgress.weekdayNoticeDay === 'string' ? eventGardenProgress.weekdayNoticeDay : '',
     warehouseBestScore: Math.max(0, Math.floor(eventGardenProgress.warehouseBestScore || 0)),
+    marketBestScore: Math.max(0, Math.floor(eventGardenProgress.marketBestScore || 0)),
+    stationBestCapsuleTime: Math.max(0, Math.floor(eventGardenProgress.stationBestCapsuleTime || 0)),
     shipBattleBestRank: ['S', 'A', 'B'].includes(eventGardenProgress.shipBattleBestRank) ? eventGardenProgress.shipBattleBestRank : '',
     shipBattlePlays: Math.max(0, Math.floor(eventGardenProgress.shipBattlePlays || 0)),
   };
@@ -281,6 +289,8 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
     dailyGoalClaimed: !!raw.dailyGoalClaimed,
     weekdayNoticeDay: typeof raw.weekdayNoticeDay === 'string' ? raw.weekdayNoticeDay : '',
     warehouseBestScore: Math.max(0, Math.floor(Number(raw.warehouseBestScore) || 0)),
+    marketBestScore: Math.max(0, Math.floor(Number(raw.marketBestScore) || 0)),
+    stationBestCapsuleTime: Math.max(0, Math.floor(Number(raw.stationBestCapsuleTime) || 0)),
     shipBattleBestRank: ['S', 'A', 'B'].includes(String(raw.shipBattleBestRank)) ? String(raw.shipBattleBestRank) : '',
     shipBattlePlays: Math.max(0, Math.floor(Number(raw.shipBattlePlays) || 0)),
   };
@@ -303,6 +313,35 @@ function recordWarehouseRushResult(score: number): { best: number; isNewBest: bo
   return { best: eventGardenProgress.warehouseBestScore, isNewBest };
 }
 (window as any).recordWarehouseRushResult = recordWarehouseRushResult;
+
+/**
+ * 市場デー「屋台ラッシュ」の結果を記録する(2026/12/06 追加・曜日イベント Phase 4)。
+ * 倉庫デーと同じく、ベスト売上だけを端末内に残す。maze-stage14-16.ts の
+ * ラッシュ終了処理から呼ばれる。戻り値は表示用(ベストと更新したかどうか)。
+ */
+function recordMarketRushResult(score: number): { best: number; isNewBest: boolean } {
+  const s = Math.max(0, Math.floor(Number(score) || 0));
+  const isNewBest = s > (eventGardenProgress.marketBestScore || 0);
+  if (isNewBest) eventGardenProgress.marketBestScore = s;
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  return { best: eventGardenProgress.marketBestScore, isNewBest };
+}
+(window as any).recordMarketRushResult = recordMarketRushResult;
+
+/**
+ * 星くずステーション(日曜枠)のカプセル集めの結果を記録する(2026/12/06 追加・
+ * 曜日イベント Phase 4)。ベストタイム(秒)だけを残し、小さいほど良い。
+ * 0 は未記録。maze-stage14-16.ts のカプセル集め完了処理から呼ばれる。
+ */
+function recordStationCapsuleResult(seconds: number): { best: number; isNewBest: boolean } {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const current = eventGardenProgress.stationBestCapsuleTime || 0;
+  const isNewBest = s > 0 && (current === 0 || s < current);
+  if (isNewBest) eventGardenProgress.stationBestCapsuleTime = s;
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  return { best: eventGardenProgress.stationBestCapsuleTime, isNewBest };
+}
+(window as any).recordStationCapsuleResult = recordStationCapsuleResult;
 
 /**
  * 船バトルの結果を記録する (2026/12/06 追加・船バトル Phase A1)。

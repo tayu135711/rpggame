@@ -648,6 +648,8 @@ function shareBoxMemberToFestival(index: number): void {
       return;
     }
 
+    // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備を付けていたら所持に戻す (アイテムは消えない)
+    if (typeof detachSignatureEquip === 'function') detachSignatureEquip(fighter);
     box.splice(currentIndex, 1);
     festivalState.totalServed += 1;
 

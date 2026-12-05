@@ -71,6 +71,57 @@ function calcTotalExp(level: number, currentExp: number): number {
   return total + (currentExp || 0);
 }
 
+/**
+ * 2026/12/06 追加(宝箱見直し Phase 3): ステータス画面の専用装備ボックス。
+ * 対象種 (SIGNATURE_EQUIP_DEFS) の個体のときだけ出し、付け替え・取り外しができる。
+ * 付け替えのたびに再描画し、その場でセーブする (party.ts の equipSignatureItem 等を使う)。
+ */
+function renderDenpaSignatureBox(fighter: Fighter): void {
+  const box = document.getElementById('denpa-signature-box');
+  if (!box) return;
+  const def = (typeof getSignatureEquipDefOf === 'function') ? getSignatureEquipDefOf(fighter) : null;
+  if (!def) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const equipped = (typeof getEquippedSignature === 'function') ? getEquippedSignature(fighter) : null;
+  const owned = (typeof signatureEquipInventory !== 'undefined' && Array.isArray(signatureEquipInventory))
+    ? signatureEquipInventory.filter(it => it.key === def.key && !it.equippedTo) : [];
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="denpa-signature-title">専用装備（${escapeHtml(def.speciesName)}専用）</div>
+    <div class="denpa-signature-current">${equipped ? `${def.icon} ${escapeHtml(def.name)} を装備中` : '（装備していない）'}</div>
+    <div class="denpa-signature-effect">${escapeHtml(def.effectDesc)}</div>
+    <div class="denpa-signature-buttons"></div>`;
+  const btnWrap = box.querySelector('.denpa-signature-buttons');
+  if (!btnWrap) return;
+  const afterChange = () => {
+    renderDenpaSignatureBox(fighter);
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+    if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+  };
+  if (equipped) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn denpa-signature-btn';
+    btn.textContent = 'はずす';
+    btn.onclick = () => { if (typeof unequipSignatureItem === 'function') unequipSignatureItem(fighter); afterChange(); };
+    btnWrap.appendChild(btn);
+  }
+  owned.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn denpa-signature-btn';
+    btn.textContent = `${def.icon} ${escapeHtml(def.name)} をつける`;
+    btn.onclick = () => { if (typeof equipSignatureItem === 'function') equipSignatureItem(fighter, item); afterChange(); };
+    btnWrap.appendChild(btn);
+  });
+  if (!equipped && owned.length === 0) {
+    const hint = document.createElement('span');
+    hint.className = 'denpa-signature-effect';
+    hint.textContent = `${def.speciesName} を たおしたり つかまえたりすると 手に入ることがあるよ`;
+    btnWrap.appendChild(hint);
+  }
+}
+window.renderDenpaSignatureBox = renderDenpaSignatureBox;
+
 function showDenpaStatusModal(fighter: Fighter, options: {
   levelUpResult?: LevelUpResult;
   isLevelUp?: boolean;
@@ -258,6 +309,9 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       if (presentBox) presentBox.style.display = 'none';
     }
   }
+
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備ボックス (対象種のときだけ出る)
+  renderDenpaSignatureBox(fighter);
 
   if (elIndicator) {
     if (options.totalCount && options.totalCount > 1) {
@@ -1077,6 +1131,12 @@ function renderDenpaRosterView(): void {
       </div>
     ` : '';
 
+    // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備を付けている個体は詳細バーにも出す
+    const selSignature = (typeof getEquippedSignature === 'function') ? getEquippedSignature(sel) : null;
+    const signatureRowHtml = selSignature
+      ? `<div class="denpa-detail-freshness-row"><span class="denpa-freshness-pill">${selSignature.def.icon} 専用装備：${escapeHtml(selSignature.def.name)}</span><span class="denpa-freshness-note">${escapeHtml(selSignature.def.effectDesc)}</span></div>`
+      : '';
+
     const currentRolePill = isParty
       ? `<span class="denpa-detail-role-pill party">⚔️ いまはパーティ</span>`
       : `<span class="denpa-detail-role-pill box">❄️ いまはボックス</span>`;
@@ -1096,6 +1156,7 @@ function renderDenpaRosterView(): void {
             <span>こうげき: ${sel.atk}</span>
           </div>
           ${freshnessRowHtml}
+          ${signatureRowHtml}
         </div>
         <div class="denpa-detail-actions">
           ${partyBtnHtml}
@@ -2045,6 +2106,31 @@ function buildDexLoreHtml(type: any): string {
   `;
 }
 
+/**
+ * 図鑑の「専用装備」記録欄 (2026/12/06 追加・宝箱見直し Phase 3)。
+ * 専用装備がある種だけ出す。入手済みなら名前と効果、未入手なら入手のヒントだけ
+ * (栄養メモ・設定と同じ「段階的に開く」作法)。捕獲済みの詳細にだけ足す。
+ */
+function buildDexSignatureEquipHtml(type: any): string {
+  if (!type || typeof getSignatureEquipDefForSpecies !== 'function') return '';
+  const def = getSignatureEquipDefForSpecies(type.name);
+  if (!def) return '';
+  const obtained = (typeof signatureEquipObtained !== 'undefined') ? signatureEquipObtained.has(type.name) : false;
+  const ownedCount = (typeof signatureEquipInventory !== 'undefined' && Array.isArray(signatureEquipInventory))
+    ? signatureEquipInventory.filter(it => it.key === def.key).length : 0;
+  const rows = obtained
+    ? `<div style="margin-top:4px;"><span class="dex-signature-name">${def.icon} ${escapeHtml(def.name)}</span> <span class="dex-signature-state" style="color:var(--green);">入手済み（所持 ${ownedCount}個）</span></div>
+       <div style="margin-top:2px;">${escapeHtml(def.effectDesc)}</div>
+       <div style="margin-top:2px; opacity:0.75;">付け替えは 仲間のステータス画面からできるよ</div>`
+    : `<div style="margin-top:4px; opacity:0.75;">？？？（${escapeHtml(def.speciesName)} を たおしたり つかまえたりすると 手に入ることがある）</div>`;
+  return `
+    <div class="dex-signature-box" style="padding:8px 10px; border:1.5px solid var(--ink); border-radius:10px; background:rgba(255,247,214,0.65); text-align:left; font-size:var(--fs-xs); line-height:1.6;">
+      <div style="font-weight:800;">🎁 専用装備</div>
+      ${rows}
+    </div>
+  `;
+}
+
 function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
   const evolvedSeen  = (typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : new Set();
@@ -2074,6 +2160,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
       ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
       <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 つかまえた</div>
       ${buildDexNutritionMemoHtml(type)}
+      ${buildDexSignatureEquipHtml(type)}
       ${buildDexLoreHtml(type)}
     `;
   }

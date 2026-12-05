@@ -60,6 +60,8 @@ interface SerializedMonster extends SerializedFighterCommon {
   moldedFrom?: string;
   // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ。旧セーブには無いので任意項目
   isMukimukiAlly?: boolean;
+  // 2026/12/06 追加(宝箱見直し Phase 3): 付けている雑魚専用装備の id。旧セーブには無いので任意項目
+  signatureEquipId?: number;
   // 2026/09/25 追加: お絵かきで生まれた「はじめての仲間」(character-draw.ts)の復元用。
   // ENEMY_TYPESに登録されていない一点物(名前も見た目もプレイヤーごとに違う)なので、
   // 通常のtypeName検索では復元できない。isDrawnAllyがtrueの時だけ、見た目の再構成に
@@ -172,6 +174,11 @@ interface SaveData {
   // 旧セーブには無いので任意項目
   loreMaxLevels?: Record<string, number>;
   bossRushDefeatedCounts?: Record<string, number>;
+  // 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の所持 (id と定義 key のみ。種族名は定義から復元する)。
+  // 旧セーブには無いので任意項目 (無ければ所持なし)
+  signatureEquipInventory?: { id: number; key: string }[];
+  // 2026/12/06 追加(同上): 専用装備を一度でも入手した種族名 (図鑑の記録欄用)。任意項目
+  signatureEquipObtained?: string[];
   clearedCorridors: number[];
   exStageState: SerializedExStageEntry[];
   // 2026/10/02 追加: potionM/potionL/potionMax(上位のきずぐすり)。旧セーブには無いので任意項目
@@ -251,6 +258,8 @@ function serializeMonster(f: Fighter): SerializedMonster {
       ...(f.molded ? { molded: true, moldedFrom: f.moldedFrom || '' } : {}),
       // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ(無いとリロードで消えていた)。
       ...(f.isMukimukiAlly ? { isMukimukiAlly: true } : {}),
+      // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備は id だけ保存する(定義は key から復元)。
+      ...(f.signatureEquip ? { signatureEquipId: f.signatureEquip.id } : {}),
       ...(f.isDrawnAlly && visual ? {
         isDrawnAlly: true,
         drawnPrimaryElement: visual.primaryElement,
@@ -284,7 +293,9 @@ function numOr(value: unknown, fallback: number): number {
  */
 function deserializeMonster(
   data: SerializedMonster,
-  findEquip: (id: number | null | undefined) => EquipItemLike | null
+  findEquip: (id: number | null | undefined) => EquipItemLike | null,
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の id → アイテム を引くヘルパー (任意)
+  findSignatureEquip?: (id: number | null | undefined) => SignatureEquipItem | null
 ): Fighter | null {
   // 2026/08/02 追加、2026/08/03 復元: タケオ(恒久仲間化した場合)はENEMY_TYPESに登録されていない
   // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
@@ -431,6 +442,16 @@ function deserializeMonster(
     if (item) { f.equips[part] = item; item.equippedTo = f; }
   });
 
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備のリンク復元。
+  // 種族が合うときだけ付ける (合わない・見つからない場合は外れたまま。normalize でも再確認する)。
+  if (findSignatureEquip && typeof data.signatureEquipId === 'number') {
+    const sig = findSignatureEquip(data.signatureEquipId);
+    if (sig && sig.speciesName === resolvedTypeName && !sig.equippedTo) {
+      f.signatureEquip = sig;
+      sig.equippedTo = f;
+    }
+  }
+
   return f;
 }
 
@@ -451,6 +472,9 @@ function buildSaveData(): SaveData {
       id: it.id, name: it.name, part: it.part, rarity: it.rarity,
       hpBonus: it.hpBonus, atkBonus: it.atkBonus, specialEffect: it.specialEffect,
     })),
+    // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の所持 (id と定義 key のみ) と図鑑の入手記録
+    signatureEquipInventory: (typeof signatureEquipInventory !== 'undefined' ? signatureEquipInventory : []).map(it => ({ id: it.id, key: it.key })),
+    signatureEquipObtained: (typeof signatureEquipObtained !== 'undefined') ? Array.from(signatureEquipObtained) : [],
     stages: STAGES.map(st => ({ no: st.no, unlocked: st.unlocked })),
     // 2026/07/25 追加: 開封済みの宝箱は再訪しても二度と出現しないようにする
     openedChests: Array.from(openedChestIds),
@@ -831,6 +855,20 @@ function loadGame(showMsg: boolean = true): boolean {
   });
   const findEquip = (id: number | null | undefined) => (id == null) ? null : (playerEquipInventory.find(it => it.id === id) || null);
 
+  // --- 専用装備インベントリを先に復元 (2026/12/06 追加・宝箱見直し Phase 3。仲間のリンク復元に必要) ---
+  // 旧セーブには項目が無い (空で始める)。定義に無い key・id が数値でない要素は読み飛ばす。
+  if (typeof signatureEquipInventory !== 'undefined') {
+    signatureEquipInventory.length = 0;
+    (Array.isArray((data as any).signatureEquipInventory) ? (data as any).signatureEquipInventory : []).forEach((it: any) => {
+      if (!it || typeof it !== 'object' || typeof it.id !== 'number' || typeof it.key !== 'string') return;
+      const def = (typeof getSignatureEquipDef === 'function') ? getSignatureEquipDef(it.key) : null;
+      if (!def) return;
+      signatureEquipInventory.push({ id: it.id, key: def.key, speciesName: def.speciesName, equippedTo: null });
+    });
+  }
+  const findSignatureEquip = (id: number | null | undefined) => (id == null || typeof signatureEquipInventory === 'undefined')
+    ? null : (signatureEquipInventory.find(it => it.id === id) || null);
+
   // --- トレーナー ---
   if (data.trainer) {
     TRAINER.appearance = data.trainer.appearance === 'cap' || data.trainer.appearance === 'ribbon' ? data.trainer.appearance : 'short';
@@ -906,7 +944,7 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/12/03 修正(第1周B): 壊れた要素(null・文字列など)が1つあるだけで
     // deserializeMonster が投げてロード全体が失敗していた。壊れた要素は読み飛ばす。
     if (!d || typeof d !== 'object') return;
-    const f = deserializeMonster(d, findEquip);
+    const f = deserializeMonster(d, findEquip, findSignatureEquip);
     if (f) {
       if (party.length < MAX_PARTY) {
         applyOfflineDecay(f, true);
@@ -923,7 +961,7 @@ function loadGame(showMsg: boolean = true): boolean {
   (data.box || []).forEach((d: SerializedMonster) => {
     // 2026/12/03 修正(第1周B): パーティと同じく、壊れた要素は読み飛ばす。
     if (!d || typeof d !== 'object') return;
-    const f = deserializeMonster(d, findEquip);
+    const f = deserializeMonster(d, findEquip, findSignatureEquip);
     if (f) {
       applyOfflineDecay(f, false);
       box.push(f);
@@ -933,6 +971,8 @@ function loadGame(showMsg: boolean = true): boolean {
   // 2026/08/17: 装備できるのは主人公とタケオだけ。旧セーブに残った
   // モンスター装備はインベントリへ戻し、ステータス補正も取り消す。
   if (typeof normalizeEquipmentOwners === 'function') normalizeEquipmentOwners();
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備のリンクも整合性を確認する
+  if (typeof normalizeSignatureEquips === 'function') normalizeSignatureEquips();
 
   // --- ステージ解放状況 ---
   // 2026/12/04 修正(セーブ互換性総点検): 他のコレクションと同じく Array.isArray で守る。
@@ -1158,6 +1198,8 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof seenEvolvedMonsters !== 'undefined') seenEvolvedMonsters = monsterNameSet(data.seenEvolvedMonsters);
   if (typeof discoveredWeaknesses !== 'undefined') discoveredWeaknesses = monsterNameSet(data.discoveredWeaknesses);
   if (typeof eatenMonsters !== 'undefined') eatenMonsters = monsterNameSet(data.eatenMonsters);
+  // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の図鑑記録 (旧セーブには無いので空で始める)
+  if (typeof signatureEquipObtained !== 'undefined') signatureEquipObtained = monsterNameSet((data as any).signatureEquipObtained);
   if (typeof caughtCounts !== 'undefined') {
     // 2026/12/03 修正(第1周B): 捕獲回数を 0以上の整数に作り直す。文字列の "3" が入ると
     // markMonsterCaught() で "3" + 1 = "31" になって回数が壊れる(文字列結合になるため)。

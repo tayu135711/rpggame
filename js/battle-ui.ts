@@ -1306,6 +1306,8 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
   // 敵オブジェクトを使い回す経路では、ためた必殺技が次の戦闘の初手で出たり、撃破済みフラグで
   // 報酬・勝利処理が走らず戦闘が止まったりする。ふつうは新しい敵なので何も変わらない。
   e.ultimateCharged = false; e.ultimateCooldown = 0; (e as any).defeatHandled = false; e.isPhase2 = false; (e as any).phase2DialogueShown = false;
+  // 2026/12/06 追加(宝箱見直し Phase 3): もちもちお守りの「ねばり」フラグも戻す
+  (e as any).boundSticky = false;
 }
 window.resetEnemyBattleStatus = resetEnemyBattleStatus;
 
@@ -1441,6 +1443,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
   // 捕獲時の豆知識の保留も同様に新しい戦闘のたびリセットする (2026/12/02 追加)
   if (typeof pendingCaptureKnowledge !== 'undefined') pendingCaptureKnowledge.length = 0;
+  // 2026/12/06 追加(宝箱見直し Phase 3): 戦闘ドロップの表示行も同様にリセットする
+  if (typeof pendingBattleDrops !== 'undefined') pendingBattleDrops.length = 0;
   // 2026/12/04 追加: 豆知識を積んだ種族名の控えと、前戦闘のリザルトで見せた種族の控えも戻す
   if (typeof pendingCaptureKnowledgeNames !== 'undefined') pendingCaptureKnowledgeNames.length = 0;
   (window as any).lastBattleKnowledgeShownNames = [];
@@ -2108,6 +2112,22 @@ function showBattleVictoryResults(onDone: () => void): void {
     }
   }
 
+  // 2026/12/06 追加(宝箱見直し Phase 3): 戦闘ドロップ (雑魚専用装備) の表示。
+  // 撃破ドロップ・捕獲時の所持どちらも pendingBattleDrops に積まれている。1行ずつ出して消費する。
+  const dropsEl = document.getElementById('battle-victory-drops');
+  const dropLines = (typeof pendingBattleDrops !== 'undefined') ? pendingBattleDrops.slice() : [];
+  if (typeof pendingBattleDrops !== 'undefined') pendingBattleDrops.length = 0;
+  if (dropsEl) {
+    if (dropLines.length > 0) {
+      dropsEl.innerHTML = dropLines.map((line: string) =>
+        `<div class="battle-victory-drop-line">${escapeHtml(line)}</div>`).join('');
+      dropsEl.style.display = 'block';
+    } else {
+      dropsEl.innerHTML = '';
+      dropsEl.style.display = 'none';
+    }
+  }
+
   const maxLv = typeof window.MAX_LEVEL === 'number' ? window.MAX_LEVEL : 50;
   const listEl = document.getElementById('battle-victory-party-list');
   if (listEl) {
@@ -2529,6 +2549,15 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 束縛されていたら反撃できない (からみつくツタ の効果)
   if (e.bound) {
     e.bound = false;
+    // 2026/12/06 追加(宝箱見直し Phase 3): もちもちお守りの「ねばり」。
+    // 足止めが付いたときに抽選済みのフラグがあれば、もう1行動ぶん足止めが続く。
+    if ((e as any).boundSticky) {
+      (e as any).boundSticky = false;
+      e.bound = true;
+      log(`${e.type.name} は もちもちに からみつかれて まだ うごけない！`);
+      await wait(500);
+      return;
+    }
     log(`${e.type.name} は からみつかれて うごけない！`);
     await wait(500);
     return;
@@ -2870,6 +2899,17 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     dmg = Math.round(dmg * (target.defBuffMult ?? 1));
     mitigatedByDefBuff = Math.max(0, before - dmg);
   }
+  // 2026/12/06 追加(宝箱見直し Phase 3): ハサミの勲章 (カニマンの専用装備)。
+  // 挑発している間だけ、受けるダメージを少し減らす。
+  let mitigatedByMedal = 0;
+  if (typeof getSignatureTauntDamageMult === 'function') {
+    const medalMult = getSignatureTauntDamageMult(target);
+    if (medalMult < 1) {
+      const before = dmg;
+      dmg = Math.max(1, Math.round(dmg * medalMult));
+      mitigatedByMedal = Math.max(0, before - dmg);
+    }
+  }
 
   let clothesGuard = false;
   if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
@@ -2884,6 +2924,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (mitigatedByDefend > 0) window.skillLogMitigation(target.name, mitigatedByDefend, 'ぼうぎょ');
     if (mitigatedByDefBuff > 0) window.skillLogMitigation(target.name, mitigatedByDefBuff, '防御バフ');
     if (mitigatedByClothes > 0) window.skillLogMitigation(target.name, mitigatedByClothes, '★5服');
+    if (mitigatedByMedal > 0) window.skillLogMitigation(target.name, mitigatedByMedal, 'ハサミの勲章');
   }
 
   // 2026/10/08 追加: 敵の通常こうげきにはテキストが一切無く、何をされたか分からなかった
@@ -3382,6 +3423,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     let mitigatedByDefend = 0;
     let mitigatedByDefBuff = 0;
     let mitigatedByClothes = 0;
+    let mitigatedByMedal = 0;
     // 2026/09/08 追加: trueDamage(ごうもうクラッシュ系)は「ぼうぎょ」もdefBuffも無視して押し潰す
     if (e.type.ultimateEffect !== 'trueDamage') {
       if (target.defending) {
@@ -3394,6 +3436,16 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         const before = dmg;
         dmg = Math.round(dmg * (target.defBuffMult ?? 1));
         mitigatedByDefBuff = Math.max(0, before - dmg);
+      }
+      // 2026/12/06 追加(宝箱見直し Phase 3): ハサミの勲章 (挑発中の被ダメージ軽減)。
+      // trueDamage はぼうぎょ・防御バフと同じく無視する側にそろえる。
+      if (typeof getSignatureTauntDamageMult === 'function') {
+        const medalMult = getSignatureTauntDamageMult(target);
+        if (medalMult < 1) {
+          const before = dmg;
+          dmg = Math.max(1, Math.round(dmg * medalMult));
+          mitigatedByMedal = Math.max(0, before - dmg);
+        }
       }
     }
 
@@ -3410,6 +3462,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       if (mitigatedByDefend > 0) window.skillLogMitigation(target.name, mitigatedByDefend, 'ぼうぎょ');
       if (mitigatedByDefBuff > 0) window.skillLogMitigation(target.name, mitigatedByDefBuff, '防御バフ');
       if (mitigatedByClothes > 0) window.skillLogMitigation(target.name, mitigatedByClothes, '★5服');
+      if (mitigatedByMedal > 0) window.skillLogMitigation(target.name, mitigatedByMedal, 'ハサミの勲章');
     }
 
     target.hp = Math.max(0, target.hp - dmg);
@@ -3490,6 +3543,11 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
           const before = followDmg;
           followDmg = Math.round(followDmg * (target.defBuffMult ?? 1));
           followMitigatedByDefBuff = Math.max(0, before - followDmg);
+        }
+        // 2026/12/06 追加(宝箱見直し Phase 3): 追撃にもハサミの勲章 (挑発中の軽減) を入れる (本撃と同じ)
+        if (typeof getSignatureTauntDamageMult === 'function') {
+          const medalMult = getSignatureTauntDamageMult(target);
+          if (medalMult < 1) followDmg = Math.max(1, Math.round(followDmg * medalMult));
         }
         // 2026/12/03 修正(第1周QA): 追撃にも★5服のガードを入れる(本撃と同じ)。
         let followClothesGuard = false;

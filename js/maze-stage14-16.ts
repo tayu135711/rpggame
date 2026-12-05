@@ -155,8 +155,8 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     villageWall: 0xc47a42, villageFloor: 0xf1d09b,
     wall: 0xb8693d, floor: 0xf0c47a, bossWall: 0x8f4d31, bossFloor: 0xe3a15e,
     glow: 0xffe09b, rock: 0x98704c,
-    introGuide: 'おかし工房の市場：甘い香りの奥へ進もう',
-    floorGuide: 'お菓子工房：赤い噴出口から周期的に熱風が吹く。市場の屋台では買い物ができる',
+    introGuide: 'おかし工房の市場：屋台で客をさばこう',
+    floorGuide: 'お菓子工房：屋台ラッシュで客をさばいてから、大窯の元帥へ',
     bossGuide: '工房の大窯：ねむたげフランスパン元帥に挑もう',
     gateLabel: '工房の大窯へ すすみますか？',
     gateDesc: '焼きたての香りを守る フランスパン元帥が いる場所だ',
@@ -175,7 +175,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x31506b, floor: 0x182b42, bossWall: 0x203a5b, bossFloor: 0x0d1b31,
     glow: 0x63d9ff, rock: 0x476582,
     introGuide: '星くず宇宙ステーション：中央管制室を目指そう',
-    floorGuide: '宇宙ステーション：光る輪の近くでは重力に引かれて回る。渦の上のカプセルは、渦に乗っている間だけ開けられる',
+    floorGuide: '宇宙ステーション：渦に乗って星くずカプセルを集めると、管制室が開く',
     bossGuide: '中央管制室：冷凍庫の番人に立ちむかおう',
     gateLabel: '中央管制室へ すすみますか？',
     gateDesc: 'ステーションの冷凍庫を守る 番人がいる場所だ',
@@ -334,6 +334,8 @@ function disposeLateStageEventMechanic(): void {
   lateStageMechanicWasActive = false;
   lateStageMechanicWasInside = false;
   clearWarehouse102Belts();
+  clearMarket103Rush();
+  clearStation104Capsules();
   clearLateStageInteractables();
 }
 
@@ -356,7 +358,9 @@ function configureLateStageEventMechanic(
   if (stageNo === 102) {
     // 2026/12/04 変更(102棚卸しベルト): 円形ゾーン2つをやめ、通路に沿ったベルトレーン+荷物にする
     setupWarehouse102Belts(grid, cols, rows, reserved);
-  } else if (stageNo === 103 || stageNo === 104) {
+  } else if (stageNo === 104) {
+    // 2026/12/06 変更(曜日イベント Phase 4): 重力の渦は2つ→最大4つに増やし、
+    // 星くずカプセル集めの舞台を厚くした(setupStarCapsule が渦の上にカプセルを置く)。
     const candidates: { r: number; c: number; x: number; z: number }[] = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -374,7 +378,7 @@ function configureLateStageEventMechanic(
       return db - da;
     });
     const selected: typeof candidates = [];
-    while (candidates.length && selected.length < 2) {
+    while (candidates.length && selected.length < 4) {
       const candidate = candidates.shift()!;
       if (selected.every((other) => Math.hypot(candidate.x - other.x, candidate.z - other.z) >= CELL * 2)) {
         selected.push(candidate);
@@ -382,10 +386,13 @@ function configureLateStageEventMechanic(
       }
     }
     lateStageDriftZones = selected.map((cell) => {
-      const color = stageNo === 103 ? 0xff542e : 0x7deaff;
-      lateStageMechanicMarkers.push(createLateStageMechanicMarker(cell.x, cell.z, color));
+      lateStageMechanicMarkers.push(createLateStageMechanicMarker(cell.x, cell.z, 0x7deaff));
       return { x: cell.x, z: cell.z };
     });
+  } else if (stageNo === 103) {
+    // 2026/12/06 変更(曜日イベント Phase 4): 熱風の噴出口は廃止した(「移動の邪魔」が
+    // 主役になるのをやめ、屋台ラッシュを主役にするため)。ドリフトゾーンは置かない。
+    // calculateLateStageEventDrift の103の計算自体は残してある(単体テストの対象)。
   } else if (stageNo === 101) {
     // 2026/12/04 変更(海賊ステージ作り替え): 安全地帯は甲板のマスト2本と荷物台の陰。
     // 輪のマーカーを置いて「ここなら流されない」を見えるようにする。
@@ -408,7 +415,10 @@ function updateLateStageEventMechanic(dt: number): void {
   lateStageMechanicElapsedMs += Math.max(0, dt) * 1000;
   const playerRef = (window as any).player;
   const inside = !!playerRef && lateStageDriftZones.some((zone) => Math.hypot(playerRef.position.x - zone.x, playerRef.position.z - zone.z) <= 3.2);
-  if (lateStageMechanicNo === 101 || lateStageMechanicNo === 103) {
+  // 2026/12/06 変更(曜日イベント Phase 4): 103の熱風は廃止したので、噴出の予告・
+  // 噴出トーストは「ゾーンが置かれているとき」だけ出す(現行の103ではゾーン無し)。
+  if ((lateStageMechanicNo === 101 || lateStageMechanicNo === 103)
+    && (lateStageMechanicNo !== 103 || lateStageDriftZones.length > 0)) {
     const period = lateStageMechanicNo === 101 ? 24000 : 14000;
     const phase = lateStageMechanicElapsedMs % period;
     const warning = lateStageMechanicNo === 101 ? phase >= 11000 && phase < 14000 : phase >= 4600 && phase < 7200;
@@ -440,6 +450,10 @@ function updateLateStageEventMechanic(dt: number): void {
   if (lateStageMechanicNo === 101) updateShip101(dt);
   // 2026/12/04 追加(102棚卸しベルト): 荷物の移動と矢印の流れ。調べる判定より先に位置を同期する。
   if (lateStageMechanicNo === 102) updateWarehouse102Belts(dt);
+  // 2026/12/06 追加(曜日イベント Phase 4): 市場103の屋台ラッシュと、
+  // ステーション104のカプセル集めの時計を進める。
+  if (lateStageMechanicNo === 103) updateMarket103Rush(dt);
+  if (lateStageMechanicNo === 104) updateStation104Capsules(dt);
   updateLateStageInteractables(dt);
 }
 
@@ -464,6 +478,11 @@ function updateLateStageEventMechanic(dt: number): void {
      価格は島のどうぐやと同じ定数(POTION_PRICE等)を使い、交渉成功でそのフロアの間だけ半額。
    ・104 星くずカプセル: 重力の渦(半径3.2)の上に浮かぶ補給カプセル。渦の範囲内に
      いる間だけ調べられる=「渦に乗って高台(空中)の宝箱に届く」ギミック。1フロア1回。
+
+   2026/12/06 変更(曜日イベント Phase 4): 103は「屋台ラッシュ」(客の栄養の注文に
+   応える時間制プレイ)が主役になり、屋台はその入口を兼ねる(買い物はラッシュ後に開く)。
+   104は「カプセル集め」が主役になり、カプセルは複数(渦の数+α)・制限時間つき・
+   規定数集めると管制室が開く形に作り替えた。どちらの詳細も各セクションの頭に書く。
 --------------------------------------------------------- */
 interface LateStageInteractable {
   x: number; z: number; radius: number;
@@ -545,46 +564,314 @@ function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<s
   vendor.position.set(x, 0, z - 0.55);
   scene.add(vendor);
   stageDecorations.push(vendor);
-  registerLateStageInteractable({
+  // 2026/12/06 変更(曜日イベント Phase 4): 屋台はまず「屋台ラッシュ」の入口になり、
+  // ラッシュが終わったあとは従来どおり買い物の屋台として開く。
+  const stallInteract: LateStageInteractable = {
     x, z, radius: 1.9,
-    hint: `${interactPressLabel()} 屋台で かいもの`,
-    onUse: () => openMarketStallIntro(),
-  });
+    hint: `${interactPressLabel()} 屋台で 屋台ラッシュをはじめる`,
+    onUse: () => {
+      if (market103Rush.state === 'done') openMarketStallIntro();
+      else openMarket103RushIntro();
+    },
+  };
+  marketStallInteract = stallInteract;
+  registerLateStageInteractable(stallInteract);
+  refreshMarket103RushGuide(true);
 }
 
-/** 104: 重力の渦(1つ目)の上に、浮かぶ星くずカプセルを置く */
-function setupStarCapsule(): void {
-  const zone = lateStageDriftZones[0];
-  if (!zone) return;
-  const capsule = buildStarCapsuleProp();
-  capsule.position.set(zone.x, 1.7, zone.z);
-  scene.add(capsule);
-  stageDecorations.push(capsule);
-  const it: LateStageInteractable = {
-    x: zone.x, z: zone.z, radius: 3.2,
-    hint: `${interactPressLabel()} カプセルを あける`,
-    mesh: capsule, baseY: 1.7,
-    onUse: () => {},
-  };
-  it.onUse = () => {
-    it.done = true;
-    if (capsule.parent) capsule.parent.remove(capsule);
-    coins += 150;
-    if (typeof consumables !== 'undefined') { consumables.potion++; consumables.mpPotion++; }
-    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-    if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
-    if (typeof window.showDialogue === 'function') {
-      window.showDialogue([
-        { name: '星くずカプセル', text: '重力の渦に乗って、浮かぶカプセルに手が届いた！' },
-        { name: '星くずカプセル', text: '中身: コイン 150まい / きずぐすり 1こ / MPのくすり 1こ' },
-      ]);
-    } else if (typeof window.showToast === 'function') {
-      window.showToast('カプセルを開けた！ コイン+150、きずぐすり+1、MPのくすり+1');
-    }
-    if (typeof saveGame === 'function') saveGame(false);
-  };
-  registerLateStageInteractable(it);
+/* ---------------------------------------------------------
+   104「星くず宇宙ステーション」のカプセル集め (2026/12/06 変更・曜日イベント Phase 4)
+   日曜だけ開く週の締め枠。「集める」を主役に、旧来の「渦の上のカプセル1個」を
+   時間制の収集プレイに作り替えた(設計案 event-stages-v2-proposal 2.5)。
+   ・重力の渦は最大4つ(configureLateStageEventMechanic)。カプセルは渦の上に
+     1つずつ+最初の2つの渦にもう1つずつ(合計は渦の数+2、最大6個)。
+   ・入口の管制コンソールで計測開始(制限時間240秒)。渦に乗りながらカプセルを
+     規定数(最大5つ)集めると、中央管制室(ボス)の扉が開く(station104GateBlocked)。
+   ・時間切れでも集めたカプセルは残り、コンソールで何度でも再計測できる(詰まない)。
+     ベストタイムの記録は「最初の計測で規定数に届いたとき」だけ付ける。
+   ・カプセルの中身は小さく抑えた(コイン80。3つ目で きずぐすり、規定数到達で
+     MPのくすり)。状態はフロア内だけに持ち、セーブに入れるのはベストタイムだけ。
+--------------------------------------------------------- */
+const STATION104_CAPSULE_TIME = 240;      // カプセル集めの制限時間(秒)
+const STATION104_CAPSULE_GOAL_MAX = 5;    // 集める規定数の上限(カプセル総数が少ない地形では総数に合わせる)
+const STATION104_CAPSULE_COINS = 80;      // カプセル1つのコイン
+
+interface Station104Capsule {
+  x: number; z: number;
+  taken: boolean;
+  interact: LateStageInteractable | null;
 }
+type Station104State = 'idle' | 'running' | 'done';
+interface Station104Run {
+  state: Station104State;
+  timeLeft: number;
+  elapsed: number;      // 計測開始からの経過(記録用。ポーズ中は進まない)
+  collected: number;
+  total: number;
+  goal: number;
+  attempts: number;     // このフロアで計測を始めた回数(ベストタイムは初回だけ)
+  lastGuideSecond: number;
+}
+function freshStation104Run(): Station104Run {
+  return { state: 'idle', timeLeft: 0, elapsed: 0, collected: 0, total: 0, goal: 0, attempts: 0, lastGuideSecond: -1 };
+}
+let station104Capsules: Station104Capsule[] = [];
+let station104Run: Station104Run = freshStation104Run();
+let station104ConsoleInteract: LateStageInteractable | null = null;
+
+function clearStation104Capsules(): void {
+  station104Capsules = [];
+  station104Run = freshStation104Run();
+  station104ConsoleInteract = null;
+}
+
+function station104Sfx(name: string): void {
+  const sfx = (window as any).SFX;
+  if (sfx && typeof sfx[name] === 'function') sfx[name]();
+}
+
+/** 104: 渦の上に星くずカプセルを並べ、入口に管制コンソールを置く */
+function setupStarCapsule(): void {
+  clearStation104Capsules();
+  const zones = lateStageDriftZones;
+  if (!zones.length) {
+    // 渦を置けない地形ではカプセル集めを行わず、管制室へ直行できるようにする(予備)
+    station104Run.state = 'done';
+    refreshStation104Guide(true);
+    return;
+  }
+  const spots: { x: number; z: number }[] = [];
+  zones.forEach((zone) => spots.push({ x: zone.x, z: zone.z }));
+  zones.slice(0, 2).forEach((zone) => spots.push({ x: zone.x + 1.6, z: zone.z + 1.1 }));
+  station104Run.total = spots.length;
+  station104Run.goal = Math.min(STATION104_CAPSULE_GOAL_MAX, spots.length);
+  for (const spot of spots) {
+    const capsuleMesh = buildStarCapsuleProp();
+    capsuleMesh.position.set(spot.x, 1.7, spot.z);
+    scene.add(capsuleMesh);
+    stageDecorations.push(capsuleMesh);
+    const cap: Station104Capsule = { x: spot.x, z: spot.z, taken: false, interact: null };
+    const it: LateStageInteractable = {
+      x: spot.x, z: spot.z, radius: 3.2,
+      hint: `${interactPressLabel()} カプセルを あける`,
+      mesh: capsuleMesh, baseY: 1.7,
+      onUse: () => collectStation104Capsule(cap),
+    };
+    cap.interact = it;
+    station104Capsules.push(cap);
+    registerLateStageInteractable(it);
+  }
+  // 管制コンソールを入口のそばに置く(計測はここから始める。102の開始ベルと同じ流儀)
+  const startWX = cellToWorldX(0), startWZ = cellToWorldZ(0);
+  const consoleMesh = buildStation104ConsoleMesh();
+  consoleMesh.position.set(startWX + 1.7, 0, startWZ + 1.9);
+  scene.add(consoleMesh);
+  stageDecorations.push(consoleMesh);
+  const consoleInteract: LateStageInteractable = {
+    x: startWX + 1.7, z: startWZ + 1.9, radius: 2.2,
+    hint: `${interactPressLabel()} コンソールで カプセル集め開始`,
+    onUse: () => startStation104Run(),
+  };
+  station104ConsoleInteract = consoleInteract;
+  registerLateStageInteractable(consoleInteract);
+  refreshStation104Guide(true);
+}
+
+/** 管制コンソールの見た目(台+光る画面) */
+function buildStation104ConsoleMesh(): any {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 1.05, 0.55),
+    new THREE.MeshStandardMaterial({ color: 0x2c4a6e, flatShading: true, roughness: 0.6, metalness: 0.3 }),
+  );
+  body.position.y = 0.52;
+  body.castShadow = true;
+  g.add(body);
+  const screen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.66, 0.44, 0.06),
+    new THREE.MeshBasicMaterial({ color: 0x63d9ff }),
+  );
+  screen.position.set(0, 0.78, 0.3);
+  screen.rotation.x = -0.35;
+  g.add(screen);
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffe066 }),
+  );
+  lamp.position.set(0.3, 1.14, 0);
+  g.add(lamp);
+  return g;
+}
+
+/** ガイド表示: 計測中は残り時間と収集数、完了後は管制室への案内 */
+function refreshStation104Guide(force: boolean): void {
+  const run = station104Run;
+  if (run.state === 'running') {
+    const sec = Math.max(0, Math.ceil(run.timeLeft));
+    if (!force && sec === run.lastGuideSecond) return;
+    run.lastGuideSecond = sec;
+    const mm = Math.floor(sec / 60);
+    const ss = String(sec % 60).padStart(2, '0');
+    setLateStageGuide(`カプセル集め！ のこり ${mm}:${ss} ／ 集めた ${run.collected}/${run.goal}つ（渦に乗って あけよう）`);
+  } else if (run.state === 'done') {
+    setLateStageGuide('宇宙ステーション：管制室が開いた！ 冷凍庫の番人が待っている');
+  } else {
+    setLateStageGuide('宇宙ステーション：入口のコンソールで カプセル集めをはじめよう');
+  }
+}
+
+/** コンソールを調べたとき: ルールを1行だけ伝えて計測開始 */
+function startStation104Run(): void {
+  if (station104Run.state !== 'idle') return;
+  const begin = () => {
+    if (station104Run.state !== 'idle') return;
+    station104Run.state = 'running';
+    station104Run.attempts++;
+    station104Run.timeLeft = STATION104_CAPSULE_TIME;
+    station104Run.elapsed = 0;
+    station104Run.lastGuideSecond = -1;
+    if (station104ConsoleInteract) station104ConsoleInteract.done = true;
+    refreshStation104Guide(true);
+    station104Sfx('goldChest');
+  };
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue([
+      { name: '管制コンソール', text: 'ピピッ！ 星くずカプセルの回収をはじめます' },
+      { name: '管制コンソール', text: `重力の渦に乗って、カプセルを ${station104Run.goal}つ 集めてください。制限時間は ${Math.floor(STATION104_CAPSULE_TIME / 60)}分です` },
+    ], begin);
+  } else {
+    begin();
+  }
+}
+
+/** カプセルを開ける。計測中だけ数え、規定数で管制室が開く */
+function collectStation104Capsule(cap: Station104Capsule): void {
+  if (cap.taken) return;
+  const run = station104Run;
+  if (run.state !== 'running') {
+    if (typeof window.showToast === 'function') {
+      window.showToast('カプセルは計測中だけ開けられる。入口のコンソールで はじめよう');
+    }
+    return;
+  }
+  cap.taken = true;
+  if (cap.interact) {
+    cap.interact.done = true;
+    const mesh = cap.interact.mesh;
+    if (mesh && mesh.parent) mesh.parent.remove(mesh);
+  }
+  run.collected++;
+  coins += STATION104_CAPSULE_COINS;
+  let extra = '';
+  if (run.collected === 3 && typeof consumables !== 'undefined') {
+    consumables.potion++;
+    extra = ' / きずぐすり+1';
+  }
+  if (run.collected >= run.goal && typeof consumables !== 'undefined') {
+    consumables.mpPotion++;
+    extra += ' / MPのくすり+1';
+  }
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  station104Sfx('coin');
+  if (typeof window.showToast === 'function') {
+    window.showToast(`星くずカプセルを開けた！ コイン+${STATION104_CAPSULE_COINS}${extra}（${run.collected}/${run.goal}つ）`);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  refreshStation104Guide(true);
+  if (run.collected >= run.goal) finishStation104Run();
+}
+
+/** カプセル集めの時計が止まる場面(会話・確認・戦闘の間) */
+function station104Paused(): boolean {
+  if (typeof (window as any).dialogueOpen !== 'undefined' && (window as any).dialogueOpen) return true;
+  if (typeof (window as any).confirmDialogOpen !== 'undefined' && (window as any).confirmDialogOpen) return true;
+  if ((window as any).battleState) return true;
+  return false;
+}
+
+function updateStation104Capsules(dt: number): void {
+  const run = station104Run;
+  if (run.state !== 'running' || station104Paused()) return;
+  run.timeLeft -= dt;
+  run.elapsed += dt;
+  refreshStation104Guide(false);
+  if (run.timeLeft <= 0) expireStation104Run();
+}
+
+/** 時間切れ: 集めたカプセルは残し、コンソールで再計測できる(詰まないための受け皿) */
+function expireStation104Run(): void {
+  const run = station104Run;
+  if (run.state !== 'running') return;
+  run.state = 'idle';
+  run.timeLeft = 0;
+  if (station104ConsoleInteract) station104ConsoleInteract.done = false;
+  refreshStation104Guide(true);
+  const lines = [
+    { name: '管制コンソール', text: `時間切れ！ 集めた ${run.collected}つは そのまま残っているよ` },
+    { name: '管制コンソール', text: 'コンソールでもう一度はかれるから、あせらず集めよう' },
+  ];
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue(lines);
+  } else if (typeof window.showToast === 'function') {
+    window.showToast(lines[0]!.text);
+  }
+}
+
+/** 規定数に届いた: 記録(初回の計測だけ)を残し、管制室の扉を開く */
+function finishStation104Run(): void {
+  const run = station104Run;
+  if (run.state !== 'running') return;
+  run.state = 'done';
+  run.timeLeft = 0;
+  station104Sfx('goldChest');
+  const seconds = Math.max(1, Math.round(run.elapsed));
+  const mm = Math.floor(seconds / 60);
+  const ss = String(seconds % 60).padStart(2, '0');
+  let bestLine = '';
+  if (run.attempts === 1 && typeof (window as any).recordStationCapsuleResult === 'function') {
+    const rec = (window as any).recordStationCapsuleResult(seconds);
+    if (rec.isNewBest) bestLine = `ベストタイム更新！（${mm}:${ss}）`;
+    else if (rec.best > 0) {
+      const bm = Math.floor(rec.best / 60);
+      const bs = String(rec.best % 60).padStart(2, '0');
+      bestLine = `ベストタイムは ${bm}:${bs}`;
+    }
+  }
+  refreshStation104Guide(true);
+  const lines: { name: string; text: string }[] = [
+    { name: '管制コンソール', text: `回収完了！ カプセル ${run.goal}つを ${mm}:${ss} で集めきった` },
+  ];
+  if (bestLine) lines.push({ name: '管制コンソール', text: bestLine });
+  lines.push({ name: '管制コンソール', text: '中央管制室の扉が開きました。冷凍庫の番人が待っています' });
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue(lines);
+  } else if (typeof window.showToast === 'function') {
+    window.showToast(lines[0]!.text);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/**
+ * 104: カプセル集めが終わるまで、中央管制室(ボス)の扉は開かない(main.ts の
+ * ゲート判定から呼ばれる。102の warehouse102GateBlocked と同じ扱い)。
+ */
+function station104GateBlocked(): boolean {
+  if (currentStageNo !== 104 || currentMapMode !== 'stage') return false;
+  if (station104Run.state === 'done') return false;
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue(station104Run.state === 'running'
+      ? [
+        '管制室の扉には「カプセル回収中は ロックされます」と表示されている。',
+        { name: 'あなた', text: `計測の途中だ。カプセルを あと${Math.max(0, station104Run.goal - station104Run.collected)}つ 集めよう！` },
+      ]
+      : [
+        '管制室の扉には「カプセル回収中は ロックされます」と表示されている。',
+        { name: 'あなた', text: '先に カプセル集めを 終わらせよう。入口のコンソールで 計測が始まるよ。' },
+      ]);
+  }
+  return true;
+}
+(window as any).station104GateBlocked = station104GateBlocked;
 
 /* ---------------------------------------------------------
    102「忘れられた倉庫」の棚卸しベルト → 棚卸しラッシュ
@@ -1293,6 +1580,9 @@ function closeMarketStallModal(): void {
   const modal = document.getElementById('market-stall-modal');
   if (modal) modal.style.display = 'none';
   marketStallOpen = false;
+  // 2026/12/06 追加(曜日イベント Phase 4): 屋台ラッシュの途中で閉じたら、
+  // 報酬なしで中断する(状態が「開いたまま走り続ける」ことのないように)。
+  if (market103Rush.state === 'running') abortMarket103Rush();
 }
 (window as any).closeMarketStallModal = closeMarketStallModal;
 
@@ -1339,6 +1629,418 @@ function answerMarketStallQuiz(btn: HTMLElement): void {
   renderMarketStallModal();
 }
 (window as any).answerMarketStallQuiz = answerMarketStallQuiz;
+
+/* ---------------------------------------------------------
+   市場デー「屋台ラッシュ」(2026/12/06 追加・曜日イベント Phase 4)
+   設計案 event-stages-v2-proposal 2.4。水・土・日の市場デーの中身として、
+   103 の屋台を「客の注文に応える時間制プレイ」に作り替えた。
+   ・屋台で開始。制限時間180秒の間、客が次々に来る。注文は栄養のお題
+     (「タンパク質がほしい！」など)で、並んだ3品から合うものを選んで渡す。
+     品物の栄養は stomach.ts の割り当て(getNutrientOfMonsterName)と一致させる
+     (学習の反復になる。テストでも照合する)。
+   ・正解が続くとコンボで売上が伸びる。間違えるとコンボが切れる。
+   ・途中で1回だけ、豆知識クイズの値引き交渉(既存の getRandomQuizQuestion)を
+     挟む。正解すると「客足アップ」(応対の間隔が短くなり、売上が2割増し)。
+   ・熱風ギミックは廃止した(configureLateStageEventMechanic で 103 にゾーンを
+     置かない)。ラッシュが終わるまで大窯(ボス)の扉は開かない
+     (market103GateBlocked)。終わったあとの屋台は、従来どおり買い物ができる。
+   ・報酬は参加ボーナス(コイン300)+ランクボーナスのみ(売上の額そのものは
+     払わない。無限稼ぎにならない形は 102 の棚卸しラッシュと同じ)。
+     状態はフロア内だけに持ち、セーブに入れるのはベスト売上だけ。
+--------------------------------------------------------- */
+const MARKET103_RUSH_DURATION = 180;          // ラッシュの制限時間(秒)
+const MARKET103_SALE_BASE = 80;               // 1回の正解の売上
+const MARKET103_COMBO_BONUS_PER = 8;          // コンボ1つぶんの売上ボーナス
+const MARKET103_COMBO_BONUS_CAP = 10;         // コンボボーナスが伸びる上限
+const MARKET103_HAGGLE_AFTER = 6;             // 何人さばいたら値引き交渉の客が来るか
+const MARKET103_FEEDBACK_SEC = 0.85;          // 応対の結果を見せる間隔(秒)
+const MARKET103_FEEDBACK_SEC_BOOST = 0.5;     // 客足アップ中の間隔
+
+type Market103Nutrient = 'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral';
+interface Market103MenuItem { name: string; source: string; nutrient: Market103Nutrient }
+/** 屋台の品ぞろえ。source は stomach.ts の主な栄養の割り当て名(実行時に照合する) */
+const MARKET103_MENU: Market103MenuItem[] = [
+  { name: 'さけにぎり', source: 'さけにぎり坊や', nutrient: 'protein' },
+  { name: 'からあげ', source: 'からあげ番長', nutrient: 'protein' },
+  { name: 'ハンバーグ', source: 'ハンバーグ小僧', nutrient: 'protein' },
+  { name: 'するめん', source: 'するめん', nutrient: 'protein' },
+  { name: 'クロワッサン', source: 'くるくるクロワッサン', nutrient: 'carb' },
+  { name: 'メロンパン', source: 'メロンパンぼうや', nutrient: 'carb' },
+  { name: 'あんぱん', source: 'あんぱん地蔵', nutrient: 'carb' },
+  { name: 'キャンディ', source: 'キャンディツイスト', nutrient: 'carb' },
+  { name: 'チョコ', source: 'チョコドロップ', nutrient: 'fat' },
+  { name: 'ドーナツ', source: 'ドーナツリング', nutrient: 'fat' },
+  { name: 'シュークリーム', source: 'シュークリームぼうず', nutrient: 'fat' },
+  { name: 'ソフトクリーム', source: 'ソフトクリームスライム', nutrient: 'fat' },
+  { name: '梅干し', source: '梅干しの精', nutrient: 'vitamin' },
+  { name: '干し柿', source: '干し柿ゴーレム', nutrient: 'vitamin' },
+  { name: 'ぶどう', source: 'ぶどう妖精トリオ', nutrient: 'vitamin' },
+  { name: 'えびフライ', source: 'えびフライ兵士', nutrient: 'mineral' },
+  { name: 'いくら', source: 'いくらの大群', nutrient: 'mineral' },
+  { name: 'うに', source: 'うに大王', nutrient: 'mineral' },
+];
+const MARKET103_NUTRIENT_ORDER: Market103Nutrient[] = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
+const MARKET103_REQUEST_LINES: Record<Market103Nutrient, string> = {
+  protein: 'タンパク質が ほしい！ 力がつくものを ちょうだい',
+  carb: '炭水化物が ほしい！ おなかに たまるものが いいな',
+  fat: '脂質が ほしい！ こってり甘いもの、ある？',
+  vitamin: 'ビタミンが ほしい！ さっぱりしたものを ちょうだい',
+  mineral: 'ミネラルが ほしい！ 海の幸が 食べたいな',
+};
+const MARKET103_CUSTOMER_LABELS = ['旅のひと', '村のこども', 'くいしんぼう', '行商人', 'お散歩中の精', '船のり', 'お菓子好きの村人'];
+
+/** 品物の栄養を stomach.ts の割り当てで引く(無ければ品ぞろえ表の値を使う) */
+function market103ItemNutrient(item: Market103MenuItem): Market103Nutrient {
+  const fn = (window as any).getNutrientOfMonsterName;
+  const n = typeof fn === 'function' ? fn(item.source) : null;
+  return (n as Market103Nutrient) || item.nutrient;
+}
+
+interface Market103Customer {
+  label: string;
+  nutrient: Market103Nutrient;
+  items: Market103MenuItem[];
+}
+type Market103RushState = 'idle' | 'running' | 'done';
+interface Market103Rush {
+  state: Market103RushState;
+  timeLeft: number;
+  sales: number;
+  combo: number;
+  bestCombo: number;
+  served: number;       // 応対した客の数(値引き交渉の客も含む)
+  correct: number;
+  phase: 'choice' | 'feedback';
+  phaseTimer: number;
+  current: Market103Customer | null;
+  quiz: any | null;     // 出題中の豆知識クイズ(値引き交渉の客)
+  haggleUsed: boolean;
+  crowdBoost: boolean;  // 値引き交渉に成功して客足が増えている
+  feedback: string;
+  lastGuideSecond: number;
+  lastRenderSecond: number;
+}
+function freshMarket103Rush(): Market103Rush {
+  return {
+    state: 'idle', timeLeft: 0, sales: 0, combo: 0, bestCombo: 0,
+    served: 0, correct: 0, phase: 'choice', phaseTimer: 0,
+    current: null, quiz: null, haggleUsed: false, crowdBoost: false,
+    feedback: '', lastGuideSecond: -1, lastRenderSecond: -1,
+  };
+}
+let market103Rush: Market103Rush = freshMarket103Rush();
+let marketStallInteract: LateStageInteractable | null = null;
+
+function clearMarket103Rush(): void {
+  if (market103Rush.state === 'running') {
+    const modal = document.getElementById('market-stall-modal');
+    if (modal) modal.style.display = 'none';
+    marketStallOpen = false;
+    market103SetDialogueOpen(false);
+  }
+  market103Rush = freshMarket103Rush();
+  marketStallInteract = null;
+}
+
+function market103SetDialogueOpen(open: boolean): void {
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = open;
+  (window as any).dialogueOpen = open;
+}
+
+function market103Sfx(name: string): void {
+  const sfx = (window as any).SFX;
+  if (sfx && typeof sfx[name] === 'function') sfx[name]();
+}
+
+/** ガイド表示と屋台のヒントを、ラッシュの状態に合わせて更新する */
+function refreshMarket103RushGuide(force: boolean): void {
+  const rush = market103Rush;
+  if (marketStallInteract) {
+    marketStallInteract.hint = rush.state === 'done'
+      ? `${interactPressLabel()} 屋台で かいもの`
+      : `${interactPressLabel()} 屋台で 屋台ラッシュをはじめる`;
+  }
+  if (rush.state === 'running') {
+    const sec = Math.max(0, Math.ceil(rush.timeLeft));
+    if (!force && sec === rush.lastGuideSecond) return;
+    rush.lastGuideSecond = sec;
+    const mm = Math.floor(sec / 60);
+    const ss = String(sec % 60).padStart(2, '0');
+    setLateStageGuide(`屋台ラッシュ！ のこり ${mm}:${ss} ／ 売上 ${rush.sales}G（${rush.combo}れんぞく中）`);
+  } else if (rush.state === 'done') {
+    setLateStageGuide('市場：屋台ラッシュ完了！ 大窯で 元帥が待っている');
+  }
+}
+
+/** 屋台を調べたとき(ラッシュ前): ルールを2行だけ伝えてラッシュ開始 */
+function openMarket103RushIntro(): void {
+  if (market103Rush.state !== 'idle') return;
+  const begin = () => beginMarket103Rush();
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue([
+      { name: '屋台のマカロンの精', text: '今日は市場デー！ 「屋台ラッシュ」の時間だよ' },
+      { name: '屋台のマカロンの精', text: '客の注文（栄養）に合う品を渡そう。正解が続くとコンボで売上が伸びる。3分のあいだに、できるだけ売ってみて！' },
+    ], begin);
+  } else {
+    begin();
+  }
+}
+
+function beginMarket103Rush(): void {
+  if (market103Rush.state !== 'idle') return;
+  market103Rush.state = 'running';
+  market103Rush.timeLeft = MARKET103_RUSH_DURATION;
+  market103Rush.lastGuideSecond = -1;
+  market103Rush.lastRenderSecond = -1;
+  ensureMarketStallModal();
+  const modal = document.getElementById('market-stall-modal');
+  if (modal) modal.style.display = 'flex';
+  marketStallOpen = true;
+  market103SetDialogueOpen(true); // ラッシュ中はフィールドの入力・接触を止める(102の2択と同じ流儀)
+  nextMarket103Customer();
+  renderMarket103Rush();
+  refreshMarket103RushGuide(true);
+  market103Sfx('goldChest');
+}
+
+/** つぎの客を決める。規定数さばいたら、1回だけ値引き交渉の客が来る */
+function nextMarket103Customer(): void {
+  const rush = market103Rush;
+  rush.phase = 'choice';
+  rush.phaseTimer = 0;
+  if (!rush.haggleUsed && rush.served >= MARKET103_HAGGLE_AFTER) {
+    const quiz = typeof getRandomQuizQuestion === 'function' ? getRandomQuizQuestion() : null;
+    if (quiz) {
+      rush.quiz = quiz;
+      rush.current = null;
+      return;
+    }
+    rush.haggleUsed = true; // クイズが引けない環境では交渉自体を諦める(通常の客に進む)
+  }
+  rush.quiz = null;
+  const nutrient = MARKET103_NUTRIENT_ORDER[Math.floor(Math.random() * MARKET103_NUTRIENT_ORDER.length)]!;
+  const rightPool = MARKET103_MENU.filter((item) => market103ItemNutrient(item) === nutrient);
+  const wrongPool = MARKET103_MENU.filter((item) => market103ItemNutrient(item) !== nutrient);
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
+  const items: Market103MenuItem[] = [pick(rightPool)];
+  const wrongNutrients = new Set<Market103Nutrient>();
+  while (items.length < 3 && wrongPool.length) {
+    const candidate = pick(wrongPool);
+    const n = market103ItemNutrient(candidate);
+    if (items.includes(candidate) || wrongNutrients.has(n)) continue;
+    wrongNutrients.add(n);
+    items.push(candidate);
+  }
+  // 並びをシャッフルする(正解の位置が固定にならないように)
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j]!, items[i]!];
+  }
+  rush.current = {
+    label: pick(MARKET103_CUSTOMER_LABELS),
+    nutrient,
+    items,
+  };
+}
+
+/** ラッシュ中の屋台モーダルの中身(客の注文・品物のボタン・結果表示) */
+function renderMarket103Rush(): void {
+  const boxEl = document.getElementById('market-stall-box');
+  if (!boxEl) return;
+  const rush = market103Rush;
+  const sec = Math.max(0, Math.ceil(rush.timeLeft));
+  rush.lastRenderSecond = sec;
+  const mm = Math.floor(sec / 60);
+  const ss = String(sec % 60).padStart(2, '0');
+  let body = '';
+  if (rush.quiz) {
+    const q = rush.quiz;
+    body = `<p style="font-weight:700;">🧾 値引き交渉のお客さん！ クイズに正解すると 客足が増えるよ</p>` +
+      `<p style="font-weight:700;">${stallEscapeHtml(q.question)}</p>` +
+      q.options.map((opt: string, i: number) =>
+        `<button type="button" class="btn" style="display:block; width:100%; margin:4px 0;" onclick="answerMarket103RushQuiz(${i})">${stallEscapeHtml(opt)}</button>`).join('');
+  } else if (rush.phase === 'feedback') {
+    body = `<p style="font-weight:700; font-size:1.1em;">${stallEscapeHtml(rush.feedback)}</p>` +
+      '<p style="opacity:0.75;">つぎのお客さんが 来るよ…</p>';
+  } else if (rush.current) {
+    const c = rush.current;
+    body = `<p style="font-weight:700;">🧑 ${stallEscapeHtml(c.label)} の注文</p>` +
+      `<p style="font-size:1.1em;">「${stallEscapeHtml(MARKET103_REQUEST_LINES[c.nutrient])}」</p>` +
+      c.items.map((item, i) =>
+        `<button type="button" class="btn" style="display:block; width:100%; margin:4px 0;" onclick="serveMarket103Item(${i})">${stallEscapeHtml(item.name)} を渡す</button>`).join('');
+  }
+  boxEl.innerHTML =
+    '<h2 style="margin:0 0 6px;">屋台ラッシュ</h2>' +
+    `<p style="margin:0 0 8px;">のこり ${mm}:${ss}　/　売上 ${rush.sales}G　/　${rush.combo}れんぞく中${rush.crowdBoost ? '　/　客足アップ中！' : ''}</p>` +
+    body +
+    '<button type="button" class="btn" style="margin-top:12px;" onclick="closeMarketStallModal()">やめる（報酬なし）</button>';
+}
+
+/** 品物を渡す。正解は売上+コンボ、間違えるとコンボが切れる */
+function serveMarket103Item(idx: number): void {
+  const rush = market103Rush;
+  if (rush.state !== 'running' || rush.phase !== 'choice' || rush.quiz || !rush.current) return;
+  const item = rush.current.items[idx];
+  if (!item) return;
+  const actual = market103ItemNutrient(item);
+  rush.served++;
+  if (actual === rush.current.nutrient) {
+    rush.correct++;
+    const gained = Math.round(
+      (MARKET103_SALE_BASE + Math.min(rush.combo, MARKET103_COMBO_BONUS_CAP) * MARKET103_COMBO_BONUS_PER)
+      * (rush.crowdBoost ? 1.2 : 1),
+    );
+    rush.sales += gained;
+    rush.combo++;
+    rush.bestCombo = Math.max(rush.bestCombo, rush.combo);
+    rush.feedback = `⭕ ${item.name}を渡した！ +${gained}G（${rush.combo}れんぞく）`;
+    market103Sfx('pickup');
+  } else {
+    rush.combo = 0;
+    const names = (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES : null;
+    rush.feedback = `❌ ${item.name}は ${names ? names[actual] : actual} の品だった…。お客さんは帰ってしまった`;
+    market103Sfx('captureFail');
+  }
+  rush.phase = 'feedback';
+  rush.phaseTimer = rush.crowdBoost ? MARKET103_FEEDBACK_SEC_BOOST : MARKET103_FEEDBACK_SEC;
+  renderMarket103Rush();
+  refreshMarket103RushGuide(true);
+}
+(window as any).serveMarket103Item = serveMarket103Item;
+
+/** 値引き交渉のクイズに答える。正解で客足アップ(間隔短縮+売上2割増し) */
+function answerMarket103RushQuiz(idx: number): void {
+  const rush = market103Rush;
+  if (rush.state !== 'running' || !rush.quiz) return;
+  const q = rush.quiz;
+  const chosen = q.options[idx];
+  rush.haggleUsed = true;
+  rush.quiz = null;
+  rush.served++;
+  if (chosen === q.correctAnswer) {
+    rush.crowdBoost = true;
+    rush.feedback = `⭕ せいかい！「${q.correctTitle}」値引き交渉せいこうで、客足が増えた！`;
+    market103Sfx('levelUp');
+  } else {
+    rush.feedback = `❌ ざんねん…正解は「${q.correctAnswer}」だったよ`;
+    market103Sfx('captureFail');
+  }
+  rush.phase = 'feedback';
+  rush.phaseTimer = 1.1; // クイズの答えは少し長めに見せる
+  renderMarket103Rush();
+  refreshMarket103RushGuide(true);
+}
+(window as any).answerMarket103RushQuiz = answerMarket103RushQuiz;
+
+/** ラッシュの時計が止まる場面(戦闘・確認ダイアログ・モーダルを閉じている間) */
+function market103RushPaused(): boolean {
+  if ((window as any).battleState) return true;
+  if (typeof (window as any).confirmDialogOpen !== 'undefined' && (window as any).confirmDialogOpen) return true;
+  const modal = document.getElementById('market-stall-modal');
+  if (!modal || modal.style.display !== 'flex') return true;
+  return false;
+}
+
+function updateMarket103Rush(dt: number): void {
+  const rush = market103Rush;
+  if (rush.state !== 'running' || market103RushPaused()) return;
+  rush.timeLeft -= dt;
+  if (rush.phase === 'feedback') {
+    rush.phaseTimer -= dt;
+    if (rush.phaseTimer <= 0) {
+      nextMarket103Customer();
+      renderMarket103Rush();
+    }
+  }
+  // モーダルの残り時間表示は、秒が変わったときだけ描き直す
+  if (Math.max(0, Math.ceil(rush.timeLeft)) !== rush.lastRenderSecond && rush.phase === 'choice') {
+    renderMarket103Rush();
+  }
+  refreshMarket103RushGuide(false);
+  if (rush.timeLeft <= 0) finishMarket103Rush();
+}
+
+/** 売上からランクを決める(S/A/B/C) */
+function computeMarket103Rank(sales: number): 'S' | 'A' | 'B' | 'C' {
+  if (sales >= 5000) return 'S';
+  if (sales >= 3800) return 'A';
+  if (sales >= 2500) return 'B';
+  return 'C';
+}
+(window as any).computeMarket103Rank = computeMarket103Rank;
+
+/** ラッシュ終了: 結果と報酬を出し、大窯の扉を開く */
+function finishMarket103Rush(): void {
+  const rush = market103Rush;
+  if (rush.state !== 'running') return;
+  rush.state = 'done';
+  rush.timeLeft = 0;
+  rush.current = null;
+  rush.quiz = null;
+  closeMarketStallModal(); // state は done なので中断扱いにはならない
+  market103SetDialogueOpen(false); // 結果の会話は showDialogue 側が改めて管理する
+  const rank = computeMarket103Rank(rush.sales);
+  const rankCoins = ({ S: 300, A: 150, B: 50, C: 0 } as const)[rank];
+  // 参加ボーナス+ランクボーナスのみ払う(売上そのものは払わない。102と同じ流儀)
+  coins += 300 + rankCoins;
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  market103Sfx('goldChest');
+  let bestLine = '';
+  if (typeof (window as any).recordMarketRushResult === 'function') {
+    const rec = (window as any).recordMarketRushResult(rush.sales);
+    if (rec.isNewBest && rush.sales > 0) bestLine = `ベスト売上更新！（${rec.best}G）`;
+    else if (rec.best > 0) bestLine = `ベスト売上は ${rec.best}G`;
+  }
+  refreshMarket103RushGuide(true);
+  const lines: { name: string; text: string }[] = [
+    { name: '屋台のマカロンの精', text: `閉店！ ${rush.served}人に 応対して ${rush.correct}人 正解 ／ 売上 ${rush.sales}G（最高 ${rush.bestCombo}れんぞく）` },
+    { name: '屋台のマカロンの精', text: `ランク【${rank}】！ 参加ボーナス: コイン 300まい ＋ ランクボーナス ${rankCoins}G` },
+  ];
+  if (bestLine) lines.push({ name: '屋台のマカロンの精', text: bestLine });
+  lines.push({ name: '屋台のマカロンの精', text: '大窯の扉が開いた！ 奥で 元帥が待っているよ' });
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue(lines);
+  } else if (typeof window.showToast === 'function') {
+    window.showToast(lines[1]!.text);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** ラッシュを途中でやめる(報酬なし)。屋台はまた挑戦できる */
+function abortMarket103Rush(): void {
+  const rush = market103Rush;
+  if (rush.state !== 'running') return;
+  rush.state = 'idle';
+  rush.timeLeft = 0;
+  rush.current = null;
+  rush.quiz = null;
+  market103SetDialogueOpen(false);
+  refreshMarket103RushGuide(true);
+  setLateStageGuide(lateStageTheme(103).floorGuide);
+  if (typeof window.showToast === 'function') window.showToast('屋台ラッシュを やめた');
+}
+
+/**
+ * 103: 屋台ラッシュが終わるまで、大窯(ボス)の扉は開かない(main.ts の
+ * ゲート判定から呼ばれる。102の warehouse102GateBlocked と同じ扱い)。
+ */
+function market103GateBlocked(): boolean {
+  if (currentStageNo !== 103 || currentMapMode !== 'stage') return false;
+  if (market103Rush.state === 'done') return false;
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue(market103Rush.state === 'running'
+      ? [
+        '大窯の扉には「屋台ラッシュ中は 立ち入り禁止」の札が かかっている。',
+        { name: 'あなた', text: 'ラッシュの途中だ。屋台で 客をさばききろう！' },
+      ]
+      : [
+        '大窯の扉には「屋台ラッシュ中は 立ち入り禁止」の札が かかっている。',
+        { name: 'あなた', text: '先に 屋台ラッシュを 終わらせよう。市場の屋台で 始まるよ。' },
+      ]);
+  }
+  return true;
+}
+(window as any).market103GateBlocked = market103GateBlocked;
 
 
 /* ---------------------------------------------------------

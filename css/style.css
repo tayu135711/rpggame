@@ -5674,6 +5674,32 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   margin-bottom: 6px;
 }
 .battle-victory-knowledge-line:last-child { margin-bottom: 0; }
+/* 2026/12/06 追加(宝箱見直し Phase 3): 勝利リザルトに出す戦闘ドロップ (雑魚専用装備) の行 */
+#battle-victory-drops { margin-bottom: 12px; }
+.battle-victory-drop-line {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--c-gray-50);
+  border: 1.5px solid var(--gold);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+.battle-victory-drop-line:last-child { margin-bottom: 0; }
+/* 2026/12/06 追加(宝箱見直し Phase 3): ステータス画面の専用装備ボックス */
+.denpa-signature-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--c-gray-300); text-align: left; }
+.denpa-signature-title { font-size: var(--fs-xs); font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+.denpa-signature-current { font-size: var(--fs-sm); font-weight: 700; color: var(--ink); }
+.denpa-signature-effect { font-size: var(--fs-xs); color: var(--c-gray-700); margin-top: 2px; }
+.denpa-signature-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.denpa-signature-btn { font-size: var(--fs-xs); padding: 4px 10px; }
+/* 図鑑詳細の専用装備の記録欄 */
+.dex-signature-box { margin-top: 8px; }
+.dex-signature-name { font-weight: 700; }
+.dex-signature-state { font-size: var(--fs-xs); font-weight: 800; }
 /* 2026/12/02 追加(ログインボーナス): 7日分のカード画面 */
 #login-bonus-box { width: min(440px, 92vw); max-height: 84vh; display: flex; flex-direction: column; }
 #login-bonus-desc {

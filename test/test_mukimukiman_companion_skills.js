@@ -329,8 +329,10 @@ console.log('--- 7) 毒の広がり(普通の技でも付与) ---');
   check('まぐろ一太刀「大トロいっせん」でにらみ(25%)', /'まぐろ一太刀'[\s\S]{0,300}glareChance: 0\.25/.test(configSrc));
   check('SkillDef に新しい状態異常の項目がある', configSrc.includes('confuseChance?: number') && configSrc.includes('angerChance?: number')
     && configSrc.includes('glareChance?: number') && configSrc.includes('poisonChance?: number'));
-  check('補助役の技からも状態異常が付く', commandsSrc.includes('applySkillStatusEffects(skill, hitTargets, true)'));
-  check('攻撃役の技からも状態異常が付く', commandsSrc.includes('applySkillStatusEffects(skill, statusTargets, true)'));
+  // 2026/12/06 変更(宝箱見直し Phase 3): 専用装備の上乗せを反映した技のコピー (effSkill/effSkillAtk) を
+  // 渡す形になった。専用装備が無ければ中身は元の skill と同じで、状態異常が付く経路自体は不変。
+  check('補助役の技からも状態異常が付く', commandsSrc.includes('applySkillStatusEffects(effSkill, hitTargets, true)'));
+  check('攻撃役の技からも状態異常が付く', commandsSrc.includes('applySkillStatusEffects(effSkillAtk, statusTargets, true)'));
 }
 
 // ---------- 8) 分身 ----------

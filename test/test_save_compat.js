@@ -451,6 +451,73 @@ console.log('--- F7: 保存の原子性 ---');
   check('本体は最新の内容になっている', JSON.parse(localStorage.getItem(SAVE_KEY)).coins === 20);
 }
 
+// ---------- F8: チュートリアル完了フラグの封印救済 (2026/12/05 追加) ----------
+// seenTakeoIslandTutorial は島のタケオに話しかけたときしか立たず、ステージ4
+// クリア後の後日談でタケオが島を離れると二度と立てられなくなり、ログインボーナス
+// (checkLoginBonus と島メニューの入口がこのフラグで解放)が永久に封印される。
+// ロード時の補完(進行度が地点を越えたセーブだけフラグを追いつかせる)を確認する。
+console.log('--- F8: チュートリアル完了フラグの封印救済 ---');
+{
+  const stagesUpTo = (n) => Array.from({ length: n }, (_, i) => ({ no: i + 1, unlocked: true }));
+
+  // 封印セーブ: ステージ4クリア済み(ステージ5解放)なのにフラグが無い
+  {
+    const localStorage = makeLocalStorage();
+    const ctx = makeCtx(localStorage);
+    const ok = loadObj(ctx, localStorage, baseSave({
+      storyFlags: { metTakeo: true },
+      stages: stagesUpTo(5),
+    }));
+    check('ステージ5解放・フラグ無しのセーブが読める', ok === true);
+    check('ロード時に seenTakeoIslandTutorial が補完される', ctx.storyFlags.seenTakeoIslandTutorial === true);
+    // 補完が次の保存にも残る(救済が一回きりで終わらない)
+    runIn(ctx, 'saveGame(false)');
+    const persisted = JSON.parse(localStorage.getItem(SAVE_KEY));
+    check('再保存後もフラグが残る', persisted.storyFlags.seenTakeoIslandTutorial === true);
+  }
+
+  // 封印セーブ(別経路): 後日談を見終わった記録だけがある場合もタケオは既にいない
+  {
+    const localStorage = makeLocalStorage();
+    const ctx = makeCtx(localStorage);
+    const ok = loadObj(ctx, localStorage, baseSave({
+      storyFlags: { metTakeo: true, seenTakeoCurseAftermath: true },
+      stages: stagesUpTo(4),
+    }));
+    check('後日談済み・フラグ無しのセーブで補完される', ok === true && ctx.storyFlags.seenTakeoIslandTutorial === true);
+  }
+
+  // 新規セーブ: 進行度ゼロでは絶対に立てない
+  {
+    const localStorage = makeLocalStorage();
+    const ctx = makeCtx(localStorage);
+    const ok = loadObj(ctx, localStorage, baseSave({ storyFlags: {}, stages: stagesUpTo(1) }));
+    check('新規セーブではフラグは立たない', ok === true && !ctx.storyFlags.seenTakeoIslandTutorial);
+  }
+
+  // チュートリアル可能圏: ステージ4解放まで(クリア前)はタケオがまだ島にいるので立てない
+  {
+    const localStorage = makeLocalStorage();
+    const ctx = makeCtx(localStorage);
+    const ok = loadObj(ctx, localStorage, baseSave({
+      storyFlags: { metTakeo: true },
+      stages: stagesUpTo(4),
+    }));
+    check('ステージ4クリア前ではフラグは立たない(チュートリアルを受けられる)', ok === true && !ctx.storyFlags.seenTakeoIslandTutorial);
+  }
+
+  // 既に立っているセーブはそのまま
+  {
+    const localStorage = makeLocalStorage();
+    const ctx = makeCtx(localStorage);
+    const ok = loadObj(ctx, localStorage, baseSave({
+      storyFlags: { seenTakeoIslandTutorial: true },
+      stages: stagesUpTo(1),
+    }));
+    check('フラグ済みのセーブはそのまま維持される', ok === true && ctx.storyFlags.seenTakeoIslandTutorial === true);
+  }
+}
+
 // ---------- テスト配線 ----------
 console.log('--- テスト配線 ---');
 {

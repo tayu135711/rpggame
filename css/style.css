@@ -2467,10 +2467,13 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
    上部中央に出るため、天気ピル(中央)と重なって互いに隠れていた。
    2026/12/05 修正(実機指摘): top:44px では通貨バー(縦持ちは最大2段・下端~118px)の
    下段とメニューボタンに重なって文頭が見えなかったため、通貨バーの下まで下げ、
-   長いヒント文が「…」で切れないよう折り返す。 */
+   長いヒント文が「…」で切れないよう折り返す。
+   2026/12/05 修正(実機指摘): 案内ピル自体も通貨バー/メニューボタンに重なったため、
+   ピルを「メニューボタンの下端+50px」へ移した(下の #orientation-hint ルール)。
+   天気ピルはそのピル(高さ約27px)の下に来るよう、同じ基準式+88px に合わせる。 */
 @media (orientation: portrait) and (max-width: 760px) {
   #island-weather-line {
-    top: 128px;
+    top: calc(max(60px, env(safe-area-inset-top) + 52px) + 88px);
     white-space: normal;
     text-align: left;
     border-radius: 16px;
@@ -11438,16 +11441,36 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #app-update-hint.show { display: flex; }
 #btn-apply-app-update { min-height: 44px; padding: 5px 10px; border: 1px solid var(--c-amber-200); border-radius: 5px; background: var(--c-amber-200); color: var(--c-brown-900); font-weight: 900; }
 /* 2026/12/02 変更: 縦持ちで案内が全画面をふさぎ、お絵かきなどが操作できなかった。
-   小さな帯にして、タップは下の画面へ通す(pointer-events:none)。 */
+   小さな帯にして、タップは下の画面へ通す(pointer-events:none)。
+   2026/12/05 変更(実機指摘): 上部中央(top:6px)のままだと島の通貨バーと
+   メニューボタンに重なり、コインの数字やバッジが隠れたうえ、タップしても
+   閉じられなかった。ピルを「メニューボタンの下端より下」へ逃がし
+   (メニューは top:max(60px, safe-area+52px)・高さ42px なので +50px で
+   その下端+8px。通貨バー(最大2段・下端はこの式より常に上)にも重ならない)、
+   天気ピルはさらにその下へ下げた(天気側のルール参照)。
+   あわせて pointer-events を auto に戻してタップで閉じられるようにし、
+   一定時間でも自動で消えるようにした(付け外しは main.ts の
+   setupOrientationHint)。ピル自身の小さな範囲だけがタップを受けるので、
+   2026/12/02 の「帯が操作をふさぐ」問題は再発しない。 */
 @media (orientation: portrait) and (max-width: 760px) {
   #orientation-hint {
-    position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%);
+    position: fixed; left: 50%; top: calc(max(60px, env(safe-area-inset-top) + 52px) + 50px); transform: translateX(-50%);
     z-index: 10000; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
-    padding: 5px 12px; border-radius: 999px; pointer-events: none;
+    padding: 5px 12px; border-radius: 999px; pointer-events: auto; cursor: pointer;
     background: rgba(13,23,32,.82); color: var(--c-amber-50); font-size: 12px; white-space: nowrap;
+    transition: opacity .45s ease, visibility .45s ease;
+  }
+  /* タイトル画面では上部にHUDが無いため、従来どおり最上部に出す */
+  body.title-screen-active #orientation-hint {
+    top: max(6px, env(safe-area-inset-top));
+  }
+  /* タップ or 自動で閉じたあと(main.ts が .orientation-hint-dismissed を付ける) */
+  #orientation-hint.orientation-hint-dismissed {
+    opacity: 0; visibility: hidden; pointer-events: none;
   }
   #orientation-hint span { display: none; }
   .orientation-hint-icon { font-size: 16px; line-height: 1; color: var(--c-amber-200); }
+  .orientation-hint-close { font-size: 12px; line-height: 1; color: var(--c-amber-200); opacity: .85; }
   /* お絵かき中は案内を出さない(描く場所に重ならないように) */
   body:has(#ally-draw-modal.show) #orientation-hint { display: none; }
 }

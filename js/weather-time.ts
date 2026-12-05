@@ -547,10 +547,12 @@ function renderIslandWeatherLine(): void {
   if (!el) return;
   const weather = getTodayWeather();
   const slot = getGameTimeSlot();
+  // ヒントには実装されている効果を全部出す(2026/12/05 追加コンテンツ監査):
+  // 晴れ=移動1.05倍のみ。くもり=移動0.95倍+視界0.8倍。雨=移動0.9倍+視界0.9倍+レア魚が出やすい。
   let hint = '';
-  if (weather === 'rainy') hint = '雨の日は釣りがしやすい';
+  if (weather === 'rainy') hint = '雨の日は釣りがしやすい・足はおそい・少し見つかりにくい';
   else if (weather === 'sunny') hint = '晴れの日は足取りが軽い';
-  else hint = 'くもりの日は見つかりにくい';
+  else hint = 'くもりの日は見つかりにくい・足は少しおそい';
   if (slot === 'evening') hint += '／よるは闇の敵が出やすい';
   el.textContent = `${WEATHER_ICONS[weather]} ${WEATHER_LABELS[weather]}・${WEATHER_TIME_SLOT_LABELS[slot]} — ${hint}`;
 }

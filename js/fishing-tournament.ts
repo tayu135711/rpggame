@@ -40,10 +40,13 @@ interface FishingTournamentState {
   todayBestCm: number;
   todayBestName: string;
   todayRare: boolean;
+  /** 大会当日のお知らせトーストを出した日(1日1回まで。旧セーブでは '' が既定) */
+  noticeDay: string;
 }
 let tournamentState: FishingTournamentState = {
   trophies: [], bestSizeCm: 0, bestSizeName: '', bestCount: 0, daysJoined: 0,
   lastDay: '', todayCount: 0, todayBestCm: 0, todayBestName: '', todayRare: false,
+  noticeDay: '',
 };
 
 /** きょうの日付(JST・YYYY-MM-DD)。ログインボーナスと同じ取り方 */
@@ -98,6 +101,35 @@ function ensureTournamentDay(today: string): void {
   tournamentState.todayBestCm = 0;
   tournamentState.todayBestName = '';
   tournamentState.todayRare = false;
+}
+
+let tournamentDayNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * 大会当日のお知らせ (2026/12/05 追加・追加コンテンツ監査)。
+ * 大会の日は島メニューのボタンを開かないと気づけなかったため、島に着いたときに
+ * 1日1回だけトーストで知らせる。ログインボーナス等のモーダル・会話・メニューが
+ * 開いている間は待つ(トーストは上書き式なので、割り込むと大事な表示を消してしまう)。
+ * 出した日はセーブに残すので、その日に島へ何度戻っても・読み直しても再表示しない。
+ */
+function checkFishingTournamentDayNotice(): void {
+  const today = getFishingTournamentDate();
+  ensureTournamentDay(today);
+  if (!isFishingTournamentDay(today)) return;
+  if (tournamentState.noticeDay === today) return;
+  if (tournamentDayNoticeWatchId !== null) return;
+  const tick = () => {
+    tournamentDayNoticeWatchId = null;
+    if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return; // 島を離れていたら出さない
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { tournamentDayNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { tournamentDayNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof (window as any).isAnyOverlayVisible === 'function' && (window as any).isAnyOverlayVisible()) { tournamentDayNoticeWatchId = setTimeout(tick, 500); return; }
+    if (tournamentState.noticeDay === today) return;
+    tournamentState.noticeDay = today;
+    if (typeof saveGame === 'function') saveGame(false);
+    if (typeof showToast === 'function') showToast('🎣 きょうは釣り大会の日！ 釣った魚が大会の記録に入るよ', { duration: 4200 });
+  };
+  tournamentDayNoticeWatchId = setTimeout(tick, 900);
 }
 
 /** トロフィーを1つ渡す(すでに持っていれば何もしない)。報酬もここで渡す */
@@ -173,6 +205,7 @@ function restoreFishingTournamentSaveState(state: Partial<FishingTournamentState
     todayBestCm: Math.max(0, Math.floor(Number(state?.todayBestCm) || 0)),
     todayBestName: (typeof state?.todayBestName === 'string') ? state.todayBestName : '',
     todayRare: !!state?.todayRare,
+    noticeDay: (typeof state?.noticeDay === 'string') ? state.noticeDay : '',
   };
 }
 
@@ -229,3 +262,4 @@ document.getElementById('btn-fishing-tournament-close')?.addEventListener('click
 (window as any).getFishingTournamentDayNumber = getFishingTournamentDayNumber;
 (window as any).getNextFishingTournamentDate = getNextFishingTournamentDate;
 (window as any).awardTournamentTrophy = awardTournamentTrophy;
+(window as any).checkFishingTournamentDayNotice = checkFishingTournamentDayNotice;

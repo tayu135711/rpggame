@@ -401,6 +401,16 @@ check('天気の表示: 晴れの日は足取りのヒント', (() => {
   wcall('renderIslandWeatherLine()');
   return weatherEl.textContent.includes('はれ') && weatherEl.textContent.includes('足取り');
 })());
+check('天気の表示: くもりの日は視界と足のヒントが出る(移動0.95倍の説明漏れ対策)', (() => {
+  setClock(12, 'cloudy');
+  wcall('renderIslandWeatherLine()');
+  return weatherEl.textContent.includes('くもり') && weatherEl.textContent.includes('見つかりにくい') && weatherEl.textContent.includes('おそい');
+})());
+check('天気の表示: 雨の日は足と視界のヒントも出る(移動0.9倍・視界0.9倍の説明漏れ対策)', (() => {
+  setClock(12, 'rainy');
+  wcall('renderIslandWeatherLine()');
+  return weatherEl.textContent.includes('あめ') && weatherEl.textContent.includes('釣り') && weatherEl.textContent.includes('おそい') && weatherEl.textContent.includes('見つかりにくい');
+})());
 check('天気の表示: 夜は闇の敵のヒント', (() => {
   setClock(22, 'sunny');
   wcall('renderIslandWeatherLine()');

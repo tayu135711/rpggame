@@ -94,6 +94,9 @@ check('島メニューに「釣り大会」ボタンがある', htmlSrc.includes
 check('大会の新ファイルが src/main.ts の legacyScripts にある', mainSrc.includes("'js/fishing-tournament.ts'"));
 check('大会の新ファイルが sw.js のプリキャッシュにある', swSrc.includes("'./js/fishing-tournament.js'"));
 check('大会の記録がセーブに残る(保存・復元)', saveSrc.includes('fishingTournament:') && saveSrc.includes('restoreFishingTournamentSaveState') && saveSrc.includes('getFishingTournamentSaveState'));
+check('大会当日のお知らせがある(checkFishingTournamentDayNotice)', tournamentSrc.includes('function checkFishingTournamentDayNotice'));
+check('大会当日のお知らせは島を開くときに呼ばれる(openIslandOverlay)', islandStageSrc.includes('window.checkFishingTournamentDayNotice()'));
+check('お知らせは1日1回まで(noticeDay をセーブに残し、旧セーブでは空文字が既定)', tournamentSrc.includes('noticeDay') && tournamentSrc.includes("noticeDay: (typeof state?.noticeDay === 'string') ? state.noticeDay : ''"));
 
 // ================= A. 釣り大会(実走: 日付のルール) =================
 console.log('== A. 釣り大会(実走) ==');
@@ -122,6 +125,49 @@ check('つぎの大会の日: 2026-12-02 → 2026-12-04', tournamentFns.getNextF
 check('つぎの大会の日: 大会の日のつぎは3日後(2026-12-04 → 2026-12-07)', tournamentFns.getNextFishingTournamentDate('2026-12-04') === '2026-12-07');
 check('大会は3日に1回きり(2026-12-04→2026-12-07の間に大会の日はない)',
 !tournamentFns.isFishingTournamentDay('2026-12-05') &&!tournamentFns.isFishingTournamentDay('2026-12-06'));
+}
+
+// ================= A. 釣り大会(実走: 当日のお知らせ) =================
+console.log('== A. 釣り大会(実走: 当日のお知らせ) ==');
+function makeNoticeHarness(fixedDate) {
+const code = [
+'let tournamentState = { trophies: [], bestSizeCm: 0, bestSizeName: "", bestCount: 0, daysJoined: 0, lastDay: "", todayCount: 0, todayBestCm: 0, todayBestName: "", todayRare: false, noticeDay: "" };',
+'let tournamentDayNoticeWatchId = null;',
+'const window = {};',
+'let islandOverlayOpen = true; let dialogueOpen = false;',
+'let toastLog = []; let pendingTick = null;',
+'function setTimeout(fn, ms) { pendingTick = fn; return 1; }',
+'function showToast(msg) { toastLog.push(msg); }',
+'function saveGame() {}',
+'function isIslandMenuOpen() { return false; }',
+'const FISHING_TOURNAMENT_EVERY_DAYS = 3;',
+stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDate') || ''),
+stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDayNumber') || ''),
+stripTypes(extractFn(tournamentSrc, 'isFishingTournamentDay') || ''),
+stripTypes(extractFn(tournamentSrc, 'ensureTournamentDay') || ''),
+stripTypes((extractFn(tournamentSrc, 'checkFishingTournamentDayNotice') || '').replace(/ as any/g, '')),
+// 日付を固定する(後勝ちの関数宣言で上書き)
+`function getFishingTournamentDate() { return "${fixedDate}"; }`,
+'return { checkFishingTournamentDayNotice, getState: () => tournamentState, getToastLog: () => toastLog, hasPending: () => !!pendingTick, runTick: () => { const t = pendingTick; pendingTick = null; if (t) t(); } };',
+].join('\n');
+try { return new Function(code)(); } catch (e) { check('お知らせの関数を切り出して動かせる', false, String(e)); return null; }
+}
+{
+const h = makeNoticeHarness('2026-12-04'); // 大会の日
+if (h) {
+h.checkFishingTournamentDayNotice();
+check('お知らせ: 大会の日は島到着で予約される', h.hasPending());
+h.runTick();
+check('お知らせ: 大会の日はトーストが1回出る', h.getToastLog().length === 1 && h.getToastLog()[0].includes('釣り大会の日'));
+check('お知らせ: 出した日が記録される', h.getState().noticeDay === '2026-12-04');
+h.checkFishingTournamentDayNotice();
+check('お知らせ: 同じ日にはもう出ない(1日1回まで)', !h.hasPending() && h.getToastLog().length === 1);
+}
+const h2 = makeNoticeHarness('2026-12-05'); // 大会の日ではない
+if (h2) {
+h2.checkFishingTournamentDayNotice();
+check('お知らせ: 大会の日でなければ出ない', !h2.hasPending() && h2.getToastLog().length === 0);
+}
 }
 
 // ================= B. レア魚の難易度(実走) =================

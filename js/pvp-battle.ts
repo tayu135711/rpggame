@@ -1,6 +1,17 @@
 type PvpSide = 'parent' | 'child';
 type PvpActionType = 'attack' | 'skill' | 'defend';
 
+/**
+ * 対戦のラウンド上限 (2026/12/05 追加: 膠着対策)。
+ * 両者とも「ぼうぎょ」を選び続けると、対戦には回復もデバフも無いため
+ * ダメージが一切発生せず試合が永遠に終わらなかった。上限に達しても
+ * 全滅が付いていない場合は、両チームの「残HP割合の合計」が高い側の勝ち、
+ * 同点なら引き分けとして決着させる (両クライアントが同じ状態から
+ * 同じ計算をするため、判定は必ず一致する)。
+ * 50 は「攻撃し合えばまず届かない長さ」で、ぼうぎょ合戦だけを止める値。
+ */
+const PVP_MAX_ROUNDS = 50;
+
 interface PvpModelDescriptor {
   kind: 'trainer' | 'monster' | 'generic';
   typeName?: string;
@@ -96,6 +107,8 @@ interface PvpEvent {
   mpCost?: number;
   actionType?: PvpActionType;
   winner?: PvpSide | 'draw';
+  /** ラウンド上限 (PVP_MAX_ROUNDS) による残HP割合判定で決着したとき true。結果表示で理由を出すため */
+  roundLimit?: boolean;
 }
 
 interface PvpRoundResult {
@@ -236,7 +249,12 @@ function resolvePvpRound(
 
     const baseDamage = Math.max(1, Math.round(actor.atk + random() * 5));
     const affinity = skill ? pvpAffinity(skill.element, target.element) : 1;
-    const skillMultiplier = skill ? skill.dmgMult * 1.3 * ELEMENT_ATK_STAB : 1;
+    // 倍率は通常戦闘と共通の SKILL_ATTACK_POWER_BONUS (config.ts)。
+    // 対戦ではこれに ELEMENT_ATK_STAB (1.25) も掛けるのが仕様 (2026/12/05 監査で確認)。
+    // 通常戦闘では STAB は属性こうげき側の式にだけ付くが、対戦のとくぎは
+    // 属性こうげきを兼ねる1本の技なので、とくぎ側にも意図的に STAB を掛けている。
+    // そのぶん対戦のとくぎは通常戦闘より相対的に 25% 強い。数値は変えない。
+    const skillMultiplier = skill ? skill.dmgMult * SKILL_ATTACK_POWER_BONUS * ELEMENT_ATK_STAB : 1;
     let damage = Math.max(1, Math.round(baseDamage * affinity * skillMultiplier));
     const critChance = Math.max(0, Math.min(1, actor.critChance + (skill?.critChance || 0)));
     const critical = random() < critChance;
@@ -268,8 +286,19 @@ function resolvePvpRound(
 
   const parentLost = parent.fighters.every((fighter) => fighter.hp <= 0);
   const childLost = child.fighters.every((fighter) => fighter.hp <= 0);
-  const winner = parentLost && childLost ? 'draw' : parentLost ? 'child' : childLost ? 'parent' : undefined;
-  if (winner) events.push({ type: 'result', side: 'parent', fighterIdx: -1, winner });
+  let winner: PvpSide | 'draw' | undefined = parentLost && childLost ? 'draw' : parentLost ? 'child' : childLost ? 'parent' : undefined;
+  let roundLimit = false;
+  if (!winner && state.round >= PVP_MAX_ROUNDS) {
+    // ラウンド上限の決着ルール: 残HP割合 (hp/maxHp) の合計が高い側の勝ち、同点は引き分け。
+    roundLimit = true;
+    const ratioSum = (team: PvpTeam): number => team.fighters.reduce(
+      (sum, fighter) => sum + (fighter.maxHp > 0 ? Math.max(0, fighter.hp) / fighter.maxHp : 0), 0);
+    const parentRatio = ratioSum(parent);
+    const childRatio = ratioSum(child);
+    winner = Math.abs(parentRatio - childRatio) < 1e-9 ? 'draw'
+      : parentRatio > childRatio ? 'parent' : 'child';
+  }
+  if (winner) events.push({ type: 'result', side: 'parent', fighterIdx: -1, winner, ...(roundLimit ? { roundLimit: true } : {}) });
 
   return {
     state: { parent, child, round: state.round + 1, ...(winner ? { winner } : {}) },

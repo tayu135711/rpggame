@@ -1017,7 +1017,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
 
   // 攻撃系の特技は、通常攻撃との差が一目で分かるように基礎威力を底上げする。
   // 回復・補助・弱体化系はこの分岐を通らないため、効果量は変わらない。
-  const SKILL_ATTACK_POWER_BONUS = 1.3;
+  // 倍率は config.ts の共通定数 SKILL_ATTACK_POWER_BONUS (対戦と共用。2026/12/05 に一本化)。
   const skillDmgMult = (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0) * SKILL_ATTACK_POWER_BONUS;
 
   const hitPlans = targets.map((target: BattleEnemy) => {

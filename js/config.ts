@@ -785,6 +785,16 @@ const ELEMENT_AFFINITY: Record<ElementKey, Partial<Record<ElementKey, number>>> 
  */
 const ELEMENT_ATK_STAB = 1.25;
 
+/**
+ * とくぎ(攻撃系)の基礎威力の底上げ倍率。通常戦闘・対戦で共通の定数。
+ * 2026/12/05 変更: 以前は battle-commands.ts の executeSkillAttackCore 内の
+ * ローカル定数で、対戦側 (pvp-battle.ts) は 1.3 を複写していた。片方だけ
+ * 変わる事故を防ぐため、ここに一本化した。値そのもの (1.3) は変えていない。
+ * なお対戦では、この倍率に加えて ELEMENT_ATK_STAB も掛ける (対戦のとくぎは
+ * 属性こうげきを兼ねるため。通常戦闘で STAB が付くのは属性こうげき側の式だけ)。
+ */
+const SKILL_ATTACK_POWER_BONUS = 1.3;
+
 /* =========================================================
    バトルコマンド仕様 (2026/07/23 仕様変更)
    旧: ターン属性ローテーション方式(炎→水→自然→闇→光→つかまえる循環)は廃止。
@@ -2644,6 +2654,7 @@ window.MAX_LEVEL = MAX_LEVEL;
 window.MAX_CAPTURE_USES = MAX_CAPTURE_USES;
 window.SKILL_UNLOCK_LEVEL = SKILL_UNLOCK_LEVEL;
 window.ELEMENT_ATK_STAB = ELEMENT_ATK_STAB;
+window.SKILL_ATTACK_POWER_BONUS = SKILL_ATTACK_POWER_BONUS;
 window.CHEST_EQUIP_DROP_CHANCE = CHEST_EQUIP_DROP_CHANCE;
 window.DEFEND_DAMAGE_REDUCTION = DEFEND_DAMAGE_REDUCTION;
 window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;

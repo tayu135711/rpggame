@@ -2430,6 +2430,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border: 1.5px solid var(--ink);
   border-radius: 999px;
   padding: 4px 12px;
+  /* 2026/12/05 修正(UIスイープ検出): max-width をピル全体(パディング+枠込み)の
+     上限にするため border-box にする。content-box のままだと最大幅に
+     左右パディング24px+枠3pxが上乗せされ、左寄せ配置(下のメディアクエリ)と
+     合わさって長い天気文で右端が画面外へはみ出した(390px幅で右端393px)。 */
+  box-sizing: border-box;
   width: max-content;
   max-width: 90vw;
   white-space: nowrap;
@@ -2450,6 +2455,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
     transform: none;
     top: calc(max(16px, env(safe-area-inset-top)) + 76px);
     text-align: left;
+    /* 2026/12/05 修正(UIスイープ検出): 左寄せ配置では 90vw の最大幅に
+       左オフセットが織り込まれておらず、長い天気文で右端がはみ出した。
+       左オフセットと右マージン16pxを差し引いた幅を上限にする
+       (box-sizing: border-box なのでパディング・枠はこの内側に収まる)。 */
+    max-width: calc(100vw - max(16px, env(safe-area-inset-left)) - 16px);
   }
 }
 

@@ -3793,7 +3793,13 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   #island-currency {
     top: 8px; left: 8px; gap: 5px;
     flex-wrap: wrap;
-    max-width: calc(100vw - 96px);
+    /* 2026/12/05 修正(実機報告): 右上の「メニュー」ボタンは通貨行と同じ高さにあり
+       (右オフセット約64px+実幅約106px)、従来の見積もり(96px)では足りず、
+       魚バッジの右側がボタンの裏に隠れていた(360px幅で21px重なりを実測。
+       コイン等の桁が増えると 390px幅でも重なる)。右側の占有+間隔として
+       186px を差し引き、入りきらないバッジは2段目へ折り返させる。
+       420px以下・760px以下の同種ルールも同じ値にそろえる。 */
+    max-width: calc(100vw - 186px);
   }
   .currency-badge { padding: 4px 8px; font-size: var(--fs-xs); gap: 4px; }
 
@@ -11428,7 +11434,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #battle-bottom-bar { padding-left: 7px; padding-right: 7px; }
 }
 @media (max-width: 420px) {
-  #island-currency { max-width: calc(100vw - 110px); flex-wrap: wrap; }
+  #island-currency { max-width: calc(100vw - 186px); flex-wrap: wrap; }
   .currency-badge { padding: 3px 6px; font-size: 12px; }
   #island-menu-dropdown-panel { right: -2px; }
 }
@@ -11698,7 +11704,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #title-logo { font-size: min(25vw, 112px); }
   #title-menu { left: 50%; bottom: max(8%, calc(env(safe-area-inset-bottom) + 16px)); width: min(340px, 82vw); }
   #title-screen .title-btn { min-height: 49px; font-size: 17px; }
-  #island-currency { max-width: calc(100vw - 105px); }
+  #island-currency { max-width: calc(100vw - 186px); }
   .currency-badge { min-height: 30px; }
 }
 @media (max-height: 480px) {

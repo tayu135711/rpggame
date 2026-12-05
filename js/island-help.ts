@@ -6,6 +6,14 @@ const helpModal = document.getElementById('help-modal');
 const helpOpenButton = document.getElementById('btn-open-help');
 const helpCloseButton = document.getElementById('btn-help-close');
 
+// 2026/12/05 追加(FTUEフォローアップ): 「デコモード」節の静的文面はPC前提
+// (クリック/A/Dキー)なので、タッチ端末では実際の操作に読み替える。
+// 島NPCのヒント書き換え(2026/12/05 FTUE監査)と同じ流儀。
+const helpDecoModeText = document.getElementById('help-deco-mode-text');
+if (helpDecoModeText && typeof isCoarsePointerDevice === 'function' && isCoarsePointerDevice()) {
+  helpDecoModeText.textContent = '島メニューの「島をデコる」を押すと上空から島を見下ろします。光るスポットをタップし、家具を選んで、↺↻ボタン（スティックの左右でも回せます）で向きを決めて設置します。「もどる」で通常視点に戻ります。';
+}
+
 function openHelpBook(): void {
   const guide = document.getElementById('help-current-guide-text');
   if (guide) {

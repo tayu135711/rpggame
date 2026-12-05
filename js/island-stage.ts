@@ -1111,6 +1111,9 @@ window.playArrivalCutscene = playArrivalCutscene;
  * つつ沖を見せるパンを始める。パン中はプレイヤーも船と同じだけ動かして甲板に立ったまま
  * 一緒に沖へ進んでいるように見せ、そこで暗転してその裏でステージ本編のセットアップ
  * (setupFn)を呼んでからフェードインする。
+ * 2026/12/05 追加(FTUEフォローアップ): 初回は従来どおり最後まで見せるが、2回目以降は
+ * タップ/決定操作でスキップできるようにした(storyFlags.departureCutsceneSeenで判定し、
+ * 右下に小さな案内を出す)。演出の中身自体は変えていない。
  * @param {function} setupFn - 暗転後に呼び出す、遷移先ステージのセットアップ関数
  */
 function playDepartureCutscene(setupFn: () => void) {
@@ -1123,6 +1126,80 @@ function playDepartureCutscene(setupFn: () => void) {
 
   // 通常の移動入力・カメラ追従を止める(漂着オープニング演出と同じロック変数を共用)
   openingCutscenePlaying = true;
+
+  // --- スキップ対応 (2026/12/05 追加・FTUEフォローアップ) -------------------
+  // 初回は最後まで見せ、2回目以降はタップ/決定操作で暗転まで飛ばせる。
+  // 見たかどうかは storyFlags.departureCutsceneSeen(セーブ対象)で判定し、
+  // この関数に入った時点で「見た」扱いにしてフラグを立てる。
+  const skipHintEl = document.getElementById('departure-skip-hint');
+  const canSkipDeparture = (typeof storyFlags !== 'undefined' && !!storyFlags.departureCutsceneSeen);
+  if (typeof storyFlags !== 'undefined' && !storyFlags.departureCutsceneSeen) {
+    storyFlags.departureCutsceneSeen = true;
+  }
+  let skipRequested = false;
+  let panFinished = false; // パン完了後の暗転フェーズに入ったらスキップは受け付けない(残り約0.7秒)
+  let departureFinished = false;
+
+  // 演出の締め処理(船・プレイヤーの復元→セットアップ→フェードイン)。
+  // 通常フロー(パン完了後の暗転タイマー)とスキップの両方から呼ばれるため、
+  // departureFinished で一度だけに制限する。
+  function finishDeparture() {
+    if (departureFinished) return;
+    departureFinished = true;
+    window.removeEventListener('pointerdown', onSkipPointerDown);
+    window.removeEventListener('keydown', onSkipKeyDown);
+    if (skipHintEl) skipHintEl.style.display = 'none';
+    // 船を元の位置へ戻す(暗転中で見えないタイミングで戻すので違和感が出ない)
+    if (boat) { boat.position.x = boatOriginalX; boat.position.z = boatOriginalZ; boat.position.y = 0; }
+    // プレイヤーも乗船前の位置へ戻しておく(島に戻る際は別途スポーン地点へ再配置されるが、
+    // 万一そこを通らない経路があっても桟橋の外に置き去りにならないようにする保険)
+    islandPlayer.position.copy(playerBoardStart);
+    islandPlayer.rotation.y = playerBoardStartRotY;
+
+    if (typeof window.consumeActiveMeal === 'function') window.consumeActiveMeal();
+    setupFn();
+    closeIslandOverlay();
+    openingCutscenePlaying = false; // 通常の移動入力・カメラ追従を再開
+
+    if (fadeEl) {
+      fadeEl.style.transition = 'none';
+      fadeEl.classList.remove('hidden');
+      void fadeEl.offsetHeight;
+      fadeEl.style.transition = `opacity ${FADE_MS}ms ease`;
+      requestAnimationFrame(() => fadeEl.classList.add('hidden')); // フェードアウトして新しいステージを見せる
+    }
+  }
+
+  function requestSkipDeparture() {
+    if (!canSkipDeparture || skipRequested || panFinished || departureFinished) return;
+    skipRequested = true;
+    if (skipHintEl) skipHintEl.style.display = 'none';
+    // 通常の暗転(FADE_MS)より速い専用の速さで黒くして、すぐ締め処理へ進む
+    if (fadeEl) {
+      fadeEl.style.display = 'block';
+      fadeEl.style.transition = 'none';
+      fadeEl.classList.add('hidden'); // 透明な状態から確実に開始する
+      void fadeEl.offsetHeight; // 強制リフロー
+      fadeEl.style.transition = 'opacity 250ms ease';
+      requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
+    }
+    setTimeout(finishDeparture, 280);
+  }
+  function onSkipPointerDown() { requestSkipDeparture(); }
+  function onSkipKeyDown(e: KeyboardEvent) {
+    const k = (e.key || '').toLowerCase();
+    if (k === 'z' || k === 'enter' || k === ' ') requestSkipDeparture();
+  }
+  if (canSkipDeparture) {
+    if (skipHintEl) {
+      skipHintEl.textContent = (typeof isCoarsePointerDevice === 'function' && isCoarsePointerDevice())
+        ? 'タップでスキップ'
+        : 'クリック / Z・Enter・Space でスキップ';
+      skipHintEl.style.display = 'block';
+    }
+    window.addEventListener('pointerdown', onSkipPointerDown);
+    window.addEventListener('keydown', onSkipKeyDown);
+  }
 
   // 港から見て沖(島の外側)へ向かう方向。桟橋の向き(rotation.y設定時)と同じ考え方で、
   // 島の中心(0,0)からPORT_POSへ向かうベクトルをそのまま「沖側」として扱う。
@@ -1184,7 +1261,7 @@ function playDepartureCutscene(setupFn: () => void) {
   const lookNow = new THREE.Vector3();
 
   function boardFrame(now: number) {
-    if (!openingCutscenePlaying) return; // 万一途中でスキップされた場合の保険
+    if (!openingCutscenePlaying || skipRequested) return; // スキップ時は締め処理(finishDeparture)側に任せる
     const elapsed = now - tBoard0;
     const t = Math.min(1, elapsed / BOARD_MS);
     const eased = 1 - Math.pow(1 - t, 2); // ease-out
@@ -1218,7 +1295,7 @@ function playDepartureCutscene(setupFn: () => void) {
   let t0 = 0; // frame() 側のパン演出の開始時刻。乗船完了時にセットする
 
   function frame(now: number) {
-    if (!openingCutscenePlaying) return; // 万一途中でスキップされた場合の保険
+    if (!openingCutscenePlaying || skipRequested) return; // スキップ時は締め処理(finishDeparture)側に任せる
     const elapsed = now - t0;
     const panT  = Math.min(1, elapsed / PAN_MS);
     const eased = 1 - Math.pow(1 - panT, 2); // ease-out
@@ -1260,6 +1337,8 @@ function playDepartureCutscene(setupFn: () => void) {
       return;
     }
 
+    panFinished = true; // ここから先は暗転フェーズ。スキップは受け付けず通常フローで締める
+
     // 暗転(通常のCSS既定(1.4s)より速い、この演出専用の速さに上書きする)
     if (fadeEl) {
       fadeEl.style.display = 'block';
@@ -1270,27 +1349,7 @@ function playDepartureCutscene(setupFn: () => void) {
       requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
     }
 
-    setTimeout(() => {
-      // 船を元の位置へ戻す(暗転中で見えないタイミングで戻すので違和感が出ない)
-      if (boat) { boat.position.x = boatOriginalX; boat.position.z = boatOriginalZ; boat.position.y = 0; }
-      // プレイヤーも乗船前の位置へ戻しておく(島に戻る際は別途スポーン地点へ再配置されるが、
-      // 万一そこを通らない経路があっても桟橋の外に置き去りにならないようにする保険)
-      islandPlayer.position.copy(playerBoardStart);
-      islandPlayer.rotation.y = playerBoardStartRotY;
-
-      if (typeof window.consumeActiveMeal === 'function') window.consumeActiveMeal();
-      setupFn();
-      closeIslandOverlay();
-      openingCutscenePlaying = false; // 通常の移動入力・カメラ追従を再開
-
-      if (fadeEl) {
-        fadeEl.style.transition = 'none';
-        fadeEl.classList.remove('hidden');
-        void fadeEl.offsetHeight;
-        fadeEl.style.transition = `opacity ${FADE_MS}ms ease`;
-        requestAnimationFrame(() => fadeEl.classList.add('hidden')); // フェードアウトして新しいステージを見せる
-      }
-    }, FADE_MS + 60);
+    setTimeout(finishDeparture, FADE_MS + 60);
   }
 
   requestAnimationFrame(boardFrame);

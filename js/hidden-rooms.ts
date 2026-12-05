@@ -278,8 +278,21 @@ function updateHiddenRoomDebris(dt: number): void {
   }
 }
 
+/** 隠し部屋専用の敵プールの上書き。
+ *  ステージ9のカニ衛兵隊長(idx36〜38)は固定配置専用のため、config.ts の
+ *  STAGE_MOB_TYPE_IDX には意図的に登録されていない（図鑑の出現ステージ表示は
+ *  MONSTER_HOME_STAGE_EXTRA で補っている）。そのため通常の解決では序盤プール
+ *  [0,1,2,3,4] に落ちてしまい、玉座の間の番人がステージ1の敵（ボスの
+ *  バースデーケーキ王まで含む）になっていた。登録側の設計は変えず、
+ *  隠し部屋の番人・レア敵だけそのステージらしい顔ぶれをここで持つ。 */
+const HIDDEN_ROOM_ENEMY_POOL_BY_STAGE: Record<number, number[]> = {
+  9: [36, 37, 38], // カニ衛兵隊長・壱/弐/参（ステージ9・玉座の間の番人たち）
+};
+
 /** ステージの雑魚プール（敵の種類の番号一覧）。無ければ序盤の5種にフォールバック */
 function hiddenRoomMobPool(stageNo: number): number[] {
+  const override = HIDDEN_ROOM_ENEMY_POOL_BY_STAGE[stageNo];
+  if (override && override.length) return override.slice();
   const pools = (typeof window !== 'undefined') ? (window as any).STAGE_MOB_TYPE_IDX : null;
   const pool = pools ? pools[stageNo] : null;
   return (pool && pool.length) ? pool.slice() : [0, 1, 2, 3, 4];
@@ -827,6 +840,7 @@ function clearHiddenRooms(): void {
   hiddenRoomKenneyCheckUntil = 0;
 }
 
+(window as any).hiddenRoomMobPool = hiddenRoomMobPool;
 (window as any).getHiddenRoomKind = getHiddenRoomKind;
 (window as any).getHiddenRoomCondition = getHiddenRoomCondition;
 (window as any).hiddenRoomId = hiddenRoomId;

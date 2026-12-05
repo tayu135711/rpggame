@@ -1086,7 +1086,10 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   }
   // 3Dモデルの主人公は、服・足の装備を「服の絵」で表す(blockyOutfitParts)ので、マント・ブーツの小物は出さない
   // (出すと、円すい形のマントが脚にかぶさってスカートのように見えた)。帽子とオーラは従来どおり
-  if (scarfItem && !model.userData.isBlockyHero) {
+  // 2026/12/05 追加: スライム型の主人公も、服・足のメッシュは出さない(脚が無く、体の形に合わない)。
+  // 服は代わりに「体の色・つやの変化」で表す(色は applyEquipTierTint が equipTintMaterials 経由で変える)。
+  const isSlimeHero = model.userData.heroForm === 'slime';
+  if (scarfItem && !model.userData.isBlockyHero && !isSlimeHero) {
     const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(scarfItem.name));
     scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
     // 首の高さはモデルごとに違う(主人公の3Dモデルは首が低い)。モデルが equipScarfFrac を持っていればそれを使う
@@ -1094,11 +1097,19 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     scarf.position.set(centerX, box.min.y + headHeight * scarfFrac, centerZ);
     model.add(scarf);
   }
-  if (bootsItem && !model.userData.isBlockyHero) {
+  if (bootsItem && !model.userData.isBlockyHero && !isSlimeHero) {
     const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
     boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
     boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
     model.add(boots);
+  }
+  // 2026/12/05 追加: スライム型は服の装備で体のつやが増す(レア度が高いほど つやつや)。
+  // 色の変化は下の applyEquipTierTint(体のマテリアルをタグ付け済み)が担当する。
+  if (isSlimeHero && scarfItem) {
+    const bodyMat = model.userData.equipTintMaterials && model.userData.equipTintMaterials.main;
+    if (bodyMat && typeof bodyMat.roughness === 'number') {
+      bodyMat.roughness = Math.max(0.16, 0.38 - ((scarfItem.rarity || 1) - 1) * 0.05);
+    }
   }
 
   // 2026/08/17 追加: 帽子・マフラー・ブーツだけでなく、本体の上着(プレイヤーのジャケット/

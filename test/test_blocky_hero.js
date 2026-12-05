@@ -131,7 +131,7 @@ assert(iHero > iLoader && iHero > iTrainer, '主人公モデルは GLTFLoader �
 const sw = read('sw.js');
 ['./js/vendor/GLTFLoader.js', './js/models-blocky-hero.js', './images/models/blocky/character-e.glb', './images/models/blocky/Textures/texture-e.png'].forEach(u => assert(sw.includes(u), `sw.js のプリキャッシュに ${u} がある`));
 const trainerSrc = read('js/models-trainer.ts');
-assert(/window\.buildBlockyHeroModel\(\{ fighter \}\)/.test(trainerSrc) && trainerSrc.includes('blockyFresh ?? buildTrainerModel'), '主人公の作り直し(rebuildTrainerVisual)は3Dモデルを優先し、無ければ従来のモデル');
+assert(/const fresh = buildHeroModel\(fighter\);/.test(trainerSrc) && /buildBlockyHeroModel\(\{ fighter \}\)/.test(trainerSrc) && trainerSrc.includes('blocky ?? buildTrainerModel'), '主人公の作り直し(rebuildTrainerVisual)は生成入口(buildHeroModel)経由で、3Dモデルを優先し、無ければ従来のモデル');
 assert(/isBlockyHero\) \{[\s\S]*?playBlockyHeroClip\(group, moving \? 'walk' : 'idle'/.test(trainerSrc), '歩く/待機の動きは moving で切り替える');
 assert(trainerSrc.includes("'interact-right'"), '宝箱を開ける動き(interact-right)がある');
 assert(/window\.applyBlockyParts\(targetGroup, fresh\.userData\.blockyParts \|\| \{\}\)/.test(trainerSrc), '作り直し(部品を移したあと)に、移し先へ見た目(部品ごとの絵)をかけ直す');
@@ -144,10 +144,10 @@ assert(/window\.BLOCKY_HERO_ROD_POS/.test(trainerSrc) && trainerSrc.includes('de
 assert(/if \(model\.userData\.isBlockyHero\) \{[\s\S]*?色は掛けない/.test(read('js/models-common.ts')), '3Dモデルの主人公には装備レベルの色を掛けない(服の絵で表す)');
 assert(read('js/battle-effects.ts').includes('mesh.userData.blockyMixerPaused = true'), '勝利ポーズ中は3Dモデルの動きを止める');
 const commonSrc = read('js/models-common.ts');
-assert(/if \(scarfItem && !model\.userData\.isBlockyHero\)/.test(commonSrc) && /if \(bootsItem && !model\.userData\.isBlockyHero\)/.test(commonSrc), '3Dモデルの主人公には、服・足の小物(マント・ブーツ)を出さない(服の絵で表す)');
+assert(/if \(scarfItem && !model\.userData\.isBlockyHero/.test(commonSrc) && /if \(bootsItem && !model\.userData\.isBlockyHero/.test(commonSrc), '3Dモデルの主人公には、服・足の小物(マント・ブーツ)を出さない(服の絵で表す)');
 assert(/if \(headItem\) \{[\s\S]*?createHatMesh/.test(commonSrc), '帽子は3Dモデルの主人公にも従来どおり付く');
 const scene = read('js/battle-scene.ts');
-assert(/window\.buildBlockyHeroModel\(\{ fighter: f \}\)/.test(scene) && /const m = blockyHero \? blockyHero : isTrainer/.test(scene), '戦闘では3Dモデルを使い、無ければ従来のモデルへ');
+assert(/window\.buildHeroModel\(f\)/.test(scene) && /const m = heroModel \? heroModel : blockyHero \? blockyHero : isTrainer/.test(scene), '戦闘では生成入口(buildHeroModel)を使い、無ければ3Dモデル・従来のモデルへ');
 assert(read('js/models-common.ts').includes('updateBlockyHeroMixer'), '毎フレームの更新(updateCharacterPresentation)から動きを進める');
 const fx = read('js/battle-effects.ts');
 assert(fx.includes("'attack-kick-right'") && fx.includes("'emote-yes'"), '攻撃・補助の動きから3Dモデルの動きを流す');

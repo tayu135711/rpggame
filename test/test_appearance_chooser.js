@@ -78,12 +78,14 @@ check('index.html に、プレビュー・性別・かみがたの入れ物と�
   ['appearance-preview-canvas', 'appearance-preview-fallback', 'appearance-preview-name', 'appearance-gender-options', 'appearance-options', 'btn-appearance-start'].every(id => html.includes(`id="${id}"`)));
 const mainJs = read('js/main.ts');
 check('main.ts から古い選択処理を取り除いている(appearance-chooser.ts に一本化)', !/^\s*function openAppearanceChooser/m.test(mainJs) && /openAppearanceChooser\(/.test(mainJs));
-check('main.ts の主人公(フィールド)に gender と appearance を渡している', /buildTrainerModel\(\{[^}]*appearance: TRAINER\.appearance, gender: TRAINER\.gender/.test(mainJs));
-check('島の主人公・戦闘・パーティのアイコン・会話の顔のすべてに gender と appearance を渡している',
-  /buildTrainerModel\(\{[^}]*appearance: TRAINER\.appearance, gender: TRAINER\.gender/.test(read('js/island-scene.ts'))
-  && /appearance: f\.appearance, gender: f\.gender/.test(read('js/battle-scene.ts'))
-  && /appearance: fighter\.appearance, gender: fighter\.gender/.test(read('js/party.ts'))
-  && /buildTrainerModel\(\{ clothed, hatless, bootless, appearance, gender \}\)/.test(read('js/story.ts')));
+check('main.ts の主人公(フィールド)は buildHeroModel(TRAINER) で作る(形態の生成入口に集約)', /const player = buildHeroModel\(TRAINER\);/.test(mainJs));
+check('島の主人公・戦闘・パーティのアイコン・会話の顔のすべてが buildHeroModel 経由で、内部で gender と appearance を渡している',
+  /const islandPlayer = buildHeroModel\(TRAINER\);/.test(read('js/island-scene.ts'))
+  && /buildHeroModel\(f\)/.test(read('js/battle-scene.ts'))
+  && /buildTrainerVisualModel\(fighter\)/.test(read('js/party.ts'))
+  && /buildHeroModel\(trainerObj\)/.test(read('js/story.ts'))
+  && /buildTrainerModel\(\{ clothed, hatless, bootless, appearance, gender \}\)/.test(read('js/story.ts')) // フォールバック従来式も残っている
+  && /appearance: fighter\?\.appearance,\s*\n\s*gender: fighter\?\.gender,/.test(read('js/models-trainer.ts'))); // buildHeroModel 内部の従来生成が appearance/gender を渡す
 check('会話の顔のキャッシュキーに見た目と性別が入っている(切り替えても古い顔が出ない)', /'-' \+ \(appearance \|\| 'short'\) \+ '-' \+ \(gender === 'girl'/.test(read('js/story.ts')));
 const save = read('js/save.ts');
 check('保存: gender を書き出し、読み込みでは girl 以外(旧セーブ)を男の子にする',

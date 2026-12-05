@@ -2570,6 +2570,8 @@ function flushPendingRecruits(): void {
   });
   if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
   if (typeof window.saveGame === 'function') window.saveGame(false);
+  // 2026/12/05 追加: 元ネタの種族(いちごスライム等)を仲間にしたら、主人公の形態が解放されることがある
+  if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
 }
 
 /* ---------------------------------------------------------

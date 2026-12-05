@@ -1,0 +1,194 @@
+/*
+  主人公の体型バリエーション Phase 0+1 (2026/12/05) の回帰テスト
+   ・形態レジストリは4形態 (human/slime/golem/ghost)。実装済みは human/slime のみで、
+     未実装の形態は保存値として届いても生成が人間型に落ちる (巻き戻し可能な設計)
+   ・スライム型モデルは部品契約 (head/headGroup/heroForm/equipTintMaterials) を満たし、
+     手足は持たない。目は暗色の球ペアで、共通基盤のまばたき・表情が付く
+   ・解放条件は元ネタ連動: いちごスライム (進化形を含む) を仲間にしていると解放
+   ・装備ポリシー: スライム型は頭=そのまま / 服=体の色・つや変化 / 足=見た目なし (効果は付く)
+   ・保存・復元・PvP送受信・島メニューの導線・装備画面の注記の配線
+*/
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+const strip = (file, src) => transformSync(file, src).code;
+
+/* ---- 実コードを three.js ごと vm で評価する ---- */
+const context = { console, performance, setTimeout, clearTimeout, Math };
+context.window = context;
+context.self = context;
+context.globalThis = context;
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(root, 'js/vendor/three.min.js'), 'utf8'), context, { filename: 'three' });
+vm.runInContext(strip('models-common.ts', read('js/models-common.ts')), context, { filename: 'models-common.ts' });
+vm.runInContext(strip('models-trainer.ts', read('js/models-trainer.ts')), context, { filename: 'models-trainer.ts' });
+const THREE = context.THREE;
+
+/* ---- 1. 形態レジストリと sanitize ---- */
+console.log('\n[1] 形態レジストリと保存値の sanitize');
+check('レジストリは4形態 (human/slime/golem/ghost)', context.HERO_FORMS.map(f => f.id).join() === 'human,slime,golem,ghost');
+check('実装済みは human と slime のみ (golem/ghost は Phase 2/3)', context.HERO_FORMS.filter(f => f.implemented).map(f => f.id).join() === 'human,slime');
+check('解放条件は元ネタ連動 (slime=いちごスライム, golem=干し柿ゴーレム, ghost=大福おばけ)',
+  context.HERO_FORMS.find(f => f.id === 'slime').unlockTypeName === 'いちごスライム'
+  && context.HERO_FORMS.find(f => f.id === 'golem').unlockTypeName === '干し柿ゴーレム'
+  && context.HERO_FORMS.find(f => f.id === 'ghost').unlockTypeName === '大福おばけ');
+check('sanitizeHeroForm: 4形態はそのまま、不正値・旧セーブは human',
+  ['human', 'slime', 'golem', 'ghost'].every(v => context.sanitizeHeroForm(v) === v)
+  && [undefined, null, '', 'dragon', 0, {}].every(v => context.sanitizeHeroForm(v) === 'human'));
+check('sanitizeHeroFormColor: 色数の範囲内に丸め、不正値は 0',
+  context.sanitizeHeroFormColor(2, 'slime') === 2
+  && context.sanitizeHeroFormColor(99, 'slime') === context.HERO_SLIME_COLORS.length - 1
+  && context.sanitizeHeroFormColor(-1, 'slime') === 0
+  && context.sanitizeHeroFormColor('x', 'slime') === 0
+  && context.sanitizeHeroFormColor(undefined, 'slime') === 0);
+check('おばけ型の色表も用意されている (Phase 3 の受け皿)', Array.isArray(context.HERO_GHOST_COLORS) && context.HERO_GHOST_COLORS.length >= 3);
+
+/* ---- 2. スライム型モデルの部品契約 ---- */
+console.log('\n[2] スライム型モデルの部品契約');
+const slime = context.buildSlimeHeroModel({ colorIndex: 0 });
+check('heroForm フラグと色インデックスが付く', slime.userData.heroForm === 'slime' && slime.userData.heroFormColorIndex === 0);
+check('head / headGroup があり、head は体メッシュ', !!slime.userData.head && !!slime.userData.headGroup && slime.userData.head === slime.userData.slimeBody);
+check('手足は持たない (armL/armR/legL/legR が無い)', !slime.userData.armL && !slime.userData.armR && !slime.userData.legL && !slime.userData.legR);
+check('服の色替え用に体が equipTintMaterials.main にタグ付けされている',
+  !!slime.userData.equipTintMaterials && slime.userData.equipTintMaterials.main === slime.userData.slimeBody.material);
+check('足元シャドウと walkPhase がある', !!slime.userData.shadow && typeof slime.userData.walkPhase === 'number');
+{
+  const box = new THREE.Box3().setFromObject(slime);
+  const h = box.max.y - box.min.y;
+  check(`全高がスライムの想定範囲 (0.9〜1.5、実測 ${h.toFixed(2)})`, h >= 0.9 && h <= 1.5);
+  // 暗色の球ペアの目 (共通基盤の検出条件: 半径 0.025〜0.13、色 <= 0x555555、左右対称)
+  const eyes = [];
+  slime.traverse(o => {
+    if (!o.isMesh || !o.geometry || o.geometry.type !== 'SphereGeometry') return;
+    const r = o.geometry.parameters && o.geometry.parameters.radius;
+    const hex = o.material && o.material.color && o.material.color.getHex();
+    if (typeof r === 'number' && r >= 0.025 && r <= 0.13 && typeof hex === 'number' && hex <= 0x555555) eyes.push(o);
+  });
+  check('目は暗色の球ペア (まばたき・表情の共通基盤が効く条件)', eyes.length === 2 && Math.abs(eyes[0].position.x + eyes[1].position.x) < 0.01);
+}
+{
+  const other = context.buildSlimeHeroModel({ colorIndex: 3 });
+  check('色インデックスで体の色が変わる',
+    other.userData.slimeBody.material.color.getHex() === context.HERO_SLIME_COLORS[3].body
+    && slime.userData.slimeBody.material.color.getHex() === context.HERO_SLIME_COLORS[0].body);
+  const fallback = context.buildSlimeHeroModel({ colorIndex: 99 });
+  check('範囲外の色インデックスは末尾の色に丸まる', fallback.userData.heroFormColorIndex === context.HERO_SLIME_COLORS.length - 1);
+}
+
+/* ---- 3. 生成入口 buildHeroModel の分岐 ---- */
+console.log('\n[3] buildHeroModel の形態分岐');
+check('form=slime でスライム型が生成される', context.buildHeroModel({ form: 'slime', formColor: 1, equips: { '頭': null, '服': null, '足': null } }).userData.heroForm === 'slime');
+['golem', 'ghost', 'dragon', undefined].forEach(form => {
+  const m = context.buildHeroModel({ form, equips: { '頭': null, '服': null, '足': null } });
+  check(`form=${String(form)} (未実装・不正値) は人間型に落ちる (手足のある従来モデル)`,
+    !m.userData.heroForm && !!m.userData.legL && !!m.userData.armR);
+});
+check('form 未設定 (旧セーブ相当) は人間型', (() => { const m = context.buildHeroModel({ equips: { '頭': null, '服': null, '足': null } }); return !m.userData.heroForm && !!m.userData.legL; })());
+check('人間型は従来と変わらない (setBlink・headGroup 等の契約が従来どおり)',
+  (() => { const m = context.buildHeroModel({ form: 'human', equips: { '頭': null, '服': null, '足': null } }); return typeof m.userData.setBlink === 'function' && !!m.userData.headGroup && !!m.userData.openEyes; })());
+
+/* ---- 4. 解放条件 ---- */
+console.log('\n[4] 解放条件 (元ネタを仲間にしているか)');
+context.ENEMY_TYPES = [{ name: 'いちごスライム', evolvedName: '完熟いちごスライム' }, { name: '大福おばけ', evolvedName: '黒蜜大福おばけ' }];
+context.party = [];
+context.box = [];
+check('人間型は常に解放', context.isHeroFormUnlocked('human') === true);
+check('仲間がいなければスライム型は未解放', context.isHeroFormUnlocked('slime') === false);
+context.party = [{ typeRef: { name: 'いちごスライム' } }];
+check('いちごスライムを仲間にするとスライム型が解放', context.isHeroFormUnlocked('slime') === true);
+context.party = [];
+context.box = [{ typeName: '完熟いちごスライム' }];
+check('進化形をボックスに持っていても解放 (既存プレイヤーの救済)', context.isHeroFormUnlocked('slime') === true);
+context.box = [{ typeRef: { name: '大福おばけ' } }];
+check('おばけ型の解放判定もレジストリで効く (実装は Phase 3)', context.isHeroFormUnlocked('ghost') === true);
+
+/* ---- 5. 装備ポリシー (実挙動) ---- */
+console.log('\n[5] 装備ポリシー (スライム型: 頭○ / 服△色とつや / 足×)');
+{
+  const model = context.buildSlimeHeroModel({ colorIndex: 0 });
+  const fighter = { isTrainer: true, form: 'slime', equips: { '頭': { rarity: 3, name: 'てつのぼうし' }, '服': { rarity: 3, name: 'てつのよろい' }, '足': { rarity: 3, name: 'てつのブーツ' } } };
+  const roughBefore = model.userData.slimeBody.material.roughness;
+  context.attachEquipmentVisuals(model, fighter);
+  const slots = [];
+  model.traverse(o => { if (o.userData && o.userData.equipmentSlot) slots.push(o.userData.equipmentSlot); });
+  check('頭装備のメッシュは付く', slots.includes('hat'), `slots=${slots.join(',')}`);
+  check('服のメッシュ (マフラー) は付かない', !slots.includes('scarf'), `slots=${slots.join(',')}`);
+  check('足のメッシュ (ブーツ) は付かない', !slots.includes('boots'), `slots=${slots.join(',')}`);
+  check('服の代わりに体のつやが増す (roughness が下がる)', model.userData.slimeBody.material.roughness < roughBefore);
+}
+{
+  const model = context.buildSlimeHeroModel({ colorIndex: 0 });
+  const fighter = { isTrainer: true, form: 'slime', equips: { '頭': { rarity: 5, name: '金のぼうし' }, '服': { rarity: 5, name: '金のよろい' }, '足': { rarity: 5, name: '金のブーツ' } } };
+  context.attachEquipmentVisuals(model, fighter);
+  let aura = false;
+  model.traverse(o => { if (o.geometry && o.geometry.type === 'TorusGeometry' && o.position.y < 0.2) aura = true; });
+  check('★5 のオーラリングはスライム型でも付く', aura || !!model.userData.equipTierAuraAdded);
+}
+console.log('\n[6] 装備画面のみため注記');
+context.getBlockyEquipLookLabel = (part, rarity) => (part === '服' ? '制服' : '');
+check('スライム型の足は「見た目はそのまま (こうかは ちゃんと つくよ)」の注記',
+  context.getHeroFormEquipLookLabel('足', 3, { isTrainer: true, form: 'slime' }).includes('こうかは ちゃんと つくよ'));
+check('スライム型の服は「色とつやがかわる」注記', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'slime' }).includes('つや'));
+check('スライム型の頭は特別な注記なし (帽子がそのまま乗る)', context.getHeroFormEquipLookLabel('頭', 3, { isTrainer: true, form: 'slime' }) === '');
+check('人間型は従来の Blocky みためラベルに委譲', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'human' }) === '制服');
+
+/* ---- 7. 歩行分岐 ---- */
+console.log('\n[7] スライム型の歩行 (上下動+スカッシュ)');
+{
+  const model = context.buildSlimeHeroModel({ colorIndex: 0 });
+  context.updateWalkAnimation(model, 0.1, true);
+  context.updateWalkAnimation(model, 0.1, true);
+  check('移動中は体がスカッシュし、グループが上下する',
+    model.userData.slimeBody.scale.y !== 0.85 || model.userData.slimeBodyGroup.position.y !== 0);
+  for (let i = 0; i < 30; i++) context.updateWalkAnimation(model, 0.1, false);
+  check('静止すると基準の形に戻る',
+    Math.abs(model.userData.slimeBody.scale.y - 0.85) < 0.02 && Math.abs(model.userData.slimeBodyGroup.position.y) < 0.02);
+}
+
+/* ---- 8. 配線 (保存・PvP・導線・選択画面) ---- */
+console.log('\n[8] 配線');
+const save = read('js/save.ts');
+check('保存: trainer の form/formColor を書き出す',
+  /form: \['human', 'slime', 'golem', 'ghost'\]\.includes\(f\.form \|\| ''\)/.test(save) && /formColor:/.test(save));
+check('復元: 不正値・旧セーブは human / 0 に落とす',
+  /TRAINER\.form = \['human', 'slime', 'golem', 'ghost'\]\.includes\(data\.trainer\.form \|\| ''\) \? data\.trainer\.form : 'human'/.test(save)
+  && /TRAINER\.formColor =/.test(save));
+check('リセット時の初期値にも form/formColor がある', /form: 'human', formColor: 0/.test(save));
+const party = read('js/party.ts');
+check('TRAINER の初期値は人間型', /form: 'human',\s*\n\s*formColor: 0,/.test(party));
+check('パーティ側の生成は buildTrainerVisualModel に集約され、内部で buildHeroModel を使う',
+  (party.match(/buildTrainerVisualModel\(fighter\)/g) || []).length >= 3 && /buildHeroModel/.test(party));
+const pvp = read('js/pvp-battle.ts');
+check('PvP: 記述子に form/formColor を載せる', /form: fighter\.form/.test(pvp) && /formColor: fighter\.formColor/.test(pvp));
+const online = read('js/online-room.ts');
+check('PvP: 受信側は form をホワイトリスト検証し、不正値は human に落とす (エラーにしない)',
+  /\['human', 'slime', 'golem', 'ghost'\]\.includes\(value\.form\)/.test(online) && /: 'human';/.test(online));
+const battleScene = read('js/battle-scene.ts');
+check('戦闘・部屋対戦の主人公生成が buildHeroModel 経由', /buildHeroModel\(f\)/.test(battleScene) && /buildHeroModel\(trainer\)/.test(battleScene));
+const story = read('js/story.ts');
+check('会話の顔は buildHeroModel 経由で、キャッシュキーに form が入る', /buildHeroModel\(trainerObj\)/.test(story) && /formKey/.test(story));
+const html = read('index.html');
+check('島メニューに「みため」ボタンがあり、選択画面に体型の入れ物がある',
+  html.includes('id="btn-open-appearance"') && html.includes('id="appearance-form-options"'));
+const dex = read('js/island-dex.ts');
+check('島メニュー: みためボタンの解放ルールとクリック配線がある',
+  /btn-open-appearance/.test(dex) && /openAppearanceChooser/.test(dex) && /fromIsland: true/.test(dex));
+check('装備画面のみため表示が形態対応ラベルを使う', /getHeroFormEquipLookLabel\(item\.part, item\.rarity, fighter\)/.test(dex));
+const chooser = read('js/appearance-chooser.ts');
+check('選択画面: 体型の選択行とスライム専用フローがある',
+  /renderAppearanceFormOptions/.test(chooser) && /openSlimeFormChooser/.test(chooser) && /appearancePreviewForm/.test(chooser));
+check('選択画面: 未解放の形態はロック表示 (解放条件の文言つき)', /なかまにすると/.test(chooser));
+const commands = read('js/battle-commands.ts');
+check('仲間化の直後に形態の解放チェックが走る', /checkHeroFormUnlocks/.test(commands));
+
+console.log(`\nhero forms test: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

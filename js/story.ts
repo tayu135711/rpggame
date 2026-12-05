@@ -133,10 +133,14 @@ function getDialoguePortraitUrl(speaker: string): string | null {
     const appearance = trainerObj ? trainerObj.appearance : undefined;
     const gender = trainerObj ? trainerObj.gender : undefined;
     const blockyHeroForPortrait = (typeof window.isBlockyHeroEnabled === 'function' && window.isBlockyHeroEnabled()) ? 'blocky-' + (() => { const o = (typeof window.blockyOutfitParts === 'function') ? window.blockyOutfitParts(trainerObj) : null; return o ? o.head + o.body + o.legs : 'e'; })() + '-' : '';
-    const key = blockyHeroForPortrait + 'trainer-' + (clothed ? 'clothed' : 'bare') + (hatless ? '-hatless' : '') + (bootless ? '-bootless' : '') + '-' + (appearance || 'short') + '-' + (gender === 'girl' ? 'girl' : 'boy');
+    // 2026/12/05 追加: 体型(form)と体の色もキーに含める(スライム型に変えたら会話の顔も作り直す)
+    const formKey = '-' + ((trainerObj && typeof trainerObj.form === 'string') ? trainerObj.form : 'human') + '-' + ((trainerObj && typeof trainerObj.formColor === 'number') ? trainerObj.formColor : 0);
+    const key = blockyHeroForPortrait + 'trainer-' + (clothed ? 'clothed' : 'bare') + (hatless ? '-hatless' : '') + (bootless ? '-bootless' : '') + '-' + (appearance || 'short') + '-' + (gender === 'girl' ? 'girl' : 'boy') + formKey;
     return window.getPortraitIconUrl(key, () =>
-      (blockyHeroForPortrait && typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter: trainerObj }) : null)
-      ?? window.buildTrainerModel({ clothed, hatless, bootless, appearance, gender }));
+      // 2026/12/05 変更: 生成は buildHeroModel(形態の生成入口)経由。無ければ従来式にフォールバック
+      (typeof window.buildHeroModel === 'function' ? window.buildHeroModel(trainerObj) : null)
+      ?? ((blockyHeroForPortrait && typeof window.buildBlockyHeroModel === 'function' ? window.buildBlockyHeroModel({ fighter: trainerObj }) : null)
+      ?? window.buildTrainerModel({ clothed, hatless, bootless, appearance, gender })));
   }
 
   if (speaker === 'タケオ' && typeof window.buildTakeoNPC === 'function') {

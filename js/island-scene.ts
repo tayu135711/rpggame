@@ -1105,7 +1105,8 @@ refreshBoatGrowth();
 
 // 島プレイヤー (広場を向いてスタート)
 // 2026/08/06 修正: 「服」を装備していなければ裸で表示し、帽子・マフラーも反映する。
-const islandPlayer = buildTrainerModel({ clothed: !!TRAINER.equips['服'], hatless: !!TRAINER.equips['頭'], bootless: !!TRAINER.equips['足'], appearance: TRAINER.appearance, gender: TRAINER.gender });
+// 2026/12/05 変更: 生成は buildHeroModel(形態の生成入口)に集約。TRAINER.form で形態が切り替わる
+const islandPlayer = buildHeroModel(TRAINER);
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(islandPlayer, { outlineColor: 0x2a2040, accentColor: 0x86c9ff, accentIntensity: 0.28 });
 if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(islandPlayer, TRAINER);
 // 2026/10/30 調整: config.ts の定数 PLAYER_ISLAND_SCALE を使い、baseScaleを確実に同期

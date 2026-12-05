@@ -7021,6 +7021,28 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 #opening-fade.hidden { opacity: 0; }
 
+/* 2026/12/05 追加(FTUEフォローアップ): 出発カットシーンのスキップ案内。
+   画面右下の小さなピル表示。タップ/決定操作の邪魔にならないよう pointer-events は切る
+   (入力自体は window 側で受ける)。 */
+#departure-skip-hint {
+  position: fixed;
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: calc(var(--z-fade) + 3);
+  background: rgba(20, 16, 32, 0.55);
+  color: var(--white);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: var(--fs-xs);
+  pointer-events: none;
+  animation: departure-skip-hint-pulse 1.6s ease-in-out infinite;
+}
+@keyframes departure-skip-hint-pulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
 /* 2026/09/16 追加: 汎用シーン切り替え用フェード。opening-fadeと同じ見た目だが、
    専用の.hiddenクラスは使わずJSから直接opacityを操作する(戦闘開始/終了などで再利用するため)。 */
 #scene-fade-overlay {

@@ -7,6 +7,10 @@
 //    ヒントすら出ないことがある → 店・港と同じく距離だけで反応させる
 //  ・話しかけヒントの静的文面がPC向けキー表記のまま → 端末に合わせて書き換える
 //  ・あそびかた「あるく・話す」がキーボード操作しか説明していない → 両対応に
+// 第2弾 (FTUEフォローアップ):
+//  ・出発カットシーンが毎回スキップ不可 → 初回はフル、2回目以降はスキップ可に
+//  ・釣り場の近接判定にだけ向き条件が残っていた → 距離だけに統一
+//  ・あそびかた「デコモード」節とデコ内の案内がPC前提の文面 → 端末向けに読み替え
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -24,10 +28,13 @@ function check(name, condition) {
 
 const islandSceneSrc = read('js/island-scene.ts');
 const islandStageSrc = read('js/island-stage.ts');
+const islandFishingSrc = read('js/island-fishing.ts');
+const islandHelpSrc = read('js/island-help.ts');
 const storySrc = read('js/story.ts');
 const decorationSrc = read('js/island-decoration.ts');
 const mazeGenerateSrc = read('js/maze-generate.ts');
 const indexHtml = read('index.html');
+const styleCss = read('css/style.css');
 
 /* ---------- 1. ツアーの復帰 ---------- */
 console.log('\n[1] 島チュートリアルツアーの復帰');
@@ -109,6 +116,30 @@ check('村人ヒント(updateVillagerHint)を端末向けに書き換える',
 console.log('\n[5] あそびかた「あるく・話す」');
 check('スマホの操作(スティック/はなすボタン)も併記されている',
   indexHtml.includes('スマホは左のスティック') && indexHtml.includes('スマホは「はなす」ボタン'));
+
+/* ---------- 6. FTUEフォローアップ (2026/12/05 第2弾) ---------- */
+console.log('\n[6] FTUEフォローアップ (出発スキップ/釣り場/デコ文面)');
+check('出発カットシーン: 見たかどうかを storyFlags で判定する',
+  islandStageSrc.includes('storyFlags.departureCutsceneSeen'));
+check('出発カットシーン: スキップ要求と締め処理が分かれている',
+  islandStageSrc.includes('function requestSkipDeparture()') &&
+  islandStageSrc.includes('function finishDeparture()'));
+check('出発カットシーン: スキップ案内の要素を使う',
+  islandStageSrc.includes("getElementById('departure-skip-hint')") &&
+  indexHtml.includes('id="departure-skip-hint"') &&
+  styleCss.includes('#departure-skip-hint'));
+check('釣り場の近接判定に向き条件が無い',
+  !islandFishingSrc.includes('isFacingTarget(FISHING_POS)') &&
+  islandFishingSrc.includes('const near = dist <= 1.9;'));
+check('あそびかた「デコモード」節に読み替え対象のIDがある',
+  indexHtml.includes('id="help-deco-mode-text"'));
+check('デコモード節をタッチ向け(タップ/↺↻ボタン)に読み替える',
+  islandHelpSrc.includes('help-deco-mode-text') &&
+  islandHelpSrc.includes('光るスポットをタップし'));
+check('デコモード内の移動先案内が端末向けの動詞を使う',
+  decorationSrc.includes('function decorationTapVerb()') &&
+  !decorationSrc.includes('をクリックしてね') &&
+  !decorationSrc.includes('を クリックしてね'));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

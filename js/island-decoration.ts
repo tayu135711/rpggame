@@ -765,6 +765,12 @@ window.checkDecorationCollectionMilestones = checkDecorationCollectionMilestones
 const decorationTalkHintEl = document.getElementById('decoration-talk-hint');
 // 2026/12/05 追加(FTUE監査): 静的文面のキー表記を端末に合わせる(島NPCのヒントと同対応)
 if (decorationTalkHintEl && typeof interactKeyLabel === 'function') decorationTalkHintEl.textContent = `${interactKeyLabel()} で かざる`;
+
+/** 案内文の操作動詞。タッチ端末は「タップ」、PCは「クリック」(story.ts の tutorialTapVerb と同じ判定)。
+ *  2026/12/05 追加(FTUEフォローアップ): デコモード内の移動先案内トースト用。 */
+function decorationTapVerb(): string {
+  return (typeof isCoarsePointerDevice === 'function' && isCoarsePointerDevice()) ? 'タップ' : 'クリック';
+}
 const decorationPickerPanel = document.getElementById('decoration-picker-panel');
 const decorationPickerList  = document.getElementById('decoration-picker-list');
 const btnDecorationCancel = document.getElementById('btn-decoration-cancel');
@@ -780,23 +786,23 @@ if (btnDecorationEditorClose) btnDecorationEditorClose.addEventListener('click',
 if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', () => {
   if (decorationSelectedFreeId) {
     decorationMoveSourceFreeId = decorationSelectedFreeId;
-    if (typeof showToast === 'function') showToast('移動先をクリックしてね（施設やほかの飾りの近くには置けないよ）');
+    if (typeof showToast === 'function') showToast(`移動先を${decorationTapVerb()}してね（施設やほかの飾りの近くには置けないよ）`);
     return;
   }
   if (decorationSelectedMovableId) {
     decorationMoveSourceMovableId = decorationSelectedMovableId;
     if (typeof showToast === 'function') {
       showToast(decorationSelectedMovableId === 'fountain'
-        ? '噴水の移動先をクリックしてね（お店の近くには置けないよ）'
+        ? `噴水の移動先を${decorationTapVerb()}してね（お店の近くには置けないよ）`
         : decorationSelectedMovableId.startsWith('boundary-rock-')
-          ? '岩を置きたい外周の場所をクリックしてね'
-          : '移動先をクリックしてね（施設やほかの飾りの近くには置けないよ）');
+          ? `岩を置きたい外周の場所を${decorationTapVerb()}してね`
+          : `移動先を${decorationTapVerb()}してね（施設やほかの飾りの近くには置けないよ）`);
     }
     return;
   }
   if (!decorationSelectedSlotId || !placedDecorations[decorationSelectedSlotId]) return;
   decorationMoveSourceSlotId = decorationSelectedSlotId;
-  if (typeof showToast === 'function') showToast('移動先の 空きスポットを クリックしてね');
+  if (typeof showToast === 'function') showToast(`移動先の 空きスポットを ${decorationTapVerb()}してね`);
 });
 if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click', () => {
   if (decorationSelectedFreeId) {

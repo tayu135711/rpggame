@@ -724,6 +724,11 @@ console.log('-- クイズの部屋 --');
   const wrong = api.answerHiddenRoomQuiz(room, q, 1);
   check('クイズ: 不正解になる', wrong.correct === false);
   check('クイズ: 不正解ではコインが増えない', ctx.window.coins === coinsAfterCorrect);
+  // 報酬済みの部屋でもう一度正解しても、二重にはもらえない（付与関数側のガード）
+  const again = api.answerHiddenRoomQuiz(room, q, 0);
+  check('クイズ: 報酬済みでも正解判定は正解のまま', again.correct === true);
+  check('クイズ: 報酬済みで再度正解してもコインは増えない', ctx.window.coins === coinsAfterCorrect);
+  check('クイズ: 報酬済みで再度正解しても野いちごは増えない', berryCalls.filter((n) => n === 1).length === 1);
 }
 {
   // 問題が無ければ開かない

@@ -739,8 +739,11 @@ function updateHiddenRooms(dt: number = 0.016): void {
   }
 }
 
-/** クイズの報酬を渡す（正解時のみ。コイン＋野いちご1つ） */
+/** クイズの報酬を渡す（正解時のみ。コイン＋野いちご1つ）
+ *  報酬は1部屋につき1回だけ。UI側はボタンの once 制御と選択肢の非表示で守っているが、
+ *  付与関数そのものにもガードを置く（2026/12/05 追加コンテンツ監査で追加）。 */
 function grantHiddenRoomQuizReward(room: HiddenRoom): void {
+  if (room.quizDone || hasHiddenRoomFlag(room.id, ':quiz')) return;
   const coins = (typeof scaleCoinReward === 'function')
     ? scaleCoinReward(HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE)
     : HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE;

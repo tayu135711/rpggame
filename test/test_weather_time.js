@@ -4,7 +4,7 @@
  * 2) 天気: 日付のハッシュで決める(1日中同じ)。雨20%・くもり30%・晴れ50%。
  * 3) 雰囲気: 夜は暗くなるが下限あり(hemi 0.4・sun 0.2)。雨・くもりでも少し暗くなる。
  * 4) 天気の効果: 晴れ=移動1.05倍、くもり=移動0.95倍・敵の視界0.8倍、雨=移動0.9倍・視界0.9倍・釣りがしやすい。
- * 5) 夜だけの内容: 闇属性の敵が出やすい、夜の釣り場(レアな魚が出やすい)、夜の宝箱(金の宝箱)、ホタル+街灯。
+ * 5) 夜だけの内容: 闇属性の敵が出やすい、夜の釣り場(レアな魚が出やすい)、夜の宝箱(ふつうの宝箱。2026/12/06 格下げ)、ホタル+街灯。
  * 6) 時刻の統一: 島の発見物も Asia/Tokyo に統一。
  * 実行方法: node test/test_weather_time.js
  * weather-time.ts を丸ごと vm で動かす(純粋関数はそのまま、描画まわりは THREE のスタブで)。
@@ -500,7 +500,7 @@ console.log('-- 夜だけの宝箱 --');
     const grid = Array.from({ length: 15 }, () => Array.from({ length: 15 }, () => ({ walls: {} })));
     nightCtx.grid = grid;
     run('spawnNightChestForStage(grid, 0, 0, "ステージ2 (1かい)")');
-    check('夜宝箱: 夜は金の宝箱が1つ置かれる', calls.length === 1 && calls[0].isGolden === true);
+    check('夜宝箱: 夜はふつうの宝箱が1つ置かれる(2026/12/06 宝箱見直しで金から格下げ)', calls.length === 1 && calls[0].isGolden === false);
     check('夜宝箱: IDは夜・ステージ・階・日付入り', calls.length === 1 && calls[0].id === 'night-chest-2-0-2026-12-03');
     check('夜宝箱: 置いたらトーストが出る', toasts.some((t) => t.includes('夜だけの宝箱')));
     check('夜宝箱: 昼は置かれない', (() => {

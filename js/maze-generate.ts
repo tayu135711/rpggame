@@ -1683,9 +1683,11 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
   }
 }
 
-/** 夜だけの宝箱(2026/12/03 追加 dk)。夜の時間帯だけ、行き止まりに金の宝箱が1つ出る。
+/** 夜だけの宝箱(2026/12/03 追加 dk)。夜の時間帯だけ、行き止まりに宝箱が1つ出る。
  *  日付キー入りのIDなので、開けたら翌日まで出ない(開封済みなら spawnChest が false を返す)。
- *  場所は日付で変わる(決定的)。大群・偽の出口と別の場所にするため salt は大きめに。 */
+ *  場所は日付で変わる(決定的)。大群・偽の出口と別の場所にするため salt は大きめに。
+ *  2026/12/06 変更(宝箱見直し Phase 2): 毎日復活する金箱は格と矛盾するため、ふつうの宝箱に格下げ。
+ *  夕方限定の出現ギミックと日替わり復活はそのまま維持し、見た目と中身だけ普通格にした(IDは不変)。 */
 function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: number, stageLabel: string): void {
   const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
   if (SURPRISE_STAGES.indexOf(stageNo) < 0) return;
@@ -1705,7 +1707,7 @@ function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: num
   const pick = surprisePick(deadEnds, stageNo, floorIdx, 71 + (daySalt % 97));
   if (!pick) return;
   const id = `night-chest-${stageNo}-${floorIdx}-${dayKey}`;
-  const spawned = (typeof spawnChest === 'function') ? spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), true, id) : false;
+  const spawned = (typeof spawnChest === 'function') ? spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), false, id) : false;
   if (spawned && typeof window.showToast === 'function') {
     window.showToast('夜だけの宝箱が あらわれた！');
   }
@@ -2303,15 +2305,74 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
   chests.push({ mesh, opened: false, isGolden: false, id, isMimic: true, isSillyMimic: true, isBossReward: false });
 }
 
-/** 宝箱から出る家具(レア家具)の候補。どうぐやでは売っていない3種 (2026/12/03 追加・cz デコレ刷新) */
-const CHEST_FURNITURE_KEYS = ['cupcake', 'candycane', 'glowmushroom'];
-function rollChestFurnitureKey(): string {
-  return CHEST_FURNITURE_KEYS[Math.floor(Math.random() * CHEST_FURNITURE_KEYS.length)] || 'cupcake';
+/* ---------------------------------------------------------
+   宝箱の報酬抽選 (2026/12/06 変更・宝箱見直し Phase 1)
+   「カテゴリを1つだけ引いて、1品だけ出す」方式。
+   ふつう: コイン / 消耗アイテム / 装備(★2まで)。
+   金: 装備(進行ティア) / 目玉 / コイン大。目玉プールが空の間は装備に合流する。
+   ボス報酬の宝箱は例外で「証(確定)＋戦利品1品(装備)」(openChest 側で扱う)。
+   以前あった家具抽選(宝箱からレア家具3種)は廃止し、家具は屋台・お店へ移行した。
+--------------------------------------------------------- */
+type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special';
+
+/** 金の宝箱の「目玉」プール (特技変更装備・船パーツ等の専用報酬の置き場所)。
+ *  今は空。ここに項目が入るまでは、目玉を引いても装備に合流する。 */
+const CHEST_SPECIAL_POOL: Array<{ key: string }> = [];
+
+/** 宝箱から出る消耗アイテムの候補。minStage は村のどうぐやの解放段階
+ *  (battle-commands.ts の POTION_TIERS / REVIVE_TIERS の unlockStage) に合わせる。 */
+const CHEST_CONSUMABLE_POOL: Array<{ key: string; name: string; icon: string; minStage: number }> = [
+  { key: 'potion',    name: 'きずぐすり',               icon: '🧪', minStage: 1 },
+  { key: 'mpPotion',  name: 'MPのくすり',               icon: '💧', minStage: 1 },
+  { key: 'revive',    name: 'ふっかつのくすり',         icon: '✨', minStage: 1 },
+  { key: 'potionM',   name: 'いいきずぐすり',           icon: '🧪', minStage: 5 },
+  { key: 'reviveM',   name: 'いいふっかつのくすり',     icon: '✨', minStage: 5 },
+  { key: 'potionL',   name: 'すごいきずぐすり',         icon: '🧪', minStage: 12 },
+  { key: 'reviveMax', name: 'せいなるふっかつのくすり', icon: '✨', minStage: 12 },
+  { key: 'potionMax', name: 'まんたんぐすり',           icon: '🧪', minStage: 13 },
+];
+
+/** 宝箱のカテゴリを1つだけ抽選する。金の「目玉」はプールが空の間は装備に合流する。 */
+function rollChestLootCategory(isGolden: boolean): 'coin' | 'item' | 'equip' {
+  const weights: Record<string, number> = isGolden
+    ? (typeof window !== 'undefined' && (window as any).GOLDEN_CHEST_LOOT_WEIGHTS) || { equip: 55, special: 25, coin: 20 }
+    : (typeof window !== 'undefined' && (window as any).CHEST_LOOT_WEIGHTS) || { coin: 40, item: 35, equip: 25 };
+  const keys = Object.keys(weights).filter(k => (weights[k] || 0) > 0);
+  const total = keys.reduce((sum, k) => sum + (weights[k] || 0), 0);
+  let r = Math.random() * total;
+  let picked = keys[0] || 'coin';
+  for (const k of keys) {
+    r -= weights[k] || 0;
+    if (r <= 0) { picked = k; break; }
+  }
+  if (picked === 'special') {
+    // 目玉プールに項目が無い間は装備に合流する (プールが入ったらここで専用報酬を返す)
+    if (!Array.isArray(CHEST_SPECIAL_POOL) || CHEST_SPECIAL_POOL.length === 0) return 'equip';
+    return 'equip';
+  }
+  return picked as 'coin' | 'item' | 'equip';
 }
-window.rollChestFurnitureKey = rollChestFurnitureKey;
+
+/** そのステージで出してよい消耗アイテムを1つ抽選する (進行で上位ティアが混ざる) */
+function rollChestConsumable(stageNo: number | null | undefined): { key: string; name: string; icon: string } {
+  const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
+  const effective = stage >= 100 ? 13 : Math.max(1, stage);
+  const pool = CHEST_CONSUMABLE_POOL.filter(it => it.minStage <= effective);
+  const list = pool.length ? pool : CHEST_CONSUMABLE_POOL.slice(0, 3);
+  return list[Math.floor(Math.random() * list.length)] || list[0]!;
+}
+
+/** 消耗アイテムを所持品(consumables)に1つ足す。足せたら true */
+function grantChestConsumable(key: string): boolean {
+  if (typeof consumables === 'undefined' || !consumables) return false;
+  const c = consumables as unknown as Record<string, number>;
+  if (typeof c[key] !== 'number') return false;
+  c[key] += 1;
+  return true;
+}
 
 interface ChestLootEntry {
-  type: 'coin' | 'equip' | 'story' | 'decoration';
+  type: 'coin' | 'equip' | 'story' | 'decoration' | 'item';
   icon: string;
   name: string;
   badgeClass: string;
@@ -2491,50 +2552,69 @@ function openChest(chest: MazeChest): void {
   setTimeout(() => {
     const sameScene = mazeSceneGeneration === chestGeneration;
     if (window.scene) window.scene.remove(chest.mesh);
-    let gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
-    if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
-    gotCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gotCoins) : gotCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
-    gotCoins = (typeof calcMimicFestivalCoins === 'function') ? calcMimicFestivalCoins(gotCoins) : gotCoins; // 2026/12/02: ミミック祭りの間は宝箱のコイン2倍(このステージ内だけ。ミミックは手前で return 済み)
-    if (typeof window.coins === 'number') window.coins += gotCoins;
+    // 2026/12/06 変更(宝箱見直し Phase 1): 報酬は「カテゴリを1つだけ引いて1品だけ」。
+    // ふつう=コイン/消耗アイテム/装備(★2まで)、金=装備(進行ティア)/目玉/コイン大。
+    // ボス報酬の宝箱だけは例外で「証(確定)＋戦利品1品(装備)」にする。
+    const lootCategory: 'coin' | 'item' | 'equip' = chest.isBossReward ? 'equip' : rollChestLootCategory(chest.isGolden);
 
-    const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [{ icon: '金', iconHtml: '<span class="icon-coin"></span>', label: `コイン +${gotCoins}` }];
+    let gotCoins = 0;
+    const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [];
     let showcaseIcon = '🪙';
-    let showcaseName = `ゴールド +${gotCoins}`;
+    let showcaseName = '';
     let showcaseIconHtml = '<span class="icon-coin"></span>';
-    const popupEntries: ChestLootEntry[] = [
-      {
+    const popupEntries: ChestLootEntry[] = [];
+
+    // 2026/11/16 修正: 開封ダイアログ(下の chestDialogueLines)でも使うので、ブロックの外で宣言する
+    // (以前はブロック内の const を外から参照しており、宝箱を開けるとエラーで止まっていた)
+    let newEquip: any = null;
+    let gotItem: any = null;
+    let gotConsumableDef: { key: string; name: string; icon: string } | null = null;
+
+    const applyCoinReward = () => {
+      gotCoins = chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21);
+      if (typeof window.foodPoisonRewardMult === 'number') gotCoins = Math.round(gotCoins * window.foodPoisonRewardMult);
+      gotCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gotCoins) : gotCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
+      gotCoins = (typeof calcMimicFestivalCoins === 'function') ? calcMimicFestivalCoins(gotCoins) : gotCoins; // 2026/12/02: ミミック祭りの間は宝箱のコイン2倍(このステージ内だけ。ミミックは手前で return 済み)
+      if (typeof window.coins === 'number') window.coins += gotCoins;
+      lootItems.push({ icon: '金', iconHtml: '<span class="icon-coin"></span>', label: `コイン +${gotCoins}` });
+      popupEntries.push({
         type: 'coin',
         icon: '🪙',
         name: `ゴールド +${gotCoins}`,
         badgeClass: 'badge-coin',
         subText: `所持コイン: ${window.coins} G`
-      }
-    ];
+      });
+      showcaseIcon = '🪙';
+      showcaseName = `ゴールド +${gotCoins}`;
+      showcaseIconHtml = '<span class="icon-coin"></span>';
+    };
 
-    const dropChance = typeof window.CHEST_EQUIP_DROP_CHANCE === 'number' ? window.CHEST_EQUIP_DROP_CHANCE : 0.45;
-    // 2026/11/16 修正: 開封ダイアログ(下の chestDialogueLines)でも使うので、ブロックの外で宣言する
-    // (以前はブロック内の const を外から参照しており、宝箱を開けるとエラーで止まっていた)
-    let newEquip: any = null;
-    let gotItem: any = null;
-    // 2026/12/03 追加(cz・デコレ刷新): 宝箱から家具(レア家具)が出る。装備があまる現状を直すため、
-    // 家具が出たときは装備は出ない。ボス報酬の宝箱(ステージクリア報酬)は対象外。
-    // 金の宝箱40%、ふつうの宝箱15%。
-    let gotFurnitureKey: string | null = null;
-    let gotFurnitureDef: any = null;
-    if (!chest.isBossReward) {
-      const furnitureChance = chest.isGolden
-        ? (typeof window.GOLDEN_CHEST_FURNITURE_CHANCE === 'number' ? window.GOLDEN_CHEST_FURNITURE_CHANCE : 0.4)
-        : (typeof window.CHEST_FURNITURE_CHANCE === 'number' ? window.CHEST_FURNITURE_CHANCE : 0.15);
-      if (Math.random() < furnitureChance) {
-        gotFurnitureKey = (typeof window.rollChestFurnitureKey === 'function') ? window.rollChestFurnitureKey() : 'cupcake';
-        gotFurnitureDef = (typeof window.getDecorationItemDef === 'function') ? window.getDecorationItemDef(gotFurnitureKey) : null;
-        if (gotFurnitureKey && typeof window.grantDecorationItem === 'function') window.grantDecorationItem(gotFurnitureKey, 1);
+    if (lootCategory === 'coin') {
+      applyCoinReward();
+    } else if (lootCategory === 'item') {
+      const rolledItem = rollChestConsumable(currentStageNo);
+      if (rolledItem && grantChestConsumable(rolledItem.key)) {
+        gotConsumableDef = rolledItem;
+        lootItems.push({ icon: rolledItem.icon, label: rolledItem.name });
+        popupEntries.push({
+          type: 'item',
+          icon: rolledItem.icon,
+          name: rolledItem.name,
+          badgeClass: 'badge-item',
+          subText: 'どうぐ'
+        });
+        showcaseIcon = rolledItem.icon;
+        showcaseName = rolledItem.name;
+        showcaseIconHtml = `<span>${rolledItem.icon}</span>`;
+      } else {
+        // 消耗アイテムを渡せない環境では、報酬ゼロにせずコインに振り替える
+        applyCoinReward();
       }
     }
-    if (!gotFurnitureKey && (chest.isGolden || Math.random() < dropChance)) {
-      // 2026/12/03 変更(cz): 金の宝箱のレア度はステージ進行で段階的にする。
+    if (lootCategory === 'equip') {
+      // 2026/12/03 変更(cz): 金の宝箱(とボス報酬)のレア度はステージ進行で段階的にする。
       // 序盤は☆1がメインで、ステージが進むほど高いレア度が出やすくなる。
-      const rolledRarity = chest.isGolden
+      const rolledRarity = (chest.isGolden || chest.isBossReward)
         ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
         : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(2) : 2);
       newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
@@ -2568,21 +2648,10 @@ function openChest(chest: MazeChest): void {
         showcaseName = newEquip.name;
         showcaseIconHtml = `<span>${partIcon}</span>`;
       }
-    }
-    // 2026/12/03 追加(cz): 家具が出たときのポップアップ・金の宝箱の演出アイコン
-    if (gotFurnitureDef) {
-      const furnitureIcon = gotFurnitureDef.icon || '🪑';
-      lootItems.push({ icon: furnitureIcon, label: gotFurnitureDef.label });
-      popupEntries.push({
-        type: 'decoration',
-        icon: furnitureIcon,
-        name: gotFurnitureDef.label,
-        badgeClass: 'badge-decoration',
-        subText: '島に かざれる家具'
-      });
-      showcaseIcon = furnitureIcon;
-      showcaseName = gotFurnitureDef.label;
-      showcaseIconHtml = `<span>${furnitureIcon}</span>`;
+      if (!newEquip) {
+        // 装備を生成できない環境では、報酬ゼロにせずコインに振り替える
+        applyCoinReward();
+      }
     }
     if (chest.isBossReward && typeof collectStoryItem === 'function') {
       gotItem = collectStoryItem(currentStageNo ?? 1);
@@ -2625,10 +2694,23 @@ function openChest(chest: MazeChest): void {
       });
     } else if (sameScene) {
       // 2026/11/16 変更: 宝箱の開封メッセージを中央モーダルではなく、いつもの会話ダイアログ(下部)でテンポよく表示する
+      // 2026/12/06 変更(宝箱見直し Phase 1): 表示は「宝箱をあけた！」＋獲得1行の2行に簡素化。
+      // ボス報酬の宝箱だけは例外で、証の行がもう1行付く(証＋戦利品1品)。
       const chestDialogueLines: Array<{ name?: string; text: string }> = [
         { name: '宝箱', text: '宝箱をあけた！' },
-        { name: '宝箱', text: `ゴールド +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins} G)` },
       ];
+      if (gotCoins > 0) {
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `ゴールド +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins} G)`
+        });
+      }
+      if (gotConsumableDef) {
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `どうぐ「${gotConsumableDef.name}」を手に入れた！`
+        });
+      }
       if (newEquip) {
         const stars = '★'.repeat(newEquip.rarity || 1);
         const partName = newEquip.part ? `[${newEquip.part}] ` : '';
@@ -2645,13 +2727,6 @@ function openChest(chest: MazeChest): void {
         chestDialogueLines.push({
           name: '宝箱',
           text: `だいじなもの「${gotItem.name}」を手に入れた！`
-        });
-      }
-      // 2026/12/03 追加(cz): 家具が出たときの会話ダイアログ
-      if (gotFurnitureDef) {
-        chestDialogueLines.push({
-          name: '宝箱',
-          text: `かざりもの「${gotFurnitureDef.label}」を手に入れた！\n島のデコモードで かざれるよ`
         });
       }
 

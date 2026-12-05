@@ -947,7 +947,10 @@ function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, o
         vtAdd(jar);
       });
     } else {
-      spawnChest(cx - 3.9, cz - 0.8, true, `village-${vtStageNo}-house-b`);
+      // 2026/12/06 変更(宝箱見直し Phase 2): 民家Bの宝箱は金→ふつうに格下げ。
+      // どの村にも無条件で金が眠っている状態をやめ、村で金が出るのはクリア後の
+      // お礼の宝箱だけにした。IDは不変なので、開封済みのセーブに影響はない。
+      spawnChest(cx - 3.9, cz - 0.8, false, `village-${vtStageNo}-house-b`);
       furn(1.8, 1.6, 0.7, cx - 0.5, cz - 3.4, 0x5a3e28);     // たんす
       // おもちゃ箱(こどもの家)。色とりどりの玉が入っている
       furn(1.0, 0.5, 0.7, cx + 3.0, cz + 2.0, 0x8a6a3a);

@@ -40,15 +40,18 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack(), icon: '📦', price: 30, theme: '海', source: 'shop', starter: true },
   // 2026/12/03 追加(cz・デコレ刷新): 既存モデル流用で10種追加、かざれる種類を17種に拡大。
   // どうぐやで買える6種(50〜100コイン)、宝箱だけのレア家具3種、ダイヤショップ限定1種。
+  // 2026/12/06 変更(宝箱見直し Phase 1): 宝箱から家具が出る仕組みは廃止。
+  // レア家具3種は入手先を移行した(カップケーキ・光るキノコ=おまつり特別屋台の実り交換、
+  // キャンディケーン=どうぐやの高額枠100コイン)。既に持っている分はそのまま使える。
   { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false },
   { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false },
   { key: 'fallenlog',   label: '倒木',         build: () => buildFallenLogProp(),  icon: '🪵', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'signboard',   label: '看板',         build: () => buildSignboard('くうたび'), icon: '🪧', price: 60, theme: '和風', source: 'shop', starter: false },
   { key: 'dryingnet',   label: '干し網',       build: () => buildDryingNet(),      icon: '🎣', price: 70, theme: '海',   source: 'shop', starter: false },
-  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'chest', starter: false },
-  { key: 'candycane',   label: 'キャンディケーン', build: () => buildCandyCaneProp(), icon: '🍬', price: 0, theme: 'お菓子', source: 'chest', starter: false },
-  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'chest', starter: false },
+  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'harvest', starter: false },
+  { key: 'candycane',   label: 'キャンディケーン', build: () => buildCandyCaneProp(), icon: '🍬', price: 100, theme: 'お菓子', source: 'shop', starter: false },
+  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'harvest', starter: false },
   // ウィルオウィスプは人魂の光だけのモデルなので、地面に置くと半分埋まって見える。
   // 浮かせたラッパーに入れて、ほたるのように空中で光る家具にする。
   { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'diamond', starter: false },

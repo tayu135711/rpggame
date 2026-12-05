@@ -192,7 +192,7 @@ console.log('--- 特別屋台とスタンプ40 ---');
   vm.runInContext(strip('festival-stage.ts', read('js/festival-stage.ts')), ctx, { filename: 'festival-stage.ts' });
   const ev = (s) => vm.runInContext(s, ctx);
 
-  check('特別屋台の品ぞろえが5品ある', ev('FESTIVAL_SPECIAL_TRADES.length') === 5);
+  check('特別屋台の品ぞろえが6品ある(2026/12/06 カップケーキが移行して+1品)', ev('FESTIVAL_SPECIAL_TRADES.length') === 6);
   check('実りが無いと交換できない', ev('tradeFestivalSpecial("special-potion-max")') === false && ctx.consumables.potionMax === 0);
   ev('addFestivalFruits(10)');
   check('まんたんぐすりと交換できる(3こ消費)', ev('tradeFestivalSpecial("special-potion-max")') === true && ctx.consumables.potionMax === 1 && backing.festivalFruits === 7);

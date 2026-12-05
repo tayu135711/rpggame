@@ -5818,6 +5818,14 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   opacity: 0.85;
   margin-top: 3px;
 }
+/* 2026/12/05 追加: 項目(最大HP/こうげき/最大MP)単位で折り返す。項目の途中で
+   改行して「最/大MP」のように割れないようにする */
+.battle-victory-stat-item {
+  display: inline-block;
+  white-space: nowrap;
+  margin-right: 8px;
+}
+.battle-victory-stat-item:last-child { margin-right: 0; }
 .battle-victory-badge {
   display: inline-block;
   margin-top: 4px;

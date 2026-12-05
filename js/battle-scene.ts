@@ -1205,6 +1205,10 @@ updateBattleBackground();
 /* ---------------------------------------------------------
    バトルキャンバスのリサイズ
 --------------------------------------------------------- */
+/** 戦闘カメラの基準FOV(横画面ではこの値のまま。縦画面の補正は gfxPortraitFov) */
+const BATTLE_CAMERA_BASE_FOV = 42;
+/** 直近に resize で設定した基準FOV。演出(カット割り)が画角を握っている間は差し替えないための目印 */
+let battleBaseFovApplied = BATTLE_CAMERA_BASE_FOV;
 function resizeBattleCanvas(): void {
   if (!battleCanvas) return;
   const w = battleCanvas.clientWidth  || 460;
@@ -1212,6 +1216,18 @@ function resizeBattleCanvas(): void {
   battleRenderer.setSize(w, h, false);
   battleComposer.setSize(w, h);
   battleCamera.aspect = w / h;
+  // 2026/12/05 追加(実機報告): 縦画面ではFOV42固定だと水平視野が約21°しかなく、
+  // 端の敵(x=±1.9)が画面端で半分ほど切れていた。縦画面だけFOVを広げる。
+  // ただし現在の画角が「直近の基準FOV」と一致するときだけ差し替える。
+  // カット割り等の演出が画角を変えている最中にリサイズが来ても、演出の画角は壊さない
+  // (演出終了時は開始時の画角=新しい基準へ戻る。battle-camera.ts の cine.baseFov 参照)。
+  const nextBaseFov = (typeof window.getPortraitFov === 'function')
+    ? window.getPortraitFov(BATTLE_CAMERA_BASE_FOV, battleCamera.aspect)
+    : BATTLE_CAMERA_BASE_FOV;
+  if (Math.abs(battleCamera.fov - battleBaseFovApplied) < 0.01) {
+    battleCamera.fov = nextBaseFov;
+  }
+  battleBaseFovApplied = nextBaseFov;
   battleCamera.updateProjectionMatrix();
   refreshBattleBgImagePlaneSize();
 }

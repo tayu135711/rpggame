@@ -214,6 +214,9 @@ function closeAllVisibleOverlays(): number {
     toast.style.opacity = '0';
     toast.classList.remove('suspense');
   }
+  // 2026/12/05 追加: レベルアップ表示(#stat-change-overlay)も遷移に持ち越さない。
+  // この要素は上の走査セレクタ(.modal-overlay等)に含まれないため、ここで明示的に消す。
+  if (typeof (window as any).hideStatChangeOverlay === 'function') (window as any).hideStatChangeOverlay();
   for (const el of getOverlayScanElements()) {
     const e = el as HTMLElement;
     if (!isOverlayElementVisible(e)) continue;

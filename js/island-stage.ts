@@ -1,12 +1,21 @@
 ﻿/* ---------------------------------------------------------
    島のリサイズ対応
 --------------------------------------------------------- */
+/** 島カメラの基準FOV(横画面ではこの値のまま。縦画面の補正は gfxPortraitFov) */
+const ISLAND_CAMERA_BASE_FOV = 45;
 function resizeIslandCanvas() {
   const w = islandCanvas.clientWidth  || 400;
   const h = islandCanvas.clientHeight || 400;
   islandRenderer.setSize(w, h, false);
   if (typeof islandComposer !== 'undefined') islandComposer.setSize(w, h);
   islandCamera.aspect = w / h;
+  // 2026/12/05 追加(実機報告): 縦画面ではFOV45固定だと水平視野が狭く、設定の
+  // 「カメラの距離」を変えても寄って見えた。縦画面だけFOVを広げる。
+  // 食事・料理の寄り演出は followIslandCamera が毎フレーム画角を設定し直し、
+  // 終了時も開始時の画角へ復元するので、ここで上書きしても演出は保たれる。
+  if (typeof window.getPortraitFov === 'function') {
+    islandCamera.fov = window.getPortraitFov(ISLAND_CAMERA_BASE_FOV, islandCamera.aspect);
+  }
   islandCamera.updateProjectionMatrix();
 }
 
@@ -830,6 +839,15 @@ function followIslandCamera(snap: boolean = false) {
     islandCamera.fov = 39;
     islandCamera.updateProjectionMatrix();
     return;
+  }
+  // 2026/12/05 追加: 縦画面のFOV補正を通常の追従でも確かめる(リサイズが来ない
+  // 端末でも効くように。食事・料理の寄り演出は上の分岐で画角を握っているので対象外)。
+  if (typeof window.getPortraitFov === 'function') {
+    const wantFov = window.getPortraitFov(ISLAND_CAMERA_BASE_FOV, islandCamera.aspect);
+    if (Math.abs(islandCamera.fov - wantFov) > 0.01) {
+      islandCamera.fov = wantFov;
+      islandCamera.updateProjectionMatrix();
+    }
   }
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   // 島の小道具や主人公が画面いっぱいに迫りすぎないよう、適度に引いた見下ろし視点にする。

@@ -26,7 +26,7 @@ const code = transformSync('pure.ts', pure).code;
 const ctx = {};
 vm.createContext(ctx);
 vm.runInContext(code + `
-  this.api = { GFX_PRESETS, GFX_DEFAULTS, gfxSanitize, gfxDetectPreset, gfxPixelRatioFor, gfxShadowMapSize, gfxBloomScale, gfxShakeScale, gfxFlashScale, gfxHitStopScale, gfxTextSpeedScale, gfxTextSizeScale, gfxCameraDistanceScale, gfxLookStrength, gfxFpsGateStep };`, ctx);
+  this.api = { GFX_PRESETS, GFX_DEFAULTS, gfxSanitize, gfxDetectPreset, gfxPixelRatioFor, gfxShadowMapSize, gfxBloomScale, gfxShakeScale, gfxFlashScale, gfxHitStopScale, gfxTextSpeedScale, gfxTextSizeScale, gfxCameraDistanceScale, gfxPortraitFov, GFX_PORTRAIT_FOV_MAX, gfxLookStrength, gfxFpsGateStep };`, ctx);
 const api = ctx.api;
 const J = (v) => JSON.stringify(v);
 
@@ -104,7 +104,7 @@ check('設定画面の個別項目の選択肢が、保存データの有効な�
   && ['near', 'normal', 'far'].every(v => new RegExp(`data-gfx-key="cameraDistance"[^]*?data-value="${v}"`).test(html)));
 check('島のメニューに「設定」ボタンがある', /id="btn-open-settings"/.test(html));
 check('main.ts の animate() がFPS上限(graphicsFrameGate)を呼び、起動前に初回適用している',
-  /graphicsFrameGate\(\)\) return;/.test(mainTs) && /applyGraphicsSettings\(\);\s*\nanimate\(\);/.test(mainTs));
+  /graphicsFrameGate\(\)\) return;/.test(mainTs) && /applyGraphicsSettings\(\)[\s\S]{0,600}?animate\(\);/.test(mainTs));
 check('読み込み一覧(src/main.ts)とsw.jsのプリキャッシュに登録され、初回適用は全本完了後に入口が行う(後読み分割)',
   srcMain.indexOf("'js/graphics-settings.ts'") > srcMain.indexOf("'js/main.ts'")
   && sw.includes("'./js/graphics-settings.js'")
@@ -119,6 +119,24 @@ const story = read('js/story.ts'), fx = read('js/battle-effects.ts'), bscene = r
 check('会話の文字送りに「文字の速さ」の倍率が掛かり、「すぐ表示」でも主人公の声は流れる',
   /getTextSpeedScale/.test(story) && /getDialogueTypingDelay\(nextChar, prevChar\) \* typingSpeedScale/.test(story) && /if \(isProtagonistLine\) speakDialogueLine/.test(story));
 check('島とフィールドの追従カメラに「カメラの距離」の倍率が掛かっている', /getCameraDistanceScale/.test(stage) && /getCameraDistanceScale/.test(mainTs));
+
+console.log('\n[graphics-settings] 縦画面のFOV補正 (2026/12/05 実機報告: 縦画面で寄って見え、戦闘で端の敵が切れた)');
+check('横画面(aspect>=1)では基準FOVのまま(見た目を変えない)',
+  api.gfxPortraitFov(45, 1) === 45 && api.gfxPortraitFov(45, 2.16) === 45 && api.gfxPortraitFov(42, 1.5) === 42);
+check('壊れた縦横比(0・負・NaN)では基準FOVのまま',
+  api.gfxPortraitFov(45, 0) === 45 && api.gfxPortraitFov(45, -1) === 45 && api.gfxPortraitFov(45, NaN) === 45);
+check('縦画面(390x844相当)ではFOVが広がり、上限78°で頭打ちになる',
+  api.gfxPortraitFov(45, 390 / 844) === api.GFX_PORTRAIT_FOV_MAX && api.gfxPortraitFov(42, 390 / 844) === api.GFX_PORTRAIT_FOV_MAX);
+check('縦画面でも緩やかな比率(0.75)では上限未満の穏やかな補正になる',
+  api.gfxPortraitFov(45, 0.75) > 45 && api.gfxPortraitFov(45, 0.75) < api.GFX_PORTRAIT_FOV_MAX);
+check('縦画面の水平視野は、正方形画面の水平視野に近づく(補正前より大幅に広い)',
+  (() => { const hFov = (fov, a) => 2 * Math.atan(Math.tan(fov * Math.PI / 360) * a) * 180 / Math.PI;
+    const before = hFov(45, 390 / 844), after = hFov(api.gfxPortraitFov(45, 390 / 844), 390 / 844), square = hFov(45, 1);
+    return before < 25 && after > square * 0.85 && after <= square; })());
+check('縦画面のFOV補正が、フィールド・島・戦闘の3カメラすべてに配線されている',
+  /getPortraitFov/.test(mainTs) && /getPortraitFov/.test(stage) && /getPortraitFov/.test(bscene));
+check('戦闘カメラは、演出が画角を握っている間は基準FOVを差し替えない',
+  /battleBaseFovApplied/.test(bscene) && /Math\.abs\(battleCamera\.fov - battleBaseFovApplied\)/.test(bscene));
 check('会話の文字の大きさ(--gfx-text-scale)がCSSに反映される', /#dialogue-text \{ font-size: calc\(14px \* var\(--gfx-text-scale, 1\)\)/.test(read('css/style.css')));
 check('ヒットストップは triggerHitStop を通す(通常/強い=55/90ms、会心150ms、撃破110ms)',
   /triggerHitStop\(big \? 90 : 55\)/.test(fx) && /triggerHitStop\(150\)/.test(cam) && /triggerHitStop\(110\)/.test(fx) && !/setBattleSlowMotion\(0\.04/.test(fx));

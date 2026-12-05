@@ -2115,7 +2115,10 @@ function showBattleVictoryResults(onDone: () => void): void {
         ? `Lv.${r.startLevel} <span class="battle-victory-lv-arrow">→</span> <span class="battle-victory-lv-new">Lv.${f.level}</span>`
         : `Lv.${f.level}`;
       const levelUpBadge = r ? `<span class="battle-victory-levelup-badge">レベルアップ！</span>` : '';
-      const statRow = r ? `<div class="battle-victory-stat-row">${r.hpGrow > 0 ? `最大HP <b>${r.hpBefore ?? f.maxHp - r.hpGrow} → ${r.hpAfter ?? f.maxHp}</b>　` : ''}${r.atkGrow > 0 ? `こうげき <b>${r.atkBefore ?? f.atk - r.atkGrow} → ${r.atkAfter ?? f.atk}</b>` : ''}${r.mpGrow > 0 ? `　最大MP <b>${r.mpBefore ?? f.maxMp - r.mpGrow} → ${r.mpAfter ?? f.maxMp}</b>` : ''}</div>` : '';
+      // 2026/12/05 修正(実機報告): 狭い画面では行の折り返しが「最大MP」の文字の途中
+      // (「最/大MP」)に来て割れて見えた。各項目を .battle-victory-stat-item で包み、
+      // 項目の途中では割れず項目単位で折り返すようにする(CSS側で nowrap)。
+      const statRow = r ? `<div class="battle-victory-stat-row">${r.hpGrow > 0 ? `<span class="battle-victory-stat-item">最大HP <b>${r.hpBefore ?? f.maxHp - r.hpGrow} → ${r.hpAfter ?? f.maxHp}</b></span>` : ''}${r.atkGrow > 0 ? `<span class="battle-victory-stat-item">こうげき <b>${r.atkBefore ?? f.atk - r.atkGrow} → ${r.atkAfter ?? f.atk}</b></span>` : ''}${r.mpGrow > 0 ? `<span class="battle-victory-stat-item">最大MP <b>${r.mpBefore ?? f.maxMp - r.mpGrow} → ${r.mpAfter ?? f.maxMp}</b></span>` : ''}</div>` : '';
       const evolveBadge = r && r.evolved ? `<div class="battle-victory-badge evolve">しんか！</div>` : '';
       const rarityBadge = r && r.rarityUp ? `<div class="battle-victory-badge rarity">★ レアリティ上昇！</div>` : '';
       const skillBadge  = r && r.skillUnlocked

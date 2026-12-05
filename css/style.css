@@ -2949,6 +2949,16 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 
 .stage-list-item.cleared:not(.selected) {
   background: linear-gradient(180deg, var(--c-green-300b) 0%, var(--c-green-400c) 100%);
+  /* 2026/12/05 読みやすさ監査の最悪値対策: 白文字だと緑グラデーション上で
+     1.8〜2.5:1 しかなかった。地の緑はそのままに、文字だけ濃色へ。
+     --c-brown-950 で上端 約9.1:1 / 下端 約6.8:1 / チェック円 約7.3:1 を確保 */
+  color: var(--c-brown-950);
+}
+.stage-list-item.cleared:not(.selected) .stage-item-text {
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.55);
+}
+.stage-list-item.cleared:not(.selected) .stage-item-check {
+  color: var(--c-brown-950);
 }
 .stage-list-item.current:not(.selected) {
   background: linear-gradient(180deg, var(--c-cyan-400b) 0%, var(--c-blue-600) 100%);

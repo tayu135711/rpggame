@@ -4,7 +4,7 @@
 //   (b) 導出(所持個体・控えボックス・最高到達レベルの記録で手放しても閉じない)
 //   (c) 捕獲できない組の2段制(撃破=ステージクリア導出 / ラッシュ討伐、菌王チェーンの代理)
 //   (d) 未執筆の種族は状態が返らない(=図鑑に欄が出ない)
-//   (e) データ健全性(キーが実在の種族名・第1弾36体+第2弾18体の段数・ステージ4〜9の網羅・文字数・確定設定との矛盾なし)
+//   (e) データ健全性(キーが実在の種族名・第1弾36体+第2弾18体+第3弾23体で全77種カバー・全出現表の網羅・文字数・確定設定との矛盾なし)
 //   (f) セーブ往復に使う作り直し(sanitize)の安全性と、配線の存在確認
 const fs = require('fs');
 const path = require('path');
@@ -34,6 +34,7 @@ const speciesNames = new Set(speciesInfo.map(s => s.name));
 // ---------- monster-lore.ts をモック環境で読み込む ----------
 const loreSrc = stripTypes('js/monster-lore.ts', read('js/monster-lore.ts'));
 const partyFighters = []; // getAllFighters の戻り(テスト側で差し替える)
+const rushSaveState = { totalWins: 0 }; // getBossRushSaveState の戻り(テスト側で差し替える)
 const sandbox = {
   console,
   ENEMY_TYPES: speciesInfo.map(s => ({ name: s.name, uncatchable: s.uncatchable })),
@@ -42,12 +43,14 @@ const sandbox = {
   loreMaxLevels: {},
   bossRushDefeatedCounts: {},
   openedChestIds: new Set(),
+  storyFlags: {},
 };
 sandbox.hasEatenMonster = (name) => sandbox.eatenSet.has(name);
 sandbox.window = {
   box: [],
   getAllFighters: () => partyFighters,
   ENEMY_TYPES: sandbox.ENEMY_TYPES,
+  getBossRushSaveState: () => rushSaveState,
 };
 vm.createContext(sandbox);
 vm.runInContext(loreSrc, sandbox);
@@ -59,6 +62,8 @@ function resetWorld() {
   sandbox.openedChestIds.clear();
   for (const k of Object.keys(sandbox.loreMaxLevels)) delete sandbox.loreMaxLevels[k];
   for (const k of Object.keys(sandbox.bossRushDefeatedCounts)) delete sandbox.bossRushDefeatedCounts[k];
+  for (const k of Object.keys(sandbox.storyFlags)) delete sandbox.storyFlags[k];
+  rushSaveState.totalWins = 0;
   partyFighters.length = 0;
   sandbox.window.box.length = 0;
 }
@@ -139,13 +144,39 @@ console.log('--- 捕獲できない組(撃破/ラッシュ討伐) ---');
   check('水しぶきの分身: 設定2は本体(海の精霊)のラッシュ討伐で開く(代理)', eq(unlocksOf('水しぶきの分身'), [true, true]));
   const st2 = L(`getMonsterLoreState('水しぶきの分身')`);
   check('水しぶきの分身のヒントが代理先を示す', st2.hints[1].includes('海の精霊'), st2.hints[1]);
+  // 第3弾: くされおにぎり・くさりたまご(ステージ17の腐敗組)
+  resetWorld();
+  check('くされおにぎり: 未撃破は全閉', eq(unlocksOf('くされおにぎり'), [false, false]));
+  sandbox.openedChestIds.add('stage-cleared:17');
+  check('くされおにぎり: ステージ17クリア導出で設定1', eq(unlocksOf('くされおにぎり'), [true, false]));
+  sandbox.bossRushDefeatedCounts['のこりび菌王'] = 1;
+  check('くされおにぎり: 設定2は最終形態(のこりび菌王)のラッシュ討伐で開く(代理)', eq(unlocksOf('くされおにぎり'), [true, true]));
+  const st3 = L(`getMonsterLoreState('くされおにぎり')`);
+  check('くされおにぎりのヒントが代理先を示す', st3.hints[1].includes('のこりび菌王'), st3.hints[1]);
+  resetWorld();
+  sandbox.openedChestIds.add('stage-cleared:17');
+  sandbox.bossRushDefeatedCounts['のこりび菌王'] = 2;
+  check('くさりたまご: ステージ17クリア+代理討伐で両段開く', eq(unlocksOf('くさりたまご'), [true, true]));
+  // 第3弾: ムキムキマン(島の挑戦。ステージ導出でなく加入フラグ+ラッシュ到達マイルストーン)
+  resetWorld();
+  check('ムキムキマン: 未勝利は全閉', eq(unlocksOf('ムキムキマン'), [false, false]));
+  sandbox.openedChestIds.add('stage-cleared:17');
+  check('ムキムキマン: ステージクリアでは開かない(ステージ所属ではない)', eq(unlocksOf('ムキムキマン'), [false, false]));
+  sandbox.storyFlags.mukimukiJoined = true;
+  check('ムキムキマン: 挑戦勝利(加入フラグ)で設定1', eq(unlocksOf('ムキムキマン'), [true, false]));
+  rushSaveState.totalWins = 1;
+  check('ムキムキマン: 設定2はラッシュ通算1勝(到達マイルストーン)で開く', eq(unlocksOf('ムキムキマン'), [true, true]));
+  const st4 = L(`getMonsterLoreState('ムキムキマン')`);
+  check('ムキムキマンの設定2ヒントがラッシュ勝利を示す', st4.hints[1].includes('しょうり'), st4.hints[1]);
 }
 
 // ---------- (d) 未執筆の種族 ----------
 console.log('--- 未執筆の種族 ---');
 {
-  check('板チョコ(未執筆)は状態が返らない=図鑑に欄が出ない', L(`getMonsterLoreState('板チョコ')`) === null);
+  // 第3弾で全77種が執筆済みになったため、「未執筆なら状態が返らない」こと自体は
+  // 実在しない名前・null でのみ確認する(実在の種族は全種カバー側で固定)。
   check('存在しない名前でも落ちない', L(`getMonsterLoreState('そんざいしない')`) === null && L(`getMonsterLoreState(null)`) === null);
+  check('第2弾まで未執筆だった板チョコは第3弾で状態が返る', L(`getMonsterLoreState('板チョコ')`) !== null);
 }
 
 // ---------- 記録ヘルパー ----------
@@ -174,7 +205,9 @@ console.log('--- データ健全性 ---');
   const WAVE1_TWO = ['海の精霊', '寄生虫ビブリオ', 'ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
   const WAVE2_FOUR = ['さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'えびフライ兵士', 'ハンバーグ小僧', 'ぎょうざ忍者', 'からあげ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', 'くるくるクロワッサン', 'メロンパンぼうや', 'あんぱん地蔵', 'くいしんぼうバゲット', 'プレッツェルの騎士', 'カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参'];
   const WAVE2_TWO = ['水しぶきの分身'];
-  check('第1弾+第2弾は54体(4段48体+2段6体)', loreKeys.length === 54, `actual=${loreKeys.length}`);
+  const WAVE3_FOUR = ['板チョコ', 'いちごかき氷の精', 'ソフトクリームスライム', '干し柿ゴーレム', 'するめん', '杏仁豆腐の精', '小籠包ボム', '麹の精', 'カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'ブルーチーズの精', '期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵', '梅干しの精', 'シュークリームぼうず', 'キャンディツイスト', 'マカロンの精', 'シャーベットの精'];
+  const WAVE3_TWO = ['くされおにぎり', 'くさりたまご', 'ムキムキマン'];
+  check('第1弾+第2弾+第3弾で全77体(4段68体+2段9体)', loreKeys.length === 77, `actual=${loreKeys.length}`);
   check('全キーが実在の種族名', loreKeys.every(k => speciesNames.has(k)), loreKeys.filter(k => !speciesNames.has(k)).join(','));
   check('第1弾の4段組が全員そろっている', WAVE1_FOUR.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 4; }));
   check('第1弾の2段組が全員そろっている', WAVE1_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));
@@ -182,7 +215,37 @@ console.log('--- データ健全性 ---');
   check('第2弾の4段組が全員そろっている', WAVE2_FOUR.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 4; }));
   check('第2弾の2段組が全員そろっている', WAVE2_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));
   check('第2弾の2段組は本当に捕獲できない種族', WAVE2_TWO.every(n => speciesInfo.find(s => s.name === n)?.uncatchable === true));
-  // ステージ4〜9の登場種族は全種に設定があること(config.ts の出現表から逆引き)
+  check('第3弾の4段組が全員そろっている', WAVE3_FOUR.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 4; }));
+  check('第3弾の2段組が全員そろっている', WAVE3_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));
+  check('第3弾の2段組は全員が本当に捕獲できない種族', WAVE3_TWO.every(n => speciesInfo.find(s => s.name === n)?.uncatchable === true));
+  // 全種カバー: 図鑑に載る種族(ENEMY_TYPES 全77種)に未執筆がゼロで、段数は捕獲可否と一致する
+  {
+    const bad = speciesInfo.filter(s => {
+      const l = L(`getMonsterLore(${JSON.stringify(s.name)})`);
+      return !Array.isArray(l) || l.length !== (s.uncatchable ? 2 : 4);
+    }).map(s => s.name);
+    check('ENEMY_TYPES 全種に設定があり、段数が捕獲可否と一致する(捕獲可4段/不可2段)', bad.length === 0, bad.join(','));
+  }
+  // 全ステージ・全出現表の網羅(config.ts の出現表から逆引き: 雑魚プール全ステージ+ボス表+固定配置表)
+  {
+    const cfg = read('js/config.ts');
+    const allIdx = new Set();
+    const mobBlock = cfg.match(/const STAGE_MOB_TYPE_IDX[^=]*= \{([\s\S]*?)\n\};/)[1];
+    for (const m of mobBlock.matchAll(/(\d+): \[([0-9, ]+)\]/g)) {
+      m[2].split(',').forEach(s => { const v = parseInt(s.trim(), 10); if (Number.isFinite(v)) allIdx.add(v); });
+    }
+    const bossBlock = cfg.match(/const STAGE_BOSS_TYPE_IDX[^=]*= \{([^}]*)\}/)[1];
+    for (const m of bossBlock.matchAll(/(\d+): (\d+)/g)) allIdx.add(Number(m[2]));
+    const extraBlock = cfg.match(/const MONSTER_HOME_STAGE_EXTRA[^=]*= \{([^}]*)\}/)[1];
+    for (const m of extraBlock.matchAll(/(\d+): (\d+)/g)) allIdx.add(Number(m[1]));
+    const missing = [...allIdx].map(i => speciesInfo[i]?.name).filter(n => !n || !L(`getMonsterLore(${JSON.stringify(n)})`));
+    check('全出現表(雑魚/ボス/固定配置)に載る種族に未執筆が残っていない', missing.length === 0, missing.join(','));
+    // 出現表の外にいるのは島の挑戦相手ムキムキマンだけ(挑戦は island-scene.ts の専用経路)
+    const outside = speciesInfo.map((s, i) => ({ s, i })).filter(({ i }) => !allIdx.has(i)).map(({ s }) => s.name);
+    check('出現表に載らない種族はムキムキマンだけで、彼にも設定がある',
+      eq(outside, ['ムキムキマン']) && !!L(`getMonsterLore('ムキムキマン')`), outside.join(','));
+  }
+  // ステージ4〜9の登場種族は全種に設定があること(第2弾で入れた逆引きチェックを維持)
   {
     const cfg = read('js/config.ts');
     const mobBlock = cfg.match(/const STAGE_MOB_TYPE_IDX[^=]*= \{([\s\S]*?)\n\};/)[1];

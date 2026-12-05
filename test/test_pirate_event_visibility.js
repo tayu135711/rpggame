@@ -387,7 +387,7 @@ check('海賊: 3種類と再出現のたびの抽選が残っている', /f\.kin
 check('海賊: 連携(回り込み)が残っている', /coordinatingLeader/.test(eventSrc) && /flanker\.m = 3/.test(eventSrc));
 check('海賊: 7.5秒後の再スポーンが残っている', /f\.t = 7\.5/.test(eventSrc));
 check('海賊: 討伐マイルストーン5・15・30・50が残っている', [5, 15, 30, 50].every(n => eventSrc.includes(`count: ${n},`)));
-check('海賊: 船長の影(8体で出現・HP3・再戦)が残っている', /EVENT_GARDEN_BOSS_REMATCH_KILLS = 8/.test(eventSrc) && /eventGardenBossHp = 3/.test(eventSrc));
+check('海賊: 船長の影(来訪時から出現・HP3・再戦)が残っている', /group\.visible = true;/.test(eventSrc) && /eventGardenBossHp = 3/.test(eventSrc) && !/EVENT_GARDEN_BOSS_REMATCH_KILLS/.test(eventSrc));
 check('海賊: レアのやさい・船長の影の収穫物が残っている', eventSrc.includes("grantFieldHarvest('vegetable', 1)") && eventSrc.includes("grantFieldHarvest('vegetable', firstClear ? 2 : 1)"));
 check('海賊: 再戦カウンターのセーブ・復元が残っている', eventSrc.includes('killsSinceBoss'));
 check('イベント: 解放条件が変わっていない', stageSrc.includes("chests.has('stage6-tide-niche-chest')") && stageSrc.includes("chests.has('stage3-f1-fruit-parlor')"));

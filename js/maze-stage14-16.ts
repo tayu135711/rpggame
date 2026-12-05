@@ -1445,6 +1445,81 @@ function updateStage17SealingTorches(): void {
 }
 (window as any).updateStage17SealingTorches = updateStage17SealingTorches;
 
+/**
+ * 石像用に、グループ内のメッシュを結合する(2026/12/05 性能対策)。
+ * 歴代ボスの石像は1体で数十メッシュあり、14体合計で600超のメッシュが
+ * ステージ17のドローコールの大半を占めていた(実測: 石像だけで
+ * 55,343三角形/634メッシュ、シーン全体の三角形の約73%)。
+ * 石像は動かない静的プロップで、全メッシュが同じ石材質に置き換わって
+ * いるため、「マテリアル＋影フラグ＋属性セット」が同じメッシュ同士を
+ * 1つのジオメトリに焼き込んで結合できる。各メッシュの変換はグループ
+ * 基準でジオメトリ側へ焼き込むので、頂点・三角形・材質・配置は一切
+ * 変わらず、見た目は完全に同じ。減るのはドローコールとジオメトリ数だけ。
+ * mergeStaticPropMeshes(models-scenery.ts)と同じ考え方だが、あちらは
+ * グループ直下だけが対象で、ボスモデルは入れ子が深いため、こちらは
+ * グループ全体を走査する。石像はアニメーション対象ではないので、
+ * 入れ子を潰しても問題ない。
+ * 元ジオメトリは dispose しない(ボスの作りによっては他のモデルと
+ * ジオメトリを共有している可能性があり、誤って消すと実物のボス側が
+ * 壊れる。結合後のジオメトリが実体になり、元は参照が切れて回収される)。
+ */
+function mergeStage17StatueMeshes(root: any): void {
+  if (!root || typeof root.traverse !== 'function') return;
+  root.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  interface StatuePart { baked: any; original: any; }
+  interface StatueBucket { mat: any; castShadow: boolean; receiveShadow: boolean; renderOrder: number; parts: StatuePart[]; }
+  const buckets = new Map<string, StatueBucket>();
+  const meshes: any[] = [];
+  root.traverse((child: any) => { if (child && child.isMesh) meshes.push(child); });
+  meshes.forEach((child: any) => {
+    if (Array.isArray(child.material) || !child.geometry) return;
+    const geo = child.geometry;
+    const attrKey = Object.keys(geo.attributes).sort().join(',');
+    const key = [child.material.uuid, child.castShadow ? 1 : 0, child.receiveShadow ? 1 : 0, child.renderOrder, attrKey].join('|');
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { mat: child.material, castShadow: !!child.castShadow, receiveShadow: !!child.receiveShadow, renderOrder: child.renderOrder, parts: [] };
+      buckets.set(key, bucket);
+    }
+    const rel = new THREE.Matrix4().multiplyMatrices(invRoot, child.matrixWorld);
+    const baked = geo.index ? geo.toNonIndexed() : geo.clone();
+    baked.applyMatrix4(rel);
+    bucket.parts.push({ baked, original: child });
+  });
+  buckets.forEach((bucket) => {
+    if (bucket.parts.length < 2) {
+      bucket.parts.forEach((p) => p.baked.dispose());
+      return;
+    }
+    const attrNames = Object.keys(bucket.parts[0].baked.attributes);
+    let totalVerts = 0;
+    bucket.parts.forEach((p) => { totalVerts += p.baked.attributes.position.count; });
+    const merged = new THREE.BufferGeometry();
+    attrNames.forEach((name) => {
+      const first = bucket.parts[0].baked.attributes[name];
+      const itemSize = first.itemSize;
+      const arr = new (first.array.constructor as any)(totalVerts * itemSize);
+      let offset = 0;
+      bucket.parts.forEach((p) => {
+        const attr = p.baked.attributes[name];
+        arr.set(attr.array, offset);
+        offset += attr.array.length;
+      });
+      merged.setAttribute(name, new THREE.BufferAttribute(arr, itemSize));
+    });
+    const mesh = new THREE.Mesh(merged, bucket.mat);
+    mesh.castShadow = bucket.castShadow;
+    mesh.receiveShadow = bucket.receiveShadow;
+    mesh.renderOrder = bucket.renderOrder;
+    root.add(mesh);
+    bucket.parts.forEach((p) => {
+      if (p.original.parent) p.original.parent.remove(p.original);
+      p.baked.dispose();
+    });
+  });
+}
+
 /** 歴代ボスの石像を1体置く(既存のボスモデルを石の材質に変えたもの) */
 function buildStage17BossStatue(typeIdx: number, x: number, z: number): any {
   const group = new THREE.Group();
@@ -1463,6 +1538,8 @@ function buildStage17BossStatue(typeIdx: number, x: number, z: number): any {
       model.scale.setScalar(0.7);
       model.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; // 道の中央を向く
       group.add(model);
+      // 台座も含め、石像全体のメッシュを結合してドローコールを削る(見た目不変)
+      mergeStage17StatueMeshes(group);
     }
   } catch (err) {
     console.warn('[stage17] 石像の生成に失敗:', err);

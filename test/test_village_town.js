@@ -219,8 +219,8 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     const targets = ev('vtTargets.map(t => t.label)');
     check('対象が11個ある(入口4+店2+出口4+かんばん1)', targets.length === 11, targets.length);
     const ids = ev('chests.map(c => c.id)');
-    check('宝箱が3つある(民家A・金の民家B・ぶきやの裏)', ['village-1-house-a', 'village-1-house-b', 'village-1-back'].every(i => ids.includes(i)), JSON.stringify(ids));
-    check('民家Bの宝箱は金色', ev("chests.find(c => c.id === 'village-1-house-b').isGolden") === true);
+    check('宝箱が3つある(民家A・民家B・ぶきやの裏)', ['village-1-house-a', 'village-1-house-b', 'village-1-back'].every(i => ids.includes(i)), JSON.stringify(ids));
+    check('民家Bの宝箱はふつうの宝箱(2026/12/06 宝箱見直しで金から格下げ)', ev("chests.find(c => c.id === 'village-1-house-b').isGolden") === false);
     check('ゲートが残っている', ev('bossGate !== null'));
     check('村の空の色に切り替わる(ステージ1はピンク)', ev('window.scene.background.getHex()') === ev('VILLAGE_LOOK[1].sky') && ev('window.scene.fog.color.getHex()') === ev('VILLAGE_LOOK[1].sky'));
     check('光の強さが島・フィールドと同じ水準に収まっている(まぶしさ対策)', ev('window.hemi.intensity') <= 0.75 && ev('window.sun.intensity') <= 0.6);

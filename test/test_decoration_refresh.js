@@ -2,7 +2,8 @@
   デコレモードの刷新 (2026/12/03 追加・cz) のテスト
   ・家具が7種→17種に増え、テーマ別・入手ルート別に分かれていること
   ・ピッカーに所持数0の種類もグレー表示で出る＋お店への導線があること
-  ・宝箱(金40%・ふつう15%)からレア家具が出て、そのとき装備は出ないこと
+  ・(2026/12/06 宝箱見直し Phase 1 で変更) 宝箱から家具は出なくなり、旧・宝箱限定の
+    レア家具3種は おまつり特別屋台の実り交換／どうぐや へ移行したこと
   ・金の宝箱の装備レア度がステージ進行で段階的に変わること
   ・じゆう配置の上限が基本25・拡張Dありで30になること
   ・可動物(噴水・街灯・ベンチ・ヤシの木・外周の岩)の位置がセーブ・復元されること
@@ -75,7 +76,7 @@ function evalArray(src, constName) {
 
 const defs = evalArray(deco, 'DECORATION_ITEM_DEFS');
 const tiers = evalArray(config, 'GOLDEN_CHEST_RARITY_TIERS');
-const chestFurnitureKeys = evalArray(maze, 'CHEST_FURNITURE_KEYS');
+const specialTrades = evalArray(festival, 'FESTIVAL_SPECIAL_TRADES');
 const stampGoals = evalArray(festival, 'FESTIVAL_STAMP_GOALS');
 const harvestTrades = evalArray(eventStage, 'HARVEST_TRADES');
 
@@ -91,11 +92,14 @@ check('最初の7種だけがフェーズ報酬(starter)対象', JSON.stringify(
 check('既存7種の値段は30コインのまま',
   defs.filter(d => d.starter).every(d => d.price === 30));
 const newShopPrices = defs.filter(d => !d.starter && d.source === 'shop').map(d => d.price);
-check('新しいどうぐや家具は6種で、値段は50〜100コイン',
-  newShopPrices.length === 6 && newShopPrices.every(p => p >= 50 && p <= 100), `prices=${newShopPrices.join(',')}`);
-check('宝箱だけのレア家具は3種(カップケーキ・キャンディケーン・光るキノコ)で、どうぐやでは売らない(価格0)',
-  defs.filter(d => d.source === 'chest').map(d => d.key).sort().join(',') === 'candycane,cupcake,glowmushroom'
-  && defs.filter(d => d.source === 'chest').every(d => d.price === 0));
+check('新しいどうぐや家具は7種で、値段は50〜100コイン(2026/12/06 キャンディケーンが移行して+1種)',
+  newShopPrices.length === 7 && newShopPrices.every(p => p >= 50 && p <= 100), `prices=${newShopPrices.join(',')}`);
+check('旧・宝箱限定のレア家具3種は移行済み(宝箱ルートの家具は0種)',
+  defs.filter(d => d.source === 'chest').length === 0
+  && defs.find(d => d.key === 'cupcake').source === 'harvest'
+  && defs.find(d => d.key === 'glowmushroom').source === 'harvest'
+  && defs.find(d => d.key === 'candycane').source === 'shop'
+  && defs.find(d => d.key === 'candycane').price === 100);
 check('ダイヤショップ限定はウィルオウィスプ1種',
   defs.filter(d => d.source === 'diamond').map(d => d.key).join(',') === 'willowisp');
 check('テーマは5つ(自然・和風・海・お菓子・ふしぎ)ある',
@@ -172,30 +176,19 @@ check('所持数0の種類はグレー表示(opacity)で、入手方法のヒン
 check('ピッカーの一番下に「どうぐやで買う」(お店への導線)がある',
   deco.includes('どうぐやで買う') && deco.includes("typeof openItemShop === 'function') openItemShop()"));
 
-console.log('\n[decoration-refresh] 宝箱から家具');
-check('宝箱から出る家具の候補は3種(どうぐやでは売らない種類だけ)',
-  JSON.stringify(chestFurnitureKeys.slice().sort()) === JSON.stringify(['candycane', 'cupcake', 'glowmushroom']));
-{
-  const rollFn = loadActualFunction('js/maze-generate.ts', 'rollChestFurnitureKey', {
-    CHEST_FURNITURE_KEYS: chestFurnitureKeys,
-  }).invoke;
-  const seen = new Set();
-  for (let i = 0; i < 300; i++) seen.add(rollFn());
-  check('宝箱家具の抽選は3種から出て、3種ぜんぶ出る', seen.size === 3 && [...seen].every(k => chestFurnitureKeys.includes(k)), `seen=${[...seen].join(',')}`);
-}
-const furnitureChanceMatch = config.match(/const CHEST_FURNITURE_CHANCE = ([\d.]+);/);
-const goldenFurnitureChanceMatch = config.match(/const GOLDEN_CHEST_FURNITURE_CHANCE = ([\d.]+);/);
-check('ふつうの宝箱の家具確率は15%', furnitureChanceMatch && Number(furnitureChanceMatch[1]) === 0.15, `CHEST_FURNITURE_CHANCE=${furnitureChanceMatch && furnitureChanceMatch[1]}`);
-check('金の宝箱の家具確率は40%', goldenFurnitureChanceMatch && Number(goldenFurnitureChanceMatch[1]) === 0.4, `GOLDEN_CHEST_FURNITURE_CHANCE=${goldenFurnitureChanceMatch && goldenFurnitureChanceMatch[1]}`);
-check('宝箱の家具はボス報酬の宝箱からは出ない',
-  maze.includes('if (!chest.isBossReward)') && maze.includes('GOLDEN_CHEST_FURNITURE_CHANCE'));
-check('家具が出たときは装備が出ない(装備の抽選を家具でゲートする)',
-  maze.includes('if (!gotFurnitureKey && (chest.isGolden || Math.random() < dropChance))'));
-check('家具を手に入れたら在庫に足す(grantDecorationItem)',
-  maze.includes("window.grantDecorationItem(gotFurnitureKey, 1)"));
-check('家具のポップアップ表示(バッジ)と会話ダイアログがある',
-  maze.includes("badgeClass: 'badge-decoration'") && maze.includes('かざりもの「${gotFurnitureDef.label}」を手に入れた'));
-check('宝箱家具のバッジ用CSSがある(変数のみで #hex の直書きなし)',
+console.log('\n[decoration-refresh] 宝箱から家具は出ない(2026/12/06 宝箱見直し Phase 1)');
+check('宝箱の家具抽選は撤去された(候補リスト・抽選関数・確率定数が無い)',
+  !maze.includes('CHEST_FURNITURE_KEYS') && !maze.includes('rollChestFurnitureKey')
+  && !maze.includes('gotFurnitureKey') && !config.includes('CHEST_FURNITURE_CHANCE')
+  && !config.includes('GOLDEN_CHEST_FURNITURE_CHANCE'));
+check('移行先: 特別屋台の実り交換にカップケーキと光るキノコがある',
+  specialTrades.some(t => t.id === 'special-cupcake' && t.decorationKey === 'cupcake' && t.kind === 'decoration')
+  && specialTrades.some(t => t.id === 'special-glowmushroom' && t.decorationKey === 'glowmushroom'));
+check('光るキノコの説明文が実態とズレていない(「宝箱でしか出ない」と書いていない)',
+  !specialTrades.some(t => (t.desc || '').includes('宝箱でしか')));
+check('移行先: キャンディケーンはどうぐやの品ぞろえ(source=shop)に入る',
+  shop.includes("def.source === 'shop'") && defs.find(d => d.key === 'candycane').source === 'shop');
+check('宝箱家具のバッジ用CSSは残っている(過去の表示互換のため)',
   (() => {
     const m = css.match(/\.badge-decoration \{[^}]*\}/);
     return !!m && m[0].includes('var(') && !/#[0-9a-fA-F]{3,8}/.test(m[0]);

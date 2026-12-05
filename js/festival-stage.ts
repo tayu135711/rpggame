@@ -256,7 +256,9 @@ const FESTIVAL_SPECIAL_TRADES: FestivalSpecialTrade[] = [
     id: 'special-full-course', name: 'まつりフルコース', desc: '特別屋台だけのおべんとう。攻撃力20%アップ＋会心率+5%、2食分', costFruits: 4, kind: 'meal',
     meal: { name: 'まつりフルコース', description: '攻撃力20%アップ＋会心率+5%', atkMult: 1.2, poisonResist: 0, critBonus: 0.05, uses: 2, nutrient: 'protein' },
   },
-  { id: 'special-glowmushroom', name: '限定かざりもの「光るキノコ」', desc: '宝箱でしか出ない光るキノコ。島に飾れるよ', costFruits: 5, kind: 'decoration', decorationKey: 'glowmushroom' },
+  { id: 'special-glowmushroom', name: '限定かざりもの「光るキノコ」', desc: 'まつりの実りで交換できる光るキノコ。島に飾れるよ', costFruits: 5, kind: 'decoration', decorationKey: 'glowmushroom' },
+  // 2026/12/06 追加(宝箱見直し Phase 1): 宝箱限定だったカップケーキの移行先として、光るキノコと同じ棚に追加。
+  { id: 'special-cupcake', name: '限定かざりもの「カップケーキ」', desc: 'まつりの実りで交換できるカップケーキ。島に飾れるよ', costFruits: 5, kind: 'decoration', decorationKey: 'cupcake' },
 ];
 
 /** 特別屋台で交換する (2026/12/04 追加)。まつりの実りが足りなければ false */

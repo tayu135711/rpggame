@@ -633,14 +633,15 @@ async function retireToIsland(label = '島へ戻る') {
     const exChest = ev(`(() => { const c = chests.find(c => c.isGolden && !c.opened); return c ? { x: c.mesh.position.x, z: c.mesh.position.z } : null; })()`);
     check('試練の金の宝箱が出ている', !!exChest);
     if (exChest) {
-      const coinsBeforeChest = ev(`coins`);
+      const equipBeforeChest = ev(`playerEquipInventory.length`);
       ev(`player.position.set(${exChest.x}, 0, ${exChest.z + 0.8});`);
       await pressZ();
       await settleUntil('祭壇へ戻る', `currentMapMode === 'altar'`, 120000);
       // 宝箱の実物は帰還時に片付くので、開封の証拠は永続する openedChestIds で見る
-      check('金の宝箱を開けてコインが増える',
-        ev(`coins > ${coinsBeforeChest} && openedChestIds.has('stage10-ex6-boss-reward-chest')`),
-        'coins=' + coinsBeforeChest + '->' + ev(`coins`) + ' opened=' + ev(`openedChestIds.has('stage10-ex6-boss-reward-chest')`));
+      // 2026/12/06 宝箱見直し: ボス報酬は「証＋戦利品1品(装備)」で、コインは出ない
+      check('ボス報酬の宝箱を開けて戦利品(装備)が増える',
+        ev(`playerEquipInventory.length > ${equipBeforeChest} && openedChestIds.has('stage10-ex6-boss-reward-chest')`),
+        'equip=' + equipBeforeChest + '->' + ev(`playerEquipInventory.length`) + ' opened=' + ev(`openedChestIds.has('stage10-ex6-boss-reward-chest')`));
     }
     check('試練ボス撃破後に祭壇へ戻る', ev(`currentMapMode === 'altar'`), dumpState());
     await drainDialogues(15000);

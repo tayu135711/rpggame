@@ -5319,6 +5319,12 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   box-shadow: 0 1px 4px rgba(120, 40, 50, 0.2);
 }
 
+/* 2026/12/06 追加(宝箱見直し Phase 1): 宝箱から消耗アイテムが出たときのバッジ */
+.badge-item {
+  background: linear-gradient(135deg, var(--c-cyan-200) 0%, var(--c-cyan-400b) 100%);
+  color: var(--c-blue-900);
+}
+
 /* 2026/12/03 追加(cz・デコレ刷新): 宝箱から家具が出たときのバッジ */
 .badge-decoration {
   background: linear-gradient(135deg, var(--c-green-50) 0%, var(--c-green-400) 100%);

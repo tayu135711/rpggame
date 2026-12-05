@@ -2234,8 +2234,49 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * 無かったため exStages を true にして公開した。ステージ11が付け替えで解放済みの
  * 既存セーブは、解放状態がセーブに残るため公開後もそのまま開いている。
  */
-const FEATURE_FLAGS = { exStages: true, eventStages: true, allEventStages: false };
+const FEATURE_FLAGS = { exStages: true, eventStages: true, allEventStages: false, shipBattle: true };
 window.FEATURE_FLAGS = FEATURE_FLAGS;
+
+/**
+ * 船バトルの基本値テーブル (2026/12/06 追加・船バトル Phase A1)。
+ * 大砲フェーズの計算はすべて「この基本値 × パーツ補正」の形にし、船パーツ
+ * (船体/大砲/帆/船首像) が入るまでは補正は全部 ×1.0 で基本値だけで遊ぶ
+ * (ship-battle-proposal.md 第6章)。仲間キャラの戦闘ステータスはここには
+ * 一切持ち込まない (数値の分離)。船HPはバトル内だけの独立した数値。
+ */
+const SHIP_BATTLE_BASE = {
+  /** 自船の最大HP (船パーツ「船体」で上がる想定の基本値) */
+  playerShipMaxHp: 240,
+  /** 敵船 (カビカビ船長の船) の最大HP */
+  enemyShipMaxHp: 300,
+  /** ふつう弾1発の基本ダメージ (船パーツ「大砲」で上がる想定の基本値) */
+  baseDamage: 34,
+  /** 発射後の装填時間 (ms) */
+  reloadMs: 2500,
+  /** タイミングリングが1周する時間 (ms)。釣りのあわせと同じ */
+  ringDurationMs: 1500,
+  /** タイミングリングの基本ゾーン幅 (度) */
+  baseZoneDeg: 64,
+  /** ゾーン幅の下限 (度)。編成が偏っても当てやすさを保証する (設計 第4.3) */
+  minZoneDeg: 30,
+  /** ゾーン幅の上限 (度) */
+  maxZoneDeg: 110,
+  /** 敵船の反撃間隔の中心 (ms)。±counterIntervalJitterMs の範囲で揺れる */
+  counterIntervalMs: 9000,
+  counterIntervalJitterMs: 3000,
+  /** 敵の反撃の命中率と1発のダメージ */
+  counterHitRate: 0.55,
+  counterDamage: 16,
+  /** イベント版の制限時間 (ms)。海版は無制限 (設定側で null を渡す) */
+  eventTimeLimitMs: 180000,
+  /** 接近の段階が進む境界 (ms): [第2段階の開始, 第3段階の開始] (設計 第4.4) */
+  approachStageBoundsMs: [40000, 90000] as readonly number[],
+  /** 接近の段階ごとのゾーン幅倍率 (段階1〜3) */
+  approachZoneMults: [1.0, 1.25, 1.5] as readonly number[],
+  /** 時間切れ時に接舷できる与ダメージ割合の下限 (設計 第4.6 で確定した 25%) */
+  boardingDamageRatio: 0.25,
+};
+window.SHIP_BATTLE_BASE = SHIP_BATTLE_BASE;
 
 /**
  * ボスの第2形態(フォームチェンジ)設定 (2026/08/11 追加)。

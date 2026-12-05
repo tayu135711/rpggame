@@ -153,6 +153,7 @@ const PRECACHE_URLS = [
   './js/battle-commands.js',
   './js/battle-coop.js',
   './js/battle-skill-log.js', // 2026/12/04 復活(判断バッチ): 技バランス調査用の戦闘ログ
+  './js/ship-battle.js', // 2026/12/06 追加: 船バトル (Phase A1)
   './js/pvp-battle.js',
   './js/online-room.js',
   './js/graphics-settings.js', // 2026/10/16 追加: 画質・FPS・まぶしさの設定

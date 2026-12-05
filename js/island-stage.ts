@@ -1888,6 +1888,7 @@ function selectEventStage(tileEl: HTMLElement): void {
   btnDepart.textContent = 'イベントへ出発';
   btnDepart.disabled = false;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
+  refreshShipBattleStageSelectButton();
 }
 
 function isEventStageUnlocked(stageNo: number): boolean {
@@ -2121,6 +2122,30 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発';
   btnDepart.disabled = !unlocked || !openToday;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
+  refreshShipBattleStageSelectButton();
+}
+
+/**
+ * 船バトルボタン (2026/12/06 追加・船バトル Phase A1) の表示更新。
+ * 101 (海賊デー) の詳細を開いていて、フラグ有効・解放済み・きょう開いている
+ * ときだけ出す。それ以外の選択では隠す (selectStage / selectEventStage /
+ * selectDirectEventStage の各末尾から呼ぶ)。
+ */
+function refreshShipBattleStageSelectButton(): void {
+  const btn = document.getElementById('btn-ship-battle') as HTMLButtonElement | null;
+  if (!btn) return;
+  const show = !!window.FEATURE_FLAGS?.shipBattle
+    && selectedEventStage && selectedEventStageNo === 101
+    && isEventStageUnlocked(101) && isEventOpenToday(101);
+  btn.style.display = show ? '' : 'none';
+}
+
+const btnShipBattleEl = document.getElementById('btn-ship-battle');
+if (btnShipBattleEl) {
+  btnShipBattleEl.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    if (typeof (window as any).startShipBattleEvent101 === 'function') (window as any).startShipBattleEvent101();
+  });
 }
 
 /**
@@ -2906,6 +2931,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // 出発ボタン
   btnDepart.textContent = st.unlocked ? '出発する' : '条件を満たしてね';
   btnDepart.disabled    = !st.unlocked;
+  refreshShipBattleStageSelectButton();
 
   // 出発前パーティアイコン
   const partyRowEl = document.getElementById('stage-detail-party')!;

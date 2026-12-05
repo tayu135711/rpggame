@@ -29,9 +29,28 @@
 /* ---------------------------------------------------------
    会話エンジン
 --------------------------------------------------------- */
+/** 会話の選択肢1つ分 (2026/12/05 追加: 会話選択肢パイロット)
+ *  label: ボタンに出す文(主人公の返事なら、そのまま主人公のセリフとして lines の先頭にも置く)
+ *  lines: 選んだあとにキューの先頭へ差し込まれる行。選択肢行は入れない(深さ1段まで)
+ *  tone:  'serious' | 'normal' | 'funny'。返事系の選択肢は常にこの3トーン・この順で出す
+ *  correct: クイズ型の選択肢で、正解の選択肢にだけ付ける(テスト・将来の集計用)
+ *  onChoose: 選んだ瞬間に1回だけ呼ばれる効果フック(中段階の小さな結果用)。
+ *            セーブされるデータには含めない(実行時の関数なので、静的データでは使わない) */
+interface DialogueChoiceOption {
+  label: string;
+  lines?: DialogueLine[];
+  tone?: string;
+  correct?: boolean;
+  onChoose?: () => void;
+}
+
 type DialogueLine = string | {
   name?: string;
-  text: string;
+  text?: string;
+  // 2026/12/05 追加: 選択肢行。choice がある行は本文を持たず、選ぶまで会話が止まる
+  choice?: DialogueChoiceOption[];
+  choiceTitle?: string;
+  choicePrompt?: string;
   tutorialTarget?: string;
   tutorialCursorLabel?: string;
   [key: string]: any;
@@ -40,6 +59,7 @@ type DialogueLine = string | {
 let dialogueQueue: DialogueLine[] = [];
 let dialogueOnComplete: (() => void) | null = null;
 let dialogueOpen: boolean = false;
+let dialogueChoiceOpen: boolean = false; // 2026/12/05 追加: 選択肢モーダル表示中(選ぶまで会話を送らない)
 let dialogueTypingTimer: number | null = null;
 let dialogueTypingActive: boolean = false;
 let dialogueCurrentLineText: string = '';
@@ -342,6 +362,8 @@ function localizeDialogueKeyText(text: string): string {
 
 /** 次の行へ進む。もう無ければ会話を終了してコールバックを呼ぶ */
 function advanceDialogue(): void {
+  // 2026/12/05 追加: 選択肢の表示中は、クリックや決定キーで会話を送らない(選ぶまで止める)
+  if (dialogueChoiceOpen) return;
   if (dialogueQueue.length === 0) {
     stopDialogueTyping();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
@@ -358,6 +380,11 @@ function advanceDialogue(): void {
     return;
   }
   const line = dialogueQueue.shift()!;
+  // 2026/12/05 追加: 選択肢行に当たったら、クイズモーダルを流用して選択肢を出し、選ぶまで止まる
+  if (isDialogueChoiceLine(line)) {
+    openDialogueChoice(line as any);
+    return;
+  }
   // 2026/10/23 追加: チュートリアルで画面の部品(胃袋の残り等)を指している行は、その部品が見えていないと
   // 意味が無いので、その行の間だけ「会話中のHUD非表示」を解除する
   document.body.classList.toggle('dialogue-active', !(typeof line === 'object' && !!line.tutorialTarget));
@@ -388,6 +415,69 @@ function advanceDialogue(): void {
     try { (window as any).onDialogueLineShown(speaker, text); } catch (e) { /* 会話自体は止めない */ }
   }
   if (typeof window.SFX !== 'undefined') window.SFX.cursor();
+}
+
+/** 選択肢行かどうか (2026/12/05 追加) */
+function isDialogueChoiceLine(line: DialogueLine): boolean {
+  return typeof line === 'object' && line !== null
+    && Array.isArray((line as any).choice) && (line as any).choice.length > 0;
+}
+
+/**
+ * 会話の途中で選択肢を出す (2026/12/05 追加: 会話選択肢パイロット)。
+ * UIは既存のクイズモーダル(#shrine-quiz-modal)を流用し、新しいDOMは作らない
+ * (modal-overlay クラス付きなので、重なり判定 isAnyOverlayVisible とも整合する)。
+ * 選んだ選択肢の lines をキューの先頭へ差し込んで会話を再開する。選択肢の中に
+ * 選択肢行は入れない(深さ1段まで。混ざっていたら差し込み時に取り除き、進行を止めない)。
+ * モーダルが無い環境では選択肢を読み飛ばして会話を続ける(進行を止めない)。
+ * 表示中は dialogueChoiceOpen を立て、advanceDialogue が素通りしないようにする。
+ */
+function openDialogueChoice(line: any): void {
+  const options = (Array.isArray(line.choice) ? line.choice : [])
+    .filter((opt: any) => opt && typeof opt.label === 'string' && opt.label.length > 0);
+  const modal    = document.getElementById('shrine-quiz-modal');
+  const titleEl  = document.getElementById('shrine-quiz-title');
+  const qEl      = document.getElementById('shrine-quiz-question');
+  const optsEl   = document.getElementById('shrine-quiz-options');
+  const resultEl = document.getElementById('shrine-quiz-result');
+  const nextBtn  = document.getElementById('btn-shrine-quiz-next');
+  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
+  if (!modal || !titleEl || !qEl || !optsEl || options.length === 0) {
+    advanceDialogue();
+    return;
+  }
+  hideTakeoTutorialCursor();
+  dialogueChoiceOpen = true;
+  (window as any).dialogueChoiceOpen = true;
+  if (gateNoEl) gateNoEl.innerHTML = '';
+  titleEl.textContent = line.choiceTitle || 'へんじを えらんでね';
+  qEl.textContent = line.choicePrompt || '';
+  if (resultEl) resultEl.style.display = 'none';
+  if (nextBtn) nextBtn.style.display = 'none';
+  optsEl.style.display = 'grid';
+  const esc = (typeof escapeHtml === 'function')
+    ? escapeHtml
+    : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  optsEl.innerHTML = options.map((opt: any, i: number) =>
+    `<button class="btn quiz-option-btn" data-idx="${i}">${esc(opt.label)}</button>`
+  ).join('');
+  modal.style.display = 'flex';
+  if (typeof window.SFX !== 'undefined' && window.SFX && typeof window.SFX.cursor === 'function') window.SFX.cursor();
+  optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
+    btn.addEventListener('click', () => {
+      const opt = options[Number(btn.dataset.idx)];
+      modal.style.display = 'none';
+      dialogueChoiceOpen = false;
+      (window as any).dialogueChoiceOpen = false;
+      if (!opt) { advanceDialogue(); return; }
+      // 効果フック(中段階の小さな結果)は、失敗しても会話の進行を止めない
+      try { if (typeof opt.onChoose === 'function') opt.onChoose(); } catch (_) { /* noop */ }
+      const insertLines = (Array.isArray(opt.lines) ? opt.lines : [])
+        .filter((l: DialogueLine) => !isDialogueChoiceLine(l));
+      if (insertLines.length > 0) dialogueQueue.unshift(...insertLines.slice());
+      advanceDialogue();
+    }, { once: true });
+  });
 }
 
 /** 会話中の話者を軽く跳ねさせ、頭や右手を小さく動かす。 */
@@ -694,6 +784,29 @@ const STORY: Record<string, any> = {
     { name: 'タケオ', text: '戦う前に、大事な話だ。食べ物には「弱点の栄養」がある。不足しがちな栄養が、そのまま弱点になるんだ。' },
     { name: 'タケオ', text: '甘いものは タンパク質が不足しがちだ。胃袋にためた栄養で「特殊必殺技」を押すと、弱点に刺さって よく効くぞ。' },
   ],
+  // 2026/12/05 追加(会話選択肢パイロット②): 弱点説明の直後に差し込む確認クイズ。
+  // weaknessExplainer 本体は変えず、呼び出し側(maze-stage1)で続けて出す。
+  // 答え自体はクイズのままにし、トーンの味付けは導入と反応の側で行う。
+  weaknessExplainerQuiz: [
+    {
+      choiceTitle: 'タケオの かくにんクイズ',
+      choicePrompt: 'お菓子（甘いもの）の化け物の弱点になる栄養は、どっちだと思う？',
+      choice: [
+        {
+          label: 'タンパク質', correct: true,
+          lines: [
+            { name: 'タケオ', text: 'その通り！ 甘いものは タンパク質が不足しがちだ。胃袋の栄養で特殊必殺技を押せば、弱点に刺さるぞ。' },
+          ],
+        },
+        {
+          label: '炭水化物',
+          lines: [
+            { name: 'タケオ', text: '逆だ逆だ。炭水化物は、ごはんやパンの栄養だ。甘いものに足りないのはタンパク質。からだを作る栄養の方だぞ。' },
+          ],
+        },
+      ],
+    },
+  ],
   // 2026/12/04 追加(段階1・案4): 初めて弱点を突いた瞬間に一度だけ出す補足(トースト用)。
   // 旧5行版の残り(敵ごとの弱点の違い・弱点の札・ずかんの栄養メモ)をここへ移した。
   weaknessHitTip: '弱点ヒット！ 敵によって弱点は変わるよ（魚は炭水化物、肉はビタミンが不足しがち）。戦闘中は「弱点」の札が目印。ついた弱点は、ずかんの栄養メモに理由つきで記録されるよ。',
@@ -717,6 +830,25 @@ const STORY: Record<string, any> = {
     { name: 'タケオ', text: 'おい！！ 大丈夫か！？ ……って、顔中 クリームまみれじゃねぇか！' },
     { name: 'バースデーケーキ王', text: 'フフフッ♪ 余をただのお菓子だと思って近づいたな？ 甘いのは味だけじゃない、お前たちの考えだー！' },
     { name: 'あなた', text: 'つ、つい かぶりつきそうに……。だって すっごく美味しそうで……！' },
+    // 2026/12/05 追加(会話選択肢パイロット③): 王への返事を3トーンで選ぶ。戦闘の流れは変えない。
+    {
+      choiceTitle: 'バースデーケーキ王への へんじ',
+      choicePrompt: 'なんて返事する？',
+      choice: [
+        { label: 'ごちそうは もらっていくよ！', tone: 'serious', lines: [
+          { name: 'あなた', text: 'ごちそうは もらっていくよ！ みんなで食べる分も、ちゃんと分けてね！' },
+          { name: 'バースデーケーキ王', text: 'フン、勇ましいことじゃ。ならば全力で かかってくるがよい！' },
+        ]},
+        { label: '船の食料を 分けてください', tone: 'normal', lines: [
+          { name: 'あなた', text: '船に乗せる食料を 分けてください。お願いします！' },
+          { name: 'バースデーケーキ王', text: '礼儀正しい客は歓迎するぞ。ただし、ごちそうは力ずくで守るのが余の役目！' },
+        ]},
+        { label: '……いただきます！', tone: 'funny', lines: [
+          { name: 'あなた', text: '……いただきます！' },
+          { name: 'バースデーケーキ王', text: 'な、なんじゃと！？ 余を食べる気か！ 無礼者がーっ！' },
+        ]},
+      ],
+    },
     { name: 'タケオ', text: '気をつけろ！ あいつをやっつけて、船に乗せる ごちそうを 手に入れるぞ！' },
   ],
   stage1BossVictory: [
@@ -1683,6 +1815,30 @@ const STORY: Record<string, any> = {
   takeoFishGiftRare: [
     { name: 'タケオ', text: '%FISH%だと……！？こいつは珍しい。……お前、相当やるな。' },
   ],
+  // 2026/12/05 追加(会話選択肢パイロット④): 魚を贈ったとき、反応会話の前に差し込む選択肢。
+  // どの返事でも好感度(takeoAffinity)の増え方は同じで、変わるのは会話だけ。
+  // マイルストーン到達時は出さない(節目の会話をそのまま主役にする)。
+  takeoFishGiftChoice: [
+    { name: 'タケオ', text: 'おっ、その魚……まさか、おれにくれるのか？' },
+    {
+      choiceTitle: 'タケオへの へんじ',
+      choicePrompt: 'なんて言って渡す？',
+      choice: [
+        { label: 'いつものお礼です、どうぞ', tone: 'serious', lines: [
+          { name: 'あなた', text: 'いつも助けてくれるお礼です。受け取ってください。' },
+          { name: 'タケオ', text: 'かたじけない……！ 旅の相棒に、そう言ってもらえるとはな。' },
+        ]},
+        { label: '食べきれないので、どうぞ', tone: 'normal', lines: [
+          { name: 'あなた', text: 'たくさん釣れて、食べきれないんです。よかったら、どうぞ。' },
+          { name: 'タケオ', text: 'おお、ありがたい！ 今夜の味噌汁が楽しみじゃ。' },
+        ]},
+        { label: '特大サイズですよ！', tone: 'funny', lines: [
+          { name: 'あなた', text: '見てください、この大きさ！ 特大サイズですよ！' },
+          { name: 'タケオ', text: 'ほほう、見事な大きさじゃ！ ありがたく頂くぞ。' },
+        ]},
+      ],
+    },
+  ],
 
   // 2026/08/19 追加: 好感度がTAKEO_RECRUIT_FISH_THRESHOLDに初めて到達した瞬間だけの特別な会話。
   // (正式加入とは別。あくまで「魚を渡し続けたご褒美」の一回きりイベント)
@@ -1984,6 +2140,25 @@ const STAGE_VILLAGE_DIALOGUES: Record<number, DialogueLine[]> = {
     { name: '村の老人', text: '島の奥で、バースデーケーキ王とかいう大きなケーキの怪物が幅を利かせておってな。' },
     { name: '村の老人', text: '甘いものを片っ端から独り占めしてしまって、わしらの分がまるで残らんのじゃ。' },
     { name: '村の老人', text: 'すまんが、若いの。奥を見てきてくれんか。' },
+    // 2026/12/05 追加(会話選択肢パイロット①): 頼みへの返事を3トーンで選ぶ。村の流れは変えない。
+    {
+      choiceTitle: '村の老人への へんじ',
+      choicePrompt: 'なんて返事する？',
+      choice: [
+        { label: 'まかせてください！ 必ず何とかします', tone: 'serious', lines: [
+          { name: 'あなた', text: 'まかせてください！ 必ず何とかします。' },
+          { name: '村の老人', text: 'おお……！ 力強い言葉じゃ。村のみんなも安心するじゃろう。' },
+        ]},
+        { label: '分かりました。見てきます', tone: 'normal', lines: [
+          { name: 'あなた', text: '分かりました。奥を見てきます。' },
+          { name: '村の老人', text: 'うむ、頼んだぞ。無理だけはするなよ。' },
+        ]},
+        { label: '帰りにケーキ、もらえますか？', tone: 'funny', lines: [
+          { name: 'あなた', text: '分かりました！ ……帰りにケーキ、もらえますか？' },
+          { name: '村の老人', text: 'はっはっは！ 元気な若者じゃ。無事に帰ってきたら、村の自慢のケーキをごちそうしよう。' },
+        ]},
+      ],
+    },
   ],
   2: [
     { name: 'わがし屋の女将', text: 'あら、旅の人かい。この先の和菓子の森には近づかないほうがいいよ。' },
@@ -2036,6 +2211,9 @@ function getVillageDialogueLines(stageNo: number): DialogueLine[] | null {
 
 window.dialogueQueue = dialogueQueue;
 window.dialogueOpen = dialogueOpen;
+window.dialogueChoiceOpen = false; // 2026/12/05 追加: 選択肢モーダルの表示状態(テスト・E2E用)
+window.isDialogueChoiceLine = isDialogueChoiceLine; // 2026/12/05 追加: テスト用
+window.openDialogueChoice = openDialogueChoice;     // 2026/12/05 追加: テスト用
 window.showDialogue = showDialogue;
 window.advanceDialogue = advanceDialogue;
 window.storyFlags = storyFlags;

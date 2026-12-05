@@ -800,6 +800,42 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     ctx.fill();
   });
 
+  // ゲート(階段・ボスの間)アイコン (見つけたマスのみ)
+  // 2026/12/05 追加(実機報告): 宝箱・回復・ボスは「見つけたマス」だけアイコンが
+  // 出るのに、階段/ボスの間のゲートだけミニマップに一切出ず、探索済みのマスに
+  // あっても分からなかった。既存アイコンと同じ条件(そのマスを訪れたことがある)
+  // で出す。未探索の場所は今までどおり隠れる(霧の仕様は変えない)。
+  // 偽の出口は対象外: 見つけても本物と区別がつかなくなるため出さない。
+  if (bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered) {
+    const { r, c } = worldToCell(bossGate.x, bossGate.z);
+    if (r >= 0 && r < rows && c >= 0 && c < cols && exploredCells[r] && exploredCells[r][c]) {
+      const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
+      if (bossGate.kind === 'stairs') {
+        // 階段: 青い上向き三角(のぼる目印)
+        ctx.fillStyle = '#57b6e8';
+        ctx.strokeStyle = '#0d3a52';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y - cell * 0.22);
+        ctx.lineTo(x + cell * 0.2, y + cell * 0.16);
+        ctx.lineTo(x - cell * 0.2, y + cell * 0.16);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else {
+        // ボスの間: 金色の下向き三角(ボスの赤三角と色・向きで区別する)
+        ctx.fillStyle = '#ffd24a';
+        ctx.strokeStyle = '#5a3a08';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y + cell * 0.22);
+        ctx.lineTo(x + cell * 0.2, y - cell * 0.16);
+        ctx.lineTo(x - cell * 0.2, y - cell * 0.16);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+
   // 通常の敵も赤い点で表示する
   enemies.forEach(e => {
     if (e.isBoss || !e.alive || !e.mesh) return;

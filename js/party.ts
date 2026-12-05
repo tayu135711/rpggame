@@ -1228,6 +1228,21 @@ function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'lev
 }
 window.showStatChangeOverlay = showStatChangeOverlay;
 
+/**
+ * 2026/12/05 追加(実機報告): レベルアップ表示(#stat-change-overlay)が戦闘終了後も
+ * 島に残って見えることがあった。この表示は場面遷移時の掃除(closeAllVisibleOverlays)
+ * の対象セレクタ(.modal-overlay等)に含まれず、消すのは3.5秒タイマーだけだったため、
+ * 遷移と表示が重なると次の場面に持ち越され得た。遷移時に即座に消せるよう公開する
+ * (消し方はクラスを外すだけで副作用はない。タイマーも止める)。
+ */
+function hideStatChangeOverlay(): void {
+  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: ReturnType<typeof setTimeout> };
+  clearTimeout(withTimer.timer);
+  const el = document.getElementById('stat-change-overlay');
+  if (el) el.classList.remove('show', 'hide');
+}
+window.hideStatChangeOverlay = hideStatChangeOverlay;
+
 /* ---------------------------------------------------------
    装備の装着・解除処理
 --------------------------------------------------------- */

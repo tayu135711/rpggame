@@ -239,6 +239,12 @@ function battleSnap() {
 /** 戦闘中のモーダル類(会話・レベルアップ・勝利リザルト)を1つ進める。進めたら true。
  *  opts.dismissConfirm=false のときは汎用確認を閉じない(ゲート確認を待つ場面用) */
 async function pumpBattleModals(opts = {}) {
+  // 2026/12/05 追加: 会話の選択肢(3トーン返事・確認クイズ等)が出ていたら先頭の選択肢を選ぶ。
+  // 選択肢表示中は advanceDialogue が進まないため、これが無いと会話が止まったままになる。
+  if (ev(`typeof window !== 'undefined' && window.dialogueChoiceOpen === true`)) {
+    const clicked = ev(`(() => { const b = document.querySelector('#shrine-quiz-options button[data-idx="0"]'); if (b) { b.click(); return true; } return false; })()`);
+    if (clicked) { await sleep(150); return true; }
+  }
   if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
     ev(`advanceDialogue();`);
     await sleep(80);

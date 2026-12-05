@@ -33,7 +33,9 @@ scene.fog        = new THREE.Fog(0x8fd0e8, 30, 70);
 // 宣言直後に明示的にwindowへも公開する。
 window.scene = scene;
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+/** フィールドカメラの基準FOV(横画面ではこの値のまま。縦画面の補正は gfxPortraitFov) */
+const FIELD_CAMERA_BASE_FOV = 45;
+const camera = new THREE.PerspectiveCamera(FIELD_CAMERA_BASE_FOV, window.innerWidth / window.innerHeight, 0.1, 200);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 // 2026/12/03 追加: WebGLコンテキストロスト対策。スマホで失われると描画が止まって白い画面に
@@ -383,6 +385,10 @@ if (document.documentElement.classList.contains('is-touch-device') ||
 --------------------------------------------------------- */
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
+  // 2026/12/05 追加(実機報告): 縦画面ではFOV45固定だと水平視野が約22°しかなく、
+  // 「カメラの距離」を遠いにしても寄って見え、キャラが画面外へ出やすかった。
+  // 縦画面だけFOVを広げて水平視野を確保する(補正の計算は graphics-settings.ts)。
+  camera.fov = (typeof window.getPortraitFov === 'function') ? window.getPortraitFov(FIELD_CAMERA_BASE_FOV, camera.aspect) : FIELD_CAMERA_BASE_FOV;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
@@ -425,6 +431,17 @@ const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> 
   13: { x:  2.0, y:  8.8, z: 6.3 }, // 記憶：斜めから追う視点
 };
 function updateCamera() {
+  // 2026/12/05 追加: 縦画面のFOV補正はここでも毎フレーム確かめる。
+  // graphics-settings.ts は後読みのため、起動直後は補正関数が無く、リサイズも
+  // 来ない端末では補正が効かないままになっていた(実測で確認)。aspect は resize
+  // ハンドラが保つので、ここでは「今の aspect に対する補正値と違うときだけ」直す。
+  if (typeof window.getPortraitFov === 'function') {
+    const wantFov = window.getPortraitFov(FIELD_CAMERA_BASE_FOV, camera.aspect);
+    if (Math.abs(camera.fov - wantFov) > 0.01) {
+      camera.fov = wantFov;
+      camera.updateProjectionMatrix();
+    }
+  }
   // 2026/10/16 追加: 設定の「カメラの距離」(近い=0.85 / ふつう=1 / 遠い=1.2)
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
@@ -1742,4 +1759,10 @@ if (btnTitleContinue) {
 // 2026/10/16 追加: 保存してある画質設定(解像度・影・ブルーム)を、フィールド/島/戦闘の描画へ反映する。
 // 3つの描画とフィールドの太陽(sun)が出来た後でないと反映できないので、起動の直前のここで1回呼ぶ。
 if (typeof window.applyGraphicsSettings === 'function') window.applyGraphicsSettings();
+// 2026/12/05 追加: 初期表示が縦画面のときも、リサイズを待たずにFOV補正を効かせる
+// (graphics-settings.ts は後読みのため、カメラ生成時点では補正関数が無いことがある)
+if (typeof window.getPortraitFov === 'function') {
+  camera.fov = window.getPortraitFov(FIELD_CAMERA_BASE_FOV, camera.aspect);
+  camera.updateProjectionMatrix();
+}
 animate();

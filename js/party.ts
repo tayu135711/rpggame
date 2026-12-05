@@ -32,6 +32,16 @@ interface FighterTypeRef {
 /** 装備スロット(頭/服/足) → 実際に装備しているアイテム(またはnull) */
 type FighterEquipSlots = { [K in EquipPartKey]: EquipItemLike | null };
 
+/** 雑魚専用装備の所持アイテム1個ぶん (2026/12/06 追加・宝箱見直し Phase 3)。
+ * 固定定義 (SIGNATURE_EQUIP_DEFS) への参照 key だけを持ち、数値補正は持たない。
+ * 同じ key のアイテムを複数持てる (種の個体ごとに1つずつ付けられる)。 */
+interface SignatureEquipItem {
+  id: number;
+  key: string;
+  speciesName: string;
+  equippedTo: Fighter | null;
+}
+
 /** トレーナー本体・捕獲した仲間・タケオ/スイートポテトのゲスト参戦フォーム共通の形 */
 interface Fighter {
   name: string;
@@ -68,6 +78,8 @@ interface Fighter {
   spd?: number;
   rarity?: number;
   equips: FighterEquipSlots;
+  /** 雑魚専用装備 (2026/12/06 追加)。その種の個体だけが付けられる専用枠1つ。旧セーブ・未所持は null */
+  signatureEquip?: SignatureEquipItem | null;
   mp: number;
   maxMp: number;
   evolved?: boolean;
@@ -1303,6 +1315,190 @@ function normalizeEquipmentOwners(): void {
   });
 }
 window.normalizeEquipmentOwners = normalizeEquipmentOwners;
+
+/* ---------------------------------------------------------
+   雑魚専用装備 (2026/12/06 追加・宝箱と装備の見直し Phase 3)
+   定義は config.ts の SIGNATURE_EQUIP_DEFS。ここでは所持・付け替え・
+   効果の適用ヘルパーを担う。汎用装備 (playerEquipInventory) とは別の
+   所持リストにし、売却・ガチャ・自動装備の対象にはしない (経済を壊さない)。
+--------------------------------------------------------- */
+/** 専用装備の所持リスト (誰にも付けていないものも、付けているものも全部ここに載る) */
+const signatureEquipInventory: SignatureEquipItem[] = [];
+window.signatureEquipInventory = signatureEquipInventory;
+
+/** その種族の名前 (進化後も土台の種族名。typeRef.name が基本で、無ければ fighter.name) */
+function getFighterSpeciesName(fighter: Fighter | null | undefined): string | null {
+  if (!fighter) return null;
+  return (fighter.typeRef && fighter.typeRef.name) || fighter.typeName || fighter.name || null;
+}
+
+/** その個体が専用装備を付けられる種族かどうか (定義がある種だけ) */
+function getSignatureEquipDefOf(fighter: Fighter | null | undefined): SignatureEquipDef | null {
+  if (typeof getSignatureEquipDefForSpecies !== 'function') return null;
+  return getSignatureEquipDefForSpecies(getFighterSpeciesName(fighter));
+}
+
+/** 専用装備のアイテムを1個作る (所持リストへの追加はしない) */
+function createSignatureEquipInstance(key: string): SignatureEquipItem | null {
+  const def = (typeof getSignatureEquipDef === 'function') ? getSignatureEquipDef(key) : null;
+  if (!def) return null;
+  return { id: performance.now() + Math.random(), key: def.key, speciesName: def.speciesName, equippedTo: null };
+}
+
+/**
+ * 専用装備を1個入手する (ドロップ・捕獲時の所持の共通入口)。
+ * 所持リストへ追加し、図鑑の記録 (signatureEquipObtained) も付ける。
+ * @returns { item, isFirstForSpecies } 失敗時は null
+ */
+function grantSignatureEquip(key: string): { item: SignatureEquipItem; isFirstForSpecies: boolean } | null {
+  const item = createSignatureEquipInstance(key);
+  if (!item) return null;
+  signatureEquipInventory.push(item);
+  const isFirstForSpecies = (typeof markSignatureEquipObtained === 'function')
+    ? markSignatureEquipObtained(item.speciesName) : false;
+  return { item, isFirstForSpecies };
+}
+window.grantSignatureEquip = grantSignatureEquip;
+
+/** その個体が今付けている専用装備 (定義つきで返す)。付けていなければ null */
+function getEquippedSignature(fighter: Fighter | null | undefined): { item: SignatureEquipItem; def: SignatureEquipDef } | null {
+  if (!fighter || !fighter.signatureEquip) return null;
+  const def = (typeof getSignatureEquipDef === 'function') ? getSignatureEquipDef(fighter.signatureEquip.key) : null;
+  if (!def) return null;
+  return { item: fighter.signatureEquip, def };
+}
+
+/** その個体が effectId の専用装備を付けているか */
+function hasSignatureEffect(fighter: Fighter | null | undefined, effectId: string): boolean {
+  const equipped = getEquippedSignature(fighter);
+  return !!equipped && equipped.def.effectId === effectId;
+}
+
+/** 専用装備を付ける。種族が合わない・既に他の個体が付けているアイテムは不可。
+ *  既に付けているものがあれば先に外す (付け替え)。ステータス補正は無いので数値は触らない。 */
+function equipSignatureItem(fighter: Fighter, item: SignatureEquipItem | null | undefined): boolean {
+  if (!fighter || !item) return false;
+  const def = getSignatureEquipDefOf(fighter);
+  if (!def || item.key !== def.key) return false;
+  if (item.equippedTo && item.equippedTo !== fighter) return false;
+  if (!signatureEquipInventory.includes(item)) return false;
+  if (fighter.signatureEquip === item) return true;
+  unequipSignatureItem(fighter);
+  fighter.signatureEquip = item;
+  item.equippedTo = fighter;
+  fighter._iconUrl = null;
+  return true;
+}
+
+/** 専用装備を外す (アイテムは所持リストに残る)。外せたら true */
+function unequipSignatureItem(fighter: Fighter | null | undefined): boolean {
+  if (!fighter || !fighter.signatureEquip) return false;
+  fighter.signatureEquip.equippedTo = null;
+  fighter.signatureEquip = null;
+  fighter._iconUrl = null;
+  return true;
+}
+
+/**
+ * 個体が消えるとき (食べる・合成・おすそわけ) の後始末。
+ * 付けていた専用装備は所持リストに戻す (アイテム自体は消えない)。
+ */
+function detachSignatureEquip(fighter: Fighter | null | undefined): void {
+  if (!fighter || !fighter.signatureEquip) return;
+  fighter.signatureEquip.equippedTo = null;
+  fighter.signatureEquip = null;
+}
+window.detachSignatureEquip = detachSignatureEquip;
+
+/**
+ * ロード後の整合性チェック (normalizeEquipmentOwners の専用装備版)。
+ * 種族が合わない装備・所持リストに無い装備・二重リンクを外して所持に戻す。
+ */
+function normalizeSignatureEquips(): void {
+  const fighters: Fighter[] = ([typeof TRAINER !== 'undefined' ? TRAINER : null] as (Fighter | null)[])
+    .concat(typeof party !== 'undefined' ? party : [], typeof box !== 'undefined' ? box : [])
+    .filter((f): f is Fighter => !!f);
+  const claimed = new Set<SignatureEquipItem>();
+  fighters.forEach(fighter => {
+    const item = fighter.signatureEquip;
+    if (!item) return;
+    const def = getSignatureEquipDefOf(fighter);
+    const valid = !!def && item.key === def.key
+      && signatureEquipInventory.includes(item) && !claimed.has(item);
+    if (valid) {
+      claimed.add(item);
+      item.equippedTo = fighter;
+    } else {
+      // 外すだけ (アイテムは所持リスト側に残る。リストに無いものはリンクを切る)
+      if (item.equippedTo === fighter) item.equippedTo = null;
+      fighter.signatureEquip = null;
+    }
+  });
+  // 誰も付けていないのに equippedTo が残っているアイテムはリンクを切る
+  signatureEquipInventory.forEach(item => {
+    if (item.equippedTo && item.equippedTo.signatureEquip !== item) item.equippedTo = null;
+  });
+}
+window.normalizeSignatureEquips = normalizeSignatureEquips;
+
+/* ---- 戦闘での効果適用ヘルパー (倍率は config.ts の SIGNATURE_EFFECT_VALUES) ---- */
+function signatureEffectValues(): typeof SIGNATURE_EFFECT_VALUES {
+  return (typeof SIGNATURE_EFFECT_VALUES !== 'undefined') ? SIGNATURE_EFFECT_VALUES
+    : { darkSkillMult: 1.15, aoeSkillMult: 1.10, healMult: 1.15, confuseBonus: 0.15, tauntDamageMult: 0.85, bindStickyChance: 0.5 };
+}
+
+/** 攻撃技の威力への専用装備倍率。闇技 (カカオのかけら) と全体攻撃 (ソースの極意書) */
+function getSignatureSkillDamageMult(fighter: Fighter | null | undefined, skill: SkillDef | null | undefined, skillElement: string | null | undefined): number {
+  if (!fighter || !skill) return 1;
+  const v = signatureEffectValues();
+  let mult = 1;
+  if (skillElement === 'dark' && hasSignatureEffect(fighter, 'darkSkillUp')) mult *= v.darkSkillMult;
+  if (skill.aoe && hasSignatureEffect(fighter, 'aoeSkillUp')) mult *= v.aoeSkillMult;
+  return mult;
+}
+window.getSignatureSkillDamageMult = getSignatureSkillDamageMult;
+
+/** 回復技の回復量への専用装備倍率 (ベリーのティアラ) */
+function getSignatureHealMult(fighter: Fighter | null | undefined): number {
+  return hasSignatureEffect(fighter, 'healUp') ? signatureEffectValues().healMult : 1;
+}
+window.getSignatureHealMult = getSignatureHealMult;
+
+/** 挑発中の被ダメージへの専用装備倍率 (ハサミの勲章)。挑発していなければ 1 */
+function getSignatureTauntDamageMult(fighter: Fighter | null | undefined): number {
+  if (!fighter || (fighter.tauntTurns || 0) <= 0) return 1;
+  return hasSignatureEffect(fighter, 'tauntGuard') ? signatureEffectValues().tauntDamageMult : 1;
+}
+window.getSignatureTauntDamageMult = getSignatureTauntDamageMult;
+
+/**
+ * デバフ系の技への専用装備の上乗せを反映した技のコピーを返す。
+ * - あんこの手裏剣: こんらん付与率 +confuseBonus (上限 0.95)
+ * - もちもちお守り: デバフ命中率 +0.25 (上限 1)。もちもちバインド自体は必中 (hitRate 1)
+ *   なので、お守りの主効果は「ねばり」(足止めが長引く) 側で出す (battle 側の bindSticky 参照)。
+ * 上乗せが無い場合は元の skill をそのまま返す (コピーを作らない)。
+ */
+function applySignatureSkillAdjust(fighter: Fighter | null | undefined, skill: SkillDef): SkillDef {
+  if (!fighter || !skill) return skill;
+  let adjusted: SkillDef | null = null;
+  if ((skill.confuseChance || 0) > 0 && hasSignatureEffect(fighter, 'confuseUp')) {
+    adjusted = Object.assign({}, skill);
+    adjusted.confuseChance = Math.min(0.95, (skill.confuseChance || 0) + signatureEffectValues().confuseBonus);
+  }
+  if (hasSignatureEffect(fighter, 'bindSticky') && (skill.bindTarget || skill.atkDebuffMult)) {
+    adjusted = adjusted || Object.assign({}, skill);
+    adjusted.hitRate = Math.min(1, (typeof skill.hitRate === 'number' ? skill.hitRate : 1) + 0.25);
+  }
+  return adjusted || skill;
+}
+window.applySignatureSkillAdjust = applySignatureSkillAdjust;
+
+/** もちもちお守りの「ねばり」抽選: 足止めがもう1行動ぶん長引くか */
+function rollSignatureBindSticky(fighter: Fighter | null | undefined): boolean {
+  if (!hasSignatureEffect(fighter, 'bindSticky')) return false;
+  return Math.random() < signatureEffectValues().bindStickyChance;
+}
+window.rollSignatureBindSticky = rollSignatureBindSticky;
 
 function equipItem(fighter: Fighter, item: EquipItemLike | null | undefined): boolean {
   if (!canUseEquipment(fighter)) return false;

@@ -1635,6 +1635,30 @@ function calcNextExp(lv: number): number {
 }
 
 /* =========================================================
+   後半ステージの雑魚経験値ボーナス (2026/12/05 追加: 後半ペーシング調整)
+   必要経験値は全レベルを通して ×1.05/Lv (1ステージ=+5Lv で ×1.276) で伸びるが、
+   雑魚の経験値は baseHp 連動 (round(baseHp×0.5)) で、後半の雑魚プールの baseHp は
+   ステージ14〜16で +10/種ずつ (平均152.5→162.5→172.5、約+6.5%/ステージ) しか
+   伸びない。そのため「推奨Lvで+5Lvに必要な戦闘数」が S14≈148 → S15≈177 →
+   S16≈213 とステージごとに約1.2倍ずつ膨らみ、後半ほど作業感が強くなっていた
+   (実測は test/test_lategame_pacing.js)。
+   対策として、ステージ15〜17の「雑魚を倒した/捕まえたときの経験値」にだけ
+   ステージごとに ×1.09 を重ねる。必要戦闘数の伸びは S14≈148 → S15≈162 →
+   S16≈179 (約×1.10/ステージ、中盤までと同じレンジ) に収まる。
+   ・敵のステータス (baseHp/atk) は変えないので、戦闘の手触りは不変。
+   ・ボス (isBoss) には掛けない (ボスの経験値は従来どおり)。
+   ・イベントステージ (101〜104) や試練 (99等) には掛からないよう対象を 15〜17 に限定。
+========================================================= */
+const LATE_STAGE_EXP_BONUS_FIRST_STAGE = 15;
+const LATE_STAGE_EXP_BONUS_LAST_STAGE  = 17;
+const LATE_STAGE_EXP_BONUS_PER_STAGE   = 1.09;
+function lateStageExpMult(stageNo: number | null | undefined): number {
+  if (typeof stageNo !== 'number' || !isFinite(stageNo)) return 1;
+  if (stageNo < LATE_STAGE_EXP_BONUS_FIRST_STAGE || stageNo > LATE_STAGE_EXP_BONUS_LAST_STAGE) return 1;
+  return Math.pow(LATE_STAGE_EXP_BONUS_PER_STAGE, stageNo - (LATE_STAGE_EXP_BONUS_FIRST_STAGE - 1));
+}
+
+/* =========================================================
    捕獲時の初期レベル (2026/08/15 仕様会議③で作り直し)
    旧仕様(2026/07/24)はレア度(★)に応じて初期レベルが決まる方式だった
    (CAPTURE_LEVEL_BASE=5+★×2、ボスはBASE_BOSS=15+★×3、ステージ1だけ例外的に
@@ -2643,6 +2667,10 @@ window.FUSION_COST_COINS = FUSION_COST_COINS;
 window.MAZE_BRAID_CHANCE = MAZE_BRAID_CHANCE;
 window.STAGE_BOSS_TYPE_IDX = STAGE_BOSS_TYPE_IDX;
 window.STAGE_MOB_TYPE_IDX = STAGE_MOB_TYPE_IDX;
+window.LATE_STAGE_EXP_BONUS_FIRST_STAGE = LATE_STAGE_EXP_BONUS_FIRST_STAGE;
+window.LATE_STAGE_EXP_BONUS_LAST_STAGE = LATE_STAGE_EXP_BONUS_LAST_STAGE;
+window.LATE_STAGE_EXP_BONUS_PER_STAGE = LATE_STAGE_EXP_BONUS_PER_STAGE;
+(window as any).lateStageExpMult = lateStageExpMult;
 window.STORY_ITEMS = STORY_ITEMS;
 window.STAGE_LEVEL_ALIAS = STAGE_LEVEL_ALIAS;
 window.EVENT_STAGE_NAMES = EVENT_STAGE_NAMES;

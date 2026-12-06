@@ -12182,6 +12182,21 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .harvest-trade-btn, .harvest-trade-close { width: 100%; min-height: 44px; margin-top: 8px; border: 0; border-radius: 10px; background: var(--green); color: var(--c-amber-50); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
 .harvest-trade-btn:disabled { background: var(--c-gray-300); cursor: default; }
 .harvest-trade-close { background: var(--c-gray-700); margin-top: 12px; }
+/* 実りのオアシス「今日の案内」カード (2026/12/06 追加)。枠組みは .modal-overlay 側。
+   中身は4イベント分の状態・目的・場所を1件ずつ並べるだけにし、長文は入れない。 */
+#oasis-guide-box { width: min(560px, 100%); max-height: calc(100dvh - 28px); overflow-y: auto; padding: 16px 16px 18px; border: 3px solid var(--c-blue-600); border-radius: 14px; background: var(--c-amber-50); color: var(--c-brown-900); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+#oasis-guide-date { margin: 2px 0 4px; font-size: 14px; font-weight: 900; text-align: center; }
+.oasis-guide-item { margin-top: 8px; padding: 10px 12px; border: 2px solid var(--c-amber-200); border-radius: 12px; background: var(--c-amber-50); }
+.oasis-guide-item.open { border-color: var(--c-amber-300); background: var(--c-amber-50b); }
+.oasis-guide-item.closed, .oasis-guide-item.locked { opacity: .72; }
+.oasis-guide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.oasis-guide-name { font-size: 15px; font-weight: 900; }
+.oasis-guide-state { font-size: 12px; font-weight: 900; text-align: right; }
+.oasis-guide-state.open { color: var(--c-orange-500); }
+.oasis-guide-objective { margin-top: 3px; font-size: 13px; font-weight: 800; line-height: 1.55; }
+.oasis-guide-place { margin-top: 2px; font-size: 12px; font-weight: 800; line-height: 1.5; color: var(--c-brown-800); }
+#oasis-guide-note { margin: 10px 0 2px; font-size: 12px; font-weight: 800; line-height: 1.55; }
+#btn-oasis-guide-close { width: 100%; margin-top: 10px; }
 .festival-stall-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .festival-stall-head strong { font-size: 16px; font-weight: 900; }
 .festival-stall-head span { font-size: 12px; font-weight: 800; color: rgb(140, 100, 60); }

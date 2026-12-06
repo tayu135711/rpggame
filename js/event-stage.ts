@@ -93,7 +93,7 @@ function applyEventGardenFoeTint(f: EventGardenFoe, hex: number | null, force = 
 
 let eventGardenSceneActive = false;
 let eventGardenTime = 0;
-let eventGardenPromptTarget: 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'chest' | 'shipBattle' | null = null;
+let eventGardenPromptTarget: 'forage' | 'boat' | 'helpSign' | 'guideSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'chest' | 'shipBattle' | null = null;
 let eventGardenKeyWasDown = false;
 
 // イベントステージ用の装飾・島オブジェクト保持
@@ -138,6 +138,8 @@ interface EventGardenSaveState {
   dailyGoalClaimed: boolean;
   /** 曜日イベントの「きょうは◯◯の日」お知らせを出した日(2026/12/05 追加・曜日イベント Phase 1)。1日1回まで。旧セーブでは '' が既定 */
   weekdayNoticeDay: string;
+  /** 「今日の案内」カードを自動表示した日(2026/12/06 追加・オアシス案内刷新)。1日1回まで。旧セーブでは '' が既定 */
+  guideShownDay: string;
   /** 倉庫デー「棚卸しラッシュ」のベストスコア(2026/12/06 追加・曜日イベント Phase 2)。旧セーブでは 0 が既定 */
   warehouseBestScore: number;
   /** 市場デー「屋台ラッシュ」のベスト売上(2026/12/06 追加・曜日イベント Phase 4)。旧セーブでは 0 が既定 */
@@ -168,6 +170,7 @@ let eventGardenProgress: EventGardenSaveState = {
   dailyDefeats: 0,
   dailyGoalClaimed: false,
   weekdayNoticeDay: '',
+  guideShownDay: '',
   warehouseBestScore: 0,
   marketBestScore: 0,
   stationBestCapsuleTime: 0,
@@ -226,6 +229,11 @@ const EVENT_STATION_X = -8.5;
 const EVENT_STATION_Z = 8.5;
 let eventGardenStationBuilt = false;
 
+// 「きょうの案内」看板 (2026/12/06 追加・オアシス案内刷新)。桟橋の看板群の並びに置き、
+// 近づいて調べると「今日の案内」カードが開く(到着時の自動表示と同じカード)。
+const EVENT_GUIDE_SIGN_X = -4.3;
+const EVENT_GUIDE_SIGN_Z = 9.5;
+
 /** 2026/12/02 追加: イベント島のコイン報酬にも、全体倍率(config.ts COIN_REWARD_MULT)をかける */
 function scaleCoinForEvent(amount: number): number {
   return typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(amount) : amount;
@@ -251,6 +259,7 @@ function getEventGardenSaveState(): EventGardenSaveState {
     dailyDefeats: Math.max(0, Math.floor(eventGardenProgress.dailyDefeats || 0)),
     dailyGoalClaimed: !!eventGardenProgress.dailyGoalClaimed,
     weekdayNoticeDay: typeof eventGardenProgress.weekdayNoticeDay === 'string' ? eventGardenProgress.weekdayNoticeDay : '',
+    guideShownDay: typeof eventGardenProgress.guideShownDay === 'string' ? eventGardenProgress.guideShownDay : '',
     warehouseBestScore: Math.max(0, Math.floor(eventGardenProgress.warehouseBestScore || 0)),
     marketBestScore: Math.max(0, Math.floor(eventGardenProgress.marketBestScore || 0)),
     stationBestCapsuleTime: Math.max(0, Math.floor(eventGardenProgress.stationBestCapsuleTime || 0)),
@@ -291,6 +300,7 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
     dailyDefeats: Math.max(0, Math.floor(Number(raw.dailyDefeats) || 0)),
     dailyGoalClaimed: !!raw.dailyGoalClaimed,
     weekdayNoticeDay: typeof raw.weekdayNoticeDay === 'string' ? raw.weekdayNoticeDay : '',
+    guideShownDay: typeof raw.guideShownDay === 'string' ? raw.guideShownDay : '',
     warehouseBestScore: Math.max(0, Math.floor(Number(raw.warehouseBestScore) || 0)),
     marketBestScore: Math.max(0, Math.floor(Number(raw.marketBestScore) || 0)),
     stationBestCapsuleTime: Math.max(0, Math.floor(Number(raw.stationBestCapsuleTime) || 0)),
@@ -381,7 +391,8 @@ function isEventShipBattleAvailable(): boolean {
 
 /**
  * パネルの要約(常時表示はこの1行だけ。2026/12/06 変更・視界改善と海賊刷新):
- * 海賊デーの主役は船バトル。難破船クリア後は後続の章を案内する。
+ * 第1章の主役は源泉の船長の影。難破船クリア後は後続の章を案内する。
+ * (船バトルは 2026/12/06 のユーザー決定で撤廃。案内文にも出さない)
  */
 function getEventGardenQuestSummary(): string {
   const p = eventGardenProgress;
@@ -390,13 +401,11 @@ function getEventGardenQuestSummary(): string {
     return `⚔ 船長の影に体当たり！ あと ${eventGardenBossHp} 回`;
   }
   if (p.wreckClears < 1) {
-    return isEventShipBattleAvailable()
-      ? '⚓ 南東の大砲台で船バトル！ 船長を倒して源泉を取り戻そう'
-      : '⚔ 源泉の船長の影を倒して、難破船へ進もう';
+    return '⚔ 源泉の船長の影を倒して、難破船へ進もう';
   }
   if (p.warehouseClears < 1) return '★ 難破船クリア！ 左奥の「忘れられた倉庫」へ進もう';
   if (p.stationClears < 1) return '★ 倉庫クリア！ 市場と星くず宇宙ステーションへ進もう';
-  return '★ 全章制覇！ 船バトルと各章の周回で報酬を集めよう';
+  return '★ 全章制覇！ 影との再戦と各章の周回で報酬を集めよう';
 }
 
 function updateEventGardenQuestHud(): void {
@@ -412,10 +421,8 @@ function updateEventGardenQuestHud(): void {
   // 詳細側(「くわしく見る」の中): 進み方・進み具合・次の報酬・今日の目標。
   // 2026/12/06 変更(海賊刷新): 狩りは条件ではなく寄り道として案内する。
   const routeLines: string[] = [];
-  if (isEventShipBattleAvailable()) {
-    routeLines.push('船バトル: 南東の大砲台から挑戦（大砲→接舷→甲板で船長戦）');
-  }
-  routeLines.push('難破船: 源泉の船長の影（体当たり×3）を倒すと、島の奥に出現');
+  routeLines.push('船長の影: 中央北の源泉（体当たり×3）で倒すと、島の右奥に難破船が出現');
+  routeLines.push('難破船: 出現後に乗りこんで、奥のカビカビ船長を倒すとクリア');
   routeLines.push(`クリア状況: 難破船 ${p.wreckClears}回 / 倉庫 ${p.warehouseClears}回 / 市場 ${p.marketClears}回 / ステーション ${p.stationClears}回`);
   const pirateGoal = nextMilestone ? `次の討伐報酬：${nextMilestone}体（現在 ${defeated}体）` : '海賊討伐報酬コンプリート';
   const bossGoal = nextBossMilestone ? `船長討伐報酬：${p.bossWins}/${nextBossMilestone}勝` : '船長討伐報酬コンプリート';
@@ -567,6 +574,186 @@ function checkEventWeekdayNotice(): void {
     if (typeof showToast === 'function') showToast(text, { duration: 4200 });
   };
   eventWeekdayNoticeWatchId = setTimeout(tick, 900);
+}
+
+/* =========================================================
+   今日の案内 (2026/12/06 追加・オアシス案内刷新)
+   実機フィードバック「どこに行けばいいか／今日何が開いているか／
+   何をすればクリアかが全部分からない」を受けた導線の追加。
+   ・オアシス到着時に1日1回だけ「今日の案内」カードを自動で開く
+     (閉じれば再表示しない。桟橋の「きょうの案内」看板から開き直せる)。
+   ・カードには4イベント分の「状態／目的1行／場所の目印1行」を並べる。
+     長文の説明は足さない(説明は1行＋遊びながら分かる、が方針)。
+   ・101の主役は源泉の船長の影。船バトルは撤廃されたので案内にも出さない。
+   ・曜日ゲート・解放条件そのものは変えない(表示だけ)。
+========================================================= */
+/** 案内カードに出す4イベントの「目的1行」と「場所の目印1行」。
+ * 目的はステージ選択やパネルの要約と矛盾しない文面にそろえる。 */
+const OASIS_GUIDE_INFO: Record<number, { objective: string; place: string }> = {
+  101: {
+    objective: '源泉の船長の影（体当たり×3）を倒すと難破船が出現。奥のカビカビ船長を倒せばクリア',
+    place: '船長の影は中央北の源泉、難破船は右奥',
+  },
+  102: {
+    objective: '棚卸しラッシュで荷物を仕分けして、奥のたな卸し大佐を倒そう',
+    place: '島の左奥（倉庫の建物）',
+  },
+  103: {
+    objective: '屋台ラッシュで客の注文に応えて、奥の元帥を倒そう',
+    place: '島の右側（お菓子の建物）',
+  },
+  104: {
+    objective: 'カプセルを集めて管制室を開け、奥の冷凍庫の番人を倒そう',
+    place: '島の左手前（青いステーション）',
+  },
+};
+
+/** 案内カードの1イベント分の表示データ */
+interface OasisGuideEntry {
+  stageNo: number;
+  icon: string;
+  name: string;
+  state: 'open' | 'closed' | 'locked';
+  stateLabel: string;
+  objective: string;
+  place: string;
+}
+
+/**
+ * 案内カードに出す4イベント分の表示データを組み立てる。
+ * 状態はステージ選択と同じ3つ(未解放／きょうは閉まっている／開いている)。
+ * ただし第1章(101)はオアシスそのものの章で、源泉の影とは曜日に関係なく
+ * 戦える(曜日ゲートは難破船に乗りこむ瞬間だけ)ため、初回クリアまでは
+ * 「いま挑戦できる」として出す。unlockedNos を渡せばその一覧で判定する
+ * (テスト用)。省略時は isEventStageUnlocked で判定する。
+ */
+function getOasisGuideEntries(dateStr?: string, unlockedNos?: number[]): OasisGuideEntry[] {
+  const today = dateStr || getEventGardenToday();
+  const weekday = getEventWeekdayFromDate(today);
+  return [101, 102, 103, 104].map((stageNo) => {
+    const info = EVENT_WEEKDAY_DAY_INFO[stageNo];
+    const base = OASIS_GUIDE_INFO[stageNo]!;
+    const name = (typeof EVENT_STAGE_NAMES !== 'undefined' && EVENT_STAGE_NAMES[stageNo]) || `イベント${stageNo}`;
+    const unlocked = unlockedNos
+      ? unlockedNos.includes(stageNo)
+      : (typeof isEventStageUnlocked === 'function' ? isEventStageUnlocked(stageNo) : false);
+    let state: OasisGuideEntry['state'];
+    let stateLabel: string;
+    if (stageNo === 101 && eventGardenProgress.wreckClears < 1) {
+      // 第1章の途中: 影との戦闘はいつでもできる。ここが今の目的。
+      state = 'open';
+      stateLabel = 'いま挑戦できる！';
+    } else if (!unlocked) {
+      state = 'locked';
+      stateLabel = `🔒 ${(typeof getEventStageUnlockHint === 'function') ? getEventStageUnlockHint(stageNo) : 'まだ開いていない'}`;
+    } else if (isEventStageOpenOnWeekday(stageNo, today)) {
+      state = 'open';
+      stateLabel = weekday === 0 ? '今日！（日曜は全部開く）' : '今日！';
+    } else {
+      state = 'closed';
+      stateLabel = `🌙 つぎは${getEventStageNextOpenWeekdayName(stageNo, today)}`;
+    }
+    return { stageNo, icon: info?.icon || '★', name, state, stateLabel, objective: base.objective, place: base.place };
+  });
+}
+
+/** 案内カードの見出しに出す日付(「12月6日（日曜日）」の形) */
+function getOasisGuideDateLabel(dateStr?: string): string {
+  const today = dateStr || getEventGardenToday();
+  const month = Number(today.slice(5, 7)) || 0;
+  const day = Number(today.slice(8, 10)) || 0;
+  return `${month}月${day}日（${EVENT_WEEKDAY_NAMES[getEventWeekdayFromDate(today)]}曜日）`;
+}
+
+/** 案内カードを出したことを記録する(自動表示は1日1回まで) */
+function markOasisGuideShown(dateStr?: string): void {
+  eventGardenProgress.guideShownDay = dateStr || getEventGardenToday();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** 入口の看板に出す、その日の状態1行(曜日ゲートの入口判定とそろえた表示) */
+function getEventEntranceSignStateLine(stageNo: number): string {
+  const unlocked = typeof isEventStageUnlocked === 'function' ? isEventStageUnlocked(stageNo) : true;
+  if (!unlocked) return '🔒 まだ開いていない';
+  if (isEventStageOpenOnWeekday(stageNo)) return '★ きょう開いているよ';
+  return `🌙 つぎは${getEventStageNextOpenWeekdayName(stageNo)}`;
+}
+
+/** 案内カードのモーダル(index.html の静的要素)を取得し、初回だけ閉じる操作を配線する */
+function ensureOasisGuideModal(): HTMLElement | null {
+  const modal = document.getElementById('oasis-guide-modal');
+  if (!modal) return null;
+  if (!modal.dataset.wired) {
+    modal.dataset.wired = '1';
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeOasisGuideCard(); });
+    document.getElementById('btn-oasis-guide-close')?.addEventListener('click', () => closeOasisGuideCard());
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOasisGuideCardOpen()) closeOasisGuideCard();
+    });
+  }
+  return modal;
+}
+
+function renderOasisGuideCard(): void {
+  const dateEl = document.getElementById('oasis-guide-date');
+  const listEl = document.getElementById('oasis-guide-list');
+  if (!listEl) return;
+  const today = getEventGardenToday();
+  if (dateEl) dateEl.textContent = getOasisGuideDateLabel(today);
+  listEl.innerHTML = getOasisGuideEntries(today).map((e) => `
+    <div class="oasis-guide-item ${e.state}">
+      <div class="oasis-guide-head">
+        <span class="oasis-guide-name">${e.icon} ${e.name}</span>
+        <span class="oasis-guide-state ${e.state}">${e.stateLabel}</span>
+      </div>
+      <div class="oasis-guide-objective">${e.objective}</div>
+      <div class="oasis-guide-place">📍 ${e.place}</div>
+    </div>`).join('');
+}
+
+/** 「今日の案内」カードを開く。到着時の自動表示と、桟橋の看板の両方から使う */
+function openOasisGuideCard(): void {
+  const modal = ensureOasisGuideModal();
+  if (!modal) return;
+  renderOasisGuideCard();
+  modal.style.display = 'flex';
+  markOasisGuideShown();
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cursor === 'function') (window as any).SFX.cursor();
+}
+
+function closeOasisGuideCard(): void {
+  const modal = document.getElementById('oasis-guide-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+function isOasisGuideCardOpen(): boolean {
+  const modal = document.getElementById('oasis-guide-modal');
+  return !!modal && modal.style.display === 'flex';
+}
+
+let oasisGuideWatchId: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * 到着時の自動表示 (2026/12/06 追加・オアシス案内刷新)。
+ * setupEventStageGarden から呼ばれる。1日1回だけ、初回訪問の会話や
+ * 他のモーダルが閉じたあとに開く(曜日お知らせと同じ待ち方)。
+ * カードが .modal-overlay なので、開いている間は isAnyOverlayVisible が
+ * 拾って曜日お知らせ等の後続表示も自然に待つ。
+ */
+function checkOasisGuideCard(): void {
+  const today = getEventGardenToday();
+  if (eventGardenProgress.guideShownDay === today) return;
+  if (oasisGuideWatchId !== null) return;
+  const tick = () => {
+    oasisGuideWatchId = null;
+    if (!eventGardenSceneActive || (window as any).currentMapMode !== 'eventGarden') return; // オアシスを離れていたら出さない
+    if (eventGardenProgress.guideShownDay === today) return;
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { oasisGuideWatchId = setTimeout(tick, 500); return; }
+    if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { oasisGuideWatchId = setTimeout(tick, 500); return; }
+    if (typeof (window as any).isAnyOverlayVisible === 'function' && (window as any).isAnyOverlayVisible()) { oasisGuideWatchId = setTimeout(tick, 500); return; }
+    openOasisGuideCard();
+  };
+  oasisGuideWatchId = setTimeout(tick, 900);
 }
 
 /** 2026/12/03 追加(cw): その日の討伐目標の数。日によって 5・10・15体と変わる。 */
@@ -908,14 +1095,13 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
   if (typeof window.showDialogue !== 'function') return;
   const defeated = eventGardenProgress.piratesDefeated;
   window.showDialogue([
-    { name: '旅のひろい屋', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビたちが島の源泉を封じ、実りが少なくなってしまったんだ。元凶はカビカビ船長。南東の岸の大砲台から「船バトル」で、船長の船に挑んでほしい！' },
-    { name: '旅のひろい屋', text: '①【船バトル（海賊デーの主役）】\n大砲で船長の船と撃ち合い、追いつめるか沈めれば接舷！ 甲板で本物のカビカビ船長と決戦だ。勝つと源泉が戻って、いいカビの仲間もできる。成績しだいでランク報酬もあるよ。' },
-    { name: '旅のひろい屋', text: '②【船長の影と難破船】\nもう1つの行き方。源泉にいる船長の影には体当たりを3回当てよう。影はぶつかるたびに影にまぎれて逃げるので、追いかけてぶつかるんだ。残り1回になると、影は逃げ回るよ。倒すと、島の奥に難破船が現れる。影は島に来るたびに戻ってくるから、再戦はいつでもどうぞ。' },
-    { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。船バトルと同じく、倒すと源泉が戻って仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: `④【海賊ゾンビは寄り道】\n外周のゾンビは体当たりで倒せるよ(現在 ${defeated}体撃退)。実り集め・討伐報酬・今日の目標のための相手で、倒さなくても船長には会えるんだ。` },
-    { name: '旅のひろい屋', text: '⑤【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
-    { name: '旅のひろい屋', text: '【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、ねむたげフランスパン元帥が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '⑥【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室の冷凍庫の番人を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビたちが島の源泉を封じ、実りが少なくなってしまったんだ。元凶はカビカビ船長。まずは中央北の源泉にいる「船長の影」に挑んでほしい！' },
+    { name: '旅のひろい屋', text: '①【船長の影（第1章の主役）】\n源泉にいる船長の影には体当たりを3回当てよう。影はぶつかるたびに影にまぎれて逃げるので、追いかけてぶつかるんだ。残り1回になると、影は逃げ回るよ。倒すと、島の右奥に難破船が現れる。影は島に来るたびに戻ってくるから、再戦はいつでもどうぞ。' },
+    { name: '旅のひろい屋', text: '②【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。倒すと源泉が戻って仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
+    { name: '旅のひろい屋', text: `③【海賊ゾンビは寄り道】\n外周のゾンビは体当たりで倒せるよ(現在 ${defeated}体撃退)。実り集め・討伐報酬・今日の目標のための相手で、倒さなくても船長には会えるんだ。` },
+    { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
+    { name: '旅のひろい屋', text: '⑤【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、ねむたげフランスパン元帥が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '⑥【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の左手前に宇宙ステーションが開くよ。中央管制室の冷凍庫の番人を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
     { name: '旅のひろい屋', text: '⑦【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。実りは畑の肥料や料理の材料にもなるし、交換で畑の収穫物や釣りのえさも手に入るよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
@@ -1233,9 +1419,11 @@ function buildEventWreck(scene: any): void {
   eventGardenDecorations.push(g);
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const sign = (window as any).buildAltarPlaque([
-      { text: '難破船', size: 40, color: '#2a3a30' },
-      { text: `${interactKeyLabel()} で 乗りこむ`, size: 24, color: '#4a6a58' },
-    ], '#e6f3e8', '#4f8a6a', 2.2, 0.7);
+      { text: '難破船', size: 38, color: '#2a3a30' },
+      { text: '奥のカビカビ船長を倒そう', size: 22, color: '#2a3a30' },
+      { text: getEventEntranceSignStateLine(101), size: 22, color: '#4a6a58' },
+      { text: `${interactKeyLabel()} で 乗りこむ`, size: 22, color: '#4a6a58' },
+    ], '#e6f3e8', '#4f8a6a', 2.3, 1.05);
     sign.position.set(EVENT_WRECK_X - 3.6, 0.9, EVENT_WRECK_Z + 3.6);
     sign.rotation.y = -Math.PI / 4;
     scene.add(sign);
@@ -1417,8 +1605,10 @@ function buildEventWarehouse(scene: any): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const sign = (window as any).buildAltarPlaque([
       { text: '忘れられた倉庫', size: 36, color: '#2a2e36' },
-      { text: `${interactKeyLabel()} で 入る`, size: 24, color: '#5a6470' },
-    ], '#e8ecf0', '#6a7480', 2.4, 0.7);
+      { text: '棚卸しラッシュで大佐を倒そう', size: 22, color: '#2a2e36' },
+      { text: getEventEntranceSignStateLine(102), size: 22, color: '#5a6470' },
+      { text: `${interactKeyLabel()} で 入る`, size: 22, color: '#5a6470' },
+    ], '#e8ecf0', '#6a7480', 2.5, 1.05);
     sign.position.set(EVENT_WAREHOUSE_X + 3.6, 0.9, EVENT_WAREHOUSE_Z + 3.6);
     sign.rotation.y = Math.PI / 4;
     scene.add(sign);
@@ -1494,8 +1684,10 @@ function buildEventMarket(scene: any): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const plaque = (window as any).buildAltarPlaque([
       { text: 'おかし工房の市場', size: 34, color: '#5d321f' },
-      { text: `${interactKeyLabel()} で 入る`, size: 24, color: '#8d5a2b' },
-    ], '#fff0b8', '#c8843d', 2.8, 0.7);
+      { text: '屋台ラッシュで元帥を倒そう', size: 22, color: '#5d321f' },
+      { text: getEventEntranceSignStateLine(103), size: 22, color: '#8d5a2b' },
+      { text: `${interactKeyLabel()} で 入る`, size: 22, color: '#8d5a2b' },
+    ], '#fff0b8', '#c8843d', 2.9, 1.05);
     plaque.position.set(EVENT_MARKET_X - 2.8, 0.9, EVENT_MARKET_Z + 2.5);
     plaque.rotation.y = Math.PI / 2;
     scene.add(plaque);
@@ -1584,8 +1776,10 @@ function buildEventSpaceStation(scene: any): void {
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const plaque = (window as any).buildAltarPlaque([
       { text: '星くず宇宙ステーション', size: 30, color: '#d9f7ff' },
-      { text: `${interactKeyLabel()} で ドッキング`, size: 22, color: '#7edcff' },
-    ], '#16314e', '#4aa9d8', 3.0, 0.72);
+      { text: 'カプセルを集めて番人を倒そう', size: 21, color: '#d9f7ff' },
+      { text: getEventEntranceSignStateLine(104), size: 21, color: '#7edcff' },
+      { text: `${interactKeyLabel()} で ドッキング`, size: 21, color: '#7edcff' },
+    ], '#16314e', '#4aa9d8', 3.1, 1.08);
     plaque.position.set(EVENT_STATION_X + 3.4, 0.9, EVENT_STATION_Z + 3.2);
     plaque.rotation.y = -Math.PI / 4;
     scene.add(plaque);
@@ -1773,6 +1967,7 @@ function leaveEventGardenStage(toIsland: boolean = true): void {
   // 離脱時も素の変数を通常ステージ側へ戻す(どの経路で離れても状態が残らないように)。
   currentMapMode = 'stage';
   (window as any).currentMapMode = 'stage';
+  closeOasisGuideCard(); // 案内カードを開いたまま場面を離れない
   unmountEventGardenQuestHud();
   eventGardenBoss = null;
   eventGardenChest = null; // 2026/12/03 追加(cw): 宝箱の3Dモデルは装飾と一緒に片付け済み
@@ -2159,6 +2354,7 @@ function defeatEventGardenBoss(): void {
   eventGardenProgress.bossCleared = true;
   eventGardenProgress.bossWins += 1;
   if (firstClear && (window as any).scene) buildEventWreck((window as any).scene); // 難破船が島の奥に現れる
+  if (typeof refreshEventGardenGuideMarker101Mode === 'function') refreshEventGardenGuideMarker101Mode(); // 案内の目印の表示先を影→難破船へ切り替える
   eventGardenProgress.killsSinceBoss = 0;
 
   const compostState = typeof window.getCompostSaveState === 'function'
@@ -2369,6 +2565,67 @@ function updateEventGardenBoss(dt: number, px: number, pz: number): void {
       }
     }
   }
+}
+
+/* =========================================================
+   開いている入口の目印 (2026/12/06 追加・オアシス案内刷新)
+   上陸地点(桟橋)から見える光の柱＋浮かぶ宝石。「今日行ける場所」だけを
+   光らせる。常時表示の文字情報は増やさない(視界改善の方針を維持)。
+   101の目印は船長の影に追随する(影は体当たりのたびに逃げ回るため)。
+   影を倒したあとは、開いている日の難破船に移る。
+========================================================= */
+const eventGardenMarkerMats: any[] = [];
+const eventGardenMarkerGems: any[] = [];
+let eventGardenGuideMarker101: any = null;
+/** 101の目印の表示先: 0=出さない / 1=船長の影 / 2=難破船。
+ *  曜日判定は毎フレーム更新では行わない決まり (日付またぎで追い出さない・
+ *  test_event_weekday が固定) なので、判定は setup と難破船出現のときだけ行い、
+ *  結果をここに持つ。毎フレーム側は位置の追随だけをする。 */
+let eventGardenGuideMarker101Mode = 0;
+
+/** 101の目印の表示先を再判定する (setup と難破船出現時だけ呼ぶ) */
+function refreshEventGardenGuideMarker101Mode(): void {
+  if (!eventGardenProgress.bossCleared) {
+    eventGardenGuideMarker101Mode = 1; // 影はまだ倒していない: いつでも挑戦できる
+  } else if (eventGardenWreckBuilt && isEventStageOpenOnWeekday(101)) {
+    eventGardenGuideMarker101Mode = 2; // 影を倒したら次の目標は難破船 (開いている日だけ)
+  } else {
+    eventGardenGuideMarker101Mode = 0;
+  }
+}
+
+function buildEventGardenOpenMarker(scene: any, x: number, z: number): any {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xffd23d, transparent: true, opacity: 0.3,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 11, 12, 1, true), mat);
+  pillar.position.y = 5.5;
+  g.add(pillar);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xffd23d }));
+  gem.position.y = 3.4;
+  g.add(gem);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  eventGardenDecorations.push(g);
+  eventGardenMarkerMats.push(mat);
+  eventGardenMarkerGems.push(gem);
+  return g;
+}
+
+function buildEventGardenGuideMarkers(scene: any): void {
+  eventGardenMarkerMats.length = 0;
+  eventGardenMarkerGems.length = 0;
+  eventGardenGuideMarker101 = null;
+  refreshEventGardenGuideMarker101Mode();
+  if (!scene) return;
+  // 101: 常に用意し、表示先(影／難破船／なし)は保持したモードで update 側が切り替える
+  eventGardenGuideMarker101 = buildEventGardenOpenMarker(scene, 0, -10.4);
+  const openHere = (no: number) => (typeof isEventStageUnlocked === 'function' ? isEventStageUnlocked(no) : false) && isEventStageOpenOnWeekday(no);
+  if (eventGardenWarehouseBuilt && openHere(102)) buildEventGardenOpenMarker(scene, EVENT_WAREHOUSE_X, EVENT_WAREHOUSE_Z);
+  if (eventGardenMarketBuilt && openHere(103)) buildEventGardenOpenMarker(scene, EVENT_MARKET_X, EVENT_MARKET_Z);
+  if (eventGardenStationBuilt && openHere(104)) buildEventGardenOpenMarker(scene, EVENT_STATION_X, EVENT_STATION_Z);
 }
 
 /** イベントステージのセットアップ */
@@ -2590,6 +2847,17 @@ function setupEventStageGarden(): void {
     scene.add(guideSign);
     eventGardenDecorations.push(guideSign);
 
+    // 「きょうの案内」看板 (2026/12/06 追加・オアシス案内刷新): 今日開いている
+    // イベントと目的をまとめたカードを開く。手引き(長文)とは役割を分ける。
+    const todayGuideSign = (window as any).buildAltarPlaque([
+      { text: '🗺 きょうの案内', size: 36, color: '#1b3a5c' },
+      { text: `${interactKeyLabel()} で 見る`, size: 26, color: '#3d6a8a' },
+    ], '#e9f4fb', '#3d7ea6', 2.3, 0.7);
+    todayGuideSign.position.set(EVENT_GUIDE_SIGN_X, 0.9, EVENT_GUIDE_SIGN_Z);
+    todayGuideSign.rotation.y = Math.PI / 6;
+    scene.add(todayGuideSign);
+    eventGardenDecorations.push(todayGuideSign);
+
     const mainSign = (window as any).buildAltarPlaque([
       { text: '★ 実りのオアシス島 ★', size: 42, color: '#1b4d24' },
       { text: '海賊ゾンビの急襲に注意！', size: 28, color: '#c8362a' },
@@ -2700,6 +2968,8 @@ function setupEventStageGarden(): void {
   eventGardenChestTimer = 20;
   eventGardenFleeIntroShown = false;
   updateEventGardenQuestHud();
+  // 開いている入口の目印(光の柱)。建物の生成が済んだあとで置く
+  buildEventGardenGuideMarkers(scene);
 
   // プレイヤーの初期位置 (桟橋の上、北向き)
   const player = (window as any).player;
@@ -2718,17 +2988,21 @@ function setupEventStageGarden(): void {
   }
 
   // 初回訪問会話
-  // 2026/12/06 変更(海賊刷新): 導線の主役を船バトルに寄せたため、キーを v5 に上げて
-  // 既存プレイヤーにも新しい案内を1回見せる(旧 v4 の内容は「8体撃退→影出現」だった)。
+  // 2026/12/06 変更(案内刷新): 船バトル撤廃にあわせ、主役を源泉の船長の影に戻し、
+  // 「きょうの案内」看板への誘導を足したため、キーを v6 に上げて既存プレイヤーにも
+  // 新しい案内を1回見せる(旧 v5 は船バトル中心の内容だった)。
   if (typeof (window as any).showDialogueOnce === 'function') {
-    (window as any).showDialogueOnce('seenEventStageGardenIntro_v5', [
+    (window as any).showDialogueOnce('seenEventStageGardenIntro_v6', [
       { name: '案内', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビが島の源泉を封じ、オアシスの実りを奪ってしまいました。元凶のカビカビ船長を倒して、源泉を取り戻そう！' },
-      { name: '案内', text: '船長に会う方法は2つ。まずは南東の岸の大砲台から「船バトル」！ 大砲で船長の船と撃ち合い、接舷できたら甲板で船長と決戦だ。(おすすめ: ステージ9クリア以上)' },
-      { name: '案内', text: 'もう1つは、源泉にいる「船長の影」を体当たりで3回ぶつけて追い払う方法。倒すと島の奥に難破船が現れて、中で本物の船長と戦える。' },
-      { name: '案内', text: '外周の海賊ゾンビは、実り集め・討伐報酬・今日の目標のための寄り道。倒さなくても船長には会えるよ。難破船を1回クリアすると、島の左奥に第2章「忘れられた倉庫」が開きます(おすすめ: ステージ11クリア以上)。クリア後も、船バトル・影との再戦・各章のクリア報酬を目指して何度でも挑戦できます。' },
-      { name: '案内', text: '島の施設も活用しよう。旅のひろい屋と野いちご・木の実を交換したりできます。南の船からいつでも帰還できます。' },
+      { name: '案内', text: '船長への道は、中央北の源泉にいる「船長の影」から。体当たりを3回当てて追い払うと、島の右奥に難破船が現れる。中で本物の船長と戦えるよ。(おすすめ: ステージ9クリア以上)' },
+      { name: '案内', text: '外周の海賊ゾンビは、実り集め・討伐報酬・今日の目標のための寄り道。倒さなくても船長には会えるよ。' },
+      { name: '案内', text: '難破船を1回クリアすると、島の左奥に第2章「忘れられた倉庫」が開きます(おすすめ: ステージ11クリア以上)。その先の市場・宇宙ステーションも、章を進めると順に開くよ。' },
+      { name: '案内', text: 'イベントは曜日で開く日が決まっているよ。桟橋の「きょうの案内」看板で、今日開いている場所と目的をいつでも確認できる。島の施設も活用しよう。旅のひろい屋と野いちご・木の実を交換したりできます。南の船からいつでも帰還できます。' },
     ]);
   }
+
+  // 「今日の案内」カードの自動表示 (1日1回。初回会話が閉じたあとに開く)
+  checkOasisGuideCard();
 }
 
 /** 毎フレーム更新 */
@@ -2753,6 +3027,30 @@ function updateEventStageGarden(dt: number): void {
   if (eventGardenBlinkMats.length) {
     const blink = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(eventGardenTime * 3.2));
     eventGardenBlinkMats.forEach(m => { if (m) m.opacity = blink; });
+  }
+
+  // ①-3 開いている入口の目印(光の柱)の明滅と、宝石の回転・浮遊 (2026/12/06 追加・案内刷新)
+  if (eventGardenMarkerMats.length) {
+    const pulse = 0.22 + 0.12 * (0.5 + 0.5 * Math.sin(eventGardenTime * 2.4));
+    eventGardenMarkerMats.forEach(m => { if (m) m.opacity = pulse; });
+    eventGardenMarkerGems.forEach((gem, i) => {
+      if (!gem) return;
+      gem.rotation.y += dt * 1.8;
+      gem.position.y = 3.4 + Math.sin(eventGardenTime * 2 + i * 1.7) * 0.25;
+    });
+  }
+  // 101の目印: 表示先の判定 (曜日を含む) は setup と難破船出現時に済ませてあり、
+  // ここでは保持したモードに沿って位置を追随させるだけ (曜日ゲートは呼ばない)
+  if (eventGardenGuideMarker101) {
+    if (eventGardenGuideMarker101Mode === 1 && eventGardenBoss && eventGardenBoss.visible) {
+      eventGardenGuideMarker101.visible = true;
+      eventGardenGuideMarker101.position.set(eventGardenBoss.position.x, 0, eventGardenBoss.position.z);
+    } else if (eventGardenGuideMarker101Mode === 2) {
+      eventGardenGuideMarker101.visible = true;
+      eventGardenGuideMarker101.position.set(EVENT_WRECK_X, 0, EVENT_WRECK_Z);
+    } else {
+      eventGardenGuideMarker101.visible = false;
+    }
   }
 
   // ② パーティクルの更新
@@ -2969,6 +3267,7 @@ function updateEventStageGarden(dt: number): void {
   const distForage   = Math.hypot(px - 3.5, pz - 0.5);
   const distBoat     = Math.hypot(px - 0, pz - 9.5);
   const distHelpSign = Math.hypot(px - (-1.8), pz - 9.5);
+  const distGuideSign = Math.hypot(px - EVENT_GUIDE_SIGN_X, pz - EVENT_GUIDE_SIGN_Z);
   // 2026/12/03 追加(cw): 宝箱が現れている間だけ近づける。
   const distChest = (eventGardenChest && eventGardenChest.visible) ? Math.hypot(px - eventGardenChest.position.x, pz - eventGardenChest.position.z) : Infinity;
   const distWreck    = eventGardenWreckBuilt ? Math.hypot(px - EVENT_WRECK_X, pz - EVENT_WRECK_Z) : Infinity;
@@ -2977,7 +3276,7 @@ function updateEventStageGarden(dt: number): void {
   const distStation = eventGardenStationBuilt ? Math.hypot(px - EVENT_STATION_X, pz - EVENT_STATION_Z) : Infinity;
   const distShipBattle = eventGardenShipBattleBuilt ? Math.hypot(px - EVENT_SHIP_BATTLE_X, pz - EVENT_SHIP_BATTLE_Z) : Infinity;
 
-  let target: 'forage' | 'boat' | 'helpSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'shipBattle' | null = null;
+  let target: 'forage' | 'boat' | 'helpSign' | 'guideSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'shipBattle' | null = null;
   let hintText: string | null = null;
 
   if (distWreck <= 3.4) {
@@ -2995,6 +3294,9 @@ function updateEventStageGarden(dt: number): void {
   } else if (distShipBattle <= 3.0) {
     target = 'shipBattle';
     hintText = `${interactKeyLabel()} で 船バトルに挑戦`;
+  } else if (distGuideSign <= 2.0) {
+    target = 'guideSign';
+    hintText = `${interactKeyLabel()} で きょうの案内を見る`;
   } else if (distHelpSign <= 2.2) {
     target = 'helpSign';
     hintText = `${interactKeyLabel()} で あそびかたの手引きを読む`;
@@ -3030,6 +3332,10 @@ function updateEventStageGarden(dt: number): void {
   if (isKeyDown && !eventGardenKeyWasDown) {
     if ((window as any).dialogueOpen) {
       // 会話中は story.ts 側で処理
+    } else if (isOasisGuideCardOpen()) {
+      // 案内カード表示中は、背後の施設を誤って開かない
+    } else if (target === 'guideSign') {
+      openOasisGuideCard();
     } else if (target === 'helpSign') {
       showEventGardenHelpDialogue();
     } else if (target === 'forage') {
@@ -3067,3 +3373,9 @@ function updateEventStageGarden(dt: number): void {
 (window as any).getEventWeekdayNoticeText = getEventWeekdayNoticeText;
 (window as any).markEventWeekdayNoticeShown = markEventWeekdayNoticeShown;
 (window as any).checkEventWeekdayNotice = checkEventWeekdayNotice;
+// オアシス案内刷新: 「今日の案内」カード (到着時の自動表示・看板からの再表示・テスト用)
+(window as any).openOasisGuideCard = openOasisGuideCard;
+(window as any).closeOasisGuideCard = closeOasisGuideCard;
+(window as any).checkOasisGuideCard = checkOasisGuideCard;
+(window as any).getOasisGuideEntries = getOasisGuideEntries;
+(window as any).getEventEntranceSignStateLine = getEventEntranceSignStateLine;

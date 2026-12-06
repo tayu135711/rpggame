@@ -112,6 +112,7 @@ async function runtimeChecks() {
   const windowObj = {
     audioMuted: false,
     setBgmDucking: (on) => duckCalls.push(on),
+    createFileAudio: (src) => new FakeAudio(src),
     setTimeout: (fn, ms) => setTimeout(fn, 0),
   };
   const context = vm.createContext({

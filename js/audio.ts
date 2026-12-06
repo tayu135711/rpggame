@@ -435,6 +435,16 @@ function setBgmDucking(on: boolean): void {
 }
 window.setBgmDucking = setBgmDucking;
 
+// 2026/12/06 追加(タケオのボイス): ファイル再生用の Audio 要素はここで作る。
+// 音の生成を audio.ts に集約し、ミュート・音量の扱いを一か所で見られるようにする
+// (test_se_audit が audio.ts 以外の new Audio を禁止している)。
+function createFileAudio(src: string): HTMLAudioElement {
+  const el = new Audio(src);
+  el.preload = 'auto';
+  return el;
+}
+window.createFileAudio = createFileAudio;
+
 /** 指定した要素のvolumeを、指定ミリ秒かけて目標値へなめらかに変化させる。 */
 function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token: number, onDone?: () => void): void {
   const from = clampAudioVolume(el.volume);

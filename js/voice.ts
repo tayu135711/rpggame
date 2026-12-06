@@ -209,8 +209,8 @@ function isTakeoVoiceEnabled(): boolean {
 function getTakeoVoiceAudio(file: string): HTMLAudioElement {
   let el = takeoVoiceAudioCache.get(file);
   if (!el) {
-    el = new Audio(TAKEO_VOICE_BASE_PATH + file);
-    el.preload = 'auto';
+    // Audio 要素の生成は audio.ts に集約する(createFileAudio)
+    el = window.createFileAudio(TAKEO_VOICE_BASE_PATH + file);
     takeoVoiceAudioCache.set(file, el);
   }
   return el;

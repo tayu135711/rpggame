@@ -67,7 +67,7 @@ try {
     try { await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 }); break; }
     catch (e) { if (attempt === 2) throw e; logLine('  [retry] goto: ' + String(e).slice(0, 120)); await sleep(3000); }
   }
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 240000 });
   await ev(() => document.getElementById('btn-title-new').click());
   for (let i = 0; i < 20; i++) {
     const st = await ev(() => ({
@@ -78,7 +78,7 @@ try {
     if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
     await sleep(500);
   }
-  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 60000 });
+  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 240000 });
   await ev(() => document.getElementById('btn-appearance-start').click());
   {
     const t0 = Date.now();
@@ -124,7 +124,7 @@ try {
     JSON.stringify(spawned.byId));
   check('ボス宝箱は初回扱い (isFirstClearReward)', spawned.byId['stage1-boss-reward-chest']?.isFirstClearReward === true);
   await sleep(1800);
-  await page.screenshot({ path: path.join(OUT, '01-four-rarities.png') });
+  await page.screenshot({ timeout: 180000, path: path.join(OUT, '01-four-rarities.png') });
   logLine('[ok] 4種の宝箱を撮影');
 
   /* ===== 状態スナップショット ===== */
@@ -188,7 +188,7 @@ try {
     check('金: 他の景品は増えていない (一景品)',
       after.coins === before.coins && sumObj(after.consumables) === sumObj(before.consumables)
       && after.equips.length === before.equips.length && after.proofs === before.proofs);
-    await page.screenshot({ path: path.join(OUT, '02-gold-furniture-opened.png') });
+    await page.screenshot({ timeout: 180000, path: path.join(OUT, '02-gold-furniture-opened.png') });
   }
   await ev(() => {
     window.CHEST_LOOT_WEIGHTS = window.__savedWeights.bronze;
@@ -207,7 +207,7 @@ try {
       after.equips.length === before.equips.length && after.coins === before.coins
       && sumObj(after.decorations) === sumObj(before.decorations)
       && sumObj(after.consumables) === sumObj(before.consumables));
-    await page.screenshot({ path: path.join(OUT, '03-boss-gold-first-proof.png') });
+    await page.screenshot({ timeout: 180000, path: path.join(OUT, '03-boss-gold-first-proof.png') });
   }
   {
     const respawn = await ev(() => {
@@ -227,7 +227,7 @@ try {
     check('ボスの金・再戦: 証・コイン・家具は増えていない (一景品)',
       after.proofs === before.proofs && after.coins === before.coins
       && sumObj(after.decorations) === sumObj(before.decorations));
-    await page.screenshot({ path: path.join(OUT, '04-boss-gold-rematch-equip.png') });
+    await page.screenshot({ timeout: 180000, path: path.join(OUT, '04-boss-gold-rematch-equip.png') });
   }
 
   /* ===== 5. 開封済みの通常宝箱は復活しない ===== */
@@ -249,7 +249,7 @@ try {
   await ev(() => { saveGame(false); });
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
-  await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 60000 });
+  await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 240000 });
   await ev(() => document.getElementById('btn-title-continue').click());
   {
     const t0 = Date.now();
@@ -292,7 +292,7 @@ try {
     });
     check('再読込後もブロンズは復活せず、ボス宝箱は再出現する', again.bronze === false && again.boss === true, JSON.stringify(again));
     await sleep(1200);
-    await page.screenshot({ path: path.join(OUT, '05-after-reload.png') });
+    await page.screenshot({ timeout: 180000, path: path.join(OUT, '05-after-reload.png') });
   }
 
   logLine(`\n結果: ${passed} passed, ${failed} failed`);

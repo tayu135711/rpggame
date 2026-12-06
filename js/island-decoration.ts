@@ -118,7 +118,21 @@ function rollChestFurnitureKey(): string | null {
   if (!Array.isArray(DECORATION_ITEM_DEFS) || DECORATION_ITEM_DEFS.length === 0) return null;
   const unowned = DECORATION_ITEM_DEFS.filter(d => getDecorationOwnedCount(d.key) === 0);
   const pool = unowned.length ? unowned : DECORATION_ITEM_DEFS;
-  const picked = pool[Math.floor(Math.random() * pool.length)];
+  // 宝箱でしか手に入らない4種 (おまつり・ボスラッシュ・ダイヤ限定だった家具) は
+  // 金の宝箱28個×55%の範囲で集め切れるよう、未所持プールで3倍出やすくする
+  // (均等だと4種そろう確率が約55%、3倍で約91%。2026/12/06 宝箱レア度)
+  let totalWeight = 0;
+  const weights = pool.map(d => {
+    const w = (unowned.length && d.source === 'chest') ? 3 : 1;
+    totalWeight += w;
+    return w;
+  });
+  let roll = Math.random() * totalWeight;
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i]!;
+    if (roll <= 0) return pool[i]!.key;
+  }
+  const picked = pool[pool.length - 1];
   return picked ? picked.key : null;
 }
 window.rollChestFurnitureKey = rollChestFurnitureKey;

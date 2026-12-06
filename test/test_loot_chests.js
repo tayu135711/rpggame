@@ -224,6 +224,15 @@ check('ダイヤショップにウィルオウィスプの掲載が無い',
   const seen2 = new Set();
   for (let i = 0; i < 600; i++) seen2.add(rollFurniture());
   check('全種類所持済みなら重複も出る (配置済みも所持扱い)', seen2.size > 1 && seen2.has('trophy'), [...seen2].join(','));
+  // 宝箱限定の4種は未所持プールで3倍出やすい (金の宝箱28個で集め切れるように)
+  Object.keys(inv).forEach(k => { delete inv[k]; }); delete placed.slot1;
+  let chestOnlyHits = 0;
+  const N = 4000;
+  for (let i = 0; i < N; i++) {
+    const k = rollFurniture();
+    if (['cupcake', 'glowmushroom', 'willowisp', 'trophy'].includes(k)) chestOnlyHits++;
+  }
+  check('宝箱限定4種は未所持プールで出やすい (約46%)', chestOnlyHits / N > 0.38 && chestOnlyHits / N < 0.54, `${chestOnlyHits}/${N}`);
 }
 check('openChest に家具分岐がある', maze.includes("lootCategory === 'furniture'") && maze.includes('grantChestFurniture()'));
 check('家具の獲得行がある', maze.includes('家具「${gotFurnitureDef.label}」を手に入れた！'));

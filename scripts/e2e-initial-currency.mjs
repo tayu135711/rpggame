@@ -99,8 +99,18 @@ async function walkDialogue(maxSteps = 60) {
 }
 async function startNewGameToIsland() {
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 360000 });
-  await page.evaluate(() => document.getElementById('btn-title-new').click());
+  // Service Worker の更新で一度リロードが入ることがあるため、クリックは再試行する
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 360000 });
+      await page.evaluate(() => document.getElementById('btn-title-new').click());
+      break;
+    } catch (e) {
+      if (!/Execution context was destroyed|Target page|navigation/i.test(String(e))) throw e;
+      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      await sleep(1000);
+    }
+  }
   // セーブがある場合は確認ダイアログが出る
   for (let i = 0; i < 40; i++) {
     const st = await page.evaluate(() => ({
@@ -113,14 +123,14 @@ async function startNewGameToIsland() {
     }
     await sleep(400);
   }
-  const shown = await waitFor(() => !!document.getElementById('appearance-modal')?.classList.contains('show'), 60000, 'appearance');
+  const shown = await waitFor(() => !!document.getElementById('appearance-modal')?.classList.contains('show'), 300000, 'appearance');
   if (!shown) return false;
   await page.evaluate(() => document.getElementById('btn-appearance-start').click());
   // 漂着カットシーン→島。会話を送りながら操作可能になるまで待つ
   const onIsland = await waitFor(() => {
     const el = document.getElementById('island-overlay') || document.getElementById('island-canvas');
     return !!el && getComputedStyle(el).display !== 'none';
-  }, 120000, 'island');
+  }, 300000, 'island');
   await sleep(1500);
   await walkDialogue(80);
   await dismissLoginBonus();

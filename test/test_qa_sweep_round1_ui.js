@@ -94,10 +94,14 @@ for (const fn of ['buyPotion', 'buyRevive', 'buyMpPotion', 'buyTierItem', 'buyDe
   const body = fnBody(islandShop, fn);
   check(`${fn}: coins 残高チェックが coins -= より前`, !!body && body.indexOf('coins <') >= 0 && body.indexOf('coins <') < body.indexOf('coins -='));
 }
-for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyWillOWispDecoration', 'buyNutritionEquip']) {
+for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyNutritionEquip']) {
   const body = fnBody(islandShop, fn);
   check(`${fn}: diamonds 残高チェックが diamonds -= より前`, !!body && body.indexOf('diamonds <') >= 0 && body.indexOf('diamonds <') < body.indexOf('diamonds -='));
 }
+// 2026/12/06 宝箱レア度: ウィルオウィスプは金の宝箱入手に移行し、購入関数は廃止された
+check('buyWillOWispDecoration は廃止されている(金の宝箱入手に移行)', !fnBody(islandShop, 'buyWillOWispDecoration'));
+// 2026/12/06 ガチャ削除: レア食材ガチャの購入関数も廃止された
+check('buyRareFoodGacha は廃止されている(ガチャ削除)', !fnBody(islandShop, 'buyRareFoodGacha'));
 check('buyNutritionEquip: 残高チェックで止まれば装備を増やさない', (() => {
   const body = fnBody(islandShop, 'buyNutritionEquip');
   return !!body && body.indexOf('diamonds < price') < body.indexOf('playerEquipInventory.push');

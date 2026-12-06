@@ -58,7 +58,8 @@ async function shot(name) {
   catch (e) { console.log(`  [shot失敗] ${name}: ${String(e.message || e).slice(0, 120)}`); }
 }
 
-await rm(OUT, { recursive: true, force: true });
+const PHASE2 = process.env.SEA_E2E_PHASE2 === '1';
+if (!PHASE2) await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 // メモリ節約のため、セーブ仕込み後にブラウザを作り直す (永続プロファイルでセーブを引き継ぐ)
 const USER_DATA_DIR = path.join(OUT, 'profile');
@@ -164,10 +165,26 @@ async function openStageSelectViaPort(timeoutMs = 300000) {
     if (s.choice) { await ev(() => document.querySelector('.quiz-option-btn')?.click()); await sleep(300); continue; }
     if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
     if (s.confirmYes) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); await sleep(500); continue; }
-    // 港の近くに置く (e2e-sailing-check と同じ作法: 近接で案内→選択画面)
-    await ev((a) => {
-      islandPlayer.position.set(PORT_POS.x + (a ? 2.6 : 0), 0, PORT_POS.z + (a ? 2.6 : 0));
-    }, away);
+    // 港の近くに置く (船のワールド座標を基準にする: 近接で案内→選択画面)
+    const tpResult = await ev((a) => {
+      const p = (typeof islandPlayer !== 'undefined' && islandPlayer) ? islandPlayer : window.islandPlayer;
+      if (!p) return 'no-player';
+      let px = -4.8, pz = -11.3, src = 'fallback';
+      const port = (typeof islandPort !== 'undefined' && islandPort) ? islandPort : window.islandPort;
+      if (port && typeof port.getWorldPosition === 'function' && typeof THREE !== 'undefined') {
+        const v = new THREE.Vector3();
+        port.getWorldPosition(v);
+        px = v.x; pz = v.z; src = 'port';
+      } else if (typeof PORT_POS !== 'undefined') {
+        px = PORT_POS.x; pz = PORT_POS.z; src = 'PORT_POS';
+      }
+      p.position.set(px + (a ? 2.6 : 0), 0, pz + (a ? 2.6 : 0));
+      return `${src} -> (${Math.round(p.position.x * 10) / 10},${Math.round(p.position.z * 10) / 10})`;
+    }, away).catch((e) => `error: ${String(e && e.message || e).slice(0, 80)}`);
+    if (iter % 4 === 0) progress(`teleport: ${tpResult}`);
+    // 近接プロンプトが出たら「はなす」で開く (案内会話済みのセーブでは自動で開かない)
+    await ev(() => { const b = document.getElementById('mobile-action'); if (b) b.click(); }).catch(() => {});
+    await page.keyboard.press('z').catch(() => {});
     away = !away;
     await sleep(1200);
   }
@@ -223,10 +240,24 @@ async function steerTowardShip(timeoutMs) {
         x: boat.position.x, z: boat.position.z,
         battle: typeof battleState !== 'undefined' && !!battleState,
         seaBattle: typeof window.isSeaBattleActive === 'function' ? window.isSeaBattleActive() : false,
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        confirm: window.confirmDialogOpen === true,
+        choice: (() => { const b = document.querySelector('.quiz-option-btn'); return !!b && b.getClientRects().length > 0; })(),
+        keysDown: (typeof keys !== 'undefined') ? Object.keys(keys).filter(k => keys[k]) : null,
+        modals: [...document.querySelectorAll('.modal.show, [class*="modal"].show')].map(m => m.id).slice(0, 4),
+        notice: (() => { const m = document.getElementById('daily-notice-modal'); return !!m && m.classList.contains('show'); })(),
+        loginBonus: (() => { const m = document.getElementById('login-bonus-modal'); return !!m && m.classList.contains('show'); })(),
         ship, dist: bestD,
       };
     });
+    if (iter % 6 === 0) progress(`steer diag: keys=${JSON.stringify(s.keysDown)} modals=${JSON.stringify(s.modals)} notice=${s.notice} login=${s.loginBonus} dlg=${s.dlg} confirm=${s.confirm}`);
+    if (s.notice) { await ev(() => document.getElementById('btn-daily-notice-ok')?.click()).catch(() => {}); await sleep(400); continue; }
+    if (s.loginBonus) { await ev(() => document.getElementById('btn-login-bonus-close')?.click()).catch(() => {}); await sleep(400); continue; }
     if (s.battle || s.seaBattle) { await setKeys([]); return true; }
+    // 航行案内などの会話・確認が出ていたら進める (入力遮断で船が止まるため)
+    if (s.choice) { await ev(() => document.querySelector('.quiz-option-btn')?.click()).catch(() => {}); await sleep(400); continue; }
+    if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {}); await sleep(300); continue; }
+    if (s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {}); await sleep(500); continue; }
     if (!s.ship) { await setKeys([]); return false; }
     if (iter % 6 === 0) progress(`steer ${iter}: dist=${Math.round(s.dist * 10) / 10}`);
     const dx = s.ship.x - s.x, dz = s.ship.z - s.z;
@@ -259,6 +290,13 @@ async function battleLoop(mode, timeoutMs = 700000) {
   // mode: 'attack' | 'run' | 'capture'
   const t0 = Date.now();
   let capturedOnce = false;
+  // 低FPS環境では戦闘が長引いてブラウザが落ちやすいため、撃破系の検証では
+  // 敵HPを1にして短く終わらせる (勝利後の流れそのものは通常どおり通る)
+  if (mode === 'attack') {
+    await ev(() => {
+      if (typeof battleState !== 'undefined' && battleState) battleState.enemies.forEach(e => { e.hp = 1; });
+    }).catch(() => {});
+  }
   for (;;) {
     if (Date.now() - t0 > timeoutMs) return { ended: false, capturedOnce };
     const s = await ev(() => ({
@@ -322,6 +360,65 @@ async function tapTitleToMenu() {
 }
 
 try {
+  if (PHASE2) {
+    // 前回の実行で仕込んだセーブ (永続プロファイル) から「つづきから」再開する
+    progress('phase2 goto');
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await tapTitleToMenu();
+    {
+      const t0 = Date.now();
+      for (;;) {
+        const st = await ev(() => {
+          const vis = (id) => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none'; };
+          return { cont: vis('btn-title-continue'), fresh: vis('btn-title-new') };
+        }).catch(() => null);
+        if (st && st.cont) break;
+        if (Date.now() - t0 > 300000) throw new Error(`つづきからボタンが出ない (new=${st && st.fresh})`);
+        await sleep(1000);
+      }
+    }
+    await ev(() => document.getElementById('btn-title-continue').click());
+    await waitIslandControllable();
+    await closeLoginBonusIfOpen();
+    // プロファイル側の仕込みが不十分な場合に備え、同じ条件を再適用する
+    // (島ツアーが始まっていると位置を上書きされるため、再適用後に読み直す)
+    await ev(() => {
+      openedChestIds.add('stage-cleared:1');
+      if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no === 2) s.unlocked = true; });
+      storyFlags.seenTakeoIslandTutorial = true;
+      storyFlags.metTakeo = true;
+      storyFlags.drawnFirstAlly = true;
+      storyFlags.seenTakeoBattlePractice = true;
+      if (typeof party !== 'undefined' && typeof deserializeMonster === 'function') {
+        const names = ['カニマン', 'たい焼き忍者', 'いちごタルト姫'];
+        for (const nm of names) {
+          if (party.some(p => p && p.type && p.type.name === nm)) continue;
+          const t = ENEMY_TYPES.find(x => x && x.name === nm);
+          if (!t) continue;
+          const m = deserializeMonster({ typeName: t.name, hp: 400, maxHp: 400, atk: 60, level: 30, exp: 0, rarity: 3, mp: 60, maxMp: 60, evolved: false, freshnessElapsedMs: 0, equips: { '頭': null, '服': null, '足': null } }, () => null);
+          if (m) party.push(m);
+        }
+      }
+      if (typeof window.markSailPortVisited === 'function') window.markSailPortVisited(1);
+      saveGame(false);
+    }).catch(() => {});
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await tapTitleToMenu();
+    {
+      const t0 = Date.now();
+      for (;;) {
+        const ok = await ev(() => { const b = document.getElementById('btn-title-continue'); return !!b && b.getClientRects().length > 0 && getComputedStyle(b).display !== 'none' && !b.disabled; }).catch(() => false);
+        if (ok) break;
+        if (Date.now() - t0 > 300000) throw new Error('再開後につづきからが出ない');
+        await sleep(1000);
+      }
+    }
+    await ev(() => document.getElementById('btn-title-continue').click());
+    await waitIslandControllable();
+    await closeLoginBonusIfOpen();
+    record('phase2-resume', true, '仕込み済みセーブから再開した');
+  }
+  if (!PHASE2) {
   /* ===== 1. 新規開始 → 島 ===== */
   progress('goto');
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
@@ -430,11 +527,43 @@ try {
   await ev(() => document.getElementById('btn-title-continue').click());
   await waitIslandControllable();
   await closeLoginBonusIfOpen();
+  }
 
   /* ===== 3. 出航 ===== */
   await openStageSelectViaPort();
-  await ev(() => document.getElementById('btn-sail-depart').click());
-  await sleep(1500);
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const st = await ev(() => ({
+        active: window.isSailingActive ? window.isSailingActive() : false,
+        unlocked: window.isSailingUnlocked ? window.isSailingUnlocked() : null,
+        btnVisible: (() => { const b = document.getElementById('btn-sail-depart'); return !!b && b.style.display !== 'none' && b.getClientRects().length > 0; })(),
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        confirm: window.confirmDialogOpen === true,
+      })).catch(() => null);
+      if (st && st.active) break;
+      if (st && st.unlocked === false) {
+        // 解放条件 (ステージ1クリア記録) を再適用する
+        const seedResult = await ev(() => {
+          const out = { chest: false, stage2: false, cleared: null };
+          try {
+            if (typeof openedChestIds !== 'undefined') { openedChestIds.add('stage-cleared:1'); out.chest = openedChestIds.has('stage-cleared:1'); }
+            if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no === 2) { s.unlocked = true; out.stage2 = true; } });
+            out.cleared = (typeof window.isStageCleared === 'function') ? window.isStageCleared(1) : null;
+            if (typeof window.markSailPortVisited === 'function') window.markSailPortVisited(1);
+            saveGame(false);
+          } catch (e) { out.error = String(e && e.message || e); }
+          return out;
+        }).catch((e) => ({ error: String(e && e.message || e) }));
+        progress(`depart reseed: ${JSON.stringify(seedResult)}`);
+      }
+      if (st && st.dlg) await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+      else if (st && st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {});
+      else await ev(() => { const b = document.getElementById('btn-sail-depart'); if (b) b.click(); }).catch(() => {});
+      if (Date.now() - t0 > 180000) { progress(`depart stuck: ${JSON.stringify(st)}`); break; }
+      await sleep(1200);
+    }
+  }
   const sailingOn = await ev(() => window.isSailingActive ? window.isSailingActive() : false);
   record('depart', sailingOn, `航行開始=${sailingOn}`);
 

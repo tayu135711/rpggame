@@ -3635,10 +3635,9 @@ function selectExStage(exIdx: number, tileEl: any) {
   const exDescEl = document.getElementById('ex-stage-detail-desc');
   if (st.unlocked) {
     if (exDescEl) {
-      // 2026/11/10 修正: 金の宝箱は1回だけ(開封済みなら再挑戦しても出ない)。出ないのに「ねらおう」と案内しない。
-      const exChestTaken = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage10-ex${exIdx}-boss-reward-chest`);
+      // 2026/12/06 変更(宝箱レア度): 試練の金の宝箱は再挑戦でも出る (装備1品)。いつでもねらえる。
       exDescEl.textContent = st.cleared
-        ? (exChestTaken ? 'クリア済み。もう一度いどめるよ (金の宝箱は 取りずみ)' : 'クリア済み。もう一度いどんで、金の宝箱をねらおう')
+        ? 'クリア済み。もう一度いどんで、金の宝箱（装備）をねらおう'
         : 'かてば きんの たからばこが てにはいる';
     }
     if (btnExStageAction) {

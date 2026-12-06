@@ -99,10 +99,10 @@ check('B4 css: ラッシュの追加ブロックに生の#hexがない', (() => 
   const block = cssSrc.slice(start, end + 1);
   return !/#[0-9a-fA-F]{3,8}\b/.test(block);
 })());
-check('B5 家具: トロフィーがラッシュ限定(source: rush)で定義されている',
-  decorationSrc.includes("key: 'trophy'") && decorationSrc.includes("source: 'rush'") && decorationSrc.includes('buildTrophyProp()'));
-check('B6 家具: トロフィーの入手ヒントがラッシュになっている',
-  decorationSrc.includes("case 'rush':") && decorationSrc.includes('ボスラッシュのマイルストーンでもらえるよ'));
+check('B5 家具: トロフィーは宝箱限定(source: chest)で定義されている(2026/12/06 宝箱レア度で移行)',
+  decorationSrc.includes("key: 'trophy'") && /key: 'trophy'[^}]*source: 'chest'/.test(decorationSrc) && decorationSrc.includes('buildTrophyProp()'));
+check('B6 家具: トロフィーの入手ヒントが金の宝箱になっている',
+  decorationSrc.includes("case 'chest': return '金の宝箱から出るよ'"));
 check('B7 家具: トロフィーの在庫キーが0で入っている',
   decorationSrc.includes('trophy: 0'));
 check('B8 モデル: buildTrophyPropがある(カップ＋取っ手＋星)',

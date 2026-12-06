@@ -326,7 +326,8 @@ try {
     check('「○○を手に入れた！」バナーが出た', /を手に入れた！$/.test(fx.banner), fx.banner);
     check('縦持ちでもバナーが画面内に収まる', !!fxProbe && fxProbe.bannerInView === true);
     check('3Dショーケース (光の柱+お宝) が宝箱の上に出た', !!fxProbe && fxProbe.showcase === true);
-    check('戦利品が保留データへ渡った', fx.pendingLoot >= 1, `loot=${fx.pendingLoot}`);
+    check('戦利品が保留データへ渡った (初回クリアは証1品だけ)', fx.pendingLoot === 1, `loot=${fx.pendingLoot}`);
+    check('初回クリアのバナーは証 (羊羹将軍のしるし)', fx.banner.includes('羊羹将軍のしるし'), fx.banner);
     await drainDialogues(20000); // 宝箱の会話を閉じる → 帰還タイマー (1600ms)
   }
 
@@ -382,7 +383,7 @@ try {
         celeb: document.getElementById('stage-clear-celebration')?.classList.contains('show'),
       }));
       logLine('リザルト: ' + JSON.stringify(res));
-      check('リザルトにステージ名と戦利品が出る', res.stageName === seed.stage2Name && res.rows >= 1, JSON.stringify(res));
+      check('リザルトにステージ名と戦利品1品 (証) が出る', res.stageName === seed.stage2Name && res.rows === 1, JSON.stringify(res));
       check('リザルトのボタンは「とじる」', res.closeLabel === 'とじる', res.closeLabel);
       check('保留データは消費済み (二重に走らない)', res.pending === null);
       check('一幕の表示は消えている', res.celeb === false);

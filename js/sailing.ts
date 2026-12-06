@@ -117,14 +117,25 @@ const SAIL_HOME_DOCK = { x: -6.7, z: -14.5 };
 const SAIL_HUB_KEEP_OUT = 15.6;
 /** 船の最高速 (徒歩 ISLAND_PLAYER_SPEED=3.8 の約2.7倍。天気倍率が別に掛かる) */
 const SAIL_MAX_SPEED = 10.5;
-/** 旋回速度の上限 (rad/s、最高速時)。低速では下のボーナス分だけ機敏になる */
-const SAIL_TURN_RATE = 2.6;
-/** 旋回: 角度差に対する目標旋回速度の比例ゲイン (1/s)。小さい修正は穏やかに、大きい旋回は上限まで素早く回す */
-const SAIL_TURN_GAIN = 6.0;
-/** 旋回速度が目標へ追いつく時定数 (秒)。旋回の出だしと止まりを滑らかにする */
-const SAIL_TURN_TAU = 0.12;
-/** 低速時の旋回上限ボーナス (速度0で +35%)。接岸の向き合わせを機敏にする */
-const SAIL_LOW_SPEED_TURN_BONUS = 0.35;
+/** 旋回速度の上限 (rad/s、最高速時)。低速では下のボーナス分だけ機敏になる。
+ * 2026/12/06 調整: 急に切れる感じを弱め、大きくゆったり曲がるよう 2.6→2.2 */
+const SAIL_TURN_RATE = 2.2;
+/** 旋回: 角度差に対する目標旋回速度の比例ゲイン (1/s)。小さい修正は穏やかに、大きい旋回は上限まで素早く回す。
+ * 2026/12/06 調整: 6.0→5.0 (旋回の出だしを緩やかに) */
+const SAIL_TURN_GAIN = 5.0;
+/** 旋回速度が目標へ追いつく時定数 (秒)。旋回の出だしと止まりを滑らかにする。
+ * 2026/12/06 調整: 0.12→0.18 (船らしい重さのある旋回に) */
+const SAIL_TURN_TAU = 0.18;
+/** 速度が目標へ近づく時定数 (秒)。加速は緩やかに、減速はそれより速く、入力なしは慣性で滑る。
+ * 2026/12/06 調整: すっと進んで、すっと緩む「滑る」感覚へ (旧 0.50/0.26/0.35) */
+const SAIL_SPEED_TAU_ACCEL = 0.75;
+const SAIL_SPEED_TAU_DECEL = 0.45;
+const SAIL_SPEED_TAU_COAST = 0.70;
+/** 上陸補助の上限へ落とすときだけ使う、しっかりした減速の時定数 (接岸の止まりやすさを保つ) */
+const SAIL_SPEED_TAU_DOCK_BRAKE = 0.28;
+/** 低速時の旋回上限ボーナス (速度0で +70%)。接岸の向き合わせを機敏にする。
+ * 2026/12/06 調整: 高速時はゆったり曲がり、低速 (接岸) では従来以上に機敏に */
+const SAIL_LOW_SPEED_TURN_BONUS = 0.70;
 /** スティック入力のデッドゾーン (正規化した倒し量)。これ以下は無入力として扱う */
 const SAIL_INPUT_DEADZONE = 0.10;
 /** アナログ入力の平滑化の時定数 (秒)。指のブレで船首がふらつかないようにする */
@@ -156,10 +167,16 @@ const SAIL_CAM_LEAD_MAX = 0.28;
  * 船の成長 (マスト最大高さ約2.85) とパーツ装着時でも、船尾の水面との
  * 境目が画面下部に収まり、マスト先端が画面上部に収まる値にしてある。
  */
-const SAIL_CAM_DIST = 5.6;
-const SAIL_CAM_HEIGHT = 2.9;
-const SAIL_CAM_LOOK_AHEAD = 4.2;
-const SAIL_CAM_LOOK_HEIGHT = 1.05;
+/** 航行中の船の拡大率 (2026/12/06: ユーザー要望で船を少し大きく。港では元の大きさに戻る) */
+const SAIL_BOAT_SCALE = 1.2;
+/** 船の当たり判定の半径 (障害物からの余白)。船の拡大に合わせて 1.1→1.3 */
+const SAIL_BOAT_RADIUS = 1.3;
+// 2026/12/06 調整: 船の拡大 (1.2倍) に合わせ、構図が保てるよう少しだけ引いた
+// (旧: 距離5.6・高さ2.9・注視点は前方4.2・高さ1.05)
+const SAIL_CAM_DIST = 6.0;
+const SAIL_CAM_HEIGHT = 3.0;
+const SAIL_CAM_LOOK_AHEAD = 4.5;
+const SAIL_CAM_LOOK_HEIGHT = 1.15;
 const SAIL_CAM_BASE_FOV = 55;
 /**
  * 横に長い画面 (スマホ横持ち等、アスペクト比1.9超) 用の補正。縦が短い分、
@@ -167,7 +184,7 @@ const SAIL_CAM_BASE_FOV = 55;
  * FOVを少し広げて船尾が下端で切れないようにする。
  */
 const SAIL_CAM_WIDE_ASPECT = 1.9;
-const SAIL_CAM_WIDE_LOOK_HEIGHT = 1.95;
+const SAIL_CAM_WIDE_LOOK_HEIGHT = 2.05;
 const SAIL_CAM_WIDE_FOV = 60;
 /** カメラ位置の追従の速さ (1/s)。近いカメラでも旋回に置いていかれないよう旧来より速くする */
 const SAIL_CAM_POS_FOLLOW_RATE = 12;
@@ -372,6 +389,56 @@ function sailCamYawStep(camYaw: number, heading: number, turnVel: number, dt: nu
   let step = (diff * SAIL_CAM_FOLLOW_GAIN + turnVel * SAIL_CAM_FEEDFORWARD) * dt;
   if (Math.abs(turnVel) < 0.1 && Math.abs(step) > Math.abs(diff)) step = diff;
   return camYaw + step;
+}
+
+/**
+ * 入力ベクトルから「進みたい方位」を求める。画面基準 (カメラ相対) で解釈する:
+ * スティック上 (inputZ=-1) = カメラの前方へ、右 (inputX=+1) = 画面右へ曲がる。
+ * 旧実装は入力をワールド方位へ直接変換していたため、船が -z 以外を向いている
+ * ときに左右が画面と逆に感じられた (2026/12/06 実機報告「操作が逆」)。
+ * 方位の規約では方位の増加が画面左向きなので、符号を反転して合わせる。
+ */
+function sailDesiredHeading(inputX: number, inputZ: number, camYaw: number): number {
+  return camYaw - Math.atan2(inputX, -inputZ);
+}
+
+/**
+ * 船体の波の揺れ (2026/12/06 追加: 「波に揺られて滑る」動き)。
+ * 上下 (ヒーブ)・前後 (ピッチ)・左右 (ロール) を緩やかな周期で揺らし、
+ * 速度に応じた船首の持ち上がりと、旋回に合わせた傾きを足す。
+ * 周期: ヒーブ約6.0秒 (副成分約10.1秒)、ピッチ約7.7秒、ロール約9.8秒。
+ * 振幅: ヒーブ最大約0.115、ピッチ約1.8度、ロール約2.6度。
+ */
+function sailHullSway(time: number, speedFrac: number, turnVel: number, phase: number): {
+  y: number; pitch: number; roll: number;
+} {
+  const sf = Math.max(0, Math.min(1, speedFrac));
+  const y = Math.sin(time * 1.05 + phase) * 0.085 + Math.sin(time * 0.62 + phase * 1.7) * 0.030;
+  const pitch = Math.sin(time * 0.82 + phase + 0.6) * 0.032 + 0.014 * sf;
+  const lean = Math.max(-0.05, Math.min(0.05, turnVel * 0.03));
+  const roll = Math.sin(time * 0.64 + phase * 0.8) * 0.045 + lean;
+  return { y, pitch, roll };
+}
+
+/** オールの漕ぎ周期 (Hz)。速いほど速く漕ぐ (速度0で0.4Hz、最高速で1.2Hz) */
+function sailOarFrequency(speedFrac: number): number {
+  const sf = Math.max(0, Math.min(1, speedFrac));
+  return 0.4 + 0.8 * sf;
+}
+
+/**
+ * オールの1周期の動き。phase 0 = 刃を水に入れる (キャッチ、刃は船首寄り)、
+ * 0〜π = 水を引く (刃は船尾へ掃き、深く沈む)、π〜2π = 刃を上げて戻す。
+ * swing: 前後の掃き角 (正 = 刃が船首寄り)。dip: 刃を沈める角 (正 = 深い)。
+ * amp (0〜1) が小さいときは休止姿勢 (swing 0、dip は水面すれすれ) へ寄る。
+ */
+function sailOarStroke(phase: number, amp: number): { swing: number; dip: number } {
+  const a = Math.max(0, Math.min(1, amp));
+  const swing = 0.42 * Math.cos(phase) * a;
+  const depth = Math.max(0, Math.sin(phase));
+  const lift = Math.max(0, -Math.sin(phase));
+  const dip = 0.30 + a * (0.18 * depth - 0.12 * lift);
+  return { swing, dip };
 }
 
 /**
@@ -652,6 +719,8 @@ let sailInputVecX = 0;      // 平滑化したアナログ入力ベクトル (�
 let sailInputVecZ = 0;
 let sailCamYaw = 0;         // カメラ用の緩やかに追う向き
 let sailTime = 0;           // 揺れアニメーション用
+let sailOarPhase = 0;       // オールの漕ぎ周期の位相 (rad)
+let sailOarAmp = 0;         // オールの漕ぎの強さ (0〜1)。速度に応じて滑らかに変わる
 let sailTransitioning = false; // 上陸・帰港・海域遷移の暗転中は操作を受けない
 let sailPromptTarget: string | null = null;  // 確認表示中の対象 ('home' / 'port:N' / 'fish:N')
 let sailDeclinedKey: string | null = null;   // 「やめる」を選んだ対象 (離れるまで再表示しない)
@@ -1782,31 +1851,66 @@ function sailBoat(): any {
     ? islandPort.userData.boat : null;
 }
 
+/** オールの姿勢を船へ反映する (models-scenery.ts が付けた boat.userData.oars を回す) */
+function sailApplyOarPose(boat: any, phase: number, amp: number): void {
+  const oars = boat && boat.userData ? boat.userData.oars : null;
+  if (!Array.isArray(oars)) return;
+  const stroke = sailOarStroke(phase, amp);
+  oars.forEach((oar: any) => {
+    if (!oar || !oar.pivot) return;
+    oar.pivot.rotation.y = oar.side * stroke.swing;
+    oar.pivot.rotation.z = -oar.side * stroke.dip;
+  });
+}
+
 function sailFadeEl(): any {
   return document.getElementById('opening-fade');
 }
+
+/**
+ * フェード操作の世代番号。フェードアウトの後始末 (rAF / 保険タイマー) が、
+ * 後から始まった新しいフェードインを打ち消さないようにするための印。
+ */
+let sailFadeSeq = 0;
 
 /** 画面を黒くする (出発カットシーンと同じ opening-fade の作法) */
 function sailFadeToBlack(ms: number): void {
   const fadeEl = sailFadeEl();
   if (!fadeEl) return;
+  sailFadeSeq++; // 進行中のフェードアウトの後始末を無効化する
+  const seq = sailFadeSeq;
   fadeEl.style.display = 'block';
   fadeEl.style.transition = 'none';
   fadeEl.classList.add('hidden'); // 透明な状態から確実に開始する
   void fadeEl.offsetHeight; // 強制リフロー
   fadeEl.style.transition = `opacity ${ms}ms ease`;
-  requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
+  requestAnimationFrame(() => {
+    if (seq === sailFadeSeq) fadeEl.classList.remove('hidden'); // 黒くフェードイン
+  });
 }
 
-/** 黒から戻す */
+/**
+ * 黒から戻す。到着遷移の仕様として、暗転は必ず解除されることを保証する:
+ * rAF が回らない環境 (タブ非表示・極端な低FPS) でも保険タイマーが
+ * hidden を付けて透明へ戻すため、黒画面のまま固まることはない。
+ */
 function sailFadeFromBlack(ms: number): void {
   const fadeEl = sailFadeEl();
   if (!fadeEl) return;
+  sailFadeSeq++;
+  const seq = sailFadeSeq;
+  fadeEl.style.display = 'block';
   fadeEl.style.transition = 'none';
   fadeEl.classList.remove('hidden');
   void fadeEl.offsetHeight;
   fadeEl.style.transition = `opacity ${ms}ms ease`;
-  requestAnimationFrame(() => fadeEl.classList.add('hidden'));
+  requestAnimationFrame(() => {
+    if (seq === sailFadeSeq) fadeEl.classList.add('hidden');
+  });
+  // 保険: rAF が発火しなくても、フェード時間+αで必ず透明へ戻す
+  setTimeout(() => {
+    if (seq === sailFadeSeq) fadeEl.classList.add('hidden');
+  }, ms + 250);
 }
 
 /**
@@ -1856,6 +1960,10 @@ function startSailing(): void {
     scale: boat.scale.clone(),
   };
   islandScene.attach(boat);
+  // 航行中は船を少し大きく見せる (帰港時に sailBoatHome.scale へ戻る)
+  boat.scale.multiplyScalar(SAIL_BOAT_SCALE);
+  sailOarPhase = 0;
+  sailOarAmp = 0;
   const boatWorld = new THREE.Vector3();
   boat.getWorldPosition(boatWorld);
   SAIL_HOME_DOCK.x = boatWorld.x;
@@ -1953,6 +2061,7 @@ function endSailingMode(restoreHeroToPort: boolean): void {
     boat.position.copy(sailBoatHome.pos);
     boat.rotation.copy(sailBoatHome.rot);
     boat.scale.copy(sailBoatHome.scale);
+    sailApplyOarPose(boat, 0, 0); // 停泊中はオールを休止姿勢に戻す
   }
   sailBoatHome = null;
 
@@ -1993,8 +2102,12 @@ function sailReturnToPort(): void {
   sailTransitioning = true;
   sailFadeToBlack(350);
   setTimeout(() => {
-    endSailingMode(true);
-    sailFadeFromBlack(450);
+    try {
+      endSailingMode(true);
+    } finally {
+      // 到着遷移の仕様: 暗転は必ず解除する (例外時も黒画面で固まらない)
+      sailFadeFromBlack(450);
+    }
     if (typeof showToast === 'function') showToast('港にもどった');
   }, 380);
 }
@@ -2006,24 +2119,28 @@ function sailTravelThroughGate(gate: SailGateDef): void {
   sailTransitioning = true;
   sailFadeToBlack(350);
   setTimeout(() => {
-    sailCurrentAreaId = gate.toAreaId;
-    const boat = sailBoat();
-    if (boat) {
-      boat.position.set(gate.spawnX, 0, gate.spawnZ);
+    try {
+      sailCurrentAreaId = gate.toAreaId;
+      const boat = sailBoat();
+      if (boat) {
+        boat.position.set(gate.spawnX, 0, gate.spawnZ);
+      }
+      sailHeading = gate.spawnHeading;
+      sailCamYaw = gate.spawnHeading;
+      sailTurnVel = 0;
+      sailInputVecX = 0;
+      sailInputVecZ = 0;
+      sailSpeed = 2;
+      sailPromptTarget = null;
+      sailDeclinedKey = null;
+      sailGateCooldownUntil = performance.now() + 1500;
+      sailApplyAreaVisibility();
+      sailSnapCameraToFrame(); // 暗転の間にカメラも新しい海域の船の後ろへ移す
+    } finally {
+      // 到着遷移の仕様: 暗転は必ず解除し、遷移中フラグも必ず戻す
+      sailTransitioning = false;
+      sailFadeFromBlack(450);
     }
-    sailHeading = gate.spawnHeading;
-    sailCamYaw = gate.spawnHeading;
-    sailTurnVel = 0;
-    sailInputVecX = 0;
-    sailInputVecZ = 0;
-    sailSpeed = 2;
-    sailPromptTarget = null;
-    sailDeclinedKey = null;
-    sailGateCooldownUntil = performance.now() + 1500;
-    sailApplyAreaVisibility();
-    sailSnapCameraToFrame(); // 暗転の間にカメラも新しい海域の船の後ろへ移す
-    sailTransitioning = false;
-    sailFadeFromBlack(450);
     if (typeof showToast === 'function') {
       showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
     }
@@ -2057,16 +2174,23 @@ function sailLandAtPort(port: SailPortDef): void {
   sailTransitioning = true;
   sailFadeToBlack(500);
   setTimeout(() => {
-    if (typeof (window as any).commitStageEntryDeparture === 'function') {
-      (window as any).commitStageEntryDeparture(port.stageNo === 99
-        ? { kind: 'event', stageNo: null }
-        : { kind: 'main', stageNo: port.stageNo });
+    try {
+      if (typeof (window as any).commitStageEntryDeparture === 'function') {
+        (window as any).commitStageEntryDeparture(port.stageNo === 99
+          ? { kind: 'event', stageNo: null }
+          : { kind: 'main', stageNo: port.stageNo });
+      }
+      endSailingMode(false);
+      // 食事の消費は遷移の締めで (メニュー経由のカットシーン終了時と同じ位置)
+      if (typeof (window as any).consumeActiveMeal === 'function') (window as any).consumeActiveMeal();
+      setupFn();
+      if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
+    } finally {
+      // 到着遷移の仕様: 暗転は必ず解除する。以前はここでフェードを戻しておらず、
+      // 上陸後に黒画面のまま固まっていた (2026/12/06 実機報告)。setupFn が
+      // 例外を投げても黒画面で固まらないよう、解除は finally で保証する。
+      sailFadeFromBlack(450);
     }
-    endSailingMode(false);
-    // 食事の消費は遷移の締めで (メニュー経由のカットシーン終了時と同じ位置)
-    if (typeof (window as any).consumeActiveMeal === 'function') (window as any).consumeActiveMeal();
-    setupFn();
-    if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
   }, 560);
 }
 
@@ -2666,10 +2790,19 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   } else if (typeof startBattle === 'function') {
     startBattle(enemy);
   }
-  // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す
-  window.setTimeout(() => {
+  // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す。
+  // 低FPS環境では戦闘開始まで時間がかかるため、戦闘状態か戦闘画面が見えたら
+  // 見張りを止め、30秒たっても始まらなければ戻す。
+  const watchdogStart = performance.now();
+  const watchdog = (): void => {
     if (!seaBattleActive) return;
-    if (typeof window !== 'undefined' && (window as any).battleState) return;
+    const battleOverlay = document.getElementById('battle-overlay');
+    const battleVisible = !!battleOverlay && battleOverlay.style.display !== 'none' && battleOverlay.getClientRects().length > 0;
+    if ((typeof window !== 'undefined' && (window as any).battleState) || battleVisible) return;
+    if (performance.now() - watchdogStart < 30000) {
+      window.setTimeout(watchdog, 2000);
+      return;
+    }
     seaBattleActive = false;
     seaBattlePending = false;
     seaBattleShip = null;
@@ -2679,7 +2812,8 @@ function startSeaBattle(ship: SailEnemyShipState): void {
       sailRestoreIslandViewAfterBattle();
       ship.immunityUntil = performance.now() + 5000;
     }
-  }, 3000);
+  };
+  window.setTimeout(watchdog, 3000);
 }
 
 /** 勝利 (全滅させた / 全員つかまえた) の記録。実際の沈没・離脱は戦闘終了後に行う */
@@ -2846,31 +2980,46 @@ function updateSailing(dt: number): void {
     ? (window as any).getShipSailSpeedMult() : 1;
   const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult;
   let targetSpeed = 0;
+  let dockBraking = false;
+  let alignFactor = 1;
   if (hasInput) {
-    const desired = Math.atan2(sailInputVecX, sailInputVecZ);
+    // 入力は画面基準 (カメラ相対) で解釈する: 上=前進、左右=画面の左右へ曲がる
+    const desired = sailDesiredHeading(sailInputVecX, sailInputVecZ, sailCamYaw);
     // 旋回: 角速度モデルで滑らかに。低速では機敏に、高速では穏やかに回る
     const speedFrac = maxSpeedNow > 0 ? sailSpeed / maxSpeedNow : 0;
     [sailHeading, sailTurnVel] = sailTurnStep(sailHeading, desired, sailTurnVel, speedFrac, dt);
     // 速度: 倒し量のカーブ × 向きの合い具合 (大きく曲がるときは自然に減速する)
-    const align = sailAlignmentFactor(sailAngleDiff(sailHeading, desired));
-    targetSpeed = maxSpeedNow * sailStickSpeedFraction(inputMag) * align;
+    alignFactor = sailAlignmentFactor(sailAngleDiff(sailHeading, desired));
+    targetSpeed = maxSpeedNow * sailStickSpeedFraction(inputMag) * alignFactor;
     // 上陸補助: 桟橋・魚影へ向かうときだけ、近づくほど速度に上限をかける
     const cap = sailDockApproachCap(boat.position.x, boat.position.z, desired);
-    if (cap < targetSpeed) targetSpeed = cap;
+    if (cap < targetSpeed) { targetSpeed = cap; dockBraking = true; }
   } else {
     // 入力を離したら旋回は素早く収める (わずかな惰性だけ残して止まりを滑らかに)
     sailHeading += sailTurnVel * dt;
     sailTurnVel *= Math.exp(-Math.max(0, dt) / 0.06);
     if (Math.abs(sailTurnVel) < 0.01) sailTurnVel = 0;
   }
-  // 加速は船らしく緩やかに、減速 (旋回・接岸・入力なし) は素早く効かせる
-  const speedTau = !hasInput ? 0.35 : (targetSpeed < sailSpeed ? 0.26 : 0.50);
+  // 加速は船らしく緩やかに、減速はそれより速く、入力なしは慣性で滑らせる。
+  // 上陸補助の上限へ落とすときだけはしっかり減速して、接岸で止まりやすくする
+  const speedTau = !hasInput ? SAIL_SPEED_TAU_COAST
+    : (targetSpeed < sailSpeed
+      ? (dockBraking ? SAIL_SPEED_TAU_DOCK_BRAKE
+        : SAIL_SPEED_TAU_DECEL * (0.35 + 0.65 * alignFactor))
+      : SAIL_SPEED_TAU_ACCEL);
   sailSpeed = sailApproachSpeed(sailSpeed, targetSpeed, speedTau, dt);
+
+  // オールの漕ぎ: 速度に応じて周期と強さが変わり、水を引く相で小さく前へ滑る
+  const speedFracNow = maxSpeedNow > 0 ? sailSpeed / maxSpeedNow : 0;
+  const oarAmpTarget = Math.max(0, Math.min(1, sailSpeed / 2.5));
+  sailOarAmp += (oarAmpTarget - sailOarAmp) * (1 - Math.exp(-Math.max(0, dt) / 0.6));
+  sailOarPhase += dt * Math.PI * 2 * sailOarFrequency(speedFracNow) * sailOarAmp;
+  const surge = 1 + 0.05 * sailOarAmp * Math.sin(sailOarPhase);
 
   const area = sailAreaById(sailCurrentAreaId);
   if (Math.abs(sailSpeed) > 0.01 || !fishingLock) {
-    let nx = boat.position.x + Math.sin(sailHeading) * sailSpeed * dt;
-    let nz = boat.position.z + Math.cos(sailHeading) * sailSpeed * dt;
+    let nx = boat.position.x + Math.sin(sailHeading) * sailSpeed * surge * dt;
+    let nz = boat.position.z + Math.cos(sailHeading) * sailSpeed * surge * dt;
     // 海流: 帯の中では流れに押される (入力が無くても流される)
     const [pushX, pushZ] = sailCurrentPushAt(nx, nz, sailCurrentAreaId, SAIL_CURRENTS);
     // 2026/12/06 追加(Phase 4): くじらの船首像は海流の押しを弱める
@@ -2894,7 +3043,7 @@ function updateSailing(dt: number): void {
         obstacles.push({ x: s.x, z: s.z, r: 2.4 });
       }
     });
-    [nx, nz] = sailPushOutOfCircles(nx, nz, obstacles, 1.1);
+    [nx, nz] = sailPushOutOfCircles(nx, nz, obstacles, SAIL_BOAT_RADIUS);
     [nx, nz] = sailClampToArea(nx, nz, area);
     boat.position.x = nx;
     boat.position.z = nz;
@@ -2998,16 +3147,18 @@ function updateSailing(dt: number): void {
     }
   }
 
-  // --- 船の見た目 (向き・波の揺れ) ---
+  // --- 船の見た目 (向き・波の揺れ・オールの漕ぎ) ---
   const bobPhase = boat.userData && typeof boat.userData.bobPhase === 'number' ? boat.userData.bobPhase : 0;
-  // 波に合わせて船体を上下させる (2026/12/06: 水面の波と連動)
+  const sway = sailHullSway(sailTime, speedFracNow, sailTurnVel, bobPhase);
+  // 上下は水面の波 (海の改善) と緩やかな船体の揺れを重ねる
   boat.position.y = sailWaveHeight(boat.position.x, boat.position.z, sailTime, SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!) * 0.7
-    + Math.sin(sailTime * 1.3 + bobPhase) * 0.04;
+    + sway.y;
   boat.rotation.set(
-    Math.sin(sailTime * 1.1 + bobPhase) * 0.015,
+    sway.pitch,
     sailHeading - Math.PI,
-    Math.sin(sailTime * 0.9 + bobPhase) * 0.03
+    sway.roll
   );
+  sailApplyOarPose(boat, sailOarPhase, sailOarAmp);
 
   // --- 主人公は航行中は表示しない (startSailing で visible=false 済み。
   // 船だけが映る画にするため、甲板への追随配置もしない) ---

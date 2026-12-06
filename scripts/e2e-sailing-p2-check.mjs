@@ -139,11 +139,12 @@ async function setKeys(want) {
   for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
   for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
 }
+// 画面基準 (カメラ相対) の8方向: phi = camYaw - 目標方位 に対する入力方向
 const COMBOS = [
-  { keys: ['w'], h: Math.PI }, { keys: ['s'], h: 0 },
-  { keys: ['a'], h: -Math.PI / 2 }, { keys: ['d'], h: Math.PI / 2 },
-  { keys: ['w', 'a'], h: Math.PI * 0.75 }, { keys: ['w', 'd'], h: -Math.PI * 0.75 },
-  { keys: ['s', 'a'], h: -Math.PI * 0.25 }, { keys: ['s', 'd'], h: Math.PI * 0.25 },
+  { keys: ['w'], phi: 0 }, { keys: ['s'], phi: Math.PI },
+  { keys: ['a'], phi: -Math.PI / 2 }, { keys: ['d'], phi: Math.PI / 2 },
+  { keys: ['w', 'a'], phi: -Math.PI * 0.25 }, { keys: ['w', 'd'], phi: Math.PI * 0.25 },
+  { keys: ['s', 'a'], phi: -Math.PI * 0.75 }, { keys: ['s', 'd'], phi: Math.PI * 0.75 },
 ];
 const normA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
@@ -156,7 +157,7 @@ async function sailToward(target, timeoutMs = 120000, clickPromptYes = true) {
       const boat = islandPort.userData.boat;
       const yes = document.getElementById('btn-generic-confirm-yes');
       return {
-        x: boat.position.x, z: boat.position.z,
+        x: boat.position.x, z: boat.position.z, camYaw: typeof sailCamYaw !== 'undefined' ? sailCamYaw : 0,
         prompt: !!yes && yes.getClientRects().length > 0,
         inStage: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display === 'none'; })(),
       };
@@ -173,7 +174,8 @@ async function sailToward(target, timeoutMs = 120000, clickPromptYes = true) {
     if (dist < 2.5) { await setKeys([]); await sleep(500); continue; }
     const want = Math.atan2(dx, dz);
     let best = COMBOS[0], bestDiff = 1e9;
-    for (const c of COMBOS) { const d = Math.abs(normA(c.h - want)); if (d < bestDiff) { bestDiff = d; best = c; } }
+    const phi = normA(s.camYaw - want);
+    for (const c of COMBOS) { const d = Math.abs(normA(c.phi - phi)); if (d < bestDiff) { bestDiff = d; best = c; } }
     await setKeys(best.keys);
     await sleep(250);
   }
@@ -205,10 +207,11 @@ async function sailThroughGate(fromX, fromZ, targetX, targetZ, expectArea, timeo
       await sleep(400);
       continue;
     }
-    const s = await page.evaluate(() => { const b = islandPort.userData.boat; return { x: b.position.x, z: b.position.z }; });
+    const s = await page.evaluate(() => { const b = islandPort.userData.boat; return { x: b.position.x, z: b.position.z, camYaw: typeof sailCamYaw !== 'undefined' ? sailCamYaw : 0 }; });
     const want = Math.atan2(targetX - s.x, targetZ - s.z);
     let best = COMBOS[0], bestDiff = 1e9;
-    for (const c of COMBOS) { const d = Math.abs(normA(c.h - want)); if (d < bestDiff) { bestDiff = d; best = c; } }
+    const phi = normA(s.camYaw - want);
+    for (const c of COMBOS) { const d = Math.abs(normA(c.phi - phi)); if (d < bestDiff) { bestDiff = d; best = c; } }
     await setKeys(best.keys);
     await sleep(250);
   }
@@ -223,6 +226,8 @@ async function startSailingFromSelect() {
 
 async function reloadAndContinue() {
   await page.reload({ waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 300000 }).catch(() => {});
+  await page.evaluate(() => { const t = document.getElementById('title-tap-start'); if (t) t.click(); }).catch(() => {});
   await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 60000 });
   await page.evaluate(() => document.getElementById('btn-title-continue').click());
   await waitIslandControllable();
@@ -242,6 +247,8 @@ async function ensureRodAndBait() {
 try {
   /* ===== 1. 新規開始 → ステージ12クリア相当まで仕込む ===== */
   await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 300000 }).catch(() => {});
+  await page.evaluate(() => { const t = document.getElementById('title-tap-start'); if (t) t.click(); }).catch(() => {});
   await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 120000 });
   await page.evaluate(() => document.getElementById('btn-title-new').click());
   // 起動時点で初期セーブが作られていると「セーブデータを けして…」の確認が

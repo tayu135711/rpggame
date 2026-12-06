@@ -167,7 +167,8 @@ console.log('\n[3. 設定連動]');
 console.log('\n[4. 割り当て漏れ修正の配線]');
 {
   const shop = read('js/island-shop.ts');
-  const shopFns = ['buyTierItem', 'buyDecorationItem', 'sellEquipItem', 'buyFishingRod', 'buyBait', 'buyPotion', 'buyRevive', 'buyMpPotion', 'buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyWillOWispDecoration', 'buyNutritionEquip'];
+  // 2026/12/06 宝箱レア度+ガチャ削除: buyWillOWispDecoration と buyRareFoodGacha は廃止
+  const shopFns = ['buyTierItem', 'buyDecorationItem', 'sellEquipItem', 'buyFishingRod', 'buyBait', 'buyPotion', 'buyRevive', 'buyMpPotion', 'buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyNutritionEquip'];
   const shopMissing = shopFns.filter((fn) => !(extractFunction(shop, `function ${fn}(`) || '').includes('SFX.coin'));
   check('店の全購入・売却で成立音(coin)が鳴る', shopMissing.length === 0, shopMissing.join(', '));
 

@@ -2213,17 +2213,12 @@ function runBossVictorySequence(captured: boolean): void {
     if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
       // 2026/11/10 修正: クリア済みのステージ(金の宝箱を開封済み)では宝箱は出ない。以前はそれでも
       // 「出現した！」と案内して宝箱待ちの帰還タイマー(15秒)にしていたため、宝箱が無いのに島へ戻れなかった。
+      // 2026/12/06 変更(宝箱レア度): ボスの金の宝箱は再戦時にも出現する (初回=証のみ、再戦=装備1品)。
       chestSpawned = window.spawnChest(0, -8, true, null, true) !== false;
-      if (typeof window.showToast === 'function') {
-        if (chestSpawned) {
-          window.showToast(captured
-            ? 'ボスを弁当につめた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
-            : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
-        } else {
-          window.showToast(captured
-            ? 'ボスを弁当につめた！ (金の宝箱は もう取っているよ)'
-            : 'ボスを倒した！ (金の宝箱は もう取っているよ)');
-        }
+      if (typeof window.showToast === 'function' && chestSpawned) {
+        window.showToast(captured
+          ? 'ボスを弁当につめた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
+          : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
       }
     }
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
@@ -2781,6 +2776,8 @@ function renderItemPanel(): void {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const hasFainted     = !!battleState && fighters.some(f => f.hp <= 0);
   const canUseRevive   = consumables.revive > 0 && !!battleState && hasFainted;
+  // 上位の復活薬は所持数>0の行だけ出すため、基本薬の個数では縛らない(回復薬の上位行と同じ考え方)
+  const canUseReviveTier = !!battleState && hasFainted;
   const hasMpToRestore = !!battleState && fighters.some(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
   const canUseMpPotion = consumables.mpPotion > 0 && !!battleState && hasMpToRestore;
   const itemPanelTitleEl = document.getElementById('item-panel-title');
@@ -2801,7 +2798,7 @@ function renderItemPanel(): void {
       ).join('')}
       ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活`, consumables.revive, !canUseRevive)}
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
-        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseRevive)
+        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseReviveTier)
       ).join('')}
       ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', 'MP全回復', consumables.mpPotion, !canUseMpPotion)}`;
     const useBtn = document.getElementById('btn-use-potion');

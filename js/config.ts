@@ -962,17 +962,22 @@ function rollGoldenChestRarity(stageNo: number | null | undefined): Rarity {
 window.rollGoldenChestRarity = rollGoldenChestRarity;
 
 /**
- * 宝箱の報酬カテゴリ抽選の重み (2026/12/06 変更・宝箱見直し Phase 1)
- * 宝箱は「カテゴリを1つだけ引いて、1品だけ出す」方式に変更した。
- * ふつう: コイン40 / 消耗アイテム35 / 装備(★2まで)25。
- * 金: 装備(進行ティア)55 / 目玉(特技変更装備・船パーツ等の専用プール)25 / コイン大20。
- * 目玉プールが空の期間は、目玉を引いても装備に合流する(プールの口だけ先に用意)。
- * 以前あった家具抽選(ふつう15%・金40%)は廃止し、宝箱限定だった家具3種は
- * おまつり屋台・どうぐやへ移行した(island-decoration.ts / festival-stage.ts 参照)。
+ * 宝箱の報酬カテゴリ抽選の重み (2026/12/06 変更・宝箱レア度)
+ * 宝箱は「カテゴリを1つだけ引いて、1品だけ出す」方式 (一宝箱には一景品)。
+ * レア度はブロンズ/銀/金/ボスの金の4種:
+ *  ブロンズ: コイン40 / 消耗アイテム35 / 装備(★2まで)25 (従来のふつうの宝箱)。
+ *  銀: 回復薬寄りの消耗アイテム45 / コイン(多め)35 / 装備(★3まで)20。
+ *  金: 家具55 / 装備(進行ティア)25 / 目玉(特技変更装備・船パーツ)15 / コイン大5。
+ *  ボスの金: 抽選なし。初回クリアは証だけ、再戦時は装備1品 (openChest 側で扱う)。
+ * 目玉プールが空の期間は、目玉を引いても装備に合流する。
+ * 家具は金の宝箱から出る (全18種・未所持優先。island-decoration.ts の
+ * rollChestFurnitureKey)。どうぐやの家具販売はそのまま残す (価格不変)。
  */
 const CHEST_LOOT_WEIGHTS = { coin: 40, item: 35, equip: 25 };
-const GOLDEN_CHEST_LOOT_WEIGHTS = { equip: 55, special: 25, coin: 20 };
+const SILVER_CHEST_LOOT_WEIGHTS = { item: 45, coin: 35, equip: 20 };
+const GOLDEN_CHEST_LOOT_WEIGHTS = { furniture: 55, equip: 25, special: 15, coin: 5 };
 window.CHEST_LOOT_WEIGHTS = CHEST_LOOT_WEIGHTS;
+window.SILVER_CHEST_LOOT_WEIGHTS = SILVER_CHEST_LOOT_WEIGHTS;
 window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS;
 
 /* =========================================================

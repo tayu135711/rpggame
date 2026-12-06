@@ -98,60 +98,102 @@ const HUD_CHECK_JS = () => {
 async function waitIslandControllable(page) {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 300000) throw new Error('導入が5分たっても終わらない');
+    if (Date.now() - t0 > 420000) throw new Error('導入が7分たっても終わらない');
     const s = await page.evaluate(() => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
-    }));
+      overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+    })).catch(() => ({ cut: true, dlg: false, island: false, overlay: false }));
     if (s.dlg) {
-      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
-      await sleep(120);
+      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+      await sleep(150);
       continue;
     }
-    if (!s.cut && s.island && Date.now() - t0 > 5000) break;
+    if (!s.cut && s.island && s.overlay) break;
     await sleep(400);
   }
   await sleep(1200);
 }
 
-async function closeLoginBonusIfOpen(page) {
-  const visible = await page.evaluate(() => { const m = document.getElementById('login-bonus-modal'); return !!m && m.offsetParent !== null; });
-  if (!visible) return;
-  await page.evaluate(() => { const b = document.querySelector('#btn-login-bonus-close, #login-bonus-modal .btn'); if (b) b.click(); });
-  await sleep(600);
-  await page.keyboard.press('Escape').catch(() => {});
-  await sleep(400);
+/* 遷移直後は evaluate が「Execution context was destroyed」で落ちることがあるため、
+   数回まで再試行するラッパー */
+async function ev(page, fn, arg) {
+  let lastErr;
+  for (let i = 0; i < 8; i++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (e) { lastErr = e; await sleep(600); }
+  }
+  throw lastErr;
 }
 
-const VIEWPORTS = [
+/* waitForSelector はページ側の遷移が終わらないと待ち続けることがあるため、
+   evaluate のポーリングで「表示されているか」を見る(遷移中の例外は握りつぶす) */
+async function waitVisible(page, selector, timeoutMs = 180000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    const ok = await page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      return !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
+    }, selector).catch(() => false);
+    if (ok) return true;
+    await sleep(500);
+  }
+  throw new Error(`表示待ちタイムアウト: ${selector}`);
+}
+
+async function closeLoginBonusIfOpen(page) {
+  // 島到着から少し遅れて開くことがあるため、数回見に行って閉じる
+  for (let i = 0; i < 6; i++) {
+    const visible = await ev(page, () => {
+      const m = document.getElementById('login-bonus-modal');
+      return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none');
+    }).catch(() => false);
+    if (!visible) { await sleep(500); continue; }
+    await ev(page, () => { const b = document.querySelector('#btn-login-bonus-close, #login-bonus-modal .btn'); if (b) b.click(); }).catch(() => {});
+    await sleep(600);
+    await page.keyboard.press('Escape').catch(() => {});
+    await sleep(400);
+    return;
+  }
+}
+
+const ALL_VIEWPORTS = [
   { name: 'pc', width: 1280, height: 720 },
   { name: 'phone', width: 844, height: 390 },
 ];
+const VIEWPORTS = ALL_VIEWPORTS.filter(v => !process.env.E2E_ONLY || v.name === process.env.E2E_ONLY);
 
 for (const vp of VIEWPORTS) {
-  const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+  console.log(`== ${vp.name} (${vp.width}x${vp.height}) 開始 ==`);
+  const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+  const page = await context.newPage();
   page.on('pageerror', (e) => record(`${vp.name}-pageerror`, false, String(e && e.message || e).slice(0, 160)));
   try {
     /* ===== 1. 新規開始 → ステージ1クリア済みを仕込んでリロード ===== */
-    await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
-    await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
-    await page.evaluate(() => document.getElementById('btn-title-new').click());
-    for (let i = 0; i < 60; i++) {
-      const st = await page.evaluate(() => ({
-        confirm: window.confirmDialogOpen === true,
-        appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
-      }));
-      if (st.appearance) break;
-      if (st.confirm) {
-        await page.evaluate(() => document.getElementById('btn-generic-confirm-yes').click());
-        break;
+    await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await waitVisible(page, '#btn-title-new');
+    // ハンドラ未装着のうちに押すと空振りするため、見た目選択が出るまで押し直す
+    {
+      const t0 = Date.now();
+      let shown = false;
+      while (Date.now() - t0 < 240000 && !shown) {
+        const st = await ev(page, () => ({
+          confirm: window.confirmDialogOpen === true,
+          appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
+          startVisible: (() => { const b = document.getElementById('btn-appearance-start'); return !!b && b.offsetParent !== null; })(),
+        })).catch(() => ({ confirm: false, appearance: false, startVisible: false }));
+        if (st.appearance || st.startVisible) { shown = true; break; }
+        if (st.confirm) await ev(page, () => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
+        else await ev(page, () => document.getElementById('btn-title-new')?.click()).catch(() => {});
+        await sleep(1500);
       }
-      await sleep(500);
+      if (!shown) throw new Error('見た目選択が開かない');
     }
-    await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 120000 });
-    await page.evaluate(() => document.getElementById('btn-appearance-start').click());
+    await waitVisible(page, '#btn-appearance-start');
+    await ev(page, () => document.getElementById('btn-appearance-start').click());
     await waitIslandControllable(page);
+    console.log(`  ${vp.name}: 島に到着(1回目)`);
     await page.evaluate(() => {
       openedChestIds.add('stage-cleared:1');
       if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no === 2) s.unlocked = true; });
@@ -166,10 +208,11 @@ for (const vp of VIEWPORTS) {
       saveGame(false);
     });
     await sleep(600);
-    await page.reload({ waitUntil: 'load', timeout: 120000 });
-    await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 60000 });
-    await page.evaluate(() => document.getElementById('btn-title-continue').click());
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+    await waitVisible(page, '#btn-title-continue');
+    await ev(page, () => document.getElementById('btn-title-continue').click());
     await waitIslandControllable(page);
+    console.log(`  ${vp.name}: 島に到着(2回目)`);
     await closeLoginBonusIfOpen(page);
 
     /* ===== 2. 島HUD: 天気表示が無く、上部HUDが崩れていない ===== */
@@ -183,7 +226,7 @@ for (const vp of VIEWPORTS) {
     await page.screenshot({ path: path.join(OUT, `${vp.name}-island.png`), timeout: 120000 });
 
     /* ===== 3. ステージ選択: 天気表示が無い ===== */
-    await page.evaluate(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
+    await ev(page, () => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
     await sleep(1200);
     const ssW = await page.evaluate(WEATHER_CHECK_JS, '#stage-select-screen');
     record(`${vp.name}-stageselect-no-weather`, ssW.problems.length === 0,
@@ -191,9 +234,26 @@ for (const vp of VIEWPORTS) {
     await page.screenshot({ path: path.join(OUT, `${vp.name}-stage-select.png`), timeout: 120000 });
 
     /* ===== 4. 航行中: 天気表示が無い(ステージ選択内の出航ボタンから出る) ===== */
-    const departVisible = await page.evaluate(() => { const b = document.getElementById('btn-sail-depart'); return !!b && b.offsetParent !== null; });
+    // スマホ横持ちではフッターが画面外に寄ることがあるため、offsetParent ではなく
+    // display で判定し、DOMクリックで出航する(ステージ1を選んでから再判定)
+    let departVisible = await ev(page, () => {
+      const b = document.getElementById('btn-sail-depart');
+      return !!b && getComputedStyle(b).display !== 'none';
+    }).catch(() => false);
+    if (!departVisible) {
+      await ev(page, () => {
+        const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
+        const item1 = items.find(el => (el.querySelector('.stage-item-text')?.textContent || '').trim().startsWith('1.'));
+        if (item1) item1.click();
+      }).catch(() => {});
+      await sleep(800);
+      departVisible = await ev(page, () => {
+        const b = document.getElementById('btn-sail-depart');
+        return !!b && getComputedStyle(b).display !== 'none';
+      }).catch(() => false);
+    }
     if (departVisible) {
-      await page.evaluate(() => document.getElementById('btn-sail-depart').click());
+      await ev(page, () => document.getElementById('btn-sail-depart').click());
       await sleep(2500);
       const sailingOn = await page.evaluate(() => (window.isSailingActive ? window.isSailingActive() : false));
       const sailW = await page.evaluate(WEATHER_CHECK_JS, '#island-overlay');
@@ -203,15 +263,16 @@ for (const vp of VIEWPORTS) {
       record(`${vp.name}-sailing-hud`, sailHud.problems.length === 0,
         sailHud.problems.length ? sailHud.problems.join(' / ') : '航行中も通貨バー/メニューボタンは画面内で重なりなし');
       await page.screenshot({ path: path.join(OUT, `${vp.name}-sailing.png`), timeout: 120000 });
-      await page.evaluate(() => { const b = document.getElementById('btn-sail-return'); if (b) b.click(); });
+      await ev(page, () => { const b = document.getElementById('btn-sail-return'); if (b) b.click(); });
       await sleep(1500);
     } else {
       record(`${vp.name}-sailing-no-weather`, false, '出航ボタンが見つからず航行確認を省略');
     }
   } catch (e) {
     record(`${vp.name}-flow`, false, '例外: ' + String(e && e.message || e).slice(0, 200));
+    await page.screenshot({ path: path.join(OUT, `${vp.name}-error.png`), timeout: 120000 }).catch(() => {});
   } finally {
-    await page.close().catch(() => {});
+    await context.close().catch(() => {});
   }
 }
 

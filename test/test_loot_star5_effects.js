@@ -185,16 +185,15 @@ console.log('\n[star5-effects] 星5は店に置かない');
   check('vtWares の星は4で頭打ち (ソース)',
     village.includes('const r = Math.min(4, Math.max(1, th.rarity))')
     && village.includes('const rUp = Math.min(4, r + 1)'));
-  // プレミアムそうびガチャ: 星4確定
-  const premiumRarityMatch = config.match(/const PREMIUM_GACHA_RARITY = (\d)/);
-  check('プレミアムそうびガチャは星4確定 (PREMIUM_GACHA_RARITY=4)',
-    !!premiumRarityMatch && premiumRarityMatch[1] === '4'
-    && fusion.includes('const rolledRarity = PREMIUM_GACHA_RARITY')
-    && !config.includes('PREMIUM_GACHA_MIN_RARITY'));
-  check('店・ガチャの表示文に星5確定の文言が残っていない',
-    !shop.includes('星5・栄養装備ガチャ') && !shop.includes('星5確定')
-    && !fusion.includes('星5・栄養装備ガチャ')
-    && !indexHtml.includes('星5以上確定'));
+  // ガチャ削除(2026/12/06): 栄養の余韻つき装備はダイヤショップの直接購入(星4・確定)
+  check('ガチャが無く、栄養装備は星4の直接購入になっている',
+    !config.includes('PREMIUM_GACHA_RARITY') && !fusion.includes('executeEquipGachaPull')
+    && shop.includes("rarity: 4, specialEffect: 'nutritionEcho'")
+    && shop.includes('DIAMOND_NUTRITION_EQUIP_PRICE'));
+  check('店の表示文に星5確定・ガチャの文言が残っていない',
+    !shop.includes('栄養装備ガチャ') && !shop.includes('星5確定')
+    && !fusion.includes('栄養装備ガチャ')
+    && !indexHtml.includes('星5以上確定') && !indexHtml.includes('そうびガチャ'));
   // 島のどうぐや・ムキムキマンの店に装備販売が無い (既存仕様の再確認)
   check('ムキムキマンの店は船パーツ専用で装備を売らない',
     !read('js/ship-parts.ts').includes('createEquipItem'));

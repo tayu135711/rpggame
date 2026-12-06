@@ -1770,7 +1770,7 @@ window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 document.getElementById('btn-open-party')!.addEventListener('click', () => {
   renderPartyRoster({ locked: false });
   partyModal.style.display = 'flex';
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.box);
 });
 
 // 2026/12/05 追加: 島メニューの「みため」。新規開始時と同じ選択画面を島からも開けるようにし、
@@ -2221,7 +2221,7 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
   `;
   // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
   triviaEl.style.display = triviaEl.textContent.trim() ? '' : 'none';
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
 
   const el = document.getElementById('dex-new-registration')! as
     HTMLElement & { _pendingOnClose?: (() => void) | null };

@@ -2259,7 +2259,7 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
   if (closeBtn) closeBtn.style.display = 'none';
   modal.style.display = 'flex';
 
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
 
   // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
   setTimeout(() => {

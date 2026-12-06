@@ -2220,8 +2220,8 @@ function checkEventStageUnlockNotice(): void {
     if (typeof showDialogueOnce === 'function') {
       const key = 'seenEventUnlockNotice_' + newly.join('_');
       showDialogueOnce(key, [
-        { name: 'タケオ', text: `おい、見ろよ！「${names}」が解放されたぞ！` },
-        { name: 'タケオ', text: 'ステージ選択の「イベント」タブから行ける。気になるなら寄ってみな！' },
+        { name: 'タケオ', voice: 'takeo_062', text: `おい、見ろよ！「${names}」が解放されたぞ！` },
+        { name: 'タケオ', voice: 'takeo_063', text: 'ステージ選択の「イベント」タブから行ける。気になるなら寄ってみな！' },
       ]);
     }
   };
@@ -2353,7 +2353,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
   };
   if (discovery) {
-    const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターをつかまえてポケットに入れよう。' };
+    const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターを弁当につめて仲間にしよう。' };
     discovery.className = 'stage-discovery has-preview event-discovery';
     discovery.innerHTML = !unlocked
       ? `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-mood">${getEventStageUnlockHint(stageNo)}</div><div class="stage-discovery-hint">条件を満たすとイベントタブから出発できるようになります（曜日で開く日が決まっているよ）。</div>`

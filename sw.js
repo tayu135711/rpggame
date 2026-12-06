@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v112'; // 2026/12/03: ログインボーナスの表示・閉じる処理を追加
+const CACHE_VERSION = 'v113'; // 2026/12/06: タケオのボイス再生(voice.js)を追加。ボイス音声自体はプリキャッシュに入れず、会話開始時に読み込む
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -77,6 +77,7 @@ const PRECACHE_URLS = [
   './js/confirm-dialog.js',
   './js/modal-manager.js',
   './js/audio.js',
+  './js/voice.js',
   './js/story.js',
   './js/models-common.js',
   './js/models-trainer.js',

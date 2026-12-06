@@ -59,7 +59,13 @@ const record = (id, ok, detail) => { rows.push({ id, ok, detail }); console.log(
 async function ev(page, fn, arg) {
   let lastErr;
   for (let i = 0; i < 8; i++) {
-    try { return await page.evaluate(fn, arg); }
+    try {
+      // evaluate 自体がメインスレッドの飽和で無期限に止まることがあるため、45秒で打ち切る
+      return await Promise.race([
+        page.evaluate(fn, arg),
+        sleep(45000).then(() => { throw new Error('evaluate timeout'); }),
+      ]);
+    }
     catch (e) { lastErr = e; await sleep(600); }
   }
   throw lastErr;
@@ -80,23 +86,28 @@ async function waitVisible(page, selector, timeoutMs = 180000) {
 
 async function waitIslandControllable(page) {
   const t0 = Date.now();
+  let lastLog = 0;
   for (;;) {
     if (Date.now() - t0 > 1200000) throw new Error('導入が20分たっても終わらない');
-    const s = await page.evaluate(() => ({
+    const s = await ev(page, () => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
       confirm: window.confirmDialogOpen === true,
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
       overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
     })).catch(() => ({ cut: true, dlg: false, confirm: false, island: false, overlay: false }));
+    if (Date.now() - lastLog > 30000) {
+      lastLog = Date.now();
+      console.log(`  [導入待ち ${Math.round((Date.now() - t0) / 1000)}s] cut=${s.cut} dlg=${s.dlg} confirm=${s.confirm} island=${s.island} overlay=${s.overlay}`);
+    }
     if (s.confirm) {
-      await page.evaluate(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
+      await ev(page, () => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
       await sleep(300);
       continue;
     }
     if (s.dlg) {
       // 1回の往復で複数行進める(混雑環境では往復自体が遅いため)
-      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') { for (let i = 0; i < 6; i++) window.advanceDialogue(); } }).catch(() => {});
+      await ev(page, () => { if (typeof window.advanceDialogue === 'function') { for (let i = 0; i < 6; i++) window.advanceDialogue(); } }).catch(() => {});
       await sleep(150);
       continue;
     }

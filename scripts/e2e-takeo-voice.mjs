@@ -306,7 +306,10 @@ try {
   // ステージ1の村チュートリアル
   await page.evaluate(() => {
     if (typeof window.FEATURE_FLAGS !== 'undefined') window.FEATURE_FLAGS.sailing = false;
-    if (typeof storyFlags !== 'undefined') { storyFlags.seenTakeoIslandTutorial = true; storyFlags.metTakeo = true; }
+    if (typeof storyFlags !== 'undefined') { storyFlags.seenTakeoIslandTutorial = true; storyFlags.metTakeo = true; storyFlags.drawnFirstAlly = true; }
+    // 実習ツアー完了状態にする(ツアー中は出発がガードされるため)
+    if (typeof islandTutorialWaypoints !== 'undefined') islandTutorialWaypoints = null;
+    if (typeof islandTutorialAwaitingDialogue !== 'undefined') islandTutorialAwaitingDialogue = false;
     if (typeof openStageSelectScreen === 'function') openStageSelectScreen();
   });
   await sleep(1000);

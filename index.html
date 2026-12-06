@@ -481,6 +481,9 @@
     <h3 class="settings-heading">サウンド</h3>
     <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>
     <label class="audio-setting-row"><span>効果音</span><input id="sfx-volume-range" type="range" min="0" max="100" step="1" value="50"><output id="sfx-volume-value">50%</output></label>
+    <div class="gfx-row"><span class="gfx-label">タケオのボイス<small>会話の音声</small></span>
+      <div class="gfx-seg" id="voice-enabled-seg"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
+    <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
     <section class="settings-section" aria-label="セーブデータ">
       <h3 class="settings-heading">セーブデータの管理</h3>
       <p style="font-size:12px;color:#aaa;margin:0 0 10px;">現在のセーブデータをファイルとして書き出したり、別の端末へ引き継ぐことができます。</p>
@@ -1569,6 +1572,7 @@
 <script src="js/confirm-dialog.ts"></script>
 <script src="js/modal-manager.ts"></script>
 <script src="js/audio.ts"></script>
+<script src="js/voice.ts"></script>
 <script src="js/story.ts"></script>
 <script src="js/models-common.ts"></script>
 <script src="js/models-trainer.ts"></script>

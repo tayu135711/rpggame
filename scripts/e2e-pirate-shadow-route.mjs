@@ -63,6 +63,11 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const pageErrors = [];
 page.on('pageerror', (e) => { pageErrors.push(String(e).slice(0, 200)); console.log('  [pageerror]', String(e).slice(0, 200)); });
 const ev = (fn, arg) => page.evaluate(fn, arg);
+async function shot(name) {
+  // スクリーンショットは記録用。混雑環境でタイムアウトしても確認自体は止めない
+  try { await page.screenshot({ path: path.join(OUT, name), timeout: 15000 }); }
+  catch (e) { console.log('  [info] screenshot skipped:', name); }
+}
 
 async function advanceDialogues(maxRounds = 40) {
   for (let i = 0; i < maxRounds; i++) {
@@ -118,7 +123,7 @@ async function closeLoginBonusIfOpen() {
 
 try {
   await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 180000 });
   await ev(() => document.getElementById('btn-title-new').click());
   // 起動時点で初期セーブがあると「けして はじめから」の確認が先に出ることがある。
   // 確認を処理しながら、見た目モーダルが出るまで粘る (低FPS環境では遷移が遅い)。
@@ -179,7 +184,7 @@ try {
   record('no-ship-overlay', !selectInfo.hasOverlay && !selectInfo.hasStartFn, '船バトル用オーバーレイ・開始関数が無い');
   record('desc-shadow', selectInfo.desc.includes('船長の影'), `101詳細の説明: ${selectInfo.desc}`);
   console.log('  [info] weekday(Asia/Tokyo)=', selectInfo.weekday, ' 101 open=', selectInfo.open101);
-  await page.screenshot({ path: path.join(OUT, '01-stage-select-101.png') });
+  await shot('01-stage-select-101.png');
 
   // オアシスへ出発
   await ev(() => document.getElementById('btn-depart')?.click());
@@ -193,6 +198,14 @@ try {
   record('garden', inGarden, '実りのオアシスに到着');
   await advanceDialogues(60);
   await sleep(1000);
+  // 「今日の案内」カードが自動表示されていたら閉じる (表示中は背後の操作を受けないため)
+  await ev(() => {
+    const m = document.getElementById('oasis-guide-modal');
+    if (m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none')) {
+      document.getElementById('btn-oasis-guide-close')?.click();
+    }
+  }).catch(() => {});
+  await sleep(600);
 
   const gardenInfo = await ev(() => ({
     bossVisible: typeof eventGardenBoss !== 'undefined' && !!eventGardenBoss && !!eventGardenBoss.visible,
@@ -201,7 +214,7 @@ try {
   }));
   record('shadow-resident', gardenInfo.bossVisible && gardenInfo.bossHp === 3, `到着時点で影が常駐 (visible=${gardenInfo.bossVisible}, hp=${gardenInfo.bossHp})`);
   record('summary-shadow', gardenInfo.summary.includes('船長の影'), `パネル要約: ${gardenInfo.summary}`);
-  await page.screenshot({ path: path.join(OUT, '02-garden-shadow.png') });
+  await shot('02-garden-shadow.png');
 
   // 体当たり3回: プレイヤーを影の位置へ寄せて当たり判定を踏む
   let cleared = false;
@@ -220,7 +233,7 @@ try {
   await advanceDialogues(60);
   const wreckBuilt = await ev(() => typeof eventGardenWreckBuilt !== 'undefined' ? !!eventGardenWreckBuilt : false).catch(() => false);
   record('wreck-appears', wreckBuilt, '難破船が島の奥に出現');
-  await page.screenshot({ path: path.join(OUT, '03-garden-wreck.png') });
+  await shot('03-garden-wreck.png');
 
   // 難破船へ乗りこむ (近づいてインタラクト→確認ダイアログ)
   await ev(() => { if (player) player.position.set(8.5, 0, -8.5); });
@@ -238,7 +251,7 @@ try {
   if (!confirmClicked) console.log('  [info] 確認ダイアログの「乗りこむ」が見つからなかった');
   const inWreck = await waitFor(() => typeof currentStageNo !== 'undefined' && currentStageNo === 101 && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage', 45000, 'stage101');
   record('enter-wreck', inWreck, '難破船 (ステージ101) に入った');
-  await page.screenshot({ path: path.join(OUT, '04-wreck.png') });
+  await shot('04-wreck.png');
 
   if (inWreck) {
     // 難破船の入場会話が開いたままフィナーレを呼ぶと会話が競合するので、先に送り切る

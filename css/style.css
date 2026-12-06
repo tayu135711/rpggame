@@ -5305,6 +5305,90 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   letter-spacing: 0;
 }
 
+/* 船パーツのカスタマイズ (2026/12/06 追加・船移動 Phase 4) */
+#ship-parts-box {
+  width: min(430px, calc(100vw - 24px));
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+#ship-parts-coins {
+  text-align: right;
+  font-weight: 900;
+  color: var(--c-brown-900b);
+  margin-bottom: 10px;
+}
+
+.ship-part-slot {
+  margin-bottom: 14px;
+}
+
+.ship-part-slot-title {
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--c-brown-900b);
+  margin-bottom: 6px;
+}
+
+.ship-part-effect {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-brown-700);
+}
+
+.ship-part-source {
+  font-size: 12px;
+  color: var(--c-brown-800b);
+  white-space: nowrap;
+}
+
+.ship-part-action {
+  flex: none;
+}
+
+.ship-part-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 2px solid var(--c-amber-200e);
+  margin-bottom: 6px;
+}
+
+.ship-part-row.is-equipped {
+  border-color: var(--c-amber-400);
+  background: var(--c-amber-50);
+}
+
+.ship-part-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.ship-part-name {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.ship-part-desc {
+  font-size: 12px;
+  color: var(--c-brown-900b);
+}
+
+.ship-part-btn {
+  flex: none;
+  min-height: 40px;
+}
+
+.ship-part-none,
+.ship-part-hint {
+  font-size: 12px;
+  color: var(--c-brown-800b);
+  padding: 2px 4px 4px;
+}
+
 #chest-loot-items-container {
   display: flex;
   flex-direction: column;

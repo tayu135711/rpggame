@@ -314,7 +314,8 @@ check('ムキムキマンの航行案内 (sailingIntroSeen) がある', stage.in
 check('出航ボタンがステージ選択で表示更新される', stage.includes('refreshSailDepartButton'));
 check('FEATURE_FLAGS に sailing がある', /sailing:\s*true/.test(config));
 check('save.ts に sailing の型・保存・復元がある',
-  save.includes('sailing?: { visitedPorts: number[] }') &&
+  // 2026/12/06 変更(Phase 4): 型に任意項目 shipParts が増えた
+  save.includes('sailing?: { visitedPorts: number[];') &&
   save.includes('getSailingSaveState') && save.includes('restoreSailingSaveState'));
 check('sailing.ts が window に保存/復元を公開する',
   sailing.includes('getSailingSaveState = getSailingSaveState') &&

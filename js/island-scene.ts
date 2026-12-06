@@ -1097,6 +1097,9 @@ function refreshBoatGrowth(): void {
   if (!boat || typeof applyBoatGrowthTier !== 'function') return;
   const level = (typeof getIslandExpansionLevel === 'function') ? getIslandExpansionLevel() : 0;
   applyBoatGrowthTier(boat, level);
+  // 2026/12/06 追加(船移動 Phase 4): パーツは成長のあとに付け直す (順序固定。
+  // 成長グループとパーツグループは別レイヤーなので消し合わない)
+  if (typeof refreshShipParts === 'function') refreshShipParts();
 }
 window.refreshBoatGrowth = refreshBoatGrowth;
 refreshBoatGrowth();
@@ -1749,6 +1752,14 @@ function talkToKinako(): void {
 
 /** ムキムキマンに話しかけたときの会話。初回はタケオの紹介(一度だけ)が流れる */
 function talkToMukimukiMan(): void {
+  // 2026/12/06 追加(船移動 Phase 4): 会話の締めに船パーツのカスタマイズを案内する。
+  // 案内が使えない環境 (船移動が未解放・機能OFF・ship-parts.ts 未読込) では
+  // fallback をそのまま実行するので、従来の会話フローは壊れない。
+  // (この関数だけを抜き出して検証するテストがあるため、案内は関数内のローカルに閉じる)
+  const offerPartsOr = (fallback: () => void): void => {
+    if (typeof offerShipPartsAfterTalk === 'function') { offerShipPartsAfterTalk(fallback); return; }
+    fallback();
+  };
   if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined' || typeof STORY === 'undefined') return;
   if (!storyFlags.seenMukimukiIntro) {
     const intro = (typeof getMukimukiIntroLines === 'function') ? getMukimukiIntroLines(storyFlags) : null;
@@ -1776,9 +1787,11 @@ function talkToMukimukiMan(): void {
     const joinedLines = (typeof getMukimukiJoinedLines === 'function') ? getMukimukiJoinedLines()
       : (typeof getMukimukiLines === 'function') ? getMukimukiLines() : null;
     if (joinedLines) {
-      showDialogue(joinedLines, () => { offerExpansionIfAvailable(); });
+      // 2026/12/06 変更(Phase 4): 加入セリフのあとは、まず船パーツの案内を挟み、
+      // 断られたら従来どおり拡張の案内へ進む。
+      showDialogue(joinedLines, () => { offerPartsOr(() => { offerExpansionIfAvailable(); }); });
     } else {
-      offerExpansionIfAvailable();
+      offerPartsOr(() => { offerExpansionIfAvailable(); });
     }
     return;
   }
@@ -1821,7 +1834,15 @@ function talkToMukimukiMan(): void {
     return false;
   }
   if (offerExpansionIfAvailable()) return;
-  if (typeof getMukimukiLines === 'function') showDialogue(getMukimukiLines());
+  if (typeof getMukimukiLines === 'function') {
+    const dailyLines = getMukimukiLines();
+    if (Array.isArray(dailyLines) && dailyLines.length) {
+      // 2026/12/06 変更(Phase 4): 日常セリフの締めに船パーツの案内を出す。
+      showDialogue(dailyLines, () => { offerPartsOr(() => {}); });
+    } else {
+      showDialogue(dailyLines);
+    }
+  }
 }
 
 /**

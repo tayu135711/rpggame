@@ -106,6 +106,7 @@
     "js/login-bonus.ts",
     "js/models-blocky-hero.ts",
     "js/runtime-lifecycle.ts",
-    "js/weather-time.ts"
+    "js/weather-time.ts",
+    "js/ship-parts.ts"
   ]
 }

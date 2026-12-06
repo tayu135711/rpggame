@@ -424,8 +424,15 @@ function sailIsStage11Visible(): boolean {
 /* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
-function getSailingSaveState(): { visitedPorts: number[] } {
-  return { visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b) };
+function getSailingSaveState(): { visitedPorts: number[]; shipParts?: any } {
+  const state: { visitedPorts: number[]; shipParts?: any } = {
+    visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
+  };
+  // 2026/12/06 追加(Phase 4): 船パーツの所持・装着も sailing の任意項目に含める
+  if (typeof (window as any).getShipPartsSaveState === 'function') {
+    state.shipParts = (window as any).getShipPartsSaveState();
+  }
+  return state;
 }
 
 function restoreSailingSaveState(state: any): void {
@@ -437,6 +444,10 @@ function restoreSailingSaveState(state: any): void {
     });
   }
   backfillSailVisitedPorts();
+  // 2026/12/06 追加(Phase 4): 船パーツの復元 (項目が無い旧セーブは素の船になる)
+  if (typeof (window as any).restoreShipPartsSaveState === 'function') {
+    (window as any).restoreShipPartsSaveState(state ? state.shipParts : undefined);
+  }
 }
 
 /**
@@ -1397,7 +1408,10 @@ function sailMaybeShowPrompt(): void {
       if (d < fishDist) { fishDist = d; fishSpot = spot; }
     });
   }
-  const nearFish = !nearHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS && fishDist <= targetDist;
+  // 2026/12/06 追加(Phase 4): ほしの船首像は魚影の判定半径を広げる
+  const fishRadiusMult = typeof (window as any).getShipFishRadiusMult === 'function'
+    ? (window as any).getShipFishRadiusMult() : 1;
+  const nearFish = !nearHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
 
   const nearPort = !nearHome && !nearFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
   const key = nearHome ? 'home'
@@ -1747,7 +1761,10 @@ function updateSailing(dt: number): void {
   }
   const weatherMult = typeof (window as any).getWeatherMoveSpeedMult === 'function'
     ? (window as any).getWeatherMoveSpeedMult() : 1;
-  const targetSpeed = hasInput ? SAIL_MAX_SPEED * weatherMult : 0;
+  // 2026/12/06 追加(Phase 4): 帆パーツの速度倍率 (設計: 帆=航行速度)
+  const partsSpeedMult = typeof (window as any).getShipSailSpeedMult === 'function'
+    ? (window as any).getShipSailSpeedMult() : 1;
+  const targetSpeed = hasInput ? SAIL_MAX_SPEED * weatherMult * partsSpeedMult : 0;
   sailSpeed = sailApproachSpeed(sailSpeed, targetSpeed, hasInput ? 0.55 : 0.35, dt);
 
   const area = sailAreaById(sailCurrentAreaId);
@@ -1756,8 +1773,11 @@ function updateSailing(dt: number): void {
     let nz = boat.position.z + Math.cos(sailHeading) * sailSpeed * dt;
     // 海流: 帯の中では流れに押される (入力が無くても流される)
     const [pushX, pushZ] = sailCurrentPushAt(nx, nz, sailCurrentAreaId, SAIL_CURRENTS);
-    nx += pushX * dt;
-    nz += pushZ * dt;
+    // 2026/12/06 追加(Phase 4): くじらの船首像は海流の押しを弱める
+    const currentResistMult = typeof (window as any).getShipCurrentResistMult === 'function'
+      ? (window as any).getShipCurrentResistMult() : 1;
+    nx += pushX * currentResistMult * dt;
+    nz += pushZ * currentResistMult * dt;
     // 障害物 (今の海域の島・岩礁・閉じたゲート・拠点の島) の外へ押し出してから、海域に収める
     const obstacles: Array<{ x: number; z: number; r: number }> = [];
     if (sailCurrentAreaId === 1) obstacles.push({ x: 0, z: 0, r: SAIL_HUB_KEEP_OUT });
@@ -1903,8 +1923,13 @@ function updateSailing(dt: number): void {
   }
   // フォグは航行用に広げ直す (天気の更新が島用の値に戻しても、毎フレーム上書きする)
   if (islandScene.fog) {
-    islandScene.fog.near = 70;
-    islandScene.fog.far = 300;
+    // 2026/12/06 追加(Phase 4): つきの船首像は夜 (よる) の視界を広げる
+    const nightVision = typeof (window as any).hasShipNightVision === 'function'
+      && (window as any).hasShipNightVision()
+      && typeof (window as any).getGameTimeSlot === 'function'
+      && (window as any).getGameTimeSlot() === 'evening';
+    islandScene.fog.near = nightVision ? 95 : 70;
+    islandScene.fog.far = nightVision ? 390 : 300;
   }
 
   // --- 確認とHUD ---

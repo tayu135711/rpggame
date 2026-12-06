@@ -83,7 +83,9 @@ console.log('\n[boat-growth] (a) 拡張レベル0〜3の部品');
   const b0 = boatAt(0);
   const p0 = b0.userData.boatParts;
   check('レベル0: 成長部品は付かない', growthTags(b0).length === 0 && b0.userData.growthGroup === null);
-  check('レベル0: 船の子は基本5つ(船体・甲板・マスト・帆・旗)のまま', b0.children.length === 5,
+  // 2026/12/06 変更(船移動 Phase 4): 土台の船に常時装飾 (船底の帯・縁取り・
+  // 船尾楼・舵輪・バウスプリット・ブーム) が付いたため、基本の子は16になった。
+  check('レベル0: 船の子は基本16 (中核5+土台の装飾11) のまま', b0.children.length === 16,
     `実際: ${b0.children.length}`);
   check('レベル0: マスト・帆・旗は元の大きさと位置',
     near(p0.mast.scale.y, 1) && near(p0.sail.scale.x, 1) && near(p0.sail.scale.y, 1)
@@ -142,7 +144,7 @@ console.log('\n[boat-growth] (a) 拡張レベル0〜3の部品');
   applyBoatGrowthTier(boat, 0);
   const p = boat.userData.boatParts;
   check('付け直し: レベル0に戻すと部品が消え、マスト・帆・旗も元に戻る',
-    boat.userData.growthGroup === null && boat.children.length === 5
+    boat.userData.growthGroup === null && boat.children.length === 16
     && near(p.mast.scale.y, 1) && near(p.sail.scale.x, 1) && near(p.flag.scale.x, 1)
     && near(p.flag.position.y, 2.15));
 }

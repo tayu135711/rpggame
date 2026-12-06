@@ -691,11 +691,65 @@ function buildPortDock() {
   flag.position.set(0, 2.15, 0.1);
   boat.add(flag);
 
+  // 2026/12/06 追加(船移動 Phase 4): 土台の船そのものの見栄え引き上げ。
+  // 成長部品 (growthGroup) とも船パーツ (partsGroup) とも別レイヤーの常時装備で、
+  // 「低ポリでかわいい」流儀のまま、船らしい重みと豪華さを足す。
+  // 船首は -z、船尾は +z。主人公の立ち位置 (甲板中央) の頭上は空ける。
+  const keelMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  // 船底の濃い帯 (喫水線の下に重みを出す)
+  const keel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.78, 0.34, 6, 1, false), keelMat);
+  keel.scale.set(1, 1, 1.9);
+  keel.rotation.z = Math.PI / 2;
+  keel.position.y = -0.13;
+  boat.add(keel);
+  // 甲板の縁取り (両舷の細いレール)
+  [-0.46, 0.46].forEach((rx) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.86), keelMat);
+    rail.position.set(rx, 0.41, 0);
+    boat.add(rail);
+  });
+  // 船尾楼 (小さな一段高い甲板) と屋根
+  const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.26, 0.36), deckMat);
+  sternDeck.position.set(0, 0.52, 0.74);
+  sternDeck.castShadow = true;
+  boat.add(sternDeck);
+  const sternRoof = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.06, 0.44), hullMat);
+  sternRoof.position.set(0, 0.68, 0.74);
+  boat.add(sternRoof);
+  // 舵輪 (船尾楼の手前)
+  const wheelPost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.3, 6), mastMat);
+  wheelPost.position.set(0, 0.54, 0.5);
+  boat.add(wheelPost);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 12), mastMat);
+  wheel.position.set(0, 0.72, 0.5);
+  boat.add(wheel);
+  [Math.PI / 4, -Math.PI / 4].forEach((rz) => {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.27, 0.02), mastMat);
+    spoke.position.set(0, 0.72, 0.5);
+    spoke.rotation.z = rz;
+    boat.add(spoke);
+  });
+  // バウスプリット (船首から斜め前に伸びる棒。船首像の土台にもなる)
+  const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.85, 6), mastMat);
+  bowsprit.position.set(0, 0.52, -1.12);
+  bowsprit.rotation.x = -0.62;
+  boat.add(bowsprit);
+  // 帆の下端のブーム (帆の裾の横棒)
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.68, 6), mastMat);
+  boom.position.set(0.03, 0.95, -0.21);
+  boom.rotation.x = -1.25;
+  boat.add(boom);
+
   // 2026/12/04 追加(段階5): 船の成長(applyBoatGrowthTier)で調整する部品への参照を控える。
   // 成長部品のグループと現在の段階もここに持つ(セーブには保存しない。拡張レベルから導く)。
-  boat.userData.boatParts = { mast, sail, flag };
+  // 2026/12/06 変更(Phase 4): 船パーツ (ship-parts.ts) が色を付け替える船体と甲板も参照に加え、
+  // 素の色と帆の素のマテリアルを控える (パーツを外したときに正確に戻すため)。
+  boat.userData.boatParts = { mast, sail, flag, hull, deck };
+  boat.userData.boatBaseColors = { hull: 0xc85a3a };
+  sail.userData.baseMaterial = sailMat;
   boat.userData.growthGroup = null;
   boat.userData.growthLevel = 0;
+  boat.userData.partsGroup = null;
 
   boat.userData.bobPhase = Math.random() * Math.PI * 2;
   g.userData.boat = boat;

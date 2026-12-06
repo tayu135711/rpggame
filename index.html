@@ -1065,6 +1065,19 @@
 </div>
 
 <!-- ========================================================
+     船パーツのカスタマイズ (2026/12/06 追加・船移動 Phase 4)
+     窓口は港の整備士ムキムキマン。中身は js/ship-parts.ts が描く。
+======================================================== -->
+<div id="ship-parts-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="船のカスタマイズ">
+  <div id="ship-parts-box" class="modal-box tag-panel">
+    <div class="modal-title display">⛵ 船のカスタマイズ</div>
+    <div id="ship-parts-coins"></div>
+    <div id="ship-parts-list"></div>
+    <button class="btn" id="btn-ship-parts-close">とじる</button>
+  </div>
+</div>
+
+<!-- ========================================================
      学びの回廊 神社クイズ (3Dアリーナ版・2026/08/10 採用)
 ======================================================== -->
 <div id="shrine-quiz-modal" class="modal-overlay" style="display:none;" role="dialog">
@@ -1598,6 +1611,7 @@
 <script src="js/boss-rush.ts"></script>
 <script src="js/island-stage.ts"></script>
 <script src="js/sailing.ts"></script>
+<script src="js/ship-parts.ts"></script>
 <script src="js/island-discovery.ts"></script>
 <script src="js/island-shop.ts"></script>
 <script src="js/island-fusion.ts"></script>

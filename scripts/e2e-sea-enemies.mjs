@@ -212,11 +212,13 @@ async function setKeys(want) {
   for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
   for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
 }
+// 操船入力は画面基準 (カメラ相対): desired = camYaw - atan2(inputX, -inputZ)。
+// 目標方位 want に対して φ = camYaw - want を8方向へ量子化してキーを選ぶ。
 const COMBOS = [
-  { keys: ['w'], h: Math.PI }, { keys: ['s'], h: 0 },
-  { keys: ['a'], h: -Math.PI / 2 }, { keys: ['d'], h: Math.PI / 2 },
-  { keys: ['w', 'a'], h: Math.PI * 0.75 }, { keys: ['w', 'd'], h: -Math.PI * 0.75 },
-  { keys: ['s', 'a'], h: -Math.PI * 0.25 }, { keys: ['s', 'd'], h: Math.PI * 0.25 },
+  { keys: ['w'], phi: 0 }, { keys: ['s'], phi: Math.PI },
+  { keys: ['d'], phi: Math.PI / 2 }, { keys: ['a'], phi: -Math.PI / 2 },
+  { keys: ['w', 'd'], phi: Math.PI * 0.25 }, { keys: ['w', 'a'], phi: -Math.PI * 0.25 },
+  { keys: ['s', 'd'], phi: Math.PI * 0.75 }, { keys: ['s', 'a'], phi: -Math.PI * 0.75 },
 ];
 const norm = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 async function steerTowardShip(timeoutMs) {
@@ -238,6 +240,7 @@ async function steerTowardShip(timeoutMs) {
       }
       return {
         x: boat.position.x, z: boat.position.z,
+        camYaw: (typeof sailCamYaw === 'number') ? sailCamYaw : (typeof sailHeading === 'number' ? sailHeading : 0),
         battle: typeof battleState !== 'undefined' && !!battleState,
         seaBattle: typeof window.isSeaBattleActive === 'function' ? window.isSeaBattleActive() : false,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
@@ -246,27 +249,37 @@ async function steerTowardShip(timeoutMs) {
         keysDown: (typeof keys !== 'undefined') ? Object.keys(keys).filter(k => keys[k]) : null,
         modals: [...document.querySelectorAll('.modal.show, [class*="modal"].show')].map(m => m.id).slice(0, 4),
         notice: (() => { const m = document.getElementById('daily-notice-modal'); return !!m && m.classList.contains('show'); })(),
+        dexReg: (() => { const m = document.getElementById('dex-new-registration'); return !!m && m.getClientRects().length > 0; })(),
         loginBonus: (() => { const m = document.getElementById('login-bonus-modal'); return !!m && m.classList.contains('show'); })(),
         ship, dist: bestD,
       };
     });
     if (iter % 6 === 0) progress(`steer diag: keys=${JSON.stringify(s.keysDown)} modals=${JSON.stringify(s.modals)} notice=${s.notice} login=${s.loginBonus} dlg=${s.dlg} confirm=${s.confirm}`);
+    if (s.dexReg) { await dismissPopups().catch(() => {}); await sleep(400); continue; }
     if (s.notice) { await ev(() => document.getElementById('btn-daily-notice-ok')?.click()).catch(() => {}); await sleep(400); continue; }
     if (s.loginBonus) { await ev(() => document.getElementById('btn-login-bonus-close')?.click()).catch(() => {}); await sleep(400); continue; }
     if (s.battle || s.seaBattle) { await setKeys([]); return true; }
     // 航行案内などの会話・確認が出ていたら進める (入力遮断で船が止まるため)
     if (s.choice) { await ev(() => document.querySelector('.quiz-option-btn')?.click()).catch(() => {}); await sleep(400); continue; }
     if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {}); await sleep(300); continue; }
-    if (s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {}); await sleep(500); continue; }
+    if (s.confirm) { await dismissPopups().catch(() => {}); await sleep(500); continue; }
     if (!s.ship) { await setKeys([]); return false; }
     if (iter % 6 === 0) progress(`steer ${iter}: dist=${Math.round(s.dist * 10) / 10}`);
     const dx = s.ship.x - s.x, dz = s.ship.z - s.z;
     if (s.dist < 2.5) { await setKeys([]); await sleep(400); continue; }
     const want = Math.atan2(dx, dz);
+    const phi = norm(s.camYaw - want);
     let best = COMBOS[0], bestDiff = 1e9;
-    for (const c of COMBOS) { const d = Math.abs(norm(c.h - want)); if (d < bestDiff) { bestDiff = d; best = c; } }
+    for (const c of COMBOS) { const d = Math.abs(norm(c.phi - phi)); if (d < bestDiff) { bestDiff = d; best = c; } }
     await setKeys(best.keys);
-    await sleep(600);
+    // 近距離では緩やかな旋回で周回しないよう、短く押して離す (減速しながら寄せる)
+    if (s.dist < 12) {
+      await sleep(300);
+      await setKeys([]);
+      await sleep(250);
+    } else {
+      await sleep(600);
+    }
   }
 }
 async function getShipPos(index = 0) {
@@ -279,17 +292,42 @@ async function getShipPos(index = 0) {
 async function dismissPopups() {
   // 戦闘後のポップアップ (レベルアップ・図鑑など) を進める
   await ev(() => {
+    // 航行の確認 (帰港・上陸・釣り) は戦闘後に自動表示されることがある。
+    // 「はい」で進めると航行が終わってしまうため、航行系は「やめる」側を選ぶ。
+    const panel = document.getElementById('generic-confirm-panel');
+    const msg = document.getElementById('generic-confirm-message');
+    if (panel && panel.getClientRects().length > 0 && msg && /港に もどりますか|上陸しますか|釣りをしますか/.test(msg.textContent || '')) {
+      const no = document.getElementById('btn-generic-confirm-no');
+      if (no) { no.click(); return; }
+    }
+    const dexClose = document.getElementById('btn-dex-new-registration-close');
+    if (dexClose && dexClose.getClientRects().length > 0) { dexClose.click(); return; }
     const yes = document.getElementById('btn-generic-confirm-yes');
     if (yes && yes.getClientRects().length > 0) { yes.click(); return; }
-    const btns = [...document.querySelectorAll('button')].filter(b => b.getClientRects().length > 0 && !b.disabled);
+    // 汎用検索はモーダル内のボタンだけに絞る (航行HUDの「港にもどる」等を
+    // 誤って押して航行を終わらせないため)。
+    const btns = [...document.querySelectorAll('button')].filter(b => b.getClientRects().length > 0 && !b.disabled && b.closest('.modal-overlay'));
     const target = btns.find(b => /とじる|OK|すすむ|つぎへ|もどる/.test(b.textContent || ''));
     if (target) target.click();
   });
+}
+async function advancePostBattle() {
+  // 勝利リザルト・レベルアップ画面は battleState が残ったまま表示されるため、
+  // コマンド入力待ちでない間はここで「つぎへ」系を進める (2026/12/07 追加)。
+  await ev(() => {
+    const ids = ['btn-battle-victory-close', 'btn-denpa-status-next'];
+    for (const id of ids) {
+      const b = document.getElementById(id);
+      if (b && !b.disabled && b.getClientRects().length > 0) { b.click(); return; }
+    }
+  });
+  await dismissPopups();
 }
 async function battleLoop(mode, timeoutMs = 700000) {
   // mode: 'attack' | 'run' | 'capture'
   const t0 = Date.now();
   let capturedOnce = false;
+  let capStall = 0;
   // 低FPS環境では戦闘が長引いてブラウザが落ちやすいため、撃破系の検証では
   // 敵HPを1にして短く終わらせる (勝利後の流れそのものは通常どおり通る)
   if (mode === 'attack') {
@@ -297,17 +335,27 @@ async function battleLoop(mode, timeoutMs = 700000) {
       if (typeof battleState !== 'undefined' && battleState) battleState.enemies.forEach(e => { e.hp = 1; });
     }).catch(() => {});
   }
+  let iter = 0;
   for (;;) {
     if (Date.now() - t0 > timeoutMs) return { ended: false, capturedOnce };
+    iter++;
     const s = await ev(() => ({
       battle: typeof battleState !== 'undefined' && !!battleState,
       enemies: (typeof battleState !== 'undefined' && battleState) ? battleState.enemies.filter(e => e.alive).length : 0,
       atkReady: (() => { const b = document.getElementById('btn-normal-atk'); return !!b && !b.disabled && b.getClientRects().length > 0; })(),
       capReady: (() => { const b = document.getElementById('btn-capture'); return !!b && !b.disabled && b.getClientRects().length > 0; })(),
+      defReady: (() => { const b = document.getElementById('btn-defend'); return !!b && !b.disabled && b.getClientRects().length > 0; })(),
+      trainerTurn: typeof activeFighter !== 'undefined' && !!activeFighter && !!activeFighter.isTrainer,
       runReady: (() => { const b = document.getElementById('btn-run'); return !!b && !b.disabled && b.getClientRects().length > 0; })(),
+      victoryModal: (() => { const m = document.getElementById('battle-victory-modal'); return !!m && m.getClientRects().length > 0; })(),
+      denpaModal: (() => { const m = document.getElementById('denpa-status-modal'); return !!m && m.getClientRects().length > 0; })(),
+      pend: (typeof pendingRecruits !== 'undefined' && pendingRecruits) ? pendingRecruits.length : 0,
+      capUses: (typeof captureUsesLeft === 'number') ? captureUsesLeft : -1,
+      diamondPrompt: (() => { const p = document.getElementById('diamond-confirm-panel'); return !!p && p.style.display !== 'none' && p.getClientRects().length > 0; })(),
       sailing: typeof window.isSailingActive === 'function' ? window.isSailingActive() : false,
       islandVisible: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
     }));
+    if (iter % 25 === 0) progress(`battle ${mode} iter=${iter} enemies=${s.enemies} atk=${s.atkReady} cap=${s.capReady} run=${s.runReady} victory=${s.victoryModal} denpa=${s.denpaModal} captured=${capturedOnce} trainer=${s.trainerTurn} capUses=${s.capUses} diamond=${s.diamondPrompt}`);
     if (!s.battle) {
       await dismissPopups();
       await sleep(600);
@@ -320,13 +368,36 @@ async function battleLoop(mode, timeoutMs = 700000) {
       if (!s2.battle && !s2.sailing) return { ended: true, capturedOnce, sailingEnded: true };
       continue;
     }
-    if (mode === 'capture' && s.capReady) {
-      const before = s.enemies;
-      await ev(() => document.getElementById('btn-capture').click());
-      await sleep(900);
-      const after = await ev(() => (typeof battleState !== 'undefined' && battleState) ? battleState.enemies.filter(e => e.alive).length : 0);
-      if (after < before) capturedOnce = true;
-      continue;
+    if (mode === 'capture') {
+      // 捕獲の成立は pendingRecruits で判定する (ラウンド実行まで時間がかかるため
+      // 敵の生存数の変化では取りこぼす)。「弁当につめる」は主人公のターンでしか
+      // 効かない (ボタンの有効表示は主人公以外でも出る) ため、仲間のターンは
+      // ぼうぎょで回し、主人公のターンに捕獲を積む。捕獲が尽きた場合だけ攻撃へ回す。
+      if (s.pend > 0) capturedOnce = true;
+      if (s.trainerTurn && s.capReady) {
+        capStall = 0;
+        await ev(() => document.getElementById('btn-capture').click());
+        await sleep(400);
+        continue;
+      }
+      if (!s.trainerTurn && s.defReady) {
+        await ev(() => document.getElementById('btn-defend').click());
+        await sleep(300);
+        continue;
+      }
+      if (s.diamondPrompt) {
+        // 「もういっかい！」保険の確認: 使って投げなおす
+        await ev(() => document.getElementById('btn-diamond-confirm-yes')?.click()).catch(() => {});
+        await sleep(400);
+        continue;
+      }
+      if (s.trainerTurn && !s.capReady) capStall++;
+      if (capStall <= 60) {
+        if (s.victoryModal || s.denpaModal) await advancePostBattle();
+        await sleep(250);
+        continue;
+      }
+      // 捕獲が尽きたとみなして通常攻撃へ落とす
     }
     if (mode === 'run' && s.runReady) {
       await ev(() => document.getElementById('btn-run').click());
@@ -338,6 +409,8 @@ async function battleLoop(mode, timeoutMs = 700000) {
       await sleep(500);
       continue;
     }
+    // コマンド入力待ちでない間は、勝利リザルト等の戦闘後画面を進める
+    await advancePostBattle();
     await sleep(350);
   }
 }
@@ -673,18 +746,53 @@ try {
     // 捕獲しやすいよう敵HPを下げてから「弁当につめる」を繰り返す
     await ev(() => {
       if (typeof battleState !== 'undefined' && battleState) battleState.enemies.forEach(e => { e.hp = 1; });
+      // 低FPS環境でラウンド数を抑えるための補助 (HP1と同じ扱い): あまい香りと保険を持たせる
+      if (typeof consumables !== 'undefined' && consumables) {
+        consumables.sweetScent = Math.max(consumables.sweetScent || 0, 10);
+        consumables.catchInsurance = Math.max(consumables.catchInsurance || 0, 5);
+      }
     });
-    const cap = await battleLoop('capture', 900000);
-    const afterCap = await ev(() => ({
-      sailing: window.isSailingActive ? window.isSailingActive() : false,
-      ships: window.getSailEnemyShips().filter(s => s.areaId === 1).map(s => s.mode),
-    }));
-    record('capture-win', cap.ended && cap.capturedOnce && afterCap.sailing,
-      `捕獲成功=${cap.capturedOnce} 航行再開=${afterCap.sailing} 敵船=${afterCap.ships.join(',')}`);
-    record('ship-leaving', afterCap.ships.includes('leaving') || afterCap.ships.includes('gone'),
-      `捕獲勝利後の敵船の状態=${afterCap.ships.join(',')}`);
-    await sleep(1500);
-    await shot('ship-leaving.png');
+    const cap = await battleLoop('capture', 1800000);
+    // 戦闘の完全終了 (battleState が消える) まで勝利画面等を閉じながら待つ。
+    // battleLoop が時間切れでも、捕獲が成立していればここで終了まで見届ける。
+    let battleEnded = cap.ended;
+    {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 300000) {
+        const st = await ev(() => ({
+          battle: typeof battleState !== 'undefined' && !!battleState,
+          pend: (typeof pendingRecruits !== 'undefined' && pendingRecruits) ? pendingRecruits.length : 0,
+        })).catch(() => ({ battle: true, pend: 0 }));
+        if (st.pend > 0) cap.capturedOnce = true;
+        if (!st.battle) { battleEnded = true; break; }
+        await advancePostBattle();
+        await sleep(600);
+      }
+    }
+    // 離脱 (leaving は約6秒で gone になり、90秒後に再出現) を取りこぼさないよう
+    // 船の状態をしばらく見張り、leaving/gone を観測したら記録する。
+    let seenLeaving = false;
+    let seenGone = false;
+    let afterCap = { sailing: false, ships: [] };
+    {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 150000) {
+        afterCap = await ev(() => ({
+          sailing: window.isSailingActive ? window.isSailingActive() : false,
+          ships: window.getSailEnemyShips().filter(s => s.areaId === 1).map(s => s.mode),
+        })).catch(() => afterCap);
+        if (afterCap.ships.includes('leaving')) seenLeaving = true;
+        if (afterCap.ships.includes('gone')) seenGone = true;
+        if (seenLeaving) { await shot('ship-leaving.png'); break; }
+        if (seenGone && afterCap.sailing) break;
+        await sleep(2000);
+      }
+    }
+    record('capture-win', battleEnded && cap.capturedOnce && afterCap.sailing,
+      `捕獲成功=${cap.capturedOnce} 戦闘終了=${battleEnded} 航行再開=${afterCap.sailing} 敵船=${afterCap.ships.join(',')}`);
+    record('ship-leaving', seenLeaving || seenGone,
+      `捕獲勝利後の敵船の状態=${afterCap.ships.join(',')} leaving観測=${seenLeaving} gone観測=${seenGone}`);
+    if (!seenLeaving) await shot('ship-leaving.png');
 
     // スマホ横持ちで航行画面も1枚
     await page.setViewportSize({ width: 844, height: 390 });

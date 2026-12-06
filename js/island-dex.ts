@@ -1840,6 +1840,8 @@ function openRetireConfirmDialog(): void {
     // battleState が無いので、この呼び出しは何もせず安全に通過する。
       // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中のリタイアは、戦闘を終える前に記録を確定する。
       if (typeof window !== 'undefined' && typeof window.onBossRushRetire === 'function') window.onBossRushRetire();
+      // 2026/12/06 追加: 海上戦闘中のリタイアは、島へ戻る前に航行を畳む (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
       if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
       openIslandOverlay();
       showToast('しまに もどったよ');

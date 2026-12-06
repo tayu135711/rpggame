@@ -141,6 +141,7 @@ async function sailState() {
     heading: typeof sailHeading !== 'undefined' ? sailHeading : null,
     speed: typeof sailSpeed !== 'undefined' ? sailSpeed : null,
     turnVel: typeof sailTurnVel !== 'undefined' ? sailTurnVel : null,
+    camYaw: typeof sailCamYaw !== 'undefined' ? sailCamYaw : null,
     x: islandPort && islandPort.userData.boat ? islandPort.userData.boat.position.x : null,
     z: islandPort && islandPort.userData.boat ? islandPort.userData.boat.position.z : null,
   }));
@@ -271,6 +272,8 @@ try {
     }
   }
   await page.keyboard.up('d');
+  // カメラが方位に追いついてから前進する (画面基準の前進はカメラ方位へ向かうため)
+  await waitSail(s => Math.abs(s.turnVel) < 0.05 && Math.abs(angDiff(s.camYaw, s.heading)) < 0.06, 300000, 'カメラ追従の収まり');
   await page.keyboard.down('w'); // 前進で加速 (画面基準の前進は方位を保つ)
   const east = await waitSail(s => s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.2, 300000, '東向きに加速');
   record('kb-accel', east.speed > 8, `東向きの速度=${east.speed.toFixed(2)} (最高速付近まで出る)`);

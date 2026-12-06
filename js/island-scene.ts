@@ -1555,8 +1555,8 @@ function updateTakeoProximity() {
       && typeof showDialogue === 'function') {
     storyFlags.seenTakeoSpoiledFish = true;
     showDialogue([
-      { name: 'タケオ', text: 'おっ、魚か？……って、それ、もう傷んでるぞ。においで分かる。' },
-      { name: 'タケオ', text: 'さすがに俺でも腹を壊す。釣ったら冷蔵庫に入れて、早めに食べるのがコツだ。' },
+      { name: 'タケオ', voice: 'takeo_041', text: 'おっ、魚か？……って、それ、もう傷んでるぞ。においで分かる。' },
+      { name: 'タケオ', voice: 'takeo_042', text: 'さすがに俺でも腹を壊す。釣ったら冷蔵庫に入れて、早めに食べるのがコツだ。' },
     ]);
     if (typeof saveGame === 'function') saveGame(false);
     return;

@@ -384,11 +384,13 @@ test('話し手: タケオが島にいる間はタケオ、離れたあと(seenT
   assert.strictEqual(Array.from(revealLines('unknownShop', false)).length, 0);
 });
 test('説明は店の実際の中身と合っている(どうぐや=回復薬・釣り・かざり・装備を売る / ダイヤショップ=もういっかい！ / 食材合成屋=近づいたら詳しく)', () => {
-  const all = (id) => ['takeo', 'sweet'].map(k => SHOP_TEXT[id][k].join('')).join('');
+  // 2026/12/06 変更(タケオのボイス): takeo側は { text, voice } 形式になったため、本文を取り出してから比べる
+  const entryText = (e) => (typeof e === 'string' ? e : e.text);
+  const all = (id) => ['takeo', 'sweet'].map(k => SHOP_TEXT[id][k].map(entryText).join('')).join('');
   ['回復薬', '釣りの道具', '島のかざり', '売る'].forEach(k => assert.ok(all('itemShop').includes(k), k));
-  ['ダイヤ', 'もういっかい！', '捕獲'].forEach(k => assert.ok(all('diamondShop').includes(k), k));
+  ['ダイヤ', 'もういっかい！', '弁当につめる'].forEach(k => assert.ok(all('diamondShop').includes(k), k));
   ['食材合成屋', '近づいたら'].forEach(k => assert.ok(all('fusionShop').includes(k), k));
-  assert.ok(SHOP_TEXT.itemShop.takeo[0].includes('右手') && SHOP_TEXT.fusionShop.takeo[0].includes('左手') && SHOP_TEXT.diamondShop.takeo[0].includes('奥'), '方角が建物の位置と合っている');
+  assert.ok(entryText(SHOP_TEXT.itemShop.takeo[0]).includes('右手') && entryText(SHOP_TEXT.fusionShop.takeo[0]).includes('左手') && entryText(SHOP_TEXT.diamondShop.takeo[0]).includes('奥'), '方角が建物の位置と合っている');
 });
 const REVEALS = new Function(`return (${islandSrc.slice(islandSrc.indexOf('= [', islandSrc.indexOf('const SHOP_REVEALS')) + 2, islandSrc.indexOf('let shopRevealWatchId')).trim().replace(/;\s*$/, '')});`)();
 test('光の柱の位置は、島の建物の位置と同じ(どうぐや・ダイヤショップ・食材合成屋)', () => {

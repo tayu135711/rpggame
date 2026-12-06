@@ -549,22 +549,26 @@ function updateCommandUI(): void {
   const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
   if (btnCapture) {
     if (!isTrainer) {
-      if (captureTextEl) captureTextEl.textContent = 'つかまえる';
-      btnCapture.title = 'なかまは つかまえられないよ';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめる';
+      btnCapture.title = 'なかまは 弁当につめられないよ';
       btnCapture.classList.add('mp-short');
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.disabled = true;
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
-      if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
       btnCapture.title = (currentStageNo === 1 && (typeof window.currentEnemy === 'function') && window.currentEnemy()?.isBoss)
-        ? 'ステージ1のボスは いまは つかまえられない'
-        : 'まぼろしの相手は つかまえられない';
+        ? 'ステージ1のボスは いまは 弁当につめられない'
+        : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
+      // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
+      btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;
     } else {
       // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
-      if (captureTextEl) captureTextEl.textContent = `つかまえる×${captureUses}`;
+      if (captureTextEl) captureTextEl.textContent = `弁当につめる×${captureUses}`;
       btnCapture.title = '';
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.classList.toggle('mp-short', captureUses <= 0);
       btnCapture.disabled = captureUses <= 0;
     }
@@ -2333,6 +2337,10 @@ function returnToIslandAfterBoss(): void {
     // あるが呼ばれていなかった)を鳴らす。帰還で自動回復は無いので、ここでは「帰還のジングル」として使う。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.inn === 'function') window.SFX.inn();
     if (typeof window.showToast === 'function') window.showToast('しまに戻ってきた！');
+    // 2026/12/06 追加(クリア演出): クリアの保留データがあれば、島で「仲間全員で喜ぶ
+    // 一幕→リザルト」を再生する。エンディングが先に流れる場合は、閉じたあとに
+    // この openIsland が呼ばれるので、一幕もエンディングの後に回る。
+    if (typeof window.playStageClearCelebrationIfPending === 'function') window.playStageClearCelebrationIfPending();
   };
   // 2026/11/20 追加: ステージ16を最後までクリアした初回だけ、島へ戻る前にエンディング(スタッフロール)を流す。
   // 流している間も、閉じたあとに必ず openIsland が呼ばれる(ending.ts)。

@@ -15,7 +15,7 @@ const legacyScripts = [
   'js/config.ts',
   'js/confirm-dialog.ts', // 2026/09/01 追加: 汎用「はい/いいえ」確認ダイアログ。どのファイルからも使えるよう早めに読み込む
   'js/modal-manager.ts',
-  'js/audio.ts', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts', 'js/models-blocky-hero.ts', 'js/models-villagers.ts',
+  'js/audio.ts', 'js/voice.ts', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts', 'js/models-blocky-hero.ts', 'js/models-villagers.ts',
   'js/models-scenery.ts',
   'js/story-entrance.ts', 'js/knowledge.ts', 'js/monster-lore.ts',
   'js/ending.ts', 'js/mold-chase.ts', 'js/parasite-appearances.ts', // 2026/12/04 追加(ec): 寄生虫のストーリー登場(ステージ4・9・12)

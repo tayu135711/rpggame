@@ -683,7 +683,7 @@ function setupStage12Room3() {
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room3-intro', [
         { name: '', text: '道が、三つに分かれている……' },
-        { name: 'タケオ', text: '……あっちから、風というか……気配みたいなのが 流れてきてる気がする。' },
+        { name: 'タケオ', voice: 'takeo_123', text: '……あっちから、風というか……気配みたいなのが 流れてきてる気がする。' },
         { name: 'あなた', text: 'あの人魂が飛んでる方、だよね？ たどってみよう。' },
       ]);
     }
@@ -830,7 +830,7 @@ function setupStage12Room4() {
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room4-intro', [
         ...STAGE12_ROOM4_ORDER_LINES,
-        { name: 'タケオ', text: '6本か……順番、覚えられるかな。入口の石板に書いてあったから、忘れたら読み返そう。' },
+        { name: 'タケオ', voice: 'takeo_124', text: '6本か……順番、覚えられるかな。入口の石板に書いてあったから、忘れたら読み返そう。' },
       ]);
     }
   });
@@ -1009,7 +1009,7 @@ function setupStage12Room5() {
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room5-intro', [
         { name: '', text: 'また、落ち葉の回廊だ……こっちは幅が広くて、罠も多い。' },
-        { name: 'タケオ', text: '落ち葉の色が ちょっと違うところは、気をつけた方がいいかも。' },
+        { name: 'タケオ', voice: 'takeo_125', text: '落ち葉の色が ちょっと違うところは、気をつけた方がいいかも。' },
       ]);
     }
   });
@@ -1122,7 +1122,7 @@ function setupStage12Room6() {
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room6-intro', [
         { name: '', text: '道が、四つに分かれている……' },
-        { name: 'タケオ', text: 'また分かれ道か。でも見て、人魂が飛んでる方があるよ。' },
+        { name: 'タケオ', voice: 'takeo_126', text: 'また分かれ道か。でも見て、人魂が飛んでる方があるよ。' },
         { name: 'あなた', text: '人魂の道をたどれば、ボスの間に着くはず。ほかの道にも何かあるかも。' },
       ]);
     }

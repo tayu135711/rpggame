@@ -608,7 +608,9 @@ for (const vp of VIEWPORTS) {
       }
       const started = await page.evaluate(() => {
         if (typeof playFighterEatAnimation !== 'function') return false;
-        playFighterEatAnimation('アジ', 'たんぱく質', { onFinish: () => { if (typeof window.showToast === 'function') window.showToast('🍽️ アジを食べた！ 胃袋+1 / HP回復 / たんぱく質（連携攻撃）', { duration: 2800 }); } });
+        // 計測環境では page.evaluate 自体が数秒かかることがあるため、結果トーストの
+        // 表示時間は実プレイ(2800ms)より長くして、消える前に測れるようにする。
+        playFighterEatAnimation('アジ', 'たんぱく質', { onFinish: () => { if (typeof window.showToast === 'function') window.showToast('🍽️ アジを食べた！ 胃袋+1 / HP回復 / たんぱく質（連携攻撃）', { duration: 10000 }); } });
         return true;
       });
       if (!started) problems.push({ type: 'not-opened', el: 'playFighterEatAnimation' });

@@ -43,9 +43,10 @@ check('じゆう配置も動的障害物として登録・解除される(歩行
   && deco.includes('unregisterIslandDynamicObstacle(`deco-free:${id}`)'));
 check('ロード後の再構築で じゆう配置も作り直される',
   /function rebuildIslandDecorationsFromState[\s\S]*?rebuildFreeDecorationsFromState\(\);/.test(deco));
-check('エディタで地面タップ→アイテム選択→むき調整→確定、の経路が配線されている',
-  deco.includes('openDecorationPickerForFreePoint') && deco.includes('openDecorationFreeRotatePreview')
-  && deco.includes('tryStartFreeDecorationPlacement') && deco.includes('decorationMoveSourceFreeId'));
+check('エディタで地面タップ→家具選択→ゴースト配置→確定、の経路が配線されている',
+  deco.includes('openDecorationPickerForFreePoint') && deco.includes('startDecorationPlacement')
+  && deco.includes('tryStartFreeDecorationPlacement') && deco.includes('decorationPlacementActive')
+  && deco.includes('confirmDecorationPlacement'));
 
 console.log('\n[island-decoration-freedom] 向きの保存');
 check('スポット設置時に向きが記録される', deco.includes('placedDecorationRotations[slotId] = rotationOverride'));

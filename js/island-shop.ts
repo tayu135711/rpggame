@@ -1345,14 +1345,7 @@ function renderDiamondShopList() {
       </div>
       ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds')}
     </div>
-    <div class="shop-item-row shop-section-title">限定かざりもの</div>
-    <div class="shop-item-row">
-      <div>
-        <div class="shop-item-name">🔮 ウィルオウィスプ</div>
-        <div class="shop-item-desc">ダイヤショップだけの特別な家具。島に ふわふわ光る人魂を かざれるよ (のこり ${typeof decorationInventory !== 'undefined' ? (decorationInventory['willowisp'] || 0) : 0}こ)</div>
-      </div>
-      ${renderPurchaseButton('btn-buy-decoration-willowisp', DIAMOND_DECORATION_WILLOWISP_PRICE, `ダイヤ${DIAMOND_DECORATION_WILLOWISP_PRICE}こで買う`, 'diamonds')}
-    </div>`;
+    <!-- 2026/12/06 変更(宝箱レア度): 家具「ウィルオウィスプ」は金の宝箱入手に移行したため、ダイヤショップの掲載を外した -->`;
   const quizHtml = `
     <div class="shop-wallet-note">きょうの のこり：<strong>${remaining}</strong> かい</div>
     <div class="shop-item-row shop-section-title">おまけの豆知識</div>
@@ -1384,10 +1377,8 @@ function renderDiamondShopList() {
   const sweetScentBtn = document.getElementById('btn-buy-sweet-scent')!;
   if (sweetScentBtn) sweetScentBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`「あまい香り」を ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで 買いますか？`, '買う', buySweetScent));
-  // 2026/12/03 追加(cz・デコレ刷新): ダイヤショップ限定の家具「ウィルオウィスプ」
-  const willowispBtn = document.getElementById('btn-buy-decoration-willowisp')!;
-  if (willowispBtn) willowispBtn.addEventListener('click', () =>
-    confirmDiamondPurchase(`限定かざりもの「ウィルオウィスプ」を ダイヤ${DIAMOND_DECORATION_WILLOWISP_PRICE}こで 買いますか？`, '買う', buyWillOWispDecoration));
+  // 2026/12/06 変更(宝箱レア度・ガチャ削除): ウィルオウィスプは金の宝箱入手に移行し、
+  // 特技装備ガチャも廃止したため、どちらの購入ボタンも置かない。
   const quizBtn = document.getElementById('btn-shop-quiz-start')!;
   if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
   if (diamondPanel) diamondPanel.scrollTop = prevScrollTop;
@@ -1449,25 +1440,8 @@ function buySweetScent() {
   renderDiamondShopList();
 }
 
-// 2026/12/03 追加(cz・デコレ刷新): ダイヤショップ限定の家具「ウィルオウィスプ」。
-// どうぐやでは売っていない。ダイヤショップの確認ダイアログ(誤タップ対策)を通して買う。
-function buyWillOWispDecoration() {
-  if (!diamondShopUiReady) return;
-  const price = (typeof DIAMOND_DECORATION_WILLOWISP_PRICE === 'number') ? DIAMOND_DECORATION_WILLOWISP_PRICE : 3;
-  if (diamonds < price) {
-    showToast('ダイヤが たりないよ！');
-    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
-    return;
-  }
-  diamonds -= price;
-  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('willowisp', 1);
-  updateCurrencyUI();
-  showToast('限定かざりもの「ウィルオウィスプ」を 買った！');
-  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = '島のデコモードで かざってみてね！夜に光るよ〜！';
-  if (typeof saveGame === 'function') saveGame(false);
-  renderDiamondShopList();
-}
+// 2026/12/06 廃止(宝箱レア度): 家具「ウィルオウィスプ」は金の宝箱入手に移行したため、
+// ダイヤショップでの販売 (buyWillOWispDecoration) は外した。
 
 // 2026/12/06 変更(ガチャ削除): 栄養の余韻つき星4装備の直接購入。
 // 旧プレミアムそうびガチャ(ダイヤ20で星4・栄養の余韻を抽選)の置き換えで、

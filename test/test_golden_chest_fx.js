@@ -74,10 +74,12 @@ check('ミミックは今まで通り hitBig + spawnMimic', mimicBlock.includes(
 check('ミミック分岐に金の演出は無い', !mimicBlock.includes('goldChest') && !mimicBlock.includes('showGoldenChestFx'));
 
 // ---------- (4) 中身の金額レンジ・出現条件が変わっていない ----------
-check('コイン量は不変(金: 80〜140 / 通常: 10〜30)',
-  mazeGen.includes('chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21)'));
-check('抽選は「カテゴリ1つだけ」方式になった(2026/12/06 宝箱見直し)',
-  mazeGen.includes('rollChestLootCategory(chest.isGolden)') && !mazeGen.includes('CHEST_EQUIP_DROP_CHANCE'));
+check('コイン量はレア度で段階化(金: 80〜140 / 銀: 40〜80 / ブロンズ: 10〜30)',
+  mazeGen.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)")
+  && mazeGen.includes("chestRarity === 'silver' ? 40 + Math.floor(Math.random() * 41)")
+  && mazeGen.includes('10 + Math.floor(Math.random() * 21)'));
+check('抽選は「カテゴリ1つだけ」方式のまま(2026/12/06 宝箱レア度)',
+  mazeGen.includes('rollChestLootCategory(chestRarity)') && !mazeGen.includes('CHEST_EQUIP_DROP_CHANCE'));
 check('spawnChest の引数は不変',
   mazeGen.includes('function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false)'));
 check('金の宝箱の出現(spawnChest の呼び出し側)は触っていない',

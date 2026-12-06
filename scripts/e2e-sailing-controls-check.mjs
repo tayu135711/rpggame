@@ -217,28 +217,35 @@ try {
   await dismissDialogues();
   record('depart', true, '出航した');
 
-  /* ===== 3. キーボード操船: 加速と旋回の収まり ===== */
+  /* ===== 3. キーボード操船: 加速と旋回の収まり =====
+     入力は画面基準 (カメラ相対): 北向き (方位π) で右 (d) を押すと画面右 = 東へ曲がる */
   await safeEval(() => {
     const boat = islandPort.userData.boat;
     boat.position.set(-45, boat.position.y, -25);
+    sailHeading = Math.PI; sailCamYaw = sailHeading; sailTurnVel = 0; sailSpeed = 0;
   });
   await sleep(600);
-  await page.keyboard.down('d'); // 東へ (desired = π/2)
+  await page.keyboard.down('d'); // 画面右へ旋回 → 東 (方位π/2) へ
+  await waitSail(s => Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.12, 180000, '東へ旋回');
+  await page.keyboard.up('d');
+  await page.keyboard.down('w'); // 前進で加速
   const east = await waitSail(s => s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.15, 180000, '東向きに加速');
   record('kb-accel', east.speed > 8, `東向きの速度=${east.speed.toFixed(2)} (最高速付近まで出る)`);
-  // 北へ切り替えて、行き過ぎずに収まるかを見る
-  await page.keyboard.up('d');
-  await page.keyboard.down('w'); // 北へ (desired = π)
-  let maxOvershoot = 0, settled = false;
+  // 画面左へ切り替えて北へ戻し、行き過ぎずに収まるかを見る
+  await page.keyboard.up('w');
+  await page.keyboard.down('a'); // 画面左へ旋回 → 北 (方位π) へ
+  // 画面基準では押し続けると回り続けるため、北へ向いたら離して収まりを見る
+  let maxOvershoot = 0, settled = false, released = false;
   const t0 = Date.now();
   while (Date.now() - t0 < 180000) {
     const s = await sailState();
     const d = angDiff(s.heading, Math.PI);
-    if (d < 0) maxOvershoot = Math.max(maxOvershoot, -d); // π を越えた分
-    if (Math.abs(d) < 0.05 && Math.abs(s.turnVel) < 0.05) { settled = true; break; }
+    if (!released && Math.abs(d) < 0.08) { await page.keyboard.up('a'); released = true; }
+    if (released && d > 0) maxOvershoot = Math.max(maxOvershoot, d); // 離した後に π を越えた分
+    if (released && Math.abs(s.turnVel) < 0.05) { settled = Math.abs(d) < 0.12; break; }
     await sleep(300);
   }
-  await page.keyboard.up('w');
+  if (!released) await page.keyboard.up('a');
   record('kb-turn-settle', settled && maxOvershoot < 0.06,
     `北向きへ収束=${settled} 行き過ぎ=${(maxOvershoot * 180 / Math.PI).toFixed(1)}度`);
   await page.screenshot({ path: path.join(OUT, 'sailing-keyboard.png'), timeout: 120000 });
@@ -269,13 +276,13 @@ try {
       }));
     });
   };
-  await stickDrag(20, 0); // 東へ半倒し (20/42 ≒ 0.48)
+  await stickDrag(0, -20); // 前進へ半倒し (20/42 ≒ 0.48)
   const joyVec = await safeEval(() => window.getJoystickVector());
-  record('joy-vector', joyVec.active && Math.abs(joyVec.x - 20 / 42) < 0.03,
+  record('joy-vector', joyVec.active && Math.abs(joyVec.y + 20 / 42) < 0.03,
     `ベクトル=(${joyVec.x.toFixed(3)}, ${joyVec.y.toFixed(3)}) active=${joyVec.active}`);
-  const half = await waitSail(s => s.speed > 2.0 && s.speed < 5.2 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.3, 180000, '半倒しで中速');
+  const half = await waitSail(s => s.speed > 2.0 && s.speed < 5.2 && Math.abs(angDiff(s.heading, Math.PI)) < 0.3, 180000, '半倒しで中速');
   record('joy-half-speed', half.speed > 2.0 && half.speed < 5.2, `半倒しの速度=${half.speed.toFixed(2)} (中速で安定)`);
-  await stickDrag(42, 0); // 東へ全倒し
+  await stickDrag(0, -42); // 前進へ全倒し
   const full = await waitSail(s => s.speed > 8, 180000, '全倒しで高速');
   record('joy-full-speed', full.speed > 8, `全倒しの速度=${full.speed.toFixed(2)}`);
   await stickRelease();
@@ -320,7 +327,7 @@ try {
     sailSpeed = 0;
     return { x: d.x, z: d.z };
   });
-  await page.keyboard.down('a'); // 西へ全速で桟橋を目指す
+  await page.keyboard.down('w'); // 前進 (西向き) で桟橋を目指す
   let promptSpeed = null, promptShown = false;
   const t1 = Date.now();
   while (Date.now() - t1 < 240000) {
@@ -340,7 +347,7 @@ try {
   record('dock-prompt', promptShown, `上陸確認の表示=${promptShown} その時点の速度=${promptSpeed === null ? '?' : promptSpeed.toFixed(2)}`);
   record('dock-slowed', promptSpeed !== null && promptSpeed < 7.5,
     `確認が出た時点の速度=${promptSpeed === null ? '?' : promptSpeed.toFixed(2)} (補助で減速している)`);
-  await page.keyboard.up('a');
+  await page.keyboard.up('w');
   await page.screenshot({ path: path.join(OUT, 'docking-prompt.png'), timeout: 120000 });
   if (promptShown) {
     await safeEval(() => document.getElementById('btn-generic-confirm-yes').click());

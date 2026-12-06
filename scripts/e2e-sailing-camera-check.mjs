@@ -231,7 +231,7 @@ async function cameraMetrics() {
 function checkFraming(id, m, expectedFov = 55) {
   const spanY = (m.maxY - m.minY) / 2;
   record(id,
-    m.dist > 5.0 && m.dist < 6.8 && Math.abs(m.camY - 2.9) < 0.15 && Math.abs(m.fov - expectedFov) < 1.5
+    m.dist > 5.0 && m.dist < 6.8 && Math.abs(m.camY - 3.0) < 0.15 && Math.abs(m.fov - expectedFov) < 1.5
     && m.heroVisible === false && m.allInFront
     && m.minX > -1.02 && m.maxX < 1.02 && m.minY > -1.0 && m.maxY < 0.95 && spanY > 0.45,
     `距離=${m.dist.toFixed(2)} 高さ=${m.camY.toFixed(2)} FOV=${m.fov.toFixed(1)} 主人公表示=${m.heroVisible} 船の画面内 x[${m.minX.toFixed(2)},${m.maxX.toFixed(2)}] y[${m.minY.toFixed(2)},${m.maxY.toFixed(2)}] 縦占有=${spanY.toFixed(2)}`);
@@ -416,9 +416,9 @@ try {
     sailSpeed = 0; sailTurnVel = 0;
     sailSnapCameraToFrame();
   });
-  await page.keyboard.down('a');
+  await page.keyboard.down('w'); // 画面基準: 前進 (西向きのまま桟橋へ)
   await waitConfirm('上陸', 240000, '上陸確認');
-  await page.keyboard.up('a');
+  await page.keyboard.up('w');
   record('dock-prompt', true, '接岸で上陸確認が出た');
   await page.screenshot({ path: path.join(OUT, 'pc-docking.png'), timeout: 120000 });
   await clickConfirmNo();
@@ -449,9 +449,9 @@ try {
     sailSpeed = 0; sailTurnVel = 0;
     sailSnapCameraToFrame();
   });
-  await page.keyboard.down('a');
+  await page.keyboard.down('w'); // 画面基準: 前進 (西向きのまま桟橋へ)
   await waitConfirm('上陸', 240000, 'スマホ横持ちで上陸確認');
-  await page.keyboard.up('a');
+  await page.keyboard.up('w');
   record('phone-dock-prompt', true, 'スマホ横持ちでも接岸で上陸確認が出た');
   await page.screenshot({ path: path.join(OUT, 'phone-docking.png'), timeout: 120000 });
   await clickConfirmNo();

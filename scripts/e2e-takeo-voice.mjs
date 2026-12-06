@@ -129,6 +129,50 @@ async function waitFor(page, fn, timeoutMs, label) {
   return false;
 }
 
+/** 会話が開くたびに送りながら観測する。操作可能で会話が4秒開かなければ終わる。 */
+async function observeDialogues(page, timeoutMs = 300000) {
+  const seen = [];
+  let duckObserved = false;
+  const t0 = Date.now();
+  let quietSince = null;
+  while (Date.now() - t0 < timeoutMs) {
+    const st = await voiceState(page);
+    if (st.dialogueOpen) {
+      quietSince = null;
+      seen.push({ speaker: st.speaker, voiceId: st.currentId, lastStartedId: st.lastStartedId });
+      if (st.playing && st.bgmVolume !== null && st.bgmVolume < 0.39) duckObserved = true;
+      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+      await sleep(450);
+      continue;
+    }
+    const s = await page.evaluate(() => ({
+      cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+      island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+      overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+    })).catch(() => ({ cut: null, island: false, overlay: false }));
+    if (!s.cut && s.island && s.overlay) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince > 4000) break;
+    } else {
+      quietSince = null;
+    }
+    await sleep(500);
+  }
+  return { seen, duckObserved };
+}
+
+/** タケオのそばへ移動して話しかける(初対面→島チュートリアルが始まる)。 */
+async function talkToTakeo(page) {
+  await page.evaluate(() => {
+    if (typeof islandPlayer !== 'undefined' && islandPlayer) islandPlayer.position.set(-3.6, 0, 8.2);
+  }).catch(() => {});
+  await sleep(600);
+  await page.keyboard.down('z');
+  await sleep(200);
+  await page.keyboard.up('z');
+  await sleep(600);
+}
+
 async function startNewGameToIsland(page) {
   await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
   await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 180000 });
@@ -198,40 +242,13 @@ try {
   // 新規開始 → 島。導入の会話を歩く
   const onIsland = await startNewGameToIsland(page);
   record('boot-island', onIsland, 'タイトル→見た目選択→島へ到達');
-  // 導入会話(オープニング〜島チュートリアル)を送りながら観測する。
-  // 会話が開くまで待ち、操作可能になるまで観測し続ける。
-  const islandSeen = [];
-  let duckObserved = false;
-  {
-    // 会話が開くたびに送りながら観測する。初対面→島チュートリアルまで
-    // 連続して流れるため、「操作可能かつ会話が3秒間開かない」まで観測を続ける。
-    const t0 = Date.now();
-    let quietSince = null;
-    while (Date.now() - t0 < 360000) {
-      const st = await voiceState(page);
-      if (st.dialogueOpen) {
-        quietSince = null;
-        islandSeen.push({ speaker: st.speaker, voiceId: st.currentId, lastStartedId: st.lastStartedId });
-        if (st.playing && st.bgmVolume !== null && st.bgmVolume < 0.39) duckObserved = true;
-        await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
-        await sleep(450);
-        continue;
-      }
-      const s = await page.evaluate(() => ({
-        cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
-        island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
-        overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
-      })).catch(() => ({ cut: null, island: false, overlay: false }));
-      const sawVoice = islandSeen.some((x) => x.voiceId);
-      if (!s.cut && s.island && s.overlay && sawVoice) {
-        if (quietSince === null) quietSince = Date.now();
-        if (Date.now() - quietSince > 6000) break;
-      } else {
-        quietSince = null;
-      }
-      await sleep(500);
-    }
-  }
+  // 導入会話(オープニング)を送りながら観測し、操作可能になったら
+  // タケオに話しかけて初対面→島チュートリアルを観測する。
+  const opening = await observeDialogues(page);
+  await talkToTakeo(page);
+  const takeoTalk = await observeDialogues(page);
+  const islandSeen = [...opening.seen, ...takeoTalk.seen];
+  const duckObserved = opening.duckObserved || takeoTalk.duckObserved;
   console.log('  [info] 島の導入: ' + islandSeen.map((s) => `${s.speaker || '?'}:${s.voiceId || '-'}`).join(' / '));
   const islandVoiceIds = [...new Set(islandSeen.map((s) => s.voiceId).filter(Boolean))];
   record('island-dialogue-voice', islandVoiceIds.includes('takeo_001') && islandVoiceIds.includes('takeo_007'),
@@ -395,10 +412,12 @@ try {
   const phone = await makePage({ width: 844, height: 390 });
   const phoneIsland = await startNewGameToIsland(phone);
   record('phone-boot', phoneIsland, 'スマホ横持ち(844x390)で島へ到達');
+  await observeDialogues(phone);
+  await talkToTakeo(phone);
   let phoneVoice = null;
   {
     const t0 = Date.now();
-    while (!phoneVoice && Date.now() - t0 < 240000) {
+    while (!phoneVoice && Date.now() - t0 < 180000) {
       const st = await voiceState(phone);
       if (st.playing && st.currentId) { phoneVoice = st.currentId; break; }
       if (st.dialogueOpen) {

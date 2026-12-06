@@ -50,10 +50,16 @@ function record(id, ok, detail) {
 const browser = await chromium.launch({
   headless: !process.env.E2E_HEADED,
   executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--mute-audio', '--disable-extensions'],
 });
 await mkdir(OUT, { recursive: true });
-const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+const STATE_FILE = path.join(process.cwd(), 'e2e-report/ship-feel/probe-state.json');
+const hasState = existsSync(STATE_FILE);
+const context = await browser.newContext({
+  viewport: process.env.PROBE_FULL ? { width: 1280, height: 800 } : { width: 800, height: 450 },
+  hasTouch: true,
+  ...(hasState ? { storageState: STATE_FILE } : {}),
+});
 const page = await context.newPage();
 page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
 
@@ -141,6 +147,45 @@ async function measureTurn(h0, key, label, expect) {
 
 try {
   await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 300000 });
+  if (hasState) {
+    console.log('[step] resuming from saved state');
+    const waitFor2 = async (fn, timeoutMs, label) => {
+      const t0 = Date.now();
+      for (;;) {
+        const v = await safeEval(fn);
+        if (v) return v;
+        if (Date.now() - t0 > timeoutMs) throw new Error(`${label} が時間内に現れない`);
+        await sleep(600);
+      }
+    };
+    await waitFor2(() => {
+      const b = document.getElementById('btn-title-continue');
+      return !!b && b.getClientRects().length > 0 && !b.disabled;
+    }, 600000, 'タイトルのつづきボタン');
+    {
+      const t0 = Date.now();
+      let lastClick = 0;
+      for (;;) {
+        const title = await safeEval(() => (typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : true));
+        if (!title) break;
+        if (Date.now() - t0 > 900000) throw new Error('つづきからでタイトルが閉じない');
+        if (Date.now() - lastClick > 60000) {
+          await safeEval(() => document.getElementById('btn-title-continue').click());
+          lastClick = Date.now();
+        }
+        await sleep(800);
+      }
+    }
+    await waitIslandControllable();
+    await closeLoginBonusIfOpen();
+    await safeEval(() => {
+      if (typeof openedChestIds !== 'undefined') openedChestIds.add('stage-cleared:1');
+      if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no === 2) s.unlocked = true; });
+      if (typeof saveGame === 'function') saveGame(false);
+    });
+    console.log('[step] island ready (resumed)');
+    record('boot', true, '島に到着 (再開)');
+  } else {
   const waitFor = async (fn, timeoutMs, label) => {
     const t0 = Date.now();
     for (;;) {
@@ -154,7 +199,7 @@ try {
     const b = document.getElementById('btn-title-new');
     return !!b && b.getClientRects().length > 0;
   }, 300000, 'タイトルの新規ボタン');
-  await waitFor(() => typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded(), 900000, '全スクリプト読み込み');
+  console.log('[step] title-new visible');
   await safeEval(() => document.getElementById('btn-title-new').click());
   {
     const t0 = Date.now();
@@ -177,6 +222,7 @@ try {
       await sleep(800);
     }
   }
+  console.log('[step] appearance open');
   await safeEval(() => document.getElementById('btn-appearance-start').click());
   await waitIslandControllable();
   await safeEval(() => {
@@ -199,7 +245,7 @@ try {
     const b = document.getElementById('btn-title-continue');
     return !!b && b.getClientRects().length > 0 && !b.disabled;
   }, 600000, 'タイトルのつづきボタン');
-  await waitFor(() => typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded(), 900000, '全スクリプト読み込み(再読込後)');
+  console.log('[step] continue visible');
   {
     const t0 = Date.now();
     let lastClick = 0;
@@ -216,35 +262,79 @@ try {
   }
   await waitIslandControllable();
   await closeLoginBonusIfOpen();
+  console.log('[step] island ready');
   record('boot', true, '島に到着');
+  await context.storageState({ path: STATE_FILE });
+  console.log('[step] state saved');
+  }
 
-  await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
-  await sleep(1500);
-  await safeEval(() => document.getElementById('btn-sail-depart').click());
   {
-    const t0 = Date.now();
-    for (;;) {
-      const s = await sailState();
-      if (s.active) break;
-      if (Date.now() - t0 > 60000) throw new Error('航行開始しない');
-      await sleep(400);
+    let departed = false;
+    for (let attempt = 0; attempt < 4 && !departed; attempt++) {
+      await closeLoginBonusIfOpen();
+      await safeEval(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
+      const tBtn = Date.now();
+      let btnReady = false;
+      for (;;) {
+        const v = await safeEval(() => {
+          const b = document.getElementById('btn-sail-depart');
+          return !!b && b.getClientRects().length > 0;
+        });
+        if (v) { btnReady = true; break; }
+        if (Date.now() - tBtn > 180000) break;
+        await sleep(600);
+      }
+      console.log(`[step] depart attempt ${attempt}: btn=${btnReady}`);
+      if (!btnReady) {
+        const diag = await safeEval(() => {
+          const btn = document.getElementById('btn-sail-depart');
+          const modal = document.getElementById('stage-select-modal');
+          return {
+            btnDisplay: btn ? btn.style.display : 'no-btn',
+            modalClass: modal ? modal.className : 'no-modal',
+            unlocked: typeof isSailingUnlocked === 'function' ? isSailingUnlocked() : 'undef',
+            cleared1: typeof isStageCleared === 'function' ? isStageCleared(1) : 'undef',
+            openFn: typeof window.openStageSelect,
+            openScreenFn: typeof openStageSelectScreen,
+            title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : 'undef',
+            dialogue: typeof dialogueOpen !== 'undefined' ? dialogueOpen : 'undef',
+          };
+        });
+        console.log('[step] btn diag', JSON.stringify(diag));
+        await page.screenshot({ path: path.join(OUT, `${TAG}-btn-fail-${attempt}.png`), timeout: 120000 }).catch(() => {});
+        continue;
+      }
+      await safeEval(() => document.getElementById('btn-sail-depart').click());
+      const t0 = Date.now();
+      for (;;) {
+        const s = await sailState();
+        if (s.active) { departed = true; break; }
+        if (Date.now() - t0 > 300000) break;
+        await sleep(600);
+      }
+      if (!departed) {
+        const diag = await safeEval(() => ({
+          btn: !!document.getElementById('btn-sail-depart'),
+          sailing: typeof sailingMode !== 'undefined' ? !!sailingMode : 'undef',
+        }));
+        console.log('[step] depart diag', JSON.stringify(diag));
+        await page.screenshot({ path: path.join(OUT, `${TAG}-depart-fail-${attempt}.png`), timeout: 120000 }).catch(() => {});
+      }
     }
+    if (!departed) throw new Error('航行開始しない');
   }
   await dismissDialogues();
+  console.log('[step] departed');
   record('depart', true, '出航した');
 
-  // 方位π (画面上=-z) で D: 直感では画面右
   await measureTurn(Math.PI, 'd', `${TAG}: 方位πでD(右)`, 'right');
-  // 方位0 (画面上=+z、船は画面上向きに進む) で D: 直感では画面右
   await measureTurn(0, 'd', `${TAG}: 方位0でD(右)`, 'right');
-  // 方位0 で A: 直感では画面左
   await measureTurn(0, 'a', `${TAG}: 方位0でA(左)`, 'left');
-  // 方位0 で W: 直感では前進 (方位が大きく変わらない)
   await measureTurn(0, 'w', `${TAG}: 方位0でW(前進)`, 'forward');
-  // 方位π/2 で W: 直感では前進
-  await measureTurn(Math.PI / 2, 'w', `${TAG}: 方位π/2でW(前進)`, 'forward');
-  // 方位π/2 で D: 直感では画面右
-  await measureTurn(Math.PI / 2, 'd', `${TAG}: 方位π/2でD(右)`, 'right');
+  if (!process.env.PROBE_LEAN) {
+    await measureTurn(Math.PI / 2, 'w', `${TAG}: 方位π/2でW(前進)`, 'forward');
+    await measureTurn(Math.PI / 2, 'd', `${TAG}: 方位π/2でD(右)`, 'right');
+  }
 
   const st = await sailState();
   record(`${TAG}: 船スケール`, true, `boat.scale.x=${st.scale}`);
@@ -261,7 +351,8 @@ try {
     await sleep(3000);
     const samples = [];
     const tS = Date.now();
-    while (Date.now() - tS < 20000) {
+    let gameT0 = null;
+    while (Date.now() - tS < 900000) {
       const sm = await safeEval(() => {
         const boat = islandPort.userData.boat;
         const oar = boat.userData.oars && boat.userData.oars[1];
@@ -273,12 +364,15 @@ try {
         };
       });
       samples.push(sm);
+      if (gameT0 === null) gameT0 = sm.t;
+      if (sm.t - gameT0 >= 14) break; // ゲーム内時間で14秒分 (揺れ周期6〜10秒を1周期以上)
       await sleep(400);
     }
     const ys = samples.map(s => s.y), ps = samples.map(s => s.pitch), rs = samples.map(s => s.roll);
     const span = (a) => (Math.max(...a) - Math.min(...a)).toFixed(3);
-    record(`${TAG}: 船体の揺れ`, samples.length > 10,
-      `上下の幅=${span(ys)} ピッチの幅=${span(ps)} ロールの幅=${span(rs)} 速度=${samples[samples.length - 1].speed.toFixed(2)}`);
+    const spanN = (a) => Math.max(...a) - Math.min(...a);
+    record(`${TAG}: 船体の揺れ`, spanN(ys) > 0.08 && spanN(ps) > 0.02 && spanN(rs) > 0.03,
+      `上下の幅=${span(ys)} ピッチの幅=${span(ps)} ロールの幅=${span(rs)} 速度=${samples[samples.length - 1].speed.toFixed(2)} 記録=${samples.length}点/${(samples[samples.length - 1].t - samples[0].t).toFixed(1)}秒`);
     record(`${TAG}: オール`, samples[0].oarCount === 6 && samples[samples.length - 1].oarAmp > 0.5,
       `本数=${samples[0].oarCount} 漕ぎ強さ=${samples[samples.length - 1].oarAmp.toFixed(2)} 位相=${samples[samples.length - 1].oarPhase.toFixed(2)}`);
     await writeFile(path.join(OUT, `${TAG}-sway-samples.json`), JSON.stringify(samples, null, 2));
@@ -287,7 +381,7 @@ try {
       const t0 = Date.now();
       for (;;) {
         const ph = await safeEval(() => sailOarPhase % (Math.PI * 2));
-        if (Math.abs(ph - target) < 0.35 || Date.now() - t0 > 30000) break;
+        if (Math.abs(ph - target) < 0.5 || Date.now() - t0 > 180000) break;
         await sleep(150);
       }
       await page.screenshot({ path: path.join(OUT, `${TAG}-oar-${name}.png`), timeout: 120000 });

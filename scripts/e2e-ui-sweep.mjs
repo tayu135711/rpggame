@@ -250,11 +250,16 @@ function menuClick(btnId) {
 }
 /* 開いているモーダルを全部閉じる(次の画面の計測に残さない) */
 const CLOSE_ALL_JS = () => {
-  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'btn-field-close', 'btn-fishing-tournament-close', 'btn-boss-rush-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
+  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'btn-field-close', 'btn-fishing-tournament-close', 'btn-boss-rush-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no', 'btn-daily-notice-ok', 'btn-login-bonus-close'];
   let closed = 0;
   for (const id of closeIds) {
     const b = document.getElementById(id);
-    if (b && b.offsetParent !== null) { b.click(); closed++; }
+    /* fixed 配置のモーダル内ボタンは offsetParent が null になるため、表示判定は computed style と矩形で行う */
+    if (b) {
+      const c = getComputedStyle(b);
+      const r = b.getBoundingClientRect();
+      if (c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0) { b.click(); closed++; }
+    }
   }
   const fest = document.getElementById('festival-modal');
   if (fest && fest.offsetParent !== null) {
@@ -264,7 +269,18 @@ const CLOSE_ALL_JS = () => {
   return closed;
 };
 const waitVisible = async (page, sel, ms = 6000) => {
-  try { await page.waitForSelector(sel, { state: 'visible', timeout: ms }); return true; } catch { return false; }
+  /* waitForSelector の visible 判定は swiftshader 環境で遅延しやすいため、
+     evaluate ポーリングで「表示されている」を判定する */
+  try {
+    await page.waitForFunction((s) => {
+      const el = document.querySelector(s);
+      if (!el) return false;
+      const c = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+    }, sel, { timeout: ms, polling: 400 });
+    return true;
+  } catch { return false; }
 };
 const escClose = async (page) => { await page.keyboard.press('Escape'); await sleep(450); };
 const clickIfVisible = async (page, sel) => {
@@ -338,17 +354,33 @@ for (const vp of VIEWPORTS) {
     await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
 
     /* タイトル画面 */
+    /* 2026/12/06: タイトルは「タップしてスタート」→メニューの2段になった。
+       実プレイ同様にタップしてメニューを開いてから測る */
+    /* swiftshader 環境では waitForSelector の visible 判定が遅れることがあるため、
+       evaluate 側のポーリングでも待つ */
+    const waitShown = async (id, ms = 180000) => {
+      await page.waitForFunction((elId) => {
+        const el = document.getElementById(elId);
+        if (!el) return false;
+        const c = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      }, id, { timeout: ms, polling: 500 });
+    };
+    await waitShown('title-tap-start');
+    await page.evaluate(() => document.getElementById('title-tap-start').click());
+    await sleep(600);
     if (!ONLY || ONLY.includes('title')) {
-      await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+      await waitShown('btn-title-new', 60000);
       await record('title', 'タイトル画面', '#title-screen');
     } else {
-      await page.waitForSelector('#btn-title-new, #btn-appearance-start', { state: 'visible', timeout: 60000 });
+      await waitShown('btn-title-new', 60000);
     }
 
     /* 見た目選択 → 島 */
     if (await page.isVisible('#btn-title-new') && !(await page.isVisible('#btn-appearance-start'))) {
       await page.evaluate(() => document.getElementById('btn-title-new').click());
-      await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 30000 });
+      await waitShown('btn-appearance-start', 120000);
     }
     if (!ONLY || ONLY.includes('appearance')) await record('appearance', '見た目選択', '#appearance-modal');
     /* page.click はプレビューのアニメーションで stable にならず失敗することがあるため evaluate で押す */
@@ -379,6 +411,15 @@ for (const vp of VIEWPORTS) {
       if (!ONLY || ONLY.includes('loginbonus')) await record('loginbonus', 'ログインボーナス', '#login-bonus-modal');
       await clickIfVisible(page, '#btn-login-bonus-close, #login-bonus-modal .btn');
       await escClose(page);
+    }
+    /* 2026/12/06: ログインボーナスの次に今日のお知らせカードが出る。
+       測って閉じないと以降のモーダルが開けない */
+    for (let i = 0; i < 20; i++) {
+      const noticeVisible = await page.evaluate(() => { const m = document.getElementById('daily-notice-modal'); return !!m && m.classList.contains('show'); });
+      if (!noticeVisible) break;
+      if (!ONLY || ONLY.includes('dailynotice')) await record('dailynotice', '今日のお知らせ', '#daily-notice-modal');
+      await page.evaluate(() => document.getElementById('btn-daily-notice-ok')?.click());
+      await sleep(500);
     }
 
     /* 進行済み状態を仕込む */
@@ -632,7 +673,14 @@ for (const vp of VIEWPORTS) {
         const opened = await menuClick(sc.openBtn)(page);
         if (opened === 'locked') { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'locked', el: sc.openBtn }] }); continue; }
         if (opened !== 'clicked') { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'open-button-missing', el: sc.openBtn }] }); continue; }
-        const vis = await waitVisible(page, sc.scope, 10000);
+        let vis = await waitVisible(page, sc.scope, 10000);
+        if (!vis) {
+          /* swiftshader 環境では開くまでの描画が遅れることがあるため、1回だけ開き直して長く待つ */
+          await page.evaluate(CLOSE_ALL_JS);
+          await escClose(page);
+          const retry = await menuClick(sc.openBtn)(page);
+          if (retry === 'clicked') vis = await waitVisible(page, sc.scope, 30000);
+        }
         if (!vis) { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'not-opened', el: sc.scope }] }); await page.evaluate(CLOSE_ALL_JS); await escClose(page); continue; }
         await record(sc.id, sc.name, sc.scope);
         if (process.env.E2E_PROBE === sc.id) {

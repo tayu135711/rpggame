@@ -51,12 +51,35 @@ function showTransitionLoading(scene: 'battle' | 'stairs' | 'fall' | 'start'): v
   void screen.offsetWidth;
   screen.classList.add('is-active');
   transitionLoadingVisible = true;
+  // 2026/12/06 追加(タイトル作り込み): 起動待ち(start)では読み込みの実進捗を
+  // ％とバーで出す。進捗は src/main.ts が公開する getGameScriptLoadProgress。
+  stopTransitionProgressPoll();
+  if (scene === 'start') startTransitionProgressPoll();
+}
+
+let transitionProgressTimer: number | null = null;
+function updateTransitionProgress(): void {
+  const progressEl = document.getElementById('scene-transition-progress');
+  const barEl = document.querySelector('#scene-transition-screen .scene-transition-bar') as HTMLElement | null;
+  const w = window as any;
+  const progress = (typeof w.getGameScriptLoadProgress === 'function') ? w.getGameScriptLoadProgress() : null;
+  if (!progress) return;
+  if (progressEl) progressEl.textContent = `ゲームのデータを読み込んでいます ${progress.percent}%`;
+  if (barEl) barEl.style.width = `${progress.percent}%`;
+}
+function startTransitionProgressPoll(): void {
+  updateTransitionProgress();
+  transitionProgressTimer = window.setInterval(updateTransitionProgress, 150);
+}
+function stopTransitionProgressPoll(): void {
+  if (transitionProgressTimer !== null) { clearInterval(transitionProgressTimer); transitionProgressTimer = null; }
 }
 
 function hideTransitionLoading(): void {
   const screen = document.getElementById('scene-transition-screen');
   if (!screen || !transitionLoadingVisible) return;
   transitionLoadingVisible = false;
+  stopTransitionProgressPoll();
   screen.classList.add('is-exiting');
   screen.setAttribute('aria-hidden', 'true');
   sceneTransitionCleanupTimer = window.setTimeout(() => {
@@ -98,7 +121,11 @@ function playScreenTransition(scene: SceneTransition, enter: () => void): void {
   const title = document.getElementById('scene-transition-title');
   const caption = document.getElementById('scene-transition-caption');
   if (title) title.textContent = copy.title;
-  if (caption) caption.textContent = copy.caption;
+  // 2026/12/06 変更(タイトル作り込み): 料理・堆肥の遷移でも豆知識1行を出す
+  // (ローディング画面の格上げ)。fall は一瞬で終わるので従来の固定文のまま。
+  if (caption) caption.textContent = (scene === 'cooking' || scene === 'compost')
+    ? getTransitionLoadingTipLine()
+    : copy.caption;
   screen.setAttribute('aria-hidden', 'false');
   void screen.offsetWidth;
   screen.classList.add('is-active');

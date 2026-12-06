@@ -50,18 +50,24 @@ try {
     executablePath: CHROME,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 600 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  page.on('pageerror', (e) => console.log('[pageerror]', String(e).slice(0, 300)));
+  page.on('pageerror', (e) => logLine('[pageerror] ' + String(e).slice(0, 300)));
+  page.on('crash', () => logLine('[crash] renderer crashed'));
   const ev = (fn, arg) => page.evaluate(fn, arg);
+  // 混雑環境では evaluate が長く返らないことがある。タイムアウト付きで回す
+  const evT = (fn, arg, ms = 25000) => Promise.race([
+    page.evaluate(fn, arg).catch(() => null),
+    sleep(ms).then(() => null),
+  ]);
 
   const drainDialogues = async (maxMs = 20000) => {
     const t0 = Date.now();
     while (Date.now() - t0 < maxMs) {
-      const dlg = await ev(() => (typeof dialogueOpen !== 'undefined' ? dialogueOpen : false));
-      if (!dlg) return true;
-      await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
-      await sleep(160);
+      const dlg = await evT(() => (typeof dialogueOpen !== 'undefined' ? dialogueOpen : false));
+      if (dlg === false) return true;
+      if (dlg) await evT(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      await sleep(250);
     }
     return false;
   };
@@ -72,19 +78,36 @@ try {
     catch (e) { if (attempt === 2) throw e; logLine('  [retry] goto: ' + String(e).slice(0, 120)); await sleep(3000); }
   }
   // タイトル画面刷新 (スプラッシュ→タイトル) と混雑環境に合わせ、
-  // main側E2Eと同じポーリング+DOMクリック方式で進める
+  // main側E2Eと同じポーリング+DOMクリック方式で進める。
+  // 後読みスクリプトの完了 (gameFullyLoaded) を待つ関所があるため、
+  // 混雑時は数分かかる。状態を記録しながら長めに待つ。
   {
     const t0 = Date.now();
+    let nullStreak = 0;
     for (;;) {
-      if (Date.now() - t0 > 300000) throw new Error('タイトルから新規開始に進めない');
-      const st = await ev(() => ({
+      if (Date.now() - t0 > 900000) throw new Error('タイトルから新規開始に進めない');
+      const st = await evT(() => ({
         confirm: window.confirmDialogOpen === true,
         appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
+        notice: document.getElementById('daily-notice-modal')?.classList.contains('show'),
         titleBtn: !!document.getElementById('btn-title-new'),
-      })).catch(() => null);
+        loaded: (typeof window.isGameFullyLoaded === 'function') ? window.isGameFullyLoaded() : null,
+      }));
+      logLine('  [title] ' + JSON.stringify(st));
       if (st && st.appearance) break;
-      if (st && st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {}); }
-      else if (st && st.titleBtn) { await ev(() => document.getElementById('btn-title-new').click()).catch(() => {}); }
+      if (!st) {
+        nullStreak++;
+        if (nullStreak >= 8) {
+          logLine('  [title] 状態が取れないため再読込する');
+          await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 }).catch(() => {});
+          nullStreak = 0;
+        }
+      } else {
+        nullStreak = 0;
+        if (st.confirm) { await evT(() => document.getElementById('btn-generic-confirm-yes')?.click()); }
+        else if (st.notice) { await evT(() => document.getElementById('btn-daily-notice-ok')?.click()); }
+        else if (st.titleBtn) { await evT(() => document.getElementById('btn-title-new')?.click()); }
+      }
       await sleep(3000);
     }
   }
@@ -93,16 +116,16 @@ try {
   {
     const t0 = Date.now();
     for (;;) {
-      if (Date.now() - t0 > 300000) throw new Error('島で動けるようにならない');
-      const s = await ev(() => ({
+      if (Date.now() - t0 > 600000) throw new Error('島で動けるようにならない');
+      const s = await evT(() => ({
         cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
         island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
         overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
       }));
-      if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
-      if (!s.cut && s.island && s.overlay) break;
-      await sleep(400);
+      if (s && s.dlg) { await evT(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(200); continue; }
+      if (s && !s.cut && s.island && s.overlay) break;
+      await sleep(600);
     }
   }
   await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
@@ -262,13 +285,16 @@ try {
   {
     const t0 = Date.now();
     for (;;) {
-      if (Date.now() - t0 > 300000) throw new Error('つづきからを押せない');
-      const st = await ev(() => ({
+      if (Date.now() - t0 > 900000) throw new Error('つづきからを押せない');
+      const st = await evT(() => ({
         cont: !!document.getElementById('btn-title-continue'),
+        notice: document.getElementById('daily-notice-modal')?.classList.contains('show'),
         island: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
-      })).catch(() => null);
+      }));
+      logLine('  [continue] ' + JSON.stringify(st));
       if (st && st.island) break;
-      if (st && st.cont) { await ev(() => document.getElementById('btn-title-continue').click()).catch(() => {}); }
+      if (st && st.notice) { await evT(() => document.getElementById('btn-daily-notice-ok')?.click()); }
+      else if (st && st.cont) { await evT(() => document.getElementById('btn-title-continue')?.click()); }
       await sleep(3000);
     }
   }

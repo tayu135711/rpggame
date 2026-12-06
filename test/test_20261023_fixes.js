@@ -388,7 +388,7 @@ test('説明は店の実際の中身と合っている(どうぐや=回復薬・
   const entryText = (e) => (typeof e === 'string' ? e : e.text);
   const all = (id) => ['takeo', 'sweet'].map(k => SHOP_TEXT[id][k].map(entryText).join('')).join('');
   ['回復薬', '釣りの道具', '島のかざり', '売る'].forEach(k => assert.ok(all('itemShop').includes(k), k));
-  ['ダイヤ', 'もういっかい！', '捕獲'].forEach(k => assert.ok(all('diamondShop').includes(k), k));
+  ['ダイヤ', 'もういっかい！', '弁当につめる'].forEach(k => assert.ok(all('diamondShop').includes(k), k));
   ['食材合成屋', '近づいたら'].forEach(k => assert.ok(all('fusionShop').includes(k), k));
   assert.ok(entryText(SHOP_TEXT.itemShop.takeo[0]).includes('右手') && entryText(SHOP_TEXT.fusionShop.takeo[0]).includes('左手') && entryText(SHOP_TEXT.diamondShop.takeo[0]).includes('奥'), '方角が建物の位置と合っている');
 });

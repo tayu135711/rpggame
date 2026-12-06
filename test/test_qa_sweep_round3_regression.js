@@ -200,11 +200,10 @@ function check(name, cond, extra) {
 const ev = (code) => window.eval(code);
 async function press() {
   // 環境負荷で update 間隔が120msを超えると誤爆防止の抑制 (vtSuppressUntil) が入り、
-  // press が効かなくなる。テストでは抑制を外してから押す (入店の確認が目的のため)。
-  ev("window.keys = window.keys || {}; vtSuppressUntil = 0; window.keys['z'] = true;");
-  ev('updateVillageTown();');
-  ev("window.keys['z'] = false;");
-  ev('updateVillageTown();');
+  // press が効かなくなる。抑制は updateVillageTown の冒頭で再武装されるため、
+  // 同じ ev の中で直前に1回 update して間隔を詰めてから抑制を外して押す
+  // (入店の確認が目的のため)。
+  ev("window.keys = window.keys || {}; updateVillageTown(); vtSuppressUntil = 0; window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();");
 }
 function stand(x, z) { ev(`window.player.position.set(${x}, 0, ${z});`); }
 async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'); await sleep(30); } }

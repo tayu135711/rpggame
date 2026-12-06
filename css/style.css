@@ -3001,9 +3001,31 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 
 .stage-list-item.locked {
-  background: linear-gradient(180deg, var(--c-blue-400) 0%, var(--c-blue-500) 100%);
-  opacity: 0.85;
-  cursor: not-allowed;
+  background: linear-gradient(180deg, rgb(100,116,139) 0%, rgb(51,65,85) 100%);
+  border-color: rgb(148,163,184);
+  box-shadow: 0 3px 8px rgba(15,23,42,.28), inset 0 1px 0 rgba(255,255,255,.28);
+  color: rgb(241,245,249);
+  cursor: pointer;
+}
+.stage-list-item.locked .stage-item-check {
+  background: rgb(30,41,59);
+  border-color: rgb(203,213,225);
+  color: rgb(248,250,252);
+  font-size: 14px;
+}
+.stage-list-item.locked .stage-item-text {
+  color: rgb(248,250,252);
+  text-shadow: 1px 1px 0 rgba(15,23,42,.45);
+}
+.stage-list-item.locked.selected {
+  background: linear-gradient(180deg, rgb(71,85,105) 0%, rgb(30,41,59) 100%);
+  border-color: rgb(252,211,77);
+  box-shadow: 0 4px 12px rgba(15,23,42,.38), inset 0 1px 0 rgba(255,255,255,.3);
+  color: rgb(248,250,252);
+}
+.stage-list-item.locked.selected .stage-item-text {
+  color: rgb(248,250,252);
+  text-shadow: 1px 1px 0 rgba(15,23,42,.45);
 }
 
 /* 中央仕切り線 */
@@ -3072,6 +3094,36 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 #stage-detail-scene-preview.has-image {
   animation: stageSceneReveal 500ms ease-out both;
+}
+/* 未解放ステージのプレビュー: 敵編成はシルエット化して暗転し、大きな鍵で「開いていない」ことを示す */
+#stage-preview-hero.stage-preview-locked #stage-detail-scene-preview {
+  filter: brightness(.3) saturate(.12) contrast(1.18);
+}
+#stage-preview-hero.stage-preview-locked #stage-detail-scene-preview::after {
+  background: linear-gradient(180deg, rgba(8,12,20,.42), rgba(8,12,20,.72));
+}
+#stage-preview-hero.stage-preview-locked #stage-preview-art {
+  display: none;
+}
+#stage-preview-hero.stage-preview-locked::after {
+  content: '🔒';
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(54px, 15vw, 88px);
+  height: clamp(54px, 15vw, 88px);
+  transform: translate(-50%, -50%);
+  border: 3px solid rgba(255,255,255,.62);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15,23,42,.78), rgba(15,23,42,.42) 64%, rgba(15,23,42,.08) 76%);
+  box-shadow: 0 8px 22px rgba(2,6,23,.38), inset 0 1px 0 rgba(255,255,255,.24);
+  font-size: clamp(30px, 7vw, 52px);
+  line-height: 1;
+  pointer-events: none;
 }
 @keyframes stageSceneReveal {
   from { opacity: .35; transform: scale(1.03); }
@@ -3218,9 +3270,10 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   font-weight: 800;
 }
 .stage-preview-enemy-locked {
-  color: var(--c-blue-700);
-  font-size: var(--fs-xs);
-  font-weight: 800;
+  color: var(--c-slate-500);
+  font-size: 16px;
+  font-weight: 950;
+  letter-spacing: .18em;
 }
 .badge-pill {
   display: inline-flex;
@@ -10286,8 +10339,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 /* EXステージ選択: 鍵のかかったステージ(2026/10/23 追加)。暗く見せるが、選べる(証をささげて解放できる) */
-.ex-stage-locked-tile { filter: saturate(0.35) brightness(0.85); }
-.ex-stage-locked-tile.selected { filter: none; }
+.ex-stage-locked-tile { filter: saturate(0.18) brightness(0.68); }
+.ex-stage-locked-tile.selected { filter: saturate(0.18) brightness(0.68); }
+.ex-stage-locked-tile .stage-tile-letter { font-size: 34px; }
+.ex-stage-locked-tile .stage-tile-name { color: var(--c-slate-500); letter-spacing: .12em; }
 
 /* 祭壇の案内パネルの「もくひょう」行 (2026/10/23 追加) */
 #altar-info .altar-info-goal {
@@ -11224,6 +11279,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .stage-list-item.direct-event-stage .stage-item-check { grid-row: 1 / span 2; align-self: center; justify-self: center; }
 .stage-list-item.direct-event-stage .stage-item-text { grid-column: 2; min-width: 0; }
 .stage-list-item.direct-event-stage small { grid-column: 2; color: var(--c-brown-700); font-size: 12px; line-height: 1.35; }
+.stage-list-item.event-stage-item.locked {
+  border-color: rgb(148,163,184);
+  background: linear-gradient(135deg, rgb(100,116,139), rgb(51,65,85));
+  color: rgb(241,245,249);
+}
+.stage-list-item.event-stage-item.locked .stage-item-text { color: rgb(248,250,252); text-shadow: 1px 1px 0 rgba(15,23,42,.45); }
+.stage-list-item.event-stage-item.locked small { color: rgb(226,232,240); }
+.stage-list-item.event-stage-item.locked.selected {
+  background: linear-gradient(135deg, rgb(71,85,105), rgb(30,41,59));
+  border-color: rgb(252,211,77);
+}
 /* 曜日イベント Phase 1 (2026/12/05): きょう開いているイベントの「今日！」バッジと、
    解放済みだが曜日で閉まっているカード(未解放の 🔒 とは別扱い) */
 .event-stage-today-badge {
